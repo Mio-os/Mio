@@ -1,0 +1,113 @@
+package com.mine.minechat.core.designsystem.theme
+
+import androidx.compose.ui.unit.dp
+
+/**
+ * 全局尺寸常量：间距 / 图标 / 头像统一从这取，禁止散落魔法数字。
+ */
+object Dimens {
+    val spacingXs = 4.dp
+    val spacingS = 8.dp
+    val spacingM = 12.dp
+    val spacingL = 16.dp
+    val spacingXl = 24.dp
+
+    // 独立图标尺寸（设置页条目左侧图标等）
+    val iconMedium = 24.dp
+    // 圆形按钮内嵌图标尺寸（主聊天页「＋」/「发送」）
+    val circleButtonIconMedium = 20.dp
+
+    val avatarSize = 48.dp
+    // FAB(56dp) + 留白，防止列表最后一项被 FAB 遮挡
+    val fabClearance = 88.dp
+
+    // 页面内容距屏幕左右两侧的固定留白（对齐 MR：16dp）。
+    // 全局统一：默认都用这个值；只有某个用法要不同尺寸时，才在那一处写局部值覆盖。
+    val pageSideInset = 16.dp
+
+    // 页面内容底部留白：滚动到底时最后一项与屏幕（导航条）之间留空隙（对齐 MR：8dp）。
+    val pageBottomInset = 8.dp
+
+    // ── 公共 Tag 徽章（ui/component/Tag）──
+    val tagWidth = 32.dp
+    val tagHeight = 12.dp
+    val tagCorner = 6.dp
+    // 大号档（类型标签专用：40×15 / 10sp，capsule 全圆 7.5 = 15/2）
+    val tagLargeWidth = 40.dp
+    val tagLargeHeight = 15.dp
+    val tagLargeCorner = 7.5.dp
+    // 模型行放宽档（TagSize.META：宽自适应 = 内容 + 6×2，高内容撑 = 行高 16sp + 竖 1×2，胶囊 50%；对拍 MR Tag 撑法；ModelMetaTags 专用）
+    val tagMetaPaddingH = 6.dp
+    val tagMetaPaddingV = 1.dp
+
+    // ── 实体图标（ui/component/EntityIcon · 全项目列表行首统一分发器）──
+    val entityIconBase = 32.dp
+    val entityIconSize = 24.dp
+
+    // 图标按钮最小尺寸：对齐 material3 IconButton 的 minimumInteractiveComponentSize（48×48）
+    val iconButtonMinSize = 48.dp
+
+    // ── CardGroup 分组气泡（公共组件 ui/component/CardGroup）──
+    // 首/尾 item 外圆角、中间 item 内圆角、相邻 item 间空隙，三者叠加成「多 item 融合大气泡」。
+    val cardGroupCorner = 20.dp
+    val cardGroupInnerCorner = 4.dp
+    val cardGroupItemSpacing = 2.dp
+    // 分组小标题（title）的左缩进与上下留白
+    val cardGroupTitleStart = 4.dp
+    val cardGroupTitleVertical = 8.dp
+    // 气泡内子标题（header）的左缩进与上下留白
+    val cardGroupHeaderStart = 16.dp
+    val cardGroupHeaderTop = 6.dp
+    val cardGroupHeaderBottom = 4.dp
+
+    // ── 公共 EntityCard 类卡片（ui/component/EntityCard）──
+    // 卡片内边距 16dp / 元素间隔 12dp / 徽标圆角 4dp + 内边距 6×2（全项目列表气泡统一标准）
+    val entityCardPadding = 16.dp
+    val entityCardContentGap = 12.dp
+    val entityCardBadgeCorner = 4.dp
+    val entityCardBadgePaddingH = 6.dp
+    val entityCardBadgePaddingV = 2.dp
+
+    // ── 公共 BottomCreateToolbar（ui/component/BottomCreateToolbar）──
+    // 底部悬浮「创建」胶囊按钮：高度 / 投影 / 水平内边距（对齐 MR BottomCreateToolbar）
+    val createToolbarHeight = 56.dp
+    val createToolbarElevation = 3.dp
+    val createToolbarContentPadding = 20.dp
+
+    // ── 公共编辑表单（ui/component/EditorFields · 对齐 MR EntryLineField/RegexTextField 系）──
+    val editorFieldCorner = 12.dp
+    val editorFieldPaddingH = 14.dp
+    val editorFieldPaddingV = 12.dp
+
+    // ── 公共光标跟随输入框（ui/component/CursorFollowTextField · 多行输入标准框）──
+    // 框内文本区边距估值：OutlinedTextField 左右各 16dp；label 浮起时文本区顶部约 24dp
+    val cursorFieldTextHPadding = 16.dp
+    val cursorFieldTextTopInset = 24.dp
+    // 光标行底安全边距（兜底顶部估值误差，宁可多滚一行）
+    val cursorFieldBottomMargin = 24.dp
+    // 默认圆角（对齐角色卡 CardField 原视觉 14dp）
+    val cursorFieldCorner = 14.dp
+
+    // ── 公共分段页签条（ui/component/SegmentTabRow · 对齐 MR EntryTabRow）──
+    val segmentTabCorner = 12.dp
+    val segmentTabInnerPadding = 4.dp
+    val segmentTabGap = 6.dp
+    val segmentTabButtonCorner = 10.dp
+    // 分段高度（对齐 M3 Button 默认高）+ 分段文字紧凑内衬（替代 Button 默认左右 24dp——
+    // 4 页签窄屏下文字位只剩 ~27dp，两个汉字塞不下会塌成省略号「…」，2026-09-17 修复）
+    val segmentTabHeight = 40.dp
+    val segmentTabTextPaddingH = 4.dp
+
+    // ── 公共提示条（component/AppSnackbar · 替代 M3 SnackbarHost，满宽横条左对齐）──
+    // 悬浮外边距 / 总宽上限 / 文本内边距（对齐 M3 内部量值）；投影仅实底路线（玻璃态无阴影，
+    // 阴影与毛玻璃是两种材质语言不叠加）；圆角 12dp 与玻璃卡家族对齐；Error 语义 = 左侧竖条
+    val snackbarOuterMargin = 12.dp
+    val snackbarMaxWidth = 600.dp
+    val snackbarTextHPadding = 16.dp
+    val snackbarTextVPadding = 14.dp
+    val snackbarElevation = 3.dp
+    val snackbarCornerRadius = 12.dp
+    val snackbarBlurRadius = 12.dp
+    val snackbarErrorBarWidth = 3.dp
+    val snackbarGlassBorderWidth = 1.dp
+}

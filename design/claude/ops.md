@@ -1,0 +1,115 @@
+# MineChat 资源 / 构建 / 运维规范（权威详版）
+
+> 本文件 = 静态资源规则 + 构建签名 + 外来源码行数门豁免的**唯一权威详版**（原根 CLAUDE.md §4 + §8 + §9 拆出，2026-09-22）。
+> 文档规矩（FILETREE 镜像范围 / design 区列举档位 / 条目写体 / 例外清单、ChangeLogs 条目格式、待办与功能档案规则）的唯一权威源 = `design/claude/docs-rules.md`；本文件 §3 只留同步触发纪律。
+> 根 `CLAUDE.md` 只留铁律摘要；放资源 / 图标 / 品牌 logo / 改构建 / 新增删除移动文件前先读本文件。
+
+---
+
+## 1. 静态资源规则（资源不能乱放）
+
+### 1.1 资源只进 `app/src/main/res/`，按类型入对应目录
+
+```
+app/src/main/res/
+├── drawable/            # 图标 / 背景 / 分割线 / 选择器
+├── mipmap-anydpi-v26/   # 只放启动图标（launcher），别的都不放这
+├── values/              # strings / themes / colors（仅启动期必须的极少量）
+├── raw/                 # 运行时原始资源（prism.js 等）
+├── xml/                 # XML 配置
+└── font/                # 字体文件（.ttf）
+```
+
+### 1.2 drawable 命名前缀（强制）
+
+| 前缀 | 用途 | 例子 |
+|------|------|------|
+| `ic_` | 图标 | `ic_add.xml` |
+| `bg_` | 背景/形状/渐变 | `bg_card.xml` |
+| `divider_` | 分割线 | `divider_top_bar.xml` |
+| `selector_` | 状态选择器 | `selector_btn_primary.xml` |
+| `img_` | 位图 | `img_avatar_placeholder.png` |
+
+### 1.3 三条铁律
+
+1. 启动图标**只进 mipmap**，不进 drawable。
+2. 设计草稿/SVG 源文件（未被代码引用）→ 根目录 `design/`，**不进 res/**。品牌 logo 的成品 SVG 例外，见 §1.4。
+3. 颜色/字体/尺寸主要在 `core/designsystem/theme/` 的 Kotlin 文件里定义，`app` 的 `values/` 只留启动必须的极少量。
+
+### 1.4 品牌 logo SVG（provider / 模型）—— assets 例外
+
+> 品牌 logo（DeepSeek / OpenAI / Claude / Qwen …）与模型图标，是**运行时按 `file:///android_asset` 加载的成品 SVG 文件**，走 `core/designsystem/src/main/assets/icons/`，**不进 res/、不做成 ImageVector/drawable**。
+
+- **目录**：`core/designsystem/src/main/assets/icons/{provider,model,tools}/`（按类别分子目录，解析只扫这三个；**根目录 `icons/` 下的历史遗留扁平文件不参与解析**）。**一个品牌一个文件**，模型与提供商各存自己的那份。
+- **加载**：Coil 3（`MineChatApp` 装 `SvgDecoder.Factory()`，`AsyncImage` 解码），按 `提供商名/模型名 → 文件名` 走 `BrandIconResolver` 的匹配链（提供商：正则→精确→别名→模糊子串；模型：正则→精确→别名，剔 `/` 前缀真实名）。
+- **着色（2026-09-24 落地，按\*\*文件内容\*\*自动分流，非文件名）**：
+  - **剪影稿**（文件里只写 `currentColor`，或压根不写颜色 = 黑白灰单色）→ 运行时按**主题前景色 `onSurface`**着色（`ColorFilter` SrcIn，绘制期参数、不进 Coil 缓存键 → 明暗两态共用一份解码）。现存 18 个（`anthropic.svg` / `openai.svg` / `grok.svg` / `xai.svg` / `moonshot.svg` …）走这条，**暗色主题下不再黑成一团**。
+  - **真彩稿**（文件里写死了品牌色）→ **原样固色**，一个像素不涂改。
+  - 判据 = **文件自己的声明**（`SvgSilhouette.kt` 的 `isSilhouetteSvg`）：`-color` 后缀**已不参与任何渲染决策**（留存仅为可读性，新图标可留可去），`scanDir` 剥它只为归一 key。
+  - 判错方向不对称（漏着色 = 暗色看不见，错着色 = 品牌色不可逆抹掉），故边界一律保守：黑白双色画稿、渐变、认不出的颜色名全判真彩原样渲染；**写死品牌色的单色稿（如 `provider/ai21.svg` 的 `#F0529C`）绝不着色**。
+  - 非品牌 logo 的「跟随主题」功能图标仍走自绘 ImageVector（`Color.Black` + `tint`，见 `design/claude/ui-rules.md` §3.6），两条线不混用。
+- **新增图标须知**：丢进对应子目录即可，**无需登记任何表**；剪影稿一律写 `fill="currentColor"`（写死 `#000`/`#fff` 也能识别，但 `currentColor` 是作者本意）；画稿要**铺满 `viewBox`**（尺寸由调用方 `Modifier.size` + `ContentScale.Fit` 定，文件自带 `width/height` 不生效）；**同品牌 `x.svg` 与 `x-color.svg` 不可并存**（归一后同 key，谁赢取决于 `assets.list()` 顺序）。
+- **与 res/、design/ 的分界**：res/ 收编译期资源；`design/` 收**未被代码引用的外来素材/草稿**；品牌 logo 的**成品 SVG**（被运行时引用）→ `assets/icons/`。
+- **文件树例外**：`assets/icons/` 下品牌 logo 存量 **548 个**（官方全彩/黑白 SVG），文件名自描述且数量庞大，**不逐一写进 `FILETREE.md`**；查某品牌有无 / 叫什么文件名，**直接看 `assets/icons/` 目录本身**。⚠ 其中 **477 个躺在根目录、无任何代码引用**（解析只扫三个子目录），属历史遗留死重量（2026-09-24 记录，清理待排期）。
+
+### 1.5 原生可执行二进制（jniLibs 伪装封装，2026-10-04 WorkEnv M1 立规）
+
+> 背景：Android 10+ W^X——app 数据区不可 exec，**唯一可执行落点 = `applicationInfo.nativeLibraryDir`**；因此第三方静态二进制（ripgrep / busybox / jq 等）必须伪装成 `.so` 随包解压。rikkahub / MR 的 proot 方案同款手法。
+
+1. **位置与命名**：二进制只住所属 core 模块的 `src/main/jniLibs/<abi>/`（WorkEnv = `core/workenv/src/main/jniLibs/arm64-v8a/`，**单 ABI**——2026-10-05 用户拍板 ABI 收敛：x86_64 原生 Android 真机绝迹，x86_64 五件删除），且强制 `lib*.so` 命名（AGP 只打包 `lib` 前缀 `.so`；如 `librg.so`）。不进 res/、不进 assets/（assets 不解压也不可 exec）。
+2. **执行路径唯一**：运行时只从 `applicationInfo.nativeLibraryDir` 取执行件；禁止复制到 filesDir 再 exec（W^X 拒绝）。定位逻辑收口模块内（WorkEnv = `probe/BinaryLocator.kt`），不散落。
+3. **构建强制项**：宿主 `app/build.gradle.kts` 必须 `packaging { jniLibs { useLegacyPackaging = true } }`——AGP 默认（false）把 `.so` 直接 page-align 读自 APK、**不解压**，伪装二进制将不可 exec。改动此配置 = 触碰本条款，须过脑。
+4. **登记义务**：新增/替换任何二进制，**同任务**登记所属模块 `NOTICE.md`（WorkEnv = `core/workenv/NOTICE.md`）：来源 URL/构建方式、许可证、sha256、ABI、真机验证记录。无登记 = 违规。
+5. **许可证知情**：随包二进制的许可证义务由 NOTICE.md 承载（busybox GPL-2.0 = 已知知情项，方案档案 D14）；引入新 Copyleft 二进制前先在方案档案记知情项。
+
+---
+
+## 2. 构建与签名
+
+- **本地开发，git = 纯本地仓库**（2026-10-05 用户拍板，取代旧「不使用 git」）：
+  - **不建远端、不推远端**；回滚能力 = `git restore`（单文件工作区级）/ `git checkout <提交>`（整树穿越）/ `git bisect`（回归二分定位）。
+  - **每任务收尾同任务一提交**（改码/改文档/改树与 commit 同任务闭环）；提交信息中文要点式，与 ChangeLogs 条目同任务呼应。
+  - **忽略清单**：仓库根 `.gitignore` 唯一一份——构建产物（`.gradle` / `.kotlin` / `build`）、本机配置（`local.properties`）、运行产物（`out/`）、研究草稿依赖（`node_modules/`）、**密钥（`keystore/` 绝不入库**——本地 git 与工作区同盘不增备份价值，入库反而埋「将来推远端即泄露」雷；密钥备份另走途）。
+  - **字节保真**：仓库本地 `core.autocrlf = false`（工作区不被改写；golden 对拍/哈希校验类工具零扰动）。
+  - `.git` 目录不进 FILETREE 镜像（工具基建，同 `.gradle` 口径）；`.gitignore` = 仓库根文件，进树。
+- 签名密钥：`keystore/minechat-release.jks`，配置在同目录 `keystore/keystore.properties`。
+  - `app/build.gradle.kts` 读 **`keystore/keystore.properties`**（`rootProject.file`，2026-09-23 纠正：旧文档误记「根目录」，放根目录不生效）给 release 签名；文件缺失则 fallback debug 签名。
+  - 四个键名**全大写**：`STORE_FILE`（以项目根为基准）/ `STORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD`；判据 = Properties 非空，即文件存在就启用，填错则 `:app:packageRelease` 失败。
+- **Baseline Profile（冷启动 AOT，2026-09-21 落地，基建对齐 MR）**：
+  - 随包种子规则 = `app/src/main/baseline-prof.txt`（手写通配 HSP 规则，AGP 原生合并：`mergeReleaseArtProfile` → `expandReleaseArtProfileWildcards` 按真实类展开通配 → R8 依 mapping 重写 → 打进 APK `assets/dexopt/baseline.prof`，无需任何插件）。
+  - 真机生成器 = `app/baselineprofile/`（`com.android.test` + `androidx.baselineprofile` 插件）——**休眠态，未写进 `settings.gradle.kts`**（与 MR 同策略）；启用 = settings 里 `include(":app:baselineprofile")`，真机 API 33+ 跑 `:app:baselineprofile:generateReleaseBaselineProfile`，产物与种子文件**取并集**回写；收益验证跑 `StartupBenchmarks`（CompilationMode.None vs Partial 对比）。
+  - `baseline` build type（`app/build.gradle.kts`）：initWith release + minify/shrink 关 + profileable + debug 签名，专供上述生成/基准任务使用，**不出包**。
+- **jniLibs 伪装二进制（2026-10-04，WorkEnv M1）**：`app/build.gradle.kts` 的 `packaging { jniLibs { useLegacyPackaging = true } }` 是原生可执行二进制能跑的前提，条款详版 → **§1.5**。
+- 包名统一 `com.mine.minechat`；模块包前缀速查见 `design/claude/architecture.md` §10。
+
+---
+
+## 3. 文档同步触发纪律（强制；写体/列举/例外权威 → docs-rules.md）
+
+> 2026-09-28 文档框架整改：FILETREE 镜像范围、design/ 区列举档位、条目写体（原 §3.1 全文迁居）、不逐一列举例外清单、ChangeLogs 条目格式、待办与功能档案规则的**唯一权威源 = `design/claude/docs-rules.md`**，本文件不再重复维护。本节只管「什么触发必须改什么」。
+
+- **改代码必改树**：只要在 `app`、`feature`、`core`（十一子模块）、`keystore/` 或仓库根文件内创建、删除、移动文件/文件夹，必须**同任务内**同步更新 `design/filetree/FILETREE.md` 对应节点（新增写进树、删除移出树、移动改路径），不允许「改了代码不改树」。`design/` 区按 docs-rules.md §4 档位列举，不适用逐文件同步。
+- **改事必改日志**：每次任务完成后，必须在 `design/Logs/ChangeLogs.md` **顶部追加**一条记录（最新在上；条目格式 docs-rules.md §5.1）；纯问答/分析类（未改任何文件）可不记。
+- **改成品必改成品文档**：触碰已落地的实现逻辑时，**同任务**修订 `design/docs/` 对应成品实现文档（时态与模板 docs-rules.md §5.3）。
+
+---
+
+## 4. 外来源码行数门豁免清单（唯一权威源；2026-09-27 MCU 条款经用户拍板）
+
+> CLAUDE.md §5 与 `ui-rules.md` §行数只留一句结论 + 指向本节；豁免范围的增删**只改这里**。
+
+### 4.1 豁免名册（单 .kt 300 行硬门不适用）
+
+| 名册 | 路径 | 身份判据 |
+|---|---|---|
+| renderengine vendored | `core/renderengine/…/org/intellij/markdown/` | 保留上游原包名 |
+| highlight vendored | `core/highlight/`（全模块） | 包名已统一 `com.mine.minechat.core.highlight`，**包名≠自研判据** |
+| **MCU 色彩移植树** | `core/designsystem/src/main/java/com/mine/minechat/core/designsystem/theme/color/`（整树 43 文件） | 每文件头带 Google LLC / Apache 2.0 版权块 = Google material-color-utilities Kotlin 移植，包名已改 `com.mine.minechat.*`，其余保持上游原样 |
+
+### 4.2 MCU 树条款（2026-09-27 拍板）
+
+- **不拆**。文件组织必须与上游 material-color-utilities **1:1 对应**——以后拉上游新版本时按文件整体 diff / 同步；拆小文件 = 上游同步成本爆炸。用户原话要旨：「不需要拆，以后方便去拉新的」。
+- 现超 300 行 5 件（全部合法，扫描器归 vendored 豁免桶）：ColorSpec2025(1882) / ColorSpec2021(1123) / ColorSpec2026(722) / HctSolver(530) / QuantizerWu(319)。
+- **改动纪律**：与 vendored 同款——原则上只读不改；确需改动在改动处带 `[MineChat patch]` 标记（CLAUDE.md §3 同款约定），拉新版本时靠标记回收本地差异。
+- **边界**：豁免只针对**行数门**；架构铁律照旧（该树属 `core:designsystem`，依赖方向、禁反向依赖等一切照 CLAUDE.md §3 执行）。
+- ⚠ 判据教训：MCU 与 highlight 的移植文件**包名都是 `com.mine.minechat.*`**，「按包名认自研」会误伤——认豁免看**本节名册 + 文件头版权块**，不看包名。

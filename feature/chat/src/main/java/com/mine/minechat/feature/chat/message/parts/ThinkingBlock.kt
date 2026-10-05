@@ -1,0 +1,175 @@
+package com.mine.minechat.feature.chat.message.parts
+
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.mine.minechat.feature.chat.R
+import com.mine.minechat.core.designsystem.theme.glassBorderColor
+import com.mine.minechat.core.designsystem.theme.glassHazeStyle
+import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.designsystem.icon.AppIcons
+import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.blur.hazeBlur
+
+// 折叠时保留的尾部步骤数 / 卡片形状 / 内边距（对齐 MR ChainOfThought）
+private val ChainCollapsedVisibleCount = 2
+private val ThinkingCardShape = RoundedCornerShape(16.dp)
+private val ThinkingHorizontalPadding = 12.dp
+private val ThinkingVerticalPadding = 4.dp
+// 思考卡毛玻璃模糊半径（与正文气泡一致）
+private val ThinkingBlurRadius = 16.dp
+
+/**
+ * 思考链时间线卡片（对齐 MR ChainOfThought）：左竖线 + 逐步图标 + 逐步可折叠内容。
+ * 思考 / 工具步骤混排按原序渲染；步骤 > [ChainCollapsedVisibleCount] 时顶部出现「再显示 N 步 / 收起」折叠控制。
+ */
+@Composable
+fun ThinkingBlock(
+    steps: List<ChatMessagePart>,
+    modifier: Modifier = Modifier,
+    blur: Boolean = false,
+    hazeState: HazeState? = null,
+    autoCollapse: Boolean = true,
+) {
+    val canCollapse = steps.size > ChainCollapsedVisibleCount
+    // autoCollapse=true → 思考完毕自动折叠（默认）；false → 默认展开，由用户手动折叠
+    var expanded by rememberSaveable(autoCollapse) { mutableStateOf(!autoCollapse) }
+    val style = glassHazeStyle(
+        tint = MaterialTheme.colorScheme.surfaceContainerHigh,
+        blurRadius = ThinkingBlurRadius,
+    )
+
+    Surface(
+        shape = ThinkingCardShape,
+        color = if (blur && hazeState != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
+        // 显式 contentColor：透明时 contentColorFor(Transparent) 推导不出 onSurface，正文会变黑
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier = modifier.fillMaxWidth().then(
+            if (blur && hazeState != null) Modifier
+                .clip(ThinkingCardShape)
+                .hazeBlur(HazeInput.Sources(hazeState), style)
+                .border(1.dp, glassBorderColor(), ThinkingCardShape)
+            else Modifier
+        ),
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(horizontal = ThinkingHorizontalPadding, vertical = ThinkingVerticalPadding)
+                .animateContentSize(),
+        ) {
+            val visibleSteps = if (expanded || !canCollapse) steps else steps.takeLast(ChainCollapsedVisibleCount)
+            if (canCollapse) {
+                ChainCollapseControl(
+                    expanded = expanded,
+                    hiddenCount = steps.size - ChainCollapsedVisibleCount,
+                    onToggle = { expanded = !expanded },
+                )
+            }
+            Box {
+                Column {
+                    visibleSteps.forEach { step ->
+                        key(step.stepKey()) {
+                            when (step) {
+                                is ChatMessagePart.Thinking -> ReasoningStep(step)
+                                is ChatMessagePart.Tool -> ToolStep(step)
+                                else -> Unit
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 步骤在时间线里的稳定 key：思考用 createdAt、工器具名+入参，避免折叠窗口（takeLast）滑动时 remember 状态按位置错位（对齐 MR 每步 key()）。 */
+private fun ChatMessagePart.stepKey(): String = when (this) {
+    is ChatMessagePart.Thinking -> "thinking_$createdAt"
+    is ChatMessagePart.Tool -> "tool_${name}_${arguments.hashCode()}"
+    else -> "part_${hashCode()}"
+}
+
+/** 折叠控制行（对齐 MR ChainOfThought 顶部「收起 / 再显示 N 步」），左图标与步骤图标槽对齐。 */
+@Composable
+private fun ChainCollapseControl(expanded: Boolean, hiddenCount: Int, onToggle: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
+            .clickable(onClick = onToggle)
+            .padding(vertical = ThinkingVerticalPadding),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(modifier = Modifier.width(ChatPartsDimens.iconSlotWidth), contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = AppIcons.Chevron_Right,
+                contentDescription = null,
+                modifier = Modifier
+                    .size(ChatPartsDimens.stepIconSize)
+                    .rotate(if (expanded) -90f else 90f),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Text(
+            text = if (expanded) {
+                stringResource(R.string.chat_chain_collapse)
+            } else {
+                stringResource(R.string.chat_chain_show_more, hiddenCount)
+            },
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = Dimens.spacingS),
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun ThinkingBlockPreview() {
+    MineChatTheme {
+        ThinkingBlock(
+            steps = listOf(
+                ChatMessagePart.Thinking(
+                    "**梳理需求**\n先拆解一下用户的问题：他贴了一段代码，我需要逐行分析……",
+                    createdAt = 1_700_000_000_000L,
+                    finishedAt = 1_700_000_004_500L,
+                ),
+                ChatMessagePart.Tool("web_search", "搜索结果：……（占位）"),
+                ChatMessagePart.Thinking(
+                    "综合搜索结果，确定最终回复。",
+                    createdAt = 1_700_000_005_000L,
+                    finishedAt = 1_700_000_008_000L,
+                ),
+            ),
+        )
+    }
+}

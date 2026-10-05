@@ -1,0 +1,131 @@
+package com.mine.minechat.feature.chat
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.minechat.core.designsystem.component.ModelSelectSheet
+import com.mine.minechat.core.domain.ChatSelection
+import com.mine.minechat.core.domain.repository.AssistantRepository
+import com.mine.minechat.core.domain.repository.ModelRepository
+import com.mine.minechat.core.domain.repository.SettingsRepository
+import com.mine.minechat.core.domain.tool.ToolApprovalGate
+import com.mine.minechat.core.model.EffectSettings
+import com.mine.minechat.core.model.SidebarMode
+import com.mine.minechat.core.model.chatSelectable
+import com.mine.minechat.feature.chat.component.ChatScaffoldContent
+import com.mine.minechat.feature.chat.component.ChatScreenFrame
+import com.mine.minechat.feature.chat.component.ShellApprovalDialog
+import com.mine.minechat.feature.chat.notify.rememberChatNotificationGate
+import dev.chrisbanes.haze.rememberHazeState
+import kotlinx.coroutines.launch
+import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
+
+/**
+ * 聊天页薄壳：DI 收集（uiState/模型/设置/显示脚本流）→ 展示三合一 + 输入栏捆绑包 + 提示条装配
+ * 移至 [ChatScreenData.kt]（[rememberChatDisplayBundles] / [buildComposerBindings] / [rememberChatSnackbar]）
+ * → 抽屉宿主框 [ChatScreenFrame] 包内容骨架 [ChatScaffoldContent]（component/）。
+ * 2026-09-26 ④ B批拆包：本壳只留收集与接线（有效 135 → ~57）。
+ * 2026-10-05 M2·T18：+ Shell 审批卡挂载（[ShellApprovalMount]，collect 进程级 gate 的 pending 队首）。
+ */
+@Composable
+fun ChatScreen(
+    viewModel: ChatViewModel = koinViewModel(),
+    selection: ChatSelection = koinInject(),
+    modelRepo: ModelRepository = koinInject(),
+    assistantRepo: AssistantRepository = koinInject(),
+    settingsRepository: SettingsRepository = koinInject(),
+    chatDisplayScripts: ChatDisplayScripts = koinInject(),
+    // 双击输入栏居中胶囊 → 主页（app 壳接线到 home feature 路由，红线：chat 不认识别家路由）
+    onHomeClick: () -> Unit = {},
+    // 配置栏跳转（app 壳接线到助手 feature 路由；参数 = 当前助手 id，红线：feature 不认识别家路由）
+    onTavernBindingClick: (String) -> Unit = {},
+    onLocalToolsClick: (String) -> Unit = {},
+    onMcpClick: (String) -> Unit = {},
+    onThinkingMoreClick: (String) -> Unit = {},
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val models by modelRepo.models.collectAsStateWithLifecycle(initialValue = emptyList())
+    val currentModelId by selection.currentModelId.collectAsStateWithLifecycle()
+    // 显示端正则脚本（方案 B 临时换肤）：任一绑定脚本编辑/增删/启停 → Room Flow 重发射 → 列表即时重组
+    val displayScripts by chatDisplayScripts.scripts.collectAsStateWithLifecycle(initialValue = emptyList())
+    val effectSettings by settingsRepository.effectSettings.collectAsStateWithLifecycle(initialValue = EffectSettings())
+    // 毛玻璃采样源：标在独立背景层 AssistantBackground 上（[ChatScreenFrame] 内），供输入框 / 气泡的 hazeBlur 采样
+    val hazeState = rememberHazeState()
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val pushSidebar = effectSettings.sidebarMode == SidebarMode.Push
+    val scope = rememberCoroutineScope()
+    var showModelPicker by rememberSaveable { mutableStateOf(false) }
+    // 通知接线（Phase 2）：维护「聊天页在屏」+ 首次点发送时申请通知权限（详见其 KDoc）
+    val notifyGate = rememberChatNotificationGate(viewModel.notifier)
+    // {{model}} 宏/展示取 wire 名（"gpt-4o"）；id 是库主键（UUID），不再具备可读性
+    val modelName = models.firstOrNull { it.id == currentModelId }?.wireId.orEmpty()
+    // 展示三合一（渲染配置/宏上下文/当前助手）+ 提示条 + 输入栏捆绑包：装配细节见各自 KDoc
+    val bundles = rememberChatDisplayBundles(settingsRepository, assistantRepo, selection, hazeState,
+        effectSettings, uiState, models, currentModelId)
+    val snackbarState = rememberChatSnackbar(viewModel)
+    val composer = buildComposerBindings(viewModel, notifyGate, modelName, hazeState,
+        effectSettings, bundles.currentAssistant, bundles.currentAssistantId, { showModelPicker = true },
+        onHomeClick, onTavernBindingClick, onLocalToolsClick, onMcpClick, onThinkingMoreClick)
+
+    // 侧边栏打开时返回键优先关抽屉，避免落到返回栈把根页 Chat pop 掉退出 App（对齐 MR）
+    BackHandler(enabled = drawerState.isOpen) { scope.launch { drawerState.close() } }
+
+    ChatScreenFrame(
+        currentAssistant = bundles.currentAssistant, hazeState = hazeState,
+        drawerState = drawerState, pushSidebar = pushSidebar,
+        onSessionClick = { id ->
+            // 走 VM 入口而非直连 selection（2026-09-25）：切会话**继续生成**（旧「走开即停」已按用户
+            // 裁定删除），入口仍统一收在宿主——切会话后的重载/顶栏刷新由宿主的收集器统一驱动
+            viewModel.onSessionSelect(id)
+            scope.launch { drawerState.close() }
+        },
+    ) {
+        ChatScaffoldContent(
+            uiState = uiState, composer = composer, snackbarState = snackbarState,
+            displayConfig = bundles.displayConfig, displayScripts = displayScripts,
+            macroEvaluator = bundles.macroEvaluator, savedScroll = viewModel.sessionScrolls,
+            onMenuClick = { scope.launch { drawerState.open() } },
+            onNewChatClick = viewModel::onNewChat, onRegenerate = viewModel::onRegenerate,
+            onSwipeVersion = viewModel::onSwipeVersion, onDeleteMessage = viewModel::onDeleteMessage,
+            onEditMessage = viewModel::onEditMessage,
+            onLoadOlder = viewModel::onLoadOlder,
+        )
+    }
+
+    if (showModelPicker) {
+        // 弹层只列 CHAT 类型（chatSelectable，2026-09-29 拍板）；上方 modelName 解析仍吃全量 models
+        ModelSelectSheet(models = remember(models) { models.chatSelectable() }, currentModelId = currentModelId,
+            onSelect = { id -> selection.selectModel(id); showModelPicker = false },
+            onDismiss = { showModelPicker = false })
+    }
+
+    // Shell 审批卡（M2 · T18）：pending 队首弹窗，三选回落 gate resolve（口径见 ShellApprovalMount）
+    ShellApprovalMount()
+}
+
+/**
+ * Shell 审批卡挂载点（M2方案 §3.5，T18 接线）：collect 进程级 [ToolApprovalGate] 的 pending 队列
+ * （Koin 单例 = core:workenv `WorkEnvApprovalGate`，与 workenv_shell 工具挂起点**同一实例**），
+ * 队首 = 展示项，resolve 一张自动顶上下一张。不按会话过滤 = 方案知情项（任何会话触发 shell，
+ * 当前前台聊天页都弹）。dismiss 语义归弹窗本体：back/外点禁用、必须显式三选一
+ * （工具 invoke 正挂在 CompletableDeferred 上等，见 [ShellApprovalDialog] KDoc）。
+ */
+@Composable
+private fun ShellApprovalMount(gate: ToolApprovalGate = koinInject()) {
+    val pending by gate.pending.collectAsStateWithLifecycle(initialValue = emptyList())
+    pending.firstOrNull()?.let { request ->
+        ShellApprovalDialog(
+            request = request,
+            onDecision = { decision -> gate.resolve(request.id, decision) },
+        )
+    }
+}

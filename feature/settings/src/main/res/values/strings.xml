@@ -1,0 +1,211 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 设置（Settings）·注：settings_title 曾于 2026-09-23 随顶栏铲除，**2026-09-25 用户拍板恢复**
+         ——纯标题、无返回箭头（形态对齐主页页签品牌标题）；底栏那槽的文案在 feature/home 的
+         home_tab_settings -->
+    <string name="settings_title">设置</string>
+    <string name="settings_section_general">通用设置</string>
+    <string name="settings_color_mode">颜色模式</string>
+    <string name="settings_color_mode_system">跟随系统</string>
+    <string name="settings_color_mode_light">浅色</string>
+    <string name="settings_color_mode_dark">深色</string>
+    <string name="settings_preferences">偏好设置</string>
+    <string name="settings_preferences_desc">UI及功能性配置</string>
+    <string name="settings_theme">主题</string>
+    <string name="settings_theme_desc">应用配色选择</string>
+    <string name="settings_preset_theme">预设主题</string>
+    <string name="settings_custom_theme">自定义主题</string>
+    <string name="settings_dynamic_color">动态颜色</string>
+    <string name="settings_dynamic_color_desc">跟随系统壁纸自动取色</string>
+    <string name="settings_add_theme">新建</string>
+    <string name="settings_no_custom_themes">暂无自定义主题</string>
+    <string name="settings_dynamic_color_hint">已开启动态颜色，将跟随系统壁纸取色，预设与自定义主题暂不可用。</string>
+    <string name="settings_preset_font">预设字体</string>
+    <string name="settings_custom_font">自定义字体</string>
+    <string name="settings_no_custom_fonts">暂无自定义字体</string>
+
+    <!-- 偏好设置（五个分组） -->
+    <string name="settings_group_visual">页面</string>
+    <string name="settings_group_render">渲染</string>
+    <string name="settings_group_interaction">交互</string>
+    <string name="settings_group_display">展示</string>
+    <string name="settings_group_function">功能</string>
+
+    <!-- 子标题 -->
+    <string name="settings_sub_theme">主题</string>
+    <string name="settings_sub_font">字体</string>
+    <string name="settings_sub_effect">特效</string>
+    <string name="settings_sub_network">网络</string>
+
+    <!-- 视觉组 item -->
+    <string name="settings_item_theme_config">预设与自定义配色</string>
+    <string name="settings_item_font_family">字体家族</string>
+    <string name="settings_item_font_size">字体大小</string>
+    <string name="settings_item_font_weight">字体粗细</string>
+    <string name="settings_item_effect_avatar_surge">消息生成头像涌动</string>
+    <string name="settings_item_effect_animation">消息生成周期动态动画</string>
+    <string name="settings_item_effect_glass">毛玻璃效果</string>
+    <string name="settings_item_effect_sidebar_mode">侧边栏模式</string>
+    <string name="settings_item_sidebar_mode_overlay">覆盖</string>
+    <string name="settings_item_sidebar_mode_push">挤压</string>
+
+    <!-- 渲染组 item -->
+    <string name="settings_item_markdown">Markdown</string>
+    <string name="settings_item_latex">公式 / LaTeX</string>
+    <string name="settings_item_mermaid">图表 / Mermaid</string>
+    <string name="settings_item_html">HTML</string>
+
+    <!-- 交互组 item -->
+    <string name="settings_item_auto_scroll">自动滚动</string>
+    <string name="settings_item_haptic">消息生成触觉反馈</string>
+    <string name="settings_item_nav_button">消息导航按钮</string>
+    <string name="settings_item_startup_logic">启动逻辑</string>
+
+    <!-- 展示组 item -->
+    <string name="settings_item_user_avatar">显示用户头像</string>
+    <string name="settings_item_assistant_avatar">助手头像显示</string>
+    <string name="settings_item_assistant_header_assistant">助手</string>
+    <string name="settings_item_assistant_header_model">模型</string>
+    <string name="settings_item_message_bubble">显示消息气泡</string>
+    <string name="settings_item_datetime">显示日期和时间</string>
+    <string name="settings_item_token_stats">显示 Token 统计</string>
+    <string name="settings_item_fold_thinking">自动折叠思考</string>
+
+    <!-- 功能组 item -->
+    <string name="settings_item_http_body">记录 HTTP 响应体</string>
+
+    <!-- 字体粗细档位（中文常用叫法，顺序对应 FontSettings.FONT_WEIGHTS） -->
+    <string name="font_weight_thin">极细</string>
+    <string name="font_weight_extra_light">特细</string>
+    <string name="font_weight_light">细体</string>
+    <string name="font_weight_normal">常规</string>
+    <string name="font_weight_medium">中等</string>
+    <string name="font_weight_semibold">半粗</string>
+    <string name="font_weight_bold">粗体</string>
+    <string name="font_weight_extra_bold">特粗</string>
+    <string name="font_weight_black">黑体</string>
+
+    <!-- 骨架占位默认值 -->
+    <string name="settings_value_assistant_avatar">助手</string>
+
+    <!-- 自定义主题（创建/编辑 + 列表操作） -->
+    <string name="settings_theme_name">主题名称</string>
+    <string name="settings_theme_preview">预览</string>
+    <string name="settings_theme_primary_color">主色</string>
+    <string name="settings_theme_secondary_color">次色</string>
+    <string name="settings_theme_tertiary_color">第三色</string>
+    <string name="settings_theme_create">创建主题</string>
+    <string name="settings_theme_edit">编辑主题</string>
+    <string name="settings_theme_save">保存</string>
+    <string name="settings_unnamed_theme">未命名主题</string>
+    <string name="settings_theme_delete_title">删除主题</string>
+    <string name="settings_theme_delete_message">确定要删除这个主题吗？删除后无法恢复。</string>
+    <string name="settings_hsl_placeholder">hsl(267 36% 48%)</string>
+    <string name="settings_hsl_error">使用 hsl(267 36% 48%) 格式</string>
+
+    <!-- 自定义主题：新建主题弹窗（色数分段）+ 配色方案弹窗（规范分段，文案为固定称谓） -->
+    <string name="settings_theme_mode_title">新建主题</string>
+    <string name="settings_theme_mode_one">一色</string>
+    <string name="settings_theme_mode_two">两色</string>
+    <string name="settings_theme_mode_three">三色</string>
+    <string name="settings_theme_spec_dialog_title">配色方案</string>
+    <string name="settings_theme_spec_2021">Spec2021</string>
+    <string name="settings_theme_spec_2025">Spec2025</string>
+    <string name="settings_theme_spec_fusion">融合</string>
+    <string name="settings_theme_spec_2026">spec2026</string>
+    <string name="settings_theme_spec">规范</string>
+    <string name="settings_theme_contrast">对比度</string>
+    <string name="settings_theme_dialog_close">关闭</string>
+    <string name="settings_theme_variant_dialog_title">配色风格</string>
+    <string name="settings_theme_variant_tonal_spot">色调点</string>
+    <string name="settings_theme_variant_vibrant">鲜艳</string>
+    <string name="settings_theme_variant_expressive">表现力</string>
+    <string name="settings_theme_variant_fruit_salad">水果沙拉</string>
+    <string name="settings_theme_variant_rainbow">彩虹</string>
+    <string name="settings_theme_variant_monochrome">单色</string>
+    <string name="settings_theme_variant_neutral">中性</string>
+    <string name="settings_theme_variant_fidelity">保真</string>
+    <string name="settings_theme_variant_content">内容</string>
+
+    <!-- 自定义字体（创建/编辑 + 列表操作） -->
+    <string name="settings_font_group_name">字体组名称</string>
+    <string name="settings_font_latin">英文字体</string>
+    <string name="settings_font_cjk">中文字体</string>
+    <string name="settings_font_latin_hint">英文与数字使用的 .ttf/.otf 字体文件</string>
+    <string name="settings_font_cjk_hint">中文使用的 .ttf/.otf 字体文件</string>
+    <string name="settings_font_create">新建字体</string>
+    <string name="settings_font_edit">编辑字体</string>
+    <string name="settings_font_add">添加</string>
+    <string name="settings_font_change">更换</string>
+    <string name="settings_font_remove">移除</string>
+    <string name="settings_font_none">未选择</string>
+    <string name="settings_unnamed_font">未命名字体</string>
+    <string name="settings_font_delete_title">删除字体</string>
+    <string name="settings_font_delete_message">确定要删除这个字体组吗？删除后无法恢复。</string>
+
+    <!-- 服务配置 -->
+    <string name="settings_section_service">服务配置</string>
+    <string name="settings_section_assistant">助手</string>
+    <string name="settings_assistant_desc">配置 AI 助手角色</string>
+    <string name="settings_provider">提供商</string>
+    <string name="settings_provider_desc">配置 AI 提供商</string>
+    <string name="settings_preset">预设</string>
+    <string name="settings_preset_desc">配置提示词预设</string>
+    <string name="settings_worldbook">世界书</string>
+    <string name="settings_worldbook_desc">配置全局世界书</string>
+    <string name="settings_regex">正则表达式</string>
+    <string name="settings_regex_desc">配置全局正则脚本</string>
+
+    <!-- 功能配置 -->
+    <string name="settings_section_feature">功能配置</string>
+    <string name="settings_local_tools">本地工具</string>
+    <string name="settings_local_tools_desc">了解本地工具</string>
+    <string name="settings_mcp">MCP</string>
+    <string name="settings_mcp_desc">管理 MCP 服务器</string>
+    <string name="settings_knowledge">知识库</string>
+    <string name="settings_knowledge_desc">管理 RAG 检索文档库</string>
+    <string name="settings_workenv">工作环境</string>
+    <string name="settings_workenv_desc">管理 AI 工作区文件</string>
+
+    <!-- 应用数据 -->
+    <string name="settings_section_data">应用数据</string>
+    <string name="settings_data_details">数据详情</string>
+    <string name="settings_data_details_desc">聊天数据与磁盘占用</string>
+
+    <!-- 功能调试 -->
+    <string name="settings_section_debug">功能调试</string>
+    <string name="settings_netcapture">网络请求</string>
+    <string name="settings_netcapture_desc">仅获取网络通信请求</string>
+    <string name="settings_logcat">LogCat</string>
+    <string name="settings_logcat_desc">捕获进程级应用数据</string>
+
+    <!-- 偏好设置 desc（每个 item 下面一行解释；顶部分组大气泡 desc） -->
+    <string name="settings_group_visual_desc">配色、字体与特效</string>
+    <string name="settings_group_render_desc">Markdown、公式、图表与 HTML</string>
+    <string name="settings_group_interaction_desc">滚动、触觉反馈与消息导航</string>
+    <string name="settings_group_display_desc">头像、气泡与消息信息</string>
+    <string name="settings_group_function_desc">网络相关功能</string>
+    <string name="settings_custom_theme_desc">创建和管理你自己的配色</string>
+    <string name="settings_item_font_family_desc">聊天气泡使用的字体</string>
+    <string name="settings_item_font_size_desc">消息正文的字号</string>
+    <string name="settings_item_font_weight_desc">消息正文的字体粗细</string>
+    <string name="settings_item_effect_avatar_surge_desc">生成时助手头像进行涌动</string>
+    <string name="settings_item_effect_animation_desc">生成时输入区胶囊动画</string>
+    <string name="settings_item_effect_glass_desc">消息气泡与输入框的毛玻璃效果</string>
+    <string name="settings_item_effect_sidebar_mode_desc">选择侧边栏行为</string>
+    <string name="settings_item_markdown_desc">渲染 Markdown 格式</string>
+    <string name="settings_item_latex_desc">渲染数学公式</string>
+    <string name="settings_item_mermaid_desc">渲染流程图图表</string>
+    <string name="settings_item_html_desc">渲染 HTML 内容</string>
+    <string name="settings_item_auto_scroll_desc">新消息时自动滚动到底部</string>
+    <string name="settings_item_haptic_desc">消息生成完成时震动反馈</string>
+    <string name="settings_item_nav_button_desc">显示消息导航按钮</string>
+    <string name="settings_item_startup_logic_desc">启动时回到原会话</string>
+    <string name="settings_item_user_avatar_desc">显示用户消息的头像</string>
+    <string name="settings_item_assistant_avatar_desc">助手消息头部展示助手或模型</string>
+    <string name="settings_item_message_bubble_desc">显示用户与助手消息的气泡背景</string>
+    <string name="settings_item_datetime_desc">显示消息发送的日期和时间</string>
+    <string name="settings_item_token_stats_desc">显示消息的 Token 用量统计</string>
+    <string name="settings_item_fold_thinking_desc">默认折叠助手的思考内容</string>
+    <string name="settings_item_http_body_desc">记录请求的 HTTP 响应体</string>
+</resources>

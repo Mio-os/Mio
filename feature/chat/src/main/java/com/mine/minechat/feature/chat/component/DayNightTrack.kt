@@ -1,0 +1,264 @@
+package com.mine.minechat.feature.chat.component
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mine.minechat.core.designsystem.icon.AppIcons
+import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import kotlin.math.abs
+
+// ── 昼夜轨道/滑块尺寸（私有集中，ui-rules §3.7）。2026-09-25：滑块下挂随行小时间（8sp 用户
+// 自定），轨道区自 32dp 加高到 46dp 装下它；其余为用户已拍数值，勿动 ─────────────────────
+private val TrackHeight = 6.dp
+private val TrackGap = 16.dp              // 滑块两侧轨道让位（demo --gap-radius 缩小档）
+private val TrackShape = RoundedCornerShape(percent = 50)
+private val ThumbSize = 32.dp
+private val ThumbIconSize = 22.dp
+private val ThumbTextGap = 2.dp           // 滑块底 → 随行小时间
+private val ThumbTextLine = 12.dp         // 8sp 文字行框（含字体缩放余量）
+private val ThumbZoneHeight = ThumbSize + ThumbTextGap + ThumbTextLine // 轨道区总高 46dp
+private val SegmentTopOffset = (ThumbSize - TrackHeight) / 2           // 轨条对滑块垂直居中
+private val ThumbTimeFontSize = 8.sp
+
+private const val FirstRunMillis = 1800   // 首次入场滑块动画（demo render(1800)）
+private const val ThumbAnimMillis = 1000  // 每 tick 滑块补间（demo render(1000)）
+private const val SnapThreshold = 0.5f    // 进度跳变超过它 = 跨段/重开 → 瞬移不回放
+private const val IconSwapMillis = 450    // 日月图标切换（demo .45s）
+private const val BreathHalfMillis = 2000 // 呼吸光晕单程（demo breathe 4s 一循环）
+
+private val EaseOutCubic = CubicBezierEasing(0.33f, 1f, 0.68f, 1f)   // demo 1−(1−t)³
+private val IconPopEasing = CubicBezierEasing(0.34f, 1.4f, 0.64f, 1f) // demo 回弹 bezier
+
+private val ThumbTimeTextStyle = TextStyle(
+    fontSize = ThumbTimeFontSize,
+    fontWeight = FontWeight.Normal,
+    fontFeatureSettings = "tnum", // 等宽数字：随行小字跳分不抖
+)
+
+// 轨道/滑块配色 alpha（2026-09-25 改走主题令牌：左亮段 primary 渐变、右暗段 onSurface、
+// 呼吸光晕/日月图标 primary——卡背景透明后白色系在浅色主题必隐形）
+private const val TrackLeftStartAlpha = 0.35f
+private const val TrackLeftEndAlpha = 0.92f
+private const val TrackRightAlpha = 0.12f
+private const val ThumbGlowAlpha = 0.25f
+
+/**
+ * 昼夜轨道 + 滑块 + 随行当前时间（[DayNightClock] 的渲染主体，因单文件 300 行硬限拆出）。
+ * 左亮段随滑块位置伸缩（primary 渐变 35%→92%）、右暗段 onSurface 12%，滑块两侧各留
+ * [TrackGap] 缺口；当前时间 HH:MM 以 8sp 小字挂滑块正下方**随行滑动**，钳制完整在轨内
+ * （滑块贴边时文字微偏心、不裁切）。
+ * 段内进度 1s easeOutCubic 补间，跨昼夜段进度从 ~1 跳回 ~0 → 超 [SnapThreshold] 瞬移
+ * （不倒放滑块横穿全轨）。
+ * 2026-09-26 ④ B批拆包：随行小时间文字拆 [DayThumbTimeText]（BoxScope 扩展，有效 68 → ~55）。
+ */
+@Composable
+internal fun DayTrack(
+    progress: Float,
+    isNight: Boolean,
+    active: Boolean,
+    nowText: String,
+    modifier: Modifier = Modifier,
+) {
+    val thumb = remember { Animatable(0f) }
+    var firstRun by remember { mutableStateOf(true) }
+    LaunchedEffect(progress) {
+        when {
+            firstRun -> {
+                firstRun = false
+                thumb.animateTo(progress, tween(FirstRunMillis, easing = EaseOutCubic))
+            }
+            abs(progress - thumb.value) > SnapThreshold -> thumb.snapTo(progress)
+            else -> thumb.animateTo(progress, tween(ThumbAnimMillis, easing = EaseOutCubic))
+        }
+    }
+    val scheme = MaterialTheme.colorScheme
+    val leftBrush = Brush.horizontalGradient(
+        listOf(scheme.primary.copy(alpha = TrackLeftStartAlpha), scheme.primary.copy(alpha = TrackLeftEndAlpha)),
+    )
+    val rightColor = scheme.onSurface.copy(alpha = TrackRightAlpha)
+    BoxWithConstraints(modifier.height(ThumbZoneHeight)) {
+        val trackWidth = maxWidth
+        val thumbX = trackWidth * thumb.value
+        Box(
+            Modifier
+                .align(Alignment.TopStart)
+                .offset(y = SegmentTopOffset)
+                .height(TrackHeight)
+                .width((thumbX - TrackGap).coerceAtLeast(0.dp))
+                .background(leftBrush, TrackShape),
+        )
+        val rightStart = (thumbX + TrackGap).coerceAtMost(trackWidth)
+        Box(
+            Modifier
+                .align(Alignment.TopStart)
+                .offset(x = rightStart, y = SegmentTopOffset)
+                .height(TrackHeight)
+                .width(trackWidth - rightStart)
+                .background(rightColor, TrackShape),
+        )
+        DayThumb(
+            isNight = isNight,
+            active = active,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .offset(x = thumbX - ThumbSize / 2),
+        )
+        // 随行小时间：以滑块为中心、钳制在轨道宽度内（首帧未测宽时按 0 宽近似，一帧自愈）
+        DayThumbTimeText(nowText = nowText, thumbX = thumbX, trackWidth = trackWidth)
+    }
+}
+
+/**
+ * 随行小时间文字（2026-09-26 ④ B批拆包自 [DayTrack]）：BoxScope 扩展——调用位即 BoxWithConstraints
+ * 内容槽，`.align` 解析与原主件同一作用域；测宽自持（timeWidthPx remember 随迁），钳制偏移逐字一致。
+ */
+@Composable
+private fun BoxScope.DayThumbTimeText(nowText: String, thumbX: Dp, trackWidth: Dp) {
+    val scheme = MaterialTheme.colorScheme
+    var timeWidthPx by remember { mutableFloatStateOf(0f) }
+    val timeWidth = with(LocalDensity.current) { timeWidthPx.toDp() }
+    Text(
+        text = nowText,
+        style = ThumbTimeTextStyle,
+        color = scheme.onSurface,
+        modifier = Modifier
+            .align(Alignment.TopStart)
+            .offset(
+                x = (thumbX - timeWidth / 2).coerceIn(0.dp, (trackWidth - timeWidth).coerceAtLeast(0.dp)),
+                y = ThumbSize + ThumbTextGap,
+            )
+            .onSizeChanged { timeWidthPx = it.width.toFloat() },
+    )
+}
+
+/** 滑块：呼吸光晕（4s 循环 scale 1→1.35 / alpha .85→.25，active 门控冻结）+ 日/月回弹换图标。 */
+@Composable
+private fun DayThumb(
+    isNight: Boolean,
+    active: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val glowScale: Float
+    val glowAlpha: Float
+    if (active) {
+        val breath = rememberInfiniteTransition(label = "dayNightBreath")
+        val breathSpec = infiniteRepeatable<Float>(
+            animation = tween(BreathHalfMillis, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        )
+        val scale by breath.animateFloat(1f, 1.35f, breathSpec, label = "breathScale")
+        val alpha by breath.animateFloat(0.85f, 0.25f, breathSpec, label = "breathAlpha")
+        glowScale = scale
+        glowAlpha = alpha
+    } else {
+        glowScale = 1f
+        glowAlpha = 0.85f
+    }
+    val scheme = MaterialTheme.colorScheme
+    Box(modifier.size(ThumbSize)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = glowScale
+                    scaleY = glowScale
+                    this.alpha = glowAlpha
+                }
+                .drawBehind { drawThumbGlow(scheme.primary.copy(alpha = ThumbGlowAlpha)) },
+        )
+        AnimatedContent(
+            targetState = isNight,
+            modifier = Modifier.align(Alignment.Center),
+            transitionSpec = {
+                (fadeIn(tween(IconSwapMillis)) + scaleIn(tween(IconSwapMillis, easing = IconPopEasing), initialScale = 0.55f))
+                    .togetherWith(fadeOut(tween(IconSwapMillis)) + scaleOut(tween(IconSwapMillis), targetScale = 0.55f))
+            },
+            label = "dayNightIcon",
+        ) { night ->
+            Icon(
+                imageVector = if (night) AppIcons.Time_Moon else AppIcons.Time_Sun,
+                contentDescription = null,
+                tint = scheme.primary,
+                modifier = Modifier.size(ThumbIconSize),
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawThumbGlow(color: Color) {
+    val radius = size.minDimension / 2f
+    drawCircle(
+        brush = Brush.radialGradient(
+            0f to color,
+            0.7f to Color.Transparent,
+            center = center,
+            radius = radius,
+        ),
+        radius = radius,
+        center = center,
+    )
+}
+
+@Preview(showBackground = true, widthDp = 300)
+@Composable
+private fun DayTrackPreview() {
+    MineChatTheme {
+        DayTrack(
+            progress = 0.4f,
+            isNight = true,
+            active = false,
+            nowText = "22:17",
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+        )
+    }
+}

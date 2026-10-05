@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Google 流光胶囊按钮 (1px细描边)</title>
+  <style>
+    /* 页面居中展示背景 */
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background-color: #0f1117;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    /* 胶囊按钮容器（严格尺寸 128x32，包含描边） */
+    .capsule-btn {
+      position: relative;
+      width: 128px;
+      height: 32px;
+      border-radius: 16px;
+      padding: 0;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      overflow: hidden;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-sizing: border-box;
+      outline: none;
+    }
+
+    /* 旋转渐变背景层（两组 Google 蓝红黄绿） */
+    .capsule-btn::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 180px;
+      height: 180px;
+      background: conic-gradient(
+        #4285F4, /* 蓝 */
+        #EA4335, /* 红 */
+        #FBBC05, /* 黄 */
+        #34A853, /* 绿 */
+        #4285F4, /* 蓝 */
+        #EA4335, /* 红 */
+        #FBBC05, /* 黄 */
+        #34A853, /* 绿 */
+        #4285F4  /* 闭合回到蓝 */
+      );
+      transform: translate(-50%, -50%);
+      /* 动画放慢为 6s 匀速旋转 */
+      animation: rotate-border 6s linear infinite;
+    }
+
+    /* 内部内容层：留出四周 1px 空间作为描边 */
+    .btn-content {
+      position: absolute;
+      inset: 1px; /* 上下左右各内缩 1px */
+      background: #1e1e24; /* 按钮主体背景色 */
+      border-radius: 15px; /* 保持与外层平行的圆角比例 (16 - 1 = 15) */
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 500;
+      letter-spacing: 0.5px;
+      user-select: none;
+      transition: background 0.2s ease;
+      z-index: 1;
+    }
+
+    /* 悬停微交互 */
+    .capsule-btn:hover .btn-content {
+      background: #2a2b36;
+    }
+
+    /* 旋转动画 */
+    @keyframes rotate-border {
+      from {
+        transform: translate(-50%, -50%) rotate(0deg);
+      }
+      to {
+        transform: translate(-50%, -50%) rotate(360deg);
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <button class="capsule-btn">
+    <span class="btn-content">Button</span>
+  </button>
+
+</body>
+</html>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 网络请求（抓包调试页） -->
+    <string name="netcapture_title">网络请求</string>
+    <string name="netcapture_clear">清空</string>
+    <string name="netcapture_tab_overview">概览</string>
+    <string name="netcapture_tab_headers">请求头</string>
+    <string name="netcapture_tab_body">请求体</string>
+    <string name="netcapture_request_headers">请求头</string>
+    <string name="netcapture_response_headers">响应头</string>
+    <string name="netcapture_empty_body">无请求体</string>
+    <string name="netcapture_export">导出请求体</string>
+    <string name="netcapture_export_done">已导出请求体</string>
+    <string name="netcapture_export_truncated">已导出（原始请求体超长，采集时已截断，内容不完整）</string>
+    <string name="netcapture_export_failed">导出失败</string>
+    <string name="netcapture_empty_headers">无请求头与响应头</string>
+    <string name="netcapture_label_time">时间</string>
+    <string name="netcapture_label_url">URL</string>
+    <string name="netcapture_label_method">方法</string>
+    <string name="netcapture_label_status">状态码</string>
+    <string name="netcapture_label_duration">耗时</string>
+    <string name="netcapture_label_error">错误</string>
+    <string name="netcapture_status">Status: %1$d</string>
+    <string name="netcapture_duration">%1$dms</string>
+    <string name="netcapture_pending">进行中…</string>
+    <string name="netcapture_error_prefix">Error: %1$s</string>
+</resources>

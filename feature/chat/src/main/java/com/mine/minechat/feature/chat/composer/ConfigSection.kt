@@ -1,0 +1,245 @@
+package com.mine.minechat.feature.chat.composer
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.designsystem.icon.AppIcons
+import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.domain.task.TaskModelResolver
+import com.mine.minechat.core.model.Assistant
+import com.mine.minechat.core.model.DEFAULT_COMPRESS_KEEP_PERCENT
+import com.mine.minechat.core.model.DEFAULT_COMPRESS_TARGET_TOKENS
+import com.mine.minechat.core.model.ThinkingConfig
+import com.mine.minechat.feature.chat.R
+
+// 配置区私有尺寸（集中声明，design/claude/ui-rules.md §3.7）
+private val configTileGap = 10.dp   // 并排两块之间 / 两行之间
+
+/**
+ * 输入胶囊弹窗的配置区（附件区下方；**以后所有新配置项一律追加到这一区**）：
+ * 四块紧凑 [ConfigTile]（单行，各 48dp）——**思考 / 工具并排一行，绑定与压缩各独占整宽一行**：
+ *  - 思考：值显当前档名，点击弹居中弹窗（滑条 = designsystem 公共 ThinkingLevelSlider，与助手思考子页同源一致，
+ *    见 ConfigDialogs.kt）直切档位（即时写库不关弹窗），「详细」跳思考子页；
+ *  - 绑定：值只列已绑项「预设 · 世界书 · 正则」（未绑不显，全空显「未绑定」），点击跳助手绑定页；
+ *  - 工具：值显启用工具总数（本地 + MCP），点击弹居中弹窗一行两胶囊「本地工具 / MCP」→ 直跳助手对应纯开关页；
+ *  - 自动压缩（2026-09-27 加，第 4 块）：值显「触发 75% · 保留 30%」（关档显「自动压缩已关闭」），
+ *    点击弹居中弹窗改**摘要目标与保留比例**两个必填输入框（见 [CompressDialog]）；
+ *    压缩模型 / 触发比例是**助手级完整配置**，只在助手「模型配置」页，本弹窗是快捷入口（两面写同一行，方案 §3.5）。
+ * 跳转型点击由外层 AttachSheet 统一先收弹窗再导航；数据全部来自当前助手
+ * （[assistant] 为 null 时按默认配置展示、点击不导航由外层守卫）。
+ *
+ * 2026-09-22 用户拍板改版：原为三张独立 `CardGroup` 全宽行卡（`ListItem` 两行档 ~72dp×3 + 间隔 = 236dp，
+ * 用户判「身体太宽」），现改紧凑块（48dp×2 行 + 间隔 = 106dp，压缩 55%）。
+ * **绑定之所以不并排**：摘要「预设 · 世界书 · 正则」在三等分宽（约 100dp）下必被省略成「预设 · 世界…」，
+ * 故独占整宽一行；思考（「关闭」）与工具（「3 个工具」）值短，并排无截断。
+ * **压缩同样独占整宽**（2026-09-27）：值「触发 75% · 保留 30%」比工具值长，三等分宽下截断更甚，
+ * 且它自带一个弹窗入口——与绑定同属「整宽行」，不与「并排两短值」混排。
+ */
+@Composable
+internal fun ConfigSection(
+    assistant: Assistant?,
+    onThinkingSelect: (Int) -> Unit,
+    onThinkingMoreClick: () -> Unit,
+    onBindingClick: () -> Unit,
+    onLocalToolsClick: () -> Unit,
+    onMcpClick: () -> Unit,
+    /** 自动压缩弹窗的两个必填输入框（摘要目标 / 保留比例）：**两项都合法才回调**，见 [CompressDialog]。 */
+    onCompressParamsChange: (targetTokens: Int, keepPercent: Int) -> Unit = { _, _ -> },
+    /** 「立即压缩」（阶段 4）：压当前显示会话；未配压缩模型时弹窗内按钮禁用（见 [CompressDialog]）。 */
+    onCompressNow: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    val thinking = assistant?.thinking ?: ThinkingConfig()
+    var showThinkingDialog by rememberSaveable { mutableStateOf(false) }
+    var showToolsDialog by rememberSaveable { mutableStateOf(false) }
+    var showCompressDialog by rememberSaveable { mutableStateOf(false) }
+
+    ConfigTiles(
+        thinking = thinking,
+        assistant = assistant,
+        onThinkingClick = { showThinkingDialog = true },
+        onToolsClick = { showToolsDialog = true },
+        onBindingClick = onBindingClick,
+        onCompressClick = { showCompressDialog = true },
+        modifier = modifier,
+    )
+
+    if (showThinkingDialog) {
+        ThinkingLevelDialog(
+            labels = thinking.levels.map { it.label },
+            selectedIndex = thinking.selectedIndex,
+            onSelect = onThinkingSelect,
+            onMore = {
+                showThinkingDialog = false
+                onThinkingMoreClick()
+            },
+            onDismiss = { showThinkingDialog = false },
+        )
+    }
+    if (showToolsDialog) {
+        ToolsChooserDialog(
+            onLocalTools = {
+                showToolsDialog = false
+                onLocalToolsClick()
+            },
+            onMcp = {
+                showToolsDialog = false
+                onMcpClick()
+            },
+            onDismiss = { showToolsDialog = false },
+        )
+    }
+    if (showCompressDialog) {
+        CompressDialog(
+            targetTokens = assistant?.compressTargetTokens ?: DEFAULT_COMPRESS_TARGET_TOKENS,
+            keepPercent = assistant?.compressKeepPercent ?: DEFAULT_COMPRESS_KEEP_PERCENT,
+            modelReady = assistant?.let { TaskModelResolver.compressModelId(it).isNotBlank() } == true,
+            onParamsChange = onCompressParamsChange,
+            onCompressNow = onCompressNow,
+            onDismiss = { showCompressDialog = false },
+        )
+    }
+}
+
+/** 配置区展示层（纯渲染，无状态）：思考 / 工具并排一行 + 绑定 / 压缩各整宽一行，四块同构 [ConfigTile]。 */
+@Composable
+private fun ConfigTiles(
+    thinking: ThinkingConfig,
+    assistant: Assistant?,
+    onThinkingClick: () -> Unit,
+    onToolsClick: () -> Unit,
+    onBindingClick: () -> Unit,
+    onCompressClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(configTileGap),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(configTileGap)) {
+            ConfigTile(
+                icon = AppIcons.Model_Thinking,
+                title = stringResource(R.string.chat_config_thinking),
+                value = thinking.selectedLabel()
+                    .ifEmpty { stringResource(R.string.chat_config_thinking_off) },
+                onClick = onThinkingClick,
+                modifier = Modifier.weight(1f),
+            )
+            ConfigTile(
+                icon = AppIcons.Settings_Tools,
+                title = stringResource(R.string.chat_config_tools),
+                value = toolsSummary(
+                    assistant = assistant,
+                    countFormat = stringResource(R.string.chat_config_tools_count),
+                    none = stringResource(R.string.chat_config_tools_none),
+                ),
+                onClick = onToolsClick,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        ConfigTile(
+            icon = AppIcons.Assistant_TavernBinding,
+            title = stringResource(R.string.chat_config_binding),
+            value = bindingSummary(
+                assistant = assistant,
+                preset = stringResource(R.string.chat_config_binding_preset),
+                worldBook = stringResource(R.string.chat_config_binding_worldbook),
+                regex = stringResource(R.string.chat_config_binding_regex),
+                none = stringResource(R.string.chat_config_binding_none),
+            ),
+            onClick = onBindingClick,
+        )
+        ConfigTile(
+            icon = AppIcons.Settings_ContextCompress,
+            title = stringResource(R.string.chat_config_compress),
+            value = compressSummary(
+                triggerPercent = assistant?.compressTriggerPercent ?: 0,
+                keepPercent = assistant?.compressKeepPercent ?: DEFAULT_COMPRESS_KEEP_PERCENT,
+                off = stringResource(R.string.chat_config_compress_trigger_off),
+                format = stringResource(R.string.chat_config_compress_value_percent),
+            ),
+            onClick = onCompressClick,
+        )
+    }
+}
+
+/** 绑定摘要：只列已绑项（预设=presetId 非空 / 世界书·正则=引用列表非空），「 · 」连接；全空 =「未绑定」。 */
+private fun bindingSummary(
+    assistant: Assistant?,
+    preset: String,
+    worldBook: String,
+    regex: String,
+    none: String,
+): String {
+    val parts = buildList {
+        if (!assistant?.presetId.isNullOrBlank()) add(preset)
+        if (assistant?.referencedWorldBookIds?.isNotEmpty() == true) add(worldBook)
+        if (assistant?.referencedRegexScriptIds?.isNotEmpty() == true) add(regex)
+    }
+    return if (parts.isEmpty()) none else parts.joinToString(" · ")
+}
+
+/** 工具摘要：启用工具总数 = 本地工具组数 + MCP server 勾选数；0 =「未启用工具」。 */
+private fun toolsSummary(assistant: Assistant?, countFormat: String, none: String): String {
+    val count = (assistant?.localTools?.size ?: 0) + (assistant?.enabledMcpTools?.size ?: 0)
+    return if (count > 0) String.format(countFormat, count) else none
+}
+
+/**
+ * 自动压缩摘要：触发档关着（`0`）⇒「自动压缩已关闭」，否则「触发 75% · 保留 30%」。
+ *
+ * ⚠ **本块不显示 token 换算**（与助手页不同）：配置栏不加载模型列表 ⇒ 拿不到分母（方案 §3.4），
+ * 窗口未填的情形由「立即压缩」被拦时的提示兜（§3.6）；这里只显两个百分比，不猜窗口。
+ */
+private fun compressSummary(triggerPercent: Int, keepPercent: Int, off: String, format: String): String =
+    if (triggerPercent <= 0) off else String.format(format, triggerPercent, keepPercent)
+
+@Preview(showBackground = true, widthDp = 400)
+@Composable
+private fun ConfigSectionPreview() {
+    MineChatTheme {
+        Column(
+            modifier = Modifier.padding(Dimens.spacingL),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
+        ) {
+            ConfigSection(
+                assistant = Assistant(
+                    id = "a1", name = "默认助手", avatar = "", systemPrompt = "",
+                    modelId = "m1",
+                    thinking = ThinkingConfig(selectedIndex = 3),
+                    presetId = "p1",
+                    referencedWorldBookIds = listOf("w1"),
+                    localTools = listOf("moegirl"),
+                    // 开着触发档 ⇒ 压缩 tile 显「触发 75% · 保留 30%」（第二个 Preview 走默认 = 关闭档那条文案）
+                    compressTriggerPercent = 75,
+                    compressKeepPercent = 30,
+                ),
+                onThinkingSelect = {},
+                onThinkingMoreClick = {},
+                onBindingClick = {},
+                onLocalToolsClick = {},
+                onMcpClick = {},
+            )
+            ConfigSection(
+                assistant = null,
+                onThinkingSelect = {},
+                onThinkingMoreClick = {},
+                onBindingClick = {},
+                onLocalToolsClick = {},
+                onMcpClick = {},
+            )
+        }
+    }
+}

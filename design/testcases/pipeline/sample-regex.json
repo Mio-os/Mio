@@ -1,0 +1,18 @@
+{
+  "regex_scripts": [
+    {
+      "scriptName": "示例·去语气词",
+      "findRegex": "呢",
+      "replaceString": "",
+      "trimStrings": [],
+      "placement": [1],
+      "disabled": false,
+      "markdownOnly": false,
+      "promptOnly": false,
+      "substituteRegex": false,
+      "runOnEdit": false,
+      "minDepth": null,
+      "maxDepth": null
+    }
+  ]
+}

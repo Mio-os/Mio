@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 通用 -->
+    <string name="settings_back">返回</string>
+
+    <!-- 本地工具 -->
+    <string name="tools_local_title">本地工具</string>
+    <string name="tools_local_group_moegirl">萌娘百科</string>
+    <string name="tools_local_group_moegirl_desc">萌娘百科专用搜索</string>
+    <string name="tools_local_group_hanime">Hanime1</string>
+    <string name="tools_local_group_hanime_desc">Hanime平台里番动漫搜索</string>
+    <string name="tools_local_group_knowledge">RAG 搜索</string>
+    <string name="tools_local_group_knowledge_desc">检索助手绑定的知识库</string>
+    <string name="tools_local_group_workenv">工作环境</string>
+    <string name="tools_local_section_search">搜索</string>
+    <string name="tools_local_section_knowledge">知识</string>
+    <string name="tools_local_section_workenv">工作环境</string>
+    <string name="tools_local_tool_section">工具</string>
+    <string name="tools_local_tool_description_label">描述</string>
+    <string name="tools_local_settings">设置</string>
+
+    <!-- Hanime1 工具设置页 -->
+    <string name="tools_hanime_settings_title">Hanime1 设置</string>
+    <string name="tools_hanime_settings_cookie_section">Cookie</string>
+    <string name="tools_hanime_settings_cookie_label">Cookie</string>
+    <string name="tools_hanime_settings_cookie_hint">站点被 Cloudflare 拦截时需要：浏览器打开 hanime1.me → 开发者工具复制整串 Cookie（含 cf_clearance）粘贴到这里。留空 = 不携带 Cookie。修改即时生效。</string>
+
+    <!-- 助手·本地工具开关页（知识组） -->
+    <string name="tools_assistant_knowledge_section">知识</string>
+    <string name="tools_assistant_knowledge_group">RAG 搜索</string>
+    <string name="tools_assistant_knowledge_group_desc">启用 search_knowledge 检索知识库</string>
+    <string name="tools_assistant_knowledge_bind">绑定知识库</string>
+    <string name="tools_assistant_knowledge_bind_none">不绑定</string>
+    <string name="tools_assistant_knowledge_bind_cancel">取消</string>
+
+    <!-- 助手·本地工具开关页（工作环境组） -->
+    <string name="tools_assistant_workenv_section">工作环境</string>
+    <string name="tools_assistant_workenv_group">文件工具</string>
+    <string name="tools_assistant_workenv_group_desc">启用 workenv_* 读写与检索工作区文件</string>
+    <string name="tools_assistant_workenv_bind">绑定工作环境</string>
+    <string name="tools_assistant_workenv_bind_none">不绑定</string>
+    <string name="tools_assistant_workenv_bind_cancel">取消</string>
+
+    <!-- MCP 服务器 -->
+    <string name="tools_mcp_title">MCP</string>
+    <string name="tools_mcp_server_list">服务器</string>
+    <string name="tools_mcp_empty">暂无 MCP 服务器，点击右上角 + 添加</string>
+    <string name="tools_mcp_none_enabled">暂无已启用的 MCP 服务器，请先到 MCP 管理页添加并启用</string>
+    <string name="tools_mcp_support_with_count">%1$s · %2$d个工具</string>
+    <string name="tools_mcp_add">添加</string>
+    <string name="tools_mcp_create_title">添加服务器</string>
+    <string name="tools_mcp_editor_title">编辑服务器</string>
+    <string name="tools_mcp_name">名称</string>
+    <string name="tools_mcp_url">服务器地址</string>
+    <string name="tools_mcp_command">启动命令</string>
+    <string name="tools_mcp_enabled">启用</string>
+    <string name="tools_mcp_long_task">长时任务运行</string>
+    <string name="tools_mcp_long_task_hint">开启后单次工具调用的超时由 120 秒放宽到 300 秒，适合本就要跑很久的工具（大文件处理、长网页抓取等）。只放宽「调用工具」，连接检测与工具列表仍按 30 秒判定。拨动即时生效，无需保存。</string>
+    <string name="tools_mcp_save">保存</string>
+    <string name="tools_mcp_delete">删除服务器</string>
+    <string name="tools_mcp_cancel">取消</string>
+    <string name="tools_mcp_tab_config">配置</string>
+    <string name="tools_mcp_tab_tools">工具</string>
+    <string name="tools_mcp_headers">请求头（JSON）</string>
+    <string name="tools_mcp_tools_empty">该服务器未提供工具</string>
+    <string name="tools_mcp_tools_disabled">服务器未启用</string>
+    <string name="tools_mcp_tools_failed">连接失败，请检查服务器地址</string>
+    <string name="tools_mcp_tools_checking">正在连接…</string>
+    <string name="tools_mcp_delete_confirm">删除后其工具将不可用，确定删除？</string>
+</resources>

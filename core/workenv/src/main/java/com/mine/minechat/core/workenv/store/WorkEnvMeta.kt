@@ -1,0 +1,60 @@
+package com.mine.minechat.core.workenv.store
+
+import com.mine.minechat.core.model.WorkEnv
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+
+/**
+ * 工作区元数据（`envs/<id>/meta.json`，文件系统即真相的唯一「库」，方案 D4）。
+ * 未知字段容忍（ignoreUnknownKeys）——将来加字段旧版 APK 也能读。
+ * [rootfsId] = M2-D5 绑定 rootfs 镜像 id（`''` = 跟随默认镜像）：@Serializable **默认值加字段向后兼容**，
+ * M1 存量 meta 缺字段读作 `''`，**不 bump formatVersion**（M2方案 §3.2）。
+ */
+@Serializable
+data class WorkEnvMeta(
+    val formatVersion: Int = 1,
+    val id: String,
+    val name: String,
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L,
+    val rootfsId: String = "",
+)
+
+/** meta.json 读写：损坏 = null 不抛（列表跳过、详情报「已损坏」）；写 = 临时文件 + 原子替换。 */
+object WorkEnvMetaIo {
+
+    const val META_FILE_NAME = "meta.json"
+    const val FILES_DIR_NAME = "files"
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        prettyPrint = true
+    }
+
+    fun read(file: File): WorkEnvMeta? = try {
+        if (!file.isFile) null else json.decodeFromString<WorkEnvMeta>(file.readText(Charsets.UTF_8))
+    } catch (e: Exception) {
+        null
+    }
+
+    fun writeAtomic(file: File, meta: WorkEnvMeta) {
+        val temp = File(file.parentFile, "${file.name}.tmp-${System.nanoTime()}")
+        try {
+            temp.writeText(json.encodeToString(WorkEnvMeta.serializer(), meta), Charsets.UTF_8)
+            Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        } catch (e: Exception) {
+            temp.delete()
+            throw e
+        }
+    }
+
+    fun toDomain(meta: WorkEnvMeta) = WorkEnv(
+        id = meta.id,
+        name = meta.name,
+        createdAt = meta.createdAt,
+        updatedAt = meta.updatedAt,
+    )
+}

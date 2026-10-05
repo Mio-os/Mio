@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>常见设计色系速查手册 · 马卡龙 / 莫兰迪 / 多巴胺 / 美拉德…</title>
+<style>
+  :root{
+    --bg:#F7F5F2;
+    --card:#FFFFFF;
+    --text:#2B2926;
+    --sub:#8A847B;
+    --line:rgba(43,41,38,.10);
+    --shadow:0 1px 2px rgba(43,41,38,.04), 0 8px 24px rgba(43,41,38,.06);
+    --shadow-hover:0 2px 4px rgba(43,41,38,.06), 0 18px 44px rgba(43,41,38,.12);
+    --radius:20px;
+  }
+  html[data-theme="dark"]{
+    --bg:#161513;
+    --card:#1F1E1B;
+    --text:#F2EFEA;
+    --sub:#9C958B;
+    --line:rgba(242,239,234,.12);
+    --shadow:0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35);
+    --shadow-hover:0 2px 4px rgba(0,0,0,.35), 0 18px 44px rgba(0,0,0,.5);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:var(--bg);color:var(--text);
+    font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,-apple-system,"Segoe UI",sans-serif;
+    -webkit-font-smoothing:antialiased;
+    line-height:1.6;
+    transition:background .35s ease,color .35s ease;
+  }
+  .wrap{max-width:1180px;margin:0 auto;padding:56px 24px 96px}
+
+  /* ---------- Header ---------- */
+  header{position:relative;margin-bottom:52px}
+  .eyebrow{
+    display:inline-flex;align-items:center;gap:8px;
+    font-size:12px;letter-spacing:.16em;color:var(--sub);
+    border:1px solid var(--line);border-radius:999px;padding:6px 14px;margin-bottom:22px;
+  }
+  .eyebrow i{width:6px;height:6px;border-radius:50%;background:#FF8FB1;display:block;
+    box-shadow:0 0 0 4px rgba(255,143,177,.18)}
+  h1{
+    font-size:clamp(30px,5vw,52px);line-height:1.18;font-weight:800;letter-spacing:-.02em;
+  }
+  h1 .grad{
+    background:linear-gradient(100deg,#FF9AB8 0%,#FFD36E 28%,#8FD9A8 52%,#8FB8FF 74%,#C9A7FF 100%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  .lede{margin-top:16px;max-width:640px;color:var(--sub);font-size:15.5px}
+  .toolbar{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px;align-items:center}
+  .chip{
+    font-size:13px;padding:8px 15px;border-radius:999px;cursor:pointer;
+    border:1px solid var(--line);background:var(--card);color:var(--text);
+    transition:.2s ease;user-select:none;
+  }
+  .chip:hover{transform:translateY(-2px);box-shadow:var(--shadow)}
+  .chip.on{background:var(--text);color:var(--bg);border-color:transparent}
+  .spacer{flex:1}
+
+  /* ---------- Grid ---------- */
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:22px}
+  .card{
+    background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+    padding:22px 22px 18px;box-shadow:var(--shadow);
+    transition:transform .28s cubic-bezier(.2,.7,.3,1),box-shadow .28s ease,opacity .3s ease;
+  }
+  .card:hover{transform:translateY(-4px);box-shadow:var(--shadow-hover)}
+  .card.hide{display:none}
+  .card-head{display:flex;align-items:flex-start;gap:12px;margin-bottom:6px}
+  .dot{width:30px;height:30px;border-radius:10px;flex:0 0 auto;margin-top:2px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.06)}
+  .title{font-size:18px;font-weight:700;letter-spacing:-.01em}
+  .en{font-size:11.5px;letter-spacing:.1em;color:var(--sub);text-transform:uppercase;font-weight:500}
+  .desc{font-size:13.5px;color:var(--sub);margin:8px 0 16px;min-height:42px}
+
+  .swatches{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+  .sw{
+    border-radius:12px;overflow:hidden;cursor:pointer;border:1px solid var(--line);
+    transition:transform .22s cubic-bezier(.2,.7,.3,1),box-shadow .22s ease;
+    background:var(--card);
+  }
+  .sw:hover{transform:translateY(-3px) scale(1.03);box-shadow:0 10px 22px rgba(0,0,0,.14);z-index:2}
+  .sw .chipcolor{height:62px;width:100%;position:relative}
+  .sw .meta{padding:7px 8px 8px}
+  .sw .name{font-size:11.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sw .hex{font-size:10.5px;color:var(--sub);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.02em}
+  .sw.dark-text .meta{color:#2B2926}
+  .copyhint{
+    position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    font-size:11px;font-weight:700;color:#fff;background:rgba(0,0,0,.28);
+    opacity:0;transition:opacity .18s ease;
+  }
+  .sw:hover .copyhint{opacity:1}
+  .sw.darkchip .copyhint{color:#2B2926;background:rgba(255,255,255,.42)}
+
+  .tags{margin-top:14px;display:flex;flex-wrap:wrap;gap:6px}
+  .tag{font-size:11px;color:var(--sub);border:1px dashed var(--line);border-radius:6px;padding:3px 8px}
+
+  /* ---------- Toast ---------- */
+  #toast{
+    position:fixed;left:50%;bottom:34px;transform:translate(-50%,20px);
+    background:var(--text);color:var(--bg);padding:11px 20px;border-radius:999px;
+    font-size:13.5px;font-weight:600;opacity:0;pointer-events:none;transition:.28s ease;z-index:99;
+    box-shadow:0 12px 30px rgba(0,0,0,.2);
+  }
+  #toast.show{opacity:1;transform:translate(-50%,0)}
+
+  /* ---------- Tips ---------- */
+  .tips{margin-top:56px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:28px}
+  .tips h2{font-size:19px;margin-bottom:14px}
+  .tips ul{list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+  .tips li{font-size:13.5px;color:var(--sub);padding-left:16px;position:relative}
+  .tips li::before{content:"";position:absolute;left:0;top:9px;width:6px;height:6px;border-radius:50%;background:#C9A7FF}
+  .tips b{color:var(--text);font-weight:600}
+  footer{margin-top:40px;text-align:center;font-size:12px;color:var(--sub)}
+  @media (max-width:520px){
+    .wrap{padding:36px 16px 70px}
+    .swatches{grid-template-columns:repeat(2,1fr)}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow"><i></i>DESIGN COLOR SYSTEMS · 2026</div>
+    <h1>当下最常见的<br><span class="grad">设计色系与配色速查</span></h1>
+    <p class="lede">从马卡龙、莫兰迪到多巴胺、美拉德——12 组高频色系，每组 8 个可直接取用的 HEX 色值。鼠标悬停色块即可 <b>点击复制</b>，顶部标签可按风格场景筛选。</p>
+    <div class="toolbar" id="filter">
+      <div class="chip on" data-f="all">全部</div>
+      <div class="chip" data-f="soft">柔和低饱和</div>
+      <div class="chip" data-f="pop">高饱和吸睛</div>
+      <div class="chip" data-f="warm">温暖大地</div>
+      <div class="chip" data-f="cool">冷调科技</div>
+      <div class="chip" data-f="east">东方质感</div>
+      <div class="spacer"></div>
+      <div class="chip" id="themeBtn">🌙 深色模式</div>
+    </div>
+  </header>
+
+  <main class="grid" id="grid"></main>
+
+  <section class="tips">
+    <h2>怎么选？三秒决策法</h2>
+    <ul>
+      <li><b>看情绪</b>：想要甜美治愈 → 马卡龙 / 奶油；想要高级克制 → 莫兰迪 / 静奢；想要年轻炸场 → 多巴胺 / Y2K。</li>
+      <li><b>看行业</b>：母婴、甜品、美业偏马卡龙；家居、穿搭、咖啡偏美拉德与侘寂；科技、游戏、潮牌偏赛博霓虹。</li>
+      <li><b>饱和度别混搭</b>：低饱和色系里突然塞一个荧光色，会立刻"破功"，除非它是你刻意做的 CTA 按钮。</li>
+      <li><b>6-3-1 法则</b>：主色 60%（大面积背景）、辅色 30%（卡片与插图）、点缀色 10%（按钮、标签、高亮）。</li>
+      <li><b>文字对比度</b>：浅色系做背景时，正文请用 #2B2926 一类深灰，避免纯白字压在马卡龙粉上读不清。</li>
+      <li><b>同色系不死板</b>：每组色卡都可按"浅—中—深"抽三档使用，比只用一种颜色更有层次。</li>
+    </ul>
+  </section>
+
+  <footer>共 12 组色系 · 96 个色值 · 点击任意色块即可复制 HEX</footer>
+</div>
+<div id="toast">已复制</div>
+
+<script>
+const PALETTES = [
+  {
+    name:"马卡龙色系", en:"Macaron", cat:["soft"],
+    main:"#F8C8DC",
+    desc:"高亮度 + 低饱和，像法式甜点一样轻盈。适合美妆、母婴、甜品、少女向品牌与春季活动页。",
+    tags:["甜美","治愈","少女感","春夏"],
+    colors:[
+      ["樱花粉","#F8C8DC"],["开心果绿","#C7E9B0"],["柠檬蛋黄","#FDFD96"],
+      ["薰衣草紫","#D8B4E2"],["薄荷蓝","#A2D2FF"],["蜜桃橙","#FFD3B6"],
+      ["海盐青","#B5EAD7"],["玫瑰荔枝","#FFC9DE"]
+    ]
+  },
+  {
+    name:"莫兰迪色系", en:"Morandi", cat:["soft","east"],
+    main:"#A8B5A2",
+    desc:"所有颜色都掺了一层灰，克制、安静、耐看。家居、服饰、艺术展览、品牌画册的「高级感」标配。",
+    tags:["高级","克制","低饱和","质感"],
+    colors:[
+      ["灰豆绿","#A8B5A2"],["烟灰粉","#D5B9B2"],["雾霾蓝","#A1B5C4"],
+      ["燕麦灰","#D6CFC4"],["灰紫罗兰","#B0A8B9"],["陶土棕","#BFA79A"],
+      ["鼠尾草","#9CAF88"],["青石灰","#B8BDBA"]
+    ]
+  },
+  {
+    name:"多巴胺色系", en:"Dopamine", cat:["pop"],
+    main:"#FF5FA2",
+    desc:"高饱和、强对比、撞色大胆，一眼就让人心情变好。适合潮流活动、潮玩、运动品牌与社媒海报。",
+    tags:["快乐","撞色","年轻","吸睛"],
+    colors:[
+      ["亮玫粉","#FF5FA2"],["电光蓝","#3B5BFF"],["柠檬黄","#FFE01B"],
+      ["荧光青","#00E5D4"],["活力橙","#FF7A29"],["葡萄紫","#A855F7"],
+      ["苹果绿","#A8FF3E"],["番茄红","#FF4D4D"]
+    ]
+  },
+  {
+    name:"美拉德色系", en:"Maillard", cat:["warm"],
+    main:"#8B5E3C",
+    desc:"取自食物焦化反应的棕调家族，秋冬氛围感拉满。穿搭、咖啡、烘焙、家居与轻奢餐饮最爱。",
+    tags:["秋冬","焦糖","复古","温暖"],
+    colors:[
+      ["深可可","#54372B"],["焦糖棕","#8B5E3C"],["太妃糖","#A9714B"],
+      ["琥珀金","#C98A3C"],["奶油拿铁","#D9A05B"],["燕麦奶","#E3C39D"],
+      ["杏仁白","#F0E0CC"],["巧克力","#3E2A20"]
+    ]
+  },
+  {
+    name:"奶油风", en:"Cream / Creamy", cat:["soft","warm"],
+    main:"#F5E6D3",
+    desc:"介于米白与浅驼之间，柔软、包裹感强。室内设计、生活方式、香氛与护肤品牌的常青配色。",
+    tags:["温柔","奶感","家居","极简暖"],
+    colors:[
+      ["奶油白","#FFF8F0"],["香草","#FDF3E7"],["杏仁霜","#F5E6D3"],
+      ["焦糖饼干","#EADCC6"],["拿铁","#D9C6A8"],["亚麻","#C9B79C"],
+      ["奶咖","#B99C78"],["浅摩卡","#8E7358"]
+    ]
+  },
+  {
+    name:"侘寂风", en:"Wabi-sabi", cat:["warm","east"],
+    main:"#A89F91",
+    desc:"接受不完美与岁月感，土、麻、石的素色。适合茶室、民宿、手作、陶瓷与慢生活品牌。",
+    tags:["质朴","自然","留白","禅意"],
+    colors:[
+      ["宣纸灰","#E8E2D9"],["麻布","#D6CFC0"],["砂岩","#CFC6BA"],
+      ["枯草","#A89F91"],["苔痕","#8C8377"],["湿泥","#6E6659"],
+      ["炭木","#4A443B"],["月白","#F2EFE9"]
+    ]
+  },
+  {
+    name:"新中式", en:"New Chinese", cat:["east","warm"],
+    main:"#9E3D3F",
+    desc:"传统色现代化：降饱和的朱砂、黛青、琉璃黄，配大量留白。国潮、茶酒、文旅与非遗项目的首选。",
+    tags:["国潮","东方","典雅","文化"],
+    colors:[
+      ["朱砂红","#9E3D3F"],["黛青","#2E4E44"],["琉璃黄","#C8A063"],
+      ["宣纸","#E8DCC4"],["墨色","#3C3A38"],["青瓷","#6E8B74"],
+      ["胭脂","#A93F35"],["赭金","#D9B26A"]
+    ]
+  },
+  {
+    name:"赛博霓虹", en:"Cyber Neon", cat:["cool","pop"],
+    main:"#FF2E97",
+    desc:"深色底 + 高饱和荧光，未来感与速度感。电竞、AI 科技、音乐节、潮流服饰与产品发布会常用。",
+    tags:["未来","科技","暗色","强对比"],
+    colors:[
+      ["霓虹粉","#FF2E97"],["电光青","#0FF0FC"],["电子紫","#7B2FF7"],
+      ["荧光绿","#00FF9F"],["电光蓝","#2C6BFF"],["警示橙","#FF6B00"],
+      ["电黄","#F5D300"],["深空底","#1A1A2E"]
+    ]
+  },
+  {
+    name:"Y2K 千禧风", en:"Y2K", cat:["pop"],
+    main:"#C7B8FF",
+    desc:"千禧年复古回潮：糖果色 + 金属银 + 果冻质感。适合潮玩、快时尚、音乐与 Z 世代向社媒视觉。",
+    tags:["复古","糖果","金属感","Z世代"],
+    colors:[
+      ["薰衣草","#C7B8FF"],["泡泡糖粉","#FF9FD5"],["冰蓝","#9BF6FF"],
+      ["奶油黄","#FFF7AE"],["薄荷冻","#B9FBC0"],["浅紫罗兰","#E0AAFF"],
+      ["银灰","#E4E4E7"],["糖果白","#FFD6FF"]
+    ]
+  },
+  {
+    name:"静奢 / 老钱风", en:"Quiet Luxury", cat:["soft","warm"],
+    main:"#C9BFAE",
+    desc:"米、驼、灰、炭的低调组合，靠材质而非颜色说话。奢品、珠宝、酒店、高定与商务品牌常用。",
+    tags:["老钱","低调","高级","中性"],
+    colors:[
+      ["象牙米","#F1EEE7"],["燕麦","#E3DDD1"],["浅驼","#C9BFAE"],
+      ["雾灰","#A8A196"],["橄榄灰","#8A8578"],["驼棕","#8C7B5F"],
+      ["深炭","#5C574D"],["墨黑","#2E2B25"]
+    ]
+  },
+  {
+    name:"孟菲斯风格", en:"Memphis", cat:["pop"],
+    main:"#4D96FF",
+    desc:"波点与几何条 + 撞色三原色，戏谑又活泼。适合创意机构、儿童产品、展览海报与包装设计。",
+    tags:["几何","波普","复古","活泼"],
+    colors:[
+      ["珊瑚红","#FF6B6B"],["明黄","#FFD93D"],["草绿","#6BCB77"],
+      ["钴蓝","#4D96FF"],["落日橙","#FF9F1C"],["砖红","#C34A36"],
+      ["黑白点","#232323"],["纸白","#F7F7F7"]
+    ]
+  },
+  {
+    name:"日系自然风", en:"MUJI / Natural", cat:["soft","east"],
+    main:"#C8BFAF",
+    desc:"木、纸、麻的原色，几乎没有纯白与纯黑。杂货、文具、家居、轻食与内容类 App 的安全牌。",
+    tags:["清爽","无印","原木","耐看"],
+    colors:[
+      ["本白","#F5F3EF"],["米灰","#E8E4DC"],["亚麻","#D9CFC0"],
+      ["原木","#C8BFAF"],["灰褐","#A69C8A"],["深木","#7A7264"],
+      ["抹茶","#8B9A7B"],["淡樱","#EBD3D1"]
+    ]
+  }
+];
+
+const grid = document.getElementById("grid");
+const toast = document.getElementById("toast");
+
+function isLight(hex){
+  const n = parseInt(hex.slice(1),16);
+  const r=(n>>16)&255, g=(n>>8)&255, b=n&255;
+  return (0.299*r + 0.587*g + 0.114*b) > 168;
+}
+
+function render(){
+  grid.innerHTML = PALETTES.map((p,pi)=>`
+    <article class="card" data-cat="${p.cat.join(' ')}">
+      <div class="card-head">
+        <div class="dot" style="background:${p.main}"></div>
+        <div>
+          <div class="title">${p.name}</div>
+          <div class="en">${p.en}</div>
+        </div>
+      </div>
+      <p class="desc">${p.desc}</p>
+      <div class="swatches">
+        ${p.colors.map(([n,h])=>`
+          <div class="sw ${isLight(h)?'darkchip':''}" data-hex="${h}" title="点击复制 ${h}">
+            <div class="chipcolor" style="background:${h}">
+              <div class="copyhint">复制</div>
+            </div>
+            <div class="meta">
+              <div class="name">${n}</div>
+              <div class="hex">${h.toUpperCase()}</div>
+            </div>
+          </div>`).join("")}
+      </div>
+      <div class="tags">${p.tags.map(t=>`<span class="tag">#${t}</span>`).join("")}</div>
+    </article>`).join("");
+
+  document.querySelectorAll(".sw").forEach(el=>{
+    el.addEventListener("click",()=>copy(el.dataset.hex));
+  });
+}
+
+let timer;
+function copy(text){
+  const done = ()=>{
+    toast.textContent = "已复制 " + text.toUpperCase();
+    toast.classList.add("show");
+    clearTimeout(timer);
+    timer = setTimeout(()=>toast.classList.remove("show"),1400);
+  };
+  if(navigator.clipboard && window.isSecureContext){
+    navigator.clipboard.writeText(text).then(done).catch(()=>fallback(text,done));
+  } else fallback(text,done);
+}
+function fallback(text,done){
+  const ta = document.createElement("textarea");
+  ta.value = text; ta.style.position="fixed"; ta.style.opacity="0";
+  document.body.appendChild(ta); ta.select();
+  try{ document.execCommand("copy"); done(); }catch(e){}
+  document.body.removeChild(ta);
+}
+
+document.getElementById("filter").addEventListener("click",e=>{
+  const chip = e.target.closest(".chip[data-f]");
+  if(!chip) return;
+  document.querySelectorAll(".chip[data-f]").forEach(c=>c.classList.remove("on"));
+  chip.classList.add("on");
+  const f = chip.dataset.f;
+  document.querySelectorAll(".card").forEach(c=>{
+    c.classList.toggle("hide", f!=="all" && !c.dataset.cat.split(" ").includes(f));
+  });
+});
+
+const themeBtn = document.getElementById("themeBtn");
+themeBtn.addEventListener("click",()=>{
+  const dark = document.documentElement.getAttribute("data-theme")==="dark";
+  document.documentElement.setAttribute("data-theme", dark ? "light" : "dark");
+  themeBtn.textContent = dark ? "🌙 深色模式" : "☀️ 浅色模式";
+});
+
+render();
+</script>
+</body>
+</html>

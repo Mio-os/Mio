@@ -1,0 +1,98 @@
+package com.mine.minechat.feature.chat
+
+import com.mine.minechat.core.domain.ChatSelection
+import com.mine.minechat.core.domain.repository.AssistantRepository
+import com.mine.minechat.core.domain.repository.MessageRepository
+import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.model.ChatRole
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * 消息级操作（自 [ChatViewModel] 搬入宿主的协作类，2026-09-25 进程级宿主整改）：左右切版本、删除、
+ * 编辑、思考档位直切。语义与搬入前逐行一致，差别只有两处：
+ *  - 门卫从「全局 `uiState.generating`」改为 [ChatTimelineWriter.isGenerating]（**按显示会话判定**：
+ *    别的会话在生成不再拦本会话的编辑操作）；
+ *  - 协程从 `viewModelScope` 改为宿主 scope（进 Home 真换页不再中断一次删除/编辑的落库与刷新），
+ *    `sessions.reload()` 改为显式 `reloadCurrent()`（不再有「读到别的会话」的可能）。
+ */
+internal class ChatMessageOps(
+    private val scope: CoroutineScope,
+    private val uiState: MutableStateFlow<ChatUiState>,
+    private val selection: ChatSelection,
+    private val assistantRepo: AssistantRepository,
+    private val messageRepo: MessageRepository,
+    private val sessionRepo: SessionRepository,
+    private val greetings: ChatGreetingSeeder,
+    private val sessions: ChatSessionManager,
+    private val promptAssembler: Lazy<ChatPromptAssembler>,
+    private val writer: ChatTimelineWriter,
+    /** 「保存并提交」的用户消息编辑：落库新版本后触发重生成（宿主注入，避免与本类环形依赖）。 */
+    private val regenerate: (String) -> Unit,
+) {
+
+    /** 左右切换版本：沿同组版本列表移动 [delta]（-1 上一个 / +1 下一个），越界忽略；虚拟开场白走内存预览切换（不落库）。 */
+    fun onSwipeVersion(messageId: String, delta: Int) {
+        if (writer.isGenerating(uiState.value.sessionId)) return
+        if (greetings.swipeIfVirtual(messageId, delta)) return
+        val versions = uiState.value.versions[messageId] ?: return
+        val target = versions.getOrNull(versions.indexOf(messageId) + delta) ?: return
+        scope.launch {
+            messageRepo.selectVersion(target)
+            sessions.reloadCurrent()
+        }
+    }
+
+    /** 删除消息（级联删其子树），随后重载时间线；虚拟开场白 = 撤销本次预览（不落库、发送时不再播种）。 */
+    fun onDeleteMessage(messageId: String) {
+        if (writer.isGenerating(uiState.value.sessionId) || greetings.dismissIfVirtual(messageId)) return
+        scope.launch {
+            messageRepo.delete(messageId)
+            val sid = uiState.value.sessionId
+            if (!sid.isNullOrBlank()) sessionRepo.touch(sid)
+            sessions.reloadCurrent()
+        }
+    }
+
+    /** 编辑消息：落库前全文宏烘焙（ST script.js:8115 决策 A；正则不落库 = 方案 B，语义与偏差见 applyEditReceipt KDoc），替换该消息全部正文 Text（附件/思考/工具块原样保留树/版本结构）。ChatGPT 式「保存并提交」：编辑**用户消息** = 同轮开新版本分支（旧分支子树保留、切回可见）并自动重生成下方回复；编辑助手消息只落新版本不触发生成。虚拟开场白 = 只改内存预览文本（发送时才落库；编辑态预览不烘焙 = 文档化跳过，见 design/功能/编辑落库通道/方案.md）。 */
+    fun onEditMessage(messageId: String, newText: String) {
+        if (writer.isGenerating(uiState.value.sessionId) || greetings.editIfVirtual(messageId, newText)) return
+        scope.launch {
+            val target = uiState.value.messages.find { it.id == messageId } ?: return@launch
+            val assistant = assistantRepo.getById(selection.currentAssistantId.value)
+            // 分页回补（阶段 5 · AT_DEPTH 收口）：宏上下文的 history 必须是**完整链**（世界书注入位认 history.size，
+            // 显示宏认链尾）；屏上 messages 已是驻留窗口 ⇒ 经唯一出口回补，未分页时零额外读、原样返回。
+            val chain = sessions.chainForPrompt(uiState.value.sessionId, uiState.value.messages)
+            val parts = promptAssembler.value.applyEditReceipt(assistant, selection.currentModelId.value, uiState.value.sessionId.orEmpty(), chain, target.parts, newText)
+            val edited = messageRepo.editMessage(messageId, parts)
+            sessions.reloadCurrent()
+            // 保存并提交：新版本行已在时间线上（reload 后），从它重新生成本分支的第一条回复
+            if (target.role == ChatRole.User) regenerate(edited.id)
+        }
+    }
+
+    /** 配置栏「思考」档位直切：钳位到档位表、无变化不写库；写库触发助手 Room Flow 重发射，气泡与思考子页滑条即时跟随。 */
+    fun onThinkingLevelSelect(index: Int) {
+        scope.launch {
+            val a = assistantRepo.getById(selection.currentAssistantId.value) ?: return@launch
+            val clamped = index.coerceIn(0, a.thinking.levels.lastIndex)
+            if (clamped == a.thinking.selectedIndex) return@launch
+            assistantRepo.upsert(a.copy(thinking = a.thinking.copy(selectedIndex = clamped)))
+        }
+    }
+
+    /**
+     * 配置栏「上下文压缩」弹窗的两个必填输入框（摘要目标 / 保留比例）：弹窗侧**两项都合法才回调**
+     * （见 `CompressDialog`），这里再做**双值同值早退**避免重复落库（对齐 [onThinkingLevelSelect]）。
+     * 一次 `copy` 同时写两列 = 一次 upsert：分两次写会中间态落库（只改了一项的助手行被别的读方看到）。
+     * 写的是**助手级**参数 ⇒ 助手页「参数设置 → 保留比例」同一行的值随之刷新（两面同源，方案 §3.5）。
+     */
+    fun onCompressParamsChange(targetTokens: Int, keepPercent: Int) {
+        scope.launch {
+            val a = assistantRepo.getById(selection.currentAssistantId.value) ?: return@launch
+            if (targetTokens == a.compressTargetTokens && keepPercent == a.compressKeepPercent) return@launch
+            assistantRepo.upsert(a.copy(compressTargetTokens = targetTokens, compressKeepPercent = keepPercent))
+        }
+    }
+}

@@ -1,0 +1,51 @@
+package com.mine.minechat.core.model
+
+/** 模型类型（对齐 MR ModelType）。 */
+enum class ModelType { CHAT, EMBEDDING, IMAGE, RERANK }
+
+/** 输入 / 输出模态。 */
+enum class Modality { TEXT, IMAGE }
+
+/** 模型能力。 */
+enum class ModelAbility { TOOL, REASONING }
+
+/**
+ * 模型信息：所属提供商 + 类型 / 输入输出模态 / 能力。
+ *
+ * 身份三键（2026-09-18「万物上 UUID」档 A 手术，对齐 MR Uuid 身份链）：
+ *  - [id]：主键/身份 = 随机 UUID（存量行为旧 wire 名，v17 迁移原样保留，永远可当主键用）；
+ *    全项目一切引用（选中态 / 助手默认模型 / 会话·消息记录 / 知识库嵌入·精排绑定）只存它。
+ *  - [wireId]：请求用模型名（wire id，如 "gpt-4o"），只进 API 请求体与 {{model}} 宏，**绝不当身份**；
+ *    同一提供商下 (providerId, wireId) 唯一（仓库层 upsert 判重）。
+ *  - [providerId]：归属提供商主键（对齐 model 表 FK）；[providerName] 仅为展示/品牌图标匹配
+ *    由仓库 join 填充，**禁止拿它定位提供商**（历史缺陷：getByName 重名坍缩，已铲除）。
+ *
+ * [name] 为显示名。
+ */
+data class ModelInfo(
+    val id: String,
+    val wireId: String,
+    val name: String,
+    val providerId: String,
+    val providerName: String = "",
+    val type: ModelType = ModelType.CHAT,
+    val inputModalities: Set<Modality> = setOf(Modality.TEXT),
+    val outputModalities: Set<Modality> = setOf(Modality.TEXT),
+    val abilities: Set<ModelAbility> = emptySet(),
+    /**
+     * 模型级上下文窗口（token 数，用户手填的纯数字）；**0 = 未配置**。
+     *
+     * 模型固有属性（同 [type] / 模态 / 能力的性质），不是用户偏好 ⇒ 不加全局默认层。
+     * ⚠ 当前**无任何消费方**（只存储 + 编辑 + 显示），消费点由「压缩按窗口百分比」另立档案引入；
+     * 「未配置 ⇒ 不参与」是那边的口径。见 `design/功能/模型上下文窗口/方案.md`。
+     */
+    val contextTokens: Int = 0,
+)
+
+/**
+ * 聊天侧可选模型清单（2026-09-29 用户拍板）：只留 CHAT 类型。
+ * 主聊天页模型弹层 / 助手「聊天模型」/「压缩模型」三处消费同一判据（两次法则上提到本纯 Kotlin 层）；
+ * 嵌入/重排归知识库弹层自过滤（EMBEDDING/RERANK），生图暂无技术消费。
+ * ⚠ 只用于「可挑选清单」；已绑定模型的**名字解析**必须仍用全量清单（绑到非聊天模型也要能显名）。
+ */
+fun List<ModelInfo>.chatSelectable(): List<ModelInfo> = filter { it.type == ModelType.CHAT }

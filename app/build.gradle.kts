@@ -1,0 +1,153 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
+}
+
+import java.util.Properties
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
+
+val releaseKeystoreProperties = Properties().apply {
+    val file = rootProject.file("keystore/keystore.properties")
+    if (file.exists()) {
+        file.inputStream().use { load(it) }
+    }
+}
+
+android {
+    namespace = "com.mine.minechat"
+    compileSdk = 37
+
+    defaultConfig {
+        applicationId = "com.mine.minechat"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.1"
+
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        vectorDrawables {
+            useSupportLibrary = true
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig = if (releaseKeystoreProperties.isNotEmpty()) {
+                signingConfigs.create("release") {
+                    storeFile = rootProject.file(releaseKeystoreProperties.getProperty("STORE_FILE"))
+                    storePassword = releaseKeystoreProperties.getProperty("STORE_PASSWORD")
+                    keyAlias = releaseKeystoreProperties.getProperty("KEY_ALIAS")
+                    keyPassword = releaseKeystoreProperties.getProperty("KEY_PASSWORD")
+                }
+            } else {
+                signingConfigs.getByName("debug")
+            }
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+        // Baseline Profile 生成专用构建型（对齐 MR，2026-09-21）：可 profile + 不混淆不压缩（保留原类名
+        // 供 macrobenchmark 采集）+ debug 签名；仅供 app/baselineprofile 生成模块真机采集时使用，不出包
+        create("baseline") {
+            initWith(getByName("release"))
+            isMinifyEnabled = false
+            isShrinkResources = false
+            isProfileable = true
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    buildFeatures {
+        compose = true
+    }
+    packaging {
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+        // 原生可执行二进制（core:workenv jniLibs 伪装 lib*.so，条款 = design/claude/ops.md §1.5）：
+        // useLegacyPackaging = true 让 .so 安装期解压落盘 nativeLibraryDir——压缩在 APK 内不解压则不可 exec
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+    tasks.withType<KotlinCompile>().configureEach {
+        compilerOptions.optIn.add("androidx.compose.material3.ExperimentalMaterial3Api")
+        compilerOptions.optIn.add("androidx.compose.material3.ExperimentalMaterial3ExpressiveApi")
+    }
+}
+
+// APK 输出文件名：minechat-<类型>-<年月日>-<时>-<分>.apk（如 minechat-release-20260909-20-14.apk）
+// 时间戳在配置阶段生成 = 本次构建启动时间（未开 configuration cache，每次构建都会刷新）
+androidComponents {
+    onVariants { variant ->
+        val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HH-mm"))
+        variant.outputs.forEach { output ->
+            output.outputFileName.set("minechat-${variant.buildType}-$stamp.apk")
+        }
+    }
+}
+
+dependencies {
+    implementation(project(":core:model"))
+    implementation(project(":core:domain"))
+    implementation(project(":core:repository"))
+    implementation(project(":core:tools"))
+    implementation(project(":core:knowledge"))
+    implementation(project(":core:workenv"))
+    implementation(project(":core:designsystem"))
+
+    implementation(project(":feature:chat"))
+    implementation(project(":feature:settings"))
+    implementation(project(":feature:provider"))
+    implementation(project(":feature:assistant"))
+    implementation(project(":feature:datadetails"))
+    implementation(project(":feature:tools"))
+    implementation(project(":feature:netcapture"))
+    implementation(project(":feature:logcat"))
+    implementation(project(":feature:preset"))
+    implementation(project(":feature:worldbook"))
+    implementation(project(":feature:regex"))
+    implementation(project(":feature:userprofile"))
+    implementation(project(":feature:knowledge"))
+    implementation(project(":feature:workenv"))
+    implementation(project(":feature:home"))
+
+    implementation(libs.androidx.core.ktx)
+    // 静态系统启动屏：Theme.SplashScreen 父主题 + installSplashScreen() 交接（API<31 由兼容层模拟启动屏）
+    implementation(libs.androidx.core.splashscreen)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.activity.compose)
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.ui.graphics)
+    implementation(libs.androidx.ui.tooling.preview)
+    implementation(libs.androidx.material3)
+    implementation(libs.androidx.navigation3.runtime)
+    implementation(libs.androidx.navigation3.ui)
+    implementation(libs.androidx.lifecycle.viewmodel.navigation3)
+    implementation(libs.androidx.profileinstaller)
+    // 品牌 logo SVG（assets/icons）在 App 启动时经 Coil 解码：SingletonImageLoader（coil-compose 提供）+ SvgDecoder（coil-svg）
+    implementation(libs.coil.compose)
+    implementation(libs.coil.svg)
+    // 背景图 URL（http/https）加载：coil-network-okhttp 提供的 OkHttpNetworkFetcherFactory
+    implementation(libs.coil.network.okhttp)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.koin.core)
+    implementation(libs.koin.android)
+    implementation(libs.koin.compose)
+
+    debugImplementation(libs.androidx.ui.tooling)
+    debugImplementation(libs.androidx.ui.test.manifest)
+}

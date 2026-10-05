@@ -1,0 +1,149 @@
+package com.mine.minechat.feature.tools
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.mine.minechat.core.domain.repository.McpServerRepository
+import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
+import com.mine.minechat.core.domain.repository.ToolSettingsRepository
+import com.mine.minechat.core.domain.tool.McpConnectionState
+import com.mine.minechat.core.domain.tool.McpToolRegistry
+import com.mine.minechat.core.domain.tool.Tool
+import com.mine.minechat.core.model.McpServer
+import com.mine.minechat.core.model.McpTransport
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** MCP 服务器详情（配置 + 工具两 tab）：load 回填配置并发现工具；保存写连配置；工具描述复用覆盖表。 */
+class McpServerDetailViewModel(
+    private val mcpServerRepo: McpServerRepository,
+    private val registry: McpToolRegistry,
+    private val descriptionRepo: ToolDescriptionRepository,
+    private val toolSettingsRepo: ToolSettingsRepository,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(McpServerDetailUiState())
+    val uiState: StateFlow<McpServerDetailUiState> = _uiState.asStateFlow()
+
+    private val _tools = MutableStateFlow<List<Tool>>(emptyList())
+    val tools: StateFlow<List<Tool>> = _tools.asStateFlow()
+
+    private val _connectionState = MutableStateFlow(McpConnectionState.Idle)
+    val connectionState: StateFlow<McpConnectionState> = _connectionState.asStateFlow()
+
+    private val _overrides = MutableStateFlow<Map<String, String>>(emptyMap())
+    val overrides: StateFlow<Map<String, String>> = _overrides.asStateFlow()
+
+    private var saveJob: Job? = null
+
+    fun load(serverId: String) {
+        viewModelScope.launch {
+            val server = mcpServerRepo.getById(serverId) ?: return@launch
+            _uiState.value = McpServerDetailUiState(
+                serverId = server.id,
+                name = server.name,
+                transport = server.transport,
+                url = server.url,
+                headersJson = server.headersJson,
+                enabled = server.enabled,
+                longTask = server.id in toolSettingsRepo.mcpLongTaskServerIds.first(),
+            )
+            _overrides.value = descriptionRepo.overrides.first()
+            if (server.enabled) refreshTools()
+        }
+    }
+
+    /** 发现（或读缓存）该服务器工具，并报告连接状态（工具 tab 用）。 */
+    fun refreshTools() {
+        val id = _uiState.value.serverId
+        if (id.isBlank()) return
+        viewModelScope.launch {
+            val server = mcpServerRepo.getById(id) ?: return@launch
+            if (!server.enabled) {
+                _tools.value = emptyList()
+                _connectionState.value = McpConnectionState.Idle
+                return@launch
+            }
+            _connectionState.value = McpConnectionState.Checking
+            runCatching { registry.listTools(server) }
+                .onSuccess {
+                    _tools.value = it
+                    _connectionState.value = McpConnectionState.Connected
+                }
+                .onFailure {
+                    _tools.value = emptyList()
+                    _connectionState.value = McpConnectionState.Failed
+                }
+        }
+    }
+
+    fun onNameChange(value: String) = _uiState.update { it.copy(name = value) }
+    fun onTransportChange(transport: McpTransport) = _uiState.update { it.copy(transport = transport) }
+    fun onUrlChange(value: String) = _uiState.update { it.copy(url = value.singleLine()) }
+    fun onHeadersChange(value: String) = _uiState.update { it.copy(headersJson = value) }
+    fun onEnabledChange(enabled: Boolean) = _uiState.update { it.copy(enabled = enabled) }
+
+    /**
+     * 「长时任务运行」：拨动即落盘即生效（同 [onDescriptionChange] 的即时约定），**不随「保存」提交**——
+     * 它是本机运行偏好而非服务器配置，而且必须免重连生效：McpClient 在每次 `tools/call` 前现读一次该集合。
+     */
+    fun onLongTaskChange(enabled: Boolean) {
+        val id = _uiState.value.serverId
+        _uiState.update { it.copy(longTask = enabled) }
+        if (id.isBlank()) return
+        viewModelScope.launch { toolSettingsRepo.setMcpLongTask(id, enabled) }
+    }
+
+    /** 保存配置；名称为空视为失败（不落库）。 */
+    fun onSave(): Boolean {
+        val s = _uiState.value
+        if (s.name.isBlank()) return false
+        viewModelScope.launch {
+            val server = McpServer(
+                id = s.serverId,
+                name = s.name,
+                transport = s.transport,
+                url = s.url,
+                headersJson = s.headersJson,
+                enabled = s.enabled,
+            )
+            mcpServerRepo.upsert(server)
+            registry.invalidate(s.serverId)
+            if (s.enabled) {
+                refreshTools()
+            } else {
+                _tools.value = emptyList()
+                _connectionState.value = McpConnectionState.Idle
+            }
+        }
+        return true
+    }
+
+    fun onDelete() {
+        val id = _uiState.value.serverId
+        viewModelScope.launch {
+            mcpServerRepo.delete(id)
+            registry.invalidate(id)
+            // 顺带清掉「长时任务运行」的残留：集合里留个已删 id 无害但脏，且 id 若被复用会带走旧开关
+            if (id.isNotBlank()) toolSettingsRepo.setMcpLongTask(id, false)
+        }
+    }
+
+    /** 编辑工具「给模型的描述」：先即时回显，再防抖落盘（复用 ToolDescriptionRepository）。 */
+    fun onDescriptionChange(toolName: String, text: String) {
+        _overrides.update { it + (toolName to text) }
+        saveJob?.cancel()
+        saveJob = viewModelScope.launch {
+            delay(300)
+            descriptionRepo.setOverride(toolName, text)
+        }
+    }
+}
+
+/** 单行输入去换行（地址字段粘贴带换行时只拿掉换行符，保留空格）。 */
+private fun String.singleLine(): String = filterNot { it == '\n' || it == '\r' }

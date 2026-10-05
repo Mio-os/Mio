@@ -1,0 +1,11 @@
+{
+  "card": "sample-card.json",
+  "globalBooks": ["sample-book.json"],
+  "globalRegex": ["sample-regex.json"],
+  "history": [
+    { "role": "assistant", "content": "你好 {{user}}，我是{{char}}。准备好开始测试了吗？" }
+  ],
+  "userInput": "开始吧",
+  "userName": "Mine",
+  "model": "derive-sample"
+}

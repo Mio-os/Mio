@@ -1,0 +1,17 @@
+package com.mine.minechat.core.model
+
+/**
+ * 特效相关个性化设置的聚合：头像涌动 + 消息过渡动画 + 毛玻璃效果 + 侧边栏模式。
+ * 与 [ThemeSettings]（主题）并列，均经 SettingsRepository 落盘到 Preferences DataStore。
+ */
+data class EffectSettings(
+    /** 消息生成头像涌动：生成期间助手头像轮廓为六瓣花边旋转（对齐 MR，默认开） */
+    val avatarSurge: Boolean = true,
+    /** 消息生成周期动态动画：生成期间输入区胶囊描边「闪烁→旋转」周期（默认关） */
+    val messageAnimation: Boolean = false,
+    /** 毛玻璃效果（全局一闸）：消息侧全部玻璃（用户/助手气泡、摘要卡、思考块、代码块、details、图片块）
+     *  + 输入框（ComposerBar）；原 inputBlur/bubbleBlur 双开关归一，旧 DataStore key 已弃用不读 */
+    val glassBlur: Boolean = false,
+    /** 侧边栏模式：覆盖（M3 默认滑入盖住内容，对齐 MR）/ 挤压（内容层随抽屉进度缩小右移） */
+    val sidebarMode: SidebarMode = SidebarMode.Overlay,
+)

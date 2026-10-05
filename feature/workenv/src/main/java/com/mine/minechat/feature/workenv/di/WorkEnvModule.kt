@@ -1,0 +1,14 @@
+package com.mine.minechat.feature.workenv.di
+
+import com.mine.minechat.feature.workenv.LinuxEnvViewModel
+import com.mine.minechat.feature.workenv.WorkEnvDetailViewModel
+import com.mine.minechat.feature.workenv.WorkEnvViewModel
+import org.koin.core.module.dsl.viewModelOf
+import org.koin.dsl.module
+
+// 工作环境 feature 装配：列表页 + 详情页 + Linux 环境管理页（M2）ViewModel（app 壳 includes 汇聚）
+val workenvFeatureModule = module {
+    viewModelOf(::WorkEnvViewModel)
+    viewModelOf(::WorkEnvDetailViewModel)
+    viewModelOf(::LinuxEnvViewModel)
+}

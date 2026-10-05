@@ -1,0 +1,177 @@
+package com.mine.minechat.feature.workenv
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.minechat.core.designsystem.component.EmptyStateHint
+import com.mine.minechat.core.designsystem.component.EntityCard
+import com.mine.minechat.core.designsystem.component.SettingsPage
+import com.mine.minechat.core.designsystem.icon.AppIcons
+import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.model.WorkEnv
+import com.mine.minechat.core.model.WorkEnvStats
+import com.mine.minechat.feature.workenv.component.WorkEnvListDialogs
+import org.koin.androidx.compose.koinViewModel
+
+/**
+ * 工作环境列表页（薄壳）：注入 + 收集 + 转交，UI 在 [WorkEnvScreenContent]。
+ * 顶栏第一图标加号 → 起名创建；第二图标 → Linux 环境管理页（M2）；卡片三点 → 删除确认。
+ */
+@Composable
+fun WorkEnvScreen(
+    viewModel: WorkEnvViewModel = koinViewModel(),
+    onBack: () -> Unit = {},
+    onWorkEnvClick: (String) -> Unit = {},
+    onLinuxEnvClick: () -> Unit = {},
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    WorkEnvScreenContent(
+        uiState = uiState,
+        onBack = onBack,
+        onWorkEnvClick = onWorkEnvClick,
+        onLinuxEnvClick = onLinuxEnvClick,
+        onCreateClick = viewModel::onCreateClick,
+        onCreateNameChange = viewModel::onCreateNameChange,
+        onDialogDismiss = viewModel::onDialogDismiss,
+        onCreateConfirm = viewModel::onCreateConfirm,
+        onDeleteRequest = viewModel::onDeleteRequest,
+        onDeleteConfirm = viewModel::onDeleteConfirm,
+    )
+}
+
+/** 主件：SettingsPage 骨架 + 顶栏双钮（创建 / Linux 环境）+ 列表体 + 两弹窗（拆 [WorkEnvListDialogs]）。 */
+@Composable
+private fun WorkEnvScreenContent(
+    uiState: WorkEnvUiState,
+    onBack: () -> Unit,
+    onWorkEnvClick: (String) -> Unit,
+    onLinuxEnvClick: () -> Unit,
+    onCreateClick: () -> Unit,
+    onCreateNameChange: (String) -> Unit,
+    onDialogDismiss: () -> Unit,
+    onCreateConfirm: () -> Unit,
+    onDeleteRequest: (WorkEnvSummary) -> Unit,
+    onDeleteConfirm: () -> Unit,
+) {
+    SettingsPage(
+        title = stringResource(R.string.workenv_title),
+        onBack = onBack,
+        topBarActions = {
+            IconButton(onClick = onCreateClick) {
+                Icon(
+                    imageVector = AppIcons.Add,
+                    contentDescription = stringResource(R.string.workenv_create_title),
+                )
+            }
+            IconButton(onClick = onLinuxEnvClick) {
+                Icon(
+                    imageVector = AppIcons.Workenv_Linux,
+                    contentDescription = stringResource(R.string.workenv_linux_title),
+                )
+            }
+        },
+        contentScrollable = uiState.summaries.isNotEmpty(),
+    ) {
+        WorkEnvList(
+            summaries = uiState.summaries,
+            onWorkEnvClick = onWorkEnvClick,
+            onDeleteRequest = onDeleteRequest,
+        )
+    }
+
+    WorkEnvListDialogs(
+        uiState = uiState,
+        onCreateNameChange = onCreateNameChange,
+        onDialogDismiss = onDialogDismiss,
+        onCreateConfirm = onCreateConfirm,
+        onDeleteConfirm = onDeleteConfirm,
+    )
+}
+
+/** 列表体：空态 EmptyStateHint 双轴居中 / 工作区卡片列（副题 = 「N 个文件 · 大小」，三点转删除确认）。 */
+@Composable
+private fun WorkEnvList(
+    summaries: List<WorkEnvSummary>,
+    onWorkEnvClick: (String) -> Unit,
+    onDeleteRequest: (WorkEnvSummary) -> Unit,
+) {
+    if (summaries.isEmpty()) {
+        EmptyStateHint(
+            text = stringResource(R.string.workenv_empty),
+            modifier = Modifier.fillMaxSize(),
+        )
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+            summaries.forEach { summary ->
+                EntityCard(
+                    title = summary.workEnv.name,
+                    subtitle = stringResource(
+                        R.string.workenv_summary,
+                        summary.stats.fileCount,
+                        formatWorkEnvBytes(summary.stats.totalBytes),
+                    ),
+                    onClick = { onWorkEnvClick(summary.workEnv.id) },
+                    onMore = { onDeleteRequest(summary) },
+                )
+            }
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun WorkEnvScreenEmptyPreview() {
+    MineChatTheme {
+        WorkEnvScreenContent(
+            uiState = WorkEnvUiState(),
+            onBack = {},
+            onWorkEnvClick = {},
+            onLinuxEnvClick = {},
+            onCreateClick = {},
+            onCreateNameChange = {},
+            onDialogDismiss = {},
+            onCreateConfirm = {},
+            onDeleteRequest = {},
+            onDeleteConfirm = {},
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun WorkEnvScreenListPreview() {
+    MineChatTheme {
+        WorkEnvScreenContent(
+            uiState = WorkEnvUiState(
+                summaries = listOf(
+                    WorkEnvSummary(
+                        workEnv = WorkEnv(id = "env1", name = "测试区"),
+                        stats = WorkEnvStats(fileCount = 3, totalBytes = 45 * 1024),
+                    ),
+                    WorkEnvSummary(
+                        workEnv = WorkEnv(id = "env2", name = "剧本素材"),
+                        stats = WorkEnvStats(fileCount = 12, totalBytes = 3 * 1024 * 1024),
+                    ),
+                ),
+            ),
+            onBack = {},
+            onWorkEnvClick = {},
+            onLinuxEnvClick = {},
+            onCreateClick = {},
+            onCreateNameChange = {},
+            onDialogDismiss = {},
+            onCreateConfirm = {},
+            onDeleteRequest = {},
+            onDeleteConfirm = {},
+        )
+    }
+}

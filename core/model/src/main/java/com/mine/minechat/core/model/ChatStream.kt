@@ -1,0 +1,62 @@
+package com.mine.minechat.core.model
+
+import kotlinx.serialization.json.JsonObject
+
+/**
+ * 已组装好的提示消息（由 prompt 管线拼装，data 侧直接映射为 HTTP 报文）。
+ * [role] 用 OpenAI 兼容约定：`system` / `user` / `assistant` / `tool`（工具结果回填）。
+ * [toolCalls] 仅在 assistant 消息上非空（上轮模型发起的工具调用，回传下一轮）；[toolCallId] 仅在 `role == "tool"` 的结果消息上非空（对齐调用 id）。
+ */
+data class PromptMessage(
+    val role: String,
+    /** 多个文本块（按序：文件内容各一块、手打文字一块），发送时并列成多个 text 槽，不再提前拼成一个字符串。 */
+    val texts: List<String>,
+    val images: List<PromptImage> = emptyList(),
+    val toolCalls: List<ToolCall> = emptyList(),
+    val toolCallId: String? = null,
+)
+
+/** 一条提示消息携带的图片：仅存 `file://` 地址，base64 压缩编码由 network 层完成。 */
+data class PromptImage(val url: String)
+
+/** 一次工具调用（归一当前模型返回的 `tool_calls` 条目）；[arguments] 用 JsonObject 承载，各 provider 序列化时自行转字符串/对象。 */
+data class ToolCall(
+    val id: String,
+    val name: String,
+    val arguments: JsonObject,
+)
+
+/** 一次流式补全请求（不含 HTTP 细节；data 层解析 [provider] 的格式/地址/密钥）。[modelId] = 请求用模型名（wire id，如 "gpt-4o"，非库主键）。 */
+data class ChatStreamRequest(
+    val messages: List<PromptMessage>,
+    val modelId: String,
+    val provider: Provider,
+    /** null = 调用方未指定，该键不进请求体（唯一例外：Claude 格式补必填默认值，见 ClaudeStreamFormat）。 */
+    val maxTokens: Int? = null,
+    /** 本轮可用的工具声明（非空时 data 层才写进请求体的 tools 字段；仅 OpenAI 兼容实现）。 */
+    val tools: List<ToolDefinition> = emptyList(),
+    val temperature: Float? = null,
+    val topP: Float? = null,
+    /**
+     * 附加请求体片段（三种 wire 格式统一深度合并顶层键；JsonNull 键跳过 = 不发送；null = 不注入）。
+     * 现唯一来源：助手「思考」配置 [ThinkingConfig.buildExtraBody]。
+     */
+    val extraBody: JsonObject? = null,
+)
+
+/** 流式事件（累积器据此逐字拼装正文/思考/工具调用）。 */
+sealed interface ChatStreamEvent {
+    data class TextDelta(val text: String) : ChatStreamEvent
+    data class ThinkingDelta(val text: String) : ChatStreamEvent
+
+    /** 模型刚发起一个工具调用（名字一到就发，参数可能仍在流式传输）：供 UI 立即渲染「工具进行中」行，不等流尾收齐。 */
+    data class ToolCallStart(val name: String) : ChatStreamEvent
+
+    /** 本轮收到的一次/多个工具调用（流尾收齐后发出，供编排侧决定是否执行工具再发下一轮）。 */
+    data class ToolCalls(val calls: List<ToolCall>) : ChatStreamEvent
+
+    /** 流结束：携带本次补全的 token 用量（各 provider 归一，服务端不回则为 null）。 */
+    data class Done(val usage: TokenUsage? = null) : ChatStreamEvent
+
+    data class Failed(val message: String) : ChatStreamEvent
+}

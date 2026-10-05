@@ -1,0 +1,333 @@
+# MineChat 架构权威文档
+
+> 本文件 = 架构 / 模块边界 / 依赖方向 / 包结构的**唯一权威详版**（原根 CLAUDE.md §2 + §3 + §10 拆出，2026-09-22）。
+> 根 `CLAUDE.md` 只留铁律摘要；改架构 / 加模块 / 动依赖 / 建包前先读本文件。
+> ST 接入边界（四件套铁律）全文见 `design/claude/st-boundary.md`。
+
+---
+
+## 1. 项目定位
+
+**MineChat = SillyTavern 兼容的 AI 角色扮演聊天客户端**（Android / Kotlin / Jetpack Compose）。
+
+核心链路：用户输入 → 提示词管线拼装 prompt → SSE 流式请求 → 逐字累积渲染 → 落库（消息树/可重生成）。
+
+---
+
+## 2. 分层架构（强制）
+
+```
+MineChat/
+├── app/          # ① 前端壳（presentation）：DI 装配 + 导航 entryProvider 组装 + 应用级资源
+├── feature/      # ② 功能模块（presentation）：每个页面一个 android-library，自持路由 + VM（chat/settings/provider/assistant/datadetails/tools/netcapture/logcat/preset/worldbook/regex/userprofile/knowledge/workenv/home）
+└── core/         # ③ 核心（business + data + shared，按依赖分层递进）
+    ├── model/          #   领域模型（纯 Kotlin · java-library，零 Android 依赖）
+    ├── domain/         #   业务：仓库接口 + 提示词管线 + ChatSelection（宏引擎已纯 Kotlin 落地 prompt/macro）
+    ├── database/       #   数据：Room 持久化（db/entity/dao，独立不依赖 model）
+    ├── datastore/      #   数据：DataStore 设置（依赖 model）
+    ├── network/        #   数据：网络（SSE / 远端模型目录 / 嵌入·精排客户端，依赖 domain+model）
+    ├── tools/          #   工具引擎：MCP 客户端 + 本地工具组（catalog/dispatcher 实现，依赖 domain+model）
+    ├── knowledge/      #   知识库引擎：RAG 形态 A（独立桶 knowledge.db + 切块/嵌入/余弦/精排/search_knowledge，见 §5）
+    ├── workenv/        #   AI 工作环境引擎：L0 纯 Kotlin 文件沙箱 + L1 静态二进制（PathGuard / 双轨搜索 / envs 目录树即真相，见 §9）
+    ├── renderengine/   #   渲染引擎：vendored JetBrains/markdown（原包名 + CJK 强调/表格/货币补丁）+ 公式适配层 latex/（huarangmeng/latex，见 §6）
+    ├── highlight/      #   代码语法高亮：vendored highlight.js 11.11.1 移植（**包名统一 com.mine.minechat.core.highlight，不留原包名例外**，纯 Kotlin JVM 零依赖，5 个内建语法；溯源见其 NOTICE.md）
+    ├── repository/     #   数据：仓库「实现」（实现 domain 接口 + Mappers，汇聚 database/datastore/network）
+    └── designsystem/   #   设计系统（theme/component/icon/assets）
+```
+
+### 2.1 职责边界
+
+| 分支 | 放什么 | 禁止 |
+|---|---|---|
+| `app` | 应用级 DI 装配（Koin `includes` 汇聚 feature module）、导航 entryProvider、Application/Activity、应用级资源（res/） | 写业务规则、直接碰 DB/网络实现、持有 feature 页面 |
+| `feature/*` | 每个页面一个模块：Compose 界面 + ViewModel + 自持路由（`navigation/<Name>Route.kt`）+ 自持 DI（`di/<Name>Module.kt`）+ 私有组件 + 本模块 strings.xml | 依赖 app、依赖 data 系实现、写业务规则、feature 间互依赖 |
+| `core:model` | 领域模型（ChatMessage / Provider / ModelInfo / ChatStream …） | 依赖任何模块、碰 Context/Android/Room/网络 |
+| `core:domain` | 仓库「接口」、提示词组装（prompt/pipeline/PromptBuilder） | 碰 Context/Room/网络/UI、依赖 data 系实现 |
+| `core:database` | Room 数据库/实体/DAO（实体为纯 Room + String） | 依赖 core:model、放 UI |
+| `core:datastore` | DataStore 设置底层读写（Settings/Selection） | 依赖 database/network、放 UI |
+| `core:network` | 网络请求：SSE 流式 + 远端模型目录 + 嵌入/精排客户端（四种 impl） | 依赖 repository、放 UI |
+| `core:tools` | 工具引擎：MCP 客户端（JSON-RPC/会话）+ moegirl 本地工具组 + ToolCatalog/ToolDispatcher 实现 | 依赖 app/feature、放 UI |
+| `core:knowledge` | 知识库引擎（RAG 形态 A）：knowledge.db 三表 Room + 切块/嵌入/余弦检索/精排 + search_knowledge 工具 + 知识库两仓库实现 | 依赖 app/feature、放 UI、碰主库 |
+| `core:workenv` | AI 工作环境引擎（文件面 M1 + Linux 面 M2）：L0 文件沙箱（PathGuard/限额/原子写）+ L1 静态二进制（ripgrep 搜索 / busybox·jq 容器内农场，jniLibs 伪装 `lib*.so`，ops.md §1.5）+ L2 proot LinuxEnv（rootfs 安装链 + 常驻会话 shell + 审批闸门）+ envs 目录树即真相存储 + 工作环境三仓库实现 + workenv_* 九件套工具（文件八件 + shell） | 依赖 app/feature、放 UI、碰主库、**shell 裸跑宿主**（shell 只走 proot 容器，proot 缺席即回可读错误，绝无旁路） |
+| `core:renderengine` | 渲染引擎：vendored 第三方源码（原包名 `org.intellij.markdown`，可对上游 rebase）+ 自研渲染适配层（`com.mine.minechat.core.renderengine` 包；latex/ 公式适配层 = `com.hrm.*` 唯一接触点） | 依赖 app/feature、放 UI、改 vendored 代码原包名、把自研代码混进原包名树、feature 层直接 import `com.hrm.*` |
+| `core:highlight` | 代码语法高亮引擎：vendored 移植件（链路 highlight.js 11.11.1(BSD-3) → RikkaHub(AGPL-3.0，移植作者) → MR(仅改包名) → 本项目，见 `core/highlight/NOTICE.md`），**包名统一 `com.mine.minechat.core.highlight`（含 vendored 树，不留原包名例外 —— 2026-09-23 用户拍板）**，5 个内建语法（python / xml / json / kotlin / javascript）。溯源档案 = `core/highlight/NOTICE.md` | 依赖 app/feature、放 UI、碰 Android/Compose/Koin（纯 Kotlin JVM · java-library）、**把包名改回上游原包名 `cn.mine.highlight`**、**在该模块放配色或渲染功能**（配色归 `core:designsystem/theme/CodeHighlightColors.kt`，token→AnnotatedString 归 `feature:chat`） |
+| `core:repository` | 仓库「实现」（7 impl + Mappers，汇聚 database/datastore/network） | 依赖 app、放 UI |
+| `core:designsystem` | 设计系统：theme（主题/字体/尺寸/形状）+ component（公共组件）+ icon（自绘 ImageVector）+ assets（品牌 logo SVG） | 依赖 app 或业务/数据模块、碰 DB/网络、写业务规则 |
+
+### 2.2 依赖方向（禁止反向 / 循环）
+
+```
+app ──→ feature/*               （依赖功能模块：entryProvider 组装其路由 + includes 其 module）
+app ──→ core:domain             （用模型 + 仓库接口 + ChatSelection）
+  └──→ core:repository          （DI 注入仓库实现：repositoryModule 汇聚 database/datastore/network）
+app ──→ core:designsystem       （主题 / 组件 / 图标 / 品牌 logo 资产）
+app ──→ core:tools / core:knowledge / core:workenv （DI 装配 + ToolCatalog 本地工具汇合：moegirlTools() + knowledgeTools(…) + workenvTools(…)）
+feature/* ──→ core:domain       （仓库接口 + ChatSelection + 领域模型）
+          ──→ core:model        （领域模型）
+          ──→ core:designsystem （主题 / 组件 / 图标）
+feature/chat ──→ core:renderengine （vendored markdown 渲染引擎，唯一消费方）
+feature/chat ──→ core:highlight    （代码语法高亮引擎，唯一消费方）
+feature/* ✗──→ app / 其它 feature（禁止反向 / 禁止 feature 间互依赖）
+core:repository ──→ core:domain            （实现接口）
+               ──→ core:database/datastore/network （可用的数据叶子）
+core:network ──→ core:model + core:domain  （实现接口 + 用模型）
+core:tools ──→ core:model + core:domain    （实现接口 + 用模型：MCP/本地工具引擎）
+core:knowledge ──→ core:model + core:domain （实现知识库两接口；Room 独立桶 knowledge.db 自持，不碰主库）
+core:workenv ──→ core:model + core:domain （实现工作环境接口：WorkEnv/WorkEnvFile 已落地 + LinuxEnv M2 T14 落地；存储 = filesDir/workenv 目录树即真相，无 Room、不碰主库）
+core:renderengine ──→ 无内部模块    （markdown 侧 vendored 零依赖；公式侧仅外部坐标 latex-renderer + Compose 基础设施）
+core:highlight ──→ 无内部模块    （vendored 移植源码：纯 Kotlin JVM · java-library，零依赖）
+core:datastore ──→ core:model
+core:database ──→ 无            （纯 Room + String，独立，不依赖 core:model）
+core:domain ──→ core:model      （api 暴露领域模型，经其传递可见）
+core:designsystem ──→ core:model
+core:model ──→ 无               （纯 Kotlin · java-library，零依赖）
+```
+
+---
+
+## 3. 包结构：`app` + `feature`（前端/presentation）
+
+`app`（壳，包名 `com.mine.minechat`）只做 DI 装配 + 导航组装 + 应用级资源：
+
+```
+app/src/main/
+├── AndroidManifest.xml
+├── java/com/mine/minechat/
+│   ├── MineChatApp.kt / MainActivity.kt
+│   ├── di/AppModules.kt          # Koin 装配：appModule（single ChatSelection + BootstrapService + single<ToolCatalog>（工具装配上移 app：moegirlTools() + knowledgeTools(…) 汇合）+ includes(14 个 feature module + toolModule + knowledgeModule)）
+│   ├── navigation/               # AppNavHost（entryProvider 组装各 feature 路由↔Screen + 主页缩放基建（HomeZoomAnchor 锚点下发；进度改由 nav3 每内容子转场提供）+ 转场三 spec 按 Scene.key 分流（chat↔home 走 HomePush/HomePop 零视觉时长载体）+ 出入栈崩溃双守卫；设置家族、助手全家族与全局酒馆三件套三组 entry 拆至同包 SettingsNavEntries/AssistantNavEntries/TavernNavEntries）+ NavTransitions（转场；含主页专项载体）+ HomeZoom（缩放驱动：pageVisibility 在场度 + chatVisibility/homeVisibility 分向时长 + ChatZoomPane/HomeZoomPane 两页缩放容器 + TransitionInputBlocker 转场期输入拦截）——主页真换页 2026-09-22：home 为 nav3 一等路由页，原 HomeOverlayScene 覆盖层已删（同路由双渲染 = release 崩溃「Key HomeRoute was used multiple times」根因）
+│   └── infra/BootstrapService.kt # 启动播种（ChatSelection 已上提 core:domain）+ 启动逻辑恢复链（2026-09-21：设置「启动时回到原会话」开 = 校验指针会话存在且归属当前助手后 restoreSession；关/失效 = 懒播种；助手回填走 restoreAssistant 纯内存，任何分支不建空会话）
+└── res/                          # 应用级资源（values/strings.xml 仅 app_name；drawable/mipmap/theme 启动资源）
+```
+
+`feature/<name>`（14 个功能模块，包 `com.mine.minechat.feature.<name>`，每模块 = 一个 android-library）：
+
+```
+feature/<name>/
+├── build.gradle.kts              # namespace com.mine.minechat.feature.<name>；依赖 core:model/domain/designsystem（provider 另加 reorderable）
+├── src/main/AndroidManifest.xml  # 空壳 <manifest/>
+└── src/main/
+    ├── java/com/mine/minechat/feature/<name>/
+    │   ├── …页面 .kt             # Screen/UiState/ViewModel + component/ 私有子组件
+    │   ├── navigation/<Name>Route.kt  # 本 feature 的 @Serializable 路由（NavKey）
+    │   └── di/<Name>Module.kt         # viewModelOf 装配（appModule includes 汇聚）
+    └── res/values/strings.xml    # 本模块文案（R 命名空间隔离，每模块一份）
+```
+
+14 模块：`chat`（聊天核心）/ `settings`（设置·个性化）/ `provider`（提供商）/ `assistant`（助手）/ `datadetails`（数据详情）/ `tools`（本地工具 + MCP + 知识库绑定）/ `netcapture`（网络抓包调试）/ `logcat`（系统日志抓取调试）/ `preset`（ST 提示词预设）/ `worldbook`（世界书，全局与助手级共用）/ `regex`（正则脚本，全局与助手级共用）/ `userprofile`（用户资料：头像 / 名称 / 用户设定，入口在聊天抽屉底部用户区，与抽屉经 UserProfileSharedKeys 共享元素转场）/ `knowledge`（知识库：RAG 形态 A 管理两页——列表 + 详情文件/配置两 TAB，入口在设置功能配置 MCP 下方）/ `home`（主页：聊天页双击输入栏居中胶囊进入；2026-09-22 用户拍板**真换页**——home 是 nav3 一等路由页（SinglePane），缩放/淡入由 app 壳 HomeZoomPane 按本页「在场度」（nav3 每内容子转场）演：自胶囊锚点 0.72 长出 + 快速淡入、离场镜像回放（2026-09-21 拍板拆共享元素飞行改整页缩放，视觉保留）；底部导航栏三槽位（房子/+/设置），点 + 出栈回聊天页）。
+
+依赖方向 `feature/* → core:domain + core:model + core:designsystem`，**禁止 feature → app、禁止 feature 间互依赖**。
+
+### 3.1 `feature/chat` 生成宿主（进程级保活，2026-09-25 用户裁定「进程内保活，对齐 MR」）
+
+`ChatGenerationHost`（Koin `single`，进程级）承接**全部生成态与业务编排**，`ChatViewModel` 退化为按 nav entry 创建的门面（只转发）。三件产物：
+
+- **保活**：生成跑在宿主自己的 `scope`（`SupervisorJob + Main.immediate`，随进程、不随页面），切会话 / 进 Home 真换页 / 退后台 / VM 重建都不中断；进程被系统回收仍会中断（不上前台服务，用户已接受）。
+- **按会话的生成态**（`_live` 注册表 + `ChatLiveGeneration.withLive`）：`generating` / 流式气泡由「当前显示会话」派生 ⇒ 旧「走开即停」守卫（`cancelGenerationIfLeaving`）**整块删除**，它当年修的两个病灶（幽灵气泡 / 别的会话生成吞掉本会话发送）改为结构性消除。
+- **单一写者**：`_uiState` 存**基底**（DB/缓存快照 + 草稿/附件/顶栏/sessionId），`_live` 只由 `ChatTimelineWriter` 写，对外的 `uiState` 是二者 `combine` 的派生；`generating` / `awaitingFirstToken` 任何地方都不得直写。
+
+在飞生成与各动作各有专类，宿主只做串联（协作类索引，改接线前先看这里）：**内容** `ChatTimelineWriter`、**生命周期** `ChatGenerationLauncher`、**通知（Phase 2）** `ChatGenerationNotifier`、**发送链** `ChatSendCoordinator`（链路时序契约逐字留在该类 KDoc）、**消息级操作** `ChatMessageOps`、**重生成** `ChatRegenerator`、**生成管线** `ChatGenerationRunner`（惰性：首次生成才实例化并解析六件套）、**上下文压缩（阶段 4）** `ChatCompressor`（惰性：首次发送或首次点「立即压缩」才实例化并解析网络三件套）。
+
+⚠ **装配约束**：宿主在首帧由 Koin 首次求值 ⇒ `providerRepo` / `chatStreamRepo` / `toolCatalog` / `toolDispatcher` / `toolDescriptionRepo` / `promptAssembler` 与生成管线、压缩引擎一律 `Lazy`，否则 `knowledge.db`、嵌入/精排 OkHttp、工具组装、ST 提示词管线全被拉回冷启动首帧（见 `di/ChatModule.kt` 装配注释）。
+
+---
+
+## 4. 包结构：`core:domain`（业务，包名 `com.mine.minechat.core.domain`）
+
+> `core:domain` 采用 **java-library** 类型（Kotlin JVM + java-library 插件），纯业务逻辑，**不碰 Context / Room / 网络 / UI**；宏引擎已以**纯 Kotlin** 落地（`prompt/macro`，无 QuickJS——ST 宏语义可直接复刻，无需嵌 JS 引擎）。领域模型已上提 `core:model`。当前含仓库接口 + 提示词组装 `prompt/`（card / macro / regex / worldbook / preset / pipeline 六子包已落地，行为以 ST 源码为最高参照逐字节对拍；budget / instruct 预留）。
+
+```
+core/domain/src/main/java/com/mine/minechat/core/domain/
+├── repository/      # 仓库「接口」（只定义不实现）：16 个（聊天系 9 个实现见 core/repository；知识库 4 个：KnowledgeBase/KnowledgeIndex 实现在 core/knowledge、Embedding/Rerank 实现在 core/network；工作环境 3 个：WorkEnv/WorkEnvFile 实现在 core/workenv，LinuxEnv 实现在 core/workenv（M2 T14 落地））
+│   ├── SelectionStore.kt         #   当前选中：modelId/assistantId/sessionId Flow + setModelId/setAssistantId/setSessionId（会话指针持久，供启动恢复「回到退出前会话」，受设置 restoreLastSession 门控，2026-09-21）
+│   ├── SettingsRepository.kt     #   个性化设置：themeSettings Flow + themeSettingsSnapshot()（首帧同步主题快照，读 SP 镜像非 suspend，2026-09-21）+ 四个 set（含自定义主题列表）+ 偏好开关 set（含 setRestoreLastSession 启动逻辑，默认开）
+│   ├── ProviderRepository.kt     #   提供商：providers Flow + getById + upsert/delete/reorder（按名查找 getByName 已铲除，身份定位一律 id）
+│   ├── ModelRepository.kt        #   模型：models Flow + getByProvider(providerId)/upsert/delete（upsert：id 空 = 新挂载，按 (providerId, wireId) 查重铸 UUID 主键）
+│   ├── AssistantRepository.kt    #   助手：assistants Flow + upsert/delete
+│   ├── SessionRepository.kt      #   会话：observeByAssistant/upsert/delete/touch
+│   ├── MessageRepository.kt      #   消息树（ChatGPT 式分叉树，非 ST 语义——树不在四件套借鉴范围内）：getBySession/appendUser/appendAssistant/regenerate/versionsOf/selectVersion/delete
+│   ├── ChatStreamRepository.kt   #   流式补全：stream(request) → Flow<ChatStreamEvent>
+│   ├── RemoteModelRepository.kt  #   远端模型目录：listModels(provider) → List<ModelInfo>（「自动获取模型」）
+│   ├── KnowledgeBaseRepository.kt #  知识库 CRUD（RAG 形态 A，多库并存 + 助手软引用换绑）
+│   ├── KnowledgeIndexRepository.kt # 知识库索引：导入/重试/重建/陈旧统计 + search（返回命中+诊断统计，查询向量化失败抛可读异常由工具层接住）
+│   ├── EmbeddingRepository.kt    #   文本嵌入：embed(provider,model,texts,dimensions?) → List<FloatArray>（OpenAI 兼容 /embeddings）
+│   ├── RerankRepository.kt       #   精排：rerank(provider,model,query,documents,topN) → List<RerankHit>（/rerank，可选增强失败降级）
+│   ├── WorkEnvRepository.kt      #   工作环境 CRUD（M1：workEnvs Flow + getById/create/rename/delete；存储 = filesDir 目录树即真相，实现在 core/workenv）
+│   ├── WorkEnvFileRepository.kt  #   工作环境文件面（用户侧）：listDir/readText/importFile/delete/exportZip/stats/capabilities；契约 null/false 绝不抛
+│   └── LinuxEnvRepository.kt     #   工作环境 Linux 面（M2）：status 状态机流 + install/reinstall/uninstall（null=成功，非 null=可读错误文本）+ imageInfo；实现在 core/workenv linuxenv/（T14 落地）
+├── ChatSelection.kt # 「当前选中」态（模型/助手/会话指针三者均落 DataStore 持久：selectSession 落 id、clearSession 落空串；selectAssistant = **存旧取新**（2026-09-22）：按助手内存寄存表 lastSessionByAssistant 恢复该助手上次会话，无记录仍落懒播种，恢复值经 SessionRepository 校验存在+归属、失效走「先上屏后纠偏」精确撤销；表不落盘 ⇒ 重启只恢复退出前那个助手（冷启动语义不变）；会话选中三写点收敛私有 setSession（表只在此更新）；另设启动恢复专用 restoreAssistant/restoreSession 纯内存回灌——不清空不回写避免竞态互抹，仅 BootstrapService 调用；依赖 SelectionStore + SessionRepository 接口 + 协程，纯 JVM）
+└── prompt/          # 提示词组装（核心业务，ST 兼容语义；原名 tavern/，2026-09 更名）
+    ├── card/        #   角色卡 V2 解析（CharacterCard / JsonParser / AssetMapper）
+    ├── macro/       #   宏引擎（TavernMacroResolver 门面 → engine/ 新引擎 = ST Macros 2.0 纯 Kotlin 移植，2026-09-15 阶段 6 换芯·三大门全绿；MacroEvaluator/Strftime 旧引擎 = 死代码候命态原样保留，删除待用户明令）
+    ├── regex/       #   正则脚本（RegexEngine + ST 导入导出映射）
+    ├── worldbook/   #   世界书（激活扫描 matchKeys=ST 语义：斜杠正则覆盖一切 / 平文本字面量×大小写敏感×完整单词 / 收集 / 四路合并 / 布局 / 深度分组 + ST lorebook 映射）
+    ├── preset/      #   预设（展开 / 默认工厂 / ST 导出映射）
+    └── pipeline/    #   编排器（PromptBuilder.build → PipelineResult，产提供商无关的 List<PromptMessage>；wire JSON 在 core:network）
+```
+
+---
+
+## 5. 包结构：数据叶子 + 实现（`core:database` / `core:datastore` / `core:network` / `core:repository`）
+
+> 原单模块 `data` 拆成 4 个叶子模块：`database`（Room）、`datastore`（DataStore）、`network`（网络）、`repository`（实现汇聚，依赖前三个 + domain + model）。旧 `mcp` / `rag` / `image` 目录未落地（远期预留，届时再建模块）。
+
+### 5.1 `core:database`（持久化，包名 `com.mine.minechat.core.database`）
+
+```
+core/database/src/main/java/com/mine/minechat/core/database/
+├── db/MineChatDatabase.kt  # Room 数据库（15 表 version=23；自 v4 起增量 Migration，不再 destructive 重建；RAG 知识库另走独立桶 knowledge.db）
+├── entity/                 #   15 实体：Assistant/Provider/Model/Session/Message(★树节点)/MessagePart 六基础表 + McpServer + Preset/PresetEntry + WorldBook/WorldBookEntry + RegexScript/RegexGroup + AssistantWorldBook/AssistantRegexScript 交叉表；AssistantEntity 含 knowledge_base_id 知识库软引用列（''=未绑定，删库不回清，v16）与上下文压缩四列（compress_model_id 软引用 / compress_trigger_percent 默认 0=关闭自动 / compress_keep_percent 默认 30 / compress_target_tokens 默认 1000，v19-v21 起、v23 换尺子）；MessagePartEntity 含 folded_from_id/folded_to_id 两可空列（仅 type='summary' 摘要分片用，v19）；WorldBookEntryEntity 含 case_sensitive/match_whole_words ST matchKeys 条目匹配选项两列（v18）；ModelEntity 含 context_tokens 模型级上下文窗口列（0=未配置，v22；★ 唯一消费方 = 自动压缩的分母）；⚠ 全项目**四列**声明了 `@ColumnInfo(defaultValue)`（`model.wire_id` / `model.context_tokens` / `assistant.compress_trigger_percent` / `assistant.compress_keep_percent`）⇒ 这四列的 DEFAULT 由 Room schema 校验硬比，其余各列仍靠注释 + 数据断言）
+├── dao/                    #   12 DAO（MessageDao 管树·版本）
+└── di/                     #   DatabaseModule.kt（databaseModule：Room 实例 + 12 DAO 单例）/ Migrations.kt（迁移链顺序权威 + 新迁移唯一落点，v16→v23 段）/ MigrationsLegacy.kt（v4→v15 早期段，只读不回改）
+                            #   增量迁移链：… v15→v16 assistant 加 knowledge_base_id、v16→v17 model 加 wire_id 并回填 wire_id=id、v17→v18 world_book_entries 加 case_sensitive/match_whole_words、v18→v19 message_part 加 folded_from_id/folded_to_id、v19→v20 assistant 加压缩三列、v20→v21 assistant 加 compress_target_tokens、v21→v22 model 加 context_tokens（DEFAULT 0，不回填）、v22→v23 assistant **重建表**（压缩两列退役 compress_threshold/compress_keep_count、加 compress_trigger_percent DEFAULT 0 / compress_keep_percent DEFAULT 30；`minSdk 26` 无 DROP COLUMN ⇒ 建新表搬数据，安全前提是迁移期外键未开）
+                            #   ★ 链上表重建两处（v9→v10、v22→v23）：迁移期间外键**关着**（生成的 Impl 在迁移之后才 `PRAGMA foreign_keys = ON`）⇒ `DROP TABLE assistant` 不会顺着 session.assistant_id 的 CASCADE 删用户数据；哨兵断言在 MigrationRebuildDataTest，**谁把 PRAGMA 前插都是灾难级改动**
+                            #   「Migration DEFAULT ≡ 实体默认 ≡ core:model 常量」三方一致契约靠迁移注释 + MigrationDataTest 数据断言钉住（声明了 defaultValue 的那四列由 schema 校验兜住）
+```
+
+### 5.2 `core:datastore`（DataStore 设置，包名 `com.mine.minechat.core.datastore`）
+
+```
+core/datastore/src/main/java/com/mine/minechat/core/datastore/
+├── SettingsDataStore.kt    # 个性化设置底层读写（颜色模式/主题/动态颜色/自定义主题 JSON 4 键；themeSettings 每次发射顺写主题 SP 镜像 + themeSettingsSnapshot 首帧同步快照）
+├── ThemeMirror.kt          # 主题四键 SharedPreferences 镜像（internal；首帧同步读出做 MainActivity initialValue，根治启动主题闪变；DataStore 仍为唯一权威源，镜像失效最坏 = 闪一帧等同旧行为）
+├── SelectionDataStore.kt   # 选中态底层读写（当前模型/助手/会话指针 3 键，重启恢复）
+└── di/DataStoreModule.kt   # dataStoreModule：两个 DataStore 实例单例
+```
+
+### 5.3 `core:network`（网络，包名 `com.mine.minechat.core.network`）
+
+```
+core/network/src/main/java/com/mine/minechat/core/network/
+├── util/JsonOrNull.kt                # null-safe JSON 取值助手（jsonObjectOrNull/jsonArrayOrNull/jsonPrimitiveOrNull）
+├── chat/ChatStreamRepositoryImpl.kt  # 流式客户端（OpenAI/Claude/Gemini 三种 SSE 请求构建 + 解析归一）
+├── model/RemoteModelRepositoryImpl.kt # 远端模型目录（/models：OpenAI/Claude/Gemini 解析）
+├── embedding/                         # RAG 客户端：EmbeddingRepositoryImpl（/embeddings 批量嵌入）+ RerankRepositoryImpl（/rerank 精排），仅 OpenAI 兼容格式
+└── di/NetworkModule.kt               # networkModule：ChatStreamRepository + RemoteModelRepository + EmbeddingRepository/RerankRepository 绑定
+```
+
+### 5.4 `core:repository`（实现，包名 `com.mine.minechat.core.repository`）
+
+```
+core/repository/src/main/java/com/mine/minechat/core/repository/
+├── Mappers.kt                   # 实体↔领域模型映射（Provider/Assistant/Session/Message；Model 段在 MappersModel.kt）
+├── MappersModel.kt              # Model↔ModelEntity 映射（含 wireId 回退防御与 contextTokens 直通）
+├── SelectionStoreImpl.kt        # 选中态实现（委托 SelectionDataStore）
+├── SettingsRepositoryImpl.kt    # 个性化设置实现（委托 SettingsDataStore；themeSettingsSnapshot 直透镜像快照）
+├── ProviderRepositoryImpl.kt    # 提供商 Room 实现
+├── ModelRepositoryImpl.kt       # 模型 Room 实现（UUID 主键铸造 + (providerId, wireId) 查重；providerName 仅 join 填充展示）
+├── AssistantRepositoryImpl.kt   # 助手 Room 实现
+├── SessionRepositoryImpl.kt     # 会话 Room 实现
+├── MessageRepositoryImpl.kt     # 消息树 Room 实现（ChatGPT 式分叉树：孩子挂「当前选中版本行」id、切版本=切整棵下游子树、is_selected 即落库分支指针；扁平行→选中路径时间线 + 事务保证 is_selected 唯一）
+└── di/RepositoryModule.kt       # repositoryModule：绑定 domain 接口→实现 + includes(database/dataStore/network)
+```
+
+---
+
+## 6. 包结构：横向共享（`core:model` / `core:designsystem`）
+
+> `core` 拆 **11 个子模块**：`model`（领域模型）、`domain`（业务 + 接口，见 §4）、`database` / `datastore` / `network`（数据叶子，见 §5）、`tools`（工具引擎：MCP + 本地工具）、`knowledge`（知识库引擎，见 §7）、`renderengine`（渲染引擎，见 §8）、`highlight`（代码语法高亮，vendored highlight.js 移植，溯源见其 NOTICE.md）、`repository`（实现汇聚，见 §5.4）、`designsystem`（设计系统）。
+
+### 6.1 `core:model` — 领域模型（纯 Kotlin · java-library，零 Android 依赖）
+
+```
+core/model/src/main/java/com/mine/minechat/core/model/   # ★ 领域模型
+├── ChatMessage.kt      # 聊天消息（ChatRole + List<ChatMessagePart> + 树字段 parent/swipe/version）
+├── ChatMessagePart.kt  # 消息内容块 sealed（Thinking/Text/Tool/Image/Document/Summary；思考块仅来自上游原生思考字段；Summary = 上下文压缩摘要分片，渲染折叠缝标记）
+├── ChatStream.kt       # PromptMessage / ChatStreamRequest / ChatStreamEvent sealed
+├── ChatSession.kt      # 会话（id/标题 + assistantId/modelId/时间戳）
+├── TokenUsage.kt       # 补全 token 用量归一
+├── ModelInfo.kt        # 模型信息（id=UUID 主键 / wireId=请求用模型名 / providerId=身份 FK / providerName=仅展示；+ ModelType/Modality/ModelAbility 枚举 + contextTokens 模型级上下文窗口（0=未配置，当前无消费方））
+├── Provider.kt         # 提供商（+ ProviderType 枚举）
+├── Assistant.kt        # 助手人设
+├── ThemeSettings.kt    # 主题设置模型
+├── CustomTheme.kt      # 自定义主题（@Serializable）
+└── ColorMode.kt        # 颜色模式枚举
+```
+
+> `core:model` 唯一依赖 `kotlinx-serialization-json`，可 JVM 单元测试。
+
+### 6.2 `core:designsystem` — 设计系统（Android library · namespace `com.mine.minechat.core.designsystem` · 依赖 `core:model`）
+
+```
+core/designsystem/src/main/
+├── assets/icons/                      # 品牌 logo SVG（536 个，见 ops.md §1.4）
+├── java/com/mine/minechat/core/designsystem/
+│   ├── theme/                         # 颜色/字体/尺寸/形状/主题（PresetTheme · CustomThemeScheme · Type · Shape · Dimens · ExtendColors · Theme + color/ HCT + preset/ 2 套预设（品牌蓝 + Claude；光谱/马卡龙/莫兰迪/千禧风已删 2026-09-19））
+│   ├── component/                     # 公共组件（Vibration · CardGroup · AvatarCircle · ModelMetaLabel · ModelMetaTags · BrandIcon · Tag · EntityCard（全项目列表气泡唯一标准：subtitle/badge/trailing 槽位，禁止私有列表卡变体） · SwipeDeleteCard · SegmentedChoiceRow/SegmentedMultiChoiceRow（M3 分段单/多选，无打勾仅高亮）· SegmentTabRow（页内胶囊页签）· SectionLabel（列表分区主色小标题，预设条目+世界书详情共用）+ 页面骨架 SettingsPage（整页单滚动）/SettingsTabsPage（固定页签+页签内滚，IME inset 骨架统一消费）· SettingsLayout/SettingsCollapsingTopBar/rememberSettingsTopAppBarState + 编辑器 CursorFollowTextField/EditorFields 家族）
+│   └── icon/                          # 自绘图标（AppIcons 统一入口 + imagevector/ 原料库）
+└── res/values/strings.xml             # 组件字符串（预设主题名×2 / 预设字体名×3 / 模型元数据×8 / 滑动操作×2 / 模型选择×2 / 通用 more / settings_back）
+```
+
+> 原 `app/ui/{theme,component,icon}` 与 `app/assets/icons` 已**整体上提至此**（P1 迁移）；`app` 不再持有共享 UI 主题/组件/图标与品牌 logo 资产。
+
+---
+
+## 7. `core:knowledge`（知识库引擎 · RAG 形态 A）
+
+> 独立模块 + **独立桶 knowledge.db**（version=1，三表 knowledge_base / knowledge_document / knowledge_chunk，FK CASCADE 库→文档→块；派生数据可重建，`fallbackToDestructiveMigration` 属**有意为之**，不违背主库增量铁律——主库另走 v15→v16 增量）。唯一暴露面是显式工具 `search_knowledge`（R1：检索结果只走 Tool.invoke 文本通道回炉，**零隐式注入 prompt 管线、与 ST 四件套零接触**，铁律见 st-boundary.md）。权威方案档案：`design/功能/RAG检索/方案.md`（v3.1，一期已实施 2026-09-17；二期形态 B 聊天历史 RAG 表结构已预留，纯增量）。局部铁律另见 `core/knowledge/CLAUDE.md`。
+
+```
+core/knowledge/src/main/java/com/mine/minechat/core/knowledge/
+├── entity/                 #   KnowledgeBaseEntity / KnowledgeDocumentEntity / KnowledgeChunkEntity
+├── dao/                    #   KnowledgeBaseDao / KnowledgeDocumentDao / ChunkDao（含 getPendingByDoc 重试补嵌入 / countStale 陈旧检测）
+├── db/KnowledgeDatabase.kt # knowledge.db（version=1 · exportSchema · destructive · chunk 含 kb_id 冗余列 + embedding BLOB + model/dim 陈旧检测 + 形态 B 预留列）
+├── chunk/                  #   Chunker（段落边界优先 + 滑窗 800/160）+ DocParser（txt/md UTF-8 抽取）
+├── search/                 #   Cosine（暴力余弦，Dispatchers.Default）+ EmbeddingCodec（FloatArray↔BLOB 编解码）
+├── tool/KnowledgeTool.kt   # search_knowledge 工具 + knowledgeTools() 装配函数（ChatSelection 运行时解析绑定库；全失败态返回可读错误文本，绝不抛异常）
+├── KnowledgeMappers.kt     # 实体↔领域模型映射
+├── KnowledgeBaseRepositoryImpl.kt / KnowledgeIndexRepositoryImpl.kt  # 实现 domain 两接口（入库/检索管线：分批 embed ≤64/批、失败重试、阈值 + 粗排 topK×4 + 可选 /rerank 精排降级）
+└── di/KnowledgeModule.kt   # knowledgeModule：Room 实例 + DAO + 两仓库绑定（app 装配 includes）
+```
+
+> JVM 单测在 `src/test/`：ChunkerTest（6 例：段落边界/滑窗重叠/CRLF 归一/空白块）+ SearchMathTest（6 例：余弦/topK/编解码往返）。
+
+---
+
+## 8. `core:renderengine`（渲染引擎 · vendored 源码模块）
+
+> 富文本渲染引擎（2026-09-19 新建，脱离 rikkahub 依赖的落地载体；Android library · markdown 侧 vendored 零依赖纯 Kotlin，公式侧 api 传递 `latex-renderer` + Compose 基础设施，无内部模块依赖）。**模块铁律：原包名 = 外来源码（可对上游 rebase），`com.mine.minechat.core.renderengine` 包名 = 自研适配层**——一眼分清哪块代码从上游同步、哪块自己维护。唯一消费方 = `feature:chat`（richtext 管线：parse → HTML → jsoup → Compose）。权威溯源档案：`core/renderengine/NOTICE.md`；局部铁律另见 `core/renderengine/CLAUDE.md`。
+
+**① markdown 引擎（已落地）**：vendored [JetBrains/markdown](https://github.com/JetBrains/markdown)@`70b10b0`（v0.7.4，Apache 2.0，LICENSE 全文随模块）`src/commonMain/kotlin` 全树 96 文件，**保留原包名 `org.intellij.markdown.*`**（消费方 imports 零改动，rebase 上游只覆盖代码行）。改动清单（改动处均有 `[MineChat patch]` / `[MineChat vendored]` 行内标记）：
+
+- `html/CommonDefs.kt` — KMP expect/actual 机械合并为单文件 JVM 实现（上游 commonMain+jvmMain 两份合一，语义逐行一致；⚠ rebase 时须按上游两份源文件**重做合并**，不能直接覆盖）；
+- CJK 强调/加粗修复 — `DelimiterParser.kt` + `SequentialParserUtil.kt`（flanking 规则把 CJK 视作词边界，commonmark-spec#650；中文应用刚需），移植自 rikkahub/markdown@`501ce95`；
+- GFM 表格打断段落 — `GitHubTableMarkerProvider.kt`，移植自 rikkahub/markdown@`2348e2b`；
+- `$` 货币误判防护 — `MathParser.kt`（`$5 … $10` 不再误解析为公式），移植自 rikkahub/markdown@`ff51ea1`+`d79a97c`；
+- Kotlin 2.4 兼容 — `toLowerCase()` → `lowercase()` 机械替换（生成态 lexer ×3 + .flex 模板 ×3 同步）。
+
+> 行为基线 = 旧依赖 `com.github.rikkahub:markdown:d79a97cc8e` **逐字节一致**（同基线 commit + 同功能 diff）；回归门 = `feature:chat` HtmlPassthroughProbeTest（39/39 全绿 2026-09-19）。rikkahub-markdown 坐标已自 libs.versions.toml 删除。**rebase 上游流程**：新版 commonMain 全树覆盖 → 重做 CommonDefs 合并 → 重放三组功能补丁 → 跑探针 + richtext 全量回归（详见 NOTICE.md）。
+
+**② 公式引擎（已落地，2026-09-19）**：[huarangmeng/latex](https://github.com/huarangmeng/latex)（MIT），**直接依赖不 vendor**——Maven Central `io.github.huarangmeng:latex-renderer:1.5.5` 单坐标（`latex-parser`/`latex-base` 经其 api 传递；⚠ 伞包 `latex` 是 0.0.1 占位禁用），须打补丁才转 vendor（规则同 ①）。自研适配层 = `com.mine.minechat.core.renderengine.latex.LatexEngine.kt`：`LatexFormula`（块级渲染原语）+ `LatexInlineMeasurer`/`rememberLatexInlineMeasurer`（行内同步测量 + LRU 缓存，失败 null → 调用方降级字面量）；**`com.hrm.*` 类型只准出现在适配层文件内**，feature 层零接触。引擎特性：增量解析器（流式半截公式不抛）、未识别命令错误色渲染（可见失败）、KaTeX 字体族 AAR 内置零配置。五项验证：流式容错/版本耦合/真实语料（解析级）✓ = `feature:chat` LatexStreamingToleranceTest（5 例，44/44 全绿）；渲染保真/性能 ✓ 真机验收通过（2026-09-19）。旧 rikkahub jlatexmath 实现**已铲除**（MathTextJLatexMath.kt 删除 + 三坐标自 toml/build.gradle.kts 移除，2026-09-19 用户明令）。
+
+---
+
+## 9. `core:workenv`（AI 工作环境引擎 · 文件面 + Linux 面）
+
+> 独立模块 + **文件系统即真相**存储（`filesDir/workenv/envs/<id>/{meta.json, files/}`，无 Room 桶、不碰主库——主库侧只有 assistant.workenv_id 软引用列（v23→v24 增量，''=未绑定，删工作区不回清）；meta 损坏 = null 不抛；M2 全程主库零迁移）。能力分层：L0 纯 Kotlin 文件沙箱（PathGuard + 限额 + 原子写）/ L1 静态二进制伪装 `lib*.so` 进 jniLibs（ripgrep = grep 引擎，缺席自动回落 Kotlin；busybox+jq = 容器内 /opt/mcbin 农场消费；封装条款 ops.md §1.5）/ L2 proot LinuxEnv（**M2 已落地**：rootfs 全局共享单镜像〔Alpine 注册表代码写死 + sha256 硬验 + failover 四源〕、常驻会话 shell〔坏则降级单发〕、审批闸门〔挂起点内嵌工具 invoke，零管线改动〕；**shell 只走 proot 容器，绝无裸跑宿主旁路**）。唯一暴露面 = 显式工具 `workenv_*` 九件套（文件八件 + shell；结果只走 Tool.invoke 文本通道回炉，**零隐式注入 prompt 管线、与 ST 四件套零接触**，纪律对齐 core:knowledge）。UI 消费面：feature/workenv 三页 + feature/chat 审批弹窗（ShellApprovalDialog + ChatScreen ShellApprovalMount 接线）。权威方案档案：`design/功能/workenv/方案.md`（M1，冻结）+ `M2方案.md`；成品实现文档：`design/docs/工作环境实现.md`；二进制溯源登记：`core/workenv/NOTICE.md`；局部铁律另见 `core/workenv/CLAUDE.md`。
+
+```
+core/workenv/src/main/java/com/mine/minechat/core/workenv/
+├── filecore/       #   L0 沙箱：PathGuard（canonical+前缀校验，拒 .. 逃逸/绝对路径/兄弟前缀欺骗）/ FileOps（list/read/write/delete/move/import/stats，临时文件+原子替换）/ EditPatcher（old_text 逐字匹配 ≠1 拒绝并报数）/ GlobMatcher（glob→Regex，`{}` 可读拒绝）/ KotlinSearch（回退引擎：NUL 嗅探跳二进制 + 大文件跳过 + 行截断）/ WorkEnvLimits（限额唯一权威）/ WorkEnvFileException（可读中文失败态）
+├── probe/          #   L1 探测与运行：BinaryLocator（nativeLibraryDir 内 `lib<tool>.so` 在场+canExecute）/ CapabilityProbe（惰性一次缓存，真 exec --version 3s 超时；proot 两件套齐备才探测；rootfsStatus 每 get() 现取不进缓存）/ RipgrepRunner（argv 数组式零 shell、exit 0/1/≥2 三分、读满即杀 + 15s 总时限、pattern 走 -e 显式位）/ SearchEngines（rg 优先失败即降级 Kotlin，结果尾注 engine）
+├── store/          #   存储：WorkEnvMeta（meta.json @Serializable，未知字段容忍）/ WorkEnvStore（目录扫描→Flow，create UUID/rename/delete，id 消毒防路径注入）/ ZipExporter（整包导出 20M 上限）
+├── linuxenv/       #   L2 安装链：RootfsRegistry（镜像源表代码写死，用户永不输 URL）/ RootfsDownloader（failover + 超时）/ RootfsInstaller（边下边算 sha256 单遍硬验 + staging 原子换位 + Mutex 拒双跑）/ TarReader·TarGzExtractor（解压三闸安检）/ RootfsPatcher（五修幂等）/ RootfsDoctor（三态判定）/ RootfsMeta / LinuxEnvRepositoryImpl；执行链：ProotCommand（argv 纯函数：四 bind + env -i 净环境 + env 三件必设 + 命令只进容器 sh -c 位置参数 $2）/ HostBinFarm（busybox·rg·jq 符号链接农场）/ ShellSession（nonce 哨兵帧）/ ShellSessionManager（污染降级单发 + TTL + 冷却）/ OneShotRunner（合流 128KB 限额排水）/ ShellExecutor（前置检查门面，基建失败抛 WorkEnvShellException 可读中文无 ❌ 前缀）
+├── approval/       #   WorkEnvApprovalGate（ToolApprovalGate 实现：挂卡队列 StateFlow + CompletableDeferred 等待表 + 放行集 envId:toolName 只住内存；挂起点=取消传播点 finally 必撤卡）
+├── tool/           #   workenv_* 九件套（Read/Write/Move/Search 四文件各两工具 + WorkEnvShellTools）+ WorkEnvToolContext（四段错误文本 + 失败收敛 ❌ 可读文本绝不抛）+ workenvTools() 四参聚合（app ToolCatalog 现场组）
+├── WorkEnvEngine.kt #  门面（rootFor(envId) / probe / store / search / linuxEnv / shell 六惰性面）
+├── WorkEnvRepositoryImpl.kt / WorkEnvFileRepositoryImpl.kt  # 实现 domain 接口（用户侧契约 null/false 绝不抛，异常收敛唯一落点）
+└── di/WorkEnvModule.kt  # workenvModule：Engine 单例 + 三仓库绑定 + ToolApprovalGate 单例（工具装配在 app ToolCatalog 现场组，对齐 knowledgeTools 先例）
+```
+
+> JVM 单测在 `src/test/`：20 文件 118 例（M1 文件面 7 文件 43 例 + M2 Linux 面 13 文件 75 例：TarGzExtractor 14 / RootfsInstaller 6 / RootfsDoctor 6 / RootfsRegistry 5 / RootfsPatcher 5 / RootfsMeta 3 / ProotCommand 5 / ShellSession 5 / ShellSessionManager 5 / HostBinFarm 4 / WorkEnvApprovalGate 5 / ShellExecutorPrepare 4 / ShellResultText 6）。真机冒烟在 `src/androidTest/`：2 文件 6 例（symlink 4 = Windows 环境性跳过例 + 绝对目标重锚回归；app-uid 探针 2 = 探针全形态真 exec + proot 追踪双闸门〔裸 ptrace 硬门应用内实证 + jq 消费语境可用——jq 为 glibc 静态件，app-uid 裸 exec 必被 zygote seccomp SIGSYS 杀，探针 jq 腿经 proot，2026-10-05〕）。
+
+---
+
+## 10. 一句话总结
+
+**壳 `app` + 功能层 `feature`（chat / settings / provider / assistant / datadetails / tools / netcapture / logcat / preset / worldbook / regex / userprofile / knowledge / workenv / home 十五模块）+ 核心 `core`（model / domain / database / datastore / network / tools / knowledge / workenv / renderengine / highlight / repository / designsystem 十二子模块）；依赖单向 `app → feature/* → core:domain → core:model`（`core:database` 独立零依赖，`core:renderengine` 无内部模块依赖（markdown vendored + 公式外部坐标），`core:highlight` 无内部模块依赖（vendored 移植源码），`app → core:repository / core:designsystem`）；每 feature 自持路由与 `strings.xml`；资源进 `res/` 且带前缀；组件按"两次法则"决定归属。**
+
+---
+
+## 11. 模块包前缀速查
+
+包名统一 `com.mine.minechat`；模块包前缀：`com.mine.minechat`（app）、`com.mine.minechat.feature.chat`、`com.mine.minechat.feature.settings`、`com.mine.minechat.feature.provider`、`com.mine.minechat.feature.assistant`、`com.mine.minechat.feature.datadetails`、`com.mine.minechat.feature.tools`、`com.mine.minechat.feature.netcapture`、`com.mine.minechat.feature.logcat`、`com.mine.minechat.feature.preset`、`com.mine.minechat.feature.worldbook`、`com.mine.minechat.feature.regex`、`com.mine.minechat.feature.userprofile`、`com.mine.minechat.feature.knowledge`、`com.mine.minechat.feature.workenv`、`com.mine.minechat.feature.home`、`com.mine.minechat.core.model`、`com.mine.minechat.core.domain`、`com.mine.minechat.core.database`、`com.mine.minechat.core.datastore`、`com.mine.minechat.core.network`、`com.mine.minechat.core.tools`、`com.mine.minechat.core.knowledge`、`com.mine.minechat.core.workenv`、`com.mine.minechat.core.renderengine`（其内 vendored markdown 源码保留上游原包名 `org.intellij.markdown`）、`com.mine.minechat.core.highlight`（**其 vendored 移植源码已统一为本包名，刻意不留上游原包名例外** —— 2026-09-23 用户拍板「有了例外就会有第二次例外，越来越多就形成技术债」；⚠ 故与 renderengine 的 `org.intellij.markdown` 双轨写法**不同**）、`com.mine.minechat.core.repository`、`com.mine.minechat.core.designsystem`。

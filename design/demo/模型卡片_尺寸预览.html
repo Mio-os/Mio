@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>模型卡片 尺寸预览 · MineChat</title>
+<style>
+  /* ===== 主题色槽（BrandPreset + extendColors）===== */
+  :root{
+    --page:#F8F9FF; --surface:#FFFFFF; --onSurface:#191C20;
+    --secondaryContainer:#DAE2F9;            /* BrandIconTile 底座 */
+    --infoBg:#C3E7FE; --infoFg:#114BA3;      /* Tag INFO 蓝 */
+    --successBg:#AFF0B5; --successFg:#4E5969;/* 绿 Vision/Image */
+    --warningBg:#FFE4BA; --warningFg:#A64500;/* 橙 Tools */
+    --line:#E0E2EC; --ink:#1B1B1F; --muted:#6B6B72;
+  }
+  [data-theme=dark]{
+    --page:#111318; --surface:#2F323B; --onSurface:#E2E2E9; --secondaryContainer:#3E4858;
+    --infoBg:#052F78; --infoFg:#A1D5FD; --successBg:#046625; --successFg:#C5C5C5;
+    --warningBg:#793004; --warningFg:#FFCD87; --line:#44464F; --ink:#E2E2E9; --muted:#8E9099;
+  }
+  @media (prefers-color-scheme: dark){ body:not([data-theme=light]){
+    --page:#111318;--surface:#2F323B;--onSurface:#E2E2E9;--secondaryContainer:#3E4858;
+    --infoBg:#052F78;--infoFg:#A1D5FD;--successBg:#046625;--successFg:#C5C5C5;
+    --warningBg:#793004;--warningFg:#FFCD87;--line:#44464F;--ink:#E2E2E9;--muted:#8E9099;
+  }}
+
+  *{box-sizing:border-box}
+  body{margin:0;background:#eef0f6;color:var(--ink);
+       font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;line-height:1.5}
+
+  .topbar{position:sticky;top:0;z-index:20;background:rgba(245,245,247,.9);backdrop-filter:saturate(160%) blur(10px);
+          border-bottom:1px solid var(--line)}
+  .topbar-inner{max-width:1280px;margin:0 auto;padding:12px 22px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .title{font-size:16px;font-weight:700}
+  .title small{display:block;font-size:11.5px;font-weight:400;color:var(--muted);margin-top:1px}
+  .spacer{flex:1 1 auto}
+  .mode-toggle{display:flex;background:var(--line);border-radius:999px;padding:3px}
+  .mode-toggle button{border:0;background:transparent;font-size:12.5px;color:var(--muted);padding:5px 13px;
+    border-radius:999px;cursor:pointer;font-family:inherit}
+  .mode-toggle button.on{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.14)}
+
+  .layout{max-width:1280px;margin:0 auto;padding:20px 22px 60px;display:grid;grid-template-columns:270px 1fr;gap:22px;align-items:start}
+  @media (max-width:880px){ .layout{grid-template-columns:1fr} }
+
+  .panel{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;position:sticky;top:76px}
+  .panel h3{font-size:13px;margin:0 0 4px}
+  .panel .sub{font-size:11.5px;color:var(--muted);margin:0 0 12px}
+  .ctl{margin-bottom:12px}
+  .ctl .row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:3px}
+  .ctl label{font-size:12px;color:var(--ink)}
+  .ctl .val{font-size:12px;font-weight:700;color:#1f6feb;font-family:ui-monospace,Consolas,monospace}
+  .ctl input[type=range]{width:100%;accent-color:#1f6feb}
+  .fixed{font-size:11px;color:var(--muted);line-height:1.7;margin-bottom:10px;display:block}
+  .legend{font-size:11px;color:var(--muted);border-top:1px solid var(--line);margin-top:6px;padding-top:10px;line-height:1.7}
+  .legend code{background:#eeeef2;border-radius:4px;padding:0 4px;font-size:10.5px}
+
+  /* ===== 手机画布（1dp = 2px）===== */
+  .phone{width:720px;max-width:100%;margin:0 auto;background:var(--page);border-radius:36px;
+         box-shadow:0 12px 40px rgba(20,20,40,.14);padding:20px 8px 28px}
+  .phone .speaker{width:180px;height:26px;background:#000;border-radius:999px;margin:0 auto 20px;opacity:.08}
+  .stage{background:var(--page);padding:6px 0 calc(var(--pageInset) * 2px)}
+  .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:calc(var(--gridGap) * 2px);
+        padding:0 calc(var(--pageInset) * 2px)}
+
+  /* ===== 模型卡片 ===== */
+  .card{background:var(--surface);border-radius:calc(var(--corner) * 2px);
+        padding:calc(var(--padTop) * 2px) calc(var(--padX) * 2px) calc(var(--padBottom) * 2px);
+        box-shadow:0 1px 2px rgba(20,20,40,.05)}
+
+  /* 首行：图标底座（左） + 类型标签（右），水平 space-between、垂直居中 */
+  .topline{display:flex;align-items:center;justify-content:space-between;margin-bottom:calc(var(--iconGap) * 2px)}
+  .tile{width:64px;height:64px;border-radius:16px;background:var(--secondaryContainer);
+        display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+  .tile .logo{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;
+        color:#fff;font-weight:800;font-size:22px}
+  .type-tag{height:24px;min-width:64px;padding:0 8px;border-radius:12px;background:var(--infoBg);color:var(--infoFg);
+        display:inline-flex;align-items:center;justify-content:center;font-size:16px;line-height:1}
+
+  .name{font-size:calc(var(--nameSize) * 2px);font-weight:600;color:var(--onSurface);line-height:1.25;
+        text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  .tags{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:8px;margin-top:calc(var(--nameGap) * 2px)}
+  .tags:empty{display:none}
+  .tag{height:24px;min-width:64px;padding:0 8px;border-radius:12px;font-size:16px;line-height:1;
+       display:inline-flex;align-items:center;justify-content:center}
+  .tag.success{background:var(--successBg);color:var(--successFg)}
+  .tag.warning{background:var(--warningBg);color:var(--warningFg)}
+  .tag.info{background:var(--infoBg);color:var(--infoFg)}
+
+  .foot{max-width:720px;margin:18px auto 0;font-size:11.5px;color:var(--muted);text-align:center;line-height:1.7}
+</style>
+</head>
+<body data-theme="light">
+
+<div class="topbar"><div class="topbar-inner">
+  <div class="title">模型卡片 尺寸预览
+    <small>一行两张 · 顶部左图标/右类型 · 名称居中（14sp）· 名称下 ModelMetaTags 剩余标签（非 CHAT 留白）</small>
+  </div>
+  <div class="spacer"></div>
+  <div class="mode-toggle">
+    <button data-mode="light" class="on">浅色</button>
+    <button data-mode="dark">深色</button>
+  </div>
+</div></div>
+
+<div class="layout">
+  <div class="panel">
+    <h3>尺寸滑杆</h3>
+    <p class="sub">拖动即时生效，1dp = 2px</p>
+    <span class="fixed">固定值：图标底座 32×32 · logo 24（最大边等比） · 类型/能力标签 32×12 / 8sp</span>
+    <div id="controls"></div>
+    <div class="legend">
+      图标底座 <code>BrandIconTile</code>（<code>secondaryContainer</code> 圆角方，8dp 圆角）；
+      右上类型 = INFO 蓝；下方 = <code>ModelMetaTags</code> 剩余（Vision/Image 绿·Tools 橙·Think 蓝）。
+      非 CHAT 或纯文本 → 下方无标签，卡片变矮（第 3/5/6 张）。
+    </div>
+  </div>
+
+  <div>
+    <div class="phone">
+      <div class="speaker"></div>
+      <div class="stage"><div class="grid" id="grid"></div></div>
+    </div>
+    <div class="foot">图标为品牌色占位（实为 BrandIcon SVG）；名称与标签行按「居中」处理，类型标签与图标垂直居中——哪处不对告诉我。</div>
+  </div>
+</div>
+
+<script>
+  const DIMS = [
+    { key:'pageInset', label:'页左右外边距', def:15, min:8,  max:24 },
+    { key:'gridGap',    label:'卡片间距',     def:8,  min:4,  max:20 },
+    { key:'padX',       label:'卡片左/右内边距', def:24, min:12, max:32 },
+    { key:'padTop',     label:'卡片上内边距', def:15, min:8,  max:24 },
+    { key:'padBottom',  label:'卡片下内边距', def:15, min:8,  max:24 },
+    { key:'corner',     label:'卡片圆角',     def:12, min:4,  max:28 },
+    { key:'iconGap',    label:'图标→名称间距', def:15, min:6,  max:24 },
+    { key:'nameGap',    label:'名称→标签间距', def:8,  min:4,  max:24 },
+    { key:'nameSize',   label:'名称字号(sp)',  def:14, min:12, max:18 },
+  ];
+
+  const MODELS = [
+    { name:'GPT-4o',           type:'Chat',  tags:[{t:'Vision',s:'success'},{t:'Tools',s:'warning'}], color:'#0A0A0A', init:'O' },
+    { name:'o1',               type:'Chat',  tags:[{t:'Think',s:'info'}],                       color:'#0A0A0A', init:'O' },
+    { name:'Claude Sonnet 5',  type:'Chat',  tags:[],                                          color:'#D97757', init:'C' },
+    { name:'Gemini 2.5 Pro',   type:'Chat',  tags:[{t:'Vision',s:'success'},{t:'Tools',s:'warning'},{t:'Think',s:'info'}], color:'#4285F4', init:'G' },
+    { name:'deepseek-v3',      type:'Chat',  tags:[],                                          color:'#4D6BFE', init:'D' },
+    { name:'text-embedding-3', type:'Embed', tags:[],                                          color:'#0A0A0A', init:'E' },
+  ];
+
+  const grid = document.getElementById('grid');
+  MODELS.forEach(m => {
+    const c = document.createElement('div');
+    c.className = 'card';
+    const tagHtml = m.tags.map(x => `<span class="tag ${x.s}">${x.t}</span>`).join('');
+    c.innerHTML = `
+      <div class="topline">
+        <div class="tile"><span class="logo" style="background:${m.color}">${m.init}</span></div>
+        <span class="type-tag">${m.type}</span>
+      </div>
+      <div class="name" title="${m.name}">${m.name}</div>
+      <div class="tags">${tagHtml}</div>`;
+    grid.appendChild(c);
+  });
+
+  const controls = document.getElementById('controls');
+  DIMS.forEach(d => {
+    const wrap = document.createElement('div');
+    wrap.className = 'ctl';
+    wrap.innerHTML = `<div class="row"><label>${d.label}</label>
+      <span class="val" id="v-${d.key}">${d.def}dp</span></div>
+      <input type="range" id="${d.key}" min="${d.min}" max="${d.max}" step="1" value="${d.def}">`;
+    controls.appendChild(wrap);
+    const input = wrap.querySelector('input');
+    const apply = () => {
+      document.documentElement.style.setProperty('--' + d.key, input.value);
+      document.getElementById('v-' + d.key).textContent = input.value + 'dp';
+    };
+    input.addEventListener('input', apply);
+    apply();
+  });
+
+  document.querySelectorAll('.mode-toggle button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.body.setAttribute('data-theme', btn.dataset.mode);
+      document.querySelectorAll('.mode-toggle button').forEach(b => b.classList.toggle('on', b === btn));
+    });
+  });
+</script>
+</body>
+</html>

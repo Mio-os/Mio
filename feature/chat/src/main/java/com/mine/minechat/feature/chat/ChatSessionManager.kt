@@ -1,0 +1,290 @@
+package com.mine.minechat.feature.chat
+
+import com.mine.minechat.core.domain.ChatSelection
+import com.mine.minechat.core.domain.chat.ChainPager
+import com.mine.minechat.core.domain.repository.AssistantRepository
+import com.mine.minechat.core.domain.repository.MessageRepository
+import com.mine.minechat.core.domain.repository.ModelRepository
+import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.model.Assistant
+import com.mine.minechat.core.model.ChatMessage
+import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.ChatSession
+import com.mine.minechat.core.model.SessionTimeline
+import com.mine.minechat.feature.chat.message.SavedScrollRegistry
+import com.mine.minechat.feature.chat.message.SavedScrollStore
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+
+/**
+ * 会话/消息列表状态管理（自 ChatViewModel 拆出的协作类，语义与原实现逐行一致）：
+ * 切会话壳切换与缓存、时间线重载、顶部标题栏刷新、会话确保、用户消息落库（含开场白播种衔接）、自增 id 生成。
+ * 持有与宿主同一份 [_uiState]（**基底**：DB/缓存快照 + 草稿/附件/顶栏/sessionId）。
+ *
+ * ⚠ **本类不碰在飞生成态**（2026-09-25 进程级宿主整改）：流式气泡与 `generating` 标志位由宿主从
+ * [LiveGeneration] 派生叠加（见 `ChatGenerationHost.uiState`），本类写进 [_uiState] 的 `messages`
+ * 永远是**纯 DB/缓存快照**——叠加只有一处入口，同一份 live 不会被叠加两次。
+ * 旧 `updateReply`/`updateRegenerate`（流式回填）与 `persistReply`/`persistRegenerate`（落库收尾）
+ * 已整块搬去 [ChatTimelineWriter]，本类不再有 `generating` 的写点。
+ * [greetings] 为开场白播种协作类（虚拟预览 ↔ 首发落库，语义见其 KDoc）：
+ * 切会话收尾同步其待发态，[appendUser] 在新会话首发时先播种再挂链。
+ *
+ * ⚠ **阶段 5 分页（2026-09-27）**：本类写进 `messages` 的从此是**驻留窗口**（链尾起的一段，
+ * 页界策略见 [ChainPager]）而不再是整条链 —— 冷启动只驻留一页，往上翻时借 [loadOlder] 逐页向链首生长。
+ * 随之而来的一条硬约束：**prompt 侧必须走 [chainForPrompt] 回补全链**（AT_DEPTH 收口，理由见该方法）；
+ * 渲染 / 滚动 / 版本图 / 尾相对语义（展示深度、`{{lastMessage}}`、钉底）全部只认窗口，零改动。
+ */
+internal class ChatSessionManager(
+    private val _uiState: MutableStateFlow<ChatUiState>,
+    private val selection: ChatSelection,
+    private val sessionRepo: SessionRepository,
+    private val messageRepo: MessageRepository,
+    private val assistantRepo: AssistantRepository,
+    private val modelRepo: ModelRepository,
+    private val greetings: ChatGreetingSeeder,
+    private val savedScrolls: SavedScrollRegistry,
+) {
+
+    // 会话维度草稿记忆：key = 会话 id，value = 草稿（内存态；切会话时保存旧值、恢复新值，不跨进程持久）
+    private val sessionDrafts = mutableMapOf<String, String>()
+
+    /**
+     * 会话维度滚动位置记忆（像素级 index+offset 对，见 [SavedScrollStore]）：2026-09-22 自
+     * `ChatScaffoldContent` 的纯 remember 上提到 VM 域（Home 真换页会 dispose 整个 chat 场景，纯 remember 会丢
+     * → 返回时 `ScrollCommand.Position(null)` → `ScrollDirector.settle()` 把阅读位置拽到底）；
+     * **2026-09-25 Phase 3 再上提到进程级并落盘**——寄存体改为 [SavedScrollRegistry]（内存表全量 + 磁盘只记
+     * 最后所在会话），本类只负责在**切壳的两处**通知它「当前显示会话是谁」（[switchSession] / [adoptSession]）。
+     * 读写面仍全在 `MessageList`（只读观察记录 + `ScrollCommand.Position` 恢复），此处只做按会话寄存。
+     */
+    val sessionScrolls: SavedScrollStore get() = savedScrolls
+
+    /**
+     * 会话维度驻留快照（一个键一个值：窗口 + 版本图 + 分页锚，见 [SessionCache]）：切换时用缓存占位立刻切壳
+     * （转场不等 DB 读），再异步加载最新覆盖。
+     *
+     * 2026-09-25 性能整改（Phase 4）：本表是真正的内存大户（原先每项 = **整会话**消息/版本图），
+     * 原先无界 ⇒ 来回切 N 个大会话 = N 份时间线常驻。改 [LruMap] 有界，帽见 [sessionCacheMax]。
+     *
+     * 2026-09-27 阶段 5：这一项原先拆在**两张同帽表**（messages / versions）里，靠「同写同读」这条纪律
+     * 保持键集同步；分页要再挂第三份状态，纪律就成了「三张表都不能漏写」——故收成**一张表一个值**：
+     * 「有 messages 无 versions」这种半缓存**从类型上就不存在了**，同帽同步不再是约定。
+     */
+    private val cacheBySession = LruMap<String, SessionCache>(sessionCacheMax)
+
+    // 自增序号 + 时间戳生成进程内唯一 id（会话 s 前缀 / 消息 m 前缀）
+    private var messageSeq = 0
+    fun nextId(prefix: String = "m") = "${prefix}${System.currentTimeMillis()}_${++messageSeq}"
+
+    /** 切换会话：立即切壳（sessionId + 用缓存占位），转场不等 DB 读；再异步读最新消息/版本覆盖。 */
+    suspend fun switchSession(sid: String?) {
+        // 切走前保存旧会话草稿；再恢复新会话草稿（「新聊天」sid 为 null → 草稿回空）
+        val oldSid = _uiState.value.sessionId
+        if (!oldSid.isNullOrBlank()) sessionDrafts[oldSid] = _uiState.value.draft
+        val draft = sid?.let { sessionDrafts[it] }.orEmpty()
+        // 当前显示会话已变 → 通知滚动寄存体（落盘判据「最后所在会话」随之切换；在飞写被取消，见其 KDoc）
+        savedScrolls.switchTo(sid)
+        // 立即用缓存占位切壳（无缓存则空），让 AnimatedContent 转场在点击瞬间就启动、不等 Room 读
+        val placeholder = sid?.let { cacheBySession[it] }
+        _uiState.update {
+            it.copy(
+                sessionId = sid,
+                draft = draft,
+                attachments = emptyList(),
+                messages = placeholder?.messages ?: emptyList(),
+                versions = placeholder?.versions ?: emptyMap(),
+                hasOlder = placeholder?.anchorId != null,
+                loadingOlder = false,
+            )
+        }
+        // 异步读最新，覆盖占位；期间若已切走则丢弃（避免回填到别的会话）。
+        // 时间线 + 版本图由 getTimeline 单事务一次读回（2026-09-25 性能整改：原为两遍独立全树扫描）
+        val timeline = if (sid.isNullOrBlank()) emptyTimeline else messageRepo.getTimeline(sid)
+        val cache = if (sid.isNullOrBlank()) {
+            null
+        } else {
+            SessionCache.from(timeline, placeholder).also { cacheBySession[sid] = it }
+        }
+        if (_uiState.value.sessionId == sid) {
+            _uiState.update {
+                it.copy(
+                    messages = cache?.messages ?: emptyList(),
+                    versions = cache?.versions ?: emptyMap(),
+                    hasOlder = cache?.anchorId != null,
+                )
+            }
+            // 收尾同步开场白待发态：null = 重建虚拟预览；非 null = 清空（已有会话永不写入）
+            greetings.onSessionChanged(sid)
+        }
+    }
+
+    /**
+     * 重载**指定**会话的消息/版本（不切换会话、不动草稿）：生成收尾 / 消息级操作落库后刷新时间线。
+     *
+     * ⚠ **会话 id 必须显式传入**（2026-09-25 进程级宿主整改）：原实现读 `selection.selectedSessionId`
+     * （=「当前选中」而非「本次操作的目标」），生成上提进程级、可跨会话并发后，这条会成为真 bug——
+     * A 会话在后台收尾时用户正在看 B，`reload()` 会把 A 的时间线刷到 B 的屏幕上。
+     * 故此处：缓存**无条件**写目标会话；屏幕**仅当正在显示它**才写（[reloadCurrent] 是「操作的就是当前屏」的语义糖）。
+     *
+     * ⚠ **分页（阶段 5）**：重载沿用该会话**已翻到的窗口锚**（不是重回一页，也不是铺满全链）——
+     * 生成收尾每条回复都会调本方法，若每次把窗口重置，用户往上翻出来的历史会在下一条回复落库时整段消失。
+     * 锚在 id 上：链被改写后要么仍有效、要么明确退化为链尾一页（[ChainPager]），绝不静默挪位。
+     */
+    suspend fun reload(sessionId: String) {
+        val timeline = messageRepo.getTimeline(sessionId)
+        val cache = SessionCache.from(timeline, cacheBySession[sessionId])
+        cacheBySession[sessionId] = cache
+        if (_uiState.value.sessionId == sessionId) {
+            _uiState.update {
+                it.copy(
+                    messages = cache.messages,
+                    versions = cache.versions,
+                    hasOlder = cache.anchorId != null,
+                )
+            }
+        }
+    }
+
+    /** 重载当前显示会话（消息级操作落库后刷新；新聊天态无会话可刷 → 直接返回，不清虚拟开场白）。 */
+    suspend fun reloadCurrent() {
+        val sid = _uiState.value.sessionId
+        if (sid.isNullOrBlank()) return
+        reload(sid)
+    }
+
+    /**
+     * 更早一页（阶段 5；顶部预取与「加载更早」共用入口）：读回全链 → 窗口锚上移一页 → **只换驻留窗口**。
+     * 链上一条不动、prompt 侧零影响（prompt 侧走 [chainForPrompt] 回补）。
+     *
+     * 门卫两处：没有更早页（锚为 null = 窗口已铺满全链）/ 已在加载中 ⇒ 直接返回（预取是电平触发，可能连发）。
+     * 代价说明（知情项）：今日读取面是整树一次读 ⇒ 拼接一页要先读回全树，本次读**换不掉**
+     * （仓储层窗口化读取是另一件事，见 [ChainPager] KDoc 的「本期不做驱逐」）。
+     */
+    suspend fun loadOlder() {
+        val sid = _uiState.value.sessionId?.takeIf { it.isNotBlank() } ?: return
+        val current = cacheBySession[sid] ?: return
+        val anchor = current.anchorId ?: return
+        if (_uiState.value.loadingOlder) return
+        _uiState.update { it.copy(loadingOlder = true) }
+        try {
+            val timeline = messageRepo.getTimeline(sid)
+            val next = ChainPager.olderAnchor(timeline.messages, anchor)
+            val cache = SessionCache.at(timeline, next)
+            cacheBySession[sid] = cache
+            if (_uiState.value.sessionId == sid) {
+                _uiState.update {
+                    it.copy(messages = cache.messages, versions = cache.versions, hasOlder = next != null)
+                }
+            }
+        } finally {
+            if (_uiState.value.sessionId == sid) _uiState.update { it.copy(loadingOlder = false) }
+        }
+    }
+
+    /**
+     * prompt 侧**唯一出口**（阶段 5 · AT_DEPTH 收口）：交出去的永远是**完整链**。
+     *
+     * 分页只改「屏上驻留多少」，绝不改「prompt 看多长历史」——世界书 `AT_DEPTH` 的注入位是
+     * `clamp(history.size - depth, 0, history.size)`（`PresetExpander.kt`，`wiInjectDepth` 默认开）
+     * ⇒ 拿窗口去喂 prompt = 把每个 depth 的注入点整体挪位（静默、无报错，台账 #15 明写这是 bug）。
+     * 故窗口不完整时**回补**：重读全链。今日读取面本就是整树一次读 ⇒ 回补不引入新查询形态、
+     * 也不新增常驻内存（读完即走，只把结果交给本轮 prompt）。允许改 `history.size` 的只有压缩的折叠缝
+     * （`ChainWindow.promptWindow`，宣告式产品决策）。
+     *
+     * [snapshot] = 调用方持有的那一段（发送路径上是点击瞬间的快照：新会话首发时 = 属于目标助手的虚拟开场白，
+     * 与屏上残影不一定同源）。**取不到状态就回补**：宁可多读一次，不可静默截断 prompt。
+     */
+    suspend fun chainForPrompt(sessionId: String?, snapshot: List<ChatMessage>): List<ChatMessage> {
+        if (sessionId.isNullOrBlank()) return snapshot
+        val cache = cacheBySession[sessionId]
+        if (cache != null && !cache.paged) return snapshot
+        return messageRepo.getTimeline(sessionId).messages
+    }
+
+    /** 刷新顶部标题栏：第一行为会话标题（空白回退「新聊天」），第二行为「助手名 / 模型名 (提供商)」（无模型时隐藏）。 */
+    suspend fun updateHeader(sid: String?, modelId: String, assistantId: String) {
+        val title = sid?.let { sessionRepo.getById(it)?.title }.orEmpty()
+        val assistantName = assistantRepo.getById(assistantId)?.name.orEmpty()
+        val model = modelId.takeIf { it.isNotBlank() }?.let { modelRepo.getById(it) }
+        val subtitle = model?.let { m ->
+            buildString {
+                if (assistantName.isNotBlank()) append(assistantName).append(" / ")
+                append(m.name).append(" (").append(m.providerName).append(")")
+            }
+        }
+        _uiState.update { it.copy(sessionTitle = title, headerSubtitle = subtitle) }
+    }
+
+    /** 确保当前有会话；无则按助手默认模型新建（不在这里选中，选中时机在消息落库后）。标题留空，顶部栏回退显示「新聊天」。 */
+    suspend fun ensureSession(assistant: Assistant): ChatSession {
+        val existingId = selection.selectedSessionId.value
+        if (!existingId.isNullOrBlank()) {
+            sessionRepo.getById(existingId)?.let { return it }
+        }
+        val session = ChatSession(
+            id = nextId("s"),
+            title = "",
+            assistantId = assistant.id,
+            modelId = selection.currentModelId.value.ifBlank { assistant.modelId }.ifBlank { null },
+        )
+        sessionRepo.upsert(session)
+        return session
+    }
+
+    /**
+     * 首发收养新会话（2026-09-21 发送/切换竞态修复，发送流程在 [ensureSession] 后同步调用）：
+     * 立即把 uiState.sessionId 置为新会话 + 用消毒过的乐观现场（[optimistic]：净化 history + 本条用户消息）
+     * 覆盖消息列表并种入切换缓存。作用：
+     *  - 在飞的 `switchSession(null)` 尾部守卫（`sessionId == sid`）即刻失效，迟到清屏抹不掉乐观气泡；
+     *  - 随后 selectSession 触发的 `switchSession(新会话)` 命中缓存占位 = 乐观现场，转场瞬间零闪变；
+     *  - 快速切换+发送时的旧会话残影当场从画面消失（列表只剩虚拟开场白与用户消息）。
+     */
+    fun adoptSession(sessionId: String, optimistic: List<ChatMessage>) {
+        val ids = optimistic.mapTo(HashSet()) { it.id }
+        // 新会话首发：链才两三条，**未分页态**（窗口铺满全链；链长过一页时 [toCache] 会自己开始分页）
+        cacheBySession[sessionId] = SessionCache(
+            messages = optimistic,
+            versions = _uiState.value.versions.filterKeys { it in ids },
+            anchorId = null,
+            paged = false,
+        )
+        // 与 switchSession 同理：新聊天槽位 → 真实会话的切壳也要通知寄存体（此前 currentSessionId 还是 null，
+        // 不通知则整个新会话期间的滚动位置都不落盘）
+        savedScrolls.switchTo(sessionId)
+        _uiState.update { it.copy(sessionId = sessionId, messages = optimistic, hasOlder = false, loadingOlder = false) }
+    }
+
+    /**
+     * 用户消息落库（发送流程调用）。新会话首条时先把待发虚拟开场白播种成会话根部真实版本组
+     * （旧会话无待发态、天然不受影响），用户消息挂**开场白当前选中版本行**之下；
+     * 无开场白则挂前一轮**当前选中版本行**（首条为 null；虚拟 id 不参与挂链）。
+     * ChatGPT 式分叉树：孩子一律挂具体版本行 id（时间线末条 = 选中版本，其 id 即锚点），不挂组代表。
+     * [assistant] = 本次发送的目标助手，透传 [ChatGreetingSeeder.persistPending] 做待发态校验（防旧助手开场白错播）。
+     *
+     * ⚠ [history] 应是**完整链**（调用方走 [chainForPrompt] 回补）：锚取的是它的末条真消息，
+     * 而分页窗口的末条与整链末条虽通常同一条，回补后的链才是 DB 真相（也免掉「窗口恰好没跟上」的推理）。
+     */
+    suspend fun appendUser(sessionId: String, id: String, parts: List<ChatMessagePart>, history: List<ChatMessage>, assistant: Assistant) {
+        val greetingAnchorId = greetings.persistPending(sessionId, nextId("g"), assistant)
+        messageRepo.appendUser(
+            sessionId = sessionId,
+            id = id,
+            parts = parts,
+            parentId = greetingAnchorId ?: history.lastOrNull { !greetings.isVirtual(it.id) }?.id,
+        )
+    }
+
+    private companion object {
+        /** 「无会话」空时间线（共享不可变实例，避免每次切到空会话都新建两个空容器）。 */
+        val emptyTimeline = SessionTimeline(emptyList(), emptyMap())
+
+        /**
+         * 驻留快照缓存容量（2026-09-25 Phase 4）。取 8 而非更大：缓存的意义只是「切壳瞬间有内容可占位」
+         * （转场不等 DB 读），而切回任意会话都会异步读最新覆盖 ⇒ 命中率只需覆盖「来回切几个会话」的深度，
+         * 8 已远超此需求；再大只是让常驻时间线变多。**当前会话每帧被读 ⇒ LRU 保活，永不被驱逐**；
+         * 被驱逐的会话切回 = 先空壳、后由 DB 覆盖（正是本缓存的既有设计语义，非降级）。
+         * ⚠ 只给本表加帽：[sessionDrafts] **保持无界**（草稿加帽 = 静默丢用户输入；且每项只占几十字节）；
+         * 会话滚动位置自 2026-09-25 Phase 3 起已搬去 [SavedScrollRegistry]（内存表同样保持无界）。
+         */
+        const val sessionCacheMax = 8
+    }
+}

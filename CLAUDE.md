@@ -1,0 +1,46 @@
+# CLAUDE.md — MineChat 全局铁律
+
+> 本文件每次开工自动加载，只放**高频铁律速览 + 按需读取路由**；规则详版一律住 `design/claude/` 权威文档。
+> **单一权威源原则**：每条规则的详版只在一处（见 §0 路由表），本文件只留结论；**禁止把细节回填进本文件**——详细规则写到对应权威文档里。
+> 新增任何代码前先查本文件确认归属；放错位置 = 违规，需纠正。
+
+## 0. 按需读取路由（必须）
+
+| 任务触碰 | 先 Read |
+|---|---|
+| 架构 / 模块 / 依赖方向 / 包结构 / 加模块 | `design/claude/architecture.md` |
+| ST 四件套 / 宏 / 正则 / 世界书 / 预设 / 角色卡 | `design/claude/st-boundary.md` |
+| UI / 页面 / 组件 / 路由 / 图标 / 尺寸 / 骨架 | `design/claude/ui-rules.md` |
+| 放资源 / drawable / 品牌 logo / 构建 / 签名 / Baseline / 外来源码行数门豁免 | `design/claude/ops.md` |
+| 写文档 / 放待办 / 开功能与归档 / FILETREE 与 ChangeLogs 规矩 | `design/claude/docs-rules.md` |
+| `core/renderengine`（markdown / 公式） | 该目录自带 `CLAUDE.md`（自动加载）+ `core/renderengine/NOTICE.md` |
+| `core/highlight`（语法高亮 / 加语言 / 配色） | 该目录自带 `CLAUDE.md`（自动加载）+ `core/highlight/NOTICE.md` |
+| `core/knowledge`（RAG） | 该目录自带 `CLAUDE.md`（自动加载）+ `design/功能/RAG检索/方案.md` |
+| `core/workenv`（AI 工作环境 / 文件工具 / Linux 面） | 该目录自带 `CLAUDE.md`（自动加载）+ `design/功能/workenv/方案.md`（M1 冻结）+ `M2方案.md`（M2）+ `design/docs/工作环境实现.md`（成品实现）+ `core/workenv/NOTICE.md`（二进制溯源） |
+
+每个任务完成后 → `design/Logs/ChangeLogs.md` **顶部追加**一条记录（改了什么、影响什么逻辑，抓要点）；纯问答/分析未改文件可不记。
+
+## 1. 项目
+
+**MineChat = SillyTavern 兼容的 AI 角色扮演聊天客户端**（Android / Kotlin / Jetpack Compose）。
+核心链路：用户输入 → 提示词管线拼 prompt → SSE 流式 → 逐字累积渲染 → 消息树落库 / 可重生成。
+
+## 2. 铁律速览（只留结论；详版按指针读）
+
+**ST 边界**（→ st-boundary.md）：**只接四件套——预设、正则脚本、世界书、角色卡（V2）**，且只取提示词拼装（注入）逻辑；其余 ST 功能/官方扩展一律不接不超，新增任何「ST 同款」前先对照，不在四件套内 → 拒做。**预设 = ST 注入的唯一入口**：绑定了预设（且库中解析得到）才走预设路线（预设/世界书/正则全开）；未绑定或指向已删 → 走原生简单路线（助手级「系统提示」+ 历史，零注入），**不做默认预设回落**。生成类型（normal/continue/impersonate/swipe/regenerate/quiet）+ injection_trigger + forbid_overrides **永不适配、永不接线**：仅存储层保留做导入导出往返保真，管线不消费、UI 不露出（条目编辑器「其他」页签已铲除，不得恢复）。**宏引擎 = 四件套基础设施**（`prompt/macro` 纯 Kotlin 移植 ST Macros 2.0），不算超范围、不得铲除；旧引擎死代码候命，删除待用户明令。正则脚本「显示变换」通道属四件套范围内正当能力。**消息树 / 开场白播种不在 ST 借鉴范围**（消息树 = ChatGPT 式分叉树；开场白 = 懒播种 + 创建瞬间快照）。四件套行为以 **ST 源码为最高参照**逐字节对拍；MineChat 原生自增能力（RAG 等）走自有通道（显式工具调用），零隐式注入 prompt 管线、不碰四件套语义。
+
+**架构**（→ architecture.md）：分层 `app → feature/* → core:domain → core:model`；`app → core:repository / designsystem / tools / knowledge`；`feature/chat → core:renderengine + core:highlight`（唯一消费方）。**禁止反向依赖、循环依赖；禁止 feature → app；禁止 feature 间互依赖。** `app` = 薄壳（Koin DI 装配 + 导航 entryProvider + 应用级资源），不写业务规则。`core:model` = 纯 Kotlin java-library，零 Android/Room/网络依赖；`core:domain` = 仓库接口 + 提示词管线（prompt/ 六子包 card/macro/regex/worldbook/preset/pipeline）+ ChatSelection，不碰 Context/Room/网络/UI；`core:database` 不依赖 core:model，主库只准增量 Migration、**禁止 destructive 重建**（当前版本以 `MineChatDatabase.kt` 为准）；`core:knowledge` = 独立桶 knowledge.db，唯一暴露面 `search_knowledge` 工具，零隐式注入；`core:workenv` = AI 工作环境（文件面 M1 + Linux 面 M2 均已落地；**shell 只走 proot 容器、绝无裸跑宿主旁路**，proot 缺席即回可读错误），文件系统即真相不碰主库（assistant.workenv_id 软引用；M2 主库零迁移），唯一暴露面 `workenv_*` 九件套工具（文件八件 + shell），零隐式注入；`core:renderengine` 原包名 `org.intellij.markdown.*` = vendored 外来源码（改动带 `[MineChat patch]` 标记），`com.mine.minechat.core.renderengine` = 自研适配层，**`com.hrm.*` 只准出现在 latex/ 适配层**；`core:highlight` vendored 移植**包名统一为 `com.mine.minechat.core.highlight`**（不留上游原包名例外），**配色归 `designsystem/theme`、token→AnnotatedString 归 `feature:chat`，禁止回填进该模块**。仓库接口 16 个在 `core:domain/repository/`，实现在 repository（聊天系）/ knowledge / workenv / network。模块清单（app + feature 15 + core 12）、包结构与包前缀速查 → architecture.md。
+
+**UI**（→ ui-rules.md）：**页面四件套** `XxxScreen/XxxViewModel/XxxUiState/component/`；Screen 薄壳无状态只收 `state + 回调`；单向数据流；每页面必须 `@Preview`。设置/编辑页**只准套公共骨架** `SettingsPage`（整页单滚动）/ `SettingsTabsPage`（固定页签+页签内滚），**禁止手搭 Scaffold**（骨架必须消费 IME inset，imePadding 是 `CursorFollowTextField` 顶起协议的物理前提）。**两次法则**：第二个 feature 也要用同一组件才上提 `designsystem/component/`；**列表气泡唯一标准 = `EntityCard`，禁止私有列表卡变体**。**图标只走 `AppIcons`**（自绘 ImageVector，viewport 24×24，嵌入处显式 `Modifier.size`）；禁止直接 import `imagevector/`、不引第三方图标库；品牌 logo 例外走 `assets/icons/` SVG（Coil 加载；剪影/真彩按**文件内容**判定，`BrandIcon` 一处收口）。**尺寸不内联**：私有 = 组件文件顶部 `private val`；feature 级 = `XxxDimens.kt`；公共 = `theme/Dimens.kt`（camelCase）。**行数**：单 Composable 60 / Screen 文件 200 / 单 .kt 300（硬）；外来源码豁免名册 → ops.md §4。**MR（`D:\Mine\MR`）参考边界**：只准参考 ① 数据处理逻辑（ST 兼容语义）② 配色（照搬不猜）；页面骨架/交互/滚动键盘策略一律自建不对齐。
+
+**资源与构建**（→ ops.md）：编译期资源只进 `app/src/main/res/` 且带前缀（`ic_` / `bg_` / `divider_` / `selector_` / `img_`）；启动图标只进 mipmap；颜色/字体/尺寸定义在 `core/designsystem/theme/`，app 的 `values/` 只留启动必须极少量（strings.xml 仅 app_name）；设计草稿/未引用素材进 `design/`（归属规矩 → docs-rules.md）；被运行时引用的品牌成品 SVG 进 `assets/icons/`。**本地开发，git = 纯本地仓库**（每任务收尾一提交、不建远端不推远端、keystore 绝不入库；政策详版 → ops.md §2）；签名 = `keystore/minechat-release.jks` + `keystore/keystore.properties`（缺失 fallback debug）。包名统一 `com.mine.minechat`。
+
+**文档与记录**（→ docs-rules.md）：六文体各有唯一的家——规则 `claude/`、成品实现文档 `docs/`、功能方案档案 `功能/<名>/方案.md`（完工即冻结，此后只修 docs/ 永不回改档案）、待办（全局唯一台账 `docs/待办清单.md` + 功能分家台账，编号只增不删）、历史只进 ChangeLogs、结构只进 FILETREE。FILETREE **逐文件镜像区 = app/feature/core/keystore + 根文件**（改代码与改树同任务）；design/ 区按 docs-rules.md §4 档位列举；条目**只写「现在是什么」、历史一律不进树**（触碰即清）。触碰已落地成品逻辑时，**同任务**修订 docs/ 对应成品文档。
+
+## 3. 完成检查
+
+- [ ] FILETREE.md 代码区增删移同步了吗？
+- [ ] `ChangeLogs.md` 顶部追加了吗？
+- [ ] 触碰对应领域时读了 §0 路由表指向的权威文档吗？
+- [ ] 规则细节写进了权威文档而不是回填本文件吗？
+- [ ] 触碰已落地成品逻辑时，docs/ 对应成品文档同任务修订了吗？

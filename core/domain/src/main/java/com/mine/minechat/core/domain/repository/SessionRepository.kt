@@ -1,0 +1,35 @@
+package com.mine.minechat.core.domain.repository
+
+import com.mine.minechat.core.model.ChatSession
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * 会话仓库（仅定义接口，实现在 data 模块）。会话归属于某个助手。
+ */
+interface SessionRepository {
+    /** 某助手的会话列表（按最后活跃时间倒序） */
+    fun observeByAssistant(assistantId: String): Flow<List<ChatSession>>
+
+    suspend fun getById(id: String): ChatSession?
+
+    /** 新增或更新（按 id 覆盖；新建时保留传入的 assistantId/modelId） */
+    suspend fun upsert(session: ChatSession)
+
+    /** 删会话级联删其全部消息（Room FK CASCADE） */
+    suspend fun delete(id: String)
+
+    /** 批量删会话（级联删各自消息） */
+    suspend fun delete(ids: List<String>)
+
+    /** 置顶 / 取消置顶 */
+    suspend fun setPinned(id: String, pinned: Boolean)
+
+    /** 批量置顶 / 取消置顶 */
+    suspend fun setPinned(ids: List<String>, pinned: Boolean)
+
+    /** 重命名会话标题 */
+    suspend fun rename(id: String, title: String)
+
+    /** 刷新「最后活跃时间」（收发消息后调用，用于会话列表排序） */
+    suspend fun touch(id: String)
+}

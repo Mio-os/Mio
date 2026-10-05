@@ -1,0 +1,8 @@
+package com.mine.minechat.feature.chat.navigation
+
+import androidx.navigation3.runtime.NavKey
+import kotlinx.serialization.Serializable
+
+/** 聊天主页（启动路由） */
+@Serializable
+data object ChatRoute : NavKey

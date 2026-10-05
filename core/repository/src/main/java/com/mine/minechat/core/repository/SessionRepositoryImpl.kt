@@ -1,0 +1,61 @@
+package com.mine.minechat.core.repository
+
+import com.mine.minechat.core.database.dao.SessionDao
+import com.mine.minechat.core.model.ChatSession
+import com.mine.minechat.core.domain.repository.AttachmentRepository
+import com.mine.minechat.core.domain.repository.SessionRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+class SessionRepositoryImpl(
+    private val sessionDao: SessionDao,
+    private val attachments: AttachmentRepository,
+) : SessionRepository {
+
+    override fun observeByAssistant(assistantId: String): Flow<List<ChatSession>> =
+        sessionDao.observeByAssistant(assistantId).map { list -> list.map { it.toDomain() } }
+
+    override suspend fun getById(id: String): ChatSession? =
+        sessionDao.getById(id)?.toDomain()
+
+    override suspend fun upsert(session: ChatSession) {
+        // 更新时保留创建时间，只刷新更新时间
+        val existing = sessionDao.getById(session.id)
+        val now = System.currentTimeMillis()
+        sessionDao.upsert(
+            session.toEntity(
+                createdAt = existing?.createdAt ?: now,
+                updatedAt = now,
+            )
+        )
+    }
+
+    override suspend fun delete(id: String) {
+        sessionDao.deleteById(id)
+        // 整会话消息行随 FK 级联消失，其附件文件不随之消失（性能债务 #7）→ 差集清扫兜底
+        attachments.sweepOrphans()
+    }
+
+    override suspend fun delete(ids: List<String>) {
+        if (ids.isEmpty()) return
+        sessionDao.deleteByIds(ids)
+        attachments.sweepOrphans()
+    }
+
+    override suspend fun setPinned(id: String, pinned: Boolean) {
+        sessionDao.setPinned(listOf(id), pinned)
+    }
+
+    override suspend fun setPinned(ids: List<String>, pinned: Boolean) {
+        if (ids.isEmpty()) return
+        sessionDao.setPinned(ids, pinned)
+    }
+
+    override suspend fun rename(id: String, title: String) {
+        sessionDao.rename(id, title)
+    }
+
+    override suspend fun touch(id: String) {
+        sessionDao.touch(id, System.currentTimeMillis())
+    }
+}

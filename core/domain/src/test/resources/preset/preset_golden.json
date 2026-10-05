@@ -1,0 +1,1296 @@
+{
+ "cases": [
+  {
+   "id": "xiajin_shape",
+   "preset": {
+    "name": "夏瑾 Pro",
+    "prompts": [
+     {
+      "identifier": "main",
+      "name": "Main Prompt",
+      "role": "system",
+      "content": "主提示词·预设自带",
+      "system_prompt": true,
+      "marker": false
+     },
+     {
+      "identifier": "worldInfoBefore",
+      "name": "World Info (before)",
+      "role": "system",
+      "content": "",
+      "system_prompt": true,
+      "marker": true
+     },
+     {
+      "identifier": "personaDescription",
+      "name": "Persona Description",
+      "role": "system",
+      "content": "",
+      "system_prompt": true,
+      "marker": true
+     },
+     {
+      "identifier": "charDescription",
+      "name": "Char Description",
+      "role": "system",
+      "content": "",
+      "system_prompt": true,
+      "marker": true
+     },
+     {
+      "identifier": "charPersonality",
+      "name": "Char Personality",
+      "role": "system",
+      "content": "",
+      "system_prompt": true,
+      "marker": true
+     },
+     {
+      "identifier": "scenario",
+      "name": "Scenario",
+      "role": "system",
+      "content": "",
+      "system_prompt": true,
+      "marker": true
+     },
+     {
+      "identifier": "enhanceDefinitions",
+      "name": "Enhance Definitions",
+      "role": "system",
+      "content": "知识增强引导词",
+      "system_prompt": true,
+      "marker": false
+     },
+     {
+      "identifier": "nsfw",
+      "name": "Auxiliary Prompt",
+      "role": "system",
+      "content": "",
+      "system_prompt": true,
+      "marker": false
+     },
+     {
+      "identifier": "worldInfoAfter",
+      "name": "World Info (after)",
+      "role": "system",
+      "content": "",
+      "system_prompt": true,
+      "marker": true
+     },
+     {
+      "identifier": "dialogueExamples",
+      "name": "Chat Examples",
+      "role": "system",
+      "content": "",
+      "system_prompt": true,
+      "marker": true
+     },
+     {
+      "identifier": "chatHistory",
+      "name": "Chat History",
+      "role": "system",
+      "content": "",
+      "system_prompt": true,
+      "marker": true
+     },
+     {
+      "identifier": "jailbreak",
+      "name": "Post-History Instructions",
+      "role": "system",
+      "content": "越狱词·预设自带",
+      "system_prompt": true,
+      "marker": false
+     },
+     {
+      "identifier": "customNote",
+      "name": "未挂载笔记",
+      "role": "system",
+      "content": "未挂载自定义块",
+      "system_prompt": true,
+      "marker": false
+     }
+    ],
+    "prompt_order": [
+     {
+      "character_id": 100000,
+      "order": [
+       {
+        "identifier": "main",
+        "enabled": true
+       }
+      ]
+     },
+     {
+      "character_id": 100001,
+      "order": [
+       {
+        "identifier": "main",
+        "enabled": true
+       },
+       {
+        "identifier": "worldInfoBefore",
+        "enabled": true
+       },
+       {
+        "identifier": "personaDescription",
+        "enabled": true
+       },
+       {
+        "identifier": "charDescription",
+        "enabled": true
+       },
+       {
+        "identifier": "charPersonality",
+        "enabled": true
+       },
+       {
+        "identifier": "scenario",
+        "enabled": true
+       },
+       {
+        "identifier": "enhanceDefinitions",
+        "enabled": true
+       },
+       {
+        "identifier": "nsfw",
+        "enabled": true
+       },
+       {
+        "identifier": "worldInfoAfter",
+        "enabled": true
+       },
+       {
+        "identifier": "dialogueExamples",
+        "enabled": true
+       },
+       {
+        "identifier": "chatHistory",
+        "enabled": true
+       },
+       {
+        "identifier": "jailbreak",
+        "enabled": true
+       }
+      ]
+     }
+    ],
+    "wi_format": "【世界书】\n{0}",
+    "temperature": 0.72,
+    "top_p": 0.95,
+    "top_k": 40,
+    "min_p": 0.05,
+    "repetition_penalty": 1.05,
+    "frequency_penalty": 0.3,
+    "presence_penalty": 0.2,
+    "openai_max_tokens": 4096,
+    "stream_openai": true,
+    "squash_system_messages": false
+   },
+   "groupId": 100001,
+   "onlyEnabled": true,
+   "slots": {
+    "worldInfoBefore": "【世界书】\n前置世界书条目",
+    "worldInfoAfter": "【世界书】\n后置世界书条目",
+    "charDescription": "夏瑾的人物描述",
+    "charPersonality": "外冷内热",
+    "scenario": "咖啡馆午后",
+    "dialogueExamples": "示例对话一则",
+    "personaDescription": "",
+    "main": "主提示词·预设自带"
+   },
+   "hist": [
+    {
+     "role": "user",
+     "content": "你好呀"
+    },
+    {
+     "role": "assistant",
+     "content": "你好，请坐"
+    },
+    {
+     "role": "user",
+     "content": "来杯咖啡"
+    },
+    {
+     "role": "assistant",
+     "content": "稍等片刻"
+    }
+   ],
+   "depthGroups": [
+    {
+     "depth": 4,
+     "role": 1,
+     "content": "深度组乙"
+    },
+    {
+     "depth": 2,
+     "role": 0,
+     "content": "深度组甲一\n深度组甲二"
+    }
+   ],
+   "expect": {
+    "trace": [
+     {
+      "idx": 0,
+      "id": "main",
+      "结果": "OK role=system 9字符"
+     },
+     {
+      "idx": 1,
+      "id": "worldInfoBefore",
+      "结果": "OK role=system 13字符"
+     },
+     {
+      "idx": 2,
+      "id": "personaDescription",
+      "结果": "跳过·槽位空"
+     },
+     {
+      "idx": 3,
+      "id": "charDescription",
+      "结果": "OK role=system 7字符"
+     },
+     {
+      "idx": 4,
+      "id": "charPersonality",
+      "结果": "OK role=system 4字符"
+     },
+     {
+      "idx": 5,
+      "id": "scenario",
+      "结果": "OK role=system 5字符"
+     },
+     {
+      "idx": 6,
+      "id": "enhanceDefinitions",
+      "结果": "OK role=system 7字符"
+     },
+     {
+      "idx": 7,
+      "id": "nsfw",
+      "结果": "跳过·空内容"
+     },
+     {
+      "idx": 8,
+      "id": "worldInfoAfter",
+      "结果": "OK role=system 13字符"
+     },
+     {
+      "idx": 9,
+      "id": "dialogueExamples",
+      "结果": "OK role=system 6字符"
+     },
+     {
+      "idx": 10,
+      "id": "chatHistory",
+      "结果": "深度注入 d4@0 4字符"
+     },
+     {
+      "idx": 10,
+      "id": "chatHistory",
+      "结果": "展开·user 3字符"
+     },
+     {
+      "idx": 10,
+      "id": "chatHistory",
+      "结果": "展开·assistant 5字符"
+     },
+     {
+      "idx": 10,
+      "id": "chatHistory",
+      "结果": "深度注入 d2@2 11字符"
+     },
+     {
+      "idx": 10,
+      "id": "chatHistory",
+      "结果": "展开·user 4字符"
+     },
+     {
+      "idx": 10,
+      "id": "chatHistory",
+      "结果": "展开·assistant 4字符"
+     },
+     {
+      "idx": 11,
+      "id": "jailbreak",
+      "结果": "OK role=system 8字符"
+     }
+    ],
+    "msgs": [
+     {
+      "role": "system",
+      "content": "主提示词·预设自带",
+      "slot": "main"
+     },
+     {
+      "role": "system",
+      "content": "【世界书】\n前置世界书条目",
+      "slot": "worldInfoBefore"
+     },
+     {
+      "role": "system",
+      "content": "夏瑾的人物描述",
+      "slot": "charDescription"
+     },
+     {
+      "role": "system",
+      "content": "外冷内热",
+      "slot": "charPersonality"
+     },
+     {
+      "role": "system",
+      "content": "咖啡馆午后",
+      "slot": "scenario"
+     },
+     {
+      "role": "system",
+      "content": "知识增强引导词",
+      "slot": "enhanceDefinitions"
+     },
+     {
+      "role": "system",
+      "content": "【世界书】\n后置世界书条目",
+      "slot": "worldInfoAfter"
+     },
+     {
+      "role": "system",
+      "content": "示例对话一则",
+      "slot": "dialogueExamples"
+     },
+     {
+      "role": "user",
+      "content": "深度组乙",
+      "slot": "WIDepth·d4"
+     },
+     {
+      "role": "user",
+      "content": "你好呀",
+      "slot": "chatHistory·user"
+     },
+     {
+      "role": "assistant",
+      "content": "你好，请坐",
+      "slot": "chatHistory·assistant"
+     },
+     {
+      "role": "system",
+      "content": "深度组甲一\n深度组甲二",
+      "slot": "WIDepth·d2"
+     },
+     {
+      "role": "user",
+      "content": "来杯咖啡",
+      "slot": "chatHistory·user"
+     },
+     {
+      "role": "assistant",
+      "content": "稍等片刻",
+      "slot": "chatHistory·assistant"
+     },
+     {
+      "role": "system",
+      "content": "越狱词·预设自带",
+      "slot": "jailbreak"
+     }
+    ],
+    "params": {
+     "temperature": 0.72,
+     "topP": 0.95,
+     "topK": 40,
+     "topA": null,
+     "minP": 0.05,
+     "repetitionPenalty": 1.05,
+     "frequencyPenalty": 0.3,
+     "presencePenalty": 0.2,
+     "maxTokens": 4096,
+     "stream": true,
+     "wiFormat": "【世界书】\n{0}",
+     "squashSystemMessages": false
+    }
+   }
+  },
+  {
+   "id": "gates",
+   "preset": {
+    "name": "闸门用例",
+    "prompts": [
+     {
+      "identifier": "main",
+      "name": "main",
+      "role": "system",
+      "content": "主控",
+      "system_prompt": true,
+      "marker": false
+     },
+     {
+      "identifier": "charPersonality",
+      "name": "charPersonality",
+      "role": "system",
+      "content": "",
+      "system_prompt": true,
+      "marker": true
+     },
+     {
+      "identifier": "personaDescription",
+      "name": "personaDescription",
+      "role": "system",
+      "content": "",
+      "system_prompt": true,
+      "marker": true
+     },
+     {
+      "identifier": "nsfw",
+      "name": "nsfw",
+      "role": "system",
+      "content": "",
+      "system_prompt": true,
+      "marker": false
+     },
+     {
+      "identifier": "custom",
+      "name": "自定义块",
+      "role": "system",
+      "content": "自定义块内容",
+      "system_prompt": true,
+      "marker": false
+     },
+     {
+      "identifier": "custom2",
+      "name": "缺键块",
+      "role": "system",
+      "content": "缺 enabled 键仍停用",
+      "system_prompt": true,
+      "marker": false
+     },
+     {
+      "identifier": "off",
+      "name": "停用块",
+      "role": "system",
+      "content": "被停用内容",
+      "system_prompt": true,
+      "marker": false
+     }
+    ],
+    "prompt_order": [
+     {
+      "character_id": 100001,
+      "order": [
+       {
+        "identifier": "main",
+        "enabled": true
+       },
+       {
+        "identifier": "off",
+        "enabled": false
+       },
+       {
+        "identifier": "ghostSlot",
+        "enabled": true
+       },
+       {
+        "identifier": "charPersonality",
+        "enabled": true
+       },
+       {
+        "identifier": "personaDescription",
+        "enabled": true
+       },
+       {
+        "identifier": "nsfw",
+        "enabled": true
+       },
+       {
+        "identifier": "custom",
+        "enabled": true
+       },
+       {
+        "identifier": "custom2"
+       }
+      ]
+     }
+    ]
+   },
+   "groupId": 100001,
+   "onlyEnabled": true,
+   "slots": {
+    "worldInfoBefore": "",
+    "worldInfoAfter": "",
+    "charDescription": "",
+    "charPersonality": "",
+    "scenario": "",
+    "dialogueExamples": "",
+    "personaDescription": "",
+    "main": "主控"
+   },
+   "hist": [],
+   "depthGroups": [],
+   "expect": {
+    "trace": [
+     {
+      "idx": 0,
+      "id": "main",
+      "结果": "OK role=system 2字符"
+     },
+     {
+      "idx": 1,
+      "id": "off",
+      "结果": "跳过·预设未启用"
+     },
+     {
+      "idx": 2,
+      "id": "ghostSlot",
+      "结果": "跳过·仓库无此条"
+     },
+     {
+      "idx": 3,
+      "id": "charPersonality",
+      "结果": "跳过·槽位空"
+     },
+     {
+      "idx": 4,
+      "id": "personaDescription",
+      "结果": "跳过·槽位空"
+     },
+     {
+      "idx": 5,
+      "id": "nsfw",
+      "结果": "跳过·空内容"
+     },
+     {
+      "idx": 6,
+      "id": "custom",
+      "结果": "OK role=system 6字符"
+     },
+     {
+      "idx": 7,
+      "id": "custom2",
+      "结果": "跳过·预设未启用"
+     }
+    ],
+    "msgs": [
+     {
+      "role": "system",
+      "content": "主控",
+      "slot": "main"
+     },
+     {
+      "role": "system",
+      "content": "自定义块内容",
+      "slot": "custom"
+     }
+    ],
+    "params": {
+     "temperature": null,
+     "topP": null,
+     "topK": null,
+     "topA": null,
+     "minP": null,
+     "repetitionPenalty": null,
+     "frequencyPenalty": null,
+     "presencePenalty": null,
+     "maxTokens": null,
+     "stream": null,
+     "wiFormat": null,
+     "squashSystemMessages": null
+    }
+   }
+  },
+  {
+   "id": "overrides_fallback",
+   "preset": {
+    "name": "覆盖回退",
+    "prompts": [
+     {
+      "identifier": "main",
+      "name": "main",
+      "role": "system",
+      "content": "主提示词·仓库版",
+      "system_prompt": true,
+      "marker": true
+     },
+     {
+      "identifier": "charDescription",
+      "name": "charDescription",
+      "role": "system",
+      "content": "",
+      "system_prompt": true,
+      "marker": true
+     },
+     {
+      "identifier": "jailbreak",
+      "name": "jailbreak",
+      "role": "system",
+      "content": "越狱词·仓库版",
+      "system_prompt": true,
+      "marker": true
+     },
+     {
+      "identifier": "afterAll",
+      "name": "尾块",
+      "role": "assistant",
+      "content": "助手角色尾块",
+      "system_prompt": true,
+      "marker": false
+     }
+    ],
+    "prompt_order": [
+     {
+      "character_id": 100001,
+      "order": [
+       {
+        "identifier": "main",
+        "enabled": true
+       },
+       {
+        "identifier": "charDescription",
+        "enabled": true
+       },
+       {
+        "identifier": "jailbreak",
+        "enabled": true
+       },
+       {
+        "identifier": "afterAll",
+        "enabled": true
+       }
+      ]
+     }
+    ]
+   },
+   "groupId": 100001,
+   "onlyEnabled": true,
+   "slots": {
+    "worldInfoBefore": "",
+    "worldInfoAfter": "",
+    "charDescription": "描述文本",
+    "charPersonality": "",
+    "scenario": "",
+    "dialogueExamples": "",
+    "personaDescription": "",
+    "main": "卡级主提示词"
+   },
+   "hist": [],
+   "depthGroups": [],
+   "expect": {
+    "trace": [
+     {
+      "idx": 0,
+      "id": "main",
+      "结果": "OK role=system 6字符"
+     },
+     {
+      "idx": 1,
+      "id": "charDescription",
+      "结果": "OK role=system 4字符"
+     },
+     {
+      "idx": 2,
+      "id": "jailbreak",
+      "结果": "OK role=system 7字符"
+     },
+     {
+      "idx": 3,
+      "id": "afterAll",
+      "结果": "OK role=assistant 6字符"
+     }
+    ],
+    "msgs": [
+     {
+      "role": "system",
+      "content": "卡级主提示词",
+      "slot": "main"
+     },
+     {
+      "role": "system",
+      "content": "描述文本",
+      "slot": "charDescription"
+     },
+     {
+      "role": "system",
+      "content": "越狱词·仓库版",
+      "slot": "jailbreak"
+     },
+     {
+      "role": "assistant",
+      "content": "助手角色尾块",
+      "slot": "afterAll"
+     }
+    ],
+    "params": {
+     "temperature": null,
+     "topP": null,
+     "topK": null,
+     "topA": null,
+     "minP": null,
+     "repetitionPenalty": null,
+     "frequencyPenalty": null,
+     "presencePenalty": null,
+     "maxTokens": null,
+     "stream": null,
+     "wiFormat": null,
+     "squashSystemMessages": null
+    }
+   }
+  },
+  {
+   "id": "depth_clamp",
+   "preset": {
+    "name": "深度钳制",
+    "prompts": [
+     {
+      "identifier": "chatHistory",
+      "name": "chatHistory",
+      "role": "system",
+      "content": "",
+      "system_prompt": true,
+      "marker": true
+     }
+    ],
+    "prompt_order": [
+     {
+      "character_id": 100001,
+      "order": [
+       {
+        "identifier": "chatHistory",
+        "enabled": true
+       }
+      ]
+     }
+    ]
+   },
+   "groupId": 100001,
+   "onlyEnabled": true,
+   "slots": {
+    "worldInfoBefore": "",
+    "worldInfoAfter": "",
+    "charDescription": "",
+    "charPersonality": "",
+    "scenario": "",
+    "dialogueExamples": "",
+    "personaDescription": "",
+    "main": ""
+   },
+   "hist": [
+    {
+     "role": "user",
+     "content": "第一句"
+    },
+    {
+     "role": "assistant",
+     "content": "第二句"
+    }
+   ],
+   "depthGroups": [
+    {
+     "depth": 10,
+     "role": 0,
+     "content": "超深钳制"
+    },
+    {
+     "depth": 2,
+     "role": 2,
+     "content": "助手角色映射"
+    },
+    {
+     "depth": 0,
+     "role": 1,
+     "content": "零深落尾"
+    }
+   ],
+   "expect": {
+    "trace": [
+     {
+      "idx": 0,
+      "id": "chatHistory",
+      "结果": "深度注入 d10@0 4字符"
+     },
+     {
+      "idx": 0,
+      "id": "chatHistory",
+      "结果": "深度注入 d2@0 6字符"
+     },
+     {
+      "idx": 0,
+      "id": "chatHistory",
+      "结果": "展开·user 3字符"
+     },
+     {
+      "idx": 0,
+      "id": "chatHistory",
+      "结果": "展开·assistant 3字符"
+     },
+     {
+      "idx": 0,
+      "id": "chatHistory",
+      "结果": "深度注入 d0@2 4字符"
+     }
+    ],
+    "msgs": [
+     {
+      "role": "system",
+      "content": "超深钳制",
+      "slot": "WIDepth·d10"
+     },
+     {
+      "role": "assistant",
+      "content": "助手角色映射",
+      "slot": "WIDepth·d2"
+     },
+     {
+      "role": "user",
+      "content": "第一句",
+      "slot": "chatHistory·user"
+     },
+     {
+      "role": "assistant",
+      "content": "第二句",
+      "slot": "chatHistory·assistant"
+     },
+     {
+      "role": "user",
+      "content": "零深落尾",
+      "slot": "WIDepth·d0"
+     }
+    ],
+    "params": {
+     "temperature": null,
+     "topP": null,
+     "topK": null,
+     "topA": null,
+     "minP": null,
+     "repetitionPenalty": null,
+     "frequencyPenalty": null,
+     "presencePenalty": null,
+     "maxTokens": null,
+     "stream": null,
+     "wiFormat": null,
+     "squashSystemMessages": null
+    }
+   }
+  },
+  {
+   "id": "group_fallback",
+   "preset": {
+    "name": "组回退",
+    "prompts": [
+     {
+      "identifier": "main",
+      "name": "main",
+      "role": "system",
+      "content": "回落组主控",
+      "system_prompt": true,
+      "marker": false
+     },
+     {
+      "identifier": "chatHistory",
+      "name": "chatHistory",
+      "role": "system",
+      "content": "",
+      "system_prompt": true,
+      "marker": true
+     }
+    ],
+    "prompt_order": [
+     {
+      "character_id": 100000,
+      "order": [
+       {
+        "identifier": "main",
+        "enabled": true
+       },
+       {
+        "identifier": "chatHistory",
+        "enabled": true
+       }
+      ]
+     }
+    ]
+   },
+   "groupId": 100001,
+   "onlyEnabled": true,
+   "slots": {
+    "worldInfoBefore": "",
+    "worldInfoAfter": "",
+    "charDescription": "",
+    "charPersonality": "",
+    "scenario": "",
+    "dialogueExamples": "",
+    "personaDescription": "",
+    "main": "回落组主控"
+   },
+   "hist": [
+    {
+     "role": "user",
+     "content": "回落组历史"
+    }
+   ],
+   "depthGroups": [],
+   "expect": {
+    "trace": [
+     {
+      "idx": 0,
+      "id": "main",
+      "结果": "OK role=system 5字符"
+     },
+     {
+      "idx": 1,
+      "id": "chatHistory",
+      "结果": "展开·user 5字符"
+     }
+    ],
+    "msgs": [
+     {
+      "role": "system",
+      "content": "回落组主控",
+      "slot": "main"
+     },
+     {
+      "role": "user",
+      "content": "回落组历史",
+      "slot": "chatHistory·user"
+     }
+    ],
+    "params": {
+     "temperature": null,
+     "topP": null,
+     "topK": null,
+     "topA": null,
+     "minP": null,
+     "repetitionPenalty": null,
+     "frequencyPenalty": null,
+     "presencePenalty": null,
+     "maxTokens": null,
+     "stream": null,
+     "wiFormat": null,
+     "squashSystemMessages": null
+    }
+   }
+  },
+  {
+   "id": "only_enabled_off",
+   "preset": {
+    "name": "强制展开",
+    "prompts": [
+     {
+      "identifier": "main",
+      "name": "main",
+      "role": "system",
+      "content": "主控",
+      "system_prompt": true,
+      "marker": false
+     },
+     {
+      "identifier": "extra",
+      "name": "停用块",
+      "role": "system",
+      "content": "停用但强制展开",
+      "system_prompt": true,
+      "marker": false
+     }
+    ],
+    "prompt_order": [
+     {
+      "character_id": 100001,
+      "order": [
+       {
+        "identifier": "main",
+        "enabled": true
+       },
+       {
+        "identifier": "extra",
+        "enabled": false
+       }
+      ]
+     }
+    ]
+   },
+   "groupId": 100001,
+   "onlyEnabled": false,
+   "slots": {
+    "worldInfoBefore": "",
+    "worldInfoAfter": "",
+    "charDescription": "",
+    "charPersonality": "",
+    "scenario": "",
+    "dialogueExamples": "",
+    "personaDescription": "",
+    "main": "主控"
+   },
+   "hist": [],
+   "depthGroups": [],
+   "expect": {
+    "trace": [
+     {
+      "idx": 0,
+      "id": "main",
+      "结果": "OK role=system 2字符"
+     },
+     {
+      "idx": 1,
+      "id": "extra",
+      "结果": "OK role=system 7字符"
+     }
+    ],
+    "msgs": [
+     {
+      "role": "system",
+      "content": "主控",
+      "slot": "main"
+     },
+     {
+      "role": "system",
+      "content": "停用但强制展开",
+      "slot": "extra"
+     }
+    ],
+    "params": {
+     "temperature": null,
+     "topP": null,
+     "topK": null,
+     "topA": null,
+     "minP": null,
+     "repetitionPenalty": null,
+     "frequencyPenalty": null,
+     "presencePenalty": null,
+     "maxTokens": null,
+     "stream": null,
+     "wiFormat": null,
+     "squashSystemMessages": null
+    }
+   }
+  },
+  {
+   "id": "marker_off_slot",
+   "preset": {
+    "name": "标记关断",
+    "prompts": [
+     {
+      "identifier": "charDescription",
+      "name": "charDescription",
+      "role": "system",
+      "content": "自有描述压过槽位",
+      "system_prompt": true,
+      "marker": false
+     },
+     {
+      "identifier": "customBlock",
+      "name": "自定义注入块",
+      "role": "system",
+      "content": "自定义内容",
+      "system_prompt": false,
+      "marker": false,
+      "injection_position": 4,
+      "injection_depth": 2,
+      "injection_order": 50,
+      "injection_trigger": [
+       "触发词甲"
+      ],
+      "forbid_overrides": true
+     }
+    ],
+    "prompt_order": [
+     {
+      "character_id": 100001,
+      "order": [
+       {
+        "identifier": "charDescription",
+        "enabled": true
+       },
+       {
+        "identifier": "customBlock",
+        "enabled": true
+       }
+      ]
+     }
+    ]
+   },
+   "groupId": 100001,
+   "onlyEnabled": true,
+   "slots": {
+    "worldInfoBefore": "",
+    "worldInfoAfter": "",
+    "charDescription": "卡描述被无视",
+    "charPersonality": "",
+    "scenario": "",
+    "dialogueExamples": "",
+    "personaDescription": "",
+    "main": ""
+   },
+   "hist": [],
+   "depthGroups": [],
+   "expect": {
+    "trace": [
+     {
+      "idx": 0,
+      "id": "charDescription",
+      "结果": "OK role=system 8字符"
+     },
+     {
+      "idx": 1,
+      "id": "customBlock",
+      "结果": "OK role=system 5字符"
+     }
+    ],
+    "msgs": [
+     {
+      "role": "system",
+      "content": "自有描述压过槽位",
+      "slot": "charDescription"
+     },
+     {
+      "role": "system",
+      "content": "自定义内容",
+      "slot": "customBlock"
+     }
+    ],
+    "params": {
+     "temperature": null,
+     "topP": null,
+     "topK": null,
+     "topA": null,
+     "minP": null,
+     "repetitionPenalty": null,
+     "frequencyPenalty": null,
+     "presencePenalty": null,
+     "maxTokens": null,
+     "stream": null,
+     "wiFormat": null,
+     "squashSystemMessages": null
+    }
+   }
+  },
+  {
+   "id": "unmounted",
+   "preset": {
+    "name": "未挂载",
+    "prompts": [
+     {
+      "identifier": "main",
+      "name": "main",
+      "role": "system",
+      "content": "主控",
+      "system_prompt": true,
+      "marker": false
+     },
+     {
+      "identifier": "loose",
+      "name": "游离块",
+      "role": "system",
+      "content": "游离内容",
+      "system_prompt": true,
+      "marker": false
+     }
+    ],
+    "prompt_order": [
+     {
+      "character_id": 100001,
+      "order": [
+       {
+        "identifier": "main",
+        "enabled": true
+       }
+      ]
+     }
+    ]
+   },
+   "groupId": 100001,
+   "onlyEnabled": true,
+   "slots": {
+    "worldInfoBefore": "",
+    "worldInfoAfter": "",
+    "charDescription": "",
+    "charPersonality": "",
+    "scenario": "",
+    "dialogueExamples": "",
+    "personaDescription": "",
+    "main": "主控"
+   },
+   "hist": [],
+   "depthGroups": [],
+   "expect": {
+    "trace": [
+     {
+      "idx": 0,
+      "id": "main",
+      "结果": "OK role=system 2字符"
+     }
+    ],
+    "msgs": [
+     {
+      "role": "system",
+      "content": "主控",
+      "slot": "main"
+     }
+    ],
+    "params": {
+     "temperature": null,
+     "topP": null,
+     "topK": null,
+     "topA": null,
+     "minP": null,
+     "repetitionPenalty": null,
+     "frequencyPenalty": null,
+     "presencePenalty": null,
+     "maxTokens": null,
+     "stream": null,
+     "wiFormat": null,
+     "squashSystemMessages": null
+    }
+   }
+  },
+  {
+   "id": "empty_order",
+   "preset": {
+    "name": "空顺序",
+    "prompts": [
+     {
+      "identifier": "main",
+      "name": "main",
+      "role": "system",
+      "content": "不会展开",
+      "system_prompt": true,
+      "marker": false
+     }
+    ],
+    "prompt_order": [
+     {
+      "character_id": 100001,
+      "order": []
+     }
+    ]
+   },
+   "groupId": 100001,
+   "onlyEnabled": true,
+   "slots": {
+    "worldInfoBefore": "",
+    "worldInfoAfter": "",
+    "charDescription": "",
+    "charPersonality": "",
+    "scenario": "",
+    "dialogueExamples": "",
+    "personaDescription": "",
+    "main": "不会展开"
+   },
+   "hist": [],
+   "depthGroups": [],
+   "expect": {
+    "trace": [],
+    "msgs": [],
+    "params": {
+     "temperature": null,
+     "topP": null,
+     "topK": null,
+     "topA": null,
+     "minP": null,
+     "repetitionPenalty": null,
+     "frequencyPenalty": null,
+     "presencePenalty": null,
+     "maxTokens": null,
+     "stream": null,
+     "wiFormat": null,
+     "squashSystemMessages": null
+    }
+   }
+  }
+ ]
+}

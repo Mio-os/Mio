@@ -1,0 +1,90 @@
+package com.mine.minechat
+
+import android.app.Application
+import android.content.Context
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.disk.DiskCache
+import coil3.disk.directory
+import coil3.memory.MemoryCache
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.svg.SvgDecoder
+import com.mine.minechat.core.domain.repository.AttachmentRepository
+import com.mine.minechat.core.domain.repository.SettingsRepository
+import com.mine.minechat.core.repository.di.repositoryModule
+import com.mine.minechat.di.appModule
+import com.mine.minechat.feature.logcat.LogcatRecorder
+import com.mine.minechat.infra.BootstrapService
+import com.mine.minechat.infra.CrashGuard
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+import org.koin.android.ext.koin.androidContext
+import org.koin.core.context.GlobalContext
+import org.koin.core.context.startKoin
+
+class MineChatApp : Application() {
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override fun attachBaseContext(base: Context?) {
+        super.attachBaseContext(base)
+        // 崩溃守护最早安装：此后任何未捕获异常都会留档（堆栈 + 日志 + 标记），供下次启动兜底页消费
+        CrashGuard.install(this)
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        // Koin 先起：下面的 Coil 装配要按类型取共享 OkHttp 客户端（取不到就该在启动时炸，而不是首次加载图片时才炸）
+        startKoin {
+            androidContext(this@MineChatApp)
+            modules(appModule, repositoryModule)
+        }
+        val sharedHttp = GlobalContext.get().get<OkHttpClient>()
+        // 品牌 logo（assets/icons 下 SVG）经 Coil 解码；背景图 URL 经 OkHttp 网络加载
+        SingletonImageLoader.setSafe { context ->
+            ImageLoader.Builder(context)
+                .components {
+                    add(SvgDecoder.Factory())
+                    // 共享 OkHttp（2026-09-25，性能债务 #5/#6）：此前这里是 `OkHttpNetworkFetcherFactory()`，
+                    // 让 Coil 自建**第 8 个** OkHttpClient（自带独立连接池与线程池，且图片请求在抓包页看不到）。
+                    // OkHttpClient 本身即 Call.Factory，这个重载直接收下共享实例。无内存代价：抓包拦截器只抄
+                    // **请求体**（图片是 GET，无体），响应体从不入缓冲。
+                    add(OkHttpNetworkFetcherFactory(sharedHttp))
+                }
+                // 缓存**显式化**（性能债务 #6）：Coil 3 默认本来就有两级缓存，此处显式写出目录与上限，
+                // 数值取的就是默认值（内存 25% 应用内存 / 磁盘 cacheDir/image_cache 占空闲空间 2%）——
+                // 目的不是调参，而是让「占多少内存、落在哪个目录、上限多少」写进代码可查，不随库升级静默漂移。
+                .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.25).build() }
+                .diskCache {
+                    DiskCache.Builder()
+                        .directory(context.cacheDir.resolve("image_cache"))
+                        .maxSizePercent(0.02)
+                        .build()
+                }
+                .build()
+        }
+        // 首次启动播种内置服务商/助手（幂等，异步避免阻塞主线程）
+        appScope.launch {
+            GlobalContext.get().get<BootstrapService>().run()
+        }
+        // 崩溃常开日志：开关开启则启动即录制（appScope 异步读设置，不阻塞主线程；崩溃时自动留档）
+        appScope.launch {
+            val koin = GlobalContext.get()
+            if (koin.get<SettingsRepository>().crashAutoLogEnabled.first()) {
+                koin.get<LogcatRecorder>().start()
+            }
+        }
+        // 附件垃圾回收（性能债务 #7）：待发目录整目录清空 + 已发目录按引用差集清扫。
+        // 之所以落在启动而不是各删除路径「逐条打补丁」：进程被杀 / 强停这类漏路径根本没有代码可打补丁，
+        // 而这两个动作都是「按定义/按引用集合」全量判定，天然覆盖所有漏路径。异步、不阻塞首帧。
+        appScope.launch {
+            val attachments = GlobalContext.get().get<AttachmentRepository>()
+            attachments.clearPending()
+            attachments.sweepOrphans()
+        }
+    }
+}

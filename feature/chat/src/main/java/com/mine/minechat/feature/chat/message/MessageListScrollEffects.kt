@@ -1,0 +1,146 @@
+package com.mine.minechat.feature.chat.message
+
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+
+// 更早页预取的触发带（条）：首可见项**下标 ≤ 此值**即视为「用户快翻到顶了」（意图⑤）
+private const val olderPrefetchThreshold = 6
+
+/**
+ * [MessageList] 的**全部滚动副作用**（2026-09-25 Phase 3 自 MessageList.kt 整块移出：① 守 300 行硬限，
+ * ② 让「声明序 = 执行序」的时序契约集中在一处可读）。
+ *
+ * ⚠ **本函数内六个效应的声明序即执行序，不得重排**（首帧同帧入队时按此串行）：
+ *  1. **记录**（[savedScroll]）——只读观察当前槽的像素级位置，受 `positioned` 闸门控；
+ *  2. **IME 补偿**——键盘高度增量走 `ImeDelta` 指令，贴底时弹起向下滚、收起向上滚相抵；
+ *  3. **意图① 定位**——进入/切换会话恢复记忆位置（无记忆/贴底哨兵/越界 → 收敛式钉底），并开 `positioned` 闸；
+ *  4. **意图② 结构落底**——`messageCount` 变（增删消息）时收敛式落底；
+ *  5. **意图③ 发送回底**——`awaitingFirstToken` 上升沿 = 「刚点了发送，给我看最新」；
+ *  6. **意图⑤ 更早页预取**（2026-09-27 阶段 5）——首可见项进入顶部带 ⇒ 回调上层拼接更早一页。
+ *     ⚠ 它**不发任何滚动指令** ⇒ 与 1–5 的入队序无竞争，故声明序放最后不影响那条时序契约。
+ *
+ * 其中最要紧的一对是 ① 早于 ②：首帧两者同时入队，串行队列保证 `Position` 先跑——恢复中段后
+ * `following=false`，紧随的 `Settle` 被闸丢弃，记忆位置不再被结构落底抹掉（见 [ScrollDirector]）。
+ * 记录效应 1 的声明序在最前但**不发送任何指令**（只写寄存体），故与后四者无竞争。
+ *
+ * [savedScroll] 为 null（预览 / 未接线）= 关闭位置记忆：记录与恢复双双退化为无操作。
+ * 本函数不做任何判定以外的写入——`director` 是唯一滚动执行者（单写者协议见 [MessageList] KDoc）。
+ */
+@Composable
+internal fun MessageListScrollEffects(
+    listState: LazyListState,
+    sid: String,
+    messageCount: Int,
+    savedScroll: SavedScrollStore?,
+    director: ScrollDirector,
+    bottomPaddingPx: Float,
+    awaitingFirstToken: Boolean,
+    hasOlder: Boolean,
+    onLoadOlder: () -> Unit,
+) {
+    val density = LocalDensity.current
+    val bandPx = with(density) { followBand.toPx() }
+
+    // 「恢复已跑过」闸：由下面的意图① 置位、被下面记录效应消费（理由见记录处注释）；按会话重置。
+    // 用普通 State 而非 rememberSaveable：它是一次性的帧内时序闸，跨进程恢复无意义。
+    var positioned by remember(sid) { mutableStateOf(false) }
+
+    // 持续记录当前槽的像素级滚动位置（首可见项索引 + 项内偏移）到共享寄存体（供切回时恢复）；
+    // 贴底（overhang ≤ 带宽）时记 SavedScroll.Bottom 哨兵——切回直接收敛式钉底而非恢复中间位置。
+    // 只读观察，不碰滚动条。drop(1) 丢弃启动残留值（首帧布局前 visibleItemsInfo 为空）
+    // ⚠ `positioned` 闸（2026-09-25 Phase 3）：恢复效应跑过之前一律不写回。本记录效应**声明序在恢复效应之前**，
+    //   `sid` 变化时先于恢复启动 ⇒ 若此时列表已非空但尚未完成一次真实布局（layoutInfo 为空、last == null），
+    //   会写一枚 SavedScroll.Bottom 把刚 seed 进来的位置冲掉（= 切回/重启被拽到底的根因）。
+    //   闸用 filter 而非在效应首行 return：位置由恢复效应置位，`return@LaunchedEffect` 会把这个收集器永久停掉。
+    if (savedScroll != null) {
+        LaunchedEffect(listState, sid, bottomPaddingPx) {
+            snapshotFlow {
+                val info = listState.layoutInfo
+                val last = info.visibleItemsInfo.lastOrNull()
+                val overhang = last?.let {
+                    (it.offset + it.size) - (info.viewportEndOffset - bottomPaddingPx)
+                } ?: 0f
+                if (last == null || overhang <= bandPx) {
+                    SavedScroll.Bottom
+                } else {
+                    SavedScroll(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+                }
+            }
+                .drop(1)
+                .filter { positioned }
+                .collect { savedScroll[sid] = it }
+        }
+    }
+
+    // 键盘弹起/收起按高度「增量」补偿滚动（对齐 MR ui/hooks/ImeAutoScroller）：贴底时弹起向下滚、
+    // 收起向上滚相抵，底边始终钉住输入框上方。走 ImeDelta 指令过 Director 闸——脱离阅读直接丢弃
+    // （旧版无条件 scrollBy 读历史时键盘伸缩会硬拽列表，一并根治）
+    val ime = WindowInsets.ime
+    var imeHeight by remember { mutableIntStateOf(0) }
+    LaunchedEffect(density) {
+        snapshotFlow { ime.getBottom(density) }
+            .collect { keyboardHeight ->
+                if (keyboardHeight != imeHeight) {
+                    director.send(ScrollCommand.ImeDelta((keyboardHeight - imeHeight).toFloat()))
+                    imeHeight = keyboardHeight
+                }
+            }
+    }
+
+    // 意图① 会话定位：进入/切换会话恢复记忆位置（无记忆/贴底哨兵/越界 → 收敛式钉底），
+    // 落位后校准 following（恢复到中段 = 脱离）。校验在发送侧做（Director 执行时 layoutInfo 可能还是旧列表）。
+    // 声明序必须早于意图②（见本函数 KDoc）。
+    LaunchedEffect(sid, messageCount > 0) {
+        if (messageCount == 0) return@LaunchedEffect
+        val valid = savedScroll?.get(sid)
+            ?.takeIf { it != SavedScroll.Bottom && it.index < messageCount }
+        director.send(ScrollCommand.Position(valid))
+        // 开闸（一次性）：恢复意图已入队 ⇒ 记录效应此后写的都是「用户真滚动出来的位置」。
+        // 只在此处置位，不在任何布局回调里置位——见记录效应处的时序说明。
+        positioned = true
+    }
+
+    // 意图② 结构性变化落底（增删消息，size 变）：隐式指令，执行前过 following + 手势双闸——
+    // 生成中逐字拼装不改 size 不触发此处（逐字跟随走意图④ Pin），惯性滑动中一律丢弃（弹回根治点）。
+    LaunchedEffect(sid, messageCount) {
+        if (messageCount == 0) return@LaunchedEffect
+        director.send(ScrollCommand.Settle)
+    }
+
+    // 意图③ 发送瞬间显式回底：awaitingFirstToken 上升沿 = 用户「刚点了发送，给我看最新」的明确意图，
+    // 立即恢复跟随 + 收敛式落底（接替旧版「非生成期 following 恒真」电平复位的发送兜底职责）。
+    LaunchedEffect(awaitingFirstToken) {
+        if (awaitingFirstToken) director.jumpToBottom()
+    }
+
+    // 意图⑤ 更早页预取（2026-09-27 阶段 5 分页）：首可见项进入顶部阈值带 ⇒ 请上层拼接更早一页。
+    // 只发业务回调、不发滚动指令 ⇒ 与上面五个效应的入队序无竞争（故声明序放最后不影响时序契约）。
+    // 触发取「进入阈值带的**上升沿**」（filter{it}.distinctUntilChanged()）而非电平：拼接会把窗口长高、
+    // 首可见项随之下移出带，此时电平若再发一次就是连环加载；上升沿则「翻完一页仍在带内」静默等待，
+    // 等用户再往上滚（或窗口长高顶出带外）后自动重新武装。`hasOlder` 转 false（无更早页 / 窗口已铺满）
+    // 时效应整体失效，不空转。
+    // onLoadOlder 刻意**不进 key**：重组时它可能是新引用（`viewModel::onLoadOlder` 这类绑定引用不保证同一性），
+    // 进 key 会让效应重启并立刻补发一次 ⇒ 又变回连环加载。故取最新引用而非重启。
+    val loadOlder by rememberUpdatedState(onLoadOlder)
+    LaunchedEffect(listState, sid, hasOlder) {
+        if (!hasOlder) return@LaunchedEffect
+        snapshotFlow { listState.firstVisibleItemIndex <= olderPrefetchThreshold }
+            .filter { it }
+            .distinctUntilChanged()
+            .collect { loadOlder() }
+    }
+}

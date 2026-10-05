@@ -1,0 +1,293 @@
+package com.mine.minechat.feature.chat.message
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.designsystem.theme.glassBorderColor
+import com.mine.minechat.core.designsystem.theme.glassHazeStyle
+import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
+import com.mine.minechat.core.domain.prompt.regex.DisplayRegexTransformer
+import com.mine.minechat.core.model.ChatMessage
+import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.ChatRole
+import com.mine.minechat.core.model.RegexScript
+import com.mine.minechat.core.model.TokenUsage
+import com.mine.minechat.feature.chat.message.parts.DocumentAttachment
+import com.mine.minechat.feature.chat.message.parts.ImageAttachment
+import com.mine.minechat.feature.chat.message.parts.MessagePartBlock
+import com.mine.minechat.feature.chat.message.parts.SummaryBlock
+import com.mine.minechat.feature.chat.message.parts.TextPart
+import com.mine.minechat.feature.chat.message.parts.ThinkingBlock
+import com.mine.minechat.feature.chat.message.parts.groupMessageParts
+import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.blur.hazeBlur
+
+// 头像与正文间距（私有，仅本文件使用）
+private val AvatarBubbleGap = 8.dp
+// 聊天气泡毛玻璃模糊半径（原版样式，无 tint）；开启毛玻璃时气泡改透明，糊出的背景直接透出
+private val BubbleBlurRadius = 16.dp
+// 正文/思考容器与操作行之间的行距（操作行自身尺寸已随拆分移居 MessageActions.kt）
+private val ActionRowGap = 2.dp
+// 思考容器与正文容器之间的行距（对齐 MR ChatMessage 外层 spacedBy(4.dp)，两容器不再被大气泡包裹）
+private val BlockSpacing = 4.dp
+
+/**
+ * 单条消息气泡：用户靠右（主色容器），助手靠左（头像 + 名称 + 时间 头部行 在上，正文满宽容器在下）。
+ * 头部行由 [MessageHeader] 渲染：助手侧头像二选一（助手 / 模型）、用户侧头像随「显示用户头像」开关显隐。
+ * 气泡（[AssistantBodyBubble] / [UserBodyBubble]）显隐由「显示助手 / 用户气泡」开关控制，
+ * 关闭时若「气泡毛玻璃」开启则仍糊玻璃但不叠加气泡色（tint=Transparent），否则完全透明。
+ * 底部 Token 统计随「显示 Token 统计」开关显隐；思考折叠随「自动折叠思考」开关。
+ * 等待首响应期的生成动效请用 [GeneratingIndicator]；[surging]=true（流式生成中的末尾助手消息且涌动开关开）时头部头像花边旋转涌动。
+ * [displayScripts] + [depth]（显示深度，最新 = 0）= 显示端正则临时换肤（方案 B，库储原文只渲染变换；
+ * 编辑对话框 / 复制仍取原文 [message]——变换文回填库会二次变换，自洽性见 DisplayRegexTransformer KDoc）。
+ * [macroEvaluator] = 换肤期替换串/trim 条目的宏求值上下文（ST engine.js:444/:460；null = 字面，Preview 用）。
+ * 2026-09-26 ④ B批拆包：主件只留换肤 remember + 双层 Column 骨架；思考/正文/附件分组渲染拆 [MessagePartBlocks]。
+ */
+@Composable
+fun MessageBubble(
+    message: ChatMessage,
+    versions: List<String>?,
+    onRegenerate: (String) -> Unit,
+    onSwipeVersion: (String, Int) -> Unit,
+    onDelete: (String) -> Unit,
+    onEdit: (String, String) -> Unit,
+    modifier: Modifier = Modifier,
+    config: MessageDisplayConfig = MessageDisplayConfig(),
+    displayScripts: List<RegexScript> = emptyList(),
+    depth: Int = 0,
+    macroEvaluator: DisplayMacroEvaluator? = null,
+    surging: Boolean = false,
+) {
+    val isUser = message.role == ChatRole.User
+    val context = LocalContext.current
+    // 显示正则临时皮肤（ST messageFormatting script.js:1785-1814 对照）：键含脚本表、深度与求值器身份——
+    // 任一脚本增删改 → 全列气泡重换肤（ST reloadCurrentChat 语义）；流式逐字只触发本气泡重算；
+    // 消息增删改变 depth → 重算一次（可接受，与 ST 全量重渲染同量级）；macroEvaluator 为
+    // ChatScreen 持有的稳定实例（update 只刷上下文不换身份 → 不扰动全列，见 DisplayMacroEvaluator KDoc）
+    val renderParts = remember(message.parts, message.role, displayScripts, depth, macroEvaluator) {
+        DisplayRegexTransformer.transformParts(
+            message.role, message.parts, depth, displayScripts,
+            macroEval = macroEvaluator?.let { ev -> { t -> ev.eval(t) } },
+        )
+    }
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
+    ) {
+        // 头部行：助手侧始终显示（二选一发头像内容）；用户侧随「显示用户头像」开关（关则整行不显示，也不留间距）
+        val showHeader = if (isUser) config.userAvatar else true
+        if (showHeader) {
+            MessageHeader(isUser = isUser, config = config, createdAt = message.createdAt, surging = surging)
+            Spacer(Modifier.height(AvatarBubbleGap))
+        }
+        Column(
+            verticalArrangement = Arrangement.spacedBy(ActionRowGap),
+            horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
+        ) {
+            // 思考 / 正文作为两个独立容器（对齐 MR：不再用大气泡把它们包在一起），块间 4dp 行距
+            Column(
+                verticalArrangement = Arrangement.spacedBy(BlockSpacing),
+                horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
+            ) {
+                MessagePartBlocks(renderParts = renderParts, isUser = isUser, config = config)
+            }
+            MessageActions(
+                messageId = message.id,
+                versions = versions,
+                message = message,
+                onCopy = { copyTextToClipboard(context, message.textContent()) },
+                onRegenerate = { onRegenerate(message.id) },
+                onSwipeVersion = onSwipeVersion,
+                onDelete = onDelete,
+                onEdit = onEdit,
+            )
+            if (config.tokenStats) {
+                MessageStatsLine(message)
+            }
+        }
+    }
+}
+
+/**
+ * 思考/正文/附件分组渲染（2026-09-26 ④ B批拆包自 [MessageBubble]，注释与逻辑逐字平移）：
+ * 块间 spacedBy Column 的唯一子件——子件把各块直接发射进父 Column，行距语义不变。
+ */
+@Composable
+private fun MessagePartBlocks(
+    renderParts: List<ChatMessagePart>,
+    isUser: Boolean,
+    config: MessageDisplayConfig,
+) {
+    // 分组是纯函数（唯一输入就是 renderParts 本身）⇒ remember 掉「内容没变」的重组（换肤表/显示配置/
+    // 主题变化引起的重组）；流式期 parts 变 ⇒ 上方 renderParts 换实例 ⇒ 照常重算（本气泡每 delta 一次）
+    remember(renderParts) { renderParts.groupMessageParts() }.forEach { block ->
+        when (block) {
+            is MessagePartBlock.ThinkingBlock -> ThinkingBlock(
+                block.steps,
+                blur = config.glassBlur,
+                hazeState = config.hazeState,
+                autoCollapse = config.autoCollapseThinking,
+            )
+            is MessagePartBlock.ContentBlock -> when (val part = block.part) {
+                is ChatMessagePart.Text -> if (isUser) UserBodyBubble(part.content, config)
+                    else AssistantBodyBubble(part.content, config)
+                is ChatMessagePart.Image -> ImageAttachment(part.url)
+                is ChatMessagePart.Document -> DocumentAttachment(part.fileName)
+                // 压缩摘要行（阶段 4）：专用只读卡片，**不许**落进 else（落进去 = 一个空气泡，方案 §9 警告）
+                is ChatMessagePart.Summary -> SummaryBlock(part, config)
+                else -> Unit
+            }
+        }
+    }
+}
+
+/** 提取纯文本（Text 与压缩摘要正文，跳过思考/工具），用于复制。 */
+private fun ChatMessage.textContent(): String =
+    parts.mapNotNull { part ->
+        when (part) {
+            is ChatMessagePart.Text -> part.content
+            is ChatMessagePart.Summary -> part.content
+            else -> null
+        }
+    }.joinToString("\n") { it }
+
+/** 复制到剪贴板（对齐 MR：成功后静默，不做提示）。 */
+private fun copyTextToClipboard(context: Context, text: String) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(ClipData.newPlainText("message", text))
+}
+
+/** 助手正文容器：surfaceContainerHigh 圆角气泡；气泡关闭时透明（毛玻璃开则无色玻璃 + 边框，否则完全透明）。 */
+@Composable
+private fun AssistantBodyBubble(content: String, config: MessageDisplayConfig, modifier: Modifier = Modifier) {
+    val bubbleColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    // 气泡关闭时 tint=Transparent：毛玻璃仍糊但不再叠加气泡色
+    val style = glassHazeStyle(
+        tint = if (config.messageBubble) bubbleColor else Color.Transparent,
+        blurRadius = BubbleBlurRadius,
+    )
+    val shape = RoundedCornerShape(16.dp)
+    val haze = config.hazeState
+    val useBlur = config.glassBlur && haze != null
+    Surface(
+        shape = shape,
+        color = if (useBlur || !config.messageBubble) Color.Transparent else bubbleColor,
+        // 显式 contentColor：气泡透明时 contentColorFor(Transparent) 推导不出 onSurface，正文会变黑
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        // 毛玻璃：先 clip 圆角再 hazeBlur——hazeBlur 画矩形不认 shape，必须先裁圆角
+        modifier = modifier.fillMaxWidth().then(
+            if (useBlur) Modifier
+                .clip(shape)
+                .hazeBlur(HazeInput.Sources(haze), style)
+                .border(1.dp, glassBorderColor(), shape)
+            else Modifier
+        ),
+    ) {
+        Column(modifier = Modifier.padding(Dimens.spacingM).animateContentSize()) {
+            TextPart(
+                content,
+                blur = config.glassBlur,
+                hazeState = config.hazeState,
+                markdownEnabled = config.markdownEnabled,
+                latexEnabled = config.latexEnabled,
+                htmlEnabled = config.htmlEnabled,
+            )
+        }
+    }
+}
+
+/** 用户消息正文容器（沿用原 primaryContainer 气泡样式）；气泡关闭时透明（毛玻璃开则无色玻璃 + 边框，否则完全透明）。 */
+@Composable
+private fun UserBodyBubble(content: String, config: MessageDisplayConfig, modifier: Modifier = Modifier) {
+    val bubbleColor = MaterialTheme.colorScheme.primaryContainer
+    val style = glassHazeStyle(
+        tint = if (config.messageBubble) bubbleColor else Color.Transparent,
+        blurRadius = BubbleBlurRadius,
+    )
+    val shape = MaterialTheme.shapes.large
+    val haze = config.hazeState
+    val useBlur = config.glassBlur && haze != null
+    Surface(
+        shape = shape,
+        color = if (useBlur || !config.messageBubble) Color.Transparent else bubbleColor,
+        // 显式 contentColor：气泡透明时 contentColorFor(Transparent) 推导不出 onPrimaryContainer，正文会变黑
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        modifier = modifier.then(
+            if (useBlur) Modifier
+                .clip(shape)
+                .hazeBlur(HazeInput.Sources(haze), style)
+                .border(1.dp, glassBorderColor(), shape)
+            else Modifier
+        ),
+    ) {
+        Column(modifier = Modifier.padding(Dimens.spacingM)) {
+            TextPart(
+                content,
+                blur = config.glassBlur,
+                hazeState = config.hazeState,
+                markdownEnabled = config.markdownEnabled,
+                latexEnabled = config.latexEnabled,
+                htmlEnabled = config.htmlEnabled,
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun MessageBubblePreview() {
+    MineChatTheme {
+        Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingM)) {
+            MessageBubble(
+                ChatMessage("u1", ChatRole.User, listOf(ChatMessagePart.Text("帮我看看这段代码有什么问题")), createdAt = 1_700_000_000_000L),
+                versions = listOf("u1"),
+                onRegenerate = {},
+                onSwipeVersion = { _, _ -> },
+                onDelete = {},
+                onEdit = { _, _ -> },
+            )
+            MessageBubble(
+                ChatMessage(
+                    "a1", ChatRole.Assistant,
+                    listOf(
+                        ChatMessagePart.Thinking("先读一下代码，再逐行检查潜在问题……"),
+                        ChatMessagePart.Tool("web_search", "……"),
+                        ChatMessagePart.Thinking("综合搜索结果，确定最终回复。"),
+                        ChatMessagePart.Text("这段代码主要有一个空指针风险。"),
+                    ),
+                    createdAt = 1_700_000_000_000L,
+                    finishedAt = 1_700_000_004_500L,
+                    usage = TokenUsage(promptTokens = 1284, cachedTokens = 640, completionTokens = 356),
+                ),
+                versions = listOf("a1", "a2"),
+                onRegenerate = {},
+                onSwipeVersion = { _, _ -> },
+                onDelete = {},
+                onEdit = { _, _ -> },
+            )
+        }
+    }
+}

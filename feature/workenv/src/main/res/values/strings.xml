@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 工作环境列表页 -->
+    <string name="workenv_title">工作环境</string>
+    <string name="workenv_empty">还没有工作环境，点右上角 + 创建</string>
+    <string name="workenv_summary">%1$d 个文件 · %2$s</string>
+    <string name="workenv_create_title">创建工作环境</string>
+    <string name="workenv_name_label">名称</string>
+    <string name="workenv_create_submit">创建</string>
+    <string name="workenv_cancel">取消</string>
+    <string name="workenv_delete_title">删除工作环境</string>
+    <string name="workenv_delete_message">将删除工作环境「%1$s」及其 %2$d 个文件，绑定它的助手会变为未绑定，删除后不可恢复。</string>
+
+    <!-- 工作环境详情页 -->
+    <string name="workenv_detail_title">工作环境详情</string>
+    <string name="workenv_tab_files">文件</string>
+    <string name="workenv_tab_settings">设置</string>
+    <string name="workenv_import_files">导入文件</string>
+    <string name="workenv_breadcrumb_root">工作区</string>
+    <string name="workenv_files_empty">暂无文件，点击下方「导入文件」放入，或让 AI 通过工具写入</string>
+
+    <!-- 文件预览 sheet -->
+    <string name="workenv_preview_truncated">仅预览开头部分（文件共 %1$s，超出预览上限）</string>
+
+    <!-- 文件删除确认 -->
+    <string name="workenv_delete_file_title">删除</string>
+    <string name="workenv_delete_file_message">将删除「%1$s」；若是目录会连同其下全部内容递归删除，不可恢复。</string>
+
+    <!-- 设置 TAB：基本信息 -->
+    <string name="workenv_settings_info">基本信息</string>
+    <string name="workenv_info_id">ID</string>
+    <string name="workenv_info_created">创建时间</string>
+    <string name="workenv_info_files">文件数</string>
+    <string name="workenv_info_size">占用</string>
+
+    <!-- 设置 TAB：能力档案（M2 起 busybox / jq / Shell / Linux 镜像四行活状态） -->
+    <string name="workenv_settings_capability">能力档案</string>
+    <string name="workenv_cap_engine">搜索引擎</string>
+    <string name="workenv_cap_engine_ripgrep">ripgrep（内置）</string>
+    <string name="workenv_cap_engine_kotlin">Kotlin（回退）</string>
+    <string name="workenv_cap_abi">ABI</string>
+    <string name="workenv_cap_shell">Shell</string>
+    <string name="workenv_cap_shell_ok">可用（proot 容器）</string>
+    <string name="workenv_cap_shell_missing">不可用（proot 缺席）</string>
+    <string name="workenv_cap_busybox">busybox</string>
+    <string name="workenv_cap_jq">jq</string>
+    <string name="workenv_cap_present">在场</string>
+    <string name="workenv_cap_absent">缺席</string>
+    <string name="workenv_cap_rootfs">Linux 镜像</string>
+    <string name="workenv_cap_rootfs_bind">rootfs 绑定</string>
+    <string name="workenv_cap_rootfs_bind_value">Alpine（默认）</string>
+
+    <!-- 设置 TAB：数据 -->
+    <string name="workenv_settings_data">数据</string>
+    <string name="workenv_export">导出 zip</string>
+    <string name="workenv_delete_env">删除工作环境</string>
+    <string name="workenv_export_success">导出成功</string>
+    <string name="workenv_export_failed">导出失败：工作区不存在或超过 20MB 上限</string>
+    <string name="workenv_export_write_failed">导出失败：写入所选位置出错</string>
+    <string name="workenv_import_all_failed">导入失败：文件不可读或超过 20MB 上限</string>
+    <string name="workenv_import_result_ok">已导入 %1$d 个文件</string>
+    <string name="workenv_import_result_mixed">已导入 %1$d 个文件，%2$d 个失败（单文件须 ≤20MB）</string>
+
+    <!-- Linux 环境管理页（M2 · rootfs 镜像安装/重装/卸载） -->
+    <string name="workenv_linux_title">Linux 环境</string>
+    <string name="workenv_linux_card_title">Linux 镜像</string>
+    <string name="workenv_linux_status">状态</string>
+    <string name="workenv_linux_status_not_installed">未安装</string>
+    <string name="workenv_linux_status_downloading">下载中（%1$d%%）</string>
+    <string name="workenv_linux_status_extracting">解压中（%1$d 条目）</string>
+    <string name="workenv_linux_status_installed">已安装</string>
+    <string name="workenv_linux_status_broken">损坏</string>
+    <string name="workenv_linux_broken_reason">原因</string>
+    <string name="workenv_linux_image">镜像</string>
+    <string name="workenv_linux_version">版本</string>
+    <string name="workenv_linux_sha256">校验</string>
+    <string name="workenv_linux_installed_at">安装时间</string>
+    <string name="workenv_linux_install">下载安装</string>
+    <string name="workenv_linux_installing">安装中…</string>
+    <string name="workenv_linux_reinstall">重装</string>
+    <string name="workenv_linux_uninstall">卸载</string>
+    <string name="workenv_linux_uninstall_title">卸载 Linux 镜像</string>
+    <string name="workenv_linux_uninstall_message">将删除已安装的 rootfs 镜像（所有工作区共享一份），AI 的 shell 命令将无法执行；文件工具不受影响，可随时重新下载安装。</string>
+    <string name="workenv_linux_note">镜像源由应用内置（Alpine 官方静态 rootfs），不提供自定义地址；下载完成后逐字节校验 sha256，不符自动换源重试。镜像全局共享一份，AI 的 shell 命令在 proot 容器内运行，与 Android 系统隔离。</string>
+</resources>

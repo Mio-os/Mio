@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 聊天（Chat） -->
+    <string name="chat_title">聊天</string>
+    <string name="chat_new_chat_title">新聊天</string>
+    <string name="chat_new_chat">新建会话</string>
+    <string name="chat_open_menu">打开菜单</string>
+    <string name="chat_input_hint">输入消息…</string>
+    <string name="chat_send">发送</string>
+    <string name="chat_stop">停止</string>
+    <string name="chat_attach_camera">拍照</string>
+    <string name="chat_attach_gallery">图库</string>
+    <string name="chat_attach_file">文件</string>
+    <string name="chat_select_model">选择模型</string>
+    <string name="chat_scroll_to_bottom">回到底部</string>
+
+    <!-- 聊天·消息分页（阶段 5）：顶部浮条「正在拼接更早一页」（见 message/LoadOlderChip.kt） -->
+    <string name="chat_loading_older">正在加载更早的消息</string>
+
+    <!-- 输入胶囊弹窗·配置栏（附件区下方，新配置项一律往下追加） -->
+    <string name="chat_config_thinking">思考</string>
+    <string name="chat_config_binding">绑定</string>
+    <string name="chat_config_tools">工具</string>
+    <string name="chat_config_thinking_dialog_title">思考等级</string>
+    <string name="chat_config_thinking_off">关闭</string>
+    <string name="chat_config_thinking_more">详细</string>
+    <string name="chat_config_dialog_done">完成</string>
+    <string name="chat_config_dialog_cancel">取消</string>
+    <string name="chat_config_tools_local">本地工具</string>
+    <string name="chat_config_tools_mcp">MCP</string>
+    <string name="chat_config_binding_preset">预设</string>
+    <string name="chat_config_binding_worldbook">世界书</string>
+    <string name="chat_config_binding_regex">正则</string>
+    <string name="chat_config_binding_none">未绑定</string>
+    <string name="chat_config_tools_count">%1$d 个工具</string>
+    <string name="chat_config_tools_none">未启用工具</string>
+
+    <!-- 配置区·上下文压缩（方案 §3.3；完整配置在助手「模型配置」页，这里只是快捷入口） -->
+    <string name="chat_config_compress">上下文压缩</string>
+    <string name="chat_config_compress_value_percent">触发 %1$d%% · 保留 %2$d%%</string>
+    <string name="chat_config_compress_trigger_off">自动压缩已关闭</string>
+    <string name="chat_config_compress_target_label">目标 token 大小</string>
+    <string name="chat_config_compress_target_hint">摘要压到多少 token 以内（%1$d–%2$d）</string>
+    <string name="chat_config_compress_keep_label">保留比例（%）</string>
+    <string name="chat_config_compress_keep_hint">压缩后按 token 保留窗口的这个比例（%1$d–%2$d）</string>
+    <string name="chat_config_compress_field_required">必填，请输入整数</string>
+    <string name="chat_config_compress_field_out_of_range">需在 %1$d–%2$d 之间</string>
+    <string name="chat_config_compress_model_required">未选择压缩模型，自动压缩不会触发。请到助手「模型配置 → 模型设置 → 压缩模型」中选择</string>
+    <string name="chat_config_compress_now">立即压缩</string>
+
+    <!-- 上下文压缩·摘要卡（阶段 4；只读渲染，写操作二期） -->
+    <string name="chat_summary_title">上下文摘要</string>
+    <string name="chat_summary_tokens">≈%1$d token</string>
+    <string name="chat_summary_hint">模型从此处起读：本摘要 + 以下对话（原文仍保留在链上）</string>
+    <string name="chat_summary_expand">展开摘要</string>
+    <string name="chat_summary_collapse">收起摘要</string>
+
+    <!-- 侧边栏（Drawer） -->
+    <string name="drawer_user">Mine</string>
+    <string name="drawer_switch_assistant">选择助手</string>
+    <string name="drawer_switch_assistant_hint">点击切换助手</string>
+    <string name="drawer_clock_sunrise">日出</string>
+    <string name="drawer_clock_sunset">日落</string>
+
+    <!-- 侧边栏·会话操作（长按菜单 / 多选 / 分区 / 重命名） -->
+    <string name="drawer_multi_select">多选</string>
+    <string name="drawer_pin">置顶</string>
+    <string name="drawer_unpin">取消置顶</string>
+    <string name="drawer_rename">重命名</string>
+    <string name="drawer_delete">删除</string>
+    <string name="drawer_selected_count">已选择 %1$d 个会话</string>
+    <string name="drawer_exit_multi_select">退出多选</string>
+    <string name="drawer_today">今天</string>
+    <string name="drawer_yesterday">昨天</string>
+    <string name="drawer_rename_title">重命名会话</string>
+    <string name="drawer_rename_hint">会话标题</string>
+    <string name="drawer_rename_confirm">确定</string>
+    <string name="drawer_rename_cancel">取消</string>
+
+    <!-- 聊天·消息渲染 -->
+    <string name="chat_thinking_title">思考</string>
+    <string name="chat_thinking_seconds">思考了 %1$.1f 秒</string>
+    <string name="chat_tool_prefix">工具：%1$s</string>
+    <string name="chat_tool_request">请求参数</string>
+    <string name="chat_tool_response">响应内容</string>
+    <string name="chat_chain_collapse">收起</string>
+    <string name="chat_chain_show_more">再显示 %1$d 步</string>
+    <string name="chat_html_details_default">详情</string>
+    <string name="chat_image_load_failed">图片加载失败</string>
+
+    <!-- 聊天·图片全屏预览 / 下载（2026-09-20 用户拍板：点击图片块放大预览 + 底部下载按钮） -->
+    <string name="chat_image_preview_close">关闭预览</string>
+    <string name="chat_image_download">下载图片</string>
+    <string name="chat_image_download_saved">已保存到相册</string>
+    <string name="chat_image_download_failed">保存失败</string>
+    <string name="chat_image_download_permission_denied">未授予存储权限，无法保存</string>
+
+    <!-- 聊天·消息操作（复制 / 重新生成 / 左右切换版本 / 更多·编辑删除；对齐 MR） -->
+    <string name="chat_copy">复制</string>
+    <string name="chat_regenerate">重新生成</string>
+    <string name="chat_prev_version">上一个版本</string>
+    <string name="chat_next_version">下一个版本</string>
+    <string name="chat_more">更多</string>
+    <string name="chat_edit">编辑</string>
+    <string name="chat_delete">删除</string>
+
+    <!-- 生成通知（渠道名进系统通知设置；进度条仅在后台出现，完成/失败通知点击回跳该会话） -->
+    <string name="chat_notify_channel_progress">生成进行中</string>
+    <string name="chat_notify_channel_done">生成完成</string>
+    <string name="chat_notify_progress_title">正在生成回复…</string>
+    <string name="chat_notify_progress_text">点按回到聊天</string>
+    <string name="chat_notify_done_title">回复已生成</string>
+    <string name="chat_notify_done_text">点按查看</string>
+    <string name="chat_notify_failed_title">生成失败</string>
+
+    <!-- Shell 审批弹窗（M2 · workenv_shell，闸门 pending 队首；判定不落消息库） -->
+    <string name="chat_shell_approval_title">Shell 命令审批</string>
+    <string name="chat_shell_approval_message">AI 请求在工作区的 Linux 容器内执行以下命令：</string>
+    <string name="chat_shell_allow_once">仅放行此条</string>
+    <string name="chat_shell_allow_process">放行本会话</string>
+    <string name="chat_shell_deny">拒绝</string>
+
+    </resources>

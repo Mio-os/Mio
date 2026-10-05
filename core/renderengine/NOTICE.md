@@ -1,0 +1,65 @@
+# core:renderengine — 渲染引擎（vendored 源码模块）
+
+本模块是 MineChat 的富文本渲染引擎，收录**外来源码 vendor + 自研适配层**两类代码。
+模块规则（core/renderengine/CLAUDE.md）：**原包名 = 外来源码（可对上游 rebase），`com.mine.minechat.core.renderengine` 包名 = 自研适配层。**
+
+## ① Markdown 引擎（已落地，2026-09-19）
+
+- **来源**：[JetBrains/markdown](https://github.com/JetBrains/markdown) @ `70b10b0`（v0.7.4），Apache License 2.0（全文见本目录 `LICENSE`）。
+- **vendor 范围**：上游 `src/commonMain/kotlin` 全树 96 文件，**保留原包名 `org.intellij.markdown.*`**（消费方 imports 不变，对上游 rebase 时只覆盖代码行）。
+  上游的 buildSrc / 测试 / 其他平台源集（js/native/wasm）一律未收录。
+- **改动清单**（Apache 2.0 §4 改动声明，改动处均有 `[MineChat patch]` / `[MineChat vendored]` 行内标记）：
+  1. `html/CommonDefs.kt` — KMP expect/actual 机械合并为单文件 JVM 实现
+     （上游 commonMain/CommonDefs.kt + jvmMain/CommonDefsImplJvm.kt 二合一，语义逐行一致）。
+     ⚠ rebase 时此文件需按上游两份源文件**重做合并**，不能直接覆盖。
+  2. `parser/sequentialparsers/DelimiterParser.kt` + `parser/sequentialparsers/SequentialParserUtil.kt`
+     — CJK 强调/加粗修复（flanking 规则把 CJK 字符视作词边界，commonmark-spec#650）。
+     移植自 [rikkahub/markdown](https://github.com/rikkahub/markdown)@`501ce95`（Apache 2.0）。
+  3. `flavours/gfm/table/GitHubTableMarkerProvider.kt` — 允许 GFM 表格打断段落。
+     移植自 rikkahub/markdown@`2348e2b`（Apache 2.0）。
+  4. `parser/sequentialparsers/impl/MathParser.kt` — `$` 货币误判防护（`$5 … $10` 不再误解析为公式）。
+     移植自 rikkahub/markdown@`ff51ea1` + `d79a97c`（Apache 2.0）。
+- **行为基线**：与旧依赖 `com.github.rikkahub:markdown:d79a97cc8e` 逐字节一致（同基线 + 同功能 diff）。
+  回归门：`feature/chat` 的 `HtmlPassthroughProbeTest`（探针锁定 HTML passthrough 行为）。
+- **rebase 上游流程**：取上游新版 `src/commonMain/kotlin` 全树覆盖 → 重做 CommonDefs.kt 合并 →
+  重放上述 2/3/4 三组补丁（`git diff` 对照上游新版）→ 跑 `HtmlPassthroughProbeTest` + richtext 全量回归。
+
+## ② 公式引擎（已落地，2026-09-19）
+
+- **引擎**：[huarangmeng/latex](https://github.com/huarangmeng/latex)（MIT License），**直接依赖不 vendor**：
+  Maven Central 坐标 `io.github.huarangmeng:latex-renderer:1.5.5`（单坐标；`latex-parser` / `latex-base`
+  经其 `api` 传递暴露，不重复声明。⚠ 伞包 `io.github.huarangmeng:latex` 是 0.0.1 占位，**禁用**）。
+  若将来必须打补丁才转 vendor（届时保留其原包名树 + MIT 版权头，规则同 ①）。
+- **自研适配层**：`com.mine.minechat.core.renderengine.latex.LatexEngine.kt`——
+  `LatexFormula`（块级渲染原语）+ `LatexInlineMeasurer` / `rememberLatexInlineMeasurer`（行内测量器，
+  同步非 Composable 测量 + 内置 LRU 缓存，失败返回 null 由调用方降级字面量）。
+  **`com.hrm.*` 类型只允许出现在适配层文件内**，feature 层零接触（换引擎收敛点）。
+- **块级位图缓存（2026-09-19 滚动卡顿手术）**：`LatexFormula` 不走引擎 `Latex()` 黑盒（其组合内状态随
+  LazyColumn 回收销毁，滚回公式消息时逐条「零高度首帧→后台解析→高度跳变」= fling 再锚定卡顿主因），
+  改走引擎**公开导出器** `rememberLatexExporter().export(latex, config, ExportConfig(scale=1f, PNG, 透明背景))`
+  在 `Dispatchers.Default` 离屏栅格化（官方示例线程模型），成品存**进程级字节预算 LRU**（`BlockLatexBitmapCache`，
+  8MB，键=latex+字号+颜色+density+fontScale，值=纯 androidx `ImageBitmap`+尺寸，不持 `com.hrm.*`）。
+  命中 → 首帧终尺寸 Canvas 同步直绘（零跳变）；未命中 → **先同步测量终尺寸占位**（公开
+  `LatexMeasurerState.measure` 经 `LatexInlineMeasurer.blockSize` + 屏幕级 `LocalLatexMeasurer` 通道，
+  冷绑定零高度跳变、只剩像素淡入；每公式每进程至多付一次主线程几 ms，其余命中测量器 LRU-128），
+  像素经异步导出回填（流式期间保持上一帧不塌零）。
+  字体字节就绪自愈：`rememberLatexExporter` 内部 `remember(fontFamilies)`，KaTeX bytes 异步到达 →
+  实例重建 → `LaunchedEffect(exporter, key)` 重启重导出 → 同键覆盖缓存为终版，无需门控。
+- **引擎 ABI 依赖面（升级 huarangmeng/latex 前必查）**：仅公开 API——`rememberLatexExporter` /
+  `LatexExporterState.export` / `ExportConfig` / `ExportResult` / `rememberLatexMeasurer` /
+  `LatexMeasurerState.measure+inlineContent` / `LatexConfig` / `LatexTheme` / `Latex`。
+  ⚠ 测量绘制内核（`LatexRenderer`、`RenderStyleKt.toContext`、`defaultLatexFontFamilies`、
+  `LatexRenderResult`）在 1.5.5 **Kotlin 元数据即 internal**（字节码名称未混淆是 ABI 假象，编译器按
+  元数据判可见性——2026-09-19 直调尝试编译失败实证），master 同源；勿再尝试直调或反射。
+- **消费方**：`feature/chat` richtext——`MathText`（薄壳 → `LatexFormula`）、`MathBlock`（容器语义不变）、
+  `MarkdownMath.appendMathInline`（`measurer.inlineContent` 替换手搭 Placeholder + assumeLatexSize 路径；
+  测量器自 `MarkdownInline.InlineParagraphText` 的 composition 创建后下传）。
+- **验证记录**（第二步五项验证，全部通过）：
+  1. 流式容错 ✓ — `IncrementalLatexParser` 半截公式/逐字符喂入/非法命令均不抛（`LatexStreamingToleranceTest` 5 例）；
+  2. 版本耦合 ✓ — 1.5.5 由 Kotlin 2.3.10 + CMP 1.10.3 构建，本项目 Kotlin 2.4.10 + Compose BOM 2026.08.00 编译消费无碍；
+  3. 真实语料覆盖 ✓（解析级）— 分式/矩阵/cases/中文 \text/上下标/根式/积分/希腊字母/可扩展箭头全部非空文档；
+  4. 渲染保真 ✓ — 真机验收通过（2026-09-19）；
+  5. 性能 ✓ — 真机验收通过（2026-09-19）。
+- **旧引擎铲除记录**（本项目不用 git，删除不可恢复，奉用户明令执行）：真机验收通过后，
+  旧 rikkahub jlatexmath 完整实现 `feature/chat …/richtext/MathTextJLatexMath.kt`（死代码候命态）已删除，
+  jlatexmath 三坐标已自 `libs.versions.toml` / `feature/chat/build.gradle.kts` 移除（2026-09-19）。

@@ -1,0 +1,996 @@
+{
+ "_meta": {
+  "rerecorded": "2026-09-16",
+  "authority": "ST 前端源码（extensions/regex/engine.js:391-465 + utils.js:1388-1403）为执行语义最高参照；Python 参照（st_pipeline/regex_engine.py）仅保留 applied 记录格式（derive 输出消费）。用户裁决：跟 ST 一致",
+  "source": "design/功能/正则宏求值/mining/probe-regex.mjs + probe-regex2.mjs @ http://127.0.0.1:8000（Playwright 活体 ST，双跑一致自校验，零手推）",
+  "diverged": 10,
+  "matched": 26,
+  "note": "10 例分歧 output/applied 已按 ST 重录（各带 note = ST 坐标 + 探针佐证）；26 例一致保留原基线（≡ST）",
+  "guard": "gen_regex_golden.py 已封存（docstring banner，同 macro 先例）：重跑 = 回退 Python 失真基线，禁止执行"
+ },
+ "cases": [
+  {
+   "id": "count1_first_only",
+   "input": "aaa",
+   "scripts": [
+    {
+     "name": "s",
+     "disabled": false,
+     "placement": [],
+     "find": "a",
+     "replace": "b",
+     "trim": [],
+     "scope": 0
+    }
+   ],
+   "placements": null,
+   "onlyNames": null,
+   "output": "baa",
+   "applied": [
+    {
+     "name": "s",
+     "ok": true,
+     "scope": 0,
+     "placement": []
+    }
+   ]
+  },
+  {
+   "id": "case_sensitive_default",
+   "input": "Abc",
+   "scripts": [
+    {
+     "name": "s",
+     "disabled": false,
+     "placement": [],
+     "find": "abc",
+     "replace": "X",
+     "trim": [],
+     "scope": 0
+    }
+   ],
+   "placements": null,
+   "onlyNames": null,
+   "output": "Abc",
+   "applied": [
+    {
+     "name": "s",
+     "ok": false,
+     "why": "无匹配"
+    }
+   ]
+  },
+  {
+   "id": "bare_pattern",
+   "input": "abc",
+   "scripts": [
+    {
+     "name": "s",
+     "disabled": false,
+     "placement": [],
+     "find": "b",
+     "replace": "B",
+     "trim": [],
+     "scope": 0
+    }
+   ],
+   "placements": null,
+   "onlyNames": null,
+   "output": "aBc",
+   "applied": [
+    {
+     "name": "s",
+     "ok": true,
+     "scope": 0,
+     "placement": []
+    }
+   ]
+  },
+  {
+   "id": "replace_same_is_no_match",
+   "input": "xabcx",
+   "scripts": [
+    {
+     "name": "s",
+     "disabled": false,
+     "placement": [],
+     "find": "abc",
+     "replace": "abc",
+     "trim": [],
+     "scope": 0
+    }
+   ],
+   "placements": null,
+   "onlyNames": null,
+   "output": "xabcx",
+   "applied": [
+    {
+     "name": "s",
+     "ok": false,
+     "why": "无匹配"
+    }
+   ]
+  },
+  {
+   "id": "empty_pattern_inserts_at_zero",
+   "input": "abc",
+   "scripts": [
+    {
+     "name": "s",
+     "disabled": false,
+     "placement": [],
+     "find": "",
+     "replace": "X",
+     "trim": [],
+     "scope": 0
+    }
+   ],
+   "placements": null,
+   "onlyNames": null,
+   "output": "abc",
+   "applied": [
+    {
+     "name": "s",
+     "ok": false,
+     "why": "正则编译失败"
+    }
+   ],
+   "note": "ST engine.js:393 !findRegex 守卫直接 no-op（'' 亦过不了 utils.js:1391 解析式 (.+)）；Python 空模式零宽插入 = 失真"
+  },
+  {
+   "id": "empty_match_star",
+   "input": "aab",
+   "scripts": [
+    {
+     "name": "s",
+     "disabled": false,
+     "placement": [],
+     "find": "x*",
+     "replace": "-",
+     "trim": [],
+     "scope": 0
+    }
+   ],
+   "placements": null,
+   "onlyNames": null,
+   "output": "-aab",
+   "applied": [
+    {
+     "name": "s",
+     "ok": true,
+     "scope": 0,
+     "placement": []
+    }
+   ]
+  },
+  {
+   "id": "slash_form_no_flags",
+   "input": "xay",
+   "scripts": [
+    {
+     "name": "s",
+     "disabled": false,
+     "placement": [],
+     "find": "/a/",
+     "replace": "B",
+     "trim": [],
+     "scope": 0
+    }
+   ],
+   "placements": null,
+   "onlyNames": null,
+   "output": "xBy",
+   "applied": [
+    {
+     "name": "s",
+     "ok": true,
+     "scope": 0,
+     "placement": []
+    }
+   ]
+  },
+  {
+   "id": "flag_i",
+   "input": "xAy",
+   "scripts": [
+    {
+     "name": "s",
+     "disabled": false,
+     "placement": [],
+     "find": "/a/i",
+     "replace": "B",
+     "trim": [],
+     "scope": 0
+    }
+   ],
+   "placements": null,
+   "onlyNames": null,
+   "output": "xBy",
+   "applied": [
+    {
+     "name": "s",
+     "ok": true,
+     "scope": 0,
+     "placement": []
+    }
+   ]
+  },
+  {
+   "id": "flag_i_unicode_fold",
+   "input": "ä",
+   "scripts": [
+    {
+     "name": "s",
+     "disabled": false,
+     "placement": [],
+     "find": "/Ä/i",
+     "replace": "Y",
+     "trim": [],
+     "scope": 0
+    }
+   ],
+   "placements": null,
+   "onlyNames": null,
+   "output": "Y",
+   "applied": [
+    {
+     "name": "s",
+     "ok": true,
+     "scope": 0,
+     "placement": []
+    }
+   ]
+  },
+  {
+   "id": "flag_s_dot_newline",
+   "input": "a\nb",
+   "scripts": [
+    {
+     "name": "s",
+     "disabled": false,
+     "placement": [],
+     "find": "/a.b/s",
+     "replace": "Y",
+     "trim": [],
+     "scope": 0
+    }
+   ],
+   "placements": null,
+   "onlyNames": null,
+   "output": "Y",
+   "applied": [
+    {
+     "name": "s",
+     "ok": true,
+     "scope": 0,
+     "placement": []
+    }
+   ]
+  },
+  {
+   "id": "no_flag_s_dot_newline",
+   "input": "a\nb",
+   "scripts": [
+    {
+     "name": "s",
+     "disabled": false,
+     "placement": [],
+     "find": "/a.b/",
+     "replace": "Y",
+     "trim": [],
+     "scope": 0
+    }
+   ],
+   "placements": null,
+   "onlyNames": null,
+   "output": "a\nb",
+   "applied": [
+    {
+     "name": "s",
+     "ok": false,
+     "why": "无匹配"
+    }
+   ]
+  },
+  {
+   "id": "flag_m_line_anchor",
+   "input": "a\nb",
+   "scripts": [
+    {
+     "name": "s",
+     "disabled": false,
+     "placement": [],
+     "find": "/^b/m",
+     "replace": "X",
+     "trim": [],
+     "scope": 0
+    }
+   ],
+   "placements": null,
+   "onlyNames": null,
+   "output": "a\nX",
+   "applied": [
+    {
+     "name": "s",
+     "ok": true,
+     "scope": 0,
+     "placement": []
+    }
+   ]
+  },
+  {
+   "id": "no_flag_m_line_anchor",
+   "input": "a\nb",
+   "scripts": [
+    {
+     "name": "s",
+     "disabled": false,
+     "placement": [],
+     "find": "/^b/",
+     "replace": "X",
+     "trim": [],
+     "scope": 0
+    }
+   ],
+   "placements": null,
+   "onlyNames": null,
+   "output": "a\nb",
+   "applied": [
+    {
+     "name": "s",
+     "ok": false,
+     "why": "无匹配"
+    }
+   ]
+  },
+  {
+   "id": "flag_x_verbose",
+   "input": "ab",
+   "scripts": [
+    {
+     "name": "s",
+     "disabled": false,
+     "placement": [],
+     "find": "/a b # comment/x",
+     "replace": "Y",
+     "trim": [],
+     "scope": 0
+    }
+   ],
+   "placements": null,
+   "onlyNames": null,
+   "output": "ab",
+   "applied": [
+    {
+     "name": "s",
+     "ok": false,
+     "why": "正则编译失败"
+    }
+   ],
+   "note": "x 过 utils.js:1394 白名单但 JS RegExp 无 x 旗标 → :1399 throw → :1400 catch → undefined → engine.js:414 no-op（probe2 x_flag_dead 佐证：字面可命中输入亦不命中 = 编译死非忽略旗标）；Python re.X = 失真"
+  },
+  {
+   "id": "slash_trailing_newline",
+   "input": "xa",
+   "scripts": [
+    {
+     "name": "s",
+     "disabled": false,
+     "placement": [],
+     "find": "/x/i\n",
+     "replace": "Y",
+     "trim": [],
+     "scope": 0
+    }
+   ],
+   "placements": null,
+   "onlyNames": null,
+   "output": "Ya",
+   "applied": [
+    {
+     "name": "s",
+     "ok": true,
+     "scope": 0,
+     "placement": []
+    }
+   ]
+  },
+  {
+   "id": "compile_fail",
+   "input": "abc",
+   "scripts": [
+    {
+     "name": "s",
+     "disabled": false,
+     "placement": [],
+     "find": "[unclosed",
+     "replace": "Y",
+     "trim": [],
+     "scope": 0
+    }
+   ],
+   "placements": null,
+   "onlyNames": null,
+   "output": "abc",
+   "applied": [
+    {
+     "name": "s",
+     "ok": false,
+     "why": "正则编译失败"
+    }
+   ]
+  },
+  {
+   "id": "numeric_groups",
+   "input": "tom@cat",
+   "scripts": [
+    {
+     "name": "s",
+     "disabled": false,
+     "placement": [],
+     "find": "(\\w+)@(\\w+)",
+     "replace": "$2-$1",
+     "trim": [],
+     "scope": 0
+    }
+   ],
+   "placements": null,
+   "onlyNames": null,
+   "output": "cat-tom",
+   "applied": [
+    {
+     "name": "s",
+     "ok": true,
+     "scope": 0,
+     "placement": []
+    }
+   ]
+  },
+  {
+   "id": "dollar10_quirk",
+   "input": "ab",
+   "scripts": [
+    {
+     "name": "s",
+     "disabled": false,
+     "placement": [],
+     "find": "(a)(b)",
+     "replace": "$10",
+     "trim": [],
+     "scope": 0
+    }
+   ],
+   "placements": null,
+   "onlyNames": null,
+   "output": "",
+   "applied": [
+    {
+     "name": "s",
+     "ok": true,
+     "scope": 0,
+     "placement": []
+    }
+   ],
+   "note": "engine.js:422 \\$(\\d+) 贪婪 → $10 整体解析 args[10]=undefined → :433 ''（十组场景 = 组10值，probe1 dollar10_with_ten_groups=jkl 佐证）；Python 拆散 $1+'0' = 失真"
+  },
+  {
+   "id": "unparticipated_keeps_placeholder",
+   "input": "b",
+   "scripts": [
+    {
+     "name": "s",
+     "disabled": false,
+     "placement": [],
+     "find": "(a)|(b)",
+     "replace": "$1|$2",
+     "trim": [],
+     "scope": 0
+    }
+   ],
+   "placements": null,
+   "onlyNames": null,
+   "output": "|b",
+   "applied": [
+    {
+     "name": "s",
+     "ok": true,
+     "scope": 0,
+     "placement": []
+    }
+   ],
+   "note": "engine.js:433-435 未参与组 undefined → ''；Python 保留占位符 = 失真"
+  },
+  {
+   "id": "named_group_py_syntax",
+   "input": "ab-ab",
+   "scripts": [
+    {
+     "name": "s",
+     "disabled": false,
+     "placement": [],
+     "find": "(?P<w>\\w+)-(?P=w)",
+     "replace": "<$<w>>",
+     "trim": [],
+     "scope": 0
+    }
+   ],
+   "placements": null,
+   "onlyNames": null,
+   "output": "ab-ab",
+   "applied": [
+    {
+     "name": "s",
+     "ok": false,
+     "why": "正则编译失败"
+    }
+   ],
+   "note": "JS 无 (?P<name>)/(?P=name) 语法 → new RegExp throw → 编译死（probe2 py_named_syntax_dead 佐证）；Python 原生支持 = 失真；JS 原生 (?<name> 由 RegexEngineStAlignmentTest 覆盖"
+  },
+  {
+   "id": "named_unparticipated_keeps_placeholder",
+   "input": "b",
+   "scripts": [
+    {
+     "name": "s",
+     "disabled": false,
+     "placement": [],
+     "find": "(?P<x>a)|(?P<y>b)",
+     "replace": "$<x>|$<y>",
+     "trim": [],
+     "scope": 0
+    }
+   ],
+   "placements": null,
+   "onlyNames": null,
+   "output": "b",
+   "applied": [
+    {
+     "name": "s",
+     "ok": false,
+     "why": "正则编译失败"
+    }
+   ],
+   "note": "(?P< 编译死 → no-op（同 named_group_py_syntax）；JS 原生语法未参与命名组 → '' 由 probe2 named_unparticipated_js=[|b] 佐证（RegexEngineStAlignmentTest）"
+  },
+  {
+   "id": "unknown_placeholder_kept",
+   "input": "ab",
+   "scripts": [
+    {
+     "name": "s",
+     "disabled": false,
+     "placement": [],
+     "find": "(a)",
+     "replace": "$1|$9|$<zz>|{{nope}}",
+     "trim": [],
+     "scope": 0
+    }
+   ],
+   "placements": null,
+   "onlyNames": null,
+   "output": "a|||{{nope}}b",
+   "applied": [
+    {
+     "name": "s",
+     "ok": true,
+     "scope": 0,
+     "placement": []
+    }
+   ],
+   "note": "$9 → args[9]=undefined → ''；$<zz> → 模式无命名组 → engine.js:428 args.last=输入串 typeof≠object → false → ''；{{nope}} 非组引用 = 字面，:444 substituteParams 后仍 raw（probe1 unknown_macro_in_replacement_stays_raw 佐证）；Python 保留占位符 = 失真"
+  },
+  {
+   "id": "trim_numeric_group",
+   "input": "  hi  ",
+   "scripts": [
+    {
+     "name": "s",
+     "disabled": false,
+     "placement": [],
+     "find": "(.+)",
+     "replace": "[$1]",
+     "trim": [
+      " "
+     ],
+     "scope": 0
+    }
+   ],
+   "placements": null,
+   "onlyNames": null,
+   "output": "[hi]",
+   "applied": [
+    {
+     "name": "s",
+     "ok": true,
+     "scope": 0,
+     "placement": []
+    }
+   ]
+  },
+  {
+   "id": "trim_not_on_named_or_match",
+   "input": "  hi  ",
+   "scripts": [
+    {
+     "name": "s",
+     "disabled": false,
+     "placement": [],
+     "find": "(?P<g>.+)",
+     "replace": "$<g>|{{match}}",
+     "trim": [
+      " "
+     ],
+     "scope": 0
+    }
+   ],
+   "placements": null,
+   "onlyNames": null,
+   "output": "  hi  ",
+   "applied": [
+    {
+     "name": "s",
+     "ok": false,
+     "why": "正则编译失败"
+    }
+   ],
+   "note": "模式 (?P<g>.+) 编译死 → no-op；命名组/$0 均过 filterString 的真值 = 'hi|hi' 由 probe2 trim_on_named_and_match_js 佐证（RegexEngineStAlignmentTest）；Python「只 trim 数字组」= 失真"
+  },
+  {
+   "id": "trim_multi_strings",
+   "input": "xaxb",
+   "scripts": [
+    {
+     "name": "s",
+     "disabled": false,
+     "placement": [],
+     "find": "(.+)",
+     "replace": "[$1]",
+     "trim": [
+      "a",
+      "b"
+     ],
+     "scope": 0
+    }
+   ],
+   "placements": null,
+   "onlyNames": null,
+   "output": "[xx]",
+   "applied": [
+    {
+     "name": "s",
+     "ok": true,
+     "scope": 0,
+     "placement": []
+    }
+   ]
+  },
+  {
+   "id": "match_placeholder",
+   "input": "abc",
+   "scripts": [
+    {
+     "name": "s",
+     "disabled": false,
+     "placement": [],
+     "find": "b",
+     "replace": "<{{match}}>",
+     "trim": [],
+     "scope": 0
+    }
+   ],
+   "placements": null,
+   "onlyNames": null,
+   "output": "a<b>c",
+   "applied": [
+    {
+     "name": "s",
+     "ok": true,
+     "scope": 0,
+     "placement": []
+    }
+   ]
+  },
+  {
+   "id": "match_in_group_value",
+   "input": "{{match}}!",
+   "scripts": [
+    {
+     "name": "s",
+     "disabled": false,
+     "placement": [],
+     "find": "(.*)",
+     "replace": "[$1]",
+     "trim": [],
+     "scope": 0
+    }
+   ],
+   "placements": null,
+   "onlyNames": null,
+   "output": "[{{match}}!]",
+   "applied": [
+    {
+     "name": "s",
+     "ok": true,
+     "scope": 0,
+     "placement": []
+    }
+   ],
+   "note": "engine.js:421 只变换 replaceString 中的 {{match}}；组值注入发生在 :422 回调、产物不回扫（无级联）；:444 substituteParams 无 {{match}} 宏 → raw；Python 三段级联 = 失真"
+  },
+  {
+   "id": "cascade_sequential_replace",
+   "input": "$2x",
+   "scripts": [
+    {
+     "name": "s",
+     "disabled": false,
+     "placement": [],
+     "find": "(\\$.)(x)",
+     "replace": "$1",
+     "trim": [],
+     "scope": 0
+    }
+   ],
+   "placements": null,
+   "onlyNames": null,
+   "output": "$2",
+   "applied": [
+    {
+     "name": "s",
+     "ok": true,
+     "scope": 0,
+     "placement": []
+    }
+   ],
+   "note": "engine.js:422 replaceAll 单遍、回调产物不回扫；Python 三段顺序 replace 级联 = 失真"
+  },
+  {
+   "id": "disabled_skipped_no_record",
+   "input": "abc",
+   "scripts": [
+    {
+     "name": "s",
+     "disabled": true,
+     "placement": [],
+     "find": "a",
+     "replace": "X",
+     "trim": [],
+     "scope": 0
+    }
+   ],
+   "placements": null,
+   "onlyNames": null,
+   "output": "abc",
+   "applied": []
+  },
+  {
+   "id": "placement_filter_skip",
+   "input": "abc",
+   "scripts": [
+    {
+     "name": "s",
+     "disabled": false,
+     "placement": [
+      1
+     ],
+     "find": "a",
+     "replace": "X",
+     "trim": [],
+     "scope": 0
+    }
+   ],
+   "placements": [
+    5
+   ],
+   "onlyNames": null,
+   "output": "abc",
+   "applied": []
+  },
+  {
+   "id": "placement_filter_hit",
+   "input": "abc",
+   "scripts": [
+    {
+     "name": "s",
+     "disabled": false,
+     "placement": [
+      1,
+      5
+     ],
+     "find": "a",
+     "replace": "X",
+     "trim": [],
+     "scope": 0
+    }
+   ],
+   "placements": [
+    5
+   ],
+   "onlyNames": null,
+   "output": "Xbc",
+   "applied": [
+    {
+     "name": "s",
+     "ok": true,
+     "scope": 0,
+     "placement": [
+      "用户输入",
+      "世界书"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "placement_none_runs_all",
+   "input": "abc",
+   "scripts": [
+    {
+     "name": "s",
+     "disabled": false,
+     "placement": [
+      1
+     ],
+     "find": "a",
+     "replace": "X",
+     "trim": [],
+     "scope": 0
+    }
+   ],
+   "placements": null,
+   "onlyNames": null,
+   "output": "Xbc",
+   "applied": [
+    {
+     "name": "s",
+     "ok": true,
+     "scope": 0,
+     "placement": [
+      "用户输入"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "only_names_filter",
+   "input": "abc",
+   "scripts": [
+    {
+     "name": "keep",
+     "disabled": false,
+     "placement": [],
+     "find": "a",
+     "replace": "1",
+     "trim": [],
+     "scope": 0
+    },
+    {
+     "name": "drop",
+     "disabled": false,
+     "placement": [],
+     "find": "b",
+     "replace": "2",
+     "trim": [],
+     "scope": 0
+    }
+   ],
+   "placements": null,
+   "onlyNames": [
+    "keep"
+   ],
+   "output": "1bc",
+   "applied": [
+    {
+     "name": "keep",
+     "ok": true,
+     "scope": 0,
+     "placement": []
+    }
+   ]
+  },
+  {
+   "id": "multi_script_serial",
+   "input": "abc",
+   "scripts": [
+    {
+     "name": "s1",
+     "disabled": false,
+     "placement": [],
+     "find": "a",
+     "replace": "1",
+     "trim": [],
+     "scope": 0
+    },
+    {
+     "name": "s2",
+     "disabled": false,
+     "placement": [],
+     "find": "1b",
+     "replace": "2",
+     "trim": [],
+     "scope": 0
+    }
+   ],
+   "placements": null,
+   "onlyNames": null,
+   "output": "2c",
+   "applied": [
+    {
+     "name": "s1",
+     "ok": true,
+     "scope": 0,
+     "placement": []
+    },
+    {
+     "name": "s2",
+     "ok": true,
+     "scope": 0,
+     "placement": []
+    }
+   ]
+  },
+  {
+   "id": "scope_and_placement_record",
+   "input": "abc",
+   "scripts": [
+    {
+     "name": "s",
+     "disabled": false,
+     "placement": [
+      2,
+      5
+     ],
+     "find": "a",
+     "replace": "X",
+     "trim": [],
+     "scope": 1
+    }
+   ],
+   "placements": null,
+   "onlyNames": null,
+   "output": "Xbc",
+   "applied": [
+    {
+     "name": "s",
+     "ok": true,
+     "scope": 1,
+     "placement": [
+      "AI输出",
+      "世界书"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "reasoning_placement",
+   "input": "think",
+   "scripts": [
+    {
+     "name": "r",
+     "disabled": false,
+     "placement": [
+      6
+     ],
+     "find": "t",
+     "replace": "T",
+     "trim": [],
+     "scope": 2
+    }
+   ],
+   "placements": [
+    6
+   ],
+   "onlyNames": null,
+   "output": "Think",
+   "applied": [
+    {
+     "name": "r",
+     "ok": true,
+     "scope": 2,
+     "placement": [
+      "推理块"
+     ]
+    }
+   ]
+  }
+ ]
+}

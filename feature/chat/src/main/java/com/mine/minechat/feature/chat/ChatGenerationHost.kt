@@ -1,0 +1,299 @@
+package com.mine.minechat.feature.chat
+
+import android.app.Application
+import com.mine.minechat.core.domain.ChatSelection
+import com.mine.minechat.core.domain.repository.AssistantRepository
+import com.mine.minechat.core.domain.repository.ChatStreamRepository
+import com.mine.minechat.core.domain.repository.MessageRepository
+import com.mine.minechat.core.domain.repository.ModelRepository
+import com.mine.minechat.core.domain.repository.ProviderRepository
+import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.domain.repository.SettingsRepository
+import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
+import com.mine.minechat.core.domain.task.ContextCompressor
+import com.mine.minechat.core.domain.tool.ToolCatalog
+import com.mine.minechat.core.domain.tool.ToolDispatcher
+import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.feature.chat.attachments.discardPending
+import com.mine.minechat.feature.chat.message.SavedScrollRegistry
+import com.mine.minechat.feature.chat.message.SavedScrollStore
+import com.mine.minechat.feature.chat.notify.AppForegroundTracker
+import com.mine.minechat.feature.chat.notify.ChatGenerationNotifier
+import com.mine.minechat.feature.chat.viewstate.ChatViewStateStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/**
+ * 生成宿主（2026-09-25 进程级保活整改，用户裁定「进程内保活，对齐 MR」）：**全部生成态与业务编排从
+ * [ChatViewModel] 上提到进程级单例**，[ChatViewModel] 退化为按 nav entry 创建的门面（只转发）。
+ * 三件产物（保活 scope / 按会话生成态 / 单一写者）与旧「走开即停」守卫的删除理由、装配约束
+ * （六件套必须 `Lazy` 的冷启动理由）→ `design/claude/architecture.md` §3.1。
+ *
+ * 在飞生成两半各有专类（本类只做串联）：**内容** [ChatTimelineWriter]、**生命周期**
+ * [ChatGenerationLauncher]、**通知（Phase 2）** [notifier]、**压缩（阶段 4）** [compressor]。
+ *
+ * ⚠ **调度器 = Main.immediate**：与 `viewModelScope` 同款默认线程，[ChatSessionManager] 内的 LruMap
+ * 「仅限主线程访问」契约（见 [LruMap] KDoc）不破——`flowOn(Dispatchers.IO)` 只换 SSE 上游、收集仍在
+ * 调用方上下文，`withContext(NonCancellable)` 只改取消语义、不换调度器。
+ */
+internal class ChatGenerationHost(
+    private val application: Application,
+    foreground: AppForegroundTracker,
+    private val viewState: ChatViewStateStore,
+    private val selection: ChatSelection,
+    private val modelRepo: ModelRepository,
+    private val assistantRepo: AssistantRepository,
+    private val sessionRepo: SessionRepository,
+    private val messageRepo: MessageRepository,
+    private val settingsRepo: SettingsRepository,
+    providerRepo: Lazy<ProviderRepository>,
+    chatStreamRepo: Lazy<ChatStreamRepository>,
+    toolCatalog: Lazy<ToolCatalog>,
+    toolDispatcher: Lazy<ToolDispatcher>,
+    toolDescriptionRepo: Lazy<ToolDescriptionRepository>,
+    promptAssembler: Lazy<ChatPromptAssembler>,
+) {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /** UI 状态**基底**（不含在飞生成的叠加，叠加在 [uiState] 派生）。 */
+    private val _uiState = MutableStateFlow(ChatUiState())
+
+    /** 在飞生成注册表（键 = [LiveGeneration.replyId] 令牌）；唯一写者是 [writer]。 */
+    private val _live = MutableStateFlow<Map<String, LiveGeneration>>(emptyMap())
+
+    private val _errorEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val errorEvents: SharedFlow<String> = _errorEvents.asSharedFlow()
+
+    private val _noticeEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val noticeEvents: SharedFlow<String> = _noticeEvents.asSharedFlow()
+
+    /** 生成通知（Phase 2）：挂点与抑制判据见类 KDoc；声明序必须早于 [writer]（其落库回调要引它）。 */
+    internal val notifier = ChatGenerationNotifier(
+        app = application,
+        foreground = foreground,
+        live = _live,
+        uiState = _uiState,
+        scope = scope,
+    )
+
+    private val greetings = ChatGreetingSeeder(_uiState, selection, messageRepo, assistantRepo, settingsRepo)
+
+    /**
+     * 滚动位置寄存（Phase 3）：内存全量 + 磁盘只记「最后所在会话」（写盘去抖）；落盘口 [viewState] 在宿主
+     * 构造期**同步读完** ⇒ `Position` 校验首帧当场命中。取舍见 [SavedScrollRegistry] / [ChatViewStateStore]。
+     */
+    private val savedScrolls = SavedScrollRegistry(
+        readLastScroll = viewState::readLastScroll,
+        writeLastScroll = viewState::writeLastScroll,
+        scope = scope,
+    )
+
+    private val sessions = ChatSessionManager(
+        _uiState,
+        selection,
+        sessionRepo,
+        messageRepo,
+        assistantRepo,
+        modelRepo,
+        greetings,
+        savedScrolls,
+    )
+
+    private val writer = ChatTimelineWriter(
+        messageRepo = messageRepo,
+        _live = _live,
+        reload = { sid -> sessions.reload(sid) },
+        // 落库成功 = 这次生成有了确定终局 → 完成通知（用户正看着该会话时通知器内部自行抑制）
+        onPersisted = { sid, parts -> notifier.notifyDone(sid, parts) },
+        // 流式增量落屏合并（#10）：一个窗口至多写一次 _live，下游整条链随之降到帧率（见 StreamFrameCoalescer）
+        scheduleFlush = { block -> scope.launch { delay(STREAM_COALESCE_MS); block() } },
+    )
+
+    private val launcher = ChatGenerationLauncher(
+        scope = scope,
+        writer = writer,
+        uiState = _uiState,
+        // 看得见该会话 → Snackbar；看不见（退后台 / 在 Home / 在别的会话）→ 失败通知
+        onFailure = { sid, text ->
+            if (notifier.isViewing(sid)) _errorEvents.tryEmit(text) else notifier.notifyFailure(sid, text)
+        },
+    )
+
+    private val runner by lazy {
+        ChatGenerationRunner(
+            selection = selection,
+            modelRepo = modelRepo,
+            providerRepo = providerRepo.value,
+            chatStreamRepo = chatStreamRepo.value,
+            toolCatalog = toolCatalog.value,
+            toolDispatcher = toolDispatcher.value,
+            toolDescriptionRepo = toolDescriptionRepo.value,
+            promptAssembler = promptAssembler.value,
+        )
+    }
+
+    private val regenerator by lazy {
+        ChatRegenerator(
+            uiState = _uiState,
+            selection = selection,
+            assistantRepo = assistantRepo,
+            sessionRepo = sessionRepo,
+            messageRepo = messageRepo,
+            sessions = sessions,
+            greetings = greetings,
+            runner = runner,
+            writer = writer,
+            launch = launcher::launch,
+            runGenerate = launcher::runFor,
+        )
+    }
+
+    private val sender by lazy {
+        ChatSendCoordinator(
+            application = application,
+            uiState = _uiState,
+            selection = selection,
+            assistantRepo = assistantRepo,
+            sessionRepo = sessionRepo,
+            sessions = sessions,
+            greetings = greetings,
+            writer = writer,
+            launcher = launcher,
+            runner = runner,
+            compressor = compressor,
+            errorEvents = _errorEvents,
+        )
+    }
+
+    private val compressor by lazy {
+        ChatCompressor(
+            scope = scope,
+            uiState = _uiState,
+            selection = selection,
+            assistantRepo = assistantRepo,
+            messageRepo = messageRepo,
+            modelRepo = modelRepo,
+            settingsRepo = settingsRepo,
+            sessions = sessions,
+            writer = writer,
+            engine = ContextCompressor(modelRepo, providerRepo.value, chatStreamRepo.value),
+            errorEvents = _errorEvents,
+            noticeEvents = _noticeEvents,
+        )
+    }
+
+    private val ops = ChatMessageOps(
+        scope = scope,
+        uiState = _uiState,
+        selection = selection,
+        assistantRepo = assistantRepo,
+        messageRepo = messageRepo,
+        sessionRepo = sessionRepo,
+        greetings = greetings,
+        sessions = sessions,
+        promptAssembler = promptAssembler,
+        writer = writer,
+        regenerate = ::onRegenerate,
+    )
+
+    /**
+     * 对外 UI 状态 = 基底 ⊕ 当前显示会话的在飞生成（[ChatLiveGeneration.withLive]；无 live 时保持列表引用
+     * 同一性）。`generating` / `awaitingFirstToken` 只在此派生 —— 唯一实现处，**任何地方不得直写**。
+     */
+    val uiState: StateFlow<ChatUiState> = combine(_uiState, _live) { base, live ->
+        val current = live.liveFor(base.sessionId)
+        base.copy(
+            messages = base.messages.withLive(current),
+            generating = current != null,
+            awaitingFirstToken = current?.awaitingFirstToken == true,
+        )
+    }.stateIn(scope, SharingStarted.Eagerly, _uiState.value)
+
+    /** 会话维度滚动位置记忆（与 sessionDrafts 同域）：跨 Home 真换页存活，**且落盘跨进程存活**（Phase 3）。 */
+    val sessionScrolls: SavedScrollStore get() = sessions.sessionScrolls
+
+    init {
+        // 切会话 → 立即切壳 + 异步重载时间线（旧「走开即停」已按用户裁定整块删除，见类 KDoc）。
+        scope.launch {
+            selection.selectedSessionId.collect { sid -> sessions.switchSession(sid) }
+        }
+        // 切会话 / 模型 / 助手 → 刷新顶部标题栏（不重载消息）+ 重建新聊天态虚拟开场白（非强制刷新：与
+        // switchSession(null) 收尾的强制重建经代际令牌去重让位，同一份宏解析只跑一遍，见 ChatGreetingSeeder）
+        scope.launch {
+            combine(
+                selection.selectedSessionId,
+                selection.currentModelId,
+                selection.currentAssistantId,
+            ) { sid, modelId, assistantId -> Triple(sid, modelId, assistantId) }
+                .collect { (sid, modelId, assistantId) ->
+                    sessions.updateHeader(sid, modelId, assistantId)
+                    greetings.refreshForNewChat()
+                }
+        }
+    }
+
+    fun onDraftChange(value: String) {
+        _uiState.update { it.copy(draft = value) }
+    }
+
+    fun onAddAttachments(parts: List<ChatMessagePart>) {
+        if (parts.isEmpty()) return
+        _uiState.update { it.copy(attachments = it.attachments + parts) }
+    }
+
+    fun onRemoveAttachment(index: Int) {
+        val removed = _uiState.value.attachments.getOrNull(index) ?: return
+        _uiState.update { it.copy(attachments = it.attachments.filterIndexed { i, _ -> i != index }) }
+        // 长按移除：待发文件当场删掉（性能债务 #7——原先只是从列表里摘掉，文件留在 upload 里再无人引用）。
+        // 只碰待发目录，已发目录里的文件可能有消息行引用，一律不动。
+        scope.launch { discardPending(application, listOf(removed)) }
+    }
+
+    /** 点发送：链路与顺序契约见 [ChatSendCoordinator]。 */
+    fun onSendClick() = sender.send()
+
+    fun onRegenerate(messageId: String) {
+        regenerator.regenerate(messageId)
+    }
+
+    fun onSwipeVersion(messageId: String, delta: Int) = ops.onSwipeVersion(messageId, delta)
+
+    fun onDeleteMessage(messageId: String) = ops.onDeleteMessage(messageId)
+
+    fun onEditMessage(messageId: String, newText: String) = ops.onEditMessage(messageId, newText)
+
+    /** 拼接更早一页（阶段 5 分页）：顶部预取上升沿与「正在加载更早」浮条共用入口（语义见 [ChatSessionManager.loadOlder]）。 */
+    fun onLoadOlder() {
+        scope.launch { sessions.loadOlder() }
+    }
+
+    fun onThinkingLevelSelect(index: Int) = ops.onThinkingLevelSelect(index)
+
+    fun onCompressParamsChange(targetTokens: Int, keepPercent: Int) =
+        ops.onCompressParamsChange(targetTokens, keepPercent)
+
+    /** 「立即压缩」（配置窗按钮，§5.2）：手动档压当前显示会话，Skip / 失败一律有 Snackbar 回音。 */
+    fun onCompressNow() = compressor.compressNow()
+
+    fun onSessionSelect(id: String) { selection.selectSession(id) }
+
+    fun onNewChat() { selection.clearSession() }
+
+    /** 停止生成：只取消**当前显示会话**那条（其他会话的生成不受影响）。 */
+    fun onCancelGenerate() = launcher.cancelCurrent()
+
+    fun onDevelopStub() { _noticeEvents.tryEmit("功能正在开发") }
+}

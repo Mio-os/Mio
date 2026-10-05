@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>胶囊页签条 SegmentTabRow vs PrimaryTabRow</title>
+<style>
+  /* ============ 品牌蓝预设真实色槽（BrandPreset.kt 明/暗双套） ============ */
+  body[data-theme="light"] {
+    --bg: #ECEEF4;                /* surfaceContainer · 页面背景 */
+    --on-surface: #191C20;
+    --on-surface-variant: #44464F;
+    --outline: #757780;           /* 胶囊未选中文字 */
+    --outline-variant: #C4C6D0;
+    --container-high: #E6E8EF;    /* 胶囊条底 + 选中粒 + 底部创建钮外壳 */
+    --container-low: #F3F4F9;
+    --bright: #FFFFFF;            /* surfaceBright · 卡片 */
+    --primary: #1F6FEB;
+    --on-primary: #FFFFFF;
+    --shadow: rgba(25,28,32,.14);
+  }
+  body[data-theme="dark"] {
+    --bg: #1D2026;
+    --on-surface: #E2E2E9;
+    --on-surface-variant: #C4C6D0;
+    --outline: #8E9099;
+    --outline-variant: #44464F;
+    --container-high: #262932;
+    --container-low: #171A20;
+    --bright: #2F323B;
+    --primary: #ADC6FF;
+    --on-primary: #002E69;
+    --shadow: rgba(0,0,0,.4);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    background: var(--bg); color: var(--on-surface);
+    padding: 32px 24px 64px; transition: background .25s, color .25s;
+  }
+  h1 { font-size: 22px; font-weight: 600; }
+  .sub { font-size: 13px; color: var(--on-surface-variant); margin-top: 6px; line-height: 1.7; }
+  .toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+  .theme-btn {
+    margin-left: auto; border: 1px solid var(--outline-variant); background: var(--container-high);
+    color: var(--on-surface); border-radius: 20px; padding: 8px 18px; font-size: 13px; cursor: pointer;
+  }
+  h2 { font-size: 16px; font-weight: 600; margin: 40px 0 4px; }
+  .note { font-size: 12px; color: var(--on-surface-variant); margin-bottom: 16px; line-height: 1.7; }
+  .frames { display: flex; gap: 32px; flex-wrap: wrap; align-items: flex-start; }
+  .frame-wrap { display: flex; flex-direction: column; gap: 10px; }
+  .frame-label { font-size: 13px; font-weight: 600; color: var(--on-surface-variant); }
+
+  /* ============ 手机框：360dp 宽，1px = 1dp ============ */
+  .phone {
+    width: 360px; height: 620px; background: var(--bg); border-radius: 28px; overflow: hidden;
+    border: 1px solid var(--outline-variant); box-shadow: 0 10px 32px var(--shadow);
+    display: flex; flex-direction: column; position: relative;
+  }
+  /* 折叠顶栏（收起态 64dp） */
+  .topbar { height: 64px; flex: none; display: flex; align-items: center; padding: 0 12px; gap: 8px; background: var(--bg); }
+  .topbar .back { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 20px; color: var(--on-surface); cursor: pointer; }
+  .topbar .title { font-size: 22px; font-weight: 400; letter-spacing: .1px; }
+
+  /* ============ 胶囊页签条 SegmentTabRow（真实规格） ============ */
+  /* 页边距 pageSideInset=16 · 上下 spacingM=12 · 条圆角 segmentTabCorner=12 · 内边距 segmentTabInnerPadding=4
+     · 粒间距 segmentTabGap=6 · 粒圆角 segmentTabButtonCorner=10 · 粒高 40（M3 Button MinHeight）· 总高 48 */
+  .seg-row {
+    margin: 12px 16px; padding: 4px; background: var(--container-high);
+    border-radius: 12px; display: flex; gap: 6px; flex: none;
+  }
+  .seg-btn {
+    flex: 1; height: 40px; border: none; border-radius: 10px; background: transparent;
+    color: var(--outline); font-size: 14px; font-weight: 500; letter-spacing: .1px;
+    cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    font-family: inherit; transition: color .15s;
+  }
+  /* 选中粒背景 = surfaceContainerHigh，与条同色融为一体 → 高亮只靠文字加深（组件真实行为，无打勾无浮起） */
+  .seg-btn.sel { background: var(--container-high); color: var(--on-surface); }
+
+  /* ============ PrimaryTabRow 现状（对照组） ============ */
+  /* 通栏满宽 · 高 48 定死（M3 TabHeight）· 容器色手写掰成 surfaceContainer · 选中 primary + 底部 3dp 指示条 */
+  .pri-row { height: 48px; flex: none; display: flex; background: var(--bg); width: 100%; }
+  .pri-tab {
+    flex: 1; position: relative; border: none; background: transparent; cursor: pointer;
+    color: var(--on-surface-variant); font-size: 14px; font-weight: 500; letter-spacing: .1px; font-family: inherit;
+  }
+  .pri-tab.sel { color: var(--primary); }
+  .pri-tab.sel::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px;
+    background: var(--primary); border-radius: 3px 3px 0 0;
+  }
+
+  /* 内容区（占位示意） */
+  .content { flex: 1; overflow-y: auto; padding: 8px 16px 96px; display: flex; flex-direction: column; gap: 8px; }
+  .card {
+    background: var(--bright); border-radius: 12px; padding: 16px; display: flex; align-items: center; gap: 12px;
+  }
+  .card .name { font-size: 16px; font-weight: 500; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card .meta { font-size: 12px; color: var(--on-surface-variant); margin-top: 2px; }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--container-high); color: var(--on-surface-variant); display: flex; align-items: center; justify-content: center; font-size: 16px; flex: none; }
+  .switch { width: 44px; height: 24px; border-radius: 12px; background: var(--primary); position: relative; flex: none; }
+  .switch::after { content: ""; position: absolute; right: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--on-primary); }
+  .switch.off { background: var(--outline-variant); }
+  .switch.off::after { right: auto; left: 3px; background: var(--container-low); }
+  .field { background: var(--container-low); border-radius: 12px; padding: 14px; }
+  .field .lab { font-size: 12px; color: var(--on-surface-variant); margin-bottom: 6px; }
+  .field .val { font-size: 14px; min-height: 20px; }
+  .field .bar { height: 8px; border-radius: 4px; background: var(--outline-variant); margin-top: 10px; position: relative; }
+  .field .bar::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 62%; border-radius: 4px; background: var(--primary); }
+
+  /* 底部悬浮创建胶囊 BottomCreateToolbar（真实构造：外壳 extraLarge 28dp 圆角 surfaceContainerHigh + 投影3 ·
+     内钮 56dp 高 large 16dp 圆角 primary 底 · 图标24 + 间距8 + 文字14/500 · 水平内边距20） */
+  .create-dock { position: absolute; bottom: 20px; left: 0; right: 0; display: flex; justify-content: center; pointer-events: none; }
+  .create-shell { background: var(--container-high); border-radius: 28px; box-shadow: 0 3px 8px var(--shadow); pointer-events: auto; }
+  .create-btn {
+    height: 56px; border: none; border-radius: 16px; background: var(--primary); color: var(--on-primary);
+    font-size: 14px; font-weight: 500; padding: 0 20px; display: flex; align-items: center; gap: 8px;
+    cursor: pointer; font-family: inherit;
+  }
+  .create-btn .plus { font-size: 20px; line-height: 1; }
+
+  /* ============ 对比区尺寸标注 ============ */
+  .compare { display: flex; gap: 32px; flex-wrap: wrap; align-items: flex-start; }
+  .cmp-col { width: 360px; }
+  .cmp-strip { border: 1px dashed var(--outline-variant); border-radius: 14px; padding: 0; overflow: hidden; background: var(--bg); }
+  .dim { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--on-surface-variant); margin: 6px 0; }
+  .dim .line { flex: none; width: 34px; border-top: 1px solid var(--outline); position: relative; }
+  .dim .line::before, .dim .line::after { content: ""; position: absolute; top: -4px; width: 1px; height: 7px; background: var(--outline); }
+  .dim .line::before { left: 0; } .dim .line::after { right: 0; }
+  .tagline { font-size: 12px; line-height: 1.8; color: var(--on-surface-variant); margin-top: 10px; }
+  .tagline b { color: var(--on-surface); }
+
+  /* ============ 规格表 ============ */
+  table { border-collapse: collapse; font-size: 13px; margin-top: 12px; }
+  th, td { border: 1px solid var(--outline-variant); padding: 8px 14px; text-align: left; }
+  th { background: var(--container-high); font-weight: 600; }
+  td { background: var(--bg); }
+  .swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--outline-variant); vertical-align: -2px; margin-right: 6px; }
+</style>
+</head>
+<body data-theme="light">
+
+<div class="toolbar">
+  <h1>胶囊页签条 SegmentTabRow — 预设 / 世界书详情改造预览</h1>
+  <button class="theme-btn" onclick="toggleTheme()">🌗 明 / 暗</button>
+</div>
+<p class="sub">
+  1px = 1dp · 360dp 手机宽 · 全部尺寸与色值取自工程真实 token（Dimens.kt / BrandPreset.kt / SegmentTabRow.kt / BottomCreateToolbar.kt）。<br>
+  页签可点击切换；底部悬浮「创建条目」胶囊为这两页现有常驻件（页签留顶部的原因之一）。
+</p>
+
+<h2>① 改造后效果（PrimaryTabRow → SegmentTabRow 胶囊）</h2>
+<p class="note">骨架仍是 SettingsTabsPage（折叠顶栏 + 固定页签行 + 页签内滚）；只换页签条本身。胶囊与知识库详情 / 两个条目编辑页现状同款，五页语言归一。</p>
+<div class="frames">
+
+  <div class="frame-wrap">
+    <div class="frame-label">预设详情 · 4 页签（条目/模板/参数/配置）</div>
+    <div class="phone">
+      <div class="topbar"><div class="back">←</div><div class="title">角色扮演增强</div></div>
+      <div class="seg-row" id="seg-preset">
+        <button class="seg-btn sel" onclick="pick('preset',0)">条目</button>
+        <button class="seg-btn" onclick="pick('preset',1)">模板</button>
+        <button class="seg-btn" onclick="pick('preset',2)">参数</button>
+        <button class="seg-btn" onclick="pick('preset',3)">配置</button>
+      </div>
+      <div class="content" id="content-preset"></div>
+      <div class="create-dock" id="dock-preset">
+        <div class="create-shell"><button class="create-btn"><span class="plus">＋</span>创建条目</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="frame-wrap">
+    <div class="frame-label">世界书详情 · 2 页签（条目/设置）— 全局与助手级共用此页</div>
+    <div class="phone">
+      <div class="topbar"><div class="back">←</div><div class="title">艾泽拉斯世界书</div></div>
+      <div class="seg-row" id="seg-wb">
+        <button class="seg-btn sel" onclick="pick('wb',0)">条目</button>
+        <button class="seg-btn" onclick="pick('wb',1)">设置</button>
+      </div>
+      <div class="content" id="content-wb"></div>
+      <div class="create-dock" id="dock-wb">
+        <div class="create-shell"><button class="create-btn"><span class="plus">＋</span>创建条目</button></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<h2>② 现状对比：为什么「感觉顶部太高」</h2>
+<p class="note">物理高度两家其实都是 48dp——差别在视觉重量：通栏背景带 + 下划线指示条紧贴顶栏，像叠了第二条 top bar；胶囊悬浮在页边距里、只有选中文字加深，顶部立刻变轻。</p>
+<div class="compare">
+
+  <div class="cmp-col">
+    <div class="frame-label">现状 · PrimaryTabRow（通栏 + 下划线）</div>
+    <div class="cmp-strip">
+      <div class="topbar" style="height:64px"><div class="back">←</div><div class="title">角色扮演增强</div></div>
+      <div class="pri-row">
+        <button class="pri-tab sel">条目</button>
+        <button class="pri-tab">模板</button>
+        <button class="pri-tab">参数</button>
+        <button class="pri-tab">配置</button>
+      </div>
+    </div>
+    <div class="dim"><span class="line"></span>页签行 48dp 定死（M3 TabHeight，不可改）· 通栏 360dp 满宽</div>
+    <div class="tagline">
+      · 下划线指示条 3dp 贴底，与顶栏连成一条 112dp 高的 chrome 带<br>
+      · 容器色默认纯白 surface，与骨架 surfaceContainer 不合 → 工程里手写 containerColor 硬掰（两页都有此 hack）<br>
+      · 抓包详情弹层（Pager + BottomSheet）里它是原生场景，<b>保留不动</b>
+    </div>
+  </div>
+
+  <div class="cmp-col">
+    <div class="frame-label">提议 · SegmentTabRow 胶囊（工程现有公共组件）</div>
+    <div class="cmp-strip">
+      <div class="topbar" style="height:64px"><div class="back">←</div><div class="title">角色扮演增强</div></div>
+      <div class="seg-row">
+        <button class="seg-btn sel">条目</button>
+        <button class="seg-btn">模板</button>
+        <button class="seg-btn">参数</button>
+        <button class="seg-btn">配置</button>
+      </div>
+    </div>
+    <div class="dim"><span class="line"></span>条高 4+40+4 = 48dp · 左右页边距 16dp · 上下留白 12dp</div>
+    <div class="tagline">
+      · 选中粒背景与条同色（surfaceContainerHigh），高亮 = 文字 outline → onSurface 加深，无打勾无浮起（组件真实行为）<br>
+      · 悬浮胶囊不连通栏背景，顶栏与内容之间视觉断开，顶部不再「叠第二条 bar」<br>
+      · 与知识库详情（文件/配置）、预设条目编辑（基础/激活/其他）、世界书条目编辑现状完全同款
+    </div>
+  </div>
+
+</div>
+
+<h2>③ 真实规格（工程 token）</h2>
+<table>
+  <tr><th>项</th><th>token / 出处</th><th>值</th></tr>
+  <tr><td>条圆角</td><td>Dimens.segmentTabCorner</td><td>12dp</td></tr>
+  <tr><td>条内边距</td><td>Dimens.segmentTabInnerPadding</td><td>4dp</td></tr>
+  <tr><td>粒间距</td><td>Dimens.segmentTabGap</td><td>6dp</td></tr>
+  <tr><td>粒圆角</td><td>Dimens.segmentTabButtonCorner</td><td>10dp</td></tr>
+  <tr><td>粒高</td><td>M3 Button MinHeight</td><td>40dp（条总高 48dp）</td></tr>
+  <tr><td>粒宽</td><td>weight(1f) 等宽</td><td>（360−16×2−4×2−6×3）÷ 4 = 73.5dp（4 页签）</td></tr>
+  <tr><td>条底色</td><td>surfaceContainerHigh</td><td><span class="swatch" style="background:#E6E8EF"></span>#E6E8EF ／ 暗 <span class="swatch" style="background:#262932"></span>#262932</td></tr>
+  <tr><td>选中文字</td><td>onSurface</td><td><span class="swatch" style="background:#191C20"></span>#191C20 ／ 暗 <span class="swatch" style="background:#E2E2E9"></span>#E2E2E9</td></tr>
+  <tr><td>未选中文字</td><td>outline</td><td><span class="swatch" style="background:#757780"></span>#757780 ／ 暗 <span class="swatch" style="background:#8E9099"></span>#8E9099</td></tr>
+  <tr><td>页面背景</td><td>surfaceContainer（骨架 containerColor）</td><td><span class="swatch" style="background:#ECEEF4"></span>#ECEEF4 ／ 暗 <span class="swatch" style="background:#1D2026"></span>#1D2026</td></tr>
+  <tr><td>页边距 / 上下留白</td><td>Dimens.pageSideInset / spacingM</td><td>16dp / 12dp</td></tr>
+  <tr><td>页签文字</td><td>M3 labelLarge</td><td>14sp · w500 · ls 0.1 · 单行省略</td></tr>
+</table>
+
+<script>
+  /* ============ 内容占位（示意页签内滚内容，非精确复刻） ============ */
+  const entryCard = (n, meta, sw) =>
+    `<div class="card"><div class="avatar">${n[0]}</div><div style="flex:1"><div class="name">${n}</div><div class="meta">${meta}</div></div><div class="switch ${sw ? "" : "off"}"></div></div>`;
+  const field = (lab, val, bar) =>
+    `<div class="field"><div class="lab">${lab}</div><div class="val">${val || ""}</div>${bar ? '<div class="bar"></div>' : ""}</div>`;
+
+  const pages = {
+    preset: [
+      entryCard("world_info_before", "挂载 · 顺序 100 · 深度 4", true) +
+      entryCard("persona_description", "挂载 · 顺序 101", true) +
+      entryCard("chat_history", "挂载 · 顺序 102", false) +
+      entryCard("custom_8f3a…（自建条目）", "未挂载", false),
+      field("格式模板 · 故事字符串", "{{story}}") + field("格式模板 · 示例对话", "{{example}}") + field("实用提示词", "共 7 项（占位）"),
+      field("温度", "0.9", true) + field("Top P", "0.95", true) + field("输出预算", "1024", true),
+      entryCard("正则脚本", "挂载 2 个脚本", false) + field("世界书", "未挂载"),
+    ],
+    wb: [
+      entryCard("洛丹伦王国", "键：洛丹伦 · 常开", true) +
+      entryCard("燃烧军团", "键：军团 / 萨格拉斯 · 选择性", true) +
+      entryCard("阿尔萨斯", "键：阿尔萨斯 · 选择性", false),
+      field("名称", "艾泽拉斯世界书") + field("描述", "魔兽背景设定集") + field("扫描深度", "2", true),
+    ],
+  };
+
+  function pick(who, idx) {
+    document.querySelectorAll(`#seg-${who} .seg-btn`).forEach((b, i) => b.classList.toggle("sel", i === idx));
+    document.getElementById(`content-${who}`).innerHTML = pages[who][idx];
+    const dock = document.getElementById(`dock-${who}`);
+    if (dock) dock.style.display = (who === "preset" && idx !== 0) || (who === "wb" && idx !== 0) ? "none" : "flex";
+  }
+
+  function toggleTheme() {
+    document.body.dataset.theme = document.body.dataset.theme === "light" ? "dark" : "light";
+  }
+
+  pick("preset", 0);
+  pick("wb", 0);
+</script>
+</body>
+</html>

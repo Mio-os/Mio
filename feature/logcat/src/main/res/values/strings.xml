@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 系统日志（LogCat 抓取页） -->
+    <string name="logcat_title">系统日志</string>
+    <string name="logcat_start">开始</string>
+    <string name="logcat_stop">停止</string>
+    <string name="logcat_export">导出</string>
+    <string name="logcat_export_success">导出成功</string>
+    <string name="logcat_export_failed">导出失败，请重试</string>
+    <string name="logcat_clear">清理</string>
+    <string name="logcat_hint_idle">点右上角「开始」录制本应用日志</string>
+    <string name="logcat_hint_recording">录制中…</string>
+    <string name="logcat_hint_empty">本次未捕获到日志</string>
+    <string name="logcat_overflow">共记录 %1$d 行 · 仅保留最近 %2$d 行</string>
+
+    <!-- 崩溃兜底调试（安全模式页） -->
+    <string name="crash_fallback_title">崩溃调试</string>
+    <string name="crash_debug_group">崩溃守护</string>
+    <string name="crash_autolog">常开日志</string>
+    <string name="crash_autolog_desc">启动即自动录制系统日志；崩溃时自动留档堆栈与日志到崩溃目录</string>
+    <string name="crash_latest_title">最新崩溃堆栈</string>
+    <string name="crash_stack_empty">暂无崩溃堆栈</string>
+    <string name="crash_history_title">崩溃记录</string>
+    <string name="crash_empty">暂无崩溃记录</string>
+    <string name="crash_badge_stack">堆栈</string>
+    <string name="crash_badge_session">会话日志</string>
+    <string name="crash_badge_dump">系统转储</string>
+    <string name="crash_export_stack">导出堆栈</string>
+    <string name="crash_export_session">导出日志</string>
+    <string name="crash_export_dump">导出转储</string>
+    <string name="crash_export_success">导出成功</string>
+    <string name="crash_export_failed">导出失败，请重试</string>
+    <string name="crash_report_delete">删除记录</string>
+    <string name="crash_enter_app">正常进入应用</string>
+</resources>

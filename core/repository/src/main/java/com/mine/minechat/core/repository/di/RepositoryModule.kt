@@ -1,0 +1,67 @@
+package com.mine.minechat.core.repository.di
+
+import com.mine.minechat.core.database.di.databaseModule
+import com.mine.minechat.core.datastore.di.dataStoreModule
+import com.mine.minechat.core.domain.repository.AssistantRepository
+import com.mine.minechat.core.domain.repository.AttachmentRepository
+import com.mine.minechat.core.domain.repository.MessageRepository
+import com.mine.minechat.core.domain.repository.McpServerRepository
+import com.mine.minechat.core.domain.repository.ModelRepository
+import com.mine.minechat.core.domain.repository.PresetRepository
+import com.mine.minechat.core.domain.repository.ProviderRepository
+import com.mine.minechat.core.domain.repository.RegexGroupRepository
+import com.mine.minechat.core.domain.repository.RegexRepository
+import com.mine.minechat.core.domain.repository.SelectionStore
+import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.domain.repository.SettingsRepository
+import com.mine.minechat.core.domain.repository.StorageStatsRepository
+import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
+import com.mine.minechat.core.domain.repository.ToolSettingsRepository
+import com.mine.minechat.core.domain.repository.UsageStatsRepository
+import com.mine.minechat.core.domain.repository.WorldBookRepository
+import com.mine.minechat.core.network.di.networkModule
+import com.mine.minechat.core.repository.AssistantRepositoryImpl
+import com.mine.minechat.core.repository.AttachmentRepositoryImpl
+import com.mine.minechat.core.repository.McpServerRepositoryImpl
+import com.mine.minechat.core.repository.MessageRepositoryImpl
+import com.mine.minechat.core.repository.RoomTransactionRunner
+import com.mine.minechat.core.repository.ModelRepositoryImpl
+import com.mine.minechat.core.repository.PresetRepositoryImpl
+import com.mine.minechat.core.repository.ProviderRepositoryImpl
+import com.mine.minechat.core.repository.RegexGroupRepositoryImpl
+import com.mine.minechat.core.repository.RegexRepositoryImpl
+import com.mine.minechat.core.repository.SelectionStoreImpl
+import com.mine.minechat.core.repository.SessionRepositoryImpl
+import com.mine.minechat.core.repository.SettingsRepositoryImpl
+import com.mine.minechat.core.repository.StorageStatsRepositoryImpl
+import com.mine.minechat.core.repository.ToolDescriptionRepositoryImpl
+import com.mine.minechat.core.repository.ToolSettingsRepositoryImpl
+import com.mine.minechat.core.repository.UsageStatsRepositoryImpl
+import com.mine.minechat.core.repository.WorldBookRepositoryImpl
+import org.koin.android.ext.koin.androidContext
+import org.koin.dsl.module
+
+// 实现层唯一装配点：绑定 core/domain 接口 → 本层实现，并聚合 database / datastore / network 三子模块
+val repositoryModule = module {
+    includes(databaseModule, dataStoreModule, networkModule)
+
+    // 附件文件仓库（性能债务 #7 差扫半边）：唯一的 Context 依赖 = 私有目录根（filesDir/cacheDir）
+    single<AttachmentRepository> { AttachmentRepositoryImpl(androidContext(), get()) }
+    single<SelectionStore> { SelectionStoreImpl(get()) }
+    single<SettingsRepository> { SettingsRepositoryImpl(get()) }
+    // 删提供商 / 删模型都要连助手侧悬空软引用一起清（见两个 Impl 的 delete）⇒ 都吃 assistantDao + 事务边界
+    single<ProviderRepository> { ProviderRepositoryImpl(get(), get(), RoomTransactionRunner(get())) }
+    single<ModelRepository> { ModelRepositoryImpl(get(), get(), get(), RoomTransactionRunner(get())) }
+    single<AssistantRepository> { AssistantRepositoryImpl(get(), get(), get(), get()) }
+    single<SessionRepository> { SessionRepositoryImpl(get(), get()) }
+    single<MessageRepository> { MessageRepositoryImpl(get(), get(), get(), RoomTransactionRunner(get())) }
+    single<StorageStatsRepository> { StorageStatsRepositoryImpl(get(), get()) }
+    single<UsageStatsRepository> { UsageStatsRepositoryImpl(get()) }
+    single<McpServerRepository> { McpServerRepositoryImpl(get()) }
+    single<ToolDescriptionRepository> { ToolDescriptionRepositoryImpl(get()) }
+    single<ToolSettingsRepository> { ToolSettingsRepositoryImpl(get()) }
+    single<PresetRepository> { PresetRepositoryImpl(get(), get()) }
+    single<WorldBookRepository> { WorldBookRepositoryImpl(get(), get()) }
+    single<RegexRepository> { RegexRepositoryImpl(get(), get()) }
+    single<RegexGroupRepository> { RegexGroupRepositoryImpl(get(), get(), get()) }
+}

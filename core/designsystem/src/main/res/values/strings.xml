@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 通用 -->
+    <string name="common_more">更多</string>
+    <string name="settings_back">返回</string>
+    <string name="common_delete">删除</string>
+    <string name="common_cancel">取消</string>
+
+    <!-- 预设主题名称 -->
+    <string name="theme_name_brand">品牌蓝</string>
+    <string name="theme_name_claude">Claude</string>
+
+    <!-- 预设字体名称 -->
+    <string name="font_name_default">系统默认</string>
+    <string name="font_name_serif">衬线</string>
+    <string name="font_name_monospace">等宽</string>
+
+    <!-- 模型元数据（类型 / 模态 / 能力） -->
+    <string name="model_type_chat">聊天</string>
+    <string name="model_type_embedding">嵌入</string>
+    <string name="model_type_image">图像</string>
+    <string name="model_type_rerank">重排</string>
+    <string name="model_modality_text">文本</string>
+    <string name="model_modality_image">图像</string>
+    <string name="model_modality_text_short">文</string>
+    <string name="model_modality_image_short">图</string>
+    <string name="model_ability_tool">工具</string>
+    <string name="model_ability_reasoning">推理</string>
+    <string name="model_card_settings">模型设置</string>
+
+    <!-- 模型标签（气泡内英文短标，8sp） -->
+    <string name="model_tag_chat">Chat</string>
+    <string name="model_tag_embed">Embed</string>
+    <string name="model_tag_image">Image</string>
+    <string name="model_tag_rerank">Rerank</string>
+    <string name="model_tag_vision">Vision</string>
+    <string name="model_tag_tools">Tools</string>
+    <string name="model_tag_think">Think</string>
+    <string name="model_tag_context_window">%1$dK</string>
+
+    <!-- 条目卡片滑动操作 -->
+    <string name="swipe_cancel">取消</string>
+    <string name="swipe_delete">删除</string>
+
+    <!-- 模型选择弹层（聊天页 / 助手模型配置共用） -->
+    <string name="model_picker_search_hint">搜索模型</string>
+    <string name="model_select_no_match">没有匹配的模型</string>
+</resources>

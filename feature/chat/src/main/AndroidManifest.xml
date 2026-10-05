@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 图片下载存相册：仅 API 26–28 需要写存储权限（Q+ 走 MediaStore 免权限），上限卡死 28 -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+
+    <!-- 生成通知（2026-09-25）：API 33+ 为运行时权限，申请时机 = 首次点发送（见 notify/ChatNotificationWiring） -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+</manifest>

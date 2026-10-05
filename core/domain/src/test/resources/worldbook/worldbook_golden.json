@@ -1,0 +1,3341 @@
+{
+ "cases": [
+  {
+   "id": "tianshu_shape",
+   "books": [
+    {
+     "id": "bk_card",
+     "source": "character",
+     "bookEnabled": true,
+     "entries": [
+      {
+       "uid": "0",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "世界规则",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 4,
+       "depth": 5,
+       "role": 1,
+       "sortOrder": 989,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "1",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "停用条目一",
+       "enabled": false,
+       "constant": false,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 500,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "2",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "人物·甲",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 4,
+       "depth": 4,
+       "role": 1,
+       "sortOrder": 998,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "3",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "开场定位",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 0,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 10,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "4",
+       "title": "",
+       "keys": [
+        "武斗会"
+       ],
+       "keysecondary": [],
+       "content": "武斗会规则",
+       "enabled": true,
+       "constant": false,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 0,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 100,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "5",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "文风约束",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 0,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 99,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "6",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "地理·城镇",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 4,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 100,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "7",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "势力分布",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 4,
+       "depth": 5,
+       "role": 0,
+       "sortOrder": 988,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "8",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "物品清单",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 4,
+       "depth": 3,
+       "role": 0,
+       "sortOrder": 999,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "9",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "历史年表",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 4,
+       "depth": 2,
+       "role": 0,
+       "sortOrder": 996,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "10",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "武学体系",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 4,
+       "depth": 2,
+       "role": 0,
+       "sortOrder": 990,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "11",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "人物·乙",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 4,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 987,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "12",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "结尾提醒",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 999,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "13",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "角色卡核心",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 0,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 11,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "14",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "停用条目二",
+       "enabled": false,
+       "constant": false,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 0,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 500,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "15",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "剧情控制：引导User参加武斗会",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 998,
+       "probability": 100,
+       "useProbability": false
+      }
+     ]
+    }
+   ],
+   "options": {
+    "scanText": "天书江湖录开场：User 初入城镇"
+   },
+   "expect": {
+    "stats": {
+     "CHARACTER": 16
+    },
+    "mergedUidsBeforeFilter": [
+     "3",
+     "13",
+     "5",
+     "4",
+     "6",
+     "1",
+     "14",
+     "11",
+     "7",
+     "0",
+     "10",
+     "9",
+     "2",
+     "15",
+     "8",
+     "12"
+    ],
+    "overrideHits": [],
+    "mergedUids": [
+     "3",
+     "13",
+     "5",
+     "4",
+     "6",
+     "11",
+     "7",
+     "0",
+     "10",
+     "9",
+     "2",
+     "15",
+     "8",
+     "12"
+    ],
+    "activatedUids": [
+     "3",
+     "13",
+     "5",
+     "6",
+     "11",
+     "7",
+     "0",
+     "10",
+     "9",
+     "2",
+     "15",
+     "8",
+     "12",
+     "4"
+    ],
+    "rounds": 2,
+    "firstRoundSkipped": [
+     [
+      "4",
+      "主关键词未命中"
+     ]
+    ],
+    "skipped": [],
+    "byPosition": {
+     "BEFORE": [
+      "3",
+      "13",
+      "5",
+      "4"
+     ],
+     "AFTER": [
+      "15",
+      "12"
+     ],
+     "AN_TOP": [],
+     "AN_BOTTOM": [],
+     "AT_DEPTH": [
+      "6",
+      "11",
+      "7",
+      "0",
+      "10",
+      "9",
+      "2",
+      "8"
+     ],
+     "EM_TOP": [],
+     "EM_BOTTOM": [],
+     "OUTLET": []
+    },
+    "joinedBefore": "开场定位\n角色卡核心\n文风约束\n武斗会规则",
+    "joinedAfter": "剧情控制：引导User参加武斗会\n结尾提醒",
+    "depthGroups": [
+     {
+      "depth": 5,
+      "role": 1,
+      "uids": [
+       "0"
+      ],
+      "content": "世界规则"
+     },
+     {
+      "depth": 5,
+      "role": 0,
+      "uids": [
+       "7"
+      ],
+      "content": "势力分布"
+     },
+     {
+      "depth": 4,
+      "role": 1,
+      "uids": [
+       "2"
+      ],
+      "content": "人物·甲"
+     },
+     {
+      "depth": 4,
+      "role": 0,
+      "uids": [
+       "6",
+       "11"
+      ],
+      "content": "地理·城镇\n人物·乙"
+     },
+     {
+      "depth": 3,
+      "role": 0,
+      "uids": [
+       "8"
+      ],
+      "content": "物品清单"
+     },
+     {
+      "depth": 2,
+      "role": 0,
+      "uids": [
+       "10",
+       "9"
+      ],
+      "content": "武学体系\n历史年表"
+     }
+    ],
+    "outlets": {}
+   }
+  },
+  {
+   "id": "merge_evenly_ties",
+   "books": [
+    {
+     "id": "bk_c",
+     "source": "character",
+     "bookEnabled": true,
+     "entries": [
+      {
+       "uid": "c1",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "c1",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 10,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "c2",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "c2",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 20,
+       "probability": 100,
+       "useProbability": false
+      }
+     ]
+    },
+    {
+     "id": "bk_g",
+     "source": "global",
+     "bookEnabled": true,
+     "entries": [
+      {
+       "uid": "g1",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "g1",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 20,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "g2",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "g2",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 10,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "g3",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "g3",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 20,
+       "probability": 100,
+       "useProbability": false
+      }
+     ]
+    }
+   ],
+   "options": {
+    "doActivation": false
+   },
+   "expect": {
+    "stats": {
+     "CHARACTER": 2,
+     "GLOBAL": 3
+    },
+    "mergedUidsBeforeFilter": [
+     "g2",
+     "c1",
+     "g1",
+     "g3",
+     "c2"
+    ],
+    "overrideHits": [],
+    "mergedUids": [
+     "g2",
+     "c1",
+     "g1",
+     "g3",
+     "c2"
+    ],
+    "activatedUids": [
+     "g2",
+     "c1",
+     "g1",
+     "g3",
+     "c2"
+    ],
+    "rounds": 0,
+    "firstRoundSkipped": [],
+    "skipped": [],
+    "byPosition": {
+     "BEFORE": [],
+     "AFTER": [
+      "g2",
+      "c1",
+      "g1",
+      "g3",
+      "c2"
+     ],
+     "AN_TOP": [],
+     "AN_BOTTOM": [],
+     "AT_DEPTH": [],
+     "EM_TOP": [],
+     "EM_BOTTOM": [],
+     "OUTLET": []
+    },
+    "joinedBefore": "",
+    "joinedAfter": "c1\ng2\nc2\ng3\ng1",
+    "depthGroups": [],
+    "outlets": {}
+   }
+  },
+  {
+   "id": "merge_char_first",
+   "books": [
+    {
+     "id": "bk_c",
+     "source": "character",
+     "bookEnabled": true,
+     "entries": [
+      {
+       "uid": "c1",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "c1",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 10,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "c2",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "c2",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 20,
+       "probability": 100,
+       "useProbability": false
+      }
+     ]
+    },
+    {
+     "id": "bk_g",
+     "source": "global",
+     "bookEnabled": true,
+     "entries": [
+      {
+       "uid": "g1",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "g1",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 20,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "g2",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "g2",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 10,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "g3",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "g3",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 20,
+       "probability": 100,
+       "useProbability": false
+      }
+     ]
+    }
+   ],
+   "options": {
+    "strategy": "character_first",
+    "doActivation": false
+   },
+   "expect": {
+    "stats": {
+     "CHARACTER": 2,
+     "GLOBAL": 3
+    },
+    "mergedUidsBeforeFilter": [
+     "c1",
+     "c2",
+     "g2",
+     "g1",
+     "g3"
+    ],
+    "overrideHits": [],
+    "mergedUids": [
+     "c1",
+     "c2",
+     "g2",
+     "g1",
+     "g3"
+    ],
+    "activatedUids": [
+     "c1",
+     "c2",
+     "g2",
+     "g1",
+     "g3"
+    ],
+    "rounds": 0,
+    "firstRoundSkipped": [],
+    "skipped": [],
+    "byPosition": {
+     "BEFORE": [],
+     "AFTER": [
+      "c1",
+      "c2",
+      "g2",
+      "g1",
+      "g3"
+     ],
+     "AN_TOP": [],
+     "AN_BOTTOM": [],
+     "AT_DEPTH": [],
+     "EM_TOP": [],
+     "EM_BOTTOM": [],
+     "OUTLET": []
+    },
+    "joinedBefore": "",
+    "joinedAfter": "g2\nc1\ng3\ng1\nc2",
+    "depthGroups": [],
+    "outlets": {}
+   }
+  },
+  {
+   "id": "merge_global_first",
+   "books": [
+    {
+     "id": "bk_c",
+     "source": "character",
+     "bookEnabled": true,
+     "entries": [
+      {
+       "uid": "c1",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "c1",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 10,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "c2",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "c2",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 20,
+       "probability": 100,
+       "useProbability": false
+      }
+     ]
+    },
+    {
+     "id": "bk_g",
+     "source": "global",
+     "bookEnabled": true,
+     "entries": [
+      {
+       "uid": "g1",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "g1",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 20,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "g2",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "g2",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 10,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "g3",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "g3",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 20,
+       "probability": 100,
+       "useProbability": false
+      }
+     ]
+    }
+   ],
+   "options": {
+    "strategy": "global_first",
+    "doActivation": false
+   },
+   "expect": {
+    "stats": {
+     "CHARACTER": 2,
+     "GLOBAL": 3
+    },
+    "mergedUidsBeforeFilter": [
+     "g2",
+     "g1",
+     "g3",
+     "c1",
+     "c2"
+    ],
+    "overrideHits": [],
+    "mergedUids": [
+     "g2",
+     "g1",
+     "g3",
+     "c1",
+     "c2"
+    ],
+    "activatedUids": [
+     "g2",
+     "g1",
+     "g3",
+     "c1",
+     "c2"
+    ],
+    "rounds": 0,
+    "firstRoundSkipped": [],
+    "skipped": [],
+    "byPosition": {
+     "BEFORE": [],
+     "AFTER": [
+      "g2",
+      "g1",
+      "g3",
+      "c1",
+      "c2"
+     ],
+     "AN_TOP": [],
+     "AN_BOTTOM": [],
+     "AT_DEPTH": [],
+     "EM_TOP": [],
+     "EM_BOTTOM": [],
+     "OUTLET": []
+    },
+    "joinedBefore": "",
+    "joinedAfter": "c1\ng2\nc2\ng3\ng1",
+    "depthGroups": [],
+    "outlets": {}
+   }
+  },
+  {
+   "id": "merge_descending",
+   "books": [
+    {
+     "id": "bk_c",
+     "source": "character",
+     "bookEnabled": true,
+     "entries": [
+      {
+       "uid": "c1",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "c1",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 10,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "c2",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "c2",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 20,
+       "probability": 100,
+       "useProbability": false
+      }
+     ]
+    },
+    {
+     "id": "bk_g",
+     "source": "global",
+     "bookEnabled": true,
+     "entries": [
+      {
+       "uid": "g1",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "g1",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 20,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "g2",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "g2",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 10,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "g3",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "g3",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 20,
+       "probability": 100,
+       "useProbability": false
+      }
+     ]
+    }
+   ],
+   "options": {
+    "ascending": false,
+    "doActivation": false
+   },
+   "expect": {
+    "stats": {
+     "CHARACTER": 2,
+     "GLOBAL": 3
+    },
+    "mergedUidsBeforeFilter": [
+     "g1",
+     "g3",
+     "c2",
+     "g2",
+     "c1"
+    ],
+    "overrideHits": [],
+    "mergedUids": [
+     "g1",
+     "g3",
+     "c2",
+     "g2",
+     "c1"
+    ],
+    "activatedUids": [
+     "g1",
+     "g3",
+     "c2",
+     "g2",
+     "c1"
+    ],
+    "rounds": 0,
+    "firstRoundSkipped": [],
+    "skipped": [],
+    "byPosition": {
+     "BEFORE": [],
+     "AFTER": [
+      "g1",
+      "g3",
+      "c2",
+      "g2",
+      "c1"
+     ],
+     "AN_TOP": [],
+     "AN_BOTTOM": [],
+     "AT_DEPTH": [],
+     "EM_TOP": [],
+     "EM_BOTTOM": [],
+     "OUTLET": []
+    },
+    "joinedBefore": "",
+    "joinedAfter": "c1\ng2\nc2\ng3\ng1",
+    "depthGroups": [],
+    "outlets": {}
+   }
+  },
+  {
+   "id": "array_reverse_tie",
+   "books": [
+    {
+     "id": "bk_c",
+     "source": "character",
+     "bookEnabled": true,
+     "entries": [
+      {
+       "uid": "a1",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "a1",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 10,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "a2",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "a2",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 10,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "a3",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "a3",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 5,
+       "probability": 100,
+       "useProbability": false
+      }
+     ]
+    },
+    {
+     "id": "bk_g",
+     "source": "global",
+     "bookEnabled": true,
+     "entries": [
+      {
+       "uid": "g1",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "g1",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 10,
+       "probability": 100,
+       "useProbability": false
+      }
+     ]
+    }
+   ],
+   "options": {
+    "tieBreak": "array_reverse",
+    "doActivation": false
+   },
+   "expect": {
+    "stats": {
+     "CHARACTER": 3,
+     "GLOBAL": 1
+    },
+    "mergedUidsBeforeFilter": [
+     "a3",
+     "a2",
+     "a1",
+     "g1"
+    ],
+    "overrideHits": [],
+    "mergedUids": [
+     "a3",
+     "a2",
+     "a1",
+     "g1"
+    ],
+    "activatedUids": [
+     "a3",
+     "a2",
+     "a1",
+     "g1"
+    ],
+    "rounds": 0,
+    "firstRoundSkipped": [],
+    "skipped": [],
+    "byPosition": {
+     "BEFORE": [],
+     "AFTER": [
+      "a3",
+      "a2",
+      "a1",
+      "g1"
+     ],
+     "AN_TOP": [],
+     "AN_BOTTOM": [],
+     "AT_DEPTH": [],
+     "EM_TOP": [],
+     "EM_BOTTOM": [],
+     "OUTLET": []
+    },
+    "joinedBefore": "",
+    "joinedAfter": "a3\ng1\na1\na2",
+    "depthGroups": [],
+    "outlets": {}
+   }
+  },
+  {
+   "id": "book_level_switch",
+   "books": [
+    {
+     "id": "bk_on",
+     "source": "character",
+     "bookEnabled": true,
+     "entries": [
+      {
+       "uid": "x1",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "x1",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 1,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "x2",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "x2",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 2,
+       "probability": 100,
+       "useProbability": false
+      }
+     ]
+    },
+    {
+     "id": "bk_off",
+     "source": "character",
+     "bookEnabled": false,
+     "entries": [
+      {
+       "uid": "y1",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "y1",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 0,
+       "probability": 100,
+       "useProbability": false
+      }
+     ]
+    },
+    {
+     "id": "bk_g",
+     "source": "global",
+     "bookEnabled": true,
+     "entries": [
+      {
+       "uid": "z1",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "z1",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 0,
+       "probability": 100,
+       "useProbability": false
+      }
+     ]
+    }
+   ],
+   "options": {
+    "scanText": ""
+   },
+   "expect": {
+    "stats": {
+     "CHARACTER": 3,
+     "GLOBAL": 1
+    },
+    "mergedUidsBeforeFilter": [
+     "z1",
+     "y1",
+     "x1",
+     "x2"
+    ],
+    "overrideHits": [],
+    "mergedUids": [
+     "z1",
+     "y1",
+     "x1",
+     "x2"
+    ],
+    "activatedUids": [
+     "z1",
+     "y1",
+     "x1",
+     "x2"
+    ],
+    "rounds": 1,
+    "firstRoundSkipped": [],
+    "skipped": [],
+    "byPosition": {
+     "BEFORE": [],
+     "AFTER": [
+      "z1",
+      "y1",
+      "x1",
+      "x2"
+     ],
+     "AN_TOP": [],
+     "AN_BOTTOM": [],
+     "AT_DEPTH": [],
+     "EM_TOP": [],
+     "EM_BOTTOM": [],
+     "OUTLET": []
+    },
+    "joinedBefore": "",
+    "joinedAfter": "y1\nz1\nx1\nx2",
+    "depthGroups": [],
+    "outlets": {}
+   }
+  },
+  {
+   "id": "chat_persona_priority",
+   "books": [
+    {
+     "id": "bk_ch",
+     "source": "chat",
+     "bookEnabled": true,
+     "entries": [
+      {
+       "uid": "ch2",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "ch2",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 5,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "ch1",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "ch1",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 5,
+       "probability": 100,
+       "useProbability": false
+      }
+     ]
+    },
+    {
+     "id": "bk_p",
+     "source": "persona",
+     "bookEnabled": true,
+     "entries": [
+      {
+       "uid": "p1",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "p1",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 1,
+       "probability": 100,
+       "useProbability": false
+      }
+     ]
+    },
+    {
+     "id": "bk_c",
+     "source": "character",
+     "bookEnabled": true,
+     "entries": [
+      {
+       "uid": "c1",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "c1",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 9,
+       "probability": 100,
+       "useProbability": false
+      }
+     ]
+    },
+    {
+     "id": "bk_g",
+     "source": "global",
+     "bookEnabled": true,
+     "entries": [
+      {
+       "uid": "g1",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "g1",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 9,
+       "probability": 100,
+       "useProbability": false
+      }
+     ]
+    }
+   ],
+   "options": {
+    "scanText": ""
+   },
+   "expect": {
+    "stats": {
+     "CHARACTER": 1,
+     "GLOBAL": 1,
+     "CHAT": 2,
+     "PERSONA": 1
+    },
+    "mergedUidsBeforeFilter": [
+     "ch1",
+     "ch2",
+     "p1",
+     "g1",
+     "c1"
+    ],
+    "overrideHits": [],
+    "mergedUids": [
+     "ch1",
+     "ch2",
+     "p1",
+     "g1",
+     "c1"
+    ],
+    "activatedUids": [
+     "ch1",
+     "ch2",
+     "p1",
+     "g1",
+     "c1"
+    ],
+    "rounds": 1,
+    "firstRoundSkipped": [],
+    "skipped": [],
+    "byPosition": {
+     "BEFORE": [],
+     "AFTER": [
+      "ch1",
+      "ch2",
+      "p1",
+      "g1",
+      "c1"
+     ],
+     "AN_TOP": [],
+     "AN_BOTTOM": [],
+     "AT_DEPTH": [],
+     "EM_TOP": [],
+     "EM_BOTTOM": [],
+     "OUTLET": []
+    },
+    "joinedBefore": "",
+    "joinedAfter": "p1\nch2\nch1\nc1\ng1",
+    "depthGroups": [],
+    "outlets": {}
+   }
+  },
+  {
+   "id": "overrides_and_disabled",
+   "books": [
+    {
+     "id": "bk_c",
+     "source": "character",
+     "bookEnabled": true,
+     "entries": [
+      {
+       "uid": "ov1",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "ov1内容",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 0,
+       "depth": 2,
+       "role": 0,
+       "sortOrder": 1,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "ov2",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "ov2内容",
+       "enabled": false,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 2,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "ov3",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "ov3内容",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 3,
+       "probability": 100,
+       "useProbability": false
+      }
+     ]
+    }
+   ],
+   "options": {
+    "overrides": {
+     "ov1": 4,
+     "ov2": 0,
+     "nope": 6
+    },
+    "scanText": ""
+   },
+   "expect": {
+    "stats": {
+     "CHARACTER": 3
+    },
+    "mergedUidsBeforeFilter": [
+     "ov1",
+     "ov2",
+     "ov3"
+    ],
+    "overrideHits": [
+     [
+      "ov1",
+      0,
+      4
+     ],
+     [
+      "ov2",
+      1,
+      0
+     ]
+    ],
+    "mergedUids": [
+     "ov1",
+     "ov3"
+    ],
+    "activatedUids": [
+     "ov1",
+     "ov3"
+    ],
+    "rounds": 1,
+    "firstRoundSkipped": [],
+    "skipped": [],
+    "byPosition": {
+     "BEFORE": [],
+     "AFTER": [
+      "ov3"
+     ],
+     "AN_TOP": [],
+     "AN_BOTTOM": [],
+     "AT_DEPTH": [
+      "ov1"
+     ],
+     "EM_TOP": [],
+     "EM_BOTTOM": [],
+     "OUTLET": []
+    },
+    "joinedBefore": "",
+    "joinedAfter": "ov3内容",
+    "depthGroups": [
+     {
+      "depth": 2,
+      "role": 0,
+      "uids": [
+       "ov1"
+      ],
+      "content": "ov1内容"
+     }
+    ],
+    "outlets": {}
+   }
+  },
+  {
+   "id": "activation_gates",
+   "books": [
+    {
+     "id": "bk_c",
+     "source": "character",
+     "bookEnabled": true,
+     "entries": [
+      {
+       "uid": "g1",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "@@activate\n强制激活",
+       "enabled": true,
+       "constant": false,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 1,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "g2",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "@@dont_activate",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 2,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "g3",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "@@activation 开头不是激活词",
+       "enabled": true,
+       "constant": false,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 3,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "g4",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "x @@activate",
+       "enabled": true,
+       "constant": false,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 4,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "g5",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "常驻内容",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 5,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "g6",
+       "title": "",
+       "keys": [
+        ""
+       ],
+       "keysecondary": [],
+       "content": "空主键",
+       "enabled": true,
+       "constant": false,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 6,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "g7",
+       "title": "",
+       "keys": [
+        "ALICE"
+       ],
+       "keysecondary": [],
+       "content": "g7",
+       "enabled": true,
+       "constant": false,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 7,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "g8",
+       "title": "",
+       "keys": [
+        "a.c"
+       ],
+       "keysecondary": [],
+       "content": "g8",
+       "enabled": true,
+       "constant": false,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 8,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "g9",
+       "title": "",
+       "keys": [
+        "["
+       ],
+       "keysecondary": [],
+       "content": "g9",
+       "enabled": true,
+       "constant": false,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 9,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "g10",
+       "title": "",
+       "keys": [
+        "bob"
+       ],
+       "keysecondary": [],
+       "content": "g10",
+       "enabled": true,
+       "constant": false,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 10,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "g11",
+       "title": "",
+       "keys": [
+        "qq",
+        "rr"
+       ],
+       "keysecondary": [],
+       "content": "g11",
+       "enabled": true,
+       "constant": false,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 11,
+       "probability": 100,
+       "useProbability": false
+      }
+     ]
+    }
+   ],
+   "options": {
+    "scanText": "开场 alice 和 aXc 以及 [ 括号 rr"
+   },
+   "expect": {
+    "stats": {
+     "CHARACTER": 11
+    },
+    "mergedUidsBeforeFilter": [
+     "g1",
+     "g2",
+     "g3",
+     "g4",
+     "g5",
+     "g6",
+     "g7",
+     "g8",
+     "g9",
+     "g10",
+     "g11"
+    ],
+    "overrideHits": [],
+    "mergedUids": [
+     "g1",
+     "g2",
+     "g3",
+     "g4",
+     "g5",
+     "g6",
+     "g7",
+     "g8",
+     "g9",
+     "g10",
+     "g11"
+    ],
+    "activatedUids": [
+     "g1",
+     "g5",
+     "g7",
+     "g9",
+     "g11"
+    ],
+    "rounds": 1,
+    "firstRoundSkipped": [
+     [
+      "g2",
+      "@@dont_activate"
+     ],
+     [
+      "g3",
+      "无关键词且非常驻"
+     ],
+     [
+      "g4",
+      "无关键词且非常驻"
+     ],
+     [
+      "g6",
+      "主关键词未命中"
+     ],
+     [
+      "g8",
+      "主关键词未命中"
+     ],
+     [
+      "g10",
+      "主关键词未命中"
+     ]
+    ],
+    "skipped": [
+     [
+      "g2",
+      "未激活"
+     ],
+     [
+      "g3",
+      "未激活"
+     ],
+     [
+      "g4",
+      "未激活"
+     ],
+     [
+      "g6",
+      "未激活"
+     ],
+     [
+      "g8",
+      "未激活"
+     ],
+     [
+      "g10",
+      "未激活"
+     ]
+    ],
+    "byPosition": {
+     "BEFORE": [],
+     "AFTER": [
+      "g1",
+      "g5",
+      "g7",
+      "g9",
+      "g11"
+     ],
+     "AN_TOP": [],
+     "AN_BOTTOM": [],
+     "AT_DEPTH": [],
+     "EM_TOP": [],
+     "EM_BOTTOM": [],
+     "OUTLET": []
+    },
+    "joinedBefore": "",
+    "joinedAfter": "@@activate\n强制激活\n常驻内容\ng7\ng9\ng11",
+    "depthGroups": [],
+    "outlets": {}
+   }
+  },
+  {
+   "id": "secondary_logic_matrix",
+   "books": [
+    {
+     "id": "bk_c",
+     "source": "character",
+     "bookEnabled": true,
+     "entries": [
+      {
+       "uid": "s1",
+       "title": "",
+       "keys": [
+        "p"
+       ],
+       "keysecondary": [
+        "x"
+       ],
+       "content": "s1",
+       "enabled": true,
+       "constant": false,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 1,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "s2",
+       "title": "",
+       "keys": [
+        "p"
+       ],
+       "keysecondary": [
+        "x",
+        "z"
+       ],
+       "content": "s2",
+       "enabled": true,
+       "constant": false,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 2,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "s3",
+       "title": "",
+       "keys": [
+        "p"
+       ],
+       "keysecondary": [
+        "x",
+        "z"
+       ],
+       "content": "s3",
+       "enabled": true,
+       "constant": false,
+       "selective": false,
+       "selectiveLogic": 3,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 3,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "s4",
+       "title": "",
+       "keys": [
+        "p"
+       ],
+       "keysecondary": [
+        "x",
+        "y"
+       ],
+       "content": "s4",
+       "enabled": true,
+       "constant": false,
+       "selective": false,
+       "selectiveLogic": 3,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 4,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "s5",
+       "title": "",
+       "keys": [
+        "p"
+       ],
+       "keysecondary": [
+        "x",
+        "y"
+       ],
+       "content": "s5",
+       "enabled": true,
+       "constant": false,
+       "selective": false,
+       "selectiveLogic": 1,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 5,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "s6",
+       "title": "",
+       "keys": [
+        "p"
+       ],
+       "keysecondary": [
+        "x",
+        "z"
+       ],
+       "content": "s6",
+       "enabled": true,
+       "constant": false,
+       "selective": false,
+       "selectiveLogic": 1,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 6,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "s7",
+       "title": "",
+       "keys": [
+        "p"
+       ],
+       "keysecondary": [
+        "x"
+       ],
+       "content": "s7",
+       "enabled": true,
+       "constant": false,
+       "selective": false,
+       "selectiveLogic": 2,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 7,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "s8",
+       "title": "",
+       "keys": [
+        "p"
+       ],
+       "keysecondary": [
+        "z"
+       ],
+       "content": "s8",
+       "enabled": true,
+       "constant": false,
+       "selective": false,
+       "selectiveLogic": 2,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 8,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "s9",
+       "title": "",
+       "keys": [
+        "p"
+       ],
+       "keysecondary": [
+        ""
+       ],
+       "content": "s9",
+       "enabled": true,
+       "constant": false,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 9,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "s10",
+       "title": "",
+       "keys": [
+        "p"
+       ],
+       "keysecondary": [
+        "["
+       ],
+       "content": "s10",
+       "enabled": true,
+       "constant": false,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 10,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "s11",
+       "title": "",
+       "keys": [
+        "p"
+       ],
+       "keysecondary": [
+        "z"
+       ],
+       "content": "s11",
+       "enabled": true,
+       "constant": false,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 11,
+       "probability": 100,
+       "useProbability": false
+      }
+     ]
+    }
+   ],
+   "options": {
+    "scanText": "pxy"
+   },
+   "expect": {
+    "stats": {
+     "CHARACTER": 11
+    },
+    "mergedUidsBeforeFilter": [
+     "s1",
+     "s2",
+     "s3",
+     "s4",
+     "s5",
+     "s6",
+     "s7",
+     "s8",
+     "s9",
+     "s10",
+     "s11"
+    ],
+    "overrideHits": [],
+    "mergedUids": [
+     "s1",
+     "s2",
+     "s3",
+     "s4",
+     "s5",
+     "s6",
+     "s7",
+     "s8",
+     "s9",
+     "s10",
+     "s11"
+    ],
+    "activatedUids": [
+     "s1",
+     "s2",
+     "s4",
+     "s6",
+     "s8",
+     "s9"
+    ],
+    "rounds": 1,
+    "firstRoundSkipped": [
+     [
+      "s3",
+      "副关键词未过 selectiveLogic=3"
+     ],
+     [
+      "s5",
+      "副关键词未过 selectiveLogic=1"
+     ],
+     [
+      "s7",
+      "副关键词未过 selectiveLogic=2"
+     ],
+     [
+      "s10",
+      "副关键词未过 selectiveLogic=0"
+     ],
+     [
+      "s11",
+      "副关键词未过 selectiveLogic=0"
+     ]
+    ],
+    "skipped": [
+     [
+      "s3",
+      "未激活"
+     ],
+     [
+      "s5",
+      "未激活"
+     ],
+     [
+      "s7",
+      "未激活"
+     ],
+     [
+      "s10",
+      "未激活"
+     ],
+     [
+      "s11",
+      "未激活"
+     ]
+    ],
+    "byPosition": {
+     "BEFORE": [],
+     "AFTER": [
+      "s1",
+      "s2",
+      "s4",
+      "s6",
+      "s8",
+      "s9"
+     ],
+     "AN_TOP": [],
+     "AN_BOTTOM": [],
+     "AT_DEPTH": [],
+     "EM_TOP": [],
+     "EM_BOTTOM": [],
+     "OUTLET": []
+    },
+    "joinedBefore": "",
+    "joinedAfter": "s1\ns2\ns4\ns6\ns8\ns9",
+    "depthGroups": [],
+    "outlets": {}
+   }
+  },
+  {
+   "id": "recursion_chain",
+   "books": [
+    {
+     "id": "bk_c",
+     "source": "character",
+     "bookEnabled": true,
+     "entries": [
+      {
+       "uid": "rA",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "甲：触发词B 现身",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 1,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "rB",
+       "title": "",
+       "keys": [
+        "触发词B"
+       ],
+       "keysecondary": [],
+       "content": "乙：引出触发词C",
+       "enabled": true,
+       "constant": false,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 2,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "rC",
+       "title": "",
+       "keys": [
+        "触发词C"
+       ],
+       "keysecondary": [],
+       "content": "丙：链尾",
+       "enabled": true,
+       "constant": false,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 3,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "rD",
+       "title": "",
+       "keys": [
+        "从不出现"
+       ],
+       "keysecondary": [],
+       "content": "丁",
+       "enabled": true,
+       "constant": false,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 4,
+       "probability": 100,
+       "useProbability": false
+      }
+     ]
+    }
+   ],
+   "options": {
+    "scanText": "链头"
+   },
+   "expect": {
+    "stats": {
+     "CHARACTER": 4
+    },
+    "mergedUidsBeforeFilter": [
+     "rA",
+     "rB",
+     "rC",
+     "rD"
+    ],
+    "overrideHits": [],
+    "mergedUids": [
+     "rA",
+     "rB",
+     "rC",
+     "rD"
+    ],
+    "activatedUids": [
+     "rA",
+     "rB",
+     "rC"
+    ],
+    "rounds": 3,
+    "firstRoundSkipped": [
+     [
+      "rB",
+      "主关键词未命中"
+     ],
+     [
+      "rC",
+      "主关键词未命中"
+     ],
+     [
+      "rD",
+      "主关键词未命中"
+     ]
+    ],
+    "skipped": [
+     [
+      "rD",
+      "未激活"
+     ]
+    ],
+    "byPosition": {
+     "BEFORE": [],
+     "AFTER": [
+      "rA",
+      "rB",
+      "rC"
+     ],
+     "AN_TOP": [],
+     "AN_BOTTOM": [],
+     "AT_DEPTH": [],
+     "EM_TOP": [],
+     "EM_BOTTOM": [],
+     "OUTLET": []
+    },
+    "joinedBefore": "",
+    "joinedAfter": "甲：触发词B 现身\n乙：引出触发词C\n丙：链尾",
+    "depthGroups": [],
+    "outlets": {}
+   }
+  },
+  {
+   "id": "max_rounds_cap",
+   "books": [
+    {
+     "id": "bk_c",
+     "source": "character",
+     "bookEnabled": true,
+     "entries": [
+      {
+       "uid": "rA",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "甲：触发词B 现身",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 1,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "rB",
+       "title": "",
+       "keys": [
+        "触发词B"
+       ],
+       "keysecondary": [],
+       "content": "乙：引出触发词C",
+       "enabled": true,
+       "constant": false,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 2,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "rC",
+       "title": "",
+       "keys": [
+        "触发词C"
+       ],
+       "keysecondary": [],
+       "content": "丙：链尾",
+       "enabled": true,
+       "constant": false,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 3,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "rD",
+       "title": "",
+       "keys": [
+        "从不出现"
+       ],
+       "keysecondary": [],
+       "content": "丁",
+       "enabled": true,
+       "constant": false,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 4,
+       "probability": 100,
+       "useProbability": false
+      }
+     ]
+    }
+   ],
+   "options": {
+    "scanText": "链头",
+    "maxRounds": 2
+   },
+   "expect": {
+    "stats": {
+     "CHARACTER": 4
+    },
+    "mergedUidsBeforeFilter": [
+     "rA",
+     "rB",
+     "rC",
+     "rD"
+    ],
+    "overrideHits": [],
+    "mergedUids": [
+     "rA",
+     "rB",
+     "rC",
+     "rD"
+    ],
+    "activatedUids": [
+     "rA",
+     "rB"
+    ],
+    "rounds": 2,
+    "firstRoundSkipped": [
+     [
+      "rB",
+      "主关键词未命中"
+     ],
+     [
+      "rC",
+      "主关键词未命中"
+     ],
+     [
+      "rD",
+      "主关键词未命中"
+     ]
+    ],
+    "skipped": [
+     [
+      "rC",
+      "未激活"
+     ],
+     [
+      "rD",
+      "未激活"
+     ]
+    ],
+    "byPosition": {
+     "BEFORE": [],
+     "AFTER": [
+      "rA",
+      "rB"
+     ],
+     "AN_TOP": [],
+     "AN_BOTTOM": [],
+     "AT_DEPTH": [],
+     "EM_TOP": [],
+     "EM_BOTTOM": [],
+     "OUTLET": []
+    },
+    "joinedBefore": "",
+    "joinedAfter": "甲：触发词B 现身\n乙：引出触发词C",
+    "depthGroups": [],
+    "outlets": {}
+   }
+  },
+  {
+   "id": "depth_grouping",
+   "books": [
+    {
+     "id": "bk_c",
+     "source": "character",
+     "bookEnabled": true,
+     "entries": [
+      {
+       "uid": "d1",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "d1",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 4,
+       "depth": 2,
+       "role": 0,
+       "sortOrder": 10,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "d2",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "d2",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 4,
+       "depth": 2,
+       "role": 0,
+       "sortOrder": 10,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "d3",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "d3",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 4,
+       "depth": 2,
+       "role": 0,
+       "sortOrder": 20,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "d4",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "d4",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 4,
+       "depth": 3,
+       "role": 0,
+       "sortOrder": 10,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "d5",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "d5",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 4,
+       "depth": 2,
+       "role": 1,
+       "sortOrder": 10,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "d6",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "   ",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 4,
+       "depth": 2,
+       "role": 0,
+       "sortOrder": 10,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "d7",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "d7",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 4,
+       "depth": 5,
+       "role": 0,
+       "sortOrder": 1,
+       "probability": 100,
+       "useProbability": false
+      }
+     ]
+    }
+   ],
+   "options": {
+    "scanText": ""
+   },
+   "expect": {
+    "stats": {
+     "CHARACTER": 7
+    },
+    "mergedUidsBeforeFilter": [
+     "d7",
+     "d1",
+     "d2",
+     "d4",
+     "d5",
+     "d6",
+     "d3"
+    ],
+    "overrideHits": [],
+    "mergedUids": [
+     "d7",
+     "d1",
+     "d2",
+     "d4",
+     "d5",
+     "d6",
+     "d3"
+    ],
+    "activatedUids": [
+     "d7",
+     "d1",
+     "d2",
+     "d4",
+     "d5",
+     "d6",
+     "d3"
+    ],
+    "rounds": 1,
+    "firstRoundSkipped": [],
+    "skipped": [],
+    "byPosition": {
+     "BEFORE": [],
+     "AFTER": [],
+     "AN_TOP": [],
+     "AN_BOTTOM": [],
+     "AT_DEPTH": [
+      "d7",
+      "d1",
+      "d2",
+      "d4",
+      "d5",
+      "d6",
+      "d3"
+     ],
+     "EM_TOP": [],
+     "EM_BOTTOM": [],
+     "OUTLET": []
+    },
+    "joinedBefore": "",
+    "joinedAfter": "",
+    "depthGroups": [
+     {
+      "depth": 5,
+      "role": 0,
+      "uids": [
+       "d7"
+      ],
+      "content": "d7"
+     },
+     {
+      "depth": 3,
+      "role": 0,
+      "uids": [
+       "d4"
+      ],
+      "content": "d4"
+     },
+     {
+      "depth": 2,
+      "role": 0,
+      "uids": [
+       "d2",
+       "d1",
+       "d3"
+      ],
+      "content": "d2\nd1\nd3"
+     },
+     {
+      "depth": 2,
+      "role": 1,
+      "uids": [
+       "d5"
+      ],
+      "content": "d5"
+     }
+    ],
+    "outlets": {}
+   }
+  },
+  {
+   "id": "position_split_and_format",
+   "books": [
+    {
+     "id": "bk_c",
+     "source": "character",
+     "bookEnabled": true,
+     "entries": [
+      {
+       "uid": "p0",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "P0内容",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 0,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 1,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "p1",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "P1内容",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 2,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "p2",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "P2内容",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 2,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 3,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "p3",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "P3内容",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 3,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 4,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "p4",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "P4内容",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 4,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 5,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "p5",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "P5内容",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 5,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 6,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "p6",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "P6内容",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 6,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 7,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "p7",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "P7内容",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 7,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 8,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "pb",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "  ",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 0,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 9,
+       "probability": 100,
+       "useProbability": false
+      }
+     ]
+    }
+   ],
+   "options": {
+    "scanText": "",
+    "wiFormat": "{0}|{0}"
+   },
+   "expect": {
+    "stats": {
+     "CHARACTER": 9
+    },
+    "mergedUidsBeforeFilter": [
+     "p0",
+     "p1",
+     "p2",
+     "p3",
+     "p4",
+     "p5",
+     "p6",
+     "p7",
+     "pb"
+    ],
+    "overrideHits": [],
+    "mergedUids": [
+     "p0",
+     "p1",
+     "p2",
+     "p3",
+     "p4",
+     "p5",
+     "p6",
+     "p7",
+     "pb"
+    ],
+    "activatedUids": [
+     "p0",
+     "p1",
+     "p2",
+     "p3",
+     "p4",
+     "p5",
+     "p6",
+     "p7",
+     "pb"
+    ],
+    "rounds": 1,
+    "firstRoundSkipped": [],
+    "skipped": [],
+    "byPosition": {
+     "BEFORE": [
+      "p0",
+      "pb"
+     ],
+     "AFTER": [
+      "p1"
+     ],
+     "AN_TOP": [
+      "p2"
+     ],
+     "AN_BOTTOM": [
+      "p3"
+     ],
+     "AT_DEPTH": [
+      "p4"
+     ],
+     "EM_TOP": [
+      "p5"
+     ],
+     "EM_BOTTOM": [
+      "p6"
+     ],
+     "OUTLET": [
+      "p7"
+     ]
+    },
+    "joinedBefore": "P0内容|P0内容",
+    "joinedAfter": "P1内容|P1内容",
+    "depthGroups": [
+     {
+      "depth": 4,
+      "role": 0,
+      "uids": [
+       "p4"
+      ],
+      "content": "P4内容"
+     }
+    ],
+    "outlets": {
+     "p7": "P7内容"
+    }
+   }
+  },
+  {
+   "id": "only_enabled_off",
+   "books": [
+    {
+     "id": "bk_c",
+     "source": "character",
+     "bookEnabled": true,
+     "entries": [
+      {
+       "uid": "n1",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "N1",
+       "enabled": false,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 0,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 1,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "n2",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "N2",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 2,
+       "probability": 100,
+       "useProbability": false
+      }
+     ]
+    }
+   ],
+   "options": {
+    "scanText": "",
+    "onlyEnabled": false
+   },
+   "expect": {
+    "stats": {
+     "CHARACTER": 2
+    },
+    "mergedUidsBeforeFilter": [
+     "n1",
+     "n2"
+    ],
+    "overrideHits": [],
+    "mergedUids": [
+     "n1",
+     "n2"
+    ],
+    "activatedUids": [
+     "n1",
+     "n2"
+    ],
+    "rounds": 1,
+    "firstRoundSkipped": [],
+    "skipped": [],
+    "byPosition": {
+     "BEFORE": [
+      "n1"
+     ],
+     "AFTER": [
+      "n2"
+     ],
+     "AN_TOP": [],
+     "AN_BOTTOM": [],
+     "AT_DEPTH": [],
+     "EM_TOP": [],
+     "EM_BOTTOM": [],
+     "OUTLET": []
+    },
+    "joinedBefore": "N1",
+    "joinedAfter": "N2",
+    "depthGroups": [],
+    "outlets": {}
+   }
+  },
+  {
+   "id": "no_activation",
+   "books": [
+    {
+     "id": "bk_c",
+     "source": "character",
+     "bookEnabled": true,
+     "entries": [
+      {
+       "uid": "k1",
+       "title": "",
+       "keys": [
+        "从不"
+       ],
+       "keysecondary": [],
+       "content": "K1",
+       "enabled": true,
+       "constant": false,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 1,
+       "probability": 100,
+       "useProbability": false
+      },
+      {
+       "uid": "k2",
+       "title": "",
+       "keys": [],
+       "keysecondary": [],
+       "content": "K2",
+       "enabled": true,
+       "constant": true,
+       "selective": false,
+       "selectiveLogic": 0,
+       "position": 1,
+       "depth": 4,
+       "role": 0,
+       "sortOrder": 2,
+       "probability": 100,
+       "useProbability": false
+      }
+     ]
+    }
+   ],
+   "options": {
+    "scanText": "",
+    "doActivation": false
+   },
+   "expect": {
+    "stats": {
+     "CHARACTER": 2
+    },
+    "mergedUidsBeforeFilter": [
+     "k1",
+     "k2"
+    ],
+    "overrideHits": [],
+    "mergedUids": [
+     "k1",
+     "k2"
+    ],
+    "activatedUids": [
+     "k1",
+     "k2"
+    ],
+    "rounds": 0,
+    "firstRoundSkipped": [],
+    "skipped": [],
+    "byPosition": {
+     "BEFORE": [],
+     "AFTER": [
+      "k1",
+      "k2"
+     ],
+     "AN_TOP": [],
+     "AN_BOTTOM": [],
+     "AT_DEPTH": [],
+     "EM_TOP": [],
+     "EM_BOTTOM": [],
+     "OUTLET": []
+    },
+    "joinedBefore": "",
+    "joinedAfter": "K1\nK2",
+    "depthGroups": [],
+    "outlets": {}
+   }
+  },
+  {
+   "id": "empty_books",
+   "books": [],
+   "options": {
+    "scanText": "",
+    "wiFormat": "<w>{0}</w>"
+   },
+   "expect": {
+    "stats": {},
+    "mergedUidsBeforeFilter": [],
+    "overrideHits": [],
+    "mergedUids": [],
+    "activatedUids": [],
+    "rounds": 1,
+    "firstRoundSkipped": [],
+    "skipped": [],
+    "byPosition": {
+     "BEFORE": [],
+     "AFTER": [],
+     "AN_TOP": [],
+     "AN_BOTTOM": [],
+     "AT_DEPTH": [],
+     "EM_TOP": [],
+     "EM_BOTTOM": [],
+     "OUTLET": []
+    },
+    "joinedBefore": "",
+    "joinedAfter": "",
+    "depthGroups": [],
+    "outlets": {}
+   }
+  }
+ ]
+}

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 主页（Home）·底部导航栏三槽 -->
+    <string name="home_tab_home">主页</string>
+    <string name="home_tab_new">新建</string>
+    <string name="home_tab_settings">设置</string>
+
+    <!-- 主页（Home）·品牌标题（品牌名，不可翻译） -->
+    <string name="home_title" translatable="false">MineChat</string>
+
+    <!-- 主页（Home）·统计面板 -->
+    <string name="home_stats_today_usage">今日用量</string>
+    <string name="home_stats_token_unit">tokens</string>
+    <string name="home_stats_total_prefix">累计</string>
+    <string name="home_stats_today_messages">今日消息</string>
+    <string name="home_stats_total_messages">累计消息</string>
+    <string name="home_stats_placeholder">--</string>
+</resources>

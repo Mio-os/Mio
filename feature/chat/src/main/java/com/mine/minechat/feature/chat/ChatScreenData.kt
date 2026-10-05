@@ -1,0 +1,155 @@
+package com.mine.minechat.feature.chat
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.minechat.core.designsystem.component.AppSnackbarState
+import com.mine.minechat.core.designsystem.component.AppSnackbarType
+import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
+import com.mine.minechat.core.domain.ChatSelection
+import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
+import com.mine.minechat.core.domain.repository.AssistantRepository
+import com.mine.minechat.core.domain.repository.SettingsRepository
+import com.mine.minechat.core.model.Assistant
+import com.mine.minechat.core.model.EffectSettings
+import com.mine.minechat.core.model.ModelInfo
+import com.mine.minechat.core.model.PreferenceSettings
+import com.mine.minechat.core.model.UserProfile
+import com.mine.minechat.feature.chat.composer.ComposerBindings
+import com.mine.minechat.feature.chat.message.MessageDisplayConfig
+import dev.chrisbanes.haze.HazeState
+
+/**
+ * [ChatScreen] 薄壳的装配车间（2026-09-26 ④ B批拆包，守单 Composable 60 行闸）：
+ * 展示三合一（[rememberChatDisplayBundles]）、输入栏捆绑包（[buildComposerBindings]）、
+ * 提示条（[rememberChatSnackbar]）三处装配整体迁出壳层；壳只留收集与接线。
+ */
+internal class ChatDisplayBundles(
+    val displayConfig: MessageDisplayConfig,
+    val macroEvaluator: DisplayMacroEvaluator,
+    val currentAssistant: Assistant?,
+    val currentAssistantId: String,
+)
+
+/**
+ * 展示三合一装配：消息渲染配置 + 显示宏上下文 + 当前助手。
+ * 自收仅渲染配置消费的四条流（preference / userProfile / assistants / currentAssistantId），
+ * 薄壳零派生留守；[models] + [currentModelId] 由壳层传入（模型选择弹层同源消费，**单一收集点**不重复订阅）。
+ * DisplayMacroEvaluator 为**身份稳定的单实例**（remember 跨重组保身份）作气泡换肤 remember 键，
+ * 每次重组刷新上下文（身份不变 → 不扰动全列，见 DisplayMacroEvaluator KDoc）；
+ * 构造顺序与原薄壳逐字一致：先建 displayConfig（含 modelName 派生），再以 displayConfig.modelName 更新宏上下文。
+ */
+@Composable
+internal fun rememberChatDisplayBundles(
+    settingsRepository: SettingsRepository,
+    assistantRepo: AssistantRepository,
+    selection: ChatSelection,
+    hazeState: HazeState,
+    effectSettings: EffectSettings,
+    uiState: ChatUiState,
+    models: List<ModelInfo>,
+    currentModelId: String,
+): ChatDisplayBundles {
+    val preferenceSettings by settingsRepository.preferenceSettings.collectAsStateWithLifecycle(initialValue = PreferenceSettings())
+    val userProfile by settingsRepository.userProfile.collectAsStateWithLifecycle(initialValue = UserProfile())
+    val assistants by assistantRepo.assistants.collectAsStateWithLifecycle(initialValue = emptyList())
+    val currentAssistantId by selection.currentAssistantId.collectAsStateWithLifecycle()
+    val currentAssistant = assistants.firstOrNull { it.id == currentAssistantId }
+    val currentModel = models.firstOrNull { it.id == currentModelId }
+    // 消息列表渲染配置：把渲染 / 展示开关 + 身份（用户 / 助手 / 模型）一次性打包，替代逐项透传
+    val displayConfig = MessageDisplayConfig(
+        glassBlur = effectSettings.glassBlur,
+        hazeState = hazeState,
+        markdownEnabled = preferenceSettings.markdown,
+        latexEnabled = preferenceSettings.latex,
+        htmlEnabled = preferenceSettings.html,
+        avatarSurge = effectSettings.avatarSurge,
+        userAvatar = preferenceSettings.userAvatar,
+        messageBubble = preferenceSettings.messageBubble,
+        assistantHeader = preferenceSettings.assistantHeader,
+        dateTime = preferenceSettings.dateTime,
+        tokenStats = preferenceSettings.tokenStats,
+        autoCollapseThinking = preferenceSettings.foldThinking,
+        userName = userProfile.name,
+        userAvatarImage = userProfile.avatar,
+        assistantName = currentAssistant?.name.orEmpty(),
+        assistantAvatarImage = currentAssistant?.avatar.orEmpty(),
+        modelName = currentModel?.name?.takeIf { it.isNotBlank() } ?: currentModel?.wireId.orEmpty(),
+    )
+    // 显示端正则的宏上下文（ST engine.js:444/:460 substituteParams 等价）：身份稳定的单实例
+    // 作气泡换肤 remember 键；每次重组刷新上下文（身份不变 → 不扰动全列，见 DisplayMacroEvaluator KDoc）
+    val macroEvaluator = remember { DisplayMacroEvaluator() }
+    macroEvaluator.update(
+        assistantName = currentAssistant?.name.orEmpty(),
+        userName = userProfile.name,
+        persona = userProfile.persona,
+        modelName = displayConfig.modelName,
+        chatId = uiState.sessionId.orEmpty(),
+        messages = uiState.messages,
+    )
+    return ChatDisplayBundles(displayConfig, macroEvaluator, currentAssistant, currentAssistantId)
+}
+
+/**
+ * [ComposerBindings] 一次性装配（纯推导，无组合期读取故非 @Composable）：
+ * 字段取值自原 [ChatScreen] → ChatScaffoldContent 调用点实参**逐字平移**；
+ * [notifyGate] = 首次点发送时申请通知权限的门（见 rememberChatNotificationGate KDoc），发送前先过闸。
+ */
+internal fun buildComposerBindings(
+    viewModel: ChatViewModel,
+    notifyGate: () -> Unit,
+    modelName: String,
+    hazeState: HazeState,
+    effectSettings: EffectSettings,
+    currentAssistant: Assistant?,
+    currentAssistantId: String,
+    onModelClick: () -> Unit,
+    onHomeClick: () -> Unit,
+    onTavernBindingClick: (String) -> Unit,
+    onLocalToolsClick: (String) -> Unit,
+    onMcpClick: (String) -> Unit,
+    onThinkingMoreClick: (String) -> Unit,
+): ComposerBindings = ComposerBindings(
+    modelName = modelName,
+    hazeState = hazeState,
+    glassBlur = effectSettings.glassBlur,
+    messageAnimation = effectSettings.messageAnimation,
+    configAssistant = currentAssistant,
+    onSendClick = {
+        notifyGate()
+        viewModel.onSendClick()
+    },
+    onCancelGenerate = viewModel::onCancelGenerate,
+    onPillDoubleClick = onHomeClick,
+    onPillLongClick = viewModel::onDevelopStub,
+    onDraftChange = viewModel::onDraftChange,
+    onAddAttachments = viewModel::onAddAttachments,
+    onRemoveAttachment = viewModel::onRemoveAttachment,
+    onModelClick = onModelClick,
+    onThinkingSelect = viewModel::onThinkingLevelSelect,
+    onCompressParamsChange = viewModel::onCompressParamsChange,
+    onCompressNow = viewModel::onCompressNow,
+    onThinkingMoreClick = { onThinkingMoreClick(currentAssistantId) },
+    onBindingClick = { onTavernBindingClick(currentAssistantId) },
+    onLocalToolsClick = { onLocalToolsClick(currentAssistantId) },
+    onMcpClick = { onMcpClick(currentAssistantId) },
+)
+
+/**
+ * 提示条（chat 页顶部悬浮，见 ChatScaffoldContent）：抢占式 AppSnackbar（新提示立即顶掉旧条，3s 计时），
+ * 报错/轻提示两路事件分流语义——errorEvents 走 [AppSnackbarType.Error]（error 色左竖条），noticeEvents 走默认 Notice。
+ * 2026-09-26 ④ B批拆包自 [ChatScreen]。
+ */
+@Composable
+internal fun rememberChatSnackbar(viewModel: ChatViewModel): AppSnackbarState {
+    val snackbarState = rememberAppSnackbarState()
+    LaunchedEffect(viewModel) {
+        viewModel.errorEvents.collect { snackbarState.show(it, AppSnackbarType.Error) }
+    }
+    LaunchedEffect(viewModel) {
+        viewModel.noticeEvents.collect { snackbarState.show(it) }
+    }
+    return snackbarState
+}

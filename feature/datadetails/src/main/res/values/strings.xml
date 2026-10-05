@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 数据详情（Data Details） -->
+    <string name="datadetails_title">数据详情</string>
+    <string name="datadetails_total_label">总占用</string>
+    <string name="datadetails_text">聊天文本</string>
+    <string name="datadetails_text_count">共 %1$d 个字符</string>
+    <string name="datadetails_image">图片</string>
+    <string name="datadetails_image_count">共 %1$d 个图片</string>
+    <string name="datadetails_document">文件</string>
+    <string name="datadetails_document_count">共 %1$d 个文件</string>
+    <string name="datadetails_assistant_usage">助手占用</string>
+    <string name="datadetails_assistant_count">%1$d 个助手</string>
+    <string name="datadetails_no_assistant">暂无助手数据</string>
+</resources>

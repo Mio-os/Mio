@@ -1,0 +1,52 @@
+package com.mine.minechat.core.repository
+
+import com.mine.minechat.core.database.dao.AssistantDao
+import com.mine.minechat.core.database.dao.ProviderDao
+import com.mine.minechat.core.model.Provider
+import com.mine.minechat.core.domain.repository.ProviderRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+class ProviderRepositoryImpl(
+    private val providerDao: ProviderDao,
+    /** 清扫悬空软引用要的助手 DAO（2026-09-29）：模型随提供商级联删除，助手引用同样会悬空。 */
+    private val assistantDao: AssistantDao,
+    /** 事务边界（生产装配点传 [RoomTransactionRunner]）：级联删除与清扫不可分离，见 [delete]。 */
+    private val tx: TransactionRunner,
+) : ProviderRepository {
+
+    override val providers: Flow<List<Provider>> =
+        providerDao.observeAll().map { list -> list.map { it.toDomain() } }
+
+    override suspend fun getById(id: String): Provider? =
+        providerDao.getById(id)?.toDomain()
+
+    override suspend fun upsert(provider: Provider) {
+        // 位置（sort_order）是存储侧概念：upsert 绝不改动已有行的位置（否则 toggle/编辑把 sort_order 抹成 0
+        // 会触发「禁用后自己换位置」）；改位置只走 reorder。
+        // 已有行 → 保留原 sort_order；新行 → 追加到末尾（max+1，空表给 0）。
+        val sortOrder = providerDao.getById(provider.id)?.sortOrder
+            ?: ((providerDao.maxSortOrder() ?: -1) + 1)
+        providerDao.upsert(provider.toEntity().copy(sortOrder = sortOrder))
+    }
+
+    /**
+     * 删提供商（其下模型经 FK 级联一并删除）+ **同事务**清扫助手侧悬空软引用（2026-09-29）。
+     *
+     * 级联只覆盖有 FK 的表（模型行没了），指向那些模型的助手引用无 FK 可言，级联碰不到：
+     * 删提供商 = 一次删掉一批模型 ⇒ 悬空软引用是「批量」发生的，比单个删模型更容易留下肉眼可见的错配，
+     * 故同一个清扫挂在这里（与 [ModelRepositoryImpl.delete] 同款，理由见那里）。
+     */
+    override suspend fun delete(id: String) {
+        tx.run {
+            providerDao.getById(id)?.let { providerDao.delete(it) }
+            assistantDao.clearOrphanModelRefs()
+        }
+    }
+
+    override suspend fun reorder(orderedIds: List<String>) {
+        orderedIds.forEachIndexed { index, id ->
+            providerDao.updateSortOrder(id, index)
+        }
+    }
+}

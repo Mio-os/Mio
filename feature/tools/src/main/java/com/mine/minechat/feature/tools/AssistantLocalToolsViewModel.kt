@@ -1,0 +1,91 @@
+package com.mine.minechat.feature.tools
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.mine.minechat.core.domain.repository.AssistantRepository
+import com.mine.minechat.core.domain.repository.KnowledgeBaseRepository
+import com.mine.minechat.core.domain.repository.WorkEnvRepository
+import com.mine.minechat.core.model.Assistant
+import com.mine.minechat.core.model.KnowledgeBase
+import com.mine.minechat.core.model.WorkEnv
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/**
+ * 助手·本地工具开关：即时改 [Assistant.localTools] 并 upsert（照 AssistantEditViewModel 的即时编辑套路）。
+ * 知识组附带「绑定知识库」：软引用列 [Assistant.knowledgeBaseId]（"" = 未绑定），同款即时 upsert。
+ * 工作环境组同款「绑定工作环境」：软引用列 [Assistant.workenvId]（照知识库先例）。
+ */
+class AssistantLocalToolsViewModel(
+    private val assistantRepo: AssistantRepository,
+    knowledgeBaseRepo: KnowledgeBaseRepository,
+    workEnvRepo: WorkEnvRepository,
+) : ViewModel() {
+
+    private val _assistant = MutableStateFlow<Assistant?>(null)
+    val assistant: StateFlow<Assistant?> = _assistant.asStateFlow()
+
+    /** 知识库清单（绑定弹窗选项）。 */
+    val knowledgeBases: StateFlow<List<KnowledgeBase>> = knowledgeBaseRepo.knowledgeBases
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** 工作环境清单（绑定弹窗选项）。 */
+    val workEnvs: StateFlow<List<WorkEnv>> = workEnvRepo.workEnvs
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _showBindDialog = MutableStateFlow(false)
+    val showBindDialog: StateFlow<Boolean> = _showBindDialog.asStateFlow()
+
+    private val _showWorkEnvBindDialog = MutableStateFlow(false)
+    val showWorkEnvBindDialog: StateFlow<Boolean> = _showWorkEnvBindDialog.asStateFlow()
+
+    fun load(assistantId: String) {
+        viewModelScope.launch { _assistant.value = assistantRepo.getById(assistantId) }
+    }
+
+    fun onToggleTool(toolId: String, enabled: Boolean) {
+        val current = _assistant.value ?: return
+        val newList = if (enabled) current.localTools + toolId else current.localTools - toolId
+        val updated = current.copy(localTools = newList.distinct())
+        _assistant.value = updated
+        viewModelScope.launch { assistantRepo.upsert(updated) }
+    }
+
+    fun onBindKnowledgeClick() {
+        _showBindDialog.value = true
+    }
+
+    fun onBindDialogDismiss() {
+        _showBindDialog.value = false
+    }
+
+    /** 绑定/换绑/解绑（[kbId] "" = 解绑）：删库不动此列，工具查不到即报未绑定。 */
+    fun onKnowledgeBaseSelect(kbId: String) {
+        _showBindDialog.value = false
+        val current = _assistant.value ?: return
+        val updated = current.copy(knowledgeBaseId = kbId)
+        _assistant.value = updated
+        viewModelScope.launch { assistantRepo.upsert(updated) }
+    }
+
+    fun onBindWorkEnvClick() {
+        _showWorkEnvBindDialog.value = true
+    }
+
+    fun onWorkEnvBindDialogDismiss() {
+        _showWorkEnvBindDialog.value = false
+    }
+
+    /** 绑定/换绑/解绑（[envId] "" = 解绑）：删区不动此列，工具查不到即报「已删除，请重新绑定」。 */
+    fun onWorkEnvSelect(envId: String) {
+        _showWorkEnvBindDialog.value = false
+        val current = _assistant.value ?: return
+        val updated = current.copy(workenvId = envId)
+        _assistant.value = updated
+        viewModelScope.launch { assistantRepo.upsert(updated) }
+    }
+}

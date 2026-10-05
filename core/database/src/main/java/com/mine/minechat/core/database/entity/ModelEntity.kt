@@ -1,0 +1,43 @@
+package com.mine.minechat.core.database.entity
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+/**
+ * 模型实体，表 `model`。
+ * 归属 provider（CASCADE：删服务商连其模型一起删）。
+ * `type` / `inputModalities` / `outputModalities` 存枚举 name；`abilities` 逗号分隔 `ModelAbility.name`。
+ * 身份（2026-09-18 档 A 手术）：`id` = 主键（新行随机 UUID；存量行 = 旧 wire 名，v17 迁移原样保留），
+ * `wire_id` = 请求用模型名（"gpt-4o"，v17 加列并从旧 id 回填），domain `ModelInfo.providerId` 直对 `provider_id`（FK）。
+ *
+ * `context_tokens` = 模型级上下文窗口（token 数，用户手填，纯数字）；**0 = 未配置**。
+ * ⚠ 本列的 `defaultValue` 与 `MIGRATION_21_22` 的 `DEFAULT 0` 必须同源；实体侧声明了默认值 ⇒
+ * Room 的 schema 校验会真的比较它（不声明则该项跳过，先例见 `MIGRATION_19_20` 注释）。见 `design/功能/模型上下文窗口/方案.md`。
+ */
+@Entity(
+    tableName = "model",
+    foreignKeys = [
+        ForeignKey(
+            entity = ProviderEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["provider_id"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("provider_id")],
+)
+data class ModelEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "wire_id", defaultValue = "") val wireId: String = "",
+    @ColumnInfo(name = "display_name") val displayName: String,
+    @ColumnInfo(name = "provider_id") val providerId: String,
+    @ColumnInfo(name = "model_type") val type: String = "CHAT",
+    @ColumnInfo(name = "input_modalities") val inputModalities: String = "TEXT",
+    @ColumnInfo(name = "output_modalities") val outputModalities: String = "TEXT",
+    val abilities: String = "",
+    @ColumnInfo(name = "context_tokens", defaultValue = "0") val contextTokens: Int = 0,
+    val enabled: Boolean = true,
+)

@@ -1,0 +1,121 @@
+package com.mine.minechat.core.workenv.tool
+
+import com.mine.minechat.core.domain.tool.Tool
+import com.mine.minechat.core.domain.tool.WORKENV_TOOL_ID
+import com.mine.minechat.core.model.ToolDefinition
+import com.mine.minechat.core.model.ToolResultContent
+import com.mine.minechat.core.model.ToolSource
+import com.mine.minechat.core.workenv.filecore.FileOps
+import com.mine.minechat.core.workenv.tool.WorkEnvToolContext.Companion.err
+import com.mine.minechat.core.workenv.tool.WorkEnvToolContext.Companion.ok
+import com.mine.minechat.core.workenv.tool.WorkEnvToolContext.Companion.str
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/** `workenv_delete_file`：删文件或目录（递归），返回删除条目数；拒绝删根。 */
+class WorkEnvDeleteFileTool(
+    private val ctx: WorkEnvToolContext,
+) : Tool {
+
+    override val definition = ToolDefinition(
+        name = TOOL_NAME,
+        description = "删除工作环境中的文件或目录：目录会连同其下全部内容递归删除，返回删除的条目数。" +
+            "操作不可恢复，请确认路径。",
+        inputSchema = buildJsonObject {
+            put("type", "object")
+            put(
+                "properties",
+                buildJsonObject {
+                    put(
+                        "path",
+                        buildJsonObject {
+                            put("type", "string")
+                            put("description", "相对工作区根的文件或目录路径")
+                        },
+                    )
+                },
+            )
+            put("required", buildJsonArray { add("path") })
+        },
+        source = ToolSource.LOCAL,
+        group = WORKENV_TOOL_ID,
+    )
+
+    override suspend fun invoke(arguments: JsonObject): ToolResultContent = withContext(Dispatchers.IO) {
+        ctx.run {
+            when (val root = ctx.resolveRoot()) {
+                is WorkEnvToolContext.Root.Err -> root.content
+                is WorkEnvToolContext.Root.Ok -> {
+                    val path = str(arguments, "path") ?: return@run err("缺少路径参数 path。")
+                    val count = FileOps.delete(root.dir, path)
+                    ok(if (count > 1) "已删除 $path（含 $count 个条目）" else "已删除 $path")
+                }
+            }
+        }
+    }
+
+    companion object {
+        const val TOOL_NAME = "workenv_delete_file"
+    }
+}
+
+/** `workenv_move_file`：移动/重命名（目标已存在拒绝，防误覆盖）。 */
+class WorkEnvMoveFileTool(
+    private val ctx: WorkEnvToolContext,
+) : Tool {
+
+    override val definition = ToolDefinition(
+        name = TOOL_NAME,
+        description = "移动或重命名工作环境中的文件/目录：目标路径已存在时会拒绝（不覆盖），" +
+            "目标父目录不存在会自动创建。",
+        inputSchema = buildJsonObject {
+            put("type", "object")
+            put(
+                "properties",
+                buildJsonObject {
+                    put(
+                        "source",
+                        buildJsonObject {
+                            put("type", "string")
+                            put("description", "相对工作区根的源路径")
+                        },
+                    )
+                    put(
+                        "destination",
+                        buildJsonObject {
+                            put("type", "string")
+                            put("description", "相对工作区根的目标路径（不得已存在）")
+                        },
+                    )
+                },
+            )
+            put("required", buildJsonArray { add("source"); add("destination") })
+        },
+        source = ToolSource.LOCAL,
+        group = WORKENV_TOOL_ID,
+    )
+
+    override suspend fun invoke(arguments: JsonObject): ToolResultContent = withContext(Dispatchers.IO) {
+        ctx.run {
+            when (val root = ctx.resolveRoot()) {
+                is WorkEnvToolContext.Root.Err -> root.content
+                is WorkEnvToolContext.Root.Ok -> {
+                    val source = str(arguments, "source") ?: return@run err("缺少源路径参数 source。")
+                    val destination = str(arguments, "destination")
+                        ?: return@run err("缺少目标路径参数 destination。")
+                    FileOps.move(root.dir, source, destination)
+                    ok("已移动：$source → $destination")
+                }
+            }
+        }
+    }
+
+    companion object {
+        const val TOOL_NAME = "workenv_move_file"
+    }
+}

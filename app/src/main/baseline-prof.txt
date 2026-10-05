@@ -1,0 +1,47 @@
+# MineChat 随包 Baseline Profile（种子版，2026-09-21，对齐 MR 的 app/src/main/baseline-prof.txt 形态）
+#
+# 作用：release 构建时 AGP 把本文件（含通配符规则，经 expandReleaseArtProfileWildcards 展开）
+# 编译成二进制 baseline.prof 打进 APK（assets/dexopt/），配合 profileinstaller 在安装/首跑期
+# 对列出的启动路径类与方法做 AOT 编译——冷启动不再解释执行/JIT。
+# 混淆无忧：R8 会按 mapping 重写 profile（r8_art_profile 步骤），规则用原始包名书写即可。
+#
+# 规则格式（human-readable ART profile，官方通配符 ** / * / ?）：
+#   H=hot S=startup P=post-startup + 类（斜杠分隔）->方法(签名)；`HSPLpkg/**->**(**)**` = 整包含内
+#
+# 覆盖策略 = 冷启动关键路径（本机无生成条件时的手写种子）：
+#   应用壳/首帧页面/启动数据链/气泡渲染引擎/首帧主线程解析的框架。
+# 精确化：真机（API 33+）启用 app/baselineprofile 生成模块（settings include ":app:baselineprofile"）
+#   跑 generateBaselineProfile，产物与本文件自动合并，热点以采集为准。
+
+# ---- 应用壳：Application / Activity / 导航 / DI 装配 / 启动引导（进程起点到首帧全程） ----
+HSPLcom/mine/minechat/*->**(**)**
+HSPLcom/mine/minechat/navigation/**->**(**)**
+HSPLcom/mine/minechat/di/**->**(**)**
+HSPLcom/mine/minechat/infra/**->**(**)**
+# 崩溃守护在 attachBaseContext 即构造（feature/logcat 仅此类在启动路径上）
+HSPLcom/mine/minechat/feature/logcat/CrashReportStore**->**(**)**
+
+# ---- 首帧页面：聊天页全家族（骨架/抽屉/输入条/气泡渲染管线） ----
+HSPLcom/mine/minechat/feature/chat/**->**(**)**
+
+# ---- 启动数据链：仓库实现 + Room/DataStore 叶子 + 领域模型 + 选中态 + 宏引擎（开场白解析） ----
+HSPLcom/mine/minechat/core/repository/**->**(**)**
+HSPLcom/mine/minechat/core/database/**->**(**)**
+HSPLcom/mine/minechat/core/datastore/**->**(**)**
+HSPLcom/mine/minechat/core/model/**->**(**)**
+HSPLcom/mine/minechat/core/domain/ChatSelection**->**(**)**
+HSPLcom/mine/minechat/core/domain/prompt/macro/**->**(**)**
+
+# ---- 设计系统：主题/组件/图标（首帧 UI 树全量经过） ----
+HSPLcom/mine/minechat/core/designsystem/**->**(**)**
+
+# ---- vendored markdown 渲染引擎（气泡富文本热路径，MR 随包 profile 最大块同族） ----
+HSPLorg/intellij/markdown/**->**(**)**
+# richtext 管线的 HTML 解析段（jsoup 的 parser/nodes 子树，非全库）
+HSPLorg/jsoup/parser/**->**(**)**
+HSPLorg/jsoup/nodes/**->**(**)**
+
+# ---- 框架：首帧主线程解析的 DI 图 / 启动期开库迁移 / 设置读取 ----
+HSPLorg/koin/**->**(**)**
+HSPLandroidx/room/**->**(**)**
+HSPLandroidx/datastore/**->**(**)**

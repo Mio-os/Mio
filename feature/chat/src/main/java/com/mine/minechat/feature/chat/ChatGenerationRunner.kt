@@ -1,0 +1,250 @@
+package com.mine.minechat.feature.chat
+
+import android.util.Log
+import com.mine.minechat.core.domain.ChatSelection
+import com.mine.minechat.core.domain.repository.ChatStreamRepository
+import com.mine.minechat.core.domain.repository.ModelRepository
+import com.mine.minechat.core.domain.repository.ProviderRepository
+import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
+import com.mine.minechat.core.domain.tool.ToolCatalog
+import com.mine.minechat.core.domain.tool.ToolDispatcher
+import com.mine.minechat.core.domain.tool.bindingTools
+import com.mine.minechat.core.model.Assistant
+import com.mine.minechat.core.model.ChatMessage
+import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.ChatStreamEvent
+import com.mine.minechat.core.model.ChatStreamRequest
+import com.mine.minechat.core.model.PromptMessage
+import com.mine.minechat.core.model.TokenUsage
+import com.mine.minechat.core.model.ToolCall
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+
+/** 工具调用最大轮数（防模型反复要求调用工具导致死循环）。 */
+private const val MAX_TOOL_ROUNDS = 6
+
+/**
+ * 聊天生成管线（自 ChatViewModel 拆出的协作类，语义与原实现逐行一致）：
+ * 解析模型/服务商 → 绑定工具清单 → ST 管线拼 prompt → 流式累积（工具多轮循环）→ 回调增量/收尾 parts。
+ * 本类只管「生成」不碰 UI 状态：气泡列表刷新走 [onDelta]、落库时机由 [persist] 入参决定、
+ * 首个内容 delta 走 [generate] 的 `onFirstToken` 回调（退出「等待首响应」态）。
+ * ⚠ `onFirstToken` 是**每次调用**入参而非构造参数（2026-09-25 进程级宿主整改）：宿主支持跨会话并发，
+ * 单例 runner 无法在构造期知道本次是哪条在飞生成，回调必须带在调用上才能报到对的令牌。
+ * 落库门槛收紧（用户拍板契约）：流正常收尾且归一后内容非空才落库——助手消息只放「正确且有响应」的正当内容；
+ * 空响应（含 200 非 SSE body 误判场景）判错走底部 Snackbar，不落「（空回复）」。
+ * **中断也落库（2026-09-24 契约修订）**：取消与失败统一走 [persistPartial]——归一后非空即落库（断网半截不再丢、
+ * 思考段补结束时间使计时器停住），差别只在出声与否（取消静默 / 失败 Snackbar）；全空仍不落空气泡。
+ */
+internal class ChatGenerationRunner(
+    private val selection: ChatSelection,
+    private val modelRepo: ModelRepository,
+    private val providerRepo: ProviderRepository,
+    private val chatStreamRepo: ChatStreamRepository,
+    private val toolCatalog: ToolCatalog,
+    private val toolDispatcher: ToolDispatcher,
+    private val toolDescriptionRepo: ToolDescriptionRepository,
+    private val promptAssembler: ChatPromptAssembler,
+) {
+
+    /** 共用生成管线：解析模型/服务商 → 拼 prompt → 流式累积 → 回调增量 / 收尾。 */
+    suspend fun generate(
+        assistant: Assistant,
+        history: List<ChatMessage>,
+        userInput: List<ChatMessagePart>,
+        /** 收到首个内容 delta 时回调一次（幂等，见 `markStreamStarted`）；按次传入以支持跨会话并发。 */
+        onFirstToken: () -> Unit,
+        persist: suspend (parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, startedAt: Long, finishedAt: Long) -> Unit,
+        onDelta: (parts: List<ChatMessagePart>) -> Unit,
+    ) {
+        val modelId = selection.currentModelId.value.ifBlank { assistant.modelId }
+        if (modelId.isBlank()) error("尚未选择模型，请先在输入栏或「模型」页选一个模型。")
+        val model = modelRepo.getById(modelId) ?: error("未找到模型「$modelId」，可能已被删除。")
+        // 身份链按 id 直取（FK 同源），不再按名换算——重名提供商互不干扰
+        val provider = providerRepo.getById(model.providerId) ?: error("未找到服务商「${model.providerName}」，可能已被删除。")
+        // 无密钥也照常请求（对齐 MR：空 key 仍发 Authorization 头，成败交给服务端；兼容无密钥网关 / 本地 Ollama）
+
+        // 助手勾选的本地工具组（如 "moegirl"）→ 解析成要写进请求体的工具清单，再套用用户覆盖描述（内置默认为兜底）
+        val overrides = toolDescriptionRepo.overrides.first()
+        val toolDefinitions = toolCatalog.bindingTools(assistant.localTools, assistant.enabledMcpTools).map { tool ->
+            val override = overrides[tool.definition.name]
+            if (override == null) tool.definition else tool.definition.copy(description = override)
+        }
+        val parts = mutableListOf<ChatMessagePart>()
+        val startedAt = System.currentTimeMillis()
+        // ST 组装管线全链（预设/世界书/正则四路解析在 ChatPromptAssembler，语义见其 KDoc）；{{model}} 宏取 wire 名
+        val assembled = promptAssembler.assemble(assistant, model.wireId, history, userInput)
+        var messages = assembled.messages.toMutableList()
+        var round = 0
+        // 收到首个内容 delta 时退出「等待首响应」：胶囊描边由闪烁转旋转、列表转圈消失
+        var streamStarted = false
+        fun markStreamStarted() {
+            if (!streamStarted) {
+                streamStarted = true
+                onFirstToken()
+            }
+        }
+        // 收尾落库门槛：空响应 = 错误（抛给 runGenerate → 底部 Snackbar），不落「（空回复）」入库
+        suspend fun finishPersist(usage: TokenUsage?) {
+            val final = finalParts(parts.toList())
+            if (final.isEmpty()) error("模型返回了空响应")
+            persist(final, model.id, usage, startedAt, System.currentTimeMillis())
+        }
+        // 中断收尾（取消 / 失败共用）：归一已生成内容（滤纯空白正文、补思考段结束时间 → 计时器停、下掉工具「执行中」态）
+        // → 非空则落库（生成多少看多少），全空不落空气泡。返回是否真落了库（失败文案层据此告知「已保留」）。
+        // NonCancellable：中断与协程取消可能同时发生（点停止的瞬间连接报错），落库不得被取消打断。
+        suspend fun persistPartial(): Boolean = withContext(NonCancellable) {
+            val final = finalParts(parts.toList())
+            if (final.isEmpty()) return@withContext false
+            persist(final, model.id, null, startedAt, System.currentTimeMillis())
+            true
+        }
+        try {
+            while (true) {
+                round++
+                val toolCalls = mutableListOf<ToolCall>()
+                var usage: TokenUsage? = null
+                chatStreamRepo.stream(
+                    ChatStreamRequest(
+                        messages = messages,
+                        // 请求体用 wire 名（"gpt-4o"）；model.id 是库主键（UUID），不进网络
+                        modelId = model.wireId,
+                        provider = provider,
+                        tools = toolDefinitions,
+                        // 采样合并链：助手级垫底、预设级覆盖（仅非 null 参与，逐字段覆盖）；模型级预留未做。
+                        // maxTokens 只来自预设（助手无此字段），null = 不进请求体（仅 Claude 格式补必填默认值）
+                        maxTokens = assembled.sampling.maxTokens,
+                        temperature = assembled.sampling.temperature?.toFloat()
+                            ?: assistant.temperature,
+                        topP = assembled.sampling.topP?.toFloat() ?: assistant.topP,
+                        // 助手级「思考」配置：模板占位符替换后的 JSON 片段（关闭/非法模板 = null 不注入）
+                        extraBody = assistant.thinking.buildExtraBody(),
+                    ),
+                ).collect { event ->
+                    when (event) {
+                        is ChatStreamEvent.ThinkingDelta -> {
+                            markStreamStarted()
+                            appendPart(parts, ChatMessagePart.Thinking(event.text, createdAt = System.currentTimeMillis()))
+                            onDelta(parts.toList())
+                        }
+                        is ChatStreamEvent.TextDelta -> {
+                            markStreamStarted()
+                            appendPart(parts, ChatMessagePart.Text(event.text))
+                            onDelta(parts.toList())
+                        }
+                        // 模型刚发起工具（参数可能还在流）→ 立即渲染「执行中」行（running 呼吸高亮），不等流尾
+                        is ChatStreamEvent.ToolCallStart -> {
+                            markStreamStarted()
+                            // 发起工具 = 这段思考已结束，先关口（否则素模「思考→直接调工具」时容器永远「分析中」转圈）
+                            closeOpenThinking(parts)
+                            parts.add(ChatMessagePart.Tool(event.name, running = true))
+                            onDelta(parts.toList())
+                        }
+                        is ChatStreamEvent.ToolCalls -> toolCalls.addAll(event.calls)
+                        is ChatStreamEvent.Done -> usage = event.usage
+                        is ChatStreamEvent.Failed -> error("生成失败：${event.message}")
+                    }
+                }
+
+                if (toolCalls.isEmpty()) {
+                    // 本轮未发起工具调用 = 最终回答，落库收尾
+                    finishPersist(usage)
+                    break
+                }
+                if (round >= MAX_TOOL_ROUNDS) {
+                    finishPersist(usage)
+                    break
+                }
+                // 执行每步工具：回填 assistant(tool_calls) + tool(结果) 消息供下一轮，同时落一个 Tool part 供展示。
+                // ToolCallStart 已先行渲染了 running 占位行；这里按名字找最后一个 running 位回填结果（同轮同名多调用逐个消费），
+                // 没占位（如 Gemini 整块到达未流名字）的就地新增已完成行。
+                messages.add(PromptMessage("assistant", emptyList(), toolCalls = toolCalls))
+                for (call in toolCalls) {
+                    val result = toolDispatcher.dispatch(call.name, call.arguments)
+                    Log.d("MineChat", "[工具执行] round=$round name=${call.name} args=${call.arguments} result.len=${result.text.length} isError=${result.isError}")
+                    val donePart = ChatMessagePart.Tool(call.name, result.text, arguments = call.arguments.toString())
+                    // 先按名字找 running 占位行；找不到再退到首个 running 占位（非标准网关会分片流式发 name，
+                    // ToolCallStart 里的名字是局部名，流尾完整名匹配不上 → 按位置兜底替换，避免遗留永久高亮的孤儿行）
+                    val placeholderIndex = parts.indexOfFirst { it is ChatMessagePart.Tool && it.name == call.name && it.running }
+                        .takeIf { it >= 0 }
+                        ?: parts.indexOfFirst { it is ChatMessagePart.Tool && it.running }
+                    if (placeholderIndex >= 0) {
+                        parts[placeholderIndex] = donePart
+                    } else {
+                        // 无占位（如 Gemini 整块到达未流 ToolCallStart）：新增行前同样关口思考段
+                        closeOpenThinking(parts)
+                        parts.add(donePart)
+                    }
+                    // 错误结果同样回填 tool 消息并继续下一轮：让模型看到错误文本自纠重试（MAX_TOOL_ROUNDS 封顶，不会死循环）
+                    messages.add(PromptMessage("tool", listOf(result.text), toolCallId = call.id))
+                    onDelta(parts.toList())
+                }
+            }
+        } catch (e: CancellationException) {
+            // 中途停止：已生成内容落库（生成多少看多少）；归一后全空（含纯空白）不落空气泡、静默不报错；随后照常抛出取消收尾
+            persistPartial()
+            throw e
+        } catch (e: Throwable) {
+            // 非取消中断（断网 / IO 失败 / 服务端断流 / 工具执行抛错）：与「停止」同构收尾——半截内容一样落库、计时器一样停，
+            // 差别只在要出声：随后抛出交 runGenerate 复位生成态 + Snackbar；已落库时包装成 InterruptedWithPersistedPartial，
+            // 文案层补「已保留已生成的内容」，免得用户以为内容丢了去做重载/重生成白折腾。
+            // ⚠ 顺序敏感：本分支必须排在 CancellationException 之后，协程取消语义不得被吞。
+            throw if (persistPartial()) InterruptedWithPersistedPartial(e) else e
+        }
+    }
+
+    /** 关闭末尾未结束的思考段：思考后紧接正文由 [appendPart] 的 Text 分支关；工具插队走这里手动关，否则 UI「分析中」永不落地。 */
+    private fun closeOpenThinking(parts: MutableList<ChatMessagePart>) {
+        val last = parts.lastOrNull()
+        if (last is ChatMessagePart.Thinking && last.finishedAt == null) {
+            parts[parts.lastIndex] = last.copy(finishedAt = System.currentTimeMillis())
+        }
+    }
+
+    /** 追加 part：同类型连续段合并（对齐 MR 逐 chunk 累积），思考/正文穿插保持原始顺序；离开思考态时结算上一段思考的结束时间。 */
+    private fun appendPart(parts: MutableList<ChatMessagePart>, next: ChatMessagePart) {
+        val last = parts.lastOrNull()
+        when {
+            next is ChatMessagePart.Thinking && last is ChatMessagePart.Thinking -> {
+                parts[parts.lastIndex] = last.copy(content = last.content + next.content)
+            }
+            next is ChatMessagePart.Text && last is ChatMessagePart.Thinking -> {
+                if (last.finishedAt == null) parts[parts.lastIndex] = last.copy(finishedAt = System.currentTimeMillis())
+                parts.add(next)
+            }
+            next is ChatMessagePart.Text && last is ChatMessagePart.Text -> {
+                parts[parts.lastIndex] = last.copy(content = last.content + next.content)
+            }
+            else -> parts.add(next)
+        }
+    }
+
+}
+
+/**
+ * 收尾归一（顶层纯函数，JVM 可测）：滤纯空白正文、思考段补结束时间、工具行去「执行中」态。正文不做任何推断性改写。
+ * 全空返回空列表——落库门槛收紧：空响应由收尾处（finishPersist）判错走底部 Snackbar，不再落「（空回复）」兜底。
+ */
+internal fun finalParts(parts: List<ChatMessagePart>): List<ChatMessagePart> {
+    val finished = parts
+        // 纯空白正文（工具调用前模型流的空行）不落库，保持 message_part 干净
+        .filterNot { it is ChatMessagePart.Text && it.content.isBlank() }
+        .map { p ->
+            when {
+                p is ChatMessagePart.Thinking && p.finishedAt == null -> p.copy(finishedAt = System.currentTimeMillis())
+                // 收尾归一：工具行不该带着「执行中」态落库（取消/失败时占位行可能没等到回填）
+                p is ChatMessagePart.Tool && p.running -> p.copy(running = false)
+                else -> p
+            }
+        }
+    return finished
+}
+
+/**
+ * 非取消中断（断网 / IO 失败 / 服务端断流）且已把已生成内容收尾落库：包装原始异常交文案层
+ * （[generationErrorText]）在原因提示后追加「已保留已生成的内容」——用户在报错当下就知道内容没丢。
+ * 用户主动停止（CancellationException）不走这里：那条路径静默、无提示。
+ */
+internal class InterruptedWithPersistedPartial(val original: Throwable) :
+    Exception(original.message, original)

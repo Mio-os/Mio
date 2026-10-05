@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>三种服务商流式请求对比：OpenAI · Claude · Gemini</title>
+<style>
+  :root{
+    --ink:#1b1d24; --muted:#6b6f7a; --line:#d9dce3; --screen:#f4f5f7;
+    --brand:#1f6feb; --brandContainer:#d9e2ff; --warn:#e0564f;
+    --oa:#10a37f; --cl:#d97757; --gm:#4285f4;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:32px 20px;background:var(--screen);color:var(--ink);
+       font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;line-height:1.6}
+  .wrap{max-width:1040px;margin:0 auto}
+  h1{font-size:22px;margin:0 0 6px}
+  .sub{color:var(--muted);font-size:14px;margin-bottom:20px;max-width:72em}
+  h2{font-size:16px;margin:30px 0 10px;padding-left:10px;border-left:4px solid var(--brand)}
+  h2 .n{color:var(--brand);margin-right:6px;font-variant-numeric:tabular-nums}
+  .verdict{background:#eef3ff;border:1px solid #c9d9ff;border-radius:10px;padding:12px 16px;
+           font-size:14px;margin-bottom:8px}
+  .verdict b{color:var(--brand)}
+  table{border-collapse:collapse;width:100%;font-size:13px;margin-top:8px;background:#fff;
+         border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:#f6f7f9;font-weight:600;white-space:nowrap}
+  tr:last-child td{border-bottom:none}
+  code{background:#eef0f3;border-radius:4px;padding:1px 5px;font-size:12px}
+  .num{font-variant-numeric:tabular-nums}
+  .tag{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;color:#fff;white-space:nowrap}
+  .tag.oa{background:var(--oa)} .tag.cl{background:var(--cl)} .tag.gm{background:var(--gm)}
+  /* 代码块：暗底浅字，URL 用墨绿色行标记 */
+  pre{background:#1e2229;color:#e6e9ef;border-radius:10px;padding:14px 16px;font-size:12.5px;
+      line-height:1.55;overflow-x:auto;margin:10px 0}
+  pre code{background:none;color:inherit;font-size:inherit;padding:0}
+  pre .c{color:#8b93a3}          /* 注释 */
+  pre .k{color:#82aaff}          /* 键名 */
+  pre .s{color:#a5d6a7}          /* 字符串 */
+  pre .u{color:#7addc0;font-weight:600}  /* URL 行 */
+  .grid3{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start;margin-top:8px}
+  .col{flex:1 1 300px;min-width:280px}
+  .col h3{font-size:13px;margin:0 0 4px;display:flex;align-items:center;gap:6px}
+  .note{font-size:12px;color:var(--muted);border-left:3px solid var(--line);padding-left:8px;margin:4px 0 14px}
+  .hl{background:#fff7e6;border:1px solid #f0d9a8;border-radius:8px;padding:9px 12px;font-size:12.5px;margin:10px 0}
+  .hl b{color:#b0852f}
+  .same{color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>三种服务商流式请求对比：OpenAI · Claude · Gemini</h1>
+  <p class="sub">
+    核心实现 <code>core:network/chat/ChatStreamRepositoryImpl.kt</code>（流式补全）与
+    <code>core:network/model/RemoteModelRepositoryImpl.kt</code>（远端模型目录）。
+    三种厂商原生格式各不相同，但都<b>统一归一</b>成同一种 <code>ChatStreamEvent</code>
+    （<code>TextDelta / ThinkingDelta / Done / Failed</code>）与 <code>TokenUsage</code>，
+    上层 UI 对「是哪家」完全无感。下面按 <b>URL → 请求头 → 请求体 → 结束方式 → 增量解析 → 用量解析</b> 逐项拆开。
+  </p>
+
+  <div class="verdict">
+    一句话结论：三家<b>模型 id 放的位置、system 的挂法、role 的叫法、以及 delta 的取法</b>全都不同——
+    OpenAI 把 model 塞进 body 的 <code>messages</code>；Claude 把 system 抽到顶层、结束靠 <code>message_stop</code>；
+    Gemini 把 model 塞进 <b>URL</b>、assistant 改叫 <code>model</code>、流自然结束。别名映射全部在 data 层一次性摆平。
+  </div>
+
+  <h2><span class="n">1</span>URL 组装（端到端）</h2>
+  <p class="note">
+    三家统一成 <b>base + path（Gemini 再拼一个模型方法尾巴）</b>。<code>baseUrl</code> 自定义优先、否则取
+    <code>ProviderType</code> 默认（<code>baseUrl = provider.baseUrl.ifBlank{ type.defaultBaseUrl }.trimEnd('/')</code>）；
+    <code>path</code> 同样自定义优先、否则取类型默认——OpenAI <code>/chat/completions</code>、Claude <code>/messages</code>、
+    Gemini <code>/models</code>。注意 <b><code>v1</code>（OpenAI）/ <code>v1beta</code>（Gemini）都算在 base 里</b>，由用户填，代码不掺和。
+  </p>
+  <table>
+    <tr>
+      <th style="width:16%">服务商</th>
+      <th style="width:30%">默认 baseUrl</th>
+      <th style="width:24%">方法</th>
+      <th style="width:30%">最终 URL（补全）</th>
+    </tr>
+    <tr>
+      <td><span class="tag oa">OpenAI 系</span></td>
+      <td><code>https://api.openai.com/v1</code></td>
+      <td><code>POST</code></td>
+      <td><code>{baseUrl}{path}</code>＝<code>/v1/chat/completions</code></td>
+    </tr>
+    <tr>
+      <td><span class="tag cl">Claude</span></td>
+      <td><code>https://api.anthropic.com/v1</code></td>
+      <td><code>POST</code></td>
+      <td><code>{baseUrl}{path}</code>＝<code>/messages</code></td>
+    </tr>
+    <tr>
+      <td><span class="tag gm">Gemini</span></td>
+      <td><code>https://generativelanguage.googleapis.com/v1beta</code></td>
+      <td><code>POST</code></td>
+      <td><code>{baseUrl}{path}/{modelId}:streamGenerateContent?alt=sse</code>＝<code>/models/{modelId}:streamGenerateContent?alt=sse</code></td>
+    </tr>
+  </table>
+
+  <div class="hl">
+    <b>三条关键差异：</b>
+    ① <b>Gemini 的模型 id 在 URL 里</b>（<code>:streamGenerateContent</code> 之前），body 里没有 model 字段——
+    换个模型 = 换个 URL；OpenAI / Claude 的模型 id 都在 <b>body</b> 里；
+    ② Gemini 的尾巴 <code>{modelId}:streamGenerateContent?alt=sse</code> 是<b>代码自动拼</b>的，用户界面只配 base + path（path 默认 <code>/models</code>）；
+    ③ Gemini 固定带 <code>?alt=sse</code> 查询参数指定 SSE；OpenAI / Claude 送 <code>stream:true</code> 到 body。<br>
+    三家现在都读 <code>path</code> 字段（不再有「写死路径」）：<code>base + path</code> 统一，Gemini 在 path 后额外加模型方法尾巴。
+  </div>
+
+  <div class="grid3">
+    <div class="col">
+      <h3><span class="tag oa">OpenAI</span> POST /chat/completions</h3>
+      <pre><code><span class="u">https://api.openai.com/v1/chat/completions</span>
+Authorization: Bearer sk-…
+Content-Type: application/json
+<span class="c"># 模型 id 在 body</span></code></pre>
+    </div>
+    <div class="col">
+      <h3><span class="tag cl">Claude</span> POST /messages</h3>
+      <pre><code><span class="u">https://api.anthropic.com/v1/messages</span>
+x-api-key: sk-ant-…
+anthropic-version: 2023-06-01
+Content-Type: application/json
+<span class="c"># 模型 id 在 body</span></code></pre>
+    </div>
+    <div class="col">
+      <h3><span class="tag gm">Gemini</span> POST :streamGenerateContent</h3>
+      <pre><code><span class="u">…/v1beta/models/<b>gemini-2.5-pro</b>:streamGenerateContent?alt=sse</span>
+x-goog-api-key: AIza…
+Content-Type: application/json
+<span class="c"># 模型 id 在 URL</span></code></pre>
+    </div>
+  </div>
+
+  <h2><span class="n">2</span>请求头（HTTP Header）</h2>
+  <table>
+    <tr><th style="width:16%">服务商</th><th style="width:30%">鉴权头</th><th style="width:30%">版本/协议头</th><th style="width:24%">其它</th></tr>
+    <tr>
+      <td><span class="tag oa">OpenAI</span></td>
+      <td><code>Authorization: Bearer {apiKey}</code></td>
+      <td class="same">—</td>
+      <td><code>Content-Type: application/json</code></td>
+    </tr>
+    <tr>
+      <td><span class="tag cl">Claude</span></td>
+      <td><code>x-api-key: {apiKey}</code></td>
+      <td><code>anthropic-version: 2023-06-01</code>（<b>必填</b>）</td>
+      <td><code>Content-Type: application/json</code></td>
+    </tr>
+    <tr>
+      <td><span class="tag gm">Gemini</span></td>
+      <td><code>x-goog-api-key: {apiKey}</code></td>
+      <td class="same">—</td>
+      <td><code>Content-Type: application/json</code></td>
+    </tr>
+  </table>
+  <p class="note">
+    鉴权头三家用三种不同写法（<code>Bearer</code> / <code>x-api-key</code> / <code>x-goog-api-key</code>），
+    只有 Claude 多一个 <code>anthropic-version</code> 头。空 key 照常发头（对齐 MR，成败交给服务端，兼容本地网关如 Ollama）。
+  </p>
+
+  <h2><span class="n">3</span>请求体（JSON Body）</h2>
+  <p class="note">输入侧消息统一是 <code>List&lt;PromptMessage(role, content)&gt;</code>，role 用 OpenAI 约定（system/user/assistant）。三家各自的改写如下：</p>
+  <div class="grid3">
+    <div class="col">
+      <h3><span class="tag oa">OpenAI</span> 原样直发</h3>
+      <pre><code>{
+  <span class="k">"model"</span>: "gpt-4o",
+  <span class="k">"stream"</span>: true,
+  <span class="k">"stream_options"</span>: {           <span class="c">// 强制回 usage</span>
+    <span class="k">"include_usage"</span>: true
+  },
+  <span class="k">"max_tokens"</span>: 1024,
+  <span class="k">"messages"</span>: [
+    { <span class="k">"role"</span>: "system",    <span class="k">"content"</span>: "你是苏阿姨…" },
+    { <span class="k">"role"</span>: "user",      <span class="k">"content"</span>: "你好" },
+    { <span class="k">"role"</span>: "assistant", <span class="k">"content"</span>: "……" }
+  ]
+}</code></pre>
+    </div>
+    <div class="col">
+      <h3><span class="tag cl">Claude</span> system 抽顶层</h3>
+      <pre><code>{
+  <span class="k">"model"</span>: "claude-sonnet-4-5",
+  <span class="k">"max_tokens"</span>: 1024,
+  <span class="k">"stream"</span>: true,
+  <span class="k">"system"</span>: "你是苏阿姨…",        <span class="c">// ← 提到顶层</span>
+  <span class="k">"messages"</span>: [                 <span class="c">// 只留 user/assistant</span>
+    { <span class="k">"role"</span>: "user",      <span class="k">"content"</span>: "你好" },
+    { <span class="k">"role"</span>: "assistant", <span class="k">"content"</span>: "……" }
+  ]
+}</code></pre>
+    </div>
+    <div class="col">
+      <h3><span class="tag gm">Gemini</span> systemInstruction + model</h3>
+      <pre><code>{
+  <span class="k">"systemInstruction"</span>: {          <span class="c">// system 抽顶层</span>
+    <span class="k">"parts"</span>: [ { <span class="k">"text"</span>: "你是苏阿姨…" } ]
+  },
+  <span class="k">"contents"</span>: [
+    { <span class="k">"role"</span>: "user",
+      <span class="k">"parts"</span>: [ { <span class="k">"text"</span>: "你好" } ] },
+    { <span class="k">"role"</span>: <span class="s">"model"</span>,   <span class="c">// assistant → model</span>
+      <span class="k">"parts"</span>: [ { <span class="k">"text"</span>: "……" } ] }
+  ],
+  <span class="k">"generationConfig"</span>: {
+    <span class="k">"maxOutputTokens"</span>: 1024   <span class="c">// max_tokens 改挂这</span>
+  }
+}</code></pre>
+    </div>
+  </div>
+
+  <h2><span class="n">4</span>角色 / 字段改写对照</h2>
+  <table>
+    <tr><th style="width:20%">语义</th><th style="width:26%">OpenAI</th><th style="width:26%">Claude</th><th style="width:28%">Gemini</th></tr>
+    <tr><td><code>system</code></td><td><code>messages[].role=system</code></td><td>抽顶层 <code>system</code>（多条 <code>\n</code> 拼接）</td><td>抽顶层 <code>systemInstruction.parts[].text</code></td></tr>
+    <tr><td><code>user</code></td><td><code>messages[].role=user</code></td><td><code>messages[].role=user</code></td><td><code>contents[].role=user</code> + <code>parts[].text</code></td></tr>
+    <tr><td><code>assistant</code></td><td><code>messages[].role=assistant</code></td><td><code>messages[].role=assistant</code></td><td><code>contents[].role=<b>model</b></code> + <code>parts[].text</code></td></tr>
+    <tr><td>模型 id</td><td><code>model</code>（body）</td><td><code>model</code>（body）</td><td>URL 路径段（<b>不在 body</b>）</td></tr>
+    <tr><td>最大 token</td><td><code>max_tokens</code></td><td><code>max_tokens</code></td><td><code>generationConfig.maxOutputTokens</code></td></tr>
+    <tr><td>正文容器</td><td><code>content</code>（字符串）</td><td><code>content</code>（字符串）</td><td><code>parts[].text</code>（数组包一层）</td></tr>
+  </table>
+
+  <h2><span class="n">5</span>流结束方式（何时判定 <code>Done</code>）</h2>
+  <table>
+    <tr><th style="width:16%">服务商</th><th style="width:44%">结束信号</th><th style="width:40%">客户端处理</th></tr>
+    <tr><td><span class="tag oa">OpenAI</span></td><td>SSE 收行 <code>data: [DONE]</code></td><td><code>payload == "[DONE]"</code> → <code>break</code> 结束</td></tr>
+    <tr><td><span class="tag cl">Claude</span></td><td>事件 <code>{"type":"message_stop"}</code></td><td>解析出 Done → 置 <code>endedByParser</code> 结束</td></tr>
+    <tr><td><span class="tag gm">Gemini</span></td><td>流<b>自然结束</b>（无哨兵）</td><td><code>readUtf8Line() == null</code> 即结束</td></tr>
+  </table>
+  <p class="note">
+    共用的 SSE 行循环只认 <code>data:</code> 行，跳过 <code>event:</code> 行（Anthropic/Gemini 的 event 信息全在 data JSON 里）；
+    每个事件单独 <code>try/catch</code>，单段解析失败不打断整条流。
+  </p>
+
+  <h2><span class="n">6</span>增量解析（delta → ChatStreamEvent）</h2>
+  <table>
+    <tr>
+      <th style="width:16%">服务商</th>
+      <th style="width:32%">取「正文」的路径</th>
+      <th style="width:32%">取「思考」的路径</th>
+      <th style="width:20%">失败信号</th>
+    </tr>
+    <tr>
+      <td><span class="tag oa">OpenAI</span></td>
+      <td><code>choices[0].delta.content</code></td>
+      <td><code>choices[0].delta.reasoning_content</code> <b>或</b> <code>.reasoning</code></td>
+      <td>—（非 2xx 时统一 Failed）</td>
+    </tr>
+    <tr>
+      <td><span class="tag cl">Claude</span></td>
+      <td><code>type=content_block_delta</code> 且 <code>delta.type=text_delta</code> → <code>delta.text</code></td>
+      <td>同事件 <code>delta.type=thinking_delta</code> → <code>delta.thinking</code></td>
+      <td><code>type=error</code> → <code>error.message</code></td>
+    </tr>
+    <tr>
+      <td><span class="tag gm">Gemini</span></td>
+      <td><code>candidates[0].content.parts[].text</code></td>
+      <td><code>parts[].thought</code>（字符串）；或 <code>thought:true</code> 时 <code>text</code> 本身是思考</td>
+      <td><code>promptFeedback.blockReason</code></td>
+    </tr>
+  </table>
+
+  <div class="grid3">
+    <div class="col">
+      <h3><span class="tag oa">OpenAI</span> 典型分片</h3>
+      <pre><code><span class="c">// 正文增量</span>
+{<span class="k">"choices"</span>:[{<span class="k">"delta"</span>:{<span class="k">"content"</span>:"你"}}]}
+→ TextDelta("你")
+
+<span class="c">// 思考增量</span>
+{<span class="k">"choices"</span>:[{<span class="k">"delta"</span>:{<span class="k">"reasoning_content"</span>:"让我想想"}}]}
+→ ThinkingDelta("让我想想")</code></pre>
+    </div>
+    <div class="col">
+      <h3><span class="tag cl">Claude</span> 事件驱动</h3>
+      <pre><code>{<span class="k">"type"</span>:<span class="s">"content_block_delta"</span>,
+ <span class="k">"delta"</span>:{<span class="k">"type"</span>:<span class="s">"text_delta"</span>,<span class="k">"text"</span>:"你"}}
+→ TextDelta("你")
+
+{<span class="k">"type"</span>:<span class="s">"content_block_delta"</span>,
+ <span class="k">"delta"</span>:{<span class="k">"type"</span>:<span class="s">"thinking_delta"</span>,<span class="k">"thinking"</span>:"…"}}
+→ ThinkingDelta("…")
+
+{<span class="k">"type"</span>:<span class="s">"message_stop"</span>}  → Done
+{<span class="k">"type"</span>:<span class="s">"error"</span>,<span class="k">"error"</span>:{<span class="k">"message"</span>:"…"}} → Failed</code></pre>
+    </div>
+    <div class="col">
+      <h3><span class="tag gm">Gemini</span> parts 数组</h3>
+      <pre><code>{<span class="k">"candidates"</span>:[{<span class="k">"content"</span>:{<span class="k">"parts"</span>:[{<span class="k">"text"</span>:"你"}]}}]}
+→ TextDelta("你")
+
+<span class="c">// thought 字符串：原生思考</span>
+{<span class="k">"parts"</span>:[{<span class="k">"thought"</span>:"让我想想"}]} → Thinking
+
+<span class="c">// thought:true：text 本身是思考 (2.5)</span>
+{<span class="k">"parts"</span>:[{<span class="k">"thought"</span>:true,<span class="k">"text"</span>:"…"}]} → Thinking
+
+{<span class="k">"promptFeedback"</span>:{<span class="k">"blockReason"</span>:"SAFETY"}} → Failed</code></pre>
+    </div>
+  </div>
+
+  <h2><span class="n">7</span>用量解析（→ 统一的 <code>TokenUsage</code>）</h2>
+  <table>
+    <tr>
+      <th style="width:16%">服务商</th>
+      <th style="width:30%">promptTokens（输入）</th>
+      <th style="width:30%">completionTokens（输出）</th>
+      <th style="width:24%">cachedTokens（缓存命中）</th>
+    </tr>
+    <tr>
+      <td><span class="tag oa">OpenAI</span></td>
+      <td><code>usage.prompt_tokens</code></td>
+      <td><code>usage.completion_tokens</code></td>
+      <td><code>usage.prompt_tokens_details.cached_tokens</code></td>
+    </tr>
+    <tr>
+      <td><span class="tag cl">Claude</span></td>
+      <td><code>usage.input_tokens</code></td>
+      <td><code>usage.output_tokens</code></td>
+      <td><code>cache_read_input_tokens + cache_creation_input_tokens</code></td>
+    </tr>
+    <tr>
+      <td><span class="tag gm">Gemini</span></td>
+      <td><code>usageMetadata.promptTokenCount</code></td>
+      <td><code>usageMetadata.candidatesTokenCount</code></td>
+      <td><code>usageMetadata.cachedContentTokenCount</code></td>
+    </tr>
+  </table>
+  <p class="note">
+    三家的 usage 字段名完全不一样，且出现位置不同：OpenAI 在最后一个带 <code>usage</code> 的 chunk（靠
+    <code>stream_options.include_usage</code> 触发）；Claude 只在 <code>message_delta</code> 事件里；Gemini 在
+    <code>usageMetadata</code> 字段。归一后统一塞进 <code>Done(usage)</code> 交给 UI。
+  </p>
+
+  <h2><span class="n">8</span>附：远端模型目录（「自动获取模型」）</h2>
+  <table>
+    <tr><th style="width:16%">服务商</th><th style="width:34%">URL</th><th style="width:26%">鉴权头</th><th style="width:24%">取 id / 显示名</th></tr>
+    <tr><td><span class="tag oa">OpenAI</span></td><td><code>GET {baseUrl}/models</code></td><td><code>Authorization: Bearer</code></td><td><code>data[].id</code>（名=id）</td></tr>
+    <tr><td><span class="tag cl">Claude</span></td><td><code>GET {baseUrl}/models</code></td><td><code>x-api-key + anthropic-version</code></td><td><code>data[].id</code> / <code>data[].display_name</code></td></tr>
+    <tr><td><span class="tag gm">Gemini</span></td><td><code>GET {baseUrl}{path}?pageSize=100</code>（path 默认 <code>/models</code>）</td><td><code>x-goog-api-key</code></td><td><code>models[].name</code>（取末段）/ <code>displayName</code>，且只留 <code>supportedGenerationMethods</code> 含 <code>generateContent</code> 的</td></tr>
+  </table>
+
+  <p class="sub" style="margin-top:18px">
+    PS：三种差异全部收口在 <code>core:network</code> 这两个实现文件里（<code>buildRequest / openAiBody / claudeBody /
+    geminiBody / parseDelta / parseUsage</code>），对上游只暴露统一的 <code>ChatStreamRepository.stream()</code> 与
+    <code>RemoteModelRepository.listModels()</code>；将来加第 4 种厂商只需在这加一个 <code>ProviderType</code> 分支，UI 与管线零改动。
+  </p>
+</div>
+</body>
+</html>

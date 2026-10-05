@@ -1,0 +1,8 @@
+<resources>
+    <!-- 启动屏暗色（跟随系统深色模式）：纯黑背景 + 纯白标题 + 50% 白副标；倒影换白色渐变 -->
+    <color name="splash_bg_solid">#000000</color>
+    <color name="splash_wordmark_title">#FFFFFF</color>
+    <color name="splash_wordmark_subtitle">#80FFFFFF</color>
+    <color name="splash_reflect_top">#4DFFFFFF</color>
+    <color name="splash_reflect_bottom">#00FFFFFF</color>
+</resources>

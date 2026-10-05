@@ -1,0 +1,60 @@
+package com.mine.minechat.feature.chat.di
+
+import com.mine.minechat.feature.chat.ChatDisplayScripts
+import com.mine.minechat.feature.chat.ChatDrawerViewModel
+import com.mine.minechat.feature.chat.ChatGenerationHost
+import com.mine.minechat.feature.chat.ChatPromptAssembler
+import com.mine.minechat.feature.chat.ChatSessionNavigator
+import com.mine.minechat.feature.chat.ChatViewModel
+import com.mine.minechat.feature.chat.notify.AppForegroundTracker
+import com.mine.minechat.feature.chat.viewstate.ChatViewStateStore
+import org.koin.core.module.dsl.viewModel
+import org.koin.core.module.dsl.viewModelOf
+import org.koin.dsl.module
+
+val chatModule = module {
+    // ST 组装管线接线面（PresetRepository/WorldBookRepository/RegexRepository/SettingsRepository/ModelRepository → PromptBuilder；
+    // SettingsRepository 供 {{user}}/{{persona}} 宏接线读用户档案，ModelRepository 供编辑落库烘焙解析 {{model}} 显示名）
+    single { ChatPromptAssembler(get(), get(), get(), get(), get()) }
+    // 显示端正则脚本流（方案 B 显示通道收集面：ChatSelection/Assistant/Preset/Regex 四路 Room Flow → 渲染端换肤）
+    single { ChatDisplayScripts(get(), get(), get(), get()) }
+    // 生成宿主（2026-09-25 进程级保活）：**生命周期随进程，不随页面进出**（先例 LogcatRecorder）——
+    // 生成跑在宿主自己的 scope 上，进 Home 真换页 / 切会话 / 退后台都不中断；ChatViewModel 退化为按
+    // nav entry 创建的门面，只转发（见 ChatGenerationHost / ChatViewModel 的 KDoc）。
+    // 显式装配（首帧减负，2026-09-21）：生成管线六依赖以 Kotlin lazy 传入——容器经 getKoin() 先行拿到
+    // （定义 scope 在本类构造后关闭，lazy 求值不得再走 scope 的 get()），首次生成/编辑才触发实例化，
+    // knowledge.db、嵌入/精排 OkHttp、工具组装、提示词管线全部移出冷启动首帧主线程。
+    // ⚠ 六件套**必须**继续 Lazy：宿主在首帧（VM 创建）就被求值，改非惰性 = 上述全部回到冷启动首帧。
+    single {
+        val koin = getKoin()
+        ChatGenerationHost(
+            application = get(),
+            foreground = get(),
+            viewState = get(),
+            selection = get(),
+            modelRepo = get(),
+            assistantRepo = get(),
+            sessionRepo = get(),
+            messageRepo = get(),
+            settingsRepo = get(),
+            providerRepo = lazy { koin.get() },
+            chatStreamRepo = lazy { koin.get() },
+            toolCatalog = lazy { koin.get() },
+            toolDispatcher = lazy { koin.get() },
+            toolDescriptionRepo = lazy { koin.get() },
+            promptAssembler = lazy { koin.get() },
+        )
+    }
+    // 前后台判定（Phase 2 生成通知）：随宿主在首帧求值创建（可能晚于 MainActivity.onStart ⇒
+    // 构造期用进程重要度补种初始值，见其 KDoc），之后全程由 Activity 生命周期回调纠正。
+    single { AppForegroundTracker(get()) }
+    // 视图状态落盘口（Phase 3 滚动位置）：`chat_view_state` SP 是**权威源本身**（非镜像，故叫 Store 不叫
+    // Mirror，同 feature/logcat 的 CrashReportStore 先例）⇒ 不做 core 侧权威、本模块自持。
+    // single 而非各自 new：宿主（消息列表位置）与 ChatDrawerViewModel（抽屉位置）**共用同一个实例**，
+    // 同一份 SP 句柄一处收口（构造期同步读，见 ChatViewStateStore KDoc）。
+    single { ChatViewStateStore(get()) }
+    // 深链回跳落点（Phase 2 通知点击 → minechat://chat/{sid}）：无状态、随取随用
+    single { ChatSessionNavigator(get(), get()) }
+    viewModel { ChatViewModel(get()) }
+    viewModelOf(::ChatDrawerViewModel)
+}
