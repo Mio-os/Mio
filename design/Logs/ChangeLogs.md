@@ -3,6 +3,15 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-07 · 显示正则 · 换肤逐 part 前缀缓存（流式 O(parts)/帧 → O(1)/帧；用户令「开始」，候选 ② 收口）
+
+- **改了什么**：装有显示脚本时的流式换肤从「每帧对整条消息全部 parts 全量重变换」收敛为「每帧只现算尾部 part」。① core:domain `DisplayRegexTransformer` 拆出公开逐 part 入口 `transformPart`（`transformParts` = 其循环，行为逐字节不变，既有 12 例锁定照跑）；② 新增 feature:chat `DisplayRegexPartCache`（进程级 LRU 256 + `transformPartsCached` 入口）：键 =（角色, 深度, 脚本表, 宏求值器实例, part）五要素——part/脚本为 data class 结构相等（含 **part 类型**，防「同内容异类型撞键」：Text 走 AI_OUTPUT、Thinking 恒 REASONING），求值器为实例恒等（身份稳定系其 KDoc 自述设计性质）；③ `MessageBubble` 非空路径改走缓存版。流式前缀 parts 命中上帧结果（同实例零现算）、尾部新键现算；滚回冷重组（DB 回读新实例、结构相等）照样命中。
+- **语义变化（立档）**：替换串带动态宏（`{{random}}` 类）的 part，宏结果在**首次变换时定格**（旧 = 流式每帧重掷、视觉闪烁；确定性宏不受影响）；用户画像 = 视觉替换不涉动态 ⇒ 零感知。方案 B 档案不回改，语义记录于缓存 KDoc + 性能文档 + 本条。
+- **配套对拍测试**（防换肤静默旧皮 = 屏上不可见成因）：`DisplayRegexPartCacheTest` 11 例——缓存路 ≡ transformParts 现算路（角色×深度×part 类型×脚本形态×求值器在环）、命中证明（同输入二调同结果实例，现算必为新 copy）、流式前缀恒等尾现算、滚回冷重组合命中、五要素失效、宏跨求值器不互串、空表短路、无变化恒等条目、LRU 逐出。教训一笔：ST 正则无 `g` 旗标 = 只换首处（首版期望值写错即被测试抓出——对拍测试立功）。
+- **影响什么逻辑**：仅渲染层换肤消费路径（feature:chat + 一个纯函数拆分）；提示词侧/落库原文零触碰（方案 B 库储原文不动）；无脚本用户路径零变化（空表短路先行）。
+- **验证**：`:core:domain:test :feature:chat:test` 全绿（含既有 DisplayRegexTransformerTest 12 例 + 新 11 例）。
+- **文档同任务**：FILETREE（MessageBubble 行改 + DisplayRegexPartCache.kt + 测试行新增）、性能文档（§5.4 换肤行 + 表后口径注——原 ⚠ 三行只剩 Markdown 全量重解析）、渲染文档 L447（下游成本清单里换肤标注记忆化）、本条。
+
 ## 2026-10-07 · Baseline Profile · 真机首采落地（Android 16）：29,408 行 HRF 入库并随包实证，基准数字因 USB 掉线如实挂账（用户令「顺便把 Baseline Profile 测试了，usb 已接入安卓16」）
 
 - **改了什么**：换真机（RMX3823 / Android 16 / API 36，旧 RMX1971=API 30 达不到采集门槛已拔走）后跑 `:app:generateReleaseBaselineProfile` **真机采集成功**（42 分钟，生成器旅程 = 冷启动首帧 + 消息列表上滑×2/下滑回尾坐标式 swipe）：① 产物 = HRF **29,408 行 3.25MB** 双文件（`baseline-prof.txt` + `startup-prof.txt` 同量，includeInStartupProfile=true 所致），经 `copyReleaseBaselineProfileIntoSrc` 落 **`app/src/release/generated/baselineProfiles/` 入库**；② 合并链实证（中间产物逐级核对）：3.73MB 合并 HRF（生成 + 手写种子并集）→ `expandArtProfileWildcards` 10.7MB → R8 映射重写 → **18.1KB 二进制 `assets/dexopt/baseline.prof` 实包含于 benchmarkRelease APK**（解包验证）；③ **StartupBenchmarks 三轮均被 USB 环境性掉线打断**（全量 ×2 + None-only 判别轮；~5 分钟处断 adb、采集 42 分钟却稳定、电池 36.2°C 无热降频、None/Require 同断 ⇒ 排除发热/编译模式/profile 因素，判为线材/ROM 夜间省电类环境问题；结果 XML 空白 failure + `device not found` 取证）——用户拍板今晚到此、数字如实挂账。

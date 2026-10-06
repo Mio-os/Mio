@@ -91,9 +91,11 @@ fun MessageBubble(
         // 空表零成本早退（2026-10-05 气泡侧短路，连 macroEval 包装分配都省——流式每帧只换尾气泡 parts，
         // 此路每帧命中；通道侧另有同款守卫，DisplayRegexTransformerTest 锁定「空脚本原实例直返」）
         if (displayScripts.isEmpty()) message.parts
-        else DisplayRegexTransformer.transformParts(
-            message.role, message.parts, depth, displayScripts,
-            macroEval = macroEvaluator?.let { ev -> { t -> ev.eval(t) } },
+        // 非空 → 逐 part 缓存版（2026-10-07）：前缀 parts 命中上帧结果、每帧只现算尾部
+        // （流式 O(parts)/帧 → O(1)/帧；滚回冷重组结构相等照样命中）；键完备性与宏定格语义见
+        // [DisplayRegexPartCache] KDoc，输出与 transformParts 逐字节等价（对拍测试锁定）
+        else transformPartsCached(
+            message.role, message.parts, depth, displayScripts, macroEvaluator,
         )
     }
     Column(

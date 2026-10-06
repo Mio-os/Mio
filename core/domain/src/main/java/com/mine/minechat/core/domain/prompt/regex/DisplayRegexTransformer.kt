@@ -63,13 +63,34 @@ object DisplayRegexTransformer {
         macroEval: ((String) -> String)? = null,
     ): List<ChatMessagePart> {
         if (scripts.isEmpty()) return parts
-        val textKind = if (role == ChatRole.User) RegexPlacement.USER_INPUT else RegexPlacement.AI_OUTPUT
-        return parts.map { part ->
-            when (part) {
-                is ChatMessagePart.Text -> withTransformed(part, part.content, textKind, depth, scripts, macroEval) { part.copy(content = it) }
-                is ChatMessagePart.Thinking -> withTransformed(part, part.content, RegexPlacement.REASONING, depth, scripts, macroEval) { part.copy(content = it) }
-                else -> part
-            }
+        return parts.map { part -> transformPart(role, part, depth, scripts, macroEval) }
+    }
+
+    /**
+     * [transformParts] 的逐 part 拆分（2026-10-07 拆出供消费侧逐 part 记忆化复用，见
+     * feature:chat DisplayRegexPartCache）：单个 part 的显示变换，语义与循环版逐字节一致——
+     * Text 按 [role] 路由、Thinking 恒 REASONING、其余类型原样返回；内容无变化 → 原 part 实例保留。
+     * 空脚本表 → 原 part 实例直返（与 [transformParts] 的整表守卫同款语义的单 part 形态）。
+     * 纯函数：本对象零共享可变状态（[RegexEngine] 自身无状态约束见其 KDoc），同输入恒同输出。
+     */
+    fun transformPart(
+        role: ChatRole,
+        part: ChatMessagePart,
+        depth: Int,
+        scripts: List<RegexScript>,
+        macroEval: ((String) -> String)? = null,
+    ): ChatMessagePart {
+        if (scripts.isEmpty()) return part
+        return when (part) {
+            is ChatMessagePart.Text -> withTransformed(
+                part, part.content,
+                if (role == ChatRole.User) RegexPlacement.USER_INPUT else RegexPlacement.AI_OUTPUT,
+                depth, scripts, macroEval,
+            ) { part.copy(content = it) }
+            is ChatMessagePart.Thinking -> withTransformed(
+                part, part.content, RegexPlacement.REASONING, depth, scripts, macroEval,
+            ) { part.copy(content = it) }
+            else -> part
         }
     }
 
