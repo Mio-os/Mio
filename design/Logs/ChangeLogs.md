@@ -3,6 +3,12 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-05 · 性能文档 · 第六次复核：修正「#2 分页未闭」过期快照（用户质询实锤——分页/压缩 09-27 均已落地，本文件当日漏同步）
+
+- **改了什么**：用户质询「分页和压缩我们明明做过了，为什么报告说没做」。核查实锤：**分页**（2026-09-27 压缩工程阶段 5：`ChainPager`/`SessionCache`/顶部预取/AT_DEPTH 回补收口，`ChainPagerTest` 11 例）与**压缩**（同工程阶段 2–4：助手级配置 + 压缩引擎 + 发送前自动钩子 + 手动「立即压缩」）均已在线，全局台账 #15 当日已同步——**唯一 stale 源 = `design/docs/性能/性能技术实现.md`**（第五次复核停在 2026-09-26，与落地相邻一日，当日未随改；上轮 rikkahub 对比报告引用了它，把过期结论带给用户）。修正四处：① 结论区第②条「时间线无分页、整树一次进内存」→「屏上驻留已分页（阶段 5），残余 = DB 仍整树读（仓储层窗口化 = 另立后续项）」，第①条顺带从「每 delta」对齐 #10 收口后的「每帧」口径；② §4.5「分页：没有」整节重写（已落地形态 + 仍整树部分的如实口径）；③ §11.3 债务表 #2 行 ⏸ → ✅ 已修 2026-09-27；④ 追加第六次复核注记（✅ 18 / 🚫 2 / 未闭 **0**，并登记误报动因）。
+- **影响什么逻辑**：零代码改动，纯文档对齐；性能债务账面从「未闭 1 条」归零。
+- **验证**：代码侧证据链逐项核对（`ChainPager.kt` / `SessionCache.kt` / `ChatCompressor` 挂线于 `ChatSendCoordinator` + `ChatGenerationHost` / ChangeLogs 2026-09-27 阶段 5 条目 / 全局台账 #15 ①②③ 已落地注记）；全仓扫描确认 stale 集中于本文件四处，待办清单与渲染文档无过期分页表述。
+
 ## 2026-10-05 · 全仓 · 代码级 rikka 提及清零：六处注释删源（用户明令，string 零命中）
 
 - **改了什么**：用户明令删除代码里全部 rikka/rikkahub 提及（string 与注释一律）。全仓扫描（排除 design 文档区 / 构建产物 / .git）命中 **6 文件 8 处、全为注释，string 零命中**：① 高亮消费链 2 处——`CodeHighlightColors.kt` / `CodeHighlightText.kt` KDoc 删「历史经 RikkaHub→MR 中转」句，保留「Atom One 官方配色 / 槽位分配与官方 class→色分组一致」定性（溯源仍指 `core/highlight/NOTICE.md` ②）；② renderengine vendored 树 4 处——`DelimiterParser.kt` / `SequentialParserUtil.kt` / `GitHubTableMarkerProvider.kt` / `MathParser.kt` 的 `[MineChat patch]` 标记行删「移植自 rikkahub/markdown@哈希」出处段（补丁标记与功能描述原样保留；三组补丁的出处哈希与 Apache 2.0 登记完整住 `core/renderengine/NOTICE.md`——信息零丢失，NOTICE 才是溯源权威源）。
