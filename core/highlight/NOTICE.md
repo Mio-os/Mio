@@ -84,7 +84,7 @@ highlight.js 11.11.1      BSD-3-Clause, © 2006 Ivan Sagalaev   ← 算法 / 语
 | 关注点 | 位置 | 说明 |
 |---|---|---|
 | 色板（15 槽位 × 明暗两套） | `core/designsystem/theme/CodeHighlightColors.kt` | 色值取自 **Atom One 官方配色**（零 rikka 依赖，2026-10-05 拍板定性，历史链路见 ②）；⚠ 唯一偏离：`fallback` 取主题 `onSurface` |
-| tokens → `AnnotatedString` | `feature/chat/.../richtext/CodeHighlightText.kt` | scope→`SpanStyle` 分层回退表（`title.function` 逐层回退到 `title`；槽位分配与 Atom One 官方 class→色分组一致，溯源见 ②）；**组合入口 = `rememberHighlightedAsync`（2026-10-05 异步化：Default 侧 tokenize，主线程零成本）** |
+| tokens → `AnnotatedString` | `feature/chat/.../richtext/CodeHighlightText.kt` | scope→`SpanStyle` 分层回退表（`title.function` 逐层回退到 `title`；槽位分配与 Atom One 官方 class→色分组一致，溯源见 ②）；**组合入口 = `rememberHighlightedAsync`（2026-10-05 异步化：Default 侧 tokenize，主线程零成本；2026-10-07 B 去抖——流式增长期至多每 250ms 刷一版 + 稳定 50ms 出终版，上限放宽 4096→8192）** |
 | 组合外 LRU 缓存 | `feature/chat/.../richtext/HighlightCache.kt` | LazyColumn 销毁离屏 composition，只靠 `remember` 滚回已读消息就是冷启动重算；读写整体加锁（线程安全），组合初值与 Default 侧补色共用 |
 
 **为什么渲染层不放在本模块或 `core:designsystem`**：本模块必须保持零 Compose；映射层依赖

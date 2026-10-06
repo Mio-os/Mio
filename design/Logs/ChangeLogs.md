@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-07 · 代码高亮 · B 去抖 + 上限 4096→8192（用户令「B + 8K 开始」；候选清单微调级两项一并收口）
+
+- **改了什么**：`rememberHighlightedAsync` 加 **B 去抖两档**——① 追踪档：距上次 tokenize ≥ 250ms（增长中）→ 立即刷一版（流式着色 ~4fps 粗粒度追踪）；② 静默档：否则 `delay(50ms)`，期间内容再变即被 `LaunchedEffect` 键变更取消（**只付一个 delay 的取消、零 tokenize**），内容稳定满 50ms 才跑终版。计时器 `lastTokenizeAt` = 无键 remember（跨 code 变更存活，0 = 首见即着色）。同任务把 `MaxHighlightChars` 4096 → **8192**（用户拍板）。改动全部在 `CodeHighlightText.kt`（消费侧，遵守 core:highlight 第 4 条归属——引擎/语言零触碰）。
+- **为什么这么改**：CPU tokenize 循环无挂起点、`LaunchedEffect` 取消只在跑完后生效 ⇒ 旧形态 = 流式每 delta **白付一次全量 tokenize**（4K 时 1~3ms/帧无感；8K 会放大到 2~6ms×60fps）。去抖恰把上限翻倍的增量成本吸收掉：**净效果 = 着色覆盖面 ×2 且流式期 Default CPU 比旧 4K 每帧更低**（每帧 → 至多每 250ms + 终版一次）。
+- **影响什么逻辑**：三层退化（空串/超长/未收录语言）与同步终值路径（缓存命中/滚回即色）不变；未命中流式的视觉从「着色滞后 1~2 帧」变为「增长期 ~4fps 追踪 + 停 50ms 出终版」（A 档更省形态改一个常数即可）；tokenize 途中被超越的旧计算照跑完但 state 键随内容换新 ⇒ 不回写当前屏。
+- **验证**：`:feature:chat:test` 全绿（回归门 HtmlPassthroughProbeTest 39 + LatexStreamingToleranceTest 5 + 本模块既有全量）；core:highlight 引擎/语言未动，19 例门无需跑。
+- **文档同任务**：FILETREE（CodeHighlightText 行）；性能文档（§5.4 高亮行 ⚠→治理 + L279 长度闸 8192 + 缓存说明段）；渲染文档（L365 前提注 + L417 高亮行）；core/highlight/NOTICE.md ⑤ 组合入口行；本条。
+
 ## 2026-10-07 · 显示正则 · 换肤逐 part 前缀缓存（流式 O(parts)/帧 → O(1)/帧；用户令「开始」，候选 ② 收口）
 
 - **改了什么**：装有显示脚本时的流式换肤从「每帧对整条消息全部 parts 全量重变换」收敛为「每帧只现算尾部 part」。① core:domain `DisplayRegexTransformer` 拆出公开逐 part 入口 `transformPart`（`transformParts` = 其循环，行为逐字节不变，既有 12 例锁定照跑）；② 新增 feature:chat `DisplayRegexPartCache`（进程级 LRU 256 + `transformPartsCached` 入口）：键 =（角色, 深度, 脚本表, 宏求值器实例, part）五要素——part/脚本为 data class 结构相等（含 **part 类型**，防「同内容异类型撞键」：Text 走 AI_OUTPUT、Thinking 恒 REASONING），求值器为实例恒等（身份稳定系其 KDoc 自述设计性质）；③ `MessageBubble` 非空路径改走缓存版。流式前缀 parts 命中上帧结果（同实例零现算）、尾部新键现算；滚回冷重组（DB 回读新实例、结构相等）照样命中。

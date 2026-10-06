@@ -3,6 +3,7 @@ package com.mine.minechat.feature.chat.message.parts.richtext
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.text.AnnotatedString
@@ -15,6 +16,7 @@ import com.mine.minechat.core.highlight.CodeHighlighter
 import com.mine.minechat.core.highlight.HighlightToken
 import com.mine.minechat.core.designsystem.theme.CodeHighlightColors
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
@@ -27,26 +29,39 @@ import kotlinx.coroutines.withContext
 private val codeHighlighter by lazy { CodeHighlighter() }
 
 /**
- * 着色长度上限（对齐 MR 的 `MAX_CODE_LENGTH`）：超长代码块直接退化为纯文本。
+ * 着色长度上限（对齐 MR 的 `MAX_CODE_LENGTH` 量级思路）：超长代码块直接退化为纯文本。
  *
- * 聊天场景的代码块几乎不会接近这个量级，命中即说明是「贴了一大段源码」而非值得逐帧着色的内容。
+ * 聊天场景的代码块几乎不会接近这个量级，命中即说明是「贴了一大段源码」而非值得着色的内容。
+ * 2026-10-05 定 4096（当时护主线程）；**2026-10-07 放宽到 8192**（用户拍板）——tokenize 已在
+ * [Dispatchers.Default] + 配套 B 去抖（见 [rememberHighlightedAsync]）把流式期每帧全量成本
+ * 压到「至多每 [PERIOD_MS] 一次」，上限翻倍的增量代价已被去抖吸收。
  * ⚠ 最坏情况 = 退化回**没有高亮的样子**（本功能上线前的行为），不是错误。
  */
-private const val MaxHighlightChars = 4096
+private const val MaxHighlightChars = 8192
+
+/** B 去抖·静默档（2026-10-07）：内容稳定满此时长才 tokenize 终版——增长期内每帧的重启只取消一个 delay，零 tokenize。 */
+private const val SETTLE_MS = 50L
+
+/** B 去抖·追踪档（2026-10-07）：增长期内至多每此时长刷一版着色（流式视觉 = 粗粒度逐段上色，不闪）。 */
+private const val PERIOD_MS = 250L
 
 /**
- * 代码 → 着色文本的**异步**组合入口（代码块语法着色的唯一入口；2026-10-05 主线程减负改造）。
+ * 代码 → 着色文本的**异步**组合入口（代码块语法着色的唯一入口；2026-10-05 主线程减负改造 +
+ * 2026-10-07 B 去抖）。tokenize 从组合期搬进 [Dispatchers.Default]——旧形态 = 每次重组在组合期
+ * 同步跑「分词 + 建 AnnotatedString」，流式大代码块每帧在主线程全量付账（性能文档 §5.4 ⚠ 行的最后一项）。
  *
- * tokenize 从组合期搬进 [Dispatchers.Default]——旧形态 = 每次重组在组合期同步跑「分词 + 建
- * AnnotatedString」，流式大代码块每帧在主线程全量付账（性能文档 §5.4 ⚠ 行的最后一项）。
- *
- * 三层退化不变：空串 → 空文本；超 [MaxHighlightChars] → 纯文本；未收录语言 → 引擎全
+ * 三层退化不变：空串 → 空文本；超 [MaxHighlightChars]（8192） → 纯文本；未收录语言 → 引擎全
  * [HighlightToken.Plain]（等价纯文本）。逐帧行为：
  *  - **同步终值（零闪烁）**：缓存命中 / 空串 / 超长 → [State.value] 初值即最终值（滚回已读 = 命中即返）；
- *  - **先上屏后着色**：缓存未命中 → 初值 = 新代码的纯文本占位（即时可见、不卡帧），Default 侧补色后
- *    替换。流式期着色滞后 1~2 帧：小代码块 tokenize 亚毫秒、视觉不可察；大代码块用「着色慢半拍」换
- *    「滚动/流式不掉帧」。tokenize 本身不可取消，但被 [MaxHighlightChars] 封顶 + `withContext`
- *    取消语义（取消在挂起点生效，旧计算结果不会写回）⇒ 流式连发键变更时旧计算最多白跑一帧量。
+ *  - **先上屏后着色**：缓存未命中 → 初值 = 新代码的纯文本占位（即时可见、不卡帧），Default 侧补色后替换。
+ *  - **B 去抖（2026-10-07）**：流式增长期内代码每变一次，`LaunchedEffect` 键变更重启一次——CPU
+ *    tokenize 循环无挂起点、取消只在跑完后生效，旧形态等于**每 delta 白付一次全量 tokenize**（4K 时
+ *    1~3ms/帧无感，8K 后 2~6ms×60fps 不可接受）。两档去抖：距上次 tokenize ≥ [PERIOD_MS]（增长中）
+ *    → 立即刷一版（着色以 ~4fps 粗粒度追踪流式，视觉仍是逐段上色）；否则 `delay([SETTLE_MS])`
+ *    ——若期间内容再变，本 effect 被键变更取消（**只付一个 delay 的取消、零 tokenize**），内容稳定
+ *    满 50ms 才跑终版。净效果：增长期 tokenize 次数从每帧 → 至多每 250ms 一次 + 终版一次。
+ *    tokenize 途中新 delta 到达时旧计算仍会跑完，但 `state` 键随内容换新（remember 键）⇒ 旧结果
+ *    不回写当前屏，仅白跑一次（去抖后此情形已罕见）。
  *
  * 结果经 [HighlightCache] 组合外缓存（读写整体加锁，线程安全）：流式落定的内容自动入缓存，
  * 滚回即命中。键含 [colors]（data class 结构相等）——主题/明暗切换自动失效重算。
@@ -61,13 +76,19 @@ internal fun rememberHighlightedAsync(
     val state = remember(code, language, colors) {
         mutableStateOf(HighlightCache.get(code, language, colors) ?: AnnotatedString(code))
     }
+    // 上次实际 tokenize 时刻（无键 remember——跨 code 变更存活的去抖计时器；离开组合自然重置，0 = 首见即着色）
+    val lastTokenizeAt = remember { mutableLongStateOf(0L) }
     LaunchedEffect(code, language, colors) {
         if (code.isEmpty() || code.length > MaxHighlightChars) return@LaunchedEffect
         HighlightCache.get(code, language, colors)?.let {
             state.value = it // 竞态补全：初值算完后同键已被他方入缓存（计算先落地）——直接采用
             return@LaunchedEffect
         }
+        // B 去抖两档（见函数 KDoc）：追踪档立即刷 / 静默档 delay 等稳定（增长期重启只取消 delay）
+        val sinceTokenizeMs = (System.nanoTime() - lastTokenizeAt.longValue) / 1_000_000
+        if (sinceTokenizeMs < PERIOD_MS) delay(SETTLE_MS)
         val built = withContext(Dispatchers.Default) { buildHighlightedString(code, language, colors) }
+        lastTokenizeAt.value = System.nanoTime()
         HighlightCache.put(code, language, colors, built)
         state.value = built
     }
