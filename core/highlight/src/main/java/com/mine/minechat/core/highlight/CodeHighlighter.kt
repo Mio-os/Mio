@@ -1,36 +1,26 @@
 package com.mine.minechat.core.highlight
 
 import com.mine.minechat.core.highlight.core.HighlightEngine
-import com.mine.minechat.core.highlight.languages.builtinLanguages
+import com.mine.minechat.core.highlight.languages.Languages
 
 /**
- * A pure Kotlin syntax highlighter.
+ * 语法高亮门面（本模块唯一公开入口）：整段代码 → token 序列。
  *
- * Grammars are ported from highlight.js 11.11.1 and run on [HighlightEngine], a port of its mode
- * stack parser. An unsupported language is returned unhighlighted.
- *
- * [MineChat patch] Split out of upstream MR's `Highlighter.kt`, which also carried the Compose
- * `CodeHighlightText` composable and a `LocalCodeHighlighter` composition local. MineChat keeps this
- * module free of Android and Compose, so only the engine half is vendored here; the rendering half
- * lives in the consumer (`feature:chat` richtext) against the theme palette in `core:designsystem`.
- *
- * [MineChat patch] Thread safety does **not** come from per-call state: a pass mutates the matcher state
- * held on the *compiled* mode tree (`ResumableMultiRegex.lastIndex` / `.regexIndex` are shared by every
- * run of that language), so concurrent passes would corrupt each other and degrade silently to plain
- * text. It is [HighlightEngine]'s `passLock` that serialises passes — go through [highlight] and never
- * reach into a run directly.
+ * - 空代码 → 空列表；未收录语言 → 单个 [HighlightToken.Plain]（等价纯文本渲染）。
+ * - 语言名容忍大小写与首尾空白，走别名表（`py` = `python`、`js` = `javascript`…）。
+ * - token 的 scope 词表沿用 highlight.js 习惯（`keyword` / `string` / `title.function`…），
+ *   scope → 颜色映射在消费方（feature:chat），本模块不碰颜色。
+ * - 引擎无共享可变状态（每次调用自建 Matcher），任意线程并发调用天然安全，无需锁。
  */
 class CodeHighlighter {
-    private val engine = HighlightEngine(builtinLanguages())
 
-    /** Highlights [code] as [language]; an unknown or unsupported language yields one [HighlightToken.Plain]. */
+    /** [code] 按语言 [language] 分词；未收录语言返回单个纯文本 token。 */
     fun highlight(code: String, language: String): List<HighlightToken> {
         if (code.isEmpty()) return emptyList()
-
-        return engine.highlight(code, language)
-            ?: listOf(HighlightToken.Plain(code))
+        val syntax = Languages.resolve(language) ?: return listOf(HighlightToken.Plain(code))
+        return HighlightEngine.tokenize(code, syntax, Languages::resolveForSub)
     }
 
-    /** Is [language] one of the registered grammars? Accepts an alias and ignores surrounding space. */
-    fun supports(language: String): Boolean = engine.supports(language)
+    /** [language]（本名或别名）是否已收录。 */
+    fun supports(language: String): Boolean = Languages.resolve(language) != null
 }

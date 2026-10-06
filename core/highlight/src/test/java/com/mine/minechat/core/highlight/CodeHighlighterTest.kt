@@ -51,7 +51,7 @@ class CodeHighlighterTest {
 
     @Test
     fun `支持的内建语言与别名`() {
-        // 五个内建语法的全部别名（见各语法文件 aliases）。
+        // 五个内建语法的全部别名（见各语言文件 syntax(…) 声明）。
         listOf(
             "python", "py", "gyp", "ipython",
             "xml", "html", "xhtml", "rss", "atom", "xjb", "xsd", "xsl", "plist", "wsf", "svg",
@@ -63,7 +63,7 @@ class CodeHighlighterTest {
 
     @Test
     fun `未收录的语言不支持`() {
-        // rust / css / graphql 等 25 个语法已按 MineChat 需要裁掉（见 NOTICE.md 行为基线）。
+        // rust / css / graphql 等语法未收录（见 NOTICE.md 行为基线）。
         listOf("rust", "css", "graphql", "handlebars", "java", "swift", "plaintext", "")
             .forEach { assertFalse(highlighter.supports(it), "不应支持 $it") }
     }
@@ -81,7 +81,7 @@ class CodeHighlighterTest {
 
     @Test
     fun `重复构造实例不因别名冲突而抛`() {
-        // 引擎构造时对别名做唯一性 require；五个语法的别名两两不重叠是本模块的隐含前提。
+        // 注册表对名字/别名做唯一性 require；五个语法的别名两两不重叠是本模块的隐含前提。
         repeat(3) { CodeHighlighter() }
     }
 
@@ -133,13 +133,13 @@ class CodeHighlighterTest {
     // ---- 并发（引擎是消费方的文件级单例：主线程 + 异步解析路径共用）------------------------------------
 
     @Test
-    fun `冷启动并发首次编译不崩且结果与串行一致`() {
-        // 参照：每个语言各自用独立引擎串行跑一遍。
+    fun `多线程共享同一实例结果与串行一致`() {
+        // 引擎无共享可变状态（每次调用自建 Matcher），此用例把这一性质锁进回归网——
+        // 将来若有人把可变状态塞回引擎或语法对象，这里立刻红。
         val serial = Samples.ALL.map { (language, code) ->
             CodeHighlighter().highlight(code, language)
         }
 
-        // 受试：一个全新引擎被多线程同时首次编译五个语法树——这是 compiledRoots 懒编译的真实竞态点。
         val shared = CodeHighlighter()
         val cases = Samples.ALL
         val pool = Executors.newFixedThreadPool(cases.size * 4)

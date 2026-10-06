@@ -14,8 +14,8 @@ import com.mine.minechat.core.designsystem.theme.CodeHighlightColors
  * 高亮引擎单例。
  *
  * 不走 Koin：同 [MarkdownMath] 的 `private val parser by lazy`——本项目对「解析器类引擎」的既有写法
- * （带注入依赖的服务才进 DI）。引擎自身按语言懒编译 mode 树并缓存，且已做跨线程互斥（见
- * `core/highlight` 的 passLock 补丁），主线程与异步路径共用安全。
+ * （带注入依赖的服务才进 DI）。引擎无共享可变状态（每次调用自建 Matcher），主线程与异步路径
+ * 并发共用天然安全。
  */
 private val codeHighlighter by lazy { CodeHighlighter() }
 

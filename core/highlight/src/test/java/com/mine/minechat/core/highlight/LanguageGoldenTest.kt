@@ -4,13 +4,14 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * 语法分词 golden：五个内建语法的 scope 归属基线（MR 侧只有 AS 模板空壳，零基线，此处补齐）。
+ * 语法分词 golden：五个内建语法的 scope 归属基线。
  *
- * 预期值是**人工核对过**的 highlight.js 语义（关键字/字符串/数字/注释/类型/属性各归其位），
- * 不是把实现输出原样抄一遍——所以它同时是正确性证据与回归网。
+ * 预期值是**人工核对过的**语义（关键字/字符串/数字/注释/类型/属性各归其位），不是把实现输出
+ * 原样抄一遍——所以它同时是正确性证据与回归网。token 数是结构基线：改规则顺序 / 增删规则
+ * 都会动它，须连同 scope 断言一起复核。
  *
- * ⚠ 维护：改动 `Samples.kt` 的样例句、或搬入新版内核后，先跑一次取证打印（见 NOTICE.md
- * 「回归门」一节的 dump 片段）人工复核新输出，再更新这里的预期；**不要**看着失败信息照抄。
+ * ⚠ 维护：改动 `Samples.kt` 的样例句、或调整任一语言文件的规则后，先临时打印实际分词
+ * 逐条人工复核，再更新这里的预期；**不要**看着失败信息照抄。
  */
 class LanguageGoldenTest {
 
@@ -48,22 +49,24 @@ class LanguageGoldenTest {
     fun `python 关键字字符串注释数字各归其位`() {
         val code = Samples.PYTHON
         assertRoundTrip("python", code)
-        assertEquals(28, highlighter.highlight(code, "python").size, "python token 数（结构基线）")
+        assertEquals(31, highlighter.highlight(code, "python").size, "python token 数（结构基线）")
 
         assertScope("python", "import", "keyword")
         assertScope("python", "def", "keyword")
         assertScope("python", "if", "keyword")
-        assertScope("python", "greet", "title.function")
-        // 形参表整体包在 params 里，类型标注 str 是内建。
-        assertScope("python", "name:", "params")
-        assertEquals(listOf("built_in", "built_in"), scopesOf("python", "str"))
         assertEquals(listOf("keyword", "keyword"), scopesOf("python", "return"))
-        // f-string 的插值切出 subst 段，两侧仍是 string。
-        assertScope("python", "f\"Hello,", "string")
+        assertScope("python", "greet", "title.function")
+        assertEquals(listOf("built_in", "built_in"), scopesOf("python", "str"))
+        assertScope("python", "len", "built_in")
+        // f-string：前缀+引号发 string，插值段 {name} 切出 subst，其余内文保持 string 色。
+        assertScope("python", "f\"", "string")
+        assertScope("python", "Hello,", "string")
         assertScope("python", "{name}", "subst")
+        assertScope("python", "!", "string")
         assertScope("python", "0", "number")
         assertScope("python", "# greet", "comment")
         assertScope("python", "None", "literal")
+        assertScope("python", "->", "operator")
     }
 
     @Test
@@ -98,32 +101,35 @@ class LanguageGoldenTest {
     fun `kotlin 类名函数名与字符串模板各归其位`() {
         val code = Samples.KOTLIN
         assertRoundTrip("kotlin", code)
-        assertEquals(15, highlighter.highlight(code, "kotlin").size, "kotlin token 数（结构基线）")
+        assertEquals(19, highlighter.highlight(code, "kotlin").size, "kotlin token 数（结构基线）")
 
         assertScope("kotlin", "class", "keyword")
         assertScope("kotlin", "Greeter", "title.class")
         assertScope("kotlin", "val", "keyword")
         assertScope("kotlin", "fun", "keyword")
-        assertScope("kotlin", "greet", "title")
-        assertScope("kotlin", "()", "params")
-        assertScope("kotlin", "\"Hi,", "string")
-        assertScope("kotlin", "${'$'}name", "variable")
+        assertScope("kotlin", "greet", "title.function")
+        assertEquals(listOf("type", "type"), scopesOf("kotlin", "String"))
+        // 字符串模板：$name 切出 variable，其余内文保持 string 色。
+        assertScope("kotlin", "Hi,", "string")
+        assertScope("kotlin", "\$name", "variable")
     }
 
     @Test
     fun `javascript 箭头函数模板串属性访问各归其位`() {
         val code = Samples.JAVASCRIPT
         assertRoundTrip("javascript", code)
-        assertEquals(18, highlighter.highlight(code, "javascript").size, "javascript token 数（结构基线）")
+        assertEquals(20, highlighter.highlight(code, "javascript").size, "javascript token 数（结构基线）")
 
         assertEquals(listOf("keyword", "keyword"), scopesOf("javascript", "const"))
         assertScope("javascript", "greet", "title.function")
-        assertScope("javascript", "name", "params")
         assertScope("javascript", "return", "keyword")
-        assertScope("javascript", "`Hi,", "string")
-        assertScope("javascript", "${'$'}{name}", "subst")
+        // 模板串：反引号与内文发 string，插值段 ${…} 切出 subst。
+        assertEquals(listOf("string", "string"), scopesOf("javascript", "`"))
+        assertScope("javascript", "Hi,", "string")
+        assertScope("javascript", "\${name}", "subst")
         assertScope("javascript", "length", "property")
         assertScope("javascript", "0", "number")
+        assertScope("javascript", "=>", "operator")
     }
 
     // ---- 跨语言：注册表范围内都要能拼回原文 --------------------------------------------------------

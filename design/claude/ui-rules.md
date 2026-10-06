@@ -64,7 +64,7 @@
 | `XxxScreen.kt` 文件 | 200 行 | 长段 UI 拆进 `component/` |
 | 单个 .kt 文件（硬） | 300 行 | 必须拆文件 |
 
-> **例外**：vendored / 外来移植源码不受本表约束——名册（renderengine 上游树 / `core:highlight` 全模块 / designsystem MCU 色彩树）与条款详版**唯一权威源在 `design/claude/ops.md` §4**。⚠ 外来移植文件包名也可能是 `com.mine.minechat.*`（highlight / MCU 均如此），**别按包名认自研**，认 ops.md §4 名册。
+> **例外**：vendored / 外来移植源码不受本表约束——名册（renderengine 上游树 / designsystem MCU 色彩树）与条款详版**唯一权威源在 `design/claude/ops.md` §4**。⚠ 外来移植文件包名也可能是 `com.mine.minechat.*`（MCU 即如此），**别按包名认自研**，认 ops.md §4 名册。（`core:highlight` 曾在名册内，2026-10-05 vendored 树退役后回归本表约束。）
 
 ### 3.4 页面骨架（每个页面照此写）
 

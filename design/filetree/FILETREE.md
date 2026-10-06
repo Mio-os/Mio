@@ -979,14 +979,13 @@ MineChat/  (D:\Mine\MineChat)
 │   │   └── src/main/java/
 │   │       ├── com/mine/minechat/core/renderengine/latex/LatexEngine.kt · 公式适配层（自研）：latexConfig + LatexFormula 块级原语（LRU BlockLatexBitmapCache 8MB，命中同步直绘；未命中 BlockPlaceholder 占位异步回填）+ 测量通道 LocalLatexMeasurer/LatexInlineMeasurer；feature 层禁止 import com.hrm.*；内核 internal（见 NOTICE.md）
 │   │       └── org/intellij/markdown/ · vendored 上游源码树（96 .kt + 3 .flex 词法模板；vendored 不逐一列举——顶层 IElementType/MarkdownElementType(s)/MarkdownTokenTypes/MarkdownParsingException/ExperimentalApi + ast/ flavours/（commonmark·gfm·space）html/ lexer/ parser/ 五目录，改动清单见 NOTICE.md）
-│   ├── highlight/                  · 代码语法高亮（纯 Kotlin JVM 零依赖；包名统一，不留上游原包名例外；vendored 移植件，溯源·AGPL·rebase → NOTICE.md；配色/渲染禁止回填本模块（归 designsystem/feature:chat）；内建 5 语法，⚠ 注册表顺序承重：javascript 必须排 xml 前；唯一逻辑改动 = HighlightEngine passLock；回归门 = :core:highlight:test）
+│   ├── highlight/                  · 代码语法高亮（**自研轻量词法扫描器**，纯 Kotlin JVM 零依赖；2026-10-05 退役 vendored 树后全模块回归 300 行硬限；配色/渲染禁止回填本模块（归 designsystem/feature:chat）；5 门语言，加语言=加文件+注册一行；历史链路与退役登记 → NOTICE.md ②；回归门 = :core:highlight:test）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（纯 JVM 模板照 core:domain：kotlin.jvm + java-library，JVM 17，JUnit5）
-│   │   ├── LICENSE                 · BSD-3-Clause 全文（highlight.js 上游原件，© 2006 Ivan Sagalaev）
-│   │   ├── NOTICE.md               · vendor 溯源档案：完整移植链与 AGPL 途经登记/vendor 范围（1 文件带 patch，余无逻辑改动；⚠ 已无文件与上游逐字节一致——包名改写触及每文件 package/import 行）/改动清单（行内 [MineChat patch] 标记；包名统一条刻意不打标记）/行为基线（未收录子语言退化）/rebase 流程（⚠ 第 1 步重放包名改写，否则 diff 全是噪音）
-│   │   ├── CLAUDE.md               · 模块铁律（子目录记忆文件，进入本目录自动加载：**包名一律 com.mine.minechat.core.highlight，不留上游原包名例外**（用户拍板，例外=技术债；⚠ 故不照 renderengine 双轨）/纯 Kotlin JVM 零 Android·Compose·Koin/加语言=加文件+注册（顺序承重）/配色与渲染禁止回填本模块/不受行数规范/一律经 highlight() 入口走 passLock，禁止并发直取 Run/测试闸/rebase 第 1 步重放包名改写）
+│   │   ├── NOTICE.md               · 模块档案：现行架构速览（公开 API / 规则模型 / 无状态引擎 / 注册表与规模）+ vendored 时代与退役历史登记（移植链 · AGPL 途经 · 退役决策与许可实况）+ 行为基线（已知退化：JS 正则字面量、`<style>` 内文等）+ 测试基线（方法与结构锁）+ 消费方表（色板/映射/缓存，均在模块外）
+│   │   ├── CLAUDE.md               · 模块铁律（子目录记忆文件，进入本目录自动加载：包名一律 com.mine.minechat.core.highlight/纯 Kotlin JVM 零 Android·Compose·Koin/引擎不变式（无状态·无灾难回溯·规则顺序=优先级·拼回不变式）/加语言=加文件+注册一行（顺序无关，无自动检测）/配色与渲染禁止回填本模块/300 行硬限适用（无豁免）/退化是预期基线/回归门/唯一消费方 feature:chat 只走公开 API）
 │   │   └── src/
-│   │       ├── main/java/com/mine/minechat/core/highlight/ · 移植源码树（17 .kt；不逐一列举——顶层 HighlightToken.kt + CodeHighlighter.kt（接口 highlight/supports）+ core/ 8 件模式栈解析器（HighlightEngine 等）+ languages/（Languages.kt 注册表 + 五语法 + java/JavaShared.kt（⚠ Kotlin 语法编译期硬依赖）），改动清单见 NOTICE.md）
-│   │       └── test/java/com/mine/minechat/core/highlight/ · 回归门 19 例（JUnit5）：Samples.kt（5 语言语料）+ LanguageGoldenTest.kt（6 例：逐语言 scope 断言 + roundtrip + token 计数结构锁）+ CodeHighlighterTest.kt（13 例：空串/未知语言·plaintext 退化/别名覆盖/大小写·空白容错/别名唯一性/每语言逐前缀 roundtrip/截断词素/空白输入/冷启动并发编译一致/热并发 200 次稳定）
+│   │       ├── main/java/com/mine/minechat/core/highlight/ · 自研引擎树（10 .kt；不逐一列举——顶层 HighlightToken.kt（Plain/Styled 两型 token）+ CodeHighlighter.kt（公开门面：highlight/supports，未收录语言退纯文本）+ core/（Syntax.kt 规则模型+DSL + HighlightEngine.kt 无状态线性扫描器，每次调用自建 Matcher）+ languages/（Languages.kt 注册表（名字/别名解析 + 内部语法表）+ 五语言一文件：PythonLanguage/JavaScriptLanguage/KotlinLanguage/JsonLanguage/XmlLanguage，各带私有内部语法（f-string / 模板串内文），Xml 的 `<script>` 内文结构性交 javascript 子语言））
+│   │       └── test/java/com/mine/minechat/core/highlight/ · 回归门 19 例（JUnit5）：Samples.kt（5 语言语料）+ LanguageGoldenTest.kt（6 例：逐语言 scope 断言 + roundtrip + token 计数结构锁 python31/xml15/json18/kotlin19/js20）+ CodeHighlighterTest.kt（13 例：空串/未知语言·plaintext 退化/别名覆盖/大小写·空白容错/别名唯一性/每语言逐前缀 roundtrip/截断词素/空白输入/多线程共享实例与串行一致/热并发 200 次稳定）
 │   ├── repository/                 · 实现层（Android library · 依赖 domain/model/database/datastore/network）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（单测显式声明 kotlinx-coroutines-core——往返测试直接依赖 runBlocking，不靠 testImplementation 继承）
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）

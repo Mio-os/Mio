@@ -103,8 +103,9 @@ app/src/main/res/
 | 名册 | 路径 | 身份判据 |
 |---|---|---|
 | renderengine vendored | `core/renderengine/…/org/intellij/markdown/` | 保留上游原包名 |
-| highlight vendored | `core/highlight/`（全模块） | 包名已统一 `com.mine.minechat.core.highlight`，**包名≠自研判据** |
 | **MCU 色彩移植树** | `core/designsystem/src/main/java/com/mine/minechat/core/designsystem/theme/color/`（整树 43 文件） | 每文件头带 Google LLC / Apache 2.0 版权块 = Google material-color-utilities Kotlin 移植，包名已改 `com.mine.minechat.*`，其余保持上游原样 |
+
+> ✎ 曾有「highlight vendored（`core/highlight/` 全模块）」条目：2026-10-05 vendored 树整棵删除、替换为自研引擎（历史见 `core/highlight/NOTICE.md` ②），该模块回归 300 行硬限，名册条目同步摘除。
 
 ### 4.2 MCU 树条款（2026-09-27 拍板）
 
@@ -112,4 +113,4 @@ app/src/main/res/
 - 现超 300 行 5 件（全部合法，扫描器归 vendored 豁免桶）：ColorSpec2025(1882) / ColorSpec2021(1123) / ColorSpec2026(722) / HctSolver(530) / QuantizerWu(319)。
 - **改动纪律**：与 vendored 同款——原则上只读不改；确需改动在改动处带 `[MineChat patch]` 标记（CLAUDE.md §3 同款约定），拉新版本时靠标记回收本地差异。
 - **边界**：豁免只针对**行数门**；架构铁律照旧（该树属 `core:designsystem`，依赖方向、禁反向依赖等一切照 CLAUDE.md §3 执行）。
-- ⚠ 判据教训：MCU 与 highlight 的移植文件**包名都是 `com.mine.minechat.*`**，「按包名认自研」会误伤——认豁免看**本节名册 + 文件头版权块**，不看包名。
+- ⚠ 判据教训：MCU 移植文件的**包名也是 `com.mine.minechat.*`**，「按包名认自研」会误伤——认豁免看**本节名册 + 文件头版权块**，不看包名。

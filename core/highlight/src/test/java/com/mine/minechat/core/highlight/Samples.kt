@@ -38,7 +38,7 @@ internal object Samples {
         };
     """.trimIndent()
 
-    /** 语言名 → 样例句。键必须与 [com.mine.minechat.core.highlight.languages.builtinLanguages] 注册的别名一致。 */
+    /** 语言名 → 样例句。键必须与 `languages/Languages.kt` 注册表登记的名字/别名一致。 */
     val ALL: List<Pair<String, String>> = listOf(
         "python" to PYTHON,
         "xml" to XML,

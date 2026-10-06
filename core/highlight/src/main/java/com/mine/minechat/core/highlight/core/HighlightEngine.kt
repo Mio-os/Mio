@@ -1,458 +1,117 @@
 package com.mine.minechat.core.highlight.core
 
 import com.mine.minechat.core.highlight.HighlightToken
+import java.util.regex.Matcher
 
 /**
- * Rethrow grammar failures instead of degrading to plain text.
+ * 无状态线性扫描器：一门语法一张有序规则表，从左到右逐位置锚定试规则——
+ * 命中即发射 token 并跳过命中段；全不命中则该字符并入纯文本段（相邻合并成一个 token）。
  *
- * Mirrors `hljs.debugMode()`; tests turn it on so a broken grammar surfaces as an error rather than
- * as a silently unhighlighted fixture.
- */
-internal var highlightDebugMode: Boolean = false
-
-/**
- * The mode-stack highlighter, ported from `_highlight()` in `highlight.js` 11.11.1.
+ * 线程安全靠**构造**而非锁：每次调用自建 [Matcher]（[java.util.regex.Pattern] 本身线程
+ * 安全且只读），不存在任何跨调用共享的可变状态——旧引擎 `passLock` 防的那类
+ * 「共享匹配器状态被并发踩踏」竞态在这里结构性不存在。
  *
- * A language is compiled once into a tree of [Mode]s. Highlighting then walks the source with the
- * terminator matcher of the mode currently on top of the stack: text between matches is buffered
- * and later run through the mode's keywords (or a sub-language), `begin` matches push a new mode,
- * and `end` matches pop back out.
+ * 流式友好是自然性质：任意前缀都是合法输入——未闭合的字符串 / 注释 / 标签匹配不到
+ * 终结符，就整体落回纯文本，下一帧闭合后自然着色，不需要任何特判。
  */
-internal class HighlightEngine(languages: List<Language>) {
+internal object HighlightEngine {
 
-    private val languagesByAlias: Map<String, Language> = buildMap {
-        languages.forEach { language ->
-            language.aliases.forEach { alias ->
-                require(put(alias.lowercase(), language) == null) {
-                    "Duplicate language alias: $alias"
-                }
-            }
-        }
-    }
-
-    private val compiledRoots = HashMap<String, Mode>()
+    /** 子语言递归深度上限：防语法定义意外成环把栈打穿。 */
+    private const val MaxSubDepth = 3
 
     /**
-     * [MineChat patch] Serialises every highlighting pass over this engine.
-     *
-     * Upstream is single threaded JavaScript, and its parser keeps running state on objects that
-     * belong to the *compiled grammar* rather than to the pass: [ResumableMultiRegex.lastIndex] and
-     * [ResumableMultiRegex.regexIndex] are mutated on the matcher stored on each [Mode], and
-     * `ResumableMultiRegex.multiRegexes` is an unsynchronised lazily filled `HashMap`. Two passes over
-     * the same language therefore corrupt each other, and because a pass that throws degrades to
-     * plain text instead of failing, the symptom is *silently unhighlighted code* rather than an
-     * error. MR never hit this: its highlighter is only ever called from composition. MineChat shares
-     * one engine instance across the main thread and any asynchronous caller, so the whole pass runs
-     * under a lock.
-     *
-     * The lock is uncontended in the intended call pattern (one pass per code block per frame), so
-     * this costs nothing measurable; sub-language passes recurse inside the same critical section.
+     * [resolve] 把子语言名（内部名或注册名）翻译成 [Syntax]；查不到则该组退纯文本
+     * （永不抛——流式路径上任何输入都不允许炸）。
      */
-    private val passLock = Any()
+    internal fun tokenize(
+        code: String,
+        syntax: Syntax,
+        resolve: (String) -> Syntax?,
+    ): List<HighlightToken> = scan(code, syntax, fallbackScope = null, depth = 0, resolve = resolve)
 
-    fun supports(language: String): Boolean =
-        languagesByAlias.containsKey(language.trim().lowercase())
+    private fun scan(
+        code: String,
+        syntax: Syntax,
+        fallbackScope: String?,
+        depth: Int,
+        resolve: (String) -> Syntax?,
+    ): List<HighlightToken> {
+        if (code.isEmpty()) return emptyList()
+        if (depth > MaxSubDepth) return listOf(fallbackToken(code, fallbackScope))
 
-    /** Highlights [code], or returns `null` when [language] is not registered. */
-    fun highlight(code: String, language: String): List<HighlightToken>? {
-        val definition = languagesByAlias[language.trim().lowercase()] ?: return null
-        // [MineChat patch] see [passLock]: the pass runs exclusively, so the shared matcher state it
-        // mutates on the compiled modes cannot be observed half-updated by another thread.
-        return synchronized(passLock) {
-            Run(definition).highlight(code, ignoreIllegals = true, continuation = null).tokens
-        }
-    }
-
-    private fun compiledRootOf(language: Language): Mode = synchronized(compiledRoots) {
-        compiledRoots.getOrPut(language.name) { ModeCompiler(language).compile() }
-    }
-
-    /** A mode on the highlighting stack, replacing the prototype-linked objects used upstream. */
-    private class Frame(val mode: Mode, val parent: Frame?)
-
-    private class Result(
-        val tokens: List<HighlightToken>,
-        val relevance: Double,
-        val top: Frame,
-    )
-
-    private class IllegalLexemeException(message: String) : Exception(message)
-
-    /** One highlighting pass over one string; holds the mutable parser state. */
-    private inner class Run(private val language: Language) {
-        private val emitter = TokenEmitter()
-        private val keywordHits = HashMap<String, Int>()
-        private val continuations = HashMap<String, Frame>()
-
-        private lateinit var code: String
-        private lateinit var root: Mode
-        private lateinit var top: Frame
-
-        private var ignoreIllegals = true
-        private var modeBuffer = StringBuilder()
-        private var relevance = 0.0
-        private var index = 0
-        private var iterations = 0
-        private var resumeScanAtSamePosition = false
-        private var lastMatch: MultiMatch? = null
-
-        fun highlight(code: String, ignoreIllegals: Boolean, continuation: Frame?): Result {
-            this.code = code
-            this.ignoreIllegals = ignoreIllegals
-            root = compiledRootOf(language)
-            top = continuation ?: Frame(root, null)
-            processContinuations()
-
-            return try {
-                scan()
-                emitter.finalize()
-                Result(emitter.build(), relevance, top)
-            } catch (_: IllegalLexemeException) {
-                // Upstream reports illegal input as a zero relevance result rather than as a
-                // failure, even in debug mode: that is how auto detection rules a candidate out.
-                Result(plainTokens(code), 0.0, top)
-            } catch (error: RuntimeException) {
-                // Upstream runs in "safe mode" by default: a broken grammar degrades to plain text
-                // rather than taking the whole page down.
-                if (highlightDebugMode) throw error
-                Result(plainTokens(code), 0.0, top)
-            }
-        }
-
-        private fun plainTokens(code: String): List<HighlightToken> =
-            if (code.isEmpty()) emptyList() else listOf(HighlightToken.Plain(code))
-
-        private fun scan() {
-            top.mode.matcher!!.considerAll()
-
-            while (true) {
-                iterations++
-                val matcher = top.mode.matcher!!
-                if (resumeScanAtSamePosition) {
-                    resumeScanAtSamePosition = false
-                } else {
-                    matcher.considerAll()
-                }
-                matcher.lastIndex = index
-
-                val match = matcher.exec(code) ?: break
-                val beforeMatch = code.substring(index, match.index)
-                index = match.index + processLexeme(beforeMatch, match)
-            }
-            processLexeme(code.substring(index), match = null)
-        }
-
-        /** Re-opens the scopes of an inherited continuation stack. */
-        private fun processContinuations() {
-            val open = ArrayDeque<String>()
-            var current: Frame? = top
-            while (current != null && current.mode !== root) {
-                current.mode.scope?.let { open.addFirst(it) }
-                current = current.parent
-            }
-            open.forEach { emitter.startScope(it) }
-        }
-
-        // ---- buffer handling ------------------------------------------------------------------
-
-        private fun processBuffer() {
-            val mode = top.mode
-            if (mode.subLanguage != null || mode.subLanguageList != null) {
-                processSubLanguage()
-            } else {
-                processKeywords()
-            }
-            modeBuffer = StringBuilder()
-        }
-
-        private fun processKeywords() {
-            val keywords = top.mode.compiledKeywords
-            val buffer = modeBuffer.toString()
-            if (keywords == null) {
-                emitter.addText(buffer)
-                return
-            }
-
-            val matcher = top.mode.keywordPatternRe!!.matcher(buffer)
-            val pending = StringBuilder()
-            var lastIndex = 0
-
-            while (matcher.find()) {
-                pending.append(buffer, lastIndex, matcher.start())
-                val matched = matcher.group()
-                val word = if (language.caseInsensitive) matched.lowercase() else matched
-                val data = keywords[word]
-                if (data != null) {
-                    emitter.addText(pending.toString())
-                    pending.setLength(0)
-
-                    val hits = (keywordHits[word] ?: 0) + 1
-                    keywordHits[word] = hits
-                    if (hits <= MAX_KEYWORD_HITS) relevance += data.relevance
-
-                    if (data.scope.startsWith("_")) {
-                        // A leading underscore means "count for relevance only, do not colour".
-                        pending.append(matched)
-                    } else {
-                        emitKeyword(matched, aliasOf(data.scope))
+        val out = ArrayList<HighlightToken>(32)
+        val matchers = Array(syntax.rules.size) { i -> syntax.rules[i].pattern.matcher(code) }
+        var plainStart = -1
+        var i = 0
+        scan@ while (i < code.length) {
+            for (r in syntax.rules.indices) {
+                val m = matchers[r]
+                m.region(i, code.length)
+                // 透明边界：\b / lookbehind 要能看见区域外的真实前字符——否则扫描器落在
+                // 词中间时（如 "xreturn" 的 r），词边界会把后半误判成关键字。
+                m.useTransparentBounds(true)
+                if (m.lookingAt() && m.end() > i) {
+                    if (plainStart >= 0) {
+                        out.add(fallbackToken(code.substring(plainStart, i), fallbackScope))
+                        plainStart = -1
                     }
-                } else {
-                    pending.append(matched)
+                    emitMatch(m, syntax.rules[r], code, out, fallbackScope, depth, resolve)
+                    i = m.end()
+                    continue@scan
                 }
-                lastIndex = matcher.end()
             }
-            pending.append(buffer, lastIndex, buffer.length)
-            emitter.addText(pending.toString())
+            // 本位置无规则命中：并入纯文本段。
+            if (plainStart < 0) plainStart = i
+            i++
         }
+        if (plainStart >= 0) out.add(fallbackToken(code.substring(plainStart, code.length), fallbackScope))
+        return out
+    }
 
-        private fun processSubLanguage() {
-            if (modeBuffer.isEmpty()) return
-            val buffer = modeBuffer.toString()
-            val name = top.mode.subLanguage
+    private fun emitMatch(
+        m: Matcher,
+        rule: SyntaxRule,
+        code: String,
+        out: MutableList<HighlightToken>,
+        fallbackScope: String?,
+        depth: Int,
+        resolve: (String) -> Syntax?,
+    ) {
+        when (val emission = rule.emission) {
+            is Emission.Single -> out.add(HighlightToken.Styled(m.group(), emission.scope))
 
-            val result: Result
-            if (name != null) {
-                val definition = languagesByAlias[name.lowercase()]
-                if (definition == null) {
-                    emitter.addText(buffer)
-                    return
+            is Emission.Groups -> {
+                // 「拼回原文」不变式由构造保证：组间/组尾未覆盖的缝一律兜底发射，
+                // 零宽、未参与、非单调（防御 lookaround 捕获组）的组直接跳过。
+                var covered = m.start()
+                for (g in 1..m.groupCount()) {
+                    val gs = m.start(g)
+                    val ge = m.end(g)
+                    if (gs == -1 || gs >= ge || gs < covered) continue
+                    if (gs > covered) out.add(fallbackToken(code.substring(covered, gs), fallbackScope))
+                    val text = code.substring(gs, ge)
+                    when (val spec = emission.groupSpecs.getOrNull(g - 1)) {
+                        is GroupSpec.Scoped -> out.add(HighlightToken.Styled(text, spec.scope))
+
+                        is GroupSpec.Sub -> {
+                            val subSyntax = resolve(spec.language)
+                            if (subSyntax == null) {
+                                out.add(fallbackToken(text, fallbackScope))
+                            } else {
+                                out.addAll(scan(text, subSyntax, spec.fallbackScope, depth + 1, resolve))
+                            }
+                        }
+
+                        null -> out.add(fallbackToken(text, fallbackScope))
+                    }
+                    covered = ge
                 }
-                result = Run(definition).highlight(
-                    code = buffer,
-                    ignoreIllegals = true,
-                    continuation = continuations[name],
-                )
-                continuations[name] = result.top
-            } else {
-                // A list of candidates carries no continuation upstream either: every chunk is
-                // detected on its own.
-                result = highlightAuto(buffer, top.mode.subLanguageList!!)
+                if (covered < m.end()) out.add(fallbackToken(code.substring(covered, m.end()), fallbackScope))
             }
-
-            // Zeroing the relevance of the containing mode is how a grammar opts out of counting
-            // the embedded language towards its own score.
-            if ((top.mode.relevance ?: 0.0) > 0) relevance += result.relevance
-            emitter.addSublanguage(result.tokens)
-        }
-
-        /**
-         * Highlights [code] with the best scoring language of [subset], mirroring `highlightAuto()`.
-         *
-         * Upstream puts a plain text result in front of the candidates and sorts them stably by
-         * relevance, so a tie — the usual case being that nothing scored at all — is won by plain
-         * text. Illegal input scores zero and can therefore never win.
-         */
-        private fun highlightAuto(code: String, subset: List<String>): Result {
-            val best = subset
-                .mapNotNull { languagesByAlias[it.lowercase()] }
-                .map { Run(it).highlight(code, ignoreIllegals = false, continuation = null) }
-                .maxByOrNull { it.relevance }
-
-            return if (best != null && best.relevance > 0.0) {
-                best
-            } else {
-                Result(plainTokens(code), 0.0, top)
-            }
-        }
-
-        private fun emitKeyword(keyword: String, scope: String) {
-            if (keyword.isEmpty()) return
-            emitter.startScope(scope)
-            emitter.addText(keyword)
-            emitter.endScope()
-        }
-
-        private fun emitMultiClass(scope: CompiledScope, match: MultiMatch) {
-            for (group in 1..match.groupCount) {
-                if (group !in scope.emit) continue
-                val text = match[group].orEmpty()
-                val name = scope.positions[group]
-                if (name != null) {
-                    emitKeyword(text, aliasOf(name))
-                } else {
-                    modeBuffer = StringBuilder(text)
-                    processKeywords()
-                    modeBuffer = StringBuilder()
-                }
-            }
-        }
-
-        private fun aliasOf(scope: String): String = language.classNameAliases[scope] ?: scope
-
-        // ---- mode transitions -----------------------------------------------------------------
-
-        private fun startNewMode(mode: Mode, match: MultiMatch) {
-            mode.scope?.let { emitter.startScope(aliasOf(it)) }
-
-            mode.compiledBeginScope?.let { scope ->
-                if (scope.wrap != null) {
-                    emitKeyword(modeBuffer.toString(), aliasOf(scope.wrap))
-                } else {
-                    emitMultiClass(scope, match)
-                }
-                modeBuffer = StringBuilder()
-            }
-
-            top = Frame(mode, top)
-        }
-
-        /** Which mode, if any, is ended by this match? */
-        private fun endOfMode(frame: Frame, match: MatchData, matchPlusRemainder: String): Frame? {
-            var matched = startsWith(frame.mode.endRe, matchPlusRemainder)
-
-            if (matched) {
-                frame.mode.onEnd?.let { callback ->
-                    val response = CallbackResponse(frame.mode)
-                    callback(match, response)
-                    if (response.isMatchIgnored) matched = false
-                }
-                if (matched) {
-                    var ended = frame
-                    while (ended.mode.endsParent) ended = ended.parent ?: break
-                    return ended
-                }
-            }
-
-            // An ignored `on:end` can still be ended by a parent that shares the terminator.
-            if (frame.mode.endsWithParent) {
-                return frame.parent?.let { endOfMode(it, match, matchPlusRemainder) }
-            }
-            return null
-        }
-
-        private fun doIgnore(lexeme: String): Int {
-            return if (top.mode.matcher!!.regexIndex == 0) {
-                // Nothing else can match here, so step the cursor forward one character.
-                modeBuffer.append(lexeme.take(1))
-                1
-            } else {
-                // Additional rules remain untried at this very position.
-                resumeScanAtSamePosition = true
-                0
-            }
-        }
-
-        private fun doBeginMatch(match: MultiMatch): Int {
-            val lexeme = match.value
-            val newMode = match.rule!!
-
-            val response = CallbackResponse(newMode)
-            for (callback in listOfNotNull(newMode.beforeBegin, newMode.onBegin)) {
-                callback(match, response)
-                if (response.isMatchIgnored) return doIgnore(lexeme)
-            }
-
-            if (newMode.skip) {
-                modeBuffer.append(lexeme)
-            } else {
-                if (newMode.excludeBegin) modeBuffer.append(lexeme)
-                processBuffer()
-                if (!newMode.returnBegin && !newMode.excludeBegin) {
-                    modeBuffer = StringBuilder(lexeme)
-                }
-            }
-            startNewMode(newMode, match)
-            return if (newMode.returnBegin) 0 else lexeme.length
-        }
-
-        /** Returns `null` when the match did not actually end anything. */
-        private fun doEndMatch(match: MultiMatch): Int? {
-            val lexeme = match.value
-            val endMode = endOfMode(top, match, code.substring(match.index)) ?: return null
-
-            val origin = top.mode
-            val endScope = origin.compiledEndScope
-            when {
-                endScope?.wrap != null -> {
-                    processBuffer()
-                    emitKeyword(lexeme, aliasOf(endScope.wrap))
-                }
-
-                endScope != null -> {
-                    processBuffer()
-                    emitMultiClass(endScope, match)
-                }
-
-                origin.skip -> modeBuffer.append(lexeme)
-
-                else -> {
-                    if (!origin.returnEnd && !origin.excludeEnd) modeBuffer.append(lexeme)
-                    processBuffer()
-                    if (origin.excludeEnd) modeBuffer = StringBuilder(lexeme)
-                }
-            }
-
-            var current: Frame? = top
-            do {
-                val frame = current ?: break
-                if (frame.mode.scope != null) emitter.endScope()
-                if (!frame.mode.skip &&
-                    frame.mode.subLanguage == null &&
-                    frame.mode.subLanguageList == null
-                ) {
-                    relevance += frame.mode.relevance ?: 0.0
-                }
-                current = frame.parent
-            } while (current !== endMode.parent)
-            top = current ?: Frame(root, null)
-
-            endMode.mode.starts?.let { startNewMode(it, match) }
-            return if (origin.returnEnd) 0 else lexeme.length
-        }
-
-        /** Processes the text since the previous match plus the match itself. */
-        private fun processLexeme(textBeforeMatch: String, match: MultiMatch?): Int {
-            modeBuffer.append(textBeforeMatch)
-
-            if (match == null) {
-                processBuffer()
-                return 0
-            }
-
-            val lexeme = match.value
-            val previous = lastMatch
-
-            // A zero width match that we are stuck on: emit the skipped character and move on.
-            if (previous != null &&
-                previous.type == MatchType.BEGIN &&
-                match.type == MatchType.END &&
-                previous.index == match.index &&
-                lexeme.isEmpty()
-            ) {
-                modeBuffer.append(code, match.index, (match.index + 1).coerceAtMost(code.length))
-                return 1
-            }
-            lastMatch = match
-
-            when {
-                match.type == MatchType.BEGIN -> return doBeginMatch(match)
-
-                match.type == MatchType.ILLEGAL && !ignoreIllegals ->
-                    throw IllegalLexemeException(
-                        "Illegal lexeme \"$lexeme\" for mode \"${top.mode.scope ?: "<unnamed>"}\"",
-                    )
-
-                match.type == MatchType.END -> doEndMatch(match)?.let { return it }
-            }
-
-            // `illegal` matching `$` is a zero width match that is neither a begin nor an end.
-            if (match.type == MatchType.ILLEGAL && lexeme.isEmpty()) {
-                modeBuffer.append('\n')
-                return 1
-            }
-
-            // Last ditch guard: far more iterations than progress means something is very wrong.
-            check(iterations <= MAX_ITERATIONS || iterations <= match.index * 3) {
-                "potential infinite loop, way more iterations than matches"
-            }
-
-            modeBuffer.append(lexeme)
-            return lexeme.length
         }
     }
 
-    private companion object {
-        const val MAX_KEYWORD_HITS = 7
-        const val MAX_ITERATIONS = 100_000
-    }
+    private fun fallbackToken(text: String, fallbackScope: String?): HighlightToken =
+        if (fallbackScope == null) HighlightToken.Plain(text)
+        else HighlightToken.Styled(text, fallbackScope)
 }
