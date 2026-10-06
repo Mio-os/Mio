@@ -9,8 +9,9 @@ import androidx.compose.ui.graphics.Color
 /**
  * 代码语法高亮色板：highlight.js 的 scope → 颜色（15 槽位），明暗各一套。
  *
- * 色值照搬 MR 的 `ui/theme/CodeColor.kt`（`AtomOneDarkPalette` / `AtomOneLightPalette`，即 Atom One
- * 主题的原生配色），与 [ExtendColors] 同源同写法——本项目「主题级语义色板」的既定机制：
+ * 色值取自 **Atom One 主题官方配色**（明暗两套；历史取得路径曾经 RikkaHub→MR 的移植件中转——
+ * rikka 仅是搬运工、不是任何色值的作者，hex 值属事实数据不构成依赖，2026-10-05 拍板定性），与
+ * [ExtendColors] 同源同写法——本项目「主题级语义色板」的既定机制：
  * data class 持色 + 明暗两个顶层工厂函数 + [LocalCodeHighlightColors] + `MaterialTheme` 扩展读取。
  *
  * 与 [ExtendColors] 的分工：那个是 5 色相 × 10 档明度的通用语义色（聊天气泡、标签、JSON 树等

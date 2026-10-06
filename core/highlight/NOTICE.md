@@ -42,10 +42,12 @@ highlight.js 11.11.1      BSD-3-Clause, © 2006 Ivan Sagalaev   ← 算法 / 语
   两段 AGPL-3.0 分发（RikkaHub → MR）到达本项目。**退役后本模块不再分发任何该链代码**，
   `LICENSE`（BSD-3 全文）已随树删除。仍沿用的只有事实性约定（非创作性表达）：scope 词表
   （`keyword` / `string` / `title.function`…）与 5 门语言的选择。
-- ⚠ **rikka 血统的现存残留不在本模块**（用户未下令更换，如实登记、保持现状）：
-  `core/designsystem/theme/CodeHighlightColors.kt` 的 15 槽色板色值照搬 RikkaHub 的
-  Atom One Dark/Light 调色；`feature:chat` 的 `CodeHighlightText.kt` scope→SpanStyle 回退表
-  移植自其 `HighlightStyle.kt`。要做到消费链「彻底摆脱」需另行换掉这两处。
+- **Atom One 配色定性（2026-10-05 用户拍板）：消费链的色板与映射零 rikka 依赖**。
+  `core/designsystem/theme/CodeHighlightColors.kt` 的 15 槽色值与 `feature:chat` 的
+  `CodeHighlightText.kt` scope→槽位分配，**创作源头都是 Atom One 官方主题**（开源配色；
+  rikka 在历史链上仅是搬运中转，hex 值为事实数据、不受表达保护）。历史取得路径曾经
+  RikkaHub→MR 移植件之手，作为事实如实登记；字节级与现行官方 CSS 的对拍待网络可用时补做
+  （只影响个别色号注记，如 hljs 移植版与 Atom 原版的个别微差，不影响零依赖定性）。
 
 ## ③ 行为基线 / 已知退化（**预期基线，不是 bug**）
 

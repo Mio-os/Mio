@@ -83,11 +83,12 @@ private fun styleForScopeTier(type: String, colors: CodeHighlightColors): SpanSt
 }
 
 /**
- * scope → 样式表，逐条移植 MR `HighlightStyle.kt`。
+ * scope → 样式表（scope→槽位分配与 Atom One 官方主题的 class→色分组一致；历史上经 RikkaHub→MR
+ * 的 `HighlightStyle.kt` 移植为 Kotlin when 表——rikka 仅为搬运中转，见 `core/highlight/NOTICE.md` ②）。
  *
- * 配色沿用 Atom One 主题（上游同名样式表用的就是这套），所以若干 scope **刻意共用**一个色槽——
- * 这是上游的既定映射，不是遗漏：`title` 与 `function` 同为蓝、`section`/`name`/`property` 同为红，
- * 等等。因此 `className` 色槽实际由 `built_in` 消费，而 `title.class` 会回退到父级 `title`（蓝）。
+ * 所以若干 scope **刻意共用**一个色槽——这是官方主题的既定映射，不是遗漏：`title` 与 `function`
+ * 同为蓝、`section`/`name`/`property` 同为红，等等。因此 `className` 色槽实际由 `built_in` 消费，
+ * 而 `title.class` 会回退到父级 `title`（蓝）。
  */
 private fun styleForScope(scope: String, colors: CodeHighlightColors): SpanStyle? = when (scope) {
     "comment", "quote" -> SpanStyle(color = colors.comment, fontStyle = FontStyle.Italic)

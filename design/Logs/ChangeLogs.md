@@ -3,6 +3,12 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-05 · Highlight · 配色定性收口：色板与映射登记改为「Atom One 官方配色，零 rikka 依赖」（用户拍板）
+
+- **改了什么**：用户定性——从官方主题取色不构成对搬运者的依赖（hex 值 = 事实数据；rikka 在历史链上仅是中转、非任何色值的作者，任何一色都非其创作）。据此把四处登记口径从「照搬 RikkaHub/MR」统一改为「**Atom One 官方配色**；历史取得路径经 RikkaHub→MR 中转（事实如实保留，2026-10-05 拍板定性）」：`core/designsystem/theme/CodeHighlightColors.kt` KDoc、`core/highlight/NOTICE.md` ②（原「rikka 血统残留」段改写为「Atom One 配色定性：零 rikka 依赖」）、`feature/chat/.../richtext/CodeHighlightText.kt` 映射表 KDoc、FILETREE 对应行。零代码改动、色值一字未动（观感零变化）。
+- **影响什么逻辑**：无运行时影响，纯溯源登记口径变更。字节级与现行官方 Atom One CSS 的对拍因当前环境网络策略（GitHub/jsdelivr/unpkg/npmmirror/搜索通道全不可达）暂未执行，NOTICE 注记「待补」——对拍结论只影响个别色号注记（hljs 移植版与 Atom 原版存在 #E5C07B/#E6C07B 一类已知微差候选），不影响零依赖定性。
+- **验证**：全仓 rikka 提及清查——高亮消费链 KDoc 剩余提及均为新口径的「历史中转」事实句；其余 rikka 提及均在 renderengine（markdown 补丁溯源）与 workenv（proot 二进制溯源）的各自 NOTICE/档案，与本链无关。无代码变更，按政策同任务提交。
+
 ## 2026-10-05 · Highlight · 引擎换代：vendored highlight.js 移植树整棵退役，替换为自研轻量词法扫描器（用户拍板「彻底摆脱 rikka 依赖」）
 
 - **改了什么**：用户明令替换「用着不顺手」的 vendored 高亮引擎，要求更轻量、「一个接口、多个文件、加新语言时只需再多写一个文件」。① vendored 树整棵删除（`core/` 7 件模式栈解析器 + `languages/` 六语法件含 java/ 依赖件，15 文件 3265 行 + `LICENSE`），替换为自研 **10 文件 383 行**：`core/Syntax.kt`（规则模型 + DSL：有序规则表 = 锚定正则 + 发射方式〔整段单 scope / 按捕获组拆段 / 交子语言递归〕）+ `core/HighlightEngine.kt`（**无状态线性扫描器**：逐位置锚定试规则、命中发 token 跳段、全不命中并入纯文本段；每次调用自建 Matcher，零共享可变状态）+ `languages/` 一文件一语言（Python/JavaScript/Kotlin/Json/Xml，别名集与旧版逐一对齐）+ `Languages.kt` 注册表（名字/别名解析 + 内部语法表：f-string/模板串内文、xml `<script>` 结构性交 javascript）；② 公开 API **零变更**（`CodeHighlighter.highlight/supports` + `HighlightToken` Plain/Styled，未收录语言退纯文本）——消费方 feature:chat 零改动，scope 词表与 CodeHighlightText 映射表完全兼容；③ 旧引擎两大结构负担随之消灭：`passLock`（共享匹配器状态竞态→静默失色）与 relevance 自动检测/注册表顺序负载（生产从不使用，语言恒来自围栏串）；④ 测试重写：API 契约 13 例原样保留（别名/任意前缀 roundtrip/并发守卫），golden 6 例按新引擎语义**重立基线**（token 数结构锁 python 31 / xml 15 / json 18 / kotlin 19 / js 20；人工核对语义，非照抄实现输出）。
