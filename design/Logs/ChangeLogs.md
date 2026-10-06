@@ -3,6 +3,16 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-06 · 性能三件套 · 高亮异步化 + Baseline Profile 接线激活 + 正则空表气泡级短路（用户令「高亮的异步以及 Baseline Profile，还有那个正则」）
+
+- **改了什么**（三件一批）：
+  - **① 代码高亮 tokenize 移出主线程**：`CodeHighlightText.kt` 的同步入口 `highlightToAnnotatedString`（组合期全量分词）替换为 **`rememberHighlightedAsync`** 组合入口——键控 `remember` 初值同步查缓存（**命中/空串/超长 = 同步终值零闪烁**），未命中先上纯文本占位、`withContext(Dispatchers.Default)` 分词后补色（流式着色滞后 1~2 帧；`withContext` 取消语义保证键变更后旧结果不写回）；`MarkdownCodeBlock.kt` CodeBody 消费 `.value`。三层退化与 `HighlightCache`/`MaxHighlightChars=4096` 一字未动，`HighlightCache` KDoc 对齐（锁 = 防御性契约，现读写都在主线程）。
+  - **② Baseline Profile 模块从休眠到激活**：`settings.gradle.kts` include `:app:baselineprofile` + `app/build.gradle.kts` 应用 `androidx.baselineprofile` 消费插件 + 挂 `baselineProfile(project(...))` 依赖（产物自动并入 release 合并链，与手写种子取并集）；生成器旅程扩充（冷启动首帧之外 + 消息列表**上滑×2/下滑回尾**坐标式 swipe——覆盖 LazyColumn 组合/分页窗口/Markdown·代码块·图片热路径，不依赖 testTag；流式旅程需在线 provider 不可无头采集）；`MainActivity` 接 **`reportFullyDrawn`**（TTFD 信号：`LaunchedEffect(Unit)` + `withFrameNanos` 首内容帧后一次性上报）。**采集实测（RMX1971 / Android 11 / API 30 / 未 root）双重受阻**：装机被 ColorOS「USB 安装」闸拦（`Failure [-99]`，流式/推送两种安装方式均复现）+ 采集规则硬性要求 API 33+；用户拍板不折腾手机——**接线全通、种子 profile 继续随包**，有 13+ 设备后一条命令 `:app:generateReleaseBaselineProfile` 即出产物。
+  - **③ 流式正则空表早退核查 + 气泡级短路**：核查结论 = 通道侧守卫**早已存在**（`DisplayRegexTransformer` 首行 `if (scripts.isEmpty()) return parts`，2026-09-15 通道落地即有、原实例直返，`DisplayRegexTransformerTest` 锁定）——上轮性能报告把「已做」当「待做」属误报；本次补的是**气泡侧短路**（`MessageBubble.kt` remember 块内 `displayScripts.isEmpty()` 先判，连 `macroEval` 包装 lambda 分配都省——流式每帧只换尾气泡 parts，此路每帧命中）。
+- **影响什么逻辑**：① 主线程每帧少付「分词+建 AnnotatedString」全账（结构性减负，**单次工作量未减**、缓存仍只服务滚回）；流式大代码块从「卡帧但每帧有色」变「不卡帧、着色慢半拍」（小代码块亚毫秒不可察）。② 日常构建零产物增量（模块只参与配置）；release 合并链多一条生成产物入口（当前为空 = 与改前等价）。③ 空表路径每帧省一次函数调用 + 两个 lambda 分配；非空路径行为不变（方案 B 语义）。
+- **验证**：`:feature:chat:test` + `:app:assembleDebug` 全绿（含插件/依赖接线后的整包构建）；`:app:generateReleaseBaselineProfile` **构建段绿**（566 任务：release/baseline/nonMinifiedRelease 三变体 + 45MB 测试 APK 全部编出），装机段失败如上已记；设备未 root（`su` 不可达）与 `-99` 均为实测取证。
+- **文档同任务**：FILETREE 6 行（baselineprofile 区/生成器/MainActivity/MessageBubble/MarkdownCodeBlock/CodeHighlightText）；`core/highlight/NOTICE.md` ⑤ 消费方表（异步入口 + Atom One 定性漏改行补齐）；性能文档 8 处（§1.3 基准行、§3.3 无锁注、§5.4 高亮/换肤两行 + ⚠口径注 + 缓存段、§10 ⚠ baseline 采集行、#11 免修行）；渲染文档 2 处（§L365 前提注 + 富文本栈表高亮行）；构建注释 5 处任务路径修正（伞任务实际在 `:app` 上，不在生成模块上）。
+
 ## 2026-10-05 · 性能文档 · 第六次复核：修正「#2 分页未闭」过期快照（用户质询实锤——分页/压缩 09-27 均已落地，本文件当日漏同步）
 
 - **改了什么**：用户质询「分页和压缩我们明明做过了，为什么报告说没做」。核查实锤：**分页**（2026-09-27 压缩工程阶段 5：`ChainPager`/`SessionCache`/顶部预取/AT_DEPTH 回补收口，`ChainPagerTest` 11 例）与**压缩**（同工程阶段 2–4：助手级配置 + 压缩引擎 + 发送前自动钩子 + 手动「立即压缩」）均已在线，全局台账 #15 当日已同步——**唯一 stale 源 = `design/docs/性能/性能技术实现.md`**（第五次复核停在 2026-09-26，与落地相邻一日，当日未随改；上轮 rikkahub 对比报告引用了它，把过期结论带给用户）。修正四处：① 结论区第②条「时间线无分页、整树一次进内存」→「屏上驻留已分页（阶段 5），残余 = DB 仍整树读（仓储层窗口化 = 另立后续项）」，第①条顺带从「每 delta」对齐 #10 收口后的「每帧」口径；② §4.5「分页：没有」整节重写（已落地形态 + 仍整树部分的如实口径）；③ §11.3 债务表 #2 行 ⏸ → ✅ 已修 2026-09-27；④ 追加第六次复核注记（✅ 18 / 🚫 2 / 未闭 **0**，并登记误报动因）。

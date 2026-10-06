@@ -1,5 +1,10 @@
 package com.mine.minechat.feature.chat.message.parts.richtext
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -9,6 +14,8 @@ import androidx.compose.ui.text.withStyle
 import com.mine.minechat.core.highlight.CodeHighlighter
 import com.mine.minechat.core.highlight.HighlightToken
 import com.mine.minechat.core.designsystem.theme.CodeHighlightColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * 高亮引擎单例。
@@ -28,26 +35,43 @@ private val codeHighlighter by lazy { CodeHighlighter() }
 private const val MaxHighlightChars = 4096
 
 /**
- * 代码 → 着色后的 [AnnotatedString]（代码块语法着色的唯一入口）。
+ * 代码 → 着色文本的**异步**组合入口（代码块语法着色的唯一入口；2026-10-05 主线程减负改造）。
  *
- * 三层退化，任一层都保证「拿到能直接渲染的文本」：空串 → 空文本；超 [MaxHighlightChars] → 纯文本；
- * 未收录语言 → 引擎返回单个 [HighlightToken.Plain]，等价纯文本。
+ * tokenize 从组合期搬进 [Dispatchers.Default]——旧形态 = 每次重组在组合期同步跑「分词 + 建
+ * AnnotatedString」，流式大代码块每帧在主线程全量付账（性能文档 §5.4 ⚠ 行的最后一项）。
  *
- * 结果经 [HighlightCache] 组合外缓存：LazyColumn 会销毁离屏 item 的 composition，只靠 `remember`
- * 滚回已读消息就是冷启动重算（同 [MarkdownParseCache] 记的那个问题）。
+ * 三层退化不变：空串 → 空文本；超 [MaxHighlightChars] → 纯文本；未收录语言 → 引擎全
+ * [HighlightToken.Plain]（等价纯文本）。逐帧行为：
+ *  - **同步终值（零闪烁）**：缓存命中 / 空串 / 超长 → [State.value] 初值即最终值（滚回已读 = 命中即返）；
+ *  - **先上屏后着色**：缓存未命中 → 初值 = 新代码的纯文本占位（即时可见、不卡帧），Default 侧补色后
+ *    替换。流式期着色滞后 1~2 帧：小代码块 tokenize 亚毫秒、视觉不可察；大代码块用「着色慢半拍」换
+ *    「滚动/流式不掉帧」。tokenize 本身不可取消，但被 [MaxHighlightChars] 封顶 + `withContext`
+ *    取消语义（取消在挂起点生效，旧计算结果不会写回）⇒ 流式连发键变更时旧计算最多白跑一帧量。
+ *
+ * 结果经 [HighlightCache] 组合外缓存（读写整体加锁，线程安全）：流式落定的内容自动入缓存，
+ * 滚回即命中。键含 [colors]（data class 结构相等）——主题/明暗切换自动失效重算。
  */
-internal fun highlightToAnnotatedString(
+@Composable
+internal fun rememberHighlightedAsync(
     code: String,
     language: String,
     colors: CodeHighlightColors,
-): AnnotatedString {
-    if (code.isEmpty()) return AnnotatedString("")
-    if (code.length > MaxHighlightChars) return AnnotatedString(code)
-
-    return HighlightCache.get(code, language, colors)
-        ?: buildHighlightedString(code, language, colors).also {
-            HighlightCache.put(code, language, colors, it)
+): State<AnnotatedString> {
+    // 初值同步求：缓存命中 = 最终值；未命中 / 空串 / 超长 = 纯文本（后两者本身就是终值）
+    val state = remember(code, language, colors) {
+        mutableStateOf(HighlightCache.get(code, language, colors) ?: AnnotatedString(code))
+    }
+    LaunchedEffect(code, language, colors) {
+        if (code.isEmpty() || code.length > MaxHighlightChars) return@LaunchedEffect
+        HighlightCache.get(code, language, colors)?.let {
+            state.value = it // 竞态补全：初值算完后同键已被他方入缓存（计算先落地）——直接采用
+            return@LaunchedEffect
         }
+        val built = withContext(Dispatchers.Default) { buildHighlightedString(code, language, colors) }
+        HighlightCache.put(code, language, colors, built)
+        state.value = built
+    }
+    return state
 }
 
 private fun buildHighlightedString(

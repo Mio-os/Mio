@@ -8,8 +8,8 @@ import com.mine.minechat.core.designsystem.theme.CodeHighlightColors
  *
  * 背景：LazyColumn 按设计销毁离屏 item 的 composition，而着色结果此前只活在 `remember` 里——
  * 滚回已读消息 = 在 fling 帧内主线程重付「分词 + 建 AnnotatedString」全账单。本缓存把结果提离组合：
- * 键 =（代码, 语言, 色板），值 = [AnnotatedString]；冷组合路径与（将来的）异步路径都经
- * [highlightToAnnotatedString] 读写——流式落定的内容自动入缓存，滚回即命中。
+ * 键 =（代码, 语言, 色板），值 = [AnnotatedString]；组合初值与 Default 侧补色都经
+ * [rememberHighlightedAsync] 读写——流式落定的内容自动入缓存，滚回即命中。
  *
  * 键里带**整个色板**而非 `isDark`：色板的 `fallback` 槽取自当前主题的 `onSurface`，同为浅色的两个
  * 主题也可能取到不同前景色，只按明暗分槽会返回串色的结果。[CodeHighlightColors] 是 data class，

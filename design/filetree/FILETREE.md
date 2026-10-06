@@ -1,12 +1,12 @@
 MineChat/  (D:\Mine\MineChat)
 │
 ├── app/                            · ① 前端模块 (presentation)：UI + 交互 + 导航 + DI + 资源
-│   ├── baselineprofile/            · Baseline Profile 生成模块（休眠态：未 include 进 settings、不参与日常构建；真机生成时 settings 加 include(":app:baselineprofile") → 跑 generateReleaseBaselineProfile，产物自动并入 :app 的 art profile 合并链）
+│   ├── baselineprofile/            · Baseline Profile 生成模块（2026-10-05 激活：已 include 进 settings 并被 :app 以 baselineProfile 依赖 + 消费方插件接线，日常构建零产物、只参与配置；真机采集门槛 API 33+ 或 rooted 28+，跑 :app:generateReleaseBaselineProfile，产物自动并入 :app release 的 art profile 合并链）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（com.android.test + androidx.baselineprofile 插件；targetProjectPath=":app"、useConnectedDevices；Kotlin 走 AGP 9 内置支持）
 │   │   └── src/main/
 │   │       ├── AndroidManifest.xml · 空壳 <manifest/>
 │   │       └── java/com/mine/minechat/baselineprofile/
-│   │           ├── BaselineProfileGenerator.kt · 启动 profile 生成器（pressHome → 冷启动 MainActivity → 等首帧，includeInStartupProfile=true 兼作 dex 布局优化；关键旅程采集留 TODO）
+│   │           ├── BaselineProfileGenerator.kt · profile 生成器（旅程：冷启动到首帧 + 消息列表上滑×2/下滑回尾的坐标式 swipe——覆盖 LazyColumn 组合、驻留分页窗口生长、Markdown/代码块/图片渲染热路径，不依赖 testTag；includeInStartupProfile=true 兼作 dex 布局优化；流式旅程需在线 provider、不可无头采集）
 │   │           └── StartupBenchmarks.kt · 冷启动基准（StartupMode.COLD ×10，对比无 profile CompilationMode.None vs Partial(BaselineProfileMode.Require)）
 │   ├── build.gradle.kts            · [构建配置·不展开]（baseline 构建型：profileable + 不混淆不压缩 + debug 签名，仅供生成模块真机采集；packaging jniLibs useLegacyPackaging=true——core:workenv 伪装 lib*.so 安装期解压落盘才可 exec，条款 ops.md §1.5）
 │   └── src/main/                   · 主源集（代码 + 资源）
@@ -14,7 +14,7 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── baseline-prof.txt         · 随包 Baseline Profile（种子版，手写通配规则 HSP：应用壳/聊天首帧/启动数据链/设计系统/vendored markdown/jsoup 解析子集/koin+room+datastore；AGP expandArtProfileWildcards 按真实类展开、R8 依 mapping 重写，混淆无忧；真机生成产物与本文件取并集）
 │       ├── java/com/mine/minechat/    · 根包（包名 com.mine.minechat）
 │           ├── MineChatApp.kt         · Application 入口：attachBaseContext 最早装 CrashGuard → startKoin（必须先于 Coil 装配——按类型取共享 OkHttpClient）→ Coil setSafe（SvgDecoder + OkHttpNetworkFetcherFactory(共享客户端) + 两级缓存显式写出防漂移）+ 崩溃日志开关开=启动即录 + 首启异步附件垃圾回收（clearPending 清待发 + sweepOrphans 引用差集清扫）
-│           ├── MainActivity.kt        · 唯一 Activity（启动入口）：installSplashScreen() 静态启动屏交接 → 检出崩溃标记直接承载崩溃兜底调试页；否则收集 themeSettings 定明暗/主题/动态颜色（同步镜像快照，首帧即真主题零闪变）+ 挂导航；深链：handleDeepLink（校验 scheme/host）onCreate 于 setContent 前调一次 + onNewIntent 同路，deepLinkSessionId 一次性值传 AppNavHost（消费后置 null）
+│           ├── MainActivity.kt        · 唯一 Activity（启动入口）：installSplashScreen() 静态启动屏交接 → 检出崩溃标记直接承载崩溃兜底调试页；否则收集 themeSettings 定明暗/主题/动态颜色（同步镜像快照，首帧即真主题零闪变）+ 挂导航 + TTFD 信号 reportFullyDrawn（2026-10-05：LaunchedEffect(Unit)+withFrameNanos 首内容帧后一次性上报，供 macrobenchmark/Baseline Profile 消费）；深链：handleDeepLink（校验 scheme/host）onCreate 于 setContent 前调一次 + onNewIntent 同路，deepLinkSessionId 一次性值传 AppNavHost（消费后置 null）
 │           ├── di/                    · 装配层（Koin 依赖注入）
 │           │   └── AppModules.kt      · Koin module：single ChatSelection + BootstrapService + single<ToolCatalog>（本地工具 app 层汇合 moegirl/hanime/knowledge/workenv 四组，列表顺序即 UI 搜索分区排序，知识/工作环境分区按组 id 分流；两处 get() = 同一共享 OkHttpClient——core:tools 与 core:network 无编译期依赖按类型传客户端）+ includes（15 个 feature module + toolModule + knowledgeModule + workenvModule）
 │           ├── navigation/            · 导航图 + 转场（路由定义已下沉各 feature/navigation）
@@ -105,7 +105,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── LoadOlderChip.kt    · 「加载更早消息」浮条（internal）：TopCenter 胶囊（ContainedLoadingIndicator + chat_loading_older 文案 + surfaceVariant）叠列表顶·标题栏下，AnimatedVisibility 仅 loadingOlder 期间淡入；⚠ 走 overlay 不进 LazyColumn item——加 item 会平移全部下标，位置记忆（index+offset）与预取阈值都吃下标；尺寸私有集中文件顶；@Preview
 │   │       │   │   ├── MessageList.kt      · 消息列表：LazyColumn 时间线 + 单写者滚动接线（零直接滚动，只读记录 SavedScrollStore）；滚动副作用全住 MessageListScrollEffects（声明序即契约）；本文件留贴底锚线 bottomPaddingPx（三处共用）+ 钉底观察器 + FAB 回底；显示深度最新 = 0（≠ prompt 最新 = 1）；壳与 item DSL 分拆两文件；hasOlder/onLoadOlder 透传预取，不新增列表 item（下标 = 公共坐标系）
 │   │       │   │   ├── MessageListScrollEffects.kt · 全部滚动副作用（internal）：六效应声明序即执行序——①记录（受闸）②IME 补偿③Position 会话定位（收敛钉底，开闸）④Settle 落底⑤JumpToBottom 发送回底⑥更早页预取（首见下标 ≤6 上升沿；不发指令故排最后；hasOlder 假即失效）；⚠③先于④（中途恢复令 Settle 闸弃，记忆不被落底抹）；positioned 闸防记录首帧写 Bottom 冲种子位（闸 .filter 别 return）
-│   │       │   │   ├── MessageBubble.kt    · 消息气泡（user/assistant 角色区分）：显示正则临时换肤——remember 五键 → 渲染前经显示变换器 transformParts（宏钩 = DisplayMacroEvaluator），流式逐字仅本气泡重算；编辑/复制仍拿原 message；分组结果 remember(renderParts)；分组渲染块拆 MessagePartBlocks；渲染含 Summary → SummaryBlock（⚠ 防落 else 空气泡）+ 复制走 textContent()
+│   │       │   │   ├── MessageBubble.kt    · 消息气泡（user/assistant 角色区分）：显示正则临时换肤——remember 五键 → 空表零成本短路（2026-10-05，连宏钩包装分配都省，流式每帧命中此路）/非空经显示变换器 transformParts（宏钩 = DisplayMacroEvaluator），流式逐字仅本气泡重算；编辑/复制仍拿原 message；分组结果 remember(renderParts)；分组渲染块拆 MessagePartBlocks；渲染含 Summary → SummaryBlock（⚠ 防落 else 空气泡）+ 复制走 textContent()
 │   │       │   │   ├── MessageActions.kt   · 消息动作行（拆分自 MessageBubble：版本切换 + 复制/重试/更多；编辑对话框挂面板外，预填取原 parts——变换后文本回填库会二次变换）；版本切换块拆 MessageVersionSwitcher（单版本早退 = 零节点）；摘要行只留「复制」——切版/重生成/更多一律不挂：重生成会对摘要生成回复、编辑会变正文、删除会经 parent_id 级联掉折叠点后整段（唯一真丢数据处）；（换肤绝不产生/消灭 Summary part）
 │   │       │   │   ├── MessageMoreSheet.kt · 消息「更多」底部面板（编辑/删除）+ 编辑对话框（输入框 = CursorFollowTextField 公共多行框，3~8 行）
 │   │       │   │   ├── MessageDisplayConfig.kt · 消息渲染配置（渲染/展示开关（含 htmlEnabled=原生 HTML 白名单渲染，源自 PreferenceSettings.html）+ 用户/助手/模型身份，一次打包透传）
@@ -136,8 +136,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │           ├── MarkdownDetails.kt    · <details>+<summary> 折叠卡：detailsParts 拆解（首 summary = 标题 / open = 默认展开 / 余归折叠体）+ 折叠卡 Composable（箭头旋转 + rememberSaveable + animateContentSize，对齐 ThinkingBlock；折叠体可递归嵌套块），外观对齐代码块玻璃态，仅 htmlEnabled 进入、关则剥壳；标题行 DetailsHeaderRow 私件
 │   │       │   │           ├── MarkdownInline.kt     · 行内段渲染：DOM inline 节点 → 单条 AnnotatedString（粗斜体/删除线/行内代码/链接/数学占位）；htmlEnabled 白名单行内 HTML 带样式渲染、余剥壳；splitByImages 按顶层 img 切段（升块级 MarkdownImageBlock，appendInline 保 alt 兜底）；测量器优先取屏级共享 LocalLatexMeasurer（LRU 跨 item 存活），Preview 回落自建
 │   │       │   │           ├── HtmlStyle.kt          · HTML CSS 内联样式子集（纯数据 JVM 可测）：style 白名单七属性 + #hex 3/4/6/8 位（8 位重排为 AARRGGBB）与约 40 具名色（rgb()/hsl() 回落继承色）+ font-size 多单位换算 + WCAG 暗色校正（低对比硬编码色向白/黑小步混色保色相，带背景色则以自身背景计算）+ blockSpanStyle/styleTextAlign 块级入口 → SpanStyle
-│   │       │   │           ├── MarkdownCodeBlock.kt  · 代码块翻转卡片（双击整块沿 Y 轴翻转：正面 = 代码本体，背面 = 复制按钮区；正面无语言标签无角标复制钮）；正面 CodeBody 按语言走语法高亮（未注册语言/超长退纯文本）；布局 = 12sp/16sp 等宽 + 横滚不换行 + 玻璃外框
-│   │       │   │           ├── CodeHighlightText.kt  · 高亮渲染层：唯一入口 highlightToAnnotatedString（三退纯文本：空串 / 超长 / 未注册）+ token→AnnotatedString（Plain append、Styled withStyle）+ styleForScopeTier（scope 父回退、耗尽 fallback）+ styleForScope（scope→SpanStyle）→ 结果经 HighlightCache；引擎单例 = 文件级 by lazy
+│   │       │   │           ├── MarkdownCodeBlock.kt  · 代码块翻转卡片（双击整块沿 Y 轴翻转：正面 = 代码本体，背面 = 复制按钮区；正面无语言标签无角标复制钮）；正面 CodeBody 按语言走语法高亮（未注册语言/超长退纯文本；2026-10-05 异步化——rememberHighlightedAsync，主线程零 tokenize）；布局 = 12sp/16sp 等宽 + 横滚不换行 + 玻璃外框
+│   │       │   │           ├── CodeHighlightText.kt  · 高亮渲染层：唯一组合入口 rememberHighlightedAsync（2026-10-05 异步化：缓存命中/空串/超长 = 同步终值零闪烁，未命中先纯文本占位、Default 侧补色，三层退化不变）+ token→AnnotatedString（Plain append、Styled withStyle）+ styleForScopeTier（scope 父回退、耗尽 fallback）+ styleForScope（scope→SpanStyle）→ 结果经 HighlightCache（线程安全）；引擎单例 = 文件级 by lazy
 │   │       │   │           ├── HighlightCache.kt     · 高亮结果出组合 LRU 缓存（与 MarkdownParseCache 同形）：键 = (代码, 语言, 调色板)，值 = AnnotatedString，MAX_ENTRIES=32 access-order LinkedHashMap + 全方法 synchronized；⚠ 键含整张调色板而非 isDark——调色板 fallback 槽位取当前主题 onSurface，仅明暗分桶会串色；解决 LazyColumn 离屏回收后回滚主线程冷重算
 │   │       │   │           ├── MarkdownImageBlock.kt · 块级图片（外框同代码块 + Coil SubcomposeAsyncImage：loading = 160dp 定高 ShimmerBox 占位、failure = 居中 Composer_Image 图标——无占位则 painter 尺寸未知外框塌成扁条；整框点击 → ImagePreviewDialog 全屏预览）；Coil 图体为 ImageBlockAsyncImage 私件、框壳留本件
 │   │       │   │           ├── ImagePreviewDialog.kt  · 图片全屏预览对话框（纯黑全屏 Dialog 不占根：可缩放图 + 单击关闭 + 右上关闭钮 + 底部居中下载钮（图标 = Chat_TokenOut）；保存中转圈进度防连点；API 26–28 需先 WRITE_EXTERNAL_STORAGE；结果 Toast 提示）

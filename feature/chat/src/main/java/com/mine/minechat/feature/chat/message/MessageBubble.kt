@@ -88,7 +88,10 @@ fun MessageBubble(
     // 消息增删改变 depth → 重算一次（可接受，与 ST 全量重渲染同量级）；macroEvaluator 为
     // ChatScreen 持有的稳定实例（update 只刷上下文不换身份 → 不扰动全列，见 DisplayMacroEvaluator KDoc）
     val renderParts = remember(message.parts, message.role, displayScripts, depth, macroEvaluator) {
-        DisplayRegexTransformer.transformParts(
+        // 空表零成本早退（2026-10-05 气泡侧短路，连 macroEval 包装分配都省——流式每帧只换尾气泡 parts，
+        // 此路每帧命中；通道侧另有同款守卫，DisplayRegexTransformerTest 锁定「空脚本原实例直返」）
+        if (displayScripts.isEmpty()) message.parts
+        else DisplayRegexTransformer.transformParts(
             message.role, message.parts, depth, displayScripts,
             macroEval = macroEvaluator?.let { ev -> { t -> ev.eval(t) } },
         )

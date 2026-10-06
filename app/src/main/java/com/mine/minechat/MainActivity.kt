@@ -6,9 +6,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -69,6 +71,14 @@ class MainActivity : ComponentActivity() {
                 dynamicColor = themeSettings.dynamicColor,
                 customThemes = themeSettings.customThemes,
             ) {
+                // TTFD 信号（2026-10-05，Baseline Profile / macrobenchmark 消费）：首内容帧 = 聊天页骨架 +
+                // 恢复链 pop-in 开始（见 BootstrapService）。reportFullyDrawn 全程只报一次
+                // （LaunchedEffect(Unit) 保证）；withFrameNanos 等本帧提交完成后再报，避免「绘制未落屏就报」。
+                // 更深的「消息列表恢复完成」信号将来需要时从 feature:chat 拍板再接，当前口径如实 = 首帧。
+                LaunchedEffect(Unit) {
+                    withFrameNanos { }
+                    reportFullyDrawn()
+                }
                 if (showCrashFallback) {
                     CrashFallbackScreen(
                         onEnterApp = {

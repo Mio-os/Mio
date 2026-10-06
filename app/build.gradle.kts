@@ -2,6 +2,9 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+    // Baseline Profile 消费方插件（2026-10-05 激活）：注册 baselineProfile 依赖配置 + 把生成模块
+    // 产物并进 release 的 art profile 合并链（与 src/main/baseline-prof.txt 种子取并集）
+    alias(libs.plugins.baselineprofile)
 }
 
 import java.util.Properties
@@ -137,6 +140,10 @@ dependencies {
     implementation(libs.androidx.navigation3.ui)
     implementation(libs.androidx.lifecycle.viewmodel.navigation3)
     implementation(libs.androidx.profileinstaller)
+    // Baseline Profile 工件接线（2026-10-05 激活，用户令）：生成模块产出的 profile 自动并入
+    // release 构建（与 app/src/main/baseline-prof.txt 手写种子取并集）；采集 = 真机（API 33+ 或
+    // rooted 28+）跑 :app:generateReleaseBaselineProfile，验证 = StartupBenchmarks
+    baselineProfile(project(":app:baselineprofile"))
     // 品牌 logo SVG（assets/icons）在 App 启动时经 Coil 解码：SingletonImageLoader（coil-compose 提供）+ SvgDecoder（coil-svg）
     implementation(libs.coil.compose)
     implementation(libs.coil.svg)

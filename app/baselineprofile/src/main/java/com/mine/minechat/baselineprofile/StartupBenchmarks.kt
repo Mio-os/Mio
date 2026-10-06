@@ -17,7 +17,7 @@ import org.junit.runner.RunWith
  * [CompilationMode.Partial]（要求 Baseline Profile 生效），验证 profile 收益。
  *
  * 运行：真机（勿用模拟器——共享宿主资源不代表真实性能），gradle 任务
- * `:app:baselineprofile:connectedReleaseAndroidTest`（或在 Android Studio 里直接跑 instrumentation test）。
+ * `:app:baselineprofile:connectedBenchmarkReleaseAndroidTest`（或在 Android Studio 里直接跑 instrumentation test）。
  *
  * 文档：https://d.android.com/macrobenchmark 与
  * https://d.android.com/topic/performance/benchmarking/macrobenchmark-instrumentation-args

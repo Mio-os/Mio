@@ -125,17 +125,16 @@ fun MarkdownCodeBlock(
 @Composable
 private fun CodeBody(code: String, language: String) {
     val colors = MaterialTheme.codeHighlightColors
-    // 着色结果按（代码, 语言, 色板）缓存：流式期 key 每帧变、必然重算，缓存主要服务滚回已读消息
-    val highlighted = remember(code, language, colors) {
-        highlightToAnnotatedString(code = code, language = language, colors = colors)
-    }
+    // 着色异步化（2026-10-05）：主线程零 tokenize——缓存命中/空串/超长 = 同步终值；未命中先纯文本
+    // 占位（新代码即时可见）、Default 侧补色（流式着色滞后 1~2 帧，详见 [rememberHighlightedAsync]）
+    val highlighted = rememberHighlightedAsync(code = code, language = language, colors = colors)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = CodeBodyPaddingHorizontal, vertical = CodeBodyPaddingVertical),
     ) {
         Text(
-            text = highlighted,
+            text = highlighted.value,
             fontFamily = FontFamily.Monospace,
             fontSize = CodeFontSize,
             lineHeight = CodeLineHeight,
