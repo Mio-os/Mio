@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-07 · Baseline Profile · 真机首采落地（Android 16）：29,408 行 HRF 入库并随包实证，基准数字因 USB 掉线如实挂账（用户令「顺便把 Baseline Profile 测试了，usb 已接入安卓16」）
+
+- **改了什么**：换真机（RMX3823 / Android 16 / API 36，旧 RMX1971=API 30 达不到采集门槛已拔走）后跑 `:app:generateReleaseBaselineProfile` **真机采集成功**（42 分钟，生成器旅程 = 冷启动首帧 + 消息列表上滑×2/下滑回尾坐标式 swipe）：① 产物 = HRF **29,408 行 3.25MB** 双文件（`baseline-prof.txt` + `startup-prof.txt` 同量，includeInStartupProfile=true 所致），经 `copyReleaseBaselineProfileIntoSrc` 落 **`app/src/release/generated/baselineProfiles/` 入库**；② 合并链实证（中间产物逐级核对）：3.73MB 合并 HRF（生成 + 手写种子并集）→ `expandArtProfileWildcards` 10.7MB → R8 映射重写 → **18.1KB 二进制 `assets/dexopt/baseline.prof` 实包含于 benchmarkRelease APK**（解包验证）；③ **StartupBenchmarks 三轮均被 USB 环境性掉线打断**（全量 ×2 + None-only 判别轮；~5 分钟处断 adb、采集 42 分钟却稳定、电池 36.2°C 无热降频、None/Require 同断 ⇒ 排除发热/编译模式/profile 因素，判为线材/ROM 夜间省电类环境问题；结果 XML 空白 failure + `device not found` 取证）——用户拍板今晚到此、数字如实挂账。
+- **影响什么逻辑**：release / benchmarkRelease 构建自此随带真机 profile（与种子并集，AGP 自动合并；AOT 预编译覆盖启动 + 滚动渲染热路径）；日常构建与运行时行为零变化。基准数字恢复 = 设备稳定时跑 `:app:baselineprofile:connectedBenchmarkReleaseAndroidTest` 一条命令。
+- **运维教训（已入档）**：ColorOS 真机上 ddmlib 会话式装机可能撞「USB 安装」确认（`install-commit → -99`），**先手动 `adb install` 同 APK 一次即通**（本次即靠这一步解锁采集）；基准跑完前别碰手机/线。
+- **验证**：生成任务 exit 0（566 任务）；APK 解包含 `baseline.prof` 18,120B + `baseline.profm` 1,094B；三轮掉线的结果 XML 与 ddmlib 栈取证留 `app/baselineprofile/build/outputs/androidTest-results/`。
+- **文档同任务**：FILETREE 新增 `app/src/release/generated/baselineProfiles/` 子树（含装机闸教训）；性能文档三处（§1.3 基准行 / §10 ✅ 采集行 / #11 免修行——「采集」从挂账项移到已闭，挂账项只剩对比数字）；本条即 ChangeLogs 记录。
+
 ## 2026-10-06 · 性能三件套 · 高亮异步化 + Baseline Profile 接线激活 + 正则空表气泡级短路（用户令「高亮的异步以及 Baseline Profile，还有那个正则」）
 
 - **改了什么**（三件一批）：
