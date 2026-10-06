@@ -8,7 +8,7 @@ import org.intellij.markdown.parser.sequentialparsers.RangesListBuilder
 import org.intellij.markdown.parser.sequentialparsers.SequentialParser
 import org.intellij.markdown.parser.sequentialparsers.TokensCache
 
-// [MineChat patch] 移植自 rikkahub/markdown@ff51ea1 + d79a97c：$ 货币误判防护——
+// [MineChat patch] $ 货币误判防护——
 // 行内公式须「开 $ 后非空白（canOpenInlineMath）+ 闭 $ 前非空白且后不跟数字（canCloseInlineMath）+ 内容非空」才成对，
 // 避免 "$5 … $10" 这类货币文本被误解析为公式节点。
 class MathParser : SequentialParser {

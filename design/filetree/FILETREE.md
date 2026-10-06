@@ -1049,7 +1049,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── Dimens.kt           · 尺寸 / 间距
 │           │   │   ├── GlassStyle.kt       · 毛玻璃共享配方（glassHazeStyle 多彩 tint + glassBorderColor 描边：深色=白高光 16%、浅色=outlineVariant 发丝线；chat 玻璃面 7 处 + AppSnackbar 消费，2026-10-02 自 feature:chat 上提——两次法则）
 │           │   │   ├── ExtendColors.kt     · 扩展颜色槽
-│           │   │   ├── CodeHighlightColors.kt · 代码语法高亮色板：15 语义槽位 + 明暗两工厂 + compositionLocalOf + MaterialTheme.codeHighlightColors 访问器；色值取自 Atom One 官方配色（历史经 RikkaHub 中转搬运、非依赖，定性见 core/highlight/NOTICE.md ②）；⚠ 唯一偏离 = fallback 取主题 onSurface——未着色文本须与主题正文同色（代码块底 surfaceContainer）；Theme.kt 按明暗 provide；配色规矩见 design/claude/ui-rules.md
+│           │   │   ├── CodeHighlightColors.kt · 代码语法高亮色板：15 语义槽位 + 明暗两工厂 + compositionLocalOf + MaterialTheme.codeHighlightColors 访问器；色值取自 Atom One 官方配色（零依赖定性，溯源见 core/highlight/NOTICE.md ②）；⚠ 唯一偏离 = fallback 取主题 onSurface——未着色文本须与主题正文同色（代码块底 surfaceContainer）；Theme.kt 按明暗 provide；配色规矩见 design/claude/ui-rules.md
 │           │   │   ├── color/              · Material Color Utilities 色彩引擎（HCT，43 文件，vendored 不逐一列举）
 │           │   │   └── preset/             · 2 套预设主题（品牌蓝 + Claude）；DataStore 里已不在的主题 id 经 findPresetTheme 兜底回落品牌蓝
 │           │   │       ├── BrandPreset.kt   · 品牌蓝（primary #1F6FEB）

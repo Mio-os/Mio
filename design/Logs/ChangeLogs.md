@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-05 · 全仓 · 代码级 rikka 提及清零：六处注释删源（用户明令，string 零命中）
+
+- **改了什么**：用户明令删除代码里全部 rikka/rikkahub 提及（string 与注释一律）。全仓扫描（排除 design 文档区 / 构建产物 / .git）命中 **6 文件 8 处、全为注释，string 零命中**：① 高亮消费链 2 处——`CodeHighlightColors.kt` / `CodeHighlightText.kt` KDoc 删「历史经 RikkaHub→MR 中转」句，保留「Atom One 官方配色 / 槽位分配与官方 class→色分组一致」定性（溯源仍指 `core/highlight/NOTICE.md` ②）；② renderengine vendored 树 4 处——`DelimiterParser.kt` / `SequentialParserUtil.kt` / `GitHubTableMarkerProvider.kt` / `MathParser.kt` 的 `[MineChat patch]` 标记行删「移植自 rikkahub/markdown@哈希」出处段（补丁标记与功能描述原样保留；三组补丁的出处哈希与 Apache 2.0 登记完整住 `core/renderengine/NOTICE.md`——信息零丢失，NOTICE 才是溯源权威源）。
+- **影响什么逻辑**：零——全部是注释级改动，无一行代码变化；行为、观感、构建全不变。
+- **边界（明示）**：模块内 NOTICE.md（highlight 7 / renderengine 5 / workenv 2 处）与 design/ 文档区（architecture.md §8 等）的 rikka 记载**不在本次范围**——那是溯源与许可合规档案（workenv proot 二进制的 GPL source-offer 登记尤其不可删），不是代码；要清文档侧另行明令。
+- **验证**：清后全仓代码扫描（.kt/.kts/.toml/.xml/.properties/.pro 全扩展名）零命中；`:feature:chat:test` 回归门（HtmlPassthroughProbeTest 39 + LatexStreamingToleranceTest 5；动了 vendored 树按模块铁律必跑）exit 0 全绿。
+- **文档同任务**：FILETREE CodeHighlightColors.kt 行同步（树行镜像 KDoc 新口径，去掉中转措辞）；本条即 ChangeLogs 记录。
+
 ## 2026-10-05 · Highlight · 配色定性收口：色板与映射登记改为「Atom One 官方配色，零 rikka 依赖」（用户拍板）
 
 - **改了什么**：用户定性——从官方主题取色不构成对搬运者的依赖（hex 值 = 事实数据；rikka 在历史链上仅是中转、非任何色值的作者，任何一色都非其创作）。据此把四处登记口径从「照搬 RikkaHub/MR」统一改为「**Atom One 官方配色**；历史取得路径经 RikkaHub→MR 中转（事实如实保留，2026-10-05 拍板定性）」：`core/designsystem/theme/CodeHighlightColors.kt` KDoc、`core/highlight/NOTICE.md` ②（原「rikka 血统残留」段改写为「Atom One 配色定性：零 rikka 依赖」）、`feature/chat/.../richtext/CodeHighlightText.kt` 映射表 KDoc、FILETREE 对应行。零代码改动、色值一字未动（观感零变化）。
