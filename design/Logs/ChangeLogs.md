@@ -3,6 +3,17 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-07 · 提供商详情 · 键盘状态泄漏双修（换页清焦点 + imePadding 下沉配置页；用户复现「配置页输入后切模型页，回前台时『添加模型』工具泡被顶起」）
+
+- **改了什么**（两刀，feature:provider 闭环）：
+  - **治状态**：`ProviderDetailScreen` 换页清焦点——`snapshotFlow { pagerState.settledPage }.drop(1)` 变化即 `focusManager.clearFocus()`。settledPage = 页面**落定**才清（拖一半回弹不清）；点页签与横滑两条路径全覆盖。
+  - **治形态**：`ProviderDetailContent.ProviderDetailPager` 的 `imePadding` 从 Pager 层**下沉到 page 0 配置页 modifier**——键盘只压缩有输入框的表单页，模型页不再吃键盘 inset。
+- **为什么这么改（复现机制链）**：配置页点 APIKey 输入框 → 焦点落框、键盘弹出（旧形态 Pager 层 imePadding 无差别压两页）→ 不收键盘横滑/点页签切到模型页（`onTabSelect` 只滚页不清焦点 = 焦点遗留在配置页）→ 回主屏再回前台，输入法系统因**残留焦点**自动重弹键盘（IMM resume 行为）→ imePadding 重新生效把**无输入框**的模型页压矮，底部 HorizontalFloatingToolbar（自动获取/＋添加）被顶起。键盘跟的是焦点不是页面 = 状态泄漏；键盘弹出时盖住页签本身是合理「编辑模态锁定」（用户判定），真错在锁不严。
+- **影响什么逻辑**：仅提供商详情页。配置页键盘行为不变（视口照常压缩、聚焦框不被遮挡）；模型页从此不吃键盘压缩；换页即清焦点、键盘随收。模型页输入全在 ModelFormSheet/ModelPickerSheet 弹层（主界面零输入框），清焦点不误伤弹层。
+- **验证**：`:feature:provider:compileDebugKotlin` 绿；真机复现路径回归（配置页输入→切模型页→回主屏→回前台：工具泡不再被顶起）归用户 UI 自测（企业规定）。
+- **文档同任务**：FILETREE 两行（ProviderDetailScreen / ProviderDetailContent）；本条。
+- **记账（待下轮）**：MCP 详情页同病（McpServerDetailScreen 底部 NavigationBar 键盘被盖 + 内容 imePadding 在共享 Column 层），用户令「先修 Provider，等一会再看 MCP」。
+
 ## 2026-10-07 · 代码高亮 · B 去抖 + 上限 4096→8192（用户令「B + 8K 开始」；候选清单微调级两项一并收口）
 
 - **改了什么**：`rememberHighlightedAsync` 加 **B 去抖两档**——① 追踪档：距上次 tokenize ≥ 250ms（增长中）→ 立即刷一版（流式着色 ~4fps 粗粒度追踪）；② 静默档：否则 `delay(50ms)`，期间内容再变即被 `LaunchedEffect` 键变更取消（**只付一个 delay 的取消、零 tokenize**），内容稳定满 50ms 才跑终版。计时器 `lastTokenizeAt` = 无键 remember（跨 code 变更存活，0 = 首见即着色）。同任务把 `MaxHighlightChars` 4096 → **8192**（用户拍板）。改动全部在 `CodeHighlightText.kt`（消费侧，遵守 core:highlight 第 4 条归属——引擎/语言零触碰）。

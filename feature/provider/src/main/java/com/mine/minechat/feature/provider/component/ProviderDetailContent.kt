@@ -44,8 +44,10 @@ private val ProviderTopBarBrandSize = 22.dp
 /**
  * 详情页骨架：自持顶栏（品牌 logo + 名称 + 右上「保存」文字入口·仅配置页显示）+ 底部
  * NavigationBar 两页（配置/模型）+ HorizontalPager 横滑。**底部导航形态为用户拍板保留
- * （2026-09-17），勿改套 SettingsTabsPage/SegmentTabRow**；Pager 内容自消费 imePadding
- * （键盘弹出压缩视口，聚焦输入框不被遮挡）。顶栏 logo/名称绑 savedName 已存快照——
+ * （2026-09-17），勿改套 SettingsTabsPage/SegmentTabRow**；imePadding 只挂配置页
+ * （[ProviderDetailPager] page 0 modifier，2026-10-07 下沉自 Pager 层）——键盘只压缩
+ * 有输入框的表单页；模型页主界面零输入框、不吃键盘压缩（残留焦点重弹键盘时不再被
+ * 顶起，换页清焦点在 Screen 层）。顶栏 logo/名称绑 savedName 已存快照——
  * 打字草稿不跟随、保存成功才更新；「保存」恒可点、失败靠字段标红拦截（2026-09-18 拍板，
  * 替代原配置页底部大按钮；删除入口留在列表页三点弹层）；
  * 自 ProviderDetailScreen 拆出守 200 行软上限（对齐 PresetDetailContent 先例）。
@@ -146,7 +148,8 @@ private fun ProviderDetailTopBar(
     )
 }
 
-/** 横滑页体：0=配置表单，1=模型网格；自消费 imePadding。 */
+/** 横滑页体：0=配置表单，1=模型网格；imePadding 只挂配置页——键盘仅压缩表单视口，
+ * 模型页零输入框不吃键盘（否则换页焦点残留重弹键盘时，模型页悬浮工具栏会被顶起）。 */
 @Composable
 private fun ProviderDetailPager(
     uiState: ProviderDetailUiState,
@@ -166,8 +169,7 @@ private fun ProviderDetailPager(
         state = pagerState,
         modifier = Modifier
             .fillMaxSize()
-            .padding(innerPadding)
-            .imePadding(),
+            .padding(innerPadding),
     ) { page ->
         when (page) {
             0 -> ProviderConfigContent(
@@ -178,7 +180,10 @@ private fun ProviderDetailPager(
                 onApiKeyChange = onApiKeyChange,
                 onPathChange = onPathChange,
                 onToggleEnabled = onToggleEnabled,
-                modifier = Modifier.fillMaxSize(),
+                // imePadding 挂表单页（2026-10-07 下沉自 Pager 层）：键盘只压缩有输入框的页
+                modifier = Modifier
+                    .fillMaxSize()
+                    .imePadding(),
             )
             else -> ProviderModelsContent(
                 models = uiState.models,

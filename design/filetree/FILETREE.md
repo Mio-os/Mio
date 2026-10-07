@@ -232,10 +232,10 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── ProviderScreen.kt · 提供商列表页薄壳（VM 注入 + 收集 uiState；骨架见 component/ProviderListContent）
 │   │       │   ├── ProviderDetailUiState.kt · 提供商详情状态（格式/名称/APIKey + savedName 已存名快照（顶栏 logo/名称绑此，保存成功才回写）+ 三份地址&路径 map + enabled + 归属模型 + 自动获取目录 + 保存校验错误标）
 │   │       │   ├── ProviderDetailViewModel.kt · 提供商详情 VM（load 回填三份 + 切格式不覆盖 + 保存校验非空·通过即回写 savedName 快照 + 增删改模型 + 启用即时落库；进模型页自动拉取走缓存，onRefreshModels 传 forceRefresh=true 打真网络）
-│   │       │   ├── ProviderDetailScreen.kt · 提供商详情页薄壳（VM 注入 + Pager 状态；滑到「模型」页自动重拉远端目录）
+│   │       │   ├── ProviderDetailScreen.kt · 提供商详情页薄壳（VM 注入 + Pager 状态；滑到「模型」页自动重拉远端目录 + 换页清焦点 snapshotFlow settledPage→clearFocus——键盘跟焦点不跟页面，堵残留焦点重弹键盘 2026-10-07）
 │   │       │   ├── component/      · 提供商私有子组件（列表骨架/详情页骨架/配置/模型 + 弹窗）
 │   │       │   │   ├── ProviderListContent.kt · 列表页无状态骨架（SettingsPage 骨架 contentScrollable=false——列表体自持 LazyColumn fillMaxSize，页边距/底距归骨架；右上新建 / 公共 EntityCard 纵列表 + 整卡长按拖拽排序（reorderable + 拖拽缩放 0.95）+ 行尾三点弹层入口 / 三点动作弹层·新建·公共 ConfirmDeleteDialog 挂载；副标题=格式名·已禁用文字表达，禁用不整卡着色）；主件只留菜单目标态，拖拽机器整台下沉 ProviderReorderableList
-│   │       │   │   ├── ProviderDetailContent.kt · 详情页无状态骨架：自持顶栏（名称绑 savedName 快照——草稿不跟随 + 右上「保存」TextButton 仅配置页、恒可点、失败标红）+ 底部 NavigationBar 两页 配置/模型 + HorizontalPager（⚠ 勿改套 SettingsTabsPage/SegmentTabRow；内容自消费 imePadding）；顶栏 ProviderDetailTopBar、横滑页体 ProviderDetailPager
+│   │       │   │   ├── ProviderDetailContent.kt · 详情页无状态骨架：自持顶栏（名称绑 savedName 快照——草稿不跟随 + 右上「保存」TextButton 仅配置页、恒可点、失败标红）+ 底部 NavigationBar 两页 配置/模型 + HorizontalPager（⚠ 勿改套 SettingsTabsPage/SegmentTabRow；imePadding 只挂配置页 page 0 modifier——2026-10-07 下沉自 Pager 层，键盘仅压缩表单页，模型页零输入框不吃键盘）；顶栏 ProviderDetailTopBar、横滑页体 ProviderDetailPager
 │   │       │   │   ├── ProviderDialogs.kt · 弹窗：新建=类型三分段 SegmentedChoiceRow+名称输入走公共 EditorTextField；三点动作弹层 ProviderActionSheet=公共 EntityActionSheet 薄委托（仅删除，关弹层后进公共 ConfirmDeleteDialog）；providerTypeName 类型显示名与配置页/列表副标题共用
 │   │       │   │   ├── ProviderConfigContent.kt · 提供商配置内容（四输入框走公共 EditorTextField：名称/APIKey/API 地址/路径，地址·路径带 isError+supportingText 错误态；启用开关=路径下方私有 PlainToggleRow 裸行无气泡即时落库，Switch 配色走公共 editorSwitchColors；保存入口 = 详情页顶栏「保存」；连接三字段内聚 ProviderConnectionFields）
 │   │       │   │   ├── ProviderModelsContent.kt · 归属模型内容（主件只留弹层开关态+挂载：单列模型行卡列表〔每行卡尾部「设置」按钮 = 编辑表单显式入口，与整卡点击同路〕 + 自动获取悬浮工具泡整块下沉 ModelListSection，挑选器挂载 ModelPickerMount）；卡片长按 = 删除入口，deleting 态住主件 → 公共 ConfirmDeleteDialog 确认（长按即删不留误删余地）；挑选器**取消勾选**卸载走静默路径不确认（显式开关动作，与长按不同量级）
