@@ -6,6 +6,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -20,6 +23,7 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.WorkEnvFileEntry
 import com.mine.minechat.core.model.WorkEnvStats
 import com.mine.minechat.feature.workenv.component.WorkEnvDetailDialogs
+import com.mine.minechat.feature.workenv.component.WorkEnvFileActionSheet
 import com.mine.minechat.feature.workenv.component.WorkEnvFilePreviewSheet
 import com.mine.minechat.feature.workenv.component.WorkEnvFilesTab
 import com.mine.minechat.feature.workenv.component.WorkEnvSettingsTab
@@ -32,7 +36,8 @@ import org.koin.androidx.compose.koinViewModel
  * 〔与悬浮药丸 Z 轴重叠〕、面包屑行右侧钮两形态均即日退役）。
  * **名称 = 设置页签第一位（非顶部共享）+ 顶栏标题 = 实体名**（同日用户拍板「页面非共享 +
  * 对等页面标识」，预设批二 / 世界书详情先例补齐；改名时标题实时跟随，300ms 防抖落库在 VM）。
- * 文件页签 = 面包屑目录下钻 + 条目预览 + SAF 多选导入；
+ * 文件页签 = 面包屑目录下钻 + 条目预览 + SAF 多选导入，条目三点 → 动作弹层（删除转确认，
+ * EntityActionSheet 全项目唯一标准——2026-10-07 用户拍板收编直连捷径）；
  * 设置页签 = 名称 / 基本信息 / 能力档案 / 导出 zip（两段式 SAF）+ 删除工作区。
  * SAF launcher 接线拆在 [rememberWorkEnvSafActions]、两删除弹窗拆在 [WorkEnvDetailDialogs]。
  */
@@ -89,6 +94,7 @@ private fun WorkEnvDetailContent(
     onDeleteEnvRequest: () -> Unit,
     onDeleteEnvConfirm: () -> Unit,
 ) {
+    var fileMenuFor by remember { mutableStateOf<WorkEnvFileEntry?>(null) }
     SettingsTabsPage(
         title = uiState.name.ifBlank { stringResource(R.string.workenv_detail_title) },
         tabs = listOf(
@@ -116,13 +122,23 @@ private fun WorkEnvDetailContent(
             tabModifier = tabModifier,
             onEntryClick = onEntryClick,
             onBreadcrumbClick = onBreadcrumbClick,
-            onDeleteFileRequest = onDeleteFileRequest,
+            onEntryMore = { fileMenuFor = it },
             onNameChange = onNameChange,
             onExportClick = onExportClick,
             onDeleteEnvRequest = onDeleteEnvRequest,
         )
     }
 
+    fileMenuFor?.let { entry ->
+        WorkEnvFileActionSheet(
+            entry = entry,
+            onDelete = {
+                onDeleteFileRequest(entry)
+                fileMenuFor = null
+            },
+            onDismiss = { fileMenuFor = null },
+        )
+    }
     WorkEnvFilePreviewSheet(preview = uiState.preview, onDismiss = onDialogDismiss)
     WorkEnvDetailDialogs(
         uiState = uiState,
@@ -132,14 +148,14 @@ private fun WorkEnvDetailContent(
     )
 }
 
-/** 两页签分发：文件页签（面包屑 + 列表；导入入口在顶栏右上「+」）/ 设置页签（名称第一位）。 */
+/** 两页签分发：文件页签（面包屑 + 列表；导入入口在顶栏右上「+」，三点转动作弹层）/ 设置页签（名称第一位）。 */
 @Composable
 private fun WorkEnvDetailTabBody(
     uiState: WorkEnvDetailUiState,
     tabModifier: Modifier,
     onEntryClick: (WorkEnvFileEntry) -> Unit,
     onBreadcrumbClick: (Int) -> Unit,
-    onDeleteFileRequest: (WorkEnvFileEntry) -> Unit,
+    onEntryMore: (WorkEnvFileEntry) -> Unit,
     onNameChange: (String) -> Unit,
     onExportClick: () -> Unit,
     onDeleteEnvRequest: () -> Unit,
@@ -150,7 +166,7 @@ private fun WorkEnvDetailTabBody(
             entries = uiState.entries,
             onEntryClick = onEntryClick,
             onBreadcrumbClick = onBreadcrumbClick,
-            onDeleteRequest = onDeleteFileRequest,
+            onEntryMore = onEntryMore,
             modifier = tabModifier,
         )
     } else {

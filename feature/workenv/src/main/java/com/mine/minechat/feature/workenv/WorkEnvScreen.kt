@@ -7,6 +7,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -19,12 +22,14 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.WorkEnv
 import com.mine.minechat.core.model.WorkEnvStats
+import com.mine.minechat.feature.workenv.component.WorkEnvActionSheet
 import com.mine.minechat.feature.workenv.component.WorkEnvListDialogs
 import org.koin.androidx.compose.koinViewModel
 
 /**
  * 工作环境列表页（薄壳）：注入 + 收集 + 转交，UI 在 [WorkEnvScreenContent]。
- * 顶栏第一图标加号 → 起名创建；第二图标 → Linux 环境管理页（M2）；卡片三点 → 删除确认。
+ * 顶栏第一图标加号 → 起名创建；第二图标 → Linux 环境管理页（M2）；卡片三点 → 动作弹层
+ * （删除转确认弹窗，EntityActionSheet 全项目唯一标准——2026-10-07 用户拍板收编直连捷径）。
  */
 @Composable
 fun WorkEnvScreen(
@@ -62,6 +67,7 @@ private fun WorkEnvScreenContent(
     onDeleteRequest: (WorkEnvSummary) -> Unit,
     onDeleteConfirm: () -> Unit,
 ) {
+    var menuFor by remember { mutableStateOf<WorkEnvSummary?>(null) }
     SettingsPage(
         title = stringResource(R.string.workenv_title),
         onBack = onBack,
@@ -84,10 +90,20 @@ private fun WorkEnvScreenContent(
         WorkEnvList(
             summaries = uiState.summaries,
             onWorkEnvClick = onWorkEnvClick,
-            onDeleteRequest = onDeleteRequest,
+            onMoreClick = { menuFor = it },
         )
     }
 
+    menuFor?.let { target ->
+        WorkEnvActionSheet(
+            summary = target,
+            onDelete = {
+                onDeleteRequest(target)
+                menuFor = null
+            },
+            onDismiss = { menuFor = null },
+        )
+    }
     WorkEnvListDialogs(
         uiState = uiState,
         onCreateNameChange = onCreateNameChange,
@@ -97,12 +113,12 @@ private fun WorkEnvScreenContent(
     )
 }
 
-/** 列表体：空态 EmptyStateHint 双轴居中 / 工作区卡片列（副题 = 「N 个文件 · 大小」，三点转删除确认）。 */
+/** 列表体：空态 EmptyStateHint 双轴居中 / 工作区卡片列（副题 = 「N 个文件 · 大小」，三点转动作弹层）。 */
 @Composable
 private fun WorkEnvList(
     summaries: List<WorkEnvSummary>,
     onWorkEnvClick: (String) -> Unit,
-    onDeleteRequest: (WorkEnvSummary) -> Unit,
+    onMoreClick: (WorkEnvSummary) -> Unit,
 ) {
     if (summaries.isEmpty()) {
         EmptyStateHint(
@@ -120,7 +136,7 @@ private fun WorkEnvList(
                         formatWorkEnvBytes(summary.stats.totalBytes),
                     ),
                     onClick = { onWorkEnvClick(summary.workEnv.id) },
-                    onMore = { onDeleteRequest(summary) },
+                    onMore = { onMoreClick(summary) },
                 )
             }
         }

@@ -10,6 +10,7 @@
     <string name="knowledge_name_label">名称</string>
     <string name="knowledge_create_submit">创建</string>
     <string name="knowledge_cancel">取消</string>
+    <string name="knowledge_delete">删除</string>
     <string name="knowledge_delete_title">删除知识库</string>
     <string name="knowledge_delete_message">将删除知识库「%1$s」及其 %2$d 个文档与全部向量，绑定它的助手会变为未绑定，删除后不可恢复。</string>
 

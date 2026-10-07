@@ -37,7 +37,8 @@ private val entryIconSize = 20.dp
  * 文件页签：面包屑（横向滚动，点击回跳；-1 = 根）+ 条目列表。
  * 「导入文件」入口 = 宿主顶栏右上「+」（仅本页签显示，预设详情批二同款——2026-10-07
  * 用户拍板；原底部通栏钮〔与悬浮药丸 Z 轴重叠〕、面包屑行右侧钮两形态均即日退役）。
- * 目录下钻 / 文件点击进预览 / 三点转删除确认；空目录仍显示面包屑（能退得回去、顶栏能导入）。
+ * 目录下钻 / 文件点击进预览 / 三点转动作弹层（删除转确认，EntityActionSheet 标准）；
+ * 空目录仍显示面包屑（能退得回去、顶栏能导入）。
  * [modifier] 由宿主给 weight(1f) 有界高度，空态 EmptyStateHint 在其中双轴居中。
  */
 @Composable
@@ -46,7 +47,7 @@ internal fun WorkEnvFilesTab(
     entries: List<WorkEnvFileEntry>,
     onEntryClick: (WorkEnvFileEntry) -> Unit,
     onBreadcrumbClick: (Int) -> Unit,
-    onDeleteRequest: (WorkEnvFileEntry) -> Unit,
+    onEntryMore: (WorkEnvFileEntry) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
@@ -69,7 +70,7 @@ internal fun WorkEnvFilesTab(
                         title = entry.name,
                         subtitle = if (entry.isDirectory) null else formatWorkEnvBytes(entry.sizeBytes),
                         onClick = { onEntryClick(entry) },
-                        onMore = { onDeleteRequest(entry) },
+                        onMore = { onEntryMore(entry) },
                         leading = {
                             Icon(
                                 imageVector = if (entry.isDirectory) AppIcons.Workenv_Folder else AppIcons.Workenv_File,
@@ -140,7 +141,7 @@ private fun WorkEnvFilesTabPreview() {
             ),
             onEntryClick = {},
             onBreadcrumbClick = {},
-            onDeleteRequest = {},
+            onEntryMore = {},
             modifier = Modifier
                 .fillMaxWidth()
                 .height(320.dp)

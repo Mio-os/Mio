@@ -4,11 +4,38 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.component.ConfirmDeleteDialog
+import com.mine.minechat.core.designsystem.component.EntityActionSheet
+import com.mine.minechat.core.designsystem.component.SheetAction
+import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.WorkEnvFileEntry
 import com.mine.minechat.core.model.WorkEnvStats
 import com.mine.minechat.feature.workenv.R
 import com.mine.minechat.feature.workenv.WorkEnvDetailUiState
+
+/**
+ * 文件条目三点动作弹层（委托公共 EntityActionSheet，全项目唯一标准）：删除（转确认弹窗），
+ * 纯文字头（文件无头像语义）。2026-10-07 前三点直连删除确认——与两列表页同病同治。
+ */
+@Composable
+internal fun WorkEnvFileActionSheet(
+    entry: WorkEnvFileEntry,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    EntityActionSheet(
+        title = entry.name,
+        actions = listOf(
+            SheetAction(
+                icon = AppIcons.Settings_Delete,
+                label = stringResource(R.string.workenv_delete),
+                destructive = true,
+                onClick = onDelete,
+            ),
+        ),
+        onDismiss = onDismiss,
+    )
+}
 
 /**
  * 详情页两枚删除确认弹窗（删文件/目录 + 删整个工作区；互斥出现，关闭共用 onDialogDismiss）。

@@ -7,6 +7,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -19,12 +22,14 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.KnowledgeBase
+import com.mine.minechat.feature.knowledge.component.KnowledgeActionSheet
 import com.mine.minechat.feature.knowledge.component.KnowledgeCreateDialog
 import org.koin.androidx.compose.koinViewModel
 
 /**
  * 知识库列表页（薄壳）：注入 + 收集 + 转交，UI 在 [KnowledgeBaseScreenContent]。
- * 右上角加号 → 起名创建（对齐提供商列表页交互）；卡片三点 → 删除确认。
+ * 右上角加号 → 起名创建（对齐提供商列表页交互）；卡片三点 → 动作弹层（删除转确认弹窗，
+ * EntityActionSheet 全项目唯一标准——2026-10-07 用户拍板收编直连捷径）。
  */
 @Composable
 fun KnowledgeBaseScreen(
@@ -62,6 +67,7 @@ private fun KnowledgeBaseScreenContent(
     onDeleteRequest: (KnowledgeSummary) -> Unit,
     onDeleteConfirm: () -> Unit,
 ) {
+    var menuFor by remember { mutableStateOf<KnowledgeSummary?>(null) }
     SettingsPage(
         title = stringResource(R.string.knowledge_title),
         onBack = onBack,
@@ -78,10 +84,20 @@ private fun KnowledgeBaseScreenContent(
         KnowledgeBaseList(
             summaries = uiState.summaries,
             onKnowledgeBaseClick = onKnowledgeBaseClick,
-            onDeleteRequest = onDeleteRequest,
+            onMoreClick = { menuFor = it },
         )
     }
 
+    menuFor?.let { target ->
+        KnowledgeActionSheet(
+            summary = target,
+            onDelete = {
+                onDeleteRequest(target)
+                menuFor = null
+            },
+            onDismiss = { menuFor = null },
+        )
+    }
     KnowledgeBaseDialogs(
         uiState = uiState,
         onCreateNameChange = onCreateNameChange,
@@ -92,12 +108,12 @@ private fun KnowledgeBaseScreenContent(
 }
 
 /** 列表体：空态 EmptyStateHint 双轴居中（骨架 contentScrollable 已随空态关滚动）/ 知识库卡片列
- *  （副题 = 摘要行，三点转删除确认）。 */
+ *  （副题 = 摘要行，三点转动作弹层）。 */
 @Composable
 private fun KnowledgeBaseList(
     summaries: List<KnowledgeSummary>,
     onKnowledgeBaseClick: (String) -> Unit,
-    onDeleteRequest: (KnowledgeSummary) -> Unit,
+    onMoreClick: (KnowledgeSummary) -> Unit,
 ) {
     if (summaries.isEmpty()) {
         EmptyStateHint(
@@ -111,7 +127,7 @@ private fun KnowledgeBaseList(
                     title = summary.knowledgeBase.name,
                     subtitle = knowledgeSummaryText(summary),
                     onClick = { onKnowledgeBaseClick(summary.knowledgeBase.id) },
-                    onMore = { onDeleteRequest(summary) },
+                    onMore = { onMoreClick(summary) },
                 )
             }
         }

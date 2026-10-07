@@ -3,6 +3,17 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-07 · 知识库/工作环境 · 三点动作收编 EntityActionSheet 全项目标准（用户拍板「点三个点为什么直接弹删除？应该先有选项」）
+
+- **改了什么**（feature:knowledge 3 文件〔含新建 1〕+ feature:workenv 5 文件 + 两 strings）：
+  - **三处「三点直连删除确认弹窗」全部收编**：知识库列表卡片、工作环境列表卡片、工作环境详情文件条目——三点改开动作弹层（公共 `EntityActionSheet`，全项目唯一标准：头部实体名 + 动作行，删除 = error 红 destructive），点「删除」才转既有确认弹窗。确认弹窗、VM deleteFor/deleteTarget 状态流、SAF 链路零改动。
+  - **新件**：`component/KnowledgeActionSheet.kt`（新文件）；`WorkEnvActionSheet` 落 `WorkEnvListDialogs.kt`、`WorkEnvFileActionSheet` 落 `WorkEnvDetailDialogs.kt`（世界书 WorldBookDialogs 同款归置）。头像头分工：库/环境 = 首字头像（世界书/助手款），文件条目 = 纯文字头（提供商/预设款）。
+  - **接线**：两 Screen Content 各加 `menuFor` 局部 remember 态（预设/世界书/助手同款，不进 VM）；详情 Content 加 `fileMenuFor`；`WorkEnvFilesTab.onDeleteRequest` 参数更名 `onEntryMore`（语义 = 开弹层非直删）。新字符串 `knowledge_delete` / `workenv_delete` =「删除」动作行文案。
+- **为什么这么改**：用户点破交互跳层——三点应给选项再确认。核查发现这正是项目既定规范：EntityActionSheet 六大列表页（预设/世界书/正则/助手/提供商/MCP）全在用，知识库/工作环境是仅有的两个漏网（做得晚、当时只有删除一个动作就偷懒直连）；文件条目为第三处同病，一并治。至此**全 app 所有三点入口无一直连危险操作**；未来给库/环境加复制、导出等动作只需往 actions 列表添行。
+- **影响什么逻辑**：纯 UI 交互层。LocalToolsScreen 三点 = 无动作占位（无危险操作），不在收编范围。
+- **验证**：双模块 compileDebugKotlin 绿；release 包（22-22）已装机（realme 静默直通）。真机走查（三处三点 → 弹层 → 删除 → 确认弹窗 → 删除生效；点弹层外收起）归用户自测。
+- **文档同任务**：FILETREE 新文件行 + 六行修订；本条。
+
 ## 2026-10-07 · 知识库/工作环境详情 · 添加/导入钮定案顶栏右上「+」（用户拍板「直接把加号放右上角，添加文件按钮删除」）
 
 - **改了什么**（feature:knowledge 2 文件 + feature:workenv 2 文件 + 两 strings）：
