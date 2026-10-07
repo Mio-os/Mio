@@ -76,7 +76,6 @@ internal fun PresetListContent(
                     val displayName = preset.name.ifBlank { stringResource(R.string.preset_untitled) }
                     EntityCard(
                         title = displayName,
-                        badge = if (preset.isDefault) stringResource(R.string.preset_badge_default) else null,
                         onClick = { onPresetClick(preset.id) },
                         onMore = { menuFor = preset },
                     )
@@ -157,8 +156,8 @@ private fun PresetListContentPreview() {
         PresetListContent(
             uiState = PresetUiState(
                 presets = listOf(
-                    PresetListItem("p1", "默认预设", isDefault = true),
-                    PresetListItem("p2", "角色扮演增强", isDefault = false),
+                    PresetListItem("p1", "默认预设"),
+                    PresetListItem("p2", "角色扮演增强"),
                 ),
             ),
             snackbarState = rememberAppSnackbarState(),

@@ -42,8 +42,7 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
  * `assistant_world_book / assistant_regex_script`（助手↔全局项 多对多引用连接表）；
  * `regex_groups`（全局正则组，成员关系走 regex_scripts.group_id 列，删组仓库层事务级联）。
  *
- * 当前版本 **25**（版本唯一权威 = 下方 `version` 参数；24→25 = `preset_entries.id` 列退役——
- * 条目身份统一走 `identifier`，预览期破坏性口径 ⇒ 老库首启清空重建）。
+ * 当前版本 **26**（版本唯一权威 = 下方 `version` 参数；预览期破坏性口径 ⇒ 老库首启清空重建）。
  *
  * ★ **预览期破坏性口径**（详版 `design/claude/architecture.md` §5.1 末；根 `CLAUDE.md` §0 三原则第 1 条）：
  * schema 变更 ⇒ **bump 下方 `version` + 清库重建**，**不写迁移**（`DatabaseModule` 已挂
@@ -69,8 +68,7 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
         AssistantWorldBookEntity::class,
         AssistantRegexScriptEntity::class,
     ],
-    version = 25,
-    exportSchema = true,
+    version = 26,
 )
 abstract class MineChatDatabase : RoomDatabase() {
     abstract fun assistantDao(): AssistantDao

@@ -7,7 +7,7 @@ import kotlinx.serialization.Serializable
  * 预设（SillyTavern preset）：组装管线的「输出配方」，决定 prompt 各槽位的顺序 / 内容 / 采样参数。
  *
  * 归一化存储（见 design/功能/ST组装管线/方案.md §3.3）：
- *  - 头表 `presets`：[id] / [name] / [isDefault] / [modelParams]（值对象，存 model_params_json）；
+ *  - 头表 `presets`：[id] / [name] / [modelParams]（值对象，存 model_params_json）；
  *  - 明细表 `preset_entries`：[entries]，对应 ST 的 prompts[] 仓库 + prompt_order[] 顺序。
  *
  * 时间戳（created_at/updated_at）属存储侧，不进领域模型（同 [Assistant] 约定）。
@@ -15,8 +15,6 @@ import kotlinx.serialization.Serializable
 data class TavernPreset(
     val id: String,
     val name: String,
-    /** 内置默认预设标记（对齐 DefaultPresetFactory；⚠ 库里无写入方，且组装已不再据此回落）。 */
-    val isDefault: Boolean = false,
     /** 采样 + format + utility 参数包（值对象，对应 model_params_json，一次性读写）。 */
     val modelParams: PresetModelParams = PresetModelParams(),
     /** prompt_order 展开后的条目（含 marker 槽位与普通内容块），按 entryIndex 升序。 */

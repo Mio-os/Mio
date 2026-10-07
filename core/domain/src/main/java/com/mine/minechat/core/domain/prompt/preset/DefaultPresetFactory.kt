@@ -37,7 +37,6 @@ object DefaultPresetFactory {
     fun create(): TavernPreset = TavernPreset(
         id = DEFAULT_PRESET_ID,
         name = DEFAULT_NAME,
-        isDefault = true,
         entries = DEFAULT_ORDER.mapIndexed { i, identifier -> entry(i, identifier) },
     )
 

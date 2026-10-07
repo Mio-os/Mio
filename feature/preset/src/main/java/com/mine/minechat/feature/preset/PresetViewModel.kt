@@ -21,8 +21,7 @@ import java.util.UUID
 
 /**
  * 预设列表 VM：全局唯一入口（无助手级维度），列表流仅头字段。
- * 新建 = DefaultPresetFactory 的 12 项默认结构播种（对齐 MR createPreset，
- * 新 UUID + 自定义名 + isDefault=false），建完即可直接组装。
+ * 新建 = DefaultPresetFactory 的 12 项默认结构播种（对齐 MR createPreset，新 UUID + 自定义名），建完即可直接组装。
  * 内置正则（regex_scripts 表 preset_id 行）随导入/复制/导出三条链路整组联动，
  * 删除由外键级联兜底（PresetRepository.delete）。
  */
@@ -34,7 +33,7 @@ class PresetViewModel(
     val uiState: StateFlow<PresetUiState> = repository.presets
         .map { list ->
             PresetUiState(
-                presets = list.map { PresetListItem(id = it.id, name = it.name, isDefault = it.isDefault) },
+                presets = list.map { PresetListItem(id = it.id, name = it.name) },
             )
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PresetUiState())
@@ -44,7 +43,6 @@ class PresetViewModel(
         val preset = DefaultPresetFactory.create().copy(
             id = UUID.randomUUID().toString(),
             name = name.trim().ifBlank { "新建预设" },
-            isDefault = false,
         )
         repository.upsert(preset)
     }
@@ -84,7 +82,6 @@ class PresetViewModel(
             full.copy(
                 id = newId,
                 name = "${full.name} (副本)",
-                isDefault = false,
             ),
         )
         regexRepository.getByPreset(id).forEach { script ->

@@ -11,7 +11,6 @@ import com.mine.minechat.core.model.PresetModelParams
 data class PresetDetailUiState(
     val presetId: String = "",
     val name: String = "",
-    val isDefault: Boolean = false,
     val params: PresetModelParams = PresetModelParams(),
     /** 全量条目（挂载在前 + 未挂载在后，entryIndex 已归一 0..n-1）。 */
     val entries: List<PresetEntry> = emptyList(),

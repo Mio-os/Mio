@@ -4,7 +4,6 @@ package com.mine.minechat.feature.preset
 data class PresetListItem(
     val id: String,
     val name: String,
-    val isDefault: Boolean,
 )
 
 /** 预设列表页状态。 */

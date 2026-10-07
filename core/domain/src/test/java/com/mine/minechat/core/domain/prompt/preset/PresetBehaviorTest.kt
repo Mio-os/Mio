@@ -179,7 +179,6 @@ class PresetBehaviorTest {
     fun `default preset is usable out of the box`() {
         val preset = DefaultPresetFactory.create()
         assertEquals(DefaultPresetFactory.DEFAULT_PRESET_ID, preset.id)
-        assertTrue(preset.isDefault)
         assertEquals(DefaultPresetFactory.DEFAULT_ORDER,
             preset.entries.map { it.identifier })
         assertEquals(listOf("enhanceDefinitions"),

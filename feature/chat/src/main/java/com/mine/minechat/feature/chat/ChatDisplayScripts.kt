@@ -67,13 +67,11 @@ class ChatDisplayScripts(
     /**
      * 预设内置脚本取值口径（同 2026-09-23 起组装侧的路线分叉，st-boundary.md §路线分叉）：
      * 绑定有效（头表在案）→ 绑定 id；**未绑 / 悬空（预设已删）→ null = 无预设内置脚本**
-     * （旧的"库默认预设"回落列 `is_default` 无写入方、恒空，组装侧亦已铲除该回落；
-     * 未绑定助手整体走简单路线：无预设 ⇒ 无预设内置脚本）。
+     * （`is_default` 回落列 2026-10-07 已删，回落彻底退场；未绑定助手整体走简单路线：
+     * 无预设 ⇒ 无预设内置脚本）。
      */
     private fun resolvePresetId(assistant: Assistant?, headers: List<TavernPreset>): String? {
-        if (assistant == null) return null
-        val bound = assistant.presetId
-        if (bound.isNotBlank() && headers.any { it.id == bound }) return bound
-        return headers.firstOrNull { it.isDefault }?.id
+        val bound = assistant?.presetId ?: return null
+        return bound.takeIf { headers.any { header -> header.id == bound } }
     }
 }

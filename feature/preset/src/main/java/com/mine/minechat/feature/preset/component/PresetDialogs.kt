@@ -20,8 +20,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 
 /**
- * 三点操作弹层（委托公共 EntityActionSheet，2026-09-18 上提归一）：
- * 复制 / 导出 / 删除（默认预设无删除项，对齐 MR）。
+ * 三点操作弹层（委托公共 EntityActionSheet，2026-09-18 上提归一）：复制 / 导出 / 删除。
  * 导出点击不关弹层——文件选择器回调后再统一收起（导出流程见 PresetScreen）。
  */
 @Composable
@@ -34,7 +33,7 @@ internal fun PresetActionSheet(
 ) {
     EntityActionSheet(
         title = preset.name,
-        actions = listOfNotNull(
+        actions = listOf(
             SheetAction(
                 icon = AppIcons.Chat_CopyOutline,
                 label = stringResource(R.string.preset_copy),
@@ -45,16 +44,12 @@ internal fun PresetActionSheet(
                 label = stringResource(R.string.preset_export),
                 onClick = onExport,
             ),
-            if (!preset.isDefault) {
-                SheetAction(
-                    icon = AppIcons.Settings_Delete,
-                    label = stringResource(R.string.preset_delete),
-                    destructive = true,
-                    onClick = onDelete,
-                )
-            } else {
-                null
-            },
+            SheetAction(
+                icon = AppIcons.Settings_Delete,
+                label = stringResource(R.string.preset_delete),
+                destructive = true,
+                onClick = onDelete,
+            ),
         ),
         onDismiss = onDismiss,
     )

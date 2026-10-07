@@ -54,7 +54,6 @@ class PresetDetailViewModel(
             PresetDetailUiState(
                 presetId = full.id,
                 name = full.name,
-                isDefault = full.isDefault,
                 params = full.modelParams,
                 entries = full.entries,
                 regexCount = current.regexCount,
@@ -148,7 +147,6 @@ class PresetDetailViewModel(
             TavernPreset(
                 id = state.presetId,
                 name = state.name.trim(),
-                isDefault = state.isDefault,
                 modelParams = state.params,
                 entries = state.entries,
             ),

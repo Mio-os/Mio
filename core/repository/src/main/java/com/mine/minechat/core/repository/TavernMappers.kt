@@ -41,7 +41,6 @@ private val paramsJson = Json {
 internal fun TavernPreset.toEntity(createdAt: Long = 0L, updatedAt: Long = 0L) = PresetEntity(
     id = id,
     name = name,
-    isDefault = isDefault,
     modelParamsJson = paramsJson.encodeToString(PresetModelParams.serializer(), modelParams),
     createdAt = createdAt,
     updatedAt = updatedAt,
@@ -51,7 +50,6 @@ internal fun TavernPreset.toEntity(createdAt: Long = 0L, updatedAt: Long = 0L) =
 internal fun PresetEntity.toDomain(entries: List<PresetEntry> = emptyList()) = TavernPreset(
     id = id,
     name = name,
-    isDefault = isDefault,
     modelParams = runCatching { paramsJson.decodeFromString(PresetModelParams.serializer(), modelParamsJson) }
         .getOrDefault(PresetModelParams()),
     entries = entries,

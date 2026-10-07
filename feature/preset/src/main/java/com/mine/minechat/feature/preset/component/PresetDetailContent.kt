@@ -164,7 +164,6 @@ private fun PresetDetailContentPreview() {
             uiState = PresetDetailUiState(
                 presetId = "p1",
                 name = "默认预设",
-                isDefault = true,
                 entries = listOf(
                     PresetEntry(
                         entryIndex = 0,

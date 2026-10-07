@@ -388,8 +388,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── PresetEntryViewModel.kt · 条目编辑 VM（load 先重置再灌草稿；save marker 整体跳过、名称留空回落旧值、forbidOverrides/injectionTrigger 原值透传、完整聚合内替换目标条目后整组回写）
 │   │       │   ├── PresetEntryScreen.kt · 条目编辑页（套 SettingsTabsPage 骨架；tabs 基础/激活两分段走骨架 bottomBar〔2026-10-07 批一底部化〕；返回即保存无按钮；marker 只读横幅；条目缺失空态 = EntryMissingHint）
 │   │       │   ├── component/      · 预设私有子组件
-│   │       │   │   ├── PresetDialogs.kt · 列表页弹窗（操作弹层=公共 EntityActionSheet 薄委托：复制/导出/删除—默认预设无删除；新建+导入弹窗宿主—持名称草稿与 OpenDocument launcher，本体走公共 CreateImportDialog，读取/解析失败经 onImportFailed 交 Screen 提示条；删除确认走公共 ConfirmDeleteDialog，PresetListContent 挂载）
-│   │       │   │   ├── PresetListContent.kt · 列表页无状态骨架（SettingsPage 骨架：snackbarHost 槽 + contentScrollable 随列表空否，空态 = 公共 EmptyStateHint 双轴居中；列表卡走公共 EntityCard（内置首字符图标+「默认」徽标槽）+三点操作弹层/公共 ConfirmDeleteDialog 删除确认挂载；主件只留弹层目标态，三点弹层/删除确认私有子件）
+│   │       │   │   ├── PresetDialogs.kt · 列表页弹窗（操作弹层=公共 EntityActionSheet 薄委托：复制/导出/删除；新建+导入弹窗宿主—持名称草稿与 OpenDocument launcher，本体走公共 CreateImportDialog，读取/解析失败经 onImportFailed 交 Screen 提示条；删除确认走公共 ConfirmDeleteDialog，PresetListContent 挂载）
+│   │       │   │   ├── PresetListContent.kt · 列表页无状态骨架（SettingsPage 骨架：snackbarHost 槽 + contentScrollable 随列表空否，空态 = 公共 EmptyStateHint 双轴居中；列表卡走公共 EntityCard（内置首字符图标）+三点操作弹层/公共 ConfirmDeleteDialog 删除确认挂载；主件只留弹层目标态，三点弹层/删除确认私有子件）
 │   │       │   │   ├── PresetEntryCard.kt · 条目卡（挂载=拖拽把手+Switch·marker 白名单控显 / 未挂载=挂载按钮；五类标签判定；双动作左滑容器 取消+卸载+删除，systemPrompt 不套滑动）
 │   │       │   │   ├── PresetEntriesTab.kt · 条目页签（**纯条目列表**——2026-10-07 批二：名称头迁配置页签、底部悬浮 AddEntryToolbar 退役 → 顶栏右上「+」〔宿主 topBarActions，随 tab 显隐〕、listState 宿主持有；主件只留列表态+拖拽 key 解析；已挂载/未挂载组头单 LazyColumn，组头走公共 SectionLabel；拖拽 onMove 用 key→identifier 解析挂载区下标〔不受名称头迁移影响〕；添加后滚到挂载区末尾〔偏移 +2→+1 随名称头退役〕；空态提示 = 公共 EmptyStateHint（in-flow 档）；五个 item 块下沉 LazyListScope 私有扩展 presetEntryItems（列表 DSL 非 Composable））
 │   │       │   │   ├── PresetParamFields.kt · 参数构件（ParamCard 组卡 surfaceContainerHigh+主色组头 / FormRow / CompactDivider / NullableDoubleField / NullableIntField：Switch 启用+关闭回写 null、区间内才回传否则标错）
@@ -773,11 +773,10 @@ MineChat/  (D:\Mine\MineChat)
 │   │               ├── gen_card_golden.py · golden 基准生成器：合成真实 PNG（tEXt/zTXt/iTXt × ccv3 优先/坏块回落/IEND 后诱饵忽略）与 JSON（BOM/V1/V2/V3/dict 形 entries/position 怪癖）卡文件，调 st_pipeline/loader.load_card() 全链解析 + norm_card_entry + regex norm 产出期望（存储强转规则 = CharacterCardAssetMapper 镜像）（重新生成 = python 本文件）
 │   │               └── card_golden.json · golden 基准数据（Python 产出，含合成文件字节 base64，Kotlin 测试经 classpath 资源读取）
 │   ├── database/                   · Room 持久化（Android library · 依赖 Room + ksp）
-│   │   ├── build.gradle.kts        · [构建配置·不展开]（room.schemaLocation → schemas/；**无 androidTest 配置**——迁移链安全网 2026-10-07 已整体退役）
+│   │   ├── build.gradle.kts        · [构建配置·不展开]（**无 androidTest / 无 schema 导出**——迁移链安全网与 `schemas/` 2026-10-07 已整体退役）
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
-│   │   ├── schemas/com.mine.minechat.core.database.db.MineChatDatabase/ · Room schema 导出（⚠ **当前零消费方**——原先唯一的对拍方 MigrationTestHelper 随迁移链退役；⚠ **只有四列**声明了 @ColumnInfo(defaultValue) ⇒ 导出带 DEFAULT 且校验真比较：`model.wire_id`("")、`model.context_tokens`("0")、`assistant.compress_trigger_percent`("0")、`assistant.compress_keep_percent`("30")；其余实体列一律不声明默认值 ⇒ 导出 defaultValue 恒 null）
 │   │   └── src/main/java/com/mine/minechat/core/database/
-│   │       ├── db/MineChatDatabase.kt · Room 数据库（15 表 version=25；★ 预览期口径：schema 变更 = bump version + 清库重建、**不写迁移**（`fallbackToDestructiveMigration`），详版 design/claude/architecture.md §5.1 末；转正式版前须重建迁移链；RAG 知识库另走独立桶 knowledge.db 见 core/knowledge）
+│   │       ├── db/MineChatDatabase.kt · Room 数据库（15 表 version=26，**不导出 schema**；⚠ **四列**带 `@ColumnInfo(defaultValue)` ⇒ 默认值须 ≡ core:model 常量：`model.wire_id`("")、`model.context_tokens`("0")、`assistant.compress_trigger_percent`("0")、`assistant.compress_keep_percent`("30")；★ 预览期口径：schema 变更 = bump version + 清库重建、**不写迁移**（`fallbackToDestructiveMigration`），详版 design/claude/architecture.md §5.1 末；转正式版前须重建迁移链；RAG 知识库另走独立桶 knowledge.db 见 core/knowledge）
 │   │       ├── entity/             · 15 实体
 │   │       │   ├── AssistantEntity.kt · 助手实体（列：local_tools/enabled_mcp_tools 逗号列表 + thinking_config JSON + ST 绑定三列 + knowledge_base_id 软引用 + workenv_id 软引用（工作环境，不声明 defaultValue 照前行先例） + 压缩四列〔见 自动压缩/方案.md〕；⚠ 后两压缩列带 `@ColumnInfo(defaultValue)` ⇒ schema 真校验，默认值须 ≡ core:model 常量；模型引用无 FK，删模型由 AssistantDao.clearOrphanModelRefs 清悬空）
 │   │       │   ├── ProviderEntity.kt  · 提供商实体（三份地址/路径 6 列 + type/apiKey/enabled/sort_order）
@@ -786,7 +785,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── MessageEntity.kt   · 消息（★树节点：parent/swipe/version）
 │   │       │   ├── MessagePartEntity.kt · 消息分片实体（folded_from_id/folded_to_id 两可空列仅 type='summary' 有值；type 是 TEXT 自由字面量⇒新增取值不改 schema，字面量契约由 MessagePartTypeContractTest 钉住——防止回读静默丢分片的唯一护栏）
 │   │       │   ├── McpServerEntity.kt · MCP 服务器实体（transport/url/command/args/headersJson/enabled/sort_order）
-│   │       │   ├── PresetEntity.kt · 预设头实体（presets：id/name/is_default/model_params_json 值对象列；软引用根，无 FK）
+│   │       │   ├── PresetEntity.kt · 预设头实体（presets：id/name/model_params_json 值对象列；软引用根，无 FK；原 is_default 列 2026-10-07 已删——恒 0、无写入方、读者永不触发）
 │   │       │   ├── PresetEntryEntity.kt · 预设明细实体（preset_entries：复合主键 preset_id+entry_index，FK→presets 级联；**条目身份 = identifier**（ST 保留词或自建裸 UUID，兼编辑器 key——原独立 id 列 2026-10-07 退役）；marker/mounted/injection_* 槽位）
 │   │       │   ├── WorldBookEntity.kt · 世界书头实体（world_books：owner_assistant_id null=全局/非null=助手私有，FK→assistant 级联）
 │   │       │   ├── WorldBookEntryEntity.kt · 世界书明细实体（world_book_entries：复合主键 world_book_id+entry_id，FK→world_books 级联；keys/position/order 等 + case_sensitive/match_whole_words ST matchKeys 匹配选项两列（v18））
@@ -802,12 +801,12 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── MessageDao.kt    · 消息 DAO（树·版本查询 + hasAnyInSession 会话空判定 + loadHomeUsageSnapshot 主页统计单遍聚合（口径 → design/功能/主页统计/方案.md；⚠ role 过滤值由调用侧传 ChatRole.User.name 不写字面量）+ reparentChildren 孩子整体改挂（⚠ 只准在 newParentId 行尚不存在时调用，否则新行自环⇒下游从时间线静默消失）+ HomeUsageSnapshot 投影类）
 │   │       │   ├── MessagePartDao.kt · 消息分片 DAO（getByMessage/getBySession；⚠ getBySession 锁定 INNER JOIN message：禁改 IN(:ids)（999 变量上限）与 IN(SELECT…)（退化 SCAN），改前须 EXPLAIN 验证；loadUsageAggRows 按 type×助手聚合（⚠ 图片/文件行 byteTotal 是 path 串长度须忽略）；loadAllAttachmentPaths 清扫引用集（⚠ 须单表无 JOIN 防误删孤儿））
 │   │       │   ├── McpServerDao.kt  · MCP 服务器 DAO（observeAll/getById/upsert/delete）
-│   │       │   ├── PresetDao.kt     · 预设 DAO（头+明细聚合：observeAll/getById/getEntries/replacePreset 事务重建明细；is_default 列无任何写入方⇒查询恒空，列与实体字段保留供列表徽标与「默认预设不可删」门在读，详见 PresetEntity KDoc）
+│   │       │   ├── PresetDao.kt     · 预设 DAO（头+明细聚合：observeAll/getById/getEntries/replacePreset 事务重建明细）
 │   │       │   ├── WorldBookDao.kt  · 世界书 DAO（头+明细聚合：observeGlobal/getById/getByIds/getByOwner（创建序，组装+ensurePrivateBook 用）/getEntries/replaceWorldBook 事务；observeByOwner 已退役删除）
 │   │       │   ├── RegexScriptDao.kt · 正则 DAO（observeGlobal/observeByOwner/observeByPreset/observeByGroup（管理 UI 反应式）/getByPreset（组装·导出一次性取）/getById/getByIds/getByOwner/upsert/deleteById/deleteByGroupId（删组级联））
 │   │       │   ├── RegexGroupDao.kt · 全局正则组 DAO（observeAll + observeGroupCounts（GROUP BY 聚合流）双流星库层 combine / countScripts / getById / upsert / deleteById + GroupScriptCount 投影）
 │   │       │   └── AssistantRefDao.kt · 助手全局引用 DAO（两张连接表 assistant_world_book/assistant_regex_script：get/replace WorldBookRefs + RegexScriptRefs 事务）
-│   │       └── di/DatabaseModule.kt · databaseModule：Room 实例（当前 version=24；★ 清库兜底 `fallbackToDestructiveMigration`、无迁移链——口径详版 design/claude/architecture.md §5.1 末）+ 12 DAO 单例
+│   │       └── di/DatabaseModule.kt · databaseModule：Room 实例（当前 version=26；★ 清库兜底 `fallbackToDestructiveMigration`、无迁移链——口径详版 design/claude/architecture.md §5.1 末）+ 12 DAO 单例
 │   ├── datastore/                  · DataStore 设置（Android library · 依赖 core:model）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
@@ -874,7 +873,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── KnowledgeBaseDao.kt · 库 DAO（observeAll 创建序倒排流/getById/upsert/delete——级联删文档+块由 FK 承担）
 │   │   │   │   ├── KnowledgeDocumentDao.kt · 文档 DAO（observeByKb 清单流（UI）+ getByKb/getById/upsert/delete 单文档读写（导入/重试管线））
 │   │   │   │   └── KnowledgeChunkDao.kt · 块 DAO（insertAll/getByDoc/getPendingByDoc/getCandidateVectors 检索候选（投影两列，model/dim 过滤下推 SQL；⚠ 不得给 model/dim 加索引——改 schema ⇒ destructive 重建 ⇒ 已付费向量全丢）/countEmbedded/getTextsByIds 进池块取正文（IN 按 900 分块）/firstEmbedded/updateEmbedding 等；两投影类）
-│   │   │   ├── db/KnowledgeDatabase.kt · 独立桶 knowledge.db（三表 version=1 exportSchema；助手绑定列 knowledge_base_id 在主库 v15→v16，跨桶只存 id 软引用）
+│   │   │   ├── db/KnowledgeDatabase.kt · 独立桶 knowledge.db（三表 version=1 exportSchema + 随附 `schemas/1.json`——与主库不同：version 恒 1 不再涨故导出不再增；助手绑定列 knowledge_base_id 在主库，跨桶只存 id 软引用）
 │   │   │   ├── chunk/Chunker.kt · 文本切块（纯函数 JVM 可测，方案 §6.3：换行归一 CRLF/CR→LF → 空行切段 → 段落边界优先拼块（空行连接，800 字上限）→ 单段超长硬滑窗（窗宽 chunkSize/步长 chunkSize-overlap=640，重叠 160 保上下文）；空白文本空表）
 │   │   │   ├── chunk/DocParser.kt · 文本抽取（一期 txt/md 同 UTF-8 文本族：解码 + 去 BOM；SAF 对 .md 常报 octet-stream 故不按 mime 拒收；解出空白抛可读异常——导入侧转 FAILED 不产零块文档；pdf/docx 后续在此扩分支）
 │   │   │   ├── search/Cosine.kt · 余弦相似度（纯函数：维度不一致/空向量/零范数一律 0f 防御不抛）+ topKByScore 得分降序取前 k（万级块全排几十毫秒，零 ANN/零 native）+ norm(v)/similarityPrepared(a, aNorm, b)（查询范数每轮只算一次，单循环同求点积与候选范数，求和顺序与 similarity 逐字相同⇒浮点逐比特一致，SearchMathTest 以 toRawBits() 断言）

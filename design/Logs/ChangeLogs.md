@@ -3,6 +3,17 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-07 · 数据层/预设 · 第 3 刀：`presets.is_default` 死概念整体删除 + `schemas/` 导出退役（用户拍板「两项都做」）
+
+- **改了什么**（core:database 3 + core:model 1 + core:repository 1 + core:domain 2 + domain 测试 1 + feature:preset 6 + feature:chat 1 + 资源 1 + 文档 2）：
+  - **① `is_default` 死概念整体退役**：删列 `presets.is_default` + `PresetEntity.isDefault` + `TavernPreset.isDefault` + 两向映射 + `PresetListItem.isDefault` / `PresetDetailUiState.isDefault` + VM 两处 `.copy(isDefault = false)` 与两处读写 + 列表「默认」徽标（`PresetListContent` 的 `badge` 实参）+ 「默认预设不可删」门（`PresetDialogs` 的 `listOfNotNull` 真值分叉 → 无条件 `listOf`）+ 串 `preset_badge_default`；**两处永不生效的读者一并清掉**——`ChatDisplayScripts.resolvePresetId` 末尾的 `headers.firstOrNull { it.isDefault }?.id` 回落（改写为 `bound.takeIf { headers.any { h -> h.id == bound } }`，**行为等价**）与 `PresetBehaviorTest` 的工厂断言；`DefaultPresetFactory` 的 `isDefault = true` 也删（原「工厂那行不动」的判断随之作废）。
+  - **② `schemas/` 导出退役**：删 `core/database/schemas/`（24 个 JSON，v1→v25，约 800 KB，**零消费方**）+ `MineChatDatabase` 的 `exportSchema = true` + `core/database/build.gradle.kts` 的 `ksp { arg("room.schemaLocation", …) }`。`core:knowledge` 的 `knowledge.db` **不同款**：其 `exportSchema` 与 `schemas/1.json` 保留（version 恒 1 不再增长，FILETREE 已列明）。
+  - **主库 bump 25→26**（`is_default` 是列变更 ⇒ bump 必做），仍不写迁移。
+- **为什么这么改**：两处都是「永不触发的路径」——`is_default` 恒 0 且无写入方（原判断「徽标与删除门在读它 ⇒ 保留」被推翻：读者因此永不触发，价值为零）；`schemas/` 按新口径只会每次 bump 再涨一个文件，唯一读它的 `MigrationTestHelper` 已随第 1 刀删除。**与 §0 第 1 条一致**：为保持代码干净而主动破坏数据——事前已预告，事后照此回报。
+- **影响什么逻辑**：⚠ **数据破坏**——`version 25→26` 再次触发清库（与第 2 刀同源：装新包首启归零）。**行为面唯一差异**：预设三点弹层的「删除」项现在恒显示（此前被一个**在库里恒 false** 的 `!isDefault` 守卫挡着 ⇒ 实际表现不变）；「默认」徽标此前也从未显示过。
+- **验证**：`:core:domain:test` **378 例 / 45 套件全绿**（`PresetBehaviorTest` 13 例仍在）；`:app:compileDebugKotlin` 绿（211 任务，41 executed）；全仓 `is_default` / `preset_badge_default` / `schemaLocation` 生产代码**零残留**，且构建后 `core/database/schemas/` **未被 KSP 重新生成**。
+- **文档同任务**：FILETREE 9 处（database build.gradle / schemas 行删除 / MineChatDatabase〔含四列 defaultValue 契约的保全〕/ PresetEntity / PresetDao / DatabaseModule / PresetDialogs / PresetListContent / KnowledgeDatabase）+ `design/docs/性能/性能技术实现.md`（§4.2 改 version=26 且不导出一句、§4.6 新增「`schemas/` 导出与 `exportSchema` 已退役」段并改写「链缺 7→8」为已无对象、§11 债务 #14 两处「列保留」判断改为已删）；本条。
+
 ## 2026-10-07 · 预设/数据模型 · 乙案：`preset_entries.id` 列退役，条目身份统一走 `identifier`（用户拍板「不要做太多迁移逻辑，保持代码干净」）
 
 - **改了什么**（core:model 1 + core:database 2 + core:repository 1 + core:domain 2 + domain 测试 2 + feature:preset 4）：
