@@ -242,7 +242,6 @@ private fun PresetEntryCardPreview() {
             MountedEntryCard(
                 entry = PresetEntry(
                     entryIndex = 0,
-                    id = "e1",
                     identifier = "main",
                     name = "主提示词",
                     systemPrompt = true,
@@ -258,7 +257,6 @@ private fun PresetEntryCardPreview() {
             MountedEntryCard(
                 entry = PresetEntry(
                     entryIndex = 1,
-                    id = "e2",
                     identifier = "charDescription",
                     name = "角色描述",
                     marker = true,
@@ -275,7 +273,6 @@ private fun PresetEntryCardPreview() {
             UnmountedEntryCard(
                 entry = PresetEntry(
                     entryIndex = 2,
-                    id = "e3",
                     identifier = "jailbreak",
                     name = "越狱",
                     mounted = false,

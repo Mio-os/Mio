@@ -69,17 +69,17 @@ class PresetDetailViewModel(
     fun onParamsChange(params: PresetModelParams) = _uiState.update { it.copy(params = params, dirty = true) }
 
     /** 条目启停开关（挂载列表内的 Switch，仅 enabled 字段）。 */
-    fun onToggleEntry(id: String, enabled: Boolean) = _uiState.update { state ->
+    fun onToggleEntry(identifier: String, enabled: Boolean) = _uiState.update { state ->
         state.copy(
-            entries = state.entries.map { if (it.id == id) it.copy(enabled = enabled) else it },
+            entries = state.entries.map { if (it.identifier == identifier) it.copy(enabled = enabled) else it },
             dirty = true,
         )
     }
 
     /** 挂载：移到已挂载区头部 + enabled=false（对齐 MR mountEntry）。 */
-    fun onMountEntry(id: String) = _uiState.update { state ->
+    fun onMountEntry(identifier: String) = _uiState.update { state ->
         val entries = state.entries.toMutableList()
-        val index = entries.indexOfFirst { it.id == id }
+        val index = entries.indexOfFirst { it.identifier == identifier }
         if (index == -1) return@update state
         val entry = entries.removeAt(index).copy(mounted = true, enabled = false)
         entries.add(0, entry) // 归一后挂载组在前 → index 0 即挂载区头部
@@ -87,22 +87,22 @@ class PresetDetailViewModel(
     }
 
     /** 取消挂载：systemPrompt 条目不可卸载（对齐 MR 守卫）；落到未挂载区尾部 + enabled=false。 */
-    fun onUnmountEntry(id: String) = _uiState.update { state ->
-        val target = state.entries.firstOrNull { it.id == id } ?: return@update state
+    fun onUnmountEntry(identifier: String) = _uiState.update { state ->
+        val target = state.entries.firstOrNull { it.identifier == identifier } ?: return@update state
         if (target.systemPrompt) return@update state
         state.copy(
             entries = normalizeEntryOrder(
-                state.entries.map { if (it.id == id) it.copy(mounted = false, enabled = false) else it },
+                state.entries.map { if (it.identifier == identifier) it.copy(mounted = false, enabled = false) else it },
             ),
             dirty = true,
         )
     }
 
     /** 删除条目：systemPrompt 条目不可删（对齐 MR 守卫）。 */
-    fun onDeleteEntry(id: String) = _uiState.update { state ->
-        val target = state.entries.firstOrNull { it.id == id } ?: return@update state
+    fun onDeleteEntry(identifier: String) = _uiState.update { state ->
+        val target = state.entries.firstOrNull { it.identifier == identifier } ?: return@update state
         if (target.systemPrompt) return@update state
-        state.copy(entries = normalizeEntryOrder(state.entries.filterNot { it.id == id }), dirty = true)
+        state.copy(entries = normalizeEntryOrder(state.entries.filterNot { it.identifier == identifier }), dirty = true)
     }
 
     /**
@@ -121,7 +121,7 @@ class PresetDetailViewModel(
     /**
      * 新建自定义条目：「新建条目」+ enabled=false，追加到挂载区尾部；不导航（UI 滚动到末尾）。
      *
-     * `identifier` = 本机签发的**裸 UUID**（`id` 与它同值），对齐 ST 原生行为：
+     * `identifier` = 本机签发的**裸 UUID**，对齐 ST 原生行为：
      * `PromptManager.handleNewPrompt` 给自建 prompt 的 identifier 就是 `getUuidv4()`，无任何前缀
      * （core/PromptManager.js:622）；补全缺失身份同款（同文件 :1023 `identifier ?? getUuidv4()`）。
      *
@@ -129,11 +129,10 @@ class PresetDetailViewModel(
      * 「普通注入块」分支（PresetExpander：非 marker、非 chatHistory → 注入自身 content），不会被误当槽位。
      */
     fun onCreateEntry() = _uiState.update { state ->
-        val id = UUID.randomUUID().toString()
+        val identifier = UUID.randomUUID().toString()
         val entry = PresetEntry(
             entryIndex = state.entries.size,
-            id = id,
-            identifier = id,
+            identifier = identifier,
             name = "新建条目",
             enabled = false,
             mounted = true,

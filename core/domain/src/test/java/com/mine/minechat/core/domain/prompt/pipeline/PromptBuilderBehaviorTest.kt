@@ -41,7 +41,7 @@ class PromptBuilderBehaviorTest {
     private fun slotPreset(vararg identifiers: String) = TavernPreset(
         id = "p", name = "p",
         entries = identifiers.mapIndexed { i, id ->
-            PresetEntry(entryIndex = i, id = id, identifier = id, marker = true)
+            PresetEntry(entryIndex = i, identifier = id, marker = true)
         })
 
     private fun afterEntry(uid: String, keys: List<String>, content: String) =

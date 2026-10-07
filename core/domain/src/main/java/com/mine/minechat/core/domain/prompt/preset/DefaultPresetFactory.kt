@@ -44,7 +44,6 @@ object DefaultPresetFactory {
     /** 默认启停：仅 enhanceDefinitions 默认关（对齐 MR defaultEnabled）。 */
     private fun entry(index: Int, identifier: String) = PresetEntry(
         entryIndex = index,
-        id = identifier,
         identifier = identifier,
         name = nameOf(identifier),
         enabled = identifier != "enhanceDefinitions",

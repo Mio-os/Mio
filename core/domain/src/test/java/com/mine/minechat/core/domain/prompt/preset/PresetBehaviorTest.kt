@@ -24,10 +24,10 @@ import org.junit.jupiter.api.Test
 class PresetBehaviorTest {
 
     private fun pe(
-        idx: Int, id: String, content: String = "", marker: Boolean = false,
+        idx: Int, identifier: String, content: String = "", marker: Boolean = false,
         enabled: Boolean = true, role: String = "system",
     ) = PresetEntry(
-        entryIndex = idx, id = id, identifier = id,
+        entryIndex = idx, identifier = identifier,
         content = content, marker = marker, enabled = enabled, role = role)
 
     private fun stJson(text: String) = Json.parseToJsonElement(text.trimIndent())
@@ -293,9 +293,10 @@ class PresetBehaviorTest {
             json["prompt_order"]!!.jsonArray[0].jsonObject.getValue("order").jsonArray
                 .map { it.jsonObject.getValue("identifier").jsonPrimitive.content },
         )
-        // 往返：identifier 原样回来；导入侧 id = identifier ⇒ 自建条目拿回同一个 UUID
+        // 往返：identifier 原样回来（条目身份就是它——无独立 id 字段，2026-10-07 乙案）
         val back = StPresetMapper.map(json, "p2")
-        assertEquals(identifiers, back.entries.map { it.identifier })
-        assertEquals(back.entries.map { it.identifier }, back.entries.map { it.id })
+        val backIds = back.entries.map { it.identifier }
+        assertEquals(identifiers, backIds)
+        assertEquals(identifiers.size, backIds.toSet().size) // 同一预设内唯一 ⇒ 可当编辑器 key
     }
 }

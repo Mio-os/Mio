@@ -29,11 +29,19 @@ data class TavernPreset(
  * [entryIndex] 是它在 prompt_order 中的位置（组装时按此升序展开）；[mounted]=false 表示它在仓库里但未挂进顺序。
  * [marker]=true 表示这是占位槽（main/jailbreak/chatHistory/worldInfoBefore…），内容在组装时由角色卡/世界书/历史填入，
  * 而非取 [content]（对齐 assembler.py 的 SLOT 机制）。
+ *
+ * **本条目的身份 = [identifier]，不另设 id**（2026-10-07 乙案：原 `id` 字段/列是它的冗余副本，已删）：
+ * 编辑器列表 key、拖拽 key、启停/挂载/卸载/删除的定位一律走它；条目表主键仍是 (preset_id, entry_index)。
  */
 data class PresetEntry(
     val entryIndex: Int,
-    val id: String,
-    /** ST 标识符：main/jailbreak/chatHistory/worldInfoBefore/worldInfoAfter/charDescription… */
+    /**
+     * ST 标识符，**同时是本条目的身份**——两个命名空间同一个字段：
+     * - ST 内置块 = 保留词（main / jailbreak / chatHistory / worldInfoBefore / worldInfoAfter / charDescription…）；
+     * - 自建块 = 本机签发的**裸 UUID**（对齐 ST `PromptManager.handleNewPrompt` 的 `getUuidv4()`，无前缀）。
+     *
+     * 同一预设内唯一（导入时按 identifier 去重 = Python dict 语义；自建时签 UUID；无 identifier 编辑 UI）。
+     */
     val identifier: String,
     val name: String = "",
     val enabled: Boolean = true,

@@ -60,7 +60,6 @@ internal fun PresetEntity.toDomain(entries: List<PresetEntry> = emptyList()) = T
 internal fun PresetEntry.toEntity(presetId: String) = PresetEntryEntity(
     presetId = presetId,
     entryIndex = entryIndex,
-    id = id,
     identifier = identifier,
     name = name,
     enabled = enabled,
@@ -78,7 +77,6 @@ internal fun PresetEntry.toEntity(presetId: String) = PresetEntryEntity(
 
 internal fun PresetEntryEntity.toDomain() = PresetEntry(
     entryIndex = entryIndex,
-    id = id,
     identifier = identifier,
     name = name,
     enabled = enabled,

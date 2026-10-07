@@ -53,10 +53,10 @@ object StPresetMapper {
         val mounted = mutableListOf<PresetEntry>()
         order.forEachIndexed { idx, el ->
             val o = el as? JsonObject ?: return@forEachIndexed
-            val id = o.strOrNull("identifier") ?: return@forEachIndexed
-            val p = repo[id] ?: return@forEachIndexed // repo-miss：丢弃（见 KDoc 偏差）
+            val identifier = o.strOrNull("identifier") ?: return@forEachIndexed
+            val p = repo[identifier] ?: return@forEachIndexed // repo-miss：丢弃（见 KDoc 偏差）
             mounted += entryOf(
-                p, id, entryIndex = idx, mounted = true,
+                p, identifier, entryIndex = idx, mounted = true,
                 enabled = o.boolOrNull("enabled") ?: false, // Python：缺键 = 停用
             )
         }
@@ -83,10 +83,10 @@ object StPresetMapper {
     }
 
     private fun entryOf(
-        p: JsonObject, id: String, entryIndex: Int, mounted: Boolean, enabled: Boolean,
+        p: JsonObject, identifier: String, entryIndex: Int, mounted: Boolean, enabled: Boolean,
     ) = PresetEntry(
-        entryIndex = entryIndex, id = id, identifier = id,
-        name = p.strOrNull("name") ?: id,
+        entryIndex = entryIndex, identifier = identifier,
+        name = p.strOrNull("name") ?: identifier,
         enabled = enabled,
         role = p.strOrNull("role") ?: "system",
         content = p.strOrNull("content") ?: "",

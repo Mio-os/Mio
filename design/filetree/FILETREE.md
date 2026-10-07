@@ -382,7 +382,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── PresetViewModel.kt · 列表 VM（头字段流；新建=DefaultPresetFactory 默认 12 项结构播种 / 导入=StPresetMapper+内置正则 mapPresetBuiltIn 落 PRESET 作用域 / 复制=整组聚合加「(副本)」+内置正则逐条换 id 随迁 / 导出=StPresetExporter 携 builtInRegex 序列化，JSON 暂存 VM 字段跨重建存活 + writePendingExport(resolver,uri) 写入 / 删除级联）
 │   │       │   ├── PresetScreen.kt · 列表页薄壳（VM 注入 + SAF 导出 launcher—回调把 Uri 交回 VM 写入，成功/失败双回音 AppSnackbar（失败 = Error 竖条）不静默 + 新建弹窗宿主接线—导入成功/失败均走提示条（失败 = Error 竖条）；骨架在 component/PresetListContent）
 │   │       │   ├── PresetDetailUiState.kt · 详情页草稿状态（头+参数包+全量 entries 领域对象+regexCount 内置正则计数，mounted/unmounted 派生）
-│   │       │   ├── PresetDetailViewModel.kt · 详情 VM（MR 草稿语义：挂载进区头 enabled=false / 卸载·删除 systemPrompt 守卫 / 拖拽挂载区相对下标 / 新建条目 identifier = 裸 UUID 且 id 同值（对齐 ST PromptManager.handleNewPrompt，无 custom_ 前缀） / normalizeEntryOrder 归一；saveIfDirty 整组 upsert；observeByPreset Flow 供配置页签正则计数·原子 update 防互覆）
+│   │       │   ├── PresetDetailViewModel.kt · 详情 VM（MR 草稿语义：挂载进区头 enabled=false / 卸载·删除 systemPrompt 守卫 / 拖拽挂载区相对下标 / 新建条目 identifier = 裸 UUID（对齐 ST PromptManager.handleNewPrompt，无 custom_ 前缀；该 identifier 即条目身份——无独立 id 字段，启停/挂载/卸载/删除一律按它定位） / normalizeEntryOrder 归一；saveIfDirty 整组 upsert；observeByPreset Flow 供配置页签正则计数·原子 update 防互覆）
 │   │       │   ├── PresetDetailScreen.kt · 详情页薄壳（VM 注入+草稿冲刷时机+页签选中态；骨架在 component/PresetDetailContent）
 │   │       │   ├── PresetEntryUiState.kt · 条目编辑页状态（全字段草稿；深度/顺序文本草稿空值回落「4」/「100」对齐 MR；触发器/禁止覆盖不进草稿——管线不消费 UI 不露出，仅存储层往返保真）
 │   │       │   ├── PresetEntryViewModel.kt · 条目编辑 VM（load 先重置再灌草稿；save marker 整体跳过、名称留空回落旧值、forbidOverrides/injectionTrigger 原值透传、完整聚合内替换目标条目后整组回写）
@@ -391,7 +391,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── PresetDialogs.kt · 列表页弹窗（操作弹层=公共 EntityActionSheet 薄委托：复制/导出/删除—默认预设无删除；新建+导入弹窗宿主—持名称草稿与 OpenDocument launcher，本体走公共 CreateImportDialog，读取/解析失败经 onImportFailed 交 Screen 提示条；删除确认走公共 ConfirmDeleteDialog，PresetListContent 挂载）
 │   │       │   │   ├── PresetListContent.kt · 列表页无状态骨架（SettingsPage 骨架：snackbarHost 槽 + contentScrollable 随列表空否，空态 = 公共 EmptyStateHint 双轴居中；列表卡走公共 EntityCard（内置首字符图标+「默认」徽标槽）+三点操作弹层/公共 ConfirmDeleteDialog 删除确认挂载；主件只留弹层目标态，三点弹层/删除确认私有子件）
 │   │       │   │   ├── PresetEntryCard.kt · 条目卡（挂载=拖拽把手+Switch·marker 白名单控显 / 未挂载=挂载按钮；五类标签判定；双动作左滑容器 取消+卸载+删除，systemPrompt 不套滑动）
-│   │       │   │   ├── PresetEntriesTab.kt · 条目页签（**纯条目列表**——2026-10-07 批二：名称头迁配置页签、底部悬浮 AddEntryToolbar 退役 → 顶栏右上「+」〔宿主 topBarActions，随 tab 显隐〕、listState 宿主持有；主件只留列表态+拖拽 key 解析；已挂载/未挂载组头单 LazyColumn，组头走公共 SectionLabel；拖拽 onMove 用 key→id 解析挂载区下标〔不受名称头迁移影响〕；添加后滚到挂载区末尾〔偏移 +2→+1 随名称头退役〕；空态提示 = 公共 EmptyStateHint（in-flow 档）；五个 item 块下沉 LazyListScope 私有扩展 presetEntryItems（列表 DSL 非 Composable））
+│   │       │   │   ├── PresetEntriesTab.kt · 条目页签（**纯条目列表**——2026-10-07 批二：名称头迁配置页签、底部悬浮 AddEntryToolbar 退役 → 顶栏右上「+」〔宿主 topBarActions，随 tab 显隐〕、listState 宿主持有；主件只留列表态+拖拽 key 解析；已挂载/未挂载组头单 LazyColumn，组头走公共 SectionLabel；拖拽 onMove 用 key→identifier 解析挂载区下标〔不受名称头迁移影响〕；添加后滚到挂载区末尾〔偏移 +2→+1 随名称头退役〕；空态提示 = 公共 EmptyStateHint（in-flow 档）；五个 item 块下沉 LazyListScope 私有扩展 presetEntryItems（列表 DSL 非 Composable））
 │   │       │   │   ├── PresetParamFields.kt · 参数构件（ParamCard 组卡 surfaceContainerHigh+主色组头 / FormRow / CompactDivider / NullableDoubleField / NullableIntField：Switch 启用+关闭回写 null、区间内才回传否则标错）
 │   │       │   │   ├── PresetParamsTab.kt · 参数页签（产品裁剪两组卡：仅露出 温度/Top P/输出预算；其余采样参数 UI 隐藏、模型与 ST 往返保留）
 │   │       │   │   ├── PresetTemplatesTab.kt · 模板页签（格式模板×5 附 {{变量}} 提示 + 实用提示词×7；placeholder 灰字=ST 默认模板 DEFAULT_*，留空写回 null 导出键消失）
@@ -544,7 +544,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── Provider.kt         · 提供商（名称/API 格式/BaseUrl·Path 按格式各一份/ApiKey 共用/启用 + ProviderType 枚举含各类型默认地址/路径）
 │   │       ├── Assistant.kt        · 助手模型（名称/头像/系统提示词/绑定模型/背景/流式/温度/Top-p/ThinkingConfig/ST 绑定列 + knowledgeBaseId 知识库软引用 + workenvId 工作环境软引用（''=未绑定，删工作区不回清、工具查不到报可读错误） + 压缩四项 compressModelId / compressTriggerPercent / compressKeepPercent / compressTargetTokens）；⚠ compressModelId ''=未配置⇒压缩不可用、取值经 TaskModelResolver 勿直读；compressTriggerPercent 0=关闭自动；保留段**不再是配置项**（compressKeepCount 与「保留 N 条」一起退役，改按 token 累加算）；compressTargetTokens 生效值只由 CompressionPlanner.effectiveTargetTokens 一处解析；压缩取值域常量十一条落本文件（触发/保留各自 MIN·MAX·STEP + OFF + 两个默认档 + 摘要目标 MIN·MAX·DEFAULT）
 │   │       ├── ThinkingConfig.kt   · 思考（推理强度）配置：请求体模板（DEFAULT_THINKING_TEMPLATE `reasoning_effort: $think`）+ 档位映射 ThinkingLevel 列表（默认 关闭("")/低/中/高）+ 选中位（默认 0=关闭）；renderBody 把任意 `$名称` 占位符替换为档位值（空值=null，非空=JSON 字符串·JsonPrimitive 转义），buildExtraBody 解析为 JsonObject（非法 JSON 容错回 null=不注入）
-│   │       ├── TavernPreset.kt     · ST 预设（TavernPreset 头 + PresetEntry 明细 + PresetModelParams 采样包 @Serializable：采样 12 + 模板/实用提示词 11（companion DEFAULT_* ST 默认模板）+ squash；seed/n/stop/maxContext 等按产品裁剪不建模；对应 presets/preset_entries）
+│   │       ├── TavernPreset.kt     · ST 预设（TavernPreset 头 + PresetEntry 明细〔**身份 = identifier**：ST 保留词或自建裸 UUID，无独立 id 字段——2026-10-07 乙案〕 + PresetModelParams 采样包 @Serializable：采样 12 + 模板/实用提示词 11（companion DEFAULT_* ST 默认模板）+ squash；seed/n/stop/maxContext 等按产品裁剪不建模；对应 presets/preset_entries）
 │   │       ├── WorldBook.kt        · ST 世界书（WorldBook 头 + WorldBookEntry 明细（含 caseSensitive/matchWholeWords = ST matchKeys 条目匹配选项）+ WorldInfoPosition 8 位注入点；ownerAssistantId 非 null=助手单内置书；enabled 休眠字段无 UI 不消费；对应 world_books/world_book_entries）
 │   │       ├── RegexScript.kt      · ST 正则脚本（RegexScript + RegexScope 三来源 / RegexPlacement 生效位置 枚举；groupId 归属全局组；对应 regex_scripts）
 │   │       ├── RegexGroup.kt       · 全局正则组（RegexGroup id/name/scriptCount；组概念仅 GLOBAL 作用域，成员走 regex_scripts.group_id，删组级联删脚本）
@@ -777,7 +777,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
 │   │   ├── schemas/com.mine.minechat.core.database.db.MineChatDatabase/ · Room schema 导出（⚠ **当前零消费方**——原先唯一的对拍方 MigrationTestHelper 随迁移链退役；⚠ **只有四列**声明了 @ColumnInfo(defaultValue) ⇒ 导出带 DEFAULT 且校验真比较：`model.wire_id`("")、`model.context_tokens`("0")、`assistant.compress_trigger_percent`("0")、`assistant.compress_keep_percent`("30")；其余实体列一律不声明默认值 ⇒ 导出 defaultValue 恒 null）
 │   │   └── src/main/java/com/mine/minechat/core/database/
-│   │       ├── db/MineChatDatabase.kt · Room 数据库（15 表 version=24；★ 预览期口径：schema 变更 = bump version + 清库重建、**不写迁移**（`fallbackToDestructiveMigration`），详版 design/claude/architecture.md §5.1 末；转正式版前须重建迁移链；RAG 知识库另走独立桶 knowledge.db 见 core/knowledge）
+│   │       ├── db/MineChatDatabase.kt · Room 数据库（15 表 version=25；★ 预览期口径：schema 变更 = bump version + 清库重建、**不写迁移**（`fallbackToDestructiveMigration`），详版 design/claude/architecture.md §5.1 末；转正式版前须重建迁移链；RAG 知识库另走独立桶 knowledge.db 见 core/knowledge）
 │   │       ├── entity/             · 15 实体
 │   │       │   ├── AssistantEntity.kt · 助手实体（列：local_tools/enabled_mcp_tools 逗号列表 + thinking_config JSON + ST 绑定三列 + knowledge_base_id 软引用 + workenv_id 软引用（工作环境，不声明 defaultValue 照前行先例） + 压缩四列〔见 自动压缩/方案.md〕；⚠ 后两压缩列带 `@ColumnInfo(defaultValue)` ⇒ schema 真校验，默认值须 ≡ core:model 常量；模型引用无 FK，删模型由 AssistantDao.clearOrphanModelRefs 清悬空）
 │   │       │   ├── ProviderEntity.kt  · 提供商实体（三份地址/路径 6 列 + type/apiKey/enabled/sort_order）
@@ -787,7 +787,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── MessagePartEntity.kt · 消息分片实体（folded_from_id/folded_to_id 两可空列仅 type='summary' 有值；type 是 TEXT 自由字面量⇒新增取值不改 schema，字面量契约由 MessagePartTypeContractTest 钉住——防止回读静默丢分片的唯一护栏）
 │   │       │   ├── McpServerEntity.kt · MCP 服务器实体（transport/url/command/args/headersJson/enabled/sort_order）
 │   │       │   ├── PresetEntity.kt · 预设头实体（presets：id/name/is_default/model_params_json 值对象列；软引用根，无 FK）
-│   │       │   ├── PresetEntryEntity.kt · 预设明细实体（preset_entries：复合主键 preset_id+entry_index，FK→presets 级联；marker/mounted/injection_* 槽位）
+│   │       │   ├── PresetEntryEntity.kt · 预设明细实体（preset_entries：复合主键 preset_id+entry_index，FK→presets 级联；**条目身份 = identifier**（ST 保留词或自建裸 UUID，兼编辑器 key——原独立 id 列 2026-10-07 退役）；marker/mounted/injection_* 槽位）
 │   │       │   ├── WorldBookEntity.kt · 世界书头实体（world_books：owner_assistant_id null=全局/非null=助手私有，FK→assistant 级联）
 │   │       │   ├── WorldBookEntryEntity.kt · 世界书明细实体（world_book_entries：复合主键 world_book_id+entry_id，FK→world_books 级联；keys/position/order 等 + case_sensitive/match_whole_words ST matchKeys 匹配选项两列（v18））
 │   │       │   ├── RegexScriptEntity.kt · 正则脚本实体（regex_scripts：三来源同表 owner/preset/group 列区分，FK→assistant+presets 级联；group_id 无 FK 靠仓库事务级联）

@@ -3,6 +3,17 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-07 · 预设/数据模型 · 乙案：`preset_entries.id` 列退役，条目身份统一走 `identifier`（用户拍板「不要做太多迁移逻辑，保持代码干净」）
+
+- **改了什么**（core:model 1 + core:database 2 + core:repository 1 + core:domain 2 + domain 测试 2 + feature:preset 4）：
+  - **数据模型**：删 `PresetEntry.id` 字段（`core:model/TavernPreset.kt`）+ 删 `PresetEntryEntity.id` 列（`preset_entries`）+ 两向映射删 `id = id`（`TavernMappers.toEntity/toDomain`）。条目**身份 = `identifier`**（ST 保留词或自建裸 UUID），表主键仍是 `(preset_id, entry_index)`，KDoc 已写明「同一预设内唯一 + 两个命名空间同一字段」的依据。
+  - **编辑器换轨**：`PresetEntriesTab` 的列表 key / 拖拽 key / 拖拽下标解析由 `it.id` 改 `it.identifier`（`mountedIds` → `mountedKeys`，含回调四处）；`PresetDetailViewModel` 四个条目操作（启停 / 挂载 / 卸载 / 删除）参数与匹配全改 `identifier`（6 处匹配）；`onCreateEntry` 局部变量 `id` → `identifier`；`StPresetMapper.entryOf` 参数 `id` → `identifier`；`DefaultPresetFactory` 删 `id = identifier`；三处 `@Preview`（PresetEntriesTab / PresetDetailContent / PresetEntryCard 各 3 例）与两处测试夹具删 `id = "eN"` / `id = id`。
+  - **主库 bump 24→25**（`MineChatDatabase.version` + 头部 KDoc）：预览期破坏性口径 ⇒ **不写迁移**，老库首启清空重建。
+- **为什么这么改**：甲案（保留 `id` 列）**唯一的理由就是规避迁移**；规则换轨后（根 `CLAUDE.md` §0 三原则 + architecture.md §5.1）迁移不再是约束 ⇒ 冗余副本列没理由存在。安全性判据：三条创建路径（播种 / 导入 / 自建）已全部 `id ≡ identifier`（上一刀收尾），且 `identifier` 在同一预设内唯一（导入按 identifier 去重 = Python dict 语义；无 identifier 编辑 UI）⇒ 可安全兼作编辑器身份（`entryIndex` 拖拽后会重排，不能当 key）。
+- **影响什么逻辑**：⚠ **数据破坏**——老库首启清空重建（用户已事前拍板并获预告）。**行为零变化**：拖拽 / 启停 / 挂载 / 卸载 / 删除语义逐字保留（只换定位字段）；导出面上一刀起只写 `identifier` ⇒ ST 往返与组装管线不受影响。
+- **验证**：`:core:domain:test` **378 例 / 45 套件全绿**（含预设导入导出与管线行为测试；新往返用例仍在）；`:app:compileDebugKotlin` 绿（211 任务全 up-to-date）；全仓已无 `PresetEntry.id` 引用。
+- **文档同任务**：FILETREE 5 处（PresetEntryEntity / TavernPreset / PresetDetailViewModel / PresetEntriesTab / MineChatDatabase）+ architecture.md §5.1（version=25）；本条。
+
 ## 2026-10-07 · 规则/主库 · 新增 §0 首要三原则（预览期破坏性优先）+ 主库迁移链整体退役（用户拍板「保持代码干净，预览期破坏性操作可以有意为之，但要说一声」）
 
 - **改了什么**（根规则 1 + 权威规则 2 + 模块规则 1 + 代码 2 + 删除 5 + 构建 2 + 文档 3）：

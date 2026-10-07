@@ -23,7 +23,7 @@ import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.ReorderableLazyListState
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
-// 列表中非条目 item 的 key（组头 / 空提示），与条目 id 不冲突
+// 列表中非条目 item 的 key（组头 / 空提示），与条目 identifier 不冲突
 private const val KeyMountedLabel = "label_mounted"
 private const val KeyUnmountedLabel = "label_unmounted"
 private const val KeyEmptyHint = "hint_empty"
@@ -36,7 +36,7 @@ private const val KeyEmptyHint = "hint_empty"
  * PresetDetailContent topBarActions，提供商「保存仅配置页」同款 actions 随 tab 显隐）；
  * ③ [listState] 由宿主持有——顶栏「+」点击后 animateScrollToItem(挂载组头(0) + 旧挂载数)，
  * 新卡恰落挂载区末尾（原悬浮按钮同款滚动定位逻辑平移，偏移自 +2 改 +1——名称头退役）。
- * 拖拽 onMove 用 key → id 解析挂载区相对下标——列表含组头/空提示等非条目项，
+ * 拖拽 onMove 用 key → identifier 解析挂载区相对下标——列表含组头/空提示等非条目项，
  * from.index 带组头偏移不可直接用（对齐 MR 的 key 解析法）。
  */
 @Composable
@@ -53,11 +53,11 @@ internal fun PresetEntriesTab(
 ) {
     val mounted = entries.filter { it.mounted }
     val unmounted = entries.filterNot { it.mounted }
-    val mountedIds = mounted.map { it.id }
+    val mountedKeys = mounted.map { it.identifier }
 
     val reorderableState = rememberReorderableLazyListState(listState) { from, to ->
-        val fromIndex = mountedIds.indexOf(from.key)
-        val toIndex = mountedIds.indexOf(to.key)
+        val fromIndex = mountedKeys.indexOf(from.key)
+        val toIndex = mountedKeys.indexOf(to.key)
         if (fromIndex != -1 && toIndex != -1) onMoveEntry(fromIndex, toIndex)
     }
 
@@ -101,16 +101,16 @@ private fun LazyListScope.presetEntryItems(
     item(key = KeyMountedLabel) {
         SectionLabel(text = stringResource(R.string.preset_section_mounted))
     }
-    items(mounted, key = { it.id }) { entry ->
-        ReorderableItem(state = reorderableState, key = entry.id) { isDragging ->
+    items(mounted, key = { it.identifier }) { entry ->
+        ReorderableItem(state = reorderableState, key = entry.identifier) { isDragging ->
             MountedEntryCard(
                 entry = entry,
                 isDragging = isDragging,
                 dragHandleModifier = Modifier.longPressDraggableHandle(),
                 onClick = { onEntryClick(entry.entryIndex) },
-                onToggle = { enabled -> onToggleEntry(entry.id, enabled) },
-                onUnmount = { onUnmountEntry(entry.id) },
-                onDelete = { onDeleteEntry(entry.id) },
+                onToggle = { enabled -> onToggleEntry(entry.identifier, enabled) },
+                onUnmount = { onUnmountEntry(entry.identifier) },
+                onDelete = { onDeleteEntry(entry.identifier) },
             )
         }
     }
@@ -128,12 +128,12 @@ private fun LazyListScope.presetEntryItems(
         item(key = KeyUnmountedLabel) {
             SectionLabel(text = stringResource(R.string.preset_section_unmounted))
         }
-        items(unmounted, key = { it.id }) { entry ->
+        items(unmounted, key = { it.identifier }) { entry ->
             UnmountedEntryCard(
                 entry = entry,
                 onClick = { onEntryClick(entry.entryIndex) },
-                onMount = { onMountEntry(entry.id) },
-                onDelete = { onDeleteEntry(entry.id) },
+                onMount = { onMountEntry(entry.identifier) },
+                onDelete = { onDeleteEntry(entry.identifier) },
             )
         }
     }
@@ -147,7 +147,6 @@ private fun PresetEntriesTabPreview() {
             entries = listOf(
                 PresetEntry(
                     entryIndex = 0,
-                    id = "e1",
                     identifier = "main",
                     name = "主提示词",
                     systemPrompt = true,
@@ -155,7 +154,6 @@ private fun PresetEntriesTabPreview() {
                 ),
                 PresetEntry(
                     entryIndex = 1,
-                    id = "e2",
                     identifier = "charDescription",
                     name = "角色描述",
                     marker = true,
@@ -164,7 +162,6 @@ private fun PresetEntriesTabPreview() {
                 ),
                 PresetEntry(
                     entryIndex = 2,
-                    id = "e3",
                     identifier = "jailbreak",
                     name = "越狱",
                     mounted = false,
