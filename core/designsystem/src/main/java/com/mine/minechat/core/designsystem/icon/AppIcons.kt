@@ -5,7 +5,6 @@ import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Assistant_Charact
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Assistant_SystemPrompt
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Assistant_TavernBinding
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Back
-import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_Cancel
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_CopyOutline
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_Duration
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_Edit
@@ -28,13 +27,11 @@ import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Composer_Image
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Home_Tab
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Model_Thinking
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Model_TagArrow
-import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Model_TagText
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chevron_Right
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Close
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_More_Vertical
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Search
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Check
-import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_ColorMode
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Delete
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_DataUsage
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Moon
@@ -54,7 +51,6 @@ import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Netcapture_Export
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Workenv_Export
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Workenv_File
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Workenv_Folder
-import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Workenv_Import
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Workenv_Linux
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Workenv_Shell
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Logcat
@@ -88,7 +84,6 @@ object AppIcons {
     val Chat_New: ImageVector get() = Ic_Chat_New
     val Chat_Send: ImageVector get() = Ic_Chat_Send
     val Chat_Stop: ImageVector get() = Ic_Chat_Stop
-    val Chat_Cancel: ImageVector get() = Ic_Chat_Cancel
     val Chat_Retry: ImageVector get() = Ic_Chat_Retry
     val Chat_ScrollToBottom: ImageVector get() = Ic_Chat_ScrollToBottom
     val Chat_CopyOutline: ImageVector get() = Ic_Chat_CopyOutline
@@ -100,7 +95,6 @@ object AppIcons {
     val Chat_TokenInCache: ImageVector get() = Ic_Chat_TokenInCache
     val Chat_TokenOut: ImageVector get() = Ic_Chat_TokenOut
     val Model_Thinking: ImageVector get() = Ic_Model_Thinking
-    val Model_TagText: ImageVector get() = Ic_Model_TagText
     val Model_TagArrow: ImageVector get() = Ic_Model_TagArrow
     val Chat_Tool: ImageVector get() = Ic_Chat_Tool
     val Chat_Text: ImageVector get() = Ic_Chat_Text
@@ -112,7 +106,6 @@ object AppIcons {
     val More_Vertical: ImageVector get() = Ic_More_Vertical
     val Search: ImageVector get() = Ic_Search
     val Chevron_Right: ImageVector get() = Ic_Chevron_Right
-    val Settings_ColorMode: ImageVector get() = Ic_Settings_ColorMode
     val Settings_Check: ImageVector get() = Ic_Settings_Check
     val Settings_Sun: ImageVector get() = Ic_Settings_Sun
     val Settings_Moon: ImageVector get() = Ic_Settings_Moon
@@ -133,7 +126,6 @@ object AppIcons {
     val Netcapture_Export: ImageVector get() = Ic_Netcapture_Export
     val Workenv_Folder: ImageVector get() = Ic_Workenv_Folder
     val Workenv_File: ImageVector get() = Ic_Workenv_File
-    val Workenv_Import: ImageVector get() = Ic_Workenv_Import
     val Workenv_Export: ImageVector get() = Ic_Workenv_Export
     val Workenv_Linux: ImageVector get() = Ic_Workenv_Linux
     val Workenv_Shell: ImageVector get() = Ic_Workenv_Shell

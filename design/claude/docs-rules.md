@@ -29,7 +29,7 @@
 
 | 目录 | 域 | 放什么 |
 |---|---|---|
-| `claude/` | 规则区 | 权威详版规则（architecture / st-boundary / ui-rules / ops / 本文件）+ `CLAUDE-full-backup.md` 历史备份 |
+| `claude/` | 规则区 | 权威详版规则（architecture / st-boundary / ui-rules / ops / 本文件）；**只放活规则，历史一律进 `Logs/`** |
 | `docs/` | 成品文档区 | 「现在成品怎么实现」的实现详解（组装管线流程图 / 渲染 / 性能…）+ 全局待办台账 `待办清单.md` |
 | `功能/<功能名>/` | 功能档案区 | 每功能一目录：`方案.md` + 分家 `待办清单.md` + `mining/`、对拍等取证材料 |
 | `testcases/` | 测试材料区 | 推算跑手用例清单与材料（运行产物 `out/` 不进树） |

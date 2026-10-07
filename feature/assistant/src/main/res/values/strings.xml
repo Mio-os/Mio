@@ -87,8 +87,6 @@
     <string name="assistant_import_json">角色卡 JSON</string>
     <string name="assistant_import_success">导入成功</string>
     <string name="assistant_import_failed">导入失败，文件无法解析</string>
-    <string name="assistant_prompt">提示词</string>
-    <string name="assistant_prompt_desc">角色卡与系统提示词</string>
     <string name="assistant_avatar_hint">点击更换头像</string>
     <string name="assistant_copy">复制</string>
     <string name="assistant_export">导出</string>
@@ -115,7 +113,6 @@
 
     <!-- 助手·角色卡 -->
     <string name="assistant_character_card">角色卡</string>
-    <string name="card_import">导入角色卡</string>
     <string name="card_name">角色名称</string>
     <string name="card_description">角色描述</string>
     <string name="card_first_message">开场白</string>

@@ -50,7 +50,7 @@ app/src/main/res/
   - 非品牌 logo 的「跟随主题」功能图标仍走自绘 ImageVector（`Color.Black` + `tint`，见 `design/claude/ui-rules.md` §3.6），两条线不混用。
 - **新增图标须知**：丢进对应子目录即可，**无需登记任何表**；剪影稿一律写 `fill="currentColor"`（写死 `#000`/`#fff` 也能识别，但 `currentColor` 是作者本意）；画稿要**铺满 `viewBox`**（尺寸由调用方 `Modifier.size` + `ContentScale.Fit` 定，文件自带 `width/height` 不生效）；**同品牌 `x.svg` 与 `x-color.svg` 不可并存**（归一后同 key，谁赢取决于 `assets.list()` 顺序）。
 - **与 res/、design/ 的分界**：res/ 收编译期资源；`design/` 收**未被代码引用的外来素材/草稿**；品牌 logo 的**成品 SVG**（被运行时引用）→ `assets/icons/`。
-- **文件树例外**：`assets/icons/` 下品牌 logo 存量 **548 个**（官方全彩/黑白 SVG），文件名自描述且数量庞大，**不逐一写进 `FILETREE.md`**；查某品牌有无 / 叫什么文件名，**直接看 `assets/icons/` 目录本身**。⚠ 其中 **477 个躺在根目录、无任何代码引用**（解析只扫三个子目录），属历史遗留死重量（2026-09-24 记录，清理待排期）。
+- **文件树例外**：`assets/icons/` 下品牌 logo 存量 **71 个**（官方全彩/黑白 SVG），文件名自描述，**不逐一写进 `FILETREE.md`**；查某品牌有无 / 叫什么文件名，**直接看 `assets/icons/` 目录本身**。⚠ **只准住 `provider` / `model` / `tools` 三个子目录**——`BrandIconResolver` 只扫这三目录（`BrandIconType.dir`）、只从这三目录开文件，根目录散件永不被读 = 纯 APK 死重量（2026-10-07 已清 477 个）。
 
 ### 1.5 原生可执行二进制（jniLibs 伪装封装，2026-10-04 WorkEnv M1 立规）
 

@@ -10,7 +10,6 @@
     <string name="tools_local_group_hanime">Hanime1</string>
     <string name="tools_local_group_hanime_desc">Hanime平台里番动漫搜索</string>
     <string name="tools_local_group_knowledge">RAG 搜索</string>
-    <string name="tools_local_group_knowledge_desc">检索助手绑定的知识库</string>
     <string name="tools_local_group_workenv">工作环境</string>
     <string name="tools_local_section_search">搜索</string>
     <string name="tools_local_section_knowledge">知识</string>
@@ -43,7 +42,6 @@
 
     <!-- MCP 服务器 -->
     <string name="tools_mcp_title">MCP</string>
-    <string name="tools_mcp_server_list">服务器</string>
     <string name="tools_mcp_empty">暂无 MCP 服务器，点击右上角 + 添加</string>
     <string name="tools_mcp_none_enabled">暂无已启用的 MCP 服务器，请先到 MCP 管理页添加并启用</string>
     <string name="tools_mcp_support_with_count">%1$s · %2$d个工具</string>
@@ -53,7 +51,6 @@
     <string name="tools_mcp_editor_title">编辑服务器</string>
     <string name="tools_mcp_name">名称</string>
     <string name="tools_mcp_url">服务器地址</string>
-    <string name="tools_mcp_command">启动命令</string>
     <string name="tools_mcp_enabled">启用</string>
     <string name="tools_mcp_long_task">长时任务运行</string>
     <string name="tools_mcp_long_task_hint">开启后单次工具调用的超时由 120 秒放宽到 300 秒，适合本就要跑很久的工具（大文件处理、长网页抓取等）。只放宽「调用工具」，连接检测与工具列表仍按 30 秒判定。拨动即时生效，无需保存。</string>

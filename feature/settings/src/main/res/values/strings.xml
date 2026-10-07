@@ -12,7 +12,6 @@
     <string name="settings_preferences">偏好设置</string>
     <string name="settings_preferences_desc">UI及功能性配置</string>
     <string name="settings_theme">主题</string>
-    <string name="settings_theme_desc">应用配色选择</string>
     <string name="settings_preset_theme">预设主题</string>
     <string name="settings_custom_theme">自定义主题</string>
     <string name="settings_dynamic_color">动态颜色</string>
@@ -38,7 +37,6 @@
     <string name="settings_sub_network">网络</string>
 
     <!-- 视觉组 item -->
-    <string name="settings_item_theme_config">预设与自定义配色</string>
     <string name="settings_item_font_family">字体家族</string>
     <string name="settings_item_font_size">字体大小</string>
     <string name="settings_item_font_weight">字体粗细</string>
@@ -86,7 +84,6 @@
     <string name="font_weight_black">黑体</string>
 
     <!-- 骨架占位默认值 -->
-    <string name="settings_value_assistant_avatar">助手</string>
 
     <!-- 自定义主题（创建/编辑 + 列表操作） -->
     <string name="settings_theme_name">主题名称</string>

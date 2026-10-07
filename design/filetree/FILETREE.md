@@ -1032,7 +1032,7 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── build.gradle.kts        · [构建配置·不展开]（含 androidTest 三件：testInstrumentationRunner + debugImplementation ui-test-manifest（createComposeRule 宿主 Activity）+ junit/test-runner/ui-test-junit4，版本由 Compose BoM 管）
 │       ├── AndroidManifest.xml     · 模块清单（Android library）
 │       ├── src/main/
-│           ├── assets/icons/       · 548 个品牌 logo SVG（官方全彩/黑白）——解析只用 {provider,model,tools} 三子目录（55+16 个），根目录 477 个无引用属历史遗留死重量 [不逐一列举·见 design/claude/ops.md §1.4，自 app/assets/icons 迁入]
+│           ├── assets/icons/       · 71 个品牌 logo SVG（官方全彩/黑白），只住 {provider,model,tools} 三子目录（55+16）——解析器也只扫这三目录，根目录不许放散件 [不逐一列举·见 design/claude/ops.md §1.4]
 │           ├── java/com/mine/minechat/core/designsystem/
 │           │   ├── format/         · UI 层共享格式化
 │           │   │   └── CompactNumber.kt · 数字缩写 k/m（<1000 原样、≥1000 用 k、≥100万用 m，四舍五入一位小数、尾数 .0 省略）；公开面 Long.compactNumber() + Int 宽化重载（免调用方 toLong()）；⚠ 同文件 Float.oneDecimal() 刻意不上提——仍只有 chat 一个消费方，两次法则不成立，留原文件 private
@@ -1050,7 +1050,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── ExtendColors.kt     · 扩展颜色槽
 │           │   │   ├── CodeHighlightColors.kt · 代码语法高亮色板：15 语义槽位 + 明暗两工厂 + compositionLocalOf + MaterialTheme.codeHighlightColors 访问器；色值取自 Atom One 官方配色（零依赖定性，溯源见 core/highlight/NOTICE.md ②）；⚠ 唯一偏离 = fallback 取主题 onSurface——未着色文本须与主题正文同色（代码块底 surfaceContainer）；Theme.kt 按明暗 provide；配色规矩见 design/claude/ui-rules.md
 │           │   │   ├── color/              · Material Color Utilities 色彩引擎（HCT，43 文件，vendored 不逐一列举）
-│           │   │   └── preset/             · 2 套预设主题（品牌蓝 + Claude）；DataStore 里已不在的主题 id 经 findPresetTheme 兜底回落品牌蓝
+│           │   │   └── preset/             · 2 套预设主题（品牌蓝 + Claude）；主题 id 命中不到即回落首个（`Theme.kt` 内联 `PresetThemes.first()`）
 │           │   │       ├── BrandPreset.kt   · 品牌蓝（primary #1F6FEB）
 │           │   │       └── ClaudePreset.kt  · Claude
 │           │   ├── component/      · 公共组件（两次法则上提于此）
@@ -1072,7 +1072,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── HomeZoomAnchor.kt   · 主页缩放锚点桥（跨 feature 协作：chat 胶囊写、app 壳两层读，feature 互禁依赖故住公共层）：HomeZoomAnchor（pillCenter 根坐标 mutableStateOf，胶囊 onGloballyPositioned 上报；缩放为 graphicsLayer 纯变换不重布局 → 锚点天然冻结在手势必现时刻）+ LocalHomeZoomAnchor（未 provide 时 null → 消费方回退默认锚点，Preview 安全）
 │           │   │   ├── SwipeDeleteCard.kt  · 左滑删除卡片
 │           │   │   ├── Tag.kt              · 通用标签（三档尺寸 SMALL 32×12/8sp · LARGE 40×15/10sp · META 宽自适应×高内容撑〔行高16sp+竖1×2〕/11sp/胶囊50%，META = ModelMetaTags 专用）
-│           │   │   ├── ModelMetaLabel.kt   · 模型元数据标签（单 + modelTypeTagText 类型短标 + hasExtraTags() = 除类型外是否还有标签〔旧判据集含上下文窗口〕，当前无消费方）
+│           │   │   ├── ModelMetaLabel.kt   · 模型元数据标签（单 + modelTypeTagText 类型短标）
 │           │   │   ├── ModelMetaTags.kt    · 模型标签行（META 放宽档宽自适应×高内容撑〔行高16sp+竖1×2〕/11sp/胶囊50%、间距横4竖2 对拍 MR；首位「类型」文字标 Chat/Embed/Image/Rerank〔INFO 蓝〕，仅 CHAT 追加图标标：模态组合标〔SUCCESS 绿，输入图标 + Model_TagArrow 右箭 + 输出图标，文=Model_TagText / 图=Composer_Image，图标尺寸=标签行高 lineHeight（META 16sp⇒16dp）模态图标再内缩1dp〕、Tools=Settings_Mcp〔WARNING 橙〕、Think=Model_Thinking〔INFO 蓝〕；上下文窗口标不渲染；唯一消费方 ModelCard，恒有类型标打头）
 │           │   │   ├── ModelCard.kt        · 模型行卡（单列通栏：EntityIcon 32 + 名称 titleMedium 单行省略 + ModelMetaTags 标签行 + 可选行尾「设置」按钮〔onOpenSettings 非空才渲染：Settings_Preference 24dp、热区=按钮本身、子级 clickable 不连带整卡点击；提供商列表接编辑表单，挑选器/选择器传 null 无按钮〕；横内边距/图标间距走 EntityCard 标准（16/12），竖内边距 12 / 名称→标签 2 对拍 MR 行卡；已添加模型 / 自动获取 / 模型选择器共用，selected = primaryContainer 高亮不打勾 + 可选长按〔提供商列表删除 / 选择器取消选择，传 null = 无响应〕）
 │           │   │   ├── ModelSelectSheet.kt · 模型选择弹层（搜索 + 按提供商分组单列行卡列表 + 底部提供商展栏；聊天页 / 知识库 / 助手模型配置共用）；onDeselect 非空时给**当前选中那张卡**挂长按 = 取消选择（传 null 的调用方不出现长按），确认弹窗由调用方托管；布局与状态住本件，分区件住 ModelSelectSheetParts.kt
@@ -1101,7 +1101,6 @@ MineChat/  (D:\Mine\MineChat)
 │           │           ├── Ic_Assistant_SystemPrompt.kt  · 助手详情·系统提示（双圆点+双文本行卡片，fill；源 Material Symbols 960 空间换算）
 │           │           ├── Ic_Assistant_TavernBinding.kt · 助手详情·Tavern 绑定（圆角方框+中心圆环+顶部圆点 link，fill；源 design/SVG/link.svg，Material Symbols 960 空间换算）
 │           │           ├── Ic_Back.kt             · 返回
-│           │           ├── Ic_Chat_Cancel.kt      · 聊天·取消/停止
 │           │           ├── Ic_Chat_CopyOutline.kt · 聊天·复制（描边）
 │           │           ├── Ic_Chat_Duration.kt    · 聊天·耗时
 │           │           ├── Ic_Chat_Edit.kt        · 聊天·编辑消息（方框+铅笔）
@@ -1119,7 +1118,6 @@ MineChat/  (D:\Mine\MineChat)
 │           │           ├── Ic_Chat_TokenOut.kt    · 聊天·输出 token（圆环+下箭头，fill；源 Material Symbols 960 空间换算）
 │           │           ├── Ic_Chat_Tool.kt        · 聊天·工具
 │           │           ├── Ic_Model_Thinking.kt   · 模型·思考（深度思考/Reasoning）
-│           │           ├── Ic_Model_TagText.kt    · 模型标签·文本模态（大 T 小 T，fill；源 design/SVG/tag_text.svg Material Symbols 960 空间换算）
 │           │           ├── Ic_Model_TagArrow.kt   · 模型标签·模态指向右箭（实心三角，fill；源 design/SVG/right.svg 同空间换算后绕中心等比 ×1.2（用户修订，×1.6 偏大改小））
 │           │           ├── Ic_Chevron_Right.kt    · 右箭头
 │           │           ├── Ic_Close.kt            · 关闭
@@ -1134,7 +1132,6 @@ MineChat/  (D:\Mine\MineChat)
 │           │           ├── Ic_Search.kt           · 搜索
 │           │           ├── Ic_Settings_Assistant.kt  · 设置·助手
 │           │           ├── Ic_Settings_Check.kt      · 设置·勾选
-│           │           ├── Ic_Settings_ColorMode.kt  · 设置·颜色模式
 │           │           ├── Ic_Settings_Component.kt  · 设置·组件
 │           │           ├── Ic_Settings_ContextCompress.kt · 设置·上下文压缩（自绘 fill：中间一横条 + 两侧向内收箭头 =「两头往中间折」；viewport 24×24 直写坐标，无 SVG 空间换算；助手「模型配置」与聊天「配置区」共用同一枚）
 │           │           ├── Ic_Settings_DataUsage.kt  · 设置·数据详情（饼图）
@@ -1163,7 +1160,6 @@ MineChat/  (D:\Mine\MineChat)
 │           │           ├── Ic_Time_Sun.kt            · 时间卡·太阳（实心圆 r4.5 + 8 根圆头光芒描边 1.7；源 design/demo/time.html 主卡片滑块图标；抽屉昼夜时钟卡日滑块 + AppIcons.Time_Sun）
 │           │           ├── Ic_Workenv_Folder.kt      · 工作环境·目录条目（Material folder 实心；源 design/SVG/workenv_folder.svg；FilesTab 条目行 leading + AppIcons.Workenv_Folder）
 │           │           ├── Ic_Workenv_File.kt        · 工作环境·文件条目（Material description 页轮廓 + 两行文字镂空 + 折角；源 design/SVG/workenv_file.svg；FilesTab 条目行 leading）
-│           │           ├── Ic_Workenv_Import.kt      · 工作环境·导入（file_download 箭头下落入盘；源 design/SVG/workenv_import.svg；M1 备用——详情页导入钮为文字形态，图标按方案建满五枚候命）
 │           │           ├── Ic_Workenv_Export.kt      · 工作环境·导出（file_upload 箭头上穿出盘；源 design/SVG/workenv_export.svg；设置 TAB「导出 zip」行 leading）
 │           │           ├── Ic_Workenv_Linux.kt       · 工作环境·Linux 环境（Material desktop_windows 显示器喻环境，fill 挖孔；源 design/SVG/workenv_linux.svg；列表页顶栏第二图标 = Linux 环境管理页入口 + AppIcons.Workenv_Linux）
 │           │           └── Ic_Workenv_Shell.kt       · 工作环境·Shell（自绘终端：fill 圆角框挖孔 + stroke「>_」提示符圆头〔描边先例 Ic_Chat_Tool〕；源 design/SVG/workenv_shell.svg；feature/chat ShellApprovalDialog 标题行 leading + AppIcons.Workenv_Shell）
@@ -1176,7 +1172,6 @@ MineChat/  (D:\Mine\MineChat)
 │
 ├── design/                         · 文档与素材区（六文体分类与目录归属权威 = design/claude/docs-rules.md；根目录只许存量散件 mr_new.svg + svg_to_path.py，禁止新增散件；列举档位按 docs-rules.md §4.2，草稿区素材增删不触发同步）
 │   ├── claude/                     · 权威详版规则区（根 CLAUDE.md 只留铁律速览 + 按需读取路由；细节禁止回填根文件）
-│   │   ├── CLAUDE-full-backup.md   · 拆分前旧根 CLAUDE.md 全文备份（本项目不用 git，此为唯一历史回滚点）
 │   │   ├── architecture.md         · ★ 架构权威详版（分层 / 依赖方向 / app+feature+core 模块包结构 / DB 预览期破坏性口径 / 包前缀速查）
 │   │   ├── st-boundary.md          · ★ ST 接入边界铁律全文（四件套 / 永不适配清单 / 裁定护栏表 / ST 兼容实现基准）
 │   │   ├── ui-rules.md             · ★ UI 开发规范权威详版（两次法则 / 页面四件套 / 公共骨架 / 图标系统 / 尺寸规范 / MR 参考边界 + IME inset 硬约束）
@@ -1218,10 +1213,8 @@ MineChat/  (D:\Mine\MineChat)
 │
 ├── .gitignore                     · 本地 git 忽略清单（根文件；政策 = ops.md §2 纯本地仓库：构建产物 .gradle/.kotlin/build、本机配置 local.properties、运行产物 out/、研究依赖 node_modules/、keystore 密钥一律不入库；.git 目录本身不进树——工具基建，同 .gradle 口径）
 │
-├── CLAUDE.md                       · 根记忆文件（每次开工自动加载：高频铁律速览 + §0 按需读取路由表；权威详版 = design/claude/*.md 五份 + core/{renderengine,highlight,knowledge}/CLAUDE.md；旧 508 行全文备份 = design/claude/CLAUDE-full-backup.md）
+├── CLAUDE.md                       · 根记忆文件（每次开工自动加载：高频铁律速览 + §0 按需读取路由表；权威详版 = design/claude/*.md 五份 + core/{renderengine,highlight,knowledge}/CLAUDE.md）
 │
-├── keystore/                       · 签名密钥 + 配置
+└── keystore/                       · 签名密钥 + 配置
 │   ├── minechat-release.jks        · 签名密钥库（PKCS12，别名 minechat）
 │   └── keystore.properties         · release 签名配置（STORE_FILE/STORE_PASSWORD/KEY_ALIAS/KEY_PASSWORD；缺失时回退 debug 签名）
-│
-└── 开发方案.md                      · 开发方案文档

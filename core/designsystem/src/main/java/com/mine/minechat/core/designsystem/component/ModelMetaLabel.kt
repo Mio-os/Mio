@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.mine.minechat.core.designsystem.R
 import com.mine.minechat.core.model.ModelAbility
-import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.Modality
 
@@ -40,14 +39,3 @@ fun modelTypeTagText(type: ModelType): String = when (type) {
     ModelType.IMAGE -> stringResource(R.string.model_tag_image)
     ModelType.RERANK -> stringResource(R.string.model_tag_rerank)
 }
-
-/** 模型除「类型」外是否还有语义标签（视觉/出图/工具/推理/上下文窗口）；当前无消费方
- *  （标签行已不渲染上下文窗口标，本函数保留旧判据集不跟进）。 */
-fun ModelInfo.hasExtraTags(): Boolean =
-    type == ModelType.CHAT && (
-        Modality.IMAGE in inputModalities ||
-        Modality.IMAGE in outputModalities ||
-        ModelAbility.TOOL in abilities ||
-        ModelAbility.REASONING in abilities ||
-        contextTokens > 0
-    )

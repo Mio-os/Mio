@@ -33,10 +33,6 @@
     <string name="model_tag_embed">Embed</string>
     <string name="model_tag_image">Image</string>
     <string name="model_tag_rerank">Rerank</string>
-    <string name="model_tag_vision">Vision</string>
-    <string name="model_tag_tools">Tools</string>
-    <string name="model_tag_think">Think</string>
-    <string name="model_tag_context_window">%1$dK</string>
 
     <!-- 条目卡片滑动操作 -->
     <string name="swipe_cancel">取消</string>

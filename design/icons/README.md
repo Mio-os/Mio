@@ -40,7 +40,7 @@
 - 颜色模式图标做成「太阳（浅色）↔ 月亮（深色）」动态切换，动画为旋转 + 渐隐/实体化。
 - 太阳素材仍是 `Sun01`（与 `Ic_Settings_ColorMode.kt` 同源，故 app 内新建 `Ic_Settings_Sun` 但设计库不重复存 Sun01 文件）；
   月亮素材为本目录新建的 `Ic_Settings_Moon.kt`（HugeIcons `Moon02`）。
-- 原 `Ic_Settings_ColorMode.kt`（app + 设计库）均保留未删除（暂不用于 UI）。
+- 原 `Ic_Settings_ColorMode.kt`：设计库素材保留；**app 侧实现文件已删**（零消费方，2026-10-07 清理）。
 
 ## 注意 / 待确认
 

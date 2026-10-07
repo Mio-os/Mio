@@ -25,6 +25,3 @@ val PresetThemes by lazy {
         ClaudePreset,
     )
 }
-
-fun findPresetTheme(id: String): PresetTheme =
-    PresetThemes.find { it.id == id } ?: PresetThemes.first()

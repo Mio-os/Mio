@@ -52,6 +52,3 @@ val PresetFontGroups by lazy {
         ),
     )
 }
-
-fun findPresetFontGroup(id: String): PresetFontGroup =
-    PresetFontGroups.find { it.id == id } ?: PresetFontGroups.first()
