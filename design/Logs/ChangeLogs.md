@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-07 · 备用开场白 · 语义修正（用户令「FAB 退役、右上角 + 、空就是空」）
+
+- **改了什么**：`AssistantAltGreetingsScreen` 三刀——① 添加入口上移顶栏右上「+」（`SettingsPage.topBarActions`，同提供商/MCP 列表页模式；底部 FAB 子件 `AltGreetingsBottomBar` 整个退役）；② 空列表 = `EmptyStateHint` 双轴居中「暂无备用开场白，点击右上角 + 添加」（新文案 `card_greetings_empty`，contentScrollable 随空否）；③ **铲除「空列表塞一张隐形占位卡」**（原 `if (alternateGreetings.isEmpty()) listOf("")`，对齐 MR 抄来的缺陷）——占位卡实为隐形添加入口：`onAlternateGreetingChange(0, text)` 打字即把假占位写成真实条目，「看着像占位、实际是编辑」的混淆语义就此清除。顺手卫生：`GreetingCard` 全限定 `material3.Card` 转正规 import、内联 `16.dp` 归 `Dimens.spacingL`、`canDelete` 参数铲除（非空列表恒可删）。
+- **为什么这么改**：用户判「页面语义奇怪」——三处叠加：FAB 与全项目「右上 +」模式不一致；空态不是真空态而是假卡片；假卡片还是隐形编辑入口。修后语义单调：空 = 提示去点 +，加 = 出真卡，删光 = 回空态。
+- **影响什么逻辑**：仅本页 UI；`AssistantEditViewModel` 的 `onAddAlternateGreeting`/`onAlternateGreetingChange`/`onDeleteAlternateGreeting` 零改动（即时 upsert 链不变）；删除最后一条后从「幽灵占位卡」变为正常空态。
+- **验证**：`:feature:assistant:compileDebugKotlin` 绿；真机走查（空态→+添加→打字→删除→回空态）归用户 UI 自测（企业规定）。
+- **文档同任务**：FILETREE 一行（AssistantAltGreetingsScreen）；本条。
+
 ## 2026-10-07 · MCP · 列表/详情向公共标准收敛（用户令「1 开关即时落库 ✓ 2 键盘病同修 ✓」，风格对齐提供商模板）
 
 - **改了什么**（feature:tools 四文件 + strings 一条）：

@@ -128,6 +128,7 @@
     <string name="card_alternate_greetings">备用开场白</string>
     <string name="card_alternate_greetings_count">共 %1$d 条备用开场白</string>
     <string name="card_greetings_add">添加备用开场白</string>
+    <string name="card_greetings_empty">暂无备用开场白，点击右上角 + 添加</string>
     <string name="card_greetings_delete_title">删除备用开场白</string>
     <string name="card_greetings_delete">删除</string>
     <string name="card_greetings_delete_confirm">确定删除第 %1$d 条备用开场白吗？</string>

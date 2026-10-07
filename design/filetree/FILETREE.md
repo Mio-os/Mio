@@ -264,7 +264,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── AssistantSettingsScreen.kt · 助手设定子页（头像实图+背景图行点按弹居中挑选弹窗、长按弹移除确认，背景不透明度滑条走 designsystem HollowThumbSlider 空心环皮肤）；主件只留 collect/load + 相册 launcher + 两弹窗态，六分区件在 component/AssistantBackgroundSections.kt、WideCapsule 在 component/WideCapsule.kt
 │           │   ├── AssistantSystemPromptScreen.kt · 系统提示词子页（简单路线：SettingsPage 骨架 contentScrollable=false——imePadding/页边距归骨架，单一 CursorFollowTextField 3~10 行生长 + 框内滚光标跟随；单滚动系统不变量——滚动全在框内，不因迁骨架而破）
 │           │   ├── AssistantPromptScreen.kt · 角色卡子页（名称/描述/开场白 + 备选开场白与更多角色字段展开条目同气泡组 + 三子页入口）；主件只留 collect/load + 展开态 + 四分区调用（分区件在 component/AssistantPromptSections.kt），CardField 用 component/CardField.kt
-│           │   ├── AssistantAltGreetingsScreen.kt · 备选开场白子页（每条一卡，输入框 = CursorFollowTextField 公共多行框 3~8 行 + 添加/删除确认；底栏 FAB 与删除确认弹窗为私有子件 AltGreetingsBottomBar/GreetingDeleteDialog）
+│           │   ├── AssistantAltGreetingsScreen.kt · 备选开场白子页（每条一卡，输入框 = CursorFollowTextField 公共多行框 3~8 行 + 删除确认；添加入口 = 顶栏右上「+」（2026-10-07 语义修正：原底栏 FAB AltGreetingsBottomBar 退役）+ 空态 = EmptyStateHint 双轴居中〔原「空列表塞隐形占位卡〔对齐 MR 缺陷——打字即写真条目〕」铲除，空就是空〕；删除确认弹窗私有子件 GreetingDeleteDialog）
 │           │   ├── AssistantCardSubPages.kt · 角色卡三子页：扩展字段（昵称/群聊开场白）/系统指令（Main Prompt 覆盖/后置指令）/附加信息（版本/作者/来源/备注/标签）；CardField 用 component/CardField.kt
 │           │   ├── BackgroundPicker.kt · 背景图选择居中弹窗（横排「照片/链接」两键，URL 走二级输入弹窗——公共 TextInputDialog 薄委托；预览/移除已移——移除改设置页行长按）
 │           │   ├── AssistantTavernBindingViewModel.kt · Tavern 绑定 VM（1:1:1 语义：presetId 直写 / referencedWorldBookIds·referencedRegexScriptIds 单元素列表换绑，清除=空；候选三流只列全局库）
