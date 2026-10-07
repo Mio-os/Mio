@@ -3,6 +3,18 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-07 · 页签底部化 · 批二（预设详情语义重排三点；用户拍板「名称迁配置 + 条目页右上角 + 、加号随页签隐」）
+
+- **改了什么**（feature:preset 三文件）：
+  - **① 名称输入迁配置页签第一位**：`PresetConfigTab` 头部新增 `EditorTextField`（正则脚本卡上方）——配置页签 = 预设元数据总管（名称/正则/其他设置）；`PresetEntriesTab` 的 `KeyNameField` item 与 `name/onNameChange` 参数退役，条目页签纯条目管理。**索引机器修正**：拖拽 onMove 的 key→id 解析不动（靠 key 不靠位置）；「添加后滚到新卡位」偏移 `mountedCount + 2 → +1`（名称头退役，挂载组头变 index 0）；列表底部 fabClearance → spacingL（悬浮按钮的让位空间退役）。
+  - **② 条目页签顶栏右上「+」**：`PresetDetailContent` 新增 `topBarActions`（IconButton + AppIcons.Add，contentDescription 复用 `preset_add_entry`）；原底部悬浮 `AddEntryToolbar` 整件退役（atTop 展开收起逻辑随之退役）。`BottomCreateToolbar` 公共组件仍剩世界书详情一个消费方（候命，不删）。
+  - **③ 加号仅条目页签显示**：`if (selectedTab == 0)` 随 tab 显隐——提供商「保存仅配置页」同款 actions 模式，风格统一闭环。
+  - **listState 提升宿主**：`entriesListState` 由 `PresetDetailContent` 持有（页签切换列表不丢滚动位）；顶栏「+」点击 = `onCreateEntry()` + `animateScrollToItem(mountedCount + 1)`（挂起执行时列表已含新卡，index 恰指向新卡——原悬浮按钮滚动定位逻辑平移）。
+- **为什么这么改**：批一底部页签落地后，底部悬浮添加按钮与页签条两个底部元素打架（用户判断「要大改一点」的预设部分）；名称在条目页签属「元数据混进内容列表」，各归其位后条目页签 = 纯列表（浏览/管理）、配置页签 = 元数据，语义单调。
+- **影响什么逻辑**：预设详情四页签结构重排，VM 零改动（`onCreateEntry`/`onNameChange` 调用点换了宿主但数据流不变——名称草稿仍由 Screen 冲刷时机统一落库）。模板/参数页签不受影响。世界书详情（同构形态：名称头在列表顶 + 悬浮添加）**本轮未动**——是否跟改待用户定。
+- **验证**：`:feature:preset:compileDebugKotlin` 绿。真机走查（条目页 + 添加即滚到新卡、切配置页改名称、加号随页签隐现）归用户 UI 自测（企业规定）。
+- **文档同任务**：FILETREE 四行（PresetEntriesTab / PresetConfigTab / PresetDetailContent / BottomCreateToolbar 消费方注）；本条。
+
 ## 2026-10-07 · 页签底部化 · 批一（SettingsTabsPage 骨架 + SegmentTabRow 升级 + 5 页签页迁移；用户拍板「从顶部切换到下面」）
 
 - **改了什么**（骨架级，designsystem 2 文件 + 5 feature 6 文件）：

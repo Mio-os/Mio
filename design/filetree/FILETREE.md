@@ -391,12 +391,12 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── PresetDialogs.kt · 列表页弹窗（操作弹层=公共 EntityActionSheet 薄委托：复制/导出/删除—默认预设无删除；新建+导入弹窗宿主—持名称草稿与 OpenDocument launcher，本体走公共 CreateImportDialog，读取/解析失败经 onImportFailed 交 Screen 提示条；删除确认走公共 ConfirmDeleteDialog，PresetListContent 挂载）
 │   │       │   │   ├── PresetListContent.kt · 列表页无状态骨架（SettingsPage 骨架：snackbarHost 槽 + contentScrollable 随列表空否，空态 = 公共 EmptyStateHint 双轴居中；列表卡走公共 EntityCard（内置首字符图标+「默认」徽标槽）+三点操作弹层/公共 ConfirmDeleteDialog 删除确认挂载；主件只留弹层目标态，三点弹层/删除确认私有子件）
 │   │       │   │   ├── PresetEntryCard.kt · 条目卡（挂载=拖拽把手+Switch·marker 白名单控显 / 未挂载=挂载按钮；五类标签判定；双动作左滑容器 取消+卸载+删除，systemPrompt 不套滑动）
-│   │       │   │   ├── PresetEntriesTab.kt · 条目页签（主件只留列表态+拖拽 key 解析；名称头+已挂载/未挂载组头单 LazyColumn，组头走公共 SectionLabel；拖拽 onMove 用 key→id 解析挂载区下标；新建滚动到挂载区末尾；空态提示 = 公共 EmptyStateHint（in-flow 档）；五个 item 块下沉 LazyListScope 私有扩展 presetEntryItems（列表 DSL 非 Composable）；底部工具栏 = AddEntryToolbar（atTop 派生态，align 由调用点传 modifier）随滚动展开收起）
+│   │       │   │   ├── PresetEntriesTab.kt · 条目页签（**纯条目列表**——2026-10-07 批二：名称头迁配置页签、底部悬浮 AddEntryToolbar 退役 → 顶栏右上「+」〔宿主 topBarActions，随 tab 显隐〕、listState 宿主持有；主件只留列表态+拖拽 key 解析；已挂载/未挂载组头单 LazyColumn，组头走公共 SectionLabel；拖拽 onMove 用 key→id 解析挂载区下标〔不受名称头迁移影响〕；添加后滚到挂载区末尾〔偏移 +2→+1 随名称头退役〕；空态提示 = 公共 EmptyStateHint（in-flow 档）；五个 item 块下沉 LazyListScope 私有扩展 presetEntryItems（列表 DSL 非 Composable））
 │   │       │   │   ├── PresetParamFields.kt · 参数构件（ParamCard 组卡 surfaceContainerHigh+主色组头 / FormRow / CompactDivider / NullableDoubleField / NullableIntField：Switch 启用+关闭回写 null、区间内才回传否则标错）
 │   │       │   │   ├── PresetParamsTab.kt · 参数页签（产品裁剪两组卡：仅露出 温度/Top P/输出预算；其余采样参数 UI 隐藏、模型与 ST 往返保留）
 │   │       │   │   ├── PresetTemplatesTab.kt · 模板页签（格式模板×5 附 {{变量}} 提示 + 实用提示词×7；placeholder 灰字=ST 默认模板 DEFAULT_*，留空写回 null 导出键消失）
-│   │       │   │   ├── PresetConfigTab.kt · 配置页签（预设正则脚本入口卡—条数摘要+管理跳预设级正则列表，版式对齐 MR ConfigTab / 其他设置—压缩系统消息开关）
-│   │       │   │   ├── PresetDetailContent.kt · 详情页无状态骨架（套 SettingsTabsPage；tabs 条目/模板/参数/配置四页签走骨架 bottomBar〔2026-10-07 批一底部化，原 content 首行自放退役〕，when 分发 = PresetDetailTabBody，weight(1f)+top padding 归一 tabModifier 一次求值传入）
+│   │       │   │   ├── PresetConfigTab.kt · 配置页签（**预设元数据三块**——2026-10-07 批二：预设名称输入第一位〔自条目页签名称头迁入〕+ 预设正则脚本入口卡—条数摘要+管理跳预设级正则列表，版式对齐 MR ConfigTab / 其他设置—压缩系统消息开关）
+│   │       │   │   ├── PresetDetailContent.kt · 详情页无状态骨架（套 SettingsTabsPage；tabs 条目/模板/参数/配置四页签走骨架 bottomBar〔2026-10-07 批一底部化，原 content 首行自放退役〕；批二：顶栏右上「+」仅条目页签显示（actions 随 tab 显隐，提供商同款）+ entriesListState 宿主持有（添加后滚到新卡位 = 挂载组头+旧挂载数）；when 分发 = PresetDetailTabBody，weight(1f)+top padding 归一 tabModifier 一次求值传入）
 │   │       │   │   └── PresetEntryTabs.kt · 条目编辑两页签（基础=名称+注入内容 minLines6 含 builtinPlaceholder 12 槽位 / 激活=角色+位置下拉+深度+顺序；marker 全只读；触发器/禁止覆盖 UI 不露出、仅存储层往返保真）+ ReadOnlyBanner 横幅
 │   │       │   ├── navigation/PresetRoute.kt · PresetRoute（列表·data object）+ PresetDetailRoute（presetId）+ PresetEntryRoute（presetId+entryIndex）
 │   │       │   └── di/PresetModule.kt · presetModule：viewModelOf(PresetViewModel / PresetDetailViewModel / PresetEntryViewModel)
@@ -1064,7 +1064,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── BrandIconResolver.kt · 品牌名→资产解析（provider/model/tools 三子目录清单缓存 + 各类别匹配链：提供商 正则→精确→别名→模糊子串 / 模型 剔 / 前缀真实名 + 正则→精确→别名 / 工具 精确+别名；产出 BrandAsset(fileName, silhouette)，剪影判定按文件缓存）
 │           │   │   ├── SvgSilhouette.kt    · SVG 剪影判定 isSilhouetteSvg（纯文本解析 fill/stroke/stop-color，属性式与样式式都收，fill-opacity/fill-rule/stroke-width 天然不命中）：只写 currentColor / 黑白灰且 ≤1 色 = 剪影 → 随主题着色；写死任何有色相颜色 = 真彩 → 原样固色；保守边界（双灰度画稿 / 渐变写死色 / 认不出的色名如 gold / url(#)）一律判真彩
 │           │   │   ├── AvatarCircle.kt     · 圆形头像（支持真实图片引用 image 参数，回落首字符；非列表场景用——抽屉/消息头/详情/弹层，列表行首统一走 EntityIcon）
-│           │   │   ├── BottomCreateToolbar.kt · 底部悬浮「创建」工具条（胶囊按钮图标+文字，滚离顶部收起纯图标；世界书详情/预设详情共用）
+│           │   │   ├── BottomCreateToolbar.kt · 底部悬浮「创建」工具条（胶囊按钮图标+文字，滚离顶部收起纯图标；世界书详情在用——预设详情 2026-10-07 批二退役后仅剩此消费方）
 │           │   │   ├── CardGroup.kt        · 卡片分组容器公共 API 面（item 支持可选 onLongClick；DslMarker + CardGroupScope DSL + CardGroup 容器 + Preview；实现件在 CardGroupEntries.kt）
 │           │   │   ├── CardGroupEntries.kt · CardGroup 实现件（同包 internal：CardGroupItem/ExpandableItem/Entry 模型 + CardGroupScopeImpl 收集器 + ListItem/ExpandableListItem/Header 三种条目渲染器；internal 不出 designsystem 模块）
 │           │   │   ├── EntityCard.kt       · 实体卡片（全项目列表气泡唯一标准：行首图标内置（默认渲染 EntityIcon，iconType/iconImage/iconModifier 逃生参数，leading 槽位可整体覆盖）/ subtitle 第二行小字 / badge 徽标 / trailing 尾部控件槽位；titleModifier = 名称 Text 的共享元素槽位；覆盖 助手/提供商/预设/世界书/正则/知识库）
