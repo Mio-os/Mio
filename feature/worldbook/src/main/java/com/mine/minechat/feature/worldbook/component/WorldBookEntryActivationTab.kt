@@ -43,7 +43,7 @@ internal fun EntryActivationTab(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(bottom = Dimens.spacingL),
+            .padding(bottom = Dimens.fabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
     ) {
         InjectionFields(

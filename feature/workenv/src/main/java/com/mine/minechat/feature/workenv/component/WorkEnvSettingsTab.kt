@@ -48,7 +48,8 @@ internal fun WorkEnvSettingsTab(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = Dimens.fabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
     ) {
         WorkEnvInfoGroup(uiState)

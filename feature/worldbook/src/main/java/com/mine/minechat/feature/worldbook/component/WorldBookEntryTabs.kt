@@ -35,7 +35,7 @@ internal fun EntryContentTab(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(bottom = Dimens.spacingL),
+            .padding(bottom = Dimens.fabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
     ) {
         EditorTextField(
@@ -68,7 +68,7 @@ internal fun EntryKeysTab(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(bottom = Dimens.spacingL),
+            .padding(bottom = Dimens.fabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
     ) {
         EditorTextField(

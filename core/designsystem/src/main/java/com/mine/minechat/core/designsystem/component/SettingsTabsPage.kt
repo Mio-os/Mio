@@ -6,6 +6,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
@@ -22,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
@@ -30,19 +33,22 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
 /**
- * 页签式设置/编辑页统一骨架：折叠顶栏 + **底部页签条** + 页签内滚内容区。
+ * 页签式设置/编辑页统一骨架：折叠顶栏 + **悬浮底部页签条** + 页签内滚内容区。
  * 与 [SettingsPage]（整页单滚动）同族互补：需要「页签固定，各页签独立滚动」时用本骨架
  * （预设详情 / 预设条目编辑 / 世界书条目编辑 / 知识库详情 / 工作环境详情五页共用，两次法则上提）。
  *
- * **2026-10-07 批一（用户拍板底部化）**：页签条自「调用方 content 首行自放」迁至 Scaffold
- * bottomBar——[tabs]/[selectedTab]/[onTabSelect] 升为骨架参数，调用方 content 不再放
- * [SegmentTabRow]（原「content 首行自放」形态退役）。人因学依据：拇指可达区（底部页签
- * 单手可及）+ 视线热区（chrome 移出阅读焦点区）+ 消滚动位移（原页签条随折叠顶栏中途
- * 上移一次的怪感来源就此铲除）。**[tabs] 传 null = 单页形态**（无底部页签条——世界书
- * 详情 2026-09-18 页签合并后的单页借用同款）。
+ * **2026-10-07 批一（用户拍板底部化）**：页签条自「调用方 content 首行自放」迁至底部。
+ * **同日批二修正（用户反馈「覆盖型不对」）**：Scaffold bottomBar 槽位型（压矮内容区，
+ * 页签「占地」）→ **悬浮覆盖型**——content 全高（fillMaxSize），[SegmentTabRow] 药丸
+ * 浮于内容之上（wrap 居中 + 投影，BottomCenter overlay），**内容从条底下穿过**
+ * （列表条目滚动时从条背后经过——世界书悬浮「添加条目」按钮同款语义，用户参照主聊天页
+ * 悬浮工具条）。**宿主滚动容器底部避让规约：content 里各 tab 的列表/表单滚动容器
+ * bottom contentPadding / padding = `Dimens.fabClearance`**（最后内容静止时露在条上方）。
+ * [tabs]/[selectedTab]/[onTabSelect] 为骨架参数；**tabs 传 null = 单页形态**（无底部
+ * 页签条——世界书详情 2026-09-18 页签合并后的单页借用同款）。
  *
- * **键盘沉降（编辑页硬前提）**：键盘弹出时页签条沉降隐藏、收起浮回（见 [TabsBottomBar]），
- * 内容区视口压缩照旧由 imePadding 承担——「打字时键盘独占底部」而非与页签抢地盘。
+ * **键盘沉降（编辑页硬前提）**：键盘弹出时悬浮条沉降隐藏、收起浮回（见 [TabsBottomBar]），
+ * 内容区视口压缩照旧由 imePadding 承担——「打字时键盘独占底部」而非与条抢地盘。
  *
  * **键盘不变量（硬约束）**：骨架在 padding(innerPadding) 之后统一消费 IME inset
  * （imePadding）——键盘弹出时内容视口真实压缩，[CursorFollowTextField] 的外层
@@ -51,8 +57,8 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
  * innerPadding 又不含 IME，键盘直接盖住多行输入框）。
  *
  * 「页签 → 内容」分发由调用方在 [content] 内给出（tabBody weight(1f) 占满剩余高度）；
- * [horizontalPadding] = true 时整列带页边距；页签条的水平页边距与手势条避让由骨架统一给
- * （调用方无需再给 [SegmentTabRow] 传 modifier）。
+ * [horizontalPadding] = true 时整列带页边距；悬浮条自身 wrap 居中（navigationBarsPadding
+ * 手势条避让由骨架统一给）。
  * [snackbarHost] 零参 lambda 直传 Scaffold 同名槽（SettingsPage 2026-10-02 同款扩展）：
  * 需要提示条的页签页自持 [AppSnackbarState]、槽内写 `{ AppSnackbarHost(snackbarState) }`，
  * 不因此手搭 Scaffold。
@@ -82,14 +88,9 @@ fun SettingsTabsPage(
                 actions = topBarActions,
             )
         },
-        bottomBar = {
-            tabs?.let {
-                TabsBottomBar(tabs = it, selectedTab = selectedTab, onTabSelect = onTabSelect)
-            }
-        },
         snackbarHost = snackbarHost,
     ) { innerPadding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
@@ -98,19 +99,27 @@ fun SettingsTabsPage(
                 .then(
                     if (horizontalPadding) Modifier.padding(horizontal = Dimens.pageSideInset) else Modifier
                 ),
-            content = content,
-        )
+        ) {
+            // content 全高：内容可滚进悬浮条背后（「穿过」效果），tabBody weight(1f) 语义保留
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                content = content,
+            )
+            tabs?.let {
+                TabsBottomBar(tabs = it, selectedTab = selectedTab, onTabSelect = onTabSelect)
+            }
+        }
     }
 }
 
 /**
- * 底部页签条：[SegmentTabRow] 胶囊 + 手势条避让（navigationBarsPadding）+ 水平页边距。
- * **键盘沉降**：组合期读 IME inset（快照态，弹/收触发重组——ComposerBar 同款口径），
- * 键盘弹出即沉降隐藏（编辑时键盘独占底部），收起浮回；Scaffold 量 bar 实测高度入
- * innerPadding，沉降时高度归零、内容自动回收，无「骑键盘头/被盖」两种旧病。
+ * 悬浮底部页签条：[SegmentTabRow] 药丸 wrap 居中（BottomCenter overlay）+ 手势条避让 +
+ * 离底间距。**键盘沉降**：组合期读 IME inset（快照态，弹/收触发重组——ComposerBar
+ * 同款口径），键盘弹出即沉降隐藏（编辑时键盘独占底部），收起浮回。内容避让不在此层——
+ * 宿主滚动容器自持 `Dimens.fabClearance` 底距（见骨架 KDoc 规约）。
  */
 @Composable
-private fun TabsBottomBar(
+private fun BoxScope.TabsBottomBar(
     tabs: List<String>,
     selectedTab: Int,
     onTabSelect: (Int) -> Unit,
@@ -120,16 +129,15 @@ private fun TabsBottomBar(
         visible = !keyboardVisible,
         enter = expandVertically() + fadeIn(),
         exit = shrinkVertically() + fadeOut(),
+        modifier = Modifier.align(Alignment.BottomCenter),
     ) {
         SegmentTabRow(
             tabs = tabs,
             selected = selectedTab,
             onSelect = onTabSelect,
             modifier = Modifier
-                .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = Dimens.pageSideInset)
-                .padding(top = Dimens.spacingXs, bottom = Dimens.spacingS),
+                .padding(bottom = Dimens.spacingM),
         )
     }
 }

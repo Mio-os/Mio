@@ -60,7 +60,8 @@ internal fun KnowledgeFilesTab(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = Dimens.fabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {
         if (staleCount > 0) {

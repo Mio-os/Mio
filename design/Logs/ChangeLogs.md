@@ -3,6 +3,17 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-07 · 页签条悬浮化 · 批二修正（用户反馈三连「圆角不够圆 / 选中色太重+太大 / 覆盖型不对」）
+
+- **改了什么**（designsystem 3 文件 + 5 feature 13 处 tab 避让）：
+  - **覆盖型 → 悬浮型（核心修正）**：`SettingsTabsPage` 骨架从 Scaffold bottomBar 槽位（压矮内容区、页签「占地」）改为 **Box overlay 悬浮覆盖**——content Column 全高 fillMaxSize，`SegmentTabRow` 药丸 wrap 居中（BottomCenter）浮于内容之上，**列表条目滚动时从条底下穿过**（世界书悬浮「添加条目」按钮同款语义，用户参照主聊天页悬浮工具条）。键盘沉降保留（IME 快照态驱动 AnimatedVisibility，弹出沉/收起浮）。
+  - **宿主避让规约**：各 tab 滚动容器 bottom = `Dimens.fabClearance`（内容可穿、静止时最后内容露在条上方）——preset 6 处 / worldbook 3 处 / knowledge 2 处 / workenv 2 处全量落位。
+  - **`SegmentTabRow` 药丸化**：通栏 fillMaxWidth → **wrap 居中**；高 40→32dp；圆角 12/10 → 20/16（全圆药丸，容器高 40=corner 20）；选中段 primaryContainer 品牌蓝 → **surfaceBright 浮起胶囊**（用户判「太重」）；文字 labelLarge→labelMedium；新增投影 3dp（悬浮语言，对齐聊天页工具泡）。
+  - `Dimens.segmentTab*` 六值更新 + 新增 `segmentTabElevation = 3.dp`。
+- **影响什么逻辑**：纯形态层。tabBody weight(1f) 分发、折叠顶栏、imePadding、snackbarHost、世界书详情单页（tabs=null，其悬浮添加按钮本就用 fabClearance 避让，天然自洽）全部不动。
+- **验证**：五模块 `compileDebugKotlin` 绿；release 包已构建（17:31）。真机走查（药丸观感、条目穿过效果、静止时最后内容露条上方、键盘沉降）归用户 UI 自测——**APK 待手机重连后安装**。
+- **文档同任务**：ui-rules §4 骨架铁律「页签条 = 底部悬浮药丸」条目重写（含避让规约）；FILETREE 两行（SettingsTabsPage / SegmentTabRow）；本条。
+
 ## 2026-10-07 · 页签底部化 · 批二（预设详情语义重排三点；用户拍板「名称迁配置 + 条目页右上角 + 、加号随页签隐」）
 
 - **改了什么**（feature:preset 三文件）：

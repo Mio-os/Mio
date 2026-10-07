@@ -88,15 +88,19 @@ object Dimens {
     // 默认圆角（对齐角色卡 CardField 原视觉 14dp）
     val cursorFieldCorner = 14.dp
 
-    // ── 公共分段页签条（ui/component/SegmentTabRow · 对齐 MR EntryTabRow）──
-    val segmentTabCorner = 12.dp
+    // ── 公共分段页签条（ui/component/SegmentTabRow · 2026-10-07 悬浮药丸化）──
+    // 容器高 = segmentTabHeight + innerPadding×2 = 40 → corner 20 即全圆药丸
+    val segmentTabCorner = 20.dp
     val segmentTabInnerPadding = 4.dp
-    val segmentTabGap = 6.dp
-    val segmentTabButtonCorner = 10.dp
-    // 分段高度（对齐 M3 Button 默认高）+ 分段文字紧凑内衬（替代 Button 默认左右 24dp——
-    // 4 页签窄屏下文字位只剩 ~27dp，两个汉字塞不下会塌成省略号「…」，2026-09-17 修复）
-    val segmentTabHeight = 40.dp
-    val segmentTabTextPaddingH = 4.dp
+    val segmentTabGap = 4.dp
+    // 选中段高 32 → corner 16 即药丸
+    val segmentTabButtonCorner = 16.dp
+    // 分段高度（40→32，用户判「太大」）+ 分段文字水平内衬（wrap 悬浮模式：段宽=文字+此值；
+    // 历史：M3 Button 默认左右 24dp 让 4 页签窄屏塌省略号，2026-09-17 修复后沿紧凑内衬路线）
+    val segmentTabHeight = 32.dp
+    val segmentTabTextPaddingH = 14.dp
+    // 悬浮投影（对齐聊天页工具泡/世界书悬浮添加按钮的悬浮语言）
+    val segmentTabElevation = 3.dp
 
     // ── 公共提示条（component/AppSnackbar · 替代 M3 SnackbarHost，满宽横条左对齐）──
     // 悬浮外边距 / 总宽上限 / 文本内边距（对齐 M3 内部量值）；投影仅实底路线（玻璃态无阴影，

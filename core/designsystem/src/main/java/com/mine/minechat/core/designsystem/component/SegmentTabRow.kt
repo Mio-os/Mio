@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -28,15 +28,17 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
 /**
- * 分段页签条（页签页唯一标准）：胶囊容器 + 等宽分段。
- * **选中段 = primaryContainer 实心胶囊包裹**（onPrimaryContainer 文字）；未选中透明 +
- * onSurfaceVariant 文字。2026-10-07 批一随底部化升级——原选中段与容器同色
- * （surfaceContainerHigh on surfaceContainerHigh）仅剩文字深浅之差、不可辨。
+ * 分段页签条（页签页唯一标准）：**悬浮药丸胶囊**——wrap 居中浮于内容之上
+ * （2026-10-07 悬浮化：原 Scaffold bottomBar 槽位型压矮内容区 → 覆盖型退位；
+ * 内容从条底下穿过，宿主滚动容器底部避让 `Dimens.fabClearance`——世界书悬浮
+ * 「添加条目」按钮同款语义，用户判「条目直接穿过去」）。
+ * 容器 surfaceContainerHigh + 投影 3dp（悬浮语言，对齐聊天页工具泡）；
+ * **选中段 = surfaceBright 浮起胶囊 + onSurface 文字**（批一 primaryContainer
+ * 品牌蓝实心太重、整条通栏太大——用户反馈三连，同日收敛：高度 40→32、
+ * 通栏 fillMaxWidth→wrap 居中、圆角升药丸级）。
  * 尺寸统一取 `Dimens.segmentTab*`。
- *
- * 分段不用 M3 Button——其默认左右 24dp 内容内衬让 4 页签在窄屏下文字位只剩 ~27dp，
- * 两个汉字塞不下、整条塌成省略号「…」（预设详情页，2026-09-17 修复）；
- * 改 Surface(onClick) + 紧凑内衬（40dp 高 / labelLarge / 同波纹）。
+ * 分段不用 M3 Button——固定水平内衬的紧凑段（历史：M3 默认 24dp 内容内衬让
+ * 4 页签窄屏塌成省略号，2026-09-17 修复）。
  */
 @Composable
 fun SegmentTabRow(
@@ -47,7 +49,10 @@ fun SegmentTabRow(
 ) {
     Row(
         modifier = modifier
-            .fillMaxWidth()
+            .shadow(
+                elevation = Dimens.segmentTabElevation,
+                shape = RoundedCornerShape(Dimens.segmentTabCorner),
+            )
             .clip(RoundedCornerShape(Dimens.segmentTabCorner))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(Dimens.segmentTabInnerPadding),
@@ -57,17 +62,15 @@ fun SegmentTabRow(
             val active = selected == index
             Surface(
                 onClick = { onSelect(index) },
-                modifier = Modifier
-                    .weight(1f)
-                    .height(Dimens.segmentTabHeight),
+                modifier = Modifier.height(Dimens.segmentTabHeight),
                 shape = RoundedCornerShape(Dimens.segmentTabButtonCorner),
                 color = if (active) {
-                    MaterialTheme.colorScheme.primaryContainer
+                    MaterialTheme.colorScheme.surfaceBright
                 } else {
                     Color.Transparent
                 },
                 contentColor = if (active) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
+                    MaterialTheme.colorScheme.onSurface
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
@@ -80,7 +83,7 @@ fun SegmentTabRow(
                 ) {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
