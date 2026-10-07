@@ -3,6 +3,17 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-07 · 知识库/工作环境详情 · 添加/导入钮定案顶栏右上「+」（用户拍板「直接把加号放右上角，添加文件按钮删除」）
+
+- **改了什么**（feature:knowledge 2 文件 + feature:workenv 2 文件 + 两 strings）：
+  - **「+」上顶栏（定案形态）**：两页 `SettingsTabsPage` 接 `topBarActions = { if (tab == 0) IconButton(AppIcons.Add) }`——仅文件页签显示、切页签即隐，**预设详情批二同款收口**；contentDescription 复用 `knowledge_add_file` / `workenv_import_files`。
+  - **页内按钮退役**：`KnowledgeFilesTab` 区块头整行删除（含我上轮配的「N 个文档」计数 Text——伴生件随迁，`knowledge_summary_docs` 字符串留列表页继续用）；`WorkEnvFilesTab` 面包屑行复位为纯导航（FilledTonalButton 删除、WorkEnvBreadcrumb 收回自持 fillMaxWidth+底距的原形态）。两 Tab 的 `onAddFileClick`/`onImportClick` 参数退役，回调由 Content 直接喂 topBarActions；孤儿 import/私有尺寸同清。
+  - **空态文案改指向**：知识库「点右上角 + 导入 txt / md 文档」、工作环境「点右上角 + 导入，或让 AI 通过工具写入」（原「点击下方/右上角『添加文件』」两处均过时）。
+- **为什么这么改**：用户对添加入口形态最终拍板顶栏「+」（与预设详情、备用开场白、提供商、MCP、各列表页全局一致）；本日早些的两轮页内钮形态（底部通栏 → 区块头右侧）即为中间态，全数退役。**三个详情页签页（预设/知识库/工作环境）添加入口从此完全同构**。
+- **影响什么逻辑**：纯 UI 迁移，SAF 导入链路零改动；名称迁配置页签 + 实体名标题（上一笔 d09c793）不受影响。
+- **验证**：双模块 compileDebugKotlin 绿；release 包（21-58）已装机（realme 静默直通）。真机观感归用户自测。
+- **文档同任务**：FILETREE 四行（两 Screen + 两 FilesTab）；本条。
+
 ## 2026-10-07 · 知识库/工作环境详情 · 名称迁配置页签 + 顶栏标题=实体名（用户拍板「页面非共享 + 对等页面标识」）
 
 - **改了什么**（feature:knowledge 2 文件 + feature:workenv 2 文件）：

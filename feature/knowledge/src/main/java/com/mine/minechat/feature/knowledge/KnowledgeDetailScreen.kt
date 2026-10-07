@@ -3,6 +3,8 @@ package com.mine.minechat.feature.knowledge
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -13,6 +15,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.ModelSelectSheet
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
+import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.knowledge.component.KnowledgeConfigTab
@@ -22,9 +25,10 @@ import com.mine.minechat.feature.knowledge.component.readImportFile
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * 知识库详情页（薄壳）：「文件 / 配置」两页签 + 文件页签区块头右侧「添加文件」钮
- * （CustomThemeHeaderRow 同构——原底部通栏钮与悬浮页签药丸 Z 轴重叠，2026-10-07 随工作环境同款迁移退役）。
- * **名称 = 配置页签第一位（非顶部共享）+ 顶栏标题 = 实体名**（2026-10-07 用户拍板「页面非共享 +
+ * 知识库详情页（薄壳）：「文件 / 配置」两页签；**「添加文件」= 顶栏右上「+」**
+ * （topBarActions 仅文件页签显示，预设详情批二同款——2026-10-07 用户拍板；此前底部通栏钮、
+ * 区块头右侧钮两形态均即日退役）。
+ * **名称 = 配置页签第一位（非顶部共享）+ 顶栏标题 = 实体名**（同日用户拍板「页面非共享 +
  * 对等页面标识」，预设批二 / 世界书详情先例补齐；改名时标题实时跟随，300ms 防抖落库在 VM）。
  * SAF 多选导入（txt/md），逐文件读字节转交 ViewModel（解析/切块/embedding 在 core:knowledge）。
  */
@@ -105,6 +109,13 @@ private fun KnowledgeDetailContent(
         onTabSelect = onTabSelect,
         onBack = onBack,
         horizontalPadding = true,
+        topBarActions = {
+            if (uiState.tab == 0) {
+                IconButton(onClick = onAddFileClick) {
+                    Icon(AppIcons.Add, contentDescription = stringResource(R.string.knowledge_add_file))
+                }
+            }
+        },
     ) {
         val tabModifier = Modifier
             .weight(1f)
@@ -112,7 +123,6 @@ private fun KnowledgeDetailContent(
         KnowledgeDetailTabBody(
             uiState = uiState,
             tabModifier = tabModifier,
-            onAddFileClick = onAddFileClick,
             onNameChange = onNameChange,
             onRetryDocument = onRetryDocument,
             onDeleteDocument = onDeleteDocument,
@@ -135,12 +145,11 @@ private fun KnowledgeDetailContent(
     )
 }
 
-/** 两页签分发：文件页签（区块头 + 列表，「添加文件」钮在区块头右侧）/ 配置页签（名称第一位）。 */
+/** 两页签分发：文件页签（列表；添加入口在顶栏右上「+」）/ 配置页签（名称第一位）。 */
 @Composable
 private fun KnowledgeDetailTabBody(
     uiState: KnowledgeDetailUiState,
     tabModifier: Modifier,
-    onAddFileClick: () -> Unit,
     onNameChange: (String) -> Unit,
     onRetryDocument: (String) -> Unit,
     onDeleteDocument: (String) -> Unit,
@@ -161,7 +170,6 @@ private fun KnowledgeDetailTabBody(
             onRetryDocument = onRetryDocument,
             onDeleteDocument = onDeleteDocument,
             onRebuildClick = onRebuildClick,
-            onAddFileClick = onAddFileClick,
             modifier = tabModifier,
         )
     } else {

@@ -17,7 +17,7 @@
     <string name="workenv_tab_settings">设置</string>
     <string name="workenv_import_files">导入文件</string>
     <string name="workenv_breadcrumb_root">工作区</string>
-    <string name="workenv_files_empty">暂无文件，点击下方「导入文件」放入，或让 AI 通过工具写入</string>
+    <string name="workenv_files_empty">暂无文件，点击右上角 + 导入，或让 AI 通过工具写入</string>
 
     <!-- 文件预览 sheet -->
     <string name="workenv_preview_truncated">仅预览开头部分（文件共 %1$s，超出预览上限）</string>

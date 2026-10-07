@@ -1,6 +1,8 @@
 package com.mine.minechat.feature.workenv
 
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -12,6 +14,7 @@ import com.mine.minechat.core.designsystem.component.AppSnackbarHost
 import com.mine.minechat.core.designsystem.component.AppSnackbarState
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
 import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
+import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.WorkEnvFileEntry
@@ -24,11 +27,12 @@ import com.mine.minechat.feature.workenv.component.rememberWorkEnvSafActions
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * 工作环境详情页（薄壳）：「文件 / 设置」两页签。
- * **名称 = 设置页签第一位（非顶部共享）+ 顶栏标题 = 实体名**（2026-10-07 用户拍板「页面非共享 +
+ * 工作环境详情页（薄壳）：「文件 / 设置」两页签；**「导入文件」= 顶栏右上「+」**
+ * （topBarActions 仅文件页签显示，预设详情批二同款——2026-10-07 用户拍板；此前底部通栏钮
+ * 〔与悬浮药丸 Z 轴重叠〕、面包屑行右侧钮两形态均即日退役）。
+ * **名称 = 设置页签第一位（非顶部共享）+ 顶栏标题 = 实体名**（同日用户拍板「页面非共享 +
  * 对等页面标识」，预设批二 / 世界书详情先例补齐；改名时标题实时跟随，300ms 防抖落库在 VM）。
- * 文件页签 = 面包屑目录下钻 + 条目预览 + SAF 多选导入（面包屑行右侧钮，
- * CustomThemeHeaderRow 同构——原底部通栏钮与悬浮页签药丸 Z 轴重叠，同日随迁退役）；
+ * 文件页签 = 面包屑目录下钻 + 条目预览 + SAF 多选导入；
  * 设置页签 = 名称 / 基本信息 / 能力档案 / 导出 zip（两段式 SAF）+ 删除工作区。
  * SAF launcher 接线拆在 [rememberWorkEnvSafActions]、两删除弹窗拆在 [WorkEnvDetailDialogs]。
  */
@@ -96,6 +100,13 @@ private fun WorkEnvDetailContent(
         onBack = onBack,
         horizontalPadding = true,
         snackbarHost = { AppSnackbarHost(snackbarState) },
+        topBarActions = {
+            if (uiState.tab == 0) {
+                IconButton(onClick = onImportClick) {
+                    Icon(AppIcons.Add, contentDescription = stringResource(R.string.workenv_import_files))
+                }
+            }
+        },
     ) {
         val tabModifier = Modifier
             .weight(1f)
@@ -106,7 +117,6 @@ private fun WorkEnvDetailContent(
             onEntryClick = onEntryClick,
             onBreadcrumbClick = onBreadcrumbClick,
             onDeleteFileRequest = onDeleteFileRequest,
-            onImportClick = onImportClick,
             onNameChange = onNameChange,
             onExportClick = onExportClick,
             onDeleteEnvRequest = onDeleteEnvRequest,
@@ -122,7 +132,7 @@ private fun WorkEnvDetailContent(
     )
 }
 
-/** 两页签分发：文件页签（区块头 + 列表，导入钮在面包屑行右侧）/ 设置页签（名称第一位）。 */
+/** 两页签分发：文件页签（面包屑 + 列表；导入入口在顶栏右上「+」）/ 设置页签（名称第一位）。 */
 @Composable
 private fun WorkEnvDetailTabBody(
     uiState: WorkEnvDetailUiState,
@@ -130,7 +140,6 @@ private fun WorkEnvDetailTabBody(
     onEntryClick: (WorkEnvFileEntry) -> Unit,
     onBreadcrumbClick: (Int) -> Unit,
     onDeleteFileRequest: (WorkEnvFileEntry) -> Unit,
-    onImportClick: () -> Unit,
     onNameChange: (String) -> Unit,
     onExportClick: () -> Unit,
     onDeleteEnvRequest: () -> Unit,
@@ -142,7 +151,6 @@ private fun WorkEnvDetailTabBody(
             onEntryClick = onEntryClick,
             onBreadcrumbClick = onBreadcrumbClick,
             onDeleteRequest = onDeleteFileRequest,
-            onImportClick = onImportClick,
             modifier = tabModifier,
         )
     } else {

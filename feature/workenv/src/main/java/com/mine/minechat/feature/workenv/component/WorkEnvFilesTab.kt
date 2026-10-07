@@ -5,16 +5,13 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,14 +32,12 @@ import com.mine.minechat.feature.workenv.formatWorkEnvBytes
 
 // 本文件私有尺寸（页面级不进 theme/Dimens）
 private val entryIconSize = 20.dp
-private val importIconSize = 18.dp
-private val importTextGap = 4.dp
 
 /**
- * 文件页签：区块头（左面包屑 + 右「导入文件」钮，CustomThemeHeaderRow 同构——2026-10-07
- * 用户拍板；原底部通栏钮与悬浮页签药丸 Z 轴重叠，随迁退役）+ 条目列表。
- * 面包屑横向滚动、点击回跳（-1 = 根）；导入作用于面包屑所示当前目录（同行 = 同作用域）。
- * 目录下钻 / 文件点击进预览 / 三点转删除确认；空目录仍显示区块头（能退得回去、能导入）。
+ * 文件页签：面包屑（横向滚动，点击回跳；-1 = 根）+ 条目列表。
+ * 「导入文件」入口 = 宿主顶栏右上「+」（仅本页签显示，预设详情批二同款——2026-10-07
+ * 用户拍板；原底部通栏钮〔与悬浮药丸 Z 轴重叠〕、面包屑行右侧钮两形态均即日退役）。
+ * 目录下钻 / 文件点击进预览 / 三点转删除确认；空目录仍显示面包屑（能退得回去、顶栏能导入）。
  * [modifier] 由宿主给 weight(1f) 有界高度，空态 EmptyStateHint 在其中双轴居中。
  */
 @Composable
@@ -52,32 +47,10 @@ internal fun WorkEnvFilesTab(
     onEntryClick: (WorkEnvFileEntry) -> Unit,
     onBreadcrumbClick: (Int) -> Unit,
     onDeleteRequest: (WorkEnvFileEntry) -> Unit,
-    onImportClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = Dimens.spacingS),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
-        ) {
-            WorkEnvBreadcrumb(
-                breadcrumb = breadcrumb,
-                onBreadcrumbClick = onBreadcrumbClick,
-                modifier = Modifier.weight(1f),
-            )
-            FilledTonalButton(onClick = onImportClick) {
-                Icon(
-                    imageVector = AppIcons.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(importIconSize),
-                )
-                Spacer(Modifier.width(importTextGap))
-                Text(stringResource(R.string.workenv_import_files))
-            }
-        }
+        WorkEnvBreadcrumb(breadcrumb = breadcrumb, onBreadcrumbClick = onBreadcrumbClick)
         if (entries.isEmpty()) {
             EmptyStateHint(
                 text = stringResource(R.string.workenv_files_empty),
@@ -111,16 +84,17 @@ internal fun WorkEnvFilesTab(
     }
 }
 
-/** 面包屑：「工作区 / a / b」，末段 = 当前目录（onSurface 不可点），祖先段 primary 可点回跳；
- *  宽度约束归宿主（区块头里 weight(1f)），横向滚动自持。 */
+/** 面包屑行：「工作区 / a / b」，末段 = 当前目录（onSurface 不可点），祖先段 primary 可点回跳。 */
 @Composable
 private fun WorkEnvBreadcrumb(
     breadcrumb: List<String>,
     onBreadcrumbClick: (Int) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier.horizontalScroll(rememberScrollState()),
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(bottom = Dimens.spacingS),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -167,7 +141,6 @@ private fun WorkEnvFilesTabPreview() {
             onEntryClick = {},
             onBreadcrumbClick = {},
             onDeleteRequest = {},
-            onImportClick = {},
             modifier = Modifier
                 .fillMaxWidth()
                 .height(320.dp)
