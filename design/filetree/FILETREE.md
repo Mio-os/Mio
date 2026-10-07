@@ -538,7 +538,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── AssistantHeaderDisplay.kt · 「助手头像显示」二选一枚举（Assistant 助手 / Model 模型）
 │   │       ├── SidebarMode.kt      · 「侧边栏模式」二选一枚举（Overlay 覆盖默认 / Push 挤压）
 │   │       ├── FontSettings.kt    · 字体设置模型（fontGroupId 选中 id + customFontGroups 自定义字体组列表，供 chat 正文渲染解析 FontFamily）
-│   │       ├── ChatMessage.kt      · 聊天消息（ChatRole + List<ChatMessagePart> + 树字段 parent/swipe/version）；⚠ ChatRole 枚举名是落库契约（message.role 列存 .name），改名须配改写存量行的 Migration，ChatRoleContractTest 钉死
+│   │       ├── ChatMessage.kt      · 聊天消息（ChatRole + List<ChatMessagePart> + 树字段 parent/swipe/version）；⚠ ChatRole 枚举名是落库契约（message.role 列存 .name），改名须配存量行改写（预览期可直接清库），ChatRoleContractTest 钉死
 │   │       ├── ChatMessagePart.kt  · 消息内容块 sealed（Thinking/Text/Tool/Image/Document/Summary）；思考块唯一来源 = 上游原生思考字段（ChatStreamEvent.ThinkingDelta），正文即正文不做推断性改写；Summary = 真树一等节点：所在消息 role 恒 Assistant 且唯一 part，树上插在折叠段末条之后并把后续重挂到自己名下，「折叠」只体现在读取窗口 ChainWindow；⚠ modelId 不在 part、落 message.model_id
 │   │       ├── ModelInfo.kt        · 模型信息（id=UUID 主键 / wireId=请求用模型名 / providerId=身份 FK / providerName=仅展示 + 名称/类型/输入·输出模态/能力 + ModelType·Modality·ModelAbility 枚举 + contextTokens 模型级上下文窗口（纯数字，0=未配置；★ 唯一消费方 = 压缩分母 `TaskModelResolver.chatWindowTokens`——触发线 = 窗口 × X%、保留预算 = 窗口 × Y%，0 ⇒ 压缩整体不可用）+ `chatSelectable()` 列表扩展 = 聊天侧三弹层可选清单统一判据（只留 CHAT；名字解析必须仍用全量））
 │   │       ├── Provider.kt         · 提供商（名称/API 格式/BaseUrl·Path 按格式各一份/ApiKey 共用/启用 + ProviderType 枚举含各类型默认地址/路径）
@@ -773,19 +773,15 @@ MineChat/  (D:\Mine\MineChat)
 │   │               ├── gen_card_golden.py · golden 基准生成器：合成真实 PNG（tEXt/zTXt/iTXt × ccv3 优先/坏块回落/IEND 后诱饵忽略）与 JSON（BOM/V1/V2/V3/dict 形 entries/position 怪癖）卡文件，调 st_pipeline/loader.load_card() 全链解析 + norm_card_entry + regex norm 产出期望（存储强转规则 = CharacterCardAssetMapper 镜像）（重新生成 = python 本文件）
 │   │               └── card_golden.json · golden 基准数据（Python 产出，含合成文件字节 base64，Kotlin 测试经 classpath 资源读取）
 │   ├── database/                   · Room 持久化（Android library · 依赖 Room + ksp）
-│   │   ├── build.gradle.kts        · [构建配置·不展开]（room.schemaLocation → schemas/；androidTest 三件：AndroidJUnitRunner + schemas/ 挂 androidTest assets（MigrationTestHelper 校验用）+ junit/runner/room-testing 依赖）
+│   │   ├── build.gradle.kts        · [构建配置·不展开]（room.schemaLocation → schemas/；**无 androidTest 配置**——迁移链安全网 2026-10-07 已整体退役）
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
-│   │   ├── schemas/com.mine.minechat.core.database.db.MineChatDatabase/ · Room schema 导出（供 MigrationTestHelper 对拍；⚠ **只有四列**声明了 @ColumnInfo(defaultValue) ⇒ 导出带 DEFAULT 且校验真比较：`model.wire_id`("")、`model.context_tokens`("0")、`assistant.compress_trigger_percent`("0")、`assistant.compress_keep_percent`("30")；其余实体列一律不声明默认值 ⇒ 导出 defaultValue 恒 null，「迁移 DEFAULT ≡ 实体默认 ≡ core:model 常量」一致靠 MigrationDataTest 数据断言；3.json 不存在——迁移链起点 v4，v1→4 与 7→8 是两段豁免缺口）
-│   │   ├── src/androidTest/java/com/mine/minechat/core/database/ · 迁移链 instrumented 安全网（真机跑 :core:database:connectedDebugAndroidTest）
-│   │   │   ├── MigrationChainTest.kt · 18 个已声明迁移逐级 schema 校验（runMigrationsAndValidate 对拍导出 json）+ 全路径组合腿两条（4→7、8→当前版）+ **防断档闸**（相邻增量规矩 + v4 起除豁免缺口 7→8 外必须连续 + 无超当前版迁移；将来 bump version 忘写迁移当场红并点名缺哪级；当前版从挂进 assets 的 schema 导出现读（⚠ @Database 注解是 CLASS retention 运行时读不到，真机实测），bump 免改本文件）
-│   │   │   ├── MigrationDataTest.kt · 数据保全单测 5 例（**非表重建**那些）：16→17 wire_id 按主键回填（全链唯一带 UPDATE 的迁移）/ 19→20 压缩三列（''、15、0）存量行取 ALTER 的 `DEFAULT`——⚠ 后两列已在 v23 退役，本条守的是**链上中间态**（老库升到 v23 中途照走）/ 20→21 `compress_target_tokens` DEFAULT 1000 ≡ 升级前行为 + ALTER 不动存量压缩列 / 21→22 `context_tokens` 存量行取 0（不得猜窗口）且加列后可写 / 23→24 `workenv_id` 存量行取空串（不得猜绑定）且加列后可写 + ALTER 不动存量 knowledge_base_id·compress_trigger_percent；哨兵行按当年版本 schema 手工 INSERT 不走 DAO；⚠ core:database 不依赖 core:model ⇒ 断言只写字面量；表重建两例（9→10、22→23）另立 [MigrationRebuildDataTest]
-│   │   │   └── MigrationRebuildDataTest.kt · 数据保全单测 2 例（**表重建**专册，minSdk 26 无 DROP COLUMN ⇒ 只能建新表搬数据）：v9→v10 assistant 重建 16 列逐列幸存 / v22→v23 压缩两列退役（compress_keep_count、compress_threshold 不在 40 列内）且**会话与消息不被级联删**——依据 = 生成的 Impl 里 `PRAGMA foreign_keys = ON` 在迁移**之后**执行 ⇒ 迁移期外键关闭，`DROP TABLE assistant` 不会顺着 session.assistant_id 的 CASCADE 清空用户数据（⚠ 本册的哨兵断言就是钉这条前提，改迁移顺序前先读它）
+│   │   ├── schemas/com.mine.minechat.core.database.db.MineChatDatabase/ · Room schema 导出（⚠ **当前零消费方**——原先唯一的对拍方 MigrationTestHelper 随迁移链退役；⚠ **只有四列**声明了 @ColumnInfo(defaultValue) ⇒ 导出带 DEFAULT 且校验真比较：`model.wire_id`("")、`model.context_tokens`("0")、`assistant.compress_trigger_percent`("0")、`assistant.compress_keep_percent`("30")；其余实体列一律不声明默认值 ⇒ 导出 defaultValue 恒 null）
 │   │   └── src/main/java/com/mine/minechat/core/database/
-│   │       ├── db/MineChatDatabase.kt · Room 数据库（15 表 version=24；自 v4 起增量 Migration，不再 destructive 重建；RAG 知识库另走独立桶 knowledge.db 见 core/knowledge）
+│   │       ├── db/MineChatDatabase.kt · Room 数据库（15 表 version=24；★ 预览期口径：schema 变更 = bump version + 清库重建、**不写迁移**（`fallbackToDestructiveMigration`），详版 design/claude/architecture.md §5.1 末；转正式版前须重建迁移链；RAG 知识库另走独立桶 knowledge.db 见 core/knowledge）
 │   │       ├── entity/             · 15 实体
-│   │       │   ├── AssistantEntity.kt · 助手实体（列：local_tools/enabled_mcp_tools 逗号列表 + thinking_config JSON + ST 绑定三列 + knowledge_base_id 软引用 + workenv_id 软引用（工作环境，不声明 defaultValue 照前行先例） + 压缩四列〔见 自动压缩/方案.md〕；⚠ 后两压缩列带 `@ColumnInfo(defaultValue)` ⇒ schema 真校验，默认值须 ≡ core:model 常量与迁移 DEFAULT；模型引用无 FK，删模型由 AssistantDao.clearOrphanModelRefs 清悬空）
+│   │       │   ├── AssistantEntity.kt · 助手实体（列：local_tools/enabled_mcp_tools 逗号列表 + thinking_config JSON + ST 绑定三列 + knowledge_base_id 软引用 + workenv_id 软引用（工作环境，不声明 defaultValue 照前行先例） + 压缩四列〔见 自动压缩/方案.md〕；⚠ 后两压缩列带 `@ColumnInfo(defaultValue)` ⇒ schema 真校验，默认值须 ≡ core:model 常量；模型引用无 FK，删模型由 AssistantDao.clearOrphanModelRefs 清悬空）
 │   │       │   ├── ProviderEntity.kt  · 提供商实体（三份地址/路径 6 列 + type/apiKey/enabled/sort_order）
-│   │       │   ├── ModelEntity.kt     · 模型实体（id=UUID 主键（存量行=旧 wire 名保留）+ wire_id 请求用模型名列（v17）+ provider_id FK + context_tokens 模型级上下文窗口列（v22，DEFAULT 0=未配置；⚠ 全项目唯一声明了 @ColumnInfo(defaultValue) 的实体列 ⇒ 导出 schema 带 DEFAULT 且校验真比较，「迁移 DEFAULT ≡ 实体默认」这条对它是硬校验而非注释契约））
+│   │       │   ├── ModelEntity.kt     · 模型实体（id=UUID 主键（存量行=旧 wire 名保留）+ wire_id 请求用模型名列 + provider_id FK + context_tokens 模型级上下文窗口列（DEFAULT 0=未配置；⚠ 全项目唯一声明了 @ColumnInfo(defaultValue) 的实体列 ⇒ 导出 schema 带 DEFAULT 且校验真比较，「实体默认」对它是硬校验而非注释契约））
 │   │       │   ├── SessionEntity.kt   · 会话实体
 │   │       │   ├── MessageEntity.kt   · 消息（★树节点：parent/swipe/version）
 │   │       │   ├── MessagePartEntity.kt · 消息分片实体（folded_from_id/folded_to_id 两可空列仅 type='summary' 有值；type 是 TEXT 自由字面量⇒新增取值不改 schema，字面量契约由 MessagePartTypeContractTest 钉住——防止回读静默丢分片的唯一护栏）
@@ -811,9 +807,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── RegexScriptDao.kt · 正则 DAO（observeGlobal/observeByOwner/observeByPreset/observeByGroup（管理 UI 反应式）/getByPreset（组装·导出一次性取）/getById/getByIds/getByOwner/upsert/deleteById/deleteByGroupId（删组级联））
 │   │       │   ├── RegexGroupDao.kt · 全局正则组 DAO（observeAll + observeGroupCounts（GROUP BY 聚合流）双流星库层 combine / countScripts / getById / upsert / deleteById + GroupScriptCount 投影）
 │   │       │   └── AssistantRefDao.kt · 助手全局引用 DAO（两张连接表 assistant_world_book/assistant_regex_script：get/replace WorldBookRefs + RegexScriptRefs 事务）
-│   │       ├── di/Migrations.kt · 主库迁移**链顺序权威 + 新迁移唯一落点**（MIGRATION_16_17 … MIGRATION_23_24 + `MIGRATIONS` 数组 19 条；2026-09-29 自 DatabaseModule.kt 拆出后再因超 300 行硬门切两段——本段 v16 起「万物上 UUID」档 A 之后的近期演进，早期段在 MigrationsLegacy.kt）+ 迁移规矩头注（禁 destructive、bump 必补迁移、ALTER 加 NOT NULL 列必须带 DEFAULT、切分规则）+ ★ 链上**表重建**两处（9→10、22→23 压缩两列退役）：minSdk 26 无 DROP COLUMN ⇒ 建新表搬数据，安全前提是迁移期外键**关着**（生成的 Impl 在迁移**之后**才 `PRAGMA foreign_keys = ON`）⇒ DROP TABLE assistant 不会顺着 session.assistant_id 的 CASCADE 清库；哨兵断言在 MigrationRebuildDataTest）
-│   │       ├── di/MigrationsLegacy.kt · 早期迁移段（MIGRATION_4_5 … MIGRATION_15_16：基础七表奠基 + ST 组装管线七表；248 行，**只读不回改、永不新增**——已发出的迁移改动 = 新老库分叉；头注写明「拆文件只是行数门，全链照旧生效」）
-│   │       └── di/DatabaseModule.kt · databaseModule：Room 实例（当前 version=24；迁移链与铁律详版 → 同包 Migrations.kt 头注 + design/claude/architecture.md §5.1）+ 12 DAO 单例
+│   │       └── di/DatabaseModule.kt · databaseModule：Room 实例（当前 version=24；★ 清库兜底 `fallbackToDestructiveMigration`、无迁移链——口径详版 design/claude/architecture.md §5.1 末）+ 12 DAO 单例
 │   ├── datastore/                  · DataStore 设置（Android library · 依赖 core:model）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
@@ -866,7 +860,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── ToolCatalogImpl.kt  · 工具目录实现（本地 + 缓存 MCP 工具 → all/findByName/refreshMCP）
 │   │       ├── ToolDispatcherImpl.kt · 工具调度实现（catalog.findByName → invoke；unknown → 错误文本；Throwable 兜底）；⚠ catch 顺序敏感：CancellationException 必须先重抛，否则连用户取消一起吞（与 ChatGenerationRunner 契约对齐）
 │   │       └── di/ToolModule.kt    · toolModule：single<McpToolRegistry>（get() 取共享 OkHttpClient）/single<ToolCatalog>/single<ToolDispatcher>
-│   ├── knowledge/                   · 知识库引擎（RAG 形态 A；Android library · 依赖 core:domain + core:model + Room/ksp；独立桶 knowledge.db——衍生数据可重算允许 destructive 重建，与主库增量 Migration 铁律不同轨；设计档案 design/功能/RAG检索/方案.md v3.1，铁律 design/claude/st-boundary.md 零隐式注入）
+│   ├── knowledge/                   · 知识库引擎（RAG 形态 A；Android library · 依赖 core:domain + core:model + Room/ksp；独立桶 knowledge.db——衍生数据可重算允许 destructive 重建（与主库现行预览期口径同款）；设计档案 design/功能/RAG检索/方案.md v3.1，铁律 design/claude/st-boundary.md 零隐式注入）
 │   │   ├── CLAUDE.md               · 模块铁律（子目录记忆文件，进入本目录自动加载：独立桶不碰主库/destructive 有意为之/唯一暴露面 search_knowledge 零隐式注入/形态 B 未实施须明令/工具不抛异常/依赖边界/单测门）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（room.schemaLocation → schemas/；JVM 单测 jupiter 三件套）
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
@@ -1184,7 +1178,7 @@ MineChat/  (D:\Mine\MineChat)
 ├── design/                         · 文档与素材区（六文体分类与目录归属权威 = design/claude/docs-rules.md；根目录只许存量散件 mr_new.svg + svg_to_path.py，禁止新增散件；列举档位按 docs-rules.md §4.2，草稿区素材增删不触发同步）
 │   ├── claude/                     · 权威详版规则区（根 CLAUDE.md 只留铁律速览 + 按需读取路由；细节禁止回填根文件）
 │   │   ├── CLAUDE-full-backup.md   · 拆分前旧根 CLAUDE.md 全文备份（本项目不用 git，此为唯一历史回滚点）
-│   │   ├── architecture.md         · ★ 架构权威详版（分层 / 依赖方向 / app+feature+core 模块包结构 / DB 迁移链 / 包前缀速查）
+│   │   ├── architecture.md         · ★ 架构权威详版（分层 / 依赖方向 / app+feature+core 模块包结构 / DB 预览期破坏性口径 / 包前缀速查）
 │   │   ├── st-boundary.md          · ★ ST 接入边界铁律全文（四件套 / 永不适配清单 / 裁定护栏表 / ST 兼容实现基准）
 │   │   ├── ui-rules.md             · ★ UI 开发规范权威详版（两次法则 / 页面四件套 / 公共骨架 / 图标系统 / 尺寸规范 / MR 参考边界 + IME inset 硬约束）
 │   │   ├── ops.md                  · ★ 资源/构建/运维权威详版（res 前缀 / 品牌 logo SVG assets 例外 / 签名 + Baseline / §3 文档同步触发纪律 / §4 外来源码行数门豁免名册）

@@ -175,14 +175,19 @@ core/domain/src/main/java/com/mine/minechat/core/domain/
 
 ```
 core/database/src/main/java/com/mine/minechat/core/database/
-├── db/MineChatDatabase.kt  # Room 数据库（15 表 version=23；自 v4 起增量 Migration，不再 destructive 重建；RAG 知识库另走独立桶 knowledge.db）
-├── entity/                 #   15 实体：Assistant/Provider/Model/Session/Message(★树节点)/MessagePart 六基础表 + McpServer + Preset/PresetEntry + WorldBook/WorldBookEntry + RegexScript/RegexGroup + AssistantWorldBook/AssistantRegexScript 交叉表；AssistantEntity 含 knowledge_base_id 知识库软引用列（''=未绑定，删库不回清，v16）与上下文压缩四列（compress_model_id 软引用 / compress_trigger_percent 默认 0=关闭自动 / compress_keep_percent 默认 30 / compress_target_tokens 默认 1000，v19-v21 起、v23 换尺子）；MessagePartEntity 含 folded_from_id/folded_to_id 两可空列（仅 type='summary' 摘要分片用，v19）；WorldBookEntryEntity 含 case_sensitive/match_whole_words ST matchKeys 条目匹配选项两列（v18）；ModelEntity 含 context_tokens 模型级上下文窗口列（0=未配置，v22；★ 唯一消费方 = 自动压缩的分母）；⚠ 全项目**四列**声明了 `@ColumnInfo(defaultValue)`（`model.wire_id` / `model.context_tokens` / `assistant.compress_trigger_percent` / `assistant.compress_keep_percent`）⇒ 这四列的 DEFAULT 由 Room schema 校验硬比，其余各列仍靠注释 + 数据断言）
+├── db/MineChatDatabase.kt  # Room 数据库（15 表 **version=24**；★ schema 变更 = bump version + 清库重建、**不写迁移**，见本节末「预览期破坏性口径」；RAG 知识库另走独立桶 knowledge.db）
+├── entity/                 #   15 实体：Assistant/Provider/Model/Session/Message(★树节点)/MessagePart 六基础表 + McpServer + Preset/PresetEntry + WorldBook/WorldBookEntry + RegexScript/RegexGroup + AssistantWorldBook/AssistantRegexScript 交叉表；AssistantEntity 含 knowledge_base_id 知识库软引用列（''=未绑定，删库不回清）与上下文压缩四列（compress_model_id 软引用 / compress_trigger_percent 默认 0=关闭自动 / compress_keep_percent 默认 30 / compress_target_tokens 默认 1000）；MessagePartEntity 含 folded_from_id/folded_to_id 两可空列（仅 type='summary' 摘要分片用）；WorldBookEntryEntity 含 case_sensitive/match_whole_words ST matchKeys 条目匹配选项两列；ModelEntity 含 context_tokens 模型级上下文窗口列（0=未配置；★ 唯一消费方 = 自动压缩的分母）；⚠ 全项目**四列**声明了 `@ColumnInfo(defaultValue)`（`model.wire_id` / `model.context_tokens` / `assistant.compress_trigger_percent` / `assistant.compress_keep_percent`）⇒ 只有这四列的 DEFAULT 由 Room schema 校验硬比，其余各列默认值不参与校验）
 ├── dao/                    #   12 DAO（MessageDao 管树·版本）
-└── di/                     #   DatabaseModule.kt（databaseModule：Room 实例 + 12 DAO 单例）/ Migrations.kt（迁移链顺序权威 + 新迁移唯一落点，v16→v23 段）/ MigrationsLegacy.kt（v4→v15 早期段，只读不回改）
-                            #   增量迁移链：… v15→v16 assistant 加 knowledge_base_id、v16→v17 model 加 wire_id 并回填 wire_id=id、v17→v18 world_book_entries 加 case_sensitive/match_whole_words、v18→v19 message_part 加 folded_from_id/folded_to_id、v19→v20 assistant 加压缩三列、v20→v21 assistant 加 compress_target_tokens、v21→v22 model 加 context_tokens（DEFAULT 0，不回填）、v22→v23 assistant **重建表**（压缩两列退役 compress_threshold/compress_keep_count、加 compress_trigger_percent DEFAULT 0 / compress_keep_percent DEFAULT 30；`minSdk 26` 无 DROP COLUMN ⇒ 建新表搬数据，安全前提是迁移期外键未开）
-                            #   ★ 链上表重建两处（v9→v10、v22→v23）：迁移期间外键**关着**（生成的 Impl 在迁移之后才 `PRAGMA foreign_keys = ON`）⇒ `DROP TABLE assistant` 不会顺着 session.assistant_id 的 CASCADE 删用户数据；哨兵断言在 MigrationRebuildDataTest，**谁把 PRAGMA 前插都是灾难级改动**
-                            #   「Migration DEFAULT ≡ 实体默认 ≡ core:model 常量」三方一致契约靠迁移注释 + MigrationDataTest 数据断言钉住（声明了 defaultValue 的那四列由 schema 校验兜住）
+└── di/                     #   DatabaseModule.kt（databaseModule：Room 实例 + 12 DAO 单例；清库兜底口径见本节末）
 ```
+
+**★ 预览期破坏性口径**（本条为唯一权威详版；根 `CLAUDE.md` §0「首要三原则」第 1 条只留结论）：
+
+- schema 变更 ⇒ **bump `version` + 清库重建**，**不写迁移**。但 **bump 仍然必须做**：Room 的清库兜底只在「版本对不上」时触发，**版本没变而列变了会直接抛 schema 校验异常**，`fallbackToDestructiveMigration` 不救这种。
+- **迁移链已整体退役**：`Migrations.kt` / `MigrationsLegacy.kt` / 三个迁移测试（Chain / Data / RebuildData）全部删除——有清库兜底后它们**永无执行机会 = 纯死代码**；原「重建表期外键关着」「Migration DEFAULT ≡ 实体默认 ≡ core:model 常量」等迁移期契约随之作废（历史见 ChangeLogs）。
+- 与 `core:knowledge` 的 knowledge.db **同款口径**（那里一直是 destructive，理由=派生数据可重建）；两库不再「不同轨」。
+- **代价（知情项）**：**每次 schema 变更 = 用户数据归零**（助手 / 预设 / 世界书 / 聊天记录）。用户已拍板接受（开发预览期，见根 `CLAUDE.md` §0）。
+- **转正式版前必须重建迁移链**：届时从当时的 schema 重新起链即可，历史链不需复活。
 
 ### 5.2 `core:datastore`（DataStore 设置，包名 `com.mine.minechat.core.datastore`）
 
@@ -264,7 +269,7 @@ core/designsystem/src/main/
 
 ## 7. `core:knowledge`（知识库引擎 · RAG 形态 A）
 
-> 独立模块 + **独立桶 knowledge.db**（version=1，三表 knowledge_base / knowledge_document / knowledge_chunk，FK CASCADE 库→文档→块；派生数据可重建，`fallbackToDestructiveMigration` 属**有意为之**，不违背主库增量铁律——主库另走 v15→v16 增量）。唯一暴露面是显式工具 `search_knowledge`（R1：检索结果只走 Tool.invoke 文本通道回炉，**零隐式注入 prompt 管线、与 ST 四件套零接触**，铁律见 st-boundary.md）。权威方案档案：`design/功能/RAG检索/方案.md`（v3.1，一期已实施 2026-09-17；二期形态 B 聊天历史 RAG 表结构已预留，纯增量）。局部铁律另见 `core/knowledge/CLAUDE.md`。
+> 独立模块 + **独立桶 knowledge.db**（version=1，三表 knowledge_base / knowledge_document / knowledge_chunk，FK CASCADE 库→文档→块；派生数据可重建，`fallbackToDestructiveMigration` 属**有意为之**——与主库现行预览期口径**同款**，见 §5.1 末）。唯一暴露面是显式工具 `search_knowledge`（R1：检索结果只走 Tool.invoke 文本通道回炉，**零隐式注入 prompt 管线、与 ST 四件套零接触**，铁律见 st-boundary.md）。权威方案档案：`design/功能/RAG检索/方案.md`（v3.1，一期已实施 2026-09-17；二期形态 B 聊天历史 RAG 表结构已预留，纯增量）。局部铁律另见 `core/knowledge/CLAUDE.md`。
 
 ```
 core/knowledge/src/main/java/com/mine/minechat/core/knowledge/
@@ -303,7 +308,7 @@ core/knowledge/src/main/java/com/mine/minechat/core/knowledge/
 
 ## 9. `core:workenv`（AI 工作环境引擎 · 文件面 + Linux 面）
 
-> 独立模块 + **文件系统即真相**存储（`filesDir/workenv/envs/<id>/{meta.json, files/}`，无 Room 桶、不碰主库——主库侧只有 assistant.workenv_id 软引用列（v23→v24 增量，''=未绑定，删工作区不回清）；meta 损坏 = null 不抛；M2 全程主库零迁移）。能力分层：L0 纯 Kotlin 文件沙箱（PathGuard + 限额 + 原子写）/ L1 静态二进制伪装 `lib*.so` 进 jniLibs（ripgrep = grep 引擎，缺席自动回落 Kotlin；busybox+jq = 容器内 /opt/mcbin 农场消费；封装条款 ops.md §1.5）/ L2 proot LinuxEnv（**M2 已落地**：rootfs 全局共享单镜像〔Alpine 注册表代码写死 + sha256 硬验 + failover 四源〕、常驻会话 shell〔坏则降级单发〕、审批闸门〔挂起点内嵌工具 invoke，零管线改动〕；**shell 只走 proot 容器，绝无裸跑宿主旁路**）。唯一暴露面 = 显式工具 `workenv_*` 九件套（文件八件 + shell；结果只走 Tool.invoke 文本通道回炉，**零隐式注入 prompt 管线、与 ST 四件套零接触**，纪律对齐 core:knowledge）。UI 消费面：feature/workenv 三页 + feature/chat 审批弹窗（ShellApprovalDialog + ChatScreen ShellApprovalMount 接线）。权威方案档案：`design/功能/workenv/方案.md`（M1，冻结）+ `M2方案.md`；成品实现文档：`design/docs/工作环境实现.md`；二进制溯源登记：`core/workenv/NOTICE.md`；局部铁律另见 `core/workenv/CLAUDE.md`。
+> 独立模块 + **文件系统即真相**存储（`filesDir/workenv/envs/<id>/{meta.json, files/}`，无 Room 桶、不碰主库——主库侧只有 assistant.workenv_id 软引用列（''=未绑定，删工作区不回清）；meta 损坏 = null 不抛；M2 全程主库零迁移）。能力分层：L0 纯 Kotlin 文件沙箱（PathGuard + 限额 + 原子写）/ L1 静态二进制伪装 `lib*.so` 进 jniLibs（ripgrep = grep 引擎，缺席自动回落 Kotlin；busybox+jq = 容器内 /opt/mcbin 农场消费；封装条款 ops.md §1.5）/ L2 proot LinuxEnv（**M2 已落地**：rootfs 全局共享单镜像〔Alpine 注册表代码写死 + sha256 硬验 + failover 四源〕、常驻会话 shell〔坏则降级单发〕、审批闸门〔挂起点内嵌工具 invoke，零管线改动〕；**shell 只走 proot 容器，绝无裸跑宿主旁路**）。唯一暴露面 = 显式工具 `workenv_*` 九件套（文件八件 + shell；结果只走 Tool.invoke 文本通道回炉，**零隐式注入 prompt 管线、与 ST 四件套零接触**，纪律对齐 core:knowledge）。UI 消费面：feature/workenv 三页 + feature/chat 审批弹窗（ShellApprovalDialog + ChatScreen ShellApprovalMount 接线）。权威方案档案：`design/功能/workenv/方案.md`（M1，冻结）+ `M2方案.md`；成品实现文档：`design/docs/工作环境实现.md`；二进制溯源登记：`core/workenv/NOTICE.md`；局部铁律另见 `core/workenv/CLAUDE.md`。
 
 ```
 core/workenv/src/main/java/com/mine/minechat/core/workenv/

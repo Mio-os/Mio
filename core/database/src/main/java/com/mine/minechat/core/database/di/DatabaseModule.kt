@@ -6,13 +6,14 @@ import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 
 // Room 数据库 + 12 DAO 单例。
-// 迁移链（MIGRATION_* / MIGRATIONS）2026-09-29 已拆出至同包 `Migrations.kt` —— 本文件曾超 300 行硬门，
-// 且迁移对象本就自成一类；迁移规矩与各条迁移的口径注释随迁，见该文件头注。
+// ★ 预览期口径：schema 变更 = bump `MineChatDatabase.version` + 清库重建，**不写迁移**——迁移链
+// （原 Migrations.kt / MigrationsLegacy.kt / 三个迁移测试）2026-10-07 已整体退役，本文件不再有 addMigrations。
+// 详版（含 bump 必做、代价与转正式版前置）→ design/claude/architecture.md §5.1 末。
 
 val databaseModule = module {
     single {
         Room.databaseBuilder(androidContext(), MineChatDatabase::class.java, "minechat.db")
-            .addMigrations(*MIGRATIONS)
+            .fallbackToDestructiveMigration(dropAllTables = true)
             .build()
     }
     single { get<MineChatDatabase>().providerDao() }

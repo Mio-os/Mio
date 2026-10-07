@@ -3,6 +3,17 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-07 · 规则/主库 · 新增 §0 首要三原则（预览期破坏性优先）+ 主库迁移链整体退役（用户拍板「保持代码干净，预览期破坏性操作可以有意为之，但要说一声」）
+
+- **改了什么**（根规则 1 + 权威规则 2 + 模块规则 1 + 代码 2 + 删除 5 + 构建 2 + 文档 3）：
+  - **根 `CLAUDE.md` 新开 §0「首要三原则」放全文最前**（优先于下列一切细则）：① **预览期可破坏性**——开发预览期数据破坏属预期内，为保持代码干净**允许有意破坏性操作**（典型 = schema 变更 bump version + 清库重建），但**必须事前预告 + 事后回报「数据已被破坏」及范围，不得静默**；② **高流畅性**；③ **高性能**。原 §0/§1/§2/§3 顺次改为 §1 路由表 / §2 项目 / §3 铁律速览 / §4 完成检查，文内 `§0 路由表` 自指指针同步改 `§1`；政策详版按单一权威源落 `design/claude/architecture.md` §5.1 末。
+  - **主库迁移链整体退役**：删 `di/Migrations.kt`（v16→v24）+ `di/MigrationsLegacy.kt`（v4→v15）共 19 条迁移；删整个 `core/database/src/androidTest` 树（`MigrationChainTest` / `MigrationDataTest` / `MigrationRebuildDataTest` 三个安全网）；`DatabaseModule` 的 `.addMigrations(*MIGRATIONS)` → **`.fallbackToDestructiveMigration(dropAllTables = true)`**（与 knowledge.db 同款）；`core/database/build.gradle.kts` 去掉只为迁移测试而生的 androidTest 三件（runner + `schemas/` 挂 assets + junit/runner/room-testing 依赖）；`gradle/libs.versions.toml` 删 `androidx-room-testing` 别名（唯一消费方已随链删除）。
+  - **规则/文档同步**：`core/knowledge/CLAUDE.md` 第 2 条「与主库不同轨」→「与主库同款」；`architecture.md` §5.1（db 行 + entity 行历史版本标签清理 + di 行 + 新政策段 + §7 knowledge 注 + §9 workenv 注）；`FILETREE.md` 10 处（database build.gradle / schemas 行 / **androidTest 段整段删除** / MineChatDatabase / DatabaseModule / 两个 Migrations 行删除 / AssistantEntity·ModelEntity 的「迁移 DEFAULT」措辞 / ChatRole「改名须配迁移」/ knowledge 模块行 / architecture.md 描述行）；成品文档 `design/docs/性能/性能技术实现.md`：§4.6 整节改写（「迁移链」→「schema 变更口径」）+ 关键文件表行 + 债务表 #12 作废 + 两处 `MigrationsLegacy.kt:111` 指针改「原…已删」。
+- **为什么这么改**：用户拍板——**预览期**（软件将来会重装、他自己也会删）不必背兼容包袱，规则与代码都要为「干净」让路。迁移链在清库兜底之下**永无执行机会**，是纯死代码；且它自带 androidTest 基建 + schemas 挂载 + 版本目录别名一整串陪嫁，删一件就得连坐一串。
+- **影响什么逻辑**：**破坏性政策换轨**——此后 schema 变更即清库。**本刀未 bump version ⇒ 当前不会清库**（下一刀 24→25 才触发首清）。保留的硬约束：**bump 仍必须做**——Room 的清库兜底只在「版本对不上」时触发，**版本没变而列变了会直接抛 schema 校验异常**。`core:knowledge` 口径不变（它一直是 destructive）。
+- **验证**：`:app:compileDebugKotlin` 绿（含 `:core:database:kspDebugKotlin` 重生成，208 任务 21 执行）；全仓已无 `MIGRATIONS` / `MigrationsLegacy` 引用；`design/功能/` 历史档案内的旧迁移陈述**有意保留**（时点档案不改写，规矩同 2026-09-22 指针同步那次）。
+- **文档同任务**：见上；本条。
+
 ## 2026-10-07 · 预设/ST 边界 · 自建条目 identifier 去 `custom_` 前缀 + 导出不再发明 `prompts[].id`（用户拍板「custom 完全可以移除，新建就签 UUID，怎么简单怎么来」）
 
 - **改了什么**（core:domain 1 文件 + feature:preset 1 文件 + 1 测试）：

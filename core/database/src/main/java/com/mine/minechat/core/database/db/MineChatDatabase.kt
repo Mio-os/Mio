@@ -42,9 +42,13 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
  * `assistant_world_book / assistant_regex_script`（助手↔全局项 多对多引用连接表）；
  * `regex_groups`（全局正则组，成员关系走 regex_scripts.group_id 列，删组仓库层事务级联）。
  *
- * 当前版本 **24**：v23→v24 为 `assistant.workenv_id`（工作环境软引用，见 `design/功能/workenv/方案.md`；
- * 本行此前陈旧记 22，随本次 bump 修正——版本唯一权威 = 下方 `version` 参数）；
- * 迁移链同包 `di/Migrations.kt`。
+ * 当前版本 **24**（版本唯一权威 = 下方 `version` 参数）。
+ *
+ * ★ **预览期破坏性口径**（详版 `design/claude/architecture.md` §5.1 末；根 `CLAUDE.md` §0 三原则第 1 条）：
+ * schema 变更 ⇒ **bump 下方 `version` + 清库重建**，**不写迁移**（`DatabaseModule` 已挂
+ * `fallbackToDestructiveMigration`）；版本没变而列变了 Room 会直接抛 schema 校验异常，故 **bump 必做**。
+ * 迁移链（原 `di/Migrations.kt` / `MigrationsLegacy.kt` / 三个迁移测试）2026-10-07 **已整体退役**。
+ * **转正式版前必须重建迁移链。**
  */
 @Database(
     entities = [
