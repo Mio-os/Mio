@@ -3,6 +3,16 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-07 · 知识库/工作环境详情 · 名称迁配置页签 + 顶栏标题=实体名（用户拍板「页面非共享 + 对等页面标识」）
+
+- **改了什么**（feature:knowledge 2 文件 + feature:workenv 2 文件）：
+  - **① 名称框迁配置/设置页签第一位（非顶部共享）**：`KnowledgeDetailHeader` / `WorkEnvDetailHeader` 两共享 Header 整件退役（名称 EditorTextField 分别迁入 `KnowledgeConfigTab` / `WorkEnvSettingsTab` 首位——本页签 = 元数据总管，预设详情批二同款语义收口，五页签页从此无一顶部共享名称框）；宿主 `onNameChange` 改道 TabBody → 配置/设置页签；tabModifier 补 `padding(top = spacingM)`（原 Header 提供的顶部呼吸移交）。300ms 防抖落库链路在 VM 零改动。
+  - **② 顶栏标题 = 实体名**：两页 `title` 从静态「知识库详情 / 工作环境详情」改为 `uiState.name.ifBlank { 静态文案 }`——照抄世界书详情/预设详情/预设条目编辑三页既有先例格式（空名回落）；名称在配置页签打字时标题实时跟随。
+- **为什么这么改**：用户两项一体——名称退出顶部后顶栏标题恰好接棒页面身份（「这页就是这个实体」）；补齐后五个详情页标题口径全统一。重名评估已答用户：知识库 id=`kb`+毫秒时间戳（提供商先例）、工作环境 id=UUID，助手挂载全走 `Assistant.knowledgeBaseId/workenvId` 软引用列，名称零唯一性约束——**重名绝不冲突**（酒馆口径），不加提示（用户未令）。
+- **影响什么逻辑**：纯 UI 迁移。文件页签（区块头/列表）、模型弹层、SAF 导入导出、防抖落库全部不动。
+- **验证**：`:feature:knowledge` + `:feature:workenv` compileDebugKotlin 绿；release 包（21-37）已装机（realme 静默直通）。真机观感（标题实时跟随、配置页签名称首位、顶部空出一层）归用户自测。
+- **文档同任务**：FILETREE 四行（两 Screen + 两 Tab）；本条。
+
 ## 2026-10-07 · 知识库详情 · 添加文件钮迁区块头右侧（用户令「跟工作区一样，底部 tab 挡着添加按钮了，改法一样」）
 
 - **改了什么**（feature:knowledge 三文件）：

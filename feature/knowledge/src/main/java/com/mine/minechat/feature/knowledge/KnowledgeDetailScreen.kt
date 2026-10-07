@@ -11,7 +11,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.ModelSelectSheet
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
 import com.mine.minechat.core.designsystem.theme.Dimens
@@ -23,8 +22,10 @@ import com.mine.minechat.feature.knowledge.component.readImportFile
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * 知识库详情页（薄壳）：上方名称输入 + 「文件 / 配置」两页签 + 文件页签区块头右侧「添加文件」钮
+ * 知识库详情页（薄壳）：「文件 / 配置」两页签 + 文件页签区块头右侧「添加文件」钮
  * （CustomThemeHeaderRow 同构——原底部通栏钮与悬浮页签药丸 Z 轴重叠，2026-10-07 随工作环境同款迁移退役）。
+ * **名称 = 配置页签第一位（非顶部共享）+ 顶栏标题 = 实体名**（2026-10-07 用户拍板「页面非共享 +
+ * 对等页面标识」，预设批二 / 世界书详情先例补齐；改名时标题实时跟随，300ms 防抖落库在 VM）。
  * SAF 多选导入（txt/md），逐文件读字节转交 ViewModel（解析/切块/embedding 在 core:knowledge）。
  */
 @Composable
@@ -68,9 +69,10 @@ fun KnowledgeDetailScreen(
 }
 
 /**
- * 2026-09-26 ④ A批拆包：主件只留 SettingsTabsPage 骨架 + 挂载；头部（名称框+页签条）拆
- * [KnowledgeDetailHeader]、两页签分发拆 [KnowledgeDetailTabBody]（weight(1f) 归一 tabModifier
- * 在骨架 ColumnScope 内一次求值下传）、模型选择弹层拆 [KnowledgeModelSheetHost]。
+ * 2026-09-26 ④ A批拆包：主件只留 SettingsTabsPage 骨架 + 挂载；两页签分发拆
+ * [KnowledgeDetailTabBody]（weight(1f) 归一 tabModifier 在骨架 ColumnScope 内一次求值下传）、
+ * 模型选择弹层拆 [KnowledgeModelSheetHost]。顶部共享 Header（名称框）2026-10-07 退役——
+ * 名称迁配置页签第一位，标题改实体名。
  */
 @Composable
 private fun KnowledgeDetailContent(
@@ -94,7 +96,7 @@ private fun KnowledgeDetailContent(
     onRebuildClick: () -> Unit,
 ) {
     SettingsTabsPage(
-        title = stringResource(R.string.knowledge_detail_title),
+        title = uiState.name.ifBlank { stringResource(R.string.knowledge_detail_title) },
         tabs = listOf(
             stringResource(R.string.knowledge_tab_files),
             stringResource(R.string.knowledge_tab_config),
@@ -104,12 +106,14 @@ private fun KnowledgeDetailContent(
         onBack = onBack,
         horizontalPadding = true,
     ) {
-        KnowledgeDetailHeader(uiState = uiState, onNameChange = onNameChange)
-        val tabModifier = Modifier.weight(1f)
+        val tabModifier = Modifier
+            .weight(1f)
+            .padding(top = Dimens.spacingM)
         KnowledgeDetailTabBody(
             uiState = uiState,
             tabModifier = tabModifier,
             onAddFileClick = onAddFileClick,
+            onNameChange = onNameChange,
             onRetryDocument = onRetryDocument,
             onDeleteDocument = onDeleteDocument,
             onRebuildClick = onRebuildClick,
@@ -131,26 +135,13 @@ private fun KnowledgeDetailContent(
     )
 }
 
-/** 头部：名称输入（「文件 / 配置」页签条 2026-10-07 批一迁骨架 bottomBar）。 */
-@Composable
-private fun KnowledgeDetailHeader(
-    uiState: KnowledgeDetailUiState,
-    onNameChange: (String) -> Unit,
-) {
-    EditorTextField(
-        label = stringResource(R.string.knowledge_name_label),
-        value = uiState.name,
-        onValueChange = onNameChange,
-        modifier = Modifier.padding(top = Dimens.spacingM),
-    )
-}
-
-/** 两页签分发：文件页签（区块头 + 列表，「添加文件」钮在区块头右侧）/ 配置页签。 */
+/** 两页签分发：文件页签（区块头 + 列表，「添加文件」钮在区块头右侧）/ 配置页签（名称第一位）。 */
 @Composable
 private fun KnowledgeDetailTabBody(
     uiState: KnowledgeDetailUiState,
     tabModifier: Modifier,
     onAddFileClick: () -> Unit,
+    onNameChange: (String) -> Unit,
     onRetryDocument: (String) -> Unit,
     onDeleteDocument: (String) -> Unit,
     onRebuildClick: () -> Unit,
@@ -176,6 +167,7 @@ private fun KnowledgeDetailTabBody(
     } else {
         KnowledgeConfigTab(
             uiState = uiState,
+            onNameChange = onNameChange,
             onEmbeddingModelClick = onEmbeddingModelClick,
             onRerankModelClick = onRerankModelClick,
             onRerankClear = onRerankClear,

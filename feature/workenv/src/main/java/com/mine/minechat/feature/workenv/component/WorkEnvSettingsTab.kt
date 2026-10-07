@@ -16,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.component.CardGroup
+import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -33,7 +34,9 @@ private val dataIconSize = 20.dp
 private val createdAtFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
 
 /**
- * 设置页签（页签内自持滚动，宿主给 weight(1f)）：基本信息 / 能力档案 / 数据三组气泡。
+ * 设置页签（页签内自持滚动，宿主给 weight(1f)）：**名称（2026-10-07 自顶部共享 Header
+ * 迁入第一位——本页签 = 元数据总管，预设批二 / 知识库配置页签同款语义）** +
+ * 基本信息 / 能力档案 / 数据三组气泡。
  * 能力档案 = Probe 真探测结果的只读展示：搜索引擎 ripgrep（内置）或 Kotlin（回退）；
  * busybox / jq / Shell（proot）/ Linux 镜像四行 M2 起为活状态（镜像行 = probe.get() 现取摘要，
  * 不进缓存 ⇒ 装卸后重进页即翻新）；rootfs 绑定行 v1 只读「Alpine（默认）」（M2方案 §3.7）。
@@ -41,6 +44,7 @@ private val createdAtFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDef
 @Composable
 internal fun WorkEnvSettingsTab(
     uiState: WorkEnvDetailUiState,
+    onNameChange: (String) -> Unit,
     onExportClick: () -> Unit,
     onDeleteEnvClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -52,6 +56,11 @@ internal fun WorkEnvSettingsTab(
             .padding(bottom = Dimens.segmentTabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
     ) {
+        EditorTextField(
+            label = stringResource(R.string.workenv_name_label),
+            value = uiState.name,
+            onValueChange = onNameChange,
+        )
         WorkEnvInfoGroup(uiState)
         WorkEnvCapabilityGroup(uiState)
         WorkEnvDataGroup(
@@ -223,6 +232,7 @@ private fun WorkEnvSettingsTabPreview() {
             ),
             onExportClick = {},
             onDeleteEnvClick = {},
+            onNameChange = {},
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(Dimens.spacingL),

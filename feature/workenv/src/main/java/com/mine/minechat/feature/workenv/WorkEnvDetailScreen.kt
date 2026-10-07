@@ -10,7 +10,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.AppSnackbarHost
 import com.mine.minechat.core.designsystem.component.AppSnackbarState
-import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
 import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
 import com.mine.minechat.core.designsystem.theme.Dimens
@@ -25,10 +24,12 @@ import com.mine.minechat.feature.workenv.component.rememberWorkEnvSafActions
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * 工作环境详情页（薄壳）：名称输入（300ms 防抖落库）+「文件 / 设置」两页签。
+ * 工作环境详情页（薄壳）：「文件 / 设置」两页签。
+ * **名称 = 设置页签第一位（非顶部共享）+ 顶栏标题 = 实体名**（2026-10-07 用户拍板「页面非共享 +
+ * 对等页面标识」，预设批二 / 世界书详情先例补齐；改名时标题实时跟随，300ms 防抖落库在 VM）。
  * 文件页签 = 面包屑目录下钻 + 条目预览 + SAF 多选导入（面包屑行右侧钮，
- * CustomThemeHeaderRow 同构——原底部通栏钮与悬浮页签药丸 Z 轴重叠，2026-10-07 随迁退役）；
- * 设置页签 = 基本信息 / 能力档案 / 导出 zip（两段式 SAF）+ 删除工作区。
+ * CustomThemeHeaderRow 同构——原底部通栏钮与悬浮页签药丸 Z 轴重叠，同日随迁退役）；
+ * 设置页签 = 名称 / 基本信息 / 能力档案 / 导出 zip（两段式 SAF）+ 删除工作区。
  * SAF launcher 接线拆在 [rememberWorkEnvSafActions]、两删除弹窗拆在 [WorkEnvDetailDialogs]。
  */
 @Composable
@@ -64,8 +65,9 @@ fun WorkEnvDetailScreen(
     )
 }
 
-/** 主件：SettingsTabsPage 骨架 + 挂载；头部拆 [WorkEnvDetailHeader]、页签分发拆 [WorkEnvDetailTabBody]
- *  （KnowledgeDetailScreen 同款拆法，守单 Composable 60 行门）。 */
+/** 主件：SettingsTabsPage 骨架 + 挂载；页签分发拆 [WorkEnvDetailTabBody]
+ *  （KnowledgeDetailScreen 同款拆法，守单 Composable 60 行门）。顶部共享 Header（名称框）
+ *  2026-10-07 退役——名称迁设置页签第一位，标题改实体名。 */
 @Composable
 private fun WorkEnvDetailContent(
     uiState: WorkEnvDetailUiState,
@@ -84,7 +86,7 @@ private fun WorkEnvDetailContent(
     onDeleteEnvConfirm: () -> Unit,
 ) {
     SettingsTabsPage(
-        title = stringResource(R.string.workenv_detail_title),
+        title = uiState.name.ifBlank { stringResource(R.string.workenv_detail_title) },
         tabs = listOf(
             stringResource(R.string.workenv_tab_files),
             stringResource(R.string.workenv_tab_settings),
@@ -95,8 +97,9 @@ private fun WorkEnvDetailContent(
         horizontalPadding = true,
         snackbarHost = { AppSnackbarHost(snackbarState) },
     ) {
-        WorkEnvDetailHeader(uiState = uiState, onNameChange = onNameChange)
-        val tabModifier = Modifier.weight(1f)
+        val tabModifier = Modifier
+            .weight(1f)
+            .padding(top = Dimens.spacingM)
         WorkEnvDetailTabBody(
             uiState = uiState,
             tabModifier = tabModifier,
@@ -104,6 +107,7 @@ private fun WorkEnvDetailContent(
             onBreadcrumbClick = onBreadcrumbClick,
             onDeleteFileRequest = onDeleteFileRequest,
             onImportClick = onImportClick,
+            onNameChange = onNameChange,
             onExportClick = onExportClick,
             onDeleteEnvRequest = onDeleteEnvRequest,
         )
@@ -118,21 +122,7 @@ private fun WorkEnvDetailContent(
     )
 }
 
-/** 头部：名称输入（300ms 防抖落库在 VM；「文件 / 设置」页签条 2026-10-07 批一迁骨架 bottomBar）。 */
-@Composable
-private fun WorkEnvDetailHeader(
-    uiState: WorkEnvDetailUiState,
-    onNameChange: (String) -> Unit,
-) {
-    EditorTextField(
-        label = stringResource(R.string.workenv_name_label),
-        value = uiState.name,
-        onValueChange = onNameChange,
-        modifier = Modifier.padding(top = Dimens.spacingM),
-    )
-}
-
-/** 两页签分发：文件页签（区块头 + 列表，导入钮在面包屑行右侧）/ 设置页签。 */
+/** 两页签分发：文件页签（区块头 + 列表，导入钮在面包屑行右侧）/ 设置页签（名称第一位）。 */
 @Composable
 private fun WorkEnvDetailTabBody(
     uiState: WorkEnvDetailUiState,
@@ -141,6 +131,7 @@ private fun WorkEnvDetailTabBody(
     onBreadcrumbClick: (Int) -> Unit,
     onDeleteFileRequest: (WorkEnvFileEntry) -> Unit,
     onImportClick: () -> Unit,
+    onNameChange: (String) -> Unit,
     onExportClick: () -> Unit,
     onDeleteEnvRequest: () -> Unit,
 ) {
@@ -157,6 +148,7 @@ private fun WorkEnvDetailTabBody(
     } else {
         WorkEnvSettingsTab(
             uiState = uiState,
+            onNameChange = onNameChange,
             onExportClick = onExportClick,
             onDeleteEnvClick = onDeleteEnvRequest,
             modifier = tabModifier,
