@@ -69,6 +69,9 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
         AssistantRegexScriptEntity::class,
     ],
     version = 26,
+    // Room 的 exportSchema 缺省为 true ⇒ 必须显式关：无迁移链 = 无 MigrationTestHelper 消费方，
+    // 开着只会每 bump 一次多落一个零消费方 JSON（原 schemas/ 24 件已于 2026-10-07 退役）。
+    exportSchema = false,
 )
 abstract class MineChatDatabase : RoomDatabase() {
     abstract fun assistantDao(): AssistantDao

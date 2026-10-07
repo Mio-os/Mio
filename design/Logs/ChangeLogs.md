@@ -3,6 +3,18 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-07 · 数据层/文档 · 清理第 4 刀（乙）：还第 3 刀的三处欠账
+
+- **改了什么**（core:database 1 + 文档 3）：
+  - **① `MineChatDatabase` 显式 `exportSchema = false`**：第 3 刀只删了 `ksp { arg("room.schemaLocation", …) }` 与 `schemas/`，把该参数留给了「缺省」——而 **Room 该参数缺省是 true**，于是 KSP 每轮仍报「Schema export directory was not provided… OR set exportSchema to false」，且一旦有人把 schemaLocation 加回来就又会落零消费方 JSON。现显式关并就地注原因。
+  - **② `architecture.md` 数据库节点去除写死版本**：原写 `version=25`（第 3 刀 bump 到 26 时漏同步本文件），按 docs-rules §4.4「易漂移事实不写死」**不改成 26**，改写为「**当前版本以代码 `version` 参数为准**」——从此不再漂移。
+  - **③ `性能技术实现.md` §4.6 措辞反了**：原写「`MineChatDatabase` 的 `exportSchema` 改回缺省（false）」；事实是**缺省为 true**。改为「显式写 `exportSchema = false`（⚠ 缺省是 true，不显式关则 KSP 照报且照样零消费方）」。
+  - **④ FILETREE 四处日期戳清除**（第 2/3 刀我自己写进去的）：`TavernPreset`（「——2026-10-07 乙案」）/ `core:database build.gradle.kts`（「2026-10-07 已整体退役」）/ `PresetEntity`（「原 is_default 列 2026-10-07 已删」）/ `PresetEntryEntity`（「原独立 id 列 2026-10-07 退役」）——按 docs-rules §4.4 三问判定删来历、只留现状。
+- **为什么这么改**：①②③ 是同一批文档欠账（第 3 刀 ChangeLogs 自述只同步 FILETREE 9 处 + 性能技术实现 3 处，**architecture.md 漏列**，正是 `version=25` 残留的成因）；④ 是第 3 刀自己违反了 §4.4 校验门（清洗段内 `grep 2026-0\d` 须为 0），属「触碰即清」。
+- **影响什么逻辑**：**零行为影响、零数据影响**——`exportSchema` 只是 KSP 注释参数，不进 Room 身份哈希 ⇒ **version 仍 26，不触发清库**（本刀**不是**破坏性操作，无需 §0 预告）；架构/性能两处均为描述性文字。
+- **验证**：`:core:database:kspDebugKotlin --rerun-tasks` **BUILD SUCCESSFUL，输出 0 warning、0「Schema export」**（改前每轮必报）；`core/database/schemas/` 未被重新生成。
+- **文档同任务**：`design/claude/architecture.md`（数据库节点去写死版本 + 补「`exportSchema = false` 不导出 schema」）、`design/docs/性能/性能技术实现.md`（§4.6 措辞更正）、`design/filetree/FILETREE.md`（4 处去日期戳）；本条。
+
 ## 2026-10-07 · 数据层/预设 · 第 3 刀：`presets.is_default` 死概念整体删除 + `schemas/` 导出退役（用户拍板「两项都做」）
 
 - **改了什么**（core:database 3 + core:model 1 + core:repository 1 + core:domain 2 + domain 测试 1 + feature:preset 6 + feature:chat 1 + 资源 1 + 文档 2）：

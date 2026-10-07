@@ -544,7 +544,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── Provider.kt         · 提供商（名称/API 格式/BaseUrl·Path 按格式各一份/ApiKey 共用/启用 + ProviderType 枚举含各类型默认地址/路径）
 │   │       ├── Assistant.kt        · 助手模型（名称/头像/系统提示词/绑定模型/背景/流式/温度/Top-p/ThinkingConfig/ST 绑定列 + knowledgeBaseId 知识库软引用 + workenvId 工作环境软引用（''=未绑定，删工作区不回清、工具查不到报可读错误） + 压缩四项 compressModelId / compressTriggerPercent / compressKeepPercent / compressTargetTokens）；⚠ compressModelId ''=未配置⇒压缩不可用、取值经 TaskModelResolver 勿直读；compressTriggerPercent 0=关闭自动；保留段**不再是配置项**（compressKeepCount 与「保留 N 条」一起退役，改按 token 累加算）；compressTargetTokens 生效值只由 CompressionPlanner.effectiveTargetTokens 一处解析；压缩取值域常量十一条落本文件（触发/保留各自 MIN·MAX·STEP + OFF + 两个默认档 + 摘要目标 MIN·MAX·DEFAULT）
 │   │       ├── ThinkingConfig.kt   · 思考（推理强度）配置：请求体模板（DEFAULT_THINKING_TEMPLATE `reasoning_effort: $think`）+ 档位映射 ThinkingLevel 列表（默认 关闭("")/低/中/高）+ 选中位（默认 0=关闭）；renderBody 把任意 `$名称` 占位符替换为档位值（空值=null，非空=JSON 字符串·JsonPrimitive 转义），buildExtraBody 解析为 JsonObject（非法 JSON 容错回 null=不注入）
-│   │       ├── TavernPreset.kt     · ST 预设（TavernPreset 头 + PresetEntry 明细〔**身份 = identifier**：ST 保留词或自建裸 UUID，无独立 id 字段——2026-10-07 乙案〕 + PresetModelParams 采样包 @Serializable：采样 12 + 模板/实用提示词 11（companion DEFAULT_* ST 默认模板）+ squash；seed/n/stop/maxContext 等按产品裁剪不建模；对应 presets/preset_entries）
+│   │       ├── TavernPreset.kt     · ST 预设（TavernPreset 头 + PresetEntry 明细〔**身份 = identifier**：ST 保留词或自建裸 UUID，无独立 id 字段〕 + PresetModelParams 采样包 @Serializable：采样 12 + 模板/实用提示词 11（companion DEFAULT_* ST 默认模板）+ squash；seed/n/stop/maxContext 等按产品裁剪不建模；对应 presets/preset_entries）
 │   │       ├── WorldBook.kt        · ST 世界书（WorldBook 头 + WorldBookEntry 明细（含 caseSensitive/matchWholeWords = ST matchKeys 条目匹配选项）+ WorldInfoPosition 8 位注入点；ownerAssistantId 非 null=助手单内置书；enabled 休眠字段无 UI 不消费；对应 world_books/world_book_entries）
 │   │       ├── RegexScript.kt      · ST 正则脚本（RegexScript + RegexScope 三来源 / RegexPlacement 生效位置 枚举；groupId 归属全局组；对应 regex_scripts）
 │   │       ├── RegexGroup.kt       · 全局正则组（RegexGroup id/name/scriptCount；组概念仅 GLOBAL 作用域，成员走 regex_scripts.group_id，删组级联删脚本）
@@ -773,7 +773,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │               ├── gen_card_golden.py · golden 基准生成器：合成真实 PNG（tEXt/zTXt/iTXt × ccv3 优先/坏块回落/IEND 后诱饵忽略）与 JSON（BOM/V1/V2/V3/dict 形 entries/position 怪癖）卡文件，调 st_pipeline/loader.load_card() 全链解析 + norm_card_entry + regex norm 产出期望（存储强转规则 = CharacterCardAssetMapper 镜像）（重新生成 = python 本文件）
 │   │               └── card_golden.json · golden 基准数据（Python 产出，含合成文件字节 base64，Kotlin 测试经 classpath 资源读取）
 │   ├── database/                   · Room 持久化（Android library · 依赖 Room + ksp）
-│   │   ├── build.gradle.kts        · [构建配置·不展开]（**无 androidTest / 无 schema 导出**——迁移链安全网与 `schemas/` 2026-10-07 已整体退役）
+│   │   ├── build.gradle.kts        · [构建配置·不展开]（**无 androidTest / 不导出 schema**；迁移链与 `schemas/` 已整体退役，清库重建是唯一升级路径）
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
 │   │   └── src/main/java/com/mine/minechat/core/database/
 │   │       ├── db/MineChatDatabase.kt · Room 数据库（15 表 version=26，**不导出 schema**；⚠ **四列**带 `@ColumnInfo(defaultValue)` ⇒ 默认值须 ≡ core:model 常量：`model.wire_id`("")、`model.context_tokens`("0")、`assistant.compress_trigger_percent`("0")、`assistant.compress_keep_percent`("30")；★ 预览期口径：schema 变更 = bump version + 清库重建、**不写迁移**（`fallbackToDestructiveMigration`），详版 design/claude/architecture.md §5.1 末；转正式版前须重建迁移链；RAG 知识库另走独立桶 knowledge.db 见 core/knowledge）
@@ -785,8 +785,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── MessageEntity.kt   · 消息（★树节点：parent/swipe/version）
 │   │       │   ├── MessagePartEntity.kt · 消息分片实体（folded_from_id/folded_to_id 两可空列仅 type='summary' 有值；type 是 TEXT 自由字面量⇒新增取值不改 schema，字面量契约由 MessagePartTypeContractTest 钉住——防止回读静默丢分片的唯一护栏）
 │   │       │   ├── McpServerEntity.kt · MCP 服务器实体（transport/url/command/args/headersJson/enabled/sort_order）
-│   │       │   ├── PresetEntity.kt · 预设头实体（presets：id/name/model_params_json 值对象列；软引用根，无 FK；原 is_default 列 2026-10-07 已删——恒 0、无写入方、读者永不触发）
-│   │       │   ├── PresetEntryEntity.kt · 预设明细实体（preset_entries：复合主键 preset_id+entry_index，FK→presets 级联；**条目身份 = identifier**（ST 保留词或自建裸 UUID，兼编辑器 key——原独立 id 列 2026-10-07 退役）；marker/mounted/injection_* 槽位）
+│   │       │   ├── PresetEntity.kt · 预设头实体（presets：id/name/model_params_json 值对象列；软引用根，无 FK）
+│   │       │   ├── PresetEntryEntity.kt · 预设明细实体（preset_entries：复合主键 preset_id+entry_index，FK→presets 级联；**条目身份 = identifier**（ST 保留词或自建裸 UUID，兼编辑器 key）；marker/mounted/injection_* 槽位）
 │   │       │   ├── WorldBookEntity.kt · 世界书头实体（world_books：owner_assistant_id null=全局/非null=助手私有，FK→assistant 级联）
 │   │       │   ├── WorldBookEntryEntity.kt · 世界书明细实体（world_book_entries：复合主键 world_book_id+entry_id，FK→world_books 级联；keys/position/order 等 + case_sensitive/match_whole_words ST matchKeys 匹配选项两列（v18））
 │   │       │   ├── RegexScriptEntity.kt · 正则脚本实体（regex_scripts：三来源同表 owner/preset/group 列区分，FK→assistant+presets 级联；group_id 无 FK 靠仓库事务级联）
