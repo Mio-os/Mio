@@ -118,13 +118,22 @@ class PresetDetailViewModel(
         state.copy(entries = normalizeEntryOrder(mounted + state.unmounted), dirty = true)
     }
 
-    /** 新建自定义条目：custom_UUID 标识 +「新建条目」+ enabled=false，追加到挂载区尾部；不导航（UI 滚动到末尾）。 */
+    /**
+     * 新建自定义条目：「新建条目」+ enabled=false，追加到挂载区尾部；不导航（UI 滚动到末尾）。
+     *
+     * `identifier` = 本机签发的**裸 UUID**（`id` 与它同值），对齐 ST 原生行为：
+     * `PromptManager.handleNewPrompt` 给自建 prompt 的 identifier 就是 `getUuidv4()`，无任何前缀
+     * （core/PromptManager.js:622）；补全缺失身份同款（同文件 :1023 `identifier ?? getUuidv4()`）。
+     *
+     * 裸 UUID 不可能命中 ST 保留词表（main / jailbreak / chatHistory… 皆固定小写词）⇒ 组装时恒走
+     * 「普通注入块」分支（PresetExpander：非 marker、非 chatHistory → 注入自身 content），不会被误当槽位。
+     */
     fun onCreateEntry() = _uiState.update { state ->
         val id = UUID.randomUUID().toString()
         val entry = PresetEntry(
             entryIndex = state.entries.size,
             id = id,
-            identifier = "custom_$id",
+            identifier = id,
             name = "新建条目",
             enabled = false,
             mounted = true,

@@ -25,9 +25,11 @@ import kotlinx.serialization.json.put
  *    `extensions.regex_scripts[]`，经 [StRegexWriter] 序列化（空则不写 extensions，
  *    与 StRegexMapper.mapPresetBuiltIn 往返对称）。
  *
- * mounted 态经「是否在 order 里」隐式往返；条目 id 导出为 ST 的 prompts[].id
- * （再导入时 id 归一为 identifier，与 [StPresetMapper.entryOf] 行为一致，无信息损失——
- * 领域侧条目主键本就是 (presetId, entryIndex)，id 仅展示用）。
+ * mounted 态经「是否在 order 里」隐式往返；身份面**只写 `identifier`**——ST 全程按 `prompt.identifier`
+ * 索引（core/PromptManager.js 的 getPromptById / getPromptOrderEntry / getPromptIndexById），
+ * 源码里根本不存在 `prompts[].id` 这个键，故本导出器不发明它（条目内部 id 不进文件；
+ * 再导入按 identifier 归一，与 [StPresetMapper.entryOf] 一致——自建条目 identifier 本身即 UUID，
+ * 领域侧条目主键本就是 (presetId, entryIndex)）。
  */
 object StPresetExporter {
 
@@ -60,7 +62,6 @@ object StPresetExporter {
         entries.sortedBy { it.entryIndex }.forEach { e ->
             add(
                 buildJsonObject {
-                    put("id", e.id)
                     put("identifier", e.identifier)
                     put("name", e.name)
                     put("enabled", e.enabled)

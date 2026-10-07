@@ -382,7 +382,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── PresetViewModel.kt · 列表 VM（头字段流；新建=DefaultPresetFactory 默认 12 项结构播种 / 导入=StPresetMapper+内置正则 mapPresetBuiltIn 落 PRESET 作用域 / 复制=整组聚合加「(副本)」+内置正则逐条换 id 随迁 / 导出=StPresetExporter 携 builtInRegex 序列化，JSON 暂存 VM 字段跨重建存活 + writePendingExport(resolver,uri) 写入 / 删除级联）
 │   │       │   ├── PresetScreen.kt · 列表页薄壳（VM 注入 + SAF 导出 launcher—回调把 Uri 交回 VM 写入，成功/失败双回音 AppSnackbar（失败 = Error 竖条）不静默 + 新建弹窗宿主接线—导入成功/失败均走提示条（失败 = Error 竖条）；骨架在 component/PresetListContent）
 │   │       │   ├── PresetDetailUiState.kt · 详情页草稿状态（头+参数包+全量 entries 领域对象+regexCount 内置正则计数，mounted/unmounted 派生）
-│   │       │   ├── PresetDetailViewModel.kt · 详情 VM（MR 草稿语义：挂载进区头 enabled=false / 卸载·删除 systemPrompt 守卫 / 拖拽挂载区相对下标 / 新建 custom_UUID 条目 / normalizeEntryOrder 归一；saveIfDirty 整组 upsert；observeByPreset Flow 供配置页签正则计数·原子 update 防互覆）
+│   │       │   ├── PresetDetailViewModel.kt · 详情 VM（MR 草稿语义：挂载进区头 enabled=false / 卸载·删除 systemPrompt 守卫 / 拖拽挂载区相对下标 / 新建条目 identifier = 裸 UUID 且 id 同值（对齐 ST PromptManager.handleNewPrompt，无 custom_ 前缀） / normalizeEntryOrder 归一；saveIfDirty 整组 upsert；observeByPreset Flow 供配置页签正则计数·原子 update 防互覆）
 │   │       │   ├── PresetDetailScreen.kt · 详情页薄壳（VM 注入+草稿冲刷时机+页签选中态；骨架在 component/PresetDetailContent）
 │   │       │   ├── PresetEntryUiState.kt · 条目编辑页状态（全字段草稿；深度/顺序文本草稿空值回落「4」/「100」对齐 MR；触发器/禁止覆盖不进草稿——管线不消费 UI 不露出，仅存储层往返保真）
 │   │       │   ├── PresetEntryViewModel.kt · 条目编辑 VM（load 先重置再灌草稿；save marker 整体跳过、名称留空回落旧值、forbidOverrides/injectionTrigger 原值透传、完整聚合内替换目标条目后整组回写）
@@ -680,7 +680,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       │   ├── PresetExpander.kt · prompt_order 展开循环：未启用/槽位空/空内容/OK 中文轨迹 + chatHistory 深度注入（clamp 公式、role 2→assistant 1→user、WIDepth·d{depth} 槽标）+ marker∧槽位在表才取槽位（jailbreak 缺键回落预设自带词）
 │   │   │       │   ├── StPresetMapper.kt · ST 预设 JSON→TavernPreset：repo 字典重复键后者覆盖 / 组选择 character_id==groupId(100001) 否则首组 / 顺序项缺 enabled=停用 / repo-miss 丢弃但 entryIndex 保位（文档化偏差）/ 未挂载块 mounted=false 追加 / 根键采样 12+模板 11+squash→PresetModelParams（seed/stop/n/maxContext/names_behavior 等裁剪键不解析）
 │   │   │       │   ├── DefaultPresetFactory.kt · 内置默认预设（全零 UUID、MR 12 项 DEFAULT_ORDER、enhanceDefinitions 默认关、8 marker 槽位、main/enhanceDefinitions 固定引导词；方案.md「14 项」系笔误以 MR 数据为准）
-│   │   │       │   └── StPresetExporter.kt · TavernPreset→ST preset JSON 导出：根键 name + 采样/模板包展开（专用 Json explicitNulls=false、null 不落键）+ prompts 全条目按 entryIndex 升序（可空槽位仅非 null 才写）+ prompt_order 单组 character_id=100001 只含挂载项 + builtInRegex 非空才写 extensions.regex_scripts；与 StPresetMapper 往返保真
+│   │   │       │   └── StPresetExporter.kt · TavernPreset→ST preset JSON 导出：根键 name + 采样/模板包展开（专用 Json explicitNulls=false、null 不落键）+ prompts 全条目按 entryIndex 升序（可空槽位仅非 null 才写；身份面只写 identifier——ST 源码里不存在 prompts[].id 键）+ prompt_order 单组 character_id=100001 只含挂载项 + builtInRegex 非空才写 extensions.regex_scripts；与 StPresetMapper 往返保真
 │   │   │       └── card/           · SillyTavern 角色卡解析（容器层忠实 loader.py + 内嵌资产导入；CharX/BYAF/YAML 不在客户端范围）
 │   │   │           ├── CharacterCard.kt · 解析产物：CharacterCardFields（16 字段）+ ImportedBook（内嵌书导入视图，id 由落库方生成）+ ParsedCharacterCard（字段+书+正则三件套）
 │   │   │           ├── CharacterCardJsonParser.kt · 容器层：PNG 签名校验/chunk 扫描（tEXt latin-1、zTXt zlib、iTXt 压缩标志 0x01、IEND 截止、截断抛错）+ ccv3 优先 chara + 宽容双路解码（base64 → 严格 UTF-8 → JSON，失败落原文）+ JSON 剥 BOM + V1 裸卡 to_v3 归一（根级内嵌资产随归一丢弃；data=null 也归一 = 文档化偏差）+ 字段映射（data 优先，根回落）

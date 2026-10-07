@@ -3,6 +3,17 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-07 · 预设/ST 边界 · 自建条目 identifier 去 `custom_` 前缀 + 导出不再发明 `prompts[].id`（用户拍板「custom 完全可以移除，新建就签 UUID，怎么简单怎么来」）
+
+- **改了什么**（core:domain 1 文件 + feature:preset 1 文件 + 1 测试）：
+  - **`PresetDetailViewModel.onCreateEntry`**：自建条目 `identifier = "custom_$id"` → `identifier = id`（本机签发的裸 UUID，与 `id` 同值）。`preset_entries.id` 列**保留**——它是编辑器拖拽 key（`items(key = { it.id })` / `ReorderableItem(key = entry.id)`）加 6 处编辑操作的身份判据，不是死列；三条创建路径（默认播种 / 导入 / 自建）至此**全部 id ≡ identifier**。
+  - **`StPresetExporter`**：删掉 `put("id", e.id)`——身份面只写 `identifier`，不发明 ST 源码里不存在的键；KDoc 同步改写并留下 ST 源码指针。
+  - **`PresetBehaviorTest`** 增一条往返用例（该类 12 → 13 例）：prompts[] 不得出现 `id` 键、identifier 与 prompt_order 同源、导出→导入恒等且 id ≡ identifier。
+- **为什么这么改**：**首次对拍 ST 源码**（design/功能/ST-Source-Ref/…/core/PromptManager.js）——ST 自建 prompt 的 identifier 就是 `getUuidv4()`（:622），补全缺失身份同款（:1023），且全文**没有** `prompts[].id` 这个键：身份面一律 `prompt.identifier`（:53 / :264 / :1248 / :1257 / :1267）。故 `custom_` 是 MR 的私有发明、**裸 UUID 才是 ST 原生形态**；导出写 `id` = 往 ST 文件里塞它不认的键（此前只知「MR 不写」，现为源码级结论）。裸 UUID 不可能命中保留词表（main / jailbreak / chatHistory 皆固定小写词）⇒ 组装恒走「普通注入块」分支，零语义变化。
+- **影响什么逻辑**：仅 ST 四件套的**存取往返面**；组装管线零改动（PresetExpander 只看 marker / chatHistory / 保留词表，全是白名单命中、无形态判断）。存量 identifier **一律不回填**（新行发生器纪律）⇒ 老预设导出后仍是 `custom_<uuid>`、与新条目并存，刻意不统一。
+- **验证**：`:core:domain:test` 全模块 378 例 / 45 套件全绿（含新例）；`:feature:preset:compileDebugKotlin` 绿；全仓 `*.kt` 已无 `custom_` 生成点。
+- **文档同任务**：FILETREE 两行（PresetDetailViewModel 新建条目语义 + StPresetExporter 身份面）；design/demo 胶囊页签条草稿演示文案对齐；本条。
+
 ## 2026-10-07 · 知识库/工作环境 · 三点动作收编 EntityActionSheet 全项目标准（用户拍板「点三个点为什么直接弹删除？应该先有选项」）
 
 - **改了什么**（feature:knowledge 3 文件〔含新建 1〕+ feature:workenv 5 文件 + 两 strings）：

@@ -8,6 +8,8 @@ import com.mine.minechat.core.model.RegexPlacement
 import com.mine.minechat.core.model.RegexScript
 import com.mine.minechat.core.model.TavernPreset
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -262,5 +264,38 @@ class PresetBehaviorTest {
         // 无内置正则 → 不写 extensions；采样键往返
         assertFalse(StPresetExporter.toJson(preset).containsKey("extensions"))
         assertEquals(1.0, StPresetMapper.map(json, "x2").modelParams.temperature)
+    }
+
+    /**
+     * 身份面 ST 对齐（2026-10-07 手术）：prompts[] **只写 `identifier`**，不发明 ST 源码里不存在的
+     * `id` 键（ST 全程按 `prompt.identifier` 索引——core/PromptManager.js 的 getPromptById /
+     * getPromptOrderEntry / getPromptIndexById）；自建条目的 identifier 本身即本机签发的**裸 UUID**
+     * （对齐 handleNewPrompt 的 `getUuidv4()`，无前缀），故导出→导入恒等。
+     */
+    @Test
+    fun `export writes identifier only and round trips uuid custom entry`() {
+        val custom = "6f1a0f2e-1111-4222-8333-444455556666"
+        val preset = TavernPreset(
+            id = "p1", name = "往返",
+            entries = listOf(
+                pe(0, "main", content = "主控", marker = true),
+                pe(1, custom, content = "自定义块"),
+            ),
+        )
+        val json = StPresetExporter.toJson(preset)
+        val prompts = json["prompts"]!!.jsonArray
+        prompts.forEach { assertFalse(it.jsonObject.containsKey("id"), "prompts[] 不该写 id 键：$it") }
+        val identifiers = prompts.map { it.jsonObject.getValue("identifier").jsonPrimitive.content }
+        assertEquals(listOf("main", custom), identifiers)
+        // prompt_order 与 prompts[] 同源（组装按 identifier 匹配，两者必须同值）
+        assertEquals(
+            identifiers,
+            json["prompt_order"]!!.jsonArray[0].jsonObject.getValue("order").jsonArray
+                .map { it.jsonObject.getValue("identifier").jsonPrimitive.content },
+        )
+        // 往返：identifier 原样回来；导入侧 id = identifier ⇒ 自建条目拿回同一个 UUID
+        val back = StPresetMapper.map(json, "p2")
+        assertEquals(identifiers, back.entries.map { it.identifier })
+        assertEquals(back.entries.map { it.identifier }, back.entries.map { it.id })
     }
 }
