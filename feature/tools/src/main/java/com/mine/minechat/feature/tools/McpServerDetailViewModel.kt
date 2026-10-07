@@ -86,7 +86,28 @@ class McpServerDetailViewModel(
     fun onTransportChange(transport: McpTransport) = _uiState.update { it.copy(transport = transport) }
     fun onUrlChange(value: String) = _uiState.update { it.copy(url = value.singleLine()) }
     fun onHeadersChange(value: String) = _uiState.update { it.copy(headersJson = value) }
-    fun onEnabledChange(enabled: Boolean) = _uiState.update { it.copy(enabled = enabled) }
+
+    /**
+     * 启用开关：拨动即落库即生效（2026-10-07 对齐提供商详情开关，原「草稿随保存提交」退役）。
+     * 从库里取**已存形态**回写开关——未保存的名称/地址草稿不掺入本次写库（保存时仍整体提交）；
+     * 启用后立即重连探测，禁用即清空工具与连接状态（列表页 toggleServer 同款联动口径）。
+     */
+    fun onEnabledChange(enabled: Boolean) {
+        val id = _uiState.value.serverId
+        _uiState.update { it.copy(enabled = enabled) }
+        if (id.isBlank()) return
+        viewModelScope.launch {
+            val server = mcpServerRepo.getById(id) ?: return@launch
+            mcpServerRepo.upsert(server.copy(enabled = enabled))
+            registry.invalidate(id)
+            if (enabled) {
+                refreshTools()
+            } else {
+                _tools.value = emptyList()
+                _connectionState.value = McpConnectionState.Idle
+            }
+        }
+    }
 
     /**
      * 「长时任务运行」：拨动即落盘即生效（同 [onDescriptionChange] 的即时约定），**不随「保存」提交**——

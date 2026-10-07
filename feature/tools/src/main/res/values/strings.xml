@@ -47,6 +47,7 @@
     <string name="tools_mcp_empty">暂无 MCP 服务器，点击右上角 + 添加</string>
     <string name="tools_mcp_none_enabled">暂无已启用的 MCP 服务器，请先到 MCP 管理页添加并启用</string>
     <string name="tools_mcp_support_with_count">%1$s · %2$d个工具</string>
+    <string name="tools_mcp_state_disabled">已禁用</string>
     <string name="tools_mcp_add">添加</string>
     <string name="tools_mcp_create_title">添加服务器</string>
     <string name="tools_mcp_editor_title">编辑服务器</string>

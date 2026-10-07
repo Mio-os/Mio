@@ -3,6 +3,19 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-07 · MCP · 列表/详情向公共标准收敛（用户令「1 开关即时落库 ✓ 2 键盘病同修 ✓」，风格对齐提供商模板）
+
+- **改了什么**（feature:tools 四文件 + strings 一条）：
+  - **列表页 `McpServersScreen` 重写**：`CardGroup` 分组容器 + 行内 `Switch` 退役 → 公共 **`EntityCard` 一级平铺列表**（LazyColumn + key，对齐提供商/助手/预设形态）；行尾 = 三点 → 公共 `EntityActionSheet`（仅「删除」destructive 动作）→ 公共 `ConfirmDeleteDialog` 确认；副标题对齐提供商口径：未启用 =「格式 · 已禁用」（新文案 `tools_mcp_state_disabled`）；**行首两态图标逻辑一字未动**（实心 = 启用且已连接，描边 = 其余）——用户明确要求保留。
+  - **详情页 `McpServerDetailScreen`**：保存入口上移顶栏右上（`TextButton`，仅配置 tab 显示，对齐提供商 2026-09-18 拍板形态；底部大保存按钮退役 = 全项目最后一个活化石清除）；删除确认整块迁至列表页（表单内红色删除 TextButton 同步退役）；**`imePadding` 从共享 Box 下沉到配置 tab 分支**（Provider 同款修法）——工具页零输入框、从此不吃键盘压缩。
+  - **`McpServerConfigContent`**：移除 onSave/onDelete 参数与两个按钮，「表单+底部保存」外壳退役，本件即整页可滚表单（新增 `modifier` 参数承载 imePadding）。
+  - **`McpServerDetailViewModel.onEnabledChange` 改拨动即落库**（原「草稿随保存提交」退役，对齐提供商开关拍板）：从库里取**已存形态**回写开关（未保存的名称/地址草稿不掺入本次写库）；启用即 invalidate + 重连探测，禁用即清工具与连接态（列表页 `toggleServer` 同款联动口径）。`onDelete`/`toggleServer` 转零消费方，按惯例候命不删。
+- **为什么这么改**：MCP 列表原是「CardGroup + 行内开关」半私搭形态（违反 EntityCard 唯一标准铁律）；保存按钮在底部是提供商已退役的历史形态；键盘 inset 挂共享 Box 使零输入框的工具页被无差别压缩。用户拍板四件：一级列表格式 / 三点弹层 / 开关进内部（即时）/ 保存右上角 + 状态图标逻辑不动。
+- **影响什么逻辑**：MCP 两页 UI 全换、VM 仅 `onEnabledChange` 语义变更（草稿 → 即时）。`onSave` 草稿保存链不变（名称空仍拒保存）；创建弹窗 `McpServerEditorDialog` 不动；`McpServersViewModel` 无改动（delete 复用既有）。操作流变化：列表页一键启停 → 进详情拨开关（即拨即生效不降级）；删除从详情页表单 → 列表三点弹层。
+- **验证**：`:feature:tools:compileDebugKotlin` 绿（首跑抓出 `mutableStateOf` 误删 import，已修复复绿）；真机走查（列表三点删除、开关即时启停、顶栏保存、工具页键盘）归用户 UI 自测（企业规定）。
+- **文档同任务**：FILETREE 四行（McpServersScreen / McpServerDetailScreen / McpServerDetailViewModel / McpServerConfigContent）；本条。MCP 详情无 Pager（when(tab) 离开组合焦点自断），无 Provider 那条「换页清焦点」病，上轮记账的 MCP 键盘项即本轮 imePadding 下沉、**账已清**。
+- **附注**：`tools_mcp_save`/`tools_mcp_delete`/`tools_mcp_delete_confirm` 等既有文案复用，仅新增 `tools_mcp_state_disabled`。
+
 ## 2026-10-07 · 提供商详情 · 键盘状态泄漏双修（换页清焦点 + imePadding 下沉配置页；用户复现「配置页输入后切模型页，回前台时『添加模型』工具泡被顶起」）
 
 - **改了什么**（两刀，feature:provider 闭环）：

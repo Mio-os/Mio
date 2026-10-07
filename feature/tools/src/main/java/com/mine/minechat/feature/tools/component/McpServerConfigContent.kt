@@ -9,12 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,7 +26,9 @@ import com.mine.minechat.feature.tools.R
 /** 传输方式二选的可选项（常量，非调用方状态 ⇒ 不上提为参数）。 */
 private val McpTransports = listOf(McpTransport.SSE, McpTransport.HTTP)
 
-/** 配置页：传输方式（SSE / HTTP）+ 名称 + 地址 + 请求头 + 启用 + 长时任务运行 + 保存 + 删除。 */
+/** 配置页：传输方式（SSE / HTTP）+ 名称 + 地址 + 请求头 + 启用（拨动即落库，2026-10-07
+ *  对齐提供商——开关独立写库不随保存提交）+ 长时任务运行（即时落盘）。
+ *  保存入口在详情页顶栏右上（仅配置 tab 显示）；删除在列表页三点弹层（均 2026-10-07 迁出）。 */
 @Composable
 fun McpServerConfigContent(
     uiState: McpServerDetailUiState,
@@ -38,34 +38,22 @@ fun McpServerConfigContent(
     onHeadersChange: (String) -> Unit,
     onEnabledChange: (Boolean) -> Unit,
     onLongTaskChange: (Boolean) -> Unit,
-    onSave: () -> Unit,
-    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        McpServerConfigForm(
-            uiState = uiState,
-            onTransportChange = onTransportChange,
-            onNameChange = onNameChange,
-            onUrlChange = onUrlChange,
-            onHeadersChange = onHeadersChange,
-            onEnabledChange = onEnabledChange,
-            onLongTaskChange = onLongTaskChange,
-            onDelete = onDelete,
-            modifier = Modifier.weight(1f),
-        )
-        Button(
-            onClick = onSave,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Dimens.pageSideInset, vertical = Dimens.spacingL),
-        ) {
-            Text(stringResource(R.string.tools_mcp_save))
-        }
-    }
+    McpServerConfigForm(
+        uiState = uiState,
+        onTransportChange = onTransportChange,
+        onNameChange = onNameChange,
+        onUrlChange = onUrlChange,
+        onHeadersChange = onHeadersChange,
+        onEnabledChange = onEnabledChange,
+        onLongTaskChange = onLongTaskChange,
+        modifier = modifier,
+    )
 }
 
 /**
- * 表单主体（可滚区）。单拎出来是因为「表单 + 底部保存」两段合起来会越过单 Composable 60 行软限。
+ * 表单主体（可滚区）。保存按钮 2026-10-07 迁顶栏后无固定底部区，本件即配置页整体。
  * 2026-09-26 ④ A批拆包：名称/地址/请求头三个文本框下沉 [McpServerTextFields]（嵌套子件直接
  * emit 父 Column 子项，spacedBy 间距语义不变）。
  */
@@ -78,7 +66,6 @@ private fun McpServerConfigForm(
     onHeadersChange: (String) -> Unit,
     onEnabledChange: (Boolean) -> Unit,
     onLongTaskChange: (Boolean) -> Unit,
-    onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -105,15 +92,6 @@ private fun McpServerConfigForm(
             onCheckedChange = onEnabledChange,
         )
         McpLongTaskRow(checked = uiState.longTask, onCheckedChange = onLongTaskChange)
-        TextButton(
-            onClick = onDelete,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                text = stringResource(R.string.tools_mcp_delete),
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
     }
 }
 

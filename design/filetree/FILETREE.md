@@ -316,15 +316,15 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── HanimeSettingsScreen.kt · Hanime1 工具设置页（Cookie 配置：CardGroup + 说明文 + CursorFollowTextField 3~8 行，防抖落盘即时生效；后续该组工具级配置往本页加）
 │           │   ├── HanimeSettingsViewModel.kt · Hanime1 设置 VM（cookie StateFlow + 防抖 500ms 写 ToolSettingsRepository）
 │           │   ├── LocalToolsViewModel.kt · 本地工具 VM（ToolCatalog.all() 按 group 聚合出工具集列表）
-│           │   ├── McpServersScreen.kt · MCP 服务器列表页（点条目进编辑页，两态图标走 component/McpStatusIcon；条目说明行：启用且已连=「格式 · N个工具」，否则只显示格式；空态 = 公共 EmptyStateHint 双轴居中（contentScrollable 随列表空否，白屏缺陷已除）；添加弹窗拆至 component/McpServerEditorDialog）
+│           │   ├── McpServersScreen.kt · MCP 服务器列表页（公共 EntityCard 一级列表 + 行尾三点弹层〔公共 EntityActionSheet·仅删除〕→ ConfirmDeleteDialog 删除确认，2026-10-07 对齐提供商/助手/预设形态，原 CardGroup+行内开关退役；行首两态图标走 component/McpStatusIcon〔实心=启用且已连〕；副标题：启用且已连=「格式 · N个工具」/未启用=「格式 · 已禁用」/其余只格式；空态 = 公共 EmptyStateHint 双轴居中〔contentScrollable 恒 false〕；添加弹窗拆至 component/McpServerEditorDialog）
 │           │   ├── McpServersViewModel.kt · MCP 服务器 VM（servers + connectionStates 流，parallel check + upsert/toggleServer/delete + toolCounts 同步读缓存计数）
-│           │   ├── McpServerDetailScreen.kt · MCP 服务器编辑页壳（顶栏 + 底部「配置/工具」两 tab 导航 + 删除确认走公共 ConfirmDeleteDialog；页签状态切换 when(tab)（无 HorizontalPager，Pager 手势仲裁会抢多行框内垂直滚）+ 内容区 imePadding）
+│           │   ├── McpServerDetailScreen.kt · MCP 服务器编辑页壳（顶栏〔MCP 图标+名+右上「保存」TextButton 仅配置 tab 显示，2026-10-07 对齐提供商——底部大保存按钮退役〕+ 底部「配置/工具」两 tab 导航；页签状态切换 when(tab)（无 HorizontalPager，Pager 手势仲裁会抢多行框内垂直滚）；imePadding 只挂配置 tab（2026-10-07 下沉自共享 Box，工具页零输入框不吃键盘压缩）；删除迁列表页三点弹层，本页删除确认已移除）
 │           │   ├── McpServerDetailUiState.kt · 编辑页状态（serverId/name/transport/url/headersJson/enabled）
-│           │   ├── McpServerDetailViewModel.kt · 编辑页 VM（load 回填 + refreshTools 发现 + onSave/onDelete + 防抖写描述覆盖 + onLongTaskChange 拨动即落盘）
+│           │   ├── McpServerDetailViewModel.kt · 编辑页 VM（load 回填 + refreshTools 发现 + onSave + 防抖写描述覆盖 + onLongTaskChange 拨动即落盘 + onEnabledChange 拨动即落库〔2026-10-07 对齐提供商：从库取已存形态回写开关不掺草稿；启用即重连探测、禁用即清工具〕；onDelete 候命——删除入口已迁列表页）
 │           │   ├── component/      · tools 私有子组件（MCP 列表页弹窗 + 编辑页两 tab + 两态图标 + 知识库/工作环境绑定弹窗与工作环境分区）
 │           │   │   ├── McpServerEditorDialog.kt · 服务器新建/编辑弹窗（传输二选 SSE/HTTP + 名称/URL/启用；编辑态可带删除按钮；草稿四态留主件，AlertDialog 三内容块分出 McpEditorFields/McpEditorConfirmButton/McpEditorDismissButtons）
 │           │   │   ├── McpStatusIcon.kt · MCP 两态图标（实心=已连/描边=未连；管理页 + 助手勾选页共用，两次法则自 McpServersScreen 抽出）
-│           │   │   ├── McpServerConfigContent.kt · 配置页（传输二选+名称/地址/请求头+启用+长任务+保存/删除；外壳「表单+保存」+ McpServerConfigForm + 两开关行共用 McpSwitchRow/McpLongTaskRow；名/址/头三文本框下沉 McpServerTextFields）
+│           │   │   ├── McpServerConfigContent.kt · 配置页（传输二选+名称/地址/请求头+启用〔拨动即落库〕+长时任务〔即时落盘〕；保存入口在顶栏右上、删除在列表页三点弹层〔均 2026-10-07 迁出，原「表单+底部保存」外壳退役〕+ McpServerConfigForm + 两开关行共用 McpSwitchRow/McpLongTaskRow；名/址/头三文本框下沉 McpServerTextFields）
 │           │   │   ├── McpServerToolsContent.kt · 工具页（按连接状态提示 + 工具卡 + 可编辑「给模型的描述」，CursorFollowTextField 3~6 行）
 │           │   │   ├── KnowledgeBindDialog.kt · 助手绑定知识库弹窗（单选 radio 列表：首项「不绑定」="" 软引用解绑 + 每库一项；选中即换绑落库收弹窗；BindOption 单选行 internal 两绑定弹窗共用）
 │           │   │   ├── WorkEnvBindDialog.kt · 助手绑定工作环境弹窗（照 KnowledgeBindDialog 逐形复刻：首项「不绑定」="" 解绑 + 每区一项；选中即换绑落库收弹窗）

@@ -14,13 +14,13 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -29,7 +29,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -45,6 +44,9 @@ import org.koin.androidx.compose.koinViewModel
  * 页签为状态切换 when(tab)（同 SettingsTabsPage 机制），**不用 HorizontalPager**——
  * Pager 的手势方向仲裁会抢走多行框内的垂直拖动，CursorFollowTextField 框内滚失效
  * （角色卡/预设/世界书等能滚的页面均无 Pager 层，实测对照定位）。
+ * 2026-10-07 对齐提供商收编：保存入口上移顶栏右上（仅配置 tab 显示，底部大按钮退役）；
+ * 删除迁至列表页三点弹层（表单内红色删除按钮退役）；imePadding 下沉配置 tab（工具页
+ * 零输入框不吃键盘压缩）；启用开关拨动即落库（见 VM）。
  */
 @Composable
 fun McpServerDetailScreen(
@@ -56,7 +58,6 @@ fun McpServerDetailScreen(
     val tools by viewModel.tools.collectAsStateWithLifecycle()
     val overrides by viewModel.overrides.collectAsStateWithLifecycle()
     val connectionState by viewModel.connectionState.collectAsStateWithLifecycle()
-    var showDelete by remember { mutableStateOf(false) }
     var selectedTab by rememberSaveable { mutableStateOf(0) }
 
     LaunchedEffect(serverId) { viewModel.load(serverId) }
@@ -81,22 +82,7 @@ fun McpServerDetailScreen(
         onLongTaskChange = viewModel::onLongTaskChange,
         onSave = { viewModel.onSave() },
         onDescriptionChange = viewModel::onDescriptionChange,
-        onDeleteClick = { showDelete = true },
     )
-
-    // 删除 MCP 服务器确认：全项目唯一标准 ConfirmDeleteDialog（原手搭 AlertDialog 已收编，2026-09-18）
-    if (showDelete) {
-        ConfirmDeleteDialog(
-            title = stringResource(R.string.tools_mcp_delete),
-            message = stringResource(R.string.tools_mcp_delete_confirm),
-            onDismiss = { showDelete = false },
-            onConfirm = {
-                showDelete = false
-                viewModel.onDelete()
-                onBack()
-            },
-        )
-    }
 }
 
 @Composable
@@ -116,20 +102,23 @@ private fun McpServerDetailContent(
     onLongTaskChange: (Boolean) -> Unit,
     onSave: () -> Unit,
     onDescriptionChange: (String, String) -> Unit,
-    onDeleteClick: () -> Unit,
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        topBar = { McpDetailTopBar(name = uiState.name, onBack = onBack) },
+        topBar = {
+            McpDetailTopBar(
+                name = uiState.name,
+                onBack = onBack,
+                showSaveAction = selectedTab == 0,
+                onSave = onSave,
+            )
+        },
         bottomBar = { McpServerDetailTabBar(selectedTab = selectedTab, onTabSelect = onTabSelect) },
     ) { innerPadding ->
-        // 骨架统一消费 IME inset（§7.8 硬约束）：Scaffold innerPadding 不含键盘，
-        // 这里补 imePadding 让键盘弹出时视口真实压缩——CursorFollowTextField 顶起协议的物理前提
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .imePadding(),
+                .padding(innerPadding),
         ) {
             when (selectedTab) {
                 0 -> McpServerConfigContent(
@@ -140,8 +129,11 @@ private fun McpServerDetailContent(
                     onHeadersChange = onHeadersChange,
                     onEnabledChange = onEnabledChange,
                     onLongTaskChange = onLongTaskChange,
-                    onSave = onSave,
-                    onDelete = onDeleteClick,
+                    // imePadding 只挂配置页（有输入框的页，2026-10-07 下沉自共享 Box）：
+                    // 键盘弹出仅压缩表单视口；工具页零输入框、主界面不吃键盘压缩
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .imePadding(),
                 )
                 else -> McpServerToolsContent(
                     tools = tools,
@@ -155,9 +147,17 @@ private fun McpServerDetailContent(
     }
 }
 
-/** 顶栏：MCP 图标 + 服务器名（未命名回退「MCP」）。 */
+/**
+ * 顶栏：MCP 图标 + 服务器名（未命名回退「MCP」）+ 右上「保存」文字入口
+ * （仅配置页显示，对齐提供商 2026-09-18 拍板形态；工具页编辑即时落库、无保存语义）。
+ */
 @Composable
-private fun McpDetailTopBar(name: String, onBack: () -> Unit) {
+private fun McpDetailTopBar(
+    name: String,
+    onBack: () -> Unit,
+    showSaveAction: Boolean,
+    onSave: () -> Unit,
+) {
     TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -183,6 +183,13 @@ private fun McpDetailTopBar(name: String, onBack: () -> Unit) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+        },
+        actions = {
+            if (showSaveAction) {
+                TextButton(onClick = onSave) {
+                    Text(stringResource(R.string.tools_mcp_save))
+                }
             }
         },
     )
@@ -235,7 +242,6 @@ private fun McpServerDetailPreview() {
             onLongTaskChange = {},
             onSave = {},
             onDescriptionChange = { _, _ -> },
-            onDeleteClick = {},
         )
     }
 }
