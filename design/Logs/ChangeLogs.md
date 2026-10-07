@@ -6,7 +6,7 @@
 ## 2026-10-07 · 文档区/取证材料 · 清理第 6 刀（己）：`ST-Source-Ref.zip` 删除（17.8 MB 纯重复）
 
 - **改了什么**：`git rm design/功能/ST-Source-Ref.zip`（17,803,111 字节 = 16.98 MiB）。**同目录解包树 `design/功能/ST-Source-Ref/` 原样保留**——含 `repo-snapshot/src/tokenizers/` 9 个文件 **16.51 MiB**，按用户明令「tokenizer 数据原样保留」，一字未动。
-- **为什么这么改**：该 zip 是解包树的**逐字节副本**（逐条 SHA-256 比对 **230 / 230 全等**，树侧内容 30.55 MB；树内 230 个文件 100% 被 zip 覆盖、无反向缺口）⇒ 零信息量、纯占体积，`design/` 因此虚增 17.8 MB（≈删后 `design/` 的 35%）。
+- **为什么这么改**：该 zip 是解包树的**逐字节副本**（逐条 SHA-256 比对 **230 / 230 全等**，树侧内容 30.55 MB；树内 230 个文件 100% 被 zip 覆盖、无反向缺口）⇒ 零信息量、纯占体积（= 删前 `design/` 49.83 MiB 的 **34%**；删后 `design/` 降到 32.85 MiB）。
 - **影响什么逻辑**：**零代码影响、零数据影响**——`design/` 不进任何构建产物、不进 APK。取证材料照旧可读：`design/功能/ST-Source-Ref/ST-Source-Ref/{core,repo-snapshot}/…`（ST 源码对拍仍以树为准）。
 - **验证**：SHA-256 逐条比对 230/230 全等（脚本先抽样打印前 16 位确认哈希确在计算，排除「空哈希相等」假阳性）；反向核对树内 230 文件全部被 zip 覆盖；删后 `git status` 仅一条 `D`，tokenizer 9 文件 16.51 MiB 仍在树内。
 - **文档同任务**：无活文档引用该 zip——FILETREE `功能/` 节点本就声明「mining/ 取证工具、参照源码树与 **zip 存档不列举**」，故树无需改动；本条。
@@ -14,15 +14,15 @@
 ## 2026-10-07 · 全局清理第 5 刀（甲）：零消费方死重量清仓（用户拍板三批之「死重量批」）
 
 - **改了什么**（资源 477+15 + 图标 4+4 + 常量/函数 5 + 文档 2 + 空目录 6 + 文档同步 6 面）：
-  - **① `assets/icons/` 根目录 477 个 SVG 删除**（实测 968.6 KB，占品牌资产 548 个的 90%）+ 空 `tools/` 目录。依据（逐条核实，非照抄台账）：`BrandIconType.dir` 只有 `provider`/`model`/`tools` 三值、`scanDir` 只 `assets.list("icons/<dir>")`、`silhouetteOf` 只 `assets.open("icons/<dir>/<file>")` ⇒ **根目录永不被读**；`file:///android_asset` 全仓只出现在 `BrandIcon.kt` 一处；抽样 5 个 basename 全仓 0 命中。留 71 个（provider 55 + model 16）。
+  - **① `assets/icons/` 根目录 477 个 SVG 删除**（实测 968.6 KB，占品牌资产 548 个的 87%）+ 空 `tools/` 目录。依据（逐条核实，非照抄台账）：`BrandIconType.dir` 只有 `provider`/`model`/`tools` 三值、`scanDir` 只 `assets.list("icons/<dir>")`、`silhouetteOf` 只 `assets.open("icons/<dir>/<file>")` ⇒ **根目录永不被读**；`file:///android_asset` 全仓只出现在 `BrandIcon.kt` 一处；抽样 5 个 basename 全仓 0 命中。留 71 个（provider 55 + model 16）。
   - **② 15 枚零引用字符串删除**：`model_tag_{vision,tools,think,context_window}`、`assistant_prompt{,_desc}`、`card_import`、`chat_title`、`drawer_user`、`settings_theme_desc`、`settings_item_theme_config`、`settings_value_assistant_avatar`、`tools_local_group_knowledge_desc`、`tools_mcp_server_list`、`tools_mcp_command`（`R.string.` / `@string/` 全仓零命中）。
   - **③ 4 枚零消费 `AppIcons` 删除**（`Chat_Cancel` / `Model_TagText` / `Settings_ColorMode` / `Workenv_Import`）**连带 4 个 `Ic_*.kt` 原料文件**（AppIcons 共 8 行：4 import + 4 val）。既有 KDoc 与 ChangeLogs 均记「候命不删，待用户明令」⇒ 本刀即该令。
   - **④ 常量/函数级死码 5 处**：`Dimens.iconButtonMinSize`（48.dp）、`findPresetTheme`（`PresetTheme.kt`）、`findPresetFontGroup`（`PresetFont.kt`）、`ModelInfo.hasExtraTags()`（`ModelMetaLabel.kt`，连带 `ModelInfo` import）、`CardGroupScope.mockValue`（`PreferencePlaceholder.kt`，连带 `MaterialTheme` import）。
   - **⑤ 两份无家文档删除**：`design/claude/CLAUDE-full-backup.md`（46.6 KB——唯一存在理由「本项目不用 git，此为唯一回滚点」已随 2026-10-05 git 本地化失效，且内容已漂移）、仓库根 `开发方案.md`（19 KB——2026-08-14 重建计划稿，除 FILETREE 列名外无任何活文档引用）。两者均可在 git 历史回溯。
   - **⑥ 空目录清理**：`app/src/test/**`、`app/src/androidTest/**`（第 1 刀删 androidTest 后留下的空壳）、`app/src/main/res/{font,raw}`、`assets/icons/tools/`。
 - **为什么这么改**：全是「零消费方」——不留兼容包袱（§0 第 3 条），也不让「候命」惯例无限累积死重量。⚠ 本刀**推翻了此前两处「按铁律保留、删除待明令」的既有判断**（`model_tag_*` 字符串与 `Model_TagText` 图标），依据是用户本次明令；ChangeLogs 历史条目不做回改。
-- **影响什么逻辑**：**零行为影响、零数据影响**——不碰 schema/version，**不触发清库**；`assets` 删除只减 APK 体积（release APK 8.54 MB ⇒ 省 ≈0.95 MB），UI 表现不变（可用 `AppIcons` 一枚未动）。
-- **验证**：`:app:compileDebugKotlin` 绿；`:core:domain:test` **45 套件 / 378 例全绿**（与基线逐字一致）；`:core:designsystem:testDebugUnitTest` 1 套件 / 7 例绿（`SvgSilhouetteTest` 用例取内联 SVG 字面量而非文件，故不受删文件影响）；`:feature:chat:testDebugUnitTest` 14 套件 / 76 例绿；全仓代码 grep 12 个已删符号**零残留**。
+- **影响什么逻辑**：**零行为影响、零数据影响**——不碰 schema/version，**不触发清库**；`assets` 删除只减 APK 体积（**实测**：`:app:assembleRelease` 8.34 MiB → **7.86 MiB = −482 KB**；原始 SVG 968.6 KB 在包内被 deflate 压缩，故净值约为原始一半），UI 表现不变（可用 `AppIcons` 一枚未动）。
+- **验证**：`:app:compileDebugKotlin` 绿；`:app:assembleRelease` 绿（927 任务，3m17s；APK 7,863 KB 实测）；`:core:domain:test` **45 套件 / 378 例全绿**（与基线逐字一致）；`:core:designsystem:testDebugUnitTest` 1 套件 / 7 例绿（`SvgSilhouetteTest` 用例取内联 SVG 字面量而非文件，故不受删文件影响）；`:feature:chat:testDebugUnitTest` 14 套件 / 76 例绿；全仓代码 grep 12 个已删符号**零残留**。
 - **文档同任务**：FILETREE **11 处**（`assets/icons` 节点改为「71 个、只住三子目录」/ preset 主题节点删去 `findPresetTheme` 假称、改写真实内联回落 / `ModelMetaLabel` 节点去 `hasExtraTags` / 删 4 个 `Ic_*.kt` 节点 + `CLAUDE-full-backup.md` 节点 + `开发方案.md` 节点〔keystore 改末子标记〕/ 根文件区去旧备份指针）+ `design/claude/ops.md` §1.4（548→71，立「只准住三子目录」）+ `design/claude/docs-rules.md` §3（`claude/` 只放活规则，历史进 `Logs/`）+ `design/icons/README.md`（app 侧实现已删）+ 全局台账 #14 标已消化并移入「已消化」表；本条。
 
 ## 2026-10-07 · 数据层/文档 · 清理第 4 刀（乙）：还第 3 刀的三处欠账
