@@ -3,6 +3,17 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-07 · 知识库详情 · 添加文件钮迁区块头右侧（用户令「跟工作区一样，底部 tab 挡着添加按钮了，改法一样」）
+
+- **改了什么**（feature:knowledge 三文件）：
+  - `KnowledgeFilesTab`：新增区块头行（CustomThemeHeaderRow / 工作环境 FilesTab 同构）——左文档计数「N 个文档」（复用现有 `knowledge_summary_docs`，labelLarge onSurfaceVariant）+ 右 `FilledTonalButton`（AppIcons.Add 18dp + 「添加文件」）；新增 `onAddFileClick` 参数；空态重构：原「整页 early-return EmptyStateHint」→ 区块头常驻 + EmptyStateHint 在剩余空间居中（**空态也够得着添加入口**——原结构空态下添加钮在 TabBody 底部，现随迁移必须在头部常显）。
+  - `KnowledgeDetailTabBody`：底部通栏 `Button(添加文件)` 整件退役（Button/Text/fillMaxWidth 孤儿 import 同清）。
+  - `strings.xml`：空态文案「点击下方」→「点右上角『添加文件』」（指向随迁移修正，备用开场白空态同款手法）。
+- **为什么这么改**：与工作环境详情同病灶——批一悬浮药丸化后，内容列底部的通栏钮与药丸（距底 28~72dp）Z 轴直接重叠、钮被压住；用户逐页点名同款手术。底部归药丸独占，全页单一悬浮元素。
+- **影响什么逻辑**：纯 UI 迁移，SAF 导入链路（OpenMultipleDocuments → readImportFile → VM.onImportFile）零改动；配置页签不动；列表避让 segmentTabClearance 不动。
+- **验证**：`:feature:knowledge:compileDebugKotlin` 绿；release 包（21-04）已装机（realme 8ea2cba8，adb 静默直通——ColorOS 安装器已恢复启用且认证窗口内不再弹）。真机观感归用户自测。
+- **文档同任务**：FILETREE 两行（KnowledgeDetailScreen / KnowledgeFilesTab）；本条。
+
 ## 2026-10-07 · 工作环境详情 · 导入按钮迁面包屑行右侧（用户拍板「跟自定义主题一样，右侧就是个新建按钮」）
 
 - **改了什么**（feature:workenv 两文件）：

@@ -2,10 +2,7 @@ package com.mine.minechat.feature.knowledge
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,7 +23,8 @@ import com.mine.minechat.feature.knowledge.component.readImportFile
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * 知识库详情页（薄壳）：上方名称输入 + 「文件 / 配置」两页签 + 文件页签底部「添加文件」。
+ * 知识库详情页（薄壳）：上方名称输入 + 「文件 / 配置」两页签 + 文件页签区块头右侧「添加文件」钮
+ * （CustomThemeHeaderRow 同构——原底部通栏钮与悬浮页签药丸 Z 轴重叠，2026-10-07 随工作环境同款迁移退役）。
  * SAF 多选导入（txt/md），逐文件读字节转交 ViewModel（解析/切块/embedding 在 core:knowledge）。
  */
 @Composable
@@ -147,7 +145,7 @@ private fun KnowledgeDetailHeader(
     )
 }
 
-/** 两页签分发：文件页签（列表 + 底部「添加文件」钮）/ 配置页签。 */
+/** 两页签分发：文件页签（区块头 + 列表，「添加文件」钮在区块头右侧）/ 配置页签。 */
 @Composable
 private fun KnowledgeDetailTabBody(
     uiState: KnowledgeDetailUiState,
@@ -172,16 +170,9 @@ private fun KnowledgeDetailTabBody(
             onRetryDocument = onRetryDocument,
             onDeleteDocument = onDeleteDocument,
             onRebuildClick = onRebuildClick,
+            onAddFileClick = onAddFileClick,
             modifier = tabModifier,
         )
-        Button(
-            onClick = onAddFileClick,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = Dimens.spacingM),
-        ) {
-            Text(stringResource(R.string.knowledge_add_file))
-        }
     } else {
         KnowledgeConfigTab(
             uiState = uiState,

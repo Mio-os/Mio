@@ -4,15 +4,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,6 +29,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.component.EmptyStateHint
 import com.mine.minechat.core.designsystem.component.SwipeDeleteCard
+import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.KnowledgeDocument
@@ -34,10 +39,13 @@ import com.mine.minechat.feature.knowledge.R
 // 文件 TAB 私有尺寸（design/claude/ui-rules.md §3.7：单文件独用 → 文件顶部集中声明）
 private val docIndexingIndicatorSize = 20.dp
 private val docIndexingStrokeWidth = 2.dp
+private val addFileIconSize = 18.dp
+private val addFileTextGap = 4.dp
 
 /**
- * 文件 TAB：陈旧块提示（可重建）+ 文档卡片列表（滑动删除，失败可重试）。
- * 无状态纯渲染，事件全部回调上抛。
+ * 文件 TAB：区块头（左文档计数 + 右「添加文件」钮，CustomThemeHeaderRow 同构——2026-10-07
+ * 用户拍板，迁自底部通栏钮〔与悬浮页签药丸 Z 轴重叠被压住〕）+ 陈旧块提示（可重建）+
+ * 文档卡片列表（滑动删除，失败可重试）。无状态纯渲染，事件全部回调上抛。
  */
 @Composable
 internal fun KnowledgeFilesTab(
@@ -46,33 +54,59 @@ internal fun KnowledgeFilesTab(
     onRetryDocument: (String) -> Unit,
     onDeleteDocument: (String) -> Unit,
     onRebuildClick: () -> Unit,
+    onAddFileClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // 空态双轴居中（2026-10-02 统一批）：宿主经 weight(1f) 给足有界高度，EmptyStateHint
-    // 的 Box 在其中居中；不再塞进滚动列（滚动容器内子项只能顶对齐，垂直居中不成立）
-    if (docs.isEmpty() && staleCount == 0) {
-        EmptyStateHint(
-            text = stringResource(R.string.knowledge_files_empty),
-            modifier = modifier,
-        )
-        return
-    }
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(bottom = Dimens.segmentTabClearance),
-        verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
-    ) {
-        if (staleCount > 0) {
-            StaleNotice(staleCount = staleCount, onRebuildClick = onRebuildClick)
-        }
-        docs.forEach { doc ->
-            SwipeDeleteCard(onDelete = { onDeleteDocument(doc.id) }) {
-                KnowledgeDocumentCard(doc = doc, onRetry = { onRetryDocument(doc.id) })
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = Dimens.spacingS),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+        ) {
+            Text(
+                text = stringResource(R.string.knowledge_summary_docs, docs.size),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            FilledTonalButton(onClick = onAddFileClick) {
+                Icon(
+                    imageVector = AppIcons.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(addFileIconSize),
+                )
+                Spacer(Modifier.width(addFileTextGap))
+                Text(stringResource(R.string.knowledge_add_file))
             }
         }
-        Spacer(modifier = Modifier.height(Dimens.spacingS))
+        // 空态双轴居中（2026-10-02 统一批）：宿主经 weight(1f) 给足有界高度；区块头常驻
+        // （空态也要够得着添加入口），EmptyStateHint 在剩余空间居中（工作环境 FilesTab 同款）
+        if (docs.isEmpty() && staleCount == 0) {
+            EmptyStateHint(
+                text = stringResource(R.string.knowledge_files_empty),
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = Dimens.segmentTabClearance),
+                verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+            ) {
+                if (staleCount > 0) {
+                    StaleNotice(staleCount = staleCount, onRebuildClick = onRebuildClick)
+                }
+                docs.forEach { doc ->
+                    SwipeDeleteCard(onDelete = { onDeleteDocument(doc.id) }) {
+                        KnowledgeDocumentCard(doc = doc, onRetry = { onRetryDocument(doc.id) })
+                    }
+                }
+                Spacer(modifier = Modifier.height(Dimens.spacingS))
+            }
+        }
     }
 }
 
@@ -186,6 +220,7 @@ private fun KnowledgeFilesTabPreview() {
             onRetryDocument = {},
             onDeleteDocument = {},
             onRebuildClick = {},
+            onAddFileClick = {},
             modifier = Modifier.fillMaxWidth(),
         )
     }
