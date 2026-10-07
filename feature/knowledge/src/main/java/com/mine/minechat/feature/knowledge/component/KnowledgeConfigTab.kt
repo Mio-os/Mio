@@ -57,7 +57,7 @@ internal fun KnowledgeConfigTab(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(bottom = Dimens.fabClearance),
+            .padding(bottom = Dimens.segmentTabClearance),
     ) {
         ModelSection(
             uiState = uiState,

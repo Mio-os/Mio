@@ -65,7 +65,7 @@ internal fun EntryBasicTab(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(bottom = Dimens.fabClearance),
+            .padding(bottom = Dimens.segmentTabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
     ) {
         EditorTextField(
@@ -110,7 +110,7 @@ internal fun EntryActivationTab(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(bottom = Dimens.fabClearance),
+            .padding(bottom = Dimens.segmentTabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
     ) {
         EditorDropdownField(

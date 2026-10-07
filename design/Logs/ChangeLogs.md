@@ -3,6 +3,17 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-07 · 悬浮药丸三轮修正（宽度炸裂 bug → 动态撑开 → 人因学位置/尺寸；用户连判「就剩一个条目了」/「别写死」/「太低了不符合人的视觉」）
+
+- **改了什么**（designsystem 3 文件 + 4 feature 11 文件，承 9255d01 悬浮化）：
+  - **轮A · 宽度炸裂 bug（真机布局树确诊）**：悬浮 wrap 化时分段内残留 `Box.fillMaxSize()`——宽松约束下拉满全宽，**首个分段独吞 984px、其余分段全部推出屏幕**（用户所见「一个条目占一大行、其他东西没了」= 药丸上只剩「条目」二字横贯全屏，模板/参数/配置被挤出屏）。同轮关闭 `LocalMinimumInteractiveComponentEnforcement`（M3 48dp 最小触达强制把 32dp 分段撑到 48dp 布局高、药丸虚胖 56dp）。教训入 ui-rules：**悬浮 wrap 结构里子项禁用无约束 fillMaxSize**。
+  - **轮B · 动态撑开（用户令「别写死，左右留间距动态撑开」）**：纯 wrap 随文字（段宽=文字+14dp 内衬，两页签排成「小虫」）否决 → 恢复 `fillMaxWidth`（左右 `pageSideInset` 16dp 边距内撑满）+ 分段 `weight(1f)` 等分、文字居中；`segmentTabTextPaddingH` 仅作段内文字安全边距。
+  - **轮C · 人因学位置/尺寸（用户判「太低」，模型交接千问后分析确认）**：实测药丸中心距屏底仅 7%——周边视野边缘（需刻意低头）+ 拇指操作遮挡区（点它时拇指正好挡住它）+ 12dp 贴底间距悬浮感不成立。修正：**底边距 12→28dp**（新 token `segmentTabBottomMargin`，药丸中心升至距屏底 ~9%）；**段高 32→36 / 容器 44dp**（iOS HIG 触控甜区；corner 20/16→22/18 保持全圆药丸）；**避让拆专属 token `segmentTabClearance`=108dp**（药丸顶边 ~96dp + 12 呼吸；`fabClearance`=88 留给世界书悬浮「添加条目」按钮，两 token 分工）——12 处页签 tab 滚动容器迁移（preset 6 / worldbook 3〔EntriesTab 悬浮按钮页不动〕/ knowledge 2 / workenv 2）。
+- **为什么这么改**：悬浮药丸的宽度必须「有约束的动态」（边距内撑满等分），位置必须在「底部导航心智」与「可视/可触人因学」的交叉甜区（距屏底 9-15%），尺寸对齐 44dp 触控标准——三轮反馈各治一病。
+- **影响什么逻辑**：纯形态层，五页签页共享；世界书详情单页（tabs=null + fabClearance）零影响。
+- **验证**：五模块 compileDebugKotlin 绿；release 包（18-11）已装机。真机观感（药丸位置/大小/等分/穿过）归用户自测。
+- **文档同任务**：ui-rules §4「页签条 = 底部悬浮药丸」条目全量重写（动态撑开禁令 + 人因学数值 + token 分工）；FILETREE 两行（SettingsTabsPage / SegmentTabRow）；本条。
+
 ## 2026-10-07 · 页签条悬浮化 · 批二修正（用户反馈三连「圆角不够圆 / 选中色太重+太大 / 覆盖型不对」）
 
 - **改了什么**（designsystem 3 文件 + 5 feature 13 处 tab 避让）：

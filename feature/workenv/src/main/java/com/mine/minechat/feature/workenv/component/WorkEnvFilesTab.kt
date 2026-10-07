@@ -59,7 +59,7 @@ internal fun WorkEnvFilesTab(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(bottom = Dimens.fabClearance),
+                    .padding(bottom = Dimens.segmentTabClearance),
                 verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
             ) {
                 entries.forEach { entry ->

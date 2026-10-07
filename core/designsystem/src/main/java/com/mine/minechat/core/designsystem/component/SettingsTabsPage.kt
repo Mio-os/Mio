@@ -40,10 +40,12 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
  * **2026-10-07 批一（用户拍板底部化）**：页签条自「调用方 content 首行自放」迁至底部。
  * **同日批二修正（用户反馈「覆盖型不对」）**：Scaffold bottomBar 槽位型（压矮内容区，
  * 页签「占地」）→ **悬浮覆盖型**——content 全高（fillMaxSize），[SegmentTabRow] 药丸
- * 浮于内容之上（wrap 居中 + 投影，BottomCenter overlay），**内容从条底下穿过**
+ * 浮于内容之上（动态撑开：左右 pageSideInset 边距内 fillMaxWidth、分段 weight 等分，
+ * BottomCenter overlay + 投影），**内容从条底下穿过**
  * （列表条目滚动时从条背后经过——世界书悬浮「添加条目」按钮同款语义，用户参照主聊天页
  * 悬浮工具条）。**宿主滚动容器底部避让规约：content 里各 tab 的列表/表单滚动容器
- * bottom contentPadding / padding = `Dimens.fabClearance`**（最后内容静止时露在条上方）。
+ * bottom contentPadding / padding = `Dimens.segmentTabClearance`**（最后内容静止时露在
+ * 条上方；世界书详情悬浮「添加条目」按钮仍用 fabClearance，两 token 分工）。
  * [tabs]/[selectedTab]/[onTabSelect] 为骨架参数；**tabs 传 null = 单页形态**（无底部
  * 页签条——世界书详情 2026-09-18 页签合并后的单页借用同款）。
  *
@@ -116,7 +118,7 @@ fun SettingsTabsPage(
  * 悬浮底部页签条：[SegmentTabRow] 药丸 wrap 居中（BottomCenter overlay）+ 手势条避让 +
  * 离底间距。**键盘沉降**：组合期读 IME inset（快照态，弹/收触发重组——ComposerBar
  * 同款口径），键盘弹出即沉降隐藏（编辑时键盘独占底部），收起浮回。内容避让不在此层——
- * 宿主滚动容器自持 `Dimens.fabClearance` 底距（见骨架 KDoc 规约）。
+ * 宿主滚动容器自持 `Dimens.segmentTabClearance` 底距（见骨架 KDoc 规约）。
  */
 @Composable
 private fun BoxScope.TabsBottomBar(
@@ -135,9 +137,17 @@ private fun BoxScope.TabsBottomBar(
             tabs = tabs,
             selected = selectedTab,
             onSelect = onTabSelect,
+            // 动态撑开（用户令「别写死」）：左右各留 pageSideInset 屏幕边距（与页面内容对齐），
+            // 药丸在该范围内撑满、分段等分；底边距 segmentTabBottomMargin（人因学：12dp 贴底
+            // 被用户判「太低」，28dp 脱离拇指遮挡区、悬浮感成立）；浮于手势条上方
             modifier = Modifier
+                .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(bottom = Dimens.spacingM),
+                .padding(
+                    start = Dimens.pageSideInset,
+                    end = Dimens.pageSideInset,
+                    bottom = Dimens.segmentTabBottomMargin,
+                ),
         )
     }
 }

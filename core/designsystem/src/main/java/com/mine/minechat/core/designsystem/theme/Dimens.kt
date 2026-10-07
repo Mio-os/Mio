@@ -88,19 +88,26 @@ object Dimens {
     // 默认圆角（对齐角色卡 CardField 原视觉 14dp）
     val cursorFieldCorner = 14.dp
 
-    // ── 公共分段页签条（ui/component/SegmentTabRow · 2026-10-07 悬浮药丸化）──
-    // 容器高 = segmentTabHeight + innerPadding×2 = 40 → corner 20 即全圆药丸
-    val segmentTabCorner = 20.dp
+    // ── 公共分段页签条（ui/component/SegmentTabRow · 2026-10-07 悬浮药丸）──
+    // 容器高 = segmentTabHeight + innerPadding×2 = 44 → corner 22 即全圆药丸
+    val segmentTabCorner = 22.dp
     val segmentTabInnerPadding = 4.dp
     val segmentTabGap = 4.dp
-    // 选中段高 32 → corner 16 即药丸
-    val segmentTabButtonCorner = 16.dp
-    // 分段高度（40→32，用户判「太大」）+ 分段文字水平内衬（wrap 悬浮模式：段宽=文字+此值；
-    // 历史：M3 Button 默认左右 24dp 让 4 页签窄屏塌省略号，2026-09-17 修复后沿紧凑内衬路线）
-    val segmentTabHeight = 32.dp
+    // 选中段高 36 → corner 18 即药丸
+    val segmentTabButtonCorner = 18.dp
+    // 分段高度 36（容器 44dp = iOS HIG 44pt 触控甜区；历史：40 通栏被用户判「太大」、
+    // 32 悬浮被判视觉过瘦）+ 分段文字水平内衬
+    val segmentTabHeight = 36.dp
     val segmentTabTextPaddingH = 14.dp
     // 悬浮投影（对齐聊天页工具泡/世界书悬浮添加按钮的悬浮语言）
     val segmentTabElevation = 3.dp
+    // 药丸底边距（手势条上方；人因学 2026-10-07：12dp 被用户判「太低」——贴底无悬浮感
+    // 且落拇指遮挡区/周边视野边缘，28dp 让药丸中心升至距屏底 ~9%，脱离拇指遮挡、
+    // 进入自然下视范围）
+    val segmentTabBottomMargin = 28.dp
+    // 页签页滚动容器底部避让 = 药丸顶边(nav~24+28+44≈96) + 12 呼吸；
+    // 世界书详情悬浮「添加条目」按钮（BottomCreateToolbar）仍用 fabClearance，两 token 分工
+    val segmentTabClearance = 108.dp
 
     // ── 公共提示条（component/AppSnackbar · 替代 M3 SnackbarHost，满宽横条左对齐）──
     // 悬浮外边距 / 总宽上限 / 文本内边距（对齐 M3 内部量值）；投影仅实底路线（玻璃态无阴影，

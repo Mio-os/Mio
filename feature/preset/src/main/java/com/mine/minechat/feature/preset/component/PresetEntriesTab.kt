@@ -67,7 +67,7 @@ internal fun PresetEntriesTab(
         contentPadding = PaddingValues(
             start = Dimens.pageSideInset,
             end = Dimens.pageSideInset,
-            bottom = Dimens.fabClearance,
+            bottom = Dimens.segmentTabClearance,
         ),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {

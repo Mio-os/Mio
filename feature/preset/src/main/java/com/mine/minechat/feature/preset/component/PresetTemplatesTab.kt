@@ -45,7 +45,7 @@ internal fun PresetTemplatesTab(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = Dimens.pageSideInset, end = Dimens.pageSideInset, bottom = Dimens.fabClearance),
+            .padding(start = Dimens.pageSideInset, end = Dimens.pageSideInset, bottom = Dimens.segmentTabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
     ) {
         ParamCard(title = stringResource(R.string.preset_template_group_format)) {
