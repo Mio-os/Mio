@@ -16,7 +16,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.ModelSelectSheet
-import com.mine.minechat.core.designsystem.component.SegmentTabRow
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -98,14 +97,16 @@ private fun KnowledgeDetailContent(
 ) {
     SettingsTabsPage(
         title = stringResource(R.string.knowledge_detail_title),
+        tabs = listOf(
+            stringResource(R.string.knowledge_tab_files),
+            stringResource(R.string.knowledge_tab_config),
+        ),
+        selectedTab = uiState.tab,
+        onTabSelect = onTabSelect,
         onBack = onBack,
         horizontalPadding = true,
     ) {
-        KnowledgeDetailHeader(
-            uiState = uiState,
-            onNameChange = onNameChange,
-            onTabSelect = onTabSelect,
-        )
+        KnowledgeDetailHeader(uiState = uiState, onNameChange = onNameChange)
         val tabModifier = Modifier.weight(1f)
         KnowledgeDetailTabBody(
             uiState = uiState,
@@ -132,27 +133,17 @@ private fun KnowledgeDetailContent(
     )
 }
 
-/** 头部：名称输入 + 「文件 / 配置」两分段页签条。 */
+/** 头部：名称输入（「文件 / 配置」页签条 2026-10-07 批一迁骨架 bottomBar）。 */
 @Composable
 private fun KnowledgeDetailHeader(
     uiState: KnowledgeDetailUiState,
     onNameChange: (String) -> Unit,
-    onTabSelect: (Int) -> Unit,
 ) {
     EditorTextField(
         label = stringResource(R.string.knowledge_name_label),
         value = uiState.name,
         onValueChange = onNameChange,
         modifier = Modifier.padding(top = Dimens.spacingM),
-    )
-    SegmentTabRow(
-        tabs = listOf(
-            stringResource(R.string.knowledge_tab_files),
-            stringResource(R.string.knowledge_tab_config),
-        ),
-        selected = uiState.tab,
-        onSelect = onTabSelect,
-        modifier = Modifier.padding(vertical = Dimens.spacingM),
     )
 }
 

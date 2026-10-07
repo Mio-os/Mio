@@ -5,7 +5,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import com.mine.minechat.core.designsystem.component.SegmentTabRow
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -41,20 +40,16 @@ internal fun PresetDetailContent(
 ) {
     SettingsTabsPage(
         title = uiState.name.ifBlank { stringResource(R.string.preset_detail_title) },
+        tabs = listOf(
+            stringResource(R.string.preset_tab_entries),
+            stringResource(R.string.preset_tab_templates),
+            stringResource(R.string.preset_tab_params),
+            stringResource(R.string.preset_tab_config),
+        ),
+        selectedTab = selectedTab,
+        onTabSelect = onTabSelect,
         onBack = onBack,
     ) {
-        SegmentTabRow(
-            tabs = listOf(
-                stringResource(R.string.preset_tab_entries),
-                stringResource(R.string.preset_tab_templates),
-                stringResource(R.string.preset_tab_params),
-                stringResource(R.string.preset_tab_config),
-            ),
-            selected = selectedTab,
-            onSelect = onTabSelect,
-            // 内容页签各自持 pageSideInset → 骨架 horizontalPadding 留 false，胶囊条自带水平页边距
-            modifier = Modifier.padding(horizontal = Dimens.pageSideInset, vertical = Dimens.spacingM),
-        )
         // 页签内容统一吃满剩余高度（weight 需求在骨架 ColumnScope 内一次求值，再作参数下传）
         val tabModifier = Modifier
             .weight(1f)

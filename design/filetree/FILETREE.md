@@ -386,7 +386,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── PresetDetailScreen.kt · 详情页薄壳（VM 注入+草稿冲刷时机+页签选中态；骨架在 component/PresetDetailContent）
 │   │       │   ├── PresetEntryUiState.kt · 条目编辑页状态（全字段草稿；深度/顺序文本草稿空值回落「4」/「100」对齐 MR；触发器/禁止覆盖不进草稿——管线不消费 UI 不露出，仅存储层往返保真）
 │   │       │   ├── PresetEntryViewModel.kt · 条目编辑 VM（load 先重置再灌草稿；save marker 整体跳过、名称留空回落旧值、forbidOverrides/injectionTrigger 原值透传、完整聚合内替换目标条目后整组回写）
-│   │       │   ├── PresetEntryScreen.kt · 条目编辑页（套 SettingsTabsPage 骨架；SegmentTabRow 基础/激活两分段；返回即保存无按钮；marker 只读横幅；条目缺失空态 = EntryMissingHint）
+│   │       │   ├── PresetEntryScreen.kt · 条目编辑页（套 SettingsTabsPage 骨架；tabs 基础/激活两分段走骨架 bottomBar〔2026-10-07 批一底部化〕；返回即保存无按钮；marker 只读横幅；条目缺失空态 = EntryMissingHint）
 │   │       │   ├── component/      · 预设私有子组件
 │   │       │   │   ├── PresetDialogs.kt · 列表页弹窗（操作弹层=公共 EntityActionSheet 薄委托：复制/导出/删除—默认预设无删除；新建+导入弹窗宿主—持名称草稿与 OpenDocument launcher，本体走公共 CreateImportDialog，读取/解析失败经 onImportFailed 交 Screen 提示条；删除确认走公共 ConfirmDeleteDialog，PresetListContent 挂载）
 │   │       │   │   ├── PresetListContent.kt · 列表页无状态骨架（SettingsPage 骨架：snackbarHost 槽 + contentScrollable 随列表空否，空态 = 公共 EmptyStateHint 双轴居中；列表卡走公共 EntityCard（内置首字符图标+「默认」徽标槽）+三点操作弹层/公共 ConfirmDeleteDialog 删除确认挂载；主件只留弹层目标态，三点弹层/删除确认私有子件）
@@ -396,7 +396,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── PresetParamsTab.kt · 参数页签（产品裁剪两组卡：仅露出 温度/Top P/输出预算；其余采样参数 UI 隐藏、模型与 ST 往返保留）
 │   │       │   │   ├── PresetTemplatesTab.kt · 模板页签（格式模板×5 附 {{变量}} 提示 + 实用提示词×7；placeholder 灰字=ST 默认模板 DEFAULT_*，留空写回 null 导出键消失）
 │   │       │   │   ├── PresetConfigTab.kt · 配置页签（预设正则脚本入口卡—条数摘要+管理跳预设级正则列表，版式对齐 MR ConfigTab / 其他设置—压缩系统消息开关）
-│   │       │   │   ├── PresetDetailContent.kt · 详情页无状态骨架（套 SettingsTabsPage；SegmentTabRow 胶囊 条目/模板/参数/配置四页签 when 分发 = PresetDetailTabBody，weight(1f)+top padding 归一 tabModifier 一次求值传入）
+│   │       │   │   ├── PresetDetailContent.kt · 详情页无状态骨架（套 SettingsTabsPage；tabs 条目/模板/参数/配置四页签走骨架 bottomBar〔2026-10-07 批一底部化，原 content 首行自放退役〕，when 分发 = PresetDetailTabBody，weight(1f)+top padding 归一 tabModifier 一次求值传入）
 │   │       │   │   └── PresetEntryTabs.kt · 条目编辑两页签（基础=名称+注入内容 minLines6 含 builtinPlaceholder 12 槽位 / 激活=角色+位置下拉+深度+顺序；marker 全只读；触发器/禁止覆盖 UI 不露出、仅存储层往返保真）+ ReadOnlyBanner 横幅
 │   │       │   ├── navigation/PresetRoute.kt · PresetRoute（列表·data object）+ PresetDetailRoute（presetId）+ PresetEntryRoute（presetId+entryIndex）
 │   │       │   └── di/PresetModule.kt · presetModule：viewModelOf(PresetViewModel / PresetDetailViewModel / PresetEntryViewModel)
@@ -411,10 +411,10 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── WorldBookScreen.kt · 列表页（SettingsPage 骨架：snackbarHost 槽 + contentScrollable 随列表空否，空态 = 公共 EmptyStateHint 双轴居中；主件只留弹层目标态；EntityCard 内置首字符图标、三点弹层=导出/删除、右上角 + 弹 MR 同款添加弹窗（名称+新建/导入文件）；导入/导出成败均走底部 AppSnackbar 提示条（失败 = Error 竖条）；菜单弹层/删除确认私有子件）
 │   │       │   ├── WorldBookDetailUiState.kt · 详情页状态（头部草稿 dirty 标记 + WorldBookEntryListItem 条目摘要行）
 │   │       │   ├── WorldBookDetailViewModel.kt · 详情 VM（头部草稿+saveIfDirty 冲刷；条目启停/删除/新建走 getById→改→upsert 完整聚合；拖拽 onMove 本地换序 + onDragFinished 全量重写 sortOrder 落库·未变跳过）
-│   │       │   ├── WorldBookDetailScreen.kt · 详情页（套 SettingsTabsPage 骨架；单页化版式：名称头在条目列表顶部，与预设条目页签同构；返回与进条目编辑前统一冲刷头部草稿）
+│   │       │   ├── WorldBookDetailScreen.kt · 详情页（套 SettingsTabsPage 骨架 tabs=null 单页形态〔2026-10-07 批一可空化兼容〕；单页化版式：名称头在条目列表顶部，与预设条目页签同构；返回与进条目编辑前统一冲刷头部草稿）
 │   │       │   ├── WorldBookEntryUiState.kt · 条目编辑页状态（全字段草稿，数字字段 String 允许空串/非法值；含 caseSensitive/matchWholeWords 匹配选项）
 │   │       │   ├── WorldBookEntryViewModel.kt · 条目编辑 VM（load 灌草稿·先重置防残影；save 完整聚合内覆盖目标条目，非法数字回落原值、概率钳 0..100）
-│   │       │   ├── WorldBookEntryScreen.kt · 条目编辑页（套 SettingsTabsPage 骨架；SegmentTabRow 内容/关键字/激活三分段；返回即保存无按钮；主件只留骨架+分发——缺失态 = EntryMissingHint、胶囊条 = EntryTabStrip、三页签 when 分发 = WorldBookEntryTabBody（weight(1f) 归一 tabModifier 一次求值下传））
+│   │       │   ├── WorldBookEntryScreen.kt · 条目编辑页（套 SettingsTabsPage 骨架；tabs 内容/关键字/激活三分段走骨架 bottomBar〔2026-10-07 批一底部化，私有 EntryTabStrip 退役〕；返回即保存无按钮；主件只留骨架+分发——缺失态 = EntryMissingHint、三页签 when 分发 = WorldBookEntryTabBody（weight(1f) 归一 tabModifier 一次求值下传））
 │   │       │   ├── component/      · 世界书私有子组件
 │   │       │   │   ├── WorldBookDialogs.kt · 列表页弹窗（操作弹层=公共 EntityActionSheet 薄委托：导出（独立 lorebook JSON 往返无损）/删除·首字头像头；添加弹窗 Host—名称草稿+OpenDocument 选 JSON，本体走公共 CreateImportDialog，读取/解析失败经 onImportFailed 交 Screen 提示条；删除确认走公共 ConfirmDeleteDialog，WorldBookScreen 挂载）
 │   │       │   │   ├── WorldBookEntriesTab.kt · 详情页主体列表（主件只留列表态+拖拽 key 解析+落库下降沿效应；名称输入头+「条目」组头（公共 SectionLabel）+条目卡片：长按把手拖拽排序+左滑删除+Switch 启停；拖拽 onMove 用 key→id 解析条目下标；空态提示进列表（公共 EmptyStateHint in-flow 档）；四个 item 块下沉 LazyListScope 私有扩展 worldBookEntryItems，底部工具栏 = AddEntryToolbar 随滚动展开收起）
@@ -468,7 +468,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── KnowledgeBaseScreen.kt · 知识库列表页薄壳（SettingsPage 骨架（contentScrollable 随列表空否）+ 右上角加号 → 创建弹窗 + 空态 = 公共 EmptyStateHint 双轴居中 + 公共 ConfirmDeleteDialog 删除确认（明示库名+文档数）+ knowledgeSummaryText 摘要私有助手；列表体 = KnowledgeBaseList、新建/删除两弹窗 = KnowledgeBaseDialogs（component/））
 │           │   ├── KnowledgeDetailUiState.kt · 详情页状态（名称/嵌入模型/排序模型/topK/阈值/向量维度草稿 + 两 TAB 选中 + 文档列表 + 陈旧块数 + 模型选择弹层枚举 EMBEDDING/RERANK + 按 ModelType 过滤派生）
 │           │   ├── KnowledgeDetailViewModel.kt · 详情 VM（load 回填库配置 + 收集文档流；300ms 防抖保存，切 TAB/选模型/滑条抬手 saveNow 冲刷；导入 → importFile；重试/删文档/重建陈旧索引；persist 重读库整行覆盖防互覆，名称留空回落旧值）
-│           │   ├── KnowledgeDetailScreen.kt · 知识库详情页薄壳（SettingsTabsPage 骨架：名称输入框 + 文件/配置 SegmentTabRow + 文件 TAB 底部「添加文件」按钮；OpenMultipleDocuments 多选 SAF 导入；ModelSelectSheet 挂载于此；头部/两页签分发（weight 归一 tabModifier）/模型弹层宿主为三私有子件）
+│           │   ├── KnowledgeDetailScreen.kt · 知识库详情页薄壳（SettingsTabsPage 骨架：名称输入框 + tabs 文件/配置走骨架 bottomBar〔2026-10-07 批一底部化，Header 只剩名称框〕+ 文件 TAB 底部「添加文件」按钮；OpenMultipleDocuments 多选 SAF 导入；ModelSelectSheet 挂载于此；头部/两页签分发（weight 归一 tabModifier）/模型弹层宿主为三私有子件）
 │           │   ├── component/      · 知识库私有子组件
 │           │   │   ├── KnowledgeCreateDialog.kt · 创建库弹窗（名称 EditorTextField + 创建/取消，提供商同款；KnowledgeDeleteDialog 已删——删除确认改走公共 ConfirmDeleteDialog，摘要助手移入 KnowledgeBaseScreen）
 │           │   │   ├── KnowledgeFilesTab.kt · 文件 TAB（陈旧块提示条+「重建索引」钮 / 文档卡：SwipeDeleteCard 左滑删 + 状态尾件（待索引·索引中=转圈、失败=重试钮+error 色 failReason、就绪=无）+ 空态 = 公共 EmptyStateHint（宿主 weight(1f) 高度有界 → 双轴居中）；私有尺寸文件顶集中）
@@ -487,7 +487,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── WorkEnvScreen.kt · 工作环境列表页薄壳（SettingsPage 骨架（contentScrollable 随列表空否）+ 顶栏双钮〔加号第一 → 创建弹窗、Linux 图标第二 → onLinuxEnvClick 转 Linux 环境管理页（M2）〕+ 空态 EmptyStateHint 双轴居中 + EntityCard 副题「N 个文件 · 大小」；列表体 = WorkEnvList 私有件、两弹窗拆 component/WorkEnvListDialogs；@Preview 空/列表两枚）
 │           │   ├── WorkEnvDetailUiState.kt · 详情页状态（名称草稿/两 TAB/currentPath + breadcrumb 派生 getter/条目列表/stats/能力档案/预览弹层 WorkEnvPreview/删文件与删整区两目标）
 │           │   ├── WorkEnvDetailViewModel.kt · 详情 VM（load 回填 meta；能力档案拆并发独立取（capabilities suspend+IO——冷启动首调真 exec 不阻塞首帧，null 期间「-」占位到货即补）；改名 300ms 防抖、切 TAB 先 saveNow（persist 照 KnowledgeDetail 先例：getById 事实基、空白回退原名）；目录下钻/面包屑回跳（-1=根）/512K 截断预览；SAF 多选导入逐文件计数回调；两段式导出——pendingExportBytes 住 VM 字段（照 WorldBook：SAF 独立 Activity 宿主可能销毁重建）+ writePendingExport 取走即清；删整区回调 onDone 退页）
-│           │   ├── WorkEnvDetailScreen.kt · 详情页薄壳（SettingsTabsPage 骨架 + snackbarHost 槽：名称框 + 文件/设置 SegmentTabRow + 文件 TAB 底部「导入文件」钮；SAF 接线拆 rememberWorkEnvSafActions、两删除弹窗拆 WorkEnvDetailDialogs，主件只留骨架+挂载（Header/TabBody 两私有子件，DetailContent 曾 73 行超 60 门拆回）；@Preview 一枚）
+│           │   ├── WorkEnvDetailScreen.kt · 详情页薄壳（SettingsTabsPage 骨架 + snackbarHost 槽：名称框 + tabs 文件/设置走骨架 bottomBar〔2026-10-07 批一底部化，Header 只剩名称框〕+ 文件 TAB 底部「导入文件」钮；SAF 接线拆 rememberWorkEnvSafActions、两删除弹窗拆 WorkEnvDetailDialogs，主件只留骨架+挂载（Header/TabBody 两私有子件，DetailContent 曾 73 行超 60 门拆回）；@Preview 一枚）
 │           │   ├── LinuxEnvUiState.kt · Linux 环境管理页状态（M2方案 §3.7：status = LinuxEnvRepository 状态机流原样投影〔唯一判据，页面零本地状态机〕+ busy 动作在飞 + showUninstallDialog + message 一次性 snackbar 错误文本〔成功 = null 静默，状态卡自翻新〕；派生 installedImage / installing）
 │           │   ├── LinuxEnvViewModel.kt · Linux 环境管理页 VM（init collect status 流；install/reinstall/uninstall 三动作 installing 防重入——仓库契约「失败 = 可读文本返回绝不抛」⇒ 零 try-catch，非 null 进 message；卸载经确认弹窗二段式）
 │           │   ├── LinuxEnvScreen.kt · Linux 环境管理页薄壳（SettingsPage + snackbarHost：状态卡 + 动作区两件挂载；message LaunchedEffect 一次性消费（Error 型）；卸载确认 = ConfirmDialog 本体红键字「卸载」〔非删数据语义，不借 ConfirmDeleteDialog〕；入口 = 列表页顶栏第二图标，app 壳接线已落地 = SettingsNavEntries entry<WorkEnvLinuxRoute>；@Preview 未装/已装两枚）
@@ -1086,9 +1086,9 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── Vibration.kt        · 震动反馈工具
 │           │   │   ├── SettingsPage.kt     · 设置页容器（整页单滚动骨架；imePadding 内置；snackbarHost 零参槽直传 Scaffold——页面自持 AppSnackbarState，缺槽逼手搭 Scaffold 的历史成因已除；contentScrollable=false 退出滚动模式——内容 Column 高度有界，空态双轴居中 / 自持 LazyColumn 页用，nestedScroll 折叠联动恒在骨架不受影响）
 │           │   │   ├── EmptyStateHint.kt   · 列表空态提示（全项目唯一标准，两档规范见 design/claude/ui-rules.md §3.8：bodyMedium 灰字（onSurfaceVariant）水平居中；整页列表空态双轴居中——调用方传 fillMaxSize + 骨架 contentScrollable 随列表空否 / 页内区块 in-flow 档只传 padding；不自带 fillMaxSize，高度语境归调用方；私有 CenteredHint/CenteredEmptyHint/RegexEmptyHint 变体已铲）
-│           │   │   ├── SettingsTabsPage.kt · 页签式设置/编辑页统一骨架（折叠顶栏 + 固定页签 + 页签内滚；imePadding 骨架统一消费——硬约束，CursorFollowTextField 顶起协议的物理前提；预设详情/预设条目编辑/世界书详情/世界书条目编辑/知识库详情/工作环境详情六页共用；snackbarHost 槽（SettingsPage 2026-10-02 同款纯增量扩展 2026-10-04，默认空 lambda 既有页零改动）；页签风格统一 SegmentTabRow 胶囊，PrimaryTabRow 仅抓包详情弹层 Pager 场景；提供商详情为底部导航形态、用户拍板不套本骨架）
+│           │   │   ├── SettingsTabsPage.kt · 页签式设置/编辑页统一骨架（折叠顶栏 + **底部页签条** + 页签内滚；2026-10-07 批一底部化：tabs/selectedTab/onTabSelect 升骨架参数、SegmentTabRow 渲染于 Scaffold bottomBar〔调用方 content 自放形态退役；tabs=null 单页形态=世界书详情〕+ 键盘沉降〔IME inset 快照态驱动 AnimatedVisibility，弹出沉/收起浮〕+ 手势条避让与页边距骨架统一给；imePadding 骨架统一消费——硬约束，CursorFollowTextField 顶起协议的物理前提；预设详情/预设条目编辑/世界书条目编辑/知识库详情/工作环境详情五页签页 + 世界书详情单页共六页；snackbarHost 槽（SettingsPage 2026-10-02 同款纯增量扩展 2026-10-04）；PrimaryTabRow 仅抓包详情弹层 Pager 场景；提供商详情为底部导航形态、用户拍板不套本骨架）
 │           │   │   ├── SettingsLayout.kt   · 设置布局（SettingsCollapsingTopBar + rememberSettingsTopAppBarState）
-│           │   │   ├── SegmentTabRow.kt    · 分段页签条（自绘胶囊容器 + 等宽分段 Surface + 紧凑内衬 4dp、选中文字加深；页签页唯一标准——SettingsTabsPage 六页共用；与 SegmentedChoiceRow 的 M3 分段按钮是两个家族）
+│           │   │   ├── SegmentTabRow.kt    · 分段页签条（自绘胶囊容器 + 等宽分段 Surface + 紧凑内衬；**选中段 = primaryContainer 实心胶囊包裹 + onPrimaryContainer 文字、未选中透明 + onSurfaceVariant**〔2026-10-07 批一升级：原选中段与容器同色不可辨〕；页签页唯一标准——SettingsTabsPage bottomBar；与 SegmentedChoiceRow 的 M3 分段按钮是两个家族）
 │           │   │   ├── SectionLabel.kt     · 列表分区组头（titleSmall 主色小标题；预设条目页「已挂载/未挂载」+ 世界书详情「条目」共用；零字符串资源）
 │           │   │   ├── SegmentedChoiceRow.kt · M3 分段按钮选择行（单选 SegmentedChoiceRow + 多选 SegmentedMultiChoiceRow，泛型 options/label；选中无打勾仅高亮；提供商类型/MCP 传输/模型类型·模态·能力/主题色彩模式/配色方案 9 处手写副本收编）
 │           │   │   ├── HollowThumbSlider.kt · 空心环滑块滑条（全项目滑条唯一标准：思考档位滑条 + 知识库 topK/阈值 + 助手背景不透明度共用）：18dp 圆环（primary 色 3dp 描边，环色与内点一致）+ 居中 9dp primary 实心点、环点间镂空透轨道，轨道保持默认；封装 alpha28 SliderState 重载的 thumb/track 成对插槽，调用方只传 rememberSliderState 的 state

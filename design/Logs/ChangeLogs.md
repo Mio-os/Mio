@@ -3,6 +3,17 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-07 · 页签底部化 · 批一（SettingsTabsPage 骨架 + SegmentTabRow 升级 + 5 页签页迁移；用户拍板「从顶部切换到下面」）
+
+- **改了什么**（骨架级，designsystem 2 文件 + 5 feature 6 文件）：
+  - **`SettingsTabsPage` 底部化**：`tabs`/`selectedTab`/`onTabSelect` 升为骨架参数，页签条迁至 Scaffold **bottomBar**（`TabsBottomBar` 私有件：SegmentTabRow 胶囊 + navigationBarsPadding 手势条避让 + pageSideInset，均骨架统一给）；调用方 content 里自放 SegmentTabRow 的旧形态退役。**tabs 传 null = 单页形态**（世界书详情 2026-09-18 页签合并后的单页借用，批一可空化兼容——它编译期暴露为唯一漏网消费方）。**键盘沉降内置**：组合期读 `WindowInsets.ime`（快照态驱动，ComposerBar 同款口径），键盘弹出 → AnimatedVisibility（shrink+fade）沉降隐藏、收起浮回；Scaffold 量 bar 实测高度入 innerPadding，沉降时内容自动回收——「骑键盘头/被盖」两种旧病在骨架层根治。人因学依据（用户方向）：拇指可达区 + 视线热区 + 消滚动位移（原页签条随折叠顶栏中途上移一次的怪感来源铲除）。
+  - **`SegmentTabRow` 选中胶囊升级**：选中段 = **primaryContainer 实心胶囊** + onPrimaryContainer 文字（原选中段 surfaceContainerHigh 落在 surfaceContainerHigh 容器里**同色不可辨**，仅剩文字深浅——「丑」的直接根源）；未选中 outline → onSurfaceVariant。
+  - **5 页签页迁移**（tabs 传骨架、content 删 SegmentTabRow 行）：预设详情（PresetDetailContent，四页签）/ 预设条目编辑（两页签）/ 世界书条目编辑（三页签，私有 EntryTabStrip 整件退役）/ 知识库详情（两页签，Header 只剩名称框）/ 工作环境详情（两页签，Header 同）。世界书详情（单页）零改动自动兼容。
+- **影响什么逻辑**：纯导航形态与样式，各 tab 的内容分发（weight tabBody）、折叠顶栏、imePadding 键盘不变量、snackbarHost 全部原样。迁移中发现的边界：世界书详情也是 SettingsTabsPage 消费方（单页），tabs 可空化处理。
+- **验证**：`:core:designsystem` + 5 feature `compileDebugKotlin` 全绿；`:app:assembleDebug` 整包绿。真机走查（5 页签页底部导航 + 键盘沉降动画 + 选中胶囊观感）归用户 UI 自测（企业规定）。
+- **文档同任务**：ui-rules §4 骨架铁律新增「页签条 = 底部形态」条目；FILETREE 8 行（SettingsTabsPage/SegmentTabRow + 5 页签页 + 世界书详情单页注）；本条。
+- **批二待启（用户已拍板三点）**：预设详情语义重排——① 名称输入迁配置 tab 第一位（含 LazyColumn 索引机器修正：名称头是列表第一个 item，拖拽 onMove 与「添加后滚到新卡」偏移计算牵动）② 条目 tab 顶栏右上「+」添加（底部悬浮添加按钮退役）③ 其他 tab 加号消失（actions 随 tab 显隐，Provider 同款先例）。
+
 ## 2026-10-07 · 备用开场白 · 语义修正（用户令「FAB 退役、右上角 + 、空就是空」）
 
 - **改了什么**：`AssistantAltGreetingsScreen` 三刀——① 添加入口上移顶栏右上「+」（`SettingsPage.topBarActions`，同提供商/MCP 列表页模式；底部 FAB 子件 `AltGreetingsBottomBar` 整个退役）；② 空列表 = `EmptyStateHint` 双轴居中「暂无备用开场白，点击右上角 + 添加」（新文案 `card_greetings_empty`，contentScrollable 随空否）；③ **铲除「空列表塞一张隐形占位卡」**（原 `if (alternateGreetings.isEmpty()) listOf("")`，对齐 MR 抄来的缺陷）——占位卡实为隐形添加入口：`onAlternateGreetingChange(0, text)` 打字即把假占位写成真实条目，「看着像占位、实际是编辑」的混淆语义就此清除。顺手卫生：`GreetingCard` 全限定 `material3.Card` 转正规 import、内联 `16.dp` 归 `Dimens.spacingL`、`canDelete` 参数铲除（非空列表恒可删）。

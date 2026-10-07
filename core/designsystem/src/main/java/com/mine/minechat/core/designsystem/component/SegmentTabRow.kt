@@ -28,13 +28,15 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
 /**
- * 分段页签条：胶囊容器 + 等宽分段（选中文字加深，未选中 outline）。
- * 对标 MR `EntryTabRow`（条目编辑页页内分段），世界书 / 预设条目编辑器共用
- * （两次法则 → 上提公共组件），尺寸统一取 `Dimens.segmentTab*`。
+ * 分段页签条（页签页唯一标准）：胶囊容器 + 等宽分段。
+ * **选中段 = primaryContainer 实心胶囊包裹**（onPrimaryContainer 文字）；未选中透明 +
+ * onSurfaceVariant 文字。2026-10-07 批一随底部化升级——原选中段与容器同色
+ * （surfaceContainerHigh on surfaceContainerHigh）仅剩文字深浅之差、不可辨。
+ * 尺寸统一取 `Dimens.segmentTab*`。
  *
  * 分段不用 M3 Button——其默认左右 24dp 内容内衬让 4 页签在窄屏下文字位只剩 ~27dp，
  * 两个汉字塞不下、整条塌成省略号「…」（预设详情页，2026-09-17 修复）；
- * 改 Surface(onClick) + 紧凑内衬，观感不变（40dp 高 / labelLarge / 同配色 / 同波纹）。
+ * 改 Surface(onClick) + 紧凑内衬（40dp 高 / labelLarge / 同波纹）。
  */
 @Composable
 fun SegmentTabRow(
@@ -60,14 +62,14 @@ fun SegmentTabRow(
                     .height(Dimens.segmentTabHeight),
                 shape = RoundedCornerShape(Dimens.segmentTabButtonCorner),
                 color = if (active) {
-                    MaterialTheme.colorScheme.surfaceContainerHigh
+                    MaterialTheme.colorScheme.primaryContainer
                 } else {
                     Color.Transparent
                 },
                 contentColor = if (active) {
-                    MaterialTheme.colorScheme.onSurface
+                    MaterialTheme.colorScheme.onPrimaryContainer
                 } else {
-                    MaterialTheme.colorScheme.outline
+                    MaterialTheme.colorScheme.onSurfaceVariant
                 },
             ) {
                 Box(

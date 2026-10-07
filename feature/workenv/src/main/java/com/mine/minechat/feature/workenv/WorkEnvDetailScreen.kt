@@ -14,7 +14,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.AppSnackbarHost
 import com.mine.minechat.core.designsystem.component.AppSnackbarState
 import com.mine.minechat.core.designsystem.component.EditorTextField
-import com.mine.minechat.core.designsystem.component.SegmentTabRow
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
 import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
 import com.mine.minechat.core.designsystem.theme.Dimens
@@ -88,11 +87,17 @@ private fun WorkEnvDetailContent(
 ) {
     SettingsTabsPage(
         title = stringResource(R.string.workenv_detail_title),
+        tabs = listOf(
+            stringResource(R.string.workenv_tab_files),
+            stringResource(R.string.workenv_tab_settings),
+        ),
+        selectedTab = uiState.tab,
+        onTabSelect = onTabSelect,
         onBack = onBack,
         horizontalPadding = true,
         snackbarHost = { AppSnackbarHost(snackbarState) },
     ) {
-        WorkEnvDetailHeader(uiState = uiState, onNameChange = onNameChange, onTabSelect = onTabSelect)
+        WorkEnvDetailHeader(uiState = uiState, onNameChange = onNameChange)
         val tabModifier = Modifier.weight(1f)
         WorkEnvDetailTabBody(
             uiState = uiState,
@@ -115,27 +120,17 @@ private fun WorkEnvDetailContent(
     )
 }
 
-/** 头部：名称输入（300ms 防抖落库在 VM）+「文件 / 设置」两分段页签条。 */
+/** 头部：名称输入（300ms 防抖落库在 VM；「文件 / 设置」页签条 2026-10-07 批一迁骨架 bottomBar）。 */
 @Composable
 private fun WorkEnvDetailHeader(
     uiState: WorkEnvDetailUiState,
     onNameChange: (String) -> Unit,
-    onTabSelect: (Int) -> Unit,
 ) {
     EditorTextField(
         label = stringResource(R.string.workenv_name_label),
         value = uiState.name,
         onValueChange = onNameChange,
         modifier = Modifier.padding(top = Dimens.spacingM),
-    )
-    SegmentTabRow(
-        tabs = listOf(
-            stringResource(R.string.workenv_tab_files),
-            stringResource(R.string.workenv_tab_settings),
-        ),
-        selected = uiState.tab,
-        onSelect = onTabSelect,
-        modifier = Modifier.padding(vertical = Dimens.spacingM),
     )
 }
 

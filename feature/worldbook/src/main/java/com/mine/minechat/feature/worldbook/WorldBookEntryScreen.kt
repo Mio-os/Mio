@@ -18,9 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.SegmentTabRow
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
-import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.worldbook.R
 import com.mine.minechat.feature.worldbook.component.EntryActivationTab
@@ -107,13 +105,19 @@ private fun WorldBookEntryContent(
 ) {
     SettingsTabsPage(
         title = uiState.title.ifBlank { stringResource(R.string.worldbook_entry_title) },
+        tabs = listOf(
+            stringResource(R.string.worldbook_entry_tab_content),
+            stringResource(R.string.worldbook_entry_tab_keys),
+            stringResource(R.string.worldbook_entry_tab_activation),
+        ),
+        selectedTab = selectedTab,
+        onTabSelect = onTabSelect,
         onBack = onBack,
         horizontalPadding = true,
     ) {
         if (uiState.loaded && !uiState.exists) {
             EntryMissingHint()
         } else {
-            EntryTabStrip(selectedTab = selectedTab, onTabSelect = onTabSelect)
             val tabModifier = Modifier.weight(1f)
             WorldBookEntryTabBody(
                 uiState = uiState,
@@ -152,24 +156,6 @@ private fun EntryMissingHint() {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-}
-
-/** 「内容 / 关键字 / 激活」三分段胶囊条。 */
-@Composable
-private fun EntryTabStrip(
-    selectedTab: Int,
-    onTabSelect: (Int) -> Unit,
-) {
-    SegmentTabRow(
-        tabs = listOf(
-            stringResource(R.string.worldbook_entry_tab_content),
-            stringResource(R.string.worldbook_entry_tab_keys),
-            stringResource(R.string.worldbook_entry_tab_activation),
-        ),
-        selected = selectedTab,
-        onSelect = onTabSelect,
-        modifier = Modifier.padding(vertical = Dimens.spacingM),
-    )
 }
 
 /** 三页签分发（2026-09-26 ④ A批拆包自 WorldBookEntryContent）。 */

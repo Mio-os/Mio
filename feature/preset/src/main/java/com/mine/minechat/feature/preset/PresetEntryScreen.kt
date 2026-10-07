@@ -18,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.SegmentTabRow
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -85,21 +84,18 @@ private fun PresetEntryContent(
 ) {
     SettingsTabsPage(
         title = uiState.name.ifBlank { stringResource(R.string.preset_entry_title) },
+        tabs = listOf(
+            stringResource(R.string.preset_entry_tab_basic),
+            stringResource(R.string.preset_entry_tab_activation),
+        ),
+        selectedTab = selectedTab,
+        onTabSelect = onTabSelect,
         onBack = onBack,
         horizontalPadding = true,
     ) {
         if (uiState.loaded && !uiState.exists) {
             EntryMissingHint()
         } else {
-            SegmentTabRow(
-                tabs = listOf(
-                    stringResource(R.string.preset_entry_tab_basic),
-                    stringResource(R.string.preset_entry_tab_activation),
-                ),
-                selected = selectedTab,
-                onSelect = onTabSelect,
-                modifier = Modifier.padding(vertical = Dimens.spacingM),
-            )
             if (uiState.marker) {
                 ReadOnlyBanner(modifier = Modifier.padding(bottom = Dimens.spacingM))
             }
