@@ -3,6 +3,16 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-07 · 工作环境详情 · 导入按钮迁面包屑行右侧（用户拍板「跟自定义主题一样，右侧就是个新建按钮」）
+
+- **改了什么**（feature:workenv 两文件）：
+  - `WorkEnvFilesTab`：面包屑行升级为**区块头**（CustomThemeHeaderRow 同构）——左面包屑（`weight(1f)` 横滚不变）+ 右 `FilledTonalButton`（AppIcons.Add 18dp + 「导入文件」文案，复用现有 string）；新增 `onImportClick` 参数；`WorkEnvBreadcrumb` 收 modifier 参数、宽度约束归宿主。
+  - `WorkEnvDetailTabBody`：底部通栏 `Button(导入文件)` 整件退役（Button/Text/fillMaxWidth 孤儿 import 同清）。
+- **为什么这么改**：① 用户点名的参照物结构（外观设置自定义主题区块头右「新建」钮）；② **治了批一遗留碰撞 bug**——原通栏钮位于内容列底部（距底 12~60dp），与悬浮页签药丸（距底 28~72dp）Z 轴直接重叠、钮中段被药丸压住；③ 语义归位：面包屑示当前目录、导入作用于当前目录，同行 = 同作用域；④ 底部从此归药丸独占，全页单一悬浮元素。
+- **影响什么逻辑**：纯 UI 迁移，SAF 导入链路（rememberWorkEnvSafActions → launchImport）零改动；设置页签不动；列表避让 segmentTabClearance 不动。
+- **验证**：`:feature:workenv:compileDebugKotlin` 绿；release 包（18-36）已装机。真机观感（区块头排布、长面包屑横滚与按钮共存、导入功能）归用户自测。
+- **文档同任务**：FILETREE 两行（WorkEnvDetailScreen / WorkEnvFilesTab）；本条。
+
 ## 2026-10-07 · 悬浮药丸三轮修正（宽度炸裂 bug → 动态撑开 → 人因学位置/尺寸；用户连判「就剩一个条目了」/「别写死」/「太低了不符合人的视觉」）
 
 - **改了什么**（designsystem 3 文件 + 4 feature 11 文件，承 9255d01 悬浮化）：

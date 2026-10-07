@@ -1,9 +1,6 @@
 package com.mine.minechat.feature.workenv
 
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,7 +26,8 @@ import org.koin.androidx.compose.koinViewModel
 
 /**
  * 工作环境详情页（薄壳）：名称输入（300ms 防抖落库）+「文件 / 设置」两页签。
- * 文件页签 = 面包屑目录下钻 + 条目预览 + SAF 多选导入（底部钮）；
+ * 文件页签 = 面包屑目录下钻 + 条目预览 + SAF 多选导入（面包屑行右侧钮，
+ * CustomThemeHeaderRow 同构——原底部通栏钮与悬浮页签药丸 Z 轴重叠，2026-10-07 随迁退役）；
  * 设置页签 = 基本信息 / 能力档案 / 导出 zip（两段式 SAF）+ 删除工作区。
  * SAF launcher 接线拆在 [rememberWorkEnvSafActions]、两删除弹窗拆在 [WorkEnvDetailDialogs]。
  */
@@ -134,7 +132,7 @@ private fun WorkEnvDetailHeader(
     )
 }
 
-/** 两页签分发：文件页签（面包屑列表 + 底部「导入文件」钮）/ 设置页签。 */
+/** 两页签分发：文件页签（区块头 + 列表，导入钮在面包屑行右侧）/ 设置页签。 */
 @Composable
 private fun WorkEnvDetailTabBody(
     uiState: WorkEnvDetailUiState,
@@ -153,14 +151,9 @@ private fun WorkEnvDetailTabBody(
             onEntryClick = onEntryClick,
             onBreadcrumbClick = onBreadcrumbClick,
             onDeleteRequest = onDeleteFileRequest,
+            onImportClick = onImportClick,
             modifier = tabModifier,
         )
-        Button(
-            onClick = onImportClick,
-            modifier = Modifier.fillMaxWidth().padding(bottom = Dimens.spacingM),
-        ) {
-            Text(stringResource(R.string.workenv_import_files))
-        }
     } else {
         WorkEnvSettingsTab(
             uiState = uiState,
