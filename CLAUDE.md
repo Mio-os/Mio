@@ -21,7 +21,7 @@
 | ST 四件套 / 宏 / 正则 / 世界书 / 预设 / 角色卡 | `design/claude/st-boundary.md` |
 | UI / 页面 / 组件 / 路由 / 图标 / 尺寸 / 骨架 | `design/claude/ui-rules.md` |
 | 放资源 / drawable / 品牌 logo / 构建 / 签名 / Baseline / 外来源码行数门豁免 | `design/claude/ops.md` |
-| 真机操作 / 人机分工（谁点 UI、谁跑机器） | `design/claude/ops.md` §5 |
+| 真机操作 / 人机分工 / 装机（`adb install -r`） | `design/claude/ops.md` §5（§5.1 分工、§5.2 装机） |
 | 写文档 / 放待办 / 开功能与归档 / FILETREE 与 ChangeLogs 规矩 | `design/claude/docs-rules.md` |
 | `core/renderengine`（markdown / 公式） | 该目录自带 `CLAUDE.md`（自动加载）+ `core/renderengine/NOTICE.md` |
 | `core/highlight`（语法高亮 / 加语言 / 配色） | 该目录自带 `CLAUDE.md`（自动加载）+ `core/highlight/NOTICE.md` |
@@ -43,7 +43,7 @@
 
 **UI**（→ ui-rules.md）：**页面四件套** `XxxScreen/XxxViewModel/XxxUiState/component/`；Screen 薄壳无状态只收 `state + 回调`；单向数据流；每页面必须 `@Preview`。设置/编辑页**只准套公共骨架** `SettingsPage`（整页单滚动）/ `SettingsTabsPage`（固定页签+页签内滚），**禁止手搭 Scaffold**（骨架必须消费 IME inset，imePadding 是 `CursorFollowTextField` 顶起协议的物理前提）。**两次法则**：第二个 feature 也要用同一组件才上提 `designsystem/component/`；**列表气泡唯一标准 = `EntityCard`，禁止私有列表卡变体**。**图标只走 `AppIcons`**（自绘 ImageVector，viewport 24×24，嵌入处显式 `Modifier.size`）；禁止直接 import `imagevector/`、不引第三方图标库；品牌 logo 例外走 `assets/icons/` SVG（Coil 加载；剪影/真彩按**文件内容**判定，`BrandIcon` 一处收口）。**尺寸不内联**：私有 = 组件文件顶部 `private val`；feature 级 = `XxxDimens.kt`；公共 = `theme/Dimens.kt`（camelCase）。**行数**：单 Composable 60 / Screen 文件 200（**软上限·超出即重构**）/ 单 .kt 300（**硬·超出即拆文件**）；机械自查 `gradlew lineGate`（详版 → ui-rules.md §3.3），外来源码豁免名册 → ops.md §4。**MR（`D:\Mine\MR`）参考边界**：只准参考 ① 数据处理逻辑（ST 兼容语义）② 配色（照搬不猜）；页面骨架/交互/滚动键盘策略一律自建不对齐。
 
-**资源与构建**（→ ops.md）：编译期资源只进 `app/src/main/res/` 且带前缀（`ic_` / `bg_` / `divider_` / `selector_` / `img_`）；启动图标只进 mipmap；颜色/字体/尺寸定义在 `core/designsystem/theme/`，app 的 `values/` 只留启动必须极少量（strings.xml 仅 app_name）；设计草稿/未引用素材进 `design/`（归属规矩 → docs-rules.md）；被运行时引用的品牌成品 SVG 进 `assets/icons/`。**本地开发，git = 纯本地仓库**（每任务收尾一提交、不建远端不推远端、keystore 绝不入库；政策详版 → ops.md §2）；签名 = `keystore/minechat-release.jks` + `keystore/keystore.properties`（缺失 fallback debug）。包名统一 `com.mine.minechat`。
+**资源与构建**（→ ops.md）：编译期资源只进 `app/src/main/res/` 且带前缀（`ic_` / `bg_` / `divider_` / `selector_` / `img_`）；启动图标只进 mipmap；颜色/字体/尺寸定义在 `core/designsystem/theme/`，app 的 `values/` 只留启动必须极少量（strings.xml 仅 app_name）；设计草稿/未引用素材进 `design/`（归属规矩 → docs-rules.md）；被运行时引用的品牌成品 SVG 进 `assets/icons/`。**本地开发，git = 纯本地仓库**（每任务收尾一提交、不建远端不推远端、keystore 绝不入库；政策详版 → ops.md §2）；签名 = `keystore/minechat-release.jks` + `keystore/keystore.properties`（缺失 fallback debug）。包名统一 `com.mine.minechat`。**真机更新 = `adb install -r <apk>` 覆盖安装**（同包保数据：不必卸载、不必询问，装完回报「已装机（数据保留）」）；只有签名不一致/降级才需卸载，而卸载清数据属破坏性操作须事前预告（详版 → ops.md §5.2）。
 
 **文档与记录**（→ docs-rules.md）：六文体各有唯一的家——规则 `claude/`、成品实现文档 `docs/`、功能方案档案 `功能/<名>/方案.md`（完工即冻结，此后只修 docs/ 永不回改档案）、待办（全局唯一台账 `docs/待办清单.md` + 功能分家台账，编号只增不删）、历史只进 ChangeLogs、结构只进 FILETREE。FILETREE **逐文件镜像区 = app/feature/core/keystore + 根文件**（改代码与改树同任务）；design/ 区按 docs-rules.md §4 档位列举；条目**只写「现在是什么」、历史一律不进树**（触碰即清）。触碰已落地成品逻辑时，**同任务**修订 docs/ 对应成品文档。
 

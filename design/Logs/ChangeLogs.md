@@ -3,6 +3,15 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-08 · 规则/真机 · 归档用户明令：真机更新一律 `adb install -r` 覆盖安装（不必卸载、不必询问）
+
+- **改了什么**：`ops.md` §5 拆为 **§5.1 谁快谁上（原分工正文）+ §5.2 真机装机（新）**——§5.2 五条：①更新已装应用 = `adb install -r <apk>`，同包**覆盖安装、数据保留**、**不必卸载不必询问**，装完回报「已装机（数据保留）」；②只在 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`（签名不一致）/ `VERSION_DOWNGRADE`（降级）时才需卸载，而卸载必清数据 = **破坏性操作**，按 `CLAUDE.md` §0.1 事前预告 + 事后回报，签名不一致时先问不擅自卸载；③`connectedDebugAndroidTest` 的 UTP `install-commit … Error: -99` 是设备忙时的**一次性装包失败**（同一 APK `adb install -r -t` 手动装或直接重跑即绿），先排除这一条再怀疑代码；④装机回报口径**以设备为准** = `dumpsys package com.mine.minechat` 的 `lastUpdateTime`，不凭构建时间推断；⑤UTP 跑完会自行卸载 `<模块>.test` 包，不算异常。根 `CLAUDE.md`：§3 资源与构建补一行结论、§1 路由行改为「真机操作 / 人机分工 / 装机（`adb install -r`）」。
+- **为什么改**：用户明令「adb 有 -r 命令，可以直接用 `-r` 覆盖安装」——此前我把每次装机都当需要报备的动作（先装再报），规则里也没有这一条；本轮又恰好撞上 `-99` 装包失败，「能不能覆盖装」被重复确认了两次。
+- **影响什么逻辑**：**纯规则文档，零代码零数据影响**；下次出包后直接 `-r` 覆盖装机并只回报设备侧 `lastUpdateTime`。
+- **验证**：`adb install -r` 本轮实测两次成功（`lastUpdateTime` 21:13:52 / 21:21:33，数据保留）；`ops.md` 结构复检（§1–§5 完整，§4.3 与 §5.1/§5.2 均在）；`FILETREE.md` 的 ops.md 档位条目同步（212 字，≤300）；`CLAUDE.md` 复核只留结论 + 指针，无细节回填。
+- **文档同任务**：`design/claude/ops.md`（§5.1 / §5.2）、`CLAUDE.md`（§1 路由 + §3 结论行）、`design/filetree/FILETREE.md`（ops.md 条目）、本条。
+- **未做**：台账 **#23** 的根文件镜像缺口（`settings.gradle.kts` / `gradle.properties` / `gradlew`+`gradlew.bat` / `gradle/wrapper/*` 仍未进树）保持另立排期——本轮只落规则，不扩面。
+
 ## 2026-10-08 · 健壮性/护栏 · 多模型报告（design/临时/fs.md）六项落地：预期内失败落日志 + 字面量契约护栏 + FILETREE 清理 + 共享 LRU 原语 + 行数门机械校验
 
 - **改了什么**（代码 23 文件 = 12 新 + 11 改，文档 7 文件 + 台账 2 条）：

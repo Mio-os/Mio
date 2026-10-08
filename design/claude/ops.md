@@ -124,9 +124,12 @@ app/src/main/res/
 
 ---
 
-## 5. 执行分工（人机分工；2026-10-08 用户立为最高命令）
+## 5. 真机操作与执行分工（人机分工；2026-10-08 用户立为最高命令）
 
 > CLAUDE.md §0 第 4 条只留结论，**唯一权威详版 = 本节**；此处增删只改本节。
+> 真机装机规则见 §5.2（一条命令、不必询问）。
+
+### 5.1 谁快谁上（总则与两个域）
 
 **总则：谁快谁上。** 唯一判据 = **实际耗时**（含我的试错时间），不是「机器理论上能不能做」。
 
@@ -137,3 +140,11 @@ app/src/main/res/
   1. 为「自动化 UI 点按」去造工具或试注入手段（adb input 双击窗口、`sendevent`、定制 dex/`app_process` 注入器、装辅助 App、翻 accessibility 开关……）而让用户干等 —— **时间黑洞，明令禁止**；
   2. 反向错误同样禁止：机器一眼能做完的事（大规模取证、重复点按、批量读写）不许推给人工。
 - **判据自检**：动手前先问一句「这一步人工几秒、我自动化几步？」——人工更短就**立刻交人工**，不许先试试再说。
+
+### 5.2 真机装机：一律 `adb install -r`（2026-10-08 用户明令：直接照做，不必询问）
+
+- **更新已装应用 = 一条命令**：`adb install -r <apk>`。同一包名**覆盖安装、数据保留**（不清库、不动 SD 数据），**不必先卸载、不必征求同意**，装完直接回报「已装机（数据保留）」。
+- **只有失败才需要人工决策**：`INSTALL_FAILED_UPDATE_INCOMPATIBLE`（签名不一致）/ `INSTALL_FAILED_VERSION_DOWNGRADE`（降级）——这两种才要卸载，而**卸载必清数据 = 破坏性操作**，按 CLAUDE.md §0.1 **事前预告 + 事后回报**，绝不静默执行；签名不一致时先问「是否换用 debug/另一签名包」，不要擅自卸载。
+- **UTP 装包偶发失败不是代码问题**：`connectedDebugAndroidTest` 出 `Failed to commit install session … Error: -99`（设备忙 / 前一轮刚跑完）时，**同一 APK `adb install -r -t <test-apk>` 手动装或直接重跑即绿**——先排除这一条再怀疑代码。
+- **回报口径以设备为准**：装机后取 `adb shell dumpsys package com.mine.minechat` 里的 `lastUpdateTime`（PowerShell：`… | Select-String lastUpdateTime`）作为「实际生效时间」，不凭构建时间推断。
+- **测试包自清理**：`connectedAndroidTest` 跑完 UTP 会自行卸载 `<模块>.test` 包，别把「测试包不在了」当异常。
