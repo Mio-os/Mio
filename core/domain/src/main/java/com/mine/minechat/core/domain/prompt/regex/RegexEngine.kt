@@ -19,8 +19,16 @@ data class RegexApplied(
     val placements: List<String> = emptyList(),
 )
 
-/** run 结果：新文本 + 每脚本应用记录（对照 Python run() 返回的 (text, applied)）。 */
-data class RegexRunResult(val text: String, val applied: List<RegexApplied>)
+/**
+ * run 结果：新文本 + 每脚本应用记录（对照 Python run() 返回的 (text, applied)）。
+ * [degraded] = 本次 run 是否因预算降级（只在传 [RegexRunBudget] 时可能为 true；见
+ * design/功能/显示换肤通道v2/方案.md D2/D10）。
+ */
+data class RegexRunResult(
+    val text: String,
+    val applied: List<RegexApplied>,
+    val degraded: Boolean = false,
+)
 
 /**
  * ST 正则引擎 —— 执行语义权威源 = ST 前端源码（最高参照）
@@ -71,6 +79,12 @@ data class RegexRunResult(val text: String, val applied: List<RegexApplied>)
  * - hasNamed 以 NAMED_GROUP_DECL 扫描 body 近似（Java 无命名组枚举 API）—— 只影响越界
  *   $n+3 病理分支；命名组引用本身经 JVM get(name) 异常判定，精确；
  * - 异常分支 why=异常消息，跨语言文案不同，不进 golden。
+ *
+ * 文件与预算（2026-10-08 显示换肤通道 v2）：替换回调机件（applyMatches/buildReplacement/
+ * buildArgs/jsTruthy/filterString）迁 [RegexReplacement.kt] 原样存放（守单文件 300 行门），
+ * 编译产物 + 进程级编译缓存归 [RegexPatternCache]（旧形态每条脚本每帧重编译）。预算可选：
+ * 不传 = 现行行为逐字节不变（golden 契约），显示通道传 [RegexRunBudget.Display]，见
+ * design/功能/显示换肤通道v2/方案.md D2/D3/D5/D6。
  */
 class RegexEngine {
 
@@ -78,6 +92,9 @@ class RegexEngine {
      * 对 [text] 依次跑 [scripts]。[placements]=只跑生效位置与之有交集的脚本（世界书条目传
      * [RegexPlacement.WORLD_INFO]）；[onlyNames]=只跑名单内脚本；两者 null/空 = 不过滤。
      * [macroEval] = ST :444/:460 substituteParams 钩子（null = 字面，golden 回放契约）。
+     * [budget] = 显示通道运行预算（见 [RegexRunBudget]）：null = **现行行为逐字节不变**（提示词/
+     * 世界书通道走此路）；非 null 时在**脚本之间**设检查点，超限即停/作废单条并置
+     * [RegexRunResult.degraded]（正则跑起来不可中断，故护栏只能落在这里）。
      */
     fun run(
         text: String,
@@ -85,13 +102,20 @@ class RegexEngine {
         placements: List<RegexPlacement>? = null,
         onlyNames: List<String>? = null,
         macroEval: ((String) -> String)? = null,
+        budget: RegexRunBudget? = null,
     ): RegexRunResult {
         val applied = mutableListOf<RegexApplied>()
         var current = text
+        val gate = budget?.let { RegexBudgetGate(it) }
         for (s in scripts) {
             if (s.disabled) continue
             if (!placements.isNullOrEmpty() && s.placement.none { it in placements }) continue
             if (!onlyNames.isNullOrEmpty() && s.name !in onlyNames) continue
+            // 预算检查点（脚本粒度之间）：输入超长/累计超时/命中慢名单 → 记一笔后停止，保留已得产物
+            gate?.stopReason(current, s)?.let { why ->
+                applied += RegexApplied(s.name, ok = false, why = why)
+                break
+            }
             // ST :393 — !findRegex / !rawString → no-op。空 findRegex 亦过不了解析（. + 需 ≥1 字符）
             // → 归 '正则编译失败'；空文本记 '无匹配'（净效果 = 文本不变，derive 记录字节兼容）
             val compiled = if (current.isEmpty()) null else parsePattern(s.findRegex)
@@ -103,6 +127,7 @@ class RegexEngine {
                 continue
             }
             val before = current
+            val scriptStart = if (gate == null) 0L else System.nanoTime()
             val after: String
             try {
                 after = applyMatches(current, compiled, s, macroEval)
@@ -110,7 +135,13 @@ class RegexEngine {
                 applied += RegexApplied(s.name, ok = false, why = e.message ?: e.toString())
                 continue
             }
+            // 产物闸门（D3 修订）：只拦失控产物（绝对长度超限），不拦合法膨胀——该条作废、产物不回写、继续下一条
+            if (gate != null && gate.outputTooLarge(after)) {
+                applied += RegexApplied(s.name, ok = false, why = WHY_BUDGET_OUTPUT)
+                continue
+            }
             current = after
+            gate?.onScriptDone(s, scriptStart)
             applied += if (current != before) {
                 RegexApplied(
                     name = s.name, ok = true, scope = s.scope,
@@ -120,7 +151,7 @@ class RegexEngine {
                 RegexApplied(s.name, ok = false, why = WHY_NO_MATCH)
             }
         }
-        return RegexRunResult(current, applied)
+        return RegexRunResult(current, applied, degraded = gate?.degraded == true)
     }
 
     /**
@@ -131,14 +162,18 @@ class RegexEngine {
      * UNICODE_CASE（对齐 JS Unicode 大小写折叠）、s→DOTALL、m→MULTILINE、g→[Compiled.global]、
      * u→Java 无等价不映射。
      */
-    private fun parsePattern(pat: String): Compiled? {
+    private fun parsePattern(pat: String): CompiledRegex? {
+        RegexPatternCache.get(pat)?.let { return it }
         val m = PARSE_FORM.find(pat) ?: return null
         val flags = m.groupValues[3]
         if (flags.isNotEmpty() && !FLAGS_VALID.matches(flags)) {
             // :1395 整串作字面模式（含斜杠）、无旗标（flag_literal_fallback / dup / uppercase / v 实证）
-            return runCatching {
-                Compiled(Regex(pat), global = false, hasNamed = NAMED_GROUP_DECL.containsMatchIn(pat))
-            }.getOrNull()
+            return cacheCompiled(
+                pat,
+                runCatching {
+                    CompiledRegex(Regex(pat), global = false, hasNamed = NAMED_GROUP_DECL.containsMatchIn(pat))
+                }.getOrNull(),
+            )
         }
         if (flags.any { it in JS_MISSING_FLAGS }) return null // JS new RegExp 必抛 → :414 no-op
         val body = m.groupValues[2]
@@ -147,111 +182,22 @@ class RegexEngine {
             if ('s' in flags) append('s')
             if ('m' in flags) append('m')
         }
-        return runCatching {
-            Compiled(
-                rx = Regex(if (inline.isEmpty()) body else "(?$inline)$body"),
-                global = 'g' in flags,
-                hasNamed = NAMED_GROUP_DECL.containsMatchIn(body),
-            )
-        }.getOrNull()
+        return cacheCompiled(
+            pat,
+            runCatching {
+                CompiledRegex(
+                    rx = Regex(if (inline.isEmpty()) body else "(?$inline)$body"),
+                    global = 'g' in flags,
+                    hasNamed = NAMED_GROUP_DECL.containsMatchIn(body),
+                )
+            }.getOrNull(),
+        )
     }
 
-    /** 编译产物：正则 + g 旗标（全替换）+ 模式是否含命名组（决定 JS [...arguments] 是否末位带 groups 对象）。 */
-    private data class Compiled(val rx: Regex, val global: Boolean, val hasNamed: Boolean)
-
-    /**
-     * :419 `replace(rx, callback)` 等价：无 g 只换第一个匹配，有 g 顺序替换全部（在原文上扫描、
-     * 替换产物不回扫；findAll 对空匹配自动前进 1 字符 ≡ JS lastIndex++）。均手工拼接前后段
-     * （不走 Java 替换串语义 —— 组值/回调产物中的 `$` 必须字面插入，group_value_with_dollar_literal
-     * 与 dollar_ampersand_stays_literal 实证）。
-     */
-    private fun applyMatches(text: String, c: Compiled, s: RegexScript, macroEval: ((String) -> String)?): String {
-        if (!c.global) {
-            val m = c.rx.find(text) ?: return text
-            val rep = buildReplacement(s, m, text, c, macroEval)
-            return text.substring(0, m.range.first) + rep + text.substring(m.range.last + 1)
-        }
-        val sb = StringBuilder()
-        var last = 0
-        for (m in c.rx.findAll(text)) {
-            sb.append(text, last, m.range.first)
-            sb.append(buildReplacement(s, m, text, c, macroEval))
-            last = m.range.last + 1
-        }
-        return sb.append(text, last, text.length).toString()
-    }
-
-    /**
-     * :420-444 替换回调逐字复刻：:421 {{match}}(gi) → 字面 '$0'；:422 GROUP_REF 单遍扫描
-     * （数字 → args[num]，$10 整体解析、超界/巨数 → undefined；命名 → args.last[name]，
-     * JVM 对未声明名 get(name) 抛 IllegalArgumentException ≡ JS undefined → falsy）；
-     * :433 falsy → ''；:438 truthy → [jsTruthy]/filterString；:444 拼装产物整体过 [macroEval]。
-     */
-    private fun buildReplacement(
-        s: RegexScript, m: MatchResult, input: String, c: Compiled, macroEval: ((String) -> String)?,
-    ): String {
-        val template = s.replaceString.replace(MATCH_PH, DOLLAR_ZERO, ignoreCase = true) // :421
-        val args = buildArgs(m, input, c.hasNamed) // :420
-        val out = StringBuilder()
-        var last = 0
-        for (ref in GROUP_REF.findAll(template)) { // :422 单遍、无级联
-            out.append(template, last, ref.range.first)
-            val num = ref.groups[1]?.value
-            val value: Any? = if (num != null) {
-                args.getOrNull(num.toIntOrNull() ?: -1) // JS Number(巨数) → args[1e20] = undefined
-            } else {
-                // :426-429 groups=args.last；模式无命名组时 last=输入串（typeof≠object → false）、
-                // 未声明名 → undefined，两分支在 JVM 均为 get(name) 抛 IAE / 返 null → ''
-                runCatching { (m.groups as? MatchNamedGroupCollection)?.get(ref.groups[2]!!.value)?.value }
-                    .getOrNull()
-            }
-            out.append(jsTruthy(value, s.trimStrings, macroEval)) // :433-438
-            last = ref.range.last + 1
-        }
-        out.append(template, last, template.length)
-        val assembled = out.toString()
-        return macroEval?.invoke(assembled) ?: assembled // :444
-    }
-
-    /**
-     * :420 `args=[...arguments]` 等价：[whole, g1..gn(未参与=null≡undefined), offset, input]；
-     * 含命名组时 JS 追加 groups 对象恒居末位（named_without_d_flag 对照组实证命名引用正常）。
-     */
-    private fun buildArgs(m: MatchResult, input: String, hasNamed: Boolean): List<Any?> {
-        val args = ArrayList<Any?>(m.groupValues.size + 3)
-        args += m.value
-        for (i in 1 until m.groupValues.size) args += m.groups[i]?.value
-        args += m.range.first
-        args += input
-        if (hasNamed) args += GROUPS_OBJ
-        return args
-    }
-
-    /**
-     * :433 JS falsy 判定 + :438 filterString 分派（probe-regex2 越界三态活体实证）：
-     * null/undefined、''、offset 0 → ''；String → filterString；Int(offset)>0 → JS 弱类型：
-     * trims 空 = 数字字面插入（offset_quirk=a1c），非空 = Number 无 replaceAll → TypeError
-     * （offset_with_trim_throws）；groups 对象 → null 原型字符串化抛 TypeError
-     * （groups_object_quirk）。TypeError 由 run() 捕获 → 脚本 no-op + why 记录（偏差见类 KDoc）。
-     */
-    private fun jsTruthy(v: Any?, trims: List<String>, macroEval: ((String) -> String)?): String = when {
-        v == null -> ""
-        v is String -> if (v.isEmpty()) "" else filterString(v, trims, macroEval)
-        v is Int -> if (v == 0) "" else {
-            if (trims.isEmpty()) v.toString() else throw IllegalStateException(ERR_NOT_A_FUNCTION)
-        }
-        else -> throw IllegalStateException(if (trims.isEmpty()) ERR_TO_PRIMITIVE else ERR_NOT_A_FUNCTION)
-    }
-
-    /**
-     * :457-464 filterString 逐字复刻：每条目先过 substituteParams（:460，[macroEval] 钩子，
-     * null=字面）再 replaceAll 字面删除（:461，String.replace 字面语义等价；空条目 = 恒等 ≡ JS
-     * replaceAll('','')）。偏差：第三参 characterOverride → name2Override 未实现（见类 KDoc）。
-     */
-    private fun filterString(raw: String, trims: List<String>, macroEval: ((String) -> String)?): String {
-        var out = raw
-        for (t in trims) out = out.replace(macroEval?.invoke(t) ?: t, "")
-        return out
+    /** 编译产物入 [RegexPatternCache] 后回传（null = 编译死，不入缓存）。 */
+    private fun cacheCompiled(pat: String, compiled: CompiledRegex?): CompiledRegex? {
+        compiled?.let { RegexPatternCache.put(pat, it) }
+        return compiled
     }
 
     companion object {
@@ -278,20 +224,6 @@ class RegexEngine {
 
         /** 过白名单但 JS RegExp 无此旗标 → new RegExp 必抛 → 编译死（utils.js:1399 → :1400 catch）。 */
         private const val JS_MISSING_FLAGS = "xXUAJ"
-
-        /** engine.js:421 {{match}} 占位符 → '$0'（gi；字面替换，'$0' 为字面文本非组引用）。 */
-        private const val MATCH_PH = "{{match}}"
-        private const val DOLLAR_ZERO = "$0"
-
-        /** engine.js:422 组引用扫描式（逐字移植：单遍、`\d+` 贪婪 = $10 整体解析）。 */
-        private val GROUP_REF = Regex("""\$(\d+)|\$<([^>]+)>""")
-
-        /** [...arguments] 末位 groups 对象哨兵（JS null 原型对象，字符串化即抛 TypeError）。 */
-        private val GROUPS_OBJ = Any()
-
-        /** 活体实证 TypeError 消息原文（probe-regex2：groups_object_quirk / offset_with_trim_throws）。 */
-        private const val ERR_TO_PRIMITIVE = "Cannot convert object to primitive value"
-        private const val ERR_NOT_A_FUNCTION = "finalString.replaceAll is not a function"
 
         /** 命名组声明扫描（hasNamed 近似，见类 KDoc 偏差；Java 命名规则：字母开头、无下划线）。 */
         private val NAMED_GROUP_DECL = Regex("""\(\?<([a-zA-Z][a-zA-Z0-9]*)>""")

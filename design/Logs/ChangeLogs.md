@@ -3,6 +3,36 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-08 · 性能/健壮性 · 显示换肤通道 v2：换肤离线程 + 引擎预算降级（治「绑预设即假死几分钟」）
+
+- **改了什么**（代码 10 文件 = 5 新 + 5 改，文档 6 文件）：
+  - **① 引擎护栏**：新增 `RegexRunBudget.kt`（`RegexRunBudget` / `RegexBudgetGate` / `SlowScriptRegistry` / `WHY_BUDGET_*`）、`RegexReplacement.kt`（替换机件自 `RegexEngine` 原样迁出，守 300 行门；引擎 231 行）、`RegexPatternCache.kt`（进程级 LRU 256，只缓存编译成功产物）；`RegexEngine.run(…, budget = null)` 在**脚本之间**设四类检查点（累计耗时 / 单条耗时 / 累计文本 / 单条产物），`null` 时行为逐字节不变；`DisplayRegexTransformer` 挂 `RegexRunBudget.Display`（400ms / 200ms / 256KB / 256KB）。
+  - **② 换肤离线程**：新增 `feature/chat/.../message/DisplaySkin.kt`（`rememberDisplaySkinnedParts`：组合期**零正则**——初值 = 缓存命中即皮肤、未命中即原文，未命中派 `Dispatchers.Default.limitedParallelism(2)` 现算 + 250ms/50ms 两档去抖；`sameSkinnedShape` 续接判据）；`DisplayRegexPartCache` 增 `skinnedPartsIfCached`（主线程零正则 best-effort 查询 + 未命中计数）；`MessageBubble` 消费点由「组合期同步 `transformPartsCached`」切到该入口（空脚本表短路保留）。
+  - **③ 宏求值器快照化**：`DisplayMacroEvaluator.update` 只发布**不可变 `Inputs` 快照**（`@Volatile`，零 resolver 触碰）、`eval` 在自身锁内惰性应用最新快照（锁内**只读** `pending`、用 `applied` 身份比对，避免回写抹掉主线程刚发布的快照）；实例身份仍是缓存键 ⇒ 宏定格语义不变。
+- **为什么改**：用户导入 `Izumi 1002.json`（1.35MB）后一绑定助手即整机假死几分钟。取证结论 = 显示换肤正则在**主线程组合期同步执行**，而该预设 30 条内置脚本 6 条 O(n²) 回溯（单条 1.8–2.2 s）、`0可爱美化选项栏` 把 366 字符撑到 8,591 ⇒ 主线程 103% CPU + 当日 8 条 ANR（栈顶 `icu::RegexMatcher::MatchChunkAt`）。**调用路径与 ST 语义无误**（12 条适用脚本与 ST 完全一致），坏在「在哪个线程算、有没有上限」。**正则一旦跑起来不可中断**（ICU/JDK 无 timeout）⇒ 护栏只能落在两条脚本之间 + 慢脚本名单 + 编译缓存 + 异步化。
+- **实施中改设计三处（已入方案 §1.1 修订块）**：**D3** 相对膨胀倍数闸门（×4）**废除** —— 既有单测当场打红（`X`→`[爱丽丝]` 6 倍被毙），而放大替换是美化脚本正常写法、ST 从不因产物大而拒绝 ⇒ 改绝对产物闸 256KB；**D6** 单 part 32KB 阈值并入**累计** 256KB 闸（不误杀正常长消息）；**D1 增补** 续接判据由「尾 part 同类型」改为「**纯追加**」（初版在单 part 消息版本切换时会短暂显示旧版本皮肤）。
+- **影响什么逻辑**：显示通道从「主线程同步全量」变「后台有界现算 + 首帧原文」；**提示词通道零改动零降级**（降级 = 改模型输入 = 语义损失）；方案 B（库储原文）不回改；脚本筛选/顺序/flag/placement/深度/四象限语义一字未动；`budget = null` 的引擎路径 = 现行行为。**无 schema 变更、无数据破坏**（主库仍 v26）。
+- **验证**：新增 `RegexRunBudgetTest` 9 例 + `PresetPressureBudgetTest` 3 例（素材逐字取自该预设的真实 findRegex）+ `DisplaySkinTest` 7 例；`:core:domain:test` **390 例**、`:feature:chat:testDebugUnitTest` **84 例**全绿（golden 逐字节不变，`DisplayRegexPartCacheTest` 对拍 11 例仍过）；`:app:assembleRelease` 绿 → `minechat-release-20261008-13-57.apk`（7.87MB）；行数门全过（新增单文件最大 124 行）。真机验收（T17）待问题机接入。
+- **文档同任务**：新建 `design/功能/显示换肤通道v2/{方案.md,待办清单.md}` + 全局台账 **#21**；FILETREE 代码区（regex 4 行 / message 3 行 / 测试 3 行 / 功能节点 1 行）；`design/docs/性能/性能技术实现.md`（§3.2 缓存表「气泡换肤结果」行、§5.4 换肤行 + 表内口径 + 新增「换肤为什么必须自带护栏」段）；本条。
+- **未做（知情项）**：① T17 真机验收未跑（问题机当前未接入）；② T12 降级**出声**（日志/计数器）与 T13 导入期高风险正则体检提示未做（慢名单已有进程内记录、但 release 不可见）；③ 单条病态正则本身的 O(n²) 成本**未降**——它是不可中断的，只保证「同一坏脚本只付一次代价（慢名单）+ 不再发生在主线程」。
+
+## 2026-10-08 · 规则/协作 · 新增 §0 第 4 条「人机分工（谁快谁上）」（用户立为最高命令）
+
+- **改了什么**（纯规则文档，零代码零数据）：`CLAUDE.md` §0 标题「首要三原则」→「**首要四原则**」，新增第 4 条 = **UI 点按类配置（导入/绑定/选文件/建库/填参数）人工最快就交人工**——我只给「步骤清单 + 停在哪一步」后**停手等**，**严禁**为自动化去造/试工具（adb 双击窗口、`sendevent`、定制 dex/`app_process` 注入器等）让用户干等；**只有需要机器速度/精度的那一步**（最后一下确认点击、抓线程·CPU·内存现场、日志取证、批量/精确复现）由我执行；反向也不许（机器更快的事不推给人工）。详版落 `design/claude/ops.md` **§5（唯一权威源）**，§1 路由表加一行指针。
+- **为什么立**：本次查「Izumi 1002 预设绑到助手即卡死」时，我为了自动化「聊天页双击胶囊 → 主页」这一个终点，先后试了 `input tap` 连点（单次 `input` 进程启动在本机 **~790ms**，远超 App 的 **200ms** 双击窗口）、并行注入、`sendevent`（SELinux 拒写 `/dev/input/event*`），眼看要走向自造 dex 注入器——而**人工点一下就是 1 秒的事**。用户当场立规：**人工快就选人工，机器快就选机器**。
+- **影响什么逻辑**：**零行为影响、零数据影响**——不改源码、不碰 schema（主库仍 v26）、不触发清库。此后所有真机操作类任务按 §5 执行：**配置类操作交人工，机器只做最后一步取证/复现**。
+- **文档同任务**：`CLAUDE.md`（§0 第 4 条 + 详版指针 + §1 路由行）、`design/claude/ops.md`（新增 §5）、本条。FILETREE 无需改（无文件增删移）。
+
+## 2026-10-08 · 文档区/立项 · 「数据管理」（整机备份与覆盖恢复）方案立项 + 分家台账
+
+- **改了什么**（纯文档，零代码零数据）：新建 `design/功能/数据管理/方案.md`（六节全：拍板 D1–D10 / 现状核实 / 备份格式与导入事务设计 / 验收十条 / 风险十条 / 实施记录待填）+ `design/功能/数据管理/待办清单.md`（M1 T1–T12 + M2 五步）；全局台账挂 **#20**（`design/docs/待办清单.md` 待排期）；FILETREE `功能/` 节点新增一行（workenv 让出末位）。
+- **方案要点**：入口 = 设置「应用数据」气泡第二行「数据管理」（数据详情下方），新模块 `feature:datamanage` 单页两行（数据导入 / 数据导出）；导出 = 单 zip **流式**（主库 15 表 JSON + 4 个 Preferences DataStore + `filesDir` 的 `upload/`·`avatars/`·`backgrounds/`·`fonts/`）；导入 = **整体覆盖**（单事务清空 + 按 FK 父→子顺序回填 + 文件暂存后就位 + 「立即重启」复位）；`manifest.json` 作第一个 entry，**`dbVersion` 不等即拒**（预览期无迁移链）；知识库（含已付费向量）与工作区延 M2。落点 = 接口 `DataBackupRepository` 进 `core:domain`（纯 JVM，签名不收 `Uri`）、实现在 `core:repository`（已依赖 database + datastore + Context），**不新建 core 模块**。
+- **为什么这么定**（用户三问全取推荐项）：`CLAUDE.md` §0 第 1 条要求破坏性操作前先让用户能导出备份，而现状只有逐实体导出四件套、聊天记录与附件**导不出**；主库又在预览期破坏性口径（bump version + 清库重建、不写迁移）⇒ 一次误清库即全损。三处关键取舍：① 直接序列化 Room entity（导出面 = DB schema，最省最保真）而版本闸承担代价；② 不走 workenv `ZipExporter`（内存态 + 20MB 上限，附件场景必爆）只借它的 SAF 两段式协议；③ `settingsEntryItem` 按两次法则上提 designsystem（参数 `@StringRes` → `String`，四个气泡调用点连带改）。
+- **影响什么逻辑**：**零影响**——本任务只加文档，未碰源码、未碰 schema（主库仍 v26）、未触清库。方案落地时才是破坏性操作（导入走「清空覆盖」），届时按 §0 口径**事前预告 + 事后回报**。
+- **验证**：不适用（无代码）。现状核实项均为逐文件读取得出（入口/模板/骨架坐标、15 表版本、四 DataStore 名、四文件目录来源、`core:repository` 依赖面、`svg_to_path.py` 对 `data管理.svg` 路径的可转性）。
+- **文档同任务**：本条 + FILETREE `功能/` 一行 + 全局台账 #20（方案与分家台账本体即本任务产物）。
+- **未做（知情项）**：① M1 代码一行未写（T2 图标起待令）；② 知识库/工作区备份、加密口令、分档勾选、断点续传全在 M2；③ 零助手备份导入后 `BootstrapService` 会重新播种默认助手/提供商——该边界已入方案 §4-8 待实测。
+
 ## 2026-10-08 · UI/交互 · 模型行卡点击延迟整改：`ModelCard` 拆双击手势层 + 挑选器行内连点保护
 
 - **改了什么**（代码 3 文件 + 文档 2 文件）：

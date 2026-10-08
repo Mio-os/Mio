@@ -94,7 +94,12 @@ object DisplayRegexTransformer {
         }
     }
 
-    /** 跑显示语境脚本；内容无变化 → 返回原 part 实例（保结构相等/引用相等）。 */
+    /**
+     * 跑显示语境脚本；内容无变化 → 返回原 part 实例（保结构相等/引用相等）。
+     * [RegexRunBudget.Display] 在环（2026-10-08 显示换肤通道 v2 · D2）：第三方预设的正则是
+     * **不可信输入**，显示通道必须自带上限与降级——超预算即停在该检查点并返回已得产物
+     * （最坏 = 少一层皮肤，绝不把主线程/后台线程挂死在一条病态正则上）。
+     */
     private fun withTransformed(
         part: ChatMessagePart,
         content: String,
@@ -106,7 +111,7 @@ object DisplayRegexTransformer {
     ): ChatMessagePart {
         val applicable = scripts.filter { PipelineRegexRouting.displayApplies(it, kind, depth) }
         if (applicable.isEmpty()) return part
-        val out = engine.run(content, applicable, macroEval = macroEval).text
+        val out = engine.run(content, applicable, macroEval = macroEval, budget = RegexRunBudget.Display).text
         return if (out == content) part else copy(out)
     }
 }

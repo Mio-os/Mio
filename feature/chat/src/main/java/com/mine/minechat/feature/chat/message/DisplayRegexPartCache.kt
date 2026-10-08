@@ -28,8 +28,9 @@ import com.mine.minechat.core.model.RegexScript
  * 的宏求值结果在**首次变换时定格**（旧形态 = 流式每帧重掷、视觉闪烁）。确定性宏（{{char}}/{{user}}/
  * {{timeDiff}} 等同上下文恒定者）不受影响；方案 B 档案不回改，语义变更记录于 KDoc + 性能文档 + ChangeLogs。
  *
- * 并发：读写实际都在主线程（remember 组合路径），synchronized 为防御性契约（同 MarkdownParseCache /
- * HighlightCache 先例——进程级对象声明「任意线程可安全访问」）。LRU 上限 [MAX_ENTRIES]：条目 =
+ * 并发（2026-10-08 显示换肤通道 v2 起为**真并发**，synchronized 由防御性契约升级为硬契约）：
+ * 主线程走 [skinnedPartsIfCached]（同步 best-effort 查缓存、零正则），`Dispatchers.Default` 侧走
+ * [transformPartsCached]（现算 + 写回）——两者经本对象的锁互斥。LRU 上限 [MAX_ENTRIES]：条目 =
  * 键引用（part/脚本/求值器均为既有对象的引用，无拷贝）+ 变换后 part（与原 part 同量级），内存有界。
  * 空脚本表**不经此缓存**（MessageBubble 侧零成本短路先行；本文件入口 [transformPartsCached] 亦有同款守卫）。
  */
@@ -65,10 +66,10 @@ internal object DisplayRegexPartCache {
 }
 
 /**
- * [DisplayRegexTransformer.transformParts] 的缓存版（[MessageBubble] 的消费入口）：空表原列表
- * 实例直返（与通道侧守卫同款）；非空逐 part 查 [DisplayRegexPartCache]，未命中才现算并写回
+ * [DisplayRegexTransformer.transformParts] 的缓存版（异步现算路径，`Dispatchers.Default` 侧唯一入口）：
+ * 空表原列表实例直返（与通道侧守卫同款）；非空逐 part 查 [DisplayRegexPartCache]，未命中才现算并写回
  * （含「无变化保原实例」的恒等条目——后续帧零现算）。输出与 transformParts 逐字节等价
- * （DisplayRegexPartCacheTest 对拍锁定），差别只在「哪一帧付现算」。
+ * （DisplayRegexPartCacheTest 对拍锁定），差别只在「哪一帧、哪个线程付现算」。
  */
 internal fun transformPartsCached(
     role: ChatRole,
@@ -85,4 +86,33 @@ internal fun transformPartsCached(
             ?: DisplayRegexTransformer.transformPart(role, part, depth, scripts, macroEval = macroEval)
                 .also { DisplayRegexPartCache.put(key, it) }
     }
+}
+
+/**
+ * 同步 best-effort 换肤结果：命中 part 已是皮肤实例、未命中 part 仍为原实例（[missing] = 未命中数）。
+ */
+internal class SkinnedParts(val parts: List<ChatMessagePart>, val missing: Int)
+
+/**
+ * 主线程侧的**零正则**缓存查询（异步换肤的首帧初值来源，见 DisplaySkin.kt）：
+ * 逐 part 查 [DisplayRegexPartCache]——命中给上帧皮肤，未命中给原 part（**原文先上屏**），
+ * 未命中数交调用方决定是否派后台现算。不查脚本路由也不跑正则，故可在组合期直接调用。
+ */
+internal fun skinnedPartsIfCached(
+    role: ChatRole,
+    parts: List<ChatMessagePart>,
+    depth: Int,
+    scripts: List<RegexScript>,
+    macroEvaluator: DisplayMacroEvaluator?,
+): SkinnedParts {
+    if (scripts.isEmpty()) return SkinnedParts(parts, 0)
+    var missing = 0
+    val out = parts.map { part ->
+        val key = DisplayRegexPartCache.Key(role, depth, scripts, macroEvaluator, part)
+        DisplayRegexPartCache.get(key) ?: run {
+            missing++
+            part
+        }
+    }
+    return SkinnedParts(out, missing)
 }

@@ -62,7 +62,7 @@ private val BlockSpacing = 4.dp
  * 底部 Token 统计随「显示 Token 统计」开关显隐；思考折叠随「自动折叠思考」开关。
  * 等待首响应期的生成动效请用 [GeneratingIndicator]；[surging]=true（流式生成中的末尾助手消息且涌动开关开）时头部头像花边旋转涌动。
  * [displayScripts] + [depth]（显示深度，最新 = 0）= 显示端正则临时换肤（方案 B，库储原文只渲染变换；
- * 编辑对话框 / 复制仍取原文 [message]——变换文回填库会二次变换，自洽性见 DisplayRegexTransformer KDoc）。
+ * 编辑对话框 / 复制仍取原文 [message]——变换文回填库会二次变换，自洽性见 [DisplayRegexTransformer] KDoc）。
  * [macroEvaluator] = 换肤期替换串/trim 条目的宏求值上下文（ST engine.js:444/:460；null = 字面，Preview 用）。
  * 2026-09-26 ④ B批拆包：主件只留换肤 remember + 双层 Column 骨架；思考/正文/附件分组渲染拆 [MessagePartBlocks]。
  */
@@ -87,17 +87,15 @@ fun MessageBubble(
     // 任一脚本增删改 → 全列气泡重换肤（ST reloadCurrentChat 语义）；流式逐字只触发本气泡重算；
     // 消息增删改变 depth → 重算一次（可接受，与 ST 全量重渲染同量级）；macroEvaluator 为
     // ChatScreen 持有的稳定实例（update 只刷上下文不换身份 → 不扰动全列，见 DisplayMacroEvaluator KDoc）
-    val renderParts = remember(message.parts, message.role, displayScripts, depth, macroEvaluator) {
-        // 空表零成本早退（2026-10-05 气泡侧短路，连 macroEval 包装分配都省——流式每帧只换尾气泡 parts，
-        // 此路每帧命中；通道侧另有同款守卫，DisplayRegexTransformerTest 锁定「空脚本原实例直返」）
-        if (displayScripts.isEmpty()) message.parts
-        // 非空 → 逐 part 缓存版（2026-10-07）：前缀 parts 命中上帧结果、每帧只现算尾部
-        // （流式 O(parts)/帧 → O(1)/帧；滚回冷重组结构相等照样命中）；键完备性与宏定格语义见
-        // [DisplayRegexPartCache] KDoc，输出与 transformParts 逐字节等价（对拍测试锁定）
-        else transformPartsCached(
-            message.role, message.parts, depth, displayScripts, macroEvaluator,
-        )
-    }
+    // 2026-10-08（显示换肤通道 v2 · D1）：组合期**不再跑正则**——换肤改走 [rememberDisplaySkinnedParts]
+    // 异步入口（命中即皮肤 / 未命中先原文 + Dispatchers.Default 有界现算），病态预设不再冻住主线程。
+    val renderParts = rememberDisplaySkinnedParts(
+        role = message.role,
+        parts = message.parts,
+        depth = depth,
+        scripts = displayScripts,
+        macroEvaluator = macroEvaluator,
+    )
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,

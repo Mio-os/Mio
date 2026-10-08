@@ -1,7 +1,6 @@
 package com.mine.minechat.core.domain.prompt.regex
 
 import com.mine.minechat.core.domain.prompt.macro.MacroChatMessage
-import com.mine.minechat.core.domain.prompt.macro.MacroContext
 import com.mine.minechat.core.domain.prompt.macro.TavernMacroResolver
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
@@ -22,6 +21,17 @@ import com.mine.minechat.core.model.ChatRole
  *   + {{lastMessage}}/{{timeDiff}} 系（[TavernMacroResolver.feedChat] 全量消息）；
  *   chatId 仅作 {{pick}} 哈希种子源注入（ST 无 {{chatId}} 宏，raw 保留 = 引擎真值）。
  *
+ * **线程模型（2026-10-08 显示换肤通道 v2 · D7）**：[eval] 现在会**在后台线程**被调用
+ * （换肤现算搬进 Dispatchers.Default），而 [update] 仍在组合期主线程 ⇒ 旧形态（就地改
+ * `MacroContext`）会撕裂。现改为：
+ *  - [update] 只组装一份**不可变输入快照**（[Inputs]：几个字符串 + 消息列表引用）并整体发布
+ *    （`@Volatile`），**不碰 resolver**——顺带省掉旧形态每次重组都跑的 `messages.map`；
+ *  - [eval] 在自身锁内**惰性应用**最新快照（仅当与已应用快照非同一实例，且锁内只读
+ *    [pending] 不回写——回写会擦掉主线程刚发布的新快照），再求值 → 跨线程读一致，
+ *    且同一快照只折算一次；resolver 的可变状态（context/chat/变量仓库）全程只在锁内被触碰。
+ * 语义：解析结果与旧形态一致（快照为「最新 update」，永不更旧）；**实例身份仍是换肤缓存键**
+ * （宏定格语义不变，见 DisplayRegexPartCache KDoc）。
+ *
  * 与 ST 的已记录偏差：
  * - 卡字段宏（{{description}}/{{scenario}} 等）不注入——显示端不持角色卡解析产物；ST 的
  *   substituteParams 上下文含卡字段，但显示正则替换串消费卡字段宏属罕见路径（文档化）；
@@ -34,11 +44,28 @@ import com.mine.minechat.core.model.ChatRole
  */
 class DisplayMacroEvaluator {
 
-    private val context = MacroContext()
-    private val resolver = TavernMacroResolver(context)
+    /** 不可变输入快照：只持引用，不含任何可变结构（消息列表由上层整体替换发布）。 */
+    private class Inputs(
+        val assistantName: String,
+        val userName: String,
+        val persona: String,
+        val modelName: String,
+        val chatId: String,
+        val messages: List<ChatMessage>,
+    )
+
+    private val resolver = TavernMacroResolver()
+    private val lock = Any()
+
+    /** 最新待应用快照（主线程写、任意线程读；整体换引用 ⇒ 读到的一定是完整快照）。 */
+    @Volatile
+    private var pending: Inputs? = null
+
+    /** 已应用快照（仅锁内访问，按实例恒等比较）。 */
+    private var applied: Inputs? = null
 
     /**
-     * 刷新显示上下文（每次重组调用；字段幂等赋值 + 历史重喂，无 Compose 态、不触发重组环）。
+     * 刷新显示上下文（每次重组调用；只发布快照，零 resolver 触碰、无 Compose 态、不触发重组环）。
      * [chatId] = 会话 id（{{chatId}} 宏）；[messages] = 当前时间线全量消息（选中路径）。
      */
     fun update(
@@ -49,16 +76,28 @@ class DisplayMacroEvaluator {
         chatId: String,
         messages: List<ChatMessage>,
     ) {
-        context.char = assistantName
-        context.user = userName
-        context.persona = persona
-        context.model = modelName
-        context.chatId = chatId
-        resolver.feedChat(messages.map { it.toMacroMessage() })
+        pending = Inputs(assistantName, userName, persona, modelName, chatId, messages)
     }
 
     /** ST substituteParams 等价：全文宏替换（无宏原样返回；未知宏 raw 保留 = 引擎语义）。 */
-    fun eval(text: String): String = resolver.apply(text) ?: text
+    fun eval(text: String): String = synchronized(lock) {
+        // 惰性应用最新快照：锁内**只读** pending（绝不回写，否则会擦掉主线程刚发布的新快照）
+        pending?.takeIf { it !== applied }?.let {
+            applyInputs(it)
+            applied = it
+        }
+        resolver.apply(text) ?: text
+    }
+
+    /** 快照 → resolver 注入面（仅 [eval] 锁内调用）。 */
+    private fun applyInputs(inputs: Inputs) {
+        resolver.context.char = inputs.assistantName
+        resolver.context.user = inputs.userName
+        resolver.context.persona = inputs.persona
+        resolver.context.model = inputs.modelName
+        resolver.context.chatId = inputs.chatId
+        resolver.feedChat(inputs.messages.map { it.toMacroMessage() })
+    }
 
     /**
      * ChatMessage → MacroChatMessage：role 取 OpenAI 语义（本模型 ChatRole 仅 User/Assistant），

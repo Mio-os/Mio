@@ -1,0 +1,124 @@
+package com.mine.minechat.feature.chat.message
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
+import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.ChatRole
+import com.mine.minechat.core.model.RegexScript
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+/**
+ * 换肤现算专用调度器：`Dispatchers.Default` 限 **2 路**——冷路径（换绑预设后整列气泡同时未命中）
+ * 不允许把全部核占满（那会与流式生成/Markdown 解析抢 CPU，违反 §0.2/§0.3）。
+ */
+private val SkinDispatcher = Dispatchers.Default.limitedParallelism(2)
+
+/** 追踪档（增长期）：距上次现算 ≥ 此时长才允许再算一版，否则等静默档——同 rememberHighlightedAsync 两档去抖。 */
+private const val PERIOD_MS = 250L
+
+/** 静默档：内容稳定满此时长才跑终版；增长期每帧的重启只取消一个 delay、零现算。 */
+private const val SETTLE_MS = 50L
+
+/**
+ * 显示换肤的**异步**组合入口（[MessageBubble] 的唯一消费点；2026-10-08 显示换肤通道 v2 · D1）。
+ *
+ * 旧形态 = remember 里同步跑 [transformPartsCached] ⇒ 第三方预设的一条病态正则直接把主线程
+ * 挂在组合期（实机实证：主线程 103% CPU + 8 条 ANR 的栈顶全是 `icu::RegexMatcher::MatchChunkAt`
+ * ← `DisplayRegexTransformer` ← `Choreographer.doFrame`；见 design/功能/显示换肤通道v2/方案.md §2）。
+ * 现形态与 [rememberHighlightedAsync]（代码高亮异步化）同族：
+ *  - **同步零正则**：初值 = [skinnedPartsIfCached]（命中即上帧皮肤、未命中即原文）——组合期不跑正则；
+ *  - **未命中先上屏**：初值已含未命中的原 part，皮肤由 `Dispatchers.Default` 侧补（≤300ms 补齐）；
+ *  - **有界缓存**：[DisplayRegexPartCache] 逐 part 记忆化，滚回/前缀 part 命中即零成本；
+ *  - **两档去抖**：流式期尾部 part 每 delta 变键 → 至多每 [PERIOD_MS] 刷一版 + 稳定后终版一次，
+ *    避免「每帧一次全量现算」（取消只在挂起点生效，正则本身跑起来不可中断）。
+ *
+ * **不回落原文的流式续接**：键变时若上一版已上屏结果与新初值 [sameSkinnedShape]（同长度 + 前段同实例
+ * + 尾 part 同类型），则继续显示上一版皮肤而非原文——流式尾泡视觉只落后一次去抖，不闪回素文本；
+ * 版本切换/换会话/结构变化时前段实例不同 ⇒ 宁可回落原文，**绝不错版**。
+ *
+ * 空脚本表 → 原列表实例直返（未绑预设/无显示脚本 = 零成本，同旧形态早退）。
+ */
+@Composable
+internal fun rememberDisplaySkinnedParts(
+    role: ChatRole,
+    parts: List<ChatMessagePart>,
+    depth: Int,
+    scripts: List<RegexScript>,
+    macroEvaluator: DisplayMacroEvaluator?,
+): List<ChatMessagePart> {
+    if (scripts.isEmpty()) return parts
+    val lastShown = remember { LastShown() }
+    var shown by remember(parts, role, scripts, depth, macroEvaluator) {
+        val cached = skinnedPartsIfCached(role, parts, depth, scripts, macroEvaluator)
+        val keep = lastShown.parts
+        val initial = if (cached.missing > 0 && keep != null && sameSkinnedShape(keep, cached.parts)) {
+            keep
+        } else {
+            cached.parts
+        }
+        lastShown.parts = initial
+        mutableStateOf(initial)
+    }
+    // 现算节流计时器：无键 remember（跨内容变更存活；离开组合自然重置，0 = 首见即算）
+    val lastComputeAt = remember { mutableLongStateOf(0L) }
+    LaunchedEffect(parts, role, scripts, depth, macroEvaluator) {
+        val cached = skinnedPartsIfCached(role, parts, depth, scripts, macroEvaluator)
+        if (cached.missing == 0) {
+            shown = cached.parts
+            lastShown.parts = cached.parts
+            return@LaunchedEffect
+        }
+        val sinceComputeMs = (System.nanoTime() - lastComputeAt.longValue) / 1_000_000
+        if (sinceComputeMs < PERIOD_MS) delay(SETTLE_MS) // 增长期重启只付一个 delay 的取消
+        val built = withContext(SkinDispatcher) {
+            transformPartsCached(role, parts, depth, scripts, macroEvaluator)
+        }
+        // 计算期间键若已变，本效应在 withContext 返回处被取消 → 下列写入不执行（旧结果不回写屏）
+        lastComputeAt.value = System.nanoTime()
+        shown = built
+        lastShown.parts = built
+    }
+    return shown
+}
+
+/** 跨键存活的「已上屏值」holder：非 Compose 态（不需要触发重组，只作下一键初值参考）。 */
+private class LastShown {
+    var parts: List<ChatMessagePart>? = null
+}
+
+/**
+ * 前缀兼容判定（流式续接判据，纯函数、可单测）：同长度 + 前 n-1 个 part **同实例** + 尾 part
+ * **是纯追加**（同类型且新文本以旧文本为前缀）。
+ *
+ * 前段同实例 = 这些 part 来自同一批缓存条目（内容未变）；尾 part 纯追加 = 流式增长的唯一形态
+ * ⇒ 上一版皮肤只是「少了最后一帧 delta」，继续显示安全且视觉连续。**版本切换 / 换会话 / 内容被改写**
+ * （非纯追加）一律判不兼容 → 回落原文，绝不错版。
+ */
+internal fun sameSkinnedShape(prev: List<ChatMessagePart>, next: List<ChatMessagePart>): Boolean {
+    if (prev.size != next.size || next.isEmpty()) return false
+    for (i in 0 until next.size - 1) if (prev[i] !== next[i]) return false
+    return tailExtends(prev.last(), next.last())
+}
+
+/** 尾 part 是否为纯追加：同类型 + 可换肤文本类 + 新文本以旧文本为前缀（非文本类保守不续接）。 */
+private fun tailExtends(prev: ChatMessagePart, next: ChatMessagePart): Boolean {
+    if (prev::class != next::class) return false
+    val before = prev.skinnableText() ?: return false
+    val after = next.skinnableText() ?: return false
+    return after.startsWith(before)
+}
+
+/** 可被显示换肤的文本字段（与 DisplayRegexTransformer 的 Text/Thinking 两分支一致）。 */
+private fun ChatMessagePart.skinnableText(): String? = when (this) {
+    is ChatMessagePart.Text -> content
+    is ChatMessagePart.Thinking -> content
+    else -> null
+}
