@@ -240,7 +240,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ProviderConfigContent.kt · 提供商配置内容（四输入框走公共 EditorTextField：名称/APIKey/API 地址/路径，地址·路径带 isError+supportingText 错误态；启用开关=路径下方私有 PlainToggleRow 裸行无气泡即时落库，Switch 配色走公共 editorSwitchColors；保存入口 = 详情页顶栏「保存」；连接三字段内聚 ProviderConnectionFields）
 │   │       │   │   ├── ProviderModelsContent.kt · 归属模型内容（主件只留弹层开关态+挂载：单列模型行卡列表〔每行卡尾部「设置」按钮 = 编辑表单显式入口，与整卡点击同路〕 + 自动获取悬浮工具泡整块下沉 ModelListSection，挑选器挂载 ModelPickerMount）；卡片长按 = 删除入口，deleting 态住主件 → 公共 ConfirmDeleteDialog 确认（长按即删不留误删余地）；挑选器**取消勾选**卸载走静默路径不确认（显式开关动作，与长按不同量级）
 │   │       │   │   ├── ModelFormSheet.kt   · 模型表单弹层（模型 ID/显示名走公共 EditorTextField，编辑时 ID readOnly 锁定；CHAT 条件四件 = ChatModelSelectors：上下文窗口（纯数字键盘·只收数字·空串=0=未配置）/输入模态/输出模态/能力）
-│   │       │   │   └── ModelPickerSheet.kt · 模型挑选弹层（单列模型行卡列表，点行卡切换挂载；搜索框无 label 裸框穿公共皮肤 editorFieldColors+12dp 圆角）；主件只留查询态+全选判定+弹层骨架，搜索框/全选行/结果列表（含过滤）各自私有子件
+│   │       │   │   └── ModelPickerSheet.kt · 模型挑选弹层（单列模型行卡列表，点行卡**抬手即切换挂载**〔M3 标准点击 + 涟漪〕；同行连点窗口 300ms 把第二击并入上一次意图、目标态按「设为该态」幂等执行；搜索框无 label 裸框穿公共皮肤 editorFieldColors+12dp 圆角）；主件只留查询态+全选判定+弹层骨架，搜索框/全选行/结果列表（含过滤）各自私有子件
 │   │       │   ├── navigation/ProviderRoute.kt · ProviderRoute（data object）+ ProviderDetailRoute(providerId)
 │   │       │   └── di/ProviderModule.kt · providerModule：viewModelOf(ProviderViewModel, ProviderDetailViewModel)
 │   │       └── res/values/strings.xml · 提供商文案 + 模型表单/挑选器（provider_*（含 已禁用/启用提供商 / 模型卡长按删除的确认标题·正文）/ model_* / settings_back 等）
@@ -1074,7 +1074,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── Tag.kt              · 通用标签（三档尺寸 SMALL 32×12/8sp · LARGE 40×15/10sp · META 宽自适应×高内容撑〔行高16sp+竖1×2〕/11sp/胶囊50%，META = ModelMetaTags 专用）
 │           │   │   ├── ModelMetaLabel.kt   · 模型元数据标签（单 + modelTypeTagText 类型短标）
 │           │   │   ├── ModelMetaTags.kt    · 模型标签行（META 放宽档宽自适应×高内容撑〔行高16sp+竖1×2〕/11sp/胶囊50%、间距横4竖2 对拍 MR；首位「类型」文字标 Chat/Embed/Image/Rerank〔INFO 蓝〕，仅 CHAT 追加图标标：模态组合标〔SUCCESS 绿，输入图标 + Model_TagArrow 右箭 + 输出图标，文=Model_TagText / 图=Composer_Image，图标尺寸=标签行高 lineHeight（META 16sp⇒16dp）模态图标再内缩1dp〕、Tools=Settings_Mcp〔WARNING 橙〕、Think=Model_Thinking〔INFO 蓝〕；上下文窗口标不渲染；唯一消费方 ModelCard，恒有类型标打头）
-│           │   │   ├── ModelCard.kt        · 模型行卡（单列通栏：EntityIcon 32 + 名称 titleMedium 单行省略 + ModelMetaTags 标签行 + 可选行尾「设置」按钮〔onOpenSettings 非空才渲染：Settings_Preference 24dp、热区=按钮本身、子级 clickable 不连带整卡点击；提供商列表接编辑表单，挑选器/选择器传 null 无按钮〕；横内边距/图标间距走 EntityCard 标准（16/12），竖内边距 12 / 名称→标签 2 对拍 MR 行卡；已添加模型 / 自动获取 / 模型选择器共用，selected = primaryContainer 高亮不打勾 + 可选长按〔提供商列表删除 / 选择器取消选择，传 null = 无响应〕）
+│           │   │   ├── ModelCard.kt        · 模型行卡（单列通栏：EntityIcon 32 + 名称 titleMedium 单行省略 + ModelMetaTags 标签行 + 可选行尾「设置」按钮〔onOpenSettings 非空才渲染：Settings_Preference 24dp、热区=按钮本身、子级 clickable 不连带整卡点击；提供商列表接编辑表单，挑选器/选择器传 null 无按钮〕；横内边距/图标间距走 EntityCard 标准（16/12），竖内边距 12 / 名称→标签 2 对拍 MR 行卡；已添加模型 / 自动获取 / 模型选择器共用，selected = primaryContainer 高亮不打勾；交互 = M3 标准 combinedClickable〔单击抬手即生效 + 同帧涟漪，onLongClick 传 null 即无长按：提供商列表删除 / 选择器取消选择〕——**禁止改回双击手势层**，理由见 ShortDoubleTapGestureLayer 红线）
 │           │   │   ├── ModelSelectSheet.kt · 模型选择弹层（搜索 + 按提供商分组单列行卡列表 + 底部提供商展栏；聊天页 / 知识库 / 助手模型配置共用）；onDeselect 非空时给**当前选中那张卡**挂长按 = 取消选择（传 null 的调用方不出现长按），确认弹窗由调用方托管；布局与状态住本件，分区件住 ModelSelectSheetParts.kt
 │           │   │   ├── ModelSelectSheetParts.kt · 模型选择弹层分区件（本文件私有尺寸 + internal：LazyListScope.modelGroups 分组列表 DSL / ModelSelectSearchBar 搜索框 / ModelSelectNoMatch 空结果 / ModelSelectProviderHeader 组头 / ModelSelectProviderRail 底部展栏双向联动）
 │           │   │   ├── Vibration.kt        · 震动反馈工具
@@ -1092,7 +1092,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── CursorFollowTextField.kt · 光标跟随输入框（全项目多行输入标准组件：TextFieldState、min~max 行生长 + 到顶框内滚 + 双向光标跟随 + 键盘 inset 变化向外层可滚祖先发 bringIntoView 顶起请求；效应分置 CursorFieldTextSync/CursorFieldImeLift/CursorFieldFollow 三子件；系统提示页/CardField/EditorTextField 多行分支/预设模板/工具描述页共用）
 │           │   │   ├── AppSnackbar.kt     · 公共提示条（替代 M3 SnackbarHost：抢占式——新提示立即顶掉旧条不排队、3s 自定义计时；满宽横条左对齐 bodyLarge、12dp 圆角；placement 参数化——默认 Bottom 落 Scaffold snackbarHost 槽（preset/regex/assistant/worldbook），chat 页走 Top 内容区顶部 overlay（键盘免疫）；实底 inverseSurface 反色 / glassBlur+hazeState 毛玻璃双路线（玻璃态无阴影）；Error 类型加 error 色左竖条与轻提示分级）
 │           │   │   ├── ShimmerBox.kt      · 微光占位块（行业骨架屏样式，自绘 infiniteTransition 不引第三方库：surfaceContainerHighest 灰底 + 白色高光带 1.4s 循环斜扫；尺寸由调用方 modifier 决定；Markdown 图片块加载中占位用，附件图/头像按需再接）
-│           │   │   └── ShortDoubleTapGestureLayer.kt · 短双击（200ms）三击手势层（单击/双击/长按；覆盖 LocalViewConfiguration 双击窗口，输入区胶囊 + 提供商卡片共用）
+│           │   │   └── ShortDoubleTapGestureLayer.kt · 短双击（200ms）三击手势层（单击/双击/长按；覆盖 LocalViewConfiguration 双击窗口，反编译核实经 LayoutNode 下发生效）；**唯一消费方 = 输入区装饰胶囊**——红线：非空 onDoubleTap 会把单击压满一个双击窗口才回调、且本层无 indication（无涟漪/按压态），只有单击动作的行卡禁止使用；要「连点算一次」又不延迟第一击时改在消费方自设窗口
 │           │   └── icon/           · 图标（自绘 ImageVector）
 │           │       ├── AppIcons.kt     · 统一入口（object AppIcons 聚合 imagevector 全部图标）
 │           │       └── imagevector/    · 图标原料（62 个 internal）

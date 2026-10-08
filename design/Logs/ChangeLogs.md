@@ -3,6 +3,19 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-08 · UI/交互 · 模型行卡点击延迟整改：`ModelCard` 拆双击手势层 + 挑选器行内连点保护
+
+- **改了什么**（代码 3 文件 + 文档 2 文件）：
+  - **① `ModelCard` 交互换回 M3 标准点击**：原先 `ShortDoubleTapGestureLayer(onTap = onClick, onDoubleTap = onClick, onLongPress = onLongClick ?: {})` 包整卡 → 改 `Row(...).combinedClickable(onClick = onClick, onLongClick = onLongClick)`（`onLongClick` 可空直传，传 null = 无长按）。涟漪因 Card 的 Surface 自带 `clip(shape)` 而落在卡内（圆角不溢出）；行尾「设置」按钮的父子消费关系一字未动。
+  - **② 提供商挑选器加行内连点保护**（`feature/provider/.../component/ModelPickerSheet.kt`）：`ModelPickerList` 记住「最近一次被接受的点击（wire 名 + `System.nanoTime()`）」，同一行在 `ModelPickerRepeatGuardMs = 300ms`（= 系统双击超时）内的第二击并入上一次意图；目标态仍在**点击时刻**取定（checked ⇒ 挂载 / unchecked ⇒ 卸载），消费方按「设为该态」幂等执行。
+  - **③ 两处 KDoc 立红线**：`ShortDoubleTapGestureLayer` 标注「只在真有双击动作处用（唯一消费方 = 输入区装饰胶囊）」+ 非空 `onDoubleTap` 必推迟单击、本层无 indication；`ModelCard` 标注禁止改回双击手势层。
+- **为什么这么改**：用户报「获取到可用模型后点一下不立即勾选/上色，像有 0.5 秒延迟；主聊天页模型选择器同样卡手」。定位 = 三因叠加：① 行卡包在双击手势层里且 `onDoubleTap = onClick`（行卡本无双击动作）——foundation 的 `detectTapGestures` 只要收到非空 `onDoubleTap` 就**不在抬手帧回调单击**，必须等满一个双击窗口（本层 200ms）；② 该层是裸 `pointerInput`、**不带 indication** ⇒ 零涟漪零按压态，延迟全额暴露（对比 `EntityCard` 用 `Card(onClick)` 立即有涟漪）；③ 挑选器勾选态取库内真值，要等「写库 → 回读 → uiState 更新」才变色。200ms 静默还会诱导用户再点一次（第二击被并成一次双击）⇒ 观感 ~0.5s。
+- **逐字取证**：反编译本工程实际依赖（Compose BOM 2026.08.00 ⇒ foundation/ui **1.13.0-alpha01**，Gradle 缓存内 AAR）确认——`processTapGesture` 只有 `if (onDoubleTap == null)` 分支在抬手帧回调 `onTap`，非空则走 `awaitSecondDown = withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis)`；且 `LocalViewConfiguration` 覆盖确实生效（`LayoutNode.updateCompositionLocalMap` 读该 local → `setViewConfiguration` → pointerInput 节点 `getViewConfiguration()` = `requireLayoutNode().viewConfiguration`）。
+- **影响什么逻辑**：单击**在抬手帧即生效**（原先固定晚 200ms，无任何反馈）；4 处消费点（提供商模型列表 / 自动获取挑选器 / 聊天·助手·知识库模型选择弹层）同时受益，**签名零变化、调用方零改动**。零数据影响、不碰 schema、不清库。**连点语义**：原先靠双击窗口保证「快速连点只算一次动作」，现由 ①挑选器行内 300ms 窗口接管、②其余消费点的重复单击本就幂等（选中同一 id / 打开同一编辑表单）⇒ 无回归。
+- **验证**：`:core:designsystem:compileDebugKotlin` + `:core:designsystem:compileDebugAndroidTestKotlin` + `:feature:provider:compileDebugKotlin` **三关全绿**（`--offline`；`combinedClickable` 在该版本已是稳定 API，无需 `@OptIn`）；`SharedComponentsSmokeTest` 的 ModelCard 用例只断言文本渲染，不受影响（新增点击语义对它是增量）。⚠ 真机手感未复测（当时无设备连接）。
+- **文档同任务**：FILETREE 3 处（`ModelCard.kt` 交互改描述 + 禁改回双击层 / `ShortDoubleTapGestureLayer.kt` 去「提供商卡片共用」→「输入区胶囊专用 + 红线」/ 提供商 `ModelPickerSheet.kt` 补「抬手即生效 + 行内连点窗口」）；本条。
+- **未做（知情项）**：① 挑选器勾选仍是「库内真值驱动」的尾延迟（乐观勾选未做）；② 「全选/取消全选」一次循环 N 次 `onToggle`（N = 远端目录条数）⇒ N 轮库往返 + N 次 uiState 更新，远端目录很大时是下一个性能点。
+
 ## 2026-10-07 · 文档区/取证材料 · 清理第 6 刀（己）：`ST-Source-Ref.zip` 删除（17.8 MB 纯重复）
 
 - **改了什么**：`git rm design/功能/ST-Source-Ref.zip`（17,803,111 字节 = 16.98 MiB）。**同目录解包树 `design/功能/ST-Source-Ref/` 原样保留**——含 `repo-snapshot/src/tokenizers/` 9 个文件 **16.51 MiB**，按用户明令「tokenizer 数据原样保留」，一字未动。

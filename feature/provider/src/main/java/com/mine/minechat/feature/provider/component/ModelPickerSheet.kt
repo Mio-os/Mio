@@ -39,6 +39,12 @@ import com.mine.minechat.feature.provider.R
 // 模型挑选列表行距（对齐「已添加模型」单列行卡）
 private val ModelPickerListSpacing = 8.dp
 
+// 行卡连点窗口（2026-10-08）：同一行在此窗口内的第二击并入上一次意图（取值 = 系统双击超时 300ms）。
+// 语义 = 旧「双击手势层」想保的那条（快速连点只算一次挂载/卸载），但**只吞第二击**：
+// 第一击在抬手帧就生效并给涟漪——旧实现延迟的恰恰是第一击（见 ShortDoubleTapGestureLayer KDoc 红线）。
+private const val ModelPickerRepeatGuardMs = 300L
+private const val NanosPerMilli = 1_000_000L
+
 
 /**
  * 「自动获取模型」挑选器：标题 + 搜索框 + 全选/取消全选 + 单列可选模型行卡列表。
@@ -47,6 +53,12 @@ private val ModelPickerListSpacing = 8.dp
  *
  * 2026-09-26 ④ A批拆包：本函数只留查询态 + 全选判定 + 弹层骨架，
  * 搜索框 / 全选行 / 结果列表（含过滤）各自内聚为私有子件。
+ *
+ * 交互（2026-10-08 用户报「点一下不立即勾选/上色」整改）：行卡单击**抬手即生效**并同帧出涟漪
+ * （原先把行卡包在双击手势层里，单击被压满 200ms 窗口且零反馈）；同一行的快速连点由
+ * [ModelPickerList] 的行内连点窗口并成一次意图，第一击不受影响。
+ * 已知尾延迟（知情项）：高亮仍以库内真值为准 ⇒ 变色落在「写库 → 回读 → uiState 更新」之后
+ * （几十毫秒级）；乐观勾选（点即变色、失败回滚）尚未做。
  */
 @Composable
 fun ModelPickerSheet(
@@ -159,6 +171,8 @@ private fun ModelPickerList(
             }
         }
     }
+    // 最近一次被接受的点击（wire 名 + 时刻）：同一行在 [ModelPickerRepeatGuardMs] 内的第二击并入上一次意图
+    var lastAccepted by remember { mutableStateOf<Pair<String, Long>?>(null) }
     if (loading) {
         Box(
             modifier = modifier,
@@ -176,7 +190,19 @@ private fun ModelPickerList(
                 ModelCard(
                     model = model,
                     selected = model.wireId in selectedIds,
-                    onClick = { onToggle(model, model.wireId !in selectedIds) },
+                    onClick = {
+                        val nowNanos = System.nanoTime()
+                        val last = lastAccepted
+                        val isRepeat = last != null && last.first == model.wireId &&
+                            nowNanos - last.second < ModelPickerRepeatGuardMs * NanosPerMilli
+                        if (!isRepeat) {
+                            lastAccepted = model.wireId to nowNanos
+                            // 目标态在**点击时刻**取定：checked ⇒ 挂载 / unchecked ⇒ 卸载。
+                            // 消费方按「设为该态」执行（upsert 按 (providerId, wireId) 幂等复用主键、卸载按主键删）
+                            // ⇒ 即便重复意图漏进来也只收敛到同一末态，不会来回翻。
+                            onToggle(model, model.wireId !in selectedIds)
+                        }
+                    },
                 )
             }
         }

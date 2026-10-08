@@ -1,6 +1,7 @@
 package com.mine.minechat.core.designsystem.component
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,10 +42,17 @@ private val ModelCardSettingsSize = 24.dp
  * 尺寸与 EntityCard 列表标准一致：横内边距 16（竖 12 对拍 MR），行首 [EntityIcon]（32 圆底盘 / 24 品牌 logo，按 wire 名匹配），图标→文字 12；
  * 文字列 = 名称（titleMedium 单行省略，左对齐）+ [ModelMetaTags] 放宽标签行（类型标签居首位），行内间距 2；
  * 选中（[selected]=true）按 primaryContainer 高亮（已挂载 / 当前选中态；选中形态 = 高亮，不打勾）；
- * 交互：单击/双击 → [onClick]；[onLongClick] 非空时启用长按（提供商模型列表「长按删除」、
- * 模型选择器当前选中行「长按取消选择」）；传 null ⇒ 长按无任何响应；
+ * 交互：单击 → [onClick]（**抬手即回调 + 涟漪立即上屏**，走 M3 标准 `combinedClickable`）；
+ * [onLongClick] 非空时启用长按（提供商模型列表「长按删除」、模型选择器当前选中行「长按取消选择」）；
+ * 传 null ⇒ 长按无任何响应，且不占用长按判定；
  * [onOpenSettings] 非空时行尾渲染「设置」按钮（六角齿轮，24dp，热区 = 按钮本身），
  * 提供商模型列表接「打开该模型编辑表单」；传 null（挑选器/聊天选择器）⇒ 行尾无按钮。
+ *
+ * ⚠ 2026-10-08 交互整改（用户报「点一下不立即勾选/上色，像有 0.5 秒延迟」）：本卡原先包
+ * [ShortDoubleTapGestureLayer] 且 `onDoubleTap = onClick`——行卡根本没有双击动作，却因此把**每一次单击**
+ * 都推迟一个双击窗口（200ms）才回调，且裸 `pointerInput` 不带 indication ⇒ 全程零涟漪零按压态，
+ * 延迟全额暴露（连点还会被并成一次双击）。现改回标准点击：单击在抬手帧生效、涟漪同帧反馈。
+ * 连点语义的保护移到真正会翻转状态的消费方（模型挑选器 `ModelPickerSheet` 的行内连点保护）。
  */
 @Composable
 fun ModelCard(
@@ -64,43 +72,40 @@ fun ModelCard(
                             else MaterialTheme.colorScheme.onSurface,
         ),
     ) {
-        ShortDoubleTapGestureLayer(
-            onTap = onClick,
-            onDoubleTap = onClick,
-            onLongPress = onLongClick ?: {},
-            modifier = Modifier.fillMaxWidth(),
+        // 点击走 M3 标准 combinedClickable：抬手即回调 + 涟漪同帧上屏。⚠ 别改回「双击手势层」取悦连点——
+        // 非空 onDoubleTap 会让 detectTapGestures 把单击压满一个双击窗口才回调（详见 ShortDoubleTapGestureLayer KDoc）。
+        // 涟漪落在 Card 内部（Card 的 Surface 自带 clip(shape)）⇒ 圆角不溢出；onLongClick 传 null = 长按无响应。
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                .padding(horizontal = Dimens.entityCardPadding, vertical = ModelCardPaddingV),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.entityCardContentGap),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Dimens.entityCardPadding, vertical = ModelCardPaddingV),
-                horizontalArrangement = Arrangement.spacedBy(Dimens.entityCardContentGap),
-                verticalAlignment = Alignment.CenterVertically,
+            // 品牌 logo 匹配用 wire 名（"gpt-4o"），id 已是 UUID 无品牌信息
+            EntityIcon(name = model.wireId, type = BrandIconType.Model)
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(ModelCardNameToTagsGap),
             ) {
-                // 品牌 logo 匹配用 wire 名（"gpt-4o"），id 已是 UUID 无品牌信息
-                EntityIcon(name = model.wireId, type = BrandIconType.Model)
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(ModelCardNameToTagsGap),
-                ) {
-                    Text(
-                        text = model.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    ModelMetaTags(model = model)
-                }
-                // 行尾「设置」按钮：子级 clickable 先于外层手势层消费点击，不会连带触发整卡 onClick
-                if (onOpenSettings != null) {
-                    Icon(
-                        imageVector = AppIcons.Settings_Preference,
-                        contentDescription = stringResource(R.string.model_card_settings),
-                        modifier = Modifier
-                            .size(ModelCardSettingsSize)
-                            .clickable(onClick = onOpenSettings),
-                    )
-                }
+                Text(
+                    text = model.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                ModelMetaTags(model = model)
+            }
+            // 行尾「设置」按钮：子级 clickable 先于外层 combinedClickable 消费点击，不会连带触发整卡 onClick
+            if (onOpenSettings != null) {
+                Icon(
+                    imageVector = AppIcons.Settings_Preference,
+                    contentDescription = stringResource(R.string.model_card_settings),
+                    modifier = Modifier
+                        .size(ModelCardSettingsSize)
+                        .clickable(onClick = onOpenSettings),
+                )
             }
         }
     }
