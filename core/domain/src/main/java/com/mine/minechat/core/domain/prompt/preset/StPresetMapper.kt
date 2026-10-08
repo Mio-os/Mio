@@ -27,7 +27,7 @@ import kotlinx.serialization.json.jsonPrimitive
  *  - 内置正则（extensions.regex_scripts）不在本 mapper 取值面——由调用方另经
  *    [com.mine.minechat.core.domain.prompt.regex.StRegexMapper.mapPresetBuiltIn] 提取落库。
  *
- * 文档化偏差（golden 里过滤对应轨迹行，PresetBehaviorTest 锁定）：
+ * 文档化偏差（golden 里过滤对应轨迹行，PresetMapperBehaviorTest 锁定）：
  *  - 顺序项在 repo 无此条（Python 保留并轨迹 `跳过·仓库无此条`）→ 导入时直接丢弃，
  *    但 [PresetEntry.entryIndex] 保留原顺序位次，其余条目的 idx/轨迹与 Python 对齐，
  *    运行时效果一致（什么都不展开）；preset_entries 表无 in_repo 列（DB v13 增量迁移

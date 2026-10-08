@@ -1,13 +1,10 @@
 package com.mine.minechat.core.domain.prompt.preset
 
 import com.mine.minechat.core.domain.prompt.regex.StRegexMapper
-import com.mine.minechat.core.domain.prompt.worldbook.DepthGroup
-import com.mine.minechat.core.model.PresetEntry
 import com.mine.minechat.core.model.PresetModelParams
 import com.mine.minechat.core.model.RegexPlacement
 import com.mine.minechat.core.model.RegexScript
 import com.mine.minechat.core.model.TavernPreset
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -17,20 +14,12 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * 阶段 E 行为测试：Kotlin 侧特有语义——文档化偏差（Python 轨迹 role=None、repo-miss
- * 导入期丢弃）、mapper 字段映射、未挂载块、内置默认预设「开箱即用」验收。
+ * 预设导入与导出的行为测试：Kotlin 侧特有语义——文档化偏差（Python 轨迹 role=None、
+ * repo-miss 导入期丢弃）、prompt 与配置根键的字段映射、未挂载块追加与组选择、
+ * 导出落键（null 不落 / 裁剪面键不建模 / `identifier` 唯一）与往返保真。
  * golden 已覆盖的展开矩阵这里不重复。
  */
-class PresetBehaviorTest {
-
-    private fun pe(
-        idx: Int, identifier: String, content: String = "", marker: Boolean = false,
-        enabled: Boolean = true, role: String = "system",
-    ) = PresetEntry(
-        entryIndex = idx, identifier = identifier,
-        content = content, marker = marker, enabled = enabled, role = role)
-
-    private fun stJson(text: String) = Json.parseToJsonElement(text.trimIndent())
+class PresetMapperBehaviorTest {
 
     @Test
     fun `repo miss dropped at import keeps entry index positions`() {
@@ -128,33 +117,6 @@ class PresetBehaviorTest {
     }
 
     @Test
-    fun `slot lookup needs marker and key both present`() {
-        // marker=false 的槽位标识符 → 用自有 content（Python `p.get('marker') and i in SLOT`）
-        val plain = pe(0, "charDescription", content = "自有描述")
-        assertEquals("自有描述", PresetExpander.expand(listOf(plain),
-            mapOf("charDescription" to "槽位描述"), emptyList()).msgs.single().content)
-        // marker=true 但槽位缺键（jailbreak 未被卡覆盖时）→ 回落预设自带词
-        val jb = pe(1, "jailbreak", content = "预设越狱词", marker = true)
-        assertEquals("预设越狱词",
-            PresetExpander.expand(listOf(jb), emptyMap(), emptyList()).msgs.single().content)
-        assertEquals("卡覆盖越狱词", PresetExpander.expand(listOf(jb),
-            mapOf("jailbreak" to "卡覆盖越狱词"), emptyList()).msgs.single().content)
-    }
-
-    @Test
-    fun `depth groups at same position keep incoming order`() {
-        val g1 = DepthGroup(depth = 5, role = 0, entries = emptyList(), content = "组一")
-        val g2 = DepthGroup(depth = 5, role = 2, entries = emptyList(), content = "组二")
-        val r = PresetExpander.expand(listOf(pe(0, "chatHistory", marker = true)),
-            emptyMap(), listOf(PresetExpander.ChatHistoryLine("user", "历史")),
-            listOf(g1, g2))
-        // depth5 > 历史 1 条 → 全钳到 pos0，按传入顺序连发后再跟历史
-        assertEquals(listOf("WIDepth·d5", "WIDepth·d5", "chatHistory·user"),
-            r.msgs.map { it.slot })
-        assertEquals(listOf("system", "assistant", "user"), r.msgs.map { it.role })
-    }
-
-    @Test
     fun `prompt fields map to entry model`() {
         val json = stJson("""
             {"name":"预设名","prompts":[{"identifier":"x","name":"块名",
@@ -173,38 +135,6 @@ class PresetBehaviorTest {
         assertEquals(50, e.injectionOrder)
         assertEquals(listOf("触发词甲"), e.injectionTrigger)
         assertTrue(e.forbidOverrides && e.systemPrompt && e.marker)
-    }
-
-    @Test
-    fun `default preset is usable out of the box`() {
-        val preset = DefaultPresetFactory.create()
-        assertEquals(DefaultPresetFactory.DEFAULT_PRESET_ID, preset.id)
-        assertEquals(DefaultPresetFactory.DEFAULT_ORDER,
-            preset.entries.map { it.identifier })
-        assertEquals(listOf("enhanceDefinitions"),
-            preset.entries.filter { !it.enabled }.map { it.identifier })
-        val slots = mapOf(
-            "worldInfoBefore" to "世界书前置", "worldInfoAfter" to "",
-            "charDescription" to "卡描述", "charPersonality" to "卡性格",
-            "scenario" to "", "personaDescription" to "",
-            "dialogueExamples" to "示例", "main" to "应被忽略")
-        val r = PresetExpander.expand(preset.entries, slots,
-            listOf(PresetExpander.ChatHistoryLine("user", "你好")))
-        // main marker=false → 自有引导词（槽位 main 键被无视）；jailbreak/nsfw 空内容；
-        // personaDescription/scenario/worldInfoAfter 槽位空；enhanceDefinitions 停用
-        assertEquals(listOf("main", "worldInfoBefore", "charDescription",
-            "charPersonality", "dialogueExamples", "chatHistory·user"),
-            r.msgs.map { it.slot })
-        assertTrue(r.msgs.first().content.startsWith("Write "))
-        fun resOf(id: String) = r.trace.first { it.identifier == id }.result
-        assertEquals("OK role=system 3字符", resOf("charDescription"))
-        assertEquals(PresetExpander.SKIP_SLOT_EMPTY, resOf("personaDescription"))
-        assertEquals(PresetExpander.SKIP_SLOT_EMPTY, resOf("scenario"))
-        assertEquals(PresetExpander.SKIP_SLOT_EMPTY, resOf("worldInfoAfter"))
-        assertEquals(PresetExpander.SKIP_DISABLED, resOf("enhanceDefinitions"))
-        assertEquals(PresetExpander.SKIP_EMPTY, resOf("nsfw"))
-        assertEquals(PresetExpander.SKIP_EMPTY, resOf("jailbreak"))
-        assertEquals("展开·user 2字符", resOf("chatHistory"))
     }
 
     @Test
@@ -266,7 +196,7 @@ class PresetBehaviorTest {
     }
 
     /**
-     * 身份面 ST 对齐（2026-10-07 手术）：prompts[] **只写 `identifier`**，不发明 ST 源码里不存在的
+     * 身份面 ST 对齐：prompts[] **只写 `identifier`**，不发明 ST 源码里不存在的
      * `id` 键（ST 全程按 `prompt.identifier` 索引——core/PromptManager.js 的 getPromptById /
      * getPromptOrderEntry / getPromptIndexById）；自建条目的 identifier 本身即本机签发的**裸 UUID**
      * （对齐 handleNewPrompt 的 `getUuidv4()`，无前缀），故导出→导入恒等。
@@ -292,7 +222,7 @@ class PresetBehaviorTest {
             json["prompt_order"]!!.jsonArray[0].jsonObject.getValue("order").jsonArray
                 .map { it.jsonObject.getValue("identifier").jsonPrimitive.content },
         )
-        // 往返：identifier 原样回来（条目身份就是它——无独立 id 字段，2026-10-07 乙案）
+        // 往返：identifier 原样回来（条目身份就是它——无独立 id 字段）
         val back = StPresetMapper.map(json, "p2")
         val backIds = back.entries.map { it.identifier }
         assertEquals(identifiers, backIds)

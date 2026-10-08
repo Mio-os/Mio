@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.workenv
 
+import androidx.annotation.StringRes
 import com.mine.minechat.core.model.WorkEnvCapability
 import com.mine.minechat.core.model.WorkEnvFileEntry
 import com.mine.minechat.core.model.WorkEnvStats
@@ -26,6 +27,8 @@ data class WorkEnvDetailUiState(
     val preview: WorkEnvPreview? = null,
     val deleteFileTarget: WorkEnvFileEntry? = null,
     val showDeleteEnvDialog: Boolean = false,
+    /** 一次性失败提示的文案资源（Screen 弹一次后 [WorkEnvDetailViewModel.onErrorShown] 清位；null = 无提示）。 */
+    @StringRes val errorText: Int? = null,
 ) {
     /** 面包屑段（currentPath 按 `/` 拆；空 = 根目录只有「工作区」一段）。 */
     val breadcrumb: List<String>

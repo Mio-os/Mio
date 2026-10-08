@@ -5,6 +5,7 @@ import com.mine.minechat.core.domain.prompt.regex.DisplayRegexTransformer
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.RegexScript
+import com.mine.minechat.core.model.cache.SynchronizedLruCache
 
 /**
  * 显示正则换肤的**逐 part 结果缓存**（2026-10-07 性能工程：流式换肤从 O(parts)/帧 → O(1)/帧）。
@@ -30,8 +31,9 @@ import com.mine.minechat.core.model.RegexScript
  *
  * 并发（2026-10-08 显示换肤通道 v2 起为**真并发**，synchronized 由防御性契约升级为硬契约）：
  * 主线程走 [skinnedPartsIfCached]（同步 best-effort 查缓存、零正则），`Dispatchers.Default` 侧走
- * [transformPartsCached]（现算 + 写回）——两者经本对象的锁互斥。LRU 上限 [MAX_ENTRIES]：条目 =
- * 键引用（part/脚本/求值器均为既有对象的引用，无拷贝）+ 变换后 part（与原 part 同量级），内存有界。
+ * [transformPartsCached]（现算 + 写回）——两者经 [SynchronizedLruCache] 的锁互斥。LRU 上限
+ * [MAX_ENTRIES]：条目 = 键引用（part/脚本/求值器均为既有对象的引用，无拷贝）+ 变换后 part
+ * （与原 part 同量级），内存有界。
  * 空脚本表**不经此缓存**（MessageBubble 侧零成本短路先行；本文件入口 [transformPartsCached] 亦有同款守卫）。
  */
 internal object DisplayRegexPartCache {
@@ -52,17 +54,14 @@ internal object DisplayRegexPartCache {
         val part: ChatMessagePart,
     )
 
-    // accessOrder=true：get 也刷新新鲜度，实现真 LRU 逐出
-    private val store = object : LinkedHashMap<Key, ChatMessagePart>(MAX_ENTRIES + 1, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, ChatMessagePart>): Boolean = size > MAX_ENTRIES
-    }
+    private val store = SynchronizedLruCache<Key, ChatMessagePart>(MAX_ENTRIES)
 
-    fun get(key: Key): ChatMessagePart? = synchronized(store) { store[key] }
+    fun get(key: Key): ChatMessagePart? = store.get(key)
 
-    fun put(key: Key, value: ChatMessagePart) = synchronized(store) { store[key] = value }
+    fun put(key: Key, value: ChatMessagePart) = store.put(key, value)
 
     /** 测试专用：清空（单测互不污染）。 */
-    fun clearForTest() = synchronized(store) { store.clear() }
+    fun clearForTest() = store.clear()
 }
 
 /**

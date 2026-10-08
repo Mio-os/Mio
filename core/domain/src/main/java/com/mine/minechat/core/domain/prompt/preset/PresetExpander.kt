@@ -19,7 +19,7 @@ import com.mine.minechat.core.model.PresetEntry
  *  - role 映射：2→assistant、1→user、其余→system；slot 标签 `WIDepth·d{depth}`、
  *    `chatHistory·{role}`；轨迹 `深度注入 d{depth}@{k} {n}字符`、`展开·{role} {n}字符`。
  *
- * 已知偏差（PresetBehaviorTest 锁定）：ST 仓库条目缺 role 键时 Python 轨迹打印
+ * 已知偏差（PresetMapperBehaviorTest 锁定）：ST 仓库条目缺 role 键时 Python 轨迹打印
  * `OK role=None`（消息 role 仍取默认 system）；Kotlin 的 [PresetEntry.role] 非空
  * 默认 "system" → 轨迹打印 `OK role=system`。真实 ST 导出恒带 role，不影响产物消息。
  */

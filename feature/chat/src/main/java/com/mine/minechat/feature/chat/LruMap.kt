@@ -3,10 +3,10 @@ package com.mine.minechat.feature.chat
 /**
  * 有界 LRU 映射（2026-09-25 性能整改 Phase 4）：容量满则逐出**最久未用**键，内存有界。
  *
- * 形态照本仓库既有三处先例（`LatexEngine` / `HighlightCache` / `MarkdownParseCache`）的
- * `LinkedHashMap(accessOrder = true) + removeEldestEntry`，**刻意不用 `android.util.LruCache`**：
- * ① 风格与既有缓存一致，团队只有一种心智模型；② 纯 JVM 类，可直接进本模块 JUnit 单测
- * （`android.util.LruCache` 在本地单测里是空壳 stub，测不了逐出行为）。
+ * 形态与 [com.mine.minechat.core.model.cache.SynchronizedLruCache] 同源（`LinkedHashMap(accessOrder = true)`
+ * + `removeEldestEntry`），差别在**本类刻意不加锁**（理由见下「仅限主线程」段）。
+ * **刻意不用 `android.util.LruCache`**：① 风格与既有缓存一致，团队只有一种心智模型；② 纯 JVM 类，
+ * 可直接进本模块 JUnit 单测（`android.util.LruCache` 在本地单测里是空壳 stub，测不了逐出行为）。
  *
  * ⚠ **仅限主线程访问**（不加锁，也不做并发容器）：全部读写点都在 viewModelScope（默认 Main.immediate）
  * 与组合/snapshotFlow 内，`withContext(NonCancellable)` 只影响取消语义、**不换调度器**。

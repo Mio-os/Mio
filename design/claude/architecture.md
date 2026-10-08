@@ -222,7 +222,9 @@ core/repository/src/main/java/com/mine/minechat/core/repository/
 ├── ModelRepositoryImpl.kt       # 模型 Room 实现（UUID 主键铸造 + (providerId, wireId) 查重；providerName 仅 join 填充展示）
 ├── AssistantRepositoryImpl.kt   # 助手 Room 实现
 ├── SessionRepositoryImpl.kt     # 会话 Room 实现
-├── MessageRepositoryImpl.kt     # 消息树 Room 实现（ChatGPT 式分叉树：孩子挂「当前选中版本行」id、切版本=切整棵下游子树、is_selected 即落库分支指针；扁平行→选中路径时间线 + 事务保证 is_selected 唯一）
+├── MessageRepositoryImpl.kt     # 消息树 Room 实现（ChatGPT 式分叉树：孩子挂「当前选中版本行」id、切版本=切整棵下游子树、is_selected 即落库分支指针；扁平行→选中路径时间线 + 事务保证 is_selected 唯一；分片互转见 MessagePartMapping.kt、摘要增删事务见 MessageSummaryOps.kt）
+├── MessagePartMapping.kt        # `message_part` 行 ↔ ChatMessagePart 的唯一互转点（读侧 toPart 的 else 收容未知 type 并只记一行 W；写侧 toPartEntity / persistParts / groupPartsByMessage / joinedText；护栏 = MessagePartTypeCoverageTest）
+├── MessageSummaryOps.kt         # 摘要行增删事务体（insert 三道门卫：挂折叠点之下并把下游整批改挂到自己名下；unfold 先把下游改挂回折叠点再删空摘要行）
 └── di/RepositoryModule.kt       # repositoryModule：绑定 domain 接口→实现 + includes(database/dataStore/network)
 ```
 
@@ -246,10 +248,12 @@ core/model/src/main/java/com/mine/minechat/core/model/   # ★ 领域模型
 ├── Assistant.kt        # 助手人设
 ├── ThemeSettings.kt    # 主题设置模型
 ├── CustomTheme.kt      # 自定义主题（@Serializable）
-└── ColorMode.kt        # 颜色模式枚举
+├── ColorMode.kt        # 颜色模式枚举
+├── log/MineLog.kt      # 进程级日志汇点（预期内失败唯一落点；缺省空实现 ⇒ JVM 单测零副作用，Android 侧由 app 壳装到 android.util.Log）
+└── cache/SynchronizedLruCache.kt  # 有界 LRU 原语（accessOrder 逐出 + 单锁互斥；core/feature 两侧共用的唯一实现）
 ```
 
-> `core:model` 唯一依赖 `kotlinx-serialization-json`，可 JVM 单元测试。
+> `core:model` 唯一依赖 `kotlinx-serialization-json`，可 JVM 单元测试。另含两个**零依赖基础设施**子包（`log/` 日志汇点、`cache/` 有界 LRU 原语）：它是全层可见的零依赖叶子，core 与 feature 两侧共用，不为工具类单开模块。
 
 ### 6.2 `core:designsystem` — 设计系统（Android library · namespace `com.mine.minechat.core.designsystem` · 依赖 `core:model`）
 

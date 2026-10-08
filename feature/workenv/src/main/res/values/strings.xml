@@ -20,6 +20,11 @@
     <string name="workenv_breadcrumb_root">工作区</string>
     <string name="workenv_files_empty">暂无文件，点击右上角 + 导入，或让 AI 通过工具写入</string>
 
+    <!-- 详情页失败提示（一次性 snackbar：读文件 / 列目录 / 删条目） -->
+    <string name="workenv_read_failed">文件读取失败（可能已被删除或超出读取上限）</string>
+    <string name="workenv_list_failed">目录读取失败</string>
+    <string name="workenv_delete_failed">删除失败</string>
+
     <!-- 文件预览 sheet -->
     <string name="workenv_preview_truncated">仅预览开头部分（文件共 %1$s，超出预览上限）</string>
 

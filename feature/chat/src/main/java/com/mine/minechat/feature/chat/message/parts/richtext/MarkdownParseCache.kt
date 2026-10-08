@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.chat.message.parts.richtext
 
+import com.mine.minechat.core.model.cache.SynchronizedLruCache
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 
@@ -20,7 +21,7 @@ internal class MarkdownArtifact(val parsed: Parsed, val document: Document)
  * 流式落定的内容自动入缓存，滚回即命中，bind 只剩 Compose 组装。
  *
  * 边界：LRU 满 [MAX_ENTRIES] 逐出，内存有界（键与消息持有同一 String 实例，无额外内容拷贝）；
- * 冷路径（主线程）与流式路径（Dispatchers.Default）并发读写，synchronized 整体加锁
+ * 冷路径（主线程）与流式路径（Dispatchers.Default）并发读写由 [SynchronizedLruCache] 单锁互斥
  * （同时给 Document 跨线程安全发布）。
  */
 internal object MarkdownParseCache {
@@ -31,20 +32,17 @@ internal object MarkdownParseCache {
     /** 键：内容本体 + latex 开关（同内容两种开关下产物不同，不可共槽）。 */
     private data class Key(val latex: Boolean, val content: String)
 
-    // accessOrder=true：get 也刷新新鲜度，实现真 LRU 逐出
-    private val store = object : LinkedHashMap<Key, MarkdownArtifact>(MAX_ENTRIES + 1, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, MarkdownArtifact>): Boolean = size > MAX_ENTRIES
-    }
+    private val store = SynchronizedLruCache<Key, MarkdownArtifact>(MAX_ENTRIES)
 
-    fun get(content: String, latex: Boolean): MarkdownArtifact? = synchronized(store) { store[Key(latex, content)] }
+    fun get(content: String, latex: Boolean): MarkdownArtifact? = store.get(Key(latex, content))
 
     fun put(content: String, latex: Boolean, artifact: MarkdownArtifact) {
-        synchronized(store) { store[Key(latex, content)] = artifact }
+        store.put(Key(latex, content), artifact)
     }
 
     /** 测试专用：清空（单测互不污染）。 */
     fun clearForTest() {
-        synchronized(store) { store.clear() }
+        store.clear()
     }
 }
 

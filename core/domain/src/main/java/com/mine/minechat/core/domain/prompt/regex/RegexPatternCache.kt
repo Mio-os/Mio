@@ -1,5 +1,7 @@
 package com.mine.minechat.core.domain.prompt.regex
 
+import com.mine.minechat.core.model.cache.SynchronizedLruCache
+
 /**
  * 编译产物（[RegexEngine.parsePattern] 的结果）：正则 + g 旗标 + 命名组近似标志。
  */
@@ -16,22 +18,19 @@ internal class CompiledRegex(val rx: Regex, val global: Boolean, val hasNamed: B
  * 只缓存**编译成功**的产物（失败模式每条都抛一次异常，代价远小于 ICU 编译，且不必为
  * 「编译死」维护负缓存哨兵）；[MAX_ENTRIES] 有界，键为脚本表里的短字符串、值为编译后
  * 正则对象，内存有界。并发：冷路径（主线程）与流式路径（Dispatchers.Default）并发读写，
- * synchronized 整体加锁（同 MarkdownParseCache / HighlightCache 先例）。
+ * 由 [SynchronizedLruCache] 单锁互斥。
  */
 internal object RegexPatternCache {
 
     /** 条目上限：远超单份预设的脚本量（Izumi 级预设 30 条），满逐出最久未用。 */
     private const val MAX_ENTRIES = 256
 
-    // accessOrder=true：get 也刷新新鲜度，实现真 LRU 逐出
-    private val store = object : LinkedHashMap<String, CompiledRegex>(MAX_ENTRIES + 1, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CompiledRegex>): Boolean = size > MAX_ENTRIES
-    }
+    private val store = SynchronizedLruCache<String, CompiledRegex>(MAX_ENTRIES)
 
-    fun get(pattern: String): CompiledRegex? = synchronized(store) { store[pattern] }
+    fun get(pattern: String): CompiledRegex? = store.get(pattern)
 
-    fun put(pattern: String, compiled: CompiledRegex) = synchronized(store) { store[pattern] = compiled }
+    fun put(pattern: String, compiled: CompiledRegex) = store.put(pattern, compiled)
 
     /** 测试专用：清空（单测互不污染）。 */
-    fun clearForTest() = synchronized(store) { store.clear() }
+    fun clearForTest() = store.clear()
 }

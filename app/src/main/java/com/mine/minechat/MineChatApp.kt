@@ -2,6 +2,7 @@ package com.mine.minechat
 
 import android.app.Application
 import android.content.Context
+import android.util.Log
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
@@ -11,6 +12,7 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.svg.SvgDecoder
 import com.mine.minechat.core.domain.repository.AttachmentRepository
 import com.mine.minechat.core.domain.repository.SettingsRepository
+import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.core.repository.di.repositoryModule
 import com.mine.minechat.di.appModule
 import com.mine.minechat.feature.logcat.LogcatRecorder
@@ -38,6 +40,17 @@ class MineChatApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // 日志汇点最先装配：此后全仓 MineLog 的预期内失败都落 android.util.Log。
+        // 位置必须在 startKoin 之前——启动装配自身也属「可能打日志的动作」。
+        // 缺省 sink 是空实现，未装配时日志静默丢弃（JVM 单测零副作用）。
+        MineLog.install { level, tag, message, error ->
+            when (level) {
+                MineLog.Level.W ->
+                    if (error == null) Log.w(tag, message) else Log.w(tag, message, error)
+                MineLog.Level.E ->
+                    if (error == null) Log.e(tag, message) else Log.e(tag, message, error)
+            }
+        }
         // Koin 先起：下面的 Coil 装配要按类型取共享 OkHttp 客户端（取不到就该在启动时炸，而不是首次加载图片时才炸）
         startKoin {
             androidContext(this@MineChatApp)

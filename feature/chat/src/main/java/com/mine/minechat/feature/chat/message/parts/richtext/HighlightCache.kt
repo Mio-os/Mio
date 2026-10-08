@@ -2,9 +2,10 @@ package com.mine.minechat.feature.chat.message.parts.richtext
 
 import androidx.compose.ui.text.AnnotatedString
 import com.mine.minechat.core.designsystem.theme.CodeHighlightColors
+import com.mine.minechat.core.model.cache.SynchronizedLruCache
 
 /**
- * 代码块语法着色结果的组合外缓存（同 [MarkdownParseCache] 的思路与写法）。
+ * 代码块语法着色结果的组合外缓存（缓存原语见 [SynchronizedLruCache]，与 [MarkdownParseCache] 同款）。
  *
  * 背景：LazyColumn 按设计销毁离屏 item 的 composition，而着色结果此前只活在 `remember` 里——
  * 滚回已读消息 = 在 fling 帧内主线程重付「分词 + 建 AnnotatedString」全账单。本缓存把结果提离组合：
@@ -16,7 +17,7 @@ import com.mine.minechat.core.designsystem.theme.CodeHighlightColors
  * 结构化相等天然可做键（色板一变即不命中，自动重算）。
  *
  * 边界：LRU 满 [MAX_ENTRIES] 逐出，内存有界；[AnnotatedString] 不可变，跨线程读安全，
- * 冷路径（主线程）与异步路径并发读写由 `synchronized` 整体加锁。
+ * 冷路径（主线程）与异步路径并发读写由 [SynchronizedLruCache] 单锁互斥。
  */
 internal object HighlightCache {
 
@@ -30,21 +31,17 @@ internal object HighlightCache {
         val colors: CodeHighlightColors,
     )
 
-    // accessOrder=true：get 也刷新新鲜度，实现真 LRU 逐出
-    private val store = object : LinkedHashMap<Key, AnnotatedString>(MAX_ENTRIES + 1, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, AnnotatedString>): Boolean =
-            size > MAX_ENTRIES
-    }
+    private val store = SynchronizedLruCache<Key, AnnotatedString>(MAX_ENTRIES)
 
     fun get(code: String, language: String, colors: CodeHighlightColors): AnnotatedString? =
-        synchronized(store) { store[Key(code, language, colors)] }
+        store.get(Key(code, language, colors))
 
     fun put(code: String, language: String, colors: CodeHighlightColors, value: AnnotatedString) {
-        synchronized(store) { store[Key(code, language, colors)] = value }
+        store.put(Key(code, language, colors), value)
     }
 
     /** 测试专用：清空（单测互不污染）。 */
     fun clearForTest() {
-        synchronized(store) { store.clear() }
+        store.clear()
     }
 }

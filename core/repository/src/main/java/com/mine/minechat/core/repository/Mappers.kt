@@ -16,6 +16,7 @@ import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.core.model.TokenUsage
+import com.mine.minechat.core.model.log.MineLog
 
 /*
  * 实体（data/local/entity）↔ 领域模型（domain/model）映射。
@@ -214,7 +215,7 @@ internal fun SessionEntity.toDomain() = ChatSession(
 
 internal fun MessageEntity.toDomain(parts: List<ChatMessagePart> = emptyList()) = ChatMessage(
     id = id,
-    role = runCatching { ChatRole.valueOf(role) }.getOrDefault(ChatRole.Assistant),
+    role = roleColumnToChatRole(role, id),
     parts = if (parts.isNotEmpty()) parts
     else buildList { if (content.isNotBlank()) add(ChatMessagePart.Text(content)) },
     parentId = parentId,
@@ -231,6 +232,17 @@ internal fun MessageEntity.toDomain(parts: List<ChatMessagePart> = emptyList()) 
         completionTokens = completionTokens ?: 0,
     ),
 )
+
+/**
+ * `message.role` 存列字符串 → [ChatRole]：正常取值就是枚举名。
+ * 不认识的列值（旧版 APK 回读新版数据、或脏数据）回落 [ChatRole.Assistant]，好让整条时间线仍读得出来；
+ * 但**不再静默** —— 记一行 W 才能查「角色看着不对」的来源（对外行为不变：回落目标仍是 Assistant）。
+ */
+private fun roleColumnToChatRole(column: String, messageId: String): ChatRole =
+    runCatching { ChatRole.valueOf(column) }.getOrElse {
+        MineLog.w("ChatRole", "未知 role='$column'（message.id=$messageId）已回落 Assistant，行仍在库")
+        ChatRole.Assistant
+    }
 
 // ---- McpServer ----
 

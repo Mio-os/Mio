@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.WorkEnvFileRepository
 import com.mine.minechat.core.domain.repository.WorkEnvRepository
 import com.mine.minechat.core.model.WorkEnvFileEntry
+import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.feature.workenv.component.WorkEnvImportFile
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -21,6 +22,9 @@ private const val SAVE_DEBOUNCE_MS = 300L
 
 // 导出建议文件名的兜底（名称空白时用）
 private const val EXPORT_FALLBACK_NAME = "workenv"
+
+// 预期内失败日志标签（导出写入第二段）
+private const val TAG = "WorkEnvDetail"
 
 /**
  * 工作环境详情页 ViewModel：目录浏览/预览/导入/导出/改名/删除。
@@ -67,14 +71,19 @@ class WorkEnvDetailViewModel(
         scheduleSave()
     }
 
-    /** 条目点击：目录下钻刷新列表；文件读文本进预览弹层（512K 截断，truncated 由 sheet 提示）。 */
+    /** 条目点击：目录下钻刷新列表；文件读文本进预览弹层（512K 截断，truncated 由 sheet 提示）。
+     *  读取失败（被删/超上限/IO 错）= 一次性提示，不静默无反应。 */
     fun onEntryClick(entry: WorkEnvFileEntry) {
         if (entry.isDirectory) {
             _uiState.update { it.copy(currentPath = entry.relPath) }
             viewModelScope.launch { refreshDir() }
         } else {
             viewModelScope.launch {
-                val text = fileRepo.readText(_uiState.value.envId, entry.relPath) ?: return@launch
+                val text = fileRepo.readText(_uiState.value.envId, entry.relPath)
+                if (text == null) {
+                    _uiState.update { it.copy(errorText = R.string.workenv_read_failed) }
+                    return@launch
+                }
                 _uiState.update {
                     it.copy(preview = WorkEnvPreview(entry.name, text.text, text.truncated, text.totalBytes))
                 }
@@ -95,6 +104,11 @@ class WorkEnvDetailViewModel(
         _uiState.update { it.copy(preview = null, deleteFileTarget = null, showDeleteEnvDialog = false) }
     }
 
+    /** snackbar 已消费 [WorkEnvDetailUiState.errorText]，清空防重放。 */
+    fun onErrorShown() {
+        _uiState.update { it.copy(errorText = null) }
+    }
+
     fun onDeleteFileRequest(entry: WorkEnvFileEntry) {
         _uiState.update { it.copy(deleteFileTarget = entry) }
     }
@@ -103,7 +117,8 @@ class WorkEnvDetailViewModel(
         val target = _uiState.value.deleteFileTarget ?: return
         _uiState.update { it.copy(deleteFileTarget = null) }
         viewModelScope.launch {
-            fileRepo.delete(_uiState.value.envId, target.relPath)
+            val deleted = fileRepo.delete(_uiState.value.envId, target.relPath)
+            if (!deleted) _uiState.update { it.copy(errorText = R.string.workenv_delete_failed) }
             refreshDir()
             refreshStats()
         }
@@ -139,13 +154,20 @@ class WorkEnvDetailViewModel(
         }
     }
 
-    /** 两段式导出第二段：写入 SAF Uri，取走即清（take-and-clear，防重复写）。 */
+    /** 两段式导出第二段：写入 SAF Uri，取走即清（take-and-clear，防重复写）；三处失败各留一行日志。 */
     fun writePendingExport(resolver: ContentResolver, uri: Uri): Boolean {
         val bytes = pendingExportBytes ?: return false
         pendingExportBytes = null
-        return runCatching {
-            resolver.openOutputStream(uri)?.use { it.write(bytes) } != null
-        }.getOrDefault(false)
+        val stream = runCatching { resolver.openOutputStream(uri) }
+            .onFailure { MineLog.w(TAG, "导出写入失败：打开输出流异常，uri=$uri", it) }
+            .getOrNull()
+        if (stream == null) {
+            MineLog.w(TAG, "导出写入失败：openOutputStream 返回 null（无权限/源已失效），uri=$uri")
+            return false
+        }
+        return runCatching { stream.use { it.write(bytes) } }
+            .onFailure { MineLog.w(TAG, "导出写入失败：写字节异常，uri=$uri", it) }
+            .isSuccess
     }
 
     fun onDeleteEnvRequest() {
@@ -183,10 +205,17 @@ class WorkEnvDetailViewModel(
         if (newName != env.name) workEnvRepo.rename(env.id, newName)
     }
 
+    /** 刷新当前目录：失败（工作区不存在/IO 错）落空列表 + 一次性提示，不伪装成「空目录」。 */
     private suspend fun refreshDir() {
         val state = _uiState.value
-        val entries = fileRepo.listDir(state.envId, state.currentPath) ?: emptyList()
-        _uiState.update { it.copy(entries = entries) }
+        val entries = fileRepo.listDir(state.envId, state.currentPath)
+        _uiState.update {
+            if (entries == null) {
+                it.copy(entries = emptyList(), errorText = R.string.workenv_list_failed)
+            } else {
+                it.copy(entries = entries)
+            }
+        }
     }
 
     private suspend fun refreshStats() {
