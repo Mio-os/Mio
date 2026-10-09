@@ -3,6 +3,20 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-26 · 思考容器**收起**反向症状定性（同一处缺陷·#30 补充，未修复）：`if` 是组合闸门、不是可见性
+
+**现象（用户实报）**：处于展开态再点一次收起 → **文字瞬间消失**，随后**空盒缓慢收拢**；期望与展开方向对称：容器先关、文字被容器挡着一寸寸收掉、关完才不渲染。
+
+**定性（回答「是逻辑错还是没达标」）**：**容器逻辑写错了（结构性），不是「没达标」**。我们用 `if (contentVisible && hasContent)` 控制内容**存在与否**，却把**尺寸**交给父级 `animateContentSize`——两条时间线不一致，于是表现不对称：展开方向「容器把文字露出来」只是内容恰好在场时的**裁剪副产品**；收起方向内容在闸门落下的**同一帧**就被移出组合，容器里已无可裁之物 ⇒ 只剩空盒收缩。**我们只有「存在与否」的开关，没有「可见性随容器裁剪」的机制。**
+
+**同源订正**：思考卡与正文气泡是**兄弟容器**（`MessageBubble.kt:113` 注释「不再用大气泡把它们包在一起」）⇒ 思考路径只有**一层**尺寸动画（`ThinkingBlock.kt:87`）+ **一层**裁剪（卡的 `Surface`）；前条「两层 `animateContentSize` 串联」只适用于正文气泡内的 `<details>` 卡（#29 那处）。
+
+**正解依据（反编译 `androidx.compose.animation` 1.13.0-alpha01 实证）**：`expandVertically`/`shrinkVertically` 的 `clip` **默认 true** ⇒ 动画期间 `graphicsLayer.setClip(true)`（`EnterExitTransitionKt.java:925`），内容被裁在动画高度内；`AnimatedVisibility` 具备 `shouldDisposeAfterExit`（`AnimatedVisibilityKt.java:1046-1055`）⇒ **exit 完成后才销毁内容**。两者合起来 = 内容生命周期与尺寸动画同一条时间线，正是「容器先关、文字被挡住、关完才不渲染」。
+
+**修法（待点单）**：甲 `AnimatedVisibility(enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut())` 收口 `ThinkingStepRow.kt:80`（思考/工具步骤共用），并去掉 `ThinkingBlock.kt:87` 的 `animateContentSize`（容器折叠控制若要同样顺滑，另给「隐藏步骤」一段自己的 AV）；乙 只改步骤正文、保留卡的 `animateContentSize`（最小改动，两层高度动画有轻度叠加，需实测观感）。
+
+**文档同任务**：`design/docs/待办清单.md`（**#30** 补反方向机制 + 订正）；本条。
+
 ## 2026-10-26 · 冷启动首次展开思考容器「卡片先伸展、文字后到」**分析**（未修复，待点单）：归因纠正 + 三层机制实证
 
 **现象（用户实报）**：冷启动后首次进入会话 → 点折叠的思考容器 → 容器立即伸展，思考正文像「还在异步找」，伸展将结束时文字才「啪」一下出现；之后再展开不明显。
