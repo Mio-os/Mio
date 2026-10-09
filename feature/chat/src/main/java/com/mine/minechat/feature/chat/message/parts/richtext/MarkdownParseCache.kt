@@ -5,10 +5,15 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 
 /**
- * 单条消息的完整渲染前置产物：markdown 解析结果（html + 公式表）+ jsoup DOM。
+ * 单条消息的完整渲染前置产物：markdown 解析结果（html + 公式表）+ jsoup DOM（已过 [HtmlDisplaySanitizer]
+ * 清洗；守恒失配时 document 已是纯文本文档）+ 清洗报告（CSS 提取量 / 可见文本计数 / 异常记录）。
  * DOM 下游全程只读（渲染管线只做 tagName/attr/childNodes/text 读取），可安全跨 composition 共享。
  */
-internal class MarkdownArtifact(val parsed: Parsed, val document: Document)
+internal class MarkdownArtifact(
+    val parsed: Parsed,
+    val document: Document,
+    val display: SanitizedDisplay,
+)
 
 /**
  * Markdown 解析产物的组合外缓存（滚动卡顿治理第 1 层，2026-09-19）。
@@ -47,12 +52,35 @@ internal object MarkdownParseCache {
 }
 
 /**
- * 带缓存解析（完整产物）：命中直返、未命中「markdown 解析 + jsoup 解析」后写回——
+ * 带缓存解析（完整产物）：命中直返、未命中「markdown 解析 + jsoup 解析 + 显示端清洗」后写回——
  * [MarkdownText] 冷组合与流式异步两条通道的统一入口。jsoup 失败退空文档（同历史行为，绝不抛）。
+ *
+ * 清洗步 [HtmlDisplaySanitizer] 是台账 #33 问题二的修复：ST 的 `DOMPurify.sanitize` 等价物
+ * （剥壳留文本 / style 提 CSS / script 剔内容）+ head 前移 + 文本守恒兜底。
  */
 internal fun parseToArtifactCached(content: String, latex: Boolean): MarkdownArtifact =
-    MarkdownParseCache.get(content, latex) ?: run {
+    MarkdownParseCache.get(content, latex)
+        ?: run {
         val parsed = parseMarkdown(content, latex = latex)
-        val document = runCatching { Jsoup.parse(parsed.html) }.getOrElse { Jsoup.parse("") }
-        MarkdownArtifact(parsed, document).also { MarkdownParseCache.put(content, latex, it) }
+        // ST 同序：**先**在字符串阶段摘掉 style/script（encodeStyleTags 位），再进解析器
+        val stage = HtmlStyleExtractor.extract(parsed.html)
+        val parsedDoc = runCatching { Jsoup.parse(stage.html) }
+        val rawDoc = parsedDoc.getOrElse { Jsoup.parse("") }
+        val display = HtmlDisplaySanitizer.sanitize(rawDoc, content, stage)
+        val document = if (display.fallback) plainTextDocument(content) else rawDoc
+        MarkdownArtifact(parsed, document, display).also { MarkdownParseCache.put(content, latex, it) }
     }
+
+/**
+ * 守恒失配兜底文档：纯文本渲染（剥标签、剔除**已闭合**的 style/script 区、**丢掉空壳行**、换行 → `<br>`）。
+ * 触发条件见 [HtmlDisplaySanitizer]（应可见 − 可视 > 300 字且可视不足三分之一）。
+ */
+private fun plainTextDocument(content: String): Document {
+    val document = Jsoup.parse("")
+    val paragraph = document.body().appendElement("p")
+    HtmlDisplaySanitizer.plainText(content).split('\n').forEachIndexed { index, line ->
+        if (index > 0) paragraph.appendElement("br")
+        if (line.isNotEmpty()) paragraph.appendText(line)
+    }
+    return document
+}

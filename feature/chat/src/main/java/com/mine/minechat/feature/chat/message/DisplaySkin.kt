@@ -40,9 +40,14 @@ private const val SETTLE_MS = 50L
  *  - **两档去抖**：流式期尾部 part 每 delta 变键 → 至多每 [PERIOD_MS] 刷一版 + 稳定后终版一次，
  *    避免「每帧一次全量现算」（取消只在挂起点生效，正则本身跑起来不可中断）。
  *
- * **不回落原文的流式续接**：键变时若上一版已上屏结果与新初值 [sameSkinnedShape]（同长度 + 前段同实例
- * + 尾 part 同类型），则继续显示上一版皮肤而非原文——流式尾泡视觉只落后一次去抖，不闪回素文本；
- * 版本切换/换会话/结构变化时前段实例不同 ⇒ 宁可回落原文，**绝不错版**。
+ * **不回落原文的流式续接**：判据的**两端都是原文**——「上一版上屏时的**输入原文**」是否本帧原文的纯前缀
+ * （[sameSkinnedShape]），成立则继续显示上一版**皮肤**（流式尾泡视觉只落后一次去抖，不闪回素文本）。
+ * 关键是**皮肤输出不参与判据**：它只是 f(原文) 的输出，量级可与原文差十几~几十倍，拿它比原文必然判 false
+ * ⇒ 每个 delta 都回落素文本、屏上内容在 skin/raw 之间来回跳；气泡的 `animateContentSize` 再滞后一步，
+ * 屏上就出现「高度是内容 5~6 倍、里面没有字」的空气泡（2026-10-09 台账 #33 实机实证：容器高/内容自然高
+ * 比值最高 6.47、共 158 个时刻，与录屏无文字帧同一段窗口）。
+ * 版本切换/换会话/内容被改写（非纯追加）一律判不兼容 → 回落原文，**绝不错版**；[LastShown] 按「皮肤世代」
+ * （role/scripts/depth/evaluator）remember ⇒ 规则或求值器一变即失效，首帧回落原文重算。
  *
  * 空脚本表 → 原列表实例直返（未绑预设/无显示脚本 = 零成本，同旧形态早退）。
  */
@@ -55,16 +60,17 @@ internal fun rememberDisplaySkinnedParts(
     macroEvaluator: DisplayMacroEvaluator?,
 ): List<ChatMessagePart> {
     if (scripts.isEmpty()) return parts
-    val lastShown = remember { LastShown() }
+    // 皮肤世代内存活：规则/深度/角色/求值器一变即重建 ⇒ 续接判据自动失效，首帧回落原文重算
+    val lastShown = remember(role, scripts, depth, macroEvaluator) { LastShown() }
     var shown by remember(parts, role, scripts, depth, macroEvaluator) {
         val cached = skinnedPartsIfCached(role, parts, depth, scripts, macroEvaluator)
         val keep = lastShown.parts
-        val initial = if (cached.missing > 0 && keep != null && sameSkinnedShape(keep, cached.parts)) {
-            keep
-        } else {
-            cached.parts
-        }
+        val keepRaw = lastShown.raw
+        // 判据两端同为**原文**：上一版上屏时的输入原文 是否 本帧原文的纯前缀
+        val same = cached.missing > 0 && keep != null && keepRaw != null && sameSkinnedShape(keepRaw, parts)
+        val initial = if (same) keep!! else cached.parts
         lastShown.parts = initial
+        lastShown.raw = if (same) keepRaw!! else parts
         mutableStateOf(initial)
     }
     // 现算节流计时器：无键 remember（跨内容变更存活；离开组合自然重置，0 = 首见即算）
@@ -74,6 +80,7 @@ internal fun rememberDisplaySkinnedParts(
         if (cached.missing == 0) {
             shown = cached.parts
             lastShown.parts = cached.parts
+            lastShown.raw = parts
             return@LaunchedEffect
         }
         val sinceComputeMs = (System.nanoTime() - lastComputeAt.longValue) / 1_000_000
@@ -85,13 +92,16 @@ internal fun rememberDisplaySkinnedParts(
         lastComputeAt.value = System.nanoTime()
         shown = built
         lastShown.parts = built
+        lastShown.raw = parts
     }
     return shown
 }
 
-/** 跨键存活的「已上屏值」holder：非 Compose 态（不需要触发重组，只作下一键初值参考）。 */
+/** 世代内存活的「已上屏值」holder：非 Compose 态（不触发重组，只作下一键初值参考）。
+ * [parts] = 上屏结果（可能是皮肤），[raw] = 产出它的**输入原文**；**判据只认 [raw]**（同源才可比）。 */
 private class LastShown {
     var parts: List<ChatMessagePart>? = null
+    var raw: List<ChatMessagePart>? = null
 }
 
 /**

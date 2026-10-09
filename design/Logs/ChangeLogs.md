@@ -3,6 +3,27 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-09 · 修复：显示端 HTML 语义缺失 ⇒ 正文被吞 / 空白柱（台账 #33 问题二）+ 换肤空气泡续接与思考卡预览两处收口
+
+**缘起**：用户实报「换肤后那条消息只剩 `Pass``` ` 和一个折叠栏、屏上大片空白」。真机 + 离线对拍定位到**两个真 bug + 一处语义缺失**，均已修。
+
+**根因（逐条实测，非推断）**：
+1. **摘 CSS 的时机错了**：HTML5 解析器把 `<style>` 内容当 RAWTEXT，两侧不配平或被生成器重排时会把**后续正文整段吞成 DataNode**，而本端渲染只迭代 TextNode/元素 ⇒ 正文消失。实机实证：换肤产物 77824 字里 **78015 字被判成 CSS、正文只剩 17 字**。ST 的顺序恰好相反——**先在消息字符串上正则把 `<style>` 编成实体**（`chats.js:536 encodeStyleTags`）→ 转 HTML → DOMPurify → 再解码（`:551`）。
+2. **兜底铺出空白柱**：守恒兜底把整份 HTML 按行 `<br>` 铺开 ⇒ 400 行空壳 = **18924px** 空白柱（列表遥测 `vis=[0:246@0 1:18924@282]`，而视口仅 2054px ⇒ 用户看到的就是它）。
+3. **`<br>` 白名单把 `body` 当未知标签** ⇒ 块与块之间的换行全变 `<br>`，凭空造空行。
+
+**改动（`feature:chat`）**：
+- 新增 `HtmlStyleExtractor.kt`（**ST 同序**）：字符串阶段摘 `<style>`/`<script>`——闭合 `style` 提 CSS 并摘除、闭合 `script` 连内容剔（DOMPurify 行为）、**未闭合只摘标签、内容留作正文**（比 DOMPurify 更保守，守「绝不丢正文」底线）。
+- 新增 `HtmlDisplaySanitizer.kt`（DOMPurify KEEP_CONTENT 等价）：`html/head/title/meta/link/svg/select/form/…` 剥壳留文本、`document.head()` 子节点前移进 body、未知自定义标签内换行→`<br>`（`chats.js:1943-1972`）、**空白按 `white-space: normal` 归一**（块级上下文的纯空白节点剔除，`pre/code/textarea` 原样保留）、**文本守恒兜底**（应可见 − 可视 > 300 字且可视不足三分之一 ⇒ 整条换纯文本文档并记 `conserve-fallback`）。
+- `MarkdownParseCache.parseToArtifactCached` 接线（extract → jsoup → sanitize；守恒失配换纯文本文档）；兜底 `plainText` **丢掉空壳行**。
+- 同轮一并收口：`DisplaySkin` 流式续接判据**两端都用原文**（`sameSkinnedShape`，治换肤空气泡）、`ReasoningStep` 预览态限高不在收起动画首帧解除（治思考卡「先全量展开再收缩」）。
+
+**验证**：新增 `DisplaySanitizeTest`（16 例：九类形态 + 6 万字巨型 `<style>` 后正文必须可见 + 不配平吞正文必须保住 + 空白不得铺成空行 + 兜底不留空壳行）；`:feature:chat:testDebugUnitTest` 全绿、`lineGate` 绿。真机实证（RMX3823）：那条消息 `sanitize expected=2530 visible=76335 fallback=false`，正文（2389 汉字）全在、**零丢失**；问题二修前屏上只有 97 字。
+
+**遗留（用户 2026-10-09 裁定）**：换肤后的 HTML 以**代码块**呈现 = **ST 同款预期形态**（ST 源码无任何「去围栏渲染」逻辑；要渲染成交互组件得靠酒馆助手类扩展）⇒ **非缺口**；「消息内 HTML 交互组件渲染」待 #31/#29 两项测完再单独立项（不属四件套范围）。#33 主线「未闭合标签原文上屏 → 闭合瞬间结构替换」仍未修。
+
+**文档同任务**：`docs/待办清单.md`（#33 补问题二 + 结掉「```html 围栏待确认」）；`design/claude/st-boundary.md`（+围栏 HTML 与 HTML 组件裁定行）；`design/filetree/FILETREE.md`（+2 主文件 +1 测试 +3 探针）；本条。
+
 ## 2026-10-09 · 分析（**未改任何源码**）：流式期未闭合标签 → 原文上屏 → 闭合瞬间结构替换（台账 #33 立档）
 
 **缘起**：用户转来第三方（GLM）对本现象的归因，问是否成立。核实结论 = **主线对、机制错层**。

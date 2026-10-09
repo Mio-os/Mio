@@ -15,7 +15,11 @@ import org.junit.jupiter.api.Test
 class MarkdownParseCacheTest {
 
     private fun artifact(html: String, formulas: List<String> = emptyList()) =
-        MarkdownArtifact(Parsed(html, formulas), Jsoup.parse(html))
+        MarkdownArtifact(
+            Parsed(html, formulas),
+            Jsoup.parse(html),
+            SanitizedDisplay(emptyList(), expectedText = 0, visibleText = 0, anomalies = emptyList(), fallback = false),
+        )
 
     @BeforeEach
     fun setUp() {

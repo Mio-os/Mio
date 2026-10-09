@@ -2,6 +2,7 @@ package com.mine.minechat.feature.chat.message.parts
 
 import android.util.Log
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -112,11 +113,17 @@ fun ReasoningStep(part: ChatMessagePart.Thinking) {
         },
         contentVisible = contentVisible,
         content = {
-            ReasoningContent(
-                content = part.content,
-                isPreview = state == ReasoningCardState.Preview,
-                scrollState = scrollState,
-            )
+            Box(modifier = Modifier) {
+                ReasoningContent(
+                    content = part.content,
+                    // 限高/尾渐变/贴底只在「**没有**手动展开」时生效（= 预览态语义）。收起动画期间必须继续限高：
+                    // 若绑成 `state == Preview`，则 Preview→Collapsed 的**同一帧**就解除了 heightIn(max=100.dp)，
+                    // exit 动画改从**全量正文**的高度起跑 ⇒ 屏上「先全量展开、再收缩」（2026-10-09 实测）。
+                    // 全量只属于手动 Expanded：手动展开后的收缩自然从全量高度整体缩掉（两向对称，同 ThinkingStepRow 甲案）。
+                    isPreview = state != ReasoningCardState.Expanded,
+                    scrollState = scrollState,
+                )
+            }
         },
     )
 }
