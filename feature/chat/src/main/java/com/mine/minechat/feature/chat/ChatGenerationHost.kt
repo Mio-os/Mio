@@ -106,11 +106,11 @@ internal class ChatGenerationHost(
         selection,
         sessionRepo,
         messageRepo,
-        assistantRepo,
-        modelRepo,
         greetings,
         savedScrolls,
     )
+
+    private val headerWatcher = ChatHeaderWatcher(_uiState, selection, sessionRepo, assistantRepo, modelRepo)
 
     private val writer = ChatTimelineWriter(
         messageRepo = messageRepo,
@@ -230,19 +230,10 @@ internal class ChatGenerationHost(
         scope.launch {
             selection.selectedSessionId.collect { sid -> sessions.switchSession(sid) }
         }
-        // 切会话 / 模型 / 助手 → 刷新顶部标题栏（不重载消息）+ 重建新聊天态虚拟开场白（非强制刷新：与
-        // switchSession(null) 收尾的强制重建经代际令牌去重让位，同一份宏解析只跑一遍，见 ChatGreetingSeeder）
-        scope.launch {
-            combine(
-                selection.selectedSessionId,
-                selection.currentModelId,
-                selection.currentAssistantId,
-            ) { sid, modelId, assistantId -> Triple(sid, modelId, assistantId) }
-                .collect { (sid, modelId, assistantId) ->
-                    sessions.updateHeader(sid, modelId, assistantId)
-                    greetings.refreshForNewChat()
-                }
-        }
+        // 切会话 / 会话行本身变化（重命名等）/ 模型 / 助手 → 刷新顶部标题栏（[ChatHeaderWatcher]，
+        // 不重载消息）；同一触发源顺带重建新聊天态虚拟开场白（非强制刷新：与 switchSession(null)
+        // 收尾的强制重建经代际令牌去重让位，同一份宏解析只跑一遍，见 ChatGreetingSeeder）。
+        scope.launch { headerWatcher.watch(greetings::refreshForNewChat) }
     }
 
     fun onDraftChange(value: String) {

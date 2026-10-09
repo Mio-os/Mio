@@ -14,6 +14,9 @@ interface SessionDao {
     @Query("SELECT * FROM session WHERE id = :id")
     suspend fun getById(id: String): SessionEntity?
 
+    @Query("SELECT * FROM session WHERE id = :id")
+    fun observeById(id: String): Flow<SessionEntity?>
+
     @Upsert
     suspend fun upsert(session: SessionEntity)
 

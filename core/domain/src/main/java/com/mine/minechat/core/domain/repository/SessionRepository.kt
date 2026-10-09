@@ -12,6 +12,9 @@ interface SessionRepository {
 
     suspend fun getById(id: String): ChatSession?
 
+    /** 订阅单个会话行（重命名 / 置顶等行内变化随库热更新；会话不存在或被删 = null） */
+    fun observeById(id: String): Flow<ChatSession?>
+
     /** 新增或更新（按 id 覆盖；新建时保留传入的 assistantId/modelId） */
     suspend fun upsert(session: ChatSession)
 

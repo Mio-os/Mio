@@ -2,9 +2,7 @@ package com.mine.minechat.feature.chat
 
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.chat.ChainPager
-import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
-import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatMessage
@@ -18,7 +16,9 @@ import kotlinx.coroutines.flow.update
 
 /**
  * 会话/消息列表状态管理（自 ChatViewModel 拆出的协作类，语义与原实现逐行一致）：
- * 切会话壳切换与缓存、时间线重载、顶部标题栏刷新、会话确保、用户消息落库（含开场白播种衔接）、自增 id 生成。
+ * 切会话壳切换与缓存、时间线重载、会话确保、用户消息落库（含开场白播种衔接）、自增 id 生成。
+ * （顶部标题栏刷新已拆 [ChatHeaderWatcher]——本文件与宿主同贴 300 行硬门，且标题订阅需要
+ * 「当前会话行」Flow，独立成类比塞在任一现成类里都小。）
  * 持有与宿主同一份 [_uiState]（**基底**：DB/缓存快照 + 草稿/附件/顶栏/sessionId）。
  *
  * ⚠ **本类不碰在飞生成态**（2026-09-25 进程级宿主整改）：流式气泡与 `generating` 标志位由宿主从
@@ -39,8 +39,6 @@ internal class ChatSessionManager(
     private val selection: ChatSelection,
     private val sessionRepo: SessionRepository,
     private val messageRepo: MessageRepository,
-    private val assistantRepo: AssistantRepository,
-    private val modelRepo: ModelRepository,
     private val greetings: ChatGreetingSeeder,
     private val savedScrolls: SavedScrollRegistry,
 ) {
@@ -198,20 +196,6 @@ internal class ChatSessionManager(
         val cache = cacheBySession[sessionId]
         if (cache != null && !cache.paged) return snapshot
         return messageRepo.getTimeline(sessionId).messages
-    }
-
-    /** 刷新顶部标题栏：第一行为会话标题（空白回退「新聊天」），第二行为「助手名 / 模型名 (提供商)」（无模型时隐藏）。 */
-    suspend fun updateHeader(sid: String?, modelId: String, assistantId: String) {
-        val title = sid?.let { sessionRepo.getById(it)?.title }.orEmpty()
-        val assistantName = assistantRepo.getById(assistantId)?.name.orEmpty()
-        val model = modelId.takeIf { it.isNotBlank() }?.let { modelRepo.getById(it) }
-        val subtitle = model?.let { m ->
-            buildString {
-                if (assistantName.isNotBlank()) append(assistantName).append(" / ")
-                append(m.name).append(" (").append(m.providerName).append(")")
-            }
-        }
-        _uiState.update { it.copy(sessionTitle = title, headerSubtitle = subtitle) }
     }
 
     /** 确保当前有会话；无则按助手默认模型新建（不在这里选中，选中时机在消息落库后）。标题留空，顶部栏回退显示「新聊天」。 */

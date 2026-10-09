@@ -18,6 +18,9 @@ class SessionRepositoryImpl(
     override suspend fun getById(id: String): ChatSession? =
         sessionDao.getById(id)?.toDomain()
 
+    override fun observeById(id: String): Flow<ChatSession?> =
+        sessionDao.observeById(id).map { it?.toDomain() }
+
     override suspend fun upsert(session: ChatSession) {
         // 更新时保留创建时间，只刷新更新时间
         val existing = sessionDao.getById(session.id)

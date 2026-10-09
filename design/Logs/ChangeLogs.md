@@ -3,6 +3,20 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-26 · 本会话重命名顶栏不热更新根治：标题源改订阅「当前会话行」Flow（observeById 全链新增）
+
+**问题（用户实报）**：侧边栏重命名**当前正在进入**的会话，主聊天页顶部仍显示旧名；改的是别的会话则再次进入时就新了。
+
+**根因**：顶栏标题 = `ChatUiState.sessionTitle` 普通字符串快照，唯一写点 `updateHeader` 只由「selectedSessionId × currentModelId × currentAssistantId」三流 combine 触发；**重命名只改会话行、不碰这三个流** ⇒ 本会话改名时标题永不重读。侧边栏列表走 Room Flow（`observeByAssistant`）天然热更新，改别的会话再进入 = `selectedSessionId` 变化触发重读 ⇒ 「看着像能更新」。
+
+**改了什么**：`SessionDao`/`SessionRepository`/`SessionRepositoryImpl` 全链新增 `observeById(id)`（订阅单个会话行，Room 失效自动重发）；新拆 `feature/chat/ChatHeaderWatcher.kt`（顶栏订阅 + 刷新，宿主 init 挂 `watch(onChange)`，onChange 挂新聊天态开场白重建）——combine 的第一路从 `selectedSessionId` 本身换成 `selectedSessionId.flatMapLatest { observeById(it) }`，标题由流携来**不再二次读库**；`ChatSessionManager.updateHeader` 随之删除（连带摘掉它独占的 assistantRepo/modelRepo 两参）。拆类硬因：宿主与 ChatSessionManager 当时都贴 300 行硬门（改完 309 → 拆出后双双回落门内）。
+
+**影响逻辑**：本会话/他会话重命名（及将来任何会话行内变化，如置顶）顶栏即时刷新；切会话/切模型/切助手行为不变（同样一次 Room 读的延迟档位）。新聊天态（sid=null）走 `flowOf(null)` 标题回空、行为同旧。重命名会顺带触发一次 `refreshForNewChat` 非强制刷新——代际令牌去重，冗余调用为 no-op（已在 watcher KDoc 明写）。
+
+**验证**：`:feature:chat / :core:repository / :core:database compileDebugKotlin + :core:domain compileKotlin` 全绿；`gradlew lineGate` 硬门通过。真机观感验收归用户：进某会话 → 侧栏改它的名 → 顶栏应当场变。
+
+**文档同任务**：`FILETREE.md`（feature/chat +`ChatHeaderWatcher.kt` 节点）；本条。docs/ 无顶栏成品文档（grep 无命中），无需修订。
+
 ## 2026-10-09 · 头像共享元素「第二层」根治：固定解码尺寸两端同键 + 进程内同步位图缓存（EntityImage 统一底座，甲+丙）
 
 **问题（用户追问「第二次该怎么解决？」）**：上一批修掉首帧兜底字母「M」后，第二条独立症状仍在——飞行体先是**空底圆**、随后真图出现，且转场开头有一下卡顿。
