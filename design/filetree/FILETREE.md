@@ -551,6 +551,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── FontSettings.kt    · 字体设置模型（fontGroupId 选中 id + customFontGroups 自定义字体组列表，供 chat 正文渲染解析 FontFamily）
 │   │       ├── ChatMessage.kt      · 聊天消息（ChatRole + List<ChatMessagePart> + 树字段 parent/swipe/version）；⚠ ChatRole 枚举名是落库契约（message.role 列存 .name），改名须配存量行改写（预览期可直接清库），ChatRoleContractTest 钉死
 │   │       ├── ChatMessagePart.kt  · 消息内容块 sealed（Thinking/Text/Tool/Image/Document/Summary）；思考块唯一来源 = 上游原生思考字段（ChatStreamEvent.ThinkingDelta），正文即正文不做推断性改写；Summary = 真树一等节点：所在消息 role 恒 Assistant 且唯一 part，树上插在折叠段末条之后并把后续重挂到自己名下，「折叠」只体现在读取窗口 ChainWindow；⚠ modelId 不在 part、落 message.model_id
+│   │       ├── MessageVariable.kt   · MVU 变量快照领域模型（statData 原样 JSON〔每个值 = [值, 条件] 二元组，不拆行不拆列〕+ displayData/rawUpdate/initializedLorebooks + status VariableUpdateStatus + isSnapshot/engineVersion；hasData = 「statData 非空」同一判据；时间戳属存储侧不在本模型）
+│   │       ├── VariableUpdateStatus.kt · 变量更新结局六值枚举（Initialized 初始化一次性写入 / Ok 解析成功且零拒绝 / Partial 有成功也有拒绝〔逐条原因见 Result.rejections〕/ NoCommands〔正常态：该楼沿用最近祖先快照〕/ ParseError〔事故：一条都没成 / 快照损坏 / 块里无有效命令〕/ Cleared 被清理掏空）——落库 update_status 字面量 = 枚举名，由 VariableUpdateStatusContractTest 焊死，改名须配存量行改写
 │   │       ├── ModelInfo.kt        · 模型信息（id=UUID 主键 / wireId=请求用模型名 / providerId=身份 FK / providerName=仅展示 + 名称/类型/输入·输出模态/能力 + ModelType·Modality·ModelAbility 枚举 + contextTokens 模型级上下文窗口（纯数字，0=未配置；★ 唯一消费方 = 压缩分母 `TaskModelResolver.chatWindowTokens`——触发线 = 窗口 × X%、保留预算 = 窗口 × Y%，0 ⇒ 压缩整体不可用）+ `chatSelectable()` 列表扩展 = 聊天侧三弹层可选清单统一判据（只留 CHAT；名字解析必须仍用全量））
 │   │       ├── Provider.kt         · 提供商（名称/API 格式/BaseUrl·Path 按格式各一份/ApiKey 共用/启用 + ProviderType 枚举含各类型默认地址/路径）
 │   │       ├── Assistant.kt        · 助手模型（名称/头像/系统提示词/绑定模型/背景/流式/温度/Top-p/ThinkingConfig/ST 绑定列 + knowledgeBaseId 知识库软引用 + workenvId 工作环境软引用（''=未绑定，删工作区不回清、工具查不到报可读错误） + 压缩四项 compressModelId / compressTriggerPercent / compressKeepPercent / compressTargetTokens）；⚠ compressModelId ''=未配置⇒压缩不可用、取值经 TaskModelResolver 勿直读；compressTriggerPercent 0=关闭自动；保留段**不再是配置项**，按 token 累加算（compressKeepCount 与「保留 N 条」均不存在）；compressTargetTokens 生效值只由 CompressionPlanner.effectiveTargetTokens 一处解析；压缩取值域常量十一条落本文件（触发/保留各自 MIN·MAX·STEP + OFF + 两个默认档 + 摘要目标 MIN·MAX·DEFAULT）
@@ -591,6 +593,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── AssistantRepository.kt · 助手接口：assistants Flow + upsert/delete
 │   │   │   │   ├── SessionRepository.kt · 会话接口：observeByAssistant/upsert/delete(单个·批量)/setPinned(单个·批量)/rename/touch
 │   │   │   │   ├── MessageRepository.kt · 消息树接口：getTimeline（单事务读时间线+版本图）/hasAnyMessage/appendUser/seedGreeting/appendAssistant/regenerate/versionsOf/selectVersion/delete/insertSummary（插摘要行 + foldedToId 孩子改挂摘要名下；四条门卫任一不满足即抛）/unfoldSummary（逆操作；⚠ 绝不复用 delete——CASCADE 会删折叠点后整段下游）
+│   │   │   │   ├── MessageVariableRepository.kt · MVU 变量快照仓库接口（第 17 个）：ofMessage 精确取自身·无祖先回退 / nearestWithData 沿 parent_id 向上找最近有效快照 = 继承语义唯一入口 / bySession / upsert；粒度 = 一条消息一份（每版本独立行 ⇒ 无 swipe 维度）；只读写快照、解析在 core/domain/variable/
 │   │   │   │   ├── ChatStreamRepository.kt · 流式补全接口：stream(request) → Flow<ChatStreamEvent>
 │   │   │   │   ├── RemoteModelRepository.kt · 远端模型目录接口：listModels(provider, forceRefresh=false) → List<ModelInfo>；契约含进程内结果缓存——默认走缓存、forceRefresh 跳过并覆盖（UI 刷新按钮专用）、缓存键含格式/地址/密钥指纹 ⇒ 改配置即 miss、失败不回退过期值、返回值视为只读
 │   │   │   │   ├── StorageStatsRepository.kt · 数据详情占用接口：computeStats() → StorageStats（进入页面时一次性计算）
@@ -631,6 +634,24 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── chat/               · 会话历史读取窗口（包 com.mine.minechat.core.domain.chat；锚 id 原语，压缩与分页共用）
 │   │   │   │   ├── ChainPager.kt  · 消息时间线页界策略（object 纯函数；切片原语见 ChainWindow）：PAGE_SIZE=50 与 PAGE_CHAR_BUDGET=100k 先到者；单条超预算 ⇒ 独占一页（永不劈消息）；tailAnchor（整链一页装得下 ⇒ null = 全量驻留）/olderAnchor/startOf/normalizedAnchor（⚠ 陈锚归一化后必须回存）；⚠ 不做驱逐（链尾驱逐会静默改展示深度/{{lastMessage}} 宏/钉底语义）；详见 design/功能/消息分页/方案.md
 │   │   │   │   └── ChainWindow.kt  · 选中链「锚 id 读窗口」唯一权威（object 纯函数）：foldStartIndex（最近摘要行下标；无摘要 = 0 = 全量；⚠ 取最新而非最早——压缩可嵌套）/window（越界 → 空表不夹取）/readFrom（含锚向后取；★ 锚不在链中返回空、绝不回落链头）/promptWindow（foldStartIndex 起的子表；无摘要 = 同实例零拷贝；ChatPromptAssembler 消费）；锚 id 而非 OFFSET——插删行会偏移错位；prompt 拼装与分页共用此界
+│   │   │   ├── variable/           · MVU 变量解析与执行引擎（纯函数·无 IO：标记块扫描与等长遮蔽 → 括号计数状态机提命令 → 值求值级联 → 命令执行〔set/add + insert/delete 集合两族 + JSONPatch 方言〕；包 com.mine.minechat.core.domain.variable）
+│   │   │   │   ├── VariableCommand.kt · 一条变量更新命令（type/fullMatch/args/reason）+ VariableCommandType 八字面量枚举（set/insert/assign/remove/unset/delete/add/move；move 只由 JSONPatch 方言产生）；args = 未求值原始参数串，求值在执行层
+│   │   │   │   ├── CommandExtractor.kt · 命令提取器（MVU `extractCommands` 扫描半边）：正则只定位命令起点、结束位置一律靠括号计数状态机（防值里出现 `);` 提前结束）；扫描面 = 遮蔽后的 visible、配对与注释读原文；闭括号后必须紧跟 `;` 且逐命令校验参数个数
+│   │   │   │   ├── VariableMarkup.kt · 标记块扫描 + 等长遮蔽：认补丁块 `<JSONPatch>`（额外遮蔽）与更新块 `<UpdateVariable>/<VariableUpdate>/<Update>`，思考区（think/thinking/reasoning/analysis/analyze）恒遮蔽；产出 visible 扫描面 + 更新块 + 已闭合补丁块 + rawUpdate 原文拼接
+│   │   │   │   ├── PathFix.kt · 路径规范化（MVU `pathFix` 两趟）：方括号内按「有无引号」区分数字下标与字符串键 + 点分段里整体引号包裹的字段改写（简单标识符去引号保留点、含空白或 `.`/`[`/`]` 改写为 `["..."]`）
+│   │   │   │   ├── LodashPath.kt · lodash 风格路径 → 段列表（`stringToPath` 语义：`[...]` 内去引号去转义后作字符串键、`[` 不成对时当普通字符绝不抛、`.` 分点、空段忽略）；本端无 lodash，故这段必自补
+│   │   │   │   ├── JsonPath.kt · 变量文档 JSON 路径原语（写时复制 ⇒ 无别名污染、纯函数）：get/contains 任一段不存在即 null/false + putStrict（路径必须已存在）/ putCreating（缺失段自动造，下一段是数字则造数组）/ unset；数组下标只认「能解析成整数且在界内」，其余判不存在
+│   │   │   │   ├── LenientJson.kt · 宽松 JSON 解析（JSON5 常用子集，ValueEvaluator 第 3 级）：单/双引号串、无引号键、尾逗号、`+` 前缀数字、`//` 与 `/* */` 注释；不支持 Infinity/NaN/0x/多行续行；解析失败一律 null 绝不抛
+│   │   │   │   ├── Arithmetic.kt · 四则运算求值器（ValueEvaluator 第 4 级）：递归下降 `+ -` → `* / %` → 右结合 `^` → 一元 → 数字/括号，整串匹配才算数；12 位有效数字收敛对齐 `parseFloat(toPrecision(12))`；超出四则的表达式一律拒绝（绝不顺级联退化成字符串）
+│   │   │   │   ├── ValueEvaluator.kt · 命令值求值（MVU `parseCommandValue` 有意收窄版）七级级联：字面量 → kotlinx 严格 JSON → LenientJson → 单引号标量 → Arithmetic 四则 → 字符串兜底；★ 第 5 级超四则 ⇒ Result.Unsupported 拒绝并给可读原因（不静默变字符串）
+│   │   │   │   ├── VariableEngine.kt · 变量更新引擎（模块对外的唯一入口 object，其余解析层 internal）：标记块扫描 → 补丁/脚本两路命令按原文偏移归并（`sourceIndex`——`set` 与 `add` 对同一路径的先后会改变结果）→ 逐条执行（失败跳过继续）→ 折算状态 + 序列化新快照；`Result` = statData〔null = 不写新行〕/ status / rejections / rawUpdate；纯函数零 IO，宏替换与基准快照由调用方在进本类前备好
+│   │   │   │   ├── CommandExecutor.kt · 命令执行器（MVU `updateVariables` 主循环）：主循环 + `_.set`/`_.add`。三条骨架口径 = 失败跳过继续而非整批回滚（`outError` + `continue`）/ 别名在执行前折叠（`remove`·`unset`→`delete`、`assign`→`insert`，真实行为只有 4 种）/ 路径预处理只作用于第 0 参（带 JSONPatch REASON 标记的命令跳过 pathFix）；有意差异 = 数值强转失败与日期增量一律拒绝
+│   │   │   │   ├── CollectionCommands.kt · 集合两族分支（`_.insert`/`_.assign` 与 `_.delete`/`_.remove`/`_.unset`）：insert 参数个数定语义（2 参并入集合〔数组 push / 对象 lodash 深合并〕；3 参按键写入，键是数字还是字符串再分叉成插入与覆盖）；delete 的单参纯数字数组快车道照搬（不做 contains 检查，行为等价）
+│   │   │   │   ├── VariableValueOps.kt · 执行层共享机制（顶层 internal；单独成文件是守「单 .kt 300 行」硬门，非分层）：`CommandOutcome`（Applied / Rejected〔原因必须可读中文〕）+ `parseCommandValue`（ValueEvaluator 两态包成执行层形状）+ `writeAt`（根路径即整份替换）+ `putKey` + `coerceToNumber`（JS `Number(x)` 可读子集，解析不了返回 null ⇒ 调用方必须拒绝）
+│   │   │   │   ├── JsonCollections.kt · 变量文档集合原语：`spliceInsert`（JS `arr.splice` 语义，负下标与越界按 JS 归一）+ `spliceRemove`（走 MVU delete 的严格口径：越界与负下标一律不删——两条规则不合并）+ `jsonEquals`（`_.isEqual` 近似：两侧都是数字先按数值比，否则 `JsonPrimitive(1L) != JsonPrimitive(1.0)`）+ VWD `[值, 描述]` 判定
+│   │   │   │   ├── JsonMerge.kt · lodash `_.merge(target, source)` 子集（`_.insert`/`_.assign` 两参对象合并路径）：对象递归合并取键并集 / 数组按下标合并（长数组尾部保留、源更长则追加）/ 源值为 `null` 覆盖而 `undefined` 跳过 / 其余源直接覆盖；Date·RegExp·Map·原型链等类型不实现（变量文档里不可能出现）
+│   │   │   │   ├── JsonPatchDialect.kt · JSONPatch 方言 → 命令：op 映射只有 6 个（`replace`→set、`delta`→add、`insert`/`add`→insert、`remove`→delete、`move`→move〔执行层无此分支 = 静默空操作〕），其余含 `copy`/`test` **静默丢弃不报错**；路径按 JSON Pointer 逐段转义成 `["段"]` 并打 REASON 标记（执行层据此跳过 pathFix，防键名里的点号/方括号被拆坏）
+│   │   │   │   └── StructuredData.kt · 结构化数据统一入口（补丁块与 initvar 条目共用）：剥 markdown 围栏 → 严格 JSON → 宽松 JSON5 子集，全失败返回 null 由调用方决定报错还是当作没有；⚠ 已知缺口 = MVU 级联里的 YAML 分支未做，YAML 写法必须报**可见错误**、不得静默产出空命令
 │   │   │   └── prompt/             · 提示词组装（ST 兼容语义；包 com.mine.minechat.core.domain.prompt）
 │   │   │       ├── pipeline/       · ST 组装管线（对照 st_pipeline/assembler.py build() 十三步逐语义复刻，golden 单测 9 用例全链对 Python 逐字节验收；详见 design/功能/ST组装管线/方案.md）
 │   │   │       │   ├── PromptBuilder.kt · 主编排 build() 十三步：卡校验→字段覆盖→宏上下文→CF 过宏→聊天历史（预喂 feedChat，正则宏钩子需见聊天状态宏）→世界书子链→预设展开→扩展提示词→聊天消息正则（ST 路由，macroEval ≡ ST engine.js:444）→最终宏→丢空→squash→采样+未替换宏（偏差见 KDoc）；buildSimple() = 简单路线薄委派（⚠ 与 build() 的 preset=null 裸卡回退是两条不同路）；详见 design/功能/ST组装管线/方案.md
@@ -716,6 +737,11 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── CompressionPlannerBoundaryTest.kt · 契约单测 12 例 · **边界分册**：对齐 5 例（落点含未执行工具调用 ⇒ 回退 user / 含已执行 ⇒ 逐级回退 / **不越过折叠缝** / 只向前不减少保留条数 / 追加新消息不改变同一落点的对齐结果）+ 分块 4 例（二分递归无损且有序 / 边界与空表 / 每块目标按块均分带下限 200 / 均分分子跟配置走）+ applyTo 3 例（摘要接回缝上、套娃接在上一条摘要之后、链与计划不匹配抛 IllegalArgumentException）；对齐用例每条给足 BIG_TOKENS 才过得了手动档门禁④
 │   │       │   │   ├── CompressionBudgetTest.kt · 预算尺子单测 6 例：中文按字·英文 4 字符**向上取整** / 每条消息固定开销 / 工具结果计入 / 无锚点回落纯字符估算 / 有锚点 = 锚点 + 增量 + 输入 / ★ **压缩后老行与缝前旧锚点不进预算**（口径钉死）
 │   │       │   │   └── ContextCompressorTest.kt · 引擎契约单测 10 例：自建请求体与占位符替换（⚠ system 里不得再出现 {{ ⇒ 占位符不漏给模型）/ 模板不含 history 占位符 / 多块按块序拼接（逐块渲染 ≡ 整体渲染）/ 并发受上限约束（在飞峰值恰 = 配置值）/ 部分失败即整体失败 / 超时即失败降级 / 只收正文忽略思考流 / 模型或提供商缺失 / 空白产出、空折叠区不发请求 / renderHistory 形态（空正文保留、工具 part 不进文本）/ 计划里的目标 token 进占位符
+│   │       │   ├── variable/           · 变量解析/执行引擎单测（真实包名 com.mine.minechat.core.domain.variable，与 chat/ attachment/ 同属顶层包；三个测试类分文件守「单 .kt 300 行」硬门）
+│   │       │   │   ├── VariableEngineTest.kt · 变量引擎主册 18 例（命令提取边界 + `_.set` + `_.add` + 值求值级联）：无块无命令 = NoCommands（正常态，不写新行）/ 有块却挑不出有效命令 = ParseError / `_.set` 路径必须已存在（`previous` 预置目标键就是真实初值的样子）/ 数值强转失败与超四则表达式一律拒绝且原因可读 / 裸词按字符串写入（kotlinx 宽容陷阱回归）
+│   │       │   │   ├── VariableEngineCollectionTest.kt · 集合两族 13 例（`_.insert`/`_.assign` 与 `_.delete`/`_.remove`/`_.unset`）：插入还是覆盖由参数类型（数字 vs 字符串）决定 / 对象合并 = lodash 深合并 / delete 第 2 参在数组上是「下标或值」二选一
+│   │       │   │   ├── VariableEnginePatchTest.kt · JSONPatch 方言 + 结局折算 10 例：op 是小写英文单词而非命令名 / 补丁路径不走 pathFix / 未闭合补丁块把它之后的整段正文遮掉 / 未知 op 静默丢弃 = NoCommands 不算事故 / Ok 与 Partial 的分界（有拒绝才算 Partial）
+│   │       │   │   └── VariableEngineTestSupport.kt · 三册共用装具（非测试类；分文件是为守「单 .kt 300 行」硬门，同 PresetTestSupport 做法）：`applyVariables` + `assertVariableDocument`（断言快照文本，拒绝原因带进失败消息）
 │   │       │   ├── attachment/
 │   │       │   │   └── AttachmentPathsTest.kt · 附件路径解码单测 6 例（与 AttachmentPaths 同包）：裸路径原样 / %20 空格解码 / 中文扩展名百分号解码 / ⚠「+」不被当空格（裸形与 %2B 形各一）/ 非 file 协议（https·content·空串）→ null / 裸空格非法 URI 退回剥前缀；口径钉死防真被引用的附件被当孤儿删掉（丢用户数据）
 │   │       │   ├── macro/
@@ -798,14 +824,15 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（**无 androidTest / 不导出 schema**；无迁移链与 `schemas/`，清库重建是唯一升级路径）
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
 │   │   └── src/main/java/com/mine/minechat/core/database/
-│   │       ├── db/MineChatDatabase.kt · Room 数据库（15 表 version=26，**不导出 schema**；⚠ **四列**带 `@ColumnInfo(defaultValue)` ⇒ 默认值须 ≡ core:model 常量：`model.wire_id`("")、`model.context_tokens`("0")、`assistant.compress_trigger_percent`("0")、`assistant.compress_keep_percent`("30")；★ 预览期口径：schema 变更 = bump version + 清库重建、**不写迁移**（`fallbackToDestructiveMigration`），详版 design/claude/architecture.md §5.1 末；转正式版前须重建迁移链；RAG 知识库另走独立桶 knowledge.db 见 core/knowledge）
-│   │       ├── entity/             · 15 实体
+│   │       ├── db/MineChatDatabase.kt · Room 数据库（16 表 version=27，**不导出 schema**；⚠ **四列**带 `@ColumnInfo(defaultValue)` ⇒ 默认值须 ≡ core:model 常量：`model.wire_id`("")、`model.context_tokens`("0")、`assistant.compress_trigger_percent`("0")、`assistant.compress_keep_percent`("30")；★ 预览期口径：schema 变更 = bump version + 清库重建、**不写迁移**（`fallbackToDestructiveMigration`），详版 design/claude/architecture.md §5.1 末；转正式版前须重建迁移链；RAG 知识库另走独立桶 knowledge.db 见 core/knowledge）
+│   │       ├── entity/             · 16 实体
 │   │       │   ├── AssistantEntity.kt · 助手实体（列：local_tools/enabled_mcp_tools 逗号列表 + thinking_config JSON + ST 绑定三列 + knowledge_base_id 软引用 + workenv_id 软引用（工作环境，不声明 defaultValue 照前行先例） + 压缩四列〔见 自动压缩/方案.md〕；⚠ 后两压缩列带 `@ColumnInfo(defaultValue)` ⇒ schema 真校验，默认值须 ≡ core:model 常量；模型引用无 FK，删模型由 AssistantDao.clearOrphanModelRefs 清悬空）
 │   │       │   ├── ProviderEntity.kt  · 提供商实体（三份地址/路径 6 列 + type/apiKey/enabled/sort_order）
 │   │       │   ├── ModelEntity.kt     · 模型实体（id=UUID 主键（存量行=旧 wire 名保留）+ wire_id 请求用模型名列 + provider_id FK + context_tokens 模型级上下文窗口列（DEFAULT 0=未配置；⚠ 全项目唯一声明了 @ColumnInfo(defaultValue) 的实体列 ⇒ 导出 schema 带 DEFAULT 且校验真比较，「实体默认」对它是硬校验而非注释契约））
 │   │       │   ├── SessionEntity.kt   · 会话实体
 │   │       │   ├── MessageEntity.kt   · 消息（★树节点：parent/swipe/version）
 │   │       │   ├── MessagePartEntity.kt · 消息分片实体（folded_from_id/folded_to_id 两可空列仅 type='summary' 有值；type 是 TEXT 自由字面量⇒新增取值不改 schema，字面量契约由 MessagePartTypeContractTest 钉住——防止回读静默丢分片的唯一护栏）
+│   │       │   ├── MessageVariableEntity.kt · MVU 变量快照实体（表 message_variable：主键即外键 message_id ⇒ 与 message 严格 1:1、随消息/分支/会话 CASCADE 同行；stat_data 原样 JSON〔""=被清理掏空的锚点〕+ raw_update 逐楼重演依据 + update_status 枚举名字面量 + is_snapshot/engine_version；⚠ 本表不声明 `@ColumnInfo(defaultValue)`，默认值唯一权威 = Kotlin 属性默认值）
 │   │       │   ├── McpServerEntity.kt · MCP 服务器实体（transport/url/command/args/headersJson/enabled/sort_order）
 │   │       │   ├── PresetEntity.kt · 预设头实体（presets：id/name/model_params_json 值对象列；软引用根，无 FK）
 │   │       │   ├── PresetEntryEntity.kt · 预设明细实体（preset_entries：复合主键 preset_id+entry_index，FK→presets 级联；**条目身份 = identifier**（ST 保留词或自建裸 UUID，兼编辑器 key）；marker/mounted/injection_* 槽位）
@@ -815,20 +842,21 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── RegexGroupEntity.kt · 全局正则组实体（regex_groups：id/name/时间戳；成员关系在 regex_scripts.group_id 列）
 │   │       │   ├── AssistantWorldBookEntity.kt · 助手↔全局世界书 引用连接表（assistant_world_book：复合主键 + 双 FK 级联 + sort_order 引用序）
 │   │       │   └── AssistantRegexScriptEntity.kt · 助手↔全局正则 引用连接表（assistant_regex_script：复合主键 + 双 FK 级联 + sort_order 引用序）
-│   │       ├── dao/                · 12 DAO
+│   │       ├── dao/                · 13 DAO
 │   │       │   ├── AssistantDao.kt  · 助手 DAO（含悬空软引用清扫 clearOrphanModelRefs = @Transaction 包两个 UPDATE：model_id 指不到 model 行 → NULL、compress_model_id 同况 → ''，写回值与写入路径逐字一致；删模型 / 删提供商两处调用）
 │   │       │   ├── ProviderDao.kt   · 提供商 DAO
 │   │       │   ├── ModelDao.kt      · 模型 DAO（含 findIdByWire：(provider_id, wire_id) 查重）
 │   │       │   ├── SessionDao.kt    · 会话 DAO
 │   │       │   ├── MessageDao.kt    · 消息 DAO（树·版本查询 + hasAnyInSession 会话空判定 + loadHomeUsageSnapshot 主页统计单遍聚合（口径 → design/功能/主页统计/方案.md；⚠ role 过滤值由调用侧传 ChatRole.User.name 不写字面量）+ reparentChildren 孩子整体改挂（⚠ 只准在 newParentId 行尚不存在时调用，否则新行自环⇒下游从时间线静默消失）+ HomeUsageSnapshot 投影类）
 │   │       │   ├── MessagePartDao.kt · 消息分片 DAO（getByMessage/getBySession；⚠ getBySession 锁定 INNER JOIN message：禁改 IN(:ids)（999 变量上限）与 IN(SELECT…)（退化 SCAN），改前须 EXPLAIN 验证；loadUsageAggRows 按 type×助手聚合（⚠ 图片/文件行 byteTotal 是 path 串长度须忽略）；loadAllAttachmentPaths 清扫引用集（⚠ 须单表无 JOIN 防误删孤儿））
+│   │       │   ├── MessageVariableDao.kt · MVU 变量快照 DAO（getByMessage 精确取自身·无祖先回退 / findNearestWithData 沿 parent_id 递归 CTE 取最近有效快照〔形态锁定：禁改 N 次单行查询或拉全会话树〕/ getBySession 全分支 JOIN〔禁 IN 形态〕/ upsert；删除侧无 delete——FK CASCADE 自动随行）
 │   │       │   ├── McpServerDao.kt  · MCP 服务器 DAO（observeAll/getById/upsert/delete）
 │   │       │   ├── PresetDao.kt     · 预设 DAO（头+明细聚合：observeAll/getById/getEntries/replacePreset 事务重建明细）
 │   │       │   ├── WorldBookDao.kt  · 世界书 DAO（头+明细聚合：observeGlobal/getById/getByIds/getByOwner（创建序，组装+ensurePrivateBook 用）/getEntries/replaceWorldBook 事务，无 observeByOwner）
 │   │       │   ├── RegexScriptDao.kt · 正则 DAO（observeGlobal/observeByOwner/observeByPreset/observeByGroup（管理 UI 反应式）/getByPreset（组装·导出一次性取）/getById/getByIds/getByOwner/upsert/deleteById/deleteByGroupId（删组级联））
 │   │       │   ├── RegexGroupDao.kt · 全局正则组 DAO（observeAll + observeGroupCounts（GROUP BY 聚合流）双流星库层 combine / countScripts / getById / upsert / deleteById + GroupScriptCount 投影）
 │   │       │   └── AssistantRefDao.kt · 助手全局引用 DAO（两张连接表 assistant_world_book/assistant_regex_script：get/replace WorldBookRefs + RegexScriptRefs 事务）
-│   │       └── di/DatabaseModule.kt · databaseModule：Room 实例（当前 version=26；★ 清库兜底 `fallbackToDestructiveMigration`、无迁移链——口径详版 design/claude/architecture.md §5.1 末）+ 12 DAO 单例
+│   │       └── di/DatabaseModule.kt · databaseModule：Room 实例（当前 version=27；★ 清库兜底 `fallbackToDestructiveMigration`、无迁移链——口径详版 design/claude/architecture.md §5.1 末）+ 13 DAO 单例
 │   ├── datastore/                  · DataStore 设置（Android library · 依赖 core:model）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
@@ -1012,8 +1040,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（单测显式声明 kotlinx-coroutines-core——往返测试直接依赖 runBlocking，不靠 testImplementation 继承）
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
 │   │   ├── src/main/java/com/mine/minechat/core/repository/
-│   │       ├── Mappers.kt          · 实体↔领域模型映射（Provider/Assistant/Session/Message/McpServer；Assistant 含 ST 绑定列与引用 id 回填、knowledgeBaseId/workenvId 软引用直通、thinking_config JSON↔ThinkingConfig（空串=默认、坏值回默认）；message.role 未知值回落 Assistant 并落一行 MineLog.w（TAG=ChatRole）；压缩四列同名同序直通；Model 段在 MappersModel.kt）
+│   │       ├── Mappers.kt          · 实体↔领域模型映射（Provider/Assistant/Session/Message/McpServer；Assistant 含 ST 绑定列与引用 id 回填、knowledgeBaseId/workenvId 软引用直通、thinking_config JSON↔ThinkingConfig（空串=默认、坏值回默认）；message.role 未知值回落 Assistant 并落一行 MineLog.w（TAG=ChatRole）；压缩四列同名同序直通；Model 段在 MappersModel.kt；MVU 变量段在 MappersMessageVariable.kt）
 │   │       ├── MappersModel.kt     · Model↔ModelEntity 映射（Mappers.kt 守 300 行硬门，Model 段独立成本文件；含 contextTokens 双向直通 + wire_id 空串防御回退主键 + modalities/abilities 逗号列表解析）
+│   │       ├── MappersMessageVariable.kt · MVU 变量实体↔领域模型映射（Mappers.kt 守 300 行硬门，MVU 变量段独立成本文件；stat_data/raw_update/initialized_lorebooks 原样直通 + update_status 枚举名互转〔回读不出的字面量回退 NoCommands〕+ updated_at 由入参补齐）
 │   │       ├── TavernMappers.kt    · ST 组装管线实体↔领域模型映射（Preset/WorldBook/Regex；值对象 JSON 列 + 枚举↔整数·名称 + modelParams @Serializable 编解码；WorldBookEntry 全字段直通含 caseSensitive/matchWholeWords）
 │   │       ├── SelectionStoreImpl.kt · 选中态实现（委托 SelectionDataStore：DataStore 权威源 + SP 启动镜像两口直透；setAssistantAndSession 直透）
 │   │       ├── SettingsRepositoryImpl.kt · 个性化设置实现（委托 SettingsDataStore；themeSettingsSnapshot / userProfileSnapshot 两口直透镜像快照）
@@ -1030,6 +1059,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── MessageRepositoryImpl.kt · 消息树 Room 实现（ChatGPT 式分叉树：孩子挂选中版本行 id，is_selected 即分支指针；getTimeline 单事务同快照、distinctBy{id} 防 key 崩溃；delete/resetAfter 事务后补 sweepOrphans（不删文件）；分片互转与摘要增删事务体移入下两行；详见 design/功能/上下文压缩/方案.md）
 │   │       ├── MessagePartMapping.kt · message_part 行 ↔ ChatMessagePart 的**唯一互转点**（读侧 toPart〔else 收容未知 type 且只记一行 MineLog.w，行仍在库〕/ partsOf / groupPartsByMessage；写侧 toPartEntity / persistParts；冗余正文 joinedText）；护栏 = MessagePartTypeCoverageTest
 │   │       ├── MessageSummaryOps.kt · 上下文压缩摘要行增删事务体（insert 四道门卫全抛异常、⚠ 改挂排在新节点增删前〔反序自环断下游〕；unfold 改挂回→断言叶子→删行，不复用 delete；MessageRepositoryImpl 两行委托）
+│   │       ├── MessageVariableRepositoryImpl.kt · MVU 变量快照 Room 实现（刻意最薄：三条查询 + 单行 `@Upsert` 直透 MessageVariableDao；不承担 MVU 语义、不吃 RoomTransactionRunner——全部访问皆单行、无跨表原子性需求）
 │   │       ├── TransactionRunner.kt · 事务边界注入缝：suspend fun <R> run(block) 把 RoomDatabase.withTransaction 挡在接口后，生产实现 RoomTransactionRunner（RepositoryModule 装配 RoomTransactionRunner(get())）；本模块单测跑纯 JVM 无 Android/Room，而最需测的恰是事务体，有此缝单测才能驱动真实仓储实现而非另抄等价逻辑
 │   │       ├── StorageStatsRepositoryImpl.kt · 数据详情占用实现（SQL 侧 SUM 聚合 + 只取 path 轻量查询，两读同事务同快照；归纳抽顶层 internal accumulateStorageStats 可 JVM 单测；fileSize() 经 localPathOf 解码；摘要分片计入文本桶；⚠ 图片/文件组的 byteTotal/charTotal 是 path 串长，必须忽略只取 partCount（StorageStatsAggTest 锁死））
 │   │       ├── UsageStatsRepositoryImpl.kt · 主页用量统计实现（1 次 DAO 单遍聚合（loadHomeUsageSnapshot）；今日零点 = 设备本地时区换算 epoch millis 直比 created_at；token 在 impl 层相加 prompt+completion；userRole 由本层传 ChatRole.User.name——枚举只能在这一层读（core:database 不依赖 core:model），写侧同表达式契约闭合；有意不加结果缓存（one-shot 新鲜度承重））
@@ -1055,7 +1085,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── MessagePartTypeCoverageTest.kt · type 字面量读侧完备性护栏 4 例（三方对拍：反射取常量集 ↔ 显式样本表 ↔ 读分支）：每个常量都有样本且有读分支、每个样本经落库读回与原文相等、未知 type 丢弃分片并留恰好一行 W、已知分片零日志（热路径禁记）
 │   │       ├── ChatRoleMappingCoverageTest.kt · role 读侧完备性 2 例：每个 ChatRole 往返不落静默默认且零日志、未知 role 仍回落 Assistant 但恰好一行 W（带原始列值与 message.id）
 │   │       ├── CapturingLogSink.kt · 测试用 MineLog 采集汇点（非测试类）：供上两条断言「该记的记了、不该记的没记」
-│   │       └── StorageStatsAggTest.kt · 数据详情归纳单测 7 例：text/thinking/tool 合并累加且按助手分组 / ⚠ 图片·文件组的 byteTotal·charTotal 必须被忽略只取 partCount（同名列对不同 type 含义不同）/ 文件行按磁盘大小累加、缺失路径计零仍计个数 / 百分号转义附件 url 解码后计入真实字节（带前置断言防伪绿）/ 非 file 协议 url 计零不抛 / 归属助手取不到不抛且总数照计 / 未知 type 只建账不累加；type 字面量按落库 wire 值写死钉线格式
+│   │       ├── StorageStatsAggTest.kt · 数据详情归纳单测 7 例：text/thinking/tool 合并累加且按助手分组 / ⚠ 图片·文件组的 byteTotal·charTotal 必须被忽略只取 partCount（同名列对不同 type 含义不同）/ 文件行按磁盘大小累加、缺失路径计零仍计个数 / 百分号转义附件 url 解码后计入真实字节（带前置断言防伪绿）/ 非 file 协议 url 计零不抛 / 归属助手取不到不抛且总数照计 / 未知 type 只建账不累加；type 字面量按落库 wire 值写死钉线格式
+│   │       └── VariableUpdateStatusContractTest.kt · `message_variable.update_status` 字面量 = 枚举名契约 2 例（6 个字面量逐个对 + 枚举个数；与 MessagePartTypeContractTest / ChatRoleContractTest 同族）：⚠ 改名不报错但库里存量行会经 `runCatching` 回退 NoCommands，把「解析失败」事故静默伪装成「这楼没更新变量」
 │   └── designsystem/               · 设计系统（Android library · namespace com.mine.minechat.core.designsystem · 依赖 core:model）
 │       ├── build.gradle.kts        · [构建配置·不展开]（含 androidTest 三件：testInstrumentationRunner + debugImplementation ui-test-manifest（createComposeRule 宿主 Activity）+ junit/test-runner/ui-test-junit4，版本由 Compose BoM 管）
 │       ├── AndroidManifest.xml     · 模块清单（Android library）
@@ -1231,7 +1262,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── 模型上下文窗口/           · 模型级 `context_tokens` 字段（方案.md ★ 步骤 A 已落地：DB v22 列 / 实体·domain·映射 / 表单数字框 / 卡片 `128K` 标签；只存·编·显，消费改造见 `功能/自动压缩/方案.md`（压缩分母）→ 待办清单.md 分家台账 = 全局 #16）
 │   │   ├── 自动压缩/                 · 压缩判定按模型上下文窗口百分比（方案.md ★ **已落地**：拍板 D1–D7 / 分母 = 聊天模型窗口〔`TaskModelResolver.chatWindowTokens`，0 ⇒ 压缩整体不可用〕/ 保留段按 token 累加〔无「保留 N 条」概念〕/ 门禁 = 4 档 / 配置键 = compress_trigger_percent·compress_keep_percent（DB v23 重建表，无 compress_keep_count / compress_threshold） / 两个配置面各换尺子〔助手模型配置页 + 聊天配置区弹窗〕+ 待办清单.md 分家台账 = 全局 #17；判定口径以 `功能/上下文压缩/方案.md` 为准但不回改其档案，树与摘要行语义仍以那份为准）
 │   │   ├── workenv/                  · WorkEnv 工作环境（方案.md = M1 文件面档案，已冻结〔真机九条验收全过〕；M2方案.md = M2 Linux 面权威源——rootfs 注册表〔Alpine 首镜像〕+ proot 常驻会话〔坏则降级单发〕+ shell 审批闸门〔逐条弹窗+进程级放行〕+ workenv_shell 第九件工具，实施进行中〔T1–T18 已落地，次步 T19 构建回归门 + 真机十条〕；待办清单.md = 分家台账〔M1 T1–T10 勾满 / M2 T11–T18 勾满 + T19–T20 排期〕)
-│   │   └── 数据管理/                 · 整机备份与覆盖恢复（设置→应用数据第二入口，新 feature:datamanage，方案.md = 拍板 D1–D10〔导出=主库 15 表 + 4 DataStore + filesDir 附件/头像/背景/字体；导入=清空覆盖 + manifest 版本闸；知识库与工作区延 M2〕+ 待办清单.md = 分家台账 = 全局 #20；**立项未开工**）
+│   │   ├── 数据管理/                 · 整机备份与覆盖恢复（设置→应用数据第二入口，新 feature:datamanage，方案.md = 拍板 D1–D10〔导出=主库 16 表 + 4 DataStore + filesDir 附件/头像/背景/字体；导入=清空覆盖 + manifest 版本闸；知识库与工作区延 M2〕+ 待办清单.md = 分家台账 = 全局 #20；**立项未开工**）
+│   │   └── MVU变量/                  · MVU（MagVarUpdate）变量框架原生重写（方案.md = 拍板 D1–D12 + 九段生命周期：主库新表 message_variable〔PK=message_id、1:1、FK CASCADE〕+ core:domain/variable 解析/执行引擎（纯函数零 IO）+ message 作用域 3 条宏；待办清单.md = 分家台账 = 全局 #32；⚠ 超出 ST 四件套边界，依据 = 用户明令；M1 实施中：数据层 + 解析/执行引擎已落地，余初始化器·宏数据源·生成收尾接线·展示 UI）
 │   ├── testcases/                   · 测试材料用例库（喂 :core:domain:derive 推算跑手；运行产物 out/ 不进树）
 │   │   └── pipeline/                · 提示词管线用例（*.case.json 清单 + 角色卡/世界书/正则材料 + README 格式说明）
 │   ├── demo/                        · UI 预览与请求体原型 HTML（一次性草稿，不逐一列举；think_bodyreq.html = 思考请求体原型，ThinkingConfig 等源注释指向它）

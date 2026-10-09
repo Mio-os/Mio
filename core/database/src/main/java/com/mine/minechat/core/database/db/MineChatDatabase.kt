@@ -7,6 +7,7 @@ import com.mine.minechat.core.database.dao.AssistantRefDao
 import com.mine.minechat.core.database.dao.McpServerDao
 import com.mine.minechat.core.database.dao.MessageDao
 import com.mine.minechat.core.database.dao.MessagePartDao
+import com.mine.minechat.core.database.dao.MessageVariableDao
 import com.mine.minechat.core.database.dao.ModelDao
 import com.mine.minechat.core.database.dao.PresetDao
 import com.mine.minechat.core.database.dao.ProviderDao
@@ -20,6 +21,7 @@ import com.mine.minechat.core.database.entity.AssistantWorldBookEntity
 import com.mine.minechat.core.database.entity.McpServerEntity
 import com.mine.minechat.core.database.entity.MessageEntity
 import com.mine.minechat.core.database.entity.MessagePartEntity
+import com.mine.minechat.core.database.entity.MessageVariableEntity
 import com.mine.minechat.core.database.entity.ModelEntity
 import com.mine.minechat.core.database.entity.PresetEntity
 import com.mine.minechat.core.database.entity.PresetEntryEntity
@@ -42,7 +44,10 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
  * `assistant_world_book / assistant_regex_script`（助手↔全局项 多对多引用连接表）；
  * `regex_groups`（全局正则组，成员关系走 regex_scripts.group_id 列，删组仓库层事务级联）。
  *
- * 当前版本 **26**（版本唯一权威 = 下方 `version` 参数；预览期破坏性口径 ⇒ 老库首启清空重建）。
+ * MVU 变量表 `message_variable`（见 `design/功能/MVU变量/方案.md` §3.2）：一条消息一份变量快照；
+ * 主键即外键 `message_id` ⇒ 与 `message` 严格 1:1、随消息/分支/会话 CASCADE 同行。
+ *
+ * 当前版本 **27**（版本唯一权威 = 下方 `version` 参数；预览期破坏性口径 ⇒ 老库首启清空重建）。
  *
  * ★ **预览期破坏性口径**（详版 `design/claude/architecture.md` §5.1 末；根 `CLAUDE.md` §0 三原则第 1 条）：
  * schema 变更 ⇒ **bump 下方 `version` + 清库重建**，**不写迁移**（`DatabaseModule` 已挂
@@ -58,6 +63,7 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
         SessionEntity::class,
         MessageEntity::class,
         MessagePartEntity::class,
+        MessageVariableEntity::class,
         McpServerEntity::class,
         PresetEntity::class,
         PresetEntryEntity::class,
@@ -68,7 +74,7 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
         AssistantWorldBookEntity::class,
         AssistantRegexScriptEntity::class,
     ],
-    version = 26,
+    version = 27,
     // Room 的 exportSchema 缺省为 true ⇒ 必须显式关：无迁移链 = 无 MigrationTestHelper 消费方，
     // 开着只会每 bump 一次多落一个零消费方 JSON（原 schemas/ 24 件已于 2026-10-07 退役）。
     exportSchema = false,
@@ -80,6 +86,7 @@ abstract class MineChatDatabase : RoomDatabase() {
     abstract fun sessionDao(): SessionDao
     abstract fun messageDao(): MessageDao
     abstract fun messagePartDao(): MessagePartDao
+    abstract fun messageVariableDao(): MessageVariableDao
     abstract fun mcpServerDao(): McpServerDao
     abstract fun presetDao(): PresetDao
     abstract fun worldBookDao(): WorldBookDao

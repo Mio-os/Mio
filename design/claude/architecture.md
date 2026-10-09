@@ -138,7 +138,7 @@ feature/<name>/
 
 ```
 core/domain/src/main/java/com/mine/minechat/core/domain/
-├── repository/      # 仓库「接口」（只定义不实现）：16 个（聊天系 9 个实现见 core/repository；知识库 4 个：KnowledgeBase/KnowledgeIndex 实现在 core/knowledge、Embedding/Rerank 实现在 core/network；工作环境 3 个：WorkEnv/WorkEnvFile 实现在 core/workenv，LinuxEnv 实现在 core/workenv（M2 T14 落地））
+├── repository/      # 仓库「接口」（只定义不实现）：17 个（聊天系 10 个实现见 core/repository；知识库 4 个：KnowledgeBase/KnowledgeIndex 实现在 core/knowledge、Embedding/Rerank 实现在 core/network；工作环境 3 个：WorkEnv/WorkEnvFile 实现在 core/workenv，LinuxEnv 实现在 core/workenv（M2 T14 落地））
 │   ├── SelectionStore.kt         #   当前选中：modelId/assistantId/sessionId Flow + setModelId/setAssistantId/setSessionId（会话指针持久，供启动恢复「回到退出前会话」，受设置 restoreLastSession 门控，2026-09-21）
 │   ├── SettingsRepository.kt     #   个性化设置：themeSettings/userProfile 等 Flow + themeSettingsSnapshot() / userProfileSnapshot()（两口均首帧同步快照，读 SP 镜像非 suspend；档案口 2026-10-09，供头像共享元素两端预填）+ 四个 set（含自定义主题列表）+ 偏好开关 set（含 setRestoreLastSession 启动逻辑，默认开）
 │   ├── ProviderRepository.kt     #   提供商：providers Flow + getById + upsert/delete/reorder（按名查找 getByName 已铲除，身份定位一律 id）
@@ -146,6 +146,7 @@ core/domain/src/main/java/com/mine/minechat/core/domain/
 │   ├── AssistantRepository.kt    #   助手：assistants Flow + upsert/delete
 │   ├── SessionRepository.kt      #   会话：observeByAssistant/upsert/delete/touch
 │   ├── MessageRepository.kt      #   消息树（ChatGPT 式分叉树，非 ST 语义——树不在四件套借鉴范围内）：getBySession/appendUser/appendAssistant/regenerate/versionsOf/selectVersion/delete
+│   ├── MessageVariableRepository.kt # MVU 变量快照（2026-10-09）：ofMessage（精确取自身、**无祖先回退**）/ nearestWithData（沿 parent_id 向上找最近有效快照 = **继承语义唯一入口**）/ bySession / upsert；粒度 = 一条消息一份（每版本独立行 ⇒ 无 swipe 维度），表 message_variable 主键即外键、随消息/分支/会话 CASCADE；解析不在此层（纯函数在 core/domain/variable/）
 │   ├── ChatStreamRepository.kt   #   流式补全：stream(request) → Flow<ChatStreamEvent>
 │   ├── RemoteModelRepository.kt  #   远端模型目录：listModels(provider) → List<ModelInfo>（「自动获取模型」）
 │   ├── KnowledgeBaseRepository.kt #  知识库 CRUD（RAG 形态 A，多库并存 + 助手软引用换绑）

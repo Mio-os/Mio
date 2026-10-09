@@ -5,6 +5,7 @@ import com.mine.minechat.core.datastore.di.dataStoreModule
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.AttachmentRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
+import com.mine.minechat.core.domain.repository.MessageVariableRepository
 import com.mine.minechat.core.domain.repository.McpServerRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
@@ -24,6 +25,7 @@ import com.mine.minechat.core.repository.AssistantRepositoryImpl
 import com.mine.minechat.core.repository.AttachmentRepositoryImpl
 import com.mine.minechat.core.repository.McpServerRepositoryImpl
 import com.mine.minechat.core.repository.MessageRepositoryImpl
+import com.mine.minechat.core.repository.MessageVariableRepositoryImpl
 import com.mine.minechat.core.repository.RoomTransactionRunner
 import com.mine.minechat.core.repository.ModelRepositoryImpl
 import com.mine.minechat.core.repository.PresetRepositoryImpl
@@ -55,6 +57,8 @@ val repositoryModule = module {
     single<AssistantRepository> { AssistantRepositoryImpl(get(), get(), get(), get()) }
     single<SessionRepository> { SessionRepositoryImpl(get(), get()) }
     single<MessageRepository> { MessageRepositoryImpl(get(), get(), get(), RoomTransactionRunner(get())) }
+    // MVU 变量快照：单行 @Upsert / 单条查询，无跨表原子性 ⇒ 不吃 RoomTransactionRunner
+    single<MessageVariableRepository> { MessageVariableRepositoryImpl(get()) }
     single<StorageStatsRepository> { StorageStatsRepositoryImpl(get(), get()) }
     single<UsageStatsRepository> { UsageStatsRepositoryImpl(get()) }
     single<McpServerRepository> { McpServerRepositoryImpl(get()) }

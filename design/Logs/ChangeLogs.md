@@ -3,6 +3,34 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-09 · MVU 变量框架 M1 实施（数据层 + 定义链 + 解析/执行引擎落地，台账 #32）
+
+**破坏性改动已执行**：主库 `version 26 → 27` + 新表 `message_variable`（16 表 / 13 DAO）。装上新版首次启动会清空主库 15 张旧表（助手、供应商、模型、会话、消息树、MCP、预设、世界书、正则、关联表）；`knowledge.db`、`filesDir/workenv/`、4 个 DataStore 不受影响；`upload/`/`avatars/`/`backgrounds/`/`fonts/` 下的文件保留为孤儿。用户已明确选择不备份。
+
+- **数据层**：`MessageVariableEntity`（主键 = 外键 `message_id`，与 message 1:1，FK CASCADE 让版本切换/分叉/删除零代码）、`MessageVariableDao`（`findNearestWithData` 递归 CTE 取代「倒着扫数组」）、`MessageVariable` 域模型 + `VariableUpdateStatus`、第 17 个仓库接口 `MessageVariableRepository` + 实现、`MappersMessageVariable.kt`（`Mappers.kt` 逼近 300 行硬门而拆出）。
+- **解析/执行引擎**（`core:domain/variable/`，17 个文件，纯函数零 IO）：标记块扫描（补丁块 + 思考区等长遮蔽）→ 括号计数状态机提命令 → 值求值级联（JSON/JSON5/单引号/四则；mathjs 类表达式**拒绝**而非退化成字符串）→ 4 种行为执行（别名折叠 `remove/unset→delete`、`assign→insert`）。
+- **从源码读出的三处口径修正**（已回写方案 §1 D7 / §3.7 / §5.9）：① 失败是**逐条跳过继续**而非整批回滚 ⇒ 新增 `Partial` 状态，`ParseError` 只留「一条都没成 / 快照损坏 / 更新块无有效命令」；② `_.add` 只做数值 delta（无布尔取反、无字符串拼接）、`move` 是静默空操作；③ 宏路径根是**整份 message variables 对象**（`stat_data.xxx` 才是完整路径），不是 `stat_data` 本身。
+- **kotlinx 陷阱留档**：`Json.parseToJsonElement` 会把裸 token（`'7'`、`sqrt(16)`）当字符串收下而 JS `JSON.parse` 抛错 —— 不自己加「字面量形状」预筛，单引号/四则/mathjs 三个分支会全部变成死代码、数值位静默变字符串。
+- **测试**：41 个引擎用例（3 个测试类）+ 2 条枚举契约全绿；`lineGate` 硬门通过。
+- **没做（M1 余项）**：`[initvar]` 装载（含 YAML 子集）、宏数据源三形式、生成收尾接线、状态栏与变量查看 UI、额外模型解析、清理与逐楼重演（M2）。
+
+## 2026-10-09 · MVU 变量框架接入**立项 + 定方案**（台账 #32，零代码改动）
+
+**做了什么**：新建 `design/功能/MVU变量/方案.md`（六节模板：§1 拍板 D1–D12 + §2 现状核实 15 条逐条有据 + §3 九段生命周期与实施设计 + §4 四层验收 + §5 风险与知情项〔含 §5.9 六条已知偏差、§5.10 四条待裁〕+ §6 实施记录空模板）+ 分家台账 `design/功能/MVU变量/待办清单.md`（T0 = 参照源码**不入档**的裁定 + M1 T1–T13 + M2 六项）；全局台账挂 **#32**；FILETREE `功能/MVU变量/` 一行。
+
+**关键技术裁定（均已在方案内取证）**：
+
+- **归属切分（本轮最重要的纠正）**：`{{get_message_variable::}}` 是**酒馆助手的宏**（`JS-Slash-Runner/src/function/macro_like.ts` 3 形态 × 5 作用域；`message` 作用域取值 = `最近一条有变量的楼层`，`$` 前缀键剔除），**不是 MVU 带来的**——**MVU 是写入器、宿主是读取器**。故宏归**宏引擎**（宿主基础设施，只加数据源），解析器才归 MVU 立项。注入**位置**由世界书条目决定，宏只决定**填什么值**（两件事不可合并）。
+- **迁移面**：MVU = 第三方 JS bundle（600 KB + iframe 运行时 + mathjs/lodash/yaml/json5），Android 端只能**原生重写**；且**不在 ST 四件套内** ⇒ 依据必须是**用户明令**（已记入方案 D1）。
+- **存储三选一**：不塞 `message`（`getBySession` 是 `SELECT *` 热扫整棵树）；不塞 `message_part`（`toPart()` 未知 type **静默丢弃**、`persistParts` 是 **delete+insert 全量重写**、`StorageStatsRepositoryImpl` 的 `when` **无 else** 会静默改统计口径）；⇒ 新表 `message_variable`（PK=message_id、1:1、FK CASCADE）。
+- **继承口径**：沿 `parent_id` 向上回溯最近有效快照，**不是** ST 的「chat 数组前扫」——树模型带来的语义修正（分叉时数组位置是错的）。
+- **额外模型解析零新架构**：复用 `core/domain/task/`（`TaskDefinitions` 加任务的口子 + `TaskModelResolver` 的「不回落到聊天模型」+ `ContextCompressor` 的请求编排）；⚠ **失败语义必须与压缩相反**——压缩失败 = 放行无害，变量失败 = 状态错位有害 ⇒ 留痕不许静默。
+- **两条范围收窄**（列进 §5.9 已知偏差）：不做 **mathjs 表达式求值**（只字面量 + 四则）、只做 **`message` 作用域**（另四个作用域宏不替换）。
+
+**没做的**：零代码改动、零破坏性操作（主库仍 `version = 26`，未动任何实体与表）。**参照源码不入档**（2026-10-09 用户裁定：MVU 本体是公开仓库可现取、宿主权威源 `JS-Slash-Runner` 已在本地常驻 ⇒ 往本地 git 塞第三方源码树无收益）——口径见方案 §5.5。
+
+**连带更新**：`design/docs/待办清单.md`（#32）、`design/filetree/FILETREE.md`（`功能/MVU变量/`）。
+
 ## 2026-10-09 · 代码块翻面位置丢失**已修**（台账 #31 结案）：列表层补「翻面落位」原语
 
 **修法（用户拍板：翻面「缩成小块」是既定语义，观感不得改变）**：纯滚动补偿——双击翻面时，若被翻的代码块顶边在列表可见顶边**之上**，就把列表内容下移，使块顶恰好对齐可见顶边。依据 = **块顶屏幕位置在翻面中守恒**（反编译 `LazyListMeasureKt.java:127` 两条锚点分支下该项顶均不动）⇒ 一次像素补偿**永久正确**：不必等动画落地（气泡 `animateContentSize` 摊成 ~300ms 也不影响）、不依赖测量时机、不需要 item 下标与项内偏移；块完整可见时零动作 ⇒ 常规翻面零跳动。
