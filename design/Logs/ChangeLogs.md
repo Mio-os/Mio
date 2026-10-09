@@ -3,6 +3,20 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-26 · 冷启动首次展开思考容器「卡片先伸展、文字后到」**分析**（未修复，待点单）：归因纠正 + 三层机制实证
+
+**现象（用户实报）**：冷启动后首次进入会话 → 点折叠的思考容器 → 容器立即伸展，思考正文像「还在异步找」，伸展将结束时文字才「啪」一下出现；之后再展开不明显。
+
+**归因纠正（代码实证）**：思考正文**非异步、非缓存**——正文是纯 `Text(part.content)`（`ReasoningStep.kt:213`，不走 MarkdownText/MarkdownParseCache）；显现是裸 `if (contentVisible && hasContent)`（`ThinkingStepRow.kt:80`，无过渡动画、无异步）；换肤未命中返回**原 part**（`DisplayRegexPartCache.kt:111`，原文先上屏）。⇒ 无「可预热的缓存」，进会话也不会缓存折叠窗口里的隐藏步骤。
+
+**真机制（三层叠加，均反编译实证）**：① `SizeAnimationModifierNode.measure` 在尺寸变更帧**返回动画当前值＝旧尺寸**（`m227animateTomzRDjE0` 末行 `return anim.getValue()`）⇒ 点击后 ≥1 帧不长；② 该节点把子项按**完整测量尺寸**摆放且自身不裁剪，但 M3 `Surface` 收尾是 `ClipKt.clip(background(...), shape)`（`SurfaceKt.m1790surfaceXOJAsU`）⇒ 内容被裁在**动画中的高度**之外，而思考正文位于卡片**最底部** ⇒ 最后才可见；③ 内层 `ThinkingBlock.kt:87` + 外层 `MessageBubble.kt:212` **两层裁剪 Surface × 两层 `animateContentSize` 串联** ⇒ 文字要等两条弹簧都长过它。**冷启动首次独有**：折叠态只组合 `steps.takeLast(2)`（`ThinkingBlock.kt:89`）⇒ 前 N 步**首次组合** + 长文本首次测量 + 冷 ART/JIT + haze RS 缓存重建（#29）+ LazyColumn 逐帧重排 ⇒ 前几帧被拖长；尺寸动画是时间驱动弹簧，卡顿结束后一帧追上 ⇒ 体感「突然闪出」。**可证伪预言**：第二次展开应不再突兀。
+
+**候选刀（待点单）**：甲 `AnimatedVisibility(expandVertically+fadeIn / shrinkVertically+fadeOut)` 接管内容显现 + 去掉该卡 `animateContentSize`（推荐）；乙 卡与气泡的 `animateContentSize` 只留一层；丙 折叠态预热隐藏步骤（Compose 测量仅主线程 ⇒ 成本只是前移，不建议先做）。
+
+**取证（零代码）**：复现时抓 `adb logcat -s Choreographer`，首次应有 `Skipped N frames!`、第二次应无。
+
+**文档同任务**：`design/docs/待办清单.md`（+**#30** 全量根因与候选刀）；本条。反编译产物落 `build/{animation,m3,foundation}-src/`（构建目录不入库）。
+
 ## 2026-10-26 · details 折叠卡流式闪烁**分析**（未修复，待点单）：解析层排除 + haze 字节码实证「先撕后算」
 
 **现象（测试员实报）**：流式生成中、消息顶部是 `<details>` 折叠卡、开 haze 毛玻璃、挂超大预设（Izumi 1002）时，文本整体偶发闪烁，频率不高。（测试员未提交滚动场景的观察；下述「滚动不闪」是从失效点清单推出的**预言**，不是实报事实。）
