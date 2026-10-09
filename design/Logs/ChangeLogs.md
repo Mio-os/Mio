@@ -3,6 +3,18 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-26 · details 折叠卡流式闪烁**分析**（未修复，待二分实验）：解析层排除，嫌疑收敛到 haze 尺寸重分配
+
+**现象（测试员实报）**：流式生成中、消息顶部是 `<details>` 折叠卡、开 haze 毛玻璃、挂超大预设（Izumi 1002）时，文本整体偶发闪烁，频率不高。
+
+**已排除（JVM 探针实证）**：新增 `StreamingDetailsShapeProbe`（feature/chat 单测，无断言探针，同 HtmlPassthroughProbeTest 惯例）——模拟 SSE 逐 chunk 增长跑真实「半标签截断→GFM→jsoup」链，典型 details 语料的块级 DOM 形态**单调增长、零回退**：卡片出现、summary 落位、body 逐块增多、卡外段落后续追加，全程无「内容进出折叠卡 / 形状震荡」⇒ 「markdown HTML 块规则导致正文跳出卡片」假设**不成立**，解析层不是闪烁源。
+
+**存活嫌疑（排序）**：① **hazeBlur + 双层 animateContentSize**——气泡与 details 卡各自 hazeBlur 同一 hazeState（嵌套）且都挂 animateContentSize，流式期每行长高都走一段尺寸动画 ⇒ haze 区域逐帧重采样/纹理重分配，采样未就绪帧回落 `fallbackColorEffect`（alpha .85 近实底）⇒ 整卡底色闪实一帧 = 「文本整体闪烁」；尺寸变化以「行」为单位 ⇒ 频率不高，吻合。② 显示换肤 250ms 节流换版（超大预设脚本多，整段 restyle 一下；有 sameSkinnedShape 续接守卫，嫌疑次之）。③ 跟随滚动微抖（视觉上是纵向跳，非文本闪，嫌疑最低）。
+
+**下一步**：二分实验交测试员（关毛玻璃 / 换无显示脚本预设 / 观察闪烁是否与「卡长高一行」同拍），按结果施治——haze 路径候选刀：流式期尾部气泡的卡片降级实底、或拆 animateContentSize、或升级 haze beta 版。
+
+**文档同任务**：`FILETREE.md`（+StreamingDetailsShapeProbe.kt）；本条。
+
 ## 2026-10-26 · 本会话重命名顶栏不热更新根治：标题源改订阅「当前会话行」Flow（observeById 全链新增）
 
 **问题（用户实报）**：侧边栏重命名**当前正在进入**的会话，主聊天页顶部仍显示旧名；改的是别的会话则再次进入时就新了。
