@@ -3,17 +3,17 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
-## 2026-10-26 · details 折叠卡流式闪烁**分析**（未修复，待二分实验）：解析层排除，嫌疑收敛到 haze 尺寸重分配
+## 2026-10-26 · details 折叠卡流式闪烁**分析**（未修复，待点单）：解析层排除 + haze 字节码实证「先撕后算」
 
-**现象（测试员实报）**：流式生成中、消息顶部是 `<details>` 折叠卡、开 haze 毛玻璃、挂超大预设（Izumi 1002）时，文本整体偶发闪烁，频率不高。
+**现象（测试员实报）**：流式生成中、消息顶部是 `<details>` 折叠卡、开 haze 毛玻璃、挂超大预设（Izumi 1002）时，文本整体偶发闪烁，频率不高。（测试员未提交滚动场景的观察；下述「滚动不闪」是从失效点清单推出的**预言**，不是实报事实。）
 
-**已排除（JVM 探针实证）**：新增 `StreamingDetailsShapeProbe`（feature/chat 单测，无断言探针，同 HtmlPassthroughProbeTest 惯例）——模拟 SSE 逐 chunk 增长跑真实「半标签截断→GFM→jsoup」链，典型 details 语料的块级 DOM 形态**单调增长、零回退**：卡片出现、summary 落位、body 逐块增多、卡外段落后续追加，全程无「内容进出折叠卡 / 形状震荡」⇒ 「markdown HTML 块规则导致正文跳出卡片」假设**不成立**，解析层不是闪烁源。
+**已排除（JVM 探针实证）**：新增 `StreamingDetailsShapeProbe`（feature/chat 单测，无断言探针，同 HtmlPassthroughProbeTest 惯例）——模拟 SSE 逐 chunk 增长跑真实「半标签截断→GFM→jsoup」链，典型 details 语料块级 DOM 形态**单调增长、零回退**（无内容进出折叠卡、无形状震荡）⇒ 解析层不是闪烁源。
 
-**存活嫌疑（排序）**：① **hazeBlur + 双层 animateContentSize**——气泡与 details 卡各自 hazeBlur 同一 hazeState（嵌套）且都挂 animateContentSize，流式期每行长高都走一段尺寸动画 ⇒ haze 区域逐帧重采样/纹理重分配，采样未就绪帧回落 `fallbackColorEffect`（alpha .85 近实底）⇒ 整卡底色闪实一帧 = 「文本整体闪烁」；尺寸变化以「行」为单位 ⇒ 频率不高，吻合。② 显示换肤 250ms 节流换版（超大预设脚本多，整段 restyle 一下；有 sameSkinnedShape 续接守卫，嫌疑次之）。③ 跟随滚动微抖（视觉上是纵向跳，非文本闪，嫌疑最低）。
+**根因（jadx 反编译 haze 2.0.0-beta01 实证，不再靠推）**：测试机 **RMX1971 = API 30**，而 `canUseRenderEffect = sdkInt >= 31 && 硬件加速` ⇒ 走 **RenderScript 老路**；老路是**两段式**（抓背景层 → `launch` 异步 RS 模糊 `updateSurface` → 写 `contentLayer` → 补帧），新路（API≥31 `RenderEffect`）是**同步当帧**直画、无空白窗口。而 `HazeEffectNode.set_size()`/`set_layerSize()` **尺寸一变即 `clearRetainedOutput()`**，`releaseRetainedOutput()` 连带取消在飞任务 + 释放 `contentLayer` + 释放 RS 上下文；重建的 `contentLayer` 为空层（size=0）⇒ `canDrawRetainedOutput()` 恒 false，绘制末端「`contentLayer` 空则不画」，加之开模糊时 Surface 透明 ⇒ **该帧玻璃整个消失**、异步算完才恢复 = 那一下闪。滚动只改 offset、不清缓存 ⇒ 与「只在生成长高时闪」吻合（预言，非实报）。性能（RS 按新尺寸重建上下文 + 大面积模糊）是**放大器**；我方 `animateContentSize`（气泡 + 卡片双层）+ 双层嵌套 haze 是**频率放大器**（把一次长高摊成每帧尺寸变化）。**两条可证伪预言**：① 同场景在 API ≥ 31 设备不应复现；② 不生成、只上下滚动时应不闪（失效点唯尺寸变化）。
 
-**下一步**：二分实验交测试员（关毛玻璃 / 换无显示脚本预设 / 观察闪烁是否与「卡长高一行」同拍），按结果施治——haze 路径候选刀：流式期尾部气泡的卡片降级实底、或拆 animateContentSize、或升级 haze beta 版。
+**下一步**：二分/取证清单与候选刀（流式期降级实底 / 砍卡片那层 haze / 缩 animateContentSize / 老机全局降级 / 升 haze）已入台账 **#29**；机器侧取证可用公开的 `HazeLogger.setEnabled(true)` 抓 `"size changed. …"` 日志对齐肉眼闪帧。
 
-**文档同任务**：`FILETREE.md`（+StreamingDetailsShapeProbe.kt）；本条。
+**文档同任务**：`FILETREE.md`（+StreamingDetailsShapeProbe.kt）；`design/docs/待办清单.md`（+**#29** 全量根因与候选刀）；本条。（反编译产物落 `build/haze-src/`，属构建目录不入库。）
 
 ## 2026-10-26 · 本会话重命名顶栏不热更新根治：标题源改订阅「当前会话行」Flow（observeById 全链新增）
 
