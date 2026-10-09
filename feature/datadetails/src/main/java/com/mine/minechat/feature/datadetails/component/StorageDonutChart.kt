@@ -26,8 +26,11 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
 // 圆环图专属尺寸（仅本文件使用，私有集中）
 private val DonutRingThickness = 20.dp       // 环厚（直径 200 时约 1:10，接近系统存储页观感）
-private val DonutSegmentGapDegrees = 3f      // 相邻扇区留缝（每段首尾各让 1.5°）
-private val DonutRoundCapMinDegrees = 6f     // 扫角小于此值的段退化为平头，避免圆帽把小段撑变形
+// 相邻弧端点角距（方案 A，2026-10-10 用户选定）：圆帽凸出 = 半环厚 10dp ÷ 中线半径 90dp ≈ 6.4°/端，
+// 角距 < 2×6.4°≈13° 时圆帽互相重叠咬色（原 3° 缝即此病）；取 15° → 帽间仍剩 ≈3.5dp 可见真缝。
+// 几何推演与四组对比 → design/demo/donut.html
+private val DonutSegmentGapDegrees = 15f
+private val DonutDotSweepDegrees = 0.01f     // 小段退化圆点：0.01° 扫角 + 圆帽 ≈ 完整圆豆（直径=环厚）
 private val DonutEntranceDurationMs = 600    // 入场展开动画时长
 
 // 三块环段的固定语义色（文本蓝 / 图片绿 / 文件黄），与主页面气泡着色共用。
@@ -38,9 +41,10 @@ internal val StorageDocumentColor = Color(0xFFF9AB00)
 internal val StorageEmptyColor = Color(0xFFE6E8EF)
 
 /**
- * 通用圆环图：按各扇区字节占比分角度描环（Stroke），扇区间留缝 + 圆头端点，
- * 环心显示 [centerTitle] / [centerLabel] 两行文字；首次出现时整环 0°→360° 展开动画。
- * 全零时画整圈浅灰空环、环心标题占位「—」。
+ * 通用圆环图：按各扇区字节占比分角度描环（Stroke），环心显示 [centerTitle] / [centerLabel]
+ * 两行文字；首次出现时整环 0°→360° 展开动画。全零时画整圈浅灰空环、环心标题占位「—」。
+ * **留缝几何（方案 A，2026-10-10 用户选定）**：单非零段 = 无缝闭合整圆；多段 = 15° 端点角距
+ * + 全圆帽（圆帽互不镶嵌、帽间留可见真缝）；扫角 ≤ 缝宽的小段退化为居中圆点。
  * 2026-09-26 ④ A批拆包：绘制段下沉 DrawScope 私有扩展 [drawEmptyRing] / [drawDonutSegments]
  * （几何求值留在主件 Canvas 内），环心两行文字拆 [DonutCenterText]。
  */
@@ -99,7 +103,12 @@ private fun DrawScope.drawEmptyRing(strokePx: Float, topLeft: Offset, arcBounds:
     )
 }
 
-/** 逐段描环：扫角乘入场进度 [progress]（0→1 整环展开），自 -90° 起顺时针。 */
+/**
+ * 逐段描环：扫角乘入场进度 [progress]（0→1 整环展开），自 -90° 起顺时针。
+ * 单非零段特判闭合整圆（无相邻扇区 ⇒ 留缝失去存在理由；Butt 帽首尾同点无痕——
+ * 修复原 357° 破环顶部 ≈0.3dp 凹口）；多段全圆帽 + [DonutSegmentGapDegrees] 角距；
+ * 扫角 ≤ 缝宽的小段 → 段中点圆点（比互咬碎渣清晰）。
+ */
 private fun DrawScope.drawDonutSegments(
     segments: List<PieSegment>,
     total: Long,
@@ -108,26 +117,49 @@ private fun DrawScope.drawDonutSegments(
     topLeft: Offset,
     arcBounds: Size,
 ) {
+    val live = segments.filter { it.bytes > 0L }
+    if (live.size == 1) {
+        drawArc(
+            color = live[0].color,
+            startAngle = -90f,
+            sweepAngle = 360f * progress,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcBounds,
+            style = Stroke(width = strokePx),
+        )
+        return
+    }
     var startAngle = -90f
-    for (segment in segments) {
+    for (segment in live) {
         val fullSweep = 360f * segment.bytes / total
-        if (fullSweep <= 0f) continue
-        // 留缝：段首尾各让半个缝宽，但不超过段自身扫角（极小段不留缝，防止负扫角）
-        val gap = minOf(DonutSegmentGapDegrees, fullSweep) / 2f
-        val sweep = (fullSweep - gap * 2f) * progress
-        if (sweep > 0f) {
-            drawArc(
-                color = segment.color,
-                startAngle = startAngle + gap,
-                sweepAngle = sweep,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcBounds,
-                style = Stroke(
-                    width = strokePx,
-                    cap = if (fullSweep >= DonutRoundCapMinDegrees) StrokeCap.Round else StrokeCap.Butt,
-                ),
-            )
+        if (fullSweep <= DonutSegmentGapDegrees) {
+            // 小段退化：段中点圆点（动画期随 startAngle 推进就位）
+            if (progress > 0f) {
+                drawArc(
+                    color = segment.color,
+                    startAngle = startAngle + fullSweep * progress / 2f,
+                    sweepAngle = DonutDotSweepDegrees,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcBounds,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                )
+            }
+        } else {
+            val gap = DonutSegmentGapDegrees / 2f
+            val sweep = (fullSweep - gap * 2f) * progress
+            if (sweep > 0f) {
+                drawArc(
+                    color = segment.color,
+                    startAngle = startAngle + gap,
+                    sweepAngle = sweep,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcBounds,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                )
+            }
         }
         startAngle += fullSweep * progress
     }
@@ -177,6 +209,42 @@ private fun StorageDonutChartEmptyPreview() {
         StorageDonutChart(
             segments = listOf(PieSegment(0L, StorageTextColor)),
             centerTitle = "0 B",
+            centerLabel = "总占用",
+            modifier = Modifier.size(200.dp),
+        )
+    }
+}
+
+/** 单段 100% = 无缝闭合整圆（方案 A 特判，2026-10-10）。 */
+@Preview(showBackground = true)
+@Composable
+private fun StorageDonutChartSinglePreview() {
+    MineChatTheme {
+        StorageDonutChart(
+            segments = listOf(
+                PieSegment(5_500_000, StorageTextColor),
+                PieSegment(0L, StorageImageColor),
+                PieSegment(0L, StorageDocumentColor),
+            ),
+            centerTitle = "5.5 MB",
+            centerLabel = "总占用",
+            modifier = Modifier.size(200.dp),
+        )
+    }
+}
+
+/** 极端占比 90/8/2：2% 段（7.2° ≤ 15° 缝宽）退化为圆点（方案 A 配套规则）。 */
+@Preview(showBackground = true)
+@Composable
+private fun StorageDonutChartTinySegmentPreview() {
+    MineChatTheme {
+        StorageDonutChart(
+            segments = listOf(
+                PieSegment(4_950_000, StorageTextColor),
+                PieSegment(440_000, StorageImageColor),
+                PieSegment(110_000, StorageDocumentColor),
+            ),
+            centerTitle = "5.5 MB",
             centerLabel = "总占用",
             modifier = Modifier.size(200.dp),
         )

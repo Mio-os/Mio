@@ -317,7 +317,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── DataDetailsScreen.kt · 主页面（圆环图·环心总占用 + 文字/图片/文件/各助手四气泡）：主件只留 SettingsPage 骨架+加载门，加载指示/圆环图段/四行统计组拆三私有子件
 │           │   ├── AssistantUsageViewModel.kt · 子页 VM（computeStats 取 assistantUsages）
 │           │   ├── AssistantUsageScreen.kt · 每助手占用子页（头像 + 名称 + 占用）
-│           │   ├── component/StorageDonutChart.kt · 通用圆环图（stroke 环+间隙+圆帽+环心文字+入场展开动画，全零画灰空环；绘制段下沉 DrawScope 私有扩展 drawEmptyRing/drawDonutSegments，环心文字分出 DonutCenterText）
+│           │   ├── component/StorageDonutChart.kt · 通用圆环图（stroke 环+环心文字+入场展开动画，全零画灰空环；留缝几何方案 A〔2026-10-10 用户选定〕：单非零段 = 无缝闭合整圆（Butt 帽首尾同点）、多段 = 15° 端点角距 + 全圆帽〔圆帽凸出 ≈ 半环厚 6.4°/端，角距 <13° 即互咬；15° 剩 ≈3.5dp 真缝〕、扫角 ≤ 缝宽的小段退化段中点圆点（0.01° 扫角+圆帽）；绘制段下沉 DrawScope 私有扩展 drawEmptyRing/drawDonutSegments，环心文字分出 DonutCenterText；几何推演与四组对比 → design/demo/donut.html；@Preview 三段/空环/单段/圆点四枚）
 │           │   ├── navigation/DataDetailsRoute.kt · DataDetailsRoute + AssistantUsageRoute（data object）
 │           │   └── di/DataDetailsModule.kt · dataDetailsModule：viewModelOf(DataDetailsViewModel, AssistantUsageViewModel)
 │           ├── res/values/strings.xml · 数据详情文案（datadetails_*）
