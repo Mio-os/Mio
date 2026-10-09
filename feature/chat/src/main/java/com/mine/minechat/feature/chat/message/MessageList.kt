@@ -1,23 +1,13 @@
 package com.mine.minechat.feature.chat.message
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
@@ -29,8 +19,6 @@ import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.RegexScript
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.core.renderengine.latex.LocalLatexMeasurer
-import com.mine.minechat.core.renderengine.latex.rememberLatexInlineMeasurer
 
 /**
  * 消息列表：按序渲染各消息气泡；等待首响应期在末尾追加转圈指示器（[GeneratingIndicator]）；
@@ -53,9 +41,12 @@ import com.mine.minechat.core.renderengine.latex.rememberLatexInlineMeasurer
  * 2026-09-27 阶段 5：分页接线（[hasOlder] / [onLoadOlder]，意图⑤ 预取）同迁该文件，本件只做透传。
  * 2026-09-26 ④ B批拆包：主件只留状态基建 + 副作用声明序；列表壳（CompositionLocal 下发 + LazyColumn +
  * FAB）拆 [MessageListBody]，条目 DSL 拆 [messageItems]（LazyListScope 扩展，非组合函数）。
+ * **2026-10-09（#31）**：壳体连 [rememberJumpFabVisible] 一并搬至 `MessageListBody.kt`（本件撞 300 硬限），
+ * 并新增翻面落位原语 [ListAnchor]（列表级构造、经 LocalListAnchor 下发）。
  */
-// 列表底部在输入框上方额外留白（最后一条消息停在输入框上方 32dp）
-private val listBottomSpacingAboveInput = 32.dp
+// 列表底部在输入框上方额外留白（最后一条消息停在输入框上方 32dp）；
+// internal 而非 private：列表壳拆出 MessageListBody.kt 后两处消费（本件贴底锚线 / 壳体 contentPadding.bottom）
+internal val listBottomSpacingAboveInput = 32.dp
 // 列表末尾锚点（5dp 占位项）：保证「滚到底」有稳定末项落点（对齐 MR ScrollBottomKey）
 private val scrollBottomAnchorSize = 5.dp
 
@@ -89,6 +80,10 @@ fun MessageList(
     val touchFlag = remember { ListTouchFlag() }
     val followState = remember(listState) { FollowState() }
     val director = rememberScrollDirector(listState, followState, touchFlag)
+    // 翻面落位原语（2026-10-09，台账 #31）：代码块双击翻面时把块顶对齐列表可见顶边——根治
+    // 「长块顶离屏 ⇒ LazyList 锚点越界换位 ⇒ 翻回来回不到原位」。组件只「报坐标 + 请求落位」，
+    // 滚动执行权仍独家归 director（单写者铁律）
+    val listAnchor = remember(director) { ListAnchor { director.send(ScrollCommand.ShiftContent(it)) } }
     // 渲染提交脉冲：正文渲染层（MarkdownText 的 artifact 回灌）打点 → 跟随观察器的钉底点火源，
     // 让「高度真正落地」与「钉底电平」同一拍（见 RenderCommitTick KDoc）
     val renderTick = remember { RenderCommitTick() }
@@ -124,7 +119,7 @@ fun MessageList(
 
     MessageListBody(
         listState = listState, touchFlag = touchFlag,
-        innerPadding = innerPadding, renderTick = renderTick,
+        innerPadding = innerPadding, renderTick = renderTick, listAnchor = listAnchor,
         fabVisible = fabVisible, onJumpToBottom = { director.jumpToBottom() },
         modifier = modifier,
     ) {
@@ -184,87 +179,6 @@ private fun LazyListScope.messageItems(
     item(key = "scroll-bottom") {
         Spacer(Modifier.height(scrollBottomAnchorSize))
     }
-}
-
-/**
- * 列表壳：CompositionLocal 下发（公式测量器 + 渲染提交脉冲）+ LazyColumn（触摸标志/内边距/间距）+
- * 右下角回底 FAB。2026-09-26 ④ B批拆包自 [MessageList]。
- * 公式测量器列表级创建一次、经适配层 LocalLatexMeasurer 下发（滚动卡顿治理第 2 层）：
- * 行内段落测量与块级公式冷绑定同步占位（LatexFormula 终尺寸占位）共享同一实例——
- * 列表 composition 不随 item 回收销毁，测量 LRU 跨回收存活，滚回全命中；无 provider 处各自建回退。
- */
-@Composable
-private fun MessageListBody(
-    listState: LazyListState,
-    touchFlag: ListTouchFlag,
-    innerPadding: PaddingValues,
-    renderTick: RenderCommitTick,
-    fabVisible: Boolean,
-    onJumpToBottom: () -> Unit,
-    modifier: Modifier = Modifier,
-    content: LazyListScope.() -> Unit,
-) {
-    val latexMeasurer = rememberLatexInlineMeasurer()
-    Box(modifier.fillMaxSize()) {
-        CompositionLocalProvider(
-            LocalLatexMeasurer provides latexMeasurer,
-            LocalRenderCommitTick provides renderTick,
-        ) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .trackListTouch(touchFlag)
-                    .padding(top = innerPadding.calculateTopPadding()),
-                contentPadding = PaddingValues(
-                    start = Dimens.spacingL,
-                    end = Dimens.spacingL,
-                    top = Dimens.spacingL,
-                    bottom = Dimens.spacingL + listBottomSpacingAboveInput + innerPadding.calculateBottomPadding(),
-                ),
-                verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                content = content,
-            )
-        }
-
-        // 回底 FAB：右下角悬浮于输入栏上方，点击 = 显式回底指令
-        JumpToBottomFab(
-            visible = fabVisible,
-            onClick = onJumpToBottom,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(
-                    end = Dimens.spacingL,
-                    bottom = innerPadding.calculateBottomPadding() + Dimens.spacingL,
-                ),
-        )
-    }
-}
-
-/**
- * 「回到底部」FAB 显隐：离底（overhang > 跟随带宽 [followBand]）且未处于跟随。
- * 生成中 + 跟随时 overhang 会被 chunk 增长周期性顶高（下一帧钉底又拉回），用 !following 屏蔽闪烁；
- * 已脱离 / 非生成期无钉底，overhang 即真实离底距离。只读判定，不碰滚动条。
- */
-@Composable
-private fun rememberJumpFabVisible(
-    listState: LazyListState,
-    bottomPaddingPx: Float,
-    generating: Boolean,
-    followState: FollowState,
-): Boolean {
-    val density = LocalDensity.current
-    val bandPx = with(density) { followBand.toPx() }
-    val visible by remember(listState, bottomPaddingPx, generating, density) {
-        derivedStateOf {
-            val info = listState.layoutInfo
-            val last = info.visibleItemsInfo.lastOrNull() ?: return@derivedStateOf false
-            val overhang = (last.offset + last.size) - (info.viewportEndOffset - bottomPaddingPx)
-            overhang > bandPx && (!generating || !followState.following)
-        }
-    }
-    return visible
 }
 
 @Preview(showBackground = true, heightDp = 600)

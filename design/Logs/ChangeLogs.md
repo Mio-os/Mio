@@ -3,6 +3,24 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-09 · 代码块翻面位置丢失**已修**（台账 #31 结案）：列表层补「翻面落位」原语
+
+**修法（用户拍板：翻面「缩成小块」是既定语义，观感不得改变）**：纯滚动补偿——双击翻面时，若被翻的代码块顶边在列表可见顶边**之上**，就把列表内容下移，使块顶恰好对齐可见顶边。依据 = **块顶屏幕位置在翻面中守恒**（反编译 `LazyListMeasureKt.java:127` 两条锚点分支下该项顶均不动）⇒ 一次像素补偿**永久正确**：不必等动画落地（气泡 `animateContentSize` 摊成 ~300ms 也不影响）、不依赖测量时机、不需要 item 下标与项内偏移；块完整可见时零动作 ⇒ 常规翻面零跳动。
+
+**改动（净新增逻辑 ~45 行 + 一次纯搬运）**：
+
+- **新建 `message/ListAnchor.kt`**（71 行）：原语 `ListAnchor`（`listTopY` + `alignTop`）+ `LocalListAnchor`（默认 null = @Preview/弹层空转）+ `WindowY`（**非**快照单值持有器：每帧写、只在点击回调读 ⇒ 不进快照系统）+ `Modifier.trackListTop / reportBlockTop`。坐标一律用 `LayoutCoordinates.localToRoot(Offset.Zero)`——**不用 `boundsInRoot()`**：后者按父级裁剪，块顶被视口裁掉时（正是本原语要判的场景）会被误报成视口顶。
+- **`message/ScrollDirector.kt`**（208 → 226）：新增**第六指令** `ScrollCommand.ShiftContent(contentShiftPx)`——显式指令（用户点按），**不过 `blocked()` 闸**（读历史中途翻面若按隐式口径丢弃，症状原样保留）；执行 `listState.scroll { scrollBy(-px) }` + `following = false`。⚠ 落位校准**不读 `canScrollForward`**（那是上一趟测量的结果，`settle()` 都要等两帧才敢读）：本分支只在「列表已上滚过 px」时可达 ⇒ target = 当前偏移 − px ∈ [0, max] 必被完整消费 ⇒ 落位后必在列表中部，故 `false` 可证明、零时序依赖。KDoc 闸门口径同步补入 `ShiftContent`。
+- **新建 `message/MessageListBody.kt`**（111 行）：`MessageListBody` + `rememberJumpFabVisible` **纯搬运**自 MessageList.kt（原 294 行撞 300 硬限，本改动最少需 +5 行 = 299/300 零余量），并就地接线：provider 加 `LocalListAnchor`、LazyColumn 加 `.trackListTop(listAnchor)`（必须排在 `.padding(top=…)` **之后**，拿到的才是内容区顶边）。`listBottomSpacingAboveInput` 可见性 `private` → `internal`（拆出后两文件消费；先例 = `FollowState.kt` 的 `internal val followBand`）。
+- **`message/MessageList.kt`**（294 → 208）：−93 搬运、+3（构造 `ListAnchor` 注入 director + 传参）、KDoc 记 #31；剪掉 12 个随搬运失效的 import（import 未用的会过编译但脏）。
+- **`parts/richtext/MarkdownCodeBlock.kt`**（175 → 190）：`reportBlockTop(blockTop)` 上报自身顶边 + `toggleFlip()` 内 `listAnchor?.alignTop(blockTop.value)`（翻面前下发；守恒 ⇒ 发在动画前/后等价）。**滚动执行权不入组件**——组件只说一句「请求落位」，执行权仍独家归 `ScrollDirector`（单写者铁律）。
+
+**验收**：`:feature:chat:compileDebugKotlin` 通过；`gradlew lineGate` 硬门通过（第一方单 .kt 全 ≤300，本批最大 = ScrollDirector.kt 226）。
+
+**文档同任务**：`filetree/FILETREE.md`（+`ListAnchor.kt` / `MessageListBody.kt` 两条、ScrollDirector 改六指令、MessageList / MarkdownCodeBlock 改述）；`docs/性能/性能技术实现.md` §5.1（+`ShiftContent` / `ListAnchor` 两行、全表行号引用校准、顺手修 `FollowState.kt:27 → :29`）；`docs/待办清单.md` #31 收口。
+
+**待真机复看（3 例）**：① 长块顶离屏双击 → 应回到块顶（背面复制按钮在眼前）；② 再翻回 → 应停在块顶、代码从第一行往下长；③ 短块/完全可见块双击 → 零跳动（规则不触发）。
+
 ## 2026-10-09 · 代码块双击翻面后位置丢失**定位**（未修复，待点单）：长块顶部离屏 ⇒ LazyList 锚点越界换位
 
 **现象（用户实报）**：长代码块双击翻面（正面代码 → 背面复制按钮），若块顶不在本屏，收缩后再翻回来位置就错——直接落到更下面内容，原位置回不去。

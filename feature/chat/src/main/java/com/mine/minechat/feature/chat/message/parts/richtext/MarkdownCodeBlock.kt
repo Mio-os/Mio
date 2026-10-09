@@ -37,6 +37,9 @@ import androidx.compose.ui.unit.sp
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.codeHighlightColors
 import com.mine.minechat.feature.chat.R
+import com.mine.minechat.feature.chat.message.LocalListAnchor
+import com.mine.minechat.feature.chat.message.WindowY
+import com.mine.minechat.feature.chat.message.reportBlockTop
 import com.mine.minechat.core.designsystem.theme.glassBorderColor
 import com.mine.minechat.core.designsystem.theme.glassHazeStyle
 import dev.chrisbanes.haze.HazeInput
@@ -61,6 +64,12 @@ private val CodeBlockBlurRadius = 16.dp
  * 其余语言与超长内容退化为纯文本）；无标题栏语言标识、无角落复制按钮。
  * 双击整块沿 Y 轴翻转 → 背面 = 操作按钮区（当前仅「复制」）。
  * 颜色对齐 MR HighlightCodeBlock（surfaceContainer 底 + outlineVariant 边框）。
+ *
+ * 翻面落位（2026-10-09，台账 #31）：翻面会把本条消息 item 的高度砍掉一大截，而 LazyList 的锚点是
+ * 「首可见 item + 项内像素偏移」——偏移越界时测量端会把锚点让给**后一项**，此后翻回来也回不到原位。
+ * 故翻面前向列表层请求一次落位（[LocalListAnchor]）：块顶在可见顶边之上时，把内容下移使块顶对齐
+ * 可见顶边。依据「块顶屏幕位置在翻面中守恒」，一次补偿即永久正确，且块完整可见时零动作（零跳动）。
+ * 滚动执行权不在本组件——一律经 [com.mine.minechat.feature.chat.message.ScrollDirector]。
  * @param language 语言标识（正面不展示，用于选语法着色；见 core:highlight）。
  */
 @Composable
@@ -75,6 +84,9 @@ fun MarkdownCodeBlock(
     val density = LocalDensity.current.density
     val rotation = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
+    // 翻面落位：列表层未 provide（@Preview / 弹层内）时为 null ⇒ 自动空转，零副作用
+    val listAnchor = LocalListAnchor.current
+    val blockTop = remember { WindowY() }
 
     val showBack = rotation.value > 90f
 
@@ -84,6 +96,8 @@ fun MarkdownCodeBlock(
     }
 
     fun toggleFlip() {
+        // 先落位再翻：块顶屏幕位置在翻面中守恒 ⇒ 发在动画前/后等价，不必等高度变化落地
+        listAnchor?.alignTop(blockTop.value)
         scope.launch {
             rotation.animateTo(if (rotation.value > 90f) 0f else 180f, tween(durationMillis = 350))
         }
@@ -93,6 +107,7 @@ fun MarkdownCodeBlock(
     val glassStyle = glassHazeStyle(tint = MaterialTheme.colorScheme.surfaceContainer, blurRadius = CodeBlockBlurRadius)
     Box(
         modifier = modifier
+            .reportBlockTop(blockTop)
             .graphicsLayer {
                 rotationY = rotation.value
                 cameraDistance = 12f * density

@@ -51,6 +51,14 @@ internal sealed interface ScrollCommand {
 
     /** 键盘高度增量补偿：仅跟随中生效；脱离阅读直接丢弃（读历史时键盘伸缩不该动列表）。 */
     data class ImeDelta(val px: Float) : ScrollCommand
+
+    /**
+     * 翻面落位（用户点按产生 → **显式**指令，不受 following 闸）：内容沿屏幕**下移**
+     * [contentShiftPx] 像素（= 向列表前部滚），使被翻的块顶回到列表可见顶边。
+     * 由 [ListAnchor] 依「块顶屏幕位置在翻面中守恒」算出，一次到位；`≤ 容差` 时上游不下发。
+     * 用户随后起手拖动 → 取消观察哨照常掐掉在飞指令（同其余指令）。
+     */
+    data class ShiftContent(val contentShiftPx: Float) : ScrollCommand
 }
 
 /**
@@ -69,7 +77,7 @@ internal sealed interface ScrollCommand {
  * 3. **手势至上由框架兜底**：程序滚动走 Default 优先级互斥，用户拖动天然抢占取消。
  *
  * 闸门口径：隐式指令（Pin/Settle/ImeDelta）执行前查 following + touching + isScrollInProgress，
- * 任一命中直接丢弃（不是推迟——迟到的钉底就是事故本身）；显式指令（JumpToBottom）第 1 轮无条件
+ * 任一命中直接丢弃（不是推迟——迟到的钉底就是事故本身）；显式指令（JumpToBottom/ShiftContent）第 1 轮无条件
  * （对齐旧 FAB 语义），第 2 轮起手势让位；Position 仅会话定位用（新列表/冷启动，无手势可争）。
  * Pin 另有 [send] 侧**电平去重**（至多一枚在排队+执行中，第二保险）——⚠ 重点教训（2026-09-21 活锁 ANR）：
  * UNLIMITED 队列 + 串行 launch+join 会把上游任何自激点火放大成不落地的风暴，执行端与触发端
@@ -159,6 +167,19 @@ internal class ScrollDirector(
             is ScrollCommand.ImeDelta -> {
                 if (!followState.following || listState.isScrollInProgress) return
                 listState.scroll { scrollBy(command.px) }
+            }
+
+            is ScrollCommand.ShiftContent -> {
+                // 显式指令（用户刚双击完）：不受 following 闸——翻面发生在读历史中途，
+                // 若按隐式口径丢弃，症状（块顶留在屏外、人被甩到更下面的内容）原样保留。
+                // 负号 = 内容下移：scrollBy 正值向列表前部推进（内容上移），此处要反向。
+                listState.scroll { scrollBy(-command.contentShiftPx) }
+                // 落位校准：**直接判脱离**，不用 canScrollForward（那是上一趟测量的结果，
+                // 此刻必陈旧——settle() 也要等两帧才敢读）。可证明：原语只在「块顶在可见顶边之上」
+                // 下发，此时列表已上滚过 dy，target = 当前偏移 − dy ∈ [0, max] 必被完整消费
+                // （内容短于视口时 max=0、块顶不可能在可见顶边之上 ⇒ 本分支不可达），
+                // 故落位后必在列表中部 ⇒ 跟随为假。不校准则流式下一枚 Pin 会把用户从翻面处拽回底。
+                followState.following = false
             }
         }
     }
