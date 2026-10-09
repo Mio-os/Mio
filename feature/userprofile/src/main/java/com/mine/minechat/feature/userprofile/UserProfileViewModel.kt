@@ -13,12 +13,20 @@ import kotlinx.coroutines.launch
 /**
  * 用户资料页 VM：装载 [SettingsRepository.userProfile]，名称/设定走草稿态，
  * 头像即选即落盘。保存语义对齐世界书详情页——无保存按钮，离开路径统一 [saveIfDirty] 冲刷。
+ *
+ * 初始态由 `userProfileSnapshot()` 同步镜像快照预填（2026-10-09）：本页头像是头像共享元素的
+ * **目标端**之一，飞行体绘制的就是本页冷组合的首帧（转场 overlay 画目标端 entry 图层，见
+ * core:datastore ProfileMirror KDoc）⇒ 用空态起步会让整段飞行都飞着兜底首字母「M」。
+ * 预填只改首帧值、不改装载语义：[UserProfileUiState.loaded] 仍从 false 起步，首个权威发射
+ * 照旧灌满三字段（镜像未写入的装机首启 / 镜像漂移由它纠偏）。
  */
 class UserProfileViewModel(
     private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(UserProfileUiState())
+    private val _uiState = MutableStateFlow(settingsRepository.userProfileSnapshot().let {
+        UserProfileUiState(name = it.name, persona = it.persona, avatar = it.avatar)
+    })
     val uiState: StateFlow<UserProfileUiState> = _uiState.asStateFlow()
 
     init {

@@ -3,6 +3,29 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-09 · 头像共享元素「起飞帧闪兜底字母 M」根治：用户档案 SP 镜像首帧同步快照（方案 ① 全落地）
+
+**问题（用户实报）**：给用户配了头像后，设置页签用户头 ↔ 资料页大头像的 `sharedElementTransition` 整元素飞行，**无论进入还是返回，首帧都是兜底首字母「M」**，之后才换真头像——看着像掉帧卡一下。
+
+**根因（反编译 `androidx.compose.animation` 1.13.0-alpha01 实证，不是猜）**：
+- **飞行体画的是「目标端」自己的图层**——`SharedElementEntry implements LayerRenderer`、`drawInOverlay` 画自己的 `getLayer()`，`getShouldRenderAtAll` 首判 `boundsAnimation.target`（目标端恒真，源端在配对成立后退场：`renderOnlyWhenVisible` + 不 `shouldRenderInPlace`）⇒ **源端那枚已经加载好的头像在飞行期间根本不参与绘制**。库里的 `hasHandoffOccurred`（源端→目标端交接）在 nav3 下于转场首帧前就已完成，故**起飞第一帧就是目标端内容**。
+- **两个方向的目标端都是冷组合且首帧无数据**：进资料页 = VM 新建 `UserProfileUiState()`（name="" ⇒ `ifEmpty{"M"}`、avatar="" ⇒ 回落文字）；回设置页 = nav3 SinglePane 下 home 早已退出组合，页头 `collectAsStateWithLifecycle(initialValue = UserProfile())` 从默认值重新起步（name="Mine" ⇒ 首字母「M」）。DataStore 是异步文件流，首个真值至少晚一帧。
+- **顺带查明的第二层（本批不做，立台账 #28）**：目标端 `AsyncImage` 无 placeholder + 两端请求尺寸不同（52dp↔88dp）而 Coil 记忆缓存键含 `coil#size`（反编译 `MemoryCacheService` 实证）⇒ 源端已解码那份对目标端不命中；头像又是相册原图逐字节复制无下采样（`ImageStore.kt:19-21`）⇒ 仍有「空底圆 → 真图」窗口 + 首次解码那一下卡。
+
+**改了什么（方案 ①：镜像 + 消费方同步预填，一个写点）**：
+- **新建** `core/datastore/ProfileMirror.kt`（internal，`profile_mirror` 微型 SP，3 键 name/avatar/persona；KDoc 详载上述根因与反编译证据）——模式逐条对齐既有 `ThemeMirror`。
+- `SettingsDataStore.kt`：`userProfile` 流尾挂 `.onEach { profileMirror.write(it) }`（**单一写点**，DataStore 仍是唯一权威源）+ 新增 `userProfileSnapshot()` 同步快照口。
+- `SettingsRepository`（domain 接口）加 `userProfileSnapshot(): UserProfile`（KDoc 写明「为什么必须预填」）；`SettingsRepositoryImpl` 直透（与 `themeSettingsSnapshot` 同款）。**无第二实现者**，接口加方法零破坏（全仓核实）。
+- **两个共享元素端**：`SettingsUserHeader.kt` `initialValue = remember { settingsRepository.userProfileSnapshot() }`（替代 `UserProfile()`）；`UserProfileViewModel.kt` 的 `MutableStateFlow` 初始态由快照预填（`loaded` 仍从 false 起步 ⇒ 首个权威发射照旧灌满三字段，镜像空/漂移由它纠偏）。
+- **顺带对齐同流第三个消费方** `ChatScreenData.kt`（聊天页用户消息头）同款一行 —— 同一份档案、同一类首帧问题，不留下不一致的落点。
+- **清掉死注释**：`UserProfileUiState.loaded` 原注释「装载前不渲染草稿，避免闪空」是描述一个**从未接线**的 UI 闸门（全仓核实：只有 VM 与 @Preview 构造时写、渲染路径从不读）；现快照预填后 UI 侧本就不需要闸门，注释改为「VM 内部首装标记，UI 不消费」。
+
+**影响逻辑**：转场（含返回方向）首帧即真头像路径，兜底字母不再上屏；页面首帧值从「默认值」变「镜像快照」——镜像失效最坏 = 闪一帧兜底字母（等同旧行为），与主题/启动两枚镜像同档，**DataStore 权威性零变化（无 schema/落盘格式变更，无破坏性操作）**。**残余**：图片本体仍异步解码（第二层，#28）。
+
+**验证**：`:app:compileDebugKotlin` **BUILD SUCCESSFUL**（30 executed / 178 up-to-date，触及模块 core:datastore / core:repository / feature:settings / feature:userprofile / feature:chat / :app 全绿）；反编译取证两处（`SharedElementEntry.drawInOverlay`/`getShouldRenderAtAll`/`getLayer`、`MemoryCacheService` 键含 `coil#size`）已写进 `ProfileMirror` KDoc。**本批无单测源集覆盖**（`core:datastore` / 三个 feature 模块均无测试源集，故以编译为准）；**真机观感验收归你**：设置页签点用户头进资料页、再返回，两个方向首帧都应是真头像。
+
+**文档同任务**：`FILETREE.md`（+1 节点 ProfileMirror.kt + 6 条注解：SettingsDataStore / SettingsRepository / SettingsRepositoryImpl / SettingsUserHeader / UserProfileUiState+ViewModel / ChatScreenData）；`design/docs/性能/性能技术实现.md`（§3.5 镜像表 +ProfileMirror 行、落盘窗口表加 ProfileMirror、§6.2 冷启动逐点表 +「档案先上屏」行、§12 附录表）；`design/claude/architecture.md`（§5.2 datastore 树 +ProfileMirror、§5.4 impl 行、§domain 接口行）；`design/docs/待办清单.md`（**新增 #28** = 第二层根因〔含「为什么没做」准确原因 + 触发条件 + 与 #6 的去重声明〕并给 #6 补交叉引用）；本条。
+
 ## 2026-10-08 · 规则/台账 · 用户明令四条纪律入册（过期即改·无测试集必标明·当轮更新·未做原因禁含糊）+ 当场改正 2 处过期备注 + 补立台账 #25–#27
 
 - **改了什么**：

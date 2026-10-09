@@ -16,7 +16,6 @@ import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.EffectSettings
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.PreferenceSettings
-import com.mine.minechat.core.model.UserProfile
 import com.mine.minechat.feature.chat.composer.ComposerBindings
 import com.mine.minechat.feature.chat.message.MessageDisplayConfig
 import dev.chrisbanes.haze.HazeState
@@ -53,7 +52,11 @@ internal fun rememberChatDisplayBundles(
     currentModelId: String,
 ): ChatDisplayBundles {
     val preferenceSettings by settingsRepository.preferenceSettings.collectAsStateWithLifecycle(initialValue = PreferenceSettings())
-    val userProfile by settingsRepository.userProfile.collectAsStateWithLifecycle(initialValue = UserProfile())
+    val userProfile by settingsRepository.userProfile.collectAsStateWithLifecycle(
+        // 首帧同步快照（2026-10-09）：用户消息头头像与共享元素两端同源，用默认值起步会在首帧闪
+        // 「Mine」的兜底首字母（见 core:datastore ProfileMirror）
+        initialValue = remember { settingsRepository.userProfileSnapshot() },
+    )
     val assistants by assistantRepo.assistants.collectAsStateWithLifecycle(initialValue = emptyList())
     val currentAssistantId by selection.currentAssistantId.collectAsStateWithLifecycle()
     val currentAssistant = assistants.firstOrNull { it.id == currentAssistantId }

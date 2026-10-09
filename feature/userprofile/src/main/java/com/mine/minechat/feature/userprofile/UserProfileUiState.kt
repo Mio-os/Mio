@@ -11,7 +11,7 @@ data class UserProfileUiState(
     val persona: String = "",
     /** 已落盘的用户头像（绝对路径；空 = 回落名称首字符） */
     val avatar: String = "",
-    /** 是否已从持久化流完成首次装载（装载前不渲染草稿，避免闪空） */
+    /** 是否已从持久化流完成首次装载（**VM 内部标记**：区分「首装灌满草稿」与「回流只刷头像」，UI 不消费——首帧值由 VM 构造期的同步镜像快照预填，见 ProfileMirror） */
     val loaded: Boolean = false,
     /** 草稿是否有未保存改动（无改动返回时跳过落盘） */
     val dirty: Boolean = false,

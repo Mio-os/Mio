@@ -140,7 +140,7 @@ feature/<name>/
 core/domain/src/main/java/com/mine/minechat/core/domain/
 ├── repository/      # 仓库「接口」（只定义不实现）：16 个（聊天系 9 个实现见 core/repository；知识库 4 个：KnowledgeBase/KnowledgeIndex 实现在 core/knowledge、Embedding/Rerank 实现在 core/network；工作环境 3 个：WorkEnv/WorkEnvFile 实现在 core/workenv，LinuxEnv 实现在 core/workenv（M2 T14 落地））
 │   ├── SelectionStore.kt         #   当前选中：modelId/assistantId/sessionId Flow + setModelId/setAssistantId/setSessionId（会话指针持久，供启动恢复「回到退出前会话」，受设置 restoreLastSession 门控，2026-09-21）
-│   ├── SettingsRepository.kt     #   个性化设置：themeSettings Flow + themeSettingsSnapshot()（首帧同步主题快照，读 SP 镜像非 suspend，2026-09-21）+ 四个 set（含自定义主题列表）+ 偏好开关 set（含 setRestoreLastSession 启动逻辑，默认开）
+│   ├── SettingsRepository.kt     #   个性化设置：themeSettings/userProfile 等 Flow + themeSettingsSnapshot() / userProfileSnapshot()（两口均首帧同步快照，读 SP 镜像非 suspend；档案口 2026-10-09，供头像共享元素两端预填）+ 四个 set（含自定义主题列表）+ 偏好开关 set（含 setRestoreLastSession 启动逻辑，默认开）
 │   ├── ProviderRepository.kt     #   提供商：providers Flow + getById + upsert/delete/reorder（按名查找 getByName 已铲除，身份定位一律 id）
 │   ├── ModelRepository.kt        #   模型：models Flow + getByProvider(providerId)/upsert/delete（upsert：id 空 = 新挂载，按 (providerId, wireId) 查重铸 UUID 主键）
 │   ├── AssistantRepository.kt    #   助手：assistants Flow + upsert/delete
@@ -193,8 +193,9 @@ core/database/src/main/java/com/mine/minechat/core/database/
 
 ```
 core/datastore/src/main/java/com/mine/minechat/core/datastore/
-├── SettingsDataStore.kt    # 个性化设置底层读写（颜色模式/主题/动态颜色/自定义主题 JSON 4 键；themeSettings 每次发射顺写主题 SP 镜像 + themeSettingsSnapshot 首帧同步快照）
+├── SettingsDataStore.kt    # 个性化设置底层读写（颜色模式/主题/动态颜色/自定义主题 JSON 4 键；themeSettings 每次发射顺写主题 SP 镜像 + themeSettingsSnapshot 首帧同步快照；userProfile 同款顺写档案镜像 + userProfileSnapshot）
 ├── ThemeMirror.kt          # 主题四键 SharedPreferences 镜像（internal；首帧同步读出做 MainActivity initialValue，根治启动主题闪变；DataStore 仍为唯一权威源，镜像失效最坏 = 闪一帧等同旧行为）
+├── ProfileMirror.kt        # 用户档案三键 SharedPreferences 镜像（internal；首帧同步读出做共享元素两端与聊天页用户头的 initialValue，根治头像转场首帧飞兜底字母；数据源 userProfile 是异步 DataStore 流，而飞行体画的是目标端冷组合首帧，见该类 KDoc）
 ├── SelectionDataStore.kt   # 选中态底层读写（当前模型/助手/会话指针 3 键，重启恢复）
 └── di/DataStoreModule.kt   # dataStoreModule：两个 DataStore 实例单例
 ```
@@ -217,7 +218,7 @@ core/repository/src/main/java/com/mine/minechat/core/repository/
 ├── Mappers.kt                   # 实体↔领域模型映射（Provider/Assistant/Session/Message；Model 段在 MappersModel.kt）
 ├── MappersModel.kt              # Model↔ModelEntity 映射（含 wireId 回退防御与 contextTokens 直通）
 ├── SelectionStoreImpl.kt        # 选中态实现（委托 SelectionDataStore）
-├── SettingsRepositoryImpl.kt    # 个性化设置实现（委托 SettingsDataStore；themeSettingsSnapshot 直透镜像快照）
+├── SettingsRepositoryImpl.kt    # 个性化设置实现（委托 SettingsDataStore；themeSettingsSnapshot / userProfileSnapshot 直透镜像快照）
 ├── ProviderRepositoryImpl.kt    # 提供商 Room 实现
 ├── ModelRepositoryImpl.kt       # 模型 Room 实现（UUID 主键铸造 + (providerId, wireId) 查重；providerName 仅 join 填充展示）
 ├── AssistantRepositoryImpl.kt   # 助手 Room 实现

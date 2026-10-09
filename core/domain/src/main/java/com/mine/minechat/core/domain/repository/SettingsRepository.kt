@@ -31,6 +31,13 @@ interface SettingsRepository {
     /** 用户档案（名称 + 头像 + 设定）的持久化数据流，供 home 设置页签顶部用户头、用户消息头部与用户资料页消费 */
     val userProfile: Flow<UserProfile>
 
+    /**
+     * 首帧用用户档案快照（同步、非 suspend）：读落盘镜像，供头像共享元素两端与聊天页用户头做
+     * `initialValue`。DataStore 异步首读至少晚一帧，而转场飞行体绘制的是**目标端**冷组合的首帧
+     * ⇒ 不预填就会飞着兜底首字母（2026-10-09 根因见 core:datastore ProfileMirror）。
+     */
+    fun userProfileSnapshot(): UserProfile
+
     /** 字体设置（字体组选中 id）的持久化数据流 */
     val fontSettings: Flow<FontSettings>
 

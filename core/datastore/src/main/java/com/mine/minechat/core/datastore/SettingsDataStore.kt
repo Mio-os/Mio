@@ -80,6 +80,9 @@ class SettingsDataStore(private val context: Context) {
     // 启动指针 SP 镜像（三指针键由 SelectionDataStore 侧顺写，同一镜像文件，见 StartupMirror KDoc）
     private val startupMirror = StartupMirror(context)
 
+    // 用户档案三键 SP 镜像（首帧同步快照，见 ProfileMirror KDoc）：随下方 userProfile 每次发射同步写入
+    private val profileMirror = ProfileMirror(context)
+
     /** 读主题设置，脏数据兜底回默认值；每次发射顺写 [themeMirror]（首帧快照与权威源天然一致） */
     val themeSettings: Flow<ThemeSettings> = context.settingsDataStore.data.map { prefs ->
         ThemeSettings(
@@ -172,14 +175,20 @@ class SettingsDataStore(private val context: Context) {
         )
     }
 
-    /** 读用户档案（名称 + 头像 + 设定），脏数据兜底回默认值 */
+    /** 读用户档案（名称 + 头像 + 设定），脏数据兜底回默认值；每次发射顺写 [profileMirror]（首帧快照与权威源天然一致） */
     val userProfile: Flow<UserProfile> = context.settingsDataStore.data.map { prefs ->
         UserProfile(
             name = prefs[keyProfileName] ?: UserProfile.DEFAULT_USER_NAME,
             avatar = prefs[keyProfileAvatar]?.takeIf { it.isNotBlank() } ?: "",
             persona = prefs[keyProfilePersona] ?: "",
         )
-    }
+    }.onEach { profileMirror.write(it) }
+
+    /**
+     * 首帧用用户档案快照（同步读 SP 镜像，非 suspend）：供头像共享元素两端（设置页签用户头 /
+     * 资料页）与聊天页用户头做 `initialValue`，首帧即真头像路径零闪兜底字母（见 [ProfileMirror]）。
+     */
+    fun userProfileSnapshot(): UserProfile = profileMirror.snapshot()
 
     /** 写入 Markdown 渲染开关 */
     suspend fun setMarkdown(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyMarkdown] = enabled } }

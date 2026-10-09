@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -37,7 +38,9 @@ private val UserRowVerticalPadding = 4.dp   // 整行纵向内距：扩大点击
  * chat entry 挪到 home entry）——本组件只挂转场修饰符，作用域缺失（@Preview）自动回退无操作。
  *
  * 数据自取 [SettingsRepository].userProfile（DataStore 流，与旧 UserBar 同款），不进
- * SettingsViewModel：它与设置页业务态（颜色模式）无共享状态，保持自包含免两边耦合。
+ * SettingsViewModel：它与设置页业务态（颜色模式）无共享状态，保持自包含免两边耦合；
+ * 首帧值走 `userProfileSnapshot()` 同步镜像快照而非 `UserProfile()` 默认值（2026-10-09
+ * 转场首帧闪兜底字母根治，见 core:datastore ProfileMirror）。
  */
 @Composable
 fun SettingsUserHeader(
@@ -45,8 +48,11 @@ fun SettingsUserHeader(
     modifier: Modifier = Modifier,
 ) {
     val settingsRepository = koinInject<SettingsRepository>()
+    // initialValue = 首帧同步快照（非 UserProfile() 默认值）：本页头是头像共享元素的**目标端**之一，
+    // nav3 SinglePane 下从资料页返回时它整体重新组合（本组件无 VM/saveable 兜底）⇒ 用默认值起步
+    // 会让飞行体飞着「Mine」的兜底首字母「M」（DataStore 异步首读至少晚一帧，见 ProfileMirror KDoc）
     val profile by settingsRepository.userProfile
-        .collectAsStateWithLifecycle(initialValue = UserProfile())
+        .collectAsStateWithLifecycle(initialValue = remember { settingsRepository.userProfileSnapshot() })
     SettingsUserHeaderRow(profile = profile, onClick = onClick, modifier = modifier)
 }
 

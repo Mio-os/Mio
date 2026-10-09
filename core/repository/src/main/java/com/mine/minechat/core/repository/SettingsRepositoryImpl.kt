@@ -31,6 +31,8 @@ class SettingsRepositoryImpl(
 
     override val userProfile: Flow<UserProfile> = settingsDataStore.userProfile
 
+    override fun userProfileSnapshot(): UserProfile = settingsDataStore.userProfileSnapshot()
+
     override val fontSettings: Flow<FontSettings> = settingsDataStore.fontSettings
 
     override val crashAutoLogEnabled: Flow<Boolean> = settingsDataStore.crashAutoLogEnabled

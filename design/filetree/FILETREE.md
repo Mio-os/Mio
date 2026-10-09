@@ -71,7 +71,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── ChatPromptAssembler.kt · ST 组装接线面：路线分叉（st-boundary.md）——presetId 绑定且解析得到→预设路线（世界书两级/正则三级/卡映射覆盖主槽）；其余→简单路线 buildSimple（助手级 systemPrompt 零注入、无回落）；{{user}}/{{persona}} ← 用户档案 + applyEditReceipt 编辑落库宏烘焙（正则不落库 → design/功能/编辑落库通道/方案.md）；历史段走 ChainWindow.promptWindow
 │   │       │   ├── ChatDisplayScripts.kt · 显示端正则脚本流（方案 B 收集面 → design/功能/显示正则通道/方案.md）：currentAssistant × 预设头表→预设内建脚本取回（未绑/悬空→null，口径同组装侧）→flatMapLatest 三路 Room Flow（助手私有受 regexEnabled 门控/预设内建/引用全局按 referencedRegexScriptIds 序跳过缺失，三级拼接 ≡ 组装侧）→任一脚本增删改/启停/换绑即时重发→渲染侧即时换肤；只喂显示通道，prompt 管线不消费
 │   │       │   ├── ChatScreen.kt    · 聊天页薄壳（无状态）：DI 收五流→rememberChatDisplayBundles 打包 + Snackbar 双总线 + BackHandler 关抽屉 + notifyGate（rememberChatNotificationGate）两处消费：维护在屏态；onSendClick 首行触发首次授权，规则全住 notifier + 背景 hazeSource；胶囊双击→主页、四跳转经 (String)->Unit 走 app 壳（红线：chat 不识他家路由）；模型选择弹层只列 CHAT（chatSelectable 过滤），modelName 解析仍吃全量 + 文件尾私有 ShellApprovalMount（koinInject ToolApprovalGate，collect pending 队首弹 ShellApprovalDialog、三选→resolve，M2 审批接线）
-│   │       │   ├── ChatScreenData.kt · 聊天页装配层（internal）：rememberChatDisplayBundles（自采四流；打包 MessageDisplayConfig 并每重组更新 DisplayMacroEvaluator）+ buildComposerBindings（纯函数：组 ComposerBindings 20 字段束，onSendClick 首行 notifyGate 时序保留；压缩两入口同名转发 VM）+ rememberChatSnackbar（双总线接线）
+│   │       │   ├── ChatScreenData.kt · 聊天页装配层（internal）：rememberChatDisplayBundles（自采四流，userProfile 首帧走镜像快照；打包 MessageDisplayConfig 并每重组更新 DisplayMacroEvaluator）+ buildComposerBindings（纯函数：组 ComposerBindings 20 字段束，onSendClick 首行 notifyGate 时序保留；压缩两入口同名转发 VM）+ rememberChatSnackbar（双总线接线）
 │   │       │   ├── ChatDrawer.kt    · 侧栏：切换助手/会话日期分组/多选标题栏/底置 置顶·删除（多选态）或日昼时钟卡（常态，active = 开闸 tick）；底部用户区住 home 设置页签，档案页唯一入口在那；置顶/删在 launch 前同步快照 ids/allPinned（协程内晚读恒空集）；滚动位经 drawerVM 普通字段透传 + onScrolled 回写（400ms 尾去抖落盘）；头部槽 DrawerHeaderSlot、多选操作栏 DrawerMultiSelectFooter（接线由下注入）
 │   │       │   ├── ChatDrawerViewModel.kt · 会话列表 VM：observeByAssistant→分组 SessionListItem 三型 + 置顶头唯一守卫（一次性旗标——SQL 序交错双置顶头 = Lazy 重复 key 崩溃）+ 滚动寄存 drawerScrollIndex/Offset（⚠ 刻意普通字段非 State，防每滚动帧全树重组）；初值构造时同步读 ChatViewStateStore；写走 onDrawerScrolled（同值早退 + 400ms 尾去抖）、onCleared apply() 兜底
 │   │       │   ├── SessionListItem.kt     · 会话列表项 sealed interface（PinnedHeader/DateHeader/Item）+ key/contentTypeTag 两属性收口：key 唯一性可证（行 = session.id、头 = hdr- 前缀，两类永不碰撞），contentType 按渲染形态分类（组头/会话行不共享槽池）
@@ -212,7 +212,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── SettingsServiceGroup.kt · 「服务配置」气泡：助手/提供商/预设/世界书/正则表达式五入口（无状态只发回调）
 │   │       │   │   ├── SettingsGroups.kt · 设置主页四分区气泡合集（通用=颜色模式+偏好 / 功能配置=本地工具+MCP+知识库+工作环境 / 应用数据 / 功能调试 + colorModeSupportingText）
 │   │       │   │   ├── SettingsTabTopBar.kt · 设置主页钉死顶栏（56dp titleLarge 纯标题无返回箭头；surfaceContainerLow 底色盖状态栏，先 background 再 statusBarsPadding）
-│   │       │   │   ├── SettingsUserHeader.kt · 设置页顶部用户头：裸行，左 52dp AvatarCircle 右名称 titleMedium（显式 onSurface：宿主链无 Surface），整行 clickable 进资料页；数据自取 SettingsRepository.userProfile（DataStore 流）；只有头像挂 UserProfileSharedKeys 整元素配对飞行（桥 = app 壳 SharedTransitionBridge，作用域缺失回退）
+│   │       │   │   ├── SettingsUserHeader.kt · 设置页顶部用户头：裸行，左 52dp AvatarCircle 右名称 titleMedium（显式 onSurface：宿主链无 Surface），整行 clickable 进资料页；数据自取 SettingsRepository.userProfile（DataStore 流，首帧值走 userProfileSnapshot() 同步镜像快照而非默认值）；只有头像挂 UserProfileSharedKeys 整元素配对飞行（桥 = app 壳 SharedTransitionBridge，作用域缺失回退）
 │   │       │   │   ├── PresetThemeButton.kt · 预设主题按钮
 │   │       │   │   ├── PresetFontButton.kt  · 预设字体按钮（选中角标 = 私有 PresetFontCheckBadge）
 │   │       │   │   ├── ThemeCreateModeDialog.kt · 新建主题弹窗（一色/两色/三色分段选中 + 确定，与新建提供商弹窗共用 SegmentedChoiceRow）
@@ -457,8 +457,8 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
 │       └── src/main/
 │           ├── java/com/mine/minechat/feature/userprofile/
-│           │   ├── UserProfileUiState.kt · 资料页状态（name/persona 草稿 + avatar 已落盘值 + loaded/dirty；无保存按钮返回即保存）
-│           │   ├── UserProfileViewModel.kt · 资料页 VM（userProfile 流首装灌草稿、回流只刷头像不冲草稿；saveIfDirty 冲刷名称+设定·空名回退「Mine」；头像即选即落盘）
+│           │   ├── UserProfileUiState.kt · 资料页状态（name/persona 草稿 + avatar 已落盘值 + loaded/dirty；loaded = VM 内部首装标记、UI 不消费；无保存按钮返回即保存）
+│           │   ├── UserProfileViewModel.kt · 资料页 VM（初始态由 userProfileSnapshot() 镜像快照同步预填〔首帧即真头像，转场不飞兜底字母〕，userProfile 流首装仍灌草稿、回流只刷头像不冲草稿；saveIfDirty 冲刷名称+设定·空名回退「Mine」；头像即选即落盘）
 │           │   ├── UserProfileScreen.kt · 用户资料页（SettingsPage 骨架：居中大头像选图 + 用户名 + 用户设定多行框；头像经 UserProfileSharedKeys 与设置页签顶部用户头（feature/settings SettingsUserHeader）整元素配对飞行，名称不参与共享；顶栏·系统返回 = saveIfDirty 后出栈 + BackHandler）
 │           │   ├── UserProfileImageStore.kt · 相册选图复制到私有目录 helper（逻辑同 assistant/ImageStore）
 │           │   ├── navigation/UserProfileRoute.kt · UserProfileRoute（data object，用户资料页路由）
@@ -581,7 +581,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── src/main/java/com/mine/minechat/core/domain/
 │   │   │   ├── repository/         · 仓库「接口」（只定义不实现，实现见 core/repository）
 │   │   │   │   ├── SelectionStore.kt · 当前选中接口（DataStore）：modelId/assistantId/sessionId Flow + 对应 setter + setAssistantAndSession 双键一次写齐（单次 edit + 单次镜像提交 ⇒ 防跨助手串台）+ startupSnapshot() 同步读 SP 镜像（非 suspend，首帧预填）+ syncStartupMirror() 权威回填（BootstrapService 冷启调用）；会话指针持久受 restoreLastSession 设置门控
-│   │   │   │   ├── SettingsRepository.kt · 个性化设置接口：themeSettings/effectSettings/preferenceSettings/userProfile/fontSettings Flow + themeSettingsSnapshot() 首帧同步主题快照（读 SP 镜像非 suspend）+ 主题/特效/偏好/用户名头像用户设定/字体组 set 方法 + crashAutoLogEnabled 崩溃常开日志开关（Flow + set，兜底调试页）
+│   │   │   │   ├── SettingsRepository.kt · 个性化设置接口：themeSettings/effectSettings/preferenceSettings/userProfile/fontSettings Flow + themeSettingsSnapshot() 首帧同步主题快照 + userProfileSnapshot() 首帧同步档案快照（两口均读 SP 镜像非 suspend）+ 主题/特效/偏好/用户名头像用户设定/字体组 set 方法 + crashAutoLogEnabled 崩溃常开日志开关（Flow + set，兜底调试页）
 │   │   │   │   ├── ProviderRepository.kt · 提供商接口：providers Flow + getById + upsert/delete/reorder（拖拽排序；身份定位一律 id，无按名查找 getByName）
 │   │   │   │   ├── ModelRepository.kt · 模型接口：models Flow + getByProvider(providerId)/upsert/delete（upsert：id 空=新挂载，按 (providerId, wireId) 查重铸 UUID 主键）
 │   │   │   │   ├── AssistantRepository.kt · 助手接口：assistants Flow + upsert/delete
@@ -829,8 +829,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
 │   │   └── src/main/java/com/mine/minechat/core/datastore/
-│   │       ├── SettingsDataStore.kt · 个性化设置底层读写（颜色模式/主题/动态颜色/自定义主题 JSON + 特效 5 键 + 偏好 16 键（含 restore_last_session 默认开）+ 用户档案 3 键 + 字体组 1 键 + 崩溃日志开关 1 键；themeSettings 每次发射顺写主题 SP 镜像 + themeSettingsSnapshot() 首帧同步快照）
+│   │       ├── SettingsDataStore.kt · 个性化设置底层读写（颜色模式/主题/动态颜色/自定义主题 JSON + 特效 5 键 + 偏好 16 键（含 restore_last_session 默认开）+ 用户档案 3 键 + 字体组 1 键 + 崩溃日志开关 1 键；themeSettings 每次发射顺写主题 SP 镜像 + themeSettingsSnapshot() 首帧同步快照；userProfile 同款顺写 profile 镜像 + userProfileSnapshot()）
 │   │       ├── ThemeMirror.kt · 主题四键 SharedPreferences 镜像（internal，theme_mirror 微型 SP 文件：write 随主题流发射顺写 + snapshot 同步读出供 MainActivity 首帧 initialValue——根治「先默认主题 1-2 秒后闪切」；DataStore 仍为唯一权威源，镜像失效最坏 = 闪一帧等同旧行为）
+│   │       ├── ProfileMirror.kt · 用户档案三键 SP 镜像（internal，profile_mirror：名称/头像/设定；write 随 userProfile 流发射顺写 + snapshot 同步读出；供头像共享元素两端与聊天页用户头做 initialValue——根治转场首帧飞兜底首字母「M」〔overlay 画的是目标端冷组合首帧〕；DataStore 仍为唯一权威源，镜像失效最坏 = 闪一帧等同旧行为）
 │   │       ├── StartupMirror.kt · 启动指针四键 SP 镜像（internal，startup_mirror：模型/助手/会话三指针 + restoreLastSession 开关；写入=指针落盘处顺写 + Bootstrap 每次冷启权威回填；供 ChatSelection 构造期同步读首帧预填，镜像失效最坏=退回异步路径；writeAssistantAndSession 助手+会话两键单次提交，防「新助手+旧会话」错配）
 │   │       ├── SelectionDataStore.kt · 选中态底层读写（模型/助手/会话指针 3 键重启恢复；三 set 顺写启动镜像 + startupSnapshot()/syncStartupMirror() 镜像两口；setAssistantAndSession = 一次镜像提交 + 一次 edit{} 写双键 ⇒ DataStore 与 SP 镜像双双原子）
 │   │       ├── ToolDescriptionDataStore.kt · 工具描述覆盖底层读写（工具名→描述 JSON 落盘 1 键）
@@ -1011,7 +1012,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── MappersModel.kt     · Model↔ModelEntity 映射（Mappers.kt 守 300 行硬门，Model 段独立成本文件；含 contextTokens 双向直通 + wire_id 空串防御回退主键 + modalities/abilities 逗号列表解析）
 │   │       ├── TavernMappers.kt    · ST 组装管线实体↔领域模型映射（Preset/WorldBook/Regex；值对象 JSON 列 + 枚举↔整数·名称 + modelParams @Serializable 编解码；WorldBookEntry 全字段直通含 caseSensitive/matchWholeWords）
 │   │       ├── SelectionStoreImpl.kt · 选中态实现（委托 SelectionDataStore：DataStore 权威源 + SP 启动镜像两口直透；setAssistantAndSession 直透）
-│   │       ├── SettingsRepositoryImpl.kt · 个性化设置实现（委托 SettingsDataStore；themeSettingsSnapshot 直透镜像快照）
+│   │       ├── SettingsRepositoryImpl.kt · 个性化设置实现（委托 SettingsDataStore；themeSettingsSnapshot / userProfileSnapshot 两口直透镜像快照）
 │   │       ├── ProviderRepositoryImpl.kt · 提供商 Room 实现（delete 在事务内删提供商〔模型随 FK 级联〕+ 调 AssistantDao.clearOrphanModelRefs 清助手侧悬空软引用——级联碰不到无 FK 的列）
 │   │       ├── ModelRepositoryImpl.kt · 模型 Room 实现（UUID 主键铸造 + (providerId, wireId) 查重；providerName 仅 join 填充展示；delete 在事务内删行 + 调 AssistantDao.clearOrphanModelRefs 清助手侧悬空软引用）
 │   │       ├── AssistantRepositoryImpl.kt · 助手 Room 实现（getById 回填全局世界书/正则引用 id，upsert 事务内同步两张连接表；delete 后补一次 sweepOrphans——FK 级联只删消息行，磁盘附件文件不归外键管）
