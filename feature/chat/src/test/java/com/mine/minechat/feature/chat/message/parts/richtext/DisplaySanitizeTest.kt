@@ -1,27 +1,27 @@
 package com.mine.minechat.feature.chat.message.parts.richtext
 
-import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
 import org.intellij.markdown.html.HtmlGenerator
-import org.intellij.markdown.parser.MarkdownParser
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
+import org.jsoup.nodes.Element
+import org.jsoup.nodes.Node
+import org.jsoup.nodes.TextNode
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * 显示端清洗九类形态验收（台账 #33 问题二，2026-10-09）：把「AI 原生输出 / 正则替换产物」的
+ * 显示端清洗验收（台账 #33 问题二 + 问题三，2026-10-09）：把「AI 原生输出 / 正则替换产物」的
  * 各种形态逐个喂进 **真链路**（GFM → jsoup → [HtmlDisplaySanitizer]），断言
  * **文本守恒**（可见文本 ≥ 应可见文本一半）、**噪声不当正文**（CSS/JS 源码不显示）、
- * **不配平不作为**（未闭合 `title`/`style` 吞掉的正文必须保住）。
+ * **不配平不作为**（未闭合 `title`/`style` 吞掉的正文必须保住）、**空行数与源一致**
+ * （源里 1 个空行不得渲染成 2~3 个，见 ⑫~⑭）。
  *
- * 与线上唯一差异：裸 GFM flavour（线上 `parseMarkdown` 含 android.util.Log，JVM 不 mock），
- * 只影响段内软换行、不改块级结构与标签形态。
+ * flavour/parser 直接用**线上真件**（`MarkdownMath.kt` 的 internal `flavour`/`parser`，含段内 EOL→br
+ * 覆写）——2026-10-09 曾用裸 GFM，恰好看不见段内软换行这一格，才漏掉「空行被放大」。
  */
 class DisplaySanitizeTest {
-
-    private val flavour = GFMFlavourDescriptor(makeHttpsAutoLinks = true, useSafeLinks = true)
-    private val parser = MarkdownParser(flavour)
 
     /** 线上渲染输入的真形态（严格镜像生产序）：换肤产物 → GFM → **字符串阶段摘 style** → jsoup → 清洗。 */
     private fun run(content: String): Pair<Document, SanitizedDisplay> {
@@ -58,9 +58,10 @@ class DisplaySanitizeTest {
 
     @Test
     fun `③ AI 原生未知标签不丢且换行成 br`() {
-        val (document, display) = run("<game>第一行\n第二行</game>")
-        assertTrue(display.anomalies.any { it.startsWith("br=") }, "未知标签换行未转 br：${display.anomalies}")
-        assertTrue(bodyText(document).contains("第一行") && bodyText(document).contains("第二行"))
+        val (document, _) = run("<game>第一行\n第二行</game>")
+        val text = bodyText(document)
+        assertTrue(text.contains("第一行") && text.contains("第二行"), "未知标签正文丢失：$text")
+        assertTrue(document.body().select("br").size >= 1, "未知标签换行未成 br：${document.body().html()}")
     }
 
     @Test
@@ -172,5 +173,75 @@ class DisplaySanitizeTest {
         val display = HtmlDisplaySanitizer.sanitize(Jsoup.parse(""), "<p>${"正文".repeat(200)}</p>")
         assertTrue(display.fallback, "兜底未触发：$display")
         assertTrue(display.anomalies.any { it.startsWith("conserve-fallback") })
+    }
+
+    // ---- 空行数（台账 #33 问题三：源里 1 个空行被放大成 2~3 个）----
+
+    @Test
+    fun `⑫ 未知标签内 1 个空行只渲染 1 个空行`() {
+        // 真机形态：GFM 在块标签前**自带一个 \n**（源里 2 个 \n ⇒ 生成 3 个），1:1 转 br 会放大成 2 个空行
+        val (document, _) = run("<game>\n第一段文字。\n\n第二段文字。\n</game>")
+        assertTrue(
+            document.body().select("br").size <= 2,
+            "块级边界处的 br 串未收成一个：${document.body().html()}",
+        )
+        assertEquals(1, blankLinesBetween(document, "第一段文字", "第二段文字"), "空行被放大：${document.body().html()}")
+    }
+
+    @Test
+    fun `⑬ markdown 段落块之间 1 个空行仍是 1 个空行`() {
+        val (document, _) = run("<game>\n第一段文字。\n\n第二段文字。\n\n第三段文字。\n</game>")
+        assertEquals(1, blankLinesBetween(document, "第一段文字", "第二段文字"), "空行被放大：${document.body().html()}")
+        assertEquals(1, blankLinesBetween(document, "第二段文字", "第三段文字"), "空行被放大：${document.body().html()}")
+    }
+
+    @Test
+    fun `⑭ 分隔线：上下各 1 个空行且成 hr`() {
+        val (document, _) = run("<game>\n第一段文字。\n\n---\n\n第二段文字。\n</game>")
+        assertTrue(document.selectFirst("hr") != null, "分隔线未成 hr：${document.body().html()}")
+        // 源 = 1 空行 + 分隔线一行 + 1 空行 ⇒ 空行 2（分隔线自身占一行，不计入空行）
+        assertEquals(
+            2,
+            blankLinesBetween(document, "第一段文字", "第二段文字"),
+            "分隔线上下空行数不对：${document.body().html()}",
+        )
+    }
+
+    @Test
+    fun `⑭ 未知标签首尾换行不占行（ST trim）`() {
+        val (document, _) = run("<game>\n第一段文字。\n\n第二段文字。\n</game>")
+        val flow = renderFlow(document)
+        assertFalse(flow.startsWith("\n"), "首行多出空行：${flow.replace("\n", "\\n")}")
+        assertFalse(flow.endsWith("\n"), "末行多出空行：${flow.replace("\n", "\\n")}")
+    }
+
+    /**
+     * 渲染等价文本流（与 [MarkdownText] / MarkdownTagBlock 的块分派同构，用于数空行）：
+     * `<br>` 自成一块 ⇒ **恰好一行空行**（不是 0 也不是 2）；块级标签各自成行；`hr` 占一行内容；
+     * 其余容器（未知标签/行内）按行内拼接。
+     */
+    private fun flowText(node: Node): String = when (node) {
+        is TextNode -> node.wholeText
+        is Element -> when {
+            node.tagName() == "br" -> ""
+            node.tagName().lowercase() == "hr" -> "───"
+            node.tagName().lowercase() in HtmlDispatchBlockTags || node.hasBlockChildren() ->
+                node.childNodes().joinToString("\n") { flowText(it) }
+            else -> node.childNodes().joinToString("") { flowText(it) }
+        }
+
+        else -> ""
+    }
+
+    private fun renderFlow(document: Document): String =
+        document.body().childNodes().joinToString("\n") { flowText(it) }
+
+    /** a 行与 b 行之间的可见空行数（不符/顺序反 ⇒ -1）。 */
+    private fun blankLinesBetween(document: Document, a: String, b: String): Int {
+        val lines = renderFlow(document).split('\n')
+        val i = lines.indexOfFirst { it.contains(a) }
+        val j = lines.indexOfLast { it.contains(b) }
+        if (i < 0 || j < 0 || j <= i) return -1
+        return lines.subList(i + 1, j).count { it.isBlank() }
     }
 }

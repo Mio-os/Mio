@@ -69,10 +69,6 @@ internal object HtmlDisplaySanitizer {
     private val CLOSED_STYLE = Regex("<style\\b[^>]*>[\\s\\S]*?</style\\s*>", RegexOption.IGNORE_CASE)
     private val CLOSED_SCRIPT = Regex("<script\\b[^>]*>[\\s\\S]*?</script\\s*>", RegexOption.IGNORE_CASE)
     private val ANY_TAG = Regex("<[^>]*>")
-    private val WHITESPACE = Regex("[\\s\\uFEFF]+")
-
-    /** 原样保留空白的子树（代码缩进是内容）。 */
-    private val VERBATIM_TAGS = setOf("pre", "code", "textarea")
 
     /** 结构标签：**绝不**做「换行 → `<br>`」（块间换行不是内容，转 br 会凭空造空行）。 */
     private val STRUCTURE_TAGS = setOf("body", "html", "head")
@@ -157,10 +153,10 @@ internal object HtmlDisplaySanitizer {
         }
 
         var br = 0
-        body.allElements.filter { it.isUnknownContentTag() }.forEach { br += newlinesToBr(it) }
+        body.allElements.filter { it.isUnknownContentTag() }.forEach { br += HtmlWhitespaceNormalizer.newlinesToBr(it) }
         if (br > 0) anomalies += "br=$br"
 
-        val ws = normalizeWhitespace(body)
+        val ws = HtmlWhitespaceNormalizer.normalizeWhitespace(body)
         if (ws > 0) anomalies += "ws=$ws"
 
         val expectedText = expectedVisibleText(source)
@@ -179,58 +175,6 @@ internal object HtmlDisplaySanitizer {
         moved.forEach { it.remove() }
         moved.reversed().forEach { body.prependChild(it) }
         anomalies += "head-moved=${moved.size}"
-    }
-
-    /** 未知自定义标签内的直接文本换行 → `<br>`（ST `chats.js:1943-1972`；`pre` 内不动）。 */
-    private fun newlinesToBr(element: Element): Int {
-        var count = 0
-        element.childNodes().toList().forEach { child ->
-            if (child !is TextNode || child.parent()?.tagName()?.lowercase() == "pre") return@forEach
-            if (!child.wholeText.contains('\n')) return@forEach
-            val parts = child.wholeText.split('\n')
-            val anchor = child
-            for ((index, part) in parts.withIndex()) {
-                if (part.isNotEmpty()) anchor.before(TextNode(part))
-                if (index < parts.size - 1) {
-                    anchor.before(Element("br"))
-                    count++
-                }
-            }
-            anchor.remove()
-        }
-        return count
-    }
-
-    /**
-     * HTML `white-space: normal` 等价归一（浏览器默认行为，Compose `Text` 不会自动折叠）：
-     * 已知标签内的空白串（含换行）折叠成单个空格；**纯空白文本节点**在块级上下文里整块剔除——
-     * 否则正则模板的行尾空白每处都渲染成一条空行（实机「好大的空白」的成因）。
-     * `pre`/`code`/`textarea` 子树原样保留（缩进是内容）；未知自定义标签的换行已由 [newlinesToBr]
-     * 变成 `<br>`，此处只收拾残余空白。
-     */
-    private fun normalizeWhitespace(body: Element): Int {
-        var touched = 0
-        body.allElements.forEach { element ->
-            val tag = element.tagName().lowercase()
-            if (tag in VERBATIM_TAGS) return@forEach
-            if (element.parents().any { it.tagName().lowercase() in VERBATIM_TAGS }) return@forEach
-            val blankIsBlockLevel = tag in HtmlDispatchBlockTags || element.hasBlockChildren()
-            element.childNodes().toList().forEach { child ->
-                if (child !is TextNode) return@forEach
-                val raw = child.wholeText
-                if (raw.isBlank()) {
-                    if (blankIsBlockLevel) child.remove() else child.text(" ")
-                    touched++
-                } else {
-                    val collapsed = WHITESPACE.replace(raw, " ")
-                    if (collapsed != raw) {
-                        child.text(collapsed)
-                        touched++
-                    }
-                }
-            }
-        }
-        return touched
     }
 
     /**

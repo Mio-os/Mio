@@ -41,7 +41,8 @@ private const val TAG = "MineChatMarkdown"
 
 // GFM flavour + 软换行升格硬换行：段内单个 \n（AST 中为 EOL 叶）输出 <br />（对齐 ST breaks:true 语义，
 // 开场白/正文的单换行不再被 jsoup text() 归一化成空格；0.7.3 无官方 HardBreaksTransformation，覆写 HTML 生成表实现）
-private val flavour by lazy {
+// internal：供单测用**线上真 flavour**（否则测试只能用裸 GFM，看不见段内 EOL→br 这条覆写）
+internal val flavour by lazy {
     object : GFMFlavourDescriptor(makeHttpsAutoLinks = true, useSafeLinks = true) {
         override fun createHtmlGeneratingProviders(
             linkMap: LinkMap,
@@ -64,7 +65,7 @@ private object BrOnParagraphEolProvider : GeneratingProvider {
     }
 }
 
-private val parser by lazy { MarkdownParser(flavour) }
+internal val parser by lazy { MarkdownParser(flavour) }
 
 /** 解析结果：HTML（喂 jsoup）+ 按出现顺序抽取的公式源码（占位符 idx → latex）。 */
 internal data class Parsed(
