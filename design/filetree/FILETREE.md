@@ -200,6 +200,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │           └── HtmlPassthroughProbeTest.kt · 定性探针（无断言）：验证 intellij-markdown GFM 对原生 HTML 的原样透传（行内/块级/混合/裸 < 转义 + 用户实测片段全文 DOM 树 dump），报告落 build/html-probe.txt 与 build/html-probe-user-fragment.txt
 │   │   └── src/androidTest/          · 真机 Compose 渲染冒烟（JUnit4 AndroidJUnitRunner + createComposeRule；runner + androidTest 三件套在 build.gradle.kts 已配）
 │   │       └── java/com/mine/minechat/feature/chat/message/
+│   │           ├── MarkdownGapLedgerRenderTest.kt · 换行账本·**真渲染器**验收（3 例，台账 #33 问题三·二轮）：把 MarkdownText 放进真 Compose 布局直接量各段节点**行盒倍数**与相邻段顶差（链路 = 线上 parseToArtifactCached → 清洗 → 吸附式重分配）——病灶段（青草味 2 行盒 / 门后 3 行盒 = 两头寄生 br 各付 1 空 / 放眼 1 / 块间零空隙）、ST 域 4 换行逐字 3 空、markdown 单空行恰 1 空；动机 = 甲一轮模型与真渲染器分叉（br 块模型 1 行、实占 2 行盒）漏检，此测试钉住二者一致
 │   │           └── MessageChainSmokeTest.kt · 消息链冒烟 4 例：用户气泡正文 / 助手全链（思考+工具+正文+Token，走通 MessageBubble→renderengine）/ ToolStep / ReasoningStep 完成态。覆盖判据：只测单 part 数据类能驱动的组件，整页装配件不测（伪造 UiState 贵一个量级，靠编译门 + 手测）；⚠ 全用完成态 part——运行态计时循环与 infinite_transition 会把 waitForIdle 永挂；文本经字符串资源取；标签只钉存在
 │   ├── settings/                   · 设置（个性化）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
