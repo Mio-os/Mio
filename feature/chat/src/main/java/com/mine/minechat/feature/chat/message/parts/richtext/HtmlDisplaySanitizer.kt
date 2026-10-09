@@ -152,8 +152,7 @@ internal object HtmlDisplaySanitizer {
             if (!changed) break
         }
 
-        var br = 0
-        body.allElements.filter { it.isUnknownContentTag() }.forEach { br += HtmlWhitespaceNormalizer.newlinesToBr(it) }
+        val br = HtmlWhitespaceNormalizer.redistributeBreaks(body) { it.isUnknownContentTag() }
         if (br > 0) anomalies += "br=$br"
 
         val ws = HtmlWhitespaceNormalizer.normalizeWhitespace(body)

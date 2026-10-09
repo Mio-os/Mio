@@ -89,8 +89,9 @@ private fun TagDispatch(
         )
         "pre" -> MarkdownCodeBlockElement(node, blur, hazeState)
         "blockquote" -> MarkdownBlockquote(node, formulas, blur, hazeState, htmlEnabled)
+        // hr 的行距由源换行符供给（台账 #33 问题三：块间距全靠 br 记账，样式不得再垫 vertical padding）
         "hr" -> HorizontalDivider(
-            modifier = Modifier.padding(vertical = 12.dp),
+            modifier = Modifier,
             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
             thickness = 0.5.dp,
         )

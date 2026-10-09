@@ -127,6 +127,7 @@ class ParagraphGapProbe {
         probe("未知标签内带首尾换行", "<game>\n第一段文字。\n\n第二段文字。\n</game>")
         probe("HTML 块段落", "<p>第一段文字。</p>\n\n<p>第二段文字。</p>")
         probe("HTML 块段落·源码单空行", "<p>第一段文字。</p>\n<p>第二段文字。</p>")
+        probe("模板噪声（⑩ 形态）", "<style>.card{color:red}</style>\n\n   \n\n<p>正文一</p>\n\n\n   \n\n<p>正文二</p>\n\n")
         probe("未知标签·细模板（真机形态）", "<game>\n<details>\n<summary>第X章</summary>\n\n第一段文字。\n\n第二段文字。\n\n</details>\n</game>")
         val artifacts = listOf(
             "round2_raw.txt" to File("D:\\Mine\\_dsh_repro\\20261009\\round2_raw.txt"),
