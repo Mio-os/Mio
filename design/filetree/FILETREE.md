@@ -1081,12 +1081,13 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── BrandIcon.kt        · 品牌 logo 图标（SVG 运行时加载；着色按文件内容分流——剪影稿随主题 onSurface 着色 / 真彩稿原样固色；未命中兜底 = 裸首字母居中无自带盘，底盘归调用方；SVG 归属规矩见 design/claude/ops.md）
 │           │   │   ├── BrandIconResolver.kt · 品牌名→资产解析（provider/model/tools 三子目录清单缓存 + 各类别匹配链：提供商 正则→精确→别名→模糊子串 / 模型 剔 / 前缀真实名 + 正则→精确→别名 / 工具 精确+别名；产出 BrandAsset(fileName, silhouette)，剪影判定按文件缓存）
 │           │   │   ├── SvgSilhouette.kt    · SVG 剪影判定 isSilhouetteSvg（纯文本解析 fill/stroke/stop-color，属性式与样式式都收，fill-opacity/fill-rule/stroke-width 天然不命中）：只写 currentColor / 黑白灰且 ≤1 色 = 剪影 → 随主题着色；写死任何有色相颜色 = 真彩 → 原样固色；保守边界（双灰度画稿 / 渐变写死色 / 认不出的色名如 gold / url(#)）一律判真彩
-│           │   │   ├── AvatarCircle.kt     · 圆形头像（支持真实图片引用 image 参数，回落首字符；非列表场景用——抽屉/消息头/详情/弹层，列表行首统一走 EntityIcon）
+│           │   │   ├── AvatarCircle.kt     · 圆形头像（支持真实图片引用 image 参数，回落首字符；非列表场景用——抽屉/消息头/详情/弹层，列表行首统一走 EntityIcon；图片分支走 EntityImage）
 │           │   │   ├── BottomCreateToolbar.kt · 底部悬浮「创建」工具条（胶囊按钮图标+文字，滚离顶部收起纯图标；唯一消费方 = 世界书详情）
 │           │   │   ├── CardGroup.kt        · 卡片分组容器公共 API 面（item 支持可选 onLongClick；DslMarker + CardGroupScope DSL + CardGroup 容器 + Preview；实现件在 CardGroupEntries.kt）
 │           │   │   ├── CardGroupEntries.kt · CardGroup 实现件（同包 internal：CardGroupItem/ExpandableItem/Entry 模型 + CardGroupScopeImpl 收集器 + ListItem/ExpandableListItem/Header 三种条目渲染器；internal 不出 designsystem 模块）
 │           │   │   ├── EntityCard.kt       · 实体卡片（全项目列表气泡唯一标准：行首图标内置（默认渲染 EntityIcon，iconType/iconImage/iconModifier 逃生参数，leading 槽位可整体覆盖）/ subtitle 第二行小字 / badge 徽标 / trailing 尾部控件槽位；titleModifier = 名称 Text 的共享元素槽位；覆盖 助手/提供商/预设/世界书/正则/知识库）
-│           │   │   ├── EntityIcon.kt       · 实体图标（全项目列表行首统一分发器：32 圆底盘 + 24 图标三级分发——image 真实头像 Crop 圆铺满 / BrandIconType 品牌 SVG 命中走透明底盘 + Fit logo / 兜底透明底盘 + 首字符自然字号 onSecondaryContainer；ModelCard 直接调用）
+│           │   │   ├── EntityIcon.kt       · 实体图标（全项目列表行首统一分发器：32 圆底盘 + 24 图标三级分发——image 真实头像 Crop 圆铺满（走 EntityImage）/ BrandIconType 品牌 SVG 命中走透明底盘 + Fit logo / 兜底透明底盘 + 首字符自然字号 onSecondaryContainer；ModelCard 直接调用）
+│           │   │   ├── EntityImage.kt      · 头像 / 实体图标图片共用底座（EntityImage + EntityImageCache，两次法则上提）：① 固定解码尺寸 EntityImageDecodeSize = Size(320,320)（覆盖最大档 88dp×3.5=308px）⇒ 共享元素两端 Coil 记忆缓存键（含 coil#size）**同键**，源端已解码那份目标端直接命中，12MP 原图解码不再落在转场窗口内；② 进程内 SynchronizedLruCache<String, ImageBitmap>（8 条 ≈3.3MB 上界，键 = 图片引用字符串、文件名带时间戳故天然不失效）组合期同步命中即 Image(bitmap) 首帧直画，未命中才回落 AsyncImage 并在 onSuccess 写回（只取 BitmapImage.bitmap 原样引用 + asImageBitmap 包装，不拷贝）
 │           │   │   ├── EntityActionSheet.kt · 实体三点动作弹层（全项目唯一标准：提供商/预设/正则组/世界书/助手五处共用）：SheetAction 动作模型（destructive = error 红图标文字 / 默认 primary 图标），头部 avatarText 可选首字头像（avatarImage 图片引用），动作行不自动关弹层——收起时机归调用方（预设导出需保持到文件回调）
 │           │   │   ├── ConfirmDialog.kt    · 公共中性确认弹窗（title/message/confirmLabel/onDismiss/onConfirm + confirmColor 默认 primary；「删除」红按钮的语义由调用方给，不写死成删除——非删除类确认〔取消选择等〕借它避免按钮读成「删掉这个」）
 │           │   │   ├── ConfirmDeleteDialog.kt · 公共删除确认弹窗 = ConfirmDialog 薄委托（按钮走 common_delete 且 error 红 / common_cancel，title/message 参数传入保留各 feature 文案；助手/提供商/预设/世界书/正则组/知识库六处 + 提供商模型卡删除共用）

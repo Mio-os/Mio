@@ -12,17 +12,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
 /**
  * 圆形头像：surfaceBright 实心圆 + 首字符占位（助手列表 / 侧边栏切换器 / 详情页共用）。
- * [image] 非空且像图片引用（绝对路径 / URL）时优先渲染图片（Crop 圆形裁剪），否则回落 [text]。
+ * [image] 非空且像图片引用（绝对路径 / URL）时优先渲染图片（Crop 圆形裁剪），否则回落 [text]；
+ * 图片分支走 [EntityImage]（**固定解码尺寸 + 进程内同步缓存**：共享元素转场两端同键、目标端首帧即有图）。
  * 轮廓形状经 [shape] 注入（默认圆形）：生成中「头像涌动」的花边旋转形状由调用方传入，
  * 见 chat/message/rememberAvatarSurgeShape。
  */
@@ -42,10 +41,9 @@ fun AvatarCircle(
         contentAlignment = Alignment.Center,
     ) {
         if (image != null && image.looksLikeImageRef()) {
-            AsyncImage(
+            // 走 EntityImage（固定解码尺寸 + 进程内同步缓存）：转场两端同键、目标端首帧即有图，见其 KDoc
+            EntityImage(
                 model = image,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
         } else {

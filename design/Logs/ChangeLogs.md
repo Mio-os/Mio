@@ -3,6 +3,27 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-09 · 头像共享元素「第二层」根治：固定解码尺寸两端同键 + 进程内同步位图缓存（EntityImage 统一底座，甲+丙）
+
+**问题（用户追问「第二次该怎么解决？」）**：上一批修掉首帧兜底字母「M」后，第二条独立症状仍在——飞行体先是**空底圆**、随后真图出现，且转场开头有一下卡顿。
+
+**根因（两个互不冒充的子问题，此前被混为一谈）**：
+- **① 两端解码键不同 ⇒ 解码落在转场窗口内（=「卡一下」）**：`AsyncImage` 按布局约束取尺寸（设置页头 52dp ↔ 资料页 88dp；助手系列表 `EntityIcon` 32dp ↔ 详情 `AvatarCircle`），而 Coil 记忆缓存键含 `coil#size`（上一轮反编译 `MemoryCacheService` 实证）⇒ **源端已解码那份对目标端不命中**；头像落盘又是相册原图逐字节复制（12MP JPEG）⇒ 解码 + 数 MB Bitmap 分配正好砸在转场开头几帧。
+- **② `AsyncImage` 天生异步 ⇒ 目标端第一帧必然空白（=「空一下」）**：转场 overlay 画的是**目标端**自己的 GraphicsLayer（源端已加载那份不参与绘制），目标端「先组合 → 拿到结果 → 下一帧才有图」⇒ **与解码快慢无关**，改①治不了它。
+
+**改了什么（新增 `core:designsystem/component/EntityImage.kt` 作 `AvatarCircle` / `EntityIcon` 图片分支的共用底座）**：
+- **甲 · 固定解码尺寸两端同键**：请求显式 `EntityImageDecodeSize = Size(320, 320)`（覆盖最大档 88dp × 3.5 = 308px，文件顶部 `private val` 不内联）⇒ 源端显示时已把 `(路径, 320)` 解码进 Coil 记忆缓存，目标端请求**同键命中、不再解码**。
+- **丙 · 进程内同步位图缓存**：`EntityImageCache`（`SynchronizedLruCache<String, ImageBitmap>`，8 条 ≈ 3.3MB 上界）组合期同步命中即 `Image(bitmap = …)` **首帧直画**，未命中才回落 `AsyncImage` 并在 `onSuccess` 写回——写回只取 `BitmapImage.bitmap` **原样引用** + `asImageBitmap()` 包装（反编译 `Image_androidKt.toBitmap` 确认位图快路径确实不拷贝，但默认参走的是拷贝分支、hardware bitmap 会炸，故**不经 `toBitmap` 而直接取 `bitmap`**），零拷贝、零主线程解码、无需协程。键 = 图片引用字符串：头像文件名带时间戳、重选必换名 ⇒ **天然不失效**。
+- **接入两处**：`AvatarCircle.kt` / `EntityIcon.kt` 图片分支各换成 `EntityImage(...)`（同名 `ContentScale.Crop` 由底座默认承担，各自 Unused import 清掉）；助手系（列表 `EntityIcon` ↔ 详情 `AvatarCircle`）两端**共用同一底座 + 同一解码键**，同病同治——这正是两次法则的第二个调用方。
+
+**影响逻辑**：转场两个方向的目标端首帧即真头像（空底圆窗口消失），源端 12MP 解码退出转场窗口（掉帧消失）；连带全项目所有头像/列表图标显示受益（同键共用一份解码结果）。**内存有界**：新增缓存上界 ≈3.3MB（8 × 320² × 4B），且与 Coil 共用同一份 Bitmap 实例（只多一个包装对象）。**如实记账（残余）**：① 源端**本进程首次**显示仍是异步一帧（冷启动/首次显示，非本症状）；② Coil 记忆缓存被逐出、或冷启后**立刻**点按（源端自己还在解码）时仍会现解码——概率被压低，**非零**。
+
+**有意不做（口径）**：落盘即下采样（`ImageStore` 头像分支）能再降磁盘/冷启动成本，但**对本症状已无边际收益**，且属改写用户已落盘文件生成规则 + 需先定两个重复 helper 的合一落点 ⇒ 用户 2026-10-09 拍板**本轮不做**；存量巨图口径同时定 = **人工重选一次头像**（不写一次性重编码、不动用户文件）。
+
+**验证**：`:app:compileDebugKotlin` **BUILD SUCCESSFUL**（18 executed / 190 up-to-date）；`gradlew lineGate` **硬门通过**（13 个软上限告警全为既有台账 #22 名单，本次触碰文件均未在列）；`:app:assembleRelease` 绿 → `minechat-release-20261009-10-54.apk`（8,252,012 B）→ `adb install -r` **Success**（`lastUpdateTime=2026-10-09 10:56:51`，数据保留，非破坏性）。**`core:designsystem` 无 JVM 单测可覆盖本改动**（缓存值类型是 Android `ImageBitmap`，其既有单测只覆盖纯文本逻辑如 `SvgSilhouetteTest`）⇒ 以编译 + 硬门为准；**真机观感验收归你**：用户头像（设置页签 ↔ 资料页，双向）+ 助手头像（列表 ↔ 详情 ↔ 设定）各看一遍首帧是否已是真图。
+
+**文档同任务**：`FILETREE.md`（component/ +1 节点 `EntityImage.kt`，并同步 `AvatarCircle.kt` / `EntityIcon.kt` 两条注解）；`design/docs/性能/性能技术实现.md`（§9 图片与图标 +「头像解码尺寸与同步缓存」行、§11.3 附录表 +**#21**、§12 缓存表 + `EntityImage.kt` 行）；`design/docs/待办清单.md`（**#28 当轮更新**：甲+丙 记为已落地、剩余「乙」写明用户裁定与存量口径、并同步 #6 的交叉引用为「头像分支已无必要」）；本条。
+
 ## 2026-10-09 · 头像共享元素「起飞帧闪兜底字母 M」根治：用户档案 SP 镜像首帧同步快照（方案 ① 全落地）
 
 **问题（用户实报）**：给用户配了头像后，设置页签用户头 ↔ 资料页大头像的 `sharedElementTransition` 整元素飞行，**无论进入还是返回，首帧都是兜底首字母「M」**，之后才换真头像——看着像掉帧卡一下。
