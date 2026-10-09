@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 
 /**
- * 顶部标题栏订阅（2026-10-26 重命名热更新修复；自 [ChatSessionManager].updateHeader +
+ * 顶部标题栏订阅（2026-10-09 重命名热更新修复；自 [ChatSessionManager].updateHeader +
  * [ChatGenerationHost] init 订阅块拆出，两处当时都已贴 300 行硬门）：
  * 切会话 / **会话行本身变化（重命名、置顶等）** / 模型 / 助手 → 刷新标题栏（不重载消息）。
  * 第一行 = 会话标题（空白回退「新聊天」由 UI 层做），第二行 =「助手名 / 模型名 (提供商)」（无模型时隐藏）。

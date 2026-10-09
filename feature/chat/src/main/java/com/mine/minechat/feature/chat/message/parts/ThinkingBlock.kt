@@ -1,6 +1,8 @@
 package com.mine.minechat.feature.chat.message.parts
 
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -51,6 +53,9 @@ private val ThinkingBlurRadius = 16.dp
 /**
  * 思考链时间线卡片（对齐 MR ChainOfThought）：左竖线 + 逐步图标 + 逐步可折叠内容。
  * 思考 / 工具步骤混排按原序渲染；步骤 > [ChainCollapsedVisibleCount] 时顶部出现「再显示 N 步 / 收起」折叠控制。
+ * 显隐动画（2026-10-09 甲案）：隐藏步骤段与步骤正文各自 `AnimatedVisibility(expandVertically/shrinkVertically)`
+ * 承载——**尺寸与内容生命周期回到同一条时间线**，两方向都由裁剪驱动（收起 = 容器先关、文字被容器挡掉、
+ * 关完才不渲染）；此前「整卡 `animateContentSize` + 内容裸 `if`」的组合只在展开方向碰巧成立（内容恰好在场）。
  */
 @Composable
 fun ThinkingBlock(
@@ -81,12 +86,11 @@ fun ThinkingBlock(
             else Modifier
         ),
     ) {
+        val hiddenSteps = if (canCollapse) steps.dropLast(ChainCollapsedVisibleCount) else emptyList()
+        val tailSteps = if (canCollapse) steps.takeLast(ChainCollapsedVisibleCount) else steps
         Column(
-            modifier = Modifier
-                .padding(horizontal = ThinkingHorizontalPadding, vertical = ThinkingVerticalPadding)
-                .animateContentSize(),
+            modifier = Modifier.padding(horizontal = ThinkingHorizontalPadding, vertical = ThinkingVerticalPadding),
         ) {
-            val visibleSteps = if (expanded || !canCollapse) steps else steps.takeLast(ChainCollapsedVisibleCount)
             if (canCollapse) {
                 ChainCollapseControl(
                     expanded = expanded,
@@ -96,18 +100,38 @@ fun ThinkingBlock(
             }
             Box {
                 Column {
-                    visibleSteps.forEach { step ->
-                        key(step.stepKey()) {
-                            when (step) {
-                                is ChatMessagePart.Thinking -> ReasoningStep(step)
-                                is ChatMessagePart.Tool -> ToolStep(step)
-                                else -> Unit
+                    // 隐藏步骤单独一段显隐动画：与行件同款——两方向都由**裁剪**驱动（展开时被容器一寸寸露出、
+                    // 收起时被容器挡掉，关完才不渲染）。2026-10-09 甲案前的形态是整卡 `animateContentSize`
+                    // 承载尺寸、内容由裸 `if` 瞬间进出 ⇒ 收起时文字先瞬没、空盒后收（两方向不对称）。
+                    if (canCollapse) {
+                        AnimatedVisibility(
+                            visible = expanded,
+                            enter = expandVertically(),
+                            exit = shrinkVertically(),
+                        ) {
+                            Column {
+                                hiddenSteps.forEach { step ->
+                                    key(step.stepKey()) { StepItem(step) }
+                                }
                             }
                         }
+                    }
+                    tailSteps.forEach { step ->
+                        key(step.stepKey()) { StepItem(step) }
                     }
                 }
             }
         }
+    }
+}
+
+/** 步骤分派：思考 → [ReasoningStep]、工具 → [ToolStep]；其余类型静默跳过（2026-10-09 甲案拆出，避免两处重复分派）。 */
+@Composable
+private fun StepItem(step: ChatMessagePart) {
+    when (step) {
+        is ChatMessagePart.Thinking -> ReasoningStep(step)
+        is ChatMessagePart.Tool -> ToolStep(step)
+        else -> Unit
     }
 }
 

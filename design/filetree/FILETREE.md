@@ -129,8 +129,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   └── parts/             · 内容块（分段渲染）
 │   │       │   │       ├── MessagePartBlocks.kt · 内容块调度（Text/Thinking/Tool → 块）；logPartBlocks 调试日志加 BuildConfig.DEBUG 闸（调用点在 MessageBubble 组合体内、流式期每 delta 一跑；release 被 R8 整段移除）；describePart 的穷尽 when = 新增 part 类型唯一编译逼出点
 │   │       │   │       ├── TextPart.kt           · 正文块（Markdown 渲染入口，透传 markdown/latex/html 三开关）
-│   │       │   │       ├── ThinkingBlock.kt      · 思考块
-│   │       │   │       ├── ThinkingStepRow.kt    · 思考步骤行（图标槽/右箭头/时间线内容区三私件）
+│   │       │   │       ├── ThinkingBlock.kt      · 思考块（隐藏步骤段与步骤正文各一段 `AnimatedVisibility(expandVertically/shrinkVertically)`：尺寸与内容生命周期同一条时间线、两方向都由裁剪驱动；步骤分派私件 StepItem）
+│   │       │   │       ├── ThinkingStepRow.kt    · 思考步骤行（图标槽/右箭头/时间线内容区三私件；内容区 `AnimatedVisibility` 裁剪显现——`clip` 默认 true + exit 跑完才销毁 ⇒ 展开被容器露出、收起被容器挡掉）
 │   │       │   │       ├── ReasoningStep.kt      · 推理步骤（灯泡图标/标题三分支/右侧耗时三私件；子件内 thinkingTitle 空判保 K2 智能转换链）
 │   │       │   │       ├── ToolStep.kt           · 工具步骤（icon/label lambda 为 ToolStepIcon/ToolStepLabel 私件，呼吸动画取值留本件）
 │   │       │   │       ├── AttachmentContent.kt    · 附件渲染（图片等比铺开 + 文件卡片；气泡图 Coil model 经 localPathOf 解码——裸剥前缀会裂转义扩展名图）
@@ -140,7 +140,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │           ├── MarkdownText.kt       · Markdown 正文（解析 → Compose）：入口薄壳（实现分 MarkdownBlocks/MarkdownInline）；htmlEnabled 开=白名单渲染、关=剥壳；内容/开关变化 snapshotFlow 异步重解析 + 按位置重组（⚠ 禁 key(content) 整树重建）；解析产物走 MarkdownParseCache（parseToArtifactCached）；artifact 落地打 LocalRenderCommitTick 脉冲
 │   │       │   │           ├── MarkdownBlocks.kt     · 块级渲染实现（MarkdownText.kt 配套）：MarkdownTagBlock（单图检测 → style 经 ProvideTextStyle 成子树默认 → TagDispatch）/ 标题（继承样式 + text-align）/ 列表 / 代码块 language·code 提取 / p 兜底共用 styleTextAlign 对齐 / 未知标签含块级子走容器分派（hasBlockChildren）/ details 折叠卡；围栏日志加 DEBUG 闸
 │   │       │   │           ├── MarkdownHtmlContainer.kt · 原生 HTML 块容器（与 MarkdownBlocks.kt 配套）：HtmlContainerTags（div/section 族 9 个）+ HtmlDispatchBlockTags（可独立成块标签全集，混排分派与兜底判定共用）+ hasBlockChildren 纯函数（JVM 可测）+ HtmlBlockContainer（混排内容按行内 run 合并 + 块级子递归分派，style text-align 两路生效）
-│   │       │   │           ├── MarkdownDetails.kt    · <details>+<summary> 折叠卡：detailsParts 拆解（首 summary = 标题 / open = 默认展开 / 余归折叠体）+ 折叠卡 Composable（箭头旋转 + rememberSaveable + animateContentSize，对齐 ThinkingBlock；折叠体可递归嵌套块），外观对齐代码块玻璃态，仅 htmlEnabled 进入、关则剥壳；标题行 DetailsHeaderRow 私件
+│   │       │   │           ├── MarkdownDetails.kt    · <details>+<summary> 折叠卡：detailsParts 拆解（首 summary = 标题 / open = 默认展开 / 余归折叠体）+ 折叠卡 Composable（箭头旋转 + rememberSaveable + animateContentSize，外观与折叠动画对齐思考卡；折叠体可递归嵌套块），外观对齐代码块玻璃态，仅 htmlEnabled 进入、关则剥壳；标题行 DetailsHeaderRow 私件
 │   │       │   │           ├── MarkdownInline.kt     · 行内段渲染：DOM inline 节点 → 单条 AnnotatedString（粗斜体/删除线/行内代码/链接/数学占位）；htmlEnabled 白名单行内 HTML 带样式渲染、余剥壳；splitByImages 按顶层 img 切段（升块级 MarkdownImageBlock，appendInline 保 alt 兜底）；测量器优先取屏级共享 LocalLatexMeasurer（LRU 跨 item 存活），Preview 回落自建
 │   │       │   │           ├── HtmlStyle.kt          · HTML CSS 内联样式子集（纯数据 JVM 可测）：style 白名单七属性 + #hex 3/4/6/8 位（8 位重排为 AARRGGBB）与约 40 具名色（rgb()/hsl() 回落继承色）+ font-size 多单位换算 + WCAG 暗色校正（低对比硬编码色向白/黑小步混色保色相，带背景色则以自身背景计算）+ blockSpanStyle/styleTextAlign 块级入口 → SpanStyle
 │   │       │   │           ├── MarkdownCodeBlock.kt  · 代码块翻转卡片（双击整块沿 Y 轴翻转：正面 = 代码本体，背面 = 复制按钮区；正面无语言标签无角标复制钮）；正面 CodeBody 按语言走语法高亮（未注册语言/超长退纯文本；异步化——rememberHighlightedAsync，主线程零 tokenize）；布局 = 12sp/16sp 等宽 + 横滚不换行 + 玻璃外框
@@ -180,7 +180,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │           ├── HtmlStyleTest.kt            · 样式子集单测（16 例）：白名单全解析 / 未知属性忽略 / font-weight 分档 / 颜色四形 + 具名色 / font-size 换算 / 暗色校正（黑字提亮保色相、亮字压暗）/ hasVisuals·blockSpanStyle / 块级 text-align / SpanStyle 映射 / 自身背景参与对比度 / 高亮笔浅底黑字深底白字（期望值 Color(Long) 字面量）
 │   │   │           ├── MarkdownDetailsTest.kt      · details 拆解单测（4 例）：首个 summary=标题 / open 默认展开 / 第二个 summary 归折叠体 / 无 summary 标题 null 回退默认文案
 │   │   │           ├── StreamingHalfTagTest.kt     · 流式半标签防闪烁单测（3 例）：尾部标签形碎片截断（<span style=… 半截/<details open/</span/<!--）/ 完整标签不截 / 合法尾文本不误伤（a < b·裸 <·<中文·空串）
-│   │   │           ├── StreamingDetailsShapeProbe.kt · details 流式形态探针（无断言，2026-10-26 闪烁分析）：模拟逐 chunk 增长跑「半标签截断→GFM→jsoup」，打印块级 DOM 变迁日志——结论：典型 details 语料形态**单调增长、零回退**（内容不会进出折叠卡），排除「解析形状震荡致闪」假设（flavour 用裸 GFM，与线上差段落内 br 覆写，不改块级归属）
+│   │   │           ├── StreamingDetailsShapeProbe.kt · details 流式形态探针（无断言，2026-10-09 闪烁分析）：模拟逐 chunk 增长跑「半标签截断→GFM→jsoup」，打印块级 DOM 变迁日志——结论：典型 details 语料形态**单调增长、零回退**（内容不会进出折叠卡），排除「解析形状震荡致闪」假设（flavour 用裸 GFM，与线上差段落内 br 覆写，不改块级归属）
 │   │   │           ├── LatexStreamingToleranceTest.kt · 公式引擎流式容错探针（5 例，huarangmeng/latex 换芯验证）：半截公式不抛 / 逐字符增量喂入喂满非空 / 分块增量与全量同构 / 非法命令不抛 / 真实语料冒烟（分式·矩阵·cases·中文 \text·上下标·根式·积分·希腊字母·可扩展箭头）
 │   │   │           ├── HtmlContainerDispatchTest.kt · 未知标签兜底分派判定单测（3 例）：catsay 含 details 判含块级子元素 / div·p·ul 子元素判含块级 / 纯行内子元素（文本·b·span）不判定
 │   │   │           ├── ParagraphImageSplitTest.kt   · 段落级 img 切分单测（4 例）：图后紧跟说明同段切两段（整图消失现场）/ 文字·图·文字切三段保序 / 纯文本单段与原节点一致 / 空 src 的 img 不切出留兜底

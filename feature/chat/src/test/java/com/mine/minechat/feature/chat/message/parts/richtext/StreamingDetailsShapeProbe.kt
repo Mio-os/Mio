@@ -10,7 +10,7 @@ import org.jsoup.nodes.TextNode
 import org.junit.jupiter.api.Test
 
 /**
- * 探针（2026-10-26 details 流式闪烁分析）：模拟 SSE 逐 chunk 增长，对每帧前缀跑
+ * 探针（2026-10-09 details 流式闪烁分析）：模拟 SSE 逐 chunk 增长，对每帧前缀跑
  * 「半标签截断（线上 [holdTrailingHalfTag] 原样复用）→ GFM markdown → jsoup」，
  * 打印块级 DOM 形态的**变迁日志**，专抓「回退型」变迁（已显示内容消失 / 进出折叠卡 /
  * 块类型互换）——这类帧间形状跳变 = 视觉上的一下闪烁。

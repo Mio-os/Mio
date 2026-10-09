@@ -1,5 +1,8 @@
 package com.mine.minechat.feature.chat.message.parts
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -77,7 +80,16 @@ internal fun ThinkingStepRow(
             if (extra != null) extra()
             ThinkingStepChevron(onClick = onClick, hasContent = hasContent, expanded = expanded)
         }
-        if (contentVisible && hasContent) {
+        // 内容显现/隐去交给 AnimatedVisibility（2026-10-09 甲案）：它在动画期间**裁剪**内容、
+        // 且 exit 跑完前**不销毁**内容（`clip` 默认 true → EnterExitTransitionKt；`shouldDisposeAfterExit`
+        // → AnimatedVisibilityKt）⇒ 展开 = 内容自首帧在场、被容器一寸寸露出；收起 = 容器先关、文字被
+        // 容器挡掉、关完才不渲染——两方向对称。此前是裸 `if`：第 2 点不成立 ⇒ 收起时内容先瞬没、只剩空盒收缩。
+        // 不叠 fade：观感要的是「被容器挡住」而非「自身淡出」。
+        AnimatedVisibility(
+            visible = contentVisible && hasContent,
+            enter = expandVertically(),
+            exit = shrinkVertically(),
+        ) {
             ThinkingStepContentBox(content = content)
         }
     }

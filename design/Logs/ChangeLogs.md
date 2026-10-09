@@ -3,7 +3,21 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
-## 2026-10-26 · 思考容器**收起**反向症状定性（同一处缺陷·#30 补充，未修复）：`if` 是组合闸门、不是可见性
+## 2026-10-09 · 思考容器显隐改「裁剪驱动」（甲案落地·#30 前半收口）：`if` 组合闸门 → `AnimatedVisibility`
+
+**改动**：把「内容存在与否」的裸 `if` 换成动画容器的显隐，让**内容的生命周期与尺寸动画回到同一条时间线**——
+- `parts/ThinkingStepRow.kt`：`if (contentVisible && hasContent) { ThinkingStepContentBox(...) }` → `AnimatedVisibility(visible = …, enter = expandVertically(), exit = shrinkVertically())`（不叠 fade：观感要「被容器挡住」而非「自身淡出」）。思考与工具步骤共用此行件，一处收口。
+- `parts/ThinkingBlock.kt`：摘掉整卡 `Column` 的 `animateContentSize()`（它只让**尺寸**在动画、内容仍由裸 `if` 瞬间进出，正是收起时「文字先瞬没、空盒后收」的来源）；步骤按 `dropLast(2)` / `takeLast(2)` 拆成「隐藏段 + 尾段」，**隐藏段单独一段 `AnimatedVisibility`** 承接「再显示 N 步 / 收起」的两方向动画；步骤分派拆私件 `StepItem`（两处不再重复 `when`）。折叠态仍**不组合**隐藏步骤（AV 不可见即不入组合）⇒ 无额外开销。
+
+**依据（反编译 `androidx.compose.animation` 1.13.0-alpha01 实证）**：`expandVertically`/`shrinkVertically` 的 `clip` 默认 true ⇒ 动画期间 `graphicsLayer.setClip(true)`（`EnterExitTransitionKt.java:925`）＝**容器裁掉超出当前高度的内容**；`AnimatedVisibility` 的 `shouldDisposeAfterExit`（`AnimatedVisibilityKt.java:1046-1055`）⇒ **exit 跑完前不销毁内容**。两条合起来 = 展开「自首帧在场、被容器一寸寸露出」、收起「容器先关、文字被挡掉、关完才不渲染」，两方向对称。
+
+**影响面**：思考步骤展开/收起观感（本次目标）；顺带去掉一层尺寸动画 ⇒ 少一层每帧重排。工具步骤当前走结果 sheet（`contentVisible=false`）故无观感变化，将来接内联内容自动继承。**未动**：`MarkdownDetails.kt` 的折叠卡（属 **#29**，另案）。
+
+**校验**：`:feature:chat:compileDebugKotlin` 通过、`gradlew lineGate` 通过（两文件 173 / 196 行，硬门 300）。
+
+**文档同任务**：`FILETREE.md`（ThinkingBlock / ThinkingStepRow 条目标述更新；MarkdownDetails 条目里「对齐 ThinkingBlock」的失效交叉引用改述）；`design/docs/待办清单.md`（**#30** 状态 = 甲已落地，剩余测量/JIT 成本）；本条。另：本日此前几条条目误记为 2026-10-26，已统一订正为 **2026-10-09**。
+
+## 2026-10-09 · 思考容器**收起**反向症状定性（同一处缺陷·#30 补充，未修复）：`if` 是组合闸门、不是可见性
 
 **现象（用户实报）**：处于展开态再点一次收起 → **文字瞬间消失**，随后**空盒缓慢收拢**；期望与展开方向对称：容器先关、文字被容器挡着一寸寸收掉、关完才不渲染。
 
@@ -17,7 +31,7 @@
 
 **文档同任务**：`design/docs/待办清单.md`（**#30** 补反方向机制 + 订正）；本条。
 
-## 2026-10-26 · 冷启动首次展开思考容器「卡片先伸展、文字后到」**分析**（未修复，待点单）：归因纠正 + 三层机制实证
+## 2026-10-09 · 冷启动首次展开思考容器「卡片先伸展、文字后到」**分析**（未修复，待点单）：归因纠正 + 三层机制实证
 
 **现象（用户实报）**：冷启动后首次进入会话 → 点折叠的思考容器 → 容器立即伸展，思考正文像「还在异步找」，伸展将结束时文字才「啪」一下出现；之后再展开不明显。
 
@@ -31,7 +45,7 @@
 
 **文档同任务**：`design/docs/待办清单.md`（+**#30** 全量根因与候选刀）；本条。反编译产物落 `build/{animation,m3,foundation}-src/`（构建目录不入库）。
 
-## 2026-10-26 · details 折叠卡流式闪烁**分析**（未修复，待点单）：解析层排除 + haze 字节码实证「先撕后算」
+## 2026-10-09 · details 折叠卡流式闪烁**分析**（未修复，待点单）：解析层排除 + haze 字节码实证「先撕后算」
 
 **现象（测试员实报）**：流式生成中、消息顶部是 `<details>` 折叠卡、开 haze 毛玻璃、挂超大预设（Izumi 1002）时，文本整体偶发闪烁，频率不高。（测试员未提交滚动场景的观察；下述「滚动不闪」是从失效点清单推出的**预言**，不是实报事实。）
 
@@ -43,7 +57,7 @@
 
 **文档同任务**：`FILETREE.md`（+StreamingDetailsShapeProbe.kt）；`design/docs/待办清单.md`（+**#29** 全量根因与候选刀）；本条。（反编译产物落 `build/haze-src/`，属构建目录不入库。）
 
-## 2026-10-26 · 本会话重命名顶栏不热更新根治：标题源改订阅「当前会话行」Flow（observeById 全链新增）
+## 2026-10-09 · 本会话重命名顶栏不热更新根治：标题源改订阅「当前会话行」Flow（observeById 全链新增）
 
 **问题（用户实报）**：侧边栏重命名**当前正在进入**的会话，主聊天页顶部仍显示旧名；改的是别的会话则再次进入时就新了。
 
