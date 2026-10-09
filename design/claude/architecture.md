@@ -230,6 +230,35 @@ core/repository/src/main/java/com/mine/minechat/core/repository/
 └── di/RepositoryModule.kt       # repositoryModule：绑定 domain 接口→实现 + includes(database/dataStore/network)
 ```
 
+### 5.5 存储五档判据树（唯一权威详版；2026-10-10 用户拍板）
+
+> 新增任何落盘物之前先过这棵树。「数据是**真相**还是**派生可再生**」是第一判据——派生物丢得起
+> （丢了退回现算/重建路径），真相丢不起（丢 = 用户数据归零）。根 `CLAUDE.md` 不留细节，全在此。
+
+```
+这份数据丢了，用户能无感或自愈吗？
+├─ 不能（丢了就是丢用户数据）⇒ 【真相】
+│   ├─ 结构化/要事务/要关系查询        → 主库 Room（core:database，schema 变更走 §5.1 清库口径）
+│   └─ 键值/设置/指针                  → DataStore（core:datastore，唯一权威源）
+│       （真相的义务：必须参与备份/导出/迁移考虑；存储介质由 app 层统一决定）
+└─ 能（可由真相重新算出/重建）⇒ 【派生】
+    ├─ 首帧同步要用（慢路径会闪）        → SP 镜像（core:datastore Mirror 族：DataStore 仍是权威源，
+    │                                     镜像失效最坏 = 一帧旧值，同款语义自愈）
+    ├─ 重建成本高、体积大、按设备级     → 独立桶（knowledge.db：嵌入向量，删桶重建）
+    └─ 重建成本低、纯加速               → cacheDir（**系统随时可清** = 免运维的失效路径；
+                                          只许 feature 自持自扫，文件帽封顶，坏文件当空）
+        （派生的义务：任何一处消费必须先有「缓存未命中」的完整现算路径——缓存只是加速器不是依赖）
+```
+
+落地例（首例 = 2026-10-10 显示换肤快照，design/功能/显示换肤快照/方案.md）：
+
+- **主库不存派生物**（方案 B 铁律）：消息原文是真相；换肤产物是 f(原文, 脚本表, 宏五值) 的
+  纯函数 ⇒ 派生。快照落 `cacheDir/display_cache/<sid>.skin.json`（每会话一文件 + 三重帽 +
+  坏文件当空），慢脚本名单落 feature/chat 自持 SP `display_regex_state`——两者都不进备份、
+  不进导出、不清库路径，cacheDir 被系统清 = 快照层整体退回现算路径，行为无损只慢一次。
+- **判据树的硬推论**：派生物**永不回写真相**（换肤产物不回填 message 表）；派生物的键必须
+  含全部失效指纹（脚本指纹/宏指纹/原文指纹——缺一 = 静默旧皮，见 DisplaySkinFingerprints）。
+
 ---
 
 ## 6. 包结构：横向共享（`core:model` / `core:designsystem`）

@@ -16,7 +16,6 @@ import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
-import com.mine.minechat.core.model.RegexScript
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
@@ -24,9 +23,9 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
  * 消息列表：按序渲染各消息气泡；等待首响应期在末尾追加转圈指示器（[GeneratingIndicator]）；
  * 生成中且「消息生成头像涌动」开关开启时，末尾流式助手消息的头像花边旋转涌动。
  * [versions] 为每个消息 id → 同轮全部版本 id；[onRegenerate]/[onSwipeVersion] 透传给气泡操作行。
- * [displayScripts] = 显示端正则脚本（方案 B 临时换肤，库储原文），逐条按**显示深度**
+ * [skin] = 换肤上下文柄（脚本表 + 指纹 + 快照仓，ChatScreen 一次装配），逐条按**显示深度**
  * （从最新往回数，最新 = 0，ST script.js:1806）派发给气泡；[macroEvaluator] = 换肤期宏求值
- * 上下文（稳定实例透传，作气泡 remember 键，见 DisplayMacroEvaluator KDoc）。
+ * 上下文（稳定实例透传，上下文值指纹入缓存键，见 DisplayMacroEvaluator KDoc）。
  * [sessionId] + [savedScroll] 实现会话维度滚动位置记忆（像素级 index+offset 对；离开时贴底 =
  * [SavedScroll.Bottom] 哨兵，切回直接收敛式钉底）：[savedScroll] 由上层持有（跨 AnimatedContent 切换存活），
  * **2026-09-25 Phase 3 起其实现为 [SavedScrollStore]**（内存表 + 只记最后所在会话的落盘）。
@@ -59,7 +58,7 @@ fun MessageList(
     hasOlder: Boolean = false,
     onLoadOlder: () -> Unit = {},
     versions: Map<String, List<String>>,
-    displayScripts: List<RegexScript> = emptyList(),
+    skin: DisplaySkinHandle? = null,
     macroEvaluator: DisplayMacroEvaluator? = null,
     onRegenerate: (String) -> Unit,
     onSwipeVersion: (String, Int) -> Unit,
@@ -126,7 +125,7 @@ fun MessageList(
         messageItems(
             messages = messages, versions = versions,
             generating = generating, awaitingFirstToken = awaitingFirstToken,
-            config = config, displayScripts = displayScripts, macroEvaluator = macroEvaluator,
+            config = config, skin = skin, macroEvaluator = macroEvaluator,
             onRegenerate = onRegenerate, onSwipeVersion = onSwipeVersion,
             onDelete = onDelete, onEdit = onEdit,
         )
@@ -143,7 +142,7 @@ private fun LazyListScope.messageItems(
     generating: Boolean,
     awaitingFirstToken: Boolean,
     config: MessageDisplayConfig,
-    displayScripts: List<RegexScript>,
+    skin: DisplaySkinHandle?,
     macroEvaluator: DisplayMacroEvaluator?,
     onRegenerate: (String) -> Unit,
     onSwipeVersion: (String, Int) -> Unit,
@@ -161,7 +160,7 @@ private fun LazyListScope.messageItems(
             onDelete = onDelete,
             onEdit = onEdit,
             config = config,
-            displayScripts = displayScripts,
+            skin = skin,
             macroEvaluator = macroEvaluator,
             // 显示深度：从最新往回数，最新 = 0（ST script.js:1806；≠ prompt 语境最新 = 1）
             depth = messages.size - index - 1,

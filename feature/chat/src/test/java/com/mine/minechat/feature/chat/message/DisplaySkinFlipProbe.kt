@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.chat.message
 
+import com.mine.minechat.core.domain.prompt.regex.DisplaySkinFingerprints
 import com.mine.minechat.core.domain.prompt.regex.StRegexMapper
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
@@ -45,13 +46,13 @@ class DisplaySkinFlipProbe {
 
     private fun hasPanel(parts: List<ChatMessagePart>) = content(parts).contains("<!DOCTYPE html")
 
-    /** DisplaySkin.kt:60-66 的初值判定（组合期，主线程，零正则）。 */
+    /** DisplaySkin 初值判定（组合期，主线程，零正则；键分量 = 脚本表真实指纹）。 */
     private fun compose(
         raw: ChatMessagePart,
         scripts: List<RegexScript>,
         keep: List<ChatMessagePart>?,
     ): List<ChatMessagePart> {
-        val cached = skinnedPartsIfCached(ChatRole.Assistant, listOf(raw), 0, scripts, null)
+        val cached = skinnedPartsIfCached(ChatRole.Assistant, listOf(raw), 0, DisplaySkinFingerprints.scriptsStamp(scripts), "")
         return if (cached.missing > 0 && keep != null && sameSkinnedShape(keep, cached.parts)) keep else cached.parts
     }
 
@@ -75,13 +76,14 @@ class DisplaySkinFlipProbe {
         val initialPanel = mutableListOf<Boolean>()
         val builtLen = mutableListOf<Int>()
         val builtPanel = mutableListOf<Boolean>()
+        val stamp = DisplaySkinFingerprints.scriptsStamp(all)
 
         log.appendLine("帧  场景                          原文长  初值长  初值含面板  异步落地长  落地含面板")
         for ((label, text) in raws) {
             val raw = ChatMessagePart.Text(text)
             val initial = compose(raw, all, keep)
             keep = initial                                                    // DisplaySkin.kt:67
-            val built = transformPartsCached(ChatRole.Assistant, listOf(raw), 0, all, null)
+            val built = transformPartsCached(ChatRole.Assistant, listOf(raw), 0, all, stamp, "").parts
             keep = built                                                      // DisplaySkin.kt:87
             initialLen += content(initial).length
             initialPanel += hasPanel(initial)

@@ -3,6 +3,19 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-10 · 显示换肤快照层 · 原文=真相、皮=可再生派生缓存（用户拍板「物化视图」）
+
+- **改了什么**（core:domain 5 文件改 + feature:chat 4 新 8 改 + 测试 3 改 2 新）：
+  - **指纹**（core:domain 新 `DisplaySkinFingerprints`）：`macroStamp`（五确定性宏值 SHA-256，{{char}}/{{user}}/{{persona}}/{{model}}/{{chatId}}——动态宏刻意不入 ⇒ 烘焙时定格跨重启不再重掷）+ `scriptsStamp`（脚本表全值字段整表摘要）+ `contentStamp`（原文摘要）；`DisplayMacroEvaluator.update()` 顺发布 `contextStamp`。
+  - **L2 键改造**（`DisplayRegexPartCache`）：键从「脚本表 + 求值器**实例**」换成「scriptsStamp + macroStamp **值**」⇒ 可持久化、Home 往返/重启照命中（Q1 根治）；`transformPartsCached` 产物带 `fresh`（现算条目集，落盘记账用）；D4 可缓存性 = 仅 `WHY_BUDGET_TOTAL`（时序依赖）不入缓存不落盘。
+  - **磁盘快照仓**（feature:chat 新 `DisplaySkinSnapshotStore`）：`cacheDir/display_cache/<sid>.skin.json` 每会话一文件；`promote`（switchSession/reload 写屏前同程提升进 L2 ⇒ 冷启动首帧即皮零正则，`Entry.rawDigest` 原文指纹校验防「新原文 × 旧皮肤」）+ `record`（现算 settle 记账 → 2s 尾随去抖 → 读-合-写 temp/rename 原子写）+ `sweep`（文件帽 16 按 mtime；刻意不按库差集删孤儿——无跨助手全量流会误删活文件）+ 条目帽 256/字节帽 4MB/坏文件当空。
+  - **慢名单设备级**（新 `DisplayRegexSlowListStore` SP + `SlowScriptRegistry.install(loaded, saver)` 钩子）：冷进程开局即跳过病态脚本（Q2「冷启动皮消失 + 分钟级卡死」根治）。
+  - **穿线**：`DisplaySkinHandle`（脚本表+指纹+会话键+仓，ChatScreen 一次装配）替代原 `displayScripts` 列表穿线（Scaffold→Switcher→List→Bubble→DisplaySkin）；DisplaySkin remember 键拆分（shown/lastShown 不含宏指纹防转场旧槽闪原文、LaunchedEffect 含）；ChatSessionManager/ChatGenerationHost/ChatModule 注入仓。
+  - **测试**：新 `DisplaySkinFingerprintsTest`(6) + `DisplaySkinSnapshotStoreTest`(9)；重写 `DisplayRegexPartCacheTest`(11，宏定格=同值新实例命中)/`DisplaySkinTest`(8)；`RegexRunBudgetTest` +1（慢名单跨「进程」）。123 例全绿。
+- **影响什么逻辑**：方案 B 不变量全保（原文仍是唯一真相、prompt/编辑/复制零改动、主库零 schema 变化）；新增可再生缓存层不进备份不进导出不清库。宏定格语义增强：确定性宏改五值即时重刷（原进程内定格）、动态宏跨重启不重掷（拍板知情项）。
+- **验证**：`:core:domain:test` + `:feature:chat:testDebugUnitTest` 全绿 + `assembleRelease`/`lineGate` 绿；release APK 已装（`adb install -r`，数据保留）。真机四步（冷重启皮瞬间 / Home 往返不闪 / 改脚本全列重换 / 无预设零成本）交人工核对。
+- **文档同任务**：新档案 `design/功能/显示换肤快照/方案.md`（D1–D7 冻结）；architecture.md **新增 §5.5 存储五档判据树**（用户拍板规范：真相 vs 派生可再生 → 主库/DataStore/SP 镜像/独立桶/cacheDir）；性能技术实现.md（§3.1 L4 行、§3.4 换肤行、§3.5 仓行 + 2s 去抖台账、§2.7 落盘窗口行）；渲染管线与流式时序.md（§7.4 全流程补 ⑥⑦ 换肤步 + 快照注）；FILETREE 同步（4 新主文件 + 1 新核心文件 + 2 新测试 + 8 行重写）。
+
 ## 2026-10-10 · 数据详情圆环图 · 方案 A 落地：15° 缝圆帽独立 + 单段闭合 + 小段圆点（用户选定「A开始」）
 
 - **改了什么**（feature:datadetails 1 文件）：`StorageDonutChart.drawDonutSegments` 重写留缝几何——

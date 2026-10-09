@@ -48,13 +48,20 @@ internal const val WHY_BUDGET_SLOW = "降级：慢脚本跳过"
 internal const val WHY_BUDGET_OUTPUT = "降级：产物过大"
 
 /**
- * 慢脚本名单（进程级、会话内有效）：超 [RegexRunBudget.maxScriptMs] 的脚本记名，
- * 之后**显示通道**直接跳过（提示词通道不查此名单）。键 = 脚本名 + findRegex —— 用户改名或改
- * 模式即视为新脚本重新给机会（保守正确）。
+ * 慢脚本名单：超 [RegexRunBudget.maxScriptMs] 的脚本记名，之后**显示通道**直接跳过
+ * （提示词通道不查此名单）。键 = 脚本名 + findRegex —— 用户改名或改模式即视为新脚本重新
+ * 给机会（保守正确）。
+ *
+ * 生命周期（2026-10-10 快照方案 D5）：**设备级**——[install] 注入落盘钩子后，冷进程装配期
+ * 同步载入既有名单 ⇒ 冷/热进程同名单（变换跨进程确定，病态脚本冷启动零次执行）；不注入 =
+ * 进程级（原行为，单测默认）。记名即回调落盘（罕见事件：每条病态脚本每进程至多一次）。
  */
 internal object SlowScriptRegistry {
 
     private val keys = ConcurrentHashMap.newKeySet<String>()
+
+    @Volatile
+    private var saver: ((Set<String>) -> Unit)? = null
 
     fun keyOf(script: RegexScript): String = script.name + '\u0000' + script.findRegex
 
@@ -62,12 +69,22 @@ internal object SlowScriptRegistry {
 
     fun mark(key: String) {
         keys += key
+        saver?.invoke(keys)
     }
 
     /** 名单规模（可观测/测试用）。 */
     fun size(): Int = keys.size
 
-    fun clearForTest() = keys.clear()
+    /** 装配期装钩 + 载入持久名单（进程内一次；见 [DisplayRegexTransformer.installSlowScriptStore]）。 */
+    fun install(loaded: Set<String>, saver: ((Set<String>) -> Unit)?) {
+        keys.addAll(loaded)
+        this.saver = saver
+    }
+
+    fun clearForTest() {
+        keys.clear()
+        saver = null
+    }
 }
 
 /**

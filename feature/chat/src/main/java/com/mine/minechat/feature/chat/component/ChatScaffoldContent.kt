@@ -35,12 +35,12 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.minechat.core.model.ChatMessage
-import com.mine.minechat.core.model.RegexScript
 import com.mine.minechat.feature.chat.ChatUiState
 import com.mine.minechat.feature.chat.LruMap
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.composer.ComposerBar
 import com.mine.minechat.feature.chat.composer.ComposerBindings
+import com.mine.minechat.feature.chat.message.DisplaySkinHandle
 import com.mine.minechat.feature.chat.message.LoadOlderChip
 import com.mine.minechat.feature.chat.message.MessageDisplayConfig
 import com.mine.minechat.feature.chat.message.MessageList
@@ -72,7 +72,7 @@ internal fun ChatScaffoldContent(
     composer: ComposerBindings,
     snackbarState: AppSnackbarState,
     displayConfig: MessageDisplayConfig,
-    displayScripts: List<RegexScript>,
+    skin: DisplaySkinHandle?,
     macroEvaluator: DisplayMacroEvaluator? = null,
     // 会话维度滚动位置记忆（像素级 index+offset 对，见 SavedScrollStore）：**寄存域在进程级宿主**
     // （跨 Home 真换页的 chat pane dispose 存活 + 跨进程落盘，见 ChatGenerationHost.sessionScrolls），
@@ -120,7 +120,7 @@ internal fun ChatScaffoldContent(
         Box {
             ChatSessionSwitcher(
                 uiState = uiState, contentCache = contentCache, displayConfig = displayConfig,
-                displayScripts = displayScripts, macroEvaluator = macroEvaluator, savedScroll = savedScroll,
+                skin = skin, macroEvaluator = macroEvaluator, savedScroll = savedScroll,
                 onRegenerate = onRegenerate, onSwipeVersion = onSwipeVersion,
                 onDeleteMessage = onDeleteMessage, onEditMessage = onEditMessage,
                 onLoadOlder = onLoadOlder,
@@ -208,7 +208,7 @@ private fun ChatSessionSwitcher(
     uiState: ChatUiState,
     contentCache: LruMap<String, CachedContent>,
     displayConfig: MessageDisplayConfig,
-    displayScripts: List<RegexScript>,
+    skin: DisplaySkinHandle?,
     macroEvaluator: DisplayMacroEvaluator?,
     savedScroll: SavedScrollStore?,
     onRegenerate: (String) -> Unit,
@@ -229,7 +229,7 @@ private fun ChatSessionSwitcher(
             generating = if (sid == uiState.sessionId) uiState.generating else false,
             awaitingFirstToken = if (sid == uiState.sessionId) uiState.awaitingFirstToken else false,
             versions = cached.versions,
-            displayScripts = displayScripts,
+            skin = skin,
             macroEvaluator = macroEvaluator,
             onRegenerate = onRegenerate,
             onSwipeVersion = onSwipeVersion,
@@ -268,7 +268,7 @@ private fun ChatScaffoldContentPreview() {
             composer = ComposerBindings(modelName = "gpt-4o"),
             snackbarState = rememberAppSnackbarState(),
             displayConfig = MessageDisplayConfig(),
-            displayScripts = emptyList(),
+            skin = null,
             onMenuClick = {},
             onNewChatClick = {},
             onRegenerate = {},

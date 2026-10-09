@@ -9,6 +9,7 @@ import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.SessionTimeline
+import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.minechat.feature.chat.message.SavedScrollRegistry
 import com.mine.minechat.feature.chat.message.SavedScrollStore
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +42,7 @@ internal class ChatSessionManager(
     private val messageRepo: MessageRepository,
     private val greetings: ChatGreetingSeeder,
     private val savedScrolls: SavedScrollRegistry,
+    private val skinSnapshots: DisplaySkinSnapshotStore,
 ) {
 
     // 会话维度草稿记忆：key = 会话 id，value = 草稿（内存态；切会话时保存旧值、恢复新值，不跨进程持久）
@@ -102,6 +104,9 @@ internal class ChatSessionManager(
         } else {
             SessionCache.from(timeline, placeholder).also { cacheBySession[sid] = it }
         }
+        // 换肤快照同程预取（快照层）：条目提升进 L2 后首个组合帧即命中（皮瞬间在屏、零正则）；
+        // 写 uiState 之前完成 ⇒ 首帧不闪原文（提升幂等，热进程重复调 = 同键重 put）
+        if (cache != null && !sid.isNullOrBlank()) skinSnapshots.promote(sid, cache.messages)
         if (_uiState.value.sessionId == sid) {
             _uiState.update {
                 it.copy(
@@ -131,6 +136,8 @@ internal class ChatSessionManager(
         val timeline = messageRepo.getTimeline(sessionId)
         val cache = SessionCache.from(timeline, cacheBySession[sessionId])
         cacheBySession[sessionId] = cache
+        // 换肤快照同程预取（同 switchSession：写屏前提升，生成收尾/消息操作后的首帧命中）
+        skinSnapshots.promote(sessionId, cache.messages)
         if (_uiState.value.sessionId == sessionId) {
             _uiState.update {
                 it.copy(

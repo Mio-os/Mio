@@ -144,6 +144,37 @@ class RegexRunBudgetTest {
     }
 
     @Test
+    fun slowListSurvivesProcessBoundaryViaInstalledStore() {
+        // 快照层 D5：落盘钩子让名单跨进程——冷进程装配期同步载入 ⇒ 病态脚本零次执行
+        val saved = mutableSetOf<String>()
+        val persisted = mutableSetOf<String>()
+        DisplayRegexTransformer.installSlowScriptStore(object : DisplayRegexTransformer.SlowScriptStore {
+            override fun load(): Set<String> = persisted
+            override fun save(keys: Set<String>) {
+                saved += keys
+                persisted += keys
+            }
+        })
+        try {
+            val key = SlowScriptRegistry.keyOf(script(name = "slow", find = "/a/g"))
+            assertFalse(SlowScriptRegistry.isSlow(key)) // 装入的空名单
+            engine.run("a".repeat(200_000), listOf(script(name = "slow", find = "/a/g", replace = "b")), budget = looseBudget(maxScriptMs = 0))
+            assertTrue(SlowScriptRegistry.isSlow(key))
+            assertEquals(setOf(key), saved) // 记名即回调落盘
+            // 冷进程形态：clearForTest 清内存后重新 install → 旧落盘名单载入
+            SlowScriptRegistry.clearForTest()
+            assertFalse(SlowScriptRegistry.isSlow(key))
+            DisplayRegexTransformer.installSlowScriptStore(object : DisplayRegexTransformer.SlowScriptStore {
+                override fun load(): Set<String> = persisted
+                override fun save(keys: Set<String>) {}
+            })
+            assertTrue(SlowScriptRegistry.isSlow(key)) // 名单跨进程存活
+        } finally {
+            SlowScriptRegistry.clearForTest() // 还原：卸掉测试钩子
+        }
+    }
+
+    @Test
     fun compileCacheReusesCompiledProductAndSkipsDeadPatterns() {
         val pat = "(?<who>\\w+)!"
         engine.run("tom!", listOf(script(find = pat, replace = "[$<who>]")))

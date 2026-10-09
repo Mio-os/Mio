@@ -15,7 +15,8 @@ import com.mine.minechat.core.model.ChatRole
  * 设计（方案 B「渲染前临时变换」配套件，design/功能/显示正则通道/方案.md）：
  * - 用法 = ChatScreen remember 单实例，每次重组 [update] 刷新上下文；**实例身份稳定** →
  *   作 MessageBubble 换肤 remember 键时，流式逐字只有尾泡（内容键变化）重算，
- *   上下文刷新本身不扰动全列气泡；
+ *   上下文刷新本身不扰动全列气泡（2026-10-10 快照层落地后，缓存键改用 [contextStamp]
+ *   值指纹而非实例身份——实例是否存活不再影响命中，见显示换肤快照方案 D3）；
  * - [eval] 即 [RegexEngine.run] 的 macroEval 钩子（经 [DisplayRegexTransformer] 透传）；
  * - 注入面 = 显示期可得的非组装上下文宏：{{user}}/{{char}}/{{persona}}/{{model}}
  *   + {{lastMessage}}/{{timeDiff}} 系（[TavernMacroResolver.feedChat] 全量消息）；
@@ -29,8 +30,8 @@ import com.mine.minechat.core.model.ChatRole
  *  - [eval] 在自身锁内**惰性应用**最新快照（仅当与已应用快照非同一实例，且锁内只读
  *    [pending] 不回写——回写会擦掉主线程刚发布的新快照），再求值 → 跨线程读一致，
  *    且同一快照只折算一次；resolver 的可变状态（context/chat/变量仓库）全程只在锁内被触碰。
- * 语义：解析结果与旧形态一致（快照为「最新 update」，永不更旧）；**实例身份仍是换肤缓存键**
- * （宏定格语义不变，见 DisplayRegexPartCache KDoc）。
+ * 语义：解析结果与旧形态一致（快照为「最新 update」，永不更旧）；换肤缓存键 = [contextStamp]
+ * 值指纹（确定性宏改上下文即时重算，动态宏定格烘焙，见 DisplayRegexPartCache KDoc）。
  *
  * 与 ST 的已记录偏差：
  * - 卡字段宏（{{description}}/{{scenario}} 等）不注入——显示端不持角色卡解析产物；ST 的
@@ -67,6 +68,8 @@ class DisplayMacroEvaluator {
     /**
      * 刷新显示上下文（每次重组调用；只发布快照，零 resolver 触碰、无 Compose 态、不触发重组环）。
      * [chatId] = 会话 id（{{chatId}} 宏）；[messages] = 当前时间线全量消息（选中路径）。
+     * 顺算 [contextStamp]（五值摘要，见 [DisplaySkinFingerprints.macroStamp]；µs 级）——
+     * 换肤缓存键不再用本实例身份，改用该值指纹（跨进程稳定 ⇒ Home 往返/重启皆命中，见快照方案 D3）。
      */
     fun update(
         assistantName: String,
@@ -77,7 +80,17 @@ class DisplayMacroEvaluator {
         messages: List<ChatMessage>,
     ) {
         pending = Inputs(assistantName, userName, persona, modelName, chatId, messages)
+        contextStamp = DisplaySkinFingerprints.macroStamp(assistantName, userName, persona, modelName, chatId)
     }
+
+    /**
+     * 当前确定性宏上下文的持久指纹（[DisplaySkinFingerprints.macroStamp]，五值摘要）：
+     * 值指纹而非实例身份——切会话（chatId 变）/改助手名/改档案/换模型 ⇒ 变；纯重组/往返/重启 ⇒ 不变。
+     * 动态宏（{{random}}/{{lastMessage}}/{{timeDiff}}）不进指纹 = 烘焙定格语义（方案档案 D3）。
+     */
+    @Volatile
+    var contextStamp: String = ""
+        private set
 
     /** ST substituteParams 等价：全文宏替换（无宏原样返回；未知宏 raw 保留 = 引擎语义）。 */
     fun eval(text: String): String = synchronized(lock) {

@@ -1,16 +1,21 @@
 package com.mine.minechat.feature.chat.di
 
+import android.content.Context
+import com.mine.minechat.core.domain.prompt.regex.DisplayRegexTransformer
 import com.mine.minechat.feature.chat.ChatDisplayScripts
 import com.mine.minechat.feature.chat.ChatDrawerViewModel
 import com.mine.minechat.feature.chat.ChatGenerationHost
 import com.mine.minechat.feature.chat.ChatPromptAssembler
 import com.mine.minechat.feature.chat.ChatSessionNavigator
 import com.mine.minechat.feature.chat.ChatViewModel
+import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
+import com.mine.minechat.feature.chat.message.DisplayRegexSlowListStore
 import com.mine.minechat.feature.chat.notify.AppForegroundTracker
 import com.mine.minechat.feature.chat.viewstate.ChatViewStateStore
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
+import java.io.File
 
 val chatModule = module {
     // ST 组装管线接线面（PresetRepository/WorldBookRepository/RegexRepository/SettingsRepository/ModelRepository → PromptBuilder；
@@ -37,6 +42,7 @@ val chatModule = module {
             sessionRepo = get(),
             messageRepo = get(),
             settingsRepo = get(),
+            skinSnapshots = get(),
             providerRepo = lazy { koin.get() },
             chatStreamRepo = lazy { koin.get() },
             toolCatalog = lazy { koin.get() },
@@ -55,6 +61,14 @@ val chatModule = module {
     single { ChatViewStateStore(get()) }
     // 深链回跳落点（Phase 2 通知点击 → minechat://chat/{sid}）：无状态、随取随用
     single { ChatSessionNavigator(get(), get()) }
+    // 显示换肤快照仓（显示换肤快照方案）：cacheDir/display_cache 每会话一文件的可再生缓存
+    // （丢了退回现算，不进备份/导出、不清库）；工厂内顺带把慢名单 SP 仓装进 DisplayRegexTransformer
+    // （进程内一次、先于任何换肤计算 ⇒ 冷进程开局即跳过病态脚本）。宿主与 ChatScreen 共用同一实例。
+    single {
+        val context: Context = get()
+        DisplayRegexTransformer.installSlowScriptStore(DisplayRegexSlowListStore(context))
+        DisplaySkinSnapshotStore(File(context.cacheDir, "display_cache"))
+    }
     viewModel { ChatViewModel(get()) }
     viewModelOf(::ChatDrawerViewModel)
 }

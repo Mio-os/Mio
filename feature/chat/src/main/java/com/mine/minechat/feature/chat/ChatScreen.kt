@@ -23,6 +23,8 @@ import com.mine.minechat.core.model.chatSelectable
 import com.mine.minechat.feature.chat.component.ChatScaffoldContent
 import com.mine.minechat.feature.chat.component.ChatScreenFrame
 import com.mine.minechat.feature.chat.component.ShellApprovalDialog
+import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
+import com.mine.minechat.feature.chat.message.displaySkinHandle
 import com.mine.minechat.feature.chat.notify.rememberChatNotificationGate
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.launch
@@ -57,6 +59,12 @@ fun ChatScreen(
     val currentModelId by selection.currentModelId.collectAsStateWithLifecycle()
     // 显示端正则脚本（方案 B 临时换肤）：任一绑定脚本编辑/增删/启停 → Room Flow 重发射 → 列表即时重组
     val displayScripts by chatDisplayScripts.scripts.collectAsStateWithLifecycle(initialValue = emptyList())
+    // 换肤上下文柄（快照层）：脚本表 + 全值指纹（一次算整树复用）+ 快照仓 + 会话键（新聊天虚拟期
+    // null = 只现算不落盘）；指纹是持久值 ⇒ Home 往返/重启命中缓存与磁盘快照（显示换肤快照方案 §3.5）
+    val skinStore: DisplaySkinSnapshotStore = koinInject()
+    val displaySkin = remember(displayScripts, uiState.sessionId, skinStore) {
+        displaySkinHandle(displayScripts, uiState.sessionId, skinStore)
+    }
     val effectSettings by settingsRepository.effectSettings.collectAsStateWithLifecycle(initialValue = EffectSettings())
     // 毛玻璃采样源：标在独立背景层 AssistantBackground 上（[ChatScreenFrame] 内），供输入框 / 气泡的 hazeBlur 采样
     val hazeState = rememberHazeState()
@@ -91,7 +99,7 @@ fun ChatScreen(
     ) {
         ChatScaffoldContent(
             uiState = uiState, composer = composer, snackbarState = snackbarState,
-            displayConfig = bundles.displayConfig, displayScripts = displayScripts,
+            displayConfig = bundles.displayConfig, skin = displaySkin,
             macroEvaluator = bundles.macroEvaluator, savedScroll = viewModel.sessionScrolls,
             onMenuClick = { scope.launch { drawerState.open() } },
             onNewChatClick = viewModel::onNewChat, onRegenerate = viewModel::onRegenerate,

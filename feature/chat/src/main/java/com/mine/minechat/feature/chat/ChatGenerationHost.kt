@@ -15,6 +15,7 @@ import com.mine.minechat.core.domain.tool.ToolCatalog
 import com.mine.minechat.core.domain.tool.ToolDispatcher
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.feature.chat.attachments.discardPending
+import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.minechat.feature.chat.message.SavedScrollRegistry
 import com.mine.minechat.feature.chat.message.SavedScrollStore
 import com.mine.minechat.feature.chat.notify.AppForegroundTracker
@@ -58,6 +59,7 @@ internal class ChatGenerationHost(
     private val sessionRepo: SessionRepository,
     private val messageRepo: MessageRepository,
     private val settingsRepo: SettingsRepository,
+    private val skinSnapshots: DisplaySkinSnapshotStore,
     providerRepo: Lazy<ProviderRepository>,
     chatStreamRepo: Lazy<ChatStreamRepository>,
     toolCatalog: Lazy<ToolCatalog>,
@@ -108,6 +110,7 @@ internal class ChatGenerationHost(
         messageRepo,
         greetings,
         savedScrolls,
+        skinSnapshots,
     )
 
     private val headerWatcher = ChatHeaderWatcher(_uiState, selection, sessionRepo, assistantRepo, modelRepo)
@@ -230,6 +233,9 @@ internal class ChatGenerationHost(
         scope.launch {
             selection.selectedSessionId.collect { sid -> sessions.switchSession(sid) }
         }
+        // 换肤快照仓文件数帽清扫（快照层，一次）：按 mtime 保最新 16 个会话文件；孤儿文件
+        // （会话已删/主库清库）不再被任何读取触达、由帽自然挤出（cacheDir 可再生缓存）
+        scope.launch { skinSnapshots.sweep() }
         // 切会话 / 会话行本身变化（重命名等）/ 模型 / 助手 → 刷新顶部标题栏（[ChatHeaderWatcher]，
         // 不重载消息）；同一触发源顺带重建新聊天态虚拟开场白（非强制刷新：与 switchSession(null)
         // 收尾的强制重建经代际令牌去重让位，同一份宏解析只跑一遍，见 ChatGreetingSeeder）。

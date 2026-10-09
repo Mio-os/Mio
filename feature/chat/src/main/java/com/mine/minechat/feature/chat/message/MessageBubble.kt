@@ -30,7 +30,6 @@ import com.mine.minechat.core.domain.prompt.regex.DisplayRegexTransformer
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
-import com.mine.minechat.core.model.RegexScript
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.feature.chat.message.parts.DocumentAttachment
 import com.mine.minechat.feature.chat.message.parts.ImageAttachment
@@ -61,8 +60,9 @@ private val BlockSpacing = 4.dp
  * 关闭时若「气泡毛玻璃」开启则仍糊玻璃但不叠加气泡色（tint=Transparent），否则完全透明。
  * 底部 Token 统计随「显示 Token 统计」开关显隐；思考折叠随「自动折叠思考」开关。
  * 等待首响应期的生成动效请用 [GeneratingIndicator]；[surging]=true（流式生成中的末尾助手消息且涌动开关开）时头部头像花边旋转涌动。
- * [displayScripts] + [depth]（显示深度，最新 = 0）= 显示端正则临时换肤（方案 B，库储原文只渲染变换；
- * 编辑对话框 / 复制仍取原文 [message]——变换文回填库会二次变换，自洽性见 [DisplayRegexTransformer] KDoc）。
+ * [skin] + [depth]（显示深度，最新 = 0）= 显示端正则临时换肤（方案 B，库储原文只渲染变换；
+ * 编辑对话框 / 复制仍取原文 [message]——变换文回填库会二次变换，自洽性见 [DisplayRegexTransformer] KDoc）；
+ * 柄含脚本表 + 全值指纹 + 快照落盘仓（ChatScreen 一次装配整树下发，见 [DisplaySkinHandle]）。
  * [macroEvaluator] = 换肤期替换串/trim 条目的宏求值上下文（ST engine.js:444/:460；null = 字面，Preview 用）。
  * 2026-09-26 ④ B批拆包：主件只留换肤 remember + 双层 Column 骨架；思考/正文/附件分组渲染拆 [MessagePartBlocks]。
  */
@@ -76,24 +76,26 @@ fun MessageBubble(
     onEdit: (String, String) -> Unit,
     modifier: Modifier = Modifier,
     config: MessageDisplayConfig = MessageDisplayConfig(),
-    displayScripts: List<RegexScript> = emptyList(),
+    skin: DisplaySkinHandle? = null,
     depth: Int = 0,
     macroEvaluator: DisplayMacroEvaluator? = null,
     surging: Boolean = false,
 ) {
     val isUser = message.role == ChatRole.User
     val context = LocalContext.current
-    // 显示正则临时皮肤（ST messageFormatting script.js:1785-1814 对照）：键含脚本表、深度与求值器身份——
+    // 显示正则临时皮肤（ST messageFormatting script.js:1785-1814 对照）：键含脚本指纹、深度与宏指纹——
     // 任一脚本增删改 → 全列气泡重换肤（ST reloadCurrentChat 语义）；流式逐字只触发本气泡重算；
-    // 消息增删改变 depth → 重算一次（可接受，与 ST 全量重渲染同量级）；macroEvaluator 为
-    // ChatScreen 持有的稳定实例（update 只刷上下文不换身份 → 不扰动全列，见 DisplayMacroEvaluator KDoc）
+    // 消息增删改变 depth → 重算一次（可接受，与 ST 全量重渲染同量级）；宏指纹 = 求值器上下文值摘要
+    // （改助手名/档案/模型/会话 → 重算刷新；纯重组/往返/重启 → 命中，见 DisplaySkinHandle KDoc）
     // 2026-10-08（显示换肤通道 v2 · D1）：组合期**不再跑正则**——换肤改走 [rememberDisplaySkinnedParts]
     // 异步入口（命中即皮肤 / 未命中先原文 + Dispatchers.Default 有界现算），病态预设不再冻住主线程。
+    // 2026-10-10（快照层）：现算收尾 settle 记账 → 磁盘仓；冷启动/往返由磁盘提升 + 指纹命中直接出皮。
     val renderParts = rememberDisplaySkinnedParts(
+        messageId = message.id,
         role = message.role,
         parts = message.parts,
         depth = depth,
-        scripts = displayScripts,
+        skin = skin,
         macroEvaluator = macroEvaluator,
     )
     Column(

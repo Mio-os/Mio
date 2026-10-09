@@ -10,6 +10,8 @@ import com.mine.minechat.core.model.RegexScript
  * 显示端正则通道（方案 B「渲染前临时变换」，2026-09-15 用户裁决「B + 全换」；
  * 设计档案 design/功能/显示正则通道/方案.md）：库里永远存原文，渲染前经此换肤，
  * 变换产物**不落库、不进 prompt 管线**（提示词侧由 PromptBuilder 独立消费原文，一个字节不动）。
+ * 2026-10-10 快照层（design/功能/显示换肤快照/方案.md）：皮的**可再生缓存**落 cacheDir
+ * （feature:chat 磁盘仓）——快照永远不是库真相，库/管线语义零变化。
  *
  * ST 对照（最高参照，逐坐标）：
  *  - 触发面 = `script.js` messageFormatting :1785-1814（`isMarkdown: true`）；
@@ -46,6 +48,24 @@ object DisplayRegexTransformer {
     private val engine = RegexEngine()
 
     /**
+     * 慢名单持久化装配面（design/功能/显示换肤快照/方案.md D5）：进程级名单跨进程存活，
+     * 冷进程开局即跳过病态脚本（变换跨进程确定 + 冷启动零次执行）。装配侧（feature/chat
+     * ChatModule）进程内**只调一次**；不调 = 名单进程级（原行为）；重复调 = 后者覆盖前者。
+     */
+    fun installSlowScriptStore(store: SlowScriptStore) {
+        SlowScriptRegistry.install(store.load()) { keys -> store.save(keys) }
+    }
+
+    /** 慢名单持久化契约（feature/chat 以 SP 实现；load 同步、save 任意线程）。 */
+    interface SlowScriptStore {
+        /** 进程装配期同步读（小集合，主线程可承受）。 */
+        fun load(): Set<String>
+
+        /** 每次记名后回调（罕见事件：每条病态脚本每进程至多一次）。 */
+        fun save(keys: Set<String>)
+    }
+
+    /**
      * 渲染前临时变换一条消息的 parts（「全换」范围：正文 Text 与思考 Thinking 皆换肤）。
      * [role] 决定 Text 的渲染位（User→USER_INPUT / Assistant→AI_OUTPUT）；Thinking 恒 REASONING
      * （ST isReasoning 判定先于 isUser）；Tool/Image/Document 原样返回（ST 无对应渲染位）。
@@ -79,8 +99,23 @@ object DisplayRegexTransformer {
         depth: Int,
         scripts: List<RegexScript>,
         macroEval: ((String) -> String)? = null,
-    ): ChatMessagePart {
-        if (scripts.isEmpty()) return part
+    ): ChatMessagePart = transformPartResult(role, part, depth, scripts, macroEval).part
+
+    /**
+     * [transformPart] 的带可缓存性形态（快照层消费，feature:chat DisplayRegexPartCache）：
+     * [PartTransformResult.cacheable] = 该产物是否值得进缓存/落盘。规则（方案档案 D4）：
+     * **只有 `WHY_BUDGET_TOTAL`（总耗时停链，机器时序依赖、跨设备不可复现）判不可缓存**；
+     * INPUT/OUTPUT 停链是内容确定函数、SLOW 停链在慢名单落盘后跨进程确定 → 皆可缓存
+     * （防「冷机器的一次时序性截断被缓存永久化」，同时不把热进程的正常慢跳过皮肤拒之门外）。
+     */
+    fun transformPartResult(
+        role: ChatRole,
+        part: ChatMessagePart,
+        depth: Int,
+        scripts: List<RegexScript>,
+        macroEval: ((String) -> String)? = null,
+    ): PartTransformResult {
+        if (scripts.isEmpty()) return PartTransformResult(part, cacheable = true)
         return when (part) {
             is ChatMessagePart.Text -> withTransformed(
                 part, part.content,
@@ -90,7 +125,7 @@ object DisplayRegexTransformer {
             is ChatMessagePart.Thinking -> withTransformed(
                 part, part.content, RegexPlacement.REASONING, depth, scripts, macroEval,
             ) { part.copy(content = it) }
-            else -> part
+            else -> PartTransformResult(part, cacheable = true)
         }
     }
 
@@ -108,10 +143,16 @@ object DisplayRegexTransformer {
         scripts: List<RegexScript>,
         macroEval: ((String) -> String)?,
         copy: (String) -> ChatMessagePart,
-    ): ChatMessagePart {
+    ): PartTransformResult {
         val applicable = scripts.filter { PipelineRegexRouting.displayApplies(it, kind, depth) }
-        if (applicable.isEmpty()) return part
-        val out = engine.run(content, applicable, macroEval = macroEval, budget = RegexRunBudget.Display).text
-        return if (out == content) part else copy(out)
+        if (applicable.isEmpty()) return PartTransformResult(part, cacheable = true)
+        val result = engine.run(content, applicable, macroEval = macroEval, budget = RegexRunBudget.Display)
+        val out = result.text
+        // D4：总耗时停链 = 时序依赖产物，冻结它会永久化一次机器偶发截断
+        val cacheable = !result.applied.any { it.why == WHY_BUDGET_TOTAL }
+        return PartTransformResult(if (out == content) part else copy(out), cacheable)
     }
 }
+
+/** [DisplayRegexTransformer.transformPartResult] 的产物：part + 可缓存性（见其 KDoc D4 规则）。 */
+class PartTransformResult(val part: ChatMessagePart, val cacheable: Boolean)
