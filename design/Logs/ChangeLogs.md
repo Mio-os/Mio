@@ -3,6 +3,12 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-10 · MVU 展示面语义勘正 · 酒馆「HTML 组件交互回传」机制核实（纯问答驱动，台账 #32）
+
+- **用户问对拍**：酒馆里 MVU 变量可观看可更改、最终进 HTML 组件交互回传——**核实为真**（逐环有源码据）：消息 HTML 跑在酒馆助手 iframe（`src/panel/render/iframe.ts`）+ 渲染期宏 `demacroOnRender` + iframe 内 JS 调变量写 API（`variables.ts:128/203/241/261/281` 的 `_` 前缀 Window 注入版）。
+- **一处勘正**：MVU 自带两条正则是**清理**用（剥 UpdateVariable 显示 / 剥占位符进提示词，tutorial.md:30-41），不是生成状态栏——状态栏 HTML 本体来自卡/用户自备模板；`<StatusPlaceHolderImpl/>` 只是 `update_variables.ts:1721` 生成结束自动追加的钩子（提示词侧 `filter_prompts.ts:26-29` 过滤）。
+- **影响**：方案 §3.9 重写（原「那两条正则处理占位符」表述不精确）——T9 状态栏设计前提钉死 = 显示变换正则（文本）+ 显示通道宏数据源；iframe JS 交互层不接（无消息内 JS 运行时 = 原生重写判定根因）；display_data（MVU 专喂前端的显示变换层）列 M2 评估。
+
 ## 2026-10-10 · MVU 装机+清库 · 主库 26→27 破坏性重建执行完毕（事后回报，台账 #32）
 
 - **操作**：release 覆盖安装 `minechat-release-20261010-13-21.apk`（`lastUpdateTime` 10-09 10:56:51 → 10-10 13:29:17，设备 8ea2cba8）；首启触发 `fallbackToDestructiveMigration`——**主库已清**：旧 15 表数据归零、`message_variable` 第 16 表新就位（CLAUDE.md §0.1 事后回报即此条）；knowledge.db / workenv 独立库不受影响。
