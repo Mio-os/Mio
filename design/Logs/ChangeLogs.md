@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-10 · 富内容渲染 T5 · 快照缓存仓（可再生派生缓存 + 五元组键 + 双帽 + 原子替换）
+
+- **新增 `RichContentSnapshotStore`**（richtext/richcontent/，`cacheDir/richcontent_cache/` 可再生派生缓存——不进备份/导出、清掉即重算、零迁移 D15）：条目 = `<keyHash>.svg|.png` + 单一 `index.json`（键五元组+宽高比+时间戳+字节数）；**键 = D8 五元组**（语言|源码哈希|渲染器版本|主题戳|宽度〔M1 桶 = 原宽〕）SHA-256 前 16 hex——**渲染器版本归构造参数 ⇒ mermaid 资产换代全仓自动失效**，零串旧产物。
+- **帽与清扫**：条目 256（put 侧挤最老 + 数据文件同步删不留孤儿）/ 总字节 64MB（**sweep 按 mtime 真值**裁剪，宿主 init 一次）+ 孤儿文件删除 + 索引残留条目自净；**坏文件/坏索引当空**（MineLog.w 一行，绝不炸渲染链）。
+- **实证坑（跨台正确性）**：`File.renameTo` 在 **Windows JVM 对已存在目标返回 false**（POSIX rename 才隐含替换——DisplaySkinSnapshotStore 同款写法在 Linux 生产/单写测试路径未踩中）⇒ 原子替换改 `Files.move(ATOMIC_MOVE)` + `AtomicMoveNotSupportedException` 退 `REPLACE_EXISTING`。
+- get/put 内派 IO 线程（调用方 = 协调器单 worker 主线程挂起等待）；A 类 `putSvg` 文本原样存（coil-svg 显示归 T6 接线）/ B 类 `putRaster` 字节存（T7 接线）。9 例单测全绿（真临时目录，含坏索引重建 + 字节帽 mtime 语义）；chat 184 例全绿；lineGate 硬门过。方案 §6 / 分家台账 T5 ✅ / FILETREE 两行。
+
 ## 2026-10-10 · 富内容渲染 T4 · A 类 mermaid 壳资产 + 数据通道协议 + 真机端到端
 
 - **壳资产**：`feature/chat/src/main/assets/richcontent/` 新立——mermaid.min.js（MR 同源拷贝 = 固定版本钉死，3,565,102 B，bundle 内标 11.16.0）+ **mermaid-shell.html（app 自写可信壳）**：图源只走 postMessage 数据通道（**废 MR 的 escapeHtml 字符串拼接**）；mermaid securityLevel strict（坑点 #13）；尺寸读 SVG 自身 width/height 属性（**内在尺寸，与 WebView 布局解耦**——后台渲染无布局）兜底 viewBox 兜底 rect；useMaxWidth:false 三族；加载即报 shell-ready（D11 惰性预热）。
