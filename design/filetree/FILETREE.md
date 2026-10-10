@@ -1225,7 +1225,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── ModelMetaLabel.kt   · 模型元数据标签（单 + modelTypeTagText 类型短标）
 │           │   │   ├── ModelMetaTags.kt    · 模型标签行（META 放宽档宽自适应×高内容撑〔行高16sp+竖1×2〕/11sp/胶囊50%、间距横4竖2 对拍 MR；首位「类型」文字标 Chat/Embed/Image/Rerank〔INFO 蓝〕，仅 CHAT 追加图标标：模态组合标〔SUCCESS 绿，输入图标 + Model_TagArrow 右箭 + 输出图标，文=Model_TagText / 图=Composer_Image，图标尺寸=标签行高 lineHeight（META 16sp⇒16dp）模态图标再内缩1dp〕、Tools=Settings_Mcp〔WARNING 橙〕、Think=Model_Thinking〔INFO 蓝〕；上下文窗口标不渲染；唯一消费方 ModelCard，恒有类型标打头）
 │           │   │   ├── ModelCard.kt        · 模型行卡（单列通栏：EntityIcon 32 + 名称 titleMedium 单行省略 + ModelMetaTags 标签行 + 可选行尾「设置」按钮〔onOpenSettings 非空才渲染：Settings_Preference 24dp、热区=按钮本身、子级 clickable 不连带整卡点击；提供商列表接编辑表单，挑选器/选择器传 null 无按钮〕；横内边距/图标间距走 EntityCard 标准（16/12），竖内边距 12 / 名称→标签 2 对拍 MR 行卡；已添加模型 / 自动获取 / 模型选择器共用，selected = primaryContainer 高亮不打勾；交互 = M3 标准 combinedClickable〔单击抬手即生效 + 同帧涟漪，onLongClick 传 null 即无长按：提供商列表删除 / 选择器取消选择〕——**禁止改回双击手势层**，理由见 ShortDoubleTapGestureLayer 红线）
-│           │   │   ├── ModelSelectSheet.kt · 模型选择弹层（搜索 + 按提供商分组单列行卡列表 + 底部提供商展栏；聊天页 / 知识库 / 助手模型配置共用）；onDeselect 非空时给**当前选中那张卡**挂长按 = 取消选择（传 null 的调用方不出现长按），确认弹窗由调用方托管；布局与状态住本件，分区件住 ModelSelectSheetParts.kt
+│           │   │   ├── ModelSelectSheet.kt · 模型选择弹层（搜索 + 按提供商分组单列行卡列表 + 底部提供商展栏，**分组键 = providerId——重名提供商不合并**〔2026-10-10 修复：组头/chip 显示名 = 组内 join 名、item key = providerId〕；聊天页 / 知识库 / 助手模型配置共用）；onDeselect 非空时给**当前选中那张卡**挂长按 = 取消选择（传 null 的调用方不出现长按），确认弹窗由调用方托管；布局与状态住本件，分区件住 ModelSelectSheetParts.kt
 │           │   │   ├── ModelSelectSheetParts.kt · 模型选择弹层分区件（本文件私有尺寸 + internal：LazyListScope.modelGroups 分组列表 DSL / ModelSelectSearchBar 搜索框 / ModelSelectNoMatch 空结果 / ModelSelectProviderHeader 组头 / ModelSelectProviderRail 底部展栏双向联动）
 │           │   │   ├── Vibration.kt        · 震动反馈工具
 │           │   │   ├── SettingsPage.kt     · 设置页容器（整页单滚动骨架；imePadding 内置；snackbarHost 零参槽直传 Scaffold——页面自持 AppSnackbarState，缺槽逼手搭 Scaffold 的历史成因已除；contentScrollable=false 退出滚动模式——内容 Column 高度有界，空态双轴居中 / 自持 LazyColumn 页用，nestedScroll 折叠联动恒在骨架不受影响）
@@ -1320,7 +1320,7 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── src/test/java/com/mine/minechat/core/designsystem/component/
 │       │   └── SvgSilhouetteTest.kt · 剪影判定单测 7 例（JUnit5）：currentColor/无 fill 判剪影 · 写死黑白灰单色仍判剪影（#000 与 black 同色不裂两种）· 写死品牌色（粉/gold/rgb 彩色）不判剪影 · 真彩多色不判 · 黑白双色保守判真彩 · fill-opacity/stroke-width/fill-rule 不误当颜色 · 渐变看 stop-color、none/transparent 跳过
 │       └── src/androidTest/java/com/mine/minechat/core/designsystem/component/
-│           └── SharedComponentsSmokeTest.kt · 共享件渲染冒烟 5 例（JUnit4）：EntityCard 渲染与「更多」不穿透 onClick · ModelCard · ModelSelectSheet 组头+双卡+展栏计数 · CursorFollowTextField snapshotFlow 上报；口径 = 假状态渲染不崩 + 关键节点在，不测像素（视觉归 @Preview）；⚠ 半展开 sheet 折叠线外 item 只能 assertExists（可见视口 < 布局视口，assertIsDisplayed 恒挂）
+│           └── SharedComponentsSmokeTest.kt · 共享件渲染冒烟 6 例（JUnit4）：EntityCard 渲染与「更多」不穿透 onClick · ModelCard · ModelSelectSheet 组头+双卡+展栏计数 · ModelSelectSheet **同名提供商不合并成组**（重名回归钉，2026-10-10）· CursorFollowTextField snapshotFlow 上报；口径 = 假状态渲染不崩 + 关键节点在，不测像素（视觉归 @Preview）；⚠ 半展开 sheet 折叠线外 item 只能 assertExists（可见视口 < 布局视口，assertIsDisplayed 恒挂）
 │
 ├── design/                         · 文档与素材区（六文体分类与目录归属权威 = design/claude/docs-rules.md；根目录只许存量散件 mr_new.svg + svg_to_path.py，禁止新增散件；列举档位按 docs-rules.md §4.2，草稿区素材增删不触发同步）
 │   ├── claude/                     · 权威详版规则区（根 CLAUDE.md 只留铁律速览 + 按需读取路由；细节禁止回填根文件）

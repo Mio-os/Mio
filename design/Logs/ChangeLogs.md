@@ -3,6 +3,17 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-10 · 模型选择器重名提供商合并修复 · ModelSelectSheet 分组键 providerName → providerId
+
+- **症状**（用户实测报告）：两个**同名**提供商各挂两个模型，模型选择器里合并成**一个组头 + 4 个模型**。档 A（2026-09-18）修的是**身份层**（模型主键 UUID + provider_id FK + upsert 按 (providerId, wireId) 查重——数据从不串）；但**展示层**分组键一直是 `groupBy { it.providerName }`（名字字符串），重名即视觉合并——本次为首次报告，实锤修复。
+- **改法**（core:designsystem 两文件 + 冒烟回归钉一例）：
+  - `ModelSelectSheet.kt`：分组键换 `providerId`；组头/chip 显示名 = 组内首个模型的 join 名（同组恒同值）；底部展栏入参增 `names: Map<String, String>`（id→显示名）；@Preview 换重名回归样张（p1/p2 同名「OpenAI」⇒ 两组各 2 模型）。
+  - `ModelSelectSheetParts.kt`：`modelGroups` 组头 item key = `"header_$providerId"`（原 `"header_$providerName"` 在重名场景靠合并才没撞 LazyColumn key，属侥幸）；`ModelSelectProviderRail` chips 按 id 定位/滚动，label 与 BrandIcon 用显示名，`items(providers, key = { it })`。
+  - `SharedComponentsSmokeTest`：新增第 6 例「同名提供商不合并成组」——同名 p1/p2 ⇒ 断言 **4 个「OpenAI」文本节点**（2 组头 + 2 chip）；修复前按名合并只剩 2，计数一翻即知回归。既有 5 例夹具（不同名提供商）行为与断言不变。
+- **根治判定**：全仓 `providerName` 复核——按名分组**仅此一处**（其余全是展示字符串 / join 填充；`ModelRepositoryImpl` 头注本就写明「身份定位一律走 provider_id」，groupBy 是漏网）。聊天页 / 知识库 / 助手模型配置**三处消费方共用本组件**，一次修复三处生效。品牌 logo 按名匹配 ⇒ 同名提供商同 logo，属既有设计口径（不在本次范围）。
+- 验证：`:app:compileDebugKotlin` + `:core:designsystem:compileDebugAndroidTestKotlin` + `lineGate` 全绿；真机冒烟 6 例待下次装机补跑（第 6 例 = 本次回归钉）。
+- 文档同步（同任务）：FILETREE ModelSelectSheet 行（分组键语义）+ 冒烟测试行（5 例 → 6 例）/ 本条。
+
 ## 2026-10-10 · 身份 id 统一档 B · 时间戳发生器全量换纯 UUID v4（全局台账 #1 结案）
 
 - **做了什么**（用户拍板「可以，改吧，纯 V4」）：7 类新行发生器全换 `UUID.randomUUID().toString()`，前缀+时间戳+序号制退役——提供商（ProviderViewModel）/ 助手新建×2·导卡·详情新建（AssistantViewModel·AssistantDetailViewModel）/ 助手复制（AssistantRepositoryImpl）/ 知识库（KnowledgeBaseViewModel）/ 会话·消息·问候语·压缩摘要（`ChatSessionManager.nextId`：prefix 参数与 messageSeq 序号器铲除，`nextId("s")`/`nextId("g")` 调用点归一 `nextId()`，默认参调用方零改动）/ 消息编辑分裂 `${id}_edit_${millis}`（MessageRepositoryImpl）/ MCP 新建（McpServersScreen）/ 知识文档·切块（KnowledgeIndexRepositoryImpl：SEQ AtomicLong 铲除）。纯 UUID 无前缀 = 与既有 12 类 UUID 实体同方言，全项目 id 制度归一（档 A 模型手术 + 本轮 ⇒ 时间戳派清零）。

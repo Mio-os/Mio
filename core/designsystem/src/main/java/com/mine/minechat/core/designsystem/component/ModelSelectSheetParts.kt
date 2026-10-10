@@ -57,6 +57,7 @@ private val ModelSelectRailIconSize = 16.dp
 
 /**
  * 分组列表项：每组 = 一个组头 + 该组模型行卡（LazyListScope 私有扩展 → 跨文件故 internal）。
+ * [grouped] 的键 = **providerId**（2026-10-10 修复：重名提供商不合并）；组头显示名 = 组内首个模型的 join 名（同组恒同值）。
  *
  * [onDeselect] 非空时，**仅当前选中那张卡**挂长按（长按 = 取消选择，先例 = 助手设定页背景图行长按移除）：
  * 没选中就没有可取消的东西，故非选中卡不挂动作（`ModelCard` 的 `onLongClick == null` ⇒ 长按无响应）。
@@ -67,9 +68,9 @@ internal fun LazyListScope.modelGroups(
     onSelect: (String) -> Unit,
     onDeselect: (() -> Unit)?,
 ) {
-    grouped.forEach { (providerName, providerModels) ->
-        item(key = "header_$providerName") {
-            ModelSelectProviderHeader(providerName = providerName)
+    grouped.forEach { (providerId, providerModels) ->
+        item(key = "header_$providerId") {
+            ModelSelectProviderHeader(providerName = providerModels.first().providerName)
         }
         items(providerModels, key = { it.id }) { model ->
             val isCurrent = model.id == currentModelId
@@ -178,11 +179,13 @@ internal fun ModelSelectProviderHeader(providerName: String) {
     }
 }
 
-/** 底部提供商横向展栏：胶囊 chips 与模型列表双向联动（点击滚动列表 / 列表滚动跟随），对齐 MR ModelList 底部 LazyRow。 */
+/** 底部提供商横向展栏：胶囊 chips 与模型列表双向联动（点击滚动列表 / 列表滚动跟随），对齐 MR ModelList 底部 LazyRow。
+ * [providers] = 分组键（providerId）；chip 文案 / 品牌 logo = [names] 的 join 显示名（重名 = 两枚同名 chip，各滚各的组）。 */
 @OptIn(FlowPreview::class)
 @Composable
 internal fun ModelSelectProviderRail(
     providers: List<String>,
+    names: Map<String, String>,
     positions: Map<String, Int>,
     listState: LazyListState,
 ) {
@@ -214,12 +217,13 @@ internal fun ModelSelectProviderRail(
             .navigationBarsPadding()
             .padding(bottom = Dimens.spacingM),
     ) {
-        items(providers) { providerName ->
+        items(providers, key = { it }) { providerId ->
+            val displayName = names[providerId].orEmpty()
             AssistChip(
-                onClick = { scope.launch { listState.animateScrollToItem(positions[providerName] ?: 0) } },
-                label = { Text(providerName) },
+                onClick = { scope.launch { listState.animateScrollToItem(positions[providerId] ?: 0) } },
+                label = { Text(displayName) },
                 leadingIcon = {
-                    BrandIcon(name = providerName, modifier = Modifier.size(ModelSelectRailIconSize), type = BrandIconType.Provider)
+                    BrandIcon(name = displayName, modifier = Modifier.size(ModelSelectRailIconSize), type = BrandIconType.Provider)
                 },
             )
         }

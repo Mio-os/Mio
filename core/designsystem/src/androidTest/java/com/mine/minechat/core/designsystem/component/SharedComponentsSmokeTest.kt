@@ -20,7 +20,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * 共享件渲染冒烟（③-3b，2026-09-26 立项）：本模块 4 个超 60 行组件（EntityCard / ModelCard /
+ * 共享件渲染冒烟 6 例（③-3b，2026-09-26 立项）：本模块 4 个超 60 行组件（EntityCard / ModelCard /
  * ModelSelectSheet / CursorFollowTextField）被**全部 feature** 消费，是 ④ 拆包 B批的跨页面风险源。
  * 口径 = 假状态渲染不崩 + 关键节点在 + 一条最便宜的交互回路；拆包前后各跑一遍，机器替 eyeball。
  *
@@ -33,8 +33,14 @@ class SharedComponentsSmokeTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private fun model(id: String, wire: String, name: String, provider: String) = ModelInfo(
-        id = id, wireId = wire, name = name, providerId = "p-$provider", providerName = provider,
+    private fun model(
+        id: String,
+        wire: String,
+        name: String,
+        provider: String,
+        providerId: String = "p-$provider",
+    ) = ModelInfo(
+        id = id, wireId = wire, name = name, providerId = providerId, providerName = provider,
     )
 
     @Test
@@ -113,6 +119,29 @@ class SharedComponentsSmokeTest {
         // 高于 sheet 可见部分，ScrollToIndex 会把 item 滚进「被裁掉」的区间 ⇒ assertIsDisplayed
         // 恒挂；冒烟只钉「已合成在树」（懒组合通路），滚动力学归聊天页 MessageList 用例管
         compose.onNodeWithText("Claude Sonnet 5").assertExists()
+    }
+
+    @Test
+    fun modelSelectSheet_同名提供商不合并成组() {
+        compose.setContent {
+            MineChatTheme {
+                ModelSelectSheet(
+                    models = listOf(
+                        // 两个同名提供商：身份靠 providerId 区分（p1/p2），名字同为 OpenAI
+                        model("m1", "gpt-4o", "GPT-4o", "OpenAI", providerId = "p1"),
+                        model("m2", "gpt-4o", "GPT-4o（中转）", "OpenAI", providerId = "p2"),
+                    ),
+                    currentModelId = "m1",
+                    onSelect = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        // 重名不合并（2026-10-10 修复的回归钉）：两个组头 + 两枚展栏 chip = 4 个「OpenAI」文本节点；
+        // 修复前按名 groupBy ⇒ 合并成 1+1=2 个——计数一翻即知回归
+        compose.onAllNodesWithText("OpenAI").assertCountEquals(4)
+        compose.onNodeWithText("GPT-4o").assertIsDisplayed()
+        compose.onNodeWithText("GPT-4o（中转）").assertIsDisplayed()
     }
 
     @Test
