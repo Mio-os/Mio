@@ -3,6 +3,11 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-10 · 架构问答 · 「以后是不是都要 WebView」——分半裁定入待裁（台账 #32 连带）
+
+- **问答驱动**：用户问渲染+通道将来是否都需 WebView。结论 = **分半**：代码/Markdown 渲染（已原生 AnnotatedString）与自有图表（Compose Canvas）**永不走 WebView**；唯一引出 WebView 的场景 = ST 卡 HTML 组件生态兼容 + JS 桥交互回传（载体唯一性 = WebView + 白名单桥复刻 JSR iframe 变量 API 族；代价 = 滚动流畅/内存/不可信 JS）。
+- **入档**：方案 §5.10 新增待裁 #5（消息内 WebView 组件层）——未立项，仅记录技术结论与边界（酒馆助手脚本运行时能力，立项唯一依据 = 用户明令）。
+
 ## 2026-10-10 · MVU 展示面语义勘正 · 酒馆「HTML 组件交互回传」机制核实（纯问答驱动，台账 #32）
 
 - **用户问对拍**：酒馆里 MVU 变量可观看可更改、最终进 HTML 组件交互回传——**核实为真**（逐环有源码据）：消息 HTML 跑在酒馆助手 iframe（`src/panel/render/iframe.ts`）+ 渲染期宏 `demacroOnRender` + iframe 内 JS 调变量写 API（`variables.ts:128/203/241/261/281` 的 `_` 前缀 Window 注入版）。
