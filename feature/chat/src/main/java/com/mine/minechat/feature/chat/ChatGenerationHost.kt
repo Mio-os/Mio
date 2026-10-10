@@ -5,11 +5,13 @@ import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
+import com.mine.minechat.core.domain.repository.MessageVariableRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
+import com.mine.minechat.core.domain.repository.WorldBookRepository
 import com.mine.minechat.core.domain.task.ContextCompressor
 import com.mine.minechat.core.domain.tool.ToolCatalog
 import com.mine.minechat.core.domain.tool.ToolDispatcher
@@ -59,6 +61,8 @@ internal class ChatGenerationHost(
     private val sessionRepo: SessionRepository,
     private val messageRepo: MessageRepository,
     private val settingsRepo: SettingsRepository,
+    private val worldBookRepo: WorldBookRepository,
+    private val variableRepo: MessageVariableRepository,
     private val skinSnapshots: DisplaySkinSnapshotStore,
     providerRepo: Lazy<ProviderRepository>,
     chatStreamRepo: Lazy<ChatStreamRepository>,
@@ -91,7 +95,7 @@ internal class ChatGenerationHost(
         scope = scope,
     )
 
-    private val greetings = ChatGreetingSeeder(_uiState, selection, messageRepo, assistantRepo, settingsRepo)
+    private val greetings = ChatGreetingSeeder(_uiState, selection, messageRepo, assistantRepo, settingsRepo, ChatVariableInitializer(variableRepo, worldBookRepo, settingsRepo)) // MVU ②initvar：开场白落库后铺初始变量
 
     /**
      * 滚动位置寄存（Phase 3）：内存全量 + 磁盘只记「最后所在会话」（写盘去抖）；落盘口 [viewState] 在宿主

@@ -32,8 +32,9 @@ import kotlinx.serialization.json.JsonObject
  * | 有命令但一条都没执行成功 | [VariableUpdateStatus.ParseError] |
  *
  * ## 为什么这个对象是 public 而解析层全是 internal
- * 本类是**模块对外的唯一入口**（`core:repository` 的接线层要调它）；`internal` 在 Kotlin 里是
- * 「编译单元可见」，跨 Gradle 模块等同于私有，所以只有这一件（加它的 `Result`）放开。
+ * 本类是**模块对外的唯一入口**（`core:repository` 的接线层与 `feature:chat` 的初始化器要调它）；
+ * `internal` 在 Kotlin 里是「编译单元可见」，跨 Gradle 模块等同于私有，所以公开面收在这一个对象里
+ * （[apply] 的 [Result] 与 [initialize] 的 [InitSource]/[InitResult]）。
  */
 object VariableEngine {
 
@@ -94,4 +95,40 @@ object VariableEngine {
     }
 
     private fun encode(document: JsonElement): String = Json.encodeToString(JsonElement.serializer(), document)
+
+    // ===== [initvar] 初始化（`variable_init.ts` 的纯函数移植，细则见 InitVarLoader）=====
+
+    /** 一份初始值来源 = 一条世界书条目（[content] 为原文，宏未过——[resolve] 在剥壳之后才跑）。 */
+    data class InitSource(val bookId: String, val title: String, val content: String)
+
+    /**
+     * @param statData 合并出的初始 `stat_data`；空串 = 有来源但全军覆没（[InitResult.status] 为
+     *   `ParseError`），写行保可见
+     * @param initializedLorebooks 账本（MVU `initialized_lorebooks` 同义，JSON 对象文本、键 = 书 id）
+     */
+    data class InitResult(
+        val statData: String,
+        val status: VariableUpdateStatus,
+        val initializedLorebooks: String,
+        val rawUpdate: String?,
+    )
+
+    /**
+     * 链根初始化（开场白刚落库时调）：`[initvar]` 世界书条目 + 开场白级块 + 开场白更新块 → 初始快照。
+     *
+     * 与 [apply] 的契约差异：条目内容是**原文**（`resolve` 在这里跑，对齐 MVU :282 的
+     * `substitudeMacros` 时机）；[greetingText] 则应**已过宏**（开场白播种时本来就逐条解析过）。
+     * 返回 null = 无任何来源（不写行）。语义逐条对照 `variable_init.ts`，见 `InitVarLoader` KDoc。
+     */
+    fun initialize(
+        greetingText: String,
+        globalSources: List<InitSource>,
+        privateSources: List<InitSource>,
+        resolve: (String) -> String,
+    ): InitResult? = InitVarLoader.load(
+        greetingText = greetingText,
+        globalSources = globalSources.map { InitVarLoader.Source(it.bookId, it.title, it.content) },
+        privateSources = privateSources.map { InitVarLoader.Source(it.bookId, it.title, it.content) },
+        resolve = resolve,
+    )
 }

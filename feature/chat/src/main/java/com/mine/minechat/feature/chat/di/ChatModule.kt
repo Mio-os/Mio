@@ -42,6 +42,10 @@ val chatModule = module {
             sessionRepo = get(),
             messageRepo = get(),
             settingsRepo = get(),
+            // MVU ②initvar：宿主构造期就绪（同为 Room 仓库、与 messageRepo 同量级）；真正读库在
+            // 首次发送落库开场白时才发生（ChatVariableInitializer），冷启动零额外成本
+            worldBookRepo = get(),
+            variableRepo = get(),
             skinSnapshots = get(),
             providerRepo = lazy { koin.get() },
             chatStreamRepo = lazy { koin.get() },

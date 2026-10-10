@@ -78,6 +78,16 @@ class VariableEnginePatchTest {
         )
     }
 
+    @Test
+    fun `YAML 形的补丁块也能解析`() {
+        // §5.9 第 11 条收口：MVU 的级联含 YAML（parseString），YAML 写法的补丁不再解析失败
+        assertVariableDocument(
+            """{"hp":12}""",
+            """{"hp":10}""",
+            "<JsonPatch>\n- op: delta\n  path: /hp\n  value: 2\n</JsonPatch>",
+        )
+    }
+
     // ===== 结局折算 =====
 
     @Test

@@ -11,9 +11,9 @@ import kotlinx.serialization.json.JsonElement
  *
  * ## 为什么收口在此
  * MVU 对应的是 `cleanStructuredUpdate`（`structured_update.ts:289-295`）+ `parseString`
- * （`util/common.ts:31-73`，级联 YAML → JSON5 → jsonrepair → YAML）。M1 的级联是
- * 「严格 JSON → [LenientJson]」；**YAML 分支是已知缺口**（方案 §5.9）：YAML 写法的
- * `<JsonPatch>` 与 initvar 条目在 M1 会解析失败，届时必须**报可见错误**，不得静默产出空命令。
+ * （`util/common.ts:31-73`）。YAML 一级已由 [YamlSubset] 落地（块写法子集 + [LenientJson]
+ * 收流式），`jsonrepair`（坏 JSON 自动修补）**没有**——JSON5 已覆盖其最常见的产出
+ * （裸键/单引号/尾逗号），剩余场景按失败处理，可见而非静默（记方案 §5.9）。
  */
 internal object StructuredData {
 
@@ -35,19 +35,30 @@ internal object StructuredData {
     }
 
     /**
-     * 严格 JSON → 宽松 JSON5 子集；全失败返回 null（调用方负责决定「报错」还是「当作没有」）。
+     * MVU `parseString` 级联（`util/common.ts:31-73`，initvar / 补丁块的**整体**解析入口）：
+     * - **非容器根**（不以 `{`/`[` 开头）⇒ **YAML 优先**（YAML 本身能吃 JSON）→ JSON5；
+     * - 容器根 ⇒ JSON5 → 严格 JSON → YAML（流式）。
      *
-     * ⚠ 只在**首字符是 `{` 或 `[`** 时才走严格分支：本入口的两个调用方（补丁块、initvar）都只接受
-     * 容器根，而 kotlinx 的 `parseToJsonElement` 会把裸 token（`hello`、`sqrt(16)`）当字符串收下 ——
-     * 不放这道筛，一段写坏的补丁会「解析成功」成一个字符串，掩盖真正的语法错误。
+     * 与 MVU 的差异：无 `jsonrepair`（坏 JSON 自动修补库）——JSON5 已覆盖其最常见的产出
+     * （裸键/单引号/尾逗号），剩余场景按失败处理，可见而非静默（记方案 §5.9）。
+     *
+     * ⚠ 容器根**不走 kotlinx 先试**：`Json.parseToJsonElement` 对裸键 `{a: 1}` 会抛、
+     * 对 `{a: 1}` 以外的裸 token 又当字符串收（`isString=false`）——两头都不对，放第一级
+     * 会把级联短路，故严格 JSON 只当 JSON5 的兜底。
      */
-    fun parseOrNull(cleaned: String): JsonElement? {
-        if (cleaned.startsWith("{") || cleaned.startsWith("[")) {
-            runCatching { Json.parseToJsonElement(cleaned) }.getOrNull()?.let { return it }
+    fun parseStringOrNull(content: String): JsonElement? {
+        val trimmed = content.trim()
+        if (trimmed.isEmpty()) return null
+        val jsonFirst = trimmed.startsWith("{") || trimmed.startsWith("[")
+        if (!jsonFirst) {
+            YamlSubset.parseOrNull(trimmed)?.let { return it }
+            return LenientJson.parseOrNull(trimmed)
         }
-        return LenientJson.parseOrNull(cleaned)
+        LenientJson.parseOrNull(trimmed)?.let { return it }
+        runCatching { Json.parseToJsonElement(trimmed) }.getOrNull()?.let { return it }
+        return YamlSubset.parseOrNull(trimmed)
     }
 
     /** 先剥围栏再解析。 */
-    fun parseFencedOrNull(text: String): JsonElement? = parseOrNull(stripCodeFence(text))
+    fun parseFencedOrNull(text: String): JsonElement? = parseStringOrNull(stripCodeFence(text))
 }

@@ -3,6 +3,17 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-10 · MVU T6 · [initvar] 初始化器落地：开场白成链根即铺初始变量（YAML 子集 + 合并语义修正 + 播种器接线）
+
+- **改了什么**（core:domain 变量包 +3 主文件 3 改 + 2 测试类 1 测试改；feature:chat 1 新 3 改）：
+  - **YAML 子集**（新 `YamlSubset` 块结构 + `YamlScalars` 标量层）：行扫描（剥注释/空行/文档头尾）+ 递归块解析（映射·值序列与键同缩进·`- rest` 就地重写 ⇒ `- key: v` 行内起映射·`|`/`|-` 块字面量）；标量打字 = YAML 1.2 core 子集；流式 `[a, b]` 裸词**补引号**后过 LenientJson；折叠块/锚点/`<<:`/多行裸标量/跨行流式/Tab 缩进一律 null **失败可见**。
+  - **解析级联收口**（`StructuredData.parseStringOrNull` = MVU `parseString`）：非容器根 YAML 优先 → JSON5；容器根 JSON5 → 严格 JSON → YAML；`parseFencedOrNull` 改走同一级联 ⇒ **YAML 形 `<JsonPatch>` 也能解析**（§5.9 #11 收口，有回归用例）；无 jsonrepair（新增偏差 #13）。
+  - **合并语义修正**（`JsonMerge.mergeReplacingArrays` = MVU correctlyMerge：深合并 + 数组整体替换）：书内用它；跨书 = 浅合并**已有优先**（全局书先扫 ⇒ 顶层赢）；开场白 `<initvar>` 块 ≥1 成功 ⇒ 整体替换 + 全局书重垫底（私有书跳过）——方案 §3.6 原第 4 条「后者覆盖」有误，已写修订块（原结论保留）。
+  - **初始化器**（新 `InitVarLoader` 纯函数 + `VariableEngine.initialize` 门面 + feature:chat `ChatVariableInitializer` IO 壳）：剥块壳/围栏 → 过宏 → 解析（非对象 = 整书弃但记账）；无书早退；开场白 `<UpdateVariable>` 在初值之上再跑；账本键 = 书 id；M1 简化 = 只初始化选中版本行、平凡结果不写行、全军覆没写 ParseError 空行（偏差 #15）。
+  - **接线**：`ChatGreetingSeeder.persistPending` 落库后把选中版本行文本交初始化器（尽力而为不阻塞发送，幂等 = 行已存在即回）；`ChatGenerationHost`/`ChatModule` 装配（worldBookRepo/variableRepo 非惰性）。
+- **影响什么逻辑**：新会话首发落库开场白后，`[initvar]` 条目与开场白块的初始 `stat_data` 会写进版本行 `message_variable`——此前表一直空（零写入点）；`parseFencedOrNull` 语义扩为级联后，YAML 写法补丁从「解析失败」变「可执行」；数值/结构无回归（477 用例全绿）。
+- **测试**：新 `YamlSubsetTest`(22) + `InitVarLoaderTest`(17) + 补丁册 +1；`:core:domain:test` 477 全绿、`:core:repository` 绿、`:feature:chat` 编译过、`lineGate` 硬门过（Host 曾被我顶到 303 行，内联初始化器装配后收回 300 内）。
+
 ## 2026-10-10 · 显示换肤快照层 · 原文=真相、皮=可再生派生缓存（用户拍板「物化视图」）
 
 - **改了什么**（core:domain 5 文件改 + feature:chat 4 新 8 改 + 测试 3 改 2 新）：

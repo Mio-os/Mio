@@ -48,4 +48,23 @@ internal object JsonMerge {
 
         return source
     }
+
+    /**
+     * MVU `correctlyMerge`（`util/common.ts:6-9`）：`_.mergeWith(lhs, rhs, (l, r) => isArray(r) ? r : undefined)`
+     * = lodash 深合并，唯一定制是**右值为数组时整体替换**（修掉 `_.merge` 的按下标合并尾巴）。
+     * `[initvar]` 的书内合并（`variable_init.ts:315`）与开场白块合并（`:166`）用的是它，
+     * **不是** [merge]——两者的数组行为正好相反。
+     */
+    fun mergeReplacingArrays(target: JsonObject, source: JsonObject): JsonObject {
+        val result = LinkedHashMap(target)
+        for ((key, sourceValue) in source) {
+            val existing = result[key]
+            result[key] = when {
+                existing == null -> sourceValue
+                existing is JsonObject && sourceValue is JsonObject -> mergeReplacingArrays(existing, sourceValue)
+                else -> sourceValue
+            }
+        }
+        return JsonObject(result)
+    }
 }
