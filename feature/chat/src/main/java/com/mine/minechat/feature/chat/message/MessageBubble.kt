@@ -38,6 +38,7 @@ import com.mine.minechat.feature.chat.message.parts.SummaryBlock
 import com.mine.minechat.feature.chat.message.parts.TextPart
 import com.mine.minechat.feature.chat.message.parts.ThinkingBlock
 import com.mine.minechat.feature.chat.message.parts.groupMessageParts
+import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.ProvideRichContentContext
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import dev.chrisbanes.haze.HazeInput
@@ -117,7 +118,7 @@ fun MessageBubble(
                 verticalArrangement = Arrangement.spacedBy(BlockSpacing),
                 horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
             ) {
-                MessagePartBlocks(renderParts = renderParts, isUser = isUser, config = config)
+                MessagePartBlocks(renderParts = renderParts, isUser = isUser, config = config, messageId = message.id)
             }
             MessageActions(
                 messageId = message.id,
@@ -142,9 +143,7 @@ fun MessageBubble(
  */
 @Composable
 private fun MessagePartBlocks(
-    renderParts: List<ChatMessagePart>,
-    isUser: Boolean,
-    config: MessageDisplayConfig,
+    renderParts: List<ChatMessagePart>, isUser: Boolean, config: MessageDisplayConfig, messageId: String,
 ) {
     // 分组是纯函数（唯一输入就是 renderParts 本身）⇒ remember 掉「内容没变」的重组（换肤表/显示配置/
     // 主题变化引起的重组）；流式期 parts 变 ⇒ 上方 renderParts 换实例 ⇒ 照常重算（本气泡每 delta 一次）
@@ -156,14 +155,16 @@ private fun MessagePartBlocks(
                 hazeState = config.hazeState,
                 autoCollapse = config.autoCollapseThinking,
             )
-            is MessagePartBlock.ContentBlock -> when (val part = block.part) {
-                is ChatMessagePart.Text -> if (isUser) UserBodyBubble(part.content, config)
-                    else AssistantBodyBubble(part.content, config)
-                is ChatMessagePart.Image -> ImageAttachment(part.url)
-                is ChatMessagePart.Document -> DocumentAttachment(part.fileName)
-                // 压缩摘要行（阶段 4）：专用只读卡片，**不许**落进 else（落进去 = 一个空气泡，方案 §9 警告）
-                is ChatMessagePart.Summary -> SummaryBlock(part, config)
-                else -> Unit
+            // 富内容语境 per part（块标识 messageId+partIndex + 双开关，方案 §3.2；路由侧任一缺位照旧源码卡）
+            is MessagePartBlock.ContentBlock -> ProvideRichContentContext(messageId, block.partIndex, config.mermaidEnabled, config.richHtmlEnabled) {
+                when (val part = block.part) {
+                    is ChatMessagePart.Text -> if (isUser) UserBodyBubble(part.content, config) else AssistantBodyBubble(part.content, config)
+                    is ChatMessagePart.Image -> ImageAttachment(part.url)
+                    is ChatMessagePart.Document -> DocumentAttachment(part.fileName)
+                    // 压缩摘要行（阶段 4）：专用只读卡片，**不许**落进 else（落进去 = 一个空气泡，方案 §9 警告）
+                    is ChatMessagePart.Summary -> SummaryBlock(part, config)
+                    else -> Unit
+                }
             }
         }
     }

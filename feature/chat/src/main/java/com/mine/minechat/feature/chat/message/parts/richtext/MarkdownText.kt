@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,10 +25,12 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapLatest
 import com.mine.minechat.feature.chat.message.LocalRenderCommitTick
+import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichBlockOrdinals
 import dev.chrisbanes.haze.HazeState
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
+import java.util.IdentityHashMap
 
 /**
  * Markdown 正文渲染（对齐 MR richtext 方案）：
@@ -95,7 +98,18 @@ fun MarkdownText(
             }
 
             Column(modifier = modifier) {
-                artifact.document.body().childNodes().forEach { node -> MarkdownBlock(node, artifact.parsed.formulas, blur, hazeState, htmlEnabled) }
+                // 富内容块序号（D7 第三要素：part 内文档序——pre 元素恒等键映射，重解析前缀不变 ⇒ 序号稳定）：
+                // per artifact 预算一次，元素侧 [MarkdownCodeBlockElement] 经 [LocalRichBlockOrdinals] 取用
+                val preOrdinals = remember(artifact) {
+                    IdentityHashMap<Element, Int>().also { map ->
+                        artifact.document.select("pre").forEachIndexed { i, el -> map[el] = i }
+                    }
+                }
+                CompositionLocalProvider(LocalRichBlockOrdinals provides preOrdinals) {
+                    artifact.document.body().childNodes().forEach { node ->
+                        MarkdownBlock(node, artifact.parsed.formulas, blur, hazeState, htmlEnabled)
+                    }
+                }
             }
         }
     }

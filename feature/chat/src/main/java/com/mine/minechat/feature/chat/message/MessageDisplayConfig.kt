@@ -17,6 +17,10 @@ data class MessageDisplayConfig(
     val latexEnabled: Boolean = true,
     /** 原生 HTML 白名单渲染（偏好·渲染·HTML；关闭时未知标签剥壳只留纯文本 = 历史行为） */
     val htmlEnabled: Boolean = false,
+    /** A 类 mermaid 富渲染门（偏好·渲染·Mermaid；≠ 正文管线，T8 接线，缺省值待裁 #6） */
+    val mermaidEnabled: Boolean = false,
+    /** B 类代码块 HTML 富渲染门（≠ [htmlEnabled] 正文白名单，坑点 #15；T8 接线，缺省值待裁 #6） */
+    val richHtmlEnabled: Boolean = false,
     // 展示开关
     /** 消息生成头像涌动：生成中末尾流式助手头像轮廓花边旋转（设置·视觉·特效，默认开） */
     val avatarSurge: Boolean = true,

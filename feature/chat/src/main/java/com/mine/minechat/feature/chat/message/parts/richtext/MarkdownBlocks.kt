@@ -20,6 +20,13 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichBlockOrdinals
+import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichContentContext
+import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichContentCoordinator
+import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichBlockId
+import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentBlockCard
+import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentRoute
+import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichRoute
 import dev.chrisbanes.haze.HazeState
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
@@ -237,15 +244,28 @@ internal fun MarkdownCodeBlockElement(element: Element, blur: Boolean, hazeState
     if (BuildConfig.DEBUG) {
         Log.d(TAG, "codeBlock: language=[$language], code=${code.length} chars")
     }
-    MarkdownCodeBlock(
-        code = code,
-        language = language,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 4.dp),
-        blur = blur,
-        hazeState = hazeState,
-    )
+    // ===== 富内容路由（方案 §3.2）：html/htm → B 类③、mermaid → A 类③、其余照旧源码卡 =====
+    // 前置门 = 消息语境（开关+块标识）+ 协调器 + 块序号；任一缺位 = 历史行为零改动。M1 净/脏两支同走 ③（② 归 M2）。
+    val richContext = LocalRichContentContext.current
+    val coordinator = LocalRichContentCoordinator.current
+    val ordinal = LocalRichBlockOrdinals.current?.get(element)
+    val route = if (richContext != null && coordinator != null)
+        RichContentRoute.decide(language, richContext.mermaidEnabled, richContext.richHtmlEnabled)
+    else RichRoute.PlainCode
+    if (route is RichRoute.Rich && richContext != null && ordinal != null) {
+        RichContentBlockCard(
+            blockId = RichBlockId(richContext.messageId, richContext.partIndex, ordinal),
+            language = route.language, code = code,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+            blur = blur, hazeState = hazeState,
+        )
+    } else {
+        MarkdownCodeBlock(
+            code = code, language = language,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+            blur = blur, hazeState = hazeState,
+        )
+    }
 }
 
 @Composable

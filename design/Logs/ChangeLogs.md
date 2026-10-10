@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-10 · 富内容渲染 T3 · 代码块路由挂点（分流 + 快照卡容器 + 降级链）
+
+- **新增 `RichContentRoute`**（纯函数）：语言归一（html/htm→html、mermaid→mermaid）+ 双门判定（A 门 mermaidEnabled / B 门 richHtmlEnabled 互独立——≠ htmlEnabled 正文白名单，坑点 #15）；未知语言/门关 → PlainCode 照旧源码卡。9 例单测。
+- **新增 `RichContentLocals` + `RichContentBlockCard`**：三个 CompositionLocal 穿线（协调器〔宿主 T6〕/消息语境〔messageId+partIndex+双开关 per part〕/块序号〔pre→文档序 IdentityHashMap，MarkdownText per artifact 预算——重解析前缀不变 ⇒ 序号稳定 D7〕）——不捅穿 TextPart→MarkdownText 五层参数链（LocalListAnchor 先例）；快照卡 = Ready ⇒ 快照面（宽高比定高 D4 + 长按激活入口〔T6 接线〕）、**Pending/Rendering/Failed ⇒ 现状 MarkdownCodeBlock**（流式增长照常可见——settle 去抖 ⇒ 流式永不 Ready；失败定格 D18 = 源码正面 + 翻面复制一字不差）；组合即 request 幂等；**离屏不取消**（取消触发 = 删/重生成/切会话，归宿主 T6）。
+- **挂点 = `MarkdownCodeBlockElement` 分流**：任一缺位（语境/协调器/序号/门关/语言不认）= 历史行为零改动；ToolStep 不经路由（待裁 #7）。配套：`ContentBlock.partIndex`（groupMessageParts forEachIndexed 填充）、`MessageDisplayConfig.mermaidEnabled/richHtmlEnabled`（缺省关，T8 接线——ChatScreenData 未填 ⇒ 现网行为不变）。
+- 测试：chat 165 例全绿（+9 路由）；`lineGate` 过（MarkdownBlocks 297、MessageBubble 299 贴线压缩）；`:app:compileDebugKotlin` 过。方案 §6 / 分家台账 T3 ✅ / FILETREE 八行同步。
+
 ## 2026-10-10 · 富内容渲染 T1 · 活性检测器落地（M1 首件，路由判据源）
 
 - **新增 `RichContentActivityDetector`**（feature:chat richtext/richcontent/，jsoup 静态扫）：判据表全探针——`<script>`（含空 src·svg 内嵌）/ `on[a-z]+` 全词事件属性 / `javascript:`（href·src·action·formaction 剥空白大小写不敏感前缀；**实体编码变体靠 jsoup 属性归一天然覆盖**）/ 数据输入（input·textarea·select·option·form + button[type=submit] 字面口径）/ 媒体嵌套（video·audio·embed·object·iframe·canvas）/ **外链标记**（link rel~=stylesheet·`@import`·外链 `url()`——仅标记不路由，净档带回落提示）。
