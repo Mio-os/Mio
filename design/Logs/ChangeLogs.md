@@ -3,6 +3,15 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-10 · 富内容渲染 T9 · M2 开工：② 块级翻译器核心（纯数据树 + 纯函数翻译 + Compose 薄壳）
+
+- **`RichHtmlRenderer`**（台账 T9，方案 §3.5/D13）：jsoup DOM → [RichHtmlTree] 块级树，**纯函数 JVM 可测**——干净块将来走 ② 原生渲染零 WebView（路由接线 = T11）。
+- 三件拆分保可测性：`RichHtmlTree`（块级 sealed 模型 + **行内扁平** RichTextRun——`<b><i>x</i></b>` 累并为单 run bold+italic）/ 翻译器 / `RichHtmlContent`（Compose 薄壳：树 → Column/Text/AnnotatedString 机械映射，色走正文管线暗色修正）。
+- 三纪律与正文清洗器同宗：**剥壳保内容**（白名单外标签双路透明递归）/ **防御跳过**（script/style/img/媒体——判净后的第二道保险带）/ **空白 HTML 语义归一**（块间丢·行内折叠·段首尾裁·空块不产出，pre 逐字例外）。
+- 行内白名单沿用正文口径（b/strong/i/em/u/ins/s/del/strike/code/a/mark/font[color]/small/big/sub/sup/br，span 透明）；T9 刻意不做 mini CSS/details 折叠/链接点击（T10 的活，模型已留字段）。
+- 单测 18 例树形状断言（chat 207 全绿）；坑一条记档：jsoup `wholeText` Element=方法/TextNode=合成属性，同名字双形态。零接线零行为变化（纯新增，路由未动）。
+- 文档四件套同步（方案 §6 T9 记录 / 台账 T9 ✅ / FILETREE 三主文件 + 测试行 / 本条）。
+
 ## 2026-10-10 · 富内容渲染 T8b · M1 验收四项取证（快滑 P95 / 内存 / 崩溃恢复 / 混排）全免 root 闭环
 
 - **快滑帧数据（§5.20「快滑掉帧」）**：`RichContentScrollDebugActivity`（feature:chat **debug sourceSet**，不进 release）= 真组件装配「100 图 + 25 长文」确定性合成会话；驱动侧 adb 甩滑 + `dumpsys gfxinfo framestats` 3 轮 357 帧——**P50 7.5 / P90 10.7 / P95 12.5 / P99 17.2ms，janky（>16.67ms@60Hz）= 1.1%**，快滑干净。**实证坑 ×2**：LazyColumn 懒组合只渲可见卡 ⇒ 预热必须显式 request 全量；预热宽度须对齐卡内实测宽（同 revision ⇒ 滚入即缓存命中）。
