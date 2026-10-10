@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-10 · MVU T8 生成收尾写回 · ①启用判定 + ⑤⑥落库接线（M1 数据闭环全线接通）
+
+- **新增 `VariableEnablement`**（core:domain 变量包，纯函数）：MVU ①启用判定 = 条目标题含 `[mvu_update]`/`[mvu_plot]`（正则 `/i` 子串、**禁用条目照算**、只查标题不查正文），对拍 `is_extra_model_supported.ts:12`；口径差 = 宿主只查角色卡主世界书，本端扫助手绑定全部书（引用+私有，无主书概念）。
+- **新增 `ChatVariableUpdater`**（feature:chat IO 壳）：助手消息行落库后取书判启用（未启用零读零写早退）→ 正文 = Text 块 `'\n'` 拼接（ChatInputMapper 同口径）→ **D5 取底** `nearestWithData(本行 id)`（重生成兄弟分支 ⇒ 旧版本快照天然不进底，分叉零特殊处理）→ `VariableEngine.apply` → **给数据才 upsert**（一条没成不写 = D11 链不脏，ParseError 只留日志）；**永不抛**（连取消也吞——消息完整性 > 变量行）。
+- **接线 = `ChatTimelineWriter` 收尾漏斗**：persistReply/persistRegenerate 两口挂 `updateVariables` 钩子，位置在消息行落库**后**、reload **前**（D5 祖先链才走得动）；三路生成（发送/分支重生成/用户行重生成）共用此漏斗，**中断半截（persistPartial）同样过引擎**（生成多少看多少）；实现方 + 漏斗双层 runCatching 兜底防换实现踩破「收尾三步必须走完」契约。Host 内联装配（`::updateFor` 方法引用）。
+- 测试：`core:domain` 522 用例全绿（+10：VariableEnablementTest）；`feature:chat` 编译过；`lineGate` 硬门过（ChatGenerationHost 收线至 300 贴线——内联构造 + 复用行尾注释习语）。文档：方案 §3.1 T8 落地注记 + §6.1/§6.2/§6.4、分家台账 T8 ✅、FILETREE 五行同步。
+- **里程碑：M1 数据闭环全线接通**——②铺数（T6）→ ③读数（T7）→ ⑤⑥写回（T8）；余 T9 展示面 + T10–T13 收尾。
+
 ## 2026-10-10 · 待裁 #5 路由判据升级 · 交互二分法（视图态 vs 数据输入）
 
 - **问答结论**：HTML 原生交互分两种——**视图态**（details/summary 折叠、:hover：状态不出组件、无数据外流）→ ② 子集渲染器原生支持，JS 免费状态栏最爱的折叠恰是这一种；**数据输入**（input/textarea/select/form：值只有 JS/桥能消费，无 JS 的输入框 = 死胡同 UI）→ ③ WebView，原生模拟 = 自建桥框架，无意义。

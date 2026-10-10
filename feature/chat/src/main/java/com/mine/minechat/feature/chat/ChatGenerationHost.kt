@@ -118,13 +118,13 @@ internal class ChatGenerationHost(
     )
 
     private val headerWatcher = ChatHeaderWatcher(_uiState, selection, sessionRepo, assistantRepo, modelRepo)
-
     private val writer = ChatTimelineWriter(
         messageRepo = messageRepo,
         _live = _live,
         reload = { sid -> sessions.reload(sid) },
         // 落库成功 = 这次生成有了确定终局 → 完成通知（用户正看着该会话时通知器内部自行抑制）
         onPersisted = { sid, parts -> notifier.notifyDone(sid, parts) },
+        updateVariables = ChatVariableUpdater(variableRepo, worldBookRepo, assistantRepo)::updateFor, // MVU ⑤⑥生成收尾：消息行在库后 reload 前跑，失败被吞不碰收尾三步（语义见其 KDoc）
         // 流式增量落屏合并（#10）：一个窗口至多写一次 _live，下游整条链随之降到帧率（见 StreamFrameCoalescer）
         scheduleFlush = { block -> scope.launch { delay(STREAM_COALESCE_MS); block() } },
     )
