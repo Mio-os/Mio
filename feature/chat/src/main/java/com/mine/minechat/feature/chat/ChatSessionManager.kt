@@ -14,10 +14,11 @@ import com.mine.minechat.feature.chat.message.SavedScrollRegistry
 import com.mine.minechat.feature.chat.message.SavedScrollStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import java.util.UUID
 
 /**
  * 会话/消息列表状态管理（自 ChatViewModel 拆出的协作类，语义与原实现逐行一致）：
- * 切会话壳切换与缓存、时间线重载、会话确保、用户消息落库（含开场白播种衔接）、自增 id 生成。
+ * 切会话壳切换与缓存、时间线重载、会话确保、用户消息落库（含开场白播种衔接）、id 生成（纯 UUID v4）。
  * （顶部标题栏刷新已拆 [ChatHeaderWatcher]——本文件与宿主同贴 300 行硬门，且标题订阅需要
  * 「当前会话行」Flow，独立成类比塞在任一现成类里都小。）
  * 持有与宿主同一份 [_uiState]（**基底**：DB/缓存快照 + 草稿/附件/顶栏/sessionId）。
@@ -71,9 +72,8 @@ internal class ChatSessionManager(
      */
     private val cacheBySession = LruMap<String, SessionCache>(sessionCacheMax)
 
-    // 自增序号 + 时间戳生成进程内唯一 id（会话 s 前缀 / 消息 m 前缀）
-    private var messageSeq = 0
-    fun nextId(prefix: String = "m") = "${prefix}${System.currentTimeMillis()}_${++messageSeq}"
+    /** 新行 id = 纯 UUID v4（档 B 统一，2026-10-10：时间戳+前缀+序号制退役；排序语义本就走 createdAt / versionIndex，id 不再隐含时间序）。 */
+    fun nextId() = UUID.randomUUID().toString()
 
     /** 切换会话：立即切壳（sessionId + 用缓存占位），转场不等 DB 读；再异步读最新消息/版本覆盖。 */
     suspend fun switchSession(sid: String?) {
@@ -212,7 +212,7 @@ internal class ChatSessionManager(
             sessionRepo.getById(existingId)?.let { return it }
         }
         val session = ChatSession(
-            id = nextId("s"),
+            id = nextId(),
             title = "",
             assistantId = assistant.id,
             modelId = selection.currentModelId.value.ifBlank { assistant.modelId }.ifBlank { null },
@@ -255,7 +255,7 @@ internal class ChatSessionManager(
      * 而分页窗口的末条与整链末条虽通常同一条，回补后的链才是 DB 真相（也免掉「窗口恰好没跟上」的推理）。
      */
     suspend fun appendUser(sessionId: String, id: String, parts: List<ChatMessagePart>, history: List<ChatMessage>, assistant: Assistant) {
-        val greetingAnchorId = greetings.persistPending(sessionId, nextId("g"), assistant)
+        val greetingAnchorId = greetings.persistPending(sessionId, nextId(), assistant)
         messageRepo.appendUser(
             sessionId = sessionId,
             id = id,

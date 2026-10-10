@@ -10,6 +10,7 @@ import com.mine.minechat.core.model.SessionTimeline
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.domain.repository.AttachmentRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
+import java.util.UUID
 
 /**
  * 消息树仓库实现：把 message 表扁平行按「选中路径」重组成一条时间线（ChatGPT 式分叉树，见 [flattenTimeline]）。
@@ -222,7 +223,7 @@ class MessageRepositoryImpl(
         // 编辑 = 同轮追加新版本并**开新分支**（ChatGPT 式分叉树）：原版本行及其子树原封不动（切回可见），
         // 新版本不挂任何孩子、version_index = max+1 并置为选中（下游自新版本重新生长）
         val groupId = existing.swipeGroupId ?: existing.id
-        val newId = "${messageId}_edit_${System.currentTimeMillis()}"
+        val newId = UUID.randomUUID().toString()
         val entity = MessageEntity(
             id = newId,
             sessionId = existing.sessionId,

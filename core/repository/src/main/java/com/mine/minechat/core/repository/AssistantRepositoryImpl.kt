@@ -9,6 +9,7 @@ import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.AttachmentRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.util.UUID
 
 /**
  * 助手仓库实现。
@@ -67,7 +68,7 @@ class AssistantRepositoryImpl(
         // 用 getById 取完整源（含引用 id），副本沿用同一批全局引用；私有项归源助手，不随副本深拷贝。
         val source = getById(id) ?: return null
         val copy = source.copy(
-            id = "a${System.currentTimeMillis()}",
+            id = UUID.randomUUID().toString(),
             name = "${source.name}（副本）",
         )
         upsert(copy)

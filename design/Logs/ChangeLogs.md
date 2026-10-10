@@ -3,6 +3,15 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-10 · 身份 id 统一档 B · 时间戳发生器全量换纯 UUID v4（全局台账 #1 结案）
+
+- **做了什么**（用户拍板「可以，改吧，纯 V4」）：7 类新行发生器全换 `UUID.randomUUID().toString()`，前缀+时间戳+序号制退役——提供商（ProviderViewModel）/ 助手新建×2·导卡·详情新建（AssistantViewModel·AssistantDetailViewModel）/ 助手复制（AssistantRepositoryImpl）/ 知识库（KnowledgeBaseViewModel）/ 会话·消息·问候语·压缩摘要（`ChatSessionManager.nextId`：prefix 参数与 messageSeq 序号器铲除，`nextId("s")`/`nextId("g")` 调用点归一 `nextId()`，默认参调用方零改动）/ 消息编辑分裂 `${id}_edit_${millis}`（MessageRepositoryImpl）/ MCP 新建（McpServersScreen）/ 知识文档·切块（KnowledgeIndexRepositoryImpl：SEQ AtomicLong 铲除）。纯 UUID 无前缀 = 与既有 12 类 UUID 实体同方言，全项目 id 制度归一（档 A 模型手术 + 本轮 ⇒ 时间戳派清零）。
+- **为什么**：时间戳 id 同毫秒可撞（`p/a/kb/mcp` 四处裸 millis 无序号 = 撞号即 upsert 静默互覆的最坏形态）+ 可从 id 反推创建时间 + 无身份语义；混制度持续付认知税。
+- **零风险依据（动手前审计）**：全项目零「按 id 排序」代码（消息树版本组走 versionIndex、列表走 created_at——TimelineOracle 钉死）；唯一 id 形态解析 = ChatGreetingSeeder 内存态虚拟开场白 `vg` 前缀（不落库、不在 7 类发生器面，`isVirtual` 判据原样有效且与 UUID 落库 id 天然无碰撞）；`_edit_` 派生 id 零消费者。
+- **兼容口径**：**非破坏性**——只换新行发生器，存量 id 原样保留零迁移零回填（id 本即 opaque 引用，新旧混存无语义影响）；零 schema 变更、零数据触碰。
+- 验证：`:app:compileDebugKotlin` + `lineGate` 硬门全绿（软上限 13 条警告均为本次未触碰的既有文件，非新增）。
+- 文档同步（同任务）：全局台账 #1 移「已消化」/ FILETREE KnowledgeBaseViewModel 行（「kb」+时间戳 → 纯 UUID v4）/ 本条。
+
 ## 2026-10-10 · 富内容渲染 · 真机回归债全清轮（T12 桥真机跑通 + 架构修订 + 12/12 全绿）
 
 - **真机债三笔全清**（PMS 中毒被用户重启治愈后当日闭账）：T11 整队回归（旧套件按新语义更新）/ T12 桥 E2E（真机跑通三连绿 + 整队绿，全链 0.97s：JS 写 → 真 VariableEngine 落库 → 回执 → 读回 60）/ T13 trim（新增 `RichContentTrimReleaseTest`：RUNNING_CRITICAL **真销毁** + 异内容重建 Ready = D5 零语义损失 + 附带实证 15 档不清快照仓）。终态 = **12/12（1m32s）+ JVM 259 + lineGate**。

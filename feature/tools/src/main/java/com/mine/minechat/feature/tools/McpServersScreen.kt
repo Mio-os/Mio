@@ -33,6 +33,7 @@ import com.mine.minechat.feature.tools.R
 import com.mine.minechat.feature.tools.component.McpServerEditorDialog
 import com.mine.minechat.feature.tools.component.McpStatusIcon
 import org.koin.androidx.compose.koinViewModel
+import java.util.UUID
 
 /**
  * MCP 服务器管理：公共 EntityCard 一级列表（2026-10-07 对齐提供商/助手/预设形态收编，
@@ -67,7 +68,7 @@ fun McpServersScreen(
 
     if (showCreate) {
         McpServerEditorDialog(
-            initial = McpServer(id = "mcp${System.currentTimeMillis()}", name = ""),
+            initial = McpServer(id = UUID.randomUUID().toString(), name = ""),
             isCreate = true,
             onSave = { viewModel.upsert(it); showCreate = false },
             onDelete = null,

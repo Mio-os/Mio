@@ -47,7 +47,7 @@ class AssistantViewModel(
 
     /** 新建助手：仅名称（+ 默认模型）落库，其余角色卡字段留空；onCreated 回传新 id 供跳转详情。 */
     fun onCreate(name: String, onCreated: (String) -> Unit = {}) = viewModelScope.launch {
-        val newId = "a${System.currentTimeMillis()}"
+        val newId = UUID.randomUUID().toString()
         assistantRepo.upsert(
             Assistant(
                 id = newId,
@@ -68,7 +68,7 @@ class AssistantViewModel(
      * （卡内 id 仅书内唯一 / 是 ST 本地 uuid，避免跨卡撞主键）。onCreated 回传新 id 供跳转详情。
      */
     fun onCreateFromCard(card: ParsedCharacterCard, onCreated: (String) -> Unit = {}) = viewModelScope.launch {
-        val newId = "a${System.currentTimeMillis()}"
+        val newId = UUID.randomUUID().toString()
         val fields = card.fields
         assistantRepo.upsert(
             Assistant(

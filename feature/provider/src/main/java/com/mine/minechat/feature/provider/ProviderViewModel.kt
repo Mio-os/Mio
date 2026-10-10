@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 /** 提供商列表 VM：数据来自 ProviderRepository（Room），新建弹窗表单本地持有。 */
 class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewModel() {
@@ -110,7 +111,7 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
         viewModelScope.launch {
             providerRepo.upsert(
                 Provider(
-                    id = "p${System.currentTimeMillis()}",
+                    id = UUID.randomUUID().toString(),
                     name = name,
                     type = type,
                     // 新建即赋三种格式默认地址/路径各一份，避免任意格式留空

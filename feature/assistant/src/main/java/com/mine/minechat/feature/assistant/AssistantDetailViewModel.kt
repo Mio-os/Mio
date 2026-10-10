@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 /**
  * 助手详情中枢：只负责「确保助手 id 存在」并把实时 assistant 镜像到头部。
@@ -40,7 +41,7 @@ class AssistantDetailViewModel(
         if (_id.value != null) return
         viewModelScope.launch {
             val id = assistantId ?: run {
-                val newId = "a${System.currentTimeMillis()}"
+                val newId = UUID.randomUUID().toString()
                 assistantRepo.upsert(
                     Assistant(
                         id = newId,

@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 /** 新建/删除弹窗的瞬时状态（不进列表流）。 */
 private data class DialogState(
@@ -67,15 +68,14 @@ class KnowledgeBaseViewModel(
         dialog.value = DialogState()
     }
 
-    /** 确认创建：id 用时间戳（对齐提供商先例），配置字段全走默认值（topK=5 / 阈值0.5 / 维度空）。 */
+    /** 确认创建：id = 纯 UUID v4（档 B 统一，2026-10-10），配置字段全走默认值（topK=5 / 阈值0.5 / 维度空）。 */
     fun onCreateConfirm() {
         val name = dialog.value.createName.trim()
         if (name.isEmpty()) return
         dialog.value = DialogState()
         viewModelScope.launch {
-            val now = System.currentTimeMillis()
             knowledgeBaseRepo.upsert(
-                KnowledgeBase(id = "kb$now", name = name, createdAt = now)
+                KnowledgeBase(id = UUID.randomUUID().toString(), name = name, createdAt = System.currentTimeMillis())
             )
         }
     }

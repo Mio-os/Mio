@@ -28,7 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
-import java.util.concurrent.atomic.AtomicLong
+import java.util.UUID
 
 /**
  * 知识库索引实现（方案 v3.1 §7 两条管线）：
@@ -69,7 +69,7 @@ class KnowledgeIndexRepositoryImpl(
 
     override suspend fun importFile(kbId: String, fileName: String, mime: String, bytes: ByteArray) {
         val now = System.currentTimeMillis()
-        val docId = "rd${now}_${SEQ.incrementAndGet()}"
+        val docId = UUID.randomUUID().toString()
         docDao.upsert(
             KnowledgeDocumentEntity(id = docId, kbId = kbId, name = fileName, mime = mime, createdAt = now)
         )
@@ -80,7 +80,7 @@ class KnowledgeIndexRepositoryImpl(
         chunkDao.insertAll(
             chunks.mapIndexed { i, t ->
                 KnowledgeChunkEntity(
-                    id = "rc${now}_${SEQ.incrementAndGet()}", docId = docId, kbId = kbId, text = t, createdAt = now + i,
+                    id = UUID.randomUUID().toString(), docId = docId, kbId = kbId, text = t, createdAt = now + i,
                 )
             }
         )
@@ -282,8 +282,5 @@ class KnowledgeIndexRepositoryImpl(
 
         /** `IN (…)` 单次变量上限（SQLite 编译期默认 999，取 900 留余量）；正文按此分块取。 */
         private const val MAX_SQL_VARS = 900
-
-        /** id 序号发生器（同毫秒多文档/多块不撞 id）。 */
-        private val SEQ = AtomicLong(0)
     }
 }
