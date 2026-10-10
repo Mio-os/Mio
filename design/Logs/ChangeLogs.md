@@ -3,6 +3,16 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-10 · 富内容渲染 T11 · 路由升级：判净 → ② 零 WebView（M2 收官）
+
+- **RichHtmlNativeEngine**（② 原生分派引擎）：html 判净（RichContentActivityDetector）→ ② RichHtmlRenderer 翻译块级树出 **Native 档产物（零 WebView）**；脏 → 委托 ③ 缓存链原样。判净/翻译都在 Dispatchers.Default——协调器 worker 挂 Main.immediate 不吃 jsoup CPU 面。净档**绕过快照仓**（树可秒级重译零盘访问；同时杜绝 M1 时代旧 PNG 反向劫持净档——T7 缓存幽灵教训的结构性根治）。
+- **产物三分**：RichSnapshotPayload 加 Kind.Native（块级树 + aspectRatio 1f 占位——② 卡内在量高不预留）；CachedRichRenderEngine 加 Native 防御分支（不落仓）。
+- **卡面**：RichContentBlockCard 按产物档分支——Native 档 = NativeFace（块级树直接组合 RichHtmlContent、**零激活入口**：激活层 = ③ 活实例专属，净卡内容已全量 + 视图态在卡内）；Svg/Raster 照旧 SnapshotFace。宿主 requestActivation 拒 Native 档（防御位）+ 暴露 isWebViewCreated() 真机验收观察口。
+- **M2 验收线达成**：真机 androidTest RichContentNativeRouteTest——净块断言 Native 产物 + isWebViewCreated() 全程 false（**干净块进程内 WebView 实例数 = 0**）；脏档对照例断言 Raster + 实例已建（③ 语义回归钉死）。JVM 面 RichHtmlNativeEngineTest 4 例（净走②零回落/脏委托③/脏判据逐个回落/外链标记不改净路由）。chat 单测 230 全绿。
+- **未了**：单类验收过后真机装机通道被 USB 断连半提交毒化（该测试包名 install 全报 -99、uninstall DELETE_FAILED_INTERNAL_ERROR；正式包 com.mine.minechat 与数据未受任何影响）⇒ 旧 androidTest 套件回归未跑（路径分析代证：mermaid 同链/直载 E2E 不经分派/crash 脏路径 + 判净毫秒偏移），下次真机可用补跑。
+- 正文组件挂点设计稿四条定形（§3.2：sanitizer 出口分发/引擎 100% 复用/MVU 依赖闸/降级守恒），实施排 M3。
+- 四件文档同步（方案 §3.1 落地注 + §3.2 设计稿 + §6 T11 / 台账 T11 ✅ M2 收官 / FILETREE 五行 + 测试行 / 本条）。
+
 ## 2026-10-10 · 富内容渲染 T10 · ② mini CSS 子集 + 视图态交互 + 子集悬崖（M2）
 
 - **`RichCssStyle` + `MiniCss`**（纯函数 JVM，方案 §3.5 表全项 / D13）：style 属性声明串与 `<style>` 块双入口解析——盒子（背景纯色/线性渐变/border-radius/四边 padding/width% 进度条族）、布局（display:flex + flex-direction + gap）、文本（color/font-size em/粗斜/装饰线/align）；!important/注释剥离；@media 嵌套深度计数整段跳过；后代/复合选择器整条丢弃；resolve = 规则匹配 + 属性覆盖（属性 > 规则表）。颜色 raw 串承载（模型零 Compose，渲染端才解析+暗色修正）。

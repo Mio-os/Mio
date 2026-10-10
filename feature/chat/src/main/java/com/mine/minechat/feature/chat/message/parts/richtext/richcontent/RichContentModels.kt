@@ -32,16 +32,26 @@ internal data class RichRenderSpec(
     val revision: String = "$sourceHash|$widthPx|$themeStamp"
 }
 
-/** 快照产物（D12 两分）：A 类 = [svg] 矢量原文；B 类 = [raster] 位图句柄（引擎层类型，协调器不解释）。 */
+/**
+ * 渲染产物（D12 两分 + M2 ② 原生档）：A 类 = [svg] 矢量原文；B 类脏档 = [raster] 位图句柄
+ * （引擎层类型，协调器不解释）；**B 类净档 = [nativeBlocks] 块级树**（T11 起活性检测干净 ⇒
+ * ② 原生渲染零 WebView——进程内 WebView 实例数 = 0 即 M2 验收线）。净档不落快照仓
+ * （树在内存可秒级重译，缓存层只认 svg/raster）。
+ */
 internal data class RichSnapshotPayload(
     val kind: Kind,
-    /** 宽高比（宽/高）——快照卡定高唯一依据（消除异步高度量测，D4）。 */
+    /**
+     * 宽高比（宽/高）——③ 快照卡定高唯一依据（消除异步高度量测，D4）。
+     * **Native 档无意义**（② 原生布局内在量高，卡不预留）——固定 1f 占位。
+     */
     val aspectRatio: Float,
     val svg: String? = null,
     val raster: Any? = null,
+    /** ② 原生档：块级树（[RichHtmlRenderer] 翻译产物；渲染端 [RichHtmlContent] 直消费）。 */
+    val nativeBlocks: List<RichHtmlBlock>? = null,
     val meta: Map<String, String> = emptyMap(),
 ) {
-    enum class Kind { Svg, Raster }
+    enum class Kind { Svg, Raster, Native }
 }
 
 /** 激活请求（双入口汇聚）：spec（语言/来源）+ Ready 快照产物——宿主凭此组装激活层会话。 */

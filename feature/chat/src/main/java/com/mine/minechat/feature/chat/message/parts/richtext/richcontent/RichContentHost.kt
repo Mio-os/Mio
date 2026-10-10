@@ -29,6 +29,8 @@ import java.io.File
 /**
  * 富内容**进程宿主**（方案 §3.4，D4/D5/D11/D17；Koin single，ChatGenerationHost 同款）：
  * 持有全局**唯一** WebView 实例（惰性首任务建 = 预热天然发生）+ 协调器 + 快照仓 + 激活态。
+ * M2（T11）起 html 判净走 ② 原生（[RichHtmlNativeEngine]，**零 WebView**——净块永不触发本类
+ * 惰性建实例；WebView 只服务 A 类与 B 类脏档）。
  *
  * - **A/B 两用配置**：A 壳走 WebViewAssetLoader（appassets 域）；激活层 A 类 = 快照 SVG 直载
  *   `loadDataWithBaseURL`（壳产物已 strict 消毒，活渲染零重渲延迟——mermaid 产物无交互语义，
@@ -63,12 +65,25 @@ internal class RichContentHost(
     )
     private val store = RichContentSnapshotStore(File(appContext.cacheDir, CACHE_DIR), rendererVersion)
 
-    /** A/B 按语言分派（协调器只见一个引擎面；缓存装饰在引擎外侧照常先查）。 */
-    private val dispatchEngine = object : RichRenderEngine {
+    private val webViewEngine = object : RichRenderEngine {
+        /** ③ 面（A 壳 + B 直载）按语言分派；缓存装饰在引擎外侧照常先查。 */
         override suspend fun render(spec: RichRenderSpec) =
             if (spec.language == "mermaid") mermaidEngine.render(spec) else htmlEngine.render(spec)
     }
-    val coordinator = RichContentCoordinator(scope, CachedRichRenderEngine(store, dispatchEngine))
+
+    /** ③ 面 + 快照缓存装饰（命中零 WebView——净档从不进来，T11）。 */
+    private val cachedEngine = CachedRichRenderEngine(store, webViewEngine)
+
+    /**
+     * ③ 引擎面之上的 ② 原生分派（T11）：html 判净 → 块级树（**零 WebView**，M2 验收线）；
+     * 脏 → 缓存装饰 ③ 链。mermaid 不经分派（A 类永远 ③）。
+     */
+    private val nativeEngine = RichHtmlNativeEngine(cachedEngine)
+    private val dispatchEngine = object : RichRenderEngine {
+        override suspend fun render(spec: RichRenderSpec) =
+            if (spec.language == "mermaid") cachedEngine.render(spec) else nativeEngine.render(spec)
+    }
+    val coordinator = RichContentCoordinator(scope, dispatchEngine)
 
     private val _activation = MutableStateFlow<RichActivation?>(null)
     val activation: StateFlow<RichActivation?> = _activation
@@ -94,6 +109,11 @@ internal class RichContentHost(
                 mermaidEngine.invalidate() // 同上：直载顶壳（B 激活与后台渲染争用同一实例）
                 _activation.value = RichActivation(title = request.spec.language, svg = null, html = request.spec.source)
             }
+            payload.nativeBlocks != null -> {
+                // ② 净档无激活面（T11）：卡面已是全量原生渲染（视图态交互在卡内），
+                // ② 的零 WebView 验收线不允许净档反向开活实例——防御位（正常卡片不露出入口）
+                MineLog.w(TAG, "② 净档（Native）无激活面：拒")
+            }
             else -> MineLog.w(TAG, "激活请求无可用产物（${request.spec.language}）：拒")
         }
     }
@@ -101,6 +121,9 @@ internal class RichContentHost(
     fun dismiss() {
         _activation.value = null
     }
+
+    /** 测试观察口：WebView 实例是否已建（M2 验收线 = 净档渲染全程 false——androidTest 断言用）。 */
+    internal fun isWebViewCreated(): Boolean = webView != null
 
     /** 激活层 AndroidView 工厂（主线程）：脱离旧父 → 取当前实例 → 载入激活内容（A=SVG 直载 / B=原文直载）。 */
     fun acquireActivationWebView(activation: RichActivation): WebView {

@@ -75,12 +75,21 @@ internal fun RichContentBlockCard(
         val state by coordinator.stateFor(blockId).collectAsState()
         LaunchedEffect(spec) { coordinator.request(spec) }
         if (state is RichBlockState.Ready) {
-            SnapshotFace(
-                payload = (state as RichBlockState.Ready).payload,
-                language = language,
-                spec = spec,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            val payload = (state as RichBlockState.Ready).payload
+            if (payload.kind == RichSnapshotPayload.Kind.Native) {
+                NativeFace(
+                    blocks = payload.nativeBlocks.orEmpty(),
+                    language = language,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                SnapshotFace(
+                    payload = payload,
+                    language = language,
+                    spec = spec,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         } else {
             MarkdownCodeBlock(
                 code = code,
@@ -138,6 +147,32 @@ private fun SnapshotFace(
                 )
             }
         }
+    }
+}
+
+/**
+ * ② 原生面（T11，净档）：块级树 → [RichHtmlContent] 直接组合——**内在量高**（无 aspectRatio
+ * 预留）、卡内自带视图态交互（details 折叠）。**零激活入口**（无展开钮/长按）：激活层 = ③ 的
+ * 活 WebView 专属，净档走 ② 的零实例验收线；内容已全量在卡，激活无增量信息。
+ */
+@Composable
+private fun NativeFace(
+    blocks: List<RichHtmlBlock>,
+    language: String,
+    modifier: Modifier = Modifier,
+) {
+    val contour = MaterialTheme.shapes.large
+    Box(
+        modifier = modifier
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, contour)
+            .clip(contour)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(8.dp),
+    ) {
+        RichHtmlContent(
+            blocks = blocks,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
