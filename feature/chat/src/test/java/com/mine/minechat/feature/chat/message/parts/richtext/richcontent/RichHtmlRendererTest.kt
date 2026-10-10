@@ -191,4 +191,100 @@ class RichHtmlRendererTest {
         assertEquals("裸文字", text.runs.single().text)
         assertNull(text.runs.single().style.link)
     }
+
+    // ===== T10：CSS 子集与视图态 =====
+
+    @Test
+    fun `style 属性落块样式`() {
+        val blocks = translate("""<div style="background:#eee;border-radius:8px;padding:12px"><p>好感度 <b>50</b></p></div>""")
+        val container = blocks.single() as RichHtmlBlock.Container
+        val css = container.css!!.normal
+        assertEquals(RichCssBackground.Solid("#eee"), css.background)
+        assertEquals(8f, css.borderRadiusPx)
+        assertEquals(12f, css.paddingPx?.top)
+    }
+
+    @Test
+    fun `style 块规则命中与元素移除`() {
+        val blocks = translate(
+            "<style>.card{background:#fdd;color:crimson}</style>" +
+                "<div class=\"card\">卡内文字</div>",
+        )
+        // style 元素不当内容（树里只剩 div）；class 规则命中
+        val container = blocks.single() as RichHtmlBlock.Container
+        val css = container.css!!.normal
+        assertEquals(RichCssBackground.Solid("#fdd"), css.background)
+        assertEquals("crimson", css.color)
+        assertEquals("卡内文字", (container.children.single() as RichHtmlBlock.TextBlock).runs.single().text)
+    }
+
+    @Test
+    fun `style 属性覆盖规则表同字段`() {
+        val blocks = translate(
+            "<style>.c{color:blue}</style><p class=\"c\" style=\"color:red\">字</p>",
+        )
+        val p = blocks.single() as RichHtmlBlock.Paragraph
+        assertEquals("red", p.css!!.normal.color)
+    }
+
+    @Test
+    fun `hover 规则进按压态`() {
+        val blocks = translate(
+            "<style>.btn{background:#999}.btn:hover{background:#333}</style>" +
+                "<div class=\"btn\">按钮</div>",
+        )
+        val container = blocks.single() as RichHtmlBlock.Container
+        val pressed = container.css!!.pressed!!
+        val pressedBg = pressed.background as RichCssBackground.Solid
+        val normalBg = container.css!!.normal.background as RichCssBackground.Solid
+        assertEquals("#333", pressedBg.color)
+        assertEquals("#999", normalBg.color)
+    }
+
+    @Test
+    fun `details summary 翻译与 open 初值`() {
+        val blocks = translate("<details><summary>标题</summary><p>体内</p></details>")
+        val details = blocks.single() as RichHtmlBlock.Details
+        assertEquals("标题", details.summary.single().text)
+        assertEquals(1, details.children.size)
+        assertTrue(!details.open)
+
+        val openDetails = translate("<details open><summary>开</summary><p>体</p></details>")
+            .single() as RichHtmlBlock.Details
+        assertTrue(openDetails.open)
+
+        // 无 summary：折叠头空、体照常
+        val noSummary = translate("<details><p>只有体</p></details>").single() as RichHtmlBlock.Details
+        assertTrue(noSummary.summary.isEmpty())
+        assertEquals(1, noSummary.children.size)
+    }
+
+    @Test
+    fun `行内 style 属性通道`() {
+        val runs = runsOf("""<p><span style="color:#f00;font-size:1.5em;font-weight:bold">字</span>尾</p>""")
+        val styled = runs[0]
+        assertEquals("#f00", styled.style.color)
+        assertEquals(1.5f, styled.style.fontSizeEm)
+        assertTrue(styled.style.bold)
+        assertEquals("尾", runs[1].text)
+
+        val bgRuns = runsOf("""<p><span style="background-color:yellow">底</span></p>""")
+        assertEquals("yellow", bgRuns.single().style.background)
+    }
+
+    @Test
+    fun `行内渐变悬崖不进`() {
+        val runs = runsOf("""<p><span style="background:linear-gradient(to right,#f00,#0f0)">字</span></p>""")
+        assertNull(runs.single().style.background) // 行内渐变无落点 = 丢弃保字
+        assertEquals("字", runs.single().text)
+    }
+
+    @Test
+    fun `子集悬崖降级 丢样式保内容`() {
+        // 全子集外样式：块照翻、css 无视觉效果、文字一个不少（D13：背景色没了字还在）
+        val blocks = translate("""<div style="position:fixed;display:grid;margin:8px"><p>正文保住</p></div>""")
+        val container = blocks.single() as RichHtmlBlock.Container
+        assertTrue(container.css == null || !container.css.normal.hasVisuals())
+        assertEquals("正文保住", (container.children.single() as RichHtmlBlock.Paragraph).runs.single().text)
+    }
 }

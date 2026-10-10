@@ -23,20 +23,37 @@ package com.mine.minechat.feature.chat.message.parts.richtext.richcontent
  */
 internal sealed interface RichHtmlBlock {
 
-    /** 透明容器（结构无语义，T10 的 CSS 盒子挂点）。 */
-    data class Container(val children: List<RichHtmlBlock>) : RichHtmlBlock
+    /** 透明容器（结构无语义，T10 起可带 CSS 盒子/文本样式与按压态）。 */
+    data class Container(
+        val children: List<RichHtmlBlock>,
+        val css: RichCssBlockStyle? = null,
+    ) : RichHtmlBlock
 
     /** 段落（p/dt/dd/figcaption/caption/流离 li）。 */
-    data class Paragraph(val runs: List<RichTextRun>) : RichHtmlBlock
+    data class Paragraph(
+        val runs: List<RichTextRun>,
+        val css: RichCssBlockStyle? = null,
+    ) : RichHtmlBlock
 
     /** body 直下裸文本（非块标签包裹的行内文本）。 */
-    data class TextBlock(val runs: List<RichTextRun>) : RichHtmlBlock
+    data class TextBlock(
+        val runs: List<RichTextRun>,
+        val css: RichCssBlockStyle? = null,
+    ) : RichHtmlBlock
 
     /** 标题 h1–h6（[level] 钉 1..6）。 */
-    data class Heading(val level: Int, val runs: List<RichTextRun>) : RichHtmlBlock
+    data class Heading(
+        val level: Int,
+        val runs: List<RichTextRun>,
+        val css: RichCssBlockStyle? = null,
+    ) : RichHtmlBlock
 
     /** 列表（[ordered] = ol）。T9 简化：li 内容行内化（嵌套列表/块结构降级为文本，保内容不保结构）。 */
-    data class ListBlock(val ordered: Boolean, val items: List<List<RichTextRun>>) : RichHtmlBlock
+    data class ListBlock(
+        val ordered: Boolean,
+        val items: List<List<RichTextRun>>,
+        val css: RichCssBlockStyle? = null,
+    ) : RichHtmlBlock
 
     /** 水平分割线 hr。 */
     data object Divider : RichHtmlBlock
@@ -45,7 +62,21 @@ internal sealed interface RichHtmlBlock {
     data class Preformatted(val text: String, val code: Boolean) : RichHtmlBlock
 
     /** 引用块 blockquote（视觉 = 起始竖线 + 内缩，内部仍是完整块树）。 */
-    data class Quote(val children: List<RichHtmlBlock>) : RichHtmlBlock
+    data class Quote(
+        val children: List<RichHtmlBlock>,
+        val css: RichCssBlockStyle? = null,
+    ) : RichHtmlBlock
+
+    /**
+     * 视图态折叠块 details（T10，D14）：[summary] 标题行行内内容（无 summary = 空串）、
+     * [children] 折叠体块树、[open] = 源码 `open` 属性（真展开态由组合层 remember 维护）。
+     */
+    data class Details(
+        val summary: List<RichTextRun>,
+        val children: List<RichHtmlBlock>,
+        val open: Boolean,
+        val css: RichCssBlockStyle? = null,
+    ) : RichHtmlBlock
 
     /** 表格 table：行 × 单元格（单元格内容 = 行内 runs；无边框/宽度——CSS 面 = T10）。 */
     data class Table(val rows: List<Row>) : RichHtmlBlock {
@@ -60,7 +91,10 @@ internal data class RichTextRun(
     val style: RichHtmlStyle = RichHtmlStyle(),
 )
 
-/** 行内样式子集（标签固有样式；style 属性的 CSS 子集 = T10 另挂）。 */
+/**
+ * 行内样式子集：标签固有样式（T9）+ **style 属性文本子集**（T10：color/background-color/
+ * font-size/font-weight/font-style/text-decoration，经 [MiniCss] 解析后并入——span 透明通道开闸）。
+ */
 internal data class RichHtmlStyle(
     val bold: Boolean = false,
     val italic: Boolean = false,
@@ -69,8 +103,12 @@ internal data class RichHtmlStyle(
     val code: Boolean = false,
     /** mark 高亮（渲染 = secondaryContainer 底）。 */
     val mark: Boolean = false,
-    /** font[color] 原始串（#hex 或 CSS 名色；**渲染端**才解析 + 暗色修正——保持模型零 Compose 依赖）。 */
+    /** font[color] 或 style 属性 color 原始串（渲染端才解析 + 暗色修正——模型零 Compose 依赖）。 */
     val color: String? = null,
+    /** style 属性 background-color 原始串（渲染端才解析；行内渐变 = 悬崖丢弃）。 */
+    val background: String? = null,
+    /** style 属性 font-size（em 倍率，乘法语义）。 */
+    val fontSizeEm: Float? = null,
     /** a[href] 原样（点击策略后置 T10/T11；模型只记不动作）。 */
     val link: String? = null,
     val size: RichHtmlSize = RichHtmlSize.Normal,

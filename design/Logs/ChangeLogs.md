@@ -3,6 +3,15 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-10 · 富内容渲染 T10 · ② mini CSS 子集 + 视图态交互 + 子集悬崖（M2）
+
+- **`RichCssStyle` + `MiniCss`**（纯函数 JVM，方案 §3.5 表全项 / D13）：style 属性声明串与 `<style>` 块双入口解析——盒子（背景纯色/线性渐变/border-radius/四边 padding/width% 进度条族）、布局（display:flex + flex-direction + gap）、文本（color/font-size em/粗斜/装饰线/align）；!important/注释剥离；@media 嵌套深度计数整段跳过；后代/复合选择器整条丢弃；resolve = 规则匹配 + 属性覆盖（属性 > 规则表）。颜色 raw 串承载（模型零 Compose，渲染端才解析+暗色修正）。
+- **翻译器增量**（`RichHtmlRenderer`）：`<style>` 块先于遍历收割进规则表（style 元素不当内容）；元素生效样式挂块 `css` 字段（含 `:hover` → 按压态）；**details/summary 折叠块**（D14 视图态）；**行内 style 属性通道开闸**（span 透明壳：color/background-color/font-size/粗斜装饰并入行内样式，行内渐变悬崖不进）。
+- **Compose 落地**（`RichCssView` + `RichHtmlContent` 重写）：Modifier.richCssBox（背景刷/圆角/内距/width 分数）+ TextStyle.withRichCss（色经 readableTextColor 暗色修正）；文本属性经 **ProvideTextStyle 向后代继承**——Compose em 相对当前字号乘法 = CSS em 同义，容器嵌套放大天然成立；flex Row/Column + spacedBy(gap)；`:hover` → 按压态背景互换（D14：移动端无悬停）；details 折叠 = Chevron_Right 旋转（对齐正文 MarkdownDetails 先例）。行内文本机械拆 `RichHtmlInlineText`（硬门 300 拆件）。
+- **悬崖纪律**（D13 钉死成测试）：子集外属性/坏值/行内渐变/后代选择器/@media 静默丢弃保内容；「子集悬崖降级」例 = 全子集外样式块照翻、css 无视觉效果、文字一个不少——背景色没了字还在。
+- 单测 MiniCss 11 + 翻译器 26（chat 226 全绿）；坑：`text-decoration: underline line-through` 双值 when 单分支只吃一旗。零接线零行为变化（路由 = T11）。
+- 四件文档同步（方案 §6 T10 / 台账 T10 ✅ / FILETREE 七行重构 + 双测试行 / 本条）。
+
 ## 2026-10-10 · 富内容渲染 T9 · M2 开工：② 块级翻译器核心（纯数据树 + 纯函数翻译 + Compose 薄壳）
 
 - **`RichHtmlRenderer`**（台账 T9，方案 §3.5/D13）：jsoup DOM → [RichHtmlTree] 块级树，**纯函数 JVM 可测**——干净块将来走 ② 原生渲染零 WebView（路由接线 = T11）。

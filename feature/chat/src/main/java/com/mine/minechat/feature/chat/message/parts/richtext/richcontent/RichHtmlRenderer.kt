@@ -42,47 +42,62 @@ internal object RichHtmlRenderer {
     private val LIST_TAGS = setOf("ul", "ol")
 
     /** 翻译整段 HTML 源（文档或片段）→ 块级树（body 直下块列表）。 */
-    fun translate(source: String): List<RichHtmlBlock> =
-        blockChildren(Jsoup.parse(source).body())
+    fun translate(source: String): List<RichHtmlBlock> {
+        val document = Jsoup.parse(source)
+        // `<style>` 块先于遍历收割（jsoup 中 style 内容是 DataNode，element.data() 拿原文）；
+        // 树里的 style 元素仍被 DROPPED_TAGS 跳过——CSS 不当内容
+        val rules = document.select("style").flatMap { MiniCss.parseStylesheet(it.data()) }
+        return blockChildren(document.body(), rules)
+    }
 
     // ── 块级面 ──────────────────────────────────────────────────────────────
 
     /** 父节点子节点逐个翻块并展平。 */
-    private fun blockChildren(parent: Node): List<RichHtmlBlock> =
-        parent.childNodes().flatMap { blockOf(it) }
+    private fun blockChildren(parent: Node, rules: List<MiniCssRule> = emptyList()): List<RichHtmlBlock> =
+        parent.childNodes().flatMap { blockOf(it, rules) }
 
-    private fun blockOf(node: Node): List<RichHtmlBlock> = when (node) {
+    private fun blockOf(node: Node, rules: List<MiniCssRule>): List<RichHtmlBlock> = when (node) {
         is TextNode -> {
             val runs = trimRuns(inlineOf(node, RichHtmlStyle()))
             if (runs.isEmpty()) emptyList() else listOf(RichHtmlBlock.TextBlock(runs))
         }
-        is Element -> blockOfElement(node)
+        is Element -> blockOfElement(node, rules)
         else -> emptyList() // 注释/文档类型声明等
     }
 
-    private fun blockOfElement(el: Element): List<RichHtmlBlock> {
+    private fun blockOfElement(el: Element, rules: List<MiniCssRule>): List<RichHtmlBlock> {
         val tag = el.tagName().lowercase()
         val heading = headingLevel(tag)
+        val css = elementCss(el, tag, rules)
         return when {
             tag in DROPPED_TAGS -> emptyList()
             heading != null -> {
                 val runs = trimRuns(runsOf(el, RichHtmlStyle()))
-                if (runs.isEmpty()) emptyList() else listOf(RichHtmlBlock.Heading(heading, runs))
+                if (runs.isEmpty()) emptyList() else listOf(RichHtmlBlock.Heading(heading, runs, css))
             }
-            tag in PARAGRAPH_TAGS -> paragraphOf(el)
-            tag in LIST_TAGS -> listBlockOf(el, ordered = tag == "ol")
+            tag in PARAGRAPH_TAGS -> paragraphOf(el, css)
+            tag in LIST_TAGS -> listBlockOf(el, ordered = tag == "ol", css)
             tag == "hr" -> listOf(RichHtmlBlock.Divider)
             tag == "pre" -> preformattedOf(el)
             tag == "blockquote" -> {
-                val children = blockChildren(el)
-                if (children.isEmpty()) emptyList() else listOf(RichHtmlBlock.Quote(children))
+                val children = blockChildren(el, rules)
+                if (children.isEmpty()) emptyList() else listOf(RichHtmlBlock.Quote(children, css))
             }
+            tag == "details" -> detailsOf(el, rules, css)
             tag == "table" -> tableOf(el)
             tag == "br" -> emptyList() // 块级流离 br：块间换行不是内容（清洗器同判）
-            tag == "body" || tag == "html" -> blockChildren(el) // jsoup 纠错兜的嵌套壳
-            else -> containerOf(el)
+            tag == "body" || tag == "html" -> blockChildren(el, rules) // jsoup 纠错兜的嵌套壳
+            else -> containerOf(el, rules, css)
         }
     }
+
+    /** 元素生效样式：`<style>` 规则匹配 + 自身 style 属性（属性 > 规则表，MiniCss.resolve 内序）。 */
+    private fun elementCss(el: Element, tag: String, rules: List<MiniCssRule>): RichCssBlockStyle? =
+        if (rules.isEmpty() && !el.hasAttr("style")) {
+            null
+        } else {
+            MiniCss.resolve(rules, tag, el.classNames(), el.id(), el.attr("style"))
+        }
 
     private fun headingLevel(tag: String): Int? {
         if (tag.length != 2 || tag[0] != 'h') return null
@@ -90,25 +105,42 @@ internal object RichHtmlRenderer {
         return if (level in 1..6) level else null
     }
 
-    private fun paragraphOf(el: Element): List<RichHtmlBlock> {
+    private fun paragraphOf(el: Element, css: RichCssBlockStyle? = null): List<RichHtmlBlock> {
         val runs = trimRuns(runsOf(el, RichHtmlStyle()))
-        return if (runs.isEmpty()) emptyList() else listOf(RichHtmlBlock.Paragraph(runs))
+        return if (runs.isEmpty()) emptyList() else listOf(RichHtmlBlock.Paragraph(runs, css))
     }
 
     /** 透明容器：结构无语义，保序递归；空容器不产出。 */
-    private fun containerOf(el: Element): List<RichHtmlBlock> {
-        val children = blockChildren(el)
-        return if (children.isEmpty()) emptyList() else listOf(RichHtmlBlock.Container(children))
+    private fun containerOf(el: Element, rules: List<MiniCssRule>, css: RichCssBlockStyle? = null): List<RichHtmlBlock> {
+        val children = blockChildren(el, rules)
+        return if (children.isEmpty()) emptyList() else listOf(RichHtmlBlock.Container(children, css))
+    }
+
+    /**
+     * 视图态折叠块（D14）：首个直接子 summary → 标题行行内内容；其余子节点 = 折叠体块树；
+     * `open` 属性钉初值（真展开态 = 组合层 remember）。
+     */
+    private fun detailsOf(el: Element, rules: List<MiniCssRule>, css: RichCssBlockStyle?): List<RichHtmlBlock> {
+        val summary = el.children().firstOrNull { it.tagName().lowercase() == "summary" }
+        val summaryRuns = summary?.let { trimRuns(runsOf(it, RichHtmlStyle())) } ?: emptyList()
+        val children = el.childNodes()
+            .filterNot { it === summary }
+            .flatMap { blockOf(it, rules) }
+        return if (children.isEmpty() && summaryRuns.isEmpty()) {
+            emptyList()
+        } else {
+            listOf(RichHtmlBlock.Details(summaryRuns, children, open = el.hasAttr("open"), css))
+        }
     }
 
     /**
      * 列表：items = 子节点（li 及块间流离内容）行内化——嵌套列表/块降级为文本并入所属 li
      * （T9 简化：保内容不保结构，完整嵌套块视 T11 后实测需要再升级）。
      */
-    private fun listBlockOf(el: Element, ordered: Boolean): List<RichHtmlBlock> {
+    private fun listBlockOf(el: Element, ordered: Boolean, css: RichCssBlockStyle? = null): List<RichHtmlBlock> {
         val items = el.childNodes()
             .mapNotNull { node -> trimRuns(inlineOf(node, RichHtmlStyle())).takeIf { it.isNotEmpty() } }
-        return if (items.isEmpty()) emptyList() else listOf(RichHtmlBlock.ListBlock(ordered, items))
+        return if (items.isEmpty()) emptyList() else listOf(RichHtmlBlock.ListBlock(ordered, items, css))
     }
 
     private fun preformattedOf(el: Element): List<RichHtmlBlock> {
@@ -177,8 +209,22 @@ internal object RichHtmlRenderer {
             "sup" -> next = next.copy(size = RichHtmlSize.Sup)
             "a" -> el.attr("href").takeIf { it.isNotBlank() }?.let { next = next.copy(link = it) }
             "font" -> el.attr("color").takeIf { it.isNotBlank() }?.let { next = next.copy(color = it) }
-            "span" -> {} // 透明（style 属性通道 = T10）
+            "span" -> {} // 透明（样式效果全走下方 style 属性通道，T10 开闸）
             else -> return null
+        }
+        // style 属性文本子集：任何白名单行内标签都吃（span 透明壳的主要通道）；
+        // 行内渐变/盒子属性（padding/圆角等）无行内落点 = 悬崖静默不进
+        if (el.hasAttr("style")) {
+            val css = MiniCss.parseDeclarations(el.attr("style"))
+            next = next.copy(
+                color = css.color ?: next.color,
+                background = (css.background as? RichCssBackground.Solid)?.color ?: next.background,
+                fontSizeEm = css.fontSizeEm ?: next.fontSizeEm,
+                bold = next.bold || css.bold,
+                italic = next.italic || css.italic,
+                underline = next.underline || css.underline,
+                strike = next.strike || css.lineThrough,
+            )
         }
         return next
     }
