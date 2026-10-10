@@ -60,6 +60,7 @@ dependencies {
     implementation(libs.koin.android)
     implementation(libs.koin.compose)
     implementation(libs.jsoup)
+    implementation(libs.androidx.webkit) // 富内容 ③：WebViewAssetLoader + WebMessageListener（A 壳数据通道）
     implementation(libs.haze)
     implementation(libs.haze.blur)
     implementation(libs.haze.blur.material3)

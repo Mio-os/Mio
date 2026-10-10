@@ -3,6 +3,15 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-10 · 富内容渲染 T4 · A 类 mermaid 壳资产 + 数据通道协议 + 真机端到端
+
+- **壳资产**：`feature/chat/src/main/assets/richcontent/` 新立——mermaid.min.js（MR 同源拷贝 = 固定版本钉死，3,565,102 B，bundle 内标 11.16.0）+ **mermaid-shell.html（app 自写可信壳）**：图源只走 postMessage 数据通道（**废 MR 的 escapeHtml 字符串拼接**）；mermaid securityLevel strict（坑点 #13）；尺寸读 SVG 自身 width/height 属性（**内在尺寸，与 WebView 布局解耦**——后台渲染无布局）兜底 viewBox 兜底 rect；useMaxWidth:false 三族；加载即报 shell-ready（D11 惰性预热）。
+- **协议 `RichShellProtocol`**（kotlinx.serialization 纯 JVM）：请求 {kind:render, reqId, source, theme, themeVariables} / 回执三形态（shell-ready · rendered{svg,width,height} · error）；坏 JSON → null 丢弃；**reqId = 回执配对键**——作废/超时迟到回执按未知 reqId 丢弃（协调器代次护栏外的引擎侧第二道闸）。6 例单测。
+- **引擎 `MermaidShellEngine`**（RichRenderEngine 的 WebView 实现，只管 mermaid）：宿主→壳 = `WebViewCompat.postWebMessage`；壳→宿主 = 注入对象 `minechat.postMessage` → `WebMessageListener`（**零 addJavascriptInterface**）；首任务触发 loadUrl + 等 shell-ready；取消 = 协作式（invokeOnCancellation 摘 pending）；`invalidateShell()` = B 类直载顶壳后的重载钩子（T7 接线）；线程契约 = 协调器单 worker 主线程驱动（宿主 scope = Main.immediate，坑点 #1）。新依赖 **androidx.webkit 1.14.0**（catalog + chat implementation；API 面 javap 实证：`WebViewCompat.WebMessageListener` 嵌套接口 / `WebMessageCompat` / origin rules = Set\<String\> / asset-loader 入参 = Uri）。
+- **主题 `MermaidThemeVariables`**（MR 参考权照搬不猜：33 键槽位对齐 MR buildMermaidHtml；主题底 dark?dark:default；CSS hex #RRGGBBAA alpha 在尾）。4 例单测。
+- **真机端到端**：`MermaidShellEndToEndTest`（chat androidTest）——WebView + asset-loader 装配 → 壳加载 → postMessage 请求 → SVG+尺寸回执 → 产物断言，**真机 8ea2cba8 实跑 OK (1 test)，整链 2.4s**。真机操作坑（回填）：本机 ColorOS 下 `connectedDebugAndroidTest` 死于 AGP 预卸载「从未装过的测试包」返回 DELETE_FAILED_INTERNAL_ERROR + 装机撞 USB 安装确认弹窗 ⇒ **操作法 = 手动 `adb install -r -t` + `am instrument -w -e class`**（T8 spike 沿用；与 baseline profile 装机闸教训同源）。
+- 测试：chat 175 例全绿（+6 协议 +4 主题）；lineGate 硬门过；app 编译过。方案 §6 / 分家台账 T4 ✅ / FILETREE 同步（资产区 + richcontent 主三件 + 测两件 + androidTest 端到端一件 + chat 构建行）。
+
 ## 2026-10-10 · 富内容渲染 T3 · 代码块路由挂点（分流 + 快照卡容器 + 降级链）
 
 - **新增 `RichContentRoute`**（纯函数）：语言归一（html/htm→html、mermaid→mermaid）+ 双门判定（A 门 mermaidEnabled / B 门 richHtmlEnabled 互独立——≠ htmlEnabled 正文白名单，坑点 #15）；未知语言/门关 → PlainCode 照旧源码卡。9 例单测。
