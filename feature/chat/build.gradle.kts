@@ -75,6 +75,7 @@ dependencies {
 
     // 纯 JVM 单测（richtext HTML 渲染：透传探针 / 样式子集解析等纯 Kotlin 逻辑，不触 android.util.Log）
     testImplementation(libs.junit.jupiter.api)
+    testImplementation(libs.kotlinx.coroutines.test) // 协调器虚拟时钟（runTest/advanceTimeBy）
     testRuntimeOnly(libs.junit.jupiter.engine)
     testRuntimeOnly(libs.junit.platform.launcher)
 }

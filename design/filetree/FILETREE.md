@@ -48,7 +48,7 @@ MineChat/  (D:\Mine\MineChat)
 │
 ├── feature/                        · ② 功能模块层（15 页面各一 android-library，仅依赖 core:model + core:domain + core:designsystem；chat 另依赖 core:renderengine 渲染引擎 + core:highlight 语法高亮引擎）
 │   ├── chat/                       · 聊天核心（namespace com.mine.minechat.feature.chat）
-│   │   ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem/renderengine/highlight；显式 androidx.core.ktx；buildConfig=true——高频日志埋点经 BuildConfig.DEBUG 加闸，release 由 R8 移除；androidTest 基建 testInstrumentationRunner + junit 三件套）
+│   │   ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem/renderengine/highlight；显式 androidx.core.ktx；buildConfig=true——高频日志埋点经 BuildConfig.DEBUG 加闸，release 由 R8 移除；androidTest 基建 testInstrumentationRunner + junit 三件套；testImplementation junit5 + coroutines-test〔虚拟时钟，协调器测试专用，零 APK 影响〕）
 │   │   ├── AndroidManifest.xml     · 模块清单：POST_NOTIFICATIONS（API 33+ 运行时权限，通知属 chat 故申明在本模块）+ WRITE_EXTERNAL_STORAGE maxSdkVersion=28
 │   │   ├── src/main/
 │   │       ├── java/com/mine/minechat/feature/chat/
@@ -166,7 +166,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │           ├── MathText.kt           · 公式渲染薄壳（委托 core:renderengine 适配层 LatexFormula = huarangmeng/latex 引擎）
 │   │       │   │           ├── MathBlock.kt          · 块公式（居中 + 横向滚动）
 │   │       │   │           └── richcontent/         · 富内容渲染（快照+激活，方案 → design/功能/富内容渲染/方案.md；D17 全归 feature:chat）
-│   │       │   │               └── RichContentActivityDetector.kt · 活性检测器（§3.1 判据表：script/`on[a-z]+` 全词/javascript: 剥空白前缀〔实体变体靠 jsoup 属性归一〕/数据输入五标签+button[submit]/媒体嵌套五标签/外链标记 link·@import·url 外链——仅标记不路由；RichContentActivity{dirty,reasons,externalDependencies}；误判不对称 ⇒ 宁紧勿松；Unparseable 兜底保守按脏）
+│   │       │   │               ├── RichContentActivityDetector.kt · 活性检测器（§3.1 判据表：script/`on[a-z]+` 全词/javascript: 剥空白前缀〔实体变体靠 jsoup 属性归一〕/数据输入五标签+button[submit]/媒体嵌套五标签/外链标记 link·@import·url 外链——仅标记不路由；RichContentActivity{dirty,reasons,externalDependencies}；误判不对称 ⇒ 宁紧勿松；Unparseable 兜底保守按脏）
+│   │       │   │               ├── RichContentModels.kt · 协调器数据契约（纯 JVM 零 Android）：RichBlockId（blockId=messageId:partIndex:ordinal）/RichRenderSpec（language+source+widthPx+themeStamp ⇒ revision=sha256〔截 8 字节〕|宽|主题；= 缓存键五元组原料）/RichSnapshotPayload（两分：Svg 矢量原文 | Raster 位图句柄；aspectRatio = 快照卡定高唯一依据 D4）/RichBlockState（Idle/Pending/Rendering/Ready/Failed——任务生命周期 D6）/RichCoordinatorConfig（settle 50ms + 按语言截止 mermaid 10s·html 15s）/RichRenderEngine（引擎抽象：串行互斥归实现方、取消协作式、迟到结果靠代次护栏丢弃）
+│   │       │   │               └── RichContentCoordinator.kt · 表格协调器（§3.3 一等组件 D7）：串行队列（UNLIMITED Channel + 单 worker ⇒ 引擎一次一任务）+ 代次护栏（出队/写入前双校验）+ 取消 = 作废不是中止 + withTimeoutOrNull 超时降级 + settle 去抖流式门（窗内同块新代次即重置 ⇒ 流式增长永不入队）+ 失败不毒化队列（CancellationException 穿透）+ 幂等/降级定格（同代次非 Idle 的 request = no-op；Failed 不自动重试）；线程纪律 = scope 单线程语境（宿主 Main.immediate）
 │   │       │   ├── notify/          · 生成通知（完成通知 + 流式进行中的进度条）
 │   │       │   │   ├── ChatGenerationNotifier.kt · 生成通知器（进程级单例）：双通道幂等：进度（固定 id 单条，仅生成中且非前台发）/ 完成（id 随 sid 变）；完成抑制 = 前台 && 在屏 && 会话选中（5s 宽限）；notifyFailure 失败通知（代替 Snackbar）；contentIntent 经 minechat://chat/<sid> 深链（⚠ 不点名 MainActivity——feature→app 红线）；发送闸门 = notificationsEnabled；全成员主线程约定
 │   │       │   │   ├── AppForegroundTracker.kt · 进程前后台真值（internal，自带 ActivityLifecycleCallbacks、不引 lifecycle-process）：startedCount 计数（0→1 前台 / 1→0 后台）+ ⚠ 初始值以 ActivityManager.getMyMemoryState(IMPORTANCE_VISIBLE) 播种——本类懒单例可能在 onStart 后才创建，不播种会漏掉该次 start、真前台误发进度条
@@ -205,7 +207,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │           ├── ParagraphLedgerProbe.kt   · 账本取证探针（无断言，#33 问题三·二轮）：**清洗前**盘点每个换行资产段——类别（容器头 / 文本尾·块前 / 块间 / 块后·文本头 / 容器尾 / 行内）、存量（原始 \n + br 元素数）、GFM 幻影、按「源换行 = 屏上行」的预测保留量 + 流式前缀形态变迁 + 真机素材原串定点窗口 ⇒ 钉死吸附式重分配的全部常数（`build/tmp/paragraph_ledger.txt`）
 │   │   │           ├── Round2SwallowProbe.kt       · 吞字取证探针（无断言；本地素材缺失即跳过）：真机原始响应体喂线上真链路（预设 JSON → StRegexMapper → DisplayRegexTransformer → 半标签截断 → GFM → jsoup），逐脚本归因「谁把 2738 字放大到 7 万余」+ 关键子串在最终 DOM 的落点与祖先链文本量 ⇒ 定位正文被吞进哪个元素
 │   │   │           ├── richcontent/            · 富内容单测（richtext/richcontent 的镜像包）
-│   │   │           │   └── RichContentActivityDetectorTest.kt · 活性检测 22 例（判据表逐探针）：净档三形态（纯块级/style 块级/空串非 HTML）· button 字面口径（type=button 与裸钮不脏）· script 三形态（空元素/外链 src/svg 内嵌）· on 属性（onclick 单理由/iframe onload 双理由）· javascript: 冒号（href/src/formaction + 大小写 + 十进制·十六进制实体变体〔jsoup 归一钉死〕+ 换行混淆〔剥空白前缀〕）· 数据输入五标签逐个 + button submit 大小写 · 媒体嵌套五标签逐个 · 外链标记（link stylesheet 净而标记/@import/url 外链标记/data: 与本地 url 不标）· 净 + 外链并存
+│   │   │           │   ├── RichContentActivityDetectorTest.kt · 活性检测 22 例（判据表逐探针）：净档三形态（纯块级/style 块级/空串非 HTML）· button 字面口径（type=button 与裸钮不脏）· script 三形态（空元素/外链 src/svg 内嵌）· on 属性（onclick 单理由/iframe onload 双理由）· javascript: 冒号（href/src/formaction + 大小写 + 十进制·十六进制实体变体〔jsoup 归一钉死〕+ 换行混淆〔剥空白前缀〕）· 数据输入五标签逐个 + button submit 大小写 · 媒体嵌套五标签逐个 · 外链标记（link stylesheet 净而标记/@import/url 外链标记/data: 与本地 url 不标）· 净 + 外链并存
+│   │   │           │   └── RichContentCoordinatorTest.kt · 协调器契约 11 例（虚拟时钟）：去抖窗内不渲/流式追加只渲最终版/同代次幂等/换宽度换代重渲/失败降级定格/在飞旧代次作废新代次接棒/取消丢迟到结果/双语言截止线（含 settle 位移算术）/异常不毒化/串行序；**推进纪律（探针实证钉死）**= advanceTimeBy 终点排他 + 搁浅于「恰当前时刻到期」的任务 advanceUntilIdle 也捞不起 ⇒ 一律跨过（+slack）→ runCurrent 冲刷 → advanceUntilIdle
 │   │   │           ├── StreamingTagSwapProbe.kt    · 结构跳变探针（无断言；同上闸）：原始响应体逐 chunk 前缀重放打印块级形态变迁，并对结构跳变帧做逐脚本累积归因（take(k) 指出第几条脚本造成跳变）
 │   │   │           └── HtmlPassthroughProbeTest.kt · 定性探针（无断言）：验证 intellij-markdown GFM 对原生 HTML 的原样透传（行内/块级/混合/裸 < 转义 + 用户实测片段全文 DOM 树 dump），报告落 build/html-probe.txt 与 build/html-probe-user-fragment.txt
 │   │   └── src/androidTest/          · 真机 Compose 渲染冒烟（JUnit4 AndroidJUnitRunner + createComposeRule；runner + androidTest 三件套在 build.gradle.kts 已配）

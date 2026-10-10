@@ -9,6 +9,14 @@
 - 产物 = `RichContentActivity(dirty, reasons, externalDependencies)`：脏 → ③ WebView；净 → ② 原生子集；误判代价不对称（误脏损性能、误净损交互非安全）⇒ 宁紧勿松；Unparseable 兜底保守按脏。
 - 测试：22 例全绿（含实体十进制/十六进制/换行混淆变体）；`lineGate` 硬门过。方案 §6 实施记录 + 分家台账 T1 ✅ + FILETREE 两行。
 
+## 2026-10-10 · 富内容渲染 T2 · 协调器骨架（队列/代次护栏/取消/超时/流式门，JVM 可测）
+
+- **新增 `RichContentCoordinator` + `RichContentModels`**（feature:chat richtext/richcontent/，纯 JVM 零 Android——WebView 隔在 `RichRenderEngine` 接口实现侧）：UNLIMITED Channel + 单 worker 串行队列（引擎一次一任务 = 单实例物理约束）；**代次护栏** = 任务出队 + 结果写入前双校验 revision（= sha256 截 8 字节|宽度|主题指纹，spec 内即缓存键五元组原料）；**取消 = 作废不是中止**（撤代次 ⇒ 排队弃 + 在飞迟到结果丢弃）；**超时降级** = withTimeoutOrNull 按语言（mermaid 10s/html 15s）+ CancellationException 显式穿透（runCatching 吞取消 = 僵尸 worker，已堵）；**流式门** = request 起 settle 去抖窗（50ms，窗内同块新代次即重置 ⇒ 流式增长永不入队、稳定一窗才渲）；失败不毒化队列；同代次非 Idle 请求幂等、**Failed 降级定格不自动重试**。
+- `RichBlockState`（Idle/Pending/Rendering/Ready/Failed）+ `RichSnapshotPayload`（Svg/Raster 两分 + aspectRatio 定高）——任务生命周期维度，UI/实例维度归 T3/T6。
+- **新增测试专用依赖 `kotlinx-coroutines-test`**（catalog `kotlinx-coroutines-test` + chat testImplementation；虚拟时钟；零 APK 影响——仓库首用）。
+- **虚拟时钟陷阱（探针实证，测试文件 KDoc 钉死）**：`advanceTimeBy(n)` 终点排他 + 搁浅于「恰当前时刻到期」的任务 `advanceUntilIdle()` 捞不起来 ⇒ 50ms settle × 精确边界推进曾致 11 例系统性假死；纪律 = **跨过（+slack）→ runCurrent 冲刷 → advanceUntilIdle**。
+- 测试 11 例全绿（去抖/换代/作废/取消/双语言截止线/异常不毒化/串行序）；`feature:chat` 156 例全绿；`lineGate` 过。方案 §6 / 分家台账 T2 ✅ / FILETREE 四行同步。
+
 ## 2026-10-10 · 富内容渲染立项 · 方案成稿（全局 #9 契约 + MVU 待裁 #5 三档合成）
 
 - **用户令**：「先把渲染做完。包含所有渲染，就按之前定的那个。走原生和走WebView」⇒ 新档案 `design/功能/富内容渲染/方案.md` + 分家台账（M1 T1–T8 / M2 T9–T11 / M3 T12–T14）。

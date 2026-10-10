@@ -1,0 +1,107 @@
+package com.mine.minechat.feature.chat.message.parts.richtext.richcontent
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * 富内容**图表协调器**（方案 §3.3，一等组件 D7）：串行队列 + 代次护栏 + 取消 + 超时降级 +
+ * 流式门（settle 去抖）。渲染本体隔在 [RichRenderEngine]（WebView 壳/直载/缓存命中），
+ * 协调器纯 JVM 逻辑零 Android——单测直喂假引擎。
+ *
+ * ## 契约（逐条钉死）
+ * - **流式门（流式期不渲·落定才渲）**：`request` 起一个 settle 去抖窗（50ms 默认）；窗口内同块
+ *   再 request（内容增长 ⇒ 新代次）⇒ 窗口重置——流式增长永不入队，内容稳定一个窗后才渲。
+ *   「落定信号」由此覆盖（DB 消息天然稳定；落定后的重组合走幂等分支零额外任务）。
+ * - **代次护栏（blockId+revision）**：任务**出队时**与**结果写入前**双重校验当前代次——
+ *   出队不符丢弃（被顶/被取消的排队任务），写入不符丢弃（在飞旧回调）。swipe/重生成/编辑
+ *   使「落定后再变」成常态，这是硬契约（D7）不是优化。
+ * - **取消 = 作废不是中止**：`cancel` 撤代次 + 排队任务出队即弃 + 在飞结果写入即弃；
+ *   引擎层已派发的原生调用不可中断（坑点 #2），迟到结果由护栏丢弃。
+ * - **超时降级**：`withTimeoutOrNull` 到点 ⇒ [RichBlockState.Failed]（"timeout"）⇒ 卡片降级
+ *   源码卡；被超时取消的引擎协程照常走护栏（其结果到不了状态流）。
+ * - **失败不毒化队列**：引擎异常 ⇒ 该块 Failed；worker 存活继续消费后续任务。
+ * - **幂等**：同代次且状态非 Idle 的重复 request 为 no-op（Ready 定格 / Pending·Rendering 在飞）；
+ *   **Failed 同代次不自动重试**（降级定格——换内容或宽度才成新代次）。
+ * - **线程纪律**：全部入口（request/cancel/stateFor）须在 [scope] 的单线程语境调用
+ *   （生产 = 宿主 Main.immediate；测试 = TestDispatcher——同 LruMap「仅限主线程」契约先例）。
+ */
+internal class RichContentCoordinator(
+    private val scope: CoroutineScope,
+    private val engine: RichRenderEngine,
+    private val config: RichCoordinatorConfig = RichCoordinatorConfig(),
+) {
+    /** blockKey → 状态流（UI 观察口；getOrPut 创建，Idle 起步）。 */
+    private val states = mutableMapOf<String, MutableStateFlow<RichBlockState>>()
+
+    /** blockKey → 当前代次（最新 request 的 revision；cancel 即撤）。 */
+    private val revisions = mutableMapOf<String, String>()
+
+    /** blockKey → settle 去抖 job（流式门）。 */
+    private val debounce = mutableMapOf<String, Job>()
+
+    /** 串行任务队列（单 worker ⇒ 引擎一次一任务，单实例物理约束 D4）。 */
+    private val queue = Channel<RichRenderSpec>(Channel.UNLIMITED)
+
+    init {
+        scope.launch {
+            for (spec in queue) execute(spec)
+        }
+    }
+
+    /** 观察指定块的任务状态（未请求也安全——Idle 流）。 */
+    fun stateFor(id: RichBlockId): StateFlow<RichBlockState> = flowFor(id.key)
+
+    /** 请求渲染（幂等/流式门/代次见类 KDoc 契约）。 */
+    fun request(spec: RichRenderSpec) {
+        val key = spec.id.key
+        val flow = flowFor(key)
+        if (revisions[key] == spec.revision && flow.value != RichBlockState.Idle) return
+        revisions[key] = spec.revision
+        flow.value = RichBlockState.Pending
+        debounce.remove(key)?.cancel()
+        debounce[key] = scope.launch {
+            delay(config.settleMs)
+            if (revisions[key] != spec.revision) return@launch
+            queue.trySend(spec)
+        }
+    }
+
+    /** 取消（删消息/重生成/切会话）：撤代次 + 弃排队 + 作废在飞（结果到不了状态流）。 */
+    fun cancel(id: RichBlockId) {
+        val key = id.key
+        debounce.remove(key)?.cancel()
+        revisions.remove(key)
+        flowFor(key).value = RichBlockState.Idle
+    }
+
+    private suspend fun execute(spec: RichRenderSpec) {
+        val key = spec.id.key
+        val flow = flowFor(key)
+        if (revisions[key] != spec.revision) return // 出队即弃（被顶/被取消）
+        flow.value = RichBlockState.Rendering
+        val outcome = try {
+            Result.success(withTimeoutOrNull(config.deadlineMs(spec.language)) { engine.render(spec) })
+        } catch (e: CancellationException) {
+            throw e // 协程取消必须穿透（runCatching 吞取消 = 僵尸 worker）
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+        if (revisions[key] != spec.revision) return // 在飞作废护栏（写入前双校验）
+        val payload = outcome.getOrNull()
+        flow.value = when {
+            outcome.isFailure -> RichBlockState.Failed(outcome.exceptionOrNull()?.message ?: "engine-failure")
+            payload == null -> RichBlockState.Failed("timeout")
+            else -> RichBlockState.Ready(payload)
+        }
+    }
+
+    private fun flowFor(key: String): MutableStateFlow<RichBlockState> =
+        states.getOrPut(key) { MutableStateFlow(RichBlockState.Idle) }
+}

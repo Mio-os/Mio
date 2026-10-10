@@ -1,0 +1,83 @@
+package com.mine.minechat.feature.chat.message.parts.richtext.richcontent
+
+import java.security.MessageDigest
+
+/**
+ * 富内容协调器的数据契约（方案 §3.3 / §3.4；纯 JVM 零 Android——WebView 隔在 [RichRenderEngine]
+ * 实现侧，协调器与本文件全部 JVM 可测）。
+ */
+
+/** 块标识（D7 代次护栏的主键）：messageId + partIndex + 文档内第 N 个 pre 块——重解析下前缀不变 ⇒ 序号稳定。 */
+internal data class RichBlockId(
+    val messageId: String,
+    val partIndex: Int,
+    val ordinal: Int,
+) {
+    val key: String get() = "$messageId:$partIndex:$ordinal"
+}
+
+/**
+ * 渲染任务（= 快照缓存键的原料，D8 五元组去掉渲染器版本——版本归引擎/缓存层自知）：
+ * [source]+[widthPx]+[themeStamp] 任一变 ⇒ [revision] 变 ⇒ 新代次。
+ * [language] 由路由层归一（html/htm → html；mermaid → mermaid），协调器不猜。
+ */
+internal data class RichRenderSpec(
+    val id: RichBlockId,
+    val language: String,
+    val source: String,
+    val widthPx: Int,
+    val themeStamp: String = "",
+) {
+    val sourceHash: String = sha256Hex(source)
+    val revision: String = "$sourceHash|$widthPx|$themeStamp"
+}
+
+/** 快照产物（D12 两分）：A 类 = [svg] 矢量原文；B 类 = [raster] 位图句柄（引擎层类型，协调器不解释）。 */
+internal data class RichSnapshotPayload(
+    val kind: Kind,
+    /** 宽高比（宽/高）——快照卡定高唯一依据（消除异步高度量测，D4）。 */
+    val aspectRatio: Float,
+    val svg: String? = null,
+    val raster: Any? = null,
+    val meta: Map<String, String> = emptyMap(),
+) {
+    enum class Kind { Svg, Raster }
+}
+
+/** 单块任务生命周期（D6 维度二；等待/执行 + 三种终态——UI 维度〔快照卡/激活层〕归卡片层，实例维度归宿主）。 */
+internal sealed interface RichBlockState {
+    /** 未请求（初始 / 已取消）。 */
+    data object Idle : RichBlockState
+
+    /** 等待：settle 去抖窗口内或已入队（流式门）。 */
+    data object Pending : RichBlockState
+
+    /** 执行：引擎在跑。 */
+    data object Rendering : RichBlockState
+
+    /** 成功（终态）：快照可上卡。 */
+    data class Ready(val payload: RichSnapshotPayload) : RichBlockState
+
+    /** 失败/超时（终态，降级定格为源码卡；同代次不自动重试——换内容/宽度才触发新代次）。 */
+    data class Failed(val reason: String) : RichBlockState
+}
+
+/** 协调器参数：settle 去抖窗（= 高亮 B 去抖同款 50ms）+ 按语言的首结果截止（初值待 spike 校正，D19）。 */
+internal class RichCoordinatorConfig(
+    val settleMs: Long = 50L,
+    val deadlineMs: (language: String) -> Long = { if (it == "mermaid") 10_000L else 15_000L },
+)
+
+/**
+ * 渲染引擎抽象（③ 层的唯一 IO 面）：实现方 = A 壳 / B 类直载 + 快照缓存命中（T5 缓存在引擎侧先查，
+ * 命中零 WebView）。**串行/互斥归实现方**（单 WebView 实例物理约束）；取消 = 协作式——已派发的原生
+ * 调用不可中止，迟到结果由协调器的代次护栏丢弃（坑点 #2 的「作废 ≠ 中止」语义）。
+ */
+internal interface RichRenderEngine {
+    suspend fun render(spec: RichRenderSpec): RichSnapshotPayload
+}
+
+private fun sha256Hex(text: String): String {
+    val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
+    return digest.take(8).joinToString("") { "%02x".format(it) }
+}
