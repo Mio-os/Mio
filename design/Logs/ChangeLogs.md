@@ -3,6 +3,12 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-10 · 富内容渲染 T1 · 活性检测器落地（M1 首件，路由判据源）
+
+- **新增 `RichContentActivityDetector`**（feature:chat richtext/richcontent/，jsoup 静态扫）：判据表全探针——`<script>`（含空 src·svg 内嵌）/ `on[a-z]+` 全词事件属性 / `javascript:`（href·src·action·formaction 剥空白大小写不敏感前缀；**实体编码变体靠 jsoup 属性归一天然覆盖**）/ 数据输入（input·textarea·select·option·form + button[type=submit] 字面口径）/ 媒体嵌套（video·audio·embed·object·iframe·canvas）/ **外链标记**（link rel~=stylesheet·`@import`·外链 `url()`——仅标记不路由，净档带回落提示）。
+- 产物 = `RichContentActivity(dirty, reasons, externalDependencies)`：脏 → ③ WebView；净 → ② 原生子集；误判代价不对称（误脏损性能、误净损交互非安全）⇒ 宁紧勿松；Unparseable 兜底保守按脏。
+- 测试：22 例全绿（含实体十进制/十六进制/换行混淆变体）；`lineGate` 硬门过。方案 §6 实施记录 + 分家台账 T1 ✅ + FILETREE 两行。
+
 ## 2026-10-10 · 富内容渲染立项 · 方案成稿（全局 #9 契约 + MVU 待裁 #5 三档合成）
 
 - **用户令**：「先把渲染做完。包含所有渲染，就按之前定的那个。走原生和走WebView」⇒ 新档案 `design/功能/富内容渲染/方案.md` + 分家台账（M1 T1–T8 / M2 T9–T11 / M3 T12–T14）。

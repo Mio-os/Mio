@@ -164,7 +164,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │           ├── MarkdownMath.kt       · GFM 风味覆盖（段内 EOL→<br />，对齐 ST breaks:true）+ 数学抽取（$$/$ → 占位符）+ 行内占位合并（appendMathAware/appendMathInline：LatexInlineMeasurer 同源测量，失败 null → 字面回退不静默吞）+ holdTrailingHalfTag 流式半截标签防闪（入口截尾未闭合标签片段，防 jsoup 自动补全闪一帧；裸 <、a<b、<中文不误伤）；解析日志加 DEBUG 闸
 │   │       │   │           ├── MarkdownParseCache.kt · 解析产物出组合 LRU 缓存：键 = (内容, latex 开关)，值 = MarkdownArtifact（Parsed(html+formulas) + jsoup Document，下游只读、跨组合共享安全），MAX_ENTRIES=32（委托共享原语 SynchronizedLruCache 单锁；键与消息共用同一 String 实例，兼作跨线程安全发布）；parseToArtifactCached 统一入口——冷组合与流式两通道读写，回滚命中 = 零解析零 jsoup
 │   │       │   │           ├── MathText.kt           · 公式渲染薄壳（委托 core:renderengine 适配层 LatexFormula = huarangmeng/latex 引擎）
-│   │       │   │           └── MathBlock.kt          · 块公式（居中 + 横向滚动）
+│   │       │   │           ├── MathBlock.kt          · 块公式（居中 + 横向滚动）
+│   │       │   │           └── richcontent/         · 富内容渲染（快照+激活，方案 → design/功能/富内容渲染/方案.md；D17 全归 feature:chat）
+│   │       │   │               └── RichContentActivityDetector.kt · 活性检测器（§3.1 判据表：script/`on[a-z]+` 全词/javascript: 剥空白前缀〔实体变体靠 jsoup 属性归一〕/数据输入五标签+button[submit]/媒体嵌套五标签/外链标记 link·@import·url 外链——仅标记不路由；RichContentActivity{dirty,reasons,externalDependencies}；误判不对称 ⇒ 宁紧勿松；Unparseable 兜底保守按脏）
 │   │       │   ├── notify/          · 生成通知（完成通知 + 流式进行中的进度条）
 │   │       │   │   ├── ChatGenerationNotifier.kt · 生成通知器（进程级单例）：双通道幂等：进度（固定 id 单条，仅生成中且非前台发）/ 完成（id 随 sid 变）；完成抑制 = 前台 && 在屏 && 会话选中（5s 宽限）；notifyFailure 失败通知（代替 Snackbar）；contentIntent 经 minechat://chat/<sid> 深链（⚠ 不点名 MainActivity——feature→app 红线）；发送闸门 = notificationsEnabled；全成员主线程约定
 │   │       │   │   ├── AppForegroundTracker.kt · 进程前后台真值（internal，自带 ActivityLifecycleCallbacks、不引 lifecycle-process）：startedCount 计数（0→1 前台 / 1→0 后台）+ ⚠ 初始值以 ActivityManager.getMyMemoryState(IMPORTANCE_VISIBLE) 播种——本类懒单例可能在 onStart 后才创建，不播种会漏掉该次 start、真前台误发进度条
@@ -202,6 +204,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │           ├── ParagraphGapProbe.kt       · 空行取证探针（无断言；本地素材缺失即跳过）：用线上真 flavour 跑「GFM → 摘 style → jsoup → 清洗」，对合成用例 + 真机素材（原始响应 / 换肤产物）打印每个输入的 DOM 与**连续 `<br>` 段普查**（×N ⇒ 可见空行 N-1）并做定点标签序列 dump ⇒ 定位「源里 1 空行 ⇒ 屏上 2~3 空行」的两处成因
 │   │   │           ├── ParagraphLedgerProbe.kt   · 账本取证探针（无断言，#33 问题三·二轮）：**清洗前**盘点每个换行资产段——类别（容器头 / 文本尾·块前 / 块间 / 块后·文本头 / 容器尾 / 行内）、存量（原始 \n + br 元素数）、GFM 幻影、按「源换行 = 屏上行」的预测保留量 + 流式前缀形态变迁 + 真机素材原串定点窗口 ⇒ 钉死吸附式重分配的全部常数（`build/tmp/paragraph_ledger.txt`）
 │   │   │           ├── Round2SwallowProbe.kt       · 吞字取证探针（无断言；本地素材缺失即跳过）：真机原始响应体喂线上真链路（预设 JSON → StRegexMapper → DisplayRegexTransformer → 半标签截断 → GFM → jsoup），逐脚本归因「谁把 2738 字放大到 7 万余」+ 关键子串在最终 DOM 的落点与祖先链文本量 ⇒ 定位正文被吞进哪个元素
+│   │   │           ├── richcontent/            · 富内容单测（richtext/richcontent 的镜像包）
+│   │   │           │   └── RichContentActivityDetectorTest.kt · 活性检测 22 例（判据表逐探针）：净档三形态（纯块级/style 块级/空串非 HTML）· button 字面口径（type=button 与裸钮不脏）· script 三形态（空元素/外链 src/svg 内嵌）· on 属性（onclick 单理由/iframe onload 双理由）· javascript: 冒号（href/src/formaction + 大小写 + 十进制·十六进制实体变体〔jsoup 归一钉死〕+ 换行混淆〔剥空白前缀〕）· 数据输入五标签逐个 + button submit 大小写 · 媒体嵌套五标签逐个 · 外链标记（link stylesheet 净而标记/@import/url 外链标记/data: 与本地 url 不标）· 净 + 外链并存
 │   │   │           ├── StreamingTagSwapProbe.kt    · 结构跳变探针（无断言；同上闸）：原始响应体逐 chunk 前缀重放打印块级形态变迁，并对结构跳变帧做逐脚本累积归因（take(k) 指出第几条脚本造成跳变）
 │   │   │           └── HtmlPassthroughProbeTest.kt · 定性探针（无断言）：验证 intellij-markdown GFM 对原生 HTML 的原样透传（行内/块级/混合/裸 < 转义 + 用户实测片段全文 DOM 树 dump），报告落 build/html-probe.txt 与 build/html-probe-user-fragment.txt
 │   │   └── src/androidTest/          · 真机 Compose 渲染冒烟（JUnit4 AndroidJUnitRunner + createComposeRule；runner + androidTest 三件套在 build.gradle.kts 已配）
