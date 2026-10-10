@@ -23,3 +23,4 @@ keystore/
 *.iml
 .DS_Store
 Thumbs.db
+spike_out.txt

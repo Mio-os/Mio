@@ -32,6 +32,7 @@ data class SettingsUiState(
     val latex: Boolean = true,
     val mermaid: Boolean = false,
     val html: Boolean = false,
+    val richHtml: Boolean = false,
     val autoScroll: Boolean = true,
     val haptic: Boolean = false,
     val navButton: Boolean = false,

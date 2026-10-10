@@ -77,6 +77,8 @@ class SettingsRepositoryImpl(
 
     override suspend fun setHtml(enabled: Boolean) { settingsDataStore.setHtml(enabled) }
 
+    override suspend fun setRichHtml(enabled: Boolean) { settingsDataStore.setRichHtml(enabled) }
+
     override suspend fun setAutoScroll(enabled: Boolean) { settingsDataStore.setAutoScroll(enabled) }
 
     override suspend fun setHaptic(enabled: Boolean) { settingsDataStore.setHaptic(enabled) }

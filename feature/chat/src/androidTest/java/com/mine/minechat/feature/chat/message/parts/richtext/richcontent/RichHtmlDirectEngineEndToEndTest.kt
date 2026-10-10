@@ -72,6 +72,46 @@ class RichHtmlDirectEngineEndToEndTest {
         assertTrue("疑似空截帧（全图近白）——软件画布绘制失效；采样着色点 = $colored", colored > 0)
     }
 
+    /** 坑点 #6：B 类网络关下的外链字体形态 = 回落系统字（不报错不空白不挂死），内容照常着色。 */
+    @Test
+    fun B类外链网络字体回落不空白不挂死() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val host = RichContentHost(context)
+        val spec = RichRenderSpec(
+            id = RichBlockId(messageId = "e2e-html-font-${System.nanoTime()}", partIndex = 0, ordinal = 0),
+            language = "html",
+            source = FONT_LINK_HTML,
+            widthPx = 512,
+            themeStamp = "light",
+        )
+        withContext(Dispatchers.Main) { host.coordinator.request(spec) }
+        val state = withTimeout(30_000) {
+            host.coordinator.stateFor(spec.id).first { it is RichBlockState.Ready || it is RichBlockState.Failed }
+        }
+        assertTrue("外链字体回落形态应为 Ready（网络关不炸链）：$state", state is RichBlockState.Ready)
+        val bytes = (state as RichBlockState.Ready).payload.raster as? ByteArray
+        assertNotNull("Raster 产物应为 PNG 字节", bytes)
+        // 像素层同口径：回落字体渲染的文字仍有真着色
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes!!.size)
+        var colored = 0
+        val step = maxOf(1, bitmap.width / 32)
+        var y = 0
+        while (y < bitmap.height) {
+            var x = 0
+            while (x < bitmap.width) {
+                val pixel = bitmap.getPixel(x, y)
+                val r = (pixel shr 16) and 0xFF
+                val g = (pixel shr 8) and 0xFF
+                val b = pixel and 0xFF
+                if (maxOf(r, g, b) - minOf(r, g, b) > 40) colored++
+                x += step
+            }
+            y += step
+        }
+        bitmap.recycle()
+        assertTrue("外链字体被拦后应回落系统字仍着色；采样着色点 = $colored", colored > 0)
+    }
+
     private companion object {
         /** 简单状态卡：紫条 + 文字（像素层断言依赖其着色内容）。 */
         private val SAMPLE_HTML = """
@@ -81,6 +121,19 @@ class RichHtmlDirectEngineEndToEndTest {
             h3{color:#6750A4;margin:8px 0;}
             </style></head><body><div style="padding:12px">
             <h3>状态面板</h3><div class="bar"></div><p>HP 70%</p><p>MP 45%</p>
+            </div></body></html>
+        """.trimIndent()
+
+        /** 外链网络字体卡（坑点 #6）：Google Fonts 外链被网络关拦成空响应 ⇒ font-family 回落 sans-serif。 */
+        private val FONT_LINK_HTML = """
+            <!DOCTYPE html><html><head><meta charset="utf-8">
+            <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=NonexistentSpikeFont:wght@400&display=swap">
+            <style>
+            body{margin:0;font-family:'NonexistentSpikeFont',sans-serif;background:#fef7ff;}
+            .bar{height:14px;background:#6750A4;border-radius:7px;width:64%;}
+            h3{color:#6750A4;margin:8px 0;}
+            </style></head><body><div style="padding:12px">
+            <h3>字体回落面板</h3><div class="bar"></div><p>回落即渲染</p>
             </div></body></html>
         """.trimIndent()
     }

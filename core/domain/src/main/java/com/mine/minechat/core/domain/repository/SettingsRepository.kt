@@ -77,8 +77,11 @@ interface SettingsRepository {
     /** 设置图表 / Mermaid 渲染开关 */
     suspend fun setMermaid(enabled: Boolean)
 
-    /** 设置 HTML 渲染开关 */
+    /** 设置 HTML 渲染开关（正文白名单；≠ 代码块 B 类 [setRichHtml]，坑点 #15 两门各管各的） */
     suspend fun setHtml(enabled: Boolean)
+
+    /** 设置代码块 HTML 富渲染开关（B 类快照管线，富内容渲染 T8） */
+    suspend fun setRichHtml(enabled: Boolean)
 
     /** 设置自动滚动开关 */
     suspend fun setAutoScroll(enabled: Boolean)

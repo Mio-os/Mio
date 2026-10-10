@@ -74,7 +74,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── ChatPromptAssembler.kt · ST 组装接线面：路线分叉（st-boundary.md）——presetId 绑定且解析得到→预设路线（世界书两级/正则三级/卡映射覆盖主槽）；其余→简单路线 buildSimple（助手级 systemPrompt 零注入、无回落）；{{user}}/{{persona}} ← 用户档案 + applyEditReceipt 编辑落库宏烘焙（正则不落库 → design/功能/编辑落库通道/方案.md）；历史段走 ChainWindow.promptWindow + MVU 变量通道（链尾消息 nearestWithData → PipelineConfig.messageVariables，D5）
 │   │       │   ├── ChatDisplayScripts.kt · 显示端正则脚本流（方案 B 收集面 → design/功能/显示正则通道/方案.md）：currentAssistant × 预设头表→预设内建脚本取回（未绑/悬空→null，口径同组装侧）→flatMapLatest 三路 Room Flow（助手私有受 regexEnabled 门控/预设内建/引用全局按 referencedRegexScriptIds 序跳过缺失，三级拼接 ≡ 组装侧）→任一脚本增删改/启停/换绑即时重发→渲染侧即时换肤；只喂显示通道，prompt 管线不消费
 │   │       │   ├── ChatScreen.kt    · 聊天页薄壳（无状态）：DI 收五流→rememberChatDisplayBundles 打包 + Snackbar 双总线 + BackHandler 关抽屉 + notifyGate（rememberChatNotificationGate）两处消费：维护在屏态；onSendClick 首行触发首次授权，规则全住 notifier + 背景 hazeSource；胶囊双击→主页、四跳转经 (String)->Unit 走 app 壳（红线：chat 不识他家路由）；模型选择弹层只列 CHAT（chatSelectable 过滤），modelName 解析仍吃全量 + 文件尾私有 ShellApprovalMount（koinInject ToolApprovalGate，collect pending 队首弹 ShellApprovalDialog、三选→resolve，M2 审批接线）+ **富内容宿主穿线（T6）**：koinInject RichContentHost → 两个 Local（协调器+激活器）盖整棵会话树 + LaunchedEffect 换肤 updateTheme + 文件尾挂 RichContentActivationLayer（缺省开关关 ⇒ 路由全走源码卡，宿主完全惰性——T8 开闸）
-│   │       │   ├── ChatScreenData.kt · 聊天页装配层（internal）：rememberChatDisplayBundles（自采四流，userProfile 首帧走镜像快照；打包 MessageDisplayConfig 并每重组更新 DisplayMacroEvaluator）+ buildComposerBindings（纯函数：组 ComposerBindings 20 字段束，onSendClick 首行 notifyGate 时序保留；压缩两入口同名转发 VM）+ rememberChatSnackbar（双总线接线）
+│   │       │   ├── ChatScreenData.kt · 聊天页装配层（internal）：rememberChatDisplayBundles（自采四流，userProfile 首帧走镜像快照；打包 MessageDisplayConfig——含富内容两门 mermaid/richHtml 填 preference 值〔T8 接线〕——并每重组更新 DisplayMacroEvaluator）+ buildComposerBindings（纯函数：组 ComposerBindings 20 字段束，onSendClick 首行 notifyGate 时序保留；压缩两入口同名转发 VM）+ rememberChatSnackbar（双总线接线）
 │   │       │   ├── ChatDrawer.kt    · 侧栏：切换助手/会话日期分组/多选标题栏/底置 置顶·删除（多选态）或日昼时钟卡（常态，active = 开闸 tick）；底部用户区住 home 设置页签，档案页唯一入口在那；置顶/删在 launch 前同步快照 ids/allPinned（协程内晚读恒空集）；滚动位经 drawerVM 普通字段透传 + onScrolled 回写（400ms 尾去抖落盘）；头部槽 DrawerHeaderSlot、多选操作栏 DrawerMultiSelectFooter（接线由下注入）
 │   │       │   ├── ChatDrawerViewModel.kt · 会话列表 VM：observeByAssistant→分组 SessionListItem 三型 + 置顶头唯一守卫（一次性旗标——SQL 序交错双置顶头 = Lazy 重复 key 崩溃）+ 滚动寄存 drawerScrollIndex/Offset（⚠ 刻意普通字段非 State，防每滚动帧全树重组）；初值构造时同步读 ChatViewStateStore；写走 onDrawerScrolled（同值早退 + 400ms 尾去抖）、onCleared apply() 兜底
 │   │       │   ├── SessionListItem.kt     · 会话列表项 sealed interface（PinnedHeader/DateHeader/Item）+ key/contentTypeTag 两属性收口：key 唯一性可证（行 = session.id、头 = hdr- 前缀，两类永不碰撞），contentType 按渲染形态分类（组头/会话行不共享槽池）
@@ -121,7 +121,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── DisplayRegexSlowListStore.kt · 慢脚本名单 SP 仓（display_regex_state/slow_scripts）：设备级持久——冷进程装配期同步载入 ⇒ 病态脚本零次执行（DisplayRegexTransformer.installSlowScriptStore 装配一次）
 │   │       │   │   ├── MessageActions.kt   · 消息动作行（拆分自 MessageBubble：版本切换 + 复制/重试/更多；编辑对话框挂面板外，预填取原 parts——变换后文本回填库会二次变换）；版本切换块拆 MessageVersionSwitcher（单版本早退 = 零节点）；摘要行只留「复制」——切版/重生成/更多一律不挂：重生成会对摘要生成回复、编辑会变正文、删除会经 parent_id 级联掉折叠点后整段（唯一真丢数据处）；（换肤绝不产生/消灭 Summary part）
 │   │       │   │   ├── MessageMoreSheet.kt · 消息「更多」底部面板（编辑/删除）+ 编辑对话框（输入框 = CursorFollowTextField 公共多行框，3~8 行）
-│   │       │   │   ├── MessageDisplayConfig.kt · 消息渲染配置（渲染/展示开关（含 htmlEnabled=原生 HTML 白名单渲染，源自 PreferenceSettings.html；mermaidEnabled/richHtmlEnabled = 富内容 A/B 门〔T8 接线，缺省关〕，≠ htmlEnabled 各管各的）+ 用户/助手/模型身份，一次打包透传）
+│   │       │   │   ├── MessageDisplayConfig.kt · 消息渲染配置（渲染/展示开关（含 htmlEnabled=原生 HTML 白名单渲染，源自 PreferenceSettings.html；mermaidEnabled/richHtmlEnabled = 富内容 A/B 门〔T8 已接 preference.mermaid/richHtml，出厂双关〕，≠ htmlEnabled 各管各的）+ 用户/助手/模型身份，一次打包透传）
 │   │       │   │   ├── MessageHeader.kt    · 消息头部（头像 + 名 + 时间日期，assistant 二选一 / user 跟开关）；⚠ AssistantHeaderAvatar 以 key(surging) 切瞬间重建整头像节点——item 缓存渲染下纯 clip 轮廓改不触发重绘，surging 完结那下终态轮廓不重建就永不上屏定格，重建首绘即须正确
 │   │       │   │   ├── MessageStatsLine.kt · 消息统计行（纯数字无单位：顶实心 = 总输入 / 顶半实 = 缓存量（命中才并排，共 5 项）/ 底 = 输出/速度/时长；token 缩写用 designsystem CompactNumber 共用实现，Float.oneDecimal 私有）
 │   │       │   │   ├── AssistantAvatar.kt  · 头像涌动形状钩子（rememberAvatarSurgeShape：生成中 Cookie6Sided 六瓣花边 3s/圈旋转；⚠ 回圆的上屏保证不在本函数而在 MessageHeader 的 key(surging) 节点重建——纯 clip outline 变更不触发重绘）
@@ -236,7 +236,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       └── java/com/mine/minechat/feature/chat/message/
 │   │           ├── parts/richtext/richcontent/
 │   │           │   ├── MermaidShellEndToEndTest.kt · A 壳**真机端到端**（台账 T4「SVG 回传端到端」）：主线程建 WebView + asset-loader 装配 → 壳加载 → postMessage 请求 → SVG+尺寸回执 → 产物断言（含 `<svg` + 宽高比有限正 + 矢量档）；断言刻意弱（版式数值随版本漂移，钉数值 = 钉资产版本）；60s 超时含 3.4MB JS 首解析；真机操作法（ColorOS AGP 预卸载死结 + USB 安装确认弹窗）→ 手动 install + am instrument，见 方案 §6
-│   │           │   ├── RichHtmlDirectEngineEndToEndTest.kt · B 类**真机端到端**（台账 T7）：协调器 request（html）→ 分派引擎 → 帽卫兵 → 直载 → 首帧稳定 → 截帧 → Raster Ready；断言两层 = 格式层（PNG magic + 宽高比有限正）+ **像素层**（采样格点必有着色——专防「软件画布空截帧」复发）；缓存命中路径由二跑覆盖（⚠ 诊断期吃过缓存幽灵——首版空产物被 T5 仓缓存致后续修复全被跳过，实证记 方案 §6）
+│   │           │   ├── RichHtmlDirectEngineEndToEndTest.kt · B 类**真机端到端**（台账 T7）：协调器 request（html）→ 分派引擎 → 帽卫兵 → 直载 → 首帧稳定 → 截帧 → Raster Ready；断言两层 = 格式层（PNG magic + 宽高比有限正）+ **像素层**（采样格点必有着色——专防「软件画布空截帧」复发）；缓存命中路径由二跑覆盖（⚠ 诊断期吃过缓存幽灵——首版空产物被 T5 仓缓存致后续修复全被跳过，实证记 方案 §6）；**网络字体回落专项**（坑点 #6：外链拦空响应 ⇒ 回落系统字不空白不挂死）
+│   │           │   ├── RichContentSpikeTest.kt · 富内容 **M1 真机 spike**（台账 T8，方案 §5.20）：延迟冷/温实测（冷 418ms / 温 150ms / 激活挂载 335ms——口径记类 KDoc）+ 渲染进程崩溃恢复（驱动侧 logcat 武装标记 + 外杀 sandboxed 子进程；生产真机 shell 无权杀则退化未实测，测试不算失败）+ 流式三卡增长两拍 → 落定齐 Ready（settle 去抖实证：增长期零入队）；快滑 P95/RSS 归 T8b
 │   │           │   └── RichContentFullFlowTest.kt · 富内容**全流程真机验收**（台账 T6「全流程测试」）：真宿主装配（ChatScreen 同款两 Local）→ 快照卡组合 → settle → 引擎（缓存装饰→A 壳）→ Ready 快照面（coil-svg + 展开钮）→ 点击展开 → 激活层（顶栏语言名+关闭）→ 关闭归还（层退出、快照卡仍在——列表层零依赖激活层存活 D5）；断言走字符串资源；60s 兜底（T4 实测整链 2.4s）
 │   │           ├── MarkdownGapLedgerRenderTest.kt · 换行账本·**真渲染器**验收（3 例，台账 #33 问题三·二轮）：把 MarkdownText 放进真 Compose 布局直接量各段节点**行盒倍数**与相邻段顶差（链路 = 线上 parseToArtifactCached → 清洗 → 吸附式重分配）——病灶段（青草味 2 行盒 / 门后 3 行盒 = 两头寄生 br 各付 1 空 / 放眼 1 / 块间零空隙）、ST 域 4 换行逐字 3 空、markdown 单空行恰 1 空；动机 = 甲一轮模型与真渲染器分叉（br 块模型 1 行、实占 2 行盒）漏检，此测试钉住二者一致
 │   │           └── MessageChainSmokeTest.kt · 消息链冒烟 4 例：用户气泡正文 / 助手全链（思考+工具+正文+Token，走通 MessageBubble→renderengine）/ ToolStep / ReasoningStep 完成态。覆盖判据：只测单 part 数据类能驱动的组件，整页装配件不测（伪造 UiState 贵一个量级，靠编译门 + 手测）；⚠ 全用完成态 part——运行态计时循环与 infinite_transition 会把 waitForIdle 永挂；文本经字符串资源取；标签只钉存在
@@ -245,11 +246,11 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）
 │   │   └── src/main/
 │   │       ├── java/com/mine/minechat/feature/settings/
-│   │       │   ├── SettingsUiState.kt · 设置状态：colorMode + themeId/dynamicColor/customThemes + fontGroupId
-│   │       │   ├── SettingsViewModel.kt · 设置 VM：读 themeSettings/effectSettings/preferenceSettings/fontSettings + 各 set + 自定义主题保存/删除
+│   │       │   ├── SettingsUiState.kt · 设置状态：colorMode + themeId/dynamicColor/customThemes + fontGroupId + 偏好开关面（含 mermaid/richHtml 富内容两门，T8）
+│   │       │   ├── SettingsViewModel.kt · 设置 VM：读 themeSettings/effectSettings/preferenceSettings/fontSettings + 各 set（含 onRichHtmlToggle 富内容 B 门）+ 自定义主题保存/删除
 │   │       │   ├── SettingsScreen.kt · 设置主页内容（home 的「设置」页签，由 app 壳经 HomeScreen(settingsSlot) 注入）：钉死顶栏（component/SettingsTabTopBar）+ 滚动列首用户头（component/SettingsUserHeader）+ 五大分区分组气泡（服务配置在 component/SettingsServiceGroup，通用/功能/数据/调试四气泡在 component/SettingsGroups）；不套 SettingsPage 骨架、不画底栏不铺底色（二者归页签容器）；14 子页各自套 SettingsPage 骨架
 │   │       │   ├── SettingsPreferencesScreen.kt · 偏好设置首页：五入口融合成一个气泡 → 各自子页
-│   │       │   ├── Preference{Visual,Render,Interaction,Display,Function}Screen.kt · 偏好·视觉/渲染/交互/展示/功能子页（交互页 = 三开关气泡之下独立「启动逻辑」气泡：启动时回到原会话，默认开；视觉页三分区气泡在 component/PreferenceVisualGroups.kt，本页只留接线 + 字号/字重滚轮弹窗）
+│   │       │   ├── Preference{Visual,Render,Interaction,Display,Function}Screen.kt · 偏好·视觉/渲染/交互/展示/功能子页（交互页 = 三开关气泡之下独立「启动逻辑」气泡：启动时回到原会话，默认开；渲染页 = **五门**（Markdown/公式/正文 HTML/图表 Mermaid/代码块 HTML 渲染——后两门 = 富内容 A/B 门 T8 接线，正文 vs 代码块文案区分坑点 #15）；视觉页三分区气泡在 component/PreferenceVisualGroups.kt，本页只留接线 + 字号/字重滚轮弹窗）
 │   │       │   ├── SettingsThemeConfigScreen.kt · 主题配置页壳：VM 注入 + SettingsPage 骨架分发 + 创建模式弹窗与删除确认宿主 + 动态颜色提示；两块区块 UI 在 component/ThemePresetSection.kt（预设主题网格）与 component/CustomThemeSection.kt（区块头「新建」行 + 自定义主题列表 + 四象限色块圆）；区块空态 = 公共 EmptyStateHint（in-flow 档）
 │   │       │   ├── SettingsFontConfigScreen.kt · 字体配置页：预设字体网格 + 自定义字体列表（选中/编辑/删除/新建）；主体只留骨架，FontPresetSection/CustomFontHeaderRow/CustomFontList 为私有子件，区块空态 = 公共 EmptyStateHint（in-flow 档，私有 CenteredEmptyHint 已铲）
 │   │       │   ├── SettingsFontCreateScreen.kt · 创建/编辑字体页：名称 + 预览 + 英文/中文字体槽（添加按钮选文件）+ 保存；两槽同构选文件 launcher 归一 rememberFontCopyLauncher（ManagedActivityResultLauncher<String, Uri?>）
@@ -279,7 +280,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   └── PreferencePlaceholder.kt · 偏好占位（SettingsPage/SettingsLayout 已上提 designsystem）
 │   │       │   ├── navigation/SettingsRoute.kt · 设置家族子页路由：SettingsPreferences/Preference×5/SettingsThemeConfig/SettingsFontConfig（data object）+ SettingsThemeCreateRoute(themeId?, colorMode)/SettingsFontCreateRoute(fontGroupId?)
 │   │       │   └── di/SettingsModule.kt · settingsModule：viewModelOf(SettingsViewModel)
-│   │       └── res/values/strings.xml · 设置文案（settings_*：颜色模式/偏好分组/视觉·渲染·交互·展示·功能/自定义主题/desc 等）
+│   │       └── res/values/strings.xml · 设置文案（settings_*：颜色模式/偏好分组/视觉·渲染·交互·展示·功能/自定义主题/desc 等；渲染组五门 = settings_item_{markdown,latex,mermaid,html,rich_html}——html 改「正文 HTML」+ rich_html「代码块 HTML 渲染」文案区分坑点 #15，T8）
 │   ├── provider/                   · 提供商
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（额外依赖 reorderable 拖拽排序）
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）
@@ -593,7 +594,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── ThemeSettings.kt    · 主题设置模型（colorMode/themeId/dynamicColor/customThemes）
 │   │       ├── StartupSnapshot.kt  · 冷启动预填快照：模型/助手/会话三指针 + restoreLastSession 开关的 SP 镜像同步读结果，供 ChatSelection 构造期首帧预填；默认全空+开关开，权威源仍 DataStore
 │   │       ├── EffectSettings.kt   · 特效设置模型（avatarSurge 头像涌动/messageAnimation 过渡动画/inputBlur 输入框毛玻璃/bubbleBlur 聊天气泡毛玻璃/sidebarMode 侧边栏模式）
-│   │       ├── PreferenceSettings.kt · 偏好开关模型（渲染/交互/展示/功能组）：markdown·latex·html 与展示组已接渲染链路，restoreLastSession 已接启动恢复链，其余开关仅落盘未消费
+│   │       ├── PreferenceSettings.kt · 偏好开关模型（渲染/交互/展示/功能组）：markdown·latex·html·mermaid·richHtml 与展示组已接渲染链路（mermaid/richHtml = 富内容 A/B 门，出厂双关 = 待裁 #6），restoreLastSession 已接启动恢复链，其余开关仅落盘未消费
 │   │       ├── UserProfile.kt        · 用户档案（名称+头像+persona）；home 设置页签用户头/用户消息头部/用户资料页消费；persona = {{persona}} 宏数据源
 │   │       ├── AssistantHeaderDisplay.kt · 「助手头像显示」二选一枚举（Assistant 助手 / Model 模型）
 │   │       ├── SidebarMode.kt      · 「侧边栏模式」二选一枚举（Overlay 覆盖默认 / Push 挤压）
@@ -923,7 +924,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
 │   │   └── src/main/java/com/mine/minechat/core/datastore/
-│   │       ├── SettingsDataStore.kt · 个性化设置底层读写（颜色模式/主题/动态颜色/自定义主题 JSON + 特效 5 键 + 偏好 16 键（含 restore_last_session 默认开）+ 用户档案 3 键 + 字体组 1 键 + 崩溃日志开关 1 键；themeSettings 每次发射顺写主题 SP 镜像 + themeSettingsSnapshot() 首帧同步快照；userProfile 同款顺写 profile 镜像 + userProfileSnapshot()）
+│   │       ├── SettingsDataStore.kt · 个性化设置底层读写（颜色模式/主题/动态颜色/自定义主题 JSON + 特效 5 键 + 偏好 17 键（含 restore_last_session 默认开 + rich_html 富内容 B 门，T8）+ 用户档案 3 键 + 字体组 1 键 + 崩溃日志开关 1 键；themeSettings 每次发射顺写主题 SP 镜像 + themeSettingsSnapshot() 首帧同步快照；userProfile 同款顺写 profile 镜像 + userProfileSnapshot()）
 │   │       ├── ThemeMirror.kt · 主题四键 SharedPreferences 镜像（internal，theme_mirror 微型 SP 文件：write 随主题流发射顺写 + snapshot 同步读出供 MainActivity 首帧 initialValue——根治「先默认主题 1-2 秒后闪切」；DataStore 仍为唯一权威源，镜像失效最坏 = 闪一帧等同旧行为）
 │   │       ├── ProfileMirror.kt · 用户档案三键 SP 镜像（internal，profile_mirror：名称/头像/设定；write 随 userProfile 流发射顺写 + snapshot 同步读出；供头像共享元素两端与聊天页用户头做 initialValue——根治转场首帧飞兜底首字母「M」〔overlay 画的是目标端冷组合首帧〕；DataStore 仍为唯一权威源，镜像失效最坏 = 闪一帧等同旧行为）
 │   │       ├── StartupMirror.kt · 启动指针四键 SP 镜像（internal，startup_mirror：模型/助手/会话三指针 + restoreLastSession 开关；写入=指针落盘处顺写 + Bootstrap 每次冷启权威回填；供 ChatSelection 构造期同步读首帧预填，镜像失效最坏=退回异步路径；writeAssistantAndSession 助手+会话两键单次提交，防「新助手+旧会话」错配）

@@ -68,6 +68,9 @@ internal fun rememberChatDisplayBundles(
         markdownEnabled = preferenceSettings.markdown,
         latexEnabled = preferenceSettings.latex,
         htmlEnabled = preferenceSettings.html,
+        // 富内容渲染两门（T8 接线；出厂双关 = 待裁 #6 裁定 2026-10-10「默认保守」，现网行为默认不变）
+        mermaidEnabled = preferenceSettings.mermaid,
+        richHtmlEnabled = preferenceSettings.richHtml,
         avatarSurge = effectSettings.avatarSurge,
         userAvatar = preferenceSettings.userAvatar,
         messageBubble = preferenceSettings.messageBubble,

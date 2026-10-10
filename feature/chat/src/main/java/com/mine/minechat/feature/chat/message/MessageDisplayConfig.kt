@@ -15,11 +15,11 @@ data class MessageDisplayConfig(
     val hazeState: HazeState? = null,
     val markdownEnabled: Boolean = true,
     val latexEnabled: Boolean = true,
-    /** 原生 HTML 白名单渲染（偏好·渲染·HTML；关闭时未知标签剥壳只留纯文本 = 历史行为） */
+    /** 原生 HTML 白名单渲染（偏好·渲染·正文 HTML；关闭时未知标签剥壳只留纯文本 = 历史行为；≠ [richHtml]，坑点 #15） */
     val htmlEnabled: Boolean = false,
-    /** A 类 mermaid 富渲染门（偏好·渲染·Mermaid；≠ 正文管线，T8 接线，缺省值待裁 #6） */
+    /** A 类 mermaid 富渲染门（偏好·渲染·图表；≠ 正文管线。T8 已接线 = preference.mermaid；出厂关 = 待裁 #6 裁定） */
     val mermaidEnabled: Boolean = false,
-    /** B 类代码块 HTML 富渲染门（≠ [htmlEnabled] 正文白名单，坑点 #15；T8 接线，缺省值待裁 #6） */
+    /** B 类代码块 HTML 富渲染门（偏好·渲染·代码块 HTML 渲染；≠ [htmlEnabled] 正文白名单，坑点 #15。T8 已接线 = preference.richHtml；出厂关 = 待裁 #6 裁定） */
     val richHtmlEnabled: Boolean = false,
     // 展示开关
     /** 消息生成头像涌动：生成中末尾流式助手头像轮廓花边旋转（设置·视觉·特效，默认开） */

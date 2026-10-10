@@ -12,7 +12,7 @@ import com.mine.minechat.feature.settings.R
 import com.mine.minechat.feature.settings.component.preferenceSwitch
 import org.koin.androidx.compose.koinViewModel
 
-/** 偏好·渲染子页：Markdown / 公式 / HTML（已接入 chat 渲染，HTML 默认关）/ 图表（仅落盘、未接入）。 */
+/** 偏好·渲染子页：Markdown / 公式 / 正文 HTML / 图表（Mermaid）/ 代码块 HTML——五门全已接线（T8：后两门 = 富内容渲染 A/B 类路由门）。 */
 @Composable
 fun PreferenceRenderScreen(
     viewModel: SettingsViewModel = koinViewModel(),
@@ -24,11 +24,13 @@ fun PreferenceRenderScreen(
         latex = uiState.latex,
         mermaid = uiState.mermaid,
         html = uiState.html,
+        richHtml = uiState.richHtml,
         onBack = onBack,
         onMarkdownToggle = viewModel::onMarkdownToggle,
         onLatexToggle = viewModel::onLatexToggle,
         onMermaidToggle = viewModel::onMermaidToggle,
         onHtmlToggle = viewModel::onHtmlToggle,
+        onRichHtmlToggle = viewModel::onRichHtmlToggle,
     )
 }
 
@@ -38,11 +40,13 @@ private fun PreferenceRenderScreenContent(
     latex: Boolean,
     mermaid: Boolean,
     html: Boolean,
+    richHtml: Boolean,
     onBack: () -> Unit,
     onMarkdownToggle: (Boolean) -> Unit,
     onLatexToggle: (Boolean) -> Unit,
     onMermaidToggle: (Boolean) -> Unit,
     onHtmlToggle: (Boolean) -> Unit,
+    onRichHtmlToggle: (Boolean) -> Unit,
 ) {
     SettingsPage(
         title = stringResource(R.string.settings_group_render),
@@ -53,6 +57,7 @@ private fun PreferenceRenderScreenContent(
             preferenceSwitch(R.string.settings_item_latex, R.string.settings_item_latex_desc, latex, onLatexToggle)
             preferenceSwitch(R.string.settings_item_mermaid, R.string.settings_item_mermaid_desc, mermaid, onMermaidToggle)
             preferenceSwitch(R.string.settings_item_html, R.string.settings_item_html_desc, html, onHtmlToggle)
+            preferenceSwitch(R.string.settings_item_rich_html, R.string.settings_item_rich_html_desc, richHtml, onRichHtmlToggle)
         }
     }
 }
@@ -66,11 +71,13 @@ private fun PreferenceRenderScreenPreview() {
             latex = false,
             mermaid = false,
             html = false,
+            richHtml = false,
             onBack = {},
             onMarkdownToggle = {},
             onLatexToggle = {},
             onMermaidToggle = {},
             onHtmlToggle = {},
+            onRichHtmlToggle = {},
         )
     }
 }

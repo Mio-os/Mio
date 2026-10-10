@@ -48,6 +48,8 @@ class SettingsDataStore(private val context: Context) {
     private val keyLatex = booleanPreferencesKey("latex")
     private val keyMermaid = booleanPreferencesKey("mermaid")
     private val keyHtml = booleanPreferencesKey("html")
+    // B 类代码块 HTML 富渲染门（≠ keyHtml 正文白名单，坑点 #15 两门各管各的；富内容渲染 T8）
+    private val keyRichHtml = booleanPreferencesKey("rich_html")
     private val keyAutoScroll = booleanPreferencesKey("auto_scroll")
     private val keyHaptic = booleanPreferencesKey("haptic")
     private val keyNavButton = booleanPreferencesKey("nav_button")
@@ -159,6 +161,7 @@ class SettingsDataStore(private val context: Context) {
             latex = prefs[keyLatex] ?: true,
             mermaid = prefs[keyMermaid] ?: false,
             html = prefs[keyHtml] ?: false,
+            richHtml = prefs[keyRichHtml] ?: false,
             autoScroll = prefs[keyAutoScroll] ?: true,
             haptic = prefs[keyHaptic] ?: false,
             navButton = prefs[keyNavButton] ?: false,
@@ -199,8 +202,11 @@ class SettingsDataStore(private val context: Context) {
     /** 写入图表 / Mermaid 渲染开关 */
     suspend fun setMermaid(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyMermaid] = enabled } }
 
-    /** 写入 HTML 渲染开关 */
+    /** 写入 HTML 渲染开关（正文白名单；≠ 代码块 B 类 [setRichHtml]） */
     suspend fun setHtml(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyHtml] = enabled } }
+
+    /** 写入代码块 HTML 富渲染开关（B 类快照管线，富内容渲染 T8） */
+    suspend fun setRichHtml(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyRichHtml] = enabled } }
 
     /** 写入自动滚动开关 */
     suspend fun setAutoScroll(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyAutoScroll] = enabled } }

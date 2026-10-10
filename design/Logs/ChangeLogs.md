@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-10 · 富内容渲染 T8 · 设置开关接线（五层）+ M1 spike 验收（§5.20 回填）
+
+- **待裁 #6 裁定（用户拍板）**：出厂**双关**——Mermaid（A 门）/代码块 HTML（B 门）缺省 false，现网行为零变化；改出厂值 = 后续一次裁定。
+- **接线链五层零分叉**：`PreferenceSettings.richHtml`（model）→ DataStore `rich_html` 键 + `setRichHtml` → `SettingsRepository` 接口/impl → `SettingsViewModel.onRichHtmlToggle` + UiState → `PreferenceRenderScreen` **第五开关**；`ChatScreenData` 填 `mermaidEnabled/richHtmlEnabled` 进 `MessageDisplayConfig`（T6 已穿线到 `ProvideRichContentContext` → `RichContentRoute.decide`——链闭）。**坑点 #15 兑现**：html（正文白名单）文案改「正文 HTML」、新开关「代码块 HTML 渲染」，两门各管各的 UI 文案区分。
+- **M1 spike（`RichContentSpikeTest` 真机 8ea2cba8，方案 §5.20 回填）**：冷渲染 418ms / 温渲染（仓命中）150ms / 激活层挂载 335ms（口径 = 点按→层挂载不含 Chromium 首帧；真首冷全链 = T4 实测 2.4s 同机）；流式三卡增长两拍 → 落定齐 Ready（settle 去抖实证：增长期零入队）；**崩溃恢复未实测**（生产真机 shell 无权杀隔离 uid 渲染子进程——`kill` Operation not permitted，如实记录，代码路径经单测/争用语义覆盖）；快滑 P95/长会话 RSS/嵌套滚动混排 → **T8b Macrobenchmark 专项**（用户裁定另成一任务，台账另立行）。B E2E 新增**网络字体回落专项**（坑点 #6 ✓：外链拦空响应 ⇒ 回落系统字不空白不挂死）。
+- **st-boundary.md §2 指针注**（台账 T8 拖欠项收口）：2026-10-09「未立项」裁定行补「已另立原生通道（富内容渲染方案.md，自建 WebView 快照管线非 ST 语义）」——防后来者按旧裁定误判。
+- 测试：spike 3 例 + B E2E 2 例（含字体回落）真机 OK；JVM chat 全绿；lineGate 硬门过；app 编译过。方案 §6/§5.20（回填）/ 台账 T8 ✅ + T8b 立行 / FILETREE（model/datastore/domain/repository/settings 六处行 + spike 测试行 + settings strings/chat androidTest 树）/ st-boundary §2。
+
 ## 2026-10-10 · 富内容渲染 T7 · B 类 html 直载（安全契约全开 + 位图截帧 + 三真机坑实证）
 
 - **`RichHtmlDirectEngine`**（B 类直载引擎）：帽卫兵 → `loadDataWithBaseURL(about:blank)`（自建空域 + **无桥**——minechat 注入对象按 origin 只绑 appassets，B 页拿不到）→ 首帧稳定链（onPageFinished〔宿主 client 路由〕→ DOM readyState 轮询 → 双 Choreographer 帧）→ 两遍排版（1px 量 contentHeight → 实高重排，最长边帽 4096）→ 软件画布截帧（×density）→ IO 线程 PNG 编码；宿主 `dispatchEngine` 按语言分派 A/B。**`RichHtmlGuard`**（D10 资源帽：512KB/64 层，迭代遍历防爆栈；不预清洗只量不洗——坑点 #11）+ JVM 5 例。
