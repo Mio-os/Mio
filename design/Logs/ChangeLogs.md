@@ -3,6 +3,17 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-10 · MVU T7 · 宿主宏数据源三形态落地：变量进 prompt 的读通道（get/format/format_quoted + 通道接线）
+
+- **改了什么**（core:domain 变量包 +1、prompt/macro +1、宏通道 5 文件扩字段、feature:chat 组装器接线 + 2 测试类）：
+  - **宏注册层**（新 `prompt/macro/MvuVariableMacros.kt`，挂门面注册口——非 ST 引擎宏，酒馆助手宿主宏借道）：`get_message_variable`（字符串原样/其余 JSON.stringify）/ `format_message_variable`（YAML 块 + 换行垫宏列空格）/ `format_message_variable_quoted`（字符串值双引号）。**宏名实测勘正：quoted 后缀在 variable 之后**（JS-Slash-Runner `macro_like.ts:96-118` 全文重读 + 子代理对拍）。
+  - **纯语义层**（新 `variable/VariableMacroFormat.kt`）：`$` 前缀键深度剔除（omitDeepBy）/ JSON.stringify 口径（整数 Double 重打 2.0→2）/ YAML 块风格 **M1 近似**（2 空格缩进·插入序·紧凑序列项 `- c: 3`·块字面量 `|-`·「重读变类型」字符串强制引号；quoted 多行走转义）/ 路径根 = `{stat_data,...}` **整份包装**。
+  - **通道**：`PipelineConfig.messageVariables`（原料 `MessageVariable?`，包装构造收在 `macroContextOf` 内部）→ `MacroContext` → `MacroEnvRawContext/MacroEnv` 扩字段 → handler。全默认值 ⇒ 既有调用方与 golden **零漂移**（512 例里 477 老用例原样绿），`PromptBuilder` 骨干零改动兑现。
+  - **接线**：`ChatPromptAssembler`（链尾消息 `nearestWithData`〔D5 含自身向上〕，无链 ⇒ null ⇒ 宏输出 `null` 文本，与宿主「该消息无 variables ⇒ {}」同构）+ ChatModule 装配。
+  - **语义核对补钉**（源码事实，测试钉死）：空路径 = lodash 合法键字面量 `''` ⇒ 必 miss ⇒ `null`；yaml@2.9.1 强制引号「会被误读」的字符串值（`"0123"`/`"true"`/`"null"`）；quoted 多行 = 转义非块字面量。偏差 #16（垫片按根文本列/裸宏 null/楼层 D5 vs findLastIndex/机制收口）#17（YAML 近似无折行等）入方案 §5.9（共十七条）。
+- **影响什么逻辑**：卡片/世界书/预设里的 MVU 三宏从此有真数据——开场白 initvar 铺的 `stat_data` 经链尾快照进 prompt，AI 能读到变量（此前宏留原文）；`get_` 路径形状（`stat_data.主角.好感度`）与宿主逐条对齐。其余 4 作用域（chat/character/preset/global）**不注册**：卡片里写了留原文失败可见，不给假数据。
+- **测试**：新 `MvuVariableMacrosTest`(20) + `VariableMacroFormatTest`(15)；`:core:domain` **512 全绿**（+35）、`:feature:chat` 编译过、`lineGate` 硬门过。
+
 ## 2026-10-10 · MVU T6 · [initvar] 初始化器落地：开场白成链根即铺初始变量（YAML 子集 + 合并语义修正 + 播种器接线）
 
 - **改了什么**（core:domain 变量包 +3 主文件 3 改 + 2 测试类 1 测试改；feature:chat 1 新 3 改）：

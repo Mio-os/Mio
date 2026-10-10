@@ -2,6 +2,7 @@ package com.mine.minechat.feature.chat
 
 import com.mine.minechat.core.domain.chat.ChainWindow
 import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
+import com.mine.minechat.core.domain.repository.MessageVariableRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.domain.repository.RegexRepository
@@ -15,6 +16,7 @@ import com.mine.minechat.core.domain.prompt.pipeline.SamplingParams
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.MessageVariable
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.RegexPlacement
 import com.mine.minechat.core.model.UserProfile
@@ -62,6 +64,7 @@ class ChatPromptAssembler(
     private val regexRepo: RegexRepository,
     private val settingsRepo: SettingsRepository,
     private val modelRepo: ModelRepository,
+    private val variableRepo: MessageVariableRepository,
 ) {
 
     suspend fun assemble(
@@ -81,7 +84,10 @@ class ChatPromptAssembler(
 
         // 宏接线：{{user}}/{{persona}} ← 用户档案（组装时读当前值，DataStore 保证 name 非空回落「Mine」）
         val profile = settingsRepo.userProfile.first()
-        val config = configOf(modelWireId, profile)
+        // MVU 变量通道（T7）：链尾消息（含自身向上）最近有效快照进宏上下文（D5；
+        // 无链/无行 ⇒ null ⇒ 三宏按「无变量」输出 null 文本，与宿主 `variables.ts:70 ?? {}` 同构）
+        val variables = history.lastOrNull()?.let { variableRepo.nearestWithData(it.id) }
+        val config = configOf(modelWireId, profile, variables)
 
         // ⭐ 路线分叉：绑定且解析得到 → 预设路线（四路库数据全读）；否则简单路线（什么都不读）
         val preset = assistant.presetId.takeIf { it.isNotBlank() }?.let { presetRepo.getById(it) }
@@ -122,7 +128,7 @@ class ChatPromptAssembler(
     }
 
     /** 两路共用的管线配置（路线差异只在入参面：简单路线不传预设/书/脚本，见 [assemble]）。 */
-    private fun configOf(modelWireId: String, profile: UserProfile) = PipelineConfig(
+    private fun configOf(modelWireId: String, profile: UserProfile, variables: MessageVariable?) = PipelineConfig(
         // 客户端容忍：无开场白的助手是常态，只强制角色名
         cardRequire = listOf("name"),
         // App 语义：登记的脚本即执行（配置.py 的 execute=False 是请求对照实验态）
@@ -134,6 +140,7 @@ class ChatPromptAssembler(
         model = modelWireId,
         userName = profile.name,
         persona = profile.persona,
+        messageVariables = variables,
     )
 
     /**

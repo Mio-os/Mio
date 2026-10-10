@@ -58,7 +58,10 @@ class TavernMacroResolver(
     /** 全局变量仓库（ST ctx.variables.global；跨 apply 持久）。 */
     private val varGlobal = MapVariableStore()
 
-    private val registry = MacroRegistry().also { registerBuiltinMacros(it, random) }
+    private val registry = MacroRegistry().also {
+        registerBuiltinMacros(it, random)
+        registerMvuVariableMacros(it) // MVU 宿主宏（macro_like.ts；M1 = message 三形态）
+    }
     private val engine = MacroEngine(registry)
 
     // ===== 旧引擎死代码候命簇（见类 KDoc；生产零引用）=====
@@ -151,6 +154,7 @@ class TavernMacroResolver(
             ),
             lastGenerationType = context.lastGenerationType,
             nowMillis = nowProvider().toInstant().toEpochMilli(),
+            messageVariables = context.messageVariables,
         ),
     )
 

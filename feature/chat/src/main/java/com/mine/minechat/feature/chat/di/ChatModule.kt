@@ -19,8 +19,9 @@ import java.io.File
 
 val chatModule = module {
     // ST 组装管线接线面（PresetRepository/WorldBookRepository/RegexRepository/SettingsRepository/ModelRepository → PromptBuilder；
-    // SettingsRepository 供 {{user}}/{{persona}} 宏接线读用户档案，ModelRepository 供编辑落库烘焙解析 {{model}} 显示名）
-    single { ChatPromptAssembler(get(), get(), get(), get(), get()) }
+    // SettingsRepository 供 {{user}}/{{persona}} 宏接线读用户档案，ModelRepository 供编辑落库烘焙解析 {{model}} 显示名；
+    // MessageVariableRepository 供 MVU 三宏变量通道（T7，D5 链尾最近有效快照）
+    single { ChatPromptAssembler(get(), get(), get(), get(), get(), get()) }
     // 显示端正则脚本流（方案 B 显示通道收集面：ChatSelection/Assistant/Preset/Regex 四路 Room Flow → 渲染端换肤）
     single { ChatDisplayScripts(get(), get(), get(), get()) }
     // 生成宿主（2026-09-25 进程级保活）：**生命周期随进程，不随页面进出**（先例 LogcatRecorder）——

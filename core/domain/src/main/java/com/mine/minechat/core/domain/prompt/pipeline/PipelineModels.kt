@@ -4,6 +4,7 @@ import com.mine.minechat.core.domain.prompt.preset.PresetExpander
 import com.mine.minechat.core.domain.prompt.worldbook.MergeStrategy
 import com.mine.minechat.core.domain.prompt.worldbook.MergeTieBreak
 import com.mine.minechat.core.domain.prompt.worldbook.WorldBookActivator
+import com.mine.minechat.core.model.MessageVariable
 import com.mine.minechat.core.model.RegexPlacement
 import com.mine.minechat.core.model.WorldInfoPosition
 
@@ -158,6 +159,14 @@ data class PipelineConfig(
     /** null = 跟随预设 squash_system_messages（Python REQ.squash_system 三态）。 */
     val squashSystem: Boolean? = null,
     val dropEmpty: Boolean = true,
+    // ===== MVU 变量通道（T7；默认 null = 无变量链，既有调用方/golden 零改动）=====
+    /**
+     * MVU message 变量原料（`{{get_message_variable::stat_data.a}}` 等三宏的数据源；
+     * 路径根 = `{stat_data, display_data, initialized_lorebooks}` 整份包装）。组装接线面
+     * 传 `MessageVariableRepository.nearestWithData(链尾消息 id)` 的产物（D5：含自身向上）；
+     * 包装构造是 core:domain 内部件（[macroContextOf] 内联消化），接线面不碰 JSON 形状。
+     */
+    val messageVariables: MessageVariable? = null,
 )
 
 /** 组装产物（对照 build() 返回 (body, report, msgs) 中 VM/golden 消费的部分）。 */

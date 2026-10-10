@@ -1,6 +1,7 @@
 package com.mine.minechat.core.domain.prompt.macro
 
 import com.mine.minechat.core.domain.prompt.macro.engine.MacroEnvInstruct
+import kotlinx.serialization.json.JsonElement
 
 /**
  * 宏上下文（门面 [TavernMacroResolver] 的注入原料；阶段 6 换芯后映射进新引擎
@@ -61,6 +62,14 @@ class MacroContext(
     var instruct: MacroEnvInstruct = MacroEnvInstruct(),
     /** 最近生成类型（`{{lastGenerationType}}`，打桩缺省 ''，§10.6）。 */
     var lastGenerationType: String = "",
+    // ===== MVU 变量通道（T7；全默认值 ⇒ 既有调用方零改动，同阶段 6 扩字段手法）=====
+    /**
+     * MVU message 变量的**包装对象**（路径根 = `{stat_data, ...}` 整份，非 stat_data 本身；
+     * `get/format/format_quoted_message_variable` 三宏的数据源）。null = 该会话无变量链
+     * （宏按「无变量」语义输出）。由组装接线面从 `MessageVariableRepository.nearestWithData`
+     * 构造注入（D5：链尾消息含自身向上）。
+     */
+    var messageVariables: JsonElement? = null,
 )
 
 /**
