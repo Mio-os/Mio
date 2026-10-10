@@ -3,6 +3,12 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-10 · MVU 装机+清库 · 主库 26→27 破坏性重建执行完毕（事后回报，台账 #32）
+
+- **操作**：release 覆盖安装 `minechat-release-20261010-13-21.apk`（`lastUpdateTime` 10-09 10:56:51 → 10-10 13:29:17，设备 8ea2cba8）；首启触发 `fallbackToDestructiveMigration`——**主库已清**：旧 15 表数据归零、`message_variable` 第 16 表新就位（CLAUDE.md §0.1 事后回报即此条）；knowledge.db / workenv 独立库不受影响。
+- **验证**：进程稳（pid 存活、无 SQLite/Room 异常、MainActivity 正常上屏）；MVU 链路真机功能验证（L2）与 golden 对拍（L1）仍待 T8 后做。**M1 变量包（T1–T7）首次上真机。**
+- **文档**：方案 §6.1 落事件、§6.2 改口（装机已发生，功能验证未做）。
+
 ## 2026-10-10 · MVU T7 · 宿主宏数据源三形态落地：变量进 prompt 的读通道（get/format/format_quoted + 通道接线）
 
 - **改了什么**（core:domain 变量包 +1、prompt/macro +1、宏通道 5 文件扩字段、feature:chat 组装器接线 + 2 测试类）：
