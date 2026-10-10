@@ -138,7 +138,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │       ├── TextPart.kt           · 正文块（Markdown 渲染入口，透传 markdown/latex/html 三开关）
 │   │       │   │       ├── ThinkingBlock.kt      · 思考块（隐藏步骤段与步骤正文各一段 `AnimatedVisibility(expandVertically/shrinkVertically)`：尺寸与内容生命周期同一条时间线、两方向都由裁剪驱动；步骤分派私件 StepItem）
 │   │       │   │       ├── ThinkingStepRow.kt    · 思考步骤行（图标槽/右箭头/时间线内容区三私件；内容区 `AnimatedVisibility` 裁剪显现——`clip` 默认 true + exit 跑完才销毁 ⇒ 展开被容器露出、收起被容器挡掉）
-│   │       │   │       ├── ReasoningStep.kt      · 推理步骤（灯泡图标/标题三分支/右侧耗时三私件；子件内 thinkingTitle 空判保 K2 智能转换链）
+│   │       │   │       ├── ReasoningStep.kt      · 推理步骤（灯泡图标/标题三分支/右侧耗时三私件；子件内 thinkingTitle 空判保 K2 智能转换链；内容变化同拍打 RenderCommitTick + ReasoningPreviewTailPin 监听 maxValue 钉预览尾——思考高速大块冲底修）
 │   │       │   │       ├── ToolStep.kt           · 工具步骤（icon/label lambda 为 ToolStepIcon/ToolStepLabel 私件，呼吸动画取值留本件）
 │   │       │   │       ├── AttachmentContent.kt    · 附件渲染（图片等比铺开 + 文件卡片；气泡图 Coil model 经 localPathOf 解码——裸剥前缀会裂转义扩展名图）
 │   │       │   │       ├── SummaryBlock.kt     · 压缩摘要卡（方案 → design/功能/上下文压缩/方案.md）：只读卡片——Settings_ContextCompress 图标 +「上下文摘要」+ ≈N token（estimateTokens 现算）+ 右箭头展开收起（rememberSaveable），hint 恒显，展开后 TextPart 渲染摘要正文（三开关与气泡同源）；⚠ 永不接删除等写操作（parent_id CASCADE 连带删整段下游 = 唯一丢用户数据处，见 MessageActions 特判）

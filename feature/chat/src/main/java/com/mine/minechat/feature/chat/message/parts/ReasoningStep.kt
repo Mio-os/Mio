@@ -2,6 +2,7 @@ package com.mine.minechat.feature.chat.message.parts
 
 import android.util.Log
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
@@ -27,6 +29,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.feature.chat.R
+import com.mine.minechat.feature.chat.message.LocalRenderCommitTick
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import kotlinx.coroutines.delay
@@ -57,6 +60,9 @@ private fun formatDuration(seconds: Float): String = String.format(Locale.US, "%
 /**
  * 单个思考步骤（对齐 MR ChatMessageReasoningStep）：灯泡图标 + 动态标题 / 实时耗时 + 三态预览。
  * 生成中自动进入「预览」并实时计时、内容尾部渐变淡出、限高 100dp；生成完自动收起（手动展开则不收回）。
+ * 高速推流防护（2026-10-10）：内容变化同拍打 [RenderCommitTick]（思考无 artifact 回灌处，脉冲由此补，
+ * 列表钉底电平才能 pending 在增长自己那次测量里）；预览尾部钉住改 [ReasoningPreviewTailPin]（maxValue
+ * 测量后驱动，不再读上一拍旧值）。
  * 2026-09-26 ④ B批拆包：主件只留三态机 + 计时效应 + Row 编排；灯泡图标拆 [ReasoningStepIcon]、
  * 动态标题三分支拆 [ReasoningStepLabel]、右侧实时耗时拆 [ReasoningStepTimingExtra]。
  */
@@ -67,19 +73,27 @@ fun ReasoningStep(part: ChatMessagePart.Thinking) {
     var durationSeconds by remember { mutableStateOf(initialSeconds(part)) }
     val scrollState = rememberScrollState()
 
-    // 生成中自动预览 + 预览区钉住尾部；生成完把「预览」自动收成「收起」（手动展开的 Expanded 不受影响）
+    // 渲染提交脉冲（列表级下发）：思考是纯 Text 同步渲染，没有 MarkdownText 那样的 artifact 回灌处
+    // 可打点——「内容变化 = 高度即将变化」的同拍脉冲由此补上。正文侧钉底三源里 ② 是唯一保证项，
+    // 思考此前只有 ①（前沿占位、非保证项）和 ③（事后电平、先下垂才发现），高速大块推流时
+    // 底边一帧冲下去几百 px 再被拽回（2026-10-10 实测症状），见 RenderCommitTick KDoc。
+    val renderTick = LocalRenderCommitTick.current
+
+    // 生成中自动预览；生成完把「预览」自动收成「收起」（手动展开的 Expanded 不受影响）
     LaunchedEffect(part.content, loading) {
         if (loading) {
             if (!state.expanded) {
                 state = ReasoningCardState.Preview
                 Log.d(TAG, "Thinking→Preview contentLen=${part.content.length}")
             }
-            scrollState.scrollTo(scrollState.maxValue)
+            // 与 recomposition 同帧、在测量前：电平 pending 在增长自己那次测量里 = 钉底原子落地
+            renderTick.tick()
         } else if (state == ReasoningCardState.Preview) {
             state = ReasoningCardState.Collapsed
             Log.d(TAG, "Thinking Preview→Collapsed contentLen=${part.content.length}")
         }
     }
+    ReasoningPreviewTailPin(scrollState = scrollState, loading = loading, isPreview = { state == ReasoningCardState.Preview })
     // 生成中实时计时（50ms 一跳）
     LaunchedEffect(loading) {
         if (loading) {
@@ -126,6 +140,26 @@ fun ReasoningStep(part: ChatMessagePart.Thinking) {
             }
         },
     )
+}
+
+/**
+ * 预览区尾部钉住（2026-10-10 乙修）：监听 [ScrollState.maxValue]——**测量落地后**才刷新的值，
+ * 增长多少钉多少。旧写法在 content 键效应里 `scrollTo(maxValue)`：效应先于本帧测量执行，读到的
+ * 永远是上一拍旧值 ⇒ 预览落后内容一拍，高速大 chunk 时窗口内文字整块翻跳。
+ * 不能改成「content 键效应里先等一帧再滚」的等待型写法：持续推流下每个 delta 都重启效应，
+ * 挂起的等待会被逐个取消，钉住永远落不了地。本效应按 loading 键长活、不随 chunk 重启；
+ * loading 结束或手动展开时不钉（尾部钉住是预览态语义）。
+ */
+@Composable
+private fun ReasoningPreviewTailPin(
+    scrollState: ScrollState,
+    loading: Boolean,
+    isPreview: () -> Boolean,
+) {
+    LaunchedEffect(loading) {
+        snapshotFlow { scrollState.maxValue }
+            .collect { if (loading && isPreview()) scrollState.scrollTo(it) }
+    }
 }
 
 /** 灯泡图标（secondary 色）。2026-09-26 ④ B批拆包自 [ReasoningStep]。 */

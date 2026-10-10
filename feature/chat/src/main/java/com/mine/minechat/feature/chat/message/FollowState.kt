@@ -85,7 +85,8 @@ internal class FollowState {
  * - 点火：三个**外因**源，一律只置电平（onPin → Pin → 合流异步 requestScrollToItem），不驱动同步动作——
  *   ① **parts 真变（chunk 到达）**：前沿占位。渲染侧异步回灌未落地时，这枚电平会被「当时还旧的底」
  *      那次测量消费掉，所以它**不是**保证项；
- *   ② **渲染提交脉冲**（[RenderCommitTick]，artifact 落地那一刻）：与「高度即将变化」因果对齐，
+ *   ② **渲染提交脉冲**（[RenderCommitTick]，artifact 落地那一刻；思考无 artifact，由 [ReasoningStep]
+ *      在内容变化同拍补打，2026-10-10）：与「高度即将变化」因果对齐，
  *      电平必然 pending 在增长自己那次测量里 = 六版「预布局合流」语义原样复现（2026-09-22 补，根治项）；
  *   ③ **底边越过锚线**（正向电平补钉）：兜住无 parts / 无提交的高度变化——token 统计行出现、
  *      思考 Preview→Collapsed、图片到达、输入框多行/附件抬高锚线（键盘另有 ImeDelta 专线）。

@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-10 · 思考高速大块冲底根治（钉底保证项 ② 补齐思考 + 预览尾钉改测量后驱动）
+
+- **症状**：推理模型高速/大批量推思考 chunk 时，思考容器底边一帧冲下去几百 px（文字跟着下来）下一帧被拽回——与旧「正文替换撑爆」同族观感、不同机理（思考链无 `animateContentSize`，动的是滚动钉底）。
+- **根因**：钉底三源里 ②（渲染提交脉冲，唯一「与高度变化同拍」保证项）只由 MarkdownText artifact 回灌打——思考是纯 `Text` 同步渲染无 artifact ⇒ ② 对思考天然缺席，只剩 ①（前沿占位、非保证项）+ ③（事后电平、先下垂才发现）。
+- **甲修**：`ReasoningStep` 内容变化同拍补打 `RenderCommitTick`（`LocalRenderCommitTick` 通道现成，MarkdownText 同款）——钉底电平 pending 在增长自己那次测量里，原子落地；写入方/② KDoc、性能文档 §5.1/5.2 同步。
+- **乙修**：预览尾部钉住 `scrollTo(maxValue)` 原在 content 键效应里跑（效应先于本帧测量 ⇒ 永远读上一拍旧值 ⇒ 预览落后内容一拍、大 chunk 整块翻跳）→ 拆 `ReasoningPreviewTailPin` 私件：监听 `maxValue`（测量落地后才变）增长即钉，loading 键长活不随 chunk 重启（等待型写法会被逐 delta 取消、钉住永不落地，KDoc 记录该排除理由）。
+- 无新文件、无行为面新增（点火环仍构造上不存在：Pin 造不出内容变化）。feature:chat 测试全绿；lineGate 过。
+
 ## 2026-10-10 · 富内容渲染 T6 · 激活层 + 进程宿主 + 双入口 + 真机全流程
 
 - **新增 `RichContentHost`**（富内容进程宿主，Koin single 同 ChatGenerationHost 先例）：全局唯一 WebView（webViewProvider 每取当前实例——惰性首任务建 = 预热天然发生，身份比对 ⇒ 崩溃重建自动重绑）；A/B 两用配置（A 壳 asset-loader / **激活层 A 类 = 快照 SVG 直载 loadDataWithBaseURL 活渲染零重渲延迟**〔壳产物已 strict 消毒，mermaid 产物无交互语义——知情项记 方案 §6〕）；WebSettings 基线 = js 开·file/content 四关·LOAD_NO_CACHE·DomStorage 关·缩放开；shouldOverrideUrlLoading = http/https 出浏览器其余拦死 + 下载拒；**onRenderProcessGone = 销毁重建 + 在飞即刻转失败 + 收激活层**（D5）；快照仓 init sweep。
