@@ -14,23 +14,27 @@ import kotlinx.coroutines.launch
  * 把 [RichBridgeDispatcher] 挂到 WebView 实例的 `minechatBridge` 注入对象上（WebMessageListener，
  * 非 addJavascriptInterface——D13 载体唯一性裁定），并把分发结局按 reqId 编码回执。
  *
- * ## 与 A 壳监听（`minechat`）的关系
- * 同一实例上两个监听器**异名共存**：A 壳 = appassets 定源；桥 = B 类直载页（about:blank 空域，
- * origin 不透明）⇒ origin 规则只能 `*`。**桥的安全边界不在 origin 门**——在命令白名单
- * （[RichBridgeDispatcher.dispatch] 首行）+ 作用域裁定 + 写目标钉楼层（[MvuBridgeCommands]），
- * 返回的也只是变量数据面。回执走 [JavaScriptReplyProxy.postMessage]（直达发消息的帧，免回帖
- * origin 猜测；页面已离开 = 静默失败记日志）。
+ * ## origin 门（2026-10-10 真机修订）
+ * 规则由构造方传入（宿主 = appassets 真源，与 A 壳监听同款先例）。**真机实证**：about:blank
+ * 空源页（loadDataWithBaseURL 直载）对象会被注入但**消息永不投递**——B 激活页因此改走
+ * appassets 虚拟路径（宿主拦截器内存直供，D10 不出网不落盘）。桥安全边界 = origin 真源门 +
+ * 命令白名单（[RichBridgeDispatcher.dispatch]）+ 作用域裁定 + 写目标钉楼层（[MvuBridgeCommands]），
+ * 回执走 [JavaScriptReplyProxy.postMessage]（直达发消息的帧；页面已离开 = 静默失败记日志）。
+ * **JS 侧收信口（真机实证钉死）**：`minechatBridge.onmessage` 回调、载荷 event 形（`e.data` =
+ * 回执 JSON 串）；window "message" 事件**不达**（那是 postWebMessage 的送达语义——面板双挂
+ * 无害，回执以对象回调为准）。
  *
  * ## 挂载纪律（§3.6）
- * 只在**激活层 B 分支**挂（requestActivation 时 attach，先于 acquire 的 load ⇒ 页面脚本起来时
- * 注入对象已在）；快照渲染期**不挂**（快照 = 只读投影）；dismiss 即卸。
+ * 只在**激活层 B 分支**挂（acquire 内 attach，先于 load ⇒ 页面脚本起来时注入对象已在；幂等）；
+ * 快照渲染期**不挂**（快照 = 只读投影）；dismiss 即卸。
  *
  * 线程：onPostMessage 在主线程回调 → 宿主 scope（Main.immediate）协程分发（repo 挂起 IO）→
- * 回执仍回主线程投递。**未实测项**：真机 E2E（装机通道故障，见台账 T12 记录）。
+ * 回执仍回主线程投递。
  */
 internal class RichBridgeMount(
     private val scope: CoroutineScope,
     private val dispatcher: RichBridgeDispatcher,
+    private val allowedOriginRules: Set<String>,
 ) {
     private var attached: WebView? = null
 
@@ -77,7 +81,7 @@ internal class RichBridgeMount(
         check(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             "WebView 不支持 WebMessageListener（桥通道前提，与 A 壳同门槛）"
         }
-        WebViewCompat.addWebMessageListener(webView, BRIDGE_OBJECT, setOf("*"), listener)
+        WebViewCompat.addWebMessageListener(webView, BRIDGE_OBJECT, allowedOriginRules, listener)
         attached = webView
     }
 

@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-10 · 富内容渲染 · 真机回归债全清轮（T12 桥真机跑通 + 架构修订 + 12/12 全绿）
+
+- **真机债三笔全清**（PMS 中毒被用户重启治愈后当日闭账）：T11 整队回归（旧套件按新语义更新）/ T12 桥 E2E（真机跑通三连绿 + 整队绿，全链 0.97s：JS 写 → 真 VariableEngine 落库 → 回执 → 读回 60）/ T13 trim（新增 `RichContentTrimReleaseTest`：RUNNING_CRITICAL **真销毁** + 异内容重建 Ready = D5 零语义损失 + 附带实证 15 档不清快照仓）。终态 = **12/12（1m32s）+ JVM 259 + lineGate**。
+- **桥架构修订四件（RichContentHost/RichBridgeMount，T12 真机实证驱动）**：① B 激活页从 about:blank 直载改 **appassets 虚拟路径 `panel.html`**（宿主拦截器 panelSource 内存直供，D10 不出网不落盘）——about:blank 空源**对象会注入但消息永不投递**（5 轮红实证）；② origin 门从 `*` 收紧为 **appassets 真源**（构造注入 mount，A 壳监听同款先例）；③ attach 归 `acquireActivationWebView`（修掉 requestActivation 会建实例的设计破绽——首跑即被抓「no Looper」）；④ JS 收信口钉死 = **`minechatBridge.onmessage` 回调（event 形 `.data`）**，window "message" 事件不达。
+- **真机测试纪律三坑记档（防复发）**：compose.waitUntil 的 runOnUiThread 屏障风暴**饿死 WebMessageListener 投递**——驱动必须 runBlocking + Main + delay 轮询；evaluateJavascript 对未设属性返回**字符串 "null"**（非 Java null）；其返回值恒 JSON 编码。
+- **整队卫生两修（测试侧）**：Mermaid E2E 裸 WebView 补 `onRenderProcessGone→true` + 测毕 destroy——Chromium 契约「渲染进程亡时关联 WebView 有没处理的 ⇒ **故意崩 App**」（泄漏实例与自杀载荷共享渲染进程 = 整队中断元凶，T8b 单类跑不暴露）；B 直载 E2E 两载荷补 script 活性标记钉 ③ 脏链（T11 起判净走 ② Native——旧断言按新语义更新，非回归）。
+- 文档同步（同任务）：方案 §3.6 修订条 + §6 真机修订块 / 台账 T11 T12 T13 三行勾注 + 底注债清 / FILETREE 六行（host 虚拟路径、mount origin 门+收信口、Mermaid 卫生、直载 E2E 脏标记、桥 E2E 真机、新增 TrimRelease 行）/ 本条。
+
 ## 2026-10-10 · 富内容渲染 T14 / 全局 #9 · DSL 族裁定结案 + M3 全清（功能收官）
 
 - **T14 三轮裁定（用户令「就先不加了，都不要了」）**：SVG 文档 / graphviz(DOT) / plantuml 三族**均不收**——留架构口（加语言 = 一个壳 + 路由一行），触发 = 出现真实用户需求再立项；```svg/```dot/```plantuml 照旧源码卡待遇（高亮文本，不报错不空白）。PlantUML 裁的硬理由 = 离线渲染器不存在（Java 实现、浏览器侧只有远程服务器——违反 D10 网络关）；DOT = 低频语言 2MB 资产不值；mermaid 已覆盖 LLM 出图主流，实际缺口≈零。**零代码交付**：交付物 = 裁定 + 留口记录。

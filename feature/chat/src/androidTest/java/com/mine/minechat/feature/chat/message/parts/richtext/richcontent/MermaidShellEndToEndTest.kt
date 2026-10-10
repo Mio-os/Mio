@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.chat.message.parts.richtext.richcontent
 
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import androidx.compose.material3.lightColorScheme
@@ -44,13 +45,18 @@ class MermaidShellEndToEndTest {
                 webView.webViewClient = object : WebViewClientCompat() {
                     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
                         assetLoader.shouldInterceptRequest(request.url)
+
+                    // 整队纪律（真机实证 2026-10-10）：裸 WebView 必须处理渲染进程亡——Chromium 契约
+                    // 是「所有关联 WebView 都没处理 ⇒ 故意崩 App」；整队跑时泄漏实例会与后续测试
+                    // （CrashRecovery 自杀载荷）共享渲染进程，缺此覆写即全队中断。
+                    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean = true
                 }
                 webView.settings.javaScriptEnabled = true // A 壳基线（JS 开；file/content 仍关，见 T7 安全契约）
                 val engine = MermaidShellEngine({ webView }) {
                     MermaidThemeVariables.themeName(dark = false) to
                         MermaidThemeVariables.from(lightColorScheme(), dark = false)
                 }
-                withTimeout(60_000) {
+                val payload = withTimeout(60_000) {
                     engine.render(
                         RichRenderSpec(
                             id = RichBlockId(messageId = "e2e", partIndex = 0, ordinal = 0),
@@ -60,6 +66,8 @@ class MermaidShellEndToEndTest {
                         ),
                     )
                 }
+                webView.destroy() // 整队卫生：测完销毁泄漏实例（渲染进程关联 + 内存面都清）
+                payload
             }
         }
         assertTrue("回执应含 <svg", payload.svg.orEmpty().contains("<svg"))

@@ -113,7 +113,11 @@ class RichHtmlDirectEngineEndToEndTest {
     }
 
     private companion object {
-        /** 简单状态卡：紫条 + 文字（像素层断言依赖其着色内容）。 */
+        /**
+         * 简单状态卡：紫条 + 文字（像素层断言依赖其着色内容）。
+         * **T11 语义纪律**：html 判净走 ② Native——本测试钉的是 ③ B 直载截帧链，载荷刻意带
+         * `<script>` 活性标记（§3.1 判据：script 即脏）钉在脏档路由上。
+         */
         private val SAMPLE_HTML = """
             <!DOCTYPE html><html><head><meta charset="utf-8"><style>
             body{margin:0;font-family:sans-serif;background:#fef7ff;}
@@ -121,10 +125,14 @@ class RichHtmlDirectEngineEndToEndTest {
             h3{color:#6750A4;margin:8px 0;}
             </style></head><body><div style="padding:12px">
             <h3>状态面板</h3><div class="bar"></div><p>HP 70%</p><p>MP 45%</p>
+            <script>var dirty=1;</script>
             </div></body></html>
         """.trimIndent()
 
-        /** 外链网络字体卡（坑点 #6）：Google Fonts 外链被网络关拦成空响应 ⇒ font-family 回落 sans-serif。 */
+        /**
+         * 外链网络字体卡（坑点 #6）：Google Fonts 外链被网络关拦成空响应 ⇒ font-family 回落 sans-serif。
+         * script 活性标记同上（T11 起 `<link>` 只是外链标记不路由，净卡走 ②——须钉 ③ 才验得到回落链）。
+         */
         private val FONT_LINK_HTML = """
             <!DOCTYPE html><html><head><meta charset="utf-8">
             <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=NonexistentSpikeFont:wght@400&display=swap">
@@ -134,6 +142,7 @@ class RichHtmlDirectEngineEndToEndTest {
             h3{color:#6750A4;margin:8px 0;}
             </style></head><body><div style="padding:12px">
             <h3>字体回落面板</h3><div class="bar"></div><p>回落即渲染</p>
+            <script>var dirty=1;</script>
             </div></body></html>
         """.trimIndent()
     }
