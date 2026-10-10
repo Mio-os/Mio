@@ -28,6 +28,9 @@ internal data class RichContentContext(
 /** 渲染协调器（宿主装配；null = 未装配 ⇒ 路由照旧）。 */
 internal val LocalRichContentCoordinator = compositionLocalOf<RichContentCoordinator?> { null }
 
+/** 激活器（宿主 requestActivation；null = 未装配 ⇒ 长按/展开钮不露出激活层）。 */
+internal val LocalRichContentActivator = compositionLocalOf<((RichActivationRequest) -> Unit)?> { null }
+
 /** 消息侧语境（[ProvideRichContentContext] 提供；null = 无消息语境 ⇒ 路由照旧〔Preview/摘要等〕）。 */
 internal val LocalRichContentContext = compositionLocalOf<RichContentContext?> { null }
 

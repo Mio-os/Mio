@@ -10,6 +10,7 @@ import com.mine.minechat.feature.chat.ChatSessionNavigator
 import com.mine.minechat.feature.chat.ChatViewModel
 import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.minechat.feature.chat.message.DisplayRegexSlowListStore
+import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentHost
 import com.mine.minechat.feature.chat.notify.AppForegroundTracker
 import com.mine.minechat.feature.chat.viewstate.ChatViewStateStore
 import org.koin.core.module.dsl.viewModel
@@ -74,6 +75,10 @@ val chatModule = module {
         DisplayRegexTransformer.installSlowScriptStore(DisplayRegexSlowListStore(context))
         DisplaySkinSnapshotStore(File(context.cacheDir, "display_cache"))
     }
+    // 富内容进程宿主（富内容渲染方案 §3.4，D17 Koin single 同 ChatGenerationHost 先例）：全局唯一
+    // WebView（惰性首任务建）+ 协调器 + 快照仓 + 激活态；构造期仅建目录引用与 scope（sweep 后台跑），
+    // 首个 WebView/渲染发生在开关打开后的第一块（现网默认关 ⇒ 完全惰性零冷启动成本）。
+    single { RichContentHost(get()) }
     viewModel { ChatViewModel(get()) }
     viewModelOf(::ChatDrawerViewModel)
 }

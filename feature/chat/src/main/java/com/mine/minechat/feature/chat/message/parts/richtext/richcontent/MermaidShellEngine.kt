@@ -11,6 +11,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * A 壳引擎（mermaid）：[RichRenderEngine] 的 WebView 实现——**只管 mermaid**（html 走 T7 B 类直载通道，
@@ -24,14 +25,18 @@ import kotlin.coroutines.resume
  * - reqId 配对：作废/超时后迟到的回执按未知 reqId 丢弃（引擎侧第二道闸，协调器代次护栏之外）；
  * - 壳加载即报 `shell-ready`（首次 render 触发 loadUrl + 等就绪——D11 惰性预热）。
  *
+ * ## 实例更换与失效（T6 宿主契约）
+ * - [webViewProvider] 每次取**当前**实例（宿主惰性建/崩溃重建）——身份比对不同 ⇒ 重绑监听 + 重载壳；
+ * - [invalidate] = 壳页已不在（激活层/B 类直载顶掉、渲染进程崩溃）：**在飞任务即刻转失败**
+ *   （resumeWithException ⇒ 协调器 Failed ⇒ 降级源码卡，不等截止线）+ 下次 render 重载壳。
+ *
  * ## 线程与取消契约（坑点 #1/#2）
  * - **只由协调器单 worker 在主线程驱动**（宿主 scope = Main.immediate）——WebView 一切 JNI 调用在主线程；
  * - 取消 = 协作式：continuation 的 invokeOnCancellation 摘除 pending 表 ⇒ 迟到回执自然丢弃；
- *   已派发的 load/render **不可中止**（作废语义，非中止）；
- * - B 类直载会顶掉壳页 ⇒ [invalidateShell] 标脏，下次 render 重载（T7 接线）。
+ *   已派发的 load/render **不可中止**（作废语义，非中止）。
  */
 internal class MermaidShellEngine(
-    private val webView: WebView,
+    private val webViewProvider: () -> WebView,
     private val theme: () -> Pair<String, Map<String, String>>,
 ) : RichRenderEngine {
 
@@ -49,21 +54,23 @@ internal class MermaidShellEngine(
 
     private val pending = mutableMapOf<String, CancellableContinuation<RichShellProtocol.ShellMessage>>()
     private var shellLoaded: CompletableDeferred<Unit>? = null
+    private var bound: WebView? = null
     private val idGenerator = AtomicLong(0)
 
     init {
         check(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) { "WebView 不支持 WebMessageListener（A 壳数据通道前提）" }
-        WebViewCompat.addWebMessageListener(webView, "minechat", setOf(SHELL_ORIGIN), listener)
     }
 
-    /** B 类直载顶掉壳页后标脏：下次 render 重载壳（T7 直载通道接线点）。 */
-    fun invalidateShell() {
+    /** 壳页被顶掉/实例死亡：在飞任务即刻转失败 + 下次 render 重载壳（重载语义，非销毁）。 */
+    fun invalidate() {
+        failPending("A 壳页已失效（激活层直载顶掉 / 渲染进程重建）")
         shellLoaded = null
     }
 
     override suspend fun render(spec: RichRenderSpec): RichSnapshotPayload {
         if (spec.language != "mermaid") error("html 走 B 类直载通道（T7）；本引擎只管 mermaid")
-        awaitShellLoaded()
+        val webView = ensureBound()
+        awaitShellLoaded(webView)
         val reqId = "r${idGenerator.incrementAndGet()}"
         val (themeName, variables) = theme()
         val request = RichShellProtocol.encodeRequest(reqId, spec.source, themeName, variables)
@@ -80,8 +87,20 @@ internal class MermaidShellEngine(
         return RichSnapshotPayload(kind = RichSnapshotPayload.Kind.Svg, aspectRatio = aspectRatio, svg = svg)
     }
 
+    /** 取当前实例并按需重绑（宿主崩溃重建/惰性首建 ⇒ 新身份 ⇒ 重挂监听 + 重载壳；在飞旧任务已由 invalidate 转失败）。 */
+    private fun ensureBound(): WebView {
+        val current = webViewProvider()
+        if (current !== bound) {
+            failPending("WebView 实例已更换（宿主重建）")
+            bound = current
+            shellLoaded = null
+            WebViewCompat.addWebMessageListener(current, "minechat", setOf(SHELL_ORIGIN), listener)
+        }
+        return current
+    }
+
     /** 壳就绪等待：首任务 loadUrl + 等 shell-ready 回执；失败/超时由协调器截止线兜底（重载语义天然成立）。 */
-    private suspend fun awaitShellLoaded() {
+    private suspend fun awaitShellLoaded(webView: WebView) {
         val loaded = shellLoaded
         if (loaded != null && loaded.isCompleted) return
         val deferred = loaded ?: CompletableDeferred<Unit>().also { shellLoaded = it }
@@ -98,6 +117,14 @@ internal class MermaidShellEngine(
             "rendered", "error" -> message.reqId?.let { pending.remove(it) }?.let { continuation ->
                 if (continuation.isActive) continuation.resume(message)
             }
+        }
+    }
+
+    private fun failPending(reason: String) {
+        val awaiting = pending.values.toList()
+        pending.clear()
+        awaiting.forEach { continuation ->
+            if (continuation.isActive) continuation.resumeWithException(IllegalStateException(reason))
         }
     }
 

@@ -46,7 +46,7 @@ class MermaidShellEndToEndTest {
                         assetLoader.shouldInterceptRequest(request.url)
                 }
                 webView.settings.javaScriptEnabled = true // A 壳基线（JS 开；file/content 仍关，见 T7 安全契约）
-                val engine = MermaidShellEngine(webView) {
+                val engine = MermaidShellEngine({ webView }) {
                     MermaidThemeVariables.themeName(dark = false) to
                         MermaidThemeVariables.from(lightColorScheme(), dark = false)
                 }

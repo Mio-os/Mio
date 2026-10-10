@@ -7,8 +7,11 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,7 +23,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import coil3.ImageLoader
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.svg.SvgDecoder
+import com.mine.minechat.core.designsystem.icon.AppIcons
+import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.message.parts.richtext.MarkdownCodeBlock
 import dev.chrisbanes.haze.HazeState
 
@@ -32,9 +44,10 @@ import dev.chrisbanes.haze.HazeState
  * animateContentSize + 落位补偿兜（坑点 #9，验收专项归 T6/T8）。
  *
  * 请求纪律：卡组合即 `request`（幂等——settle 去抖在协调器，内容不稳定永不入队）；spec 键 =
- * 块 + 内容 + 宽（[BoxWithConstraints] 实测）+ 主题暗（M1 themeStamp = dark/light，T4 精化）。
+ * 块 + 内容 + 宽（[BoxWithConstraints] 实测）+ 主题暗（M1 themeStamp = dark/light）。
  * **离屏不取消**（方案 §3.3：取消触发 = 删消息/重生成/切会话，归宿主 T6；滚动回位走缓存命中）。
- * [onActivate] = 激活层入口（长按快照面；T6 接线前为 null ⇒ 不露出）。
+ * 激活双入口（长按快照面 + 右上展开钮）读 [LocalRichContentActivator]（宿主 T6 装配；
+ * null = 未装配 ⇒ 不露出）。
  */
 @Composable
 internal fun RichContentBlockCard(
@@ -44,7 +57,6 @@ internal fun RichContentBlockCard(
     modifier: Modifier = Modifier,
     blur: Boolean = false,
     hazeState: HazeState? = null,
-    onActivate: (() -> Unit)? = null,
 ) {
     val coordinator = LocalRichContentCoordinator.current
     if (coordinator == null) { // 路由判定后宿主被拆的防御位：降级源码卡
@@ -63,7 +75,7 @@ internal fun RichContentBlockCard(
             SnapshotFace(
                 payload = (state as RichBlockState.Ready).payload,
                 language = language,
-                onActivate = onActivate,
+                spec = spec,
                 modifier = Modifier.fillMaxWidth(),
             )
         } else {
@@ -78,14 +90,22 @@ internal fun RichContentBlockCard(
     }
 }
 
-/** 快照面（占位形态）：宽高比定高（D4 消异步高度）+ 长按激活。矢量/位图解码落地 = T5/T7（引擎 T4 起才有 Ready）。 */
+/**
+ * 快照面（D12）：A 类 SVG 经 coil-svg 矢量解码（无损缩放）；位图档（T7）以兜底文案占位
+ * （M1 当前不可达——B 类 Ready 前有引擎显式失败）。
+ * 双入口 = 长按整面 + 右上展开钮（无障碍主入口，§3.4）；contentDescription = 语言 + 概述。
+ */
 @Composable
 private fun SnapshotFace(
     payload: RichSnapshotPayload,
     language: String,
-    onActivate: (() -> Unit)?,
+    spec: RichRenderSpec,
     modifier: Modifier = Modifier,
 ) {
+    val activator = LocalRichContentActivator.current
+    val onActivate: (() -> Unit)? = activator?.let { invoke ->
+        { invoke(RichActivationRequest(spec = spec, payload = payload)) }
+    }
     val contour = MaterialTheme.shapes.large
     Box(
         modifier = modifier
@@ -96,13 +116,56 @@ private fun SnapshotFace(
             .pointerInput(onActivate) {
                 detectTapGestures(onLongPress = { onActivate?.invoke() }) // 激活双入口之一（§3.4）
             },
-        contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = "$language snapshot ${payload.aspectRatio}",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(8.dp),
-        )
+        if (payload.svg != null) {
+            SvgSnapshot(payload = payload, language = language, modifier = Modifier.fillMaxSize())
+        } else {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text = stringResource(R.string.chat_rich_snapshot),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(8.dp),
+                )
+            }
+        }
+        if (onActivate != null) {
+            IconButton(
+                onClick = onActivate, // 激活双入口之二：无障碍主入口（卡右上「展开」钮）
+                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
+            ) {
+                Icon(
+                    imageVector = AppIcons.Chat_Expand,
+                    contentDescription = stringResource(R.string.chat_rich_expand),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
+}
+
+/** A 类快照显示：SVG 字节 → coil-svg 矢量解码（ContentScale.Fit 等比贴面）。 */
+@Composable
+private fun SvgSnapshot(
+    payload: RichSnapshotPayload,
+    language: String,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    // 独立 ImageLoader：SvgDecoder 非默认组件——remember 懒缓存（重复组合不重建）
+    val loader = remember { ImageLoader.Builder(context).components { add(SvgDecoder.Factory()) }.build() }
+    val svg = payload.svg.orEmpty()
+    val request = remember(svg) {
+        ImageRequest.Builder(context)
+            .data(svg.toByteArray(Charsets.UTF_8))
+            .decoderFactory(SvgDecoder.Factory())
+            .build()
+    }
+    AsyncImage(
+        model = request,
+        imageLoader = loader,
+        contentDescription = "$language ${stringResource(R.string.chat_rich_snapshot)}",
+        contentScale = ContentScale.Fit,
+        modifier = modifier,
+    )
 }

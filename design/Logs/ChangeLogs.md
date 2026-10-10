@@ -3,6 +3,15 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-10 · 富内容渲染 T6 · 激活层 + 进程宿主 + 双入口 + 真机全流程
+
+- **新增 `RichContentHost`**（富内容进程宿主，Koin single 同 ChatGenerationHost 先例）：全局唯一 WebView（webViewProvider 每取当前实例——惰性首任务建 = 预热天然发生，身份比对 ⇒ 崩溃重建自动重绑）；A/B 两用配置（A 壳 asset-loader / **激活层 A 类 = 快照 SVG 直载 loadDataWithBaseURL 活渲染零重渲延迟**〔壳产物已 strict 消毒，mermaid 产物无交互语义——知情项记 方案 §6〕）；WebSettings 基线 = js 开·file/content 四关·LOAD_NO_CACHE·DomStorage 关·缩放开；shouldOverrideUrlLoading = http/https 出浏览器其余拦死 + 下载拒；**onRenderProcessGone = 销毁重建 + 在飞即刻转失败 + 收激活层**（D5）；快照仓 init sweep。
+- **新增 `CachedRichRenderEngine`**（缓存装饰：引擎侧先查仓命中零 WebView，失败不落仓）+ **`RichContentActivationLayer`**（全屏 Dialog 挂 chat 根：与后台共享同一实例——激活即 invalidate 后台在飞〔争用语义，M3 评估双实例〕；顶栏语言名+关闭；退出 = 归还池子不销毁；永不进滚动列表）。
+- **双入口落地**：长按快照面 + 卡右上展开钮（**AppIcons.Chat_Expand 自绘**〔Ic_Chat_Expand.kt〕= 无障碍主入口）经新 `LocalRichContentActivator` 穿线；**快照面实装** = coil-svg 矢量解码（per-request decoderFactory + 独立 ImageLoader，不动全局件；位图档 T7）。
+- **引擎改造**：MermaidShellEngine 构造 webView → `webViewProvider`（宿主惰性建/重建）；invalidate = 在飞 pending **即刻转失败**（B 直载/崩溃后不等 10s 截止线）。
+- **接线**：ChatScreen 根两 Local 盖整棵会话树 + 换肤 updateTheme + 尾挂激活层；ChatModule 注册宿主。**缺省开关关 ⇒ 路由全走源码卡、宿主完全惰性——现网行为不变，T8 开闸**。新文案 chat_rich_* 三条。
+- **真机全流程** `RichContentFullFlowTest`：卡组合 → settle → 引擎 → Ready（coil-svg + 展开钮）→ 展开 → 激活层 → 关闭归还（快照卡仍在，D5）；**8ea2cba8 OK (2 tests) 5.4s**（与 T4 E2E 同批复验）。chat 184 例全绿；lineGate 硬门过；app 编译过。方案 §6 / 分家台账 T6 ✅ / FILETREE（richcontent +5 行 + androidTest +1 + ChatScreen/ChatModule/strings/build 行 + 图标行）。
+
 ## 2026-10-10 · 富内容渲染 T5 · 快照缓存仓（可再生派生缓存 + 五元组键 + 双帽 + 原子替换）
 
 - **新增 `RichContentSnapshotStore`**（richtext/richcontent/，`cacheDir/richcontent_cache/` 可再生派生缓存——不进备份/导出、清掉即重算、零迁移 D15）：条目 = `<keyHash>.svg|.png` + 单一 `index.json`（键五元组+宽高比+时间戳+字节数）；**键 = D8 五元组**（语言|源码哈希|渲染器版本|主题戳|宽度〔M1 桶 = 原宽〕）SHA-256 前 16 hex——**渲染器版本归构造参数 ⇒ mermaid 资产换代全仓自动失效**，零串旧产物。

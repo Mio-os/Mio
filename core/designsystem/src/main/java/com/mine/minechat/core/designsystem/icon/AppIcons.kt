@@ -8,6 +8,7 @@ import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Back
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_CopyOutline
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_Duration
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_Edit
+import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_Expand
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_Menu
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_More
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_New
@@ -89,6 +90,7 @@ object AppIcons {
     val Chat_CopyOutline: ImageVector get() = Ic_Chat_CopyOutline
     val Chat_More: ImageVector get() = Ic_Chat_More
     val Chat_Edit: ImageVector get() = Ic_Chat_Edit
+    val Chat_Expand: ImageVector get() = Ic_Chat_Expand
     val Chat_Duration: ImageVector get() = Ic_Chat_Duration
     val Chat_Speed: ImageVector get() = Ic_Chat_Speed
     val Chat_TokenIn: ImageVector get() = Ic_Chat_TokenIn

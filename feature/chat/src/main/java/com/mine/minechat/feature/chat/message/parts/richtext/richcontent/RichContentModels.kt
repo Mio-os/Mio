@@ -44,6 +44,12 @@ internal data class RichSnapshotPayload(
     enum class Kind { Svg, Raster }
 }
 
+/** 激活请求（双入口汇聚）：spec（语言/来源）+ Ready 快照产物——宿主凭此组装激活层会话。 */
+internal data class RichActivationRequest(
+    val spec: RichRenderSpec,
+    val payload: RichSnapshotPayload,
+)
+
 /** 单块任务生命周期（D6 维度二；等待/执行 + 三种终态——UI 维度〔快照卡/激活层〕归卡片层，实例维度归宿主）。 */
 internal sealed interface RichBlockState {
     /** 未请求（初始 / 已取消）。 */

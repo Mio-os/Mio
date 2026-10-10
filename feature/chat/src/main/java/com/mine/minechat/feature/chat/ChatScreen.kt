@@ -1,9 +1,13 @@
 package com.mine.minechat.feature.chat
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,6 +29,10 @@ import com.mine.minechat.feature.chat.component.ChatScreenFrame
 import com.mine.minechat.feature.chat.component.ShellApprovalDialog
 import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.minechat.feature.chat.message.displaySkinHandle
+import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichContentActivator
+import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichContentCoordinator
+import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentActivationLayer
+import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentHost
 import com.mine.minechat.feature.chat.notify.rememberChatNotificationGate
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.launch
@@ -87,26 +95,37 @@ fun ChatScreen(
     // 侧边栏打开时返回键优先关抽屉，避免落到返回栈把根页 Chat pop 掉退出 App（对齐 MR）
     BackHandler(enabled = drawerState.isOpen) { scope.launch { drawerState.close() } }
 
-    ChatScreenFrame(
-        currentAssistant = bundles.currentAssistant, hazeState = hazeState,
-        drawerState = drawerState, pushSidebar = pushSidebar,
-        onSessionClick = { id ->
-            // 走 VM 入口而非直连 selection（2026-09-25）：切会话**继续生成**（旧「走开即停」已按用户
-            // 裁定删除），入口仍统一收在宿主——切会话后的重载/顶栏刷新由宿主的收集器统一驱动
-            viewModel.onSessionSelect(id)
-            scope.launch { drawerState.close() }
-        },
+    // ===== 富内容宿主穿线（方案 §3.2/§3.4，T6）：协调器 + 激活器两个 Local 盖住整棵会话树 =====
+    // （不捅穿五层参数链；缺省开关关 ⇒ 路由全走源码卡，宿主完全惰性——现网行为不变，T8 开闸）
+    val richHost: RichContentHost = koinInject()
+    val richColorScheme = MaterialTheme.colorScheme
+    val richDark = isSystemInDarkTheme()
+    LaunchedEffect(richColorScheme, richDark) { richHost.updateTheme(richDark, richColorScheme) }
+    CompositionLocalProvider(
+        LocalRichContentCoordinator provides richHost.coordinator,
+        LocalRichContentActivator provides richHost::requestActivation,
     ) {
-        ChatScaffoldContent(
-            uiState = uiState, composer = composer, snackbarState = snackbarState,
-            displayConfig = bundles.displayConfig, skin = displaySkin,
-            macroEvaluator = bundles.macroEvaluator, savedScroll = viewModel.sessionScrolls,
-            onMenuClick = { scope.launch { drawerState.open() } },
-            onNewChatClick = viewModel::onNewChat, onRegenerate = viewModel::onRegenerate,
-            onSwipeVersion = viewModel::onSwipeVersion, onDeleteMessage = viewModel::onDeleteMessage,
-            onEditMessage = viewModel::onEditMessage,
-            onLoadOlder = viewModel::onLoadOlder,
-        )
+        ChatScreenFrame(
+            currentAssistant = bundles.currentAssistant, hazeState = hazeState,
+            drawerState = drawerState, pushSidebar = pushSidebar,
+            onSessionClick = { id ->
+                // 走 VM 入口而非直连 selection（2026-09-25）：切会话**继续生成**（旧「走开即停」已按用户
+                // 裁定删除），入口仍统一收在宿主——切会话后的重载/顶栏刷新由宿主的收集器统一驱动
+                viewModel.onSessionSelect(id)
+                scope.launch { drawerState.close() }
+            },
+        ) {
+            ChatScaffoldContent(
+                uiState = uiState, composer = composer, snackbarState = snackbarState,
+                displayConfig = bundles.displayConfig, skin = displaySkin,
+                macroEvaluator = bundles.macroEvaluator, savedScroll = viewModel.sessionScrolls,
+                onMenuClick = { scope.launch { drawerState.open() } },
+                onNewChatClick = viewModel::onNewChat, onRegenerate = viewModel::onRegenerate,
+                onSwipeVersion = viewModel::onSwipeVersion, onDeleteMessage = viewModel::onDeleteMessage,
+                onEditMessage = viewModel::onEditMessage,
+                onLoadOlder = viewModel::onLoadOlder,
+            )
+        }
     }
 
     if (showModelPicker) {
@@ -118,6 +137,9 @@ fun ChatScreen(
 
     // Shell 审批卡（M2 · T18）：pending 队首弹窗，三选回落 gate resolve（口径见 ShellApprovalMount）
     ShellApprovalMount()
+
+    // 富内容激活层（T6）：全局唯一活 WebView 全屏覆盖，挂根处随激活态显隐
+    RichContentActivationLayer(host = richHost)
 }
 
 /**
