@@ -8,9 +8,11 @@ import android.view.ViewGroup
 import android.webkit.DownloadListener
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.compose.material3.ColorScheme
+import androidx.core.content.FileProvider
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewClientCompat
 import com.mine.minechat.core.model.log.MineLog
@@ -20,6 +22,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayInputStream
 import java.io.File
 
 /**
@@ -28,8 +32,9 @@ import java.io.File
  *
  * - **A/B 两用配置**：A 壳走 WebViewAssetLoader（appassets 域）；激活层 A 类 = 快照 SVG 直载
  *   `loadDataWithBaseURL`（壳产物已 strict 消毒，活渲染零重渲延迟——mermaid 产物无交互语义，
- *   壳重渲不增信息）；B 类直载 = T7。**WebSettings 基线**：js 开、file/content 四关、
- *   `LOAD_NO_CACHE`（缓存归快照仓管）、DomStorage 关、缩放开（激活层用）；
+ *   壳重渲不增信息）；B 类（html）直载 = about:blank 空域 + **网络关**（shouldInterceptRequest
+ *   对非 appassets 的 http/https 一律空响应——外链字体回落系统形态，D10）。**WebSettings 基线**：
+ *   js 开、file/content 四关、`LOAD_NO_CACHE`（缓存归快照仓管）、DomStorage 关、缩放开（激活层用）；
  *   `shouldOverrideUrlLoading` = http/https → 系统浏览器，其余一律拦死；下载一律拒；
  * - **崩溃重建**（D5）：`onRenderProcessGone` ⇒ 销毁旧实例 + 引擎在飞任务即刻转失败
  *   （降级源码卡，不等截止线）+ 激活层收层 + 下次任务惰性新实例（协调器/队列不感知）；
@@ -52,8 +57,18 @@ internal class RichContentHost(
 
     private var webView: WebView? = null
     private val mermaidEngine = MermaidShellEngine({ currentWebView() }, { themeColors })
+    private val htmlEngine = RichHtmlDirectEngine(
+        webViewProvider = { currentWebView() },
+        onDirectLoad = { mermaidEngine.invalidate() }, // B 直载顶壳宣告：A 在飞即刻转失败 + 下次重载壳
+    )
     private val store = RichContentSnapshotStore(File(appContext.cacheDir, CACHE_DIR), rendererVersion)
-    val coordinator = RichContentCoordinator(scope, CachedRichRenderEngine(store, mermaidEngine))
+
+    /** A/B 按语言分派（协调器只见一个引擎面；缓存装饰在引擎外侧照常先查）。 */
+    private val dispatchEngine = object : RichRenderEngine {
+        override suspend fun render(spec: RichRenderSpec) =
+            if (spec.language == "mermaid") mermaidEngine.render(spec) else htmlEngine.render(spec)
+    }
+    val coordinator = RichContentCoordinator(scope, CachedRichRenderEngine(store, dispatchEngine))
 
     private val _activation = MutableStateFlow<RichActivation?>(null)
     val activation: StateFlow<RichActivation?> = _activation
@@ -67,33 +82,68 @@ internal class RichContentHost(
         themeColors = MermaidThemeVariables.themeName(dark) to MermaidThemeVariables.from(colorScheme, dark)
     }
 
-    /** 激活请求（双入口汇聚：长按 + 展开钮；主线程）。A 类 = Ready 快照 SVG；B 类（T7）暂不接。 */
+    /** 激活请求（双入口汇聚：长按 + 展开钮；主线程）。A 类 = Ready 快照 SVG；B 类 = 原文直载。 */
     fun requestActivation(request: RichActivationRequest) {
-        val svg = request.payload.svg
-        if (svg == null) {
-            MineLog.w(TAG, "激活请求未带 SVG（B 类直载归 T7）：${request.spec.language}")
-            return
+        val payload = request.payload
+        when {
+            payload.svg != null -> {
+                mermaidEngine.invalidate() // 直载将顶掉壳页：在飞后台任务即刻转失败（争用语义，M3 评估双实例）
+                _activation.value = RichActivation(title = request.spec.language, svg = payload.svg, html = null)
+            }
+            payload.raster != null && request.spec.language == "html" -> {
+                mermaidEngine.invalidate() // 同上：直载顶壳（B 激活与后台渲染争用同一实例）
+                _activation.value = RichActivation(title = request.spec.language, svg = null, html = request.spec.source)
+            }
+            else -> MineLog.w(TAG, "激活请求无可用产物（${request.spec.language}）：拒")
         }
-        mermaidEngine.invalidate() // 直载将顶掉壳页：在飞后台任务即刻转失败（争用语义，M3 评估双实例）
-        _activation.value = RichActivation(title = request.spec.language, svg = svg)
     }
 
     fun dismiss() {
         _activation.value = null
     }
 
-    /** 激活层 AndroidView 工厂（主线程）：脱离旧父 → 取当前实例 → 载入激活内容。 */
+    /** 激活层 AndroidView 工厂（主线程）：脱离旧父 → 取当前实例 → 载入激活内容（A=SVG 直载 / B=原文直载）。 */
     fun acquireActivationWebView(activation: RichActivation): WebView {
         val view = currentWebView()
         (view.parent as? ViewGroup)?.removeView(view)
-        view.loadDataWithBaseURL(
-            /* baseUrl = */ SHELL_ORIGIN,
-            /* data = */ wrapSvgDocument(activation.svg),
-            /* mimeType = */ "text/html",
-            /* encoding = */ "utf-8",
-            /* historyUrl = */ null,
-        )
+        if (activation.html != null) {
+            view.loadDataWithBaseURL( // B 类：原文直载（D10 空域；外链钮 = 激活层顶栏，见 layer）
+                /* baseUrl = */ BLANK_BASE,
+                /* data = */ activation.html,
+                /* mimeType = */ "text/html",
+                /* encoding = */ "utf-8",
+                /* historyUrl = */ null,
+            )
+        } else {
+            view.loadDataWithBaseURL(
+                /* baseUrl = */ SHELL_ORIGIN,
+                /* data = */ wrapSvgDocument(activation.svg.orEmpty()),
+                /* mimeType = */ "text/html",
+                /* encoding = */ "utf-8",
+                /* historyUrl = */ null,
+            )
+        }
         return view
+    }
+
+    /** B 类激活层顶栏「外部浏览器打开」（§3.4 B 分支钮）：源码落 cache 临时文件 → FileProvider content:// → 系统浏览器。失败不炸（日志）。 */
+    fun openInExternalBrowser() {
+        val source = _activation.value?.html ?: return
+        scope.launch {
+            val file = withContext(Dispatchers.IO) {
+                val dir = File(appContext.cacheDir, EXTERNAL_DIR).apply { mkdirs() }
+                dir.listFiles()?.forEach { it.delete() } // 只留最新一枚（可再生派生，≤512KB）
+                File(dir, "rich-external.html").apply { writeText(source) }
+            }
+            val uri = FileProvider.getUriForFile(appContext, "${appContext.packageName}.richtext", file)
+            runCatching {
+                appContext.startActivity(Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "text/html")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) // appContext 非活动语境起栈要求
+                })
+            }.onFailure { MineLog.w(TAG, "外部浏览器打开失败：${it.message}") }
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -116,8 +166,16 @@ internal class RichContentHost(
             displayZoomControls = false
         }
         view.webViewClient = object : WebViewClientCompat() {
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
-                assetLoader.shouldInterceptRequest(request.url)
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val url = request.url
+                // appassets 域 → 本地资产（A 壳/激活页产物）；http(s) 一律空响应拦死（D10「网络关」：
+                // 外链字体/脚本/图片 ⇒ 回落系统形态，不报错不空白）；data:/about: 子资源不在此路。
+                if (url.scheme == "https" && url.host == ASSET_HOST) return assetLoader.shouldInterceptRequest(url)
+                if (url.scheme == "http" || url.scheme == "https") {
+                    return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                }
+                return null
+            }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url
@@ -127,11 +185,16 @@ internal class RichContentHost(
                 return true // 其余一律拦死（B 类外链契约：永不在 App 内导航）
             }
 
+            override fun onPageFinished(view: WebView, url: String) {
+                htmlEngine.onPageFinished(url) // B 类首帧链的第一环（引擎单飞挂起时才消费）
+            }
+
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                 if (view === webView) {
                     MineLog.w(TAG, "WebView 渲染进程崩溃：销毁重建（在飞任务转失败，D5）")
                     _activation.value = null // 激活中崩溃 → 收层（重建零语义损失）
-                    mermaidEngine.invalidate() // 在飞任务即刻 Failed ⇒ 降级源码卡
+                    mermaidEngine.invalidate() // A 在飞即刻 Failed ⇒ 降级源码卡
+                    htmlEngine.invalidate() // B 在飞同口径
                     view.destroy()
                     webView = null // 下次任务惰性新实例
                 }
@@ -151,15 +214,19 @@ internal class RichContentHost(
         append("</head><body>").append(svg).append("</body></html>")
     }
 
-    /** 激活会话（D6 UI 维度；唯一在席——新请求顶旧会话）。 */
+    /** 激活会话（D6 UI 维度；唯一在席——新请求顶旧会话）。A 类 = SVG；B 类 = 原文（互斥二选一）。 */
     internal data class RichActivation(
         val title: String,
-        val svg: String,
+        val svg: String?,
+        val html: String?,
     )
 
     private companion object {
         const val TAG = "RichContentHost"
         const val CACHE_DIR = "richcontent_cache"
+        const val EXTERNAL_DIR = "richcontent_external"
+        const val BLANK_BASE = "about:blank"
+        const val ASSET_HOST = "appassets.androidplatform.net"
         const val SHELL_ORIGIN = "https://appassets.androidplatform.net"
         const val MERMAID_RENDERER_VERSION = "mermaid-11.16.0" // 资产版本钉死（缓存键五元组分量，换资产必同步）
     }

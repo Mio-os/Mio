@@ -29,7 +29,8 @@ import com.mine.minechat.feature.chat.R
 /**
  * 富内容**激活层**（方案 §3.4 双层结构之全屏覆盖——全局唯一活 WebView）：
  * - 与后台渲染**共享同一实例**（争用时后台在飞任务即刻转失败、激活让位——M3 评估双实例）；
- * - A 类 = 快照 SVG 直载活渲染（缩放开：双指 + 内置缩放）；B 类直载 + 外部浏览器钮 = T7；
+ * - A 类 = 快照 SVG 直载活渲染（缩放开：双指 + 内置缩放）；B 类 = 原文直载 + **外部浏览器钮**
+ *   （复杂内容的逃逸口，§3.4 B 分支）；
  * - 顶栏 = 语言名 + 关闭；退出 = [RichContentHost.dismiss]（实例归还池子**不销毁**——销毁只发生在
  *   渲染进程崩溃/进程裁剪，D5）；**本层永不进滚动列表、列表永不依赖它存活**（挂 chat 根，唯一在席）。
  */
@@ -61,6 +62,16 @@ internal fun RichContentActivationLayer(
                     modifier = Modifier.padding(horizontal = 12.dp),
                 )
                 Spacer(Modifier.weight(1f))
+                if (act.html != null) {
+                    // B 类分支钮（§3.4）：逃逸口——宿主直载渲染不了的复杂内容交系统浏览器
+                    IconButton(onClick = host::openInExternalBrowser) {
+                        Icon(
+                            imageVector = AppIcons.Open_External,
+                            contentDescription = stringResource(R.string.chat_rich_open_external),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
                 IconButton(onClick = host::dismiss) {
                     Icon(
                         imageVector = AppIcons.Close,

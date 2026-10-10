@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.chat.message.parts.richtext.richcontent
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -22,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -91,8 +94,7 @@ internal fun RichContentBlockCard(
 }
 
 /**
- * 快照面（D12）：A 类 SVG 经 coil-svg 矢量解码（无损缩放）；位图档（T7）以兜底文案占位
- * （M1 当前不可达——B 类 Ready 前有引擎显式失败）。
+ * 快照面（D12）：A 类 SVG 经 coil-svg 矢量解码（无损缩放）；B 类位图字节 → BitmapFactory 直解。
  * 双入口 = 长按整面 + 右上展开钮（无障碍主入口，§3.4）；contentDescription = 语言 + 概述。
  */
 @Composable
@@ -117,26 +119,21 @@ private fun SnapshotFace(
                 detectTapGestures(onLongPress = { onActivate?.invoke() }) // 激活双入口之一（§3.4）
             },
     ) {
-        if (payload.svg != null) {
-            SvgSnapshot(payload = payload, language = language, modifier = Modifier.fillMaxSize())
+        val svg = payload.svg
+        if (svg != null) {
+            SvgSnapshot(svg = svg, language = language, modifier = Modifier.fillMaxSize())
         } else {
-            Box(contentAlignment = Alignment.Center) {
-                Text(
-                    text = stringResource(R.string.chat_rich_snapshot),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(8.dp),
-                )
-            }
+            RasterSnapshot(bytes = payload.raster as? ByteArray, language = language, modifier = Modifier.fillMaxSize())
         }
         if (onActivate != null) {
+            val expandDescription = stringResource(R.string.chat_rich_expand)
             IconButton(
                 onClick = onActivate, // 激活双入口之二：无障碍主入口（卡右上「展开」钮）
                 modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
             ) {
                 Icon(
                     imageVector = AppIcons.Chat_Expand,
-                    contentDescription = stringResource(R.string.chat_rich_expand),
+                    contentDescription = expandDescription,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -144,17 +141,44 @@ private fun SnapshotFace(
     }
 }
 
+/** B 类快照显示：PNG 字节 → BitmapFactory 直解（ContentScale.Fit 等比贴面；空产物静默兜白）。 */
+@Composable
+private fun RasterSnapshot(
+    bytes: ByteArray?,
+    language: String,
+    modifier: Modifier = Modifier,
+) {
+    val bitmap = remember(bytes) { bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } }
+    val fallback = stringResource(R.string.chat_rich_snapshot)
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap.asImageBitmap(),
+            contentDescription = "$language $fallback",
+            contentScale = ContentScale.Fit,
+            modifier = modifier,
+        )
+    } else {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = fallback,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(8.dp),
+            )
+        }
+    }
+}
+
 /** A 类快照显示：SVG 字节 → coil-svg 矢量解码（ContentScale.Fit 等比贴面）。 */
 @Composable
 private fun SvgSnapshot(
-    payload: RichSnapshotPayload,
+    svg: String,
     language: String,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     // 独立 ImageLoader：SvgDecoder 非默认组件——remember 懒缓存（重复组合不重建）
     val loader = remember { ImageLoader.Builder(context).components { add(SvgDecoder.Factory()) }.build() }
-    val svg = payload.svg.orEmpty()
     val request = remember(svg) {
         ImageRequest.Builder(context)
             .data(svg.toByteArray(Charsets.UTF_8))

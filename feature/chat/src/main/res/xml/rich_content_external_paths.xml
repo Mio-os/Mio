@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 富内容 B 类「外部浏览器打开」（T7）：只暴露 cacheDir/richcontent_external（宿主写源码的
+     可再生临时目录，单文件 ≤512KB、只留最新一枚）——其余路径一律不给外部分发 -->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path
+        name="rich_external"
+        path="richcontent_external/" />
+</paths>

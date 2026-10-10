@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-10 · 富内容渲染 T7 · B 类 html 直载（安全契约全开 + 位图截帧 + 三真机坑实证）
+
+- **`RichHtmlDirectEngine`**（B 类直载引擎）：帽卫兵 → `loadDataWithBaseURL(about:blank)`（自建空域 + **无桥**——minechat 注入对象按 origin 只绑 appassets，B 页拿不到）→ 首帧稳定链（onPageFinished〔宿主 client 路由〕→ DOM readyState 轮询 → 双 Choreographer 帧）→ 两遍排版（1px 量 contentHeight → 实高重排，最长边帽 4096）→ 软件画布截帧（×density）→ IO 线程 PNG 编码；宿主 `dispatchEngine` 按语言分派 A/B。**`RichHtmlGuard`**（D10 资源帽：512KB/64 层，迭代遍历防爆栈；不预清洗只量不洗——坑点 #11）+ JVM 5 例。
+- **D10 网络关**：宿主 `shouldInterceptRequest` 对非 appassets 的 http/https 一律空响应（外链字体回落系统形态）。
+- **激活层 B 分支**：原文直载 + 顶栏外部浏览器钮（AppIcons.Open_External 自绘 + `chat_rich_open_external` 文案；FileProvider `${applicationId}.richtext`——chat 清单声明 + res/xml 路径面只暴露 cache 临时目录，落盘只留最新一枚）；卡片 B 面 = PNG 字节 BitmapFactory 直解。
+- **真机实证三坑（8ea2cba8 探针矩阵钉死，全治并记代码 KDoc）**：① postOnAnimation 对 detached 视图 queued-until-attach 饿死 ⇒ 双帧改 Choreographer；② detached 重排后 Chromium 光栅停旧帧、立即 draw = 空白 ⇒ 补「双帧 + evaluate 往返 + 100ms」再光栅等待；③ Main.immediate 挂起恢复内联合进 chromium 回调栈（回调里 measure/layout 重入 ⇒ 光栅空）⇒ 引擎管线 withContext(Dispatchers.Main) 破重入。**缓存幽灵教训**：首版空 PNG 被 T5 仓缓存致后续修复全被跳过——改渲染链后必 `pm clear` 再验。
+- **真机验收** `RichHtmlDirectEngineEndToEndTest` 双层断言（PNG magic + 宽高比 + **像素层着色采样**防空截帧复发）：清缓存首跑 OK、二跑（缓存命中）OK；A 壳 E2E + T6 全流程同批复验 OK (3 tests)。chat 189 例全绿；lineGate 硬门过；app 编译过。方案 §6（含三坑实证与缓存幽灵记录）/ 台账 T7 ✅ / FILETREE（guard+engine 两行新 + host/layer/card/manifest/strings/icon/res-xml 行 + 单测·真机测树）。
+
 ## 2026-10-10 · 思考高速大块冲底根治（钉底保证项 ② 补齐思考 + 预览尾钉改测量后驱动）
 
 - **症状**：推理模型高速/大批量推思考 chunk 时，思考容器底边一帧冲下去几百 px（文字跟着下来）下一帧被拽回——与旧「正文替换撑爆」同族观感、不同机理（思考链无 `animateContentSize`，动的是滚动钉底）。

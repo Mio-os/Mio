@@ -118,9 +118,10 @@
     <string name="chat_shell_allow_process">放行本会话</string>
     <string name="chat_shell_deny">拒绝</string>
 
-    <!-- 富内容激活层（M1 · 富内容渲染 T6，全屏活 WebView 唯一在席） -->
+    <!-- 富内容激活层（M1 · 富内容渲染 T6/T7，全屏活 WebView 唯一在席） -->
     <string name="chat_rich_close">关闭大图</string>
     <string name="chat_rich_expand">展开查看大图</string>
     <string name="chat_rich_snapshot">富内容图表快照</string>
+    <string name="chat_rich_open_external">在外部浏览器打开</string>
 
     </resources>
