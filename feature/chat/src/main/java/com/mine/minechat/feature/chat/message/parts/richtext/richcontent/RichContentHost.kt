@@ -135,7 +135,7 @@ internal class RichContentHost(
                 dir.listFiles()?.forEach { it.delete() } // 只留最新一枚（可再生派生，≤512KB）
                 File(dir, "rich-external.html").apply { writeText(source) }
             }
-            val uri = FileProvider.getUriForFile(appContext, "${appContext.packageName}.richtext", file)
+            val uri = FileProvider.getUriForFile(appContext, "${appContext.packageName}.fileprovider", file)
             runCatching {
                 appContext.startActivity(Intent(Intent.ACTION_VIEW).apply {
                     setDataAndType(uri, "text/html")

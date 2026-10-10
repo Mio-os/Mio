@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="camera" path="." />
+    <!-- 富内容 B 类激活层「外部浏览器打开」（富内容渲染 T7/T8b）：cacheDir/richcontent_external/
+         单目录——宿主只留最新一枚的可再生临时文件；provider 权威 = 本清单 fileprovider 单实例 -->
+    <cache-path name="rich_external" path="richcontent_external/" />
 </paths>

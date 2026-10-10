@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-10 · 富内容渲染 T8b · M1 验收四项取证（快滑 P95 / 内存 / 崩溃恢复 / 混排）全免 root 闭环
+
+- **快滑帧数据（§5.20「快滑掉帧」）**：`RichContentScrollDebugActivity`（feature:chat **debug sourceSet**，不进 release）= 真组件装配「100 图 + 25 长文」确定性合成会话；驱动侧 adb 甩滑 + `dumpsys gfxinfo framestats` 3 轮 357 帧——**P50 7.5 / P90 10.7 / P95 12.5 / P99 17.2ms，janky（>16.67ms@60Hz）= 1.1%**，快滑干净。**实证坑 ×2**：LazyColumn 懒组合只渲可见卡 ⇒ 预热必须显式 request 全量；预热宽度须对齐卡内实测宽（同 revision ⇒ 滚入即缓存命中）。
+- **长会话内存（§5.20）**：连滚后主进程 PSS 392MB（大头 = 常驻单实例壳页 mermaid JS 堆，D4 既定代价）+ 渲染子进程 PSS 87MB + 快照仓盘上 2.6MB/100 图（帽 64MB 极充裕）。
+- **崩溃恢复真机实测（§5.20，原以为要 root——免了）**：外杀路线生产真机不可行（shell 无权杀隔离 uid 子进程）⇒ `RichContentCrashRecoveryTest` **自杀载荷**（B 页 JS：ArrayBuffer 爆 + JS 堆爆 + DOM 节点爆）撑爆渲染进程 ⇒ Chromium 走 RenderProcessGone（与生产真实崩溃同一物理路径）。实跑：**阶段一 Failed@9.0s（invalidate 即刻，崩溃落地）→ 阶段二正常页经重建实例 Ready**，渲染子进程 pid 消亡/重生时间线旁证。
+- **FileProvider 归并修正（T7 遗留雷拆除）**：T7 feature:chat 清单声明第二个 androidx FileProvider（`${applicationId}.richtext`）与 app 主清单同类名 ⇒ **app:assembleDebug 合并期冲突**（T7 只跑了 compileKotlin 漏掉 manifest 合并验证）。修 = 归并 app 单一实例（`com.mine.minechat.fileprovider`）：feature 运行时拼 authority 零编译依赖，`rich_external` cache-path 进 app/res/xml/file_paths.xml。
+- 装机纪律：用户机上为 release 签名——**不卸不动**（保数据），debug 取证走测试 APK 进程（am start 测试包组件）。真机测试：崩溃恢复 OK（10s）；app debug 全量构建过；lineGate 过。方案 §5.20 全表闭环 + §6（T8b 记录 + T7 provider 归属修正）/ 台账 T8b ✅ / FILETREE（debug sourceSet 树 + 崩溃测试行 + app res/xml 行 + chat 清单/host 行修正）。
+
 ## 2026-10-10 · 富内容渲染 T8 · 设置开关接线（五层）+ M1 spike 验收（§5.20 回填）
 
 - **待裁 #6 裁定（用户拍板）**：出厂**双关**——Mermaid（A 门）/代码块 HTML（B 门）缺省 false，现网行为零变化；改出厂值 = 后续一次裁定。
