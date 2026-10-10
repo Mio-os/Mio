@@ -60,6 +60,16 @@ internal data class RichActivationRequest(
     val payload: RichSnapshotPayload,
 )
 
+/**
+ * 激活会话（D6 UI 维度；唯一在席——新请求顶旧会话）。A 类 = SVG；B 类 = 原文（互斥二选一）。
+ * （原住 RichContentHost；T12 起挪模型文件——宿主行数门。）
+ */
+internal data class RichActivation(
+    val title: String,
+    val svg: String?,
+    val html: String?,
+)
+
 /** 单块任务生命周期（D6 维度二；等待/执行 + 三种终态——UI 维度〔快照卡/激活层〕归卡片层，实例维度归宿主）。 */
 internal sealed interface RichBlockState {
     /** 未请求（初始 / 已取消）。 */

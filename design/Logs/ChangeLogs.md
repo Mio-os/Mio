@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-10 · 富内容渲染 T12 · 公用桥 + MVU 变量命令集（M3）
+
+- **公用桥三层落地**（用户二轮裁定：桥公用「随便谁都可以用」+ 先建桥 + 白名单照酒馆全家）：`RichBridgeProtocol`（页面⇄宿主 reqId 配对 JSON，A 壳协议同款先例；七档错误码；异步诚实——面板按 reqId 配对收回执）→ `RichBridgeDispatcher`（命令注册表 + 白名单分发，未注册即拒；未来新命令面 = 再写一组 registerInto 零改本层）→ `RichBridgeMount`（`minechatBridge` 注入对象 + WebMessageListener〔非 addJavascriptInterface，D13 载体裁定〕；origin 规则 `*`〔B 直载页空域 origin 不透明——**桥安全边界在白名单/作用域/钉楼层，不在 origin 门**〕；回执 JavaScriptReplyProxy 直达帧）。与 A 壳 `minechat` 监听异名共存。
+- **MVU 变量命令集**（桥第一批消费者，`MvuBridgeCommands`——JSR `D:\Mine\JS-Slash-Runner\src\function\variables.ts` 对拍六命令）：**写回 = 合成 MVU 命令块喂 `VariableEngine.apply`**（core:domain 公开唯一入口，一轮裁定口径——MVU 不变量/拒绝留痕/逐楼重演保全）。叶写按引擎真口径（实施期对拍修正）：已存在叶 = `_.set`〔VWD 支：`[值,条件]` 只改 [0] 保 [1] 描述位——比 JSR 整叶替换更保 MVU 存储格式〕；缺失叶 = `_.insert(父,键,值)` 建叶；缺失中间层自顶向下建对象**并去重**（同前缀二次 insert 会重置已建容器）。replace = `_.set('', v)` 根直替。**D5 钉楼层两道防线**：写目标钉面板所属消息（显式 message_id 不符拒）+ 继承底行只作基态**不回写祖先**（串楼层防线，测试专项钉死）；rawUpdate 自身原块+桥合成块追加保重演。读 = 默认/`latest` 走 nearestWithData 含自身继承链（面板真实视图）、显式串 id 精确取、数字楼层 BAD_ARGS（本端无该坐标系）。非 message 作用域（chat/global/character/preset/script/extension）= **明确报错不装哑**（将来 MVU 落新域 = 补挂处理器即可）。`updateVariablesWith` 函数参数不可序列化不提供。
+- **挂载纪律**：仅 B 激活分支（requestActivation 置上下文 + attach 先于 acquire 的 load ⇒ 页面脚本起来时注入对象已在）；快照期不挂（只读投影，D5/§3.6 原口径）；dismiss/渲染进程亡即清。宿主构造注 `variableRepo`（Koin ChatModule；测试宿主不注 = 零桥挂载 null 贯穿）。
+- **验证**：JVM 25 例（RichBridgeTest 10 协议/分发 + MvuBridgeCommandsTest 15 命令语义——**真 VariableEngine** + 假仓含 parent 链），chat 259 全绿、lineGate 过（RichContentHost 300 整——RichActivation 挪 RichContentModels）。**真机 E2E 未实测**：`RichContentBridgeE2eTest`（面板页 JS 写→回执读→探针断言+落库断言）已备，装机通道 PMS 故障期同 T11 记录，随修复后整队回归补跑。
+- 四件文档同步（方案 §3.6 二轮裁定 + §5.10 待裁 #1 收口 + §6 T12 / 台账 T12 ✅ / FILETREE 主代码 5 行 + 宿主/Models/ChatModule 行改 + 测试 3 行 / 本条）。
+
 ## 2026-10-10 · 富内容渲染 T13 · 打磨四件（M3）
 
 - **③ 宽度桶**（D8 两分触发线落地）：`renderWidthBucket` 128px 上取整——spec 挂桶宽不挂实宽 ⇒ 同桶换宽（滚动条/微抖）= 缓存命中显示级缩放零重渲；跨桶（转屏/分屏）= 新键重渲；上取整 = 快照只缩不放。取证 Activity 预热宽度同桶对齐（预热↔卡面 revision 一致性保持）。

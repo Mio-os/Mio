@@ -78,7 +78,8 @@ val chatModule = module {
     // 富内容进程宿主（富内容渲染方案 §3.4，D17 Koin single 同 ChatGenerationHost 先例）：全局唯一
     // WebView（惰性首任务建）+ 协调器 + 快照仓 + 激活态；构造期仅建目录引用与 scope（sweep 后台跑），
     // 首个 WebView/渲染发生在开关打开后的第一块（现网默认关 ⇒ 完全惰性零冷启动成本）。
-    single { RichContentHost(get()) }
+    // T12 起注入 MessageVariableRepository ⇒ 宿主 B 激活期挂「公用桥」的 MVU 变量命令集。
+    single { RichContentHost(get(), variableRepo = get()) }
     viewModel { ChatViewModel(get()) }
     viewModelOf(::ChatDrawerViewModel)
 }

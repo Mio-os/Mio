@@ -15,6 +15,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.core.content.FileProvider
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewClientCompat
+import com.mine.minechat.core.domain.repository.MessageVariableRepository
 import com.mine.minechat.core.model.log.MineLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,20 +34,21 @@ import java.io.File
  * 惰性建实例；WebView 只服务 A 类与 B 类脏档）。
  *
  * - **A/B 两用配置**：A 壳走 WebViewAssetLoader（appassets 域）；激活层 A 类 = 快照 SVG 直载
- *   `loadDataWithBaseURL`（壳产物已 strict 消毒，活渲染零重渲延迟——mermaid 产物无交互语义，
- *   壳重渲不增信息）；B 类（html）直载 = about:blank 空域 + **网络关**（shouldInterceptRequest
- *   对非 appassets 的 http/https 一律空响应——外链字体回落系统形态，D10）。**WebSettings 基线**：
+ *   （壳产物已 strict 消毒，活渲染零重渲延迟）；B 类（html）直载 = about:blank 空域 + **网络关**
+ *   （shouldInterceptRequest 对非 appassets 的 http/https 一律空响应——D10）；B 激活期另挂
+ *   **公用桥**（T12 → [RichBridgeMount]，上下文钉面板消息）。**WebSettings 基线**：
  *   js 开、file/content 四关、`LOAD_NO_CACHE`（缓存归快照仓管）、DomStorage 关、缩放开（激活层用）；
  *   `shouldOverrideUrlLoading` = http/https → 系统浏览器，其余一律拦死；下载一律拒；
- * - **崩溃重建**（D5）：`onRenderProcessGone` ⇒ 销毁旧实例 + 引擎在飞任务即刻转失败
- *   （降级源码卡，不等截止线）+ 激活层收层 + 下次任务惰性新实例（协调器/队列不感知）；
- * - **退出归还**：激活层不销毁实例——`acquireActivationWebView` 只是换父 + 载入激活内容；
- *   归还后壳页已被顶 ⇒ `requestActivation` 先 [MermaidShellEngine.invalidate]（下次后台渲染重载壳）；
+ * - **崩溃重建**（D5）：onRenderProcessGone ⇒ 销毁旧实例 + 在飞任务即刻转失败（降级源码卡，不等
+ *   截止线）+ 激活层收层 + 下次任务惰性新实例（协调器/队列不感知）；
+ * - **退出归还**：激活层不销毁实例（acquire 只换父 + 载入激活内容）；归还后壳页已被顶 ⇒
+ *   `requestActivation` 先 [MermaidShellEngine.invalidate]（下次后台渲染重载壳）；
  * - **线程纪律**：全入口仅主线程（协调器 scope = Main.immediate + 单 worker；compose 回调皆主线程）。
  */
 internal class RichContentHost(
     context: Context,
     rendererVersion: String = MERMAID_RENDERER_VERSION,
+    variableRepo: MessageVariableRepository? = null,
 ) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -70,9 +72,7 @@ internal class RichContentHost(
         override suspend fun render(spec: RichRenderSpec) =
             if (spec.language == "mermaid") mermaidEngine.render(spec) else htmlEngine.render(spec)
     }
-
-    /** ③ 面 + 快照缓存装饰（命中零 WebView——净档从不进来，T11）。 */
-    private val cachedEngine = CachedRichRenderEngine(store, webViewEngine)
+    private val cachedEngine = CachedRichRenderEngine(store, webViewEngine) // ③ 面 + 缓存装饰（净档从不进来，T11）
 
     /**
      * ③ 引擎面之上的 ② 原生分派（T11）：html 判净 → 块级树（**零 WebView**，M2 验收线）；
@@ -85,6 +85,13 @@ internal class RichContentHost(
     }
     val coordinator = RichContentCoordinator(scope, dispatchEngine)
 
+    /** T12 桥上下文（B 激活期非空；写目标钉面板所属消息）。公用桥挂载面（无仓库注入 = 不建，null 贯穿）。 */
+    @Volatile
+    private var bridgeContext: RichBridgeContext? = null
+    private val bridgeMount: RichBridgeMount? = variableRepo?.let { repo ->
+        RichBridgeMount(scope, RichBridgeDispatcher().also { MvuBridgeCommands(repo) { bridgeContext }.registerInto(it) })
+    }
+
     private val _activation = MutableStateFlow<RichActivation?>(null)
     val activation: StateFlow<RichActivation?> = _activation
 
@@ -95,9 +102,9 @@ internal class RichContentHost(
 
     /**
      * **内存压力阶梯**（台账 T13；主线程——onTrimMemory 系统契约）：首阶「停预热」免——本宿主
-     * 无显式预热循环（惰性首任务建）；MODERATE/LOW/BACKGROUND 刻意不动（仓有帽自管，动 = 无
-     * 收益的抖）。**RUNNING_CRITICAL（15）**：可见期释放空闲实例；**UI_HIDDEN（20）**：后台化
-     * 释放 + 仓 sweep；**COMPLETE（80）**：进程命悬一线，可重建资产全清（D15 再生）。
+     * 无显式预热循环（惰性首任务建）；MODERATE/LOW/BACKGROUND 刻意不动（仓有帽自管）。
+     * **RUNNING_CRITICAL（15）**：可见期释放空闲实例；**UI_HIDDEN（20）**：后台化释放 + 仓 sweep；
+     * **COMPLETE（80）**：进程命悬一线，可重建资产全清（D15 再生）。
      */
     fun onTrimMemory(level: Int) {
         when {
@@ -115,9 +122,8 @@ internal class RichContentHost(
     }
 
     /**
-     * 释放空闲实例（**只动真闲**）：激活层在用（`_activation != null`）或协调器有
-     * Pending/Rendering（去抖中/排队/在飞）⇒ 跳过——本阶不为难在飞渲染。销毁 = 真释放
-     * （非归还：D5 重建零语义损失；MermaidShellEngine 的壳脏标记机制保证下次重载壳）。
+     * 释放空闲实例（**只动真闲**）：激活层在用或协调器有 Pending/Rendering（去抖/排队/在飞）
+     * ⇒ 跳过——本阶不为难在飞渲染。销毁 = 真释放（D5 重建零语义损失，壳脏标记保下次重载壳）。
      */
     private fun releaseIdleWebView(level: Int) {
         val view = webView ?: return
@@ -144,11 +150,13 @@ internal class RichContentHost(
             }
             payload.raster != null && request.spec.language == "html" -> {
                 mermaidEngine.invalidate() // 同上：直载顶壳（B 激活与后台渲染争用同一实例）
+                // T12 桥：上下文钉本面板消息 + 挂监听先于 acquire 的 load（页面脚本起来时注入对象已在）
+                bridgeContext = RichBridgeContext(request.spec.id.messageId)
+                bridgeMount?.attach(currentWebView())
                 _activation.value = RichActivation(title = request.spec.language, svg = null, html = request.spec.source)
             }
             payload.nativeBlocks != null -> {
-                // ② 净档无激活面（T11）：卡面已是全量原生渲染（视图态交互在卡内），
-                // ② 的零 WebView 验收线不允许净档反向开活实例——防御位（正常卡片不露出入口）
+                // ② 净档无激活面（T11）：卡面已是全量原生渲染；零 WebView 验收线不允许净档反向开活实例（防御位）
                 MineLog.w(TAG, "② 净档（Native）无激活面：拒")
             }
             else -> MineLog.w(TAG, "激活请求无可用产物（${request.spec.language}）：拒")
@@ -157,6 +165,8 @@ internal class RichContentHost(
 
     fun dismiss() {
         _activation.value = null
+        bridgeContext = null // T12：上下文随激活层收层清空（此后读桥 = 明确「未挂载」错）
+        bridgeMount?.detach()
     }
 
     /** 测试观察口：WebView 实例是否已建（M2 验收线 = 净档渲染全程 false——androidTest 断言用）。 */
@@ -213,12 +223,10 @@ internal class RichContentHost(
             javaScriptEnabled = true // A 壳基线（JS 开；D10 基线：能力面四关 + 无缓存）
             allowFileAccess = false
             allowContentAccess = false
-            @Suppress("DEPRECATION") // 老 API 档口径照关（部分 WebView 版本仍读它）
-            fun legacyFileSwitchesOff() {
-                allowFileAccessFromFileURLs = false
-                allowUniversalAccessFromFileURLs = false
-            }
-            legacyFileSwitchesOff()
+            @Suppress("DEPRECATION") // 老开关档口径照关（部分 WebView 版本仍读）
+            allowFileAccessFromFileURLs = false
+            @Suppress("DEPRECATION")
+            allowUniversalAccessFromFileURLs = false
             cacheMode = WebSettings.LOAD_NO_CACHE
             domStorageEnabled = false
             setSupportZoom(true) // 激活层双指缩放（A 类）
@@ -253,6 +261,7 @@ internal class RichContentHost(
                 if (view === webView) {
                     MineLog.w(TAG, "WebView 渲染进程崩溃：销毁重建（在飞任务转失败，D5）")
                     _activation.value = null // 激活中崩溃 → 收层（重建零语义损失）
+                    bridgeContext = null // T12：实例亡 = 页面亡，桥上下文随之清（监听随实例死，无须 detach）
                     mermaidEngine.invalidate() // A 在飞即刻 Failed ⇒ 降级源码卡
                     htmlEngine.invalidate() // B 在飞同口径
                     view.destroy()
@@ -273,13 +282,6 @@ internal class RichContentHost(
         append("<style>html,body{margin:0;padding:0;background:transparent;}svg{display:block;}</style>")
         append("</head><body>").append(svg).append("</body></html>")
     }
-
-    /** 激活会话（D6 UI 维度；唯一在席——新请求顶旧会话）。A 类 = SVG；B 类 = 原文（互斥二选一）。 */
-    internal data class RichActivation(
-        val title: String,
-        val svg: String?,
-        val html: String?,
-    )
 
     private companion object {
         const val TAG = "RichContentHost"
