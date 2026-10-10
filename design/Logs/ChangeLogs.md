@@ -3,6 +3,15 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-10 · 富内容渲染 T13 · 打磨四件（M3）
+
+- **③ 宽度桶**（D8 两分触发线落地）：`renderWidthBucket` 128px 上取整——spec 挂桶宽不挂实宽 ⇒ 同桶换宽（滚动条/微抖）= 缓存命中显示级缩放零重渲；跨桶（转屏/分屏）= 新键重渲；上取整 = 快照只缩不放。取证 Activity 预热宽度同桶对齐（预热↔卡面 revision 一致性保持）。
+- **内存压力阶梯**：首阶「停预热」免（宿主本就惰性首任务建）；MODERATE/LOW/BACKGROUND 不动（仓有帽自管）；RUNNING_CRITICAL/UI_HIDDEN 释放空闲 WebView（护栏：激活层在用或协调器 isIdle=false 跳过——不为难在飞；释放后引擎身份比对 + invalidate 双保险自愈，D5 重建零语义损失）；COMPLETE 加仓 clear（D15 全可再生）。入口 = `RichContentMemoryGate` 公共静态门（宿主 init 自注册，不对 Koin 主动解析——解析即建实例反破惰性）+ MineChatApp.onTrimMemory 转发。协调器加 isIdle() 判据、快照仓加 clear()。
+- **无障碍**：② details 折叠行加点击语义（onClickLabel 切换折叠）+ 折叠态播报（stateDescription 已展开/已折叠）。
+- **双实例裁定：维持单实例**——触发条件「争用实测饿死才升」未成立（T8b 实证争用语义 = invalidate 即刻转失败非排队饿死）。
+- 单测 4 例（桶边界/同桶跨桶/上取整守恒 + isIdle 对账〔虚拟时钟 runCurrent 纪律〕+ 仓 clear 再生），chat 234 全绿。真机 trim 释放行为未实测（装机通道故障同 T11 记录，护栏齐全下次补证）。
+- 四件文档同步（方案 §6 T13 / 台账 T13 ✅ / FILETREE 六行 + 测试行 / 本条）。
+
 ## 2026-10-10 · 富内容渲染 T11 · 路由升级：判净 → ② 零 WebView（M2 收官）
 
 - **RichHtmlNativeEngine**（② 原生分派引擎）：html 判净（RichContentActivityDetector）→ ② RichHtmlRenderer 翻译块级树出 **Native 档产物（零 WebView）**；脏 → 委托 ③ 缓存链原样。判净/翻译都在 Dispatchers.Default——协调器 worker 挂 Main.immediate 不吃 jsoup CPU 面。净档**绕过快照仓**（树可秒级重译零盘访问；同时杜绝 M1 时代旧 PNG 反向劫持净档——T7 缓存幽灵教训的结构性根治）。

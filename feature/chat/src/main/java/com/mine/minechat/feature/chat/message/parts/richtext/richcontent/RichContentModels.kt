@@ -93,6 +93,15 @@ internal interface RichRenderEngine {
     suspend fun render(spec: RichRenderSpec): RichSnapshotPayload
 }
 
+/**
+ * ③ 渲染**宽度桶**（D8 机理两分 / 台账 T13）：128px 向上取整。同桶内实宽变化（滚动条
+ * 插入/微抖/折叠态差）⇒ revision 不变 ⇒ 命中缓存**显示级缩放零重渲**；跨桶（转屏/分屏/
+ * 字体缩放级差）⇒ 新键重渲。**上取整**保证渲染宽恒 ≥ 实宽 ⇒ 快照只缩不放（清晰度守恒）。
+ * ② 净档树翻译与宽无关，但 revision 含桶宽 ⇒ 同桶零重译、跨桶重译（毫秒级，天然无害）。
+ */
+internal fun renderWidthBucket(rawPx: Int, step: Int = 128): Int =
+    (((rawPx.coerceAtLeast(1)) + step - 1) / step) * step
+
 private fun sha256Hex(text: String): String {
     val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
     return digest.take(8).joinToString("") { "%02x".format(it) }

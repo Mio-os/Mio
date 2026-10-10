@@ -68,7 +68,8 @@ internal fun RichContentBlockCard(
     }
     val isDark = isSystemInDarkTheme()
     BoxWithConstraints(modifier = modifier) {
-        val widthPx = constraints.maxWidth.coerceAtLeast(1)
+        // 桶化（T13/D8）：spec 挂桶宽不挂实宽——同桶换宽 = 缓存命中显示级缩放；快照 ≥ 实宽只缩不放
+        val widthPx = renderWidthBucket(constraints.maxWidth)
         val spec = remember(blockId, language, code, widthPx, isDark) {
             RichRenderSpec(id = blockId, language = language, source = code, widthPx = widthPx, themeStamp = if (isDark) "dark" else "light")
         }

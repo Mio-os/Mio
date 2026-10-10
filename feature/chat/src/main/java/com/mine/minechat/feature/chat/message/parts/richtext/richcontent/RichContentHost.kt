@@ -90,6 +90,43 @@ internal class RichContentHost(
 
     init {
         scope.launch { store.sweep() } // 宿主 init 一次（方案 §3.7：文件数帽 + 字节帽 + 孤儿）
+        RichContentMemoryGate.host = this // T13 内存压力门自注册（app 壳 onTrimMemory 转发进来）
+    }
+
+    /**
+     * **内存压力阶梯**（台账 T13；主线程——onTrimMemory 系统契约）：首阶「停预热」免——本宿主
+     * 无显式预热循环（惰性首任务建）；MODERATE/LOW/BACKGROUND 刻意不动（仓有帽自管，动 = 无
+     * 收益的抖）。**RUNNING_CRITICAL（15）**：可见期释放空闲实例；**UI_HIDDEN（20）**：后台化
+     * 释放 + 仓 sweep；**COMPLETE（80）**：进程命悬一线，可重建资产全清（D15 再生）。
+     */
+    fun onTrimMemory(level: Int) {
+        when {
+            level >= TRIM_COMPLETE -> {
+                scope.launch { store.clear() }
+                releaseIdleWebView(level)
+            }
+            level >= TRIM_RUNNING_CRITICAL -> releaseIdleWebView(level)
+            level >= TRIM_UI_HIDDEN -> {
+                scope.launch { store.sweep() }
+                releaseIdleWebView(level)
+            }
+            // MODERATE/LOW/BACKGROUND：无可停预热、仓有帽自管——不动
+        }
+    }
+
+    /**
+     * 释放空闲实例（**只动真闲**）：激活层在用（`_activation != null`）或协调器有
+     * Pending/Rendering（去抖中/排队/在飞）⇒ 跳过——本阶不为难在飞渲染。销毁 = 真释放
+     * （非归还：D5 重建零语义损失；MermaidShellEngine 的壳脏标记机制保证下次重载壳）。
+     */
+    private fun releaseIdleWebView(level: Int) {
+        val view = webView ?: return
+        if (_activation.value != null) return
+        if (!coordinator.isIdle()) return
+        webView = null
+        mermaidEngine.invalidate() // 壳态归零保险（ensureBound 身份比对也会自愈，双保险一致语义）
+        runCatching { view.destroy() } // 主线程（trim 契约）；destroy 要求无父——激活空态保证
+        MineLog.w(TAG, "内存压力释放空闲 WebView（level=$level，D5 重建零语义损失）")
     }
 
     /** chat 根组合换肤时钉主题（主线程）。 */
@@ -252,5 +289,10 @@ internal class RichContentHost(
         const val ASSET_HOST = "appassets.androidplatform.net"
         const val SHELL_ORIGIN = "https://appassets.androidplatform.net"
         const val MERMAID_RENDERER_VERSION = "mermaid-11.16.0" // 资产版本钉死（缓存键五元组分量，换资产必同步）
+
+        // ComponentCallbacks2 同值字面（API 35 起官方弃用常量本体，数值契约不变——按其文档口径钉死）
+        const val TRIM_UI_HIDDEN = 20
+        const val TRIM_RUNNING_CRITICAL = 15
+        const val TRIM_COMPLETE = 80
     }
 }

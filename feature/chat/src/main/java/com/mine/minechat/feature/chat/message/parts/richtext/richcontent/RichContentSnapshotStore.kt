@@ -107,6 +107,18 @@ internal class RichContentSnapshotStore(
     }
 
     /**
+     * 清空（T13 内存压力阶梯最高阶：TRIM_MEMORY_COMPLETE）：数据文件全删 + 索引归零。
+     * 全部条目可再生（D15）⇒ 清 = 纯代价（后续重渲），只进程命悬一线时才值得。
+     */
+    suspend fun clear() = withContext(Dispatchers.IO) {
+        dataFilesOrNull()?.forEach { it.deleteQuietly() }
+        synchronized(lock) {
+            runCatching { indexFile().deleteQuietly() }
+            index = null
+        }
+    }
+
+    /**
      * 宿主 init 一次（IO 线程）：条目数帽 + 字节帽按 **mtime 真值** 裁剪（挤最老）+ 删孤儿文件
      * （不在索引里的 = 外部残留/半写中断，可再生 ⇒ 删）。索引同步重写。
      */

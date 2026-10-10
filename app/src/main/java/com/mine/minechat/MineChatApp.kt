@@ -15,6 +15,7 @@ import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.core.repository.di.repositoryModule
 import com.mine.minechat.di.appModule
+import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentMemoryGate
 import com.mine.minechat.feature.logcat.LogcatRecorder
 import com.mine.minechat.infra.BootstrapService
 import com.mine.minechat.infra.CrashGuard
@@ -99,5 +100,14 @@ class MineChatApp : Application() {
             attachments.clearPending()
             attachments.sweepOrphans()
         }
+    }
+
+    /**
+     * 内存压力转发（富内容 T13 阶梯：宿主未装配 = 无可释放资产 = 零动作；主线程系统契约）。
+     * 门 = feature:chat 公共静态（不解析 Koin——解析即建宿主实例，反向破坏惰性）。
+     */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        RichContentMemoryGate.onTrimMemory(level)
     }
 }

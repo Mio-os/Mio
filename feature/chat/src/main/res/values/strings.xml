@@ -123,5 +123,9 @@
     <string name="chat_rich_expand">展开查看大图</string>
     <string name="chat_rich_snapshot">富内容图表快照</string>
     <string name="chat_rich_open_external">在外部浏览器打开</string>
+    <!-- ② 原生 details 折叠（M3 T13 无障碍：点击语义 + 折叠态播报） -->
+    <string name="chat_rich_details_toggle">切换折叠</string>
+    <string name="chat_rich_details_expanded">已展开</string>
+    <string name="chat_rich_details_collapsed">已折叠</string>
 
     </resources>

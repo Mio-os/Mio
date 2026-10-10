@@ -58,6 +58,14 @@ internal class RichContentCoordinator(
     /** 观察指定块的任务状态（未请求也安全——Idle 流）。 */
     fun stateFor(id: RichBlockId): StateFlow<RichBlockState> = flowFor(id.key)
 
+    /**
+     * 全队列空转（T13 内存阶梯的宿主判据）：无 Pending/Rendering 块 ⇒ 无在飞/排队/去抖中
+     * 的任务 ⇒ 宿主可安全释放空闲 WebView。Ready/Failed/Idle = 终态或从未请求，不阻塞释放。
+     */
+    fun isIdle(): Boolean = states.values.all {
+        it.value !is RichBlockState.Pending && it.value !is RichBlockState.Rendering
+    }
+
     /** 请求渲染（幂等/流式门/代次见类 KDoc 契约）。 */
     fun request(spec: RichRenderSpec) {
         val key = spec.id.key

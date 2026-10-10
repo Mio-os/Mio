@@ -36,6 +36,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -51,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.mine.minechat.core.designsystem.icon.AppIcons
+import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.message.parts.richtext.parseCssColor
 import com.mine.minechat.feature.chat.message.parts.richtext.readableTextColor
 
@@ -113,17 +117,20 @@ private fun RichHtmlBlockView(block: RichHtmlBlock) {
 private fun containerView(block: RichHtmlBlock.Container) {
     val scheme = MaterialTheme.colorScheme
     val ambient = LocalTextStyle.current
-    val css = block.css?.normal
+    val cssBlock = block.css
+    val css = cssBlock?.normal
     val inherited = css?.let { ambient.withRichCss(it, scheme, scheme.surface.luminance()) } ?: ambient
-    var modifier: Modifier = Modifier
+    val pressedStyle = cssBlock?.pressed
     val interaction = remember { MutableInteractionSource() }
-    if (block.css?.pressed != null) {
-        val pressed by interaction.collectIsPressedAsState()
-        val effective = if (pressed) block.css.pressed ?: css else css
-        effective?.let { modifier = modifier.richCssBox(it) }
-        modifier = modifier.clickable(interactionSource = interaction, indication = null, onClick = {})
-    } else {
-        css?.let { modifier = modifier.richCssBox(it) }
+    val modifier = when {
+        cssBlock == null -> Modifier
+        pressedStyle == null -> Modifier.richCssBox(cssBlock.normal)
+        else -> {
+            val pressed by interaction.collectIsPressedAsState()
+            Modifier
+                .richCssBox(if (pressed) pressedStyle else cssBlock.normal)
+                .clickable(interactionSource = interaction, indication = null, onClick = {})
+        }
     }
     ProvideTextStyle(inherited) {
         if (css?.flexDirection == CssFlexDirection.Row) {
@@ -208,15 +215,18 @@ private fun quoteView(block: RichHtmlBlock.Quote) {
     }
 }
 
-/** 视图态折叠（D14）：整行点击切换；箭头旋转对齐正文 [MarkdownDetails] 先例。 */
+/** 视图态折叠（D14）：整行点击切换；箭头旋转对齐正文 [MarkdownDetails] 先例；T13 无障碍 = 点击语义 + 折叠态播报。 */
 @Composable
 private fun detailsView(block: RichHtmlBlock.Details) {
     var open by remember { mutableStateOf(block.open) }
     val rotation by animateFloatAsState(targetValue = if (open) 90f else 0f, label = "details")
+    val toggleLabel = stringResource(R.string.chat_rich_details_toggle)
+    val stateLabel = stringResource(if (open) R.string.chat_rich_details_expanded else R.string.chat_rich_details_collapsed)
     Column(modifier = Modifier.let { m -> block.css?.normal?.let { m.richCssBox(it) } ?: m }) {
         Row(
             modifier = Modifier
-                .clickable { open = !open }
+                .clickable(onClickLabel = toggleLabel) { open = !open }
+                .semantics { stateDescription = stateLabel }
                 .padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

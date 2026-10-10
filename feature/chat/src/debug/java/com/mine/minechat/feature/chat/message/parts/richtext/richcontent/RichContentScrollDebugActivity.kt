@@ -105,7 +105,7 @@ private fun RichScrollDebugContent() {
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
             val density = androidx.compose.ui.platform.LocalDensity.current
-            val cardWidthPx = with(density) { (maxWidth - 32.dp).toPx() }.toInt().coerceAtLeast(1)
+            val cardWidthPx = renderWidthBucket(with(density) { (maxWidth - 32.dp).toPx() }.toInt())
         LaunchedEffect(host, cardWidthPx, isDark) {
             val rich = SESSION.filterIsInstance<ScrollEntry.Rich>()
             rich.forEach { entry ->
