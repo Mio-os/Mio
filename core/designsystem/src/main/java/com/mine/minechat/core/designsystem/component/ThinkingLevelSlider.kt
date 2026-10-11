@@ -5,28 +5,46 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import kotlin.math.roundToInt
 
+/** 空档名占位符（零字符串资源约定，与调用方传入的档名文案无关） */
+private const val EmptyLevelLabel = "—"
+
 /**
  * 思考档位滑条（公共，§5 两次法则上提：助手思考子页 + 聊天配置弹窗共用同一份实现）：
- * 滑条按档位刻度离散吸附（steps = 档数 − 2）+ 档位名刻度标签。
- * 标签首/末贴边、中间居中（与滑条两端点对齐）；点标签可直接跳档；空白档名显「—」。
- * 档位不足 2 个时不渲染滑条（无可选择）。零字符串资源：档名全部由调用方传入。
- * 滑块走公共换皮 [HollowThumbSlider]（空心环，全项目滑条同款），轨道默认样式、已铲 Expressive 断口。
+ * 滑条按档位刻度离散吸附（steps = 档数 − 2）+ 档位圆点 + 档位名刻度标签，三者共用同一套横向落点。
+ *
+ * 视觉与几何全部走公共 [HollowSliderTrack]（轨道条 + 环脚印圆缺口 + 档位圆点 + 空心环），
+ * 与知识库 topK/阈值、助手背景不透明度等连续滑条**同一套轨道口径**：环心行程 = 轨道槽整宽、
+ * 环心距轨道两端恒一个环外半径（最外档环外缘正好贴轨道端、环整颗在轨道内）、缺口 = 环外圆、填充贴环外弧。
+ * 滑块槽同样用 2×环宽的隐形占位撑出，M3 的触摸映射与自绘几何同源（拖动不滞后）。
+ * 刻度标签仍按「每格 weight(1f)」布点（保住整格点按跳档），格内文字按同一落点做像素级平移对齐环心。
+ * 档位不足 2 个时不渲染（无可选择）；零字符串资源，档名全参数传入。
  */
 @Composable
 fun ThinkingLevelSlider(
@@ -49,39 +67,58 @@ fun ThinkingLevelSlider(
         if (sliderState.value != target) sliderState.value = target
     }
     Column(modifier = modifier.fillMaxWidth()) {
-        HollowThumbSlider(
+        Slider(
             state = sliderState,
             onValueChange = { onSelect(it.roundToInt()) },
             modifier = Modifier.fillMaxWidth(),
+            thumb = { Spacer(modifier = Modifier.size(HollowThumbSize * 2)) },
+            track = { trackState -> HollowSliderTrack(state = trackState, levelCount = labels.size) },
         )
-        ThinkingTickLabels(labels = labels, selectedIndex = selectedIndex, onSelect = onSelect)
+        LevelTickLabels(labels = labels, selectedIndex = selectedIndex, onSelect = onSelect)
     }
 }
 
-/** 滑条下方的档位名刻度行：每格等宽 weight(1f)，首格左对齐 / 末格右对齐 / 中间居中。 */
+/**
+ * 档位名刻度行：每格等宽 weight(1f)（保住整格点按跳档的手感），
+ * 格内文字按刻度落点做像素级平移——把「等分格中心」搬到「环心」（首末档同样落在环心上，不再贴边近似）。
+ */
 @Composable
-private fun ThinkingTickLabels(
+private fun LevelTickLabels(
     labels: List<String>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
 ) {
-    Row(modifier = Modifier.fillMaxWidth()) {
-        labels.forEachIndexed { i, raw ->
-            val label = raw.trim().ifEmpty { "—" }
-            val active = i == selectedIndex
+    val density = LocalDensity.current
+    val radius = with(density) { HollowThumbSize.toPx() } / 2f
+    var rowWidth by remember { mutableFloatStateOf(0f) }
+    val step = (labels.size - 1).toFloat()
+    Row(modifier = Modifier.fillMaxWidth().onSizeChanged { rowWidth = it.width.toFloat() }) {
+        labels.forEachIndexed { index, raw ->
+            val label = raw.trim().ifEmpty { EmptyLevelLabel }
+            val active = index == selectedIndex
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clickable { onSelect(i) }
+                    .clickable { onSelect(index) }
                     .padding(top = Dimens.spacingXs),
-                contentAlignment = when (i) {
-                    0 -> Alignment.CenterStart
-                    labels.lastIndex -> Alignment.CenterEnd
-                    else -> Alignment.Center
-                },
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = label,
+                    // 首帧 rowWidth 未测到 → 不偏移，避免标签先跳一下再归位
+                    modifier = Modifier.offset {
+                        if (rowWidth <= 0f) {
+                            IntOffset.Zero
+                        } else {
+                            val cellCenter = rowWidth * (index + 0.5f) / labels.size
+                            val target = hollowTrackCenterX(
+                                fraction = index / step,
+                                sliderWidth = rowWidth,
+                                radius = radius,
+                            )
+                            IntOffset((target - cellCenter).roundToInt(), 0)
+                        }
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (active) {
@@ -105,11 +142,14 @@ private fun ThinkingLevelSliderPreview() {
             modifier = Modifier.padding(Dimens.spacingL),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
         ) {
-            ThinkingLevelSlider(
-                labels = listOf("关闭", "低", "中", "高"),
-                selectedIndex = 1,
-                onSelect = {},
-            )
+            listOf(0, 1, 2, 3).forEach { selected ->
+                ThinkingLevelSlider(
+                    labels = listOf("关闭", "低", "中", "高"),
+                    selectedIndex = selected,
+                    onSelect = {},
+                )
+            }
+            ThinkingLevelSlider(labels = listOf("", "低", "高"), selectedIndex = 1, onSelect = {})
             ThinkingLevelSlider(labels = listOf("关闭"), selectedIndex = 0, onSelect = {})
         }
     }

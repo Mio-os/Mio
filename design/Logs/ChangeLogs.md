@@ -3,6 +3,83 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-11 · 滑条轨道全局统一：自绘轨道层上提为公共 HollowSliderTrack（连续 + 离散共用同一套几何）
+
+- **动因（用户令）**：全项目所有滑条轨道都做成思考档位滑条这套（含知识库检索 topK/阈值），并统一吃公共组件。
+- **改法（3 文件：新增 1 + 重写 2）**：新增 `HollowSliderTrack.kt` = **全项目唯一轨道实现**（内部 public 给两个滑条复用）——一笔画完轨道条 / 环脚印圆缺口 / 可选档位圆点 / 空心环；几何唯一口径：① 环心行程 = 轨道槽整宽（与手指一一对应，拖动不滞后不越界）；② 轨道条向槽两侧各**外扩一个环外半径** ⇒ 视觉轨道宽 = 滑条宽 − 环外径（与旧 M3 原生轨道视觉宽度**逐像素一致**），环心距轨道两端恒一个环外半径 ⇒ 两端环外缘正好贴轨道端、整颗环永远在轨道内；③ 缺口 = 环外圆本身（与轨道条 `PathOperation.Difference`，切缝取环心落在挖孔内不可见）⇒ 填充与未活动色贴环外弧相切、环上下不留月牙；④ 圆角端帽与环外圆内切 ⇒ 端帽整段被挖掉、环像塞子收住轨道端。`HollowThumbSlider.kt` 瘦身为纯接线（M3 Slider 只留拖动/吸附/无障碍，滑块槽改 2×环宽**隐形占位**撑出轨道槽宽，删除自绘环 Box 与 `trackMarks` 遗产）；`ThinkingLevelSlider.kt` 删掉私有 `LevelTrackLayer`/`levelOffset`/缺口路径，改调公共层并只保留档位标签行（标签落点走公共 `hollowTrackCenterX`，与环心同源）。
+- **关键机制（为什么隐形占位要 2×环宽）**：M3 用「滑块宽」同时算轨道槽宽与触摸映射——占位 2r 时槽 = 滑条宽 − 4r、槽起点 = 2r，环心行程恰好 = 槽整宽，于是**自绘环与手指一一对应**，同时轨道条外扩 r 后视觉宽度回到「滑条宽 − 2r」（= 原来 M3 轨道的宽度，布局零变化）。alpha28 的 `SliderState` 暴露 `trackRange`（`valueRange` 已废弃）⇒ 归一化位置在公共层内部算，调用方无需重复传值域（三个既有调用点代码零改动）。
+- **顺带**：连续滑条不再有 M3 原生停靠点（stop indicator）与 Expressive 断口/内侧圆角；两处滑条环的渲染收成一处的 `drawHollowRing`（不再有 Box 版与 DrawScope 版两套口径）。
+- **状态**：`:core:designsystem:compileDebugKotlin` + `:app:assembleRelease` 绿；`lineGate` 硬门过；已装机（release 签名，数据保留）。**真机像素验收**：① **思考档位弹窗（离散）逐像素回归通过**——轨道带仍 48px = 16dp、轨道像素仍 x[159..920]（隐形占位换宽后**视觉轨道宽度零变化**）、环心仍 185.5 / 421.5 / 657.5 / 893.5、档点仍等距、缺口复检数值与改前**逐行一致**（404/406/407/414/416，Δ±20/±23 扫不到底色）；② **知识库检索两条连续滑条（Top K 16 / 阈值 0.50）**——轨道 x[123..956]（= 旧 M3 轨道原位原位宽 834px）、环心实测 765.5 / 539.5 对公式预测 765.8 / 540（≤0.5px）、往右扫首个底色恰为环缝外缘（748/750/758 对理论 747.5/749.4/757.3）、Δ±20 行无月牙（首个底色在远端端帽 948）；③ **极值与手指映射**——Top K 左拖到底值 → 1，环心落在槽起点 149.5（= 滑条左缘 + 2r）且**环左缘 123 正好贴轨道左端**（半个环悬空绝迹）；按同一映射点回 x=766 值精确回到 16 ⇒ 手指↔环心一一对应；界面值已复原（16 / 0.50）；④ 助手背景不透明度走同一组件同一路径（仅宽度 140dp 变体，不影响几何），未单独跑机。
+
+## 2026-10-11 · 思考档位滑条几何重定：环半径入参等距落点 + 自绘轨道（缺口 = 环脚印）
+
+- **病理（源码 + alpha28 字节码 + 真机像素三证）**：① **双坐标系**——M3 原生刻度点按 corner size（轨道高 16dp 的一半 = 8dp）内缩后等分，空心环走「首末档直达轨道两端」，两套落点最多差 8dp；且 M3 整颗跳过「离环心 < 环半径 + gap + 内侧圆角」的刻度点、末位刻度永不画 ⇒ 当前档那颗点消失，最近可见点反落在选中环**右侧**（用户原话「点全在选中右边」）。② **缝隙只剩一侧**——alpha28 默认 `trackInsideCornerSize = 4dp`，轨道内侧带 4dp 圆角端帽，在环两侧切出不对称断口（圆角端帽外露 = 用户说的「多个半圆」）。③ **文字不齐**——标签行等分格文字中心在 `(i+0.5)/n`、刻度在 `i/(n−1)`，分母天然对不上。④ **环/点挂在轨道外**（本轮新增定罪）——M3 把首末档滑块**钉在轨道端点**上：真机实测关闭档环心 = 轨道最左像素（环左半全悬空），1 档时 0 档圆点跨在轨道外 8.5px；且中缝比两侧窄 8dp（实测 262/238/262px）。
+- **改动（2 文件，无增删文件）**：`ThinkingLevelSlider.kt` 重写为**自绘轨道层**——M3 Slider 只留拖动/吸附/无障碍（滑块槽 18dp 隐形占位，轨道宽与触摸映射照旧），轨道条/缺口/档位圆点/空心环在 `LevelTrackLayer` 里一笔画完（轨道条高 16dp 两端全圆角，再与**环外圆**做 `PathOperation.Difference` 挖孔 ⇒ 缺口恰为环脚印圆、活动色与未活动色各自贴着环外弧相切、环上下不留月牙空白；圆点 6dp 全档等距等大，选中那颗被环心实心点盖住；draw 阶段读 state 只重绘不重组）；落点唯一口径 `levelOffset(f, span, r) = r + f×(span − 2r)`，环心距行程两端各留环外半径 9dp（⇒ 全档等距、最外档环外缘正好贴轨道端、整颗环在轨道内）；标签格中心按同一落点像素级平移。`HollowThumbSlider.kt` 回退上一版的 `trackMarks` 参数（离散形态不再吃原生轨道），新增 `DrawScope.drawHollowRing` 供自绘轨道层复用同一套环尺寸（18dp/3dp/9dp），`HollowThumbSize` 保持 internal 作落点入参。
+- **缺口形状修正（用户二次终审：直切留月牙 → 圆切）**：首版按环最左侧**切线直切**，实测环上下各留一片月牙空白（中心行 0px、±16px 行 4~5px、轨道上下缘 ±23px 行 11~13px ≈ 4.3dp），且该空白比环脚印本身大一圈 ⇒ 与「缺口 = 环脚印」口径不符。用户二选一挑 **B（圆切）**：轨道条与环外圆（半径 = `HollowThumbSize`/2，与 `drawHollowRing` 环外缘同值）做 `PathOperation.Difference`，切缝取环心（落在挖孔圆内不可见）⇒ 填充严格贴着环外弧相切、月牙归零；旧/新两套 M3 Track API 均不做圆切（旧 `Track(SliderPositions…)` 活动色画到滑块中心、靠不透明滑块盖住切口，新 `Track-4EFweAY(…, drawStopIndicator, drawTick, thumbTrackGapSize, trackInsideCornerSize)` 留矩形缺口 + 内侧圆角），故必须自绘。
+- **界面口径（用户拍板方案甲 + 本轮几何口径）**：四点等大，选中态只由空心环表达；缺口 = 环脚印**圆**，活动色与未活动色各自与环外弧相切。
+- **状态**：`:core:designsystem:compileDebugKotlin` + `:app:assembleRelease` 绿；已装机（release 签名，数据保留）；`lineGate` 硬门过（本组件两文件零告警）。**真机像素验收（圆切版，关/低/中/高三档全过，轨道带实测 48px = 16dp）**：① 落点未走样——环心 185.5 / 421.5 / 657.5 / 893.5，四档等距 236px，标签心 186 / 422.5 / 658.5 / 894.5（对环心 ≤1px）；② **左缘月牙归零**——从填充内部往右扫，首个底色恰为环缝外缘（实测 404/405/406/409/414 对理论 403.5/404/405.4/408.1/413.3，≤2.7px 为行取整误差），Δ±20/±23 这些「环缝本不存在」的行**完全扫不到底色**（直切版同位置有 11~13px 月牙）；③ **右缘同步贴弧**——未活动色起点随弧变化 685→684→673→680→666→677→674（直切版恒为 685）；④ 最外档：轨道自身的圆角端帽与环外圆内切 ⇒ 端帽整段落在挖孔内，轨道视觉上从环右弧起、环像塞子一样收住轨道端（环外缘仍贴轨道端 159/920）。
+
+## 2026-10-11 · 激活首帧隔离改版：A 案快照遮罩 → **限域 B（风险窗销毁重建）**（GPT 复核放行 + 用户观感终审）
+
+- **动因**：A 案遮罩真机验收功能全过，但用户观感终审驳回风险窗的静止垫底帧（「点击直接图片预览」「每次这样很难受」）；场景①白起→活页已被认可 ⇒ 统一两路径观感。
+- **限域 B**：`acquire()` 时 `hasView()` ⇒ resetView 销毁换新再挂载（过近似安全：存在即视同驻留，假阳性 = 毫秒竞态多付一次白起，假阴性 = 残留闪不可接受；重建先于暴露 ⇒ Dialog 首帧纯白，残留物理不可能）。日常路径（收层已销毁）零额外成本；无独立渐出动画层（渐出 = 页面自身首绘，与场景①同款）。
+- **GPT 复核三边界**：hasView 语义核实（过近似论证入档）/ 重建时序（摘父+destroy 在 factory 返回前）/ 渐出核实（确认无既有动画、不加新动画）。其原裁决否的是 B 全局转正，限域 B 三项顾虑均不成立。
+- **退役与保留**：ActivationMask 快照垫底上屏逻辑退役（RichActivation.mask 字段删除、Raster/SvgSnapshot 收回 private）；**保留** gen 代次令牌 / markLoadStarted→pageFinished arm / postVisualStateCallback 就绪判定 / 6s 超时 / 主帧 onReceivedError（WebResourceErrorCompat）⇒ 失败保护面 ActivationFailedFace（错误文案+重试圆片）。DEBUG_FRESH_WEBVIEW 判别开关被限域 B 吸收，已铲。
+- **状态**：lineGate/单测/构建绿，已装机（数据保留）；待真机验收 = 场景②复测 + 场景①回归。
+
+## 2026-10-11 · 激活层首帧隔离遮罩（GPT 裁决 A 案四边界）+ 铺罩条件收窄 = 残留风险窗（用户裁定）
+
+- **病理定位**：残留唯一活口 = 「渲染→激活」链 attach 窗（收层销毁关不掉：miss/drain 渲染会复活实例并驻留文档，acquire 只换父 ⇒ attach→commit ~0.2–0.3s 露旧页）。卡面 L1 通道全档指纹扫描零残留；快照缓存键无串扰。
+- **A 案四边界落地**（Models/Session/Client/Host/Layer 五件）：遮罩同帧前置（ActivationMask 与 AndroidView 同组合绘序其上）；撤罩只认 `postVisualStateCallback`（onPageFinished ≠ 首帧就绪；平台真实签名 onComplete(requestId)，javap 实证）；gen 代次令牌（begin/end 各 +1、markLoadStarted 后 pageFinished 才配 arm、迟到回调全验身）；失败/超时 6s 保罩 + 错误文案 + 重试（onReceivedError 走 WebResourceErrorCompat——平台签名 compat 里 final）。
+- **用户裁定收窄**：首版全铺被驳（「点击直接图片预览」= 零风险场景白铺静帧观感倒退）⇒ `maskNeeded = acquire 时 hasView()`——实例驻留文档才铺罩，新实例白起零遮罩直载活页保旧观感；B 类光栅遮罩 FillWidth+TopCenter 仿活页首视口（消 Fit 居中预览感 + 撤罩跳变）。
+- **真机验收**：① 日常链零遮罩旧观感回归 ✓；② 风险窗（渲完 b0626d38 → 即激活）目标快照垫底 ~0.3s → 活页、无残留 ✓；③ 无 timeout/Failed ✓；④ arm 日志 gen 奇数对零串扰 ✓。
+- **顺带**：RasterSnapshot/SvgSnapshot 提 internal（遮罩复用）+ contentScale/alignment 参数化；RichActivation +mask/gen；新增 `激活罩:` 诊断行（TODO(debug)）；宿主 KDoc 瘦身守 300。
+
+## 2026-10-11 · 白尾案闭环 · 量高改锚「元素盒并集底边」+ 门出口复量验证版（方案 A）落地
+
+- **症状**：世界环境/名册长页（src=bf82c039）卡面底部 ~24% 纯白（卡面 screencap 实测白尾 853px / 边界 y=2732 / 占比 0.238，与字节算术预测 849/2736/0.237 吻合）。
+- **取证三步（GPT 裁决阶段 1 四项核实全实证）**：① 同页同条件（DOM 等长 len64648、双通道量高自洽）；② 283css/849px 真进截图（卡面像素 + PNG 字节密度双证：白尾行 6.95 B/行 vs 内容行 44.6）；③ 时序毫秒级完整；④ 白尾生于布局量测环节。
+- **证伪两假设**：时序回落假设（复量 `r1=3585=pre`，门出口文档不回落）；opacity-0 滚动揭示假设（`B深探 inv0`）。**定罪**：`sh1195 cb912 bm0 hp0 伪元素 auto deep[]` = 幻影溢出（无任何元素盒/margin/伪元素够到文档底而 scrollHeight/contentHeight 双 1195；Chromium scrollable-overflow 机制未识别入台账）。首轮 912「良品帧」实为裁掉幻影段（缺内容），3585 帧为幻影留白——两种都不真。
+- **真修**：`measureDocumentHeightJs` 改锚 = 元素盒并集底边（`CONTENT_BOTTOM_JS`，cb<24 回落旧公式）；**方案 A 复量验证版**同轮落地（门出口复量 + 双读数判稳 + 重排≤2 + 探针确认；静态页单读数零代价）。真机验证：长页 h 3585→**2736**（bytes 122088 ∈ 良品带）白尾消失；呼吸 475/1425、时钟 455/1365 逐值零回归；复量三轮全 keep（呼吸页 12px 抖被 thr=72 吸收 = 阈标定数据点）。
+- **新增诊断**：`B复量:`/`B深探:`（TODO(debug) 结案移除）；`probeDiff` 提 internal 供复量确认复用。
+- **送审卷**：阶段 1 取证报告、方案 A 验证版、量高改锚（规格级）、空帧拒收改判、τ 标定数据——五卷分立不混装。毒帧清理：长页毒帧已被本轮重渲自然冲掉（定向失效实证），vis4→vis5 不需要。
+
+## 2026-10-11 · 门 v3 真机标定轮 · 首轮数据全达标（8/8 L2）+ 定罪「激活后实例污染」根修（收层即销毁）+ 空帧拒收规格修订
+
+- **标定数据（B门 日志，8 块全 tier=L2、零 cap 零 blank）**：L1 = 264–727ms（时钟 264/呼吸 554/大页 570–727）；最终 1.17–2.04s（时钟 **1.17s** ≤1.4s 不回退、呼吸 2.6→1.6s、大页 5.7→2.0s）；τ=0.02 与最近非稳定 diff 0.135 间隔带 6.7× 初值安全。刷新重截全链真机打通（首渲→激活+Refresh+退出→删旧帧→drain 重渲→新帧落盘，字节数与历史良品一致）。未覆盖：循环动画页 cap 路径、黑/空白失败样本。
+- **两轮真机事故与定罪**：① 第一轮 drain 重渲染 3/3 空帧**照截落盘毒化缓存**（卡片纯色）——`B布局 jsHeight=765`=激活面板钉高（真值 455/475）、`B门 L1=-1 diff=[u×8]`；② 加 stopLoading + blank拒收后用户报「全局源码卡」= vis4 孤儿全缓存 + 激活后渲染全被拒（保护性降级，宁缺勿假生效）。**B文档 取证线定罪**：drain 渲染文档装载全对（`len≈srcLen`）但 `vp360x764` 视口滞留、光栅 5.8s 死 ⇒ **根因 = WebView attach 进激活 Dialog 再 detach 后渲染器污染**（v2 时代 #7 间歇空白同源）；同轮对照全新实例首渲完美（L1=550ms/L2 内容帧）。
+- **根修**：`RichContentHost.dismiss()` 收层即销毁共享实例（摘父+destroy+置空、双引擎 invalidate、下一轮主线程执行 = compose 先收层），下次任务惰性重建新鲜 detached 实例（实证良品路径）；`releaseIdleWebView`/`resetView` 归并共用 `destroySharedWebView()`；`RichHtmlDirectEngine.render` 装载前 `stopLoading()`（杀激活刷新 reload 在飞导航）。
+- **规格修订（报备评审）**：门加等完仍纯色 = **拒收转 Failed 不落盘**（`awaitRichVisualGate` 返回 Boolean，引擎 `error(...)` ⇒ 协调器 Failed ⇒ 降级源码卡）——推翻原「单色合法页照截」条款：真机三连发纯色毒帧实证照截分支是缓存毒化通道；单色合法页代价 = 降级源码卡可接受。键 `+vis3`→`+vis4` 孤儿毒化条目。
+- **新增取证线**：`B文档:`/`B文档2:`（href/readyState/body 子元素数/文档长/视口，装载后 + 重排后各一次）——判别空文档 vs 旧文档 vs 光栅死的身份证据；TODO(debug) 结案后随队移除。
+- **文档**：实现文档 §1.6 v3 首轮标定数据 + 实例污染档案 + 拒收改判、§7 #11→✅数据达标 / 新增 #13（激活后实例污染 ✅ 闭）、§8 门 v3 改口径（第二轮队列 P95≈2.0s 暂不启动）。lineGate 绿（Host 拆后再收敛 ≤300）。
+
+## 2026-10-11 · 门 v3 第一轮施工 · 分级渐进交付落地（L1 中间发射 / L2 静态+floor / cap tier 标记）+ 两超线文件拆分
+
+- **视觉稳定门 v2→v3**（新 `RichVisualGate.kt`，自 `RichHtmlDirectEngine.kt` 拆出守 300 硬门）：把「用户看见内容」与「截图严格稳定」解绑——**gateStart** = 门函数首行唯一计时锚；**L1 可显示帧** = 前置链过后首张非纯色探针即截帧编码，经引擎 `onIntermediate` → 宿主 `intermediateSink` 间接层（断初始化环）→ `coordinator.emitIntermediate` 上卡（只上卡不落盘；与最终写入同权代次校验）；**L2 稳定帧**（仅静态/时钟类）= `changedRatio < τ_stable`（0.02 实验初值未验收，窄侧失败安全）连续 2 探针 + 距 gateStart ≥ `L2_FLOOR` 1000ms（观察下限 ≠ 资源加载完成保证）；**动画/漂移类永不发 L2** ⇒ cap 4500ms 兜底 + tier=cap 标记不冒充稳定；空帧拒收 2×600ms 照旧；探针差异 = 通道差和>ε(12) 占比 + meanDelta 只诊断；`B门:` 日志落 diff 序列截 8 值供 τ 标定（TODO(debug)）。
+- **双发射通道验收**（新 `RichDualEmissionTest.kt` 5 例，真 Flow + 真 collector + 真 delay——GPT 裁决不拿虚拟时钟充数）：T1 按序双达 / T2 迟到订阅者仍收最终 / T3 **意外强化发现**：raster 是 ByteArray、data class equals = 引用相等 ⇒ StateFlow equals 合并**永不触发**、双发射恒可观察 / T4 cancel 后迟到帧全弃 / T5 中间发射不落盘。
+- **既有红测修复**：`RichContentCoordinatorTest` 4 例红 = 早前 settle 50→150ms 提升轮欠账（测试仍按旧窗推进），推进算术全部同步 150ms 窗（虚拟时钟纪律不变）。
+- **300 硬门拆件（行为零变）**：`RichContentHost.kt` 442→约 300 内——client → 新 `RichContentWebViewClient.kt`、实例工厂 + openHtmlInExternalBrowser → 新 `RichContentWebViewFactory.kt`、激活会话（acquire/装载/刷新重截/drain）→ 新 `RichActivationSession.kt`（`DEBUG_FRESH_WEBVIEW`、`wrapSvgDocument` 随迁）；evalJs/calibrateVhChannel 迁入 `RichViewportContract.kt` 收口；`MarkdownBlocks.kt` 317→约 250——代码块提取 + 富内容路由挂点 → 新 `MarkdownCodeBlocks.kt`。lineGate 绿。
+- **文档同步**：`design/docs/渲染/富内容快照与激活实现.md` §1 门 v3 全档（含 gateStart/L2_FLOOR 边界措辞、τ 风险方向）、§4 Ready 双发射已落地、§7 #11 → 🟡 施工中、§8 待裁改口径（v3 待真机数据；二/三轮候选与 L3 否决照旧）、结案序列划掉拆分项。
+- **状态**：release 已构建；**装机挂起**（adb 设备离线，待插回即装）；三样本标定轮（时钟/呼吸/失败样本 `B门:` 数据）待装机后跑。
+
+## 2026-10-11 · 富内容真机回归轮 · 六病全清 + 成品实现文档建档（门 v3 待裁）
+
+- **症状链（用户真机复现、我取证）**：问候 HTML 不渲染 / thinking 弹跳 / 快照细杠 / 高亮闪（四病早轮闭）→ 黑首帧 → 激活层垂直居中钉顶（**vh=0 病**：本机 Chromium `100vh`/`vmin`/ICB 解析 0 而 innerHeight 正常）→ 激活层 chrome 迭代至终版 → 卡片空白首帧 → 刷新钮无效 → logcat 致盲。
+- **vh 契约栈**（新 `RichViewportContract.kt`）：供源补 viewport meta + 每进程校准 `vhBroken` + 坏设备供源钉像素高（首帧即正确无闪）+ 运行时 400ms repair 兜底 + 渲染路径 repair 进 `layoutDocument` 首遍后；缓存键 `+vis2`→`+vis3` 孤儿旧快照。
+- **激活层终版 chrome**（`RichContentActivationLayer.kt` 重写）：全屏 Dialog + 状态栏 inset；常驻 40dp 圆形悬浮 chip（蒙版 0.55）：左上 Close = 唯一退出、右上 [Open_External][Refresh]；手势返回 = `goBack()` 否则吞；**Refresh 语义修正** = 标记待重截 + reload 活页，退出时 `drainRecapture` 先 `store.remove` 删旧帧再 cancel+request 强制重渲染（首帧更新落点 = 退出后列表；旧帧不留垃圾）。
+- **空白首帧根因与收口**：空白帧落盘毒化缓存之 race（共享视图带激活史环境光栅未产出）⇒ 稳定门超时出口加**空帧拒收**（纯色加等 2×600ms）；实测单块 时钟 1.3s / 呼吸 2.6s / 动画页 cap 路径 5.7s。
+- **取证旁路**：本机 ROM logd 按包流控（LOG_FLOWCTRL）丢行致盲 ⇒ `MineChatApp` MineLog 加**文件汇点** `files/logs/mine.log`（4MB 帽、adb 直读）。
+- **建档**：新 `design/docs/渲染/富内容快照与激活实现.md` = 机制现状 + 视口契约全档 + 瓶颈台账 12 条 + 待裁清单（**门 v3 分级渐进交付 P0 待用户拍板**；b/c/d 排队；L3 否决）。
+- **未做（准确原因）**：门 v3 / 队列重排 / 激活快路 = 待裁未动码；TODO(debug) 日志全清、两超线文件拆分、FILETREE 逐行同步 = 结案序列挂账。
+
+## 2026-10-11 · 文档区/复查 · 「数据管理」事实校正（v26/15 表 → v27/16 表）+ 方案新增 §2.7「整库替换有没有现成 API」双核实
+
+- **触发**：用户追问「我记得有个更新的 Room API 能把整库替换掉，谷歌也是推荐这么做的；先只做主表那一个桶就行——你再搜一次」。
+- **事实修正**（纯文档，零代码零数据）：方案 §1/§2/§3/§5 与全局台账 #20、分家台账 T6 里的「主库 **15 表** / `version=26` / 12 个 DAO / 11 个 DAO」全部校正为「**16 表** / 版本**以 `MineChatDatabase.kt` 为准**（写作时 v27）/ 13 个 DAO」，表清单补 `message_variable`（MVU 变量，PK=FK `message_id`）。**立项日期仍是 2026-10-08**——`git log` 实证 `85b5cb2 2026-10-08` 提交即含本方案；中途我误判为 10-11 并改动，已全部改回。
+- **方案新增 §2.7**（附官方/社区出处链接）：① `Room 2.8.4` + `androidx.sqlite 2.6.2` 两 artifact 全类名 grep `backup` = **0 命中** ⇒ **不存在整库备份/恢复 API**（androidx.sqlite 最新稳定 2.7.1 的 release notes 亦无）。② `clearAllTables()` 反编译实证 = `PRAGMA defer_foreign_keys = TRUE` + 逐表 `DELETE FROM` ⇒ 单事务、清**全库**、**不能只清一张表**，且是「清空」不是「备份」。③ 官方预填充 `createFromAsset/createFromFile/createFromInputStream` 只在**建库期**生效、且 Room **自校验 schema**（比直接摆文件安全）。④ 行业标准（CommonsWare《Room》备份两章 + SO）= **文件级拷贝**：`close()`（触发 WAL checkpoint）→ 整文件拷贝 → 库实例置空后惰性重开。另记三条本仓硬约束：`DatabaseModule` 把 Room 与 13 个 DAO 注册为 Koin `single`（与「关库重开」冲突，最小替代 = 写文件 + 重启进程）、`fallbackToDestructiveMigration(dropAllTables = true)` 在「直接摆备份文件」这条路上会**静默清库重建**（版本闸必须自己做）、本项目未显式设 journal mode（默认 `AUTOMATIC` ⇒ 真机多为 WAL，**直接拷 `.db` 会丢最近写入**）。
+- **待复裁（未改口径）**：「整体替换」的形态二选一——**行级**（只做 `assistant` + 其引用的头像/背景，按 id `@Upsert` 零级联）vs **文件级**（整库文件替换，一次覆盖 16 表，需版本闸 + 重启）。已记入全局台账 #20「2026-10-11 复查」。
+- **未做（准确原因）**：真机 `files/` 目录清点——设备在线（`ca772abf`）但装的是 **release 包**，`run-as` 被拒（`package not debuggable`）；要看真机实际目录须装 debug 包 = 卸载重装（破坏性，待用户点头），故本轮只给**代码级清点**（upload / avatars / backgrounds / fonts / datastore×4 / workenv / crash / cache·pending + 两个 db）。
+
 ## 2026-10-10 · 模型选择器重名提供商合并修复 · ModelSelectSheet 分组键 providerName → providerId
 
 - **症状**（用户实测报告）：两个**同名**提供商各挂两个模型，模型选择器里合并成**一个组头 + 4 个模型**。档 A（2026-09-18）修的是**身份层**（模型主键 UUID + provider_id FK + upsert 按 (providerId, wireId) 查重——数据从不串）；但**展示层**分组键一直是 `groupBy { it.providerName }`（名字字符串），重名即视觉合并——本次为首次报告，实锤修复。
