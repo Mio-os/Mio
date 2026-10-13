@@ -42,12 +42,17 @@ import java.util.concurrent.atomic.AtomicInteger
  * ## 预算口径（外部评审要求区分）
  * 账面按 [ImageBitmap] 底层位图 `allocationByteCount`（ARGB_8888 = 宽×高×4）计。**账面 ≠ 进程实际内存**：
  * 被逐出的位图若仍被绘制节点持有，其内存不会立刻归还——故验收须同时看两者，不能只看账面。
- * [budgetBytes] 初始 32 MiB（T17 裁决值，**待压测验证的起始值，非已证明最优**）。
+ * [budgetBytes] = 64 MiB（T17 压测后由 32 MiB 上调，2026-10-13 外部评审裁决）。
  */
 internal object RichBitmapCache {
 
-    /** 初始预算：32 MiB（T17 裁决；单张大图 16.8 MiB ⇒ 通常容一张大图 + 若干小图）。 */
-    private const val DEFAULT_BUDGET_BYTES = 32 * 1024 * 1024
+    /**
+     * 预算 64 MiB（T17 压测后由 32 MiB 上调，2026-10-13 外部评审裁决）：
+     * 实测工作集 = 大卡×2（各 16 MiB）+ 小卡 ≈ 11 MiB ≈ **43 MiB**，32 MiB 必然抖动
+     * （实测逐出 7 次、命中仅 3/12）；64 MiB 覆盖工作集并留增长余量。
+     * **只改容量、不动策略**——当时的问题是「容量低于访问局部性峰值」，不是算法问题。
+     */
+    private const val DEFAULT_BUDGET_BYTES = 64 * 1024 * 1024
 
     private val lru = ByteBudgetLru<ByteArray, ImageBitmap>(DEFAULT_BUDGET_BYTES) {
         it.asAndroidBitmap().allocationByteCount
