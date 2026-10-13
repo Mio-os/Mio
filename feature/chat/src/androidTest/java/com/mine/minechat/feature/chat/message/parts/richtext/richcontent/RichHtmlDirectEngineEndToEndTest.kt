@@ -17,7 +17,9 @@ import org.junit.runner.RunWith
 
 /**
  * B 类**真机端到端**（分家台账 T7「B 类 html 接入」）：协调器 request（html）→ 分派引擎 →
- * 资源帽卫兵 → `loadDataWithBaseURL(about:blank)` → onPageFinished + DOM ready + 双动画帧 →
+ * 资源帽卫兵 → **卡片域虚拟路径直载**（2026-10-12 P0：原 `loadDataWithBaseURL(about:blank)` 是
+ * opaque origin，卡片 `localStorage` 抛 SecurityError 致初始化链断）→ onPageFinished + DOM ready +
+ * **Tailwind 编译就绪门**（源码引 Play CDN 时）+ 双动画帧 →
  * 位图截帧（×density、最长边帽）→ 后台 PNG 编码 → Ready（Raster 产物）。
  *
  * 断言刻意分两层：**格式层**（PNG magic + 宽高比有限正——版式数值不钉，随内容而变）；**像素层**

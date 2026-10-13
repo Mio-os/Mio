@@ -76,7 +76,8 @@ internal data class Parsed(
 /** Markdown 全文 → 抽取公式占位 → 转 HTML；[latex] 关闭时跳过公式抽取，$…$/$$…$$ 按原文渲染。 */
 internal fun parseMarkdown(content: String, latex: Boolean = true): Parsed {
     // 流式半标签防闪烁（方案④）：尾碎片本帧不入库，标签补全的下一帧自愈
-    val source = holdTrailingHalfTag(content)
+    // + 围栏行保护（2026-10-12 真机实证）：HTML 块会吞掉紧邻的围栏行，见 [protectFenceLines]
+    val source = protectFenceLines(holdTrailingHalfTag(content))
     val formulas = mutableListOf<String>()
     val processed = if (latex) extractMath(source, formulas) else source
     val html = HtmlGenerator(processed, parser.buildMarkdownTreeFromString(processed), flavour).generateHtml()

@@ -52,9 +52,9 @@ class RichContentCoordinatorTest {
         widthPx = width,
     )
 
-    /** 跨过 settle 去抖窗（+1ms slack 落在窗口内部）+ 冲刷全部后续任务。 */
+    /** 跨过 settle 去抖窗（150ms，2026-10-11 真机 delta 抖动实测提升；+1ms slack 落在窗口内部）+ 冲刷全部后续任务。 */
     private fun TestScope.passSettle() {
-        advanceTimeBy(51)
+        advanceTimeBy(151)
         runCurrent()
         advanceUntilIdle()
     }
@@ -66,9 +66,9 @@ class RichContentCoordinatorTest {
         val engine = FakeEngine()
         val coordinator = RichContentCoordinator(backgroundScope, engine)
         coordinator.request(spec())
-        advanceTimeBy(49)
+        advanceTimeBy(149)
         runCurrent()
-        assertEquals(0, engine.calls.size, "49ms 内不得入队")
+        assertEquals(0, engine.calls.size, "149ms 内不得入队")
         advanceTimeBy(2)
         runCurrent()
         advanceUntilIdle()
@@ -81,13 +81,13 @@ class RichContentCoordinatorTest {
         val engine = FakeEngine()
         val coordinator = RichContentCoordinator(backgroundScope, engine)
         coordinator.request(spec(source = "graph TD; A"))
-        advanceTimeBy(30)
+        advanceTimeBy(100)
         runCurrent()
         coordinator.request(spec(source = "graph TD; A-->B-->C")) // 增长 ⇒ 新代次 ⇒ 窗口重置
-        advanceTimeBy(30)
+        advanceTimeBy(100)
         runCurrent()
         assertEquals(0, engine.calls.size, "第二窗未满不得入队")
-        advanceTimeBy(21)
+        advanceTimeBy(51)
         runCurrent()
         advanceUntilIdle()
         assertEquals(1, engine.calls.size, "只渲最终版")
@@ -141,12 +141,12 @@ class RichContentCoordinatorTest {
         val engine = FakeEngine().apply { this.gate = gate }
         val coordinator = RichContentCoordinator(backgroundScope, engine)
         coordinator.request(spec(source = "旧版"))
-        advanceTimeBy(51)
+        advanceTimeBy(151)
         runCurrent()
         assertTrue(coordinator.stateFor(spec().id).value is RichBlockState.Rendering)
 
         coordinator.request(spec(source = "新版")) // 新代次顶掉
-        advanceTimeBy(51)
+        advanceTimeBy(151)
         runCurrent()
         gate.complete(Unit) // 旧任务完成——结果必须被护栏丢弃
         runCurrent()
@@ -165,7 +165,7 @@ class RichContentCoordinatorTest {
         val coordinator = RichContentCoordinator(backgroundScope, engine)
         val id = RichBlockId("m1", 0, 0)
         coordinator.request(spec())
-        advanceTimeBy(51)
+        advanceTimeBy(151)
         runCurrent()
         coordinator.cancel(id)
         assertEquals(RichBlockState.Idle, coordinator.stateFor(id).value)
@@ -183,13 +183,13 @@ class RichContentCoordinatorTest {
         val engine = FakeEngine().apply { behavior = { delay(Long.MAX_VALUE); svg(it) } }
         val coordinator = RichContentCoordinator(backgroundScope, engine)
         coordinator.request(spec(language = "mermaid"))
-        advanceTimeBy(51) // settle(50) + 1 ⇒ execute 于 t=50 起跑，mermaid 截止 = t=10_050
+        advanceTimeBy(151) // settle(150) + 1 ⇒ execute 于 t=150 起跑，mermaid 截止 = t=10_150
         runCurrent()
         assertTrue(coordinator.stateFor(spec().id).value is RichBlockState.Rendering)
-        advanceTimeBy(9_998) // t=10_049，截止线前
+        advanceTimeBy(9_998) // t=10_149，截止线前
         runCurrent()
         assertTrue(coordinator.stateFor(spec().id).value is RichBlockState.Rendering, "截止线前仍在渲染")
-        advanceTimeBy(2) // t=10_051，跨过 t=10_050 截止线
+        advanceTimeBy(2) // t=10_151，跨过 t=10_150 截止线
         runCurrent()
         assertEquals(RichBlockState.Failed("timeout"), coordinator.stateFor(spec().id).value)
     }
@@ -199,13 +199,13 @@ class RichContentCoordinatorTest {
         val engine = FakeEngine().apply { behavior = { delay(Long.MAX_VALUE); svg(it) } }
         val coordinator = RichContentCoordinator(backgroundScope, engine)
         coordinator.request(spec(language = "html"))
-        advanceTimeBy(51) // html 截止 = t=15_050
+        advanceTimeBy(151) // html 截止 = t=15_150
         runCurrent()
         assertTrue(coordinator.stateFor(spec().id).value is RichBlockState.Rendering)
-        advanceTimeBy(14_998) // t=15_049，截止线前
+        advanceTimeBy(14_998) // t=15_149，截止线前
         runCurrent()
         assertTrue(coordinator.stateFor(spec().id).value is RichBlockState.Rendering, "html 15s 截止")
-        advanceTimeBy(2) // t=15_051，跨过截止线
+        advanceTimeBy(2) // t=15_151，跨过截止线
         runCurrent()
         assertEquals(RichBlockState.Failed("timeout"), coordinator.stateFor(spec().id).value)
     }

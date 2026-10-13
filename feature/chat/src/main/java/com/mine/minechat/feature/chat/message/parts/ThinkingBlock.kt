@@ -35,6 +35,7 @@ import com.mine.minechat.feature.chat.R
 import com.mine.minechat.core.designsystem.theme.glassBorderColor
 import com.mine.minechat.core.designsystem.theme.glassHazeStyle
 import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -95,7 +96,10 @@ fun ThinkingBlock(
                 ChainCollapseControl(
                     expanded = expanded,
                     hiddenCount = steps.size - ChainCollapsedVisibleCount,
-                    onToggle = { expanded = !expanded },
+                    onToggle = {
+                        MineLog.w("ChatScroll", "折叠控制: steps=${steps.size} expanded=$expanded→${!expanded}") // TODO(debug) 复现诊断
+                        expanded = !expanded
+                    },
                 )
             }
             Box {

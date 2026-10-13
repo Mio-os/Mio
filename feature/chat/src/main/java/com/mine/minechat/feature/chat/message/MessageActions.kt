@@ -1,5 +1,8 @@
 package com.mine.minechat.feature.chat.message
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -56,6 +59,7 @@ internal fun MessageActions(
     message: ChatMessage,
     versions: List<String>?,
     onCopy: () -> Unit,
+    onCopyDisplay: (() -> Unit)? = null,
     onRegenerate: () -> Unit,
     onSwipeVersion: (String, Int) -> Unit,
     onDelete: (String) -> Unit,
@@ -92,6 +96,7 @@ internal fun MessageActions(
         MessageMoreSheet(
             onDelete = { onDelete(message.id) },
             onEdit = { showEditDialog = true },
+            onCopyDisplay = onCopyDisplay,
             onDismiss = { showMoreSheet = false },
         )
     }
@@ -171,4 +176,20 @@ private fun MessageActionIcon(
             .padding(horizontal = ActionButtonPaddingH, vertical = ActionButtonPaddingV)
             .size(ActionIconSize),
     )
+}
+
+/** 提取可复制纯文本（Text + 压缩摘要正文，跳过思考/工具）；原文/显示层两路复制共用同一提取。 */
+internal fun List<ChatMessagePart>.copyableText(): String =
+    mapNotNull { part ->
+        when (part) {
+            is ChatMessagePart.Text -> part.content
+            is ChatMessagePart.Summary -> part.content
+            else -> null
+        }
+    }.joinToString("\n") { it }
+
+/** 复制到剪贴板（对齐 MR：成功后静默，不做提示）。 */
+internal fun copyTextToClipboard(context: Context, text: String) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(ClipData.newPlainText("message", text))
 }

@@ -45,6 +45,8 @@ internal fun MessageListBody(
     content: LazyListScope.() -> Unit,
 ) {
     val latexMeasurer = rememberLatexInlineMeasurer()
+    // TODO(debug) 滚动卡顿取证（结案后删）：帧间隔采样 + 滚动停止时汇总落盘
+    RichPerfScrollProbe(listState)
     Box(modifier.fillMaxSize()) {
         CompositionLocalProvider(
             LocalLatexMeasurer provides latexMeasurer,

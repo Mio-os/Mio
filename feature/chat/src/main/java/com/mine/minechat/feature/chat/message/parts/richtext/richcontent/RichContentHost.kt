@@ -1,30 +1,20 @@
 package com.mine.minechat.feature.chat.message.parts.richtext.richcontent
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.view.ViewGroup
-import android.webkit.DownloadListener
-import android.webkit.RenderProcessGoneDetail
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.compose.material3.ColorScheme
-import androidx.core.content.FileProvider
 import androidx.webkit.WebViewAssetLoader
-import androidx.webkit.WebViewClientCompat
 import com.mine.minechat.core.domain.repository.MessageVariableRepository
 import com.mine.minechat.core.model.log.MineLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.ByteArrayInputStream
 import java.io.File
 
 /**
@@ -33,16 +23,19 @@ import java.io.File
  * M2（T11）起 html 判净走 ② 原生（[RichHtmlNativeEngine]，**零 WebView**——净块永不触发本类
  * 惰性建实例；WebView 只服务 A 类与 B 类脏档）。
  *
- * - **A/B 两用配置**：A 壳走 WebViewAssetLoader（appassets 域）；激活层 A 类 = 快照 SVG 直载
- *   （壳产物已 strict 消毒）；B 类（html）= appassets 虚拟路径内存直供（T12 修订，真源 ⇒ 桥
- *   投递可达）+ **网络关**（非 appassets 的 http/https 一律空响应——D10）；B 激活期另挂
- *   **公用桥**（T12 → [RichBridgeMount]，上下文钉面板消息）。WebSettings 基线：js 开、
- *   file/content 四关、`LOAD_NO_CACHE`、DomStorage 关、缩放开；`shouldOverrideUrlLoading` =
- *   http/https → 系统浏览器，其余拦死；下载一律拒；
+ * - **A/B 两用配置**：A 壳走 WebViewAssetLoader（appassets 壳域）；激活层 A 类 = 快照 SVG 直载
+ *   （壳产物已 strict 消毒）；B 类（html）= **卡片域虚拟路径**内存直供（2026-10-12 P0：原 appassets
+ *   面板路径与 about:blank 空域双双退役——前者与壳域共存储、后者是 opaque origin 致 `localStorage`
+ *   抛 SecurityError 断初始化链；卡片域 = 有效 https 源 + 与壳域存储隔离）+ **网络关**（非本地域的
+ *   http/https 一律空响应，**已知 CDN 经 [RichContentAssetMap] 映射到 APK 内资产**——D10）；B 激活期
+ *   另挂 **公用桥**（T12 → [RichBridgeMount]，上下文钉面板消息）。WebSettings 基线：js 开、
+ *   file/content 四关、`LOAD_NO_CACHE`、DomStorage 开（2026-10-11 修订：AI 交互页存状态需要，
+ *   见 createWebView 注释）、缩放开；`shouldOverrideUrlLoading` =
+ *   本地域同源/about/data 页内导航放行，外链 http/https → 系统浏览器，其余拦死；下载一律拒；
  * - **崩溃重建**（D5）：onRenderProcessGone ⇒ 销毁旧实例 + 在飞任务即刻转失败 + 激活层收层
  *   + 下次任务惰性新实例（协调器/队列不感知）；
- * - **退出归还**：激活层不销毁实例（acquire 只换父 + 载入激活内容）；归还后壳页已被顶 ⇒
- *   `requestActivation` 先 [MermaidShellEngine.invalidate]（下次后台渲染重载壳）；
+ * - **退出归还**（2026-10-11 修订）：收层即销毁实例（attach 污染根修）、下次惰性重建；acquire
+ *   只换父 + **首帧隔离遮罩**（目标快照同帧前置盖驻留残留窗，撤罩认 VisualState，见 [RichActivationLiveState]）；
  * - **线程纪律**：全入口仅主线程（协调器 scope = Main.immediate + 单 worker；compose 回调皆主线程）。
  */
 internal class RichContentHost(
@@ -52,9 +45,8 @@ internal class RichContentHost(
 ) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val assetLoader = WebViewAssetLoader.Builder()
-        .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(appContext))
-        .build()
+    /** 域 + 源 + client 装配（2026-10-12 P0 拆出守 300 硬门，见 [RichContentWebViewWiring]）。 */
+    private val wiring = RichContentWebViewWiring(appContext)
 
     /** 主题快照（chat 根组合每次换肤钉进来；引擎渲染时读——主题变更另经 spec.themeStamp 成新代次重渲）。 */
     private var themeColors: Pair<String, Map<String, String>> = "default" to emptyMap()
@@ -64,6 +56,11 @@ internal class RichContentHost(
     private val htmlEngine = RichHtmlDirectEngine(
         webViewProvider = { currentWebView() },
         onDirectLoad = { mermaidEngine.invalidate() }, // B 直载顶壳宣告：A 在飞即刻转失败 + 下次重载壳
+        // 卡片源供给（2026-10-12 P0）：装载前钉源，client 经 CARD_URL 内存直供 ⇒ 有效 origin
+        supplyCardSource = { source -> wiring.cardSource = source },
+        // 门 v3 中间发射接线：L1 可显示帧经协调器同权代次校验后上卡（只上卡不落盘）。
+        // 间接层断初始化环：coordinator 声明在后，直捕会循环类型推断（编译期 recursive problem）
+        onIntermediate = { spec, payload -> intermediateSink?.invoke(spec, payload) },
     )
     private val store = RichContentSnapshotStore(File(appContext.cacheDir, CACHE_DIR), rendererVersion)
 
@@ -85,6 +82,17 @@ internal class RichContentHost(
     }
     val coordinator = RichContentCoordinator(scope, dispatchEngine)
 
+    /** 激活会话控制器（2026-10-11 拆出守 300 硬门，见 [RichActivationSession]）。 */
+    private val activationSession = RichActivationSession(
+        scope = scope,
+        view = ::currentWebView,
+        resetView = ::destroySharedWebView,
+        hasView = { webView != null },
+        store = store,
+        coordinator = coordinator,
+        load = ::loadActivationContent,
+    )
+
     /** T12 桥上下文（B 激活期非空；写目标钉面板所属消息）。公用桥挂载面（无仓库注入 = 不建，null 贯穿）。 */
     @Volatile
     private var bridgeContext: RichBridgeContext? = null
@@ -92,18 +100,21 @@ internal class RichContentHost(
         RichBridgeMount(
             scope,
             RichBridgeDispatcher().also { MvuBridgeCommands(repo) { bridgeContext }.registerInto(it) },
-            setOf(SHELL_ORIGIN), // 真源门（A 壳同款先例；about:blank 空源注入可达但投递不达——真机实证，见 §6 T12 修订）
+            setOf(SHELL_ORIGIN, RichContentAssetMap.CARD_ORIGIN), // 真源门（A 壳 + **卡片域**——2026-10-12 P0：
+            // 卡片改住独立域后若不同步放行，MVU 变量面板（读写变量）当场失效；安全边界 = 命令白名单 +
+            // 无通用原生桥，不在域（见 RichContentAssetMap KDoc）
         )
     }
 
-    /** B 激活面板源（appassets 虚拟路径直供；@Volatile——shouldInterceptRequest 在非主线程回调）。 */
-    @Volatile
-    private var panelSource: String? = null
+    private var vhBroken: Boolean? = null // 进程级校准：本机 WebView 的 vh 通道坏否（见 RichViewportContract）
+    /** 门 v3 中间发射间接层（init 装配 coordinator 后回填；断 htmlEngine↔coordinator 初始化环）。 */
+    private var intermediateSink: ((RichRenderSpec, RichSnapshotPayload) -> Unit)? = null
 
     private val _activation = MutableStateFlow<RichActivation?>(null)
     val activation: StateFlow<RichActivation?> = _activation
 
     init {
+        intermediateSink = { spec, payload -> coordinator.emitIntermediate(spec, payload) } // 门 v3 接线回填
         scope.launch { store.sweep() } // 宿主 init 一次（方案 §3.7：文件数帽 + 字节帽 + 孤儿）
         RichContentMemoryGate.host = this // T13 内存压力门自注册（app 壳 onTrimMemory 转发进来）
     }
@@ -122,27 +133,21 @@ internal class RichContentHost(
             level >= TRIM_RUNNING_CRITICAL -> releaseIdleWebView(level)
             level >= TRIM_UI_HIDDEN -> {
                 scope.launch { store.sweep() }
+                RichBitmapCache.trim() // T17：后台化释放位图缓存（可再生；只清引用不 recycle，理由见其 KDoc）
                 releaseIdleWebView(level)
             }
             // MODERATE/LOW/BACKGROUND：无可停预热、仓有帽自管——不动
         }
     }
 
-    /**
-     * 释放空闲实例（**只动真闲**）：激活层在用或协调器 Pending/Rendering ⇒ 跳过；销毁 = 真释放
-     * （D5 重建零语义损失，壳脏标记保下次重载壳）。
-     */
+    /** 释放空闲实例（只动真闲：激活在席/协调器非闲即跳过；销毁 = 真释放，壳脏标记保下次重载）。 */
     private fun releaseIdleWebView(level: Int) {
-        val view = webView ?: return
-        if (_activation.value != null) return
-        if (!coordinator.isIdle()) return
-        webView = null
+        if (webView == null || _activation.value != null || !coordinator.isIdle()) return
         mermaidEngine.invalidate() // 壳态归零保险（ensureBound 身份比对双保险）
-        runCatching { view.destroy() } // 主线程（trim 契约）；destroy 要求无父——激活空态保证
+        destroySharedWebView() // 主线程（trim 契约）；摘父后 destroy
         MineLog.w(TAG, "内存压力释放空闲 WebView（level=$level）")
     }
 
-    /** chat 根组合换肤时钉主题（主线程）。 */
     fun updateTheme(dark: Boolean, colorScheme: ColorScheme) {
         themeColors = MermaidThemeVariables.themeName(dark) to MermaidThemeVariables.from(colorScheme, dark)
     }
@@ -153,12 +158,12 @@ internal class RichContentHost(
         when {
             payload.svg != null -> {
                 mermaidEngine.invalidate() // 直载顶壳：在飞后台任务即刻转失败（争用语义）
-                _activation.value = RichActivation(request.spec.language, payload.svg, html = null)
+                _activation.value = RichActivation(request.spec.language, payload.svg, html = null, gen = activationSession.begin(request.spec))
             }
             payload.raster != null && request.spec.language == "html" -> {
                 mermaidEngine.invalidate() // 同上
                 bridgeContext = RichBridgeContext(request.spec.id.messageId) // T12：钉面板消息（attach 归 acquire——本函数不建实例）
-                _activation.value = RichActivation(request.spec.language, svg = null, html = request.spec.source)
+                _activation.value = RichActivation(request.spec.language, svg = null, html = request.spec.source, gen = activationSession.begin(request.spec))
             }
             payload.nativeBlocks != null ->
                 MineLog.w(TAG, "② 净档（Native）无激活面：拒（T11——零实例验收线防御位）")
@@ -168,127 +173,123 @@ internal class RichContentHost(
 
     fun dismiss() {
         _activation.value = null
+        activationSession.endActivation() // 代次作废：迟到撤罩/超时回调全弃（边界 3）
         bridgeContext = null // T12：上下文随激活层收层清空（此后读桥 = 明确「未挂载」错）
-        panelSource = null // 面板虚拟路径下回空供（防离层面板再被拉起）
+        wiring.cardSource = null // 卡片源下回空供（防离层卡片再被拉起）
+        wiring.panelSource = null // 激活卡片源同口径下回空供
         bridgeMount?.detach()
+        activationSession.clear() // 清 spec + 待重截结算（删旧帧 + 强制重渲染，见 RichActivationSession）
+        // **激活后实例污染**（真机 B文档 实证：attach→detach 后渲染器视口滞留、光栅死）⇒ 收层即销毁。
+        mermaidEngine.invalidate()
+        htmlEngine.invalidate()
+        scope.launch { destroySharedWebView() } // 下一轮主线程 = compose 先收层
     }
 
-    /** 测试观察口：WebView 实例是否已建（M2 验收线 = 净档渲染全程 false——androidTest 断言用）。 */
+    private fun destroySharedWebView() {
+        webView?.let { (it.parent as? ViewGroup)?.removeView(it); runCatching { it.destroy() } }
+        webView = null
+    }
+
     internal fun isWebViewCreated(): Boolean = webView != null
 
-    /** 激活层 AndroidView 工厂（主线程）：脱离旧父 → 取当前实例 → 载入激活内容（A=SVG 直载 / B=原文直载）。 */
-    fun acquireActivationWebView(activation: RichActivation): WebView {
+    fun acquireActivationWebView(): WebView = activationSession.acquire()
+
+    suspend fun awaitActivationLayoutAndLoad(activation: RichActivation) = activationSession.awaitLayoutAndLoad(activation)
+
+    fun refreshActivation() = activationSession.refresh()
+
+    fun activationBack() = activationSession.back()
+
+    val activationLiveState: StateFlow<RichActivationLiveState> = activationSession.liveState
+    fun retryActivation() = activationSession.retryLive(::currentWebView) // 失败面重试：reload 重走就绪链
+
+    /** 装载本体：供源契约补齐（meta + 坏设备钉高）→ 装载 → 探针/兜底。 */
+    private suspend fun loadActivationContent(activation: RichActivation) {
         val view = currentWebView()
-        (view.parent as? ViewGroup)?.removeView(view)
         if (activation.html != null) {
-            panelSource = activation.html // T12 修订：B 激活页走 appassets 虚拟路径（真源 ⇒ 桥投递可达；D10 不出网不落盘）
+            // 视口契约补齐（2026-10-11 真机实证）：AI 页常缺 viewport meta——裸 WebView 下布局视口
+            // 高度契约失效（100vh 算成 0 ⇒ flex 垂直居中钉顶、上半截出窗被裁；真浏览器自补契约无此病）。
+            // 本层经虚拟路径自供源 ⇒ 投递前统一补 meta；页面自带则原样尊重。
+            // 首帧即居中：设备级 vh 坏 ⇒ 每进程校准一次，坏设备供源时钉高进 head（见 RichViewportContract）
+            val broken = vhBroken ?: calibrateVhChannel(view).also { vhBroken = it }
+            var source = ensureViewportMeta(activation.html)
+            if (broken) {
+                val density = view.resources.displayMetrics.density.coerceAtLeast(1f)
+                source = pinBodyHeightAtSource(source, (view.height / density).toInt())
+            }
+            // **2026-10-12 P0**：激活层改走**卡片域**（原 panel.html 在 appassets 壳域）。三收益：
+            // ① 卡片与壳页存储隔离；② 卡片 localStorage 在自身域可用；③ 桥白名单含卡片域 ⇒ MVU 照常。
+            // ⚠ 用 CARD_PANEL_URL（非 CARD_URL）：快照与激活共用一个实例，路径必须可辨（见 AssetMap KDoc）
+            wiring.panelSource = source
             bridgeMount?.attach(view) // 先于 load ⇒ 页面脚本起来时注入对象已在（幂等）
-            view.loadUrl(PANEL_URL)
+            view.loadUrl(CARD_PANEL_URL)
         } else { // A 类：快照 SVG 包壳直载（SHELL_ORIGIN 真源）
             view.loadDataWithBaseURL(SHELL_ORIGIN, wrapSvgDocument(activation.svg.orEmpty()), "text/html", "utf-8", null)
         }
-        return view
-    }
-
-    /** B 类激活层顶栏「外部浏览器打开」：源码落 cache 临时文件 → FileProvider content:// → 系统浏览器。失败不炸（日志）。 */
-    fun openInExternalBrowser() {
-        val source = _activation.value?.html ?: return
+        activationSession.markLoadStarted(activation.gen) // 装载已发：此后本次代次 pageFinished 才配 arm 就绪链
+        // TODO(debug) 兜底修复先行（400ms，少露破相帧），几何探针随后复核。结案后移除
         scope.launch {
-            val file = withContext(Dispatchers.IO) {
-                val dir = File(appContext.cacheDir, EXTERNAL_DIR).apply { mkdirs() }
-                dir.listFiles()?.forEach { it.delete() } // 只留最新一枚（可再生派生，≤512KB）
-                File(dir, "rich-external.html").apply { writeText(source) }
-            }
-            val uri = FileProvider.getUriForFile(appContext, "${appContext.packageName}.fileprovider", file)
-            runCatching {
-                appContext.startActivity(Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(uri, "text/html")
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) // 非活动语境起栈要求
-                })
-            }.onFailure { MineLog.w(TAG, "外部浏览器打开失败：${it.message}") }
+            delay(400)
+            val repair = evalWebViewJs(view, REPAIR_VH_JS)
+            MineLog.w(TAG, "B修复: $repair")
+            delay(1_100)
+            val js = "JSON.stringify({iw:innerWidth,ih:innerHeight,sx:scrollX,sy:scrollY," +
+                "dh:document.documentElement.scrollHeight,bh:document.body.scrollHeight," +
+                "bhr:Math.round(document.body.getBoundingClientRect().height)," +
+                "hhr:Math.round(document.documentElement.getBoundingClientRect().height)," +
+                "ch:document.documentElement.clientHeight,vv:visualViewport&&visualViewport.height," +
+                "vs:visualViewport&&visualViewport.scale,sh:screen.height,dpr:devicePixelRatio," +
+                "cbh:getComputedStyle(document.body).height})"
+            MineLog.w(TAG, "B几何: ${evalWebViewJs(view, js)}")
+            MineLog.w(TAG, "B隔离: ${evalWebViewJs(view, VIEWPORT_CHANNEL_BATTERY_JS)}")
         }
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun createWebView(): WebView {
-        val view = WebView(appContext)
-        view.settings.apply {
-            javaScriptEnabled = true // A 壳基线（JS 开；D10 基线：能力面四关 + 无缓存）
-            allowFileAccess = false
-            allowContentAccess = false
-            @Suppress("DEPRECATION") // 老开关档口径照关（部分 WebView 版本仍读）
-            allowFileAccessFromFileURLs = false
-            @Suppress("DEPRECATION")
-            allowUniversalAccessFromFileURLs = false
-            cacheMode = WebSettings.LOAD_NO_CACHE
-            domStorageEnabled = false
-            setSupportZoom(true) // 激活层双指缩放（A 类）
-            builtInZoomControls = true
-            displayZoomControls = false
+    fun openInExternalBrowser() {
+        openHtmlInExternalBrowser(appContext, scope, EXTERNAL_DIR, _activation.value?.html ?: return)
+    }
+
+    private fun createWebView(): WebView = wiring.create(
+        onPageFinished = { url ->
+            htmlEngine.onPageFinished(url)
+            // 卡片页/激活卡片页/壳页 commit ⇒ 激活罩就绪链（代次验身住会话；onPageFinished ≠ 首帧就绪，撤罩认 VisualState）
+            if (url == CARD_PANEL_URL || url == SHELL_ORIGIN) {
+                activationSession.notePageCommitted(currentWebView(), url)
+            }
+        },
+        onPageError = { reason -> activationSession.noteLoadFailed(reason) },
+        onProcessGone = ::handleRenderProcessGone,
+    )
+
+    /** 渲染进程崩（D5）：销毁旧实例 + 在飞任务即刻转失败 + 激活层收层 + 下次任务惰性新实例。 */
+    private fun handleRenderProcessGone(view: WebView): Boolean {
+        if (view === webView) {
+            MineLog.w(TAG, "WebView 渲染进程崩溃：销毁重建（在飞任务转失败，D5）")
+            _activation.value = null // 激活中崩溃 → 收层（重建零语义损失）
+            activationSession.endActivation() // 代次作废（崩溃实例的一切迟到回调全弃）
+            bridgeContext = null // T12：实例亡 = 页面亡，桥上下文随之清（监听随实例死，无须 detach）
+            mermaidEngine.invalidate() // A 在飞即刻 Failed ⇒ 降级源码卡
+            htmlEngine.invalidate() // B 在飞同口径
+            view.destroy()
+            webView = null // 下次任务惰性新实例
         }
-        view.webViewClient = object : WebViewClientCompat() {
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                val url = request.url
-                // B 激活面板虚拟路径：内存源直供（T12 修订——about:blank 空源桥投递不达，改真源；D10：不出网不落盘）
-                if (url.toString() == PANEL_URL) {
-                    return WebResourceResponse("text/html", "utf-8", ByteArrayInputStream((panelSource ?: "").toByteArray()))
-                }
-                // appassets 域 → 本地资产（A 壳/激活页产物）；http(s) 一律空响应拦死（D10「网络关」：
-                // 外链字体/脚本/图片 ⇒ 回落系统形态，不报错不空白）；data:/about: 子资源不在此路。
-                if (url.scheme == "https" && url.host == ASSET_HOST) return assetLoader.shouldInterceptRequest(url)
-                if (url.scheme == "http" || url.scheme == "https") {
-                    return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
-                }
-                return null
-            }
-
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                val url = request.url
-                if (url.scheme == "http" || url.scheme == "https") {
-                    runCatching { appContext.startActivity(Intent(Intent.ACTION_VIEW, url)) }
-                }
-                return true // 其余一律拦死（B 类外链契约：永不在 App 内导航）
-            }
-
-            override fun onPageFinished(view: WebView, url: String) {
-                htmlEngine.onPageFinished(url) // B 类首帧链的第一环（引擎单飞挂起时才消费）
-            }
-
-            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                if (view === webView) {
-                    MineLog.w(TAG, "WebView 渲染进程崩溃：销毁重建（在飞任务转失败，D5）")
-                    _activation.value = null // 激活中崩溃 → 收层（重建零语义损失）
-                    bridgeContext = null // T12：实例亡 = 页面亡，桥上下文随之清（监听随实例死，无须 detach）
-                    mermaidEngine.invalidate() // A 在飞即刻 Failed ⇒ 降级源码卡
-                    htmlEngine.invalidate() // B 在飞同口径
-                    view.destroy()
-                    webView = null // 下次任务惰性新实例
-                }
-                return true // 实例已自处理（非正常返回路径）
-            }
-        }
-        view.setDownloadListener(DownloadListener { _, _, _, _, _ -> }) // 下载一律拒（无 listener 默认行为不可控）
-        return view
+        return true // 实例已自处理（非正常返回路径）
     }
 
     private fun currentWebView(): WebView = webView ?: createWebView().also { webView = it }
-
-    private fun wrapSvgDocument(svg: String): String = buildString {
-        append("<!DOCTYPE html><html><head><meta charset=\"utf-8\">")
-        append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
-        append("<style>html,body{margin:0;padding:0;background:transparent;}svg{display:block;}</style>")
-        append("</head><body>").append(svg).append("</body></html>")
-    }
 
     private companion object {
         const val TAG = "RichContentHost"
         const val CACHE_DIR = "richcontent_cache"
         const val EXTERNAL_DIR = "richcontent_external"
-        const val ASSET_HOST = "appassets.androidplatform.net"
-        const val SHELL_ORIGIN = "https://appassets.androidplatform.net"
-        const val PANEL_URL = "https://$ASSET_HOST/panel.html" // B 激活面板虚拟路径（T12 修订：真源桥可达）
-        const val MERMAID_RENDERER_VERSION = "mermaid-11.16.0" // 资产版本钉死（缓存键五元组分量，换资产必同步）
+        const val SHELL_ORIGIN = RichContentAssetMap.SHELL_ORIGIN
+        const val CARD_URL = RichContentAssetMap.CARD_URL
+        const val CARD_PANEL_URL = RichContentAssetMap.CARD_PANEL_URL
+        // 资产版本钉死（缓存键五元组分量，换资产必同步）。+vis4（2026-10-11 第六轮）：vis3 期 drain
+        // 重渲染三连发纯色毒帧（旧文档/空文档病，B门 L1=-1 实证），键换代孤儿毒化条目。
+        // **2026-10-12 P0**：并入本地资产版本（[RichContentAssetMap.VENDOR_VERSION]）——换 Tailwind/
+        // js-yaml/FA 资产必须换代，否则旧资产产物命中（卡片改走本地供米后，渲染结果与资产版本强相关）。
+        const val MERMAID_RENDERER_VERSION = "mermaid-11.16.0+vis4+" + RichContentAssetMap.VENDOR_VERSION
 
         // ComponentCallbacks2 同值字面（API 35 起官方弃用常量本体，数值契约不变——按其文档口径钉死）
         const val TRIM_UI_HIDDEN = 20

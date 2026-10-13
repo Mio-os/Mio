@@ -25,6 +25,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import java.io.File
+import kotlin.jvm.Synchronized
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.GlobalContext
 import org.koin.core.context.startKoin
@@ -51,6 +53,7 @@ class MineChatApp : Application() {
                 MineLog.Level.E ->
                     if (error == null) Log.e(tag, message) else Log.e(tag, message, error)
             }
+            sinkToFile(level, tag, message, error)
         }
         // Koin 先起：下面的 Coil 装配要按类型取共享 OkHttp 客户端（取不到就该在启动时炸，而不是首次加载图片时才炸）
         startKoin {
@@ -109,5 +112,24 @@ class MineChatApp : Application() {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         RichContentMemoryGate.onTrimMemory(level)
+    }
+
+    /**
+     * 文件汇点（2026-10-11）：本机 ROM 的 logd 带按包流控（LOG_FLOWCTRL 配额丢行），重度诊断日志
+     * 一轮后整包被丢、logcat 致盲。W/E 行另落应用外部 files 目录（`files/logs/mine.log`，adb 直读、
+     * 不经 logd）作取证旁路。4MB 帽循环回收；写失败静默（汇点契约：不得抛）。
+     */
+    private val logSinkFile: File? by lazy {
+        val dir = getExternalFilesDir("logs") ?: return@lazy null
+        runCatching { File(dir, "mine.log").also { it.parentFile?.mkdirs() } }.getOrNull()
+    }
+
+    @Synchronized
+    private fun sinkToFile(level: MineLog.Level, tag: String, message: String, error: Throwable?) {
+        val file = logSinkFile ?: return
+        runCatching {
+            if (file.length() > 4_000_000L) file.delete()
+            file.appendText("${System.currentTimeMillis()} ${level.name} $tag: $message${error?.let { " | $it" } ?: ""}\n")
+        }
     }
 }

@@ -3,6 +3,26 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-13 · FILETREE 覆盖审计收口：补 9 个源码 .kt + 5 个根文件节点，修 3 处路径错，并回填 T17 快照卡卡顿与 10-12 本地资产轮
+
+- **动因（审计发现）**：逐文件对拍 FILETREE 镜像区（`app/feature/core/keystore` + 根文件）与磁盘，查出三类漂移：**磁盘有树里无 9 个 .kt**、**树路径与磁盘不符 3 处**、**根构建文件整类缺失**。全部为「改代码未同步树」的历史欠账，非新代码引入。
+- **补 9 个缺失条目**（§4.1 逐文件镜像区）：
+  - **T17 快照卡卡顿四件**（2026-10-12 深夜，此前完全无条目）：`RichBitmapCache.kt`（键 = PNG 字节引用身份防串图 + 解码移出主线程 + 同键单飞 + 逐出只丢引用不 recycle）、`ByteBudgetLru.kt`（按字节预算，单图超预算拒收）、`RichSnapshotFaces.kt`（三种面自 `RichContentBlockCard.kt` 平移守 300 行硬门）、`ByteBudgetLruTest.kt`（8 例）。
+  - **围栏保护三件**（2026-10-12 下午）：`MarkdownFenceProtectTest.kt`、`FenceProtectVariantProbe.kt`、`StatusBlockReproProbe.kt`（此前仅被他条注释提及，无独立条目）。
+  - **`RichPerfProbe.kt`**（internal 探针，结案后整体删除）与 **`RichHtmlNativeEngineTest.kt`**（10-10 起就漏，M2 验收线 JVM 面 4 例）。
+  - 顺带把 `assets/richcontent/vendor/` 由「父条目一句话点名」改为**四个资产各一行**（与同目录 `mermaid.min.js` / `mermaid-shell.html` 立独立节点的做法对齐，含字节数与各自坑点）。
+- **补 5 个根文件节点**（全局台账 #23 附注「根文件镜像缺口」就此销号）：`gradlew`、`gradlew.bat`、`gradle.properties`、`local.properties`、`settings.gradle.kts` + 整个 `gradle/`（`libs.versions.toml` / `wrapper/` 两件）——此前树内根节点只有 `.gitignore` / `build.gradle.kts` / `CLAUDE.md` / `keystore/`。
+- **修 3 处路径错**（树写的位置磁盘上不存在，会误导定位）：
+  - `feature/chat/src/androidTest/src/debug/…`（2 行）⇒ 实际是 **`feature/chat/src/debug/…`**，`src/debug/` 被错误嵌进了 `src/androidTest/` 子树；已重排为与 `src/test/` / `src/androidTest/` **同级**，并同步修正 androidTest 子树 13 行的竖线（它不再是最后一项）。
+  - `…/feature/chat/message/MarkdownGapLedgerRenderTest.kt` ⇒ 实际在 **`message/parts/richtext/`**；已补出 `parts/richtext/` 层级。
+  - `core/model/src/test/…/core/model/SynchronizedLruCacheTest.kt` ⇒ 实际在 **`core/model/cache/`**；已改为 `cache/SynchronizedLruCacheTest.kt`（与 main 侧 `cache/SynchronizedLruCache.kt` 同包写法对齐）。
+  - 其余 41 处「树路径 ≠ 磁盘路径」属**已在树内声明的简写约定**（模块根写 `AndroidManifest.xml` 而实在 `src/main/`；`core/domain` 测试写 `prompt/` 下而实在顶层包，树内已注明「真实包名…同属顶层包」），不算漂移，未动。
+- **修一处过时结论**：`design/功能/` 的「富内容渲染」条目结尾仍写「**立项待开工**」，而该功能 M1/M2/M3（T1–T14）早已全清、全局 #9 已勾已消化；改为事实并补 T15–T17 后续维护指针。
+- **同任务修订 docs/**：`design/docs/渲染/富内容快照与激活实现.md` 此前停在 2026-10-11，未承接 10-12 的本地资产轮与 T17——补 §0 域与供源段（卡片域/壳域不同源、网络仍关、MIME 自决、Tailwind 就绪门）+ **新增 §4.1 位图缓存**（症状/根因链/已排除的降采样设想/成品口径/验收指标）+ §7 台账补 #14–#17 四行 + 标题与文体定位改「2026-10-13 现状」。
+- **台账**：分家台账 `功能/富内容渲染/待办清单.md` 的 T17 状态由「⏸ 待优化·已登记（未开工）」改为「🔨 ① ② 已落地」，与代码事实对齐（纪律 1「当轮更新不留残影」）。
+- **验证**：审计脚本复跑——**磁盘有树里无 = 0 / 树里有磁盘无 = 0**（扣规则豁免后双向归零）；树连接符结构校验异常 0 行。本轮**零源码改动**，纯文档。
+- **说明**：审计期间（11:00–11:07）另有一个无关提交（`9804672` 思考配置按协议分家）落地，其触碰的 FILETREE 条目未与本轮重叠，无冲突。
+
 ## 2026-10-13 · 思考配置按 API 协议分家（三协议各一份模板+档位）+ 修「Gemini 请求 400」：一份 OpenAI 口味模板喂三家，Gemini 顶层多出 `reasoning_effort` 被 proto-JSON 硬拒
 
 - **症状与取证**：用户贴出抓包 `request-*.json`（442 字节）——`systemInstruction` / `contents` / `generationConfig: {}` 全正常，**唯一异常是顶层多了一个 `reasoning_effort: "high"`**。对照官方 `GenerateContentRequest` schema（只认 `contents/tools/toolConfig/safetySettings/labels/systemInstruction/generationConfig/cachedContent/serviceTier/store`）⇒ 未定义字段，proto-JSON 解析器**硬拒 400**（Google 原文 `Unknown name "reasoning_effort" at 'request': Cannot find field.`）。关掉思考档位即好，正是因为空值档渲染成 `JsonNull`、合并侧把键摘掉了——**症状与机理完全吻合**。

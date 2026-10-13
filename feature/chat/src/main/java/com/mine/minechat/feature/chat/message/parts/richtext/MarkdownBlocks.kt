@@ -1,7 +1,5 @@
 package com.mine.minechat.feature.chat.message.parts.richtext
 
-import android.util.Log
-import com.mine.minechat.feature.chat.BuildConfig
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,24 +18,15 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichBlockOrdinals
-import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichContentContext
-import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichContentCoordinator
-import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichBlockId
-import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentBlockCard
-import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentRoute
-import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichRoute
 import dev.chrisbanes.haze.HazeState
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
 
 /**
  * 块级渲染实现（自 MarkdownText.kt 拆出，该文件破 300 硬限）：
- * 标题 / 列表 / 代码块提取 / 引用 / 块级单图检测（原生 HTML 块容器拆 MarkdownHtmlContainer.kt）。
- * 分派入口见 MarkdownText.kt 的 MarkdownBlock。
+ * 标题 / 列表 / 引用 / 块级单图检测（原生 HTML 块容器拆 MarkdownHtmlContainer.kt）。
+ * 分派入口见 MarkdownText.kt 的 MarkdownBlock；代码块提取 + 富内容路由住 MarkdownCodeBlocks.kt。
  */
-
-private const val TAG = "MineChatMarkdown"
 
 // 消歧义：主色内边距/分隔线尺寸（仅本文件使用）
 private val BlockQuoteBarWidth = 3.dp
@@ -227,46 +216,7 @@ internal fun MarkdownList(
     }
 }
 
-// ---- 代码块（提取 language + code 后交给 MarkdownCodeBlock） ----
-
-@Composable
-internal fun MarkdownCodeBlockElement(element: Element, blur: Boolean, hazeState: HazeState?) {
-    val codeElement = element.selectFirst("code")
-    val language = codeElement?.classNames()
-        ?.find { it.startsWith("language-") }
-        ?.removePrefix("language-")
-        ?: "plaintext"
-    val code = codeElement?.wholeText()?.trimEnd('\n') ?: element.wholeText().trimEnd('\n')
-    // ===== 日志埋点：抓「围栏 info → language/code 提取」对比用 =====
-    // 只留一行摘要：旧版每次解析 dump 整个 <pre> 的 outerHtml + 全文代码（流式期每 delta 一次），
-    // KB 级字符串拼接 + logcat IO 本身就是账单（同 MarkdownMath.parseMarkdown 的处理）
-    // release 侧整段移除（BuildConfig.DEBUG 常量折叠）
-    if (BuildConfig.DEBUG) {
-        Log.d(TAG, "codeBlock: language=[$language], code=${code.length} chars")
-    }
-    // ===== 富内容路由（方案 §3.2）：html/htm → B 类③、mermaid → A 类③、其余照旧源码卡 =====
-    // 前置门 = 消息语境（开关+块标识）+ 协调器 + 块序号；任一缺位 = 历史行为零改动。M1 净/脏两支同走 ③（② 归 M2）。
-    val richContext = LocalRichContentContext.current
-    val coordinator = LocalRichContentCoordinator.current
-    val ordinal = LocalRichBlockOrdinals.current?.get(element)
-    val route = if (richContext != null && coordinator != null)
-        RichContentRoute.decide(language, richContext.mermaidEnabled, richContext.richHtmlEnabled)
-    else RichRoute.PlainCode
-    if (route is RichRoute.Rich && richContext != null && ordinal != null) {
-        RichContentBlockCard(
-            blockId = RichBlockId(richContext.messageId, richContext.partIndex, ordinal),
-            language = route.language, code = code,
-            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-            blur = blur, hazeState = hazeState,
-        )
-    } else {
-        MarkdownCodeBlock(
-            code = code, language = language,
-            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-            blur = blur, hazeState = hazeState,
-        )
-    }
-}
+// ---- 代码块提取 + 富内容路由 → MarkdownCodeBlocks.kt（2026-10-11 拆出守 300 硬门） ----
 
 @Composable
 internal fun MarkdownBlockquote(

@@ -1,18 +1,18 @@
 package com.mine.minechat.feature.chat.message.parts.richtext.richcontent
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
+import android.os.SystemClock
 import android.view.Choreographer
 import android.view.View
 import android.webkit.WebView
+import com.mine.minechat.core.model.log.MineLog
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlin.math.abs
 
 /**
  * B 类**直载引擎**（html；[RichRenderEngine] 的 WebView 实现——**不预清洗**，渲染即原样文档语义，
@@ -22,8 +22,11 @@ import kotlin.coroutines.resumeWithException
  * 1. **资源帽**（[RichHtmlGuard]，D10）：超帽 ⇒ 明确错误 ⇒ 协调器 Failed ⇒ 降级源码卡；
  * 2. `onDirectLoad`（宿主接 = mermaid 引擎 invalidate——**直载顶壳宣告**：A 壳在飞任务即刻转失败，
  *    下次 A 渲染重载壳）；
- * 3. `loadDataWithBaseURL(about:blank)`（D10 自建空域——**无桥**：minechat 注入对象按 origin 只绑
- *    appassets 域，B 页拿不到；file/content 四关 + 网络拦截归宿主 client）；
+ * 3. **卡片域虚拟路径直载**（2026-10-12 P0，原 `loadDataWithBaseURL(about:blank)`——**无桥**：
+ *    minechat 注入对象按 origin 只绑壳域+卡片域，而快照期无桥上下文，B 页照样拿不到；file/content
+ *    四关 + 网络拦截归宿主 client）；改域理由 = opaque origin 致 `localStorage` 抛 SecurityError；
+ * 4. **Tailwind 编译就绪门**（2026-10-12 P0，GPT 边界 B）：运行时 JIT 编译异步于加载 ⇒ 必须显式等
+ *    编译产物收敛，超时 = 明确失败（见 [TailwindReadyGate]）；
  * 4. **首帧稳定**（D12）：onPageFinished → `document.readyState` 查全 complete → 双动画帧
  *    （宿主侧 postOnAnimation×2 = rAF 双帧的桥外等价）；
  * 5. **截帧**（D11/D12）：主线程 JNI 派发（measure/layout + 软件画布 draw；CSS 像素 ×density =
@@ -37,6 +40,14 @@ import kotlin.coroutines.resumeWithException
 internal class RichHtmlDirectEngine(
     private val webViewProvider: () -> WebView,
     private val onDirectLoad: () -> Unit,
+    /**
+     * 卡片源供给（**2026-10-12 P0**）：装载前把卡片 HTML 交宿主经 [RichContentAssetMap.CARD_URL]
+     * 内存直供（原 `loadDataWithBaseURL(about:blank)` 是 opaque origin ⇒ `localStorage` 抛
+     * SecurityError、卡片初始化链断；改真源后 storage 可用 + 与壳域隔离）。
+     */
+    private val supplyCardSource: (String) -> Unit,
+    /** 门 v3 中间发射（L1 可显示帧）：宿主接线转协调器同权代次校验后上卡；null = 不发射（单测）。 */
+    private val onIntermediate: ((RichRenderSpec, RichSnapshotPayload) -> Unit)? = null,
 ) : RichRenderEngine {
 
     /** 挂起中的页完成回调（单飞——协调器串行保证一次只有一个 B 渲染在途）。 */
@@ -44,7 +55,8 @@ internal class RichHtmlDirectEngine(
 
     /** 宿主 client 的 onPageFinished 路由入口（主线程）。 */
     fun onPageFinished(url: String) {
-        if (url == BLANK_BASE) pageFinished?.let { if (it.isActive) it.resume(Unit) }
+        // 2026-10-12 P0：卡片改住 cardassets 虚拟路径（原 about:blank）；两种形态都认（回滚安全）
+        if (url == CARD_URL || url == BLANK_BASE) pageFinished?.let { if (it.isActive) it.resume(Unit) }
     }
 
     /** 实例死亡/壳被顶：在飞转失败（同 [MermaidShellEngine.invalidate] 语义）。 */
@@ -61,14 +73,44 @@ internal class RichHtmlDirectEngine(
         RichHtmlGuard.rejectReason(spec.source)?.let { error("B 类超帽：$it") }
         onDirectLoad() // 顶壳宣告（宿主接线：A 壳在飞即刻转失败 + 下次 A 渲染重载）
         val webView = webViewProvider()
-        webView.loadDataWithBaseURL(BLANK_BASE, spec.source, "text/html", "utf-8", null)
+        webView.stopLoading() // 杀在飞导航（激活刷新 reload 等）：防旧文档顶掉本次数据装载（2026-10-11 真机实证 jsHeight=面板钉高）
+        // **2026-10-12 P0**：改走卡片域虚拟路径（内存直供）——有效 https origin ⇒ localStorage 可用；
+        // 原 about:blank 为 opaque origin，卡片 setItem 抛 SecurityError 致后续渲染全不执行。
+        // ⚠ 快照用 CARD_URL、激活用 CARD_PANEL_URL（同源异径）：共用一个实例时 onPageFinished 按 URL
+        // 路由，同 URL 会让两路互相唤醒（见 RichContentAssetMap.CARD_URL KDoc）。
+        supplyCardSource(ensureViewportMeta(spec.source))
+        webView.loadUrl(RichContentAssetMap.CARD_URL)
         awaitPageFinished()
         awaitDomComplete(webView)
+        // **2026-10-12 P0 就绪信号**（GPT 边界 B）：Tailwind Play CDN 是运行时 JIT，编译异步于页面加载，
+        // readyState/双帧/像素稳定均不能证明编译完成；超时 = 明确失败（不落缓存、降级源码卡），绝不假装成功。
+        when (val tailwind = TailwindReadyGate.await(spec.source, { evaluate(webView, it) })) {
+            TailwindReadyGate.Outcome.Ready ->
+                MineLog.w(TAG, "Tailwind 编译就绪（已等编译产物收敛）")
+            TailwindReadyGate.Outcome.NotNeeded -> Unit
+            TailwindReadyGate.Outcome.TimedOut ->
+                error("Tailwind 编译未在 ${TailwindReadyGate.DEFAULT_TIMEOUT_MS}ms 内就绪：宁缺勿假，拒收本次快照")
+        }
         awaitTwoFrames()
-        val heightPx = layoutDocument(webView, spec.widthPx) // 两遍排版：1px 量 contentHeight → 实高重排
+        // TODO(debug) 文档身份证别线（空文档 vs 旧面板文档 vs 装载正常；结案后移除）
+        MineLog.w(TAG, "B文档: ${evaluate(webView, DOC_ID_JS)} srcLen=${spec.source.length}")
+        val heightPx = layoutDocument(webView, spec.widthPx) // 两遍排版：浏览器样视口量文档高 → 实高重排
         awaitRerasterSettle(webView) // 重排后等新帧（detached 视图光栅停在旧帧——真机实证，见类 KDoc）
-        val bitmap = capture(webView, spec.widthPx, heightPx)
-        val (bytes, aspect) = encode(bitmap, spec.widthPx)
+        MineLog.w(TAG, "B文档2: ${evaluate(webView, DOC_ID_JS)}") // TODO(debug) 重排后复核；结案后移除
+        val blank = awaitRichVisualGate(
+            spec = spec,
+            widthPx = spec.widthPx,
+            heightPx = heightPx,
+            eval = { evaluate(webView, it) },
+            twoFrames = { awaitTwoFrames() },
+            probe = { w, h, pw, ph -> captureProbe(webView, w, h, pw, ph) },
+            captureEncode = { w, h -> encodePng(capture(webView, w, h), w) },
+            onIntermediate = onIntermediate,
+        ) // 视觉稳定门 v3：分级渐进交付（门体住 RichVisualGate.kt）
+        if (blank) error("B 类空帧拒收：门内零非纯色探针（旧文档/空文档/光栅死）——宁缺勿假不落盘")
+        val finalHeightPx = remeasureAfterGate(webView, spec.widthPx, heightPx) // 方案 A 验证版：门出口复量
+        val (bytes, aspect) = encodePng(capture(webView, spec.widthPx, finalHeightPx), spec.widthPx)
+        MineLog.w(TAG, "B截帧: w=${spec.widthPx} h=$finalHeightPx${if (finalHeightPx != heightPx) " pre=$heightPx" else ""} aspect=$aspect bytes=${bytes.size}") // TODO(debug) 复现诊断，结案后移除
         RichSnapshotPayload(kind = RichSnapshotPayload.Kind.Raster, aspectRatio = aspect, raster = bytes)
     }
 
@@ -117,46 +159,130 @@ internal class RichHtmlDirectEngine(
         }
 
     /**
-     * 两遍排版（主线程）：第一遍 1px 高触发 contentHeight 上报（按目标宽回流），第二遍按实高
-     * 铺满（最长边帽 4096，坑点 #12）。排版后必经 [awaitRerasterSettle] 才可画。
+     * 两遍排版（主线程）：第一遍按**浏览器样视口**（宽 × 4:3）排版触发回流，文档高从 **DOM 读**
+     * （[measureDocumentHeightJs]），第二遍按实高铺满（最长边帽 4096，坑点 #12）。排版后必经
+     * [awaitRerasterSettle] 才可画。
+     *
+     * ⚠ 为什么首遍视口不能矮（2026-10-11 两轮真机实证，症状「长 HTML 压成一条杠」）：旧版首遍
+     * 1px 高视口把视口相对布局（`html,body{height:100%}`、`100vh`、百分比链）**整体量塌**——
+     * WebView contentHeight 与 DOM scrollHeight 双双跟着塌（实测 139/93，3575 字符的文档）⇒
+     * 1024×279 细杠，且塌缩产物**落盘缓存毒化后续命中**。4:3 视口下百分比高度照常解析：流式文档
+     * 溢出视口（scrollHeight = 内容自然高）、vh 文档铺满视口（高度 ≈ 视口高）——两种都真。
      */
-    private fun layoutDocument(webView: WebView, widthPx: Int): Int {
+    private suspend fun layoutDocument(webView: WebView, widthPx: Int): Int {
         val density = webView.resources.displayMetrics.density.coerceAtLeast(1f)
-        webView.measure(spec(widthPx), spec(1))
-        webView.layout(0, 0, widthPx, 1)
-        val documentHeight = (webView.contentHeight * density).toInt().coerceAtLeast(1)
+        val viewportHeightPx = widthPx * 4 / 3
+        webView.measure(spec(widthPx), spec(viewportHeightPx))
+        webView.layout(0, 0, widthPx, viewportHeightPx)
+        // vh 契约兜底（坏页钉像素高，正常页零触碰）：必须在第一遍排版**后**——此前视图未量、
+        // innerHeight=0 判定不成立；此后视口 = 4:3 测量值，判定与钉高都可信。
+        evaluate(webView, REPAIR_VH_JS)
+        val documentCss = measureDocumentHeightJs(webView)
+        val documentHeight = (documentCss * density).toInt().coerceAtLeast(1)
         val heightPx = documentHeight.coerceAtMost(MAX_BITMAP_SIDE)
+        MineLog.w(TAG, "B布局: width=$widthPx contentHeight=${webView.contentHeight} jsHeight=$documentCss density=$density docH=$documentHeight hPx=$heightPx") // TODO(debug) 复现诊断，结案后移除
         webView.measure(spec(widthPx), spec(heightPx))
         webView.layout(0, 0, widthPx, heightPx)
         return heightPx
     }
 
-    /** 截帧（主线程 = JNI 派发；CSS 像素 ×density = 设备像素采样）。前置：排版 + 再光栅等待。 */
-    private fun capture(webView: WebView, widthPx: Int, heightPx: Int): Bitmap {
-        val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
-        webView.draw(Canvas(bitmap))
-        return bitmap
+    /**
+     * **方案 A 验证版 = 门出口复量文档高**（2026-10-11 GPT 裁决阶段 2 施工）：治「门前量高撞
+     * 动画峰值冻结 ⇒ 白尾进帧进缓存」（复杂动效页 1195 vs 稳定 912 实证）。门前冻结语义不动；
+     * 仅非 blank 出口走本路。**静态页零代价**（单读数在阈内即回，≈一次 evaluate）；可疑才付
+     * 双读数间隔。判稳不凭单次读数：r1 越阈 = 嫌疑，r1==r2（隔 [REMEASURE_READ_GAP_MS]）才重排；
+     * 重排后 [awaitRerasterSettle] + 两探针 <τ 确认（[REMEASURE_CONFIRM_ROUNDS] 轮上限）；
+     * **每渲染至多重排 [REMEASURE_MAX_ROUNDS] 次**（去重防循环）；读数漂移（r1≠r2）= 布局仍在
+     * 动 ⇒ 保持当前高不赌（宁留旧高不裁内容）。阈值 = max([REMEASURE_DELTA_CSS]×density,
+     * pre×[REMEASURE_DELTA_PCT]%)，**初值候选以 B复量 日志标定、不写死实测差**。
+     */
+    private suspend fun remeasureAfterGate(webView: WebView, widthPx: Int, preHeightPx: Int): Int {
+        val density = webView.resources.displayMetrics.density.coerceAtLeast(1f)
+        // TODO(debug) 白尾凶手取证（结案后移除）：不可见占位节点数 + 越界深节点标签/类/rect/opacity
+        MineLog.w(TAG, "B深探: ${evaluate(webView, DEEP_PROBE_JS)}")
+        val threshold = maxOf((REMEASURE_DELTA_CSS * density).toInt(), preHeightPx * REMEASURE_DELTA_PCT / 100)
+        var current = preHeightPx
+        var relaid = 0
+        while (relaid < REMEASURE_MAX_ROUNDS) {
+            val r1 = readHeightPx(webView, density)
+            if (abs(r1 - current) <= threshold) {
+                MineLog.w(TAG, "B复量: pre=$preHeightPx r1=$r1 thr=$threshold act=keep") // TODO(debug) 标定后移除
+                break
+            }
+            delay(REMEASURE_READ_GAP_MS)
+            val r2 = readHeightPx(webView, density)
+            if (r1 != r2) {
+                MineLog.w(TAG, "B复量: pre=$preHeightPx r1=$r1 r2=$r2 act=reading-drift-keep") // TODO(debug)
+                break
+            }
+            relaid++
+            current = r2
+            webView.measure(spec(widthPx), spec(current))
+            webView.layout(0, 0, widthPx, current)
+            awaitRerasterSettle(webView)
+            MineLog.w(TAG, "B复量: pre=$preHeightPx cur=$current delta=${abs(current - preHeightPx)} act=remeasure#$relaid") // TODO(debug)
+        }
+        if (relaid == 0) return preHeightPx
+        val probeW = maxOf(1, widthPx / VISUAL_PROBE_SCALE)
+        val probeH = maxOf(1, current / VISUAL_PROBE_SCALE)
+        var p = captureProbe(webView, widthPx, current, probeW, probeH)
+        var stable = false
+        repeat(REMEASURE_CONFIRM_ROUNDS) {
+            if (stable) return@repeat
+            delay(VISUAL_PROBE_INTERVAL_MS)
+            awaitTwoFrames()
+            evaluate(webView, "1+1")
+            val q = captureProbe(webView, widthPx, current, probeW, probeH)
+            stable = probeDiff(p, q).first < TAU_STABLE
+            p = q
+        }
+        MineLog.w(TAG, "B复量: cur=$current confirm=${if (stable) "stable" else "unstable-cap"}") // TODO(debug)
+        return current
+    }
+
+    /** 文档高读数以设备像素计（两通道取大，同 [measureDocumentHeightJs]）。 */
+    private suspend fun readHeightPx(webView: WebView, density: Float): Int =
+        (measureDocumentHeightJs(webView) * density).toInt().coerceIn(1, MAX_BITMAP_SIDE)
+
+    /**
+     * DOM 文档高（CSS px）= **元素盒并集底边**（2026-10-11 真机改锚：scrollHeight 含「幻影尾」——
+     * 尾 margin / 非 body 伪元素 spacer 等不进任何元素 rect 的溢出，世界环境长页实证 sh1195 vs
+     * 盒并集 cb912 vs 卡面墨迹边界 911 三方对账；浏览器滚到底同见空白，快照不为幻影留画布）。
+     * cb<24（空塌页/JS 缺页）回落旧公式（scrollHeight 两取大 ∪ contentHeight）兜底。
+     */
+    private suspend fun measureDocumentHeightJs(webView: WebView): Int {
+        val cb = evaluate(webView, CONTENT_BOTTOM_JS)?.trim('"')?.toDoubleOrNull()?.toInt() ?: 0
+        if (cb >= 24) return cb
+        val js = evaluate(
+            webView,
+            "Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0)",
+        )?.trim('"')?.toDoubleOrNull()?.toInt()
+        return maxOf(js ?: 0, webView.contentHeight.toInt())
     }
 
     private fun spec(size: Int) = View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY)
 
-    /** PNG 编码后台线程（D11：主线程只留 JNI 派发；编码 IO 派离）。返回字节 + 宽高比。 */
-    private suspend fun encode(bitmap: Bitmap, widthPx: Int): Pair<ByteArray, Float> =
-        withContext(Dispatchers.IO) {
-            val aspect = widthPx.toFloat() / bitmap.height
-            val bytes = ByteArrayOutputStream().use { stream ->
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
-                stream.toByteArray()
-            }
-            bitmap.recycle()
-            bytes to aspect
-        }
-
     private companion object {
-        const val BLANK_BASE = "about:blank" // D10 自建空域
+        const val BLANK_BASE = "about:blank" // 历史空域（2026-10-12 P0 起卡片改走 CARD_URL；保留作回滚认路）
+        val CARD_URL = RichContentAssetMap.CARD_URL // 卡片域虚拟路径（P0：有效 origin ⇒ storage 可用）
         const val MAX_BITMAP_SIDE = 4096
         const val READY_POLL_LIMIT = 100
         const val READY_POLL_INTERVAL_MS = 50L
         const val RERASTER_SETTLE_MS = 100L // 重排后光栅稳定垫（真机实证值，见 awaitRerasterSettle）
+        const val REMEASURE_READ_GAP_MS = 250L // 门出口复量双读数间隔（判稳不凭单次读数）
+        const val REMEASURE_DELTA_CSS = 24 // 复量触发阈 CSS 下限（初值候选，B复量 日志标定）
+        const val REMEASURE_DELTA_PCT = 2 // 复量触发阈百分比分量（相对 pre 高）
+        const val REMEASURE_MAX_ROUNDS = 2 // 每渲染重排上限（去重防循环）
+        const val REMEASURE_CONFIRM_ROUNDS = 2 // 重排后探针确认轮上限
+        // TODO(debug) 文档身份证别探针（结案后移除）：href/ready/子元素数/文档长/视口——判别空文档 vs 旧面板文档
+        const val DOC_ID_JS = "location.href.slice(0,40)+'|'+document.readyState+'|b'+(document.body?document.body.childElementCount:-1)+'|len'+document.documentElement.outerHTML.length+'|vp'+innerWidth+'x'+innerHeight"
+        // TODO(debug) 白尾凶手取证 v2（结案后移除）：够到文档底的节点样本（**无高度过滤**——v1 的
+        // height>40 漏掉了矮小贴底节点）+ body margin-bottom / html padding-bottom / body 伪元素高
+        const val DEEP_PROBE_JS = "(function(){var es=document.querySelectorAll('*'),deep=[],cb=0;for(var i=0;i<es.length;i++){var b=es[i].getBoundingClientRect();if(b.height>=24&&b.bottom>cb)cb=b.bottom;if(b.bottom>innerHeight-4&&deep.length<6)deep.push(es[i].tagName+'.'+String(es[i].className).slice(0,20)+'@'+Math.round(b.top)+'-'+Math.round(b.bottom)+'h'+Math.round(b.height));}var bs=getComputedStyle(document.body),hs=getComputedStyle(document.documentElement);return 'sh'+document.documentElement.scrollHeight+' cb'+Math.round(cb)+' bm'+bs.marginBottom+' hp'+hs.paddingBottom+' ba'+getComputedStyle(document.body,'::after').height+'/aa'+getComputedStyle(document.body,'::before').height+' deep['+deep.join(' | ')+']';})()"
+        // 文档真内容高 = 元素盒并集底边（display:none 无盒不计；transform 盒含变换后位置；伪元素/
+        // margin 幻影溢出不计——见 measureDocumentHeightJs KDoc 真机对账）
+        const val CONTENT_BOTTOM_JS = "(function(){var es=document.querySelectorAll('*'),m=0;for(var i=0;i<es.length;i++){var b=es[i].getBoundingClientRect();if(b.bottom>m)m=b.bottom;}return Math.round(m);})()"
+        // 门 v3 常数（τ/floor/ε/探针间隔/cap/空帧拒收）住 RichVisualGate.kt（拆文件守 300 硬门）
+        const val TAG = "RichRepro" // TODO(debug) 复现诊断，结案后移除
     }
 }

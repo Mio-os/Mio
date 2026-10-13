@@ -15,7 +15,9 @@ import kotlinx.coroutines.launch
  * 非 addJavascriptInterface——D13 载体唯一性裁定），并把分发结局按 reqId 编码回执。
  *
  * ## origin 门（2026-10-10 真机修订）
- * 规则由构造方传入（宿主 = appassets 真源，与 A 壳监听同款先例）。**真机实证**：about:blank
+ * 规则由构造方传入（宿主 = **壳域 + 卡片域**白名单——2026-10-12 P0：卡片自壳域迁入独立卡片域后
+ * 同步放行，否则 MVU 变量面板当场失效；**这不是漏洞而是功能**，安全边界 = 命令白名单 + 无通用原生桥，
+ * 见 [RichContentAssetMap] KDoc）。**真机实证**：about:blank
  * 空源页（loadDataWithBaseURL 直载）对象会被注入但**消息永不投递**——B 激活页因此改走
  * appassets 虚拟路径（宿主拦截器内存直供，D10 不出网不落盘）。桥安全边界 = origin 真源门 +
  * 命令白名单（[RichBridgeDispatcher.dispatch]）+ 作用域裁定 + 写目标钉楼层（[MvuBridgeCommands]），

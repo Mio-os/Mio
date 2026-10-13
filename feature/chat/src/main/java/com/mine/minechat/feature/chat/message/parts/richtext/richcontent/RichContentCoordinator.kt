@@ -16,7 +16,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * 协调器纯 JVM 逻辑零 Android——单测直喂假引擎。
  *
  * ## 契约（逐条钉死）
- * - **流式门（流式期不渲·落定才渲）**：`request` 起一个 settle 去抖窗（50ms 默认）；窗口内同块
+ * - **流式门（流式期不渲·落定才渲）**：`request` 起一个 settle 去抖窗（150ms 默认，2026-10-11
+ *   由 50 提升——真机 delta 间隔抖动实测见 [RichCoordinatorConfig]）；窗口内同块
  *   再 request（内容增长 ⇒ 新代次）⇒ 窗口重置——流式增长永不入队，内容稳定一个窗后才渲。
  *   「落定信号」由此覆盖（DB 消息天然稳定；落定后的重组合走幂等分支零额外任务）。
  * - **代次护栏（blockId+revision）**：任务**出队时**与**结果写入前**双重校验当前代次——
@@ -57,6 +58,19 @@ internal class RichContentCoordinator(
 
     /** 观察指定块的任务状态（未请求也安全——Idle 流）。 */
     fun stateFor(id: RichBlockId): StateFlow<RichBlockState> = flowFor(id.key)
+
+    /**
+     * 门 v3 中间发射（L1 可显示帧；2026-10-11）：宿主接引擎 [onIntermediate] 转进来。**与最终写入
+     * 同权代次校验**（取消/被顶/激活抢占 ⇒ 迟到中间帧照弃）；StateFlow 语义对账：conflation 只吞
+     * 被超越的中间值、永不吞最新值 ⇒ 最终必达；raster 是 ByteArray、data class equals = 引用相等 ⇒
+     * equals 合并在本链不触发、双发射恒可观察；L1→L2 时距 ≥ floor−首探针 ≫ collector 挂起窗
+     * （验收 T1–T5 钉，RichDualEmissionTest）。**中间帧不落盘**（put 只在最终路径）。
+     */
+    fun emitIntermediate(spec: RichRenderSpec, payload: RichSnapshotPayload) {
+        val key = spec.id.key
+        if (revisions[key] != spec.revision) return // 旧代次中间帧：弃
+        flowFor(key).value = RichBlockState.Ready(payload)
+    }
 
     /**
      * 全队列空转（T13 内存阶梯的宿主判据）：无 Pending/Rendering 块 ⇒ 无在飞/排队/去抖中

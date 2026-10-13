@@ -107,6 +107,17 @@ internal class RichContentSnapshotStore(
     }
 
     /**
+     * 单条删除（2026-10-11 刷新重截）：数据文件 + 索引条目同删（旧帧不留垃圾）。
+     * 删后该键必 miss ⇒ 调用方走正常 request 路径重渲染 put 新代（同键位新文件）。
+     */
+    suspend fun remove(key: Key) = withContext(Dispatchers.IO) {
+        val keyHash = keyHashOf(key)
+        val entry = synchronized(lock) { loadedIndex()[keyHash] }
+        if (entry != null) dataFile(entry).deleteQuietly()
+        dropEntry(keyHash)
+    }
+
+    /**
      * 清空（T13 内存压力阶梯最高阶：TRIM_MEMORY_COMPLETE）：数据文件全删 + 索引归零。
      * 全部条目可再生（D15）⇒ 清 = 纯代价（后续重渲），只进程命悬一线时才值得。
      */

@@ -62,13 +62,31 @@ internal data class RichActivationRequest(
 
 /**
  * 激活会话（D6 UI 维度；唯一在席——新请求顶旧会话）。A 类 = SVG；B 类 = 原文（互斥二选一）。
+ * [gen] = 代次令牌（撤罩/超时/错误回调验身，防旧激活迟到回调污染新激活——2026-10-11 GPT 裁决）。
  * （原住 RichContentHost；T12 起挪模型文件——宿主行数门。）
  */
 internal data class RichActivation(
     val title: String,
     val svg: String?,
     val html: String?,
+    val gen: Long = 0L,
 )
+
+/**
+ * 激活层**活页就绪态**（2026-10-11 GPT 裁决：限域 B 后快照遮罩退役，本态只管失败保护）：
+ * 就绪判定 = 本次代次 postVisualStateCallback（onPageFinished ≠ 首帧就绪）；失败/超时 =
+ * 明确错误面 + 重试出口，白底面板绝不无声卡死。
+ */
+internal sealed interface RichActivationLiveState {
+    /** 装载中（白底面板 + chrome；限域 B 下无旧文档可露）。 */
+    data object Masked : RichActivationLiveState
+
+    /** 本次代次活页视觉就绪。 */
+    data object Live : RichActivationLiveState
+
+    /** 装载失败或超时：错误面 + 重试（重试 = reload 重走就绪链）。 */
+    data class Failed(val reason: String) : RichActivationLiveState
+}
 
 /** 单块任务生命周期（D6 维度二；等待/执行 + 三种终态——UI 维度〔快照卡/激活层〕归卡片层，实例维度归宿主）。 */
 internal sealed interface RichBlockState {
@@ -88,9 +106,12 @@ internal sealed interface RichBlockState {
     data class Failed(val reason: String) : RichBlockState
 }
 
-/** 协调器参数：settle 去抖窗（= 高亮 B 去抖同款 50ms）+ 按语言的首结果截止（初值待 spike 校正，D19）。 */
+/** 协调器参数：settle 去抖窗 + 按语言的首结果截止（初值待 spike 校正，D19）。 */
 internal class RichCoordinatorConfig(
-    val settleMs: Long = 50L,
+    // 2026-10-11 50→150：真机实测（RichRepro 台账）流式 delta 间隔 30~130ms 抖动，50ms 窗在缝上
+    // 反复泄流（内容未完就入队渲染 → 粘性面换代 → 观感闪）；150ms 覆盖常规节奏，落定后首渲延迟
+    // 无感（引擎本体渲染 ≥250ms）。粘性快照面（卡片层）已兜住漏网的中途换图，此处为第二道防线。
+    val settleMs: Long = 150L,
     val deadlineMs: (language: String) -> Long = { if (it == "mermaid") 10_000L else 15_000L },
 )
 

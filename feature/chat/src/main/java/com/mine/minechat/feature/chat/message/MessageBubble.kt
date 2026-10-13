@@ -1,8 +1,5 @@
 package com.mine.minechat.feature.chat.message
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,7 +60,8 @@ private val BlockSpacing = 4.dp
  * 底部 Token 统计随「显示 Token 统计」开关显隐；思考折叠随「自动折叠思考」开关。
  * 等待首响应期的生成动效请用 [GeneratingIndicator]；[surging]=true（流式生成中的末尾助手消息且涌动开关开）时头部头像花边旋转涌动。
  * [skin] + [depth]（显示深度，最新 = 0）= 显示端正则临时换肤（方案 B，库储原文只渲染变换；
- * 编辑对话框 / 复制仍取原文 [message]——变换文回填库会二次变换，自洽性见 [DisplayRegexTransformer] KDoc）；
+ * 编辑取原文 [message]——变换文回填库会二次变换；复制双路 = 默认原文 + 显示层≠原文时更多面板
+ * 露「复制显示文本」〔重算皮即屏上所见〕，自洽性见 [DisplayRegexTransformer] KDoc）；
  * 柄含脚本表 + 全值指纹 + 快照落盘仓（ChatScreen 一次装配整树下发，见 [DisplaySkinHandle]）。
  * [macroEvaluator] = 换肤期替换串/trim 条目的宏求值上下文（ST engine.js:444/:460；null = 字面，Preview 用）。
  * 2026-09-26 ④ B批拆包：主件只留换肤 remember + 双层 Column 骨架；思考/正文/附件分组渲染拆 [MessagePartBlocks]。
@@ -84,6 +83,9 @@ fun MessageBubble(
 ) {
     val isUser = message.role == ChatRole.User
     val context = LocalContext.current
+    // TODO(debug) 滚动卡顿取证（结案后删）：SideEffect 只在**成功应用**的组合后跑（跳过被丢弃的重组），
+    // 故计数即「真进入组合的次数」——滚回时气泡重建会在这里留下痕迹（用于判断是否重进组合）。
+    SideEffect { RichPerfProbe.mark("气泡组合") }
     // 显示正则临时皮肤（ST messageFormatting script.js:1785-1814 对照）：键含脚本指纹、深度与宏指纹——
     // 任一脚本增删改 → 全列气泡重换肤（ST reloadCurrentChat 语义）；流式逐字只触发本气泡重算；
     // 消息增删改变 depth → 重算一次（可接受，与 ST 全量重渲染同量级）；宏指纹 = 求值器上下文值摘要
@@ -120,11 +122,19 @@ fun MessageBubble(
             ) {
                 MessagePartBlocks(renderParts = renderParts, isUser = isUser, config = config, messageId = message.id)
             }
+            val rawText = remember(message.parts) { message.parts.copyableText() }
+            val displayText = remember(renderParts) { renderParts.copyableText() }
             MessageActions(
                 messageId = message.id,
                 versions = versions,
                 message = message,
-                onCopy = { copyTextToClipboard(context, message.textContent()) },
+                onCopy = { copyTextToClipboard(context, rawText) },
+                // 复制显示文本（皮 = 渲染期临时变换不落库）：仅显示层 ≠ 原文时露出（更多面板条件项）
+                onCopyDisplay = if (displayText != rawText) {
+                    { copyTextToClipboard(context, displayText) }
+                } else {
+                    null
+                },
                 onRegenerate = { onRegenerate(message.id) },
                 onSwipeVersion = onSwipeVersion,
                 onDelete = onDelete,
@@ -168,22 +178,6 @@ private fun MessagePartBlocks(
             }
         }
     }
-}
-
-/** 提取纯文本（Text 与压缩摘要正文，跳过思考/工具），用于复制。 */
-private fun ChatMessage.textContent(): String =
-    parts.mapNotNull { part ->
-        when (part) {
-            is ChatMessagePart.Text -> part.content
-            is ChatMessagePart.Summary -> part.content
-            else -> null
-        }
-    }.joinToString("\n") { it }
-
-/** 复制到剪贴板（对齐 MR：成功后静默，不做提示）。 */
-private fun copyTextToClipboard(context: Context, text: String) {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    clipboard.setPrimaryClip(ClipData.newPlainText("message", text))
 }
 
 /** 助手正文容器：surfaceContainerHigh 圆角气泡；气泡关闭时透明（毛玻璃开则无色玻璃 + 边框，否则完全透明）。 */

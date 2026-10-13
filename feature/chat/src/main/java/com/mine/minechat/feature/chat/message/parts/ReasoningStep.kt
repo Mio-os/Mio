@@ -1,7 +1,8 @@
 package com.mine.minechat.feature.chat.message.parts
 
-import android.util.Log
+import com.mine.minechat.core.model.log.MineLog
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -84,13 +85,13 @@ fun ReasoningStep(part: ChatMessagePart.Thinking) {
         if (loading) {
             if (!state.expanded) {
                 state = ReasoningCardState.Preview
-                Log.d(TAG, "Thinking→Preview contentLen=${part.content.length}")
+                MineLog.w(TAG, "Thinking→Preview contentLen=${part.content.length}") // TODO(debug) 复现诊断，w 级过 R8
             }
             // 与 recomposition 同帧、在测量前：电平 pending 在增长自己那次测量里 = 钉底原子落地
             renderTick.tick()
         } else if (state == ReasoningCardState.Preview) {
             state = ReasoningCardState.Collapsed
-            Log.d(TAG, "Thinking Preview→Collapsed contentLen=${part.content.length}")
+            MineLog.w(TAG, "Thinking Preview→Collapsed contentLen=${part.content.length}") // TODO(debug) 复现诊断，w 级过 R8
         }
     }
     ReasoningPreviewTailPin(scrollState = scrollState, loading = loading, isPreview = { state == ReasoningCardState.Preview })
@@ -119,6 +120,7 @@ fun ReasoningStep(part: ChatMessagePart.Thinking) {
         },
         expanded = state == ReasoningCardState.Expanded,
         onExpandedChange = { next ->
+            MineLog.w(TAG, "思考手动开关: ${if (next) "展开" else "收起"} loading=$loading contentLen=${part.content.length}") // TODO(debug) 复现诊断
             state = if (loading) {
                 if (next) ReasoningCardState.Expanded else ReasoningCardState.Preview
             } else {
@@ -224,6 +226,12 @@ private fun ReasoningContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            // 增长平滑（2026-10-11 闪面根治，与正文气泡 AssistantBodyBubble 同款）：展开态流式
+            // 每 delta 高度硬台阶 +1 行（2026-10-09 甲案废整卡 animateContentSize 后增长无人接管）
+            // ⇒ 钉底逐行硬跳 = 「下面一直闪」；弹簧抹平后与正文观感一致。显隐动画仍归
+            // ThinkingStepRow 的 AnimatedVisibility（裁剪驱动）管——只接管稳态增长，不回到甲案前
+            // 「整卡动画 + 裸 if」的坏组合（内容生命周期问题已被 AnimatedVisibility 解决）。
+            .animateContentSize()
             .let { contentModifier ->
                 if (isPreview) {
                     contentModifier

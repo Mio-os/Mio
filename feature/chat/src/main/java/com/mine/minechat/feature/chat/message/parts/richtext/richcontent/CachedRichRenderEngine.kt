@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.chat.message.parts.richtext.richcontent
 
+import com.mine.minechat.core.model.log.MineLog
+
 /**
  * 缓存装饰引擎（[RichRenderEngine] KDoc 契约「缓存在引擎侧先查，命中零 WebView」）：
  * 快照仓命中 ⇒ 直接回 [RichSnapshotPayload]（一次索引查 + 一次小文件读，IO 内派）；
@@ -13,7 +15,10 @@ internal class CachedRichRenderEngine(
 
     override suspend fun render(spec: RichRenderSpec): RichSnapshotPayload {
         val key = cacheKey(spec)
-        store.get(key)?.let { return it }
+        store.get(key)?.let {
+            MineLog.w(TAG, "缓存: 命中 lang=${spec.language} w=${spec.widthPx} src=${spec.sourceHash.take(8)}") // TODO(debug) 复现诊断，结案后移除
+            return it
+        }
         val payload = delegate.render(spec)
         when (payload.kind) {
             RichSnapshotPayload.Kind.Svg -> payload.svg?.let { store.putSvg(key, payload.aspectRatio, it) }
@@ -23,6 +28,7 @@ internal class CachedRichRenderEngine(
             // 实际上净档从不进本装饰层（分派在缓存外侧），此分支 = 防御位。
             RichSnapshotPayload.Kind.Native -> Unit
         }
+        MineLog.w(TAG, "缓存: 落盘 lang=${spec.language} w=${spec.widthPx} src=${spec.sourceHash.take(8)}") // TODO(debug) 复现诊断，结案后移除
         return payload
     }
 
@@ -32,4 +38,8 @@ internal class CachedRichRenderEngine(
         themeStamp = spec.themeStamp,
         widthPx = spec.widthPx,
     )
+
+    private companion object {
+        const val TAG = "RichRepro" // TODO(debug) 复现诊断，结案后移除
+    }
 }

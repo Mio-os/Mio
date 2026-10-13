@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapLatest
+import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.feature.chat.message.LocalRenderCommitTick
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichBlockOrdinals
 import dev.chrisbanes.haze.HazeState
@@ -94,6 +95,19 @@ fun MarkdownText(
                     .collect {
                         artifact = it
                         renderTick.tick()
+                        // TODO(debug) 复现诊断（症状①开场白 HTML 不显示）：正文解析成什么了——
+                        // pre=围栏代码块数（富路由入口）、顶层节点序列、首个 pre 的 code class（围栏语言）
+                        // + 代码头 60 字符。结案后移除
+                        val firstPre = it.document.select("pre").firstOrNull()
+                        val preLang = firstPre?.selectFirst("code")?.classNames()?.joinToString(",") ?: "-"
+                        val preHead = firstPre?.selectFirst("code")?.wholeText()
+                            ?.take(60)?.replace("\n", "\\n") ?: ""
+                        MineLog.w(
+                            "RichRepro",
+                            "正文解析: len=${updatedContent.length} pre=${it.document.select("pre").size} " +
+                                "top=[${it.document.body().children().joinToString(",") { n -> n.tagName() }}] " +
+                                "lang=[$preLang] head=[$preHead]",
+                        )
                     }
             }
 

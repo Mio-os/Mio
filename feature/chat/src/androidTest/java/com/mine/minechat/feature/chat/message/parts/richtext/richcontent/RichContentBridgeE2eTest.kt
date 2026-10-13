@@ -110,8 +110,7 @@ class RichContentBridgeE2eTest {
                     host.requestActivation(
                         RichActivationRequest(spec, RichSnapshotPayload(kind = RichSnapshotPayload.Kind.Raster, aspectRatio = 1f, raster = Any())),
                     )
-                    val activation = checkNotNull(host.activation.value) { "B 激活会话未建立" }
-                    val webView = host.acquireActivationWebView(activation)
+                    val webView = host.acquireActivationWebView()
                     // 主线程轮询：delay 挂起让出 looper（WebView 消息泵 = 桥投递与回执的前提——
                     // compose.waitUntil 的 runOnUiThread 屏障风暴实证会饿死该通道）
                     while (probeRef.get() == null) {

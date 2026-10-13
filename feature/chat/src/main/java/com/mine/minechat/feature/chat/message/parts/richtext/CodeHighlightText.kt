@@ -53,7 +53,9 @@ private const val PERIOD_MS = 250L
  * 三层退化不变：空串 → 空文本；超 [MaxHighlightChars]（8192） → 纯文本；未收录语言 → 引擎全
  * [HighlightToken.Plain]（等价纯文本）。逐帧行为：
  *  - **同步终值（零闪烁）**：缓存命中 / 空串 / 超长 → [State.value] 初值即最终值（滚回已读 = 命中即返）；
- *  - **先上屏后着色**：缓存未命中 → 初值 = 新代码的纯文本占位（即时可见、不卡帧），Default 侧补色后替换。
+ *  - **先上屏后着色**：缓存未命中 → 初值 = 前缀续接（旧着色前缀 + 新增尾巴素色，2026-10-11——
+ *    旧形态整块素色占位在流式期每 delta 掉色再补 = 颜色明灭闪）；无前缀可续（首见/改写/换语言）
+ *    才纯文本占位，Default 侧补色后替换。
  *  - **B 去抖（2026-10-07）**：流式增长期内代码每变一次，`LaunchedEffect` 键变更重启一次——CPU
  *    tokenize 循环无挂起点、取消只在跑完后生效，旧形态等于**每 delta 白付一次全量 tokenize**（4K 时
  *    1~3ms/帧无感，8K 后 2~6ms×60fps 不可接受）。两档去抖：距上次 tokenize ≥ [PERIOD_MS]（增长中）
@@ -72,9 +74,17 @@ internal fun rememberHighlightedAsync(
     language: String,
     colors: CodeHighlightColors,
 ): State<AnnotatedString> {
-    // 初值同步求：缓存命中 = 最终值；未命中 / 空串 / 超长 = 纯文本（后两者本身就是终值）
+    // 初值同步求：缓存命中 = 最终值；未命中 / 空串 / 超长 = 纯文本（后两者本身就是终值）。
+    // 前缀续接（2026-10-11 闪色根治）：流式增长 = 整串精确键**结构性必 miss**（每个 delta 都是
+    // 新字符串）⇒ 旧形态每 delta 整块掉回素色、下版 tokenize 再上色 = 颜色整体明灭。续接判据
+    // 同 DisplaySkin「不回落原文的流式续接」：上一版着色的输入是本帧输入的纯前缀 ⇒ 旧着色
+    // 前缀 + 新增尾巴素色拼接（文字逐字照常长，颜色不整块掉；尾巴由下一版 tokenize 补色）。
+    val sticky = remember { StickyHighlight() }
     val state = remember(code, language, colors) {
-        mutableStateOf(HighlightCache.get(code, language, colors) ?: AnnotatedString(code))
+        val cached = HighlightCache.get(code, language, colors)
+        val initial = cached ?: sticky.continued(code, language, colors)
+        if (cached != null) sticky.record(code, language, colors, cached)
+        mutableStateOf(initial)
     }
     // 上次实际 tokenize 时刻（无键 remember——跨 code 变更存活的去抖计时器；离开组合自然重置，0 = 首见即着色）
     val lastTokenizeAt = remember { mutableLongStateOf(0L) }
@@ -82,6 +92,7 @@ internal fun rememberHighlightedAsync(
         if (code.isEmpty() || code.length > MaxHighlightChars) return@LaunchedEffect
         HighlightCache.get(code, language, colors)?.let {
             state.value = it // 竞态补全：初值算完后同键已被他方入缓存（计算先落地）——直接采用
+            sticky.record(code, language, colors, it)
             return@LaunchedEffect
         }
         // B 去抖两档（见函数 KDoc）：追踪档立即刷 / 静默档 delay 等稳定（增长期重启只取消 delay）
@@ -91,8 +102,35 @@ internal fun rememberHighlightedAsync(
         lastTokenizeAt.value = System.nanoTime()
         HighlightCache.put(code, language, colors, built)
         state.value = built
+        sticky.record(code, language, colors, built)
     }
     return state
+}
+
+/** 前缀续接持有器（非 Compose 态：旧着色值无需触发重组，本帧状态已订阅；同 DisplaySkin.LastShown 模式）。 */
+private class StickyHighlight {
+    var code: String? = null
+    var language: String? = null
+    var colors: CodeHighlightColors? = null
+    var highlighted: AnnotatedString? = null
+
+    /** 记录一版已上屏的着色（缓存命中或 tokenize 落地时）。 */
+    fun record(code: String, language: String, colors: CodeHighlightColors, highlighted: AnnotatedString) {
+        this.code = code; this.language = language; this.colors = colors; this.highlighted = highlighted
+    }
+
+    /** 纯前缀续接：同语言同配色且新输入以旧输入为前缀 → 旧着色前缀 + 新增尾巴素色拼接；否则整串素色。 */
+    fun continued(code: String, language: String, colors: CodeHighlightColors): AnnotatedString {
+        val prefix = this.code ?: return AnnotatedString(code)
+        if (this.language != language || this.colors != colors || !code.startsWith(prefix)) return AnnotatedString(code)
+        val stale = highlighted ?: return AnnotatedString(code)
+        val tail = code.substring(prefix.length)
+        if (tail.isEmpty()) return stale
+        return buildAnnotatedString {
+            append(stale)
+            append(tail)
+        }
+    }
 }
 
 private fun buildHighlightedString(
