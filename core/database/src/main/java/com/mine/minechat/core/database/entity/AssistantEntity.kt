@@ -45,8 +45,16 @@ data class AssistantEntity(
     @ColumnInfo(name = "stream_output") val streamOutput: Boolean = true,
     @ColumnInfo(name = "temperature") val temperature: Float? = null,
     @ColumnInfo(name = "top_p") val topP: Float? = null,
-    /** 助手级「思考」配置（ThinkingConfig 整包 JSON 字符串；空串 = 用默认配置，随默认演进）。 */
-    @ColumnInfo(name = "thinking_config") val thinkingConfig: String = "",
+    /**
+     * 助手级「思考」配置，**按 API 协议各一列**（ThinkingConfig 整包 JSON 字符串；空串 = 该协议未配置，
+     * 请求时回退该协议默认，随默认演进）。列形状对齐 `provider` 的 base_url / path 六列先例：
+     * 协议集编译期钉死在映射层（改枚举名 = 编译报错，不会像 JSON 键那样静默丢数据），单列坏值只影响该协议。
+     *
+     * ⚠ 2026-10-13 由单列 `thinking_config` 拆出（原单列装不下三协议互不兼容的模板）——schema v28 清库重建。
+     */
+    @ColumnInfo(name = "thinking_config_openai") val thinkingConfigOpenai: String = "",
+    @ColumnInfo(name = "thinking_config_google") val thinkingConfigGoogle: String = "",
+    @ColumnInfo(name = "thinking_config_claude") val thinkingConfigClaude: String = "",
     @ColumnInfo(name = "local_tools") val localTools: String = "",
     @ColumnInfo(name = "enabled_mcp_tools") val enabledMcpTools: String = "",
     /** 绑定的知识库 id（软引用，无 FK——库在独立桶 knowledge.db；空串 = 未绑定）。 */

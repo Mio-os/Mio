@@ -3,6 +3,85 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-13 · 思考配置按 API 协议分家（三协议各一份模板+档位）+ 修「Gemini 请求 400」：一份 OpenAI 口味模板喂三家，Gemini 顶层多出 `reasoning_effort` 被 proto-JSON 硬拒
+
+- **症状与取证**：用户贴出抓包 `request-*.json`（442 字节）——`systemInstruction` / `contents` / `generationConfig: {}` 全正常，**唯一异常是顶层多了一个 `reasoning_effort: "high"`**。对照官方 `GenerateContentRequest` schema（只认 `contents/tools/toolConfig/safetySettings/labels/systemInstruction/generationConfig/cachedContent/serviceTier/store`）⇒ 未定义字段，proto-JSON 解析器**硬拒 400**（Google 原文 `Unknown name "reasoning_effort" at 'request': Cannot find field.`）。关掉思考档位即好，正是因为空值档渲染成 `JsonNull`、合并侧把键摘掉了——**症状与机理完全吻合**。
+- **根因（设计缺陷，不是实现 bug）**：思考配置只有**一份**模板（`DEFAULT_THINKING_TEMPLATE = {"reasoning_effort": $think}`，OpenAI 口味），而三家「思考强度」的 wire 表示**互不兼容**：OpenAI 系顶层 `reasoning_effort`、Gemini 是 `generationConfig.thinkingConfig.thinkingLevel`、Claude 是 `thinking.budget_tokens`。一份喂三家，必有一家收到非法键。
+- **用户拍板的口径**：① 三协议**各一份**配置，请求时读当前模型所属协议那一份再注入（配置 ≠ 实时对等）；② 存储走**三列**（对齐 provider 的 base_url/path 六列先例，而非单列塞 JSON）；③ Gemini **独立模板、只支持 3.x 及以上、不接 thinkingBudget**，默认即 `thinkingLevel`，**五档 = 四个 3.x 值 + 一个 null**（默认/最小/低/中/高），模型级支持差异「错了让用户自己改，我们没错」；④ **思考输出恒开**（模板里字面 `includeThoughts: true`）；⑤ Claude **本期不做**，留「零注入」分支；⑥ UI = 预设页同款**底部三页签**（OpenAI / Gemini / Claude）。
+- **改动面**：
+  - `core:model`：`ThinkingConfig` 拆出三份默认常量（`OPENAI_/GOOGLE_/CLAUDE_THINKING_TEMPLATE` + 三份档位表）+ `ProviderType.defaultThinking()`；`Assistant.thinking` 由单值改 **`Map<ProviderType, ThinkingConfig>`**；新增 `forType` / `forTypeOrDefault` / `providerTypeOf`（`ProviderResolution.kt`，当前协议解析：modelId→模型→providerId→type）。
+  - `core:database`：`assistant.thinking_config` 单列 → **三列** `thinking_config_openai/_google/_claude`（空串=未配置）；**version 27 → 28**。
+  - `core:repository`：三列 ↔ Map 双向映射；**等于该协议默认就存空串**（基准是「该协议默认」而非 `ThinkingConfig()`，否则会把 Gemini/Claude 默认误判成已自定义而写库）。
+  - `core:network`：**`deepMerge` 的 null 摘除改为递归**——原实现只在当层判 null，嵌套对象里的 `null` 走 `else` 整块赋值原样发出；Gemini「默认」档的 `thinkingLevel: null` 会因此发出显式 null 枚举值，**照样 400**。现在嵌套对象先自清一遍，清空后连父键一并摘（`{"thinkingConfig":{}}` 无意义且行为未取证，不冒险发）。
+  - `feature:chat`：请求侧改 `assistant.thinking.forType(provider.type)`（**唯一防线**：合并层不认识协议）；聊天页补协议链（原本只有 models + currentModelId，没有 provider）→ `ComposerBindings.providerType` → `ConfigSection` 取当前协议那份；档位直切只写那一份。
+  - `feature:assistant`：思考子页 `SettingsPage` → **`SettingsTabsPage` 三页签** + 生效协议提示条；`onThinking*` 九方法**全部按协议分型**（首参 `ProviderType`），`updateThinking` 只动那一份且**等于协议默认即摘键**——这是「存量助手自动跟随默认演进」的唯一保证（无条件写回会把默认冻结进库，本轮 400 的成因之一正是默认模板改不动存量数据）。
+- **⚠ 破坏性操作（事前已预告，事后回报）**：schema 变更按预览期口径 **bump 到 v28 + 清库重建**（`fallbackToDestructiveMigration(dropAllTables = true)`），**不写迁移**。老库首启即清空——助手、会话、消息、预设/世界书/正则、MCP 配置、提供商、模型全部重建；附件（文件系统）、`knowledge.db`、workenv 工作区**不受影响**。用户已明确「不用关心旧数据」。
+- **验证**：新增/重写单测 **32 例**全绿——`ThinkingConfigTest` 17 例（三协议默认 + 读取回退）、`MergeJsonTest` 8 例（**递归摘键**为主）、`ThinkingWireBodyTest` 7 例（**读最终 HTTP 请求体字节**，钉住「助手只配 OpenAI 档位时 Gemini 体顶层不出现 reasoning_effort」，并反向钉住「合并层不认识协议 ⇒ 请求侧取对协议是唯一防线」，防后人退回裸 `buildExtraBody()`）；`:app:assembleDebug` ✓、全量 `test` ✓、`lineGate` ✓（顺带把 `ComposerBindings` 拆出 `ComposerBar.kt`、`ChatGenerationHost` KDoc 收行，两个文件原本已贴 300 行硬门）。
+- **残留风险（用户已知情接受）**：`includeThoughts` 恒发为不支持思考的 Gemini 模型引入新 400 面；`minimal` 在 3.8 Flash、`low` 在 3.1 Flash-Lite Image 会报错——按用户口径由用户自行改档。Claude 侧仍零注入。
+
+## 2026-10-12 · 修「卡片渲染必崩应用」+ 加固：WebResourceResponse 状态码未设 ⇒ 6 参构造抛异常 ⇒ 拦截器内异常即全应用崩溃
+
+- **症状（用户真机）**：装上 MIME 修复包后**一打开那张卡片就崩溃**。取我方文件汇点只见渲染走到「未本地化依赖拦死」后戛然而止；logcat 主缓冲已被 ROM 冲掉，`AndroidRuntime` 只剩无关的别家应用栈。
+- **取证路径（本轮新增可复用）**：ColorOS 会把 Java 崩溃另存 crashbox → `adb shell cp /data/persist_log/olc/com.oplus.crashbox/anr_crash/<java_crash@…>.zip /sdcard/Download/`（**pull 直取被拒**，cp 到 sdcard 后可读）→ 解出 `java_crash@*.txt` 得**我们的真正栈**。
+- **根因（我上一轮引入）**：栈原文——
+  `java.lang.IllegalArgumentException: statusCode can't be less than 100` → `WebResourceResponse.setStatusCodeAndReasonPhrase` → `<init>(WebResourceResponse.java:93)` → `shouldInterceptRequest`。
+  我为换 MIME 用了 6 参构造并回传 `response.statusCode`，而 `WebViewAssetLoader` 的响应**不带状态码**（未设 <100），构造器内部校验即抛；**该异常在 `shouldInterceptRequest` 的 Chromium 回调栈内抛出 = 整个应用崩溃**（不是渲染失败）。**教训：换 MIME 不该顺手重建整个响应——多传的每个字段都是新崩溃面**。
+- **修法两层**（[RichContentWebViewClient.kt](feature/chat/src/main/java/com/mine/minechat/feature/chat/message/parts/richtext/richcontent/RichContentWebViewClient.kt)）：
+  ① **换 MIME 改走 3 参构造**（不碰状态码，语义 = 默认成功）；
+  ② **加兜底**：`shouldInterceptRequest` 整体 `runCatching`，异常降级为空响应 + 日志——「单个子资源取不到」与「用户丢整个会话」代价完全不对等，**宁可缺资源也绝不崩应用**。
+- **顺带修第二个必崩点（同路径，预判而非实测）**：映射把 CDN 请求本地供给，但 CSS 内相对字体 URL 仍按**原始 CDN 地址**解析 ⇒ 对卡片页（cardassets）是**跨源**请求，而 `@font-face` 属 CORS 必需资源；不给头则字体即便 MIME 正确仍被拒（= 图标照样叉框）。已在供给响应补 `Access-Control-Allow-Origin: *`（受供物皆随包公开静态资产，无凭据无隐私面）。
+- **真机验证通过（2026-10-12 用户「好了」）**：截图确认——**爪印 / 月亮 / 定位针 / 日历 / 人物 / 狗 / 铅笔 / 骨头 / 火焰图标全部正常**、进度条 92% 可见、**不崩**；日志实证 `RichConsole` 汇点已工作（捕获 Tailwind 生产环境告警 + 空主题值告警各一条）、**无任何字体加载错误**（⇒ MIME 与 CORS 双修成立，上条预判获证）、无新 crashbox 记录。
+- **⚠ 发现一个副作用并已复核入账**：P0 修好后卡片内容**完整渲染**，文档高 4719 → **7041**，而 `MAX_BITMAP_SIDE=4096` 不变 ⇒ **截断从「裁 13%」恶化到「裁 42%」**（只显示 58%，≈2.9 屏）。**这不是本轮引入的倒退**——原先卡片坏得内容残缺，看不到截断全貌；修好后才暴露。用户 2026-10-12 裁定仍「接受现状、不修」，台账 T15 已按新数字更新（含三个候选方案与重开触发线）。
+- **验证**：`testDebugUnitTest` 全绿（含 `--rerun-tasks` 强制重跑）、`lineGate` ✓、release 构建 ✓、已装机 RMX3823（`minechat-release-20261012-22-14.apk`，数据保留，日志已清）。
+
+## 2026-10-12 · 修「卡片图标全变叉框」：本地资产 MIME 自决（WebViewAssetLoader 猜不出 woff2 ⇒ 兜底 text/plain ⇒ Chromium 拒收字体）
+
+- **症状（用户真机）**：卡片左侧爪印、右上明暗切换的月亮/太阳、各分区标题的眼睛/喇叭/箭头**全部显示成「方框 + 叉」**。
+- **定性**：**不是权限问题**，也**不是 CSS 缺失**——`.fa-*:before{content:"\f1b0"}` 这类伪元素已生效（否则连占位框都不会有），**缺的是字形本身**。FontAwesome 图标落在 Unicode **私用区**（`\f1b0` 等），系统字体**不覆盖私用区** ⇒ 一旦图标字体没加载，**每一个图标都必然退化成同一个空框**。
+- **根因（我 P0 引入）**：本地资产供给时把 MIME 交给 `WebViewAssetLoader` 按扩展名猜。反编译取证其链路 `AssetHelper.guessMimeType → MimeUtil.getMimeFromFileName → URLConnection.guessContentTypeFromName + 硬编码兜底表`：该表**有 `woff`、没有 `woff2`**（`ttf`/`otf`/`eot` 同样没有），且设备上**无 `/system/etc/content-types.properties`** ⇒ 猜不出时**兜底返回 `text/plain`**。Chromium 对 `@font-face` 校验 MIME，**`text/plain` 的字体被拒**。⇒ 我供给的 woff2 到达了（非 404）、却带着错误的 MIME，**静默失效**。
+- **旁证**：css/js 的扩展名**都在那张表里**（`text/css` / `application/javascript`）⇒ Tailwind/js-yaml 一路正常（日志 `Tailwind 就绪: 367ms`），**只有 woff2 掉队**。另：入口未建 `WebChromeClient`/`onConsoleMessage`，字体加载错误当前**不可见**——这正是它此前没被任何日志抓到、只能靠肉眼发现的原因。
+- **修法**（[RichContentAssetMap.mimeOfAsset](feature/chat/src/main/java/com/mine/minechat/feature/chat/message/parts/richtext/richcontent/RichContentAssetMap.kt) + [RichContentWebViewClient.withFixedMime](feature/chat/src/main/java/com/mine/minechat/feature/chat/message/parts/richtext/richcontent/RichContentWebViewClient.kt)）：**本地供给自己对 MIME 负责**，按扩展名给真值（woff2→`font/woff2`、woff→`font/woff`、ttf/otf/eot/css/js/… 同理），先剥 `?query`/`#fragment`（FontAwesome 带 `?v=4.7.0` 与 `#fontawesomeregular`）；**兜底 `application/octet-stream`，绝不为 `text/plain`**（那正是本 bug 的形态）。顺带治好 ttf/otf/eot 同类隐患 + 卡片自带 web 字体。
+- **验证**：新增 3 例单测（woff2/woff/ttf/otf 判定 + 带查询串 + 兜底非 text/plain）；`testDebugUnitTest` 全绿（293 例含 1 skip）、`lineGate` 通过、`:feature:chat:compileDebugKotlin` + `compileDebugAndroidTestKotlin` 通过。**本轮按用户令不出包**（仅编译验证），故未装机。
+
+## 2026-10-12 · 富内容 P0（本地资产供米 + 卡片独立域 + Tailwind 就绪门）：修「AI 卡片在 App 里内容全空、只剩静态骨架文字」
+
+- **背景（用户裁决「开始 P0」+ GPT 复核两项边界）**：真机样本卡片（ST 状态栏）在 App 内只剩骨架文字、网格/配色/数值全无。侦察定位**两个**根因，不止 CDN 一个：① **js-yaml 缺失** ⇒ `jsyaml.load` 抛 ReferenceError ⇒ `DOMContentLoaded` 回调中断；② **快照走 `loadDataWithBaseURL(about:blank)` 是 opaque origin** ⇒ 卡片 `localStorage.setItem` 抛 SecurityError ⇒ 初始化链同样断。**只修 CDN 不够**——②不修，内容渲染照样不执行。
+- **本地资产供米**（[RichContentAssetMap.kt](feature/chat/src/main/java/com/mine/minechat/feature/chat/message/parts/richtext/richcontent/RichContentAssetMap.kt) + 拦截器）：把 Tailwind Play CDN（3.4.16 钉死）、js-yaml 4.1.0、Font Awesome 4.7.0（CSS+woff2）打进 APK（`assets/richcontent/vendor/`，共 584KB），在 `shouldInterceptRequest` 里按 URL 前缀映射到本地资产——**卡片源码零重写**（导出/外部浏览器打开仍是原文、覆盖 JS 动态注入、未命中可回落）。**跨大版本不冒充**：js-yaml 3.x 请求不换成 4.1.0（API 不同：safeLoad vs load），宁可拦死 + 诊断日志，不让卡片无声坏掉。Google Fonts 实测 108 分片 1.4MB（中文 ZCOOL 独占 993KB）**刻意不本地化**（用户裁决），回落系统字 + 专门诊断，**不静默假装成功**。
+- **卡片独立虚拟域**（`cardassets.androidplatform.net`，[RichContentWebViewWiring.kt](feature/chat/src/main/java/com/mine/minechat/feature/chat/message/parts/richtext/richcontent/RichContentWebViewWiring.kt)）：卡片 HTML 与快照/激活两路都改走卡片域（原激活走壳域 `panel.html`）⇒ **有效 https origin**（治 ② 的 storage 病）+ **与壳域存储隔离**。**桥白名单同步加卡片域**——这是 MVU 保命的一行：卡片**必须**能调桥（变量面板功能本体），若只换域不放行，MVU 当场失效。**安全边界明确不在域**，而在命令白名单（6 条 MVU 命令）+ 无通用原生桥（从不使用 `addJavascriptInterface`）；GPT 要求的「验证卡片无法调桥」在本端**明确记为不适用**（理由已写进 KDoc）。原面板路径与识别点随迁**退役删除**。
+- **Tailwind 编译就绪门**（[TailwindReadyGate.kt](feature/chat/src/main/java/com/mine/minechat/feature/chat/message/parts/richtext/richcontent/TailwindReadyGate.kt)，GPT 边界 B）：Tailwind Play CDN 是**运行时 JIT**（`MutationObserver` 扫描 DOM 异步注入 style），`readyState`/双帧/像素稳定**都不能证明编译完成**——早截 = 无样式帧进缓存，且编译会改布局（编译前量高必错）。实测该版本**无任何公开就绪信号**，故用可验证替代判据三重收敛：编译产物就位（`--tw-` + preflight 特征）+ style 数量与文本长连续 3 轮不变 + 字体状态。**超时 = TimedOut 按失败处理**（不落缓存、降级源码卡），照 GPT 要求**绝不把「没检测到编译完成」当成功**。
+- **拆文件守硬门**：宿主与引擎均因 P0 超 300 行 ⇒ 拆出 `RichContentWebViewWiring.kt`（域+源+client 装配）与 `RichBitmapCapture.kt`（探针/截帧/PNG 编码），并删除已死的 panel 路径。lineGate 绿。
+- **自查并堵掉一个 P0 自身引入的快照隐患**：快照与激活**共用同一个 WebView 实例**（D4），而 `onPageFinished` 按 **URL 字符串**路由——两者若都叫 `card.html`，快照引擎的「等页完成」会被激活页的 commit 唤醒（反之亦然）⇒ **快照可能量到/截到另一份文档**。修法 = **同源异径**：快照 `card.html` / 激活 `card-panel.html`（同域 ⇒ storage 照样共享、主题状态跨两路延续、桥白名单一个域够用；仅路径不同 ⇒ 事件可辨）。已加单测钉死「两路径必须不同且同源」。
+- **验证**：新增单测 `RichContentAssetMapTest`（8 例，含跨大版本不冒充、双域不同源、快照/激活同源异径）+ `TailwindReadyGateTest`（5 例，含超时不当成功）；真机验收测试 `RichContentP0AcceptanceTest`（4 例：资产随包 / 断网下脚本跑通 / 卡片域 Tailwind 编译 + localStorage 可用 / 桥隔离回归）；全 feature 单测 + lineGate + release 构建通过，已装机 RMX3823（`minechat-release-20261012-20-59.apk`，数据保留，体积 8.5→9.16MB = 资产 +584KB）。
+- **超时值待标定（知情项）**：`TailwindReadyGate.DEFAULT_TIMEOUT_MS = 4000` 是**未标定的初值**——就绪与超时两路都打了耗时 + 末次签名日志（`Tailwind 就绪: <ms> rounds=<n>` / `Tailwind 超时: <ms> 末次签名=<sig>`），首次真机跑完即可据实标定；签名区分「压根没编译产物」与「产物在长但没收敛」，避免只有一个「失败」无法定位。
+- **溯源登记**：新建 [feature/chat/NOTICE.md](feature/chat/NOTICE.md)（四资产来源 URL / 许可证 / sha256 全串；FA 字体 SIL OFL 1.1 知情项；Google Fonts 不本地化理由）。
+- **待用户真机确认**：重新打开那条失败消息，确认状态卡渲染完整（本任务只做 P0 供米与就绪，P2 外网授权 / P3 file·content·下载开关按裁决留待 P0 通过后）。
+
+## 2026-10-12 · 围栏保护变体扫描（用户令「检测其他变体风险」）：8 项残余 → 2 项（皆人工构造变体）；顺带根修裸围栏嗅探三类漏判
+
+- **方法**：写变体探针把 30 余种「包裹标签 / 裸文本 + 围栏」形态逐个喂**线上同款**链路（protectFenceLines → GFM → jsoup），对比修复前后「围栏是否存活（出现带 language-* 的 pre）」，并跑副作用面（段内文字连续性 / 围栏 code 逐字节比对 / 74 帧流式前缀增长回退计数 / 围栏内零改动）。
+- **首轮扫描暴露我的实现按 CommonMark 规范判宽不足，8 项残余**：`</maintext>` 带尾随空格、全 CRLF、开放 `<maintext>`/`<charsay>` 独占一行、同行含内容 `<div>x</div>` 与 `<details>卡</details>`、标签缩进 2 空格、未闭合 `<script>`/`<style>`。
+- **按规范补严**（[MarkdownFenceProtect.kt](feature/chat/src/main/java/com/mine/minechat/feature/chat/message/parts/richtext/MarkdownFenceProtect.kt)）：① 判定前 `trimEnd()` 吸收行尾空格与 CRLF 的 `\r`；② type 7 改为「整行仅单个标签」而非名册限定；③ type 6 按规范改为「名册标签 + 名后接空白/`>`/行尾」——**允许本行还有别的内容**（`<div>x</div>` 也吞围栏）。**残余 8 → 2**。
+- **剩 2 项 = 人工构造的「未闭合 `<script>`/`<style>`」变体，不是真机成因（口径更正）**：早前把它写成「源残缺、真机案即此类」属**误判**——真机 yaml 段的 `<script id="yaml-data-source">` 是**正常闭合**的（`</script>` 行只是被 4 空格缩进），症状与未闭合标签无关。该项仅作覆盖边界登记：type 1 止于自身闭合标签而非空行，本函数不臆造闭合标签（改内容违「宁缺勿假」），真机四件套卡片不产生该形态。
+- **顺带根修第二类漏判（同一症状家族）**：`looksLikeHtmlDocument` 裸围栏嗅探——前导注释/长噪音把文档头挤出 64 字符窗口、`<!doctype` 后多空格或 `>` 直接收尾、BOM 开头，三类原判 false ⇒ 围栏存活但仍降级源码卡。改为「先剥 BOM/空白/连续注释再截窗 + doctype 名后须接空白/`>`/截断」。
+- **副作用面全绿**：段内文字连续、围栏 code 逐字节不变、流式 74 帧零「存活→消失」回退、围栏内零改动。新增单测 `HtmlDocumentSniffTest`（9 条）+ 探针 `FenceProtectVariantProbe`；全 feature 单测 + lineGate + release 构建通过，已装机 RMX3823（`minechat-release-20261012-19-23.apk`）。
+
+## 2026-10-12 · 围栏行保护（根修）：HTML 块吞掉紧随围栏 ⇒ 整份 HTML **没被装进代码块** ⇒ `<maintext>` 状态栏退化成「纯文本 + 无语言代码块」
+
+- **症状（用户真机）**：一条 `<maintext>` 包裹 + ```` ```html ```` 整份状态栏文档的消息，屏上呈现为——从开头围栏到 yaml 段全是纯文本、`<script>…</script>` 段变成一个**无语言代码块**、末尾围栏仨反引号也是字面文本；文档头（tailwind/jsyaml 外链、`<style>`）外泄成裸元素。
+- **真正原因（用户纠正后定稿）= 整份 HTML 没被装进代码块**：`<maintext>` 空行后独占一行 ⇒ 触发 CommonMark HTML 块（type 7），该块止于空行、块内一切都是裸 HTML ⇒ 紧随的 ```` ```html ```` 围栏行被吞、**围栏从未开启** ⇒ `<!DOCTYPE>`/`<head>`/外链/`<style>`/yaml 段全部留在块外，没被一起装进那个代码块（文档头外泄成 jsoup 顶层元素、yaml 变纯文本、body 的 4 空格缩进段降级成无语言缩进代码块）。⚠ **与「`<script>`/`<style>` 未闭合」无关**——yaml 段的 `<script id="yaml-data-source">` 正常闭合，`</script>` 行只是缩进 4 空格（早前误判已更正）。
+- **取证**：日志 `正文解析: len=19873 pre=1 top=[maintext,pre] lang=[] head=[</script>\n<div class="container…"]`——`lang=[]` 说明那个 `pre` 不是围栏产物而是**无语言缩进代码块**，且唯一围栏没被识别。与正常开场白消息（`top=[p,pre] lang=[language-html] head=[<!DOCTYPE html>]`）形成对照。
+- **本地复现（真机原样消息喂线上同款 flavour/parser）**：`</maintext>` **独占一行**时（前有空行）触发根因；补一个空行即恢复。机制 = CommonMark HTML 块（type 7：任意标签独占一行；type 6：`div/p/…` 名册）**止于空行**，块内一律裸 HTML ⇒ 紧随的 ```` ```html ```` 围栏行被吞进块里，围栏从未开启；文档头裸 HTML 外泄成 jsoup 顶层元素，yaml 段变纯文本，body 的 4 空格缩进段降级成无语言缩进代码块（`head=[</script>` 即此处）。
+- **修复**：新增 `MarkdownFenceProtect.kt` 的 `protectFenceLines`，在 `parseMarkdown` 入口（`holdTrailingHalfTag` 之后）插入——行级单遍扫描，处于 HTML 块态（缩进 ≤3 的独占标签行）时遇到缩进 ≤3 的围栏行**先补空行再放行**；纯结构操作（围栏本就可打断段落）⇒ 对既有正确内容零影响；围栏内 / 未闭合 raw-text（script/style/pre/textarea）内一律原样透传，绝不改动代码内容。验证：真机形态过修复后 `pre[0] lang=[language-html] head=[<!DOCTYPE html>]`（与正常消息同形），8 条单测（MarkdownFenceProtectTest）全绿，全 feature 单测 + lineGate + release 构建通过，已装机 RMX3823。
+- **顺带**：本任务同时落地「复制双通路」（富内容卡左上复制钮 + 消息级「复制显示文本」），见上一条。
+
+## 2026-10-12 · 复制双通路：富内容卡左上复制钮 + 消息级「复制显示文本」（显示层可达性补齐）
+
+- **缺口**：快照卡 = 图像，块源码面内零可达（复制只有消息级原文/降级翻面/关富渲染三条绕路）；显示层（正则皮）是渲染期临时变换不落库（方案 B 设计使然），屏上所见文本此前无任何复制入口。
+- **卡片复制钮**：SnapshotFace/NativeFace 左上复制 chip（与右上展开钮对称、AppIcons.Chat_CopyOutline、静默复制对齐房规）——复制的 `code` 取自显示层变换后 parts（渲染管线同源 ⇒ 卡面显示什么就复制什么）。
+- **消息级复制显示文本**：MessageBubble 比对 rawText/displayText（copyableText() 同一提取），不同才向 MessageMoreSheet 传 onCopyDisplay = 面板顶部条件项「复制显示文本」——皮与原文一致时零新增 UI。复制通道 = 渲染同款显示层（DisplayRegexTransformer 产物 renderParts），重算即所见（宏实时/预算降级/深度路由全同源）。
+- **挪线**：textContent()/copyTextToClipboard 从 MessageBubble 迁 MessageActions.kt 提 internal（两路复制共用，气泡文件让行数）。
+- **装机备注**：设备已换 RMX1971（序列号 8ea2cba8，原 RMX3823/ca772abf 掉线）——后续取证/装机按新序列号。
+
 ## 2026-10-11 · 滑条轨道全局统一：自绘轨道层上提为公共 HollowSliderTrack（连续 + 离散共用同一套几何）
 
 - **动因（用户令）**：全项目所有滑条轨道都做成思考档位滑条这套（含知识库检索 topK/阈值），并统一吃公共组件。

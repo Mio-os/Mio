@@ -4,12 +4,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
+import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.prompt.card.CharacterCardFields
 import com.mine.minechat.core.model.Assistant
-import com.mine.minechat.core.model.DEFAULT_THINKING_TEMPLATE
 import com.mine.minechat.core.model.ModelInfo
+import com.mine.minechat.core.model.Provider
+import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.core.model.ThinkingLevel
+import com.mine.minechat.core.model.defaultThinking
+import com.mine.minechat.core.model.forType
+import com.mine.minechat.core.model.providerTypeOf
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -24,6 +29,8 @@ import kotlinx.coroutines.launch
 class AssistantEditViewModel(
     private val assistantRepo: AssistantRepository,
     private val modelRepo: ModelRepository,
+    /** 思考子页要按「助手绑定模型所属协议」取那一份配置（协议解析走 providerRepo）。 */
+    private val providerRepo: ProviderRepository,
 ) : ViewModel() {
 
     private val _assistant = MutableStateFlow<Assistant?>(null)
@@ -34,6 +41,13 @@ class AssistantEditViewModel(
      * 弹层可选清单在页面处按 [com.mine.minechat.core.model.chatSelectable] 过滤只剩 CHAT（2026-09-29 拍板）。
      */
     val models: StateFlow<List<ModelInfo>> = modelRepo.models
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /**
+     * 全部提供商（只读）：思考子页/模型配置页要解析「助手绑定模型属于哪个协议」才能取对应那份思考配置
+     * （[providerTypeOf] 的第二个入参）。与 [models] 同为页面级只读流，不参与写路径。
+     */
+    val providers: StateFlow<List<Provider>> = providerRepo.providers
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun load(assistantId: String) {
@@ -131,31 +145,44 @@ class AssistantEditViewModel(
     fun onBackgroundOpacityChange(value: Float) = update { it.copy(backgroundOpacity = value) }
     fun onAvatarChange(value: String) = update { it.copy(avatar = value) }
 
-    // ---- 思考（请求体模板 + 推理强度档位，语义对齐 design/demo/think_bodyreq.html 原型） ----
+    // ---- 思考（请求体模板 + 推理强度档位；**按 API 协议各一份**，2026-10-13） ----
+    // 三家「思考强度」的 wire 表示互不兼容（OpenAI 顶层 reasoning_effort / Gemini generationConfig.thinkingConfig /
+    // Claude thinking.*），故模板、档位表、选中位三者一律按协议分家；三页签各编各的，请求时按当前模型协议取。
 
-    private fun updateThinking(transform: (ThinkingConfig) -> ThinkingConfig) =
-        update { it.copy(thinking = transform(it.thinking)) }
+    /**
+     * 改某协议的思考配置；**只在该份内容与协议默认不同时才落库**（相等 ⇒ 从 Map 摘掉该键 = 存空列）。
+     * 这条「等于默认就删键」是**存量助手自动跟随默认演进**的唯一保证（先例 = Provider.baseUrls 的空串口径）；
+     * 若改成无条件写回，用户点一下「重置模板」就会把该协议默认冻结进库，日后修默认不再生效。
+     */
+    private fun updateThinking(type: ProviderType, transform: (ThinkingConfig) -> ThinkingConfig) =
+        update { assistant ->
+            val updated = transform(assistant.thinking.forType(type))
+            val map = assistant.thinking.toMutableMap()
+            if (updated == type.defaultThinking()) map.remove(type) else map[type] = updated
+            assistant.copy(thinking = map)
+        }
 
-    fun onThinkingTemplateChange(value: String) = updateThinking { it.copy(template = value) }
+    fun onThinkingTemplateChange(type: ProviderType, value: String) =
+        updateThinking(type) { it.copy(template = value) }
 
-    fun onThinkingTemplateReset() = updateThinking { it.copy(template = DEFAULT_THINKING_TEMPLATE) }
+    /** 重置模板 = 回到**该协议**默认模板（不是 OpenAI 那份，见 [ProviderType.defaultThinking]）。 */
+    fun onThinkingTemplateReset(type: ProviderType) =
+        updateThinking(type) { it.copy(template = type.defaultThinking().template) }
 
-    fun onThinkingLevelLabelChange(index: Int, value: String) = updateThinking { cfg ->
-        cfg.withLevel(index) { it.copy(label = value) }
-    }
+    fun onThinkingLevelLabelChange(type: ProviderType, index: Int, value: String) =
+        updateThinking(type) { it.withLevel(index) { level -> level.copy(label = value) } }
 
-    fun onThinkingLevelValueChange(index: Int, value: String) = updateThinking { cfg ->
-        cfg.withLevel(index) { it.copy(value = value) }
-    }
+    fun onThinkingLevelValueChange(type: ProviderType, index: Int, value: String) =
+        updateThinking(type) { it.withLevel(index) { level -> level.copy(value = value) } }
 
     /** 添加档位：追加一个空值档（= null）并选中它；[label] 由 UI 传本地化默认名（「档位N」）。 */
-    fun onThinkingAddLevel(label: String) = updateThinking { cfg ->
+    fun onThinkingAddLevel(type: ProviderType, label: String) = updateThinking(type) { cfg ->
         val levels = cfg.levels + ThinkingLevel(label, "")
         cfg.copy(levels = levels, selectedIndex = levels.lastIndex)
     }
 
     /** 删除档位：仅剩 1 档时不动（UI 层负责 shake 拒绝提示）；删除后修正选中下标（对齐原型 removeItem）。 */
-    fun onThinkingDeleteLevel(index: Int) = updateThinking { cfg ->
+    fun onThinkingDeleteLevel(type: ProviderType, index: Int) = updateThinking(type) { cfg ->
         if (cfg.levels.size <= 1 || index !in cfg.levels.indices) return@updateThinking cfg
         val levels = cfg.levels.filterIndexed { i, _ -> i != index }
         val selected = when {
@@ -166,13 +193,13 @@ class AssistantEditViewModel(
         cfg.copy(levels = levels, selectedIndex = selected)
     }
 
-    /** 档位重置为默认四档（模板不动，对齐原型「重置默认」）；选中回 0（关闭）。 */
-    fun onThinkingLevelsReset() = updateThinking {
-        it.copy(levels = ThinkingConfig.DEFAULT_THINKING_LEVELS, selectedIndex = 0)
+    /** 档位重置为**该协议**默认档位表（模板不动）；选中回 0（各协议默认档 = 不发送强度键）。 */
+    fun onThinkingLevelsReset(type: ProviderType) = updateThinking(type) {
+        it.copy(levels = type.defaultThinking().levels, selectedIndex = 0)
     }
 
     /** 切换当前档位（滑条拖动会高频回调，同值早退避免重复落库）。 */
-    fun onThinkingSelect(index: Int) = updateThinking { cfg ->
+    fun onThinkingSelect(type: ProviderType, index: Int) = updateThinking(type) { cfg ->
         val clamped = index.coerceIn(0, cfg.levels.lastIndex)
         if (clamped == cfg.selectedIndex) cfg else cfg.copy(selectedIndex = clamped)
     }

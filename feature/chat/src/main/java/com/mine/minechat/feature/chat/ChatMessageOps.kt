@@ -3,8 +3,13 @@ package com.mine.minechat.feature.chat
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
+import com.mine.minechat.core.domain.repository.ModelRepository
+import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatRole
+import com.mine.minechat.core.model.ProviderType
+import com.mine.minechat.core.model.forType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -24,6 +29,9 @@ internal class ChatMessageOps(
     private val assistantRepo: AssistantRepository,
     private val messageRepo: MessageRepository,
     private val sessionRepo: SessionRepository,
+    /** 「思考」档位直切要解析当前协议（模型 → 提供商）：思考配置按协议各存一份（2026-10-13）。 */
+    private val modelRepo: ModelRepository,
+    private val providerRepo: Lazy<ProviderRepository>,
     private val greetings: ChatGreetingSeeder,
     private val sessions: ChatSessionManager,
     private val promptAssembler: Lazy<ChatPromptAssembler>,
@@ -72,14 +80,28 @@ internal class ChatMessageOps(
         }
     }
 
-    /** 配置栏「思考」档位直切：钳位到档位表、无变化不写库；写库触发助手 Room Flow 重发射，气泡与思考子页滑条即时跟随。 */
+    /** 配置栏「思考」档位直切：**只动当前模型所属协议那一份**（思考配置按协议各一份，见 [ThinkingConfig]）。 */
     fun onThinkingLevelSelect(index: Int) {
         scope.launch {
             val a = assistantRepo.getById(selection.currentAssistantId.value) ?: return@launch
-            val clamped = index.coerceIn(0, a.thinking.levels.lastIndex)
-            if (clamped == a.thinking.selectedIndex) return@launch
-            assistantRepo.upsert(a.copy(thinking = a.thinking.copy(selectedIndex = clamped)))
+            val type = currentProviderType(a)
+            val cfg = a.thinking.forType(type)
+            val clamped = index.coerceIn(0, cfg.levels.lastIndex)
+            if (clamped == cfg.selectedIndex) return@launch
+            assistantRepo.upsert(a.copy(thinking = a.thinking + (type to cfg.copy(selectedIndex = clamped))))
         }
+    }
+
+    /**
+     * 当前生效协议：`selection.currentModelId.ifBlank { assistant.modelId }` → 模型 → 提供商 → 类型。
+     * 与请求侧（[ChatGenerationRunner]）逐字同款解析，且与页面侧（[com.mine.minechat.core.model.providerTypeOf]）
+     * 同一函数 ⇒ 三处不可能各说各话。未知（未选模型 / 已删）回落 OpenAI 口径。
+     */
+    private suspend fun currentProviderType(assistant: Assistant): ProviderType {
+        val modelId = selection.currentModelId.value.ifBlank { assistant.modelId }
+        if (modelId.isBlank()) return ProviderType.OpenAI
+        val model = modelRepo.getById(modelId) ?: return ProviderType.OpenAI
+        return providerRepo.value.getById(model.providerId)?.type ?: ProviderType.OpenAI
     }
 
     /**

@@ -5,8 +5,66 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-/** 默认「思考」请求体模板（对齐 design/demo/think_bodyreq.html 原型：OpenAI 兼容的 reasoning_effort 键）。 */
-const val DEFAULT_THINKING_TEMPLATE = "{\n  \"reasoning_effort\": \$think\n}"
+/*
+ * 思考（推理强度）配置：**按 API 协议各存一份**（2026-10-13 用户拍板）。
+ *
+ * 为什么按协议分家：三家「思考强度」的 wire 表示互不兼容——OpenAI 系顶层 `reasoning_effort`、
+ * Gemini 是 `generationConfig.thinkingConfig.thinkingLevel`、Claude 是 `thinking.budget_tokens`。
+ * 一份模板喂三家必然有一家 400（2026-10-13 真机 400 实证：Gemini 收到顶层 `reasoning_effort`
+ * 被 proto-JSON 解析器硬拒）。故默认模板 / 档位表 / 选中位三者一律按 [ProviderType] 各一份。
+ *
+ * 存储口径：`assistant` 三列各存一份 JSON，**空串 = 未配置 = 跟随该协议默认**（不把默认烧进库，
+ * 将来修正默认模板时存量助手自动跟随；先例 = `Provider.baseUrls` 的「缺省返回空串，运行时兜底」）。
+ */
+
+/** OpenAI 兼容默认模板（对齐 design/demo/think_bodyreq.html 原型：顶层 `reasoning_effort` 键）。 */
+const val OPENAI_THINKING_TEMPLATE = "{\n  \"reasoning_effort\": \$think\n}"
+
+/**
+ * Gemini 默认模板：嵌套 `generationConfig.thinkingConfig`（键位置由官方 `GenerationConfig` schema 定死）。
+ *
+ * `includeThoughts` 是**字面 true**（不随档位变）：思考链**始终**返回，档位只控强度。
+ * `thinkingLevel` 由档位值填充；「默认」档值为空 ⇒ 渲染出 `null` ⇒
+ * `core:network` 的 `deepMerge` 递归摘键 ⇒ 该键整个不发送（= 用模型自己的默认强度）。
+ *
+ * ⚠ 档位值域是**官方枚举的小写形态**（`minimal/low/medium/high`，官方文档示例即小写）。
+ * 仅支持 Gemini 3.x 及以上；2.5 系用的是 `thinkingBudget`，本期不接。
+ * 各模型支持集不同（如 `minimal` 在 Gemini 3.8 Flash 报错、`low` 在 Flash-Lite Image 不支持）——
+ * 按用户口径「错了让用户自己改」，这里不做模型级校验。
+ */
+const val GOOGLE_THINKING_TEMPLATE =
+    "{\n  \"generationConfig\": {\n    \"thinkingConfig\": {\n      \"thinkingLevel\": \$think,\n      \"includeThoughts\": true\n    }\n  }\n}"
+
+/**
+ * Claude 默认模板：**空 = 不注入**（Claude 思考形态按模型代际分裂——旧 `thinking.type:enabled` + `budget_tokens`
+ * 在 4.7+ 直接 400，新形态是 adaptive thinking；本期不做，留空即零注入）。
+ * 模板为空时 [ThinkingConfig.buildExtraBody] 解析失败返回 null，请求照发。
+ */
+const val CLAUDE_THINKING_TEMPLATE = ""
+
+/** OpenAI 兼容默认档位表：关闭（null）/ 低 / 中 / 高。 */
+val OPENAI_THINKING_LEVELS: List<ThinkingLevel> = listOf(
+    ThinkingLevel("关闭", ""),
+    ThinkingLevel("低", "low"),
+    ThinkingLevel("中", "medium"),
+    ThinkingLevel("高", "high"),
+)
+
+/**
+ * Gemini 默认档位表：默认（null）/ 最小 / 低 / 中 / 高 —— 共五档（2026-10-13 用户拍板）。
+ * 「默认」档**不能叫「关闭」**：Gemini 3.1 Pro / 3 Flash 不支持关思考，该档的真实语义是
+ * 「不发 thinkingLevel = 用模型默认强度」（3.1 Pro 默认 high、3.8 Flash 默认 medium）。
+ */
+val GOOGLE_THINKING_LEVELS: List<ThinkingLevel> = listOf(
+    ThinkingLevel("默认", ""),
+    ThinkingLevel("最小", "minimal"),
+    ThinkingLevel("低", "low"),
+    ThinkingLevel("中", "medium"),
+    ThinkingLevel("高", "high"),
+)
+
+/** Claude 默认档位表：单档「默认」（模板为空 = 不注入，档位只作 UI 占位）。 */
+val CLAUDE_THINKING_LEVELS: List<ThinkingLevel> = listOf(ThinkingLevel("默认", ""))
 
 /**
  * 「思考」档位：[label] 档位名（滑条刻度 / 值胶囊展示用）；[value] 注入值——
@@ -16,18 +74,21 @@ const val DEFAULT_THINKING_TEMPLATE = "{\n  \"reasoning_effort\": \$think\n}"
 data class ThinkingLevel(val label: String, val value: String)
 
 /**
- * 助手级「思考」配置（每助手一份）：请求体模板 + 推理强度档位表 + 当前选中档位。
+ * 单协议「思考」配置：请求体模板 + 推理强度档位表 + 当前选中档位。
  * 语义对齐 design/demo/think_bodyreq.html 原型：
  *  - [template] 中任意 `$名称` 占位符统一替换为当前档位的值文本（空值 → `null`，非空 → JSON 字符串）；
  *  - 替换结果解析为 JSON 对象片段（[buildExtraBody]），由 network 层深度合并进 wire 请求体，
- *    其中 JsonNull 键跳过 = 「关闭」时该键整个不发送；
- *  - 模板非法 JSON / 顶层非对象 → [buildExtraBody] 返回 null（不注入，请求照发）。
+ *    其中 JsonNull 键跳过 = 「该键不发送」（含嵌套层，见 `MergeJson.deepMerge`）；
+ *  - 模板非法 JSON / 顶层非对象 / 模板为空（Claude 默认）→ [buildExtraBody] 返回 null（不注入，请求照发）。
+ *
+ * ⚠ 无参构造 = **OpenAI 兼容**默认（历史形态）；按协议取默认一律走 [ProviderType.defaultThinking]，
+ * 不要用 `ThinkingConfig()` 当「当前协议默认」。
  */
 @Serializable
 data class ThinkingConfig(
-    val template: String = DEFAULT_THINKING_TEMPLATE,
-    val levels: List<ThinkingLevel> = DEFAULT_THINKING_LEVELS,
-    /** 当前选中档位下标；默认 0（「关闭」），存量助手迁移后零行为变化。 */
+    val template: String = OPENAI_THINKING_TEMPLATE,
+    val levels: List<ThinkingLevel> = OPENAI_THINKING_LEVELS,
+    /** 当前选中档位下标；默认 0（OpenAI 口径的「关闭」）。 */
     val selectedIndex: Int = 0,
 ) {
 
@@ -48,9 +109,9 @@ data class ThinkingConfig(
 
     /**
      * 构建注入请求体的附加片段：[renderBody] 结果解析为 JSON 对象。
-     * 选中档位越界 / 非法 JSON / 顶层非对象 → null（不注入，请求照发；
+     * 选中档位越界 / 非法 JSON / 顶层非对象 / 空模板（Claude 默认）→ null（不注入，请求照发；
      * 越界时模板未经占位符替换，宽松解析会把 `$think` 当字面量收下，必须显式拦截）。
-     * null 值档位保留 JsonNull 键，由合并侧跳过。
+     * null 值档位保留 JsonNull 键，由合并侧（含嵌套层）摘除。
      */
     fun buildExtraBody(): JsonObject? {
         if (selectedLevel == null) return null
@@ -58,18 +119,37 @@ data class ThinkingConfig(
     }
 
     companion object {
-        /** 默认四档：关闭(null) / 低 / 中 / 高（对齐原型 DEFAULT_ITEMS；标签是随配置落库的数据，非 UI 文案）。 */
-        val DEFAULT_THINKING_LEVELS: List<ThinkingLevel> = listOf(
-            ThinkingLevel("关闭", ""),
-            ThinkingLevel("低", "low"),
-            ThinkingLevel("中", "medium"),
-            ThinkingLevel("高", "high"),
-        )
-
         /** 占位符正则（对齐原型：`$` + 字母/下划线开头 + 字母/数字/下划线）。 */
         private val THINK_PLACEHOLDER = Regex("""\$[A-Za-z_]\w*""")
     }
 }
+
+/**
+ * 该 API 协议的默认思考配置（未配置时的兜底；**UI 展示与请求注入同源**，两处必须都走这里）。
+ * 落点理由：`core:model` 是两个消费方（feature:assistant 页面 / feature:chat 请求侧）唯一都能看见的层
+ * （feature 看不见 `core:network`）。
+ */
+fun ProviderType.defaultThinking(): ThinkingConfig = when (this) {
+    ProviderType.OpenAI -> ThinkingConfig(OPENAI_THINKING_TEMPLATE, OPENAI_THINKING_LEVELS, 0)
+    ProviderType.Google -> ThinkingConfig(GOOGLE_THINKING_TEMPLATE, GOOGLE_THINKING_LEVELS, 0)
+    ProviderType.Claude -> ThinkingConfig(CLAUDE_THINKING_TEMPLATE, CLAUDE_THINKING_LEVELS, 0)
+}
+
+/**
+ * 取某协议的思考配置（**唯一读取入口**）：有配置用配置，缺键回退该协议默认。
+ * 请求侧（注入 extraBody）与页面侧（显示模板/档位）都必须走这里——两处各自造默认必然不一致。
+ */
+fun Map<ProviderType, ThinkingConfig>.forType(type: ProviderType): ThinkingConfig =
+    this[type] ?: type.defaultThinking()
+
+/**
+ * 同上，但允许「协议未知」（未选模型 / 模型已删 / 提供商已删）：此时按 [ProviderType.OpenAI] 口径兜底。
+ * 兜底只影响**页面展示与快捷写入**——请求侧协议未知时早在上游报「未选择模型」，走不到注入。
+ *
+ * ⚠ 独立函数名而非 [forType] 的可空重载：`ProviderType?` 擦除后与 `ProviderType` 同 JVM 签名，会编译失败。
+ */
+fun Map<ProviderType, ThinkingConfig>.forTypeOrDefault(type: ProviderType?): ThinkingConfig =
+    forType(type ?: ProviderType.OpenAI)
 
 /**
  * 档位值 → JSON 字面量文本：trim 后为空 = `null`；非空 = 带引号字符串。

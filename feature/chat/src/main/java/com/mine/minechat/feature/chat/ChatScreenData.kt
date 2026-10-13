@@ -16,6 +16,7 @@ import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.EffectSettings
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.PreferenceSettings
+import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.feature.chat.composer.ComposerBindings
 import com.mine.minechat.feature.chat.message.MessageDisplayConfig
 import dev.chrisbanes.haze.HazeState
@@ -107,6 +108,8 @@ internal fun buildComposerBindings(
     viewModel: ChatViewModel,
     notifyGate: () -> Unit,
     modelName: String,
+    /** 当前生效协议（思考配置按协议各存一份；见 [ComposerBindings.providerType]）。 */
+    providerType: ProviderType?,
     hazeState: HazeState,
     effectSettings: EffectSettings,
     currentAssistant: Assistant?,
@@ -123,6 +126,7 @@ internal fun buildComposerBindings(
     glassBlur = effectSettings.glassBlur,
     messageAnimation = effectSettings.messageAnimation,
     configAssistant = currentAssistant,
+    providerType = providerType,
     onSendClick = {
         notifyGate()
         viewModel.onSendClick()

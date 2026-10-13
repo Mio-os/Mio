@@ -40,6 +40,7 @@ import androidx.core.content.FileProvider
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.attachments.cameraPart
 import com.mine.minechat.feature.chat.attachments.discardPendingFile
@@ -70,6 +71,8 @@ internal fun AttachSheet(
     onPicked: (List<ChatMessagePart>) -> Unit,
     onDismiss: () -> Unit,
     configAssistant: Assistant? = null,
+    /** 当前生效协议（思考配置按协议各存一份，见 [ConfigSection]）；null = 协议未知 ⇒ 页面按 OpenAI 兜底。 */
+    providerType: ProviderType? = null,
     onThinkingSelect: (Int) -> Unit = {},
     onCompressParamsChange: (targetTokens: Int, keepPercent: Int) -> Unit = { _, _ -> },
     onCompressNow: () -> Unit = {},
@@ -108,6 +111,7 @@ internal fun AttachSheet(
             // 配置区：附件区下方，新配置项一律往这里追加
             ConfigSection(
                 assistant = configAssistant,
+                providerType = providerType,
                 onThinkingSelect = onThinkingSelect,
                 onCompressParamsChange = onCompressParamsChange,
                 // 与跳转型点击同款先收弹窗：压缩结果只有底部 Snackbar 一条回音，弹窗不关就挡着看不见

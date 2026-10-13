@@ -70,7 +70,9 @@ const val DEFAULT_COMPRESS_TARGET_TOKENS = 1000
  *  - [backgroundOpacity] 背景图不透明度（0..1，仅 [background] 非空时生效）；
  *  - [streamOutput] 控制回复是否逐字流式输出；
  *  - [temperature] / [topP] 采样参数（`null` = 关闭，不写进请求体；否则在各自取值区间内生效）。
- *  - [thinking] 助手级「思考」配置（请求体模板 + 推理强度档位，注入 extraBody，见 [ThinkingConfig]）。
+ *  - [thinking] 助手级「思考」配置，**按 API 协议各一份**（OpenAI / Google / Claude 的请求体模板 + 档位表
+ *    互不兼容，见 [ThinkingConfig]）；缺键 = 该协议未配置 ⇒ 请求时回退 [ProviderType.defaultThinking]。
+ *    **绝不把默认写进这里**——存默认值会让后续修正默认模板对存量助手失效（2026-10-13 的 Gemini 400 即此类）。
  *  - [localTools] 开启的本地工具名列表（如 "moegirl"）；[enabledMcpTools] 开启的 MCP server id（server 级，勾选后其全部工具可用）。
  *  - [avatar] 头像图片引用（本地绝对路径或 URL），空 = 无头像、回落名称首字。
  *
@@ -112,8 +114,14 @@ data class Assistant(
     val streamOutput: Boolean = true,
     val temperature: Float? = null,
     val topP: Float? = null,
-    /** 助手级「思考」配置（默认 = 关闭档，不注入任何键；每助手一份）。 */
-    val thinking: ThinkingConfig = ThinkingConfig(),
+    /**
+     * 助手级「思考」配置，**按 API 协议各一份**（键 = [ProviderType]）。空 Map = 三家全未配置。
+     *
+     * 读取口径（唯一）：`thinking[provider.type] ?: provider.type.defaultThinking()`——
+     * 请求侧与页面侧**都必须**经此回退，不得各自造默认（两处不一致 = 页面显示的档位与实际发出的请求不符）。
+     * 页面「当前协议」由 `assistant.modelId → model.providerId → provider.type` 解析。
+     */
+    val thinking: Map<ProviderType, ThinkingConfig> = emptyMap(),
     val localTools: List<String> = emptyList(),
     val enabledMcpTools: List<String> = emptyList(),
     /** 绑定的知识库 id（软引用，"" = 未绑定；删库不动此列，search_knowledge 查不到即报未绑定，对齐 [presetId] 先例）。 */

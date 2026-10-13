@@ -19,11 +19,13 @@ import com.mine.minechat.core.designsystem.component.ModelSelectSheet
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
+import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.domain.tool.ToolApprovalGate
 import com.mine.minechat.core.model.EffectSettings
 import com.mine.minechat.core.model.SidebarMode
 import com.mine.minechat.core.model.chatSelectable
+import com.mine.minechat.core.model.providerTypeOf
 import com.mine.minechat.feature.chat.component.ChatScaffoldContent
 import com.mine.minechat.feature.chat.component.ChatScreenFrame
 import com.mine.minechat.feature.chat.component.ShellApprovalDialog
@@ -31,6 +33,7 @@ import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.minechat.feature.chat.message.displaySkinHandle
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichContentActivator
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichContentCoordinator
+import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichStreamingMessageId
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentActivationLayer
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentHost
 import com.mine.minechat.feature.chat.notify.rememberChatNotificationGate
@@ -51,6 +54,7 @@ fun ChatScreen(
     viewModel: ChatViewModel = koinViewModel(),
     selection: ChatSelection = koinInject(),
     modelRepo: ModelRepository = koinInject(),
+    providerRepo: ProviderRepository = koinInject(),
     assistantRepo: AssistantRepository = koinInject(),
     settingsRepository: SettingsRepository = koinInject(),
     chatDisplayScripts: ChatDisplayScripts = koinInject(),
@@ -64,6 +68,7 @@ fun ChatScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val models by modelRepo.models.collectAsStateWithLifecycle(initialValue = emptyList())
+    val providers by providerRepo.providers.collectAsStateWithLifecycle(initialValue = emptyList())
     val currentModelId by selection.currentModelId.collectAsStateWithLifecycle()
     // 显示端正则脚本（方案 B 临时换肤）：任一绑定脚本编辑/增删/启停 → Room Flow 重发射 → 列表即时重组
     val displayScripts by chatDisplayScripts.scripts.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -84,11 +89,14 @@ fun ChatScreen(
     val notifyGate = rememberChatNotificationGate(viewModel.notifier)
     // {{model}} 宏/展示取 wire 名（"gpt-4o"）；id 是库主键（UUID），不再具备可读性
     val modelName = models.firstOrNull { it.id == currentModelId }?.wireId.orEmpty()
+    // 当前生效协议（思考配置按协议各存一份，2026-10-13）：`currentModelId → 模型 → 提供商 → 类型`，
+    // 与请求侧（ChatGenerationRunner）/ 助手思考子页同一解析口径；null = 未选或已删 ⇒ 配置区按 OpenAI 兜底
+    val providerType = providerTypeOf(currentModelId, models, providers)
     // 展示三合一（渲染配置/宏上下文/当前助手）+ 提示条 + 输入栏捆绑包：装配细节见各自 KDoc
     val bundles = rememberChatDisplayBundles(settingsRepository, assistantRepo, selection, hazeState,
         effectSettings, uiState, models, currentModelId)
     val snackbarState = rememberChatSnackbar(viewModel)
-    val composer = buildComposerBindings(viewModel, notifyGate, modelName, hazeState,
+    val composer = buildComposerBindings(viewModel, notifyGate, modelName, providerType, hazeState,
         effectSettings, bundles.currentAssistant, bundles.currentAssistantId, { showModelPicker = true },
         onHomeClick, onTavernBindingClick, onLocalToolsClick, onMcpClick, onThinkingMoreClick)
 
@@ -101,9 +109,13 @@ fun ChatScreen(
     val richColorScheme = MaterialTheme.colorScheme
     val richDark = isSystemInDarkTheme()
     LaunchedEffect(richColorScheme, richDark) { richHost.updateTheme(richDark, richColorScheme) }
+    // 首渲成型信号（2026-10-11）：生成中的末尾消息 id——流式期富内容卡挂起首渲，Done 后一次性渲完整块
+    // （settle 去抖是弱代理：模型打 HTML 块间停顿 > 150ms 窗即泄半成品渲染，真机实证）。
+    val richStreamingMessageId = if (uiState.generating) uiState.messages.lastOrNull()?.id else null
     CompositionLocalProvider(
         LocalRichContentCoordinator provides richHost.coordinator,
         LocalRichContentActivator provides richHost::requestActivation,
+        LocalRichStreamingMessageId provides richStreamingMessageId,
     ) {
         ChatScreenFrame(
             currentAssistant = bundles.currentAssistant, hazeState = hazeState,

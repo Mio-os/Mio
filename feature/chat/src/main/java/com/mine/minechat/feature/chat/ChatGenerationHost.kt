@@ -41,12 +41,9 @@ import kotlinx.coroutines.launch
 /**
  * 生成宿主（2026-09-25 进程级保活整改，用户裁定「进程内保活，对齐 MR」）：**全部生成态与业务编排从
  * [ChatViewModel] 上提到进程级单例**，[ChatViewModel] 退化为按 nav entry 创建的门面（只转发）。
- * 三件产物（保活 scope / 按会话生成态 / 单一写者）与旧「走开即停」守卫的删除理由、装配约束
- * （六件套必须 `Lazy` 的冷启动理由）→ `design/claude/architecture.md` §3.1。
- *
+ * 三件产物与旧「走开即停」守卫的删除理由、装配约束（六件套必须 `Lazy`）→ architecture.md §3.1。
  * 在飞生成两半各有专类（本类只做串联）：**内容** [ChatTimelineWriter]、**生命周期**
- * [ChatGenerationLauncher]、**通知（Phase 2）** [notifier]、**压缩（阶段 4）** [compressor]。
- *
+ * [ChatGenerationLauncher]、**通知** [notifier]、**压缩** [compressor]。
  * ⚠ **调度器 = Main.immediate**：与 `viewModelScope` 同款默认线程，[ChatSessionManager] 内的 LruMap
  * 「仅限主线程访问」契约（见 [LruMap] KDoc）不破——`flowOn(Dispatchers.IO)` 只换 SSE 上游、收集仍在
  * 调用方上下文，`withContext(NonCancellable)` 只改取消语义、不换调度器。
@@ -64,6 +61,7 @@ internal class ChatGenerationHost(
     private val worldBookRepo: WorldBookRepository,
     private val variableRepo: MessageVariableRepository,
     private val skinSnapshots: DisplaySkinSnapshotStore,
+    /** 生成管线六件套（`Lazy`，见 KDoc）；[ChatMessageOps] 的「思考」档位直切也要解析协议，故上提为属性。 */
     providerRepo: Lazy<ProviderRepository>,
     chatStreamRepo: Lazy<ChatStreamRepository>,
     toolCatalog: Lazy<ToolCatalog>,
@@ -209,6 +207,8 @@ internal class ChatGenerationHost(
         assistantRepo = assistantRepo,
         messageRepo = messageRepo,
         sessionRepo = sessionRepo,
+        modelRepo = modelRepo,
+        providerRepo = providerRepo,
         greetings = greetings,
         sessions = sessions,
         promptAssembler = promptAssembler,

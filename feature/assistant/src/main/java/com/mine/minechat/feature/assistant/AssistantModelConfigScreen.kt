@@ -12,6 +12,8 @@ import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.domain.task.TaskModelResolver
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.chatSelectable
+import com.mine.minechat.core.model.forTypeOrDefault
+import com.mine.minechat.core.model.providerTypeOf
 import com.mine.minechat.feature.assistant.component.CompressSetting
 import com.mine.minechat.feature.assistant.component.ModelSettingSection
 import com.mine.minechat.feature.assistant.component.ParamSettingSection
@@ -38,6 +40,7 @@ fun AssistantModelConfigScreen(
 ) {
     val assistant by viewModel.assistant.collectAsStateWithLifecycle()
     val models by viewModel.models.collectAsStateWithLifecycle()
+    val providers by viewModel.providers.collectAsStateWithLifecycle()
     LaunchedEffect(assistantId) { viewModel.load(assistantId) }
 
     // 弹层可选清单只留 CHAT（chatSelectable，2026-09-29 拍板）；本页名字解析/压缩窗口判据仍吃全量 models
@@ -63,9 +66,14 @@ fun AssistantModelConfigScreen(
             )
 
             // ── 参数设置分区 ──
+            // 思考值胶囊显示**当前协议那一份**的档位名（思考按协议各存一份，2026-10-13）：
+            // 协议由本助手绑定的聊天模型解析，与思考子页默认停靠的页签、请求侧注入口径三处同源
+            val thinkingLabel = a.thinking
+                .forTypeOrDefault(providerTypeOf(a.modelId, models, providers))
+                .selectedLabel()
             ParamSettingSection(
                 temperature = a.temperature, topP = a.topP,
-                thinkingLabel = a.thinking.selectedLabel(), streamOutput = a.streamOutput,
+                thinkingLabel = thinkingLabel, streamOutput = a.streamOutput,
                 compress = CompressSetting(
                     triggerPercent = a.compressTriggerPercent,
                     keepPercent = a.compressKeepPercent,

@@ -21,7 +21,10 @@ import com.mine.minechat.core.domain.task.TaskModelResolver
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.DEFAULT_COMPRESS_KEEP_PERCENT
 import com.mine.minechat.core.model.DEFAULT_COMPRESS_TARGET_TOKENS
+import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.ThinkingConfig
+import com.mine.minechat.core.model.defaultThinking
+import com.mine.minechat.core.model.forTypeOrDefault
 import com.mine.minechat.feature.chat.R
 
 // 配置区私有尺寸（集中声明，design/claude/ui-rules.md §3.7）
@@ -50,6 +53,8 @@ private val configTileGap = 10.dp   // 并排两块之间 / 两行之间
 @Composable
 internal fun ConfigSection(
     assistant: Assistant?,
+    /** 当前生效协议（思考配置按协议各存一份，2026-10-13）；null = 协议未知 ⇒ 按 OpenAI 口径兜底。 */
+    providerType: ProviderType? = null,
     onThinkingSelect: (Int) -> Unit,
     onThinkingMoreClick: () -> Unit,
     onBindingClick: () -> Unit,
@@ -61,7 +66,9 @@ internal fun ConfigSection(
     onCompressNow: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val thinking = assistant?.thinking ?: ThinkingConfig()
+    // 思考 = **当前协议那一份**（缺配置回退该协议默认；协议未知按 OpenAI 口径，与请求侧兜底同源）
+    val type = providerType ?: ProviderType.OpenAI
+    val thinking = assistant?.thinking?.forTypeOrDefault(type) ?: type.defaultThinking()
     var showThinkingDialog by rememberSaveable { mutableStateOf(false) }
     var showToolsDialog by rememberSaveable { mutableStateOf(false) }
     var showCompressDialog by rememberSaveable { mutableStateOf(false) }
@@ -218,7 +225,8 @@ private fun ConfigSectionPreview() {
                 assistant = Assistant(
                     id = "a1", name = "默认助手", avatar = "", systemPrompt = "",
                     modelId = "m1",
-                    thinking = ThinkingConfig(selectedIndex = 3),
+                    // 思考按协议各一份：这里给 OpenAI 那份（当前协议 = OpenAI），选中「高」档
+                    thinking = mapOf(ProviderType.OpenAI to ThinkingConfig(selectedIndex = 3)),
                     presetId = "p1",
                     referencedWorldBookIds = listOf("w1"),
                     localTools = listOf("moegirl"),
@@ -226,6 +234,7 @@ private fun ConfigSectionPreview() {
                     compressTriggerPercent = 75,
                     compressKeepPercent = 30,
                 ),
+                providerType = ProviderType.OpenAI,
                 onThinkingSelect = {},
                 onThinkingMoreClick = {},
                 onBindingClick = {},
@@ -234,6 +243,7 @@ private fun ConfigSectionPreview() {
             )
             ConfigSection(
                 assistant = null,
+                providerType = ProviderType.Google,
                 onThinkingSelect = {},
                 onThinkingMoreClick = {},
                 onBindingClick = {},

@@ -38,8 +38,10 @@ data class ChatStreamRequest(
     val temperature: Float? = null,
     val topP: Float? = null,
     /**
-     * 附加请求体片段（三种 wire 格式统一深度合并顶层键；JsonNull 键跳过 = 不发送；null = 不注入）。
-     * 现唯一来源：助手「思考」配置 [ThinkingConfig.buildExtraBody]。
+     * 附加请求体片段（三种 wire 格式统一深度合并顶层键；片段内 JsonNull 键 = **从请求体摘除该键**，
+     * 嵌套对象里的 null 同样递归摘除；null 片段 = 不注入）。
+     * 现唯一来源：当前模型所属协议的助手「思考」配置
+     * （`assistant.thinking.forType(provider.type).buildExtraBody()`，见 [ThinkingConfig]）。
      */
     val extraBody: JsonObject? = null,
 )

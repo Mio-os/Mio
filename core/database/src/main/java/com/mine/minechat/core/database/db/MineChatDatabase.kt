@@ -47,7 +47,9 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
  * MVU 变量表 `message_variable`（见 `design/功能/MVU变量/方案.md` §3.2）：一条消息一份变量快照；
  * 主键即外键 `message_id` ⇒ 与 `message` 严格 1:1、随消息/分支/会话 CASCADE 同行。
  *
- * 当前版本 **27**（版本唯一权威 = 下方 `version` 参数；预览期破坏性口径 ⇒ 老库首启清空重建）。
+ * 当前版本 **28**（版本唯一权威 = 下方 `version` 参数；预览期破坏性口径 ⇒ 老库首启清空重建）。
+ * v28（2026-10-13）：`assistant.thinking_config` 单列 → 三协议三列
+ * （`thinking_config_openai` / `_google` / `_claude`，见 [AssistantEntity]）。
  *
  * ★ **预览期破坏性口径**（详版 `design/claude/architecture.md` §5.1 末；根 `CLAUDE.md` §0 三原则第 1 条）：
  * schema 变更 ⇒ **bump 下方 `version` + 清库重建**，**不写迁移**（`DatabaseModule` 已挂
@@ -74,7 +76,7 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
         AssistantWorldBookEntity::class,
         AssistantRegexScriptEntity::class,
     ],
-    version = 27,
+    version = 28,
     // Room 的 exportSchema 缺省为 true ⇒ 必须显式关：无迁移链 = 无 MigrationTestHelper 消费方，
     // 开着只会每 bump 一次多落一个零消费方 JSON（原 schemas/ 24 件已于 2026-10-07 退役）。
     exportSchema = false,

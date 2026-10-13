@@ -17,6 +17,7 @@ import com.mine.minechat.core.model.ChatStreamRequest
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.model.ToolCall
+import com.mine.minechat.core.model.forType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
@@ -118,8 +119,9 @@ internal class ChatGenerationRunner(
                         temperature = assembled.sampling.temperature?.toFloat()
                             ?: assistant.temperature,
                         topP = assembled.sampling.topP?.toFloat() ?: assistant.topP,
-                        // 助手级「思考」配置：模板占位符替换后的 JSON 片段（关闭/非法模板 = null 不注入）
-                        extraBody = assistant.thinking.buildExtraBody(),
+                        // 助手级「思考」配置：**按当前模型所属协议**取那一份（缺配置回退该协议默认），
+                        // 模板占位符替换后的 JSON 片段（关闭/非法模板/Claude 空模板 = null 不注入）
+                        extraBody = assistant.thinking.forType(provider.type).buildExtraBody(),
                     ),
                 ).collect { event ->
                     when (event) {

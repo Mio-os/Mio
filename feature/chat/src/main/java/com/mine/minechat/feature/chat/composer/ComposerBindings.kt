@@ -1,0 +1,45 @@
+package com.mine.minechat.feature.chat.composer
+
+import com.mine.minechat.core.model.Assistant
+import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.ProviderType
+import dev.chrisbanes.haze.HazeState
+
+/**
+ * [ComposerBar] 及其附件弹窗配置区的「一次性捆绑包」（2026-09-26 ④ B批拆包；2026-10-13 自
+ * `ComposerBar.kt` 拆出守单 .kt 300 行硬门）：ChatScreen 层装配的 composer 专属回调/配置整体打包
+ * （ChatScaffoldContent 签名 30 参 → 13 参），构造与消费各一处、中间层零拆包转发。
+ * 会话状态（draft/attachments/generating/awaitingFirstToken）不入包——随 uiState 逐参下发，包只装「接线」。
+ */
+data class ComposerBindings(
+    val modelName: String = "",
+    val hazeState: HazeState? = null,
+    /** 毛玻璃效果（全局一闸，与消息侧玻璃同开关；原输入框独立开关已归一） */
+    val glassBlur: Boolean = false,
+    val messageAnimation: Boolean = false,
+    // 附件弹窗·配置区（AttachSheet 紧凑配置块，数据 = 当前助手；语义见 ConfigSection）
+    val configAssistant: Assistant? = null,
+    /**
+     * 当前生效协议（`currentModelId.ifBlank { assistant.modelId }` → 模型 → 提供商 → 类型，见
+     * `core:model` 的 `providerTypeOf`）。配置区「思考」按协议取那一份配置（思考按协议各存一份，
+     * 2026-10-13）；null = 协议未知（未选模型 / 模型或提供商已删）⇒ 页面按 OpenAI 口径兜底。
+     */
+    val providerType: ProviderType? = null,
+    val onSendClick: () -> Unit = {},
+    val onCancelGenerate: () -> Unit = {},
+    val onPillDoubleClick: () -> Unit = {},
+    val onPillLongClick: () -> Unit = {},
+    val onDraftChange: (String) -> Unit = {},
+    val onAddAttachments: (List<ChatMessagePart>) -> Unit = {},
+    val onRemoveAttachment: (Int) -> Unit = {},
+    val onModelClick: () -> Unit = {},
+    val onThinkingSelect: (Int) -> Unit = {},
+    /** 自动压缩·摘要目标与保留比例（助手级参数，弹窗两个必填输入框即时写库；见 ConfigSection）。 */
+    val onCompressParamsChange: (targetTokens: Int, keepPercent: Int) -> Unit = { _, _ -> },
+    /** 自动压缩·「立即压缩」（阶段 4）：压当前显示会话，Skip / 失败均有 Snackbar 回音（见 [ChatCompressor]）。 */
+    val onCompressNow: () -> Unit = {},
+    val onThinkingMoreClick: () -> Unit = {},
+    val onBindingClick: () -> Unit = {},
+    val onLocalToolsClick: () -> Unit = {},
+    val onMcpClick: () -> Unit = {},
+)
