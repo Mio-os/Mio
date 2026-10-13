@@ -198,8 +198,13 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
             }
             "content_block_delta" -> {
                 val delta = obj["delta"]?.jsonObjectOrNull ?: return
+                // ⚠ 先判类型再 getOrPut（2026-10-13 真机回放发现）：文本块的 text_delta 也会带 index，
+                // 若先 getOrPut 就会给每个正文块建一个 type=null 的空槽（虽被 claudeNativeBlockOf 过滤掉、
+                // 行为无害，但白建对象且污染索引表）。只在确实是思考类 delta 时才落槽。
+                val dt = delta["type"]?.jsonPrimitiveOrNull?.contentOrNull
+                if (dt != "thinking_delta" && dt != "signature_delta") return
                 val slot = acc.getOrPut(index) { NativeBlockAcc() }
-                when (delta["type"]?.jsonPrimitiveOrNull?.contentOrNull) {
+                when (dt) {
                     "thinking_delta" -> delta["thinking"]?.jsonPrimitiveOrNull?.contentOrNull?.let { slot.text.append(it) }
                     "signature_delta" -> delta["signature"]?.jsonPrimitiveOrNull?.contentOrNull?.let { slot.signature = it }
                 }

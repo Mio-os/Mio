@@ -3,6 +3,21 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-13 · **Claude 首次真机实测**（Merge 网关，真 key）：全链路往返验证通过 + 收侧空槽清理
+
+- **背景**：此前 Claude 全部结论**只来自官方文档**，从未打真实端点。本轮经 Merge 网关（`https://api-gateway.merge.dev/v1/anthropic`，293 个模型含全套 Claude）实测。
+- **网关可信度先验货**（关键方法论）：多数中转站会把请求转译成别的格式并**剥离签名**，那样它对「我们是否丢块」的判定**全是假阳性**——好用例恒 200，测不出任何问题却让人更自信。判据 = 响应里有没有**真签名**（签名是服务端生成的不透明串，网关造不出）。实测 `claude-haiku-5-5[1m]` / `sonnet-4-6` / `opus-4-8` 流式均返回**真签名**（416–876 字符），⇒ 真透传，其判定可作证据。
+- **决定性实证（官方那句「cannot be modified」第一次被真机触发）**：构造两个 thinking 块，无论**顺序 A,B 还是互换 B,A**，均 400：
+  `messages.1.content.1: \`thinking\` or \`redacted_thinking\` blocks in the latest assistant message cannot be modified. These blocks must remain as they were in the original response.`
+  ⇒ 证明**块序列与块内容都真被校验**，不是文档恐吓。
+- **全链路往返通过**：用**我方解析器**解析真机抓下的 SSE → 取出真签名/真块序/真 tool_use → 经 `ClaudeStreamFormat.buildRequest()` 生成回传体（`stream:true`）→ POST 回真端点 ⇒ **HTTP 200**（sonnet-4-6 与 opus-4-8 各一例）。**这是「打通协议隔离的消息中间表示」这一核心承诺第一次拿到真端点证据**，而非单测自证。
+- **收侧真机回放发现并修**：真实流里 thinking 与 text 分处不同 index，而 text 的 `content_block_delta` **同样带 index**——原实现先 `getOrPut` 再判类型，会为每个正文块建一个 `type=null` 的空槽（被 `claudeNativeBlockOf` 过滤掉、**行为无害**，但白建对象且污染索引表）。改为**先判 delta 类型再落槽**。补 2 例回归测试（`正文的 text_delta 不建专有块空槽` / `正文块 start 不入专有块表`）。
+- **我方解析器对真实流的还原能力（真机回放实测）**：thinking 文本与签名字节**逐字节完整**（sigLen 876/424/380，head/tail 与原文一致）；块序 `[NATIVE, TEXT]` 与 `[NATIVE, TEXT, TOOL]` 与生成时一致；tool_use 的 id/name 正确取下。
+- **网关限制（非我方缺陷，记录备查）**：① 会把 `effort:high` **静默降级**为 `low` 并在响应用 `warnings: reasoning_effort_adjusted` 告知——故网关**不能**用来验证档位是否真生效；② 报错文案被包成 `AnthropicException - {...}` 且 `request_id` 被打码；③ 部分模型名以 `openai/` 前缀回显，且带 `[1m]` 后缀的模型名两种写法都收。
+- **测试**：`ClaudeThinkingBlockTest` 14 → **16 例**。
+- **验证**：`:app:assembleDebug` ✓、全量 `test` ✓（**1150 例 0 失败**）、`lineGate` ✓。
+- **仍未做**：Claude 5.x 前缀绑定（`block_binding.prefix_mismatch_behavior` + beta 头）——闸门是「该不该开 `drop_block` 兜底」需实测，现已有可用端点，具备开工条件。
+
 ## 2026-10-13 · **Gemini 首次真机实测**（真 key）：修两个必 400 的真 bug + 确认兜底有效 + 拿到档位支持矩阵
 
 - **背景**：此前所有 Gemini/Claude 改动**只经单测**（读最终请求体字节），**从未打过真实端点**。本轮用真 key 打 `generativelanguage.googleapis.com`（`gemini-3.5-flash-lite` 500/日档为主，省 3.8/3.7 的 20/日），闭环验证。

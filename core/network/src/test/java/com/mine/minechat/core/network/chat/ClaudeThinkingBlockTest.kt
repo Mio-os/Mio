@@ -110,6 +110,37 @@ class ClaudeThinkingBlockTest {
         assertTrue(acc.isEmpty(), "tool_use 不得进专有块累积器")
     }
 
+    @Test
+    fun `正文的 text_delta 不建专有块空槽`() {
+        // 真机回放发现（2026-10-13）：真实流里 thinking 与 text 分处不同 index，
+        // 而 text 的 content_block_delta 同样带 index——若不先判 delta 类型就 getOrPut，
+        // 会为每个正文块建一个 type=null 的空槽（被下游过滤掉、行为无害，但纯属浪费）。
+        val acc = mutableMapOf<Int, NativeBlockAcc>()
+        ClaudeStreamFormat.accumulateNativeBlocks(
+            """{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"正文"}}""",
+            acc,
+        )
+        assertTrue(acc.isEmpty(), "text_delta 不得在专有块表里留下空槽")
+        // 而思考类 delta 仍必须正常落槽
+        ClaudeStreamFormat.accumulateNativeBlocks(
+            """{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"想"}}""",
+            acc,
+        )
+        assertEquals(1, acc.size, "thinking_delta 必须落槽")
+        assertEquals("想", acc[0]!!.text.toString())
+    }
+
+    @Test
+    fun `正文块 start 不入专有块表`() {
+        // 真实流中 text 块有 content_block_start；它同样不该进专有块表。
+        val acc = mutableMapOf<Int, NativeBlockAcc>()
+        ClaudeStreamFormat.accumulateNativeBlocks(
+            """{"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}""",
+            acc,
+        )
+        assertTrue(acc.isEmpty(), "text 块 start 不得进专有块累积器")
+    }
+
     // ---- 发侧 ----
 
     @Test
