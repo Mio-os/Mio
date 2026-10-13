@@ -3,6 +3,17 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-13 · Gemini 3 签名缺失兜底：补官方「跳过校验」魔法串（照 ST），并评估「Claude 只做配置注入 / 退回只支持两协议」
+
+- **动因**：查 ST 源码（`D:\Mine\SillyTavern` v1.18.0，commit `8172dcd0e`）看它怎么处理 Claude 注入，**结论是 ST 没解决 Claude 那块**（详见下），但发现 ST 对 Gemini 做了我们**没做**的兜底。
+- **ST 关键发现（Claude）**：ST 的 Claude 分支只注入**配置**（`src/endpoints/backends/chat-completions.js:323-357`，按代际正则表分 `enabled`+`budget_tokens` / `adaptive`+`output_config.effort`），**完全不回传思考块**——`convertClaudeMessages`（`src/prompt-converters.js:197-376`）逐行确认无任何 thinking 处理；全仓库搜 `signature_delta`/`thinking_delta`/`redacted_thinking` **零命中**；Claude SSE 是 `forwardFetchResponse` **原样转发**（`:390`）不解析。ST 只在**非流式**响应里读思考**文本**（`public/scripts/reasoning.js:125`），**签名直接丢**，且明写 `// Only Gemini models use thought signatures`（`:163`），`isReasoningSignatureSupported()`（`public/scripts/openai.js:6341`）只认 Vertex/MakerSuite/OpenRouter-Gemini。⇒ **Claude 这条没法参考 ST，官方文档才是唯一依据。**
+- **ST 关键发现（Gemini，本轮落地）**：ST 在签名缺失时顶**官方「跳过校验」魔法串** `skip_thought_signature_validator`（`src/prompt-converters.js:574`，开关 `gemini.thoughtSignatures` 默认 true），拿不到真签名也**不会 400**。我们此前是「没签名就不写键」——Gemini 3 下这**就是 400**。故照抄此兜底。
+- **本轮修法**：`GeminiStreamFormat` 发侧，**gemini-3 系**且首个 FC 无真签名时补 `skip_thought_signature_validator`。三处刻意收窄：① **只对 3 系**（2.5 系官方明示签名可选，无谓注入只是噪声）；② **只补首个 FC**（并行时签名只属首个，补后续等于越界伪造签名）；③ 有真签名**不覆盖**。
+- **ST 的同模型守卫（印证上一轮判断）**：`public/scripts/openai.js:614-633` 只在 `originApi === currentApi && originModel === currentModel` 时才回传签名，换协议置 null 并删掉 invocation 里的 signature/reasoning。与我们「签名只活在一次生成的内存回环内、天然不跨协议」的形态**语义一致**。
+- **用户提案评估（「实在不行只允许 Gemini 与 OpenAI 注入，走 ST，或只有 OpenAI 格式」）**：**不采纳**，理由是「不行」并未成立——Claude 的**配置注入**（分代际 `enabled`/`adaptive`）纯靠模板机制 + 用户自填就能解决，与 Gemini 同构，不需要回传思考块；真正无解的只有「Claude + 工具回环」这一子场景（要回传 thinking+signature 块，且 5.x 上签名**绑定 system prompt/tools/前缀消息**，宏/正则/世界书任一改动即失效）。**正确收窄口径 = 保留三协议配置注入，Claude 的思考块回传单独立项**，而非砍掉整个 Claude 协议或整体退回两协议。已按用户「先把 Gemini 补了」执行。
+- **测试**：`GeminiThoughtSignatureTest` 10 → **13 例**（新增：3 系缺签名补占位值且只补首个 / 有真签名不被覆盖 / 2.5 系不注入 / 非 gemini-3 模型名不注入）。
+- **验证**：`:app:assembleDebug` ✓、全量 `test` ✓（**1116 例 0 失败**）、`lineGate` ✓。
+
 ## 2026-10-13 · Gemini `thoughtSignature` 全链路补齐：修「Gemini 3 + 工具调用必 400」（漏传签名）
 
 - **症状（官方硬要求，此前完全未实现）**：Gemini 3 对**当前 turn 内**每个 `functionCall` 强制校验 part 级签名，漏传即 400：

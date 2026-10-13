@@ -59,9 +59,9 @@ class GeminiThoughtSignatureTest {
         )
     }
 
-    private fun bodyOf(messages: List<PromptMessage>): JsonObject {
+    private fun bodyOf(messages: List<PromptMessage>, modelId: String = "gemini-3-pro"): JsonObject {
         val raw = GeminiStreamFormat.buildRequest(
-            ChatStreamRequest(messages = messages, modelId = "gemini-3-pro", provider = provider),
+            ChatStreamRequest(messages = messages, modelId = modelId, provider = provider),
         ).body!!.let { b ->
             val buf = okio.Buffer()
             b.writeTo(buf)
@@ -176,10 +176,50 @@ class GeminiThoughtSignatureTest {
     }
 
     @Test
-    fun `无签名时请求体不出现 thoughtSignature 键`() {
-        // 非 Gemini-3 / 未开思考：绝不无中生有一个空签名字段（空串签名同样会 400）。
-        val calls = callsOf(accumulate(chunk("""{"functionCall":{"name":"f1","args":{}}}""")))
+    fun `Gemini 3 缺真签名时首个 FC 补占位值 后续并行 FC 不补`() {
+        // 官方 FAQ 的跳过校验魔法串：宁可损失推理连续性，不可让请求 400。
+        // 并行时签名只属首个 FC，故占位值也只补首个——不越界伪造后续 FC 的签名。
+        val calls = callsOf(
+            accumulate(
+                chunk(
+                    """{"functionCall":{"name":"f1","args":{}}},""" +
+                        """{"functionCall":{"name":"f2","args":{}}}""",
+                ),
+            ),
+        )
         val parts = partsOf(bodyOf(listOf(PromptMessage("assistant", emptyList(), toolCalls = calls))), 0)
+        assertEquals("skip_thought_signature_validator", parts[0].jsonObject["thoughtSignature"]!!.jsonPrimitive.content)
+        assertFalse(parts[1].jsonObject.containsKey("thoughtSignature"))
+    }
+
+    @Test
+    fun `Gemini 3 有真签名时不覆盖成占位值`() {
+        val calls = callsOf(
+            accumulate(chunk("""{"functionCall":{"name":"f1","args":{}},"thoughtSignature":"SIG_REAL"}""")),
+        )
+        val parts = partsOf(bodyOf(listOf(PromptMessage("assistant", emptyList(), toolCalls = calls))), 0)
+        assertEquals("SIG_REAL", parts[0].jsonObject["thoughtSignature"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `Gemini 2_5 缺签名时不注入占位值`() {
+        // 2.5 系签名可选（官方：optional to return that part），无谓注入只会平添噪声。
+        val calls = callsOf(accumulate(chunk("""{"functionCall":{"name":"f1","args":{}}}""")))
+        val parts = partsOf(
+            bodyOf(listOf(PromptMessage("assistant", emptyList(), toolCalls = calls)), modelId = "gemini-2.5-flash"),
+            0,
+        )
+        assertFalse(parts[0].jsonObject.containsKey("thoughtSignature"))
+    }
+
+    @Test
+    fun `非 Gemini 模型名缺签名时不注入占位值`() {
+        // 兼容网关可能填任意模型名；非 gemini-3 一律不注入（本格式只服务 Google 协议，但模型名不受控）。
+        val calls = callsOf(accumulate(chunk("""{"functionCall":{"name":"f1","args":{}}}""")))
+        val parts = partsOf(
+            bodyOf(listOf(PromptMessage("assistant", emptyList(), toolCalls = calls)), modelId = "gemini-pro"),
+            0,
+        )
         assertFalse(parts[0].jsonObject.containsKey("thoughtSignature"))
     }
 

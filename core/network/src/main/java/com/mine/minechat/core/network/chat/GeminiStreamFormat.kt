@@ -20,6 +20,16 @@ import okhttp3.RequestBody.Companion.toRequestBody
 private val FinishReasonPattern = Regex("\"finishReason\"\\s*:\\s*\"")
 
 /**
+ * 签名兜底占位值（官方 FAQ 给出的「跳过校验」魔法串，另一个等价值是 `context_engineering_is_the_way_to_go`）。
+ * 用途：Gemini 3 下某个**必须**带签名的 functionCall 却没收到真签名时顶上——**留空必 400，占位值只损失推理连续性、不阻断请求**。
+ * 参照 SillyTavern `src/prompt-converters.js:574`（`skipSignatureMagic`，其默认开关 `gemini.thoughtSignatures=true`）。
+ */
+private const val SkipSignatureValidator = "skip_thought_signature_validator"
+
+/** 是否 Gemini 3 系（签名**强制**校验只对 3 系生效；2.5 系签名可选，故不注入占位值）。 */
+private val Gemini3Pattern = Regex("gemini-3", RegexOption.IGNORE_CASE)
+
+/**
  * Gemini 原生格式：POST {base}{path}/{model}:streamGenerateContent?alt=sse（path 默认 /models；流自然结束）。
  * system → systemInstruction；assistant 映射为 model；tools → functionDeclarations；采样进 generationConfig（对齐 MR Gemini streamText）。
  */
@@ -60,15 +70,23 @@ internal object GeminiStreamFormat : ChatStreamFormat {
                 when {
                     message.toolCalls.isNotEmpty() -> add(buildJsonObject {
                         put("role", "model")
+                        // Gemini 3 强制校验：**每个 step 的首个** functionCall part 必须带签名，漏了即 400
+                        // （并行时签名只属首个 FC，故占位值也只补首个——不越界伪造后续 FC 的签名）。
+                        // 真签名缺失时顶占位值：宁可损失推理连续性，不可让请求直接失败。
+                        val needsFallback = Gemini3Pattern.containsMatchIn(request.modelId) &&
+                            message.toolCalls.first().thoughtSignature == null
                         put("parts", buildJsonArray {
-                            message.toolCalls.forEach { tc ->
+                            message.toolCalls.forEachIndexed { index, tc ->
                                 add(buildJsonObject {
                                     put("functionCall", buildJsonObject {
                                         put("name", tc.name)
                                         put("args", tc.arguments)
                                     })
                                     // Gemini 3 强制：签名须原样回到**它当初所在的那个 part**（并行时只有第一个带）
-                                    tc.thoughtSignature?.let { put("thoughtSignature", it) }
+                                    when {
+                                        tc.thoughtSignature != null -> put("thoughtSignature", tc.thoughtSignature)
+                                        needsFallback && index == 0 -> put("thoughtSignature", SkipSignatureValidator)
+                                    }
                                 })
                             }
                         })
