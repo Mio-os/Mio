@@ -62,6 +62,9 @@ internal object OpenAiStreamFormat : ChatStreamFormat {
                             put("content", message.texts.joinToString("\n"))
                         }
                         message.toolCalls.isNotEmpty() -> {
+                            // 同轮正文随工具调用一起回传（原先只发 tool_calls、正文被静默丢弃 = 丢信息；
+                            // OpenAI 允许 content 与 tool_calls 并存）
+                            if (message.texts.isNotEmpty()) put("content", message.texts.joinToString("\n"))
                             put("tool_calls", buildJsonArray {
                                 message.toolCalls.forEach { tc ->
                                     add(buildJsonObject {

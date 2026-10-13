@@ -6,6 +6,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -141,10 +142,40 @@ class ThinkingConfigTest {
     }
 
     @Test
-    fun `Claude 默认不注入`() {
+    fun `Claude 默认注入 adaptive 思考与摘要显示`() {
+        // 用户口径「跟 Gemini 一样，支持最新的，老的让他自己填」：默认走 adaptive（4.6+ 形态），
+        // 旧形态 type:enabled + budget_tokens 在 4.7+ 直接 400，故绝不写进默认模板。
         val cfg = ProviderType.Claude.defaultThinking()
-        assertTrue(cfg.template.isEmpty())
-        assertNull(cfg.buildExtraBody())
+        assertTrue(cfg.template.contains("\"adaptive\""))
+        assertTrue(cfg.template.contains("\"display\": \"summarized\""))
+        assertFalse(cfg.template.contains("budget_tokens"))
+        assertFalse(cfg.template.contains("\"enabled\""))
+    }
+
+    @Test
+    fun `Claude 默认档位渲染 JsonNull 供合并层摘键`() {
+        // 「默认」档值为空 ⇒ 渲染字面 null ⇒ 本层保留 JsonNull 键，由 network 的 deepMerge 递归摘除
+        // ⇒ 最终请求体不含 effort = 用模型自身默认强度（多数模型 high）。摘键行为见 MergeJsonTest。
+        val cfg = ProviderType.Claude.defaultThinking()
+        val body = cfg.buildExtraBody()!!.jsonObject
+        assertEquals(JsonPrimitive("adaptive"), body["thinking"]?.jsonObject?.get("type")?.jsonPrimitive)
+        assertEquals(JsonNull, body["output_config"]?.jsonObject?.get("effort"))
+    }
+
+    @Test
+    fun `Claude 选中档位写入 effort 小写枚举`() {
+        val cfg = ProviderType.Claude.defaultThinking().copy(selectedIndex = 4)
+        val effort = cfg.buildExtraBody()!!.jsonObject["output_config"]?.jsonObject?.get("effort")
+        assertEquals(JsonPrimitive("xhigh"), effort?.jsonPrimitive)
+    }
+
+    @Test
+    fun `Claude 档位表覆盖官方 effort 枚举`() {
+        // 官方枚举 low/medium/high/xhigh/max + 一档「默认」(null)，共六档。
+        assertEquals(
+            listOf("", "low", "medium", "high", "xhigh", "max"),
+            CLAUDE_THINKING_LEVELS.map { it.value },
+        )
     }
 
     // ---- 读取回退（唯一入口 forType） ----

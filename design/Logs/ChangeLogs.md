@@ -3,6 +3,18 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-13 · 扁平表升为「三协议并集」+ Claude 思考全链路（配置注入 + 思考块往返）
+
+- **用户口径**：「这个表必须三个厂商完全通用。也就是类似于最大公约数。每个厂商拉取自己要求的有效字段，然后再组装。」——**口径按并集执行**（不是公约数）：公约数 = 三家都有的才留，正好会把 Claude 的签名切掉、等于没修；并集 = 表里放三家并集，各家自取所需。
+- **`PromptMessage` 加 `nativeBlocks: List<NativeBlock>`**（`core:model/ChatStream.kt`）：通用列（role/texts/images/toolCalls/toolCallId）承载三家共有语义，**专有列**承载某家专有且必须原样回传的块。两家分开的理由：专有块塞进通用列会污染语义（Claude 的 thinking 既不是「文本」也不是「工具调用」）。`NativeBlock(protocol, payload)` 的 payload 是**未经解析的原始 JSON**，只搬运不理解（签名是加密串，任何再序列化/字段重排都可能破坏它——对齐官方 SDK `content: response.content` 原样 echo 思路）；`protocol` 标明产出方，**各 wire 格式只发自己那份**，故专有块绝不串味（串味即未知字段 400）。
+- **新增 `ChatStreamEvent.NativeBlockReceived`**：专有块完整到达，供编排侧原样回传，**不参与渲染**（思考文本另由 ThinkingDelta 驱动 UI）。`ChatStreamFormat.accumulateNativeBlocks` 默认空实现——OpenAI/Gemini 无「必须原样回传的整块」语义（Gemini 签名挂 functionCall 上，已随 `ToolCall.thoughtSignature` 走）。
+- **Claude 思考块往返（核心修复）**：官方硬要求「工具回环内 assistant 的 thinking/redacted_thinking 块必须**原样**回传，重建或丢弃即 400」。我方此前把 Claude 归一到 OpenAI 形状，专有块**无处安放被静默丢弃**。收侧 `ClaudeStreamFormat.accumulateNativeBlocks` 三段式拼块（start 起块 → `thinking_delta` 拼文本 → `signature_delta` 给签名；redacted_thinking 密文在 start 的 `data` 一次给全）；发侧按**生成时顺序 thinking → text → tool_use** 写回（`toolCalls` 分支与 `textMessage` 分支都带），有块时强制走 content 数组形态（字符串 content 装不下块）；流尾由主干封 `NativeBlock` 发出（**无签名者丢弃**，回传无意义且会 400；**先于 Done** 发出）。
+- **Claude 思考配置注入**（`ThinkingConfig.CLAUDE_THINKING_TEMPLATE` 由空模板改为 adaptive）：字面 `thinking:{type:"adaptive",display:"summarized"}` + `output_config.effort:$think`；档位表 1 → **6 档**（默认("")/低/中/高/极高 xhigh/最大 max，= 官方 effort 枚举 + 一档 null）。`display:"summarized"` 必要：多数模型 display 默认 `omitted`，不显式要摘要则思考块**返回但 thinking 字段为空**。**绝不写旧形态** `type:enabled`+`budget_tokens`——4.7+ 收到即 400；4.5 及更早只认旧形态，按「支持最新的、老的让用户自己填」口径由用户改模板。`output_config.effort` 是顶层参数、**无需 beta 头**（官方 Effort 页明示）。
+- **顺带修掉三协议共有的「正文丢失」**：`ChatGenerationRunner` 回填下一轮 assistant 消息时原本 `texts = emptyList()`，而三个 wire 格式的 toolCalls 分支也都只发 tool_calls/tool_use/functionCall、**把同轮正文静默丢弃**。官方要求 assistant 消息原样回传，漏正文同属「重建消息」。现已三处都回填（runner 逐轮累积 `roundTexts`；OpenAI 写 `content`、Gemini 排 text part 在 FC 之前、Claude 夹在 thinking 与 tool_use 之间）。
+- **测试**：新增 `ClaudeThinkingBlockTest` **10 例**；`ThinkingConfigTest` +4（Claude adaptive 模板/默认档渲染 JsonNull/选中档小写枚举/六档表）、改写 1（原「Claude 默认不注入」已随空模板作废）；`ThinkingWireBodyTest` 改写 1 + 新增 1（Claude 默认注入 adaptive 且整个 output_config 被摘除 / 选中档发小写 effort）。
+- **验证**：`:app:assembleDebug` ✓、全量 `test` ✓（**1130 例 0 失败**）、`lineGate` ✓。
+- **未做（诚实留白）**：① **Claude 5.x 的前缀绑定**（签名绑定 system prompt/tools/前缀消息，宏/正则/世界书任一改动即失效，官方给了 `thinking.block_binding.prefix_mismatch_behavior` + beta 头 `thinking-binding-controls-2026-08-01` 兜底）——未补课未实现；② 全部改动**仍是单测层验证**（读最终 HTTP 请求体字节），**未打真实 Gemini/Claude 端点**，闭环需可用 API key。
+
 ## 2026-10-13 · Gemini 3 签名缺失兜底：补官方「跳过校验」魔法串（照 ST），并评估「Claude 只做配置注入 / 退回只支持两协议」
 
 - **动因**：查 ST 源码（`D:\Mine\SillyTavern` v1.18.0，commit `8172dcd0e`）看它怎么处理 Claude 注入，**结论是 ST 没解决 Claude 那块**（详见下），但发现 ST 对 Gemini 做了我们**没做**的兜底。

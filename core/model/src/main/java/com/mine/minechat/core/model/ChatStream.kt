@@ -6,6 +6,13 @@ import kotlinx.serialization.json.JsonObject
  * 已组装好的提示消息（由 prompt 管线拼装，data 侧直接映射为 HTTP 报文）。
  * [role] 用 OpenAI 兼容约定：`system` / `user` / `assistant` / `tool`（工具结果回填）。
  * [toolCalls] 仅在 assistant 消息上非空（上轮模型发起的工具调用，回传下一轮）；[toolCallId] 仅在 `role == "tool"` 的结果消息上非空（对齐调用 id）。
+ *
+ * **三协议通用扁平表（2026-10-13 用户拍板「表必须三厂商完全通用，取并集，各厂商拉自己要求的有效字段再组装」）**：
+ * 通用列（[role]/[texts]/[images]/[toolCalls]/[toolCallId]）承载三家**共有**的语义，任何一家都用得上；
+ * [nativeBlocks] 承载**某一家专有、且必须原样回传**的块（如 Claude 的 thinking+signature）。
+ * 两家分开的理由：专有块塞进通用列会污染语义（Claude 的 thinking 不是「文本」，也不是「工具调用」）；
+ * 而并集口径要求**不丢信息**——公约数口径会把 Claude 的签名直接切掉，等于没修。
+ * 各 wire 格式**只取自己 [NativeBlock.protocol] 那一份**，故 Claude 的块绝不会串进 Gemini 请求体。
  */
 data class PromptMessage(
     val role: String,
@@ -14,6 +21,24 @@ data class PromptMessage(
     val images: List<PromptImage> = emptyList(),
     val toolCalls: List<ToolCall> = emptyList(),
     val toolCallId: String? = null,
+    /** 协议专有块（原样透传）；见类 KDoc。默认空 = 该消息无专有块。 */
+    val nativeBlocks: List<NativeBlock> = emptyList(),
+)
+
+/**
+ * 协议原生内容块 = 扁平表里的「**原样透传格子**」（2026-10-13）。
+ *
+ * [payload] 是**未经解析的原始 JSON**，落表与出表都不改写：签名是加密串，任何再序列化/字段重排都可能破坏它，
+ * 故本类型只做搬运、不做理解（对齐官方 SDK 的 `content: response.content` 原样 echo 思路）。
+ *
+ * [protocol] = 该块由哪家产出；各 wire 格式**只发自己那一份**（Claude 格式只发 `protocol == Claude`），
+ * 从而专有块永不串味到别家请求体（否则即 proto-JSON 未知字段 400）。
+ *
+ * 生命周期：只在**一次生成的内存工具回环**内。官方只校验当前 turn，历史 turn 允许省略 ⇒ **不落库**。
+ */
+data class NativeBlock(
+    val protocol: ProviderType,
+    val payload: JsonObject,
 )
 
 /** 一条提示消息携带的图片：仅存 `file://` 地址，base64 压缩编码由 network 层完成。 */
@@ -67,6 +92,13 @@ sealed interface ChatStreamEvent {
 
     /** 流结束：携带本次补全的 token 用量（各 provider 归一，服务端不回则为 null）。 */
     data class Done(val usage: TokenUsage? = null) : ChatStreamEvent
+
+    /**
+     * 协议专有块**完整到达**（流尾收齐后发出，供编排侧原样回传；见 [NativeBlock]）。
+     * Claude：`content_block_start`(thinking) + `thinking_delta`(文本) + `signature_delta`(签名) 三段拼成一个块。
+     * 与 [ThinkingDelta] 的分工：那个只驱动 UI 显示，**不含签名**；本事件是回传用的不透明载荷，**不参与渲染**。
+     */
+    data class NativeBlockReceived(val block: NativeBlock) : ChatStreamEvent
 
     data class Failed(val message: String) : ChatStreamEvent
 }

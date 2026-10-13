@@ -36,11 +36,20 @@ const val GOOGLE_THINKING_TEMPLATE =
     "{\n  \"generationConfig\": {\n    \"thinkingConfig\": {\n      \"thinkingLevel\": \$think,\n      \"includeThoughts\": true\n    }\n  }\n}"
 
 /**
- * Claude 默认模板：**空 = 不注入**（Claude 思考形态按模型代际分裂——旧 `thinking.type:enabled` + `budget_tokens`
- * 在 4.7+ 直接 400，新形态是 adaptive thinking；本期不做，留空即零注入）。
- * 模板为空时 [ThinkingConfig.buildExtraBody] 解析失败返回 null，请求照发。
+ * Claude 默认模板：**自适应思考（adaptive）**，对齐用户口径「跟 Gemini 一样，支持最新的，老的让他自己填」。
+ *
+ * - `thinking.type: "adaptive"` 是**字面量**（不随档位变）：思考恒开，档位只控强度。
+ *   4.6 起支持；4.5 及更早**只认**旧形态 `type:"enabled"` + `budget_tokens`，收到 adaptive 会报
+ *   `adaptive thinking is not supported on this model` ⇒ 老模型由用户自行改写模板（与 Gemini 同口径）。
+ *   ⚠ 旧形态在 **4.7+ 直接 400**（`thinking.type.enabled is not supported`），故默认不写旧形态。
+ * - `display: "summarized"` 字面量：多数模型 `display` 默认 `omitted`，思考块会**返回但 thinking 字段为空**
+ *   ⇒ 不显式要摘要，用户看到的是空思考块。
+ * - `output_config.effort` 由档位值填充；「默认」档值为空 ⇒ 渲染 `null` ⇒ 递归摘键 ⇒ 用模型默认强度
+ *   （多数模型默认 high，Opus 5.5 / Haiku 5.5 默认 medium）。
+ * - `output_config.effort` 是**顶层参数、无需 beta 头**（官方 Effort 页明示）。
  */
-const val CLAUDE_THINKING_TEMPLATE = ""
+const val CLAUDE_THINKING_TEMPLATE =
+    "{\n  \"thinking\": {\n    \"type\": \"adaptive\",\n    \"display\": \"summarized\"\n  },\n  \"output_config\": {\n    \"effort\": \$think\n  }\n}"
 
 /** OpenAI 兼容默认档位表：关闭（null）/ 低 / 中 / 高。 */
 val OPENAI_THINKING_LEVELS: List<ThinkingLevel> = listOf(
@@ -63,8 +72,22 @@ val GOOGLE_THINKING_LEVELS: List<ThinkingLevel> = listOf(
     ThinkingLevel("高", "high"),
 )
 
-/** Claude 默认档位表：单档「默认」（模板为空 = 不注入，档位只作 UI 占位）。 */
-val CLAUDE_THINKING_LEVELS: List<ThinkingLevel> = listOf(ThinkingLevel("默认", ""))
+/**
+ * Claude 默认档位表：默认（null）/ 低 / 中 / 高 / 极高 / 最大 —— 共六档。
+ *
+ * 取值 = 官方 `output_config.effort` 枚举（**小写**）：`low` / `medium` / `high` / `xhigh` / `max`。
+ * 「默认」档值为空 ⇒ 渲染 `null` ⇒ 递归摘键 ⇒ 用模型自身默认（多数模型 `high`，Opus 5.5 / Haiku 5.5 为 `medium`）。
+ * ⚠ 各模型支持集不同（`xhigh` 仅 Fable/Mythos/Opus 4.7+ / Sonnet 5+ / Haiku 5.5；`max` 面更广但仍非全系）——
+ * 按用户口径「错了让用户自己改」，不做模型级校验。
+ */
+val CLAUDE_THINKING_LEVELS: List<ThinkingLevel> = listOf(
+    ThinkingLevel("默认", ""),
+    ThinkingLevel("低", "low"),
+    ThinkingLevel("中", "medium"),
+    ThinkingLevel("高", "high"),
+    ThinkingLevel("极高", "xhigh"),
+    ThinkingLevel("最大", "max"),
+)
 
 /**
  * 「思考」档位：[label] 档位名（滑条刻度 / 值胶囊展示用）；[value] 注入值——

@@ -3,6 +3,7 @@ package com.mine.minechat.core.network.chat
 import com.mine.minechat.core.model.ChatStreamEvent
 import com.mine.minechat.core.model.ChatStreamRequest
 import com.mine.minechat.core.model.PromptMessage
+import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.network.util.deepMerge
 import com.mine.minechat.core.network.util.jsonObjectOrNull
@@ -69,6 +70,13 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
                 m.toolCalls.isNotEmpty() -> add(buildJsonObject {
                     put("role", "assistant")
                     put("content", buildJsonArray {
+                        // 官方要求 assistant 消息**原样**回传，顺序 thinking → text → tool_use：
+                        // 专有块（thinking/redacted_thinking）先于 tool_use，正文夹在中间；
+                        // 删改任一块即「重建消息」，与丢思考块同属被禁的改写（400）。
+                        m.nativeBlocks.filter { it.protocol == ProviderType.Claude }.forEach { add(it.payload) }
+                        m.texts.forEach { text ->
+                            add(buildJsonObject { put("type", "text"); put("text", text) })
+                        }
                         m.toolCalls.forEach { tc ->
                             add(buildJsonObject {
                                 put("type", "tool_use")
@@ -107,10 +115,13 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
     private fun textMessage(m: PromptMessage): JsonObject = buildJsonObject {
         put("role", m.role)
         val images = encodeImages(m)
-        if (images.isEmpty() && m.texts.size == 1) {
+        val natives = m.nativeBlocks.filter { it.protocol == ProviderType.Claude }
+        // 有专有块时必须走数组形态（字符串 content 装不下块），且块**先于**文本——官方要求顺序与生成时一致。
+        if (images.isEmpty() && natives.isEmpty() && m.texts.size == 1) {
             put("content", m.texts[0])
         } else {
             put("content", buildJsonArray {
+                natives.forEach { add(it.payload) }
                 m.texts.forEach { text ->
                     add(buildJsonObject { put("type", "text"); put("text", text) })
                 }
@@ -146,6 +157,40 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
                 if (delta["type"]?.jsonPrimitiveOrNull?.contentOrNull != "input_json_delta") return
                 val slot = acc.getOrPut(index) { ToolCallAcc() }
                 delta["partial_json"]?.jsonPrimitiveOrNull?.contentOrNull?.let { slot.arguments.append(it) }
+            }
+        }
+    }
+
+    /**
+     * Claude **thinking 块**三段式累积（2026-10-13）：`content_block_start`(type=thinking) 起块 →
+     * `thinking_delta` 拼思考文本 → `signature_delta` 给加密签名 → 流尾由主干封成 [NativeBlock] 回传。
+     *
+     * 为什么要存签名：工具回环内 assistant 的 thinking 块必须**原样**回传，重建或丢弃即 400
+     * （官方 `thinking` or `redacted_thinking` blocks in the latest assistant message cannot be modified）。
+     * `redacted_thinking`（加密思考，内容不可见）同样收下——它也是必须回传的块类型，漏了同样 400。
+     */
+    override fun accumulateNativeBlocks(payload: String, acc: MutableMap<Int, NativeBlockAcc>) {
+        val obj = runCatching { streamJson.parseToJsonElement(payload) }.getOrNull()?.jsonObjectOrNull ?: return
+        val index = obj["index"]?.jsonPrimitiveOrNull?.intOrNull ?: return
+        when (obj["type"]?.jsonPrimitiveOrNull?.contentOrNull) {
+            "content_block_start" -> {
+                val block = obj["content_block"]?.jsonObjectOrNull ?: return
+                val type = block["type"]?.jsonPrimitiveOrNull?.contentOrNull ?: return
+                if (type != "thinking" && type != "redacted_thinking") return
+                val slot = acc.getOrPut(index) { NativeBlockAcc() }
+                slot.type = type
+                // redacted_thinking 的密文在 start 事件里一次性给全（thinking 走 thinking_delta 流式拼）
+                block["data"]?.jsonPrimitiveOrNull?.contentOrNull?.let { slot.signature = it }
+                block["thinking"]?.jsonPrimitiveOrNull?.contentOrNull?.let { slot.text.append(it) }
+                block["signature"]?.jsonPrimitiveOrNull?.contentOrNull?.let { slot.signature = it }
+            }
+            "content_block_delta" -> {
+                val delta = obj["delta"]?.jsonObjectOrNull ?: return
+                val slot = acc.getOrPut(index) { NativeBlockAcc() }
+                when (delta["type"]?.jsonPrimitiveOrNull?.contentOrNull) {
+                    "thinking_delta" -> delta["thinking"]?.jsonPrimitiveOrNull?.contentOrNull?.let { slot.text.append(it) }
+                    "signature_delta" -> delta["signature"]?.jsonPrimitiveOrNull?.contentOrNull?.let { slot.signature = it }
+                }
             }
         }
     }

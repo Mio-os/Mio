@@ -3,6 +3,7 @@ package com.mine.minechat.core.network.chat
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
 import com.mine.minechat.core.model.ChatStreamEvent
 import com.mine.minechat.core.model.ChatStreamRequest
+import com.mine.minechat.core.model.NativeBlock
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.model.ToolCall
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -98,6 +100,8 @@ class ChatStreamRepositoryImpl(
                     var sawEndSentinel = false
                     var usage: TokenUsage? = null
                     val toolCallsAcc = mutableMapOf<Int, ToolCallAcc>()
+                    // 协议专有块（Claude thinking/redacted_thinking）——回传用，不参与渲染（见 NativeBlock）
+                    val nativeBlocksAcc = mutableMapOf<Int, NativeBlockAcc>()
                     while (true) {
                         // 每行先显式检查取消（心跳/注释行刷屏时不依赖 emit 挂起点也能即时退出，抛 CancellationException）
                         job.ensureActive()
@@ -119,6 +123,8 @@ class ChatStreamRepositoryImpl(
                         // OpenAI 兼容的 tool_calls 按 index 分片到达，逐 chunk 归并（流尾一起发出）；
                         // 工具名一到就先发 ToolCallStart，让 UI 立即渲染「工具进行中」行（名字未到的分片不发）
                         format.accumulateToolCalls(payload, toolCallsAcc)
+                        // 协议专有块（Claude thinking 块的三段式）同步累积，流尾封块回传
+                        format.accumulateNativeBlocks(payload, nativeBlocksAcc)
                         // 单事件解析失败不打断整条流（对齐 MR 每事件 try/catch 兜底）
                         val events = runCatching { format.parseDelta(payload) }.getOrDefault(emptyList())
                         // 已知名字的工具调用先发 ToolCallStart（每个调用只发一次）：UI 立即渲染执行中行，不等流尾收齐
@@ -148,6 +154,23 @@ class ChatStreamRepositoryImpl(
                         ToolCall(acc.id ?: "call_$index", name, arguments, acc.thoughtSignature)
                     }
                     if (pendingCalls.isNotEmpty()) emit(ChatStreamEvent.ToolCalls(pendingCalls))
+                    // 协议专有块封块回传（Claude thinking/redacted_thinking）：**先于 Done** 发出，
+                    // 让编排层在构造下一轮 assistant 消息时手里已有块；无签名的块丢弃（回传无意义且会 400）。
+                    nativeBlocksAcc.values.forEach { acc ->
+                        val type = acc.type ?: return@forEach
+                        val signature = acc.signature
+                        if (signature.isNullOrEmpty()) return@forEach
+                        val payload = buildJsonObject {
+                            put("type", JsonPrimitive(type))
+                            if (type == "redacted_thinking") {
+                                put("data", JsonPrimitive(signature))
+                            } else {
+                                put("thinking", JsonPrimitive(acc.text.toString()))
+                                put("signature", JsonPrimitive(signature))
+                            }
+                        }
+                        emit(ChatStreamEvent.NativeBlockReceived(NativeBlock(ProviderType.Claude, payload)))
+                    }
                     when {
                         // parser 已发过 Done（Claude message_stop）/ Failed（拦截等）：正常收尾，不再补
                         endedByParser -> Unit

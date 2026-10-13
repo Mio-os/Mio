@@ -14,6 +14,7 @@ import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatStreamEvent
 import com.mine.minechat.core.model.ChatStreamRequest
+import com.mine.minechat.core.model.NativeBlock
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.model.ToolCall
@@ -105,6 +106,12 @@ internal class ChatGenerationRunner(
             while (true) {
                 round++
                 val toolCalls = mutableListOf<ToolCall>()
+                // 本轮收到的协议专有块（Claude thinking+signature）：随 assistant 消息原样回传下一轮。
+                // 官方：工具回环内 assistant 的 thinking 块不得删改，否则 400；纯对话允许省略，故只在此回环内有意义。
+                val nativeBlocks = mutableListOf<NativeBlock>()
+                // 本轮的正文文本：官方要求 assistant 消息**原样**回传（块序 thinking → text → tool_use），
+                // 漏掉正文即「重建消息」，与丢思考块同属被禁的改写（Claude 侧尤其严格）。
+                val roundTexts = mutableListOf<String>()
                 var usage: TokenUsage? = null
                 chatStreamRepo.stream(
                     ChatStreamRequest(
@@ -132,6 +139,7 @@ internal class ChatGenerationRunner(
                         }
                         is ChatStreamEvent.TextDelta -> {
                             markStreamStarted()
+                            roundTexts.add(event.text)
                             appendPart(parts, ChatMessagePart.Text(event.text))
                             onDelta(parts.toList())
                         }
@@ -144,6 +152,8 @@ internal class ChatGenerationRunner(
                             onDelta(parts.toList())
                         }
                         is ChatStreamEvent.ToolCalls -> toolCalls.addAll(event.calls)
+                        // 专有块只收不发 UI：它驱动的是下一轮请求的保真，不是渲染（思考文本已由 ThinkingDelta 显示）
+                        is ChatStreamEvent.NativeBlockReceived -> nativeBlocks.add(event.block)
                         is ChatStreamEvent.Done -> usage = event.usage
                         is ChatStreamEvent.Failed -> error("生成失败：${event.message}")
                     }
@@ -161,7 +171,15 @@ internal class ChatGenerationRunner(
                 // 执行每步工具：回填 assistant(tool_calls) + tool(结果) 消息供下一轮，同时落一个 Tool part 供展示。
                 // ToolCallStart 已先行渲染了 running 占位行；这里按名字找最后一个 running 位回填结果（同轮同名多调用逐个消费），
                 // 没占位（如 Gemini 整块到达未流名字）的就地新增已完成行。
-                messages.add(PromptMessage("assistant", emptyList(), toolCalls = toolCalls))
+                messages.add(
+                    PromptMessage(
+                        "assistant",
+                        // 逐字增量拼回整段正文（不回传 = 丢 assistant 的 text 块，Claude 视为「重建消息」）
+                        texts = roundTexts.joinToString("").takeIf { it.isNotBlank() }?.let { listOf(it) } ?: emptyList(),
+                        toolCalls = toolCalls,
+                        nativeBlocks = nativeBlocks,
+                    ),
+                )
                 for (call in toolCalls) {
                     val result = toolDispatcher.dispatch(call.name, call.arguments)
                     Log.d("MineChat", "[工具执行] round=$round name=${call.name} args=${call.arguments} result.len=${result.text.length} isError=${result.isError}")

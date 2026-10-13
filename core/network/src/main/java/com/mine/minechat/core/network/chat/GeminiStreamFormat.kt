@@ -76,6 +76,8 @@ internal object GeminiStreamFormat : ChatStreamFormat {
                         val needsFallback = Gemini3Pattern.containsMatchIn(request.modelId) &&
                             message.toolCalls.first().thoughtSignature == null
                         put("parts", buildJsonArray {
+                            // 模型同轮说过的正文按原序回填在 FC 之前（原先被静默丢弃 = 丢信息）
+                            message.texts.forEach { add(buildJsonObject { put("text", it) }) }
                             message.toolCalls.forEachIndexed { index, tc ->
                                 add(buildJsonObject {
                                     put("functionCall", buildJsonObject {

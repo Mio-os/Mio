@@ -26,6 +26,13 @@ internal interface ChatStreamFormat {
     /** 按协议累积流式工具调用片段（流尾由 stream() 收齐发出）。 */
     fun accumulateToolCalls(payload: String, acc: MutableMap<Int, ToolCallAcc>)
 
+    /**
+     * 按协议累积**专有块**片段（流尾由 stream() 收齐发出；见 [NativeBlock]）。
+     * 默认空实现——OpenAI/Gemini 无「必须原样回传的整块」语义（Gemini 的签名挂在 functionCall 上，
+     * 已随 [ToolCall.thoughtSignature] 走）。Claude 的 thinking 块（文本 + 签名分三段到达）在此拼装。
+     */
+    fun accumulateNativeBlocks(payload: String, acc: MutableMap<Int, NativeBlockAcc>) = Unit
+
     /** 单条 SSE data 片段 → 归一增量事件（未知/无关片段返回空列表）。 */
     fun parseDelta(payload: String): List<ChatStreamEvent>
 
@@ -50,6 +57,16 @@ internal class ToolCallAcc {
     val startEmitted = AtomicBoolean(false)
     /** Gemini part 级签名（`thoughtSignature`，与 functionCall 同级）；其余协议恒 null。见 [ToolCall.thoughtSignature]。 */
     var thoughtSignature: String? = null
+}
+
+/**
+ * 流式**专有块**累积器（Claude thinking 块：`content_block_start` 起块、`thinking_delta` 拼文本、
+ * `signature_delta` 给签名、`content_block_stop` 封块）。见 [NativeBlock]。
+ */
+internal class NativeBlockAcc {
+    var type: String? = null
+    val text = StringBuilder()
+    var signature: String? = null
 }
 
 /** 把消息携带的图片全部编码为 base64（失败/文件缺失的跳过）。 */

@@ -112,11 +112,22 @@ class ThinkingWireBodyTest {
     }
 
     @Test
-    fun `Claude 默认零注入`() {
+    fun `Claude 默认注入 adaptive 且整个 output_config 被摘除`() {
+        // 默认档 effort = null ⇒ 递归清理后 output_config 变空对象 ⇒ **连父键一并摘除**
+        // （见 MergeJson.deepMerge：空对象无意义，不发）⇒ 用模型自身默认强度。
         val body = bodyOf(ProviderType.Claude, ProviderType.Claude.defaultThinking().buildExtraBody())
-        assertFalse(body.containsKey("reasoning_effort"))
-        assertFalse(body.containsKey("generationConfig"))
-        assertFalse(body.containsKey("thinking"))
+        assertFalse(body.containsKey("reasoning_effort"), "绝不把 OpenAI 的键喂给 Claude")
+        assertFalse(body.containsKey("generationConfig"), "绝不把 Gemini 的键喂给 Claude")
+        val thinking = body["thinking"]!!.jsonObject
+        assertEquals("adaptive", thinking["type"]!!.jsonPrimitive.content)
+        assertEquals("summarized", thinking["display"]!!.jsonPrimitive.content)
+        assertFalse(body.containsKey("output_config"), "默认档不得发送空 output_config")
+    }
+
+    @Test
+    fun `Claude 选中档位发送小写 effort`() {
+        val body = bodyOf(ProviderType.Claude, ProviderType.Claude.defaultThinking().copy(selectedIndex = 2).buildExtraBody())
+        assertEquals("medium", body["output_config"]!!.jsonObject["effort"]!!.jsonPrimitive.content)
     }
 
     @Test
