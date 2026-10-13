@@ -3,6 +3,21 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-13 · **Claude 前缀绑定（preserved thinking）立项**：补 `anthropic-beta` 头配对 + 实测证伪三个预设
+
+- **需求**：用户要求做「Claude 5.x 前缀绑定」。先查证再动手——该特性**真实存在**且比原先估的复杂得多。
+- **官方规格（`platform.claude.com/docs/en/build-with-claude/preserved-thinking`）**：从 Fable 5.1 起，API 校验每个 thinking 块的签名含两件事——① **哪个模型产的**（读不到就丢弃、不报错、不计费）；② **块之前发的一切**（顶层 system + tools + 块之前的 messages 构成「前缀」，前缀变了该块及其后所有块失效）。处置由 `thinking.block_binding.prefix_mismatch_behavior` 选：`"error"`（**默认**，400 点名首个失败块）或 `"drop_block"`（丢弃并放行，块不计费，响应 `input_transformations` 列出 `reason:"prefix_binding_mismatch"`）。字段与回执**都需 `anthropic-beta: thinking-binding-controls-2026-08-01`**。
+- **实测三重收获（Merge 网关，`claude-haiku-5-5`）**：
+  1. **精确复现官方 400**：改 system 后回传真签名 ⇒ `messages.1.content.0: Invalid \`signature\` in \`thinking\` block. The block is bound to a different conversation.`，且结尾补上官方文档那句 `The \`system\` prompt differs from the one this block was created with.`。⇒ 前缀检查**真在此网关生效**。
+  2. **`drop_block` 确实放行**：同一请求把值换成 `drop_block` ⇒ 200（且**不带 beta 头也 200**）。
+  3. **思考配置本身不算前缀**：同一块，前缀（system/tools/messages）全同，仅**配置**在「有/无 `block_binding`」间变化、以及「产块时带头 vs 回放时不带头」四种组合 **全 200** ⇒ 与官方「配置变更使缓存失效」但不使块失效的口径一致。
+- **关键证伪（差点写错代码的地方）**：官方称字段需 beta 头。本网关实测**不透传 `anthropic-beta`**（拿「必须带头否则 400」的 `display:"updates"` 做判别器：无头也 200；bogus 头值亦 200）⇒ **无法端到端验证头是否必需**，只能依文档。若照搬「实测过就算验证」会得出错误结论。
+- **对我方现状的判断（重要，避免过度修复）**：官方前缀检查伤的是「两次请求间改了 system/tools/块前 messages」的集成；而**我方工具回环本来就只向 messages 追加**（`ChatGenerationRunner` 的 system 与 tools 在循环外算一次，循环内只有 `messages.add`）⇒ **现状不触发该 400**。故本特性对我方是**「防将来」而非「修当下」**。
+- **本轮改动**：新增 `ClaudeBetaHeaders`（字段 ⇒ 头的配对一处收口）：模板里真用了 `block_binding` / `display:"updates"` 才发对应头，**默认一个头都不发**（不牵连多数用户的请求形状，也不让不认该头的中转站受牵连）；`ClaudeStreamFormat.buildRequest()` 接上。新增 `ClaudeBetaHeaderTest` **8 例**（无配置/默认模板/仅 thinking/`block_binding:null` 均不发头；配 `block_binding` 发头；`display:"updates"` 发头；两者并存逗号合并；取 `error` 也发头）。
+- **真实字节验证**：我方 `buildRequest()` 产出（`anthropic-beta: thinking-binding-controls-2026-08-01` + `block_binding`）POST 真端点 ⇒ **200**；剥头对照亦 200（与该网关不透传一致）⇒ **新头不致请求被拒**。
+- **未做**：不改任何既有数据形状、不加 UI 编辑面（`block_binding` 走用户自由模板）；不引入自动重试（官方建议的「400 后带头重试」——我方 append-only 现状不触发，且**先等用户回去真机验证**）。
+- **验证**：`:app:assembleDebug` ✓、全量 `test` ✓（**1158 例 0 失败**）、`lineGate` ✓。
+
 ## 2026-10-13 · **Claude 首次真机实测**（Merge 网关，真 key）：全链路往返验证通过 + 收侧空槽清理
 
 - **背景**：此前 Claude 全部结论**只来自官方文档**，从未打真实端点。本轮经 Merge 网关（`https://api-gateway.merge.dev/v1/anthropic`，293 个模型含全套 Claude）实测。

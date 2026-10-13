@@ -35,6 +35,9 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
         .url("${streamBaseUrl(request.provider)}${streamPath(request.provider)}")
         .addHeader("x-api-key", request.provider.apiKey.trim())
         .addHeader("anthropic-version", "2023-06-01")
+        // 思考类 beta 能力（前缀绑定 / 进度更新）：**只有模板真的用了该字段才发头**——
+        // 缺头该字段会被官方 400 拒，而头没有对应字段则纯属无意义。配对规则一处收口在 [ClaudeBetaHeaders]。
+        .apply { ClaudeBetaHeaders.of(request.extraBody)?.let { addHeader("anthropic-beta", it) } }
         .addHeader("Content-Type", "application/json")
         .post(body(request).toRequestBody(jsonMediaType()))
         .build()
