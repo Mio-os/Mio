@@ -115,7 +115,10 @@ internal object RichBitmapCache {
         val start = System.nanoTime()
         val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
         // 标签必须**常量**：带耗时的动态标签会让汇总按唯一标签裂成无数行（RichPerfProbe 按标签聚合）
-        com.mine.minechat.feature.chat.message.RichPerfProbe.recordDecodeMs((System.nanoTime() - start) / 1_000_000L)
+        com.mine.minechat.feature.chat.message.RichPerfProbe.recordCostNs(
+            "位图解码(后台)",
+            System.nanoTime() - start,
+        )
         bitmap?.asImageBitmap()
     } catch (e: Throwable) {
         com.mine.minechat.core.model.log.MineLog.w(TAG, "位图解码失败（当空，显示端兜占位）", e)

@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.em
 import com.mine.minechat.core.renderengine.latex.LatexInlineMeasurer
 import com.mine.minechat.core.renderengine.latex.LocalLatexMeasurer
 import com.mine.minechat.core.renderengine.latex.rememberLatexInlineMeasurer
+import com.mine.minechat.feature.chat.message.BodyBuildProbe
 import dev.chrisbanes.haze.HazeState
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
@@ -106,11 +107,22 @@ private fun InlineParagraphText(
     // 暗色守卫基准：气泡底近似取主题 surface（毛玻璃/容器色与 surface 明度差可忽略）
     val backgroundLuminance = colorScheme.surface.luminance()
     val inlineContents = remember { mutableStateMapOf<String, InlineTextContent>() }
+    // TODO(debug) P1 取证（**只测量不改行为**；裁决前不动缓存）：本函数**无 remember** ⇒ 每次重组
+    // 无条件重建整个 AnnotatedString（含全部 span + 行内公式占位 + DOM 递归）。实测解析层已有缓存
+    // （`MarkdownParseCache` 命中遍布日志、取产物 0.0ms）而此层没有 ⇒ 它才是每次重组都付的稳定开销。
+    // 故先量三数（次数 / 合计 / 最大）+ 形状（节点 / span / 行内公式），据数据再裁决优化方向。
+    val buildStart = System.nanoTime()
     val annotated = buildAnnotatedString {
         nodes.forEach {
             appendInline(this, it, colorScheme, formulas, inlineContents, textStyle, htmlEnabled, backgroundLuminance, latexMeasurer, contentColor)
         }
     }
+    BodyBuildProbe.record(
+        nanos = System.nanoTime() - buildStart,
+        nodes = nodes.size,
+        spans = annotated.spanStyles.size + annotated.paragraphStyles.size,
+        inlineFormulas = inlineContents.size,
+    )
     if (annotated.isNotEmpty()) {
         // 对齐 MR：含行内公式的段落去掉固定 lineHeight，行高由高瘦公式自然撑开；
         // 否则 bodyLarge 默认 lineHeight=24sp 会把 ~42sp 的分式/根号夹在固定行高里上下溢出、与相邻行贴合。

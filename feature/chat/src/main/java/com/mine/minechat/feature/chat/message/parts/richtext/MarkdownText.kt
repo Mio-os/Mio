@@ -25,7 +25,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapLatest
 import com.mine.minechat.core.model.log.MineLog
+import com.mine.minechat.feature.chat.message.BodyBuildProbe
 import com.mine.minechat.feature.chat.message.LocalRenderCommitTick
+import com.mine.minechat.feature.chat.message.RichPerfProbe
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichBlockOrdinals
 import dev.chrisbanes.haze.HazeState
 import org.jsoup.nodes.Element
@@ -80,7 +82,14 @@ fun MarkdownText(
         } else {
             // 完整渲染前置产物（Parsed + jsoup DOM）一步取自组合外缓存：冷绑定命中 = 零解析零 jsoup，
             // DOM 下游全程只读、跨 composition 共享安全（滚动卡顿治理第 1 层）
-            var artifact by remember { mutableStateOf(parseToArtifactCached(content, latex = latexEnabled)) }
+            // TODO(debug) 复现取证（结案后删）：冷组合期「命中/未命中 + 同步耗时」——命中即证明滚回零解析。
+            var artifact by remember {
+                val hit = MarkdownParseCache.get(content, latexEnabled) != null
+                RichPerfProbe.mark(if (hit) "正文组合·解析命中" else "正文组合·解析未命中")
+                mutableStateOf(RichPerfProbe.cost("正文组合·取产物", if (hit) "命中" else "未命中") {
+                    parseToArtifactCached(content, latex = latexEnabled)
+                })
+            }
             val updatedContent by rememberUpdatedState(content)
             val updatedLatex by rememberUpdatedState(latexEnabled)
             // 渲染提交脉冲（列表级下发）：artifact 每次落地即打点——与「气泡高度即将变化」同一拍，
@@ -120,9 +129,17 @@ fun MarkdownText(
                     }
                 }
                 CompositionLocalProvider(LocalRichBlockOrdinals provides preOrdinals) {
-                    artifact.document.body().childNodes().forEach { node ->
+                    // TODO(debug) P1 取证（**只测量不改行为**）：块分派总耗时 + 块数——与「正文构建」
+                    // （MarkdownInline 的 AnnotatedString）分开量，回答「一次 16ms 的组合里，块分派占多少」。
+                    val dispatchStart = System.nanoTime()
+                    val childNodes = artifact.document.body().childNodes()
+                    childNodes.forEach { node ->
                         MarkdownBlock(node, artifact.parsed.formulas, blur, hazeState, htmlEnabled)
                     }
+                    RichPerfProbe.recordCostNs(
+                        "块分派 len${BodyBuildProbe.nodeBucket(childNodes.size)}",
+                        System.nanoTime() - dispatchStart,
+                    )
                 }
             }
         }

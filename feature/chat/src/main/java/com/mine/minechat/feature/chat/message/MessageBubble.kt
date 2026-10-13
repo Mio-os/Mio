@@ -86,6 +86,9 @@ fun MessageBubble(
     // TODO(debug) 滚动卡顿取证（结案后删）：SideEffect 只在**成功应用**的组合后跑（跳过被丢弃的重组），
     // 故计数即「真进入组合的次数」——滚回时气泡重建会在这里留下痕迹（用于判断是否重进组合）。
     SideEffect { RichPerfProbe.mark("气泡组合") }
+    // TODO(debug) 复现取证（结案后删）：毛玻璃开关相关性——若卡顿帧总与「毛玻璃开」同现，
+    // 则嫌疑在 haze 合成（GPU）而非解析（CPU）。只记常量标签，不做字符串拼接。
+    SideEffect { RichPerfProbe.mark(if (config.glassBlur) "气泡·毛玻璃开" else "气泡·毛玻璃关") }
     // 显示正则临时皮肤（ST messageFormatting script.js:1785-1814 对照）：键含脚本指纹、深度与宏指纹——
     // 任一脚本增删改 → 全列气泡重换肤（ST reloadCurrentChat 语义）；流式逐字只触发本气泡重算；
     // 消息增删改变 depth → 重算一次（可接受，与 ST 全量重渲染同量级）；宏指纹 = 求值器上下文值摘要

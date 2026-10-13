@@ -1,6 +1,8 @@
 package com.mine.minechat.feature.chat.message.parts.richtext
 
+import android.os.Looper
 import com.mine.minechat.core.model.cache.SynchronizedLruCache
+import com.mine.minechat.feature.chat.message.RichPerfProbe
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 
@@ -58,18 +60,32 @@ internal object MarkdownParseCache {
  * 清洗步 [HtmlDisplaySanitizer] 是台账 #33 问题二的修复：ST 的 `DOMPurify.sanitize` 等价物
  * （剥壳留文本 / style 提 CSS / script 剔内容）+ head 前移 + 文本守恒兜底。
  */
-internal fun parseToArtifactCached(content: String, latex: Boolean): MarkdownArtifact =
-    MarkdownParseCache.get(content, latex)
-        ?: run {
-        val parsed = parseMarkdown(content, latex = latex)
+internal fun parseToArtifactCached(content: String, latex: Boolean): MarkdownArtifact {
+    MarkdownParseCache.get(content, latex)?.let { return it }
+    // TODO(debug) 复现取证（结案后删）：冷组合下本函数**同步跑在主线程**（MarkdownText 的 remember 无 key，
+    // 异步通道只覆盖内容变化、不覆盖冷组合）——「气泡组合」卡顿首要嫌疑。分段量 markdown / 样式提取 /
+    // jsoup / 清洗 各自占比；按「线程 × 长度档」聚合，既保相关性又不让标签碎片化。
+    val onMain = Looper.myLooper() == Looper.getMainLooper()
+    val where = if (onMain) "主线程" else "后台"
+    return RichPerfProbe.cost("解析未命中", "$where len${lenBucket(content.length)}") {
+        val parsed = RichPerfProbe.cost("解析段", "markdown") { parseMarkdown(content, latex = latex) }
         // ST 同序：**先**在字符串阶段摘掉 style/script（encodeStyleTags 位），再进解析器
-        val stage = HtmlStyleExtractor.extract(parsed.html)
-        val parsedDoc = runCatching { Jsoup.parse(stage.html) }
+        val stage = RichPerfProbe.cost("解析段", "样式提取") { HtmlStyleExtractor.extract(parsed.html) }
+        val parsedDoc = runCatching { RichPerfProbe.cost("解析段", "jsoup") { Jsoup.parse(stage.html) } }
         val rawDoc = parsedDoc.getOrElse { Jsoup.parse("") }
-        val display = HtmlDisplaySanitizer.sanitize(rawDoc, content, stage)
+        val display = RichPerfProbe.cost("解析段", "清洗") { HtmlDisplaySanitizer.sanitize(rawDoc, content, stage) }
         val document = if (display.fallback) plainTextDocument(content) else rawDoc
         MarkdownArtifact(parsed, document, display).also { MarkdownParseCache.put(content, latex, it) }
     }
+}
+
+/** 长度档：聚合标签用（避免明细碎片化，同时保留「越长越慢」相关性）。TODO(debug) 结案后删。 */
+private fun lenBucket(n: Int): String = when {
+    n < 500 -> "小"
+    n < 2000 -> "中"
+    n < 8000 -> "大"
+    else -> "超大"
+}
 
 /**
  * 守恒失配兜底文档：纯文本渲染（剥标签、剔除**已闭合**的 style/script 区、**丢掉空壳行**、换行 → `<br>`）。

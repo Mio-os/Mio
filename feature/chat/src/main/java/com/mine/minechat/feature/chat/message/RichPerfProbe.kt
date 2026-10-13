@@ -91,19 +91,21 @@ internal object RichPerfProbe {
         }
     }
 
+    // ===== P1 正文构建取证：见 BodyBuildProbe（独立文件——本类已近 300 行硬门，且两者归属不同）=====
+
     /**
-     * 记一次**后台位图解码**耗时（T17 取证）：聚合为常量标签 `位图解码(后台)`，
-     * 逐个耗时另计——绝不能把耗时拼进标签（那会让汇总按唯一标签裂成无数行）。
+     * 记一个**常量标签**的耗时（组合期分段用；标签务必常量或桶化，勿拼明细）。
+     * ⚠ **入参纳秒**：首轮调用点先 `/1_000_000` 再传 ⇒ 源头截断亚毫秒（1680 次全记 0）。
      */
-    fun recordDecodeMs(ms: Long) {
+    fun recordCostNs(label: String, nanos: Long) {
         synchronized(lock) {
             if (count >= CAP) {
                 dropped++
                 return
             }
             stamps[count] = System.nanoTime()
-            labels[count] = "位图解码(后台)"
-            costs[count] = ms * 1_000_000L
+            labels[count] = label
+            costs[count] = nanos
             kinds[count] = KIND_COST
             count++
         }
@@ -201,6 +203,8 @@ internal object RichPerfProbe {
             }
             // T17 位图缓存账面（真机验收：命中回源比 / 账面占用 / 逐出 / 拒收）——**账面 ≠ 进程实际内存**
             lines += com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichBitmapCache.statsLine()
+            // P1 正文构建账面（三数 + 形状；见 BodyBuildProbe）
+            lines += BodyBuildProbe.summaryLines()
             var maxDelta = 0L
             for (i in 0 until jankCount) if (jankDelta[i] > maxDelta) maxDelta = jankDelta[i]
             if (jankCount > 0) {
@@ -228,7 +232,8 @@ internal object RichPerfProbe {
         lines.forEach { MineLog.w(TAG, "RichPerf: $it") }
     }
 
-    private fun ms(ns: Long): String = String.format(Locale.US, "%.1f", ns / 1_000_000.0)
+    /** 纳秒 → 毫秒文本，**三位小数**（首轮一位小数把 <0.05ms 显示成 0.0，掩盖真实量级）。 */
+    private fun ms(ns: Long): String = String.format(Locale.US, "%.3f", ns / 1_000_000.0)
 
     private const val TAG = "RichPerf"
 }
