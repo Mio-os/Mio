@@ -21,6 +21,14 @@ data class PromptMessage(
     val images: List<PromptImage> = emptyList(),
     val toolCalls: List<ToolCall> = emptyList(),
     val toolCallId: String? = null,
+    /**
+     * 工具结果消息（`role == "tool"`）对应的**函数名**（2026-10-13 真机实证补）。
+     *
+     * 为什么单列：[toolCallId] 是**调用 id**（如 `call_43493`），而 Gemini 的 `functionResponse.name`
+     * 要的是**函数名**（如 `get_weather`）——真机实证拿 id 充数即 400
+     * （`function_response.name: Name cannot be empty.`）。两者语义不同，不可互替。
+     */
+    val toolName: String? = null,
     /** 协议专有块（原样透传）；见类 KDoc。默认空 = 该消息无专有块。 */
     val nativeBlocks: List<NativeBlock> = emptyList(),
     /**

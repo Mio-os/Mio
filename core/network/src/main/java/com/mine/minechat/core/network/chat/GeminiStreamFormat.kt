@@ -94,11 +94,17 @@ internal object GeminiStreamFormat : ChatStreamFormat {
                         })
                     })
                     message.role == "tool" -> add(buildJsonObject {
-                        put("role", "function")
+                        // **role 必须是 "user"**（2026-10-13 真机实证）：Gemini 只认
+                        // SYSTEM/USER/MODEL 等，写 "function" 直接 400 —
+                        // 「Role 'function' is not supported. Please use a valid role: SYSTEM, ..., USER, MODEL, USER.」
+                        put("role", "user")
                         put("parts", buildJsonArray {
                             add(buildJsonObject {
                                 put("functionResponse", buildJsonObject {
-                                    put("name", message.toolCallId ?: "")
+                                    // **name 必须是函数名**（真机实证：空名即
+                                    // `function_response.name: Name cannot be empty.` 400）。
+                                    // 不能拿 toolCallId 充数——那是 call_43493 这类调用 id，不是函数名。
+                                    put("name", message.toolName ?: "")
                                     put("response", buildJsonObject { put("result", message.texts.joinToString("\n")) })
                                 })
                             })

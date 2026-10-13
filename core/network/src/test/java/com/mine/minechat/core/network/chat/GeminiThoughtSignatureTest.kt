@@ -178,6 +178,9 @@ class GeminiThoughtSignatureTest {
     @Test
     fun `Gemini 3 缺真签名时首个 FC 补占位值 后续并行 FC 不补`() {
         // 官方 FAQ 的跳过校验魔法串：宁可损失推理连续性，不可让请求 400。
+        // **真机实证（2026-10-13，gemini-3.5-flash-lite）**：缺签名 ⇒ 400
+        // `Function call is missing a thought_signature in functionCall parts`；
+        // 换成该占位值 ⇒ **200**，兜底策略确实有效。
         // 并行时签名只属首个 FC，故占位值也只补首个——不越界伪造后续 FC 的签名。
         val calls = callsOf(
             accumulate(

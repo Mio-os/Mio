@@ -203,7 +203,10 @@ internal class ChatGenerationRunner(
                         parts.add(donePart)
                     }
                     // 错误结果同样回填 tool 消息并继续下一轮：让模型看到错误文本自纠重试（MAX_TOOL_ROUNDS 封顶，不会死循环）
-                    messages.add(PromptMessage("tool", listOf(result.text), toolCallId = call.id))
+                    // toolName 单列：Gemini 的 functionResponse.name 要**函数名**而非调用 id（真机实证拿 id 即 400）
+                    messages.add(
+                        PromptMessage("tool", listOf(result.text), toolCallId = call.id, toolName = call.name),
+                    )
                     onDelta(parts.toList())
                 }
             }

@@ -29,8 +29,10 @@ const val OPENAI_THINKING_TEMPLATE = "{\n  \"reasoning_effort\": \$think\n}"
  *
  * ⚠ 档位值域是**官方枚举的小写形态**（`minimal/low/medium/high`，官方文档示例即小写）。
  * 仅支持 Gemini 3.x 及以上；2.5 系用的是 `thinkingBudget`，本期不接。
- * 各模型支持集不同（如 `minimal` 在 Gemini 3.8 Flash 报错、`low` 在 Flash-Lite Image 不支持）——
- * 按用户口径「错了让用户自己改」，这里不做模型级校验。
+ * 各模型支持集不同（**2026-10-13 真机矩阵实证**：`minimal` 在 **3.7 Flash / 3.8 Flash 硬 400**
+ * `Thinking level MINIMAL is not supported for this model`，但在 3.5 Flash-Lite / 3.1 Flash-Lite /
+ * 3 Flash Preview 均可用；`low`/`medium`/`high` 全绿）——
+ * 按用户口径「错了让用户自己改，我们没错」，这里不做模型级校验、不按模型名裁档位。
  */
 const val GOOGLE_THINKING_TEMPLATE =
     "{\n  \"generationConfig\": {\n    \"thinkingConfig\": {\n      \"thinkingLevel\": \$think,\n      \"includeThoughts\": true\n    }\n  }\n}"

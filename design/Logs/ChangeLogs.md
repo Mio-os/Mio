@@ -3,6 +3,26 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-13 · **Gemini 首次真机实测**（真 key）：修两个必 400 的真 bug + 确认兜底有效 + 拿到档位支持矩阵
+
+- **背景**：此前所有 Gemini/Claude 改动**只经单测**（读最终请求体字节），**从未打过真实端点**。本轮用真 key 打 `generativelanguage.googleapis.com`（`gemini-3.5-flash-lite` 500/日档为主，省 3.8/3.7 的 20/日），闭环验证。
+- **修 Bug 1（必 400）：工具结果消息 `role` 写错**。我方原写 `role:"function"`，真机硬拒：
+  `Role 'function' is not supported. Please use a valid role: SYSTEM, SYSTEM_1, USER, ASSISTANT, DEVELOPER, CONTEXT, USER_CONTEXT, MODEL, USER.`
+  → 改为 **`"user"`**（Gemini 的工具结果就是 user 轮次里的 functionResponse part）。
+- **修 Bug 2（必 400）：`functionResponse.name` 拿调用 id 充数**。我方原写 `toolCallId`（如 `call_43493`），真机实证空名即
+  `GenerateContentRequest.contents[2].parts[0].function_response.name: Name cannot be empty.`
+  而 id 也不是函数名 → **`PromptMessage` 新增 `toolName` 列**（函数名，如 `get_weather`），runner 回填时带上。
+  ⚠ 单列理由：`toolCallId` 与函数名**语义不同不可互替**；OpenAI 的 `tool_call_id` 与 Claude 的 `tool_use_id` 要的**确实是 id**，故只有 Gemini 读 `toolName`，改动精确受限、另两家不受影响。
+- **确认兜底真机有效**：缺签名 ⇒ 400 `Function call is missing a thought_signature in functionCall parts`；换 `skip_thought_signature_validator` ⇒ **200**。另发现**乱填非 base64 签名也 400**（`Base64 decoding failed`）——该魔法串本身是合法 base64，故恰好可用（此点此前未知）。
+- **真机确认并行签名归属**：并行两次 `get_weather` 返回 2 个 FC part，**只有第一个带签名（132 字符），第二个没有** —— 与我方两遍扫描的假设**完全一致**。
+- **真机确认流式路径**：`streamGenerateContent?alt=sse` 200，3 条 data 行，**含 `finishReason`、不含 `[DONE]`** —— 印证我方 `marksStreamEnd` 用 finishReason 作结束哨兵是对的。末行形态为 `{"text":"","thoughtSignature":"…"}`，即**签名落在空 text 部件上**——正是我方两遍扫描要处理的孤儿签名场景。
+- **真机确认消息形态**：并行 FC 装在同一条 model 消息（我方 runner 现状）**200 通过**；交错 `FC1,FR1,FC2,FR2` **400**（与官方文档一致）；两个 FC 都带同一签名（过度回传）**200 不报错**。
+- **档位支持矩阵（真机）**：`minimal` 在 **3.7-flash / 3.8-flash 硬 400**（`Thinking level MINIMAL is not supported for this model`），但在 3.5-flash-lite / 3.1-flash-lite / 3-flash-preview 均 OK；`low/medium/high` 全绿。⇒ 印证用户口径「**错了让用户自己改，我们没错**」，不做模型级校验。3.8-flash 的 503 经重试确认为**瞬时高负载**、非真实拒绝。
+- **闭环验证方式（关键）**：不手写 JSON 近似，而是**把 App 自己 `buildRequest()` 产出的真实字节 dump 到文件、再原样 POST**——单测与真机之间不掺人手转写，故测的就是线上会发的那个请求体。用此方式确认：修好后的工具回环体 **200**（模型正确串起两城天气）；五个档位体全部 200 且 `medium`/`high` **真返回了思考文本**（`thought` 部件）；3.7/3.8 + `minimal` 确为 400，同两模型 + `medium` 通过（**证明是档位不支持、非模型不可用**）；流式 4 条 data 行、含 `finishReason`、无 `[DONE]`。
+- **测试**：新增 `GeminiFunctionResponseTest` **4 例**（role 必须 user / name 用函数名非 id / result 键 / toolName 缺失退化为空串不崩）；`GeminiThoughtSignatureTest` 补注真机实证；`ThinkingConfig` 的档位注释补真机矩阵。
+- **验证**：`:app:assembleDebug` ✓、全量 `test` ✓（**1148 例 0 失败**）、`lineGate` ✓。
+- **仍未做**：Claude **仍未打真实端点**（无 key）；Claude 5.x 前缀绑定未做。
+
 ## 2026-10-13 · Claude 块序保真（修「按类型分组 = 重排」真 bug）+ 封块环节可测 + 模型切换规则核实
 
 - **动因**：用户裁决认可并集设计，但列出 4 项须盯风险，其中第 1 项（**Claude 原始块必须保留完整顺序**）最优先，因为它决定「消息经内部表示后能否完整往返」这一核心承诺是否成立。
