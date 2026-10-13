@@ -23,6 +23,19 @@ data class PromptMessage(
     val toolCallId: String? = null,
     /** 协议专有块（原样透传）；见类 KDoc。默认空 = 该消息无专有块。 */
     val nativeBlocks: List<NativeBlock> = emptyList(),
+    /**
+     * assistant 回合内容块的**原始顺序**（2026-10-13 补；空 = 无顺序信息，各格式按既有顺序拼）。
+     *
+     * 为什么必须存顺序：官方明令「最新 assistant 消息内 thinking 块的序列必须与模型生成时一致，
+     * **不得重排**、编辑或部分丢弃」，且思考块要**与它当初伴随的 tool_use 块一起**回传。
+     * 只按类型分组输出（natives → texts → toolCalls）在 `text, thinking, tool_use` 这类交错回合下
+     * 会**改写序列** ⇒ 400。故顺序单独成列，由发送侧原样回放。
+     *
+     * 取值来源：Claude 的 `content_block_start` 自带 `index`（协议原始块位次），最精确；
+     * 故顺序由**格式侧**产出（见 [ChatStreamEvent.ContentOrder]），编排侧只搬运。
+     * 粗粒度三元组够用：同一类块之间的相对顺序天然由各自列表的追加顺序保序，回放时按类游标推进即可。
+     */
+    val blockOrder: List<BlockKind> = emptyList(),
 )
 
 /**
@@ -90,6 +103,13 @@ sealed interface ChatStreamEvent {
     /** 本轮收到的一次/多个工具调用（流尾收齐后发出，供编排侧决定是否执行工具再发下一轮）。 */
     data class ToolCalls(val calls: List<ToolCall>) : ChatStreamEvent
 
+    /**
+     * 本轮内容块的**原始顺序**（流尾发出；Claude 由 `content_block_start` 的到达序产出）。
+     * 编排侧据此填 [PromptMessage.blockOrder]，使回传时能原样回放序列——Claude 明令不得重排。
+     * 无顺序语义的协议（OpenAI/Gemini）不发本事件，编排侧 blockOrder 留空即走各格式既有顺序。
+     */
+    data class ContentOrder(val kinds: List<BlockKind>) : ChatStreamEvent
+
     /** 流结束：携带本次补全的 token 用量（各 provider 归一，服务端不回则为 null）。 */
     data class Done(val usage: TokenUsage? = null) : ChatStreamEvent
 
@@ -102,3 +122,6 @@ sealed interface ChatStreamEvent {
 
     data class Failed(val message: String) : ChatStreamEvent
 }
+
+/** [PromptMessage.blockOrder] 的槽位类型（协议无关的粗分类；具体块由各 wire 格式还原）。 */
+enum class BlockKind { TEXT, TOOL, NATIVE }

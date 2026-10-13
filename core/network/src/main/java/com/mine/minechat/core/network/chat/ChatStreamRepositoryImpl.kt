@@ -1,6 +1,7 @@
 package com.mine.minechat.core.network.chat
 
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
+import com.mine.minechat.core.model.BlockKind
 import com.mine.minechat.core.model.ChatStreamEvent
 import com.mine.minechat.core.model.ChatStreamRequest
 import com.mine.minechat.core.model.NativeBlock
@@ -102,6 +103,8 @@ class ChatStreamRepositoryImpl(
                     val toolCallsAcc = mutableMapOf<Int, ToolCallAcc>()
                     // 协议专有块（Claude thinking/redacted_thinking）——回传用，不参与渲染（见 NativeBlock）
                     val nativeBlocksAcc = mutableMapOf<Int, NativeBlockAcc>()
+                    // 内容块原始顺序（Claude 明令不得重排；OpenAI/Gemini 默认空实现不收）
+                    val blockOrder = mutableMapOf<Int, BlockKind>()
                     while (true) {
                         // 每行先显式检查取消（心跳/注释行刷屏时不依赖 emit 挂起点也能即时退出，抛 CancellationException）
                         job.ensureActive()
@@ -125,6 +128,8 @@ class ChatStreamRepositoryImpl(
                         format.accumulateToolCalls(payload, toolCallsAcc)
                         // 协议专有块（Claude thinking 块的三段式）同步累积，流尾封块回传
                         format.accumulateNativeBlocks(payload, nativeBlocksAcc)
+                        // 块序列（Claude：thinking 与 tool_use 的交错顺序必须原样回传）
+                        format.accumulateBlockOrder(payload, blockOrder)
                         // 单事件解析失败不打断整条流（对齐 MR 每事件 try/catch 兜底）
                         val events = runCatching { format.parseDelta(payload) }.getOrDefault(emptyList())
                         // 已知名字的工具调用先发 ToolCallStart（每个调用只发一次）：UI 立即渲染执行中行，不等流尾收齐
@@ -154,22 +159,15 @@ class ChatStreamRepositoryImpl(
                         ToolCall(acc.id ?: "call_$index", name, arguments, acc.thoughtSignature)
                     }
                     if (pendingCalls.isNotEmpty()) emit(ChatStreamEvent.ToolCalls(pendingCalls))
+                    // 块序列（Claude 才非空）：按 index 升序还原真实位次，**先于 Done** 发出
+                    if (blockOrder.isNotEmpty()) {
+                        emit(ChatStreamEvent.ContentOrder(blockOrder.toSortedMap().values.toList()))
+                    }
                     // 协议专有块封块回传（Claude thinking/redacted_thinking）：**先于 Done** 发出，
                     // 让编排层在构造下一轮 assistant 消息时手里已有块；无签名的块丢弃（回传无意义且会 400）。
                     nativeBlocksAcc.values.forEach { acc ->
-                        val type = acc.type ?: return@forEach
-                        val signature = acc.signature
-                        if (signature.isNullOrEmpty()) return@forEach
-                        val payload = buildJsonObject {
-                            put("type", JsonPrimitive(type))
-                            if (type == "redacted_thinking") {
-                                put("data", JsonPrimitive(signature))
-                            } else {
-                                put("thinking", JsonPrimitive(acc.text.toString()))
-                                put("signature", JsonPrimitive(signature))
-                            }
-                        }
-                        emit(ChatStreamEvent.NativeBlockReceived(NativeBlock(ProviderType.Claude, payload)))
+                        // 封块逻辑提出为 claudeNativeBlockOf：中间重建环节单独可测（无签名者返回 null 即丢弃）
+                        claudeNativeBlockOf(acc)?.let { emit(ChatStreamEvent.NativeBlockReceived(it)) }
                     }
                     when {
                         // parser 已发过 Done（Claude message_stop）/ Failed（拦截等）：正常收尾，不再补

@@ -1,5 +1,6 @@
 package com.mine.minechat.core.network.chat
 
+import com.mine.minechat.core.model.BlockKind
 import com.mine.minechat.core.model.ChatStreamEvent
 import com.mine.minechat.core.model.ChatStreamRequest
 import com.mine.minechat.core.model.PromptMessage
@@ -69,23 +70,7 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
             when {
                 m.toolCalls.isNotEmpty() -> add(buildJsonObject {
                     put("role", "assistant")
-                    put("content", buildJsonArray {
-                        // 官方要求 assistant 消息**原样**回传，顺序 thinking → text → tool_use：
-                        // 专有块（thinking/redacted_thinking）先于 tool_use，正文夹在中间；
-                        // 删改任一块即「重建消息」，与丢思考块同属被禁的改写（400）。
-                        m.nativeBlocks.filter { it.protocol == ProviderType.Claude }.forEach { add(it.payload) }
-                        m.texts.forEach { text ->
-                            add(buildJsonObject { put("type", "text"); put("text", text) })
-                        }
-                        m.toolCalls.forEach { tc ->
-                            add(buildJsonObject {
-                                put("type", "tool_use")
-                                put("id", tc.id)
-                                put("name", tc.name)
-                                put("input", tc.arguments)
-                            })
-                        }
-                    })
+                    put("content", assistantContent(m))
                 })
                 m.role == "tool" -> {
                     val results = buildList {
@@ -111,19 +96,29 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
         }
     }
 
+    /**
+     * assistant 消息的 content 数组，**按 [PromptMessage.blockOrder] 原样回放块序列**。
+     * 实现见 [claudeAssistantContent]（块序保真是 Claude 最硬的约束，逻辑单独成文件便于读与测）。
+     */
+    private fun assistantContent(m: PromptMessage): JsonArray = claudeAssistantContent(m)
+
     /** Claude 纯文本/图片消息（user/assistant，单文本走字符串 content，否则 content 数组）。 */
     private fun textMessage(m: PromptMessage): JsonObject = buildJsonObject {
         put("role", m.role)
         val images = encodeImages(m)
         val natives = m.nativeBlocks.filter { it.protocol == ProviderType.Claude }
-        // 有专有块时必须走数组形态（字符串 content 装不下块），且块**先于**文本——官方要求顺序与生成时一致。
+        // 有专有块时必须走数组形态（字符串 content 装不下块），且按原序回放——官方不得重排。
         if (images.isEmpty() && natives.isEmpty() && m.texts.size == 1) {
             put("content", m.texts[0])
         } else {
             put("content", buildJsonArray {
-                natives.forEach { add(it.payload) }
-                m.texts.forEach { text ->
-                    add(buildJsonObject { put("type", "text"); put("text", text) })
+                // assistant 且带块/多文本：走统一的原序回放；user 消息（无块）沿用正文在前、图片在后
+                if (natives.isEmpty()) {
+                    m.texts.forEach { text ->
+                        add(buildJsonObject { put("type", "text"); put("text", text) })
+                    }
+                } else {
+                    addAll(assistantContent(m))
                 }
                 images.forEach { img ->
                     add(buildJsonObject {
@@ -136,6 +131,23 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
                     })
                 }
             })
+        }
+    }
+
+    /**
+     * 记录内容块**原始顺序**（官方：最新 assistant 消息内 thinking 块的序列须与生成时一致，不得重排）。
+     * `content_block_start` 是协议里块边界的权威声明，其 `index` 即块在 content 数组里的位次，
+     * 故按 index 记录（重复 start 覆盖、到达乱序也能还原真实位次）。
+     */
+    override fun accumulateBlockOrder(payload: String, order: MutableMap<Int, BlockKind>) {
+        val obj = runCatching { streamJson.parseToJsonElement(payload) }.getOrNull()?.jsonObjectOrNull ?: return
+        if (obj["type"]?.jsonPrimitiveOrNull?.contentOrNull != "content_block_start") return
+        val index = obj["index"]?.jsonPrimitiveOrNull?.intOrNull ?: return
+        val block = obj["content_block"]?.jsonObjectOrNull ?: return
+        when (block["type"]?.jsonPrimitiveOrNull?.contentOrNull) {
+            "thinking", "redacted_thinking" -> order[index] = BlockKind.NATIVE
+            "tool_use" -> order[index] = BlockKind.TOOL
+            "text" -> order[index] = BlockKind.TEXT
         }
     }
 

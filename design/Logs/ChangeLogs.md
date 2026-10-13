@@ -3,6 +3,20 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-13 · Claude 块序保真（修「按类型分组 = 重排」真 bug）+ 封块环节可测 + 模型切换规则核实
+
+- **动因**：用户裁决认可并集设计，但列出 4 项须盯风险，其中第 1 项（**Claude 原始块必须保留完整顺序**）最优先，因为它决定「消息经内部表示后能否完整往返」这一核心承诺是否成立。
+- **第 1 项：确认为真 bug，已修**。官方原文（Thinking 页「Preserving thinking blocks」）：**"Within the latest assistant message, the sequence of consecutive thinking blocks must match what the model generated in the original request: you can't rearrange, edit, or partially drop them. This includes redacted_thinking blocks."** 而上一版实现把 assistant content **按类型分组输出**（专有块 → 正文 → 工具），在 `text, thinking, tool_use` 这类交错回合下会改写成 `thinking, text, tool_use` —— 正是官方明禁的「rearrange」⇒ 400。**故 GPT 第 1 项成立，非理论风险。**
+- **修法**：`PromptMessage` 加 **`blockOrder: List<BlockKind>`** 列（assistant 回合内容块原始顺序）。取值来源取最精确者——Claude `content_block_start` 自带 **`index`** 即协议原始位次，故由**格式侧**产出（新增 `ChatStreamEvent.ContentOrder`），编排侧只搬运；累加器用 **`Map<Int, BlockKind>`** 而非列表，天然解决「重复 start 覆盖」与「事件乱序到达仍按位次还原」。发送侧 `claudeAssistantContent` 按序回放，用**按类游标**推进（同类块相对序由各自列表追加序保序，故粗粒度 kind 足够精确还原，无需给每块存全局下标）；**兜底：顺序表未覆盖的尾块仍发出**（否则即「partially drop」，同样违规）。blockOrder 为空（历史消息/非流式/OpenAI·Gemini 侧构造）时退回「专有块→正文→工具」= Claude 典型产出序。
+- **第 3 项：封块环节原本裸奔，已提取可测**。`NativeBlock` 的 payload 在主干里现场重建，属「收 → 存 → 发」链路**中间那一环**——收侧字段对、发侧透传对，但中间写错键名/漏字段时**两头测试都发现不了**。提取为 `claudeNativeBlockOf`（两种块形态不可混用：`thinking`→`{type,thinking,signature}`、`redacted_thinking`→`{type,data}`），并新增**完整块往返逐键一致**测试（不只看签名字符串）。
+- **第 2 项：核实后判定 GPT 建议与官方冲突，不采纳**。GPT 建议「切换模型时应移除不适用的历史 thinking 块」。官方原文明确相反：**"Switching models mid-conversation. Keep passing thinking blocks back unchanged when you switch models... A thinking block is readable only by the model that produced it and certain other models, and the API ignores or drops the blocks the target model can't read."** 且「**You don't need to prune old thinking yourself.** Pass all thinking blocks back... the API automatically filters them」。⇒ **主动剔除是错的**（既冗余又可能误删同族可读块），保持原样回传即正确行为。另注：`protocol` 列只解决协议隔离，跨模型可读性由服务端判定，客户端**不需要也不应该**保存来源模型身份做剔除决策。
+- **第 4 项：已确认覆盖充分，无需新增**。Gemini 占位值与真实签名的两条路径原本就分开：`GeminiThoughtSignatureTest` 13 例已含「有真签名不被覆盖成占位值」「gemini-3 系缺签名只补首个 FC、后续并行 FC 不补」「2.5 系不注入」「非 gemini-3 模型名不注入」。
+- **附带发现（正文块合并）**：编排侧把一轮的正文增量合并为**一个** text 条目（无法从增量流还原正文块边界），故多个 TEXT 槽位只有第一个吐内容、后续为空——**内容不丢**（全在首块），仅正文块边界被合并。官方禁止的是 **thinking 块**序列重排，正文合并不违规；已加测试钉住该语义。
+- **拆文件**：`ClaudeContentBlocks.kt`（块序回放 + 封块，自 ClaudeStreamFormat 拆出，触顶 300 行硬门）；测试拆为 `ClaudeThinkingBlockTest`（块内容）+ `ClaudeBlockOrderTest`（块序列，两者独立失效）。
+- **测试**：`ClaudeThinkingBlockTest` 10 → **14**；新增 `ClaudeBlockOrderTest` **10 例**。
+- **验证**：`:app:assembleDebug` ✓、全量 `test` ✓（**1143 例 0 失败**）、`lineGate` ✓。
+- **仍未做**：Claude 5.x 前缀绑定（`block_binding.prefix_mismatch_behavior` + beta 头）；全部验证仍在单测层（读最终请求体字节），**未打真实端点**。
+
 ## 2026-10-13 · 扁平表升为「三协议并集」+ Claude 思考全链路（配置注入 + 思考块往返）
 
 - **用户口径**：「这个表必须三个厂商完全通用。也就是类似于最大公约数。每个厂商拉取自己要求的有效字段，然后再组装。」——**口径按并集执行**（不是公约数）：公约数 = 三家都有的才留，正好会把 Claude 的签名切掉、等于没修；并集 = 表里放三家并集，各家自取所需。

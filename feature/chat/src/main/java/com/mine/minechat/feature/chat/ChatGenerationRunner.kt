@@ -10,6 +10,7 @@ import com.mine.minechat.core.domain.tool.ToolCatalog
 import com.mine.minechat.core.domain.tool.ToolDispatcher
 import com.mine.minechat.core.domain.tool.bindingTools
 import com.mine.minechat.core.model.Assistant
+import com.mine.minechat.core.model.BlockKind
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatStreamEvent
@@ -112,6 +113,8 @@ internal class ChatGenerationRunner(
                 // 本轮的正文文本：官方要求 assistant 消息**原样**回传（块序 thinking → text → tool_use），
                 // 漏掉正文即「重建消息」，与丢思考块同属被禁的改写（Claude 侧尤其严格）。
                 val roundTexts = mutableListOf<String>()
+                // 本轮内容块原始顺序（Claude 专有；官方明令不得重排，回传时必须原样回放）
+                var blockOrder: List<BlockKind> = emptyList()
                 var usage: TokenUsage? = null
                 chatStreamRepo.stream(
                     ChatStreamRequest(
@@ -154,6 +157,7 @@ internal class ChatGenerationRunner(
                         is ChatStreamEvent.ToolCalls -> toolCalls.addAll(event.calls)
                         // 专有块只收不发 UI：它驱动的是下一轮请求的保真，不是渲染（思考文本已由 ThinkingDelta 显示）
                         is ChatStreamEvent.NativeBlockReceived -> nativeBlocks.add(event.block)
+                        is ChatStreamEvent.ContentOrder -> blockOrder = event.kinds
                         is ChatStreamEvent.Done -> usage = event.usage
                         is ChatStreamEvent.Failed -> error("生成失败：${event.message}")
                     }
@@ -178,6 +182,8 @@ internal class ChatGenerationRunner(
                         texts = roundTexts.joinToString("").takeIf { it.isNotBlank() }?.let { listOf(it) } ?: emptyList(),
                         toolCalls = toolCalls,
                         nativeBlocks = nativeBlocks,
+                        // 原样回放块序（Claude 明令不得重排；其余协议为空 = 各格式自行决定顺序）
+                        blockOrder = blockOrder,
                     ),
                 )
                 for (call in toolCalls) {

@@ -16,6 +16,7 @@ import kotlinx.serialization.json.put
 import okio.Buffer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -189,6 +190,54 @@ class ClaudeThinkingBlockTest {
         val call = ToolCall("t1", "f", buildJsonObject { })
         val body = bodyOf(listOf(PromptMessage("assistant", emptyList(), toolCalls = listOf(call))))
         assertEquals(1, contentOf(body, 0).size)
+    }
+
+    // ---- 中间环节：封块（收 → 存 → 发 链路的中间一环，两端测试都盖不到） ----
+
+    @Test
+    fun `thinking 块封成 type-thinking-signature 三键`() {
+        val acc = NativeBlockAcc().apply {
+            type = "thinking"
+            text.append("先算 150*50")
+            signature = "SIG_ABC"
+        }
+        val block = claudeNativeBlockOf(acc)!!
+        assertEquals(ProviderType.Claude, block.protocol)
+        assertEquals(
+            """{"type":"thinking","thinking":"先算 150*50","signature":"SIG_ABC"}""",
+            block.payload.toString(),
+        )
+    }
+
+    @Test
+    fun `redacted_thinking 封成 type-data 两键`() {
+        // 形态与 thinking **不同**：密文在 data，不得写出 thinking/signature 键（否则字段非法）。
+        val acc = NativeBlockAcc().apply { type = "redacted_thinking"; signature = "ENC_XYZ" }
+        val block = claudeNativeBlockOf(acc)!!
+        assertEquals("""{"type":"redacted_thinking","data":"ENC_XYZ"}""", block.payload.toString())
+    }
+
+    @Test
+    fun `无签名的块封块时丢弃`() {
+        // 无签名回传无意义且会 400 ⇒ 直接不产出块。
+        assertNull(claudeNativeBlockOf(NativeBlockAcc().apply { type = "thinking"; text.append("只有文本") }))
+        assertNull(claudeNativeBlockOf(NativeBlockAcc()))
+    }
+
+    @Test
+    fun `完整块经收发两端往返后逐键一致`() {
+        // 不只看签名字符串，要看**完整块**往返（签名字段对但整块字段/值变了同样违规）。
+        val acc = NativeBlockAcc().apply {
+            type = "thinking"
+            text.append("多行\n思考 \"含引号\" 与反斜杠\\")
+            signature = """BDaL4VrbR2Oj0hO4XpJxT28J5T+/=a b"c\d"""
+        }
+        val block = claudeNativeBlockOf(acc)!!
+        val body = bodyOf(listOf(PromptMessage("assistant", emptyList(), nativeBlocks = listOf(block))))
+        val sent = contentOf(body, 0)[0].jsonObject
+        assertEquals(block.payload, sent, "块经发侧序列化后必须与原 payload 逐键一致")
+        assertEquals(acc.text.toString(), sent["thinking"]!!.jsonPrimitive.content)
+        assertEquals(acc.signature, sent["signature"]!!.jsonPrimitive.content)
     }
 
     @Test

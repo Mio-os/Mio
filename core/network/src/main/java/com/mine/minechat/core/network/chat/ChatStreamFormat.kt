@@ -1,5 +1,6 @@
 package com.mine.minechat.core.network.chat
 
+import com.mine.minechat.core.model.BlockKind
 import com.mine.minechat.core.model.ChatStreamEvent
 import com.mine.minechat.core.model.ChatStreamRequest
 import com.mine.minechat.core.model.PromptMessage
@@ -32,6 +33,18 @@ internal interface ChatStreamFormat {
      * 已随 [ToolCall.thoughtSignature] 走）。Claude 的 thinking 块（文本 + 签名分三段到达）在此拼装。
      */
     fun accumulateNativeBlocks(payload: String, acc: MutableMap<Int, NativeBlockAcc>) = Unit
+
+    /**
+     * 按协议累积**内容块原始顺序**（流尾由 stream() 发 [ChatStreamEvent.ContentOrder]）。
+     *
+     * 累加器是 **index → kind 的映射**而非列表：Claude 的 `content_block_start` 自带 `index`，
+     * 它**就是**块在 content 数组里的位次。用映射天然解决两件事——同一 index 的重复 start 覆盖而非重复计数、
+     * 到达顺序异常时最终仍能按 index 还原真实位次。
+     *
+     * 默认空实现——OpenAI/Gemini 无「块序列不得重排」的校验，回传顺序由各格式自行决定。
+     * Claude 必须实现：官方明令最新 assistant 消息内 thinking 块的序列须与生成时一致，不得重排。
+     */
+    fun accumulateBlockOrder(payload: String, order: MutableMap<Int, BlockKind>) = Unit
 
     /** 单条 SSE data 片段 → 归一增量事件（未知/无关片段返回空列表）。 */
     fun parseDelta(payload: String): List<ChatStreamEvent>
