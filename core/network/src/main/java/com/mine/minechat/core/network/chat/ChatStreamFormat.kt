@@ -48,6 +48,8 @@ internal class ToolCallAcc {
     val arguments = StringBuilder()
     /** 该调用的 ToolCallStart 是否已发出（防 arguments 分片多 chunk 重复发）。 */
     val startEmitted = AtomicBoolean(false)
+    /** Gemini part 级签名（`thoughtSignature`，与 functionCall 同级）；其余协议恒 null。见 [ToolCall.thoughtSignature]。 */
+    var thoughtSignature: String? = null
 }
 
 /** 把消息携带的图片全部编码为 base64（失败/文件缺失的跳过）。 */

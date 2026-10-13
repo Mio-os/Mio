@@ -67,6 +67,8 @@ internal object GeminiStreamFormat : ChatStreamFormat {
                                         put("name", tc.name)
                                         put("args", tc.arguments)
                                     })
+                                    // Gemini 3 强制：签名须原样回到**它当初所在的那个 part**（并行时只有第一个带）
+                                    tc.thoughtSignature?.let { put("thoughtSignature", it) }
                                 })
                             }
                         })
@@ -108,18 +110,47 @@ internal object GeminiStreamFormat : ChatStreamFormat {
         })
     }.deepMerge(request.extraBody).toString()
 
-    /** `candidates[0].content.parts[].functionCall` 完整到达（无 id，用 name 作关联键）。 */
+    /**
+     * `candidates[0].content.parts[].functionCall` 完整到达（无 id，用 name 作关联键）。
+     *
+     * **thoughtSignature 同步收下**（2026-10-13）：签名与 `functionCall` 同级挂在 part 上，Gemini 3 对**当前 turn 内**
+     * 每个 functionCall 强制校验，漏传即 400（`... is missing a thought_signature`）。并行调用时**只有第一个** FC part
+     * 带签名，其余为 null；顺序多步则每步各带一个。
+     *
+     * 官方另提示流式下签名可能落在**空 text 部件**里（与 FC 不同部件）。故两遍扫描：
+     * ① 先摘出「无 FC 部件」捎带的孤儿签名；② 再建 FC 槽位（部件内联签名直接归属）。
+     * 孤儿签名只在本 chunk **没有任何内联签名**时才回填给首个缺签名的调用——否则并行场景会把本该只属于
+     * 第一个 FC 的签名错配给第二个（官方明确「后续并行 FC 不带签名」）。
+     */
     override fun accumulateToolCalls(payload: String, acc: MutableMap<Int, ToolCallAcc>) {
         val obj = runCatching { streamJson.parseToJsonElement(payload) }.getOrNull()?.jsonObjectOrNull ?: return
         val parts = obj["candidates"]?.jsonArrayOrNull?.firstOrNull()?.jsonObjectOrNull
             ?.get("content")?.jsonObjectOrNull?.get("parts")?.jsonArrayOrNull ?: return
+        // ① 孤儿签名：出现在不含 functionCall 的部件上（官方：流式下可能在空 text 部件里）
+        var orphanSignature: String? = null
         for (part in parts) {
-            val fc = part.jsonObjectOrNull?.get("functionCall")?.jsonObjectOrNull ?: continue
+            val p = part.jsonObjectOrNull ?: continue
+            if (p["functionCall"]?.jsonObjectOrNull != null) continue
+            p["thoughtSignature"]?.jsonPrimitiveOrNull?.contentOrNull?.let { orphanSignature = it }
+        }
+        // ② FC 槽位：部件内联签名就地归属（并行时只有第一个带）
+        var inlineSignatureSeen = false
+        for (part in parts) {
+            val p = part.jsonObjectOrNull ?: continue
+            val fc = p["functionCall"]?.jsonObjectOrNull ?: continue
             val name = fc["name"]?.jsonPrimitiveOrNull?.contentOrNull ?: continue
             val slot = acc.getOrPut(acc.size) { ToolCallAcc() }
             slot.id = name
             slot.name = name
             slot.arguments.append(fc["args"]?.jsonObjectOrNull?.toString() ?: "{}")
+            p["thoughtSignature"]?.jsonPrimitiveOrNull?.contentOrNull?.let {
+                slot.thoughtSignature = it
+                inlineSignatureSeen = true
+            }
+        }
+        if (orphanSignature != null && !inlineSignatureSeen) {
+            acc.values.firstOrNull { it.name != null && it.thoughtSignature == null }
+                ?.let { it.thoughtSignature = orphanSignature }
         }
     }
 

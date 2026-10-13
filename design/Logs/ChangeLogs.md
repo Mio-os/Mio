@@ -3,6 +3,22 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-13 · Gemini `thoughtSignature` 全链路补齐：修「Gemini 3 + 工具调用必 400」（漏传签名）
+
+- **症状（官方硬要求，此前完全未实现）**：Gemini 3 对**当前 turn 内**每个 `functionCall` 强制校验 part 级签名，漏传即 400：
+  `Function call \`FC1\` in the \`1.\` content block is missing a \`thought_signature\`.`（[thought-signatures](https://ai.google.dev/gemini-api/docs/generate-content/thought-signatures)）。我们此前**收侧不取、发侧不写**，故「Gemini 3 + 开思考 + 用工具」必炸。用户上一轮已知情（报告为潜伏 400），本轮拍板「开始」。
+- **根因**：`accumulateToolCalls` 只认 `functionCall`，与它同级的 `thoughtSignature` 从未读取；`ToolCall` 无签名字段；请求侧构造 model 消息时也只写 `functionCall`。
+- **修法（收侧两遍扫描，防并行错配）**：
+  - `ToolCall` 增 `thoughtSignature: String? = null`；`ToolCallAcc` 增同名字段。
+  - `GeminiStreamFormat.accumulateToolCalls` 改为**两遍扫描**：① 先摘出「不含 FC 的部件」捎带的**孤儿签名**（官方明示流式下签名可能落在**空 text 部件**里）；② 再建 FC 槽位，**部件内联签名就地归属**。孤儿签名**只在本次无任何内联签名时**才回填给首个缺签名的调用——否则并行场景（签名只属第一个 FC）会把签名错配给第二个，等于伪造签名。
+  - 发侧：`thoughtSignature` 原样写回**它当初所在的那个 part**；null **不写键**（空串签名同样 400）。
+- **关键设计判断（省掉一整套落库改动）**：**不落库**。官方只校验**当前 turn**（`Only current turn is required; we don't validate on previous turns`），而工具回环全程在 `ChatGenerationRunner` 的内存 `messages` 里（进循环前构建一次、之后只 append，从不回 DB 重读）——两个范围正好重合。故 `MessagePartEntity`/`ChatMessagePart.Thinking` **零改动**，不动 schema、不清库。
+- **顺带回答用户疑问「OpenAI 历史切 Claude 会不会用不了」**：**不会**。校验起点是「最后一条含正文的 user 消息」，历史里 OpenAI 产的消息（本就无思考块）落在当前 turn 之前 ⇒ 属「允许省略」。签名是「同 turn 内自己刚吐的东西要原样喂回」，不是「跨协议历史要补齐」。
+- **测试**：新增 `GeminiThoughtSignatureTest.kt` 10 例（JUnit5，收+发两端同钉）——含并行「第二个必须 null」、孤儿不得错配、无签名不写键三例防线。
+- **验证**：`:app:assembleDebug` ✓、全量 `test` ✓（**1113 例 0 失败**，新增 10 例）。
+- **⚠ 未覆盖（如实记录）**：官方 FAQ 另有一条**独立** 400 面——并行调用若回传顺序交错成 `FC1, FR1, FC2, FR2` 即 400（正确顺序 `FC1, FC2, FR1, FR2`）。我们 `ChatGenerationRunner` 是「先 append assistant(toolCalls) 再逐条 append tool 结果」，**天然符合**正确顺序，故未踩；但这条约束**没有任何测试钉住**，属已知裸奔点。
+- **Claude 侧仍未做**（零注入分支不变）：Claude 的签名要求更狠（须回传 `thinking`+`signature` 块、且 5.x 上签名**绑定 system prompt/tools/前缀消息**，宏/正则/世界书任一改动即失效，需 `block_binding.prefix_mismatch_behavior` + beta 头兜底）——按用户口径「跟 Gemini 之前一样，支持最新的、老的让他自己填」，但此项需先补课，本轮未动。
+
 ## 2026-10-13 · FILETREE 覆盖审计收口：补 9 个源码 .kt + 5 个根文件节点，修 3 处路径错，并回填 T17 快照卡卡顿与 10-12 本地资产轮
 
 - **动因（审计发现）**：逐文件对拍 FILETREE 镜像区（`app/feature/core/keystore` + 根文件）与磁盘，查出三类漂移：**磁盘有树里无 9 个 .kt**、**树路径与磁盘不符 3 处**、**根构建文件整类缺失**。全部为「改代码未同步树」的历史欠账，非新代码引入。

@@ -145,7 +145,7 @@ class ChatStreamRepositoryImpl(
                             .takeIf { it.isNotBlank() }
                             ?.let { runCatching { streamJson.parseToJsonElement(it).jsonObjectOrNull }.getOrNull() }
                             ?: buildJsonObject { }
-                        ToolCall(acc.id ?: "call_$index", name, arguments)
+                        ToolCall(acc.id ?: "call_$index", name, arguments, acc.thoughtSignature)
                     }
                     if (pendingCalls.isNotEmpty()) emit(ChatStreamEvent.ToolCalls(pendingCalls))
                     when {

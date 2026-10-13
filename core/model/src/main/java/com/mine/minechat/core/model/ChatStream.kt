@@ -19,11 +19,19 @@ data class PromptMessage(
 /** 一条提示消息携带的图片：仅存 `file://` 地址，base64 压缩编码由 network 层完成。 */
 data class PromptImage(val url: String)
 
-/** 一次工具调用（归一当前模型返回的 `tool_calls` 条目）；[arguments] 用 JsonObject 承载，各 provider 序列化时自行转字符串/对象。 */
+/**
+ * 一次工具调用（归一当前模型返回的 `tool_calls` 条目）；[arguments] 用 JsonObject 承载，各 provider 序列化时自行转字符串/对象。
+ *
+ * [thoughtSignature] = **Gemini 专有**的 part 级签名（响应里与 `functionCall` 同级的 `thoughtSignature` 字段）：
+ * Gemini 3 对**当前 turn 内**每个 functionCall 强制校验，不回传即 400（并行调用时只有第一个 FC part 带签名，
+ * 其余为 null = 不写该键）；Gemini 2.5 可选。OpenAI/Claude 恒 null（两家无此字段）。
+ * 生命周期只在**一次生成的内存工具回环**内——官方只校验当前 turn，历史 turn 不校验，故**不落库**。
+ */
 data class ToolCall(
     val id: String,
     val name: String,
     val arguments: JsonObject,
+    val thoughtSignature: String? = null,
 )
 
 /** 一次流式补全请求（不含 HTTP 细节；data 层解析 [provider] 的格式/地址/密钥）。[modelId] = 请求用模型名（wire id，如 "gpt-4o"，非库主键）。 */
