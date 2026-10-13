@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -117,7 +119,11 @@ private fun ColumnScope.ThinkingTabBody(
     viewModel: AssistantEditViewModel,
 ) {
     Column(
-        modifier = Modifier.weight(1f),
+        modifier = Modifier
+            .weight(1f)
+            .verticalScroll(rememberScrollState())
+            // 骨架规约：悬浮页签条覆盖型，滚动容器自持底距，否则末项永久压在条下够不着
+            .padding(bottom = Dimens.segmentTabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
     ) {
         ThinkingActiveHint(active = activeType == type, activeType = activeType)
@@ -184,11 +190,7 @@ private fun ThinkingTabBodyPreview() {
         ) {
             val thinking = ProviderType.Google.defaultThinking()
             ThinkingTemplateSection(template = thinking.template, onTemplateChange = {}, onReset = {})
-            ThinkingSelectSection(
-                labels = thinking.levels.map { it.label },
-                selectedIndex = 0,
-                onSelect = {},
-            )
+            ThinkingSelectSection(labels = thinking.levels.map { it.label }, selectedIndex = 0, onSelect = {})
             ThinkingPreviewSection(body = thinking.renderBody())
         }
     }

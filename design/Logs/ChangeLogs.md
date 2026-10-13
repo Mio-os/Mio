@@ -23,6 +23,15 @@
 - **验证**：审计脚本复跑——**磁盘有树里无 = 0 / 树里有磁盘无 = 0**（扣规则豁免后双向归零）；树连接符结构校验异常 0 行。本轮**零源码改动**，纯文档。
 - **说明**：审计期间（11:00–11:07）另有一个无关提交（`9804672` 思考配置按协议分家）落地，其触碰的 FILETREE 条目未与本轮重叠，无冲突。
 
+## 2026-10-13 · 修「思考子页 Gemini 只露到第 4 档」：页签内容区漏了滚动容器 + 悬浮页签条底距，末项永久压在条下够不着
+
+- **症状（用户真机目视，2026-10-13 12:44 截图）**：思考子页 Gemini 页签的「档位映射」滑到最低只见到 **1 默认 / 2 最小 / 3 低 / 4 中**，**第 5 档「高」根本够不着**；OpenAI 页签（4 档）恰好放得下，故此前没暴露。
+- **根因（我 2026-10-13 引入）**：`AssistantThinkingScreen.ThinkingTabBody` 只写了 `Modifier.weight(1f)`——**既没有 `verticalScroll`，也没有 `padding(bottom = segmentTabClearance)`**。而 `SettingsTabsPage` 是**悬浮覆盖型**页签条（content 全高、`SegmentTabRow` 浮在内容之上、内容从条底下穿过，见骨架 KDoc §2026-10-07 批二），两条硬规约缺一不可：① 页签内容必须自己可滚；② 宿主滚动容器自持 108dp 底距，否则**末项静止时被条永久盖住**。两条都漏 ⇒ 内容被裁且无法滚动。
+- **实证**：其余 **8 个** `SettingsTabsPage` 调用方（预设详情/预设条目/世界书条目/知识库详情/工作环境详情）**无一例外**同时具备 `verticalScroll` + `segmentTabClearance`——本页是唯一漏网的。且 `uiautomator dump` 查不到任何 `scrollable="true"` 节点，直接证死「不可滚」而非「滚不动」。
+- **修法**：`ThinkingTabBody` 的 Column 补 `verticalScroll(rememberScrollState())` + `padding(bottom = Dimens.segmentTabClearance)`，与 8 个先例逐字对齐。
+- **⚠ 教训（规约层面）**：`SettingsTabsPage` 的两条避让规约目前只写在骨架 KDoc 里，**新调用方漏了不会被任何门禁拦住**（`lineGate` 只管行数）。已在 FILETREE 本页条目内就地标注该硬要求，避免下次再犯。
+- **验证**：`:feature:assistant:compileDebugKotlin` ✓、`lineGate` ✓（顺带压预览回软上限内）、`:app:assembleRelease` ✓、已装机 RMX1971（`minechat-release-20261013-12-35.apk`，数据保留）。
+
 ## 2026-10-13 · 思考配置按 API 协议分家（三协议各一份模板+档位）+ 修「Gemini 请求 400」：一份 OpenAI 口味模板喂三家，Gemini 顶层多出 `reasoning_effort` 被 proto-JSON 硬拒
 
 - **症状与取证**：用户贴出抓包 `request-*.json`（442 字节）——`systemInstruction` / `contents` / `generationConfig: {}` 全正常，**唯一异常是顶层多了一个 `reasoning_effort: "high"`**。对照官方 `GenerateContentRequest` schema（只认 `contents/tools/toolConfig/safetySettings/labels/systemInstruction/generationConfig/cachedContent/serviceTier/store`）⇒ 未定义字段，proto-JSON 解析器**硬拒 400**（Google 原文 `Unknown name "reasoning_effort" at 'request': Cannot find field.`）。关掉思考档位即好，正是因为空值档渲染成 `JsonNull`、合并侧把键摘掉了——**症状与机理完全吻合**。
