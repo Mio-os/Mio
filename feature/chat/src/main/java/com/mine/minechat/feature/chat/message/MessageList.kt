@@ -7,7 +7,9 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
@@ -18,6 +20,7 @@ import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.feature.chat.message.parts.ThinkingProbe
 
 /**
  * 消息列表：按序渲染各消息气泡；等待首响应期在末尾追加转圈指示器（[GeneratingIndicator]）；
@@ -112,6 +115,23 @@ fun MessageList(
         bottomPaddingPx = bottomPaddingPx, touchFlag = touchFlag, renderTick = renderTick,
         onPin = { director.send(ScrollCommand.Pin) },
     )
+
+    // TODO(debug) 复现取证（结案后删）：把列表侧的「贴底跟随 / 是否在滚 / 首可见项 / 钉底线」持续镜像进
+    // 思考探针。用 snapshotFlow 采集而非 SideEffect：后者只在重组时跑，拖动中会滞后 ⇒ 读到的不是点击
+    // 当拍真值。上一轮这两字段压根没接线（恒 false）⇒ 无法回答「同样起始几何、同样动作、方向却相反」。
+    // 钉底线 = 视口底 − 底部内边距（与 LazyColumn contentPadding.bottom 同式，同 MessageList 内既有算法）；
+    // 卡底若恒等于它 = 贴底钉底锁住了底边 ⇒ 卡片只能向上长。这正是待验证的假设。
+    LaunchedEffect(listState, followState, messages.size, bottomPaddingPx) {
+        snapshotFlow {
+            Triple(followState.following, listState.isScrollInProgress, listState.firstVisibleItemIndex)
+        }.collect { (following, scrolling, firstIdx) ->
+            ThinkingProbe.listFollowing = following
+            ThinkingProbe.listScrolling = scrolling
+            ThinkingProbe.firstVisibleIndex = firstIdx
+            ThinkingProbe.totalItems = listState.layoutInfo.totalItemsCount
+            ThinkingProbe.anchorLineY = listState.layoutInfo.viewportEndOffset - bottomPaddingPx
+        }
+    }
 
     // 「回到底部」FAB：显隐判定见 [rememberJumpFabVisible]，点击 = 显式回底指令（恢复跟随 + 收敛落底）
     val fabVisible = rememberJumpFabVisible(listState, bottomPaddingPx, generating, followState)

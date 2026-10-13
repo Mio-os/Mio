@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +70,15 @@ fun ThinkingBlock(
     val canCollapse = steps.size > ChainCollapsedVisibleCount
     // autoCollapse=true → 思考完毕自动折叠（默认）；false → 默认展开，由用户手动折叠
     var expanded by rememberSaveable(autoCollapse) { mutableStateOf(!autoCollapse) }
+    // TODO(debug) 复现取证（结案后删）：每张卡独立几何节点（首轮全局单例串卡，见 ThinkingProbe KDoc）
+    val probeNode = rememberThinkingProbe()
+    // TODO(debug) 复现取证（结案后删）：结构 + 每段思考文本尾部
+    LaunchedEffect(steps, expanded) {
+        ThinkingProbe.stepsShape(steps)
+        steps.forEachIndexed { i, s ->
+            if (s is ChatMessagePart.Thinking) ThinkingProbe.contentTail("步$i/展开=$expanded", s.content)
+        }
+    }
     val style = glassHazeStyle(
         tint = MaterialTheme.colorScheme.surfaceContainerHigh,
         blurRadius = ThinkingBlurRadius,
@@ -85,7 +95,7 @@ fun ThinkingBlock(
                 .hazeBlur(HazeInput.Sources(hazeState), style)
                 .border(1.dp, glassBorderColor(), ThinkingCardShape)
             else Modifier
-        ),
+        ).then(probeNode.modifier()),
     ) {
         val hiddenSteps = if (canCollapse) steps.dropLast(ChainCollapsedVisibleCount) else emptyList()
         val tailSteps = if (canCollapse) steps.takeLast(ChainCollapsedVisibleCount) else steps

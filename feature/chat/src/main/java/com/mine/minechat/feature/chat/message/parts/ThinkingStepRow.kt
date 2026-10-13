@@ -90,7 +90,7 @@ internal fun ThinkingStepRow(
             enter = expandVertically(),
             exit = shrinkVertically(),
         ) {
-            ThinkingStepContentBox(content = content)
+            ThinkingStepContentBox(content = content, onClick = clickTarget)
         }
     }
 }
@@ -145,12 +145,27 @@ private fun ThinkingStepChevron(onClick: (() -> Unit)?, hasContent: Boolean, exp
 
 /** 时间线内容区：左侧竖线（drawBehind）+ 缩进内边距 + 内容槽（[content] 为空早 return）。2026-09-26 ④ B批拆包自 [ThinkingStepRow]。 */
 @Composable
-private fun ThinkingStepContentBox(content: (@Composable () -> Unit)?) {
+private fun ThinkingStepContentBox(content: (@Composable () -> Unit)?, onClick: (() -> Unit)? = null) {
     if (content == null) return
     val lineColor = MaterialTheme.colorScheme.outlineVariant
+    // 2026-10-13：展开后的正文区也可点收起（原先只有标题行可点 ⇒ 点内容毫无反应，
+    // 实测 #6/#7 点击 y=422/445 无任何状态变更）。点击目标与标题行同源（[clickTarget]），
+    // 故「工具步骤 = 开详情 sheet」语义自动继承，不会误收起。
+    // 不叠 indication：与标题行一致（关波纹，避免长正文上出现整块高亮）。
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onClick,
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .drawBehind {
                 val x = ChatPartsDimens.timelineLineX.toPx()
                 val top = ChatPartsDimens.contentTopPadding.toPx()

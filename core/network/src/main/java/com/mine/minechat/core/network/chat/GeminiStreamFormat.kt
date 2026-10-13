@@ -26,6 +26,20 @@ private val FinishReasonPattern = Regex("\"finishReason\"\\s*:\\s*\"")
  */
 private const val SkipSignatureValidator = "skip_thought_signature_validator"
 
+/** TODO(debug) 取证辅助（结案后删）：尾换行计数 + 换行转义。 */
+private fun trailingNl(s: String): Int {
+    var n = 0
+    for (i in s.indices.reversed()) {
+        val c = s[i]
+        if (c == '\n') n++ else if (c == ' ' || c == '\t' || c == '\r') continue else break
+    }
+    return n
+}
+
+/** TODO(debug) 取证辅助（结案后删）：可见化换行/制表，便于肉眼核对原文。 */
+private fun esc(s: String): String = s
+    .replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+
 /** 是否 Gemini 3 系（签名**强制**校验只对 3 系生效；2.5 系签名可选，故不注入占位值）。 */
 private val Gemini3Pattern = Regex("gemini-3", RegexOption.IGNORE_CASE)
 
@@ -199,9 +213,23 @@ internal object GeminiStreamFormat : ChatStreamFormat {
                 val thoughtText = thought?.takeIf { it.booleanOrNull == null }?.contentOrNull
                 val thoughtFlag = thought?.booleanOrNull == true
                 when {
-                    !thoughtText.isNullOrEmpty() -> add(ChatStreamEvent.ThinkingDelta(thoughtText))
+                    !thoughtText.isNullOrEmpty() -> {
+                        // TODO(debug) 复现取证（结案后删）：Gemini 思考增量原文——用户报「展开后文本末尾
+                        // 凭空多两行空白」且 OpenAI 正常 ⇒ 首要嫌疑是 Gemini 把换行/空 part 也当 thought 发。
+                        com.mine.minechat.core.model.log.MineLog.w(
+                            "ThinkProbe",
+                            "Gemini思考增量 len=${thoughtText.length} 尾换行=${trailingNl(thoughtText)} 原文=[${esc(thoughtText)}]",
+                        )
+                        add(ChatStreamEvent.ThinkingDelta(thoughtText))
+                    }
                     text == null -> Unit
-                    thoughtFlag -> add(ChatStreamEvent.ThinkingDelta(text))
+                    thoughtFlag -> {
+                        com.mine.minechat.core.model.log.MineLog.w(
+                            "ThinkProbe",
+                            "Gemini思考(布尔) len=${text.length} 尾换行=${trailingNl(text)} 原文=[${esc(text)}]",
+                        )
+                        add(ChatStreamEvent.ThinkingDelta(text))
+                    }
                     else -> add(ChatStreamEvent.TextDelta(text))
                 }
             }

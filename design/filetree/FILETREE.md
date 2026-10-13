@@ -142,9 +142,10 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   └── parts/             · 内容块（分段渲染）
 │   │       │   │       ├── MessagePartBlocks.kt · 内容块调度（Text/Thinking/Tool → 块，ContentBlock 带 partIndex = 富内容块标识 D7 要素）；logPartBlocks 调试日志加 BuildConfig.DEBUG 闸（调用点在 MessageBubble 组合体内、流式期每 delta 一跑；release 被 R8 整段移除）；describePart 的穷尽 when = 新增 part 类型唯一编译逼出点
 │   │       │   │       ├── TextPart.kt           · 正文块（Markdown 渲染入口，透传 markdown/latex/html 三开关）
-│   │       │   │       ├── ThinkingBlock.kt      · 思考块（隐藏步骤段与步骤正文各一段 `AnimatedVisibility(expandVertically/shrinkVertically)`：尺寸与内容生命周期同一条时间线、两方向都由裁剪驱动；步骤分派私件 StepItem）
-│   │       │   │       ├── ThinkingStepRow.kt    · 思考步骤行（图标槽/右箭头/时间线内容区三私件；内容区 `AnimatedVisibility` 裁剪显现——`clip` 默认 true + exit 跑完才销毁 ⇒ 展开被容器露出、收起被容器挡掉）
-│   │       │   │       ├── ReasoningStep.kt      · 推理步骤（灯泡图标/标题三分支/右侧耗时三私件；子件内 thinkingTitle 空判保 K2 智能转换链；内容变化同拍打 RenderCommitTick + ReasoningPreviewTailPin 监听 maxValue 钉预览尾——思考高速大块冲底修）
+│   │       │   │       ├── ThinkingBlock.kt      · 思考块（隐藏步骤段与步骤正文各一段 `AnimatedVisibility(expandVertically/shrinkVertically)`：尺寸与内容生命周期同一条时间线、两方向都由裁剪驱动；步骤分派私件 StepItem；挂 `rememberThinkingProbe()` 卡级几何探针——见 ThinkingProbe）
+│   │       │   │       ├── ThinkingStepRow.kt    · 思考步骤行（图标槽/右箭头/时间线内容区三私件；内容区 `AnimatedVisibility` 裁剪显现——`clip` 默认 true + exit 跑完才销毁 ⇒ 展开被容器露出、收起被容器挡掉；**内容区与标题行同源可点**〔2026-10-13：此前只有标题行可点 ⇒ 展开后点内容毫无反应；点击目标复用 clickTarget ⇒ 工具步骤「开详情 sheet」语义自动继承、不误收起〕）
+│   │       │   │       ├── ReasoningStep.kt      · 推理步骤（灯泡图标/标题三分支/右侧耗时三私件；子件内 thinkingTitle 空判保 K2 智能转换链；内容变化同拍打 RenderCommitTick + ReasoningPreviewTailPin 监听 maxValue 钉预览尾——思考高速大块冲底修；**正文展示层 `trimEnd()`**〔2026-10-13：Gemini 把段末空行也当 thought 发下来、累积是裸拼接 ⇒ 展开后末尾凭空多两行空白；**只在展示层裁**，库里 content 原样不动以保证回传/导出保真，且对存量消息同样生效〕）
+│   │       │   │       ├── ThinkingProbe.kt      · **思考容器复现取证**（internal object + `ThinkingProbeNode`，TODO(debug) 结案后整体移除）：判别「展开往上长还是往下长」——**每张卡各持一节点**（首轮全局单例导致多卡互相覆盖，铁证 `点击 y=445 卡高=132` 点在卡外却记卡内）；判据 = 分离「自身增高 Δh」与「列表滚动位移 Δtop」（顶边钉住 ⇒ 向下长 / 底边钉住 ⇒ 向上长 / 否则混合）；`MessageList` 侧用 `snapshotFlow` 持续镜像跟随态·滚动中·首可见项·钉底线（用 SideEffect 在拖动中滞后，读到的不是点击当拍真值）；几何只留内存 `@Volatile`、仅「点击 / +200ms / +700ms」各记一行（日志 sink 是同步文件 IO，逐帧打点会自造卡顿污染测量）
 │   │       │   │       ├── ToolStep.kt           · 工具步骤（icon/label lambda 为 ToolStepIcon/ToolStepLabel 私件，呼吸动画取值留本件）
 │   │       │   │       ├── AttachmentContent.kt    · 附件渲染（图片等比铺开 + 文件卡片；气泡图 Coil model 经 localPathOf 解码——裸剥前缀会裂转义扩展名图）
 │   │       │   │       ├── SummaryBlock.kt     · 压缩摘要卡（方案 → design/功能/上下文压缩/方案.md）：只读卡片——Settings_ContextCompress 图标 +「上下文摘要」+ ≈N token（estimateTokens 现算）+ 右箭头展开收起（rememberSaveable），hint 恒显，展开后 TextPart 渲染摘要正文（三开关与气泡同源）；⚠ 永不接删除等写操作（parent_id CASCADE 连带删整段下游 = 唯一丢用户数据处，见 MessageActions 特判）

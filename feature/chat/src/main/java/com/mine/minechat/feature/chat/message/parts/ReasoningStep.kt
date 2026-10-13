@@ -121,6 +121,8 @@ fun ReasoningStep(part: ChatMessagePart.Thinking) {
         expanded = state == ReasoningCardState.Expanded,
         onExpandedChange = { next ->
             MineLog.w(TAG, "思考手动开关: ${if (next) "展开" else "收起"} loading=$loading contentLen=${part.content.length}") // TODO(debug) 复现诊断
+            // TODO(debug) 复现取证（结案后删）：记录展开前文本真实尾部（判定「多两行」是否来自数据）
+            ThinkingProbe.contentTail("手动${if (next) "展开" else "收起"}前 len=${part.content.length}", part.content)
             state = if (loading) {
                 if (next) ReasoningCardState.Expanded else ReasoningCardState.Preview
             } else {
@@ -260,7 +262,10 @@ private fun ReasoningContent(
             },
     ) {
         Text(
-            text = content,
+            // 尾部空白裁掉（2026-10-13）：思考原文常以 `\n\n` 收尾（实测 Gemini 把段末空行也当 thought 发下来，
+            // 累积时是裸拼接、不裁剪），Text 忠实渲染 ⇒ 展开后末尾凭空多两行空白。**只在展示层裁**：
+            // 库里 content 原样不动（回传/导出保真），且对已存在的存量消息同样生效。
+            text = content.trimEnd(),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.fillMaxWidth(),
