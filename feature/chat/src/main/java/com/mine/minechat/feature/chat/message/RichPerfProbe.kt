@@ -190,7 +190,7 @@ internal object RichPerfProbe {
                     if (costs[i] > (costMax[label] ?: 0L)) costMax[label] = costs[i]
                 }
             }
-            lines += "=== 汇总 原因=$reason 事件=$count(丢$dropped) 帧=$frameCount 卡顿帧=$jankCount(丢$jankDropped) " +
+            lines += "=== 汇总 原因=$reason 事件=$count(丢$dropped) 帧=$frameCount 帧间隔异常=$jankCount(丢$jankDropped) " +
                 "预算=${ms(budgetNs)}ms ==="
             // 段耗时：按合计降序（谁最贵排最前）
             costTotal.entries.sortedByDescending { it.value }.take(8).forEach { (label, total) ->
@@ -208,7 +208,8 @@ internal object RichPerfProbe {
             var maxDelta = 0L
             for (i in 0 until jankCount) if (jankDelta[i] > maxDelta) maxDelta = jankDelta[i]
             if (jankCount > 0) {
-                lines += "帧: 卡顿阈值=${ms(budgetNs + budgetNs / 2)}ms 最大卡顿=${ms(maxDelta)}ms"
+                lines += "帧间隔: 异常阈值=${ms(budgetNs + budgetNs / 2)}ms 最大异常=${ms(maxDelta)}ms" +
+                    "（⚠ 非 jank 判据，见类注释；jank 请看 FrameJankProbe）"
             }
             // 时钟偏差自检：>1s 即认定两时钟不同源 ⇒ 本轮「邻近=」归因不可信（帧间隔仍有效）
             val skew = clockSkewNs
@@ -220,7 +221,7 @@ internal object RichPerfProbe {
                 "时钟自检: 同源 ✓（偏差=${ms(skew)}ms）"
             }
             for (i in 0 until minOf(jankCount, JANK_LINES)) {
-                lines += "卡顿 #${i + 1} Δ=${ms(jankDelta[i])}ms 邻近=[${jankCtx[i]}]"
+                lines += "帧间隔异常 #${i + 1} Δ=${ms(jankDelta[i])}ms 邻近=[${jankCtx[i]}]"
             }
             count = 0
             dropped = 0
@@ -239,8 +240,21 @@ internal object RichPerfProbe {
 }
 
 /**
- * 帧探针装配（挂在 LazyColumn 所在列表壳上）：按屏幕刷新率设帧预算、**仅滚动期**逐帧采间隔、
+ * 帧**间隔**探针装配（挂在 LazyColumn 所在列表壳上）：按屏幕刷新率设帧预算、**仅滚动期**逐帧采间隔、
  * 滚动停止后汇总落盘。
+ *
+ * ## ⚠ 判据已废弃（2026-10-13，**不得再作为 jank 依据**）
+ * 本探针用 `Choreographer` 帧回调间隔 > 1.5×预算 记「帧间隔异常」。该指标**定义不成立**：
+ * **帧回调间隔 ≠ 帧渲染耗时**——120Hz 下 vsync 快于渲染，「本 vsync 无新内容提交」会让下一帧
+ * 间隔变成 2×/3× 周期（16.6/24.9ms），**而那些帧完全健康**。故：
+ * - **用户有没有掉帧** ⇒ 只看 [FrameJankProbe]（`FrameMetrics`/deadline 平台口径），**不看本探针**
+ * - 本探针保留的真实价值 = **帧间隔形态**（提交节奏）与**滚动期事件时间轴**（邻近动作归因），
+ *   输出名已从「卡顿帧」改为「**帧间隔异常**」，避免误导
+ *
+ * ⚠ **勿再引用「旧判据高估 7 倍」这一说法——它是错的**：曾据「0.75% vs 平台 0.10%」下此断言，
+ * 但那两数**分母不同**（本探针分母 = 滚动期帧数，平台 = 全部帧数）。同轮重测显示两者**绝对帧数
+ * 同量级**（本探针 23 / 平台判据 10 / 平台 gfxinfo 19）。**不得**把本探针的比率与 `gfxinfo`
+ * 的比率直接相除。
  *
  * ⚠ **帧回调只在滚动期挂**：`postFrameCallback` 自续 = 强制持续出帧（常驻满帧渲染，耗电且把管线
  * 人为焐热，反而污染测量）——故滚动开始才挂、停止即摘。

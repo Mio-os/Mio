@@ -45,8 +45,12 @@ internal fun MessageListBody(
     content: LazyListScope.() -> Unit,
 ) {
     val latexMeasurer = rememberLatexInlineMeasurer()
-    // TODO(debug) 滚动卡顿取证（结案后删）：帧间隔采样 + 滚动停止时汇总落盘
+    // TODO(debug) 滚动卡顿取证（结案后删）：帧间隔采样（App 侧节奏）+ 滚动停止时汇总落盘。
+    // ⚠ 其「帧间隔异常」**不是** jank 判据（120Hz 下系统性高估，见 RichPerfProbe 类注释）。
     RichPerfScrollProbe(listState)
+    // TODO(debug) 滚动卡顿取证（结案后删）：**平台口径掉帧**（FrameMetrics/DEADLINE）——回答
+    // 「用户有没有掉帧」的权威源；与上面的 App 内部观测**分工不混用**，见 FrameJankProbe。
+    FrameMetricsProbe(listState)
     Box(modifier.fillMaxSize()) {
         CompositionLocalProvider(
             LocalLatexMeasurer provides latexMeasurer,
