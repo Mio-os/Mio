@@ -1,5 +1,11 @@
 package com.mine.minechat.feature.chat.message
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -23,8 +29,8 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.chat.message.parts.ThinkingProbe
 
 /**
- * 消息列表：按序渲染各消息气泡；等待首响应期在末尾追加转圈指示器（[GeneratingIndicator]）；
- * 生成中且「消息生成头像涌动」开关开启时，末尾流式助手消息的头像花边旋转涌动。
+ * 消息列表：按序渲染各消息气泡；等待首响应期的转圈住在末尾锚点 item 内（首字符到 shrink 缓收，
+ * [GeneratingIndicator]）；生成中且「消息生成头像涌动」开关开启时，末尾流式助手消息的头像花边旋转涌动。
  * [versions] 为每个消息 id → 同轮全部版本 id；[onRegenerate]/[onSwipeVersion] 透传给气泡操作行。
  * [skin] = 换肤上下文柄（脚本表 + 指纹 + 快照仓，ChatScreen 一次装配），逐条按**显示深度**
  * （从最新往回数，最新 = 0，ST script.js:1806）派发给气泡；[macroEvaluator] = 换肤期宏求值
@@ -51,6 +57,8 @@ import com.mine.minechat.feature.chat.message.parts.ThinkingProbe
 internal val listBottomSpacingAboveInput = 32.dp
 // 列表末尾锚点（5dp 占位项）：保证「滚到底」有稳定末项落点（对齐 MR ScrollBottomKey）
 private val scrollBottomAnchorSize = 5.dp
+// 等待转圈缓收时长（ui-rules.md §3.9）：转圈瞬消 = 内容收缩单帧 clamp 下沉；缓收把下沉摊平成 ~3px/帧
+private const val GeneratingIndicatorExitMillis = 300
 
 @Composable
 fun MessageList(
@@ -96,13 +104,14 @@ fun MessageList(
     val bottomPaddingPx = with(density) {
         (Dimens.spacingL + listBottomSpacingAboveInput + innerPadding.calculateBottomPadding()).toPx()
     }
-    // 全部滚动副作用（记录 / IME 补偿 / 意图① 定位 / 意图② 结构落底 / 意图③ 发送回底）整体移出本文件
-    // （2026-09-25 Phase 3，守 300 行硬限）：**声明序 = 执行序**的时序契约随迁，见 [MessageListScrollEffects]。
+    // 全部滚动副作用（记录 / IME 补偿 / 意图① 定位 / 意图② 结构落底 / 意图③ 发送回底 / 意图④ 前置合流）
+    // 整体移出本文件（2026-09-25 Phase 3，守 300 行硬限）：**声明序 = 执行序**的时序契约随迁，见 [MessageListScrollEffects]。
     // 调用点位置与原「记录效应」处一字不差 ⇒ 各效应之间、以及与下方 [FollowStateObserver] 的相对顺序不变。
     MessageListScrollEffects(
         listState = listState, sid = sid, messageCount = messages.size,
         savedScroll = savedScroll, director = director,
         bottomPaddingPx = bottomPaddingPx, awaitingFirstToken = awaitingFirstToken,
+        generating = generating, liveParts = messages.lastOrNull()?.parts,
         hasOlder = hasOlder, onLoadOlder = onLoadOlder,
     )
 
@@ -136,6 +145,15 @@ fun MessageList(
     // 「回到底部」FAB：显隐判定见 [rememberJumpFabVisible]，点击 = 显式回底指令（恢复跟随 + 收敛落底）
     val fabVisible = rememberJumpFabVisible(listState, bottomPaddingPx, generating, followState)
 
+    // TODO(debug) 取证（结案后删）：正文出现瞬间的逐帧几何（窗口 = 首帧前后各 24 帧）。
+    // 回答「正文满高插入顶下底边后，钉底补偿是同帧原子落地还是晚一帧」——探针只读 layoutInfo，
+    // 不引入第二份几何状态（首轮 ThinkingProbe 全局单例串卡的教训见其 KDoc）。
+    FrameGeometryProbeHost(
+        listState = listState,
+        followState = followState,
+        bottomPaddingPx = bottomPaddingPx,
+    )
+
     MessageListBody(
         listState = listState, touchFlag = touchFlag,
         innerPadding = innerPadding, renderTick = renderTick, listAnchor = listAnchor,
@@ -154,7 +172,7 @@ fun MessageList(
 
 /**
  * 条目 DSL（2026-09-26 ④ B批拆包自 [MessageList]；LazyListScope 扩展 = 非组合函数）：
- * 消息气泡（含显示深度 / 头像涌动）+ 首响应等待转圈 + 末尾滚动锚点。声明序与原主件逐字一致。
+ * 消息气泡（含显示深度 / 头像涌动 / 流式 chrome 门控）+ 末尾滚动锚点（等待转圈同居、首字符到缓收）。
  */
 private fun LazyListScope.messageItems(
     messages: List<ChatMessage>,
@@ -186,17 +204,28 @@ private fun LazyListScope.messageItems(
             depth = messages.size - index - 1,
             surging = generating && config.avatarSurge &&
                 message.role == ChatRole.Assistant && message.id == lastMessageId,
+            // 流式中的末条（不限角色：用户消息短暂成末条的窗口被发送期发射粒度天然避开——占位与
+            // generating 同拍落屏）：操作行+统计行整组离场，生成结束缓入（B1 2026-10-14）
+            streaming = generating && message.id == lastMessageId,
         )
     }
-    // 生成等待期（点发送 → 收到首字符）才显示转圈；首字符一到转圈消失、由胶囊描边接管（接收期旋转）
-    if (awaitingFirstToken) {
-        item(key = "generating") {
-            GeneratingIndicator()
-        }
-    }
-    // 列表末尾锚点：让「滚到底」有稳定落点（对齐 MR 末尾 ScrollBottomKey）
+    // 列表末尾锚点 + 等待转圈同居一个**常驻** item（2026-10-14，ui-rules.md §3.9）：
+    // 旧形态（转圈独立 item、首字符到瞬删）+ 消息瞬插 = 测端 clamp 下沉与插入 settle 上拽的两步回弹
+    // （用户目视「下沉一下再弹回」）。改常驻后：首字符到 → 转圈在本 item 内 shrink 缓收（下沉摊平，
+    // 接收期旋转由胶囊描边接管）；生成结束本 item 收回纯锚点态，零结构变化。enter = None：发送瞬间
+    // 的出现保持即时形态（与意图③ 回底滚动同拍吸收，不引入新入场节奏）。
     item(key = "scroll-bottom") {
-        Spacer(Modifier.height(scrollBottomAnchorSize))
+        Column {
+            AnimatedVisibility(
+                visible = awaitingFirstToken,
+                enter = EnterTransition.None,
+                exit = shrinkVertically(tween(GeneratingIndicatorExitMillis)) +
+                    fadeOut(tween(GeneratingIndicatorExitMillis)),
+            ) {
+                GeneratingIndicator()
+            }
+            Spacer(Modifier.height(scrollBottomAnchorSize))
+        }
     }
 }
 

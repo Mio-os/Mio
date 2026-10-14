@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.feature.chat.R
+import com.mine.minechat.feature.chat.message.FrameGeometryProbe
 import com.mine.minechat.feature.chat.message.LocalRenderCommitTick
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.designsystem.icon.AppIcons
@@ -86,12 +87,18 @@ fun ReasoningStep(part: ChatMessagePart.Thinking) {
             if (!state.expanded) {
                 state = ReasoningCardState.Preview
                 MineLog.w(TAG, "Thinking→Preview contentLen=${part.content.length}") // TODO(debug) 复现诊断，w 级过 R8
+                // TODO(debug) 时序取证（结案后删）：思考首个 delta —— 与「发送」「思考结束」拉开时间轴
+                ThinkingTimeline.thinkingFirstChunk(part.content.length)
+                // TODO(debug) 几何取证（结案后删）：②= 思考窗「后 24 帧」倒计时起点（卡片首次组合）
+                FrameGeometryProbe.noteThinkingFirstChunk()
             }
             // 与 recomposition 同帧、在测量前：电平 pending 在增长自己那次测量里 = 钉底原子落地
             renderTick.tick()
         } else if (state == ReasoningCardState.Preview) {
             state = ReasoningCardState.Collapsed
             MineLog.w(TAG, "Thinking Preview→Collapsed contentLen=${part.content.length}") // TODO(debug) 复现诊断，w 级过 R8
+            // TODO(debug) 时序取证（结案后删）：思考结束 = 正文即将出现的判别关键点
+            ThinkingTimeline.thinkingCollapsed(part.content.length)
         }
     }
     ReasoningPreviewTailPin(scrollState = scrollState, loading = loading, isPreview = { state == ReasoningCardState.Preview })
@@ -228,11 +235,13 @@ private fun ReasoningContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            // 增长平滑（2026-10-11 闪面根治，与正文气泡 AssistantBodyBubble 同款）：展开态流式
-            // 每 delta 高度硬台阶 +1 行（2026-10-09 甲案废整卡 animateContentSize 后增长无人接管）
-            // ⇒ 钉底逐行硬跳 = 「下面一直闪」；弹簧抹平后与正文观感一致。显隐动画仍归
-            // ThinkingStepRow 的 AnimatedVisibility（裁剪驱动）管——只接管稳态增长，不回到甲案前
-            // 「整卡动画 + 裸 if」的坏组合（内容生命周期问题已被 AnimatedVisibility 解决）。
+            // 增长平滑（2026-10-11 闪面根治）：展开态流式每 delta 高度硬台阶 +1 行 ⇒ 钉底逐行硬跳 =
+            // 「下面一直闪」；弹簧抹平后与正文观感一致。显隐动画仍归 ThinkingStepRow 的
+            // AnimatedVisibility（裁剪驱动）管——本层只接管稳态增长，不回到甲案前「整卡动画 + 裸 if」。
+            //
+            // ⚠ 位置不可外移（2026-10-13 实测回退）：本列在思考卡圆角 Surface 的**内侧**，动画在此时
+            // Surface 按**动画中的高度**测量、圆角贴着底边走；一旦上提到卡外或「思考+正文」共同父容器，
+            // Surface 仍按**终值**测量，底边圆角落在父高度之外被裁掉 ⇒ 屏上反复「直角切口 ↔ 圆角」。
             .animateContentSize()
             .let { contentModifier ->
                 if (isPreview) {

@@ -33,6 +33,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.feature.chat.R
+import com.mine.minechat.feature.chat.message.FrameGeometryProbe
+import com.mine.minechat.feature.chat.message.rememberGeoNode
 import com.mine.minechat.core.designsystem.theme.glassBorderColor
 import com.mine.minechat.core.designsystem.theme.glassHazeStyle
 import com.mine.minechat.core.model.ChatMessagePart
@@ -72,6 +74,8 @@ fun ThinkingBlock(
     var expanded by rememberSaveable(autoCollapse) { mutableStateOf(!autoCollapse) }
     // TODO(debug) 复现取证（结案后删）：每张卡独立几何节点（首轮全局单例串卡，见 ThinkingProbe KDoc）
     val probeNode = rememberThinkingProbe()
+    // TODO(debug) 几何取证（结案后删）：思考卡高度/顶边 —— 判「f=0 那股高度增量是否出自它」
+    val geoNode = rememberGeoNode(FrameGeometryProbe.LABEL_THINKING)
     // TODO(debug) 复现取证（结案后删）：结构 + 每段思考文本尾部
     LaunchedEffect(steps, expanded) {
         ThinkingProbe.stepsShape(steps)
@@ -95,7 +99,9 @@ fun ThinkingBlock(
                 .hazeBlur(HazeInput.Sources(hazeState), style)
                 .border(1.dp, glassBorderColor(), ThinkingCardShape)
             else Modifier
-        ).then(probeNode.modifier()),
+        ).then(probeNode.modifier())
+            // TODO(debug) 几何取证（结案后删）：思考卡自身高度/顶边 —— 判「f=0 那股高度是否出自它」
+            .then(geoNode.modifier()),
     ) {
         val hiddenSteps = if (canCollapse) steps.dropLast(ChainCollapsedVisibleCount) else emptyList()
         val tailSteps = if (canCollapse) steps.takeLast(ChainCollapsedVisibleCount) else steps

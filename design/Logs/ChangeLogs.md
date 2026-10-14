@@ -3,6 +3,42 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-14（夜·收）· geo10 验收：B 全生效、A 半生效——首帧两拍「暂时接受」，根治方案停档（§3.9 弧收）
+
+- **geo10 帧证**：② 首帧 0→**252**（geo9 354；chrome 门控生效）、④ **+144**（原 +156；气泡 10dp 生效）、上跳 354→252、**pin 标记 f=+00**（geo9 为 f=+01——点火已提前进增长帧）；占位全程 0 高（本轮 3.2s 等待）、转圈缓收、② 零结构变化，均无退。
+- **残留（用户目视与帧证逐点一致，裁定「暂时接受」）**：补正仍 f=+01 落地 = **首帧两拍**——内容先在输入框上方空白带**落低一整卡**（可见 ~147px 一帧），下一帧整体上顶就位。用户规范（RikKA 顺序）：**容器先对 → 内容首帧即最终位置 → 同帧顶上去**；我们缺最后一环。流式大 chunk 同族残留（geo10 f=+09 +156 探底一帧才被拽回）。
+- **根源定位（终版）**：参数效应在遍历内（重组 apply 期）重启，launch→channel→run-loop 派发链晚于增长的测量 pass；`requestScrollToItem` 的消费点 = **下一次测量**——请求式 API 结构性盖不住已跑完的测量，与点火早晚无关。
+- **根治方案停档（回来直接做，全记录 → 待办 #35 ①）**：帧前收集器——ChatScreen 经 CompositionLocal 下发 uiState 流（LocalRichStreamingMessageId 先例）；副作用文件参数效应换流收集器（map 末条 parts → distinctUntilChanged → drop(1) → collect 中 send(Pin)，generating 用 rememberUpdatedState）：chunk flush 在帧间落 uiState 发射 ⇒ 收集链整体在下一帧 Choreographer **CALLBACK_ANIMATION 段**排干（Choreographer 保证 ANIMATION 恒先于 TRAVERSAL = 重组+测量+绘制）⇒ 电平在增长自己的测量**开始前**已 pending、被其消费 ⇒ 探底帧永不落屏。已证伪勿重试：参数效应路径（本条）；同步 scrollToEnd 逐字路径（违反导演自律，2026-09-21 ANR 教训领域）。
+- **本轮零代码改动**（验收轮只写档）：ui-rules.md §3.9 证据块补 geo10 结论与停档指针；待办 #35 ① 三轮始末 + 停档方案全记录；本条。§3.9 弧代码（空占位 + 幕布回退 + A/B + 取证探针）随本条一并提交。
+
+## 2026-10-14（夜）· 首帧就位（意图④ 前置合流）+ 生成期 chrome 门控 + 助手气泡 10dp（geo9 → A/B）
+
+- **geo9 帧级验收（用户「好了」后取帧）**：空占位架构生效——等待期 item `43:0` 全程 0 高（16.6s 长等待压测过）、② item 总数恒定无插入事件、首偏移在增长帧纹丝不动（-274→-274，390px 掀翻绝迹）、转圈在锚点 item 内缓收；④ 同款原地 +156。**但用户目视裁定（精确到机制）**：回弹死了，**首帧位置错**——「RikKA 生成的瞬间就是正确的位置，然后当时的内容会被直接顶上去；我们瞬间的内容在底部，然后才被顶上去」。帧证吻合：f=+00 越线 +879→+1233（354 探底帧可见），pin 标记 f=+01 才出现（pin后=0ms）。
+- **根源**：Pin 的执行早已是 `requestScrollToItem` 合流电平（与增长同一次测量原子的设计意图就写在 ScrollDirector KDoc），但**点火是反应式**——观察器 snapshotFlow 重组后再派发一跳，电平只能等下一次测量 = 首增长必然裸落地一帧。旧架构的消息数 Settle 恰好是「参数效应 apply 期入队」的同帧原子（geo7 f=0 越线=+0 的由来）；占位让 ② 不再改 messageCount，settle 触发源消失，首增长退化为普通 chunk 只能吃一帧迟。
+- **A（根治时序，意图④ 前置合流）**：`MessageListScrollEffects` 新增第七效应——末条 parts 签名参数效应（`LaunchedEffect(sid, liveParts)`，生成中即 `send(Pin)`）：chunk 落屏的那次重组 apply 期入队，requestScrollToItem 电平 pending 在**增长自己的**测量 pass 里被消费 ⇒ 首帧即正确位置 + 上文同帧被顶上去。时序学 settle（geo7 实证同帧原子）、不学观察器（geo9 实证晚一帧）；执行侧双闸 + Pin 电平去重照旧，单写者纪律不破，宿主/ViewModel 零改动。
+- **B（幅度收窄）**：① 生成期 chrome 门控——`MessageBubble` 操作行+统计行包 `AnimatedVisibility(visible = !streaming)`（流式整组离场、生成结束 expand+fade ~200ms 缓入，rikkahub showActions = last && !loading 同款；行组无圆角非形状拥有者，§3.9-① 不适用）——首 chunk 不再带 ~70px chrome；② 助手气泡垂直内边距 16→10dp（`MessageBodyBubble`，用户点头；流式首帧 156→~124）。**「卡片 12→6dp」作废**：实测 ThinkingVerticalPadding 本就 4dp（此前 12 系误记——那是横向），无可收。用户侧气泡暂保持 16dp，统一与否待观感。
+- **铁律同步**：ui-rules.md §3.9 条款② 标题补「首帧就位」+ 语义句（补偿电平必须 pending 在增长自己的测量里）+ 证据块补 geo9 三判与修法；CLAUDE.md 速览句同步；待办 #35 ① 补第二轮；FILETREE 四节点（MessageList / MessageListScrollEffects / MessageBubble / MessageBodyBubble）。上机验证：装机后用户复现（geo10 待取）。
+
+## 2026-10-14（晚）· 首现机制改版：幕布揭示被用户否决 → 空占位架构 + 转圈常驻缓收（§3.9 条款② 重写）
+
+- **geo8 验收 + 用户观感裁定（最终否决）**：入场揭示动画真机验证——卡片元素级确实 0→214 平滑展开（帧证确认），但用户逐帧目视两处否决：正文**幕布感**（「内容是从左上角到右下角扫出来的，不是在长」——AnimatedVisibility 揭开预成型内容）与 ② 的**下-上回弹**（转圈瞬消 clamp 下沉 ~120px → 消息插入 settle 一步拽回）。裁决：内容必须「被写出来」不是「被掀开」⇒ 当日 AppearReveal 整块回退（组件删除、四文件撤销，探针保留）。**同日探针读数新知**：LazyList `layoutInfo` item 尺寸 = 结构性快照（不随帧内动画增长更新——geo8 实证 item 冻结 438 而卡片 GeoNode 0→214），帧证判读以元素级 GeoNode 为准。
+- **rikkahub 二次对拍（用户指令「你看看 RikKA 根本不是这样做的」）**：① 内容块**无任何首现入场动画**——首 chunk 按自然小尺寸直接出现，此后增量靠各容器 animateContentSize 补间；② 助手消息项**从发送起就在列表**（空 parts 占位 ≈0 高，isEmptyUIMessage 门）；③ 转圈独立 item **整个流式期常驻**——「删 A 插 B」交换在它的结构里不可能发生。
+- **落地（空占位架构）**：`ChatLiveGeneration.withLive` 撤「parts 空不叠加」门 → 新轮从 register 起叠加空 parts 助手消息（`MessageBubble` 新增空占位门：整条不渲染 ≈0 高）；② 时刻列表结构零变化、首内容原地长出——「删转圈 + 插消息」两步交换与 390px 掀翻从机制上消失。**重生成等待期特意豁免**（原位替换分支，空占位会把旧消息瞬间换 0 高 = 塌方，等首 delta 再叠加，旧行为）。占位与占位结构相等 ⇒ 宿主 StateFlow 按相等去重，等待期派生（打字等）不误发射。
+- **转圈收法**：`MessageList` 转圈独立 item（key "generating"）删除，迁入**末尾锚点常驻 item** 内（AnimatedVisibility + EnterTransition.None 进场即时 + shrink/fade 300ms 缓收）——首字符到时转圈缓收（下沉摊平 ~3px/帧，接收期旋转由胶囊描边接管），生成结束 item 收回纯锚点态零结构变化；总 item 数较旧形态 -1（等待期列表总几何不变：占位 0 高 + 同一锚点 item）。
+- **铁律改写（同任务）**：ui-rules.md §3.9 条款② 重写为「首现 = 占位已在 + 原地小尺寸长出；消失 = 缓收禁瞬消；禁幕布式揭示」+ 证据块补当日裁定/回弹帧证/探针快照注意，参照段改为二次对拍核实版；CLAUDE.md 速览句同步；待办 #35 ① 改「已落地」+ 遗留（④ +156 = 一行 72 + 气泡边距 84，padding 收窄待用户点头；② 卡片 chrome 103px vs rikkahub 61，同待点头；重生成豁免）；FILETREE 三节点同步（ChatLiveGeneration / MessageBubble / MessageList）。上机验证：装机后用户复现（geo9 待取）。
+
+
+## 2026-10-14 · 「高度动画纪律」入全局铁律（ui-rules §3.9）+ 新块首现帧级取证（探针双窗口 + 上轮误判纠正）
+
+- **铁律成文（用户裁定：此类占观感问题半数，属第一评价面）**：`design/claude/ui-rules.md` 新增 **§3.9 高度动画纪律**（详版）+ `CLAUDE.md` UI 速览一行（结论级）。四条：① **谁拥有圆角，谁拥有高度动画**（`animateContentSize` 住形状 Surface 内侧内容列，禁外挂包装层）；② **首次出现必须入场动画**（`AnimatedVisibility(expandVertically)` + remember 翻转；`animateContentSize` 首帧无补间——实测 item 690→846 一帧到满、内侧外侧皆然）；③ 每帧增量预算 ≤~20px；④ **在源头摊平，禁止补偿端硬接**（渲染层责任，不是滚动层失败）。两类症状同根：暴涨 = 动画缺席，闪烁 = 动画层错（narrow 版回退教训立据）。参照 rikkahub 姿势（思路不抄码）。实施欠账 → 待办 **#35**（首批两处待用户点头开工）。
+- **②思考窗取证（FrameGeometryProbe 双窗口改造）**：同一帧流两独立环形缓冲/倒计时——思考窗（②首 chunk = 卡片首次组合）±24 帧 + 正文窗（④）±24 帧，两窗齐才解除武装，arm 全量重置；`noteThinkingFirstChunk()` 由 `ReasoningStep.kt` ②打点处补火。`23-46` 版三轮实测（`build\geo7.log`）：
+  - **R1/R2 确定性同签名**：f=0 助手 item **一帧成型 354px 且越线=0**（首帧未下垂！）+ 同帧首项偏移 -595→-985（整段对话同帧上移 ~390px）+ f=0 **无任何 pin 标记** ⇒ 补偿者 = **messageCount 结构落底 settle**（一轮内第二次 settle 的 ⑥ 日志被种类配额吞——时间轴对此盲，此前「②无 settle」误判由此而来）；f=1 预览区再涨 **+84 单帧越线**（唯一违例帧）→ pin 11ms 后 f=2 拽回；f=3+ 流式 ~7px/帧零越线。
+  - **R3 杂音解码**：+879 恒定越线 = **键盘开着的锚线伪影**（探针锚线未计 IME 撑开的 contentPadding，非跟随缺陷）；其 ④+849ms(len=27) = 幽灵信号（旧气泡重组重复点火，彼时助手消息未入列表）。
+  - **裁决（纠正上轮机制解释）**：插入帧补偿是**原子的**——真问题 = **幅度**：354px 单帧砸入 + 同帧掀翻上文 390px + 预览区 +84 单帧探底。跟随系统对 ≤7px/帧完美、对单帧 ≥80px 必露馅 ⇒ 修法 = 入场动画摊平（铁律②），非补偿加码（铁律④）。
+- **本弧探针链（此前未记，一并入账，全部 TODO(debug) 结案后移除）**：`FrameGeometryProbe.kt`（新）两轮致死缺陷修复——帧数上限换**墙钟 600s**（量纲不可比，轮 1 曾整窗零落盘）、cap 键 payload 污染改**按事件种类封顶**；`ThinkingTimeline.kt`（新，①-⑦ 时序）；TextPart（isAssistantBody 探针闸）/ ThinkingBlock / MessageList / MessageListScrollEffects / ScrollDirector（settle/pin 打点）挂点。已知局限：GeoNode 按 label 取最大序号在多卡同屏被旧卡污染（思考h/top 只作旁证），裁决一律以 LazyList 自身 item 数据为准；时间轴对一轮内第二次 settle 盲。
+- **结构**：`MessageBodyBubble.kt` 拆分新文件（Assistant/UserBodyBubble 自 MessageBubble 迁出守 300 硬门，内侧 animateContentSize 保持）；FILETREE 同步四条（MessageBodyBubble / FrameGeometryProbe / ThinkingTimeline 新节点 + ReasoningStep ②双探针补注）。
+
+
 ## 2026-10-13 · 思考容器两处行为修复（**展开后内容区可点收起** + **末尾凭空两行空白**）+ 复现取证探针
 
 - **背景**：思考容器弧遗留的两个用户可见行为缺陷，工作树已与 P1 性能弧隔离（**未混入 `19450f1`**，

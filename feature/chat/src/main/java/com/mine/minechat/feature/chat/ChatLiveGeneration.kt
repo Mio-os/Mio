@@ -12,8 +12,8 @@ import com.mine.minechat.core.model.ChatRole
  * 流式内容**只对 [sessionId] 这个会话可见**，切到别的会话时 [withLive] 拿不到本对象 ⇒ 幽灵流式气泡
  * 在类型层面不可能出现，无需任何 cancel 守卫。
  *
- * [parts] = 最近一次 onDelta 的全量累积（不是增量）；空 = 尚未收到首个内容 delta（此时不叠加任何气泡，
- * 与「等待首响应」时列表不出现空气泡的既有观感一致）。
+ * [parts] = 最近一次 onDelta 的全量累积（不是增量）；空 = 尚未收到首个内容 delta——新轮生成此时以
+ * **空占位**形态叠加（渲染层对空 parts ≈0 高，见 [withLive]；2026-10-14 ui-rules.md §3.9 首现语义改版）。
  */
 internal data class LiveGeneration(
     /** 本会话内唯一令牌 = 流式中气泡的消息 id（新轮 = 新消息 id；重生成 = 新版本行 id）。 */
@@ -38,12 +38,19 @@ internal data class LiveGeneration(
  *  - 有 [LiveGeneration.replacedId] 且在基底里 → **原位替换**（重生成：气泡不跳位、不留原件）；
  *  - 否则 → 追加到末尾（新一轮回复）。
  *
- * [live] 为 null 或 [LiveGeneration.parts] 为空（还没收到首个 delta / 已收尾）时**原样返回同一实例**：
- * 让「无在飞生成」的每次派生都保持列表引用同一性（`ChatScaffoldContent` 的 contentCache 靠引用比对判定，
- * 见其 KDoc），不产生无谓分配。
+ * **空占位（2026-10-14，ui-rules.md §3.9 首现语义）**：新轮生成（无 [LiveGeneration.replacedId]）从
+ * [ChatTimelineWriter.register] 起就把空 parts 占位消息追加进列表——渲染层对空 parts ≈0 高（MessageBubble
+ * 空占位门），首内容 delta 到达时**原地长出**，列表结构零变化。此前「等首 delta 才叠加」会在首字符时刻
+ * 制造「删转圈 + 插消息」两步交换：测端 clamp 先把整段拉下来补空、下一帧插入 settle 又拽回去
+ * （2026-10-14 用户目视：内容下沉一下再瞬间弹回）。占位与占位结构相等 ⇒ 宿主 StateFlow 按相等去重，
+ * 等待期普通派生（打字等）不误发射。
+ *
+ * [live] 为 null，或**重生成等待期**（parts 空且有 [LiveGeneration.replacedId]）时**原样返回同一实例**：
+ * null 分支保持「无在飞生成」的列表引用同一性（`ChatScaffoldContent` 的 contentCache 靠引用比对判定，
+ * 见其 KDoc）；重生成走原位替换分支，空占位会把旧消息瞬间换成 0 高 ⇒ 大塌方，故等首 delta 再叠加（旧行为）。
  */
 internal fun List<ChatMessage>.withLive(live: LiveGeneration?): List<ChatMessage> {
-    if (live == null || live.parts.isEmpty()) return this
+    if (live == null || (live.parts.isEmpty() && live.replacedId != null)) return this
     val bubble = ChatMessage(
         id = live.replyId,
         role = ChatRole.Assistant,

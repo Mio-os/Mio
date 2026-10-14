@@ -13,6 +13,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalDensity
+import com.mine.minechat.core.model.ChatMessagePart
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
@@ -24,14 +25,16 @@ private const val olderPrefetchThreshold = 6
  * [MessageList] 的**全部滚动副作用**（2026-09-25 Phase 3 自 MessageList.kt 整块移出：① 守 300 行硬限，
  * ② 让「声明序 = 执行序」的时序契约集中在一处可读）。
  *
- * ⚠ **本函数内六个效应的声明序即执行序，不得重排**（首帧同帧入队时按此串行）：
+ * ⚠ **本函数内七个效应的声明序即执行序，不得重排**（首帧同帧入队时按此串行）：
  *  1. **记录**（[savedScroll]）——只读观察当前槽的像素级位置，受 `positioned` 闸门控；
  *  2. **IME 补偿**——键盘高度增量走 `ImeDelta` 指令，贴底时弹起向下滚、收起向上滚相抵；
  *  3. **意图① 定位**——进入/切换会话恢复记忆位置（无记忆/贴底哨兵/越界 → 收敛式钉底），并开 `positioned` 闸；
  *  4. **意图② 结构落底**——`messageCount` 变（增删消息）时收敛式落底；
  *  5. **意图③ 发送回底**——`awaitingFirstToken` 上升沿 = 「刚点了发送，给我看最新」；
- *  6. **意图⑤ 更早页预取**（2026-09-27 阶段 5）——首可见项进入顶部带 ⇒ 回调上层拼接更早一页。
- *     ⚠ 它**不发任何滚动指令** ⇒ 与 1–5 的入队序无竞争，故声明序放最后不影响那条时序契约。
+ *  6. **意图④ 前置合流**（2026-10-14）——末条 parts 签名变且生成中 ⇒ 重组 apply 期即入队 Pin 电平，
+ *     与 chunk 增长**同一次测量**落地（首帧就位，geo9 → geo10 根治项，见效应处注释）；
+ *  7. **意图⑤ 更早页预取**（2026-09-27 阶段 5）——首可见项进入顶部带 ⇒ 回调上层拼接更早一页。
+ *     ⚠ 它**不发任何滚动指令** ⇒ 与 1–6 的入队序无竞争，故声明序放最后不影响那条时序契约。
  *
  * 其中最要紧的一对是 ① 早于 ②：首帧两者同时入队，串行队列保证 `Position` 先跑——恢复中段后
  * `following=false`，紧随的 `Settle` 被闸丢弃，记忆位置不再被结构落底抹掉（见 [ScrollDirector]）。
@@ -49,6 +52,8 @@ internal fun MessageListScrollEffects(
     director: ScrollDirector,
     bottomPaddingPx: Float,
     awaitingFirstToken: Boolean,
+    generating: Boolean,
+    liveParts: List<ChatMessagePart>?,
     hasOlder: Boolean,
     onLoadOlder: () -> Unit,
 ) {
@@ -124,7 +129,22 @@ internal fun MessageListScrollEffects(
     // 意图③ 发送瞬间显式回底：awaitingFirstToken 上升沿 = 用户「刚点了发送，给我看最新」的明确意图，
     // 立即恢复跟随 + 收敛式落底（接替旧版「非生成期 following 恒真」电平复位的发送兜底职责）。
     LaunchedEffect(awaitingFirstToken) {
-        if (awaitingFirstToken) director.jumpToBottom()
+        if (awaitingFirstToken) {
+            // TODO(debug) 时序取证（结案后删）：开新一轮时间轴（清上一轮）——点发送/继续 = 零点，
+            // 与录屏对齐；日志尾部一段即对应最后一次操作，不必人工翻找。
+            com.mine.minechat.feature.chat.message.parts.ThinkingTimeline.send()
+            director.jumpToBottom()
+        }
+    }
+
+    // 意图④ 前置合流（2026-10-14 首帧就位，geo9 → geo10）：末条 parts 签名参数效应——chunk 落屏的那次
+    // 重组（apply 期）即把 Pin 电平入队，requestScrollToItem pending 在**增长自己**的测量 pass 里被消费
+    // ⇒ 首帧即正确位置 + 上文同帧被顶上去（rikkahub 观感；用户 2026-10-14 裁定「首帧就不对」的对症项）。
+    // 时序学意图② settle（geo7 实证：参数效应同帧原子、f=0 越线=0），不学观察器 parts 源（geo9 实证：
+    // snapshotFlow 重组后再派发一跳，f=+01 才补正 = 首帧探底可见）。只管生成期流式；编辑/图片等非流式
+    // 高度变化仍归观察器③ 正向补钉兜底。执行侧双闸 + Pin 电平去重照旧（[ScrollDirector]），纯加一外因源。
+    LaunchedEffect(sid, liveParts) {
+        if (generating && !liveParts.isNullOrEmpty()) director.send(ScrollCommand.Pin)
     }
 
     // 意图⑤ 更早页预取（2026-09-27 阶段 5 分页）：首可见项进入顶部阈值带 ⇒ 请上层拼接更早一页。

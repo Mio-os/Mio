@@ -2,9 +2,12 @@ package com.mine.minechat.feature.chat.message.parts
 
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.feature.chat.message.FrameGeometryProbe
+import com.mine.minechat.feature.chat.message.rememberGeoNode
 import com.mine.minechat.feature.chat.message.parts.richtext.MarkdownText
 import dev.chrisbanes.haze.HazeState
 
@@ -24,11 +27,32 @@ fun TextPart(
     markdownEnabled: Boolean = true,
     latexEnabled: Boolean = true,
     htmlEnabled: Boolean = false,
+    /** TODO(debug) 仅取证用（结案后删）：本块是否为**助手**正文。见下方埋点注释。 */
+    isAssistantBody: Boolean = false,
 ) {
+    // TODO(debug) 时序取证（结案后删）：正文块**首次组合**那一刻 —— 判别关键点之二。
+    //
+    // ⚠ 必须用 isAssistantBody 限流：TextPart 被 AssistantBodyBubble 与 UserBodyBubble **共用**，
+    // 不设闸则用户自己发出的气泡也会打 ④（实测症状：无思考环节的那一轮却在 +2ms 出现 ④）。
+    // 只认助手侧，④ 才等于「回答开始出现」。
+    if (isAssistantBody) {
+        // 用 LaunchedEffect(Unit) 而非 SideEffect：后者每重组跑一次，读不到「首次组合」语义。
+        LaunchedEffect(Unit) {
+            ThinkingTimeline.answerFirstFrame(content.length)
+            FrameGeometryProbe.noteAnswerFirstFrame()
+        }
+    }
+    // TODO(debug) 时序取证（结案后删）：后续 chunk（存在即「不是一次给完」，并给出首帧之后的增长时刻）
+    if (isAssistantBody) {
+        LaunchedEffect(content) { ThinkingTimeline.answerChunk(content.length) }
+    }
+    // TODO(debug) 几何取证（结案后删）：正文块自身高度 —— 回答「f=0 那帧的高度增量是否出自它」
+    // 直接量 TextPart 根节点（不含气泡 Surface 的 padding）⇒ 得到「正文纯内容高度」曲线。
+    val geoNode = if (isAssistantBody) rememberGeoNode(FrameGeometryProbe.LABEL_ANSWER) else null
     MarkdownText(
         content = content,
         color = LocalContentColor.current,
-        modifier = modifier,
+        modifier = if (geoNode != null) modifier.then(geoNode.modifier()) else modifier,
         blur = blur,
         hazeState = hazeState,
         markdownEnabled = markdownEnabled,

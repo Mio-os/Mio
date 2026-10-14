@@ -156,7 +156,12 @@ internal class ScrollDirector(
                 // 主动取消在飞手势滚动（foundation 源码 :421-423），闸挡住即不伤手势。
                 // 同步 scrollToEnd 仅 Settle/JumpToBottom/Position 用（一次性收敛，非逐字路径）。
                 val count = listState.layoutInfo.totalItemsCount
-                if (count > 0) listState.requestScrollToItem(count + 4)
+                if (count > 0) {
+                    listState.requestScrollToItem(count + 4)
+                    // TODO(debug) 取证（结案后删）：记 Pin 下发时刻 —— 与逐帧几何对齐即知
+                    // 「补偿是当拍原子落地还是晚一帧」
+                    com.mine.minechat.feature.chat.message.FrameGeometryProbe.notePin()
+                }
             }
 
             ScrollCommand.JumpToBottom -> {
@@ -195,6 +200,9 @@ internal class ScrollDirector(
      * explicit（FAB/发送）第 1 轮无条件照钉；隐式第 2 轮起检测到手势立即让位（取消观察哨另兜第 1 轮）。
      */
     private suspend fun settle(explicit: Boolean) {
+        // TODO(debug) 时序取证（结案后删）：落底开跑/收手 + 轮数——判「settle 是否盖住整个动画期」
+        // （常数：每轮等 2 帧，滚动 120Hz ⇒ 15 轮 ≈ 250ms；思考动画 ≈300ms ⇒ 可能绰绰有余地追全程）
+        com.mine.minechat.feature.chat.message.parts.ThinkingTimeline.settleStart(explicit)
         var stable = 0
         var round = 0
         while (stable < settledStableFrames && round < settledMaxRounds) {
@@ -203,9 +211,13 @@ internal class ScrollDirector(
             // 每轮等 2 帧：第 1 帧让滚动被布局消费，第 2 帧读布局后的 canScrollForward
             withFrameNanos {}
             withFrameNanos {}
-            if ((round > 1 || !explicit) && listState.isScrollInProgress) return
+            if ((round > 1 || !explicit) && listState.isScrollInProgress) {
+                com.mine.minechat.feature.chat.message.parts.ThinkingTimeline.settleEnd(round, explicit)
+                return
+            }
             if (listState.canScrollForward) stable = 0 else stable++
         }
+        com.mine.minechat.feature.chat.message.parts.ThinkingTimeline.settleEnd(round, explicit)
     }
 
     /** 绝对底：末项 + 超大 offset 被 coerce 到 maxScrollOffset（含底部 contentPadding），无过滚副作用。 */
