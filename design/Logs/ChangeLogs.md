@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-14（夜·八）· 缩放对判定同源修复：双击→Home 缩放转场被 nav3 1.2.0 偷换回滑动
+
+- **症状（夜·四升级 nav3 1.1.5→1.2.0 后回归）**：双击输入栏 → Home 的**缩放转场**退化为滑动转场——zoomNav 门写对了，转场却走不进缩放分支。
+- **根因（对拍两版库字节码）**：`NavEntryKt.defaultContentKey` 公式变更——1.1.5 = `key.toString()`，1.2.0 = `"$key:${key::class}"`（字符串模板 + `Reflection.getOrCreateKotlinClass`）。AppNavHost 的缩放对判定拿 `targetState.key`（**我们手里的 NavKey 对象**）与硬编码 ChatRoute/HomeRoute 比较，而 backstack 里实际的 content key 已变成 `"ChatRoute:class …ChatRoute"` 字符串 ⇒ 恒不等 ⇒ 恒落 Push 滑动。路由 data object 的 `toString()` 恰好等于 simple name，1.1.5 时代两者碰巧同值，升级即露馅。
+- **修法（同源）**：判定基准不再手拼，改**从库自己的默认实现取**——`NavEntry(key = ChatRoute, content = {}).contentKey`：`defaultContentKey` 是 Kotlin **internal** 编译期直接调不了（试过报错），空壳 NavEntry 的 contentKey **默认参数桥在库模块内求值**，公式再怎么换都自动跟随。两处哨兵（`transitionSpec` Push 兜底 + `popTransitionSpec/predictivePop` Pop 兜底）：门判定为缩放对却落滑动/PPop 时 MineLog.w("AppNav") 报警——公式第三次变更时可当场定位；2026-10-14 事件复盘（含 internal 死路 → 默认参数桥的推导）写进 AppNavHost KDoc。
+- **真机验收**：用户实测双击 → Home「**好了**」（缩放对恢复）；单键 ChatRoute/HomeRoute 双键已废，路由定义零改动（ChatRoute/HomeRoute 本体未动，只是判定基准换了取法）。
+- **装配**：仅 AppNavHost.kt（209 行）；FILETREE 条目同步改写（同源法 + 事件存档）。
+
 ## 2026-10-14（夜·七）· 冷启动解析预热 + 双缓存扩容 128：冷组合主线程同步解析 5-6 次 → 0-1 次
 
 - **背景（取证账面）**：杀进程冷启动时每条可见消息在冷组合 `remember` 里**同步主线程**付「markdown 解析 + jsoup + 清洗」——2-12ms/条（单次最大 12.4ms ≈ 1.5× 帧预算），一页 50 条外推 150-400ms 摊在首屏帧里；且 MarkdownParseCache / HighlightCache LRU=32 连一页（PAGE_SIZE=50）都装不下，整页重进必逐出重解析。

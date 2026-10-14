@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavBackStack
+import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
@@ -27,6 +28,7 @@ import androidx.navigation3.ui.NavDisplay
 import com.mine.minechat.core.designsystem.component.HomeZoomAnchor
 import com.mine.minechat.core.designsystem.component.LocalHomeZoomAnchor
 import com.mine.minechat.core.designsystem.component.LocalSharedTransitionScope
+import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.feature.assistant.navigation.AssistantThinkingRoute
 import com.mine.minechat.feature.assistant.navigation.AssistantTavernBindingRoute
 import com.mine.minechat.feature.chat.ChatScreen
@@ -157,11 +159,16 @@ private fun AppNavDisplay(
             when {
                 initialState.key == ChatContentKey && targetState.key == HomeContentKey -> NavTransitions.HomePush
                 backStack.size == 1 -> NavTransitions.Fade
-                else -> NavTransitions.Push
+                else -> {
+                    // 哨兵（2026-10-14 事故教训）：闸门说这该是缩放对却落到 Push = contentKey
+                    // 公式又被库换了（nav3 升级）——喊出来，禁止再「静默换转场」
+                    if (zoomNav.value) MineLog.w("AppNav", "缩放对判定失效：${targetState.key} ≠ ${HomeContentKey}（nav3 换 contentKey 公式？修 AppNavHost 键定义）")
+                    NavTransitions.Push
+                }
             }
         },
-        popTransitionSpec = { homePopTo() },
-        predictivePopTransitionSpec = { homePopTo() },
+        popTransitionSpec = { homePopTo(zoomNav.value) },
+        predictivePopTransitionSpec = { homePopTo(zoomNav.value) },
         entryProvider = entryProvider {
             entry<ChatRoute> {
                 // ChatZoomPane：整页随「本页在场度」朝胶囊锚点收拢（graphicsLayer 纯变换，
@@ -236,20 +243,26 @@ private fun AppNavDisplay(
  * 回聊天（home → chat）判定：命中则用镜像回放载体 [NavTransitions.HomePop]，否则普通 Pop。
  * pop 与手势预测返回（predictive back）共用——同一段转场两边必须完全一致，否则松手回弹会跳变。
  */
-private fun AnimatedContentTransitionScope<Scene<NavKey>>.homePopTo(): ContentTransform =
+private fun AnimatedContentTransitionScope<Scene<NavKey>>.homePopTo(zoomPair: Boolean): ContentTransform =
     if (initialState.key == HomeContentKey && targetState.key == ChatContentKey) {
         NavTransitions.HomePop
     } else {
+        // 哨兵（同 transitionSpec else 分支）：闸门说是缩放对却落回 Pop = 键公式又变了
+        if (zoomPair) MineLog.w("AppNav", "缩放对判定失效(pop)：${targetState.key} ≠ ${ChatContentKey}（nav3 换 contentKey 公式？修 AppNavHost 键定义）")
         NavTransitions.Pop
     }
 
 /**
  * nav3 的 `Scene.key` **不是路由实例**：`SinglePaneScene` 的 key 取自 `NavEntry.contentKey`，而
- * `entry<T>` DSL 内联调用 `NavEntryKt.defaultContentKey(key) = key.toString()`
- * （navigation3-runtime 1.1.5 字节码核实）⇒ key 是**字符串** contentKey。
- * 故分流判定只能比这两个字符串；比路由实例（`== ChatRoute`）恒为 false，会让 chat ↔ home
- * 静默落回 [NavTransitions.Push] / [NavTransitions.Pop] 的左右滑动（2026-09-22 真机逐帧实测踩中）。
- * 用路由自身的 `toString()` 取值 = 与 nav3 取值表达式同一来源，不引入第二处硬编码。
+ * `entry<T>` DSL 给 contentKey 的缺省值 = 库内 `defaultContentKey(key)`。
+ * ⚠ 2026-10-14 事故（nav3 1.1.5 → 1.2.0）：该公式被库换过——1.1.5 是 `key.toString()`，1.2.0 是
+ * `"$key:${key::class}"`（Gradle 缓存两版 AAR 字节码对拍实锤）。旧代码按 1.1.5 公式手工模仿
+ * `ChatRoute.toString()`，升级后比较恒 false，chat ↔ home **静默落回 [NavTransitions.Push] /
+ * [NavTransitions.Pop] 左右滑动**（2026-09-22 同病灶第二回，那次是比较路由实例）。
+ * **同源取法**：`defaultContentKey` 是 internal 不能直接调（编译器拦，已试）；但 [NavEntry] 的
+ * contentKey 缺省参数在**库模块内**求值——空壳 NavEntry 一枚即可借库自己的缺省表达式拿到键，
+ * 公式再改自动跟走（构造签名若变 = 编译期响亮报错，好过静默换样）。判定失效另有哨兵日志
+ * （transitionSpec / [homePopTo] 的 else 分支），永不再无声。
  */
-private val ChatContentKey = ChatRoute.toString()
-private val HomeContentKey = HomeRoute.toString()
+private val ChatContentKey = NavEntry(key = ChatRoute, content = {}).contentKey
+private val HomeContentKey = NavEntry(key = HomeRoute, content = {}).contentKey
