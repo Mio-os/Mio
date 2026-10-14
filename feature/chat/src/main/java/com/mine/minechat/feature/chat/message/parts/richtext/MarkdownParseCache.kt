@@ -1,6 +1,7 @@
 package com.mine.minechat.feature.chat.message.parts.richtext
 
 import android.os.Looper
+import com.mine.minechat.core.domain.chat.ChainPager
 import com.mine.minechat.core.model.cache.SynchronizedLruCache
 import com.mine.minechat.feature.chat.message.RichPerfProbe
 import org.jsoup.Jsoup
@@ -33,8 +34,14 @@ internal class MarkdownArtifact(
  */
 internal object MarkdownParseCache {
 
-    /** 容量：约一屏半长消息的解析产物，覆盖正常回滚深度；满则逐出最久未用。 */
-    internal const val MAX_ENTRIES = 32
+    /**
+     * 容量：128 = 2.5 页（[ChainPager.PAGE_SIZE]=50）。2026-10-14 自 32 扩容——旧值连一页都装不下，
+     * 整页重进 / 翻一页再回必逐出重解析；配合 [MarkdownPreheat] 装载期预热，128 覆盖「当前页 +
+     * 向上翻一页半」的回滚深度。内存上界：常态（中档消息 ≈ 数十 KB 产物）≈ 8MB；极端全超大会话
+     * （单条 8K+ 字 ⇒ 产物数百 KB）≈ 数十 MB——同为可再生缓存的量级（富内容位图 64MiB 同款取舍）。
+     * 满则逐出最久未用。
+     */
+    internal const val MAX_ENTRIES = 128
 
     /** 键：内容本体 + latex 开关（同内容两种开关下产物不同，不可共槽）。 */
     private data class Key(val latex: Boolean, val content: String)

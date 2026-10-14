@@ -12,6 +12,7 @@ import com.mine.minechat.core.model.SessionTimeline
 import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.minechat.feature.chat.message.SavedScrollRegistry
 import com.mine.minechat.feature.chat.message.SavedScrollStore
+import com.mine.minechat.feature.chat.message.parts.richtext.MarkdownPreheat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import java.util.UUID
@@ -44,6 +45,7 @@ internal class ChatSessionManager(
     private val greetings: ChatGreetingSeeder,
     private val savedScrolls: SavedScrollRegistry,
     private val skinSnapshots: DisplaySkinSnapshotStore,
+    private val markdownPreheat: MarkdownPreheat,
 ) {
 
     // 会话维度草稿记忆：key = 会话 id，value = 草稿（内存态；切会话时保存旧值、恢复新值，不跨进程持久）
@@ -105,8 +107,13 @@ internal class ChatSessionManager(
             SessionCache.from(timeline, placeholder).also { cacheBySession[sid] = it }
         }
         // 换肤快照同程预取（快照层）：条目提升进 L2 后首个组合帧即命中（皮瞬间在屏、零正则）；
-        // 写 uiState 之前完成 ⇒ 首帧不闪原文（提升幂等，热进程重复调 = 同键重 put）
-        if (cache != null && !sid.isNullOrBlank()) skinSnapshots.promote(sid, cache.messages)
+        // 写 uiState 之前完成 ⇒ 首帧不闪原文（提升幂等，热进程重复调 = 同键重 put）。
+        // 正文解析装载期预热（解析层，滚动卡顿治理第 2 层）：后台**先于组合**解析入缓存，冷组合从
+        // 主线程同步解析转命中；异步不阻写屏，未覆盖的少数回落同步解析兜底（顺序以记忆滚动位为中心）
+        if (cache != null && !sid.isNullOrBlank()) {
+            skinSnapshots.promote(sid, cache.messages)
+            markdownPreheat.preheat(cache.messages, savedScrolls[sid]?.index)
+        }
         if (_uiState.value.sessionId == sid) {
             _uiState.update {
                 it.copy(
@@ -138,6 +145,8 @@ internal class ChatSessionManager(
         cacheBySession[sessionId] = cache
         // 换肤快照同程预取（同 switchSession：写屏前提升，生成收尾/消息操作后的首帧命中）
         skinSnapshots.promote(sessionId, cache.messages)
+        // 正文解析装载期预热（同 switchSession）：重载后的新内容先于组合入缓存
+        markdownPreheat.preheat(cache.messages, savedScrolls[sessionId]?.index)
         if (_uiState.value.sessionId == sessionId) {
             _uiState.update {
                 it.copy(
@@ -175,6 +184,8 @@ internal class ChatSessionManager(
             val next = ChainPager.olderAnchor(timeline.messages, anchor)
             val cache = SessionCache.at(timeline, next)
             cacheBySession[sid] = cache
+            // 新页先于滚到即解析（解析层预热）：记忆位此刻仍指旧窗口顶 ⇒ 经页前移偏移恰指新页前缘
+            markdownPreheat.preheat(cache.messages, savedScrolls[sid]?.index)
             if (_uiState.value.sessionId == sid) {
                 _uiState.update {
                     it.copy(messages = cache.messages, versions = cache.versions, hasOlder = next != null)

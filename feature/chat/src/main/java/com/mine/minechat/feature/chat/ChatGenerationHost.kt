@@ -20,6 +20,7 @@ import com.mine.minechat.feature.chat.attachments.discardPending
 import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.minechat.feature.chat.message.SavedScrollRegistry
 import com.mine.minechat.feature.chat.message.SavedScrollStore
+import com.mine.minechat.feature.chat.message.parts.richtext.MarkdownPreheat
 import com.mine.minechat.feature.chat.notify.AppForegroundTracker
 import com.mine.minechat.feature.chat.notify.ChatGenerationNotifier
 import com.mine.minechat.feature.chat.viewstate.ChatViewStateStore
@@ -105,14 +106,12 @@ internal class ChatGenerationHost(
         scope = scope,
     )
 
+    /** 正文解析装载期预热（解析层，滚动卡顿治理第 2 层）：装配点，语义与取舍见 [MarkdownPreheat]。 */
+    private val markdownPreheat = MarkdownPreheat(settingsRepo)
+
     private val sessions = ChatSessionManager(
-        _uiState,
-        selection,
-        sessionRepo,
-        messageRepo,
-        greetings,
-        savedScrolls,
-        skinSnapshots,
+        _uiState, selection, sessionRepo, messageRepo, greetings,
+        savedScrolls, skinSnapshots, markdownPreheat,
     )
 
     private val headerWatcher = ChatHeaderWatcher(_uiState, selection, sessionRepo, assistantRepo, modelRepo)

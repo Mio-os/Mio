@@ -21,8 +21,12 @@ import com.mine.minechat.core.model.cache.SynchronizedLruCache
  */
 internal object HighlightCache {
 
-    /** 容量：覆盖一屏半内的代码块回滚深度；满则逐出最久未用。 */
-    internal const val MAX_ENTRIES = 32
+    /**
+     * 容量：128 = 2.5 页（一页 50 条消息的代码块量级，多条消息共一页）。2026-10-14 自 32 扩容——
+     * 旧值连一整页的代码块都装不下（一条消息可含多块），整页重进必逐出重扫；与 [MarkdownParseCache]
+     * 同轮对齐。AnnotatedString 体积远小于解析产物，常态内存 ≈ 数 MB。满则逐出最久未用。
+     */
+    internal const val MAX_ENTRIES = 128
 
     /** 键：着色结果由「代码 + 语言 + 色板」三者共同决定，缺一不可共槽。 */
     private data class Key(
