@@ -28,12 +28,14 @@ import com.mine.minechat.feature.settings.PreferenceFunctionScreen
 import com.mine.minechat.feature.settings.PreferenceInteractionScreen
 import com.mine.minechat.feature.settings.PreferenceRenderScreen
 import com.mine.minechat.feature.settings.PreferenceVisualScreen
+import com.mine.minechat.feature.settings.A2uiSpikeScreen
 import com.mine.minechat.feature.settings.SettingsFontConfigScreen
 import com.mine.minechat.feature.settings.SettingsFontCreateScreen
 import com.mine.minechat.feature.settings.SettingsPreferencesScreen
 import com.mine.minechat.feature.settings.SettingsScreen
 import com.mine.minechat.feature.settings.SettingsThemeConfigScreen
 import com.mine.minechat.feature.settings.SettingsThemeCreateScreen
+import com.mine.minechat.feature.settings.navigation.A2uiSpikeRoute
 import com.mine.minechat.feature.settings.navigation.PreferenceDisplayRoute
 import com.mine.minechat.feature.settings.navigation.PreferenceFunctionRoute
 import com.mine.minechat.feature.settings.navigation.PreferenceInteractionRoute
@@ -150,6 +152,9 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(backStack: NavBackStack<
     entry<LogcatRoute> {
         LogcatScreen(onBack = { backStack.removeLastOrNull() })
     }
+    entry<A2uiSpikeRoute> {
+        A2uiSpikeScreen(onBack = { backStack.removeLastOrNull() })
+    }
     entry<SettingsPreferencesRoute> {
         SettingsPreferencesScreen(
             onBack = { backStack.removeLastOrNull() },
@@ -253,5 +258,6 @@ internal fun HomeSettingsSlot(pushSubPage: (NavKey) -> Unit) {
         onWorkEnvClick = { pushSubPage(WorkEnvRoute) },
         onNetcaptureClick = { pushSubPage(NetworkCaptureRoute) },
         onLogcatClick = { pushSubPage(LogcatRoute) },
+        onA2uiSpikeClick = { pushSubPage(A2uiSpikeRoute) },
     )
 }

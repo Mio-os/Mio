@@ -21,6 +21,8 @@ jsoup = "1.23.2"
 latexRenderer = "1.5.6"
 haze = "2.0.1"
 androidxWebkit = "1.14.0"
+# A2UI 试点（a2ui-spike 分支，2026-10-14）：协议渲染器 alpha 列车，material3-a2ui 独立版本号同挂此键
+a2ui = "1.0.0-alpha01"
 junitJupiter = "5.11.4"
 junitPlatform = "1.11.4"
 # Baseline Profile 基建（对齐 MR，2026-09-21）：生成模块 app/baselineprofile 休眠态（未 include 进 settings），
@@ -47,6 +49,12 @@ androidx-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-toolin
 androidx-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
 androidx-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
 androidx-material3 = { group = "androidx.compose.material3", name = "material3", version = "1.5.0-beta01" }
+# A2UI 试点五工件（compose 渲染器 + 协议模型/引擎 + Material3 现成目录；ui-testing 试点不引）
+a2ui-compose-runtime = { group = "androidx.a2ui.compose", name = "compose-runtime", version.ref = "a2ui" }
+a2ui-compose-ui = { group = "androidx.a2ui.compose", name = "compose-ui", version.ref = "a2ui" }
+a2ui-model = { group = "androidx.a2ui", name = "a2ui-model", version.ref = "a2ui" }
+a2ui-engine = { group = "androidx.a2ui", name = "a2ui-engine", version.ref = "a2ui" }
+material3-a2ui = { group = "androidx.compose.material3", name = "material3-a2ui", version.ref = "a2ui" }
 androidx-navigation3-runtime = { module = "androidx.navigation3:navigation3-runtime", version.ref = "nav3Core" }
 androidx-navigation3-ui = { module = "androidx.navigation3:navigation3-ui", version.ref = "nav3Core" }
 androidx-lifecycle-viewmodel-navigation3 = { module = "androidx.lifecycle:lifecycle-viewmodel-navigation3", version.ref = "lifecycleRuntimeKtx" }

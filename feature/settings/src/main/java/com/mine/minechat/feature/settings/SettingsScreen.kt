@@ -62,6 +62,7 @@ fun SettingsScreen(
     onWorkEnvClick: () -> Unit = {},
     onNetcaptureClick: () -> Unit = {},
     onLogcatClick: () -> Unit = {},
+    onA2uiSpikeClick: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     SettingsScreenContent(
@@ -81,6 +82,7 @@ fun SettingsScreen(
         onWorkEnvClick = onWorkEnvClick,
         onNetcaptureClick = onNetcaptureClick,
         onLogcatClick = onLogcatClick,
+        onA2uiSpikeClick = onA2uiSpikeClick,
     )
 }
 
@@ -107,6 +109,7 @@ private fun SettingsScreenContent(
     onWorkEnvClick: () -> Unit,
     onNetcaptureClick: () -> Unit,
     onLogcatClick: () -> Unit,
+    onA2uiSpikeClick: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         SettingsTabTopBar()
@@ -144,6 +147,7 @@ private fun SettingsScreenContent(
             SettingsDebugGroup(
                 onNetcaptureClick = onNetcaptureClick,
                 onLogcatClick = onLogcatClick,
+                onA2uiSpikeClick = onA2uiSpikeClick,
             )
         }
     }
@@ -170,6 +174,7 @@ private fun SettingsScreenPreview() {
             onWorkEnvClick = {},
             onNetcaptureClick = {},
             onLogcatClick = {},
+            onA2uiSpikeClick = {},
         )
     }
 }

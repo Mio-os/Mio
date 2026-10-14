@@ -21,7 +21,11 @@ val releaseKeystoreProperties = Properties().apply {
 
 android {
     namespace = "com.mine.minechat"
-    compileSdk = 37
+    // a2ui-spike 分支：a2ui alpha01 传递 compose ui 1.13.0-alpha03（constraint 沿 settings→app 传染），
+    // 编译头随升至 37.1；targetSdk/minSdk 不动
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "com.mine.minechat"

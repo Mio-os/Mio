@@ -176,6 +176,8 @@
     <string name="settings_netcapture_desc">仅获取网络通信请求</string>
     <string name="settings_logcat">LogCat</string>
     <string name="settings_logcat_desc">捕获进程级应用数据</string>
+    <string name="settings_a2ui_spike">A2UI 试点</string>
+    <string name="settings_a2ui_spike_desc">Agent-to-UI 协议渲染隔离演示</string>
 
     <!-- 偏好设置 desc（每个 item 下面一行解释；顶部分组大气泡 desc） -->
     <string name="settings_group_visual_desc">配色、字体与特效</string>
