@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-14（夜·三）· 依赖第一梯队批量升级 12 项（m3 beta01 + haze/baselineprofile/benchmark stable 化）
+
+- **背景**：为 A2UI 评估先清基线（用户令）。经 Clash 代理实拉 Google Maven / Maven Central 索引（2026-10-14 时点）做全库最新版对照 + 三梯队分析；本条 = 第一梯队落地，**全部只动 `gradle/libs.versions.toml`**，`assembleRelease + lineGate` 一次通过、零源码改动（m3 两条 Expressive opt-in 标记原样兼容 beta01）。
+- **升级面**：material3 1.5.0-alpha28→**beta01**（Expressive 列车进 API 冻结期；显式锁继续——beta 不进 BOM，BOM 2026.09 内 m3 仍是 1.4.0，显式依赖胜出取高）；haze 2.0.0-beta01→**2.0.1 stable**；baselineprofile 1.5.0-beta01→**1.5.0 stable** 与 benchmark 1.4.1→**1.5.0**（同发布列车成对）；compose-bom 2026.08.00→2026.09.00；Kotlin 2.4.10→2.4.21；KSP 2.3.11→2.3.12（**发现**：KSP 2.x 已迁 Maven Central，Google Maven 的 group-index 是旧列车——排查别走错索引）；Room 2.8.4→2.8.5；core-ktx 1.19.0→1.19.1；coil 3.5.0→3.6.3（实证其 okhttp 仍钉 4.12.0，零连带）；jsoup 1.22.2→1.23.2；latex-renderer 1.5.5→1.5.6。
+- **明确不升（第三梯队，理由记录在案）**：OkHttp 4.12→5.5——生态仍全骑 4.12（coil 3.6.3 POM 实证）、SSE 自持管线回归面实在，等生态整体切换再被动跟；JUnit 5.11→6.1——纯测试基建大版本无需求不动；一切 rc/alpha（datastore 1.3-rc / activity 1.14-alpha / lifecycle 2.12-alpha / serialization 1.12-RC）等 stable。
+- **回滚标记**：tag `pre-upgrade-batch1-20261014`（钉 a8e097a）保留在库——本批装机自测用户过（「暂时没有问题」）；第二梯队（nav3 1.2.0 / splashscreen 1.2.0 / webkit 1.17.1 / AGP 9.4.1+Gradle 9.8.1 成对）待令逐项验证。
+
 ## 2026-10-14（夜·终）· 键盘瞬态九轮收官：关窗下扎钳锚线根除「冲撞+回弹」+ 探针总闸（§3.10 正典立档）
 
 - **病根（geoIME8 帧证，九轮链终）**：ImeDelta 补偿按**原始 inset 即时**落地，布局锚线（contentPadding 收缩→测量）**迟 1~3 帧**——关窗方向正文速度 = 锚线 + 补偿 > 键盘。快关实测哨底（正文物理底边，根坐标）比键盘多扎 **356px**、伸进输入栏玻璃底下，收口 Trim 拽回 = 用户口中的「速度叠加、冲到键盘底部、有回弹」；换向（开未完反手关，+314）/起步（+96 瞬时）/尾段（inset 末 ~28px 低于导航栏阈值布局不消费 + margin 回长反向抬锚线，必发 +44）三触发面同根——**静态关窗也中**，与流式无关（前几轮的流式增长论修正）。开窗方向两链是「追」关系（锚线先升补偿后到，收敛）——方向不对称即病根。
