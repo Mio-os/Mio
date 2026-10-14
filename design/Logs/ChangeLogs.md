@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-14（夜·四）· 依赖第二梯队 5 件：AGP 9.4.1 + Gradle 9.8.1 成对 + nav3 1.2.0 + splashscreen 1.2.0 + webkit 17.1
+
+- **背景**：第一梯队落地后用户令「先主干把能升的都升了」——全库实拉复核结论：其余坐标全部已在最新 stable 满格，可升面就剩这五件；OkHttp 5.5 / JUnit 6.1.3 两个否决项按用户令重新调研（变更报告已出，两项均 3 行 toml 预期零代码，待令）。
+- **升级面**（全在 `libs.versions.toml` + `gradle-wrapper.properties`）：AGP 9.2.0→**9.4.1** 与 Gradle 9.4.1→**9.8.1** 成对（构建系统换代，R8 随动）；navigation3 1.1.5→**1.2.0**（全 App 导航骨架）；core-splashscreen 1.0.1→**1.2.0**（冷启开屏，跨两个大版本）；webkit 1.14.0→**1.17.1**（富内容 HTML 面）。1000 任务全量重跑一次通过、lineGate 硬门过、**零源码改动**。
+- **附带发现**：① AGP 9.x 的次版本 compileSdk DSL = `compileSdk { version = release(37) { minorApiLevel = 1 } }`（试点分支首次踩通）；② `assembleRelease` 会清空 APK 输出目录——装机包自此统一拷出构建树，住根级 `装机包/`（不入库）；③ Gradle 9.8.1 提示 deprecation（Gradle 10 前向，AGP 侧发出，无动作）。
+- **验证**：RMX3823 装机覆盖（数据保留），用户过（「差不多可以了」）；回滚标记 `pre-upgrade-batch2-20261014`（钉 606d389）保留。
+- **并行线**：A2UI 试点分支 `a2ui-spike`（69527e2 WIP 存档）等观感；待其定夺后主干再续。
+
 ## 2026-10-14（夜·三）· 依赖第一梯队批量升级 12 项（m3 beta01 + haze/baselineprofile/benchmark stable 化）
 
 - **背景**：为 A2UI 评估先清基线（用户令）。经 Clash 代理实拉 Google Maven / Maven Central 索引（2026-10-14 时点）做全库最新版对照 + 三梯队分析；本条 = 第一梯队落地，**全部只动 `gradle/libs.versions.toml`**，`assembleRelease + lineGate` 一次通过、零源码改动（m3 两条 Expressive opt-in 标记原样兼容 beta01）。
