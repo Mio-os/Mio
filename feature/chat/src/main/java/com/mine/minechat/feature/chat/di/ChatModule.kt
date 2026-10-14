@@ -11,6 +11,7 @@ import com.mine.minechat.feature.chat.ChatViewModel
 import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.minechat.feature.chat.message.DisplayRegexSlowListStore
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentHost
+import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
 import com.mine.minechat.feature.chat.notify.AppForegroundTracker
 import com.mine.minechat.feature.chat.viewstate.ChatViewStateStore
 import org.koin.core.module.dsl.viewModel
@@ -49,6 +50,7 @@ val chatModule = module {
             worldBookRepo = get(),
             variableRepo = get(),
             skinSnapshots = get(),
+            richPreheat = get(),
             providerRepo = lazy { koin.get() },
             chatStreamRepo = lazy { koin.get() },
             toolCatalog = lazy { koin.get() },
@@ -80,6 +82,9 @@ val chatModule = module {
     // 首个 WebView/渲染发生在开关打开后的第一块（现网默认关 ⇒ 完全惰性零冷启动成本）。
     // T12 起注入 MessageVariableRepository ⇒ 宿主 B 激活期挂「公用桥」的 MVU 变量命令集。
     single { RichContentHost(get(), variableRepo = get()) }
+    // 富内容装载期预恢复（滚动卡顿治理续，2026-10-14）：磁盘快照态先于组合回填协调器 + 视口位图
+    // 预解码；构造零成本（scope 而已），首调在切会话三装载点之一——现网开关全关时读一次偏好即退出。
+    single { RichContentPreheat(get(), get()) }
     viewModel { ChatViewModel(get()) }
     viewModelOf(::ChatDrawerViewModel)
 }

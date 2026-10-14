@@ -103,6 +103,23 @@ internal class RichContentCoordinator(
         flowFor(key).value = RichBlockState.Idle
     }
 
+    /**
+     * 装载期预恢复（2026-10-14 滚动卡顿治理续）：把已从磁盘仓读出的产物**直接回填**
+     * [RichBlockState.Ready]——不排队不去抖：流式门为流式内容而设，这里恢复的是稳定库内容，
+     * 绕开 150ms settle 窗才能赶在冷组合之前（Idle 源码卡闪一帧 → Ready 才换快照卡 = 症状本体，
+     * 首帧=终帧铁律）。后续卡片内同代次 request 命中幂等分支零任务；代次不符（换宽/换肤/内容变）
+     * ⇒ 卡自身 request 照常覆盖重渲——预恢复永不挡正路，输掉竞速也只是回到旧行为。
+     * 幂等实例护栏：同代次且已 Ready ⇒ 不换 payload 实例（位图缓存按字节实例键命中，换实例 = 白解码）。
+     * 线程纪律同 request：须在 [scope] 的单线程语境（生产 = Main.immediate）调用。
+     */
+    fun restore(spec: RichRenderSpec, payload: RichSnapshotPayload) {
+        val key = spec.id.key
+        if (revisions[key] == spec.revision && flowFor(key).value is RichBlockState.Ready) return
+        revisions[key] = spec.revision
+        debounce.remove(key)?.cancel() // 同代次在抖动的 settle job 已无意义；异代次的其护栏自弃
+        flowFor(key).value = RichBlockState.Ready(payload)
+    }
+
     private suspend fun execute(spec: RichRenderSpec) {
         val key = spec.id.key
         val flow = flowFor(key)

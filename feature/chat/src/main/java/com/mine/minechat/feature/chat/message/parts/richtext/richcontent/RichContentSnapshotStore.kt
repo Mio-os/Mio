@@ -96,6 +96,22 @@ internal class RichContentSnapshotStore(
         }
     }
 
+    /**
+     * 反查「这份源码最近一次落仓的键」（装载期预恢复专用，2026-10-14）：语言 + 源码哈希全等比对取
+     * [Entry.timestampMs] 最新——**宽桶/主题戳随上次渲染原样带回**（同设备同布局 ⇒ 卡片重建 spec 时
+     * 同键同 revision）。**渲染器版本护栏**：旧版本写的条目其 keyHash 与当前版本重算不自洽 ⇒ 返
+     * null 不恢复（防陈旧快照被预恢复抬上屏——get 正查本就会 miss，此处堵的是反查侧的绕行口）。
+     */
+    internal suspend fun latestKeyFor(language: String, source: String): Key? = withContext(Dispatchers.IO) {
+        val hash = sha256Hex(source)
+        val entry = synchronized(lock) {
+            loadedIndex().values.filter { it.language == language && it.sourceHash == hash }
+                .maxByOrNull { it.timestampMs }
+        } ?: return@withContext null
+        val key = Key(entry.language, entry.sourceHash, entry.themeStamp, entry.widthPx)
+        if (keyHashOf(key) == entry.keyHash) key else null
+    }
+
     /** A 类落仓（D12：SVG 文本原样存 .svg，显示侧 coil-svg 矢量解码）。 */
     suspend fun putSvg(key: Key, aspectRatio: Float, svg: String) = withContext(Dispatchers.IO) {
         put(key, KIND_SVG, aspectRatio, svg.toByteArray(Charsets.UTF_8))

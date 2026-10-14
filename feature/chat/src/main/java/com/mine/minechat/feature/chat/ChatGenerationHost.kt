@@ -21,6 +21,7 @@ import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.minechat.feature.chat.message.SavedScrollRegistry
 import com.mine.minechat.feature.chat.message.SavedScrollStore
 import com.mine.minechat.feature.chat.message.parts.richtext.MarkdownPreheat
+import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
 import com.mine.minechat.feature.chat.notify.AppForegroundTracker
 import com.mine.minechat.feature.chat.notify.ChatGenerationNotifier
 import com.mine.minechat.feature.chat.viewstate.ChatViewStateStore
@@ -62,6 +63,7 @@ internal class ChatGenerationHost(
     private val worldBookRepo: WorldBookRepository,
     private val variableRepo: MessageVariableRepository,
     private val skinSnapshots: DisplaySkinSnapshotStore,
+    richPreheat: RichContentPreheat, // 装配透传给 sessions；语义与取舍见 RichContentPreheat KDoc
     /** 生成管线六件套（`Lazy`，见 KDoc）；[ChatMessageOps] 的「思考」档位直切也要解析协议，故上提为属性。 */
     providerRepo: Lazy<ProviderRepository>,
     chatStreamRepo: Lazy<ChatStreamRepository>,
@@ -110,8 +112,7 @@ internal class ChatGenerationHost(
     private val markdownPreheat = MarkdownPreheat(settingsRepo)
 
     private val sessions = ChatSessionManager(
-        _uiState, selection, sessionRepo, messageRepo, greetings,
-        savedScrolls, skinSnapshots, markdownPreheat,
+        _uiState, selection, sessionRepo, messageRepo, greetings, savedScrolls, skinSnapshots, markdownPreheat, richPreheat,
     )
 
     private val headerWatcher = ChatHeaderWatcher(_uiState, selection, sessionRepo, assistantRepo, modelRepo)

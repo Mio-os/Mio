@@ -123,4 +123,41 @@ class RichContentSnapshotStoreTest {
         assertTrue(dir.listFiles { f -> f.name == "deadbeefdeadbeef.svg" }!!.isEmpty())
         assertNull(store().get(key())) // 索引残留条目已被 sweep 清位（跨实例验证：索引文件不含死条目）
     }
+
+    // ===== 装载期预恢复反查（latestKeyFor） =====
+
+    /** 与生产同式（RichContentModels/Store 私有 sha256Hex：8 字节 SHA-256 hex）——仓键的 sourceHash 原料。 */
+    private fun hashOf(source: String): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(source.toByteArray(Charsets.UTF_8))
+            .take(8).joinToString("") { "%02x".format(it) }
+
+    @Test
+    fun `反查回最近一次落仓的键`() = runBlocking {
+        val src = "graph TD; A-->B"
+        val store = store()
+        store.putSvg(key(language = "mermaid", sourceHash = hashOf(src), themeStamp = "light", widthPx = 360), 1f, "<svg>老</svg>")
+        Thread.sleep(2)
+        store.putSvg(key(language = "mermaid", sourceHash = hashOf(src), themeStamp = "dark", widthPx = 768), 1f, "<svg>新</svg>")
+        val found = store.latestKeyFor("mermaid", src)
+        assertNotNull(found)
+        assertEquals(768, found?.widthPx, "宽桶随最近一次渲染带回")
+        assertEquals("dark", found?.themeStamp, "主题戳随最近一次渲染带回")
+        assertEquals(hashOf(src), found?.sourceHash)
+        assertNotNull(store.get(found!!), "反查键可直接 get（同一把钥匙）")
+    }
+
+    @Test
+    fun `反查未落仓或语言不符返null`() = runBlocking {
+        val store = store()
+        store.putSvg(key(language = "html", sourceHash = hashOf("x"), themeStamp = "light", widthPx = 360), 1f, "<svg/>")
+        assertNull(store.latestKeyFor("mermaid", "x"), "语言不符不命中")
+        assertNull(store.latestKeyFor("html", "从未渲过"), "源码未落仓不命中")
+    }
+
+    @Test
+    fun `反查渲染器版本护栏旧版本条目不自洽即null`() = runBlocking {
+        val src = "graph TD; A-->B"
+        store("v1").putSvg(key(language = "mermaid", sourceHash = hashOf(src)), 1f, "<svg/>")
+        assertNull(store("v2").latestKeyFor("mermaid", src), "旧版本条目键哈希不自洽 ⇒ 不恢复（防陈旧快照上屏）")
+    }
 }

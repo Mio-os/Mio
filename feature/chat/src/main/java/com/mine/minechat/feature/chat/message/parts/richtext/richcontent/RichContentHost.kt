@@ -62,7 +62,7 @@ internal class RichContentHost(
         // 间接层断初始化环：coordinator 声明在后，直捕会循环类型推断（编译期 recursive problem）
         onIntermediate = { spec, payload -> intermediateSink?.invoke(spec, payload) },
     )
-    private val store = RichContentSnapshotStore(File(appContext.cacheDir, CACHE_DIR), rendererVersion)
+    val store = RichContentSnapshotStore(File(appContext.cacheDir, CACHE_DIR), rendererVersion) // 预恢复反查用（RichContentPreheat）
 
     private val webViewEngine = object : RichRenderEngine {
         /** ③ 面（A 壳 + B 直载）按语言分派；缓存装饰在引擎外侧照常先查。 */

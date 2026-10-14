@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-14（夜·九）· 富内容装载期预恢复：冷进程富块首见 200-400ms「代码→HTML」两段式 → 状态直填 + 位图预解码
+
+- **症状（取证账面）**：冷启动 / 杀进程重进后富块（html/mermaid）**首次组合**时协调器态 = Idle ⇒ 卡片兜底源码卡，要等「卡内 request → 150ms settle 去抖 → 串行队列 → 引擎 → 磁盘仓命中 → Ready」才换快照卡——实测 200-400ms 的「代码 → HTML/图」闪换（夜·六修的是开关默认值竞态的**暖路径**，本条修冷进程首见）；Ready 后位图再一跳：RasterSnapshot 首帧 peek 未命中 → 后台解码 ~31ms → 占位再换图。渲染缓存其实全程命中，纯 Idle→Ready 两段式。
+- **修法（四件）**：①**RichContentCoordinator.restore(spec, payload)**——磁盘产物**直填 Ready 不排队不去抖**（绕开 150ms settle 才能赶在冷组合之前）；同代次在抖 settle job 作废 + 已 Ready 同实例护栏（位图缓存按字节实例键命中，换实例 = 白解码）；卡内后续同代次 request 命中幂等分支零任务、换代次（转屏/换肤/重生成）照常覆盖重渲——**永不挡正路**。②**RichContentSnapshotStore.latestKeyFor(language, source)**——反查最近落仓键：语言+源码哈希全等取 timestampMs 最新，**宽桶/主题戳随上次渲染原样带回**（仓里的键就是这块上次真渲用的键，同设备同布局 ⇒ 必同 revision）+ 键哈希自洽校验（旧渲染器版本条目自动不恢复，防陈旧快照上屏）。③新增 **RichContentPreheat**（与 MarkdownPreheat 同三装载点同 preheatIndices 窗口顺序）：逐块以**与卡内同构**的方式提取（jsoup 产物 pre 文档序 + 语言/裸围栏嗅探 + RichContentRoute.decide 同开关判定 ⇒ blockId/revision 逐字节同构）→ 反查 → 产物直读 → restore 直填 → **视口窗（11 条）位图预解码**（RichBitmapCache.await 同字节实例 ⇒ 卡片 peek 首帧即图；只解码窗口防整页挤掉 LRU 可见位图）。④装配：ChatSessionManager 三装载点 +richPreheat.preheat 同锚；宿主构造透传 + ChatModule +1 Koin single；宿主 store 开为只读反查口。开关全关 ⇒ 读一次偏好即退出（默认关用户零装载成本）。
+- **真机验收（3 次杀进程冷启动对拍，探针三轮齐发）**：`预恢复: 块=1 解码窗=1` 3/3 轮命中（该会话 3 个 html 块中 1 个为脏档有仓条目，2 个净档无仓走正常链——净档树翻译毫秒级不落仓是 T11 设计）；恢复块状态机 **dq4→eq4→fq4 直达 Ready**（旧全链 dq4→eq4→〔+150ms settle〕→gq4→缓存命中→fq4），**三轮零「缓存: 命中」引擎路径**（settle 顶掉 = 单测同款场景实弹）；位图 peek **命中 2/3 轮**（预解码先于卡片 peek 落地，位图缓存 命中=1 未命中=0 解码=1）；FrameJank 掉帧 0.00% ×3 轮、UI 相最大 6.92ms、解析预热/换肤快照零回归。用户目验「好了」。
+- **残余（诚实账，待令）**：竞速仍输首帧 50-125ms——地板 = 富块消息解析（缓存锁串行 20-33ms）+ restore 的 Main 跳转排队在首屏组合帧之后（首帧突发窗 Main 队列忙）；旧账 200-400ms → 现 <125ms，首见仍有 ≤3-8 帧源码闪。**彻底根治需卡片层改面**（Idle 且「恢复中」时显示按宽高比定高的中性占位而非源码卡，净档块同享）——属 RichContentBlockCard 语义变更，另立任务。换肤后旧主题快照会被卡内 request 以新 themeStamp 重渲覆盖（与旧行为同级且罕见，v1 不比对主题）。
+- **装配**：新文件 RichContentPreheat.kt；协调器 +restore、仓 +latestKeyFor、ChatSessionManager +1 依赖三调用点、宿主 300 门内消化（参数注释一行化 + sessions 实参并一行，302→300）、协调器单测 11→16 例（restore 直填契约 5 例）、仓单测 9→12 例（反查 3 例）；FILETREE +1 文件 7 条目更新。
+
 ## 2026-10-14（夜·八）· 缩放对判定同源修复：双击→Home 缩放转场被 nav3 1.2.0 偷换回滑动
 
 - **症状（夜·四升级 nav3 1.1.5→1.2.0 后回归）**：双击输入栏 → Home 的**缩放转场**退化为滑动转场——zoomNav 门写对了，转场却走不进缩放分支。

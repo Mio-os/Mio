@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test
 
 /**
  * [RichContentCoordinator] 契约单测（虚拟时钟）：流式门去抖/代次护栏（出队弃 + 在飞作废）/取消/
- * 超时降级/引擎异常不毒化队列/幂等与降级定格/串行序。引擎 = 假件（可控行为 + 调用记录）。
+ * 超时降级/引擎异常不毒化队列/幂等与降级定格/串行序/装载期预恢复直填。引擎 = 假件（可控行为 + 调用记录）。
  *
  * ## 虚拟时钟推进纪律（探针实证，2026-10-10 CoordinatorProbeTest）
  * `advanceTimeBy(n)` **终点排他**——恰在 now+n 到期的不跑；被搁成「当前时刻恰好到期」的任务
@@ -174,6 +174,67 @@ class RichContentCoordinatorTest {
         runCurrent()
         advanceUntilIdle()
         assertEquals(RichBlockState.Idle, coordinator.stateFor(id).value, "迟到结果必须丢弃")
+    }
+
+    // ===== 装载期预恢复（restore 直填） =====
+
+    private fun restoredPayload(tag: String) = RichSnapshotPayload(kind = RichSnapshotPayload.Kind.Svg, aspectRatio = 2f, svg = "<svg>$tag</svg>")
+
+    @Test
+    fun `restore直填Ready不经引擎不去抖`() = runTest {
+        val engine = FakeEngine()
+        val coordinator = RichContentCoordinator(backgroundScope, engine)
+        val payload = restoredPayload("from-disk")
+        coordinator.restore(spec(), payload)
+        assertEquals(RichBlockState.Ready(payload), coordinator.stateFor(spec().id).value)
+        advanceUntilIdle()
+        assertEquals(0, engine.calls.size, "恢复不得入队/起去抖")
+    }
+
+    @Test
+    fun `restore后同代次request幂等零任务`() = runTest {
+        val engine = FakeEngine()
+        val coordinator = RichContentCoordinator(backgroundScope, engine)
+        val payload = restoredPayload("from-disk")
+        coordinator.restore(spec(), payload)
+        coordinator.request(spec()) // 卡片冷组合后的同键请求
+        advanceUntilIdle()
+        assertEquals(0, engine.calls.size)
+        assertEquals(payload, (coordinator.stateFor(spec().id).value as RichBlockState.Ready).payload, "不得换实例")
+    }
+
+    @Test
+    fun `restore后换代次request照常覆盖重渲`() = runTest {
+        val engine = FakeEngine()
+        val coordinator = RichContentCoordinator(backgroundScope, engine)
+        coordinator.restore(spec(width = 360), restoredPayload("old-width"))
+        coordinator.request(spec(width = 720)) // 转屏换桶 ⇒ 新代次
+        passSettle()
+        assertEquals(1, engine.calls.size, "换代次必须真渲")
+        assertEquals(engine.svg(spec(width = 720)), (coordinator.stateFor(spec().id).value as RichBlockState.Ready).payload)
+    }
+
+    @Test
+    fun `同代次已Ready的重复restore不换实例`() = runTest {
+        val engine = FakeEngine()
+        val coordinator = RichContentCoordinator(backgroundScope, engine)
+        val a = restoredPayload("first")
+        val b = restoredPayload("second")
+        coordinator.restore(spec(), a)
+        coordinator.restore(spec(), b) // 重载重预热同键再来
+        assertEquals(a, (coordinator.stateFor(spec().id).value as RichBlockState.Ready).payload, "实例护栏：位图缓存按字节实例键命中")
+    }
+
+    @Test
+    fun `settle去抖窗内的request被restore顶掉不再入队`() = runTest {
+        val engine = FakeEngine()
+        val coordinator = RichContentCoordinator(backgroundScope, engine)
+        coordinator.request(spec()) // 卡片先组合先请求（settle 计时中）
+        runCurrent()
+        coordinator.restore(spec(), restoredPayload("from-disk")) // 预恢复后到——顶掉在抖任务
+        passSettle()
+        assertEquals(0, engine.calls.size, "同代次在抖 settle 应被作废，不得白跑一次引擎")
+        assertEquals(RichBlockState.Ready(restoredPayload("from-disk")), coordinator.stateFor(spec().id).value)
     }
 
     // ===== 超时降级 =====
