@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -14,12 +15,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalDensity
 import com.mine.minechat.core.model.ChatMessagePart
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
+import kotlin.math.abs
 
 // 更早页预取的触发带（条）：首可见项**下标 ≤ 此值**即视为「用户快翻到顶了」（意图⑤）
 private const val olderPrefetchThreshold = 6
+
+// IME 运动窗静止判定（毫秒）：末次 inset 变化后此时长无新步 → 关窗（键盘动画 ~300ms + 收敛余量）
+private const val ImeQuietMs = 150L
+
+// IME 步进静默判定（毫秒）：~3 帧 @120Hz——键盘动画步进间隔 ≤8ms，静默至此 = 动画到位，
+// 此时即可测残差发平滑 Trim（不等全静，收完即收口；导航条回归的二次锚移由逐醒重测吸收）
+private const val ImeSettleMs = 24L
+
+// Trim 触发阈值（px）：残差小于此值不值得动——低于感知且远低于 ③ 的带宽
+private const val ImeTrimMinPx = 2f
 
 /**
  * [MessageList] 的**全部滚动副作用**（2026-09-25 Phase 3 自 MessageList.kt 整块移出：① 守 300 行硬限，
@@ -27,7 +40,10 @@ private const val olderPrefetchThreshold = 6
  *
  * ⚠ **本函数内七个效应的声明序即执行序，不得重排**（首帧同帧入队时按此串行）：
  *  1. **记录**（[savedScroll]）——只读观察当前槽的像素级位置，受 `positioned` 闸门控；
- *  2. **IME 补偿**——键盘高度增量走 `ImeDelta` 指令，贴底时弹起向下滚、收起向上滚相抵；
+ *  2. **IME 补偿 + 运动窗**（2026-10-14 键盘根治）——键盘高度增量走 `ImeDelta` 指令（贴底时弹起向下滚、
+ *     收起向上滚相抵）；同时驱动 **IME 运动窗**：inset 变化期置 `imeMoving`（观察器③停火、前馈独占——
+ *     双驱动打架 = 逐帧交替超量跳，geoIME 帧证），步进静默后按实测越线发平滑 Trim 收残差、全静
+ *     ~150ms 关窗（③复岗）；
  *  3. **意图① 定位**——进入/切换会话恢复记忆位置（无记忆/贴底哨兵/越界 → 收敛式钉底），并开 `positioned` 闸；
  *  4. **意图② 结构落底**——`messageCount` 变（增删消息）时收敛式落底；
  *  5. **意图③ 发送回底**——`awaitingFirstToken` 上升沿 = 「刚点了发送，给我看最新」；
@@ -50,6 +66,7 @@ internal fun MessageListScrollEffects(
     messageCount: Int,
     savedScroll: SavedScrollStore?,
     director: ScrollDirector,
+    followState: FollowState,
     bottomPaddingPx: Float,
     awaitingFirstToken: Boolean,
     generating: Boolean,
@@ -91,19 +108,90 @@ internal fun MessageListScrollEffects(
         }
     }
 
-    // 键盘弹起/收起按高度「增量」补偿滚动（对齐 MR ui/hooks/ImeAutoScroller）：贴底时弹起向下滚、
-    // 收起向上滚相抵，底边始终钉住输入框上方。走 ImeDelta 指令过 Director 闸——脱离阅读直接丢弃
-    // （旧版无条件 scrollBy 读历史时键盘伸缩会硬拽列表，一并根治）
+    // 键盘弹起/收起按高度「增量」补偿滚动（对齐 rikkahub ui/hooks/ImeAutoScroller 同源设计）：贴底时
+    // 弹起向下滚、收起向上滚相抵，底边始终钉住输入框上方。走 ImeDelta 指令过 Director 闸——脱离阅读
+    // 直接丢弃（旧版无条件 scrollBy 读历史时键盘伸缩会硬拽列表，一并根治）
+    // ⚠ IME 运动窗（2026-10-14 键盘抖动根治 · ui-rules 键盘瞬态纪律）：inset 每变一步置 imeMoving
+    // + 判向置 imeClosing。窗内观察器③停火（前馈独占——双驱动打架 = 逐帧交替超量跳，geoIME 帧证）；
+    // 步进静默后由下方静止判定循环按实测越线发平滑 Trim 收残差。并发边缘：流式 + **开方向**①②照常
+    // （同向协同，geoIME2 实证）；**关起方向** ①②④ 停火（反向拽打架），增长欠账交 Trim 收口。
     val ime = WindowInsets.ime
     var imeHeight by remember { mutableIntStateOf(0) }
+    val imeLastDeltaNanos = remember { mutableLongStateOf(0L) }
     LaunchedEffect(density) {
         snapshotFlow { ime.getBottom(density) }
             .collect { keyboardHeight ->
                 if (keyboardHeight != imeHeight) {
+                    // TODO(debug) 键盘窗取证（结案后删）：报 inset 变化 + 发送时刻（与执行标记分离，丢没丢一目了然）
+                    FrameGeometryImeProbe.noteImeInset(keyboardHeight)
+                    FrameGeometryImeProbe.noteImeSend()
+                    followState.imeMoving = true
+                    // 关起方向标记（键盘五轮）：动期 ①②④ 停火判据，见 FollowState.imeClosing KDoc
+                    followState.imeClosing = keyboardHeight < imeHeight
+                    imeLastDeltaNanos.longValue = System.nanoTime()
                     director.send(ScrollCommand.ImeDelta((keyboardHeight - imeHeight).toFloat()))
                     imeHeight = keyboardHeight
                 }
             }
+    }
+    // 运动窗静止判定两级（2026-10-14 键盘四轮）：① 步进静默 ~24ms = 动画到位 → 按实测越线条件发
+    // Trim（animateScrollBy 平滑收口，替代旧「关沿一枚瞬时 Pin」的终跳——用户目验「收完闪一帧」）。
+    // ⚠ 键盘六轮：**每运动窗至多发一发**（闩锁 + 新步进重新武装）——连弹观感治理；时长 50ms（导演侧）。
+    // ② 全静 ~150ms → 关窗（观察器③复岗）。
+    val latestPadding by rememberUpdatedState(bottomPaddingPx)
+    LaunchedEffect(density) {
+        var trimmed = false // 本运动窗已坐正标记：步进又来（silence < ImeSettleMs）即复位
+        while (true) {
+            delay(ImeSettleMs)
+            if (!followState.imeMoving) continue
+            val silenceMs = (System.nanoTime() - imeLastDeltaNanos.longValue) / 1_000_000
+            if (silenceMs < ImeSettleMs) trimmed = false
+            if (!trimmed && silenceMs >= ImeSettleMs && followState.following) {
+                val info = listState.layoutInfo
+                val last = info.visibleItemsInfo.lastOrNull()
+                val residual = last?.let {
+                    ((it.offset + it.size) - (info.viewportEndOffset - latestPadding)).toFloat()
+                } ?: 0f
+                if (abs(residual) > ImeTrimMinPx) {
+                    director.send(ScrollCommand.Trim(residual))
+                    trimmed = true
+                }
+            }
+            if (silenceMs >= ImeQuietMs) followState.imeMoving = false
+        }
+    }
+
+    // 关窗动期增长相对补偿（键盘七轮 2026-10-14）：流式增长不攒账——长了多少即时多滚多少（走
+    // ImeGrowth 专线：同 following 丢弃口径，但**无掐 Trim 特权**——那是键盘增量的排他语义，避免
+    // 流式增量把收口修剪掐死）。正文底边速度 = 键盘速度（原 D+X 叠加 → D），快速连击的「冲撞 +
+    // 回弹」消失。增长信号 = 倒数第二可见项 (index,size)：末项是底部哨兵不增长、正文才是长高的
+    // 那个；不用越线——关窗期锚线随 padding 滞后 1~2 帧，跟它振荡。开窗期照旧走 ①②④ 钉底（同向
+    // 协同，geoIME2 实证），此处不抢活。
+    LaunchedEffect(density) {
+        var prevIndex = -1
+        var prevSize = 0
+        snapshotFlow {
+            val vis = listState.layoutInfo.visibleItemsInfo
+            when {
+                vis.size >= 2 -> vis[vis.size - 2].let { it.index to it.size }
+                vis.isNotEmpty() -> vis[0].let { it.index to it.size }
+                else -> -1 to 0
+            }
+        }.collect { (index, size) ->
+            if (index != prevIndex) {
+                // 新块落下（思考→正文等）：新块尺寸即本次增长；上一块末稍欠口量级极小，交关窗 Trim
+                if (prevIndex >= 0 && index > prevIndex && size > 1 &&
+                    followState.imeMoving && followState.imeClosing && followState.following
+                ) director.send(ScrollCommand.ImeGrowth(size.toFloat()))
+                prevIndex = index
+                prevSize = size
+            } else if (size != prevSize) {
+                if (size - prevSize > 1 &&
+                    followState.imeMoving && followState.imeClosing && followState.following
+                ) director.send(ScrollCommand.ImeGrowth((size - prevSize).toFloat()))
+                prevSize = size
+            }
+        }
     }
 
     // 意图① 会话定位：进入/切换会话恢复记忆位置（无记忆/贴底哨兵/越界 → 收敛式钉底），
@@ -144,7 +232,10 @@ internal fun MessageListScrollEffects(
     // snapshotFlow 重组后再派发一跳，f=+01 才补正 = 首帧探底可见）。只管生成期流式；编辑/图片等非流式
     // 高度变化仍归观察器③ 正向补钉兜底。执行侧双闸 + Pin 电平去重照旧（[ScrollDirector]），纯加一外因源。
     LaunchedEffect(sid, liveParts) {
-        if (generating && !liveParts.isNullOrEmpty()) director.send(ScrollCommand.Pin)
+        // 键盘五轮：关起动期停火（反向拽打架）——增长欠账交静止后平滑 Trim；开方向照旧合流
+        if (generating && !liveParts.isNullOrEmpty() &&
+            !(followState.imeMoving && followState.imeClosing)
+        ) director.send(ScrollCommand.Pin)
     }
 
     // 意图⑤ 更早页预取（2026-09-27 阶段 5 分页）：首可见项进入顶部阈值带 ⇒ 请上层拼接更早一页。

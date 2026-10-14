@@ -104,12 +104,12 @@ fun MessageList(
     val bottomPaddingPx = with(density) {
         (Dimens.spacingL + listBottomSpacingAboveInput + innerPadding.calculateBottomPadding()).toPx()
     }
-    // 全部滚动副作用（记录 / IME 补偿 / 意图① 定位 / 意图② 结构落底 / 意图③ 发送回底 / 意图④ 前置合流）
+    // 全部滚动副作用（记录 / IME 补偿+运动窗 / 意图① 定位 / 意图② 结构落底 / 意图③ 发送回底 / 意图④ 前置合流）
     // 整体移出本文件（2026-09-25 Phase 3，守 300 行硬限）：**声明序 = 执行序**的时序契约随迁，见 [MessageListScrollEffects]。
     // 调用点位置与原「记录效应」处一字不差 ⇒ 各效应之间、以及与下方 [FollowStateObserver] 的相对顺序不变。
     MessageListScrollEffects(
         listState = listState, sid = sid, messageCount = messages.size,
-        savedScroll = savedScroll, director = director,
+        savedScroll = savedScroll, director = director, followState = followState,
         bottomPaddingPx = bottomPaddingPx, awaitingFirstToken = awaitingFirstToken,
         generating = generating, liveParts = messages.lastOrNull()?.parts,
         hasOlder = hasOlder, onLoadOlder = onLoadOlder,
@@ -215,7 +215,9 @@ private fun LazyListScope.messageItems(
     // 接收期旋转由胶囊描边接管）；生成结束本 item 收回纯锚点态，零结构变化。enter = None：发送瞬间
     // 的出现保持即时形态（与意图③ 回底滚动同拍吸收，不引入新入场节奏）。
     item(key = "scroll-bottom") {
-        Column {
+        // TODO(debug) 键盘窗取证（结案后删）：哨兵节点 = 正文物理底边（帧行「哨底」列）
+        val sentinelNode = rememberGeoNode(FrameGeometryProbe.LABEL_SENTINEL)
+        Column(Modifier.then(sentinelNode.modifier())) {
             AnimatedVisibility(
                 visible = awaitingFirstToken,
                 enter = EnterTransition.None,

@@ -2,6 +2,7 @@ package com.mine.minechat.feature.chat.message
 
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -19,7 +20,8 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * 「新块首次出现」的**逐帧几何**取证（TODO(debug) 结案后整体移除）。
- * **双窗口**：思考窗（②首个思考 chunk = 卡片首次组合）+ 正文窗（④正文首帧）——
+ * **双窗口**：思考窗（②首个思考 chunk = 卡片首次组合）+ 正文窗（④正文首帧）——键盘窗独立住在
+ * [FrameGeometryImeProbe]（同包 FrameGeometryProbeHost.kt）——
  * 同一帧流各自独立倒计时；f=0 = 该事件的「首个可见布局帧」。
  *
  * ## 已坐实（正文窗，5 窗口同签名）
@@ -52,6 +54,10 @@ import java.util.concurrent.atomic.AtomicInteger
 internal object FrameGeometryProbe {
     private const val TAG = "GeoProbe"
 
+    /** 键盘弧收官总闸（2026-10-14 九轮）：false = 全部采集/采样/落盘静默，挂点保留待唤醒
+     *  （改 true 重编译即恢复取证）。运行时成本 ≈ 0。 */
+    internal const val GEO_ON = false
+
     /** 首帧前保留帧数。 */
     private const val BEFORE = 24
 
@@ -81,6 +87,8 @@ internal object FrameGeometryProbe {
     /** 最近一次 `Pin` 执行时刻（纳秒）。 */
     @Volatile
     private var lastPinNanos = 0L
+    // 键盘窗的状态/标记/采集循环整体住在 FrameGeometryImeProbe（同包 FrameGeometryProbeHost.kt，
+    // 2026-10-14 拆出：本文件加键盘窗后破 300 硬门）；sample() 读其 heightPx 与时刻字段。
 
     // ── 元素级几何登记处 ────────────────────────────────────────────────
     private val registry = ConcurrentHashMap<Int, GeoNode>()
@@ -90,28 +98,24 @@ internal object FrameGeometryProbe {
     internal fun register(node: GeoNode) { registry[node.seq] = node }
     internal fun unregister(node: GeoNode) { registry.remove(node.seq) }
 
-    /** 取某 label 下**序号最大**（最新组合）的那个节点的高度；无则 -1。 */
-    private fun heightOf(label: String): Int {
+    /** 取某 label 下**序号最大**（最新组合）的节点；无则 null。 */
+    private fun latest(label: String): GeoNode? {
         var best: GeoNode? = null
         for (n in registry.values) {
-            if (n.label != label) continue
-            if (best == null || n.seq > best.seq) best = n
+            if (n.label == label && (best == null || n.seq > best.seq)) best = n
         }
-        return best?.height ?: -1
+        return best
     }
 
-    /** 取某 label 最新节点的顶边 y；无则 NaN。 */
-    private fun topOf(label: String): Float {
-        var best: GeoNode? = null
-        for (n in registry.values) {
-            if (n.label != label) continue
-            if (best == null || n.seq > best.seq) best = n
-        }
-        return best?.top ?: Float.NaN
-    }
+    private fun heightOf(label: String): Int = latest(label)?.height ?: -1
+    private fun topOf(label: String): Float = latest(label)?.top ?: Float.NaN
+
+    /** 节点底边 y（top+height；键盘八轮：栏底=键盘顶缘、哨底=正文物理底边）；无则 NaN。 */
+    private fun bottomOf(label: String): Float = latest(label)?.let { it.top + it.height } ?: Float.NaN
 
     /** 开一轮采集（点发送/继续时由 `ThinkingTimeline.send` 调用）。 */
     internal fun arm() {
+        if (!GEO_ON) return
         synchronized(lock) {
             ringThinking.clear()
             ringAnswer.clear()
@@ -128,20 +132,25 @@ internal object FrameGeometryProbe {
     }
 
     /** `Pin` 指令已下发（`requestScrollToItem`）。 */
-    internal fun notePin() { lastPinNanos = System.nanoTime() }
+    internal fun notePin() {
+        if (!GEO_ON) return
+        lastPinNanos = System.nanoTime()
+    }
 
     /** ②首个思考 chunk（卡片首次组合）—— 思考窗「后 24 帧」倒计时起点。 */
     internal fun noteThinkingFirstChunk() {
+        if (!GEO_ON) return
         synchronized(lock) { thinkingSeen = true }
     }
 
     /** ④正文首帧到达 —— 正文窗「后 24 帧」倒计时起点。 */
     internal fun noteAnswerFirstFrame() {
+        if (!GEO_ON) return
         synchronized(lock) { answerSeen = true }
     }
 
     /** 逐帧采样循环（仅 [armed] 期间运行；双窗各自收口，两窗齐了才解除武装）。 */
-    internal suspend fun run(listState: LazyListState, followState: FollowState, bottomPaddingPx: Float) {
+    internal suspend fun run(listState: LazyListState, followState: FollowState, padding: State<Float>) {
         // ⚠ 2026-10-13 事故：上一版用 `frames < MAX_FRAMES(2400)` 当兜底 ⇒ 120Hz 下仅 20 秒，
         // 而「点发送 → 思考结束」实测可达 23.9s（思考内容长时更久）。轮1 因此在正文首帧**之前**
         // 就耗尽帧数退出循环 ⇒ 整个窗口一帧都没落盘（该轮 GeoProbe 条数 = 0，铁证）。
@@ -152,7 +161,7 @@ internal object FrameGeometryProbe {
             var aDone = false
             withFrameNanos { frameNanos ->
                 frames++
-                val line = sample(listState, followState, bottomPaddingPx, frameNanos)
+                val line = sample(listState, followState, padding.value, frameNanos)
                 synchronized(lock) {
                     // 思考窗：收口后停止进料（窗口冻结，帧流继续喂正文窗）
                     if (!thinkingDone) {
@@ -190,8 +199,9 @@ internal object FrameGeometryProbe {
         }
     }
 
-    /** 采集一帧，格式化成落盘行（序号在 [dumpWindow] 时按各窗起点回填）。 */
-    private fun sample(
+    /** 采集一帧，格式化成落盘行（序号在 [dumpWindow] 时按各窗起点回填）。
+     *  internal：键盘窗子探针 [FrameGeometryImeProbe] 复用同一条帧行。 */
+    internal fun sample(
         listState: LazyListState,
         followState: FollowState,
         bottomPaddingPx: Float,
@@ -208,17 +218,31 @@ internal object FrameGeometryProbe {
         val tail = vis.takeLast(3).joinToString(",") { "${it.index}:${it.size}" }
         val firstKey = firstItem?.key?.toString()?.take(14) ?: "-"
         val thinkTop = topOf(LABEL_THINKING)
+        // VP/PD/栏域/哨兵/锚线（2026-10-14 键盘二轮起逐步闭合）：PD 经 host 的 rememberUpdatedState
+        // **活值**传入（旧冻参版 ±872 假象消灭，越线口径与观察器一致）；栏（ComposerBar 气泡）
+        // 与哨兵（scroll-bottom 项）由 GeoNode 报根坐标——栏底≈键盘顶缘、哨底=正文物理底边、锚=越线基准
+        val sinceImeDelta = FrameGeometryImeProbe.sinceDeltaMs(frameNanos)
+        val sinceImeSend = FrameGeometryImeProbe.sinceSendMs(frameNanos)
+        fun f(v: Float) = if (v.isNaN()) "-" else v.toInt().toString()
         return String.format(
             Locale.US,
             "越线=%+d 首=%d(%s)@%d 可见=%d 末3=[%s] 思考h=%d 正文h=%d 思考top=%s 正文top=%s " +
-                "总数=%d 可前滚=%s 跟随=%s%s",
+                "总数=%d 可前滚=%s 跟随=%s imeH=%d VP=%d PD=%d 栏top=%s 栏h=%s 栏底=%s 哨底=%s 锚=%d%s%s%s",
             overflow,
             firstItem?.index ?: -1, firstKey, firstItem?.offset ?: -1, vis.size, tail,
             heightOf(LABEL_THINKING), heightOf(LABEL_ANSWER),
             if (thinkTop.isNaN()) "-" else thinkTop.toInt().toString(),
             topOf(LABEL_ANSWER).let { if (it.isNaN()) "-" else it.toInt().toString() },
             info.totalItemsCount, listState.canScrollForward, followState.following,
+            FrameGeometryImeProbe.heightPx,
+            info.viewportEndOffset,
+            bottomPaddingPx.toInt(),
+            f(topOf(LABEL_BAR)), f(heightOf(LABEL_BAR).toFloat()), f(bottomOf(LABEL_BAR)),
+            f(bottomOf(LABEL_SENTINEL)),
+            (info.viewportEndOffset - bottomPaddingPx).toInt(),
             if (sincePin in 0..300) " pin后=${sincePin}ms" else "",
+            if (sinceImeDelta in 0..300) " imeD后=${sinceImeDelta}ms" else "",
+            if (sinceImeSend in 0..300) " imeS后=${sinceImeSend}ms" else "",
         )
     }
 
@@ -235,52 +259,8 @@ internal object FrameGeometryProbe {
 
     internal const val LABEL_THINKING = "thinking"
     internal const val LABEL_ANSWER = "answer"
+    internal const val LABEL_BAR = "bar"        // ComposerBar 气泡整域（键盘八轮：栏底≈键盘顶缘）
+    internal const val LABEL_SENTINEL = "sentinel" // scroll-bottom 项：正文物理底边（键盘八轮）
 }
-
-/**
- * 单个元素的几何持有者（每实例一份，自带单调序号）。TODO(debug) 结案后删。
- * 只在 [onGloballyPositioned] 里写 @Volatile 字段 —— **不触发重组**，零重组代价。
- */
-internal class GeoNode(val label: String) {
-    val seq: Int = FrameGeometryProbe.nextSeq()
-
-    @Volatile
-    var height: Int = -1
-
-    @Volatile
-    var top: Float = Float.NaN
-
-    internal fun modifier(): Modifier = Modifier.onGloballyPositioned { coords ->
-        top = coords.positionInRoot().y
-        height = coords.size.height
-    }
-}
-
-/** 取（或建）本元素的几何节点，并纳入登记处。TODO(debug) 结案后删。 */
-@Composable
-internal fun rememberGeoNode(label: String): GeoNode {
-    val node = remember(label) { GeoNode(label) }
-    DisposableEffect(node) {
-        FrameGeometryProbe.register(node)
-        onDispose { FrameGeometryProbe.unregister(node) }
-    }
-    return node
-}
-
-/**
- * 逐帧几何采集的挂载点（与 `ThinkingTimeline.send` 的开轮联动）。TODO(debug) 结案后删。
- *
- * [followState] / [bottomPaddingPx] 与 `MessageList` 内 FAB / 跟随观察器同源同式
- * （锚线 = 视口底 − 底部 contentPadding），保证「越线」与那两处判定口径一致。
- */
-@Composable
-internal fun FrameGeometryProbeHost(
-    listState: LazyListState,
-    followState: FollowState,
-    bottomPaddingPx: Float,
-) {
-    // armed 作 key：置真即启动采集循环，落盘后置假自动取消
-    LaunchedEffect(FrameGeometryProbe.armed) {
-        if (FrameGeometryProbe.armed) FrameGeometryProbe.run(listState, followState, bottomPaddingPx)
-    }
-}
+// composable 挂载层（GeoNode / rememberGeoNode / FrameGeometryProbeHost）拆至同包
+// FrameGeometryProbeHost.kt（2026-10-14：本文件加键盘窗后破 300 硬门）。

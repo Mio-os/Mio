@@ -50,6 +50,8 @@ import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.hazeBlur
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.feature.chat.message.FrameGeometryProbe
+import com.mine.minechat.feature.chat.message.rememberGeoNode
 
 // 输入栏：气泡离屏幕左右 / 底部（键盘弹起时 0）恒 ComposerDimens.barMargin，整体高度随输入内容自适应
 private val composerBarCornerRadius = 24.dp
@@ -169,20 +171,26 @@ private fun ComposerBubbleColumn(
     hazeState: HazeState?,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    // 键盘未弹起时离底 15dp；弹起后紧贴键盘（0dp）
-    val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-    val bottomMargin = if (keyboardVisible) 0.dp else ComposerDimens.barMargin
-    // 弹起后气泡底部改成直角（与键盘连成一体）；未弹起保持圆角
-    val bubbleShape = if (keyboardVisible) {
-        RoundedCornerShape(
-            topStart = composerBarCornerRadius,
-            topEnd = composerBarCornerRadius,
-            bottomStart = 0.dp,
-            bottomEnd = 0.dp,
-        )
-    } else {
-        RoundedCornerShape(composerBarCornerRadius)
+    // 键盘贴合形变跟 imeH 连续联动（2026-10-14 键盘根治·次级）：旧布尔开关在首个 inset 步（~35px）瞬变
+    // 15dp(≈39px) 底距 + 圆角→直角，每次开关各一下硬跳。改为 imeH 纯函数——与键盘同数值源逐帧收敛，
+    // 零新增动画态：底距在前 15dp 当量 inset 内线性归零；底角半径在前 1 倍圆角当量内线性归零
+    val density = LocalDensity.current
+    val imeBottomPx = WindowInsets.ime.getBottom(density)
+    val barMarginPx = with(density) { ComposerDimens.barMargin.toPx() }
+    val cornerPx = with(density) { composerBarCornerRadius.toPx() }
+    val bottomMargin = with(density) {
+        (barMarginPx * (1f - (imeBottomPx / barMarginPx).coerceIn(0f, 1f))).toDp()
     }
+    // 弹起后气泡底部渐变成直角（与键盘连成一体）；未弹起保持圆角——随 inset 连续过渡
+    val bottomCornerDp = with(density) {
+        (cornerPx * (1f - (imeBottomPx / cornerPx).coerceIn(0f, 1f))).toDp()
+    }
+    val bubbleShape = RoundedCornerShape(
+        topStart = composerBarCornerRadius,
+        topEnd = composerBarCornerRadius,
+        bottomStart = bottomCornerDp,
+        bottomEnd = bottomCornerDp,
+    )
     // 输入框毛玻璃样式（多彩毛玻璃：surfaceContainerLow 主题色 tint + 兜底 tint，blurRadius 12dp）
     val inputHazeStyle = glassHazeStyle(tint = MaterialTheme.colorScheme.surfaceContainerLow, blurRadius = inputBlurRadius)
     val containerBackground = if (enableBlur && hazeState != null) {
@@ -194,6 +202,8 @@ private fun ComposerBubbleColumn(
         Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow)
     }
     // 生成周期动态动画（呼吸/旋转）已随胶囊面视觉下移 ComposerBottomRow 胶囊节点（共享元素端点自持动画）
+    // TODO(debug) 键盘窗取证（结案后删）：整域几何节点（栏top/栏h/栏底——栏底≈键盘顶缘）
+    val barNode = rememberGeoNode(FrameGeometryProbe.LABEL_BAR)
     Column(
         modifier = modifier
             .navigationBarsPadding()
@@ -215,7 +225,8 @@ private fun ComposerBubbleColumn(
                 // 先画气泡底色 + 内部内容（输入框、模型图标/胶囊节点/发送），再挖居中装饰胶囊的 1dp 格线环
                 drawContent()
                 drawDecorPillHole()
-            },
+            }
+            .then(barNode.modifier()),
         content = content,
     )
 }

@@ -68,6 +68,32 @@ internal fun Modifier.trackListTouch(flag: ListTouchFlag): Modifier = pointerInp
 internal class FollowState {
     var following: Boolean by mutableStateOf(true)
         internal set
+
+    /**
+     * IME 运动窗（2026-10-14 键盘瞬态纪律，ui-rules.md §3.9 姊妹条）：键盘 inset 变化期间为真。
+     * 窗内观察器③（正向补钉）停火——补偿由 ImeDelta 前馈独占；双驱动打架 = 逐帧交替超量跳（geoIME 帧证）。
+     * 写入方 = MessageListScrollEffects 的 ime 收集器（每步置真）与其静止判定循环（步进静默后发平滑
+     * Trim 收残差、全静 ~150ms 置假）。本态只做判定输入，不驱动滚动——单写者纪律不变。
+     */
+    var imeMoving: Boolean by mutableStateOf(false)
+        internal set
+
+    /**
+     * IME 关起方向（键盘五轮 2026-10-14）：本步 inset 较上步**下降**（收键盘）时为真。
+     * 关起动期 ①②④ 停火：反向拽打架（关起方向 1:1 由 ImeDelta 独占，geoIME4 帧证），流式增长欠账
+     * 交静止后平滑 Trim 收口。写入方 = ime 收集器（每步判向）。
+     */
+    var imeClosing: Boolean by mutableStateOf(false)
+        internal set
+
+    /**
+     * 自家 IME 滚动在飞（键盘五轮 2026-10-14）：观察器 idle 的 isScrollInProgress 敌我识别——
+     * 旧判据不分敌我，我们自己的 ImeDelta 每帧点亮它，把 ① 饿死整个动画期 → 流式增长无人跟
+     * 欠账滚大，关窗复岗一枚瞬时 Pin 一帧拽平闪帧（geoIME4 f=+00 一帧 +329 实锤）。
+     * 写入方 = ScrollDirector 运行环（ImeDelta 执行期置真、命令收尾置假）。
+     */
+    var imeScrolling: Boolean by mutableStateOf(false)
+        internal set
 }
 
 /**
@@ -219,25 +245,32 @@ private suspend fun CoroutineScope.followObserverLoop(
                 if (prevGenerating && !generatingState.value && overhang < bandPx) followState.following = true
                 prevGenerating = generatingState.value
 
-                // 点火三源（全部外因，只置电平；见主件 KDoc 行为铁律）
+                // 点火三源（全部外因，只置电平；见主件 KDoc 行为铁律）。⚠ 键盘五轮（2026-10-14）：
+                // isScrollInProgress 敌我识别——自家 IME 滚动不饿 ①；关起动期 ①② 停火（反向拽打架，
+                // 欠账交静止后平滑 Trim；开方向①②与增量同向协同，geoIME2 实证放行）
+                val imeHoldFire = followState.imeMoving && followState.imeClosing
                 val idle = followState.following && !gestureActive &&
-                    !listState.isScrollInProgress && !touchFlag.touching
+                    !(listState.isScrollInProgress && !followState.imeScrolling) && !touchFlag.touching
                 var fire = false
                 // ① parts 真变（chunk 到达）：前沿占位（渲染回灌未落地时会被「还旧的底」消费掉，非保证项）
                 if (parts != prevParts) {
                     prevParts = parts
-                    if (generatingState.value && idle) fire = true
+                    if (generatingState.value && idle && !imeHoldFire) fire = true
                 }
                 // ② 渲染提交脉冲（artifact 落地）：与高度变化同拍 → 电平必 pending 在增长那次测量里
                 if (revision != prevRevision) {
                     prevRevision = revision
-                    if (idle) fire = true
+                    if (idle && !imeHoldFire) fire = true
                 }
-                // ③ 正向电平补钉：兜住无 parts / 无提交的高度变化（统计行 / 思考收起 / 图片 / 锚线抬高）；
+                // ③ 正向电平补钉：兜住无 parts / 无提交的高度变化（统计行 / 思考收起 / 图片 / 锚线抬高——
+                // 键盘另有 ImeDelta 专线，且动期**停火**：imeMoving 窗内本源静默、前馈独占，静止后由运动窗
+                // 关沿的残差修剪收口——2026-10-14 键盘根治，双驱动打架帧证见 ui-rules §3.9 证据块）；
                 // 无进展锁定——同一未改善的缺口只点火一次，缺口归位（≤ 带宽）即解锁
                 if (overhang <= bandPx) {
                     firedGap = Float.NaN
-                } else if (idle && (firedGap.isNaN() || abs(overhang - firedGap) > pinGapProgressPx)) {
+                } else if (idle && !followState.imeMoving &&
+                    (firedGap.isNaN() || abs(overhang - firedGap) > pinGapProgressPx)
+                ) {
                     firedGap = overhang
                     fire = true
                 }

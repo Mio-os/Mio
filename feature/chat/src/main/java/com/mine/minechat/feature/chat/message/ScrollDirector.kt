@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.chat.message
 
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
@@ -12,6 +14,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.max
 
 // 收敛式钉底参数：每轮等 2 帧，15 轮上限 ≈ 0.5s@60fps——
 // 覆盖冷启动「估算→实测」细化与常规异步内容（图片）到达；判稳 = canScrollForward 连续 3 帧为 false。
@@ -49,39 +53,38 @@ internal sealed interface ScrollCommand {
     /** 显式回底（FAB 点击 / 发送瞬间）：立即恢复跟随 + 收敛落底，第 1 轮无条件（用户亲自要的）。 */
     data object JumpToBottom : ScrollCommand
 
-    /** 键盘高度增量补偿：仅跟随中生效；脱离阅读直接丢弃（读历史时键盘伸缩不该动列表）。 */
+    /** 运动窗相对补偿专线（键盘高度增量）：仅跟随中生效；脱离阅读直接丢弃。 */
     data class ImeDelta(val px: Float) : ScrollCommand
 
-    /**
-     * 翻面落位（用户点按产生 → **显式**指令，不受 following 闸）：内容沿屏幕**下移**
-     * [contentShiftPx] 像素（= 向列表前部滚），使被翻的块顶回到列表可见顶边。
-     * 由 [ListAnchor] 依「块顶屏幕位置在翻面中守恒」算出，一次到位；`≤ 容差` 时上游不下发。
-     * 用户随后起手拖动 → 取消观察哨照常掐掉在飞指令（同其余指令）。
-     */
+    /** 关窗动期流式增长相对补偿（键盘七轮）：长了多少即时多滚多少。 */
+    data class ImeGrowth(val px: Float) : ScrollCommand
+
+    /** 键盘运动窗残差平滑修剪（键盘四轮）：静止后触发、50ms 摊开；每窗至多一发（钳位后残差≈0）。 */
+    data class Trim(val px: Float) : ScrollCommand
+
+    /** 翻面落位（显式，不受 following 闸）：内容下移 [contentShiftPx] 使被翻块顶回可见顶边，一次到位。 */
     data class ShiftContent(val contentShiftPx: Float) : ScrollCommand
 }
 
 /**
  * 滚动总指挥——全列表**唯一**滚动写者（单写者架构，2026-09-21 换芯）。
  *
- * 病根回顾：旧架构五个部件（跟随状态机 / 结构性落底 effect / FAB / IME 补偿 / 各自守卫）
- * 直接写同一个 LazyListState，且钉底走 requestScrollToItem 异步 API（发了不管、下一布局 pass
- * 才落地、无法召回）——「发出时守卫成立、落地时手势已开始」的幽灵传送窗口靠两两停火条约
- * 永远补不完（历次弹回/闪跳事故的共同根源）。
+ * 病根回顾：旧架构五部件直写同一 LazyListState + 发了不管的 requestScrollToItem——幽灵传送
+ * 窗口靠停火条约补不完（历次事故共同根源）。
  *
  * 本类以三条物理保证取代条约：
  * 1. **串行执行**：一切指令进单 Channel、单协程逐条消费——两条滚动指令不可能同时在飞；
- * 2. **同步可取消**：废除 requestScrollToItem，改用挂起式 scrollToItem/scroll 跑在可取消子 Job 里；
- *    取消观察哨（触摸落屏 / 滚动开始，含拖动与惯性）一触发即 cancel 在飞指令——挂在互斥锁上的
- *    滚动不会落地，「迟到钉底」从时间窗上绝育；
+ * 2. **同步可取消**：挂起式 scrollToItem/scroll 跑在可取消子 Job 里，取消哨一触发即掐——
+ *    挂在互斥锁上的滚动不落地，「迟到钉底」从时间窗上绝育；
  * 3. **手势至上由框架兜底**：程序滚动走 Default 优先级互斥，用户拖动天然抢占取消。
  *
- * 闸门口径：隐式指令（Pin/Settle/ImeDelta）执行前查 following + touching + isScrollInProgress，
- * 任一命中直接丢弃（不是推迟——迟到的钉底就是事故本身）；显式指令（JumpToBottom/ShiftContent）第 1 轮无条件
- * （对齐旧 FAB 语义），第 2 轮起手势让位；Position 仅会话定位用（新列表/冷启动，无手势可争）。
- * Pin 另有 [send] 侧**电平去重**（至多一枚在排队+执行中，第二保险）——⚠ 重点教训（2026-09-21 活锁 ANR）：
- * UNLIMITED 队列 + 串行 launch+join 会把上游任何自激点火放大成不落地的风暴，执行端与触发端
- * 都必须钳制（现 Pin 执行已化合流异步请求、触发已改「三源全外因 + 无进展锁定」，结构上无自激环）。
+ * 闸门口径：隐式指令（Pin/Settle）执行前查 following + touching + isScrollInProgress，任一命中即丢；
+ * 显式（Jump/Shift）第 1 轮无条件、第 2 轮起让位手势；Position 仅会话定位。
+ * ⚠ **ImeDelta 例外**：只按 following 丢弃、块内再验、余量分帧排水、下扎钳锚线（键盘九轮，见分支注）。
+ * Pin 另有 [send] 侧**电平去重**——⚠ 重点教训（2026-09-21 活锁 ANR）：UNLIMITED 队列 + 串行
+ * launch+join 会把自激点火放大成不落地的风暴（现结构上已无自激环）。
+ * ⚠ **取消观察哨修正**：哨条件排除自家程序滚动（programScrolling），否则自己的 scrollBy 点亮
+ * 该哨误杀下一枚在飞指令（geoIME 帧证）。
  */
 internal class ScrollDirector(
     private val listState: LazyListState,
@@ -90,17 +93,27 @@ internal class ScrollDirector(
 ) {
     private val commands = Channel<ScrollCommand>(Channel.UNLIMITED)
 
-    // Pin 电平去重标志（主线程单线程读写：send 来自组合/观察器回调，run 循环同在主线程，无需原子类）
+    // Pin/Trim 电平去重标志 + 在飞命令协程/Trim 电平 + 自家程序滚动标志（主线程单线程读写，无需原子类）
     private var pinQueued = false
+    private var trimQueued = false
+    private var executingJob: Job? = null
+    private var trimming = false
+    private var programScrolling = false
 
-    /** 发送意图（非挂起、永不阻塞调用方）。Pin 走去重：至多一枚在「排队 + 执行」中。 */
+    /** 发送意图（非挂起、永不阻塞调用方）。Pin / Trim 走电平去重：至多一枚在「排队 + 执行」中。 */
     fun send(command: ScrollCommand) {
-        // ⚠ 重点教训（2026-09-21 活锁 ANR）：Pin 允许冗余排队 = 活锁放大器。去重后丢醒不漏醒——
-        // 下一枚外因增量（chunk 到达 / 渲染提交 / 底边越线）必重新点火，与本枚是否落地无关。
+        // ⚠ 重点教训（2026-09-21 活锁 ANR）：Pin 冗余排队 = 活锁放大器；去重后丢醒不漏醒——
+        // 下一枚外因增量必重新点火，与本枚是否落地无关。
         if (command is ScrollCommand.Pin) {
             if (pinQueued) return
             pinQueued = true
         }
+        if (command is ScrollCommand.Trim) {
+            if (trimQueued) return
+            trimQueued = true
+        }
+        // 键盘七轮：增量到达 = 在飞 Trim 残差过期，掐掉让路（动画占队列 50ms → 排队增量一帧爆发冲撞）
+        if (command is ScrollCommand.ImeDelta && trimming) executingJob?.cancel()
         commands.trySend(command)
     }
 
@@ -109,21 +122,31 @@ internal class ScrollDirector(
 
     /** 主循环：由 [rememberScrollDirector] 挂在 LaunchedEffect 上，与列表同生命周期。 */
     suspend fun run() = coroutineScope {
-        var executing: Job? = null
-        // 取消观察哨：手指落屏 / 滚动开始（拖动或惯性）→ 掐掉在飞指令。
-        // 覆盖「闸检查通过后、互斥锁获取前」用户起手的竞态——挂起中的 mutate 被 cancel 即永不落地。
+        // 取消观察哨：手指落屏 / **用户侧**滚动开始 → 掐掉在飞指令。⚠ isScrollInProgress 排除自家
+        // 程序滚动（programScrolling），否则自己的 scrollBy 点亮此哨误杀下一枚（geoIME 帧证）。
         launch {
-            snapshotFlow { touchFlag.touching || listState.isScrollInProgress }
+            snapshotFlow { touchFlag.touching || (listState.isScrollInProgress && !programScrolling) }
                 .filter { it }
-                .collect { executing?.cancel() }
+                .collect { executingJob?.cancel() }
         }
         for (command in commands) {
-            val job = launch { execute(command) }
-            executing = job
+            val job = launch {
+                programScrolling = true
+                try {
+                    execute(command)
+                } finally {
+                    programScrolling = false
+                }
+            }
+            executingJob = job
+            trimming = command is ScrollCommand.Trim
             job.join()
-            executing = null
-            // Pin 执行完毕（含被闸丢弃/被观察哨取消）才放行下一枚——去重窗口覆盖排队+执行全程
+            executingJob = null
+            trimming = false
+            // Pin/Trim 执行完毕（含被取消）才放行下一枚——去重窗口覆盖排队+执行全程
             if (command is ScrollCommand.Pin) pinQueued = false
+            if (command is ScrollCommand.Trim) trimQueued = false
+            followState.imeScrolling = false // IME 敌我复位：命令收尾必经（含取消路径）
         }
     }
 
@@ -147,14 +170,9 @@ internal class ScrollDirector(
 
             ScrollCommand.Pin -> {
                 if (blocked()) return
-                // 合流异步钉底（⚠ 2026-09-21 两轮事故教训，行为铁律见 FollowStateObserver KDoc）：
-                // requestScrollToItem 无互斥锁、无强制重测量——请求被 chunk 增长的同一次测量 pass
-                // 原子消费，底边零下垂零闪烁；多请求单槽位天然合流；执行即返回 = 无在飞状态，
-                // 手指落屏瞬间无物可撞 = 手势零阻拦。越界 index 由测量端 clamp 到绝对底
-                // （六版 requestScrollToItem(lastIndex+5) 同款语义）。
-                // 注意 blocked() 闸必不可少：requestScrollToItem 在 isScrollInProgress 时会
-                // 主动取消在飞手势滚动（foundation 源码 :421-423），闸挡住即不伤手势。
-                // 同步 scrollToEnd 仅 Settle/JumpToBottom/Position 用（一次性收敛，非逐字路径）。
+                // 合流异步钉底（⚠ 2026-09-21 事故教训，铁律见 FollowStateObserver KDoc）：请求被
+                // chunk 增长的同一次测量 pass 原子消费，执行即返回 = 手势零阻拦；blocked() 闸挡
+                // isScrollInProgress 时取消在飞手势（foundation :421-423）。同步式仅 Settle/Jump/Position。
                 val count = listState.layoutInfo.totalItemsCount
                 if (count > 0) {
                     listState.requestScrollToItem(count + 4)
@@ -170,8 +188,41 @@ internal class ScrollDirector(
             }
 
             is ScrollCommand.ImeDelta -> {
-                if (!followState.following || listState.isScrollInProgress) return
-                listState.scroll { scrollBy(command.px) }
+                // 只按 following 丢弃（口径见类 KDoc）：块内再验防排队期间用户翻走
+                if (!followState.following) {
+                    // TODO(debug) 键盘窗取证（结案后删）：真丢弃（脱离阅读）
+                    com.mine.minechat.feature.chat.message.FrameGeometryImeProbe.noteImeDrop()
+                    return
+                }
+                // 键盘九轮（根除，geoIME8 帧证）：补偿按原始 inset 即时落、布局锚线（contentPadding
+                // 收缩）迟 1~3 帧——下扎方向正文 = 锚线 + 补偿，实测比键盘多扎 356px 伸进输入栏
+                // 底下、收口 Trim 拽回 = 冲撞+回弹（换向/起步/尾段三触发面同源）。钳位后正文与
+                // 锚线锁步（落后键盘 1~2 帧，与开窗方向对称）；上向（开窗追锚）不钳。余量分帧排水。
+                followState.imeScrolling = true // 观察器 idle 敌我识别（键盘五轮：自家滚动不饿 ①）
+                var remaining = command.px
+                var guard = 0
+                while (abs(remaining) > 0.5f && guard < 3 && followState.following) {
+                    if (remaining < 0) remaining = clampToAnchor(remaining)
+                    if (abs(remaining) <= 0.5f) break
+                    val consumed = listState.scrollBy(remaining)
+                    remaining -= consumed
+                    if (abs(remaining) > 0.5f) withFrameNanos { }
+                    guard++
+                }
+                // TODO(debug) 键盘窗取证（结案后删）：记 ImeDelta 挂起滚动执行完时刻（frame 行 imeD后=Nms）
+                com.mine.minechat.feature.chat.message.FrameGeometryImeProbe.noteImeDeltaExec()
+            }
+
+            is ScrollCommand.ImeGrowth -> {
+                // 关窗动期流式增长相对补偿（键盘七轮）：max 已随增长长出，正向有空间不钳，无需排水
+                if (!followState.following) return
+                listState.scrollBy(command.px)
+            }
+
+            is ScrollCommand.Trim -> {
+                // 平滑修剪：blocked 照旧（迟到的修剪同「迟到的钉底」事故类）；~50px/50ms ≈ 12px/帧 < 20px/帧
+                if (blocked()) return
+                listState.animateScrollBy(command.px, tween(durationMillis = 50))
             }
 
             is ScrollCommand.ShiftContent -> {
@@ -193,11 +244,19 @@ internal class ScrollDirector(
     private fun blocked(): Boolean =
         !followState.following || touchFlag.touching || listState.isScrollInProgress
 
+    /** 键盘九轮：下扎增量的锚线钳——同帧 layoutInfo 里正文底边到锚线（viewportEnd−afterPadding）的
+     *  上方余量 = 本帧可下扎极限；余量尽则零（锚线/后续帧自走，不预付——D+X 叠加的 X 全断）。 */
+    private fun clampToAnchor(px: Float): Float {
+        val info = listState.layoutInfo
+        val last = info.visibleItemsInfo.lastOrNull() ?: return px
+        val headroom =
+            (info.viewportEndOffset - info.afterContentPadding - last.offset - last.size).toFloat()
+        return if (headroom >= 0f) max(px, -headroom) else 0f
+    }
+
     /**
-     * 收敛式落底：一次性 snap 落在「未测项按平均高度估算的 maxScrollOffset」上，高消息（>1 屏）/
-     * 富内容必然停在中途；故只要 canScrollForward 重新为 true 就再钉一次，直到连续
-     * [settledStableFrames] 帧为 false（真到底）才收手，轮次上限兜底。
-     * explicit（FAB/发送）第 1 轮无条件照钉；隐式第 2 轮起检测到手势立即让位（取消观察哨另兜第 1 轮）。
+     * 收敛式落底：snap 落在估算 max 上，canScrollForward 为 true 就再钉，连续 [settledStableFrames]
+     * 帧到底才收手。explicit 第 1 轮无条件；隐式第 2 轮起让位手势。
      */
     private suspend fun settle(explicit: Boolean) {
         // TODO(debug) 时序取证（结案后删）：落底开跑/收手 + 轮数——判「settle 是否盖住整个动画期」
