@@ -15,7 +15,6 @@ import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.EffectSettings
 import com.mine.minechat.core.model.ModelInfo
-import com.mine.minechat.core.model.PreferenceSettings
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.feature.chat.composer.ComposerBindings
 import com.mine.minechat.feature.chat.message.MessageDisplayConfig
@@ -52,7 +51,12 @@ internal fun rememberChatDisplayBundles(
     models: List<ModelInfo>,
     currentModelId: String,
 ): ChatDisplayBundles {
-    val preferenceSettings by settingsRepository.preferenceSettings.collectAsStateWithLifecycle(initialValue = PreferenceSettings())
+    val preferenceSettings by settingsRepository.preferenceSettings.collectAsStateWithLifecycle(
+        // 首帧同步快照（2026-10-14）：重进首帧若以默认值起步，mermaid/richHtml 两门默认关 ⇒ 富路由
+        // 先判「开关关」把 html/mermaid 围栏闪成一帧源码卡、约 36ms 后 DataStore 真值到位才翻快照卡
+        //（真机取证 RichRepro 路由双判 3/3 复现；见 core:datastore PreferenceMirror）
+        initialValue = remember { settingsRepository.preferenceSettingsSnapshot() },
+    )
     val userProfile by settingsRepository.userProfile.collectAsStateWithLifecycle(
         // 首帧同步快照（2026-10-09）：用户消息头头像与共享元素两端同源，用默认值起步会在首帧闪
         // 「Mine」的兜底首字母（见 core:datastore ProfileMirror）

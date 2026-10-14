@@ -50,7 +50,7 @@ val repositoryModule = module {
     // 附件文件仓库（性能债务 #7 差扫半边）：唯一的 Context 依赖 = 私有目录根（filesDir/cacheDir）
     single<AttachmentRepository> { AttachmentRepositoryImpl(androidContext(), get()) }
     single<SelectionStore> { SelectionStoreImpl(get()) }
-    single<SettingsRepository> { SettingsRepositoryImpl(get()) }
+    single<SettingsRepository> { SettingsRepositoryImpl(get(), get()) }
     // 删提供商 / 删模型都要连助手侧悬空软引用一起清（见两个 Impl 的 delete）⇒ 都吃 assistantDao + 事务边界
     single<ProviderRepository> { ProviderRepositoryImpl(get(), get(), RoomTransactionRunner(get())) }
     single<ModelRepository> { ModelRepositoryImpl(get(), get(), get(), RoomTransactionRunner(get())) }

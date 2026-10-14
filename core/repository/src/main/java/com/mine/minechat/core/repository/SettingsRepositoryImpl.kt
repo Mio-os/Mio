@@ -1,5 +1,6 @@
 package com.mine.minechat.core.repository
 
+import com.mine.minechat.core.datastore.PreferenceSettingsDataStore
 import com.mine.minechat.core.datastore.SettingsDataStore
 import com.mine.minechat.core.model.AssistantHeaderDisplay
 import com.mine.minechat.core.model.ColorMode
@@ -15,10 +16,12 @@ import com.mine.minechat.core.domain.repository.SettingsRepository
 import kotlinx.coroutines.flow.Flow
 
 /**
- * 个性化设置仓库实现：落地到 Preferences DataStore。
+ * 个性化设置仓库实现：落地到 Preferences DataStore（settings 文件两域分仓：常规域 + 偏好域，
+ * 2026-10-14 偏好域拆分见 PreferenceSettingsDataStore KDoc）。
  */
 class SettingsRepositoryImpl(
     private val settingsDataStore: SettingsDataStore,
+    private val preferenceDataStore: PreferenceSettingsDataStore,
 ) : SettingsRepository {
 
     override val themeSettings: Flow<ThemeSettings> = settingsDataStore.themeSettings
@@ -27,7 +30,11 @@ class SettingsRepositoryImpl(
 
     override val effectSettings: Flow<EffectSettings> = settingsDataStore.effectSettings
 
-    override val preferenceSettings: Flow<PreferenceSettings> = settingsDataStore.preferenceSettings
+    override fun effectSettingsSnapshot(): EffectSettings = settingsDataStore.effectSettingsSnapshot()
+
+    override val preferenceSettings: Flow<PreferenceSettings> = preferenceDataStore.preferenceSettings
+
+    override fun preferenceSettingsSnapshot(): PreferenceSettings = preferenceDataStore.preferenceSettingsSnapshot()
 
     override val userProfile: Flow<UserProfile> = settingsDataStore.userProfile
 
@@ -69,37 +76,37 @@ class SettingsRepositoryImpl(
         settingsDataStore.setAvatarSurge(enabled)
     }
 
-    override suspend fun setMarkdown(enabled: Boolean) { settingsDataStore.setMarkdown(enabled) }
+    override suspend fun setMarkdown(enabled: Boolean) { preferenceDataStore.setMarkdown(enabled) }
 
-    override suspend fun setLatex(enabled: Boolean) { settingsDataStore.setLatex(enabled) }
+    override suspend fun setLatex(enabled: Boolean) { preferenceDataStore.setLatex(enabled) }
 
-    override suspend fun setMermaid(enabled: Boolean) { settingsDataStore.setMermaid(enabled) }
+    override suspend fun setMermaid(enabled: Boolean) { preferenceDataStore.setMermaid(enabled) }
 
-    override suspend fun setHtml(enabled: Boolean) { settingsDataStore.setHtml(enabled) }
+    override suspend fun setHtml(enabled: Boolean) { preferenceDataStore.setHtml(enabled) }
 
-    override suspend fun setRichHtml(enabled: Boolean) { settingsDataStore.setRichHtml(enabled) }
+    override suspend fun setRichHtml(enabled: Boolean) { preferenceDataStore.setRichHtml(enabled) }
 
-    override suspend fun setAutoScroll(enabled: Boolean) { settingsDataStore.setAutoScroll(enabled) }
+    override suspend fun setAutoScroll(enabled: Boolean) { preferenceDataStore.setAutoScroll(enabled) }
 
-    override suspend fun setHaptic(enabled: Boolean) { settingsDataStore.setHaptic(enabled) }
+    override suspend fun setHaptic(enabled: Boolean) { preferenceDataStore.setHaptic(enabled) }
 
-    override suspend fun setNavButton(enabled: Boolean) { settingsDataStore.setNavButton(enabled) }
+    override suspend fun setNavButton(enabled: Boolean) { preferenceDataStore.setNavButton(enabled) }
 
-    override suspend fun setRestoreLastSession(enabled: Boolean) { settingsDataStore.setRestoreLastSession(enabled) }
+    override suspend fun setRestoreLastSession(enabled: Boolean) { preferenceDataStore.setRestoreLastSession(enabled) }
 
-    override suspend fun setUserAvatar(enabled: Boolean) { settingsDataStore.setUserAvatar(enabled) }
+    override suspend fun setUserAvatar(enabled: Boolean) { preferenceDataStore.setUserAvatar(enabled) }
 
-    override suspend fun setMessageBubble(enabled: Boolean) { settingsDataStore.setMessageBubble(enabled) }
+    override suspend fun setMessageBubble(enabled: Boolean) { preferenceDataStore.setMessageBubble(enabled) }
 
-    override suspend fun setAssistantHeader(display: AssistantHeaderDisplay) { settingsDataStore.setAssistantHeader(display) }
+    override suspend fun setAssistantHeader(display: AssistantHeaderDisplay) { preferenceDataStore.setAssistantHeader(display) }
 
-    override suspend fun setDateTime(enabled: Boolean) { settingsDataStore.setDateTime(enabled) }
+    override suspend fun setDateTime(enabled: Boolean) { preferenceDataStore.setDateTime(enabled) }
 
-    override suspend fun setTokenStats(enabled: Boolean) { settingsDataStore.setTokenStats(enabled) }
+    override suspend fun setTokenStats(enabled: Boolean) { preferenceDataStore.setTokenStats(enabled) }
 
-    override suspend fun setFoldThinking(enabled: Boolean) { settingsDataStore.setFoldThinking(enabled) }
+    override suspend fun setFoldThinking(enabled: Boolean) { preferenceDataStore.setFoldThinking(enabled) }
 
-    override suspend fun setHttpBody(enabled: Boolean) { settingsDataStore.setHttpBody(enabled) }
+    override suspend fun setHttpBody(enabled: Boolean) { preferenceDataStore.setHttpBody(enabled) }
 
     override suspend fun setProfileName(name: String) { settingsDataStore.setProfileName(name) }
 

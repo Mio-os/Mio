@@ -25,8 +25,22 @@ interface SettingsRepository {
     /** 特效设置的持久化数据流（落盘后自动刷新） */
     val effectSettings: Flow<EffectSettings>
 
+    /**
+     * 首帧用特效快照（同步、非 suspend）：读落盘镜像，供聊天页重进首帧 `initialValue`——毛玻璃 /
+     * 涌动 / 侧边栏模式不再以默认值起步闪一帧旧态再翻真值（2026-10-14 双击往返重进首帧根治，
+     * 见 core:datastore EffectMirror）。
+     */
+    fun effectSettingsSnapshot(): EffectSettings
+
     /** 偏好开关（渲染/交互/展示/功能）的持久化数据流 */
     val preferenceSettings: Flow<PreferenceSettings>
+
+    /**
+     * 首帧用偏好开关快照（同步、非 suspend）：读落盘镜像，供聊天页重进首帧 `initialValue`——
+     * 富路由两门（mermaid / richHtml）不再以默认「关」起步把 html / mermaid 围栏闪成一帧源码卡
+     * 再翻快照卡（2026-10-14 双击往返重进路由双判根治，见 core:datastore PreferenceMirror）。
+     */
+    fun preferenceSettingsSnapshot(): PreferenceSettings
 
     /** 用户档案（名称 + 头像 + 设定）的持久化数据流，供 home 设置页签顶部用户头、用户消息头部与用户资料页消费 */
     val userProfile: Flow<UserProfile>

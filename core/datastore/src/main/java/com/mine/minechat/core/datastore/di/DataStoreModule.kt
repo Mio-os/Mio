@@ -1,5 +1,6 @@
 package com.mine.minechat.core.datastore.di
 
+import com.mine.minechat.core.datastore.PreferenceSettingsDataStore
 import com.mine.minechat.core.datastore.SelectionDataStore
 import com.mine.minechat.core.datastore.SettingsDataStore
 import com.mine.minechat.core.datastore.ToolDescriptionDataStore
@@ -7,9 +8,11 @@ import com.mine.minechat.core.datastore.ToolSettingsDataStore
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 
-// Preferences DataStore 四个实例：主题/颜色/自定义主题（settings）+ 当前模型/助手（selection）+ 工具描述覆盖（tool_descriptions）+ 工具级配置（tool_settings）
+// Preferences DataStore 五个实例：主题/颜色/自定义主题+特效/档案/字体（settings）+ 偏好开关（settings 域拆分，2026-10-14）
+// + 当前模型/助手（selection）+ 工具描述覆盖（tool_descriptions）+ 工具级配置（tool_settings）
 val dataStoreModule = module {
     single { SettingsDataStore(androidContext()) }
+    single { PreferenceSettingsDataStore(androidContext()) }
     single { SelectionDataStore(androidContext()) }
     single { ToolDescriptionDataStore(androidContext()) }
     single { ToolSettingsDataStore(androidContext()) }

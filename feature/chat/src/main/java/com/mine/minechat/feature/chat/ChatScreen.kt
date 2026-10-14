@@ -22,7 +22,6 @@ import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.domain.tool.ToolApprovalGate
-import com.mine.minechat.core.model.EffectSettings
 import com.mine.minechat.core.model.SidebarMode
 import com.mine.minechat.core.model.chatSelectable
 import com.mine.minechat.core.model.providerTypeOf
@@ -78,7 +77,11 @@ fun ChatScreen(
     val displaySkin = remember(displayScripts, uiState.sessionId, skinStore) {
         displaySkinHandle(displayScripts, uiState.sessionId, skinStore)
     }
-    val effectSettings by settingsRepository.effectSettings.collectAsStateWithLifecycle(initialValue = EffectSettings())
+    val effectSettings by settingsRepository.effectSettings.collectAsStateWithLifecycle(
+        // 首帧同步快照（2026-10-14）：重进首帧若以默认值起步，毛玻璃/涌动/侧边栏模式会闪一帧
+        // 默认态再翻真值（真机取证「毛玻璃关→开」两帧翻转 2/2 复现；见 core:datastore EffectMirror）
+        initialValue = remember { settingsRepository.effectSettingsSnapshot() },
+    )
     // 毛玻璃采样源：标在独立背景层 AssistantBackground 上（[ChatScreenFrame] 内），供输入框 / 气泡的 hazeBlur 采样
     val hazeState = rememberHazeState()
     val drawerState = rememberDrawerState(DrawerValue.Closed)

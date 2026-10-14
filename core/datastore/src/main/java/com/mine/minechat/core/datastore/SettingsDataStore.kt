@@ -8,13 +8,11 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.mine.minechat.core.model.AssistantHeaderDisplay
 import com.mine.minechat.core.model.ColorMode
 import com.mine.minechat.core.model.CustomFontGroup
 import com.mine.minechat.core.model.CustomTheme
 import com.mine.minechat.core.model.EffectSettings
 import com.mine.minechat.core.model.FontSettings
-import com.mine.minechat.core.model.PreferenceSettings
 import com.mine.minechat.core.model.SidebarMode
 import com.mine.minechat.core.model.ThemeSettings
 import com.mine.minechat.core.model.UserProfile
@@ -25,11 +23,13 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-// name 决定落地文件：<filesDir>/datastore/settings.preferences_pb
-private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
+// name 决定落地文件：<filesDir>/datastore/settings.preferences_pb；internal = 偏好域拆出后
+// （2026-10-14）与 [PreferenceSettingsDataStore] 共用同一 DataStore 实例（同一文件多实例 = 禁）
+internal val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
 /**
- * 个性化设置的 DataStore 底层读写。
+ * 个性化设置（主题 / 特效 / 档案 / 字体 / 崩溃日志）的 DataStore 底层读写；偏好域 2026-10-14 拆至
+ * [PreferenceSettingsDataStore]（行数触 300 硬门 + 偏好镜像立项自成一体），仍共用同一 DataStore 文件。
  * 不直接暴露给 app，只经 SettingsRepositoryImpl 调用。
  */
 class SettingsDataStore(private val context: Context) {
@@ -43,25 +43,6 @@ class SettingsDataStore(private val context: Context) {
     // 毛玻璃效果（全局一闸）：新 key；旧 input_blur / bubble_blur 已弃用不读（残留数据无消费方，清数据即净）
     private val keyGlassBlur = booleanPreferencesKey("glass_blur")
     private val keySidebarMode = stringPreferencesKey("sidebar_mode")
-    // 偏好（渲染 / 交互 / 展示 / 功能）开关：仅落盘、未接入
-    private val keyMarkdown = booleanPreferencesKey("markdown")
-    private val keyLatex = booleanPreferencesKey("latex")
-    private val keyMermaid = booleanPreferencesKey("mermaid")
-    private val keyHtml = booleanPreferencesKey("html")
-    // B 类代码块 HTML 富渲染门（≠ keyHtml 正文白名单，坑点 #15 两门各管各的；富内容渲染 T8）
-    private val keyRichHtml = booleanPreferencesKey("rich_html")
-    private val keyAutoScroll = booleanPreferencesKey("auto_scroll")
-    private val keyHaptic = booleanPreferencesKey("haptic")
-    private val keyNavButton = booleanPreferencesKey("nav_button")
-    private val keyRestoreLastSession = booleanPreferencesKey("restore_last_session")
-    private val keyUserAvatar = booleanPreferencesKey("user_avatar")
-    // 显示消息气泡（用户+助手归一）：新 key；旧 user_bubble / assistant_bubble 已弃用不读
-    private val keyMessageBubble = booleanPreferencesKey("message_bubble")
-    private val keyAssistantHeader = stringPreferencesKey("assistant_header")
-    private val keyDateTime = booleanPreferencesKey("date_time")
-    private val keyTokenStats = booleanPreferencesKey("token_stats")
-    private val keyFoldThinking = booleanPreferencesKey("fold_thinking")
-    private val keyHttpBody = booleanPreferencesKey("http_body")
     // 用户档案（侧边栏底部用户身份 + 用户设定）
     private val keyProfileName = stringPreferencesKey("user_name")
     private val keyProfileAvatar = stringPreferencesKey("user_avatar_ref")
@@ -78,9 +59,6 @@ class SettingsDataStore(private val context: Context) {
 
     // 主题四键 SP 镜像（首帧同步快照，见 ThemeMirror KDoc）：随下方 themeSettings 每次发射同步写入
     private val themeMirror = ThemeMirror(context)
-
-    // 启动指针 SP 镜像（三指针键由 SelectionDataStore 侧顺写，同一镜像文件，见 StartupMirror KDoc）
-    private val startupMirror = StartupMirror(context)
 
     // 用户档案三键 SP 镜像（首帧同步快照，见 ProfileMirror KDoc）：随下方 userProfile 每次发射同步写入
     private val profileMirror = ProfileMirror(context)
@@ -122,7 +100,10 @@ class SettingsDataStore(private val context: Context) {
         context.settingsDataStore.edit { prefs -> prefs[keyCustomThemes] = json.encodeToString(themes) }
     }
 
-    /** 读特效设置，脏数据兜底回默认值 */
+    // 特效四键 SP 镜像（首帧同步快照，见 EffectMirror KDoc）：随下方 effectSettings 每次发射同步写入
+    private val effectMirror = EffectMirror(context)
+
+    /** 读特效设置，脏数据兜底回默认值；每次发射顺写 [effectMirror]（首帧快照与权威源天然一致） */
     val effectSettings: Flow<EffectSettings> = context.settingsDataStore.data.map { prefs ->
         EffectSettings(
             avatarSurge = prefs[keyAvatarSurge] ?: true,
@@ -132,7 +113,13 @@ class SettingsDataStore(private val context: Context) {
                 ?.let { runCatching { SidebarMode.valueOf(it) }.getOrNull() }
                 ?: SidebarMode.Overlay,
         )
-    }
+    }.onEach { effectMirror.write(it) }
+
+    /**
+     * 首帧用特效快照（同步读 SP 镜像，非 suspend）：供 ChatScreen 重进首帧 `initialValue`——
+     * 毛玻璃 / 涌动 / 侧边栏模式不再闪一帧默认态再翻真值（2026-10-14，见 [EffectMirror]）。
+     */
+    fun effectSettingsSnapshot(): EffectSettings = effectMirror.snapshot()
 
     /** 写入消息生成头像涌动开关 */
     suspend fun setAvatarSurge(enabled: Boolean) {
@@ -154,30 +141,6 @@ class SettingsDataStore(private val context: Context) {
         context.settingsDataStore.edit { prefs -> prefs[keySidebarMode] = mode.name }
     }
 
-    /** 读偏好开关，脏数据兜底回默认值 */
-    val preferenceSettings: Flow<PreferenceSettings> = context.settingsDataStore.data.map { prefs ->
-        PreferenceSettings(
-            markdown = prefs[keyMarkdown] ?: true,
-            latex = prefs[keyLatex] ?: true,
-            mermaid = prefs[keyMermaid] ?: false,
-            html = prefs[keyHtml] ?: false,
-            richHtml = prefs[keyRichHtml] ?: false,
-            autoScroll = prefs[keyAutoScroll] ?: true,
-            haptic = prefs[keyHaptic] ?: false,
-            navButton = prefs[keyNavButton] ?: false,
-            restoreLastSession = prefs[keyRestoreLastSession] ?: true,
-            userAvatar = prefs[keyUserAvatar] ?: false,
-            messageBubble = prefs[keyMessageBubble] ?: true,
-            assistantHeader = prefs[keyAssistantHeader]
-                ?.let { runCatching { AssistantHeaderDisplay.valueOf(it) }.getOrNull() }
-                ?: AssistantHeaderDisplay.Assistant,
-            dateTime = prefs[keyDateTime] ?: true,
-            tokenStats = prefs[keyTokenStats] ?: true,
-            foldThinking = prefs[keyFoldThinking] ?: true,
-            httpBody = prefs[keyHttpBody] ?: false,
-        )
-    }
-
     /** 读用户档案（名称 + 头像 + 设定），脏数据兜底回默认值；每次发射顺写 [profileMirror]（首帧快照与权威源天然一致） */
     val userProfile: Flow<UserProfile> = context.settingsDataStore.data.map { prefs ->
         UserProfile(
@@ -192,57 +155,6 @@ class SettingsDataStore(private val context: Context) {
      * 资料页）与聊天页用户头做 `initialValue`，首帧即真头像路径零闪兜底字母（见 [ProfileMirror]）。
      */
     fun userProfileSnapshot(): UserProfile = profileMirror.snapshot()
-
-    /** 写入 Markdown 渲染开关 */
-    suspend fun setMarkdown(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyMarkdown] = enabled } }
-
-    /** 写入公式 / LaTeX 渲染开关 */
-    suspend fun setLatex(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyLatex] = enabled } }
-
-    /** 写入图表 / Mermaid 渲染开关 */
-    suspend fun setMermaid(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyMermaid] = enabled } }
-
-    /** 写入 HTML 渲染开关（正文白名单；≠ 代码块 B 类 [setRichHtml]） */
-    suspend fun setHtml(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyHtml] = enabled } }
-
-    /** 写入代码块 HTML 富渲染开关（B 类快照管线，富内容渲染 T8） */
-    suspend fun setRichHtml(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyRichHtml] = enabled } }
-
-    /** 写入自动滚动开关 */
-    suspend fun setAutoScroll(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyAutoScroll] = enabled } }
-
-    /** 写入触觉反馈开关 */
-    suspend fun setHaptic(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyHaptic] = enabled } }
-
-    /** 写入消息导航按钮开关 */
-    suspend fun setNavButton(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyNavButton] = enabled } }
-
-    /** 写入「启动时回到原会话」开关（启动逻辑，默认开）；顺写启动镜像（ChatSelection 首帧预填门控，见 StartupMirror KDoc） */
-    suspend fun setRestoreLastSession(enabled: Boolean) {
-        startupMirror.writeRestoreLastSession(enabled)
-        context.settingsDataStore.edit { prefs -> prefs[keyRestoreLastSession] = enabled }
-    }
-
-    /** 写入显示用户头像开关 */
-    suspend fun setUserAvatar(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyUserAvatar] = enabled } }
-
-    /** 写入显示消息气泡开关（用户 + 助手同开同关） */
-    suspend fun setMessageBubble(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyMessageBubble] = enabled } }
-
-    /** 写入「助手头像显示」二选一（enum.name 落盘） */
-    suspend fun setAssistantHeader(display: AssistantHeaderDisplay) { context.settingsDataStore.edit { prefs -> prefs[keyAssistantHeader] = display.name } }
-
-    /** 写入显示日期时间开关 */
-    suspend fun setDateTime(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyDateTime] = enabled } }
-
-    /** 写入显示 Token 统计开关 */
-    suspend fun setTokenStats(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyTokenStats] = enabled } }
-
-    /** 写入自动折叠思考开关 */
-    suspend fun setFoldThinking(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyFoldThinking] = enabled } }
-
-    /** 写入记录 HTTP 响应体开关 */
-    suspend fun setHttpBody(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyHttpBody] = enabled } }
 
     /** 写入用户名称 */
     suspend fun setProfileName(name: String) { context.settingsDataStore.edit { prefs -> prefs[keyProfileName] = name } }

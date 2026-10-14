@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-14（夜·六）· 首帧快照双镜像根治重进竞态：双击往返「代码块→图片」闪现 + 毛玻璃闪关，连带偏好域拆仓
+
+- **根因（真机取证定位，非推测）**：ChatScreen/ChatScreenData 的 `collectAsStateWithLifecycle(initialValue = 默认值)` 在整页组合销毁重建（双击输入栏 → Home → 返回）时以**默认值**起步——preferenceSettings 默认 mermaid/richHtml = 关 ⇒ 富路由首帧判「开关关」把 html 围栏渲染成**源码卡**，约 36ms 后 DataStore 真值到位才翻快照卡（RichRepro 路由双判 3/3 复现 = 用户口中的「重进看到代码块变图片重跑一遍」——计算层其实零重跑，纯首帧配置竞态闪现）；effectSettings 同根因（glassBlur 默认关，「毛玻璃关→开」两帧翻转 2/2 复现）。同文件 userProfile 早已用镜像快照修过同款闪现，这两条流一直没跟上。
+- **修法（沿用 ThemeMirror/ProfileMirror 既有制度）**：core:datastore 新增 **PreferenceMirror**（16 键）+ **EffectMirror**（4 键）SP 镜像（随各自流每次发射顺写），`preferenceSettingsSnapshot()/effectSettingsSnapshot()` 两口经 SettingsRepository 透出，作 ChatScreenData / ChatScreen 的 `initialValue`——首帧即真门值。DataStore 仍为唯一权威源；镜像未写入（装机/首启）最坏 = 闪一帧（等同旧行为），无害。
+- **连带拆分（行数门强制）**：SettingsDataStore 299 行顶 300 硬门 ⇒ 偏好域整体拆出 **PreferenceSettingsDataStore**（十六键 + 流 + 镜像 + 十六 setter 自成一体，拆后主仓 211 行）；`Context.settingsDataStore` 升 internal 供两仓共用同一 DataStore 实例（同一文件多实例 = 禁）；DataStoreModule / RepositoryModule 两处装配更新。
+- **真机验收（同款双击往返剧本对拍）**：竞态签名双双绝迹——「开关关」路由双判 **0 次**（上轮 3/3）、「毛玻璃关」首帧标记 **0 次**（上轮 2/2，全程恒「开」，含冷启动首帧）；重进窗口解析全命中（0.003ms 级）、位图零重解码（命中计数 1→4 只增）、富块状态瞬落 Ready；FrameJank 掉帧 0.00%。暖往返链路至此「首帧 = 终帧」。冷启动侧（主线程同步解析 11-26ms/次、富卡 ~200ms 两段式）为取证确认的下一缺口，待令。
+
 ## 2026-10-14（夜·五）· 依赖第三梯队 2 项（原否决项解禁）：OkHttp 5.5.0 + JUnit 6.1.3——主干全量满格收官
 
 - **背景**：用户裁定「不能总落后于版本，新技术要跟」——OkHttp/JUnit 两个既定否决项按令重新调研（变更报告：两项均零代码预期）后解禁。升完后主干 33 个版本事实**全部顶在最新 stable**，无一落后。
