@@ -16,6 +16,14 @@ interface AssistantRepository {
      */
     fun assistantsSnapshot(): List<Assistant>
 
+    /**
+     * **此刻库真值直查**（2026-10-15 首启根治）：suspend 单查，绕过 Flow——Flow 值经 Room
+     * invalidation 异步重发射，**刚写完就要读**的路径（首启播种后的兜底选首个助手）读 Flow
+     * 快照会拿到写前旧值 ⇒ 兜底静默跳过（真机定罪）。[assistantsSnapshot] 是「快」的口
+     * （暖进程已发射值），本口是「准」的口（写后立读）；冷启兜底类逻辑一律用本口。
+     */
+    suspend fun assistantsNow(): List<Assistant>
+
     suspend fun getById(id: String): Assistant?
 
     /** 新增或更新（按 id 覆盖） */

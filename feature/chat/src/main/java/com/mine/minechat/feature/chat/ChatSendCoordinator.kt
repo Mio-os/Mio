@@ -7,7 +7,6 @@ import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
-import com.mine.minechat.feature.chat.attachments.discardPending
 import com.mine.minechat.feature.chat.attachments.promoteToUpload
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -23,9 +22,11 @@ import kotlinx.coroutines.withContext
  * 拆法与 [ChatRegenerator] / [ChatMessageOps] 一致：宿主只做装配与串联，每个动作一个协作类。
  *
  * 链路的时序契约（**逐字保留自宿主**，任何一行顺序都有理由）：
- *  ① 门卫 [ChatTimelineWriter.isGenerating]（同会话在飞则拦）→ ② 点击瞬间**同步**快照助手 id 与历史 →
+ *  ① 门卫 [ChatTimelineWriter.isGenerating]（同会话在飞则拦）+ 无助手门卫（内存空指针**同步**拒绝，
+ *  草稿/附件原地保留，2026-10-15 根治）→ ② 点击瞬间**同步**快照助手 id 与历史 →
  *  ③ 登记在飞生成（同步，先于任何 suspend：门卫当场生效 + 「等待首响应」转圈立刻上屏）→ ④ 乐观上屏 →
- *  ⑤ 协程内校验助手未变（变了则撤回乐观气泡 + 丢弃待发附件）→ ⑥ 建/收养会话 →
+ *  ⑤ 协程内校验助手未变且仍存在（失效则撤回乐观气泡 + **恢复草稿与待发附件** + Snackbar 告知，
+ *  用户输入不丢，2026-10-15 根治旧「静默吞消息」）→ ⑥ 建/收养会话 →
  *  ⑦ 附件改名进已发目录 → ⑧ **发送前压缩**（阶段 4；未越闸 / 失败 / 超时一律原链照发）→
  *  ⑨ 落库用户消息 → ⑩ 选中会话 → ⑪ 生成。
  *
@@ -65,6 +66,13 @@ internal class ChatSendCoordinator(
     fun send() {
         val s = uiState.value
         if (writer.isGenerating(s.sessionId)) return
+        // 无助手门卫（同步）：无当前助手 = 发送前置条件不成立，原地拒绝——不上乐观气泡、不清草稿、
+        // 不丢附件。旧路径在协程内才发现 null → 撤回气泡 + 草稿已清 + 附件已丢 + 零提示 = 输入凭空
+        // 消失（真机复现「消息飞了」）。内存空指针同步可判，不必等协程查库。
+        if (selection.currentAssistantId.value.isBlank()) {
+            errorEvents.tryEmit("未选择助手，请在侧边栏选择助手")
+            return
+        }
         val text = s.draft.trim()
         val attachments = s.attachments
         if (text.isEmpty() && attachments.isEmpty()) return
@@ -104,14 +112,22 @@ internal class ChatSendCoordinator(
         }
 
         launcher.launch(replyId) {
-            // 点击后被切助手 / 助手已删除：目标失效 → 撤回乐观气泡 + 清在飞态（切换时 Snackbar 告知）
+            // 点击后被切助手 / 助手已删（悬空指针）：目标失效 → 撤回乐观气泡 + **恢复草稿与待发附件**
+            // + Snackbar 告知（两态各有文案）。用户输入不丢：文本回输入栏、附件回待发列表（文件从未
+            // promote 出待发目录，留在原地即回到发送前状态，无孤儿风险）。
             val assistant = if (selection.currentAssistantId.value == assistantId) assistantRepo.getById(assistantId) else null
             val switched = selection.currentAssistantId.value != assistantId
             if (switched || assistant == null) {
-                uiState.update { st -> st.copy(messages = st.messages.filterNot { m -> m.id == userId }) }
-                // 本条没发出去：待发附件当场丢弃（没改名进已发目录 ⇒ 不会留下「无引用的已发文件」）
-                discardPending(application, attachments)
-                if (switched) errorEvents.tryEmit("已切换助手，本次发送已取消")
+                uiState.update { st ->
+                    st.copy(
+                        messages = st.messages.filterNot { m -> m.id == userId },
+                        draft = if (text.isBlank()) st.draft else text,
+                        attachments = if (attachments.isEmpty()) st.attachments else attachments,
+                    )
+                }
+                errorEvents.tryEmit(
+                    if (switched) "已切换助手，本次发送已取消" else "当前助手已不存在，请在侧边栏重新选择"
+                )
                 return@launch
             }
             // 无会话则新建；先收养（同步写 uiState.sessionId + 乐观现场缓存，掐死在飞 switchSession(null) 的迟到清屏），

@@ -46,6 +46,9 @@ class AssistantRepositoryImpl(
 
     override fun assistantsSnapshot(): List<Assistant> = shared.value
 
+    /** 直查库真值（绕过 Flow 的 invalidation 延迟，语义见接口 KDoc——首启兜底等「写后立读」专用）。 */
+    override suspend fun assistantsNow(): List<Assistant> = assistantDao.getAll().map { it.toDomain() }
+
     override suspend fun getById(id: String): Assistant? {
         val entity = assistantDao.getById(id) ?: return null
         return entity.toDomain(

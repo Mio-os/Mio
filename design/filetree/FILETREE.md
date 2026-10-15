@@ -26,7 +26,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── SettingsNavEntries.kt · EntryProviderScope<NavKey> 扩展：设置家族 entry 装配 + HomeSettingsSlot——设置主页不是 entry（是 home 页签），内容经 slot 注入 home 容器；slot 刻意只收 pushSubPage 单入参不收 backStack：子页推栈属非缩放对，收成单入参则缩放对闸门只写一次；其余装配 = 个性化枢纽与五子页 + 主题/字体×5 + 本地工具×3 + MCP×2 + 知识库×2 + 工作环境×3（列表/详情/Linux 环境） + 数据详情×2 + 提供商×2 + 抓包/日志×2
 │           │   └── TavernNavEntries.kt · EntryProviderScope<NavKey> 扩展：全局酒馆三件套 9 条 entry 装配（预设×3 / 世界书×3（列表纯全局；助手级单内置书直达详情见 AssistantNavEntries）/ 正则×3；正则全局入口 = RegexGroupRoute 组列表 → 点组进 RegexRoute(groupId)，助手级/预设级 ownerAssistantId/presetId 复用同套脚本 entry）
 │           └── infra/                 · 应用级基础设施（启动引导 + 崩溃守护）
-│               ├── BootstrapService.kt · 首启播种内置服务商/助手到 Room（幂等；播种并行旁路不阻塞）+ 权威纠偏：DataStore 四读并行 → syncStartupMirror 回填 SP 镜像 → 解析助手（权威键空 = 兜底选首助手并持久化）→ 会话校验（存在+归属+开关开：有效 restoreSession、失效 revokePrimedSession 只撤预填）——首帧由 ChatSelection 读镜像预填、本服务随后纠偏；⚠ 顺序铁律：会话归属校验必须在助手解析之后（先校验会误判归属不符吞掉恢复）；任何分支不建空会话
+│               ├── BootstrapService.kt · 首启播种内置服务商/助手到 Room（幂等；播种并行旁路不阻塞）+ 权威纠偏：DataStore 四读并行 → syncStartupMirror 回填 SP 镜像 → 解析助手（权威键非空**且未悬空**才回灌；空或指向已删助手 = 兜底选首助手并持久化；⚠ 取首个/查播种判空一律 assistantsNow 直查——Flow 快照在 upsert 后仍是写前旧值，读它 = 兜底静默跳过，2026-10-15 真机定罪）→ 会话校验（存在+归属+开关开：有效 restoreSession、失效 revokePrimedSession 只撤预填）——首帧由 ChatSelection 读镜像预填、本服务随后纠偏；⚠ 顺序铁律：会话归属校验必须在助手解析之后（先校验会误判归属不符吞掉恢复）；任何分支不建空会话
 │               └── CrashGuard.kt      · 全局未捕获异常钩子：垂死进程经 CrashReportStore 同步留档（堆栈+日志+标记）后交还系统默认处理器（自持 store 实例，不依赖 Koin 就绪）
 │       └── res/                       · 静态资源（只进 app/src/main/res/）
 │           ├── drawable/              · 图标 / 背景 / 分割线 / 选择器
@@ -68,7 +68,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── ChatSessionManager.kt · 会话状态协作类（internal）：切会话占位 + 草稿记忆 / reload(sessionId) 显式目标（单次查询同快照；缓存无条件写、正显示才写屏）+ reloadCurrent() / adoptSession 首发收养 / appendUser；缓存 = LruMap(8)；messages = 驻留窗口、reload 保留已翻锚、loadOlder() 锚上移一页；chainForPrompt = AT_DEPTH 唯一收口（已分页回补全链——prompt 历史长度不变）；switchSession/reload 同程换肤快照 promote（写屏前提升进 L2 ⇒ 首帧即皮）+ 三装载点同发正文解析预热（markdownPreheat.preheat：异步不阻写屏，顺序以记忆滚动位为中心）+ 富内容快照态预恢复（richPreheat.preheat 同锚同窗，2026-10-14）
 │   │       │   ├── ChatHeaderWatcher.kt · 顶部标题栏订阅（internal，宿主 init 挂 watch）：combine 当前会话行流（selectedSessionId flatMapLatest SessionRepository.observeById——重命名只改会话行不碰 selection 流，标题随行热更新）× currentModelId × currentAssistantId → 刷 sessionTitle + 副标题（助手名/模型名(提供商)，无模型隐藏）；标题由流携来不二次读库；同源附带动作（新聊天态开场白重建）经 onChange 回调挂入
 │   │       │   ├── ChatRegenerator.kt · 重生成消息协作类（internal）：按角色分派——assistant = 同组流式追加新版本 / user = 截断其下子树重发首条；虚拟开场白拦截；目标会话/助手在点击瞬间同步快照（协程体内再读与发射前快照不同源，并发下会刷错屏）；重生成跑宿主 scope（launch/runGenerate 由宿主注入：Job 登记 + 终局清理 + 提示按「是否在看」分流）；在飞态与旗标由 TimelineWriter/宿主派生流承接；resetAfter 之后重载显式带目标会话
-│   │       │   ├── ChatSendCoordinator.kt · 点发送动作链（internal）：门卫 isGenerating→点击瞬间快照助手与历史→登记在飞（先于任何 suspend）→乐观上屏→协程内校验助手未变（变了撤回 + discardPending）→建/收养会话→附件改名→落库用户消息→选中会话→生成；时序契约在 KDoc；改名硬约束：①落库前（落库行 = 已发文件参照源）②气泡/落库/提示词三处同一份 parts；发送前压缩排落库用户消息前，真压过 appendUser 后补 reload（⚠ 不得排其前——乐观气泡被顶掉）
+│   │       │   ├── ChatSendCoordinator.kt · 点发送动作链（internal）：门卫 isGenerating + 无助手同步门卫（内存空指针原地拒绝：不清草稿不丢附件，2026-10-15 根治旧「静默吞消息」——旧路径协程内才发现 null：撤回气泡+草稿已清+附件已丢+零提示）→点击瞬间快照助手与历史→登记在飞（先于任何 suspend）→乐观上屏→协程内校验助手未变且仍存在（失效撤回乐观气泡+**恢复草稿与待发附件**+Snackbar 告知，用户输入不丢）→建/收养会话→附件改名→落库用户消息→选中会话→生成；时序契约在 KDoc；改名硬约束：①落库前（落库行 = 已发文件参照源）②气泡/落库/提示词三处同一份 parts；发送前压缩排落库用户消息前，真压过 appendUser 后补 reload（⚠ 不得排其前——乐观气泡被顶掉）
 │   │       │   ├── ChatCompressor.kt · 压缩聊天侧接线（internal，宿主 lazy）：手动/自动两档共用一份实现只差 Trigger（compressNow/forSend），门禁全在 Planner；CompressConfig **五项**从助手行摘（modelId / windowTokens 分母【经 modelRepo 取聊天模型那行再 chatWindowTokens】/ triggerPercent / keepPercent / targetTokens，后三项原样不夹范围），生效值只由 effectiveTargetTokens 一处解析；forSend 不抛异常（失败/超时返原链发送零阻塞，仅透传取消）；compressNow 空会话/生成中当场拒；Skip 与失败只手动档出声；落库失败降级本轮不压；详版 → design/功能/自动压缩/方案.md
 │   │       │   ├── ChatGreetingSeeder.kt · 开场白播种协作类（internal，对齐 ST 播种语义）：新聊态把 firstMessage+alternateGreetings 逐条宏解析（宏上下文同 PromptBuilder；跑 Default 调度 + 代际令牌防串台）→虚拟开场白气泡（vg 前缀 id、可预览改删不落库）→seedGreeting 首发落库为根级版本组；铁律只在新会话创建瞬间写：切进已有会话清 pending + hasAnyMessage 空检 + 助手一致性校验三道闸；落库后取选中版本行文本交 ChatVariableInitializer 铺 MVU 初始变量（尽力而为不阻塞发送）
 │   │       │   ├── ChatVariableInitializer.kt · MVU ②链根初始化器（internal IO 壳，纯计算在 VariableEngine.initialize）：开场白版本行落库后铺初始快照——取书（全局引用书在前 = MVU 扫描序、私有书在后；不按世界书开关门控——禁用条目 MVU 也算）→条目内容逐条过 TavernMacroResolver（每条新开解析器）→VariableEngine.initialize→upsert；幂等 = ofMessage 非空即回；解析级失败由 loader 落 ParseError 行，基础设施异常仅日志不阻塞发送
@@ -365,7 +365,7 @@ MineChat/  (D:\Mine\MineChat)
 │       └── src/main/
 │           ├── java/com/mine/minechat/feature/assistant/
 │           │   ├── AssistantUiState.kt · 助手列表状态（AssistantListItem，含模型名）
-│           │   ├── AssistantViewModel.kt · 助手列表 VM（combine 助手 + 模型 → 解析模型名；导卡建助手：16 字段填充 + 内嵌书→私有世界书/内嵌正则→私有正则同落库，书/脚本 id 本机重生成；导卡 = 聚合助手+私有书+私有正则经 CharacterCardWriter 出 V2 JSON，两段式 pendingExportJson 暂存）
+│           │   ├── AssistantViewModel.kt · 助手列表 VM（combine 助手 + 模型 → 解析模型名；导卡建助手：16 字段填充 + 内嵌书→私有世界书/内嵌正则→私有正则同落库，书/脚本 id 本机重生成；导卡 = 聚合助手+私有书+私有正则经 CharacterCardWriter 出 V2 JSON，两段式 pendingExportJson 暂存；onDelete 删当前选中 → 删前 assistantsNow 直查定回落目标 → selectAssistant 完整切换，指针不悬空〔2026-10-15 根治〕）
 │           │   ├── AssistantScreen.kt · 助手列表页（右上 + 新建/导角色卡即建，点按进详情；头像/名字挂共享元素 key 飞详情页；导入/导出成败均走底部 AppSnackbar 提示条，失败 = Error 竖条）；SettingsPage 骨架（snackbarHost 槽 + contentScrollable 随列表空否），空态 = 公共 EmptyStateHint 双轴居中；AssistantScreenContent 只留弹层目标态，菜单弹层/删除确认私有子件
 │           │   ├── AssistantListDialogs.kt · 列表页弹层两件：三点操作弹层（公共 EntityActionSheet 薄委托：复制/导出（角色卡 V2 JSON）/删除，默认助手只显复制，首字/图像头像头）+ 新建弹窗（名称直建 + 角色卡 PNG/JSON 导入按钮行）；删除确认 = 公共 ConfirmDeleteDialog（AssistantScreen 挂载）
 │           │   ├── CardImportLauncher.kt · 角色卡导入选文件 launcher（GetContent 选 PNG/JSON → 查显示名 → 读字节 → CharacterCardJsonParser 解析；成功回 onParsed、失败回 onFailed 交提示条）
@@ -697,7 +697,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── SettingsRepository.kt · 个性化设置接口：themeSettings/effectSettings/preferenceSettings/userProfile/fontSettings Flow + themeSettingsSnapshot()/userProfileSnapshot()/effectSettingsSnapshot()/preferenceSettingsSnapshot() 首帧同步快照四口（均读 SP 镜像非 suspend；特效/偏好两口 2026-10-14 增——重进首帧不闪默认态/富路由门不误判）+ 主题/特效/偏好/用户名头像用户设定/字体组 set 方法 + crashAutoLogEnabled 崩溃常开日志开关（Flow + set，兜底调试页）
 │   │   │   │   ├── ProviderRepository.kt · 提供商接口：providers Flow + getById + upsert/delete/reorder（拖拽排序；身份定位一律 id，无按名查找 getByName）
 │   │   │   │   ├── ModelRepository.kt · 模型接口：models Flow + getByProvider(providerId)/upsert/delete（upsert：id 空=新挂载，按 (providerId, wireId) 查重铸 UUID 主键）
-│   │   │   │   ├── AssistantRepository.kt · 助手接口：assistants Flow + upsert/delete
+│   │   │   │   ├── AssistantRepository.kt · 助手接口：assistants Flow + assistantsSnapshot 同步快照（热流当前值，暖进程首帧 initial 用）+ assistantsNow 直查库真值（suspend 单查绕过 Flow；「刚写完就要读」的路径专用——首启播种后兜底读 Flow 快照会拿写前旧值，2026-10-15 真机定罪）+ upsert/delete
 │   │   │   │   ├── SessionRepository.kt · 会话接口：observeByAssistant/upsert/delete(单个·批量)/setPinned(单个·批量)/rename/touch
 │   │   │   │   ├── MessageRepository.kt · 消息树接口：getTimeline（单事务读时间线+版本图）/hasAnyMessage/appendUser/seedGreeting/appendAssistant/regenerate/versionsOf/selectVersion/delete/insertSummary（插摘要行 + foldedToId 孩子改挂摘要名下；四条门卫任一不满足即抛）/unfoldSummary（逆操作；⚠ 绝不复用 delete——CASCADE 会删折叠点后整段下游）
 │   │   │   │   ├── MessageVariableRepository.kt · MVU 变量快照仓库接口（第 17 个）：ofMessage 精确取自身·无祖先回退 / nearestWithData 沿 parent_id 向上找最近有效快照 = 继承语义唯一入口 / bySession / upsert；粒度 = 一条消息一份（每版本独立行 ⇒ 无 swipe 维度）；只读写快照、解析在 core/domain/variable/
@@ -737,7 +737,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── CompressionDecision.kt · 判定产物词汇表（只有枚举与数据类，判定算术不在此册）：Trigger（Auto/Manual，差别只在门禁）/ SkipReason 六值 / FoldPlan（折叠区 + 保留段 + 模型主键 + 生效摘要目标；applyTo 按 keepMessages.size 反推接缝并 require 接缝 id==foldedToId）/ Decision（sealed：Skip / Compress）
 │   │   │   │   ├── CompressionPlanner.kt · 折叠规划器（口径 → design/功能/自动压缩/方案.md §3.3）：decide → Decision（见 CompressionDecision.kt）；顺序=契约：算边界→对齐→门禁③→④；rulerTokens(窗口,%) = 触发线/保留预算唯一算术入口；四门禁 = 未配压缩模型 / 未配分母 / 折叠区无真消息③ / 折了不值④；Manual 只豁免自动档开关与越线；effectiveTargetTokens = 摘要目标唯一解析点（clamp 200–8000）；接缝不匹配抛 ⇒ 降级
 │   │   │   │   └── ContextCompressor.kt · 压缩引擎：FoldPlan → 查表取模型（不回落聊天模型）→ 分块并发 + awaitAll 按块序拼接；每块目标 = chunkTargetTokens（与折叠目标同源）；自建请求体（世界书正则预设一律不过）、不注入助手级采样与思考、独立 collect 只认 TextDelta（⚠ 不与主生成状态机共用 onDelta）；Semaphore(4) + 60s 超时、任一块失败即整体失败；renderHistory（工具 part 不进文本）+ CompressionOutcome
-│   │   │   ├── ChatSelection.kt    · 「当前选中」三指针态：selectAssistant 存旧取新（寄存表不落盘）；三写点收敛私有 setSession；restoreXxx 仅 BootstrapService 纯内存回灌；构造期快照预填 ⇒ 首帧即目标会话；⚠ 去重基准 = persisted* 最近写盘值（StateFlow/镜像不可用）；selectSessionInAssistant = 深链唯一原子写入口；落盘序 = Channel 单消费者 + 同步 trySend ⇒ 入队序即落盘序；单笔异常不终结循环不崩溃
+│   │   │   ├── ChatSelection.kt    · 「当前选中」三指针态：selectAssistant 存旧取新（寄存表不落盘）；三写点收敛私有 setSession；restoreXxx 仅 BootstrapService 纯内存回灌；构造期快照预填 ⇒ 首帧即目标会话；selectSessionInAssistant = 深链唯一原子写入口；restoreAssistant 让位三态判据（2026-10-15 根治首启空助手卡死：空指针必灌/预填猜测可纠偏/用户确定意图不覆盖——selectionTouched 一刀切旧判据会把首启兜底也挡掉）；⚠ 去重基准与落盘队列住 SelectionWriter；单笔异常不终结循环不崩溃
+│   │   │   ├── SelectionWriter.kt  · 选中落盘写者（internal，2026-10-15 自 ChatSelection 拆出——原文件撞 300 行硬门按铁律拆）：Channel 单消费者串行 + 同步 enqueue ⇒ 入队序即落盘序；同值去重基准 = persisted* 最近写盘成功值（StateFlow/镜像不可用，理由在 KDoc）；切助手候选会话归属校验在消费者内做（与其它写同序），失效回调主类撤表+精确撤销
 │   │   │   ├── chat/               · 会话历史读取窗口（包 com.mine.minechat.core.domain.chat；锚 id 原语，压缩与分页共用）
 │   │   │   │   ├── ChainPager.kt  · 消息时间线页界策略（object 纯函数；切片原语见 ChainWindow）：PAGE_SIZE=50 与 PAGE_CHAR_BUDGET=100k 先到者；单条超预算 ⇒ 独占一页（永不劈消息）；tailAnchor（整链一页装得下 ⇒ null = 全量驻留）/olderAnchor/startOf/normalizedAnchor（⚠ 陈锚归一化后必须回存）；⚠ 不做驱逐（链尾驱逐会静默改展示深度/{{lastMessage}} 宏/钉底语义）；详见 design/功能/消息分页/方案.md
 │   │   │   │   └── ChainWindow.kt  · 选中链「锚 id 读窗口」唯一权威（object 纯函数）：foldStartIndex（最近摘要行下标；无摘要 = 0 = 全量；⚠ 取最新而非最早——压缩可嵌套）/window（越界 → 空表不夹取）/readFrom（含锚向后取；★ 锚不在链中返回空、绝不回落链头）/promptWindow（foldStartIndex 起的子表；无摘要 = 同实例零拷贝；ChatPromptAssembler 消费）；锚 id 而非 OFFSET——插删行会偏移错位；prompt 拼装与分页共用此界
@@ -840,6 +841,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │           ├── CharacterCardAssetMapper.kt · 内嵌资产归一：character_book → WorldBookEntry（norm_card_entry + position 怪癖：数字 0 判 AFTER、enabled 缺失 → true/null → false）+ regex_scripts → RegexScript（norm SCOPED、runOnEdit 缺省 false、placement 丢 0/4）；Python truthy 语义复刻
 │   │   │           └── CharacterCardWriter.kt · Assistant(+私有书+私有正则)→角色卡 V2 JSON 导出映射器（CharacterCardJsonParser.mapFields 读取面逐字镜像）：toJson/toPrettyJson 出 {spec:chara_card_v2, spec_version:"2.0" 字符串——ST 原生卡实证, data:{…}}（spec 键写给 ST、自家 parser 不读）；data 16 键——system_prompt←mainPromptOverride、tags←cardTags、first_mes←firstMessage，头像不在 V2 JSON（ST 图在 PNG chunk，JSON-only 导出丢头像、PNG 属二期）；character_book=私有书卡内嵌面（委托 StLorebookWriter.toCardBookJson，无私书不写键）、extensions.regex_scripts=StRegexWriter 数组（空则整键不写）
 │   │   └── src/test/               · JVM 单测（gradlew :core:domain:test；JUnit5 + kotlin-test）
+│   │       ├── java/com/mine/minechat/core/domain/
+│   │       │   └── ChatSelectionTest.kt · restoreAssistant 让位三态判据契约单测 5 例（fake SelectionStore/SessionRepository，runBlocking；2026-10-15 根治首启空助手卡死）：空指针在会话操作后仍必灌（首启卡死回归用例）/ 预填猜测可被权威值纠偏（镜像漂移修正）/ 用户显式切换后不被盘上旧值覆盖 / 切回预填同值后不被旧盘值顶掉 / 深链确定意图不被覆盖
 │   │       ├── java/com/mine/minechat/core/domain/prompt/
 │   │       │   ├── chat/             · （真实包名 com.mine.minechat.core.domain.chat，与上方 attachment/ 同属顶层包）
 │   │       │   │   ├── ChainPagerTest.kt · ChainPager 契约单测 11 例（纯 JVM）：整链一页装得下则原链原样驻留（assertSame）/ 空链不炸 / 初始窗口 = 链尾一页 / 页长受条数与字符上限 / 翻到链首锚为 null 且窗口铺满 / ⚠ 单条超预算自成一面（劈消息 = key=message.id 的破口）/ 锚失效退化链尾一页 / 陈锚归一化 / 窗口首条含锚 / 分页窗口缩链会让 prompt 窗口跟着缩（回补全链唯一出口 = ChatSessionManager.chainForPrompt）
@@ -963,7 +966,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── AssistantWorldBookEntity.kt · 助手↔全局世界书 引用连接表（assistant_world_book：复合主键 + 双 FK 级联 + sort_order 引用序）
 │   │       │   └── AssistantRegexScriptEntity.kt · 助手↔全局正则 引用连接表（assistant_regex_script：复合主键 + 双 FK 级联 + sort_order 引用序）
 │   │       ├── dao/                · 13 DAO
-│   │       │   ├── AssistantDao.kt  · 助手 DAO（含悬空软引用清扫 clearOrphanModelRefs = @Transaction 包两个 UPDATE：model_id 指不到 model 行 → NULL、compress_model_id 同况 → ''，写回值与写入路径逐字一致；删模型 / 删提供商两处调用）
+│   │       │   ├── AssistantDao.kt  · 助手 DAO（getAll suspend 直查 = observeAll 同排序的写后立读口——Flow 值经 invalidation 异步重发射；含悬空软引用清扫 clearOrphanModelRefs = @Transaction 包两个 UPDATE：model_id 指不到 model 行 → NULL、compress_model_id 同况 → ''，写回值与写入路径逐字一致；删模型 / 删提供商两处调用）
 │   │       │   ├── ProviderDao.kt   · 提供商 DAO
 │   │       │   ├── ModelDao.kt      · 模型 DAO（含 findIdByWire：(provider_id, wire_id) 查重）
 │   │       │   ├── SessionDao.kt    · 会话 DAO
@@ -1180,7 +1183,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── SettingsRepositoryImpl.kt · 个性化设置实现（settings DataStore 两域分仓委托：常规域走 SettingsDataStore、偏好域走 PreferenceSettingsDataStore〔2026-10-14 拆分〕；四个 Snapshot 口直透各自镜像快照）
 │   │       ├── ProviderRepositoryImpl.kt · 提供商 Room 实现（delete 在事务内删提供商〔模型随 FK 级联〕+ 调 AssistantDao.clearOrphanModelRefs 清助手侧悬空软引用——级联碰不到无 FK 的列）
 │   │       ├── ModelRepositoryImpl.kt · 模型 Room 实现（UUID 主键铸造 + (providerId, wireId) 查重；providerName 仅 join 填充展示；delete 在事务内删行 + 调 AssistantDao.clearOrphanModelRefs 清助手侧悬空软引用）
-│   │       ├── AssistantRepositoryImpl.kt · 助手 Room 实现（getById 回填全局世界书/正则引用 id，upsert 事务内同步两张连接表；delete 后补一次 sweepOrphans——FK 级联只删消息行，磁盘附件文件不归外键管）
+│   │       ├── AssistantRepositoryImpl.kt · 助手 Room 实现（assistants = Eagerly stateIn 热流 + assistantsSnapshot 同步快照 + assistantsNow 直查〔见接口 KDoc〕；getById 回填全局世界书/正则引用 id，upsert 事务内同步两张连接表；delete 后补一次 sweepOrphans——FK 级联只删消息行，磁盘附件文件不归外键管）
 │   │       ├── PresetRepositoryImpl.kt · 预设 Room 实现（头+明细聚合，withTransaction 原子重建明细，保 created_at）
 │   │       ├── WorldBookRepositoryImpl.kt · 世界书 Room 实现（头+明细聚合，getByIds 保引用序·缺失跳过；ensurePrivateBook 有则取第一本/无则自动建默认名「世界书」）
 │   │       ├── RegexRepositoryImpl.kt · 正则 Room 实现（单表三来源，observeByPreset/observeByGroup Flow 映射，getByIds 保引用序·缺失跳过）

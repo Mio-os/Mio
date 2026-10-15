@@ -96,7 +96,7 @@ app/src/main/
 │   ├── MineChatApp.kt / MainActivity.kt
 │   ├── di/AppModules.kt          # Koin 装配：appModule（single ChatSelection + BootstrapService + single<ToolCatalog>（工具装配上移 app：moegirlTools() + knowledgeTools(…) 汇合）+ includes(14 个 feature module + toolModule + knowledgeModule)）
 │   ├── navigation/               # AppNavHost（entryProvider 组装各 feature 路由↔Screen + 主页缩放基建（HomeZoomAnchor 锚点下发；进度改由 nav3 每内容子转场提供）+ 转场三 spec 按 Scene.key 分流（chat↔home 走 HomePush/HomePop 零视觉时长载体）+ 出入栈崩溃双守卫；设置家族、助手全家族与全局酒馆三件套三组 entry 拆至同包 SettingsNavEntries/AssistantNavEntries/TavernNavEntries）+ NavTransitions（转场；含主页专项载体）+ HomeZoom（缩放驱动：pageVisibility 在场度 + chatVisibility/homeVisibility 分向时长 + ChatZoomPane/HomeZoomPane 两页缩放容器 + TransitionInputBlocker 转场期输入拦截）——主页真换页 2026-09-22：home 为 nav3 一等路由页，原 HomeOverlayScene 覆盖层已删（同路由双渲染 = release 崩溃「Key HomeRoute was used multiple times」根因）
-│   └── infra/BootstrapService.kt # 启动播种（ChatSelection 已上提 core:domain）+ 启动逻辑恢复链（2026-09-21：设置「启动时回到原会话」开 = 校验指针会话存在且归属当前助手后 restoreSession；关/失效 = 懒播种；助手回填走 restoreAssistant 纯内存，任何分支不建空会话）
+│   └── infra/BootstrapService.kt # 启动播种（ChatSelection 已上提 core:domain）+ 启动逻辑恢复链（2026-09-21：设置「启动时回到原会话」开 = 校验指针会话存在且归属当前助手后 restoreSession；关/失效 = 懒播种；助手回填走 restoreAssistant 纯内存，任何分支不建空会话；2026-10-15 根治：权威键悬空（指向已删助手）当空走兜底、兜底取首/播种判空一律 assistantsNow 直查——读 Flow 快照会拿 upsert 前旧值 = 兜底静默跳过）
 └── res/                          # 应用级资源（values/strings.xml 仅 app_name；drawable/mipmap/theme 启动资源）
 ```
 
@@ -156,7 +156,8 @@ core/domain/src/main/java/com/mine/minechat/core/domain/
 │   ├── WorkEnvRepository.kt      #   工作环境 CRUD（M1：workEnvs Flow + getById/create/rename/delete；存储 = filesDir 目录树即真相，实现在 core/workenv）
 │   ├── WorkEnvFileRepository.kt  #   工作环境文件面（用户侧）：listDir/readText/importFile/delete/exportZip/stats/capabilities；契约 null/false 绝不抛
 │   └── LinuxEnvRepository.kt     #   工作环境 Linux 面（M2）：status 状态机流 + install/reinstall/uninstall（null=成功，非 null=可读错误文本）+ imageInfo；实现在 core/workenv linuxenv/（T14 落地）
-├── ChatSelection.kt # 「当前选中」态（模型/助手/会话指针三者均落 DataStore 持久：selectSession 落 id、clearSession 落空串；selectAssistant = **存旧取新**（2026-09-22）：按助手内存寄存表 lastSessionByAssistant 恢复该助手上次会话，无记录仍落懒播种，恢复值经 SessionRepository 校验存在+归属、失效走「先上屏后纠偏」精确撤销；表不落盘 ⇒ 重启只恢复退出前那个助手（冷启动语义不变）；会话选中三写点收敛私有 setSession（表只在此更新）；另设启动恢复专用 restoreAssistant/restoreSession 纯内存回灌——不清空不回写避免竞态互抹，仅 BootstrapService 调用；依赖 SelectionStore + SessionRepository 接口 + 协程，纯 JVM）
+├── ChatSelection.kt # 「当前选中」态（模型/助手/会话指针三者均落 DataStore 持久：selectSession 落 id、clearSession 落空串；selectAssistant = **存旧取新**（2026-09-22）：按助手内存寄存表 lastSessionByAssistant 恢复该助手上次会话，无记录仍落懒播种，恢复值经 SessionRepository 校验存在+归属、失效走「先上屏后纠偏」精确撤销；表不落盘 ⇒ 重启只恢复退出前那个助手（冷启动语义不变）；会话选中三写点收敛私有 setSession（表只在此更新）；启动恢复专用 restoreAssistant/restoreSession 纯内存回灌——不清空不回写避免竞态互抹，仅 BootstrapService 调用；**restoreAssistant 让位三态判据（2026-10-15 根治首启空助手卡死）：空指针必灌（旧 selectionTouched 一刀切连首启兜底也挡）/ 预填猜测 primedAssistantId 可被权威值纠偏 / 用户确定意图不覆盖**；依赖 SelectionStore + SessionRepository 接口 + 协程，纯 JVM）
+├── SelectionWriter.kt # 选中落盘写者（internal，2026-10-15 自 ChatSelection 拆出：原文件撞单 .kt 300 硬门；行为零变化的纯搬家 + 判据根治）——Channel 单消费者串行落盘（入队序 = 落盘序）、同值去重基准 persisted*（最近写盘成功值）、切助手候选会话归属校验在消费者内做（失效回调主类撤表+精确撤销）；与 ChatSelection 的边界 = 选中态（内存真值）vs 落盘
 └── prompt/          # 提示词组装（核心业务，ST 兼容语义；原名 tavern/，2026-09 更名）
     ├── card/        #   角色卡 V2 解析（CharacterCard / JsonParser / AssetMapper）
     ├── macro/       #   宏引擎（TavernMacroResolver 门面 → engine/ 新引擎 = ST Macros 2.0 纯 Kotlin 移植，2026-09-15 阶段 6 换芯·三大门全绿；MacroEvaluator/Strftime 旧引擎 = 死代码候命态原样保留，删除待用户明令）

@@ -13,6 +13,14 @@ interface AssistantDao {
     @Query("SELECT * FROM assistant ORDER BY sort_order ASC, created_at ASC")
     fun observeAll(): Flow<List<AssistantEntity>>
 
+    /**
+     * 同 [observeAll] 排序的**直查**（suspend，绕过 Flow）：「刚写完就要读」的路径必须用直查——
+     * Flow 的值经 invalidation tracker 异步重发射，upsert 事务返回后 Flow 快照可能仍是写前旧值
+     * （首启播种后 bootstrap 兜底读空 = 整块静默跳过，2026-10-15 真机定罪）。
+     */
+    @Query("SELECT * FROM assistant ORDER BY sort_order ASC, created_at ASC")
+    suspend fun getAll(): List<AssistantEntity>
+
     @Query("SELECT * FROM assistant WHERE id = :id")
     suspend fun getById(id: String): AssistantEntity?
 

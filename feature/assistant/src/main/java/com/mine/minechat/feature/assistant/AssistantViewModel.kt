@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.model.DEFAULT_ASSISTANT_ID
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
@@ -26,6 +27,7 @@ class AssistantViewModel(
     private val modelRepo: ModelRepository,
     private val worldBookRepo: WorldBookRepository,
     private val regexRepo: RegexRepository,
+    private val selection: ChatSelection,
 ) : ViewModel() {
 
     val uiState: StateFlow<AssistantUiState> = combine(
@@ -149,5 +151,17 @@ class AssistantViewModel(
     }
 
     /** 删除助手（级联删其全部会话）。 */
-    fun onDelete(id: String) = viewModelScope.launch { assistantRepo.delete(id) }
+    fun onDelete(id: String) = viewModelScope.launch {
+        // 回落目标在**删除前**直查库真值取（[AssistantRepository.assistantsNow]，非 Flow 快照）：
+        // 删除后 Room invalidation → Flow 重发射是异步的，删后读列表会撞上仍含已删行的旧值
+        // （竞态选回已删 id = 悬空指针原地复活）。
+        val fallback = assistantRepo.assistantsNow().firstOrNull { it.id != id }
+        assistantRepo.delete(id)
+        // 删的是当前选中 → 切到剩余第一个（完整切换语义：内存 + 落盘 + 新聊天态），指针不悬空。
+        // 悬空 = 侧边栏兜底头像 + 发送静默吞消息（2026-10-15 根治，与首启让位卡死同症状的运行中
+        // 入口）。无回落（删光，正常不可达：内置助手不可删）则留待下次冷启兜底（悬空校验当空重选）。
+        if (selection.currentAssistantId.value == id) {
+            fallback?.let { selection.selectAssistant(it.id) }
+        }
+    }
 }

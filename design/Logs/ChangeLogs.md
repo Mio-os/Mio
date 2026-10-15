@@ -3,6 +3,17 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-15 · 首启「无选中助手」根治：让位三态判据 + 兜底直查（空指针卡死 + 发送静默吞消息，双根因）
+
+- **症状（真机首装复现三项实锤）**：① 首装后侧边栏触发器显示兜底头像「A」+「选择助手」（= current 为 null，用户误以为选了个叫 A 的助手）；② 配好模型一发消息**消息凭空消失**（撤回乐观气泡 + 草稿已清 + 附件已丢 + 不落库 + 零提示）；③ 只能手动在侧边栏选一次才恢复，重启亦自愈（间歇性）。
+- **根因 A（让位一刀切）**：`ChatSelection.restoreAssistant` 旧守卫 `if (selectionTouched) return`——该标志为深链保护而设，但任何会话级操作（点顶栏「新建」= clearSession）都会置位 ⇒ 首启兜底灌「a1」被一刀切挡掉，内存助手指针本进程恒空（Bootstrap 落盘照写 ⇒ 重启自愈，故间歇）。**修法 = 让位三态判据**：空指针必灌 / 预填猜测（primedAssistantId）可被权威值纠偏（镜像漂移修正）/ 用户确定意图（≠预填）不覆盖；`selectAssistant`/`selectSessionInAssistant` 显式切换时清 primed（防「用户切回恰好等于预填值」被旧盘值顶掉）。selectionTouched 保留只服务 restoreSession。
+- **根因 B（Flow 快照读旧值）**：Bootstrap 兜底 `assistantRepo.assistants.first()` 读 stateIn 热流**当前快照**——`seeding.join()` 只保证 upsert 事务提交，Room invalidation → Flow 重发射是异步的 ⇒ 兜底读到播种前空表，`firstOrNull()=null`，**整个兜底块静默跳过**（不灌不落盘，与点没点 UI 无关；真机复验时修复 A 后仍复现才暴露）。**修法 = 直查口**：`AssistantDao.getAll()`（suspend，observeAll 同排序）→ `AssistantRepository.assistantsNow()`（此刻库真值，「刚写完就要读」专用；assistantsSnapshot 是暖进程首帧的「快」口、本口是「准」口）；Bootstrap 播种判空 + 兜底取首 + AssistantViewModel.onDelete 回落目标三处全部换直查。
+- **连带根治（同契约的另两入口）**：① **删助手指针悬空**：`AssistantViewModel.onDelete` 裸删——删当前选中后指针悬空（同症状的运行中入口），补「删前直查定回落目标 → selectAssistant 完整切换（内存+落盘+新聊天态）」；无回落则留待下次冷启兜底。② **发送静默吞**：`ChatSendCoordinator` 加无助手**同步**门卫（原地拒绝：不清草稿不丢附件不气泡）+ 撤回分支改**恢复**草稿与待发附件（附件从未 promote 出待发目录 = 回发送前状态，无孤儿）+ 两态 Snackbar 文案；discardPending 自该链退役。
+- **拆文件（铁律）**：ChatSelection 撞单 .kt 300 硬门（拆前 316 行）→ 落盘写者整体拆出 `SelectionWriter.kt`（Channel 单消费者串行、同值去重基准 persisted*、候选会话归属校验与失效回调；语义边界 = 选中态留原类/落盘归写者，行为零变化）。
+- **测试**：新增 `ChatSelectionTest.kt` 5 例（fake 双接口，runBlocking）：空指针在会话操作后仍必灌（卡死回归用例）/ 预填纠偏 / 显式切换不覆盖 / 切回预填同值不顶 / 深链不覆盖——全绿；:core:domain:test 全量 + :app:compileReleaseKotlin + lineGate 硬门全过。
+- **真机复验（RMX1971，minechat-release-20261015-21-06.apk）**：纯净首装三场景全过——不碰 UI 6 秒后抽屉显示「默认助手」（头像「默」）；首帧后 250ms 竞态点「新建」6 秒后同样显示「默认助手」（旧包同操作 = 卡死复现）；无模型发 "hello" 消息**落库保留在屏**（旧包 = 凭空消失）。
+- **文档**：FILETREE +1 文件（SelectionWriter.kt）+1 测试文件 +6 条目更新（ChatSelection/BootstrapService/ChatSendCoordinator/AssistantViewModel/AssistantRepository(+Impl)/AssistantDao）；architecture.md §4 ChatSelection 行同步。
+
 ## 2026-10-15 · html 代码块一律 ③ WebView 直载：废除 ② 原生净档分派（保真度换性能，用户明令）
 
 - **动机**：② 原生（Compose 自绘）是 CSS/HTML 子集渲染器，静态 html 块渲出来「像但不像浏览器」（子集悬崖：子集外样式一律丢样式保内容）——用户拍板「完整代码块全部走 WebView，把判断删掉，② 引擎也删」。

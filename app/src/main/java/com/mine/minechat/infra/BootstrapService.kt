@@ -26,7 +26,8 @@ import kotlinx.coroutines.launch
  * ⚠ 重点·职责转变（2026-09-21 冷启动提速，对齐 MR「先上屏、后纠偏」）：首帧身份已由
  * ChatSelection 构造期同步读 SP 镜像预填（见其 KDoc），本服务不再是「恢复的发起者」而是
  * **权威纠偏者**——读 DataStore 权威值 → 回填镜像（syncStartupMirror，覆盖升级首启空白/漂移）→
- * 解析助手（权威键，空则等播种兜底并持久化解析结果）→ 校验会话指针（存在 + 归属 + 开关开）：
+ * 解析助手（权威键非空**且未悬空**才回灌；空或指向已删助手 → 等播种兜底并持久化解析结果）→
+ * 校验会话指针（存在 + 归属 + 开关开）：
  * 有效 restoreSession（与预填同值时 StateFlow 去重零开销）、失效 revokePrimedSession（只撤预填值，
  * 不踩期间用户新选中）。播种（服务商/内置助手）并行旁路：助手键非空的常规路径校验不等它，
  * 只有「从未显式切过助手」的兜底路径才 join 一次。
@@ -46,10 +47,12 @@ class BootstrapService(
         val sessionId = async { selectionStore.sessionId.first() }
         val restoreLastSession = async { settingsRepo.preferenceSettings.first().restoreLastSession }
         // 播种旁路：服务商 + 内置助手播种只服务首启「新聊天」态（Room 开库/迁移链校验重活
-        // 全在这条支线上），不再挡会话校验——校验只依赖 DataStore 读 + sessionRepo 单查
+        // 全在这条支线上），不再挡会话校验——校验只依赖 DataStore 读 + sessionRepo 单查。
+        // ⚠ 判断用 [AssistantRepository.assistantsNow] 直查（不是 Flow 快照）：Flow 值经 Room
+        // invalidation 异步重发射，「刚写完就读」会拿到写前旧值（首启兜底读空跳过的真机定罪）。
         val seeding = launch {
             seedProviders()
-            if (assistantRepo.assistants.first().isEmpty()) {
+            if (assistantRepo.assistantsNow().isEmpty()) {
                 Builtin.assistants.forEach { assistantRepo.upsert(it) }
             }
         }
@@ -60,17 +63,23 @@ class BootstrapService(
         // 权威回填镜像：每次冷启动把 DataStore 读出值整体覆盖 SP 镜像，
         // 下次启动 ChatSelection 预填即权威值（升级后首启镜像空白也在此补齐）
         selectionStore.syncStartupMirror(StartupSnapshot(mid, aid, sid, restore))
-        // 权威纠偏·模型/助手：以 DataStore 为准覆盖预填值（同值 StateFlow 去重，不触发重收集）
+        // 权威纠偏·模型/助手：以 DataStore 为准覆盖预填值（同值 StateFlow 去重，不触发重收集）。
+        // 助手悬空防护（2026-10-15）：aid 指向已删助手时当空处理 → 走下方兜底重选并落盘自愈，
+        // 否则内存灌入悬空 id = 侧边栏兜底头像 + 发送静默吞消息（与首启卡死同症状的运行中入口）。
         mid.takeIf { it.isNotBlank() }?.let { selection.selectModel(it) }
-        aid.takeIf { it.isNotBlank() }?.let { selection.restoreAssistant(it) }
-        // 兜底先行于会话校验：权威助手为空（从未显式切过助手 = DataStore 助手键恒空，真机实证）=
-        // 等播种完选首个助手（restore 纯内存，不落盘不清指针）；顺带把解析出的助手**持久化**，
-        // 此后冷启动权威/镜像助手键非空，校验不再等播种支线。
+        if (aid.isNotBlank() && assistantRepo.getById(aid) != null) selection.restoreAssistant(aid)
+        // 兜底先行于会话校验：权威助手为空（首次安装从未选过助手 = 两个权威源均空）= 等播种完选首个
+        // 助手（restore 空态必灌，见 ChatSelection 三态判据——用户先行碰过会话级操作也不挡灌入，
+        // 2026-10-15 根治旧「让位卡死」）；顺带把解析出的助手**持久化**，此后冷启动权威/镜像助手键
+        // 非空，校验不再等播种支线。
         // ⚠ 重点顺序铁律：会话归属校验 MUST 在助手解析（权威或兜底）之后——校验比对的
         // currentAssistantId 此刻必须已定，先校验后兜底会把「助手键空」误判成归属不符、吞掉恢复。
         if (selection.currentAssistantId.value.isBlank()) {
             seeding.join()
-            assistantRepo.assistants.first().firstOrNull()?.let { first ->
+            // 同上：join 只保证 upsert 事务提交，Flow 重发射是异步的 ⇒ 取首个助手必须直查
+            // （assistantsNow），读 Flow 快照会拿到播种前空表 ⇒ 兜底整块静默跳过（首启卡死
+            // 的第二根因，2026-10-15 真机定罪——第一根因是 restoreAssistant 旧让位判据）。
+            assistantRepo.assistantsNow().firstOrNull()?.let { first ->
                 selection.restoreAssistant(first.id)
                 selectionStore.setAssistantId(first.id)
             }
