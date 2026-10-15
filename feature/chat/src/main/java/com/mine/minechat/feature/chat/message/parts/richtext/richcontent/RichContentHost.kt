@@ -206,14 +206,19 @@ internal class RichContentHost(
     /** 装载本体：供源契约补齐（meta + 坏设备钉高）→ 装载 → 探针/兜底。 */
     private suspend fun loadActivationContent(activation: RichActivation) {
         val view = currentWebView()
+        // 装载前复校（2026-10-15）：Compose 组合期可能覆写子 View 的 LP ⇒ 创建期断言之外的第二现场。
+        assertNotWrapContentHeight(view, owner = "loadActivationContent")
         if (activation.html != null) {
             // 视口契约补齐（2026-10-11 真机实证）：AI 页常缺 viewport meta——裸 WebView 下布局视口
             // 高度契约失效（100vh 算成 0 ⇒ flex 垂直居中钉顶、上半截出窗被裁；真浏览器自补契约无此病）。
             // 本层经虚拟路径自供源 ⇒ 投递前统一补 meta；页面自带则原样尊重。
-            // 首帧即居中：设备级 vh 坏 ⇒ 每进程校准一次，坏设备供源时钉高进 head（见 RichViewportContract）
+            // **2026-10-15 根因改判**：vh=0 不是「设备级」而是**布局级**（LP=wrap_content ⇒ Chromium
+            // 强制零排版视口高），已在工厂侧显式 MATCH_PARENT 根治 ⇒ 本兜底正常**不触发**；保留给
+            // 「真有别的布局路径踩到」的情形，判据 = 直探 vh 通道（见 RichViewportContract）。
             val broken = vhBroken ?: calibrateVhChannel(view).also { vhBroken = it }
             var source = ensureViewportMeta(activation.html)
             if (broken) {
+                MineLog.w(TAG, "vh 通道实测为坏（pinBodyHeightAtSource 兜底生效）：请查该路径的 WebView LayoutParams")
                 val density = view.resources.displayMetrics.density.coerceAtLeast(1f)
                 source = pinBodyHeightAtSource(source, (view.height / density).toInt())
             }

@@ -3,6 +3,33 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-15 · 激活层「三条选项消失」根治：根因 = WebView wrap_content 布局模式致视口单位塌 0（A/B 真机定罪）
+
+- **症状（用户报告）**：卡片快照里有 3 条回应选项，点进激活层后**选项整块消失**，只剩头部与「共 3 条回应 / 选一条就好」脚注；「外部浏览器打开」里正常。
+- **取证（真机 RMX3823 / WebView 153.0.8010.36 / Android 16）**：① 脚注「共 3 条回应」是 JS 写的（初值「正在读取神谕…」）⇒ **JS 跑通、3 条已在 DOM**，不是「静态内容被截」；② 视口隔离电池 `B隔离`：`vh=0px / vmin=0px`，而 `innerHeight=764`、`clientHeight=765`、`visualViewport=764.67`、`vw=360`、`fixedPct=764.667` **全部正常**——**两数分叉即本病签名**；③ 受害面 = 全页唯一被视口单位管着的 `.option-list{max-height:min(430px,68vh)}` ⇒ `68vh=0` ⇒ 列表 0 高 + `overflow-y:auto` 把三条裁光；④ 高度对账闭合：快照路 `jsHeight=362` = 头124+选项区20+列表**172**+脚34+padding12，激活路同一结构列表项为 0。
+- **根因（推翻原「设备级」结论）**：视口单位按 **layoutSize** 解析，`innerHeight` 等跟**可见侧**；WebView 处于 **wrap_content 布局模式**时 Chromium 把**排版视口高强制置 0**（防 vh↔内容高死循环）⇒ vh/vmin 全 0 而可见侧照常。**是布局级、不是设备级**——离屏快照路手动 `measure(EXACTLY)` 且 LP 非 wrap_content ⇒ 同机同页从来正常。
+- **A/B 定罪（唯一变量）**：`onMeasure` 探针显示两种 LP 下 `heightMode` **同为 EXACTLY**（hSize 同 2294），**触发面是子 View LP 而非 MeasureSpec**。LP `-2x-2`(WRAP_CONTENT，Compose `AndroidView` 默认) ⇒ `vh=0px`、选项消失；LP `-1x-1`(显式 MATCH_PARENT) ⇒ `vh=764.667px`、`vmin=360px`、`bodyH` 从被钉的 764 变回自然 361.958、**三条选项正常显示**。
+- **修法（一行根治，页面源码零改写）**：[createRichWebView](feature/chat/src/main/java/com/mine/minechat/feature/chat/message/parts/richtext/richcontent/RichContentWebViewFactory.kt) 建实例即显式 `layoutParams = MATCH_PARENT×MATCH_PARENT` ⇒ `AwContents.isLayoutParamsHeightWrapContent()` 不成立 ⇒ 强制零高模式不启用。⚠ 关键认知：Compose 的 `Modifier.fillMaxSize()` 只给**测量约束**、**不给子 View 的 LayoutParams**（`AndroidViewHolder.obtainMeasureSpec` 只读 lpDim），两者是两回事——这就是「明明 fillMaxSize 了却还是 wrap_content」的由来。
+- **配套改判**：`REPAIR_VH_JS` 判据从「只看 body 计算高 `h<24`」改为**直接探 vh 通道**（插隔离 100vh 元素）——旧判据是间接代理且**根本不触发**（真机实证 `vh=0` 时 `bodyH` 仍是 764，被 `pinBodyHeightAtSource` 掩盖，正是选项列表一直塌的原因）；健康页零触碰并回报 `ok:vh=… bodyH=…`（有没有真坏机型从此可观测）。`pinBodyHeightAtSource`/`calibrateVhChannel` 降格为真·异常兜底（未删，按「检测到问题才生效」保留——已核实调用门 = [RichContentHost](feature/chat/src/main/java/com/mine/minechat/feature/chat/message/parts/richtext/richcontent/RichContentHost.kt) `if (broken)`，正常路径不执行，且触发时另打一行归属报警）。
+- **防回归绊线（2026-10-15 加）**：`assertNotWrapContentHeight(view, owner)`——LP.height=WRAP_CONTENT 即 `MineLog.e` 报警并带上归属线索（工厂创建期 + 激活装载前各校一次）。理由是本病**静默**（可见侧 `innerHeight` 等全正常，肉眼与常规探针都看不出），将来 Compose 换默认 LP 语义或新写 WebView 踩回来时，日志第一现场即可定罪，不必重走一轮 A/B 取证。只报警不自动修（自动改 LP 会掩盖真实调用方意图）。真机验证：健康路径 **0 行报警**、兜底路径 **0 行触发**、`vh=764.667px` 正常。
+- **真机验收（4 轮装机对拍）**：① 修复版 `B修复: ok:vh=764.667`、`vh=764.667px`、三条选项显示；② A/B 回滚版 `lp=-2x-2` ⇒ `vh=0px`、选项消失（唯一变量闭合）；③ 最终版（探针已拆）同 ①；④ **旋转联动**：竖→横后 `vh=320px / vw=764.667px`（修前恒 0，现跟随 resize 正确）；**快照路零回归**：`B布局 jsHeight=362 / B截帧 aspect=0.9429098 bytes=349669` 逐值不变，横竖屏选项均在。
+- **文档**：`docs/渲染/富内容快照与激活实现.md` §2 全节改判（新增 A/B 证据表 + 触发面=LP 的警告 + 原「设备级」「wrapper-div 需泛化」两条作废）。
+- **装配**：`RichContentWebViewFactory.kt`（+LP 一行 + import ViewGroup）、`RichViewportContract.kt`（KDoc 改判 + REPAIR_VH_JS 判据换 vh 直探）；临时 `onMeasure` 探针取证后已拆（库内零残留）。
+
+## 2026-10-15（凌晨 · 封档）· 换版本「底边闪」系列收档：九夜未根治，用户令停止（含夜·十起全部未记账改动）
+
+- **症状（用户原话存档，全程只有这一条）**：「切换的时候，整个气泡的底部会被拉伸往下，仿佛内容就是在下面，然后再被顶上去」「界限 = 我切换前那条消息最底部的界限……下一帧跟切换前不一样，会直接跳闪一下再过来」；末轮裁定「不是左有问题，就是右有问题」→ 令封档。**夜·十二前助手长期在追高度掉档/原文帧/旧图滞留等自设可测伪影，均非用户所指**——症状口径迟到多轮才对齐，是本轮最大教训。
+- **系列内真根治并保留（独立有效，末轮取证全绿）**：①换版卡 684 掉档 + 700ms 爬回——夜十二 swapKey（防夜八自毁键的换代值 remember）⇒ 高度首测即终值；②快切旧图滞留 180ms——夜十三 RichContentCoordinator payloadMemory（LRU-8，(language,source) 键）+ 内存路 backwards guard 一字修；③冷启原文首帧 len=3266@15324——夜十四 collectors stateIn 热流 + assistants/modelsSnapshot() 同步初值 + seeder await 链（refreshForNewChat 先 promote 再 applyVirtual）。
+- **未根治主症（末轮 03-57 实测）**：`→` 变矮向 **已贴死**（①源钉底电平过冲=0）；`←` 变高向 **仍闪**——①电平被「还旧的底」那次测量消费（FollowStateObserver KDoc 原警告「前沿占位非保证项」）⇒ 增高无钉落位 → ③源迟点火（过冲 2685/1533/72）→ 迟 Snap；另 vg3 首访皮肤 L2 miss 原文一帧（len=2919→12588→19526/10560）。
+- **机制知识（供重启，禁盲改）**：四版本高度 14952/12216/12144/10560（±2736~4392px，文本长短使然）。**动画路线**（夜十五拆 key）= 变矮向「空气泡尾巴」（盒高滞后内容 + 顶锚 ⇒ 底边拉在文本终点下方 = 用户原话形状）、变高向被 Surface 裁剪不可见 ⇒ 方向不对称；**瞬时路线**（夜十二/十六）= 变矮向列表 max 自动收缩天然贴底，变高向钉底电平必须落在「新 max 生成之后、旧 max 消费之前」窗口——①源 pre-measure 写入按构造错过。真机累计约十轮连败 ⇒ 按 §0.5 三败上网线（已超三倍），**重启必须先搜业界通例**（列表条目高度突变 + 底部锚定同帧性，疑 LazyList 锚定语义已知问题域），解法带引用写进 ops.md §6 再动手。
+- **止损与装配**：用户令「别做了、记录档案、不许提交」——**无 git 提交**，工作区含全系列未提交改动；装机停在 03-57（夜十六：MessageBodyBubble 换代即拆子树 + FollowState ①源放行结构变更 + 点火探针）。系列其余落点：RichContentCoordinator（payloadMemory/warmRestore）、RichContentBlockCard（粘性面/探针）、ChatGreetingSeeder（+modelRepo 第10依赖、await 链，300/300）、ChatGenerationHost（透传）、Assistant/ModelRepository+Impl（stateIn+snapshot 四口）、ChatScreenData/ChatScreen（collector 初值快照）、CompressionTestSupport（Fake +modelsSnapshot）。**TODO(debug) 探针未删**（气泡组合/键换代/气泡高/卡面/快照面/卡高/状态/入队/点火/预热），原样在库待重启时一并处理。
+
+## 2026-10-15 · 开发纪律立法：两道止损线（三补丁重构线 / 三败上网线）
+
+- **立法国**：治C「换版本高度闪」系列复盘——同一问题在自写尺寸节点上叠 3 层补丁（-1 起点 → 在飞互搏 → 摘要键不达）+ 真机连败约 8 轮才被迫上网，最终靠业界通例（`useOldImageOnUrlChange` 持旧图）+ key 换代收口；用户明令写死。
+- **CLAUDE.md §0.5（速览）+ ops.md §6（详版）**：①**三补丁线**——同模块连续第 3 个补丁不根治 = 逻辑选型错，补丁序列作废、换逻辑/重构该模块（数据不通则升维重构上位模块），禁打第 4 个；②**三败上网线**——真机连败 3 轮 = 本人知识边界已到，必须上网搜业界通例/框架已知问题，解法带引用写进权威文档再落地，禁盲改；③**事前审**——动手第一个补丁前预判补丁数（>2 直接按重构设计）、疑似业界已知先搜后写、识别「挪伪影」类层叠修法 = 天生补丁机直接重构、纯推理定罪不得开工。
+- ops.md §6 附**已知通例速查表**（持续追加）：图片换源闪 = 持旧图直到新图就绪；条目内容替换高度跳 = key 换代全新节点首测即终值；`animateContentSize` 替换型收缩必有检测帧空尾。
+
 ## 2026-10-14（夜·九）· 富内容装载期预恢复：冷进程富块首见 200-400ms「代码→HTML」两段式 → 状态直填 + 位图预解码
 
 - **症状（取证账面）**：冷启动 / 杀进程重进后富块（html/mermaid）**首次组合**时协调器态 = Idle ⇒ 卡片兜底源码卡，要等「卡内 request → 150ms settle 去抖 → 串行队列 → 引擎 → 磁盘仓命中 → Ready」才换快照卡——实测 200-400ms 的「代码 → HTML/图」闪换（夜·六修的是开关默认值竞态的**暖路径**，本条修冷进程首见）；Ready 后位图再一跳：RasterSnapshot 首帧 peek 未命中 → 后台解码 ~31ms → 占位再换图。渲染缓存其实全程命中，纯 Idle→Ready 两段式。

@@ -3,6 +3,7 @@ package com.mine.minechat.feature.chat.message.parts.richtext.richcontent
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
+import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.DownloadListener
 import android.webkit.WebChromeClient
@@ -27,6 +28,23 @@ internal fun createRichWebView(
     client: WebViewClientCompat,
 ): WebView {
     val view = WebView(appContext)
+    // **2026-10-15 修「激活层 vh=0 致选项列表塌 0」**（真机实证 + 外部评审对齐）：Chromium Android
+    // WebView 在 **wrap_content 布局模式**下会把**排版视口高强制置 0**（AwLayoutSizer 的
+    // forceZeroLayoutHeight；防「vh 依赖视口、视口依赖内容高」死循环）⇒ `100vh`/`vmin` 全解析成 0，
+    // 而 `innerHeight`/`clientHeight`/`visualViewport`（可见侧）照常正常——两数分叉即本病的签名。
+    // 受害面：任何**子元素**上的视口单位（激活层样例 `.option-list{max-height:min(430px,68vh)}`
+    // ⇒ 列表 0 高、overflow 裁光三条选项；body 的 100vh 早被 pinBodyHeightAtSource 钉住故看不出）。
+    // 修 = **显式给 MATCH_PARENT**：AwContents 的 `isLayoutParamsHeightWrapContent()` 不再成立 ⇒
+    // 强制零高布局模式不启用 ⇒ 视口单位恢复真实值。离屏快照路（手动 measure EXACTLY）本就不经此
+    // 分支，零回归。
+    // ⚠ 必须显式写 LP：Compose 的 `Modifier.fillMaxSize()` 只给**测量约束**，不给子 View 的
+    // `LayoutParams`（`AndroidViewHolder.obtainMeasureSpec` 只读 lpDim 决定 spec）——两者是两回事。
+    view.layoutParams = ViewGroup.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.MATCH_PARENT,
+    )
+    // 绊线（2026-10-15）：上面这行若被谁删掉/被 Compose 换掉语义，此处当场报警而不是静默塌 vh。
+    assertNotWrapContentHeight(view, owner = "createRichWebView")
     view.settings.apply {
         javaScriptEnabled = true // A 壳基线（JS 开；D10 基线：能力面四关 + 无缓存）
         allowFileAccess = false
