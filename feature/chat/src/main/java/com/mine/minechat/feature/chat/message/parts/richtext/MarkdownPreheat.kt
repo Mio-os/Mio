@@ -11,6 +11,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 正文解析产物的**会话装载预热**（滚动卡顿治理第 2 层，2026-10-14 真机取证立项）。
@@ -66,6 +67,31 @@ internal class MarkdownPreheat(
                                 else -> Unit
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * 播种器冷启首帧专用**可等待**预热（治C 收尾 2026-10-15 夜八）：即发即忘形态与 uiState 投影赛跑
+     * ⇒ 首组合的 MarkdownText 晚一拍命中解析缓存 = 1 帧纯文本布局高（冷启 15324→11988 真机头部
+     * 定罪）。[ChatGreetingSeeder.refreshForNewChat] 在投影前挂起等本口（Default 池数 ms~数十 ms，
+     * 不压主线程）；幂等，与 [preheat] 双发无害。
+     */
+    suspend fun preheatNow(messages: List<ChatMessage>) {
+        if (messages.isEmpty()) return
+        val prefs = settingsRepo.preferenceSettings.first()
+        if (!prefs.markdown) return
+        val latex = prefs.latex
+        withContext(Dispatchers.Default) {
+            messages.forEach { message ->
+                message.parts.forEach { part ->
+                    when (part) {
+                        is ChatMessagePart.Text ->
+                            if (part.content.isNotBlank()) parseToArtifactCached(part.content, latex)
+                        is ChatMessagePart.Summary -> parseToArtifactCached(part.content, latex)
+                        else -> Unit
                     }
                 }
             }

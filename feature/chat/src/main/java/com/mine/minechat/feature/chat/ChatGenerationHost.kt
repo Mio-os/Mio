@@ -96,7 +96,10 @@ internal class ChatGenerationHost(
         scope = scope,
     )
 
-    private val greetings = ChatGreetingSeeder(_uiState, selection, messageRepo, assistantRepo, settingsRepo, ChatVariableInitializer(variableRepo, worldBookRepo, settingsRepo)) // MVU ②initvar：开场白落库后铺初始变量
+    /** 正文解析装载期预热（解析层，滚动卡顿治理第 2 层）：装配点，语义与取舍见 [MarkdownPreheat]。 */
+    private val markdownPreheat = MarkdownPreheat(settingsRepo)
+
+    private val greetings = ChatGreetingSeeder(_uiState, selection, messageRepo, assistantRepo, modelRepo, settingsRepo, ChatVariableInitializer(variableRepo, worldBookRepo, settingsRepo), markdownPreheat, richPreheat, skinSnapshots) // MVU ②initvar：开场白落库后铺初始变量；两条预热线 = 第四装载点（2026-10-14）；皮快照提升 = 治A；modelRepo = 夜十四宏指纹等待链
 
     /**
      * 滚动位置寄存（Phase 3）：内存全量 + 磁盘只记「最后所在会话」（写盘去抖）；落盘口 [viewState] 在宿主
@@ -107,9 +110,6 @@ internal class ChatGenerationHost(
         writeLastScroll = viewState::writeLastScroll,
         scope = scope,
     )
-
-    /** 正文解析装载期预热（解析层，滚动卡顿治理第 2 层）：装配点，语义与取舍见 [MarkdownPreheat]。 */
-    private val markdownPreheat = MarkdownPreheat(settingsRepo)
 
     private val sessions = ChatSessionManager(
         _uiState, selection, sessionRepo, messageRepo, greetings, savedScrolls, skinSnapshots, markdownPreheat, richPreheat,

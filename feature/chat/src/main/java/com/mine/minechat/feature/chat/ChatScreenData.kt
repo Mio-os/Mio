@@ -62,7 +62,12 @@ internal fun rememberChatDisplayBundles(
         // 「Mine」的兜底首字母（见 core:datastore ProfileMirror）
         initialValue = remember { settingsRepository.userProfileSnapshot() },
     )
-    val assistants by assistantRepo.assistants.collectAsStateWithLifecycle(initialValue = emptyList())
+    val assistants by assistantRepo.assistants.collectAsStateWithLifecycle(
+        // 首帧同步快照（2026-10-15 夜十四）：冷启首组合宏指纹的助手名分量不闪空表（否则与皮快照
+        // 条目指纹错配 ⇒ L2 未命中 ⇒ 开场白原文先上屏一帧，真机 4 次冷启 1 次漏定罪）——对齐上方
+        // preferenceSettings/userProfile 同病先例
+        initialValue = remember { assistantRepo.assistantsSnapshot() },
+    )
     val currentAssistantId by selection.currentAssistantId.collectAsStateWithLifecycle()
     val currentAssistant = assistants.firstOrNull { it.id == currentAssistantId }
     val currentModel = models.firstOrNull { it.id == currentModelId }

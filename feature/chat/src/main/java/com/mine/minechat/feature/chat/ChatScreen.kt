@@ -66,16 +66,18 @@ fun ChatScreen(
     onThinkingMoreClick: (String) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val models by modelRepo.models.collectAsStateWithLifecycle(initialValue = emptyList())
+    // 首帧同步快照（夜十四）：冷启宏指纹的模型名分量不闪空（见 ChatScreenData 同病注记）
+    val models by modelRepo.models.collectAsStateWithLifecycle(initialValue = remember { modelRepo.modelsSnapshot() })
     val providers by providerRepo.providers.collectAsStateWithLifecycle(initialValue = emptyList())
     val currentModelId by selection.currentModelId.collectAsStateWithLifecycle()
     // 显示端正则脚本（方案 B 临时换肤）：任一绑定脚本编辑/增删/启停 → Room Flow 重发射 → 列表即时重组
     val displayScripts by chatDisplayScripts.scripts.collectAsStateWithLifecycle(initialValue = emptyList())
-    // 换肤上下文柄（快照层）：脚本表 + 全值指纹（一次算整树复用）+ 快照仓 + 会话键（新聊天虚拟期
-    // null = 只现算不落盘）；指纹是持久值 ⇒ Home 往返/重启命中缓存与磁盘快照（显示换肤快照方案 §3.5）
+    // 换肤上下文柄（快照层）：脚本表 + 全值指纹（一次算整树复用）+ 快照仓 + 会话键；指纹是持久值
+    // ⇒ Home 往返/重启命中缓存与磁盘快照（显示换肤快照方案 §3.5）。新聊天虚拟期（sessionId=null）
+    // 用合成键 newchat 落盘（2026-10-14 治A）：开场白皮肤冷启动不再重算闪原文，条目失效指纹照常护栏。
     val skinStore: DisplaySkinSnapshotStore = koinInject()
     val displaySkin = remember(displayScripts, uiState.sessionId, skinStore) {
-        displaySkinHandle(displayScripts, uiState.sessionId, skinStore)
+        displaySkinHandle(displayScripts, uiState.sessionId ?: DisplaySkinSnapshotStore.NEW_CHAT_SESSION_KEY, skinStore)
     }
     val effectSettings by settingsRepository.effectSettings.collectAsStateWithLifecycle(
         // 首帧同步快照（2026-10-14）：重进首帧若以默认值起步，毛玻璃/涌动/侧边栏模式会闪一帧

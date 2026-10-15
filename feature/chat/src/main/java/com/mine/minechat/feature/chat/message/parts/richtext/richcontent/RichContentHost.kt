@@ -80,7 +80,7 @@ internal class RichContentHost(
         override suspend fun render(spec: RichRenderSpec) =
             if (spec.language == "mermaid") cachedEngine.render(spec) else nativeEngine.render(spec)
     }
-    val coordinator = RichContentCoordinator(scope, dispatchEngine)
+    val coordinator = RichContentCoordinator(scope, dispatchEngine, store = store)
 
     /** 激活会话控制器（2026-10-11 拆出守 300 硬门，见 [RichActivationSession]）。 */
     private val activationSession = RichActivationSession(

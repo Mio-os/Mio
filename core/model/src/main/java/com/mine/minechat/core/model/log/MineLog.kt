@@ -26,12 +26,28 @@ object MineLog {
         fun log(level: Level, tag: String, message: String, error: Throwable?)
     }
 
+    /**
+     * 静默标签集（[silence] 的落点）。并发集合：app 壳拼装期一次写入、之后全进程只读——
+     * 读 = 一次哈希查，契约路径（预期内失败）本就低频，可忽略。
+     */
+    private val silenced: MutableSet<String> =
+        java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
+
     @Volatile
     private var sink: Sink = Sink { _, _, _, _ -> }
 
     /** 装配汇点（app 壳启动时一次；重复装配以后者为准）。 */
     fun install(sink: Sink) {
         this.sink = sink
+    }
+
+    /**
+     * 整体静默一个标签（**取证探针总闸**，2026-10-14）：收口在汇点——调用点零改动、一处翻转
+     * 全家安静；按标签不按级别（同 W 级的契约日志不受牵连）。用例 = 「结案观察窗」：探针埋点
+     * 先闭嘴跑几天、无异样再连调用点一起拆。app 壳拼装期调用。
+     */
+    fun silence(tag: String) {
+        silenced.add(tag)
     }
 
     /** 恢复缺省空实现（单测隔离用）。 */
@@ -41,11 +57,13 @@ object MineLog {
 
     /** 预期内失败（吞掉异常返 null/false 的那类）。 */
     fun w(tag: String, message: String, error: Throwable? = null) {
+        if (tag in silenced) return
         sink.log(Level.W, tag, message, error)
     }
 
     /** 收容了异常但仍继续的路径。 */
     fun e(tag: String, message: String, error: Throwable? = null) {
+        if (tag in silenced) return
         sink.log(Level.E, tag, message, error)
     }
 }

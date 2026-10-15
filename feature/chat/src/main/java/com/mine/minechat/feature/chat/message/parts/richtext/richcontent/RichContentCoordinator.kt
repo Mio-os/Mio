@@ -37,6 +37,8 @@ internal class RichContentCoordinator(
     private val scope: CoroutineScope,
     private val engine: RichRenderEngine,
     private val config: RichCoordinatorConfig = RichCoordinatorConfig(),
+    /** 暖仓快道的反查仓（null = 禁用——单测不注入即纯引擎语义）。装配见 [RichContentHost]。 */
+    private val store: RichContentSnapshotStore? = null,
 ) {
     /** blockKey → 状态流（UI 观察口；getOrPut 创建，Idle 起步）。 */
     private val states = mutableMapOf<String, MutableStateFlow<RichBlockState>>()
@@ -46,6 +48,17 @@ internal class RichContentCoordinator(
 
     /** blockKey → settle 去抖 job（流式门）。 */
     private val debounce = mutableMapOf<String, Job>()
+
+    /**
+     * 载荷**内存仓**（夜十三，快切换版帧序定罪）：键 = (language, source)，LRU 上限 8。换版本重访
+     * 曾渲染内容 ⇒ warmRestore 内存先行**同帧恢复**（磁盘 50ms → 0ms）——卡片「新文 × 旧图」混排
+     * 3-4 帧压到 ≤1 帧。宽/主题取上次渲染原样（与磁盘 latestKeyFor 同陈旧度语义，不符由后续
+     * request 换代重渲纠正）。预算：8 × ~0.5MB 引用（位图本体在 RichBitmapCache，不重复计账）。
+     */
+    private val payloadMemory =
+        object : LinkedHashMap<Pair<String, String>, RichSnapshotPayload>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: Map.Entry<Pair<String, String>, RichSnapshotPayload>) = size > 8
+        }
 
     /** 串行任务队列（单 worker ⇒ 引擎一次一任务，单实例物理约束 D4）。 */
     private val queue = Channel<RichRenderSpec>(Channel.UNLIMITED)
@@ -93,6 +106,35 @@ internal class RichContentCoordinator(
             if (revisions[key] != spec.revision) return@launch
             queue.trySend(spec)
         }
+        if (store != null) scope.launch { warmRestore(spec) } // 暖仓快道：命中即直填并顶掉 settle
+    }
+
+    /**
+     * **暖仓快道**（2026-10-14 夜二轮，真机三轮定罪后立项）：request 同程对**卡片自算源码**
+     * （= 换肤/宏展开后的真文本）反查磁盘仓——命中 ⇒ 位图解码就位后 [restore] 直填（跳过
+     * settle/队列/引擎；restore 自身会顶掉 settle job）。动机：装载期预恢复读的是**原始**消息
+     * part，而显示正则脚本会改写内容（实测开场白 3266 字原文被扩成 19873 注入整张 html 卡）
+     * ⇒ spec 源码只存在于卡片侧、预恢复反查必然落空（探针「预提取零pre」三轮钉死）；快道把
+     * 反查挪到 request 之后——源码即真相，换肤块/新聊天开场白天然全覆盖。未命中（流式首渲/
+     * 新内容/旧版本条目）⇒ 零扰动，settle 照常走原路径。IO 反查与位图解码全在挂起点，协调器
+     * 单线程语境不阻塞；恢复前代次复验 = 不作僵尸恢复（请求被顶/取消后迟到产物即弃）。
+     */
+    private suspend fun warmRestore(spec: RichRenderSpec) {
+        // 夜十三：内存先行——同帧恢复（Main.immediate 语境下 request → restore 不跨帧）。
+        // ⚠ 夜十三首版把代次护栏写反（== 应为 !=）：request 刚登记代次必命中 ⇒ 永远早退，内存/磁盘
+        // 快道全部短路，回退 150ms settle+引擎慢路 = 真机旧图滞留 180ms「一次闪」定罪。
+        payloadMemory[spec.language to spec.source]?.let { payload ->
+            if (revisions[spec.id.key] != spec.revision) return // 已被顶/取消：不作僵尸恢复
+            restore(spec, payload)
+            return
+        }
+        val s = store ?: return
+        val key = s.latestKeyFor(spec.language, spec.source) ?: return
+        val payload = s.get(key) ?: return
+        (payload.raster as? ByteArray)?.let { RichBitmapCache.await(it) } // Ready 落地前解码 ⇒ 卡片 peek 必命中
+        if (revisions[spec.id.key] != spec.revision) return // 已被顶/取消：不作僵尸恢复
+        payloadMemory[spec.language to spec.source] = payload
+        restore(spec, payload)
     }
 
     /** 取消（删消息/重生成/切会话）：撤代次 + 弃排队 + 作废在飞（结果到不了状态流）。 */
@@ -134,6 +176,7 @@ internal class RichContentCoordinator(
         }
         if (revisions[key] != spec.revision) return // 在飞作废护栏（写入前双校验）
         val payload = outcome.getOrNull()
+        if (payload != null) payloadMemory[spec.language to spec.source] = payload // 夜十三：渲染产物入内存仓
         flow.value = when {
             outcome.isFailure -> RichBlockState.Failed(outcome.exceptionOrNull()?.message ?: "engine-failure")
             payload == null -> RichBlockState.Failed("timeout")

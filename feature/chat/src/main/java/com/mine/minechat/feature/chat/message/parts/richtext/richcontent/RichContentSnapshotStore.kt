@@ -104,10 +104,11 @@ internal class RichContentSnapshotStore(
      */
     internal suspend fun latestKeyFor(language: String, source: String): Key? = withContext(Dispatchers.IO) {
         val hash = sha256Hex(source)
-        val entry = synchronized(lock) {
-            loadedIndex().values.filter { it.language == language && it.sourceHash == hash }
-                .maxByOrNull { it.timestampMs }
-        } ?: return@withContext null
+        val (indexSize, candidates) = synchronized(lock) { loadedIndex().let { it.size to it.values.filter { e -> e.language == language && e.sourceHash == hash } } }
+        val entry = candidates.maxByOrNull { it.timestampMs } ?: run {
+            MineLog.w(TAG, "反查零候选: lang=$language hash=$hash 索引=$indexSize") // TODO(debug) 复现诊断（结案后移除）
+            return@withContext null
+        }
         val key = Key(entry.language, entry.sourceHash, entry.themeStamp, entry.widthPx)
         if (keyHashOf(key) == entry.keyHash) key else null
     }

@@ -11,6 +11,9 @@ interface ModelRepository {
     /** 全部模型（providerName 由实现 join 填充，仅展示用），落库后自动刷新 */
     val models: Flow<List<ModelInfo>>
 
+    /** 同步快照（2026-10-15 夜十四）：[models] 热流当前值——chat 层收集器首帧 initial 用（宏指纹模型名分量不闪空）。 */
+    fun modelsSnapshot(): List<ModelInfo>
+
     suspend fun getById(id: String): ModelInfo?
 
     /** 某提供商下的模型（按 providerId 过滤） */

@@ -205,6 +205,27 @@ object AppIcons {
 
 **取证面**：FrameGeometryProbe 全家（**GEO_ON 总闸**，2026-10-14 收官置 false = 采集/采样/落盘全静默、运行时 ≈0；改 true 重编译即唤醒）。键盘窗 64 帧全列：越线 / 哨底（正文物理底边根坐标）/ 栏域（输入气泡 top/h/底 ≈ 键盘顶缘）/ 锚线 / 活 PD / pin/imeD/imeS 时刻——「正文 vs 键盘 vs 锚线」三方逐帧对拍即在此。⚠ 布尔武装键的坑（已修）：窗口结束置假与下一动武装落同一帧间隙时重组观测不到、LaunchedEffect 不重启 = 紧跟的关窗整段漏采——武装键必须用**单调递增 id**。
 
+#### 3.10.1 与 rikkahub 的关系定位（2026-10-15 对拍核实：同源不同性质，勿按行数比价）
+
+> 立此条的原因：本轮审计「滚动机器 1191 行 vs rikkahub ~47 行」时出现误判风险——把 IME 这条 **204 行**与 rikkahub `ui/hooks/ImeAutoScroller.kt` **37 行**当成同一系统的胖瘦两版，进而推出「可删」。**结论是不可以**，理由如下（源码逐行对拍，非推理）。
+
+**（一）同源的部分（真实且早已知情）**：信号源（`WindowInsets.ime.getBottom(density)`）、算式（`delta = 现高 − 前高`）、动作（`scrollBy(delta)`）三者**逐字相同**；`MessageListScrollEffects.kt` 效应② 注释「对齐 rikkahub ui/hooks/ImeAutoScroller 同源设计」即此。
+
+**（二）不同性质的部分（关键）**：rikkahub 是**纯开环一阶前馈**（inset 变 → 无脑 scrollBy → 结束，零判断零护栏零收口）；本项目在同一前馈项**外面套了闭环控制**四层，缺一层即复现 §3.10 四铁律里记的事故：
+
+| 层 | 落点 | 对应铁律 | rikkahub |
+|---|---|---|---|
+| `following` 闸（读历史时丢弃，防硬拽） | `ScrollDirector.execute ImeDelta` | — | ❌ 无 |
+| **下扎锚线钳位** `clampToAnchor` | `ScrollDirector.clampToAnchor` | 铁律 2（356px 多扎的根治） | ❌ 无 |
+| 分帧排水（guard 3 帧 + `withFrameNanos`） | 同上 while 循环 | 铁律 2 余量排水 | ❌ 无 |
+| 静止 Trim 收残差（每窗至多一发） | 效应② 下方静止判定 | 铁律 4 | ❌ 无 |
+
+**（三）锚点关系（易错点）**：锚线**公式**两侧一致（`viewportEndOffset − 底部 contentPadding`，即 rikkahub `isAtBottom` 与本案 `overhang`/`clampToAnchor` 同式）；但 **rikkahub 的 IME 补偿器自身不用 `isAtBottom`、没有锚点概念**——`isAtBottom` 属它另一个机制（流式追底那 ~10 行）。⇒ 准确表述：**公式同源，但 rikkahub 的 IME 项是零目标的相对位移，本项目是有明确锚线目标、且只在下扎方向钳的闭环**。两套机制相互独立，不可类比行数。
+
+**（四）rikkahub 那 37 行的真实档位（勿当"够用"参照）**：`if (keyboardHeight > 0)` 把**键盘收起方向整段挡在门外**（收不补偿）；`imeHeigh` 仅在 `>0` 分支更新 ⇒ **收起时不归零 ⇒ 再次弹出同高度 `delta = 0` 等于不滚**（反复开合未真正处理，只有首次 `0→H` 生效）；`if (imeHeigh < keyboardHeight) … else …` **两支字节完全相同 = 死分支**（未写完）。⇒ 它"够用"的前提是**它几乎不管事**（且靠官方 IME inset 动画 + 输入框自身 `imePadding` 顶起兜住大部分观感）。**拿它做减法参照会误删真护栏。**
+
+**（五）与「跟随机器」（§3.9 / 待办 #37）的界线**：那 ~950 行（`FollowState` 三源点火 + `ScrollDirector` 收敛 settle + `ListAnchor`）打的是**「底锚 vs LazyList 顶锚语义」**——库不打算让你打的仗，rikkahub 10 行 + 库默认语义即达成且不闪 ⇒ **那块是真减法对象**。本条 IME 打的是**真实的布局滞后**（inset 即时、contentPadding 消费迟 1~3 帧）——**无库可依、无默认语义可退**，故**不属减法对象**。⚠ 唯一待评估项：`ImeGrowth`（关窗动期增长相对补偿）在功能上与跟随机器重叠——若跟随机器按减法收缩，需重新评估 ImeGrowth 归属（跟随删空后关窗期可能只剩它）；评估前**不得先删**。
+
 ---
 
 ## 4. MR 参考边界（页面脱钩，仅数据处理逻辑 + 配色可参考）

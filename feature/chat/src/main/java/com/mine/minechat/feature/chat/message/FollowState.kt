@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.log.MineLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -109,8 +110,10 @@ internal class FollowState {
  *   （发送瞬间另有 JumpToBottom 无条件兜底）；**不无条件复位**——否则读历史的用户在收尾瞬间会被
  *   补钉点火硬拽回底（2026-09-22 与补钉同批校准）。
  * - 点火：三个**外因**源，一律只置电平（onPin → Pin → 合流异步 requestScrollToItem），不驱动同步动作——
- *   ① **parts 真变（chunk 到达）**：前沿占位。渲染侧异步回灌未落地时，这枚电平会被「当时还旧的底」
- *      那次测量消费掉，所以它**不是**保证项；
+ *   ① **parts 真变（结构变更：chunk / 版本切换 / 编辑收口——夜十六起非生成期同样放行）**：前沿占位。
+ *      渲染侧异步回灌未落地时，这枚电平会被「当时还旧的底」那次测量消费掉，所以它**不是**保证项；
+ *      换版/编辑时气泡换代即拆子树（高度首测即终值）⇒ 电平由新高度自己那次测量消费 = 钉底同帧、
+ *      底边不动（界限稳定）；
  *   ② **渲染提交脉冲**（[RenderCommitTick]，artifact 落地那一刻；思考无 artifact，由 [ReasoningStep]
  *      在内容变化同拍补打，2026-10-10）：与「高度即将变化」因果对齐，
  *      电平必然 pending 在增长自己那次测量里 = 六版「预布局合流」语义原样复现（2026-09-22 补，根治项）；
@@ -252,15 +255,17 @@ private suspend fun CoroutineScope.followObserverLoop(
                 val idle = followState.following && !gestureActive &&
                     !(listState.isScrollInProgress && !followState.imeScrolling) && !touchFlag.touching
                 var fire = false
-                // ① parts 真变（chunk 到达）：前沿占位（渲染回灌未落地时会被「还旧的底」消费掉，非保证项）
+                var src = ' '
+                // ① parts 真变 = 结构变更（chunk / 换版 / 编辑收口；夜十六：非生成期同放行——换版/编辑
+                // 时气泡高度首测即终值，电平由新高度自己那次测量消费 ⇒ 钉底同帧、底边不动）
                 if (parts != prevParts) {
                     prevParts = parts
-                    if (generatingState.value && idle && !imeHoldFire) fire = true
+                    if (idle && !imeHoldFire) { fire = true; src = '①' }
                 }
                 // ② 渲染提交脉冲（artifact 落地）：与高度变化同拍 → 电平必 pending 在增长那次测量里
                 if (revision != prevRevision) {
                     prevRevision = revision
-                    if (idle && !imeHoldFire) fire = true
+                    if (idle && !imeHoldFire) { fire = true; src = '②' }
                 }
                 // ③ 正向电平补钉：兜住无 parts / 无提交的高度变化（统计行 / 思考收起 / 图片 / 锚线抬高——
                 // 键盘另有 ImeDelta 专线，且动期**停火**：imeMoving 窗内本源静默、前馈独占，静止后由运动窗
@@ -272,9 +277,13 @@ private suspend fun CoroutineScope.followObserverLoop(
                     (firedGap.isNaN() || abs(overhang - firedGap) > pinGapProgressPx)
                 ) {
                     firedGap = overhang
-                    fire = true
+                    fire = true; src = '③'
                 }
-                if (fire) onPin()
+                if (fire) {
+                    // TODO(debug) 夜十六取证（结案后删）：点火源 + 当时底边过冲量——验证换版钉底同帧消费
+                    MineLog.w("RichRepro", "点火$src: 过冲=${overhang.toInt()} 跟随=${followState.following}")
+                    onPin()
+                }
             }
     }
 }

@@ -55,6 +55,9 @@ class MineChatApp : Application() {
             }
             sinkToFile(level, tag, message, error)
         }
+        // 取证探针总闸（2026-10-14，MineLog.silence 三行 = 翻闸口，logcat 与 mine.log 同步静默）：
+        // 昨夜关闸观察后用户报「大卡冷启动不命中、小卡命中」⇒ 本轮取证重开；结案后再关。
+        // AppNav 哨兵留在闸外（只报「缩放对判定失效」真回归的绊线）。
         // Koin 先起：下面的 Coil 装配要按类型取共享 OkHttp 客户端（取不到就该在启动时炸，而不是首次加载图片时才炸）
         startKoin {
             androidContext(this@MineChatApp)

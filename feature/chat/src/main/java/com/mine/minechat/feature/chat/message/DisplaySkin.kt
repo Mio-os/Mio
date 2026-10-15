@@ -51,7 +51,8 @@ private const val SETTLE_MS = 50L
  * 新会话，若世代键含它会让旧槽皮肤闪回素文本；宏变更由 LaunchedEffect 键兜底重算刷正。
  *
  * **settle 记账（2026-10-10 快照层）**：现算收尾把可缓存条目交 [skin] 柄（→ [DisplaySkinSnapshotStore]
- * 去抖落盘）；无会话（新聊天虚拟期 [sessionKey]=null）或预览（skin=null）只现算不落盘。
+ * 去抖落盘）；新聊天虚拟期经合成键 newchat 落盘（2026-10-14 治A，冷启动可提升免闪原文）、预览
+ * （skin=null）只现算不落盘。
  *
  * 空脚本表 → 原列表实例直返（未绑预设/无显示脚本 = 零成本，同旧形态早退）。
  */

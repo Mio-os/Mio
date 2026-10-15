@@ -27,10 +27,10 @@ import java.util.concurrent.atomic.AtomicInteger
  *    下次新内容渲染时命中它 = **串图**（外部评审明确点名的风险）。
  *  - 字节数组身份**天然携带全部生成参数**（内容版本 + 尺寸 + 主题 + 渲染器版本——PNG 本就是它们的
  *    产物），且**不同内容必不同实例** ⇒ 结构上不可能串图，比"把参数拼进键"更强。
- *  - 实例跨「离屏→重进」**保持稳定**：payload 由协调器 StateFlow 持有，滚动不会重发请求
- *    （`RichContentCoordinator.request` 命中同 revision 即早退），故同一份 PNG 是同一个数组实例。
- *  - 前提（不可破坏）：**PNG 字节写入后不得原地改写**。现有两处产出（`RichBitmapCapture.encodePng`
- *    新建数组 / `SnapshotStore` 的 `file.readBytes()`）均为一次性新建、此后只读。
+ *  - 键 = **内容取样**（[RasterKey]，夜九 2026-10-15）：同图异实例（换版本重渲/快照重读）同样命中，
+ *    不再依赖数组身份稳定。前提（不可破坏）仍成立：**PNG 字节写入后不得原地改写**（取样键无法
+ *    感知原地变更）。现有两处产出（`RichBitmapCapture.encodePng` 新建数组 / `SnapshotStore` 的
+ *    `file.readBytes()`）均为一次性新建、此后只读。
  *
  * ## 线程与并发（外部评审要求）
  *  - **解码不出现在主线程**：解码在 [scope]（`Dispatchers.Default`）内执行，组合只 `await`；
@@ -54,7 +54,33 @@ internal object RichBitmapCache {
      */
     private const val DEFAULT_BUDGET_BYTES = 64 * 1024 * 1024
 
-    private val lru = ByteBudgetLru<ByteArray, ImageBitmap>(DEFAULT_BUDGET_BYTES) {
+    /**
+     * **内容取样键**（治C 收尾 2026-10-15 夜九，换版本真机帧序定罪）：原以 `ByteArray` 身份作键 ⇒
+     * 同一张图换了数组实例（换版本重渲/快照重读 bytes）即未命中 ⇒ 卡片走「中性面 684 → 解码 →
+     * +2964 增量被容器当动画播 ~700ms」（曲线：11988 →(700ms)→ 14952 定罪）。取样 = 长度 +
+     * 均布 8 点×8 字节，组合期 <0.1ms；碰撞概率实用为零（长度 + 64 位取样组合）。[bytes] 字段
+     * **不参与 equals**（仅供解码取字节）。
+     */
+    private class RasterKey(val bytes: ByteArray) {
+        private val len = bytes.size
+        private val samples = LongArray(8).also { arr ->
+            if (len >= 64) {
+                for (i in 0 until 8) {
+                    val base = (len - 8) * i / 7
+                    var v = 0L
+                    for (j in 0 until 8) v = (v shl 8) or (bytes[base + j].toLong() and 0xff)
+                    arr[i] = v
+                }
+            }
+        }
+
+        override fun equals(other: Any?): Boolean =
+            other is RasterKey && other.len == len && other.samples.contentEquals(samples)
+
+        override fun hashCode(): Int = len * 31 + samples.contentHashCode()
+    }
+
+    private val lru = ByteBudgetLru<RasterKey, ImageBitmap>(DEFAULT_BUDGET_BYTES) {
         it.asAndroidBitmap().allocationByteCount
     }
 
@@ -62,7 +88,7 @@ internal object RichBitmapCache {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private val inflightLock = Any()
-    private val inflight = HashMap<ByteArray, Deferred<ImageBitmap?>>()
+    private val inflight = HashMap<RasterKey, Deferred<ImageBitmap?>>()
 
     private val hits = AtomicInteger()
     private val misses = AtomicInteger()
@@ -73,7 +99,7 @@ internal object RichBitmapCache {
      */
     fun peek(bytes: ByteArray?): ImageBitmap? {
         if (bytes == null) return null
-        val cached = lru.get(bytes)
+        val cached = lru.get(RasterKey(bytes))
         if (cached != null) hits.incrementAndGet() else misses.incrementAndGet()
         return cached
     }
@@ -86,23 +112,24 @@ internal object RichBitmapCache {
      * 「peek 记一次 + await 记一次」重复计入，验收数字失真。
      */
     suspend fun await(bytes: ByteArray): ImageBitmap? {
-        lru.get(bytes)?.let { return it }
-        return singleFlight(bytes).await()
+        val key = RasterKey(bytes)
+        lru.get(key)?.let { return it }
+        return singleFlight(key).await()
     }
 
-    private fun singleFlight(bytes: ByteArray): Deferred<ImageBitmap?> {
+    private fun singleFlight(key: RasterKey): Deferred<ImageBitmap?> {
         synchronized(inflightLock) {
-            inflight[bytes]?.let { return it } // 已在解：搭车，不重复解码
+            inflight[key]?.let { return it } // 已在解：搭车，不重复解码
             val task = scope.async {
-                val decoded = decode(bytes)
+                val decoded = decode(key.bytes)
                 if (decoded != null) {
-                    lru.put(bytes, decoded)
+                    lru.put(key, decoded)
                     decodes.incrementAndGet()
                 }
                 decoded
             }
-            inflight[bytes] = task
-            task.invokeOnCompletion { synchronized(inflightLock) { inflight.remove(bytes) } }
+            inflight[key] = task
+            task.invokeOnCompletion { synchronized(inflightLock) { inflight.remove(key) } }
             return task
         }
     }

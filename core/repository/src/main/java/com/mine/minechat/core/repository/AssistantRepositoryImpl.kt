@@ -7,8 +7,13 @@ import com.mine.minechat.core.database.db.MineChatDatabase
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.AttachmentRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import java.util.UUID
 
 /**
@@ -29,8 +34,17 @@ class AssistantRepositoryImpl(
     private val attachments: AttachmentRepository,
 ) : AssistantRepository {
 
-    override val assistants: Flow<List<Assistant>> =
-        assistantDao.observeAll().map { list -> list.map { it.toDomain() } }
+    // 夜十四（冷启开场白原文一帧闪，真机 4 次冷启 1 次漏定罪）：原冷流 → chat 层收集器首帧必空表 ⇒
+    // 显示宏指纹缺助手名分量，与皮快照提升条目的真值指纹错配 ⇒ L2 未命中 ⇒ 原文先上屏一帧。
+    // 改 stateIn 热流（Eagerly：仓构造即开查，发射大大提前）+ 同步快照口（首帧 initial 直读真值，
+    // 对齐 ProfileMirror/PreferenceMirror 先例）。热流还让多收集点共享一次 Room 查询。
+    private val shareScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val shared = assistantDao.observeAll().map { list -> list.map { it.toDomain() } }
+        .stateIn(shareScope, SharingStarted.Eagerly, emptyList())
+
+    override val assistants: Flow<List<Assistant>> = shared
+
+    override fun assistantsSnapshot(): List<Assistant> = shared.value
 
     override suspend fun getById(id: String): Assistant? {
         val entity = assistantDao.getById(id) ?: return null

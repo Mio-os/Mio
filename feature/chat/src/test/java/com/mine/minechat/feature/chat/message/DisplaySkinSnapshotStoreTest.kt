@@ -117,6 +117,23 @@ class DisplaySkinSnapshotStoreTest {
     // ── 失效与防御分支 ──
 
     @Test
+    fun `same message id different raw digests coexist (virtual greeting stable id, 治C)`() {
+        val s = store()
+        // 虚拟开场白稳定 id：四版本共用 messageId，皮肤条目按原文指纹共存（flush 合并身份收紧）
+        s.record("newchat", "vg", listOf(entry(product = "皮0", raw = "原文0")))
+        s.record("newchat", "vg", listOf(entry(product = "皮2", raw = "原文2")))
+        runBlocking { s.flush("newchat") }
+        DisplayRegexPartCache.clearForTest()
+        val cold = store()
+        runBlocking {
+            cold.promote("newchat", listOf(msg("vg", ChatMessagePart.Text("原文0")))) // 切回版本0
+            cold.promote("newchat", listOf(msg("vg", ChatMessagePart.Text("原文2")))) // 切到版本2
+        }
+        assertEquals("皮0", queryHit("原文0")) // 两条互不顶替：各自按原文对位命中
+        assertEquals("皮2", queryHit("原文2"))
+    }
+
+    @Test
     fun `edited message raw digest mismatch skips stale skin`() {
         val s = store()
         s.record("s1", "m1", listOf(entry(product = "旧皮", raw = "旧原文")))

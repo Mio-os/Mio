@@ -5,8 +5,13 @@ import com.mine.minechat.core.database.dao.ModelDao
 import com.mine.minechat.core.database.dao.ProviderDao
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.domain.repository.ModelRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import java.util.UUID
 
 class ModelRepositoryImpl(
@@ -21,15 +26,20 @@ class ModelRepositoryImpl(
     // providerName 只是展示字段（品牌图标/分组头），身份定位一律走实体里的 provider_id（FK 直传）。
     // 顺序：modelDao.observeAll 已按 provider.sort_order 分组 + 组内模型名字母序（对齐提供商页拖拽顺序）；
     // providers 也参与 combine——拖动排序只改 provider 表，需由它触发重发，否则顺序变化不刷新。
-    override val models: Flow<List<ModelInfo>> =
-        combine(modelDao.observeAll(), providerDao.observeAll()) { models, providers ->
-            val nameById = providers.associate { it.id to it.name }
-            val orderById = providers.withIndex().associate { (i, p) -> p.id to i }
-            models
-                .map { it to orderById[it.providerId] }           // 挂上提供商顺序（DAO 已排序，此处防御性重排）
-                .sortedWith(compareBy({ it.second ?: Int.MAX_VALUE }, { it.first.displayName }))
-                .map { (entity, _) -> entity.toDomain(nameById[entity.providerId].orEmpty()) }
-        }
+    // 夜十四：stateIn 热流 + 同步快照口（冷启宏指纹模型名分量不闪空，见 AssistantRepositoryImpl 注记）。
+    private val shareScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val shared = combine(modelDao.observeAll(), providerDao.observeAll()) { models, providers ->
+        val nameById = providers.associate { it.id to it.name }
+        val orderById = providers.withIndex().associate { (i, p) -> p.id to i }
+        models
+            .map { it to orderById[it.providerId] }           // 挂上提供商顺序（DAO 已排序，此处防御性重排）
+            .sortedWith(compareBy({ it.second ?: Int.MAX_VALUE }, { it.first.displayName }))
+            .map { (entity, _) -> entity.toDomain(nameById[entity.providerId].orEmpty()) }
+    }.stateIn(shareScope, SharingStarted.Eagerly, emptyList())
+
+    override val models: Flow<List<ModelInfo>> = shared
+
+    override fun modelsSnapshot(): List<ModelInfo> = shared.value
 
     override suspend fun getById(id: String): ModelInfo? {
         val entity = modelDao.getById(id) ?: return null

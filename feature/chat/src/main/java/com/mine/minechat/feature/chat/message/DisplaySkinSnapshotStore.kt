@@ -108,12 +108,14 @@ internal class DisplaySkinSnapshotStore(
     /**
      * settle 记账入口（DisplaySkin 的 LaunchedEffect 现算收尾调用；主线程安全）：
      * 进缓冲 + 尾随去抖调度（同会话在飞任务取消重排——取消只可能命中 delay 段，IO 段不可
-     * 中断必跑完，读-合-写期间新到的条目由收尾重排兜底，无丢失窗口）。
+     * 中断必跑完，读-合-写期间新到的条目由收尾重排兜底，无丢失窗口）。缓冲内即按
+     * [mergeEntries] 身份合并（同 id 连续记账不互相顶掉）。
      */
     fun record(sessionId: String, messageId: String, entries: List<Entry>) {
         if (sessionId.isBlank() || messageId.isBlank() || entries.isEmpty()) return
         synchronized(lock) {
-            pending.getOrPut(sessionId, ::LinkedHashMap)[messageId] = entries
+            val byMsg = pending.getOrPut(sessionId, ::LinkedHashMap)
+            byMsg[messageId] = mergeEntries(byMsg[messageId].orEmpty(), entries)
             flushJobs.remove(sessionId)?.cancel()
             flushJobs[sessionId] = scope.launch {
                 if (debounceMs > 0) delay(debounceMs)
@@ -122,14 +124,19 @@ internal class DisplaySkinSnapshotStore(
         }
     }
 
-    /** 单会话读-合-写（IO 线程；测试直调）。合并语义：messageId 整组替换（最新烘焙胜）。 */
+    /**
+     * 单会话读-合-写（IO 线程；测试直调）。合并语义（治C 2026-10-14 收紧）：条目身份 = messageId
+     * + partIndex + thinking + **原文指纹**——同身份最新烘焙胜（替换），**异指纹共存**：虚拟开场白
+     * 改稳定 id 后多版本共用一个 messageId，按原文指纹共存互不顶替，promote 按当前原文对位取皮；
+     * 真实消息内容按 id 不可变 ⇒ 共存分支对它们天然不触发（行为与旧「整组替换」等价）。
+     */
     internal suspend fun flush(sessionId: String): Unit = withContext(Dispatchers.IO) {
         val batch: LinkedHashMap<String, List<Entry>> = synchronized(lock) {
             pending.remove(sessionId) ?: return@withContext
         }
         val file = fileOf(sessionId)
         val merged = (if (file.isFile) read(file) else SkinFile()).entries
-        batch.forEach { (mid, es) -> merged[mid] = es }
+        batch.forEach { (mid, es) -> merged[mid] = mergeEntries(merged.remove(mid).orEmpty(), es) }
         capEntries(merged)
         write(file, SkinFile(entries = merged))
         // 写盘期间又有新条目到达（record 的取消没赶上 IO 段）→ 立刻补一轮
@@ -156,6 +163,10 @@ internal class DisplaySkinSnapshotStore(
                 .forEach { it.delete() }
         }
     }
+
+    /** 条目身份合并（治C）：身份 = partIndex + thinking + 原文指纹——同身份最新烘焙胜、异指纹共存。 */
+    private fun mergeEntries(prev: List<Entry>, new: List<Entry>): List<Entry> =
+        prev.filterNot { old -> new.any { it.partIndex == old.partIndex && it.thinking == old.thinking && it.rawDigest == old.rawDigest } } + new
 
     private fun capEntries(merged: LinkedHashMap<String, List<Entry>>) {
         // 先按条目数帽（对齐 L2 的 256 part 量级）再按字节帽（Izumi 级皮肤 77K 字/条时的硬界）
@@ -205,7 +216,33 @@ internal class DisplaySkinSnapshotStore(
         else -> null
     }
 
-    private companion object {
+    /**
+     * 播种器侧的免协程提升口（[promote] 的即发即忘形态，治A 配套）：ChatGreetingSeeder.applyVirtual
+     * 是非挂起函数（五处调用点零改动），经本口借仓自有 scope 派发 IO 提升；幂等同 [promote]。
+     */
+    internal fun promoteAsync(sessionId: String, messages: List<ChatMessage>) {
+        scope.launch { promote(sessionId, messages) }
+    }
+
+    /**
+     * 播种器冷启首帧专用**可等待**提升（治C 收尾 2026-10-15 夜七）：即发即忘形态与 uiState 投影赛跑
+     * ⇒ 首组合的 skinnedPartsIfCached 晚到一拍 = 1 帧原文（冷启「气泡高 15324 原文高 → 11988 皮肤高」
+     * 真机头部定罪）。[refreshForNewChat] 在 applyVirtual **之前**挂起等本口（IO 数 ms，主线程不阻塞），
+     * 首组合必命中 L2；幂等同 [promote]，与 applyVirtual 内的 promoteAsync 双发无害。
+     */
+    internal suspend fun promoteNow(sessionId: String, messages: List<ChatMessage>) {
+        promote(sessionId, messages)
+    }
+
+    internal companion object {
+        /**
+         * 新聊天虚拟期的**合成会话键**（2026-10-14 治A，真机三轮定罪立项）：开场白皮肤此前
+         * 「只现算不落盘」⇒ 每次冷启动重付换肤变换、首帧闪原文 30-50ms（探针「正文解析
+         * len=原文 → len=皮肤」两连发定罪）。键值无魔法要求：条目自带全部失效指纹（脚本/宏/
+         * 原文 + role/depth），换助手/换模型/编辑 ⇒ 指纹不匹配自动失效重算——合成键只是一条
+         * **地址**不是第二真相（§5.5 判据树原样适用）。ChatScreen 记账侧与播种器提升侧共用。
+         */
+        internal const val NEW_CHAT_SESSION_KEY = "newchat"
         const val TAG = "DisplaySkinSnapshotStore"
         const val SUFFIX = ".skin.json"
         const val FILE_VERSION = 1

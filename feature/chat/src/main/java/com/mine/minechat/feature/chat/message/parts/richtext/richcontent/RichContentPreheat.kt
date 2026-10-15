@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -19,7 +20,9 @@ import kotlinx.coroutines.withContext
 
 /**
  * 富内容**快照态装载期预恢复**（滚动卡顿治理续，2026-10-14 真机取证立项；与 [MarkdownPreheat]
- * 同三装载点同窗口顺序，热的是「渲染态」而非「解析产物」——[MarkdownPreheat] 在
+ * 同**四**装载点（切会话 / 重载 / 翻页 + 新聊天态开场白投影，当晚二轮取证补——虚拟开场白不落库，
+ * 会话装载点的输入永远缺它，大开场白卡曾走完整旧链 175ms）同窗口顺序，热的是「渲染态」而非
+ * 「解析产物」——[MarkdownPreheat] 在
  * com.mine.minechat.feature.chat.message.parts.richtext 包）。
  *
  * **症状（取证账面）**：冷启动 / 重进后富块（html/mermaid）**首次组合**时协调器态 = Idle ⇒
@@ -62,6 +65,7 @@ internal class RichContentPreheat(
     /** 预恢复一窗消息（[anchor] 语义与 [MarkdownPreheat.preheat] 同：记忆滚动位/新者先行）。 */
     fun preheat(messages: List<ChatMessage>, anchor: Int?) {
         if (messages.isEmpty()) return
+        MineLog.w("RichRepro", "预热输入: 消息=${messages.size} 锚=$anchor") // TODO(debug) 复现诊断（结案后移除）：第四装载点/输入可见性
         job?.cancel()
         job = scope.launch {
             val prefs = settingsRepo.preferenceSettings.first()
@@ -83,12 +87,21 @@ internal class RichContentPreheat(
                 }
             }
             if (restored.isEmpty()) return@launch
-            // 位图预解码：仅视口窗（防整页预算解码挤掉 LRU 里的可见位图）；同字节实例 = 卡片 peek 的键
-            restored.filter { it.inWindow }.forEach { block ->
-                (block.payload.raster as? ByteArray)?.let { bytes -> launch { RichBitmapCache.await(bytes) } }
-            }
-            withContext(Dispatchers.Main.immediate) { // 协调器单线程契约（同 request 的调用语境）
-                restored.forEach { richHost.coordinator.restore(it.spec, it.payload) }
+            // 恢复次序（2026-10-14 真机二轮定罪后钉死 peek 竞速）：**视口窗块先 await 解码完成再恢复**
+            // ——Ready 落地时位图已在缓存 ⇒ 卡片 peek 必命中、首帧即图，杜绝大 PNG（实测 5MB 字节/16MiB
+            // 位图，解码 ~50ms）的「空盒→图」二段闪；窗外块立即恢复（不入视口不付解码账）。分块并行无屏障
+            // = 小卡不被同窗大卡的解码账单拖住。解码失败照常恢复（卡片自兜占位，与旧路径同语义）。
+            coroutineScope {
+                restored.forEach { block ->
+                    launch {
+                        if (block.inWindow) {
+                            (block.payload.raster as? ByteArray)?.let { RichBitmapCache.await(it) }
+                        }
+                        withContext(Dispatchers.Main.immediate) { // 协调器单线程契约（同 request 的调用语境）
+                            richHost.coordinator.restore(block.spec, block.payload)
+                        }
+                    }
+                }
             }
             MineLog.w(
                 "RichRepro",
@@ -107,7 +120,12 @@ internal class RichContentPreheat(
         out: MutableList<RestoredBlock>,
     ) {
         val artifact = parseToArtifactCached(content, prefs.latex) // 与 MarkdownPreheat 同键 ⇒ 通常已热
-        artifact.document.select("pre").forEachIndexed { ordinal, el ->
+        val preElements = artifact.document.select("pre")
+        if (preElements.isEmpty()) {
+            if (content.length > 1000) MineLog.w("RichRepro", "预提取零pre: len=${content.length}") // TODO(debug) 复现诊断（结案后移除）
+            return
+        }
+        preElements.forEachIndexed { ordinal, el ->
             val codeEl = el.selectFirst("code")
             val languageRaw = codeEl?.classNames()
                 ?.find { it.startsWith("language-") }
@@ -117,7 +135,10 @@ internal class RichContentPreheat(
             val language = if (languageRaw == "plaintext" && looksLikeHtmlDocument(code)) "html" else languageRaw
             val route = RichContentRoute.decide(language, prefs.mermaid, prefs.richHtml)
             if (route !is RichRoute.Rich) return@forEachIndexed
-            val key = richHost.store.latestKeyFor(route.language, code) ?: return@forEachIndexed
+            val key = richHost.store.latestKeyFor(route.language, code) ?: run {
+                MineLog.w("RichRepro", "反查落空: lang=${route.language} len=${code.length} pre数=${preElements.size}") // TODO(debug) 复现诊断（结案后移除）
+                return@forEachIndexed
+            }
             val payload = richHost.store.get(key) ?: return@forEachIndexed
             out += RestoredBlock(
                 RichRenderSpec(

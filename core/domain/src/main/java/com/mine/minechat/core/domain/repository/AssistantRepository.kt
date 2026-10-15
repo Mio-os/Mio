@@ -10,6 +10,12 @@ import kotlinx.coroutines.flow.Flow
 interface AssistantRepository {
     val assistants: Flow<List<Assistant>>
 
+    /**
+     * 同步快照（2026-10-15 夜十四）：[assistants] 热流当前值——chat 层收集器首帧 initial 用
+     * （宏指纹的助手名分量冷启不闪空表，见 AssistantRepositoryImpl 实现注记）。
+     */
+    fun assistantsSnapshot(): List<Assistant>
+
     suspend fun getById(id: String): Assistant?
 
     /** 新增或更新（按 id 覆盖） */

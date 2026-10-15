@@ -78,6 +78,7 @@ internal fun List<ChatMessage>.indexOfId(id: String): Int = indexOfFirst { it.id
 internal class FakeModelRepository(models: List<ModelInfo> = emptyList()) : ModelRepository {
     private val byId = models.associateBy { it.id }
     override val models: Flow<List<ModelInfo>> = flowOf(models)
+    override fun modelsSnapshot(): List<ModelInfo> = byId.values.toList()
     override suspend fun getById(id: String): ModelInfo? = byId[id]
     override suspend fun getByProvider(providerId: String): List<ModelInfo> =
         byId.values.filter { it.providerId == providerId }
