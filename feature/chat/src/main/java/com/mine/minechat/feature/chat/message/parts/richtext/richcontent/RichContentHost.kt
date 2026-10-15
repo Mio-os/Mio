@@ -20,8 +20,8 @@ import java.io.File
 /**
  * 富内容**进程宿主**（方案 §3.4，D4/D5/D11/D17；Koin single，ChatGenerationHost 同款）：
  * 持有全局**唯一** WebView 实例（惰性首任务建 = 预热天然发生）+ 协调器 + 快照仓 + 激活态。
- * M2（T11）起 html 判净走 ② 原生（[RichHtmlNativeEngine]，**零 WebView**——净块永不触发本类
- * 惰性建实例；WebView 只服务 A 类与 B 类脏档）。
+ * WebView 服务 A 类（mermaid 壳）与 B 类（html）**全量**——2026-10-15 起废除 ② 原生净档
+ * 分派（净/脏一律 ③ 直载：保真度换性能，用户明令），任意首块即触发本类惰性建实例。
  *
  * - **A/B 两用配置**：A 壳走 WebViewAssetLoader（appassets 壳域）；激活层 A 类 = 快照 SVG 直载
  *   （壳产物已 strict 消毒）；B 类（html）= **卡片域虚拟路径**内存直供（2026-10-12 P0：原 appassets
@@ -69,18 +69,10 @@ internal class RichContentHost(
         override suspend fun render(spec: RichRenderSpec) =
             if (spec.language == "mermaid") mermaidEngine.render(spec) else htmlEngine.render(spec)
     }
-    private val cachedEngine = CachedRichRenderEngine(store, webViewEngine) // ③ 面 + 缓存装饰（净档从不进来，T11）
+    // ③ 面 + 缓存装饰 = 协调器唯一引擎（2026-10-15 起 html 不再判净走 ② 原生——一律 ③ 直载，② 全族已删）。
+    private val cachedEngine = CachedRichRenderEngine(store, webViewEngine)
 
-    /**
-     * ③ 引擎面之上的 ② 原生分派（T11）：html 判净 → 块级树（**零 WebView**，M2 验收线）；
-     * 脏 → 缓存装饰 ③ 链。mermaid 不经分派（A 类永远 ③）。
-     */
-    private val nativeEngine = RichHtmlNativeEngine(cachedEngine)
-    private val dispatchEngine = object : RichRenderEngine {
-        override suspend fun render(spec: RichRenderSpec) =
-            if (spec.language == "mermaid") cachedEngine.render(spec) else nativeEngine.render(spec)
-    }
-    val coordinator = RichContentCoordinator(scope, dispatchEngine, store = store)
+    val coordinator = RichContentCoordinator(scope, cachedEngine, store = store)
 
     /** 激活会话控制器（2026-10-11 拆出守 300 硬门，见 [RichActivationSession]）。 */
     private val activationSession = RichActivationSession(
@@ -165,8 +157,6 @@ internal class RichContentHost(
                 bridgeContext = RichBridgeContext(request.spec.id.messageId) // T12：钉面板消息（attach 归 acquire——本函数不建实例）
                 _activation.value = RichActivation(request.spec.language, svg = null, html = request.spec.source, gen = activationSession.begin(request.spec))
             }
-            payload.nativeBlocks != null ->
-                MineLog.w(TAG, "② 净档（Native）无激活面：拒（T11——零实例验收线防御位）")
             else -> MineLog.w(TAG, "激活请求无可用产物（${request.spec.language}）：拒")
         }
     }

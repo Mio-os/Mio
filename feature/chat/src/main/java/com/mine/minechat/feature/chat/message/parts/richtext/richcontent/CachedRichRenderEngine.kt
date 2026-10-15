@@ -24,9 +24,6 @@ internal class CachedRichRenderEngine(
             RichSnapshotPayload.Kind.Svg -> payload.svg?.let { store.putSvg(key, payload.aspectRatio, it) }
             RichSnapshotPayload.Kind.Raster -> (payload.raster as? ByteArray)
                 ?.let { store.putRaster(key, payload.aspectRatio, it) }
-            // ② 净档树不落仓（T11 设计：树在内存可秒级重译；③ 快照仓只管磁盘可持久产物）。
-            // 实际上净档从不进本装饰层（分派在缓存外侧），此分支 = 防御位。
-            RichSnapshotPayload.Kind.Native -> Unit
         }
         MineLog.w(TAG, "缓存: 落盘 lang=${spec.language} w=${spec.widthPx} src=${spec.sourceHash.take(8)}") // TODO(debug) 复现诊断，结案后移除
         return payload

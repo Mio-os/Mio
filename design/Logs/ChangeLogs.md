@@ -3,6 +3,17 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-15 · html 代码块一律 ③ WebView 直载：废除 ② 原生净档分派（保真度换性能，用户明令）
+
+- **动机**：② 原生（Compose 自绘）是 CSS/HTML 子集渲染器，静态 html 块渲出来「像但不像浏览器」（子集悬崖：子集外样式一律丢样式保内容）——用户拍板「完整代码块全部走 WebView，把判断删掉，② 引擎也删」。
+- **删除（13 文件）**：② 引擎全族 9 个主文件——RichHtmlNativeEngine（判净分派头）/ RichHtmlRenderer（jsoup→块级树翻译器）/ RichHtmlTree（树模型）/ RichHtmlInlineText（行内机械）/ RichHtmlContent（Compose 视图）/ RichCssView + RichCssStyle + MiniCss（mini CSS 三件）+ RichContentActivityDetector（活性检测器——唯一消费者就是那个分派）；4 个对应测试。**RichHtmlGuard 保留**（③ 直载的资源帽同在用）。
+- **改接线**：RichContentHost 协调器引擎 = 缓存装饰 ③ 链直连（dispatchEngine/nativeEngine 两层分派拆除）；RichSnapshotPayload 删 Kind.Native/nativeBlocks（两分 Svg/Raster）；卡片面 NativeFace 分支与 requestActivation 拒绝位删除；CachedRichRenderEngine 落仓 when 收两档；Route/Preheat/BlockCard/Faces/Models KDoc 同步。
+- **语义变化**：html 不论净脏一律 ③——静态块 = 快照位图（真 Chromium 保真度）+ 点卡可进激活层（原净档零激活入口）；代价 = 首见两段式（预恢复托底）+ 位图内存/渲染排队（原净块零 WebView 零仓零排队）。M3 正文组件 ②③ 原计划共用 ② 引擎——② 已删 ⇒ M3 只剩 ③ 一档（用户知情拍板）。
+- **测试**：androidTest RichContentNativeRouteTest 重写为 RichContentHtmlRouteTest（净/脏两源同断言：Ready = Raster + 实例已建）；feature:chat 全量单测 + androidTest 编译 + lineGate 全绿。
+- **文档**：FILETREE 删 13 条目 + 更新 10 条目；docs/渲染/富内容快照与激活实现.md 顶部修订注 + §0/§1/§4 按新链路改写（顺带补 #36 占位面/治C 粘性面的既有事实）；方案.md 冻结不动。
+- **装机**：release 构建出包进 装机包/（minechat-主干-html全走WebView-20261015.apk），用户远程安装。
+- **提交策略（用户裁定）**：本次 3 个接线文件（BlockCard/Host/Preheat）与前夜「底边闪」系列未提交改动交织——两笔提交：先「底边闪」系列整体入库（凌晨「不许提交」令由用户今日解除），再本次「② 删除」。
+
 ## 2026-10-15 · 生成收尾即闪退（重进会话必崩循环）：清洗换行折算锚到已拆片摘除的快照节点，jsoup after() 断言直杀进程
 
 - **症状**：一条回复输出完成后立即闪退；此后每次重进该会话都在装载预热时再崩——确定性崩溃循环，会话进不去。崩溃线程 DefaultDispatcher-worker-2（RichContentPreheat 预热协程）。

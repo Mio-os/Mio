@@ -33,25 +33,18 @@ internal data class RichRenderSpec(
 }
 
 /**
- * 渲染产物（D12 两分 + M2 ② 原生档）：A 类 = [svg] 矢量原文；B 类脏档 = [raster] 位图句柄
- * （引擎层类型，协调器不解释）；**B 类净档 = [nativeBlocks] 块级树**（T11 起活性检测干净 ⇒
- * ② 原生渲染零 WebView——进程内 WebView 实例数 = 0 即 M2 验收线）。净档不落快照仓
- * （树在内存可秒级重译，缓存层只认 svg/raster）。
+ * 渲染产物（D12 两分）：A 类 = [svg] 矢量原文；B 类 = [raster] 位图句柄（引擎层类型，
+ * 协调器不解释）。html 不分净脏一律 ③ 直载（2026-10-15 起 ② 原生净档废除，全族已删）。
  */
 internal data class RichSnapshotPayload(
     val kind: Kind,
-    /**
-     * 宽高比（宽/高）——③ 快照卡定高唯一依据（消除异步高度量测，D4）。
-     * **Native 档无意义**（② 原生布局内在量高，卡不预留）——固定 1f 占位。
-     */
+    /** 宽高比（宽/高）——快照卡定高唯一依据（消除异步高度量测，D4）。 */
     val aspectRatio: Float,
     val svg: String? = null,
     val raster: Any? = null,
-    /** ② 原生档：块级树（[RichHtmlRenderer] 翻译产物；渲染端 [RichHtmlContent] 直消费）。 */
-    val nativeBlocks: List<RichHtmlBlock>? = null,
     val meta: Map<String, String> = emptyMap(),
 ) {
-    enum class Kind { Svg, Raster, Native }
+    enum class Kind { Svg, Raster }
 }
 
 /** 激活请求（双入口汇聚）：spec（语言/来源）+ Ready 快照产物——宿主凭此组装激活层会话。 */
@@ -128,7 +121,6 @@ internal interface RichRenderEngine {
  * ③ 渲染**宽度桶**（D8 机理两分 / 台账 T13）：128px 向上取整。同桶内实宽变化（滚动条
  * 插入/微抖/折叠态差）⇒ revision 不变 ⇒ 命中缓存**显示级缩放零重渲**；跨桶（转屏/分屏/
  * 字体缩放级差）⇒ 新键重渲。**上取整**保证渲染宽恒 ≥ 实宽 ⇒ 快照只缩不放（清晰度守恒）。
- * ② 净档树翻译与宽无关，但 revision 含桶宽 ⇒ 同桶零重译、跨桶重译（毫秒级，天然无害）。
  */
 internal fun renderWidthBucket(rawPx: Int, step: Int = 128): Int =
     (((rawPx.coerceAtLeast(1)) + step - 1) / step) * step

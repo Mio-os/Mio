@@ -56,7 +56,7 @@ import dev.chrisbanes.haze.HazeState
  * 激活双入口（长按快照面 + 右上展开钮）读 [LocalRichContentActivator]（宿主 T6 装配；
  * null = 未装配 ⇒ 不露出）。
  *
- * 2026-10-12 卡顿取证埋点触发 300 行硬门 ⇒ 三种**面**（[NativeFace]/[RasterSnapshot]/[SvgSnapshot]）
+ * 2026-10-12 卡顿取证埋点触发 300 行硬门 ⇒ **面**（[RasterSnapshot]/[SvgSnapshot]）
  * 平移至 `RichSnapshotFaces.kt`；本文件只留「请求纪律 + 粘性面 + 分派 + [SnapshotFace] 壳」。
  */
 @Composable
@@ -115,7 +115,7 @@ internal fun RichContentBlockCard(
         // TODO(debug) 取证网（结案后删）：每帧卡面分支 + 三态真值。
         run {
             val face = when {
-                facePayload != null -> if (facePayload.kind == RichSnapshotPayload.Kind.Native) "原生" else "快照"
+                facePayload != null -> "快照"
                 state is RichBlockState.Failed || streaming -> "源码"
                 else -> "挂起"
             }
@@ -132,23 +132,13 @@ internal fun RichContentBlockCard(
             clipboard.setPrimaryClip(ClipData.newPlainText("code", code))
         }
         if (facePayload != null) {
-            val payload = facePayload
-            if (payload.kind == RichSnapshotPayload.Kind.Native) {
-                NativeFace(
-                    blocks = payload.nativeBlocks.orEmpty(),
-                    language = language,
-                    onCopy = onCopyCode,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else {
-                SnapshotFace(
-                    payload = payload,
-                    language = language,
-                    spec = spec,
-                    onCopy = onCopyCode,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+            SnapshotFace(
+                payload = facePayload,
+                language = language,
+                spec = spec,
+                onCopy = onCopyCode,
+                modifier = Modifier.fillMaxWidth(),
+            )
         } else if (state is RichBlockState.Failed || streaming) {
             // 失败定格 = 源码正面（D18 降级链不动）；流式挂起 = 直播代码（模型正在敲的字要可见）
             MarkdownCodeBlock(
