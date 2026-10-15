@@ -3,6 +3,16 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-15 · 生成收尾即闪退（重进会话必崩循环）：清洗换行折算锚到已拆片摘除的快照节点，jsoup after() 断言直杀进程
+
+- **症状**：一条回复输出完成后立即闪退；此后每次重进该会话都在装载预热时再崩——确定性崩溃循环，会话进不去。崩溃线程 DefaultDispatcher-worker-2（RichContentPreheat 预热协程）。
+- **取证**：崩溃 `r8-map-id` 与当次构建 `mapping.txt` 的 `pg_map_id` 逐字节一致 ⇒ 栈精确还原：jsoup `ValidationException("Object must not be null")` ← `Node.after(Node)` Node.java:433 ← `HtmlWhitespaceNormalizer.consumeRun`:171 ← `redistributeContainer`:123 ← `redistributeBreaks`:90 ← `HtmlDisplaySanitizer.sanitize`:155 ← `parseToArtifactCached`:83 ← `RichContentPreheat.collectRich`:122 ← preheat.launch:86；javap 反汇编 jsoup 1.23.2 核实 433 行 = `Validate.notNull(parentNode)`（receiver 断言，非参数）。两装载点皆触发：生成收尾 `reload()` 与重进 `switchSession()` 都调 `richPreheat.preheat`——解析崩在途中 ⇒ 产物从未入缓存 ⇒ 每次进入都重新崩。
+- **根因**：`consumeRun` 的 br 寄生锚点取自**过期快照** `kids[from-1]`——同趟 `splitTextNode` 拆片后原文本节点已被 `remove()`（脱离 DOM），但对象非空 ⇒ `anchor != null && before=="文"` 照样命中，`cur.after(br)` 被 jsoup 1.23.2 父节点断言当场抛；沿 `scope.launch`（SupervisorJob+Default、无 handler）未捕获 → 杀进程。触发形态 = ST 惯用语境（未知自定义标签内）「含换行文本 + 紧随 br/空白段」。
+- **修法（两层，同一根因不叠补丁）**：①根因层——锚点改取**活树前邻**（`kids[toEx].previousSibling()`；run 贴容器尾则容器现尾）：常态恰为 `kids[from-1]`（行为不变），拆片后 = 其最后一片（语义槽位不变，仍「前节点后原位接」）；②防线层——`parseToArtifactCached` 清洗步补「绝不抛」契约（此前仅 jsoup 步有退空文档待遇）：`runCatching` → 退守 `SanitizedDisplay(fallback)` ⇒ 纯文本文档 + `sanitize-error` 记 anomalies + MineLog.w（tag=RichParse）——预热协程从此不可能被内容形态炸穿。
+- **回归测试（先红后绿）**：`DisplaySanitizeTest` 新增「拆片后紧跟空白段 锚点失效不崩溃（闪退回归）」：修复前 17 跑 1 挂（ValidationException 精确复现真机）；修复后 richtext 全包绿（含 DisplayGapLedgerTest 吸附不变量闸）。
+- **装机**：release 构建成功（minechat-release-20261015-18-45.apk）；RMX1971 `adb install -r` / `pm install` 连败 4 次 `Failure [-99]` = ColorOS USB 安装安全闸（该机未装过 MineChat，崩溃日常机疑为另一台）——待人工放行/换插后重试。
+- **文档**：FILETREE 3 条目（HtmlWhitespaceNormalizer 实现三→四要点·锚点取活前邻 / MarkdownParseCache +清洗异常退守·入口绝不抛 / DisplaySanitizeTest 16→17 例）；性能技术实现.md 清陈旧容量（MarkdownParseCache/HighlightCache 32→128，2026-10-14 扩容漏更）+ §3.3 备注 + 附录缓存表。
+
 ## 2026-10-15 · 激活层「三条选项消失」根治：根因 = WebView wrap_content 布局模式致视口单位塌 0（A/B 真机定罪）
 
 - **症状（用户报告）**：卡片快照里有 3 条回应选项，点进激活层后**选项整块消失**，只剩头部与「共 3 条回应 / 选一条就好」脚注；「外部浏览器打开」里正常。

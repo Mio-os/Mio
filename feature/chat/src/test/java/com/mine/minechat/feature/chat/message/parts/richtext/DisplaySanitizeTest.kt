@@ -177,4 +177,21 @@ class DisplaySanitizeTest {
         assertTrue(display.fallback, "兜底未触发：$display")
         assertTrue(display.anomalies.any { it.startsWith("conserve-fallback") })
     }
+
+    @Test
+    fun `拆片后紧跟空白段 锚点失效不崩溃（闪退回归）`() {
+        // 2026-10-15 闪退回归形态：未知标签内「含换行文本 + br/空白段」——splitTextNode 拆片并
+        // remove 原节点后，紧随的空白段折算若锚在快照位（已脱离 DOM 的原节点）上寄生 br，
+        // jsoup after() 的父节点断言直接抛 ValidationException 杀进程。修复后锚点取活前邻（拆片末片）。
+        val source = "<game>第一行\n第二行<br>\n\n</game>"
+        val document = Jsoup.parse(source)
+        val display = HtmlDisplaySanitizer.sanitize(document, source)
+        assertFalse(display.fallback, "不应触发守恒兜底：$display")
+        val text = bodyText(document)
+        assertTrue(text.contains("第一行") && text.contains("第二行"), "正文丢失：$text")
+        assertTrue(
+            document.body().select("br").size >= 3,
+            "换行资产未寄生成 br：${document.body().html()}",
+        )
+    }
 }

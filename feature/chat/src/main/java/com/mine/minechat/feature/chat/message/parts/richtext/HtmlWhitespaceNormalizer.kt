@@ -162,7 +162,12 @@ internal object HtmlWhitespaceNormalizer {
         }
         (from until toEx).forEach { kids[it].remove() }
         if (keep == 0) return 0
-        val anchor = kids.getOrNull(from - 1)
+        // 锚点必须取活树，不能取快照位 kids[from-1]：本趟 splitTextNode 拆片后原文本节点即被 remove，
+        // 快照位随之失效——拿脱离节点寄生 br 会被 jsoup after() 的父节点断言直接抛 ValidationException
+        // （2026-10-15 生成收尾即闪退的根因）。活前邻 = run 原槽位前最后一个仍在树上的节点：常态恰为
+        // kids[from-1]；拆片后是其最后一片（语义槽位不变）；run 贴容器尾（toEx 出界）则取容器现尾。
+        val anchor: Node? =
+            if (toEx < kids.size) kids[toEx].previousSibling() else container.childNodes().lastOrNull()
         val prevEl = anchor as? Element
         val nextEl = kids.getOrNull(toEx) as? Element
         return when {

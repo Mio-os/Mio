@@ -3,6 +3,7 @@ package com.mine.minechat.feature.chat.message.parts.richtext
 import android.os.Looper
 import com.mine.minechat.core.domain.chat.ChainPager
 import com.mine.minechat.core.model.cache.SynchronizedLruCache
+import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.feature.chat.message.RichPerfProbe
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
@@ -80,7 +81,21 @@ internal fun parseToArtifactCached(content: String, latex: Boolean): MarkdownArt
         val stage = RichPerfProbe.cost("解析段", "样式提取") { HtmlStyleExtractor.extract(parsed.html) }
         val parsedDoc = runCatching { RichPerfProbe.cost("解析段", "jsoup") { Jsoup.parse(stage.html) } }
         val rawDoc = parsedDoc.getOrElse { Jsoup.parse("") }
-        val display = RichPerfProbe.cost("解析段", "清洗") { HtmlDisplaySanitizer.sanitize(rawDoc, content, stage) }
+        // 「绝不抛」契约补全：jsoup 步有退空文档待遇，清洗步此前裸跑——内容形态触发的异常会沿预热
+        // 协程（Default、无 handler）直杀进程（2026-10-15 闪退的放大面）。退守守恒兜底同款语义：
+        // fallback ⇒ 纯文本文档，正文零丢失；异常记 anomalies + 一行 WARN 供取证。
+        val display = RichPerfProbe.cost("解析段", "清洗") {
+            runCatching { HtmlDisplaySanitizer.sanitize(rawDoc, content, stage) }.getOrElse { e ->
+                MineLog.w("RichParse", "清洗异常退纯文本: len=${content.length} ${e::class.simpleName}: ${e.message}")
+                SanitizedDisplay(
+                    css = stage.css,
+                    expectedText = HtmlDisplaySanitizer.expectedVisibleText(content),
+                    visibleText = 0,
+                    anomalies = stage.anomalies + "sanitize-error(${e::class.simpleName})",
+                    fallback = true,
+                )
+            }
+        }
         val document = if (display.fallback) plainTextDocument(content) else rawDoc
         MarkdownArtifact(parsed, document, display).also { MarkdownParseCache.put(content, latex, it) }
     }
