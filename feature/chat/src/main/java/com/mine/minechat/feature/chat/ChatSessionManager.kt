@@ -88,8 +88,7 @@ internal class ChatSessionManager(
         // 当前显示会话已变 → 通知滚动寄存体（落盘判据「最后所在会话」随之切换；在飞写被取消，见其 KDoc）
         savedScrolls.switchTo(sid)
         // 立即用缓存占位切壳（无缓存则空），让 AnimatedContent 转场在点击瞬间就启动、不等 Room 读。
-        // 无缓存且非新聊天 ⇒ sessionLoading 置 true（消息区骨架屏判据，方案 A）；collectLatest 取消
-        // 本块后悬挂的 true 必被下一个 switchSession 同步段重写（取消只在有新值时发生，新值块必写）
+        // 无缓存且非新聊天 ⇒ sessionLoading 置 true（消息区骨架屏判据，方案 A）
         val placeholder = sid?.let { cacheBySession[it] }
         _uiState.update {
             it.copy(

@@ -35,7 +35,6 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -232,10 +231,10 @@ internal class ChatGenerationHost(
 
     init {
         // 切会话 → 立即切壳 + 异步重载时间线（旧「走开即停」已按用户裁定整块删除，见类 KDoc）。
-        // collectLatest（2026-10-16「冷却感」根治）：原 collect 串行，上轮没跑完时新点击连占位都排队；新值即取消
-        // 上轮（getTimeline 可弃 / promote 幂等可补 / 尾部守卫拦交错 / 同步段不受影响），细账 → ChangeLogs 当日条。
+        // （2026-10-16 曾改 collectLatest 治「冷却感」——真机取证证伪：切换链路本身 20~60ms、
+        // 排队从未发生，体感延迟 = 转场/抽屉动画编排（用户拍板不治），故按用户令回退 collect。）
         scope.launch {
-            selection.selectedSessionId.collectLatest { sid -> sessions.switchSession(sid) }
+            selection.selectedSessionId.collect { sid -> sessions.switchSession(sid) }
         }
         // 换肤快照仓文件数帽清扫（快照层，一次）：按 mtime 保最新 16 个会话文件；孤儿（会话已删/清库）由帽挤出
         scope.launch { skinSnapshots.sweep() }

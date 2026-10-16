@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-16 · 会话切换 · 「冷却感」取证结案：collectLatest 回退（证伪拆除）+ 探针撤收
+
+- **触发**：方案 A + collectLatest 装机后用户复核——「突兀一定解决了，但冷却感还是在的」⇒ 两轮探针取证（switchSession 相位账单 / 点击锚点 / preheat 完成时刻 / 内容首帧时刻，logcat tag = SessionSwitch，结案即拆）。
+- **取证结论（冷却感定罪）**：数据链全程清白——点击→切壳 0ms、整链 18~144ms、内容首帧 56~60ms（缓存命中）/ 240ms（首切）、preheat 全部跑赢组合、抢占取消零次（用户两次点按间隔 1.2s+ ≫ 链路耗时）。**「冷却感」= 转场（200/250ms 调柔）+ 抽屉关闭（300ms）叠加的动画编排观感**，非数据/排队问题；用户拍板不治（流畅与柔和的取舍点，属预期行为）。
+- **改了什么**：① `ChatGenerationHost` 会话收集器 **collectLatest 回退 collect**（用户令「弄回来」——抢占取消机制证伪后属无效增益，且 collectLatest 有「悬挂 loading 态依赖下一块重写」的隐性时序耦合，回退后更简单）；② 四处取证探针整拆（ChatSessionManager 计时/ChatScreen 点击锚/ChatSessionSwitcher 首帧锚/MarkdownPreheat 完成锚）；**方案 A 骨架屏体系全保留**（sessionLoading / SessionLoadingSkeleton / Crossfade 浮现 / 转场时长 200/250/300——用户确认突兀已治）。
+- **验证**：编译绿；release 装机（数据保留）。
+
+
 ## 2026-10-16 · 会话切换 · 「冷却感」根治（collectLatest）+ 首切突兀治理（方案 A 形状骨架）
 
 - **触发**：用户报两点——① 切会话动画突兀「瞬间出来，没有渐隐渐显」；② 快速连切（3→1 又立刻点 2）首击无响应，等 1~2 秒才生效，像有冷却。两处均**代码直接定罪，未打探针**。
