@@ -14,12 +14,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import com.mine.minechat.core.model.log.MineLog
+import com.mine.minechat.core.model.log.ProbeGate
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * 「新块首次出现」的**逐帧几何**取证（TODO(debug) 结案后整体移除）。
+ * **采集闸 = 全局 [ProbeGate]**（2026-10-16 用户令收拢为全仓唯一开关、默认关；本文件旧 GEO_ON
+ * 常量已折叠退役）：关 = 采集/采样/落盘全静默、挂点保留待唤醒（运行时成本 ≈ 0），翻 true 重编译即恢复。
  * **双窗口**：思考窗（②首个思考 chunk = 卡片首次组合）+ 正文窗（④正文首帧）——键盘窗独立住在
  * [FrameGeometryImeProbe]（同包 FrameGeometryProbeHost.kt）——
  * 同一帧流各自独立倒计时；f=0 = 该事件的「首个可见布局帧」。
@@ -54,11 +57,6 @@ import java.util.concurrent.atomic.AtomicInteger
 internal object FrameGeometryProbe {
     private const val TAG = "GeoProbe"
 
-    /** 键盘弧收官总闸（2026-10-14 九轮）：false = 全部采集/采样/落盘静默，挂点保留待唤醒
-     *  （改 true 重编译即恢复取证）。运行时成本 ≈ 0。
-     *  2026-10-16 待办 #37 三源生成期门根治真机验证通过（15 窗 / 0 点火 / 增高向 4-4 顶锚零回拉）；
-     *  **用户令留观不回收**——保持 true 跑日常，回归随时留痕。 */
-    internal const val GEO_ON = true
 
     /** 首帧前保留帧数。 */
     private const val BEFORE = 24
@@ -115,9 +113,9 @@ internal object FrameGeometryProbe {
     /** 节点底边 y（top+height；键盘八轮：栏底=键盘顶缘、哨底=正文物理底边）；无则 NaN。 */
     private fun bottomOf(label: String): Float = latest(label)?.let { it.top + it.height } ?: Float.NaN
 
-    /** 开一轮采集（点发送/继续时由 `ThinkingTimeline.send` 调用）。 */
+    /** 开一轮采集（点发送/继续时由 `ThinkingTimeline.send` 调用）。闸 = 全局 [ProbeGate]（旧 GEO_ON 已折叠）。 */
     internal fun arm() {
-        if (!GEO_ON) return
+        if (!ProbeGate.ON) return
         synchronized(lock) {
             ringThinking.clear()
             ringAnswer.clear()
@@ -135,19 +133,19 @@ internal object FrameGeometryProbe {
 
     /** `Pin` 指令已下发（`requestScrollToItem`）。 */
     internal fun notePin() {
-        if (!GEO_ON) return
+        if (!ProbeGate.ON) return
         lastPinNanos = System.nanoTime()
     }
 
     /** ②首个思考 chunk（卡片首次组合）—— 思考窗「后 24 帧」倒计时起点。 */
     internal fun noteThinkingFirstChunk() {
-        if (!GEO_ON) return
+        if (!ProbeGate.ON) return
         synchronized(lock) { thinkingSeen = true }
     }
 
     /** ④正文首帧到达 —— 正文窗「后 24 帧」倒计时起点。 */
     internal fun noteAnswerFirstFrame() {
-        if (!GEO_ON) return
+        if (!ProbeGate.ON) return
         synchronized(lock) { answerSeen = true }
     }
 

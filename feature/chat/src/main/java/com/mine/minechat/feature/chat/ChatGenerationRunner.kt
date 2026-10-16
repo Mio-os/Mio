@@ -20,6 +20,7 @@ import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.model.ToolCall
 import com.mine.minechat.core.model.forType
+import com.mine.minechat.core.model.log.ProbeGate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
@@ -188,7 +189,10 @@ internal class ChatGenerationRunner(
                 )
                 for (call in toolCalls) {
                     val result = toolDispatcher.dispatch(call.name, call.arguments)
-                    Log.d("MineChat", "[工具执行] round=$round name=${call.name} args=${call.arguments} result.len=${result.text.length} isError=${result.isError}")
+                    // 工具执行留痕（取证面，接全局 ProbeGate；R8 不剥 android.util.Log——AGP 默认规则无剥离，此行必须自带闸）
+                    if (ProbeGate.ON) {
+                        Log.d("MineChat", "[工具执行] round=$round name=${call.name} args=${call.arguments} result.len=${result.text.length} isError=${result.isError}")
+                    }
                     val donePart = ChatMessagePart.Tool(call.name, result.text, arguments = call.arguments.toString())
                     // 先按名字找 running 占位行；找不到再退到首个 running 占位（非标准网关会分片流式发 name，
                     // ToolCallStart 里的名字是局部名，流尾完整名匹配不上 → 按位置兜底替换，避免遗留永久高亮的孤儿行）

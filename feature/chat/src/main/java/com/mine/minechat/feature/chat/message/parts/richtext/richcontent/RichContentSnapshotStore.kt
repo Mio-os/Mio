@@ -1,6 +1,7 @@
 package com.mine.minechat.feature.chat.message.parts.richtext.richcontent
 
 import com.mine.minechat.core.model.log.MineLog
+import com.mine.minechat.core.model.log.ProbeGate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -106,7 +107,8 @@ internal class RichContentSnapshotStore(
         val hash = sha256Hex(source)
         val (indexSize, candidates) = synchronized(lock) { loadedIndex().let { it.size to it.values.filter { e -> e.language == language && e.sourceHash == hash } } }
         val entry = candidates.maxByOrNull { it.timestampMs } ?: run {
-            MineLog.w(TAG, "反查零候选: lang=$language hash=$hash 索引=$indexSize") // TODO(debug) 复现诊断（结案后移除）
+            // 取证行混在契约标签下（本标签其余行 = 快照读写失败收容，不随闸）——行内判全局 ProbeGate
+            if (ProbeGate.ON) MineLog.w(TAG, "反查零候选: lang=$language hash=$hash 索引=$indexSize") // TODO(debug) 复现诊断（结案后移除）
             return@withContext null
         }
         val key = Key(entry.language, entry.sourceHash, entry.themeStamp, entry.widthPx)

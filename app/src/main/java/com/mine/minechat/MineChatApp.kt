@@ -13,6 +13,7 @@ import coil3.svg.SvgDecoder
 import com.mine.minechat.core.domain.repository.AttachmentRepository
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.model.log.MineLog
+import com.mine.minechat.core.model.log.ProbeGate
 import com.mine.minechat.core.repository.di.repositoryModule
 import com.mine.minechat.di.appModule
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentMemoryGate
@@ -55,9 +56,22 @@ class MineChatApp : Application() {
             }
             sinkToFile(level, tag, message, error)
         }
-        // 取证探针总闸（2026-10-14，MineLog.silence 三行 = 翻闸口，logcat 与 mine.log 同步静默）：
-        // 昨夜关闸观察后用户报「大卡冷启动不命中、小卡命中」⇒ 本轮取证重开；结案后再关。
-        // AppNav 哨兵留在闸外（只报「缩放对判定失效」真回归的绊线）。
+        // 取证探针发射闸（2026-10-16 用户令收拢为**全局唯一开关 ProbeGate**，旧三行翻闸口退役）：
+        // 关 = 按标签静默取证全家（MineLog.silence 汇点收口、调用点零改动、logcat 与 mine.log 同步安静）；
+        // 机械层（逐帧采集/帧回调/测量计时）由各探针对象内部判 ProbeGate.ON 自闸，不依赖本段。
+        // 在闸外的（关闸照常落盘）：AppNav 哨兵 + 一切契约失败收容（快照读写失败 / WebView 崩溃 /
+        // 通知投递失败 / RichParse 清洗异常 / RichFreeze 定格失败 / RichConsole JS 错误）。
+        if (!ProbeGate.ON) {
+            listOf(
+                "RichRepro",  // 富内容卡 + 换版闪 + 点火 + 键换代 + B 系列 + Tailwind 标定……
+                "GeoProbe",   // 逐帧几何（含键盘窗）
+                "ThinkProbe", // 思考复现 + Gemini 思考增量
+                "RichPerf",   // 滚动卡顿（含 BodyBuildProbe 汇总行）
+                "ThinkTime",  // 思考容器时间轴
+                "FrameJank",  // 平台口径掉帧
+                "ChatScroll", // 思考收展 / 折叠控制
+            ).forEach(MineLog::silence)
+        }
         // Koin 先起：下面的 Coil 装配要按类型取共享 OkHttp 客户端（取不到就该在启动时炸，而不是首次加载图片时才炸）
         startKoin {
             androidContext(this@MineChatApp)

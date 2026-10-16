@@ -14,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalView
 import com.mine.minechat.core.model.log.MineLog
+import com.mine.minechat.core.model.log.ProbeGate
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -174,6 +175,7 @@ internal object FrameJankProbe {
  */
 @Composable
 internal fun FrameMetricsProbe(listState: LazyListState) {
+    if (!ProbeGate.ON) return // 全局闸：不起 HandlerThread、不挂 FrameMetrics 监听、不注册汇总落盘
     val view = LocalView.current
     DisposableEffect(view) {
         val window: Window? = view.context.findActivity()?.window

@@ -3,6 +3,20 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-16 · 渲染/滚动/全局 · 探针舰队收拢进全局唯一开关 ProbeGate（默认关，旧 GEO_ON 折叠退役）
+
+- **触发**：用户问「900 多行探针还开着吗？全局搜一遍」→ 全图清点（6 探针对象 1119 行 + 91 处 TODO(debug) 散点/33 文件 + 13 处直连 android.util.Log + 7 类测量型机械）后用户令：**全仓一个开关、全部接入、默认关闭**。
+- **新开关**：`core/model/log/ProbeGate.kt`（`object ProbeGate { val ON = false }`）——与 MineLog 同包（全仓可读、与日志汇点同科）；`val` 非 const 避免 ON=false 时 unreachable 告警，release 由 R8 常量传播照样折叠为死分支。
+- **三层接入**（翻一个闸同时翻转三层）：
+  1. **发射层**：`MineChatApp` 装配期按关态 `MineLog.silence` 静默 7 个取证标签（RichRepro/GeoProbe/ThinkProbe/RichPerf/ThinkTime/FrameJank/ChatScroll）——调用点零改动，logcat 与 mine.log 同步安静（MineLog.silence 既有汇点收口机制，旧「三行翻闸口」注释退役）；
+  2. **机械层**（关 = 不启动、挂点保留待唤醒）：FrameGeometryProbe/Host 全部采集与 GeoNode 挂点（**旧 GEO_ON 常量删除折叠**，9 处闸位改判 ProbeGate）；RichPerfProbe 的 mark/recordCostNs/cost + RichPerfScrollProbe composable 顶闸（滚动期 Choreographer 自续回调不再挂）；BodyBuildProbe.record + traceLargeTextMeasure（巨文本测量节点关 = 不挂）；ThinkingProbeNode.modifier（几何/点击挂点关 = 空 Modifier）；FrameMetricsProbe composable 顶闸（HandlerThread + FrameMetrics 常驻监听不再起）；
+  3. **直连层**：绕过 MineLog 的裸 `Log.d` 两处（ChatGenerationRunner 工具执行 / MarkdownMath latex 失败）行内判闸——**R8 不剥 android.util.Log**（实证：AGP 9.4.1 默认 proguard-android-optimize.txt 原文无 assumenosideeffects，项目 rules 仅骨架注释），这两处必须自带闸；混在契约标签下的取证行两处（RichContentSnapshotStore 反查零候选 / RichContentHost B 修复·B 几何·B 隔离读数）行内判闸。
+- **刻意不接（非探针）**：契约失败收容照常落盘（快照读写失败/WebView 崩溃/通知投递失败/RichParse 清洗异常/RichFreeze 定格失败/RichConsole JS 错误）；AppNav 哨兵（2026-10-14 起特意留闸外）；**功能性探测量只静读数不停机制**（RichVisualGate 视觉就绪探测、B 复量确认轮、`REPAIR_VH_JS` 兜底修复——B 修复脚本照跑、其取证读数随闸）。BuildConfig.DEBUG 守卫的 6 处 dump（logPartBlocks 等）本就 release 整段移除，未接入（避免 debug 构建行为变化）。
+- **纠正一条错误前提**：ReasoningStep 注释「w 级过 R8」不成立——R8 对 Log.w/d 一视同仁不剥，真正的热路径挡板是各处 BuildConfig.DEBUG 折叠；本次给无守卫的裸 Log.d 补闸即为此。
+- **验证**：`assembleRelease` EXIT=0；代码零 GEO_ON 残留（注释里的「已折叠退役」史注除外）。**装机后 mine.log 预期只剩契约日志**（当前窗取证 ≈25,300 行归零），4MB 帽翻档频率大降。
+- **恢复取证**：改 `ProbeGate.ON = true` 重编译——三层同时唤醒，91 处挂点原样在库。
+- **连带**：CLAUDE.md（GEO_ON 提法 → ProbeGate）、ui-rules.md §3.10 同步；FILETREE 新增 ProbeGate 条目 + 三处探针条目改注；全账 §11-4、待办 #37 探针处置段更新（91 处口径修正：上轮数 87 为取证期旧数）。
+
 ## 2026-10-16 · 会话切换 · 「冷却感」取证结案：collectLatest 回退（证伪拆除）+ 探针撤收
 
 - **触发**：方案 A + collectLatest 装机后用户复核——「突兀一定解决了，但冷却感还是在的」⇒ 两轮探针取证（switchSession 相位账单 / 点击锚点 / preheat 完成时刻 / 内容首帧时刻，logcat tag = SessionSwitch，结案即拆）。

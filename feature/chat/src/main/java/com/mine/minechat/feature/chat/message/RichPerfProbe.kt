@@ -8,6 +8,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalView
 import com.mine.minechat.core.model.log.MineLog
+import com.mine.minechat.core.model.log.ProbeGate
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.util.Locale
@@ -76,8 +77,9 @@ internal object RichPerfProbe {
         budgetNs = (ms * 1_000_000f).toLong().coerceAtLeast(1L)
     }
 
-    /** 记一个点事件（如「进入组合」）。传**常量**标签，避免热路径上字符串拼接。 */
+    /** 记一个点事件（如「进入组合」）。传**常量**标签，避免热路径上字符串拼接。闸 = 全局 [ProbeGate]。 */
     fun mark(label: String) {
+        if (!ProbeGate.ON) return
         synchronized(lock) {
             if (count >= CAP) {
                 dropped++
@@ -98,6 +100,7 @@ internal object RichPerfProbe {
      * ⚠ **入参纳秒**：首轮调用点先 `/1_000_000` 再传 ⇒ 源头截断亚毫秒（1680 次全记 0）。
      */
     fun recordCostNs(label: String, nanos: Long) {
+        if (!ProbeGate.ON) return
         synchronized(lock) {
             if (count >= CAP) {
                 dropped++
@@ -111,8 +114,9 @@ internal object RichPerfProbe {
         }
     }
 
-    /** 量一段同步耗时（如位图解码）并记录；返回原值，调用点零改动。 */
+    /** 量一段同步耗时（如位图解码）并记录；返回原值，调用点零改动。闸 = 全局 [ProbeGate]（关 = 直跑不计时）。 */
     fun <T> cost(label: String, detail: String, block: () -> T): T {
+        if (!ProbeGate.ON) return block()
         val start = System.nanoTime()
         val result = block()
         val used = System.nanoTime() - start
@@ -245,24 +249,22 @@ internal object RichPerfProbe {
  *
  * ## ⚠ 判据已废弃（2026-10-13，**不得再作为 jank 依据**）
  * 本探针用 `Choreographer` 帧回调间隔 > 1.5×预算 记「帧间隔异常」。该指标**定义不成立**：
- * **帧回调间隔 ≠ 帧渲染耗时**——120Hz 下 vsync 快于渲染，「本 vsync 无新内容提交」会让下一帧
- * 间隔变成 2×/3× 周期（16.6/24.9ms），**而那些帧完全健康**。故：
+ * **帧回调间隔 ≠ 帧渲染耗时**——120Hz 下 vsync 快于渲染，「本 vsync 无新内容提交」会让下一帧间隔
+ * 变成 2×/3× 周期（16.6/24.9ms），**而那些帧完全健康**。故：
  * - **用户有没有掉帧** ⇒ 只看 [FrameJankProbe]（`FrameMetrics`/deadline 平台口径），**不看本探针**
- * - 本探针保留的真实价值 = **帧间隔形态**（提交节奏）与**滚动期事件时间轴**（邻近动作归因），
- *   输出名已从「卡顿帧」改为「**帧间隔异常**」，避免误导
+ * - 本探针保留的真实价值 = **帧间隔形态**（提交节奏）与**滚动期事件时间轴**（邻近动作归因）
  *
- * ⚠ **勿再引用「旧判据高估 7 倍」这一说法——它是错的**：曾据「0.75% vs 平台 0.10%」下此断言，
- * 但那两数**分母不同**（本探针分母 = 滚动期帧数，平台 = 全部帧数）。同轮重测显示两者**绝对帧数
- * 同量级**（本探针 23 / 平台判据 10 / 平台 gfxinfo 19）。**不得**把本探针的比率与 `gfxinfo`
- * 的比率直接相除。
+ * ⚠ **勿再引用「旧判据高估 7 倍」——它是错的**：曾据「0.75% vs 平台 0.10%」下断言，但两数**分母不同**
+ * （本探针 = 滚动期帧数，平台 = 全部帧数）。同轮重测**绝对帧数同量级**（本 23 / 平台判据 10 / gfxinfo 19），
+ * **不得**把本探针比率与 `gfxinfo` 比率直接相除。
  *
- * ⚠ **帧回调只在滚动期挂**：`postFrameCallback` 自续 = 强制持续出帧（常驻满帧渲染，耗电且把管线
- * 人为焐热，反而污染测量）——故滚动开始才挂、停止即摘。
+ * ⚠ **帧回调只在滚动期挂**：`postFrameCallback` 自续 = 强制持续出帧（耗电且焐热管线污染测量）——滚动开始才挂、停止即摘。
  * ⚠ **停止后补一次延迟汇总**：位图解码发生在「滚到位」那一帧附近，可能晚于 `isScrollInProgress`
  * 翻 false 的瞬间落地；只 flush 一次会把这条关键证据漏掉。
  */
 @Composable
 internal fun RichPerfScrollProbe(listState: LazyListState) {
+    if (!ProbeGate.ON) return // 全局闸：不设预算、不挂 Choreographer 自续回调、不注册 flush
     val view = LocalView.current
     DisposableEffect(view) {
         RichPerfProbe.setBudgetMs(1000f / (view.display?.refreshRate ?: 60f))

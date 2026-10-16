@@ -2,6 +2,7 @@ package com.mine.minechat.feature.chat.message
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
+import com.mine.minechat.core.model.log.ProbeGate
 import java.util.Locale
 
 /**
@@ -45,6 +46,7 @@ internal object BodyBuildProbe {
      * 1680 次构建全部记 0，等于把「每次 0.4ms × 1680 次 = 672ms」抹平。**精度必须在调用点之前保住**。
      */
     fun record(nanos: Long, nodes: Int, spans: Int, inlineFormulas: Int) {
+        if (!ProbeGate.ON) return
         synchronized(lock) {
             count++
             totalNs += nanos
@@ -98,11 +100,12 @@ internal object BodyBuildProbe {
  * （约束透传、宽高原样，**行为零变**），量 [measurable.measure] 全时长（含 StaticLayout）记
  * [RichPerfProbe]。只对大段挂（调用点以字符数阈值门控），小段落零开销零噪声。
  */
-internal fun Modifier.traceLargeTextMeasure(): Modifier = then(
-    Modifier.layout { measurable, constraints ->
-        val start = System.nanoTime()
-        val placeable = measurable.measure(constraints)
-        RichPerfProbe.recordCostNs("巨文本测量", System.nanoTime() - start)
-        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-    }
-)
+internal fun Modifier.traceLargeTextMeasure(): Modifier =
+    if (ProbeGate.ON) then( // 全局闸关 = 不挂测量节点（零开销零噪声）
+        Modifier.layout { measurable, constraints ->
+            val start = System.nanoTime()
+            val placeable = measurable.measure(constraints)
+            RichPerfProbe.recordCostNs("巨文本测量", System.nanoTime() - start)
+            layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+        }
+    ) else this

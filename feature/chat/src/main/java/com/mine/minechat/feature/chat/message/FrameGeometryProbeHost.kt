@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import com.mine.minechat.core.model.log.MineLog
+import com.mine.minechat.core.model.log.ProbeGate
 import java.util.Locale
 
 /**
@@ -37,7 +38,7 @@ internal class GeoNode(val label: String) {
     var top: Float = Float.NaN
 
     internal fun modifier(): Modifier =
-        if (FrameGeometryProbe.GEO_ON) {
+        if (ProbeGate.ON) {
             Modifier.onGloballyPositioned { coords ->
                 top = coords.positionInRoot().y
                 height = coords.size.height
@@ -92,7 +93,7 @@ internal object FrameGeometryImeProbe {
 
     /** IME inset 变化：更新当前高度；窗口闲时首个变化武装之（同一次开/收动画内的后续 delta 只更新高度）。 */
     internal fun noteImeInset(heightPx: Int) {
-        if (!FrameGeometryProbe.GEO_ON) return
+        if (!ProbeGate.ON) return
         this.heightPx = heightPx
         if (!running) {
             running = true
@@ -102,19 +103,19 @@ internal object FrameGeometryImeProbe {
 
     /** ImeDelta 已入队（effects 收集器）——与执行标记分离。 */
     internal fun noteImeSend() {
-        if (!FrameGeometryProbe.GEO_ON) return
+        if (!ProbeGate.ON) return
         lastSendNanos = System.nanoTime()
     }
 
     /** ImeDelta 挂起滚动已执行完（`ScrollDirector`）。 */
     internal fun noteImeDeltaExec() {
-        if (!FrameGeometryProbe.GEO_ON) return
+        if (!ProbeGate.ON) return
         lastDeltaNanos = System.nanoTime()
     }
 
     /** ImeDelta 真丢弃（脱离阅读闸，`ScrollDirector`）——直接落一行。 */
     internal fun noteImeDrop() {
-        if (!FrameGeometryProbe.GEO_ON) return
+        if (!ProbeGate.ON) return
         MineLog.w(TAG, "GEO ImeDelta 丢弃（脱离阅读）")
     }
 

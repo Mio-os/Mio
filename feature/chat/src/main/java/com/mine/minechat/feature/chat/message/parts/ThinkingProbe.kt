@@ -11,6 +11,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.log.MineLog
+import com.mine.minechat.core.model.log.ProbeGate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -182,23 +183,28 @@ internal class ThinkingProbeNode {
     @Volatile
     internal var bottom = Float.NaN
 
-    /** 被动探针：零消费（Initial pass、不 consume），不与既有手势打架。 */
-    internal fun modifier(): Modifier = Modifier
-        .onGloballyPositioned { coords ->
-            val y = coords.positionInRoot().y
-            top = y
-            bottom = y + coords.size.height
-        }
-        .pointerInput(Unit) {
-            awaitEachGesture {
-                val down = awaitFirstDown(pass = PointerEventPass.Initial, requireUnconsumed = false)
-                ThinkingProbe.onTap(this@ThinkingProbeNode, down.position.x, down.position.y)
-                // 等本次手势抬起，避免一次点击被多帧重复计数
-                while (true) {
-                    val e = awaitPointerEvent(PointerEventPass.Initial)
-                    if (e.changes.none { it.pressed }) break
+    /** 被动探针：零消费（Initial pass、不 consume），不与既有手势打架。闸 = 全局 [ProbeGate]（关 = 空 Modifier 零回调）。 */
+    internal fun modifier(): Modifier =
+        if (ProbeGate.ON) {
+            Modifier
+                .onGloballyPositioned { coords ->
+                    val y = coords.positionInRoot().y
+                    top = y
+                    bottom = y + coords.size.height
                 }
-            }
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(pass = PointerEventPass.Initial, requireUnconsumed = false)
+                        ThinkingProbe.onTap(this@ThinkingProbeNode, down.position.x, down.position.y)
+                        // 等本次手势抬起，避免一次点击被多帧重复计数
+                        while (true) {
+                            val e = awaitPointerEvent(PointerEventPass.Initial)
+                            if (e.changes.none { it.pressed }) break
+                        }
+                    }
+                }
+        } else {
+            Modifier
         }
 }
 

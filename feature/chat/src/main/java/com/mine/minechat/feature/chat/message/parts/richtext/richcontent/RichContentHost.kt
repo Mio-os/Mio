@@ -8,6 +8,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.webkit.WebViewAssetLoader
 import com.mine.minechat.core.domain.repository.MessageVariableRepository
 import com.mine.minechat.core.model.log.MineLog
+import com.mine.minechat.core.model.log.ProbeGate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -225,21 +226,23 @@ internal class RichContentHost(
             view.loadDataWithBaseURL(SHELL_ORIGIN, wrapSvgDocument(activation.svg.orEmpty()), "text/html", "utf-8", null)
         }
         activationSession.markLoadStarted(activation.gen) // 装载已发：此后本次代次 pageFinished 才配 arm 就绪链
-        // TODO(debug) 兜底修复先行（400ms，少露破相帧），几何探针随后复核。结案后移除
+        // TODO(debug) 兜底修复先行（400ms 少露破相帧），几何探针随后复核，结案后移除；修复 = 功能不随闸，B 系列读数随全局 ProbeGate
         scope.launch {
             delay(400)
             val repair = evalWebViewJs(view, REPAIR_VH_JS)
-            MineLog.w(TAG, "B修复: $repair")
-            delay(1_100)
-            val js = "JSON.stringify({iw:innerWidth,ih:innerHeight,sx:scrollX,sy:scrollY," +
-                "dh:document.documentElement.scrollHeight,bh:document.body.scrollHeight," +
-                "bhr:Math.round(document.body.getBoundingClientRect().height)," +
-                "hhr:Math.round(document.documentElement.getBoundingClientRect().height)," +
-                "ch:document.documentElement.clientHeight,vv:visualViewport&&visualViewport.height," +
-                "vs:visualViewport&&visualViewport.scale,sh:screen.height,dpr:devicePixelRatio," +
-                "cbh:getComputedStyle(document.body).height})"
-            MineLog.w(TAG, "B几何: ${evalWebViewJs(view, js)}")
-            MineLog.w(TAG, "B隔离: ${evalWebViewJs(view, VIEWPORT_CHANNEL_BATTERY_JS)}")
+            if (ProbeGate.ON) {
+                MineLog.w(TAG, "B修复: $repair")
+                delay(1_100)
+                val js = "JSON.stringify({iw:innerWidth,ih:innerHeight,sx:scrollX,sy:scrollY," +
+                    "dh:document.documentElement.scrollHeight,bh:document.body.scrollHeight," +
+                    "bhr:Math.round(document.body.getBoundingClientRect().height)," +
+                    "hhr:Math.round(document.documentElement.getBoundingClientRect().height)," +
+                    "ch:document.documentElement.clientHeight,vv:visualViewport&&visualViewport.height," +
+                    "vs:visualViewport&&visualViewport.scale,sh:screen.height,dpr:devicePixelRatio," +
+                    "cbh:getComputedStyle(document.body).height})"
+                MineLog.w(TAG, "B几何: ${evalWebViewJs(view, js)}")
+                MineLog.w(TAG, "B隔离: ${evalWebViewJs(view, VIEWPORT_CHANNEL_BATTERY_JS)}")
+            }
         }
     }
 
