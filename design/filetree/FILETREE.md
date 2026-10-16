@@ -979,7 +979,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── RegexScriptDao.kt · 正则 DAO（observeGlobal/observeByOwner/observeByPreset/observeByGroup（管理 UI 反应式）/getByPreset（组装·导出一次性取）/getById/getByIds/getByOwner/upsert/deleteById/deleteByGroupId（删组级联））
 │   │       │   ├── RegexGroupDao.kt · 全局正则组 DAO（observeAll + observeGroupCounts（GROUP BY 聚合流）双流星库层 combine / countScripts / getById / upsert / deleteById + GroupScriptCount 投影）
 │   │       │   └── AssistantRefDao.kt · 助手全局引用 DAO（两张连接表 assistant_world_book/assistant_regex_script：get/replace WorldBookRefs + RegexScriptRefs 事务）
-│   │       └── di/DatabaseModule.kt · databaseModule：Room 实例（当前 version=27；★ 清库兜底 `fallbackToDestructiveMigration`、无迁移链——口径详版 design/claude/architecture.md §5.1 末）+ 13 DAO 单例
+│   │       └── di/DatabaseModule.kt · databaseModule：Room 实例（当前 version=28；★ 清库兜底 `fallbackToDestructiveMigration`、无迁移链——口径详版 design/claude/architecture.md §5.1 末）+ 13 DAO 单例
 │   ├── datastore/                  · DataStore 设置（Android library · 依赖 core:model）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
@@ -1383,6 +1383,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── 工作环境实现.md           · ★ WorkEnv 成品实现（文件面 L0/L1 + Linux 面 L2 现在形：三层能力 / 目录树即真相 / rootfs 安装链 / proot 执行链 / 审批闸门 / 九件套工具 / UI 三页 / 护栏知情项 / 文件索引）
 │   │   ├── 渲染/                    · 消息渲染管线文档
 │   │   │   ├── 渲染管线与流式时序.md  · 从 SSE 到 Compose 的完整渲染数据流 + 流式逐字/语法检测时序
+│   │   │   ├── 滚动与跟随实现全账.md  · ★ 滚动/跟随/防闪全仓审计（专职机器 13 文件 1823 行、8 指令 3 源、3 套独立实现、补丁轮次与 87 处 TODO(debug)；**§7 自辨结论：滚动层只认数字、身份在内容层**；§8 换版本闪逐帧定罪 13/13 全为变高向、顶边钉住）
 │   │   │   └── 富内容快照与激活实现.md · ★ 富内容成品实现现在时（2026-10-11 真机轮）：首帧生成链含稳定门 v2 常数 / vh=0 契约全档 / 快照仓与键 / 卡面三档 / 激活层终版 chrome 与刷新重截语义 / 文件汇点取证 / **瓶颈台账 12 条** / 待裁清单（门 v3 分级渐进 P0）；方案档案冻结不回改、修订以本文为准
 │   │   └── 性能/                    · 性能实现文档
 │   │       ├── 性能技术实现.md        · ★ 性能现状全景台账（保活并发 / 缓存五层 / 数据层 / 渲染滚动 / 启动 / 网络 / 构建包体 + 债务台账编号只增不删）
@@ -1405,7 +1406,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── 数据管理/                 · 整机备份与覆盖恢复（设置→应用数据第二入口，新 feature:datamanage，方案.md = 拍板 D1–D10〔导出=主库 16 表 + 4 DataStore + filesDir 附件/头像/背景/字体；导入=清空覆盖 + manifest 版本闸；知识库与工作区延 M2〕+ 待办清单.md = 分家台账 = 全局 #20；**立项未开工**）
 │   │   ├── MVU变量/                  · MVU（MagVarUpdate）变量框架原生重写（方案.md = 拍板 D1–D12 + 九段生命周期：主库新表 message_variable〔PK=message_id、1:1、FK CASCADE〕+ core:domain/variable 解析/执行引擎（纯函数零 IO）+ message 作用域 3 条宏；待办清单.md = 分家台账 = 全局 #32；⚠ 超出 ST 四件套边界，依据 = 用户明令；M1 实施中：数据层 + 解析/执行引擎已落地，余初始化器·宏数据源·生成收尾接线·展示 UI）
 │   │   ├── 富内容渲染/ · 代码块富内容 + 正文 HTML 组件渲染（全局 #9 + MVU 待裁 #5 ②③ 合成立项：三档路由〔①文本级〔归 MVU T9〕→ ② 原生 HTML/CSS 子集渲染器 → ③ WebView 快照+激活双层〕+ 活性检测判据〔jsoup 静态扫：script/`on*`/`javascript:`/输入·提交·媒体·嵌套 → ③，干净 → ②〕+ 交互二分法 + A 类 mermaid 离线壳 + B 类安全契约全开；方案.md = 拍板 D1–D21；待办清单.md = 分家台账 = 全局 #9，M1–M3 已全清，后续 T15–T17〔T17 已结案 2026-10-13，T15/T16 按用户裁定暂不动〕）
-│   │   └── 正文渲染性能/ · 正文渲染卡顿专项（P1；方案.md v0.1 = 现状证据 + 归因修正 + 测量计划 + 冻结边界 + 验收指标，**测量阶段、源码修改暂停**）：T17 位图解码移出主线程后暴露的下一层卡顿；实测**否证**「解析在重组热路径」（290s 内主线程解析仅 3 次〔13.2/3.3/2.3ms〕且无一次落在卡顿帧窗口、取产物命中 0.1ms），第一调查对象改为 `MarkdownInline` 的 `buildAnnotatedString`（**无 remember ⇒ 每次重组无条件重建**；一窗 473 次重组 = 473 次重建）
+│   │   ├── 正文渲染性能/ · 正文渲染卡顿专项（P1；方案.md v0.1 = 现状证据 + 归因修正 + 测量计划 + 冻结边界 + 验收指标，**测量阶段、源码修改暂停**）：T17 位图解码移出主线程后暴露的下一层卡顿；实测**否证**「解析在重组热路径」（290s 内主线程解析仅 3 次〔13.2/3.3/2.3ms〕且无一次落在卡顿帧窗口、取产物命中 0.1ms），第一调查对象改为 `MarkdownInline` 的 `buildAnnotatedString`（**无 remember ⇒ 每次重组无条件重建**；一窗 473 次重组 = 473 次重建）
+│   │   └── 快照一屏化与手动定格/ · 富内容快照升级（方案.md = 拍板 D1–D9：截高 = min(内容高, 一屏)〔不足按内容·白底不留，mermaid 豁免〕+ 激活层定格键〔抓当前 DOM 剥 script → 快照引擎重渲覆盖原缓存键；与刷新键对称——刷新喂源码回初始态、定格喂 DOM 存当前态〕+ PNG 维持〔WebP 备选〕；待办清单.md = 分家台账 = 全局 #38）
 │   ├── testcases/                   · 测试材料用例库（喂 :core:domain:derive 推算跑手；运行产物 out/ 不进树）
 │   │   └── pipeline/                · 提示词管线用例（*.case.json 清单 + 角色卡/世界书/正则材料 + README 格式说明）
 │   ├── demo/                        · UI 预览与请求体原型 HTML（一次性草稿，不逐一列举；think_bodyreq.html = 思考请求体原型，ThinkingConfig 等源注释指向它）

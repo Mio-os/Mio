@@ -55,8 +55,10 @@ internal object FrameGeometryProbe {
     private const val TAG = "GeoProbe"
 
     /** 键盘弧收官总闸（2026-10-14 九轮）：false = 全部采集/采样/落盘静默，挂点保留待唤醒
-     *  （改 true 重编译即恢复取证）。运行时成本 ≈ 0。 */
-    internal const val GEO_ON = false
+     *  （改 true 重编译即恢复取证）。运行时成本 ≈ 0。
+     *  2026-10-16 待办 #37 三源生成期门根治真机验证通过（15 窗 / 0 点火 / 增高向 4-4 顶锚零回拉）；
+     *  **用户令留观不回收**——保持 true 跑日常，回归随时留痕。 */
+    internal const val GEO_ON = true
 
     /** 首帧前保留帧数。 */
     private const val BEFORE = 24

@@ -110,10 +110,15 @@ internal class FollowState {
  *   （发送瞬间另有 JumpToBottom 无条件兜底）；**不无条件复位**——否则读历史的用户在收尾瞬间会被
  *   补钉点火硬拽回底（2026-09-22 与补钉同批校准）。
  * - 点火：三个**外因**源，一律只置电平（onPin → Pin → 合流异步 requestScrollToItem），不驱动同步动作——
- *   ① **parts 真变（结构变更：chunk / 版本切换 / 编辑收口——夜十六起非生成期同样放行）**：前沿占位。
+ *   **三源一律仅生成期（2026-10-15 待办 #37 边界收回）**：业务层三入口（onSwipeVersion / onEditMessage /
+ *   onRegenerate）本就先挡 isGenerating ⇒ 离散内容替换只发生于非生成期、流式增长只发生于生成期——
+ *   此门与业务边界同线。非生成期的一切增高（换版 / 编辑 / 虚拟开场白 / 图片渐载 / 统计行）不点火，
+ *   走顶锚下淌（库默认语义）；底边离锚时回底 FAB 自现（[rememberJumpFabVisible] 的 !generating 支路）。
+ *   ① **parts 真变（结构变更：chunk / 版本切换 / 编辑收口）**：前沿占位。
  *      渲染侧异步回灌未落地时，这枚电平会被「当时还旧的底」那次测量消费掉，所以它**不是**保证项；
- *      换版/编辑时气泡换代即拆子树（高度首测即终值）⇒ 电平由新高度自己那次测量消费 = 钉底同帧、
- *      底边不动（界限稳定）；
+ *      ⚠ 夜十六（381c642）曾以「气泡换代即拆子树 ⇒ 电平由新高度那次测量消费 ⇒ 钉底同帧」为由放行
+ *      非生成期——**真机 744 帧否证**（13 闪帧过冲 +1401~+5578 全部发生；① 15/15 过冲=0，从未起
+ *      保护作用），门收回；
  *   ② **渲染提交脉冲**（[RenderCommitTick]，artifact 落地那一刻；思考无 artifact，由 [ReasoningStep]
  *      在内容变化同拍补打，2026-10-10）：与「高度即将变化」因果对齐，
  *      电平必然 pending 在增长自己那次测量里 = 六版「预布局合流」语义原样复现（2026-09-22 补，根治项）；
@@ -256,31 +261,42 @@ private suspend fun CoroutineScope.followObserverLoop(
                     !(listState.isScrollInProgress && !followState.imeScrolling) && !touchFlag.touching
                 var fire = false
                 var src = ' '
-                // ① parts 真变 = 结构变更（chunk / 换版 / 编辑收口；夜十六：非生成期同放行——换版/编辑
-                // 时气泡高度首测即终值，电平由新高度自己那次测量消费 ⇒ 钉底同帧、底边不动）
+                // ① parts 真变 = 结构变更（chunk / 换版 / 编辑收口）——**仅生成期**（2026-10-15 待办 #37
+                // 边界收回）。夜十六（381c642）曾放行非生成期，理由「气泡换代即拆子树 ⇒ 电平由新高度那次
+                // 测量消费 ⇒ 钉底同帧」——**真机 744 帧否证**：13 闪帧过冲 +1401~+5578 全部发生、
+                // ① 15/15 过冲=0（电平全被旧底消费，从未起保护作用）⇒ 门收回。业务层三入口
+                // （onSwipeVersion / onEditMessage / onRegenerate）本就先挡 isGenerating ⇒ 此门与业务
+                // 边界同线；非生成期 parts 变化不点火，走顶锚下淌（库默认语义）
                 if (parts != prevParts) {
                     prevParts = parts
-                    if (idle && !imeHoldFire) { fire = true; src = '①' }
+                    if (generatingState.value && idle && !imeHoldFire) { fire = true; src = '①' }
                 }
                 // ② 渲染提交脉冲（artifact 落地）：与高度变化同拍 → 电平必 pending 在增长那次测量里
+                // ——**仅生成期**（2026-10-15 待办 #37 与①同门）：非生成期的提交脉冲增高与换版同构
+                // （离散结构替换），一并收回；实测它在换版闪里 13 次带过冲点火，是拉回参与者之一
                 if (revision != prevRevision) {
                     prevRevision = revision
-                    if (idle && !imeHoldFire) { fire = true; src = '②' }
+                    if (generatingState.value && idle && !imeHoldFire) { fire = true; src = '②' }
                 }
                 // ③ 正向电平补钉：兜住无 parts / 无提交的高度变化（统计行 / 思考收起 / 图片 / 锚线抬高——
                 // 键盘另有 ImeDelta 专线，且动期**停火**：imeMoving 窗内本源静默、前馈独占，静止后由运动窗
                 // 关沿的残差修剪收口——2026-10-14 键盘根治，双驱动打架帧证见 ui-rules §3.9 证据块）；
-                // 无进展锁定——同一未改善的缺口只点火一次，缺口归位（≤ 带宽）即解锁
+                // 无进展锁定——同一未改善的缺口只点火一次，缺口归位（≤ 带宽）即解锁。
+                // **仅生成期**（2026-10-15 待办 #37）：本源是换版闪的拉回真凶（点火归因 18/18 过冲>0、
+                // 纯反应式——永远在越线出现之后才动）。非生成期的一切增高（图片渐载 / 统计行 / 思考收起）
+                // 与换版同构 = 离散结构替换，一并改走顶锚下淌；IME 通路（ImeDelta / ImeGrowth / Trim /
+                // imeHoldFire）不受此门影响，键盘刚性照旧
                 if (overhang <= bandPx) {
                     firedGap = Float.NaN
-                } else if (idle && !followState.imeMoving &&
+                } else if (generatingState.value && idle && !followState.imeMoving &&
                     (firedGap.isNaN() || abs(overhang - firedGap) > pinGapProgressPx)
                 ) {
                     firedGap = overhang
                     fire = true; src = '③'
                 }
                 if (fire) {
-                    // TODO(debug) 夜十六取证（结案后删）：点火源 + 当时底边过冲量——验证换版钉底同帧消费
+                    // TODO(debug) 点火留痕——**用户令留观不回收**（2026-10-16 待办 #37 根治验证后仍保留）：
+                    // 源号 + 当时底边过冲量。生成期点火属正常（流式跟手）；非生成期若再现即回归信号。
                     MineLog.w("RichRepro", "点火$src: 过冲=${overhang.toInt()} 跟随=${followState.following}")
                     onPin()
                 }
