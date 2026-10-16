@@ -9,6 +9,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.minechat.core.designsystem.component.LocalNavForeground
 import com.mine.minechat.feature.preset.component.PresetDetailContent
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -41,7 +42,10 @@ fun PresetDetailScreen(
             onBack()
         }
     }
-    BackHandler { saveAndBack() }
+    // 栈顶门（2026-10-16 手势被吞根治）：本页有 push 子页入口（进条目编辑 / 预设正则页），
+    // 转场期间手势被无条件 enabled 的 BackHandler 吞掉会误触发 saveAndBack（pop 刚
+    // push 的子页）——以 [LocalNavForeground] 加门，非栈顶时禁用
+    BackHandler(enabled = LocalNavForeground.current) { saveAndBack() }
 
     PresetDetailContent(
         uiState = uiState,

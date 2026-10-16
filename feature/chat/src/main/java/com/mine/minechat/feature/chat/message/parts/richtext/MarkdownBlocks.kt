@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.chat.message.parts.richtext
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -85,7 +86,7 @@ private fun TagDispatch(
         )
         "pre" -> MarkdownCodeBlockElement(node, blur, hazeState)
         "blockquote" -> MarkdownBlockquote(node, formulas, blur, hazeState, htmlEnabled)
-        // hr 的行距由源换行符供给（台账 #33 问题三：块间距全靠 br 记账，样式不得再垫 vertical padding）
+        // hr 素线（rikkahub Divider 同款）：呼吸位由根/容器 spacedBy(12dp) 供给
         "hr" -> HorizontalDivider(
             modifier = Modifier,
             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
@@ -164,7 +165,15 @@ internal fun MarkdownList(
     hazeState: HazeState? = null,
     htmlEnabled: Boolean = false,
 ) {
-    Column(modifier = Modifier.padding(start = (level * ListItemLevelInset.value).dp, top = 2.dp, bottom = 2.dp)) {
+    // rikkahub 列表两档：松散列表（项间空行 ⇒ GFM 把项内容包 <p>）= blockSpacing(12dp)，
+    // 紧凑列表 = 12/3 = 4dp；项内子块用同一档（同 rikkahub 的 spacing 参数下传）
+    val items = element.children().filter { it.tagName().lowercase() == "li" }
+    val tight = items.none { li -> li.children().any { it.tagName().lowercase() == "p" } }
+    val itemSpacing = if (tight) 4.dp else 12.dp
+    Column(
+        modifier = Modifier.padding(start = (level * ListItemLevelInset.value).dp, top = 2.dp, bottom = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(itemSpacing),
+    ) {
         var index = 1
         element.children().forEach { item ->
             if (item.tagName().lowercase() != "li") return@forEach
@@ -176,13 +185,21 @@ internal fun MarkdownList(
                     style = LocalTextStyle.current,
                     modifier = Modifier.padding(end = 6.dp),
                 )
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(itemSpacing)) {
                     // 列表项内容分派：块级元素（含代码块）走 MarkdownBlock，行内元素并入 Paragraph，嵌套列表递归
+                    // HTML 空白语义（#40）：纯空白 run 整段丢弃；run 边缘 trim（HtmlWhitespace.runNodes）；
+                    // Paragraph 侧 trimEdges 关闭防双扣
                     var inlineRun = mutableListOf<Node>()
                     @Composable
                     fun flushInline() {
                         if (inlineRun.isNotEmpty()) {
-                            Paragraph(inlineRun, formulas, htmlEnabled = htmlEnabled, blur = blur, hazeState = hazeState)
+                            val run = HtmlWhitespace.runNodes(inlineRun)
+                            if (run.isNotEmpty()) {
+                                Paragraph(
+                                    run, formulas, htmlEnabled = htmlEnabled, blur = blur, hazeState = hazeState,
+                                    trimEdges = false,
+                                )
+                            }
                             inlineRun = mutableListOf()
                         }
                     }
@@ -228,6 +245,7 @@ internal fun MarkdownBlockquote(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     ProvideTextStyle(LocalTextStyle.current.copy(fontStyle = FontStyle.Italic, color = colorScheme.onSurfaceVariant)) {
+        // 块距走样式（#40，rikkahub QuoteBlock 同款 12dp）——空白字符不再供给行距
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -239,6 +257,7 @@ internal fun MarkdownBlockquote(
                     drawContent()
                 }
                 .padding(start = BlockQuoteContentInset),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             element.childNodes().forEach { MarkdownBlock(it, formulas, blur, hazeState, htmlEnabled) }
         }

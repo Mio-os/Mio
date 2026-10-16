@@ -66,6 +66,13 @@ internal object FrameJankProbe {
     private var maxUi = 0L
     private var maxGpu = 0L
     private var maxIssue = 0L
+    // 2026-10-16 巨帧定罪补相位：69K 字符消息滚回现 442~477ms 单巨帧而 UI 相（LAYOUT_MEASURE+DRAW）
+    // 仅 30ms——440ms 大头不在已测相位。补三相：ANIMATION（Choreographer 动画段 = **Compose 组合
+    // 的执行段**）、SYNC（RenderThread 等 GPU fence）、迟到（VSYNC−INTENDED_VSYNC = 帧晚了多久才
+    // 被处理 ⇒ 主线程被超长工作占死、中间帧全部蒸发的直接量）。
+    private var maxAnim = 0L
+    private var maxSync = 0L
+    private var maxLate = 0L
 
     /** 掉帧帧的分相累计（归因「慢在哪一相」）。 */
     private var jankUiSum = 0L
@@ -89,6 +96,9 @@ internal object FrameJankProbe {
         gpuNs: Long,
         issueNs: Long,
         deadlineNs: Long,
+        animNs: Long,
+        syncNs: Long,
+        lateNs: Long,
     ) {
         if (!recording) return
         // 判据：帧总时长超过该帧 deadline ⇒ 掉帧（与 gfxinfo 同源同义）
@@ -100,6 +110,9 @@ internal object FrameJankProbe {
             if (uiNs > maxUi) maxUi = uiNs
             if (gpuNs > maxGpu) maxGpu = gpuNs
             if (issueNs > maxIssue) maxIssue = issueNs
+            if (animNs > maxAnim) maxAnim = animNs
+            if (syncNs > maxSync) maxSync = syncNs
+            if (lateNs > maxLate) maxLate = lateNs
             if (jankyFrame) {
                 janky++
                 jankUiSum += uiNs
@@ -107,6 +120,7 @@ internal object FrameJankProbe {
                 jankIssueSum += issueNs
                 if (details.size < DETAIL_CAP) {
                     details += "UI=${ms(uiNs)} GPU=${ms(gpuNs)} 提交=${ms(issueNs)} " +
+                        "动画=${ms(animNs)} 同步=${ms(syncNs)} 迟到=${ms(lateNs)} " +
                         "总=${ms(totalNs)} 预算=${ms(deadlineNs)}"
                 }
             }
@@ -125,7 +139,8 @@ internal object FrameJankProbe {
         val rate = String.format(Locale.US, "%.2f", 100.0 * janky / frames)
         out += "掉帧(平台口径 total>deadline): 帧=$frames 掉帧=$janky ($rate%) " +
             "均总=${ms(sumTotal / frames)}ms 最大总=${ms(maxTotal)}ms"
-        out += "分相最大: UI=${ms(maxUi)}ms GPU=${ms(maxGpu)}ms 提交=${ms(maxIssue)}ms"
+        out += "分相最大: UI=${ms(maxUi)}ms GPU=${ms(maxGpu)}ms 提交=${ms(maxIssue)}ms " +
+            "动画(组合)=${ms(maxAnim)}ms 同步=${ms(maxSync)}ms 迟到=${ms(maxLate)}ms"
         if (janky > 0) {
             out += "掉帧分相均: UI=${ms(jankUiSum / janky)}ms GPU=${ms(jankGpuSum / janky)}ms " +
                 "提交=${ms(jankIssueSum / janky)}ms"
@@ -139,6 +154,9 @@ internal object FrameJankProbe {
         maxUi = 0L
         maxGpu = 0L
         maxIssue = 0L
+        maxAnim = 0L
+        maxSync = 0L
+        maxLate = 0L
         jankUiSum = 0L
         jankGpuSum = 0L
         jankIssueSum = 0L
@@ -169,7 +187,13 @@ internal fun FrameMetricsProbe(listState: LazyListState) {
             val gpu = metrics.getMetric(FrameMetrics.GPU_DURATION)
             val issue = metrics.getMetric(FrameMetrics.COMMAND_ISSUE_DURATION) +
                 metrics.getMetric(FrameMetrics.SWAP_BUFFERS_DURATION)
-            FrameJankProbe.onFrame(total, ui, gpu, issue, deadline)
+            // 补相位（2026-10-16 巨帧定罪，见 FrameJankProbe.onFrame 注释）：动画段（Compose 组合执行段）、
+            // GPU fence 等待、帧迟到量（实际 vsync − 应到 vsync）。
+            val anim = metrics.getMetric(FrameMetrics.ANIMATION_DURATION)
+            val sync = metrics.getMetric(FrameMetrics.SYNC_DURATION)
+            val late = metrics.getMetric(FrameMetrics.VSYNC_TIMESTAMP) -
+                metrics.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP)
+            FrameJankProbe.onFrame(total, ui, gpu, issue, deadline, anim, sync, late)
         }
         window?.addOnFrameMetricsAvailableListener(listener, handler)
         onDispose {

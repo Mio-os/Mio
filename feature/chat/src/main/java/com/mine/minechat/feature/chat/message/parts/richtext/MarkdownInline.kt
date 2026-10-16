@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.chat.message.parts.richtext
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.InlineTextContent
@@ -29,11 +30,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import com.mine.minechat.core.renderengine.latex.LatexInlineMeasurer
 import com.mine.minechat.core.renderengine.latex.LocalLatexMeasurer
 import com.mine.minechat.core.renderengine.latex.rememberLatexInlineMeasurer
 import com.mine.minechat.feature.chat.message.BodyBuildProbe
+import com.mine.minechat.feature.chat.message.traceLargeTextMeasure
 import dev.chrisbanes.haze.HazeState
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
@@ -64,9 +67,14 @@ internal fun Paragraph(
     htmlEnabled: Boolean = false,
     blur: Boolean = false,
     hazeState: HazeState? = null,
+    // HTML 空白语义（#40）：块的首尾空白 trim；flushInline 的 run 已在 HtmlWhitespace.runNodes
+    // 处理过 ⇒ 传 false 防双扣。文本折叠发生在 InlineParagraphText（TextNode.text()）。
+    trimEdges: Boolean = true,
 ) {
+    val rowNodes = if (trimEdges) HtmlWhitespace.trimEdges(nodes) else nodes
+
     // 整段 = 单一块公式占位符 → 渲染块公式（居中 + 横向滚动）
-    val singleText = nodes.singleOrNull() as? TextNode
+    val singleText = rowNodes.singleOrNull() as? TextNode
     if (singleText != null) {
         val blockLatex = blockMathLatex(singleText.text(), formulas)
         if (blockLatex != null) {
@@ -75,9 +83,10 @@ internal fun Paragraph(
         }
     }
 
-    val segments = nodes.splitByImages()
+    val segments = rowNodes.splitByImages()
     if (segments.any { it is ParagraphSegment.Img }) {
-        Column(modifier = modifier) {
+        // 图文混排分段列：4dp（rikka InlineContent FlowRow 同档）
+        Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             segments.forEach { segment ->
                 when (segment) {
                     is ParagraphSegment.Img -> MarkdownImageBlock(segment.src, blur = blur, hazeState = hazeState)
@@ -87,7 +96,7 @@ internal fun Paragraph(
         }
         return
     }
-    InlineParagraphText(nodes, formulas, textAlign, htmlEnabled, modifier)
+    InlineParagraphText(rowNodes, formulas, textAlign, htmlEnabled, modifier)
 }
 
 /** 段落正文本体：行内节点 → 单一 AnnotatedString Text（拆出供图文混排分段复用）。 */
@@ -127,6 +136,8 @@ private fun InlineParagraphText(
         // 对齐 MR：含行内公式的段落去掉固定 lineHeight，行高由高瘦公式自然撑开；
         // 否则 bodyLarge 默认 lineHeight=24sp 会把 ~42sp 的分式/根号夹在固定行高里上下溢出、与相邻行贴合。
         val hasInlineMath = inlineContents.isNotEmpty()
+        // 大段 Text 挂测量计时（2026-10-16 巨帧取证：69K 剥壳巨段的 StaticLayout 单测耗时，BodyBuildProbe 家族）
+        val measureTrace = if (annotated.length > 4096) Modifier.traceLargeTextMeasure() else Modifier
         Text(
             text = annotated,
             style = if (hasInlineMath) textStyle.copy(lineHeight = TextUnit.Unspecified) else textStyle,
@@ -135,7 +146,7 @@ private fun InlineParagraphText(
             inlineContent = inlineContents,
             textAlign = textAlign,
             // 不再 fillMaxWidth：段落随内容自然撑开，让用户气泡短消息窄而右对齐（满宽由气泡容器决定，见 AssistantBodyBubble）
-            modifier = modifier,
+            modifier = modifier.then(measureTrace),
         )
     }
 }
@@ -153,7 +164,10 @@ private fun appendInline(
     contentColor: Color,
 ) {
     when (node) {
-        is TextNode -> builder.appendMathAware(node.text(), formulas, inlineContents, latexMeasurer, textStyle, contentColor)
+        // HTML 空白语义（#40 真机修正版）：换行保真——collapseText 折空白 run（\n=换行永存、
+        // 2+\n 封顶 1 空行、纯空格折 1）绝不再把 \n 折成空格（text() 干的事 = #38 原 bug 复发）；
+        // markdown 段内换行另有 EOL→br 管线兜底。DOM 里的 wholeText 仍逐字（守恒/导出真相）。
+        is TextNode -> builder.appendMathAware(HtmlWhitespace.collapseText(node.wholeText), formulas, inlineContents, latexMeasurer, textStyle, contentColor)
 
         is Element -> {
             val tag = node.tagName().lowercase()

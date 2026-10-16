@@ -12,11 +12,11 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * 显示端清洗验收（台账 #33 问题二 + 问题三，2026-10-09）：把「AI 原生输出 / 正则替换产物」的
- * 各种形态逐个喂进 **真链路**（GFM → jsoup → [HtmlDisplaySanitizer]），断言
+ * 显示端清洗验收（台账 #33 问题二；2026-10-16 全局 #39 原样渲染回归后重校）：把「AI 原生输出 /
+ * 正则替换产物」的各种形态逐个喂进 **真链路**（GFM → jsoup → [HtmlDisplaySanitizer]），断言
  * **文本守恒**（可见文本 ≥ 应可见文本一半）、**噪声不当正文**（CSS/JS 源码不显示）、
- * **不配平不作为**（未闭合 `title`/`style` 吞掉的正文必须保住）、**空行数与源一致**
- * （源里 1 个空行不得渲染成 2~3 个，见 ⑫~⑭）。
+ * **不配平不作为**（未闭合 `title`/`style` 吞掉的正文必须保住）、**空白原样**（#39：清洗器
+ * 不再碰 \n/空格/br——块界门票在渲染层结算，见 [VerbatimRenderSemanticsTest]）。
  *
  * flavour/parser 直接用**线上真件**（`MarkdownMath.kt` 的 internal `flavour`/`parser`，含段内 EOL→br
  * 覆写）——2026-10-09 曾用裸 GFM，恰好看不见段内软换行这一格，才漏掉「空行被放大」。
@@ -61,7 +61,10 @@ class DisplaySanitizeTest {
         val (document, _) = run("<game>第一行\n第二行</game>")
         val text = bodyText(document)
         assertTrue(text.contains("第一行") && text.contains("第二行"), "未知标签正文丢失：$text")
-        assertTrue(document.body().select("br").size >= 1, "未知标签换行未成 br：${document.body().html()}")
+        assertTrue(
+            document.body().select("br").size >= 1,
+            "段内换行应成 br（EOL→br 管线，#40 折叠语义下的正文换行通道）：${text.replace("\n", "\\n")}",
+        )
     }
 
     @Test
@@ -130,21 +133,19 @@ class DisplaySanitizeTest {
     }
 
     @Test
-    fun `⑩ 模板行尾空白不得渲染成大段空行`() {
+    fun `⑩ 模板空白不放大且正文不丢（#40）`() {
         val content = "<style>.card{color:red}</style>\n\n   \n\n<p>正文一</p>\n\n\n   \n\n<p>正文二</p>\n\n"
         val (document, display) = run(content)
-        assertTrue(
-            display.anomalies.any { it.startsWith("ws=") || it.startsWith("br=") },
-            "空白未归一：${display.anomalies}",
-        )
+        // #40 HTML 空白语义：清洗器仍不碰空白（DOM=源真相，守恒依据）；「模板空白不得放大成
+        // 大段空行」由渲染层保证（HtmlWhitespace：纯空白节点不渲染 + text() 折叠 + trim）
         val text = bodyText(document)
-        assertFalse(text.contains("\n\n"), "渲染文本仍有连续空行：${text.replace("\n", "\\n").take(120)}")
         assertTrue(text.contains("正文一") && text.contains("正文二"), "正文丢失：$text")
-        assertFalse(bodyText(document).contains("color:red"), "CSS 被当正文")
+        assertFalse(display.fallback, "不应误判守恒失配：$display")
+        assertFalse(text.contains("color:red"), "CSS 被当正文")
     }
 
     @Test
-    fun `⑩ 代码块内空白原样保留`() {
+    fun `⑪ 代码块内空白原样保留`() {
         val (document, _) = run("```\nline1\n\n\nline4\n```")
         val code = document.selectFirst("pre")?.wholeText() ?: ""
         assertTrue(code.contains("line1\n\n\nline4"), "代码块空白被折叠：${code.replace("\n", "\\n")}")
@@ -179,19 +180,15 @@ class DisplaySanitizeTest {
     }
 
     @Test
-    fun `拆片后紧跟空白段 锚点失效不崩溃（闪退回归）`() {
-        // 2026-10-15 闪退回归形态：未知标签内「含换行文本 + br/空白段」——splitTextNode 拆片并
-        // remove 原节点后，紧随的空白段折算若锚在快照位（已脱离 DOM 的原节点）上寄生 br，
-        // jsoup after() 的父节点断言直接抛 ValidationException 杀进程。修复后锚点取活前邻（拆片末片）。
+    fun `拆片形态不崩溃且 br 原位原数（闪退回归 × br 永生）`() {
+        // 2026-10-15 闪退形态的输入；#39 后拆片/折算机器不存在——同输入下：不崩溃、正文逐字、
+        // 源里的 br 元素**原位原数**（不删、不增、不搬——「只要有 BR 标签它就是换行」）
         val source = "<game>第一行\n第二行<br>\n\n</game>"
         val document = Jsoup.parse(source)
         val display = HtmlDisplaySanitizer.sanitize(document, source)
         assertFalse(display.fallback, "不应触发守恒兜底：$display")
         val text = bodyText(document)
-        assertTrue(text.contains("第一行") && text.contains("第二行"), "正文丢失：$text")
-        assertTrue(
-            document.body().select("br").size >= 3,
-            "换行资产未寄生成 br：${document.body().html()}",
-        )
+        assertTrue(text.contains("第一行\n第二行"), "正文换行未逐字：${text.replace("\n", "\\n")}")
+        assertEquals(1, document.body().select("br").size, "br 数量应与源一致：${document.body().html()}")
     }
 }

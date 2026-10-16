@@ -101,7 +101,7 @@ internal fun RichContentBlockCard(
         // 保持上一版快照直至新代次落定（Ready 原子换图；Failed/Idle 仍按 D18 定格源码正面）。
         // 协调器契约不动：Pending 语义照旧是「已排队/去抖中」（isIdle 释放判据依赖它），粘性只在显示端。
         // 治C 夜十（2026-10-15，掉档链条定罪 + 业界通例 useOldImageOnUrlChange）：sticky 回归只按
-        // blockId 键——换版本**持旧图**直至新图落定 ⇒ 卡高恒 3648、气泡首帧=终帧；代价 = 旧图与新文
+        // blockId 键——换版本**持旧图**直至新图落定 ⇒ 卡高恒 3648、气泡高度零跳变；代价 = 旧图与新文
         // 同框约一拍（引擎重渲 ~150ms），内容级轻微重叠远轻于「684 掉档 → +2964 动画爬回 700ms」的
         // 高度级闪（夜四~夜九按 spec 键断桥的教训：掉档链从断桥处生长）。
         val sticky = remember(blockId) { StickyFace() }
@@ -225,7 +225,7 @@ private fun SnapshotFace(
     }
     // 夜四→夜十：peek 未命中不再回落 4:3（684 掉档 → 文本+684 → 容器把 +2964 当增量动画播
     // ~700ms，真机曲线定罪）。改**持上一就绪比值**（业界通例 useOldImageOnUrlChange：旧图在位、
-    // 盒子恒旧比值，新位图落地平滑过渡新比值）——换版卡高恒 3648，气泡首帧=终帧。首次组合从未
+    // 盒子恒旧比值，新位图落地平滑过渡新比值）——换版卡高恒 3648，气泡高度零跳变。首次组合从未
     // 就绪过（无旧比值）才用 4:3 中性（夜四「全屏空盒」防线仍守：盒里无图不高张）。
     var heldRatio by remember { mutableFloatStateOf(-1f) } // -1 = 本卡从未就绪过
     val readyRatio = payload.aspectRatio.takeIf { it > 0f } ?: (4f / 3f)

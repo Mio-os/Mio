@@ -271,9 +271,8 @@ private fun ReasoningContent(
             },
     ) {
         Text(
-            // 尾部空白裁掉（2026-10-13）：思考原文常以 `\n\n` 收尾（实测 Gemini 把段末空行也当 thought 发下来，
-            // 累积时是裸拼接、不裁剪），Text 忠实渲染 ⇒ 展开后末尾凭空多两行空白。**只在展示层裁**：
-            // 库里 content 原样不动（回传/导出保真），且对已存在的存量消息同样生效。
+            // #40 HTML 空白语义（2026-10-16）：结构性尾空白=排版噪音，渲染侧收 trimEnd（回补 2026-10-13
+            // #17 的「Gemini 尾部 \n\n 展开多两空行」治理，#39 原样纪元曾拆）。库里 content 原样不动（回传/导出保真）。
             text = content.trimEnd(),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

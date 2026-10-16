@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.minechat.core.designsystem.component.LocalNavForeground
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.home.component.HomeBottomBar
 import com.mine.minechat.feature.home.component.HomeDashboard
@@ -55,7 +56,10 @@ fun HomeScreen(
     // 页签是 home 的**内部状态**，nav3 只认外层栈 ⇒ 在设置页签按系统返回必须先切回主页页签，
     // 否则会直接 pop 掉 home（体感是「返回键跳去了聊天页」）。enabled 门控：在主页页签时
     // 本回调不接管，返回键照旧交给 nav3 出栈。
-    BackHandler(enabled = selectedTab != HomeTab.Home) { selectedTab = HomeTab.Home }
+    // 栈顶门（2026-10-16 手势被吞根治）：push 设置子页的转场期间本页仍在组合、本回调仍
+    // enabled——返回手势会被它抢去执行不可见的页签切换（手势被吞，pop 后落错页签）。
+    // 以 [LocalNavForeground]（app 壳逐 entry 提供）加门：非栈顶立即禁用，手势落回 nav3。
+    BackHandler(enabled = selectedTab != HomeTab.Home && LocalNavForeground.current) { selectedTab = HomeTab.Home }
     HomeFamilyContent(
         uiState = uiState,
         selectedTab = selectedTab,

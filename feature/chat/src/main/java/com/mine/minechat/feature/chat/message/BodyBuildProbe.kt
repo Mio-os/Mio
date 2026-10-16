@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.chat.message
 
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import java.util.Locale
 
 /**
@@ -88,3 +90,19 @@ internal object BodyBuildProbe {
      */
     private fun fmt(ns: Long): String = String.format(Locale.US, "%.3f", ns / 1_000_000.0)
 }
+
+/**
+ * **大段 Text 的测量计时**（2026-10-16 巨帧取证补相位，TODO(debug) 结案后随本文件删）：
+ * 巨帧现场 442~477ms 的 UI 相（LAYOUT_MEASURE+DRAW）仅 30ms——被剥壳纯文本胀成 ~185K px 的
+ * 巨型 Text，其 StaticLayout 单次测量耗时没有直接量过。本工厂外包一层透传 layout 节点
+ * （约束透传、宽高原样，**行为零变**），量 [measurable.measure] 全时长（含 StaticLayout）记
+ * [RichPerfProbe]。只对大段挂（调用点以字符数阈值门控），小段落零开销零噪声。
+ */
+internal fun Modifier.traceLargeTextMeasure(): Modifier = then(
+    Modifier.layout { measurable, constraints ->
+        val start = System.nanoTime()
+        val placeable = measurable.measure(constraints)
+        RichPerfProbe.recordCostNs("巨文本测量", System.nanoTime() - start)
+        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
+)

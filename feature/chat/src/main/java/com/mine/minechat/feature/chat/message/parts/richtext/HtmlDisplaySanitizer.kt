@@ -30,7 +30,10 @@ import org.jsoup.nodes.TextNode
  *  3. `<script>`：同上（闭合 ⇒ 连内容剔除，对齐 DOMPurify；未闭合 ⇒ 剥壳留文本 + 记异常）；
  *  4. 本端渲染不认的标签（`html/head/body/title/meta/link/base/noscript/iframe/template/…`、
  *     `svg/math/canvas/video/audio/source/select/option/form/input/button/…`）一律**剥壳留文本**；
- *  5. 未知自定义标签（`game/options/tucao/catsay…`）内文本换行 → `<br>`（对齐 `chats.js:1943-1972`）；
+ *  5. **空白不动**（#40 HTML 空白语义，2026-10-16）：清洗层一概不碰 \n/空格/br——DOM 保持源真相
+ *     （守恒/导出依据），折叠与 trim 全在渲染层（[HtmlWhitespace] + `TextNode.text()`）完成；
+ *     旧「未知标签换行→br + 换行资产折算 + 空白归一」机器（#33 问题三）与 #39 原样渲染门票
+ *     均已退役——#40 裁定结构性空白按浏览器 white-space:normal 折叠；
  *  6. **文本守恒**：源串应可见文本量 vs 清洗后可见文本量，失衡即回退纯文本（[SanitizedDisplay.fallback]
  *     = true，[MarkdownParseCache] 据此换成纯文本文档）——**任何情况下不许静默丢正文**。
  *
@@ -70,21 +73,9 @@ internal object HtmlDisplaySanitizer {
     private val CLOSED_SCRIPT = Regex("<script\\b[^>]*>[\\s\\S]*?</script\\s*>", RegexOption.IGNORE_CASE)
     private val ANY_TAG = Regex("<[^>]*>")
 
-    /** 结构标签：**绝不**做「换行 → `<br>`」（块间换行不是内容，转 br 会凭空造空行）。 */
-    private val STRUCTURE_TAGS = setOf("body", "html", "head")
-
-    /**
-     * 真·未知自定义标签（`game`/`options`/`tucao`/`catsay`…）= ST `HTMLUnknownElement` 对应物：
-     * 只有它们内的换行才转 `<br>`（`chats.js:1943-1972`）。结构标签与已剥壳标签都不算。
-     */
-    private fun Element.isUnknownContentTag(): Boolean {
-        val tag = tagName().lowercase()
-        return tag !in RENDERABLE_TAGS && tag !in UNWRAP_TAGS && tag !in STRUCTURE_TAGS
-    }
-
     /**
      * 本端渲染不认、必须剥壳留文本的标签（[MarkdownBlocks] 分派 + [MarkdownInline] 行内白名单之外
-     * 的结构/噪声标签）。`body/html/head` 不在此列：前者是渲染根、后两者由 head 前移与嵌套展开消化。
+     * 的结构/噪声标签）。`html/head/body` 不在此列：前者是渲染根、后两者由 head 前移与嵌套展开消化。
      */
     private val UNWRAP_TAGS = setOf(
         "html", "head", "title", "meta", "link", "base", "noscript",
@@ -95,13 +86,6 @@ internal object HtmlDisplaySanitizer {
         "nobr", "wbr", "area", "map", "datalist", "meter", "progress", "output",
         "slot", "portal", "picture", "legend",
     ) // figure/figcaption 归分派（HtmlContainerTags）⇒ 不在此列
-
-    /** 分派/行内真会渲染的标签：其余即"未知自定义标签"（换行 → `<br>` 对齐 ST hook）。 */
-    private val RENDERABLE_TAGS = HtmlDispatchBlockTags + setOf(
-        "a", "img", "br", "code", "b", "strong", "i", "em", "u", "ins", "s", "del",
-        "strike", "small", "big", "sub", "sup", "mark", "font", "span", "summary",
-        "li", "dt", "dd", "th", "td", "tr", "thead", "tbody", "caption", "figcaption",
-    )
 
     fun sanitize(
         document: Document,
@@ -152,11 +136,8 @@ internal object HtmlDisplaySanitizer {
             if (!changed) break
         }
 
-        val br = HtmlWhitespaceNormalizer.redistributeBreaks(body) { it.isUnknownContentTag() }
-        if (br > 0) anomalies += "br=$br"
-
-        val ws = HtmlWhitespaceNormalizer.normalizeWhitespace(body)
-        if (ws > 0) anomalies += "ws=$ws"
+        // 空白不动（#40，2026-10-16）：换行资产折算/空白归一/原样门票机器均已退役——\n/空格/br
+        // 一律原样留在 DOM（守恒与导出的源真相）；折叠与 trim 在渲染层（HtmlWhitespace + TextNode.text()）
 
         val expectedText = expectedVisibleText(source)
         val visibleText = body.wholeText().trim().length

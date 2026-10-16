@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.AvatarCircle
 import com.mine.minechat.core.designsystem.component.EditorTextField
+import com.mine.minechat.core.designsystem.component.LocalNavForeground
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.component.UserProfileSharedKeys
 import com.mine.minechat.core.designsystem.component.sharedElementTransition
@@ -64,7 +65,9 @@ fun UserProfileScreen(
             onBack()
         }
     }
-    BackHandler { saveAndBack() }
+    // 栈顶门（2026-10-16 手势被吞根治）：push 子页转场期间本页仍组合中，手势会被无条件
+    // enabled 的 BackHandler 抢去吞掉——以 [LocalNavForeground] 加门，非栈顶时禁用
+    BackHandler(enabled = LocalNavForeground.current) { saveAndBack() }
 
     UserProfileContent(
         uiState = uiState,

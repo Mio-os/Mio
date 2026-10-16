@@ -3,6 +3,58 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-16 · 导航 · 手势被吞根治：BackHandler 栈顶门（LocalNavForeground 体系）
+
+- **触发**：用户报「Home 设置页签点助手气泡进入的瞬间做手势返回被吞——无反应；之后点左上角返回会连退两层直落主页页签；等转场结束（『冷静』）后再手势才正常回设置页」，问设置气泡跳转与助手跳转方式是否不同。
+- **定罪（反编译 nav3 1.2.0 / activity 1.13.0 / navigationevent 1.1.1 AAR）**：两种跳转方式**完全一样**（同为 backStack.add + nav3 Push 转场）；元凶 = **两套返回 API 已合流**——activity 1.13 的 OnBackPressedDispatcher 内部就是 root NavigationEventDispatcher，androidx BackHandler 与 nav3 的返回手势 handler 注册进同一分发器，同优先级**后注册者在队头**（ArrayDeque.addFirst + findHandler 从头取）；组合顺序 NavDisplay（外层）先、HomeScreen 的 BackHandler（entry 内层）后 ⇒ 设置页签下 push 子页的转场期间（旧页仍组合中、handler 未注销），返回手势被 Home 的 BackHandler（enabled）抢走，执行不可见的 selectedTab 切换；转场完旧页销毁、handler 出队（用户体感「冷静后」），手势才落回 nav3 的 onBack 正常 pop。对照组（助手列表→详情瞬间手势正常）成立原因 = 那一刻无任何 enabled BackHandler 存活，手势直达 nav3。
+- **改了什么**：① `core/designsystem/component/NavForeground.kt` 新增 **LocalNavForeground**（「本 Nav 页是否为回退栈顶」信号，未 provide 默认 true、Preview/单测安全）；② `app/navigation/NavForegroundDecorator.kt` 新增**栈顶门控 entry decorator**——逐 entry（含转场期间的旧页）provide 信号；栈顶 contentKey 经空壳 NavEntry 借库缺省表达式计算（AppNavHost ChatContentKey 同款姿势，库换公式自动跟走）；判定读 entries（SnapshotStateList）发生在组合内 ⇒ 栈一变同帧重组、门控即时切换，无竞争窗口；③ AppNavDisplay 的 entryDecorators 注册之；④ **8 处 BackHandler 加门**（enabled && LocalNavForeground.current）：HomeScreen（吞手势现场）、ChatScreen（抽屉）、WorldBookDetail / PresetDetail（有 push 子页入口——吞手势后果 = saveAndBack 误 pop 刚进的子页，同病灶实锤）、WorldBookEntry / PresetEntry / RegexDetail / UserProfile（无 push 入口，防御统一）。实现模式对齐 nav3 官方 BackStackAwareLifecycleNavEntryDecorator（那件降 lifecycle，本件只发信号不动 lifecycle，影响面收窄到返回手势）。
+- **验证**：全量编译绿（:app:compileDebugKotlin / assembleRelease）；release 签名装机（数据保留）。**待真机手势回归**：设置页签进任意子页的瞬间做手势返回应立即正常弹回设置页签（不再被吞、不再跳层）；世界书/预设详情页进子页同理。
+
+## 2026-10-16 · 渲染性能 · 69K 巨帧定罪：StaticLayout 446ms（P1 前置取证，探针补相位）
+
+- **触发**：用户报超长消息（自述 18000+ 级，实测 **69466 字符** `<game>` 包完整 HTML 文档）每次滚回卡一下；第一轮探针账单见巨帧 442~477ms 但 UI 相仅 30ms——440ms 归属未分解，令继续取证。
+- **改了什么**：① [FrameJankProbe] 补三相位——ANIMATION（Choreographer 动画段 = **Compose 组合+测量的执行段**）、SYNC（GPU fence 等待）、迟到（VSYNC−INTENDED_VSYNC），掉帧明细带六相；② [BodyBuildProbe] 新增 `traceLargeTextMeasure`（透传 layout 节点量大段 Text 的 measure 全时长，约束透传宽高原样、行为零变，>4096 字符才挂）；③ MarkdownInline 的 Text 挂钩。release 构建装机取证（数据保留）。
+- **定罪（三轮滚回 100% 复现）**：巨帧 507.84ms = 动画段 452.55ms = **巨文本测量 446.08ms**（69K 字符剥壳单 Text 的 StaticLayout 单次测量，185748px 巨高）——占巨帧 88%、动画段 98.8%；帧记账形态在「动画 452 / 迟到 382」间变体（测量帧蒸发 vs 迟到转嫁）。解析（命中 0.003ms）/ 构建（1.7ms）/ 分派（2.3ms）/ GPU（2ms）/ 位图（零解码）**全部无罪**。⚠ 治理排序修正：主犯是「巨文本一次性布局」而非重组频次——组合保活降级次优先。
+- **附带发现（下一步取证点）**：① **滚回冷组合路径富路由失效**——同条 69K 消息换版本路径走富路由快照卡（总高 11.2K px、无巨帧），滚回冷组合路径 pre 块未进 MarkdownCodeBlockElement（无分流日志）⇒ 67K HTML 源码剥壳进正文段落成 185K px 巨 Text；同 DOM 两结果，根因待查（MarkdownTagBlock 分派差异）——**修复它可能是最便宜的一刀**；② 新进程冷启动预热窗口未盖住 69K 条 ⇒ 滚回首进主线程同步解析 27.3ms（次要缺口）。
+
+## 2026-10-16 · UI 铁律 · 感知交付定调：废黜「首帧=终帧」旧引语，治理对象正名为突兀感
+
+- **触发**：渲染性能讨论中用户正名——「首帧=终帧」纪律的真实目的 = 视觉平滑（不刺眼、不突兀），不是性能；首帧=终帧只是一帧内可算完的小内容特例，行业大内容跨帧交付不可能首帧=终帧，正确形态 = 占位 + 渐进填充让用户可感知（「我们解决的是事件产生的问题，不是事件本身」）。旧引语易被误读为全局铁律，令删行换新理念。
+- **改了什么**：① `ui-rules.md` §3.9 新增「**感知交付定调**」blockquote（理念唯一详版：治突兀感不治延迟，延迟只能转化为可感知的进度；瞬时档直给终态 / 跨帧大内容 = 等高占位 + 原地渐进填充、禁无占位裸替换；渐进管首次、缓存管回滚）；② 代码注释引语正名 ×7——MarkdownPreheat（点名那行）、RichContentCoordinator（「首帧=终帧铁律」→ 定调引语）、RichContentBlockCard ×2 + MessageBodyBubble ×2（「首帧=终帧/首帧即终帧」→「高度零跳变」「瞬时档直给终态」）；③ FILETREE MarkdownPreheat 条目、`docs/渲染/滚动与跟随实现全账.md` §5.2 标题与 swapKey 保证措辞同步。
+- **边界**：历史记录不回改（ChangeLogs 旧条目、ops.md §6 案例名、RichVisualGate 的「最终帧」= 快照管线技术名词，均保留）；纯注释/文档措辞正名，零代码逻辑变更。
+
+## 2026-10-16 · 环境工具 · 外网抓取通道立规：web_fetch 被 DNS 拦时走本机 class 代理
+
+- **改了什么**：`design/claude/ops.md` 新增 §7——`web_fetch` 报 `resolves to a non-public IP address`（github/javadoc 等被劫解析）时**自动改走**本机 Clash 混合口 `http://127.0.0.1:7890`（curl -x 直取），代理也不通才停下报告用户；用户口称「class 代理」原话入档。FILETREE ops.md 条目同步。
+- **验证**：实测 `github.com` HTML 200；`api.github.com` 403 = 共享出口 IP 限额穷尽（非代理故障，已写进边界注记）；仓库 HTML 为客户端渲染壳、星数抠不到——当日 markdown 库调研的星数缺口属此边界，生态位结论不受影响。
+
+## 2026-10-16 · 富文本渲染 · #40 HTML 空白语义：结构性空白回归浏览器折叠（#39 原样渲染修订版）
+
+- **触发**：#39+方案 A 装机后用户报「块与块大量换行影响观感，特别是标签以内及标签本身换行；MT 管理器预览都不会有太多换行，要不要跟他们一样？」→ 令上网搜。**搜证**：HTML 法定行为 = `white-space: normal` 空白折叠（MDN/CSS Text 规范，MT 的 WebView 预览显示的就是这条法定行为）；聊天系共识 = markdown 软换行覆写成换行（openclaw/archestra/rikkahub `softBreakAsLineBreak`）+ HTML 结构空白折叠；ST 同类战斗见 #3996/#6040。**再证**：rikkahub `MarkdownParser.kt` DomConverter——`data-md` 属性分家 markdown/手写 HTML 两套空白规则、`trimmed()`、`\s+`→单空格、br 后空白吃掉、块距 spacedBy(12dp) 纯样式。用户四问裁定 **A 档全套浏览器语义**。
+- **改了什么**：① `VerbatimLayout.kt` → `HtmlWhitespace.kt`（runNodes 纯空白 run 整段丢弃 + 边缘 trim；trimEdges 段落入口，flush 场景关闭防双扣）；② `MarkdownBlock` 文本分支 = `text().trim()`（块级纯空白节点不渲染）；③ `appendInline` 文本节点 wholeText → **text()**（行内折叠成单空格，DOM 仍是源真相）；④ 两处 flushInline（HtmlBlockContainer/li）换新结算；⑤ **块距样式化**：MarkdownText 根 Column `spacedBy(4.dp)` + hr 回垫 8dp vertical padding；⑥ 思考容器 `trimEnd()` 回补（#17 行为回归，Gemini 尾空行治理）；⑦ `HtmlDisplaySanitizer` 注释语义更新（清洗层仍不碰空白）。
+- **#39 三胜果原样保留**：br 永生（原位原数）、markdown 软换行→br 管线（正文换行不受折叠影响——段内 EOL 生成期已转 br，折叠机器吃不到）、守恒不吞字 + DOM 零改写（折叠全在渲染层换副本）。**已知放弃**：手写 HTML 裸 `\n` 变空格（换行只认 br/段落，业界同款代价）。
+- **验证**：`HtmlWhitespaceSemanticsTest` 6 例（替 7 例门票表）+ `DisplaySanitizeTest` ③「换行成 br」⑩「模板空白不放大」改语义断言；feature:chat 全量单测绿；lineGate 唯一违例仍为外来 FollowState.kt 309。**待真机验收**（标签间/卡内空行消失、块距一档 4dp 合口与否、正文换行逐行、`<br><br>`=1 空行、代码块原样）。
+- **同日补刀（真机反馈「AI 双换行的空行不见了」）**：根因 = 空行本就是段落结构的视觉表达（浏览器 = `p{margin:1em}`、rikka-hub = blockSpacing 12dp），首版只给了 4dp 等于把 margin 也剥了。**照抄 rikkahub 间距拓扑**：根/容器(div)/引用/折叠体 = 12dp；列表两档（松散=项间空行⇒GFM 包 p = 12dp，紧凑 = 4dp，项内同档）；图文混排段 4dp；hr 回素线（呼吸位由 spacedBy 供给）。
+- **同日二次补刀（真机反馈「连换行都没了」）**：`text()` 把标签内 `\n` 也折成空格 = **#38「换行变空格」原 bug 复发**（A 档已知代价在真机上不可接受）。修正 = 新 `HtmlWhitespace.collapseText(wholeText)` 取代两处 `text()`：**换行保真**（1 个 \n = 1 换行、永不折空格）+ 空白 run 折算（2+ 个 \n 封顶 1 空行；纯空格/缩进 run 折 1 空格）。测试 ⑥ 改折算表。**#40 终态语义** = 换行是内容 + 空白 run 折叠 + 块距 12dp 走样式 + 纯空白节点不渲染。
+- **同日三次补刀（真机「summary 上下空两三行」，取证 = test-mc.md 真链路探针）**：裸 `<summary>` 不在块级分派集 ⇒ 按未知行内标签并入 flush 段，其**内部**首尾 `\n`（`<summary>\n时间…\n</summary>`）被换行保真渲染成段前/段后各 1 空行 + 容器 12dp ⇒ 上下两三行。修法 = **边缘 trim 穿透**：`trimEdge` 从 run 边界向内走（折空 T 跳过），遇到未知行内元素深克隆后削其内部首/末文本节点（`trimElementEdge`）；块级子/br/img/代码族止步（br 永生）。`runNodes` 与 `trimEdges` 统一走同一边界逻辑；测试 ⑧（summary 形 + 嵌套链穿透 + br 止步 + DOM 不动）。
+- **连带**：`待办清单.md` #39 收编 + #40 新立；FILETREE 8 条目（HtmlWhitespace/MarkdownText/Blocks/HtmlContainer/Inline/Sanitizer/ReasoningStep/两测试）。
+
+## 2026-10-16 · 富文本渲染 · #39 真机验收后补丁：末尾门票方案 A（消息/卡片末尾换行=行尾符不是空行）
+
+- **触发**：用户远程装机验收 #39——「确实是符合语义，但末尾有问题，特别是 HTML 标签」：末尾换行被原样渲染成 1~2 个尾空行。用户点名 rikka（MR 参考）处理得好，令先调研汇报再裁定。**调研（汇报后用户裁 A）**：MR 的 `MarkdownNew` 对块级文本节点一律 `text().trim()` 空则跳过、行内 `text()` 折叠、p 的 bottom padding 仅在有 nextElementSibling 时加——**浏览器 white-space:normal 语义，边缘空白根本不进渲染**；末尾干净不是「检测换行」而是「不过问换行」。
+- **取证（本仓探针，跑完即删）**：GFM 对纯文本尾 1:1 落 body 尾 T（`文字\n`→T=\n）；**对 html 块尾恒多塞 1 个尾分隔符**（`</div>\n`→T=\n\n、`</div>\n\n`→T=\n\n\n）——「标签末尾特别严重」的生成器伪影实锤；卡内尾 `内容\n` 走 Paragraph 无门票 ⇒ 卡尾空行。
+- **改了什么（方案 A，最小刀）**：[VerbatimLayout] 增**末尾门票**——① `rowText`：无后邻=隐性行边界再扣 1 张、body 级末尾补扣 1 张（伪影），`文字\n`/`</div>\n` 末尾 0 空行、`</div>\n\n`=1 空行；② 新 `dropTrailingTicket`：Paragraph=块级行，入口默认剥末文本节点 1 张行尾票（卡内尾 0 空行；末节点 br 不剥=永生），flush 场景 `stripTrailingTicket=false` 防双扣；③ flushInline（HtmlBlockContainer/li）run 尾票恒在 runNodes 结算（块级子或容器末尾都是行边界）。头部照渲染不动；DOM 依旧零改写（剥的是副本）。
+- **验证**：VerbatimRenderSemanticsTest 5→7 例（⑥末尾门票表 ⑦段落行尾票·DOM 不动·br 永生）；feature:chat 全量单测通过；lineGate 唯一违例仍为外来 FollowState.kt 309。**待真机验收**（重点：卡片消息末尾空行消失、卡内尾干净、文本消息尾干净、双换行尾仍显 1 空行）。
+- **连带**：FILETREE 4 条目触碰即清；`docs/待办清单.md` #39 状态 → A 落地待真机。
+
+## 2026-10-16 · 富文本渲染 · 原样渲染回归（#39，换行/空白机器整体拆除，开工回滚点 rollback-20261016-verbatim=7324490）
+
+- **触发**：用户报「HTML 标签不换行、br 失效、全靠软换行」——诊断（本地真管线 13 形态对拍 + 现成 RichRepro 探针抓真机消息形态 [h1,div×4,footer,summary]）钉死三凶：已知容器内换行被 `normalizeWhitespace` 折成空格；br 与「含空格空白段」相邻被「模板噪声」规则**连段整删**；正文顶层 `text().trim()` 吃首尾换行。用户裁定回归原样：**有什么渲染什么，只支持渲染，不要清洗**（含思考容器首尾换行照渲染；想清洗自己删源头）。
+- **改了什么**：① **拆除**：删 `HtmlWhitespaceNormalizer.kt`（261 行换行资产机器）+ Sanitizer 两处调用与死集（RENDERABLE_TAGS/STRUCTURE_TAGS/isUnknownContentTag）——DOM 从此不被清洗器改写；`DisplayGapLedgerTest`（7 例旧账本验收）随之退役。② **新语义（新件 `VerbatimLayout.kt`）**：字符逐字 + br 永生 + 唯一两条结算——**块界门票**（块级行=换行的物理实现，贴块级行 1 个换行由块支付不重复计费 ⇒ 单换行+块=相邻、双换行=1 空行、容器边照渲染）与**空行盒折算**（Compose 行盒=段数=换行数+1，纯空白行 k 个 \n 折成 k+1−行边数 盒——防 `Paragraph("\n")` 2 行盒病灶）。③ **渲染层接线**：`MarkdownInline` 文本节点 `text()`→`wholeText`（jsoup text() 折空白=「换行变空格」根因）；`MarkdownBlock` 文本行 trim→rowText；`HtmlBlockContainer`/`MarkdownList` flushInline 带 beforeBlock 参数走 runNodes（换副本不动 DOM）；`ReasoningStep` trimEnd 摘除。
+- **影响什么逻辑**：markdown 段内换行、裸 html 内换行、br、首尾换行、思考容器尾部空白全部逐字渲染；未知自定义标签与已知标签**同一语义**（旧版只有 catsay 类享 1:1）；代价 = AI 缩进排版 html 会显出真实的空行与行首缩进（原样裁定，源头治理）。缓存 DOM=源文真相，守恒兜底方向不变（可见量只增不减更难误判）。
+- **验证**：新 `VerbatimRenderSemanticsTest` 5 例（门票表/空行盒表/body 级空行数=源/run 门票）；`DisplaySanitizeTest` 3 例改写为原样断言（未知标签换行逐字/模板空白原样/br 原位原数×闪退形态不崩）；feature:chat **270 例 0 失败**；lineGate 唯一违例仍是外来 `FollowState.kt` 309（#37 遗留未动）。
+- **连带**：FILETREE 主区 7 条目触碰即清 + 机器条目换 `VerbatimLayout.kt` + 测试区 2 条目换装；`docs/待办清单.md` #39 登记。**M0 落地（待真机验收）**：装机见下。
+
 ## 2026-10-16 · 富内容渲染 · 快照一屏化与手动定格 T1–T3 施工（#38，开工回滚点 17baf0b）
 
 - **改了什么**：全局 #38 T1–T3 落地。① **一屏规则**：`RichContentModels` 增纯函数 `captureHeightPx`（= min(内容高, 渲染宽×屏比)，4096 单边帽保底收编为 `MAX_SNAPSHOT_SIDE_PX`）；`RichHtmlDirectEngine.layoutDocument` 首遍视口 4:3 → **一屏视口**（宽×屏比、与激活层同比例）、二遍重排与门出口复量同口径按截高。② **document 渲染通道**：`RichRenderEngine.render(spec, document = null)` 默认参 + `RichRenderJob` 队列条目（Channel 泛型换装）；缓存装饰引擎「**跳读不跳写**」（document ≠ null 必真渲——命中旧帧等于没按键、成功同键覆盖落仓）；直载引擎帽卫兵/viewport meta/Tailwind 判据全吃实载文档（剥净 script ⇒ 门判 NotNeeded）；Mermaid 引擎对 document ≠ null 明确 error（D5 豁免）；协调器 `capture(spec, document)`：跳 settle 直入队、不动代次登记，`execute` 统一双分支——成功直写 Ready(新) + 更新 payloadMemory（warmRestore 后续供新图）、**失败/超时回滚执行前态**（D7 旧快照保留，不闪源码卡）。③ **定格入口链**：新文件 `RichFreezeCapture.kt`（FREEZE_CAPTURE_JS **克隆** documentElement → 摘 `#mc-vh-pin` 兜底痕迹 + 摘全部 script → doctype 跟随 → `outerHTML` 序列化——**活页零副作用**；`decodeEvalJson` 用 kotlinx.serialization 解 evaluateJavascript 的 JSON 编码回传）+ 会话 `freeze()`/`pendingFreeze`/drain 定格分支（定格胜出同块刷新标记）+ 宿主薄委托 `freezeActivation()` + 激活层右上第三钮 `Composer_Camera`（仅 B 类）+ `chat_rich_freeze` 文案。

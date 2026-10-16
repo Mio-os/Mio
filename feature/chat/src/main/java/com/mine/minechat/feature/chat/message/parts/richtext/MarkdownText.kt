@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.chat.message.parts.richtext
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -18,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.catch
@@ -120,7 +122,10 @@ fun MarkdownText(
                     }
             }
 
-            Column(modifier = modifier) {
+            // #40 HTML 空白语义：块距全走样式（结构性空白不再渲染 ⇒ 空行字符不再供给间距）。
+            // 12dp = rikkahub blockSpacing 同款量级（≈半行高，浏览器 p{margin:1em} 的折中观感），
+            // 「AI 双换行 = 1 空行」的视觉表达由这档承担；纯空白节点不产出组合件 ⇒ 无幻影间距
+            Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 // 富内容块序号（D7 第三要素：part 内文档序——pre 元素恒等键映射，重解析前缀不变 ⇒ 序号稳定）：
                 // per artifact 预算一次，元素侧 [MarkdownCodeBlockElement] 经 [LocalRichBlockOrdinals] 取用
                 val preOrdinals = remember(artifact) {
@@ -159,7 +164,9 @@ internal fun MarkdownBlock(
 ) {
     when (node) {
         is TextNode -> {
-            val text = node.text().trim()
+            // HTML 空白语义（#40 真机修正版）：块级文本行 = collapseText + trim 边缘——块间/首尾
+            // 的空白节点不渲染；但行内换行保真（\n=换行，绝不再折成空格——#38 原 bug 教训）。
+            val text = HtmlWhitespace.collapseText(node.wholeText).trim()
             if (text.isNotEmpty()) Text(text = text)
         }
 

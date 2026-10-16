@@ -15,6 +15,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.minechat.core.designsystem.component.LocalNavForeground
 import com.mine.minechat.core.designsystem.component.ModelSelectSheet
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AssistantRepository
@@ -105,8 +106,10 @@ fun ChatScreen(
         effectSettings, bundles.currentAssistant, bundles.currentAssistantId, { showModelPicker = true },
         onHomeClick, onTavernBindingClick, onLocalToolsClick, onMcpClick, onThinkingMoreClick)
 
-    // 侧边栏打开时返回键优先关抽屉，避免落到返回栈把根页 Chat pop 掉退出 App（对齐 MR）
-    BackHandler(enabled = drawerState.isOpen) { scope.launch { drawerState.close() } }
+    // 侧边栏打开时返回键优先关抽屉，避免落到返回栈把根页 Chat pop 掉退出 App（对齐 MR）。
+    // 栈顶门（2026-10-16 手势被吞根治）：push 配置子页的转场期间若抽屉开着，手势会抢给
+    // 关抽屉——以 [LocalNavForeground] 加门，非栈顶时禁用（机制见 LocalNavForeground KDoc）。
+    BackHandler(enabled = drawerState.isOpen && LocalNavForeground.current) { scope.launch { drawerState.close() } }
 
     // ===== 富内容宿主穿线（方案 §3.2/§3.4，T6）：协调器 + 激活器两个 Local 盖住整棵会话树 =====
     // （不捅穿五层参数链；缺省开关关 ⇒ 路由全走源码卡，宿主完全惰性——现网行为不变，T8 开闸）

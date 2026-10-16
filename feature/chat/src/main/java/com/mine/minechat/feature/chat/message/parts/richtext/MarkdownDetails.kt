@@ -4,6 +4,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -117,10 +118,12 @@ internal fun MarkdownDetailsBlock(
                 onToggle = { expanded = !expanded },
             )
             if (expanded) {
+                // 块距走样式（#40，rikkahub DetailsBlock 子块默认 12dp）
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = DetailsBodyInset, end = DetailsBodyInset, bottom = DetailsHeaderPadding),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     parts.body.forEach { MarkdownBlock(it, formulas, blur, hazeState, htmlEnabled = true) }
                 }

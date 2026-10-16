@@ -149,6 +149,9 @@ private fun AppNavDisplay(
         entryDecorators = listOf(
             rememberSaveableStateHolderNavEntryDecorator(),
             rememberViewModelStoreNavEntryDecorator(),
+            // 栈顶门控（2026-10-16 手势被吞根治）：转场期间旧页的 BackHandler 立即失效，
+            // 返回手势落回本组件的 onBack 正常 pop（见 NavForegroundDecorator KDoc）
+            rememberForegroundNavEntryDecorator(backStack),
         ),
         // 真换页后 home 走 SinglePane（原 OverlayScene 策略已删——它是 2026-09-22 崩溃
         // 「Key HomeRoute was used multiple times」的根因：同一条路由又被当覆盖层渲染）

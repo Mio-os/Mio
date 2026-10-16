@@ -1,7 +1,9 @@
 package com.mine.minechat.feature.chat.message.parts.richtext
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import dev.chrisbanes.haze.HazeState
@@ -37,13 +39,23 @@ internal fun Element.hasBlockChildren(): Boolean =
 internal fun HtmlBlockContainer(element: Element, formulas: List<String>, blur: Boolean, hazeState: HazeState?) {
     val align = element.styleTextAlign()
     if (element.hasBlockChildren()) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        // 容器内块距 = rikkahub Container 同款（子块 MarkdownBlocks 默认 12dp）——
+        // #40：空白字符不再供给行距，卡内块间呼吸位由这档承担
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // 行内 run 合并（同 MarkdownList.flushInline 模式）：混排内容里的 span/文本保持同段流动，不逐节点拆行
+            // HTML 空白语义（#40）：纯空白 run 整段丢弃（块间换行/缩进=排版噪音）；run 边缘 trim；
+            // 行内折叠由 TextNode.text() 完成、br 永生。Paragraph 侧 trimEdges 关闭防双扣
             var inlineRun = mutableListOf<Node>()
             @Composable
             fun flushInline() {
                 if (inlineRun.isNotEmpty()) {
-                    Paragraph(inlineRun, formulas, Modifier.fillMaxWidth(), align, htmlEnabled = true, blur = blur, hazeState = hazeState)
+                    val run = HtmlWhitespace.runNodes(inlineRun)
+                    if (run.isNotEmpty()) {
+                        Paragraph(
+                            run, formulas, Modifier.fillMaxWidth(), align, htmlEnabled = true, blur = blur, hazeState = hazeState,
+                            trimEdges = false,
+                        )
+                    }
                     inlineRun = mutableListOf()
                 }
             }
