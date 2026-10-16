@@ -43,7 +43,8 @@ import com.mine.minechat.feature.chat.R
  * **沉浸式布局 + 常驻悬浮钮**（2026-10-11 第六轮定稿）：WebView 自**状态栏底边**起铺满
  * （`windowInsetsPadding(statusBars)`）。chrome = 两组**常驻**半透明蒙版圆片（背景色 55% 蒙版——
  * 透见页面、保有悬浮层次），**无任何自动隐藏**：左上 = 退出（**唯一退出口**）；右上 =
- * [分享（仅 B 类，外部浏览器逻辑原样）][刷新（当前源重载：脚本重跑、时间类内容跳到此刻）]。
+ * [分享（仅 B 类，外部浏览器逻辑原样）][定格（仅 B 类，快照一屏化 D2：抓当前 DOM 剥 script 重渲
+ * 覆盖卡片快照，成功即收层）][刷新（当前源重载：脚本重跑、时间类内容跳到此刻）]。
  * **手势返回 = 页内历史回退**（[RichContentHost.activationBack]，无历史 = 无操作），退出不走手势。
  */
 @Composable
@@ -83,7 +84,7 @@ internal fun RichContentActivationLayer(
                 onClick = host::dismiss,
                 modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
             )
-            // 右上：[分享（B 类逃逸口）][刷新（旧叉位）]
+            // 右上：[分享（B 类逃逸口）][定格（B 类专用，D2）][刷新（旧叉位）]
             Row(
                 modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -93,6 +94,13 @@ internal fun RichContentActivationLayer(
                         icon = AppIcons.Open_External,
                         contentDescription = stringResource(R.string.chat_rich_open_external),
                         onClick = host::openInExternalBrowser,
+                    )
+                    // 定格键（快照一屏化与手动定格 D2）：抓当前 DOM（剥 script）重渲覆盖卡片快照；
+                    // 成功即收层（此刻成为列表首帧）。刷新喂源、定格喂状态——按键即意图。
+                    FloatingChip(
+                        icon = AppIcons.Composer_Camera,
+                        contentDescription = stringResource(R.string.chat_rich_freeze),
+                        onClick = host::freezeActivation,
                     )
                 }
                 FloatingChip(

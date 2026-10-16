@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.chat.message.parts.richtext.richcontent
 
+import com.mine.minechat.core.model.log.MineLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -28,6 +29,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  * - **超时降级**：`withTimeoutOrNull` 到点 ⇒ [RichBlockState.Failed]（"timeout"）⇒ 卡片降级
  *   源码卡；被超时取消的引擎协程照常走护栏（其结果到不了状态流）。
  * - **失败不毒化队列**：引擎异常 ⇒ 该块 Failed；worker 存活继续消费后续任务。
+ * - **定格通道**（快照一屏化与手动定格 D2）：`capture` 跳 settle 直入队（用户按键 = 内容已稳定，
+ *   流式门为流式内容而设）；成功**覆盖同键**快照 + 更新内存仓；失败/超时**回滚执行前态**
+ *   （Ready 旧 = 旧快照保留，不闪源码卡——失败保护 D7）。
  * - **幂等**：同代次且状态非 Idle 的重复 request 为 no-op（Ready 定格 / Pending·Rendering 在飞）；
  *   **Failed 同代次不自动重试**（降级定格——换内容或宽度才成新代次）。
  * - **线程纪律**：全部入口（request/cancel/stateFor）须在 [scope] 的单线程语境调用
@@ -60,12 +64,12 @@ internal class RichContentCoordinator(
             override fun removeEldestEntry(eldest: Map.Entry<Pair<String, String>, RichSnapshotPayload>) = size > 8
         }
 
-    /** 串行任务队列（单 worker ⇒ 引擎一次一任务，单实例物理约束 D4）。 */
-    private val queue = Channel<RichRenderSpec>(Channel.UNLIMITED)
+    /** 串行任务队列（单 worker ⇒ 引擎一次一任务，单实例物理约束 D4）。条目含定格文档（D2）。 */
+    private val queue = Channel<RichRenderJob>(Channel.UNLIMITED)
 
     init {
         scope.launch {
-            for (spec in queue) execute(spec)
+            for (job in queue) execute(job)
         }
     }
 
@@ -104,9 +108,20 @@ internal class RichContentCoordinator(
         debounce[key] = scope.launch {
             delay(config.settleMs)
             if (revisions[key] != spec.revision) return@launch
-            queue.trySend(spec)
+            queue.trySend(RichRenderJob(spec))
         }
         if (store != null) scope.launch { warmRestore(spec) } // 暖仓快道：命中即直填并顶掉 settle
+    }
+
+    /**
+     * **定格通道**（快照一屏化与手动定格 D2/D7）：定格文档重渲**覆盖同键**快照。跳 settle 直入队；
+     * **不动代次登记**（护栏照旧双验——定格在飞时换内容 ⇒ 迟到结果即弃，最新代次为准）。渲期置
+     * Rendering（粘性面持旧图 + [isIdle] 计非闲——内存门不得中途释放实例）；成功直写 Ready(新)
+     * （绕 [restore] 幂等护栏——payload 必须换新实例，位图缓存按字节身份键）+ 更新 [payloadMemory]
+     * （不更则 warmRestore 后续供旧图）；失败/超时回滚执行前态。线程纪律同 request。
+     */
+    fun capture(spec: RichRenderSpec, document: String) {
+        queue.trySend(RichRenderJob(spec, document))
     }
 
     /**
@@ -162,13 +177,15 @@ internal class RichContentCoordinator(
         flowFor(key).value = RichBlockState.Ready(payload)
     }
 
-    private suspend fun execute(spec: RichRenderSpec) {
+    private suspend fun execute(job: RichRenderJob) {
+        val spec = job.spec
         val key = spec.id.key
         val flow = flowFor(key)
         if (revisions[key] != spec.revision) return // 出队即弃（被顶/被取消）
+        val prev = flow.value // 定格失败回滚位（D7：Ready 旧 = 旧快照保留，不闪源码卡）
         flow.value = RichBlockState.Rendering
         val outcome = try {
-            Result.success(withTimeoutOrNull(config.deadlineMs(spec.language)) { engine.render(spec) })
+            Result.success(withTimeoutOrNull(config.deadlineMs(spec.language)) { engine.render(spec, job.document) })
         } catch (e: CancellationException) {
             throw e // 协程取消必须穿透（runCatching 吞取消 = 僵尸 worker）
         } catch (e: Exception) {
@@ -178,6 +195,9 @@ internal class RichContentCoordinator(
         val payload = outcome.getOrNull()
         if (payload != null) payloadMemory[spec.language to spec.source] = payload // 夜十三：渲染产物入内存仓
         flow.value = when {
+            job.document != null && payload == null -> prev.also { // 定格失败/超时：回滚前态（D7）
+                MineLog.w(FREEZE_TAG, "定格失败：${outcome.exceptionOrNull()?.message ?: "timeout"}——旧快照保留")
+            }
             outcome.isFailure -> RichBlockState.Failed(outcome.exceptionOrNull()?.message ?: "engine-failure")
             payload == null -> RichBlockState.Failed("timeout")
             else -> RichBlockState.Ready(payload)
@@ -187,3 +207,6 @@ internal class RichContentCoordinator(
     private fun flowFor(key: String): MutableStateFlow<RichBlockState> =
         states.getOrPut(key) { MutableStateFlow(RichBlockState.Idle) }
 }
+
+/** 定格通道日志标签（失败回滚可观测；成功面在引擎侧日志）。 */
+private const val FREEZE_TAG = "RichFreeze"

@@ -19,6 +19,10 @@ import kotlinx.coroutines.launch
  * reload 永不更新首帧）；且渲染管线与激活层共享同一实例、层内同步重截会被管线抢视图顶掉活页。
  * 故刷新 = 标记待重截 + reload 活页；退出 [clear] 时 [drain] = 先删旧帧再强制重渲染，卡片首帧
  * 更新为退出那一刻（首帧只在列表被看见，效果落点 = 退出后）。
+ *
+ * **定格语义**（快照一屏化与手动定格 D2）：[freeze] = 抓活页当前 DOM（[RichFreezeCapture] 克隆
+ * 序列化 + 剥 script）暂存；收层 [drain] 走 [RichContentCoordinator.capture]（同键覆盖，不删旧帧
+ * ——覆盖写本身即防垃圾）。定格与刷新同块并存时**定格胜出**（更新的用户意图）。
  */
 internal class RichActivationSession(
     private val scope: CoroutineScope,
@@ -34,6 +38,9 @@ internal class RichActivationSession(
     var activationSpec: RichRenderSpec? = null
 
     private val pendingRecapture = mutableListOf<RichRenderSpec>()
+
+    /** 待定格条目（D2）：抓取的 DOM 暂存到收层结算（blockId 去重，后到顶先到）。 */
+    private val pendingFreeze = mutableListOf<Pair<RichRenderSpec, String>>()
 
     // —— 首帧隔离活态机（2026-10-11 GPT 裁决 A 案四边界）：gen 代次令牌验身一切迟到回调；
     // 撤罩唯一条件 = 本次代次 postVisualStateCallback 就绪（onPageFinished ≠ 首帧就绪）；
@@ -133,6 +140,28 @@ internal class RichActivationSession(
         view().reload()
     }
 
+    /**
+     * 定格钮（快照一屏化与手动定格 D2）：抓活页当前 DOM（[RichFreezeCapture] 克隆序列化——
+     * **零活页副作用**，失败路径原样保留）→ 帽检（超帽 DOM 拒收，旧快照不动）→ 暂存 + 顶掉同块
+     * 刷新标记（定格是更新的用户意图）→ 返回 **true = 已暂存**（调用方随即收层；结算在 [drain]——
+     * 管线与激活层共享实例，层收视图才空闲，与刷新键同款时序纪律）。失败 = false：活页原地保留。
+     */
+    suspend fun freeze(): Boolean {
+        val spec = activationSpec ?: return false
+        val dom = RichFreezeCapture.captureLiveDocument(view()) ?: run {
+            MineLog.w(TAG_SESSION, "定格失败：DOM 抓取空回传（旧快照保留）")
+            return false
+        }
+        RichHtmlGuard.rejectReason(dom)?.let {
+            MineLog.w(TAG_SESSION, "定格拒绝：$it（DOM 超帽，旧快照保留）")
+            return false
+        }
+        pendingFreeze.removeAll { it.first.id == spec.id }
+        pendingRecapture.removeAll { it.id == spec.id }
+        pendingFreeze += spec to dom
+        return true
+    }
+
     /** 手势返回 = 页内历史回退；无历史 = 无操作（退出只认激活层左上钮）。 */
     fun back() {
         val v = view()
@@ -146,15 +175,19 @@ internal class RichActivationSession(
     }
 
     /**
-     * 待重截结算：**先删旧帧再重渲染**（旧帧不留垃圾）——删快照条目（数据文件 + 索引），再
-     * cancel+request 开幂等门强制重渲染：删后必 miss ⇒ 管线真渲并 put 新代。渲染失败 = 无条目、
-     * 卡走 Failed/placeholder（宁缺勿假）。时机在退出后：管线与激活层共享实例，层收视图才空闲。
+     * 待重截/待定格结算：定格走 [RichContentCoordinator.capture]（**同键覆盖**，不删旧帧——
+     * 覆盖写本身即防垃圾，且删-建窗内不闪空）；刷新**先删旧帧再重渲染**（删后必 miss ⇒ 管线真渲
+     * 并 put 新代；渲染失败 = 无条目、卡走 Failed/placeholder 宁缺勿假）。刷新与定格同块并存时
+     * 定格胜出（刷新弃置）。时机在退出后：管线与激活层共享实例，层收视图才空闲。
      */
     private fun drain() {
-        if (pendingRecapture.isEmpty()) return
-        val specs = pendingRecapture.toList()
+        if (pendingRecapture.isEmpty() && pendingFreeze.isEmpty()) return
+        val freezes = pendingFreeze.toList()
+        val specs = pendingRecapture.filter { r -> freezes.none { it.first.id == r.id } }
+        pendingFreeze.clear()
         pendingRecapture.clear()
         scope.launch {
+            for ((spec, dom) in freezes) coordinator.capture(spec, dom)
             for (spec in specs) {
                 store.remove(
                     RichContentSnapshotStore.Key(

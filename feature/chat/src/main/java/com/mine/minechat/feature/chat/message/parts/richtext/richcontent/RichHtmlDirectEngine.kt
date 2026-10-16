@@ -30,7 +30,8 @@ import kotlin.math.abs
  * 4. **首帧稳定**（D12）：onPageFinished → `document.readyState` 查全 complete → 双动画帧
  *    （宿主侧 postOnAnimation×2 = rAF 双帧的桥外等价）；
  * 5. **截帧**（D11/D12）：主线程 JNI 派发（measure/layout + 软件画布 draw；CSS 像素 ×density =
- *    设备像素采样）；**PNG 编码后台线程**；位图最长边帽 4096（坑点 #12——超帽长文档截首区）。
+ *    设备像素采样）；**PNG 编码后台线程**；截高 = **min(内容高, 一屏高)**（一屏规则 D1——快照
+ *    一屏化与手动定格，不足按内容收、超一屏封顶）+ 单边 4096 硬上限保底（坑点 #12）；
  *
  * ## 生命周期与线程
  * - 协调器单 worker 主线程驱动（同 [MermaidShellEngine] 契约）；onPageFinished 由宿主 client 路由进来；
@@ -65,12 +66,14 @@ internal class RichHtmlDirectEngine(
         pageFinished = null
     }
 
-    override suspend fun render(spec: RichRenderSpec): RichSnapshotPayload = withContext(Dispatchers.Main) {
+    override suspend fun render(spec: RichRenderSpec, document: String?): RichSnapshotPayload = withContext(Dispatchers.Main) {
         // ⚠ withContext(Dispatchers.Main)（非 immediate）：管线每步挂起恢复都经 looper 队列出栈再入
         // ——宿主 scope 是 Main.immediate，恢复=内联合进 chromium 回调栈（onPageFinished/帧回调里
         // 再 measure/layout = 重入，光栅空产出，真机实证 2026-10-10）。一步 dispatch 隔离即治。
         if (spec.language != "html") error("本引擎只管 html（B 类直载）；mermaid 走 A 壳")
-        RichHtmlGuard.rejectReason(spec.source)?.let { error("B 类超帽：$it") }
+        // 定格通道（快照一屏化 D2）：实载文档 = 剥净 script 的当前 DOM；spec.source 只作缓存键。
+        val doc = document ?: spec.source
+        RichHtmlGuard.rejectReason(doc)?.let { error("B 类超帽：$it") }
         onDirectLoad() // 顶壳宣告（宿主接线：A 壳在飞即刻转失败 + 下次 A 渲染重载）
         val webView = webViewProvider()
         webView.stopLoading() // 杀在飞导航（激活刷新 reload 等）：防旧文档顶掉本次数据装载（2026-10-11 真机实证 jsHeight=面板钉高）
@@ -78,13 +81,14 @@ internal class RichHtmlDirectEngine(
         // 原 about:blank 为 opaque origin，卡片 setItem 抛 SecurityError 致后续渲染全不执行。
         // ⚠ 快照用 CARD_URL、激活用 CARD_PANEL_URL（同源异径）：共用一个实例时 onPageFinished 按 URL
         // 路由，同 URL 会让两路互相唤醒（见 RichContentAssetMap.CARD_URL KDoc）。
-        supplyCardSource(ensureViewportMeta(spec.source))
+        supplyCardSource(ensureViewportMeta(doc))
         webView.loadUrl(RichContentAssetMap.CARD_URL)
         awaitPageFinished()
         awaitDomComplete(webView)
         // **2026-10-12 P0 就绪信号**（GPT 边界 B）：Tailwind Play CDN 是运行时 JIT，编译异步于页面加载，
         // readyState/双帧/像素稳定均不能证明编译完成；超时 = 明确失败（不落缓存、降级源码卡），绝不假装成功。
-        when (val tailwind = TailwindReadyGate.await(spec.source, { evaluate(webView, it) })) {
+        // 判据随**实载文档**（定格 DOM 剥净 script ⇒ 无 Tailwind 标签 ⇒ NotNeeded，编译产物已烙 style 带来）。
+        when (val tailwind = TailwindReadyGate.await(doc, { evaluate(webView, it) })) {
             TailwindReadyGate.Outcome.Ready ->
                 MineLog.w(TAG, "Tailwind 编译就绪（已等编译产物收敛）")
             TailwindReadyGate.Outcome.NotNeeded -> Unit
@@ -93,7 +97,7 @@ internal class RichHtmlDirectEngine(
         }
         awaitTwoFrames()
         // TODO(debug) 文档身份证别线（空文档 vs 旧面板文档 vs 装载正常；结案后移除）
-        MineLog.w(TAG, "B文档: ${evaluate(webView, DOC_ID_JS)} srcLen=${spec.source.length}")
+        MineLog.w(TAG, "B文档: ${evaluate(webView, DOC_ID_JS)} docLen=${doc.length}")
         val heightPx = layoutDocument(webView, spec.widthPx) // 两遍排版：浏览器样视口量文档高 → 实高重排
         awaitRerasterSettle(webView) // 重排后等新帧（detached 视图光栅停在旧帧——真机实证，见类 KDoc）
         MineLog.w(TAG, "B文档2: ${evaluate(webView, DOC_ID_JS)}") // TODO(debug) 重排后复核；结案后移除
@@ -159,28 +163,28 @@ internal class RichHtmlDirectEngine(
         }
 
     /**
-     * 两遍排版（主线程）：第一遍按**浏览器样视口**（宽 × 4:3）排版触发回流，文档高从 **DOM 读**
-     * （[measureDocumentHeightJs]），第二遍按实高铺满（最长边帽 4096，坑点 #12）。排版后必经
-     * [awaitRerasterSettle] 才可画。
+     * 两遍排版（主线程）：第一遍按**一屏视口**（宽 × 当前方向屏比，快照一屏化 D1）排版触发回流，
+     * 文档高从 **DOM 读**（[measureDocumentHeightJs]），第二遍按**截高**铺满 = [captureHeightPx]
+     * （min(内容高, 一屏高)——不足按内容收、超一屏封顶；硬上限 [MAX_SNAPSHOT_SIDE_PX]）。
+     * 排版后必经 [awaitRerasterSettle] 才可画。
      *
-     * ⚠ 为什么首遍视口不能矮（2026-10-11 两轮真机实证，症状「长 HTML 压成一条杠」）：旧版首遍
-     * 1px 高视口把视口相对布局（`html,body{height:100%}`、`100vh`、百分比链）**整体量塌**——
-     * WebView contentHeight 与 DOM scrollHeight 双双跟着塌（实测 139/93，3575 字符的文档）⇒
-     * 1024×279 细杠，且塌缩产物**落盘缓存毒化后续命中**。4:3 视口下百分比高度照常解析：流式文档
-     * 溢出视口（scrollHeight = 内容自然高）、vh 文档铺满视口（高度 ≈ 视口高）——两种都真。
+     * ⚠ 首遍视口不能矮（2026-10-11 两轮真机实证，症状「长 HTML 压成一条杠」）：矮视口把视口相对
+     * 布局（`html,body{height:100%}`、`100vh`、百分比链）**整体量塌**。一屏视口恒为「正常浏览器样」
+     * 视口（纵屏比 4:3 更高、横屏更矮但非退化），且与激活层视口高**同比例** ⇒ vh 类页面快照/激活
+     * 两路排版一致（vh=0 案的直接教训）。流式文档溢出视口（内容自然高）、vh 文档铺满视口——都真。
      */
     private suspend fun layoutDocument(webView: WebView, widthPx: Int): Int {
         val density = webView.resources.displayMetrics.density.coerceAtLeast(1f)
-        val viewportHeightPx = widthPx * 4 / 3
+        val viewportHeightPx = oneScreenHeightPx(webView, widthPx)
         webView.measure(spec(widthPx), spec(viewportHeightPx))
         webView.layout(0, 0, widthPx, viewportHeightPx)
         // vh 契约兜底（坏页钉像素高，正常页零触碰）：必须在第一遍排版**后**——此前视图未量、
-        // innerHeight=0 判定不成立；此后视口 = 4:3 测量值，判定与钉高都可信。
+        // innerHeight=0 判定不成立；此后视口 = 一屏测量值，判定与钉高都可信。
         evaluate(webView, REPAIR_VH_JS)
         val documentCss = measureDocumentHeightJs(webView)
         val documentHeight = (documentCss * density).toInt().coerceAtLeast(1)
-        val heightPx = documentHeight.coerceAtMost(MAX_BITMAP_SIDE)
-        MineLog.w(TAG, "B布局: width=$widthPx contentHeight=${webView.contentHeight} jsHeight=$documentCss density=$density docH=$documentHeight hPx=$heightPx") // TODO(debug) 复现诊断，结案后移除
+        val heightPx = captureHeightPx(documentHeight, widthPx, screenAspectOf(webView))
+        MineLog.w(TAG, "B布局: width=$widthPx jsHeight=$documentCss docH=$documentHeight hPx=$heightPx(oneScreen=${viewportHeightPx})") // TODO(debug) 复现诊断，结案后移除
         webView.measure(spec(widthPx), spec(heightPx))
         webView.layout(0, 0, widthPx, heightPx)
         return heightPx
@@ -216,7 +220,7 @@ internal class RichHtmlDirectEngine(
                 break
             }
             relaid++
-            current = r2
+            current = captureHeightPx(r2, widthPx, screenAspectOf(webView)) // 一屏封顶同步施于复量路（D1）
             webView.measure(spec(widthPx), spec(current))
             webView.layout(0, 0, widthPx, current)
             awaitRerasterSettle(webView)
@@ -242,7 +246,7 @@ internal class RichHtmlDirectEngine(
 
     /** 文档高读数以设备像素计（两通道取大，同 [measureDocumentHeightJs]）。 */
     private suspend fun readHeightPx(webView: WebView, density: Float): Int =
-        (measureDocumentHeightJs(webView) * density).toInt().coerceIn(1, MAX_BITMAP_SIDE)
+        (measureDocumentHeightJs(webView) * density).toInt().coerceIn(1, MAX_SNAPSHOT_SIDE_PX)
 
     /**
      * DOM 文档高（CSS px）= **元素盒并集底边**（2026-10-11 真机改锚：scrollHeight 含「幻影尾」——
@@ -262,10 +266,17 @@ internal class RichHtmlDirectEngine(
 
     private fun spec(size: Int) = View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY)
 
+    /** 当前方向屏比（高/宽；displayMetrics 量不到时 4:3 兜底）。 */
+    private fun screenAspectOf(webView: WebView): Float =
+        webView.resources.displayMetrics.let { if (it.widthPixels > 0) it.heightPixels.toFloat() / it.widthPixels else 4f / 3f }
+
+    /** 一屏高（一屏规则 D1）：渲染宽 × 屏比，夹 [MAX_SNAPSHOT_SIDE_PX] 保底。 */
+    private fun oneScreenHeightPx(webView: WebView, widthPx: Int): Int =
+        (widthPx * screenAspectOf(webView)).toInt().coerceIn(1, MAX_SNAPSHOT_SIDE_PX)
+
     private companion object {
         const val BLANK_BASE = "about:blank" // 历史空域（2026-10-12 P0 起卡片改走 CARD_URL；保留作回滚认路）
         val CARD_URL = RichContentAssetMap.CARD_URL // 卡片域虚拟路径（P0：有效 origin ⇒ storage 可用）
-        const val MAX_BITMAP_SIDE = 4096
         const val READY_POLL_LIMIT = 100
         const val READY_POLL_INTERVAL_MS = 50L
         const val RERASTER_SETTLE_MS = 100L // 重排后光栅稳定垫（真机实证值，见 awaitRerasterSettle）

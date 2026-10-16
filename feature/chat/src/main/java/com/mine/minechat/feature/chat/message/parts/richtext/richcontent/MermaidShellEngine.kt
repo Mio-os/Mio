@@ -67,7 +67,8 @@ internal class MermaidShellEngine(
         shellLoaded = null
     }
 
-    override suspend fun render(spec: RichRenderSpec): RichSnapshotPayload {
+    override suspend fun render(spec: RichRenderSpec, document: String?): RichSnapshotPayload {
+        if (document != null) error("mermaid 豁免定格通道（快照一屏化 D5）：SVG 矢量无交互状态可定格")
         if (spec.language != "mermaid") error("html 走 B 类直载通道（T7）；本引擎只管 mermaid")
         val webView = ensureBound()
         awaitShellLoaded(webView)

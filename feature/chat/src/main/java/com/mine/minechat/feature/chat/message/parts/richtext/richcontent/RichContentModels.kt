@@ -112,10 +112,19 @@ internal class RichCoordinatorConfig(
  * 渲染引擎抽象（③ 层的唯一 IO 面）：实现方 = A 壳 / B 类直载 + 快照缓存命中（T5 缓存在引擎侧先查，
  * 命中零 WebView）。**串行/互斥归实现方**（单 WebView 实例物理约束）；取消 = 协作式——已派发的原生
  * 调用不可中止，迟到结果由协调器的代次护栏丢弃（坑点 #2 的「作废 ≠ 中止」语义）。
+ *
+ * [document] = **定格通道实载文档**（快照一屏化与手动定格 D2）：null = 原语义（spec.source 即文档）；
+ * 非 null = 装载该文档渲染——spec 仍只作缓存键原料（资源帽/viewport meta/Tailwind 判据随文档）。
  */
 internal interface RichRenderEngine {
-    suspend fun render(spec: RichRenderSpec): RichSnapshotPayload
+    suspend fun render(spec: RichRenderSpec, document: String? = null): RichSnapshotPayload
 }
+
+/** 队列任务条目：spec = 缓存键原料；document = 定格通道实载文档（null = 常规渲染，spec.source 即文档）。 */
+internal data class RichRenderJob(
+    val spec: RichRenderSpec,
+    val document: String? = null,
+)
 
 /**
  * ③ 渲染**宽度桶**（D8 机理两分 / 台账 T13）：128px 向上取整。同桶内实宽变化（滚动条
@@ -124,6 +133,19 @@ internal interface RichRenderEngine {
  */
 internal fun renderWidthBucket(rawPx: Int, step: Int = 128): Int =
     (((rawPx.coerceAtLeast(1)) + step - 1) / step) * step
+
+/** 快照位图单边硬上限（保底护栏：超长文档截首区；一屏化后一屏高 ~2300 远低于此）。 */
+internal const val MAX_SNAPSHOT_SIDE_PX = 4096
+
+/**
+ * **一屏规则截高**（快照一屏化与手动定格 D1）：min(文档内容高, 一屏高)——一屏高 = 渲染宽 ×
+ * 当前方向屏比；内容不足一屏按实际高收（白底一寸不留），超过封顶一屏（折叠线下内容不进快照，
+ * 看全文 = 激活层）。屏比由引擎侧从 displayMetrics 读（当前方向），本函数保持纯 JVM 可测。
+ */
+internal fun captureHeightPx(contentPx: Int, widthPx: Int, screenAspect: Float): Int {
+    val oneScreen = (widthPx * screenAspect.coerceAtLeast(0f)).toInt().coerceAtLeast(1)
+    return contentPx.coerceAtLeast(1).coerceAtMost(minOf(oneScreen, MAX_SNAPSHOT_SIDE_PX))
+}
 
 private fun sha256Hex(text: String): String {
     val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))

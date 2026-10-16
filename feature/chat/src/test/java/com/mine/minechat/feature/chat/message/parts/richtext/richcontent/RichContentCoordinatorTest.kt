@@ -30,7 +30,7 @@ class RichContentCoordinatorTest {
         /** 首个调用挂起直到 gate 完成（在飞作废/取消场景用）。 */
         var gate: CompletableDeferred<Unit>? = null
 
-        override suspend fun render(spec: RichRenderSpec): RichSnapshotPayload {
+        override suspend fun render(spec: RichRenderSpec, document: String?): RichSnapshotPayload {
             calls += spec
             gate?.let { it.await(); gate = null }
             return behavior(spec)

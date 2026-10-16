@@ -28,7 +28,7 @@ internal class RichDualEmissionTest {
     private class FakeEngine : RichRenderEngine {
         var emit: ((RichRenderSpec, RichSnapshotPayload) -> Unit)? = null
         var body: (suspend (RichRenderSpec) -> RichSnapshotPayload) = { payload("final") }
-        override suspend fun render(spec: RichRenderSpec): RichSnapshotPayload = body(spec)
+        override suspend fun render(spec: RichRenderSpec, document: String?): RichSnapshotPayload = body(spec)
     }
 
     private companion object {
@@ -200,7 +200,7 @@ internal class RichDualEmissionTest {
             delegate.emit?.invoke(s, payload("L1-x"))
             error("boom")
         }
-        assertThrows(Exception::class.java) { runBlocking { cached.render(spec2) } }
+        assertThrows(Exception::class.java) { runBlocking { cached.render(spec2, null) } }
         val key2 = RichContentSnapshotStore.Key("html", spec2.sourceHash, "", 1024)
         assertEquals(null, store.get(key2), "失败块零落盘（中间帧亦不脏仓）")
         collector.cancel()

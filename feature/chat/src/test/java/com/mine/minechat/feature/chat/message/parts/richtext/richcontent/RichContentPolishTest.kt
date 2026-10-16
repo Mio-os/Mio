@@ -93,7 +93,7 @@ class RichContentPolishTest {
     )
 
     private object FakeEngine : RichRenderEngine {
-        override suspend fun render(spec: RichRenderSpec) =
+        override suspend fun render(spec: RichRenderSpec, document: String?) =
             RichSnapshotPayload(kind = RichSnapshotPayload.Kind.Svg, aspectRatio = 1f, svg = "<svg/>")
     }
 

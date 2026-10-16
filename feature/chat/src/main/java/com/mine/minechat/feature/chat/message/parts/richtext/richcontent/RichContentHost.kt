@@ -65,9 +65,9 @@ internal class RichContentHost(
     val store = RichContentSnapshotStore(File(appContext.cacheDir, CACHE_DIR), rendererVersion) // 预恢复反查用（RichContentPreheat）
 
     private val webViewEngine = object : RichRenderEngine {
-        /** ③ 面（A 壳 + B 直载）按语言分派；缓存装饰在引擎外侧照常先查。 */
-        override suspend fun render(spec: RichRenderSpec) =
-            if (spec.language == "mermaid") mermaidEngine.render(spec) else htmlEngine.render(spec)
+        /** ③ 面（A 壳 + B 直载）按语言分派；缓存装饰在引擎外侧照常先查。document = 定格通道实载文档（D2）。 */
+        override suspend fun render(spec: RichRenderSpec, document: String?) =
+            if (spec.language == "mermaid") mermaidEngine.render(spec, document) else htmlEngine.render(spec, document)
     }
     // ③ 面 + 缓存装饰 = 协调器唯一引擎（2026-10-15 起 html 不再判净走 ② 原生——一律 ③ 直载，② 全族已删）。
     private val cachedEngine = CachedRichRenderEngine(store, webViewEngine)
@@ -187,6 +187,9 @@ internal class RichContentHost(
     suspend fun awaitActivationLayoutAndLoad(activation: RichActivation) = activationSession.awaitLayoutAndLoad(activation)
 
     fun refreshActivation() = activationSession.refresh()
+
+    /** 定格钮薄委托（快照一屏化 D2）：会话抓 DOM 暂存成功 ⇒ 收层（结算 = drain → coordinator.capture）。 */
+    fun freezeActivation() = scope.launch { if (activationSession.freeze()) dismiss() }
 
     fun activationBack() = activationSession.back()
 
