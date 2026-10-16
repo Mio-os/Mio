@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -101,10 +102,7 @@ internal class ChatGenerationHost(
 
     private val greetings = ChatGreetingSeeder(_uiState, selection, messageRepo, assistantRepo, modelRepo, settingsRepo, ChatVariableInitializer(variableRepo, worldBookRepo, settingsRepo), markdownPreheat, richPreheat, skinSnapshots) // MVU ②initvar：开场白落库后铺初始变量；两条预热线 = 第四装载点（2026-10-14）；皮快照提升 = 治A；modelRepo = 夜十四宏指纹等待链
 
-    /**
-     * 滚动位置寄存（Phase 3）：内存全量 + 磁盘只记「最后所在会话」（写盘去抖）；落盘口 [viewState] 在宿主
-     * 构造期**同步读完** ⇒ `Position` 校验首帧当场命中。取舍见 [SavedScrollRegistry] / [ChatViewStateStore]。
-     */
+    /** 滚动位置寄存（Phase 3）：内存全量 + 磁盘只记「最后所在会话」（写盘去抖）；落盘口 [viewState] 构造期同步读完 ⇒ `Position` 校验首帧命中。取舍见 [SavedScrollRegistry] / [ChatViewStateStore]。 */
     private val savedScrolls = SavedScrollRegistry(
         readLastScroll = viewState::readLastScroll,
         writeLastScroll = viewState::writeLastScroll,
@@ -118,13 +116,13 @@ internal class ChatGenerationHost(
     private val headerWatcher = ChatHeaderWatcher(_uiState, selection, sessionRepo, assistantRepo, modelRepo)
     private val writer = ChatTimelineWriter(
         messageRepo = messageRepo,
+        greetings = greetings,
+        nextId = sessions::nextId,
         _live = _live,
         reload = { sid -> sessions.reload(sid) },
-        // 落库成功 = 这次生成有了确定终局 → 完成通知（用户正看着该会话时通知器内部自行抑制）
-        onPersisted = { sid, parts -> notifier.notifyDone(sid, parts) },
+        onPersisted = { sid, parts -> notifier.notifyDone(sid, parts) }, // 落库成功 = 确定终局 → 完成通知（正看着该会话时通知器自行抑制）
         updateVariables = ChatVariableUpdater(variableRepo, worldBookRepo, assistantRepo)::updateFor, // MVU ⑤⑥生成收尾：消息行在库后 reload 前跑，失败被吞不碰收尾三步（语义见其 KDoc）
-        // 流式增量落屏合并（#10）：一个窗口至多写一次 _live，下游整条链随之降到帧率（见 StreamFrameCoalescer）
-        scheduleFlush = { block -> scope.launch { delay(STREAM_COALESCE_MS); block() } },
+        scheduleFlush = { block -> scope.launch { delay(STREAM_COALESCE_MS); block() } }, // 流式增量落屏合并（#10）：一窗口至多写一次 _live（见 StreamFrameCoalescer）
     )
 
     private val launcher = ChatGenerationLauncher(
@@ -234,15 +232,15 @@ internal class ChatGenerationHost(
 
     init {
         // 切会话 → 立即切壳 + 异步重载时间线（旧「走开即停」已按用户裁定整块删除，见类 KDoc）。
+        // collectLatest（2026-10-16「冷却感」根治）：原 collect 串行，上轮没跑完时新点击连占位都排队；新值即取消
+        // 上轮（getTimeline 可弃 / promote 幂等可补 / 尾部守卫拦交错 / 同步段不受影响），细账 → ChangeLogs 当日条。
         scope.launch {
-            selection.selectedSessionId.collect { sid -> sessions.switchSession(sid) }
+            selection.selectedSessionId.collectLatest { sid -> sessions.switchSession(sid) }
         }
-        // 换肤快照仓文件数帽清扫（快照层，一次）：按 mtime 保最新 16 个会话文件；孤儿文件
-        // （会话已删/主库清库）不再被任何读取触达、由帽自然挤出（cacheDir 可再生缓存）
+        // 换肤快照仓文件数帽清扫（快照层，一次）：按 mtime 保最新 16 个会话文件；孤儿（会话已删/清库）由帽挤出
         scope.launch { skinSnapshots.sweep() }
-        // 切会话 / 会话行本身变化（重命名等）/ 模型 / 助手 → 刷新顶部标题栏（[ChatHeaderWatcher]，
-        // 不重载消息）；同一触发源顺带重建新聊天态虚拟开场白（非强制刷新：与 switchSession(null)
-        // 收尾的强制重建经代际令牌去重让位，同一份宏解析只跑一遍，见 ChatGreetingSeeder）。
+        // 切会话 / 会话行变化（重命名等）/ 模型 / 助手 → 刷新顶部标题栏（[ChatHeaderWatcher]，不重载消息）；
+        // 同触发源顺带重建新聊天态虚拟开场白（经代际令牌去重，同一份宏解析只跑一遍，见 ChatGreetingSeeder）。
         scope.launch { headerWatcher.watch(greetings::refreshForNewChat) }
     }
 

@@ -178,7 +178,7 @@ internal class ChatSendCoordinator(
             // ⑨⑩⑪ + 收尾：NonCancellable 保「发送已登记 ⇒ 本条必落库」（见类 KDoc 的取消语义）
             withContext(NonCancellable) {
                 // 落库用户消息：parent 锚取链末条**真消息**，压缩只在链中间插行、不动链尾 ⇒ 锚不受影响
-                sessions.appendUser(session.id, userId, persistedParts, chain, assistant)
+                writer.appendUser(session.id, userId, persistedParts, chain, assistant)
                 // 真压过 ⇒ 摘要行已在库而屏上还是压缩前那条链：重载一次把摘要卡带上屏（否则要等本轮落库收尾）
                 if (sent.compressed) sessions.reload(session.id)
                 selection.selectSession(session.id)

@@ -1,6 +1,8 @@
 package com.mine.minechat.feature.chat
 
 import com.mine.minechat.core.domain.repository.MessageRepository
+import com.mine.minechat.core.model.Assistant
+import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.model.log.MineLog
@@ -28,6 +30,10 @@ import kotlinx.coroutines.flow.update
  */
 internal class ChatTimelineWriter(
     private val messageRepo: MessageRepository,
+    /** 开场白播种协作（[appendUser] 新会话首发时先播种再挂链；2026-10-16 随 appendUser 迁入）。 */
+    private val greetings: ChatGreetingSeeder,
+    /** 新行 id 生成（宿主注入 `sessions::nextId` = UUID v4；同随 appendUser 迁入）。 */
+    private val nextId: () -> String,
     private val _live: MutableStateFlow<Map<String, LiveGeneration>>,
     /** 读该会话最新时间线 → 写它的缓存（仅当它正被显示才写屏）；由宿主注入 `sessions.reload(sid)`。 */
     private val reload: suspend (String) -> Unit,
@@ -169,5 +175,32 @@ internal class ChatTimelineWriter(
     private suspend fun runVariableUpdate(replyId: String, parts: List<ChatMessagePart>) {
         runCatching { updateVariables(replyId, _live.value[replyId]?.assistantId, parts) }
             .onFailure { MineLog.w("ChatTimelineWriter", "MVU 收尾钩子异常（已吞，收尾三步继续）：reply=$replyId", it) }
+    }
+
+    /**
+     * 用户消息落库（发送流程调用；2026-10-16 自 [ChatSessionManager] 迁入——该文件撞 300 行硬门，
+     * 且本方法属「落库域」，与 persistReply / persistRegenerate 同族）。新会话首条时先把待发虚拟
+     * 开场白播种成会话根部真实版本组（旧会话无待发态、天然不受影响），用户消息挂**开场白当前
+     * 选中版本行**之下；无开场白则挂前一轮**当前选中版本行**（首条为 null；虚拟 id 不参与挂链）。
+     * [assistant] = 本次发送的目标助手，透传 [ChatGreetingSeeder.persistPending] 做待发态校验
+     * （防旧助手开场白错播）。
+     *
+     * ⚠ [history] 应是**完整链**（调用方经 `chainForPrompt` 回补）：锚取的是它的末条真消息，
+     * 而分页窗口的末条与整链末条虽通常同一条，回补后的链才是 DB 真相（也免掉「窗口恰好没跟上」的推理）。
+     */
+    suspend fun appendUser(
+        sessionId: String,
+        id: String,
+        parts: List<ChatMessagePart>,
+        history: List<ChatMessage>,
+        assistant: Assistant,
+    ) {
+        val greetingAnchorId = greetings.persistPending(sessionId, nextId(), assistant)
+        messageRepo.appendUser(
+            sessionId = sessionId,
+            id = id,
+            parts = parts,
+            parentId = greetingAnchorId ?: history.lastOrNull { !greetings.isVirtual(it.id) }?.id,
+        )
     }
 }

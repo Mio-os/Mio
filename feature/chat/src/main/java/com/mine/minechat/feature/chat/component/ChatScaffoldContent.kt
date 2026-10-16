@@ -1,10 +1,5 @@
 package com.mine.minechat.feature.chat.component
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -34,7 +29,6 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
-import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.feature.chat.ChatUiState
 import com.mine.minechat.feature.chat.LruMap
 import com.mine.minechat.feature.chat.R
@@ -43,18 +37,7 @@ import com.mine.minechat.feature.chat.composer.ComposerBindings
 import com.mine.minechat.feature.chat.message.DisplaySkinHandle
 import com.mine.minechat.feature.chat.message.LoadOlderChip
 import com.mine.minechat.feature.chat.message.MessageDisplayConfig
-import com.mine.minechat.feature.chat.message.MessageList
 import com.mine.minechat.feature.chat.message.SavedScrollStore
-
-// 会话切换时旧内容淡出时长（ms）
-private const val sessionSwitchFadeOutMillis = 30
-
-/**
- * 转场快照缓存容量（2026-09-25 Phase 4）：AnimatedContent 同时**最多 2 槽**（新 + 退出中的旧），
- * 4 = 2 槽 + 连点余量。只持引用（真正的内存大户是 ChatSessionManager 的 messages/versions，
- * 那边已由 `LruMap(8)` 加帽）⇒ 本帽是**卫生级**，防连点几十次时表无限增长，不当性能修复宣传。
- */
-private const val contentCacheMax = 4
 
 /**
  * 聊天页内容骨架（自 ChatScreen.kt 拆出守行数上限）：Scaffold + 透明顶栏（[ChatTopBar]）
@@ -199,65 +182,9 @@ private fun ChatTopBar(
 }
 
 /**
- * 会话切换 = 覆盖淡入：旧内容从转场第一帧起 30ms 内快速淡出让位（不静止、不拖时间），新内容 140ms 淡入盖住；
- * 旧槽渲染 [contentCache] 的旧会话快照、新槽渲染新会话，避免读全局 messages 导致的残留/闪烁。
- * 2026-09-26 ④ B批拆包自 [ChatScaffoldContent]。
+ * 会话切换转场 = 覆盖淡入 + 无缓存首切两段式（骨架 → 内容 Crossfade），2026-10-16 拆独立文件
+ * `ChatSessionSwitcher.kt`（本文件撞 300 行硬门；转场常量 / [CachedContent] 快照随迁）。
  */
-@Composable
-private fun ChatSessionSwitcher(
-    uiState: ChatUiState,
-    contentCache: LruMap<String, CachedContent>,
-    displayConfig: MessageDisplayConfig,
-    skin: DisplaySkinHandle?,
-    macroEvaluator: DisplayMacroEvaluator?,
-    savedScroll: SavedScrollStore?,
-    onRegenerate: (String) -> Unit,
-    onSwipeVersion: (String, Int) -> Unit,
-    onDeleteMessage: (String) -> Unit,
-    onEditMessage: (String, String) -> Unit,
-    onLoadOlder: () -> Unit,
-    innerPadding: PaddingValues,
-) {
-    AnimatedContent(
-        targetState = uiState.sessionId,
-        transitionSpec = { fadeIn(tween(140)) togetherWith fadeOut(tween(sessionSwitchFadeOutMillis)) },
-        label = "session-switch",
-    ) { sid ->
-        val cached = contentCache[sid.orEmpty()] ?: CachedContent(uiState.messages, uiState.versions)
-        MessageList(
-            messages = cached.messages,
-            generating = if (sid == uiState.sessionId) uiState.generating else false,
-            awaitingFirstToken = if (sid == uiState.sessionId) uiState.awaitingFirstToken else false,
-            versions = cached.versions,
-            skin = skin,
-            macroEvaluator = macroEvaluator,
-            onRegenerate = onRegenerate,
-            onSwipeVersion = onSwipeVersion,
-            onDelete = onDeleteMessage,
-            onEdit = onEditMessage,
-            innerPadding = innerPadding,
-            config = displayConfig,
-            sessionId = sid,
-            savedScroll = savedScroll,
-            // 旧槽（正在淡出的会话）不吃当前会话的分页态：与 generating / awaitingFirstToken 同款闸
-            hasOlder = sid == uiState.sessionId && uiState.hasOlder,
-            onLoadOlder = onLoadOlder,
-        )
-    }
-}
-
-/**
- * 转场快照：某会话的消息 + 版本（供 AnimatedContent 旧槽在退出动画期间渲染旧内容）。
- *
- * ⚠ 为何不用「把 `targetState` 直接换成持有内容的 data class」这种更"优雅"的写法（本层就能省掉 map）：
- * data class 的 `equals` 会对 `List<ChatMessage>` **逐元素深比较**，流式期每 chunk 触发一次
- * 全列表比较（正是本缓存要躲的成本），除非再自定义"引用同一性 equals"——把 equals 语义改得与
- * data class 的直觉相反，风险不抵收益。故维持 map + 引用同一性守卫。
- */
-private data class CachedContent(
-    val messages: List<ChatMessage>,
-    val versions: Map<String, List<String>>,
-)
 
 @Preview(showBackground = true)
 @Composable

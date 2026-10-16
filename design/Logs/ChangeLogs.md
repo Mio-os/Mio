@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-16 · 会话切换 · 「冷却感」根治（collectLatest）+ 首切突兀治理（方案 A 形状骨架）
+
+- **触发**：用户报两点——① 切会话动画突兀「瞬间出来，没有渐隐渐显」；② 快速连切（3→1 又立刻点 2）首击无响应，等 1~2 秒才生效，像有冷却。两处均**代码直接定罪，未打探针**。
+- **定罪**：②「冷却」= `ChatGenerationHost` 会话收集器 `collect` 单协程串行——上轮 `switchSession` 的 getTimeline+promote 整链没跑完时，新点击的 switchSession 连同步段（占位切壳）都得排队（StateFlow 值不丢、延迟生效）；①「突兀」= 无缓存首切占位是**空列表**，AnimatedContent 的 140ms 淡入淡的是空屏，DB 时间线读回时动画窗口早已关闭 ⇒ 整页消息**零渐显一次性砸入** LazyColumn（无占位的裸替换 = §3.9 突兀感本体）；旧内容 fadeOut 30ms 连 M3 Short1（50ms）都不到 = 瞬灭的定量根源。
+- **调研（用户令搜，裁定方案 A）**：业界两件套——本地数据 IM（WhatsApp/Telegram 派）会话切换零转场、靠数据即时让动画无从必要；内容真会迟到的 IM（Discord / Lody 实录）= 三态：无缓存→**消息骨架**（shape-without-text）、缓存命中→零空白帧（骨架只在确认无缓存后才亮）、落后→顶栏轻量提示（400ms 防抖+500ms 最短驻留）；M3 官方时长档（MotionTokens 库内常量实测）= Short 50-200 / Medium 250-400ms。
+- **改了什么**：① 收集器 `collect`→**`collectLatest`**（新值即取消上轮；取消安全性四点：getTimeline 纯读可弃 / promote 提升幂等半途取消只是少提几条下次同键重 put / 尾部守卫 sessionId==sid 拦交错回填 / 草稿与占位切壳在同步段不受取消影响；null 新聊天路径全同步无挂起点无竞态）⇒ 点击与占位切壳**同帧**，中转站会话整树读整轮作废；② `ChatUiState` 新增 **sessionLoading**（switchSession 占位切壳置位 = 无缓存且非新聊天、读回即清、adoptSession 恒 false；collectLatest 取消后悬挂的 true 必被下一个 switchSession 同步段重写——取消只在有新值时发生）；③ 新组件 **SessionLoadingSkeleton**（消息区形状骨架：几枚模拟对话节奏的灰底圆角条，surfaceContainerHigh 65% 主题槽随明暗，无文字无动效）；④ **ChatSessionSwitcher 拆独立文件**（原宿主 ChatScaffoldContent 撞 300 硬门）：外层转场 30/140 → **200/250**（M3 Medium 档，治瞬灭）+ 槽内 **Crossfade 300ms**（骨架→真内容浮现，治砸入；骨架门四判据 = 非新聊天 + 本槽=当前会话 + 装载中 + 占位无内容，缓存命中永不进骨架——渐进管首次、缓存管回滚，§3.9 两环分工）；⑤ `appendUser` 自 ChatSessionManager 迁 **ChatTimelineWriter**（落库域同族 + 守 300 硬门；greetings/nextId 构造注入，sender 调用点随改）。
+- **验证**：编译绿；feature:chat 全量单测绿；lineGate 新改文件全部门内（FollowState 309 = 历史存量违例照旧）；release 签名装机（数据保留）。**待真机**：快速连切不卡（占位同帧）；无缓存首切 = 骨架 → 内容浮现（不再空白后砸入）；切回看过会话秒回终态（无骨架）；冷启动恢复上次会话正常。
+
 ## 2026-10-16 · 导航 · 手势被吞根治：BackHandler 栈顶门（LocalNavForeground 体系）
 
 - **触发**：用户报「Home 设置页签点助手气泡进入的瞬间做手势返回被吞——无反应；之后点左上角返回会连退两层直落主页页签；等转场结束（『冷静』）后再手势才正常回设置页」，问设置气泡跳转与助手跳转方式是否不同。

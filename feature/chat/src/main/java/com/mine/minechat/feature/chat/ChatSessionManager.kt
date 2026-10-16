@@ -20,9 +20,9 @@ import java.util.UUID
 
 /**
  * 会话/消息列表状态管理（自 ChatViewModel 拆出的协作类，语义与原实现逐行一致）：
- * 切会话壳切换与缓存、时间线重载、会话确保、用户消息落库（含开场白播种衔接）、id 生成（纯 UUID v4）。
- * （顶部标题栏刷新已拆 [ChatHeaderWatcher]——本文件与宿主同贴 300 行硬门，且标题订阅需要
- * 「当前会话行」Flow，独立成类比塞在任一现成类里都小。）
+ * 切会话壳切换与缓存、时间线重载、会话确保、id 生成（纯 UUID v4）。
+ * （顶部标题栏刷新已拆 [ChatHeaderWatcher]；用户消息落库 2026-10-16 拆去 [ChatTimelineWriter]
+ * ——两轮拆分均为守本文件 300 行硬门。）
  * 持有与宿主同一份 [_uiState]（**基底**：DB/缓存快照 + 草稿/附件/顶栏/sessionId）。
  *
  * ⚠ **本类不碰在飞生成态**（2026-09-25 进程级宿主整改）：流式气泡与 `generating` 标志位由宿主从
@@ -31,7 +31,7 @@ import java.util.UUID
  * 旧 `updateReply`/`updateRegenerate`（流式回填）与 `persistReply`/`persistRegenerate`（落库收尾）
  * 已整块搬去 [ChatTimelineWriter]，本类不再有 `generating` 的写点。
  * [greetings] 为开场白播种协作类（虚拟预览 ↔ 首发落库，语义见其 KDoc）：
- * 切会话收尾同步其待发态，[appendUser] 在新会话首发时先播种再挂链。
+ * 切会话收尾同步其待发态；首发播种衔接随 [ChatTimelineWriter.appendUser] 迁出。
  *
  * ⚠ **阶段 5 分页（2026-09-27）**：本类写进 `messages` 的从此是**驻留窗口**（链尾起的一段，
  * 页界策略见 [ChainPager]）而不再是整条链 —— 冷启动只驻留一页，往上翻时借 [loadOlder] 逐页向链首生长。
@@ -87,7 +87,9 @@ internal class ChatSessionManager(
         val draft = sid?.let { sessionDrafts[it] }.orEmpty()
         // 当前显示会话已变 → 通知滚动寄存体（落盘判据「最后所在会话」随之切换；在飞写被取消，见其 KDoc）
         savedScrolls.switchTo(sid)
-        // 立即用缓存占位切壳（无缓存则空），让 AnimatedContent 转场在点击瞬间就启动、不等 Room 读
+        // 立即用缓存占位切壳（无缓存则空），让 AnimatedContent 转场在点击瞬间就启动、不等 Room 读。
+        // 无缓存且非新聊天 ⇒ sessionLoading 置 true（消息区骨架屏判据，方案 A）；collectLatest 取消
+        // 本块后悬挂的 true 必被下一个 switchSession 同步段重写（取消只在有新值时发生，新值块必写）
         val placeholder = sid?.let { cacheBySession[it] }
         _uiState.update {
             it.copy(
@@ -98,6 +100,7 @@ internal class ChatSessionManager(
                 versions = placeholder?.versions ?: emptyMap(),
                 hasOlder = placeholder?.anchorId != null,
                 loadingOlder = false,
+                sessionLoading = sid != null && placeholder == null,
             )
         }
         // 异步读最新，覆盖占位；期间若已切走则丢弃（避免回填到别的会话）。
@@ -125,6 +128,8 @@ internal class ChatSessionManager(
                     messages = cache?.messages ?: emptyList(),
                     versions = cache?.versions ?: emptyMap(),
                     hasOlder = cache?.anchorId != null,
+                    // 时间线已到（空会话也到） ⇒ 骨架退场（真空会话显示空列表/开场白，不卡骨架）
+                    sessionLoading = false,
                 )
             }
             // 收尾同步开场白待发态：null = 重建虚拟预览；非 null = 清空（已有会话永不写入）
@@ -259,29 +264,20 @@ internal class ChatSessionManager(
         // 与 switchSession 同理：新聊天槽位 → 真实会话的切壳也要通知寄存体（此前 currentSessionId 还是 null，
         // 不通知则整个新会话期间的滚动位置都不落盘）
         savedScrolls.switchTo(sessionId)
-        _uiState.update { it.copy(sessionId = sessionId, messages = optimistic, hasOlder = false, loadingOlder = false) }
+        _uiState.update {
+            it.copy(
+                sessionId = sessionId, messages = optimistic, hasOlder = false, loadingOlder = false,
+                // 乐观现场即内容（收养 = 从不骨架）
+                sessionLoading = false,
+            )
+        }
     }
 
     /**
-     * 用户消息落库（发送流程调用）。新会话首条时先把待发虚拟开场白播种成会话根部真实版本组
-     * （旧会话无待发态、天然不受影响），用户消息挂**开场白当前选中版本行**之下；
-     * 无开场白则挂前一轮**当前选中版本行**（首条为 null；虚拟 id 不参与挂链）。
-     * ChatGPT 式分叉树：孩子一律挂具体版本行 id（时间线末条 = 选中版本，其 id 即锚点），不挂组代表。
-     * [assistant] = 本次发送的目标助手，透传 [ChatGreetingSeeder.persistPending] 做待发态校验（防旧助手开场白错播）。
-     *
-     * ⚠ [history] 应是**完整链**（调用方走 [chainForPrompt] 回补）：锚取的是它的末条真消息，
-     * 而分页窗口的末条与整链末条虽通常同一条，回补后的链才是 DB 真相（也免掉「窗口恰好没跟上」的推理）。
+     * 用户消息落库已迁 [ChatTimelineWriter.appendUser]（2026-10-16：本文件撞 300 行硬门，且该方法
+     * 属「落库域」与 persistReply/persistRegenerate 同族）；开场白播种衔接 + ChatGPT 式分叉树挂链
+     * 语义随迁，见其 KDoc。
      */
-    suspend fun appendUser(sessionId: String, id: String, parts: List<ChatMessagePart>, history: List<ChatMessage>, assistant: Assistant) {
-        val greetingAnchorId = greetings.persistPending(sessionId, nextId(), assistant)
-        messageRepo.appendUser(
-            sessionId = sessionId,
-            id = id,
-            parts = parts,
-            parentId = greetingAnchorId ?: history.lastOrNull { !greetings.isVirtual(it.id) }?.id,
-        )
-    }
-
     private companion object {
         /** 「无会话」空时间线（共享不可变实例，避免每次切到空会话都新建两个空容器）。 */
         val emptyTimeline = SessionTimeline(emptyList(), emptyMap())
