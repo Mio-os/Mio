@@ -5,6 +5,7 @@
     <string name="settings_back">返回</string>
     <string name="common_delete">删除</string>
     <string name="common_cancel">取消</string>
+    <string name="common_close">关闭</string>
 
     <!-- 预设主题名称 -->
     <string name="theme_name_brand">品牌蓝</string>

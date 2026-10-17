@@ -107,13 +107,19 @@ object Dimens {
     val segmentTabClearance = 108.dp
 
     // ── 公共提示条（component/AppSnackbar · 替代 M3 SnackbarHost，满宽横条左对齐）──
-    // 悬浮外边距 / 总宽上限 / 文本内边距（对齐 M3 内部量值）；语义双色（绿/红）恒 MineSolid 配方，
-    // 投影恒生效（玻璃线已退出 snackbar，方案 D7）；圆角 12dp 与玻璃卡家族对齐
+    // 悬浮外边距 / 总宽上限 / 文本内边距（对齐 M3 内部量值；文字右侧预留关闭钮区：8 边距 + 20 钮 + 8 间隙）；
+    // 语义双色（绿/红）恒 MineSolid 配方，投影恒生效（玻璃线已退出 snackbar，方案 D7）；
+    // 圆角 12dp 与玻璃卡家族对齐；右上角圆叉（对拍 Sonner showCloseButton：20dp 圆 + 1dp 同系描边 + 12dp X）
     val snackbarOuterMargin = 12.dp
     val snackbarMaxWidth = 600.dp
     val snackbarTextHPadding = 16.dp
+    val snackbarTextEndReserve = 36.dp
     val snackbarTextVPadding = 14.dp
     val snackbarElevation = 3.dp
     val snackbarCornerRadius = 12.dp
     val snackbarGlassBorderWidth = 1.dp
+    val snackbarCloseSize = 20.dp
+    val snackbarCloseIconSize = 12.dp
+    val snackbarCloseTopPadding = 8.dp
+    val snackbarCloseEndPadding = 8.dp
 }

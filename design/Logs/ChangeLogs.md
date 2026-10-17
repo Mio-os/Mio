@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-18 · 提示条右上角手动关闭圆叉（对拍 Sonner showCloseButton）
+
+- **触发**：用户拍板「右上角加一个叉号，一个圈一个叉号，跟他们那个很像，只不过他们在左上角我们在右上角」；先确认可行性（javap 查明 Sonner `ToastCloseButton(onClick, border, background, tint, size, shape, offset)` 即独立圆钮挂角）后开工。
+- **改了什么**：AppSnackbarContent 新增 `onDismiss` 参数（宿主传 `state::dismiss`，走既有 150ms 退场动画）+ 新私有子件 SnackbarCloseButton：20dp 圆（CircleShape clip）+ 1dp 同系描边（取 `style.stroke?.color` 档2 色）+ 12dp `AppIcons.Close`（tint = 语义字色）+ 无涟漪（MutableInteractionSource + indication=null，涟漪会跟噪点底打架）+ `common_close` 无障碍描述；布局 Row(Top)：文字 weight(1f) 右侧避让 `snackbarTextEndReserve` 36dp（8 边距 + 20 钮 + 8 间隙），叉钮 8dp/8dp 偏移挂右上角；Dimens 增 5 token（closeSize/closeIconSize/closeTopPadding/closeEndPadding/textEndReserve）+ strings.xml 增 common_close。
+- **影响逻辑**：提示条恒显手动关闭（长报错文案 3 秒读不完的刚需）；单行条高不变（52dp 文本行 ≥ 28dp 钮区）；关闭即收条不影响抢占语义（新条照常顶掉）。位置差异：Sonner 内容居中故叉放左上，MineChat 文字左对齐右侧天然留白故放右上——各自版式的正解。
+- **验证**：assembleRelease + lineGate + test 全绿；装机（数据保留）启动零崩溃，叉钮观感/点按待用户目验。
+- **连带文档**：FILETREE AppSnackbar 条目；本条。
+
 ## 2026-10-18 · 提示条语义双色配方对拍 Sonner 修正（D7b：「中间太亮」病灶 = 饱和整底结构反了）
 
 - **触发**：用户装机目验上一条语义双色后反馈「中间太亮」，令对拍 rikkahub 绿/红色值。javap 直读其 Sonner 0.4.0 常量池（`io.github.dokar3:sonner`，Gradle transform 缓存的 API jar）解出 `ToastColors(background, content, border)` 三件套：浅色 bg 近纸粉彩（#ECFDF3/#FFF0F0）+ 深饱和字（#008A2E/#E60000）+ 粉彩边，暗色 bg 语义染黑（#001F0F/#2D0607）+ 亮字（#59F3A6/#FF9EA1）+ 深色边——**Sonner 亮度都在字上、底趋零**，我们的饱和整底白字正好相反，大面积高亮色块即「太亮」病灶。

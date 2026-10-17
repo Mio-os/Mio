@@ -6,12 +6,19 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -24,8 +31,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import com.mine.minechat.core.designsystem.R
+import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.extendColors
@@ -94,7 +107,9 @@ fun rememberAppSnackbarState(): AppSnackbarState = remember { AppSnackbarState()
  * - **语义双色**（2026-10-18，方案 D7 修订；值结构对拍 Sonner 0.4.0 richColors）：[AppSnackbarType.Success] 绿 /
  *   [AppSnackbarType.Error] 红——底 = ExtendColors 档1（浅=粉彩近纸 / 暗=语义染黑）作噪点宿主 + 档2 同系描边 +
  *   3dp 投影，字色 = 语义饱和档（浅深字 / 暗亮字，明暗镜像自动成对）；恒 MineSolid 语义槽（玻璃线退出 snackbar，
- *   语义色是信息不是装饰，不随玻璃闸变脸）；[glassBlur] 仅决定读哪个风格包（未来 styleId 化时随全局换）。
+ *   语义色是信息不是装饰，不随玻璃闸变脸）；[glassBlur] 仅决定读哪个风格包（未来 styleId 化时随全局换）；
+ * - **手动关闭**（2026-10-18，对拍 Sonner showCloseButton）：右上角圆叉（20dp 圆 + 1dp 同系描边 + 语义色 X），
+ *   文字左对齐右侧留白区恒显；点按即 [AppSnackbarState.dismiss]，走既有 150ms 退场动画（长报错文案 3 秒读不完的刚需）。
  */
 @Composable
 fun AppSnackbarHost(
@@ -131,6 +146,7 @@ fun AppSnackbarHost(
                 message = retained?.message.orEmpty(),
                 type = retained?.type ?: AppSnackbarType.Success,
                 glassBlur = glassBlur,
+                onDismiss = state::dismiss,
                 modifier = Modifier
                     .padding(Dimens.snackbarOuterMargin)
                     .widthIn(max = Dimens.snackbarMaxWidth)
@@ -153,6 +169,7 @@ private fun AppSnackbarContent(
     message: String,
     type: AppSnackbarType,
     glassBlur: Boolean,
+    onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val pack = surfaceStylePack(glassBlur)
@@ -173,13 +190,64 @@ private fun AppSnackbarContent(
         color = Color.Transparent,
         contentColor = contentColor,
     ) {
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.padding(
-                horizontal = Dimens.snackbarTextHPadding,
-                vertical = Dimens.snackbarTextVPadding,
-            ),
+        // 右上角圆叉（对拍 Sonner showCloseButton；文字左对齐右侧留白区，长文案右侧避让 36dp）
+        Row(verticalAlignment = Alignment.Top) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(
+                        start = Dimens.snackbarTextHPadding,
+                        end = Dimens.snackbarTextEndReserve,
+                        top = Dimens.snackbarTextVPadding,
+                        bottom = Dimens.snackbarTextVPadding,
+                    ),
+            )
+            SnackbarCloseButton(
+                onClick = onDismiss,
+                tint = contentColor,
+                borderColor = style.stroke?.color ?: contentColor,
+                modifier = Modifier.padding(
+                    top = Dimens.snackbarCloseTopPadding,
+                    end = Dimens.snackbarCloseEndPadding,
+                ),
+            )
+        }
+    }
+}
+
+/**
+ * 提示条右上角关闭钮（对拍 Sonner `ToastCloseButton` 值结构：圆 + 描边 + tint 图标 + 角位偏移）：
+ * [Dimens.snackbarCloseSize] 圆 + 1dp 同系描边（取条子 [borderColor]）+ [AppIcons.Close]（tint = 语义字色）。
+ * 无涟漪（涟漪会跟噪点底打架）；点按即收条，走宿主既有 150ms 退场动画。
+ */
+@Composable
+private fun SnackbarCloseButton(
+    onClick: () -> Unit,
+    tint: Color,
+    borderColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val description = stringResource(R.string.common_close)
+    Box(
+        modifier = modifier
+            .size(Dimens.snackbarCloseSize)
+            .clip(CircleShape)
+            .border(Dimens.snackbarGlassBorderWidth, borderColor, CircleShape)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            )
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = AppIcons.Close,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(Dimens.snackbarCloseIconSize),
         )
     }
 }
