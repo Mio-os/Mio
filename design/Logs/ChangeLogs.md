@@ -3,6 +3,16 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-17 · 块装箱（任务消息折叠容器：尾部 3 块 + 大盒子 + 弹窗懒列表）
+
+- **触发**：无限轮工具任务单条消息累积几十上百块全内联渲染——气泡无限长、流式期每帧重组整气泡（掉帧风险）、翻屏困难。用户全量设计 + 拍板（尾部保留 3 块 / 弹窗懒列表点开项才组合 / 中间正文也折 / 思考卡块级行为不变 / 图片等粘性块保留）。行业参照已搜（Cline 折中路线同款，ChatGPT 全藏黑箱为反例）。方案 → `design/功能/块装箱/方案.md`（全局 #43，回滚点 tag `rollback-20261017-装箱前`）。
+- **改了什么**（纯 feature:chat 视图层，DB/管线零变更）：
+  - `parts/MessageFold.kt`：折叠策略纯函数（可折块 = 思考链卡 + Text；粘性 = Image/Document/Summary 永不进盒；>3 → 前缀进盒、尾部 3 + 粘性原位；foldKey 稳定键）+ 7 例单测；
+  - `parts/FoldedBoxCard.kt`：盒头卡（一行摘要计数）+ Dialog 懒列表弹窗（项头轻渲染、**点开项才组合真内容**——渲染级懒加载，复用 ThinkingBlock/AssistantBodyBubble）+ PartBlockItem 共享块渲染器（自 MessageBubble 抽出）；
+  - `MessageBubble` 接线：fold 门槛内零变化（单轮消息无感）；盒头 expandVertically 进场；**离场块 grace 350ms 缓收**（块被盒子「吸入」，守「消失一律缓收」）。
+- **验证**：`:feature:chat:compileReleaseKotlin` + 7 例单测 + lineGate 全绿；APK `minechat-release-20261017-21-18.apk` 已构建（装机时设备掉线，待重连装）。
+- **语义钉死**：与 prompt 侧 `ToolLoopCompactor` 正交（模型看的 vs 用户看的）；折叠不回写 message_part；DB 两级取数（清单/正文分离）列二期观察项。
+
 ## 2026-10-17 · 统计栏改版（消息级生成统计：两块图标 + 长按浮窗；**主库 v28→v29 清库重建**）
 
 - **触发**：用户验收工具循环预算时发现统计栏三病灶——token 只统计末轮（多轮任务总消耗被低估）、速度分母掺工具时间（假数）、五图标折两行丑。用户直接给全量设计 + 三项拍板（接受清库 / 总 tok=Σ输入+Σ输出 / 无 usage 显示 0 不留白）。方案 → `design/功能/统计栏改版/方案.md`（全局 #42）。

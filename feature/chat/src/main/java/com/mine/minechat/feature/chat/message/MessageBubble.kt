@@ -13,8 +13,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -26,16 +31,16 @@ import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.TokenUsage
-import com.mine.minechat.feature.chat.message.parts.DocumentAttachment
-import com.mine.minechat.feature.chat.message.parts.ImageAttachment
+import com.mine.minechat.feature.chat.message.parts.FoldedBoxCard
 import com.mine.minechat.feature.chat.message.parts.MessagePartBlock
-import com.mine.minechat.feature.chat.message.parts.SummaryBlock
-import com.mine.minechat.feature.chat.message.parts.ThinkingBlock
+import com.mine.minechat.feature.chat.message.parts.PartBlockItem
+import com.mine.minechat.feature.chat.message.parts.foldBlocks
+import com.mine.minechat.feature.chat.message.parts.foldKey
 import com.mine.minechat.feature.chat.message.parts.groupMessageParts
-import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.ProvideRichContentContext
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import dev.chrisbanes.haze.HazeState
+import kotlinx.coroutines.delay
 
 // 头像与正文间距（私有，仅本文件使用）
 private val AvatarBubbleGap = 8.dp
@@ -45,6 +50,9 @@ private val ActionRowGap = 2.dp
 private val BlockSpacing = 4.dp
 // 操作行/统计行收放时长（ui-rules.md §3.9）：流式期整组离场、生成结束缓入——~70px 摊平成 ~3.5px/帧
 private const val ActionsRevealMillis = 200
+// 块装箱 grace 离场两段时长：先原位照渲染（吸收窗），再等收缩动画收完才摘节点
+private const val GraceMillis = 350L
+private const val GraceExitMillis = 400L
 
 /**
  * 单条消息气泡：用户靠右（主色容器），助手靠左（头像 + 名称 + 时间 头部行 在上，正文满宽容器在下）。
@@ -173,6 +181,8 @@ fun MessageBubble(
 /**
  * 思考/正文/附件分组渲染（2026-09-26 ④ B批拆包自 [MessageBubble]，注释与逻辑逐字平移）：
  * 块间 spacedBy Column 的唯一子件——子件把各块直接发射进父 Column，行距语义不变。
+ * 2026-10-17 块装箱（→ design/功能/块装箱/方案.md）：可折块 > 3 → 前缀进盒（[FoldedBoxCard]，
+ * 点击弹窗懒列表），尾部 3 块 + 粘性块原位渲染；流式期离场块走 grace 缓收（守「消失一律缓收」）。
  */
 @Composable
 private fun MessagePartBlocks(
@@ -180,25 +190,51 @@ private fun MessagePartBlocks(
 ) {
     // 分组是纯函数（唯一输入就是 renderParts 本身）⇒ remember 掉「内容没变」的重组（换肤表/显示配置/
     // 主题变化引起的重组）；流式期 parts 变 ⇒ 上方 renderParts 换实例 ⇒ 照常重算（本气泡每 delta 一次）
-    remember(renderParts) { renderParts.groupMessageParts() }.forEach { block ->
-        when (block) {
-            is MessagePartBlock.ThinkingBlock -> ThinkingBlock(
-                block.steps,
-                blur = config.glassBlur,
-                hazeState = config.hazeState,
-                autoCollapse = config.autoCollapseThinking,
-            )
-            // 富内容语境 per part（块标识 messageId+partIndex + 双开关，方案 §3.2；路由侧任一缺位照旧源码卡）
-            is MessagePartBlock.ContentBlock -> ProvideRichContentContext(messageId, block.partIndex, config.mermaidEnabled, config.richHtmlEnabled) {
-                when (val part = block.part) {
-                    is ChatMessagePart.Text -> if (isUser) UserBodyBubble(part.content, config) else AssistantBodyBubble(part.content, config)
-                    is ChatMessagePart.Image -> ImageAttachment(part.url)
-                    is ChatMessagePart.Document -> DocumentAttachment(part.fileName)
-                    // 压缩摘要行（阶段 4）：专用只读卡片，**不许**落进 else（落进去 = 一个空气泡，方案 §9 警告）
-                    is ChatMessagePart.Summary -> SummaryBlock(part, config)
-                    else -> Unit
-                }
+    val blocks = remember(renderParts) { renderParts.groupMessageParts() }
+    val fold = remember(blocks) { blocks.foldBlocks() }
+    if (fold == null) {
+        blocks.forEach { PartBlockItem(it, isUser, config, messageId) }
+        return
+    }
+    // 流式缓收两段式：①盒头首次出现 expandVertically 进场（boxShown 首帧 false→true 触发）；
+    // ②轮边界离场块进 grace 期（GraceMillis 内原位照渲染 → 随后 shrinkVertically 平滑收掉）——观感 =
+    // 块被盒子「吸进去」，无高度跳变。盒子常驻后仅计数文本变化，无动画诉求。
+    var boxShown by remember { mutableStateOf(false) }
+    var graceOn by remember { mutableStateOf(true) }
+    var leavingBlocks by remember { mutableStateOf<List<MessagePartBlock>>(emptyList()) }
+    var lastInlineKeys by remember { mutableStateOf(emptySet<String>()) }
+    LaunchedEffect(fold) {
+        boxShown = true
+        val nowKeys = fold.inline.map { it.foldKey() }.toSet()
+        val leaving = lastInlineKeys - nowKeys
+        lastInlineKeys = nowKeys
+        if (leaving.isNotEmpty()) {
+            leavingBlocks = blocks.filter { it.foldKey() in leaving }
+            graceOn = true
+            delay(GraceMillis)
+            graceOn = false               // 离场块开始收缩动画
+            delay(GraceExitMillis)
+            leavingBlocks = emptyList()   // 动画收完，摘除空节点（零高度，无视觉变化）
+        }
+    }
+    leavingBlocks.forEach { block ->
+        key(block.foldKey()) {
+            AnimatedVisibility(visible = graceOn, exit = shrinkVertically()) {
+                PartBlockItem(block, isUser, config, messageId)
             }
+        }
+    }
+    fold.inline.forEachIndexed { index, block ->
+        if (index == fold.boxAt) {
+            AnimatedVisibility(visible = boxShown, enter = expandVertically()) {
+                FoldedBoxCard(fold, config)
+            }
+        }
+        key(block.foldKey()) { PartBlockItem(block, isUser, config, messageId) }
+    }
+    if (fold.boxAt == fold.inline.size) {
+        AnimatedVisibility(visible = boxShown, enter = expandVertically()) {
+            FoldedBoxCard(fold, config)
         }
     }
 }

@@ -83,6 +83,12 @@
     <string name="chat_tool_response">响应内容</string>
     <string name="chat_chain_collapse">收起</string>
     <string name="chat_chain_show_more">再显示 %1$d 步</string>
+    <!-- 聊天·块装箱（2026-10-17 → design/功能/块装箱/方案.md） -->
+    <string name="chat_fold_box_header">已收起 %1$d 块 · 思考 %2$d · 工具 %3$d · 正文 %4$d</string>
+    <string name="chat_fold_box_title">已收起 %1$d 块</string>
+    <string name="chat_fold_item_chain">思考链 · %1$d 步</string>
+    <string name="chat_fold_item_chain_with_tools">思考链 · %1$d 步 · 工具 %2$d</string>
+    <string name="chat_fold_item_text">正文 · %1$d 字</string>
     <string name="chat_html_details_default">详情</string>
     <string name="chat_image_load_failed">图片加载失败</string>
 
