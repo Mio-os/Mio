@@ -6,7 +6,6 @@ import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.compose.material3.ColorScheme
 import androidx.webkit.WebViewAssetLoader
-import com.mine.minechat.core.domain.repository.MessageVariableRepository
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.core.model.log.ProbeGate
 import kotlinx.coroutines.CoroutineScope
@@ -42,7 +41,6 @@ import java.io.File
 internal class RichContentHost(
     context: Context,
     rendererVersion: String = MERMAID_RENDERER_VERSION,
-    variableRepo: MessageVariableRepository? = null,
 ) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -86,18 +84,15 @@ internal class RichContentHost(
         load = ::loadActivationContent,
     )
 
-    /** T12 桥上下文（B 激活期非空；写目标钉面板所属消息）。公用桥挂载面（无仓库注入 = 不建，null 贯穿）。 */
+    /** T12 桥上下文（B 激活期非空；写目标钉面板所属消息）。公用桥挂载面（命令集注册制扩展，当前空置）。 */
     @Volatile
     private var bridgeContext: RichBridgeContext? = null
-    private val bridgeMount: RichBridgeMount? = variableRepo?.let { repo ->
-        RichBridgeMount(
-            scope,
-            RichBridgeDispatcher().also { MvuBridgeCommands(repo) { bridgeContext }.registerInto(it) },
-            setOf(SHELL_ORIGIN, RichContentAssetMap.CARD_ORIGIN), // 真源门（A 壳 + **卡片域**——2026-10-12 P0：
-            // 卡片改住独立域后若不同步放行，MVU 变量面板（读写变量）当场失效；安全边界 = 命令白名单 +
-            // 无通用原生桥，不在域（见 RichContentAssetMap KDoc）
-        )
-    }
+    private val bridgeMount: RichBridgeMount = RichBridgeMount(
+        scope,
+        RichBridgeDispatcher(), // 命令集空置：新命令面（工具调用等）注册进分发器即可
+        setOf(SHELL_ORIGIN, RichContentAssetMap.CARD_ORIGIN), // 真源门（A 壳 + **卡片域**；安全边界 =
+        // 命令白名单 + 无通用原生桥，不在域（见 RichContentAssetMap KDoc）
+    )
 
     private var vhBroken: Boolean? = null // 进程级校准：本机 WebView 的 vh 通道坏否（见 RichViewportContract）
     /** 门 v3 中间发射间接层（init 装配 coordinator 后回填；断 htmlEngine↔coordinator 初始化环）。 */
@@ -168,7 +163,7 @@ internal class RichContentHost(
         bridgeContext = null // T12：上下文随激活层收层清空（此后读桥 = 明确「未挂载」错）
         wiring.cardSource = null // 卡片源下回空供（防离层卡片再被拉起）
         wiring.panelSource = null // 激活卡片源同口径下回空供
-        bridgeMount?.detach()
+        bridgeMount.detach()
         activationSession.clear() // 清 spec + 待重截结算（删旧帧 + 强制重渲染，见 RichActivationSession）
         // **激活后实例污染**（真机 B文档 实证：attach→detach 后渲染器视口滞留、光栅死）⇒ 收层即销毁。
         mermaidEngine.invalidate()
@@ -217,10 +212,10 @@ internal class RichContentHost(
                 source = pinBodyHeightAtSource(source, (view.height / density).toInt())
             }
             // **2026-10-12 P0**：激活层改走**卡片域**（原 panel.html 在 appassets 壳域）。三收益：
-            // ① 卡片与壳页存储隔离；② 卡片 localStorage 在自身域可用；③ 桥白名单含卡片域 ⇒ MVU 照常。
+            // ① 卡片与壳页存储隔离；② 卡片 localStorage 在自身域可用；③ 桥 origin 门含卡片域。
             // ⚠ 用 CARD_PANEL_URL（非 CARD_URL）：快照与激活共用一个实例，路径必须可辨（见 AssetMap KDoc）
             wiring.panelSource = source
-            bridgeMount?.attach(view) // 先于 load ⇒ 页面脚本起来时注入对象已在（幂等）
+            bridgeMount.attach(view) // 先于 load ⇒ 页面脚本起来时注入对象已在（幂等）
             view.loadUrl(CARD_PANEL_URL)
         } else { // A 类：快照 SVG 包壳直载（SHELL_ORIGIN 真源）
             view.loadDataWithBaseURL(SHELL_ORIGIN, wrapSvgDocument(activation.svg.orEmpty()), "text/html", "utf-8", null)

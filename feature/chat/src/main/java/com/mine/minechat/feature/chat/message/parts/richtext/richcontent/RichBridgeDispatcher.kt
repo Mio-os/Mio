@@ -7,7 +7,7 @@ import kotlinx.serialization.json.JsonObject
  * 富内容**通用桥分发器**（台账 T12，2026-10-10 二轮裁定：桥公用——「随便谁都可以用」）。
  *
  * 职责刻意收窄：**命令注册表 + 白名单分发**。传输（WebView 注入/postMessage/reqId 配对）
- * 归 `RichBridgeMount`；变量语义归 `MvuBridgeCommands`。未来任何新命令面（工具调用、
+ * 归 `RichBridgeMount`；命令语义归各命令处理器。未来任何新命令面（工具调用、
  * workenv 文件桥……）= 再写一组命令类 `registerInto` 进来，本层零改动。
  *
  * 分发契约：

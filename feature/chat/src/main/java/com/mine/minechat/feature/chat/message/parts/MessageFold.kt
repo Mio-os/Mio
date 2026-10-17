@@ -69,11 +69,12 @@ internal fun List<MessagePartBlock>.foldBlocks(streaming: Boolean): FoldResult? 
             protected++
         }
     } else {
-        val lastTextIdx = foldableIdx.lastOrNull { i ->
+        // 完成态只保最终正文；**无正文（纯链/中断任务）不保底**——2026-10-17 用户验收拍板：
+        // 纯工具链 >3 步照收，气泡只剩盒头卡（防空盒后门曾把这场景漏掉）
+        foldableIdx.lastOrNull { i ->
             val b = this[i]
             b is MessagePartBlock.ContentBlock && b.part is ChatMessagePart.Text
-        } ?: lastFoldableIdx
-        protectedIdx.add(lastTextIdx)
+        }?.let { protectedIdx.add(it) }
     }
 
     val foldableSet = foldableIdx.toHashSet()

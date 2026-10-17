@@ -2,7 +2,6 @@ package com.mine.minechat.core.domain.prompt.pipeline
 
 import com.mine.minechat.core.domain.prompt.macro.MacroContext
 import com.mine.minechat.core.domain.prompt.macro.TavernMacroResolver
-import com.mine.minechat.core.domain.variable.VariableMacroFormat
 
 /**
  * 组装管线的低级步骤（[PromptBuilder.build] 与 [PromptSimpleRoute.build] 共用）——自 PromptBuilder.kt
@@ -32,7 +31,6 @@ internal fun macroContextOf(d: PipelineCard, config: PipelineConfig) = MacroCont
     charPrompt = d.systemPrompt, charInstruction = d.postHistoryInstructions,
     creatorNotes = d.creatorNotes, charVersion = d.characterVersion,
     model = config.model,
-    messageVariables = config.messageVariables?.let { VariableMacroFormat.wrapVariables(it) },
 )
 
 /** 卡字段各自过一遍宏（build 步骤 4；baseChatReplace：nz 后 strip 非空才 apply）。 */

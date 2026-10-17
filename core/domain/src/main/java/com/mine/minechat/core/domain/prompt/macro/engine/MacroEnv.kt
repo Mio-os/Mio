@@ -135,8 +135,6 @@ data class MacroEnv(
     val lastGenerationType: String = "",
     val nowMillis: Long = System.currentTimeMillis(),
     val pickRerollSeed: Long? = null,
-    /** MVU message 变量包装对象（`get/format/format_quoted_message_variable` 宏的数据源；null = 无变量链）。MineChat 扩展，非 ST 字段。 */
-    val messageVariables: kotlinx.serialization.json.JsonElement? = null,
 )
 
 /** ST MacroEnvRawContext（原料显式化，见文件头适配说明）。 */
@@ -163,8 +161,6 @@ data class MacroEnvRawContext(
     val lastGenerationType: String = "",
     val nowMillis: Long? = null,
     val pickRerollSeed: Long? = null,
-    /** MVU message 变量包装对象（与 [MacroEnv.messageVariables] 对应）。 */
-    val messageVariables: kotlinx.serialization.json.JsonElement? = null,
 )
 
 /** ST MacroEnvBuilder（单例 + provider 列表 → object 直接构造）。 */
@@ -201,7 +197,6 @@ object MacroEnvBuilder {
             outlets = ctx.outlets,
             settings = ctx.settings,
             lastGenerationType = ctx.lastGenerationType,
-            messageVariables = ctx.messageVariables,
             nowMillis = ctx.nowMillis ?: System.currentTimeMillis(),
             pickRerollSeed = ctx.pickRerollSeed,
         )

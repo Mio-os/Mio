@@ -60,7 +60,6 @@ class TavernMacroResolver(
 
     private val registry = MacroRegistry().also {
         registerBuiltinMacros(it, random)
-        registerMvuVariableMacros(it) // MVU 宿主宏（macro_like.ts；M1 = message 三形态）
     }
     private val engine = MacroEngine(registry)
 
@@ -154,7 +153,6 @@ class TavernMacroResolver(
             ),
             lastGenerationType = context.lastGenerationType,
             nowMillis = nowProvider().toInstant().toEpochMilli(),
-            messageVariables = context.messageVariables,
         ),
     )
 

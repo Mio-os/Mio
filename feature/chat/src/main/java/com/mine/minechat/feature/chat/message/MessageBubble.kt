@@ -193,22 +193,18 @@ private fun MessagePartBlocks(
     // streaming 翻 false（生成收尾落库）那拍：fold 切完成态（全收只留最终正文）⇒ grace 缓收兜跳变。
     val blocks = remember(renderParts) { renderParts.groupMessageParts() }
     val fold = remember(blocks, streaming) { blocks.foldBlocks(streaming) }
-    if (fold == null) {
-        blocks.forEach { PartBlockItem(it, isUser, config, messageId) }
-        return
-    }
-    // 流式缓收两段式：①盒头首次出现 expandVertically 进场（boxShown 首帧 false→true 触发）；
-    // ②轮边界离场块进 grace 期（GraceMillis 内原位照渲染 → 随后 shrinkVertically 平滑收掉）——观感 =
-    // 块被盒子「吸进去」，无高度跳变。盒子常驻后仅计数文本变化，无动画诉求。
+
+    // —— 缓收状态（无条件组合，fold null↔有切换不重置）——「当前可见块集合」的跟踪含 fold==null 分支
+    //（blocks 全可见）：纯链从「无盒」切「出盒」（中断收尾那拍）同样吃到吸入动画。
     var boxShown by remember { mutableStateOf(false) }
     var graceOn by remember { mutableStateOf(true) }
     var leavingBlocks by remember { mutableStateOf<List<MessagePartBlock>>(emptyList()) }
-    var lastInlineKeys by remember { mutableStateOf(emptySet<String>()) }
+    var lastVisibleKeys by remember { mutableStateOf(emptySet<String>()) }
     LaunchedEffect(fold) {
-        boxShown = true
-        val nowKeys = fold.inline.map { it.foldKey() }.toSet()
-        val leaving = lastInlineKeys - nowKeys
-        lastInlineKeys = nowKeys
+        if (fold != null) boxShown = true
+        val nowKeys = (fold?.inline ?: blocks).map { it.foldKey() }.toSet()
+        val leaving = lastVisibleKeys - nowKeys
+        lastVisibleKeys = nowKeys
         if (leaving.isNotEmpty()) {
             leavingBlocks = blocks.filter { it.foldKey() in leaving }
             graceOn = true
@@ -217,6 +213,11 @@ private fun MessagePartBlocks(
             delay(GraceExitMillis)
             leavingBlocks = emptyList()   // 动画收完，摘除空节点（零高度，无视觉变化）
         }
+    }
+
+    if (fold == null) {
+        blocks.forEach { PartBlockItem(it, isUser, config, messageId) }
+        return
     }
     leavingBlocks.forEach { block ->
         key(block.foldKey()) {

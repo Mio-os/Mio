@@ -5,13 +5,11 @@ import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
-import com.mine.minechat.core.domain.repository.MessageVariableRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
-import com.mine.minechat.core.domain.repository.WorldBookRepository
 import com.mine.minechat.core.domain.task.ContextCompressor
 import com.mine.minechat.core.domain.tool.ToolCatalog
 import com.mine.minechat.core.domain.tool.ToolDispatcher
@@ -60,8 +58,6 @@ internal class ChatGenerationHost(
     private val sessionRepo: SessionRepository,
     private val messageRepo: MessageRepository,
     private val settingsRepo: SettingsRepository,
-    private val worldBookRepo: WorldBookRepository,
-    private val variableRepo: MessageVariableRepository,
     private val skinSnapshots: DisplaySkinSnapshotStore,
     richPreheat: RichContentPreheat, // 装配透传给 sessions；语义与取舍见 RichContentPreheat KDoc
     /** 生成管线六件套（`Lazy`，见 KDoc）；[ChatMessageOps] 的「思考」档位直切也要解析协议，故上提为属性。 */
@@ -99,7 +95,7 @@ internal class ChatGenerationHost(
     /** 正文解析装载期预热（解析层，滚动卡顿治理第 2 层）：装配点，语义与取舍见 [MarkdownPreheat]。 */
     private val markdownPreheat = MarkdownPreheat(settingsRepo)
 
-    private val greetings = ChatGreetingSeeder(_uiState, selection, messageRepo, assistantRepo, modelRepo, settingsRepo, ChatVariableInitializer(variableRepo, worldBookRepo, settingsRepo), markdownPreheat, richPreheat, skinSnapshots) // MVU ②initvar：开场白落库后铺初始变量；两条预热线 = 第四装载点（2026-10-14）；皮快照提升 = 治A；modelRepo = 夜十四宏指纹等待链
+    private val greetings = ChatGreetingSeeder(_uiState, selection, messageRepo, assistantRepo, modelRepo, settingsRepo, markdownPreheat, richPreheat, skinSnapshots) // 两条预热线 = 第四装载点（2026-10-14）；皮快照提升 = 治A；modelRepo = 夜十四宏指纹等待链
 
     /** 滚动位置寄存（Phase 3）：内存全量 + 磁盘只记「最后所在会话」（写盘去抖）；落盘口 [viewState] 构造期同步读完 ⇒ `Position` 校验首帧命中。取舍见 [SavedScrollRegistry] / [ChatViewStateStore]。 */
     private val savedScrolls = SavedScrollRegistry(
@@ -120,7 +116,6 @@ internal class ChatGenerationHost(
         _live = _live,
         reload = { sid -> sessions.reload(sid) },
         onPersisted = { sid, parts -> notifier.notifyDone(sid, parts) }, // 落库成功 = 确定终局 → 完成通知（正看着该会话时通知器自行抑制）
-        updateVariables = ChatVariableUpdater(variableRepo, worldBookRepo, assistantRepo)::updateFor, // MVU ⑤⑥生成收尾：消息行在库后 reload 前跑，失败被吞不碰收尾三步（语义见其 KDoc）
         scheduleFlush = { block -> scope.launch { delay(STREAM_COALESCE_MS); block() } }, // 流式增量落屏合并（#10）：一窗口至多写一次 _live（见 StreamFrameCoalescer）
     )
 

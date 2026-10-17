@@ -21,9 +21,8 @@ import java.io.File
 
 val chatModule = module {
     // ST 组装管线接线面（PresetRepository/WorldBookRepository/RegexRepository/SettingsRepository/ModelRepository → PromptBuilder；
-    // SettingsRepository 供 {{user}}/{{persona}} 宏接线读用户档案，ModelRepository 供编辑落库烘焙解析 {{model}} 显示名；
-    // MessageVariableRepository 供 MVU 三宏变量通道（T7，D5 链尾最近有效快照）
-    single { ChatPromptAssembler(get(), get(), get(), get(), get(), get()) }
+    // SettingsRepository 供 {{user}}/{{persona}} 宏接线读用户档案，ModelRepository 供编辑落库烘焙解析 {{model}} 显示名）
+    single { ChatPromptAssembler(get(), get(), get(), get(), get()) }
     // 显示端正则脚本流（方案 B 显示通道收集面：ChatSelection/Assistant/Preset/Regex 四路 Room Flow → 渲染端换肤）
     single { ChatDisplayScripts(get(), get(), get(), get()) }
     // 生成宿主（2026-09-25 进程级保活）：**生命周期随进程，不随页面进出**（先例 LogcatRecorder）——
@@ -45,10 +44,6 @@ val chatModule = module {
             sessionRepo = get(),
             messageRepo = get(),
             settingsRepo = get(),
-            // MVU ②initvar：宿主构造期就绪（同为 Room 仓库、与 messageRepo 同量级）；真正读库在
-            // 首次发送落库开场白时才发生（ChatVariableInitializer），冷启动零额外成本
-            worldBookRepo = get(),
-            variableRepo = get(),
             skinSnapshots = get(),
             richPreheat = get(),
             providerRepo = lazy { koin.get() },
@@ -80,8 +75,8 @@ val chatModule = module {
     // 富内容进程宿主（富内容渲染方案 §3.4，D17 Koin single 同 ChatGenerationHost 先例）：全局唯一
     // WebView（惰性首任务建）+ 协调器 + 快照仓 + 激活态；构造期仅建目录引用与 scope（sweep 后台跑），
     // 首个 WebView/渲染发生在开关打开后的第一块（现网默认关 ⇒ 完全惰性零冷启动成本）。
-    // T12 起注入 MessageVariableRepository ⇒ 宿主 B 激活期挂「公用桥」的 MVU 变量命令集。
-    single { RichContentHost(get(), variableRepo = get()) }
+    // T12 公用桥挂载面：命令集注册制扩展，当前空置。
+    single { RichContentHost(get()) }
     // 富内容装载期预恢复（滚动卡顿治理续，2026-10-14）：磁盘快照态先于组合回填协调器 + 视口位图
     // 预解码；构造零成本（scope 而已），首调在切会话三装载点之一——现网开关全关时读一次偏好即退出。
     single { RichContentPreheat(get(), get()) }

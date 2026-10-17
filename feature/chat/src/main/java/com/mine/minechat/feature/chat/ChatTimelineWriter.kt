@@ -45,14 +45,6 @@ internal class ChatTimelineWriter(
      */
     private val onPersisted: (String, List<ChatMessagePart>) -> Unit = { _, _ -> },
     /**
-     * MVU ⑤⑥生成收尾（2026-10-10 接线）：**助手消息行落库之后**调（传新行 id + 在飞注册表里的
-     * assistantId + 最终 parts），由注入方（`ChatVariableUpdater`）完成「取底 → 解析 → upsert」。
-     * 位置在 `messageRepo` 之后、`reload` 之前——消息行已在库，D5 祖先链才走得动。
-     * ⚠ 本回调**永不抛**是硬契约（实现方自裹 runCatching）：收尾三步顺序必须走完，消息完整性 >
-     * 变量行；这里再裹一层兜底，防将来换实现把契约踩破（吞掉也只丢变量快照，落库/摘在飞不受累）。
-     */
-    private val updateVariables: suspend (String, String?, List<ChatMessagePart>) -> Unit = { _, _, _ -> },
-    /**
      * 落屏合并窗口的排期（性能债务 #10）：宿主注入 `scope.launch { delay(STREAM_COALESCE_MS); … }`。
      * 三个 `onDelta` 调用点全部汇到 [updateParts]，故合并只需这一处、调用方一字不改。
      */
@@ -146,7 +138,6 @@ internal class ChatTimelineWriter(
             createdAt = startedAt,
             finishedAt = finishedAt,
         )
-        runVariableUpdate(replyId, parts)
         reload(sessionId)
         remove(replyId)
         onPersisted(sessionId, parts)
@@ -173,19 +164,11 @@ internal class ChatTimelineWriter(
             createdAt = startedAt,
             finishedAt = finishedAt,
         )
-        // 重生成的新版本是兄弟分支（parent = 被替换版本的 parent）⇒ 取底走新行自己的祖先链，
-        // 旧版本的快照不进底（D5 分叉语义零特殊处理）——见 ChatVariableUpdater KDoc。
-        runVariableUpdate(replyId, parts)
         reload(sessionId)
         remove(replyId)
         onPersisted(sessionId, parts)
     }
 
-    /** MVU 收尾兜底（见 [updateVariables] KDoc 的硬契约）：实现方已保证不抛，这里防的是「换实现踩破契约」。 */
-    private suspend fun runVariableUpdate(replyId: String, parts: List<ChatMessagePart>) {
-        runCatching { updateVariables(replyId, _live.value[replyId]?.assistantId, parts) }
-            .onFailure { MineLog.w("ChatTimelineWriter", "MVU 收尾钩子异常（已吞，收尾三步继续）：reply=$replyId", it) }
-    }
 
     /**
      * 用户消息落库（发送流程调用；2026-10-16 自 [ChatSessionManager] 迁入——该文件撞 300 行硬门，

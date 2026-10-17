@@ -3,6 +3,18 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-17 · MVU 变量框架全量剔除（46 文件 ≈ 4400 行，主库 v29→v30 清库）
+
+- **触发**：用户明令「把 MVU 全部剔除，完全剔除」——MVU 是 ST 生态第三方脚本，立项依据（D1 = 用户明令）与退役同源收回；保四件套 + 原生通道的纯净边界。回滚点 = commit `87a1faf`（手术前全量快照，`git reset --hard 87a1faf` 可回）。
+- **删了什么**（46 文件 ≈ 4400 行）：`core:domain/variable/` 整包 22 文件 + 测试 8；宏 `MvuVariableMacros` + 测试；model `MessageVariable`/`VariableUpdateStatus`；database entity/dao；repository 接口/实现/Mappers/契约测试（仓库接口 17→16）；chat `ChatVariableInitializer`/`ChatVariableUpdater`/`MvuBridgeCommands`/`BridgeJsonOps` + `MvuBridgeCommandsTest`/`RichContentBridgeE2eTest`。
+- **摘了什么接线**（每处 1~8 行）：宏变量通道全链（Resolver 注册与透传、MacroContext/MacroEnv×2/PipelineConfig/PromptBuildSteps/Assembler）；Host/Seeder/Writer/Module（**Writer 收尾契约去掉 MVU 钩子旁路，三步序本体不变**）；RichContentHost 桥装配；MineChatDatabase **v29→v30** + DatabaseModule/RepositoryModule。
+- **桥裁定**（用户 2026-10-10「桥公用」延续）：富内容桥**传输层保留**（Protocol/Dispatcher/Mount；`RichBridgeContext` 定义搬至 RichBridgeMount.kt），MvuBridgeCommands 命令集删除——桥空命令集、注册制扩展；P0 真机「桥可达」断言语义不变。
+- **顺手修既有断点**：`OrphanModelRefTestSupport.FakeAssistantDao` 补 `getAll()`（上一任务给 AssistantDao 加方法未跟 fake，与本次无关）。
+- **破坏性操作事后回报**：主库 v29→v30 + 清库重建——已装机设备下次启动 `minechat.db` **全部数据归零**（助手/提供商/模型/预设/世界书/正则/会话/聊天记录全清）；knowledge.db 与 workenv 目录不受影响。事前已获用户授权。
+- **验证**：`:app:compileDebugKotlin` 全绿；`:core:domain:test` 401 例（variable 测试随删）/`:core:repository:test` 65 例/`:feature:chat:test` 282 例（MvuBridgeCommandsTest 15 例随删）全 0 失败；lineGate 过；代码区兜底 grep MVU/MessageVariable/variable 系符号 = 0 命中（MineChatDatabase 版本注释 + 设计档案历史记录刻意保留）。
+- **文档连带**：FILETREE（删 48 行 + 触碰即清）；architecture.md（接口 17→16 + MessageVariableRepository 行删）；CLAUDE.md（接口数字）；docs/待办清单 #32 销号 + #9 桥表述修订；MVU方案.md 头部状态 + D13 修订块 + §6 退役注记；MVU分家台账退役声明；数据管理方案表清单 16→15、v30。
+- **行为变化（知情）**：MVU 卡退化为普通卡——`[initvar]` 条目照常注入（世界书通道）但不铺变量；`{{get_message_variable::}}` 三宏 = 未知宏留原文；`<UpdateVariable>` 块显示与否取决于卡自带正则（四件套通道不动）。
+
 ## 2026-10-17 · 块装箱（任务消息折叠容器：尾部 3 块 + 大盒子 + 弹窗懒列表）
 
 - **触发**：无限轮工具任务单条消息累积几十上百块全内联渲染——气泡无限长、流式期每帧重组整气泡（掉帧风险）、翻屏困难。用户全量设计 + 拍板（尾部保留 3 块 / 弹窗懒列表点开项才组合 / 中间正文也折 / 思考卡块级行为不变 / 图片等粘性块保留）。行业参照已搜（Cline 折中路线同款，ChatGPT 全藏黑箱为反例）。方案 → `design/功能/块装箱/方案.md`（全局 #43，回滚点 tag `rollback-20261017-装箱前`）。

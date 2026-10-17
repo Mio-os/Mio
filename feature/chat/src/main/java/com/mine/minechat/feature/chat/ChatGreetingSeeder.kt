@@ -44,7 +44,6 @@ internal class ChatGreetingSeeder(
     private val assistantRepo: AssistantRepository,
     private val modelRepo: ModelRepository,
     private val settingsRepo: SettingsRepository,
-    private val variableInit: ChatVariableInitializer,
     private val markdownPreheat: MarkdownPreheat,
     private val richPreheat: RichContentPreheat,
     private val skinSnapshots: DisplaySkinSnapshotStore, // 治A：newchat 合成键的皮快照提升口
@@ -161,11 +160,7 @@ internal class ChatGreetingSeeder(
             selectedIndex = index.coerceIn(texts.indices),
             createdAt = System.currentTimeMillis(),
         )
-        val selectedText = texts[index.coerceIn(texts.indices)] // clearPending 清空 texts，先取
         clearPending()
-        // MVU ②：链根版本行刚落库 ⇒ 铺初始变量（[initvar] 条目 + 开场白级块 + 更新块；
-        // 幂等、解析失败落 ParseError 行、基础设施失败仅日志——都不阻塞发送）
-        variableInit.initializeFor(seeded.id, assistant, selectedText)
         return seeded.id
     }
 

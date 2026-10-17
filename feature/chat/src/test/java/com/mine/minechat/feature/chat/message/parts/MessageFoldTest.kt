@@ -85,8 +85,14 @@ class MessageFoldTest {
     }
 
     @Test
-    fun `无正文纯链完成态 - 保最后一块防空盒`() {
-        assertNull(listOf(chainN(4)).foldBlocks(streaming = false))
+    fun `无正文纯链完成态 - 整卡进盒（中断任务也收，2026-10-17 用户验收拍板）`() {
+        // 防空盒后门已撤：>3 步纯链无正文 ⇒ 整卡进盒，气泡只剩盒头卡
+        val fold = listOf(chainN(4)).foldBlocks(streaming = false)!!
+        assertEquals(1, fold.box.size)
+        assertEquals(0, fold.inline.size)
+        assertEquals(0, fold.boxAt)
+        // ≤3 步小链：不折（现状思考容器保留）
+        assertNull(listOf(chainN(3)).foldBlocks(streaming = false))
         assertNull(listOf(chainN(2)).foldBlocks(streaming = false))
     }
 

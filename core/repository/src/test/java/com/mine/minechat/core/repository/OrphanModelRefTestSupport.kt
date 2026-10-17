@@ -85,6 +85,8 @@ internal class FakeAssistantDao(private val models: FakeModelDao) : AssistantDao
 
     override fun observeAll(): Flow<List<AssistantEntity>> = flowOf(rows.toList())
 
+    override suspend fun getAll(): List<AssistantEntity> = rows.toList()
+
     override suspend fun getById(id: String): AssistantEntity? = rows.firstOrNull { it.id == id }
 
     override suspend fun upsert(assistant: AssistantEntity) {

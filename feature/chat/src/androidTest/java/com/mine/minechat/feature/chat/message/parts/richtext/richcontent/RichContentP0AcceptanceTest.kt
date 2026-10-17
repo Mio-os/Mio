@@ -23,7 +23,7 @@ import java.util.concurrent.atomic.AtomicReference
  *  - #3 **Tailwind 编译生效**：卡片 class 被编译出样式（网格/圆角/间距实际出现在 computed style）；
  *  - #5 **localStorage 可用 + 持久化**：卡片域有效 origin ⇒ 读写成功；重建实例后仍在；
  *  - #6 **离线全绿**：全程无网络（本端契约本就拦死外网）仍完成 DOM 生成 + 样式编译；
- *  - #9 **桥隔离回归**：卡片域**仍可**调 MVU 桥（这是功能，不是漏洞——见 RichContentAssetMap KDoc），
+ *  - #9 **桥隔离回归**：卡片域**仍可**调桥（公用桥，面向将来的卡片命令面——见 RichContentAssetMap KDoc），
  *    同时**未授权域**拿不到桥对象（真隔离点）。
  *
  * ⚠ 需真机（WebView 行为不可在 JVM 模拟）；跑法见 design/claude/ops.md §5。
@@ -124,7 +124,7 @@ class RichContentP0AcceptanceTest {
 
     /**
      * #9 **桥隔离回归**（用户批准的边界 A）：
-     *  - 卡片域**能**调桥（MVU 功能必需，卡片独立域后不得回归）；
+     *  - 卡片域**能**调桥（公用桥注入不缺席，卡片独立域后不得回归）；
      *  - 壳域**能**调桥（A 壳既有能力不受影响）；
      *  - **未授权域拿不到桥对象**（真隔离点 = origin 白名单，不是「卡片不能调桥」）。
      *
@@ -133,7 +133,7 @@ class RichContentP0AcceptanceTest {
      */
     @Test
     fun 桥隔离回归_卡片域可调桥而壳域照常() = runBlocking {
-        val host = RichContentHost(context, variableRepo = null) // 无仓 = 不建桥（本测试只验对象可见性）
+        val host = RichContentHost(context) // 桥无条件挂载（命令集空置，本测试只验对象可见性）
         val spec = RichRenderSpec(RichBlockId("p0-bridge", 0, 0), "html", BRIDGE_PROBE_CARD, widthPx = 512)
         val probe = AtomicReference<String?>(null)
         withContext(Dispatchers.Main) {
@@ -155,7 +155,7 @@ class RichContentP0AcceptanceTest {
         }
         val raw = checkNotNull(probe.get()) { "桥探针无回执" }
         println("P0-BRIDGE: $raw")
-        assertTrue("卡片域应拿到桥对象（MVU 必需，卡片独立域后不得回归）：$raw", raw.contains("has=true"))
+        assertTrue("卡片域应拿到桥对象（公用桥注入，卡片独立域后不得回归）：$raw", raw.contains("has=true"))
         assertTrue("卡片页 origin 应为卡片域：$raw", raw.contains(RichContentAssetMap.CARD_ORIGIN))
         assertTrue("激活页应为激活路径（与快照路径分开）：$raw", raw.contains("card-panel.html"))
         runBlocking { withContext(Dispatchers.Main) { host.dismiss() } }

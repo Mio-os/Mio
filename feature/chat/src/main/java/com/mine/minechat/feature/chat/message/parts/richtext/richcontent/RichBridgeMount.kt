@@ -10,17 +10,25 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /**
+ * 桥上下文（B 激活期由宿主钉入）：**写目标钉面板所属消息**——激活请求自带 messageId，
+ * 命令处理器据此裁定写回楼层（防串楼层）；页面/实例亡 = 上下文随清。
+ */
+internal data class RichBridgeContext(
+    val messageId: String,
+)
+
+/**
  * **桥的 WebView 传输面**（台账 T12，2026-10-10 二轮裁定：桥公用）：
  * 把 [RichBridgeDispatcher] 挂到 WebView 实例的 `minechatBridge` 注入对象上（WebMessageListener，
  * 非 addJavascriptInterface——D13 载体唯一性裁定），并把分发结局按 reqId 编码回执。
  *
  * ## origin 门（2026-10-10 真机修订）
- * 规则由构造方传入（宿主 = **壳域 + 卡片域**白名单——2026-10-12 P0：卡片自壳域迁入独立卡片域后
- * 同步放行，否则 MVU 变量面板当场失效；**这不是漏洞而是功能**，安全边界 = 命令白名单 + 无通用原生桥，
+ * 规则由构造方传入（宿主 = **壳域 + 卡片域**白名单——卡片自壳域迁入独立卡片域后同步放行；
+ * **这不是漏洞而是功能**，安全边界 = 命令白名单 + 无通用原生桥，
  * 见 [RichContentAssetMap] KDoc）。**真机实证**：about:blank
  * 空源页（loadDataWithBaseURL 直载）对象会被注入但**消息永不投递**——B 激活页因此改走
  * appassets 虚拟路径（宿主拦截器内存直供，D10 不出网不落盘）。桥安全边界 = origin 真源门 +
- * 命令白名单（[RichBridgeDispatcher.dispatch]）+ 作用域裁定 + 写目标钉楼层（[MvuBridgeCommands]），
+ * 命令白名单（[RichBridgeDispatcher.dispatch]）+ 作用域裁定 + 写目标钉楼层（命令处理器自持），
  * 回执走 [JavaScriptReplyProxy.postMessage]（直达发消息的帧；页面已离开 = 静默失败记日志）。
  * **JS 侧收信口（真机实证钉死）**：`minechatBridge.onmessage` 回调、载荷 event 形（`e.data` =
  * 回执 JSON 串）；window "message" 事件**不达**（那是 postWebMessage 的送达语义——面板双挂

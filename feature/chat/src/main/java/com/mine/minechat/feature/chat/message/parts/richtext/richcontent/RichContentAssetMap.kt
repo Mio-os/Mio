@@ -47,9 +47,9 @@ internal object RichContentAssetMap {
      *  2. **存储隔离** ⇒ 卡片与壳页不共用一个 localStorage（origin 隔离）；卡片之间同域共享
      *     （⚠ 同域**不能**靠路径隔离 storage，见待实测项）。
      *
-     * ⚠ **桥可达性是有意保留的**：本端卡片**必须**能调桥（MVU 变量面板靠它读写变量）——桥的
+     * ⚠ **桥可达性是有意保留的**：卡片域能调桥（公用桥面向将来的卡片交互命令面）——桥的
      * origin 白名单 = 壳域 + 卡片域。安全边界不在域，而在**命令白名单**（RichBridgeDispatcher
-     * 6 条 MVU 命令）+ **无通用原生桥**（从不使用 `addJavascriptInterface`）。
+     * 注册制）+ **无通用原生桥**（从不使用 `addJavascriptInterface`）。
      */
     const val CARD_HOST = "cardassets.androidplatform.net"
     const val CARD_ORIGIN = "https://$CARD_HOST"
