@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -46,7 +47,8 @@ private val StatsRowPaddingH = 4.dp
 private val StatsItemGap = 4.dp
 private val StatsBlockGap = 16.dp
 private val PeekDelayMs = 280L
-private val PeekGap = 6.dp
+// 浮窗与块顶边的净空（2026-10-17 验收反馈③「挡手」：浮窗整体抬到块顶之上，手指与整块全露出）
+private val PeekGap = 8.dp
 
 private fun Double.oneDecimal(): String = "%.1f".format(Locale.US, this)
 
@@ -138,7 +140,8 @@ private fun StatsBlock(
     // Box 包住「块行 + 浮窗」：浮窗在树内是零尺寸节点，但绝不能让它当外层 spacedBy Row 的直接孩子——
     // 间距会为它多让一格，按下的瞬间右侧整块被顶跳 16dp（2026-10-17 验收反馈①）。
     // 进 Box 后：布局恒定（Box 尺寸只由块行决定）+ 浮窗锚定 = 块自身边界。
-    Box {
+    var blockHeightPx by remember { mutableStateOf(0) }
+    Box(modifier = Modifier.onSizeChanged { blockHeightPx = it.height }) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(StatsItemGap),
@@ -154,18 +157,22 @@ private fun StatsBlock(
             Text(text = text, style = MaterialTheme.typography.labelSmall, color = color)
         }
         if (peek) {
-            StatsPeekPopup(edgeAligned = edgeAligned) { detail() }
+            StatsPeekPopup(edgeAligned = edgeAligned, blockHeightPx = blockHeightPx) { detail() }
         }
     }
 }
 
-/** 浮窗本体：块上方悬出（Popup 独立窗层不被列表裁剪），松手随 peek=false 消失。 */
+/**
+ * 浮窗本体：抬到**块顶之上**（Bottom* 对齐把窗底贴 Box 底，再整体上移 实测块高 + [PeekGap]——
+ * 手指与整块完全露出，2026-10-17 验收反馈③「挡手」；此前只抬 6dp 窗身压在按压点上）。
+ * Popup 独立窗层不被列表裁剪，松手随 peek=false 消失。
+ */
 @Composable
-private fun StatsPeekPopup(edgeAligned: Boolean, content: @Composable () -> Unit) {
+private fun StatsPeekPopup(edgeAligned: Boolean, blockHeightPx: Int, content: @Composable () -> Unit) {
     val gapPx = with(LocalDensity.current) { PeekGap.roundToPx() }
     Popup(
         alignment = if (edgeAligned) Alignment.BottomEnd else Alignment.BottomStart,
-        offset = IntOffset(0, -gapPx),
+        offset = IntOffset(0, -(blockHeightPx + gapPx)),
         properties = PopupProperties(focusable = false),
         onDismissRequest = {},
     ) {
