@@ -26,4 +26,13 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.jsoup)
     implementation(libs.koin.core)
+
+    // 纯 JVM 单测（dispatcher 出口截断契约，design/功能/工具循环预算/方案.md D2；不触 Android 框架）
+    testImplementation(libs.junit.jupiter.api)
+    testRuntimeOnly(libs.junit.jupiter.engine)
+    testRuntimeOnly(libs.junit.platform.launcher)
+}
+
+tasks.withType<Test>().configureEach {
+    useJUnitPlatform()
 }

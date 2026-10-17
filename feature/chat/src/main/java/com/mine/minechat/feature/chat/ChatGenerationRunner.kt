@@ -6,6 +6,7 @@ import com.mine.minechat.core.domain.repository.ChatStreamRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
+import com.mine.minechat.core.domain.task.TaskModelResolver
 import com.mine.minechat.core.domain.tool.ToolCatalog
 import com.mine.minechat.core.domain.tool.ToolDispatcher
 import com.mine.minechat.core.domain.tool.bindingTools
@@ -25,9 +26,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-
-/** 工具调用最大轮数（防模型反复要求调用工具导致死循环）。 */
-private const val MAX_TOOL_ROUNDS = 6
 
 /**
  * 聊天生成管线（自 ChatViewModel 拆出的协作类，语义与原实现逐行一致）：
@@ -50,6 +48,8 @@ internal class ChatGenerationRunner(
     private val toolDispatcher: ToolDispatcher,
     private val toolDescriptionRepo: ToolDescriptionRepository,
     private val promptAssembler: ChatPromptAssembler,
+    /** 工具循环的轮间瘦身（清旧/压缩/溢出恢复，`design/功能/工具循环预算/方案.md`）。 */
+    private val compactor: ToolLoopCompactor,
 ) {
 
     /** 共用生成管线：解析模型/服务商 → 拼 prompt → 流式累积 → 回调增量 / 收尾。 */
@@ -81,6 +81,10 @@ internal class ChatGenerationRunner(
         val assembled = promptAssembler.assemble(assistant, model.wireId, history, userInput)
         var messages = assembled.messages.toMutableList()
         var round = 0
+        // 工具循环预算（方案 D5/D6）：窗口未配置（0）= 预算闸整体禁用（「不猜默认窗口」铁律）；溢出恢复每次生成只试一次
+        val windowTokens = TaskModelResolver.chatWindowTokens(model)
+        val toolDefsChars = toolDefinitions.sumOf { it.name.length + it.description.length + it.inputSchema.toString().length }
+        var overflowRetried = false
         // 收到首个内容 delta 时退出「等待首响应」：胶囊描边由闪烁转旋转、列表转圈消失
         var streamStarted = false
         fun markStreamStarted() {
@@ -117,59 +121,76 @@ internal class ChatGenerationRunner(
                 // 本轮内容块原始顺序（Claude 专有；官方明令不得重排，回传时必须原样回放）
                 var blockOrder: List<BlockKind> = emptyList()
                 var usage: TokenUsage? = null
-                chatStreamRepo.stream(
-                    ChatStreamRequest(
-                        messages = messages,
-                        // 请求体用 wire 名（"gpt-4o"）；model.id 是库主键（UUID），不进网络
-                        modelId = model.wireId,
-                        provider = provider,
-                        tools = toolDefinitions,
-                        // 采样合并链：助手级垫底、预设级覆盖（仅非 null 参与，逐字段覆盖）；模型级预留未做。
-                        // maxTokens 只来自预设（助手无此字段），null = 不进请求体（仅 Claude 格式补必填默认值）
-                        maxTokens = assembled.sampling.maxTokens,
-                        temperature = assembled.sampling.temperature?.toFloat()
-                            ?: assistant.temperature,
-                        topP = assembled.sampling.topP?.toFloat() ?: assistant.topP,
-                        // 助手级「思考」配置：**按当前模型所属协议**取那一份（缺配置回退该协议默认），
-                        // 模板占位符替换后的 JSON 片段（关闭/非法模板/Claude 空模板 = null 不注入）
-                        extraBody = assistant.thinking.forType(provider.type).buildExtraBody(),
-                    ),
-                ).collect { event ->
-                    when (event) {
-                        is ChatStreamEvent.ThinkingDelta -> {
-                            markStreamStarted()
-                            appendPart(parts, ChatMessagePart.Thinking(event.text, createdAt = System.currentTimeMillis()))
-                            onDelta(parts.toList())
+                // 本轮是否已流出内容（思考/正文/工具行任一）——溢出恢复只受理「请求被当场拒、零内容」的失败
+                var sawRoundContent = false
+                try {
+                    chatStreamRepo.stream(
+                        ChatStreamRequest(
+                            messages = messages,
+                            // 请求体用 wire 名（"gpt-4o"）；model.id 是库主键（UUID），不进网络
+                            modelId = model.wireId,
+                            provider = provider,
+                            tools = toolDefinitions,
+                            // 采样合并链：助手级垫底、预设级覆盖（仅非 null 参与，逐字段覆盖）；模型级预留未做。
+                            // maxTokens 只来自预设（助手无此字段），null = 不进请求体（仅 Claude 格式补必填默认值）
+                            maxTokens = assembled.sampling.maxTokens,
+                            temperature = assembled.sampling.temperature?.toFloat()
+                                ?: assistant.temperature,
+                            topP = assembled.sampling.topP?.toFloat() ?: assistant.topP,
+                            // 助手级「思考」配置：**按当前模型所属协议**取那一份（缺配置回退该协议默认），
+                            // 模板占位符替换后的 JSON 片段（关闭/非法模板/Claude 空模板 = null 不注入）
+                            extraBody = assistant.thinking.forType(provider.type).buildExtraBody(),
+                        ),
+                    ).collect { event ->
+                        when (event) {
+                            is ChatStreamEvent.ThinkingDelta -> {
+                                markStreamStarted()
+                                sawRoundContent = true
+                                appendPart(parts, ChatMessagePart.Thinking(event.text, createdAt = System.currentTimeMillis()))
+                                onDelta(parts.toList())
+                            }
+                            is ChatStreamEvent.TextDelta -> {
+                                markStreamStarted()
+                                sawRoundContent = true
+                                roundTexts.add(event.text)
+                                appendPart(parts, ChatMessagePart.Text(event.text))
+                                onDelta(parts.toList())
+                            }
+                            // 模型刚发起工具（参数可能还在流）→ 立即渲染「执行中」行（running 呼吸高亮），不等流尾
+                            is ChatStreamEvent.ToolCallStart -> {
+                                markStreamStarted()
+                                sawRoundContent = true
+                                // 发起工具 = 这段思考已结束，先关口（否则素模「思考→直接调工具」时容器永远「分析中」转圈）
+                                closeOpenThinking(parts)
+                                parts.add(ChatMessagePart.Tool(event.name, running = true))
+                                onDelta(parts.toList())
+                            }
+                            is ChatStreamEvent.ToolCalls -> toolCalls.addAll(event.calls)
+                            // 专有块只收不发 UI：它驱动的是下一轮请求的保真，不是渲染（思考文本已由 ThinkingDelta 显示）
+                            is ChatStreamEvent.NativeBlockReceived -> nativeBlocks.add(event.block)
+                            is ChatStreamEvent.ContentOrder -> blockOrder = event.kinds
+                            is ChatStreamEvent.Done -> usage = event.usage
+                            is ChatStreamEvent.Failed -> error("生成失败：${event.message}")
                         }
-                        is ChatStreamEvent.TextDelta -> {
-                            markStreamStarted()
-                            roundTexts.add(event.text)
-                            appendPart(parts, ChatMessagePart.Text(event.text))
-                            onDelta(parts.toList())
-                        }
-                        // 模型刚发起工具（参数可能还在流）→ 立即渲染「执行中」行（running 呼吸高亮），不等流尾
-                        is ChatStreamEvent.ToolCallStart -> {
-                            markStreamStarted()
-                            // 发起工具 = 这段思考已结束，先关口（否则素模「思考→直接调工具」时容器永远「分析中」转圈）
-                            closeOpenThinking(parts)
-                            parts.add(ChatMessagePart.Tool(event.name, running = true))
-                            onDelta(parts.toList())
-                        }
-                        is ChatStreamEvent.ToolCalls -> toolCalls.addAll(event.calls)
-                        // 专有块只收不发 UI：它驱动的是下一轮请求的保真，不是渲染（思考文本已由 ThinkingDelta 显示）
-                        is ChatStreamEvent.NativeBlockReceived -> nativeBlocks.add(event.block)
-                        is ChatStreamEvent.ContentOrder -> blockOrder = event.kinds
-                        is ChatStreamEvent.Done -> usage = event.usage
-                        is ChatStreamEvent.Failed -> error("生成失败：${event.message}")
                     }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    // 溢出恢复（方案 D6）：上下文超限错误且本轮零内容（超限在请求头就被拒）→ 清旧+压缩一次、原请求重试一次；
+                    // 重试再溢出即走下方既有失败路径（每次生成只恢复一次，不嵌套）
+                    if (!overflowRetried && !sawRoundContent && ToolLoopBudget.isContextOverflow(e.message)) {
+                        overflowRetried = true
+                        if (ProbeGate.ON) {
+                            Log.d("MineChat", "[工具循环预算] round=$round 上下文超限 → 清旧+压缩后重试一次")
+                        }
+                        messages = compactor.recoverFromOverflow(messages, assistant, model.id)
+                        continue
+                    }
+                    throw e
                 }
 
                 if (toolCalls.isEmpty()) {
-                    // 本轮未发起工具调用 = 最终回答，落库收尾
-                    finishPersist(usage)
-                    break
-                }
-                if (round >= MAX_TOOL_ROUNDS) {
+                    // 本轮未发起工具调用 = 最终回答，落库收尾（轮数不设界——模型自己收口是唯一正常出口，方案 D1）
                     finishPersist(usage)
                     break
                 }
@@ -187,8 +208,11 @@ internal class ChatGenerationRunner(
                         blockOrder = blockOrder,
                     ),
                 )
+                // 本轮新增工具结果总量（字符）——增量估算的加数（方案 §3 估算器）
+                var roundResultChars = 0
                 for (call in toolCalls) {
                     val result = toolDispatcher.dispatch(call.name, call.arguments)
+                    roundResultChars += result.text.length
                     // 工具执行留痕（取证面，接全局 ProbeGate；R8 不剥 android.util.Log——AGP 默认规则无剥离，此行必须自带闸）
                     if (ProbeGate.ON) {
                         Log.d("MineChat", "[工具执行] round=$round name=${call.name} args=${call.arguments} result.len=${result.text.length} isError=${result.isError}")
@@ -206,13 +230,26 @@ internal class ChatGenerationRunner(
                         closeOpenThinking(parts)
                         parts.add(donePart)
                     }
-                    // 错误结果同样回填 tool 消息并继续下一轮：让模型看到错误文本自纠重试（MAX_TOOL_ROUNDS 封顶，不会死循环）
+                    // 错误结果同样回填 tool 消息并继续下一轮：让模型看到错误文本自纠重试
+                    // （轮数不设界，方案 D1——边界 = 上下文预算 + 溢出恢复 + 用户停止）
                     // toolName 单列：Gemini 的 functionResponse.name 要**函数名**而非调用 id（真机实证拿 id 即 400）
                     messages.add(
                         PromptMessage("tool", listOf(result.text), toolCallId = call.id, toolName = call.name),
                     )
                     onDelta(parts.toList())
                 }
+                // 轮间预算（方案 D5）：工具结果回填后、下一轮请求发出前——业界统一时机（pi prepareNextTurn 同款）。
+                // 两段式（清旧 → 仍越线则压缩）+ 全部失败降级语义收口在 compactor 内；纯内存不影响 DB 历史（D8）
+                messages = compactor.shrinkIfNeeded(
+                    messages = messages,
+                    lastUsage = usage,
+                    newResultChars = roundResultChars,
+                    toolDefsChars = toolDefsChars,
+                    windowTokens = windowTokens,
+                    assistant = assistant,
+                    chatModelId = model.id,
+                    round = round,
+                )
             }
         } catch (e: CancellationException) {
             // 中途停止：已生成内容落库（生成多少看多少）；归一后全空（含纯空白）不落空气泡、静默不报错；随后照常抛出取消收尾
@@ -227,51 +264,6 @@ internal class ChatGenerationRunner(
         }
     }
 
-    /** 关闭末尾未结束的思考段：思考后紧接正文由 [appendPart] 的 Text 分支关；工具插队走这里手动关，否则 UI「分析中」永不落地。 */
-    private fun closeOpenThinking(parts: MutableList<ChatMessagePart>) {
-        val last = parts.lastOrNull()
-        if (last is ChatMessagePart.Thinking && last.finishedAt == null) {
-            parts[parts.lastIndex] = last.copy(finishedAt = System.currentTimeMillis())
-        }
-    }
-
-    /** 追加 part：同类型连续段合并（对齐 MR 逐 chunk 累积），思考/正文穿插保持原始顺序；离开思考态时结算上一段思考的结束时间。 */
-    private fun appendPart(parts: MutableList<ChatMessagePart>, next: ChatMessagePart) {
-        val last = parts.lastOrNull()
-        when {
-            next is ChatMessagePart.Thinking && last is ChatMessagePart.Thinking -> {
-                parts[parts.lastIndex] = last.copy(content = last.content + next.content)
-            }
-            next is ChatMessagePart.Text && last is ChatMessagePart.Thinking -> {
-                if (last.finishedAt == null) parts[parts.lastIndex] = last.copy(finishedAt = System.currentTimeMillis())
-                parts.add(next)
-            }
-            next is ChatMessagePart.Text && last is ChatMessagePart.Text -> {
-                parts[parts.lastIndex] = last.copy(content = last.content + next.content)
-            }
-            else -> parts.add(next)
-        }
-    }
-
-}
-
-/**
- * 收尾归一（顶层纯函数，JVM 可测）：滤纯空白正文、思考段补结束时间、工具行去「执行中」态。正文不做任何推断性改写。
- * 全空返回空列表——落库门槛收紧：空响应由收尾处（finishPersist）判错走底部 Snackbar，不再落「（空回复）」兜底。
- */
-internal fun finalParts(parts: List<ChatMessagePart>): List<ChatMessagePart> {
-    val finished = parts
-        // 纯空白正文（工具调用前模型流的空行）不落库，保持 message_part 干净
-        .filterNot { it is ChatMessagePart.Text && it.content.isBlank() }
-        .map { p ->
-            when {
-                p is ChatMessagePart.Thinking && p.finishedAt == null -> p.copy(finishedAt = System.currentTimeMillis())
-                // 收尾归一：工具行不该带着「执行中」态落库（取消/失败时占位行可能没等到回填）
-                p is ChatMessagePart.Tool && p.running -> p.copy(running = false)
-                else -> p
-            }
-        }
-    return finished
 }
 
 /**

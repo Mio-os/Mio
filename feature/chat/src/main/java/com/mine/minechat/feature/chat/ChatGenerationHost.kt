@@ -144,6 +144,8 @@ internal class ChatGenerationHost(
             toolDispatcher = toolDispatcher.value,
             toolDescriptionRepo = toolDescriptionRepo.value,
             promptAssembler = promptAssembler.value,
+            // 工具循环轮间瘦身（design/功能/工具循环预算/方案.md）：独立压缩引擎，超时 120s（生成中用户在等，比会话级 60s 宽）
+            compactor = ToolLoopCompactor(ContextCompressor(modelRepo, providerRepo.value, chatStreamRepo.value, timeoutMs = 120_000), settingsRepo),
         )
     }
 

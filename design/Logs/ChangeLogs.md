@@ -3,6 +3,23 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-17 · 工具循环预算实施（撤 6 轮闸 → 无限轮 + 上下文预算制；T1–T6/T8 落地，真机验收待用户）
+
+- **触发**：同日立项 → 用户批 D2–D8（D1 无限轮先拍板），当日实施完毕。方案与拍板全貌 → `design/功能/工具循环预算/方案.md`（全局 #41）。
+- **改了什么**：
+  - `ChatGenerationRunner`（feature:chat）：**`MAX_TOOL_ROUNDS=6` 删除**——长任务第 6 轮静默斩断（工具不执行、无最终回答、无提示）病灶根除，循环无限轮（边界 = 上下文预算 + 溢出恢复 + 用户停止）；流式收包 try-catch 挂**溢出恢复**（错误文案判上下文超限且本轮零内容 → 清+压一次 → 原请求重试一次，每次生成仅一次）；工具结果回填后接 `ToolLoopCompactor.shrinkIfNeeded`（轮间预算）；`finalParts`/`appendPart`/`closeOpenThinking` 拆出 **`ChatParts.kt`**（同包顶层纯函数，守 300 硬门，`FinalPartsTest` 零迁移）。
+  - 新增 **`ToolLoopBudget.kt`**（internal object，纯函数）：增量估算（上轮真实 prompt+completion + 新增结果折算；chars/3 兜底）+ 触发线（窗口 × 0.8）+ KEEP_PAIRS=3 / TAIL_MESSAGES=8 + 上下文超限关键词判别（三家文案并集）。
+  - 新增 **`ToolLoopCompactor.kt`**（internal，宿主 runner lazy 内联装配 `ContextCompressor` 超时 120s）：两段式编排（清旧 → 仍越线 → 前缀摘要压缩，任何失败降级只清不压绝不阻塞生成）+ `recoverFromOverflow` + 纯函数组 `clearOldToolResults`（**只换 tool 结果文本为占位符，配对/nativeBlocks 一概不碰**——D3 保守版收窄，方案 §6 修订块）/ `splitForCompact`（保尾整对不切、system 永不动）/ `assembleCompacted`。
+  - `ToolDispatcherImpl`（core:tools）：**出口统一截断**——结果文本 > 24_000 字符截断 + 尾注（Codex tool_output_token_limit 同口径），isError 不动；`core:tools` 新建 JVM 测试源集（jupiter 三件套 + useJUnitPlatform）。
+- **验证**：单测 **18 例全绿**（ToolLoopBudgetTest 7 + ToolLoopCompactorTest 7 + ToolDispatcherCapTest 4）；`lineGate` 绿（Host 299、Runner 273——拆 ChatParts.kt 回门内）；`assembleRelease` 绿；装机 `minechat-release-20261017-18-49.apk`（数据保留）。**T7 真机验收待用户**：长任务 >6 轮连续跑完 / 小窗口（8K 级）触发清+压（ProbeGate 日志 `[工具循环预算] round= window= line= estimate= action=`）/ 三厂商多轮工具无 400 / 大输出工具结果 ≤24K / 既有会话零变化。
+- **连带**：FILETREE（feature:chat 新增 3 主文件 + 2 测试、ChatGenerationRunner 条目重写、core:tools 加测试源集与条目、树缩进整段修正）；`docs/提示词组装管线流程图.md` §8.4 回程图 + `docs/性能/性能技术实现.md` §7.3 同任务修订（6 轮表述退役）；分家台账 T1–T6/T8 勾结、T7 待用户；全局台账 #41 状态更新。
+
+## 2026-10-17 · 工具循环预算立项（方案立档；D1 已拍板修订，余待审批；未动源码）
+
+- **触发**：用户 workenv 长任务 ~198s 被 `MAX_TOOL_ROUNDS=6` 静默斩断（第 6 轮工具调用只显示不执行、无提示、模型无最终回答，即「整个会话莫名停了」）→ 定位 + 上网调研业界口径（Claude Code/Codex/opencode/pi 原文实读，走 Clash 代理：轮次不设限、上下文预算为界、Anthropic 官方 clear_tool_uses keep=3、轮间空档压缩）→ 用户令「工具不应该被限制轮次，只应该被限制回传」→ 立项。
+- **方案**（`design/功能/工具循环预算/方案.md`）：**D1 已用户拍板 = 完全无限轮**（原提案 100 轮保险丝/强制收尾轮/出声通道删除——「人家都没担心，我们担心个屁？卡死了用户自己停，不要做太多」），循环边界 = 预算闸 + 溢出恢复 + 用户停止；D2–D8 待审批：`ToolDispatcher` 出口 24K 字符截断 / 轮间清旧工具结果（keep=3，不动配对）/ 前缀摘要压缩（保尾 8，复用 ContextCompressor 红线与分块）/ 分母 = `TaskModelResolver.chatWindowTokens` × 80%（0 = 闸禁用不猜默认）/ 上下文超限 → 清+压一次重试一次；in-loop 纯内存，与会话级自动压缩（forSend）零冲突。
+- **连带**：分家待办 T1–T8 同目录；全局台账挂 #41；FILETREE 功能区 +1 行（快照一屏化条目 └→├ 顺势改）。源码零改动。
+
 ## 2026-10-16 · 渲染/滚动/全局 · 探针舰队收拢进全局唯一开关 ProbeGate（默认关，旧 GEO_ON 折叠退役）
 
 - **触发**：用户问「900 多行探针还开着吗？全局搜一遍」→ 全图清点（6 探针对象 1119 行 + 91 处 TODO(debug) 散点/33 文件 + 13 处直连 android.util.Log + 7 类测量型机械）后用户令：**全仓一个开关、全部接入、默认关闭**。
