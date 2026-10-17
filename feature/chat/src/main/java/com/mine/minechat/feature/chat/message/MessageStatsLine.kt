@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -134,22 +135,27 @@ private fun StatsBlock(
             peek = true // 按住超时 → 浮窗；期间松手（pressed 变 false）则本协程重启走 else
         } else peek = false
     }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(StatsItemGap),
-        // clickable 只为产 press 交互（无点击语义、无涟漪）；与横滑切版本不同手势轴，不冲突
-        modifier = Modifier.clickable(interactionSource = interaction, indication = null) {},
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = color,
-            modifier = Modifier.size(StatsIconSize),
-        )
-        Text(text = text, style = MaterialTheme.typography.labelSmall, color = color)
-    }
-    if (peek) {
-        StatsPeekPopup(edgeAligned = edgeAligned) { detail() }
+    // Box 包住「块行 + 浮窗」：浮窗在树内是零尺寸节点，但绝不能让它当外层 spacedBy Row 的直接孩子——
+    // 间距会为它多让一格，按下的瞬间右侧整块被顶跳 16dp（2026-10-17 验收反馈①）。
+    // 进 Box 后：布局恒定（Box 尺寸只由块行决定）+ 浮窗锚定 = 块自身边界。
+    Box {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(StatsItemGap),
+            // clickable 只为产 press 交互（无点击语义、无涟漪）；与横滑切版本不同手势轴，不冲突
+            modifier = Modifier.clickable(interactionSource = interaction, indication = null) {},
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = color,
+                modifier = Modifier.size(StatsIconSize),
+            )
+            Text(text = text, style = MaterialTheme.typography.labelSmall, color = color)
+        }
+        if (peek) {
+            StatsPeekPopup(edgeAligned = edgeAligned) { detail() }
+        }
     }
 }
 
@@ -168,8 +174,11 @@ private fun StatsPeekPopup(edgeAligned: Boolean, content: @Composable () -> Unit
             tonalElevation = 2.dp,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
+            // 宽度 = IntrinsicSize.**Max**（最宽一行的整行宽，一行不折 ⇒ 横向长、纵向窄）。
+            // 误用 Min（= 最长一个不可断词的宽）会把列压到比整行窄 ⇒ 标签/数值全部折行、
+            // 面板变又高又窄占半屏（2026-10-17 验收反馈②，两病同日修）。
             Column(
-                modifier = Modifier.width(IntrinsicSize.Min).padding(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier.width(IntrinsicSize.Max).padding(horizontal = 14.dp, vertical = 10.dp),
             ) {
                 content()
             }

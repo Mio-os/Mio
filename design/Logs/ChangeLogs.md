@@ -12,6 +12,7 @@
   - 采集链：runner 轮循环五点打点 → persist 回调带 stats → writer/仓库/实体全链落库（persistPartial 中断路径同样带真实累计）。
   - `MessageStatsLine` 重写：`[表盘] 34req · 46.3tok/s  [知识库图标] 314 tok · 缓存91%` 两块永不折行；**长按 280ms 浮窗**（块 1 = 模型/工具耗时·TTFT·TPS 平均口径；块 2 = 缓存命中·未缓存输入·缓存读取·输出全数字）松手即隐；新图标 `Ic_Chat_Gauge`（统计1.svg ×1.5 转化）+ 复用 `Settings_Knowledge`。
 - **验证**：`:core:model:test` 9 例绿 + lineGate 绿（Mappers 302→紧凑映射回门）+ assembleRelease 绿；装机 `minechat-release-20261017-20-21.apk`（数据已清——v29 重建，预期行为）。
+- **验收反馈两病（2026-10-17 当日修，装机 20261017-20-34）**：① 按左块右块被顶跳——浮窗误当外层 spacedBy Row 直接孩子（零尺寸节点也要让一个 16dp 间距），改包进每块的 Box（布局恒定 + 锚定块自身边界）；② 面板又高又窄占半屏、数值折行——列宽误用 `IntrinsicSize.Min`（= 最长不可断词宽，压窄致折行），改 `IntrinsicSize.Max`（= 最宽行整行宽，一行不折，横向长纵向窄）。
 - **连带**：FILETREE（GenerationStats/新图标/MessageStatsLine 重写/实体·库·映射·仓库·runner·writer 条目 + 功能区两目录）；方案 §6 实施记录；分家台账 + 全局台账 #42 立项。
 
 ## 2026-10-17 · 轮间等待指示器（工具循环验收反馈：轮 2 起无加载态 = 体感卡死）
