@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -31,17 +30,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.core.designsystem.theme.glassBorderColor
-import com.mine.minechat.core.designsystem.theme.glassHazeStyle
-import dev.chrisbanes.haze.HazeInput
+import com.mine.minechat.core.designsystem.theme.style.surface
+import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.blur.hazeBlur
 import kotlinx.coroutines.delay
 
 // 自动消失计时：3 秒（产品定值；M3 SnackbarHost 只有 Short=4s / Long=10s 两档死值，不可传入任意时长）
@@ -103,8 +99,8 @@ fun rememberAppSnackbarState(): AppSnackbarState = remember { AppSnackbarState()
  * - 形态是**满宽横条 + 文字左对齐**（外边距 [Dimens.snackbarOuterMargin]、总宽封顶 [Dimens.snackbarMaxWidth]），
  *   不是居中随内容撑宽的小气泡；实底 inverseSurface/inverseOnSurface 反色槽（M3 规范用色，
  *   替代旧的 primaryContainer 主题色大块），[placement] 决定顶/底放置与滑入方向；
- * - 玻璃双路线：[glassBlur] + [hazeState]（采样源，仅 chat 页有）都到位才走毛玻璃
- *   （theme/glassHazeStyle 配方 + 发丝描边 + 无阴影），否则实底 + 投影——全局「毛玻璃效果」一闸联动。
+ * - 玻璃双路线：[glassBlur] + [hazeState]（采样源，仅 chat 页有）都到位才走毛玻璃（theme/style 表面风格层
+ *   snackbar 槽 + 发丝描边、无阴影），否则纯色质感态（混色 + 颗粒 + 描边 + 投影）——全局「毛玻璃效果」一闸联动。
  */
 @Composable
 fun AppSnackbarHost(
@@ -154,8 +150,8 @@ fun AppSnackbarHost(
 
 /**
  * 提示条本体：满宽横条（宽度由宿主 modifier 给足），文字左对齐 bodyLarge。
- * 实底 = inverseSurface 反色 + [Dimens.snackbarElevation] 投影；玻璃 = 透明底 + hazeBlur（tint 仍取
- * inverseSurface，与「关玻璃时的底色槽」同槽对齐气泡配方惯例）+ 发丝描边、**无阴影**。
+ * 反色槽（inverseSurface 族）走表面风格层 snackbar 槽：玻璃 = 毛玻璃 + 发丝描边、**无阴影**；
+ * 纯色质感 = 混色 + 颗粒 + 描边 + [Dimens.snackbarElevation] 投影（由 Modifier.surface 装配）。
  * [AppSnackbarType.Error] 在首缘加一条 error 色竖条（整高贴边，圆角由 Surface clip 收口）。
  */
 @Composable
@@ -166,22 +162,17 @@ private fun AppSnackbarContent(
     hazeState: HazeState?,
     modifier: Modifier = Modifier,
 ) {
-    val baseColor = MaterialTheme.colorScheme.inverseSurface
-    val shape = RoundedCornerShape(Dimens.snackbarCornerRadius)
     val useGlass = glassBlur && hazeState != null
+    // 反色槽走 snackbar 风格槽（theme/style）：玻璃态 = 毛玻璃 + 发丝描边 + 零投影；
+    // 纯色质感态 = 混色 + 颗粒 + 描边 + [Dimens.snackbarElevation] 投影。填充/描边/投影全由 surface 收口。
+    val style = surfaceStylePack(useGlass).snackbar
+    val shape = RoundedCornerShape(Dimens.snackbarCornerRadius)
     Surface(
-        modifier = modifier.then(
-            // 毛玻璃：先 clip 圆角再 hazeBlur——hazeBlur 画矩形不认 shape，必须先裁圆角（同气泡侧）
-            if (useGlass) Modifier
-                .clip(shape)
-                .hazeBlur(HazeInput.Sources(hazeState), glassHazeStyle(baseColor, Dimens.snackbarBlurRadius))
-                .border(Dimens.snackbarGlassBorderWidth, glassBorderColor(), shape)
-            else Modifier
-        ),
+        modifier = modifier.surface(style, shape, hazeState),
         shape = shape,
-        color = if (useGlass) Color.Transparent else baseColor,
+        // Surface 只做壳；投影随风格走（Modifier.surface 内 shadow）
+        color = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-        shadowElevation = if (useGlass) 0.dp else Dimens.snackbarElevation,
     ) {
         // IntrinsicSize.Min：Error 竖条按整行实高拉伸（fillMaxHeight 在固有高度下取得行高）
         Row(Modifier.height(IntrinsicSize.Min)) {

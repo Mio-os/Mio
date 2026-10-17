@@ -9,8 +9,9 @@ import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.material3.Material3
 
-// 毛玻璃 tint 透明度：主题色叠在模糊层上的强度（0.6 = 有色且透出背景纹理；拉到 0.9+ 退回半透明纯色）
-private const val GlassTintAlpha = 0.6f
+// 毛玻璃 tint 透明度：主题色叠在模糊层上的强度（0.6 = 有色且透出背景纹理；拉到 0.9+ 退回半透明纯色）。
+// 同时是 MineSolid 风格的混色权重（tint 与背景 lerp —— 两种风格观感同档）。
+internal const val GlassTintAlpha = 0.6f
 // fallbackColorEffect 兜底不透明度：无背景可糊时保证容器仍有可读底色
 private const val GlassFallbackTintAlpha = 0.85f
 

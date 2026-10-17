@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-18 · 表面风格抽象层 M1：theme/style 四件套 + MineSolid 复刻风格 + 9 处玻璃面收编
+
+- **触发**：用户问 haze 在纯色背景上到底画什么 → javap 逆向（2.0.1）确认观感 = `0.6·tint + 0.4·背景` 混色 + softlight 噪点（noiseFactor 0.15）+ 发丝描边，blur 平色恒等；确认可静态廉价复刻（≈模糊成本 1~2%）后用户拍板「就开始吧」：复刻成独立资源 + 立抽象层防未来风格族（ColorOS/MIUI/M3）蔓延。方案档案 → design/功能/表面风格/方案.md。
+- **改了什么**：新增 `core/designsystem/theme/style/` 五件——SurfaceStyle（SurfaceFill：Solid/Grain/Glass + untinted 气泡关变体）、SurfaceStylePack（9 冻结槽位）、SurfacePacks（surfaceStylePack(useGlass) 唯一解析口 + mineGlass/mineSolid 两包）、GrainTexture（贴图登记 + BitmapShader REPEAT 进程缓存）、SurfaceModifier（Modifier.surface 渲染唯一收口：shadow→填充→描边，零组合期调用）；贴图 `res/drawable-nodpi/bg_noise_soft.png`（128×128 灰度高斯 μ128 σ18，Pillow 生成）。收编 9 处调用点（MessageBodyBubble ×2 / ComposerBar / ThinkingBlock / SummaryBlock / MarkdownCodeBlock / MarkdownDetails / MarkdownImageBlock / AppSnackbar）：组件交「槽位风格 + 形状 + 采样源」，Surface 壳 color=Transparent；`GlassStyle.kt` 的 GlassTintAlpha 升 internal（兼 MineSolid 混色权重，单一权威）。
+- **影响逻辑**：玻璃开关关的形态从「平涂（代码块族带 outlineVariant 描边、snackbar 带投影）」变为 MineSolid（混色 + 颗粒 + glassBorderColor 发丝描边 + snackbar 保留 3dp 投影——改由 Modifier.shadow 承担）；玻璃开关开行为不变（MineGlass = 现状收编）；气泡关闭语义不变（untinted：玻璃态无色玻璃 / 质感态完全隐身）。未来风格族 = 新增风格包数据文件零组件改动（#12 地基）。坑位实录：Compose 1.12 拼写是 `BlendMode.Softlight`（非 SoftLight）；局部函数不可标 @Composable（glassSlot 提顶层）；`HazeBlurStyle.Material3{}` 读 colorScheme 故 Glass 槽携带组合期解析好的配方。
+- **验证**：全模块 compileDebugKotlin + lineGate + test 全绿（designsystem 无单测源集，以编译 + 真机为准——台账纪律 #3）；`assembleDebug` 装机目验。
+- **连带文档**：方案.md 新建（冻结）；ops.md §1.1 修订（designsystem 模块自有 res 合法化：drawable-nodpi + font）；待办 #12 填充（地基已落）；FILETREE 同步（style/ 五件 + 贴图 + 9 触碰条目 + GlassStyle）；本条。
+
 ## 2026-10-18 · ProbeGate 探针总闸回落 false（工具循环预算取证遗留）
 
 - **触发**：用户发现真机 logcat 每次交互刷屏 GeoProbe/RichRepro/ThinkTime 系探针行——查证 `ProbeGate.kt` L34 `ON = true`：2026-10-17 工具循环预算卡顿取证临时开闸后**未按注释回落**。

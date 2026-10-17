@@ -1,7 +1,6 @@
 package com.mine.minechat.feature.chat.message
 
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -17,20 +16,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
-import com.mine.minechat.core.designsystem.theme.glassBorderColor
-import com.mine.minechat.core.designsystem.theme.glassHazeStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
+import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
+import com.mine.minechat.core.designsystem.theme.style.untinted
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.feature.chat.message.parts.TextPart
-import dev.chrisbanes.haze.HazeInput
-import dev.chrisbanes.haze.blur.hazeBlur
 
-// 聊天气泡毛玻璃模糊半径（原版样式，无 tint）；开启毛玻璃时气泡改透明，糊出的背景直接透出
-private val BubbleBlurRadius = 16.dp
 // 助手气泡垂直内边距 10dp（2026-10-14 B2，用户点头）：流式首 chunk 落地 = 一行 + 2×10dp（原 2×16dp），
 // §3.9 首帧预算收窄；水平保持 spacingM 不动。用户侧气泡暂保持 16dp（观感裁定后再统一）。
 private val AssistantBubbleVerticalPadding = 10.dp
@@ -54,23 +49,19 @@ internal fun AssistantBodyBubble(
     config: MessageDisplayConfig,
     modifier: Modifier = Modifier,
 ) {
-    val bubbleColor = MaterialTheme.colorScheme.surfaceContainerHigh
-    // 气泡关闭时 tint=Transparent：毛玻璃仍糊但不再叠加气泡色
-    val style = glassHazeStyle(
-        tint = if (config.messageBubble) bubbleColor else Color.Transparent,
-        blurRadius = BubbleBlurRadius,
-    )
-    val shape = RoundedCornerShape(16.dp)
     val haze = config.hazeState
-    val useBlur = config.glassBlur && haze != null
+    // 气泡关闭 = 无 tint：玻璃态无色玻璃，质感态完全隐身（untinted 编码既有语义）
+    val packed = surfaceStylePack(config.glassBlur && haze != null).assistantBubble
+    val style = if (config.messageBubble) packed else packed.untinted()
+    val shape = RoundedCornerShape(16.dp)
     // TODO(debug) 复现诊断（结案后移除）：换版本期气泡高度逐帧轨迹（外层 Surface 按动画中高度测量 = 用户所见）
     var geoH by remember { mutableIntStateOf(-1) }
     Surface(
         shape = shape,
-        color = if (useBlur || !config.messageBubble) Color.Transparent else bubbleColor,
-        // 显式 contentColor：气泡透明时 contentColorFor(Transparent) 推导不出 onSurface，正文会变黑
+        // 填充/描边全由 Modifier.surface 收口，Surface 只做壳
+        color = Color.Transparent,
+        // 显式 contentColor：透明壳时 contentColorFor 推导不出 onSurface，正文会变黑
         contentColor = MaterialTheme.colorScheme.onSurface,
-        // 毛玻璃：先 clip 圆角再 hazeBlur——hazeBlur 画矩形不认 shape，必须先裁圆角
         modifier = modifier.fillMaxWidth()
             .onGloballyPositioned {
                 if (it.size.height != geoH) {
@@ -78,13 +69,7 @@ internal fun AssistantBodyBubble(
                     MineLog.w("RichRepro", "气泡高: ${it.size.height}")
                 }
             }
-            .then(
-                if (useBlur) Modifier
-                    .clip(shape)
-                    .hazeBlur(HazeInput.Sources(haze), style)
-                    .border(1.dp, glassBorderColor(), shape)
-                else Modifier
-            ),
+            .surface(style, shape, haze),
     ) {
         // 圆角 Surface 内侧的增长平滑：气泡按动画中的高度测量，圆角贴近底边（见文件头 ⚠）。
         // 治C 收尾（夜八 2026-10-15，帧序定罪 + 三轮自写节点教训）：换版本 = 整串替换 ⇒ key 换代 ⇒
@@ -138,26 +123,17 @@ internal fun AssistantBodyBubble(
 /** 用户消息正文容器（沿用原 primaryContainer 气泡样式）；气泡关闭时透明（毛玻璃开则无色玻璃 + 边框，否则完全透明）。 */
 @Composable
 internal fun UserBodyBubble(content: String, config: MessageDisplayConfig, modifier: Modifier = Modifier) {
-    val bubbleColor = MaterialTheme.colorScheme.primaryContainer
-    val style = glassHazeStyle(
-        tint = if (config.messageBubble) bubbleColor else Color.Transparent,
-        blurRadius = BubbleBlurRadius,
-    )
-    val shape = MaterialTheme.shapes.large
     val haze = config.hazeState
-    val useBlur = config.glassBlur && haze != null
+    val packed = surfaceStylePack(config.glassBlur && haze != null).userBubble
+    val style = if (config.messageBubble) packed else packed.untinted()
+    val shape = MaterialTheme.shapes.large
     Surface(
         shape = shape,
-        color = if (useBlur || !config.messageBubble) Color.Transparent else bubbleColor,
-        // 显式 contentColor：气泡透明时 contentColorFor(Transparent) 推导不出 onPrimaryContainer，正文会变黑
+        // 填充/描边全由 Modifier.surface 收口，Surface 只做壳
+        color = Color.Transparent,
+        // 显式 contentColor：透明壳时 contentColorFor 推导不出 onPrimaryContainer，正文会变黑
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        modifier = modifier.then(
-            if (useBlur) Modifier
-                .clip(shape)
-                .hazeBlur(HazeInput.Sources(haze), style)
-                .border(1.dp, glassBorderColor(), shape)
-            else Modifier
-        ),
+        modifier = modifier.surface(style, shape, haze),
     ) {
         Column(modifier = Modifier.padding(Dimens.spacingM)) {
             TextPart(

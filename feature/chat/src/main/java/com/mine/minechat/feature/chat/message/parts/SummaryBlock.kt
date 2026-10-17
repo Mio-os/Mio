@@ -1,7 +1,6 @@
 package com.mine.minechat.feature.chat.message.parts
 
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,19 +27,17 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.style.surface
+import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.task.CompressionBudget
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.feature.chat.R
-import com.mine.minechat.core.designsystem.theme.glassBorderColor
-import com.mine.minechat.core.designsystem.theme.glassHazeStyle
 import com.mine.minechat.feature.chat.message.MessageDisplayConfig
-import dev.chrisbanes.haze.HazeInput
-import dev.chrisbanes.haze.blur.hazeBlur
+import dev.chrisbanes.haze.HazeState
 
 // 摘要卡私有尺寸（集中声明，见 design/claude/ui-rules.md §3.7；与思考卡同族）
 private val SummaryCardShape = RoundedCornerShape(16.dp)
-private val SummaryBlurRadius = 16.dp
 private val SummaryHorizontalPadding = 12.dp
 private val SummaryVerticalPadding = 8.dp
 private val SummaryIconSize = 16.dp
@@ -64,21 +61,16 @@ internal fun SummaryBlock(
     modifier: Modifier = Modifier,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
-    val cardColor = MaterialTheme.colorScheme.surfaceContainerLow
     val haze = config.hazeState
-    val useBlur = config.glassBlur && haze != null
+    val style = surfaceStylePack(config.glassBlur && haze != null).summary
     Surface(
         shape = SummaryCardShape,
-        color = if (useBlur) Color.Transparent else cardColor,
-        // 显式 contentColor：透明时 contentColorFor(Transparent) 推导不出 onSurface，正文会变黑
+        // 填充/描边全由 Modifier.surface 收口，Surface 只做壳
+        color = Color.Transparent,
+        // 显式 contentColor：透明壳时 contentColorFor 推导不出 onSurface，正文会变黑
         contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier = modifier.fillMaxWidth().then(
-            if (useBlur) Modifier
-                .clip(SummaryCardShape)
-                .hazeBlur(HazeInput.Sources(haze), glassHazeStyle(cardColor, SummaryBlurRadius))
-                .border(1.dp, glassBorderColor(), SummaryCardShape)
-            else Modifier
-        ),
+        modifier = modifier.fillMaxWidth()
+            .surface(style, SummaryCardShape, haze),
     ) {
         Column(
             modifier = Modifier

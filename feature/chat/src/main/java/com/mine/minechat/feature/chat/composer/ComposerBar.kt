@@ -1,7 +1,5 @@
 package com.mine.minechat.feature.chat.composer
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -44,11 +42,9 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.attachments.AttachmentChips
-import com.mine.minechat.core.designsystem.theme.glassBorderColor
-import com.mine.minechat.core.designsystem.theme.glassHazeStyle
-import dev.chrisbanes.haze.HazeInput
+import com.mine.minechat.core.designsystem.theme.style.surface
+import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.blur.hazeBlur
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.chat.message.FrameGeometryProbe
 import com.mine.minechat.feature.chat.message.rememberGeoNode
@@ -63,9 +59,6 @@ private val inputFieldOuterPadding = 2.dp
 private val attachmentTopPadding = 10.dp
 // 输入框底 → 下方按钮行 = 3dp
 private val inputFieldBottomGap = 3.dp
-// 毛玻璃（输入栏气泡）：模糊半径 12dp + 边框 1dp
-private val inputBlurRadius = 12.dp
-private val glassBorderWidth = 1.dp
 
 /**
  * 聊天输入栏气泡：附件行 + 多行输入框 + 底部按钮行（[ComposerBottomRow]），毛玻璃背景（可选）与居中装饰胶囊
@@ -191,16 +184,8 @@ private fun ComposerBubbleColumn(
         bottomStart = bottomCornerDp,
         bottomEnd = bottomCornerDp,
     )
-    // 输入框毛玻璃样式（多彩毛玻璃：surfaceContainerLow 主题色 tint + 兜底 tint，blurRadius 12dp）
-    val inputHazeStyle = glassHazeStyle(tint = MaterialTheme.colorScheme.surfaceContainerLow, blurRadius = inputBlurRadius)
-    val containerBackground = if (enableBlur && hazeState != null) {
-        Modifier.hazeBlur(
-            input = HazeInput.Sources(hazeState),
-            style = inputHazeStyle,
-        )
-    } else {
-        Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow)
-    }
+    // 表面风格（玻璃 = 毛玻璃采样；否则纯色质感 = 混色 + 磨砂颗粒 + 发丝描边），填充/描边全由 surface 收口
+    val surfaceStyle = surfaceStylePack(enableBlur && hazeState != null).composer
     // 生成周期动态动画（呼吸/旋转）已随胶囊面视觉下移 ComposerBottomRow 胶囊节点（共享元素端点自持动画）
     // TODO(debug) 键盘窗取证（结案后删）：整域几何节点（栏top/栏h/栏底——栏底≈键盘顶缘）
     val barNode = rememberGeoNode(FrameGeometryProbe.LABEL_BAR)
@@ -217,12 +202,9 @@ private fun ComposerBubbleColumn(
             .clip(bubbleShape)
             // 挖 1dp 格线需要离屏合成：Clear 只作用在本层（气泡），不会捅穿到窗口根
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .then(containerBackground)
-            .then(
-                if (enableBlur && hazeState != null) Modifier.border(glassBorderWidth, glassBorderColor(), bubbleShape) else Modifier
-            )
+            .surface(surfaceStyle, bubbleShape, hazeState)
             .drawWithContent {
-                // 先画气泡底色 + 内部内容（输入框、模型图标/胶囊节点/发送），再挖居中装饰胶囊的 1dp 格线环
+                // 先画气泡底面（填充/颗粒/描边）+ 内部内容（输入框、模型图标/胶囊节点/发送），再挖居中装饰胶囊的 1dp 格线环
                 drawContent()
                 drawDecorPillHole()
             }

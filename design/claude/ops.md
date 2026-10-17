@@ -8,7 +8,7 @@
 
 ## 1. 静态资源规则（资源不能乱放）
 
-### 1.1 资源只进 `app/src/main/res/`，按类型入对应目录
+### 1.1 资源进 `res/`（app 为主，designsystem 模块自有例外）
 
 ```
 app/src/main/res/
@@ -18,7 +18,13 @@ app/src/main/res/
 ├── raw/                 # 运行时原始资源（prism.js 等）
 ├── xml/                 # XML 配置
 └── font/                # 字体文件（.ttf）
+
+core/designsystem/src/main/res/     # 模块自有资源（designsystem 内聚，禁上提到 app res）
+├── drawable-nodpi/      # 运行时平铺纹理（bg_noise_soft.png 噪点颗粒，无密度缩放语义）
+└── font/                # 模块消费字体（jetbrains_mono.ttf）
 ```
+
+**归属判据**（2026-10-18 表面风格立规，先例 res/font 与 assets/icons）：资源**只被 designsystem 自己消费** → 住模块 res（就近内聚、禁复制进 app）；被两个以上模块或 app 消费 → 上提 app res 前先过两次法则。其它 feature/core 模块**不得**自开 res 目录。
 
 ### 1.2 drawable 命名前缀（强制）
 

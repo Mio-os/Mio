@@ -5,8 +5,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -25,7 +23,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -36,15 +33,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.codeHighlightColors
+import com.mine.minechat.core.designsystem.theme.style.surface
+import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.message.LocalListAnchor
 import com.mine.minechat.feature.chat.message.WindowY
 import com.mine.minechat.feature.chat.message.reportBlockTop
-import com.mine.minechat.core.designsystem.theme.glassBorderColor
-import com.mine.minechat.core.designsystem.theme.glassHazeStyle
-import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.blur.hazeBlur
 import kotlinx.coroutines.launch
 
 // 代码块私有尺寸（集中声明，见 design/claude/ui-rules.md §3.7）
@@ -55,15 +50,13 @@ private val CodeLineHeight = 16.sp
 private val BackFacePadding = 24.dp
 private val CopyIconSize = 18.dp
 private val CopyGap = 8.dp
-// 代码块毛玻璃模糊半径（与思考卡/气泡一致）
-private val CodeBlockBlurRadius = 16.dp
 
 /**
  * Markdown 代码块（翻面卡片）：
  * 正面 = 代码内容，按 language 做语法着色（python / html+xml / json / kotlin / javascript 五个内建语法，
  * 其余语言与超长内容退化为纯文本）；无标题栏语言标识、无角落复制按钮。
  * 双击整块沿 Y 轴翻转 → 背面 = 操作按钮区（当前仅「复制」）。
- * 颜色对齐 MR HighlightCodeBlock（surfaceContainer 底 + outlineVariant 边框）。
+ * 外观走表面风格槽 codeBlock（玻璃 = 毛玻璃采样；否则纯色质感 = 混色 + 颗粒 + 发丝描边，取代旧 flat 底 + outlineVariant 边框）。
  *
  * 翻面落位（2026-10-09，台账 #31）：翻面会把本条消息 item 的高度砍掉一大截，而 LazyList 的锚点是
  * 「首可见 item + 项内像素偏移」——偏移越界时测量端会把锚点让给**后一项**，此后翻回来也回不到原位。
@@ -104,7 +97,8 @@ fun MarkdownCodeBlock(
     }
 
     val contour = MaterialTheme.shapes.large
-    val glassStyle = glassHazeStyle(tint = MaterialTheme.colorScheme.surfaceContainer, blurRadius = CodeBlockBlurRadius)
+    // 外观对齐色进风格槽（玻璃/纯色质感两族），填充/描边全由 surface 收口
+    val style = surfaceStylePack(blur && hazeState != null).codeBlock
     Box(
         modifier = modifier
             .reportBlockTop(blockTop)
@@ -115,16 +109,7 @@ fun MarkdownCodeBlock(
             .pointerInput(Unit) {
                 detectTapGestures(onDoubleTap = { toggleFlip() })
             }
-            .then(
-                if (blur && hazeState != null) Modifier
-                    .clip(contour)
-                    .hazeBlur(HazeInput.Sources(hazeState), glassStyle)
-                    .border(1.dp, glassBorderColor(), contour)
-                else Modifier
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, contour)
-                    .clip(contour)
-                    .background(MaterialTheme.colorScheme.surfaceContainer)
-            ),
+            .surface(style, contour, hazeState),
     ) {
         if (!showBack) {
             // 正面：代码正文（按 language 语法着色）

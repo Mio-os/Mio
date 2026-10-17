@@ -1,0 +1,87 @@
+package com.mine.minechat.core.designsystem.theme.style
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.GlassTintAlpha
+import com.mine.minechat.core.designsystem.theme.glassBorderColor
+import com.mine.minechat.core.designsystem.theme.glassHazeStyle
+
+// 块面（气泡/卡）玻璃模糊半径；输入框与提示条更轻（既有视觉档位）
+private val BlockBlurRadius = 16.dp
+private val ComposerBlurRadius = 12.dp
+// 发丝描边宽
+private val HairlineWidth = 1.dp
+// 颗粒强度（drawRect alpha；对齐 haze 库默认噪点 0.15 的观感档，略强补偿无模糊的平色）
+private const val GrainAlpha = 0.2f
+
+/**
+ * 风格选择器：风格身份 → 风格包的**唯一解析口**。
+ * 未来 styleId 多风格（ColorOS / MIUI X / M3 …）在此换路由，组件侧消费语法不变。
+ * @param useGlass 玻璃态是否成立（= 玻璃开关开 **且** 采样源在位；能力判断由组件完成后传入）
+ */
+@Composable
+fun surfaceStylePack(useGlass: Boolean): SurfaceStylePack =
+    if (useGlass) mineGlassPack() else mineSolidPack()
+
+/** 玻璃槽位装配（顶层 @Composable：配方解析须组合期，局部函数不可标 @Composable）。 */
+@Composable
+private fun glassSlot(tint: Color, radius: Dp, stroke: SurfaceStroke): SurfaceStyle =
+    SurfaceStyle(
+        fill = SurfaceFill.Glass(tint, radius, glassHazeStyle(tint, radius)),
+        stroke = stroke,
+    )
+
+/** 毛玻璃风格（现状收编）：tint@0.6 叠色 + 库内建噪点 + 发丝描边，全槽零投影。 */
+@Composable
+private fun mineGlassPack(): SurfaceStylePack {
+    val scheme = MaterialTheme.colorScheme
+    val hairline = SurfaceStroke(HairlineWidth, glassBorderColor())
+    return SurfaceStylePack(
+        assistantBubble = glassSlot(scheme.surfaceContainerHigh, BlockBlurRadius, hairline),
+        userBubble = glassSlot(scheme.primaryContainer, BlockBlurRadius, hairline),
+        composer = glassSlot(scheme.surfaceContainerLow, ComposerBlurRadius, hairline),
+        thinking = glassSlot(scheme.surfaceContainerHigh, BlockBlurRadius, hairline),
+        summary = glassSlot(scheme.surfaceContainerLow, BlockBlurRadius, hairline),
+        codeBlock = glassSlot(scheme.surfaceContainer, BlockBlurRadius, hairline),
+        details = glassSlot(scheme.surfaceContainer, BlockBlurRadius, hairline),
+        imageBlock = glassSlot(scheme.surfaceContainer, BlockBlurRadius, hairline),
+        snackbar = glassSlot(scheme.inverseSurface, Dimens.snackbarBlurRadius, SurfaceStroke(Dimens.snackbarGlassBorderWidth, glassBorderColor())),
+    )
+}
+
+/**
+ * 纯色质感风格（复刻毛玻璃在纯色背景下的观感，无采样无模糊）：
+ * 底色 = tint 与背景按 [GlassTintAlpha] 同权重调和（观感对齐玻璃 tint@0.6 的混色），
+ * 叠 softLight 磨砂颗粒 + 发丝描边；snackbar 保留实底态投影。
+ */
+@Composable
+private fun mineSolidPack(): SurfaceStylePack {
+    val scheme = MaterialTheme.colorScheme
+    val noiseBrush = rememberGrainBrush(GrainTextures.softNoise)
+    val hairline = SurfaceStroke(HairlineWidth, glassBorderColor())
+    fun grain(tint: Color, elevation: Dp = 0.dp) = SurfaceStyle(
+        fill = SurfaceFill.Grain(
+            color = lerp(scheme.background, tint, GlassTintAlpha),
+            brush = noiseBrush,
+            grainAlpha = GrainAlpha,
+        ),
+        stroke = hairline,
+        elevation = elevation,
+    )
+    return SurfaceStylePack(
+        assistantBubble = grain(scheme.surfaceContainerHigh),
+        userBubble = grain(scheme.primaryContainer),
+        composer = grain(scheme.surfaceContainerLow),
+        thinking = grain(scheme.surfaceContainerHigh),
+        summary = grain(scheme.surfaceContainerLow),
+        codeBlock = grain(scheme.surfaceContainer),
+        details = grain(scheme.surfaceContainer),
+        imageBlock = grain(scheme.surfaceContainer),
+        snackbar = grain(scheme.inverseSurface, Dimens.snackbarElevation),
+    )
+}

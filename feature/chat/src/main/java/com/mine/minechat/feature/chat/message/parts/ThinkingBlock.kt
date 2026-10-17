@@ -3,7 +3,6 @@ package com.mine.minechat.feature.chat.message.parts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,24 +34,20 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.message.FrameGeometryProbe
 import com.mine.minechat.feature.chat.message.rememberGeoNode
-import com.mine.minechat.core.designsystem.theme.glassBorderColor
-import com.mine.minechat.core.designsystem.theme.glassHazeStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
+import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.blur.hazeBlur
 
 // 折叠时保留的尾部步骤数 / 卡片形状 / 内边距（对齐 MR ChainOfThought）
 private val ChainCollapsedVisibleCount = 2
 private val ThinkingCardShape = RoundedCornerShape(16.dp)
 private val ThinkingHorizontalPadding = 12.dp
 private val ThinkingVerticalPadding = 4.dp
-// 思考卡毛玻璃模糊半径（与正文气泡一致）
-private val ThinkingBlurRadius = 16.dp
 
 /**
  * 思考链时间线卡片（对齐 MR ChainOfThought）：左竖线 + 逐步图标 + 逐步可折叠内容。
@@ -83,23 +78,16 @@ fun ThinkingBlock(
             if (s is ChatMessagePart.Thinking) ThinkingProbe.contentTail("步$i/展开=$expanded", s.content)
         }
     }
-    val style = glassHazeStyle(
-        tint = MaterialTheme.colorScheme.surfaceContainerHigh,
-        blurRadius = ThinkingBlurRadius,
-    )
-
+    val style = surfaceStylePack(blur && hazeState != null).thinking
     Surface(
         shape = ThinkingCardShape,
-        color = if (blur && hazeState != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
-        // 显式 contentColor：透明时 contentColorFor(Transparent) 推导不出 onSurface，正文会变黑
+        // 填充/描边全由 Modifier.surface 收口，Surface 只做壳
+        color = Color.Transparent,
+        // 显式 contentColor：透明壳时 contentColorFor 推导不出 onSurface，正文会变黑
         contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier = modifier.fillMaxWidth().then(
-            if (blur && hazeState != null) Modifier
-                .clip(ThinkingCardShape)
-                .hazeBlur(HazeInput.Sources(hazeState), style)
-                .border(1.dp, glassBorderColor(), ThinkingCardShape)
-            else Modifier
-        ).then(probeNode.modifier())
+        modifier = modifier.fillMaxWidth()
+            .surface(style, ThinkingCardShape, hazeState)
+            .then(probeNode.modifier())
             // TODO(debug) 几何取证（结案后删）：思考卡自身高度/顶边 —— 判「f=0 那股高度是否出自它」
             .then(geoNode.modifier()),
     ) {
