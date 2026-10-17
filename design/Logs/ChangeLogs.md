@@ -11,7 +11,7 @@
 - **桥裁定**（用户 2026-10-10「桥公用」延续）：富内容桥**传输层保留**（Protocol/Dispatcher/Mount；`RichBridgeContext` 定义搬至 RichBridgeMount.kt），MvuBridgeCommands 命令集删除——桥空命令集、注册制扩展；P0 真机「桥可达」断言语义不变。
 - **顺手修既有断点**：`OrphanModelRefTestSupport.FakeAssistantDao` 补 `getAll()`（上一任务给 AssistantDao 加方法未跟 fake，与本次无关）。
 - **破坏性操作事后回报**：主库 v29→v30 + 清库重建——已装机设备下次启动 `minechat.db` **全部数据归零**（助手/提供商/模型/预设/世界书/正则/会话/聊天记录全清）；knowledge.db 与 workenv 目录不受影响。事前已获用户授权。
-- **验证**：`:app:compileDebugKotlin` 全绿；`:core:domain:test` 401 例（variable 测试随删）/`:core:repository:test` 65 例/`:feature:chat:test` 282 例（MvuBridgeCommandsTest 15 例随删）全 0 失败；lineGate 过；代码区兜底 grep MVU/MessageVariable/variable 系符号 = 0 命中（MineChatDatabase 版本注释 + 设计档案历史记录刻意保留）。
+- **验证**：`:app:compileDebugKotlin` 全绿；`:core:domain:test` 401 例（variable 测试随删）/`:core:repository:test` 65 例/`:feature:chat:test` 282 例（MvuBridgeCommandsTest 15 例随删）全 0 失败；lineGate 过；代码区兜底 grep MVU/MessageVariable/variable 系符号 = 0 命中（MineChatDatabase 版本注释 + 设计档案历史记录刻意保留）。**真机冒烟（同日 22:55，apk 20261017-2240）**：`adb install -r` 装机 → v30 清库静默完成无崩溃 → MainActivity 前台 Resumed → 发送/流式回复/气泡落屏/滚动跟随整链正常，logcat 全程无 FATAL/AndroidRuntime/Room 错误。
 - **文档连带**：FILETREE（删 48 行 + 触碰即清）；architecture.md（接口 17→16 + MessageVariableRepository 行删）；CLAUDE.md（接口数字）；docs/待办清单 #32 销号 + #9 桥表述修订；MVU方案.md 头部状态 + D13 修订块 + §6 退役注记；MVU分家台账退役声明；数据管理方案表清单 16→15、v30。
 - **行为变化（知情）**：MVU 卡退化为普通卡——`[initvar]` 条目照常注入（世界书通道）但不铺变量；`{{get_message_variable::}}` 三宏 = 未知宏留原文；`<UpdateVariable>` 块显示与否取决于卡自带正则（四件套通道不动）。
 
