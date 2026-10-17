@@ -28,6 +28,12 @@ internal data class LiveGeneration(
     val parts: List<ChatMessagePart> = emptyList(),
     /** 是否仍在等首个字符（决定胶囊描边闪烁与列表转圈；收到首 delta 后由 markFirstToken 转 false）。 */
     val awaitingFirstToken: Boolean = true,
+    /**
+     * 轮间等待（2026-10-17 工具循环预算验收反馈）：工具结果回填完 → 下一轮首内容 delta 之间 = 又在等模型，
+     * 列表底部转圈重新亮起（覆盖轮间压缩与下一轮请求首字的整段空窗）。与 [awaitingFirstToken] 分立而非复用：
+     * 后者的上升沿被滚动意图③（发送回底）消费，轮间复用会把每次回环都拽到底部。
+     */
+    val awaitingRound: Boolean = false,
     /** 本次生成的目标助手 id（Phase 2 通知标题 / 归属校验用）。 */
     val assistantId: String = "",
 )

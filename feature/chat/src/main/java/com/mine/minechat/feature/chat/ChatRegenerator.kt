@@ -85,6 +85,7 @@ internal class ChatRegenerator(
                     history = history,
                     userInput = emptyList(),
                     onFirstToken = { writer.markFirstToken(replyId) },
+                    onRoundAwaiting = { writer.markRoundAwaiting(replyId) },
                     persist = { p, modelId, usage, startedAt, finishedAt ->
                         writer.persistRegenerate(replyId, sessionId, target.id, p, modelId, usage, startedAt, finishedAt)
                     },
@@ -121,6 +122,7 @@ internal class ChatRegenerator(
                     history = history,
                     userInput = target.parts,
                     onFirstToken = { writer.markFirstToken(replyId) },
+                    onRoundAwaiting = { writer.markRoundAwaiting(replyId) },
                     persist = { p, modelId, usage, startedAt, finishedAt ->
                         writer.persistReply(replyId, sessionId, target.id, p, modelId, usage, startedAt, finishedAt)
                     },

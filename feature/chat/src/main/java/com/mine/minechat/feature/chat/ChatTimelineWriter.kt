@@ -83,9 +83,14 @@ internal class ChatTimelineWriter(
         _live.update { m -> m[replyId]?.let { m + (replyId to it.copy(sessionId = sessionId)) } ?: m }
     }
 
-    /** 收到首个内容 delta：退出「等待首响应」（胶囊描边由闪烁转旋转）。 */
+    /** 收到首个内容 delta：退出「等待首响应」（胶囊描边由闪烁转旋转）与轮间等待（工具循环多轮每轮都会来一次）。 */
     fun markFirstToken(replyId: String) {
-        _live.update { m -> m[replyId]?.let { m + (replyId to it.copy(awaitingFirstToken = false)) } ?: m }
+        _live.update { m -> m[replyId]?.let { m + (replyId to it.copy(awaitingFirstToken = false, awaitingRound = false)) } ?: m }
+    }
+
+    /** 工具轮收尾（结果已回填、即将发下一轮请求）：亮「轮间等待」转圈，下一轮首 delta 由 [markFirstToken] 熄灭。 */
+    fun markRoundAwaiting(replyId: String) {
+        _live.update { m -> m[replyId]?.let { m + (replyId to it.copy(awaitingRound = true)) } ?: m }
     }
 
     /**

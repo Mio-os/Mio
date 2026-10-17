@@ -65,6 +65,8 @@ fun MessageList(
     messages: List<ChatMessage>,
     generating: Boolean,
     awaitingFirstToken: Boolean = false,
+    // 轮间等待（工具循环）：与首响等待同款转圈；分开传是因为滚动意图③只认首响等待的上升沿
+    awaitingRound: Boolean = false,
     // 阶段 5 分页：更早的页还没驻留（顶部预取该继续往上翻）；onLoadOlder = 拼接更早一页（上层读回全链后只换窗口）
     hasOlder: Boolean = false,
     onLoadOlder: () -> Unit = {},
@@ -162,7 +164,7 @@ fun MessageList(
     ) {
         messageItems(
             messages = messages, versions = versions,
-            generating = generating, awaitingFirstToken = awaitingFirstToken,
+            generating = generating, awaitingFirstToken = awaitingFirstToken, awaitingRound = awaitingRound,
             config = config, skin = skin, macroEvaluator = macroEvaluator,
             onRegenerate = onRegenerate, onSwipeVersion = onSwipeVersion,
             onDelete = onDelete, onEdit = onEdit,
@@ -179,6 +181,7 @@ private fun LazyListScope.messageItems(
     versions: Map<String, List<String>>,
     generating: Boolean,
     awaitingFirstToken: Boolean,
+    awaitingRound: Boolean,
     config: MessageDisplayConfig,
     skin: DisplaySkinHandle?,
     macroEvaluator: DisplayMacroEvaluator?,
@@ -219,7 +222,8 @@ private fun LazyListScope.messageItems(
         val sentinelNode = rememberGeoNode(FrameGeometryProbe.LABEL_SENTINEL)
         Column(Modifier.then(sentinelNode.modifier())) {
             AnimatedVisibility(
-                visible = awaitingFirstToken,
+                // 首响等待 || 轮间等待（工具循环：工具跑完 → 下一轮首 delta，含轮间压缩耗时）
+                visible = awaitingFirstToken || awaitingRound,
                 enter = EnterTransition.None,
                 exit = shrinkVertically(tween(GeneratingIndicatorExitMillis)) +
                     fadeOut(tween(GeneratingIndicatorExitMillis)),

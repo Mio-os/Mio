@@ -194,6 +194,7 @@ internal class ChatSendCoordinator(
                         history = sent.chain,
                         userInput = persistedParts,
                         onFirstToken = { writer.markFirstToken(replyId) },
+                        onRoundAwaiting = { writer.markRoundAwaiting(replyId) },
                         persist = { p, modelId, usage, startedAt, finishedAt ->
                             writer.persistReply(replyId, session.id, userId, p, modelId, usage, startedAt, finishedAt)
                         },

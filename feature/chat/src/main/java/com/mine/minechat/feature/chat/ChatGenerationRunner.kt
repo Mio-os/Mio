@@ -57,8 +57,10 @@ internal class ChatGenerationRunner(
         assistant: Assistant,
         history: List<ChatMessage>,
         userInput: List<ChatMessagePart>,
-        /** 收到首个内容 delta 时回调一次（幂等，见 `markStreamStarted`）；按次传入以支持跨会话并发。 */
+        /** 收到首个内容 delta 时回调（每轮首个 delta 各回调一次——同时熄灭首响等待与轮间等待；按次传入以支持跨会话并发）。 */
         onFirstToken: () -> Unit,
+        /** 工具轮结果回填完（即将发下一轮请求）时回调一次：亮「轮间等待」转圈，覆盖压缩与下一轮首字前的空窗。 */
+        onRoundAwaiting: () -> Unit,
         persist: suspend (parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, startedAt: Long, finishedAt: Long) -> Unit,
         onDelta: (parts: List<ChatMessagePart>) -> Unit,
     ) {
@@ -85,7 +87,8 @@ internal class ChatGenerationRunner(
         val windowTokens = TaskModelResolver.chatWindowTokens(model)
         val toolDefsChars = toolDefinitions.sumOf { it.name.length + it.description.length + it.inputSchema.toString().length }
         var overflowRetried = false
-        // 收到首个内容 delta 时退出「等待首响应」：胶囊描边由闪烁转旋转、列表转圈消失
+        // 收到首个内容 delta 时退出等待态：胶囊描边由闪烁转旋转、列表转圈消失。
+        // 逐轮重置（loop 头）：工具循环每轮首个 delta 都要熄灭「轮间等待」转圈（onFirstToken 每轮各回调一次）
         var streamStarted = false
         fun markStreamStarted() {
             if (!streamStarted) {
@@ -111,6 +114,8 @@ internal class ChatGenerationRunner(
         try {
             while (true) {
                 round++
+                // 本轮等待态复位：首 delta 的 onFirstToken 每轮都要能再触发（熄灭轮间转圈）
+                streamStarted = false
                 val toolCalls = mutableListOf<ToolCall>()
                 // 本轮收到的协议专有块（Claude thinking+signature）：随 assistant 消息原样回传下一轮。
                 // 官方：工具回环内 assistant 的 thinking 块不得删改，否则 400；纯对话允许省略，故只在此回环内有意义。
@@ -238,6 +243,9 @@ internal class ChatGenerationRunner(
                     )
                     onDelta(parts.toList())
                 }
+                // 轮间等待指示（2026-10-17 验收反馈「轮间无加载态 = 体感卡死」）：工具跑完即亮转圈，
+                // 覆盖下面的轮间预算（压缩可能耗时数十秒）+ 下一轮请求首字前的整段空窗；下一轮首 delta 熄灭
+                onRoundAwaiting()
                 // 轮间预算（方案 D5）：工具结果回填后、下一轮请求发出前——业界统一时机（pi prepareNextTurn 同款）。
                 // 两段式（清旧 → 仍越线则压缩）+ 全部失败降级语义收口在 compactor 内；纯内存不影响 DB 历史（D8）
                 messages = compactor.shrinkIfNeeded(

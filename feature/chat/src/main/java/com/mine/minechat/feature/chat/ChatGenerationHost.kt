@@ -225,6 +225,7 @@ internal class ChatGenerationHost(
             messages = base.messages.withLive(current),
             generating = current != null,
             awaitingFirstToken = current?.awaitingFirstToken == true,
+            awaitingRound = current?.awaitingRound == true,
         )
     }.stateIn(scope, SharingStarted.Eagerly, _uiState.value)
 
