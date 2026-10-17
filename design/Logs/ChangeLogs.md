@@ -3,6 +3,12 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-18 · 块装箱四拍：盒子常驻化（冷启动/滚动回场零动画，缓入只留给真·首现）
+
+- **触发**：用户真机验收——每次冷启动进会话，盒头都「临时长出来」（首帧无盒→次帧才展开），不像思考卡等其他容器天然常驻。根因 = 进场开关 `boxShown` 是 remember 级（首帧 false→LaunchedEffect 翻 true→expandVertically），组合身份一重建就归零重放。
+- **改了什么**：`MessageBubble` 加一行判据 `boxPreexisting = remember { fold != null }`——首次组合时盒子已存在（冷启动/滚动回场）⇒ 直接常驻渲染零动画；首次组合没有、活着期间才长出（流式生长/停止出盒）⇒ 才播缓入。首现条款回归本义：只管真·首现。
+- **验证**：compile + 11 例单测 + lineGate 全绿；装机 `minechat-release-20261018-01-32.apk`（ca772abf，数据保留）。
+
 ## 2026-10-18 · 提示条右上角手动关闭圆叉（对拍 Sonner showCloseButton）
 
 - **触发**：用户拍板「右上角加一个叉号，一个圈一个叉号，跟他们那个很像，只不过他们在左上角我们在右上角」；先确认可行性（javap 查明 Sonner `ToastCloseButton(onClick, border, background, tint, size, shape, offset)` 即独立圆钮挂角）后开工。

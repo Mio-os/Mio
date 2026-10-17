@@ -196,6 +196,9 @@ private fun MessagePartBlocks(
 
     // —— 缓收状态（无条件组合，fold null↔有切换不重置）——「当前可见块集合」的跟踪含 fold==null 分支
     //（blocks 全可见）：纯链从「无盒」切「出盒」（中断收尾那拍）同样吃到吸入动画。
+    // boxPreexisting：首次组合时盒子是否已在（冷启动/滚动回场）⇒ 常驻直渲染零动画（盒=普通容器）；
+    // 首次组合没有、活着期间才长出（流式生长/停止出盒）才播缓入——首现条款只管真·首现。
+    val boxPreexisting = remember { fold != null }
     var boxShown by remember { mutableStateOf(false) }
     var graceOn by remember { mutableStateOf(true) }
     var leavingBlocks by remember { mutableStateOf<List<MessagePartBlock>>(emptyList()) }
@@ -228,14 +231,14 @@ private fun MessagePartBlocks(
     }
     fold.inline.forEachIndexed { index, block ->
         if (index == fold.boxAt) {
-            AnimatedVisibility(visible = boxShown, enter = expandVertically()) {
+            AnimatedVisibility(visible = boxPreexisting || boxShown, enter = expandVertically()) {
                 FoldedBoxCard(fold, config)
             }
         }
         key(block.foldKey()) { PartBlockItem(block, isUser, config, messageId) }
     }
     if (fold.boxAt == fold.inline.size) {
-        AnimatedVisibility(visible = boxShown, enter = expandVertically()) {
+        AnimatedVisibility(visible = boxPreexisting || boxShown, enter = expandVertically()) {
             FoldedBoxCard(fold, config)
         }
     }
