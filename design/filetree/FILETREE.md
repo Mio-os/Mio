@@ -150,7 +150,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── JumpToBottomFab.kt  · 「回到底部」悬浮 FAB（离底淡入缩放浮现，配色照 MR messageJumper：surfaceColorAtElevation(4dp)×65% 半透明；点击 = ScrollDirector 显式回底指令：恢复跟随 + 收敛落底）
 │   │       │   │   └── parts/             · 内容块（分段渲染）
 │   │       │   │       ├── MessagePartBlocks.kt · 内容块调度（Text/Thinking/Tool → 块，ContentBlock 带 partIndex = 富内容块标识 D7 要素）；logPartBlocks 调试日志加 BuildConfig.DEBUG 闸（调用点在 MessageBubble 组合体内、流式期每 delta 一跑；release 被 R8 整段移除）；describePart 的穷尽 when = 新增 part 类型唯一编译逼出点
-│   │       │   │       ├── MessageFold.kt     · 块装箱折叠策略（2026-10-17 → design/功能/块装箱/方案.md）：纯派生态不落库——可折块（思考链卡+Text）>3 → 前缀进盒/尾部 3 + 粘性块（Image/Document/Summary 永不进盒）原位；FoldResult 盒/内联/boxAt 插位/三项计数 + foldKey 稳定键（链块取首步身份、流式尾步增长不变）；7 例单测
+│   │       │   │       ├── MessageFold.kt     · 块装箱折叠策略（2026-10-17 二拍 → design/功能/块装箱/方案.md）：纯派生态不落库——超限链卡〔步数>3，流式在飞块豁免〕无论位置可进盒（纯工具链收纳口）+ 流式尾窗 3（在飞恒在场、超限不占窗）+ 完成态全收只保最终正文；粘性块〔Image/Document/Summary〕永不进盒保序；FoldResult 盒/内联/boxAt 插位/三项计数 + foldKey 稳定键（链块取首步身份、流式尾步增长不变）；11 例单测（含完成态链卡 CCE 回归）
 │   │       │   │       ├── FoldedBoxCard.kt   · 盒头卡 + 弹窗（块装箱 UI）：一行摘要卡「已收起 N 块 · 思考 a · 工具 b · 正文 c」点击开 Dialog 懒列表——项头轻渲染、**点开项才组合真内容**（渲染级懒加载，复用 ThinkingBlock/AssistantBodyBubble）；PartBlockItem 共享块渲染器（内联/弹窗/grace 离场三处同源，自 MessageBubble 抽出）
 │   │       │   │       ├── TextPart.kt           · 正文块（Markdown 渲染入口，透传 markdown/latex/html 三开关）
 │   │       │   │       ├── ThinkingBlock.kt      · 思考块（隐藏步骤段与步骤正文各一段 `AnimatedVisibility(expandVertically/shrinkVertically)`：尺寸与内容生命周期同一条时间线、两方向都由裁剪驱动；步骤分派私件 StepItem；挂 `rememberThinkingProbe()` 卡级几何探针——见 ThinkingProbe）

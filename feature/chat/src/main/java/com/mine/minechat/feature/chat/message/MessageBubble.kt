@@ -138,7 +138,7 @@ fun MessageBubble(
                 verticalArrangement = Arrangement.spacedBy(BlockSpacing),
                 horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
             ) {
-                MessagePartBlocks(renderParts = renderParts, isUser = isUser, config = config, messageId = message.id)
+                MessagePartBlocks(renderParts = renderParts, isUser = isUser, config = config, messageId = message.id, streaming = streaming)
             }
             val rawText = remember(message.parts) { message.parts.copyableText() }
             val displayText = remember(renderParts) { renderParts.copyableText() }
@@ -186,12 +186,13 @@ fun MessageBubble(
  */
 @Composable
 private fun MessagePartBlocks(
-    renderParts: List<ChatMessagePart>, isUser: Boolean, config: MessageDisplayConfig, messageId: String,
+    renderParts: List<ChatMessagePart>, isUser: Boolean, config: MessageDisplayConfig, messageId: String, streaming: Boolean,
 ) {
     // 分组是纯函数（唯一输入就是 renderParts 本身）⇒ remember 掉「内容没变」的重组（换肤表/显示配置/
-    // 主题变化引起的重组）；流式期 parts 变 ⇒ 上方 renderParts 换实例 ⇒ 照常重算（本气泡每 delta 一次）
+    // 主题变化引起的重组）；流式期 parts 变 ⇒ 上方 renderParts 换实例 ⇒ 照常重算（本气泡每 delta 一次）。
+    // streaming 翻 false（生成收尾落库）那拍：fold 切完成态（全收只留最终正文）⇒ grace 缓收兜跳变。
     val blocks = remember(renderParts) { renderParts.groupMessageParts() }
-    val fold = remember(blocks) { blocks.foldBlocks() }
+    val fold = remember(blocks, streaming) { blocks.foldBlocks(streaming) }
     if (fold == null) {
         blocks.forEach { PartBlockItem(it, isUser, config, messageId) }
         return

@@ -11,6 +11,7 @@
   - `parts/FoldedBoxCard.kt`：盒头卡（一行摘要计数）+ Dialog 懒列表弹窗（项头轻渲染、**点开项才组合真内容**——渲染级懒加载，复用 ThinkingBlock/AssistantBodyBubble）+ PartBlockItem 共享块渲染器（自 MessageBubble 抽出）；
   - `MessageBubble` 接线：fold 门槛内零变化（单轮消息无感）；盒头 expandVertically 进场；**离场块 grace 350ms 缓收**（块被盒子「吸入」，守「消失一律缓收」）。
 - **验证**：`:feature:chat:compileReleaseKotlin` + 7 例单测 + lineGate 全绿；APK `minechat-release-20261017-21-18.apk` 已构建（装机时设备掉线，待重连装）。
+- **二拍（同日，装机 20261017-21-58）**：用户补两条规则——①纯链步数规则：完整链卡步数 > 3 即进盒（纯工具链任务的收纳口；流式在飞块豁免）；②完成态全收：任务结束全部可折块进盒、只保最终正文（「最终只显示任务结果」），终态 = `[盒] + 结果`；小消息（≤3 块且无超限）零变化。`foldBlocks` 加 `streaming` 参数，单测 11 例（抓到完成态链卡强转 CCE 真 bug 一枚并修）。
 - **语义钉死**：与 prompt 侧 `ToolLoopCompactor` 正交（模型看的 vs 用户看的）；折叠不回写 message_part；DB 两级取数（清单/正文分离）列二期观察项。
 
 ## 2026-10-17 · 统计栏改版（消息级生成统计：两块图标 + 长按浮窗；**主库 v28→v29 清库重建**）
