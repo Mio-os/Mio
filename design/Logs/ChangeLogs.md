@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-18 · 提示条语义双色配方对拍 Sonner 修正（D7b：「中间太亮」病灶 = 饱和整底结构反了）
+
+- **触发**：用户装机目验上一条语义双色后反馈「中间太亮」，令对拍 rikkahub 绿/红色值。javap 直读其 Sonner 0.4.0 常量池（`io.github.dokar3:sonner`，Gradle transform 缓存的 API jar）解出 `ToastColors(background, content, border)` 三件套：浅色 bg 近纸粉彩（#ECFDF3/#FFF0F0）+ 深饱和字（#008A2E/#E60000）+ 粉彩边，暗色 bg 语义染黑（#001F0F/#2D0607）+ 亮字（#59F3A6/#FF9EA1）+ 深色边——**Sonner 亮度都在字上、底趋零**，我们的饱和整底白字正好相反，大面积高亮色块即「太亮」病灶。
+- **改了什么**：`semanticSnackbarStyles()` 配方重排——底 = ExtendColors 档1（浅=粉彩近纸、暗=语义染黑，**明暗镜像自动成对、零 isDark 分支**）+ 描边 = 档2 同系（原白高光 16% 发丝作废）+ 噪点留底 + 3dp 投影留；字色移组件层（AppSnackbarContent 直读 `MaterialTheme.extendColors`：绿 green7 / 红 red6，同档号通吃明暗，Tag.kt 同例零分支），contentColor 不再恒白；连带删 luminance 导入（该文件不再需要明暗判断）。
+- **影响逻辑**：绿/红提示条观感从「饱和色块」变为「粉彩/染黑噪点底 + 语义色文字」——语义仍由色系一眼可辨，亮度降到字上，整条观感对齐 rikkahub；槽结构与消费组件零改动（纯配方数据变更，抽象层设计意图兑现）。
+- **验证**：assembleRelease + lineGate + test 全绿；装机（数据保留）启动零崩溃，观感待用户目验。
+- **连带文档**：方案.md D7 增补 D7b 修订段；FILETREE 两条目清账（AppSnackbar / SurfacePacks）；本条。
+
 ## 2026-10-18 · 提示条语义双色（方案 D7）：AppSnackbar 绿/红 + 噪点 + 发丝描边，玻璃线退出 snackbar 槽
 
 - **触发**：用户对标 rikkahub（核实其源码：绿成功/红报错 = Sonner toast 库 richColors，非 Dialog）拍板「给提示条也加两种颜色，只分这两种」：红 = 报错、绿 = 成功，色底全用噪点 + 外层发丝描边；色值走 ExtendColors 固定色板（用户确认）。

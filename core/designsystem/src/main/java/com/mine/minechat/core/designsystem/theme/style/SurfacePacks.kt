@@ -4,7 +4,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
@@ -38,21 +37,17 @@ private fun glassSlot(tint: Color, radius: Dp, stroke: SurfaceStroke): SurfaceSt
         stroke = stroke,
     )
 
-/** 语义提示条槽（成功绿/报错红，方案 D7 修订）：恒 MineSolid 配方——玻璃线退出 snackbar 槽（语义色是信息不是装饰）。色 = ExtendColors 饱和核心镜像档（浅 green7/red7 ↔ 暗 green4/red4，深底白字），噪点 + 白高光发丝 + 3dp 投影；两风格包同配（未来风格族在此分叉）。 */
+/** 语义提示条槽（成功绿/报错红，方案 D7；值结构对拍 Sonner 0.4.0 ToastColors 三件套：底/字/边）：底 = ExtendColors 档1（浅=粉彩近纸、暗=语义染黑，明暗镜像自动成对）作噪点宿主；描边 = 档2 同系；投影 3dp；字色组件层取（AppSnackbarContent 直读色板，Tag 同例）。玻璃线退出 snackbar 槽（语义色是信息不是装饰），两包同配（未来风格族在此分叉）。 */
 @Composable
 private fun semanticSnackbarStyles(): Pair<SurfaceStyle, SurfaceStyle> {
     val extend = MaterialTheme.extendColors
-    // 明暗判据同 glassBorderColor：跟 MineChat 自身 ColorMode（background 亮度），非系统深色模式
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val noiseBrush = rememberGrainBrush(GrainTextures.softNoise)
-    fun semantic(color: Color) = SurfaceStyle(
-        fill = SurfaceFill.Grain(color, noiseBrush, GrainAlpha),
-        stroke = SurfaceStroke(Dimens.snackbarGlassBorderWidth, Color.White.copy(alpha = 0.16f)),
+    fun semantic(bg: Color, border: Color) = SurfaceStyle(
+        fill = SurfaceFill.Grain(bg, noiseBrush, GrainAlpha),
+        stroke = SurfaceStroke(Dimens.snackbarGlassBorderWidth, border),
         elevation = Dimens.snackbarElevation,
     )
-    val success = semantic(if (dark) extend.green4 else extend.green7)
-    val error = semantic(if (dark) extend.red4 else extend.red7)
-    return success to error
+    return semantic(extend.green1, extend.green2) to semantic(extend.red1, extend.red2)
 }
 
 /** 毛玻璃风格（现状收编）：tint@0.6 叠色 + 库内建噪点 + 发丝描边，全槽零投影。 */

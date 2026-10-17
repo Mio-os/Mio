@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.extendColors
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
 import kotlinx.coroutines.delay
@@ -90,8 +91,9 @@ fun rememberAppSnackbarState(): AppSnackbarState = remember { AppSnackbarState()
  * - 计时 3 秒：M3 只有 Short=4s / Long=10s / Indefinite 三档死值，任意时长必须自建计时器；
  * - 形态是**满宽横条 + 文字左对齐**（外边距 [Dimens.snackbarOuterMargin]、总宽封顶 [Dimens.snackbarMaxWidth]），
  *   不是居中随内容撑宽的小气泡；[placement] 决定顶/底放置与滑入方向；
- * - **语义双色**（2026-10-18，方案 D7 修订）：[AppSnackbarType.Success] 绿 / [AppSnackbarType.Error] 红，
- *   配方 = ExtendColors 饱和档 + 噪点 + 发丝描边 + 3dp 投影、白字——恒 MineSolid 语义槽（玻璃线退出 snackbar，
+ * - **语义双色**（2026-10-18，方案 D7 修订；值结构对拍 Sonner 0.4.0 richColors）：[AppSnackbarType.Success] 绿 /
+ *   [AppSnackbarType.Error] 红——底 = ExtendColors 档1（浅=粉彩近纸 / 暗=语义染黑）作噪点宿主 + 档2 同系描边 +
+ *   3dp 投影，字色 = 语义饱和档（浅深字 / 暗亮字，明暗镜像自动成对）；恒 MineSolid 语义槽（玻璃线退出 snackbar，
  *   语义色是信息不是装饰，不随玻璃闸变脸）；[glassBlur] 仅决定读哪个风格包（未来 styleId 化时随全局换）。
  */
 @Composable
@@ -139,10 +141,12 @@ fun AppSnackbarHost(
 }
 
 /**
- * 提示条本体：满宽横条（宽度由宿主 modifier 给足），文字左对齐 bodyLarge，白字。
- * 走表面风格层语义双槽（theme/style snackbarSuccess/snackbarError）：ExtendColors 饱和档 + 噪点 +
- * 发丝描边 + [Dimens.snackbarElevation] 投影（由 Modifier.surface 装配）；槽恒 MineSolid 配方（玻璃线退出），
- * [glassBlur] 只选风格包。整条染语义色后不再加 error 左竖条（冗余已裁）。
+ * 提示条本体：满宽横条（宽度由宿主 modifier 给足），文字左对齐 bodyLarge。
+ * 走表面风格层语义双槽（theme/style snackbarSuccess/snackbarError），值结构对拍 Sonner 0.4.0 richColors
+ * （ToastColors 三件套）：底 = ExtendColors 档1（浅=粉彩近纸 / 暗=语义染黑，明暗镜像自动成对）作噪点宿主 +
+ * 档2 同系描边 + [Dimens.snackbarElevation] 投影（由 Modifier.surface 装配）；字色 = 语义饱和档（组件直读
+ * [MaterialTheme.extendColors]，Tag 同例）：绿 green7 / 红 red6——同档号通吃明暗，槽恒 MineSolid（玻璃线退出），
+ * [glassBlur] 只选风格包。整条不再加 error 左竖条（底色已分级语义）。
  */
 @Composable
 private fun AppSnackbarContent(
@@ -156,13 +160,18 @@ private fun AppSnackbarContent(
         AppSnackbarType.Success -> pack.snackbarSuccess
         AppSnackbarType.Error -> pack.snackbarError
     }
+    // 字色：语义饱和档（明暗镜像自动取对值——浅=深字压粉彩底、暗=亮字压染黑底，对齐 Sonner #008A2E/#E60000 ↔ #59F3A6/#FF9EA1 区间）
+    val contentColor = when (type) {
+        AppSnackbarType.Success -> MaterialTheme.extendColors.green7
+        AppSnackbarType.Error -> MaterialTheme.extendColors.red6
+    }
     val shape = RoundedCornerShape(Dimens.snackbarCornerRadius)
     Surface(
         modifier = modifier.surface(style, shape),
         shape = shape,
-        // Surface 只做壳；填充/描边/投影全由 Modifier.surface 装配（饱和底 + 白字）
+        // Surface 只做壳；填充/描边/投影全由 Modifier.surface 装配（噪点底 + 语义字色）
         color = Color.Transparent,
-        contentColor = Color.White,
+        contentColor = contentColor,
     ) {
         Text(
             text = message,
