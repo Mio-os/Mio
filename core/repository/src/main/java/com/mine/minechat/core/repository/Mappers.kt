@@ -10,6 +10,7 @@ import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.ChatSession
+import com.mine.minechat.core.model.GenerationStats
 import com.mine.minechat.core.model.McpServer
 import com.mine.minechat.core.model.McpTransport
 import com.mine.minechat.core.model.Provider
@@ -243,6 +244,11 @@ internal fun MessageEntity.toDomain(parts: List<ChatMessagePart> = emptyList()) 
         promptTokens = promptTokens ?: 0,
         cachedTokens = cachedTokens ?: 0,
         completionTokens = completionTokens ?: 0,
+    ),
+    stats = if (statsRequestCount == null && statsModelTimeMs == null) null
+    else GenerationStats(
+        statsRequestCount ?: 0, statsModelTimeMs ?: 0L,
+        statsToolTimeMs ?: 0L, statsTtftSumMs ?: 0L, statsTtftCount ?: 0,
     ),
 )
 

@@ -2,6 +2,7 @@ package com.mine.minechat.core.domain.repository
 
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.GenerationStats
 import com.mine.minechat.core.model.SessionTimeline
 import com.mine.minechat.core.model.TokenUsage
 
@@ -40,7 +41,7 @@ interface MessageRepository {
         createdAt: Long,
     ): ChatMessage
 
-    /** 追加助手回复（新轮）：swipe_group = 自身 id；[parentId] = 用户消息 id；[parts] 全量落库（正文存 content、思考分片存 message_part）；[usage]/[createdAt]/[finishedAt] 供统计行 */
+    /** 追加助手回复（新轮）：swipe_group = 自身 id；[parentId] = 用户消息 id；[parts] 全量落库（正文存 content、思考分片存 message_part）；[usage]/[stats]/[createdAt]/[finishedAt] 供统计行（usage=本次生成累计，2026-10-17 语义） */
     suspend fun appendAssistant(
         sessionId: String,
         id: String,
@@ -48,6 +49,7 @@ interface MessageRepository {
         parts: List<ChatMessagePart>,
         modelId: String?,
         usage: TokenUsage? = null,
+        stats: GenerationStats? = null,
         createdAt: Long = System.currentTimeMillis(),
         finishedAt: Long? = null,
     ): ChatMessage
@@ -59,6 +61,7 @@ interface MessageRepository {
         parts: List<ChatMessagePart>,
         modelId: String?,
         usage: TokenUsage? = null,
+        stats: GenerationStats? = null,
         createdAt: Long = System.currentTimeMillis(),
         finishedAt: Long? = null,
     ): ChatMessage

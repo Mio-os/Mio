@@ -25,5 +25,7 @@ data class ChatMessage(
     val modelId: String? = null,
     val createdAt: Long = 0L,
     val finishedAt: Long? = null,
+    // 本次生成的 token 累计（多轮工具循环求和，2026-10-17 语义升级——旧「末轮快照」退役）+ 任务级统计
     val usage: TokenUsage? = null,
+    val stats: GenerationStats? = null,
 )

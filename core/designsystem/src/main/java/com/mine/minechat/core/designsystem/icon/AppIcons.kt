@@ -16,6 +16,7 @@ import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_Retry
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_ScrollToBottom
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_Send
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_Speed
+import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_Gauge
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_Stop
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_TokenIn
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_TokenInCache
@@ -98,6 +99,7 @@ object AppIcons {
     val Chat_TokenIn: ImageVector get() = Ic_Chat_TokenIn
     val Chat_TokenInCache: ImageVector get() = Ic_Chat_TokenInCache
     val Chat_TokenOut: ImageVector get() = Ic_Chat_TokenOut
+    val Chat_Gauge: ImageVector get() = Ic_Chat_Gauge
     val Model_Thinking: ImageVector get() = Ic_Model_Thinking
     val Model_TagArrow: ImageVector get() = Ic_Model_TagArrow
     val Chat_Tool: ImageVector get() = Ic_Chat_Tool

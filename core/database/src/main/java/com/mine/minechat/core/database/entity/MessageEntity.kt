@@ -53,4 +53,10 @@ data class MessageEntity(
     @ColumnInfo(name = "prompt_tokens") val promptTokens: Int? = null,
     @ColumnInfo(name = "completion_tokens") val completionTokens: Int? = null,
     @ColumnInfo(name = "cached_tokens") val cachedTokens: Int? = null,
+    // —— 任务级生成统计（2026-10-17 统计栏改版；token 三列语义同批升级为「本次生成累计」）——
+    @ColumnInfo(name = "stats_request_count") val statsRequestCount: Int? = null,
+    @ColumnInfo(name = "stats_model_time_ms") val statsModelTimeMs: Long? = null,
+    @ColumnInfo(name = "stats_tool_time_ms") val statsToolTimeMs: Long? = null,
+    @ColumnInfo(name = "stats_ttft_sum_ms") val statsTtftSumMs: Long? = null,
+    @ColumnInfo(name = "stats_ttft_count") val statsTtftCount: Int? = null,
 )

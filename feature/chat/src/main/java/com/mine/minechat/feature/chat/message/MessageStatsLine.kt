@@ -1,101 +1,144 @@
 package com.mine.minechat.feature.chat.message
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import com.mine.minechat.core.designsystem.format.compactNumber
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.model.ChatMessage
+import com.mine.minechat.core.model.GenerationStats
+import com.mine.minechat.core.model.TokenUsage
+import kotlinx.coroutines.delay
 import java.util.Locale
 
-// 统计行尺寸（版式源自 MR ChatMessageNerdLine；2026-09-17 用户拍板：图标 16 / 图标↔数字 2 / 项↔项 6）
-// 2026-09-23 用户拍板只放宽横向：图标↔数字 2 → 4；项↔项 6 → 12 后回收为 8（纵向与气泡间距未动）
+// 统计行尺寸（图标 16 沿 2026-09-17 拍板；2026-10-17 统计栏改版：两块各一枚图标 + 文字，永不折行）
 private val StatsIconSize = 16.dp
 private val StatsRowPaddingH = 4.dp
-private val StatsGap = 8.dp
 private val StatsItemGap = 4.dp
+private val StatsBlockGap = 16.dp
+private val PeekDelayMs = 280L
+private val PeekGap = 6.dp
 
-private fun Float.oneDecimal(): String = "%.1f".format(Locale.US, this)
+private fun Double.oneDecimal(): String = "%.1f".format(Locale.US, this)
 
-/*
- * token 缩写（k / m）已上提 core/designsystem/format/CompactNumber.kt（2026-09-22 两次法则：
- * 主页统计面板成为第二个消费方），本文件改为 import 共享实现，不再持私有副本。
- */
+private fun Int.fullNumber(): String = "%,d".format(Locale.US, this)
+
+/** 时长：「3.7秒」/「55分40秒」/「1时2分」（<60s 保留一位小数，≥60s 取整）。 */
+private fun Long.compactDuration(): String {
+    val totalSec = this / 1000.0
+    if (totalSec < 60.0) return "%.1f秒".format(Locale.US, totalSec)
+    val s = (totalSec + 0.5).toInt()
+    val h = s / 3600
+    val m = (s % 3600) / 60
+    return if (h > 0) "${h}时${m}分" else "${m}分${s % 60}秒"
+}
 
 /**
- * 消息技术统计行（版式源自 MR ChatMessageNerdLine，展示按用户拍板改：纯数字无单位，图标自带语义）：
- * 输入 token（实心上）/ 命中缓存量（半实心上，仅 cachedTokens>0 时多出一项，与总量并列共 5 项）/
- * 输出 token（下）/ 速度 t/s / 耗时 s。k/m 缩写属数字本身，保留。
- * 无 [ChatMessage.usage] 或 [ChatMessage.finishedAt] 时留白（正文未落库 / 服务端不回 usage 时不出现）。
+ * 消息技术统计行（2026-10-17 改版，设计 = 用户拍板 + `design/功能/统计栏改版/方案.md`）：
+ * 两块各一枚图标 + 文字——
+ * `[表盘] 34req · 46.3tok/s   [知识库] 314 tok · 缓存91%`
+ * 数据为**本次生成累计**（多轮工具循环求和；旧「末轮快照」语义已退役）。
+ * 每块**长按浮窗**（按住 280ms 显示、松手即隐）：块 1 = 模型/工具耗时、TTFT、TPS（平均口径）；
+ * 块 2 = 缓存命中、未缓存输入、缓存读取、输出（原始累计，千分位全数字）。
+ * 无 usage 回报的网关按用户拍板显示 0（不留白）；用户消息（usage/stats 双 null）整行不出现。
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MessageStatsLine(message: ChatMessage) {
-    val usage = message.usage ?: return
-    val finishedAt = message.finishedAt ?: return
-    // 不透明度 50%：2026-09-18 用户拍板（0.25 太淡看不清 → 0.75 上机后偏浓 → 折中 0.5）
+    val usage = message.usage
+    val stats = message.stats
+    if (usage == null && stats == null) return
+    // 不透明度 0.5 沿 2026-09-18 拍板（0.25 太淡 → 0.75 偏浓 → 折中）
     val color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f)
+    val st = stats ?: GenerationStats()
+    val u = usage ?: TokenUsage()
 
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(StatsGap),
-        itemVerticalAlignment = Alignment.CenterVertically,
+    // TPS = Σ输出 ÷ Σ接收期（模型用时 − ΣTTFT）——纯流式口径，不含工具与等首字
+    val receiveSec = (st.modelTimeMs - st.ttftSumMs) / 1000.0
+    val tps = if (receiveSec > 0.0) u.completionTokens / receiveSec else 0.0
+    val cachePct = if (u.promptTokens > 0) u.cachedTokens * 100 / u.promptTokens else 0
+    val ttftAvgMs = if (st.ttftCount > 0) st.ttftSumMs / st.ttftCount else -1L
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(StatsBlockGap),
         modifier = Modifier.padding(horizontal = StatsRowPaddingH),
     ) {
-        // 输入总量常显实心上；命中缓存再并列多出一枚半实心上（缓存专用图标），不再二选一替换
-        StatsItem(
-            icon = AppIcons.Chat_TokenIn,
-            text = usage.promptTokens.compactNumber(),
+        StatsBlock(
+            icon = AppIcons.Chat_Gauge,
+            text = "${st.requestCount}req · ${tps.oneDecimal()}tok/s",
             color = color,
-        )
-        if (usage.cachedTokens > 0) {
-            StatsItem(
-                icon = AppIcons.Chat_TokenInCache,
-                text = usage.cachedTokens.compactNumber(),
-                color = color,
-            )
+            edgeAligned = false,
+        ) {
+            PeekRow("模型用时", st.modelTimeMs.compactDuration())
+            PeekRow("工具调用用时", st.toolTimeMs.compactDuration())
+            PeekRow("首 token 平均（TTFT）", if (ttftAvgMs >= 0) ttftAvgMs.compactDuration() else "—")
+            PeekRow("输出速度（TPS）", "${tps.oneDecimal()} tok/s")
         }
-        StatsItem(
-            icon = AppIcons.Chat_TokenOut,
-            text = usage.completionTokens.compactNumber(),
+        StatsBlock(
+            icon = AppIcons.Settings_Knowledge,
+            text = "${(u.promptTokens + u.completionTokens).compactNumber()} tok · 缓存${cachePct}%",
             color = color,
-        )
-        val seconds = (finishedAt - message.createdAt) / 1000f
-        if (seconds > 0f) {
-            StatsItem(
-                icon = AppIcons.Chat_Speed,
-                text = (usage.completionTokens / seconds).oneDecimal(),
-                color = color,
-            )
-            StatsItem(
-                icon = AppIcons.Chat_Duration,
-                text = seconds.oneDecimal(),
-                color = color,
-            )
+            edgeAligned = true,
+        ) {
+            PeekRow("缓存命中", "$cachePct%")
+            PeekRow("未缓存输入", "${(u.promptTokens - u.cachedTokens).fullNumber()} tok")
+            PeekRow("缓存读取", "${u.cachedTokens.fullNumber()} tok")
+            PeekRow("输出", "${u.completionTokens.fullNumber()} tok")
         }
     }
 }
 
+/** 一块统计（图标 + 文字 + 长按浮窗）：[edgeAligned] 决定浮窗贴块左缘（首块）或右缘（末块，防越屏右）。 */
 @Composable
-private fun StatsItem(
+private fun StatsBlock(
     icon: ImageVector,
     text: String,
     color: Color,
+    edgeAligned: Boolean,
+    detail: @Composable () -> Unit,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    var peek by remember { mutableStateOf(false) }
+    LaunchedEffect(pressed) {
+        if (pressed) {
+            delay(PeekDelayMs)
+            peek = true // 按住超时 → 浮窗；期间松手（pressed 变 false）则本协程重启走 else
+        } else peek = false
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(StatsItemGap),
+        // clickable 只为产 press 交互（无点击语义、无涟漪）；与横滑切版本不同手势轴，不冲突
+        modifier = Modifier.clickable(interactionSource = interaction, indication = null) {},
     ) {
         Icon(
             imageVector = icon,
@@ -103,10 +146,50 @@ private fun StatsItem(
             tint = color,
             modifier = Modifier.size(StatsIconSize),
         )
+        Text(text = text, style = MaterialTheme.typography.labelSmall, color = color)
+    }
+    if (peek) {
+        StatsPeekPopup(edgeAligned = edgeAligned) { detail() }
+    }
+}
+
+/** 浮窗本体：块上方悬出（Popup 独立窗层不被列表裁剪），松手随 peek=false 消失。 */
+@Composable
+private fun StatsPeekPopup(edgeAligned: Boolean, content: @Composable () -> Unit) {
+    val gapPx = with(LocalDensity.current) { PeekGap.roundToPx() }
+    Popup(
+        alignment = if (edgeAligned) Alignment.BottomEnd else Alignment.BottomStart,
+        offset = IntOffset(0, -gapPx),
+        properties = PopupProperties(focusable = false),
+        onDismissRequest = {},
+    ) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            tonalElevation = 2.dp,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
+            Column(
+                modifier = Modifier.width(IntrinsicSize.Min).padding(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                content()
+            }
+        }
+    }
+}
+
+/** 浮窗内一行：左标签右值（labelMedium，值右对齐）。 */
+@Composable
+private fun PeekRow(label: String, value: String) {
+    Row(
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            color = color,
+            value,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface,
         )
     }
 }

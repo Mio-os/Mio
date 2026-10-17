@@ -4,6 +4,7 @@ import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.GenerationStats
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.model.log.MineLog
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -131,6 +132,7 @@ internal class ChatTimelineWriter(
         parts: List<ChatMessagePart>,
         modelId: String?,
         usage: TokenUsage?,
+        stats: GenerationStats?,
         startedAt: Long,
         finishedAt: Long,
     ) {
@@ -140,6 +142,7 @@ internal class ChatTimelineWriter(
             parts = parts,
             modelId = modelId,
             usage = usage,
+            stats = stats,
             createdAt = startedAt,
             finishedAt = finishedAt,
         )
@@ -157,6 +160,7 @@ internal class ChatTimelineWriter(
         parts: List<ChatMessagePart>,
         modelId: String?,
         usage: TokenUsage?,
+        stats: GenerationStats?,
         startedAt: Long,
         finishedAt: Long,
     ) {
@@ -165,6 +169,7 @@ internal class ChatTimelineWriter(
             parts = parts,
             modelId = modelId,
             usage = usage,
+            stats = stats,
             createdAt = startedAt,
             finishedAt = finishedAt,
         )

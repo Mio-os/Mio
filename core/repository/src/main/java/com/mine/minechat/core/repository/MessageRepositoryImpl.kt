@@ -6,6 +6,7 @@ import com.mine.minechat.core.database.entity.MessageEntity
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
+import com.mine.minechat.core.model.GenerationStats
 import com.mine.minechat.core.model.SessionTimeline
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.domain.repository.AttachmentRepository
@@ -115,6 +116,7 @@ class MessageRepositoryImpl(
         parts: List<ChatMessagePart>,
         modelId: String?,
         usage: TokenUsage?,
+        stats: GenerationStats?,
         createdAt: Long,
         finishedAt: Long?,
     ): ChatMessage {
@@ -133,6 +135,11 @@ class MessageRepositoryImpl(
             promptTokens = usage?.promptTokens,
             completionTokens = usage?.completionTokens,
             cachedTokens = usage?.cachedTokens,
+            statsRequestCount = stats?.requestCount,
+            statsModelTimeMs = stats?.modelTimeMs,
+            statsToolTimeMs = stats?.toolTimeMs,
+            statsTtftSumMs = stats?.ttftSumMs,
+            statsTtftCount = stats?.ttftCount,
         )
         tx.run {
             messageDao.upsert(entity)
@@ -147,6 +154,7 @@ class MessageRepositoryImpl(
         parts: List<ChatMessagePart>,
         modelId: String?,
         usage: TokenUsage?,
+        stats: GenerationStats?,
         createdAt: Long,
         finishedAt: Long?,
     ): ChatMessage {
@@ -169,6 +177,11 @@ class MessageRepositoryImpl(
             promptTokens = usage?.promptTokens,
             completionTokens = usage?.completionTokens,
             cachedTokens = usage?.cachedTokens,
+            statsRequestCount = stats?.requestCount,
+            statsModelTimeMs = stats?.modelTimeMs,
+            statsToolTimeMs = stats?.toolTimeMs,
+            statsTtftSumMs = stats?.ttftSumMs,
+            statsTtftCount = stats?.ttftCount,
         )
         tx.run {
             messageDao.clearSelectedOfGroup(groupId)

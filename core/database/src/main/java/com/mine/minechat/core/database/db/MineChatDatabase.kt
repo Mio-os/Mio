@@ -76,7 +76,9 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
         AssistantWorldBookEntity::class,
         AssistantRegexScriptEntity::class,
     ],
-    version = 28,
+    // v29（2026-10-17 统计栏改版）：message 加 5 个任务级统计列（stats_*）；token 三列语义升级「末轮快照→本次生成累计」。
+    // 语义变更无迁移路径 ⇒ 按铁律清库重建（用户事前拍板接受：历史全清，测试数据）。
+    version = 29,
     // Room 的 exportSchema 缺省为 true ⇒ 必须显式关：无迁移链 = 无 MigrationTestHelper 消费方，
     // 开着只会每 bump 一次多落一个零消费方 JSON（原 schemas/ 24 件已于 2026-10-07 退役）。
     exportSchema = false,

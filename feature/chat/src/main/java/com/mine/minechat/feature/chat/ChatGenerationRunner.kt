@@ -16,6 +16,8 @@ import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatStreamEvent
 import com.mine.minechat.core.model.ChatStreamRequest
+import com.mine.minechat.core.model.GenerationStats
+import com.mine.minechat.core.model.GenerationStatsCollector
 import com.mine.minechat.core.model.NativeBlock
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.TokenUsage
@@ -61,7 +63,7 @@ internal class ChatGenerationRunner(
         onFirstToken: () -> Unit,
         /** 工具轮结果回填完（即将发下一轮请求）时回调一次：亮「轮间等待」转圈，覆盖压缩与下一轮首字前的空窗。 */
         onRoundAwaiting: () -> Unit,
-        persist: suspend (parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, startedAt: Long, finishedAt: Long) -> Unit,
+        persist: suspend (parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, stats: GenerationStats?, startedAt: Long, finishedAt: Long) -> Unit,
         onDelta: (parts: List<ChatMessagePart>) -> Unit,
     ) {
         val modelId = selection.currentModelId.value.ifBlank { assistant.modelId }
@@ -87,12 +89,15 @@ internal class ChatGenerationRunner(
         val windowTokens = TaskModelResolver.chatWindowTokens(model)
         val toolDefsChars = toolDefinitions.sumOf { it.name.length + it.description.length + it.inputSchema.toString().length }
         var overflowRetried = false
+        // 任务级统计收集（2026-10-17 统计栏改版）：计时/请求数 + token 三项求和（usage 列「本次生成累计」新语义）
+        val stats = GenerationStatsCollector()
         // 收到首个内容 delta 时退出等待态：胶囊描边由闪烁转旋转、列表转圈消失。
         // 逐轮重置（loop 头）：工具循环每轮首个 delta 都要熄灭「轮间等待」转圈（onFirstToken 每轮各回调一次）
         var streamStarted = false
         fun markStreamStarted() {
             if (!streamStarted) {
                 streamStarted = true
+                stats.onFirstToken(System.currentTimeMillis())
                 onFirstToken()
             }
         }
@@ -100,7 +105,7 @@ internal class ChatGenerationRunner(
         suspend fun finishPersist(usage: TokenUsage?) {
             val final = finalParts(parts.toList())
             if (final.isEmpty()) error("模型返回了空响应")
-            persist(final, model.id, usage, startedAt, System.currentTimeMillis())
+            persist(final, model.id, stats.usage(), stats.stats(), startedAt, System.currentTimeMillis())
         }
         // 中断收尾（取消 / 失败共用）：归一已生成内容（滤纯空白正文、补思考段结束时间 → 计时器停、下掉工具「执行中」态）
         // → 非空则落库（生成多少看多少），全空不落空气泡。返回是否真落了库（失败文案层据此告知「已保留」）。
@@ -108,14 +113,15 @@ internal class ChatGenerationRunner(
         suspend fun persistPartial(): Boolean = withContext(NonCancellable) {
             val final = finalParts(parts.toList())
             if (final.isEmpty()) return@withContext false
-            persist(final, model.id, null, startedAt, System.currentTimeMillis())
+            persist(final, model.id, stats.usage(), stats.stats(), startedAt, System.currentTimeMillis())
             true
         }
         try {
             while (true) {
                 round++
-                // 本轮等待态复位：首 delta 的 onFirstToken 每轮都要能再触发（熄灭轮间转圈）
+                // 本轮等待态复位：首 delta 的 onFirstToken 每轮都要能再触发（熄灭轮间转圈）；统计同点开轮（请求数 +1）
                 streamStarted = false
+                stats.onRoundStart(System.currentTimeMillis())
                 val toolCalls = mutableListOf<ToolCall>()
                 // 本轮收到的协议专有块（Claude thinking+signature）：随 assistant 消息原样回传下一轮。
                 // 官方：工具回环内 assistant 的 thinking 块不得删改，否则 400；纯对话允许省略，故只在此回环内有意义。
@@ -174,7 +180,10 @@ internal class ChatGenerationRunner(
                             // 专有块只收不发 UI：它驱动的是下一轮请求的保真，不是渲染（思考文本已由 ThinkingDelta 显示）
                             is ChatStreamEvent.NativeBlockReceived -> nativeBlocks.add(event.block)
                             is ChatStreamEvent.ContentOrder -> blockOrder = event.kinds
-                            is ChatStreamEvent.Done -> usage = event.usage
+                            is ChatStreamEvent.Done -> {
+                                usage = event.usage
+                                event.usage?.let { stats.onUsage(it) }
+                            }
                             is ChatStreamEvent.Failed -> error("生成失败：${event.message}")
                         }
                     }
@@ -193,6 +202,9 @@ internal class ChatGenerationRunner(
                     }
                     throw e
                 }
+
+                // 本轮流正常收完：模型用时累加（失败/取消轮不进——异常路径另有处置）
+                stats.onRoundEnd(System.currentTimeMillis())
 
                 if (toolCalls.isEmpty()) {
                     // 本轮未发起工具调用 = 最终回答，落库收尾（轮数不设界——模型自己收口是唯一正常出口，方案 D1）
@@ -216,7 +228,9 @@ internal class ChatGenerationRunner(
                 // 本轮新增工具结果总量（字符）——增量估算的加数（方案 §3 估算器）
                 var roundResultChars = 0
                 for (call in toolCalls) {
+                    val toolStart = System.currentTimeMillis()
                     val result = toolDispatcher.dispatch(call.name, call.arguments)
+                    stats.onToolRun(System.currentTimeMillis() - toolStart)
                     roundResultChars += result.text.length
                     // 工具执行留痕（取证面，接全局 ProbeGate；R8 不剥 android.util.Log——AGP 默认规则无剥离，此行必须自带闸）
                     if (ProbeGate.ON) {
