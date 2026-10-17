@@ -98,7 +98,7 @@ fun RegexGroupScreen(
                         imported,
                         failed,
                     ),
-                    if (failed > 0) AppSnackbarType.Error else AppSnackbarType.Notice,
+                    if (failed > 0) AppSnackbarType.Error else AppSnackbarType.Success,
                 )
             }
         },

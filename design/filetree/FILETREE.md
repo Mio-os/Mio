@@ -86,7 +86,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── component/       · 聊天页 / 侧边栏私有子组件
 │   │       │   │   ├── ChatDrawerHost.kt · 抽屉宿主：ModalNavigationDrawer + ChatDrawer 面板（实测宽度由内部 onSizeChanged 收口；drawerState.isOpen 作 active 下传闸时钟卡）+ 挤压模式内容层 graphicsLayer 进度变换（缩放 1→0.92 + 1:1 右移，NaN/未测宽守卫；overlay 模式恒等变换；壁纸层由调用者放内容内部一起变）；drawerState 由页面持有（BackHandler/顶栏层跨用）
 │   │       │   │   ├── ChatScreenFrame.kt · 聊天页抽屉宿主框（internal）：外层 Box 收 ChatDrawerHost（pushSidebar 挤压/覆盖）+ 内衬背景层 AssistantBackground（hazeSource 毛玻璃采样源，随抽屉挤压变换层内一起缩放平移）+ 内容槽（宿主装 ChatScaffoldContent）
-│   │       │   │   ├── ChatScaffoldContent.kt · 内容骨架：透明 Scaffold + 居中双层标题栏（ChatTopBar）+ 底部 ComposerBar（ComposerBindings 束透传）；内容 Box 顶部 overlay 两件：分页浮条 LoadOlderChip + 提示条 AppSnackbarHost（Top 放置、玻璃随 composer 捆绑包 glassBlur/hazeState）；contentCache = LruMap(4) + 写前引用同一性守卫（值没变的普通重组不写，流式期每块新 list 照常写）
+│   │       │   │   ├── ChatScaffoldContent.kt · 内容骨架：透明 Scaffold + 居中双层标题栏（ChatTopBar）+ 底部 ComposerBar（ComposerBindings 束透传）；内容 Box 顶部 overlay 两件：分页浮条 LoadOlderChip + 提示条 AppSnackbarHost（Top 放置，glassBlur 选风格包；语义双色恒 MineSolid——玻璃线已退出 snackbar 槽，方案 D7）；contentCache = LruMap(4) + 写前引用同一性守卫（值没变的普通重组不写，流式期每块新 list 照常写）
 │   │       │   │   ├── ChatSessionSwitcher.kt · 会话切换器（2026-10-16 自 ChatScaffoldContent 拆出独立文件）：AnimatedContent 覆盖淡入（新槽 250ms / 旧槽 200ms，对齐 M3 MotionTokens；旧槽经 CachedContent 快照防残影）+ 无缓存首切两段式（方案 A）：sessionLoading ⇒ 先进 SessionLoadingSkeleton，内容到达 Crossfade 300ms 浮现（骨架门四判据：非新聊天 + 本槽=当前会话 + 装载中 + 占位无内容；缓存命中永不进骨架——渐进管首次、缓存管回滚）；CachedContent / contentCacheMax 随迁；generating/awaitingFirstToken/awaitingRound 三态同款会话闸（旧槽不吃当前会话轮间态，2026-10-17）
 │   │       │   │   ├── AssistantSwitcher.kt · 顶栏助手切换器：当前助手显示条（头像+名+下拉箭头）→ 等宽圆角下拉菜单；触发行 AssistantSwitcherTrigger（实测宽度经 onWidthChanged 回传主体供下拉等宽用），主体持 expanded 态 + Box{触发行 + 下拉菜单}
 │   │       │   │   ├── SessionDrawerList.kt · 抽屉会话列表骨架：LazyColumn + key + contentType + onSizeChanged 实测宽度供全行菜单横移 + rememberLazyListState 滚动记忆 + snapshotFlow 回写 VM；拆分为三件：DrawerListScrollMemory（效应对声明序即契约）/DrawerSessionItemRow（置顶/删落库直连）/SessionRenameDialogHost（重命名，remember(targetId) 现名快照）
@@ -375,7 +375,7 @@ MineChat/  (D:\Mine\MineChat)
 │           ├── java/com/mine/minechat/feature/assistant/
 │           │   ├── AssistantUiState.kt · 助手列表状态（AssistantListItem，含模型名）
 │           │   ├── AssistantViewModel.kt · 助手列表 VM（combine 助手 + 模型 → 解析模型名；导卡建助手：16 字段填充 + 内嵌书→私有世界书/内嵌正则→私有正则同落库，书/脚本 id 本机重生成；导卡 = 聚合助手+私有书+私有正则经 CharacterCardWriter 出 V2 JSON，两段式 pendingExportJson 暂存；onDelete 删当前选中 → 删前 assistantsNow 直查定回落目标 → selectAssistant 完整切换，指针不悬空〔2026-10-15 根治〕）
-│           │   ├── AssistantScreen.kt · 助手列表页（右上 + 新建/导角色卡即建，点按进详情；头像/名字挂共享元素 key 飞详情页；导入/导出成败均走底部 AppSnackbar 提示条，失败 = Error 竖条）；SettingsPage 骨架（snackbarHost 槽 + contentScrollable 随列表空否），空态 = 公共 EmptyStateHint 双轴居中；AssistantScreenContent 只留弹层目标态，菜单弹层/删除确认私有子件
+│           │   ├── AssistantScreen.kt · 助手列表页（右上 + 新建/导角色卡即建，点按进详情；头像/名字挂共享元素 key 飞详情页；导入/导出成败均走底部 AppSnackbar 提示条，失败 = Error 红条）；SettingsPage 骨架（snackbarHost 槽 + contentScrollable 随列表空否），空态 = 公共 EmptyStateHint 双轴居中；AssistantScreenContent 只留弹层目标态，菜单弹层/删除确认私有子件
 │           │   ├── AssistantListDialogs.kt · 列表页弹层两件：三点操作弹层（公共 EntityActionSheet 薄委托：复制/导出（角色卡 V2 JSON）/删除，默认助手只显复制，首字/图像头像头）+ 新建弹窗（名称直建 + 角色卡 PNG/JSON 导入按钮行）；删除确认 = 公共 ConfirmDeleteDialog（AssistantScreen 挂载）
 │           │   ├── CardImportLauncher.kt · 角色卡导入选文件 launcher（GetContent 选 PNG/JSON → 查显示名 → 读字节 → CharacterCardJsonParser 解析；成功回 onParsed、失败回 onFailed 交提示条）
 │           │   ├── AssistantDetailUiState.kt · 助手详情中枢状态（id + 实时 assistant 镜像）
@@ -470,7 +470,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── NetworkLogCard.kt · 请求气泡卡（方法+时间/URL 等宽两行/状态码+耗时/错误行；方法+时间行与状态码+耗时行为两私有子件，timeFormat 留主件传下）
 │   │       │   │   ├── NetworkLogDetailSheet.kt · 详情底部弹层（右上角导出请求体 + 概览/请求头/请求体三 tab；请求体 JSON 折叠树、非 JSON/超体积回退纯文本；头部 tab 含请求头+响应头分区；本期无响应体；sheet 内自持 AppSnackbarHost〔独立窗口层，屏幕级 host 会被盖住〕；三页签内容与行级子件在 component/NetworkLogDetailTabs.kt，本件只留外壳：ModalBottomSheet + 导出行 + 页签条 + pager）
 │   │       │   │   ├── NetworkLogDetailTabs.kt · 请求详情三页签内容（概览 / 请求头+响应头 / 请求体）+ 行级排版子件（SheetEmptyHint/DetailSection/HeaderItem）+ 7 个私有尺寸；@Preview
-│   │       │   │   └── NetworkLogExportButton.kt · 导出请求体按钮（详情弹层右上角；SAF CreateDocument 存盘 + JSON 美化缩进 + 截断/失败/完成三态走 sheet 内 AppSnackbar——失败 = Error 竖条；无体禁用）
+│   │       │   │   └── NetworkLogExportButton.kt · 导出请求体按钮（详情弹层右上角；SAF CreateDocument 存盘 + JSON 美化缩进 + 截断/失败/完成三态走 sheet 内 AppSnackbar——失败 = Error 红条；无体禁用）
 │   │       │   ├── navigation/NetworkCaptureRoute.kt · NetworkCaptureRoute（data object）
 │   │       │   └── di/NetworkCaptureModule.kt · netcaptureModule：viewModelOf(NetworkCaptureViewModel)
 │   │       └── res/values/strings.xml · 网络请求文案（netcapture_*）
@@ -484,11 +484,11 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── LogcatRecorder.kt · App 级录制引擎（Koin 单例·随进程存活：开始→缓存文件写盘+UI 3000 行环形缓冲批量刷 / 停止→收尾保文件 / SAF 导出——写结果经 onResult 回调回吐供 Screen 弹提示条；退出页面不停录，重录时清扫旧缓存）；磁盘侧经 LogFileTrimmer 闸门——超 MaxLines 按块回扫裁到末尾 3000~4000 行（松量 1000），裁剪走关流→裁→追加模式重开三段且全程持锁；故 SAF 导出与崩溃抢救的会话日志 = 末尾 ≤3000 行（logcat -d 转储兜底）
 │   │       │   ├── LogFileTrimmer.kt · 日志文件尾部裁剪纯 JVM 工具（internal，可单测零依赖）：从文件尾按 64KB 块反向计数换行（O(块) 内存不整读文件），够 keepLines 即截断——0x0A 不出现在 UTF-8 多字节序列内部，切点恒为字符边界；不足 keepLines 返回实际行数且不动文件；失败（不存在/参数非法/IO）恒返回 -1 且绝不改动原文件，临时文件写失败也清干净
 │   │       │   ├── LogcatViewModel.kt · 薄壳 VM（透传 recorder.uiState + 转发 开始/停止/导出——导出写结果经 onResult 回吐；VM 随页面销毁不影响录制）
-│   │       │   ├── LogcatScreen.kt · 录制页（自建 Scaffold+设置折叠顶栏 snackbarHost 槽，右上 开始/停止/导出 TextButton + 终端列表贴底自动滚动；已停止态多一枚「清理」图标按钮 AppIcons.Clean，与网络请求页清空按钮同图标同色；导出双回音——成功 Notice/失败 Error 竖条）
+│   │       │   ├── LogcatScreen.kt · 录制页（自建 Scaffold+设置折叠顶栏 snackbarHost 槽，右上 开始/停止/导出 TextButton + 终端列表贴底自动滚动；已停止态多一枚「清理」图标按钮 AppIcons.Clean，与网络请求页清空按钮同图标同色；导出双回音——成功绿/失败红，语义双色 D7）
 │   │       │   ├── CrashReportStore.kt · 崩溃留档存取（同步文件 API）：CrashGuard 垂死进程写（堆栈 txt + 抢救录制 log + logcat -d 转储兜底 + 标记，保留 20 份）/ MainActivity 查标记 / 兜底页读列表 + SAF 导出（写结果经 onResult 回调回吐）；⚠ 抢救的会话日志 = 末尾 ≤3000 行（LogFileTrimmer 磁盘闸门所致，KDoc 已披露）
 │   │       │   ├── CrashFallbackUiState.kt · 导出种类枚举（Stack/SessionLog/DumpLog）+ 兜底页状态（常开开关/留档列表/最新堆栈）
 │   │       │   ├── CrashFallbackViewModel.kt · 兜底页 VM：IO 读留档/堆栈 + 常开日志开关落盘（SettingsRepository）+ 删除留档 + 导出文件解析（写结果经 onResult 回吐）
-│   │       │   ├── CrashFallbackScreen.kt · 崩溃兜底调试页（安全模式，MainActivity 直接承载不进导航）：常开日志开关 + 最新堆栈卡 + 留档列表（展开导出/删除）+ 正常进入应用；SettingsPage 无 snackbar 槽 → Box 外包 + AppSnackbarHost 底部 overlay，导出双回音（成功 Notice/失败 Error 竖条）
+│   │       │   ├── CrashFallbackScreen.kt · 崩溃兜底调试页（安全模式，MainActivity 直接承载不进导航）：常开日志开关 + 最新堆栈卡 + 留档列表（展开导出/删除）+ 正常进入应用；SettingsPage 无 snackbar 槽 → Box 外包 + AppSnackbarHost 底部 overlay，导出双回音（成功绿/失败红，语义双色 D7）
 │   │       │   ├── component/LogcatLineList.kt · 终端式日志列表（溢出提示 + 等宽按级别着色 V/D·I·W·E/F + 空态提示）
 │   │       │   ├── component/CrashStackCard.kt · 最新崩溃堆栈卡（等宽字体可选中复制，限高内滚，空态文案）
 │   │       │   ├── component/CrashReportList.kt · 崩溃记录列表（分组气泡 expandableItem：可读时间 + 文件徽标 + 导出按钮组 + 尾部删除）
@@ -505,7 +505,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── java/com/mine/minechat/feature/preset/
 │   │       │   ├── PresetUiState.kt · 列表页状态（PresetListItem：id/name/isDefault）
 │   │       │   ├── PresetViewModel.kt · 列表 VM（头字段流；新建=DefaultPresetFactory 默认 12 项结构播种 / 导入=StPresetMapper+内置正则 mapPresetBuiltIn 落 PRESET 作用域 / 复制=整组聚合加「(副本)」+内置正则逐条换 id 随迁 / 导出=StPresetExporter 携 builtInRegex 序列化，JSON 暂存 VM 字段跨重建存活 + writePendingExport(resolver,uri) 写入 / 删除级联）
-│   │       │   ├── PresetScreen.kt · 列表页薄壳（VM 注入 + SAF 导出 launcher—回调把 Uri 交回 VM 写入，成功/失败双回音 AppSnackbar（失败 = Error 竖条）不静默 + 新建弹窗宿主接线—导入成功/失败均走提示条（失败 = Error 竖条）；骨架在 component/PresetListContent）
+│   │       │   ├── PresetScreen.kt · 列表页薄壳（VM 注入 + SAF 导出 launcher—回调把 Uri 交回 VM 写入，成功/失败双回音 AppSnackbar（失败 = Error 红条）不静默 + 新建弹窗宿主接线—导入成功/失败均走提示条（失败 = Error 红条）；骨架在 component/PresetListContent）
 │   │       │   ├── PresetDetailUiState.kt · 详情页草稿状态（头+参数包+全量 entries 领域对象+regexCount 内置正则计数，mounted/unmounted 派生）
 │   │       │   ├── PresetDetailViewModel.kt · 详情 VM（MR 草稿语义：挂载进区头 enabled=false / 卸载·删除 systemPrompt 守卫 / 拖拽挂载区相对下标 / 新建条目 identifier = 裸 UUID（对齐 ST PromptManager.handleNewPrompt，无 custom_ 前缀；该 identifier 即条目身份——无独立 id 字段，启停/挂载/卸载/删除一律按它定位） / normalizeEntryOrder 归一；saveIfDirty 整组 upsert；observeByPreset Flow 供配置页签正则计数·原子 update 防互覆）
 │   │       │   ├── PresetDetailScreen.kt · 详情页薄壳（VM 注入+草稿冲刷时机+页签选中态；骨架在 component/PresetDetailContent）
@@ -533,7 +533,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── java/com/mine/minechat/feature/worldbook/
 │   │       │   ├── WorldBookUiState.kt · 列表页状态（WorldBookListItem 仅 id/name，无书级 enabled）
 │   │       │   ├── WorldBookViewModel.kt · 列表 VM（纯全局 globalWorldBooks 单流；新建空书回传 id；onImport 走 StLorebookMapper 落全局书；onExport 走 getById 全量聚合（列表流只有书头）→ StLorebookWriter 独立面两段式暂存；删除级联；无书级启停）
-│   │       │   ├── WorldBookScreen.kt · 列表页（SettingsPage 骨架：snackbarHost 槽 + contentScrollable 随列表空否，空态 = 公共 EmptyStateHint 双轴居中；主件只留弹层目标态；EntityCard 内置首字符图标、三点弹层=导出/删除、右上角 + 弹 MR 同款添加弹窗（名称+新建/导入文件）；导入/导出成败均走底部 AppSnackbar 提示条（失败 = Error 竖条）；菜单弹层/删除确认私有子件）
+│   │       │   ├── WorldBookScreen.kt · 列表页（SettingsPage 骨架：snackbarHost 槽 + contentScrollable 随列表空否，空态 = 公共 EmptyStateHint 双轴居中；主件只留弹层目标态；EntityCard 内置首字符图标、三点弹层=导出/删除、右上角 + 弹 MR 同款添加弹窗（名称+新建/导入文件）；导入/导出成败均走底部 AppSnackbar 提示条（失败 = Error 红条）；菜单弹层/删除确认私有子件）
 │   │       │   ├── WorldBookDetailUiState.kt · 详情页状态（头部草稿 dirty 标记 + WorldBookEntryListItem 条目摘要行）
 │   │       │   ├── WorldBookDetailViewModel.kt · 详情 VM（头部草稿+saveIfDirty 冲刷；条目启停/删除/新建走 getById→改→upsert 完整聚合；拖拽 onMove 本地换序 + onDragFinished 全量重写 sortOrder 落库·未变跳过）
 │   │       │   ├── WorldBookDetailScreen.kt · 详情页（套 SettingsTabsPage 骨架 tabs=null 单页形态；单页化版式：名称头在条目列表顶部，与预设条目页签同构；返回与进条目编辑前统一冲刷头部草稿）
@@ -558,7 +558,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── RegexScreen.kt · 脚本列表页（组详情/助手级/预设级三入口共用；SettingsPage 骨架 contentScrollable=false——标题按 RegexLevel 四路分发，列表体自持 LazyColumn fillMaxSize；列表列 = RegexScriptList（SwipeDeleteCard 左滑删 + 卡片 Switch 启停），空态 = 公共 EmptyStateHint 双轴居中（RegexTopBar/RegexEmptyHint 已铲）；右上角 + 弹 MR 同款添加弹窗（名称+新建/导入文件），新建命名后进编辑器）
 │   │       │   ├── RegexGroupUiState.kt · 全局正则组列表页状态（持 List<RegexGroup> 带脚本数）
 │   │       │   ├── RegexGroupViewModel.kt · 组列表 VM（groupsWithCount 流；onCreate 建组进详情；onRename/onDelete 删组级联删脚本；onImport 建一组收多文件全部脚本·全失败不建空组；onExport 整组一文件——groupRepo.getById 取名 + observeByGroup().first() 取脚本，{regex_scripts:[…]} 根键面两段式暂存）
-│   │       │   ├── RegexGroupScreen.kt · 全局正则组列表页（设置页入口·组制仅全局级；SettingsPage 骨架：snackbarHost 槽 + contentScrollable 随列表空否，空态 = 公共 EmptyStateHint 双轴居中；主件只留三弹层目标态；组卡三点=重命名/导出/删除；多选导入与导出提示条（失败 = Error 竖条）；点组进 RegexScreen 组详情；菜单弹层/重命名弹窗/删除确认私有子件）
+│   │       │   ├── RegexGroupScreen.kt · 全局正则组列表页（设置页入口·组制仅全局级；SettingsPage 骨架：snackbarHost 槽 + contentScrollable 随列表空否，空态 = 公共 EmptyStateHint 双轴居中；主件只留三弹层目标态；组卡三点=重命名/导出/删除；多选导入与导出提示条（失败 = Error 红条）；点组进 RegexScreen 组详情；菜单弹层/重命名弹窗/删除确认私有子件）
 │   │       │   ├── RegexDetailUiState.kt · 编辑器状态（全字段草稿·scriptId 空串=新建；isCreateMode/canSave 派生）
 │   │       │   ├── RegexDetailViewModel.kt · 编辑器 VM（load 灌草稿·新建即空草稿就绪；save 新建生成 id·owner 定 GLOBAL/SCOPED，编辑按 id 覆盖；名称与查找正则全空的新建跳过落库）
 │   │       │   ├── RegexDetailScreen.kt · 编辑器页（SettingsPage 骨架：基本信息/影响范围 chips/深度过滤/选项四段 + 保存按钮；返回=保存后出栈；主件只留缺失态门卫+骨架+四分段挂载——缺失态整页 = RegexMissingPage、保存钮 = RegexSaveButton）
@@ -1218,8 +1218,8 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── color/              · Material Color Utilities 色彩引擎（HCT，43 文件，vendored 不逐一列举）
 │           │   │   ├── style/             · 表面风格抽象层（方案 → design/功能/表面风格/方案.md）：组件只交「槽位风格 + 形状 + 采样源」，不认识具体风格；槽位契约 9 槽冻结（加槽兼容、改语义违约）
 │           │   │   │   ├── SurfaceStyle.kt    · 数据模型：SurfaceFill（Solid 平涂 / Grain 平色+softlight 颗粒 / Glass tint+已解析 HazeBlurStyle）+ SurfaceStroke + SurfaceStyle(fill, stroke, elevation) + untinted()（气泡关 = 无色玻璃 / 完全隐身）
-│           │   │   │   ├── SurfaceStylePack.kt · 风格包容器（9 冻结槽位：assistantBubble/userBubble/composer/thinking/summary/codeBlock/details/imageBlock/snackbar），与 themeId 正交自由搭配
-│           │   │   │   ├── SurfacePacks.kt    · surfaceStylePack(useGlass) 唯一解析口（未来 styleId 多风格路由 seam）+ mineGlassPack（现状收编）/ mineSolidPack（混色 GlassTintAlpha + 颗粒 0.2 + 发丝描边 + snackbar 投影）
+│           │   │   │   ├── SurfaceStylePack.kt · 风格包容器（10 槽 = D5 冻结 9 槽经 D7 修订：snackbar 拆 snackbarSuccess/snackbarError 语义双槽），与 themeId 正交自由搭配
+│           │   │   │   ├── SurfacePacks.kt    · surfaceStylePack(useGlass) 唯一解析口（未来 styleId 多风格路由 seam）+ mineGlassPack（现状收编）/ mineSolidPack（混色 GlassTintAlpha + 颗粒 0.2 + 发丝描边）+ semanticSnackbarStyles（D7：ExtendColors 饱和镜像档 + 噪点 + 白高光发丝 + 3dp 投影，两包同配）
 │           │   │   │   ├── GrainTexture.kt    · 噪点贴图登记处（GrainTextures.softNoise）+ 进程级 BitmapShader REPEAT Brush 缓存（物理像素平铺、一张只解码一次）
 │           │   │   │   └── SurfaceModifier.kt · Modifier.surface 渲染唯一收口：shadow（最外层）→ 填充（Glass=clip+hazeBlur 无源降级 tint；Grain=clip+同层两笔底色+颗粒；Solid=background(color, shape)）→ 描边；零组合期调用
 │           │   │   └── preset/             · 2 套预设主题（品牌蓝 + Claude）；主题 id 命中不到即回落首个（`Theme.kt` 内联 `PresetThemes.first()`）
@@ -1265,7 +1265,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── WheelSheet.kt       · 通用「密码锁式」滚轮底部弹层（LazyColumn + SnapFlingBehavior；字号/字重 / 温度 / Top-p 共用，到达即停）
 │           │   │   ├── EditorFields.kt     · 编辑表单三件套（输入行/开关行/只读下拉；editorFieldColors 透明底描边（聚焦 primary / 失焦描边 outlineVariant，M3 默认）；editorSwitchColors 开关 M3 默认配色 App 一款；EditorTextField 带 isError/supportingText；⚠ 单行分支必须 singleLine=true（防软换行不可见 + 回车插 \n 两坑）；多行委托 CursorFollowTextField；各编辑器页共用）
 │           │   │   ├── CursorFollowTextField.kt · 光标跟随输入框（全项目多行输入标准组件：TextFieldState、min~max 行生长 + 到顶框内滚 + 双向光标跟随 + 键盘 inset 变化向外层可滚祖先发 bringIntoView 顶起请求；效应分置 CursorFieldTextSync/CursorFieldImeLift/CursorFieldFollow 三子件；系统提示页/CardField/EditorTextField 多行分支/预设模板/工具描述页共用）
-│           │   │   ├── AppSnackbar.kt     · 公共提示条（替代 M3 SnackbarHost：抢占式——新提示立即顶掉旧条不排队、3s 自定义计时；满宽横条左对齐 bodyLarge、12dp 圆角；placement 参数化——默认 Bottom 落 Scaffold snackbarHost 槽（preset/regex/assistant/worldbook），chat 页走 Top 内容区顶部 overlay（键盘免疫）；反色槽走表面风格层 snackbar 槽（玻璃 = 毛玻璃 + 发丝描边无阴影；纯色质感 = 混色 + 颗粒 + 3dp 投影，Modifier.surface 收口）；Error 类型加 error 色左竖条与轻提示分级）
+│           │   │   ├── AppSnackbar.kt     · 公共提示条（替代 M3 SnackbarHost：抢占式——新提示立即顶掉旧条不排队、3s 自定义计时；满宽横条左对齐 bodyLarge、12dp 圆角；placement 参数化——默认 Bottom 落 Scaffold snackbarHost 槽（preset/regex/assistant/worldbook），chat 页走 Top 内容区顶部 overlay（键盘免疫）；语义双色（D7）：AppSnackbarType = Success/Error 两值——绿/红 ExtendColors 饱和档 + 噪点 + 发丝描边 + 3dp 投影、白字，恒 MineSolid 语义槽（玻璃线退出 snackbar；glassBlur 仅选风格包）；Error 左红竖条已裁）
 │           │   │   ├── ShimmerBox.kt      · 微光占位块（行业骨架屏样式，自绘 infiniteTransition 不引第三方库：surfaceContainerHighest 灰底 + 白色高光带 1.4s 循环斜扫；尺寸由调用方 modifier 决定；Markdown 图片块加载中占位用，附件图/头像按需再接）
 │           │   │   └── ShortDoubleTapGestureLayer.kt · 短双击（200ms）三击手势层（单击/双击/长按；覆盖 LocalViewConfiguration 双击窗口，反编译核实经 LayoutNode 下发生效）；**唯一消费方 = 输入区装饰胶囊**——红线：非空 onDoubleTap 会把单击压满一个双击窗口才回调、且本层无 indication（无涟漪/按压态），只有单击动作的行卡禁止使用；要「连点算一次」又不延迟第一击时改在消费方自设窗口
 │           │   └── icon/           · 图标（自绘 ImageVector）

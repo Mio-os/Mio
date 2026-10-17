@@ -4,10 +4,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.GlassTintAlpha
+import com.mine.minechat.core.designsystem.theme.extendColors
 import com.mine.minechat.core.designsystem.theme.glassBorderColor
 import com.mine.minechat.core.designsystem.theme.glassHazeStyle
 
@@ -36,11 +38,29 @@ private fun glassSlot(tint: Color, radius: Dp, stroke: SurfaceStroke): SurfaceSt
         stroke = stroke,
     )
 
+/** 语义提示条槽（成功绿/报错红，方案 D7 修订）：恒 MineSolid 配方——玻璃线退出 snackbar 槽（语义色是信息不是装饰）。色 = ExtendColors 饱和核心镜像档（浅 green7/red7 ↔ 暗 green4/red4，深底白字），噪点 + 白高光发丝 + 3dp 投影；两风格包同配（未来风格族在此分叉）。 */
+@Composable
+private fun semanticSnackbarStyles(): Pair<SurfaceStyle, SurfaceStyle> {
+    val extend = MaterialTheme.extendColors
+    // 明暗判据同 glassBorderColor：跟 MineChat 自身 ColorMode（background 亮度），非系统深色模式
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val noiseBrush = rememberGrainBrush(GrainTextures.softNoise)
+    fun semantic(color: Color) = SurfaceStyle(
+        fill = SurfaceFill.Grain(color, noiseBrush, GrainAlpha),
+        stroke = SurfaceStroke(Dimens.snackbarGlassBorderWidth, Color.White.copy(alpha = 0.16f)),
+        elevation = Dimens.snackbarElevation,
+    )
+    val success = semantic(if (dark) extend.green4 else extend.green7)
+    val error = semantic(if (dark) extend.red4 else extend.red7)
+    return success to error
+}
+
 /** 毛玻璃风格（现状收编）：tint@0.6 叠色 + 库内建噪点 + 发丝描边，全槽零投影。 */
 @Composable
 private fun mineGlassPack(): SurfaceStylePack {
     val scheme = MaterialTheme.colorScheme
     val hairline = SurfaceStroke(HairlineWidth, glassBorderColor())
+    val (snackbarSuccess, snackbarError) = semanticSnackbarStyles()
     return SurfaceStylePack(
         assistantBubble = glassSlot(scheme.surfaceContainerHigh, BlockBlurRadius, hairline),
         userBubble = glassSlot(scheme.primaryContainer, BlockBlurRadius, hairline),
@@ -50,20 +70,22 @@ private fun mineGlassPack(): SurfaceStylePack {
         codeBlock = glassSlot(scheme.surfaceContainer, BlockBlurRadius, hairline),
         details = glassSlot(scheme.surfaceContainer, BlockBlurRadius, hairline),
         imageBlock = glassSlot(scheme.surfaceContainer, BlockBlurRadius, hairline),
-        snackbar = glassSlot(scheme.inverseSurface, Dimens.snackbarBlurRadius, SurfaceStroke(Dimens.snackbarGlassBorderWidth, glassBorderColor())),
+        snackbarSuccess = snackbarSuccess,
+        snackbarError = snackbarError,
     )
 }
 
 /**
  * 纯色质感风格（复刻毛玻璃在纯色背景下的观感，无采样无模糊）：
  * 底色 = tint 与背景按 [GlassTintAlpha] 同权重调和（观感对齐玻璃 tint@0.6 的混色），
- * 叠 softLight 磨砂颗粒 + 发丝描边；snackbar 保留实底态投影。
+ * 叠 softlight 磨砂颗粒 + 发丝描边；snackbar 走语义双槽（同 MineGlass）。
  */
 @Composable
 private fun mineSolidPack(): SurfaceStylePack {
     val scheme = MaterialTheme.colorScheme
     val noiseBrush = rememberGrainBrush(GrainTextures.softNoise)
     val hairline = SurfaceStroke(HairlineWidth, glassBorderColor())
+    val (snackbarSuccess, snackbarError) = semanticSnackbarStyles()
     fun grain(tint: Color, elevation: Dp = 0.dp) = SurfaceStyle(
         fill = SurfaceFill.Grain(
             color = lerp(scheme.background, tint, GlassTintAlpha),
@@ -82,6 +104,7 @@ private fun mineSolidPack(): SurfaceStylePack {
         codeBlock = grain(scheme.surfaceContainer),
         details = grain(scheme.surfaceContainer),
         imageBlock = grain(scheme.surfaceContainer),
-        snackbar = grain(scheme.inverseSurface, Dimens.snackbarElevation),
+        snackbarSuccess = snackbarSuccess,
+        snackbarError = snackbarError,
     )
 }

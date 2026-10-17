@@ -46,7 +46,7 @@ internal fun rememberWorkEnvSafActions(
                     ok > 0 -> context.getString(R.string.workenv_import_result_ok, ok)
                     else -> context.getString(R.string.workenv_import_all_failed)
                 }
-                snackbarState.show(message, if (ok == 0) AppSnackbarType.Error else AppSnackbarType.Notice)
+                snackbarState.show(message, if (ok == 0) AppSnackbarType.Error else AppSnackbarType.Success)
             }
         }
     }
@@ -61,7 +61,7 @@ internal fun rememberWorkEnvSafActions(
                 context.getString(
                     if (ok) R.string.workenv_export_success else R.string.workenv_export_write_failed,
                 ),
-                if (ok) AppSnackbarType.Notice else AppSnackbarType.Error,
+                if (ok) AppSnackbarType.Success else AppSnackbarType.Error,
             )
         }
     }

@@ -67,7 +67,7 @@ fun LogcatScreen(
                     context.getString(
                         if (ok) R.string.logcat_export_success else R.string.logcat_export_failed,
                     ),
-                    if (ok) AppSnackbarType.Notice else AppSnackbarType.Error,
+                    if (ok) AppSnackbarType.Success else AppSnackbarType.Error,
                 )
             }
         }

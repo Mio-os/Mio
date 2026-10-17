@@ -67,7 +67,7 @@ internal fun NetworkLogExportButton(entry: NetworkLogEntry, snackbarState: AppSn
                 truncated -> context.getString(R.string.netcapture_export_truncated)
                 else -> context.getString(R.string.netcapture_export_done)
             }
-            snackbarState.show(msg, if (ok) AppSnackbarType.Notice else AppSnackbarType.Error)
+            snackbarState.show(msg, if (ok) AppSnackbarType.Success else AppSnackbarType.Error)
         }
     }
     IconButton(

@@ -76,7 +76,7 @@ fun PresetScreen(
                     context.getString(
                         if (ok) R.string.preset_import_success else R.string.preset_import_failed,
                     ),
-                    if (ok) AppSnackbarType.Notice else AppSnackbarType.Error,
+                    if (ok) AppSnackbarType.Success else AppSnackbarType.Error,
                 )
             }
         },

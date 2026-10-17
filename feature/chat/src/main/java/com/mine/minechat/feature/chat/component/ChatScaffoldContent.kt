@@ -116,13 +116,12 @@ internal fun ChatScaffoldContent(
                     .padding(top = innerPadding.calculateTopPadding() + Dimens.spacingM),
             )
             // 提示条（2026-10-02 自 Scaffold snackbarHost 底部槽迁入）：内容区顶部悬浮，同 LoadOlderChip 模式——
-            // 聊天页视线焦点与键盘都在底部，报错落顶部更易被观察且 IME 免疫；玻璃跟全局 glassBlur 一闸，
-            // 采样源搭 composer 捆绑包便车（hazeState）；与分页浮条同现时本条 z 序在上（3s 瞬时重叠可接受）
+            // 聊天页视线焦点与键盘都在底部，报错落顶部更易被观察且 IME 免疫；语义双色恒 MineSolid 配方
+            // （玻璃线已退出 snackbar 槽，方案 D7），glassBlur 仅选风格包；与分页浮条同现时本条 z 序在上（3s 瞬时重叠可接受）
             AppSnackbarHost(
                 state = snackbarState,
                 placement = AppSnackbarPlacement.Top,
                 glassBlur = composer.glassBlur,
-                hazeState = composer.hazeState,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = innerPadding.calculateTopPadding()),

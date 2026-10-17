@@ -57,7 +57,7 @@ fun CrashFallbackScreen(
                 context.getString(
                     if (ok) R.string.crash_export_success else R.string.crash_export_failed,
                 ),
-                if (ok) AppSnackbarType.Notice else AppSnackbarType.Error,
+                if (ok) AppSnackbarType.Success else AppSnackbarType.Error,
             )
         }
         if (uri != null && file != null) {

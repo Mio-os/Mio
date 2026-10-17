@@ -90,7 +90,7 @@ fun WorldBookScreen(
                     context.getString(
                         if (ok) R.string.worldbook_import_success else R.string.worldbook_import_failed,
                     ),
-                    if (ok) AppSnackbarType.Notice else AppSnackbarType.Error,
+                    if (ok) AppSnackbarType.Success else AppSnackbarType.Error,
                 )
             }
         },

@@ -5,7 +5,7 @@ import androidx.compose.runtime.Immutable
 /**
  * 表面风格包：整套协调的槽位填充（一族一起换，对标 PresetThemes 的主题包模式）。
  *
- * **槽位清单 = 冻结契约**（现存玻璃面 9 处收口而来，不由想象背书）：
+ * **槽位清单 = 冻结契约**（现存玻璃面 9 处收口而来，不由想象背书；2026-10-18 D7 修订：snackbar 拆双语义槽 = 10 槽）：
  * 加槽 = 向后兼容扩张（新表面入族）；改槽语义/删槽 = 所有仓与组件一起翻，禁止。
  * 未来风格族（ColorOS / MIUI X / M3 …）= 新增风格包函数，每槽重新配方，消费组件零改动。
  *
@@ -29,6 +29,8 @@ data class SurfaceStylePack(
     val details: SurfaceStyle,
     /** Markdown 图片块（相框） */
     val imageBlock: SurfaceStyle,
-    /** 全局提示条（inverseSurface 族；实底态带投影） */
-    val snackbar: SurfaceStyle,
+    /** 全局提示条·成功（语义绿；恒 MineSolid 配方——玻璃线退出 snackbar 槽，见方案 D7 修订） */
+    val snackbarSuccess: SurfaceStyle,
+    /** 全局提示条·报错（语义红；恒 MineSolid 配方） */
+    val snackbarError: SurfaceStyle,
 )

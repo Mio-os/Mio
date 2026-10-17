@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-18 · 提示条语义双色（方案 D7）：AppSnackbar 绿/红 + 噪点 + 发丝描边，玻璃线退出 snackbar 槽
+
+- **触发**：用户对标 rikkahub（核实其源码：绿成功/红报错 = Sonner toast 库 richColors，非 Dialog）拍板「给提示条也加两种颜色，只分这两种」：红 = 报错、绿 = 成功，色底全用噪点 + 外层发丝描边；色值走 ExtendColors 固定色板（用户确认）。
+- **改了什么**：`AppSnackbarType`：Notice/Error → **Success/Error** 两值（无中性档，旧 Notice 调用点全归绿，默认参数同步 Success）；风格层 snackbar 槽拆 **snackbarSuccess/snackbarError** 语义双槽（D5 的 9 槽按 D7 修订为 10 槽，方案.md 增补修订块）——`semanticSnackbarStyles()`：色 = ExtendColors 饱和核心镜像档（浅 green7/red7 ↔ 暗 green4/red4，深底白字）+ 噪点 + 白高光发丝（16%）+ 3dp 投影，**两风格包同配**；AppSnackbarHost 删 hazeState 参数（玻璃线退役，glassBlur 仅存作风格包选择 seam）；Error 左红竖条与 IntrinsicSize Row 结构随整底染红一并裁撤，contentColor 改恒白；7 个 feature 文件 Notice→Success（worldbook/netcapture/workenv/logcat×2/regex/preset）；Dimens 删死常量 snackbarBlurRadius/snackbarErrorBarWidth。
+- **影响逻辑**：所有提示条从 inverseSurface 反色槽 + Error 竖条分级，变为绿/红整底语义色（成功/报错一眼可辨，对标 Sonner richColors）；chat 页提示条不再走毛玻璃（语义色是信息不是装饰，不随玻璃闸变脸——用户确认收敛边界）；明暗两态经 ExtendColors 镜像档取色、恒饱和深底白字（M3 colorScheme.error 暗色态为浅粉不可作底，故不走主题槽）。
+- **验证**：assembleRelease + lineGate + test 全绿；release 装机（数据保留）启动零崩溃，绿/红观感待用户目验。
+- **连带文档**：方案.md D7 修订块；FILETREE 同步（AppSnackbar / SurfaceStylePack / SurfacePacks / ChatScaffoldContent + 7 个 feature 条目「Error 竖条」→「红条/绿红」清账）；本条。
+
 ## 2026-10-18 · 表面风格抽象层 M1：theme/style 四件套 + MineSolid 复刻风格 + 9 处玻璃面收编
 
 - **触发**：用户问 haze 在纯色背景上到底画什么 → javap 逆向（2.0.1）确认观感 = `0.6·tint + 0.4·背景` 混色 + softlight 噪点（noiseFactor 0.15）+ 发丝描边，blur 平色恒等；确认可静态廉价复刻（≈模糊成本 1~2%）后用户拍板「就开始吧」：复刻成独立资源 + 立抽象层防未来风格族（ColorOS/MIUI/M3）蔓延。方案档案 → design/功能/表面风格/方案.md。
