@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-18 · ProbeGate 探针总闸回落 false（工具循环预算取证遗留）
+
+- **触发**：用户发现真机 logcat 每次交互刷屏 GeoProbe/RichRepro/ThinkTime 系探针行——查证 `ProbeGate.kt` L34 `ON = true`：2026-10-17 工具循环预算卡顿取证临时开闸后**未按注释回落**。
+- **改了什么**：`ON` 改回 `false`（一行）。三层接入面自动翻转：MineChatApp 装配期静默取证 TAG（RichRepro/GeoProbe/ThinkTime/RichPerf/FrameJank/ChatScroll/ThinkProbe）+ 机械层探针不启动不挂 modifier + 直连行判短路；契约失败收容（快照读写失败等 MineLog 本职）与 AppNav 哨兵照常落盘不受影响。
+- **验证**：release 重打包（20261018-0001）装机 → 启动 10s logcat 探针 TAG = 0 行（改前每次交互数十行），进程稳定。
+- **教训**：临时开闸必须当次任务收尾回落——本条即补课。
+
 ## 2026-10-17 · 块装箱三拍：纯链无正文也进盒（防空盒后门撤销）+ 吸入动画全路径
 
 - **触发**：用户真机验收——中断的纯工具链消息（大量思考+工具、无正文）没被收进盒子，仍显示「再显示 30 步」旧观感。根因 = `foldBlocks` 完成态「只保最终正文」在无正文时退而保最后一块（防空盒后门）⇒ 纯链被保护 → 盒子空 → 不出盒。
