@@ -1,8 +1,5 @@
 package com.mine.minechat.feature.chat.message.parts
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -131,7 +128,7 @@ private fun FoldBoxDialog(fold: FoldResult, config: MessageDisplayConfig, onDism
     }
 }
 
-/** 弹窗内一项：轻头（类型图标 + 标题 + 展开箭头）+ 点开后的块内容（Accordion）。 */
+/** 弹窗内一项：轻头（类型图标 + 标题 + 展开箭头）+ 点开后的块内容（Accordion，揭示动画 = 共享 [RevealBox]）。 */
 @Composable
 private fun FoldBoxItem(block: MessagePartBlock, config: MessageDisplayConfig) {
     var expanded by remember(block) { mutableStateOf(false) }
@@ -168,11 +165,7 @@ private fun FoldBoxItem(block: MessagePartBlock, config: MessageDisplayConfig) {
                 modifier = Modifier.size(ChatPartsDimens.stepIconSize).rotate(if (expanded) -90f else 90f),
             )
         }
-        AnimatedVisibility(
-            visible = expanded,
-            enter = expandVertically(),
-            exit = shrinkVertically(),
-        ) {
+        RevealBox(visible = expanded) {
             // 弹窗内不复用 messageId 的富内容路由（盒内是历史块，富交互 WebView 不值得在弹窗里拉起）
             Box(modifier = Modifier.padding(start = ChatPartsDimens.iconSlotWidth)) {
                 when (block) {

@@ -1,8 +1,5 @@
 package com.mine.minechat.feature.chat.message.parts
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -111,15 +108,11 @@ fun ThinkingBlock(
             }
             Box {
                 Column {
-                    // 隐藏步骤单独一段显隐动画：与行件同款——两方向都由**裁剪**驱动（展开时被容器一寸寸露出、
-                    // 收起时被容器挡掉，关完才不渲染）。2026-10-09 甲案前的形态是整卡 `animateContentSize`
-                    // 承载尺寸、内容由裸 `if` 瞬间进出 ⇒ 收起时文字先瞬没、空盒后收（两方向不对称）。
+                    // 隐藏步骤单独一段显隐动画（2026-10-18 六拍换 RevealBox：内容满尺寸测一次、
+                    // 容器高度插值 + 裁剪揭示——AnimatedVisibility 的逐帧变约束重测是卡顿源；观感不变：
+                    // 展开被容器一寸寸露出、收起被挡掉、关完才不渲染）
                     if (canCollapse) {
-                        AnimatedVisibility(
-                            visible = expanded,
-                            enter = expandVertically(),
-                            exit = shrinkVertically(),
-                        ) {
+                        RevealBox(visible = expanded) {
                             Column {
                                 hiddenSteps.forEach { step ->
                                     key(step.stepKey()) { StepItem(step) }
