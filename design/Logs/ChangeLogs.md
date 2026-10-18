@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-18 · 块装箱七拍：RevealBox 观感两修（用户一帧回放定位）——底边锚定 + 匀速揭示
+
+- **触发**：用户逐帧回放六拍版：①收缩瞬间「还没开始收缩、底部先消失一截」（明确）；②展开「一次加一点高度，不平滑」（存疑但同源）。
+- **代码坐实两病根（均在 RevealBox）**：①`place(0, 0)` 顶边钉死 ⇒ 先裁掉**贴接缝的行**（AnimatedVisibility 默认锚是 Bottom/底边连续；叠加气泡 `animateContentSize` 滞后半拍 = 内容已裁、容器未缩的「凭空消失」）；②`tween(160)` 默认 FastOutSlowIn——快出段**首帧直接掉 ~30% 高度**（一帧缺口）、慢入段尾巴逐帧爬行（「一点一点加」）。
+- **修**：①锚定改底边钉死 `place(0, h - H)`（对齐 AnimatedVisibility `expandFrom/shrinkTowards = Bottom` 默认锚——接缝行恒连续，盒内项↔后续项、步骤段↔尾步同治）；②缓动改 `LinearEasing` 200ms 匀速（裁剪类动画匀速观感最平滑：无首帧大步、无尾巴爬行）。共享组件一处修、三消费方同治（弹窗手风琴/ThinkingBlock 步骤段/ThinkingStepRow 内容，盒内盒外同步）。
+- **验证**：compile + 11 例单测 + lineGate 全绿；APK `minechat-release-20261018-19-09.apk`（装机包/ 已归档，用户远程装机）。
+
 ## 2026-10-18 · 块装箱六拍：展开卡顿对症——RevealBox 揭示容器（满尺寸测一次 + 裁剪揭示）全局替换 AnimatedVisibility 尺寸动画
 
 - **触发**：用户真机验收「展开的时候有点卡卡的」； gfxinfo 逐帧相位取证（framestats，弹窗独立窗口帧段）：动画帧 14.8ms 中 **UI 动画段占 10.5ms、绘制仅 0.8ms**——病根 = `AnimatedVisibility(expandVertically)` 尺寸动画**逐帧用新约束重测重内容**（思考链/正文），非窗口 relayout、非 GPU 模糊。
