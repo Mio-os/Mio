@@ -3,6 +3,12 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-18 · 块装箱十一拍：盒子全链路探针（用户令「整个盒子全部打上探针」）——BoxProbe 四路归因 + ProbeGate 临时开
+
+- **触发**：十拍弹簧版后用户仍感弹窗内手风琴一帧帧卡，且判定五拍自适应高度后变重——令全面取证：每部分怎么动、怎么算出来、来自哪里、每帧怎么变。
+- **改了什么**：新建 `parts/BoxProbe.kt`（TODO(debug) 结案后删），四路归因候选——**A** 点开帧懒组合 spike（手风琴 tap→内容首布局延迟）；**B** 非 lazy Column 每帧全列重测（弹窗滚动列整树 `Modifier.layout` 计时）；**C** 自适应高度 ⇒ 每帧窗口级 resize（弹窗根 `onGloballyPositioned` 高度逐帧差）；**D** RevealBox 满尺寸测一次缓存是否命中（RevealBox 计时挂点，闸关 R8 折叠零成本）。帧时间轴 = `OnPreDrawListener`（被动不产帧、静止期零记录）；全程内存缓冲（主线程单线程无锁），**关弹窗一次性落盘**（逐帧文件 IO 会污染测量，T17 教训）；外配 adb gfxinfo framestats 平台口径对拍。`ProbeGate.ON` 临时翻开（取证完回落）。
+- **验证**：compile + 11 例单测 + lineGate 全绿；APK `minechat-release-20261018-19-50.apk`（装机包/ 已归档，取证版）。
+
 ## 2026-10-18 · 块装箱十拍：弹簧行感还原（用户否决匀速）——spring 即 AnimatedVisibility 默认 spec
 
 - **触发**：用户装九拍版验收：匀速揭示「一帧帧的卡」，明确否决 LinearEasing、要回**最初形态**（AnimatedVisibility 的弹簧行感）；并澄清当时只要求修关闭态（= 八拍闩锁，保留）。

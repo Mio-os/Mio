@@ -30,6 +30,6 @@ package com.mine.minechat.core.model.log
  */
 object ProbeGate {
 
-    /** 全局唯一开关。`false` = 全部探针静默 + 机械不启动；`true` = 全部恢复取证。〔默认关；2026-10-17 工具循环预算取证临时开后已回落〕 */
-    val ON: Boolean = false
+    /** 全局唯一开关。`false` = 全部探针静默 + 机械不启动；`true` = 全部恢复取证。〔默认关；2026-10-18 盒子弹窗全链路取证临时开（BoxProbe 四路归因），取证完回落〕 */
+    val ON: Boolean = true
 }

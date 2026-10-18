@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.layout
+import com.mine.minechat.core.model.log.ProbeGate
 import kotlin.math.roundToInt
 
 /**
@@ -43,7 +44,9 @@ internal fun RevealBox(visible: Boolean, content: @Composable () -> Unit) {
             Modifier
                 .clipToBounds()
                 .layout { measurable, constraints ->
+                    val t0 = if (ProbeGate.ON) System.nanoTime() else 0L
                     val placeable = measurable.measure(constraints)
+                    if (t0 != 0L) BoxProbe.onRevealMeasure(System.nanoTime() - t0, placeable.height)
                     val h = (placeable.height * progress).roundToInt()
                     // 顶边钉死（九拍还原）：展开从首行起揭示（阅读序，最初的形态）
                     layout(placeable.width, h) { placeable.place(0, 0) }
