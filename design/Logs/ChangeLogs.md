@@ -3,6 +3,12 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-18 · 块装箱十拍：弹簧行感还原（用户否决匀速）——spring 即 AnimatedVisibility 默认 spec
+
+- **触发**：用户装九拍版验收：匀速揭示「一帧帧的卡」，明确否决 LinearEasing、要回**最初形态**（AnimatedVisibility 的弹簧行感）；并澄清当时只要求修关闭态（= 八拍闩锁，保留）。
+- **改了什么**：RevealBox 动画 spec：`tween(200, LinearEasing)` → `spring(DampingRatioNoBouncy, StiffnessMediumLow)`——即 `expandVertically()/shrinkVertically()` 的**默认 spring**（快出、顺滑收势，最初的手感）；`RevealMillis` 常量随 tween 一并退役。顶边钉死（九拍）、满尺寸测一次（六拍）、钳制闩锁（八拍）全保留。
+- **验证**：compile + 11 例单测 + lineGate 全绿；APK `minechat-release-20261018-19-39.apk`（装机包/ 已归档，远程装机）。
+
 ## 2026-10-18 · 块装箱九拍：展开方向还原顶边钉死（用户令「还原到之前那种」）
 
 - **触发**：用户装八拍版后验收：展开观感不合意，令还原。七拍的底边钉死本是猜「接缝连续」的修法——八拍已证明「收起少一节」真凶是 ReasoningStep 预览钳制同帧翻闸（与钉边无关），底锚实验作废。
