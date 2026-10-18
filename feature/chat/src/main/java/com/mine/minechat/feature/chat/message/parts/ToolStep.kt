@@ -24,12 +24,14 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -68,10 +70,12 @@ fun ToolStep(part: ChatMessagePart.Tool, images: List<ChatMessagePart.Image> = e
     val expandable = hasArguments || hasResult || images.isNotEmpty()
     var showSheet by remember { mutableStateOf(false) }
 
-    // 执行中：alpha 在 min~max 间往复呼吸；已完成：恒为 1（动画移除、静态渲染）
-    val runningAlpha = if (part.running) {
+    // 执行中：alpha 呼吸**下沉 graphicsLayer（draw 层读动画值）**——2026-10-18 十四拍 C 路根治：
+    // 旧写法组合态读 alpha ⇒ rememberInfiniteTransition 每 vsync 重组本行 2~4 次/帧（StreamProbe
+    // 实证，流式 worst 帧共犯）；layer 块读 State 只失效该层重绘，零重组。已完成：恒 1（动画移除、静态渲染）。
+    val runningAlpha: State<Float>? = if (part.running) {
         val transition = rememberInfiniteTransition(label = "toolRunning")
-        val alpha by transition.animateFloat(
+        transition.animateFloat(
             initialValue = ToolRunningAlphaMin,
             targetValue = ToolRunningAlphaMax,
             animationSpec = infiniteRepeatable(
@@ -80,19 +84,18 @@ fun ToolStep(part: ChatMessagePart.Tool, images: List<ChatMessagePart.Image> = e
             ),
             label = "toolRunningAlpha",
         )
-        alpha
     } else {
-        1f
+        null
     }
 
     // 执行中用 primary 高亮呼吸；已完成回归原有静态配色（图标 onSurfaceVariant / 标题 secondary）
     val iconColor = if (part.running) {
-        MaterialTheme.colorScheme.primary.copy(alpha = runningAlpha)
+        MaterialTheme.colorScheme.primary
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
     val labelColor = if (part.running) {
-        MaterialTheme.colorScheme.primary.copy(alpha = runningAlpha)
+        MaterialTheme.colorScheme.primary
     } else {
         MaterialTheme.colorScheme.secondary
     }
@@ -110,6 +113,8 @@ fun ToolStep(part: ChatMessagePart.Tool, images: List<ChatMessagePart.Image> = e
         } else {
             null
         },
+        // 呼吸 alpha 全行包裹（图标+标题同呼吸，等价旧双 color.copy(alpha) 观感）——layer 块内读值不失效组合
+        modifier = Modifier.graphicsLayer { alpha = runningAlpha?.value ?: 1f },
     )
 
     if (showSheet) {

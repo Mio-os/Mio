@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-18 · 块装箱十五拍：流式展开卡顿 A/C 双根治——RevealBox 展开过即保留组合（A 路零重建）+ 工具呼吸 alpha 下沉 graphicsLayer（C 路零重组）
+
+- **触发**：StreamProbe 首轮判读（十四拍装机后用户复现「点击思考展开卡一下」）：A 路点开延迟 8 次 = 5.5~30.7ms（中位 21ms）——真身 = RevealBox 收起卸载内容 ⇒ 再点开现场重组隐藏步骤全链（用户确认认知：非「内容出现」而是「重造」，工具 sheet 轻所以不卡）；C 路在飞工具行呼吸每 vsync 重组 2~4 次/帧（组合态读 alpha）；B 路整卡测量 ≤2ms 清白。
+- **A 路修**（`RevealBox.kt`）：`everComposed` 一次性门替换十二拍 `derivedStateOf` 组合门——**展开过的内容不再卸载**（收起 = 裁剪到 0 高度：组合在场、约束恒定测量缓存不失效、0 高度零绘制），再点开零重建、弹簧直接跑；首次展开仍付一次性组合成本；代价 = 展开过的卡常驻组合树（滚动离场归列表生命周期处置）。三消费方（盒子弹窗手风琴/ThinkingBlock 隐藏步骤段/ThinkingStepRow 内容区）同治。
+- **C 路修**（`ToolStep.kt` + `ThinkingStepRow.kt`）：呼吸 alpha 从组合态读改 `State<Float>` 不读值 + `Modifier.graphicsLayer { alpha = …value }`（layer 块内读 = 只失效该层重绘、每 vsync 零重组）；`ThinkingStepRow` 开 `modifier` 参数落根 Column，ToolStep 全行包裹（观感等价旧双 color.copy(alpha)）。已完成工具恒 1f 静态不变。
+- **验证**：`:feature:chat:testDebugUnitTest` + compile + lineGate 全绿；APK `minechat-release-20261018-21-15.apk`（装机 pid 26102，gfxinfo 清零待验收读数）。待真机验收：思考卡二开起零卡、StreamProbe A 路延迟归零量级、工具行重组计数 0/帧。
+
 ## 2026-10-18 · 三件事：块装箱十三拍窗口解耦（C 路根治）+ ShellSession EOF 闪退修复 + 探针换防（BoxProbe 拆/StreamProbe 装）
 
 - **触发**：①用户真机判别——弹窗封顶（窗口恒高）稳定不卡、动态伸缩即卡、流式生成期同感（十三拍证据链闭合）；②运行中闪退（NPE @ `LinkedBlockingQueue.offer`）；③用户拍板本轮：先修闪退、拆盒子探针、给流式展开卡顿装新探针。

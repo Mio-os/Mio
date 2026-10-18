@@ -42,6 +42,7 @@ internal fun ThinkingStepRow(
     contentVisible: Boolean,
     content: (@Composable () -> Unit)?,
     onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
 ) {
     val hasContent = content != null
     // onClick 优先于展开/折叠：非空则整行点击触发外部动作，否则只有有内容才可点切换展开
@@ -51,7 +52,8 @@ internal fun ThinkingStepRow(
         null
     }
     val interactionSource = remember { MutableInteractionSource() }
-    Column(modifier = Modifier.fillMaxWidth()) {
+    // modifier 落根 Column：ToolStep 挂呼吸 graphicsLayer（2026-10-18 十四拍 C 路：alpha 下沉 draw 层读，每 vsync 零重组）
+    Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()

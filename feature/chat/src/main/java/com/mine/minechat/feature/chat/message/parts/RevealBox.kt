@@ -5,9 +5,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.layout
@@ -27,8 +28,12 @@ import kotlin.math.roundToInt
  * 匀速被用户否决：「一帧帧的卡」）。「收起少一节」真凶在 ReasoningStep 预览钳制同帧翻闸
  * （八拍闩锁修复），与本容器无关。
  *
- * 语义对齐 AnimatedVisibility：首帧已可见 ⇒ 直接满高不播动画（无伪首现）；收起期内容在场，
- * progress 归零才离组合。
+ * **展开过即保留组合（十四拍·A 路根治）**：StreamProbe 实测——收起卸载 ⇒ 再点开现场重组
+ * 隐藏步骤全链 21~31ms（超一帧预算的整帧 spike = 「点开思考卡一下」的真身）。改为展开过的
+ * 内容**不再卸载**（收起 = 裁剪到 0 高度，组合在场、约束恒定测量缓存不失效、0 高度零绘制），
+ * 再点开零重建、动画直接跑。代价 = 展开过的卡常驻组合树；滚动离场由列表生命周期统一处置。
+ * 首次展开仍付一次性组合成本（内容首次入组——与旧版首开同价）。语义保留：首帧已可见 ⇒
+ * 直接满高不播动画（无伪首现）。
  */
 @Composable
 internal fun RevealBox(visible: Boolean, content: @Composable () -> Unit) {
@@ -40,12 +45,13 @@ internal fun RevealBox(visible: Boolean, content: @Composable () -> Unit) {
         ),
         label = "revealBox",
     )
-    // 十二拍·组合门（实证留档）：`if (progress > 0f)` 直读动画态 = 每帧失效本组合作用域。改
-    // derivedStateOf 后真机复测**无效**（gfxinfo 遍历段不变）——正确列映射归因反转：卡顿真身在
-    // 遍历段的**窗口级 relayout**（弹窗窗口逐帧 resize，十三拍窗口解耦根治）与点开帧懒组合
-    // spike，不在 Recomposer 组合段（回调段 0.4ms）。本写法仍保留：读法隔离合理且行为中性。
-    val contentInComposition by remember { derivedStateOf { progress > 0f } }
-    if (contentInComposition) {
+    // 十四拍·A 路：once-composed 门——展开过的内容保留组合（不随 progress 归零卸载）。
+    // 旧 `derivedStateOf { progress > 0f }` 组合门（十二拍）随卸载逻辑一并退役：其理论（组合段
+    // 成本）已被列映射修正证伪（真身在窗口 resize 十三拍 / 点开帧懒组合即本拍），且保留组合后
+    // 无「归零卸载」语义可言。
+    var everComposed by remember { mutableStateOf(false) }
+    if (visible) everComposed = true
+    if (everComposed) {
         Box(
             Modifier
                 .clipToBounds()
