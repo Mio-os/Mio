@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-18 · 本地工具列表页四分区统一分组形态 + 行副标题（用户拍板，续上一条）
+
+- **改了什么**：`LocalToolsScreen.kt` 知识/工作环境/生图三分区从「SectionTitle + EntityCard 独立卡」改为与「搜索」同款 CardGroup 分组——新私有件 `ToolSetGroup` 四分区共用（空组不渲染）；每行加副标题（约 10 字）：萌娘百科/Hanime1 复用既有 `tools_local_group_*_desc` 文案，新增 knowledge/workenv/image 三条 desc（「检索本地知识库文档」/「读写与检索工作区文件」/「生成图片并直接展示」）；`ToolSetCard`/`SectionTitle` 两私有件随之退役删除，EntityCard 退出本页。
+- **影响逻辑**：纯展示层——路由/VM/数据零改动；`toolSetDisplayName` 契约不变（详情页继续共用）；行新增 supportingContent 副题槽（未知组 id 不显副题）。
+- **验证**：lineGate + `:app:assembleRelease` 全绿（本模块无测试源集，以编译 + 真机为准）；装机 `minechat-release-20261018-16-52.apk`（ca772abf，已装机数据保留，lastUpdateTime 16:53:54）。
+- **连带文档**：FILETREE LocalToolsScreen + strings.xml 两条件（顺手清日期戳）；本条。
+
 ## 2026-10-18 · 本地工具列表页「搜索」分区并为一组气泡（用户拍板）
 
 - **改了什么**：`feature/tools/LocalToolsScreen.kt`——「搜索」分区从「SectionTitle + 萌娘百科/Hanime1 两张独立 EntityCard」改为一个 `CardGroup` 分组气泡（首行上圆角、末行下圆角、中间行方角，全 app 分组同款形态；行内容沿旧卡：EntityIcon 首字符头像 + 名称 + 右侧三点占位，点行进详情）。知识/工作环境/生图三分区维持独立卡片（用户明示「改这一点，其他的再说」）。

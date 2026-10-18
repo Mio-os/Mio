@@ -10,7 +10,9 @@
     <string name="tools_local_group_hanime">Hanime1</string>
     <string name="tools_local_group_hanime_desc">Hanime平台里番动漫搜索</string>
     <string name="tools_local_group_knowledge">RAG 搜索</string>
+    <string name="tools_local_group_knowledge_desc">检索本地知识库文档</string>
     <string name="tools_local_group_workenv">工作环境</string>
+    <string name="tools_local_group_workenv_desc">读写与检索工作区文件</string>
     <string name="tools_local_section_search">搜索</string>
     <string name="tools_local_section_knowledge">知识</string>
     <string name="tools_local_section_workenv">工作环境</string>
@@ -52,6 +54,7 @@
     <!-- 本地工具列表页（生图分区） -->
     <string name="tools_local_section_image">生图</string>
     <string name="tools_local_group_image">图片生成</string>
+    <string name="tools_local_group_image_desc">生成图片并直接展示</string>
 
     <!-- MCP 服务器 -->
     <string name="tools_mcp_title">MCP</string>

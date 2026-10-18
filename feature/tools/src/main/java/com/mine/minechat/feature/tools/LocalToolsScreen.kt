@@ -1,25 +1,16 @@
 package com.mine.minechat.feature.tools
 
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.CardGroupScope
-import com.mine.minechat.core.designsystem.component.EntityCard
 import com.mine.minechat.core.designsystem.component.EntityIcon
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.icon.AppIcons
-import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.tool.IMAGE_TOOL_ID
 import com.mine.minechat.core.domain.tool.KNOWLEDGE_TOOL_ID
@@ -37,9 +28,8 @@ import org.koin.androidx.compose.koinViewModel
 
 /**
  * 本地工具列表页：按「工具类型」四路分区（搜索 / 知识 / 工作环境 / 生图），
- * 分区下是「工具集」，点进去看该工具集的具体工具。「搜索」分区条目融为
- * 一组气泡（首行上圆角、末行下圆角、中间行方角，CardGroup 分组形态）；
- * 其余分区暂为独立卡片。
+ * 分区 = CardGroup 一组气泡（首行上圆角、末行下圆角、中间行方角），
+ * 行 = 首字符头像 + 名称 + 副标题（约 10 字）+ 三点占位，点行进详情。
  */
 @Composable
 fun LocalToolsScreen(
@@ -57,58 +47,67 @@ private fun LocalToolsScreenContent(
     onToolSetClick: (String) -> Unit,
 ) {
     SettingsPage(title = stringResource(R.string.tools_local_title), onBack = onBack) {
-        // 分区「搜索」：网络检索类工具集（萌娘百科 + Hanime1，顺序 = app DI 装配顺序）。
-        // 同分区条目融为一组气泡（首行上圆角、末行下圆角、中间行方角），不各自独立成卡。
-        val searchSets = toolSets
-            .filter { it.id != KNOWLEDGE_TOOL_ID && it.id != WORKENV_TOOL_ID && it.id != IMAGE_TOOL_ID }
-        CardGroup(title = { Text(stringResource(R.string.tools_local_section_search)) }) {
-            searchSets.forEach { toolSet -> searchToolSetItem(toolSet = toolSet, onClick = onToolSetClick) }
-        }
+        // 分区「搜索」：网络检索类工具集（萌娘百科 + Hanime1，顺序 = app DI 装配顺序）
+        ToolSetGroup(
+            title = stringResource(R.string.tools_local_section_search),
+            toolSets = toolSets.filter { it.id != KNOWLEDGE_TOOL_ID && it.id != WORKENV_TOOL_ID && it.id != IMAGE_TOOL_ID },
+            onToolSetClick = onToolSetClick,
+        )
         // 分区「知识」：本地知识库检索（RAG 搜索，工具集来自 core:knowledge 的 knowledge 组）
-        val knowledgeSets = toolSets.filter { it.id == KNOWLEDGE_TOOL_ID }
-        if (knowledgeSets.isNotEmpty()) {
-            SectionTitle(stringResource(R.string.tools_local_section_knowledge))
-            knowledgeSets.forEach { toolSet -> ToolSetCard(toolSet = toolSet, onClick = onToolSetClick) }
-        }
+        ToolSetGroup(
+            title = stringResource(R.string.tools_local_section_knowledge),
+            toolSets = toolSets.filter { it.id == KNOWLEDGE_TOOL_ID },
+            onToolSetClick = onToolSetClick,
+        )
         // 分区「工作环境」：AI 工作区文件面（workenv_* 八件套，来自 core:workenv 的 workenv 组）
-        val workEnvSets = toolSets.filter { it.id == WORKENV_TOOL_ID }
-        if (workEnvSets.isNotEmpty()) {
-            SectionTitle(stringResource(R.string.tools_local_section_workenv))
-            workEnvSets.forEach { toolSet -> ToolSetCard(toolSet = toolSet, onClick = onToolSetClick) }
-        }
+        ToolSetGroup(
+            title = stringResource(R.string.tools_local_section_workenv),
+            toolSets = toolSets.filter { it.id == WORKENV_TOOL_ID },
+            onToolSetClick = onToolSetClick,
+        )
         // 分区「生图」：图片生成（generate_image，来自 core:tools 的 image 组）
-        val imageSets = toolSets.filter { it.id == IMAGE_TOOL_ID }
-        if (imageSets.isNotEmpty()) {
-            SectionTitle(stringResource(R.string.tools_local_section_image))
-            imageSets.forEach { toolSet -> ToolSetCard(toolSet = toolSet, onClick = onToolSetClick) }
-        }
+        ToolSetGroup(
+            title = stringResource(R.string.tools_local_section_image),
+            toolSets = toolSets.filter { it.id == IMAGE_TOOL_ID },
+            onToolSetClick = onToolSetClick,
+        )
     }
 }
 
-/** 工具集卡片（知识 / 工作环境 / 生图三分区共用，两次法则 → 本文件私有组件）：左侧首字母头像 + 名称 + 右侧三点。 */
+/** 工具集分组（四分区同款）：一个 CardGroup 气泡装本分区全部工具集，空清单整组不渲染。 */
 @Composable
-private fun ToolSetCard(toolSet: ToolSet, onClick: (String) -> Unit) {
-    val name = toolSetDisplayName(toolSet.id)
-    EntityCard(
-        title = name,
-        onClick = { onClick(toolSet.id) },
-        onMore = { /* 三点占位：点击无效果 */ },
-    )
+private fun ToolSetGroup(title: String, toolSets: List<ToolSet>, onToolSetClick: (String) -> Unit) {
+    if (toolSets.isEmpty()) return
+    CardGroup(title = { Text(title) }) {
+        toolSets.forEach { toolSet -> toolSetItem(toolSet = toolSet, onClick = onToolSetClick) }
+    }
 }
 
-/** 搜索分区条目（一组气泡内的一行）：行内容沿旧 [ToolSetCard]（首字符头像 + 名称 + 右侧三点占位），点行进详情。 */
-private fun CardGroupScope.searchToolSetItem(toolSet: ToolSet, onClick: (String) -> Unit) {
+/** 分组内一行工具集：行首首字符头像 + 名称 + 副标题 + 右侧三点占位，点行进详情。 */
+private fun CardGroupScope.toolSetItem(toolSet: ToolSet, onClick: (String) -> Unit) {
     item(
         onClick = { onClick(toolSet.id) },
         leadingContent = { EntityIcon(name = toolSetDisplayName(toolSet.id)) },
         headlineContent = { Text(toolSetDisplayName(toolSet.id)) },
+        supportingContent = { toolSetSubtitle(toolSet.id)?.let { Text(it) } },
         trailingContent = {
-            // 三点占位：点击无效果（与旧卡片行一致）
+            // 三点占位：点击无效果
             IconButton(onClick = {}) {
                 Icon(imageVector = AppIcons.More_Vertical, contentDescription = null)
             }
         },
     )
+}
+
+/** 工具集副标题：组 id → 一行简介（约 10 字）；未知组返回 null（行不显副题）。 */
+@Composable
+private fun toolSetSubtitle(id: String): String? = when (id) {
+    MOEGIRL_TOOL_ID -> stringResource(R.string.tools_local_group_moegirl_desc)
+    HANIME_TOOL_ID -> stringResource(R.string.tools_local_group_hanime_desc)
+    KNOWLEDGE_TOOL_ID -> stringResource(R.string.tools_local_group_knowledge_desc)
+    WORKENV_TOOL_ID -> stringResource(R.string.tools_local_group_workenv_desc)
+    IMAGE_TOOL_ID -> stringResource(R.string.tools_local_group_image_desc)
+    else -> null
 }
 
 /** 工具集显示名：group id → 中文名（「RAG 搜索」/「工作环境」/「图片生成」为 knowledge/workenv/image 组的 UI 文案，其余兜底回 id）。列表页与详情页共用（同模块两处消费 → internal）。 */
@@ -120,25 +119,6 @@ internal fun toolSetDisplayName(id: String): String = when (id) {
     WORKENV_TOOL_ID -> stringResource(R.string.tools_local_group_workenv)
     IMAGE_TOOL_ID -> stringResource(R.string.tools_local_group_image)
     else -> id
-}
-
-/** 分区标题：复刻 CardGroup 的 title 样式（primary + titleSmall），供「分区标题 + 卡片列表」版式使用。 */
-@Composable
-private fun SectionTitle(text: String) {
-    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
-        ProvideTextStyle(MaterialTheme.typography.titleSmall) {
-            Text(
-                text = text,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        start = Dimens.cardGroupTitleStart,
-                        top = Dimens.cardGroupTitleVertical,
-                        bottom = Dimens.cardGroupTitleVertical,
-                    ),
-            )
-        }
-    }
 }
 
 @Preview(showBackground = true)

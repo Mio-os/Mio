@@ -438,7 +438,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── AssistantMcpToolsViewModel.kt · 助手 MCP VM（load + onToggleServer + connectionStates/toolCounts/refresh 供条目展示；由 AssistantMcpToolsScreen 用）
 │           │   ├── AssistantLocalToolsScreen.kt · 助手·本地工具开关页（纯开关页无页签：SettingsPage +「搜索」分区萌娘百科/Hanime1 两 Switch CardGroup（写 assistant.localTools）+「知识」分区（「RAG 搜索」开关 +「绑定知识库」行→单选弹窗，写 assistant.knowledgeBaseId）+「工作环境」分区（component/WorkEnvToolsSection：「文件工具」开关 +「绑定工作环境」行→单选弹窗，写 assistant.workenvId）+「生图」分区（component/ImageToolsSection：「图片生成」开关 +「绑定生图模型」行→单选弹窗 ImageModelBindDialog，写 assistant.imageModelId，条目=模型名·服务商名，2026-10-18），即时 upsert 无保存按钮）；聊天「工具」弹窗与助手详情入口直达——弹窗本身就是页签
 │           │   ├── AssistantMcpToolsScreen.kt · 助手·MCP 开关页（纯开关页无页签：SettingsPage + 启用 server 级勾选，写 assistant.enabledMcpTools，条目展示对齐管理页：两态图标 +「格式 · N个工具」；contentScrollable 随勾选面空否，无启用 server = 公共 EmptyStateHint 双轴居中（先于 assistant 空判短路）；load+refresh 双 LaunchedEffect，VM 原样复用）
-│           │   ├── LocalToolsScreen.kt · 本地工具列表页（四路分区：「搜索」= 萌娘百科 + Hanime1（排除 knowledge/workenv/image 三组）融为一组 CardGroup 气泡（首行上圆角、末行下圆角、中间行方角；行 = EntityIcon 首字符头像 + 名称 + 三点占位，点行进详情）；「知识」= RAG 搜索（KNOWLEDGE_TOOL_ID 分流）/「工作环境」= workenv_*（WORKENV_TOOL_ID）/「生图」= generate_image（IMAGE_TOOL_ID），后三区各用 ToolSetCard（EntityCard 内置首字符图标）点进详情；toolSetDisplayName = 组 id→中文名 internal 共用（列表 + 详情两页））
+│           │   ├── LocalToolsScreen.kt · 本地工具列表页（四路分区：「搜索」= 萌娘百科 + Hanime1（排除 knowledge/workenv/image 三组）/「知识」= RAG 搜索（KNOWLEDGE_TOOL_ID 分流）/「工作环境」= workenv_*（WORKENV_TOOL_ID）/「生图」= generate_image（IMAGE_TOOL_ID）；每分区 = ToolSetGroup 一个 CardGroup 气泡（首行上圆角、末行下圆角、中间行方角，行 = EntityIcon 首字符头像 + 名称 + 副标题 + 三点占位，点行进详情，空组不渲染）；toolSetDisplayName = 组 id→中文名 internal 共用（列表 + 详情两页），toolSetSubtitle = 组 id→一行简介（私有））
 │           │   ├── LocalToolsDetailScreen.kt · 本地工具集详情页（标题按 groupId 映射；「工具」分区：左上角工具名 + 可编辑「给模型的描述」，CursorFollowTextField 3~6 行；有工具级配置的组（现仅 Hanime1）右上角设置按钮 → HanimeSettingsRoute）
 │           │   ├── LocalToolsDetailViewModel.kt · 工具集详情 VM（load(groupId) 载入 → 防抖写覆盖描述）
 │           │   ├── HanimeSettingsScreen.kt · Hanime1 工具设置页（Cookie 配置：CardGroup + 说明文 + CursorFollowTextField 3~8 行，防抖落盘即时生效；后续该组工具级配置往本页加）
@@ -461,7 +461,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   └── ImageToolsSection.kt · 助手本地工具页「生图」分区（2026-10-18：「图片生成」组开关 ⇄ localTools +「绑定生图模型」行显已绑模型名·服务商名/不绑定，Chevron 尾标）
 │           │   ├── navigation/ToolsRoute.kt · LocalToolsRoute/LocalToolsDetailRoute(groupId)/HanimeSettingsRoute/McpServersRoute/McpServerDetailRoute(serverId) + AssistantLocalToolsRoute/AssistantMcpToolsRoute(assistantId) 助手两纯开关页
 │           │   └── di/ToolsModule.kt · toolsModule：viewModelOf(八个 Tool ViewModel)
-│           └── res/values/strings.xml · tools 文案（tools_local_*（含生图分区两条 2026-10-18）/ tools_assistant_*（知识 + 工作环境 + 生图三组，生图组九条含空列表提示） / tools_mcp_* / settings_back）
+│           └── res/values/strings.xml · tools 文案（tools_local_*（分区名 + 组名 + 组副标题）/ tools_assistant_*（知识 + 工作环境 + 生图三组，含空列表提示）/ tools_mcp_* / settings_back）
 │   ├── netcapture/                  · 网络抓包调试（namespace com.mine.minechat.feature.netcapture）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（额外依赖 activity-compose：SAF 导出）
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）
