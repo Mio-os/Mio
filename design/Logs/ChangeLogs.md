@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-18 · 模态组合标箭头换轻量 chevron（用户拍板：实心三角笨重）
+
+- **改了什么**：`Ic_Model_TagArrow.kt`（模型标签「文→文 / 文图→文图」组合标内的指向箭）——实心三角路径替换为 `design/SVG/right.svg`（Material Symbols chevron_right）换算的 chevron 路径：`svg_to_path.py` 960→24 原比例不放大（16dp 渲染下与旧三角同高 ~8dp，视觉更轻）。`AppIcons.Model_TagArrow` 入口与 `ModelMetaTags` 用法零改动。
+- **影响逻辑**：纯图标形状替换，无行为变化；`design/SVG/right.svg` 草稿自此已被真消费（原注释声称源自它、实为手写三角的旧账一并纠正）。
+- **验证**：lineGate + `:app:assembleRelease` 全绿；装机 `minechat-release-20261018-17-40.apk`（ca772abf，已装机数据保留，lastUpdateTime 17:41:45）。
+- **连带文档**：FILETREE Ic_Model_TagArrow 条目；本条。
+
 ## 2026-10-18 · 绑定行统一为 EntityOptionRow（用户拍板「借双方优点」，六处候选同款）
 
 - **改了什么**：新公共组件 `core/designsystem/component/EntityOptionRow.kt`——行首 AvatarCircle 首字头像 + 名称 + 行尾 RadioButton 圆圈选中标记（非对勾），整行可点、提交语义归调用方；尺寸 `Dimens.entityOptionRowAvatarSize`（32dp）上提 theme。四处换装：`TavernBindingDialog`（尾部对勾→行尾圆圈，私有 BindingOptionRow 退役）+ 知识库/工作环境/生图模型三绑定弹窗（BindOption 左侧单选钮行退役，「不绑定」首行也带头像圆保持整列对齐；列表补 spacedBy(spacingS) 对齐 Tavern 节奏）。

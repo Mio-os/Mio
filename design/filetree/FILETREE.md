@@ -1311,7 +1311,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │           ├── Ic_Chat_TokenOut.kt    · 聊天·输出 token（圆环+下箭头，fill；源 Material Symbols 960 空间换算）
 │           │           ├── Ic_Chat_Tool.kt        · 聊天·工具
 │           │           ├── Ic_Model_Thinking.kt   · 模型·思考（深度思考/Reasoning）
-│           │           ├── Ic_Model_TagArrow.kt   · 模型标签·模态指向右箭（实心三角，fill；源 design/SVG/right.svg 同空间换算后绕中心等比 ×1.2（用户修订，×1.6 偏大改小））
+│           │           ├── Ic_Model_TagArrow.kt   · 模型标签·模态指向右箭（轻量 chevron，fill；源 design/SVG/right.svg〔Material Symbols chevron_right〕960 画布缩至 24 原比例不放大）
 │           │           ├── Ic_Chevron_Right.kt    · 右箭头
 │           │           ├── Ic_Close.kt            · 关闭
 │           │           ├── Ic_Composer_Camera.kt   · 输入区·拍照
