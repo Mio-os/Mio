@@ -56,9 +56,7 @@ internal fun MessageListBody(
                 modifier = Modifier
                     .fillMaxSize()
                     .trackListTouch(touchFlag)
-                    .padding(top = innerPadding.calculateTopPadding())
-                    // 可见顶边上报必须排在 padding 之后（拿到的是内容区顶边，而非外壳顶边）
-                    .trackListTop(listAnchor),
+                    .padding(top = innerPadding.calculateTopPadding()),
                 contentPadding = PaddingValues(
                     start = Dimens.spacingL,
                     end = Dimens.spacingL,

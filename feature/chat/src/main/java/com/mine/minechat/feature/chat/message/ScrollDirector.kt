@@ -40,7 +40,7 @@ private const val endClampOffset = 1_000_000
  * 3. **手势至上由框架兜底**：程序滚动走 Default 优先级互斥，用户拖动天然抢占取消。
  *
  * 闸门口径：隐式指令（Pin/Settle）执行前查 following + touching + isScrollInProgress，任一命中即丢；
- * 显式（Jump/Shift）第 1 轮无条件、第 2 轮起让位手势；Position 仅会话定位。
+ * 显式（Jump）第 1 轮无条件、第 2 轮起让位手势；Position 仅会话定位；UserReading 只置读位静默窗零滚动动作。
  * ⚠ **ImeDelta 例外**：只按 following 丢弃、块内再验、余量分帧排水、下扎钳锚线（键盘九轮，见分支注）。
  * Pin 另有 [send] 侧**电平去重**——⚠ 重点教训（2026-09-21 活锁 ANR）：UNLIMITED 队列 + 串行
  * launch+join 会把自激点火放大成不落地的风暴（现结构上已无自激环）。
@@ -185,18 +185,8 @@ internal class ScrollDirector(
                 listState.animateScrollBy(command.px, tween(durationMillis = 50))
             }
 
-            is ScrollCommand.ShiftContent -> {
-                // 显式指令（用户刚双击完）：不受 following 闸——翻面发生在读历史中途，
-                // 若按隐式口径丢弃，症状（块顶留在屏外、人被甩到更下面的内容）原样保留。
-                // 负号 = 内容下移：scrollBy 正值向列表前部推进（内容上移），此处要反向。
-                listState.scroll { scrollBy(-command.contentShiftPx) }
-                // 落位校准：**直接判脱离**，不用 canScrollForward（那是上一趟测量的结果，
-                // 此刻必陈旧——settle() 也要等两帧才敢读）。可证明：原语只在「块顶在可见顶边之上」
-                // 下发，此时列表已上滚过 dy，target = 当前偏移 − dy ∈ [0, max] 必被完整消费
-                // （内容短于视口时 max=0、块顶不可能在可见顶边之上 ⇒ 本分支不可达），
-                // 故落位后必在列表中部 ⇒ 跟随为假。不校准则流式下一枚 Pin 会把用户从翻面处拽回底。
-                followState.following = false
-            }
+            // ShiftContent（翻面落位）已随二十拍退役：代码块翻面删除（长按复制取代）后唯一发送者
+            // 消失，指令与分支一并拆除——方向语义纯一线（全顶锚 + 显式落底）。
         }
     }
 

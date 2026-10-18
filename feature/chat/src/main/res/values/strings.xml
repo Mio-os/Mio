@@ -101,6 +101,7 @@
 
     <!-- 聊天·消息操作（复制 / 重新生成 / 左右切换版本 / 更多·编辑删除；对齐 MR） -->
     <string name="chat_copy">复制</string>
+    <string name="chat_copied">已复制</string>
     <string name="chat_copy_display">复制显示文本</string>
     <string name="chat_regenerate">重新生成</string>
     <string name="chat_prev_version">上一个版本</string>

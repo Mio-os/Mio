@@ -2,7 +2,8 @@ package com.mine.minechat.feature.chat.message
 
 /**
  * 滚动指令集（意图，不含执行）。全列表一律经 [ScrollDirector.send] 排队。
- * 2026-10-18 十七拍 B批拆包（lineGate 300 硬门）：自 [ScrollDirector.kt] 整段机械平移，零语义改动。
+ * 2026-10-18 十七拍 B批拆包（lineGate 300 硬门）：自 [ScrollDirector.kt] 整段机械平移，零语义改动；
+ * 二十拍 ShiftContent（翻面落位）随代码块翻面退役删除——现八指令。
  */
 internal sealed interface ScrollCommand {
     /**
@@ -36,9 +37,6 @@ internal sealed interface ScrollCommand {
 
     /** 键盘运动窗残差平滑修剪（键盘四轮）：静止后触发、50ms 摊开；每窗至多一发（钳位后残差≈0）。 */
     data class Trim(val px: Float) : ScrollCommand
-
-    /** 翻面落位（显式，不受 following 闸）：内容下移 [contentShiftPx] 使被翻块顶回可见顶边，一次到位。 */
-    data class ShiftContent(val contentShiftPx: Float) : ScrollCommand
 
     /**
      * 用户读位意图（显式，不受 following 闸）：思考卡展开/收起等用户点开的交互前下发。执行 = 置

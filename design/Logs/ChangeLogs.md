@@ -3,6 +3,12 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-18 · 块装箱二十拍：代码块翻面退役 + 长按复制（方向语义纯一，滚动指令 9→8）
+
+- **用户裁定**：方向统一收官——双击翻面是最后一个「内容上滚」例外（翻面砍高度 + ListAnchor 落位补偿），删之，改长按整块即复制，顶部弹「已复制」绿条。
+- **落地**：`MarkdownCodeBlock` 重写（删 rotation/BackFace/翻转 graphicsLayer/reportBlockTop；`onLongPress` 复用既有 clipboard 代码，拖动自然取消与滚动零冲突）；新 `LocalSnackbarState`（ChatScaffoldContent provide → 代码卡消费 → AppSnackbarHost 顶部绿条，复用既有组件零新造；弹窗/Preview null 静默——长按照样复制只是不弹条）；**翻面落位链全拆**——ListAnchor 瘦身为纯读位上报（alignTop/reportBlockTop/trackListTop/WindowY 删）、`ScrollCommand.ShiftContent` + Director 分支删（指令集 **8 条**）、MessageList 构造瘦身 / MessageListBody trackListTop 挂点清；`chat_copied` 字串 + MarkdownDetails/MessageList/ScrollDirector KDoc 同步。
+- **验证**：单测 + compile + lineGate 全绿；APK `minechat-release-20261018-23-22.apk`（pid 10034）。
+
 ## 2026-10-18 · 块装箱收尾：UI 帧滚动几何取证探针族整体拆除（十八拍结案 + ProbeGate 回落 OFF）
 
 - **拆除（6 文件 1004 行 + 挂点）**：StreamProbe / ThinkingProbe / ThinkingTimeline / FrameGeometryProbe(+Host+ImeProbe 同族) / FrameJankProbe 整文件删除；挂点清理 = ThinkingBlock（probeNode/geoNode/F 路绘制计时/B 路测量计时/A 路 tap·首布局/折叠控制诊断日志）、MessageBubble（E 路整树测量/组合计数/毛玻璃相关性 SideEffect）、MessageList（贴底镜像 snapshotFlow/几何窗口 Host/哨兵 GeoNode）、MessageListBody（RichPerfScrollProbe/FrameMetricsProbe/StreamProbeHost 三挂件）、ToolStep（C 路重组计数）、TextPart（isAssistantBody 参数 + ④首帧/chunk/几何三取证）、ReasoningStep（思考时序/收展诊断）、MessageBodyBubble（isAssistantBody 传参）、ScrollDirector（notePin/noteImeDrop/noteImeDeltaExec/settle 轮数）、MessageListScrollEffects（noteImeInset·Send/时间轴开轮）、ComposerBar（barNode 几何）、ChatMessageOps（换版补开时间轴——原「#37 留观」令随探针族退役让位，回归取证改走翻闸重建）。

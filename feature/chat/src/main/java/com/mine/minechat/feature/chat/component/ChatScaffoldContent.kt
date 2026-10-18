@@ -13,6 +13,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +31,7 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.minechat.feature.chat.ChatUiState
+import com.mine.minechat.feature.chat.message.LocalSnackbarState
 import com.mine.minechat.feature.chat.LruMap
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.composer.ComposerBar
@@ -100,7 +102,9 @@ internal fun ChatScaffoldContent(
     ) { innerPadding ->
         // 内容槽 = 骨架内容 + 分页浮条 overlay + 顶部提示条：浮条**不进 LazyColumn item**（加 item 会整体平移下标，
         // 污染位置记忆与预取阈值，理由见 [LoadOlderChip]）；顶栏下方的位置由本层自消费 innerPadding 给出
-        Box {
+        // 提示条通道（二十拍 2026-10-18）：消息树深处（代码卡长按复制等）经 [LocalSnackbarState] 直接发条
+        CompositionLocalProvider(LocalSnackbarState provides snackbarState) {
+            Box {
             ChatSessionSwitcher(
                 uiState = uiState, contentCache = contentCache, displayConfig = displayConfig,
                 skin = skin, macroEvaluator = macroEvaluator, savedScroll = savedScroll,
@@ -126,6 +130,7 @@ internal fun ChatScaffoldContent(
                     .align(Alignment.TopCenter)
                     .padding(top = innerPadding.calculateTopPadding()),
             )
+            }
         }
     }
 }

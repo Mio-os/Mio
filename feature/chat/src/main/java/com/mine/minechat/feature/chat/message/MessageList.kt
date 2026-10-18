@@ -49,7 +49,8 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
  * 2026-09-26 ④ B批拆包：主件只留状态基建 + 副作用声明序；列表壳（CompositionLocal 下发 + LazyColumn +
  * FAB）拆 [MessageListBody]，条目 DSL 拆 [messageItems]（LazyListScope 扩展，非组合函数）。
  * **2026-10-09（#31）**：壳体连 [rememberJumpFabVisible] 一并搬至 `MessageListBody.kt`（本件撞 300 硬限），
- * 并新增翻面落位原语 [ListAnchor]（列表级构造、经 LocalListAnchor 下发）。
+ * 并新增翻面落位原语 [ListAnchor]（列表级构造、经 LocalListAnchor 下发）。**二十拍（2026-10-18）翻面
+ * 退役**：落位职责全链拆除，ListAnchor 瘦身为读位意图上报通道（见其 KDoc）。
  */
 // 列表底部在输入框上方额外留白（最后一条消息停在输入框上方 32dp）；
 // internal 而非 private：列表壳拆出 MessageListBody.kt 后两处消费（本件贴底锚线 / 壳体 contentPadding.bottom）
@@ -91,15 +92,10 @@ fun MessageList(
     val touchFlag = remember { ListTouchFlag() }
     val followState = remember(listState) { FollowState() }
     val director = rememberScrollDirector(listState, followState, touchFlag)
-    // 翻面落位原语（2026-10-09，台账 #31）：代码块双击翻面时把块顶对齐列表可见顶边——根治
-    // 「长块顶离屏 ⇒ LazyList 锚点越界换位 ⇒ 翻回来回不到原位」。组件只「报坐标 + 请求落位」，
-    // 滚动执行权仍独家归 director（单写者铁律）
+    // 列表交互上报通道（2026-10-09 台账 #31 翻面落位原语出生；二十拍翻面退役后瘦身为读位上报）：
+    // 思考卡点开 = 用户读位意图 → 观察器读位静默窗，防展开期钉底传送。滚动执行权仍独家归 director
     val listAnchor = remember(director) {
-        ListAnchor(
-            onShiftContent = { director.send(ScrollCommand.ShiftContent(it)) },
-            // 十七拍·展开即脱跟：思考卡点开 = 用户读位意图 → 观察器三源静默，防钉底传送「往上弹抖」
-            onUserReading = { director.send(ScrollCommand.UserReading) },
-        )
+        ListAnchor(onUserReading = { director.send(ScrollCommand.UserReading) })
     }
     // 渲染提交脉冲：正文渲染层（MarkdownText 的 artifact 回灌）打点 → 跟随观察器的钉底点火源，
     // 让「高度真正落地」与「钉底电平」同一拍（见 RenderCommitTick KDoc）

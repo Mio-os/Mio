@@ -69,8 +69,8 @@ internal fun Element.detailsParts(): DetailsParts {
  * 标题行 = 旋转箭头 + summary 行内渲染（可含 HTML 白名单样式），点击整行展开/收起；
  * 折叠体逐子节点递归 [MarkdownBlock]（嵌套 details/代码块/列表皆可）。
  * 交互对齐现成折叠模式（ThinkingBlock：Chevron_Right 旋转 + rememberSaveable + animateContentSize）。
- * 外观走表面风格槽 details（同代码块：shapes.large 圆角 + 玻璃/纯色质感两族，由 Modifier.surface 收口），
- * 唯一差别是无双击翻转（翻面背面操作区为代码块专属）。
+ * 外观走表面风格槽 details（同代码块：shapes.large 圆角 + 玻璃/纯色质感两族，由 Modifier.surface 收口）；
+ * 代码块翻面已退役（二十拍 2026-10-18，长按复制取代），本卡与代码卡交互现为纯点击折叠一族。
  * 仅 htmlEnabled 时进入本组件；关闭时 TagDispatch 按历史行为剥壳留纯文本。
  * 2026-09-26 ④ B批拆包：标题行（旋转箭头 + summary 行内渲染/默认文案）拆 [DetailsHeaderRow]；玻璃外壳 + 折叠体留守。
  */
