@@ -1,5 +1,6 @@
 package com.mine.minechat.core.designsystem.component
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -20,9 +21,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * 共享件渲染冒烟 6 例（③-3b，2026-09-26 立项）：本模块 4 个超 60 行组件（EntityCard / ModelCard /
- * ModelSelectSheet / CursorFollowTextField）被**全部 feature** 消费，是 ④ 拆包 B批的跨页面风险源。
- * 口径 = 假状态渲染不崩 + 关键节点在 + 一条最便宜的交互回路；拆包前后各跑一遍，机器替 eyeball。
+ * 共享件渲染冒烟 7 例（③-3b，2026-09-26 立项）：本模块 5 个公共组件（EntityCard / ModelCard /
+ * ModelSelectSheet / CursorFollowTextField / EntityOptionRow）被多 feature 消费，是跨页面风险源。
+ * 口径 = 假状态渲染不崩 + 关键节点在 + 一条最便宜的交互回路；机器替 eyeball。
  *
  * 刻意**不测**视觉细节（颜色/圆角/间距）——冒烟只保结构与数据通路，像素级回归归 @Preview 人审。
  * EntityIcon 的品牌 SVG 走 Coil 异步加载，加载成败不影响本文件任何断言（全部基于文本/内容描述节点）。
@@ -142,6 +143,23 @@ class SharedComponentsSmokeTest {
         compose.onAllNodesWithText("OpenAI").assertCountEquals(4)
         compose.onNodeWithText("GPT-4o").assertIsDisplayed()
         compose.onNodeWithText("GPT-4o（中转）").assertIsDisplayed()
+    }
+
+    @Test
+    fun entityOptionRow_名称渲染与整行点击回调() {
+        var clicked = 0
+        compose.setContent {
+            MineChatTheme {
+                Column {
+                    EntityOptionRow(name = "角色扮演增强", selected = true, onClick = {})
+                    EntityOptionRow(name = "不绑定", selected = false, onClick = { clicked++ })
+                }
+            }
+        }
+        compose.onNodeWithText("角色扮演增强").assertIsDisplayed()
+        compose.onNodeWithText("不绑定").performClick()
+        compose.waitForIdle()
+        assertEquals(1, clicked)
     }
 
     @Test

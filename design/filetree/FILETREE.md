@@ -397,7 +397,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── BackgroundPicker.kt · 背景图选择居中弹窗（横排「照片/链接」两键，URL 走二级输入弹窗——公共 TextInputDialog 薄委托；预览/移除已移——移除改设置页行长按）
 │           │   ├── AssistantTavernBindingViewModel.kt · Tavern 绑定 VM（1:1:1 语义：presetId 直写 / referencedWorldBookIds·referencedRegexScriptIds 单元素列表换绑，清除=空；候选三流只列全局库）
 │           │   ├── AssistantTavernBindingScreen.kt · Tavern 绑定子页（三大气泡选择器 ①预设 ②世界书 ③正则，宽胶囊样式对齐背景图气泡；点选弹窗暂选+「确定」提交换绑，长按已绑气泡行弹 ConfirmDeleteDialog 解绑，VM 即时 upsert 无保存按钮）；BindingKind 枚举与两弹窗宿主在 component/TavernBindingDialogs.kt，主件只留 collect/派生绑定/invoke
-│           │   ├── TavernBindingDialog.kt · 绑定候选居中弹窗（AlertDialog + TavernBindingOption；候选行=首字头像+名称+暂选对勾，右下「确定」提交/左下「取消」丢弃，限高滚动，空库提示且「确定」禁用）
+│           │   ├── TavernBindingDialog.kt · 绑定候选居中弹窗（AlertDialog + TavernBindingOption；候选行 = 公共 EntityOptionRow，点行暂选〔行尾圆圈随选标记、不提交〕，右下「确定」提交/左下「取消」丢弃，限高滚动，空库提示且「确定」禁用）
 │           │   ├── ImageStore.kt · 相册选图复制到私有目录 helper（背景图/头像共用）
 │           │   ├── component/      · feature 级子组件（思考子页分区 + 助手各子页分区/弹层 + 跨页共用字段件；无状态回调上抛）
 │           │   │   ├── ThinkingSections.kt · 分区外壳三件（标题行 primary+右侧动作钮 / surfaceBright 圆角卡片 / 标题+卡片竖排）+ ①请求体模板分区（CursorFollowTextField 等宽 13sp + editorFieldColors + 占位符提示）+ ④预览分区（只读等宽替换结果，无复制钮）
@@ -454,10 +454,10 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── McpStatusIcon.kt · MCP 两态图标（实心=已连/描边=未连；管理页 + 助手勾选页共用，两次法则自 McpServersScreen 抽出）
 │           │   │   ├── McpServerConfigContent.kt · 配置页（传输二选+名称/地址/请求头+启用〔拨动即落库〕+长时任务〔即时落盘〕；保存入口在顶栏右上、删除在列表页三点弹层 + McpServerConfigForm + 两开关行共用 McpSwitchRow/McpLongTaskRow；名/址/头三文本框下沉 McpServerTextFields）
 │           │   │   ├── McpServerToolsContent.kt · 工具页（按连接状态提示 + 工具卡 + 可编辑「给模型的描述」，CursorFollowTextField 3~6 行）
-│           │   │   ├── KnowledgeBindDialog.kt · 助手绑定知识库弹窗（单选 radio 列表：首项「不绑定」="" 软引用解绑 + 每库一项；选中即换绑落库收弹窗；BindOption 单选行 internal 两绑定弹窗共用）
+│           │   │   ├── KnowledgeBindDialog.kt · 助手绑定知识库弹窗（单选列表：首项「不绑定」="" 软引用解绑 + 每库一项；候选行 = 公共 EntityOptionRow；选中即换绑落库收弹窗）
 │           │   │   ├── WorkEnvBindDialog.kt · 助手绑定工作环境弹窗（照 KnowledgeBindDialog 逐形复刻：首项「不绑定」="" 解绑 + 每区一项；选中即换绑落库收弹窗）
 │           │   │   ├── WorkEnvToolsSection.kt · 助手本地工具页「工作环境」分区（照 KnowledgeToolsContent 逐形复刻：「文件工具」组开关 ⇄ localTools +「绑定工作环境」行显已绑区名/不绑定，Chevron 尾标）
-│           │   │   ├── ImageModelBindDialog.kt · 助手绑定生图模型弹窗（2026-10-18 图片生成 M1，照 WorkEnvBindDialog 逐形复刻：首项「不绑定」="" 解绑 + 每个 IMAGE 模型一项「模型名 · 服务商名」；选中即换绑落库收弹窗；空列表提示先去模型页添加——远端目录含 image 的自动分类）
+│           │   │   ├── ImageModelBindDialog.kt · 助手绑定生图模型弹窗（照 WorkEnvBindDialog 逐形复刻：首项「不绑定」="" 解绑 + 每个 IMAGE 模型一项「模型名 · 服务商名」；候选行 = 公共 EntityOptionRow；选中即换绑落库收弹窗；空列表提示先去模型页添加——远端目录含 image 的自动分类）
 │           │   │   └── ImageToolsSection.kt · 助手本地工具页「生图」分区（2026-10-18：「图片生成」组开关 ⇄ localTools +「绑定生图模型」行显已绑模型名·服务商名/不绑定，Chevron 尾标）
 │           │   ├── navigation/ToolsRoute.kt · LocalToolsRoute/LocalToolsDetailRoute(groupId)/HanimeSettingsRoute/McpServersRoute/McpServerDetailRoute(serverId) + AssistantLocalToolsRoute/AssistantMcpToolsRoute(assistantId) 助手两纯开关页
 │           │   └── di/ToolsModule.kt · toolsModule：viewModelOf(八个 Tool ViewModel)
@@ -1249,6 +1249,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── EntityCard.kt       · 实体卡片（全项目列表气泡唯一标准：行首图标内置（默认渲染 EntityIcon，iconType/iconImage/iconModifier 逃生参数，leading 槽位可整体覆盖）/ subtitle 第二行小字 / badge 徽标 / trailing 尾部控件槽位；titleModifier = 名称 Text 的共享元素槽位；覆盖 助手/提供商/预设/世界书/正则/知识库）
 │           │   │   ├── EntityIcon.kt       · 实体图标（全项目列表行首统一分发器：32 圆底盘 + 24 图标三级分发——image 真实头像 Crop 圆铺满（走 EntityImage）/ BrandIconType 品牌 SVG 命中走透明底盘 + Fit logo / 兜底透明底盘 + 首字符自然字号 onSecondaryContainer；ModelCard 直接调用）
 │           │   │   ├── EntityImage.kt      · 头像 / 实体图标图片共用底座（EntityImage + EntityImageCache，两次法则上提）：① 固定解码尺寸 EntityImageDecodeSize = Size(320,320)（覆盖最大档 88dp×3.5=308px）⇒ 共享元素两端 Coil 记忆缓存键（含 coil#size）**同键**，源端已解码那份目标端直接命中，12MP 原图解码不再落在转场窗口内；② 进程内 SynchronizedLruCache<String, ImageBitmap>（8 条 ≈3.3MB 上界，键 = 图片引用字符串、文件名带时间戳故天然不失效）组合期同步命中即 Image(bitmap) 首帧直画，未命中才回落 AsyncImage 并在 onSuccess 写回（只取 BitmapImage.bitmap 原样引用 + asImageBitmap 包装，不拷贝）
+│           │   │   ├── EntityOptionRow.kt  · 单选候选项行（绑定类弹窗统一行：行首 AvatarCircle 首字头像 + 名称 + 行尾 RadioButton 圆圈选中标记〔非对勾〕，整行可点、提交语义归调用方——点行暂选后「确定」或点选即生效皆适用；Tavern 绑定 + 知识库/工作环境/生图模型绑定四处共用）
 │           │   │   ├── EntityActionSheet.kt · 实体三点动作弹层（全项目唯一标准：提供商/预设/正则组/世界书/助手五处共用）：SheetAction 动作模型（destructive = error 红图标文字 / 默认 primary 图标），头部 avatarText 可选首字头像（avatarImage 图片引用），动作行不自动关弹层——收起时机归调用方（预设导出需保持到文件回调）
 │           │   │   ├── ConfirmDialog.kt    · 公共中性确认弹窗（title/message/confirmLabel/onDismiss/onConfirm + confirmColor 默认 primary；「删除」红按钮的语义由调用方给，不写死成删除——非删除类确认〔取消选择等〕借它避免按钮读成「删掉这个」）
 │           │   │   ├── ConfirmDeleteDialog.kt · 公共删除确认弹窗 = ConfirmDialog 薄委托（按钮走 common_delete 且 error 红 / common_cancel，title/message 参数传入保留各 feature 文案；助手/提供商/预设/世界书/正则组/知识库六处 + 提供商模型卡删除共用）
@@ -1361,7 +1362,7 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── src/test/java/com/mine/minechat/core/designsystem/component/
 │       │   └── SvgSilhouetteTest.kt · 剪影判定单测 7 例（JUnit5）：currentColor/无 fill 判剪影 · 写死黑白灰单色仍判剪影（#000 与 black 同色不裂两种）· 写死品牌色（粉/gold/rgb 彩色）不判剪影 · 真彩多色不判 · 黑白双色保守判真彩 · fill-opacity/stroke-width/fill-rule 不误当颜色 · 渐变看 stop-color、none/transparent 跳过
 │       └── src/androidTest/java/com/mine/minechat/core/designsystem/component/
-│           └── SharedComponentsSmokeTest.kt · 共享件渲染冒烟 6 例（JUnit4）：EntityCard 渲染与「更多」不穿透 onClick · ModelCard · ModelSelectSheet 组头+双卡+展栏计数 · ModelSelectSheet **同名提供商不合并成组**（重名回归钉，2026-10-10）· CursorFollowTextField snapshotFlow 上报；口径 = 假状态渲染不崩 + 关键节点在，不测像素（视觉归 @Preview）；⚠ 半展开 sheet 折叠线外 item 只能 assertExists（可见视口 < 布局视口，assertIsDisplayed 恒挂）
+│           └── SharedComponentsSmokeTest.kt · 共享件渲染冒烟 7 例（JUnit4）：EntityCard 渲染与「更多」不穿透 onClick · ModelCard · ModelSelectSheet 组头+双卡+展栏计数 · ModelSelectSheet **同名提供商不合并成组**（重名回归钉）· CursorFollowTextField snapshotFlow 上报 · EntityOptionRow 名称渲染与整行点击回调；口径 = 假状态渲染不崩 + 关键节点在，不测像素（视觉归 @Preview）；⚠ 半展开 sheet 折叠线外 item 只能 assertExists（可见视口 < 布局视口，assertIsDisplayed 恒挂）
 │
 ├── design/                         · 文档与素材区（六文体分类与目录归属权威 = design/claude/docs-rules.md；根目录只许存量散件 mr_new.svg + svg_to_path.py，禁止新增散件；列举档位按 docs-rules.md §4.2，草稿区素材增删不触发同步）
 │   ├── claude/                     · 权威详版规则区（根 CLAUDE.md 只留铁律速览 + 按需读取路由；细节禁止回填根文件）

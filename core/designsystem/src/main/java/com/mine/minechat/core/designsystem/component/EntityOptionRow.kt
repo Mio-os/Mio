@@ -1,0 +1,68 @@
+package com.mine.minechat.core.designsystem.component
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.MineChatTheme
+
+/**
+ * 单选候选项行（绑定类弹窗统一行，2026-10-18 用户拍板「借双方优点」合成）：
+ * 行首首字圆头像（[AvatarCircle]）+ 名称 + 行尾 [RadioButton] 单选圆圈
+ * （选中 = 圆圈中心标记，非对勾）。整行可点，[onClick] 的提交语义由调用方
+ * 自定义——点行暂选后「确定」提交（Tavern 绑定）或点选即生效（本地工具绑定）皆适用。
+ */
+@Composable
+fun EntityOptionRow(
+    name: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Dimens.cardGroupInnerCorner))
+            .clickable(onClick = onClick)
+            .padding(vertical = Dimens.spacingS),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Dimens.spacingM),
+    ) {
+        AvatarCircle(
+            text = name.trim().take(1).ifBlank { "?" },
+            size = Dimens.entityOptionRowAvatarSize,
+        )
+        Text(
+            text = name,
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        RadioButton(selected = selected, onClick = null)
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun EntityOptionRowPreview() {
+    MineChatTheme {
+        Column(modifier = Modifier.padding(Dimens.spacingL)) {
+            EntityOptionRow(name = "角色扮演增强", selected = true, onClick = {})
+            EntityOptionRow(name = "不绑定", selected = false, onClick = {})
+        }
+    }
+}

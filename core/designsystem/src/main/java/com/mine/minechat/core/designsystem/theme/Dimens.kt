@@ -44,6 +44,10 @@ object Dimens {
     val entityIconBase = 32.dp
     val entityIconSize = 24.dp
 
+    // ── 公共单选候选项行（ui/component/EntityOptionRow · 绑定类弹窗统一行）──
+    // 行首首字圆头像直径（对齐侧边栏切换助手/绑定弹窗的 32dp 档）
+    val entityOptionRowAvatarSize = 32.dp
+
     // ── CardGroup 分组气泡（公共组件 ui/component/CardGroup）──
     // 首/尾 item 外圆角、中间 item 内圆角、相邻 item 间空隙，三者叠加成「多 item 融合大气泡」。
     val cardGroupCorner = 20.dp

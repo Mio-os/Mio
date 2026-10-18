@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-18 · 绑定行统一为 EntityOptionRow（用户拍板「借双方优点」，六处候选同款）
+
+- **改了什么**：新公共组件 `core/designsystem/component/EntityOptionRow.kt`——行首 AvatarCircle 首字头像 + 名称 + 行尾 RadioButton 圆圈选中标记（非对勾），整行可点、提交语义归调用方；尺寸 `Dimens.entityOptionRowAvatarSize`（32dp）上提 theme。四处换装：`TavernBindingDialog`（尾部对勾→行尾圆圈，私有 BindingOptionRow 退役）+ 知识库/工作环境/生图模型三绑定弹窗（BindOption 左侧单选钮行退役，「不绑定」首行也带头像圆保持整列对齐；列表补 spacedBy(spacingS) 对齐 Tavern 节奏）。
+- **影响逻辑**：纯 UI 层——绑定回调/VM/落库零改动；交互语义各自保留（Tavern 仍点行暂选+「确定」提交，工具三弹窗仍选中即生效关闭）。feature:assistant 与 feature:tools 两模块共用 → 按两次法则上提 designsystem；`SharedComponentsSmokeTest` 增 EntityOptionRow 冒烟 1 例（共 7 例）。
+- **验证**：lineGate + designsystem androidTest 源集编译 + `:app:assembleRelease` 全绿；**新增冒烟用例本轮未真机执行**（connectedAndroidTest 未跑，以编译 + 装机为准）；装机 `minechat-release-20261018-17-06.apk`（ca772abf，已装机数据保留，lastUpdateTime 17:08:31）。
+- **连带文档**：FILETREE 五条目（EntityOptionRow 新增 + TavernBindingDialog/KnowledgeBindDialog/ImageModelBindDialog/SmokeTest 修订）；本条。
+
 ## 2026-10-18 · 本地工具列表页四分区统一分组形态 + 行副标题（用户拍板，续上一条）
 
 - **改了什么**：`LocalToolsScreen.kt` 知识/工作环境/生图三分区从「SectionTitle + EntityCard 独立卡」改为与「搜索」同款 CardGroup 分组——新私有件 `ToolSetGroup` 四分区共用（空组不渲染）；每行加副标题（约 10 字）：萌娘百科/Hanime1 复用既有 `tools_local_group_*_desc` 文案，新增 knowledge/workenv/image 三条 desc（「检索本地知识库文档」/「读写与检索工作区文件」/「生成图片并直接展示」）；`ToolSetCard`/`SectionTitle` 两私有件随之退役删除，EntityCard 退出本页。
