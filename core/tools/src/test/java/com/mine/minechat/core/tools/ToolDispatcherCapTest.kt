@@ -67,4 +67,11 @@ class ToolDispatcherCapTest {
         val edge = "y".repeat(24_000)
         assertEquals(edge, dispatch(ToolResultContent(edge)).text)
     }
+
+    /** 图片生成 D6：截断只动 text（`result.copy(text = …)` 语义天然带过），images 原样出关——钉死防手滑改成整包重建。 */
+    @Test
+    fun `图片回显 URI 原样带过不受文本截断影响`() {
+        val out = dispatch(ToolResultContent("x".repeat(30_000), images = listOf("file:///upload/gen_1_abcd.png")))
+        assertEquals(listOf("file:///upload/gen_1_abcd.png"), out.images)
+    }
 }

@@ -3,6 +3,21 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-18 · 图片生成 M1 落地（generate_image 全链 + v31 清库【破坏性已执行】+ 装机）
+
+- **改了什么**（T1–T9，方案修订块 r1 口径）：
+  - **数据**：`AssistantEntity`/`Assistant` 加 `image_model_id` 软引用（''=未绑定）；`MineChatDatabase` **v30→v31 清库**；`AssistantDao.clearOrphanModelRefs` 并入第三列清扫（@Transaction 三 UPDATE）；Mappers 双向映射。
+  - **契约**：`ToolResultContent` 加 `images: List<String>`（展示通道，不回传模型）；`ToolGroups.IMAGE_TOOL_ID="image"`（本地工具第五组）；domain 新仓库接口 `ImageGenerationRepository`（第 17 个）。
+  - **网络**：`core:network/imagegen/ImageGenerationRepositoryImpl`——POST {base}/images/generations 恒两键 {model,prompt}；`parseImagePayload` 纯函数双形双载体（OpenAI data[].b64_json|url + SiliconFlow images[].url，多张收首）；url 经同 client 下载为字节（签名 URL 有时效）；读超时 120s；全失败抛可读异常。
+  - **工具**：`core:tools/local/ImageGenTools.kt`——`generate_image` 单件；解析链 ChatSelection→助手→imageModelId→模型→provider；生成→落盘 `upload/gen_<millis>_<4hex>.<ext>`（魔数嗅探 PNG/JPG/WebP/GIF，纯 ASCII 名 = Uri.fromFile 同构）；**双通道并存（r1 策略甲）**：text 内嵌文件名+file://URI+Markdown 引导、images 带同一 URI；八种失败态全 ❌ 可读文本绝不抛。
+  - **chat 接线**：`ChatParts.appendToolImages`（空列表零变化）+ Runner 在工具行落定后、tool 消息回填前逐个追加 Image part——图上屏 + 随消息落库；**prompt 侧零足迹**（ChatInputMapper 历史映射忽略 Image，模型可见面只有工具文本）。
+  - **UI**：feature:tools「生图」第三分区三件套（`ImageToolsSection` + `ImageModelBindDialog` 条目=模型名·服务商名 + VM 加 ModelRepository 第四参与绑定处理器）；`LocalToolsScreen` 第四分区 + strings 9 条。
+  - **装配**：AppModules ToolCatalog 汇合第五组 `imageTools(..., File(androidContext().filesDir, upload))`；NetworkModule 绑生图接口。
+- **影响逻辑**：现有工具链零语义改动（dispatcher `result.copy` 天然带过 images，钉死防手滑）；普通工具结果 images 恒空零变化；附件回收/备份免费覆盖 gen_* 文件（同住 upload/）。
+- **⚠ 破坏性已执行（事后回报）**：v31 = 主库清空重建，装机后全部会话/助手/消息/模型/四件套数据归零（事前预告于方案 §4 与拍板记录）。
+- **验证**：`:app:compileDebugKotlin` + `lineGate` 全绿（带出 Mappers.kt 301 压线 → 按硬门规矩拆出 `MappersCodec.kt` 库列编解码四函数，Mappers/TavernMappers 同包零迁移）；新增 5 个测试文件 26 例全绿（ImageGenParseTest 9 / ImageGenToolTest 11 / AppendToolImagesTest 2 / AssistantImageModelRoundTripTest 3 / CapTest+1）+ OrphanModelRefTest 4 例扩 image 断言；装机 `minechat-release-20261018-15-33.apk`（8ea2cba8，**数据已被 v31 清掉**）。T10 真机验收七条待用户。
+- **连带文档**：FILETREE 21 条目同步；分家台账 T1–T9 勾销；方案 §6 实施记录；本条。
+
 ## 2026-10-18 · 图片生成方案拍板（修订块 r1；开工 T1–T10，本条仅记拍板）
 
 - **拍板**：「按你推荐的」——① D5-r1 工具结果文本内嵌**文件名 + file:// URI** + 引导语（模型可自主嵌 markdown 图，`MarkdownImageBlock` 直渲本地图）；② D5-r2 双通道策略**甲**：`images` 确定性上屏 + 文本 URI 嵌引并存**不去重**；③ D7-r1 落盘 **M1 同步**（异步化「预生成路径 + 完成后补 part」形态记 M1.5 备忘，触发 = 真机实测值得优化）。

@@ -34,6 +34,15 @@ internal fun appendPart(parts: MutableList<ChatMessagePart>, next: ChatMessagePa
 }
 
 /**
+ * 工具回媒体（图片生成 D6/r1）：工具结果带回显 URI 时逐个追加为 Image part——落点 = 工具行之后、
+ * tool 消息回填之前；空列表零变化（JVM 可测）。Image part = 展示/落库通道（粘性块不进任务盒，
+ * 与用户发图同款渲染），**不进任何 prompt**（`ChatInputMapper` 历史映射忽略 Image，模型可见面只有工具文本）。
+ */
+internal fun appendToolImages(parts: MutableList<ChatMessagePart>, images: List<String>) {
+    images.forEach { parts.add(ChatMessagePart.Image(it)) }
+}
+
+/**
  * 收尾归一（顶层纯函数，JVM 可测）：滤纯空白正文、思考段补结束时间、工具行去「执行中」态。正文不做任何推断性改写。
  * 全空返回空列表——落库门槛收紧：空响应由收尾处（finishPersist）判错走底部 Snackbar，不再落「（空回复）」兜底。
  */

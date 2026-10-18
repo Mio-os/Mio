@@ -35,6 +35,7 @@ class OrphanModelRefTest {
     /**
      * 盘面：提供商 p1（含 m1 / m2）、p2（含 m3）；三个助手分别引用 ——
      * a1 两列都指 p1 的模型、a2 只指聊天模型、a3 只指 p2 的压缩模型。
+     * 生图引用（2026-10-18 图片生成）：a1 另指 p1 的 m1（跟聊天引用同模型，验证同删同清不误伤）。
      */
     private class Fixture {
         val models = FakeModelDao(listOf(modelRow("m1", "p1"), modelRow("m2", "p1"), modelRow("m3", "p2")))
@@ -47,7 +48,7 @@ class OrphanModelRefTest {
 
         init {
             runBlocking {
-                assistants.upsert(assistantRow("a1", modelId = "m1", compressModelId = "m2"))
+                assistants.upsert(assistantRow("a1", modelId = "m1", compressModelId = "m2", imageModelId = "m1"))
                 assistants.upsert(assistantRow("a2", modelId = "m2"))
                 assistants.upsert(assistantRow("a3", compressModelId = "m3"))
             }
@@ -59,6 +60,7 @@ class OrphanModelRefTest {
             assistants.rows.forEach { row ->
                 assertTrue(row.modelId == null || row.modelId in live, "前置：${row.id} 的聊天模型引用不该已悬空")
                 assertTrue(row.compressModelId.isEmpty() || row.compressModelId in live, "前置：${row.id} 的压缩模型引用不该已悬空")
+                assertTrue(row.imageModelId.isEmpty() || row.imageModelId in live, "前置：${row.id} 的生图模型引用不该已悬空")
             }
         }
 
@@ -78,6 +80,7 @@ class OrphanModelRefTest {
         val a1 = f.assistant("a1")
         assertNull(a1.modelId, "a1 的聊天模型引用必须被清")
         assertEquals("m2", a1.compressModelId, "a1 的压缩模型引用指向仍在的 m2，不该被连坐")
+        assertEquals("", a1.imageModelId, "a1 的生图模型引用同指被删的 m1 → 清成空串（2026-10-18 图片生成）")
         // a2 指向 m2（没被删）→ 原样；a3 只指 p2 的 m3 → 原样。
         assertEquals("m2", f.assistant("a2").modelId, "a2 指向仍在的 m2，不该被误伤")
         assertEquals("m3", f.assistant("a3").compressModelId, "a3 只碰 p2 的 m3，不该被误伤")
@@ -94,6 +97,7 @@ class OrphanModelRefTest {
         val a1 = f.assistant("a1")
         assertNull(a1.modelId, "a1 的聊天模型引用指向 m1（随提供商没了）→ 清")
         assertEquals("", a1.compressModelId, "a1 的压缩模型引用指向 m2（同样没了）→ 清成空串")
+        assertEquals("", a1.imageModelId, "a1 的生图模型引用同随 p1 没了 → 清成空串")
         assertNull(f.assistant("a2").modelId, "a2 指向 m2 → 清")
         assertEquals("m3", f.assistant("a3").compressModelId, "a3 只碰 p2 的 m3，不该被误伤")
     }

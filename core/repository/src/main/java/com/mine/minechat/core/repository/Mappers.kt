@@ -15,11 +15,8 @@ import com.mine.minechat.core.model.McpServer
 import com.mine.minechat.core.model.McpTransport
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
-import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.core.model.TokenUsage
-import com.mine.minechat.core.model.defaultThinking
 import com.mine.minechat.core.model.log.MineLog
-import kotlinx.serialization.json.Json
 
 /*
  * 实体（data/local/entity）↔ 领域模型（domain/model）映射。
@@ -106,6 +103,7 @@ internal fun Assistant.toEntity(
     enabledMcpTools = enabledMcpTools.joinToString(","),
     knowledgeBaseId = knowledgeBaseId,
     workenvId = workenvId,
+    imageModelId = imageModelId,
     compressModelId = compressModelId,
     compressTriggerPercent = compressTriggerPercent,
     compressKeepPercent = compressKeepPercent,
@@ -157,6 +155,7 @@ internal fun AssistantEntity.toDomain(
     enabledMcpTools = enabledMcpTools.splitToList(),
     knowledgeBaseId = knowledgeBaseId,
     workenvId = workenvId,
+    imageModelId = imageModelId,
     compressModelId = compressModelId,
     compressTriggerPercent = compressTriggerPercent,
     compressKeepPercent = compressKeepPercent,
@@ -167,38 +166,6 @@ internal fun AssistantEntity.toDomain(
     referencedWorldBookIds = referencedWorldBookIds,
     referencedRegexScriptIds = referencedRegexScriptIds,
 )
-
-/** 字符串列表 → JSON 数组字符串（角色卡列表字段存列用；含特殊字符安全，区别于逗号拼接）。 */
-internal fun List<String>.toJsonArrayString(): String =
-    kotlinx.serialization.json.JsonArray(map { kotlinx.serialization.json.JsonPrimitive(it) }).toString()
-
-/**
- * 某协议的思考配置 → 存列 JSON 字符串。
- * **等于该协议默认就存空串**（跟随默认演进而非冻结旧默认；先例 = `Provider.baseUrls` 的「缺省空串」口径）。
- * ⚠ 基准是**该协议默认**（[ProviderType.defaultThinking]），不是 `ThinkingConfig()`——
- * 后者是 OpenAI 口径，拿它当基准会把 Gemini/Claude 的默认误判成「已自定义」而写库。
- */
-internal fun Map<ProviderType, ThinkingConfig>.columnStringFor(type: ProviderType): String {
-    val cfg = this[type] ?: return ""
-    return if (cfg == type.defaultThinking()) "" else Json.encodeToString(ThinkingConfig.serializer(), cfg)
-}
-
-/** 存列 JSON 字符串 → 该协议的思考配置（空串 / 解析失败 = 不落键，读取侧回退该协议默认）。 */
-internal fun MutableMap<ProviderType, ThinkingConfig>.putColumn(type: ProviderType, raw: String) {
-    if (raw.isBlank()) return
-    runCatching { Json.decodeFromString(ThinkingConfig.serializer(), raw) }.getOrNull()?.let { put(type, it) }
-}
-
-/** JSON 数组字符串 → 字符串列表（解析失败回退空表，老数据默认 '[]'）。 */
-internal fun String.fromJsonArrayString(): List<String> =
-    runCatching {
-        val array = kotlinx.serialization.json.Json.parseToJsonElement(this) as? kotlinx.serialization.json.JsonArray
-            ?: return emptyList()
-        array.mapNotNull { el ->
-            val p = el as? kotlinx.serialization.json.JsonPrimitive ?: return@mapNotNull null
-            if (p.isString) p.content else null
-        }
-    }.getOrDefault(emptyList())
 
 // ---- Session ----
 

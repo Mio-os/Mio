@@ -19,8 +19,15 @@ data class ToolDefinition(
     val group: String = "",
 )
 
-/** 工具执行结果：回传模型的文本 + 是否出错。 */
+/**
+ * 工具执行结果：回传模型的文本 + 是否出错 + 回显给用户的图片（图片生成 D6）。
+ *
+ * [images] = 本地 `file://` URI 列表（**展示通道**）：runner 逐个追加为 `ChatMessagePart.Image`
+ * （上屏 + 随消息落库），**不回传模型**——模型可见面始终只有 [text]（prompt 侧零足迹：
+ * `ChatInputMapper` 历史映射忽略 Image）。本地生图工具填单元素；MCP 工具恒空（M1 无 MCP 回媒体面）。
+ */
 data class ToolResultContent(
     val text: String,
     val isError: Boolean = false,
+    val images: List<String> = emptyList(),
 )

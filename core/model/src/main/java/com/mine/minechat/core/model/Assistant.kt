@@ -128,6 +128,11 @@ data class Assistant(
     val knowledgeBaseId: String = "",
     /** 绑定的工作环境 id（软引用，"" = 未绑定；删工作区不动此列，workenv_* 工具查不到即报可读错误，对齐 [knowledgeBaseId] 先例）。 */
     val workenvId: String = "",
+    /**
+     * 绑定的生图模型 id（软引用，"" = 未绑定；`generate_image` 工具据此解析生图模型与 provider）。
+     * 删模型/删提供商时由 `AssistantDao.clearOrphanModelRefs` 主动清空；查到悬空由工具报可读错误（对齐 [compressModelId] 清理先例）。
+     */
+    val imageModelId: String = "",
     // ---- 自动压缩（详见 design/功能/自动压缩/方案.md §1/§3） ----
     /**
      * 压缩用的模型 id（**软引用**，"" = 未配置 ⇒ 压缩整体不可用：手动入口置灰、自动不触发）。

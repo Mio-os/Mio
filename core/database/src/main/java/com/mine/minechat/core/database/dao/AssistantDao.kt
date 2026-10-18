@@ -33,18 +33,20 @@ interface AssistantDao {
     /**
      * 清扫指不到任何模型行的**悬空软引用**（2026-09-29）：删模型 / 删提供商（模型随之级联）后调用。
      *
-     * 两个引用列都是软引用（无 FK，见 [AssistantEntity] 的口径），所以删模型**必须**配一次清扫；
+     * 三个引用列都是软引用（无 FK，见 [AssistantEntity] 的口径），所以删模型**必须**配一次清扫；
      * 不清的话助手侧留着指向空处的 id——胶囊显示「未选择」（按 id 查不到），
      * 而按 id 判空的可用性判据会说「已配置」，两处各说各话（真机走查抓到的原貌）。
      *
      * 写回的「未配置」取值与写入路径逐字一致：`model_id` → NULL（`Mappers` 存列时 `ifBlank { null }`）、
-     * `compress_model_id` → `''`（非空列，默认值即空串）。故清扫过的行与用户手动「取消选择」的行不可区分。
+     * `compress_model_id` / `image_model_id` → `''`（非空列，默认值即空串）。故清扫过的行与用户手动
+     * 「取消选择」的行不可区分。
      *
-     * 一条 `@Transaction` 包两个 UPDATE：两列必须同生同死，中途失败留一半 = 又一种半悬空态。
-     * 返回受影响行数（= 两个 UPDATE 之和），仅供测试与排查，调用方不消费。
+     * 一条 `@Transaction` 包三个 UPDATE：三列必须同生同死，中途失败留一半 = 又一种半悬空态。
+     * 返回受影响行数（= 三个 UPDATE 之和），仅供测试与排查，调用方不消费。
      */
     @Transaction
-    suspend fun clearOrphanModelRefs(): Int = clearOrphanModelId() + clearOrphanCompressModelId()
+    suspend fun clearOrphanModelRefs(): Int =
+        clearOrphanModelId() + clearOrphanCompressModelId() + clearOrphanImageModelId()
 
     @Query(
         "UPDATE assistant SET model_id = NULL " +
@@ -57,4 +59,10 @@ interface AssistantDao {
             "WHERE compress_model_id <> '' AND compress_model_id NOT IN (SELECT id FROM model)",
     )
     suspend fun clearOrphanCompressModelId(): Int
+
+    @Query(
+        "UPDATE assistant SET image_model_id = '' " +
+            "WHERE image_model_id <> '' AND image_model_id NOT IN (SELECT id FROM model)",
+    )
+    suspend fun clearOrphanImageModelId(): Int
 }

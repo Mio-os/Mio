@@ -13,3 +13,10 @@ const val KNOWLEDGE_TOOL_ID = "knowledge"
  * 显示名「工作环境」是 UI 文案；工具名全前缀 `workenv_` 防 bindingTools 的 distinctBy(name) 吞撞名。
  */
 const val WORKENV_TOOL_ID = "workenv"
+
+/**
+ * 图片生成工具组 id（单件 `generate_image`；实现在 core:tools，`design/功能/图片生成/方案.md` D10）。
+ * 常量放 core:domain 同理：feature:tools（分区/开关/绑定页）不能依赖 core:tools。
+ * 显示名「图片生成」是 UI 文案。
+ */
+const val IMAGE_TOOL_ID = "image"

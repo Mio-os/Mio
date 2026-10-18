@@ -8,8 +8,8 @@ import androidx.room.PrimaryKey
  * 助手（角色/人设）实体，表 `assistant`。
  * 对齐 domain `Assistant`；`model_id` 为软引用（无 FK），存字符串、可指向尚未添加的模型。
  * **删模型时清引用**（2026-09-29 起）：删模型 / 删提供商（模型级联）后在**同一事务**里调
- * `AssistantDao.clearOrphanModelRefs()` 把指不到行的 `model_id` / `compress_model_id` 写回「未配置」——
- * 软引用指的是「可指向尚未添加的模型」（先填 id 后建模型），**不是**「可以永久悬空」。
+ * `AssistantDao.clearOrphanModelRefs()` 把指不到行的 `model_id` / `compress_model_id` / `image_model_id`
+ * 写回「未配置」——软引用指的是「可指向尚未添加的模型」（先填 id 后建模型），**不是**「可以永久悬空」。
  * 角色卡字段平铺成列（列表字段存 JSON 字符串，同 local_tools 先例）；`name` 即角色名（同源不重复存）。
  */
 @Entity(tableName = "assistant")
@@ -61,6 +61,8 @@ data class AssistantEntity(
     @ColumnInfo(name = "knowledge_base_id") val knowledgeBaseId: String = "",
     /** 绑定的工作环境 id（软引用，无 FK——工作区存储是文件系统即真相；空串 = 未绑定；不声明 defaultValue 照上行先例）。 */
     @ColumnInfo(name = "workenv_id") val workenvId: String = "",
+    /** 绑定的生图模型 id（软引用，无 FK；空串 = 未绑定；删模型由 clearOrphanModelRefs 主动清空；不声明 defaultValue 照上行先例）。 */
+    @ColumnInfo(name = "image_model_id") val imageModelId: String = "",
     // ---- 自动压缩（详见 design/功能/自动压缩/方案.md §3.1/§3.2） ----
     /** 压缩用的模型 id（软引用，无 FK；空串 = 未配置 ⇒ 压缩不可用）。取值经 `TaskModelResolver`，勿直读。 */
     @ColumnInfo(name = "compress_model_id") val compressModelId: String = "",

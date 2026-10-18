@@ -15,6 +15,7 @@ import com.mine.minechat.core.designsystem.component.EntityCard
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.domain.tool.IMAGE_TOOL_ID
 import com.mine.minechat.core.domain.tool.KNOWLEDGE_TOOL_ID
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.domain.tool.WORKENV_TOOL_ID
@@ -29,7 +30,7 @@ import kotlinx.serialization.json.buildJsonObject
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * 本地工具列表页：按「工具类型」三路分区（搜索 / 知识 / 工作环境，2026-10-04 D11），
+ * 本地工具列表页：按「工具类型」四路分区（搜索 / 知识 / 工作环境 / 生图），
  * 分区下是「工具集」——复用助手条目组件（左侧头像 + 名称 + 右侧三点），点进去看该工具集的具体工具。
  */
 @Composable
@@ -50,24 +51,26 @@ private fun LocalToolsScreenContent(
     SettingsPage(title = stringResource(R.string.tools_local_title), onBack = onBack) {
         // 分区「搜索」：网络检索类工具集（萌娘百科 + Hanime1，顺序 = app DI 装配顺序）
         SectionTitle(stringResource(R.string.tools_local_section_search))
-        toolSets.filter { it.id != KNOWLEDGE_TOOL_ID && it.id != WORKENV_TOOL_ID }.forEach { toolSet ->
-            ToolSetCard(toolSet = toolSet, onClick = onToolSetClick)
-        }
+        toolSets
+            .filter { it.id != KNOWLEDGE_TOOL_ID && it.id != WORKENV_TOOL_ID && it.id != IMAGE_TOOL_ID }
+            .forEach { toolSet -> ToolSetCard(toolSet = toolSet, onClick = onToolSetClick) }
         // 分区「知识」：本地知识库检索（RAG 搜索，工具集来自 core:knowledge 的 knowledge 组）
         val knowledgeSets = toolSets.filter { it.id == KNOWLEDGE_TOOL_ID }
         if (knowledgeSets.isNotEmpty()) {
             SectionTitle(stringResource(R.string.tools_local_section_knowledge))
-            knowledgeSets.forEach { toolSet ->
-                ToolSetCard(toolSet = toolSet, onClick = onToolSetClick)
-            }
+            knowledgeSets.forEach { toolSet -> ToolSetCard(toolSet = toolSet, onClick = onToolSetClick) }
         }
         // 分区「工作环境」：AI 工作区文件面（workenv_* 八件套，来自 core:workenv 的 workenv 组）
         val workEnvSets = toolSets.filter { it.id == WORKENV_TOOL_ID }
         if (workEnvSets.isNotEmpty()) {
             SectionTitle(stringResource(R.string.tools_local_section_workenv))
-            workEnvSets.forEach { toolSet ->
-                ToolSetCard(toolSet = toolSet, onClick = onToolSetClick)
-            }
+            workEnvSets.forEach { toolSet -> ToolSetCard(toolSet = toolSet, onClick = onToolSetClick) }
+        }
+        // 分区「生图」：图片生成（generate_image，来自 core:tools 的 image 组）
+        val imageSets = toolSets.filter { it.id == IMAGE_TOOL_ID }
+        if (imageSets.isNotEmpty()) {
+            SectionTitle(stringResource(R.string.tools_local_section_image))
+            imageSets.forEach { toolSet -> ToolSetCard(toolSet = toolSet, onClick = onToolSetClick) }
         }
     }
 }
@@ -83,13 +86,14 @@ private fun ToolSetCard(toolSet: ToolSet, onClick: (String) -> Unit) {
     )
 }
 
-/** 工具集显示名：group id → 中文名（「RAG 搜索」/「工作环境」为 knowledge/workenv 组的 UI 文案，其余兜底回 id）。列表页与详情页共用（同模块两处消费 → internal）。 */
+/** 工具集显示名：group id → 中文名（「RAG 搜索」/「工作环境」/「图片生成」为 knowledge/workenv/image 组的 UI 文案，其余兜底回 id）。列表页与详情页共用（同模块两处消费 → internal）。 */
 @Composable
 internal fun toolSetDisplayName(id: String): String = when (id) {
     MOEGIRL_TOOL_ID -> stringResource(R.string.tools_local_group_moegirl)
     HANIME_TOOL_ID -> stringResource(R.string.tools_local_group_hanime)
     KNOWLEDGE_TOOL_ID -> stringResource(R.string.tools_local_group_knowledge)
     WORKENV_TOOL_ID -> stringResource(R.string.tools_local_group_workenv)
+    IMAGE_TOOL_ID -> stringResource(R.string.tools_local_group_image)
     else -> id
 }
 
@@ -122,6 +126,7 @@ private fun LocalToolsScreenPreview() {
                 ToolSet(id = HANIME_TOOL_ID, tools = listOf(mockTool("hanime_search", "Hanime平台里番动漫搜索，返回列表"))),
                 ToolSet(id = KNOWLEDGE_TOOL_ID, tools = listOf(mockTool("search_knowledge", "检索知识库中的文档资料"))),
                 ToolSet(id = WORKENV_TOOL_ID, tools = listOf(mockTool("workenv_list_files", "列出工作环境目录下的文件与子目录"))),
+                ToolSet(id = IMAGE_TOOL_ID, tools = listOf(mockTool("generate_image", "生成一张图片并直接展示给用户"))),
             ),
             onBack = {},
             onToolSetClick = {},

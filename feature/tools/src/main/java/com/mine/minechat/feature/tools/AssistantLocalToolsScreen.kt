@@ -17,10 +17,14 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.tool.KNOWLEDGE_TOOL_ID
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.KnowledgeBase
+import com.mine.minechat.core.model.ModelInfo
+import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.WorkEnv
 import com.mine.minechat.core.tools.local.HANIME_TOOL_ID
 import com.mine.minechat.core.tools.local.MOEGIRL_TOOL_ID
 import com.mine.minechat.feature.tools.R
+import com.mine.minechat.feature.tools.component.ImageModelBindDialog
+import com.mine.minechat.feature.tools.component.ImageToolsSection
 import com.mine.minechat.feature.tools.component.KnowledgeBindDialog
 import com.mine.minechat.feature.tools.component.WorkEnvBindDialog
 import com.mine.minechat.feature.tools.component.WorkEnvToolsSection
@@ -30,8 +34,8 @@ import org.koin.androidx.compose.koinViewModel
  * 助手·本地工具开关页（纯开关页，无页签）：勾选把工具组 id 写进 [Assistant.localTools]，
  * 即时 upsert、无保存按钮。聊天配置栏「工具」弹窗与助手详情入口直达本页
  * （MCP 姊妹页见 [AssistantMcpToolsScreen]；旧页签合一页已退役——弹窗本身就是页签）。
- * 知识分区 = RAG 搜索开关 + 绑定知识库行；工作环境分区 = 文件工具开关 + 绑定工作环境行
- * （两分区同款：软引用换绑，弹窗单选即生效）。
+ * 知识分区 = RAG 搜索开关 + 绑定知识库行；工作环境分区 = 文件工具开关 + 绑定工作环境行；
+ * 生图分区 = 图片生成开关 + 绑定生图模型行（三分区同款：软引用换绑，弹窗单选即生效）。
  */
 @Composable
 fun AssistantLocalToolsScreen(
@@ -44,6 +48,8 @@ fun AssistantLocalToolsScreen(
     val showBindDialog by viewModel.showBindDialog.collectAsStateWithLifecycle()
     val workEnvs by viewModel.workEnvs.collectAsStateWithLifecycle()
     val showWorkEnvBindDialog by viewModel.showWorkEnvBindDialog.collectAsStateWithLifecycle()
+    val imageModels by viewModel.imageModels.collectAsStateWithLifecycle()
+    val showImageModelBindDialog by viewModel.showImageModelBindDialog.collectAsStateWithLifecycle()
     LaunchedEffect(assistantId) { viewModel.load(assistantId) }
 
     SettingsPage(title = stringResource(R.string.tools_local_title), onBack = onBack) {
@@ -59,6 +65,12 @@ fun AssistantLocalToolsScreen(
             workEnvs = workEnvs,
             onToggleTool = viewModel::onToggleTool,
             onBindWorkEnvClick = viewModel::onBindWorkEnvClick,
+        )
+        ImageToolsSection(
+            assistant = assistant,
+            imageModels = imageModels,
+            onToggleTool = viewModel::onToggleTool,
+            onBindImageModelClick = viewModel::onBindImageModelClick,
         )
     }
 
@@ -77,6 +89,14 @@ fun AssistantLocalToolsScreen(
                 currentId = current.workenvId,
                 onSelect = viewModel::onWorkEnvSelect,
                 onDismiss = viewModel::onWorkEnvBindDialogDismiss,
+            )
+        }
+        if (showImageModelBindDialog) {
+            ImageModelBindDialog(
+                imageModels = imageModels,
+                currentId = current.imageModelId,
+                onSelect = viewModel::onImageModelSelect,
+                onDismiss = viewModel::onImageModelBindDialogDismiss,
             )
         }
     }
@@ -158,7 +178,7 @@ private fun AssistantLocalToolsPreview() {
         val assistant = Assistant(
             id = "a1", name = "默认助手", avatar = "", systemPrompt = "你好",
             modelId = "claude-sonnet", localTools = listOf(MOEGIRL_TOOL_ID),
-            knowledgeBaseId = "kb1", workenvId = "env1",
+            knowledgeBaseId = "kb1", workenvId = "env1", imageModelId = "img1",
         )
         val kbs = listOf(KnowledgeBase(id = "kb1", name = "世界观设定"))
         LocalToolsContent(assistant = assistant, onToggleTool = { _, _ -> })
@@ -173,6 +193,14 @@ private fun AssistantLocalToolsPreview() {
             workEnvs = listOf(WorkEnv(id = "env1", name = "测试区")),
             onToggleTool = { _, _ -> },
             onBindWorkEnvClick = {},
+        )
+        ImageToolsSection(
+            assistant = assistant,
+            imageModels = listOf(
+                ModelInfo(id = "img1", wireId = "Kwai-Kolors/Kolors", name = "Kolors", providerId = "p1", providerName = "SiliconFlow", type = ModelType.IMAGE),
+            ),
+            onToggleTool = { _, _ -> },
+            onBindImageModelClick = {},
         )
     }
 }

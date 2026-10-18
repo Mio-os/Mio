@@ -98,7 +98,8 @@ internal class FakeAssistantDao(private val models: FakeModelDao) : AssistantDao
         rows.removeAll { it.id == assistant.id }
     }
 
-    override suspend fun clearOrphanModelRefs(): Int = clearOrphanModelId() + clearOrphanCompressModelId()
+    override suspend fun clearOrphanModelRefs(): Int =
+        clearOrphanModelId() + clearOrphanCompressModelId() + clearOrphanImageModelId()
 
     override suspend fun clearOrphanModelId(): Int {
         val live = models.rows.mapTo(HashSet()) { it.id }
@@ -119,13 +120,24 @@ internal class FakeAssistantDao(private val models: FakeModelDao) : AssistantDao
         }
         return n
     }
+
+    override suspend fun clearOrphanImageModelId(): Int {
+        val live = models.rows.mapTo(HashSet()) { it.id }
+        var n = 0
+        rows.replaceAll { row ->
+            val ref = row.imageModelId
+            if (ref.isEmpty() || ref in live) row else row.copy(imageModelId = "").also { n++ }
+        }
+        return n
+    }
 }
 
-/** 助手行工厂：只有软引用两列与测试相关，其余取实体默认值。 */
+/** 助手行工厂：只有软引用三列与测试相关，其余取实体默认值。 */
 internal fun assistantRow(
     id: String,
     modelId: String? = null,
     compressModelId: String = "",
+    imageModelId: String = "",
 ): AssistantEntity = AssistantEntity(
     id = id,
     name = "助手$id",
@@ -133,6 +145,7 @@ internal fun assistantRow(
     systemPrompt = "",
     modelId = modelId,
     compressModelId = compressModelId,
+    imageModelId = imageModelId,
 )
 
 internal fun modelRow(id: String, providerId: String = "p1"): ModelEntity =

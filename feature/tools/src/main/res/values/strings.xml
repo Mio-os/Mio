@@ -40,6 +40,19 @@
     <string name="tools_assistant_workenv_bind_none">不绑定</string>
     <string name="tools_assistant_workenv_bind_cancel">取消</string>
 
+    <!-- 助手·本地工具开关页（生图组，2026-10-18 图片生成 M1） -->
+    <string name="tools_assistant_image_section">生图</string>
+    <string name="tools_assistant_image_group">图片生成</string>
+    <string name="tools_assistant_image_group_desc">启用 generate_image 生成图片并展示</string>
+    <string name="tools_assistant_image_bind">绑定生图模型</string>
+    <string name="tools_assistant_image_bind_none">不绑定</string>
+    <string name="tools_assistant_image_bind_cancel">取消</string>
+    <string name="tools_assistant_image_bind_empty">先在模型页添加 IMAGE 类型模型（远端目录含 image 的会自动分类）</string>
+
+    <!-- 本地工具列表页（生图分区） -->
+    <string name="tools_local_section_image">生图</string>
+    <string name="tools_local_group_image">图片生成</string>
+
     <!-- MCP 服务器 -->
     <string name="tools_mcp_title">MCP</string>
     <string name="tools_mcp_empty">暂无 MCP 服务器，点击右上角 + 添加</string>
