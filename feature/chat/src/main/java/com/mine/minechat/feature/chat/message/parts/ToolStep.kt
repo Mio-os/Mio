@@ -20,7 +20,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -149,7 +151,16 @@ private fun ToolStepPreview() {
 private fun ToolResultSheet(part: ChatMessagePart.Tool, images: List<ChatMessagePart.Image>, onDismiss: () -> Unit) {
     val hasArguments = part.arguments.isNotBlank()
     val hasResult = part.content.isNotBlank()
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        // alpha28 迁移：skipPartiallyExpanded=true ≙ 只留 Hidden/Expanded 两档（2026-10-18 真机反馈修跳变）：
+        // 默认三档带「半开档」——内容高跨过阈值时弹窗落半开位；回显图是异步长高的大块（解码前零高），
+        // 开窗后才把内容顶过阈值 ⇒ 锚点重结算 = 「先全显再塌缩」的可见跳动。两档后多高开多高，无可塌缩档。
+        sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        ),
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

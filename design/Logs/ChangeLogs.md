@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-18 · 工具面板首帧高度跳变修复（r2 附带；两档化 + 图尺寸预定）
+
+- **触发**：r2 装机后用户真机反馈——点开工具行，第一帧图片全显、随后弹窗往下缩一截（「先 120 后缩 100」），手动滚动才正常；只带图时出现。
+- **根因（两层叠加）**：① `ToolResultSheet` 用 `ModalBottomSheet` 默认三档态（带半开档）——内容高跨过阈值时弹窗落半开位；② `ImageAttachment` 是裸 `AsyncImage`（解码前零高、不预定尺寸）——回显图是「开窗后才异步长高」的单块大高度，把内容顶过阈值 ⇒ 锚点重结算 = 可见塌缩。文本段高度首帧同步可知，永不触发；对照好先例 = 模型选择器（两档 + `fillMaxHeight(0.95)` 钉死）。
+- **改了什么**：① ToolResultSheet 改 **Hidden/Expanded 两档**（对齐 MessageMoreSheet/ModelPickerSheet 先例，`rememberBottomSheetState(enabledValues)`）——多高开多高、无可塌缩档；② `ImageAttachment` **尺寸预定**——本地文件 BitmapFactory 只解 bounds（亚毫秒、LruMap 64 路径缓存、主线程契约）拿宽高比先 `aspectRatio` 占位，首帧布局即最终高度，解码落地无缝换图；探不到退回原行为。顺带气泡内用户发图的开窗长高也一并治了。
+- **验证**：compileDebugKotlin + lineGate + feature:chat 单测全绿；装机 `minechat-release-20261018-16-08.apk`（ca772abf）待用户复验「点开即最终形态」。
+- **连带文档**：FILETREE 两条目；方案 §6；本条。
+
 ## 2026-10-18 · 图片生成 r2：回显图收进工具行（真机验收反馈修正；T10 进行中）
 
 - **触发**：T10 真机验收用户反馈——生成图以独立块直接落在消息流里（盒外恒可见），预期是「收在工具里、点开工具才见」；追问确认 r1 拍板时「图在盒外还是盒内」未被单独立为拍板点（我的疏漏），用户改向拍板 **r2 = 收进工具行**。

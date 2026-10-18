@@ -1,6 +1,8 @@
 package com.mine.minechat.feature.chat.message.parts
 
+import android.graphics.BitmapFactory
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -10,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -21,6 +24,7 @@ import coil3.compose.AsyncImage
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.attachment.AttachmentPaths
+import com.mine.minechat.feature.chat.LruMap
 import java.io.File
 
 // 消息内附件渲染尺寸（私有，仅本文件用）
@@ -29,16 +33,38 @@ private val AttachmentImageCorner = 16.dp
 private val AttachmentFileIconSize = 20.dp
 private val AttachmentFileCorner = 12.dp
 
+/**
+ * 图片宽高比探针缓存（路径 → aspect，主线程 LruMap 契约同 [LruMap]）：**尺寸预定**（2026-10-18
+ * r2 首帧高度跳变根治）——`AsyncImage` 解码完成前零高度，气泡/弹窗内容事后长出 = 可见跳动；
+ * 本地文件只解 bounds（[BitmapFactory] 头部读取，亚毫秒、每路径一次）先占住最终高，解码落地无缝换图。
+ * 探不到（非图/损坏/远程路径）**不缓存**——下次重探同为亚毫秒级，可接受。
+ */
+private val ImageAspectCache = LruMap<String, Float>(64)
+
+private fun imageAspectRatio(file: File): Float? {
+    ImageAspectCache[file.absolutePath]?.let { return it }
+    val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.absolutePath, opts)
+    if (opts.outWidth <= 0 || opts.outHeight <= 0) return null
+    val aspect = opts.outWidth.toFloat() / opts.outHeight
+    ImageAspectCache[file.absolutePath] = aspect
+    return aspect
+}
+
 /** 消息气泡里的图片附件：随宽度等比铺开、圆角裁切（用户消息靠右、助手靠左对齐）。 */
 @Composable
 internal fun ImageAttachment(url: String, modifier: Modifier = Modifier) {
+    // ⚠ 经 localPathOf 解码（2026-09-26 #18）：落库 url 是百分号转义形态，裸剥前缀 ⇒ 气泡图裂图
+    val file = File(AttachmentPaths.localPathOf(url) ?: url)
+    // 尺寸预定（r2）：首帧布局即最终高度；探不到退回原行为（零高 → 解码落地长出）
+    val aspect = remember(file) { imageAspectRatio(file) }
     AsyncImage(
-        // ⚠ 经 localPathOf 解码（2026-09-26 #18）：落库 url 是百分号转义形态，裸剥前缀 ⇒ 气泡图裂图
-        model = File(AttachmentPaths.localPathOf(url) ?: url),
+        model = file,
         contentDescription = null,
         contentScale = ContentScale.FillWidth,
         modifier = modifier
             .fillMaxWidth(AttachmentImageMaxWidthFraction)
+            .then(if (aspect != null) Modifier.aspectRatio(aspect) else Modifier)
             .clip(RoundedCornerShape(AttachmentImageCorner)),
     )
 }
