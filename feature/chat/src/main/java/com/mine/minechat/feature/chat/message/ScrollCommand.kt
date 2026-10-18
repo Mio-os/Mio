@@ -16,8 +16,8 @@ internal sealed interface ScrollCommand {
     data object Settle : ScrollCommand
 
     /**
-     * 生成中逐字钉底：观察器按**外因**点火（① chunk 到达 ② 渲染提交脉冲 ③ 底边越过锚线正向补钉，
-     * 见 [FollowStateObserver] KDoc），过闸同 Settle。
+     * 生成中逐字钉底：观察器按**外因**点火（① chunk 到达 ② 渲染提交脉冲；③ 反馈环已退役
+     * 2026-10-18 十八拍，见 [FollowStateObserver] KDoc），过闸同 Settle。
      * 执行 = **合流异步 requestScrollToItem**（与增长同一次测量原子落地：零下垂零闪烁、
      * 无在飞状态手势零阻拦）；[ScrollDirector.send] 对其电平去重（第二保险）。
      * ⚠ 重点教训（2026-09-21 两轮事故）：同步强制重测 Pin × per-layout 点火 = 活锁 ANR；
@@ -41,10 +41,10 @@ internal sealed interface ScrollCommand {
     data class ShiftContent(val contentShiftPx: Float) : ScrollCommand
 
     /**
-     * 用户读位意图（显式，不受 following 闸——它**置** following）：思考卡展开/收起等用户点开的
-     * 高度变化前下发。语义 = 用户在读这里——后续增长不得点火钉底传送（十七拍：生成期展开思考卡
-     * ⇒ 反馈环③把视口传送到底部「往上弹抖」的真凶；[FollowStateObserver] 三源全过 following 闸，
-     * 一旗即静默）。落位交给 LazyList 顶锚默认语义（卡顶纹丝不动、内容下推）。
+     * 用户读位意图（显式，不受 following 闸）：思考卡展开/收起等用户点开的交互前下发。执行 = 置
+     * **读位静默窗**（[FollowState.readingHoldUntilMs]，[ReadingHoldMs] 时长）——窗内观察器①②停火，
+     * 展开动画 + 读位期视口纹丝不动（LazyList 顶锚默认语义：卡顶不动、内容下推）；窗后流式钉底
+     * 自动恢复（十八拍 2026-10-18；十七拍翻旗版被回归判定一帧翻回，弃）。
      */
     data object UserReading : ScrollCommand
 }

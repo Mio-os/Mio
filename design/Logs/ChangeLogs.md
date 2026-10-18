@@ -3,7 +3,12 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
-## 2026-10-18 · 块装箱十七拍：展开即脱跟——生成期思考卡展开「往上弹抖」根治（反馈环③定罪）
+## 2026-10-18 · 块装箱十八拍：一切从简——③反馈环退役 + UserReading 改读位静默窗（十七拍翻旗版复验否决后止损重构）
+
+- **十七拍复验否决**：G 路 187 帧滚动照旧 + worst 帧 滚=-6999743（负 index 跳 = 仍向上顶）——`FollowState.kt:240` 回归判定把 UserReading 翻的旗一帧收回。**三补丁线在「展开抖」上正式触发**（十五/十七/再补），按铁律止损重构。
+- **用户裁定**：风格统一「除代码块双击翻转外全部往下顶」；RikkaHub 本地源码对照（`D:\Mine\rikkahub`——此后参考项目一律本地直读不上网）：其展开组件全部 `animateContentSize`+裸 if 零滚动干预，列表仅四处粗粒度滚动（生成期几何直判一发/发送/FAB/会话切换），无状态机无反馈环。
+- **三刀**：①`FollowState` 观察器③反馈环整体退役（逐帧 gap 点火 × 展开动画 = 多枚 Pin 落动画中段 = 视口传送「往上弹抖」主犯，G 路实证单帧跨 7 项；漏掉的无信号增高走顶锚下淌）；②`ScrollCommand.UserReading` 执行体从翻旗改为**读位静默窗**（`followState.readingHoldUntilMs = elapsedRealtime + 1500ms`，窗内①②停火，窗后流式钉底自动恢复；不碰 following/回归/IME——零状态机纠缠）；③①②保留（chunk 粒度流式跟手）。十七拍通道（ListAnchor/ThinkingBlock/指令）全复用只换执行体。同步更新活 KDoc（FollowState 主件/imeMoving/ScrollCommand Pin/MessageListScrollEffects 意图④/ThinkingBlock 挂点）。
+- **回滚点**：`回滚点-展开统一前`（a277f54）。**验证**：单测+compile+lineGate 全绿；APK `minechat-release-20261018-22-12.apk`（pid 9842）。待真机复验：任何位置/任何生成态展开零传送零抖。
 
 - **G 路差分定罪**：两轮窗口 81/151 帧滚动位移 + 单帧跳 7 项（index 量级）= 视口传送实锤；慢帧全部滚=0 ⇒ 抖动（补偿环传送）与卡顿（光栅税）**两症分离**。真凶 = `FollowState` 反馈环③（仅生成期开火，工具在飞恰开门）：展开卡逐帧长高 → 底边过冲拉大 → ③点火 `requestScrollToItem(count+4)` 传送视口到底部——用户点卡顶眼睛锚卡顶却被拽走 = 「顶部展开上弹抖、中间展开顺（following=false 闸不放行）」。
 - **修法（展开即脱跟）**：`ScrollCommand.UserReading` 新指令（显式；执行只翻旗 `followState.following = false`，对齐 ShiftContent 先例）；观察器三源全过 following 闸 ⇒ 一旗全静默；用户滚回底部带宽内自动复跟（零流式钉底回归面）。通道 = `ListAnchor.userReadingIntent()`（上游报读位意图、执行权归 Director 单写者铁律；弹窗 local=null 空转）；挂点 = `ThinkingBlock` 折叠控制 onToggle（先于状态翻转）。落位交 LazyList 顶锚默认语义（卡顶不动、内容下推）。**B 批拆包**：`ScrollCommand.kt` 独立（ScrollDirector 315 行超 lineGate 硬门）。

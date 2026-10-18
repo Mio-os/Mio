@@ -114,10 +114,10 @@ fun ThinkingBlock(
                     onToggle = {
                         // TODO(debug) A 路起点（结案后删）：点开帧归因锚点
                         if (ProbeGate.ON) StreamProbe.onExpandTap()
-                        // 十七拍·展开即脱跟（2026-10-18）：用户读位意图先于状态翻转上报——生成期反馈环③
-                        // 会把逐帧长高的展开当流式增长点火钉底 ⇒ 视口传送到底部（「往上弹抖」真凶，
-                        // G 路实证单帧跳 7 项）。脱跟后卡顶纹丝不动、内容下推 = 中间展开的手感全局化。
-                        // 弹窗内 local 为 null 自动空转（弹窗窗与列表滚动无涉）。
+                        // 十八拍·读位静默窗（2026-10-18 一切从简）：用户点开交互先于状态翻转上报 → 观察器
+                        // ①② 停火 1.5s——展开动画 + 读位期视口纹丝不动（LazyList 顶锚：卡顶不动、内容下推），
+                        // ③反馈环已退役（逐帧 gap 点火 = 视口传送「往上弹抖」主犯）。弹窗内 local 为 null
+                        // 自动空转（弹窗窗与列表滚动无涉）。
                         listAnchor?.userReadingIntent()
                         MineLog.w("ChatScroll", "折叠控制: steps=${steps.size} expanded=$expanded→${!expanded}") // TODO(debug) 复现诊断
                         expanded = !expanded

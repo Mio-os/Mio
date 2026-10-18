@@ -19,20 +19,19 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import android.os.SystemClock
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.log.MineLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 
 // 跟随回归带宽：底边回到锚线该范围内且停稳 → 恢复跟随；兼作回底 FAB「离底」判定阈值。
 internal val followBand = 5.dp
 
-// 补钉无进展粒度：本次缺口与「上次补钉时的缺口」相差不足 1px 视为无进展——同一未改善的缺口
-// 只点火一次，缺口归位（≤ 带宽）即解锁。结构性护栏：防「点位差不可收敛」（钉了也不动）时的
-// per-layout 恒真点火（历史 ANR 的触发侧形态）。
-private const val pinGapProgressPx = 1f
+// 读位静默窗时长（2026-10-18 十八拍·一切从简）：用户点开思考卡等交互后，观察器①②点火静默
+// 该时长——覆盖展开动画（~300ms 弹簧）+ 读位余量；窗后流式钉底自动恢复（不写回任何状态）。
+internal const val ReadingHoldMs = 1_500L
 
 /**
  * 列表触摸标志：任一指针在列表上按下 → touching=true，全部抬起 → false。
@@ -72,7 +71,7 @@ internal class FollowState {
 
     /**
      * IME 运动窗（2026-10-14 键盘瞬态纪律，ui-rules.md §3.9 姊妹条）：键盘 inset 变化期间为真。
-     * 窗内观察器③（正向补钉）停火——补偿由 ImeDelta 前馈独占；双驱动打架 = 逐帧交替超量跳（geoIME 帧证）。
+     * 窗内观察器①②停火——补偿由 ImeDelta 前馈独占；双驱动打架 = 逐帧交替超量跳（geoIME 帧证）。
      * 写入方 = MessageListScrollEffects 的 ime 收集器（每步置真）与其静止判定循环（步进静默后发平滑
      * Trim 收残差、全静 ~150ms 置假）。本态只做判定输入，不驱动滚动——单写者纪律不变。
      */
@@ -95,6 +94,13 @@ internal class FollowState {
      */
     var imeScrolling: Boolean by mutableStateOf(false)
         internal set
+
+    /**
+     * 读位静默窗终点（elapsedRealtime 毫秒，2026-10-18 十八拍）：[ScrollCommand.UserReading] 执行时置
+     * `now + [ReadingHoldMs]`——窗内观察器①②停火（展开动画 + 读位期视口纹丝不动，卡顶不动内容下推）；
+     * 窗后流式钉底自动恢复。**不写回 following/回归判定/IME 通路**——单一时间量，零状态机纠缠。
+     */
+    var readingHoldUntilMs: Long = 0L
 }
 
 /**
@@ -109,16 +115,17 @@ internal class FollowState {
  * - 生成结束（true→false 边沿）→ 仍贴底才复位 following=true：留给下条用户消息的结构落底放行
  *   （发送瞬间另有 JumpToBottom 无条件兜底）；**不无条件复位**——否则读历史的用户在收尾瞬间会被
  *   补钉点火硬拽回底（2026-09-22 与补钉同批校准）。
- * - 点火：三个**外因**源，一律只置电平（onPin → Pin → 合流异步 requestScrollToItem），不驱动同步动作。
- *   **三源一律仅生成期（待办 #37 边界收回 2026-10-15；判据与真机 744 帧否证详情 → 全账 §10 / 待办 #37）**：
+ * - 点火：**二个外因源**（十八拍 2026-10-18 退役③），一律只置电平（onPin → Pin → 合流异步
+ *   requestScrollToItem），不驱动同步动作。
+ *   **仅生成期（待办 #37 边界收回 2026-10-15；判据与真机 744 帧否证详情 → 全账 §10 / 待办 #37）**：
  *   业务层三入口（onSwipeVersion / onEditMessage / onRegenerate）先挡 isGenerating ⇒ 门与业务边界同线；
  *   非生成期一切越线来源（内容增高/锚线抬高）走顶锚下淌，底边离锚时回底 FAB 自现（!generating 支路）。
  *   ① **parts 真变**（chunk / 版本切换 / 编辑收口）→ 前沿占位（非保证项：回灌未落地时电平被旧底消费）。
  *   ② **渲染提交脉冲**（[RenderCommitTick]；思考无 artifact 由 [ReasoningStep] 同拍补打）→ 电平必然
  *      pending 在增长自己那次测量里（「预布局合流」根治项，2026-09-22）。
- *   ③ **底边越过锚线**（生成期**反馈环**；旧名「正向电平补钉」）→ 兜前馈①②漏掉的流式增高（token
- *      统计行、图片到达等；键盘走 ImeDelta 专线动期停火）；只做**正向**（收缩由测量端 clamp 归位），
- *      无进展锁定：同一未改善缺口只点火一次（[pinGapProgressPx] + 归位解锁）。
+ *   ③ **已退役**（原「底边越过锚线反馈环」）：逐帧 gap 点火 × 展开动画 = 多枚 Pin 落动画中段 =
+ *      「视口传送 + 抖」主犯（G 路实证单帧跨 7 项；十六/十七拍两轮对症补丁均未根治——三补丁线
+ *      触发，RikkaHub 对照取证后整体退役）。漏掉的无信号增高走顶锚下淌（库默认语义），方向语义一线。
  *
  * ⚠ **重点教训（2026-09-21 同日两轮事故 + 2026-09-22 复盘）**
  * ① per-layout 发射 × **同步强制重测** Pin = 正反馈活锁（Pin 落地的重测量重新满足点火条件，
@@ -207,7 +214,6 @@ private suspend fun CoroutineScope.followObserverLoop(
         // 点火判据基线 = 起手快照（不拿 null 当基线：进会话首帧若恰好 idle 会白发一枚钉底）
         var prevParts: List<ChatMessagePart>? = latestMessages.value.lastOrNull()?.parts
         var prevRevision = renderTick.revision
-        var firedGap = Float.NaN // 上次补钉时的缺口；NaN = 已归位/未开锁
         snapshotFlow {
             Triple(
                 latestMessages.value.lastOrNull()?.parts,
@@ -245,11 +251,17 @@ private suspend fun CoroutineScope.followObserverLoop(
                 if (prevGenerating && !generatingState.value && overhang < bandPx) followState.following = true
                 prevGenerating = generatingState.value
 
-                // 点火三源（全部外因，只置电平；见主件 KDoc 行为铁律）。⚠ 键盘五轮（2026-10-14）：
+                // 点火二源（全部外因，只置电平；见主件 KDoc 行为铁律）。⚠ 键盘五轮（2026-10-14）：
                 // isScrollInProgress 敌我识别——自家 IME 滚动不饿 ①；关起动期 ①② 停火（反向拽打架，
                 // 欠账交静止后平滑 Trim；开方向①②与增量同向协同，geoIME2 实证放行）
+                // **③ 反馈环已退役（2026-10-18 十八拍·一切从简）**：逐帧 gap 点火 × 展开动画 = 多枚
+                // Pin 落动画中段 = 「视口传送 + 抖」主犯（G 路实证单帧跨 7 项）；漏掉的无信号增高
+                // 走顶锚下淌（库默认语义），换取方向语义一线。
+                // **读位静默窗（十八拍）**：用户点开思考卡等交互后 1.5s 内 ①② 全停火——展开动画 +
+                // 读位期视口纹丝不动；窗后流式钉底自动恢复（不写回任何状态，回归判定/键盘专线无涉）。
                 val imeHoldFire = followState.imeMoving && followState.imeClosing
-                val idle = followState.following && !gestureActive &&
+                val readingHold = SystemClock.elapsedRealtime() < followState.readingHoldUntilMs
+                val idle = followState.following && !gestureActive && !readingHold &&
                     !(listState.isScrollInProgress && !followState.imeScrolling) && !touchFlag.touching
                 var fire = false
                 var src = ' '
@@ -269,23 +281,6 @@ private suspend fun CoroutineScope.followObserverLoop(
                 if (revision != prevRevision) {
                     prevRevision = revision
                     if (generatingState.value && idle && !imeHoldFire) { fire = true; src = '②' }
-                }
-                // ③ 生成期反馈环（越界期旧名「正向电平补钉」）：兜住前馈（①②）漏掉的流式期增高——
-                // 无 parts / 无提交信号的高度变化。键盘另有 ImeDelta 专线，且动期**停火**：imeMoving 窗内
-                // 本源静默、前馈独占，静止后由运动窗关沿的残差修剪收口（2026-10-14 键盘根治，双驱动
-                // 打架帧证见 ui-rules §3.9 证据块）；无进展锁定——同一未改善的缺口只点火一次，缺口归位
-                // （≤ 带宽）即解锁。
-                // **仅生成期**（2026-10-15 待办 #37 边界收回）：本源在越界期是换版闪的拉回真凶（点火
-                // 归因 18/18 过冲>0、纯反应式——永远在越线出现之后才动）。非生成期的一切越线来源（图片
-                // 渐载 / 统计行 / 思考收展 / 输入框多行抬高锚线）不点火，走顶锚下淌；IME 通路（ImeDelta /
-                // ImeGrowth / Trim / imeHoldFire）不受此门影响，键盘刚性照旧
-                if (overhang <= bandPx) {
-                    firedGap = Float.NaN
-                } else if (generatingState.value && idle && !followState.imeMoving &&
-                    (firedGap.isNaN() || abs(overhang - firedGap) > pinGapProgressPx)
-                ) {
-                    firedGap = overhang
-                    fire = true; src = '③'
                 }
                 if (fire) {
                     // TODO(debug) 点火留痕——**用户令留观不回收**（2026-10-16 待办 #37 根治验证后仍保留；

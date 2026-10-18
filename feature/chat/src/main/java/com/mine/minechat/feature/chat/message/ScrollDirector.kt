@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.chat.message
 
+import android.os.SystemClock
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
@@ -129,10 +130,11 @@ internal class ScrollDirector(
             }
 
             ScrollCommand.UserReading -> {
-                // 十七拍·展开即脱跟：读位意图只翻旗（对齐 ShiftContent 落位判脱离的写者纪律——
-                // 不直接碰滚动条）。观察器三源（①②③）全过 following 闸 ⇒ 一旗全静默；用户滚回
-                // 底部带宽内即自动复跟（观察器既有复位逻辑），流式钉底零回归面。
-                followState.following = false
+                // 十八拍·读位静默窗（一切从简 2026-10-18）：只置一个时间量——窗内观察器①②停火，
+                // 展开动画 + 读位期视口纹丝不动（LazyList 顶锚：卡顶不动、内容下推）；窗后流式钉底
+                // 自动恢复。不碰 following（十七拍翻旗版被回归判定一帧翻回，G 路实证 187 帧滚动照旧——
+                // 弃）。③反馈环已随本拍退役，逐帧 gap 点火不复存在。
+                followState.readingHoldUntilMs = SystemClock.elapsedRealtime() + ReadingHoldMs
             }
 
             ScrollCommand.Pin -> {

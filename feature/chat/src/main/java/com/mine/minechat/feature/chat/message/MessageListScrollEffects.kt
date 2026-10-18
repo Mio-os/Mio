@@ -230,7 +230,8 @@ internal fun MessageListScrollEffects(
     // ⇒ 首帧即正确位置 + 上文同帧被顶上去（rikkahub 观感；用户 2026-10-14 裁定「首帧就不对」的对症项）。
     // 时序学意图② settle（geo7 实证：参数效应同帧原子、f=0 越线=0），不学观察器 parts 源（geo9 实证：
     // snapshotFlow 重组后再派发一跳，f=+01 才补正 = 首帧探底可见）。只管生成期流式；编辑/图片等非流式
-    // 高度变化仍归观察器③ 正向补钉兜底。执行侧双闸 + Pin 电平去重照旧（[ScrollDirector]），纯加一外因源。
+    // 高度变化（③ 反馈环 2026-10-18 十八拍退役后）走顶锚下淌（库默认语义）。执行侧双闸 + Pin 电平
+    // 去重照旧（[ScrollDirector]），纯加一外因源。
     LaunchedEffect(sid, liveParts) {
         // 键盘五轮：关起动期停火（反向拽打架）——增长欠账交静止后平滑 Trim；开方向照旧合流
         if (generating && !liveParts.isNullOrEmpty() &&
