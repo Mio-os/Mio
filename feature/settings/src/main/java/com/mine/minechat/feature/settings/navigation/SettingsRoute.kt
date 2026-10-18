@@ -13,25 +13,21 @@ import kotlinx.serialization.Serializable
 @Serializable
 data object SettingsPreferencesRoute : NavKey
 
-/** 偏好设置·视觉子页 */
+/** 偏好设置·外观子页 */
 @Serializable
 data object PreferenceVisualRoute : NavKey
 
-/** 偏好设置·渲染子页 */
+/** 偏好设置·聊天子页 */
 @Serializable
-data object PreferenceRenderRoute : NavKey
+data object PreferenceChatRoute : NavKey
 
-/** 偏好设置·交互子页 */
+/** 偏好设置·通用子页 */
 @Serializable
-data object PreferenceInteractionRoute : NavKey
+data object PreferenceGeneralRoute : NavKey
 
-/** 偏好设置·展示子页 */
+/** 偏好设置·调试子页 */
 @Serializable
-data object PreferenceDisplayRoute : NavKey
-
-/** 偏好设置·功能子页 */
-@Serializable
-data object PreferenceFunctionRoute : NavKey
+data object PreferenceDebugRoute : NavKey
 
 /** 主题配置 */
 @Serializable

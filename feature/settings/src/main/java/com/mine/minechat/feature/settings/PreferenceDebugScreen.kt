@@ -9,18 +9,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.feature.settings.R
 import com.mine.minechat.feature.settings.component.preferenceSwitch
 import org.koin.androidx.compose.koinViewModel
 
-/** 偏好·功能子页：网络（仅落盘、未接入功能逻辑）。 */
+/** 偏好·调试子页：网络（记录 HTTP 响应体——仅落盘、未接入功能逻辑，接线前拨动无效果）。 */
 @Composable
-fun PreferenceFunctionScreen(
+fun PreferenceDebugScreen(
     viewModel: SettingsViewModel = koinViewModel(),
     onBack: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    PreferenceFunctionScreenContent(
+    PreferenceDebugScreenContent(
         httpBody = uiState.httpBody,
         onBack = onBack,
         onHttpBodyToggle = viewModel::onHttpBodyToggle,
@@ -28,13 +27,13 @@ fun PreferenceFunctionScreen(
 }
 
 @Composable
-private fun PreferenceFunctionScreenContent(
+private fun PreferenceDebugScreenContent(
     httpBody: Boolean,
     onBack: () -> Unit,
     onHttpBodyToggle: (Boolean) -> Unit,
 ) {
     SettingsPage(
-        title = stringResource(R.string.settings_group_function),
+        title = stringResource(R.string.settings_group_debug),
         onBack = onBack,
     ) {
         CardGroup(title = { Text(stringResource(R.string.settings_sub_network)) }) {
@@ -45,9 +44,9 @@ private fun PreferenceFunctionScreenContent(
 
 @Preview(showBackground = true)
 @Composable
-private fun PreferenceFunctionScreenPreview() {
+private fun PreferenceDebugScreenPreview() {
     MineChatTheme {
-        PreferenceFunctionScreenContent(
+        PreferenceDebugScreenContent(
             httpBody = false,
             onBack = {},
             onHttpBodyToggle = {},

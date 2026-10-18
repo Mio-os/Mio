@@ -18,25 +18,25 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
 /**
- * 偏好设置首页（分层入口）：只放五个入口（视觉 / 渲染 / 交互 / 展示 / 功能），
+ * 偏好设置首页（分层入口）：只放四个入口（外观 / 聊天 / 通用 / 调试），
  * 融合进同一个大气泡（首条顶圆角、中间内圆角、末条底圆角），各自点进去再展开子项。
+ * 分区语义 = 按作用对象切：外观作用于全局视觉，聊天作用于消息与会话，通用作用于应用行为，
+ * 调试收调试向开关（2026-10-18 偏好重排：原渲染/交互/展示/功能四路并成聊天/通用/调试三路）。
  */
 @Composable
 fun SettingsPreferencesScreen(
     onBack: () -> Unit = {},
     onVisualClick: () -> Unit = {},
-    onRenderClick: () -> Unit = {},
-    onInteractionClick: () -> Unit = {},
-    onDisplayClick: () -> Unit = {},
-    onFunctionClick: () -> Unit = {},
+    onChatClick: () -> Unit = {},
+    onGeneralClick: () -> Unit = {},
+    onDebugClick: () -> Unit = {},
 ) {
     SettingsPreferencesScreenContent(
         onBack = onBack,
         onVisualClick = onVisualClick,
-        onRenderClick = onRenderClick,
-        onInteractionClick = onInteractionClick,
-        onDisplayClick = onDisplayClick,
-        onFunctionClick = onFunctionClick,
+        onChatClick = onChatClick,
+        onGeneralClick = onGeneralClick,
+        onDebugClick = onDebugClick,
     )
 }
 
@@ -44,10 +44,9 @@ fun SettingsPreferencesScreen(
 private fun SettingsPreferencesScreenContent(
     onBack: () -> Unit,
     onVisualClick: () -> Unit,
-    onRenderClick: () -> Unit,
-    onInteractionClick: () -> Unit,
-    onDisplayClick: () -> Unit,
-    onFunctionClick: () -> Unit,
+    onChatClick: () -> Unit,
+    onGeneralClick: () -> Unit,
+    onDebugClick: () -> Unit,
 ) {
     SettingsPage(
         title = stringResource(R.string.settings_preferences),
@@ -62,27 +61,21 @@ private fun SettingsPreferencesScreenContent(
             )
             preferenceItem(
                 icon = AppIcons.Settings_Render,
-                title = R.string.settings_group_render,
-                supporting = R.string.settings_group_render_desc,
-                onClick = onRenderClick,
-            )
-            preferenceItem(
-                icon = AppIcons.Settings_Interaction,
-                title = R.string.settings_group_interaction,
-                supporting = R.string.settings_group_interaction_desc,
-                onClick = onInteractionClick,
-            )
-            preferenceItem(
-                icon = AppIcons.Settings_Component,
-                title = R.string.settings_group_display,
-                supporting = R.string.settings_group_display_desc,
-                onClick = onDisplayClick,
+                title = R.string.settings_group_chat,
+                supporting = R.string.settings_group_chat_desc,
+                onClick = onChatClick,
             )
             preferenceItem(
                 icon = AppIcons.Settings_Feature,
-                title = R.string.settings_group_function,
-                supporting = R.string.settings_group_function_desc,
-                onClick = onFunctionClick,
+                title = R.string.settings_group_general,
+                supporting = R.string.settings_group_general_desc,
+                onClick = onGeneralClick,
+            )
+            preferenceItem(
+                icon = AppIcons.Settings_Interaction,
+                title = R.string.settings_group_debug,
+                supporting = R.string.settings_group_debug_desc,
+                onClick = onDebugClick,
             )
         }
     }
@@ -117,10 +110,9 @@ private fun SettingsPreferencesScreenPreview() {
         SettingsPreferencesScreenContent(
             onBack = {},
             onVisualClick = {},
-            onRenderClick = {},
-            onInteractionClick = {},
-            onDisplayClick = {},
-            onFunctionClick = {},
+            onChatClick = {},
+            onGeneralClick = {},
+            onDebugClick = {},
         )
     }
 }

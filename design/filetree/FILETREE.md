@@ -24,7 +24,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── HomeZoom.kt        · 主页缩放转场驱动：pageVisibility（取 nav3 子转场，手势直接驱动）→ homeVisibility(zoomPair)（真=演缩放，假=恒在场）+ chatVisibility（时长反向：同段同长）+ resolveHomeFocal（锚点解析）；ChatZoomPane（不在场缩至 0.86）+ HomeZoomPane（0.72→1 长出 + 快速淡入）+ TransitionInputBlocker（转场期拦截防穿透）；⚠ zoomPair 只能外部入参（nav3 拿不到转场目标态）
 │           │   ├── NavForegroundDecorator.kt · 栈顶门控 entry decorator（手势被吞根治层，2026-10-16）：逐 entry（含转场期间的旧页）provide LocalNavForeground（本页 key == 回退栈顶）；判定读 entries 发生在组合内 → 栈一变同帧重组、门控即时切换；实现模式对齐 nav3 官方 BackStackAwareLifecycleNavEntryDecorator（那件降 lifecycle，本件只发信号不动 lifecycle，影响面收窄到返回手势）
 │           │   ├── NavTransitions.kt  · 页面切换转场（Fade/Push/Pop + HomePush(420)/HomePop(360)，Navigation 3 全局共用）：HomePush/HomePop = chat↔home 专项零视觉时长载体——scaleIn/scaleOut 目标恒 1f（零像素变化，只为撑满转场时钟：nav3 不设 KeepUntilTransitionsFinished，载体为 0 会把出场页立刻拆掉、缩放中断；载体时长＝两页 tween 时长 ⇒ 进度与 fraction 同轴）
-│           │   ├── SettingsNavEntries.kt · EntryProviderScope<NavKey> 扩展：设置家族 entry 装配 + HomeSettingsSlot——设置主页不是 entry（是 home 页签），内容经 slot 注入 home 容器；slot 刻意只收 pushSubPage 单入参不收 backStack：子页推栈属非缩放对，收成单入参则缩放对闸门只写一次；其余装配 = 个性化枢纽与五子页 + 主题/字体×5 + 本地工具×3 + MCP×2 + 知识库×2 + 工作环境×3（列表/详情/Linux 环境） + 数据详情×2 + 提供商×2 + 抓包/日志×2
+│           │   ├── SettingsNavEntries.kt · EntryProviderScope<NavKey> 扩展：设置家族 entry 装配 + HomeSettingsSlot——设置主页不是 entry（是 home 页签），内容经 slot 注入 home 容器；slot 刻意只收 pushSubPage 单入参不收 backStack：子页推栈属非缩放对，收成单入参则缩放对闸门只写一次；其余装配 = 个性化枢纽与四子页（外观/聊天/通用/调试） + 主题/字体配置与创建×4 + 本地工具×3 + MCP×2 + 知识库×2 + 工作环境×3（列表/详情/Linux 环境） + 数据详情×2 + 提供商×2 + 抓包/日志×2
 │           │   └── TavernNavEntries.kt · EntryProviderScope<NavKey> 扩展：全局酒馆三件套 9 条 entry 装配（预设×3 / 世界书×3（列表纯全局；助手级单内置书直达详情见 AssistantNavEntries）/ 正则×3；正则全局入口 = RegexGroupRoute 组列表 → 点组进 RegexRoute(groupId)，助手级/预设级 ownerAssistantId/presetId 复用同套脚本 entry）
 │           └── infra/                 · 应用级基础设施（启动引导 + 崩溃守护）
 │               ├── BootstrapService.kt · 首启播种内置服务商/助手到 Room（幂等；播种并行旁路不阻塞）+ 权威纠偏：DataStore 四读并行 → syncStartupMirror 回填 SP 镜像 → 解析助手（权威键非空**且未悬空**才回灌；空或指向已删助手 = 兜底选首助手并持久化；⚠ 取首个/查播种判空一律 assistantsNow 直查——Flow 快照在 upsert 后仍是写前旧值，读它 = 兜底静默跳过，2026-10-15 真机定罪）→ 会话校验（存在+归属+开关开：有效 restoreSession、失效 revokePrimedSession 只撤预填）——首帧由 ChatSelection 读镜像预填、本服务随后纠偏；⚠ 顺序铁律：会话归属校验必须在助手解析之后（先校验会误判归属不符吞掉恢复）；任何分支不建空会话
@@ -314,8 +314,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── SettingsUiState.kt · 设置状态：colorMode + themeId/dynamicColor/customThemes + fontGroupId + 偏好开关面（含 mermaid/richHtml 富内容两门，T8）
 │   │       │   ├── SettingsViewModel.kt · 设置 VM：读 themeSettings/effectSettings/preferenceSettings/fontSettings + 各 set（含 onRichHtmlToggle 富内容 B 门）+ 自定义主题保存/删除
 │   │       │   ├── SettingsScreen.kt · 设置主页内容（home 的「设置」页签，由 app 壳经 HomeScreen(settingsSlot) 注入）：钉死顶栏（component/SettingsTabTopBar）+ 滚动列首用户头（component/SettingsUserHeader）+ 五大分区分组气泡（服务配置在 component/SettingsServiceGroup，通用/功能/数据/调试四气泡在 component/SettingsGroups）；不套 SettingsPage 骨架、不画底栏不铺底色（二者归页签容器）；14 子页各自套 SettingsPage 骨架
-│   │       │   ├── SettingsPreferencesScreen.kt · 偏好设置首页：五入口融合成一个气泡 → 各自子页
-│   │       │   ├── Preference{Visual,Render,Interaction,Display,Function}Screen.kt · 偏好·视觉/渲染/交互/展示/功能子页（交互页 = 三开关气泡之下独立「启动逻辑」气泡：启动时回到原会话，默认开；渲染页 = **五门**（Markdown/公式/正文 HTML/图表 Mermaid/代码块 HTML 渲染——后两门 = 富内容 A/B 门 T8 接线，正文 vs 代码块文案区分坑点 #15）；视觉页三分区气泡在 component/PreferenceVisualGroups.kt，本页只留接线 + 字号/字重滚轮弹窗）
+│   │       │   ├── SettingsPreferencesScreen.kt · 偏好设置首页：四入口（外观/聊天/通用/调试）融合成一个气泡 → 各自子页
+│   │       │   ├── Preference{Visual,Chat,General,Debug}Screen.kt · 偏好·外观/聊天/通用/调试四子页（聊天页 = 内容渲染五门〔Markdown/公式/正文 HTML/图表 Mermaid/代码块 HTML——后两门 = 富内容 A/B 门，正文 vs 代码块文案区分坑点 #15〕+ 消息展示六项 + 聊天行为三开关，三分区气泡在 component/PreferenceChatGroups.kt，聊天行为三项仅落盘未接线；通用页 = 启动逻辑单气泡〔已接启动恢复链〕；调试页 = 网络「记录 HTTP 响应体」单气泡〔仅落盘未接线〕；外观页三分区气泡在 component/PreferenceVisualGroups.kt，本页只留接线 + 字号/字重滚轮弹窗）
 │   │       │   ├── SettingsThemeConfigScreen.kt · 主题配置页壳：VM 注入 + SettingsPage 骨架分发 + 创建模式弹窗与删除确认宿主 + 动态颜色提示；两块区块 UI 在 component/ThemePresetSection.kt（预设主题网格）与 component/CustomThemeSection.kt（区块头「新建」行 + 自定义主题列表 + 四象限色块圆）；区块空态 = 公共 EmptyStateHint（in-flow 档）
 │   │       │   ├── SettingsFontConfigScreen.kt · 字体配置页：预设字体网格 + 自定义字体列表（选中/编辑/删除/新建）；主体只留骨架，FontPresetSection/CustomFontHeaderRow/CustomFontList 为私有子件，区块空态 = 公共 EmptyStateHint（in-flow 档，私有 CenteredEmptyHint 已铲）
 │   │       │   ├── SettingsFontCreateScreen.kt · 创建/编辑字体页：名称 + 预览 + 英文/中文字体槽（添加按钮选文件）+ 保存；两槽同构选文件 launcher 归一 rememberFontCopyLauncher（ManagedActivityResultLauncher<String, Uri?>）
@@ -339,13 +339,14 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ThemeSchemeSettings.kt · 右上角齿轮→「配色方案」弹窗（规范段(一/二色) + 对比度五档 -1~+1，点选即生效不关闭）
 │   │       │   │   ├── ThemeVariantSelector.kt · 调色板按钮(仅一色，齿轮左侧)→「配色风格」弹窗（MCU 九种 Variant 纵向高亮列表，点选即关）
 │   │       │   │   ├── ThemeColorPickerPanel.kt · 种子色取色面板（2D 饱和度×亮度 + 色相滑条 + HSL 手输）：面板只持共享 HSL 状态 + updateColor 唯一写口，三块 UI 内聚为私有子件 SaturationLightnessPicker/HueSliderBar/HslCodeField
-│   │       │   │   ├── PreferenceVisualGroups.kt · 偏好·视觉页三分区气泡（VisualThemeGroup/VisualFontGroup/VisualEffectGroup internal + ValuePill 值胶囊 + fontGroupDisplayName/fontWeightLabelRes）
+│   │       │   │   ├── PreferenceVisualGroups.kt · 偏好·外观页三分区气泡（VisualThemeGroup/VisualFontGroup/VisualEffectGroup internal + ValuePill 值胶囊 + fontGroupDisplayName/fontWeightLabelRes；字体组整组仅落盘未接线）
+│   │       │   │   ├── PreferenceChatGroups.kt · 偏好·聊天页三分区气泡（ChatRenderGroup 渲染五门 / ChatDisplayGroup 展示六项〔助手头像 = AssistantHeaderChip 二选一〕/ ChatBehaviorGroup 行为三开关 internal；行为三项仅落盘未接线）
 │   │       │   │   ├── ThemePresetSection.kt · 主题配置页预设主题区块（小标题 + 圆角容器内的预设按钮网格；@Preview）
 │   │       │   │   ├── CustomThemeSection.kt · 主题配置页自定义主题区块（区块头「新建」行 + 主题列表 + 四象限色块圆；4 个色块尺寸私有 val；@Preview）
 │   │       │   │   └── PreferencePlaceholder.kt · 偏好占位（SettingsPage/SettingsLayout 已上提 designsystem）
-│   │       │   ├── navigation/SettingsRoute.kt · 设置家族子页路由：SettingsPreferences/Preference×5/SettingsThemeConfig/SettingsFontConfig（data object）+ SettingsThemeCreateRoute(themeId?, colorMode)/SettingsFontCreateRoute(fontGroupId?)
+│   │       │   ├── navigation/SettingsRoute.kt · 设置家族子页路由：SettingsPreferences/Preference×4（Visual/Chat/General/Debug）/SettingsThemeConfig/SettingsFontConfig（data object）+ SettingsThemeCreateRoute(themeId?, colorMode)/SettingsFontCreateRoute(fontGroupId?)
 │   │       │   └── di/SettingsModule.kt · settingsModule：viewModelOf(SettingsViewModel)
-│   │       └── res/values/strings.xml · 设置文案（settings_*：颜色模式/偏好分组/视觉·渲染·交互·展示·功能/自定义主题/desc 等；渲染组五门 = settings_item_{markdown,latex,mermaid,html,rich_html}——html 改「正文 HTML」+ rich_html「代码块 HTML 渲染」文案区分坑点 #15，T8）
+│   │       └── res/values/strings.xml · 设置文案（settings_*：颜色模式/偏好分组（外观·聊天·通用·调试）+ 子标题（主题/字体/动效/内容渲染/消息展示/聊天行为/启动/网络）/自定义主题/desc 等；内容渲染五门 = settings_item_{markdown,latex,mermaid,html,rich_html}——html「正文 HTML」+ rich_html「代码块 HTML 渲染」文案区分坑点 #15）
 │   ├── provider/                   · 提供商
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（额外依赖 reorderable 拖拽排序）
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）

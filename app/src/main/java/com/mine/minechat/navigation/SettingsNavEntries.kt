@@ -23,10 +23,9 @@ import com.mine.minechat.feature.provider.ProviderScreen
 import com.mine.minechat.feature.provider.navigation.ProviderDetailRoute
 import com.mine.minechat.feature.provider.navigation.ProviderRoute
 import com.mine.minechat.feature.regex.navigation.RegexGroupRoute
-import com.mine.minechat.feature.settings.PreferenceDisplayScreen
-import com.mine.minechat.feature.settings.PreferenceFunctionScreen
-import com.mine.minechat.feature.settings.PreferenceInteractionScreen
-import com.mine.minechat.feature.settings.PreferenceRenderScreen
+import com.mine.minechat.feature.settings.PreferenceChatScreen
+import com.mine.minechat.feature.settings.PreferenceDebugScreen
+import com.mine.minechat.feature.settings.PreferenceGeneralScreen
 import com.mine.minechat.feature.settings.PreferenceVisualScreen
 import com.mine.minechat.feature.settings.SettingsFontConfigScreen
 import com.mine.minechat.feature.settings.SettingsFontCreateScreen
@@ -34,10 +33,9 @@ import com.mine.minechat.feature.settings.SettingsPreferencesScreen
 import com.mine.minechat.feature.settings.SettingsScreen
 import com.mine.minechat.feature.settings.SettingsThemeConfigScreen
 import com.mine.minechat.feature.settings.SettingsThemeCreateScreen
-import com.mine.minechat.feature.settings.navigation.PreferenceDisplayRoute
-import com.mine.minechat.feature.settings.navigation.PreferenceFunctionRoute
-import com.mine.minechat.feature.settings.navigation.PreferenceInteractionRoute
-import com.mine.minechat.feature.settings.navigation.PreferenceRenderRoute
+import com.mine.minechat.feature.settings.navigation.PreferenceChatRoute
+import com.mine.minechat.feature.settings.navigation.PreferenceDebugRoute
+import com.mine.minechat.feature.settings.navigation.PreferenceGeneralRoute
 import com.mine.minechat.feature.settings.navigation.PreferenceVisualRoute
 import com.mine.minechat.feature.settings.navigation.SettingsFontConfigRoute
 import com.mine.minechat.feature.settings.navigation.SettingsFontCreateRoute
@@ -65,7 +63,7 @@ import com.mine.minechat.feature.worldbook.navigation.WorldBookRoute
 
 /**
  * 设置家族 entry 装配（自 AppNavHost 拆出，300 行硬上限；拆分模式同 [assistantEntries]）：
- * 个性化五页 + 主题/字体配置与新建 + 本地工具/MCP + 知识库两页 + 工作环境三页 + 数据详情两页 + 提供商两页 +
+ * 个性化四子页（偏好外观/聊天/通用/调试）+ 主题/字体配置与新建 + 本地工具/MCP + 知识库两页 + 工作环境三页 + 数据详情两页 + 提供商两页 +
  * 抓包/日志两调试页。设置主页跳助手/预设/世界书/正则的落点 entry 在 [assistantEntries] /
  * [tavernEntries]，此处只引用其路由对象。
  *
@@ -154,10 +152,9 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(backStack: NavBackStack<
         SettingsPreferencesScreen(
             onBack = { backStack.removeLastOrNull() },
             onVisualClick = { backStack.add(PreferenceVisualRoute) },
-            onRenderClick = { backStack.add(PreferenceRenderRoute) },
-            onInteractionClick = { backStack.add(PreferenceInteractionRoute) },
-            onDisplayClick = { backStack.add(PreferenceDisplayRoute) },
-            onFunctionClick = { backStack.add(PreferenceFunctionRoute) },
+            onChatClick = { backStack.add(PreferenceChatRoute) },
+            onGeneralClick = { backStack.add(PreferenceGeneralRoute) },
+            onDebugClick = { backStack.add(PreferenceDebugRoute) },
         )
     }
     entry<PreferenceVisualRoute> {
@@ -167,17 +164,14 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(backStack: NavBackStack<
             onFontConfigClick = { backStack.add(SettingsFontConfigRoute) },
         )
     }
-    entry<PreferenceRenderRoute> {
-        PreferenceRenderScreen(onBack = { backStack.removeLastOrNull() })
+    entry<PreferenceChatRoute> {
+        PreferenceChatScreen(onBack = { backStack.removeLastOrNull() })
     }
-    entry<PreferenceInteractionRoute> {
-        PreferenceInteractionScreen(onBack = { backStack.removeLastOrNull() })
+    entry<PreferenceGeneralRoute> {
+        PreferenceGeneralScreen(onBack = { backStack.removeLastOrNull() })
     }
-    entry<PreferenceDisplayRoute> {
-        PreferenceDisplayScreen(onBack = { backStack.removeLastOrNull() })
-    }
-    entry<PreferenceFunctionRoute> {
-        PreferenceFunctionScreen(onBack = { backStack.removeLastOrNull() })
+    entry<PreferenceDebugRoute> {
+        PreferenceDebugScreen(onBack = { backStack.removeLastOrNull() })
     }
     entry<SettingsThemeConfigRoute> {
         SettingsThemeConfigScreen(

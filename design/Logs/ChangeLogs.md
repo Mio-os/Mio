@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-18 · 偏好设置重排：五入口并四（外观/聊天/通用/调试），交互/功能旧页撤销
+
+- **触发**：用户裁定偏好分区名实不符、分类切错维度（「页面」塞主题/字体/特效、渲染与展示两页同管消息外观、交互页四项之三死开关、功能页独苗死开关），拍板按**作用对象**重分四入口；范围锁死偏好页内部——主页颜色模式、抓包/LogCat 入口、存储层、八个未接线开关一概不动。
+- **改了什么**：`SettingsPreferencesScreen` 五入口改四（外观/聊天/通用/调试，图标全部复用存量 AppIcons：Ui/Render/Feature/Interaction）；新增 `PreferenceChatScreen` + `component/PreferenceChatGroups.kt`（内容渲染五门 + 消息展示六项 + 聊天行为三开关三分区）与 `PreferenceGeneralScreen`（启动逻辑单气泡）；`PreferenceFunctionScreen` 更名 `PreferenceDebugScreen`；`PreferenceVisualScreen` 随 strings 改「外观」（内部分区「特效」→「动效」，KDoc 顺手修正「过渡动画仅落盘」过时说法——实际已接 ComposerDecorPill）；删旧 `PreferenceRender/Display/InteractionScreen` 三屏；`SettingsRoute` 撤 Render/Interaction/Display 三路、FunctionRoute 更名 DebugRoute、增 Chat/General 两路；`SettingsNavEntries` 接线同步；strings.xml 分组文案增删改。
+- **影响逻辑**：纯 UI 重排——DataStore 键、`PreferenceSettings` 模型、`SettingsRepository`、`SettingsViewModel`、chat 消费链（`MessageDisplayConfig` 等）零改动，用户已存值原样保留；八个仅落盘未接线开关（字体域 4 + 聊天行为 3 + HTTP 响应体 1）原位随分类迁移，接线状态不变。
+- **验证**：gradlew lineGate + compileDebugKotlin 全绿；残留引用 grep = 0；装机 `minechat-release-20261018-13-08.apk`（8ea2cba8，数据保留），四入口/并页观感待用户目验。
+- **连带文档**：FILETREE settings 模块五条目 + app 壳导航一条目同步；本条。
+
 ## 2026-10-18 · 块装箱四拍：盒子常驻化（冷启动/滚动回场零动画，缓入只留给真·首现）
 
 - **触发**：用户真机验收——每次冷启动进会话，盒头都「临时长出来」（首帧无盒→次帧才展开），不像思考卡等其他容器天然常驻。根因 = 进场开关 `boxShown` 是 remember 级（首帧 false→LaunchedEffect 翻 true→expandVertically），组合身份一重建就归零重放。

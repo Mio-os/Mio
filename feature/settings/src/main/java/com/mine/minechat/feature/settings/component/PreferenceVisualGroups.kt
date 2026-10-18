@@ -26,7 +26,7 @@ private val FontValuePillHeight = 32.dp
 private val FontValuePillHorizontalPadding = 12.dp
 
 /**
- * 偏好·视觉子页的三个分区气泡（2026-09-26 ④ A批拆包自 PreferenceVisualScreen.kt——
+ * 偏好·外观子页的三个分区气泡（2026-09-26 ④ A批拆包自 PreferenceVisualScreen.kt——
  * 提取子件后原文件撞 300 有效行文件闸，随拆随挪进 component/，同主题页/字体页分区子件一个刀路）。
  * internal：仅本模块的 PreferenceVisualScreenContent 消费。
  */
@@ -92,7 +92,7 @@ internal fun VisualFontGroup(
 }
 
 /**
- * 特效气泡：头像涌动（接 chat 流式头像形状）+ 过渡动画（仅落盘未接渲染）+ 毛玻璃效果（全局一闸，接 chat Haze）
+ * 动效气泡：头像涌动（接 chat 流式头像形状）+ 过渡动画（接输入区胶囊描边动效）+ 毛玻璃效果（全局一闸，接 chat Haze）
  * + 侧边栏模式（覆盖/挤压滑动胶囊，接 chat 抽屉变换）。
  */
 @Composable
