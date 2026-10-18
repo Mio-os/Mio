@@ -2,6 +2,8 @@ package com.mine.minechat.feature.tools
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
@@ -11,8 +13,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import com.mine.minechat.core.designsystem.component.CardGroup
+import com.mine.minechat.core.designsystem.component.CardGroupScope
 import com.mine.minechat.core.designsystem.component.EntityCard
+import com.mine.minechat.core.designsystem.component.EntityIcon
 import com.mine.minechat.core.designsystem.component.SettingsPage
+import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.tool.IMAGE_TOOL_ID
@@ -31,7 +37,9 @@ import org.koin.androidx.compose.koinViewModel
 
 /**
  * 本地工具列表页：按「工具类型」四路分区（搜索 / 知识 / 工作环境 / 生图），
- * 分区下是「工具集」——复用助手条目组件（左侧头像 + 名称 + 右侧三点），点进去看该工具集的具体工具。
+ * 分区下是「工具集」，点进去看该工具集的具体工具。「搜索」分区条目融为
+ * 一组气泡（首行上圆角、末行下圆角、中间行方角，CardGroup 分组形态）；
+ * 其余分区暂为独立卡片。
  */
 @Composable
 fun LocalToolsScreen(
@@ -49,11 +57,13 @@ private fun LocalToolsScreenContent(
     onToolSetClick: (String) -> Unit,
 ) {
     SettingsPage(title = stringResource(R.string.tools_local_title), onBack = onBack) {
-        // 分区「搜索」：网络检索类工具集（萌娘百科 + Hanime1，顺序 = app DI 装配顺序）
-        SectionTitle(stringResource(R.string.tools_local_section_search))
-        toolSets
+        // 分区「搜索」：网络检索类工具集（萌娘百科 + Hanime1，顺序 = app DI 装配顺序）。
+        // 同分区条目融为一组气泡（首行上圆角、末行下圆角、中间行方角），不各自独立成卡。
+        val searchSets = toolSets
             .filter { it.id != KNOWLEDGE_TOOL_ID && it.id != WORKENV_TOOL_ID && it.id != IMAGE_TOOL_ID }
-            .forEach { toolSet -> ToolSetCard(toolSet = toolSet, onClick = onToolSetClick) }
+        CardGroup(title = { Text(stringResource(R.string.tools_local_section_search)) }) {
+            searchSets.forEach { toolSet -> searchToolSetItem(toolSet = toolSet, onClick = onToolSetClick) }
+        }
         // 分区「知识」：本地知识库检索（RAG 搜索，工具集来自 core:knowledge 的 knowledge 组）
         val knowledgeSets = toolSets.filter { it.id == KNOWLEDGE_TOOL_ID }
         if (knowledgeSets.isNotEmpty()) {
@@ -75,7 +85,7 @@ private fun LocalToolsScreenContent(
     }
 }
 
-/** 工具集卡片（两分区共用，两次法则 → 本文件私有组件）：左侧首字母头像 + 名称 + 右侧三点。 */
+/** 工具集卡片（知识 / 工作环境 / 生图三分区共用，两次法则 → 本文件私有组件）：左侧首字母头像 + 名称 + 右侧三点。 */
 @Composable
 private fun ToolSetCard(toolSet: ToolSet, onClick: (String) -> Unit) {
     val name = toolSetDisplayName(toolSet.id)
@@ -83,6 +93,21 @@ private fun ToolSetCard(toolSet: ToolSet, onClick: (String) -> Unit) {
         title = name,
         onClick = { onClick(toolSet.id) },
         onMore = { /* 三点占位：点击无效果 */ },
+    )
+}
+
+/** 搜索分区条目（一组气泡内的一行）：行内容沿旧 [ToolSetCard]（首字符头像 + 名称 + 右侧三点占位），点行进详情。 */
+private fun CardGroupScope.searchToolSetItem(toolSet: ToolSet, onClick: (String) -> Unit) {
+    item(
+        onClick = { onClick(toolSet.id) },
+        leadingContent = { EntityIcon(name = toolSetDisplayName(toolSet.id)) },
+        headlineContent = { Text(toolSetDisplayName(toolSet.id)) },
+        trailingContent = {
+            // 三点占位：点击无效果（与旧卡片行一致）
+            IconButton(onClick = {}) {
+                Icon(imageVector = AppIcons.More_Vertical, contentDescription = null)
+            }
+        },
     )
 }
 
