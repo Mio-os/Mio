@@ -54,8 +54,9 @@ internal fun MessageListBody(
     // 「用户有没有掉帧」的权威源；与上面的 App 内部观测**分工不混用**，见 FrameJankProbe。
     FrameMetricsProbe(listState)
     // TODO(debug) 流式展开取证 v2（结案后删）：列表级常驻帧时间轴（被动不产帧、未武装零记录；
-    // 十六拍——武装 = 任一思考卡点开，帧静息 1.5s 落盘）→ StreamProbe
-    StreamProbeHost(view = LocalView.current)
+    // 十六拍——武装 = 任一思考卡点开，静息 1.5s/死线 10s 落盘；G 路 = 逐帧滚动指纹〔顶部展开抖 vs
+    // 中间展开顺的补偿环验证，用户观察 2026-10-18〕）→ StreamProbe
+    StreamProbeHost(view = LocalView.current, listState = listState)
     Box(modifier.fillMaxSize()) {
         CompositionLocalProvider(
             LocalLatexMeasurer provides latexMeasurer,

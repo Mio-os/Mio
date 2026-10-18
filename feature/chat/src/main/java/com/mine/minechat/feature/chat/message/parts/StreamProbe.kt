@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.view.ViewTreeObserver
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
@@ -36,6 +37,7 @@ internal object StreamProbe {
     private const val WORST_N = 12
     private const val JANK_MS = 17.5
     private const val IDLE_DUMP_MS = 1500L
+    private const val FORCE_DUMP_MS = 10_000L
 
     /** 一帧记录：帧间隔 + 本帧内各路归因 + 事件注记。 */
     private class FrameRec {
@@ -44,6 +46,7 @@ internal object StreamProbe {
         var itemMs = 0.0
         var cardDrawMs = 0.0
         var toolRecomposes = 0
+        var scrollDx = 0L
         var note = ""
     }
 
@@ -52,8 +55,12 @@ internal object StreamProbe {
     private val frames = ArrayList<FrameRec>(FRAME_CAP)
     private var current: FrameRec? = null
     private var lastPreDrawNs = 0L
+    private var lastScrollKey = 0L
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val idleDump = Runnable { if (armed) disarm() }
+    private val idleDump = Runnable { if (armed) disarm("帧静息 ${IDLE_DUMP_MS}ms") }
+    // 十六拍·a：静息落盘有死角——「中断生成把工具卡在 running」⇒ 呼吸动画永续 ⇒ 帧永不静息 ⇒
+    // 永不落盘（真机实证：武装 3 分钟无倾倒）。补强制死线：武装 10s 无条件倾倒。
+    private val forceDump = Runnable { if (armed) disarm("强制死线 ${FORCE_DUMP_MS}ms") }
 
     // A 路：tap → 内容首布局
     private var tapNanos = 0L
@@ -68,30 +75,37 @@ internal object StreamProbe {
         lastPreDrawNs = 0L
         tapResults.clear()
         mainHandler.removeCallbacks(idleDump)
+        mainHandler.removeCallbacks(forceDump)
         mainHandler.postDelayed(idleDump, IDLE_DUMP_MS)
-        MineLog.w(TAG, "武装（点开触发；帧静息 ${IDLE_DUMP_MS}ms 落盘）")
+        mainHandler.postDelayed(forceDump, FORCE_DUMP_MS)
+        MineLog.w(TAG, "武装（点开触发；静息 ${IDLE_DUMP_MS}ms 或死线 ${FORCE_DUMP_MS}ms 落盘）")
     }
 
-    fun disarm() {
+    fun disarm(reason: String = "宿主离组") {
         if (!armed) return
         armed = false
         mainHandler.removeCallbacks(idleDump)
+        mainHandler.removeCallbacks(forceDump)
         current?.let { finalize(it) }
         dump()
         frames.clear()
         current = null
-        MineLog.w(TAG, "解除：以上为本次全量取证")
+        MineLog.w(TAG, "解除（$reason）：以上为本次全量取证")
     }
 
-    /** 帧开关（OnPreDrawListener，主线程）：收上一帧、开新帧；续命静息落盘定时器。 */
-    fun onPreDraw(nowNs: Long) {
+    /** 帧开关（OnPreDrawListener，主线程）：收上一帧、开新帧；续命静息落盘定时器。
+     * [scrollKey] = G 路滚动位置指纹（首项 index×1e6 + offset）——逐帧差 = 滚动补偿环的直接量
+     * （用户观察「顶部展开抖、中间展开顺」= 顶部生长扰动锚线 ⇒ 补偿逐帧介入 ⇒ 反馈环与动画互搏）。 */
+    fun onPreDraw(nowNs: Long, scrollKey: Long) {
         if (!armed) return
         mainHandler.removeCallbacks(idleDump)
         mainHandler.postDelayed(idleDump, IDLE_DUMP_MS)
         current?.let {
             it.dtMs = (nowNs - lastPreDrawNs) / 1_000_000.0
+            it.scrollDx = scrollKey - lastScrollKey
             finalize(it)
         }
+        lastScrollKey = scrollKey
         if (frames.size >= FRAME_CAP) {
             if (!truncated) {
                 truncated = true
@@ -171,17 +185,20 @@ internal object StreamProbe {
         val itemMax = active.maxOf { it.itemMs }
         val drawMax = active.maxOf { it.cardDrawMs }
         val toolMax = active.maxOf { it.toolRecomposes }
+        val scrollActive = active.count { it.scrollDx != 0L }
+        val scrollMaxAbs = active.maxOf { kotlin.math.abs(it.scrollDx) }
         MineLog.w(
             TAG,
             "总结: 活跃帧=${active.size}(静息${frames.size - active.size}不计) 超预算=$janky " +
                 "中位=${f1(dts[dts.size / 2])}ms 最大=${f1(dts.last())}ms | 卡测量max=${f1(cardMax)}ms " +
-                "项测量max=${f1(itemMax)}ms 卡绘制max=${f1(drawMax)}ms 工具行重组max=${toolMax}次/帧",
+                "项测量max=${f1(itemMax)}ms 卡绘制max=${f1(drawMax)}ms 工具行重组max=${toolMax}次/帧 " +
+                "G滚补偿=$scrollActive 帧有滚动(单帧最大位移 $scrollMaxAbs)",
         )
         active.sortedByDescending { it.dtMs }.take(WORST_N).forEach {
             MineLog.w(
                 TAG,
                 "worst dt=${f1(it.dtMs)}ms 卡测量=${f1(it.cardMs)} 项测量=${f1(it.itemMs)} " +
-                    "卡绘制=${f1(it.cardDrawMs)} 工具行重组=${it.toolRecomposes}次 ${it.note}",
+                    "卡绘制=${f1(it.cardDrawMs)} 工具行重组=${it.toolRecomposes}次 滚=${it.scrollDx} ${it.note}",
             )
         }
         tapResults.forEach { MineLog.w(TAG, "A路 $it") }
@@ -190,14 +207,17 @@ internal object StreamProbe {
     private fun f1(v: Double): String = String.format(Locale.US, "%.1f", v)
 }
 
-/** 帧时间轴宿主（MessageListBody 用，列表级一份）：OnPreDraw 被动观测不产帧，未武装零记录。 */
+/** 帧时间轴宿主（MessageListBody 用，列表级一份）：OnPreDraw 被动观测不产帧，未武装零记录。
+ * [listState] 喂 G 路滚动指纹（首项 index×1e6 + offset，逐帧差 = 滚动补偿环直接量）。 */
 @Composable
-internal fun StreamProbeHost(view: View) {
+internal fun StreamProbeHost(view: View, listState: LazyListState?) {
     if (!ProbeGate.ON) return
-    DisposableEffect(view) {
+    DisposableEffect(view, listState) {
         val observer = view.viewTreeObserver
         val listener = ViewTreeObserver.OnPreDrawListener {
-            StreamProbe.onPreDraw(System.nanoTime())
+            val key = 1_000_000L * (listState?.firstVisibleItemIndex ?: 0) +
+                (listState?.firstVisibleItemScrollOffset ?: 0)
+            StreamProbe.onPreDraw(System.nanoTime(), key)
             true
         }
         runCatching { observer.addOnPreDrawListener(listener) }
@@ -206,9 +226,7 @@ internal fun StreamProbeHost(view: View) {
             StreamProbe.disarm()
         }
     }
-}
-
-/** B 路挂点：思考卡整卡测量计时（调用处闸控：`if (ProbeGate.ON) … else this`）。 */
+}/** B 路挂点：思考卡整卡测量计时（调用处闸控：`if (ProbeGate.ON) … else this`）。 */
 internal fun Modifier.streamCardMeasureProbe(): Modifier = layout { measurable, constraints ->
     val t0 = System.nanoTime()
     val placeable = measurable.measure(constraints)
