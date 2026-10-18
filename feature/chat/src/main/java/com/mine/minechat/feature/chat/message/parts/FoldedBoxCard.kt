@@ -7,15 +7,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +22,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -45,6 +46,8 @@ import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.Provide
 
 private val BoxCardShape = RoundedCornerShape(16.dp)
 private val DialogShape = RoundedCornerShape(20.dp)
+// 弹窗高度封顶系数（屏高占比）：少量 → 包内容即矮；封顶后内部滚动（2026-10-18 五拍动态高度）
+private const val FoldDialogMaxHeightFactor = 0.78f
 
 /**
  * 装箱盒头卡片（`design/功能/块装箱/方案.md` §2）：一行摘要「已收起 N 块 · 思考 a · 工具 b · 正文 c」，
@@ -87,6 +90,9 @@ internal fun FoldedBoxCard(fold: FoldResult, config: MessageDisplayConfig) {
 /**
  * 盒子弹窗（用户拍板：浮层懒列表）：列表项 = 盒内一个块，项头轻渲染；**点开该项才组合真内容**
  * （渲染级懒加载——未点开的块零内容组合）；内容复用既有渲染器（思考链卡 / 正文气泡）。
+ * 高度动态（2026-10-18 五拍）：少量项 → 包内容即矮；至屏高 78% 封顶后内部滚动——LazyColumn 在
+ * 有界约束下只会撑满 max ⇒ 换普通 Column + verticalScroll（头列表放弃回收；头为轻渲染，
+ * 点开才组真内容的核心懒加载不受影响）。
  */
 @Composable
 private fun FoldBoxDialog(fold: FoldResult, config: MessageDisplayConfig, onDismiss: () -> Unit) {
@@ -94,11 +100,12 @@ private fun FoldBoxDialog(fold: FoldResult, config: MessageDisplayConfig, onDism
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true, dismissOnClickOutside = true),
     ) {
+        val maxHeight = LocalConfiguration.current.screenHeightDp.dp * FoldDialogMaxHeightFactor
         Surface(
             shape = DialogShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             contentColor = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.fillMaxWidth(0.95f).fillMaxHeight(0.78f),
+            modifier = Modifier.fillMaxWidth(0.95f).heightIn(max = maxHeight),
         ) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 Row(
@@ -114,9 +121,9 @@ private fun FoldBoxDialog(fold: FoldResult, config: MessageDisplayConfig, onDism
                         Icon(AppIcons.Close, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    itemsIndexed(fold.box, key = { _, b -> b.foldKey() }) { _, block ->
-                        FoldBoxItem(block, config)
+                Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                    fold.box.forEach { block ->
+                        key(block.foldKey()) { FoldBoxItem(block, config) }
                     }
                 }
             }
