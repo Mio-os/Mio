@@ -33,7 +33,10 @@ internal class WindowY { var value = 0f }
  * （feature 内闭环，designsystem 不该知道 chat 的列表）；上游组件只「报坐标 + 请求落位」，
  * 滚动执行权仍独家归 [ScrollDirector]（单写者铁律）。
  */
-internal class ListAnchor(private val onShiftContent: (Float) -> Unit) {
+internal class ListAnchor(
+    private val onShiftContent: (Float) -> Unit,
+    private val onUserReading: () -> Unit = {},
+) {
 
     /** 列表可见顶边（根坐标系 px）：LazyColumn 经 [trackListTop] 上报，布局变化自愈更新。 */
     private var listTopY = 0f
@@ -49,6 +52,15 @@ internal class ListAnchor(private val onShiftContent: (Float) -> Unit) {
     fun alignTop(blockTopY: Float) {
         val dy = listTopY - blockTopY
         if (dy > AnchorTolerancePx) onShiftContent(dy)
+    }
+
+    /**
+     * 用户读位意图（十七拍 2026-10-18）：思考卡展开/收起等**用户点开**的高度变化前上报——
+     * 用户在读这里，增长不得点火钉底传送。执行权归 [ScrollDirector]（UserReading 指令）。
+     * 未接线（弹窗/Preview）时空转零副作用。
+     */
+    fun userReadingIntent() {
+        onUserReading()
     }
 }
 

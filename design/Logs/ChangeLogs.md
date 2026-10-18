@@ -3,6 +3,12 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-18 · 块装箱十七拍：展开即脱跟——生成期思考卡展开「往上弹抖」根治（反馈环③定罪）
+
+- **G 路差分定罪**：两轮窗口 81/151 帧滚动位移 + 单帧跳 7 项（index 量级）= 视口传送实锤；慢帧全部滚=0 ⇒ 抖动（补偿环传送）与卡顿（光栅税）**两症分离**。真凶 = `FollowState` 反馈环③（仅生成期开火，工具在飞恰开门）：展开卡逐帧长高 → 底边过冲拉大 → ③点火 `requestScrollToItem(count+4)` 传送视口到底部——用户点卡顶眼睛锚卡顶却被拽走 = 「顶部展开上弹抖、中间展开顺（following=false 闸不放行）」。
+- **修法（展开即脱跟）**：`ScrollCommand.UserReading` 新指令（显式；执行只翻旗 `followState.following = false`，对齐 ShiftContent 先例）；观察器三源全过 following 闸 ⇒ 一旗全静默；用户滚回底部带宽内自动复跟（零流式钉底回归面）。通道 = `ListAnchor.userReadingIntent()`（上游报读位意图、执行权归 Director 单写者铁律；弹窗 local=null 空转）；挂点 = `ThinkingBlock` 折叠控制 onToggle（先于状态翻转）。落位交 LazyList 顶锚默认语义（卡顶不动、内容下推）。**B 批拆包**：`ScrollCommand.kt` 独立（ScrollDirector 315 行超 lineGate 硬门）。
+- **验证**：feature:chat 单测 + compile + lineGate 全绿；APK `minechat-release-20261018-21-56.apk`（pid 24431）装机。待真机复验：生成期（工具在飞）展开顶部思考卡应零传送零抖；G 路滚列应清零。
+
 ## 2026-10-18 · 块装箱十六拍 a/b/c：三轮连环取证——静息死角补死线 / 四路清白+gfxinfo 绘制段 22ms 稳态税（玻璃理论出局）/ G 路滚动补偿探针（用户「顶部抖中间顺」观察）
 
 - **a 静息死角**（21-36）：用户用 30s sleep 工具构造复现场景（在飞工具呼吸永续 ⇒ 帧永不静息 ⇒ 静息落盘永不触发）→ StreamProbe 补**强制死线 10s**；此场景同时解释 v2 武装 3 分钟无倾倒。

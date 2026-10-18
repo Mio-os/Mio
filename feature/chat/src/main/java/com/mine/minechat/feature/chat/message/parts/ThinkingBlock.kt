@@ -31,6 +31,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.message.FrameGeometryProbe
+import com.mine.minechat.feature.chat.message.LocalListAnchor
 import com.mine.minechat.feature.chat.message.rememberGeoNode
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
@@ -63,6 +64,9 @@ fun ThinkingBlock(
     hazeState: HazeState? = null,
     autoCollapse: Boolean = true,
 ) {
+    // 列表读位通道（十七拍·展开即脱跟）：列表内 = MessageListBody provide 的 ListAnchor；
+    // 弹窗/Preview = null 空转（弹窗窗滚动与列表无涉）
+    val listAnchor = LocalListAnchor.current
     // r2「图收进工具行」：先配对（图配给紧随其前的工具行、渲染进其详情面板），折叠窗口按**渲染步**计——
     // 图不渲染时间线行 ⇒ 不占步数，「再显示 N 步」的 N 与可见行严格一致
     val chain = pairToolImages(steps)
@@ -110,6 +114,11 @@ fun ThinkingBlock(
                     onToggle = {
                         // TODO(debug) A 路起点（结案后删）：点开帧归因锚点
                         if (ProbeGate.ON) StreamProbe.onExpandTap()
+                        // 十七拍·展开即脱跟（2026-10-18）：用户读位意图先于状态翻转上报——生成期反馈环③
+                        // 会把逐帧长高的展开当流式增长点火钉底 ⇒ 视口传送到底部（「往上弹抖」真凶，
+                        // G 路实证单帧跳 7 项）。脱跟后卡顶纹丝不动、内容下推 = 中间展开的手感全局化。
+                        // 弹窗内 local 为 null 自动空转（弹窗窗与列表滚动无涉）。
+                        listAnchor?.userReadingIntent()
                         MineLog.w("ChatScroll", "折叠控制: steps=${steps.size} expanded=$expanded→${!expanded}") // TODO(debug) 复现诊断
                         expanded = !expanded
                     },

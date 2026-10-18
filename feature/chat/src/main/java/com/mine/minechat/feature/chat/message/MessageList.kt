@@ -95,7 +95,13 @@ fun MessageList(
     // 翻面落位原语（2026-10-09，台账 #31）：代码块双击翻面时把块顶对齐列表可见顶边——根治
     // 「长块顶离屏 ⇒ LazyList 锚点越界换位 ⇒ 翻回来回不到原位」。组件只「报坐标 + 请求落位」，
     // 滚动执行权仍独家归 director（单写者铁律）
-    val listAnchor = remember(director) { ListAnchor { director.send(ScrollCommand.ShiftContent(it)) } }
+    val listAnchor = remember(director) {
+        ListAnchor(
+            onShiftContent = { director.send(ScrollCommand.ShiftContent(it)) },
+            // 十七拍·展开即脱跟：思考卡点开 = 用户读位意图 → 观察器三源静默，防钉底传送「往上弹抖」
+            onUserReading = { director.send(ScrollCommand.UserReading) },
+        )
+    }
     // 渲染提交脉冲：正文渲染层（MarkdownText 的 artifact 回灌）打点 → 跟随观察器的钉底点火源，
     // 让「高度真正落地」与「钉底电平」同一拍（见 RenderCommitTick KDoc）
     val renderTick = remember { RenderCommitTick() }
