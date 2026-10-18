@@ -66,10 +66,7 @@ class MineChatApp : Application() {
                 "RichRepro",  // 富内容卡 + 换版闪 + 点火 + 键换代 + B 系列 + Tailwind 标定……
                 "GeoProbe",   // 逐帧几何（含键盘窗）
                 "ThinkProbe", // 思考复现 + Gemini 思考增量
-                "RichPerf",   // 滚动卡顿（含 BodyBuildProbe 汇总行）
-                "ThinkTime",  // 思考容器时间轴
-                "FrameJank",  // 平台口径掉帧
-                "ChatScroll", // 思考收展 / 折叠控制
+                "RichPerf",   // 正文构建/富内容测量（BodyBuildProbe 汇总行）
             ).forEach(MineLog::silence)
         }
         // Koin 先起：下面的 Coil 装配要按类型取共享 OkHttp 客户端（取不到就该在启动时炸，而不是首次加载图片时才炸）

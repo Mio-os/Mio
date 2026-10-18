@@ -46,8 +46,6 @@ import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
 import dev.chrisbanes.haze.HazeState
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.feature.chat.message.FrameGeometryProbe
-import com.mine.minechat.feature.chat.message.rememberGeoNode
 
 // 输入栏：气泡离屏幕左右 / 底部（键盘弹起时 0）恒 ComposerDimens.barMargin，整体高度随输入内容自适应
 private val composerBarCornerRadius = 24.dp
@@ -187,8 +185,6 @@ private fun ComposerBubbleColumn(
     // 表面风格（玻璃 = 毛玻璃采样；否则纯色质感 = 混色 + 磨砂颗粒 + 发丝描边），填充/描边全由 surface 收口
     val surfaceStyle = surfaceStylePack(enableBlur && hazeState != null).composer
     // 生成周期动态动画（呼吸/旋转）已随胶囊面视觉下移 ComposerBottomRow 胶囊节点（共享元素端点自持动画）
-    // TODO(debug) 键盘窗取证（结案后删）：整域几何节点（栏top/栏h/栏底——栏底≈键盘顶缘）
-    val barNode = rememberGeoNode(FrameGeometryProbe.LABEL_BAR)
     Column(
         modifier = modifier
             .navigationBarsPadding()
@@ -207,8 +203,7 @@ private fun ComposerBubbleColumn(
                 // 先画气泡底面（填充/颗粒/描边）+ 内部内容（输入框、模型图标/胶囊节点/发送），再挖居中装饰胶囊的 1dp 格线环
                 drawContent()
                 drawDecorPillHole()
-            }
-            .then(barNode.modifier()),
+            },
         content = content,
     )
 }

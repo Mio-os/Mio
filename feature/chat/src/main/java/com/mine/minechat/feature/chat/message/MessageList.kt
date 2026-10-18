@@ -26,7 +26,6 @@ import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.feature.chat.message.parts.ThinkingProbe
 
 /**
  * 消息列表：按序渲染各消息气泡；等待首响应期的转圈住在末尾锚点 item 内（首字符到 shrink 缓收，
@@ -133,34 +132,8 @@ fun MessageList(
         onPin = { director.send(ScrollCommand.Pin) },
     )
 
-    // TODO(debug) 复现取证（结案后删）：把列表侧的「贴底跟随 / 是否在滚 / 首可见项 / 钉底线」持续镜像进
-    // 思考探针。用 snapshotFlow 采集而非 SideEffect：后者只在重组时跑，拖动中会滞后 ⇒ 读到的不是点击
-    // 当拍真值。上一轮这两字段压根没接线（恒 false）⇒ 无法回答「同样起始几何、同样动作、方向却相反」。
-    // 钉底线 = 视口底 − 底部内边距（与 LazyColumn contentPadding.bottom 同式，同 MessageList 内既有算法）；
-    // 卡底若恒等于它 = 贴底钉底锁住了底边 ⇒ 卡片只能向上长。这正是待验证的假设。
-    LaunchedEffect(listState, followState, messages.size, bottomPaddingPx) {
-        snapshotFlow {
-            Triple(followState.following, listState.isScrollInProgress, listState.firstVisibleItemIndex)
-        }.collect { (following, scrolling, firstIdx) ->
-            ThinkingProbe.listFollowing = following
-            ThinkingProbe.listScrolling = scrolling
-            ThinkingProbe.firstVisibleIndex = firstIdx
-            ThinkingProbe.totalItems = listState.layoutInfo.totalItemsCount
-            ThinkingProbe.anchorLineY = listState.layoutInfo.viewportEndOffset - bottomPaddingPx
-        }
-    }
-
     // 「回到底部」FAB：显隐判定见 [rememberJumpFabVisible]，点击 = 显式回底指令（恢复跟随 + 收敛落底）
     val fabVisible = rememberJumpFabVisible(listState, bottomPaddingPx, generating, followState)
-
-    // TODO(debug) 取证（结案后删）：正文出现瞬间的逐帧几何（窗口 = 首帧前后各 24 帧）。
-    // 回答「正文满高插入顶下底边后，钉底补偿是同帧原子落地还是晚一帧」——探针只读 layoutInfo，
-    // 不引入第二份几何状态（首轮 ThinkingProbe 全局单例串卡的教训见其 KDoc）。
-    FrameGeometryProbeHost(
-        listState = listState,
-        followState = followState,
-        bottomPaddingPx = bottomPaddingPx,
-    )
 
     MessageListBody(
         listState = listState, touchFlag = touchFlag,
@@ -224,9 +197,7 @@ private fun LazyListScope.messageItems(
     // 接收期旋转由胶囊描边接管）；生成结束本 item 收回纯锚点态，零结构变化。enter = None：发送瞬间
     // 的出现保持即时形态（与意图③ 回底滚动同拍吸收，不引入新入场节奏）。
     item(key = "scroll-bottom") {
-        // TODO(debug) 键盘窗取证（结案后删）：哨兵节点 = 正文物理底边（帧行「哨底」列）
-        val sentinelNode = rememberGeoNode(FrameGeometryProbe.LABEL_SENTINEL)
-        Column(Modifier.then(sentinelNode.modifier())) {
+        Column {
             AnimatedVisibility(
                 // 首响等待 || 轮间等待（工具循环：工具跑完 → 下一轮首 delta，含轮间压缩耗时）
                 visible = awaitingFirstToken || awaitingRound,

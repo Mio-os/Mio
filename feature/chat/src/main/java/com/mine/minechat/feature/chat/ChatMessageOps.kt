@@ -43,11 +43,6 @@ internal class ChatMessageOps(
     /** 左右切换版本：沿同组版本列表移动 [delta]（-1 上一个 / +1 下一个），越界忽略；虚拟开场白走内存预览切换（不落库）。 */
     fun onSwipeVersion(messageId: String, delta: Int) {
         if (writer.isGenerating(uiState.value.sessionId)) return
-        // TODO(debug) 待办 #37 取证挂点——**用户令留观不回收**（2026-10-16 根治验证通过后仍保留；
-        // 输出已随全局 ProbeGate 收口，默认关，回归取证翻闸即得）：
-        // 换版本不点发送 ⇒ ThinkingTimeline.send 的武装跑不到，这里补开一轮逐帧几何采集
-        // （窗口 = 该轮前后各 24 帧）。⚠ 必须在虚拟开场白早退**之前**——vg 预览切换同样要留痕。
-        com.mine.minechat.feature.chat.message.parts.ThinkingTimeline.send()
         if (greetings.swipeIfVirtual(messageId, delta)) return
         val versions = uiState.value.versions[messageId] ?: return
         val target = versions.getOrNull(versions.indexOf(messageId) + delta) ?: return

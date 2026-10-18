@@ -63,16 +63,14 @@ private val ToolJson = Json { prettyPrint = true; ignoreUnknownKeys = true }
  */
 @Composable
 fun ToolStep(part: ChatMessagePart.Tool, images: List<ChatMessagePart.Image> = emptyList()) {
-    // TODO(debug) C 路（结案后删）：呼吸 alpha 在组合态读 ⇒ 每 vsync 重组本行——计数证呼吸的失效形态
-    if (ProbeGate.ON) StreamProbe.onToolRecompose()
     val hasArguments = part.arguments.isNotBlank()
     val hasResult = part.content.isNotBlank()
     val expandable = hasArguments || hasResult || images.isNotEmpty()
     var showSheet by remember { mutableStateOf(false) }
 
     // 执行中：alpha 呼吸**下沉 graphicsLayer（draw 层读动画值）**——2026-10-18 十四拍 C 路根治：
-    // 旧写法组合态读 alpha ⇒ rememberInfiniteTransition 每 vsync 重组本行 2~4 次/帧（StreamProbe
-    // 实证，流式 worst 帧共犯）；layer 块读 State 只失效该层重绘，零重组。已完成：恒 1（动画移除、静态渲染）。
+    // 旧写法组合态读 alpha ⇒ rememberInfiniteTransition 每 vsync 重组本行 2~4 次/帧（帧证，
+    // 流式 worst 帧共犯）；layer 块读 State 只失效该层重绘，零重组。已完成：恒 1（动画移除、静态渲染）。
     val runningAlpha: State<Float>? = if (part.running) {
         val transition = rememberInfiniteTransition(label = "toolRunning")
         transition.animateFloat(

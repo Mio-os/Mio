@@ -14,7 +14,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -25,19 +24,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.feature.chat.R
-import com.mine.minechat.feature.chat.message.FrameGeometryProbe
 import com.mine.minechat.feature.chat.message.LocalListAnchor
-import com.mine.minechat.feature.chat.message.rememberGeoNode
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
 import com.mine.minechat.core.model.ChatMessagePart
-import com.mine.minechat.core.model.log.MineLog
-import com.mine.minechat.core.model.log.ProbeGate
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -73,17 +67,6 @@ fun ThinkingBlock(
     val canCollapse = chain.size > ChainCollapsedVisibleCount
     // autoCollapse=true → 思考完毕自动折叠（默认）；false → 默认展开，由用户手动折叠
     var expanded by rememberSaveable(autoCollapse) { mutableStateOf(!autoCollapse) }
-    // TODO(debug) 复现取证（结案后删）：每张卡独立几何节点（首轮全局单例串卡，见 ThinkingProbe KDoc）
-    val probeNode = rememberThinkingProbe()
-    // TODO(debug) 几何取证（结案后删）：思考卡高度/顶边 —— 判「f=0 那股高度增量是否出自它」
-    val geoNode = rememberGeoNode(FrameGeometryProbe.LABEL_THINKING)
-    // TODO(debug) 复现取证（结案后删）：结构 + 每段思考文本尾部
-    LaunchedEffect(steps, expanded) {
-        ThinkingProbe.stepsShape(steps)
-        steps.forEachIndexed { i, s ->
-            if (s is ChatMessagePart.Thinking) ThinkingProbe.contentTail("步$i/展开=$expanded", s.content)
-        }
-    }
     val style = surfaceStylePack(blur && hazeState != null).thinking
     Surface(
         shape = ThinkingCardShape,
@@ -92,15 +75,7 @@ fun ThinkingBlock(
         // 显式 contentColor：透明壳时 contentColorFor 推导不出 onSurface，正文会变黑
         contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = modifier.fillMaxWidth()
-            // TODO(debug) F 路（结案后删）：整卡绘制计时（含 hazeBlur 玻璃模糊——揭示动画高度
-            // 逐帧变 ⇒ 模糊区域逐帧重算的头号嫌疑；排在 .surface() 外侧罩住全部绘制）
-            .let { m -> if (ProbeGate.ON) m.streamCardDrawProbe() else m }
-            .surface(style, ThinkingCardShape, hazeState)
-            .then(probeNode.modifier())
-            // TODO(debug) 几何取证（结案后删）：思考卡自身高度/顶边 —— 判「f=0 那股高度是否出自它」
-            .then(geoNode.modifier())
-            // TODO(debug) B 路（结案后删）：整卡测量计时（流式增长 + 展开动画的每帧成本）
-            .let { m -> if (ProbeGate.ON) m.streamCardMeasureProbe() else m },
+            .surface(style, ThinkingCardShape, hazeState),
     ) {
         val hiddenSteps = if (canCollapse) chain.dropLast(ChainCollapsedVisibleCount) else emptyList()
         val tailSteps = if (canCollapse) chain.takeLast(ChainCollapsedVisibleCount) else chain
@@ -112,14 +87,11 @@ fun ThinkingBlock(
                     expanded = expanded,
                     hiddenCount = chain.size - ChainCollapsedVisibleCount,
                     onToggle = {
-                        // TODO(debug) A 路起点（结案后删）：点开帧归因锚点
-                        if (ProbeGate.ON) StreamProbe.onExpandTap()
                         // 十八拍·读位静默窗（2026-10-18 一切从简）：用户点开交互先于状态翻转上报 → 观察器
                         // ①② 停火 1.5s——展开动画 + 读位期视口纹丝不动（LazyList 顶锚：卡顶不动、内容下推），
                         // ③反馈环已退役（逐帧 gap 点火 = 视口传送「往上弹抖」主犯）。弹窗内 local 为 null
                         // 自动空转（弹窗窗与列表滚动无涉）。
                         listAnchor?.userReadingIntent()
-                        MineLog.w("ChatScroll", "折叠控制: steps=${steps.size} expanded=$expanded→${!expanded}") // TODO(debug) 复现诊断
                         expanded = !expanded
                     },
                 )
@@ -131,14 +103,7 @@ fun ThinkingBlock(
                     // 展开被容器一寸寸露出、收起被挡掉、关完才不渲染）
                     if (canCollapse) {
                         RevealBox(visible = expanded) {
-                            Column(
-                                // TODO(debug) A 路终点（结案后删）：tap → 内容首布局延迟 = 点开帧组合 spike
-                                modifier = if (ProbeGate.ON) {
-                                    Modifier.onGloballyPositioned { StreamProbe.onContentFirstLayout() }
-                                } else {
-                                    Modifier
-                                },
-                            ) {
+                            Column {
                                 hiddenSteps.forEach { step ->
                                     key(step.stepKey()) { StepItem(step) }
                                 }

@@ -30,7 +30,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.feature.chat.R
-import com.mine.minechat.feature.chat.message.FrameGeometryProbe
 import com.mine.minechat.feature.chat.message.LocalRenderCommitTick
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.designsystem.icon.AppIcons
@@ -86,19 +85,11 @@ fun ReasoningStep(part: ChatMessagePart.Thinking) {
         if (loading) {
             if (!state.expanded) {
                 state = ReasoningCardState.Preview
-                MineLog.w(TAG, "Thinking→Preview contentLen=${part.content.length}") // TODO(debug) 复现诊断，w 级过 R8
-                // TODO(debug) 时序取证（结案后删）：思考首个 delta —— 与「发送」「思考结束」拉开时间轴
-                ThinkingTimeline.thinkingFirstChunk(part.content.length)
-                // TODO(debug) 几何取证（结案后删）：②= 思考窗「后 24 帧」倒计时起点（卡片首次组合）
-                FrameGeometryProbe.noteThinkingFirstChunk()
             }
             // 与 recomposition 同帧、在测量前：电平 pending 在增长自己那次测量里 = 钉底原子落地
             renderTick.tick()
         } else if (state == ReasoningCardState.Preview) {
             state = ReasoningCardState.Collapsed
-            MineLog.w(TAG, "Thinking Preview→Collapsed contentLen=${part.content.length}") // TODO(debug) 复现诊断，w 级过 R8
-            // TODO(debug) 时序取证（结案后删）：思考结束 = 正文即将出现的判别关键点
-            ThinkingTimeline.thinkingCollapsed(part.content.length)
         }
     }
     ReasoningPreviewTailPin(scrollState = scrollState, loading = loading, isPreview = { state == ReasoningCardState.Preview })
@@ -139,9 +130,6 @@ fun ReasoningStep(part: ChatMessagePart.Thinking) {
         },
         expanded = state == ReasoningCardState.Expanded,
         onExpandedChange = { next ->
-            MineLog.w(TAG, "思考手动开关: ${if (next) "展开" else "收起"} loading=$loading contentLen=${part.content.length}") // TODO(debug) 复现诊断
-            // TODO(debug) 复现取证（结案后删）：记录展开前文本真实尾部（判定「多两行」是否来自数据）
-            ThinkingProbe.contentTail("手动${if (next) "展开" else "收起"}前 len=${part.content.length}", part.content)
             state = if (loading) {
                 if (next) ReasoningCardState.Expanded else ReasoningCardState.Preview
             } else {

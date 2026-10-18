@@ -3,6 +3,12 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-18 · 块装箱收尾：UI 帧滚动几何取证探针族整体拆除（十八拍结案 + ProbeGate 回落 OFF）
+
+- **拆除（6 文件 1004 行 + 挂点）**：StreamProbe / ThinkingProbe / ThinkingTimeline / FrameGeometryProbe(+Host+ImeProbe 同族) / FrameJankProbe 整文件删除；挂点清理 = ThinkingBlock（probeNode/geoNode/F 路绘制计时/B 路测量计时/A 路 tap·首布局/折叠控制诊断日志）、MessageBubble（E 路整树测量/组合计数/毛玻璃相关性 SideEffect）、MessageList（贴底镜像 snapshotFlow/几何窗口 Host/哨兵 GeoNode）、MessageListBody（RichPerfScrollProbe/FrameMetricsProbe/StreamProbeHost 三挂件）、ToolStep（C 路重组计数）、TextPart（isAssistantBody 参数 + ④首帧/chunk/几何三取证）、ReasoningStep（思考时序/收展诊断）、MessageBodyBubble（isAssistantBody 传参）、ScrollDirector（notePin/noteImeDrop/noteImeDeltaExec/settle 轮数）、MessageListScrollEffects（noteImeInset·Send/时间轴开轮）、ComposerBar（barNode 几何）、ChatMessageOps（换版补开时间轴——原「#37 留观」令随探针族退役让位，回归取证改走翻闸重建）。
+- **跨项留用（现役测量工具，非滚动帧族）**：RichPerfProbe（重写 300→139 行：滚动期 Choreographer 帧间隔装配/onFrame/预算/时钟自检全拆，保留 mark/recordCostNs/cost/flush 仪表——P1 正文构建 + T17 位图缓存账面消费中）+ BodyBuildProbe（P1 专属，含 MarkdownText/MarkdownInline 的 traceLargeTextMeasure）。ProbeGate 本体保留、回落 **OFF**；MineChatApp 静默表 7→4 标签（ThinkTime/FrameJank/ChatScroll 随源退役）。
+- **验证**：单测 + compile + lineGate 全绿；APK `minechat-release-20261018-22-35.apk`（pid 24920）装机。FILETREE 同步（删 6 条目 + 5 条目描述改写 + ProbeGate 两层接入）；修复途中一次 FILETREE 编码事故（PowerShell 默认编码读写乱码 → git 恢复重做，UTF-8 显式编码）。
+
 ## 2026-10-18 · 块装箱十九拍：盒内盒外双份 bug 根治——缓收 LaunchedEffect 取消悬挂（finally 结算）
 
 - **用户实证**：第 4 块到达时盒出现（装块1）但块1 直排不消失（双份同屏），下一轮/滚出视口自愈。**根因**：`MessageBubble.kt` 缓收协程在 `delay(GraceMillis/GraceExitMillis)` 期间被流式下一 delta 打断（fold 换实例 → LaunchedEffect 重启 → 旧协程取消）→ `leavingBlocks` 清账收尾从未执行 → 离场副本悬挂直排；下一拍 leaving 空 → 无人清。自愈 = LazyList 复用销毁 remember。

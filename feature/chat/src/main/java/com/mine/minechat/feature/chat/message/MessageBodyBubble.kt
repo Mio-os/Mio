@@ -112,8 +112,6 @@ internal fun AssistantBodyBubble(
                     markdownEnabled = config.markdownEnabled,
                     latexEnabled = config.latexEnabled,
                     htmlEnabled = config.htmlEnabled,
-                    // TODO(debug) 取证（结案后删）：只认助手正文，④ 才等于「回答开始出现」
-                    isAssistantBody = true,
                 )
             }
         }

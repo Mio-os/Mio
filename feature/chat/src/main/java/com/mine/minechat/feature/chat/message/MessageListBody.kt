@@ -16,8 +16,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
-import com.mine.minechat.feature.chat.message.parts.StreamProbeHost
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.renderengine.latex.LocalLatexMeasurer
 import com.mine.minechat.core.renderengine.latex.rememberLatexInlineMeasurer
@@ -47,16 +45,6 @@ internal fun MessageListBody(
     content: LazyListScope.() -> Unit,
 ) {
     val latexMeasurer = rememberLatexInlineMeasurer()
-    // TODO(debug) 滚动卡顿取证（结案后删）：帧间隔采样（App 侧节奏）+ 滚动停止时汇总落盘。
-    // ⚠ 其「帧间隔异常」**不是** jank 判据（120Hz 下系统性高估，见 RichPerfProbe 类注释）。
-    RichPerfScrollProbe(listState)
-    // TODO(debug) 滚动卡顿取证（结案后删）：**平台口径掉帧**（FrameMetrics/DEADLINE）——回答
-    // 「用户有没有掉帧」的权威源；与上面的 App 内部观测**分工不混用**，见 FrameJankProbe。
-    FrameMetricsProbe(listState)
-    // TODO(debug) 流式展开取证 v2（结案后删）：列表级常驻帧时间轴（被动不产帧、未武装零记录；
-    // 十六拍——武装 = 任一思考卡点开，静息 1.5s/死线 10s 落盘；G 路 = 逐帧滚动指纹〔顶部展开抖 vs
-    // 中间展开顺的补偿环验证，用户观察 2026-10-18〕）→ StreamProbe
-    StreamProbeHost(view = LocalView.current, listState = listState)
     Box(modifier.fillMaxSize()) {
         CompositionLocalProvider(
             LocalLatexMeasurer provides latexMeasurer,

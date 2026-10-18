@@ -122,9 +122,6 @@ internal fun MessageListScrollEffects(
         snapshotFlow { ime.getBottom(density) }
             .collect { keyboardHeight ->
                 if (keyboardHeight != imeHeight) {
-                    // TODO(debug) 键盘窗取证（结案后删）：报 inset 变化 + 发送时刻（与执行标记分离，丢没丢一目了然）
-                    FrameGeometryImeProbe.noteImeInset(keyboardHeight)
-                    FrameGeometryImeProbe.noteImeSend()
                     followState.imeMoving = true
                     // 关起方向标记（键盘五轮）：动期 ①②④ 停火判据，见 FollowState.imeClosing KDoc
                     followState.imeClosing = keyboardHeight < imeHeight
@@ -218,9 +215,6 @@ internal fun MessageListScrollEffects(
     // 立即恢复跟随 + 收敛式落底（接替旧版「非生成期 following 恒真」电平复位的发送兜底职责）。
     LaunchedEffect(awaitingFirstToken) {
         if (awaitingFirstToken) {
-            // TODO(debug) 时序取证（结案后删）：开新一轮时间轴（清上一轮）——点发送/继续 = 零点，
-            // 与录屏对齐；日志尾部一段即对应最后一次操作，不必人工翻找。
-            com.mine.minechat.feature.chat.message.parts.ThinkingTimeline.send()
             director.jumpToBottom()
         }
     }
