@@ -34,7 +34,13 @@ internal class ShellSession(argv: List<String>, env: Map<String, String>) : Comm
         .apply { environment().putAll(env) }
         .start()
     private val stdin = process.outputStream.bufferedWriter(Charsets.UTF_8)
-    private val lines = LinkedBlockingQueue<String?>()
+    // 元素类型必须是**非空**：java.util.concurrent 队列契约禁 null（offer 见 null 即 NPE）——
+    // 2026-10-18 真机闪退实证（R8 栈 nc.run → 本类 reader finally 的 lines.add(null) EOF 哨兵炸读行
+    // 守护线程 → 未捕获异常杀进程）。改 Any + 独立哨兵对象：真实行原样入队零包装分配，EOF = Eof 单例。
+    private val lines = LinkedBlockingQueue<Any>()
+
+    /** EOF 哨兵：独立对象身份判等，永不与真实输出行（String）碰撞。 */
+    private object Eof
 
     @Volatile
     private var dead = false
@@ -51,7 +57,7 @@ internal class ShellSession(argv: List<String>, env: Map<String, String>) : Comm
             // 杀会话时流关闭属预期
         } finally {
             dead = true
-            lines.add(null) // EOF 哨兵，唤醒轮询方
+            lines.add(Eof) // EOF 哨兵，唤醒轮询方（null 禁入：见 lines 声明处注释）
         }
     }.apply {
         isDaemon = true
@@ -80,28 +86,30 @@ internal class ShellSession(argv: List<String>, env: Map<String, String>) : Comm
             if (remain <= 0) {
                 return SessionOutcome(-1, out.toString(), truncated, timedOut = true, polluted = true)
             }
-            val line = lines.poll(minOf(remain, POLL_SLICE_MS), TimeUnit.MILLISECONDS)
-            if (line == null) {
-                // poll 到点 或 EOF 哨兵：死亡即污染，活着就继续等
-                if (dead || !process.isAlive) {
-                    return SessionOutcome(-1, out.toString(), truncated, false, polluted = true)
+            when (val v = lines.poll(minOf(remain, POLL_SLICE_MS), TimeUnit.MILLISECONDS)) {
+                null, Eof -> {
+                    // poll 到点 或 EOF 哨兵：死亡即污染，活着就继续等
+                    if (dead || !process.isAlive) {
+                        return SessionOutcome(-1, out.toString(), truncated, false, polluted = true)
+                    }
                 }
-                continue
-            }
-            val exit = parseMarker(line, marker)
-            if (exit != null) {
-                return SessionOutcome(exit, out.toString(), truncated, timedOut = false, polluted = false)
-            }
-            if (out.length < ShellLimits.OUTPUT_MAX_CHARS) {
-                val room = ShellLimits.OUTPUT_MAX_CHARS - out.length
-                if (line.length + 1 <= room) {
-                    out.append(line).append('\n')
-                } else {
-                    out.append(line, 0, room)
-                    truncated = true
+                is String -> {
+                    val exit = parseMarker(v, marker)
+                    if (exit != null) {
+                        return SessionOutcome(exit, out.toString(), truncated, timedOut = false, polluted = false)
+                    }
+                    if (out.length < ShellLimits.OUTPUT_MAX_CHARS) {
+                        val room = ShellLimits.OUTPUT_MAX_CHARS - out.length
+                        if (v.length + 1 <= room) {
+                            out.append(v).append('\n')
+                        } else {
+                            out.append(v, 0, room)
+                            truncated = true
+                        }
+                    } else {
+                        truncated = true
+                    }
                 }
-            } else {
-                truncated = true
             }
         }
     }

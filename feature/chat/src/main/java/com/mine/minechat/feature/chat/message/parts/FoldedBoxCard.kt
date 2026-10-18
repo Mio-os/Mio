@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -18,7 +19,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -28,10 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -39,7 +36,6 @@ import androidx.compose.ui.window.DialogProperties
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.model.ChatMessagePart
-import com.mine.minechat.core.model.log.ProbeGate
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.message.AssistantBodyBubble
 import com.mine.minechat.feature.chat.message.MessageDisplayConfig
@@ -103,46 +99,40 @@ private fun FoldBoxDialog(fold: FoldResult, config: MessageDisplayConfig, onDism
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true, dismissOnClickOutside = true),
     ) {
         val maxHeight = LocalConfiguration.current.screenHeightDp.dp * FoldDialogMaxHeightFactor
-        // TODO(debug) 盒子全链路取证（结案后删）：帧时间轴（OnPreDraw）+ 关弹窗落盘 → BoxProbe
-        val probeView = LocalView.current
-        val probeScroll = rememberScrollState()
-        BoxProbeHost(view = probeView, items = fold.box.size, scroll = probeScroll)
-        Surface(
-            shape = DialogShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.fillMaxWidth(0.95f).heightIn(max = maxHeight)
-                // TODO(debug) C 路（结案后删）：弹窗根高度逐帧差 = 窗口级 resize 帧
-                .let { if (ProbeGate.ON) it.onGloballyPositioned { BoxProbe.onDialogSize(it.size.height) } else it },
+        // 十三拍·C 路根治（2026-10-18 真机判别实验：封顶态稳定、动态伸缩即卡）：Dialog 窗口高度随内容
+        // 逐帧变 ⇒ 每帧 ViewRootImpl.relayoutWindow（WindowManager IPC + 表面重建）——gfxinfo 遍历段
+        // 6.6ms 中 Compose 测量仅 0.9ms，差值即此；动画帧 17~22ms 全超 16.7 预算。修法 = 窗口与动画
+        // 解耦：**窗口恒为封顶高度**（透明区不占视觉、点外照常关窗），圆角卡在窗口内自适应（纯
+        // Compose 层，零窗口 IPC）——五拍动态高度观感全保留（少量矮/封顶滚动），逐帧窗口 resize 消灭。
+        val scrollState = rememberScrollState()
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.fillMaxWidth(0.95f).height(maxHeight),
         ) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.chat_fold_box_title, fold.boxTotal),
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(onClick = onDismiss) {
-                        Icon(AppIcons.Close, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Surface(
+                shape = DialogShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.heightIn(max = maxHeight),
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.chat_fold_box_title, fold.boxTotal),
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = onDismiss) {
+                            Icon(AppIcons.Close, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
-                }
-                Column(
-                    modifier = Modifier.fillMaxWidth().verticalScroll(probeScroll)
-                        // TODO(debug) B 路（结案后删）：滚动列整树测量计时——非 lazy 列每帧全量重测的直接量
-                        .let { m ->
-                            if (ProbeGate.ON) m.layout { measurable, constraints ->
-                                val t0 = System.nanoTime()
-                                val placeable = measurable.measure(constraints)
-                                BoxProbe.onRootMeasure(System.nanoTime() - t0)
-                                layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-                            } else m
-                        },
-                ) {
-                    fold.box.forEach { block ->
-                        key(block.foldKey()) { FoldBoxItem(block, config) }
+                    Column(modifier = Modifier.fillMaxWidth().verticalScroll(scrollState)) {
+                        fold.box.forEach { block ->
+                            key(block.foldKey()) { FoldBoxItem(block, config) }
+                        }
                     }
                 }
             }
@@ -160,11 +150,7 @@ private fun FoldBoxItem(block: MessagePartBlock, config: MessageDisplayConfig) {
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(MaterialTheme.shapes.small)
-                .clickable {
-                    // TODO(debug) A 路起点（结案后删）：tap 帧归因锚点
-                    if (ProbeGate.ON) BoxProbe.onAccordionTap(block.foldKey())
-                    expanded = !expanded
-                }
+                .clickable { expanded = !expanded }
                 .padding(vertical = 6.dp),
         ) {
             Box(modifier = Modifier.width(ChatPartsDimens.iconSlotWidth), contentAlignment = Alignment.Center) {
@@ -193,11 +179,7 @@ private fun FoldBoxItem(block: MessagePartBlock, config: MessageDisplayConfig) {
         }
         RevealBox(visible = expanded) {
             // 弹窗内不复用 messageId 的富内容路由（盒内是历史块，富交互 WebView 不值得在弹窗里拉起）
-            Box(
-                modifier = Modifier.padding(start = ChatPartsDimens.iconSlotWidth)
-                    // TODO(debug) A 路终点（结案后删）：tap → 内容首布局延迟 = 点开帧懒组合 spike 整帧代价
-                    .let { if (ProbeGate.ON) it.onGloballyPositioned { BoxProbe.onItemContentFirstLayout() } else it },
-            ) {
+            Box(modifier = Modifier.padding(start = ChatPartsDimens.iconSlotWidth)) {
                 when (block) {
                     is MessagePartBlock.ThinkingBlock ->
                         ThinkingBlock(block.steps, autoCollapse = false)

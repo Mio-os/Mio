@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.message.parts.richtext.MarkdownCodeBlock
 import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.log.ProbeGate
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -60,6 +61,8 @@ private val ToolJson = Json { prettyPrint = true; ignoreUnknownKeys = true }
  */
 @Composable
 fun ToolStep(part: ChatMessagePart.Tool, images: List<ChatMessagePart.Image> = emptyList()) {
+    // TODO(debug) C 路（结案后删）：呼吸 alpha 在组合态读 ⇒ 每 vsync 重组本行——计数证呼吸的失效形态
+    if (ProbeGate.ON) StreamProbe.onToolRecompose()
     val hasArguments = part.arguments.isNotBlank()
     val hasResult = part.content.isNotBlank()
     val expandable = hasArguments || hasResult || images.isNotEmpty()

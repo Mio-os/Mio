@@ -25,6 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -35,6 +37,7 @@ import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.log.MineLog
+import com.mine.minechat.core.model.log.ProbeGate
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -79,6 +82,12 @@ fun ThinkingBlock(
         }
     }
     val style = surfaceStylePack(blur && hazeState != null).thinking
+    // TODO(debug) 流式展开卡顿取证（结案后删 → StreamProbe）：武装 = 本卡流式中（未完思考/在飞工具），
+    // 主窗 OnPreDraw 帧时间轴 + B 路整卡测量计时；解除（流式结束/离组合）一次性落盘
+    val streaming = steps.any {
+        (it as? ChatMessagePart.Thinking)?.finishedAt == null || (it as? ChatMessagePart.Tool)?.running == true
+    }
+    StreamProbeHost(view = LocalView.current, armed = streaming)
     Surface(
         shape = ThinkingCardShape,
         // 填充/描边全由 Modifier.surface 收口，Surface 只做壳
@@ -89,7 +98,9 @@ fun ThinkingBlock(
             .surface(style, ThinkingCardShape, hazeState)
             .then(probeNode.modifier())
             // TODO(debug) 几何取证（结案后删）：思考卡自身高度/顶边 —— 判「f=0 那股高度是否出自它」
-            .then(geoNode.modifier()),
+            .then(geoNode.modifier())
+            // TODO(debug) B 路（结案后删）：整卡测量计时（流式增长 + 展开动画的每帧成本）
+            .let { if (ProbeGate.ON) it.streamCardMeasureProbe() else it },
     ) {
         val hiddenSteps = if (canCollapse) chain.dropLast(ChainCollapsedVisibleCount) else emptyList()
         val tailSteps = if (canCollapse) chain.takeLast(ChainCollapsedVisibleCount) else chain
@@ -101,6 +112,8 @@ fun ThinkingBlock(
                     expanded = expanded,
                     hiddenCount = chain.size - ChainCollapsedVisibleCount,
                     onToggle = {
+                        // TODO(debug) A 路起点（结案后删）：点开帧归因锚点
+                        if (ProbeGate.ON) StreamProbe.onExpandTap()
                         MineLog.w("ChatScroll", "折叠控制: steps=${steps.size} expanded=$expanded→${!expanded}") // TODO(debug) 复现诊断
                         expanded = !expanded
                     },
@@ -113,7 +126,14 @@ fun ThinkingBlock(
                     // 展开被容器一寸寸露出、收起被挡掉、关完才不渲染）
                     if (canCollapse) {
                         RevealBox(visible = expanded) {
-                            Column {
+                            Column(
+                                // TODO(debug) A 路终点（结案后删）：tap → 内容首布局延迟 = 点开帧组合 spike
+                                modifier = if (ProbeGate.ON) {
+                                    Modifier.onGloballyPositioned { StreamProbe.onContentFirstLayout() }
+                                } else {
+                                    Modifier
+                                },
+                            ) {
                                 hiddenSteps.forEach { step ->
                                     key(step.stepKey()) { StepItem(step) }
                                 }

@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-18 · 三件事：块装箱十三拍窗口解耦（C 路根治）+ ShellSession EOF 闪退修复 + 探针换防（BoxProbe 拆/StreamProbe 装）
+
+- **触发**：①用户真机判别——弹窗封顶（窗口恒高）稳定不卡、动态伸缩即卡、流式生成期同感（十三拍证据链闭合）；②运行中闪退（NPE @ `LinkedBlockingQueue.offer`）；③用户拍板本轮：先修闪退、拆盒子探针、给流式展开卡顿装新探针。
+- **十三拍·窗口解耦**（`FoldedBoxCard.kt` FoldBoxDialog）：gfxinfo framestats 列映射修正一位后归因反转——慢帧 20.2ms = 遍历段 6.6（Compose 测量仅 0.9，差值 = 每帧 `ViewRootImpl.relayoutWindow`）+ 绘制 3.2 + GPU 2.3 + 迟到 8.3；**修法** = Dialog 窗口恒为封顶高度（`Box(fillMaxWidth(0.95f).height(maxHeight))` 壳，透明区不占视觉、点外照常关窗），圆角卡窗口内自适应——动态高度观感全保留（五拍），逐帧窗口 resize 消灭。十二拍 derivedStateOf 组合门理论证伪（成本不在 Recomposer 组合段）但写法保留（行为中性）；RevealBox 注释更正归因。
+- **ShellSession EOF 闪退修复**（`core/workenv/linuxenv/ShellSession.kt`）：崩溃栈 R8 `nc.run` 回溯坐实（与 Compose 上下文菜单 lambda 类合并的假象）——读行守护线程 finally 里 `lines.add(null)` EOF 哨兵撞 `LinkedBlockingQueue` null 禁令 → NPE 杀进程（会话进程 EOF/闲置收割即引爆，与 UI 无关的潜伏雷）。修 = 队列元素类型改**非空 `Any`** + `private object Eof` 独立哨兵身份判等（编译期拒 null、真实行零包装分配）；新增回归测试 `EOF 哨兵不炸读行线程`（真进程走 EOF 全路径 + 全局未捕获钩子，旧代码必炸）；`design/docs/工作环境实现.md` 同步。
+- **探针换防**：`BoxProbe.kt` 删除（四路使命完成：A spike 31~37ms/B 清白/C 钉死并根治/D 命中），FoldedBoxCard/RevealBox 接线全拆；新建 `parts/StreamProbe.kt`（TODO(debug) 结案后删）+ ThinkingBlock/ToolStep 接线——流式思考卡展开卡顿三路归因：A 点开帧组合 spike（tap→隐藏步骤首布局）/ B 整卡每帧重测 / C 工具行呼吸每 vsync 重组计数（alpha 组合态读）；武装 = 本卡流式中（未完 Thinking/在飞 Tool），OnPreDraw 帧时间轴，解除一次性落盘。ProbeGate 续开（流式取证中）。
+- **验证**：`:core:workenv:testDebugUnitTest`（119 例含新回归）+ `:feature:chat:testDebugUnitTest` + compile + lineGate 全绿；APK `minechat-release-20261018-21-02.apk`（装机包/ 已归档，装机 pid 17594）。
+
 ## 2026-10-18 · 块装箱十一拍：盒子全链路探针（用户令「整个盒子全部打上探针」）——BoxProbe 四路归因 + ProbeGate 临时开
 
 - **触发**：十拍弹簧版后用户仍感弹窗内手风琴一帧帧卡，且判定五拍自适应高度后变重——令全面取证：每部分怎么动、怎么算出来、来自哪里、每帧怎么变。

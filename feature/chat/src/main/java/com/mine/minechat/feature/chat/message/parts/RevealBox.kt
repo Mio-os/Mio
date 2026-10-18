@@ -5,11 +5,12 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.layout
-import com.mine.minechat.core.model.log.ProbeGate
 import kotlin.math.roundToInt
 
 /**
@@ -39,14 +40,17 @@ internal fun RevealBox(visible: Boolean, content: @Composable () -> Unit) {
         ),
         label = "revealBox",
     )
-    if (progress > 0f) {
+    // 十二拍·组合门（实证留档）：`if (progress > 0f)` 直读动画态 = 每帧失效本组合作用域。改
+    // derivedStateOf 后真机复测**无效**（gfxinfo 遍历段不变）——正确列映射归因反转：卡顿真身在
+    // 遍历段的**窗口级 relayout**（弹窗窗口逐帧 resize，十三拍窗口解耦根治）与点开帧懒组合
+    // spike，不在 Recomposer 组合段（回调段 0.4ms）。本写法仍保留：读法隔离合理且行为中性。
+    val contentInComposition by remember { derivedStateOf { progress > 0f } }
+    if (contentInComposition) {
         Box(
             Modifier
                 .clipToBounds()
                 .layout { measurable, constraints ->
-                    val t0 = if (ProbeGate.ON) System.nanoTime() else 0L
                     val placeable = measurable.measure(constraints)
-                    if (t0 != 0L) BoxProbe.onRevealMeasure(System.nanoTime() - t0, placeable.height)
                     val h = (placeable.height * progress).roundToInt()
                     // 顶边钉死（九拍还原）：展开从首行起揭示（阅读序，最初的形态）
                     layout(placeable.width, h) { placeable.place(0, 0) }
