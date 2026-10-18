@@ -117,6 +117,18 @@ fun ReasoningStep(part: ChatMessagePart.Thinking) {
     val showThinkingTitle = loading && thinkingTitle != null
     val hasTiming = part.createdAt > 0L
 
+    // 限高/渐隐钳制闩锁（2026-10-18 八拍）：按**迁移方向**定值——Preview 钳 / Expanded 不钳 /
+    // Collapsed **保持上一拍**。Preview→Collapsed（自动收起）保持钳：起收即已钳过，无跳变（甲案语义）；
+    // Expanded→Collapsed（手动收起）保持**不钳**——若同帧钳上 heightIn(100.dp)，RevealBox 的被测高度
+    // 瞬间全量→100dp = 「还没开始收缩、底部先消失一节 + 渐隐」（真机一帧回放实证）；收起动画必须
+    // 从全量高度起收。Collapsed 静息态内容不组合，闩值无所谓；再入 Preview/Expanded 时显式定值。
+    var clampPreview by remember { mutableStateOf(false) }
+    when (state) {
+        ReasoningCardState.Expanded -> clampPreview = false
+        ReasoningCardState.Preview -> clampPreview = true
+        ReasoningCardState.Collapsed -> Unit
+    }
+
     ThinkingStepRow(
         icon = { ReasoningStepIcon() },
         label = { ReasoningStepLabel(showThinkingTitle, thinkingTitle, hasTiming, durationSeconds) },
@@ -141,11 +153,9 @@ fun ReasoningStep(part: ChatMessagePart.Thinking) {
             Box(modifier = Modifier) {
                 ReasoningContent(
                     content = part.content,
-                    // 限高/尾渐变/贴底只在「**没有**手动展开」时生效（= 预览态语义）。收起动画期间必须继续限高：
-                    // 若绑成 `state == Preview`，则 Preview→Collapsed 的**同一帧**就解除了 heightIn(max=100.dp)，
-                    // exit 动画改从**全量正文**的高度起跑 ⇒ 屏上「先全量展开、再收缩」（2026-10-09 实测）。
-                    // 全量只属于手动 Expanded：手动展开后的收缩自然从全量高度整体缩掉（两向对称，同 ThinkingStepRow 甲案）。
-                    isPreview = state != ReasoningCardState.Expanded,
+                    // 限高/尾渐变/贴底只在钳制态生效（闩锁语义见上方八拍注释：手动收起期间不钳、
+                    // 自动收起〔Preview→Collapsed〕保持钳——两种迁移都无同帧高度跳变）。
+                    isPreview = clampPreview,
                     scrollState = scrollState,
                 )
             }

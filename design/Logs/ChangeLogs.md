@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-18 · 块装箱八拍：思考步收起「底部先少一节」真凶——ReasoningContent 预览钳制同帧翻闸
+
+- **触发**：用户装七拍版后一帧回放复验：收缩「还是后面少一节」，并猜「是不是有渐隐效果、隐藏太快」——**两猜全中**。
+- **真凶**（七拍的 RevealBox 是清白的）：`ReasoningStep` 手动收起那拍 `state: Expanded→Collapsed`，而 `isPreview = state != Expanded` **同帧翻 true** ⇒ `ReasoningContent` 瞬间被钳 `heightIn(max=100dp)` + 上下**渐变淡出**（drawWithCache DstIn）⇒ 被测高度一帧 全量→100dp（如 400→100）——「还没开始收缩、底部先消失一节 + 渐隐」全部由此而来；RevealBox 只是从被钳后的 100dp 匀速收到 0。旧注释只保了 `Preview→Collapsed`（自动收起保持钳，防「先全量展开再收缩」）却把手动路炸了。
+- **修**：钳制改**迁移方向闩锁**（`clampPreview` remember + when 状态机）——Preview 钳 / Expanded 不钳 / **Collapsed 保持上一拍**：手动收起（Expanded→Collapsed）不钳 = 全量高度起收（RevealBox 匀速收完整内容）；自动收起（Preview→Collapsed）保持钳 = 无同帧跳变。两种迁移都平滑，渐隐只属于预览态本体。
+- **验证**：compile + 11 例单测 + lineGate 全绿；APK `minechat-release-20261018-19-21.apk`（装机包/ 已归档，用户远程装机）。
+
 ## 2026-10-18 · 块装箱七拍：RevealBox 观感两修（用户一帧回放定位）——底边锚定 + 匀速揭示
 
 - **触发**：用户逐帧回放六拍版：①收缩瞬间「还没开始收缩、底部先消失一截」（明确）；②展开「一次加一点高度，不平滑」（存疑但同源）。
