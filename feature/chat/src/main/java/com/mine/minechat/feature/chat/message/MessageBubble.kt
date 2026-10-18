@@ -31,7 +31,9 @@ import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.TokenUsage
+import com.mine.minechat.core.model.log.ProbeGate
 import com.mine.minechat.feature.chat.message.parts.FoldedBoxCard
+import com.mine.minechat.feature.chat.message.parts.streamItemMeasureProbe
 import com.mine.minechat.feature.chat.message.parts.MessagePartBlock
 import com.mine.minechat.feature.chat.message.parts.PartBlockItem
 import com.mine.minechat.feature.chat.message.parts.foldBlocks
@@ -115,7 +117,13 @@ fun MessageBubble(
         macroEvaluator = macroEvaluator,
     )
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            // TODO(debug) E 路（结案后删 → StreamProbe）：消息项（LazyList item 根）整树测量计时
+            // ——展开动画高度逐帧变 ⇒ 列表逐帧重排嫌疑的直接量
+            .let { m ->
+                if (ProbeGate.ON) m.streamItemMeasureProbe() else m
+            },
         horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
     ) {
         // 头部行：助手侧始终显示（二选一发头像内容）；用户侧随「显示用户头像」开关（关则整行不显示，也不留间距）

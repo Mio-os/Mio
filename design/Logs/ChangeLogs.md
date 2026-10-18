@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-18 · 块装箱十六拍：十五拍复验仍卡 ⇒ StreamProbe v2 盲区补测（任意点开武装 + E/F 路）+ 上网搜通例归档
+
+- **触发**：用户复验「再次扫描仍然存在」+ 令「继续增加探针上网搜索」。盲区实证：旧探针只在流式期武装，验收点的是已结束消息 ⇒ 零数据（StreamProbe/ChatScroll 双空）；gfxinfo dump 亦失败（进程态异常，已重启重置）。
+- **上网搜（三败上网线义务，结论入方案 §6 十六拍）**：列表内尺寸/高度动画 = 已知卡顿家族（Google issuetracker 165921895 LazyColumn × animateContentSize；skydoves compose-performance-skills：动画尽量住 draw 层 graphicsLayer、布局高度变化 = 全链重排）。
+- **头号嫌疑（T7 桥接）**：ThinkingBlock 玻璃模糊面 `Modifier.surface → hazeBlur`（T7 实测底噪 15-16ms）——揭示动画高度逐帧变 ⇒ 模糊区域逐帧重算 ⇒ 每帧全价重模糊；恰好解释用户判别「动画即卡、静止即顺」。
+- **改了什么**：`StreamProbe.kt` v2——①**任意点开即武装**（tap 自武装 + 帧静息 1.5s Handler 定时落盘，旧版流式期武装 = 已结束消息盲区）；②**E 路** 消息项（LazyList item 根）整树测量计时（列表重排嫌疑直接量，挂 MessageBubble 根）；③**F 路** 整卡绘制计时（挂在 `.surface()` 外侧罩住 hazeBlur，模糊成本直接量）；④帧时间轴宿主移 `MessageListBody`（列表级常驻一份，未武装零记录）；ThinkingBlock 拆流式武装/加 F 路。
+- **验证**：compile + 11 例单测 + lineGate 全绿；APK `minechat-release-20261018-21-26.apk`（装机 pid 2479）。待真机一轮：点开思考卡几轮 → 静止 2s 自动落盘 → 判读 F 路模糊 vs E 路重排定罪。
+
 ## 2026-10-18 · 块装箱十五拍：流式展开卡顿 A/C 双根治——RevealBox 展开过即保留组合（A 路零重建）+ 工具呼吸 alpha 下沉 graphicsLayer（C 路零重组）
 
 - **触发**：StreamProbe 首轮判读（十四拍装机后用户复现「点击思考展开卡一下」）：A 路点开延迟 8 次 = 5.5~30.7ms（中位 21ms）——真身 = RevealBox 收起卸载内容 ⇒ 再点开现场重组隐藏步骤全链（用户确认认知：非「内容出现」而是「重造」，工具 sheet 轻所以不卡）；C 路在飞工具行呼吸每 vsync 重组 2~4 次/帧（组合态读 alpha）；B 路整卡测量 ≤2ms 清白。

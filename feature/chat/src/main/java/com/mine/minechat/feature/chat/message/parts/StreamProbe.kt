@@ -1,43 +1,48 @@
 package com.mine.minechat.feature.chat.message.parts
 
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.view.ViewTreeObserver
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalView
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.core.model.log.ProbeGate
 import java.util.Locale
 
 /**
- * **流式思考卡展开卡顿取证**（TODO(debug) 结案后整体移除；2026-10-18 十四拍：用户令给问题 1 装探针）。
+ * **流式思考卡展开卡顿取证 v2**（TODO(debug) 结案后整体移除；2026-10-18 十四拍装 / 十六拍升级：
+ * 用户令「继续增加探针」——十五拍 A/C 双修后复验仍卡 ⇒ 盲区补测）。
  *
- * ## 问题
- * 流式生成中点开思考卡（隐藏步骤段展开）「卡一下」，生成完全结束后不卡（用户真机判别）。
+ * ## 升级点（十六拍）
+ * - **任意点开即武装**（旧版只在流式期武装 ⇒ 已结束消息点开零记录 = 盲区，用户复验正落此）；
+ * - **E 路消息项测量**：LazyList item 根整树每帧测量成本（列表重排嫌疑）；
+ * - **F 路整卡绘制**：ThinkingBlock Surface 全链 draw 计时（含 hazeBlur 玻璃模糊——T7 专项实测
+ *   底噪 15-16ms；**头号嫌疑 = 揭示动画高度逐帧变 ⇒ 模糊区域逐帧重算 ⇒ 每帧全价重模糊**，
+ *   恰好解释「动画即卡、静止即顺」）；
+ * - 帧时间轴宿主移 [MessageListBody]（列表级常驻一份，被动观测）。
  *
- * ## 三路归因
- *  - **A 点开帧组合 spike**：RevealBox 收到底卸载内容 ⇒ 每次点开都整段重组（盒子探针实测 31~37ms/次
- *    = 两帧预算，气泡应为同源主嫌疑）
- *  - **B 整卡重测**：流式文本增长 + 展开动画 ⇒ 思考卡整卡每帧测量成本
- *  - **C 在飞工具呼吸动画**：alpha 在**组合态**读 ⇒ rememberInfiniteTransition 每 vsync 重组工具行
- *    （重组计数/帧 = 呼吸的真实成本形态，绘制侧由 gfxinfo 对拍）
- *
- * ## 手段（沿 BoxProbe 骨架：内存缓冲主线程无锁、OnPreDraw 被动不产帧、静息间隔不计、一次性落盘）
- * 武装 = 该卡流式中（有未完 Thinking 或 running Tool）；解除（流式结束/卡离组合）落盘。
- * 平台口径帧相位由 adb gfxinfo framestats 外部对拍。
+ * ## 手段（沿 BoxProbe 骨架：内存缓冲主线程无锁、OnPreDraw 被动不产帧、静息间隔不计）
+ * 武装 = 任一思考卡点开（tap 自武装）；落盘 = 帧静息 1.5s（Handler 定时器）。平台口径由
+ * adb gfxinfo framestats 外部对拍。
  */
 internal object StreamProbe {
     private const val TAG = "StreamProbe"
     private const val FRAME_CAP = 1200
     private const val WORST_N = 12
     private const val JANK_MS = 17.5
+    private const val IDLE_DUMP_MS = 1500L
 
-    /** 一帧记录：帧间隔 + 本帧内 B/C 路测量归因 + 事件注记。 */
+    /** 一帧记录：帧间隔 + 本帧内各路归因 + 事件注记。 */
     private class FrameRec {
         var dtMs = 0.0
         var cardMs = 0.0
-        var cardCount = 0
+        var itemMs = 0.0
+        var cardDrawMs = 0.0
         var toolRecomposes = 0
         var note = ""
     }
@@ -47,6 +52,8 @@ internal object StreamProbe {
     private val frames = ArrayList<FrameRec>(FRAME_CAP)
     private var current: FrameRec? = null
     private var lastPreDrawNs = 0L
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val idleDump = Runnable { if (armed) disarm() }
 
     // A 路：tap → 内容首布局
     private var tapNanos = 0L
@@ -60,22 +67,27 @@ internal object StreamProbe {
         current = null
         lastPreDrawNs = 0L
         tapResults.clear()
-        MineLog.w(TAG, "流式卡武装（OnPreDraw 帧时间轴）")
+        mainHandler.removeCallbacks(idleDump)
+        mainHandler.postDelayed(idleDump, IDLE_DUMP_MS)
+        MineLog.w(TAG, "武装（点开触发；帧静息 ${IDLE_DUMP_MS}ms 落盘）")
     }
 
     fun disarm() {
         if (!armed) return
         armed = false
+        mainHandler.removeCallbacks(idleDump)
         current?.let { finalize(it) }
         dump()
         frames.clear()
         current = null
-        MineLog.w(TAG, "流式卡解除：以上为本次全量取证")
+        MineLog.w(TAG, "解除：以上为本次全量取证")
     }
 
-    /** 帧开关（OnPreDrawListener，主线程）：收上一帧、开新帧。 */
+    /** 帧开关（OnPreDrawListener，主线程）：收上一帧、开新帧；续命静息落盘定时器。 */
     fun onPreDraw(nowNs: Long) {
         if (!armed) return
+        mainHandler.removeCallbacks(idleDump)
+        mainHandler.postDelayed(idleDump, IDLE_DUMP_MS)
         current?.let {
             it.dtMs = (nowNs - lastPreDrawNs) / 1_000_000.0
             finalize(it)
@@ -93,12 +105,25 @@ internal object StreamProbe {
         lastPreDrawNs = nowNs
     }
 
-    /** B 路：思考卡整卡测量耗时（流式增长 + 展开动画的每帧整卡成本）。 */
+    /** B 路：思考卡整卡测量耗时（流式增长 + 展开动画的每帧成本）。 */
     fun onCardMeasure(costNs: Long) {
         if (!armed) return
         val rec = current ?: return
         rec.cardMs += costNs / 1_000_000.0
-        rec.cardCount++
+    }
+
+    /** E 路：消息项（LazyList item 根）整树测量耗时——列表重排的直接量。 */
+    fun onItemMeasure(costNs: Long) {
+        if (!armed) return
+        val rec = current ?: return
+        rec.itemMs += costNs / 1_000_000.0
+    }
+
+    /** F 路：思考卡整卡绘制耗时（含 hazeBlur——头号嫌疑：动画期每帧全价重模糊）。 */
+    fun onCardDraw(costNs: Long) {
+        if (!armed) return
+        val rec = current ?: return
+        rec.cardDrawMs += costNs / 1_000_000.0
     }
 
     /** C 路：工具行重组计数（呼吸 alpha 组合态读 ⇒ 每 vsync 一次；一次即证，次数即放大率）。 */
@@ -108,9 +133,10 @@ internal object StreamProbe {
         rec.toolRecomposes++
     }
 
-    /** A 路起点：展开控制点击（状态变更前记，归因到点击帧）。 */
+    /** A 路起点：展开控制点击（状态变更前记，归因到点击帧；**自武装**）。 */
     fun onExpandTap() {
-        if (!armed) return
+        if (!ProbeGate.ON) return
+        if (!armed) arm()
         tapNanos = System.nanoTime()
         current?.let { it.note = it.note + "tap " }
     }
@@ -142,18 +168,20 @@ internal object StreamProbe {
         val dts = active.map { it.dtMs }.sorted()
         val janky = active.count { it.dtMs > JANK_MS }
         val cardMax = active.maxOf { it.cardMs }
+        val itemMax = active.maxOf { it.itemMs }
+        val drawMax = active.maxOf { it.cardDrawMs }
         val toolMax = active.maxOf { it.toolRecomposes }
         MineLog.w(
             TAG,
             "总结: 活跃帧=${active.size}(静息${frames.size - active.size}不计) 超预算=$janky " +
-                "中位=${f1(dts[dts.size / 2])}ms 最大=${f1(dts.last())}ms | 整卡测量max=${f1(cardMax)}ms " +
-                "工具行重组max=${toolMax}次/帧",
+                "中位=${f1(dts[dts.size / 2])}ms 最大=${f1(dts.last())}ms | 卡测量max=${f1(cardMax)}ms " +
+                "项测量max=${f1(itemMax)}ms 卡绘制max=${f1(drawMax)}ms 工具行重组max=${toolMax}次/帧",
         )
         active.sortedByDescending { it.dtMs }.take(WORST_N).forEach {
             MineLog.w(
                 TAG,
-                "worst dt=${f1(it.dtMs)}ms 卡测量=${f1(it.cardMs)}ms(${it.cardCount}次) " +
-                    "工具行重组=${it.toolRecomposes}次 ${it.note}",
+                "worst dt=${f1(it.dtMs)}ms 卡测量=${f1(it.cardMs)} 项测量=${f1(it.itemMs)} " +
+                    "卡绘制=${f1(it.cardDrawMs)} 工具行重组=${it.toolRecomposes}次 ${it.note}",
             )
         }
         tapResults.forEach { MineLog.w(TAG, "A路 $it") }
@@ -162,25 +190,20 @@ internal object StreamProbe {
     private fun f1(v: Double): String = String.format(Locale.US, "%.1f", v)
 }
 
-/** 装配（ThinkingBlock 用）：流式期武装 + 主窗 OnPreDraw 帧时间轴 + 解除落盘。被动观测不产帧。 */
+/** 帧时间轴宿主（MessageListBody 用，列表级一份）：OnPreDraw 被动观测不产帧，未武装零记录。 */
 @Composable
-internal fun StreamProbeHost(view: View, armed: Boolean) {
+internal fun StreamProbeHost(view: View) {
     if (!ProbeGate.ON) return
-    DisposableEffect(view, armed) {
-        if (!armed) {
-            onDispose { }
-        } else {
-            val observer = view.viewTreeObserver
-            val listener = ViewTreeObserver.OnPreDrawListener {
-                StreamProbe.onPreDraw(System.nanoTime())
-                true
-            }
-            StreamProbe.arm()
-            runCatching { observer.addOnPreDrawListener(listener) }
-            onDispose {
-                runCatching { view.viewTreeObserver.removeOnPreDrawListener(listener) }
-                StreamProbe.disarm()
-            }
+    DisposableEffect(view) {
+        val observer = view.viewTreeObserver
+        val listener = ViewTreeObserver.OnPreDrawListener {
+            StreamProbe.onPreDraw(System.nanoTime())
+            true
+        }
+        runCatching { observer.addOnPreDrawListener(listener) }
+        onDispose {
+            runCatching { view.viewTreeObserver.removeOnPreDrawListener(listener) }
+            StreamProbe.disarm()
         }
     }
 }
@@ -191,4 +214,19 @@ internal fun Modifier.streamCardMeasureProbe(): Modifier = layout { measurable, 
     val placeable = measurable.measure(constraints)
     StreamProbe.onCardMeasure(System.nanoTime() - t0)
     layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
+
+/** E 路挂点：消息项（LazyList item 根）整树测量计时（调用处闸控同上）。 */
+internal fun Modifier.streamItemMeasureProbe(): Modifier = layout { measurable, constraints ->
+    val t0 = System.nanoTime()
+    val placeable = measurable.measure(constraints)
+    StreamProbe.onItemMeasure(System.nanoTime() - t0)
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
+
+/** F 路挂点：思考卡整卡绘制计时（须排在 .surface() 之外侧以罩住 hazeBlur；调用处闸控同上）。 */
+internal fun Modifier.streamCardDrawProbe(): Modifier = drawWithContent {
+    val t0 = System.nanoTime()
+    drawContent()
+    StreamProbe.onCardDraw(System.nanoTime() - t0)
 }

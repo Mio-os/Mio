@@ -16,6 +16,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import com.mine.minechat.feature.chat.message.parts.StreamProbeHost
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.renderengine.latex.LocalLatexMeasurer
 import com.mine.minechat.core.renderengine.latex.rememberLatexInlineMeasurer
@@ -51,6 +53,9 @@ internal fun MessageListBody(
     // TODO(debug) 滚动卡顿取证（结案后删）：**平台口径掉帧**（FrameMetrics/DEADLINE）——回答
     // 「用户有没有掉帧」的权威源；与上面的 App 内部观测**分工不混用**，见 FrameJankProbe。
     FrameMetricsProbe(listState)
+    // TODO(debug) 流式展开取证 v2（结案后删）：列表级常驻帧时间轴（被动不产帧、未武装零记录；
+    // 十六拍——武装 = 任一思考卡点开，帧静息 1.5s 落盘）→ StreamProbe
+    StreamProbeHost(view = LocalView.current)
     Box(modifier.fillMaxSize()) {
         CompositionLocalProvider(
             LocalLatexMeasurer provides latexMeasurer,

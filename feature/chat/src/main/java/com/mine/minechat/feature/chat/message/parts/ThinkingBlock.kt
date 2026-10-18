@@ -26,7 +26,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -82,12 +81,6 @@ fun ThinkingBlock(
         }
     }
     val style = surfaceStylePack(blur && hazeState != null).thinking
-    // TODO(debug) 流式展开卡顿取证（结案后删 → StreamProbe）：武装 = 本卡流式中（未完思考/在飞工具），
-    // 主窗 OnPreDraw 帧时间轴 + B 路整卡测量计时；解除（流式结束/离组合）一次性落盘
-    val streaming = steps.any {
-        (it as? ChatMessagePart.Thinking)?.finishedAt == null || (it as? ChatMessagePart.Tool)?.running == true
-    }
-    StreamProbeHost(view = LocalView.current, armed = streaming)
     Surface(
         shape = ThinkingCardShape,
         // 填充/描边全由 Modifier.surface 收口，Surface 只做壳
@@ -95,12 +88,15 @@ fun ThinkingBlock(
         // 显式 contentColor：透明壳时 contentColorFor 推导不出 onSurface，正文会变黑
         contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = modifier.fillMaxWidth()
+            // TODO(debug) F 路（结案后删）：整卡绘制计时（含 hazeBlur 玻璃模糊——揭示动画高度
+            // 逐帧变 ⇒ 模糊区域逐帧重算的头号嫌疑；排在 .surface() 外侧罩住全部绘制）
+            .let { m -> if (ProbeGate.ON) m.streamCardDrawProbe() else m }
             .surface(style, ThinkingCardShape, hazeState)
             .then(probeNode.modifier())
             // TODO(debug) 几何取证（结案后删）：思考卡自身高度/顶边 —— 判「f=0 那股高度是否出自它」
             .then(geoNode.modifier())
             // TODO(debug) B 路（结案后删）：整卡测量计时（流式增长 + 展开动画的每帧成本）
-            .let { if (ProbeGate.ON) it.streamCardMeasureProbe() else it },
+            .let { m -> if (ProbeGate.ON) m.streamCardMeasureProbe() else m },
     ) {
         val hiddenSteps = if (canCollapse) chain.dropLast(ChainCollapsedVisibleCount) else emptyList()
         val tailSteps = if (canCollapse) chain.takeLast(ChainCollapsedVisibleCount) else chain
