@@ -31,9 +31,7 @@ import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.TokenUsage
-import com.mine.minechat.core.model.log.ProbeGate
 import com.mine.minechat.feature.chat.message.parts.FoldedBoxCard
-import com.mine.minechat.feature.chat.message.parts.streamItemMeasureProbe
 import com.mine.minechat.feature.chat.message.parts.MessagePartBlock
 import com.mine.minechat.feature.chat.message.parts.PartBlockItem
 import com.mine.minechat.feature.chat.message.parts.foldBlocks
@@ -95,12 +93,6 @@ fun MessageBubble(
     // 零变化；历史空 parts（异常落库）同判。用户消息恒非空（发送前置校验），不受影响。
     if (message.parts.isEmpty()) return
     val context = LocalContext.current
-    // TODO(debug) 滚动卡顿取证（结案后删）：SideEffect 只在**成功应用**的组合后跑（跳过被丢弃的重组），
-    // 故计数即「真进入组合的次数」——滚回时气泡重建会在这里留下痕迹（用于判断是否重进组合）。
-    SideEffect { RichPerfProbe.mark("气泡组合") }
-    // TODO(debug) 复现取证（结案后删）：毛玻璃开关相关性——若卡顿帧总与「毛玻璃开」同现，
-    // 则嫌疑在 haze 合成（GPU）而非解析（CPU）。只记常量标签，不做字符串拼接。
-    SideEffect { RichPerfProbe.mark(if (config.glassBlur) "气泡·毛玻璃开" else "气泡·毛玻璃关") }
     // 显示正则临时皮肤（ST messageFormatting script.js:1785-1814 对照）：键含脚本指纹、深度与宏指纹——
     // 任一脚本增删改 → 全列气泡重换肤（ST reloadCurrentChat 语义）；流式逐字只触发本气泡重算；
     // 消息增删改变 depth → 重算一次（可接受，与 ST 全量重渲染同量级）；宏指纹 = 求值器上下文值摘要
@@ -117,13 +109,7 @@ fun MessageBubble(
         macroEvaluator = macroEvaluator,
     )
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            // TODO(debug) E 路（结案后删 → StreamProbe）：消息项（LazyList item 根）整树测量计时
-            // ——展开动画高度逐帧变 ⇒ 列表逐帧重排嫌疑的直接量
-            .let { m ->
-                if (ProbeGate.ON) m.streamItemMeasureProbe() else m
-            },
+        modifier = modifier.fillMaxWidth(),
         horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
     ) {
         // 头部行：助手侧始终显示（二选一发头像内容）；用户侧随「显示用户头像」开关（关则整行不显示，也不留间距）
@@ -219,10 +205,23 @@ private fun MessagePartBlocks(
         if (leaving.isNotEmpty()) {
             leavingBlocks = blocks.filter { it.foldKey() in leaving }
             graceOn = true
-            delay(GraceMillis)
-            graceOn = false               // 离场块开始收缩动画
-            delay(GraceExitMillis)
-            leavingBlocks = emptyList()   // 动画收完，摘除空节点（零高度，无视觉变化）
+            try {
+                delay(GraceMillis)
+                graceOn = false               // 离场块开始收缩动画
+                delay(GraceExitMillis)
+            } finally {
+                // 十九拍（2026-10-18 双份 bug 根因）：流式期下一个 delta 到达 ⇒ fold 换实例 ⇒ 本
+                // 协程在 delay 中被取消 ⇒ 收尾清账从未执行 ⇒ 离场副本（已进盒的块）悬挂直排 =
+                // 「盒里一份 + 原位一份」；下一拍 lastVisibleKeys 已更新 → leaving 空 → 无人再清，
+                // 直到气泡滚出视口 remember 重置才自愈（用户实证「等一会儿就进去了」）。
+                // 修：取消也要结算——打断即快进摘除（流式进盒观感 = 直排块消失 + 盒卡同拍展开，
+                // 与顶锚下推语义一致；悬挂双份比截断动画恶劣一万倍）。
+                leavingBlocks = emptyList()
+            }
+        } else {
+            // fold 切换但无新离场：清上一拍被打断悬挂的账本（防御纵深）
+            leavingBlocks = emptyList()
+            graceOn = false
         }
     }
 

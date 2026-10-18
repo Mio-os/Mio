@@ -3,6 +3,12 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-18 · 块装箱十九拍：盒内盒外双份 bug 根治——缓收 LaunchedEffect 取消悬挂（finally 结算）
+
+- **用户实证**：第 4 块到达时盒出现（装块1）但块1 直排不消失（双份同屏），下一轮/滚出视口自愈。**根因**：`MessageBubble.kt` 缓收协程在 `delay(GraceMillis/GraceExitMillis)` 期间被流式下一 delta 打断（fold 换实例 → LaunchedEffect 重启 → 旧协程取消）→ `leavingBlocks` 清账收尾从未执行 → 离场副本悬挂直排；下一拍 leaving 空 → 无人清。自愈 = LazyList 复用销毁 remember。
+- **修法（从简续）**：动画段 `try/finally`——取消也结算（打断即快进摘除）；无离场分支也清悬挂账本。`foldBlocks` 互斥复核无恙（时序层问题非划分层）。
+- **验证**：单测+compile+lineGate 全绿；APK `minechat-release-20261018-22-37.apk`（pid 27306）。待用户复验流式 4 块场景。
+
 ## 2026-10-18 · 块装箱十八拍：一切从简——③反馈环退役 + UserReading 改读位静默窗（十七拍翻旗版复验否决后止损重构）
 
 - **十七拍复验否决**：G 路 187 帧滚动照旧 + worst 帧 滚=-6999743（负 index 跳 = 仍向上顶）——`FollowState.kt:240` 回归判定把 UserReading 翻的旗一帧收回。**三补丁线在「展开抖」上正式触发**（十五/十七/再补），按铁律止损重构。
