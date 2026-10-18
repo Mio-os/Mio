@@ -64,7 +64,10 @@ fun ThinkingBlock(
     hazeState: HazeState? = null,
     autoCollapse: Boolean = true,
 ) {
-    val canCollapse = steps.size > ChainCollapsedVisibleCount
+    // r2「图收进工具行」：先配对（图配给紧随其前的工具行、渲染进其详情面板），折叠窗口按**渲染步**计——
+    // 图不渲染时间线行 ⇒ 不占步数，「再显示 N 步」的 N 与可见行严格一致
+    val chain = pairToolImages(steps)
+    val canCollapse = chain.size > ChainCollapsedVisibleCount
     // autoCollapse=true → 思考完毕自动折叠（默认）；false → 默认展开，由用户手动折叠
     var expanded by rememberSaveable(autoCollapse) { mutableStateOf(!autoCollapse) }
     // TODO(debug) 复现取证（结案后删）：每张卡独立几何节点（首轮全局单例串卡，见 ThinkingProbe KDoc）
@@ -91,15 +94,15 @@ fun ThinkingBlock(
             // TODO(debug) 几何取证（结案后删）：思考卡自身高度/顶边 —— 判「f=0 那股高度是否出自它」
             .then(geoNode.modifier()),
     ) {
-        val hiddenSteps = if (canCollapse) steps.dropLast(ChainCollapsedVisibleCount) else emptyList()
-        val tailSteps = if (canCollapse) steps.takeLast(ChainCollapsedVisibleCount) else steps
+        val hiddenSteps = if (canCollapse) chain.dropLast(ChainCollapsedVisibleCount) else emptyList()
+        val tailSteps = if (canCollapse) chain.takeLast(ChainCollapsedVisibleCount) else chain
         Column(
             modifier = Modifier.padding(horizontal = ThinkingHorizontalPadding, vertical = ThinkingVerticalPadding),
         ) {
             if (canCollapse) {
                 ChainCollapseControl(
                     expanded = expanded,
-                    hiddenCount = steps.size - ChainCollapsedVisibleCount,
+                    hiddenCount = chain.size - ChainCollapsedVisibleCount,
                     onToggle = {
                         MineLog.w("ChatScroll", "折叠控制: steps=${steps.size} expanded=$expanded→${!expanded}") // TODO(debug) 复现诊断
                         expanded = !expanded
@@ -133,21 +136,21 @@ fun ThinkingBlock(
     }
 }
 
-/** 步骤分派：思考 → [ReasoningStep]、工具 → [ToolStep]；其余类型静默跳过（2026-10-09 甲案拆出，避免两处重复分派）。 */
+/** 步骤分派：思考 → [ReasoningStep]、工具 → [ToolStep]（带其回显图）、无主图防御 → 独立 [ImageAttachment]（r2）。 */
 @Composable
-private fun StepItem(step: ChatMessagePart) {
+private fun StepItem(step: ChainStep) {
     when (step) {
-        is ChatMessagePart.Thinking -> ReasoningStep(step)
-        is ChatMessagePart.Tool -> ToolStep(step)
-        else -> Unit
+        is ChainStep.Think -> ReasoningStep(step.part)
+        is ChainStep.Tool -> ToolStep(step.part, step.images)
+        is ChainStep.StandaloneImage -> ImageAttachment(step.part.url)
     }
 }
 
-/** 步骤在时间线里的稳定 key：思考用 createdAt、工器具名+入参，避免折叠窗口（takeLast）滑动时 remember 状态按位置错位（对齐 MR 每步 key()）。 */
-private fun ChatMessagePart.stepKey(): String = when (this) {
-    is ChatMessagePart.Thinking -> "thinking_$createdAt"
-    is ChatMessagePart.Tool -> "tool_${name}_${arguments.hashCode()}"
-    else -> "part_${hashCode()}"
+/** 渲染步在时间线里的稳定 key：思考用 createdAt、工器具名+入参、图用 url——避免折叠窗口（takeLast）滑动时 remember 状态按位置错位（对齐 MR 每步 key()）。 */
+private fun ChainStep.stepKey(): String = when (this) {
+    is ChainStep.Think -> "thinking_${part.createdAt}"
+    is ChainStep.Tool -> "tool_${part.name}_${part.arguments.hashCode()}"
+    is ChainStep.StandaloneImage -> "image_${part.url}"
 }
 
 /** 折叠控制行（对齐 MR ChainOfThought 顶部「收起 / 再显示 N 步」），左图标与步骤图标槽对齐。 */

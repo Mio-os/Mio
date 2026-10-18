@@ -50,15 +50,17 @@ private val ToolJson = Json { prettyPrint = true; ignoreUnknownKeys = true }
 /**
  * 单个工具调用步骤：MCP 图标（对齐设置页 MCP 入口）+ 「工具：名称」摘要行，仅占时间线一行。
  * [part.running] == true（模型已发起、响应未回）时图标与标题做呼吸式高亮动画；完成/落库态静态渲染。
- * 完整「请求参数 / 响应内容」不进列表内联展开（避免大结果把列表撑高、打断流式生成时的钉底跟随，对齐 MR），
+ * 完整「请求参数 / 响应内容 / 回显图」不进列表内联展开（避免大结果把列表撑高、打断流式生成时的钉底跟随，对齐 MR），
  * 点击从底部弹出 [ToolResultSheet] 查看。
+ * [images] = 该工具的回显图（2026-10-18 r2 拍板「图收进工具行」：[pairToolImages] 配对产物，
+ * 渲染进面板响应内容下方，时间线不独立成块；空 = 普通工具）。
  * 2026-09-26 ④ B批拆包：主件只留呼吸动画取值推导 + sheet 编排；图标/标题 lambda 拆 [ToolStepIcon] / [ToolStepLabel]。
  */
 @Composable
-fun ToolStep(part: ChatMessagePart.Tool) {
+fun ToolStep(part: ChatMessagePart.Tool, images: List<ChatMessagePart.Image> = emptyList()) {
     val hasArguments = part.arguments.isNotBlank()
     val hasResult = part.content.isNotBlank()
-    val expandable = hasArguments || hasResult
+    val expandable = hasArguments || hasResult || images.isNotEmpty()
     var showSheet by remember { mutableStateOf(false) }
 
     // 执行中：alpha 在 min~max 间往复呼吸；已完成：恒为 1（动画移除、静态渲染）
@@ -106,7 +108,7 @@ fun ToolStep(part: ChatMessagePart.Tool) {
     )
 
     if (showSheet) {
-        ToolResultSheet(part = part, onDismiss = { showSheet = false })
+        ToolResultSheet(part = part, images = images, onDismiss = { showSheet = false })
     }
 }
 
@@ -142,9 +144,9 @@ private fun ToolStepPreview() {
     }
 }
 
-/** 工具详情底部面板：标题「工具：名称」+ 请求参数 + 响应内容，超过一屏时纵向滚动。 */
+/** 工具详情底部面板：标题「工具：名称」+ 请求参数 + 响应内容 + 回显图（r2：图收进面板响应下方），超过一屏时纵向滚动。 */
 @Composable
-private fun ToolResultSheet(part: ChatMessagePart.Tool, onDismiss: () -> Unit) {
+private fun ToolResultSheet(part: ChatMessagePart.Tool, images: List<ChatMessagePart.Image>, onDismiss: () -> Unit) {
     val hasArguments = part.arguments.isNotBlank()
     val hasResult = part.content.isNotBlank()
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -168,6 +170,13 @@ private fun ToolResultSheet(part: ChatMessagePart.Tool, onDismiss: () -> Unit) {
             }
             if (hasResult) {
                 ToolSection(title = stringResource(R.string.chat_tool_response), body = part.content)
+            }
+            if ((hasArguments || hasResult) && images.isNotEmpty()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+            // 回显图（r2）：与用户发图同款渲染件（72% 宽），多张按序
+            images.forEach { image ->
+                ImageAttachment(image.url)
             }
         }
         Spacer(

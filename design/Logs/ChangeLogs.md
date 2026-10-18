@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-18 · 图片生成 r2：回显图收进工具行（真机验收反馈修正；T10 进行中）
+
+- **触发**：T10 真机验收用户反馈——生成图以独立块直接落在消息流里（盒外恒可见），预期是「收在工具里、点开工具才见」；追问确认 r1 拍板时「图在盒外还是盒内」未被单独立为拍板点（我的疏漏），用户改向拍板 **r2 = 收进工具行**。
+- **改了什么**（纯渲染层，数据/落库/prompt 零足迹/`images` 旁路全不动）：`MessagePartBlocks.groupMessageParts` 思考/工具运行中到达的 Image 收进折叠盒 steps（用户独立发图不命中，存量行为不变）+ 新 `ChainStep`/`pairToolImages` 纯函数（图配给**紧随其前的工具**，无主图兜底独立渲染）+ `ThinkingBlock` 折叠窗口改按渲染步计（图不占步数）+ `ToolStep` 加 images 参数、`ToolResultSheet` 响应内容下方渲染回显图（有图即 expandable）；`feature:chat` build.gradle 开 `testOptions.unitTests.isReturnDefaultValues`（JVM 单测踏进分组函数的 debug 日志路径）。
+- **影响逻辑**：工具回显图从「消息流独立块」改「工具行详情面板内」；工具正文若用 markdown 嵌 `![](file://…)` 仍落正文（副通道不变）；用户发图、Document/Summary 粘性块路径零变化。
+- **验证**：ToolImagePairTest 新增 10 例全绿（分组 5 + 配对 5，含用户图存量行为钉死）；`:app:compileDebugKotlin` + lineGate 全绿；装机 `minechat-release-20261018-15-54.apk`（ca772abf）。
+- **连带文档**：FILETREE 五条目（含补登 2026-10-17 漏记的 MessageFoldTest）；方案 §1 修订块 r2 + §6；分家台账 T10 附记；本条。
+
 ## 2026-10-18 · 图片生成 M1 落地（generate_image 全链 + v31 清库【破坏性已执行】+ 装机）
 
 - **改了什么**（T1–T9，方案修订块 r1 口径）：

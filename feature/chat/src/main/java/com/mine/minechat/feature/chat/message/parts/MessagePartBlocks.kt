@@ -17,6 +17,11 @@ sealed interface MessagePartBlock {
 /**
  * 把消息的 parts 分组：连续的 [ChatMessagePart.Thinking] / [ChatMessagePart.Tool] 聚合成一个
  * [MessagePartBlock.ThinkingBlock]；遇到其它 part（正文等）先冲刷已累积的思考块，再单独成内容块。
+ *
+ * 工具回媒体（2026-10-18 r2 拍板「图收进工具行」）：**运行中**（思考/工具累积未冲刷）到达的
+ * [ChatMessagePart.Image] = 工具生成的回显图 → 收进思考块 steps，由 [pairToolImages] 配给其工具行、
+ * 渲染进详情面板（[ToolResultSheet]），时间线不再独立成块。用户发图在独立消息里、累积器为空
+ * → 照旧走 else 独立成块（用户图渲染路径零变化）。
  */
 fun List<ChatMessagePart>.groupMessageParts(): List<MessagePartBlock> {
     val result = mutableListOf<MessagePartBlock>()
@@ -35,6 +40,10 @@ fun List<ChatMessagePart>.groupMessageParts(): List<MessagePartBlock> {
             is ChatMessagePart.Tool,
             -> thinking.add(part)
 
+            // 思考/工具运行中到达的图 = 工具回显图（r2）：收进折叠盒配给工具行；累积器为空（用户独立发图）
+            // 不命中本分支 → 走 else 独立成块，用户图行为不变
+            is ChatMessagePart.Image if thinking.isNotEmpty() -> thinking.add(part)
+
             // 纯空白正文（工具调用前模型常流一个换行 delta）直接丢弃：不产生空容器、也不打断思考链合并
             is ChatMessagePart.Text if part.content.isBlank() -> Unit
 
@@ -46,6 +55,52 @@ fun List<ChatMessagePart>.groupMessageParts(): List<MessagePartBlock> {
     }
     flush()
     logPartBlocks(this, result)
+    return result
+}
+
+/**
+ * 折叠盒渲染步（[pairToolImages] 产物，r2「图收进工具行」）：思考 → [Think]；工具 → [Tool] 并吞并
+ * 紧随的连续 [ChatMessagePart.Image]（该工具的回显图，渲染进其详情面板）；无主图（前面没有工具的图，
+ * 正常链路不发生的防御路径）→ [StandaloneImage] 兜底独立渲染——宁可显示也不静默吞数据。
+ */
+internal sealed interface ChainStep {
+    data class Think(val part: ChatMessagePart.Thinking) : ChainStep
+    data class Tool(val part: ChatMessagePart.Tool, val images: List<ChatMessagePart.Image>) : ChainStep
+    data class StandaloneImage(val part: ChatMessagePart.Image) : ChainStep
+}
+
+/**
+ * 步骤配对纯函数（JVM 可测）：折叠盒 steps（思考/工具/回显图混排）→ 渲染步——图跟**紧随其前的工具**走
+ * （Tool → Image×n，遇下一非图步截止）。[ThinkingBlock] 的折叠窗口（「再显示 N 步」）以渲染步计数：
+ * 图不渲染时间线行 ⇒ 不占步数，计数与可见行严格一致。
+ */
+internal fun pairToolImages(steps: List<ChatMessagePart>): List<ChainStep> {
+    val result = mutableListOf<ChainStep>()
+    var toolPart: ChatMessagePart.Tool? = null
+    var toolImages = mutableListOf<ChatMessagePart.Image>()
+
+    fun flushTool() {
+        toolPart?.let { result.add(ChainStep.Tool(it, toolImages.toList())) }
+        toolPart = null
+        toolImages = mutableListOf()
+    }
+
+    steps.forEach { step ->
+        when (step) {
+            is ChatMessagePart.Thinking -> {
+                flushTool()
+                result.add(ChainStep.Think(step))
+            }
+            is ChatMessagePart.Tool -> {
+                flushTool()
+                toolPart = step
+            }
+            is ChatMessagePart.Image ->
+                if (toolPart != null) toolImages.add(step) else result.add(ChainStep.StandaloneImage(step))
+            else -> Unit // Summary/Document 不进折叠盒（分组层已冲刷）；防御跳过
+        }
+    }
+    flushTool()
     return result
 }
 

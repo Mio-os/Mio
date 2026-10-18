@@ -34,6 +34,12 @@ android {
         compilerOptions.optIn.add("androidx.compose.material3.ExperimentalMaterial3Api")
         compilerOptions.optIn.add("androidx.compose.material3.ExperimentalMaterial3ExpressiveApi")
     }
+
+    testOptions {
+        // JVM 单测会踏进 debug 日志路径（groupMessageParts → logPartBlocks → android.util.Log）：
+        // 桩返回默认值而非抛「not mocked」——只影响单测进程，release/真机行为零变化
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {
