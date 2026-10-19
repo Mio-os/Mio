@@ -3,6 +3,12 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-19 · Home 底栏调参：兜弧最小缝 7 → 5dp（圆心/圆径/锚点零改动）
+
+- **用户裁定**：圆与栏的最小间距从 7dp 收到 5dp，圆本身位置不动。
+- **落地**（1 常量）：`HomeBottomBar.plusGapWidth` 7→5dp——兜弧半径 31→29dp，切点/兜深/翼切向全部由该常量自动重算（兜底变浅 2dp）；48dp 圆、46dp 圆心锚、翼展 55dp、转场数学零改动。
+- **验证**：lineGate + assembleRelease 全绿。真机复验：网兜缝收紧后两主题下圆与栏的贴合观感。
+
 ## 2026-10-19 · 记忆 M2 施工完成：ASSISTANT 助手级域全落地（T11–T16：工具 scope + 做梦第三路 + 总览助手分区 + 删除级联 + 装机）
 
 - **store（T11）**：`MemoryScope.assistant()` 工厂——usesFileStore M1 即写 `!= SESSION` 天然放行 ASSISTANT，**schema 零迁移零 bump**；单测 +4（三域同路径互不串 / 独立乐观锁 / deleteScopeFiles 级联只清本域）。

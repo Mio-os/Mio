@@ -40,7 +40,7 @@ private val slotIconSize = 26.dp     // 左右槽图标尺寸
 private val plusButtonSize = 48.dp   // 中间 + 圆钮直径
 private val plusIconSize = 26.dp     // 中间 + 图标尺寸
 // 2026-10-19 用户拍板「+ 圆自栏中切出」改版参数（几何预览图 = design/demo/Home底栏加圆网兜曲线预览.html）：
-private val plusGapWidth = 7.dp      // 兜弧段与圆的恒定缝宽（两翼向外渐开，不再四周等距）
+private val plusGapWidth = 5.dp      // 兜弧段与圆的恒定缝宽（两翼向外渐开，不再四周等距；2026-10-19 用户拍板 7→5，圆心/圆径不动）
 private val plusCenterLift = 14.dp   // + 圆心自栏中心上抬量：栏中心(32) + 14 = 46 = 聊天页双击胶囊中心（气泡底距 15 + 内衬 15 + 行半高 16）——改栏高或聊天输入栏尺寸必须重算
 private val plusTopOffset = homeBottomBarHeight / 2 - plusCenterLift - plusButtonSize / 2  // + 圆顶边自栏顶偏移（负 = 冒出栏顶 6dp）
 // 网兜曲线三参（「球压网上，网兜出曲线」——栏上缘下潜兜住圆，切线连续零尖角）：
