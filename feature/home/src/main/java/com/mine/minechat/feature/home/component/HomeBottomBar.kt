@@ -1,6 +1,5 @@
 package com.mine.minechat.feature.home.component
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,14 +17,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -42,10 +37,16 @@ private val barHeight = 64.dp        // 栏高（不含导航条 inset）
 private val slotIconSize = 26.dp     // 左右槽图标尺寸
 private val plusButtonSize = 48.dp   // 中间 + 圆钮直径
 private val plusIconSize = 26.dp     // 中间 + 图标尺寸
-// 2026-10-19 用户拍板「+ 圆自栏中切出」改版参数：
-private val plusGapWidth = 7.dp      // + 圆四周纯留缝宽（栏层 Clear 只挖环形缝、栏矩形轮廓原样——「纯留缝不咬」）
+// 2026-10-19 用户拍板「+ 圆自栏中切出」改版参数（几何预览图 = design/demo/Home底栏加圆网兜曲线预览.html）：
+private val plusGapWidth = 7.dp      // 兜弧段与圆的恒定缝宽（两翼向外渐开，不再四周等距）
 private val plusCenterLift = 14.dp   // + 圆心自栏中心上抬量：栏中心(32) + 14 = 46 = 聊天页双击胶囊中心（气泡底距 15 + 内衬 15 + 行半高 16）——改栏高或聊天输入栏尺寸必须重算
 private val plusTopOffset = barHeight / 2 - plusCenterLift - plusButtonSize / 2  // + 圆顶边自栏顶偏移（负 = 冒出栏顶 6dp）
+// 网兜曲线三参（「球压网上，网兜出曲线」——栏上缘下潜兜住圆，切线连续零尖角）：
+private val plusWingSpan = 55.dp           // 翼展：平缘让位半宽，栏上缘从此处开始下潜
+private val plusWingExitControl = 20.dp    // 翼离场控制臂长（平缘水平切线方向）
+private val plusWingArriveControl = 18.dp  // 翼抵达控制臂长（沿 45° 切向接入兜弧）
+private const val CircleCubicK = 0.5523f   // 90° 圆弧单三次贝塞尔控制系数（4/3·tan22.5°）
+private const val CosSin45 = 0.70710678f  // 45° 三角值（切点 / 切向共用）
 
 /**
  * 主页家族底部导航栏（三槽：主页 / 中间 + / 设置，2026-09-20 用户拍板）。
@@ -56,11 +57,14 @@ private val plusTopOffset = barHeight / 2 - plusCenterLift - plusButtonSize / 2 
  * **home 家族页签容器的常驻导航壳**（画在页签滑动区之外，切换页签时本栏恒定不动）——
  * 左右两槽改为**按 [selectedTab] 高亮 + 可点**，是主页 ↔ 设置之间唯一的进出通道
  * （设置页签的顶栏标题与返回箭头已按用户明令铲除）。
- * 2026-10-19 用户拍板「+ 圆自栏中切出」：中间 + 升为**栏层之上的独立圆**——48dp、磨砂颗粒面
- * （`surfaceStylePack(false).composer` 槽，不随玻璃开关）、四周 [plusGapWidth] 纯留缝
- * （栏层 Clear 只挖缝环、栏矩形轮廓原样不咬口）；圆心钉在**聊天页双击胶囊正中心**
- * （导航线上方 46dp = 栏中心 32 + [plusCenterLift] 14）——整页缩放焦点与 + 完全同点，
- * 双击热区 → + 的 14dp 错位就此关闭，转场数学零改动（锚点仍由 chat 胶囊上报，HomeZoom 不动）。
+ * 2026-10-19 用户拍板「+ 圆自栏中切出」两步落地：
+ * ① 圆升为**栏层之上的独立节点**——48dp、磨砂颗粒面（`surfaceStylePack(false).composer` 槽，
+ * 不随玻璃开关）、圆心钉在**聊天页双击胶囊正中心**（导航线上方 46dp = 栏中心 32 +
+ * [plusCenterLift] 14）——整页缩放焦点与 + 完全同点，双击热区 → + 的 14dp 错位就此关闭，
+ * 转场数学零改动（锚点仍由 chat 胶囊上报，HomeZoom 不动）。
+ * ② 上缘改**网兜曲线**（先画预览图拍板，见 [drawHomeBarShape]）：等距 7dp 缝环被否
+ * （栏上缘被弦切断成左右直角），改为栏缘下潜兜住圆——两翼贝塞尔切线下潜、兜弧与圆恒
+ * [plusGapWidth] 缝，整条边界切线连续零尖角；栏本体形状即曲线 Path，不再离屏 Clear 挖环。
  *
  * 底色 `surfaceContainer` **刻意不改**（2026-09-22 用户拍板）：与页面底色 `surfaceContainerLow`
  * 形成一档分层——此前两者同为 `surfaceContainer` 导致本栏视觉上「隐身」（见 app 壳 HomeZoom.kt KDoc）。
@@ -76,18 +80,14 @@ internal fun HomeBottomBar(
     onSettingsClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val barColor = MaterialTheme.colorScheme.surfaceContainer
     Box(modifier = modifier) {
-        // 栏本体：贴底全宽、底色分层原样；唯一后处理 = 沿 + 圆四周清出缝环（先内容后挖缝）
+        // 栏本体：形状 = 网兜曲线 Path（上缘兜住 + 圆，栏身直落屏底含导航条 inset 区）。
+        // drawBehind 只在尺寸/主题变化时重执行——缩放转场是 graphicsLayer 纯变换，不触发本层重绘
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                // 挖缝需要离屏合成：Clear 只作用本栏层，不会捅穿窗口根（技法同聊天气泡挖胶囊格线环）
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    drawPlusGapRing()
-                }
-                .background(MaterialTheme.colorScheme.surfaceContainer),
+                .drawBehind { drawHomeBarShape(barColor) },
         ) {
             Row(
                 modifier = Modifier
@@ -118,7 +118,7 @@ internal fun HomeBottomBar(
         // 中间 +：点击镜像出场回聊天页（缩放回放；app 壳双守卫 + 转场期输入拦截兜底，
         // 见 AppNavHost.onPlusClick / HomeZoom.kt TransitionInputBlocker）。
         // **与页签无关**：在哪个页签点它都是「去 chat」，语义恒定。
-        // 画在栏层之上（缝环 Clear 清不到它）；顶边自栏顶冒出 6dp（圆心钉胶囊中心的几何必然）
+        // 画在栏形状之上（网兜曲线兜着它）；顶边自栏顶冒出 6dp（圆心钉胶囊中心的几何必然）
         HomePlusCircle(
             onPlusClick = onPlusClick,
             modifier = Modifier
@@ -157,22 +157,40 @@ private fun HomePlusCircle(
 }
 
 /**
- * 栏层：沿 + 圆四周挖 [plusGapWidth] 宽环形缝（BlendMode.Clear 只清环形——「纯留缝不咬」：
- * 栏的矩形轮廓原样，仅缝环处的栏面被清透出页面底色，+ 圆如从栏上切下独立浮出）。
- * 调用层须已离屏合成（CompositingStrategy.Offscreen，Clear 才不会捅穿窗口根）。
- * + 圆本体是栏层**之上**的独立节点（HomePlusCircle），不在这层里，故不会被本环清掉。
- * 圆心取栏顶往下 18dp（= 栏中心上抬 14dp），与栏内导航条 inset 无关（Row 恒在栏层顶部）。
+ * 栏体形状 = **网兜曲线**（2026-10-19 用户拍板照预览图落地，design/demo/Home底栏加圆网兜曲线预览.html）：
+ * 上缘 = 平缘 → 两翼三次贝塞尔下潜（平缘水平离场、45° 切向抵达）→ 兜弧（与 + 圆恒
+ * [plusGapWidth] 缝的 90° 圆弧，单三次贝塞尔等价）→ 对称回平缘；整条边界切线连续零尖角
+ * ——「球压网上，网兜出曲线」，缝只在兜弧恒 7dp、两翼向外渐开（等距缝环方案因上缘直角被否）。
+ * 栏身自平缘直落本层底部（含导航条 inset 区，底色延续到屏底）。
+ * 圆心取栏顶往下 18dp（= 栏中心上抬 14dp），与导航条 inset 无关（Row 恒在栏层顶部）。
  */
-private fun DrawScope.drawPlusGapRing() {
-    val gap = plusGapWidth.toPx()
-    val radius = plusButtonSize.toPx() / 2f
-    drawCircle(
-        color = Color.Black, // Clear 只认区域，颜色值无意义
-        radius = radius + gap / 2f,
-        center = Offset(size.width / 2f, (barHeight / 2 - plusCenterLift).toPx()),
-        style = Stroke(width = gap), // 只挖缝环，不挖实心
-        blendMode = BlendMode.Clear,
-    )
+private fun DrawScope.drawHomeBarShape(color: Color) {
+    val w = size.width
+    val h = size.height
+    val cx = w / 2f
+    val cy = (barHeight / 2 - plusCenterLift).toPx()
+    val rGap = plusButtonSize.toPx() / 2f + plusGapWidth.toPx()  // 兜弧半径 = 圆 + 缝
+    val c = CosSin45
+    val tx = rGap * c                  // 切点横偏移（±45°）
+    val ty = cy + rGap * c             // 切点纵坐标
+    val e = plusWingSpan.toPx()
+    val k1 = plusWingExitControl.toPx()
+    val k2 = plusWingArriveControl.toPx()
+    val arcK = rGap * CircleCubicK     // 90° 兜弧的控制臂长
+    val path = Path()
+    path.moveTo(0f, 0f)
+    path.lineTo(cx - e, 0f)
+    // 左翼：平缘水平离场 → 沿 45° 切向抵达兜弧左切点
+    path.cubicTo(cx - e + k1, 0f, cx - tx - k2 * c, ty - k2 * c, cx - tx, ty)
+    // 兜弧：90° 圆弧（单三次贝塞尔等价），与圆恒 7dp
+    path.cubicTo(cx - tx + arcK * c, ty + arcK * c, cx + tx - arcK * c, ty + arcK * c, cx + tx, ty)
+    // 右翼：对称回平缘（45° 切向离场 → 水平抵达）
+    path.cubicTo(cx + tx + k2 * c, ty - k2 * c, cx + e - k1, 0f, cx + e, 0f)
+    path.lineTo(w, 0f)
+    path.lineTo(w, h)
+    path.lineTo(0f, h)
+    path.close()
+    drawPath(path, color)
 }
 
 /**
