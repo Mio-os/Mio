@@ -636,7 +636,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── navigation/WorkEnvRoute.kt · WorkEnvRoute（列表·data object）+ WorkEnvDetailRoute(envId) + WorkEnvLinuxRoute（Linux 环境管理·data object，M2）
 │           │   └── di/WorkEnvModule.kt · workenvFeatureModule：viewModelOf(WorkEnvViewModel, WorkEnvDetailViewModel, LinuxEnvViewModel)
 │           └── res/values/strings.xml · 工作环境文案（workenv_* 67 串：列表/创建/删除弹窗 + 详情两 TAB/面包屑根/文件空态 + 预览截断 + 设置三组/能力档案活状态七条 + Linux 环境页二十条（五态/明细六行/三钮/卸载确认/源与校验说明）+ 导入导出结果与失败文案）
-│   └── home/                        · home 家族双页签容器（主页 + 设置两平级页签共用常驻底栏，设置主页无外层路由；聊天页双击输入栏居中胶囊进入——页面渐缩转场 + 胶囊经 HomeSharedKeys.plus 共享元素飞成底部栏中间 +，点 + 原路飞回聊天页；namespace com.mine.minechat.feature.home；见 HomeTab.kt / HomeScreen.kt）
+│   └── home/                        · home 家族双页签容器（主页 + 设置两平级页签共用常驻底栏，设置主页无外层路由；聊天页双击输入栏居中胶囊进入——整页缩放转场，2026-10-19 + 圆自栏中切出、圆心钉聊天胶囊中心（缩放焦点即 + 中心），点 + 镜像回放回聊天页；namespace com.mine.minechat.feature.home；见 HomeTab.kt / HomeScreen.kt）
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + androidx.activity.compose 供 BackHandler）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
 │       └── src/main/
@@ -648,7 +648,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── component/       · 主页私有子组件（§1 两次法则：暂无第二消费方，不上提 designsystem）
 │           │   │   ├── HomeDashboard.kt · ★ 主页页签内容：品牌标题 MineChat（headlineMedium + Bold，跟主题字体）+ HomeStatsPanel；吃 statusBarsPadding()（底栏在容器末位、与状态栏无关）；只画主页单页签，零底栏/零转场感知
 │           │   │   ├── HomeStatsPanel.kt · ★ 主页统计面板（单文件）：HomeStatsPanel（根 Row：大气泡+两小气泡）+ HomeTokenHero（今日用量 displaySmall + tokens + 累计行）+ HomeStatChip（小气泡×2，图标 AppIcons.Chat_Send）+ statNumberText（占位 -- / CompactNumber）；同色系：surfaceContainerHigh 素底、标签/单位 onSurfaceVariant、数字 primary；尺寸私有常量
-│           │   │   └── HomeBottomBar.kt · 底部导航栏三槽位（常驻壳：滑动区外恒定不动；左右槽 = selectedTab 高亮+可点，页签间唯一进出通道）：①房子（切主页，选中 primary/否则 onSurfaceVariant）②中间 + 圆钮（primaryContainer 圆底；点击 = 出栈回聊天页，与页签无关；转场 = HomeZoomPane）③设置（同款）；同构抽私有 RowScope.tabSlot；⚠ 底色 surfaceContainer 刻意不改——页面底浅一档让其显形
+│           │   │   └── HomeBottomBar.kt · 底部导航栏三槽位（常驻壳：滑动区外恒定不动；左右槽 = selectedTab 高亮+可点，页签间唯一进出通道）：①房子（切主页，选中 primary/否则 onSurfaceVariant）②中间 + 独立圆（2026-10-19 用户拍板自栏中「切」出：升为栏层之上独立节点——48dp 磨砂颗粒面〔surfaceStylePack(false).composer 槽，恒颗粒不随玻璃开关〕+ primary 图标，四周 7dp 纯留缝〔栏层离屏 Clear 只挖缝环、栏矩形轮廓不咬口〕，圆心钉聊天页双击胶囊中心〔导航线上方 46dp = 栏中心 32 + 上抬 14〕——整页缩放焦点即 + 中心，转场数学零改动；点击 = 出栈回聊天页，与页签无关；转场 = HomeZoomPane）③设置（同款）；同构抽私有 RowScope.tabSlot + HomePlusCircle / drawPlusGapRing；⚠ 底色 surfaceContainer 刻意不改——页面底浅一档让其显形
 │           │   ├── navigation/HomeRoute.kt · HomeRoute（data object，主页路由；进出场 = nav3 一等路由页 SinglePane，⚠ 不可再当覆盖层渲染——同路由双用即「Key HomeRoute was used multiple times」崩溃；缩放/淡入由 app 壳 HomeZoomPane 按本页在场度演：自胶囊锚点 0.72 长出 + 快速淡入、离场镜像回放，锚点由 chat 胶囊经 LocalHomeZoomAnchor 上报）
 │           │   └── di/HomeModule.kt · homeModule：viewModelOf(HomeViewModel)（VM 的仓库构造参数由 Koin 自动解析，仓库注册在 RepositoryModule）
 │           └── res/values/strings.xml · 主页文案（home_tab_*：主页/新建/设置 + home_title「MineChat」品牌标题（translatable=false）+ home_stats_*：今日用量/tokens/累计/今日消息/累计消息/占位）
