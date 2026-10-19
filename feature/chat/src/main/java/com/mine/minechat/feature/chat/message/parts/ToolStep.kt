@@ -199,27 +199,19 @@ private fun ToolResultSheet(
             )
             // 变更预览（工具 diff 预览）：红绿块置顶（diff 存在 ⇒ arguments 必非空，后随参数段必有内容）
             if (diff != null) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = stringResource(R.string.chat_tool_diff_title),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.secondary,
-                    )
+                ToolSection(title = stringResource(R.string.chat_tool_diff_title)) {
                     ToolDiffBlock(diff)
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
             if (hasArguments) {
-                ToolSection(title = stringResource(R.string.chat_tool_request), body = part.arguments)
+                ToolJsonSection(title = stringResource(R.string.chat_tool_request), body = part.arguments)
             }
             if (hasArguments && hasResult) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
             if (hasResult) {
-                ToolSection(title = stringResource(R.string.chat_tool_response), body = part.content)
+                ToolJsonSection(title = stringResource(R.string.chat_tool_response), body = part.content)
             }
             if ((hasArguments || hasResult) && images.isNotEmpty()) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -237,9 +229,12 @@ private fun ToolResultSheet(
     }
 }
 
-/** 工具正文的一个分区：小标题 + 代码块包裹的正文（复用 [MarkdownCodeBlock]，双击翻面可复制）。 */
+/**
+ * 工具详情分区壳：小标题 + 任意内容体（弹窗各分区的唯一同形容器——JSON 段走 [ToolJsonSection]，
+ * diff 预览直接传 [ToolDiffBlock]；标题样式/间距只此一处）。
+ */
 @Composable
-private fun ToolSection(title: String, body: String) {
+private fun ToolSection(title: String, content: @Composable () -> Unit) {
     Column(
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
         modifier = Modifier.fillMaxWidth(),
@@ -249,6 +244,14 @@ private fun ToolSection(title: String, body: String) {
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.secondary,
         )
+        content()
+    }
+}
+
+/** JSON 分区：参数/结果文本经 [MarkdownCodeBlock] 美化渲染（**长按整块复制**，对齐代码块通道）。 */
+@Composable
+private fun ToolJsonSection(title: String, body: String) {
+    ToolSection(title = title) {
         MarkdownCodeBlock(
             code = remember(body) { prettifyJson(body) },
             language = "json",

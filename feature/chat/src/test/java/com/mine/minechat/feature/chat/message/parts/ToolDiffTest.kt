@@ -31,8 +31,8 @@ class ToolDiffTest {
         )
         assertEquals(2, diff.addedTotal)
         assertEquals(2, diff.removedTotal)
+        assertEquals(ToolDiff.Kind.EDIT, diff.kind)
         assertFalse(diff.truncated)
-        assertFalse(diff.overwrite)
     }
 
     @Test
@@ -54,7 +54,7 @@ class ToolDiffTest {
             """{"path":"new.txt","content":"a\nb\nc"}""",
         )
         assertNotNull(diff)
-        assertTrue(diff!!.overwrite, "write 拿不到旧内容：全绿 + 覆盖标注")
+        assertEquals(ToolDiff.Kind.WRITE, diff!!.kind, "write 拿不到旧内容：全绿 + 覆盖标注")
         assertEquals(0, diff.removedTotal)
         assertEquals(3, diff.addedTotal)
         assertTrue(diff.lines.all { it.kind == DiffLineKind.ADDED })
@@ -65,6 +65,7 @@ class ToolDiffTest {
         val diff = parseToolDiff("workenv_delete_file", """{"path":"dir/sub"}""")
         assertNotNull(diff)
         assertEquals(listOf(DiffLine(DiffLineKind.REMOVED, "dir/sub")), diff!!.lines)
+        assertEquals(ToolDiff.Kind.DELETE, diff.kind)
         assertEquals(1, diff.removedTotal)
         assertEquals(0, diff.addedTotal)
     }
@@ -83,6 +84,7 @@ class ToolDiffTest {
             ),
             diff!!.lines,
         )
+        assertEquals(ToolDiff.Kind.MOVE, diff.kind)
     }
 
     @Test

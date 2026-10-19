@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-19 · 工具 diff 预览 r1 整洁债四刀（自查令：重复分支塌缩 / Kind 独立类型 / 分区壳收口 / 行件自管色，功能零变化）
+
+- **用户令**：完工后自查「有没有乱放、该分没分」——重读三份新码 + 依赖方向 + 工具名权威源，查出四刀 + 一处过时注释，拍板全修。
+- **四刀**（全在 feature:chat，单测断言语义不变只改构造面）：① ToolDiff.kt 的 delete/move 手写构造塌缩进 `buildDiff`（单行退化形逐字段等价，−20 行）；② `overwrite: Boolean` → `ToolDiff.Kind { EDIT, WRITE, DELETE, MOVE }` 独立类型，UI 按 kind 派生「整文件覆盖写入」标注；③ 弹窗分区壳收口——`ToolSection` 泛化为 `content: @Composable () -> Unit` + `ToolJsonSection` 薄壳，「变更预览」不再手搓同形 Column，顺带清 KDoc 残留「双击翻面」（10-18 已退役）；④ DiffLineRow 自管色（按行种类读红绿档）。
+- **工具名收口判不做**：核实 ShellApprovalDialog 的 `"workenv_shell"` 是 @Preview 样例非功能门 ⇒ 功能消费仅 ToolDiff 一处（两次法则不满足）；改为 KDoc 注记「四名与 core:workenv `TOOL_NAME` 人工对齐」协议义务。「工具自描述 diff」接口也判不做（UI 展示关注点倒灌工具引擎层，违 D3 拍板）。
+- **工程插曲**：KDoc 里 `` `core:workenv/tool/*Tools.kt` `` 触发 Kotlin 嵌套块注释规则（`/*` 开内层、首个 `*/` 只闭内层）⇒ 整文件被吞报「Unclosed comment」；改写为无 `/*` 序列表述。
+- **验证**：ToolDiffTest 10 例全绿（kind 断言补钉四形态）+ lineGate + assembleRelease 全绿；APK `minechat-release-20261019-19-37.apk` adb install -r 装机（数据保留）。方案 §6 追 r1 记录。
+
 ## 2026-10-19 · 工具 diff 预览：workenv 四件红绿对照（行尾 +N −M 徽章 + 详情面板「变更预览」分区，纯 UI 零协议改动）
 
 - **用户拍板**（三项全按推荐）：① 时间线行尾加 `+N −M` 徽章（不点开也一眼见量）；② 配色用 `ExtendColors` 现成红绿档（零新增色板、designsystem 零改动）；③ 本期纯 UI——模型侧回显文本（「已编辑 xx（替换 N 处）」）不动，对齐 Claude Code 派的结构化回显另立项。背景调研：Claude Code 用户侧 diff = harness checkpoint 快照另算 + 模型侧另回结构化 diff；Codex 模型侧仅文件清单。MineChat edit 入参自带 old/new ⇒ 免快照系统，解析即渲染。

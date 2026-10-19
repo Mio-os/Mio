@@ -17,7 +17,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -51,7 +50,7 @@ private val DiffLineHeight = 16.sp
  * （与 MarkdownCodeBlock 同质感同圆角）。**长按整块 = 复制 diff 文本**（「已复制」绿条通道对齐代码块）。
  * 行宽 = 最宽行（[IntrinsicSize.Max] 钉列宽，行背景齐整不锯齿）；单侧 50 行 / 单行 500 字
  * 在解析层已截断（[parseToolDiff]），此处只渲染 + 截断尾注。
- * [diff.overwrite] = write 覆盖写：块顶加「整文件覆盖写入」标注（拿不到旧内容，全绿是诚实上限）。
+ * [ToolDiff.Kind.WRITE] = 覆盖写：块顶加「整文件覆盖写入」标注（拿不到旧内容，全绿是诚实上限）。
  * 配色 = [extendColors] 红绿档（拍板 D2）：淡背景 green1/red1 + 深字 green8/red8，明暗同索引对称。
  */
 @Composable
@@ -69,18 +68,18 @@ internal fun ToolDiffBlock(diff: ToolDiff, modifier: Modifier = Modifier) {
         snackbar?.show(copiedTip, AppSnackbarType.Success)
     }
 
-    val extend = MaterialTheme.extendColors
+    val contour = MaterialTheme.shapes.large
     Box(
         modifier = modifier
             .pointerInput(Unit) { detectTapGestures(onLongPress = { copyDiff() }) }
-            .surface(surfaceStylePack(false).codeBlock, MaterialTheme.shapes.large),
+            .surface(surfaceStylePack(false).codeBlock, contour),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = DiffBlockPaddingHorizontal, vertical = DiffBlockPaddingVertical),
         ) {
-            if (diff.overwrite) {
+            if (diff.kind == ToolDiff.Kind.WRITE) {
                 DiffNoteText(
                     text = stringResource(R.string.chat_tool_diff_overwrite),
                     modifier = Modifier.padding(bottom = DiffNoteSpacing),
@@ -92,13 +91,7 @@ internal fun ToolDiffBlock(diff: ToolDiff, modifier: Modifier = Modifier) {
                     .horizontalScroll(rememberScrollState())
                     .width(IntrinsicSize.Max),
             ) {
-                diff.lines.forEach { line ->
-                    DiffLineRow(
-                        line = line,
-                        fg = if (line.kind == DiffLineKind.ADDED) extend.green8 else extend.red8,
-                        bg = if (line.kind == DiffLineKind.ADDED) extend.green1 else extend.red1,
-                    )
-                }
+                diff.lines.forEach { line -> DiffLineRow(line) }
             }
             if (diff.truncated) {
                 DiffNoteText(
@@ -110,9 +103,15 @@ internal fun ToolDiffBlock(diff: ToolDiff, modifier: Modifier = Modifier) {
     }
 }
 
-/** 单行 diff：全宽背景（齐整列宽由外层 [IntrinsicSize.Max] 钉住）+ 前景色 + 行首符号，等宽不换行。 */
+/**
+ * 单行 diff：全宽背景（齐整列宽由外层 [IntrinsicSize.Max] 钉住）+ 前景色 + 行首符号，等宽不换行。
+ * 颜色自管（按 [DiffLineKind] 取红绿档），调用点零颜色知识。
+ */
 @Composable
-private fun DiffLineRow(line: DiffLine, fg: Color, bg: Color) {
+private fun DiffLineRow(line: DiffLine) {
+    val extend = MaterialTheme.extendColors
+    val fg = if (line.kind == DiffLineKind.ADDED) extend.green8 else extend.red8
+    val bg = if (line.kind == DiffLineKind.ADDED) extend.green1 else extend.red1
     val prefix = if (line.kind == DiffLineKind.ADDED) "+" else "-"
     Text(
         text = prefix + line.text,
@@ -171,14 +170,14 @@ private fun ToolDiffBlockPreview() {
         ),
         addedTotal = 1,
         removedTotal = 1,
+        kind = ToolDiff.Kind.EDIT,
         truncated = false,
-        overwrite = false,
     )
     MineChatTheme {
         Column(Modifier.padding(16.dp)) {
             ToolDiffBadge(diff)
             ToolDiffBlock(diff)
-            ToolDiffBlock(diff.copy(overwrite = true, addedTotal = 3))
+            ToolDiffBlock(diff.copy(kind = ToolDiff.Kind.WRITE, addedTotal = 3))
         }
     }
 }
