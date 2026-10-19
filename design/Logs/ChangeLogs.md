@@ -10,6 +10,12 @@
 - **件上提/拆出**：`memoryFileItems`（CardGroupScope 扩展，EntityCard 行 + 行尾日期——全局/助手两页共用，两次法则）；`CreateFileDialog` 改 label 通用参数（四前缀）拆 component/MemoryCreateFileDialog.kt（MemoryScreen 229→172 行回 200 软门内，AssistantMemoryScreen 198 行）。
 - **验证**：单测 63 例 + compileDebugKotlin + lineGate + assembleRelease 全绿；`minechat-release-20261019-23-42.apk` 装机（数据保留）。
 
+## 2026-10-19 · 助手记忆页铲现场卡区块：纯助手域页面（会话级展示待二期池）
+
+- **用户拍板**：会话级先不做——助手页底部的「当前会话现场卡」区块整块铲除（标题「记忆 · 助手名」保留），助手记忆页 = 纯助手域两页签。
+- **落地**：AssistantMemoryScreen 删现场卡 CardGroup 与 sceneCard 参数链；VM 随之瘦身（删 sceneCard 状态 + selection/messageRepo/sessionRepo 三依赖，只余 memoryRepo/assistantRepo/scheduler）；strings 删 assistant_memory_scene 三条。
+- **验证**：compileDebugKotlin + lineGate + assembleRelease 全绿（AssistantMemoryScreen 198→167 行）；`minechat-release-20261019-23-48.apk` 装机（数据保留）。
+
 ## 2026-10-19 · 记忆 M3 施工完成：沉淀改版三路并两路（T17–T23：改名 Consolidat* + 会话路双产物 + 入口归位 + 两页签 + zip 导出 + 装机）
 
 - **两路并两路（T18）**：`consolidateSession`+`consolidateAssistant` → `consolidateConversation(sessionId)`——一个 agent 一次跑双产物（现场卡 + 角色库），进度键 SESSION:sid 复用、ASSISTANT:aid 键全链退役（孤儿行无害）；Prompts 三套并两套（CONVERSATION_SYSTEM 双产物纪律「卡记现在/库记长期」/ GLOBAL_SYSTEM 扩 /world/ 世界事件判据 + 分流例句）；Scheduler 删同乘链，organize(ASSISTANT) = 该助手会话逐个跑会话路（≤8 失败即止）。

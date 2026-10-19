@@ -7,7 +7,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -19,7 +18,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.AppSnackbarHost
 import com.mine.minechat.core.designsystem.component.AppSnackbarState
@@ -29,16 +27,15 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.MemoryFile
-import com.mine.minechat.core.model.MemorySceneCard
 import com.mine.minechat.feature.memory.component.CreateFileDialog
 import com.mine.minechat.feature.memory.component.memoryFileItems
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * 助手记忆页（M3方案 §1 M3-4 两页签版，入口 = 助手详情页·功能配置第三项，与设置页全局记忆同构）：
+ * 助手记忆页（M3-4 两页签版，入口 = 助手详情页·功能配置第三项，与设置页全局记忆同构）：
  * 底部两页签「角色画像（默认 = /user-view/，这个角色眼中的你）/ 综合记忆（其余 = /characters//state//facts/）」；
- * 顶栏右上「+」= 新建当前页签前缀文件；其左重试形按钮 = 沉淀角色记忆（该助手会话逐个跑会话路）；
- * 页尾共享尾块 = 当前会话现场卡（属于该助手才读，两页签都显示）。
+ * 顶栏右上「+」= 新建当前页签前缀文件；其左重试形按钮 = 沉淀角色记忆（该助手会话逐个跑会话路）。
+ * 纯助手域页面：会话级现场卡不在此展示（会话级入口待二期池）。
  */
 @Composable
 fun AssistantMemoryScreen(
@@ -51,7 +48,6 @@ fun AssistantMemoryScreen(
     val name by viewModel.name.collectAsStateWithLifecycle()
     val files by viewModel.files.collectAsStateWithLifecycle()
     val tab by viewModel.tab.collectAsStateWithLifecycle()
-    val sceneCard by viewModel.sceneCard.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
 
     val snackbarState = remember { AppSnackbarState() }
@@ -78,7 +74,6 @@ fun AssistantMemoryScreen(
         title = stringResource(R.string.assistant_memory_title, name),
         files = files,
         tab = tab,
-        sceneCard = sceneCard,
         onTabSelect = viewModel::onTabSelect,
         onBack = onBack,
         onFileClick = onFileClick,
@@ -93,7 +88,6 @@ private fun AssistantMemoryContent(
     title: String,
     files: List<MemoryFile>,
     tab: Int,
-    sceneCard: MemorySceneCard?,
     onTabSelect: (Int) -> Unit,
     onBack: () -> Unit,
     onFileClick: (path: String) -> Unit,
@@ -154,24 +148,6 @@ private fun AssistantMemoryContent(
                     memoryFileItems(files = shown, onFileClick = onFileClick)
                 }
             }
-            CardGroup(title = { Text(stringResource(R.string.assistant_memory_section_scene)) }) {
-                if (sceneCard == null) {
-                    item(
-                        headlineContent = { Text(stringResource(R.string.assistant_memory_scene_empty)) },
-                        supportingContent = { Text(stringResource(R.string.assistant_memory_scene_empty_desc)) },
-                    )
-                } else {
-                    item(
-                        headlineContent = {
-                            Text(
-                                text = sceneCard.content.trim(),
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(vertical = 2.dp),
-                            )
-                        },
-                    )
-                }
-            }
         }
     }
 }
@@ -190,12 +166,6 @@ private fun AssistantMemoryScreenPreview() {
                 ),
             ),
             tab = 0,
-            sceneCard = MemorySceneCard(
-                sessionId = "s1",
-                anchorMessageId = "m9",
-                content = "---\npresent: 阿澈, 用户\nlocation: 城南咖啡馆\n---\n- 两人约定明晚码头见面",
-                createdAt = 1,
-            ),
             onTabSelect = {},
             onBack = {},
             onFileClick = {},

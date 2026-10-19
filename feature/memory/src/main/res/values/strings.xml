@@ -34,9 +34,6 @@
     <string name="assistant_memory_organize">沉淀角色记忆</string>
     <string name="assistant_memory_create_label_view">文件名（存入 /user-view/）</string>
     <string name="assistant_memory_create_label_comprehensive">文件名（存入 /characters/）</string>
-    <string name="assistant_memory_section_scene">当前会话现场卡</string>
-    <string name="assistant_memory_scene_empty">没有可显示的现场卡</string>
-    <string name="assistant_memory_scene_empty_desc">切到该助手的会话后，此处显示现场状态卡</string>
 
     <!-- 记忆文件编辑页 -->
     <string name="memory_edit_title">标题</string>

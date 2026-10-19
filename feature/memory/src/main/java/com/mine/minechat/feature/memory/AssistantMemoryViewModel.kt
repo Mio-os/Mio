@@ -2,15 +2,11 @@ package com.mine.minechat.feature.memory
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.MemoryRepository
-import com.mine.minechat.core.domain.repository.MessageRepository
-import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.model.MemoryConsolidationStatus
 import com.mine.minechat.core.model.MemoryFile
-import com.mine.minechat.core.model.MemorySceneCard
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.MemoryWriteResult
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -24,19 +20,16 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * 助手记忆页 VM（M3方案 §1 M3-4 两页签版）：路由 assistantId 钉死——
+ * 助手记忆页 VM（M3-4 两页签版）：路由 assistantId 钉死——
  * 文件清单 = 该助手域 filesFlow（UI 按 path 前缀分页签：tab0 角色画像 = /user-view/，tab1 综合记忆 = 其余）；
- * 「沉淀」顶栏钮 = organize(assistant)（该助手会话逐个跑会话路）；
- * 现场卡 = 当前选中会话**属于该助手**时的一次性预览（不属则空态，不串台）。
+ * 「沉淀」顶栏钮 = organize(assistant)（该助手会话逐个跑会话路）。
+ * 纯助手域页面：会话级现场卡不在此展示（用户拍板会话级先不做）。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AssistantMemoryViewModel(
     private val memoryRepo: MemoryRepository,
-    private val messageRepo: MessageRepository,
-    private val sessionRepo: SessionRepository,
     private val assistantRepo: AssistantRepository,
     private val scheduler: MemoryConsolidationScheduler,
-    private val selection: ChatSelection,
 ) : ViewModel() {
 
     private val assistantId = MutableStateFlow("")
@@ -64,20 +57,11 @@ class AssistantMemoryViewModel(
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
-    private val _sceneCard = MutableStateFlow<MemorySceneCard?>(null)
-    val sceneCard: StateFlow<MemorySceneCard?> = _sceneCard.asStateFlow()
-
     fun load(id: String) {
         if (assistantId.value == id) return
         assistantId.value = id
         viewModelScope.launch {
             _name.value = runCatching { assistantRepo.getById(id)?.name.orEmpty() }.getOrDefault("")
-            val sid = selection.selectedSessionId.value ?: return@launch
-            val session = runCatching { sessionRepo.getById(sid) }.getOrNull() ?: return@launch
-            if (session.assistantId != id) return@launch // 当前会话不属于这个助手：现场卡空态
-            val card = runCatching { messageRepo.getTimeline(sid).messages }.getOrNull()
-                ?.let { messages -> runCatching { memoryRepo.readSceneCard(sid, messages.map { it.id }.toSet()) }.getOrNull() }
-            _sceneCard.value = card
         }
     }
 
