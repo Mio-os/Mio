@@ -81,6 +81,10 @@
     <string name="chat_tool_prefix">工具：%1$s</string>
     <string name="chat_tool_request">请求参数</string>
     <string name="chat_tool_response">响应内容</string>
+    <!-- 工具 diff 预览（2026-10-19 → design/功能/工具diff预览/方案.md） -->
+    <string name="chat_tool_diff_title">变更预览</string>
+    <string name="chat_tool_diff_overwrite">整文件覆盖写入</string>
+    <string name="chat_tool_diff_truncated">已截断（完整内容见下方请求参数）</string>
     <string name="chat_chain_collapse">收起</string>
     <string name="chat_chain_show_more">再显示 %1$d 步</string>
     <!-- 聊天·块装箱（2026-10-17 → design/功能/块装箱/方案.md） -->

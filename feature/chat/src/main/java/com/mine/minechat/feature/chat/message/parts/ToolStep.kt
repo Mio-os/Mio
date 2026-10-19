@@ -67,6 +67,8 @@ fun ToolStep(part: ChatMessagePart.Tool, images: List<ChatMessagePart.Image> = e
     val hasResult = part.content.isNotBlank()
     val expandable = hasArguments || hasResult || images.isNotEmpty()
     var showSheet by remember { mutableStateOf(false) }
+    // diff 解析（工具 diff 预览）：键参数变化才重算，重组零成本；running 态 arguments 空 → null 不渲染徽章
+    val diff = remember(part.name, part.arguments) { parseToolDiff(part.name, part.arguments) }
 
     // 执行中：alpha 呼吸**下沉 graphicsLayer（draw 层读动画值）**——2026-10-18 十四拍 C 路根治：
     // 旧写法组合态读 alpha ⇒ rememberInfiniteTransition 每 vsync 重组本行 2~4 次/帧（帧证，
@@ -101,7 +103,11 @@ fun ToolStep(part: ChatMessagePart.Tool, images: List<ChatMessagePart.Image> = e
     ThinkingStepRow(
         icon = { ToolStepIcon(iconColor = iconColor) },
         label = { ToolStepLabel(name = part.name, labelColor = labelColor) },
-        extra = null,
+        extra = if (diff != null) {
+            { ToolDiffBadge(diff) }
+        } else {
+            null
+        },
         expanded = false,
         onExpandedChange = {},
         contentVisible = false,
@@ -116,7 +122,7 @@ fun ToolStep(part: ChatMessagePart.Tool, images: List<ChatMessagePart.Image> = e
     )
 
     if (showSheet) {
-        ToolResultSheet(part = part, images = images, onDismiss = { showSheet = false })
+        ToolResultSheet(part = part, diff = diff, images = images, onDismiss = { showSheet = false })
     }
 }
 
@@ -148,13 +154,25 @@ private fun ToolStepPreview() {
         Column {
             ToolStep(ChatMessagePart.Tool("web_search", running = true))
             ToolStep(ChatMessagePart.Tool("web_search", "搜索结果：……（占位）", arguments = "{\"query\":\"test\"}"))
+            ToolStep(
+                ChatMessagePart.Tool(
+                    "workenv_edit_file",
+                    "已编辑 a.txt（替换 1 处）",
+                    arguments = "{\"path\":\"a.txt\",\"old_text\":\"line two: beta\",\"new_text\":\"line two: delta\"}",
+                ),
+            )
         }
     }
 }
 
-/** 工具详情底部面板：标题「工具：名称」+ 请求参数 + 响应内容 + 回显图（r2：图收进面板响应下方），超过一屏时纵向滚动。 */
+/** 工具详情底部面板：标题「工具：名称」+ 变更预览（workenv 四件）+ 请求参数 + 响应内容 + 回显图（r2：图收进面板响应下方），超过一屏时纵向滚动。 */
 @Composable
-private fun ToolResultSheet(part: ChatMessagePart.Tool, images: List<ChatMessagePart.Image>, onDismiss: () -> Unit) {
+private fun ToolResultSheet(
+    part: ChatMessagePart.Tool,
+    diff: ToolDiff?,
+    images: List<ChatMessagePart.Image>,
+    onDismiss: () -> Unit,
+) {
     val hasArguments = part.arguments.isNotBlank()
     val hasResult = part.content.isNotBlank()
     ModalBottomSheet(
@@ -179,6 +197,21 @@ private fun ToolResultSheet(part: ChatMessagePart.Tool, images: List<ChatMessage
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
+            // 变更预览（工具 diff 预览）：红绿块置顶（diff 存在 ⇒ arguments 必非空，后随参数段必有内容）
+            if (diff != null) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = stringResource(R.string.chat_tool_diff_title),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                    ToolDiffBlock(diff)
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
             if (hasArguments) {
                 ToolSection(title = stringResource(R.string.chat_tool_request), body = part.arguments)
             }

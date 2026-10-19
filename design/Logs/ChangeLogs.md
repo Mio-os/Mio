@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-19 · 工具 diff 预览：workenv 四件红绿对照（行尾 +N −M 徽章 + 详情面板「变更预览」分区，纯 UI 零协议改动）
+
+- **用户拍板**（三项全按推荐）：① 时间线行尾加 `+N −M` 徽章（不点开也一眼见量）；② 配色用 `ExtendColors` 现成红绿档（零新增色板、designsystem 零改动）；③ 本期纯 UI——模型侧回显文本（「已编辑 xx（替换 N 处）」）不动，对齐 Claude Code 派的结构化回显另立项。背景调研：Claude Code 用户侧 diff = harness checkpoint 快照另算 + 模型侧另回结构化 diff；Codex 模型侧仅文件清单。MineChat edit 入参自带 old/new ⇒ 免快照系统，解析即渲染。
+- **落地**（feature:chat 四件 + 字串）：新 `ToolDiff.kt`——`parseToolDiff(name, arguments)` 纯函数白名单只认 workenv 四件〔edit：old_text 红块前 + new_text 绿块后、空 new_text 纯删除；write：全绿 + overwrite 标注（覆盖写拿不到旧内容 = 诚实上限）；delete：path 单行红；move：source 红 + destination 绿〕，坏 JSON/缺参/其他工具 → null 调用方回退现状（其他工具零影响）；截断 = 单侧 50 行 + 单行 500 字省略号，**徽章计数取截断前真值**；\r\n 归一。新 `ToolDiffBlock.kt`——红绿行块（全宽背景 + 行首 +/- + 等宽 12sp/16sp + 横向滚动，`IntrinsicSize.Max` 钉列宽防锯齿；容器复用 codeBlock 风格槽同质感；长按复制走「已复制」绿条通道）+ `ToolDiffBadge` 徽章（labelSmall 染色、零值省略、extra 槽不撑行高）。`ToolStep.kt`——`remember(name, arguments)` 缓存解析（重组零成本），徽章 running 态无 arguments 不渲染、完成即现；`ToolResultSheet` 加「变更预览」分区置顶（请求参数 JSON 段保留作全量事实面）。列表时间线**不内联展开**（守既有拍板：大结果不进列表防打断钉底跟随）。
+- **验证**：`:feature:chat:testDebugUnitTest` 全绿（ToolDiffTest 新 10 例）+ lineGate 硬门过 + assembleRelease 全绿；APK `minechat-release-20261019-19-01.apk` adb install -r 装机（数据保留）。真机自测归用户（T19：四工具各触发 + 明暗主题 + 截断尾注 + 空 new_text 纯红块 + 旧消息回放）。
+- **档案**：`design/功能/工具diff预览/方案.md`（六节含 §6 实施记录）+ 全局台账 #45；FILETREE 三新条 + ToolStep 条目触碰即清；渲染成品文档 §5.3 同步现形态。
+
 ## 2026-10-19 · Home 底栏③悬浮：内容全出血从栏底滚过，栏/圆恒噪点颗粒面（复刻聊天页输入栏悬浮布局、明确弃 haze 透光）
 
 - **用户裁定**（三段问答后拍板）：要聊天页输入栏那种**悬浮效果**，但**只要悬浮、不要 haze**——haze 透光需背景采样模糊（背景依赖 + 开销），我们只用其源码提取的**噪点颗粒贴图**；+ 圆永远保持现脸（中途核实：现脸 = `surfaceStylePack(false).composer` Grain 槽，本就无透光）；**底栏附上同一张颗粒贴图**；悬浮 = 不挡滚动列表——设置/主页内容铺满到屏底，从栏底滚过去。
