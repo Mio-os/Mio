@@ -3,6 +3,7 @@ package com.mine.minechat.core.memory.dream
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.dream.MemoryDreamScheduler
 import com.mine.minechat.core.domain.repository.MessageRepository
+import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.memory.dao.MemoryProgressDao
 import com.mine.minechat.core.model.MemoryDreamRun
 import com.mine.minechat.core.model.MemoryDreamStatus
@@ -35,6 +36,7 @@ internal class MemoryDreamSchedulerImpl(
     private val selection: ChatSelection,
     private val messageRepo: MessageRepository,
     private val progressDao: MemoryProgressDao,
+    private val sessionRepo: SessionRepository,
 ) : MemoryDreamScheduler {
 
     companion object {
@@ -98,6 +100,8 @@ internal class MemoryDreamSchedulerImpl(
         scope.launch {
             when (scopeToRun.type) {
                 MemoryScopeType.GLOBAL -> triggerGlobal(fullReview = true, reason = "手动全库整理", force = true)
+                MemoryScopeType.ASSISTANT ->
+                    triggerAssistant(scopeToRun.id, reason = "手动整理角色记忆", force = true)
                 else -> triggerSession(scopeToRun.id, reason = "手动整理", force = true)
             }
         }
@@ -112,6 +116,7 @@ internal class MemoryDreamSchedulerImpl(
 
     private fun scopeKey(scope: MemoryScope): String = when (scope.type) {
         MemoryScopeType.GLOBAL -> "GLOBAL"
+        MemoryScopeType.ASSISTANT -> "ASSISTANT:${scope.id}"
         else -> "SESSION:${scope.id}"
     }
 
@@ -153,7 +158,38 @@ internal class MemoryDreamSchedulerImpl(
         }
         val pendingAfter = pendingTurnsOf(sessionId)
         updateState(key) { it.copy(running = false, lastRun = run, pendingTurns = pendingAfter) }
+        // M2-3：SESSION 整理成功后同乘 ASSISTANT 域（同一轮聊天既出卡又沉淀角色记忆；失败互不拖累）
+        if (run.error == null) {
+            val assistantId = sessionAssistantIdOf(sessionId)
+            if (assistantId != null) triggerAssistant(assistantId, reason = reason)
+        }
     }
+
+    private suspend fun triggerAssistant(assistantId: String, reason: String, force: Boolean = false) {
+        val key = "ASSISTANT:$assistantId"
+        if (!force && synchronized(failedScopes) { key in failedScopes }) return
+        triggerLock.withLock {
+            if (state.value[key]?.running == true) return
+            updateState(key) { it.copy(running = true) }
+        }
+        val run = runCatching { consolidator.consolidateAssistant(assistantId) }
+            .getOrElse { t ->
+                MemoryDreamRun(
+                    scope = MemoryScope.assistant(assistantId),
+                    finishedAt = System.currentTimeMillis(),
+                    fullReview = false,
+                    error = t.message ?: t.javaClass.simpleName,
+                )
+            }
+        if (run.error != null) MineLog.w(TAG, "ASSISTANT 整理失败（$reason）：${run.error}")
+        synchronized(failedScopes) {
+            if (run.error != null) failedScopes += key else failedScopes.remove(key)
+        }
+        updateState(key) { it.copy(running = false, lastRun = run) }
+    }
+
+    private suspend fun sessionAssistantIdOf(sessionId: String): String? =
+        sessionRepo.getById(sessionId)?.assistantId?.ifBlank { null }
 
     private suspend fun triggerGlobal(fullReview: Boolean, reason: String, force: Boolean = false) {
         val key = "GLOBAL"

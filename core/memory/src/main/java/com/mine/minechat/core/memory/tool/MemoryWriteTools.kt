@@ -7,6 +7,7 @@ import com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.model.MemoryWriteResult
 import com.mine.minechat.core.model.MemoryScope
+import com.mine.minechat.core.model.MemoryScopeType
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.ToolSource
@@ -40,15 +41,23 @@ class MemoryWriteTool internal constructor(
 
     override val definition = ToolDefinition(
         name = "memory_write",
-        description = "新建或整体覆盖一份记忆。path = \"scene\" 覆写当前会话的现场状态卡（用最新内容整卡重写）；" +
-            "path = \"/topics/food.md\" 等路径写入全局记忆文件。if_version 传最近一次读到的 version（新建传 \"new\"）。" +
-            "仅在用户明确要求记住某事时使用。",
+        description = "新建或整体覆盖一份记忆。path = \"scene\" 覆写当前会话的现场状态卡（用最新内容整卡重写）。" +
+            "path = \"/characters/背景.md\" 等路径写记忆文件：scope 缺省（\"assistant\"）= 当前角色自己的记忆〔关于本角色/剧情/设定的信息〕，" +
+            "\"global\" = 用户全局记忆〔关于用户本人的长期事实〕。if_version 传最近一次读到的 version（新建传 \"new\"）。仅在用户明确要求记住某事时使用。",
         inputSchema = writeSchema(
             extra = {
                 put("content", buildJsonObject {
                     put("type", "string")
                     put("description", "完整新内容（markdown；文件含 frontmatter）")
                 })
+                put(
+                    "scope",
+                    buildJsonObject {
+                        put("type", "string")
+                        put("enum", buildJsonArray { add("assistant"); add("global") })
+                        put("description", "目标域：assistant = 当前角色的记忆（缺省）/ global = 用户全局记忆")
+                    },
+                )
                 put("if_version", ifVersionSchema())
             },
             required = { add("path"); add("content") },
@@ -76,19 +85,22 @@ class MemoryWriteTool internal constructor(
                     { ToolResultContent("❌ 写状态卡失败：${it.message ?: "未知错误"}", isError = true) },
                 )
         } else {
-            toolResultOf(path, memoryRepo.writeFile(MemoryScope.global(), path, content, ifVersion))
+            val (scope, scopeError) = resolver.resolveFileScope(arguments.argString("scope"))
+            if (scopeError != null) return@withContext ToolResultContent(scopeError, isError = true)
+            toolResultOf(path, memoryRepo.writeFile(scope, path, content, ifVersion))
         }
     }
 }
 
-class MemoryEditTool(
+class MemoryEditTool internal constructor(
+    private val resolver: SceneResolver,
     private val memoryRepo: MemoryRepository,
 ) : Tool {
 
     override val definition = ToolDefinition(
         name = "memory_edit",
-        description = "在全局记忆文件里做一处精确替换（old_str 必须在文件中唯一）。new_str 留空 = 删除那一行。" +
-            "if_version 传最近一次读到的 version。现场状态卡请用 memory_write 整卡重写。",
+        description = "在记忆文件里做一处精确替换（old_str 必须在文件中唯一）。new_str 留空 = 删除那一行。" +
+            "scope 缺省（\"assistant\"）= 当前角色自己的记忆，\"global\" = 用户全局记忆。if_version 传最近一次读到的 version。现场状态卡请用 memory_write 整卡重写。",
         inputSchema = writeSchema(
             extra = {
                 put("old_str", buildJsonObject {
@@ -99,6 +111,14 @@ class MemoryEditTool(
                     put("type", "string")
                     put("description", "替换后的文本；留空 = 删除该行")
                 })
+                put(
+                    "scope",
+                    buildJsonObject {
+                        put("type", "string")
+                        put("enum", buildJsonArray { add("assistant"); add("global") })
+                        put("description", "目标域：assistant = 当前角色的记忆（缺省）/ global = 用户全局记忆")
+                    },
+                )
                 put("if_version", ifVersionSchema())
             },
             required = { add("path"); add("old_str") },
@@ -115,20 +135,33 @@ class MemoryEditTool(
         }
         val newStr = arguments.argString("new_str")
         val ifVersion = arguments.argString("if_version").ifBlank { null }
-        toolResultOf(path, memoryRepo.replaceInFile(MemoryScope.global(), path, oldStr, newStr, ifVersion))
+        val (scope, scopeError) = resolver.resolveFileScope(arguments.argString("scope"))
+        if (scopeError != null) return@withContext ToolResultContent(scopeError, isError = true)
+        toolResultOf(path, memoryRepo.replaceInFile(scope, path, oldStr, newStr, ifVersion))
     }
 }
 
-class MemoryDeleteTool(
+class MemoryDeleteTool internal constructor(
+    private val resolver: SceneResolver,
     private val memoryRepo: MemoryRepository,
 ) : Tool {
 
     override val definition = ToolDefinition(
         name = "memory_delete",
-        description = "删除一份全局记忆文件（仅在用户明确要求彻底遗忘某主题时使用）。" +
-            "if_version 传最近一次读到的 version。",
+        description = "删除一份记忆文件（仅在用户明确要求彻底遗忘某主题时使用）。" +
+            "scope 缺省（\"assistant\"）= 当前角色自己的记忆，\"global\" = 用户全局记忆。if_version 传最近一次读到的 version。",
         inputSchema = writeSchema(
-            extra = { put("if_version", ifVersionSchema()) },
+            extra = {
+                put(
+                    "scope",
+                    buildJsonObject {
+                        put("type", "string")
+                        put("enum", buildJsonArray { add("assistant"); add("global") })
+                        put("description", "目标域：assistant = 当前角色的记忆（缺省）/ global = 用户全局记忆")
+                    },
+                )
+                put("if_version", ifVersionSchema())
+            },
             required = { add("path") },
         ),
         source = ToolSource.LOCAL,
@@ -139,11 +172,30 @@ class MemoryDeleteTool(
         val path = arguments.argString("path")
         if (path.isBlank()) return@withContext ToolResultContent("❌ 缺少参数 path。", isError = true)
         val ifVersion = arguments.argString("if_version").ifBlank { null }
-        toolResultOf(path, memoryRepo.deleteFile(MemoryScope.global(), path, ifVersion))
+        val (scope, scopeError) = resolver.resolveFileScope(arguments.argString("scope"))
+        if (scopeError != null) return@withContext ToolResultContent(scopeError, isError = true)
+        toolResultOf(path, memoryRepo.deleteFile(scope, path, ifVersion))
     }
 }
 
 // ---- 私有小件 ----
+
+/** scope 参数 → 域（M2-2：缺省 assistant；assistant 域的 id 由调用方结合 resolver 填）。 */
+internal fun fileScopeOf(scopeRaw: String): MemoryScope = when (scopeRaw.trim().lowercase()) {
+    "global" -> MemoryScope.global()
+    else -> MemoryScope(MemoryScopeType.ASSISTANT, "")
+}
+
+/** scope 域 + resolver → 具体域（assistant 需助手 id；无助手 = 可读错误）。 */
+internal suspend fun SceneResolver.resolveFileScope(scopeRaw: String): Pair<MemoryScope, String?> {
+    val scope = fileScopeOf(scopeRaw)
+    if (scope.type == MemoryScopeType.ASSISTANT) {
+        val assistantId = assistantId()
+            ?: return scope to "❌ 当前没有选中助手，无法操作角色记忆；如要操作全局请传 scope=\"global\"。"
+        return MemoryScope.assistant(assistantId) to null
+    }
+    return scope to null
+}
 
 private fun ifVersionSchema() = buildJsonObject {
     put("type", "string")

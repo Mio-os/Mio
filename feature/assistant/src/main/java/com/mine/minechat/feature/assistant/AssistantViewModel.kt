@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.model.DEFAULT_ASSISTANT_ID
 import com.mine.minechat.core.domain.repository.AssistantRepository
+import com.mine.minechat.core.domain.repository.MemoryRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.RegexRepository
 import com.mine.minechat.core.domain.repository.WorldBookRepository
@@ -28,6 +29,7 @@ class AssistantViewModel(
     private val worldBookRepo: WorldBookRepository,
     private val regexRepo: RegexRepository,
     private val selection: ChatSelection,
+    private val memoryRepo: MemoryRepository,
 ) : ViewModel() {
 
     val uiState: StateFlow<AssistantUiState> = combine(
@@ -150,13 +152,16 @@ class AssistantViewModel(
         return true
     }
 
-    /** 删除助手（级联删其全部会话）。 */
+    /** 删除助手（级联删其全部会话 + 该助手的角色记忆域，M2-5）。 */
     fun onDelete(id: String) = viewModelScope.launch {
         // 回落目标在**删除前**直查库真值取（[AssistantRepository.assistantsNow]，非 Flow 快照）：
         // 删除后 Room invalidation → Flow 重发射是异步的，删后读列表会撞上仍含已删行的旧值
         // （竞态选回已删 id = 悬空指针原地复活）。
         val fallback = assistantRepo.assistantsNow().firstOrNull { it.id != id }
         assistantRepo.delete(id)
+        // 角色记忆域级联清理（失败不阻断删除主链——预览期残留无害，仅记日志）
+        runCatching { memoryRepo.deleteScopeFiles(com.mine.minechat.core.model.MemoryScope.assistant(id)) }
+            .onFailure { com.mine.minechat.core.model.log.MineLog.w("Memory", "删除助手时清理角色记忆失败", it) }
         // 删的是当前选中 → 切到剩余第一个（完整切换语义：内存 + 落盘 + 新聊天态），指针不悬空。
         // 悬空 = 侧边栏兜底头像 + 发送静默吞消息（2026-10-15 根治，与首启让位卡死同症状的运行中
         // 入口）。无回落（删光，正常不可达：内置助手不可删）则留待下次冷启兜底（悬空校验当空重选）。

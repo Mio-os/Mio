@@ -3,6 +3,17 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-19 · 记忆 M2 施工完成：ASSISTANT 助手级域全落地（T11–T16：工具 scope + 做梦第三路 + 总览助手分区 + 删除级联 + 装机）
+
+- **store（T11）**：`MemoryScope.assistant()` 工厂——usesFileStore M1 即写 `!= SESSION` 天然放行 ASSISTANT，**schema 零迁移零 bump**；单测 +4（三域同路径互不串 / 独立乐观锁 / deleteScopeFiles 级联只清本域）。
+- **工具 scope（T12）**：四件全加可选 `scope` 参数（**缺省 assistant**，显式 "global" 走全局——模型可见语义变化，方案 §5 记为已接受预览风险）；SceneResolver 加 `assistantId()` 面（Selection 动态读 currentAssistantId / **PinnedAssistantResolver** 做梦钉死助手）；memory_read 缺省读改**三段**（现场卡 + `<memory_assistant_listing>` + `<memory_listing>`）；无助手语境回可读错误不抛。单测 +7（域分流/三段读/同路径两域各读各的）。
+- **做梦第三路（T13）**：ASSISTANT_SYSTEM 第三套纪律 prompt（双方正史 + characters/state/facts 分区 + 复现才记 + 用户个人事实归 global + 敏感防注入）+ `consolidateAssistant`（勾组会话 ≤8、进度键 ASSISTANT:assistantId 与 GLOBAL/SESSION 同消息三行互不干扰、模型 = 会话当前回退助手默认）+ SchedulerImpl **SESSION 整理成功后同乘**（失败互不拖累、三域 failed 标记独立、organize/statusFlow 认 ASSISTANT 键）。单测 +3（三域进度隔离 + prompt 组装）。
+- **feature:memory（T14）**：总览页顶部「当前助手的记忆」分区（assistantFiles = currentAssistantId flatMapLatest 切助手即切内容 + 整理角色记忆动作行）+ MemoryFileEditRoute(path, scope) + 编辑页 VM fileScope 按选中助手解析；仍**不依赖 core:memory**（只加 ChatSelection）。
+- **删除级联（T15）**：AssistantViewModel 注入 MemoryRepository，onDelete 时 runCatching `deleteScopeFiles(ASSISTANT)`——失败仅 MineLog.w 不阻断删除主链（domain 接口注入，分层合法）。
+- **工程门（T16）**：lineGate 抓 Consolidator 328 超硬门 → 双刀重构（**runLoop+trackMutation 整体搬 MemoryDreamAgentLoop.kt**〔DreamLoopRequest 参数对象，纯搬家零行为变化〕+ prepareRun/PreparedRun 抽 GLOBAL/ASSISTANT 公共喂料）；全编译 + **单测 62 例**（48+14）+ lineGate + assembleRelease + adb install -r 全绿。
+- **登记**：M2方案.md §6 施工完成块；分家台账 T11–T16 勾销；全局台账 #46 状态更新（二期池 ASSISTANT 移出）；FILETREE 十二处同步（memory 档案行 / Memory.kt 工厂 / resolver 四件 / read-write 装配 / prompts 三套 / consolidator+AgentLoop 拆分 / scheduler 同乘 / di 五参 / store+tool+dream 测试 / feature:memory 四分区+编辑 scope+路由 / assistant VM 级联）；architecture.md 记忆行三处补 M2 口径（模块树 / 依赖图 / 仓库接口）。
+- **已知边界**：会话删除时 GLOBAL+ASSISTANT 进度清理仍未接（预览期残留无害，二期池口径不变）。
+
 ## 2026-10-19 · 记忆 M1 施工完成：T3/T5–T9 全落地（core:memory 四工具 + 做梦五触发 + feature:memory 两页 + 装机）
 
 - **store（T3）**：MemoryRepositoryImpl（双 Mutex + versionMatches 三态〔null=存在或允许新建/"new"/hash 匹配〕+ replaceAt 空串吞行 + **卡 createdAt 单调递增**〔同毫秒 +1——单测逼出的乱序生产 bug 类〕+ pickSceneVersion 锚命中取版 + 保 20 版 + 900 分批删）+ MemoryPaths（路径规整 null=拒绝）+ MemoryFrontmatter（首个冒号分割/未闭合 fence 整文进正文/正文两端去换行）+ di/MemoryModule（Room destructive 三表）。单测 +27（路径 8/frontmatter 5/写 14，含 FakeDAO 三件）。

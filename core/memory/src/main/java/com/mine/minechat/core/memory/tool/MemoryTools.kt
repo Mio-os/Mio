@@ -21,8 +21,8 @@ fun memoryTools(
     return listOf(
         MemoryReadTool(resolver, memoryRepo),
         MemoryWriteTool(resolver, memoryRepo),
-        MemoryEditTool(memoryRepo),
-        MemoryDeleteTool(memoryRepo),
+        MemoryEditTool(resolver, memoryRepo),
+        MemoryDeleteTool(resolver, memoryRepo),
     )
 }
 
@@ -33,5 +33,5 @@ internal fun memoryAutoTools(
 ): List<Tool> = listOf(
     MemoryReadTool(resolver, memoryRepo),
     MemoryWriteTool(resolver, memoryRepo),
-    MemoryEditTool(memoryRepo),
+    MemoryEditTool(resolver, memoryRepo),
 )

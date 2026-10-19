@@ -2,6 +2,11 @@
 <resources>
     <!-- 记忆总览页 -->
     <string name="memory_title">记忆</string>
+    <string name="memory_section_assistant">当前助手的记忆</string>
+    <string name="memory_assistant_empty">这个角色还没有记忆</string>
+    <string name="memory_assistant_empty_desc">跟该助手对话并勾选「记忆」工具组后，做梦整理会沉淀角色自己的记忆；也可以在对话里让角色记住设定</string>
+    <string name="memory_assistant_organize">整理角色记忆</string>
+    <string name="memory_assistant_organize_desc">立即整理该助手勾组会话里值得长期记住的剧情与设定</string>
     <string name="memory_section_files">全局记忆</string>
     <string name="memory_files_empty">还没有记忆文件</string>
     <string name="memory_files_empty_desc">勾选助手的「记忆」工具组并聊天后，做梦整理会自动沉淀；也可以在对话里明确让 AI「记住」</string>

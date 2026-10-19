@@ -29,10 +29,11 @@ import org.koin.androidx.compose.koinViewModel
 @Composable
 fun MemoryFileEditScreen(
     path: String,
+    scope: String = "global",
     viewModel: MemoryFileEditViewModel = koinViewModel(),
     onBack: () -> Unit = {},
 ) {
-    LaunchedEffect(path) { viewModel.load(path) }
+    LaunchedEffect(path, scope) { viewModel.load(path, scope) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     MemoryFileEditScreenContent(

@@ -51,6 +51,7 @@ val memoryModule = module {
             selection = get(),
             messageRepo = get(),
             progressDao = get(),
+            sessionRepo = get(),
         )
     }
 }

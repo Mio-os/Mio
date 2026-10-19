@@ -7,6 +7,7 @@ import com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.core.model.MemoryScope
+import com.mine.minechat.core.model.MemoryScopeType
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.ToolSource
@@ -43,8 +44,9 @@ class MemoryReadTool internal constructor(
 
     override val definition = ToolDefinition(
         name = "memory_read",
-        description = "读取记忆。不带参数时返回当前会话的现场状态卡和全局记忆清单；" +
-            "带 paths 时读取具体内容：\"scene\" = 现场状态卡，\"/profile.md\" 等路径 = 全局记忆文件全文。",
+        description = "读取记忆。不带参数时返回三段：当前会话的现场状态卡、当前角色自己的记忆清单、全局记忆清单。" +
+            "带 paths 时读取具体内容：\"scene\" = 现场状态卡，\"/characters/背景.md\" 等路径 = 记忆文件全文（scope 缺省读当前角色的记忆，\"global\" 读全局记忆）。" +
+            "分工：关于用户本人的长期事实存在全局；关于本角色/剧情/设定的存在当前角色名下。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -56,7 +58,15 @@ class MemoryReadTool internal constructor(
                             put("type", "array")
                             put("items", buildJsonObject { put("type", "string") })
                             put("maxItems", MAX_READ_PATHS)
-                            put("description", "要读取的路径列表；缺省返回现场卡 + 记忆清单")
+                            put("description", "要读取的路径列表；缺省返回现场卡 + 角色记忆清单 + 全局清单")
+                        },
+                    )
+                    put(
+                        "scope",
+                        buildJsonObject {
+                            put("type", "string")
+                            put("enum", buildJsonArray { add("assistant"); add("global") })
+                            put("description", "paths 所属域：assistant = 当前角色的记忆（缺省）/ global = 用户全局记忆")
                         },
                     )
                 },
@@ -68,10 +78,10 @@ class MemoryReadTool internal constructor(
 
     override suspend fun invoke(arguments: JsonObject): ToolResultContent = withContext(Dispatchers.IO) {
         val paths = parsePaths(arguments)
-        if (paths == null) defaultRead() else readPaths(paths)
+        if (paths == null) defaultRead() else readPaths(paths, arguments.argString("scope"))
     }
 
-    /** 缺省读：现场卡全文 + 全局清单两段（方案 D3）。 */
+    /** 缺省读：现场卡 + 角色记忆清单 + 全局清单三段（方案 M2-2）。 */
     private suspend fun defaultRead(): ToolResultContent {
         val builder = StringBuilder()
         builder.append("<memory_scene_card>\n")
@@ -79,6 +89,17 @@ class MemoryReadTool internal constructor(
         val card = session?.let { memoryRepo.readSceneCard(it, resolver.ancestorsOf(it)) }
         builder.append(card?.content?.trim().orEmpty().ifEmpty { "(尚无现场状态卡——新对话或还没整理过)" })
         builder.append("\n</memory_scene_card>\n\n")
+        val assistantId = resolver.assistantId()
+        if (assistantId != null) {
+            builder.append("<memory_assistant_listing>\n")
+            val roleFiles = memoryRepo.getFiles(MemoryScope.assistant(assistantId))
+            if (roleFiles.isEmpty()) {
+                builder.append("(no files yet)\n")
+            } else {
+                roleFiles.forEach { builder.appendLine(it.toListingLine()) }
+            }
+            builder.append("</memory_assistant_listing>\n\n")
+        }
         builder.append("<memory_listing>\n")
         val files = memoryRepo.getFiles(MemoryScope.global())
         if (files.isEmpty()) {
@@ -90,7 +111,7 @@ class MemoryReadTool internal constructor(
         return ToolResultContent(builder.toString())
     }
 
-    private suspend fun readPaths(paths: List<String>): ToolResultContent {
+    private suspend fun readPaths(paths: List<String>, scopeRaw: String): ToolResultContent {
         val session = resolver.sessionId()
         val builder = StringBuilder()
         val notFound = mutableListOf<String>()
@@ -107,7 +128,8 @@ class MemoryReadTool internal constructor(
                     }
                 }
                 else -> {
-                    val file = memoryRepo.getFile(MemoryScope.global(), raw)
+                    val (file, error) = resolveScopedFile(raw, scopeRaw)
+                    if (error != null) return ToolResultContent(error, isError = true)
                     if (file == null) {
                         notFound += raw
                     } else {
@@ -120,6 +142,13 @@ class MemoryReadTool internal constructor(
         }
         if (notFound.isNotEmpty()) builder.append("not_found: ${notFound.joinToString(", ")}")
         return ToolResultContent(builder.toString().trim())
+    }
+
+    /** scope 参数 → 域文件（M2-2：缺省 assistant；无助手语境 = 可读错误）。 */
+    private suspend fun resolveScopedFile(path: String, scopeRaw: String): Pair<MemoryFile?, String?> {
+        val (scope, error) = resolver.resolveFileScope(scopeRaw)
+        if (error != null) return null to error
+        return memoryRepo.getFile(scope, path) to null
     }
 
     private fun parsePaths(arguments: JsonObject): List<String>? {

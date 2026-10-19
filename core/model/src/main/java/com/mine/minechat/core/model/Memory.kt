@@ -5,7 +5,7 @@ package com.mine.minechat.core.model
  */
 enum class MemoryScopeType { SESSION, ASSISTANT, GLOBAL }
 
-/** 一个记忆作用域：GLOBAL（id 恒空串）/ SESSION（id = 会话 id）/ ASSISTANT（id = 助手 id，二期）。 */
+/** 一个记忆作用域：GLOBAL（id 恒空串）/ SESSION（id = 会话 id）/ ASSISTANT（id = 助手 id，M2）。 */
 data class MemoryScope(
     val type: MemoryScopeType,
     val id: String = "",
@@ -13,6 +13,7 @@ data class MemoryScope(
     companion object {
         fun global() = MemoryScope(MemoryScopeType.GLOBAL, "")
         fun session(sessionId: String) = MemoryScope(MemoryScopeType.SESSION, sessionId)
+        fun assistant(assistantId: String) = MemoryScope(MemoryScopeType.ASSISTANT, assistantId)
     }
 }
 
