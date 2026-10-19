@@ -55,6 +55,7 @@ fun AssistantDetailScreen(
     onRegexClick: (String) -> Unit = {},
     onToolsClick: (String) -> Unit = {},
     onMcpClick: (String) -> Unit = {},
+    onMemoryClick: (String) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(assistantId) { viewModel.load(assistantId) }
@@ -71,6 +72,7 @@ fun AssistantDetailScreen(
         onRegexClick = onRegexClick,
         onToolsClick = onToolsClick,
         onMcpClick = onMcpClick,
+        onMemoryClick = onMemoryClick,
     )
 }
 
@@ -91,6 +93,7 @@ private fun AssistantDetailContent(
     onRegexClick: (String) -> Unit,
     onToolsClick: (String) -> Unit,
     onMcpClick: (String) -> Unit,
+    onMemoryClick: (String) -> Unit,
 ) {
     val id = uiState.id
     // 共享元素（与列表页同 key 配对飞行）；新建流 id=null 无来源页，不挂 key 走普通转场
@@ -115,6 +118,7 @@ private fun AssistantDetailContent(
             id = id,
             onToolsClick = onToolsClick,
             onMcpClick = onMcpClick,
+            onMemoryClick = onMemoryClick,
         )
         PromptEngineeringGroup(
             id = id,
@@ -187,12 +191,13 @@ private fun BasicSettingsGroup(
     }
 }
 
-/** 「功能配置」组：本地工具 / MCP。 */
+/** 「功能配置」组：本地工具 / MCP / 记忆（M3-4 第三项，进该助手的记忆页）。 */
 @Composable
 private fun FeatureConfigGroup(
     id: String?,
     onToolsClick: (String) -> Unit,
     onMcpClick: (String) -> Unit,
+    onMemoryClick: (String) -> Unit,
 ) {
     CardGroup(title = { Text(stringResource(R.string.assistant_feature_section)) }) {
         item(
@@ -206,6 +211,12 @@ private fun FeatureConfigGroup(
             leadingContent = { DetailItemIcon(AppIcons.Settings_Mcp) },
             headlineContent = { Text(stringResource(R.string.assistant_mcp)) },
             supportingContent = { Text(stringResource(R.string.assistant_mcp_desc)) },
+        )
+        item(
+            onClick = id?.let { i -> { onMemoryClick(i) } },
+            leadingContent = { DetailItemIcon(AppIcons.Settings_Memory) },
+            headlineContent = { Text(stringResource(R.string.assistant_memory)) },
+            supportingContent = { Text(stringResource(R.string.assistant_memory_desc)) },
         )
     }
 }
@@ -277,6 +288,7 @@ private fun AssistantDetailPreview() {
             onRegexClick = {},
             onToolsClick = {},
             onMcpClick = {},
+            onMemoryClick = {},
         )
     }
 }

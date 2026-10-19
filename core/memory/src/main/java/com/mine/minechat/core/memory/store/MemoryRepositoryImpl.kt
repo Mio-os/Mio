@@ -246,7 +246,7 @@ internal fun pickSceneVersion(
     ancestorMessageIds: Set<String>,
 ): MemorySceneEntity? = versions.firstOrNull { it.anchorMessageId in ancestorMessageIds }
 
-/** 整理进度写入（dream/ 整理器专用口，不经 domain 接口）。 */
+/** 整理进度写入（consolidate/ 沉淀器专用口，不经 domain 接口）。 */
 internal suspend fun recordProgress(
     progressDao: MemoryProgressDao,
     scope: MemoryScope,

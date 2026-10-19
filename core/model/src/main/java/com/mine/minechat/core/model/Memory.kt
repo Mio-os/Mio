@@ -68,8 +68,8 @@ sealed interface MemoryWriteResult {
     data class Rejected(val reason: String) : MemoryWriteResult
 }
 
-/** 一次做梦整理的结果。 */
-data class MemoryDreamRun(
+/** 一次沉淀整理的结果。 */
+data class MemoryConsolidationRun(
     val scope: MemoryScope,
     val finishedAt: Long,
     /** 是否顺带做了全库清理（手动触发）。 */
@@ -82,9 +82,9 @@ data class MemoryDreamRun(
     val error: String? = null,
 )
 
-/** 一个域的做梦状态（记忆页 / 状态卡消费）。 */
-data class MemoryDreamStatus(
+/** 一个域的沉淀状态（记忆页 / 状态卡消费）。 */
+data class MemoryConsolidationStatus(
     val pendingTurns: Int = 0,
     val running: Boolean = false,
-    val lastRun: MemoryDreamRun? = null,
+    val lastRun: MemoryConsolidationRun? = null,
 )

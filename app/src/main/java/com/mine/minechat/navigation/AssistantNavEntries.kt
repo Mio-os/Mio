@@ -14,6 +14,9 @@ import com.mine.minechat.feature.assistant.AssistantCardExtensionsScreen
 import com.mine.minechat.feature.assistant.AssistantCardMetaScreen
 import com.mine.minechat.feature.assistant.AssistantCardSystemScreen
 import com.mine.minechat.feature.assistant.AssistantDetailScreen
+import com.mine.minechat.feature.memory.AssistantMemoryScreen
+import com.mine.minechat.feature.memory.navigation.AssistantMemoryRoute
+import com.mine.minechat.feature.memory.navigation.MemoryFileEditRoute
 import com.mine.minechat.feature.assistant.AssistantModelConfigScreen
 import com.mine.minechat.feature.assistant.AssistantPromptScreen
 import com.mine.minechat.feature.assistant.AssistantScreen
@@ -79,8 +82,20 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(backStack: NavBackStack
                 onRegexClick = { id -> backStack.add(RegexRoute(ownerAssistantId = id)) },
                 onToolsClick = { id -> backStack.add(AssistantLocalToolsRoute(id)) },
                 onMcpClick = { id -> backStack.add(AssistantMcpToolsRoute(id)) },
+                onMemoryClick = { id -> backStack.add(AssistantMemoryRoute(assistantId = id)) },
             )
         }
+    }
+    entry<AssistantMemoryRoute> { key ->
+        AssistantMemoryScreen(
+            assistantId = key.assistantId,
+            onBack = { backStack.removeLastOrNull() },
+            onFileClick = { path ->
+                backStack.add(
+                    MemoryFileEditRoute(path = path, scope = "assistant", assistantId = key.assistantId),
+                )
+            },
+        )
     }
     entry<AssistantLocalToolsRoute> { key ->
         AssistantLocalToolsScreen(

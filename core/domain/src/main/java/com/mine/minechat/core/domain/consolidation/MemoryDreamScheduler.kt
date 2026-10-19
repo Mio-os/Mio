@@ -1,15 +1,15 @@
-package com.mine.minechat.core.domain.dream
+package com.mine.minechat.core.domain.consolidation
 
-import com.mine.minechat.core.model.MemoryDreamStatus
+import com.mine.minechat.core.model.MemoryConsolidationStatus
 import com.mine.minechat.core.model.MemoryScope
 import kotlinx.coroutines.flow.Flow
 
 /**
- * 记忆做梦调度器接口（方案 D5；实现在 core:memory）。
+ * 记忆沉淀调度器接口（方案 D5；实现在 core:memory）。
  * 什么时候整理由本接口的触发方决定（feature:chat 生成收尾 / 会话切换、app ON_STOP / 启动补漏 / 记忆页手动）；
  * 整理本身 = 后台 agent 蒸馏，失败不自动重试（新轮次或手动才再触发）。
  */
-interface MemoryDreamScheduler {
+interface MemoryConsolidationScheduler {
 
     /** 一轮生成成功后：闲置 2 分钟整理，积压 ≥6 轮即触发。 */
     fun onTurnFinished(sessionId: String)
@@ -26,5 +26,5 @@ interface MemoryDreamScheduler {
     /** 用户手动整理整个域：先处理所有待整理的轮次，再把域清理一遍（允许删文件）。 */
     fun organize(scope: MemoryScope)
 
-    fun statusFlow(scope: MemoryScope): Flow<MemoryDreamStatus>
+    fun statusFlow(scope: MemoryScope): Flow<MemoryConsolidationStatus>
 }

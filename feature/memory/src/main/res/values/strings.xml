@@ -1,30 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 记忆总览页 -->
+    <!-- 设置页·全局记忆（M3-5：两页签「用户画像 / 综合记忆」+ 沉淀状态 + 导出） -->
     <string name="memory_title">记忆</string>
-    <string name="memory_section_assistant">当前助手的记忆</string>
-    <string name="memory_assistant_empty">这个角色还没有记忆</string>
-    <string name="memory_assistant_empty_desc">跟该助手对话并勾选「记忆」工具组后，做梦整理会沉淀角色自己的记忆；也可以在对话里让角色记住设定</string>
-    <string name="memory_assistant_organize">整理角色记忆</string>
-    <string name="memory_assistant_organize_desc">立即整理该助手勾组会话里值得长期记住的剧情与设定</string>
-    <string name="memory_section_files">全局记忆</string>
+    <string name="memory_tab_profile">用户画像</string>
+    <string name="memory_tab_world">综合记忆</string>
+    <string name="memory_tab_add_file">新建记忆文件</string>
+    <string name="memory_create_file_title">新建记忆文件</string>
+    <string name="memory_create_file_label_profile">文件名（存入 /profile/）</string>
+    <string name="memory_create_file_label_world">文件名（存入 /world/）</string>
+    <string name="memory_create_file_confirm">创建</string>
+    <string name="memory_create_file_cancel">取消</string>
     <string name="memory_files_empty">还没有记忆文件</string>
-    <string name="memory_files_empty_desc">勾选助手的「记忆」工具组并聊天后，做梦整理会自动沉淀；也可以在对话里明确让 AI「记住」</string>
-    <string name="memory_section_scene">当前会话现场卡</string>
-    <string name="memory_scene_card_title">现场状态卡</string>
-    <string name="memory_scene_empty">本会话尚无现场卡</string>
-    <string name="memory_scene_empty_desc">勾选「记忆」工具组后，闲置一段时间或离开会话时自动整理；也可让 AI 直接更新</string>
-    <string name="memory_scene_placeholder">(空卡)</string>
-    <string name="memory_scene_organize">整理本会话</string>
-    <string name="memory_scene_organize_desc">立即做一次梦，更新现场状态卡</string>
-    <string name="memory_section_dream">做梦</string>
-    <string name="memory_dream_status">状态</string>
-    <string name="memory_dream_running">做梦整理中…</string>
-    <string name="memory_dream_done">上次整理完成，更新 %1$d 处</string>
-    <string name="memory_dream_failed">上次整理失败：%1$s（新对话或手动可重试）</string>
-    <string name="memory_dream_never">还没做过梦；勾组聊天后自动触发</string>
-    <string name="memory_dream_organize">立即整理</string>
-    <string name="memory_dream_organize_desc">全库整理一遍：先补待整理轮次，再合并重复、淘汰过时</string>
+    <string name="memory_profile_empty_desc">用户亲口说的长期事实（勾选「记忆」工具组并聊天后自动沉淀）</string>
+    <string name="memory_world_empty_desc">跨角色共享的世界事件与公共事实（对话中出现后自动沉淀）</string>
+    <string name="memory_section_consolidation">沉淀</string>
+    <string name="memory_consolidation_status">状态</string>
+    <string name="memory_consolidation_running">沉淀中…</string>
+    <string name="memory_consolidation_done">上次沉淀完成，更新 %1$d 处</string>
+    <string name="memory_consolidation_failed">上次沉淀失败：%1$s（新对话或手动可重试）</string>
+    <string name="memory_consolidation_never">还没沉淀过；勾组聊天后自动触发</string>
+    <string name="memory_consolidation_organize">立即沉淀</string>
+    <string name="memory_consolidation_organize_desc">全库整理一遍：先补待整理轮次，再合并重复、淘汰过时</string>
+    <string name="memory_export">导出全局记忆</string>
+    <string name="memory_export_desc">把用户画像与综合记忆打包成 zip 备份</string>
+    <string name="memory_export_done">已导出</string>
+    <string name="memory_export_failed">导出失败：%1$s</string>
+
+    <!-- 助手记忆页（M3-4：入口 = 助手详情页·功能配置第三项） -->
+    <string name="assistant_memory_title">记忆 · %1$s</string>
+    <string name="assistant_memory_section_files">这个角色的记忆</string>
+    <string name="assistant_memory_files_empty">这个角色还没有记忆</string>
+    <string name="assistant_memory_files_empty_desc">跟该角色对话并勾选「记忆」工具组后，沉淀会自动累积角色自己的记忆；也可以在对话里让角色记住设定</string>
+    <string name="assistant_memory_organize">沉淀角色记忆</string>
+    <string name="assistant_memory_organize_desc">立即整理该助手的会话：更新现场卡并沉淀值得长期记住的剧情与设定</string>
+    <string name="assistant_memory_section_scene">当前会话现场卡</string>
+    <string name="assistant_memory_scene_empty">没有可显示的现场卡</string>
+    <string name="assistant_memory_scene_empty_desc">切到该助手的会话后，此处显示现场状态卡</string>
 
     <!-- 记忆文件编辑页 -->
     <string name="memory_edit_title">标题</string>
@@ -33,7 +44,7 @@
     <string name="memory_edit_aliases_hint">吃, 饮食习惯</string>
     <string name="memory_edit_body">正文</string>
     <string name="memory_edit_bytes">%1$d / 49152 字节</string>
-    <string name="memory_edit_hint">推荐让 AI 替你记：在对话里明确说「记住这个」，或等做梦自动提炼——手工编辑只做微调</string>
+    <string name="memory_edit_hint">推荐让 AI 替你记：在对话里明确说「记住这个」，或等沉淀自动提炼——手工编辑只做微调</string>
     <string name="memory_edit_save">保存</string>
     <string name="memory_edit_save_desc">直接覆盖这份记忆文件</string>
     <string name="memory_edit_saved">已保存</string>

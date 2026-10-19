@@ -29,7 +29,7 @@ MineChat/
     ├── tools/          #   工具引擎：MCP 客户端 + 本地工具组（catalog/dispatcher 实现，依赖 domain+model）
     ├── knowledge/      #   知识库引擎：RAG 形态 A（独立桶 knowledge.db + 切块/嵌入/余弦/精排/search_knowledge，见 §5）
     ├── workenv/        #   AI 工作环境引擎：L0 纯 Kotlin 文件沙箱 + L1 静态二进制（PathGuard / 双轨搜索 / envs 目录树即真相，见 §9）
-    ├── memory/         #   记忆引擎：独立桶 memory.db（文件库/会话现场卡/整理进度三表，scope 复合键天然三域）+ memory_* 四件工具（scope 缺省 assistant）+ 做梦整理器与调度三路（方案 = design/功能/记忆/方案.md + M2方案.md）
+    ├── memory/         #   记忆引擎：独立桶 memory.db（文件库/会话现场卡/整理进度三表，scope 复合键天然三域）+ memory_* 四件工具（scope 缺省 assistant）+ 两路沉淀（会话路 = 卡+角色库双产物一次跑 / 全局路 = 跨会话 [stated]+/world/；M3 并二，方案 = design/功能/记忆/方案.md + M2方案.md + M3方案.md）
     ├── renderengine/   #   渲染引擎：vendored JetBrains/markdown（原包名 + CJK 强调/表格/货币补丁）+ 公式适配层 latex/（huarangmeng/latex，见 §6）
     ├── highlight/      #   代码语法高亮：自研轻量词法扫描器（无状态线性扫描 + 每语言一文件；2026-10-05 退役 vendored 树，纯 Kotlin JVM 零依赖，5 门语言；历史见其 NOTICE.md）
     ├── repository/     #   数据：仓库「实现」（实现 domain 接口 + Mappers，汇聚 database/datastore/network）
@@ -75,7 +75,7 @@ core:network ──→ core:model + core:domain  （实现接口 + 用模型）
 core:tools ──→ core:model + core:domain    （实现接口 + 用模型：MCP/本地工具引擎）
 core:knowledge ──→ core:model + core:domain （实现知识库两接口；Room 独立桶 knowledge.db 自持，不碰主库）
 core:workenv ──→ core:model + core:domain （实现工作环境接口：WorkEnv/WorkEnvFile 已落地 + LinuxEnv M2 T14 落地；存储 = filesDir/workenv 目录树即真相，无 Room、不碰主库）
-core:memory ──→ core:model + core:domain （实现 MemoryRepository + MemoryDreamScheduler：Room 独立桶 memory.db 自持不碰主库；memory_* 四工具〔scope 缺省 assistant〕+ 做梦整理器三路〔SESSION/GLOBAL/ASSISTANT，SESSION 成功后同乘 ASSISTANT〕；**零隐式注入 = 记忆只走显式工具通道，永不进 prompt 管线**；方案 = design/功能/记忆/方案.md + M2方案.md）
+core:memory ──→ core:model + core:domain （实现 MemoryRepository + MemoryConsolidationScheduler：Room 独立桶 memory.db 自持不碰主库；memory_* 四工具〔scope 缺省 assistant〕+ 两路沉淀〔会话路 SESSION 键 = 卡+角色库双产物 / 全局路 GLOBAL 键 = [stated]+/world/〕；**零隐式注入 = 记忆只走显式工具通道，永不进 prompt 管线**；方案 = design/功能/记忆/方案.md + M2方案.md）
 core:renderengine ──→ 无内部模块    （markdown 侧 vendored 零依赖；公式侧仅外部坐标 latex-renderer + Compose 基础设施）
 core:highlight ──→ 无内部模块    （自研轻量引擎：纯 Kotlin JVM · java-library，零依赖）
 core:datastore ──→ core:model
@@ -140,7 +140,7 @@ feature/<name>/
 
 ```
 core/domain/src/main/java/com/mine/minechat/core/domain/
-├── repository/      # 仓库「接口」（只定义不实现）：18 个（聊天系 9 个实现见 core/repository；知识库 4 个：KnowledgeBase/KnowledgeIndex 实现在 core/knowledge、Embedding/Rerank 实现在 core/network；工作环境 3 个：WorkEnv/WorkEnvFile 实现在 core/workenv，LinuxEnv 实现在 core/workenv（M2 T14 落地）；记忆 2 个：MemoryRepository 实现在 core/memory〔memory.db 独立桶，scope 复合键三域〕+ dream/MemoryDreamScheduler 调度接口，2026-10-19 M1+M2）
+├── repository/      # 仓库「接口」（只定义不实现）：18 个（聊天系 9 个实现见 core/repository；知识库 4 个：KnowledgeBase/KnowledgeIndex 实现在 core/knowledge、Embedding/Rerank 实现在 core/network；工作环境 3 个：WorkEnv/WorkEnvFile 实现在 core/workenv，LinuxEnv 实现在 core/workenv（M2 T14 落地）；记忆 2 个：MemoryRepository 实现在 core/memory〔memory.db 独立桶，scope 复合键三域〕+ consolidation/MemoryConsolidationScheduler 调度接口，2026-10-19 M1+M2，M3 并两路改名沉淀）
 │   ├── SelectionStore.kt         #   当前选中：modelId/assistantId/sessionId Flow + setModelId/setAssistantId/setSessionId（会话指针持久，供启动恢复「回到退出前会话」，受设置 restoreLastSession 门控，2026-09-21）
 │   ├── SettingsRepository.kt     #   个性化设置：themeSettings/userProfile 等 Flow + themeSettingsSnapshot() / userProfileSnapshot()（两口均首帧同步快照，读 SP 镜像非 suspend；档案口 2026-10-09，供头像共享元素两端预填）+ 四个 set（含自定义主题列表）+ 偏好开关 set（含 setRestoreLastSession 启动逻辑，默认开）
 │   ├── ProviderRepository.kt     #   提供商：providers Flow + getById + upsert/delete/reorder（按名查找 getByName 已铲除，身份定位一律 id）

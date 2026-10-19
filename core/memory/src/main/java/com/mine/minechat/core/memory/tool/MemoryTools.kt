@@ -10,7 +10,7 @@ internal const val SCENE_PSEUDO_PATH = "scene"
 
 /**
  * memory 组工具装配（app DI ToolCatalog localTools 第六组；方案 D3）。
- * 主对话绑定 ChatSelection（当前会话）；做梦整理用 [memoryAutoTools]（显式钉 scope）。
+ * 主对话绑定 ChatSelection（当前会话）；沉淀整理用 [memoryAutoTools]（显式钉 scope）。
  */
 fun memoryTools(
     selection: ChatSelection,
@@ -26,7 +26,7 @@ fun memoryTools(
     )
 }
 
-/** 做梦整理用工具集（方案 §3.6：自动整理摘 delete——推翻删除必须人裁）。 */
+/** 沉淀整理用工具集（方案 §3.6：自动整理摘 delete——推翻删除必须人裁）。 */
 internal fun memoryAutoTools(
     resolver: SceneResolver,
     memoryRepo: MemoryRepository,

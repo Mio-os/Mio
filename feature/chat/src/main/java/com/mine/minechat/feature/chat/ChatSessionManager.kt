@@ -48,7 +48,7 @@ internal class ChatSessionManager(
     private val skinSnapshots: DisplaySkinSnapshotStore,
     private val markdownPreheat: MarkdownPreheat,
     private val richPreheat: RichContentPreheat,
-    /** 离开会话回调（记忆做梦触发③：宿主注入 scheduler.onConversationLeft；缺省空操作保单测可用）。 */
+    /** 离开会话回调（记忆沉淀触发③：宿主注入 scheduler.onConversationLeft；缺省空操作保单测可用）。 */
     private val onSessionLeft: (String) -> Unit = {},
 ) {
 
@@ -86,7 +86,7 @@ internal class ChatSessionManager(
         // 切走前保存旧会话草稿；再恢复新会话草稿（「新聊天」sid 为 null → 草稿回空）
         val oldSid = _uiState.value.sessionId
         if (!oldSid.isNullOrBlank()) sessionDrafts[oldSid] = _uiState.value.draft
-        // 记忆做梦触发③（方案 D5）：真切换才通知（重复切同会话/回新聊天不算「离开」语义，静默不触发）
+        // 记忆沉淀触发③（方案 D5）：真切换才通知（重复切同会话/回新聊天不算「离开」语义，静默不触发）
         if (!oldSid.isNullOrBlank() && oldSid != sid) onSessionLeft(oldSid)
         val draft = sid?.let { sessionDrafts[it] }.orEmpty()
         // 当前显示会话已变 → 通知滚动寄存体（落盘判据「最后所在会话」随之切换；在飞写被取消，见其 KDoc）

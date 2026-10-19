@@ -24,16 +24,17 @@ import org.koin.androidx.compose.koinViewModel
 /**
  * 记忆文件编辑页（方案 §3.9）：EditorTextField 四字段（标题/描述/别名/正文）+ 保存直写
  * （if_version=null 免校验）+ 字节数提示 + 「推荐让 AI 替你记」警示文案（rikkahub 理念：
- * 手工编辑是逃生口不是主通道，结构化提炼交给做梦）。
+ * 手工编辑是逃生口不是主通道，结构化提炼交给沉淀）。
  */
 @Composable
 fun MemoryFileEditScreen(
     path: String,
     scope: String = "global",
+    assistantId: String = "",
     viewModel: MemoryFileEditViewModel = koinViewModel(),
     onBack: () -> Unit = {},
 ) {
-    LaunchedEffect(path, scope) { viewModel.load(path, scope) }
+    LaunchedEffect(path, scope, assistantId) { viewModel.load(path, scope, assistantId) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     MemoryFileEditScreenContent(

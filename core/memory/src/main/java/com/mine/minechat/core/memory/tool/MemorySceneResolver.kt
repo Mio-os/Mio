@@ -5,7 +5,7 @@ import com.mine.minechat.core.domain.repository.MessageRepository
 
 /**
  * 现场卡的会话语境解析（方案 §3.5 作用域解析）：主对话 = ChatSelection 动态绑定（当前选中会话）；
- * 做梦整理 = 构造时显式钉死（后台跑 X 会话不串当前会话，对齐 workenv 按 env 绑定）。
+ * 沉淀整理 = 构造时显式钉死（后台跑 X 会话不串当前会话，对齐 workenv 按 env 绑定）。
  * M2 起 [assistantId] 同时供文件域分流（scope="assistant" → 该助手域）。
  */
 internal interface SceneResolver {
@@ -40,9 +40,10 @@ internal class SelectionSceneResolver(
     }.getOrNull()
 }
 
-/** 做梦整理绑定（SESSION 域）：钉死单个会话，时间线首读缓存（回环内不再抖）。 */
-internal class PinnedSceneResolver(
+/** 会话路整理绑定（M3-2）：钉死会话 + 助手——现场卡（scene）与角色库（assistant scope）一次跑双产物；时间线首读缓存。 */
+internal class PinnedConversationResolver(
     private val pinnedSessionId: String,
+    private val pinnedAssistantId: String,
     private val messageRepo: MessageRepository,
 ) : SceneResolver {
     private var timelineIds: List<String>? = null
@@ -54,23 +55,13 @@ internal class PinnedSceneResolver(
 
     override suspend fun sessionId(): String = pinnedSessionId
 
-    override suspend fun assistantId(): String? = null
+    override suspend fun assistantId(): String = pinnedAssistantId
 
     override suspend fun ancestorsOf(sessionId: String): Set<String> =
         if (sessionId == pinnedSessionId) ids().toSet() else emptySet()
 
     override suspend fun anchorOf(sessionId: String): String? =
         if (sessionId == pinnedSessionId) ids().lastOrNull() else null
-}
-
-/** 做梦整理绑定（ASSISTANT 域，M2）：钉死单个助手；会话语境一律空（scene 伪路径被拒）。 */
-internal class PinnedAssistantResolver(
-    private val pinnedAssistantId: String,
-) : SceneResolver {
-    override suspend fun sessionId(): String? = null
-    override suspend fun assistantId(): String = pinnedAssistantId
-    override suspend fun ancestorsOf(sessionId: String): Set<String> = emptySet()
-    override suspend fun anchorOf(sessionId: String): String? = null
 }
 
 /** GLOBAL 整理绑定：现场卡与助手域都禁用（模型误用 scene / assistant scope 得可读拒绝，不崩溃）。 */

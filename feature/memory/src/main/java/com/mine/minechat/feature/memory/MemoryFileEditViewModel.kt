@@ -2,7 +2,6 @@ package com.mine.minechat.feature.memory
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.MemoryRepository
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.MemoryWriteResult
@@ -14,17 +13,18 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * 记忆文件编辑页 VM（方案 §3.9 + M2-4）：字段直写通道（updateFileFields，if_version=null 免校验覆盖——
- * UI 是唯一写者语境；48KB / 敏感护栏仍在仓库层把关，超限回可读错误）。scope = assistant / global。
+ * 记忆文件编辑页 VM（M3-4：路由钉死归属——scope=assistant 时 assistantId 由路由给出，
+ * 不再读侧边栏选中〔从哪个助手进来编哪个的记忆〕）：字段直写通道（updateFileFields，
+ * if_version=null 免校验覆盖——UI 是唯一写者语境；48KB / 敏感护栏仍在仓库层把关）。
  */
 class MemoryFileEditViewModel(
     private val memoryRepo: MemoryRepository,
-    private val selection: ChatSelection,
 ) : ViewModel() {
 
     data class UiState(
         val loaded: Boolean = false,
         val scope: String = "global",
+        val assistantId: String = "",
         val path: String = "",
         val title: String = "",
         val description: String = "",
@@ -41,22 +41,25 @@ class MemoryFileEditViewModel(
 
     private val saveLock = Mutex()
 
-    /** scope 参数 → 域（M2-4：assistant = 当前选中助手域；global = 全局）。 */
-    private fun fileScope(scope: String): MemoryScope =
-        if (scope == "assistant") MemoryScope.assistant(selection.currentAssistantId.value)
-        else MemoryScope.global()
+    /** scope + 路由 assistantId → 域（M3-4 钉死；global 忽略 assistantId）。 */
+    private fun fileScope(scope: String, assistantId: String): MemoryScope =
+        if (scope == "assistant") MemoryScope.assistant(assistantId) else MemoryScope.global()
 
-    fun load(path: String, scope: String) {
+    fun load(path: String, scope: String, assistantId: String) {
         if (_uiState.value.loaded) return
         viewModelScope.launch {
-            val file = memoryRepo.getFile(fileScope(scope), path)
+            val file = memoryRepo.getFile(fileScope(scope, assistantId), path)
             if (file == null) {
-                _uiState.value = UiState(loaded = true, scope = scope, path = path, error = "记忆文件不存在（可能已被删除）")
+                _uiState.value = UiState(
+                    loaded = true, scope = scope, assistantId = assistantId, path = path,
+                    error = "记忆文件不存在（可能已被删除）",
+                )
                 return@launch
             }
             _uiState.value = UiState(
                 loaded = true,
                 scope = scope,
+                assistantId = assistantId,
                 path = file.path,
                 title = file.title,
                 description = file.description,
@@ -82,7 +85,7 @@ class MemoryFileEditViewModel(
             saveLock.withLock {
                 _uiState.value = _uiState.value.copy(saving = true, saved = false, error = null)
                 val result = memoryRepo.updateFileFields(
-                    scope = fileScope(state.scope),
+                    scope = fileScope(state.scope, state.assistantId),
                     path = state.path,
                     title = state.title,
                     description = state.description,

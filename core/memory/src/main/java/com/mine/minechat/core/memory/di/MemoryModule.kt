@@ -2,7 +2,7 @@ package com.mine.minechat.core.memory.di
 
 import androidx.room.Room
 import com.mine.minechat.core.domain.ChatSelection
-import com.mine.minechat.core.domain.dream.MemoryDreamScheduler
+import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
 import com.mine.minechat.core.domain.repository.MemoryRepository
@@ -14,8 +14,8 @@ import com.mine.minechat.core.memory.dao.MemoryFileDao
 import com.mine.minechat.core.memory.dao.MemoryProgressDao
 import com.mine.minechat.core.memory.dao.MemorySceneDao
 import com.mine.minechat.core.memory.db.MemoryDatabase
-import com.mine.minechat.core.memory.dream.MemoryDreamConsolidator
-import com.mine.minechat.core.memory.dream.MemoryDreamSchedulerImpl
+import com.mine.minechat.core.memory.consolidate.MemoryConsolidator
+import com.mine.minechat.core.memory.consolidate.MemoryConsolidationSchedulerImpl
 import com.mine.minechat.core.memory.store.MemoryRepositoryImpl
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
@@ -34,7 +34,7 @@ val memoryModule = module {
     single { get<MemoryDatabase>().memoryProgressDao() }
     single<MemoryRepository> { MemoryRepositoryImpl(get(), get(), get()) }
     single {
-        MemoryDreamConsolidator(
+        MemoryConsolidator(
             memoryRepo = get(),
             progressDao = get(),
             messageRepo = get(),
@@ -45,8 +45,8 @@ val memoryModule = module {
             streamRepo = get(),
         )
     }
-    single<MemoryDreamScheduler> {
-        MemoryDreamSchedulerImpl(
+    single<MemoryConsolidationScheduler> {
+        MemoryConsolidationSchedulerImpl(
             consolidator = get(),
             selection = get(),
             messageRepo = get(),

@@ -1,4 +1,4 @@
-package com.mine.minechat.core.memory.dream
+package com.mine.minechat.core.memory.consolidate
 
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
 import com.mine.minechat.core.domain.repository.MemoryRepository
@@ -7,23 +7,23 @@ import com.mine.minechat.core.memory.dao.MemoryProgressDao
 import com.mine.minechat.core.memory.store.recordProgress
 import com.mine.minechat.core.model.ChatStreamEvent
 import com.mine.minechat.core.model.ChatStreamRequest
-import com.mine.minechat.core.model.MemoryDreamRun
+import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.ToolCall
 import com.mine.minechat.core.model.ToolResultContent
 
 /**
- * 做梦 agent 回环（自 MemoryDreamConsolidator 拆出守 300 行硬门；行为零变化的纯搬家）：
+ * 沉淀 agent 回环（自 MemoryConsolidator 拆出守 300 行硬门；行为零变化的纯搬家）：
  * ≤32 步 mini agent——stream 请求带 tools → 收 ToolCalls → 本地 invoke → role=tool 回填 → 再请求；
  * 成功才写进度行（失败下次连同新轮次重试）。
  */
-internal class DreamAgentLoop(
+internal class MemoryConsolidationLoop(
     private val streamRepo: ChatStreamRepository,
     private val memoryRepo: MemoryRepository,
     private val progressDao: MemoryProgressDao,
 ) {
-    suspend fun run(request: DreamLoopRequest): MemoryDreamRun {
+    suspend fun run(request: ConsolidationLoopRequest): MemoryConsolidationRun {
         val scope = request.scope
         val started = request.started
         val modelContext = request.modelContext
@@ -39,7 +39,7 @@ internal class DreamAgentLoop(
                 PromptMessage(role = "user", texts = listOf(request.userPrompt)),
             )
             var step = 0
-            loop@ while (step < MemoryDreamConsolidator.MAX_STEPS) {
+            loop@ while (step < MemoryConsolidator.MAX_STEPS) {
                 step++
                 val streamRequest = ChatStreamRequest(
                     messages = history,
@@ -80,10 +80,10 @@ internal class DreamAgentLoop(
                     )
                 }
             }
-            if (finalText == null) finalText = "达到步数上限，中途收尾。" + MemoryDreamPrompts.STEPS_EXHAUSTED_NOTE
+            if (finalText == null) finalText = "达到步数上限，中途收尾。" + MemoryConsolidationPrompts.STEPS_EXHAUSTED_NOTE
             // 成功（无异常）才写进度：失败不写（下次连同新轮次重试）
             recordProgress(progressDao, scope, request.progressMessageIds)
-            return MemoryDreamRun(
+            return MemoryConsolidationRun(
                 scope = scope,
                 finishedAt = System.currentTimeMillis(),
                 fullReview = request.fullReview,
@@ -125,7 +125,7 @@ internal class DreamAgentLoop(
 }
 
 /** 回环一次的完整参数（三条域路共用装配形态）。 */
-internal data class DreamLoopRequest(
+internal data class ConsolidationLoopRequest(
     val scope: MemoryScope,
     val started: Long,
     val fullReview: Boolean,
@@ -135,7 +135,7 @@ internal data class DreamLoopRequest(
     val tools: List<Tool>,
     val progressMessageIds: List<String>,
 ) {
-    fun fail(reason: String) = MemoryDreamRun(
+    fun fail(reason: String) = MemoryConsolidationRun(
         scope = scope,
         finishedAt = System.currentTimeMillis(),
         fullReview = fullReview,

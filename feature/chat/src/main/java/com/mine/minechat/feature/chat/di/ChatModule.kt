@@ -32,7 +32,7 @@ val chatModule = module {
     // （定义 scope 在本类构造后关闭，lazy 求值不得再走 scope 的 get()），首次生成/编辑才触发实例化，
     // knowledge.db、嵌入/精排 OkHttp、工具组装、提示词管线全部移出冷启动首帧主线程。
     // ⚠ 六件套**必须**继续 Lazy：宿主在首帧（VM 创建）就被求值，改非惰性 = 上述全部回到冷启动首帧。
-    // dreamScheduler（记忆 M1）同口径 Lazy：七件套 = 六件套 + memory.db 首次生成才开。
+    // consolidationScheduler（记忆 M1）同口径 Lazy：七件套 = 六件套 + memory.db 首次生成才开。
     single {
         val koin = getKoin()
         ChatGenerationHost(
@@ -53,7 +53,7 @@ val chatModule = module {
             toolDispatcher = lazy { koin.get() },
             toolDescriptionRepo = lazy { koin.get() },
             promptAssembler = lazy { koin.get() },
-            dreamScheduler = lazy { koin.get() },
+            consolidationScheduler = lazy { koin.get() },
         )
     }
     // 前后台判定（Phase 2 生成通知）：随宿主在首帧求值创建（可能晚于 MainActivity.onStart ⇒

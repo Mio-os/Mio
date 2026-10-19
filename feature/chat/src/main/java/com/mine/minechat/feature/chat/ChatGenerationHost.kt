@@ -64,8 +64,8 @@ internal class ChatGenerationHost(
     toolDispatcher: Lazy<ToolDispatcher>,
     toolDescriptionRepo: Lazy<ToolDescriptionRepository>,
     promptAssembler: Lazy<ChatPromptAssembler>,
-    /** 记忆做梦调度器（M1，Lazy 同六件套口径——避免冷启动首帧连 memory.db 一起拉起）。 */
-    dreamScheduler: Lazy<com.mine.minechat.core.domain.dream.MemoryDreamScheduler>,
+    /** 记忆沉淀调度器（M1，Lazy 同六件套口径——避免冷启动首帧连 memory.db 一起拉起）。 */
+    consolidationScheduler: Lazy<com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler>,
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -104,8 +104,8 @@ internal class ChatGenerationHost(
 
     private val sessions = ChatSessionManager(
         _uiState, selection, sessionRepo, messageRepo, greetings, savedScrolls, skinSnapshots, markdownPreheat, richPreheat,
-        // 记忆做梦触发③（方案 D5）：切走 = 那边不会再有新消息，有 pending 立即整理
-        onSessionLeft = { sid -> dreamScheduler.value.onConversationLeft(sid) },
+        // 记忆沉淀触发③（方案 D5）：切走 = 那边不会再有新消息，有 pending 立即整理
+        onSessionLeft = { sid -> consolidationScheduler.value.onConversationLeft(sid) },
     )
 
     private val headerWatcher = ChatHeaderWatcher(_uiState, selection, sessionRepo, assistantRepo, modelRepo)
@@ -115,11 +115,11 @@ internal class ChatGenerationHost(
         nextId = sessions::nextId,
         _live = _live,
         reload = { sid -> sessions.reload(sid) },
-        // 落库成功 = 确定终局 → 完成通知（正看着该会话时通知器自行抑制）+ 记忆做梦触发①
+        // 落库成功 = 确定终局 → 完成通知（正看着该会话时通知器自行抑制）+ 记忆沉淀触发①
         // （方案 D5：一轮生成成功后 = 闲置 2min / 积压 6 轮的计时起点）
         onPersisted = { sid, parts ->
             notifier.notifyDone(sid, parts)
-            dreamScheduler.value.onTurnFinished(sid)
+            consolidationScheduler.value.onTurnFinished(sid)
         },
         scheduleFlush = { block -> scope.launch { delay(STREAM_COALESCE_MS); block() } }, // 流式增量落屏合并（#10）：一窗口至多写一次 _live（见 StreamFrameCoalescer）
     )

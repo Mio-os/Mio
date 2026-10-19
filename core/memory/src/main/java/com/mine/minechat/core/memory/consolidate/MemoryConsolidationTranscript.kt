@@ -1,14 +1,14 @@
-package com.mine.minechat.core.memory.dream
+package com.mine.minechat.core.memory.consolidate
 
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatRole
 
 /**
- * 做梦整理的待整理计算 + transcript 拼装（纯函数，JVM 单测门 §4.1 MemoryProgressTest 的靶子）。
+ * 沉淀整理的待整理计算 + transcript 拼装（纯函数，JVM 单测门 §4.1 MemoryProgressTest 的靶子）。
  *
  * 预算（方案 §3.10）：单会话单批 12 轮、用户轮 8k / 助手轮 2k 字符截断、总量 60k、补漏窗口 7 天。
  */
-object MemoryDreamBudget {
+object ConsolidationBudget {
     /** 单会话单批轮数。 */
     const val MAX_TURNS_PER_CONVERSATION = 12
 
@@ -36,7 +36,7 @@ internal fun computePendingMessages(
     messages: List<ChatMessage>,
     consolidated: Set<String>,
     now: Long = System.currentTimeMillis(),
-    windowMs: Long = MemoryDreamBudget.PENDING_WINDOW_MS,
+    windowMs: Long = ConsolidationBudget.PENDING_WINDOW_MS,
 ): List<ChatMessage> = messages.filter { message ->
     message.id !in consolidated && (message.createdAt == 0L || now - message.createdAt <= windowMs)
 }
@@ -45,13 +45,13 @@ internal fun computePendingMessages(
 internal fun countPendingTurns(pending: List<ChatMessage>): Int =
     pending.count { it.role == ChatRole.User }
 
-/** 单批上限：从尾部往回收，凑满 [MemoryDreamBudget.MAX_TURNS_PER_CONVERSATION] 个用户轮即止；切口对齐轮边界（保整轮配对）。 */
+/** 单批上限：从尾部往回收，凑满 [ConsolidationBudget.MAX_TURNS_PER_CONVERSATION] 个用户轮即止；切口对齐轮边界（保整轮配对）。 */
 internal fun capToTurnBudget(messages: List<ChatMessage>): List<ChatMessage> {
     var userCount = 0
     for (i in messages.indices.reversed()) {
         if (messages[i].role != ChatRole.User) continue
         userCount++
-        if (userCount <= MemoryDreamBudget.MAX_TURNS_PER_CONVERSATION) continue
+        if (userCount <= ConsolidationBudget.MAX_TURNS_PER_CONVERSATION) continue
         // 第 13 轮（自尾数）连同其后的助手行整轮丢弃，从下一个用户轮起保留
         val keepFrom = ((i + 1) until messages.size).firstOrNull { j -> messages[j].role == ChatRole.User }
         return if (keepFrom == null) emptyList() else messages.subList(keepFrom, messages.size)
@@ -71,7 +71,7 @@ internal fun renderTranscript(
     val turns = messages.map { message -> message.toTurnText() }
     var total = turns.sumOf { it.length }
     var start = 0
-    while (total > MemoryDreamBudget.MAX_TRANSCRIPT_LENGTH && start < turns.size) {
+    while (total > ConsolidationBudget.MAX_TRANSCRIPT_LENGTH && start < turns.size) {
         total -= turns[start].length
         start++
     }
@@ -88,9 +88,9 @@ internal fun renderTranscript(
 
 private fun ChatMessage.toTurnText(): String {
     val budget = if (role == ChatRole.User) {
-        MemoryDreamBudget.USER_TURN_BUDGET
+        ConsolidationBudget.USER_TURN_BUDGET
     } else {
-        MemoryDreamBudget.ASSISTANT_TURN_BUDGET
+        ConsolidationBudget.ASSISTANT_TURN_BUDGET
     }
     val label = if (role == ChatRole.User) "用户" else "助手"
     val text = parts.filterIsInstance<com.mine.minechat.core.model.ChatMessagePart.Text>()

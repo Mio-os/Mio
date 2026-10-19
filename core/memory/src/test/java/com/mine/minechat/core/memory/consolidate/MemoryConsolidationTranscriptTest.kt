@@ -1,4 +1,4 @@
-package com.mine.minechat.core.memory.dream
+package com.mine.minechat.core.memory.consolidate
 
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
@@ -7,8 +7,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** 做梦纯函数契约（方案 §4.1）：链+进度行 → 待整理集合；批截断；7 天窗口；transcript 预算。 */
-class MemoryProgressTest {
+/** 沉淀纯函数契约（方案 §4.1）：链+进度行 → 待整理集合；批截断；7 天窗口；transcript 预算。 */
+class MemoryConsolidationTranscriptTest {
 
     private fun message(id: String, role: ChatRole, at: Long, text: String = "内容$id") =
         ChatMessage(id = id, role = role, parts = listOf(ChatMessagePart.Text(text)), createdAt = at)

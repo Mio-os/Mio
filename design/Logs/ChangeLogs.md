@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-19 · 记忆 M3 施工完成：沉淀改版三路并两路（T17–T23：改名 Consolidat* + 会话路双产物 + 入口归位 + 两页签 + zip 导出 + 装机）
+
+- **两路并两路（T18）**：`consolidateSession`+`consolidateAssistant` → `consolidateConversation(sessionId)`——一个 agent 一次跑双产物（现场卡 + 角色库），进度键 SESSION:sid 复用、ASSISTANT:aid 键全链退役（孤儿行无害）；Prompts 三套并两套（CONVERSATION_SYSTEM 双产物纪律「卡记现在/库记长期」/ GLOBAL_SYSTEM 扩 /world/ 世界事件判据 + 分流例句）；Scheduler 删同乘链，organize(ASSISTANT) = 该助手会话逐个跑会话路（≤8 失败即止）。
+- **全链改名（T19）**：Dream→Consolidat* 24 文件批量（包 core.memory.dream→consolidate、core:domain dream→consolidation、MemoryDreamScheduler→MemoryConsolidationScheduler、MemoryDreamRun/Status→MemoryConsolidationRun/Status、TAG MemoryConsolidate）；UI 文案「做梦」→「沉淀」。
+- **入口归位（T20）**：助手详情页·功能配置第三项「记忆」→ AssistantMemoryRoute(assistantId)（文件清单 + 沉淀角色记忆 + 当前会话现场卡预览〔属该助手才读不串台〕）；编辑页 assistantId 路由钉死（VM 删 ChatSelection 依赖）；Resolver 合一 PinnedConversationResolver（双钉 session+assistant）。
+- **设置页重排（T21）**：MemoryScreen 改 SettingsTabsPage 两页签「用户画像（默认）/ 综合记忆」＝ path 前缀过滤（非 /world/ 即 tab0，M1 平文件自然归入）；顶栏 Refresh=手动沉淀、Add=新建弹窗（页签定前缀 /profile/ 或 /world/）；页尾沉淀状态区 + SAF zip 导出（条目 = path 去头斜杠直映）。
+- **验证**：单测 63 例（62→63）+ compileDebugKotlin + lineGate + assembleRelease 全绿；`minechat-release-20261019-23-18.apk` 装机（**数据保留**——schema 零变化零迁移，M3 本身非破坏性）。文档：FILETREE / architecture.md / M3方案 §6 / 台账 #46 同步。
+
 ## 2026-10-19 · Home 底栏调参：兜弧最小缝 7 → 5dp（圆心/圆径/锚点零改动）
 
 - **用户裁定**：圆与栏的最小间距从 7dp 收到 5dp，圆本身位置不动。

@@ -40,7 +40,7 @@ val appModule = module {
     // 第二参 SessionRepository 供「切助手恢复该助手上次会话」的归属校验，2026-09-22）
     single { ChatSelection(get(), get()) }
     // 首次启动播种内置服务商/助手 + 恢复上次选中模型/助手/会话（会话恢复受设置「启动时回到原会话」门控；幂等）
-    // + 记忆做梦启动补漏（M1，15s 宽限后 7 天窗口回灌，方案 D5 触发⑤）
+    // + 记忆沉淀启动补漏（M1，15s 宽限后 7 天窗口回灌，方案 D5 触发⑤）
     single { BootstrapService(get(), get(), get(), get(), get(), get(), get()) }
     // 工具目录装配（自 core:tools 上移，§2.1 app = DI 装配层）：本地工具 = 萌百 + Hanime1 + 知识库 RAG + 工作环境（文件八件 + shell）+ 图片生成 + 记忆六组汇合
     // （列表顺序即 UI 分区排序：搜索分区萌娘百科在上、Hanime1 在下；知识/工作环境/生图/记忆分区按组 id 分流）
