@@ -5,7 +5,7 @@ import androidx.compose.runtime.Immutable
 /**
  * 表面风格包：整套协调的槽位填充（一族一起换，对标 PresetThemes 的主题包模式）。
  *
- * **槽位清单 = 冻结契约**（现存玻璃面 9 处收口而来，不由想象背书；2026-10-18 D7 修订：snackbar 拆双语义槽 = 10 槽）：
+ * **槽位清单 = 冻结契约**（现存玻璃面 9 处收口而来，不由想象背书；2026-10-18 D7 修订：snackbar 拆双语义槽 = 10 槽；2026-10-19 悬浮底栏入族 = 11 槽）：
  * 加槽 = 向后兼容扩张（新表面入族）；改槽语义/删槽 = 所有仓与组件一起翻，禁止。
  * 未来风格族（ColorOS / MIUI X / M3 …）= 新增风格包函数，每槽重新配方，消费组件零改动。
  *
@@ -33,4 +33,11 @@ data class SurfaceStylePack(
     val snackbarSuccess: SurfaceStyle,
     /** 全局提示条·报错（语义红；恒 MineSolid 配方） */
     val snackbarError: SurfaceStyle,
+    /**
+     * 悬浮底栏（home 家族底部导航栏，2026-10-19 入族）：`surfaceContainer` **实底**（不做 lerp 调和，
+     * 保住「比页面深一档」的分层身份）+ softNoise 颗粒 + 发丝描边。
+     * **恒 Grain 配方**——用户拍板：底栏与 + 圆**永不走 haze 玻璃线**（悬浮 = 布局全出血、内容从栏底
+     * 滚过，不靠透光采样），两包同配不随 useGlass 翻面。
+     */
+    val bottomBar: SurfaceStyle,
 )

@@ -11,6 +11,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -33,8 +35,10 @@ import org.koin.androidx.compose.koinViewModel
  * - **顶栏 = 钉死纯标题「设置」**（2026-09-25 用户拍板恢复、并钉死不随内容滚；2026-09-23 曾连
  *   返回箭头一并铲除）——56dp 固定行 + titleLarge，即子页折叠顶栏「收起态」的同款形态，
  *   **无返回箭头、无折叠动画**，进出的唯一通道仍是 home 常驻底栏的左右两槽；
- * - **不画底栏、不铺底色**——底栏与页面底色归页签容器（底栏恒定在滑动区之外，底色 = `surfaceContainerLow`，
- *   与主页页签同底，故本页只填内容、透明背景）。
+ * - **不铺底色**——页面底色归页签容器（`surfaceContainerLow`，与主页页签同底，本页只填内容、
+ *   透明背景）；底栏自 2026-10-19 起改**悬浮盖板**（用户拍板③：复刻聊天页输入栏悬浮布局、
+ *   不要 haze 透光）——本页内容**全出血铺到屏底、从栏底滚过**，按 [bottomOverlayInset]
+ *   （悬浮栏总高，app 壳经接缝传入）垫滚动末端内衬，最后一项才能滚出栏顶之上。
  *
  * 因此这里**不套 `SettingsPage` 骨架**（那是「独立一页 + 折叠顶栏」的形态），顶栏手搭钉死款；
  * 骨架的 inset 契约照旧遵守（顶栏内 `statusBarsPadding` + 滚动列 `imePadding` + 侧/底 inset）。
@@ -48,6 +52,8 @@ import org.koin.androidx.compose.koinViewModel
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel = koinViewModel(),
+    // 悬浮底栏总高（home 栏内容 64 + 导航条 inset；0 = 无悬浮栏场景/预览）。见类 KDoc ③
+    bottomOverlayInset: Dp = 0.dp,
     onUserProfileClick: () -> Unit = {},
     onPreferencesClick: () -> Unit = {},
     onProviderClick: () -> Unit = {},
@@ -66,6 +72,7 @@ fun SettingsScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     SettingsScreenContent(
         uiState = uiState,
+        bottomOverlayInset = bottomOverlayInset,
         onColorModeSelect = viewModel::onColorModeSelect,
         onUserProfileClick = onUserProfileClick,
         onPreferencesClick = onPreferencesClick,
@@ -92,6 +99,7 @@ fun SettingsScreen(
 @Composable
 private fun SettingsScreenContent(
     uiState: SettingsUiState,
+    bottomOverlayInset: Dp,
     onColorModeSelect: (ColorMode) -> Unit,
     onUserProfileClick: () -> Unit,
     onPreferencesClick: () -> Unit,
@@ -116,7 +124,9 @@ private fun SettingsScreenContent(
                 .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = Dimens.pageSideInset)
-                .padding(top = Dimens.spacingL, bottom = Dimens.pageBottomInset),
+                // 底衬 = 常规页底 inset + 悬浮底栏总高（2026-10-19 ③：内容全出血从栏底滚过，
+                // 最后一项要能滚出栏顶之上；padding 在 verticalScroll 之后 = 滚动末端内衬而非视口缩水）
+                .padding(top = Dimens.spacingL, bottom = Dimens.pageBottomInset + bottomOverlayInset),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
         ) {
             // 用户头（2026-09-24 自 chat 抽屉底部迁入）：无分区裸行，左头像右名称，整行进用户资料页
@@ -155,6 +165,7 @@ private fun SettingsScreenPreview() {
     MineChatTheme {
         SettingsScreenContent(
             uiState = SettingsUiState(),
+            bottomOverlayInset = 0.dp,
             onColorModeSelect = {},
             onUserProfileClick = {},
             onPreferencesClick = {},

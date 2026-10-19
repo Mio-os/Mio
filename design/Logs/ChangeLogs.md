@@ -3,6 +3,16 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-19 · Home 底栏③悬浮：内容全出血从栏底滚过，栏/圆恒噪点颗粒面（复刻聊天页输入栏悬浮布局、明确弃 haze 透光）
+
+- **用户裁定**（三段问答后拍板）：要聊天页输入栏那种**悬浮效果**，但**只要悬浮、不要 haze**——haze 透光需背景采样模糊（背景依赖 + 开销），我们只用其源码提取的**噪点颗粒贴图**；+ 圆永远保持现脸（中途核实：现脸 = `surfaceStylePack(false).composer` Grain 槽，本就无透光）；**底栏附上同一张颗粒贴图**；悬浮 = 不挡滚动列表——设置/主页内容铺满到屏底，从栏底滚过去。
+- **落地**（4 模块 8 文件）：
+  - designsystem：`SurfaceStylePack` 加第 11 槽 `bottomBar`（加槽 = 契约 sanctioned 扩张路径；**恒 Grain 配方**不随 useGlass 翻面）；`SurfacePacks` 两包同配 `barGrainSlot()`——`surfaceContainer` **实底不 lerp**（保「深一档」分层身份）+ softNoise 颗粒 0.2 + 发丝描边。
+  - home：`HomeScreen` 由 `Column[内容;栏]` 改 **Box 悬浮盖板**（AnimatedContent `fillMaxSize` 全出血 + 栏 `BottomCenter` 叠上）；`settingsSlot` 接缝扩参 `bottomOverlayInset: Dp`（栏高 64〔新建 `HomeDimens.kt` feature 级尺寸〕+ 导航条 inset，组合期一次读入传下）；`HomeBottomBar` 栏面改经 `surface(bottomBar 槽, HomeBarCradleShape())` 收口——网兜几何转私有 Shape（clip/Grain/发丝全按形状装配）；+ 圆、46dp 锚点、转场数学零改动。
+  - 壳/设置：AppNavHost 接缝传参 → `HomeSettingsSlot(bottomOverlayInset)` → `SettingsScreen` 滚动列底衬 = `pageBottomInset + 悬浮栏总高`（padding 排在 verticalScroll 之后 = 滚动末端内衬而非视口缩水）——列表滚进栏区、最后一项能滚出栏顶之上。
+- **性能**：无 haze 即无模糊采样（比聊天页玻璃更省）；`Shape.createOutline` 仅尺寸变化时重建；缩放转场是 graphicsLayer 纯变换，不触发栏重绘。
+- **验证**：lineGate + assembleRelease 全绿；APK `minechat-release-20261019-18-17.apk`——装机时手机两度离线，**装机待设备重连**（`adb install -r` 一条命令，数据保留）。待真机复验：设置页签滚到底——气泡从栏底滚过、网兜缝里看得见滚动、最后一项能滚出栏顶之上；栏面颗粒明暗两主题观感；双击胶囊 → Home 的 + 零错位照旧；点 + 回聊天页。
+
 ## 2026-10-19 · Home 底栏 + 圆自栏中「切」出：独立颗粒圆钉聊天胶囊中心 + 栏缘网兜曲线（贴底栏不动）
 
 - **用户裁定**（三步）：改 **Home 页**（聊天页零改动）。原委：双击热区（聊天胶囊中心，导航线上方 46dp）与 + 中心（栏中心 32dp）垂直差 14dp——转场焦点偏离 + 落点。①方案问答：48dp 圆 / 缝不咬栏轮廓 / 面视觉 = 反编译 haze 库保留的磨砂颗粒；②排版二选一拍板 **B 案**：底栏贴底全宽原样（不动 2026-09-22 surfaceContainer 分层拍板）；③曲线裁定：等距 7dp 缝环在栏上缘被弦切断成左右**直角**被否——要「球压网上」的**网兜曲线**（栏缘下潜兜住圆、切线连续），先画预览图（design/demo/Home底栏加圆网兜曲线预览.html）确认理解后落地。

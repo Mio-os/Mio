@@ -50,6 +50,17 @@ private fun semanticSnackbarStyles(): Pair<SurfaceStyle, SurfaceStyle> {
     return semantic(extend.green1, extend.green2) to semantic(extend.red1, extend.red2)
 }
 
+/** 悬浮底栏槽（两包同配：`surfaceContainer` 实底 + 颗粒 + 发丝——2026-10-19 用户拍板底栏永不走 haze 玻璃线，故不随 useGlass 翻面；实底不 lerp，保「深一档」分层身份）。 */
+@Composable
+private fun barGrainSlot(): SurfaceStyle = SurfaceStyle(
+    fill = SurfaceFill.Grain(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        brush = rememberGrainBrush(GrainTextures.softNoise),
+        grainAlpha = GrainAlpha,
+    ),
+    stroke = SurfaceStroke(HairlineWidth, glassBorderColor()),
+)
+
 /** 毛玻璃风格（现状收编）：tint@0.6 叠色 + 库内建噪点 + 发丝描边，全槽零投影。 */
 @Composable
 private fun mineGlassPack(): SurfaceStylePack {
@@ -67,6 +78,7 @@ private fun mineGlassPack(): SurfaceStylePack {
         imageBlock = glassSlot(scheme.surfaceContainer, BlockBlurRadius, hairline),
         snackbarSuccess = snackbarSuccess,
         snackbarError = snackbarError,
+        bottomBar = barGrainSlot(),
     )
 }
 
@@ -101,5 +113,6 @@ private fun mineSolidPack(): SurfaceStylePack {
         imageBlock = grain(scheme.surfaceContainer),
         snackbarSuccess = snackbarSuccess,
         snackbarError = snackbarError,
+        bottomBar = barGrainSlot(),
     )
 }

@@ -11,16 +11,20 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.LocalNavForeground
@@ -36,11 +40,17 @@ private const val tabSlideMillis = 260       // 主页 ↔ 设置 内容区左�
  * 主页**页签容器**（双击聊天输入栏居中胶囊进入，2026-09-20 用户拍板）。
  *
  * 2026-09-23 用户拍板「setting 归 home」第二步：home 由「主页一页」升级为**双页签容器**
- * （[HomeTab]：主页 / 设置），两页签**共用一条常驻底栏** —— 底栏在页签切换之外（[Column] 末位子节点），
- * 只让内容区左右滑动；设置页签的「设置」标题与返回箭头已按用户明令铲除，进出唯一通道 = 底栏两槽。
+ * （[HomeTab]：主页 / 设置），两页签**共用一条常驻底栏** —— 底栏在页签切换之外（悬浮盖板，
+ * 恒定不动），只让内容区左右滑动；设置页签的「设置」标题与返回箭头已按用户明令铲除，
+ * 进出唯一通道 = 底栏两槽。
  *
  * 转场（2026-09-22 用户拍板真换页）：整个容器仍是 nav3 一等路由页（`HomeRoute`，SinglePane），
  * 缩放/淡入由 app 壳 `HomeZoomPane` 编排（本页零转场感知）；中间 + 点按 = 出栈回聊天页。
+ *
+ * 2026-10-19 用户拍板③「悬浮」：底栏从「占布局的末行」改为**叠在内容之上的悬浮盖板**
+ * （复刻聊天页输入栏的悬浮布局、明确不要 haze 透光）——页签内容**全出血铺满到屏底**，
+ * 从栏底滚过；[settingsSlot] 因此多收一个 [Dp] 参数（悬浮底栏总高），设置页签按它垫
+ * 滚动末端内衬，最后一项才能滚出栏顶之上。
  *
  * [settingsSlot] 是**架构接缝**：设置页实现留在 feature/settings，feature/home 不认识它
  * （禁止 feature 间互依赖）——由 app 壳注入，app 是唯一同时认识两边的模块。
@@ -48,7 +58,7 @@ private const val tabSlideMillis = 260       // 主页 ↔ 设置 内容区左�
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel = koinViewModel(),
-    settingsSlot: @Composable () -> Unit = {},
+    settingsSlot: @Composable (bottomOverlayInset: Dp) -> Unit = { },
     onPlusClick: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -70,10 +80,13 @@ fun HomeScreen(
 }
 
 /**
- * 页签容器内容（无状态纯函数）：内容区 `weight(1f)` + 底栏吸底。
+ * 页签容器内容（无状态纯函数）：内容区全出血铺满 + 底栏悬浮吸底（盖在内容之上）。
  *
  * 底栏放在 [AnimatedContent] **之外**是刻意的：栏必须像底部导航一样**恒定不动**，
  * 若放进滑动区，两页签各画一条栏会在切换时「两条栏对滑」，观感是两个页面而不是两个页签。
+ * 2026-10-19 起底栏再升为**悬浮盖板**（用户拍板③，复刻聊天页输入栏悬浮布局、不要 haze 透光）：
+ * 内容不再让位给栏——全出血铺到屏底，从栏底滚过，网兜缝里看得见列表滚动；
+ * 页签内容按 [bottomOverlayInset]（栏内容 64 + 导航条 inset）自垫滚动末端内衬。
  */
 @Composable
 internal fun HomeFamilyContent(
@@ -81,25 +94,30 @@ internal fun HomeFamilyContent(
     selectedTab: HomeTab,
     onTabSelect: (HomeTab) -> Unit,
     onPlusClick: () -> Unit,
-    settingsSlot: @Composable () -> Unit,
+    settingsSlot: @Composable (bottomOverlayInset: Dp) -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
+    // 悬浮底栏总高（栏内容 + 导航条 inset）：只读一次组合值，传给页签内容当滚动末端内衬量
+    val bottomOverlayInset = homeBottomBarHeight +
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Box(modifier = Modifier.fillMaxSize()) {
         AnimatedContent(
             targetState = selectedTab,
             transitionSpec = { tabSlide() },
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.fillMaxSize(),
             label = "homeTab",
         ) { tab ->
             when (tab) {
                 HomeTab.Home -> HomeDashboard(state = uiState)
-                HomeTab.Settings -> settingsSlot()
+                HomeTab.Settings -> settingsSlot(bottomOverlayInset)
             }
         }
+        // 悬浮底栏：叠在页签内容之上吸底（网兜形状 Grain 面 + 独立 + 圆，见 HomeBottomBar）
         HomeBottomBar(
             selectedTab = selectedTab,
             onHomeClick = { onTabSelect(HomeTab.Home) },
             onPlusClick = onPlusClick,
             onSettingsClick = { onTabSelect(HomeTab.Settings) },
+            modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
 }
@@ -141,7 +159,7 @@ private fun HomeFamilyContentPreview() {
             selectedTab = HomeTab.Home,
             onTabSelect = {},
             onPlusClick = {},
-            settingsSlot = {
+            settingsSlot = { _ ->
                 Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow))
             },
         )

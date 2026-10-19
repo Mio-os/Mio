@@ -216,11 +216,15 @@ private fun AppNavDisplay(
                             // ⇒ 由 app 壳注入。本行是两侧唯一接线点。
                             // 传进去的不是 backStack 而是**统一推栈函数**：home 出子页 = 非缩放对，
                             // 13 个入口全经此处出手 ⇒ 闸门只需写一次（协议见类 KDoc）
-                            settingsSlot = {
-                                HomeSettingsSlot { key ->
-                                    zoomNav.value = false
-                                    backStack.add(key)
-                                }
+                            settingsSlot = { bottomOverlayInset ->
+                                HomeSettingsSlot(
+                                    pushSubPage = { key ->
+                                        zoomNav.value = false
+                                        backStack.add(key)
+                                    },
+                                    // 2026-10-19 ③悬浮：底栏总高传给设置页签垫滚动末端内衬（内容全出血从栏底滚过）
+                                    bottomOverlayInset = bottomOverlayInset,
+                                )
                             },
                             // 点 + = 镜像出场回聊天页。双守卫（2026-09-21 崩溃「NavDisplay backstack
                             // cannot be empty」根治之二）：栈顶=home 且深度安全才 pop

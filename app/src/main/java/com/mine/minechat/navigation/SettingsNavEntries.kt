@@ -1,6 +1,8 @@
 package com.mine.minechat.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
@@ -231,8 +233,14 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(backStack: NavBackStack<
  * 无 `onBack`：设置页签没有顶栏返回键，进出走 home 底栏左右两槽。
  */
 @Composable
-internal fun HomeSettingsSlot(pushSubPage: (NavKey) -> Unit) {
+internal fun HomeSettingsSlot(
+    pushSubPage: (NavKey) -> Unit,
+    bottomOverlayInset: Dp = 0.dp,
+) {
     SettingsScreen(
+        // 2026-10-19 ③悬浮：home 底栏已改悬浮盖板（内容全出血从栏底滚过）——设置页签按此值
+        // 垫滚动末端内衬（最后一项滚出栏顶之上）；0 = 独立预览/无悬浮栏场景
+        bottomOverlayInset = bottomOverlayInset,
         onUserProfileClick = { pushSubPage(UserProfileRoute) },
         onPreferencesClick = { pushSubPage(SettingsPreferencesRoute) },
         onProviderClick = { pushSubPage(ProviderRoute) },
