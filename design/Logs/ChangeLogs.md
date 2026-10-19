@@ -11,7 +11,7 @@
   - home：`HomeScreen` 由 `Column[内容;栏]` 改 **Box 悬浮盖板**（AnimatedContent `fillMaxSize` 全出血 + 栏 `BottomCenter` 叠上）；`settingsSlot` 接缝扩参 `bottomOverlayInset: Dp`（栏高 64〔新建 `HomeDimens.kt` feature 级尺寸〕+ 导航条 inset，组合期一次读入传下）；`HomeBottomBar` 栏面改经 `surface(bottomBar 槽, HomeBarCradleShape())` 收口——网兜几何转私有 Shape（clip/Grain/发丝全按形状装配）；+ 圆、46dp 锚点、转场数学零改动。
   - 壳/设置：AppNavHost 接缝传参 → `HomeSettingsSlot(bottomOverlayInset)` → `SettingsScreen` 滚动列底衬 = `pageBottomInset + 悬浮栏总高`（padding 排在 verticalScroll 之后 = 滚动末端内衬而非视口缩水）——列表滚进栏区、最后一项能滚出栏顶之上。
 - **性能**：无 haze 即无模糊采样（比聊天页玻璃更省）；`Shape.createOutline` 仅尺寸变化时重建；缩放转场是 graphicsLayer 纯变换，不触发栏重绘。
-- **验证**：lineGate + assembleRelease 全绿；APK `minechat-release-20261019-18-17.apk`——装机时手机两度离线，**装机待设备重连**（`adb install -r` 一条命令，数据保留）。待真机复验：设置页签滚到底——气泡从栏底滚过、网兜缝里看得见滚动、最后一项能滚出栏顶之上；栏面颗粒明暗两主题观感；双击胶囊 → Home 的 + 零错位照旧；点 + 回聊天页。
+- **验证**：lineGate + assembleRelease 全绿；APK `minechat-release-20261019-18-17.apk` adb install -r 装机（数据保留；装机时手机一度离线，重连后完成）。待真机复验：设置页签滚到底——气泡从栏底滚过、网兜缝里看得见滚动、最后一项能滚出栏顶之上；栏面颗粒明暗两主题观感；双击胶囊 → Home 的 + 零错位照旧；点 + 回聊天页。
 
 ## 2026-10-19 · Home 底栏 + 圆自栏中「切」出：独立颗粒圆钉聊天胶囊中心 + 栏缘网兜曲线（贴底栏不动）
 
