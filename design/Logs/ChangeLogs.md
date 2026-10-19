@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-19 · 记忆 M3 验收期 UI 修正：导出撤 UI + 助手记忆页两页签同构 + 组间距修复（真机复核发现）
+
+- **用户三连拍板**（真机看 UI 后）：① 「导出全局记忆」撤 UI——VM `exportTo` zip 打包逻辑保留待用（strings 留恢复指针注释）；② 助手记忆页改两页签与设置页**同构**（会话讨论末段拍板落地时被我丢了——方案 §1 M3-4 字面三分区优先了，记偏差）：tab0「角色画像」= /user-view/ 过滤〔这个角色眼中的你〕/ tab1「综合记忆」= 其余，顶栏同款双钮〔Refresh=沉淀角色记忆、Add=新建页签定前缀 /user-view/ 或 /characters/〕，页尾共享尾块 = 当前会话现场卡（属该助手才读，两页签都显示）；③ 会话级现场卡聊天侧入口**先不做**（留二期池）。
+- **组间距 bug 修复**（用户质问「导出行与沉淀区间距 0」定罪）：CardGroup 零外边距，组间距是调用方责任——旧 SettingsPage 骨架自带 spacedBy(spacingL)，M3 换 SettingsTabsPage 后我手搭 Column 漏了 arrangement → 两个记忆页签体统一补 `spacedBy(Dimens.spacingS)` + 顶部 `padding(Dimens.spacingM)`（对齐知识库详情页页签体先例）。
+- **件上提/拆出**：`memoryFileItems`（CardGroupScope 扩展，EntityCard 行 + 行尾日期——全局/助手两页共用，两次法则）；`CreateFileDialog` 改 label 通用参数（四前缀）拆 component/MemoryCreateFileDialog.kt（MemoryScreen 229→172 行回 200 软门内，AssistantMemoryScreen 198 行）。
+- **验证**：单测 63 例 + compileDebugKotlin + lineGate + assembleRelease 全绿；`minechat-release-20261019-23-42.apk` 装机（数据保留）。
+
 ## 2026-10-19 · 记忆 M3 施工完成：沉淀改版三路并两路（T17–T23：改名 Consolidat* + 会话路双产物 + 入口归位 + 两页签 + zip 导出 + 装机）
 
 - **两路并两路（T18）**：`consolidateSession`+`consolidateAssistant` → `consolidateConversation(sessionId)`——一个 agent 一次跑双产物（现场卡 + 角色库），进度键 SESSION:sid 复用、ASSISTANT:aid 键全链退役（孤儿行无害）；Prompts 三套并两套（CONVERSATION_SYSTEM 双产物纪律「卡记现在/库记长期」/ GLOBAL_SYSTEM 扩 /world/ 世界事件判据 + 分流例句）；Scheduler 删同乘链，organize(ASSISTANT) = 该助手会话逐个跑会话路（≤8 失败即止）。

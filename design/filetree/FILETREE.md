@@ -640,21 +640,22 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── navigation/WorkEnvRoute.kt · WorkEnvRoute（列表·data object）+ WorkEnvDetailRoute(envId) + WorkEnvLinuxRoute（Linux 环境管理·data object，M2）
 │           │   └── di/WorkEnvModule.kt · workenvFeatureModule：viewModelOf(WorkEnvViewModel, WorkEnvDetailViewModel, LinuxEnvViewModel)
 │           └── res/values/strings.xml · 工作环境文案（workenv_* 67 串：列表/创建/删除弹窗 + 详情两 TAB/面包屑根/文件空态 + 预览截断 + 设置三组/能力档案活状态七条 + Linux 环境页二十条（五态/明细六行/三钮/卸载确认/源与校验说明）+ 导入导出结果与失败文案）
-│   ├── memory/                     · 记忆（M3 两入口两页：设置页全局记忆〔两页签：用户画像〔默认，非 /world/ 文件〕/综合记忆〔/world/〕+ 手动沉淀〔顶栏重试形按钮〕+ 新建〔顶栏 +，页签定前缀〕+ zip 导出〕+ 助手记忆页〔助手详情页·功能配置第三项：该角色记忆文件 + 沉淀角色记忆 + 当前会话现场卡预览〕+ 文件编辑四字段直写〔路由带 scope+assistantId 钉死〕；AI 侧 memory_* 四工具〔scope 缺省 assistant〕与两路沉淀住 core:memory，本 feature 只吃 MemoryRepository/MemoryConsolidationScheduler 两接口 **不依赖 core:memory**；namespace com.mine.minechat.feature.memory）
+│   ├── memory/                     · 记忆（M3 两入口两页同构：设置页全局记忆〔两页签：用户画像〔默认，非 /world/ 文件〕/综合记忆〔/world/〕+ 手动沉淀〔顶栏重试形按钮〕+ 新建〔顶栏 +，页签定前缀〕〕+ 助手记忆页〔两页签：角色画像〔/user-view/，默认〕/综合记忆〔其余〕+ 顶栏同款双钮 + 页尾现场卡共享尾块；入口 = 助手详情页·功能配置第三项〕+ 文件编辑四字段直写〔路由带 scope+assistantId 钉死〕；导出已撤 UI〔VM zip 逻辑保留待用〕；AI 侧 memory_* 四工具〔scope 缺省 assistant〕与两路沉淀住 core:memory，本 feature 只吃 MemoryRepository/MemoryConsolidationScheduler 两接口 **不依赖 core:memory**；namespace com.mine.minechat.feature.memory）
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + serialization 插件〔@Serializable 路由〕，同 knowledge 模板）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
 │       └── src/main/
 │           ├── java/com/mine/minechat/feature/memory/
-│           │   ├── MemoryViewModel.kt · 设置页 VM（M3：files = GLOBAL filesFlow 单流 UI 按 /world/ 前缀分页签 / consolidationStatus = GLOBAL statusFlow / tab / message 一次性提示〔新建重名/导出结果〕/ organize() 全局手动沉淀 / createFile(name)〔页签定前缀 /profile/ 或 /world/，writeFile ifVersion="new"，重名可读拒绝〕/ exportTo(uri, resolver)〔zip 条目 = path 去头斜杠，IO 调度〕）
-│           │   ├── MemoryScreen.kt · 设置页薄壳（M3：SettingsTabsPage 两页签〔知识库详情同骨架〕+ 顶栏双钮〔Refresh=手动沉淀、Add=新建弹窗〕+ 页签体〔过滤后文件行 + MemoryConsolidationSection + 导出行〕+ SAF CreateDocument("application/zip") launcher + AppSnackbarState 消息条 + CreateFileDialog 单字段弹窗；@Preview）
-│           │   ├── AssistantMemoryViewModel.kt · 助手记忆页 VM（M3-4：路由 assistantId 钉死——files = 该助手域 filesFlow / name 一次读 / consolidationStatus = ASSISTANT 聚合键 / sceneCard = 当前选中会话**属于该助手**才读〔否则空态不串台〕/ organize() = organize(assistant)〔该助手会话逐个跑会话路〕）
-│           │   ├── AssistantMemoryScreen.kt · 助手记忆页薄壳（M3-4：SettingsPage 三区——角色记忆文件〔EntityCard 行 + 沉淀角色记忆动作行 + 空态〕/ 当前会话现场卡〔等宽小字预览或空态说明〕；@Preview）
+│           │   ├── MemoryViewModel.kt · 设置页 VM（M3：files = GLOBAL filesFlow 单流 UI 按 /world/ 前缀分页签 / consolidationStatus = GLOBAL statusFlow / tab / message 一次性提示〔新建重名/导出结果〕/ organize() 全局手动沉淀 / createFile(name)〔页签定前缀 /profile/ 或 /world/，writeFile ifVersion="new"，重名可读拒绝〕/ exportTo(uri, resolver)〔zip 条目 = path 去头斜杠，IO 调度；UI 出口已撤保留待用〕）
+│           │   ├── MemoryScreen.kt · 设置页薄壳（M3：SettingsTabsPage 两页签〔知识库详情同骨架〕+ 顶栏双钮〔Refresh=手动沉淀、Add=新建弹窗〕+ 页签体〔spacingS 组间对齐知识库先例 + 过滤后文件行 + MemoryConsolidationSection〕+ AppSnackbarState 消息条；导出行已撤；@Preview）
+│           │   ├── AssistantMemoryViewModel.kt · 助手记忆页 VM（M3-4 两页签：路由 assistantId 钉死——files = 该助手域 filesFlow〔UI 按 /user-view/ 前缀分页签〕/ name 一次读 / consolidationStatus = ASSISTANT 聚合键 / sceneCard = 当前选中会话**属于该助手**才读〔否则空态不串台〕/ organize() = organize(assistant)〔该助手会话逐个跑会话路〕/ createFile(name)〔页签定前缀 /user-view/ 或 /characters/〕/ message 一次性提示）
+│           │   ├── AssistantMemoryScreen.kt · 助手记忆页薄壳（M3-4 两页签，与设置页全局记忆同构：SettingsTabsPage〔角色画像默认/综合记忆〕+ 顶栏双钮〔Refresh=沉淀角色记忆、Add=新建弹窗〕+ 页尾共享尾块〔当前会话现场卡：属该助手才读，两页签都显示〕；@Preview）
 │           │   ├── MemoryFileEditViewModel.kt · 编辑页 VM（load(path, scope, assistantId) 回填四字段〔M3：assistant 域由路由 assistantId 钉死，不再读侧边栏选中〕/ 四 onChange / save 走 updateFileFields 免校验直写〔if_version=null〕，失败态可读文本，保存成功 saved 位 + bytes 复算）
 │           │   ├── MemoryFileEditScreen.kt · 编辑页薄壳（SettingsPage：标题/描述/别名〔逗号分隔〕/正文〔minLines=6 光标跟随框〕四 EditorTextField + 字节数提示 + 「推荐让 AI 替你记」警示 + 保存 CardGroup 动作行；@Preview）
-│           │   ├── component/MemorySections.kt · 沉淀状态分区件（M3：MemoryConsolidationSection 状态行 + 立即沉淀行〔四态文案 consolidationStatusText 一处收口〕；现场卡分区已随总览四分区铲除）
+│           │   ├── component/MemorySections.kt · 分区件 + 共用行集（M3：MemoryConsolidationSection 状态行 + 立即沉淀行〔四态文案 consolidationStatusText 一处收口〕+ memoryFileItems CardGroupScope 扩展〔EntityCard 行 + 行尾日期，全局/助手两页两次法则上提〕）
+│           │   ├── component/MemoryCreateFileDialog.kt · 新建记忆文件弹窗（两页复用：label 由调用方给〔/profile/ /world/ /user-view/ /characters/ 四前缀〕；守 Screen 200 软门拆出）
 │           │   ├── navigation/MemoryRoute.kt · MemoryRoute（设置页·data object）+ AssistantMemoryRoute(assistantId)〔M3-4〕+ MemoryFileEditRoute(path, scope="global"|"assistant", assistantId)〔M3：assistant 域路由钉死归属〕
 │           │   └── di/MemoryFeatureModule.kt · memoryFeatureModule：viewModelOf(MemoryViewModel, AssistantMemoryViewModel, MemoryFileEditViewModel)
-│           └── res/values/strings.xml · 记忆文案（memory_*：设置页两页签/空态/沉淀四态+动作/导出/新建弹窗 + assistant_memory_*：助手页标题/文件区/沉淀动作/现场卡空态 + 编辑页四字段+字节+提示+保存）
+│           └── res/values/strings.xml · 记忆文案（memory_*：设置页两页签/空态/沉淀四态+动作/新建弹窗 + assistant_memory_*：助手页两页签/两空态/新建标签/现场卡空态 + 编辑页四字段+字节+提示+保存；导出四条已随 UI 撤删）
 │   └── home/                        · home 家族双页签容器（主页 + 设置两平级页签共用常驻悬浮底栏，设置主页无外层路由；聊天页双击输入栏居中胶囊进入——整页缩放转场，2026-10-19 + 圆自栏中切出、圆心钉聊天胶囊中心（缩放焦点即 + 中心），点 + 镜像回放回聊天页；同日③拍板底栏悬浮：内容全出血从栏底滚过、栏与 + 恒噪点颗粒面不走 haze；namespace com.mine.minechat.feature.home；见 HomeTab.kt / HomeScreen.kt）
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + androidx.activity.compose 供 BackHandler）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）

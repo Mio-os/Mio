@@ -21,18 +21,19 @@
     <string name="memory_consolidation_never">还没沉淀过；勾组聊天后自动触发</string>
     <string name="memory_consolidation_organize">立即沉淀</string>
     <string name="memory_consolidation_organize_desc">全库整理一遍：先补待整理轮次，再合并重复、淘汰过时</string>
-    <string name="memory_export">导出全局记忆</string>
-    <string name="memory_export_desc">把用户画像与综合记忆打包成 zip 备份</string>
-    <string name="memory_export_done">已导出</string>
-    <string name="memory_export_failed">导出失败：%1$s</string>
+    <!-- 导出（VM zip 打包逻辑已备，UI 暂无出口——恢复时补回顶栏/页尾动作行 + SAF launcher） -->
 
-    <!-- 助手记忆页（M3-4：入口 = 助手详情页·功能配置第三项） -->
+    <!-- 助手记忆页（M3-4 两页签版：入口 = 助手详情页·功能配置第三项，与设置页全局记忆同构） -->
     <string name="assistant_memory_title">记忆 · %1$s</string>
-    <string name="assistant_memory_section_files">这个角色的记忆</string>
-    <string name="assistant_memory_files_empty">这个角色还没有记忆</string>
-    <string name="assistant_memory_files_empty_desc">跟该角色对话并勾选「记忆」工具组后，沉淀会自动累积角色自己的记忆；也可以在对话里让角色记住设定</string>
+    <string name="assistant_memory_tab_view">角色画像</string>
+    <string name="assistant_memory_tab_comprehensive">综合记忆</string>
+    <string name="assistant_memory_files_empty_view">这个角色还没有你的画像</string>
+    <string name="assistant_memory_files_empty_view_desc">跟该角色对话并沉淀后，这里累积它眼中的你（/user-view/，可有偏差、跨角色隔离）</string>
+    <string name="assistant_memory_files_empty_comprehensive">这个角色还没有记忆</string>
+    <string name="assistant_memory_files_empty_comprehensive_desc">勾选「记忆」工具组并聊天后，沉淀会自动累积角色的剧情与设定；也可以在对话里让角色记住</string>
     <string name="assistant_memory_organize">沉淀角色记忆</string>
-    <string name="assistant_memory_organize_desc">立即整理该助手的会话：更新现场卡并沉淀值得长期记住的剧情与设定</string>
+    <string name="assistant_memory_create_label_view">文件名（存入 /user-view/）</string>
+    <string name="assistant_memory_create_label_comprehensive">文件名（存入 /characters/）</string>
     <string name="assistant_memory_section_scene">当前会话现场卡</string>
     <string name="assistant_memory_scene_empty">没有可显示的现场卡</string>
     <string name="assistant_memory_scene_empty_desc">切到该助手的会话后，此处显示现场状态卡</string>
