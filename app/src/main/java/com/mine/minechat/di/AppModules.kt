@@ -5,6 +5,8 @@ import com.mine.minechat.core.domain.repository.AttachmentRepository
 import com.mine.minechat.core.domain.tool.ToolCatalog
 import com.mine.minechat.core.knowledge.di.knowledgeModule
 import com.mine.minechat.core.knowledge.tool.knowledgeTools
+import com.mine.minechat.core.memory.di.memoryModule
+import com.mine.minechat.core.memory.tool.memoryTools
 import com.mine.minechat.core.tools.ToolCatalogImpl
 import com.mine.minechat.core.tools.di.toolModule
 import com.mine.minechat.core.tools.local.hanimeTools
@@ -18,6 +20,7 @@ import com.mine.minechat.feature.datadetails.di.dataDetailsModule
 import com.mine.minechat.feature.home.di.homeModule
 import com.mine.minechat.feature.knowledge.di.knowledgeFeatureModule
 import com.mine.minechat.feature.logcat.di.logcatModule
+import com.mine.minechat.feature.memory.di.memoryFeatureModule
 import com.mine.minechat.feature.netcapture.di.netcaptureModule
 import com.mine.minechat.feature.preset.di.presetModule
 import com.mine.minechat.feature.provider.di.providerModule
@@ -37,18 +40,21 @@ val appModule = module {
     // 第二参 SessionRepository 供「切助手恢复该助手上次会话」的归属校验，2026-09-22）
     single { ChatSelection(get(), get()) }
     // 首次启动播种内置服务商/助手 + 恢复上次选中模型/助手/会话（会话恢复受设置「启动时回到原会话」门控；幂等）
-    single { BootstrapService(get(), get(), get(), get(), get(), get()) }
-    // 工具目录装配（自 core:tools 上移，§2.1 app = DI 装配层）：本地工具 = 萌百 + Hanime1 + 知识库 RAG + 工作环境（文件八件 + shell）+ 图片生成五组汇合
-    // （列表顺序即 UI 分区排序：搜索分区萌娘百科在上、Hanime1 在下；知识/工作环境/生图分区按组 id 分流）
+    // + 记忆做梦启动补漏（M1，15s 宽限后 7 天窗口回灌，方案 D5 触发⑤）
+    single { BootstrapService(get(), get(), get(), get(), get(), get(), get()) }
+    // 工具目录装配（自 core:tools 上移，§2.1 app = DI 装配层）：本地工具 = 萌百 + Hanime1 + 知识库 RAG + 工作环境（文件八件 + shell）+ 图片生成 + 记忆六组汇合
+    // （列表顺序即 UI 分区排序：搜索分区萌娘百科在上、Hanime1 在下；知识/工作环境/生图/记忆分区按组 id 分流）
     // 两处 `get()` 是同一个**共享 OkHttpClient**（core:network 注册）：两组爬虫工具由此共用全应用那一个连接池
     // ——core:tools 与 core:network 无编译期依赖，故按类型传客户端而不是传 HttpClients（性能债务 #5）。
     // workenvTools 第四参 = ToolApprovalGate（workenvModule 单例，shell 工具审批挂起点；UI 弹窗 T17 消费同一实例）。
     // imageTools 末参 = 生图落盘目录 filesDir/upload（附件真相目录，D7；RepositoryModule 的 AttachmentRepositoryImpl 同款取法）。
+    // memoryTools = 记忆四件（read/write/edit/delete，方案 → design/功能/记忆/方案.md D3；零隐式注入，勾组即开关）。
     single<ToolCatalog> {
         ToolCatalogImpl(
             moegirlTools(get()) + hanimeTools(get(), get()) + knowledgeTools(get(), get(), get(), get()) +
                 workenvTools(get(), get(), get(), get()) +
-                imageTools(get(), get(), get(), get(), get(), File(androidContext().filesDir, AttachmentRepository.UploadDirName)),
+                imageTools(get(), get(), get(), get(), get(), File(androidContext().filesDir, AttachmentRepository.UploadDirName)) +
+                memoryTools(get(), get(), get()),
             get(),
             get(),
         )
@@ -56,8 +62,8 @@ val appModule = module {
     // 各 feature 的 ViewModel 装配（路由与 ViewModel 驻留各自 feature 模块，app 壳只做汇聚）
     includes(
         chatModule, settingsModule, providerModule, assistantModule, dataDetailsModule,
-        toolModule, knowledgeModule, workenvModule, toolsModule, netcaptureModule, logcatModule,
+        toolModule, knowledgeModule, workenvModule, memoryModule, toolsModule, netcaptureModule, logcatModule,
         presetModule, worldBookModule, regexModule, userProfileModule, knowledgeFeatureModule,
-        workenvFeatureModule, homeModule,
+        workenvFeatureModule, memoryFeatureModule, homeModule,
     )
 }

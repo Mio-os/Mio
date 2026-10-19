@@ -165,6 +165,8 @@
     <string name="settings_mcp_desc">管理 MCP 服务器</string>
     <string name="settings_knowledge">知识库</string>
     <string name="settings_knowledge_desc">管理 RAG 检索文档库</string>
+    <string name="settings_memory">记忆</string>
+    <string name="settings_memory_desc">跨对话的长期记忆</string>
     <string name="settings_workenv">工作环境</string>
     <string name="settings_workenv_desc">管理 AI 工作区文件</string>
 

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 记忆总览页 -->
+    <string name="memory_title">记忆</string>
+    <string name="memory_section_files">全局记忆</string>
+    <string name="memory_files_empty">还没有记忆文件</string>
+    <string name="memory_files_empty_desc">勾选助手的「记忆」工具组并聊天后，做梦整理会自动沉淀；也可以在对话里明确让 AI「记住」</string>
+    <string name="memory_section_scene">当前会话现场卡</string>
+    <string name="memory_scene_card_title">现场状态卡</string>
+    <string name="memory_scene_empty">本会话尚无现场卡</string>
+    <string name="memory_scene_empty_desc">勾选「记忆」工具组后，闲置一段时间或离开会话时自动整理；也可让 AI 直接更新</string>
+    <string name="memory_scene_placeholder">(空卡)</string>
+    <string name="memory_scene_organize">整理本会话</string>
+    <string name="memory_scene_organize_desc">立即做一次梦，更新现场状态卡</string>
+    <string name="memory_section_dream">做梦</string>
+    <string name="memory_dream_status">状态</string>
+    <string name="memory_dream_running">做梦整理中…</string>
+    <string name="memory_dream_done">上次整理完成，更新 %1$d 处</string>
+    <string name="memory_dream_failed">上次整理失败：%1$s（新对话或手动可重试）</string>
+    <string name="memory_dream_never">还没做过梦；勾组聊天后自动触发</string>
+    <string name="memory_dream_organize">立即整理</string>
+    <string name="memory_dream_organize_desc">全库整理一遍：先补待整理轮次，再合并重复、淘汰过时</string>
+
+    <!-- 记忆文件编辑页 -->
+    <string name="memory_edit_title">标题</string>
+    <string name="memory_edit_description">描述</string>
+    <string name="memory_edit_aliases">别名（召回用，逗号分隔）</string>
+    <string name="memory_edit_aliases_hint">吃, 饮食习惯</string>
+    <string name="memory_edit_body">正文</string>
+    <string name="memory_edit_bytes">%1$d / 49152 字节</string>
+    <string name="memory_edit_hint">推荐让 AI 替你记：在对话里明确说「记住这个」，或等做梦自动提炼——手工编辑只做微调</string>
+    <string name="memory_edit_save">保存</string>
+    <string name="memory_edit_save_desc">直接覆盖这份记忆文件</string>
+    <string name="memory_edit_saved">已保存</string>
+</resources>

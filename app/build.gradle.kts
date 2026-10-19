@@ -107,6 +107,7 @@ dependencies {
     implementation(project(":core:tools"))
     implementation(project(":core:knowledge"))
     implementation(project(":core:workenv"))
+    implementation(project(":core:memory"))
     implementation(project(":core:designsystem"))
 
     implementation(project(":feature:chat"))
@@ -122,6 +123,7 @@ dependencies {
     implementation(project(":feature:regex"))
     implementation(project(":feature:userprofile"))
     implementation(project(":feature:knowledge"))
+    implementation(project(":feature:memory"))
     implementation(project(":feature:workenv"))
     implementation(project(":feature:home"))
 

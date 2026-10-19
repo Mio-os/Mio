@@ -46,12 +46,13 @@ internal fun SettingsGeneralGroup(
     }
 }
 
-/** 功能配置气泡：本地工具（纯介绍）+ MCP（服务器管理）+ 知识库（RAG 检索资料库）+ 工作环境（AI 工作区文件）。 */
+/** 功能配置气泡：本地工具（纯介绍）+ MCP（服务器管理）+ 知识库（RAG 检索资料库）+ 记忆（跨对话长期记忆）+ 工作环境（AI 工作区文件）。 */
 @Composable
 internal fun SettingsFeatureGroup(
     onToolsClick: () -> Unit,
     onMcpClick: () -> Unit,
     onKnowledgeClick: () -> Unit,
+    onMemoryClick: () -> Unit,
     onWorkEnvClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -73,6 +74,12 @@ internal fun SettingsFeatureGroup(
             icon = AppIcons.Settings_Knowledge,
             headlineRes = R.string.settings_knowledge,
             supportingRes = R.string.settings_knowledge_desc,
+        )
+        settingsEntryItem(
+            onClick = onMemoryClick,
+            icon = AppIcons.Settings_Memory,
+            headlineRes = R.string.settings_memory,
+            supportingRes = R.string.settings_memory_desc,
         )
         settingsEntryItem(
             onClick = onWorkEnvClick,
@@ -150,6 +157,7 @@ private fun SettingsFeatureGroupPreview() {
             onToolsClick = {},
             onMcpClick = {},
             onKnowledgeClick = {},
+            onMemoryClick = {},
             onWorkEnvClick = {},
         )
     }

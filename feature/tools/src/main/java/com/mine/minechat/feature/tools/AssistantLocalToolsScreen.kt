@@ -26,6 +26,7 @@ import com.mine.minechat.feature.tools.R
 import com.mine.minechat.feature.tools.component.ImageModelBindDialog
 import com.mine.minechat.feature.tools.component.ImageToolsSection
 import com.mine.minechat.feature.tools.component.KnowledgeBindDialog
+import com.mine.minechat.feature.tools.component.MemoryToolsSection
 import com.mine.minechat.feature.tools.component.WorkEnvBindDialog
 import com.mine.minechat.feature.tools.component.WorkEnvToolsSection
 import org.koin.androidx.compose.koinViewModel
@@ -72,6 +73,7 @@ fun AssistantLocalToolsScreen(
             onToggleTool = viewModel::onToggleTool,
             onBindImageModelClick = viewModel::onBindImageModelClick,
         )
+        MemoryToolsSection(assistant = assistant, onToggleTool = viewModel::onToggleTool)
     }
 
     assistant?.let { current ->
@@ -202,5 +204,6 @@ private fun AssistantLocalToolsPreview() {
             onToggleTool = { _, _ -> },
             onBindImageModelClick = {},
         )
+        MemoryToolsSection(assistant = assistant, onToggleTool = { _, _ -> })
     }
 }

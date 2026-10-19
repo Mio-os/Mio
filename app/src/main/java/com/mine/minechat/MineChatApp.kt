@@ -1,7 +1,9 @@
 package com.mine.minechat
 
+import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.os.Bundle
 import android.util.Log
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
@@ -10,6 +12,7 @@ import coil3.disk.directory
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.svg.SvgDecoder
+import com.mine.minechat.core.domain.dream.MemoryDreamScheduler
 import com.mine.minechat.core.domain.repository.AttachmentRepository
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.model.log.MineLog
@@ -35,6 +38,9 @@ import org.koin.core.context.startKoin
 class MineChatApp : Application() {
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** 已 start 未 stop 的 Activity 计数（记忆做梦触发④同款口径，见 [registerDreamOnStop]）。 */
+    private var startedActivities = 0
 
     override fun attachBaseContext(base: Context?) {
         super.attachBaseContext(base)
@@ -117,6 +123,34 @@ class MineChatApp : Application() {
             attachments.clearPending()
             attachments.sweepOrphans()
         }
+        // 记忆做梦触发④（M1，方案 D5）：应用切后台 = 闲置计时未必能走完，有 pending 的现在开跑。
+        // 自建 Activity 计数（与 feature:chat AppForegroundTracker 同口径：不引 lifecycle-process——
+        // 其 ON_STOP 带 ~700ms 去抖，对「切后台即整理」是多余延迟；app 摸不到那个 internal 类，故此处同法自建）。
+        registerActivityLifecycleCallbacks(dreamOnStopCallbacks)
+    }
+
+    /** 触发④的回调体（见 [onCreate] 尾注）。 */
+    private val dreamOnStopCallbacks = object : Application.ActivityLifecycleCallbacks {
+        override fun onActivityStarted(activity: Activity) {
+            startedActivities++
+        }
+
+        override fun onActivityStopped(activity: Activity) {
+            startedActivities--
+            if (startedActivities <= 0) {
+                startedActivities = 0
+                // 后台整理 = 模型调用级耗时 → 丢 appScope 后台跑，Koin 取值容错（启动极早期切后台不炸）
+                appScope.launch {
+                    runCatching { GlobalContext.get().get<MemoryDreamScheduler>().onAppHidden() }
+                }
+            }
+        }
+
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+        override fun onActivityResumed(activity: Activity) = Unit
+        override fun onActivityPaused(activity: Activity) = Unit
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+        override fun onActivityDestroyed(activity: Activity) = Unit
     }
 
     /**

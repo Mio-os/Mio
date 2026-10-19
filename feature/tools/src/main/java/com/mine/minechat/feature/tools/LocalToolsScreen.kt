@@ -14,6 +14,7 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.tool.IMAGE_TOOL_ID
 import com.mine.minechat.core.domain.tool.KNOWLEDGE_TOOL_ID
+import com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.domain.tool.WORKENV_TOOL_ID
 import com.mine.minechat.core.model.ToolDefinition
@@ -50,7 +51,7 @@ private fun LocalToolsScreenContent(
         // 分区「搜索」：网络检索类工具集（萌娘百科 + Hanime1，顺序 = app DI 装配顺序）
         ToolSetGroup(
             title = stringResource(R.string.tools_local_section_search),
-            toolSets = toolSets.filter { it.id != KNOWLEDGE_TOOL_ID && it.id != WORKENV_TOOL_ID && it.id != IMAGE_TOOL_ID },
+            toolSets = toolSets.filter { it.id != KNOWLEDGE_TOOL_ID && it.id != WORKENV_TOOL_ID && it.id != IMAGE_TOOL_ID && it.id != MEMORY_TOOL_ID },
             onToolSetClick = onToolSetClick,
         )
         // 分区「知识」：本地知识库检索（RAG 搜索，工具集来自 core:knowledge 的 knowledge 组）
@@ -69,6 +70,12 @@ private fun LocalToolsScreenContent(
         ToolSetGroup(
             title = stringResource(R.string.tools_local_section_image),
             toolSets = toolSets.filter { it.id == IMAGE_TOOL_ID },
+            onToolSetClick = onToolSetClick,
+        )
+        // 分区「记忆」：跨对话长期记忆（memory_* 四件，来自 core:memory 的 memory 组）
+        ToolSetGroup(
+            title = stringResource(R.string.tools_local_section_memory),
+            toolSets = toolSets.filter { it.id == MEMORY_TOOL_ID },
             onToolSetClick = onToolSetClick,
         )
     }
@@ -132,6 +139,7 @@ private fun LocalToolsScreenPreview() {
                 ToolSet(id = KNOWLEDGE_TOOL_ID, tools = listOf(mockTool("search_knowledge", "检索知识库中的文档资料"))),
                 ToolSet(id = WORKENV_TOOL_ID, tools = listOf(mockTool("workenv_list_files", "列出工作环境目录下的文件与子目录"))),
                 ToolSet(id = IMAGE_TOOL_ID, tools = listOf(mockTool("generate_image", "生成一张图片并直接展示给用户"))),
+                ToolSet(id = MEMORY_TOOL_ID, tools = listOf(mockTool("memory_read", "读取记忆：现场状态卡 + 全局记忆清单"))),
             ),
             onBack = {},
             onToolSetClick = {},

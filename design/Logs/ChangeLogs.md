@@ -3,6 +3,32 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-19 · 记忆 M1 施工完成：T3/T5–T9 全落地（core:memory 四工具 + 做梦五触发 + feature:memory 两页 + 装机）
+
+- **store（T3）**：MemoryRepositoryImpl（双 Mutex + versionMatches 三态〔null=存在或允许新建/"new"/hash 匹配〕+ replaceAt 空串吞行 + **卡 createdAt 单调递增**〔同毫秒 +1——单测逼出的乱序生产 bug 类〕+ pickSceneVersion 锚命中取版 + 保 20 版 + 900 分批删）+ MemoryPaths（路径规整 null=拒绝）+ MemoryFrontmatter（首个冒号分割/未闭合 fence 整文进正文/正文两端去换行）+ di/MemoryModule（Room destructive 三表）。单测 +27（路径 8/frontmatter 5/写 14，含 FakeDAO 三件）。
+- **工具四件（T5）**：memory_read（缺省读 = 现场卡全文+清单两段；"scene" 伪路径；≤20 路径且容单串）+ memory_write（scene 整卡覆写锚链尾 / 文件覆写）+ memory_edit（old_str 唯一替换、空 new_str=删行）+ memory_delete；冲突回 current_version+current_content 供模型同轮合并（方案 D4）；SceneResolver 三态（Selection 主对话动态 / Pinned 做梦钉死+时间线缓存 / NoScene GLOBAL 拒 scene）+ memoryAutoTools **摘 delete**（推翻删除必须人裁）。app ToolCatalog 第六组 + feature:tools 两页「记忆」分区（MemoryToolsSection 开关行，无绑定行——记忆无软引用）。
+- **做梦整理（T6）**：Transcript（7 天窗差集/12 轮整对裁/60K 保尾转〔单条 8K/2K 截断〕）+ Prompts 两套（SESSION 正典纪律/GLOBAL [stated] 纪律+注入防线）+ Consolidator（单域 Mutex、模型 = 会话当前回退助手默认〔须 CHAT+TOOL+OpenAI+启用，否则可读原因跳过〕、≤32 步 agent 回环、trackMutation「已写入/已删除」前缀、**成功才写进度行**）+ SchedulerImpl（五触发：闲置 2min 单槽每轮重启/≥6 轮立即/离开会话/ON_STOP/启动补漏 7 天窗；failedScopes 新内容或手动才清；单飞锁）。单测 +13（转录 6/进度 7）→ **core:memory 累计 48 例全绿**。
+- **触发接线（T7）**：ChatSessionManager 新 onSessionLeft（③切走）+ ChatGenerationHost 第七件 dreamScheduler Lazy（writer.onPersisted=①一轮成功——替代原计划 Runner 收尾口径）+ MineChatApp startedActivities 自建计数（④ON_STOP，AppForegroundTracker 同款不引 lifecycle-process）+ BootstrapService 15s 延后 resumePending（⑤启动补漏）+ ChatModule/AppModules/app build.gradle 装配。
+- **feature:memory（T8，第 16 个 feature）**：总览页三分区（全局记忆 EntityCard 清单点行进编辑/当前会话现场卡等宽预览+整理本会话/做梦状态+立即整理）+ 编辑页（标题/描述/别名/正文四 EditorTextField 直写 if_version=null + 字节提示 +「推荐让 AI 替你记」警示）+ 路由/DI/文案；设置页功能配置「记忆」入口（自绘 Ic_Settings_Memory 书签图标）。**不依赖 core:memory**（只吃 domain 两接口 + ChatSelection，分层铁律）。
+- **工程门（T9）**：全项目 compileDebugKotlin + testDebugUnitTest 绿；lineGate 首跑抓 3 硬门 → 拆文件（MemoryTools 417→Resolver/Read/Write/Tools 四件、Consolidator 抽 MemoryDreamModelResolver、Host 304 注释收敛）；assembleRelease + adb install -r 装机。
+- **登记**：FILETREE 代码区九处同步（core:memory 补 store/tool/dream/di+测试、feature:memory 新节点、tools/settings/设计系统/壳接线各行）；architecture.md 计数落定（仓库接口 18/feature 16/core 13 + 依赖图两行 + §10/§11）；方案 §6 施工完成块；分家台账 T3/T5–T9 勾销；全局台账 #46 转待人工验收。
+- **已知边界**：会话删除时 GLOBAL 进度清理未接（deleteGlobalProgressByMessages 已备，预览期残留无害，记二期池）；ASSISTANT 域 = D11 二期。**次步 = T10 人工验收八条（方案 §4.3）。**
+
+## 2026-10-19 · 记忆 M1 开工：方案拍板 + 地基三件（T1/T2/T4：新模块 core:memory + domain 两接口 + 内容护栏）
+
+- **拍板**：用户通过记忆方案 v1（D1–D12 原案，含两点澄清问答：存储 = DB 行内 markdown 非磁盘 .md 文件；rikkahub 转换考据 = c9a159a5 便签行→文件语义、物理层始终 Room）。
+- **落地**（零主库触碰，M1 不 bump v31）：① `core:memory` 新模块（第 13 个 core，settings.gradle 登记）：build.gradle（knowledge 模板）+ 三实体（memory_file 复合主键 scope+path / memory_scene 锚版本链 / memory_progress **消息 id 锚**——树天然分支安全，regenerate/fork 免特判）+ 三 DAO + MemoryDatabase（独立桶 memory.db version=1 destructive 预览期口径）；② core:model `Memory.kt`（MemoryScopeType/MemoryScope/MemoryFile 含 version=SHA-256 前 12 hex + MAX_BYTES=48K 唯一权威住 model/MemorySceneCard/MemoryWriteResult 三态/MemoryDreamRun/Status）+ domain `MEMORY_TOOL_ID` + `MemoryRepository` 接口（content 层写四口 + 字段层 UI 直写 + 卡三口，仓库接口第 18 个）+ `dream/MemoryDreamScheduler` 接口（五触发口）；③ `MemoryContentGuard`（身份证 18 位加权校验码/银行卡 Luhn/SSN 硬拦，校验码验证防误杀）+ 单测 8 例。
+- **验证**：`:core:memory` / `:core:domain` / `:core:model` 编译全绿 + `:core:memory:testDebugUnitTest` BUILD SUCCESSFUL（护栏 8 例）。
+- **登记**：FILETREE 六处同步（core:memory 模块节点 / model Memory.kt / domain repository/dream/tool 三行 / settings 13 core）；方案 §6 实施记录 + 分家台账 T1/T2/T4 勾销；全局台账 #46 转「施工中」。architecture.md 计数修订（core 13/接口 18/feature 16）按方案 T9 统一落。
+- **次步**：T3 store/（RepositoryImpl 乐观锁 + frontmatter 纯函数 + di）→ T5 工具四件 → T6 做梦整理器 → T7 触发接线 → T8 feature:memory 两页 → T9 工程门装机。
+
+## 2026-10-19 · 记忆功能立项：方案成稿（v1 六节，待拍板，零源码改动）
+
+- **背景**：用户要求完整记忆方案（两种记忆：只记用户输入的用户记忆 + 含 AI 输出的会话进度记忆；存储形式 Room vs 文件；分层与调用方式）。通读参照系 rikkahub `Memory*` 全链路（调度器/整理器/工具/仓库/护栏/prompt 纪律）后成稿。
+- **落盘**：`design/功能/记忆/方案.md`（拍板 D1–D12：两域三档——SESSION 会话现场卡〔双方叙述皆正史〕+ GLOBAL 用户记忆〔[stated] 只记用户原话〕+ ASSISTANT 二期；独立桶 memory.db + 新模块 core:memory〔Room 三表，进度锚 = 消息 id 天然分支安全〕；显式工具四件 memory_* 零隐式注入；做梦整理器自持 agent 环 + 五触发 + 失败不自动重试；SHA-256 乐观锁；敏感护栏双层；feature:memory 第 16 feature 两页）+ 同目录分家台账（T1–T10）。
+- **与既有面的关系**：MVU 退役指定替身落地路径；RAG 形态 B 保持互补分界（蒸馏态 vs 原文块，方案 D10）；主库 v31 零触碰（独立桶）；仓库接口 16→18、feature 15→16、core 12→13 记 T9 实施期同步。
+- **登记**：全局台账新增 #46（待排期，拍板后开工）；FILETREE design/功能/ 区 +「记忆/」一行。纯文档任务，未改任何源码。
+
 ## 2026-10-19 · 工具 diff 预览 r1 整洁债四刀（自查令：重复分支塌缩 / Kind 独立类型 / 分区壳收口 / 行件自管色，功能零变化）
 
 - **用户令**：完工后自查「有没有乱放、该分没分」——重读三份新码 + 依赖方向 + 工具名权威源，查出四刀 + 一处过时注释，拍板全修。

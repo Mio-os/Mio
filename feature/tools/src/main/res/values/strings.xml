@@ -56,6 +56,16 @@
     <string name="tools_local_group_image">图片生成</string>
     <string name="tools_local_group_image_desc">生成图片并直接展示</string>
 
+    <!-- 助手·本地工具开关页（记忆组，记忆 M1） -->
+    <string name="tools_assistant_memory_section">记忆</string>
+    <string name="tools_assistant_memory_group">记忆</string>
+    <string name="tools_assistant_memory_group_desc">启用 memory_ 读写长期记忆</string>
+
+    <!-- 本地工具列表页（记忆分区） -->
+    <string name="tools_local_section_memory">记忆</string>
+    <string name="tools_local_group_memory">记忆</string>
+    <string name="tools_local_group_memory_desc">跨对话的长期记忆</string>
+
     <!-- MCP 服务器 -->
     <string name="tools_mcp_title">MCP</string>
     <string name="tools_mcp_empty">暂无 MCP 服务器，点击右上角 + 添加</string>

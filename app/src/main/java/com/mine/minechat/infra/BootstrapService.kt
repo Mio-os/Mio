@@ -5,7 +5,9 @@ import com.mine.minechat.core.model.DEFAULT_ASSISTANT_ID
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.StartupSnapshot
+import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.core.domain.ChatSelection
+import com.mine.minechat.core.domain.dream.MemoryDreamScheduler
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.SelectionStore
@@ -13,6 +15,7 @@ import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -39,6 +42,7 @@ class BootstrapService(
     private val settingsRepo: SettingsRepository,
     private val selection: ChatSelection,
     private val selectionStore: SelectionStore,
+    private val dreamScheduler: MemoryDreamScheduler,
 ) {
     suspend fun run() = coroutineScope {
         // 权威四读并行（DataStore 双文件冷首读互不排队）
@@ -96,6 +100,13 @@ class BootstrapService(
             }
         } else {
             selection.revokePrimedSession()
+        }
+        // 记忆做梦触发⑤（M1，方案 D5）：启动补漏——进程被杀前没来得及整理的对话（7 天窗口）。
+        // 旁路 + 15s 起跑宽限（首帧/播种/选区恢复优先，做梦是模型调用级耗时活，不挡冷启链）。
+        launch {
+            delay(15_000)
+            runCatching { dreamScheduler.resumePending() }
+                .onFailure { MineLog.w("MemoryDream", "启动补漏失败", it as? Exception) }
         }
     }
 

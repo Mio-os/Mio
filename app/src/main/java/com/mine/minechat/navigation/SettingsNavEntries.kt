@@ -17,6 +17,10 @@ import com.mine.minechat.feature.knowledge.navigation.KnowledgeDetailRoute
 import com.mine.minechat.feature.knowledge.navigation.KnowledgeRoute
 import com.mine.minechat.feature.logcat.LogcatScreen
 import com.mine.minechat.feature.logcat.navigation.LogcatRoute
+import com.mine.minechat.feature.memory.MemoryFileEditScreen
+import com.mine.minechat.feature.memory.MemoryScreen
+import com.mine.minechat.feature.memory.navigation.MemoryFileEditRoute
+import com.mine.minechat.feature.memory.navigation.MemoryRoute
 import com.mine.minechat.feature.netcapture.NetworkCaptureScreen
 import com.mine.minechat.feature.netcapture.navigation.NetworkCaptureRoute
 import com.mine.minechat.feature.preset.navigation.PresetRoute
@@ -114,6 +118,18 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(backStack: NavBackStack<
     entry<KnowledgeDetailRoute> { key ->
         KnowledgeDetailScreen(
             kbId = key.kbId,
+            onBack = { backStack.removeLastOrNull() },
+        )
+    }
+    entry<MemoryRoute> {
+        MemoryScreen(
+            onBack = { backStack.removeLastOrNull() },
+            onFileClick = { path -> backStack.add(MemoryFileEditRoute(path = path)) },
+        )
+    }
+    entry<MemoryFileEditRoute> { key ->
+        MemoryFileEditScreen(
+            path = key.path,
             onBack = { backStack.removeLastOrNull() },
         )
     }
@@ -252,6 +268,7 @@ internal fun HomeSettingsSlot(
         onToolsClick = { pushSubPage(LocalToolsRoute) },
         onMcpClick = { pushSubPage(McpServersRoute) },
         onKnowledgeClick = { pushSubPage(KnowledgeRoute) },
+        onMemoryClick = { pushSubPage(MemoryRoute) },
         onWorkEnvClick = { pushSubPage(WorkEnvRoute) },
         onNetcaptureClick = { pushSubPage(NetworkCaptureRoute) },
         onLogcatClick = { pushSubPage(LogcatRoute) },

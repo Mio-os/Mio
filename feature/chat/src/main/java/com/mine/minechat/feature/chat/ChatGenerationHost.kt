@@ -42,11 +42,8 @@ import kotlinx.coroutines.launch
  * 生成宿主（2026-09-25 进程级保活整改，用户裁定「进程内保活，对齐 MR」）：**全部生成态与业务编排从
  * [ChatViewModel] 上提到进程级单例**，[ChatViewModel] 退化为按 nav entry 创建的门面（只转发）。
  * 三件产物与旧「走开即停」守卫的删除理由、装配约束（六件套必须 `Lazy`）→ architecture.md §3.1。
- * 在飞生成两半各有专类（本类只做串联）：**内容** [ChatTimelineWriter]、**生命周期**
- * [ChatGenerationLauncher]、**通知** [notifier]、**压缩** [compressor]。
- * ⚠ **调度器 = Main.immediate**：与 `viewModelScope` 同款默认线程，[ChatSessionManager] 内的 LruMap
- * 「仅限主线程访问」契约（见 [LruMap] KDoc）不破——`flowOn(Dispatchers.IO)` 只换 SSE 上游、收集仍在
- * 调用方上下文，`withContext(NonCancellable)` 只改取消语义、不换调度器。
+ * 在飞生成两半各有专类（本类只做串联）：**内容** [ChatTimelineWriter]、**生命周期** [ChatGenerationLauncher]、**通知** [notifier]、**压缩** [compressor]。
+ * ⚠ **调度器 = Main.immediate**：与 `viewModelScope` 同款默认线程，[ChatSessionManager] 内的 LruMap「仅限主线程访问」契约不破——`flowOn(IO)` 只换 SSE 上游、收集仍在调用方上下文。
  */
 internal class ChatGenerationHost(
     private val application: Application,
@@ -67,10 +64,11 @@ internal class ChatGenerationHost(
     toolDispatcher: Lazy<ToolDispatcher>,
     toolDescriptionRepo: Lazy<ToolDescriptionRepository>,
     promptAssembler: Lazy<ChatPromptAssembler>,
+    /** 记忆做梦调度器（M1，Lazy 同六件套口径——避免冷启动首帧连 memory.db 一起拉起）。 */
+    dreamScheduler: Lazy<com.mine.minechat.core.domain.dream.MemoryDreamScheduler>,
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-
     /** UI 状态**基底**（不含在飞生成的叠加，叠加在 [uiState] 派生）。 */
     private val _uiState = MutableStateFlow(ChatUiState())
 
@@ -106,6 +104,8 @@ internal class ChatGenerationHost(
 
     private val sessions = ChatSessionManager(
         _uiState, selection, sessionRepo, messageRepo, greetings, savedScrolls, skinSnapshots, markdownPreheat, richPreheat,
+        // 记忆做梦触发③（方案 D5）：切走 = 那边不会再有新消息，有 pending 立即整理
+        onSessionLeft = { sid -> dreamScheduler.value.onConversationLeft(sid) },
     )
 
     private val headerWatcher = ChatHeaderWatcher(_uiState, selection, sessionRepo, assistantRepo, modelRepo)
@@ -115,7 +115,12 @@ internal class ChatGenerationHost(
         nextId = sessions::nextId,
         _live = _live,
         reload = { sid -> sessions.reload(sid) },
-        onPersisted = { sid, parts -> notifier.notifyDone(sid, parts) }, // 落库成功 = 确定终局 → 完成通知（正看着该会话时通知器自行抑制）
+        // 落库成功 = 确定终局 → 完成通知（正看着该会话时通知器自行抑制）+ 记忆做梦触发①
+        // （方案 D5：一轮生成成功后 = 闲置 2min / 积压 6 轮的计时起点）
+        onPersisted = { sid, parts ->
+            notifier.notifyDone(sid, parts)
+            dreamScheduler.value.onTurnFinished(sid)
+        },
         scheduleFlush = { block -> scope.launch { delay(STREAM_COALESCE_MS); block() } }, // 流式增量落屏合并（#10）：一窗口至多写一次 _live（见 StreamFrameCoalescer）
     )
 

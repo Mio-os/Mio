@@ -20,3 +20,10 @@ const val WORKENV_TOOL_ID = "workenv"
  * 显示名「图片生成」是 UI 文案。
  */
 const val IMAGE_TOOL_ID = "image"
+
+/**
+ * 记忆工具组 id（四件 `memory_read/write/edit/delete`；实现在 core:memory，`design/功能/记忆/方案.md` D3）。
+ * 常量放 core:domain 同理：feature:tools / feature:memory 不能依赖 core:memory。
+ * 显示名「记忆」是 UI 文案；勾组即开关（无独立 enableMemory 布尔）。
+ */
+const val MEMORY_TOOL_ID = "memory"
