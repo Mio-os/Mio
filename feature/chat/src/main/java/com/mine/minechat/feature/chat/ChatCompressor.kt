@@ -39,7 +39,7 @@ internal data class SendHistory(val chain: List<ChatMessage>, val compressed: Bo
  *  ① **失败绝不阻塞发送**（`功能/上下文压缩/方案.md` §5.1 失败降级放行）：[forSend] 不向调用方抛异常，任何失败/超时都退化为
  *    「本轮用原历史照发 + 一条 Snackbar」。唯一透传的是 [CancellationException]（取消语义不得被改写）。
  *  ② **不碰 prompt 管线**：本类只落一条摘要行 + 返回内存版的那条链，prompt 侧的折叠缝识别在
- *    `ChainWindow.promptWindow`（[ChatPromptAssembler] 消费）——压缩不注入 prompt、不改四件套语义。
+ *    `ChainWindow.promptWindow`（[ChatPromptAssembler][com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler] 消费）——压缩不注入 prompt、不改四件套语义。
  *
  * 提示文案用中文字面量而非 `stringResource`：本类是宿主侧的**非组合**代码（拿不到 Context），
  * 与既有两条事件总线（「已切换助手，本次发送已取消」/「功能正在开发」）同一先例。

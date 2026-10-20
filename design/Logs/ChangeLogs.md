@@ -3,6 +3,12 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-20 · ChatPromptAssembler 整类下沉 core:domain/prompt/pipeline（零行为迁移）
+
+- **改了什么**：`feature/chat/.../ChatPromptAssembler.kt`（含 AssembledPrompt）git mv → `core/domain/.../prompt/pipeline/ChatPromptAssembler.kt`，包名随迁；同包的 ChatInputMapper/PipelineConfig/PipelineHistoryMessage/SamplingParams/PromptBuilder 五个 import 就地消除。Koin 装配留 feature:chat ChatModule（构造处零改动）；四个同包消费点补 import——ChatModule 改 import 路径，ChatGenerationRunner / ChatGenerationHost / ChatMessageOps 各新增一行；ChatDisplayScripts / ChatCompressor 两处 KDoc 链接改全限定；DisplayMacroEvaluator KDoc 的「feature/chat ChatPromptAssembler」位置口径更新为 core:domain/prompt/pipeline。
+- **影响什么逻辑**：零行为变化——类逐字节同体迁移；路线分叉、两路组装、applyEditReceipt 编辑落库语义原样。先决条件由前两任务铺平（AssistantCardMapper 收口后该文件 import 只剩 core.domain/core.model）。
+- **连带**：ChatGenerationHost 与 ChatGenerationRunner 原本压在 300 行整，各 +1 行 import 即越线（301）——各无损合并一处折行回 300（Host 的 onCompressParamsChange 委托并单行〔与相邻五个单行委托同款〕；Runner 尾部 InterruptedWithPersistedPartial 类声明并单行）；两文件贴线运行，后续再加行需先拆文件。验证：:core:domain:test 407 项 0 失败、:feature:chat:testDebugUnitTest 302 项 0 失败、:app:compileDebugKotlin 过、lineGate 硬门过。FILETREE 条目自 feature:chat 区移入 prompt/pipeline 区；成品文档《提示词组装管线流程图》§1.2 数据流图与 §10 文件索引两处位置同步；app 的 baseline profile 生成物含旧类路径，随下次 profile 构建自动再生（非源码引用）。
+
 ## 2026-10-20 · AssistantCardMapper 收口：Assistant↔角色卡字段五处手抄映射归一（core:domain）
 
 - **改了什么**：新建 `core/domain/prompt/card/AssistantCardMapper.kt`（五方向：fromCard 导卡建助手 / overlay 整卡导入 / toCardFields 导出 / pipelineCardOf 管线卡 / macroContextOf 播种宏上下文）；五个消费点各缩成一行委托——AssistantViewModel.onCreateFromCard（23 行手抄 Assistant 构造 → 一行）、AssistantEditViewModel.onImportCard（20 行 copy → 一行）、ChatPromptAssembler.cardOf（10 字段 → 一行，PipelineCard import 换 AssistantCardMapper）、ChatGreetingSeeder.resolveMacros（9 字段 MacroContext → 一行）、CharacterCardWriter.dataOf（入参改 CharacterCardFields，toJson/toPrettyJson 公共 API 不变）。新增 `AssistantCardMapperTest` 6 例（JVM）。

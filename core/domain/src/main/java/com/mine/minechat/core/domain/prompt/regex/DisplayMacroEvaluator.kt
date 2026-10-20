@@ -9,8 +9,8 @@ import com.mine.minechat.core.model.ChatRole
 /**
  * 非管线宏上下文求值器 —— ST substituteParams 的**实时宏上下文**承载点，两个消费端：
  * ① 显示端正则通道（engine.js:444 替换串拼装产物 / :460 trimStrings 条目，经 macroEval 钩子）；
- * ② 编辑落库通道全文宏烘焙（script.js:8115 决策 A，feature/chat ChatPromptAssembler.applyEditReceipt
- * ——每次编辑新建实例、update 后 eval 全文，非显示端单实例模式）。
+ * ② 编辑落库通道全文宏烘焙（script.js:8115 决策 A，core:domain/prompt/pipeline
+ *   ChatPromptAssembler.applyEditReceipt——每次编辑新建实例、update 后 eval 全文，非显示端单实例模式）。
  *
  * 设计（方案 B「渲染前临时变换」配套件，design/功能/显示正则通道/方案.md）：
  * - 用法 = ChatScreen remember 单实例，每次重组 [update] 刷新上下文；**实例身份稳定** →

@@ -1,11 +1,11 @@
 package com.mine.minechat.feature.chat.di
 
 import android.content.Context
+import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
 import com.mine.minechat.core.domain.prompt.regex.DisplayRegexTransformer
 import com.mine.minechat.feature.chat.ChatDisplayScripts
 import com.mine.minechat.feature.chat.ChatDrawerViewModel
 import com.mine.minechat.feature.chat.ChatGenerationHost
-import com.mine.minechat.feature.chat.ChatPromptAssembler
 import com.mine.minechat.feature.chat.ChatSessionNavigator
 import com.mine.minechat.feature.chat.ChatViewModel
 import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore

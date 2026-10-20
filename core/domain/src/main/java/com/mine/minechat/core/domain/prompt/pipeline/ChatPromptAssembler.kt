@@ -1,24 +1,19 @@
-package com.mine.minechat.feature.chat
+package com.mine.minechat.core.domain.prompt.pipeline
 
 import com.mine.minechat.core.domain.chat.ChainWindow
+import com.mine.minechat.core.domain.prompt.card.AssistantCardMapper
 import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.domain.repository.RegexRepository
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.domain.repository.WorldBookRepository
-import com.mine.minechat.core.domain.prompt.card.AssistantCardMapper
-import com.mine.minechat.core.domain.prompt.pipeline.ChatInputMapper
-import com.mine.minechat.core.domain.prompt.pipeline.PipelineConfig
-import com.mine.minechat.core.domain.prompt.pipeline.PipelineHistoryMessage
-import com.mine.minechat.core.domain.prompt.pipeline.SamplingParams
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.RegexPlacement
 import com.mine.minechat.core.model.UserProfile
-import com.mine.minechat.core.domain.prompt.pipeline.PromptBuilder
 import kotlinx.coroutines.flow.first
 
 /** 组装产物：请求消息序列（图片已挂载）+ 管线采样参数（VM 侧与助手手动值合并）。 */
@@ -29,8 +24,9 @@ data class AssembledPrompt(
 
 /**
  * ST 组装管线的聊天接线面（方案.md §7 阶段 F）：把 助手/预设/世界书/正则 四路库数据
- * 解析成 [PromptBuilder.build] 的入参并组装。从 [ChatViewModel] 拆出（§7.3 行数规范），
- * VM 只消费 [assemble] 的产物；编辑落库通道见 [applyEditReceipt]。
+ * 解析成 [PromptBuilder.build] 的入参并组装（依赖纯 domain：仓库接口 + 管线 + core:model；
+ * Koin 装配住 feature:chat ChatModule，生成链与 VM 只消费 [assemble] 的产物）；
+ * 编辑落库通道见 [applyEditReceipt]。
  *
  * 解析规则（对照 st_pipeline 收集层语义）：
  *  - **路线分叉（2026-09-23 拍板，铁律见 st-boundary.md）**：助手 presetId **绑定且能在库中解析到**

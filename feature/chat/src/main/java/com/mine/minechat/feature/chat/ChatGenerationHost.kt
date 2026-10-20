@@ -2,6 +2,7 @@ package com.mine.minechat.feature.chat
 
 import android.app.Application
 import com.mine.minechat.core.domain.ChatSelection
+import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
@@ -283,8 +284,7 @@ internal class ChatGenerationHost(
 
     fun onThinkingLevelSelect(index: Int) = ops.onThinkingLevelSelect(index)
 
-    fun onCompressParamsChange(targetTokens: Int, keepPercent: Int) =
-        ops.onCompressParamsChange(targetTokens, keepPercent)
+    fun onCompressParamsChange(targetTokens: Int, keepPercent: Int) = ops.onCompressParamsChange(targetTokens, keepPercent)
 
     /** 「立即压缩」（配置窗按钮，§5.2）：手动档压当前显示会话，Skip / 失败一律有 Snackbar 回音。 */
     fun onCompressNow() = compressor.compressNow()

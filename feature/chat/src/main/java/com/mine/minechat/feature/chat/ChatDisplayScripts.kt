@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.flowOf
  * 渲染端即时重组换肤（对照 ST regex/index.js :390-392/:560/:711——任何脚本变更触发
  * reloadCurrentChat 全量重渲染；本 App 经 Compose 状态流达成同语义，无需重载会话）。
  *
- * 三级收集与 prompt 侧 [ChatPromptAssembler]（:75-79）同序：
+ * 三级收集与 prompt 侧 [ChatPromptAssembler][com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler] 同序：
  * 助手私有（受 [Assistant.regexEnabled] 总开关门控）→ 预设内置（口径见 [resolvePresetId]）→
  * 引用全局（按 referencedRegexScriptIds 序、缺失跳过，RegexRepository.getByIds 同语义）。
  *

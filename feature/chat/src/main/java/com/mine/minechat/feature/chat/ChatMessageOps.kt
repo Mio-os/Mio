@@ -1,6 +1,7 @@
 package com.mine.minechat.feature.chat
 
 import com.mine.minechat.core.domain.ChatSelection
+import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.ModelRepository

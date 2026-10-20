@@ -2,6 +2,7 @@ package com.mine.minechat.feature.chat
 
 import android.util.Log
 import com.mine.minechat.core.domain.ChatSelection
+import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
@@ -296,5 +297,4 @@ internal class ChatGenerationRunner(
  * （[generationErrorText]）在原因提示后追加「已保留已生成的内容」——用户在报错当下就知道内容没丢。
  * 用户主动停止（CancellationException）不走这里：那条路径静默、无提示。
  */
-internal class InterruptedWithPersistedPartial(val original: Throwable) :
-    Exception(original.message, original)
+internal class InterruptedWithPersistedPartial(val original: Throwable) : Exception(original.message, original)
