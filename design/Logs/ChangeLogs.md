@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-21 · 输入框失焦描边归 outline 槽：修 Claude 主题下描边与弹窗底近同色不可见
+
+- **改了什么**：① `editorFieldColors()` 失焦/失能描边 `outlineVariant` → **`outline`**；② `CursorFollowTextField` colors 默认参数 `OutlinedTextFieldDefaults.colors()` → `editorFieldColors()`（8 处直调点口径归一）。两文件各一处，KDoc 同步。
+- **影响什么逻辑**：病根 = 旧实现失焦描边误用 outlineVariant（浅一档），KDoc 自述「对齐 M3 出厂」名实不符——Claude 主题下 `#E5E1D6` 对弹窗底 `#EDEAE0` 明度差 ~3%（暗 `#3A372F` vs `#343230` 近同色），失焦输入框描边近乎隐形、识别度靠聚焦态 primary 独撑（用户实报）。归 `outline` 后 = 真·M3 出厂 = rikkahub 全线裸出厂同款（其 Claude 主题色值与我们逐字节同、输入框可见即此机理）；全 App 失焦描边统一一档（此前 editorFieldColors 系与裸出厂系两档深浅并存）。**品牌蓝失焦描边随之从 C4C6D0 变深灰 757780**（= M3 标准形态）；聚焦态零变化。
+- **验证**：`:app:compileDebugKotlin` + `:core:designsystem:testDebugUnitTest` 绿（不出包——用户令；真机目验归用户：亮/暗两态各看失焦输入框描边识别度）。
+- **连带**：FILETREE 两条目（EditorFields/CursorFollowTextField）同步；主题常量零改动（BrandPreset/ClaudePreset 未触碰）。
+
 ## 2026-10-21 · WorkEnv 容器入口图标换新：Ic_Workenv_Linux 换 Material computer 矢量
 
 - **改了什么**：`Ic_Workenv_Linux` 矢量整体换新——源稿 `design/SVG/computer.svg`（用户提供的 Material computer：显示器 + 底座横条喻环境，fill 挖孔屏幕）；960 画布按 ÷40 + y 偏移换算至 24×24 viewport，T 平滑四角转反射控制点 quad（r≈1.41）；AppIcons 引用点与嵌入处零改动（换图不换名）。AppIcons 行、WorkEnvScreen 嵌入、路由与功能逻辑均未触碰。
