@@ -35,7 +35,8 @@ class DataManageViewModel(
     fun refresh() {
         viewModelScope.launch {
             val estimate = runCatching { repository.estimate() }
-            val report = runCatching { repository.lastRestoreReport() }.getOrNull()
+            val report = runCatching { repository.lastRestoreReport() }
+                .getOrNull()?.takeIf { it.status != "success" }
             _uiState.update {
                 it.copy(
                     loading = false,
@@ -189,7 +190,9 @@ class DataManageViewModel(
             }
             when (result) {
                 is DataBackupResult.NeedsRestart -> {
-                    val report = runCatching { repository.lastRestoreReport() }.getOrNull()
+                    val report = runCatching { repository.lastRestoreReport() }
+                        .getOrNull()
+                        ?.takeIf { it.status != "success" }
                     _uiState.update {
                         it.copy(
                             mode = DataManageMode.Restart,

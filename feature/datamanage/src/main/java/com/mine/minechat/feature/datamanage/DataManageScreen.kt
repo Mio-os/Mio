@@ -34,7 +34,6 @@ import org.koin.androidx.compose.koinViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.system.exitProcess
 
 @Composable
 fun DataManageScreen(
@@ -137,7 +136,7 @@ fun DataManageScreen(
 
         DataManageMode.Restart -> RestartDialog(
             message = state.restartMessage,
-            onConfirm = { exitProcess(0) },
+            onConfirm = { AppRestart.restart(context) },
         )
         DataManageMode.Idle -> Unit
     }

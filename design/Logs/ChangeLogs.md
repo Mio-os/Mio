@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-20 · 数据管理 M1 真机修复二：恢复后自动重启 + success 报告只留到重启前
+
+- **用户实报**：① 导入完成点「重新打开」只关闭应用，不自动重启，必须手动点图标；② 手动打开后再进数据管理，仍显示「上次恢复完成，请重新打开应用」。
+- **自动重启**：新增 `feature/datamanage/AppRestart.kt`——取 `getLaunchIntentForPackage` + `FLAG_ACTIVITY_NEW_TASK|CLEAR_TASK`，交给 `AlarmManager` 600ms 后拉起，再 `exitProcess(0)`；精确闹钟无权限时退回 `set()`。裸 `startActivity + exitProcess` 会把刚拉起的 Activity 一起杀掉，已否掉。弹窗文案改「立即重启」。
+- **旧报告**：`RestoreReconciler` 在 COMMITTED 清理后删除 success 报告；无状态启动时顺手清旧 success 报告，只保留 failed/rolled_back/aborted。页面再加 `status != "success"` 防御过滤，成功恢复不再重复显旧提示。
+- **验证**：新增 `RestoreReconcilerTest` 3 例（COMMITTED 清报告 / 无状态清旧 success / 保留 failure），备份单测 **22 例绿**；`:app:compileDebugKotlin`、`:app:assembleRelease`、`lineGate` 硬门绿；release `20261020-20-51` 已装机。**自动重启和报告消失待用户复测**。
+
 ## 2026-10-20 · 数据管理 M1 真机修复：PRAGMA 被 `execSQL` 拒绝导致导出失败
 
 - **用户实报**：点导出即报 `Queries can be performed using SQLiteDatabase query or rawQuery methods only.`，无法生成备份。

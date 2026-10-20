@@ -75,6 +75,10 @@ object RestoreFiles {
         }.getOrNull()
     }
 
+    fun clearReport(paths: BackupPaths) {
+        paths.lastReportFile.delete()
+    }
+
     fun clearState(paths: BackupPaths) {
         paths.stateFile.delete()
         paths.journalFile.delete()
