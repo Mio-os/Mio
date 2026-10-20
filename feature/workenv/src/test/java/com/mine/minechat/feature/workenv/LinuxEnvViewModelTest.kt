@@ -1,6 +1,9 @@
 package com.mine.minechat.feature.workenv
 
 import com.mine.minechat.core.domain.repository.LinuxEnvRepository
+import com.mine.minechat.core.model.AddContainerResult
+import com.mine.minechat.core.model.ContainerInfo
+import com.mine.minechat.core.model.ContainerState
 import com.mine.minechat.core.model.LinuxEnvStatus
 import com.mine.minechat.core.model.RootfsImageInfo
 import kotlinx.coroutines.CompletableDeferred
@@ -21,9 +24,10 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 /**
- * [LinuxEnvViewModel] 契约单测（纯 JVM，仓库 fake）：状态机流原样投影 +
- * 三动作防重入（busy 在飞拦截 + Downloading/Extracting 派生态拦截）+ 结果文本进 snackbar 一次性消费。
- * 仓库契约：失败 = 可读文本返回、绝不抛业务异常 ⇒ VM 无 try/catch，fake 同语义（gate 模拟在飞调用）。
+ * [LinuxEnvViewModel] 契约单测（纯 JVM，仓库 fake，M3 多容器形态）：容器流原样投影 +
+ * 添加一条龙（登记成功即自动 install）+ busyIds 按容器隔离防重入 + 卸载/删除确认分流 +
+ * 空输回退默认链接 + 结果文本进 snackbar 一次性消费。
+ * 仓库契约：失败 = 可读文本返回、绝不抛业务异常 ⇒ VM 无 try/catch，fake 同语义。
  * uiState 是 asStateFlow 直读（无 WhileSubscribed，免订阅）。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -40,80 +44,129 @@ class LinuxEnvViewModelTest {
     }
 
     private class FakeLinuxEnvRepository : LinuxEnvRepository {
-        override val status = MutableStateFlow<LinuxEnvStatus>(LinuxEnvStatus.NotInstalled)
-        val installCalls = mutableListOf<Int>()
-        val uninstallCalls = mutableListOf<Int>()
-        var installResult: String? = null
-        var uninstallResult: String? = null
+        override val containers = MutableStateFlow<List<ContainerState>>(emptyList())
+        override val defaultContainerUrl = "https://dl-cdn.invalid/alpine.tar.gz"
+        val addCalls = mutableListOf<Pair<String, String>>()
+        val installCalls = mutableListOf<String>()
+        val uninstallCalls = mutableListOf<String>()
+        val removeCalls = mutableListOf<String>()
+        var addError: String? = null
+        var installError: String? = null
         var installGate: CompletableDeferred<Unit>? = null
-        private val image = RootfsImageInfo(imageId = "alpine", displayName = "Alpine", version = "3.20", abi = "arm64-v8a")
-        override suspend fun install(): String? {
-            installCalls += 1
+        override suspend fun addContainer(url: String, sha256: String): AddContainerResult {
+            addCalls += url to sha256
+            return AddContainerResult(
+                error = addError,
+                container = if (addError == null) {
+                    ContainerInfo(imageId = "custom-new", displayName = "新容器", url = url, sha256 = sha256)
+                } else {
+                    null
+                },
+            )
+        }
+        override suspend fun install(imageId: String): String? {
+            installCalls += imageId
             installGate?.await()
-            val result = installResult
-            if (result == null) status.value = LinuxEnvStatus.Installed(image) // 成功即回流：状态机翻新
-            return result
+            return installError
         }
-        override suspend fun reinstall(): String? = TODO()
-        override suspend fun uninstall(): String? {
-            uninstallCalls += 1
-            val result = uninstallResult
-            if (result == null) status.value = LinuxEnvStatus.NotInstalled // 成功即回流：状态机翻新
-            return result
+        override suspend fun reinstall(imageId: String): String? = TODO()
+        override suspend fun uninstall(imageId: String): String? {
+            uninstallCalls += imageId
+            return null
         }
-        override suspend fun imageInfo(): RootfsImageInfo? = TODO()
+        override suspend fun removeContainer(imageId: String): String? {
+            removeCalls += imageId
+            return null
+        }
+        override suspend fun imageInfo(imageId: String): RootfsImageInfo? = TODO()
+    }
+
+    private fun containerState(id: String) = ContainerState(
+        info = ContainerInfo(imageId = id, displayName = id, url = "https://example.invalid/$id.tar.gz"),
+        status = LinuxEnvStatus.NotInstalled,
+    )
+
+    @Test
+    fun `容器流原样投影`() = runTest {
+        val repo = FakeLinuxEnvRepository()
+        val vm = LinuxEnvViewModel(repo)
+        repo.containers.value = listOf(containerState("a"), containerState("b"))
+        assertEquals(2, vm.uiState.value.containers.size)
+        assertEquals("a", vm.uiState.value.containers.first().info.imageId)
     }
 
     @Test
-    fun `安装调用在飞期间再点被防重入拦截`() = runTest {
+    fun `添加一条龙_登记成功即自动安装_空输回退默认链接`() = runTest {
+        val repo = FakeLinuxEnvRepository()
+        val vm = LinuxEnvViewModel(repo)
+        vm.onAddClick()
+        vm.onAddConfirm() // URL 留空：回退 defaultContainerUrl
+        runCurrent()
+        assertEquals(listOf("https://dl-cdn.invalid/alpine.tar.gz" to ""), repo.addCalls)
+        assertEquals(1, repo.installCalls.size, "登记成功即自动安装")
+        assertFalse(vm.uiState.value.showAddDialog)
+        assertNull(vm.uiState.value.message, "全链成功静默")
+        // 登记失败 = 不 install、错误进 message、弹窗仍关（登记保留与否归仓库）
+        repo.addError = "该链接已添加过"
+        vm.onAddClick()
+        vm.onAddUrlChange("https://example.com/x.tar.gz")
+        vm.onAddConfirm()
+        runCurrent()
+        assertEquals("该链接已添加过", vm.uiState.value.message)
+        assertEquals(1, repo.installCalls.size, "登记失败不触发安装")
+        vm.onMessageShown()
+        assertNull(vm.uiState.value.message)
+    }
+
+    @Test
+    fun `单容器防重入_异容器不拦`() = runTest {
         val repo = FakeLinuxEnvRepository()
         val gate = CompletableDeferred<Unit>()
         repo.installGate = gate
         val vm = LinuxEnvViewModel(repo)
-        vm.onInstallClick()
-        vm.onInstallClick()
-        assertEquals(1, repo.installCalls.size, "busy=true 在飞：第二次点击直接 return 不进仓库")
-        assertTrue(vm.uiState.value.busy)
+        vm.onInstallClick("a")
+        vm.onInstallClick("a")
+        assertEquals(listOf("a"), repo.installCalls, "同容器在飞：第二次直接 return")
+        assertTrue("a" in vm.uiState.value.busyIds)
+        vm.onInstallClick("b") // 异容器不拦
+        assertEquals(listOf("a", "b"), repo.installCalls)
         gate.complete(Unit)
         runCurrent()
-        assertFalse(vm.uiState.value.busy, "调用返回后复位")
+        assertTrue(vm.uiState.value.busyIds.isEmpty(), "调用返回后按容器复位")
     }
 
     @Test
-    fun `状态为下载中时点安装直接返回`() = runTest {
+    fun `卸载确认与删除确认分流`() = runTest {
         val repo = FakeLinuxEnvRepository()
         val vm = LinuxEnvViewModel(repo)
-        repo.status.value = LinuxEnvStatus.Downloading(50)
-        vm.onInstallClick()
-        assertTrue(repo.installCalls.isEmpty(), "installing 派生态（Downloading）拦截：不重复起安装")
-        assertEquals(LinuxEnvStatus.Downloading(50), vm.uiState.value.status, "状态机流原样投影")
+        val custom = containerState("custom-1").info
+        vm.onUninstallRequest(custom)
+        assertEquals("custom-1", vm.uiState.value.confirmTarget?.imageId)
+        assertFalse(vm.uiState.value.confirmRemove, "卸载腿：confirmRemove=false")
+        vm.onConfirmDismiss()
+        assertNull(vm.uiState.value.confirmTarget)
+        vm.onRemoveRequest(custom)
+        assertTrue(vm.uiState.value.confirmRemove, "删除腿：confirmRemove=true")
+        vm.onConfirmYes()
+        runCurrent()
+        assertEquals(listOf("custom-1"), repo.removeCalls, "confirmRemove=true 走 removeContainer")
+        assertTrue(repo.uninstallCalls.isEmpty())
+        // 卸载腿
+        val builtin = containerState("alpine-3.24.2-aarch64").info
+        vm.onUninstallRequest(builtin)
+        vm.onConfirmYes()
+        runCurrent()
+        assertEquals(listOf("alpine-3.24.2-aarch64"), repo.uninstallCalls)
+        assertEquals(1, repo.removeCalls.size, "卸载腿不触发删除")
     }
 
     @Test
-    fun `卸载确认关弹窗错误文本进消息`() = runTest {
-        val repo = FakeLinuxEnvRepository().apply { uninstallResult = "卸载失败：目录被占用" }
+    fun `安装失败错误文本进消息可清位`() = runTest {
+        val repo = FakeLinuxEnvRepository().apply { installError = "安装失败：全部 1 个镜像源均失败" }
         val vm = LinuxEnvViewModel(repo)
-        vm.onUninstallRequest()
-        assertTrue(vm.uiState.value.showUninstallDialog)
-        vm.onUninstallConfirm()
-        val s = vm.uiState.value
-        assertFalse(s.showUninstallDialog, "确认即关弹窗（closeDialog=true）")
-        assertFalse(s.busy)
-        assertEquals("卸载失败：目录被占用", s.message, "仓库返回的非 null 文本进 snackbar")
-        assertEquals(1, repo.uninstallCalls.size)
-    }
-
-    @Test
-    fun `成功静默消息空失败消息可清位防重放`() = runTest {
-        val repo = FakeLinuxEnvRepository()
-        val vm = LinuxEnvViewModel(repo)
-        vm.onInstallClick()
-        assertNull(vm.uiState.value.message, "op 返回 null = 成功：静默不弹消息")
-        assertFalse(vm.uiState.value.busy)
-        repo.uninstallResult = "失败文本"
-        vm.onUninstallRequest()
-        vm.onUninstallConfirm()
-        assertEquals("失败文本", vm.uiState.value.message)
+        vm.onInstallClick("a")
+        runCurrent()
+        assertEquals("安装失败：全部 1 个镜像源均失败", vm.uiState.value.message)
         vm.onMessageShown()
         assertNull(vm.uiState.value.message, "消费即清防重放")
     }

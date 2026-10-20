@@ -51,6 +51,12 @@ object RootfsRegistry {
         else -> null
     }
 
+    /** Android ABI → Linux 侧 ABI 名（自定义容器 spec 用，M3）：arm64-v8a→aarch64，其余原样。 */
+    fun linuxAbi(androidAbi: String): String = when (androidAbi) {
+        "arm64-v8a" -> "aarch64"
+        else -> androidAbi
+    }
+
     private fun alpineSpec(abi: String, sha256: String, sizeBytes: Long) = RootfsImageSpec(
         imageId = "alpine-$ALPINE_VERSION-$abi",
         displayName = "Alpine Linux $ALPINE_VERSION（$abi）",

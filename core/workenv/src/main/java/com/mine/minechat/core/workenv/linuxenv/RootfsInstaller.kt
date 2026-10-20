@@ -14,93 +14,128 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.util.concurrent.ConcurrentHashMap
 
 /**
- * rootfs 安装链编排器（M2方案 §3.3）：
- * 多源 failover 下载（[RootfsDownloader]，512KB 进度节拍）→ sha256 **全串硬验**（不符 = 删件换下一源）
- * → [TarGzExtractor] 解压到 staging → [RootfsPatcher] 五修 → meta 原子写进 staging
- * → **目录 rename 原子换位**（树 + meta 一次性提交；重装 = 新树成功后删旧树，磁盘峰值 2×rootfs 知情项）
- * → [RootfsDoctor] 复检刷状态。
+ * rootfs 安装链编排器（M2方案 §3.3 → M3 多实例）：**每容器独立状态机与互斥**
+ * （同容器 [Mutex.tryLock] 拒双跑拿可读提示、异容器并行下载互不干扰）。
+ * 流程不变：多源 failover 下载（[RootfsDownloader]，512KB 进度节拍）→ sha256 **全串硬验**
+ * （不符 = 删件换下一源；**spec.sha256 空 = 跳验**，M3-D1 未校验容器）→ [TarGzExtractor]
+ * 解压到 staging → [RootfsPatcher] 五修 → meta 原子写进 staging → **目录 rename 原子换位**
+ * （重装 = 新树成功后删旧树，磁盘峰值 2×rootfs 知情项）→ [RootfsDoctor] 复检刷状态。
+ * 卸载 = 只删该镜像目录与其 staging/old 残件（**其他容器树不动**，M3-D8）。
+ * 失败/取消 = 清残件 + 状态回落落盘真相；[CancellationException] 先重抛（M1 纪律）。
+ * 返回可读错误文本**不带 ❌ 前缀**（前缀归 UI/工具层拼）。
  *
- * 并发口径：[Mutex.tryLock] 拒双跑（第二调用者拿可读提示，不排队等 4 分钟下载）；
- * 失败/取消 = 清 staging 与下载残件 + 状态回落到落盘真相；取消 [CancellationException] 先重抛（M1 纪律）。
- * 返回可读错误文本**不带 ❌ 前缀**（前缀归 UI/工具层拼，M1 口径）。
+ * @param specById 容器解析缝（ContainerRegistry::specById；测试注入替身）
+ * @param knownIds 已知容器 id 喂给 refreshAll（ContainerRegistry::knownIds；测试注入替身）
  */
 class RootfsInstaller(
     private val baseDir: File,
     private val abiProvider: () -> String,
     private val downloader: RootfsDownloader = HttpRootfsDownloader(),
-    private val specProvider: (String) -> RootfsImageSpec? = RootfsRegistry::specFor,
+    private val specById: (String) -> RootfsImageSpec?,
+    private val knownIds: () -> List<String>,
 ) {
 
-    private val mutex = Mutex()
-    private val _status = MutableStateFlow<LinuxEnvStatus>(LinuxEnvStatus.NotInstalled)
+    private val locks = ConcurrentHashMap<String, Mutex>()
 
-    /** 状态机流（五态，[LinuxEnvRepository.status] 直供）。 */
-    val status: StateFlow<LinuxEnvStatus> = _status.asStateFlow()
+    private val _status = MutableStateFlow<Map<String, LinuxEnvStatus>>(emptyMap())
+
+    /** 全容器状态机流（imageId → 五态；containers 流 combine 消费）。 */
+    val status: StateFlow<Map<String, LinuxEnvStatus>> = _status.asStateFlow()
 
     init {
-        refresh()
+        refreshAll()
     }
 
-    /** 按落盘真相复检并刷新 [status]；安装任务进行中不动（防进度态被外部调用覆盖）。 */
-    fun refresh(): LinuxEnvStatus {
-        if (mutex.isLocked) return _status.value
-        return doRefresh()
-    }
+    /** 单容器状态现取（未触及过的 id = NotInstalled）。 */
+    fun statusOf(imageId: String): LinuxEnvStatus = _status.value[imageId] ?: LinuxEnvStatus.NotInstalled
 
-    /** 无守卫复检（锁内自用：安装收尾必须刷得动状态）。 */
-    private fun doRefresh(): LinuxEnvStatus {
-        val abi = abiProvider()
-        val next = RootfsDoctor.check(baseDir, specProvider(abi), abi)
+    /** 已知全部容器按落盘真相复检；安装任务进行中的镜像不动（防进度态被覆盖）。 */
+    fun refreshAll() {
+        val next = _status.value.toMutableMap()
+        for (id in knownIds()) {
+            if (locks[id]?.isLocked == true) continue
+            next[id] = check(id)
+        }
         _status.value = next
-        return next
     }
 
-    /** 下载安装默认镜像；已是 Installed 则免动作。null = 成功，非 null = 可读错误。 */
-    suspend fun install(): String? = runInstall(force = false)
+    /** 单容器复检刷状态；安装任务进行中不动（防进度态被覆盖）。 */
+    fun refresh(imageId: String) {
+        if (locks[imageId]?.isLocked == true) return
+        doRefresh(imageId)
+    }
+
+    /** 无守卫复检（锁内自用：安装/卸载收尾必须刷得动状态）。 */
+    private fun doRefresh(imageId: String) {
+        setStatus(imageId, check(imageId))
+    }
+
+    /** 下载安装该容器；已是 Installed 则免动作。null = 成功，非 null = 可读错误。 */
+    suspend fun install(imageId: String): String? = runInstall(imageId, force = false)
 
     /** 重装 = 强制重下载，新树换位成功后才删旧树。 */
-    suspend fun reinstall(): String? = runInstall(force = true)
+    suspend fun reinstall(imageId: String): String? = runInstall(imageId, force = true)
 
-    /** 卸载 = 删整个 `rootfs/` 注册区（含旧版残留树与 staging 残件）；文件八件套零影响。 */
-    suspend fun uninstall(): String? {
-        if (!mutex.tryLock()) return "已有安装任务进行中，请稍后再卸载"
+    /** 卸载 = 删该镜像目录 + 该镜像 staging/old 残件（其他容器树不动）；文件八件套零影响。 */
+    suspend fun uninstall(imageId: String): String? {
+        val lock = lockFor(imageId)
+        if (!lock.tryLock()) return "该容器已有安装任务进行中，请稍后再卸载"
         try {
             return withContext(Dispatchers.IO) {
-                val dir = RootfsDoctor.rootfsDir(baseDir)
+                val dir = RootfsDoctor.imageDir(baseDir, imageId)
                 val ok = !dir.isDirectory || dir.deleteRecursively()
-                doRefresh()
+                RootfsDoctor.rootfsDir(baseDir).listFiles()?.forEach { f ->
+                    if (f.name.startsWith("$imageId.staging-") || f.name.startsWith("$imageId.old-")) {
+                        f.deleteRecursively()
+                    }
+                }
+                doRefresh(imageId)
                 if (ok) null else "卸载失败：镜像目录删不干净（${dir.path}）"
             }
         } finally {
-            mutex.unlock()
+            lock.unlock()
         }
     }
 
-    /** 已装镜像信息快照（顺带复检）；未安装/损坏 = null。 */
-    suspend fun imageInfo(): RootfsImageInfo? = withContext(Dispatchers.IO) {
-        (refresh() as? LinuxEnvStatus.Installed)?.image
+    /** 已装容器信息快照（顺带复检）；未安装/损坏 = null。 */
+    suspend fun imageInfo(imageId: String): RootfsImageInfo? = withContext(Dispatchers.IO) {
+        refresh(imageId)
+        (statusOf(imageId) as? LinuxEnvStatus.Installed)?.image
     }
 
     // ---- 内部 ----
 
-    private suspend fun runInstall(force: Boolean): String? {
-        if (!mutex.tryLock()) return "已有安装任务进行中，请稍候"
+    private fun lockFor(imageId: String): Mutex = locks.computeIfAbsent(imageId) { Mutex() }
+
+    private fun check(imageId: String): LinuxEnvStatus {
+        val abi = abiProvider()
+        return RootfsDoctor.check(baseDir, specById(imageId), abi)
+    }
+
+    private fun setStatus(imageId: String, next: LinuxEnvStatus) {
+        _status.value = _status.value + (imageId to next)
+    }
+
+    private suspend fun runInstall(imageId: String, force: Boolean): String? {
+        val lock = lockFor(imageId)
+        if (!lock.tryLock()) return "该容器已有安装任务进行中，请稍候"
         try {
-            return withContext(Dispatchers.IO) { doInstall(force, currentCoroutineContext().job) }
+            return withContext(Dispatchers.IO) { doInstall(imageId, force, currentCoroutineContext().job) }
         } finally {
-            mutex.unlock()
+            lock.unlock()
         }
     }
 
-    private fun doInstall(force: Boolean, job: kotlinx.coroutines.Job): String? {
+    private fun doInstall(imageId: String, force: Boolean, job: kotlinx.coroutines.Job): String? {
         val abi = abiProvider()
-        val spec = specProvider(abi) ?: return "本机 ABI（$abi）暂无注册 rootfs 镜像，无法安装"
+        val spec = specById(imageId) ?: return "容器不存在或已删除，无法安装"
         if (!force) {
             val current = RootfsDoctor.check(baseDir, spec, abi)
             if (current is LinuxEnvStatus.Installed) {
-                _status.value = current
+                setStatus(imageId, current)
                 return null
             }
         }
@@ -108,13 +143,13 @@ class RootfsInstaller(
         val staging = File(imageDir.parentFile, "${spec.imageId}.staging-${System.nanoTime()}")
         val pkg = File(File(baseDir, "tmp").apply { mkdirs() }, "rootfs-${System.nanoTime()}.tar.gz")
         try {
-            val sourceUrl = downloadVerified(spec, pkg, job)
-            _status.value = LinuxEnvStatus.Extracting(0)
+            val (sourceUrl, actualSha) = downloadVerified(spec, pkg, job)
+            setStatus(imageId, LinuxEnvStatus.Extracting(0))
             val rootDir = File(staging, RootfsMetaIo.ROOT_DIR_NAME).apply { mkdirs() }
             TarGzExtractor.extract(
                 tarGz = pkg,
                 destRoot = rootDir,
-                onEntry = { _status.value = LinuxEnvStatus.Extracting(it) },
+                onEntry = { setStatus(imageId, LinuxEnvStatus.Extracting(it)) },
                 isActive = { job.isActive },
             )
             RootfsPatcher.patch(rootDir)
@@ -124,20 +159,21 @@ class RootfsInstaller(
                     imageId = spec.imageId,
                     version = spec.version,
                     abi = spec.abi,
-                    sha256 = spec.sha256,
+                    sha256 = actualSha, // 实算值（未校验容器也照记，NOTICE ①c M3 增补：排查用）
                     sizeBytes = pkg.length(),
                     installedAt = System.currentTimeMillis(),
                     sourceUrl = sourceUrl,
+                    verified = spec.sha256.isNotBlank(), // M3-D1：空 = 跳验 = 未校验容器
                 ),
             )
             swapIntoPlace(staging, imageDir)
-            doRefresh()
+            doRefresh(imageId)
             return null
         } catch (e: CancellationException) {
-            doRefresh()
+            doRefresh(imageId)
             throw e
         } catch (e: Exception) {
-            doRefresh()
+            doRefresh(imageId)
             return "安装失败：${e.message ?: e.javaClass.simpleName}"
         } finally {
             pkg.delete()
@@ -145,29 +181,34 @@ class RootfsInstaller(
         }
     }
 
-    /** 按 failover 序逐源下载 + sha256 硬验；全部失败抛 [IOException]（聚合末次原因）。 */
+    /**
+     * 按 failover 序逐源下载 + sha256 分验（M3-D1）：
+     * spec.sha256 空 = **跳验**（未校验容器，首个可用源即收）；非空 = 全串硬验不符删件换源。
+     * 返回 (实际下载源, 实算 sha256)；全源失败抛 [IOException]（聚合末次原因）。
+     */
     private fun downloadVerified(
         spec: RootfsImageSpec,
         pkg: File,
         job: kotlinx.coroutines.Job,
-    ): String {
+    ): Pair<String, String> {
         var lastError = "无可用镜像源"
         for (url in spec.urls) {
             if (!job.isActive) throw CancellationException("rootfs 安装已取消")
-            _status.value = LinuxEnvStatus.Downloading(0)
+            setStatus(spec.imageId, LinuxEnvStatus.Downloading(0))
             try {
                 val sha = downloader.download(
                     url = url,
                     dest = pkg,
                     onProgress = { bytes ->
+                        // sizeBytes 未知（自定义条目）= -1 不定量（Downloading 契约，M3）
                         val pct = if (spec.sizeBytes > 0) {
                             (bytes * 100 / spec.sizeBytes).toInt().coerceIn(0, 100)
-                        } else 0
-                        _status.value = LinuxEnvStatus.Downloading(pct)
+                        } else -1
+                        setStatus(spec.imageId, LinuxEnvStatus.Downloading(pct))
                     },
                     isActive = { job.isActive },
                 )
-                if (sha.equals(spec.sha256, ignoreCase = true)) return url
+                if (spec.sha256.isBlank() || sha.equals(spec.sha256, ignoreCase = true)) return url to sha
                 lastError = "sha256 校验不符（镜像可能被篡改或传输损坏）"
             } catch (e: CancellationException) {
                 throw e

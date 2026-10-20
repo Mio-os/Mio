@@ -53,11 +53,11 @@ arm64-v8a/libproot_loader.so  44ef39c1e1a18c09f6e4c4b5d6f8bba82d30596598bd155ec1
 
 **缺席不阻塞**：proot 缺位/不可执行 → `CapabilityProbe.proot=false`，`workenv_shell` 回「❌ proot 不可用（本机限制）」可读文本，**L0/L1 文件八件套照常**（分层降级成立，M2方案 §5）。
 
-## ①c rootfs 镜像（不随包 = 非分发物，2026-10-05 M2 T14）
+## ①c rootfs 镜像（不随包 = 非分发物，2026-10-05 M2 T14；M3 多容器增补见节末）
 
 **Alpine Linux rootfs 不打包进 APK**——运行时按需从官方源下载，故本模块不「分发」Alpine，无随包许可证义务；此节只登记来源与校验口径供溯源。
 
-- **镜像源表代码写死**（`linuxenv/RootfsRegistry.kt`，用户永不输入 URL）：Alpine **3.24.2**（实施日 latest-stable 点版本），单 ABI **aarch64**（2026-10-05 ABI 收敛：x86_64 镜像 spec 随二进制同日注销，`specFor("x86_64")` = null）。
+- **内置镜像源表代码写死**（`linuxenv/RootfsRegistry.kt`）：Alpine **3.24.2**（实施日 latest-stable 点版本），单 ABI **aarch64**（2026-10-05 ABI 收敛：x86_64 镜像 spec 随二进制同日注销，`specFor("x86_64")` = null）。
 - **sha256 全串硬编码**（抄官方 `.sha256` 校验件；`RootfsInstaller` 边下边算单遍硬验，不符即删件换源）：
 ```
 aarch64  alpine-minirootfs-3.24.2-aarch64.tar.gz  9bf70a7f18ea44094cbb5f70c58f9af129c8214745743db0e68e5502cc2ce773  (4028030 B)
@@ -66,6 +66,11 @@ aarch64  alpine-minirootfs-3.24.2-aarch64.tar.gz  9bf70a7f18ea44094cbb5f70c58f9a
 - **failover 源序**（`RootfsImageSpec.urls`，主源在前）：dl-cdn.alpinelinux.org → 阿里云镜像 → 中科大镜像 → tuna（末位兜底；tuna 当前网络 403，带 UA range-GET 亦拒，故列末位）。
 - **许可证**：Alpine rootfs = 各上游包各自许可证的聚合（Alpine 官方发行），我方**不再分发**（运行时下载），仅在设备本地 `rootfs/` 目录缓存；升级 = 改常量出新 imageId，旧树并存至新装成功后由 uninstall 全清。
 - **知情项**：下载链的 sha256 硬验是唯一完整性保证，源被投毒则校验不符自动换源，不换校验值。（原「x86_64 件无真机实测」知情项随 ABI 收敛作废。）
+
+**M3 多容器增补（2026-10-21，M3方案 M3-D1/D5/D7；用户明令修订口径）**：
+- **自定义容器 = 用户输入 URL**（`workenv/containers.json` 登记表持久）：sha256 输入位**可选**——填了 = 全串硬验（不符拒装）；**不填 = 跳验装「未校验」容器**（`RootfsMeta.verified=false`，容器列表页标红警示）。原「用户永不输入 URL」口径**作废**；内置官方条目（Alpine）硬验口径不动。
+- **责任口径**：自定义容器非我方分发物、亦非我方核验物——**rootfs 内容安全与 ABI 正确性由用户自负**（AI 在未校验容器内跑命令 = 第三方内容以 app uid 执行，标红 + 添加弹窗警示为知情项，不拦执行；审批闸门照常兜底）。无 failover（单源直链）、无总量字节数（下载进度不定量）。
+- 卸载 = 按镜像目录删（多容器并存互不影响）；对齐官方 imageId 的登记条目不可删登记（只可卸载）。
 
 ## ② 外来源码
 

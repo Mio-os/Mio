@@ -55,5 +55,7 @@ fun WorkEnvDetailScreen(
         onExportClick = saf.launchExport,
         onDeleteEnvRequest = viewModel::onDeleteEnvRequest,
         onDeleteEnvConfirm = { viewModel.onDeleteEnvConfirm(onBack) },
+        onRootfsBindClick = viewModel::onRootfsBindClick,
+        onRootfsBindSelect = viewModel::onRootfsBindSelect,
     )
 }

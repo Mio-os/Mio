@@ -8,9 +8,10 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
 /**
- * rootfs 镜像元数据（`workenv/rootfs/<imageId>/meta.json`，M2方案 §3.2）。
+ * rootfs 镜像元数据（`workenv/rootfs/<imageId>/meta.json`，M2方案 §3.2 + M3 verified）。
  * 与镜像树同目录 ⇒ 目录 rename 换位即「树+meta」一次性原子提交；
  * 体例照 [com.mine.minechat.core.workenv.store.WorkEnvMeta]（ignoreUnknownKeys、损坏=null、原子写）。
+ * [verified] = 安装时 sha256 硬验过：M2 存量 meta 无字段读 true（当时恒硬验）；M3 自定义未填 sha256 = false。
  */
 @Serializable
 data class RootfsMeta(
@@ -23,6 +24,7 @@ data class RootfsMeta(
     val installedAt: Long = 0L,
     /** 实际下载成功的源（failover 落点，排查用）。 */
     val sourceUrl: String = "",
+    val verified: Boolean = true,
 )
 
 /** meta.json 读写：损坏 = null 不抛（Doctor 据此判 Broken）；写 = 临时文件 + 原子替换。 */
@@ -54,7 +56,7 @@ object RootfsMetaIo {
         }
     }
 
-    /** meta → domain 投影（displayName 归注册表 spec，meta 不冗余存）。 */
+    /** meta → domain 投影（displayName 归登记条目，meta 不冗余存）。 */
     fun toImageInfo(meta: RootfsMeta, spec: RootfsImageSpec) = RootfsImageInfo(
         imageId = meta.imageId,
         displayName = spec.displayName,
@@ -63,5 +65,6 @@ object RootfsMetaIo {
         sha256 = meta.sha256,
         sizeBytes = meta.sizeBytes,
         installedAt = meta.installedAt,
+        verified = meta.verified,
     )
 }

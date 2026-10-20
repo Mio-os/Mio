@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mine.minechat.core.domain.repository.LinuxEnvRepository
 import com.mine.minechat.core.domain.repository.WorkEnvFileRepository
 import com.mine.minechat.core.domain.repository.WorkEnvRepository
 import com.mine.minechat.core.model.WorkEnvFileEntry
@@ -34,6 +35,7 @@ private const val TAG = "WorkEnvDetail"
 class WorkEnvDetailViewModel(
     private val workEnvRepo: WorkEnvRepository,
     private val fileRepo: WorkEnvFileRepository,
+    private val linuxEnvRepo: LinuxEnvRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(WorkEnvDetailUiState())
@@ -52,6 +54,16 @@ class WorkEnvDetailViewModel(
             }
             refreshDir()
             refreshStats()
+        }
+        // 容器绑定面（M3-D6）：绑定 id 现取 + 登记表流持续投影（候选行与悬空判定数据源）
+        viewModelScope.launch {
+            val rootfsId = workEnvRepo.getRootfsId(envId) ?: ""
+            _uiState.update { it.copy(rootfsId = rootfsId) }
+        }
+        viewModelScope.launch {
+            linuxEnvRepo.containers.collect { latest ->
+                _uiState.update { it.copy(containers = latest) }
+            }
         }
         // 能力档案独立取：进程冷启动后首调触发 Probe 真 exec（数枚进程各 3s 上限），
         // 不许拖住页面首帧；SettingsTab 对 capability=null 以「-」占位，到货即补。
@@ -99,9 +111,23 @@ class WorkEnvDetailViewModel(
         viewModelScope.launch { refreshDir() }
     }
 
-    /** 关闭当前弹层（预览 / 删文件确认 / 删工作区确认三者互斥，统一清空）。 */
+    /** 关闭当前弹层（预览 / 删文件确认 / 删工作区确认 / 容器绑定选择器四者互斥，统一清空）。 */
     fun onDialogDismiss() {
-        _uiState.update { it.copy(preview = null, deleteFileTarget = null, showDeleteEnvDialog = false) }
+        _uiState.update {
+            it.copy(preview = null, deleteFileTarget = null, showDeleteEnvDialog = false, showBindDialog = false)
+        }
+    }
+
+    // ---- 容器绑定（M3-D6）----
+
+    fun onRootfsBindClick() {
+        _uiState.update { it.copy(showBindDialog = true) }
+    }
+
+    /** 选中即生效并关闭：`''` = 跟随默认容器；不校验目标在装（悬空 = shell 前置可读错误，登记表流自会标）。 */
+    fun onRootfsBindSelect(imageId: String) {
+        _uiState.update { it.copy(showBindDialog = false, rootfsId = imageId) }
+        viewModelScope.launch { workEnvRepo.setRootfsId(_uiState.value.envId, imageId) }
     }
 
     /** snackbar 已消费 [WorkEnvDetailUiState.errorText]，清空防重放。 */

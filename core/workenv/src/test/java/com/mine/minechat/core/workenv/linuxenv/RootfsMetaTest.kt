@@ -1,13 +1,14 @@
 package com.mine.minechat.core.workenv.linuxenv
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 
-/** [RootfsMetaIo] 3 例：往返 / 损坏=null / 未知字段容忍+缺腿默认（体例照 WorkEnvMetaTest）。 */
+/** [RootfsMetaIo] 4 例：往返 / 损坏=null / 未知字段容忍+缺腿默认（verified 默认 true）/ verified false 往返（M3）。 */
 class RootfsMetaTest {
 
     @TempDir
@@ -49,5 +50,17 @@ class RootfsMetaTest {
         assertEquals(0L, meta.sizeBytes)
         assertEquals(0L, meta.installedAt)
         assertEquals("", meta.sourceUrl)
+        assertTrue(meta.verified, "M2 存量 meta 无 verified 字段读 true（当时恒硬验）")
+    }
+
+    @Test
+    fun `verified false 往返保真_未校验容器标记`() {
+        val meta = RootfsMeta(
+            imageId = "custom-1", version = "自定义", abi = "aarch64",
+            sha256 = "实算值", verified = false,
+        )
+        RootfsMetaIo.writeAtomic(metaFile, meta)
+        assertEquals(meta, RootfsMetaIo.read(metaFile))
+        assertFalse(RootfsMetaIo.read(metaFile)!!.verified)
     }
 }

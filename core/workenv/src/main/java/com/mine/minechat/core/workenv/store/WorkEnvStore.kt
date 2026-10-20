@@ -43,6 +43,23 @@ class WorkEnvStore(private val baseDir: File) {
         envDirFor(id)?.let { WorkEnvMetaIo.read(File(it, WorkEnvMetaIo.META_FILE_NAME)) }
             ?.let(WorkEnvMetaIo::toDomain)
 
+    /** 读工作区 meta 原件（含 rootfsId 绑定；ShellExecutor 绑定解析消费，M3-D4）。工作区不存在 = null。 */
+    fun metaFor(id: String): WorkEnvMeta? =
+        envDirFor(id)?.let { WorkEnvMetaIo.read(File(it, WorkEnvMetaIo.META_FILE_NAME)) }
+
+    /** 改绑容器（写 meta.rootfsId + bump updatedAt，M3-D6）：不校验目标在装（悬空 = shell 前置可读错误）。 */
+    @Synchronized
+    fun setRootfsId(id: String, rootfsId: String) {
+        val envDir = envDirFor(id) ?: return
+        val metaFile = File(envDir, WorkEnvMetaIo.META_FILE_NAME)
+        val meta = WorkEnvMetaIo.read(metaFile) ?: return
+        WorkEnvMetaIo.writeAtomic(
+            metaFile,
+            meta.copy(rootfsId = rootfsId, updatedAt = System.currentTimeMillis()),
+        )
+        bump()
+    }
+
     @Synchronized
     fun create(name: String): WorkEnv {
         val now = System.currentTimeMillis()

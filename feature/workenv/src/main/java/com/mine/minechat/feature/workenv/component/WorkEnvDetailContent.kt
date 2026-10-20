@@ -46,6 +46,8 @@ internal fun WorkEnvDetailContent(
     onExportClick: () -> Unit,
     onDeleteEnvRequest: () -> Unit,
     onDeleteEnvConfirm: () -> Unit,
+    onRootfsBindClick: () -> Unit,
+    onRootfsBindSelect: (String) -> Unit,
 ) {
     // 条目三点动作弹层的目标（页面内 UI 局部态：只在「文件页签点三点」与「弹层自身」之间流转）
     var fileMenuFor by remember { mutableStateOf<WorkEnvFileEntry?>(null) }
@@ -72,6 +74,7 @@ internal fun WorkEnvDetailContent(
             onBreadcrumbClick = onBreadcrumbClick,
             onEntryMore = { fileMenuFor = it },
             onNameChange = onNameChange,
+            onRootfsBindClick = onRootfsBindClick,
             onExportClick = onExportClick,
             onDeleteEnvRequest = onDeleteEnvRequest,
         )
@@ -84,6 +87,7 @@ internal fun WorkEnvDetailContent(
         onDialogDismiss = onDialogDismiss,
         onDeleteFileConfirm = onDeleteFileConfirm,
         onDeleteEnvConfirm = onDeleteEnvConfirm,
+        onRootfsBindSelect = onRootfsBindSelect,
     )
 }
 
@@ -106,6 +110,7 @@ private fun WorkEnvDetailTabBody(
     onBreadcrumbClick: (Int) -> Unit,
     onEntryMore: (WorkEnvFileEntry) -> Unit,
     onNameChange: (String) -> Unit,
+    onRootfsBindClick: () -> Unit,
     onExportClick: () -> Unit,
     onDeleteEnvRequest: () -> Unit,
 ) {
@@ -122,6 +127,7 @@ private fun WorkEnvDetailTabBody(
         WorkEnvSettingsTab(
             uiState = uiState,
             onNameChange = onNameChange,
+            onRootfsBindClick = onRootfsBindClick,
             onExportClick = onExportClick,
             onDeleteEnvClick = onDeleteEnvRequest,
             modifier = tabModifier,
@@ -129,7 +135,7 @@ private fun WorkEnvDetailTabBody(
     }
 }
 
-/** 页面弹层挂载：条目三点动作弹层（删除转确认）/ 文件预览 sheet / 两枚删除确认弹窗。 */
+/** 页面弹层挂载：条目三点动作弹层（删除转确认）/ 文件预览 sheet / 两枚删除确认弹窗 / 容器绑定选择器（M3）。 */
 @Composable
 private fun WorkEnvDetailOverlays(
     uiState: WorkEnvDetailUiState,
@@ -139,6 +145,7 @@ private fun WorkEnvDetailOverlays(
     onDialogDismiss: () -> Unit,
     onDeleteFileConfirm: () -> Unit,
     onDeleteEnvConfirm: () -> Unit,
+    onRootfsBindSelect: (String) -> Unit,
 ) {
     fileMenuFor?.let { entry ->
         WorkEnvFileActionSheet(
@@ -157,6 +164,14 @@ private fun WorkEnvDetailOverlays(
         onDeleteFileConfirm = onDeleteFileConfirm,
         onDeleteEnvConfirm = onDeleteEnvConfirm,
     )
+    if (uiState.showBindDialog) {
+        ContainerBindDialog(
+            rootfsId = uiState.rootfsId,
+            containers = uiState.containers,
+            onSelect = onRootfsBindSelect,
+            onDismiss = onDialogDismiss,
+        )
+    }
 }
 
 /** 预览用的共享状态：两个页签预览只差 tab，条目/统计取同一份假数据。 */
@@ -190,6 +205,8 @@ private fun WorkEnvDetailFilesTabPreview() {
             onExportClick = {},
             onDeleteEnvRequest = {},
             onDeleteEnvConfirm = {},
+            onRootfsBindClick = {},
+            onRootfsBindSelect = {},
         )
     }
 }
@@ -213,6 +230,8 @@ private fun WorkEnvDetailSettingsTabPreview() {
             onExportClick = {},
             onDeleteEnvRequest = {},
             onDeleteEnvConfirm = {},
+            onRootfsBindClick = {},
+            onRootfsBindSelect = {},
         )
     }
 }

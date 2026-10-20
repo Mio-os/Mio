@@ -1,6 +1,7 @@
 package com.mine.minechat.core.workenv
 
 import android.content.Context
+import com.mine.minechat.core.workenv.linuxenv.ContainerRegistry
 import com.mine.minechat.core.workenv.linuxenv.LinuxEnvRepositoryImpl
 import com.mine.minechat.core.workenv.linuxenv.RootfsInstaller
 import com.mine.minechat.core.workenv.linuxenv.ShellExecutor
@@ -31,8 +32,18 @@ class WorkEnvEngine(
         nativeLibraryDir = File(context.applicationInfo.nativeLibraryDir),
     )
 
-    /** M2 rootfs 安装器：linuxEnv 门面与 probe 的 rootfsStatus 摘要**共用单例**（状态流同源）。 */
-    private val rootfsInstaller by lazy { RootfsInstaller(baseDir, abiProvider) }
+    /** M3 容器登记表：linuxEnv 门面 / shell 绑定解析 / probe 摘要共用单例（同源）。 */
+    private val containerRegistry by lazy { ContainerRegistry(baseDir, abiProvider) }
+
+    /** M3 rootfs 安装器（多实例）：容器解析与已知 id 均经登记表。 */
+    private val rootfsInstaller by lazy {
+        RootfsInstaller(
+            baseDir = baseDir,
+            abiProvider = abiProvider,
+            specById = containerRegistry::specById,
+            knownIds = containerRegistry::knownIds,
+        )
+    }
 
     val locator: BinaryLocator = BinaryLocator(nativeLibraryDir)
     val probe: CapabilityProbe = CapabilityProbe(
@@ -40,17 +51,22 @@ class WorkEnvEngine(
         abiProvider,
         busyboxLinkDir = File(baseDir, "bin"),
         prootTmpDir = File(baseDir, "tmp"),
-        rootfsStatusProvider = { linuxEnvStatusSummary(rootfsInstaller.status.value) },
+        rootfsStatusProvider = {
+            // 能力档案行 = 默认容器状态摘要（M3 v1 口径：不代表各工作区绑定容器，见 M3方案 §1 边界）
+            val defaultId = containerRegistry.defaultImageId()
+            if (defaultId == null) "未适配（本机 ABI 无默认容器）"
+            else linuxEnvStatusSummary(rootfsInstaller.statusOf(defaultId))
+        },
     )
     val store: WorkEnvStore = WorkEnvStore(baseDir)
     val search: SearchEngines = SearchEngines(RipgrepRunner(locator.ripgrep))
 
-    /** M2 L2 rootfs 安装链门面（LinuxEnvRepository 实现，惰性构建避免启动期触盘）。 */
-    val linuxEnv: LinuxEnvRepositoryImpl by lazy { LinuxEnvRepositoryImpl(rootfsInstaller) }
+    /** M3 容器登记 + 安装链门面（LinuxEnvRepository 实现，惰性构建避免启动期触盘）。 */
+    val linuxEnv: LinuxEnvRepositoryImpl by lazy { LinuxEnvRepositoryImpl(containerRegistry, rootfsInstaller) }
 
     /** M2 执行链门面（shell 只走 proot 容器；前置不过抛 WorkEnvShellException 可读消息；惰性构建）。 */
     val shell: ShellExecutor by lazy {
-        ShellExecutor(baseDir, locator, store, abiProvider)
+        ShellExecutor(baseDir, locator, store, abiProvider, containerRegistry::specById)
     }
 
     /** 工作区文件根（`envs/<id>/files/`）；工作区不存在 = null（工具层据此报「已删除，请重新绑定」）。 */

@@ -55,6 +55,8 @@ class WorkEnvViewModelTest {
             return env
         }
         override suspend fun rename(id: String, name: String): Unit = TODO()
+        override suspend fun setRootfsId(id: String, rootfsId: String): Unit = TODO()
+        override suspend fun getRootfsId(id: String): String? = null
         override suspend fun delete(id: String) {
             deletes += id
             workEnvs.value = workEnvs.value.filterNot { it.id == id } // 对齐真仓库：落库自动回流

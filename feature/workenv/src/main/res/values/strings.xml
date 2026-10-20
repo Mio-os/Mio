@@ -54,7 +54,9 @@
     <string name="workenv_cap_absent">缺席</string>
     <string name="workenv_cap_rootfs">Linux 镜像</string>
     <string name="workenv_cap_rootfs_bind">rootfs 绑定</string>
-    <string name="workenv_cap_rootfs_bind_value">Alpine（默认）</string>
+    <string name="workenv_container_bind_title">绑定容器</string>
+    <string name="workenv_container_bind_default">跟随默认（默认配置第一个）</string>
+    <string name="workenv_container_bind_missing">绑定的容器已删除，请重新绑定</string>
 
     <!-- 设置 TAB：数据 -->
     <string name="workenv_settings_data">数据</string>
@@ -67,25 +69,30 @@
     <string name="workenv_import_result_ok">已导入 %1$d 个文件</string>
     <string name="workenv_import_result_mixed">已导入 %1$d 个文件，%2$d 个失败（单文件须 ≤20MB）</string>
 
-    <!-- Linux 环境管理页（M2 · rootfs 镜像安装/重装/卸载） -->
-    <string name="workenv_linux_title">Linux 环境</string>
-    <string name="workenv_linux_card_title">Linux 镜像</string>
+    <!-- 容器列表页（M3 · 容器 = rootfs 镜像登记条目，装/重装/卸载/删登记） -->
+    <string name="workenv_linux_title">容器</string>
+    <string name="workenv_containers_empty">还没有容器，点右上角 + 添加（默认为官方 Alpine 链接）</string>
     <string name="workenv_linux_status">状态</string>
     <string name="workenv_linux_status_not_installed">未安装</string>
     <string name="workenv_linux_status_downloading">下载中（%1$d%%）</string>
+    <string name="workenv_linux_status_downloading_indeterminate">下载中…</string>
     <string name="workenv_linux_status_extracting">解压中（%1$d 条目）</string>
     <string name="workenv_linux_status_installed">已安装</string>
     <string name="workenv_linux_status_broken">损坏</string>
-    <string name="workenv_linux_broken_reason">原因</string>
-    <string name="workenv_linux_image">镜像</string>
-    <string name="workenv_linux_version">版本</string>
-    <string name="workenv_linux_sha256">校验</string>
-    <string name="workenv_linux_installed_at">安装时间</string>
     <string name="workenv_linux_install">下载安装</string>
     <string name="workenv_linux_installing">安装中…</string>
     <string name="workenv_linux_reinstall">重装</string>
     <string name="workenv_linux_uninstall">卸载</string>
-    <string name="workenv_linux_uninstall_title">卸载 Linux 镜像</string>
-    <string name="workenv_linux_uninstall_message">将删除已安装的 rootfs 镜像（所有工作区共享一份），AI 的 shell 命令将无法执行；文件工具不受影响，可随时重新下载安装。</string>
-    <string name="workenv_linux_note">镜像源由应用内置（Alpine 官方静态 rootfs），不提供自定义地址；下载完成后逐字节校验 sha256，不符自动换源重试。镜像全局共享一份，AI 的 shell 命令在 proot 容器内运行，与 Android 系统隔离。</string>
+    <string name="workenv_linux_uninstall_title">卸载容器</string>
+    <string name="workenv_linux_uninstall_message">将删除「%1$s」已安装的 rootfs（其他容器不受影响）；绑定它的工作区 shell 会提示未安装，文件工具不受影响，可随时重新下载安装。</string>
+    <string name="workenv_container_unverified">未校验</string>
+    <string name="workenv_container_remove">删除容器</string>
+    <string name="workenv_container_remove_title">删除容器</string>
+    <string name="workenv_container_remove_message">将卸载「%1$s」并从列表移除登记（其他容器不受影响）；绑定它的工作区需重新绑定，删除后不可恢复。</string>
+    <string name="workenv_container_add_title">添加容器</string>
+    <string name="workenv_container_add_url_label">rootfs 下载链接</string>
+    <string name="workenv_container_add_sha_label">sha256（可选）</string>
+    <string name="workenv_container_add_submit">添加并下载</string>
+    <string name="workenv_container_add_warning">⚠ 未填 sha256 = 不做完整性校验，直接信任该来源——AI 将在这个容器内执行命令，来源必须自己可信。</string>
+    <string name="workenv_container_add_verify_note">填写 sha256 后下载完成会逐字节硬校验，不符自动拒绝安装。</string>
 </resources>

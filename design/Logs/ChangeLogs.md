@@ -3,6 +3,16 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-21 · WorkEnv M3 多容器落地（T22–T24 + T25 回归收尾）：开放 rootfs 链接 + 容器登记表 + 安装链多实例 + 工作区绑定消费 + 容器列表页
+
+- **改了什么**（回滚点 = tag `rollback-20261021-workenv-m3-start`，开工令「创建回滚点开始」）：
+  - **契约**：model `RootfsImageInfo +verified` + 新 `ContainerInfo/ContainerState/AddContainerResult`；domain `LinuxEnvRepository` 扩容（containers 流 / defaultContainerUrl / addContainer / install(imageId) / uninstall(imageId) / removeContainer——旧单镜像 status 流退役）+ `WorkEnvRepository +setRootfsId/getRootfsId`。
+  - **core:workenv**：新 `linuxenv/ContainerRegistry`（`workenv/containers.json` 唯一列表真相：原子写/损坏空表/URL 对齐官方 ⇒ 条目对齐内置 imageId + 官方 sha256 预填/查重/resolve 三态/remove 拒 builtin）；`RootfsInstaller` 多实例化（per-imageId Mutex/状态流、同容器拒双跑异容器并行、**卸载只删该镜像目录**、空 sha256 **跳验**装未校验容器〔meta.verified=false + 实算 sha256 照记〕、不定量进度 -1）；`RootfsMeta +verified`；`LinuxEnvRepositoryImpl` 重写（containers combine + removeContainer 先卸树再删登记）；`ShellExecutor` 绑定解析（meta.rootfsId → specById 缝 → Doctor → -r 该树；默认缺席/悬空可读错误分流）；`ShellSessionManager` 会话键 `envId:imageId`；`WorkEnvStore +metaFor/setRootfsId`；Engine 三单例接线 + probe rootfsStatusProvider = 默认容器摘要。
+  - **UI**（feature/workenv）：WorkEnvScreen 顶栏**图标互换**（容器图标在前、加号最右）；LinuxEnvScreen 重构 = **容器列表页**（默认空态 / EntityCard 行 + 未校验徽标 + 状态副题纯文字翻新〔行高恒定零高度动画〕/ 三点动作弹层装/重装/卸载/删登记 / 双确认分流）；AddContainerDialog（**URL 占位符 = 官方默认链接、空输确认 = 添加官方容器**；sha256 可选 + 未填红警示/已填校验说明）；详情 TAB rootfs 绑定行 → **单选选择器**（EntityOptionRow 先例；跟随默认/各登记条目；悬空 error 色提示重绑）；退役 LinuxEnvStatusCard/LinuxEnvActions 两组件。铁律修订（模块 CLAUDE.md 第 9/10 条新口径）+ NOTICE ①c M3 增补。
+- **影响什么逻辑**：挂载链「容器 → 工作区（meta.rootfsId 正式消费，'' = 默认配置第一个 = 官方 Alpine）→ 助理（M1 已有）」兑现；多容器并存各自独立安装/状态互不干扰；自定义容器内容安全与 ABI 由用户自负（未校验标红知情项不拦执行，审批闸门照常兜底）；能力档案镜像行语义收窄为「默认容器」状态（M3 v1 边界，绑定容器状态在列表页/选择器可见）。**主库零迁移**（不触任何 database 文件）。
+- **验证**：`:core:workenv` 21 册 135 例（+ContainerRegistry 8、Installer 6→8、ShellExecutorPrepare 4→8、RootfsMeta+1、WorkEnvMeta+1）0 败（6 例 Windows symlink 环境性跳过照旧）；`:core:model`/`:feature:workenv`（3 册 18 例，LinuxEnvViewModelTest 重写 5 例 + 详情册 +1 绑定例，fakes 拆 WorkEnvTestFakes.kt）/`:feature:tools`（fake 同步两新接口成员）testDebugUnitTest 全绿；assembleDebug/Release 绿（`minechat-release-20261021-01-33.apk` 9.89MB）；lineGate 硬门过（本批新增/重写文件全部门内）。**UI 真机自测清单（M3方案 §4 六条）归用户**（企业规定）。
+- **连带**：`design/docs/工作环境实现.md` 同任务修订（头部/§2 存储绑定/§4 安装链/§5 执行链/§8 UI/§9 知情项/§10 索引）；M3方案 §6 实施记录 T22–T25；分家台账 M3 节勾满 + 全局 #48 状态更新；模块 CLAUDE.md 第 8/9/10 条与头部；FILETREE（core:workenv 与 feature/workenv 两区 + core:model/domain 三条 + 档案节点）。
+
 ## 2026-10-21 · WorkEnv M3 多容器立项：M3方案.md 六节 + 哈希铁律拍板修订（T21，纯文档零代码）
 
 - **改了什么**：新建 `design/功能/workenv/M3方案.md`（拍板 M3-D1–D8 + 现状核实 + 实施设计 T21–T25 + 验收口径 + 风险知情项）。分家台账 +「M3 · 多容器」节（T21 勾满、T22–T25 排期）+ 头部全局编号行补 #48；全局台账 +#48（workenv M3 多容器，方案定稿待开工令）；根 CLAUDE.md §1 路由行 + 模块 core/workenv/CLAUDE.md 头部指针 + FILETREE design/功能/workenv 节点，三处补 M3方案.md 指针与一句内容。

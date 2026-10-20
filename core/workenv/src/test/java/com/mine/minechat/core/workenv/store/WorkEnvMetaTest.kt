@@ -83,4 +83,23 @@ class WorkEnvMetaTest {
         assertEquals(meta, WorkEnvMetaIo.read(metaFile))
         assertEquals("alpine-3.24.2-aarch64", WorkEnvMetaIo.read(metaFile)!!.rootfsId)
     }
+
+    @Test
+    fun `Store setRootfsId 改绑往返且 bump updatedAt`() {
+        val store = WorkEnvStore(dir)
+        val env = store.create("绑定区")
+        assertEquals("", store.metaFor(env.id)!!.rootfsId, "新建工作区默认跟随默认容器（''）")
+
+        store.setRootfsId(env.id, "custom-123")
+        val after = store.metaFor(env.id)!!
+        assertEquals("custom-123", after.rootfsId)
+        assertTrue(after.updatedAt >= env.updatedAt, "改绑必须 bump updatedAt")
+
+        // 改回默认（清绑定）
+        store.setRootfsId(env.id, "")
+        assertEquals("", store.metaFor(env.id)!!.rootfsId)
+        // 不存在/损坏 = 静默免动作不抛
+        store.setRootfsId("no-such-env", "custom-123")
+        assertNull(store.metaFor("no-such-env"))
+    }
 }

@@ -1,16 +1,11 @@
 package com.mine.minechat.feature.workenv
 
-import com.mine.minechat.core.domain.repository.WorkEnvFileRepository
-import com.mine.minechat.core.domain.repository.WorkEnvRepository
+import com.mine.minechat.core.model.ContainerState
 import com.mine.minechat.core.model.WorkEnv
-import com.mine.minechat.core.model.WorkEnvCapability
 import com.mine.minechat.core.model.WorkEnvFileEntry
-import com.mine.minechat.core.model.WorkEnvFileText
-import com.mine.minechat.core.model.WorkEnvStats
 import com.mine.minechat.feature.workenv.component.WorkEnvImportFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -20,17 +15,19 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 /**
- * [WorkEnvDetailViewModel] 契约单测（纯 JVM，仓库全 fake）。改名 300ms 防抖 ⇒ 虚拟时钟模式：
+ * [WorkEnvDetailViewModel] 契约单测（纯 JVM，仓库 fake = [WorkEnvTestFakes] 三件）。改名 300ms 防抖 ⇒ 虚拟时钟模式：
  * 类字段 StandardTestDispatcher 落 Main + runTest(mainDispatcher)；advanceTimeBy 边界排他
  * （恰在目标时刻的任务不执行）⇒ 防抖用例一律 299 断未落、+2 越界断已落、advanceUntilIdle 收尾。
  * 覆盖：load 未命中短路 / 防抖合并与切页签立即冲刷 / 空白回退原名 / 读取失败一次性提示 /
- * 面包屑寻址 / 导入计数与导出命名兜底。writePendingExport 带 ContentResolver/Uri，Android 门内不测。
+ * 面包屑寻址 / 导入计数与导出命名兜底 / 容器绑定读取投影与选中即落库。
+ * writePendingExport 带 ContentResolver/Uri，Android 门内不测。
  * uiState 是 asStateFlow 直读（无 WhileSubscribed，免订阅）。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -48,60 +45,13 @@ class WorkEnvDetailViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private class FakeWorkEnvRepository : WorkEnvRepository {
-        override val workEnvs = MutableStateFlow<List<WorkEnv>>(emptyList())
-        val stored = mutableMapOf<String, WorkEnv>()
-        val renames = mutableListOf<Pair<String, String>>()
-        val deletes = mutableListOf<String>()
-        override suspend fun getById(id: String): WorkEnv? = stored[id]
-        override suspend fun create(name: String): WorkEnv = TODO()
-        override suspend fun rename(id: String, name: String) {
-            renames += id to name
-            stored[id]?.let { stored[id] = it.copy(name = name) } // 对齐真仓库：落库回流，getById 再读是新名
-        }
-        override suspend fun delete(id: String) {
-            deletes += id
-            stored.remove(id)
-        }
-    }
-
-    private class FakeWorkEnvFileRepository : WorkEnvFileRepository {
-        val listDirCalls = mutableListOf<Pair<String, String>>()
-        val readTextCalls = mutableListOf<Pair<String, String>>()
-        val importCalls = mutableListOf<Triple<String, String, String>>()
-        val importFail = mutableSetOf<String>()
-        val exportZipCalls = mutableListOf<String>()
-        var exportZipBytes: ByteArray? = null
-        var readTextResult: WorkEnvFileText? = null
-        val cap = WorkEnvCapability(abi = "arm64-v8a", ripgrep = true, busybox = true, jq = true, toybox = true)
-        override suspend fun listDir(envId: String, relPath: String): List<WorkEnvFileEntry>? {
-            listDirCalls += envId to relPath
-            return emptyList()
-        }
-        override suspend fun readText(envId: String, relPath: String, maxBytes: Int): WorkEnvFileText? {
-            readTextCalls += envId to relPath
-            return readTextResult
-        }
-        override suspend fun importFile(envId: String, relDir: String, name: String, bytes: ByteArray): String? {
-            importCalls += Triple(envId, relDir, name)
-            return if (name in importFail) null else "files/$name"
-        }
-        override suspend fun delete(envId: String, relPath: String): Boolean = TODO()
-        override suspend fun exportZip(envId: String): ByteArray? {
-            exportZipCalls += envId
-            return exportZipBytes
-        }
-        override suspend fun stats(envId: String): WorkEnvStats = WorkEnvStats(0, 0L)
-        override suspend fun capabilities(): WorkEnvCapability = cap
-    }
-
     private fun entry(name: String, relPath: String, isDirectory: Boolean) =
         WorkEnvFileEntry(name = name, relPath = relPath, isDirectory = isDirectory)
 
     @Test
     fun `load未命中数据字段保持默认不列目录`() = runTest(mainDispatcher) {
         val fileRepo = FakeWorkEnvFileRepository()
-        val vm = WorkEnvDetailViewModel(FakeWorkEnvRepository(), fileRepo)
+        val vm = WorkEnvDetailViewModel(FakeWorkEnvRepository(), fileRepo, FakeLinuxEnvRepository())
         vm.load("ghost")
         advanceUntilIdle()
         val s = vm.uiState.value
@@ -117,7 +67,7 @@ class WorkEnvDetailViewModelTest {
     @Test
     fun `连续改名防抖静默后只落库一次`() = runTest(mainDispatcher) {
         val repo = FakeWorkEnvRepository().apply { stored["e1"] = WorkEnv(id = "e1", name = "原名") }
-        val vm = WorkEnvDetailViewModel(repo, FakeWorkEnvFileRepository())
+        val vm = WorkEnvDetailViewModel(repo, FakeWorkEnvFileRepository(), FakeLinuxEnvRepository())
         vm.load("e1")
         advanceUntilIdle()
         vm.onNameChange("新名一")
@@ -133,7 +83,7 @@ class WorkEnvDetailViewModelTest {
     @Test
     fun `防抖期内切页签立即先冲改名`() = runTest(mainDispatcher) {
         val repo = FakeWorkEnvRepository().apply { stored["e1"] = WorkEnv(id = "e1", name = "原名") }
-        val vm = WorkEnvDetailViewModel(repo, FakeWorkEnvFileRepository())
+        val vm = WorkEnvDetailViewModel(repo, FakeWorkEnvFileRepository(), FakeLinuxEnvRepository())
         vm.load("e1")
         advanceUntilIdle()
         vm.onNameChange("新名")
@@ -150,7 +100,7 @@ class WorkEnvDetailViewModelTest {
     @Test
     fun `名字全空白防抖到期回退原名零落库`() = runTest(mainDispatcher) {
         val repo = FakeWorkEnvRepository().apply { stored["e1"] = WorkEnv(id = "e1", name = "原名") }
-        val vm = WorkEnvDetailViewModel(repo, FakeWorkEnvFileRepository())
+        val vm = WorkEnvDetailViewModel(repo, FakeWorkEnvFileRepository(), FakeLinuxEnvRepository())
         vm.load("e1")
         advanceUntilIdle()
         vm.onNameChange("   ")
@@ -166,7 +116,7 @@ class WorkEnvDetailViewModelTest {
     fun `读文件失败置一次性提示不开预览可清位`() = runTest(mainDispatcher) {
         val repo = FakeWorkEnvRepository().apply { stored["e1"] = WorkEnv(id = "e1", name = "区") }
         val fileRepo = FakeWorkEnvFileRepository()
-        val vm = WorkEnvDetailViewModel(repo, fileRepo)
+        val vm = WorkEnvDetailViewModel(repo, fileRepo, FakeLinuxEnvRepository())
         vm.load("e1")
         advanceUntilIdle()
         vm.onEntryClick(entry("a.txt", "a.txt", isDirectory = false))
@@ -182,7 +132,7 @@ class WorkEnvDetailViewModelTest {
     fun `面包屑中间段与根寻址`() = runTest(mainDispatcher) {
         val repo = FakeWorkEnvRepository().apply { stored["e1"] = WorkEnv(id = "e1", name = "区") }
         val fileRepo = FakeWorkEnvFileRepository()
-        val vm = WorkEnvDetailViewModel(repo, fileRepo)
+        val vm = WorkEnvDetailViewModel(repo, fileRepo, FakeLinuxEnvRepository())
         vm.load("e1")
         advanceUntilIdle()
         vm.onEntryClick(entry("c", "a/b/c", isDirectory = true)) // 下钻最深
@@ -202,7 +152,7 @@ class WorkEnvDetailViewModelTest {
     fun `导入三中一败计数回调与导出命名兜底`() = runTest(mainDispatcher) {
         val repo = FakeWorkEnvRepository().apply { stored["e1"] = WorkEnv(id = "e1", name = "区") }
         val fileRepo = FakeWorkEnvFileRepository().apply { importFail += "bad" }
-        val vm = WorkEnvDetailViewModel(repo, fileRepo)
+        val vm = WorkEnvDetailViewModel(repo, fileRepo, FakeLinuxEnvRepository())
         vm.load("e1")
         advanceUntilIdle()
         var result: Pair<Int, Int>? = null
@@ -232,5 +182,46 @@ class WorkEnvDetailViewModelTest {
         advanceUntilIdle()
         assertEquals("workenv.zip", ready2, "名称空白走兜底名")
         assertEquals(listOf("e1", "e2"), fileRepo.exportZipCalls)
+    }
+
+    @Test
+    fun `容器绑定_读取投影选中即落库悬空可判定`() = runTest(mainDispatcher) {
+        val repo = FakeWorkEnvRepository().apply {
+            stored["e1"] = WorkEnv(id = "e1", name = "区")
+            rootfsIds["e1"] = "custom-1"
+        }
+        val linuxEnv = FakeLinuxEnvRepository().apply {
+            containersFlow.value = listOf(
+                ContainerState(
+                    info = com.mine.minechat.core.model.ContainerInfo(
+                        imageId = "custom-1", displayName = "my-rootfs",
+                        url = "https://example.com/x.tar.gz",
+                    ),
+                    status = com.mine.minechat.core.model.LinuxEnvStatus.NotInstalled,
+                ),
+            )
+        }
+        val vm = WorkEnvDetailViewModel(repo, FakeWorkEnvFileRepository(), linuxEnv)
+        vm.load("e1")
+        advanceUntilIdle()
+        val loaded = vm.uiState.value
+        assertEquals("custom-1", loaded.rootfsId, "load 现取绑定 id")
+        assertEquals("my-rootfs", loaded.rootfsBindName, "登记表内可解析显示名")
+        assertFalse(loaded.rootfsBindMissing)
+
+        // 选中即生效并关闭：'' = 跟随默认
+        vm.onRootfsBindClick()
+        assertTrue(vm.uiState.value.showBindDialog)
+        vm.onRootfsBindSelect("")
+        runCurrent()
+        assertEquals("", vm.uiState.value.rootfsId, "改绑即时投影")
+        assertFalse(vm.uiState.value.showBindDialog, "选中即关闭")
+        assertEquals(listOf("e1" to ""), repo.setRootfsCalls, "落库一次")
+
+        // 悬空：绑定的 id 不在登记表 → missing 判定真（SettingsTab 标红重绑提示）
+        vm.onRootfsBindSelect("ghost")
+        runCurrent()
+        assertTrue(vm.uiState.value.rootfsBindMissing)
+        assertNull(vm.uiState.value.rootfsBindName)
     }
 }

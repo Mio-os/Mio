@@ -1,31 +1,38 @@
 package com.mine.minechat.feature.workenv
 
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.AppSnackbarHost
 import com.mine.minechat.core.designsystem.component.AppSnackbarState
 import com.mine.minechat.core.designsystem.component.AppSnackbarType
-import com.mine.minechat.core.designsystem.component.ConfirmDialog
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
-import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.model.ContainerInfo
+import com.mine.minechat.core.model.ContainerState
 import com.mine.minechat.core.model.LinuxEnvStatus
 import com.mine.minechat.core.model.RootfsImageInfo
-import com.mine.minechat.feature.workenv.component.LinuxEnvActions
-import com.mine.minechat.feature.workenv.component.LinuxEnvStatusCard
+import com.mine.minechat.feature.workenv.component.ContainerList
+import com.mine.minechat.feature.workenv.component.ContainerPageOverlays
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * Linux 环境管理页（薄壳，M2方案 §3.7）：注入 + 收集 + snackbar 一次性消费，UI 在 [LinuxEnvScreenContent]。
- * 入口 = 工作环境列表页顶栏第二图标；安装/重装/卸载全走仓库状态机流，页面零本地状态机。
+ * 容器列表页（薄壳，M3方案 §3.5）：注入 + 收集 + snackbar 一次性消费，UI 在 [LinuxEnvScreenContent]。
+ * 入口 = 工作环境列表页顶栏容器图标；右上 + = 添加容器（登记 + 自动安装一条龙）。
+ * 列表默认空（登记表空）；行 = 容器卡片（EntityCard），三点 = 动作弹层（装/重装/卸载/删登记）。
  */
 @Composable
 fun LinuxEnvScreen(
@@ -44,96 +51,148 @@ fun LinuxEnvScreen(
         uiState = uiState,
         snackbarState = snackbarState,
         onBack = onBack,
+        onAddClick = viewModel::onAddClick,
+        onAddUrlChange = viewModel::onAddUrlChange,
+        onAddSha256Change = viewModel::onAddSha256Change,
+        onAddConfirm = viewModel::onAddConfirm,
+        onAddDismiss = viewModel::onAddDismiss,
         onInstallClick = viewModel::onInstallClick,
         onReinstallClick = viewModel::onReinstallClick,
         onUninstallRequest = viewModel::onUninstallRequest,
-        onUninstallConfirm = viewModel::onUninstallConfirm,
-        onDialogDismiss = viewModel::onDialogDismiss,
+        onRemoveRequest = viewModel::onRemoveRequest,
+        onConfirmYes = viewModel::onConfirmYes,
+        onConfirmDismiss = viewModel::onConfirmDismiss,
     )
 }
 
-/** 主件：SettingsPage 骨架 + 状态卡 + 动作区（进度/三态钮/说明）+ 卸载确认弹窗。 */
+/** 主件：SettingsPage 骨架 + 顶栏加号 + 列表体 + 弹层挂载（列表体/弹层拆 component 守 200 行门）。 */
 @Composable
 private fun LinuxEnvScreenContent(
     uiState: LinuxEnvUiState,
     snackbarState: AppSnackbarState,
     onBack: () -> Unit,
-    onInstallClick: () -> Unit,
-    onReinstallClick: () -> Unit,
-    onUninstallRequest: () -> Unit,
-    onUninstallConfirm: () -> Unit,
-    onDialogDismiss: () -> Unit,
+    onAddClick: () -> Unit,
+    onAddUrlChange: (String) -> Unit,
+    onAddSha256Change: (String) -> Unit,
+    onAddConfirm: () -> Unit,
+    onAddDismiss: () -> Unit,
+    onInstallClick: (String) -> Unit,
+    onReinstallClick: (String) -> Unit,
+    onUninstallRequest: (ContainerInfo) -> Unit,
+    onRemoveRequest: (ContainerInfo) -> Unit,
+    onConfirmYes: () -> Unit,
+    onConfirmDismiss: () -> Unit,
 ) {
+    var menuFor by remember { mutableStateOf<ContainerState?>(null) }
     SettingsPage(
         title = stringResource(R.string.workenv_linux_title),
         onBack = onBack,
         snackbarHost = { AppSnackbarHost(snackbarState) },
+        topBarActions = {
+            IconButton(onClick = onAddClick) {
+                Icon(AppIcons.Add, contentDescription = stringResource(R.string.workenv_container_add_title))
+            }
+        },
+        contentScrollable = uiState.containers.isNotEmpty(),
     ) {
-        LinuxEnvStatusCard(status = uiState.status)
-        LinuxEnvActions(
-            status = uiState.status,
-            installing = uiState.installing,
+        ContainerList(
+            containers = uiState.containers,
+            busyIds = uiState.busyIds,
             onInstallClick = onInstallClick,
-            onReinstallClick = onReinstallClick,
-            onUninstallRequest = onUninstallRequest,
-            modifier = Modifier.padding(top = Dimens.spacingM),
+            onMore = { menuFor = it },
         )
     }
-
-    if (uiState.showUninstallDialog) {
-        ConfirmDialog(
-            title = stringResource(R.string.workenv_linux_uninstall_title),
-            message = stringResource(R.string.workenv_linux_uninstall_message),
-            confirmLabel = stringResource(R.string.workenv_linux_uninstall),
-            onDismiss = onDialogDismiss,
-            onConfirm = onUninstallConfirm,
-            confirmColor = MaterialTheme.colorScheme.error,
-        )
-    }
+    ContainerPageOverlays(
+        uiState = uiState,
+        menuFor = menuFor,
+        onMenuDismiss = { menuFor = null },
+        onInstallClick = onInstallClick,
+        onReinstallClick = onReinstallClick,
+        onUninstallRequest = onUninstallRequest,
+        onRemoveRequest = onRemoveRequest,
+        onAddUrlChange = onAddUrlChange,
+        onAddSha256Change = onAddSha256Change,
+        onAddConfirm = onAddConfirm,
+        onAddDismiss = onAddDismiss,
+        onConfirmYes = onConfirmYes,
+        onConfirmDismiss = onConfirmDismiss,
+    )
 }
+
+/** 预览共享假数据。 */
+private fun previewState(containers: List<ContainerState>) = LinuxEnvUiState(containers = containers)
 
 @Preview(showBackground = true)
 @Composable
-private fun LinuxEnvScreenNotInstalledPreview() {
+private fun LinuxEnvScreenEmptyPreview() {
     MineChatTheme {
         LinuxEnvScreenContent(
-            uiState = LinuxEnvUiState(),
+            uiState = previewState(emptyList()),
             snackbarState = rememberAppSnackbarState(),
             onBack = {},
+            onAddClick = {},
+            onAddUrlChange = {},
+            onAddSha256Change = {},
+            onAddConfirm = {},
+            onAddDismiss = {},
             onInstallClick = {},
             onReinstallClick = {},
             onUninstallRequest = {},
-            onUninstallConfirm = {},
-            onDialogDismiss = {},
+            onRemoveRequest = {},
+            onConfirmYes = {},
+            onConfirmDismiss = {},
         )
     }
 }
 
 @Preview(showBackground = true)
 @Composable
-private fun LinuxEnvScreenInstalledPreview() {
+private fun LinuxEnvScreenListPreview() {
     MineChatTheme {
         LinuxEnvScreenContent(
-            uiState = LinuxEnvUiState(
-                status = LinuxEnvStatus.Installed(
-                    RootfsImageInfo(
-                        imageId = "alpine-3.20.3-aarch64",
-                        displayName = "Alpine",
-                        version = "3.20.3",
-                        abi = "aarch64",
-                        sha256 = "a1b2c3d4e5f6".padEnd(64, '0'),
-                        sizeBytes = 78 * 1024 * 1024L,
-                        installedAt = System.currentTimeMillis(),
+            uiState = previewState(
+                listOf(
+                    ContainerState(
+                        info = ContainerInfo(
+                            imageId = "alpine-3.24.2-aarch64",
+                            displayName = "Alpine Linux 3.24.2（aarch64）",
+                            url = "https://dl-cdn.alpinelinux.org/x.tar.gz",
+                            sha256 = "9bf70a7f",
+                            builtin = true,
+                        ),
+                        status = LinuxEnvStatus.Installed(
+                            RootfsImageInfo(
+                                imageId = "alpine-3.24.2-aarch64",
+                                displayName = "Alpine Linux 3.24.2（aarch64）",
+                                version = "3.24.2",
+                                abi = "aarch64",
+                            ),
+                        ),
+                    ),
+                    ContainerState(
+                        info = ContainerInfo(
+                            imageId = "custom-1",
+                            displayName = "my-rootfs",
+                            url = "https://example.com/my-rootfs.tar.gz",
+                            sha256 = "",
+                        ),
+                        status = LinuxEnvStatus.Downloading(42),
                     ),
                 ),
             ),
             snackbarState = rememberAppSnackbarState(),
             onBack = {},
+            onAddClick = {},
+            onAddUrlChange = {},
+            onAddSha256Change = {},
+            onAddConfirm = {},
+            onAddDismiss = {},
             onInstallClick = {},
             onReinstallClick = {},
             onUninstallRequest = {},
-            onUninstallConfirm = {},
-            onDialogDismiss = {},
+            onRemoveRequest = {},
+            onConfirmYes = {},
+            onConfirmDismiss = {},
         )
     }
 }

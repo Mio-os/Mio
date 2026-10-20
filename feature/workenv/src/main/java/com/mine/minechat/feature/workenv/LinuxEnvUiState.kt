@@ -1,25 +1,26 @@
 package com.mine.minechat.feature.workenv
 
-import com.mine.minechat.core.model.LinuxEnvStatus
-import com.mine.minechat.core.model.RootfsImageInfo
+import com.mine.minechat.core.model.ContainerInfo
+import com.mine.minechat.core.model.ContainerState
 
 /**
- * Linux 环境管理页 UI 状态（M2方案 §3.7）。
- * [status] = 仓库状态机流原样投影（状态卡 + 进度 + 主按钮三态的唯一判据）；
- * [busy] = 安装/重装/卸载调用在飞（按钮禁用防重入）；
- * [message] = 仓库返回的可读错误文本（snackbar 一次性消费，成功 = null 静默，状态卡自会翻新）。
+ * 容器列表页 UI 状态（M3方案 §3.5，容器 = rootfs 镜像登记条目）。
+ * [containers] = 仓库容器流原样投影（默认空表 = 页面空态）；[busyIds] = 各容器安装/卸载/删除调用在飞
+ * （防重入按容器隔离，A 在装不拦 B）；[message] = 仓库可读错误（snackbar 一次性消费，成功静默）。
  */
 data class LinuxEnvUiState(
-    val status: LinuxEnvStatus = LinuxEnvStatus.NotInstalled,
-    val busy: Boolean = false,
-    val showUninstallDialog: Boolean = false,
+    val containers: List<ContainerState> = emptyList(),
+    val busyIds: Set<String> = emptySet(),
+    val showAddDialog: Boolean = false,
+    val addUrl: String = "",
+    val addSha256: String = "",
+    /** 卸载/删除确认弹窗目标（null = 关）；[confirmRemove] = true 走「删除登记」（仅自定义条目）。 */
+    val confirmTarget: ContainerInfo? = null,
+    val confirmRemove: Boolean = false,
     val message: String? = null,
+    /** 内置默认容器官方主源链接（添加弹窗占位符；本机 ABI 未适配 = ""）。 */
+    val defaultUrl: String = "",
 ) {
-    /** 已装镜像信息（状态卡数据源）；非 Installed 态 = null。 */
-    val installedImage: RootfsImageInfo?
-        get() = (status as? LinuxEnvStatus.Installed)?.image
-
-    /** 安装动作在飞（仓库状态机推进中，或 VM 调用未返回）。 */
-    val installing: Boolean
-        get() = busy || status is LinuxEnvStatus.Downloading || status is LinuxEnvStatus.Extracting
+    /** 添加弹窗可提交 = 链接非空，或空输但有默认链接可回退（占位符直接确认 = 添加官方容器）。 */
+    val canAdd: Boolean get() = addUrl.isNotBlank() || defaultUrl.isNotBlank()
 }

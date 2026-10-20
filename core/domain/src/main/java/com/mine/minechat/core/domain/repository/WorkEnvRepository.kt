@@ -20,6 +20,12 @@ interface WorkEnvRepository {
 
     suspend fun rename(id: String, name: String)
 
+    /** 改绑容器（写 meta.rootfsId，M3-D6）：`''` = 跟随默认容器；不校验目标在装（悬空 = shell 前置可读错误）。 */
+    suspend fun setRootfsId(id: String, rootfsId: String)
+
+    /** 当前绑定的容器 id（meta.rootfsId；工作区不存在/损坏 = null）。 */
+    suspend fun getRootfsId(id: String): String?
+
     /** 递归删 `envs/<id>/` 整目录；不回清任何助手的绑定列。 */
     suspend fun delete(id: String)
 }

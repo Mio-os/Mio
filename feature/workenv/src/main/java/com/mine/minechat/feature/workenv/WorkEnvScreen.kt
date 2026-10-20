@@ -28,8 +28,8 @@ import org.koin.androidx.compose.koinViewModel
 
 /**
  * 工作环境列表页（薄壳）：注入 + 收集 + 转交，UI 在 [WorkEnvScreenContent]。
- * 顶栏第一图标加号 → 起名创建；第二图标 → Linux 环境管理页（M2）；卡片三点 → 动作弹层
- * （删除转确认弹窗，EntityActionSheet 全项目唯一标准——2026-10-07 用户拍板收编直连捷径）。
+ * 顶栏 = 容器图标 + 加号**最右**（M3-D2 图标互换）；容器图标 → 容器列表页；加号 → 起名创建；
+ * 卡片三点 → 动作弹层（删除转确认弹窗，EntityActionSheet 全项目唯一标准——2026-10-07 用户拍板收编直连捷径）。
  */
 @Composable
 fun WorkEnvScreen(
@@ -72,16 +72,16 @@ private fun WorkEnvScreenContent(
         title = stringResource(R.string.workenv_title),
         onBack = onBack,
         topBarActions = {
-            IconButton(onClick = onCreateClick) {
-                Icon(
-                    imageVector = AppIcons.Add,
-                    contentDescription = stringResource(R.string.workenv_create_title),
-                )
-            }
             IconButton(onClick = onLinuxEnvClick) {
                 Icon(
                     imageVector = AppIcons.Workenv_Linux,
                     contentDescription = stringResource(R.string.workenv_linux_title),
+                )
+            }
+            IconButton(onClick = onCreateClick) {
+                Icon(
+                    imageVector = AppIcons.Add,
+                    contentDescription = stringResource(R.string.workenv_create_title),
                 )
             }
         },

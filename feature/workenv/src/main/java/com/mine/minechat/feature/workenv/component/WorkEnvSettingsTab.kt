@@ -39,12 +39,14 @@ private val createdAtFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDef
  * 基本信息 / 能力档案 / 数据三组气泡。
  * 能力档案 = Probe 真探测结果的只读展示：搜索引擎 ripgrep（内置）或 Kotlin（回退）；
  * busybox / jq / Shell（proot）/ Linux 镜像四行 M2 起为活状态（镜像行 = probe.get() 现取摘要，
- * 不进缓存 ⇒ 装卸后重进页即翻新）；rootfs 绑定行 v1 只读「Alpine（默认）」（M2方案 §3.7）。
+ * 不进缓存 ⇒ 装卸后重进页即翻新 = **默认容器**状态）；rootfs 绑定行 M3 起可点弹单选选择器
+ * （跟随默认 / 各登记容器；悬空 = error 色提示重绑）。
  */
 @Composable
 internal fun WorkEnvSettingsTab(
     uiState: WorkEnvDetailUiState,
     onNameChange: (String) -> Unit,
+    onRootfsBindClick: () -> Unit,
     onExportClick: () -> Unit,
     onDeleteEnvClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -62,7 +64,7 @@ internal fun WorkEnvSettingsTab(
             onValueChange = onNameChange,
         )
         WorkEnvInfoGroup(uiState)
-        WorkEnvCapabilityGroup(uiState)
+        WorkEnvCapabilityGroup(uiState, onRootfsBindClick)
         WorkEnvDataGroup(
             onExportClick = onExportClick,
             onDeleteEnvClick = onDeleteEnvClick,
@@ -94,9 +96,9 @@ private fun WorkEnvInfoGroup(uiState: WorkEnvDetailUiState) {
     }
 }
 
-/** 能力档案：搜索引擎 + ABI + M2 灰显三项 + Probe 人读摘要（可空）。 */
+/** 能力档案：搜索引擎 + ABI + M2 灰显三项 + Probe 人读摘要（可空）+ 容器绑定行（M3 可点弹选择器）。 */
 @Composable
-private fun WorkEnvCapabilityGroup(uiState: WorkEnvDetailUiState) {
+private fun WorkEnvCapabilityGroup(uiState: WorkEnvDetailUiState, onRootfsBindClick: () -> Unit) {
     val capability = uiState.capability
     CardGroup(title = { Text(stringResource(R.string.workenv_settings_capability)) }) {
         item(
@@ -146,8 +148,19 @@ private fun WorkEnvCapabilityGroup(uiState: WorkEnvDetailUiState) {
             },
         )
         item(
+            onClick = onRootfsBindClick,
             headlineContent = { Text(stringResource(R.string.workenv_cap_rootfs_bind)) },
-            supportingContent = { Text(stringResource(R.string.workenv_cap_rootfs_bind_value)) },
+            supportingContent = {
+                val bindName = uiState.rootfsBindName
+                when {
+                    uiState.rootfsBindMissing -> Text(
+                        stringResource(R.string.workenv_container_bind_missing),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    bindName == null -> Text(stringResource(R.string.workenv_container_bind_default))
+                    else -> Text(bindName)
+                }
+            },
         )
         val detail = capability?.detail.orEmpty()
         if (detail.isNotBlank()) {
@@ -230,9 +243,10 @@ private fun WorkEnvSettingsTabPreview() {
                     rootfsStatus = "已安装（Alpine 3.20.3）",
                 ),
             ),
+            onNameChange = {},
+            onRootfsBindClick = {},
             onExportClick = {},
             onDeleteEnvClick = {},
-            onNameChange = {},
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(Dimens.spacingL),
