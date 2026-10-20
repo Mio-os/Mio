@@ -45,8 +45,8 @@ class MemoryReadTool internal constructor(
     override val definition = ToolDefinition(
         name = "memory_read",
         description = "读取记忆。不带参数时返回三段：当前会话的现场状态卡、当前角色自己的记忆清单、全局记忆清单。" +
-            "带 paths 时读取具体内容：\"scene\" = 现场状态卡，\"/characters/背景.md\" 等路径 = 记忆文件全文（scope 缺省读当前角色的记忆，\"global\" 读全局记忆）。" +
-            "分工：关于用户本人的长期事实存在全局；关于本角色/剧情/设定的存在当前角色名下。",
+            "带 paths 时读取具体内容：\"scene\" = 现场状态卡，\"/characters/背景.md\" 等路径 = 记忆文件全文（scope 缺省读当前角色的记忆，\"session\" 读本会话域，\"global\" 读全局记忆）。" +
+            "分工：关于用户本人的长期事实存在全局；关于本角色/剧情/设定的存在当前角色名下；只在本局有效的存会话域。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -65,8 +65,8 @@ class MemoryReadTool internal constructor(
                         "scope",
                         buildJsonObject {
                             put("type", "string")
-                            put("enum", buildJsonArray { add("assistant"); add("global") })
-                            put("description", "paths 所属域：assistant = 当前角色的记忆（缺省）/ global = 用户全局记忆")
+                            put("enum", buildJsonArray { add("assistant"); add("session"); add("global") })
+                            put("description", "paths 所属域：assistant = 当前角色的记忆（缺省）/ session = 当前会话域 / global = 用户全局记忆")
                         },
                     )
                 },

@@ -5,11 +5,13 @@ import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
 import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.memory.dao.MemoryProgressDao
+import com.mine.minechat.core.memory.dao.MemoryRunDao
 import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryConsolidationStatus
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.MemoryScopeType
 import com.mine.minechat.core.model.log.MineLog
+import com.mine.minechat.core.memory.store.toEntity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,6 +40,7 @@ internal class MemoryConsolidationSchedulerImpl(
     private val selection: ChatSelection,
     private val messageRepo: MessageRepository,
     private val progressDao: MemoryProgressDao,
+    private val runDao: MemoryRunDao,
     private val sessionRepo: SessionRepository,
 ) : MemoryConsolidationScheduler {
 
@@ -129,10 +132,24 @@ internal class MemoryConsolidationSchedulerImpl(
                 .take(ASSISTANT_MANUAL_BATCH)
         }.getOrDefault(emptyList())
         var last: MemoryConsolidationRun? = null
+        val runs = mutableListOf<MemoryConsolidationRun>()
         for (session in sessions) {
             last = consolidator.consolidateConversation(session.id)
+            runs += last
+            recordRun(last) // 每个会话 run 落各自 SESSION 键（会话页弹窗看本会话的）
             if (last.error != null) break // 失败即止：剩余会话下次触发再沉淀
         }
+        // 助手键另落一行聚合（本档一次触发的总账：改删并集 / 首个错 / 总耗时）
+        val aggregate = MemoryConsolidationRun(
+            scope = MemoryScope.assistant(assistantId),
+            finishedAt = System.currentTimeMillis(),
+            fullReview = false,
+            changedPaths = runs.flatMap { it.changedPaths }.distinct(),
+            deletedPaths = runs.flatMap { it.deletedPaths }.distinct(),
+            durationMs = runs.sumOf { it.durationMs },
+            error = runs.firstOrNull { it.error != null }?.error,
+        )
+        recordRun(aggregate)
         updateState(key) { it.copy(running = false, lastRun = last) }
     }
 
@@ -178,6 +195,7 @@ internal class MemoryConsolidationSchedulerImpl(
         synchronized(failedScopes) {
             if (run.error != null) failedScopes += key else failedScopes.remove(key)
         }
+        recordRun(run)
         val pendingAfter = pendingTurnsOf(sessionId)
         updateState(key) { it.copy(running = false, lastRun = run, pendingTurns = pendingAfter) }
     }
@@ -202,7 +220,14 @@ internal class MemoryConsolidationSchedulerImpl(
         synchronized(failedScopes) {
             if (run.error != null) failedScopes += key else failedScopes.remove(key)
         }
+        recordRun(run)
         updateState(key) { it.copy(running = false, lastRun = run) }
+    }
+
+    /** 历史落库（run 自己的 scope 键；失败也记——失败原因同样是历史）。 */
+    private suspend fun recordRun(run: MemoryConsolidationRun) {
+        runCatching { runDao.insert(run.toEntity()) }
+            .onFailure { MineLog.w(TAG, "run history insert failed: ${it.message}") }
     }
 
     private fun updateState(key: String, transform: (MemoryConsolidationStatus) -> MemoryConsolidationStatus) {

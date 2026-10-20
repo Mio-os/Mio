@@ -43,6 +43,7 @@ class MemoryWriteTool internal constructor(
         name = "memory_write",
         description = "新建或整体覆盖一份记忆。path = \"scene\" 覆写当前会话的现场状态卡（用最新内容整卡重写）。" +
             "path = \"/characters/背景.md\" 等路径写记忆文件：scope 缺省（\"assistant\"）= 当前角色自己的记忆〔关于本角色/剧情/设定的信息〕，" +
+            "\"session\" = 本会话域〔随本会话存亡的临时记忆，如本局约定/临时设定〕，" +
             "\"global\" = 用户全局记忆〔关于用户本人的长期事实〕。if_version 传最近一次读到的 version（新建传 \"new\"）。仅在用户明确要求记住某事时使用。",
         inputSchema = writeSchema(
             extra = {
@@ -54,8 +55,8 @@ class MemoryWriteTool internal constructor(
                     "scope",
                     buildJsonObject {
                         put("type", "string")
-                        put("enum", buildJsonArray { add("assistant"); add("global") })
-                        put("description", "目标域：assistant = 当前角色的记忆（缺省）/ global = 用户全局记忆")
+                        put("enum", buildJsonArray { add("assistant"); add("session"); add("global") })
+                        put("description", "目标域：assistant = 当前角色的记忆（缺省）/ session = 当前会话域（随本会话存亡）/ global = 用户全局记忆")
                     },
                 )
                 put("if_version", ifVersionSchema())
@@ -100,7 +101,7 @@ class MemoryEditTool internal constructor(
     override val definition = ToolDefinition(
         name = "memory_edit",
         description = "在记忆文件里做一处精确替换（old_str 必须在文件中唯一）。new_str 留空 = 删除那一行。" +
-            "scope 缺省（\"assistant\"）= 当前角色自己的记忆，\"global\" = 用户全局记忆。if_version 传最近一次读到的 version。现场状态卡请用 memory_write 整卡重写。",
+            "scope 缺省（\"assistant\"）= 当前角色自己的记忆，\"session\" = 本会话域，\"global\" = 用户全局记忆。if_version 传最近一次读到的 version。现场状态卡请用 memory_write 整卡重写。",
         inputSchema = writeSchema(
             extra = {
                 put("old_str", buildJsonObject {
@@ -115,8 +116,8 @@ class MemoryEditTool internal constructor(
                     "scope",
                     buildJsonObject {
                         put("type", "string")
-                        put("enum", buildJsonArray { add("assistant"); add("global") })
-                        put("description", "目标域：assistant = 当前角色的记忆（缺省）/ global = 用户全局记忆")
+                        put("enum", buildJsonArray { add("assistant"); add("session"); add("global") })
+                        put("description", "目标域：assistant = 当前角色的记忆（缺省）/ session = 当前会话域（随本会话存亡）/ global = 用户全局记忆")
                     },
                 )
                 put("if_version", ifVersionSchema())
@@ -149,15 +150,15 @@ class MemoryDeleteTool internal constructor(
     override val definition = ToolDefinition(
         name = "memory_delete",
         description = "删除一份记忆文件（仅在用户明确要求彻底遗忘某主题时使用）。" +
-            "scope 缺省（\"assistant\"）= 当前角色自己的记忆，\"global\" = 用户全局记忆。if_version 传最近一次读到的 version。",
+            "scope 缺省（\"assistant\"）= 当前角色自己的记忆，\"session\" = 本会话域，\"global\" = 用户全局记忆。if_version 传最近一次读到的 version。",
         inputSchema = writeSchema(
             extra = {
                 put(
                     "scope",
                     buildJsonObject {
                         put("type", "string")
-                        put("enum", buildJsonArray { add("assistant"); add("global") })
-                        put("description", "目标域：assistant = 当前角色的记忆（缺省）/ global = 用户全局记忆")
+                        put("enum", buildJsonArray { add("assistant"); add("session"); add("global") })
+                        put("description", "目标域：assistant = 当前角色的记忆（缺省）/ session = 当前会话域（随本会话存亡）/ global = 用户全局记忆")
                     },
                 )
                 put("if_version", ifVersionSchema())
@@ -180,19 +181,25 @@ class MemoryDeleteTool internal constructor(
 
 // ---- 私有小件 ----
 
-/** scope 参数 → 域（M2-2：缺省 assistant；assistant 域的 id 由调用方结合 resolver 填）。 */
+/** scope 参数 → 域（M2-2 缺省 assistant；M3 后演进加 session 三值；具体 id 由调用方结合 resolver 填）。 */
 internal fun fileScopeOf(scopeRaw: String): MemoryScope = when (scopeRaw.trim().lowercase()) {
     "global" -> MemoryScope.global()
+    "session" -> MemoryScope(MemoryScopeType.SESSION, "")
     else -> MemoryScope(MemoryScopeType.ASSISTANT, "")
 }
 
-/** scope 域 + resolver → 具体域（assistant 需助手 id；无助手 = 可读错误）。 */
+/** scope 域 + resolver → 具体域（assistant/session 需语境 id；缺语境 = 可读错误）。 */
 internal suspend fun SceneResolver.resolveFileScope(scopeRaw: String): Pair<MemoryScope, String?> {
     val scope = fileScopeOf(scopeRaw)
     if (scope.type == MemoryScopeType.ASSISTANT) {
         val assistantId = assistantId()
             ?: return scope to "❌ 当前没有选中助手，无法操作角色记忆；如要操作全局请传 scope=\"global\"。"
         return MemoryScope.assistant(assistantId) to null
+    }
+    if (scope.type == MemoryScopeType.SESSION) {
+        val sessionId = sessionId()
+            ?: return scope to "❌ 当前没有会话语境，无法操作会话记忆。"
+        return MemoryScope.session(sessionId) to null
     }
     return scope to null
 }

@@ -28,14 +28,15 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.feature.memory.component.CreateFileDialog
+import com.mine.minechat.feature.memory.component.MemoryHistoryDialog
 import com.mine.minechat.feature.memory.component.memoryFileItems
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * 助手记忆页（M3-4 两页签版，入口 = 助手详情页·功能配置第三项，与设置页全局记忆同构）：
+ * 助手记忆页（M3 后演进·三级同构「记忆」，入口 = 助手详情页·功能配置第三项）：
  * 底部两页签「角色画像（默认 = /user-view/，这个角色眼中的你）/ 综合记忆（其余 = /characters//state//facts/）」；
- * 顶栏右上「+」= 新建当前页签前缀文件；其左重试形按钮 = 沉淀角色记忆（该助手会话逐个跑会话路）。
- * 纯助手域页面：会话级现场卡不在此展示（会话级入口待二期池）。
+ * 顶栏左 = 沉淀历史弹窗（本助手路的历史 + 状态，可清空）；右 = 重试形按钮「沉淀角色记忆」+「+」新建页签前缀文件。
+ * body 只放记忆本体；路由 assistantId 钉死归属，标题与全局页统一就叫「记忆」。
  */
 @Composable
 fun AssistantMemoryScreen(
@@ -45,9 +46,10 @@ fun AssistantMemoryScreen(
     onFileClick: (path: String) -> Unit,
 ) {
     LaunchedEffect(assistantId) { viewModel.load(assistantId) }
-    val name by viewModel.name.collectAsStateWithLifecycle()
     val files by viewModel.files.collectAsStateWithLifecycle()
     val tab by viewModel.tab.collectAsStateWithLifecycle()
+    val status by viewModel.consolidationStatus.collectAsStateWithLifecycle()
+    val runs by viewModel.runs.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
 
     val snackbarState = remember { AppSnackbarState() }
@@ -70,10 +72,20 @@ fun AssistantMemoryScreen(
         )
     }
 
+    var showHistoryDialog by rememberSaveable { mutableStateOf(false) }
+    if (showHistoryDialog) {
+        MemoryHistoryDialog(
+            status = status,
+            runs = runs,
+            onClear = viewModel::clearHistory,
+            onDismiss = { showHistoryDialog = false },
+        )
+    }
+
     AssistantMemoryContent(
-        title = stringResource(R.string.assistant_memory_title, name),
         files = files,
         tab = tab,
+        onShowHistory = { showHistoryDialog = true },
         onTabSelect = viewModel::onTabSelect,
         onBack = onBack,
         onFileClick = onFileClick,
@@ -85,9 +97,9 @@ fun AssistantMemoryScreen(
 
 @Composable
 private fun AssistantMemoryContent(
-    title: String,
     files: List<MemoryFile>,
     tab: Int,
+    onShowHistory: () -> Unit,
     onTabSelect: (Int) -> Unit,
     onBack: () -> Unit,
     onFileClick: (path: String) -> Unit,
@@ -96,7 +108,7 @@ private fun AssistantMemoryContent(
     snackbarHost: @Composable () -> Unit = {},
 ) {
     SettingsTabsPage(
-        title = title,
+        title = stringResource(R.string.memory_title),
         onBack = onBack,
         tabs = listOf(
             stringResource(R.string.assistant_memory_tab_view),
@@ -106,6 +118,11 @@ private fun AssistantMemoryContent(
         onTabSelect = onTabSelect,
         horizontalPadding = true,
         snackbarHost = snackbarHost,
+        topBarLeadingActions = {
+            IconButton(onClick = onShowHistory) {
+                Icon(AppIcons.History, contentDescription = stringResource(R.string.memory_history_title))
+            }
+        },
         topBarActions = {
             IconButton(onClick = onOrganize) {
                 Icon(AppIcons.Refresh, contentDescription = stringResource(R.string.assistant_memory_organize))
@@ -157,7 +174,6 @@ private fun AssistantMemoryContent(
 private fun AssistantMemoryScreenPreview() {
     MineChatTheme {
         AssistantMemoryContent(
-            title = "记忆 · 阿澈",
             files = listOf(
                 MemoryFile(
                     path = "/user-view/用户.md",
@@ -166,6 +182,7 @@ private fun AssistantMemoryScreenPreview() {
                 ),
             ),
             tab = 0,
+            onShowHistory = {},
             onTabSelect = {},
             onBack = {},
             onFileClick = {},

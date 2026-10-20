@@ -47,6 +47,33 @@
     <string name="chat_config_compress_model_required">未选择压缩模型，自动压缩不会触发。请到助手「模型配置 → 模型设置 → 压缩模型」中选择</string>
     <string name="chat_config_compress_now">立即压缩</string>
 
+    <!-- 配置区·会话记忆（M3 后演进三级同构第三级：点开本会话的记忆 sheet） -->
+    <string name="chat_config_memory">记忆</string>
+    <string name="chat_config_memory_value">现场卡 · 本会话文件</string>
+    <string name="session_memory_title">记忆</string>
+    <string name="session_memory_organize">立即沉淀本会话</string>
+    <string name="session_memory_scene_section">当前会话现场卡</string>
+    <string name="session_memory_scene_empty">还没有现场卡</string>
+    <string name="session_memory_scene_empty_desc">沉淀本会话后此处显示现场状态（人物 / 位置 / 时间 / 局势 + 事件流水）</string>
+    <string name="session_memory_files_section">本会话文件</string>
+    <string name="session_memory_files_empty">还没有会话记忆文件</string>
+    <string name="session_memory_files_empty_desc">点右上「+」新建，或在对话里让角色「记住到本会话」；随本会话存亡，不跨会话</string>
+    <string name="session_memory_create_title">新建记忆文件</string>
+    <string name="session_memory_create_label">文件名（存入 /notes/，随本会话存亡）</string>
+    <string name="session_memory_create_confirm">创建</string>
+    <string name="session_memory_cancel">取消</string>
+    <string name="session_memory_history_title">沉淀历史</string>
+    <string name="session_memory_history_empty">还没有沉淀记录</string>
+    <string name="session_memory_history_close">关闭</string>
+    <string name="session_memory_history_clear">清空历史</string>
+    <string name="session_memory_history_failed">失败：%1$s</string>
+    <string name="session_memory_history_changed">更新 %1$d 处 · %2$s</string>
+    <string name="session_memory_history_no_change">无变更 · %1$s</string>
+    <string name="session_memory_status_running">沉淀中…</string>
+    <string name="session_memory_status_done">上次沉淀完成，更新 %1$d 处</string>
+    <string name="session_memory_status_failed">上次沉淀失败：%1$s（新对话或手动可重试）</string>
+    <string name="session_memory_status_never">还没沉淀过；勾组聊天后自动触发</string>
+
     <!-- 上下文压缩·摘要卡（阶段 4；只读渲染，写操作二期） -->
     <string name="chat_summary_title">上下文摘要</string>
     <string name="chat_summary_tokens">≈%1$d token</string>

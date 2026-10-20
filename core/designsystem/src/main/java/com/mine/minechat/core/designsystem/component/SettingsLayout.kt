@@ -46,6 +46,7 @@ fun rememberSettingsTopAppBarState(): TopAppBarState {
 /**
  * 设置页面统一折叠顶栏：返回栏 + 折叠渐显的小标题，下方大标题随上滑收进返回栏。
  * 背景用 surfaceContainer（页面底色），与 MR 的 LargeFlexibleTopAppBar 观感一致。
+ * [leadingActions] = 返回键右侧、小标题左侧的槽（记忆页「沉淀历史」左侧钮，2026-10-20）。
  */
 @Composable
 fun SettingsCollapsingTopBar(
@@ -53,6 +54,7 @@ fun SettingsCollapsingTopBar(
     onBack: () -> Unit,
     topAppBarState: TopAppBarState,
     actions: @Composable RowScope.() -> Unit = {},
+    leadingActions: @Composable RowScope.() -> Unit = {},
 ) {
     val collapsedFraction = topAppBarState.collapsedFraction
     Column(
@@ -61,7 +63,7 @@ fun SettingsCollapsingTopBar(
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .statusBarsPadding(),
     ) {
-        // 返回栏：返回键 + 折叠后渐显的小标题
+        // 返回栏：返回键 + 左侧动作钮 + 折叠后渐显的小标题
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -74,6 +76,7 @@ fun SettingsCollapsingTopBar(
                     contentDescription = stringResource(R.string.settings_back),
                 )
             }
+            leadingActions()
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleLarge,

@@ -74,6 +74,7 @@ fun SettingsTabsPage(
     onTabSelect: (Int) -> Unit = {},
     horizontalPadding: Boolean = false,
     topBarActions: @Composable RowScope.() -> Unit = {},
+    topBarLeadingActions: @Composable RowScope.() -> Unit = {},
     snackbarHost: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -88,6 +89,7 @@ fun SettingsTabsPage(
                 onBack = onBack,
                 topAppBarState = topAppBarState,
                 actions = topBarActions,
+                leadingActions = topBarLeadingActions,
             )
         },
         snackbarHost = snackbarHost,

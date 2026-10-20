@@ -1,5 +1,6 @@
 package com.mine.minechat.core.domain.repository
 
+import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.core.model.MemorySceneCard
 import com.mine.minechat.core.model.MemoryScope
@@ -16,7 +17,7 @@ import kotlinx.coroutines.flow.Flow
  */
 interface MemoryRepository {
 
-    // ---- 文件库（GLOBAL / ASSISTANT 域）----
+    // ---- 文件库（三域：GLOBAL / ASSISTANT / SESSION〔M3 后演进：会话域放行，与本会话同寿〕）----
 
     fun filesFlow(scope: MemoryScope): Flow<List<MemoryFile>>
 
@@ -69,4 +70,12 @@ interface MemoryRepository {
 
     /** GLOBAL 域进度按消息 id 清（会话删除联动，分批调用；悬挂行无害、此为卫生清理）。 */
     suspend fun deleteGlobalProgressByMessages(messageIds: List<String>)
+
+    // ---- 沉淀历史（M3 后演进·用户拍板：三域键各查各的，可清空）----
+
+    /** 该域的沉淀 run 历史（倒序限量持久列表；含失败 run）。 */
+    fun runsFlow(scope: MemoryScope): Flow<List<MemoryConsolidationRun>>
+
+    /** 清空该域的沉淀历史（只清历史，不动记忆本体）。 */
+    suspend fun clearRuns(scope: MemoryScope)
 }

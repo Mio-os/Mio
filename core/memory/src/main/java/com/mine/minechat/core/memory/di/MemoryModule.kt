@@ -12,6 +12,7 @@ import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.memory.dao.MemoryFileDao
 import com.mine.minechat.core.memory.dao.MemoryProgressDao
+import com.mine.minechat.core.memory.dao.MemoryRunDao
 import com.mine.minechat.core.memory.dao.MemorySceneDao
 import com.mine.minechat.core.memory.db.MemoryDatabase
 import com.mine.minechat.core.memory.consolidate.MemoryConsolidator
@@ -21,7 +22,7 @@ import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 
 // 记忆模块装配（独立桶 memory.db + domain 两接口实现；方案 D2）。
-// destructive 有意为之：预览期口径，与 knowledge.db 同款（bump = 记忆清零，事前预告）。
+// destructive 有意为之：预览期口径，与 knowledge.db 同款（bump = 记忆清零，事前预告；v2 = 加 memory_runs）。
 // Consolidator / Scheduler 的依赖（流式 + 各仓库）全部经 Koin 类型解析——core:memory 只依赖 domain 接口。
 val memoryModule = module {
     single {
@@ -32,7 +33,8 @@ val memoryModule = module {
     single { get<MemoryDatabase>().memoryFileDao() }
     single { get<MemoryDatabase>().memorySceneDao() }
     single { get<MemoryDatabase>().memoryProgressDao() }
-    single<MemoryRepository> { MemoryRepositoryImpl(get(), get(), get()) }
+    single { get<MemoryDatabase>().memoryRunDao() }
+    single<MemoryRepository> { MemoryRepositoryImpl(get(), get(), get(), get()) }
     single {
         MemoryConsolidator(
             memoryRepo = get(),
@@ -51,6 +53,7 @@ val memoryModule = module {
             selection = get(),
             messageRepo = get(),
             progressDao = get(),
+            runDao = get(),
             sessionRepo = get(),
         )
     }

@@ -3,8 +3,8 @@ package com.mine.minechat.feature.memory
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
-import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.MemoryRepository
+import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryConsolidationStatus
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.core.model.MemoryScope
@@ -20,23 +20,18 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * 助手记忆页 VM（M3-4 两页签版）：路由 assistantId 钉死——
+ * 助手记忆页 VM（三级同构「记忆」）：路由 assistantId 钉死——
  * 文件清单 = 该助手域 filesFlow（UI 按 path 前缀分页签：tab0 角色画像 = /user-view/，tab1 综合记忆 = 其余）；
- * 「沉淀」顶栏钮 = organize(assistant)（该助手会话逐个跑会话路）。
- * 纯助手域页面：会话级现场卡不在此展示（用户拍板会话级先不做）。
+ * 「沉淀」顶栏钮 = organize(assistant)（该助手会话逐个跑会话路）；历史 = ASSISTANT 键聚合行。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AssistantMemoryViewModel(
     private val memoryRepo: MemoryRepository,
-    private val assistantRepo: AssistantRepository,
     private val scheduler: MemoryConsolidationScheduler,
 ) : ViewModel() {
 
     private val assistantId = MutableStateFlow("")
 
-    /** 助手名（页面标题用；空 = 未加载/已删除兜底「记忆」）。 */
-    private val _name = MutableStateFlow("")
-    val name: StateFlow<String> = _name.asStateFlow()
 
     val files: StateFlow<List<MemoryFile>> = assistantId
         .flatMapLatest { id ->
@@ -53,6 +48,13 @@ class AssistantMemoryViewModel(
     private val _tab = MutableStateFlow(0)
     val tab: StateFlow<Int> = _tab.asStateFlow()
 
+    /** 沉淀历史（ASSISTANT 键聚合行，历史弹窗消费）。 */
+    val runs: StateFlow<List<MemoryConsolidationRun>> = assistantId
+        .flatMapLatest { id ->
+            if (id.isBlank()) flowOf(emptyList()) else memoryRepo.runsFlow(MemoryScope.assistant(id))
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     /** 一次性提示（新建重名），UI 消费后清空。 */
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
@@ -60,9 +62,6 @@ class AssistantMemoryViewModel(
     fun load(id: String) {
         if (assistantId.value == id) return
         assistantId.value = id
-        viewModelScope.launch {
-            _name.value = runCatching { assistantRepo.getById(id)?.name.orEmpty() }.getOrDefault("")
-        }
     }
 
     fun onTabSelect(index: Int) {
@@ -74,6 +73,13 @@ class AssistantMemoryViewModel(
         val id = assistantId.value
         if (id.isBlank()) return
         viewModelScope.launch { scheduler.organize(MemoryScope.assistant(id)) }
+    }
+
+    /** 清空沉淀历史（只清历史行，不动记忆本体）。 */
+    fun clearHistory() {
+        val id = assistantId.value
+        if (id.isBlank()) return
+        viewModelScope.launch { memoryRepo.clearRuns(MemoryScope.assistant(id)) }
     }
 
     /** 新建空文件：当前页签决定前缀（角色画像 = /user-view/，综合记忆 = /characters/）。 */

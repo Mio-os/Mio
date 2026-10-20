@@ -12,6 +12,7 @@ import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.minechat.feature.chat.message.DisplayRegexSlowListStore
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentHost
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
+import com.mine.minechat.feature.chat.composer.SessionMemoryViewModel
 import com.mine.minechat.feature.chat.notify.AppForegroundTracker
 import com.mine.minechat.feature.chat.viewstate.ChatViewStateStore
 import org.koin.core.module.dsl.viewModel
@@ -84,4 +85,6 @@ val chatModule = module {
     single { RichContentPreheat(get(), get()) }
     viewModel { ChatViewModel(get()) }
     viewModelOf(::ChatDrawerViewModel)
+    // 会话记忆 sheet VM（M3 后演进三级同构第三级）：吃 domain 两接口，看当前会话的记忆
+    viewModelOf(::SessionMemoryViewModel)
 }

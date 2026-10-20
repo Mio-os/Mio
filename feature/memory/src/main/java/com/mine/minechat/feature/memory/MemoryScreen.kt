@@ -26,17 +26,18 @@ import com.mine.minechat.core.designsystem.component.SettingsTabsPage
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryConsolidationStatus
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.feature.memory.component.CreateFileDialog
-import com.mine.minechat.feature.memory.component.MemoryConsolidationSection
+import com.mine.minechat.feature.memory.component.MemoryHistoryDialog
 import com.mine.minechat.feature.memory.component.memoryFileItems
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * 设置页·全局记忆（M3方案 §1 M3-5）：底部两页签「用户画像（默认）/ 综合记忆」（知识库详情页同款骨架）；
- * 顶栏右上「+」= 新建当前页签前缀的记忆文件；其左重试形按钮 = 手动沉淀（全局路手动档，任何页签可用）；
- * 页尾 = 沉淀状态区。导出入口已撤（VM zip 逻辑保留待用）。
+ * 设置页·全局记忆（M3 后演进·三级同构「记忆」）：底部两页签「用户画像（默认）/ 综合记忆」；
+ * 顶栏左 = 沉淀历史弹窗（这条全局路的历史 + 状态，可清空）；右 = 重试形按钮「立即沉淀」+「+」新建页签前缀文件。
+ * body 只放记忆本体（文件两页签）——状态/历史全收进弹窗。导出入口已撤（VM zip 逻辑保留待用）。
  */
 @Composable
 fun MemoryScreen(
@@ -47,6 +48,7 @@ fun MemoryScreen(
     val files by viewModel.files.collectAsStateWithLifecycle()
     val tab by viewModel.tab.collectAsStateWithLifecycle()
     val status by viewModel.consolidationStatus.collectAsStateWithLifecycle()
+    val runs by viewModel.runs.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
 
     val snackbarState = remember { AppSnackbarState() }
@@ -70,10 +72,20 @@ fun MemoryScreen(
         )
     }
 
+    var showHistoryDialog by rememberSaveable { mutableStateOf(false) }
+    if (showHistoryDialog) {
+        MemoryHistoryDialog(
+            status = status,
+            runs = runs,
+            onClear = viewModel::clearHistory,
+            onDismiss = { showHistoryDialog = false },
+        )
+    }
+
     MemoryScreenContent(
         files = files,
         tab = tab,
-        status = status,
+        onShowHistory = { showHistoryDialog = true },
         onTabSelect = viewModel::onTabSelect,
         onBack = onBack,
         onFileClick = onFileClick,
@@ -87,7 +99,7 @@ fun MemoryScreen(
 private fun MemoryScreenContent(
     files: List<MemoryFile>,
     tab: Int,
-    status: MemoryConsolidationStatus,
+    onShowHistory: () -> Unit,
     onTabSelect: (Int) -> Unit,
     onBack: () -> Unit,
     onFileClick: (path: String) -> Unit,
@@ -106,6 +118,11 @@ private fun MemoryScreenContent(
         onTabSelect = onTabSelect,
         horizontalPadding = true,
         snackbarHost = snackbarHost,
+        topBarLeadingActions = {
+            IconButton(onClick = onShowHistory) {
+                Icon(AppIcons.History, contentDescription = stringResource(R.string.memory_history_title))
+            }
+        },
         topBarActions = {
             IconButton(onClick = onOrganize) {
                 Icon(AppIcons.Refresh, contentDescription = stringResource(R.string.memory_consolidation_organize))
@@ -141,12 +158,11 @@ private fun MemoryScreenContent(
                     memoryFileItems(files = shown, onFileClick = onFileClick)
                 }
             }
-            MemoryConsolidationSection(status = status, onOrganize = onOrganize)
         }
     }
 }
 
-/** 新建弹窗件 = component/MemoryCreateFileDialog.kt（守 Screen 200 软门拆出）。 */
+/** 弹窗件 = component/（CreateFileDialog 新建 + MemoryHistoryDialog 历史，守 Screen 200 软门拆出）。 */
 
 @Preview(showBackground = true)
 @Composable
@@ -161,7 +177,7 @@ private fun MemoryScreenPreview() {
                 ),
             ),
             tab = 0,
-            status = MemoryConsolidationStatus(),
+            onShowHistory = {},
             onTabSelect = {},
             onBack = {},
             onFileClick = {},

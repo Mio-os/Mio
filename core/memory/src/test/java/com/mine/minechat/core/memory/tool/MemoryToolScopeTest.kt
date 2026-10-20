@@ -3,6 +3,7 @@ package com.mine.minechat.core.memory.tool
 import com.mine.minechat.core.domain.repository.MemoryRepository
 import com.mine.minechat.core.memory.store.FakeMemoryFileDao
 import com.mine.minechat.core.memory.store.FakeMemoryProgressDao
+import com.mine.minechat.core.memory.store.FakeMemoryRunDao
 import com.mine.minechat.core.memory.store.FakeMemorySceneDao
 import com.mine.minechat.core.memory.store.MemoryRepositoryImpl
 import kotlinx.serialization.json.add
@@ -29,7 +30,7 @@ class MemoryToolScopeTest {
     }
 
     private val fileDao = FakeMemoryFileDao()
-    private val repo: MemoryRepository = MemoryRepositoryImpl(fileDao, FakeMemorySceneDao(), FakeMemoryProgressDao())
+    private val repo: MemoryRepository = MemoryRepositoryImpl(fileDao, FakeMemorySceneDao(), FakeMemoryProgressDao(), FakeMemoryRunDao())
 
     private suspend fun write(resolver: SceneResolver, path: String, content: String, scope: String? = null) =
         MemoryWriteTool(resolver, repo).invoke(
@@ -121,6 +122,38 @@ class MemoryToolScopeTest {
         assertFalse(result.isError)
         assertNull(fileDao.files.keys.firstOrNull { it.third == "/x.md" && it.first == "GLOBAL" })
         assertEquals(1, fileDao.files.keys.count { it.third == "/x.md" && it.first == "ASSISTANT" })
+    }
+
+    // ---- M3 后演进：session scope 三值 ----
+
+    @Test
+    fun `write scope session 落 SESSION 域（会话文件）`() = suspendToolTest {
+        val result = write(FakeResolver(), "/notes/本局约定.md", "- 只在本局有效\n", scope = "session")
+        assertFalse(result.isError)
+        assertEquals(1, fileDao.files.values.count { it.scopeType == "SESSION" && it.scopeId == "s1" })
+    }
+
+    @Test
+    fun `read scope session 读会话域文件（同路径三域各读各的）`() = suspendToolTest {
+        write(FakeResolver(), "/same.md", "角色版\n")
+        write(FakeResolver(), "/same.md", "全局版\n", scope = "global")
+        write(FakeResolver(), "/same.md", "会话版\n", scope = "session")
+        val sessionRead = MemoryReadTool(FakeResolver(), repo).invoke(
+            buildJsonObject {
+                put("scope", "session")
+                put("paths", buildJsonArray { add("/same.md") })
+            },
+        )
+        assertTrue("会话版" in sessionRead.text)
+        assertTrue("角色版" !in sessionRead.text)
+    }
+
+    @Test
+    fun `scope session 无会话语境回可读错误`() = suspendToolTest {
+        val result = write(FakeResolver(sid = null), "/notes/x.md", "- 临时\n", scope = "session")
+        assertTrue(result.isError)
+        assertTrue("会话语境" in result.text)
+        assertEquals(0, fileDao.files.size)
     }
 }
 

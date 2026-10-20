@@ -11,12 +11,13 @@ import org.junit.jupiter.api.Test
 /** 会话卡版本链契约（方案 D6）：锚祖先集选版 + 分叉互不污染 + trim 保最新 N 版。 */
 class SceneAnchorTest {
 
-    private fun repo(fakes: Fakes = Fakes()) = fakes to MemoryRepositoryImpl(fakes.file, fakes.scene, fakes.progress)
+    private fun repo(fakes: Fakes = Fakes()) = fakes to MemoryRepositoryImpl(fakes.file, fakes.scene, fakes.progress, FakeMemoryRunDao())
 
     private class Fakes(
         val file: FakeMemoryFileDao = FakeMemoryFileDao(),
         val scene: FakeMemorySceneDao = FakeMemorySceneDao(),
         val progress: FakeMemoryProgressDao = FakeMemoryProgressDao(),
+        val runs: FakeMemoryRunDao = FakeMemoryRunDao(),
     )
 
     private fun entity(id: String, sessionId: String, anchor: String, at: Long, content: String = "v$id") =

@@ -2,12 +2,14 @@ package com.mine.minechat.core.memory.store
 
 import com.mine.minechat.core.memory.dao.MemoryFileDao
 import com.mine.minechat.core.memory.dao.MemoryProgressDao
+import com.mine.minechat.core.memory.dao.MemoryRunDao
 import com.mine.minechat.core.memory.dao.MemorySceneDao
 import com.mine.minechat.core.memory.entity.MemoryFileEntity
 import com.mine.minechat.core.memory.entity.MemoryProgressEntity
 import com.mine.minechat.core.memory.entity.MemorySceneEntity
 import com.mine.minechat.core.memory.guard.findForbiddenMemoryContent
 import com.mine.minechat.core.domain.repository.MemoryRepository
+import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.core.model.MemorySceneCard
 import com.mine.minechat.core.model.MemoryScope
@@ -21,11 +23,13 @@ import java.util.UUID
 /**
  * [MemoryRepository] 实现（方案 D4/D6）：读-校-写全部在写锁内一次完成（两个写入方并发覆盖的根治位）；
  * SESSION 域现场卡走版本链（写入锚链尾消息 id、读取按调用方给的祖先集选版，分叉各自演进）。
+ * 文件库三域全放行（M3 后演进：SESSION 也能存文件——会话级手动新建/模型 session scope 直写）。
  */
 internal class MemoryRepositoryImpl(
     private val fileDao: MemoryFileDao,
     private val sceneDao: MemorySceneDao,
     private val progressDao: MemoryProgressDao,
+    private val runDao: MemoryRunDao,
 ) : MemoryRepository {
 
     companion object {
@@ -49,7 +53,7 @@ internal class MemoryRepositoryImpl(
     private val fileLock = Mutex()
     private val sceneLock = Mutex()
 
-    // ---- 文件库（GLOBAL / ASSISTANT）----
+    // ---- 文件库（三域：GLOBAL / ASSISTANT / SESSION〔M3 后演进放行，会话文件与本会话生命周期同寿〕）----
 
     override fun filesFlow(scope: MemoryScope): Flow<List<MemoryFile>> {
         val (type, id) = scope.toColumns()
@@ -69,7 +73,6 @@ internal class MemoryRepositoryImpl(
 
     override suspend fun writeFile(scope: MemoryScope, path: String, content: String, ifVersion: String?): MemoryWriteResult =
         fileLock.withLock {
-            if (!scope.type.usesFileStore) return@withLock rejectedSessionScope()
             val normalized = normalizeMemoryPath(path) ?: return@withLock rejectedPath(path)
             val (type, id) = scope.toColumns()
             val current = fileDao.getFile(type, id, normalized)
@@ -86,7 +89,6 @@ internal class MemoryRepositoryImpl(
         newStr: String,
         ifVersion: String?,
     ): MemoryWriteResult = fileLock.withLock {
-        if (!scope.type.usesFileStore) return@withLock rejectedSessionScope()
         val normalized = normalizeMemoryPath(path) ?: return@withLock rejectedPath(path)
         val (type, id) = scope.toColumns()
         val current = fileDao.getFile(type, id, normalized)
@@ -107,7 +109,6 @@ internal class MemoryRepositoryImpl(
 
     override suspend fun appendToFile(scope: MemoryScope, path: String, line: String, ifVersion: String?): MemoryWriteResult =
         fileLock.withLock {
-            if (!scope.type.usesFileStore) return@withLock rejectedSessionScope()
             val normalized = normalizeMemoryPath(path) ?: return@withLock rejectedPath(path)
             val (type, id) = scope.toColumns()
             val current = fileDao.getFile(type, id, normalized)
@@ -122,7 +123,6 @@ internal class MemoryRepositoryImpl(
 
     override suspend fun deleteFile(scope: MemoryScope, path: String, ifVersion: String?): MemoryWriteResult =
         fileLock.withLock {
-            if (!scope.type.usesFileStore) return@withLock rejectedSessionScope()
             val normalized = normalizeMemoryPath(path) ?: return@withLock rejectedPath(path)
             val (type, id) = scope.toColumns()
             val current = fileDao.getFile(type, id, normalized)
@@ -142,7 +142,6 @@ internal class MemoryRepositoryImpl(
         aliases: List<String>,
         body: String,
     ): MemoryWriteResult = fileLock.withLock {
-        if (!scope.type.usesFileStore) return@withLock rejectedSessionScope()
         val normalized = normalizeMemoryPath(path) ?: return@withLock rejectedPath(path)
         val (type, id) = scope.toColumns()
         val current = fileDao.getFile(type, id, normalized)
@@ -160,7 +159,6 @@ internal class MemoryRepositoryImpl(
     }
 
     override suspend fun deleteScopeFiles(scope: MemoryScope) {
-        if (!scope.type.usesFileStore) return
         val (type, id) = scope.toColumns()
         fileDao.deleteByScope(type, id)
     }
@@ -204,6 +202,18 @@ internal class MemoryRepositoryImpl(
         messageIds.chunked(DELETE_BATCH).forEach { progressDao.deleteGlobalProgressByMessages(it) }
     }
 
+    // ---- 沉淀历史（memory_runs，三域键各查各的）----
+
+    override fun runsFlow(scope: MemoryScope): Flow<List<MemoryConsolidationRun>> {
+        val (type, id) = scope.toColumns()
+        return runDao.runsByScope(type, id).map { entities -> entities.map { it.toDomain() } }
+    }
+
+    override suspend fun clearRuns(scope: MemoryScope) {
+        val (type, id) = scope.toColumns()
+        runDao.clearByScope(type, id)
+    }
+
     // ---- 内部收口 ----
 
     /** 内容两道闸（敏感护栏 + 48KB）通过后落库，返回 Success；闸不过返回 Rejected。 */
@@ -235,9 +245,6 @@ internal class MemoryRepositoryImpl(
 
     private fun rejectedPath(path: String) =
         MemoryWriteResult.Rejected("路径不合法 \"$path\"：请用以 .md 结尾的绝对路径，如 /topics/food.md。")
-
-    private fun rejectedSessionScope() =
-        MemoryWriteResult.Rejected("SESSION 域走会话状态卡（伪路径 scene），不使用文件库。")
 }
 
 /** 版本链选版：祖先集内最新的锚（分叉各自演进互不污染，方案 D6；DAO 已按 created_at 倒排）。 */

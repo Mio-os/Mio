@@ -2,12 +2,16 @@ package com.mine.minechat.core.memory.store
 
 import com.mine.minechat.core.memory.dao.MemoryFileDao
 import com.mine.minechat.core.memory.dao.MemoryProgressDao
+import com.mine.minechat.core.memory.dao.MemoryRunDao
 import com.mine.minechat.core.memory.dao.MemorySceneDao
 import com.mine.minechat.core.memory.entity.MemoryFileEntity
 import com.mine.minechat.core.memory.entity.MemoryProgressEntity
+import com.mine.minechat.core.memory.entity.MemoryRunEntity
 import com.mine.minechat.core.memory.entity.MemorySceneEntity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 
 /** 测试用内存 DAO 三件（语义镜像 Room SQL：场景版本倒排 / trim 保最新 N 版）。 */
 class FakeMemoryFileDao : MemoryFileDao {
@@ -73,5 +77,28 @@ class FakeMemoryProgressDao : MemoryProgressDao {
 
     override suspend fun deleteGlobalProgressByMessages(messageIds: List<String>) {
         rows.removeAll { it.scopeType == "GLOBAL" && it.messageId in messageIds }
+    }
+}
+
+/** 沉淀历史假 DAO（insert 全存；查询倒序限量；清空按 scope 键）。 */
+class FakeMemoryRunDao : MemoryRunDao {
+    private val state = MutableStateFlow<List<MemoryRunEntity>>(emptyList())
+
+    val inserted = mutableListOf<MemoryRunEntity>()
+
+    override suspend fun insert(entity: MemoryRunEntity) {
+        inserted += entity
+        state.value = (state.value + entity)
+    }
+
+    override fun runsByScope(scopeType: String, scopeId: String): Flow<List<MemoryRunEntity>> =
+        state.map { rows ->
+            rows.filter { it.scopeType == scopeType && it.scopeId == scopeId }
+                .sortedByDescending { it.finishedAt }
+                .take(MemoryRunDao.LIMIT)
+        }
+
+    override suspend fun clearByScope(scopeType: String, scopeId: String) {
+        state.value = state.value.filterNot { it.scopeType == scopeType && it.scopeId == scopeId }
     }
 }

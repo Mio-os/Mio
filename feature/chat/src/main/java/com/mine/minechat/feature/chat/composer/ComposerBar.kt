@@ -75,6 +75,8 @@ fun ComposerBar(
 ) {
     // 附件弹窗可见态：单击胶囊置 true，弹窗关闭/操作完成置 false
     var showAttachSheet by remember { mutableStateOf(false) }
+    // 会话记忆 sheet 可见态（配置区「记忆」块，2026-10-20）：点开时先收附件弹窗
+    var showSessionMemory by remember { mutableStateOf(false) }
     // 输入框内部状态：以 ViewModel 的 draft 为源初始化，再用两条 effect 与其双向同步
     val textFieldState = rememberTextFieldState(initialText = draft)
     ComposerDraftSync(
@@ -126,6 +128,13 @@ fun ComposerBar(
         onBindingClick = bindings.onBindingClick,
         onLocalToolsClick = bindings.onLocalToolsClick,
         onMcpClick = bindings.onMcpClick,
+        onMemoryClick = { showSessionMemory = true },
+    )
+
+    // 会话记忆 sheet（三级同构第三级）：现场卡 + 本会话文件 + 沉淀历史
+    SessionMemorySheet(
+        show = showSessionMemory,
+        onDismiss = { showSessionMemory = false },
     )
 }
 

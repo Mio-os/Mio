@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-20 · 记忆三级同构「记忆」+ 沉淀历史表（memory.db v2 清库）+ 会话域文件放行 + 工具 scope 三值
+
+- **用户四连拍板**：① 会话级入口 = 聊天配置面板「记忆」块弹 sheet（A 方案）；② 三级标题统一就叫「记忆」（助手页撤「· 助手名」），顶栏左 History=历史弹窗〔状态+run 列表+可清空〕、右重试形=立即沉淀、body 只放记忆（全局页状态区撤出收进弹窗）；③ **历史持久化选 A**——memory.db 加表 v1→v2 **清库重建（破坏性已预告，用户拍板接受：全部记忆/卡/进度清空——装机时生效）**；④ 会话级也能手动新建不要特例 ⇒ SESSION 域文件库放行（M1「会话级只有卡」边界推翻）。
+- **数据层**：memory_runs 表（run 归档含失败，scope 键各查各的倒序 50 条 + clearByScope）；MemoryRepository 接口 +runsFlow/clearRuns；scheduler 收尾 recordRun 落历史（助手手动档 = 每 SESSION 键一行 + ASSISTANT 键聚合一行）；RepositoryImpl 删 usesFileStore SESSION 拒绝六处（三域文件全放行）。
+- **工具面（模型可见行为变化，M2-2 同款）**：memory_* 四件 scope 参数 [assistant, global] → 三值加 **session = 本会话域（随本会话存亡）**，无会话语境回可读错误；read/write 描述文案同步。
+- **UI 三级同构**：SettingsTabsPage 骨架加 topBarLeadingActions 左槽（SettingsCollapsingTopBar 返回键右侧）；AppIcons +History（Ic_History 自绘表盘逆时针箭头）；全局/助手两页 = 标题「记忆」+ 左 History/右 Refresh+Add + MemoryHistoryDialog（状态四态 + 历史 + 清空）+ body 纯文件页签；**会话级** = ConfigSection 第 5 块「记忆」（整宽行，与模型图标同属面板会话级项）→ 收弹层弹 SessionMemorySheet（chat 自建三件：VM/Sheet/Dialogs——feature 间禁依赖，不共用 feature:memory 弹窗件）。
+- **验证**：core:memory 单测 63→69 例全绿（SESSION 放行反转 1 例 + session 工具 3 例 + 历史 2 例）+ 编译链 + lineGate 全绿。**装机被并行会话的 Provider「格式定型」重构半成品挡住**（core:network baseUrlFor/pathFor 未解析——非本任务改动，core:model/Provider.kt + database + Mappers 留在 working tree 未提交）：本任务文件已单独提交，装机待那边完成后补（清库在装机时才真正发生）。
+
 ## 2026-10-19 · 记忆 M3 验收期 UI 修正：导出撤 UI + 助手记忆页两页签同构 + 组间距修复（真机复核发现）
 
 - **用户三连拍板**（真机看 UI 后）：① 「导出全局记忆」撤 UI——VM `exportTo` zip 打包逻辑保留待用（strings 留恢复指针注释）；② 助手记忆页改两页签与设置页**同构**（会话讨论末段拍板落地时被我丢了——方案 §1 M3-4 字面三分区优先了，记偏差）：tab0「角色画像」= /user-view/ 过滤〔这个角色眼中的你〕/ tab1「综合记忆」= 其余，顶栏同款双钮〔Refresh=沉淀角色记忆、Add=新建页签定前缀 /user-view/ 或 /characters/〕，页尾共享尾块 = 当前会话现场卡（属该助手才读，两页签都显示）；③ 会话级现场卡聊天侧入口**先不做**（留二期池）。

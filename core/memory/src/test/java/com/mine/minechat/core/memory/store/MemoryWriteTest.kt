@@ -14,16 +14,17 @@ class MemoryWriteTest {
 
     private val global = MemoryScope.global()
 
-    private fun repo(fakes: Fakes = Fakes()) = fakes to MemoryRepositoryImpl(fakes.file, fakes.scene, fakes.progress)
+    private fun repo(fakes: Fakes = Fakes()) = fakes to MemoryRepositoryImpl(fakes.file, fakes.scene, fakes.progress, FakeMemoryRunDao())
 
     private class Fakes(
         val file: FakeMemoryFileDao = FakeMemoryFileDao(),
         val scene: FakeMemorySceneDao = FakeMemorySceneDao(),
         val progress: FakeMemoryProgressDao = FakeMemoryProgressDao(),
+        val runs: FakeMemoryRunDao = FakeMemoryRunDao(),
     )
 
     private suspend fun createFood(fakes: Fakes, content: String = "- [stated] 不吃香菜\n"): com.mine.minechat.core.model.MemoryFile {
-        val result = MemoryRepositoryImpl(fakes.file, fakes.scene, fakes.progress)
+        val result = MemoryRepositoryImpl(fakes.file, fakes.scene, fakes.progress, FakeMemoryRunDao())
             .writeFile(global, "/topics/food.md", content, "new")
         return (result as MemoryWriteResult.Success).file!!
     }
@@ -68,10 +69,13 @@ class MemoryWriteTest {
     }
 
     @Test
-    fun `SESSION 域文件写被拒`() = suspendTest {
-        val (_, repo) = repo()
-        val result = repo.writeFile(MemoryScope(MemoryScopeType.SESSION, "s1"), "/topics/food.md", "x", "new")
-        assertTrue(result is MemoryWriteResult.Rejected)
+    fun `SESSION 域文件写放行（M3 后演进：会话文件随本会话同寿）`() = suspendTest {
+        val (fakes, repo) = repo()
+        val session = MemoryScope(MemoryScopeType.SESSION, "s1")
+        val result = repo.writeFile(session, "/notes/本局约定.md", "x", "new")
+        assertTrue(result is MemoryWriteResult.Success)
+        assertEquals("x", repo.getFile(session, "/notes/本局约定.md")?.content)
+        assertEquals(1, fakes.file.getByScope("SESSION", "s1").size)
     }
 
     @Test

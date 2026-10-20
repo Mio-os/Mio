@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 设置页·全局记忆（M3-5：两页签「用户画像 / 综合记忆」+ 沉淀状态 + 导出） -->
+    <!-- 记忆三级同构「记忆」（全局 = 设置页入口 / 助手 = 助手详情·功能配置第三项 / 会话 = 聊天配置面板；标题都叫「记忆」） -->
     <string name="memory_title">记忆</string>
     <string name="memory_tab_profile">用户画像</string>
     <string name="memory_tab_world">综合记忆</string>
@@ -13,18 +13,22 @@
     <string name="memory_files_empty">还没有记忆文件</string>
     <string name="memory_profile_empty_desc">用户亲口说的长期事实（勾选「记忆」工具组并聊天后自动沉淀）</string>
     <string name="memory_world_empty_desc">跨角色共享的世界事件与公共事实（对话中出现后自动沉淀）</string>
-    <string name="memory_section_consolidation">沉淀</string>
-    <string name="memory_consolidation_status">状态</string>
     <string name="memory_consolidation_running">沉淀中…</string>
     <string name="memory_consolidation_done">上次沉淀完成，更新 %1$d 处</string>
     <string name="memory_consolidation_failed">上次沉淀失败：%1$s（新对话或手动可重试）</string>
     <string name="memory_consolidation_never">还没沉淀过；勾组聊天后自动触发</string>
     <string name="memory_consolidation_organize">立即沉淀</string>
-    <string name="memory_consolidation_organize_desc">全库整理一遍：先补待整理轮次，再合并重复、淘汰过时</string>
+    <!-- 沉淀历史弹窗（顶栏左侧钮；这个域、这条沉淀路的历史 + 状态） -->
+    <string name="memory_history_title">沉淀历史</string>
+    <string name="memory_history_empty">还没有沉淀记录</string>
+    <string name="memory_history_close">关闭</string>
+    <string name="memory_history_clear">清空历史</string>
+    <string name="memory_history_failed">失败：%1$s</string>
+    <string name="memory_history_changed">更新 %1$d 处 · %2$s</string>
+    <string name="memory_history_no_change">无变更 · %1$s</string>
     <!-- 导出（VM zip 打包逻辑已备，UI 暂无出口——恢复时补回顶栏/页尾动作行 + SAF launcher） -->
 
-    <!-- 助手记忆页（M3-4 两页签版：入口 = 助手详情页·功能配置第三项，与设置页全局记忆同构） -->
-    <string name="assistant_memory_title">记忆 · %1$s</string>
+    <!-- 助手记忆页（三级同构：两页签「角色画像 / 综合记忆」，标题同全局页就叫「记忆」） -->
     <string name="assistant_memory_tab_view">角色画像</string>
     <string name="assistant_memory_tab_comprehensive">综合记忆</string>
     <string name="assistant_memory_files_empty_view">这个角色还没有你的画像</string>

@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
 import com.mine.minechat.core.domain.repository.MemoryRepository
+import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryConsolidationStatus
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.core.model.MemoryScope
@@ -37,6 +38,10 @@ class MemoryViewModel(
         scheduler.statusFlow(MemoryScope.global())
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MemoryConsolidationStatus())
 
+    /** 沉淀历史（这条全局路的持久 run 列表，历史弹窗消费）。 */
+    val runs: StateFlow<List<MemoryConsolidationRun>> = memoryRepo.runsFlow(MemoryScope.global())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     private val _tab = MutableStateFlow(0)
     val tab: StateFlow<Int> = _tab.asStateFlow()
 
@@ -51,6 +56,11 @@ class MemoryViewModel(
     /** 手动沉淀（全局路手动档：全库整理）。 */
     fun organize() {
         viewModelScope.launch { scheduler.organize(MemoryScope.global()) }
+    }
+
+    /** 清空沉淀历史（只清历史行，不动记忆本体）。 */
+    fun clearHistory() {
+        viewModelScope.launch { memoryRepo.clearRuns(MemoryScope.global()) }
     }
 
     /** 新建空文件：当前页签决定前缀（用户画像 = /profile/，综合记忆 = /world/）。 */

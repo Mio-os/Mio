@@ -40,6 +40,8 @@ private val configTileGap = 10.dp   // 并排两块之间 / 两行之间
  *  - 自动压缩（2026-09-27 加，第 4 块）：值显「触发 75% · 保留 30%」（关档显「自动压缩已关闭」），
  *    点击弹居中弹窗改**摘要目标与保留比例**两个必填输入框（见 [CompressDialog]）；
  *    压缩模型 / 触发比例是**助手级完整配置**，只在助手「模型配置」页，本弹窗是快捷入口（两面写同一行，方案 §3.5）。
+ *  - 会话记忆（2026-10-20 加，第 5 块·整宽行）：值显「现场卡 · 本会话文件」，点击先收弹窗再弹
+ *    会话记忆 sheet（[SessionMemorySheet]）——与模型图标同属面板里的**会话级**项（M3 后演进三级同构第三级）。
  * 跳转型点击由外层 AttachSheet 统一先收弹窗再导航；数据全部来自当前助手
  * （[assistant] 为 null 时按默认配置展示、点击不导航由外层守卫）。
  *
@@ -64,6 +66,8 @@ internal fun ConfigSection(
     onCompressParamsChange: (targetTokens: Int, keepPercent: Int) -> Unit = { _, _ -> },
     /** 「立即压缩」（阶段 4）：压当前显示会话；未配压缩模型时弹窗内按钮禁用（见 [CompressDialog]）。 */
     onCompressNow: () -> Unit = {},
+    /** 会话记忆（M3 后演进·三级同构第三级）：点开本会话的记忆 sheet（现场卡 + 会话文件）。 */
+    onMemoryClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     // 思考 = **当前协议那一份**（缺配置回退该协议默认；协议未知按 OpenAI 口径，与请求侧兜底同源）
@@ -80,6 +84,7 @@ internal fun ConfigSection(
         onToolsClick = { showToolsDialog = true },
         onBindingClick = onBindingClick,
         onCompressClick = { showCompressDialog = true },
+        onMemoryClick = onMemoryClick,
         modifier = modifier,
     )
 
@@ -120,7 +125,7 @@ internal fun ConfigSection(
     }
 }
 
-/** 配置区展示层（纯渲染，无状态）：思考 / 工具并排一行 + 绑定 / 压缩各整宽一行，四块同构 [ConfigTile]。 */
+/** 配置区展示层（纯渲染，无状态）：思考 / 工具并排一行 + 绑定 / 压缩各整宽一行 + 记忆整宽行，五块同构 [ConfigTile]。 */
 @Composable
 private fun ConfigTiles(
     thinking: ThinkingConfig,
@@ -129,6 +134,7 @@ private fun ConfigTiles(
     onToolsClick: () -> Unit,
     onBindingClick: () -> Unit,
     onCompressClick: () -> Unit,
+    onMemoryClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -178,6 +184,13 @@ private fun ConfigTiles(
                 format = stringResource(R.string.chat_config_compress_value_percent),
             ),
             onClick = onCompressClick,
+        )
+        // 会话记忆（2026-10-20，第 5 块·整宽）：会话级查看入口——与模型图标同属「会话级」面板项
+        ConfigTile(
+            icon = AppIcons.Settings_Memory,
+            title = stringResource(R.string.chat_config_memory),
+            value = stringResource(R.string.chat_config_memory_value),
+            onClick = onMemoryClick,
         )
     }
 }
