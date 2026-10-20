@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-20 · 助手级联下沉：AssistantCardImport/AssistantDeletion 双用例落 core:domain（补测试盲区）
+
+- **改了什么**：新增 `core/domain/.../assistant/` 包两用例——AssistantCardImport（导卡级联：AssistantCardMapper.fromCard 落助手 + 内嵌书**非空才**私有化〔enabled=true〕+ 内嵌正则逐条私有化 + 书/脚本 id 一律本机重生成，返回新助手 id 供跳转）与 AssistantDeletion（删助手级联 M2-5：删前 assistantsNow 直查库真值定回落目标 → delete〔仓库层 FK 级联删会话〕→ runCatching 清 ASSISTANT 角色记忆域〔失败仅日志不阻断〕→ 删的是当前选中则完整切换回落目标，指针不悬空）。AssistantViewModel 两函数缩为一行委托（构造依赖 selection/memoryRepo 换成两用例，156→105 行），Koin 在 assistantModule 注册两 single（VM 装配 viewModelOf 不变）。**逻辑逐行原样迁移，零行为变化。**
+- **影响什么逻辑**：无行为变化；收益是 feature:assistant（无测试源集）里两段不可测编排进了 core:domain JVM 测试面。此前级联守护全靠人工回放：导卡撞主键、删除竞态选回已删 id（悬空指针原地复活）、记忆清理失败阻断删除、删光后指针悬空——现在各有回归用例钉死。
+- **验证**：新增单测 7 例全绿（AssistantCardImportTest 3：完整级联〔16 字段落位+书私有化+双正则 id 全部本机重生成互异〕/空条目书与 null 书都不建/无资产仅建助手；AssistantDeletionTest 4：删选中→记忆域清理+回落剩余第一个/删未选中指针不动/记忆清理失败不阻断删除与回落/无回落指针原位留冷启兜底）；:core:domain:test 414 项 0 失败；:feature:assistant:compileDebugKotlin + :app:compileDebugKotlin 过；lineGate 硬门过。fake 仓库最小实现（未触达成员 TODO() 触达即抛；ChatSelection 装配同 ChatSelectionTest）。
+- **连带**：FILETREE——feature:assistant 区 VM/AssistantModule 条目改委托口径、core:domain 主树与测试树各增 assistant/ 段；architecture.md §3 职责表与 §4 包结构补 assistant/ 包。无成品文档涉及该级联位置（待办台账命中为历史记录、性能文档指仓库层 FK 级联，均不动）。
+
 ## 2026-10-20 · ChatPromptAssembler 整类下沉 core:domain/prompt/pipeline（零行为迁移）
 
 - **改了什么**：`feature/chat/.../ChatPromptAssembler.kt`（含 AssembledPrompt）git mv → `core/domain/.../prompt/pipeline/ChatPromptAssembler.kt`，包名随迁；同包的 ChatInputMapper/PipelineConfig/PipelineHistoryMessage/SamplingParams/PromptBuilder 五个 import 就地消除。Koin 装配留 feature:chat ChatModule（构造处零改动）；四个同包消费点补 import——ChatModule 改 import 路径，ChatGenerationRunner / ChatGenerationHost / ChatMessageOps 各新增一行；ChatDisplayScripts / ChatCompressor 两处 KDoc 链接改全限定；DisplayMacroEvaluator KDoc 的「feature/chat ChatPromptAssembler」位置口径更新为 core:domain/prompt/pipeline。

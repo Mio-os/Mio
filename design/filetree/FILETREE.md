@@ -381,7 +381,7 @@ MineChat/  (D:\Mine\MineChat)
 │       └── src/main/
 │           ├── java/com/mine/minechat/feature/assistant/
 │           │   ├── AssistantUiState.kt · 助手列表状态（AssistantListItem，含模型名）
-│           │   ├── AssistantViewModel.kt · 助手列表 VM（combine 助手 + 模型 → 解析模型名；导卡建助手：16 字段填充经 AssistantCardMapper.fromCard + 内嵌书→私有世界书/内嵌正则→私有正则同落库，书/脚本 id 本机重生成；导卡 = 聚合助手+私有书+私有正则经 CharacterCardWriter 出 V2 JSON，两段式 pendingExportJson 暂存；onDelete 删当前选中 → 删前 assistantsNow 直查定回落目标 → deleteScopeFiles 清 ASSISTANT 角色记忆域〔M2-5 级联，失败仅日志不阻断〕→ selectAssistant 完整切换，指针不悬空〔2026-10-15 根治〕）
+│           │   ├── AssistantViewModel.kt · 助手列表 VM（combine 助手 + 模型 → 解析模型名；导卡建助手/删助手 = 委托 core:domain AssistantCardImport/AssistantDeletion 级联用例〔模型 id 本机解析传入〕；导出 = 聚合助手+私有书+私有正则经 CharacterCardWriter 出 V2 JSON，两段式 pendingExportJson 暂存）
 │           │   ├── AssistantScreen.kt · 助手列表页（右上 + 新建/导角色卡即建，点按进详情；头像/名字挂共享元素 key 飞详情页；导入/导出成败均走底部 AppSnackbar 提示条，失败 = Error 红条）；SettingsPage 骨架（snackbarHost 槽 + contentScrollable 随列表空否），空态 = 公共 EmptyStateHint 双轴居中；AssistantScreenContent 只留弹层目标态，菜单弹层/删除确认私有子件
 │           │   ├── AssistantListDialogs.kt · 列表页弹层两件：三点操作弹层（公共 EntityActionSheet 薄委托：复制/导出（角色卡 V2 JSON）/删除，默认助手只显复制，首字/图像头像头）+ 新建弹窗（名称直建 + 角色卡 PNG/JSON 导入按钮行）；删除确认 = 公共 ConfirmDeleteDialog（AssistantScreen 挂载）
 │           │   ├── CardImportLauncher.kt · 角色卡导入选文件 launcher（GetContent 选 PNG/JSON → 查显示名 → 读字节 → CharacterCardJsonParser 解析；成功回 onParsed、失败回 onFailed 交提示条）
@@ -416,7 +416,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── AssistantCompressParts.kt · 上下文压缩三件：CompressSetting（triggerPercent/keepPercent/windowTokens/modelReady 四字段载体；两个「不可用」条件是**并列**的——未配压缩模型 / 聊天模型未填窗口）+ CardGroupScope.compressItems（触发比例/保留比例两行，两行 desc 都把百分比经 CompressionPlanner.rulerTokens 换算成实际 token；⚠ 非 @Composable：CardGroup content 是普通 lambda，内调 @Composable 不编译）+ 档位与换算纯函数八件（triggerPercentDisplay〔0 显「自动压缩已关闭」〕/ triggerPercentEntries·Index·Value / keepPercentEntries·Index·Value / tokenAmountText〔整数算术，不引 Locale ⇒ 不冒「38,4k」〕）+ ChoiceWheelSheet（滚轮宿主）；⚠ compressTargetTokens 只在聊天页压缩弹窗
 │           │   │   └── TavernBindingDialogs.kt · Tavern 绑定页两弹窗宿主：BindingKind 枚举（internal）+ TavernBindingPickerDialogs（三种挑选器按 kind 分发，选项由调用方派生表达式预建）+ TavernBindingClearDialog（长按解绑确认）
 │           │   ├── navigation/AssistantRoute.kt · 12 条路由：AssistantRoute + AssistantDetailRoute(assistantId?) + ModelConfig/Settings/TavernBinding/SystemPrompt/Prompt/Thinking 六子页 + AltGreetings/CardExtensions/CardSystem/CardMeta 四角色卡子页；共享元素 key 两枚 assistantAvatar/NameSharedKey（两端配对）
-│           │   └── di/AssistantModule.kt · assistantModule：viewModelOf(AssistantViewModel, AssistantDetailViewModel, AssistantEditViewModel, AssistantTavernBindingViewModel)
+│           │   └── di/AssistantModule.kt · assistantModule：AssistantCardImport/AssistantDeletion 两 single（core:domain 级联用例装配）+ viewModelOf(AssistantViewModel, AssistantDetailViewModel, AssistantEditViewModel, AssistantTavernBindingViewModel)
 │           └── res/values/strings.xml · 助手文案（assistant_*，含思考子页 assistant_thinking_* + 上下文压缩压缩模型/触发比例/保留比例/窗口未填 四条可读提示 + 模型弹层长按取消选择三条 assistant_model_deselect*）
 │   ├── datadetails/                · 数据详情
 │       ├── build.gradle.kts        · [构建配置·不展开]
@@ -799,6 +799,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── chat/               · 会话历史读取窗口（包 com.mine.minechat.core.domain.chat；锚 id 原语，压缩与分页共用）
 │   │   │   │   ├── ChainPager.kt  · 消息时间线页界策略（object 纯函数；切片原语见 ChainWindow）：PAGE_SIZE=50 与 PAGE_CHAR_BUDGET=100k 先到者；单条超预算 ⇒ 独占一页（永不劈消息）；tailAnchor（整链一页装得下 ⇒ null = 全量驻留）/olderAnchor/startOf/normalizedAnchor（⚠ 陈锚归一化后必须回存）；⚠ 不做驱逐（链尾驱逐会静默改展示深度/{{lastMessage}} 宏/钉底语义）；详见 design/功能/消息分页/方案.md
 │   │   │   │   └── ChainWindow.kt  · 选中链「锚 id 读窗口」唯一权威（object 纯函数）：foldStartIndex（最近摘要行下标；无摘要 = 0 = 全量；⚠ 取最新而非最早——压缩可嵌套）/window（越界 → 空表不夹取）/readFrom（含锚向后取；★ 锚不在链中返回空、绝不回落链头）/promptWindow（foldStartIndex 起的子表；无摘要 = 同实例零拷贝；ChatPromptAssembler 消费）；锚 id 而非 OFFSET——插删行会偏移错位；prompt 拼装与分页共用此界
+│   │   │   ├── assistant/          · 助手生命周期用例（包 com.mine.minechat.core.domain.assistant；自 feature:assistant VM 下沉的可测级联）
+│   │   │   │   ├── AssistantCardImport.kt · 导卡建助手级联：AssistantCardMapper.fromCard 落助手（16 字段 + 本机壳 id/modelId）→ 内嵌书非空才建私有书（enabled=true）→ 内嵌正则逐条私有化；书/脚本 id 一律本机重生成（卡内 id 是 ST 本地 uuid，跨卡撞主键）；返回新助手 id 供跳转
+│   │   │   └── AssistantDeletion.kt · 删助手级联（M2-5）：回落目标删除前 assistantsNow 直查库真值（防 Flow 异步重发射竞态选回已删 id）→ delete（仓库层 FK 级联删会话）→ 角色记忆域文件清理（runCatching 失败仅日志不阻断）→ 删的是当前选中则完整切换到回落目标（指针不悬空；无回落留待冷启兜底）
 │   │   │   └── prompt/             · 提示词组装（ST 兼容语义；包 com.mine.minechat.core.domain.prompt）
 │   │   │       ├── pipeline/       · ST 组装管线（对照 st_pipeline/assembler.py build() 十三步逐语义复刻，golden 单测 9 用例全链对 Python 逐字节验收；详见 design/功能/ST组装管线/方案.md）
 │   │   │       │   ├── ChatPromptAssembler.kt · ST 组装聊天接线面（依赖纯 domain：仓库接口+管线+core:model；Koin 装配住 feature:chat ChatModule）：路线分叉（st-boundary.md）——presetId 绑定且解析得到→预设路线（世界书两级/正则三级/卡映射覆盖主槽）；其余→简单路线 buildSimple（助手级 systemPrompt 零注入、无回落）；{{user}}/{{persona}} ← 用户档案 + applyEditReceipt 编辑落库宏烘焙（正则不落库 → design/功能/编辑落库通道/方案.md）；历史段走 ChainWindow.promptWindow
@@ -877,7 +880,10 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │           └── CharacterCardWriter.kt · Assistant(+私有书+私有正则)→角色卡 V2 JSON 导出序列化器（CharacterCardJsonParser.mapFields 读取面逐字镜像；Assistant→卡字段映射唯一出处 = AssistantCardMapper.toCardFields）：toJson/toPrettyJson 出 {spec:chara_card_v2, spec_version:"2.0" 字符串——ST 原生卡实证, data:{…}}（spec 键写给 ST、自家 parser 不读）；data 16 键（system_prompt/tags 落位在 mapper；first_mes←firstMessage），头像不在 V2 JSON（ST 图在 PNG chunk，JSON-only 导出丢头像、PNG 属二期）；character_book=私有书卡内嵌面（委托 StLorebookWriter.toCardBookJson，无私书不写键）、extensions.regex_scripts=StRegexWriter 数组（空则整键不写）
 │   │   └── src/test/               · JVM 单测（gradlew :core:domain:test；JUnit5 + kotlin-test）
 │   │       ├── java/com/mine/minechat/core/domain/
-│   │       │   └── ChatSelectionTest.kt · restoreAssistant 让位三态判据契约单测 5 例（fake SelectionStore/SessionRepository，runBlocking；2026-10-15 根治首启空助手卡死）：空指针在会话操作后仍必灌（首启卡死回归用例）/ 预填猜测可被权威值纠偏（镜像漂移修正）/ 用户显式切换后不被盘上旧值覆盖 / 切回预填同值后不被旧盘值顶掉 / 深链确定意图不被覆盖
+│   │       │   ├── ChatSelectionTest.kt · restoreAssistant 让位三态判据契约单测 5 例（fake SelectionStore/SessionRepository，runBlocking；2026-10-15 根治首启空助手卡死）：空指针在会话操作后仍必灌（首启卡死回归用例）/ 预填猜测可被权威值纠偏（镜像漂移修正）/ 用户显式切换后不被盘上旧值覆盖 / 切回预填同值后不被旧盘值顶掉 / 深链确定意图不被覆盖
+│   │       │   └── assistant/       · 助手生命周期用例单测（包 com.mine.minechat.core.domain.assistant；fake 仓库最小实现，ChatSelection 装配同 ChatSelectionTest）
+│   │       │       ├── AssistantCardImportTest.kt · 导卡级联 3 例：完整级联（16 字段落位 + 书私有化 enabled + 双正则 id 全部本机重生成互异）/ 空条目书与 null 书都不建 / 无资产仅建助手
+│   │       │       └── AssistantDeletionTest.kt · 删助手级联 4 例：删选中 → 记忆域清理 + 完整回落剩余第一个 / 删未选中指针不动 / 记忆清理失败不阻断删除与回落（runCatching 契约）/ 无回落指针原位留冷启兜底
 │   │       ├── java/com/mine/minechat/core/domain/prompt/
 │   │       │   ├── chat/             · （真实包名 com.mine.minechat.core.domain.chat，与上方 attachment/ 同属顶层包）
 │   │       │   │   ├── ChainPagerTest.kt · ChainPager 契约单测 11 例（纯 JVM）：整链一页装得下则原链原样驻留（assertSame）/ 空链不炸 / 初始窗口 = 链尾一页 / 页长受条数与字符上限 / 翻到链首锚为 null 且窗口铺满 / ⚠ 单条超预算自成一面（劈消息 = key=message.id 的破口）/ 锚失效退化链尾一页 / 陈锚归一化 / 窗口首条含锚 / 分页窗口缩链会让 prompt 窗口跟着缩（回补全链唯一出口 = ChatSessionManager.chainForPrompt）

@@ -1,0 +1,194 @@
+package com.mine.minechat.core.domain.assistant
+
+import com.mine.minechat.core.domain.ChatSelection
+import com.mine.minechat.core.domain.repository.AssistantRepository
+import com.mine.minechat.core.domain.repository.MemoryRepository
+import com.mine.minechat.core.domain.repository.SelectionStore
+import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.model.Assistant
+import com.mine.minechat.core.model.ChatSession
+import com.mine.minechat.core.model.MemoryCategory
+import com.mine.minechat.core.model.MemoryConsolidationRun
+import com.mine.minechat.core.model.MemoryFile
+import com.mine.minechat.core.model.MemoryScope
+import com.mine.minechat.core.model.MemoryWriteResult
+import com.mine.minechat.core.model.StartupSnapshot
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import java.io.IOException
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * [AssistantDeletion] 删助手级联契约（M2-5）：
+ *  - 回落目标**删除前**直查库真值（防 Flow 异步重发射竞态选回已删 id）；
+ *  - 角色记忆域清理失败**不阻断**删除主链（runCatching + 日志）；
+ *  - 删的是当前选中 → 完整切到回落目标（指针不悬空）；未选中则指针不动；无回落留待冷启兜底。
+ * ChatSelection 装配同 ChatSelectionTest（fake 两接口最小实现，断言读内存态）。
+ */
+class AssistantDeletionTest {
+
+    private class FakeAssistantRepo : AssistantRepository {
+        val rows = mutableMapOf<String, Assistant>()
+        private val flow = MutableStateFlow<List<Assistant>>(emptyList())
+        override val assistants: Flow<List<Assistant>> = flow
+        override fun assistantsSnapshot(): List<Assistant> = rows.values.toList()
+        override suspend fun assistantsNow(): List<Assistant> = rows.values.toList()
+        override suspend fun getById(id: String): Assistant? = rows[id]
+        override suspend fun upsert(assistant: Assistant) {
+            rows[assistant.id] = assistant
+            flow.value = rows.values.toList()
+        }
+        override suspend fun delete(id: String) {
+            rows.remove(id)
+            flow.value = rows.values.toList()
+        }
+        override suspend fun copy(id: String): Assistant? = null
+    }
+
+    /** 只实现 deleteScopeFiles（可注毒失败）；其余成员本测试不触达，触达即抛。 */
+    private class FakeMemoryRepo : MemoryRepository {
+        val deletedScopes = mutableListOf<MemoryScope>()
+        var failScopeDelete = false
+        override suspend fun deleteScopeFiles(scope: MemoryScope) {
+            if (failScopeDelete) throw IOException("清理失败")
+            deletedScopes += scope
+        }
+        override fun filesFlow(scope: MemoryScope): Flow<List<MemoryFile>> = TODO()
+        override suspend fun getFiles(scope: MemoryScope): List<MemoryFile> = TODO()
+        override suspend fun getFile(scope: MemoryScope, category: MemoryCategory, name: String): MemoryFile? = TODO()
+        override suspend fun writeFile(
+            scope: MemoryScope, category: MemoryCategory, name: String, content: String, ifVersion: String?,
+        ): MemoryWriteResult = TODO()
+        override suspend fun replaceInFile(
+            scope: MemoryScope, category: MemoryCategory, name: String,
+            oldStr: String, newStr: String, ifVersion: String?,
+        ): MemoryWriteResult = TODO()
+        override suspend fun appendToFile(
+            scope: MemoryScope, category: MemoryCategory, name: String, line: String, ifVersion: String?,
+        ): MemoryWriteResult = TODO()
+        override suspend fun deleteFile(
+            scope: MemoryScope, category: MemoryCategory, name: String, ifVersion: String?,
+        ): MemoryWriteResult = TODO()
+        override suspend fun updateFileFields(
+            scope: MemoryScope, category: MemoryCategory, name: String,
+            newName: String, description: String, aliases: List<String>, body: String,
+        ): MemoryWriteResult = TODO()
+        override suspend fun deleteSessionMemory(sessionId: String): Unit = TODO()
+        override suspend fun deleteGlobalProgressByMessages(messageIds: List<String>): Unit = TODO()
+        override fun runsFlow(scope: MemoryScope): Flow<List<MemoryConsolidationRun>> = TODO()
+        override suspend fun clearRuns(scope: MemoryScope): Unit = TODO()
+    }
+
+    private class FakeStore(private val snapshot: StartupSnapshot) : SelectionStore {
+        private val model = MutableStateFlow(snapshot.modelId)
+        private val assistant = MutableStateFlow(snapshot.assistantId)
+        private val session = MutableStateFlow(snapshot.sessionId)
+        override val modelId: Flow<String> = model
+        override val assistantId: Flow<String> = assistant
+        override val sessionId: Flow<String> = session
+        override suspend fun setModelId(id: String) { model.value = id }
+        override suspend fun setAssistantId(id: String) { assistant.value = id }
+        override suspend fun setSessionId(id: String) { session.value = id }
+        override suspend fun setAssistantAndSession(assistantId: String, sessionId: String) {
+            assistant.value = assistantId
+            session.value = sessionId
+        }
+        override fun startupSnapshot(): StartupSnapshot = snapshot
+        override fun syncStartupMirror(snapshot: StartupSnapshot) = Unit
+    }
+
+    private class FakeSessions : SessionRepository {
+        private val rows = mutableMapOf<String, ChatSession>()
+        override fun observeByAssistant(assistantId: String): Flow<List<ChatSession>> =
+            MutableStateFlow(rows.values.filter { it.assistantId == assistantId })
+        override suspend fun getById(id: String): ChatSession? = rows[id]
+        override fun observeById(id: String): Flow<ChatSession?> = MutableStateFlow(rows[id])
+        override suspend fun upsert(session: ChatSession) { rows[session.id] = session }
+        override suspend fun delete(id: String) { rows.remove(id) }
+        override suspend fun delete(ids: List<String>) { ids.forEach { rows.remove(it) } }
+        override suspend fun setPinned(id: String, pinned: Boolean) {
+            rows[id]?.let { rows[id] = it.copy(pinned = pinned) }
+        }
+        override suspend fun setPinned(ids: List<String>, pinned: Boolean) = ids.forEach { setPinned(it, pinned) }
+        override suspend fun rename(id: String, title: String) {
+            rows[id]?.let { rows[id] = it.copy(title = title) }
+        }
+        override suspend fun touch(id: String) { rows[id]?.let { rows[id] = it.copy(updatedAt = 1L) } }
+    }
+
+    private fun assistant(id: String) =
+        Assistant(id = id, name = "助手$id", avatar = "", systemPrompt = "", modelId = "")
+
+    /** 装配用例 + 持有 selection 供断言读 currentAssistantId。 */
+    private fun build(assistants: FakeAssistantRepo, memory: FakeMemoryRepo, selectedId: String)
+        : Pair<AssistantDeletion, ChatSelection> {
+        val selection = ChatSelection(FakeStore(StartupSnapshot(assistantId = selectedId)), FakeSessions())
+        return AssistantDeletion(assistants, memory, selection) to selection
+    }
+
+    @Test
+    fun `delete cascades memory cleanup and selection fallback to first remaining`() = runBlocking {
+        val assistants = FakeAssistantRepo()
+        assistants.upsert(assistant("a1"))
+        assistants.upsert(assistant("a2"))
+        val memory = FakeMemoryRepo()
+        val (deletion, selection) = build(assistants, memory, selectedId = "a2")
+
+        deletion.delete("a2")
+
+        assertNull(assistants.getById("a2"))
+        assertEquals(listOf(MemoryScope.assistant("a2")), memory.deletedScopes)
+        // 删的是当前选中 → 完整切到剩余第一个（指针不悬空）
+        assertEquals("a1", selection.currentAssistantId.value)
+    }
+
+    @Test
+    fun `deleting unselected assistant keeps current selection`() = runBlocking {
+        val assistants = FakeAssistantRepo()
+        assistants.upsert(assistant("a1"))
+        assistants.upsert(assistant("a2"))
+        val memory = FakeMemoryRepo()
+        val (deletion, selection) = build(assistants, memory, selectedId = "a1")
+
+        deletion.delete("a2")
+
+        assertNull(assistants.getById("a2"))
+        assertEquals(listOf(MemoryScope.assistant("a2")), memory.deletedScopes)
+        assertEquals("a1", selection.currentAssistantId.value)
+    }
+
+    @Test
+    fun `memory cleanup failure does not block deletion or fallback`() = runBlocking {
+        val assistants = FakeAssistantRepo()
+        assistants.upsert(assistant("a1"))
+        assistants.upsert(assistant("a2"))
+        val memory = FakeMemoryRepo()
+        memory.failScopeDelete = true
+        val (deletion, selection) = build(assistants, memory, selectedId = "a2")
+
+        deletion.delete("a2") // runCatching 吞掉 IOException，主链完成
+
+        assertNull(assistants.getById("a2"))
+        assertTrue(memory.deletedScopes.isEmpty())
+        assertEquals("a1", selection.currentAssistantId.value)
+    }
+
+    @Test
+    fun `no fallback leaves pointer for cold start`() = runBlocking {
+        val assistants = FakeAssistantRepo()
+        assistants.upsert(assistant("a2"))
+        val memory = FakeMemoryRepo()
+        val (deletion, selection) = build(assistants, memory, selectedId = "a2")
+
+        deletion.delete("a2")
+
+        assertNull(assistants.getById("a2"))
+        assertEquals(listOf(MemoryScope.assistant("a2")), memory.deletedScopes)
+        // 无回落（正常不可达：内置助手不可删）→ 指针原位留待冷启兜底
+        assertEquals("a2", selection.currentAssistantId.value)
+    }
+}
