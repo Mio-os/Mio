@@ -22,8 +22,8 @@ import org.junit.jupiter.api.Test
 /**
  * [AssistantEditViewModel] 列表型字段契约单测（纯 JVM，三仓库全 fake）：
  * cardTags / groupOnlyGreetings 切分清洗 + 备用开场白增删改与越界防御。
- * setter 即 upsert（无保存按钮）；update() 无「相等即跳过」短路——越界不改内容
- * 的编辑也照发一次 upsert（按源码实际行为断言，KDoc 的「幂等」指内容可重放、不指跳过写）。
+ * setter 即回写（无保存按钮）；update() 相等早退——内容不变的编辑（越界/同值）零落库
+ * （2026-10-21 修复：此前无短路，无效编辑也照发 upsert；KDoc 与实现对齐）。
  * assistant 是 asStateFlow 直读；models/providers 只读流不在写路径，免订阅。
  * onImportCard 的 16 字段映射唯一出处 = AssistantCardMapper.overlay（core:domain 已测），此处不重复。
  */
@@ -130,12 +130,11 @@ class AssistantEditViewModelListFieldsTest {
     }
 
     @Test
-    fun `备用开场白越界操作内容不变但照发upsert`() = runTest {
+    fun `备用开场白越界操作内容不变零落库`() = runTest {
         val (vm, repo) = loadedVm(assistant(alternateGreetings = listOf("一", "二")))
         vm.onAlternateGreetingChange(99, "X")
         vm.onDeleteAlternateGreeting(5)
         assertEquals(listOf("一", "二"), vm.assistant.value?.alternateGreetings, "越界下标不动内容（防御分支原样返回）")
-        assertEquals(2, repo.upserts.size, "源码无相等短路：无效编辑也各发一次 upsert（仅内容幂等）")
-        assertTrue(repo.upserts.all { it.alternateGreetings == listOf("一", "二") }, "两次落库内容都与内存态一致")
+        assertTrue(repo.upserts.isEmpty(), "相等早退：内容不变的无效编辑不进状态也不落库")
     }
 }

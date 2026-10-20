@@ -9,7 +9,6 @@ import com.mine.minechat.core.model.DataBackupResult
 import com.mine.minechat.core.model.RestoreReport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -28,7 +27,8 @@ import java.io.OutputStream
  * [DataManageViewModel] JVM 子集契约单测（仓库 fake）：refresh（估算落位 / 成功报告过滤 /
  * 失败保旧值）、dismissDialog（进度禁关 / 预览全清）、导出入口与取消、一次性消费。
  * export/onImportPicked/confirmImport/inspect/submitImportPassphrase 带 ContentResolver/Uri，
- * Android 门内不测——Progress/ImportPreview 态只能经它们进入，故反射戳 _uiState 模式位专测守卫。
+ * Android 门内不测——Progress/ImportPreview 态只能经它们进入，故经 VM 的 internal
+ * setModeForTest（仅测试进场口，2026-10-21 起替代反射戳 _uiState）专测守卫。
  * uiState 是 asStateFlow 直读（无 WhileSubscribed，免订阅）。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -59,14 +59,6 @@ class DataManageViewModelTest {
         override suspend fun importFrom(input: InputStream, passphrase: String?, onProgress: (DataBackupProgress) -> Unit): DataBackupResult = TODO()
         override fun cancel() { cancels += 1 }
         override fun lastRestoreReport(): RestoreReport? = report
-    }
-
-    /** Progress/ImportPreview 只能经 Android 门内方法进入；反射戳 _uiState 模式位专测 dismissDialog 守卫。 */
-    @Suppress("UNCHECKED_CAST")
-    private fun DataManageViewModel.setModeForTest(mode: DataManageMode) {
-        val field = DataManageViewModel::class.java.getDeclaredField("_uiState")
-        field.isAccessible = true
-        (field.get(this) as MutableStateFlow<DataManageUiState>).value = uiState.value.copy(mode = mode)
     }
 
     @Test

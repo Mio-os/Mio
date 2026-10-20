@@ -24,7 +24,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * 助手单字段编辑 VM（模型配置 / 助手设定 / 提示词 三子页共用）：载入后任意 setter 立即 upsert 落库，无保存按钮。
+ * 助手单字段编辑 VM（模型配置 / 助手设定 / 提示词 三子页共用）：载入后任意 setter 内容有变即落库
+ * （**相等早退**：越界/同值编辑零副作用，不进状态不落库），无保存按钮。
  * 每次编辑基于当前 [Assistant] copy（幂等）；三个子页各持独立实例，进入时各自 load 拿最新值。
  */
 class AssistantEditViewModel(
@@ -60,6 +61,7 @@ class AssistantEditViewModel(
     private fun update(transform: (Assistant) -> Assistant) {
         val current = _assistant.value ?: return
         val updated = transform(current)
+        if (updated == current) return // 相等早退：越界/同值编辑零副作用（不进状态、不落库，2026-10-21 修复对齐 KDoc）
         _assistant.value = updated
         viewModelScope.launch { assistantRepo.upsert(updated) }
     }

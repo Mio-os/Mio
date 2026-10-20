@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-21 · 两处测试回填遗留点修复：AssistantEditViewModel 相等早退 + DataManage 测试进场口去反射
+
+- **改了什么**：① `AssistantEditViewModel.update()` 加相等短路（`if (updated == current) return`，不进状态不落库）——越界/同值/单档删除被拒/钳回默认且键本缺四类「内容不变」编辑自此零副作用，KDoc「同值早退避免重复落库」名实相符（此前该句只描述了 transform 层不变换、update 层仍无条件写库）；类 KDoc「任意 setter 立即 upsert」改为「内容有变即落库」。② `DataManageViewModel` 新增 internal `setModeForTest(mode)`（仅 JVM 单测进场口 + KDoc 注明生产不调用），dismissDialog 守卫测试的反射戳 `_uiState` 随之铲除——字段改名从「运行时红一例」变「编译期即红」。**零业务行为变化**：①的写减少全是「内容相等的重复写」（幂等写剪除，不改变任何可达状态）；②纯测试通道。
+- **影响什么逻辑**：① 唯一行为差异 = 相等编辑不再产生 upsert——对库内数据零影响（同值重写本就不改变状态），对 UI 零影响（StateFlow 同值重设本就被去重）；滑条高频同值回调从「每次写一行」变「零写」，正是 KDoc 承诺的语义。**「等于默认 ⇒ 摘键」路径不受影响**：键存在时摘键使 map 变化 → updated ≠ current → 照常落库（存量助手跟随默认演进的保证原样，测试钉死）。② datamanage 生产代码路径零变化。贴线回收：DataManageViewModel 原 300 恰满，加进场口 6 行 + dismissDialog 多行 copy 并单行省 7 行 → 299。
+- **验证**：:feature:assistant:testDebugUnitTest 15 例 0 失败（两册断言随翻转：越界改删/单档删除被拒/负向钳位三例由「照发 1 次 upsert」改「零落库」，正向钳位/模板摘键/删档指针修正不受影响）；:feature:datamanage:testDebugUnitTest 6 例 0 失败（反射删除断言不变）；:app:compileDebugKotlin 过；lineGate 硬门过（AssistantEditViewModel 199 / DataManageViewModel 299）。
+- **连带**：FILETREE——AssistantEditViewModel 主树条目（「即时 upsert」→「内容有变即落库·相等早退」）与三册测试条目（ListFields 越界守卫口径、Thinking「与实现不符」→「名实相符」、DataManage 进场口径 + 299 贴线注）同步。上条测试回填 ChangeLogs 中「① KDoc 与实现不符」与「留裁定点」两段由本条了结，历史原文不动。成品文档零触碰（思考页/数据管理页文档不描述写库频次与测试通道）。
+
 ## 2026-10-21 · 15 个 feature 模块化测试回填：12 模块 33 册 171 例 JVM 单测（只测有逻辑的 VM，不做覆盖表演）
 
 - **改了什么**：按 2026-10-20 模块化测试分流判定（38 个 VM 三审：32 逻辑型 / 6 薄型）为 12 个零测试 feature 模块回填纯 JVM 单测——**33 册 171 例**：provider 14（金样首落地：拖拽内存换位·三重保存守卫·模型增删戳 providerId）/ settings 7（自定义主题·字体组 CRUD 三分支）/ userprofile 6（快照预填首帧·loaded 两态分流·脏冲刷）/ tools 30（七册：MCP 服务器详情六例最重）/ assistant 15（真 AssistantCardImport/Deletion 用例 + fake 仓库组装；思考配置按 300 行硬门拆两册）/ preset 17 / worldbook 16 / regex 17 / knowledge 11 / workenv 16 / memory 16 / datamanage 6（JVM 可达子集）。每模块 build.gradle.kts 文末照 chat 先例追加 jupiter + coroutines-test 四依赖 + `tasks.withType<Test>{ useJUnitPlatform() }`。范式统一（provider 金样）：`setMain(UnconfinedTestDispatcher)` + runTest、WhileSubscribed VM 先订阅、fake = 私有嵌套类只实现被调成员其余 TODO() 且**语义对齐真仓库契约**（落库自动回流、id 空铸 UUID、整组原子重建）。**防抖用虚拟时钟专用模式**：`StandardTestDispatcher` 字段 + `runTest(mainDispatcher)` 共用调度器——并落一条硬发现：kotlinx-coroutines-test 1.11.0 的 `advanceTimeBy(300)` 边界**排他**（字节码级实证：只执行严格早于目标时刻的任务，恰在 +300ms 的 delay(300) 不跑），防抖断言一律 299 断未落 / 301 断已落 / advanceUntilIdle 收尾。

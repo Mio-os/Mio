@@ -27,8 +27,8 @@ import org.junit.jupiter.api.Test
  * [AssistantEditViewModel] 思考字段契约单测（纯 JVM，三仓库全 fake）：
  * 模板改动/重置的「等于协议默认 ⇒ 从 Map 摘键」存储口径（存量助手跟随默认演进的唯一保证）+
  * 删档指针修正（删选中左侧左移 / 选中位被删回落 lastIndex / 单档不动）+ 选中档位越界钳位。
- * 断言一律按源码实际行为：update() 无相等短路，同值/无效编辑也各发一次 upsert
- * （KDoc 的「同值早退避免重复落库」只指内容不重复入键，不指跳过写库）。
+ * update() 相等早退（2026-10-21 修复）：内容不变的编辑（同值/单档删除被拒/等于默认且键本就缺）
+ * 零落库——KDoc「同值早退避免重复落库」与实现对齐。
  * assistant 是 asStateFlow 直读；models/providers 只读流不在写路径，免订阅。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -136,24 +136,25 @@ class AssistantEditViewModelThinkingTest {
         val sb = br.upserts.single().thinking.getValue(ProviderType.OpenAI)
         assertEquals(listOf("档0", "档1"), sb.levels.map { it.label })
         assertEquals(1, sb.selectedIndex, "选中位本身被删 → 回落 levels.lastIndex")
-        // ③ 仅剩 1 档 → 内容不动（UI 负责 shake 拒绝），但按源码仍 upsert 一次
+        // ③ 仅剩 1 档 → 内容不动（UI 负责 shake 拒绝），相等早退零落库
         val (c, cr) = loadedVm(openAiCfg(1, 0))
         c.onThinkingDeleteLevel(ProviderType.OpenAI, 0)
-        assertEquals(openAiCfg(1, 0), cr.upserts.single().thinking, "单档删除被拒（档位表至少保一档）且内容原样")
+        assertEquals(openAiCfg(1, 0), c.assistant.value?.thinking, "单档删除被拒（档位表至少保一档）且内容原样")
+        assertTrue(cr.upserts.isEmpty(), "内容不变 → 相等早退，不落库")
     }
 
     @Test
-    fun `选中档位正向越界钳到尾档负向越界摘键仍落库`() = runTest {
+    fun `选中档位正向越界钳到尾档负向越界钳回默认零落库`() = runTest {
         // 正向越界（未配置思考 → forType 取 OpenAI 默认 4 档）：coerce 到 lastIndex
         val (vm, repo) = loadedVm(emptyMap())
         vm.onThinkingSelect(ProviderType.OpenAI, 99)
         val cfg = repo.upserts.single().thinking.getValue(ProviderType.OpenAI)
         assertEquals(ProviderType.OpenAI.defaultThinking().levels.lastIndex, cfg.selectedIndex, "越界钳到 lastIndex")
         assertEquals(ProviderType.OpenAI.defaultThinking().levels, cfg.levels, "钳位只动选中位，不动档位表")
-        // 负向越界 → 钳回 0 = 默认选中位 ⇒ 等于协议默认 ⇒ 摘键；但 update 无短路，upsert 照发一次
+        // 负向越界 → 钳回 0 = 默认选中位 ⇒ 等于协议默认且键本就缺 ⇒ 相等早退零副作用
         val (vm2, repo2) = loadedVm(emptyMap())
         vm2.onThinkingSelect(ProviderType.OpenAI, -9)
-        assertEquals(0, repo2.upserts.single().thinking.size, "钳后等于协议默认 → 摘键存空列")
-        assertEquals(1, repo2.upserts.size, "同值编辑仍各发一次 upsert（源码行为，非 KDoc 字面的「早退」）")
+        assertTrue(repo2.upserts.isEmpty(), "钳后内容与当前相等 → 不进状态不落库（零副作用）")
+        assertTrue(vm2.assistant.value?.thinking?.isEmpty() == true, "键本就缺，状态原样")
     }
 }

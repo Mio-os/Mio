@@ -391,7 +391,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── AssistantDetailUiState.kt · 助手详情中枢状态（id + 实时 assistant 镜像）
 │           │   ├── AssistantDetailViewModel.kt · 助手详情中枢 VM（ensure id 落库 + 实时镜像；新建即落库「新助手」）
 │           │   ├── AssistantDetailScreen.kt · 助手详情中枢页（头像+名字+基础设定[助手设定/模型配置/Tavern 绑定]+提示工程[系统提示/角色卡/助手级世界书/助手级正则]，无保存按钮；条目 primary 前置图标）；AssistantDetailContent 只留共享元素 Modifier 解析 + SettingsPage 骨架，头部 DetailHeader、三 CardGroup 分 BasicSettingsGroup/FeatureConfigGroup/PromptEngineeringGroup
-│           │   ├── AssistantEditViewModel.kt · 助手子页编辑 VM（子页共用：任意 setter 即时 upsert；含角色卡字段 setter + 整卡导入（AssistantCardMapper.overlay，本机配置保留） + 思考配置 onThinking* 九方法**全部按协议分型**（模板改/重置、档位名·值改、档位增删(仅剩 1 档拒删)、档位重置、档位选(同值早退防滑条刷库)——每个 setter 首参 ProviderType，内部 updateThinking 只动那一份且**等于协议默认即摘键**〔存量助手自动跟随默认演进；无条件写回会把默认冻结进库〕）+ providers 只读流（思考页/模型配置页解析协议用）+ 压缩三 setter（onCompressModelSelect/TriggerPercentChange/KeepPercentChange）；取值口径在 core:domain TaskModelResolver）
+│           │   ├── AssistantEditViewModel.kt · 助手子页编辑 VM（子页共用：任意 setter 内容有变即落库，**相等早退**——越界/同值编辑零副作用〔2026-10-21 修复〕；含角色卡字段 setter + 整卡导入（AssistantCardMapper.overlay，本机配置保留） + 思考配置 onThinking* 九方法**全部按协议分型**（模板改/重置、档位名·值改、档位增删(仅剩 1 档拒删)、档位重置、档位选(同值早退防滑条刷库)——每个 setter 首参 ProviderType，内部 updateThinking 只动那一份且**等于协议默认即摘键**〔存量助手自动跟随默认演进；无条件写回会把默认冻结进库〕）+ providers 只读流（思考页/模型配置页解析协议用）+ 压缩三 setter（onCompressModelSelect/TriggerPercentChange/KeepPercentChange）；取值口径在 core:domain TaskModelResolver）
 │           │   ├── AssistantModelConfigScreen.kt · 模型配置子页（聊天模型+压缩模型(空=压缩整体不可用)/温度/Top-p/思考/流式输出/触发比例(首档「关闭」=0)+保留比例）；主件只留 collect/load + ConfigSheet 一枚可空枚举弹层态（⚠ 多 boolean 会爆 60 行门）；压缩模型经 TaskModelResolver 取，胶囊名与压缩两行可用性判据**同源解析**；弹层可选清单 = chatModels（chatSelectable 只留 CHAT），名字解析/压缩窗口判据仍吃全量 models；**思考值胶囊 = 当前协议那一份的档名**（providerTypeOf(a.modelId, models, providers) → thinking.forTypeOrDefault(...).selectedLabel()，与思考子页默认停靠页签、请求侧注入口径三处同源）；分区/弹层宿主在 component/
 │           │   ├── AssistantModelConfigSheets.kt · 弹层宿主分三件：AssistantModelConfigSheets 只分发 + ModelPickerSheets（聊天/压缩两枚；各接 onDeselect = 写空串〔未配置〕并关弹层）+ ParamWheelSheets（四滚轮；取值域与档位见 component/AssistantCompressParts.kt）；show = open == ConfigSheet.X，确认即写库 + onClose；压缩模型走 TaskModelResolver
 │           │   ├── AssistantThinkingScreen.kt · 思考子页薄壳（**SettingsTabsPage 三页签 OpenAI/Gemini/Claude**，每页四分区竖排：请求体模板/档位映射/当前档位滑条/请求体片段预览 + 生效协议提示条〔当前模型走本协议 → 本页配置会随请求发送；否则提示「当前模型走 X，本页暂不生效」；未绑模型提示无法判定〕；每页只编自己那份 `thinking[type]`（缺配置回退协议默认），复用 AssistantEditViewModel 即时落库，新增档位默认名「档位N」由 UI 取资源格式化；主体拆 ThinkingContent/ThinkingTabBody 守 60 行闸；⚠ 页签内容区**必须** `verticalScroll` + `padding(bottom = segmentTabClearance)`——骨架是悬浮覆盖型页签条，漏了底距末项永久压在条下够不着〔Gemini 五档曾因此只露到第 4 档〕）
@@ -425,8 +425,8 @@ MineChat/  (D:\Mine\MineChat)
 │           └── java/com/mine/minechat/feature/assistant/
 │               ├── AssistantViewModelTest.kt · 列表 VM 单测 4 例（真 AssistantCardImport/AssistantDeletion 用例 + fake 仓库，ChatSelection 用 fake SelectionStore/SessionRepository 垫底）：模型名映射回退（悬空 id 回裸值、空显示名回 wireId）/ isDefault 仅默认助手 / onCreate·onCreateFromCard 模型回填 / onExport 命名
 │               ├── AssistantDetailViewModelTest.kt · 详情 VM 单测 4 例：load(null) 恰建一条「新助手」（首模型回填）/ 二调幂等 / 既有 id 零 upsert 且镜像随子页回写 / 空模型库回退 ""
-│               ├── AssistantEditViewModelListFieldsTest.kt · 编辑 VM 列表字段单测 4 例：cardTags 分词去空 / groupOnlyGreetings 按行滤空 / 备用开场白增改删与越界守卫（源码无相等短路，越界也照发 1 次 upsert，按实际行为断言）
-│               └── AssistantEditViewModelThinkingTest.kt · 编辑 VM 思考配置单测 3 例（300 行硬门按主题拆册）：模板改写与 Reset 摘键 / 删档指针三态修正（删头·删尾·独档）/ onThinkingSelect 双向越界钳位——KDoc「同值早退避免重复落库」与实现不符（行级 upsert 恒发生），测试钉死现行为
+│               ├── AssistantEditViewModelListFieldsTest.kt · 编辑 VM 列表字段单测 4 例：cardTags 分词去空 / groupOnlyGreetings 按行滤空 / 备用开场白增改删与越界守卫（相等早退：内容不变零落库）
+│               └── AssistantEditViewModelThinkingTest.kt · 编辑 VM 思考配置单测 3 例（300 行硬门按主题拆册）：模板改写与 Reset 摘键 / 删档指针三态修正（删头·删尾·独档零落库）/ onThinkingSelect 双向越界钳位——同值/单档被拒/钳回默认且键本缺 → 相等早退零落库（2026-10-21 修复，KDoc「同值早退避免重复落库」自此名实相符）
 │   ├── datadetails/                · 数据详情
 │       ├── build.gradle.kts        · [构建配置·不展开]
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
@@ -715,7 +715,7 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── src/main/
 │           ├── java/com/mine/minechat/feature/datamanage/
 │           │   ├── DataManageUiState.kt · 模式机（Idle/ExportConfirm/ImportPassphrase/ImportPreview/Progress/Restart）+ 操作/进度/预估/预览/报告/一次性消息
-│           │   ├── DataManageViewModel.kt · 导出/导入编排（estimate/peek/inspect/export/import + SAF Uri→流；错口令回口令态；NeedsRestart 回重启态；取消转 repository.cancel）
+│           │   ├── DataManageViewModel.kt · 导出/导入编排（estimate/peek/inspect/export/import + SAF Uri→流；错口令回口令态；NeedsRestart 回重启态；取消转 repository.cancel；internal setModeForTest = JVM 单测进场口〔生产不调用〕，299 行贴线）
 │           │   ├── DataManageScreen.kt · 页面薄壳（CreateDocument/OpenDocument launcher + Snackbar/重启/进度/口令/预览弹窗；口令丢失不降级明文；133 行）
 │           │   ├── AppRestart.kt · 启动 `:restart` 跳板后 500ms exitProcess（不再用 AlarmManager/PendingIntent）
 │           │   ├── RestartActivity.kt · 独立进程可见跳板：等旧 PID 结束再拉起 MainActivity，绕过 Android 15+ PendingIntent BAL 限制
@@ -726,7 +726,7 @@ MineChat/  (D:\Mine\MineChat)
 │           └── res/values/strings.xml · 数据管理文案（标题/两行/范围/版本/口令/进度/错误/重启/报告）
 │       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
 │           └── java/com/mine/minechat/feature/datamanage/
-│               └── DataManageViewModelTest.kt · JVM 可达子集单测 6 例：刷新成功报告过滤（lastReport=null）/ 部分报告透出 / estimate 失败保旧估值 + 错误透出 / dismissDialog 模式机（Progress 拒关·ImportPreview 复位清预览——Android 门内态经一处带注反射戳 _uiState 进场，VM 字段改名此例会碎）/ onExportClick→ExportConfirm / cancelOperation 转 repo.cancel + 「已取消」+ 消息一次性消费（export/import/inspect/口令主链在 SAF 门内，纯 JVM 不测）
+│               └── DataManageViewModelTest.kt · JVM 可达子集单测 6 例：刷新成功报告过滤（lastReport=null）/ 部分报告透出 / estimate 失败保旧估值 + 错误透出 / dismissDialog 模式机（Progress 拒关·ImportPreview 复位清预览——Android 门内态经 VM 的 internal setModeForTest 进场，2026-10-21 起替代反射，改名随编译期检查）/ onExportClick→ExportConfirm / cancelOperation 转 repo.cancel + 「已取消」+ 消息一次性消费（export/import/inspect/口令主链在 SAF 门内，纯 JVM 不测）
 │   └── home/                        · home 家族双页签容器（主页 + 设置两平级页签共用常驻悬浮底栏，设置主页无外层路由；聊天页双击输入栏居中胶囊进入——整页缩放转场，2026-10-19 + 圆自栏中切出、圆心钉聊天胶囊中心（缩放焦点即 + 中心），点 + 镜像回放回聊天页；同日③拍板底栏悬浮：内容全出血从栏底滚过、栏与 + 恒噪点颗粒面不走 haze；namespace com.mine.minechat.feature.home；见 HomeTab.kt / HomeScreen.kt）
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + androidx.activity.compose 供 BackHandler）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
