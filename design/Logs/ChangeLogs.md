@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-20 · 数据管理 M1 真机修复：PRAGMA 被 `execSQL` 拒绝导致导出失败
+
+- **用户实报**：点导出即报 `Queries can be performed using SQLiteDatabase query or rawQuery methods only.`，无法生成备份。
+- **根因**：`DbSnapshot.snapshot` 用 `db.execSQL("PRAGMA wal_autocheckpoint = 0")` / 恢复 `1000`。Android 的 `DatabaseUtils.sqlStatementIsReadOnly` 把 PRAGMA 判为只读查询，`execSQL` 直接抛该异常；快照第一步即失败，还没走到 checkpoint 和复制。
+- **修复**：所有 PRAGMA 统一走 `SupportSQLiteDatabase.query(sql)` + `moveToFirst()` 强制执行（新增私有 `pragma()`；`wal_checkpoint(TRUNCATE)` 与 `user_version` 原本已走 query）。注释写明原因，禁止再改回 `execSQL`。
+- **验证**：`:core:backup:testDebugUnitTest` 19 例绿 + `:app:assembleRelease` 绿；`minechat-release-20261020-20-37.apk` 已 `adb install -r`（数据保留）。**导出/导入真机复测待用户执行**，未把本修复写成已验收。
+- **影响面**：仅三库快照入口；备份格式、版本闸、恢复状态机均未改。
+
 ## 2026-10-20 · 数据管理 M1：三库文件级备份/恢复 + `.mcb` 加密 + 设置页入口（真机验收未做）
 
 - **用户令**：先建 Git 回滚点再开工。回滚点 = annotated tag `rollback-20261020-datamanage-start`（HEAD `b779f25`，工作树干净）；本任务全部改动可整体回滚。

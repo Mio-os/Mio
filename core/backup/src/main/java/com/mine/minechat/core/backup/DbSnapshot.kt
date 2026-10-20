@@ -18,7 +18,7 @@ internal object DbSnapshot {
         val (version, identity) = readVersionAndIdentity(db)
         // 关掉自动 checkpoint，避免复制主库期间 SQLite 把 WAL 页回写主库导致半旧半新；
         // 显式 TRUNCATE 后主库即完整快照，不再携带 -wal/-shm（旧 WAL 会在恢复时被移走）。
-        db.execSQL("PRAGMA wal_autocheckpoint = 0")
+        pragma(db, "PRAGMA wal_autocheckpoint = 0")
         try {
             checkpoint(db, name)
             val source = db.path?.let(::File)
@@ -37,7 +37,7 @@ internal object DbSnapshot {
             )
             return Result(info, listOf(target))
         } finally {
-            runCatching { db.execSQL("PRAGMA wal_autocheckpoint = 1000") }
+            runCatching { pragma(db, "PRAGMA wal_autocheckpoint = 1000") }
         }
     }
 
@@ -81,6 +81,15 @@ internal object DbSnapshot {
             File("${file.path}-wal").delete()
             File("${file.path}-shm").delete()
         }
+    }
+
+    /**
+     * PRAGMA 在 Android 上被 DatabaseUtils 判定为只读语句，走 execSQL 会抛
+     * “Queries can be performed using SQLiteDatabase query or rawQuery methods only.”；
+     * 必须走 query()，并用 moveToFirst() 真正执行（SQLiteCursor 是惰性的）。
+     */
+    private fun pragma(db: SupportSQLiteDatabase, sql: String) {
+        db.query(sql).use { it.moveToFirst() }
     }
 
     private fun checkpoint(db: SupportSQLiteDatabase, name: String) {
