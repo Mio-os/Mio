@@ -74,5 +74,5 @@ class EmbeddingRepositoryImpl(
         }
 
     private fun baseUrl(provider: Provider): String =
-        provider.baseUrlFor(ProviderType.OpenAI).ifBlank { ProviderType.OpenAI.defaultBaseUrl }.trimEnd('/')
+        provider.baseUrl.ifBlank { ProviderType.OpenAI.defaultBaseUrl }.trimEnd('/')
 }

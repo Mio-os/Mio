@@ -39,7 +39,6 @@ class GeminiFunctionResponseTest {
         id = "p1",
         name = "测试",
         type = ProviderType.Google,
-        baseUrls = emptyMap(),
         apiKey = "k",
     )
 

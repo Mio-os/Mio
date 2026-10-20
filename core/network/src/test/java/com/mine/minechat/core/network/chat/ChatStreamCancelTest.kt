@@ -44,7 +44,7 @@ class ChatStreamCancelTest {
             id = "p1",
             name = "local",
             type = ProviderType.OpenAI,
-            baseUrls = mapOf(ProviderType.OpenAI to "http://127.0.0.1:$port"),
+            baseUrl = "http://127.0.0.1:$port",
         ),
     )
 

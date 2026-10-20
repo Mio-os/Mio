@@ -14,7 +14,7 @@ import kotlinx.serialization.json.JsonPrimitive
  * 被 proto-JSON 解析器硬拒）。故默认模板 / 档位表 / 选中位三者一律按 [ProviderType] 各一份。
  *
  * 存储口径：`assistant` 三列各存一份 JSON，**空串 = 未配置 = 跟随该协议默认**（不把默认烧进库，
- * 将来修正默认模板时存量助手自动跟随；先例 = `Provider.baseUrls` 的「缺省返回空串，运行时兜底」）。
+ * 将来修正默认模板时存量助手自动跟随；先例 = `Provider.baseUrl` 的「缺省返回空串，运行时兜底」）。
  */
 
 /** OpenAI 兼容默认模板（对齐 design/demo/think_bodyreq.html 原型：顶层 `reasoning_effort` 键）。 */

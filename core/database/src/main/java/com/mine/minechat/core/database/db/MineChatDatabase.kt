@@ -42,7 +42,9 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
  * `assistant_world_book / assistant_regex_script`（助手↔全局项 多对多引用连接表）；
  * `regex_groups`（全局正则组，成员关系走 regex_scripts.group_id 列，删组仓库层事务级联）。
  *
- * 当前版本 **31**（版本唯一权威 = 下方 `version` 参数；预览期破坏性口径 ⇒ 老库首启清空重建）。
+ * 当前版本 **32**（版本唯一权威 = 下方 `version` 参数；预览期破坏性口径 ⇒ 老库首启清空重建）。
+ * v32（2026-10-20 提供商格式定型）：`provider` 的「三份地址/路径 6 列」并为单份
+ * （`base_url` / `path`）——格式创建即定型、不再切换，三份缓存整台退役。
  * v31（2026-10-18 图片生成）：`assistant` 加 `image_model_id` 列（软引用生图模型，方案 D4）。
  * v28（2026-10-13）：`assistant.thinking_config` 单列 → 三协议三列
  * （`thinking_config_openai` / `_google` / `_claude`，见 [AssistantEntity]）。
@@ -71,12 +73,14 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
         AssistantWorldBookEntity::class,
         AssistantRegexScriptEntity::class,
     ],
+    // v32（2026-10-20 提供商格式定型）：provider 六列并为 base_url/path 两列 ⇒ 清库重建
+    // （预览期口径；破坏性已事前预告——2026-10-20 用户明令「删干净」并接受清库）。
     // v31（2026-10-18 图片生成）：assistant 加 image_model_id（软引用生图模型，方案 D4）⇒ 清库重建
     // （预览期口径；破坏性已事前预告——方案 §4，装机后事后回报）。
     // v30（2026-10-17 MVU 剔除）：删 `message_variable` 表（MVU 变量框架整体退役，用户明令）⇒ 清库重建。
     // v29（2026-10-17 统计栏改版）：message 加 5 个任务级统计列（stats_*）；token 三列语义升级「末轮快照→本次生成累计」。
     // 语义变更无迁移路径 ⇒ 按铁律清库重建（用户事前拍板接受：历史全清，测试数据）。
-    version = 31,
+    version = 32,
     // Room 的 exportSchema 缺省为 true ⇒ 必须显式关：无迁移链 = 无 MigrationTestHelper 消费方，
     // 开着只会每 bump 一次多落一个零消费方 JSON（原 schemas/ 24 件已于 2026-10-07 退役）。
     exportSchema = false,

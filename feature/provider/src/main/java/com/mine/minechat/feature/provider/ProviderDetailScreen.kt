@@ -51,7 +51,6 @@ fun ProviderDetailScreen(
             scope.launch { pagerState.animateScrollToPage(page) }
         },
         onBack = onBack,
-        onTypeChange = viewModel::onTypeChange,
         onNameChange = viewModel::onNameChange,
         onBaseUrlChange = viewModel::onBaseUrlChange,
         onApiKeyChange = viewModel::onApiKeyChange,

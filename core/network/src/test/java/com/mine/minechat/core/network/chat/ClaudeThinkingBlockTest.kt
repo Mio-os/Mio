@@ -37,7 +37,6 @@ class ClaudeThinkingBlockTest {
         id = "p1",
         name = "测试",
         type = ProviderType.Claude,
-        baseUrls = emptyMap(),
         apiKey = "k",
     )
 

@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.Provider
-import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.RemoteModelRepository
@@ -14,7 +13,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** 提供商详情 VM：load 回填该提供商 + 归属模型；保存写回连接配置，增删改模型写回仓库；启用切换自列表页收编至此（删除留在列表页三点弹层）。 */
+/** 提供商详情 VM：load 回填该提供商 + 归属模型；保存写回连接配置，增删改模型写回仓库；启用切换自列表页收编至此（删除留在列表页三点弹层）。
+ *  格式（ProviderType）只读：创建即定型，本页无切换入口（见 `Provider` KDoc）。 */
 class ProviderDetailViewModel(
     private val providerRepo: ProviderRepository,
     private val modelRepo: ModelRepository,
@@ -32,10 +32,10 @@ class ProviderDetailViewModel(
                 name = provider.name,
                 savedName = provider.name,
                 type = provider.type,
-                // 三份原值，空就空着（编辑不自动补默认；保存时校验非空）
-                baseUrls = provider.baseUrls,
+                // 单份连接配置（格式定型后不再分桶）
+                baseUrl = provider.baseUrl,
                 apiKey = provider.apiKey,
-                paths = provider.paths,
+                path = provider.path,
                 enabled = provider.enabled,
                 // 归属模型：按提供商主键直取（身份链 id→id，不再按名换算）
                 models = modelRepo.getByProvider(provider.id),
@@ -51,7 +51,7 @@ class ProviderDetailViewModel(
         val s = _uiState.value
         val provider = Provider(
             id = s.providerId, name = s.name, type = s.type,
-            baseUrls = s.baseUrls, apiKey = s.apiKey, paths = s.paths,
+            baseUrl = s.baseUrl, apiKey = s.apiKey, path = s.path,
         )
         runCatching { remoteModelRepo.listModels(provider, forceRefresh = force) }
             .onSuccess { models ->
@@ -74,16 +74,12 @@ class ProviderDetailViewModel(
 
     // 四个单行文本框：粘贴多行/带尾换行的文本时去掉 \n \r，保持字段真正的单行（否则换行进 apiKey 会让 OkHttp 报头注入错）
     fun onNameChange(value: String) = _uiState.update { it.copy(name = value.singleLine()) }
-    fun onTypeChange(type: ProviderType) = _uiState.update {
-        // 只切格式、不覆盖任何一份地址/路径；编辑态切到该格式的缓存值（错误标红一并清空）
-        it.copy(type = type, baseUrlError = false, pathError = false)
-    }
     fun onBaseUrlChange(value: String) = _uiState.update {
-        it.copy(baseUrls = it.baseUrls + (it.type to value.singleLine()), baseUrlError = false)
+        it.copy(baseUrl = value.singleLine(), baseUrlError = false)
     }
     fun onApiKeyChange(value: String) = _uiState.update { it.copy(apiKey = value.singleLine()) }
     fun onPathChange(value: String) = _uiState.update {
-        it.copy(paths = it.paths + (it.type to value.singleLine()), pathError = false)
+        it.copy(path = value.singleLine(), pathError = false)
     }
 
     /** 启用 ⇄ 禁用：即时落库（取库内已存实体只改 enabled，不把未保存的表单草稿一并写进去）。 */
@@ -123,12 +119,12 @@ class ProviderDetailViewModel(
         }
     }
 
-    /** 保存连接配置；providerId 空（未 load）或当前格式地址/路径为空（校验未过）则视为失败。
+    /** 保存连接配置；providerId 空（未 load）或地址/路径为空（校验未过）则视为失败。
      *  校验通过即回写 savedName 快照（顶栏 logo/名称此刻才跟随更新，2026-09-18 用户拍板）。 */
     fun onSave(): Boolean {
         val s = _uiState.value
         if (s.providerId.isBlank()) return false
-        // 保存校验：当前格式的地址与路径不得为空（编辑态允许删空，保存时拦下并标红，不落库）
+        // 保存校验：地址与路径不得为空（编辑态允许删空，保存时拦下并标红，不落库）
         val baseUrlEmpty = s.baseUrl.isBlank()
         val pathEmpty = s.path.isBlank()
         if (baseUrlEmpty || pathEmpty) {
@@ -142,9 +138,9 @@ class ProviderDetailViewModel(
                     id = s.providerId,
                     name = s.name,
                     type = s.type,
-                    baseUrls = s.baseUrls,
+                    baseUrl = s.baseUrl,
                     apiKey = s.apiKey,
-                    paths = s.paths,
+                    path = s.path,
                     enabled = s.enabled,
                 ),
             )

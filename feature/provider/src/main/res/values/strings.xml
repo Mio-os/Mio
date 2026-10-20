@@ -12,6 +12,9 @@
     <string name="provider_type_openai">OpenAI</string>
     <string name="provider_type_google">Google</string>
     <string name="provider_type_claude">Claude</string>
+    <!-- 格式定型（2026-10-20）：创建即定型、配置页只读展示 -->
+    <string name="provider_format_label">API 格式</string>
+    <string name="provider_format_fixed_hint">格式创建后不可更改（改格式 = 删除重建）</string>
     <string name="provider_tab_config">配置</string>
     <string name="provider_tab_models">模型</string>
     <string name="provider_base_url_label">API 地址</string>

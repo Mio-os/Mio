@@ -73,7 +73,7 @@ class ImageGenerationRepositoryImpl(
         }
 
     private fun baseUrl(provider: Provider): String =
-        provider.baseUrlFor(ProviderType.OpenAI).ifBlank { ProviderType.OpenAI.defaultBaseUrl }.trimEnd('/')
+        provider.baseUrl.ifBlank { ProviderType.OpenAI.defaultBaseUrl }.trimEnd('/')
 }
 
 /** 载体解析结果：b64（已解码字节）或 url（待下载）。 */

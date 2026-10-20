@@ -43,8 +43,8 @@ class RemoteModelRepositoryImpl(
         listOf(
             provider.id,
             provider.type.name,
-            provider.baseUrlFor(provider.type),
-            provider.pathFor(provider.type),
+            provider.baseUrl,
+            provider.path,
             provider.apiKey.hashCode().toString(),
         ).joinToString("|")
 
@@ -151,10 +151,10 @@ class RemoteModelRepositoryImpl(
     }
 
     private fun baseUrl(provider: Provider): String =
-        provider.baseUrlFor(provider.type).ifBlank { provider.type.defaultBaseUrl }.trimEnd('/')
+        provider.baseUrl.ifBlank { provider.type.defaultBaseUrl }.trimEnd('/')
 
     private fun path(provider: Provider): String {
-        val p = provider.pathFor(provider.type).ifBlank { provider.type.defaultPath }.trimStart('/')
+        val p = provider.path.ifBlank { provider.type.defaultPath }.trimStart('/')
         return if (p.isEmpty()) "" else "/$p"
     }
 }

@@ -3,6 +3,15 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-20 · 提供商格式定型：三份地址缓存整台退役（provider 六列→两列，主库 v32 清库）
+
+- **用户拍板**：格式 = 提供商身份的一部分（端点/报文/模型目录都归它），**创建时选定即定型**，详情页不再三档切换；「删干净，怕个蛋」——不保留兼容、不写迁移、不设「改格式」补丁入口；改格式唯一路径 = 删除重建。
+- **数据层**：`Provider` 删 `baseUrls`/`paths` 两个 Map 与 `DEFAULT_BASE_URLS`/`DEFAULT_PATHS` → 单份 `baseUrl`/`path`；`ProviderEntity` 六列并与 `base_url`/`path`；主库 **v31→v32 清库重建**（破坏性事前预告、用户明示接受；首启清空全部表）。
+- **详情页**：`onTypeChange` 全链路三刀（Screen / Content / Config / VM / UiState）；配置页首行改**只读** `ProviderFormatRow`（删分段控件，类型仍可见）；新建弹窗补定型提示 `provider_format_fixed_hint`（唯一一次选择机会）。
+- **创建与播种**：新建按所选格式回填该格式唯一一份默认地址/路径；`BootstrapService` 内置四家同口径（DeepSeek 手填 API 地址）。
+- **网络层**：`ChatStreamFormat` / `RemoteModelRepositoryImpl`（含模型目录缓存键）/ 嵌入·精排·生图统一改读 `provider.baseUrl`（生图等仍按 OpenAI 兼容兜底）；顺带消掉「非 OpenAI 类型却读 OpenAI 槽位拿到空值」的既存错位。
+- **验证**：`compileDebugKotlin` + `core:network/domain/tools/repository/chat` 单测（含 7 个测试构造器随字段更新）+ `lineGate` 硬门全绿；⚠ 装机首启即清库（v32 口径）。
+
 ## 2026-10-20 · 记忆三级同构「记忆」+ 沉淀历史表（memory.db v2 清库）+ 会话域文件放行 + 工具 scope 三值
 
 - **用户四连拍板**：① 会话级入口 = 聊天配置面板「记忆」块弹 sheet（A 方案）；② 三级标题统一就叫「记忆」（助手页撤「· 助手名」），顶栏左 History=历史弹窗〔状态+run 列表+可清空〕、右重试形=立即沉淀、body 只放记忆（全局页状态区撤出收进弹窗）；③ **历史持久化选 A**——memory.db 加表 v1→v2 **清库重建（破坏性已预告，用户拍板接受：全部记忆/卡/进度清空——装机时生效）**；④ 会话级也能手动新建不要特例 ⇒ SESSION 域文件库放行（M1「会话级只有卡」边界推翻）。

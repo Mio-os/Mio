@@ -114,9 +114,9 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
                     id = UUID.randomUUID().toString(),
                     name = name,
                     type = type,
-                    // 新建即赋三种格式默认地址/路径各一份，避免任意格式留空
-                    baseUrls = Provider.DEFAULT_BASE_URLS,
-                    paths = Provider.DEFAULT_PATHS,
+                    // 新建即按所选格式回填该格式的唯一一份默认地址/路径（格式创建即定型，见 Provider KDoc）
+                    baseUrl = type.defaultBaseUrl,
+                    path = type.defaultPath,
                 ),
             )
         }

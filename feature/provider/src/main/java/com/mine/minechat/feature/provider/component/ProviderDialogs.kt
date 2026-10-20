@@ -3,6 +3,7 @@ package com.mine.minechat.feature.provider.component
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -27,7 +28,8 @@ internal fun providerTypeName(type: ProviderType): String = when (type) {
     ProviderType.Claude -> stringResource(R.string.provider_type_claude)
 }
 
-/** 新建提供商弹窗：上方三个类型分段按钮（只有名字、连在一起、无图标）+ 下方名称输入，点「创建」完成。 */
+/** 新建提供商弹窗：上方三个类型分段按钮（只有名字、连在一起、无图标）+ 定型提示 + 下方名称输入，点「创建」完成。
+ *  格式**创建即定型**（2026-10-20）：这里的三个按钮是唯一一次选择机会，此后只能删除重建（见 `Provider` KDoc）。 */
 @Composable
 internal fun ProviderCreateDialog(
     type: ProviderType,
@@ -43,13 +45,21 @@ internal fun ProviderCreateDialog(
         title = { Text(stringResource(R.string.provider_create_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingL)) {
-                // 三个类型：公共分段单选行（只有名字，无打勾、选中仅高亮）
-                SegmentedChoiceRow(
-                    options = ProviderType.entries,
-                    selected = type,
-                    onSelect = onTypeSelect,
-                    label = { providerTypeName(it) },
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+                    // 三个类型：公共分段单选行（只有名字，无打勾、选中仅高亮）
+                    SegmentedChoiceRow(
+                        options = ProviderType.entries,
+                        selected = type,
+                        onSelect = onTypeSelect,
+                        label = { providerTypeName(it) },
+                    )
+                    // 定型提示：格式事后不可改，别让用户以为是可回头的草稿
+                    Text(
+                        text = stringResource(R.string.provider_format_fixed_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 // 名称：公共 EditorTextField（label 浮起，全 App 编辑器同款皮肤）
                 EditorTextField(
                     label = stringResource(R.string.provider_name_label),

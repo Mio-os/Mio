@@ -86,13 +86,13 @@ internal class NativeBlockAcc {
 internal fun encodeImages(message: PromptMessage): List<EncodedImage> =
     message.images.mapNotNull { ImageEncoder.encode(it.url) }
 
-/** 提供商基址：分型覆盖优先、类型默认兜底，去尾斜杠。 */
+/** 提供商基址：配置优先、类型默认兜底，去尾斜杠。 */
 internal fun streamBaseUrl(provider: Provider): String =
-    provider.baseUrlFor(provider.type).ifBlank { provider.type.defaultBaseUrl }.trimEnd('/')
+    provider.baseUrl.ifBlank { provider.type.defaultBaseUrl }.trimEnd('/')
 
-/** 提供商端点路径：分型覆盖优先、类型默认兜底，规范前导斜杠。 */
+/** 提供商端点路径：配置优先、类型默认兜底，规范前导斜杠。 */
 internal fun streamPath(provider: Provider): String {
-    val p = provider.pathFor(provider.type).ifBlank { provider.type.defaultPath }.trimStart('/')
+    val p = provider.path.ifBlank { provider.type.defaultPath }.trimStart('/')
     return if (p.isEmpty()) "" else "/$p"
 }
 

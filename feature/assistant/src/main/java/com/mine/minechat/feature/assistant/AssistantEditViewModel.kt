@@ -151,7 +151,7 @@ class AssistantEditViewModel(
 
     /**
      * 改某协议的思考配置；**只在该份内容与协议默认不同时才落库**（相等 ⇒ 从 Map 摘掉该键 = 存空列）。
-     * 这条「等于默认就删键」是**存量助手自动跟随默认演进**的唯一保证（先例 = Provider.baseUrls 的空串口径）；
+     * 这条「等于默认就删键」是**存量助手自动跟随默认演进**的唯一保证（先例 = Provider.baseUrl 的空串口径）；
      * 若改成无条件写回，用户点一下「重置模板」就会把该协议默认冻结进库，日后修默认不再生效。
      */
     private fun updateThinking(type: ProviderType, transform: (ThinkingConfig) -> ThinkingConfig) =

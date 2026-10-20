@@ -26,7 +26,7 @@ class ClaudeBetaHeaderTest {
     private fun requestWith(extraBody: JsonObject?) = ChatStreamRequest(
         messages = listOf(PromptMessage("user", listOf("你好"))),
         modelId = "claude-sonnet-4-6",
-        provider = Provider("p", "测试", ProviderType.Claude, emptyMap(), "k"),
+        provider = Provider("p", "测试", ProviderType.Claude, apiKey = "k"),
         extraBody = extraBody,
     )
 

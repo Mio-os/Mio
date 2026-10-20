@@ -125,10 +125,10 @@ private object Builtin {
     // providers 的列表顺序 = 初始 sort_order（播种时逐条追加 0,1,2,3…）：
     // 首行 Claude / OpenAI，次行 Gemini / DeepSeek
     val providers = listOf(
-        Provider("p2", "Claude", ProviderType.Claude, baseUrls = Provider.DEFAULT_BASE_URLS, paths = Provider.DEFAULT_PATHS),
-        Provider("p1", "OpenAI", ProviderType.OpenAI, baseUrls = Provider.DEFAULT_BASE_URLS, paths = Provider.DEFAULT_PATHS),
-        Provider("p3", "Gemini", ProviderType.Google, enabled = false, baseUrls = Provider.DEFAULT_BASE_URLS, paths = Provider.DEFAULT_PATHS),
-        Provider("p4", "DeepSeek", ProviderType.OpenAI, baseUrls = Provider.DEFAULT_BASE_URLS + (ProviderType.OpenAI to "https://api.deepseek.com"), paths = Provider.DEFAULT_PATHS),
+        Provider("p2", "Claude", ProviderType.Claude, baseUrl = ProviderType.Claude.defaultBaseUrl, path = ProviderType.Claude.defaultPath),
+        Provider("p1", "OpenAI", ProviderType.OpenAI, baseUrl = ProviderType.OpenAI.defaultBaseUrl, path = ProviderType.OpenAI.defaultPath),
+        Provider("p3", "Gemini", ProviderType.Google, enabled = false, baseUrl = ProviderType.Google.defaultBaseUrl, path = ProviderType.Google.defaultPath),
+        Provider("p4", "DeepSeek", ProviderType.OpenAI, baseUrl = "https://api.deepseek.com", path = ProviderType.OpenAI.defaultPath),
     )
     val assistants = listOf(
         // modelId 留空：模型主键已是 UUID，不内置任何魔法默认模型；用户首次自行选择（选择落 DataStore 持久）

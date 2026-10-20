@@ -33,17 +33,9 @@ internal fun ProviderEntity.toDomain() = Provider(
     id = id,
     name = name,
     type = runCatching { ProviderType.valueOf(type) }.getOrDefault(ProviderType.OpenAI),
-    baseUrls = mapOf(
-        ProviderType.OpenAI to baseUrlOpenai,
-        ProviderType.Google to baseUrlGoogle,
-        ProviderType.Claude to baseUrlClaude,
-    ),
+    baseUrl = baseUrl,
     apiKey = apiKey,
-    paths = mapOf(
-        ProviderType.OpenAI to pathOpenai,
-        ProviderType.Google to pathGoogle,
-        ProviderType.Claude to pathClaude,
-    ),
+    path = path,
     enabled = enabled,
 )
 
@@ -51,13 +43,9 @@ internal fun Provider.toEntity() = ProviderEntity(
     id = id,
     name = name,
     type = type.name,
-    baseUrlOpenai = baseUrls[ProviderType.OpenAI].orEmpty(),
-    baseUrlGoogle = baseUrls[ProviderType.Google].orEmpty(),
-    baseUrlClaude = baseUrls[ProviderType.Claude].orEmpty(),
+    baseUrl = baseUrl,
     apiKey = apiKey,
-    pathOpenai = paths[ProviderType.OpenAI].orEmpty(),
-    pathGoogle = paths[ProviderType.Google].orEmpty(),
-    pathClaude = paths[ProviderType.Claude].orEmpty(),
+    path = path,
     enabled = enabled,
 )
 

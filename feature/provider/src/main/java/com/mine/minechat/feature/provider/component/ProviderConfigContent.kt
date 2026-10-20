@@ -15,20 +15,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.mine.minechat.core.designsystem.component.EditorTextField
-import com.mine.minechat.core.designsystem.component.SegmentedChoiceRow
 import com.mine.minechat.core.designsystem.component.editorSwitchColors
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.feature.provider.ProviderDetailUiState
 import com.mine.minechat.feature.provider.R
 
-/** 配置页：格式选择（无标题，对齐 MR）+ 名称/APIKey/API 地址/路径 + 启用开关（路径下方裸行，无气泡）；
+/** 配置页：API 格式（只读，创建即定型）+ 名称/APIKey/API 地址/路径 + 启用开关（路径下方裸行，无气泡）；
  *  保存入口在详情页顶栏右上角（2026-09-18 拍板，底部大按钮退役）。
- *  2026-09-26 ④ A批拆包：连接三字段内聚拆出 [ProviderConnectionFields]。 */
+ *  2026-09-26 ④ A批拆包：连接三字段内聚拆出 [ProviderConnectionFields]。
+ *  2026-10-20 格式定型：三档分段切换整台退役（切换 = 换协议，只能删除重建），改只读展示 [ProviderFormatRow]。 */
 @Composable
 fun ProviderConfigContent(
     uiState: ProviderDetailUiState,
-    onTypeChange: (ProviderType) -> Unit,
     onNameChange: (String) -> Unit,
     onBaseUrlChange: (String) -> Unit,
     onApiKeyChange: (String) -> Unit,
@@ -43,13 +42,7 @@ fun ProviderConfigContent(
             .padding(horizontal = Dimens.pageSideInset, vertical = Dimens.spacingL),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
     ) {
-        // API 格式：三档分段（OpenAI 兼容 / Google / Claude），无标题（对齐 MR）；无打勾仅高亮
-        SegmentedChoiceRow(
-            options = ProviderType.entries,
-            selected = uiState.type,
-            onSelect = onTypeChange,
-            label = { providerTypeName(it) },
-        )
+        ProviderFormatRow(type = uiState.type)
         // 四框统一走公共 EditorTextField（透明底 + 聚焦 primary 描边 + 12dp 圆角，全 App 编辑器同款）
         EditorTextField(
             label = stringResource(R.string.provider_name_label),
@@ -67,6 +60,29 @@ fun ProviderConfigContent(
             label = stringResource(R.string.provider_enabled_label),
             checked = uiState.enabled,
             onCheckedChange = { onToggleEnabled() },
+        )
+    }
+}
+
+/**
+ * API 格式只读行（2026-10-20 格式定型）：创建时选定后不可更改，此处只告诉用户「这是哪种协议」——
+ * 切换 = 换端点/换报文/换模型目录，属新建另一个提供商，入口只留「删除重建」。
+ */
+@Composable
+private fun ProviderFormatRow(type: ProviderType) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.provider_format_label),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = providerTypeName(type),
+            style = MaterialTheme.typography.bodyMedium,
         )
     }
 }

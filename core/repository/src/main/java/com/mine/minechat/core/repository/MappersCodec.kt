@@ -21,7 +21,7 @@ internal fun List<String>.toJsonArrayString(): String =
 
 /**
  * 某协议的思考配置 → 存列 JSON 字符串。
- * **等于该协议默认就存空串**（跟随默认演进而非冻结旧默认；先例 = `Provider.baseUrls` 的「缺省空串」口径）。
+ * **等于该协议默认就存空串**（跟随默认演进而非冻结旧默认；先例 = `Provider.baseUrl` 的「缺省空串」口径）。
  * ⚠ 基准是**该协议默认**（[ProviderType.defaultThinking]），不是 `ThinkingConfig()`——
  * 后者是 OpenAI 口径，拿它当基准会把 Gemini/Claude 的默认误判成「已自定义」而写库。
  */
