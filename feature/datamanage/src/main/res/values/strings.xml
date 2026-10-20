@@ -35,6 +35,7 @@
     <string name="datamanage_restart_title">恢复完成</string>
     <string name="datamanage_restart_message">需要重启应用才能使用恢复后的数据。点击后应用会自动重启。</string>
     <string name="datamanage_restart_action">立即重启</string>
+    <string name="datamanage_restarting">正在重启应用…</string>
 
     <string name="datamanage_cancel">取消</string>
     <string name="datamanage_confirm">确认</string>

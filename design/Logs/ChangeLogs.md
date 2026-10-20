@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-20 · 数据管理 M1 真机修复三：Android 15+ BAL 拦截 AlarmManager，改独立进程跳板重启
+
+- **用户复测**：success 报告已不再出现；但点「立即重启」仍只关闭、不自动打开。
+- **根因（官方文档）**：Android 15+ 对 target 35+ 应用默认禁止用 `PendingIntent` 从后台启动 Activity（[Restrictions on starting activities from the background](https://developer.android.com/guide/components/activities/background-starts)）。本机 Android 16 / target 36，`AlarmManager` + `PendingIntent.getActivity` 被系统静默拦截；不是 `exitProcess` 或闹钟权限问题。第一版方案作废。
+- **修复**：`AppRestart` 改为启动 `:restart` 独立进程里的可见 `RestartActivity` 作跳板，500ms 后主进程 `exitProcess(0)`；跳板等旧 PID 结束后再拉起 `MainActivity`，主进程重建后 Room/DataStore 全新。`MineChatApp` 在非主进程直接 return，避免跳板进程初始化第二套 Koin/Room/DataStore；`RestartActivity` 用 `android:exported=false`、`excludeFromRecents`、不透明主题 + 真实内容（透明/无内容会被系统判为无可见窗口，仍 BAL_BLOCK）。
+- **验证**：`:app:compileDebugKotlin`、`:app:assembleRelease`、`lineGate` 硬门绿；临时导出 `RestartActivity` 用 `am start` 真机验证跳板能等旧 PID 结束并拉起 MainActivity，`Background activity launch blocked` 消失；正式包已收回 `exported=false`，release `20261020-21-18` 已装机（数据保留）；端到端自动重启待用户复测。
+
 ## 2026-10-20 · 数据管理 M1 真机修复二：恢复后自动重启 + success 报告只留到重启前
 
 - **用户实报**：① 导入完成点「重新打开」只关闭应用，不自动重启，必须手动点图标；② 手动打开后再进数据管理，仍显示「上次恢复完成，请重新打开应用」。

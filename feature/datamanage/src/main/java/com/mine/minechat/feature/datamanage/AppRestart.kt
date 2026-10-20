@@ -1,46 +1,26 @@
 package com.mine.minechat.feature.datamanage
 
-import android.app.AlarmManager
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.os.SystemClock
+import android.os.Handler
+import android.os.Looper
+import android.os.Process
 import kotlin.system.exitProcess
 
 /**
- * 进程级重启：先把启动 Intent 交给 AlarmManager，再结束当前进程。
- * 直接 startActivity 后 exitProcess 会把刚拉起的 Activity 一起杀掉，所以必须由系统定时拉起。
+ * 进程级重启：先拉起独立进程的 [RestartActivity] 作为跳板，再结束当前进程。
+ * 不使用 AlarmManager/PendingIntent——Android 15+ 默认禁止它从后台启动 Activity，
+ * 在本机（Android 16）会静默失败。RestartActivity 是可见 Activity，不受该限制。
  */
 internal object AppRestart {
 
     fun restart(context: Context) {
-        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
-            ?.apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-            }
-        if (launch != null) {
-            val pending = PendingIntent.getActivity(
-                context,
-                0,
-                launch,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-            val alarm = context.getSystemService(AlarmManager::class.java)
-            val trigger = SystemClock.elapsedRealtime() + 600
-            val exact = runCatching {
-                alarm.setExactAndAllowWhileIdle(
-                    AlarmManager.ELAPSED_REALTIME_WAKEUP,
-                    trigger,
-                    pending,
-                )
-            }.isSuccess
-            if (!exact) {
-                // Android 12+ 没有精确闹钟权限时退回非精确；短延迟通常仍会很快拉起。
-                runCatching {
-                    alarm.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, trigger, pending)
-                }
-            }
+        val intent = Intent(context, RestartActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            putExtra(RestartActivity.EXTRA_OLD_PID, Process.myPid())
         }
-        exitProcess(0)
+        runCatching { context.startActivity(intent) }
+        // 给跳板进程启动和 startActivity 的 binder 事务留足时间，再杀主进程；跳板在 :restart 进程存活。
+        Handler(Looper.getMainLooper()).postDelayed({ exitProcess(0) }, 500)
     }
 }

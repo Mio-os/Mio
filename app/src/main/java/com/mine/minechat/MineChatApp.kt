@@ -3,6 +3,7 @@ package com.mine.minechat
 import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import coil3.ImageLoader
@@ -46,12 +47,16 @@ class MineChatApp : Application() {
 
     override fun attachBaseContext(base: Context?) {
         super.attachBaseContext(base)
-        // 崩溃守护最早安装：此后任何未捕获异常都会留档（堆栈 + 日志 + 标记），供下次启动兜底页消费
-        CrashGuard.install(this)
+        // :restart 跳板进程只负责拉起 MainActivity，不装崩溃守护、不碰 Koin/Room/DataStore。
+        if (isMainProcess()) {
+            // 崩溃守护最早安装：此后任何未捕获异常都会留档（堆栈 + 日志 + 标记），供下次启动兜底页消费
+            CrashGuard.install(this)
+        }
     }
 
     override fun onCreate() {
         super.onCreate()
+        if (!isMainProcess()) return
         // 日志汇点最先装配：此后全仓 MineLog 的预期内失败都落 android.util.Log。
         // 位置必须在 startKoin 之前——启动装配自身也属「可能打日志的动作」。
         // 缺省 sink 是空实现，未装配时日志静默丢弃（JVM 单测零副作用）。
@@ -141,6 +146,18 @@ class MineChatApp : Application() {
         // 自建 Activity 计数（与 feature:chat AppForegroundTracker 同口径：不引 lifecycle-process——
         // 其 ON_STOP 带 ~700ms 去抖，对「切后台即整理」是多余延迟；app 摸不到那个 internal 类，故此处同法自建）。
         registerActivityLifecycleCallbacks(hiddenCallbacks)
+    }
+
+    /** 主进程判定：RestartActivity 跑在 `:restart` 进程，不能让它初始化第二套 Koin/Room/DataStore。 */
+    private fun isMainProcess(): Boolean {
+        val name = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Application.getProcessName()
+        } else {
+            runCatching {
+                File("/proc/self/cmdline").readText().substringBefore('\u0000')
+            }.getOrNull()
+        }
+        return name == null || name == packageName
     }
 
     /** 触发④的回调体（见 [onCreate] 尾注）。 */

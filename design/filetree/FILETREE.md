@@ -662,13 +662,14 @@ MineChat/  (D:\Mine\MineChat)
 │           └── res/values/strings.xml · 记忆文案（memory_*：标题/两栏页签/空态/新建弹窗〔label 栏语义〕/历史弹窗 + assistant_memory_* + 编辑页四字段〔文件名/描述/别名/正文〕+字节+保存）
 │   ├── datamanage/                 · 数据管理（设置→应用数据第二行；导出/导入单页 + 口令/预览/进度/重启；namespace com.mine.minechat.feature.datamanage；SAF 两段式，VM 只收流不持 Uri）
 │       ├── build.gradle.kts         · [构建配置·不展开]（依赖 core:model/domain/designsystem + Compose/activity-compose/lifecycle/navigation3/coroutines/serialization/Koin）
-│       ├── AndroidManifest.xml      · 模块清单（空壳）
+│       ├── AndroidManifest.xml      · 声明 `RestartActivity`：`:restart` 独立进程 / exported=false / 不透明主题 / 独立 taskAffinity
 │       └── src/main/
 │           ├── java/com/mine/minechat/feature/datamanage/
 │           │   ├── DataManageUiState.kt · 模式机（Idle/ExportConfirm/ImportPassphrase/ImportPreview/Progress/Restart）+ 操作/进度/预估/预览/报告/一次性消息
 │           │   ├── DataManageViewModel.kt · 导出/导入编排（estimate/peek/inspect/export/import + SAF Uri→流；错口令回口令态；NeedsRestart 回重启态；取消转 repository.cancel）
 │           │   ├── DataManageScreen.kt · 页面薄壳（CreateDocument/OpenDocument launcher + Snackbar/重启/进度/口令/预览弹窗；口令丢失不降级明文；142 行）
-│           │   ├── AppRestart.kt · AlarmManager 600ms 拉起启动 Intent 后 exitProcess；精确闹钟无权限退回 set()
+│           │   ├── AppRestart.kt · 启动 `:restart` 跳板后 500ms exitProcess（不再用 AlarmManager/PendingIntent）
+│           │   ├── RestartActivity.kt · 独立进程可见跳板：等旧 PID 结束再拉起 MainActivity，绕过 Android 15+ PendingIntent BAL 限制
 │           │   ├── component/DataManageContent.kt · 页面内容（SettingsPage + 两个 CardGroup + @Preview 空态；从 Screen 拆出守 200 软门）
 │           │   ├── component/DataManageDialogs.kt · 导出预检（体积/加密/二次口令/明文红字）/导入口令/导入预览（红字）/进度（导出可取消）/重启
 │           │   ├── navigation/DataManageRoute.kt · DataManageRoute（@Serializable data object NavKey）
