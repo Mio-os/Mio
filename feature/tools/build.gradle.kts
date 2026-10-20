@@ -51,4 +51,14 @@ dependencies {
 
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
+
+    // 纯 JVM 单测（VM 契约：本地工具聚合 / 描述覆盖与 Cookie 防抖 / MCP 服务器三态与草稿隔离 / 助手勾选与软绑定——仓库全 fake）
+    testImplementation(libs.junit.jupiter.api)
+    testImplementation(libs.kotlinx.coroutines.test) // Dispatchers.setMain（viewModelScope 落虚拟主调度器）
+    testRuntimeOnly(libs.junit.jupiter.engine)
+    testRuntimeOnly(libs.junit.platform.launcher)
+}
+
+tasks.withType<Test>().configureEach {
+    useJUnitPlatform()
 }

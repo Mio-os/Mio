@@ -311,7 +311,7 @@ MineChat/  (D:\Mine\MineChat)
 │   ├── settings/                   · 设置（个性化）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）
-│   │   └── src/main/
+│   │   ├── src/main/
 │   │       ├── java/com/mine/minechat/feature/settings/
 │   │       │   ├── SettingsUiState.kt · 设置状态：colorMode + themeId/dynamicColor/customThemes + fontGroupId + 偏好开关面（含 mermaid/richHtml 富内容两门，T8）
 │   │       │   ├── SettingsViewModel.kt · 设置 VM：读 themeSettings/effectSettings/preferenceSettings/fontSettings + 各 set（含 onRichHtmlToggle 富内容 B 门）+ 自定义主题保存/删除
@@ -348,11 +348,14 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   └── PreferencePlaceholder.kt · 偏好占位（SettingsPage/SettingsLayout 已上提 designsystem）
 │   │       │   ├── navigation/SettingsRoute.kt · 设置家族子页路由：SettingsPreferences/Preference×4（Visual/Chat/General/Debug）/SettingsThemeConfig/SettingsFontConfig（data object）+ SettingsThemeCreateRoute(themeId?, colorMode)/SettingsFontCreateRoute(fontGroupId?)
 │   │       │   └── di/SettingsModule.kt · settingsModule：viewModelOf(SettingsViewModel)
-│   │       └── res/values/strings.xml · 设置文案（settings_*：颜色模式/偏好分组（外观·聊天·通用·调试）+ 子标题（主题/字体/动效/内容渲染/消息展示/聊天行为/启动/网络）/自定义主题/desc 等；内容渲染五门 = settings_item_{markdown,latex,mermaid,html,rich_html}——html「正文 HTML」+ rich_html「代码块 HTML 渲染」文案区分坑点 #15）
+│   │       └── res/values/strings.xml · 设置文案（settings_*：颜色模式/偏好分组（外观·聊天·通用·调试）+ 子标题（主题/字体/动效/内容渲染/消息展示/聊天行为/启动/网络）/自定义主题/desc 等；内容渲染五门 = settings_item_{markdown,latex,mermaid,html,rich_html}
+│   │   └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
+│   │       └── java/com/mine/minechat/feature/settings/
+│   │           └── SettingsViewModelTest.kt · 自定义主题/字体组 CRUD 单测 7 例（仓库 fake，fake 落库联动刷新流）：同 id 原位替换 vs 新 id 追加并自动选中 / 删非选中不动选中指针 / 删当前选中回退 DEFAULT_THEME_ID·DEFAULT_FONT_GROUP_ID——24 个单项 setter 纯转发不测（2026-10-20 分流判定）——html「正文 HTML」+ rich_html「代码块 HTML 渲染」文案区分坑点 #15）
 │   ├── provider/                   · 提供商
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（额外依赖 reorderable 拖拽排序）
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）
-│   │   └── src/main/
+│   │   ├── src/main/
 │   │       ├── java/com/mine/minechat/feature/provider/
 │   │       │   ├── ProviderUiState.kt · 提供商列表状态（Provider 列表 + 新建弹窗表单 + 删除确认弹窗——三点弹层触发）
 │   │       │   ├── ProviderViewModel.kt · 提供商列表 VM（读 ProviderRepository + onMove 排序 + 三点弹层删除确认弹窗 + 新建弹窗按所选格式赋唯一一份默认地址/路径（**格式创建即定型**，2026-10-20）；启用切换已收编至详情页配置 TAB）
@@ -371,10 +374,14 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── navigation/ProviderRoute.kt · ProviderRoute（data object）+ ProviderDetailRoute(providerId)
 │   │       │   └── di/ProviderModule.kt · providerModule：viewModelOf(ProviderViewModel, ProviderDetailViewModel)
 │   │       └── res/values/strings.xml · 提供商文案 + 模型表单/挑选器（provider_*（含 已禁用/启用提供商 / 模型卡长按删除的确认标题·正文）/ model_* / settings_back 等）
+│   │   └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
+│   │       └── java/com/mine/minechat/feature/provider/
+│   │           ├── ProviderViewModelTest.kt · 列表 VM 单测 6 例：拖拽排序纯内存换位（拖拽中回流被掩蔽、finish 才单次落库、未拖零写）/ 新建校验（空白拦截、trim、按格式回填默认地址路径、UUID id）/ 删除确认弹窗态机
+│   │           └── ProviderDetailViewModelTest.kt · 详情 VM 单测 8 例：load 回填与未命中默认 / 三重保存守卫与标红 / savedName 快照 / 单行清洗 / enabled 草稿隔离即时落库 / 远端拉取静默失败 / 模型增删戳 providerId 并重拉（fake 复刻「id 空 = 新挂载铸 UUID」契约）
 │   ├── assistant/                  · 助手
 │       ├── build.gradle.kts        · [构建配置·不展开]
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
-│       └── src/main/
+│       ├── src/main/
 │           ├── java/com/mine/minechat/feature/assistant/
 │           │   ├── AssistantUiState.kt · 助手列表状态（AssistantListItem，含模型名）
 │           │   ├── AssistantViewModel.kt · 助手列表 VM（combine 助手 + 模型 → 解析模型名；导卡建助手/删助手 = 委托 core:domain AssistantCardImport/AssistantDeletion 级联用例〔模型 id 本机解析传入〕；导出 = 聚合助手+私有书+私有正则经 CharacterCardWriter 出 V2 JSON，两段式 pendingExportJson 暂存）
@@ -414,6 +421,12 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── navigation/AssistantRoute.kt · 12 条路由：AssistantRoute + AssistantDetailRoute(assistantId?) + ModelConfig/Settings/TavernBinding/SystemPrompt/Prompt/Thinking 六子页 + AltGreetings/CardExtensions/CardSystem/CardMeta 四角色卡子页；共享元素 key 两枚 assistantAvatar/NameSharedKey（两端配对）
 │           │   └── di/AssistantModule.kt · assistantModule：AssistantCardImport/AssistantDeletion 两 single（core:domain 级联用例装配）+ viewModelOf(AssistantViewModel, AssistantDetailViewModel, AssistantEditViewModel, AssistantTavernBindingViewModel)
 │           └── res/values/strings.xml · 助手文案（assistant_*，含思考子页 assistant_thinking_* + 上下文压缩压缩模型/触发比例/保留比例/窗口未填 四条可读提示 + 模型弹层长按取消选择三条 assistant_model_deselect*）
+│       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
+│           └── java/com/mine/minechat/feature/assistant/
+│               ├── AssistantViewModelTest.kt · 列表 VM 单测 4 例（真 AssistantCardImport/AssistantDeletion 用例 + fake 仓库，ChatSelection 用 fake SelectionStore/SessionRepository 垫底）：模型名映射回退（悬空 id 回裸值、空显示名回 wireId）/ isDefault 仅默认助手 / onCreate·onCreateFromCard 模型回填 / onExport 命名
+│               ├── AssistantDetailViewModelTest.kt · 详情 VM 单测 4 例：load(null) 恰建一条「新助手」（首模型回填）/ 二调幂等 / 既有 id 零 upsert 且镜像随子页回写 / 空模型库回退 ""
+│               ├── AssistantEditViewModelListFieldsTest.kt · 编辑 VM 列表字段单测 4 例：cardTags 分词去空 / groupOnlyGreetings 按行滤空 / 备用开场白增改删与越界守卫（源码无相等短路，越界也照发 1 次 upsert，按实际行为断言）
+│               └── AssistantEditViewModelThinkingTest.kt · 编辑 VM 思考配置单测 3 例（300 行硬门按主题拆册）：模板改写与 Reset 摘键 / 删档指针三态修正（删头·删尾·独档）/ onThinkingSelect 双向越界钳位——KDoc「同值早退避免重复落库」与实现不符（行级 upsert 恒发生），测试钉死现行为
 │   ├── datadetails/                · 数据详情
 │       ├── build.gradle.kts        · [构建配置·不展开]
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
@@ -431,7 +444,7 @@ MineChat/  (D:\Mine\MineChat)
 │   ├── tools/                       · Tools 功能模块（本地工具 + MCP，namespace com.mine.minechat.feature.tools）
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + core:tools）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
-│       └── src/main/
+│       ├── src/main/
 │           ├── java/com/mine/minechat/feature/tools/
 │           │   ├── AssistantLocalToolsViewModel.kt · 助手本地工具 VM（load + onToggleTool + 知识库绑定：knowledgeBases 流 + onBindKnowledgeClick/onKnowledgeBaseSelect 软引用换绑（""=解绑）即时 upsert；+ 工作环境绑定同款：workEnvs 流 + onBindWorkEnvClick/onWorkEnvSelect 写 assistant.workenvId；+ 生图绑定同款 2026-10-18：modelRepo 第四参 + imageModels 流〔只列 ModelType.IMAGE〕+ onBindImageModelClick/onImageModelSelect 写 assistant.imageModelId；由 AssistantLocalToolsScreen 用）
 │           │   ├── AssistantMcpToolsViewModel.kt · 助手 MCP VM（load + onToggleServer + connectionStates/toolCounts/refresh 供条目展示；由 AssistantMcpToolsScreen 用）
@@ -462,6 +475,15 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── navigation/ToolsRoute.kt · LocalToolsRoute/LocalToolsDetailRoute(groupId)/HanimeSettingsRoute/McpServersRoute/McpServerDetailRoute(serverId) + AssistantLocalToolsRoute/AssistantMcpToolsRoute(assistantId) 助手两纯开关页
 │           │   └── di/ToolsModule.kt · toolsModule：viewModelOf(八个 Tool ViewModel)
 │           └── res/values/strings.xml · tools 文案（tools_local_*（分区名 + 组名 + 组副标题，含记忆组）/ tools_assistant_*（知识 + 工作环境 + 生图 + 记忆四组，含空列表提示）/ tools_mcp_* / settings_back）
+│       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
+│           └── java/com/mine/minechat/feature/tools/
+│               ├── LocalToolsViewModelTest.kt · 本地工具列表单测 4 例（VM 无 viewModelScope 免 setMain）：LOCAL 源过滤 / 组聚合 id==group / 同组聚合 / 空目录
+│               ├── LocalToolsDetailViewModelTest.kt · 工具描述覆盖单测 5 例（虚拟时钟 300ms 防抖）：load 过滤 / overrides 回填 / 299ms 未落 / 连改只落末值 / 间隔已满落两笔
+│               ├── McpServersViewModelTest.kt · MCP 服务器列表单测 3 例（WhileSubscribed 订阅 helper）：幽灵 id 零落库 / toggle 仅翻 enabled 全字段原样 / upsert 三连 + refresh 只试连启用项
+│               ├── McpServerDetailViewModelTest.kt · MCP 服务器详情单测 6 例（虚拟时钟）：onSave 空白名守卫 + 六字段一致（command/args 落默认空）/ url 单行清洗 / refreshTools 三态（Connected/Failed/禁用→Idle）/ onEnabledChange 库内形态草稿隔离 + 禁用清 tools / load longTask 成员判定 / onDelete 三连
+│               ├── AssistantMcpToolsViewModelTest.kt · 助手 MCP 勾选单测 4 例（WhileSubscribed）：load 前 no-op / 开启写入 + upsert / 已含 distinct / 关闭移除
+│               ├── AssistantLocalToolsViewModelTest.kt · 助手本地工具绑定单测 5 例：开关加去重移除不变均 upsert / 三软绑定（""=解绑）/ imageModels 只留 IMAGE / load 前守卫
+│               └── HanimeSettingsViewModelTest.kt · Cookie 防抖单测 3 例（虚拟时钟 500ms）：回填 / 499ms 未落 / 连改只落末值
 │   ├── netcapture/                  · 网络抓包调试（namespace com.mine.minechat.feature.netcapture）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（额外依赖 activity-compose：SAF 导出）
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）
@@ -507,7 +529,7 @@ MineChat/  (D:\Mine\MineChat)
 │   ├── preset/                      · 预设管理（全局入口：设置页「服务配置」；namespace com.mine.minechat.feature.preset）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（额外依赖 reorderable：条目拖拽排序）
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）
-│   │   └── src/main/
+│   │   ├── src/main/
 │   │       ├── java/com/mine/minechat/feature/preset/
 │   │       │   ├── PresetUiState.kt · 列表页状态（PresetListItem：id/name/isDefault）
 │   │       │   ├── PresetViewModel.kt · 列表 VM（头字段流；新建=DefaultPresetFactory 默认 12 项结构播种 / 导入=StPresetMapper+内置正则 mapPresetBuiltIn 落 PRESET 作用域 / 复制=整组聚合加「(副本)」+内置正则逐条换 id 随迁 / 导出=StPresetExporter 携 builtInRegex 序列化，JSON 暂存 VM 字段跨重建存活 + writePendingExport(resolver,uri) 写入 / 删除级联）
@@ -532,10 +554,15 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── navigation/PresetRoute.kt · PresetRoute（列表·data object）+ PresetDetailRoute（presetId）+ PresetEntryRoute（presetId+entryIndex）
 │   │       │   └── di/PresetModule.kt · presetModule：viewModelOf(PresetViewModel / PresetDetailViewModel / PresetEntryViewModel)
 │   │       └── res/values/strings.xml · 预设文案（preset_*）
+│   │   └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
+│   │       └── java/com/mine/minechat/feature/preset/
+│   │           ├── PresetViewModelTest.kt · 列表 VM 单测 6 例：空白名新建播种 12 条默认序 / ST 导入非对象根拒绝零写 / 文件名 basename 回落预设名 + 内嵌正则逐条挂新预设 / 副本「X (副本)」+ 正则换新 id / 不存在 id 零写无回调 / 导出命名「X.json」
+│   │           ├── PresetDetailViewModelTest.kt · 详情 VM 单测 6 例：同 id 二载不清空·换 id 先重置 / 挂载归一（mounted·enabled·entries[0]·entryIndex 0..n-1）/ systemPrompt 守卫 / 挂载区内移动 / 新建条目 UUID + 尾部 / saveIfDirty 整组回写与 dirty 复位
+│   │           └── PresetEntryViewModelTest.kt · 条目 VM 单测 5 例：null 注入字段草稿回填（"4"/"100"/0）/ marker 零写 / 空白名保旧值 / 深度文本非数字·空白落 null / 单条替换其余原样恰一次 upsert
 │   ├── worldbook/                   · 世界书管理（列表页纯全局共享库；助手级=单内置书，导航层 ensure 后直达详情不经列表；namespace com.mine.minechat.feature.worldbook）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（额外依赖 reorderable：条目拖拽排序）
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）
-│   │   └── src/main/
+│   │   ├── src/main/
 │   │       ├── java/com/mine/minechat/feature/worldbook/
 │   │       │   ├── WorldBookUiState.kt · 列表页状态（WorldBookListItem 仅 id/name，无书级 enabled）
 │   │       │   ├── WorldBookViewModel.kt · 列表 VM（纯全局 globalWorldBooks 单流；新建空书回传 id；onImport 走 StLorebookMapper 落全局书；onExport 走 getById 全量聚合（列表流只有书头）→ StLorebookWriter 独立面两段式暂存；删除级联；无书级启停）
@@ -554,10 +581,15 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── navigation/WorldBookRoute.kt · WorldBookRoute（data object·纯全局列表）+ WorldBookDetailRoute（bookId）+ WorldBookEntryRoute（bookId+entryId）
 │   │       │   └── di/WorldBookModule.kt · worldBookModule：viewModelOf(WorldBookViewModel, WorldBookDetailViewModel, WorldBookEntryViewModel)
 │   │       └── res/values/strings.xml · 世界书文案（worldbook_*：列表/详情/条目编辑 + 八位注入位置 + 四逻辑 + 三角色）
+│   │   └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
+│   │       └── java/com/mine/minechat/feature/worldbook/
+│   │           ├── WorldBookViewModelTest.kt · 列表 VM 单测 4 例（WhileSubscribed 订阅 helper）：空白名新建「新建世界书」/ 数组根拒绝零写 / 无书名导入回落「导入世界书」（真 StLorebookMapper 验 disable 反语义·comment→title）/ 导出命名与缺失零回调
+│   │           ├── WorldBookDetailViewModelTest.kt · 详情 VM 单测 6 例：sortOrder 升序展示（[5,1,3]→[1,3,5]）/ 新条目排序接续（max 105→106·空书 100）/ onMove 越界不动 / onDragFinished 下标重写与未变零写 / saveIfDirty / 条目启停删除全聚合不清空兄弟
+│   │           └── WorldBookEntryViewModelTest.kt · 条目 VM 单测 6 例：load 灌草稿（"a\nb"/"4"）/ keys trim 滤空行 / 深度非法保旧值 / 概率钳 0..100 / 未载·已删零写 / 只覆盖目标整组一次 upsert
 │   ├── regex/                       · 正则脚本管理（全局 / 助手级共用一套页面，路由参数区分；namespace com.mine.minechat.feature.regex）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（无 reorderable：模型无排序字段，列表不拖拽）
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）
-│   │   └── src/main/
+│   │   ├── src/main/
 │   │       ├── java/com/mine/minechat/feature/regex/
 │   │       │   ├── RegexUiState.kt · 列表页状态（直接持完整 RegexScript·正则无明细子表 + RegexLevel 四入口枚举 GLOBAL/GROUP/ASSISTANT/PRESET + groupName 组详情标题）
 │   │       │   ├── RegexViewModel.kt · 列表 VM（Ownership 持有者 flatMapLatest 切 组详情/助手级/预设级/遗留全局 四数据源 + groupName combine；onCreate/onImport 归属随入口定 scope 与 groupId；启停 copy(disabled) 回写；删除逐 id 互不牵连）
@@ -577,10 +609,15 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── navigation/RegexRoute.kt · RegexGroupRoute（全局组列表·设置页入口）+ RegexRoute（groupId 组详情 / ownerAssistantId 助手级 / presetId 预设内置，互斥传参优先级 presetId>groupId>ownerAssistantId）+ RegexDetailRoute（scriptId·空串=新建 + ownerAssistantId 仅新建生效）
 │   │       │   └── di/RegexModule.kt · regexModule：viewModelOf(RegexViewModel, RegexGroupViewModel, RegexDetailViewModel)
 │   │       └── res/values/strings.xml · 正则文案（regex_*：列表/编辑器 + 五生效位置 + 四选项；regex_group_*：全局组列表/添加/重命名/删除/导入结果）
+│   │   └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
+│   │       └── java/com/mine/minechat/feature/regex/
+│   │           ├── RegexViewModelTest.kt · 列表 VM 单测 6 例（WhileSubscribed 订阅 helper）：三入口路由（preset 压 group）/ 组名回填（getById null→空串）/ 三入口新建归属三键 scope / 导入 copy 当前 ownership / 启停取反回写·未知 id 零落库 / preset→group 换源 flatMapLatest 旧流不回流
+│   │           ├── RegexDetailViewModelTest.kt · 编辑 VM 单测 6 例：新建/已删两态 / canSave 守卫（findRegex 空 save 早退零落库）/ scope 随 owner + id 铸新 UUID / trimStrings 按行清洗 + placement 乱序点选按 code 升序落库 / 深度文本 null 语义 / 编辑模式四归属键全保留
+│   │           └── RegexGroupViewModelTest.kt · 组列表 VM 单测 5 例：空白名新建 / 全失败导入不建组 onResult(0,2) / 混合导入一次建组 3 upsert onResult(3,0) / 导出命名「G.json」 / 重命名空白回落「新正则组」
 │   ├── userprofile/                 · 用户资料（头像 / 用户名 / 用户设定，直接编辑·返回即保存；入口 = 聊天抽屉底部用户区整行点击，namespace com.mine.minechat.feature.userprofile）
 │       ├── build.gradle.kts        · [构建配置·不展开]（同 regex 小模块模板 + activity-compose 相册选图）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
-│       └── src/main/
+│       ├── src/main/
 │           ├── java/com/mine/minechat/feature/userprofile/
 │           │   ├── UserProfileUiState.kt · 资料页状态（name/persona 草稿 + avatar 已落盘值 + loaded/dirty；loaded = VM 内部首装标记、UI 不消费；无保存按钮返回即保存）
 │           │   ├── UserProfileViewModel.kt · 资料页 VM（初始态由 userProfileSnapshot() 镜像快照同步预填〔首帧即真头像，转场不飞兜底字母〕，userProfile 流首装仍灌草稿、回流只刷头像不冲草稿；saveIfDirty 冲刷名称+设定·空名回退「Mine」；头像即选即落盘）
@@ -589,10 +626,13 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── navigation/UserProfileRoute.kt · UserProfileRoute（data object，用户资料页路由）
 │           │   └── di/UserProfileModule.kt · userProfileModule：viewModelOf(UserProfileViewModel)
 │           └── res/values/strings.xml · 用户资料文案（user_profile_*：标题 / 换头像提示 / 用户名 / 用户设定 label+hint）
+│       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
+│           └── java/com/mine/minechat/feature/userprofile/
+│               └── UserProfileViewModelTest.kt · 资料页 VM 单测 6 例：快照同步镜像预填首帧（loaded=false 首帧窗口经冷 SharedFlow 模拟 DataStore 首读延迟）/ 首个权威发射灌满纠偏 / loaded 后回流只刷头像不冲草稿 / saveIfDirty 未脏零写 / 空名回退「Mine」/ trim 落盘
 │   ├── knowledge/                   · 知识库（RAG 形态 A 管理两页：多库 CRUD + txt/md 导入索引 + 检索配置五项；入口 = 设置页「功能配置」MCP 下方，namespace com.mine.minechat.feature.knowledge）
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem；SAF 导入走传递 activity-compose，同 assistant 先例）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
-│       └── src/main/
+│       ├── src/main/
 │           ├── java/com/mine/minechat/feature/knowledge/
 │           │   ├── KnowledgeBaseUiState.kt · 列表页状态（KnowledgeSummary = 库 + 文档数/索引中数/失败数聚合（索引中 = INDEXING+PENDING）+ 创建弹窗草稿 canCreate + 删除目标）
 │           │   ├── KnowledgeBaseViewModel.kt · 列表 VM（knowledgeBases 流 flatMapLatest + 逐库 documents 流 combine 聚合计数（空表守卫）；onCreateConfirm 建库 id = 纯 UUID v4（档 B 统一，2026-10-10）；删除经确认弹窗（级联提示文档数））
@@ -609,10 +649,14 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── navigation/KnowledgeRoute.kt · KnowledgeRoute（列表·data object）+ KnowledgeDetailRoute(kbId)
 │           │   └── di/KnowledgeModule.kt · knowledgeFeatureModule：viewModelOf(KnowledgeBaseViewModel, KnowledgeDetailViewModel)
 │           └── res/values/strings.xml · 知识库文案（knowledge_*：列表/创建/删除/详情两 TAB/文档四态/检索配置五项/隐私声明）
+│       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
+│           └── java/com/mine/minechat/feature/knowledge/
+│               ├── KnowledgeBaseViewModelTest.kt · 知识库列表 VM 单测 5 例：空列表 combine 守卫不挂 / 文档四态计数（docCount·indexingCount·failedCount）/ 空白名拦截弹窗保持 / 合法创建 trim+UUID v4+createdAt+弹窗复位 / 删除确认清目标
+│               └── KnowledgeDetailViewModelTest.kt · 知识库详情 VM 单测 6 例（虚拟时钟 300ms 防抖，299/301 越排他边界法 + advanceUntilIdle 收尾）：load 灌配置六项+docs 流+staleCount / kb 缺省默认整对象 / topK 取整钳位（0.4→1·25.6→20·10.4→10）/ 维度滤非数字与 persist null 语义 / 防抖合并 + 切页签先冲不双写 / 空名保原名 + 模型槽立即落库
 │   ├── workenv/                     · 工作环境（M1 文件面管理两页：多区 CRUD + 文件浏览/预览/导入/导出 + 能力档案；AI 侧八件套工具住 core:workenv，本 feature 只吃 domain 两接口**不依赖 core:workenv**；入口 = 设置页「功能配置」知识库下方（T8 接线），namespace com.mine.minechat.feature.workenv）
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem；SAF 导入导出走传递 activity-compose，同 knowledge 先例）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
-│       └── src/main/
+│       ├── src/main/
 │           ├── java/com/mine/minechat/feature/workenv/
 │           │   ├── WorkEnvUiState.kt · 列表页状态（WorkEnvSummary = 工作区 + stats 体量快照；创建弹窗草稿 canCreate + 删除目标）+ formatWorkEnvBytes 字节人读 B/KB/MB（feature 内两处消费不上提）
 │           │   ├── WorkEnvViewModel.kt · 列表 VM（workEnvs 流 flatMapLatest + 逐区 stats 快照 combine（空列表守卫防 combine 空参）；创建 id=UUID 仓库内铸；删除经确认弹窗明示名+文件数）
@@ -638,10 +682,15 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── navigation/WorkEnvRoute.kt · WorkEnvRoute（列表·data object）+ WorkEnvDetailRoute(envId) + WorkEnvLinuxRoute（Linux 环境管理·data object，M2）
 │           │   └── di/WorkEnvModule.kt · workenvFeatureModule：viewModelOf(WorkEnvViewModel, WorkEnvDetailViewModel, LinuxEnvViewModel)
 │           └── res/values/strings.xml · 工作环境文案（workenv_* 67 串：列表/创建/删除弹窗 + 详情两 TAB/面包屑根/文件空态 + 预览截断 + 设置三组/能力档案活状态七条 + Linux 环境页二十条（五态/明细六行/三钮/卸载确认/源与校验说明）+ 导入导出结果与失败文案）
+│       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
+│           └── java/com/mine/minechat/feature/workenv/
+│               ├── WorkEnvViewModelTest.kt · 列表 VM 单测 5 例：空列表不挂不崩 / stats 按序合并进摘要 / 空白名拦截弹窗保持 / trim 落库 / 删除确认删目标 id 弹窗复位
+│               ├── WorkEnvDetailViewModelTest.kt · 详情 VM 单测 7 例（虚拟时钟 300ms 防抖，299/+2 越排他边界法）：getById 未命中数据字段默认且短路不列目录 / 防抖静默单笔 + 切页签立即先冲 / 名字空白防抖到期零写 / readText 失败 R.string.workenv_read_failed + 消费清位 / 面包屑两级回退 / 导入 3 中 1 败 onResult(2,1) / 导出命名「workenv.zip」与 null 回调
+│               └── LinuxEnvViewModelTest.kt · Linux 环境页 VM 单测 4 例：在飞防重入（CompletableDeferred gate 模拟 install 未返）/ Downloading 派生态拦截点击 / 卸载错误文案+弹窗关 / 成功静默与消息一次性消费
 │   ├── memory/                     · 记忆（3 级 × 2 栏四元组：级 = 隔离字段〔全局=设置页 / 助手=助手详情 / 会话=feature:chat〕，栏 = category 一等列〔用户画像=只记用户 / 综合记忆=什么都记〕，name = 平文件名即标题；每级两栏页签 + 顶栏三钮 [History/⟳/+新建（落当前栏）]；文件编辑四字段直写〔改名 = 重命名文件〕；导出已撤 UI；AI 侧 memory_* 四工具与两路沉淀住 core:memory，本 feature 只吃两接口 **不依赖 core:memory**）
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + serialization 插件〔@Serializable 路由〕，同 knowledge 模板）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
-│       └── src/main/
+│       ├── src/main/
 │           ├── java/com/mine/minechat/feature/memory/
 │           │   ├── MemoryViewModel.kt · 设置页 VM（files = GLOBAL filesFlow〔UI 按 category 列分两栏〕/ status / runs / clearHistory / tab / message / organize() 全局手动沉淀 / createFile(name)〔页签定栏〕/ exportTo〔zip 条目 = 栏目录/名〕）
 │           │   ├── MemoryScreen.kt · 设置页薄壳（两栏页签〔按 category 列过滤〕+ 顶栏三钮 + 空态一行 + MemoryHistoryDialog + AppSnackbarState；@Preview）
@@ -655,10 +704,15 @@ MineChat/  (D:\Mine\MineChat)
 │           └── navigation/MemoryRoute.kt · 三路由（MemoryRoute 全局 / AssistantMemoryRoute(assistantId) / MemoryFileEditRoute(name+category+scope+assistantId 四元组定位）
 │           │   └── di/MemoryFeatureModule.kt · memoryFeatureModule：viewModelOf(MemoryViewModel, AssistantMemoryViewModel, MemoryFileEditViewModel)
 │           └── res/values/strings.xml · 记忆文案（memory_*：标题/两栏页签/空态/新建弹窗〔label 栏语义〕/历史弹窗 + assistant_memory_* + 编辑页四字段〔文件名/描述/别名/正文〕+字节+保存）
+│       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
+│           └── java/com/mine/minechat/feature/memory/
+│               ├── MemoryViewModelTest.kt · 全局记忆 VM 单测 5 例：文件名清洗（去 [\\/:*?"<>|] + trim）/ 空白名文案「文件名不能为空」/ 页签决定栏 + frontmatter 模板（ifVersion="new"）/ 重名拦截 / 写结果三态文案（一次性提示经 consumeMessage 消费后断言成功态静默）
+│               ├── AssistantMemoryViewModelTest.kt · 助手记忆 VM 单测 5 例：同 id 二载不重订阅·换 id 切流（flatMapLatest）/ 未 load 三流默认不碰仓库 / 未 load 操作 no-op 连空白提示都不弹 / createFile 清洗 + MemoryScope.assistant(id) / 重名拦截
+│               └── MemoryFileEditViewModelTest.kt · 记忆文件编辑 VM 单测 6 例：文件不存在文案与已载不重查 / 装载（aliases joinToString(", ")、bytes、key）/ category·scope 解析 / 别名分词 "a, b，c,," → [a,b,c] / 改名迁移 key·saved 翻转 / 冲突·拒绝文案与 saving·loaded 守卫
 │   ├── datamanage/                 · 数据管理（设置→应用数据第二行；导出/导入单页 + 口令/预览/进度/重启；namespace com.mine.minechat.feature.datamanage；SAF 两段式，VM 只收流不持 Uri）
 │       ├── build.gradle.kts         · [构建配置·不展开]（依赖 core:model/domain/designsystem + Compose/activity-compose/lifecycle/navigation3/coroutines/serialization/Koin）
 │       ├── AndroidManifest.xml      · 声明 `RestartActivity`：`:restart` 独立进程 / exported=false / 不透明主题 / 独立 taskAffinity
-│       └── src/main/
+│       ├── src/main/
 │           ├── java/com/mine/minechat/feature/datamanage/
 │           │   ├── DataManageUiState.kt · 模式机（Idle/ExportConfirm/ImportPassphrase/ImportPreview/Progress/Restart）+ 操作/进度/预估/预览/报告/一次性消息
 │           │   ├── DataManageViewModel.kt · 导出/导入编排（estimate/peek/inspect/export/import + SAF Uri→流；错口令回口令态；NeedsRestart 回重启态；取消转 repository.cancel）
@@ -670,6 +724,9 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── navigation/DataManageRoute.kt · DataManageRoute（@Serializable data object NavKey）
 │           │   └── di/DataManageModule.kt · dataManageModule：viewModelOf(DataManageViewModel)
 │           └── res/values/strings.xml · 数据管理文案（标题/两行/范围/版本/口令/进度/错误/重启/报告）
+│       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
+│           └── java/com/mine/minechat/feature/datamanage/
+│               └── DataManageViewModelTest.kt · JVM 可达子集单测 6 例：刷新成功报告过滤（lastReport=null）/ 部分报告透出 / estimate 失败保旧估值 + 错误透出 / dismissDialog 模式机（Progress 拒关·ImportPreview 复位清预览——Android 门内态经一处带注反射戳 _uiState 进场，VM 字段改名此例会碎）/ onExportClick→ExportConfirm / cancelOperation 转 repo.cancel + 「已取消」+ 消息一次性消费（export/import/inspect/口令主链在 SAF 门内，纯 JVM 不测）
 │   └── home/                        · home 家族双页签容器（主页 + 设置两平级页签共用常驻悬浮底栏，设置主页无外层路由；聊天页双击输入栏居中胶囊进入——整页缩放转场，2026-10-19 + 圆自栏中切出、圆心钉聊天胶囊中心（缩放焦点即 + 中心），点 + 镜像回放回聊天页；同日③拍板底栏悬浮：内容全出血从栏底滚过、栏与 + 恒噪点颗粒面不走 haze；namespace com.mine.minechat.feature.home；见 HomeTab.kt / HomeScreen.kt）
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + androidx.activity.compose 供 BackHandler）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
