@@ -165,9 +165,9 @@ class ChatPromptAssembler(
     ): List<ChatMessagePart> {
         val profile = settingsRepo.userProfile.first()
         val resolvedModelId = modelId.ifBlank { assistant?.modelId.orEmpty() }
-        // 显示名 → 无名回退 wire 名 → 模型已删回退裸 id（≡ ChatScreen currentModel 解析）
         val resolved = modelRepo.getById(resolvedModelId)
-        val modelName = resolved?.name?.takeIf { it.isNotBlank() } ?: resolved?.wireId ?: resolvedModelId
+        // 显示名（唯一口径 ModelInfo.displayName）→ 模型已删回退裸 id
+        val modelName = resolved?.displayName ?: resolvedModelId
         val evaluator = DisplayMacroEvaluator()
         evaluator.update(
             assistantName = assistant?.name.orEmpty(),

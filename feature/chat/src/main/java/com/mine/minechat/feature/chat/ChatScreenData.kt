@@ -92,7 +92,7 @@ internal fun rememberChatDisplayBundles(
         userAvatarImage = userProfile.avatar,
         assistantName = currentAssistant?.name.orEmpty(),
         assistantAvatarImage = currentAssistant?.avatar.orEmpty(),
-        modelName = currentModel?.name?.takeIf { it.isNotBlank() } ?: currentModel?.wireId.orEmpty(),
+        modelName = currentModel?.displayName.orEmpty(),
     )
     // 显示端正则的宏上下文（ST engine.js:444/:460 substituteParams 等价）：身份稳定的单实例
     // 作气泡换肤 remember 键；每次重组刷新上下文（身份不变 → 不扰动全列，见 DisplayMacroEvaluator KDoc）

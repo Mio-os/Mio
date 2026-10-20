@@ -40,7 +40,13 @@ data class ModelInfo(
      * 「未配置 ⇒ 不参与」是那边的口径。见 `design/功能/模型上下文窗口/方案.md`。
      */
     val contextTokens: Int = 0,
-)
+) {
+    /**
+     * 显示名唯一口径：[name] 空白回落 [wireId]。全项目模型名解析只准用本属性（消费点不得再各写回退链）；
+     * 「模型已删回退裸 id」等更外层回落由调用点自定。{{model}} 宏与请求体仍用 [wireId]，与此无关。
+     */
+    val displayName: String get() = name.takeIf { it.isNotBlank() } ?: wireId
+}
 
 /**
  * 聊天侧可选模型清单（2026-09-29 用户拍板）：只留 CHAT 类型。

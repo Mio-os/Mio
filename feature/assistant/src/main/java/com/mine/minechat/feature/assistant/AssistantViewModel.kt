@@ -42,7 +42,7 @@ class AssistantViewModel(
                     id = a.id,
                     name = a.name,
                     avatar = a.avatar,
-                    modelName = models.firstOrNull { it.id == a.modelId }?.name ?: a.modelId,
+                    modelName = models.firstOrNull { it.id == a.modelId }?.displayName ?: a.modelId,
                     isDefault = a.id == DEFAULT_ASSISTANT_ID,
                 )
             }

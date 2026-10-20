@@ -93,8 +93,8 @@ fun ChatScreen(
     var showModelPicker by rememberSaveable { mutableStateOf(false) }
     // 通知接线（Phase 2）：维护「聊天页在屏」+ 首次点发送时申请通知权限（详见其 KDoc）
     val notifyGate = rememberChatNotificationGate(viewModel.notifier)
-    // {{model}} 宏/展示取 wire 名（"gpt-4o"）；id 是库主键（UUID），不再具备可读性
-    val modelName = models.firstOrNull { it.id == currentModelId }?.wireId.orEmpty()
+    // 输入栏胶囊显示名（唯一口径 ModelInfo.displayName：无名回退 wire 名）；id 是库主键（UUID）不可读
+    val modelName = models.firstOrNull { it.id == currentModelId }?.displayName.orEmpty()
     // 当前生效协议（思考配置按协议各存一份，2026-10-13）：`currentModelId → 模型 → 提供商 → 类型`，
     // 与请求侧（ChatGenerationRunner）/ 助手思考子页同一解析口径；null = 未选或已删 ⇒ 配置区按 OpenAI 兜底
     val providerType = providerTypeOf(currentModelId, models, providers)

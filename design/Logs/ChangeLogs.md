@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-20 · 模型显示名收口：ModelInfo.displayName 唯一口径（4 处消费点统一）
+
+- **改了什么**：`core:model` [ModelInfo] 新增 `displayName` 计算属性（name 空白回落 wireId，模型名解析全项目单一定义点）；四处各写回退链的消费点统一改用——`ChatScreen` 输入栏胶囊（原只显 wireId）、`ChatScreenData` 渲染配置（原 name→wireId 手写）、`ChatPromptAssembler.applyEditReceipt`（原 name→wireId→id 手写）、`AssistantViewModel` 助手列表项（原 name→id）。`core:network` 远端目录的 `displayName ?: wireId` 语义不同（API 返回目录名），不动。
+- **影响什么逻辑**：显示口径统一为「显示名优先、无名回 wire 名」。两处**知情行为微调**：①输入栏胶囊从恒显 wire 名改为显显示名（无名模型不变）；②助手列表对未命名模型从显裸 id 改为显 wire 名（更可读）。`{{model}}` 宏与请求体仍用 wireId，管线零变化。
+- **验证**：`:core:model:test`、`:feature:chat:testDebugUnitTest`、`lineGate` 全绿；`:feature:assistant` 无测试源集，以编译为准。
+- **文档**：FILETREE `ModelInfo.kt` 条目补 `displayName` 契据一句。
+
 ## 2026-10-20 · 数据管理 UI 收口：改名「导入和导出」+ 单分组 + 两枚专用图标
 
 - **用户令**：数据管理页改「导入和导出」，只留一个分组装「导出备份 / 导入恢复」；删除下方「备份范围 / 版本限制 / 系统备份 / 上次恢复」几个气泡（以后再做）；导入副文案改「从备份数据替换当前数据。」；设置入口左侧图标改与「知识库」同款。
