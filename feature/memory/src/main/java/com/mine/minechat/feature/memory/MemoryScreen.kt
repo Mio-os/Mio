@@ -7,6 +7,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,9 +36,9 @@ import com.mine.minechat.feature.memory.component.memoryFileItems
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * 设置页·全局记忆（M3 后演进·三级同构「记忆」）：底部两页签「用户画像（默认）/ 综合记忆」；
- * 顶栏左 = 沉淀历史弹窗（这条全局路的历史 + 状态，可清空）；右 = 重试形按钮「立即沉淀」+「+」新建页签前缀文件。
- * body 只放记忆本体（文件两页签）——状态/历史全收进弹窗。导出入口已撤（VM zip 逻辑保留待用）。
+ * 设置页·全局记忆（三级同构「记忆」）：底部两页签「用户画像（默认）/ 综合记忆」；
+ * 顶栏右侧三钮 [History=沉淀历史弹窗（这条路的历史 + 状态，可清空）][⟳=立即沉淀][+ = 新建页签前缀文件]；
+ * body 只放记忆本体——空态一行「暂无记忆」不画气泡。导出入口已撤（VM zip 逻辑保留待用）。
  */
 @Composable
 fun MemoryScreen(
@@ -85,12 +86,12 @@ fun MemoryScreen(
     MemoryScreenContent(
         files = files,
         tab = tab,
-        onShowHistory = { showHistoryDialog = true },
         onTabSelect = viewModel::onTabSelect,
         onBack = onBack,
         onFileClick = onFileClick,
         onAddFile = { showCreateDialog = true },
         onOrganize = viewModel::organize,
+        onShowHistory = { showHistoryDialog = true },
         snackbarHost = { AppSnackbarHost(snackbarState) },
     )
 }
@@ -99,12 +100,12 @@ fun MemoryScreen(
 private fun MemoryScreenContent(
     files: List<MemoryFile>,
     tab: Int,
-    onShowHistory: () -> Unit,
     onTabSelect: (Int) -> Unit,
     onBack: () -> Unit,
     onFileClick: (path: String) -> Unit,
     onAddFile: () -> Unit,
     onOrganize: () -> Unit,
+    onShowHistory: () -> Unit = {},
     snackbarHost: @Composable () -> Unit = {},
 ) {
     SettingsTabsPage(
@@ -118,12 +119,10 @@ private fun MemoryScreenContent(
         onTabSelect = onTabSelect,
         horizontalPadding = true,
         snackbarHost = snackbarHost,
-        topBarLeadingActions = {
+        topBarActions = {
             IconButton(onClick = onShowHistory) {
                 Icon(AppIcons.History, contentDescription = stringResource(R.string.memory_history_title))
             }
-        },
-        topBarActions = {
             IconButton(onClick = onOrganize) {
                 Icon(AppIcons.Refresh, contentDescription = stringResource(R.string.memory_consolidation_organize))
             }
@@ -141,20 +140,15 @@ private fun MemoryScreenContent(
         ) {
             val worldTab = tab == 1
             val shown = files.filter { (it.path.startsWith("/world/")) == worldTab }
-            CardGroup {
-                if (shown.isEmpty()) {
-                    item(
-                        headlineContent = { Text(stringResource(R.string.memory_files_empty)) },
-                        supportingContent = {
-                            Text(
-                                stringResource(
-                                    if (worldTab) R.string.memory_world_empty_desc
-                                    else R.string.memory_profile_empty_desc,
-                                ),
-                            )
-                        },
-                    )
-                } else {
+            if (shown.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.memory_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.padding(top = Dimens.spacingM),
+                )
+            } else {
+                CardGroup {
                     memoryFileItems(files = shown, onFileClick = onFileClick)
                 }
             }
@@ -177,12 +171,12 @@ private fun MemoryScreenPreview() {
                 ),
             ),
             tab = 0,
-            onShowHistory = {},
             onTabSelect = {},
             onBack = {},
             onFileClick = {},
             onAddFile = {},
             onOrganize = {},
+            onShowHistory = {},
         )
     }
 }

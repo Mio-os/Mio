@@ -39,8 +39,8 @@ import org.koin.androidx.compose.koinViewModel
 
 /**
  * 会话记忆 sheet（三级同构「记忆」第三级，入口 = 聊天配置面板「记忆」块）：
- * 标题「记忆」+ 左侧历史弹窗钮 + 右侧「+」新建（/notes/）与重试形「立即沉淀本会话」；
- * body = 当前会话现场卡（最新版）+ 本会话文件列表。看的就是当前这个会话的记忆。
+ * 标题「记忆」+ 右侧三钮 [History=沉淀历史][+ = 新建 /notes/][⟳=立即沉淀本会话]；
+ * body = 当前会话现场卡（最新版）+ 本会话文件列表——**空的区不画气泡**，全空一行「暂无记忆」。
  */
 @Composable
 internal fun SessionMemorySheet(
@@ -97,11 +97,11 @@ private fun SessionMemoryContent(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Text(stringResource(R.string.session_memory_title), style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.weight(1f))
             IconButton(onClick = onShowHistory) {
                 Icon(AppIcons.History, contentDescription = stringResource(R.string.session_memory_history_title))
             }
-            Text(stringResource(R.string.session_memory_title), style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.weight(1f))
             IconButton(onClick = onAddFile) {
                 Icon(AppIcons.Add, contentDescription = stringResource(R.string.session_memory_create_title))
             }
@@ -113,46 +113,46 @@ private fun SessionMemoryContent(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 420.dp)
+                .heightIn(max = 520.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(top = 4.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            CardGroup(title = { Text(stringResource(R.string.session_memory_scene_section)) }) {
-                if (sceneCard == null) {
-                    item(
-                        headlineContent = { Text(stringResource(R.string.session_memory_scene_empty)) },
-                        supportingContent = { Text(stringResource(R.string.session_memory_scene_empty_desc)) },
-                    )
-                } else {
-                    item(
-                        headlineContent = {
-                            Text(
-                                text = sceneCard.content.trim(),
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(vertical = 2.dp),
-                            )
-                        },
-                    )
-                }
-            }
-            CardGroup(title = { Text(stringResource(R.string.session_memory_files_section)) }) {
-                if (files.isEmpty()) {
-                    item(
-                        headlineContent = { Text(stringResource(R.string.session_memory_files_empty)) },
-                        supportingContent = { Text(stringResource(R.string.session_memory_files_empty_desc)) },
-                    )
-                } else {
-                    files.forEach { file ->
+            if (sceneCard == null && files.isEmpty()) {
+                // 全空：一行「暂无记忆」，不画气泡（有就是有，没有就是没有）
+                Text(
+                    text = stringResource(R.string.session_memory_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.padding(top = 14.dp),
+                )
+            } else {
+                if (sceneCard != null) {
+                    CardGroup(title = { Text(stringResource(R.string.session_memory_scene_section)) }) {
                         item(
-                            headlineContent = { Text(file.title) },
-                            supportingContent = { Text(file.path) },
+                            headlineContent = {
+                                Text(
+                                    text = sceneCard.content.trim(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.padding(vertical = 2.dp),
+                                )
+                            },
                         )
+                    }
+                }
+                if (files.isNotEmpty()) {
+                    CardGroup(title = { Text(stringResource(R.string.session_memory_files_section)) }) {
+                        files.forEach { file ->
+                            item(
+                                headlineContent = { Text(file.title) },
+                                supportingContent = { Text(file.path) },
+                            )
+                        }
                     }
                 }
             }
         }
-        Spacer(Modifier.padding(bottom = 12.dp))
+        Spacer(Modifier.padding(bottom = 16.dp))
     }
 }
 

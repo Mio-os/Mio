@@ -7,6 +7,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,8 +36,8 @@ import org.koin.androidx.compose.koinViewModel
 /**
  * 助手记忆页（M3 后演进·三级同构「记忆」，入口 = 助手详情页·功能配置第三项）：
  * 底部两页签「角色画像（默认 = /user-view/，这个角色眼中的你）/ 综合记忆（其余 = /characters//state//facts/）」；
- * 顶栏左 = 沉淀历史弹窗（本助手路的历史 + 状态，可清空）；右 = 重试形按钮「沉淀角色记忆」+「+」新建页签前缀文件。
- * body 只放记忆本体；路由 assistantId 钉死归属，标题与全局页统一就叫「记忆」。
+ * 顶栏右侧三钮 [History=沉淀历史弹窗][⟳=沉淀角色记忆][+ = 新建页签前缀文件]；
+ * body 只放记忆本体——空态一行「暂无记忆」不画气泡；路由 assistantId 钉死归属，标题与全局页统一就叫「记忆」。
  */
 @Composable
 fun AssistantMemoryScreen(
@@ -85,12 +86,12 @@ fun AssistantMemoryScreen(
     AssistantMemoryContent(
         files = files,
         tab = tab,
-        onShowHistory = { showHistoryDialog = true },
         onTabSelect = viewModel::onTabSelect,
         onBack = onBack,
         onFileClick = onFileClick,
         onAddFile = { showCreateDialog = true },
         onOrganize = viewModel::organize,
+        onShowHistory = { showHistoryDialog = true },
         snackbarHost = { AppSnackbarHost(snackbarState) },
     )
 }
@@ -99,12 +100,12 @@ fun AssistantMemoryScreen(
 private fun AssistantMemoryContent(
     files: List<MemoryFile>,
     tab: Int,
-    onShowHistory: () -> Unit,
     onTabSelect: (Int) -> Unit,
     onBack: () -> Unit,
     onFileClick: (path: String) -> Unit,
     onAddFile: () -> Unit,
     onOrganize: () -> Unit,
+    onShowHistory: () -> Unit = {},
     snackbarHost: @Composable () -> Unit = {},
 ) {
     SettingsTabsPage(
@@ -118,12 +119,10 @@ private fun AssistantMemoryContent(
         onTabSelect = onTabSelect,
         horizontalPadding = true,
         snackbarHost = snackbarHost,
-        topBarLeadingActions = {
+        topBarActions = {
             IconButton(onClick = onShowHistory) {
                 Icon(AppIcons.History, contentDescription = stringResource(R.string.memory_history_title))
             }
-        },
-        topBarActions = {
             IconButton(onClick = onOrganize) {
                 Icon(AppIcons.Refresh, contentDescription = stringResource(R.string.assistant_memory_organize))
             }
@@ -141,27 +140,15 @@ private fun AssistantMemoryContent(
         ) {
             val viewTab = tab == 0
             val shown = files.filter { (it.path.startsWith("/user-view/")) == viewTab }
-            CardGroup {
-                if (shown.isEmpty()) {
-                    item(
-                        headlineContent = {
-                            Text(
-                                stringResource(
-                                    if (viewTab) R.string.assistant_memory_files_empty_view
-                                    else R.string.assistant_memory_files_empty_comprehensive,
-                                ),
-                            )
-                        },
-                        supportingContent = {
-                            Text(
-                                stringResource(
-                                    if (viewTab) R.string.assistant_memory_files_empty_view_desc
-                                    else R.string.assistant_memory_files_empty_comprehensive_desc,
-                                ),
-                            )
-                        },
-                    )
-                } else {
+            if (shown.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.memory_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.padding(top = Dimens.spacingM),
+                )
+            } else {
+                CardGroup {
                     memoryFileItems(files = shown, onFileClick = onFileClick)
                 }
             }
@@ -182,12 +169,12 @@ private fun AssistantMemoryScreenPreview() {
                 ),
             ),
             tab = 0,
-            onShowHistory = {},
             onTabSelect = {},
             onBack = {},
             onFileClick = {},
             onAddFile = {},
             onOrganize = {},
+            onShowHistory = {},
         )
     }
 }

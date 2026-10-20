@@ -10,9 +10,7 @@
     <string name="memory_create_file_label_world">文件名（存入 /world/）</string>
     <string name="memory_create_file_confirm">创建</string>
     <string name="memory_create_file_cancel">取消</string>
-    <string name="memory_files_empty">还没有记忆文件</string>
-    <string name="memory_profile_empty_desc">用户亲口说的长期事实（勾选「记忆」工具组并聊天后自动沉淀）</string>
-    <string name="memory_world_empty_desc">跨角色共享的世界事件与公共事实（对话中出现后自动沉淀）</string>
+    <string name="memory_empty">暂无记忆</string>
     <string name="memory_consolidation_running">沉淀中…</string>
     <string name="memory_consolidation_done">上次沉淀完成，更新 %1$d 处</string>
     <string name="memory_consolidation_failed">上次沉淀失败：%1$s（新对话或手动可重试）</string>
@@ -31,10 +29,6 @@
     <!-- 助手记忆页（三级同构：两页签「角色画像 / 综合记忆」，标题同全局页就叫「记忆」） -->
     <string name="assistant_memory_tab_view">角色画像</string>
     <string name="assistant_memory_tab_comprehensive">综合记忆</string>
-    <string name="assistant_memory_files_empty_view">这个角色还没有你的画像</string>
-    <string name="assistant_memory_files_empty_view_desc">跟该角色对话并沉淀后，这里累积它眼中的你（/user-view/，可有偏差、跨角色隔离）</string>
-    <string name="assistant_memory_files_empty_comprehensive">这个角色还没有记忆</string>
-    <string name="assistant_memory_files_empty_comprehensive_desc">勾选「记忆」工具组并聊天后，沉淀会自动累积角色的剧情与设定；也可以在对话里让角色记住</string>
     <string name="assistant_memory_organize">沉淀角色记忆</string>
     <string name="assistant_memory_create_label_view">文件名（存入 /user-view/）</string>
     <string name="assistant_memory_create_label_comprehensive">文件名（存入 /characters/）</string>

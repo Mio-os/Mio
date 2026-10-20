@@ -52,12 +52,9 @@
     <string name="chat_config_memory_value">现场卡 · 本会话文件</string>
     <string name="session_memory_title">记忆</string>
     <string name="session_memory_organize">立即沉淀本会话</string>
+    <string name="session_memory_empty">暂无记忆</string>
     <string name="session_memory_scene_section">当前会话现场卡</string>
-    <string name="session_memory_scene_empty">还没有现场卡</string>
-    <string name="session_memory_scene_empty_desc">沉淀本会话后此处显示现场状态（人物 / 位置 / 时间 / 局势 + 事件流水）</string>
     <string name="session_memory_files_section">本会话文件</string>
-    <string name="session_memory_files_empty">还没有会话记忆文件</string>
-    <string name="session_memory_files_empty_desc">点右上「+」新建，或在对话里让角色「记住到本会话」；随本会话存亡，不跨会话</string>
     <string name="session_memory_create_title">新建记忆文件</string>
     <string name="session_memory_create_label">文件名（存入 /notes/，随本会话存亡）</string>
     <string name="session_memory_create_confirm">创建</string>
