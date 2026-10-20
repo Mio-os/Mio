@@ -22,10 +22,9 @@ import kotlinx.serialization.json.put
  * "2.0"——真实 ST 导出卡与 V2/V3 规范文档实证：规范以「字符串解析为浮点」判版本）；
  * data 16 键逐字镜像 mapFields。
  *
- * **字段落位**（卡导入落位的反向）：
- *  - `system_prompt` ← [Assistant.mainPromptOverride]——卡导入时 system_prompt 落的是
- *    mainPromptOverride（[Assistant.systemPrompt] 是助手原生字段，不属卡面、不导出）；
- *  - `tags` ← [Assistant.cardTags]；其余同名直映。
+ * **字段落位**（卡导入落位的反向）唯一出处 = [AssistantCardMapper.toCardFields]（2026-10-20 收口）：
+ * `system_prompt` ↔ [Assistant.mainPromptOverride]、`tags` ↔ [Assistant.cardTags]、其余同名直映
+ * （[Assistant.systemPrompt] 是助手原生字段，不属卡面、不导出）。
  *
  * 内嵌资产只带**私有项**（ownerAssistantId 归属；全局引用项各自走独立导出，2026-10-02 D3 决议）：
  *  - `data.character_book` ← 私有书（卡内嵌键面，[StLorebookWriter.toCardBookJson]）；
@@ -47,7 +46,7 @@ object CharacterCardWriter {
         regexScripts: List<RegexScript> = emptyList(),
     ): String = prettyJson.encodeToString(JsonObject.serializer(), toJson(assistant, book, regexScripts))
 
-    /** 领域聚合 → V2 卡 JSON 树。 */
+    /** 领域聚合 → V2 卡 JSON 树（Assistant→卡字段落位经 [AssistantCardMapper.toCardFields]）。 */
     fun toJson(
         assistant: Assistant,
         book: WorldBook? = null,
@@ -55,31 +54,31 @@ object CharacterCardWriter {
     ): JsonObject = buildJsonObject {
         put("spec", "chara_card_v2")
         put("spec_version", "2.0")
-        put("data", dataOf(assistant, book, regexScripts))
+        put("data", dataOf(AssistantCardMapper.toCardFields(assistant), book, regexScripts))
     }
 
-    private fun dataOf(assistant: Assistant, book: WorldBook?, regexScripts: List<RegexScript>) =
+    private fun dataOf(fields: CharacterCardFields, book: WorldBook?, regexScripts: List<RegexScript>) =
         buildJsonObject {
             // 基础六项（name 即角色名）
-            put("name", assistant.name)
-            put("description", assistant.description)
-            put("personality", assistant.personality)
-            put("scenario", assistant.scenario)
-            put("first_mes", assistant.firstMessage)
-            put("mes_example", assistant.mesExamples)
-            // 系统指令（system_prompt = mainPromptOverride，见 KDoc 落位）
-            put("system_prompt", assistant.mainPromptOverride)
-            put("post_history_instructions", assistant.postHistoryInstructions)
+            put("name", fields.name)
+            put("description", fields.description)
+            put("personality", fields.personality)
+            put("scenario", fields.scenario)
+            put("first_mes", fields.firstMessage)
+            put("mes_example", fields.mesExamples)
+            // 系统指令（system_prompt 落位在 AssistantCardMapper.toCardFields）
+            put("system_prompt", fields.systemPrompt)
+            put("post_history_instructions", fields.postHistoryInstructions)
             // 扩展项
-            put("creator_notes", assistant.creatorNotes)
-            put("alternate_greetings", strArray(assistant.alternateGreetings))
-            put("group_only_greetings", strArray(assistant.groupOnlyGreetings))
-            put("nickname", assistant.nickname)
+            put("creator_notes", fields.creatorNotes)
+            put("alternate_greetings", strArray(fields.alternateGreetings))
+            put("group_only_greetings", strArray(fields.groupOnlyGreetings))
+            put("nickname", fields.nickname)
             // 附加信息
-            put("tags", strArray(assistant.cardTags))
-            put("creator", assistant.creator)
-            put("character_version", assistant.characterVersion)
-            put("source", assistant.source)
+            put("tags", strArray(fields.tags))
+            put("creator", fields.creator)
+            put("character_version", fields.characterVersion)
+            put("source", fields.source)
             // 内嵌私有资产（空则不落键，与导入侧缺失语义对称）
             book?.let { put("character_book", StLorebookWriter.toCardBookJson(it)) }
             if (regexScripts.isNotEmpty()) {

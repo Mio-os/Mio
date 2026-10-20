@@ -5,7 +5,7 @@ import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.SettingsRepository
-import com.mine.minechat.core.domain.prompt.macro.MacroContext
+import com.mine.minechat.core.domain.prompt.card.AssistantCardMapper
 import com.mine.minechat.core.domain.prompt.macro.TavernMacroResolver
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatMessage
@@ -207,16 +207,9 @@ internal class ChatGreetingSeeder(
         return withContext(Dispatchers.Default) { raw.map { resolveMacros(it, assistant, profile) } }
     }
 
-    /** 单条宏解析（上下文对齐 PromptBuilder 第 3 步；每条独立解析器，对齐 MR 逐条 resolve）。 */
+    /** 单条宏解析（上下文对齐 PromptBuilder 第 3 步；每条独立解析器，对齐 MR 逐条 resolve；映射唯一出处 = AssistantCardMapper.macroContextOf）。 */
     private fun resolveMacros(raw: String, a: Assistant, profile: UserProfile): String {
-        val ctx = MacroContext(
-            user = profile.name, char = a.name,
-            description = a.description, personality = a.personality,
-            scenario = a.scenario, persona = profile.persona, mesExamplesRaw = a.mesExamples,
-            charPrompt = a.mainPromptOverride.ifBlank { a.systemPrompt },
-            charInstruction = a.postHistoryInstructions,
-            creatorNotes = a.creatorNotes, charVersion = a.characterVersion,
-        )
+        val ctx = AssistantCardMapper.macroContextOf(a, profile)
         return TavernMacroResolver(ctx).apply(raw) ?: raw
     }
 

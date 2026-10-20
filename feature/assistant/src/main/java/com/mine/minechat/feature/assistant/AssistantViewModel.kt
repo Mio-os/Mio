@@ -11,6 +11,7 @@ import com.mine.minechat.core.domain.repository.MemoryRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.RegexRepository
 import com.mine.minechat.core.domain.repository.WorldBookRepository
+import com.mine.minechat.core.domain.prompt.card.AssistantCardMapper
 import com.mine.minechat.core.domain.prompt.card.CharacterCardWriter
 import com.mine.minechat.core.domain.prompt.card.ParsedCharacterCard
 import com.mine.minechat.core.model.Assistant
@@ -73,29 +74,12 @@ class AssistantViewModel(
      */
     fun onCreateFromCard(card: ParsedCharacterCard, onCreated: (String) -> Unit = {}) = viewModelScope.launch {
         val newId = UUID.randomUUID().toString()
-        val fields = card.fields
+        // 16 字段映射唯一出处 = AssistantCardMapper.fromCard（本机壳：id/模型生成，avatar/systemPrompt 留空）
         assistantRepo.upsert(
-            Assistant(
+            AssistantCardMapper.fromCard(
+                card.fields,
                 id = newId,
-                name = fields.name,
-                avatar = "",
-                systemPrompt = "",
                 modelId = modelRepo.models.first().firstOrNull()?.id.orEmpty(),
-                description = fields.description,
-                personality = fields.personality,
-                scenario = fields.scenario,
-                firstMessage = fields.firstMessage,
-                mesExamples = fields.mesExamples,
-                nickname = fields.nickname,
-                groupOnlyGreetings = fields.groupOnlyGreetings,
-                alternateGreetings = fields.alternateGreetings,
-                mainPromptOverride = fields.systemPrompt,
-                postHistoryInstructions = fields.postHistoryInstructions,
-                creatorNotes = fields.creatorNotes,
-                creator = fields.creator,
-                characterVersion = fields.characterVersion,
-                source = fields.source,
-                cardTags = fields.tags,
             )
         )
         val book = card.book

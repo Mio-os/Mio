@@ -7,8 +7,8 @@ import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.domain.repository.RegexRepository
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.domain.repository.WorldBookRepository
+import com.mine.minechat.core.domain.prompt.card.AssistantCardMapper
 import com.mine.minechat.core.domain.prompt.pipeline.ChatInputMapper
-import com.mine.minechat.core.domain.prompt.pipeline.PipelineCard
 import com.mine.minechat.core.domain.prompt.pipeline.PipelineConfig
 import com.mine.minechat.core.domain.prompt.pipeline.PipelineHistoryMessage
 import com.mine.minechat.core.domain.prompt.pipeline.SamplingParams
@@ -191,16 +191,5 @@ class ChatPromptAssembler(
      * （[Assistant.systemPrompt]；`mainPromptOverride` 是「覆盖预设」的位，无预设可覆盖 ⇒ 整条落空）。
      * 其余字段两路同构（都不作为消息注入，只在宏上下文/CF 中可见）。
      */
-    private fun cardOf(a: Assistant, simpleRoute: Boolean) = PipelineCard(
-        name = a.name,
-        description = a.description,
-        personality = a.personality,
-        scenario = a.scenario,
-        firstMes = a.firstMessage,
-        mesExample = a.mesExamples,
-        systemPrompt = if (simpleRoute) a.systemPrompt else a.mainPromptOverride.ifBlank { a.systemPrompt },
-        postHistoryInstructions = a.postHistoryInstructions,
-        creatorNotes = a.creatorNotes,
-        characterVersion = a.characterVersion,
-    )
+    private fun cardOf(a: Assistant, simpleRoute: Boolean) = AssistantCardMapper.pipelineCardOf(a, simpleRoute)
 }

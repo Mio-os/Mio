@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
+import com.mine.minechat.core.domain.prompt.card.AssistantCardMapper
 import com.mine.minechat.core.domain.prompt.card.CharacterCardFields
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ModelInfo
@@ -107,27 +108,8 @@ class AssistantEditViewModel(
         }
     }
 
-    /** 导入角色卡：整卡覆盖角色卡字段（保留 id/模型/背景等本机配置）。 */
-    fun onImportCard(fields: CharacterCardFields) = update {
-        it.copy(
-            name = fields.name,
-            description = fields.description,
-            personality = fields.personality,
-            scenario = fields.scenario,
-            firstMessage = fields.firstMessage,
-            mesExamples = fields.mesExamples,
-            nickname = fields.nickname,
-            groupOnlyGreetings = fields.groupOnlyGreetings,
-            alternateGreetings = fields.alternateGreetings,
-            mainPromptOverride = fields.systemPrompt,
-            postHistoryInstructions = fields.postHistoryInstructions,
-            creatorNotes = fields.creatorNotes,
-            creator = fields.creator,
-            characterVersion = fields.characterVersion,
-            source = fields.source,
-            cardTags = fields.tags,
-        )
-    }
+    /** 导入角色卡：整卡覆盖角色卡字段（16 字段映射唯一出处 = AssistantCardMapper.overlay，保留 id/模型/背景等本机配置）。 */
+    fun onImportCard(fields: CharacterCardFields) = update { AssistantCardMapper.overlay(it, fields) }
 
     fun onModelSelect(id: String) = update { it.copy(modelId = id) }
     fun onStreamOutputToggle(enabled: Boolean) = update { it.copy(streamOutput = enabled) }

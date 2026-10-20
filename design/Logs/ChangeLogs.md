@@ -3,6 +3,12 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-20 · AssistantCardMapper 收口：Assistant↔角色卡字段五处手抄映射归一（core:domain）
+
+- **改了什么**：新建 `core/domain/prompt/card/AssistantCardMapper.kt`（五方向：fromCard 导卡建助手 / overlay 整卡导入 / toCardFields 导出 / pipelineCardOf 管线卡 / macroContextOf 播种宏上下文）；五个消费点各缩成一行委托——AssistantViewModel.onCreateFromCard（23 行手抄 Assistant 构造 → 一行）、AssistantEditViewModel.onImportCard（20 行 copy → 一行）、ChatPromptAssembler.cardOf（10 字段 → 一行，PipelineCard import 换 AssistantCardMapper）、ChatGreetingSeeder.resolveMacros（9 字段 MacroContext → 一行）、CharacterCardWriter.dataOf（入参改 CharacterCardFields，toJson/toPrettyJson 公共 API 不变）。新增 `AssistantCardMapperTest` 6 例（JVM）。
+- **影响什么逻辑**：行为保持——16 字段映射值等价、`system_prompt↔mainPromptOverride` 落位不变、管线卡两路线 systemPrompt 分叉语义原样（简单=助手原生、预设=override 空白回落）、播种宏上下文字段不变；两条落位规则自此唯一出处 = mapper。验证：`:core:domain:test` 全绿（新 6 例含 card_golden.json 七用例「parse→fromCard→toCardFields→writer→parse」金往返零损；CardGolden 1 + CardParserBehavior + Writer 5 回归绿）、`:feature:chat:testDebugUnitTest` 304 项 0 失败、`:feature:assistant` 编译过（无测试源集）、lineGate 硬门过（mapper 132 行/测试 195 行）。
+- **连带**：FILETREE 新增 2 条（mapper + 测试）+ 同步 3 条触碰条目（AssistantViewModel/AssistantEditViewModel/CharacterCardWriter）。ChatPromptAssembler 已纯 domain import（后续整类迁移 core:domain 候命，队列项 5）。
+
 ## 2026-10-20 · 文档漂移修订：模块/接口计数对齐实测（architecture.md / CLAUDE.md / ops.md）
 
 - **改了什么**：architecture.md 计数全部对齐实测——§2 树补 `core:backup` 节点、feature 注释补 `datamanage`；§3「14 个功能模块」→ 17，模块清单补 workenv/memory/datamanage；§4 仓库接口「18 个」→ 30（附实现分布：四件套 CRUD/附件/MCP/统计在 repository、知识库 4、网络面 5、工作环境 3、记忆、备份）；§5.4 树标「代表性条目，全量以目录为准」；§6「11 个子模块」→ 14（补 workenv/memory/backup）；§10「十六模块/十三子模块」→ 17/14；AppModules 注释 includes 14 → 17 feature module + workenv/memory/backup 模块。CLAUDE.md §3「仓库接口 16 个 / feature 15 + core 12」→ 30 / 17 + 14。ops.md §4.2 MCU 名册「超 300 行 5 件」→ 8 件（实测原始行数，口径 = lineGate 的 readLines）。
