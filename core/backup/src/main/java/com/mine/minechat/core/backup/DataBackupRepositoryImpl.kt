@@ -152,10 +152,11 @@ class DataBackupRepositoryImpl(
                 validateManifest(manifest)
                 onProgress(DataBackupProgress.Freezing)
                 val extracted = try {
-                    ZipGuard.extract(zip, staging, manifest)
+                    val result = ZipGuard.extract(zip, staging, manifest)
+                    // 解包成功后必须验尾；失败（尾部截断/多余密文）在关库之前中止，绝不落库。
+                    opened.finish()
+                    result
                 } finally {
-                    // 解包失败时仍要验尾，但不能让验尾异常盖掉真正的解包错误。
-                    runCatching { opened.finish() }
                     runCatching { zip.close() }
                 }
                 ensureBackupNotCancelled()

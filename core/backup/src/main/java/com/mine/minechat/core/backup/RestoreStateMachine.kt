@@ -17,6 +17,11 @@ class RestoreStateMachine(private val paths: BackupPaths) {
     )
 
     fun apply(stagingRoot: File): Result {
+        if (RestoreFiles.readState(paths) != null) {
+            throw DataBackupException("存在未完成的恢复，请先重启应用")
+        }
+        // 新恢复不应继承上一次失败留下的日志。
+        paths.journalFile.delete()
         val ts = System.currentTimeMillis()
         val rollbackRoot = File(paths.rollbackRoot, ts.toString()).also { it.mkdirs() }
         val targets = buildTargets(stagingRoot, rollbackRoot)

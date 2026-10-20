@@ -9,6 +9,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -43,12 +44,16 @@ fun DataManageScreen(
     val context = LocalContext.current
     val snackbarState = remember { AppSnackbarState() }
     var pendingPassphrase by remember { mutableStateOf<String?>(null) }
+    // 只保存「是否要求加密」：进程/配置重建后口令对象可能丢失，此时宁可失败也不能退化成明文导出。
+    var pendingEncrypt by rememberSaveable { mutableStateOf(false) }
     var pickedImportUri by remember { mutableStateOf<Uri?>(null) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream"),
     ) { uri ->
-        if (uri != null) viewModel.export(uri, context.contentResolver, pendingPassphrase)
+        if (uri != null) {
+            viewModel.export(uri, context.contentResolver, pendingPassphrase, pendingEncrypt)
+        }
     }
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
@@ -98,6 +103,7 @@ fun DataManageScreen(
             onDismiss = viewModel::dismissDialog,
             onConfirm = { passphrase ->
                 pendingPassphrase = passphrase
+                pendingEncrypt = passphrase != null
                 val name = "minechat-backup-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.mcb"
                 exportLauncher.launch(name)
             },

@@ -14,7 +14,9 @@
 - **维护闸/取消**：`MaintenanceGate` 进 `core:domain`，Bootstrap/sweepOrphans/记忆沉淀入口短路；`MaintenanceGate.cancel()` + crypto/zip/快照/拷贝协作取消点，导入关库后忽略取消。
 - **设置入口**：`SettingsDataGroup` 第二行「数据管理」；`settingsEntryItem` 上提 `core/designsystem/component/`（仍 `@StringRes`——`CardGroup` 内容 lambda 非 Composable，D10 的 String 改法不落地）。
 - **系统备份**：`allowBackup` 由 true 改 **false**（25MB 上限 + 旧库 destructive + 明文 API Key）；生产前再按 `dataExtractionRules` 拆轨。
-- **验证**：`:app:compileDebugKotlin` 绿；`:core:backup:testDebugUnitTest` **18 例绿**（Crypto 9 + ZipGuard 5 + StateMachine 4）；`lineGate` 硬门绿（`BackupCrypto.kt` 拆 `BackupCipherStreams.kt`）。**真机往返/版本闸/杀进程/大备份/UI 走查未做**（无设备）；专用图标、空间硬检查、半截 SAF 删除留收尾。
+- **验证**：`:app:compileDebugKotlin` 绿；`:core:backup:testDebugUnitTest` **19 例绿**（Crypto 9 + ZipGuard 5 + StateMachine 5）；`lineGate` 硬门绿（`BackupCrypto.kt` 拆 `BackupCipherStreams.kt`）；`:app:assembleRelease` 绿 + release 装机冷启动无 FATAL。
+- **收尾补强（同日）**：导入解包成功后必须 `opened.finish()` 验尾，失败在关库之前中止（不再吞掉尾部截断/多余密文）；`RestoreStateMachine.apply` 存在未完成状态时拒绝二次 apply 并清旧日志；`inspect` 不再受上一次取消位影响；配置重建导致口令对象丢失时宁可中止并删空 SAF 文件，绝不降级为明文导出。
+- **真机往返/版本闸/杀进程/大备份/UI 走查未做**（设备有锁屏，未能进入应用操作）；专用图标、空间硬检查、半截 SAF 删除留收尾。
 - **文档**：方案 §3–§6 按实际重写；分家台账 T3–T9 ✅、T10/T12 🟡；全局 #20 状态改 🟡；FILETREE 加两模块；本条。
 
 ## 2026-10-20 · 记忆四元组定型：栏升一等列、路径体系整体退役（memory.db v4 清库）

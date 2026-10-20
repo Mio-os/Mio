@@ -67,7 +67,17 @@ class DataManageViewModel(
         }
     }
 
-    fun export(uri: Uri, resolver: ContentResolver, passphrase: String?) {
+    fun export(
+        uri: Uri,
+        resolver: ContentResolver,
+        passphrase: String?,
+        encryptRequested: Boolean = false,
+    ) {
+        if (encryptRequested && passphrase.isNullOrBlank()) {
+            runCatching { resolver.delete(uri, null, null) }
+            failMessage("导出已取消：口令状态丢失，请重新导出", mode = DataManageMode.Idle)
+            return
+        }
         pendingUri = uri
         pendingPassphrase = passphrase
         _uiState.update {

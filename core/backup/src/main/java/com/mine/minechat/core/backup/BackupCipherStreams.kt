@@ -110,7 +110,7 @@ internal class ChunkedAeadInputStream(
     }
 
     private fun ensure(): Boolean {
-        ensureBackupNotCancelled()
+        // 不在这里响应取消：inspect 预览也走该流，取消位可能来自上一次已取消的导出。
         if (plainPos < plainLimit) return true
         if (chunkIndex >= totalChunks) return false
         val offset = chunkIndex.toLong() * chunkBytes

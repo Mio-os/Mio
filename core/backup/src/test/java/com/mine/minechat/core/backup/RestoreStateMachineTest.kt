@@ -1,9 +1,11 @@
 package com.mine.minechat.core.backup
 
+import com.mine.minechat.core.domain.repository.DataBackupException
 import com.mine.minechat.core.model.RestorePhase
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -63,6 +65,14 @@ class RestoreStateMachineTest {
         assertEquals("old-upload", File(paths.mediaDirs.getValue("upload"), "old.bin").readText())
         assertFalse(paths.rollbackRoot.exists())
         assertEquals(null, RestoreFiles.readState(paths))
+    }
+
+    @Test
+    fun secondApplyRejectedWhileStatePending() {
+        RestoreStateMachine(paths).apply(staging)
+        assertThrows(DataBackupException::class.java) {
+            RestoreStateMachine(paths).apply(staging)
+        }
     }
 
     @Test
