@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-21 · WorkEnv 容器入口图标换新：Ic_Workenv_Linux 换 Material computer 矢量
+
+- **改了什么**：`Ic_Workenv_Linux` 矢量整体换新——源稿 `design/SVG/computer.svg`（用户提供的 Material computer：显示器 + 底座横条喻环境，fill 挖孔屏幕）；960 画布按 ÷40 + y 偏移换算至 24×24 viewport，T 平滑四角转反射控制点 quad（r≈1.41）；AppIcons 引用点与嵌入处零改动（换图不换名）。AppIcons 行、WorkEnvScreen 嵌入、路由与功能逻辑均未触碰。
+- **影响什么逻辑**：纯视觉替换，零行为变化。
+- **验证**：`:core:designsystem:compileDebugKotlin` 绿 + lineGate 过（用户令「编译验证可以、不出包」——未执行任何 assemble/出包任务）。
+- **连带**：FILETREE Ic_Workenv_Linux 条目（形态描述 + 源稿名）同任务更新；成品文档图标清单未逐枚描述形态，零触碰。
+
 ## 2026-10-21 · WorkEnv M3 多容器落地（T22–T24 + T25 回归收尾）：开放 rootfs 链接 + 容器登记表 + 安装链多实例 + 工作区绑定消费 + 容器列表页
 
 - **改了什么**（回滚点 = tag `rollback-20261021-workenv-m3-start`，开工令「创建回滚点开始」）：

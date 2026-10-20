@@ -16,7 +16,6 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
@@ -91,7 +90,9 @@ fun CursorFollowTextField(
     placeholder: String? = null,
     labelStyle: TextStyle? = null,
     textStyle: TextStyle = MaterialTheme.typography.bodyLarge,
-    colors: TextFieldColors = OutlinedTextFieldDefaults.colors(),
+    // 默认 = 编辑器统一配色（M3 出厂同款：失焦描边 outline 槽；2026-10-21 归一——
+    // 旧默认裸出厂曾与 editorFieldColors 两档口径并存，直调点失焦描边深浅不一）
+    colors: TextFieldColors = editorFieldColors(),
     readOnly: Boolean = false,
     keyboardType: KeyboardType = KeyboardType.Text,
 ) {
