@@ -126,11 +126,11 @@ class ContainerRegistry(
         return entry to null
     }
 
-    /** 删除登记（仅自定义条目，M3-D8）：内置对齐条目拒删（只可卸载）。null = 成功，非 null = 可读错误。 */
+    /** 删除登记（对齐条目与自定义条目同权可删——默认绑定（''）由官方常量合成，不受登记增删影响）。
+     * null = 成功，非 null = 可读错误。 */
     @Synchronized
     fun remove(imageId: String): String? {
-        val entry = list().find { it.id == imageId } ?: return "容器不存在或已删除"
-        if (entry.builtin) return "官方容器不可删除，只可卸载"
+        if (list().none { it.id == imageId }) return "容器不存在或已删除"
         writeAll(list().filterNot { it.id == imageId })
         return null
     }

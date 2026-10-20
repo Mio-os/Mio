@@ -48,15 +48,32 @@ internal class FakeLinuxEnvRepository : LinuxEnvRepository {
     override val containers = containersFlow
     override val defaultContainerUrl = "https://example.invalid/alpine.tar.gz"
     val installCalls = mutableListOf<String>()
+    val reinstallCalls = mutableListOf<String>()
+    val uninstallCalls = mutableListOf<String>()
+    val removeCalls = mutableListOf<String>()
+    val addCalls = mutableListOf<Pair<String, String>>()
     var addResult: AddContainerResult = AddContainerResult()
-    override suspend fun addContainer(url: String, sha256: String): AddContainerResult = addResult
+    var installError: String? = null
+    override suspend fun addContainer(url: String, sha256: String): AddContainerResult {
+        addCalls += url to sha256
+        return addResult
+    }
     override suspend fun install(imageId: String): String? {
         installCalls += imageId
+        return installError
+    }
+    override suspend fun reinstall(imageId: String): String? {
+        reinstallCalls += imageId
         return null
     }
-    override suspend fun reinstall(imageId: String): String? = TODO()
-    override suspend fun uninstall(imageId: String): String? = TODO()
-    override suspend fun removeContainer(imageId: String): String? = TODO()
+    override suspend fun uninstall(imageId: String): String? {
+        uninstallCalls += imageId
+        return null
+    }
+    override suspend fun removeContainer(imageId: String): String? {
+        removeCalls += imageId
+        return null
+    }
     override suspend fun imageInfo(imageId: String): RootfsImageInfo? = TODO()
 }
 

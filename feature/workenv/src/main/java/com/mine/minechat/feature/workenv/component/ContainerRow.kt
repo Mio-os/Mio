@@ -16,13 +16,13 @@ import com.mine.minechat.core.model.ContainerState
 import com.mine.minechat.core.model.LinuxEnvStatus
 import com.mine.minechat.feature.workenv.R
 
-/** 容器列表行（M3方案 §3.5）：EntityCard 标准形态——名称 + 状态副题（行高恒定，纯文字翻新零高度动画）
- *  + 未校验徽标（sha256 空 = 标红知情项）+ 三点动作弹层；未装态点行 = 快捷安装。 */
+/** 容器列表行（M3 + 用户修正）：EntityCard 标准形态——名称 + 状态副题（行高恒定，纯文字翻新零高度动画）
+ *  + 未校验徽标（sha256 空 = 标红知情项）+ 三点动作弹层；**点行 = 进该容器信息页**（快捷装已铲除）。 */
 @Composable
 internal fun ContainerRow(
     state: ContainerState,
     installing: Boolean,
-    onInstallClick: () -> Unit,
+    onOpen: () -> Unit,
     onMore: () -> Unit,
 ) {
     EntityCard(
@@ -30,9 +30,7 @@ internal fun ContainerRow(
         subtitle = containerStatusText(state.status, installing),
         badge = state.info.sha256.takeIf { it.isBlank() }
             ?.let { stringResource(R.string.workenv_container_unverified) },
-        onClick = {
-            if (state.status is LinuxEnvStatus.NotInstalled && !installing) onInstallClick()
-        },
+        onClick = onOpen,
         onMore = onMore,
     )
 }
@@ -55,12 +53,12 @@ internal fun containerStatusText(status: LinuxEnvStatus, installing: Boolean): S
     return if (installing) "$base · ${stringResource(R.string.workenv_linux_installing)}" else base
 }
 
-/** 列表体：空态 EmptyStateHint / 容器行列（状态副题纯文字翻新，行高恒定零高度动画）。 */
+/** 列表体：空态 EmptyStateHint / 容器行列（状态副题纯文字翻新，行高恒定零高度动画；点行进信息页）。 */
 @Composable
 internal fun ContainerList(
     containers: List<ContainerState>,
     busyIds: Set<String>,
-    onInstallClick: (String) -> Unit,
+    onOpen: (String) -> Unit,
     onMore: (ContainerState) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -81,7 +79,7 @@ internal fun ContainerList(
                 ContainerRow(
                     state = container,
                     installing = installing,
-                    onInstallClick = { onInstallClick(container.info.imageId) },
+                    onOpen = { onOpen(container.info.imageId) },
                     onMore = { onMore(container) },
                 )
             }
@@ -104,7 +102,7 @@ private fun ContainerRowPreview() {
                 status = LinuxEnvStatus.Downloading(42),
             ),
             installing = true,
-            onInstallClick = {},
+            onOpen = {},
             onMore = {},
         )
     }
@@ -126,7 +124,7 @@ private fun ContainerRowInstalledPreview() {
                 status = LinuxEnvStatus.Broken("bin/sh 缺失"),
             ),
             installing = false,
-            onInstallClick = {},
+            onOpen = {},
             onMore = {},
         )
     }

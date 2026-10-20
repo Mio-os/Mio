@@ -104,9 +104,13 @@ class ContainerRegistryTest {
     }
 
     @Test
-    fun `remove 拒内置条目_自定义可删`() {
+    fun `remove 对齐条目与自定义同权可删`() {
+        // 对齐内置条目（builtin=true）可删：默认绑定（''）由官方常量合成，不受登记增删影响
         val (builtin, _) = registry.add(officialUrl, "")
-        assertEquals("官方容器不可删除，只可卸载", registry.remove(builtin!!.id))
+        assertNull(registry.remove(builtin!!.id))
+        assertTrue(registry.list().isEmpty())
+        // 默认解析不受影响（常量合成）
+        assertEquals(RootfsRegistry.specs.first().imageId, registry.resolve("")!!.id)
 
         val (custom, _) = registry.add("https://example.com/x.tar.gz", "")
         assertNull(registry.remove(custom!!.id))

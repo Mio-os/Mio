@@ -1,8 +1,5 @@
 package com.mine.minechat.feature.workenv
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
@@ -30,13 +27,14 @@ import com.mine.minechat.feature.workenv.component.ContainerPageOverlays
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * 容器列表页（薄壳，M3方案 §3.5）：注入 + 收集 + snackbar 一次性消费，UI 在 [LinuxEnvScreenContent]。
- * 入口 = 工作环境列表页顶栏容器图标；右上 + = 添加容器（登记 + 自动安装一条龙）。
- * 列表默认空（登记表空）；行 = 容器卡片（EntityCard），三点 = 动作弹层（装/重装/卸载/删登记）。
+ * 容器列表页（薄壳，M3 + 用户修正）：注入 + 收集 + snackbar 一次性消费，UI 在 [LinuxEnvScreenContent]。
+ * 入口 = 工作环境列表页顶栏容器图标；右上 + = 添加容器（预填默认链接 + 登记/自动安装一条龙）。
+ * 列表默认空（干净货架）；**点行 = 进该容器信息页**；三点弹层唯二（重装 / 删除）。
  */
 @Composable
 fun LinuxEnvScreen(
     onBack: () -> Unit = {},
+    onContainerClick: (String) -> Unit = {},
     viewModel: LinuxEnvViewModel = koinViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -51,14 +49,13 @@ fun LinuxEnvScreen(
         uiState = uiState,
         snackbarState = snackbarState,
         onBack = onBack,
+        onContainerClick = onContainerClick,
         onAddClick = viewModel::onAddClick,
         onAddUrlChange = viewModel::onAddUrlChange,
         onAddSha256Change = viewModel::onAddSha256Change,
         onAddConfirm = viewModel::onAddConfirm,
         onAddDismiss = viewModel::onAddDismiss,
-        onInstallClick = viewModel::onInstallClick,
         onReinstallClick = viewModel::onReinstallClick,
-        onUninstallRequest = viewModel::onUninstallRequest,
         onRemoveRequest = viewModel::onRemoveRequest,
         onConfirmYes = viewModel::onConfirmYes,
         onConfirmDismiss = viewModel::onConfirmDismiss,
@@ -71,14 +68,13 @@ private fun LinuxEnvScreenContent(
     uiState: LinuxEnvUiState,
     snackbarState: AppSnackbarState,
     onBack: () -> Unit,
+    onContainerClick: (String) -> Unit,
     onAddClick: () -> Unit,
     onAddUrlChange: (String) -> Unit,
     onAddSha256Change: (String) -> Unit,
     onAddConfirm: () -> Unit,
     onAddDismiss: () -> Unit,
-    onInstallClick: (String) -> Unit,
     onReinstallClick: (String) -> Unit,
-    onUninstallRequest: (ContainerInfo) -> Unit,
     onRemoveRequest: (ContainerInfo) -> Unit,
     onConfirmYes: () -> Unit,
     onConfirmDismiss: () -> Unit,
@@ -98,7 +94,7 @@ private fun LinuxEnvScreenContent(
         ContainerList(
             containers = uiState.containers,
             busyIds = uiState.busyIds,
-            onInstallClick = onInstallClick,
+            onOpen = onContainerClick,
             onMore = { menuFor = it },
         )
     }
@@ -106,9 +102,7 @@ private fun LinuxEnvScreenContent(
         uiState = uiState,
         menuFor = menuFor,
         onMenuDismiss = { menuFor = null },
-        onInstallClick = onInstallClick,
         onReinstallClick = onReinstallClick,
-        onUninstallRequest = onUninstallRequest,
         onRemoveRequest = onRemoveRequest,
         onAddUrlChange = onAddUrlChange,
         onAddSha256Change = onAddSha256Change,
@@ -130,14 +124,13 @@ private fun LinuxEnvScreenEmptyPreview() {
             uiState = previewState(emptyList()),
             snackbarState = rememberAppSnackbarState(),
             onBack = {},
+            onContainerClick = {},
             onAddClick = {},
             onAddUrlChange = {},
             onAddSha256Change = {},
             onAddConfirm = {},
             onAddDismiss = {},
-            onInstallClick = {},
             onReinstallClick = {},
-            onUninstallRequest = {},
             onRemoveRequest = {},
             onConfirmYes = {},
             onConfirmDismiss = {},
@@ -182,14 +175,13 @@ private fun LinuxEnvScreenListPreview() {
             ),
             snackbarState = rememberAppSnackbarState(),
             onBack = {},
+            onContainerClick = {},
             onAddClick = {},
             onAddUrlChange = {},
             onAddSha256Change = {},
             onAddConfirm = {},
             onAddDismiss = {},
-            onInstallClick = {},
             onReinstallClick = {},
-            onUninstallRequest = {},
             onRemoveRequest = {},
             onConfirmYes = {},
             onConfirmDismiss = {},

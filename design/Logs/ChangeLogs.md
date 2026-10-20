@@ -3,6 +3,16 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-21 · WorkEnv 容器页用户修正批（三项返工）：行点击进信息页 + 添加弹窗预填实体文本 + 三点唯二（重装/删除）
+
+- **改了什么**（用户真机走查三项纠偏，M3方案 §6「用户修正批」全录）：
+  - **① 行点击 = 进容器信息页**：新增 `ContainerDetailScreen/ViewModel/UiState` 四件套 + `ContainerDetailCard/Actions` 两组件（M2 状态卡页复活为 per-container 子页：五态状态行 + 已装六行明细 + 未校验红警示行 + 三态钮〔下载安装/重装+卸载确认〕+ 不定量进度；登记被删 → 空态）；新路由 `WorkEnvContainerRoute(imageId)`（app 壳 SettingsNavEntries 接线，工作环境×4）；原「未装行点击 = 快捷安装」bug 语义铲除。
+  - **② 添加弹窗 = 预填默认链接实体文本**：onAddClick 打开即 `addUrl = defaultContainerUrl`（每次打开重置），canAdd = 框内有文本；**「空输确认回退官方链接」暗门拔除**（此前不输任何东西也能添加 → 列表凭空冒条目 = 用户说的「突然出现一个列表」病根）；换镜像 = 全删再输。
+  - **③ 三点弹层唯二 = 重装 + 删除**：ContainerActionSheet 只剩两个动作（删除 = 删树 + 删登记经确认弹窗）；「下载安装」从弹层铲除（唯一入口 = 信息页三态钮）；独立「卸载」动作铲除（信息页保留）；**对齐条目与自定义条目同权可删**（ContainerRegistry.remove 撤 builtin 拒删——默认绑定走官方常量合成不受登记增删影响，D8 修订）。
+- **影响什么逻辑**：列表页收敛为纯货架（行 = 入口、三点 = 重装/删除快捷位）；安装类动作唯一入口 = 容器信息页；登记删除语义放开到全部条目。绑定选择器/能力档案/shell 执行链零触碰。
+- **验证**：`:core:workenv` 21 册 135 例 0 败（ContainerRegistry 删除例翻新为「同权可删 + 默认解析不受影响」）；`:feature:workenv` 4 册 23 例 0 败（LinuxEnvViewModelTest 重写 5 例钉「预填无回退」+ 新册 ContainerDetailViewModelTest 5 例 + fakes 补 add/reinstall 记账）；`:app:compileDebugKotlin` + lineGate 全绿；**未出包**（沿用用户「编译验证不出包」口径，装机另等指令）。
+- **连带**：M3方案 §6 修正批条目（D3/D8 修订）；NOTICE ①c（删除同权修订）；实现文档 §4/§8/§9；FILETREE（feature 区六条 + ContainerRegistry/测试两条 + SettingsNavEntries 装配数）；分家台账 T25 修正批勾。strings 78→87。
+
 ## 2026-10-21 · 输入框失焦描边归 outline 槽：修 Claude 主题下描边与弹窗底近同色不可见
 
 - **改了什么**：① `editorFieldColors()` 失焦/失能描边 `outlineVariant` → **`outline`**；② `CursorFollowTextField` colors 默认参数 `OutlinedTextFieldDefaults.colors()` → `editorFieldColors()`（8 处直调点口径归一）。两文件各一处，KDoc 同步。

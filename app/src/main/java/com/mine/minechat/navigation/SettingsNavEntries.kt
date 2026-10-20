@@ -61,9 +61,11 @@ import com.mine.minechat.feature.tools.navigation.LocalToolsRoute
 import com.mine.minechat.feature.tools.navigation.McpServerDetailRoute
 import com.mine.minechat.feature.tools.navigation.McpServersRoute
 import com.mine.minechat.feature.userprofile.navigation.UserProfileRoute
+import com.mine.minechat.feature.workenv.ContainerDetailScreen
 import com.mine.minechat.feature.workenv.LinuxEnvScreen
 import com.mine.minechat.feature.workenv.WorkEnvDetailScreen
 import com.mine.minechat.feature.workenv.WorkEnvScreen
+import com.mine.minechat.feature.workenv.navigation.WorkEnvContainerRoute
 import com.mine.minechat.feature.workenv.navigation.WorkEnvDetailRoute
 import com.mine.minechat.feature.workenv.navigation.WorkEnvLinuxRoute
 import com.mine.minechat.feature.workenv.navigation.WorkEnvRoute
@@ -155,6 +157,13 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(backStack: NavBackStack<
     }
     entry<WorkEnvLinuxRoute> {
         LinuxEnvScreen(
+            onBack = { backStack.removeLastOrNull() },
+            onContainerClick = { id -> backStack.add(WorkEnvContainerRoute(imageId = id)) },
+        )
+    }
+    entry<WorkEnvContainerRoute> { key ->
+        ContainerDetailScreen(
+            imageId = key.imageId,
             onBack = { backStack.removeLastOrNull() },
         )
     }

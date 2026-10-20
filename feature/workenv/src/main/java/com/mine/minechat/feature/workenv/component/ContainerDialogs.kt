@@ -26,21 +26,20 @@ import com.mine.minechat.feature.workenv.LinuxEnvUiState
 import com.mine.minechat.feature.workenv.R
 
 /**
- * 容器页弹层四件（M3方案 §3.5，一件文件收口）：
- * [AddContainerDialog] 添加弹窗（URL 占位符 = 官方默认链接 + sha256 可选 + 未验警示）；
- * [ContainerActionSheet] 三点动作弹层（装/重装/卸载/删登记按态给）；[ContainerConfirmDialog] 卸载/删除确认；
+ * 容器页弹层四件（M3方案 §3.5 + 用户修正，一件文件收口）：
+ * [AddContainerDialog] 添加弹窗（**打开即预填默认官方链接的实体文本**，换镜像 = 全删再输；sha256 可选 + 未验警示）；
+ * [ContainerActionSheet] 三点动作弹层（**唯二：重装 + 删除**——快捷装/独立卸载已铲除，下载安装归信息页）；
+ * [ContainerConfirmDialog] 删除确认（删树 + 删登记）；
  * [ContainerPageOverlays] 页面弹层挂载（Screen 只传 state + 回调，menuFor = 页内局部态由 Screen 持有）。
  */
 
-/** 容器页弹层挂载：动作弹层（menuFor）/ 添加弹窗 / 卸载删除确认，三者由 uiState 与 menuFor 驱动。 */
+/** 容器页弹层挂载：动作弹层（menuFor）/ 添加弹窗 / 删除确认，三者由 uiState 与 menuFor 驱动。 */
 @Composable
 internal fun ContainerPageOverlays(
     uiState: LinuxEnvUiState,
     menuFor: ContainerState?,
     onMenuDismiss: () -> Unit,
-    onInstallClick: (String) -> Unit,
     onReinstallClick: (String) -> Unit,
-    onUninstallRequest: (ContainerInfo) -> Unit,
     onRemoveRequest: (ContainerInfo) -> Unit,
     onAddUrlChange: (String) -> Unit,
     onAddSha256Change: (String) -> Unit,
@@ -52,9 +51,7 @@ internal fun ContainerPageOverlays(
     menuFor?.let { target ->
         ContainerActionSheet(
             info = target.info,
-            onInstall = { onInstallClick(target.info.imageId); onMenuDismiss() },
             onReinstall = { onReinstallClick(target.info.imageId); onMenuDismiss() },
-            onUninstall = { onUninstallRequest(target.info); onMenuDismiss() },
             onRemove = { onRemoveRequest(target.info); onMenuDismiss() },
             onDismiss = onMenuDismiss,
         )
@@ -64,7 +61,6 @@ internal fun ContainerPageOverlays(
             url = uiState.addUrl,
             sha256 = uiState.addSha256,
             canSubmit = uiState.canAdd,
-            defaultUrl = uiState.defaultUrl,
             onUrlChange = onAddUrlChange,
             onSha256Change = onAddSha256Change,
             onConfirm = onAddConfirm,
@@ -74,20 +70,18 @@ internal fun ContainerPageOverlays(
     uiState.confirmTarget?.let { target ->
         ContainerConfirmDialog(
             info = target,
-            remove = uiState.confirmRemove,
             onConfirm = onConfirmYes,
             onDismiss = onConfirmDismiss,
         )
     }
 }
 
-/** 添加容器弹窗：URL 占位符 = 内置官方默认链接（空输确认 = 添加官方容器）、sha256 可选——空 = 未校验装（标红知情项）。 */
+/** 添加容器弹窗：URL 框**预填默认官方链接实体文本**（换镜像 = 全删再输；无空输回退）；sha256 可选——空 = 未校验装（标红知情项）。 */
 @Composable
 internal fun AddContainerDialog(
     url: String,
     sha256: String,
     canSubmit: Boolean,
-    defaultUrl: String,
     onUrlChange: (String) -> Unit,
     onSha256Change: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -102,7 +96,6 @@ internal fun AddContainerDialog(
                     label = stringResource(R.string.workenv_container_add_url_label),
                     value = url,
                     onValueChange = onUrlChange,
-                    placeholder = defaultUrl,
                 )
                 EditorTextField(
                     label = stringResource(R.string.workenv_container_add_sha_label),
@@ -136,77 +129,46 @@ internal fun AddContainerDialog(
     )
 }
 
-/** 三点动作弹层：未装 = 安装；已装/损坏 = 重装 + 卸载；自定义条目（非 builtin）另给删除登记。 */
+/** 三点动作弹层（用户拍板唯二）：重装（普通）+ 删除（destructive，删树 + 删登记，经确认弹窗）。
+ *  下载安装归容器信息页三态钮，不在此层。 */
 @Composable
 internal fun ContainerActionSheet(
     info: ContainerInfo,
-    onInstall: () -> Unit,
     onReinstall: () -> Unit,
-    onUninstall: () -> Unit,
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val actions = buildList {
-        add(
-            SheetAction(
-                icon = AppIcons.Workenv_Linux,
-                label = stringResource(R.string.workenv_linux_install),
-                onClick = onInstall,
-            )
-        )
-        add(
+    EntityActionSheet(
+        title = info.displayName,
+        actions = listOf(
             SheetAction(
                 icon = AppIcons.Refresh,
                 label = stringResource(R.string.workenv_linux_reinstall),
                 onClick = onReinstall,
-            )
-        )
-        add(
+            ),
             SheetAction(
                 icon = AppIcons.Settings_Delete,
-                label = stringResource(R.string.workenv_linux_uninstall),
+                label = stringResource(R.string.workenv_container_remove),
                 destructive = true,
-                onClick = onUninstall,
-            )
-        )
-        if (!info.builtin) {
-            add(
-                SheetAction(
-                    icon = AppIcons.Settings_Delete,
-                    label = stringResource(R.string.workenv_container_remove),
-                    destructive = true,
-                    onClick = onRemove,
-                )
-            )
-        }
-    }
-    EntityActionSheet(
-        title = info.displayName,
-        actions = actions,
+                onClick = onRemove,
+            ),
+        ),
         onDismiss = onDismiss,
         avatarText = info.displayName.take(1),
     )
 }
 
-/** 卸载/删除确认弹窗（[remove] = true 走删除登记文案；红键字照语义）。 */
+/** 删除确认弹窗（删树 + 删登记；对齐条目与自定义条目同权可删）。 */
 @Composable
 internal fun ContainerConfirmDialog(
     info: ContainerInfo,
-    remove: Boolean,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
     ConfirmDialog(
-        title = stringResource(
-            if (remove) R.string.workenv_container_remove_title else R.string.workenv_linux_uninstall_title
-        ),
-        message = stringResource(
-            if (remove) R.string.workenv_container_remove_message else R.string.workenv_linux_uninstall_message,
-            info.displayName,
-        ),
-        confirmLabel = stringResource(
-            if (remove) R.string.workenv_container_remove else R.string.workenv_linux_uninstall
-        ),
+        title = stringResource(R.string.workenv_container_remove_title),
+        message = stringResource(R.string.workenv_container_remove_message, info.displayName),
+        confirmLabel = stringResource(R.string.workenv_container_remove),
         onDismiss = onDismiss,
         onConfirm = onConfirm,
         confirmColor = MaterialTheme.colorScheme.error,
@@ -258,10 +220,9 @@ internal fun ContainerBindDialog(
 private fun AddContainerDialogPreview() {
     MineChatTheme {
         AddContainerDialog(
-            url = "",
+            url = "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/aarch64/alpine-minirootfs-3.24.2-aarch64.tar.gz",
             sha256 = "",
             canSubmit = true,
-            defaultUrl = "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/aarch64/alpine-minirootfs-3.24.2-aarch64.tar.gz",
             onUrlChange = {},
             onSha256Change = {},
             onDismiss = {},
