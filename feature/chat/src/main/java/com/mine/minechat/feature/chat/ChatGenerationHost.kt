@@ -2,6 +2,7 @@ package com.mine.minechat.feature.chat
 
 import android.app.Application
 import com.mine.minechat.core.domain.ChatSelection
+import com.mine.minechat.core.domain.greeting.GreetingSeeder
 import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
@@ -95,7 +96,7 @@ internal class ChatGenerationHost(
     /** 正文解析装载期预热（解析层，滚动卡顿治理第 2 层）：装配点，语义与取舍见 [MarkdownPreheat]。 */
     private val markdownPreheat = MarkdownPreheat(settingsRepo)
 
-    private val greetings = ChatGreetingSeeder(_uiState, selection, messageRepo, assistantRepo, modelRepo, settingsRepo, markdownPreheat, richPreheat, skinSnapshots) // 两条预热线 = 第四装载点（2026-10-14）；皮快照提升 = 治A；modelRepo = 夜十四宏指纹等待链
+    private val greetings = ChatGreetingSeeder(_uiState, selection, GreetingSeeder(settingsRepo, messageRepo), assistantRepo, modelRepo, markdownPreheat, richPreheat, skinSnapshots) // 两条预热线 = 第四装载点（2026-10-14）；皮快照提升 = 治A；modelRepo = 夜十四宏指纹等待链；域规则半段（候选/宏解析/守卫落库）在 core:domain GreetingSeeder
 
     /** 滚动位置寄存（Phase 3）：内存全量 + 磁盘只记「最后所在会话」（写盘去抖）；落盘口 [viewState] 构造期同步读完 ⇒ `Position` 校验首帧命中。取舍见 [SavedScrollRegistry] / [ChatViewStateStore]。 */
     private val savedScrolls = SavedScrollRegistry(

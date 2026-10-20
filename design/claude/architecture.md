@@ -44,7 +44,7 @@ MineChat/
 | `app` | 应用级 DI 装配（Koin `includes` 汇聚 feature module）、导航 entryProvider、Application/Activity、应用级资源（res/） | 写业务规则、直接碰 DB/网络实现、持有 feature 页面 |
 | `feature/*` | 每个页面一个模块：Compose 界面 + ViewModel + 自持路由（`navigation/<Name>Route.kt`）+ 自持 DI（`di/<Name>Module.kt`）+ 私有组件 + 本模块 strings.xml | 依赖 app、依赖 data 系实现、写业务规则、feature 间互依赖 |
 | `core:model` | 领域模型（ChatMessage / Provider / ModelInfo / ChatStream …） | 依赖任何模块、碰 Context/Android/Room/网络 |
-| `core:domain` | 仓库「接口」、助手生命周期用例（assistant/）、工具循环预算（toolloop/）、提示词组装（prompt/pipeline/PromptBuilder） | 碰 Context/Room/网络/UI、依赖 data 系实现 |
+| `core:domain` | 仓库「接口」、助手生命周期用例（assistant/）、工具循环预算（toolloop/）、开场白播种域规则（greeting/）、提示词组装（prompt/pipeline/PromptBuilder） | 碰 Context/Room/网络/UI、依赖 data 系实现 |
 | `core:database` | Room 数据库/实体/DAO（实体为纯 Room + String） | 依赖 core:model、放 UI |
 | `core:datastore` | DataStore 设置底层读写（Settings/Selection） | 依赖 database/network、放 UI |
 | `core:network` | 网络请求：SSE 流式 + 远端模型目录 + 嵌入/精排客户端（四种 impl） | 依赖 repository、放 UI |
@@ -137,7 +137,7 @@ feature/<name>/
 
 ## 4. 包结构：`core:domain`（业务，包名 `com.mine.minechat.core.domain`）
 
-> `core:domain` 采用 **java-library** 类型（Kotlin JVM + java-library 插件），纯业务逻辑，**不碰 Context / Room / 网络 / UI**；宏引擎已以**纯 Kotlin** 落地（`prompt/macro`，无 QuickJS——ST 宏语义可直接复刻，无需嵌 JS 引擎）。领域模型已上提 `core:model`。当前含仓库接口 + 助手生命周期用例 `assistant/`（AssistantCardImport 导卡级联 / AssistantDeletion 删助手级联，自 feature:assistant VM 下沉的可测用例）+ 工具循环预算 `toolloop/`（ToolLoopBudget 估算 / ToolLoopCompactor 轮间清旧压缩，自 feature:chat 下沉）+ 提示词组装 `prompt/`（card / macro / regex / worldbook / preset / pipeline 六子包已落地，行为以 ST 源码为最高参照逐字节对拍；budget / instruct 预留）。
+> `core:domain` 采用 **java-library** 类型（Kotlin JVM + java-library 插件），纯业务逻辑，**不碰 Context / Room / 网络 / UI**；宏引擎已以**纯 Kotlin** 落地（`prompt/macro`，无 QuickJS——ST 宏语义可直接复刻，无需嵌 JS 引擎）。领域模型已上提 `core:model`。当前含仓库接口 + 助手生命周期用例 `assistant/`（AssistantCardImport 导卡级联 / AssistantDeletion 删助手级联，自 feature:assistant VM 下沉的可测用例）+ 工具循环预算 `toolloop/`（ToolLoopBudget 估算 / ToolLoopCompactor 轮间清旧压缩，自 feature:chat 下沉）+ 开场白播种域规则 `greeting/`（GreetingSeeder 候选裁决/逐条独立宏解析/守卫落库 + GreetingPreview 预览态值对象，自 feature:chat ChatGreetingSeeder 下沉；竞态编排与 UI 投影留 feature 侧）+ 提示词组装 `prompt/`（card / macro / regex / worldbook / preset / pipeline 六子包已落地，行为以 ST 源码为最高参照逐字节对拍；budget / instruct 预留）。
 
 ```
 core/domain/src/main/java/com/mine/minechat/core/domain/
