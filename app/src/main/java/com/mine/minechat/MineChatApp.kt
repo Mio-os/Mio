@@ -12,6 +12,8 @@ import coil3.disk.directory
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.svg.SvgDecoder
+import com.mine.minechat.core.backup.BackupPaths
+import com.mine.minechat.core.backup.RestoreReconciler
 import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
 import com.mine.minechat.core.domain.repository.AttachmentRepository
 import com.mine.minechat.core.domain.repository.SettingsRepository
@@ -75,6 +77,18 @@ class MineChatApp : Application() {
                 "RichPerf",   // 正文构建/富内容测量（BodyBuildProbe 汇总行）
             ).forEach(MineLog::silence)
         }
+        // 数据恢复对账：必须在 Koin / Room / DataStore 之前，只做文件 rename/delete；
+        // 上次恢复若在 APPLYING 中断，这里逆序回滚到完整旧态。
+        runCatching {
+            RestoreReconciler(
+                BackupPaths(
+                    filesDir = filesDir,
+                    databasesDir = getDatabasePath(BackupPaths.MAIN_DB).parentFile
+                        ?: File(filesDir.parentFile, "databases"),
+                    sharedPrefsDir = File(filesDir.parentFile, "shared_prefs"),
+                ),
+            ).reconcile()
+        }.onFailure { MineLog.e("RestoreReconciler", "启动对账失败", it) }
         // Koin 先起：下面的 Coil 装配要按类型取共享 OkHttp 客户端（取不到就该在启动时炸，而不是首次加载图片时才炸）
         startKoin {
             androidContext(this@MineChatApp)

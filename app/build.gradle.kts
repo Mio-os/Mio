@@ -108,6 +108,7 @@ dependencies {
     implementation(project(":core:knowledge"))
     implementation(project(":core:workenv"))
     implementation(project(":core:memory"))
+    implementation(project(":core:backup"))
     implementation(project(":core:designsystem"))
 
     implementation(project(":feature:chat"))
@@ -115,6 +116,7 @@ dependencies {
     implementation(project(":feature:provider"))
     implementation(project(":feature:assistant"))
     implementation(project(":feature:datadetails"))
+    implementation(project(":feature:datamanage"))
     implementation(project(":feature:tools"))
     implementation(project(":feature:netcapture"))
     implementation(project(":feature:logcat"))

@@ -11,6 +11,8 @@ import com.mine.minechat.feature.datadetails.AssistantUsageScreen
 import com.mine.minechat.feature.datadetails.DataDetailsScreen
 import com.mine.minechat.feature.datadetails.navigation.AssistantUsageRoute
 import com.mine.minechat.feature.datadetails.navigation.DataDetailsRoute
+import com.mine.minechat.feature.datamanage.DataManageScreen
+import com.mine.minechat.feature.datamanage.navigation.DataManageRoute
 import com.mine.minechat.feature.knowledge.KnowledgeBaseScreen
 import com.mine.minechat.feature.knowledge.KnowledgeDetailScreen
 import com.mine.minechat.feature.knowledge.navigation.KnowledgeDetailRoute
@@ -165,6 +167,9 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(backStack: NavBackStack<
     entry<AssistantUsageRoute> {
         AssistantUsageScreen(onBack = { backStack.removeLastOrNull() })
     }
+    entry<DataManageRoute> {
+        DataManageScreen(onBack = { backStack.removeLastOrNull() })
+    }
     entry<NetworkCaptureRoute> {
         NetworkCaptureScreen(onBack = { backStack.removeLastOrNull() })
     }
@@ -270,6 +275,7 @@ internal fun HomeSettingsSlot(
         onWorldBookClick = { pushSubPage(WorldBookRoute) },
         onRegexClick = { pushSubPage(RegexGroupRoute) },
         onDataUsageClick = { pushSubPage(DataDetailsRoute) },
+        onDataManageClick = { pushSubPage(DataManageRoute) },
         onToolsClick = { pushSubPage(LocalToolsRoute) },
         onMcpClick = { pushSubPage(McpServersRoute) },
         onKnowledgeClick = { pushSubPage(KnowledgeRoute) },

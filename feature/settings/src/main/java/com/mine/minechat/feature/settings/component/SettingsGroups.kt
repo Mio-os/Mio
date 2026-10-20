@@ -6,6 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.component.CardGroup
+import com.mine.minechat.core.designsystem.component.settingsEntryItem
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.ColorMode
@@ -90,10 +91,11 @@ internal fun SettingsFeatureGroup(
     }
 }
 
-/** 应用数据气泡：数据详情（进入后一次性统计聊天数据 / 图片 / 文件占用）。 */
+/** 应用数据气泡：数据详情（占用统计）+ 数据管理（导出/恢复）。 */
 @Composable
 internal fun SettingsDataGroup(
     onDataUsageClick: () -> Unit,
+    onDataManageClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     CardGroup(modifier = modifier, title = { Text(stringResource(R.string.settings_section_data)) }) {
@@ -102,6 +104,12 @@ internal fun SettingsDataGroup(
             icon = AppIcons.Settings_DataUsage,
             headlineRes = R.string.settings_data_details,
             supportingRes = R.string.settings_data_details_desc,
+        )
+        settingsEntryItem(
+            onClick = onDataManageClick,
+            icon = AppIcons.Settings_DataUsage,
+            headlineRes = R.string.settings_data_manage,
+            supportingRes = R.string.settings_data_manage_desc,
         )
     }
 }
@@ -167,7 +175,7 @@ private fun SettingsFeatureGroupPreview() {
 @Composable
 private fun SettingsDataGroupPreview() {
     MineChatTheme {
-        SettingsDataGroup(onDataUsageClick = {})
+        SettingsDataGroup(onDataUsageClick = {}, onDataManageClick = {})
     }
 }
 

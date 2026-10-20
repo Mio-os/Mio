@@ -1,6 +1,7 @@
 package com.mine.minechat.core.memory.consolidate
 
 import com.mine.minechat.core.domain.ChatSelection
+import com.mine.minechat.core.domain.MaintenanceGate
 import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
 import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
@@ -66,6 +67,7 @@ internal class MemoryConsolidationSchedulerImpl(
     // ---- 触发面 ----
 
     override fun onTurnFinished(sessionId: String) {
+        if (MaintenanceGate.isActive()) return
         // 新轮完成 = 新内容：清 failed 标记（失败域可再触发，方案 D5）
         synchronized(failedScopes) { failedScopes.remove(sessionKey(sessionId)) }
         scope.launch {
@@ -80,6 +82,7 @@ internal class MemoryConsolidationSchedulerImpl(
     }
 
     override fun onConversationLeft(sessionId: String) {
+        if (MaintenanceGate.isActive()) return
         scope.launch {
             val pending = pendingTurnsOf(sessionId)
             if (pending > 0) triggerConversation(sessionId, reason = "离开会话（$pending 轮待沉淀）")
@@ -87,6 +90,7 @@ internal class MemoryConsolidationSchedulerImpl(
     }
 
     override fun onAppHidden() {
+        if (MaintenanceGate.isActive()) return
         scope.launch {
             // 当前会话会话路 + 全局路各跑一遍（全局路覆盖其余勾组会话）
             selection.selectedSessionId.value?.let { sessionId ->
@@ -97,6 +101,7 @@ internal class MemoryConsolidationSchedulerImpl(
     }
 
     override suspend fun resumePending() {
+        if (MaintenanceGate.isActive()) return
         // 启动补漏：同步走完（BootstrapService 冷启调用，返回即本轮补漏已排完）
         selection.selectedSessionId.value?.let { sessionId ->
             if (pendingTurnsOf(sessionId) > 0) triggerConversation(sessionId, reason = "启动补漏")
@@ -105,6 +110,7 @@ internal class MemoryConsolidationSchedulerImpl(
     }
 
     override fun organize(scopeToRun: MemoryScope) {
+        if (MaintenanceGate.isActive()) return
         scope.launch {
             when (scopeToRun.type) {
                 MemoryScopeType.GLOBAL -> triggerGlobal(fullReview = true, reason = "手动全库沉淀", force = true)
@@ -176,6 +182,7 @@ internal class MemoryConsolidationSchedulerImpl(
     }
 
     private suspend fun triggerConversation(sessionId: String, reason: String, force: Boolean = false) {
+        if (MaintenanceGate.isActive()) return
         val key = sessionKey(sessionId)
         if (!force && synchronized(failedScopes) { key in failedScopes }) return
         triggerLock.withLock {
@@ -201,6 +208,7 @@ internal class MemoryConsolidationSchedulerImpl(
     }
 
     private suspend fun triggerGlobal(fullReview: Boolean, reason: String, force: Boolean = false) {
+        if (MaintenanceGate.isActive()) return
         val key = "GLOBAL"
         if (!force && synchronized(failedScopes) { key in failedScopes }) return
         triggerLock.withLock {

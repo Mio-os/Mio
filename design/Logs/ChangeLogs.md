@@ -3,6 +3,20 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-20 · 数据管理 M1：三库文件级备份/恢复 + `.mcb` 加密 + 设置页入口（真机验收未做）
+
+- **用户令**：先建 Git 回滚点再开工。回滚点 = annotated tag `rollback-20261020-datamanage-start`（HEAD `b779f25`，工作树干净）；本任务全部改动可整体回滚。
+- **新模块**：`core:backup`（容器/KDF/AES-GCM 分块/zip guard/三库快照/持久化恢复状态机/启动对账/仓库实现/DI）+ `feature:datamanage`（导出/导入单页 + 口令/预览/进度/重启弹窗 + 路由 + DI + 文案）。接线 `settings.gradle.kts` / `app/build.gradle.kts` / `AppModules.kt` / `SettingsNavEntries.kt` / `MineChatApp.kt` / `AndroidManifest.xml`。
+- **范围**：`minechat.db` v32/15 表 + `memory.db` v4/3 表 + `knowledge.db` v1/3 表 + DataStore + SharedPreferences + `upload/ avatars/ backgrounds/ fonts/`；排除 `workenv/`、`crash/`、`logs/`、`cache/pending`、暂存/回滚区。
+- **格式**：`.mcb` 公开头（`MINEBK` + formatVersion + encrypted + KDF/AEAD 参数 + header SHA-256）+ 1MiB AES-256-GCM 分块载荷；AAD 绑定 totalChunks/plainBytes/chunkBytes/fileId；内层标准 zip，`manifest.json` 第一 entry。KDF = PBKDF2-HMAC-SHA256 600k。
+- **安全**：默认口令加密；明文为显式选项 + 红字；三库 `schemaVersion` + `room_master_table.identity_hash` 全等才允许恢复；导出快照 = `wal_autocheckpoint=0` + `wal_checkpoint(TRUNCATE)` 结果行校验 + 主库复制 + `quick_check` 自校验（不携带旧 `-wal/-shm`）。
+- **恢复**：staging 解包/逐段哈希/暂存库复验 → 关三库 → `PREPARED→ROLLBACK_READY→APPLYING→COMMITTED`（MOVED/ADDED 先记账后动文件）→ 强制重启；启动 `RestoreReconciler` 在 startKoin 前回滚/清理。恢复后不热替换，关库后失败一律 `NeedsRestart`。
+- **维护闸/取消**：`MaintenanceGate` 进 `core:domain`，Bootstrap/sweepOrphans/记忆沉淀入口短路；`MaintenanceGate.cancel()` + crypto/zip/快照/拷贝协作取消点，导入关库后忽略取消。
+- **设置入口**：`SettingsDataGroup` 第二行「数据管理」；`settingsEntryItem` 上提 `core/designsystem/component/`（仍 `@StringRes`——`CardGroup` 内容 lambda 非 Composable，D10 的 String 改法不落地）。
+- **系统备份**：`allowBackup` 由 true 改 **false**（25MB 上限 + 旧库 destructive + 明文 API Key）；生产前再按 `dataExtractionRules` 拆轨。
+- **验证**：`:app:compileDebugKotlin` 绿；`:core:backup:testDebugUnitTest` **18 例绿**（Crypto 9 + ZipGuard 5 + StateMachine 4）；`lineGate` 硬门绿（`BackupCrypto.kt` 拆 `BackupCipherStreams.kt`）。**真机往返/版本闸/杀进程/大备份/UI 走查未做**（无设备）；专用图标、空间硬检查、半截 SAF 删除留收尾。
+- **文档**：方案 §3–§6 按实际重写；分家台账 T3–T9 ✅、T10/T12 🟡；全局 #20 状态改 🟡；FILETREE 加两模块；本条。
+
 ## 2026-10-20 · 记忆四元组定型：栏升一等列、路径体系整体退役（memory.db v4 清库）
 
 - **用户拍板**（对上一条 3 级×2 栏的再收敛）：「真正的记忆有哪些就行，没必要靠前缀」——栏已由 category 参数表达，路径是多余的中间层；工具就四个参数：**级（scope）+ 栏（category）+ 文件名（name，随便起）+ 内容（content）**。溯源：用户真机发现模型把所有记忆都建到综合栏（gouuser/users 重复怪名）——根因 = 工具无栏引导、路径前缀是隐性约定。

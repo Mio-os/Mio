@@ -1,5 +1,6 @@
 package com.mine.minechat.di
 
+import com.mine.minechat.core.backup.di.dataBackupModule
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AttachmentRepository
 import com.mine.minechat.core.domain.tool.ToolCatalog
@@ -17,6 +18,7 @@ import com.mine.minechat.core.workenv.tool.workenvTools
 import com.mine.minechat.feature.assistant.di.assistantModule
 import com.mine.minechat.feature.chat.di.chatModule
 import com.mine.minechat.feature.datadetails.di.dataDetailsModule
+import com.mine.minechat.feature.datamanage.di.dataManageModule
 import com.mine.minechat.feature.home.di.homeModule
 import com.mine.minechat.feature.knowledge.di.knowledgeFeatureModule
 import com.mine.minechat.feature.logcat.di.logcatModule
@@ -61,9 +63,9 @@ val appModule = module {
     }
     // 各 feature 的 ViewModel 装配（路由与 ViewModel 驻留各自 feature 模块，app 壳只做汇聚）
     includes(
-        chatModule, settingsModule, providerModule, assistantModule, dataDetailsModule,
+        chatModule, settingsModule, providerModule, assistantModule, dataDetailsModule, dataManageModule,
         toolModule, knowledgeModule, workenvModule, memoryModule, toolsModule, netcaptureModule, logcatModule,
         presetModule, worldBookModule, regexModule, userProfileModule, knowledgeFeatureModule,
-        workenvFeatureModule, memoryFeatureModule, homeModule,
+        workenvFeatureModule, memoryFeatureModule, homeModule, dataBackupModule,
     )
 }

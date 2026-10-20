@@ -7,6 +7,7 @@ import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.StartupSnapshot
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.core.domain.ChatSelection
+import com.mine.minechat.core.domain.MaintenanceGate
 import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
@@ -45,6 +46,8 @@ class BootstrapService(
     private val consolidationScheduler: MemoryConsolidationScheduler,
 ) {
     suspend fun run() = coroutineScope {
+        // 维护期（备份/恢复）跳过播种，避免与文件替换抢写。
+        if (MaintenanceGate.isActive()) return@coroutineScope
         // 权威四读并行（DataStore 双文件冷首读互不排队）
         val modelId = async { selectionStore.modelId.first() }
         val assistantId = async { selectionStore.assistantId.first() }

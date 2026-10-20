@@ -62,6 +62,7 @@ fun SettingsScreen(
     onWorldBookClick: () -> Unit = {},
     onRegexClick: () -> Unit = {},
     onDataUsageClick: () -> Unit = {},
+    onDataManageClick: () -> Unit = {},
     onToolsClick: () -> Unit = {},
     onMcpClick: () -> Unit = {},
     onKnowledgeClick: () -> Unit = {},
@@ -83,6 +84,7 @@ fun SettingsScreen(
         onWorldBookClick = onWorldBookClick,
         onRegexClick = onRegexClick,
         onDataUsageClick = onDataUsageClick,
+        onDataManageClick = onDataManageClick,
         onToolsClick = onToolsClick,
         onMcpClick = onMcpClick,
         onKnowledgeClick = onKnowledgeClick,
@@ -111,6 +113,7 @@ private fun SettingsScreenContent(
     onWorldBookClick: () -> Unit,
     onRegexClick: () -> Unit,
     onDataUsageClick: () -> Unit,
+    onDataManageClick: () -> Unit,
     onToolsClick: () -> Unit,
     onMcpClick: () -> Unit,
     onKnowledgeClick: () -> Unit,
@@ -154,7 +157,10 @@ private fun SettingsScreenContent(
                 onMemoryClick = onMemoryClick,
                 onWorkEnvClick = onWorkEnvClick,
             )
-            SettingsDataGroup(onDataUsageClick = onDataUsageClick)
+            SettingsDataGroup(
+                onDataUsageClick = onDataUsageClick,
+                onDataManageClick = onDataManageClick,
+            )
             SettingsDebugGroup(
                 onNetcaptureClick = onNetcaptureClick,
                 onLogcatClick = onLogcatClick,
@@ -179,6 +185,7 @@ private fun SettingsScreenPreview() {
             onWorldBookClick = {},
             onRegexClick = {},
             onDataUsageClick = {},
+            onDataManageClick = {},
             onToolsClick = {},
             onMcpClick = {},
             onKnowledgeClick = {},
