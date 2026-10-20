@@ -3,7 +3,6 @@ package com.mine.minechat.feature.datamanage
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -13,16 +12,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.AppSnackbarHost
 import com.mine.minechat.core.designsystem.component.AppSnackbarState
 import com.mine.minechat.core.designsystem.component.AppSnackbarType
-import com.mine.minechat.core.designsystem.component.CardGroup
-import com.mine.minechat.core.designsystem.component.SettingsPage
-import com.mine.minechat.core.designsystem.component.settingsEntryItem
-import com.mine.minechat.core.designsystem.icon.AppIcons
-import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.datamanage.component.ExportConfirmDialog
 import com.mine.minechat.feature.datamanage.component.DataManageScreenContent
 import com.mine.minechat.feature.datamanage.component.ImportPassphraseDialog
@@ -87,7 +79,6 @@ fun DataManageScreen(
     }
 
     DataManageScreenContent(
-        state = state,
         snackbarState = snackbarState,
         onBack = onBack,
         onExportClick = viewModel::onExportClick,

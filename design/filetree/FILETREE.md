@@ -336,7 +336,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ColorModeIcon.kt   · 颜色模式图标
 
 │   │       │   │   ├── SettingsServiceGroup.kt · 「服务配置」气泡：助手/提供商/预设/世界书/正则表达式五入口（无状态只发回调）
-│   │       │   │   ├── SettingsGroups.kt · 设置主页四分区气泡合集（通用=颜色模式+偏好 / 功能配置=本地工具+MCP+知识库+记忆+工作环境 / 应用数据 / 功能调试 + colorModeSupportingText）
+│   │       │   │   ├── SettingsGroups.kt · 设置主页四分区气泡合集（通用=颜色模式+偏好 / 功能配置=本地工具+MCP+知识库+记忆+工作环境 / 应用数据=数据详情+导入和导出〔左侧图标与知识库同款 Settings_Knowledge〕/ 功能调试 + colorModeSupportingText）
 │   │       │   │   ├── SettingsTabTopBar.kt · 设置主页钉死顶栏（56dp titleLarge 纯标题无返回箭头；surfaceContainerLow 底色盖状态栏，先 background 再 statusBarsPadding）
 │   │       │   │   ├── SettingsUserHeader.kt · 设置页顶部用户头：裸行，左 52dp AvatarCircle 右名称 titleMedium（显式 onSurface：宿主链无 Surface），整行 clickable 进资料页；数据自取 SettingsRepository.userProfile（DataStore 流，首帧值走 userProfileSnapshot() 同步镜像快照而非默认值）；只有头像挂 UserProfileSharedKeys 整元素配对飞行（桥 = app 壳 SharedTransitionBridge，作用域缺失回退）
 │   │       │   │   ├── PresetThemeButton.kt · 预设主题按钮
@@ -667,10 +667,10 @@ MineChat/  (D:\Mine\MineChat)
 │           ├── java/com/mine/minechat/feature/datamanage/
 │           │   ├── DataManageUiState.kt · 模式机（Idle/ExportConfirm/ImportPassphrase/ImportPreview/Progress/Restart）+ 操作/进度/预估/预览/报告/一次性消息
 │           │   ├── DataManageViewModel.kt · 导出/导入编排（estimate/peek/inspect/export/import + SAF Uri→流；错口令回口令态；NeedsRestart 回重启态；取消转 repository.cancel）
-│           │   ├── DataManageScreen.kt · 页面薄壳（CreateDocument/OpenDocument launcher + Snackbar/重启/进度/口令/预览弹窗；口令丢失不降级明文；142 行）
+│           │   ├── DataManageScreen.kt · 页面薄壳（CreateDocument/OpenDocument launcher + Snackbar/重启/进度/口令/预览弹窗；口令丢失不降级明文；133 行）
 │           │   ├── AppRestart.kt · 启动 `:restart` 跳板后 500ms exitProcess（不再用 AlarmManager/PendingIntent）
 │           │   ├── RestartActivity.kt · 独立进程可见跳板：等旧 PID 结束再拉起 MainActivity，绕过 Android 15+ PendingIntent BAL 限制
-│           │   ├── component/DataManageContent.kt · 页面内容（SettingsPage + 两个 CardGroup + @Preview 空态；从 Screen 拆出守 200 软门）
+│           │   ├── component/DataManageContent.kt · 页面内容（SettingsPage + 单 CardGroup〔导出备份/导入恢复〕+ @Preview 空态；从 Screen 拆出守 200 软门）
 │           │   ├── component/DataManageDialogs.kt · 导出预检（体积/加密/二次口令/明文红字）/导入口令/导入预览（红字）/进度（导出可取消）/重启
 │           │   ├── navigation/DataManageRoute.kt · DataManageRoute（@Serializable data object NavKey）
 │           │   └── di/DataManageModule.kt · dataManageModule：viewModelOf(DataManageViewModel)
@@ -1387,8 +1387,8 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── ShimmerBox.kt      · 微光占位块（行业骨架屏样式，自绘 infiniteTransition 不引第三方库：surfaceContainerHighest 灰底 + 白色高光带 1.4s 循环斜扫；尺寸由调用方 modifier 决定；Markdown 图片块加载中占位用，附件图/头像按需再接）
 │           │   │   └── ShortDoubleTapGestureLayer.kt · 短双击（200ms）三击手势层（单击/双击/长按；覆盖 LocalViewConfiguration 双击窗口，反编译核实经 LayoutNode 下发生效）；**唯一消费方 = 输入区装饰胶囊**——红线：非空 onDoubleTap 会把单击压满一个双击窗口才回调、且本层无 indication（无涟漪/按压态），只有单击动作的行卡禁止使用；要「连点算一次」又不延迟第一击时改在消费方自设窗口
 │           │   └── icon/           · 图标（自绘 ImageVector）
-│           │       ├── AppIcons.kt     · 统一入口（object AppIcons 聚合 imagevector 全部图标；2026-10-11 + Refresh；2026-10-20 + History〔沉淀历史弹窗钮〕）
-│           │       └── imagevector/    · 图标原料（62 个 internal）
+│           │       ├── AppIcons.kt     · 统一入口（object AppIcons 聚合 imagevector 全部图标；2026-10-11 + Refresh；2026-10-20 + History〔沉淀历史弹窗钮〕、Datamanage_Export/Import）
+│           │       └── imagevector/    · 图标原料（75 个 internal）
 │           │           ├── IcAdd.kt               · 新增（加号）
 │           │           ├── Ic_Assistant_CharacterCard.kt · 助手详情·角色卡（人像+文本行卡片，fill；源 Material Symbols 960 空间换算）
 │           │           ├── Ic_Assistant_SystemPrompt.kt  · 助手详情·系统提示（双圆点+双文本行卡片，fill；源 Material Symbols 960 空间换算）
@@ -1421,6 +1421,8 @@ MineChat/  (D:\Mine\MineChat)
 │           │           ├── Ic_Composer_Camera.kt   · 输入区·拍照
 │           │           ├── Ic_Composer_File.kt     · 输入区·文件
 │           │           ├── Ic_Composer_Image.kt    · 输入区·图库
+│           │           ├── Ic_Datamanage_Export.kt · 数据管理·导出（箭头离开托盘；源 design/SVG/daochu.svg，Material Symbols 960 → 24 画布；导入和导出页「导出备份」）
+│           │           ├── Ic_Datamanage_Import.kt · 数据管理·导入（箭头进入托盘；源 design/SVG/daoru.svg，Material Symbols 960 → 24 画布；导入和导出页「导入恢复」）
 │           │           ├── Ic_Home_Tab.kt    · 主页·底部导航（房子线稿：尖顶屋顶 + 两侧墙体 + 中间门下凹；⚠ 渲染为空心环非实心块——两条子路径绕向相反（鞋带和 +456/−198），NonZero 填充把内轮廓减掉 ⇒ 墙/顶带均匀 2 单位厚，与右槽设置齿轮 strokeLineWidth=2f 同一档线稿；第三条子路径是 Symbols 惯有零长光学中心标记，照抄不删，同 Ic_Chat_Text）
 │           │           ├── Ic_More_Vertical.kt    · 更多（竖三点）
 │           │           ├── Ic_Clean.kt            · 通用·清理（扫帚，EvenOdd 单路径；网络请求页「清空」与系统日志页「清理」两处消费，调用点均 tint primary + Modifier.size(Dimens.iconMedium)）

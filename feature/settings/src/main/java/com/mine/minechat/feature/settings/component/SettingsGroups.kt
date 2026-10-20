@@ -91,7 +91,7 @@ internal fun SettingsFeatureGroup(
     }
 }
 
-/** 应用数据气泡：数据详情（占用统计）+ 数据管理（导出/恢复）。 */
+/** 应用数据气泡：数据详情（占用统计）+ 导入和导出（导出/恢复）。 */
 @Composable
 internal fun SettingsDataGroup(
     onDataUsageClick: () -> Unit,
@@ -107,7 +107,7 @@ internal fun SettingsDataGroup(
         )
         settingsEntryItem(
             onClick = onDataManageClick,
-            icon = AppIcons.Settings_DataUsage,
+            icon = AppIcons.Settings_Knowledge,
             headlineRes = R.string.settings_data_manage,
             supportingRes = R.string.settings_data_manage_desc,
         )

@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-20 · 数据管理 UI 收口：改名「导入和导出」+ 单分组 + 两枚专用图标
+
+- **用户令**：数据管理页改「导入和导出」，只留一个分组装「导出备份 / 导入恢复」；删除下方「备份范围 / 版本限制 / 系统备份 / 上次恢复」几个气泡（以后再做）；导入副文案改「从备份数据替换当前数据。」；设置入口左侧图标改与「知识库」同款。
+- **图标**：新增 `Ic_Datamanage_Export.kt`（源 `design/SVG/daochu.svg`）与 `Ic_Datamanage_Import.kt`（源 `design/SVG/daoru.svg`），Material Symbols 960 画布按 `x/40`、`(y+960)/40` 直译 24×24 ImageVector；`AppIcons` 加 `Datamanage_Export` / `Datamanage_Import`，页面不再复用 `Workenv_Export` / `Settings_DataUsage`。
+- **UI**：`datamanage_title` 与 `settings_data_manage` 改「导入和导出」；`DataManageContent` 从两个 `CardGroup` 收成一个，`state` 参数随报告气泡删除；`DataManageScreen` 清掉因此不再用的 import；`SettingsDataGroup` 入口图标改 `Settings_Knowledge`。
+- **验证**：`:app:compileDebugKotlin`、`:app:assembleRelease`、22 例备份单测、`lineGate` 全绿；release `20261020-21-40` 已装机（数据保留）；真机进入设置与页面确认单分组、标题与导入副文案生效。
+- **影响面**：纯 UI / 资源 / 图标，不动备份格式、恢复状态机、SAF 流程；备份失败报告不再在页面常驻（错误仍走 Snackbar）。
+
 ## 2026-10-20 · 数据管理 M1 真机修复三：Android 15+ BAL 拦截 AlarmManager，改独立进程跳板重启
 
 - **用户复测**：success 报告已不再出现；但点「立即重启」仍只关闭、不自动打开。

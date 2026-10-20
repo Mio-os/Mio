@@ -10,14 +10,12 @@ import com.mine.minechat.core.designsystem.component.AppSnackbarState
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.component.settingsEntryItem
-import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.icon.AppIcons
-import com.mine.minechat.feature.datamanage.DataManageUiState
+import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.datamanage.R
 
 @Composable
 internal fun DataManageScreenContent(
-    state: DataManageUiState,
     snackbarState: AppSnackbarState,
     onBack: () -> Unit,
     onExportClick: () -> Unit,
@@ -31,35 +29,16 @@ internal fun DataManageScreenContent(
         CardGroup(title = { Text(stringResource(R.string.datamanage_title)) }) {
             settingsEntryItem(
                 onClick = onExportClick,
-                icon = AppIcons.Workenv_Export,
+                icon = AppIcons.Datamanage_Export,
                 headlineRes = R.string.datamanage_export,
                 supportingRes = R.string.datamanage_export_desc,
             )
             settingsEntryItem(
                 onClick = onImportClick,
-                icon = AppIcons.Settings_DataUsage,
+                icon = AppIcons.Datamanage_Import,
                 headlineRes = R.string.datamanage_import,
                 supportingRes = R.string.datamanage_import_desc,
             )
-        }
-        CardGroup(title = { Text(stringResource(R.string.datamanage_scope_title)) }) {
-            item(
-                headlineContent = { Text(stringResource(R.string.datamanage_scope_title)) },
-                supportingContent = { Text(stringResource(R.string.datamanage_scope_desc)) },
-            )
-            item(
-                headlineContent = { Text(stringResource(R.string.datamanage_version_title)) },
-                supportingContent = { Text(stringResource(R.string.datamanage_version_desc)) },
-            )
-            item(
-                headlineContent = { Text(stringResource(R.string.datamanage_system_title)) },
-                supportingContent = { Text(stringResource(R.string.datamanage_system_desc)) },
-            )
-            state.lastReport?.let { report ->
-                item(
-                    headlineContent = { Text(stringResource(R.string.datamanage_last_report, report.message)) },
-                )
-            }
         }
     }
 }
@@ -69,7 +48,6 @@ internal fun DataManageScreenContent(
 private fun DataManageScreenPreview() {
     MineChatTheme {
         DataManageScreenContent(
-            state = DataManageUiState(loading = false),
             snackbarState = remember { AppSnackbarState() },
             onBack = {},
             onExportClick = {},

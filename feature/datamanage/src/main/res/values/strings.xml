@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="datamanage_title">数据管理</string>
+    <string name="datamanage_title">导入和导出</string>
 
     <string name="datamanage_export">导出备份</string>
     <string name="datamanage_export_desc">备份聊天记录、设置与附件到本地文件</string>
     <string name="datamanage_import">导入恢复</string>
-    <string name="datamanage_import_desc">从备份文件恢复全部数据（将清空现有数据）</string>
+    <string name="datamanage_import_desc">从备份数据替换当前数据。</string>
     <string name="datamanage_import_passphrase_title">输入备份口令</string>
 
     <string name="datamanage_scope_title">备份范围</string>

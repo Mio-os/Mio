@@ -174,7 +174,7 @@
     <string name="settings_section_data">应用数据</string>
     <string name="settings_data_details">数据详情</string>
     <string name="settings_data_details_desc">聊天数据与磁盘占用</string>
-    <string name="settings_data_manage">数据管理</string>
+    <string name="settings_data_manage">导入和导出</string>
     <string name="settings_data_manage_desc">导出备份或导入恢复</string>
 
     <!-- 功能调试 -->
