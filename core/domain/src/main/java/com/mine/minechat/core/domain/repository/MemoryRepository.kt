@@ -2,13 +2,15 @@ package com.mine.minechat.core.domain.repository
 
 import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryFile
-import com.mine.minechat.core.model.MemorySceneCard
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.MemoryWriteResult
 import kotlinx.coroutines.flow.Flow
 
 /**
- * 记忆仓库接口（方案 D2/D4/D6；实现在 core:memory，独立桶 memory.db）。
+ * 记忆仓库接口（3 级 × 2 栏模型，2026-10-20 用户拍板：级 = 纯隔离字段，级内无本质区别）。
+ *
+ * 三级 = GLOBAL（跨助手共享）/ ASSISTANT（本助手私有）/ SESSION（本会话私有）——只是隔离边界，
+ * 桶里全是同样的记忆文件；两栏（用户画像 / 综合记忆）住 UI 与 prompt 分工，不在仓库层。
  *
  * 写操作带 `ifVersion` 做乐观锁（版本 = 内容 SHA-256 前 12 hex）：
  * `"new"` 新建 / 传版本号基于该版本修改 / `null` 不校验（用户在界面直接编辑）。
@@ -54,18 +56,7 @@ interface MemoryRepository {
     /** 清空整个域（UI 危险操作，须用户确认）。 */
     suspend fun deleteScopeFiles(scope: MemoryScope)
 
-    // ---- 会话状态卡（SESSION 域，方案 D6 锚点版本链）----
-
-    /** 取锚在当前链祖先集里的最新卡版本（分叉各自演进互不污染）；无匹配返回 null。 */
-    suspend fun readSceneCard(sessionId: String, ancestorMessageIds: Set<String>): MemorySceneCard?
-
-    /** 取最新版本（不看锚；编辑页 / 整理器基线用）。 */
-    suspend fun readLatestSceneCard(sessionId: String): MemorySceneCard?
-
-    /** 覆写 = 追加新版本行（锚当前链尾），返回新版本。 */
-    suspend fun writeSceneCard(sessionId: String, anchorMessageId: String, content: String): MemorySceneCard
-
-    /** 会话记忆清理：删全部卡版本 + SESSION 域进度行。 */
+    /** 会话记忆清理：删 SESSION 域全部文件 + 进度行（会话删除联动）。 */
     suspend fun deleteSessionMemory(sessionId: String)
 
     /** GLOBAL 域进度按消息 id 清（会话删除联动，分批调用；悬挂行无害、此为卫生清理）。 */

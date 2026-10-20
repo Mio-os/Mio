@@ -3,31 +3,26 @@ package com.mine.minechat.core.memory.store
 import com.mine.minechat.core.memory.dao.MemoryFileDao
 import com.mine.minechat.core.memory.dao.MemoryProgressDao
 import com.mine.minechat.core.memory.dao.MemoryRunDao
-import com.mine.minechat.core.memory.dao.MemorySceneDao
 import com.mine.minechat.core.memory.entity.MemoryFileEntity
 import com.mine.minechat.core.memory.entity.MemoryProgressEntity
-import com.mine.minechat.core.memory.entity.MemorySceneEntity
 import com.mine.minechat.core.memory.guard.findForbiddenMemoryContent
 import com.mine.minechat.core.domain.repository.MemoryRepository
 import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryFile
-import com.mine.minechat.core.model.MemorySceneCard
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.MemoryWriteResult
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.util.UUID
 
 /**
- * [MemoryRepository] 实现（方案 D4/D6）：读-校-写全部在写锁内一次完成（两个写入方并发覆盖的根治位）；
- * SESSION 域现场卡走版本链（写入锚链尾消息 id、读取按调用方给的祖先集选版，分叉各自演进）。
- * 文件库三域全放行（M3 后演进：SESSION 也能存文件——会话级手动新建/模型 session scope 直写）。
+ * [MemoryRepository] 实现：读-校-写全部在写锁内一次完成（两个写入方并发覆盖的根治位）；
+ * 三级同构纯文件库（2026-10-20 用户拍板 3 级 × 2 栏模型——级 = 隔离字段，桶里全是记忆文件，
+ * 原 SESSION 域现场卡版本链已随「卡概念退役」整台拆除）。
  */
 internal class MemoryRepositoryImpl(
     private val fileDao: MemoryFileDao,
-    private val sceneDao: MemorySceneDao,
     private val progressDao: MemoryProgressDao,
     private val runDao: MemoryRunDao,
 ) : MemoryRepository {
@@ -35,9 +30,6 @@ internal class MemoryRepositoryImpl(
     companion object {
         /** "new" = 新建（domain 无此常量——UI 不该用，只在模型工具与实现层之间约定）。 */
         const val NEW_FILE_VERSION = "new"
-
-        /** 会话卡版本保留数（方案 D6）。 */
-        const val SCENE_KEEP_VERSIONS = 20
 
         /** SQLite 变量上限保守批（对齐 knowledge getTextsByIds 的 900 分块）。 */
         private const val DELETE_BATCH = 900
@@ -51,7 +43,6 @@ internal class MemoryRepositoryImpl(
     }
 
     private val fileLock = Mutex()
-    private val sceneLock = Mutex()
 
     // ---- 文件库（三域：GLOBAL / ASSISTANT / SESSION〔M3 后演进放行，会话文件与本会话生命周期同寿〕）----
 
@@ -163,38 +154,10 @@ internal class MemoryRepositoryImpl(
         fileDao.deleteByScope(type, id)
     }
 
-    // ---- 会话状态卡（SESSION）----
-
-    override suspend fun readSceneCard(sessionId: String, ancestorMessageIds: Set<String>): MemorySceneCard? {
-        val versions = sceneDao.getVersionsOfSession(sessionId)
-        return pickSceneVersion(versions, ancestorMessageIds)?.toDomain()
-    }
-
-    override suspend fun readLatestSceneCard(sessionId: String): MemorySceneCard? =
-        sceneDao.getVersionsOfSession(sessionId).firstOrNull()?.toDomain()
-
-    override suspend fun writeSceneCard(sessionId: String, anchorMessageId: String, content: String): MemorySceneCard =
-        sceneLock.withLock {
-            findForbiddenMemoryContent(content)?.let { error("内容疑似包含 $it，已拒绝写入记忆。") }
-            if (content.toByteArray().size > MemoryFile.MAX_BYTES) {
-                error("状态卡将超过 ${MemoryFile.MAX_BYTES / 1024}KB 上限，请精简事件列表。")
-            }
-            // 版本序必须严格递增（同毫秒连写会让 created_at 倒排不稳定——分叉切换写卡可能踩中）
-            val latestAt = sceneDao.getVersionsOfSession(sessionId).firstOrNull()?.createdAt ?: 0L
-            val entity = MemorySceneEntity(
-                id = UUID.randomUUID().toString(),
-                sessionId = sessionId,
-                anchorMessageId = anchorMessageId,
-                content = content,
-                createdAt = maxOf(System.currentTimeMillis(), latestAt + 1),
-            )
-            sceneDao.insert(entity)
-            sceneDao.trimToRecent(sessionId, SCENE_KEEP_VERSIONS)
-            entity.toDomain()
-        }
+    // ---- 会话级清理 ----
 
     override suspend fun deleteSessionMemory(sessionId: String) {
-        sceneDao.deleteBySession(sessionId)
+        fileDao.deleteByScope("SESSION", sessionId)
         progressDao.deleteSessionProgress(sessionId)
     }
 
@@ -246,12 +209,6 @@ internal class MemoryRepositoryImpl(
     private fun rejectedPath(path: String) =
         MemoryWriteResult.Rejected("路径不合法 \"$path\"：请用以 .md 结尾的绝对路径，如 /topics/food.md。")
 }
-
-/** 版本链选版：祖先集内最新的锚（分叉各自演进互不污染，方案 D6；DAO 已按 created_at 倒排）。 */
-internal fun pickSceneVersion(
-    versions: List<MemorySceneEntity>,
-    ancestorMessageIds: Set<String>,
-): MemorySceneEntity? = versions.firstOrNull { it.anchorMessageId in ancestorMessageIds }
 
 /** 整理进度写入（consolidate/ 沉淀器专用口，不经 domain 接口）。 */
 internal suspend fun recordProgress(

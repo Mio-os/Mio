@@ -8,7 +8,6 @@ import com.mine.minechat.core.domain.repository.MemoryRepository
 import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryConsolidationStatus
 import com.mine.minechat.core.model.MemoryFile
-import com.mine.minechat.core.model.MemorySceneCard
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.MemoryWriteResult
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -22,9 +21,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * 会话记忆 sheet VM（M3 后演进·用户拍板，三级同构第三级）：看的就是**当前会话**的记忆——
- * 现场卡（最新版）+ SESSION 域文件（[M3 前只存卡，现放行文件库，随本会话存亡]）；
- * 沉淀 = organize(session)（会话路：卡 + 角色库双产物）；历史 = SESSION:sid 键持久行。
+ * 会话记忆 sheet VM（3 级 × 2 栏模型的会话级）：看的就是**当前会话**桶——
+ * 两栏 = 用户画像（/profile/）/ 综合记忆（其余，含 /notes/），跟全局/助手级同构；
+ * 沉淀 = organize(session)（会话路：会话桶 + 角色桶双落笔）；历史 = SESSION:sid 键持久行。
  * sessionId 跟 ChatSelection 走（sheet 在当前会话语境里打开）。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -55,28 +54,22 @@ class SessionMemoryViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    private val _sceneCard = MutableStateFlow<MemorySceneCard?>(null)
-    val sceneCard: StateFlow<MemorySceneCard?> = _sceneCard.asStateFlow()
+    /** 两栏页签（0 = 用户画像 / 1 = 综合记忆），三级同构。 */
+    private val _tab = MutableStateFlow(0)
+    val tab: StateFlow<Int> = _tab.asStateFlow()
+
+    fun onTabSelect(index: Int) {
+        _tab.value = index
+    }
 
     /** 一次性提示（新建重名），UI 消费后清空。 */
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
-    /** sheet 每次打开 / 换会话时刷卡（最新版快照，不走祖先集——展示口径）。 */
-    fun refreshCard() {
-        val sid = sessionId.value ?: return
-        viewModelScope.launch {
-            _sceneCard.value = runCatching { memoryRepo.readLatestSceneCard(sid) }.getOrNull()
-        }
-    }
-
-    /** 立即沉淀本会话（会话路手动档：现场卡 + 角色库双产物）。 */
+    /** 立即沉淀本会话（会话路手动档：会话桶 + 角色桶双落笔；文件流自动跟随）。 */
     fun organize() {
         val sid = sessionId.value ?: return
-        viewModelScope.launch {
-            scheduler.organize(MemoryScope.session(sid))
-            refreshCard() // 沉淀完刷卡（run 走异步，此处仅顺带刷新展示）
-        }
+        viewModelScope.launch { scheduler.organize(MemoryScope.session(sid)) }
     }
 
     /** 清空本会话沉淀历史（只清历史行，不动记忆本体）。 */
@@ -85,7 +78,7 @@ class SessionMemoryViewModel(
         viewModelScope.launch { memoryRepo.clearRuns(MemoryScope.session(sid)) }
     }
 
-    /** 新建空文件（落 /notes/ 前缀，SESSION 域随本会话存亡）。 */
+    /** 新建空文件：当前页签决定前缀（用户画像 = /profile/，综合记忆 = /notes/），随本会话存亡。 */
     fun createFile(name: String) {
         val sid = sessionId.value ?: return
         val clean = name.trim().replace(Regex("""[\\/:*?"<>|]"""), "")
@@ -93,7 +86,7 @@ class SessionMemoryViewModel(
             _message.value = "文件名不能为空"
             return
         }
-        val path = "/notes/$clean.md"
+        val path = "${if (_tab.value == 0) "/profile/" else "/notes/"}$clean.md"
         val scope = MemoryScope.session(sid)
         viewModelScope.launch {
             when (val existing = memoryRepo.getFile(scope, path)) {

@@ -4,7 +4,6 @@ import com.mine.minechat.core.domain.repository.MemoryRepository
 import com.mine.minechat.core.memory.store.FakeMemoryFileDao
 import com.mine.minechat.core.memory.store.FakeMemoryProgressDao
 import com.mine.minechat.core.memory.store.FakeMemoryRunDao
-import com.mine.minechat.core.memory.store.FakeMemorySceneDao
 import com.mine.minechat.core.memory.store.MemoryRepositoryImpl
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
@@ -16,23 +15,21 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** M2 工具域分流（方案 M2-2）：scope 缺省 assistant / global 显式 / 无助手可读错误 / 缺省读三段。 */
+/** 工具域分流（3 级 × 2 栏模型）：scope 缺省 assistant / global 显式 / session 会话域 / 无语境可读错误 / 缺省读三段清单。 */
 class MemoryToolScopeTest {
 
     private class FakeResolver(
         private val sid: String? = "s1",
         private val aid: String? = "a1",
-    ) : SceneResolver {
+    ) : MemoryContextResolver {
         override suspend fun sessionId(): String? = sid
         override suspend fun assistantId(): String? = aid
-        override suspend fun ancestorsOf(sessionId: String): Set<String> = setOf("m1", "m2")
-        override suspend fun anchorOf(sessionId: String): String? = "m2"
     }
 
     private val fileDao = FakeMemoryFileDao()
-    private val repo: MemoryRepository = MemoryRepositoryImpl(fileDao, FakeMemorySceneDao(), FakeMemoryProgressDao(), FakeMemoryRunDao())
+    private val repo: MemoryRepository = MemoryRepositoryImpl(fileDao, FakeMemoryProgressDao(), FakeMemoryRunDao())
 
-    private suspend fun write(resolver: SceneResolver, path: String, content: String, scope: String? = null) =
+    private suspend fun write(resolver: MemoryContextResolver, path: String, content: String, scope: String? = null) =
         MemoryWriteTool(resolver, repo).invoke(
             buildJsonObject {
                 put("path", path)
@@ -66,12 +63,14 @@ class MemoryToolScopeTest {
     }
 
     @Test
-    fun `read 缺省读三段（现场卡 + 角色清单 + 全局清单）`() = suspendToolTest {
+    fun `read 缺省读三段清单（会话 + 角色 + 全局）`() = suspendToolTest {
         write(FakeResolver(), "/characters/背景.md", "- 角色设定\n")
         write(FakeResolver(), "/profile.md", "- 用户事实\n", scope = "global")
+        write(FakeResolver(), "/notes/本局.md", "- 本局约定\n", scope = "session")
         val read = MemoryReadTool(FakeResolver(), repo).invoke(buildJsonObject { })
         val text = read.text
-        assertTrue("<memory_scene_card>" in text)
+        assertTrue("<memory_session_listing>" in text)
+        assertTrue("/notes/本局.md" in text)
         assertTrue("<memory_assistant_listing>" in text)
         assertTrue("/characters/背景.md" in text)
         assertTrue("<memory_listing>" in text)

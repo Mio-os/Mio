@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.chat.composer
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,8 +9,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -24,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -32,15 +35,16 @@ import com.mine.minechat.core.designsystem.component.AppSnackbarHost
 import com.mine.minechat.core.designsystem.component.AppSnackbarState
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.icon.AppIcons
+import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.MemoryFile
-import com.mine.minechat.core.model.MemorySceneCard
 import com.mine.minechat.feature.chat.R
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * 会话记忆 sheet（三级同构「记忆」第三级，入口 = 聊天配置面板「记忆」块）：
- * 标题「记忆」+ 右侧三钮 [History=沉淀历史][+ = 新建 /notes/][⟳=立即沉淀本会话]；
- * body = 当前会话现场卡（最新版）+ 本会话文件列表——**空的区不画气泡**，全空一行「暂无记忆」。
+ * 会话记忆 sheet（3 级 × 2 栏模型的会话级，入口 = 聊天配置面板「记忆」块）：
+ * 标题「记忆」+ 右侧三钮 [History=沉淀历史][⟳=立即沉淀本会话][+ = 新建页签前缀文件]；
+ * body + 底部两栏页签「用户画像（默认）/ 综合记忆」——跟全局/助手级同构；
+ * 空态一行「暂无记忆」不画气泡。
  */
 @Composable
 internal fun SessionMemorySheet(
@@ -49,13 +53,9 @@ internal fun SessionMemorySheet(
     onDismiss: () -> Unit,
 ) {
     if (!show) return
-    val sessionId by viewModel.sessionId.collectAsStateWithLifecycle()
     val files by viewModel.files.collectAsStateWithLifecycle()
-    val sceneCard by viewModel.sceneCard.collectAsStateWithLifecycle()
+    val tab by viewModel.tab.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
-
-    // 每次打开 / 换会话刷现场卡（最新版快照）
-    LaunchedEffect(sessionId) { viewModel.refreshCard() }
 
     val snackbarState = remember { AppSnackbarState() }
     LaunchedEffect(message) {
@@ -65,7 +65,14 @@ internal fun SessionMemorySheet(
     var showCreate by rememberSaveable { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
     if (showCreate) {
-        SessionCreateFileDialog(onConfirm = { viewModel.createFile(it); showCreate = false }, onDismiss = { showCreate = false })
+        SessionCreateFileDialog(
+            label = stringResource(
+                if (tab == 0) R.string.session_memory_create_label_profile
+                else R.string.session_memory_create_label_notes,
+            ),
+            onConfirm = { viewModel.createFile(it); showCreate = false },
+            onDismiss = { showCreate = false },
+        )
     }
     if (showHistory) {
         SessionHistoryDialog(viewModel = viewModel, onDismiss = { showHistory = false })
@@ -74,7 +81,8 @@ internal fun SessionMemorySheet(
     ModalBottomSheet(onDismissRequest = onDismiss) {
         SessionMemoryContent(
             files = files,
-            sceneCard = sceneCard,
+            tab = tab,
+            onTabSelect = viewModel::onTabSelect,
             onShowHistory = { showHistory = true },
             onAddFile = { showCreate = true },
             onOrganize = viewModel::organize,
@@ -86,7 +94,8 @@ internal fun SessionMemorySheet(
 @Composable
 private fun SessionMemoryContent(
     files: List<MemoryFile>,
-    sceneCard: MemorySceneCard?,
+    tab: Int,
+    onTabSelect: (Int) -> Unit,
     onShowHistory: () -> Unit,
     onAddFile: () -> Unit,
     onOrganize: () -> Unit,
@@ -102,11 +111,11 @@ private fun SessionMemoryContent(
             IconButton(onClick = onShowHistory) {
                 Icon(AppIcons.History, contentDescription = stringResource(R.string.session_memory_history_title))
             }
-            IconButton(onClick = onAddFile) {
-                Icon(AppIcons.Add, contentDescription = stringResource(R.string.session_memory_create_title))
-            }
             IconButton(onClick = onOrganize) {
                 Icon(AppIcons.Refresh, contentDescription = stringResource(R.string.session_memory_organize))
+            }
+            IconButton(onClick = onAddFile) {
+                Icon(AppIcons.Add, contentDescription = stringResource(R.string.session_memory_create_title))
             }
         }
         snackbarHost()
@@ -116,67 +125,85 @@ private fun SessionMemoryContent(
                 .heightIn(max = 520.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(top = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (sceneCard == null && files.isEmpty()) {
-                // 全空：一行「暂无记忆」，不画气泡（有就是有，没有就是没有）
+            // 3 级 × 2 栏：tab0 用户画像（/profile/）；tab1 综合记忆 = 其余一切
+            val profileTab = tab == 0
+            val shown = files.filter { (it.path.startsWith("/profile/")) == profileTab }
+            if (shown.isEmpty()) {
                 Text(
                     text = stringResource(R.string.session_memory_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.padding(top = 14.dp),
+                    modifier = Modifier.padding(top = 14.dp, bottom = 8.dp),
                 )
             } else {
-                if (sceneCard != null) {
-                    CardGroup(title = { Text(stringResource(R.string.session_memory_scene_section)) }) {
+                CardGroup {
+                    shown.forEach { file ->
                         item(
-                            headlineContent = {
-                                Text(
-                                    text = sceneCard.content.trim(),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.padding(vertical = 2.dp),
-                                )
-                            },
+                            headlineContent = { Text(file.title) },
+                            supportingContent = { Text(file.path) },
                         )
-                    }
-                }
-                if (files.isNotEmpty()) {
-                    CardGroup(title = { Text(stringResource(R.string.session_memory_files_section)) }) {
-                        files.forEach { file ->
-                            item(
-                                headlineContent = { Text(file.title) },
-                                supportingContent = { Text(file.path) },
-                            )
-                        }
                     }
                 }
             }
         }
-        Spacer(Modifier.padding(bottom = 16.dp))
+        SessionMemoryTabs(tab = tab, onSelect = onTabSelect)
+    }
+}
+
+/** 底部两栏页签（用户画像 / 综合记忆），三级同构导航。 */
+@Composable
+private fun SessionMemoryTabs(tab: Int, onSelect: (Int) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp, bottom = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        val tabs = listOf(
+            R.string.session_memory_tab_profile,
+            R.string.session_memory_tab_comprehensive,
+        )
+        tabs.forEachIndexed { index, label ->
+            val selected = tab == index
+            Text(
+                text = stringResource(label),
+                style = MaterialTheme.typography.labelLarge,
+                color = if (selected) MaterialTheme.colorScheme.onPrimary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .then(
+                        if (selected) {
+                            Modifier.background(MaterialTheme.colorScheme.primary)
+                        } else {
+                            Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        },
+                    )
+                    .clickable { onSelect(index) }
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
     }
 }
 
 @Preview(showBackground = true)
 @Composable
 private fun SessionMemoryContentPreview() {
-    com.mine.minechat.core.designsystem.theme.MineChatTheme {
+    MineChatTheme {
         SessionMemoryContent(
-        files = listOf(
-            MemoryFile(
-                path = "/notes/本局约定.md",
-                content = "---\ntitle: 本局约定\n---\n- 明晚码头见面",
-                updatedAt = System.currentTimeMillis(),
+            files = listOf(
+                MemoryFile(
+                    path = "/notes/本局约定.md",
+                    content = "---\ntitle: 本局约定\n---\n- 明晚码头见面",
+                    updatedAt = System.currentTimeMillis(),
+                ),
             ),
-        ),
-        sceneCard = MemorySceneCard(
-            sessionId = "s1",
-            anchorMessageId = "m9",
-            content = "---\npresent: 阿澈, 用户\nlocation: 城南咖啡馆\n---\n- 两人约定明晚码头见面",
-            createdAt = 1,
-        ),
-        onShowHistory = {},
-        onAddFile = {},
-        onOrganize = {},
+            tab = 0,
+            onTabSelect = {},
+            onShowHistory = {},
+            onAddFile = {},
+            onOrganize = {},
         )
     }
 }

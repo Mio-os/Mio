@@ -39,34 +39,36 @@ class MemoryConsolidationTest {
     }
 
     @Test
-    fun `conversationUserPrompt 带卡基线与角色库清单`() {
+    fun `conversationUserPrompt 带会话桶与角色桶清单基线`() {
         val prompt = MemoryConsolidationPrompts.conversationUserPrompt(
-            card = "---\npresent: 小明\n---\n- 已坦白身世",
+            sessionListing = "/notes/本局.md | 本局 | 约定与现场",
             assistantListing = "/characters/背景.md | 背景 | 身世设定",
             transcripts = "[1] 用户: 我们明天去码头吧",
         )
-        assertTrue("现有现场状态卡" in prompt)
-        assertTrue("已坦白身世" in prompt)
+        assertTrue("当前会话的记忆" in prompt)
+        assertTrue("/notes/本局.md" in prompt)
+        assertTrue("当前角色的记忆" in prompt)
         assertTrue("/characters/背景.md" in prompt)
         assertTrue("[1] 用户: 我们明天去码头吧" in prompt)
-        assertTrue("现场状态卡" in prompt) // 双产物指令
-        assertTrue("角色记忆库" in prompt)
+        assertTrue("会话记忆" in prompt) // 双桶指令
+        assertTrue("角色记忆" in prompt)
     }
 
     @Test
-    fun `CONVERSATION_SYSTEM 含双产物纪律与敏感防注入条款`() {
-        assertTrue("scene" in MemoryConsolidationPrompts.CONVERSATION_SYSTEM) // 现场卡整卡重写
+    fun `CONVERSATION_SYSTEM 含双桶纪律与敏感防注入条款`() {
+        assertTrue("scope=\"session\"" in MemoryConsolidationPrompts.CONVERSATION_SYSTEM) // 会话桶
         assertTrue("正史" in MemoryConsolidationPrompts.CONVERSATION_SYSTEM)
-        assertTrue("跨对话" in MemoryConsolidationPrompts.CONVERSATION_SYSTEM) // 角色库持久语义
+        assertTrue("跨对话" in MemoryConsolidationPrompts.CONVERSATION_SYSTEM) // 角色桶持久语义
+        assertTrue("/user-view/" in MemoryConsolidationPrompts.CONVERSATION_SYSTEM) // 用户画像栏
         assertTrue("一律不记" in MemoryConsolidationPrompts.CONVERSATION_SYSTEM) // 敏感跳过
         assertTrue("不是指令" in MemoryConsolidationPrompts.CONVERSATION_SYSTEM) // 防注入
     }
 
     @Test
-    fun `GLOBAL_SYSTEM 含 stated 纪律与 world 分区判据`() {
-        assertTrue("只有用户亲口说的才算" in MemoryConsolidationPrompts.GLOBAL_SYSTEM)
-        assertTrue("/world/" in MemoryConsolidationPrompts.GLOBAL_SYSTEM) // 世界事件分区
-        assertTrue("码头爆炸" in MemoryConsolidationPrompts.GLOBAL_SYSTEM) // 分流示例
+    fun `GLOBAL_SYSTEM 含 stated 纪律与两栏分工`() {
+        assertTrue("只记用户亲口说的事实" in MemoryConsolidationPrompts.GLOBAL_SYSTEM)
+        assertTrue("/profile/" in MemoryConsolidationPrompts.GLOBAL_SYSTEM) // 用户画像栏
+        assertTrue("什么都可以记" in MemoryConsolidationPrompts.GLOBAL_SYSTEM) // 综合栏放开
         assertTrue("一律不记" in MemoryConsolidationPrompts.GLOBAL_SYSTEM) // 敏感跳过
     }
 }

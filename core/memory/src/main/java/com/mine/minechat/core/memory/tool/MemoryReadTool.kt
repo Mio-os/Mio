@@ -2,7 +2,6 @@ package com.mine.minechat.core.memory.tool
 
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.MemoryRepository
-import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.model.MemoryFile
@@ -27,25 +26,24 @@ import java.time.ZoneId
 private const val MAX_READ_PATHS = 20
 
 /**
- * `memory_read`（方案 D3，R1 零隐式注入：记忆只经显式工具通道，永不进 prompt 管线）。
- * 缺省读 = 现场卡全文 + 全局清单两段；带 paths = "scene" 卡 / 具体文件全文（附 version）。
+ * `memory_read`（R1 零隐式注入：记忆只经显式工具通道，永不进 prompt 管线）。
+ * 缺省读 = 会话清单 + 角色清单 + 全局清单三段；带 paths = 具体文件全文（附 version）。
  * 全失败态可读文本绝不抛（knowledge/workenv 纪律）。
  */
 class MemoryReadTool internal constructor(
-    private val resolver: SceneResolver,
+    private val resolver: MemoryContextResolver,
     private val memoryRepo: MemoryRepository,
 ) : Tool {
 
     constructor(
         selection: ChatSelection,
-        messageRepo: MessageRepository,
         memoryRepo: MemoryRepository,
-    ) : this(SelectionSceneResolver(selection, messageRepo), memoryRepo)
+    ) : this(SelectionMemoryContextResolver(selection), memoryRepo)
 
     override val definition = ToolDefinition(
         name = "memory_read",
-        description = "读取记忆。不带参数时返回三段：当前会话的现场状态卡、当前角色自己的记忆清单、全局记忆清单。" +
-            "带 paths 时读取具体内容：\"scene\" = 现场状态卡，\"/characters/背景.md\" 等路径 = 记忆文件全文（scope 缺省读当前角色的记忆，\"session\" 读本会话域，\"global\" 读全局记忆）。" +
+        description = "读取记忆。不带参数时返回三段清单：当前会话的记忆、当前角色自己的记忆、全局记忆。" +
+            "带 paths 时读取具体文件全文（scope 缺省读当前角色的记忆，\"session\" 读本会话域，\"global\" 读全局记忆）。" +
             "分工：关于用户本人的长期事实存在全局；关于本角色/剧情/设定的存在当前角色名下；只在本局有效的存会话域。",
         inputSchema = buildJsonObject {
             put("type", "object")
@@ -58,7 +56,7 @@ class MemoryReadTool internal constructor(
                             put("type", "array")
                             put("items", buildJsonObject { put("type", "string") })
                             put("maxItems", MAX_READ_PATHS)
-                            put("description", "要读取的路径列表；缺省返回现场卡 + 角色记忆清单 + 全局清单")
+                            put("description", "要读取的路径列表；缺省返回三段清单")
                         },
                     )
                     put(
@@ -81,63 +79,47 @@ class MemoryReadTool internal constructor(
         if (paths == null) defaultRead() else readPaths(paths, arguments.argString("scope"))
     }
 
-    /** 缺省读：现场卡 + 角色记忆清单 + 全局清单三段（方案 M2-2）。 */
+    /** 缺省读：会话清单 + 角色清单 + 全局清单三段（3 级 × 2 栏模型）。 */
     private suspend fun defaultRead(): ToolResultContent {
         val builder = StringBuilder()
-        builder.append("<memory_scene_card>\n")
         val session = resolver.sessionId()
-        val card = session?.let { memoryRepo.readSceneCard(it, resolver.ancestorsOf(it)) }
-        builder.append(card?.content?.trim().orEmpty().ifEmpty { "(尚无现场状态卡——新对话或还没整理过)" })
-        builder.append("\n</memory_scene_card>\n\n")
+        if (session != null) {
+            builder.append("<memory_session_listing>\n")
+            appendListing(builder, memoryRepo.getFiles(MemoryScope.session(session)))
+            builder.append("</memory_session_listing>\n\n")
+        }
         val assistantId = resolver.assistantId()
         if (assistantId != null) {
             builder.append("<memory_assistant_listing>\n")
-            val roleFiles = memoryRepo.getFiles(MemoryScope.assistant(assistantId))
-            if (roleFiles.isEmpty()) {
-                builder.append("(no files yet)\n")
-            } else {
-                roleFiles.forEach { builder.appendLine(it.toListingLine()) }
-            }
+            appendListing(builder, memoryRepo.getFiles(MemoryScope.assistant(assistantId)))
             builder.append("</memory_assistant_listing>\n\n")
         }
         builder.append("<memory_listing>\n")
-        val files = memoryRepo.getFiles(MemoryScope.global())
+        appendListing(builder, memoryRepo.getFiles(MemoryScope.global()))
+        builder.append("</memory_listing>")
+        return ToolResultContent(builder.toString())
+    }
+
+    private suspend fun appendListing(builder: StringBuilder, files: List<MemoryFile>) {
         if (files.isEmpty()) {
             builder.append("(no files yet)\n")
         } else {
             files.forEach { builder.appendLine(it.toListingLine()) }
         }
-        builder.append("</memory_listing>")
-        return ToolResultContent(builder.toString())
     }
 
     private suspend fun readPaths(paths: List<String>, scopeRaw: String): ToolResultContent {
-        val session = resolver.sessionId()
         val builder = StringBuilder()
         val notFound = mutableListOf<String>()
         for (raw in paths) {
-            when (raw.trim()) {
-                SCENE_PSEUDO_PATH -> {
-                    val card = session?.let { memoryRepo.readSceneCard(it, resolver.ancestorsOf(it)) }
-                    if (card == null) {
-                        notFound += SCENE_PSEUDO_PATH
-                    } else {
-                        builder.append("<scene_card anchor=\"${card.anchorMessageId}\">\n")
-                        builder.append(card.content.trim())
-                        builder.append("\n</scene_card>\n\n")
-                    }
-                }
-                else -> {
-                    val (file, error) = resolveScopedFile(raw, scopeRaw)
-                    if (error != null) return ToolResultContent(error, isError = true)
-                    if (file == null) {
-                        notFound += raw
-                    } else {
-                        builder.append("<memory_file path=\"${file.path}\" version=\"${file.version}\">\n")
-                        builder.append(file.content.trim())
-                        builder.append("\n</memory_file>\n\n")
-                    }
-                }
+            val (file, error) = resolveScopedFile(raw, scopeRaw)
+            if (error != null) return ToolResultContent(error, isError = true)
+            if (file == null) {
+                notFound += raw
+            } else {
+                builder.append("<memory_file path=\"${file.path}\" version=\"${file.version}\">\n")
+                builder.append(file.content.trim())
+                builder.append("\n</memory_file>\n\n")
             }
         }
         if (notFound.isNotEmpty()) builder.append("not_found: ${notFound.joinToString(", ")}")

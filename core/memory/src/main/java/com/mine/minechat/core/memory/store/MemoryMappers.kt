@@ -2,10 +2,8 @@ package com.mine.minechat.core.memory.store
 
 import com.mine.minechat.core.memory.entity.MemoryFileEntity
 import com.mine.minechat.core.memory.entity.MemoryRunEntity
-import com.mine.minechat.core.memory.entity.MemorySceneEntity
 import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryFile
-import com.mine.minechat.core.model.MemorySceneCard
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.MemoryScopeType
 
@@ -24,9 +22,6 @@ internal fun MemoryFileEntity.toDomain(): MemoryFile {
         updatedAt = updatedAt,
     )
 }
-
-internal fun MemorySceneEntity.toDomain(): MemorySceneCard =
-    MemorySceneCard(sessionId = sessionId, anchorMessageId = anchorMessageId, content = content, createdAt = createdAt)
 
 /** 历史行 ↔ run（路径列换行分隔，路径规范不含换行）。 */
 internal fun MemoryRunEntity.toDomain(): MemoryConsolidationRun = MemoryConsolidationRun(

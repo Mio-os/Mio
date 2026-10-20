@@ -14,17 +14,16 @@ class MemoryWriteTest {
 
     private val global = MemoryScope.global()
 
-    private fun repo(fakes: Fakes = Fakes()) = fakes to MemoryRepositoryImpl(fakes.file, fakes.scene, fakes.progress, FakeMemoryRunDao())
+    private fun repo(fakes: Fakes = Fakes()) = fakes to MemoryRepositoryImpl(fakes.file, fakes.progress, FakeMemoryRunDao())
 
     private class Fakes(
         val file: FakeMemoryFileDao = FakeMemoryFileDao(),
-        val scene: FakeMemorySceneDao = FakeMemorySceneDao(),
         val progress: FakeMemoryProgressDao = FakeMemoryProgressDao(),
         val runs: FakeMemoryRunDao = FakeMemoryRunDao(),
     )
 
     private suspend fun createFood(fakes: Fakes, content: String = "- [stated] 不吃香菜\n"): com.mine.minechat.core.model.MemoryFile {
-        val result = MemoryRepositoryImpl(fakes.file, fakes.scene, fakes.progress, FakeMemoryRunDao())
+        val result = MemoryRepositoryImpl(fakes.file, fakes.progress, FakeMemoryRunDao())
             .writeFile(global, "/topics/food.md", content, "new")
         return (result as MemoryWriteResult.Success).file!!
     }

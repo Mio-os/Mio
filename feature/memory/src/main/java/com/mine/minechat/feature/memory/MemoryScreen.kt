@@ -138,8 +138,9 @@ private fun MemoryScreenContent(
                 .padding(top = Dimens.spacingM),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {
-            val worldTab = tab == 1
-            val shown = files.filter { (it.path.startsWith("/world/")) == worldTab }
+            // 3 级 × 2 栏：tab0 用户画像（/profile/）；tab1 综合记忆 = 其余一切（什么都可以记）
+            val profileTab = tab == 0
+            val shown = files.filter { (it.path.startsWith("/profile/")) == profileTab }
             if (shown.isEmpty()) {
                 Text(
                     text = stringResource(R.string.memory_empty),

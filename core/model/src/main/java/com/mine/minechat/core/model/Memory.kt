@@ -49,14 +49,6 @@ data class MemoryFile(
     }
 }
 
-/** 会话状态卡（SESSION 域）的一个版本：content = frontmatter（present/location/time/status）+ 正文关键事件。 */
-data class MemorySceneCard(
-    val sessionId: String,
-    val anchorMessageId: String,
-    val content: String,
-    val createdAt: Long,
-)
-
 /** 记忆写操作结果（乐观锁三态）。 */
 sealed interface MemoryWriteResult {
     /** [file] 为 null 表示文件已删除。 */

@@ -3,6 +3,16 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-20 · 记忆系统按「3 级 × 2 栏」用户模型整台重写：现场卡概念退役（memory.db v3 清库）
+
+- **用户拍板的模型**（推翻我此前的「内容维度」理解）：三级 = **纯隔离字段**（全局 / 助手 / 会话，防跨会话跨助手泄漏），桶里装的东西**没有本质区别**，AI 建与用户手动建平权；两栏 = **对象**——「用户画像」专门记用户（单独做的一路）、「综合记忆」= 平常说的记忆**什么都记**（信息全给它，它随便写）。**「现场卡」在系统里不存在**——那只是用户以后自己可能在综合记忆里创作的东西。
+- **破坏性（装机时生效，事前预告）**：memory.db v2→v3——删 `memory_scene` 表 + 全部记忆清零再重建。v2 升级包若已装过，此包再清一次。
+- **数据层整台拆卡**：MemorySceneDao/Entity/MemorySceneCard 全删；Repository 三方法（readSceneCard/readLatestSceneCard/writeSceneCard）+ 锚版本链逻辑（pickSceneVersion/SCENE_KEEP_VERSIONS/sceneLock）+ Fakes scene 假件 + SceneAnchorTest 全删；deleteSessionMemory 改 = SESSION 文件 + 进度；MemoryModule/Database 收三 DAO。
+- **工具面**：memory_write "scene" 伪路径退役（路径统一走文件）；memory_read 缺省读改**三段清单**（会话 + 角色 + 全局）；Resolver 更名 MemoryContextResolver 并瘦身（只解析 sessionId/assistantId 两锚点，时间线/锚方法全删——PinnedConversationResolver 不再持 messageRepo）；memoryTools 装配签名两参化。
+- **沉淀管线**：会话路双产物「卡+角色库」→ **双桶落笔**「会话桶〔session scope，本局有效〕+ 角色桶〔缺省，跨对话〕」，模型按长期/本局自分流；两套 prompt 全重写（桶内两栏 = 画像 /user-view//profile/ + 综合其余）；**GLOBAL 综合栏判据放开**——原 /world/「公共事件不收私事」限定删除，综合 = 什么都记（[stated] 画像栏纪律保留）。
+- **UI 三级 × 两栏同构**：全局页综合栏 = 非 /profile/ 其余（原只显 /world/）；助手页 tab「角色画像」→「**用户画像**」；**会话 sheet 加底部两栏页签**（用户画像 /profile/ / 综合记忆 其余，与另两级同构）+ 现场卡专属区块删除 + 新建 label 按页签给前缀。
+- **验证**：core:memory 单测全绿 + 编译链（含 app）+ lineGate 全绿；装机待用户远程装（清库生效后回报）。
+
 ## 2026-10-20 · 记忆三级验收修正：历史钮归右侧三钮 + 会话弹窗加高 + 空态一行不画气泡（真机复核）
 
 - **用户三连拍板**：① 历史钮放**右侧**（⟳ 左边——「整体都在右侧」，撤骨架 topBarLeadingActions 左槽〔无消费方即撤〕），三级顶栏统一 = 标题左 + 右侧 [History][⟳][+]；② 会话 sheet body 上限 420→520dp + 底距 12→16dp；③ 空态精简——「有就是有，没有就是没有」：三级空态统一一行灰字「暂无记忆」**不画 CardGroup 气泡**（空的区不渲染；全局/助手页签空删 6 条长文案串、会话删 4 条）。

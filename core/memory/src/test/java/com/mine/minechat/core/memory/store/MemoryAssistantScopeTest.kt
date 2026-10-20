@@ -16,11 +16,10 @@ class MemoryAssistantScopeTest {
     private val a2 = MemoryScope.assistant("assistant-2")
     private val global = MemoryScope.global()
 
-    private fun repo(fakes: TestFakes = TestFakes()) = fakes to MemoryRepositoryImpl(fakes.file, fakes.scene, fakes.progress, FakeMemoryRunDao())
+    private fun repo(fakes: TestFakes = TestFakes()) = fakes to MemoryRepositoryImpl(fakes.file, fakes.progress, FakeMemoryRunDao())
 
     private class TestFakes(
         val file: FakeMemoryFileDao = FakeMemoryFileDao(),
-        val scene: FakeMemorySceneDao = FakeMemorySceneDao(),
         val progress: FakeMemoryProgressDao = FakeMemoryProgressDao(),
         val runs: FakeMemoryRunDao = FakeMemoryRunDao(),
     )

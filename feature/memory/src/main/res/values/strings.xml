@@ -27,7 +27,7 @@
     <!-- 导出（VM zip 打包逻辑已备，UI 暂无出口——恢复时补回顶栏/页尾动作行 + SAF launcher） -->
 
     <!-- 助手记忆页（三级同构：两页签「角色画像 / 综合记忆」，标题同全局页就叫「记忆」） -->
-    <string name="assistant_memory_tab_view">角色画像</string>
+    <string name="assistant_memory_tab_view">用户画像</string>
     <string name="assistant_memory_tab_comprehensive">综合记忆</string>
     <string name="assistant_memory_organize">沉淀角色记忆</string>
     <string name="assistant_memory_create_label_view">文件名（存入 /user-view/）</string>

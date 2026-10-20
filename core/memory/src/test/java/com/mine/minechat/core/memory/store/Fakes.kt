@@ -3,17 +3,15 @@ package com.mine.minechat.core.memory.store
 import com.mine.minechat.core.memory.dao.MemoryFileDao
 import com.mine.minechat.core.memory.dao.MemoryProgressDao
 import com.mine.minechat.core.memory.dao.MemoryRunDao
-import com.mine.minechat.core.memory.dao.MemorySceneDao
 import com.mine.minechat.core.memory.entity.MemoryFileEntity
 import com.mine.minechat.core.memory.entity.MemoryProgressEntity
 import com.mine.minechat.core.memory.entity.MemoryRunEntity
-import com.mine.minechat.core.memory.entity.MemorySceneEntity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 
-/** 测试用内存 DAO 三件（语义镜像 Room SQL：场景版本倒排 / trim 保最新 N 版）。 */
+/** 测试用内存 DAO（语义镜像 Room SQL）。 */
 class FakeMemoryFileDao : MemoryFileDao {
     val files = mutableMapOf<Triple<String, String, String>, MemoryFileEntity>()
 
@@ -36,26 +34,6 @@ class FakeMemoryFileDao : MemoryFileDao {
 
     override suspend fun deleteByScope(scopeType: String, scopeId: String) {
         files.keys.removeAll { it.first == scopeType && it.second == scopeId }
-    }
-}
-
-class FakeMemorySceneDao : MemorySceneDao {
-    val scenes = mutableListOf<MemorySceneEntity>()
-
-    override suspend fun getVersionsOfSession(sessionId: String): List<MemorySceneEntity> =
-        scenes.filter { it.sessionId == sessionId }.sortedByDescending { it.createdAt }
-
-    override suspend fun insert(entity: MemorySceneEntity) {
-        scenes += entity
-    }
-
-    override suspend fun trimToRecent(sessionId: String, keep: Int) {
-        val keepIds = getVersionsOfSession(sessionId).take(keep).map { it.id }.toSet()
-        scenes.removeAll { it.sessionId == sessionId && it.id !in keepIds }
-    }
-
-    override suspend fun deleteBySession(sessionId: String) {
-        scenes.removeAll { it.sessionId == sessionId }
     }
 }
 

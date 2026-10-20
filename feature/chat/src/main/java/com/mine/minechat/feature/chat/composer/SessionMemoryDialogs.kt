@@ -40,6 +40,7 @@ import java.time.format.DateTimeFormatter
  */
 @Composable
 internal fun SessionCreateFileDialog(
+    label: String,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -51,7 +52,7 @@ internal fun SessionCreateFileDialog(
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text(stringResource(R.string.session_memory_create_label)) },
+                label = { Text(label) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )

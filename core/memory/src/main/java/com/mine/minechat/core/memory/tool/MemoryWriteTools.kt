@@ -2,7 +2,6 @@ package com.mine.minechat.core.memory.tool
 
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.MemoryRepository
-import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.model.MemoryWriteResult
@@ -22,28 +21,26 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 /**
- * 记忆写入三件（方案 D3）：
- * [MemoryWriteTool] 新建/整卡覆写（"scene" = 现场状态卡，锚当前链尾）；
- * [MemoryEditTool] 精确替换（old_str 须唯一，空 new_str = 删行）；
+ * 记忆写入三件（3 级 × 2 栏模型）：
+ * [MemoryWriteTool] 新建/整卡覆写；[MemoryEditTool] 精确替换（old_str 须唯一，空 new_str = 删行）；
  * [MemoryDeleteTool] 整文件删（仅用户明确要求遗忘时）。
- * 乐观锁冲突回传最新内容供模型同轮合并重试（方案 D4）；全失败态可读文本绝不抛。
+ * 乐观锁冲突回传最新内容供模型同轮合并重试；全失败态可读文本绝不抛。
  */
 class MemoryWriteTool internal constructor(
-    private val resolver: SceneResolver,
+    private val resolver: MemoryContextResolver,
     private val memoryRepo: MemoryRepository,
 ) : Tool {
 
     constructor(
         selection: ChatSelection,
-        messageRepo: MessageRepository,
         memoryRepo: MemoryRepository,
-    ) : this(SelectionSceneResolver(selection, messageRepo), memoryRepo)
+    ) : this(SelectionMemoryContextResolver(selection), memoryRepo)
 
     override val definition = ToolDefinition(
         name = "memory_write",
-        description = "新建或整体覆盖一份记忆。path = \"scene\" 覆写当前会话的现场状态卡（用最新内容整卡重写）。" +
-            "path = \"/characters/背景.md\" 等路径写记忆文件：scope 缺省（\"assistant\"）= 当前角色自己的记忆〔关于本角色/剧情/设定的信息〕，" +
-            "\"session\" = 本会话域〔随本会话存亡的临时记忆，如本局约定/临时设定〕，" +
+        description = "新建或整体覆盖一份记忆文件（markdown，含 frontmatter）。" +
+            "path = \"/characters/背景.md\" 等以 .md 结尾的绝对路径。scope 缺省（\"assistant\"）= 当前角色自己的记忆〔关于本角色/剧情/设定的信息〕，" +
+            "\"session\" = 本会话域〔随本会话存亡的临时记忆〕，" +
             "\"global\" = 用户全局记忆〔关于用户本人的长期事实〕。if_version 传最近一次读到的 version（新建传 \"new\"）。仅在用户明确要求记住某事时使用。",
         inputSchema = writeSchema(
             extra = {
@@ -74,34 +71,21 @@ class MemoryWriteTool internal constructor(
             return@withContext ToolResultContent("❌ 缺少参数 path 或 content。", isError = true)
         }
         val ifVersion = arguments.argString("if_version").ifBlank { null }
-
-        if (path.trim() == SCENE_PSEUDO_PATH) {
-            val session = resolver.sessionId()
-                ?: return@withContext ToolResultContent("❌ 本任务不涉及会话现场卡。", isError = true)
-            val anchor = resolver.anchorOf(session)
-                ?: return@withContext ToolResultContent("❌ 当前会话还没有消息，状态卡无处锚定。", isError = true)
-            runCatching { memoryRepo.writeSceneCard(session, anchor, content) }
-                .fold(
-                    { ToolResultContent("已覆写现场状态卡（锚 $anchor）。") },
-                    { ToolResultContent("❌ 写状态卡失败：${it.message ?: "未知错误"}", isError = true) },
-                )
-        } else {
-            val (scope, scopeError) = resolver.resolveFileScope(arguments.argString("scope"))
-            if (scopeError != null) return@withContext ToolResultContent(scopeError, isError = true)
-            toolResultOf(path, memoryRepo.writeFile(scope, path, content, ifVersion))
-        }
+        val (scope, scopeError) = resolver.resolveFileScope(arguments.argString("scope"))
+        if (scopeError != null) return@withContext ToolResultContent(scopeError, isError = true)
+        toolResultOf(path, memoryRepo.writeFile(scope, path, content, ifVersion))
     }
 }
 
 class MemoryEditTool internal constructor(
-    private val resolver: SceneResolver,
+    private val resolver: MemoryContextResolver,
     private val memoryRepo: MemoryRepository,
 ) : Tool {
 
     override val definition = ToolDefinition(
         name = "memory_edit",
         description = "在记忆文件里做一处精确替换（old_str 必须在文件中唯一）。new_str 留空 = 删除那一行。" +
-            "scope 缺省（\"assistant\"）= 当前角色自己的记忆，\"session\" = 本会话域，\"global\" = 用户全局记忆。if_version 传最近一次读到的 version。现场状态卡请用 memory_write 整卡重写。",
+            "scope 缺省（\"assistant\"）= 当前角色自己的记忆，\"session\" = 本会话域，\"global\" = 用户全局记忆。if_version 传最近一次读到的 version。",
         inputSchema = writeSchema(
             extra = {
                 put("old_str", buildJsonObject {
@@ -143,7 +127,7 @@ class MemoryEditTool internal constructor(
 }
 
 class MemoryDeleteTool internal constructor(
-    private val resolver: SceneResolver,
+    private val resolver: MemoryContextResolver,
     private val memoryRepo: MemoryRepository,
 ) : Tool {
 
@@ -189,7 +173,7 @@ internal fun fileScopeOf(scopeRaw: String): MemoryScope = when (scopeRaw.trim().
 }
 
 /** scope 域 + resolver → 具体域（assistant/session 需语境 id；缺语境 = 可读错误）。 */
-internal suspend fun SceneResolver.resolveFileScope(scopeRaw: String): Pair<MemoryScope, String?> {
+internal suspend fun MemoryContextResolver.resolveFileScope(scopeRaw: String): Pair<MemoryScope, String?> {
     val scope = fileScopeOf(scopeRaw)
     if (scope.type == MemoryScopeType.ASSISTANT) {
         val assistantId = assistantId()
@@ -219,7 +203,7 @@ private fun writeSchema(
         buildJsonObject {
             put("path", buildJsonObject {
                 put("type", "string")
-                put("description", "目标路径：\"scene\" 或以 .md 结尾的绝对路径")
+                put("description", "目标路径（以 .md 结尾的绝对路径，如 /characters/背景.md）")
             })
             extra()
         },

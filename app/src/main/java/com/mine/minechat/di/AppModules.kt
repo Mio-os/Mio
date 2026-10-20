@@ -48,13 +48,13 @@ val appModule = module {
     // ——core:tools 与 core:network 无编译期依赖，故按类型传客户端而不是传 HttpClients（性能债务 #5）。
     // workenvTools 第四参 = ToolApprovalGate（workenvModule 单例，shell 工具审批挂起点；UI 弹窗 T17 消费同一实例）。
     // imageTools 末参 = 生图落盘目录 filesDir/upload（附件真相目录，D7；RepositoryModule 的 AttachmentRepositoryImpl 同款取法）。
-    // memoryTools = 记忆四件（read/write/edit/delete，方案 → design/功能/记忆/方案.md D3；零隐式注入，勾组即开关）。
+    // memoryTools = 记忆四件（read/write/edit/delete，3 级×2 栏模型；零隐式注入，勾组即开关）。
     single<ToolCatalog> {
         ToolCatalogImpl(
             moegirlTools(get()) + hanimeTools(get(), get()) + knowledgeTools(get(), get(), get(), get()) +
                 workenvTools(get(), get(), get(), get()) +
                 imageTools(get(), get(), get(), get(), get(), File(androidContext().filesDir, AttachmentRepository.UploadDirName)) +
-                memoryTools(get(), get(), get()),
+                memoryTools(get(), get()),
             get(),
             get(),
         )

@@ -13,7 +13,6 @@ class MemoryRunsHistoryTest {
 
     private class TestRunsFakes(
         val file: FakeMemoryFileDao = FakeMemoryFileDao(),
-        val scene: FakeMemorySceneDao = FakeMemorySceneDao(),
         val progress: FakeMemoryProgressDao = FakeMemoryProgressDao(),
         val runs: FakeMemoryRunDao = FakeMemoryRunDao(),
     )
@@ -21,7 +20,7 @@ class MemoryRunsHistoryTest {
     @Test
     fun `runsFlow 按域过滤且倒序（entity ↔ run 映射）`() = runBlocking {
         val fakes = TestRunsFakes()
-        val repo = MemoryRepositoryImpl(fakes.file, fakes.scene, fakes.progress, fakes.runs)
+        val repo = MemoryRepositoryImpl(fakes.file, fakes.progress, fakes.runs)
         val scope = MemoryScope.assistant("a1")
         fakes.runs.insert(runOf(scope, changedPaths = listOf("/characters/背景.md"), finishedAt = 100).toEntity())
         fakes.runs.insert(runOf(MemoryScope.global(), changedPaths = listOf("/world/事件.md"), finishedAt = 200).toEntity())
@@ -39,7 +38,7 @@ class MemoryRunsHistoryTest {
     @Test
     fun `clearRuns 只清本域不动记忆`() = runBlocking {
         val fakes = TestRunsFakes()
-        val repo = MemoryRepositoryImpl(fakes.file, fakes.scene, fakes.progress, fakes.runs)
+        val repo = MemoryRepositoryImpl(fakes.file, fakes.progress, fakes.runs)
         val scope = MemoryScope.session("s1")
         fakes.runs.insert(runOf(scope, changedPaths = listOf("/notes/x.md"), finishedAt = 100).toEntity())
         fakes.runs.insert(runOf(MemoryScope.global(), changedPaths = listOf("/world/y.md"), finishedAt = 200).toEntity())

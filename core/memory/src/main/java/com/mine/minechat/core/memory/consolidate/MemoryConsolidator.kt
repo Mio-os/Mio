@@ -10,7 +10,7 @@ import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID
 import com.mine.minechat.core.memory.dao.MemoryProgressDao
 import com.mine.minechat.core.memory.store.recordProgress
-import com.mine.minechat.core.memory.tool.NoSceneResolver
+import com.mine.minechat.core.memory.tool.NoMemoryContextResolver
 import com.mine.minechat.core.memory.tool.PinnedConversationResolver
 import com.mine.minechat.core.memory.tool.memoryAutoTools
 import com.mine.minechat.core.model.ChatSession
@@ -21,12 +21,13 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * 沉淀整理器（M3方案 §1 M3-2 两路）：单域 Mutex 内的 mini agent 回环——
+ * 沉淀整理器（两路）：单域 Mutex 内的 mini agent 回环——
  * 纪律 prompt + 工具（自动摘 delete）→ ChatStreamRepository.stream →
  * 收 ToolCalls → 本地 invoke → role=tool 回填 → 再请求；≤32 步；成功才写进度行。
  *
- * 会话路（原 SESSION+ASSISTANT 合并）：一个 agent 双产物——现场状态卡 + 角色记忆库；
- * 全局路（原 GLOBAL，纪律扩 /world/）：跨会话汇总去重（≤8 会话/批）。
+ * 会话路：一个 agent 双桶落笔——本会话桶（scope="session"，随本会话存亡）+ 当前角色桶（缺省，
+ * 跨对话持久）；模型按「长期 vs 本局」自己分流，两栏（画像 / 综合）由路径约定。
+ * 全局路：跨会话汇总去重（≤8 会话/批）。
  * 模型 = 会话当前模型（须 TOOL 能力 + OpenAI 兼容 wire，否则跳过 + 可读原因）。
  * 沉淀消息 ephemeral 不落库；memory.db 只落进度行与产物。
  * 失败不自动重试——scheduler 的 failed 标记决定下次触发（新内容或手动）。
@@ -42,14 +43,14 @@ internal class MemoryConsolidator(
     private val streamRepo: ChatStreamRepository,
 ) {
     companion object {
-        /** 整理步数上限（方案 §3.10）。 */
+        /** 整理步数上限。 */
         const val MAX_STEPS = 32
     }
 
     private val scopeLocks = mutableMapOf<String, Mutex>()
     private val agentLoop = MemoryConsolidationLoop(streamRepo, memoryRepo, progressDao)
 
-    /** 会话路整理（M3-2）：本会话 ≤12 轮 → 现场卡 + 角色库双产物；进度键 = SESSION:sessionId。 */
+    /** 会话路整理：本会话 ≤12 轮 → 会话桶 + 角色桶双落笔；进度键 = SESSION:sessionId。 */
     suspend fun consolidateConversation(sessionId: String): MemoryConsolidationRun = withScopeLock("SESSION:$sessionId") {
         val started = System.currentTimeMillis()
         val scope = MemoryScope.session(sessionId)
@@ -59,22 +60,23 @@ internal class MemoryConsolidator(
             ?: return@withScopeLock failedRun(scope, started, "所属助手不存在（可能已删除）。")
         if (MEMORY_TOOL_ID !in assistant.localTools) return@withScopeLock skippedRun(scope, started)
 
-        // 喂料：12 轮 pending + 现卡 + 角色库清单（双产物各带基线）
-        val (card, pending) = runCatching {
+        // 喂料：12 轮 pending + 会话桶清单 + 角色桶清单（基线在，模型自行合并更新）
+        val pending = runCatching {
             val timeline = messageRepo.getTimeline(sessionId)
             val consolidated = progressDao.getConsolidatedMessageIds("SESSION", sessionId).toSet()
-            memoryRepo.readSceneCard(sessionId, timeline.messages.map { it.id }.toSet()) to
-                capToTurnBudget(computePendingMessages(timeline.messages, consolidated))
+            capToTurnBudget(computePendingMessages(timeline.messages, consolidated))
         }.getOrElse { return@withScopeLock failedRun(scope, started, "读取会话数据失败：${it.message}") }
         if (pending.isEmpty()) return@withScopeLock skippedRun(scope, started)
 
+        val sessionListing = memoryRepo.getFiles(scope)
+            .joinToString("\n") { "${it.path} | ${it.title} | ${it.description}" }
         val assistantListing = memoryRepo.getFiles(MemoryScope.assistant(assistant.id))
             .joinToString("\n") { "${it.path} | ${it.title} | ${it.description}" }
 
         val modelContext = resolveConsolidationModel(modelRepo, providerRepo, session.modelId ?: assistant.modelId)
         if (modelContext.error != null) return@withScopeLock failedRun(scope, started, modelContext.error)
 
-        val tools = memoryAutoTools(PinnedConversationResolver(sessionId, assistant.id, messageRepo), memoryRepo)
+        val tools = memoryAutoTools(PinnedConversationResolver(sessionId, assistant.id), memoryRepo)
         agentLoop.run(
             ConsolidationLoopRequest(
                 scope = scope,
@@ -82,7 +84,7 @@ internal class MemoryConsolidator(
                 fullReview = false,
                 system = MemoryConsolidationPrompts.CONVERSATION_SYSTEM,
                 userPrompt = MemoryConsolidationPrompts.conversationUserPrompt(
-                    card?.content,
+                    sessionListing,
                     assistantListing,
                     renderTranscript(sessionId, pending),
                 ),
@@ -116,7 +118,7 @@ internal class MemoryConsolidator(
         val modelContext = resolveConsolidationModel(modelRepo, providerRepo, modelId)
         if (modelContext.error != null) return@withScopeLock failedRun(scope, started, modelContext.error)
 
-        val tools = memoryAutoTools(NoSceneResolver, memoryRepo)
+        val tools = memoryAutoTools(NoMemoryContextResolver, memoryRepo)
         agentLoop.run(
             ConsolidationLoopRequest(
                 scope = scope,
