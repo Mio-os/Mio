@@ -3,6 +3,12 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-20 · 文档漂移修订：模块/接口计数对齐实测（architecture.md / CLAUDE.md / ops.md）
+
+- **改了什么**：architecture.md 计数全部对齐实测——§2 树补 `core:backup` 节点、feature 注释补 `datamanage`；§3「14 个功能模块」→ 17，模块清单补 workenv/memory/datamanage；§4 仓库接口「18 个」→ 30（附实现分布：四件套 CRUD/附件/MCP/统计在 repository、知识库 4、网络面 5、工作环境 3、记忆、备份）；§5.4 树标「代表性条目，全量以目录为准」；§6「11 个子模块」→ 14（补 workenv/memory/backup）；§10「十六模块/十三子模块」→ 17/14；AppModules 注释 includes 14 → 17 feature module + workenv/memory/backup 模块。CLAUDE.md §3「仓库接口 16 个 / feature 15 + core 12」→ 30 / 17 + 14。ops.md §4.2 MCU 名册「超 300 行 5 件」→ 8 件（实测原始行数，口径 = lineGate 的 readLines）。
+- **影响什么逻辑**：纯文档零代码。易漂移计数全部改为「以 settings.gradle.kts / 目录 / lineGate 输出为准」指针（沿用 architecture.md §5.1 版本号不写死先例），防第三次漂移。
+- **连带**：无代码变更；FILETREE 不动（design/ 权威区无文件增删）。
+
 ## 2026-10-20 · 模型显示名收口：ModelInfo.displayName 唯一口径（4 处消费点统一）
 
 - **改了什么**：`core:model` [ModelInfo] 新增 `displayName` 计算属性（name 空白回落 wireId，模型名解析全项目单一定义点）；四处各写回退链的消费点统一改用——`ChatScreen` 输入栏胶囊（原只显 wireId）、`ChatScreenData` 渲染配置（原 name→wireId 手写）、`ChatPromptAssembler.applyEditReceipt`（原 name→wireId→id 手写）、`AssistantViewModel` 助手列表项（原 name→id）。`core:network` 远端目录的 `displayName ?: wireId` 语义不同（API 返回目录名），不动。

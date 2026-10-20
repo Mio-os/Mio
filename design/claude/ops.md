@@ -116,7 +116,7 @@ core/designsystem/src/main/res/     # 模块自有资源（designsystem 内聚�
 ### 4.2 MCU 树条款（2026-09-27 拍板）
 
 - **不拆**。文件组织必须与上游 material-color-utilities **1:1 对应**——以后拉上游新版本时按文件整体 diff / 同步；拆小文件 = 上游同步成本爆炸。用户原话要旨：「不需要拆，以后方便去拉新的」。
-- 现超 300 行 5 件（全部合法，扫描器归 vendored 豁免桶）：ColorSpec2025(1882) / ColorSpec2021(1123) / ColorSpec2026(722) / HctSolver(530) / QuantizerWu(319)。
+- 现超 300 行 8 件（全部合法，扫描器归 vendored 豁免桶；行数随上游同步漂移，以 `lineGate` 输出为准）：ColorSpec2025(2030) / ColorSpec2021(1291) / ColorSpec2026(793) / HctSolver(670) / DynamicScheme(414) / Cam16(366) / QuantizerWu(363) / TemperatureCache(302)。
 - **改动纪律**：与 vendored 同款——原则上只读不改；确需改动在改动处带 `[MineChat patch]` 标记（CLAUDE.md §3 同款约定），拉新版本时靠标记回收本地差异。
 - **边界**：豁免只针对**行数门**；架构铁律照旧（该树属 `core:designsystem`，依赖方向、禁反向依赖等一切照 CLAUDE.md §3 执行）。
 - ⚠ 判据教训：MCU 移植文件的**包名也是 `com.mine.minechat.*`**，「按包名认自研」会误伤——认豁免看**本节名册 + 文件头版权块**，不看包名。
