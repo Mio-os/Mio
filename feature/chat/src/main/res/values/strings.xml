@@ -56,8 +56,8 @@
     <string name="session_memory_tab_profile">用户画像</string>
     <string name="session_memory_tab_comprehensive">综合记忆</string>
     <string name="session_memory_create_title">新建记忆文件</string>
-    <string name="session_memory_create_label_profile">文件名（存入 /profile/）</string>
-    <string name="session_memory_create_label_notes">文件名（存入 /notes/）</string>
+    <string name="session_memory_create_label_profile">文件名（记入用户画像）</string>
+    <string name="session_memory_create_label_notes">文件名（记入综合记忆）</string>
     <string name="session_memory_create_confirm">创建</string>
     <string name="session_memory_cancel">取消</string>
     <string name="session_memory_history_title">沉淀历史</string>

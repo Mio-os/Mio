@@ -69,9 +69,9 @@ internal class MemoryConsolidator(
         if (pending.isEmpty()) return@withScopeLock skippedRun(scope, started)
 
         val sessionListing = memoryRepo.getFiles(scope)
-            .joinToString("\n") { "${it.path} | ${it.title} | ${it.description}" }
+            .joinToString("\n") { "${it.name} | ${it.description}" }
         val assistantListing = memoryRepo.getFiles(MemoryScope.assistant(assistant.id))
-            .joinToString("\n") { "${it.path} | ${it.title} | ${it.description}" }
+            .joinToString("\n") { "${it.name} | ${it.description}" }
 
         val modelContext = resolveConsolidationModel(modelRepo, providerRepo, session.modelId ?: assistant.modelId)
         if (modelContext.error != null) return@withScopeLock failedRun(scope, started, modelContext.error)
@@ -155,7 +155,7 @@ internal class MemoryConsolidator(
                 renderTranscript(session.id, capToTurnBudget(messages))
             },
             listing = memoryRepo.getFiles(scope)
-                .joinToString("\n") { "${it.path} | ${it.title} | ${it.description}" },
+                .joinToString("\n") { "${it.name} | ${it.description}" },
             progressMessageIds = batches.flatMap { (_, messages) -> capToTurnBudget(messages).map { it.id } },
         )
     }

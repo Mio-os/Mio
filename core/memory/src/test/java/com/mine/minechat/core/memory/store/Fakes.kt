@@ -11,29 +11,40 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 
-/** 测试用内存 DAO（语义镜像 Room SQL）。 */
+/** 测试用内存 DAO（语义镜像 Room SQL；键 = scope+category+name 四元组）。 */
 class FakeMemoryFileDao : MemoryFileDao {
-    val files = mutableMapOf<Triple<String, String, String>, MemoryFileEntity>()
+    val files = mutableMapOf<QuadrupleKey, MemoryFileEntity>()
 
     override fun observeByScope(scopeType: String, scopeId: String): Flow<List<MemoryFileEntity>> =
         flow { emit(getByScope(scopeType, scopeId)) }
 
     override suspend fun getByScope(scopeType: String, scopeId: String): List<MemoryFileEntity> =
-        files.values.filter { it.scopeType == scopeType && it.scopeId == scopeId }.sortedBy { it.path }
+        files.values.filter { it.scopeType == scopeType && it.scopeId == scopeId }.sortedBy { it.name }
 
-    override suspend fun getFile(scopeType: String, scopeId: String, path: String): MemoryFileEntity? =
-        files[Triple(scopeType, scopeId, path)]
+    override suspend fun getFile(scopeType: String, scopeId: String, category: String, name: String): MemoryFileEntity? =
+        files[QuadrupleKey(scopeType, scopeId, category, name)]
 
     override suspend fun upsert(entity: MemoryFileEntity) {
-        files[Triple(entity.scopeType, entity.scopeId, entity.path)] = entity
+        files[QuadrupleKey(entity.scopeType, entity.scopeId, entity.category, entity.name)] = entity
     }
 
-    override suspend fun delete(scopeType: String, scopeId: String, path: String) {
-        files.remove(Triple(scopeType, scopeId, path))
+    override suspend fun delete(scopeType: String, scopeId: String, category: String, name: String) {
+        files.remove(QuadrupleKey(scopeType, scopeId, category, name))
     }
 
     override suspend fun deleteByScope(scopeType: String, scopeId: String) {
-        files.keys.removeAll { it.first == scopeType && it.second == scopeId }
+        files.keys.removeAll { it.scopeType == scopeType && it.scopeId == scopeId }
+    }
+
+    /** 四元组键（scope_type, scope_id, category, name）。 */
+    data class QuadrupleKey(
+        val scopeType: String,
+        val scopeId: String,
+        val category: String,
+        val name: String,
+    ) {
+        val first: String get() = scopeType
+        val second: String get() = scopeId
     }
 }
 

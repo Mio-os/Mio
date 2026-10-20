@@ -124,12 +124,15 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(backStack: NavBackStack<
     entry<MemoryRoute> {
         MemoryScreen(
             onBack = { backStack.removeLastOrNull() },
-            onFileClick = { path -> backStack.add(MemoryFileEditRoute(path = path, scope = "global")) },
+            onFileClick = { name, category ->
+                backStack.add(MemoryFileEditRoute(name = name, category = category.name.lowercase(), scope = "global"))
+            },
         )
     }
     entry<MemoryFileEditRoute> { key ->
         MemoryFileEditScreen(
-            path = key.path,
+            name = key.name,
+            category = key.category,
             scope = key.scope,
             assistantId = key.assistantId,
             onBack = { backStack.removeLastOrNull() },

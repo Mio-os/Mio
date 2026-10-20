@@ -131,7 +131,7 @@ private fun HistoryRunRow(run: MemoryConsolidationRun) {
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.outline,
         )
-        val changes = run.changedPaths.size + run.deletedPaths.size
+        val changes = run.changedFiles.size + run.deletedFiles.size
         Text(
             text = when {
                 run.error != null -> stringResource(R.string.session_memory_history_failed, run.error ?: "")
@@ -150,7 +150,7 @@ private fun sessionStatusText(status: MemoryConsolidationStatus): String = when 
     status.lastRun?.error != null -> stringResource(R.string.session_memory_status_failed, status.lastRun!!.error ?: "")
     status.lastRun != null -> stringResource(
         R.string.session_memory_status_done,
-        (status.lastRun?.changedPaths?.size ?: 0) + (status.lastRun?.deletedPaths?.size ?: 0),
+        (status.lastRun?.changedFiles?.size ?: 0) + (status.lastRun?.deletedFiles?.size ?: 0),
     )
     else -> stringResource(R.string.session_memory_status_never)
 }
@@ -180,16 +180,16 @@ private fun SessionHistoryDialogContentPreview() {
                     scope = MemoryScope(MemoryScopeType.SESSION, "s1"),
                     finishedAt = System.currentTimeMillis() - 5 * 60 * 1000,
                     fullReview = false,
-                    changedPaths = listOf("scene", "/characters/背景.md"),
-                    deletedPaths = emptyList(),
+                    changedFiles = listOf("本局约定", "背景"),
+                    deletedFiles = emptyList(),
                     durationMs = 18_200,
                 ),
                 MemoryConsolidationRun(
                     scope = MemoryScope(MemoryScopeType.SESSION, "s1"),
                     finishedAt = System.currentTimeMillis() - 3600_000,
                     fullReview = false,
-                    changedPaths = emptyList(),
-                    deletedPaths = emptyList(),
+                    changedFiles = emptyList(),
+                    deletedFiles = emptyList(),
                     error = "网络超时",
                     durationMs = 2_000,
                 ),

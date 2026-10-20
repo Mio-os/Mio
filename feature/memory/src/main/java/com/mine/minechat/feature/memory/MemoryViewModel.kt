@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
 import com.mine.minechat.core.domain.repository.MemoryRepository
+import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryConsolidationStatus
 import com.mine.minechat.core.model.MemoryFile
@@ -23,8 +24,8 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /**
- * 设置页·全局记忆 VM（M3方案 §1 M3-5）：两页签共用一条全局文件流（UI 按 path 前缀分页签）——
- * tab0 用户画像 = 非世界文件；tab1 综合记忆 = /world/。沉淀 = 全局路手动档；导出 = 全库 zip（SAF 落盘）。
+ * 设置页·全局记忆 VM：一条全局文件流（UI 按 category 列分两栏页签）——
+ * tab0 用户画像 = PROFILE；tab1 综合记忆 = COMPREHENSIVE。沉淀 = 全局路手动档；导出 = 全库 zip（SAF 落盘）。
  */
 class MemoryViewModel(
     private val memoryRepo: MemoryRepository,
@@ -63,30 +64,34 @@ class MemoryViewModel(
         viewModelScope.launch { memoryRepo.clearRuns(MemoryScope.global()) }
     }
 
-    /** 新建空文件：当前页签决定前缀（用户画像 = /profile/，综合记忆 = /world/）。 */
+    /** 当前页签对应的栏。 */
+    private val tabCategory: MemoryCategory
+        get() = if (_tab.value == 0) MemoryCategory.PROFILE else MemoryCategory.COMPREHENSIVE
+
+    /** 新建空文件：当前页签决定栏（tab0 = 用户画像，tab1 = 综合记忆）。 */
     fun createFile(name: String) {
         val clean = name.trim().replace(Regex("""[\\/:*?"<>|]"""), "")
         if (clean.isEmpty()) {
             _message.value = "文件名不能为空"
             return
         }
-        val path = "${if (_tab.value == 1) "/world/" else "/profile/"}$clean.md"
+        val category = tabCategory
         viewModelScope.launch {
-            when (val existing = memoryRepo.getFile(MemoryScope.global(), path)) {
+            when (memoryRepo.getFile(MemoryScope.global(), category, clean)) {
                 null -> {
-                    val content = "---\ntitle: $clean\ndescription: \naliases: []\n---\n"
-                    when (memoryRepo.writeFile(MemoryScope.global(), path, content, "new")) {
+                    val content = "---\nname: $clean\ndescription: \naliases: []\n---\n"
+                    when (memoryRepo.writeFile(MemoryScope.global(), category, clean, content, "new")) {
                         is MemoryWriteResult.Success -> Unit
-                        is MemoryWriteResult.Conflict -> _message.value = "文件已存在：$path"
-                        is MemoryWriteResult.Rejected -> _message.value = "写入被拒绝：$path"
+                        is MemoryWriteResult.Conflict -> _message.value = "已存在同名文件：$clean"
+                        is MemoryWriteResult.Rejected -> _message.value = "写入被拒绝：$clean"
                     }
                 }
-                else -> _message.value = "文件已存在：$path"
+                else -> _message.value = "已存在同名文件：$clean"
             }
         }
     }
 
-    /** 导出全局记忆 zip（SAF 目标 [uri]；条目 = 文件路径去头斜杠，保留 /profile/ /world/ 目录结构）。 */
+    /** 导出全局记忆 zip（SAF 目标 [uri]；条目 = 栏目录/文件名.md，栏结构保留）。 */
     fun exportTo(uri: Uri, resolver: ContentResolver) {
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
@@ -95,7 +100,8 @@ class MemoryViewModel(
                     resolver.openOutputStream(uri)?.use { out ->
                         ZipOutputStream(out).use { zip ->
                             all.forEach { file ->
-                                zip.putNextEntry(ZipEntry(file.path.trimStart('/')))
+                                val dir = if (file.category == MemoryCategory.PROFILE) "profile" else "comprehensive"
+                                zip.putNextEntry(ZipEntry("$dir/${file.name}.md"))
                                 zip.write(file.content.toByteArray())
                                 zip.closeEntry()
                             }

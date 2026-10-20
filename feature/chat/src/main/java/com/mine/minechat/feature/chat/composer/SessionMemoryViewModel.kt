@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
 import com.mine.minechat.core.domain.repository.MemoryRepository
+import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryConsolidationStatus
 import com.mine.minechat.core.model.MemoryFile
@@ -78,7 +79,7 @@ class SessionMemoryViewModel(
         viewModelScope.launch { memoryRepo.clearRuns(MemoryScope.session(sid)) }
     }
 
-    /** 新建空文件：当前页签决定前缀（用户画像 = /profile/，综合记忆 = /notes/），随本会话存亡。 */
+    /** 新建空文件：当前页签决定栏（tab0 = 用户画像，tab1 = 综合记忆），随本会话存亡。 */
     fun createFile(name: String) {
         val sid = sessionId.value ?: return
         val clean = name.trim().replace(Regex("""[\\/:*?"<>|]"""), "")
@@ -86,19 +87,19 @@ class SessionMemoryViewModel(
             _message.value = "文件名不能为空"
             return
         }
-        val path = "${if (_tab.value == 0) "/profile/" else "/notes/"}$clean.md"
+        val category = if (_tab.value == 0) MemoryCategory.PROFILE else MemoryCategory.COMPREHENSIVE
         val scope = MemoryScope.session(sid)
         viewModelScope.launch {
-            when (val existing = memoryRepo.getFile(scope, path)) {
+            when (memoryRepo.getFile(scope, category, clean)) {
                 null -> {
-                    val content = "---\ntitle: $clean\ndescription: \naliases: []\n---\n"
-                    when (memoryRepo.writeFile(scope, path, content, "new")) {
+                    val content = "---\nname: $clean\ndescription: \naliases: []\n---\n"
+                    when (memoryRepo.writeFile(scope, category, clean, content, "new")) {
                         is MemoryWriteResult.Success -> Unit
-                        is MemoryWriteResult.Conflict -> _message.value = "文件已存在：$path"
-                        is MemoryWriteResult.Rejected -> _message.value = "写入被拒绝：$path"
+                        is MemoryWriteResult.Conflict -> _message.value = "已存在同名文件：$clean"
+                        is MemoryWriteResult.Rejected -> _message.value = "写入被拒绝：$clean"
                     }
                 }
-                else -> _message.value = "文件已存在：$path"
+                else -> _message.value = "已存在同名文件：$clean"
             }
         }
     }

@@ -1,11 +1,12 @@
 package com.mine.minechat.core.model
 
 /**
- * 记忆域模型（方案 D1：两域三档）。纯数据，markdown 解析/拼装住 core:memory（实现层）。
+ * 记忆域模型（3 级 × 2 栏，2026-10-20 用户拍板四元组：级 + 栏 + 名 + 内容）。纯数据，
+ * markdown 解析/拼装住 core:memory（实现层）。
  */
 enum class MemoryScopeType { SESSION, ASSISTANT, GLOBAL }
 
-/** 一个记忆作用域：GLOBAL（id 恒空串）/ SESSION（id = 会话 id）/ ASSISTANT（id = 助手 id，M2）。 */
+/** 一个记忆作用域：GLOBAL（id 恒空串）/ SESSION（id = 会话 id）/ ASSISTANT（id = 助手 id）。 */
 data class MemoryScope(
     val type: MemoryScopeType,
     val id: String = "",
@@ -18,23 +19,27 @@ data class MemoryScope(
 }
 
 /**
- * 记忆库里的一个 markdown 文件（GLOBAL / ASSISTANT 域）。
- * [content] = frontmatter + 正文全文（模型读写的唯一真身）；title/description/aliases/body
- * 为实现层解析出的字段（UI 消费面）；[version] = SHA-256(content) 前 12 hex，乐观锁用（内容不变版本不变）。
+ * 记忆栏（按对象分）：用户画像（专记用户本人）/ 综合记忆（什么都记）。
+ * 栏是文件的一等字段（工具显式参数 + UI 页签过滤），不再由路径前缀推导。
+ */
+enum class MemoryCategory { PROFILE, COMPREHENSIVE }
+
+/**
+ * 记忆库里的一个文件（四元组：级〔由仓库调用方给 scope〕+ 栏 [category] + 名 [name] + 内容 [content]）。
+ * [name] = 中文主题词（即显示标题，改名 = 重命名文件）；[content] = frontmatter + 正文全文
+ * （模型读写的唯一真身）；description/aliases/body 为实现层解析出的字段（UI 消费面）；
+ * [version] = SHA-256(content) 前 12 hex，乐观锁用（内容不变版本不变）。
  */
 data class MemoryFile(
-    val path: String,
+    val category: MemoryCategory,
+    val name: String,
     val content: String,
-    val title: String = "",
     val description: String = "",
     val aliases: List<String> = emptyList(),
     val body: String = "",
     val updatedAt: Long,
 ) {
     val version: String = versionOf(content)
-
-    /** 所在目录，根目录下为 "/"（清单分组用）。 */
-    val directory: String get() = path.substringBeforeLast('/').ifEmpty { "/" }
 
     companion object {
         /** 单文件字节上限（超限回「合并重复、淘汰过时」指引；唯一权威住 model，对齐 WORKENV_READ_MAX_BYTES 先例）。 */
@@ -65,11 +70,10 @@ data class MemoryConsolidationRun(
     val scope: MemoryScope,
     val finishedAt: Long,
     /** 是否顺带做了全库清理（手动触发）。 */
-    val fullReview: Boolean,
-    val changedPaths: List<String> = emptyList(),
-    val deletedPaths: List<String> = emptyList(),
-    /** changedPaths 里各文件在界面上显示的标题。 */
-    val titles: Map<String, String> = emptyMap(),
+    val fullReview: Boolean = false,
+    /** 本次更新过的文件名（同主题合并进已有文件的也算）。 */
+    val changedFiles: List<String> = emptyList(),
+    val deletedFiles: List<String> = emptyList(),
     val durationMs: Long = 0,
     val error: String? = null,
 )

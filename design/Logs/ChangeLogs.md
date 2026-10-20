@@ -3,6 +3,15 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-20 · 记忆四元组定型：栏升一等列、路径体系整体退役（memory.db v4 清库）
+
+- **用户拍板**（对上一条 3 级×2 栏的再收敛）：「真正的记忆有哪些就行，没必要靠前缀」——栏已由 category 参数表达，路径是多余的中间层；工具就四个参数：**级（scope）+ 栏（category）+ 文件名（name，随便起）+ 内容（content）**。溯源：用户真机发现模型把所有记忆都建到综合栏（gouuser/users 重复怪名）——根因 = 工具无栏引导、路径前缀是隐性约定。
+- **数据层**：memory_file 主键 path → **(scope_type, scope_id, category, name) 四元组**；MemoryCategory（PROFILE/COMPREHENSIVE）一等列；name = 平名字（≤40 字，禁分隔符）即显示标题；frontmatter title 键退役（name 恒写）；normalizeMemoryPath → normalizeMemoryName；**memory.db v3→v4 清库**（装机时生效，上一包装后新攒的记忆会清——已在装前预告）。
+- **工具面四件统一**：memory_write/edit/delete 全部 scope（缺省 assistant）+ category（缺省 comprehensive）+ name + content 参数面；memory_read 缺省读三段清单**每域按「用户画像/综合记忆」栏分组**，带 names 时按级+栏定位读；resolveTarget 级栏语境分流（无语境可读错误）。
+- **沉淀 prompt**：删路径建议段；新增「怎么选栏（category）」+「怎么起名（name）」——**同主题合并进已有文件、别另起新名**（根治 gouuser/users 重复建）；GLOBAL 画像栏 [stated] 纪律保留、综合栏「什么都记」；会话路双桶分工不变。run 历史字段 changedPaths→changedFiles（文件名集合，展示名免回查）。
+- **UI 三级同构**：两栏页签过滤从扫路径前缀 → **查 category 列**；文件行 headline = name、supporting = description；新建弹窗 label 改栏语义（「记入用户画像/综合记忆」）；编辑页标题字段 → 文件名字段（**改名 = 重命名文件**，仓库层锁内写新删旧、撞名可读拒绝，UiState.key 定位锚防漂移）；路由 MemoryFileEditRoute(path) → (name+category+scope+assistantId)；导出 zip 条目 = 栏目录/名.md。
+- **验证**：core:memory 单测 62 例全绿（新增两栏同名共存、重命名撞名、栏分流读等 8 例重写）+ 全链编译 + lineGate 绿。
+
 ## 2026-10-20 · 记忆系统按「3 级 × 2 栏」用户模型整台重写：现场卡概念退役（memory.db v3 清库）
 
 - **用户拍板的模型**（推翻我此前的「内容维度」理解）：三级 = **纯隔离字段**（全局 / 助手 / 会话，防跨会话跨助手泄漏），桶里装的东西**没有本质区别**，AI 建与用户手动建平权；两栏 = **对象**——「用户画像」专门记用户（单独做的一路）、「综合记忆」= 平常说的记忆**什么都记**（信息全给它，它随便写）。**「现场卡」在系统里不存在**——那只是用户以后自己可能在综合记忆里创作的东西。

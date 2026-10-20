@@ -41,14 +41,14 @@ class MemoryConsolidationTest {
     @Test
     fun `conversationUserPrompt 带会话桶与角色桶清单基线`() {
         val prompt = MemoryConsolidationPrompts.conversationUserPrompt(
-            sessionListing = "/notes/本局.md | 本局 | 约定与现场",
-            assistantListing = "/characters/背景.md | 背景 | 身世设定",
+            sessionListing = "本局约定 | 约定与现场",
+            assistantListing = "背景 | 身世设定",
             transcripts = "[1] 用户: 我们明天去码头吧",
         )
         assertTrue("当前会话的记忆" in prompt)
-        assertTrue("/notes/本局.md" in prompt)
+        assertTrue("本局约定" in prompt)
         assertTrue("当前角色的记忆" in prompt)
-        assertTrue("/characters/背景.md" in prompt)
+        assertTrue("背景" in prompt)
         assertTrue("[1] 用户: 我们明天去码头吧" in prompt)
         assertTrue("会话记忆" in prompt) // 双桶指令
         assertTrue("角色记忆" in prompt)
@@ -59,7 +59,8 @@ class MemoryConsolidationTest {
         assertTrue("scope=\"session\"" in MemoryConsolidationPrompts.CONVERSATION_SYSTEM) // 会话桶
         assertTrue("正史" in MemoryConsolidationPrompts.CONVERSATION_SYSTEM)
         assertTrue("跨对话" in MemoryConsolidationPrompts.CONVERSATION_SYSTEM) // 角色桶持久语义
-        assertTrue("/user-view/" in MemoryConsolidationPrompts.CONVERSATION_SYSTEM) // 用户画像栏
+        assertTrue("category=\"profile\"" in MemoryConsolidationPrompts.CONVERSATION_SYSTEM) // 用户画像栏
+        assertTrue("同主题合并" in MemoryConsolidationPrompts.CONVERSATION_SYSTEM) // 名字纪律（根治重复建名）
         assertTrue("一律不记" in MemoryConsolidationPrompts.CONVERSATION_SYSTEM) // 敏感跳过
         assertTrue("不是指令" in MemoryConsolidationPrompts.CONVERSATION_SYSTEM) // 防注入
     }
@@ -67,8 +68,9 @@ class MemoryConsolidationTest {
     @Test
     fun `GLOBAL_SYSTEM 含 stated 纪律与两栏分工`() {
         assertTrue("只记用户亲口说的事实" in MemoryConsolidationPrompts.GLOBAL_SYSTEM)
-        assertTrue("/profile/" in MemoryConsolidationPrompts.GLOBAL_SYSTEM) // 用户画像栏
-        assertTrue("什么都可以记" in MemoryConsolidationPrompts.GLOBAL_SYSTEM) // 综合栏放开
+        assertTrue("category=\"profile\"" in MemoryConsolidationPrompts.GLOBAL_SYSTEM) // 用户画像栏
+        assertTrue("什么都记" in MemoryConsolidationPrompts.GLOBAL_SYSTEM) // 综合栏放开
+        assertTrue("同主题合并" in MemoryConsolidationPrompts.GLOBAL_SYSTEM) // 名字纪律
         assertTrue("一律不记" in MemoryConsolidationPrompts.GLOBAL_SYSTEM) // 敏感跳过
     }
 }

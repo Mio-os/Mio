@@ -9,6 +9,7 @@ import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.CardGroupScope
 import com.mine.minechat.core.designsystem.component.EntityIcon
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.MemoryFile
 import java.time.Instant
 import java.time.ZoneId
@@ -16,18 +17,20 @@ import java.time.format.DateTimeFormatter
 
 /**
  * 记忆文件行集（全局/助手/会话三处复用，两次法则上提）：EntityCard 行 + 行尾日期；空态由调用方给。
- * 沉淀状态分区已撤（M3 后演进：状态/历史收进 MemoryHistoryDialog，页面 body 只放记忆）。
+ * name 即标题；supporting = description（有则显示）。
  */
 internal fun CardGroupScope.memoryFileItems(
     files: List<MemoryFile>,
-    onFileClick: (path: String) -> Unit,
+    onFileClick: (name: String, category: MemoryCategory) -> Unit,
 ) {
     files.forEach { file ->
         item(
-            onClick = { onFileClick(file.path) },
-            leadingContent = { EntityIcon(name = file.title) },
-            headlineContent = { Text(file.title) },
-            supportingContent = { Text(file.path) },
+            onClick = { onFileClick(file.name, file.category) },
+            leadingContent = { EntityIcon(name = file.name) },
+            headlineContent = { Text(file.name) },
+            supportingContent = if (file.description.isBlank()) null else {
+                { Text(file.description) }
+            },
             trailingContent = {
                 Text(
                     text = file.updatedAt.toDateString(),
@@ -52,12 +55,14 @@ private fun MemoryFileItemsPreview() {
             memoryFileItems(
                 files = listOf(
                     MemoryFile(
-                        path = "/profile/饮食.md",
-                        content = "---\ntitle: 饮食\n---\n- 不吃香菜",
+                        category = MemoryCategory.PROFILE,
+                        name = "饮食",
+                        content = "---\nname: 饮食\n---\n- 不吃香菜",
+                        description = "口味偏好",
                         updatedAt = System.currentTimeMillis(),
                     ),
                 ),
-                onFileClick = {},
+                onFileClick = { _, _ -> },
             )
         }
     }

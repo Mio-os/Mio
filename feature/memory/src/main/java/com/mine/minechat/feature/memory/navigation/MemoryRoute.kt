@@ -11,10 +11,11 @@ data object MemoryRoute : NavKey
 @Serializable
 data class AssistantMemoryRoute(val assistantId: String) : NavKey
 
-/** 记忆文件编辑页路由（[path] = 虚拟路径；[scope] = "assistant" / "global"；assistant 域须带 [assistantId] 钉死归属）。 */
+/** 记忆文件编辑页路由（四元组定位：[name] + [category]；[scope] = "assistant" / "global"；assistant 域须带 [assistantId] 钉死归属）。 */
 @Serializable
 data class MemoryFileEditRoute(
-    val path: String,
+    val name: String,
+    val category: String = "comprehensive",
     val scope: String = "global",
     val assistantId: String = "",
 ) : NavKey

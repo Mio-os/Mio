@@ -1,16 +1,16 @@
 package com.mine.minechat.core.memory.store
 
 /**
- * 记忆文件 frontmatter 纯函数（方案 §3.5：content = frontmatter + 正文全文，markdown 是模型读写真身）。
+ * 记忆文件 frontmatter 纯函数（content = frontmatter + 正文全文，markdown 是模型读写真身）。
  *
  * 只支持最小子集：`key: value` 单行键值 + `aliases: [a, b]` 列表——值用**首个冒号**切分，
  * 含冒号的描述不炸；围栏残缺（无闭合 ---）时整段原文都算正文（宽容解析，不丢用户数据）。
- * 界面消费的解析字段（title/description/aliases）由 Mappers 填进域模型。
+ * 界面消费的解析字段（description/aliases）由 Mappers 填进域模型；文件名 name 住数据列
+ * （frontmatter 里仍写一份供模型直读全文时自识别，解析层不消费）。
  */
 internal object MemoryFrontmatter {
 
     private const val FENCE = "---"
-    internal const val KEY_TITLE = "title"
     internal const val KEY_DESCRIPTION = "description"
     internal const val KEY_ALIASES = "aliases"
     internal const val KEY_NAME = "name"
@@ -44,12 +44,11 @@ internal object MemoryFrontmatter {
     }
 
     /**
-     * 由字段拼装全文：name 跟着路径走恒写；title/description/aliases 留空不写；
+     * 由字段拼装全文：name（文件名即标题）恒写；description/aliases 留空不写；
      * [extra] 携带需保真的其他键（编辑页往返不吞未知字段）。
      */
     fun compose(
         name: String,
-        title: String,
         description: String,
         aliases: List<String>,
         body: String,
@@ -57,7 +56,6 @@ internal object MemoryFrontmatter {
     ): String = buildString {
         appendLine(FENCE)
         appendLine("$KEY_NAME: $name")
-        if (title.isNotBlank()) appendLine("$KEY_TITLE: ${title.singleLine()}")
         if (description.isNotBlank()) appendLine("$KEY_DESCRIPTION: ${description.singleLine()}")
         if (aliases.isNotEmpty()) appendLine("$KEY_ALIASES: ${aliases.joinToString(", ", "[", "]")}")
         extra.forEach { (key, value) -> appendLine("$key: $value") }

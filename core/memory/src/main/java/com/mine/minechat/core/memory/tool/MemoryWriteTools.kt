@@ -4,9 +4,10 @@ import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.MemoryRepository
 import com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID
 import com.mine.minechat.core.domain.tool.Tool
-import com.mine.minechat.core.model.MemoryWriteResult
+import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.MemoryScopeType
+import com.mine.minechat.core.model.MemoryWriteResult
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.ToolSource
@@ -21,8 +22,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 /**
- * 记忆写入三件（3 级 × 2 栏模型）：
- * [MemoryWriteTool] 新建/整卡覆写；[MemoryEditTool] 精确替换（old_str 须唯一，空 new_str = 删行）；
+ * 记忆写入三件（3 级 × 2 栏四元组：scope + category + name + content）：
+ * [MemoryWriteTool] 新建/整文覆写；[MemoryEditTool] 精确替换（old_str 须唯一，空 new_str = 删行）；
  * [MemoryDeleteTool] 整文件删（仅用户明确要求遗忘时）。
  * 乐观锁冲突回传最新内容供模型同轮合并重试；全失败态可读文本绝不抛。
  */
@@ -38,42 +39,37 @@ class MemoryWriteTool internal constructor(
 
     override val definition = ToolDefinition(
         name = "memory_write",
-        description = "新建或整体覆盖一份记忆文件（markdown，含 frontmatter）。" +
-            "path = \"/characters/背景.md\" 等以 .md 结尾的绝对路径。scope 缺省（\"assistant\"）= 当前角色自己的记忆〔关于本角色/剧情/设定的信息〕，" +
-            "\"session\" = 本会话域〔随本会话存亡的临时记忆〕，" +
-            "\"global\" = 用户全局记忆〔关于用户本人的长期事实〕。if_version 传最近一次读到的 version（新建传 \"new\"）。仅在用户明确要求记住某事时使用。",
+        description = "新建或整体覆盖一份记忆文件。name = 简洁主题词（中文优先，同一主题合并进已有文件别另起新名）。" +
+            "scope = 级（隔离范围）：\"assistant\" = 当前角色自己的记忆〔缺省〕/ \"session\" = 本会话域〔随本会话存亡〕" +
+            " / \"global\" = 用户全局记忆〔所有角色可见〕。category = 栏（记什么）：\"comprehensive\" = 综合记忆〔缺省，" +
+            "剧情/设定/关系/事件，什么都可记〕/ \"profile\" = 用户画像〔只记用户本人的事实〕。" +
+            "if_version 传最近一次读到的 version（新建传 \"new\"）。仅在用户明确要求记住某事时使用。",
         inputSchema = writeSchema(
             extra = {
                 put("content", buildJsonObject {
                     put("type", "string")
-                    put("description", "完整新内容（markdown；文件含 frontmatter）")
+                    put("description", "完整新内容（markdown；开头 frontmatter：name/description/aliases）")
                 })
-                put(
-                    "scope",
-                    buildJsonObject {
-                        put("type", "string")
-                        put("enum", buildJsonArray { add("assistant"); add("session"); add("global") })
-                        put("description", "目标域：assistant = 当前角色的记忆（缺省）/ session = 当前会话域（随本会话存亡）/ global = 用户全局记忆")
-                    },
-                )
+                putScopeSchema()
+                putCategorySchema()
                 put("if_version", ifVersionSchema())
             },
-            required = { add("path"); add("content") },
+            required = { add("name"); add("content") },
         ),
         source = ToolSource.LOCAL,
         group = MEMORY_TOOL_ID,
     )
 
     override suspend fun invoke(arguments: JsonObject): ToolResultContent = withContext(Dispatchers.IO) {
-        val path = arguments.argString("path")
+        val name = arguments.argString("name")
         val content = arguments.argString("content")
-        if (path.isBlank() || content.isBlank()) {
-            return@withContext ToolResultContent("❌ 缺少参数 path 或 content。", isError = true)
+        if (name.isBlank() || content.isBlank()) {
+            return@withContext ToolResultContent("❌ 缺少参数 name 或 content。", isError = true)
         }
         val ifVersion = arguments.argString("if_version").ifBlank { null }
-        val (scope, scopeError) = resolver.resolveFileScope(arguments.argString("scope"))
-        if (scopeError != null) return@withContext ToolResultContent(scopeError, isError = true)
-        toolResultOf(path, memoryRepo.writeFile(scope, path, content, ifVersion))
+        val target = resolver.resolveTarget(arguments.argString("scope"), arguments.argString("category"))
+        if (target.error != null) return@withContext ToolResultContent(target.error!!, isError = true)
+        toolResultOf(name, memoryRepo.writeFile(target.scope!!, target.category!!, name, content, ifVersion))
     }
 }
 
@@ -85,7 +81,8 @@ class MemoryEditTool internal constructor(
     override val definition = ToolDefinition(
         name = "memory_edit",
         description = "在记忆文件里做一处精确替换（old_str 必须在文件中唯一）。new_str 留空 = 删除那一行。" +
-            "scope 缺省（\"assistant\"）= 当前角色自己的记忆，\"session\" = 本会话域，\"global\" = 用户全局记忆。if_version 传最近一次读到的 version。",
+            "scope = 级（缺省 \"assistant\" 当前角色）；category = 栏（缺省 \"comprehensive\" 综合）。" +
+            "if_version 传最近一次读到的 version。",
         inputSchema = writeSchema(
             extra = {
                 put("old_str", buildJsonObject {
@@ -96,33 +93,27 @@ class MemoryEditTool internal constructor(
                     put("type", "string")
                     put("description", "替换后的文本；留空 = 删除该行")
                 })
-                put(
-                    "scope",
-                    buildJsonObject {
-                        put("type", "string")
-                        put("enum", buildJsonArray { add("assistant"); add("session"); add("global") })
-                        put("description", "目标域：assistant = 当前角色的记忆（缺省）/ session = 当前会话域（随本会话存亡）/ global = 用户全局记忆")
-                    },
-                )
+                putScopeSchema()
+                putCategorySchema()
                 put("if_version", ifVersionSchema())
             },
-            required = { add("path"); add("old_str") },
+            required = { add("name"); add("old_str") },
         ),
         source = ToolSource.LOCAL,
         group = MEMORY_TOOL_ID,
     )
 
     override suspend fun invoke(arguments: JsonObject): ToolResultContent = withContext(Dispatchers.IO) {
-        val path = arguments.argString("path")
+        val name = arguments.argString("name")
         val oldStr = arguments.argString("old_str")
-        if (path.isBlank() || oldStr.isBlank()) {
-            return@withContext ToolResultContent("❌ 缺少参数 path 或 old_str。", isError = true)
+        if (name.isBlank() || oldStr.isBlank()) {
+            return@withContext ToolResultContent("❌ 缺少参数 name 或 old_str。", isError = true)
         }
         val newStr = arguments.argString("new_str")
         val ifVersion = arguments.argString("if_version").ifBlank { null }
-        val (scope, scopeError) = resolver.resolveFileScope(arguments.argString("scope"))
-        if (scopeError != null) return@withContext ToolResultContent(scopeError, isError = true)
-        toolResultOf(path, memoryRepo.replaceInFile(scope, path, oldStr, newStr, ifVersion))
+        val target = resolver.resolveTarget(arguments.argString("scope"), arguments.argString("category"))
+        if (target.error != null) return@withContext ToolResultContent(target.error!!, isError = true)
+        toolResultOf(name, memoryRepo.replaceInFile(target.scope!!, target.category!!, name, oldStr, newStr, ifVersion))
     }
 }
 
@@ -134,59 +125,76 @@ class MemoryDeleteTool internal constructor(
     override val definition = ToolDefinition(
         name = "memory_delete",
         description = "删除一份记忆文件（仅在用户明确要求彻底遗忘某主题时使用）。" +
-            "scope 缺省（\"assistant\"）= 当前角色自己的记忆，\"session\" = 本会话域，\"global\" = 用户全局记忆。if_version 传最近一次读到的 version。",
+            "scope = 级（缺省 \"assistant\" 当前角色）；category = 栏（缺省 \"comprehensive\" 综合）。" +
+            "if_version 传最近一次读到的 version。",
         inputSchema = writeSchema(
             extra = {
-                put(
-                    "scope",
-                    buildJsonObject {
-                        put("type", "string")
-                        put("enum", buildJsonArray { add("assistant"); add("session"); add("global") })
-                        put("description", "目标域：assistant = 当前角色的记忆（缺省）/ session = 当前会话域（随本会话存亡）/ global = 用户全局记忆")
-                    },
-                )
+                putScopeSchema()
+                putCategorySchema()
                 put("if_version", ifVersionSchema())
             },
-            required = { add("path") },
+            required = { add("name") },
         ),
         source = ToolSource.LOCAL,
         group = MEMORY_TOOL_ID,
     )
 
     override suspend fun invoke(arguments: JsonObject): ToolResultContent = withContext(Dispatchers.IO) {
-        val path = arguments.argString("path")
-        if (path.isBlank()) return@withContext ToolResultContent("❌ 缺少参数 path。", isError = true)
+        val name = arguments.argString("name")
+        if (name.isBlank()) return@withContext ToolResultContent("❌ 缺少参数 name。", isError = true)
         val ifVersion = arguments.argString("if_version").ifBlank { null }
-        val (scope, scopeError) = resolver.resolveFileScope(arguments.argString("scope"))
-        if (scopeError != null) return@withContext ToolResultContent(scopeError, isError = true)
-        toolResultOf(path, memoryRepo.deleteFile(scope, path, ifVersion))
+        val target = resolver.resolveTarget(arguments.argString("scope"), arguments.argString("category"))
+        if (target.error != null) return@withContext ToolResultContent(target.error!!, isError = true)
+        toolResultOf(name, memoryRepo.deleteFile(target.scope!!, target.category!!, name, ifVersion))
     }
 }
 
 // ---- 私有小件 ----
 
-/** scope 参数 → 域（M2-2 缺省 assistant；M3 后演进加 session 三值；具体 id 由调用方结合 resolver 填）。 */
+/** scope 参数 → 级（缺省 assistant；具体 id 由调用方结合 resolver 填）。 */
 internal fun fileScopeOf(scopeRaw: String): MemoryScope = when (scopeRaw.trim().lowercase()) {
     "global" -> MemoryScope.global()
     "session" -> MemoryScope(MemoryScopeType.SESSION, "")
     else -> MemoryScope(MemoryScopeType.ASSISTANT, "")
 }
 
-/** scope 域 + resolver → 具体域（assistant/session 需语境 id；缺语境 = 可读错误）。 */
-internal suspend fun MemoryContextResolver.resolveFileScope(scopeRaw: String): Pair<MemoryScope, String?> {
+/** category 参数 → 栏（缺省综合）。 */
+internal fun categoryOf(categoryRaw: String): MemoryCategory =
+    if (categoryRaw.trim().lowercase() == "profile") MemoryCategory.PROFILE else MemoryCategory.COMPREHENSIVE
+
+/** 四元组定位结果（scope/category 或可读错误）。 */
+internal data class MemoryTarget(val scope: MemoryScope?, val category: MemoryCategory?, val error: String?)
+
+/** scope + category + resolver → 具体级与栏（assistant/session 需语境 id；缺语境 = 可读错误）。 */
+internal suspend fun MemoryContextResolver.resolveTarget(scopeRaw: String, categoryRaw: String): MemoryTarget {
+    val category = categoryOf(categoryRaw)
     val scope = fileScopeOf(scopeRaw)
-    if (scope.type == MemoryScopeType.ASSISTANT) {
-        val assistantId = assistantId()
-            ?: return scope to "❌ 当前没有选中助手，无法操作角色记忆；如要操作全局请传 scope=\"global\"。"
-        return MemoryScope.assistant(assistantId) to null
+    return when (scope.type) {
+        MemoryScopeType.ASSISTANT -> {
+            val assistantId = assistantId()
+                ?: return MemoryTarget(scope, category, "❌ 当前没有选中助手，无法操作角色记忆；如要操作全局请传 scope=\"global\"。")
+            MemoryTarget(MemoryScope.assistant(assistantId), category, null)
+        }
+        MemoryScopeType.SESSION -> {
+            val sessionId = sessionId()
+                ?: return MemoryTarget(scope, category, "❌ 当前没有会话语境，无法操作会话记忆。")
+            MemoryTarget(MemoryScope.session(sessionId), category, null)
+        }
+        MemoryScopeType.GLOBAL -> MemoryTarget(MemoryScope.global(), category, null)
     }
-    if (scope.type == MemoryScopeType.SESSION) {
-        val sessionId = sessionId()
-            ?: return scope to "❌ 当前没有会话语境，无法操作会话记忆。"
-        return MemoryScope.session(sessionId) to null
-    }
-    return scope to null
 }
+
+private fun kotlinx.serialization.json.JsonObjectBuilder.putScopeSchema() = put("scope", buildJsonObject {
+    put("type", "string")
+    put("enum", buildJsonArray { add("assistant"); add("session"); add("global") })
+    put("description", "级：assistant = 当前角色的记忆（缺省）/ session = 当前会话域（随本会话存亡）/ global = 用户全局记忆")
+})
+
+private fun kotlinx.serialization.json.JsonObjectBuilder.putCategorySchema() = put("category", buildJsonObject {
+    put("type", "string")
+    put("enum", buildJsonArray { add("comprehensive"); add("profile") })
+    put("description", "栏：comprehensive = 综合记忆（缺省，什么都可记）/ profile = 用户画像（只记用户本人的事实）")
+})
 
 private fun ifVersionSchema() = buildJsonObject {
     put("type", "string")
@@ -201,9 +209,9 @@ private fun writeSchema(
     put(
         "properties",
         buildJsonObject {
-            put("path", buildJsonObject {
+            put("name", buildJsonObject {
                 put("type", "string")
-                put("description", "目标路径（以 .md 结尾的绝对路径，如 /characters/背景.md）")
+                put("description", "文件名（简洁主题词，中文优先；同主题合并进已有文件，别另起新名）")
             })
             extra()
         },
@@ -214,21 +222,21 @@ private fun writeSchema(
 internal fun JsonObject.argString(key: String): String =
     runCatching { this[key]?.jsonPrimitive?.contentOrNull.orEmpty() }.getOrDefault("")
 
-/** 三态 → 可读文本；Conflict 附最新内容与版本（模型可同轮合并重试，方案 D4）。 */
-internal fun toolResultOf(path: String, result: MemoryWriteResult): ToolResultContent = when (result) {
+/** 三态 → 可读文本；Conflict 附最新内容与版本（模型可同轮合并重试）。 */
+internal fun toolResultOf(name: String, result: MemoryWriteResult): ToolResultContent = when (result) {
     is MemoryWriteResult.Success -> {
         val file = result.file
-        if (file == null) ToolResultContent("已删除 $path。")
-        else ToolResultContent("已写入 ${file.path}（version=${file.version}）。")
+        if (file == null) ToolResultContent("已删除 $name。")
+        else ToolResultContent("已写入 $name（version=${file.version}）。")
     }
 
     is MemoryWriteResult.Conflict -> {
         val current = result.current
         val builder = StringBuilder("❌ 版本冲突：")
         if (current == null) {
-            builder.append("$path 不存在。请先用 memory_write 新建（if_version=\"new\"）。")
+            builder.append("$name 不存在。请先用 memory_write 新建（if_version=\"new\"）。")
         } else {
-            builder.append("$path 已被修改。请把你的改动合并进最新内容后重试。")
+            builder.append("$name 已被修改。请把你的改动合并进最新内容后重试。")
             builder.append("\ncurrent_version: ").append(current.version)
             builder.append("\ncurrent_content:\n").append(current.content)
         }

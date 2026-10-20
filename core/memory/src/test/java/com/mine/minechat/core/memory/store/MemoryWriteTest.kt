@@ -1,5 +1,7 @@
 package com.mine.minechat.core.memory.store
 
+import com.mine.minechat.core.model.MemoryCategory
+import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.MemoryScopeType
 import com.mine.minechat.core.model.MemoryWriteResult
@@ -9,10 +11,11 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** 仓库写路径契约（方案 §4.1）：乐观锁三态 / 唯一替换 / 48KB / 护栏前置。 */
+/** 仓库写路径契约（四元组）：乐观锁三态 / 唯一替换 / 48KB / 护栏前置 / 重命名。 */
 class MemoryWriteTest {
 
     private val global = MemoryScope.global()
+    private val food = MemoryCategory.COMPREHENSIVE
 
     private fun repo(fakes: Fakes = Fakes()) = fakes to MemoryRepositoryImpl(fakes.file, fakes.progress, FakeMemoryRunDao())
 
@@ -22,9 +25,9 @@ class MemoryWriteTest {
         val runs: FakeMemoryRunDao = FakeMemoryRunDao(),
     )
 
-    private suspend fun createFood(fakes: Fakes, content: String = "- [stated] 不吃香菜\n"): com.mine.minechat.core.model.MemoryFile {
+    private suspend fun createFood(fakes: Fakes, content: String = "- [stated] 不吃香菜\n"): MemoryFile {
         val result = MemoryRepositoryImpl(fakes.file, fakes.progress, FakeMemoryRunDao())
-            .writeFile(global, "/topics/food.md", content, "new")
+            .writeFile(global, food, "饮食", content, "new")
         return (result as MemoryWriteResult.Success).file!!
     }
 
@@ -32,15 +35,15 @@ class MemoryWriteTest {
     fun `new 版本新建成功且可读回`() = suspendTest {
         val (fakes, repo) = repo()
         val file = createFood(fakes)
-        assertEquals("/topics/food.md", file.path)
-        assertEquals(file.content, repo.getFile(global, "/topics/food.md")?.content)
+        assertEquals("饮食", file.name)
+        assertEquals(file.content, repo.getFile(global, food, "饮食")?.content)
     }
 
     @Test
     fun `已存在时 new 冲突并回传当前内容`() = suspendTest {
         val (fakes, repo) = repo()
         createFood(fakes)
-        val result = repo.writeFile(global, "/topics/food.md", "别的", "new")
+        val result = repo.writeFile(global, food, "饮食", "别的", "new")
         val conflict = result as MemoryWriteResult.Conflict
         assertNotNull(conflict.current)
         assertEquals("- [stated] 不吃香菜\n", conflict.current!!.content)
@@ -50,44 +53,52 @@ class MemoryWriteTest {
     fun `版本匹配才写入且内容变版本变`() = suspendTest {
         val (fakes, repo) = repo()
         val file = createFood(fakes)
-        val wrong = repo.writeFile(global, "/topics/food.md", "新内容", "deadbeef0000")
+        val wrong = repo.writeFile(global, food, "饮食", "新内容", "deadbeef0000")
         assertTrue(wrong is MemoryWriteResult.Conflict)
-        val right = repo.writeFile(global, "/topics/food.md", "新内容\n", file.version)
+        val right = repo.writeFile(global, food, "饮食", "新内容\n", file.version)
         assertTrue(right is MemoryWriteResult.Success)
         val updated = (right as MemoryWriteResult.Success).file!!
         assertTrue(updated.version != file.version)
     }
 
     @Test
-    fun `null 版本免校验直接覆盖（UI 通道）`() = suspendTest {
+    fun `null 版本免校验：已有文件直接覆盖（UI 通道）`() = suspendTest {
         val (fakes, repo) = repo()
         createFood(fakes)
-        val result = repo.writeFile(global, "/topics/food.md", "覆盖\n", null)
+        val result = repo.writeFile(global, food, "饮食", "覆盖\n", null)
         assertTrue(result is MemoryWriteResult.Success)
-        assertEquals("覆盖\n", repo.getFile(global, "/topics/food.md")?.content)
+        assertEquals("覆盖\n", repo.getFile(global, food, "饮食")?.content)
     }
 
     @Test
-    fun `SESSION 域文件写放行（M3 后演进：会话文件随本会话同寿）`() = suspendTest {
+    fun `null 版本对不存在的文件也放行（UI 通道免校验建新）`() = suspendTest {
+        val (_, repo) = repo()
+        val result = repo.writeFile(global, food, "新建", "x\n", null)
+        assertTrue(result is MemoryWriteResult.Success)
+        assertEquals("x\n", repo.getFile(global, food, "新建")?.content)
+    }
+
+    @Test
+    fun `SESSION 域文件写放行（会话文件随本会话同寿）`() = suspendTest {
         val (fakes, repo) = repo()
         val session = MemoryScope(MemoryScopeType.SESSION, "s1")
-        val result = repo.writeFile(session, "/notes/本局约定.md", "x", "new")
+        val result = repo.writeFile(session, food, "本局约定", "x", "new")
         assertTrue(result is MemoryWriteResult.Success)
-        assertEquals("x", repo.getFile(session, "/notes/本局约定.md")?.content)
+        assertEquals("x", repo.getFile(session, food, "本局约定")?.content)
         assertEquals(1, fakes.file.getByScope("SESSION", "s1").size)
     }
 
     @Test
-    fun `路径不合法被拒`() = suspendTest {
+    fun `文件名不合法被拒`() = suspendTest {
         val (_, repo) = repo()
-        val result = repo.writeFile(global, "/../escape.md", "x", "new")
+        val result = repo.writeFile(global, food, "../escape", "x", "new")
         assertTrue(result is MemoryWriteResult.Rejected)
     }
 
     @Test
     fun `敏感内容拒写（护栏前置于乐观锁）`() = suspendTest {
         val (_, repo) = repo()
-        val result = repo.writeFile(global, "/topics/ids.md", "证件 11010519491231002X", "new")
+        val result = repo.writeFile(global, food, "证件", "证件 11010519491231002X", "new")
         val rejected = result as MemoryWriteResult.Rejected
         assertTrue(rejected.reason.contains("拒绝写入"))
     }
@@ -96,61 +107,76 @@ class MemoryWriteTest {
     fun `48KB 超限被拒`() = suspendTest {
         val (_, repo) = repo()
         val big = "a".repeat(48 * 1024 + 1)
-        val result = repo.writeFile(global, "/topics/big.md", big, "new")
+        val result = repo.writeFile(global, food, "大文件", big, "new")
         assertTrue((result as MemoryWriteResult.Rejected).reason.contains("上限"))
     }
 
     @Test
     fun `str_replace 唯一匹配生效`() = suspendTest {
         val (fakes, repo) = repo()
-        val file = createFood(fakes, "- [stated] 不吃香菜\n- [stated] 喜欢火锅\n")
-        val result = repo.replaceInFile(global, "/topics/food.md", "喜欢火锅", "喜欢清淡", null)
+        createFood(fakes, "- [stated] 不吃香菜\n- [stated] 喜欢火锅\n")
+        val result = repo.replaceInFile(global, food, "饮食", "喜欢火锅", "喜欢清淡", null)
         assertTrue(result is MemoryWriteResult.Success)
-        assertTrue(repo.getFile(global, "/topics/food.md")!!.content.contains("喜欢清淡"))
+        assertTrue(repo.getFile(global, food, "饮食")!!.content.contains("喜欢清淡"))
     }
 
     @Test
     fun `str_replace 多处匹配与找不到都被拒`() = suspendTest {
         val (fakes, repo) = repo()
         createFood(fakes, "- [stated] A\n- [stated] A\n")
-        assertTrue(repo.replaceInFile(global, "/topics/food.md", "A", "B", null) is MemoryWriteResult.Rejected)
-        assertTrue(repo.replaceInFile(global, "/topics/food.md", "不存在", "B", null) is MemoryWriteResult.Rejected)
+        assertTrue(repo.replaceInFile(global, food, "饮食", "A", "B", null) is MemoryWriteResult.Rejected)
+        assertTrue(repo.replaceInFile(global, food, "饮食", "不存在", "B", null) is MemoryWriteResult.Rejected)
     }
 
     @Test
     fun `空 new_str 删整行不留空行`() = suspendTest {
         val (fakes, repo) = repo()
         createFood(fakes, "- [stated] A\n- [stated] B\n- [stated] C\n")
-        repo.replaceInFile(global, "/topics/food.md", "- [stated] B\n", "", null)
-        assertEquals("- [stated] A\n- [stated] C\n", repo.getFile(global, "/topics/food.md")!!.content)
+        repo.replaceInFile(global, food, "饮食", "- [stated] B\n", "", null)
+        assertEquals("- [stated] A\n- [stated] C\n", repo.getFile(global, food, "饮食")!!.content)
     }
 
     @Test
     fun `追加一行到已有文件`() = suspendTest {
         val (fakes, repo) = repo()
         createFood(fakes, "- [stated] A\n")
-        repo.appendToFile(global, "/topics/food.md", "- [stated] B", null)
-        assertEquals("- [stated] A\n- [stated] B\n", repo.getFile(global, "/topics/food.md")!!.content)
+        repo.appendToFile(global, food, "饮食", "- [stated] B", null)
+        assertEquals("- [stated] A\n- [stated] B\n", repo.getFile(global, food, "饮食")!!.content)
     }
 
     @Test
-    fun `字段直写保留未知 frontmatter 键`() = suspendTest {
+    fun `字段直写保留未知 frontmatter 键且支持重命名`() = suspendTest {
         val (fakes, repo) = repo()
-        createFood(fakes, "---\nname: food\ncustom: keep\n---\n\n旧正文\n")
-        val result = repo.updateFileFields(global, "/topics/food.md", "饮食", "忌口", listOf("吃"), "新正文\n")
+        createFood(fakes, "---\nname: 饮食\ncustom: keep\n---\n\n旧正文\n")
+        val result = repo.updateFileFields(global, food, "饮食", "饮食偏好", "忌口", listOf("吃"), "新正文\n")
         assertTrue(result is MemoryWriteResult.Success)
-        val content = repo.getFile(global, "/topics/food.md")!!.content
+        val content = repo.getFile(global, food, "饮食偏好")!!.content
         assertTrue(content.contains("custom: keep"))
         assertTrue(content.contains("新正文"))
+        assertNull(repo.getFile(global, food, "饮食")) // 旧名已被重命名走
+    }
+
+    @Test
+    fun `重命名撞已存在名被拒`() = suspendTest {
+        val (fakes, repo) = repo()
+        createFood(fakes)
+        createFood2(fakes)
+        val result = repo.updateFileFields(global, food, "饮食", "口味", "忌口", emptyList(), "x\n")
+        assertTrue((result as MemoryWriteResult.Rejected).reason.contains("同名"))
+    }
+
+    private suspend fun createFood2(fakes: Fakes) {
+        MemoryRepositoryImpl(fakes.file, fakes.progress, FakeMemoryRunDao())
+            .writeFile(global, food, "口味", "- y", "new")
     }
 
     @Test
     fun `删除文件与进度清理`() = suspendTest {
         val (fakes, repo) = repo()
         val file = createFood(fakes)
-        val deleted = repo.deleteFile(global, "/topics/food.md", file.version)
+        val deleted = repo.deleteFile(global, food, "饮食", file.version)
         assertTrue(deleted is MemoryWriteResult.Success)
-        assertNull(repo.getFile(global, "/topics/food.md"))
+        assertNull(repo.getFile(global, food, "饮食"))
     }
 }
 

@@ -27,6 +27,7 @@ import com.mine.minechat.core.designsystem.component.SettingsTabsPage
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.feature.memory.component.CreateFileDialog
 import com.mine.minechat.feature.memory.component.MemoryHistoryDialog
@@ -35,8 +36,8 @@ import org.koin.androidx.compose.koinViewModel
 
 /**
  * 助手记忆页（M3 后演进·三级同构「记忆」，入口 = 助手详情页·功能配置第三项）：
- * 底部两页签「角色画像（默认 = /user-view/，这个角色眼中的你）/ 综合记忆（其余 = /characters//state//facts/）」；
- * 顶栏右侧三钮 [History=沉淀历史弹窗][⟳=沉淀角色记忆][+ = 新建页签前缀文件]；
+ * 底部两页签「用户画像（默认，这个角色眼中的你）/ 综合记忆」——按 category 列过滤；
+ * 顶栏右侧三钮 [History=沉淀历史弹窗][⟳=沉淀角色记忆][+ = 新建页签栏文件]；
  * body 只放记忆本体——空态一行「暂无记忆」不画气泡；路由 assistantId 钉死归属，标题与全局页统一就叫「记忆」。
  */
 @Composable
@@ -44,7 +45,7 @@ fun AssistantMemoryScreen(
     assistantId: String,
     viewModel: AssistantMemoryViewModel = koinViewModel(),
     onBack: () -> Unit = {},
-    onFileClick: (path: String) -> Unit,
+    onFileClick: (name: String, category: MemoryCategory) -> Unit,
 ) {
     LaunchedEffect(assistantId) { viewModel.load(assistantId) }
     val files by viewModel.files.collectAsStateWithLifecycle()
@@ -102,7 +103,7 @@ private fun AssistantMemoryContent(
     tab: Int,
     onTabSelect: (Int) -> Unit,
     onBack: () -> Unit,
-    onFileClick: (path: String) -> Unit,
+    onFileClick: (name: String, category: MemoryCategory) -> Unit,
     onAddFile: () -> Unit,
     onOrganize: () -> Unit,
     onShowHistory: () -> Unit = {},
@@ -139,7 +140,7 @@ private fun AssistantMemoryContent(
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {
             val viewTab = tab == 0
-            val shown = files.filter { (it.path.startsWith("/user-view/")) == viewTab }
+            val shown = files.filter { (it.category == MemoryCategory.PROFILE) == viewTab }
             if (shown.isEmpty()) {
                 Text(
                     text = stringResource(R.string.memory_empty),
@@ -163,15 +164,16 @@ private fun AssistantMemoryScreenPreview() {
         AssistantMemoryContent(
             files = listOf(
                 MemoryFile(
-                    path = "/user-view/用户.md",
-                    content = "---\ntitle: 用户\n---\n- 称呼TA为「教授」",
+                    category = MemoryCategory.PROFILE,
+                    name = "用户",
+                    content = "---`nname: 用户`n---`n- 称呼TA为「教授」",
                     updatedAt = System.currentTimeMillis(),
                 ),
             ),
             tab = 0,
             onTabSelect = {},
             onBack = {},
-            onFileClick = {},
+            onFileClick = { _, _ -> },
             onAddFile = {},
             onOrganize = {},
             onShowHistory = {},

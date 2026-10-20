@@ -29,9 +29,8 @@ internal class MemoryConsolidationLoop(
         val modelContext = request.modelContext
         val provider = modelContext.provider
             ?: return request.fail("模型上下文缺失。")
-        val changedPaths = mutableListOf<String>()
-        val deletedPaths = mutableListOf<String>()
-        val titles = mutableMapOf<String, String>()
+        val changedFiles = mutableListOf<String>()
+        val deletedFiles = mutableListOf<String>()
         var finalText: String? = null
         try {
             var history = listOf(
@@ -70,7 +69,7 @@ internal class MemoryConsolidationLoop(
                     val result = tool?.invoke(call.arguments)
                         ?: ToolResultContent("❌ 未知工具 ${call.name}。", isError = true)
                     if (tool != null && !result.isError) {
-                        trackMutation(call, result.text, changedPaths, deletedPaths, titles, scope)
+                        trackMutation(result.text, changedFiles, deletedFiles)
                     }
                     history += PromptMessage(
                         role = "tool",
@@ -87,9 +86,8 @@ internal class MemoryConsolidationLoop(
                 scope = scope,
                 finishedAt = System.currentTimeMillis(),
                 fullReview = request.fullReview,
-                changedPaths = changedPaths.distinct(),
-                deletedPaths = deletedPaths.distinct(),
-                titles = titles,
+                changedFiles = changedFiles.distinct(),
+                deletedFiles = deletedFiles.distinct(),
                 durationMs = System.currentTimeMillis() - started,
             )
         } catch (t: Throwable) {
@@ -97,29 +95,21 @@ internal class MemoryConsolidationLoop(
         }
     }
 
-    /** 工具成功行 → 变更路径（「已写入 /xxx」/「已删除 /xxx」形态匹配）。 */
-    private suspend fun trackMutation(
-        call: ToolCall,
+    /** 工具成功行 → 变更文件名（「已写入 名（version）」/「已删除 名」形态匹配；名字即展示名，无需回查）。 */
+    private fun trackMutation(
         resultText: String,
-        changedPaths: MutableList<String>,
-        deletedPaths: MutableList<String>,
-        titles: MutableMap<String, String>,
-        scope: MemoryScope,
+        changedFiles: MutableList<String>,
+        deletedFiles: MutableList<String>,
     ) {
         val wrote = resultText.startsWith("已写入 ")
         val deleted = resultText.startsWith("已删除 ")
         if (!wrote && !deleted) return
-        val path = resultText.substringAfter(' ').substringBefore("（").trim()
-        if (path.isEmpty()) return
+        val name = resultText.substringAfter(' ').substringBefore("（").trim()
+        if (name.isEmpty()) return
         if (deleted) {
-            deletedPaths += path
+            deletedFiles += name
         } else {
-            changedPaths += path
-        }
-        if (wrote) {
-            runCatching { memoryRepo.getFile(scope, path) }.getOrNull()?.let { file ->
-                titles[path] = file.title
-            }
+            changedFiles += name
         }
     }
 }

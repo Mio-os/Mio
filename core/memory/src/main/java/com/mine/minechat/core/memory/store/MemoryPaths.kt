@@ -1,22 +1,17 @@
 package com.mine.minechat.core.memory.store
 
-private const val MAX_PATH_LENGTH = 128
+private const val MAX_NAME_LENGTH = 40
 
 /**
- * 记忆虚拟路径规范化（方案 D2：path 是标识符不是磁盘路径——接口像文件，存储是数据库行）。
- * 模型或用户给出的路径不合法时返回 null（调用方转 Rejected 可读文本）。
+ * 记忆文件名规范化（3 级 × 2 栏四元组：name 是平名字，没有路径文法）。
+ * name = 中文主题词或简短英文词（即显示标题）；不合法时返回 null（调用方转 Rejected 可读文本）。
+ * 禁止：路径分隔符、控制字符、非法标点、空白段、点开头；长度 ≤ 40。
  */
-internal fun normalizeMemoryPath(raw: String): String? {
-    val path = raw.trim().let { if (it.startsWith("/")) it else "/$it" }
-    if (path.length > MAX_PATH_LENGTH || !path.endsWith(".md")) return null
-    if (path.any { it.isISOControl() || it == '\\' }) return null
-    val segments = path.removePrefix("/").split("/")
-    if (segments.any { it.isBlank() || it != it.trim() || it.startsWith(".") }) return null
-    return path
+internal fun normalizeMemoryName(raw: String): String? {
+    val name = raw.trim()
+    if (name.isEmpty() || name.length > MAX_NAME_LENGTH) return null
+    if (name.any { it.isISOControl() || it == '\\' || it == '/' }) return null
+    if (name.startsWith(".") || name != name.trim()) return null
+    if (name.any { it in "*?\"<>|" }) return null
+    return name
 }
-
-/** 从路径文件名推界面标题（frontend-tooling → Frontend Tooling；CJK 原样）。 */
-internal fun memoryTitleOfName(name: String): String =
-    name.split('-', '_', ' ')
-        .filter { it.isNotEmpty() }
-        .joinToString(" ") { word -> word.replaceFirstChar { it.titlecase() } }

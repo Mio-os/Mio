@@ -6,8 +6,8 @@
     <string name="memory_tab_world">综合记忆</string>
     <string name="memory_tab_add_file">新建记忆文件</string>
     <string name="memory_create_file_title">新建记忆文件</string>
-    <string name="memory_create_file_label_profile">文件名（存入 /profile/）</string>
-    <string name="memory_create_file_label_world">文件名（存入 /world/）</string>
+    <string name="memory_create_file_label_profile">文件名（记入用户画像）</string>
+    <string name="memory_create_file_label_world">文件名（记入综合记忆）</string>
     <string name="memory_create_file_confirm">创建</string>
     <string name="memory_create_file_cancel">取消</string>
     <string name="memory_empty">暂无记忆</string>
@@ -30,11 +30,11 @@
     <string name="assistant_memory_tab_view">用户画像</string>
     <string name="assistant_memory_tab_comprehensive">综合记忆</string>
     <string name="assistant_memory_organize">沉淀角色记忆</string>
-    <string name="assistant_memory_create_label_view">文件名（存入 /user-view/）</string>
-    <string name="assistant_memory_create_label_comprehensive">文件名（存入 /characters/）</string>
+    <string name="assistant_memory_create_label_view">文件名（记入用户画像）</string>
+    <string name="assistant_memory_create_label_comprehensive">文件名（记入综合记忆）</string>
 
     <!-- 记忆文件编辑页 -->
-    <string name="memory_edit_title">标题</string>
+    <string name="memory_edit_name">文件名</string>
     <string name="memory_edit_description">描述</string>
     <string name="memory_edit_aliases">别名（召回用，逗号分隔）</string>
     <string name="memory_edit_aliases_hint">吃, 饮食习惯</string>

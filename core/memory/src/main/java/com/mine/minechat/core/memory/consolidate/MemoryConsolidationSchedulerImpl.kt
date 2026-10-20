@@ -144,8 +144,8 @@ internal class MemoryConsolidationSchedulerImpl(
             scope = MemoryScope.assistant(assistantId),
             finishedAt = System.currentTimeMillis(),
             fullReview = false,
-            changedPaths = runs.flatMap { it.changedPaths }.distinct(),
-            deletedPaths = runs.flatMap { it.deletedPaths }.distinct(),
+            changedFiles = runs.flatMap { it.changedFiles }.distinct(),
+            deletedFiles = runs.flatMap { it.deletedFiles }.distinct(),
             durationMs = runs.sumOf { it.durationMs },
             error = runs.firstOrNull { it.error != null }?.error,
         )

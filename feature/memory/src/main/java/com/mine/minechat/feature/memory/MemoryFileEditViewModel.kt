@@ -3,6 +3,7 @@ package com.mine.minechat.feature.memory
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.MemoryRepository
+import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.MemoryWriteResult
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,9 +14,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * 记忆文件编辑页 VM（M3-4：路由钉死归属——scope=assistant 时 assistantId 由路由给出，
- * 不再读侧边栏选中〔从哪个助手进来编哪个的记忆〕）：字段直写通道（updateFileFields，
- * if_version=null 免校验覆盖——UI 是唯一写者语境；48KB / 敏感护栏仍在仓库层把关）。
+ * 记忆文件编辑页 VM：路由钉死归属（scope=assistant 时 assistantId 由路由给出），
+ * 四元组定位 = 级 + 栏 + 名。字段直写通道（updateFileFields，if_version=null 免校验覆盖——
+ * UI 是唯一写者语境；48KB / 敏感护栏仍在仓库层把关）。标题即文件名——改名 = 重命名文件
+ * （仓库层锁内写新删旧，目标名已占返回可读错误）；[UiState.key] = 加载时的定位锚，重命名不漂移。
  */
 class MemoryFileEditViewModel(
     private val memoryRepo: MemoryRepository,
@@ -25,8 +27,10 @@ class MemoryFileEditViewModel(
         val loaded: Boolean = false,
         val scope: String = "global",
         val assistantId: String = "",
-        val path: String = "",
-        val title: String = "",
+        val category: MemoryCategory = MemoryCategory.COMPREHENSIVE,
+        /** 定位锚 = 加载时的文件名（改名后保存仍指向它）。 */
+        val key: String = "",
+        val name: String = "",
         val description: String = "",
         val aliases: String = "",
         val body: String = "",
@@ -41,17 +45,19 @@ class MemoryFileEditViewModel(
 
     private val saveLock = Mutex()
 
-    /** scope + 路由 assistantId → 域（M3-4 钉死；global 忽略 assistantId）。 */
+    /** scope + 路由 assistantId → 域（钉死；global 忽略 assistantId）。 */
     private fun fileScope(scope: String, assistantId: String): MemoryScope =
         if (scope == "assistant") MemoryScope.assistant(assistantId) else MemoryScope.global()
 
-    fun load(path: String, scope: String, assistantId: String) {
+    fun load(name: String, category: String, scope: String, assistantId: String) {
         if (_uiState.value.loaded) return
         viewModelScope.launch {
-            val file = memoryRepo.getFile(fileScope(scope, assistantId), path)
+            val fileCategory = categoryOf(category)
+            val file = memoryRepo.getFile(fileScope(scope, assistantId), fileCategory, name)
             if (file == null) {
                 _uiState.value = UiState(
-                    loaded = true, scope = scope, assistantId = assistantId, path = path,
+                    loaded = true, scope = scope, assistantId = assistantId,
+                    category = fileCategory, key = name, name = name,
                     error = "记忆文件不存在（可能已被删除）",
                 )
                 return@launch
@@ -60,8 +66,9 @@ class MemoryFileEditViewModel(
                 loaded = true,
                 scope = scope,
                 assistantId = assistantId,
-                path = file.path,
-                title = file.title,
+                category = file.category,
+                key = file.name,
+                name = file.name,
                 description = file.description,
                 aliases = file.aliases.joinToString(", "),
                 body = file.body,
@@ -70,7 +77,7 @@ class MemoryFileEditViewModel(
         }
     }
 
-    fun onTitleChange(value: String) = update { it.copy(title = value, saved = false) }
+    fun onNameChange(value: String) = update { it.copy(name = value, saved = false) }
 
     fun onDescriptionChange(value: String) = update { it.copy(description = value, saved = false) }
 
@@ -84,10 +91,12 @@ class MemoryFileEditViewModel(
         viewModelScope.launch {
             saveLock.withLock {
                 _uiState.value = _uiState.value.copy(saving = true, saved = false, error = null)
+                val state = _uiState.value
                 val result = memoryRepo.updateFileFields(
                     scope = fileScope(state.scope, state.assistantId),
-                    path = state.path,
-                    title = state.title,
+                    category = state.category,
+                    name = state.key,
+                    newName = state.name,
                     description = state.description,
                     aliases = state.aliases.split('，', ',').map { it.trim() }.filter { it.isNotEmpty() },
                     body = state.body,
@@ -96,6 +105,7 @@ class MemoryFileEditViewModel(
                     is MemoryWriteResult.Success -> _uiState.value.copy(
                         saving = false,
                         saved = true,
+                        key = state.name,
                         bytes = result.file?.content?.toByteArray()?.size ?: _uiState.value.bytes,
                     )
                     is MemoryWriteResult.Conflict ->
@@ -106,6 +116,9 @@ class MemoryFileEditViewModel(
             }
         }
     }
+
+    private fun categoryOf(category: String): MemoryCategory =
+        if (category.equals("profile", ignoreCase = true)) MemoryCategory.PROFILE else MemoryCategory.COMPREHENSIVE
 
     private fun update(transform: (UiState) -> UiState) {
         _uiState.value = transform(_uiState.value)

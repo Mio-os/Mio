@@ -90,9 +90,14 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(backStack: NavBackStack
         AssistantMemoryScreen(
             assistantId = key.assistantId,
             onBack = { backStack.removeLastOrNull() },
-            onFileClick = { path ->
+            onFileClick = { name, category ->
                 backStack.add(
-                    MemoryFileEditRoute(path = path, scope = "assistant", assistantId = key.assistantId),
+                    MemoryFileEditRoute(
+                        name = name,
+                        category = category.name.lowercase(),
+                        scope = "assistant",
+                        assistantId = key.assistantId,
+                    ),
                 )
             },
         )

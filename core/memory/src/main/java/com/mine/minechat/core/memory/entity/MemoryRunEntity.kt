@@ -20,9 +20,9 @@ data class MemoryRunEntity(
     @ColumnInfo(name = "scopeId") val scopeId: String,
     @ColumnInfo(name = "finishedAt") val finishedAt: Long,
     @ColumnInfo(name = "fullReview") val fullReview: Boolean,
-    /** 变更路径集（换行分隔；路径规范不含换行）。 */
-    @ColumnInfo(name = "changedPaths") val changedPaths: String,
-    @ColumnInfo(name = "deletedPaths") val deletedPaths: String,
+    /** 变更文件名集（换行分隔；文件名规范不含换行）。 */
+    @ColumnInfo(name = "changedFiles") val changedFiles: String,
+    @ColumnInfo(name = "deletedFiles") val deletedFiles: String,
     @ColumnInfo(name = "error") val error: String?,
     @ColumnInfo(name = "durationMs") val durationMs: Long,
 )

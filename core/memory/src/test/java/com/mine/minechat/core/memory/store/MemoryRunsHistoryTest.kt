@@ -22,16 +22,16 @@ class MemoryRunsHistoryTest {
         val fakes = TestRunsFakes()
         val repo = MemoryRepositoryImpl(fakes.file, fakes.progress, fakes.runs)
         val scope = MemoryScope.assistant("a1")
-        fakes.runs.insert(runOf(scope, changedPaths = listOf("/characters/背景.md"), finishedAt = 100).toEntity())
-        fakes.runs.insert(runOf(MemoryScope.global(), changedPaths = listOf("/world/事件.md"), finishedAt = 200).toEntity())
-        fakes.runs.insert(runOf(scope, changedPaths = listOf("/user-view/用户.md"), finishedAt = 300).toEntity())
+        fakes.runs.insert(runOf(scope, changedFiles = listOf("背景"), finishedAt = 100).toEntity())
+        fakes.runs.insert(runOf(MemoryScope.global(), changedFiles = listOf("事件"), finishedAt = 200).toEntity())
+        fakes.runs.insert(runOf(scope, changedFiles = listOf("用户"), finishedAt = 300).toEntity())
 
         val runs = repo.runsFlow(scope).first()
 
         assertEquals(2, runs.size)
         assertEquals(300, runs.first().finishedAt) // 倒序：最新在前
-        assertTrue("/user-view/用户.md" in runs.first().changedPaths)
-        assertEquals("/user-view/用户.md", runs.first().changedPaths.first()) // 换行分隔列还原
+        assertTrue("用户" in runs.first().changedFiles)
+        assertEquals("用户", runs.first().changedFiles.first()) // 换行分隔列还原
         assertEquals(1, repo.runsFlow(MemoryScope.global()).first().size)
     }
 
@@ -40,11 +40,12 @@ class MemoryRunsHistoryTest {
         val fakes = TestRunsFakes()
         val repo = MemoryRepositoryImpl(fakes.file, fakes.progress, fakes.runs)
         val scope = MemoryScope.session("s1")
-        fakes.runs.insert(runOf(scope, changedPaths = listOf("/notes/x.md"), finishedAt = 100).toEntity())
-        fakes.runs.insert(runOf(MemoryScope.global(), changedPaths = listOf("/world/y.md"), finishedAt = 200).toEntity())
+        fakes.runs.insert(runOf(scope, changedFiles = listOf("本局约定"), finishedAt = 100).toEntity())
+        fakes.runs.insert(runOf(MemoryScope.global(), changedFiles = listOf("世界大事"), finishedAt = 200).toEntity())
         fakes.file.upsert(
             com.mine.minechat.core.memory.entity.MemoryFileEntity(
-                scopeType = "SESSION", scopeId = "s1", path = "/notes/x.md", content = "- 本局", updatedAt = 1,
+                scopeType = "SESSION", scopeId = "s1",
+                category = "COMPREHENSIVE", name = "本局约定", content = "- 本局", updatedAt = 1,
             ),
         )
 
@@ -55,10 +56,10 @@ class MemoryRunsHistoryTest {
         assertEquals(1, fakes.file.getByScope("SESSION", "s1").size) // 记忆本体不动
     }
 
-    private fun runOf(scope: MemoryScope, changedPaths: List<String>, finishedAt: Long) = MemoryConsolidationRun(
+    private fun runOf(scope: MemoryScope, changedFiles: List<String>, finishedAt: Long) = MemoryConsolidationRun(
         scope = scope,
         finishedAt = finishedAt,
         fullReview = false,
-        changedPaths = changedPaths,
+        changedFiles = changedFiles,
     )
 }

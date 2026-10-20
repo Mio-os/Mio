@@ -36,6 +36,7 @@ import com.mine.minechat.core.designsystem.component.AppSnackbarState
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.feature.chat.R
 import org.koin.androidx.compose.koinViewModel
@@ -126,9 +127,9 @@ private fun SessionMemoryContent(
                 .verticalScroll(rememberScrollState())
                 .padding(top = 4.dp),
         ) {
-            // 3 级 × 2 栏：tab0 用户画像（/profile/）；tab1 综合记忆 = 其余一切
+            // 3 级 × 2 栏：tab0 用户画像（PROFILE）；tab1 综合记忆（COMPREHENSIVE）——按 category 列过滤
             val profileTab = tab == 0
-            val shown = files.filter { (it.path.startsWith("/profile/")) == profileTab }
+            val shown = files.filter { (it.category == MemoryCategory.PROFILE) == profileTab }
             if (shown.isEmpty()) {
                 Text(
                     text = stringResource(R.string.session_memory_empty),
@@ -140,8 +141,10 @@ private fun SessionMemoryContent(
                 CardGroup {
                     shown.forEach { file ->
                         item(
-                            headlineContent = { Text(file.title) },
-                            supportingContent = { Text(file.path) },
+                            headlineContent = { Text(file.name) },
+                            supportingContent = if (file.description.isBlank()) null else {
+                                { Text(file.description) }
+                            },
                         )
                     }
                 }
@@ -194,12 +197,13 @@ private fun SessionMemoryContentPreview() {
         SessionMemoryContent(
             files = listOf(
                 MemoryFile(
-                    path = "/notes/本局约定.md",
-                    content = "---\ntitle: 本局约定\n---\n- 明晚码头见面",
+                    category = MemoryCategory.COMPREHENSIVE,
+                    name = "本局约定",
+                    content = "---\nname: 本局约定\n---\n- 明晚码头见面",
                     updatedAt = System.currentTimeMillis(),
                 ),
             ),
-            tab = 0,
+            tab = 1,
             onTabSelect = {},
             onShowHistory = {},
             onAddFile = {},

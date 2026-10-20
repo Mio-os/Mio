@@ -42,15 +42,14 @@ class MemoryFrontmatterTest {
     @Test
     fun `字段拼装往返且未知键保真`() {
         val composed = MemoryFrontmatter.compose(
-            name = "food",
-            title = "饮食",
+            name = "饮食",
             description = "忌口",
             aliases = listOf("吃"),
             body = "正文行",
             extra = mapOf("custom" to "value"),
         )
         val parsed = MemoryFrontmatter.parse(composed)
-        assertEquals("饮食", parsed.values["title"])
+        assertEquals("饮食", parsed.values["name"])
         assertEquals("忌口", parsed.values["description"])
         assertEquals(listOf("吃"), MemoryFrontmatter.parseAliases(parsed.values["aliases"].orEmpty()))
         assertEquals("value", parsed.values["custom"])

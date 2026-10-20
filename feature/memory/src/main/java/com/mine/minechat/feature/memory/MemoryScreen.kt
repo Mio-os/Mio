@@ -27,6 +27,7 @@ import com.mine.minechat.core.designsystem.component.SettingsTabsPage
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryConsolidationStatus
 import com.mine.minechat.core.model.MemoryFile
@@ -44,7 +45,7 @@ import org.koin.androidx.compose.koinViewModel
 fun MemoryScreen(
     viewModel: MemoryViewModel = koinViewModel(),
     onBack: () -> Unit = {},
-    onFileClick: (path: String) -> Unit,
+    onFileClick: (name: String, category: MemoryCategory) -> Unit,
 ) {
     val files by viewModel.files.collectAsStateWithLifecycle()
     val tab by viewModel.tab.collectAsStateWithLifecycle()
@@ -102,7 +103,7 @@ private fun MemoryScreenContent(
     tab: Int,
     onTabSelect: (Int) -> Unit,
     onBack: () -> Unit,
-    onFileClick: (path: String) -> Unit,
+    onFileClick: (name: String, category: MemoryCategory) -> Unit,
     onAddFile: () -> Unit,
     onOrganize: () -> Unit,
     onShowHistory: () -> Unit = {},
@@ -138,9 +139,9 @@ private fun MemoryScreenContent(
                 .padding(top = Dimens.spacingM),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {
-            // 3 级 × 2 栏：tab0 用户画像（/profile/）；tab1 综合记忆 = 其余一切（什么都可以记）
+            // 3 级 × 2 栏：tab0 用户画像（PROFILE）；tab1 综合记忆（COMPREHENSIVE）——按 category 列过滤
             val profileTab = tab == 0
-            val shown = files.filter { (it.path.startsWith("/profile/")) == profileTab }
+            val shown = files.filter { (it.category == MemoryCategory.PROFILE) == profileTab }
             if (shown.isEmpty()) {
                 Text(
                     text = stringResource(R.string.memory_empty),
@@ -166,15 +167,16 @@ private fun MemoryScreenPreview() {
         MemoryScreenContent(
             files = listOf(
                 MemoryFile(
-                    path = "/profile/饮食.md",
-                    content = "---\ntitle: 饮食\n---\n- 不吃香菜",
+                    category = MemoryCategory.PROFILE,
+                    name = "饮食",
+                    content = "---\nname: 饮食\n---\n- 不吃香菜",
                     updatedAt = System.currentTimeMillis(),
                 ),
             ),
             tab = 0,
             onTabSelect = {},
             onBack = {},
-            onFileClick = {},
+            onFileClick = { _, _ -> },
             onAddFile = {},
             onOrganize = {},
             onShowHistory = {},

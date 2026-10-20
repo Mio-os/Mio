@@ -7,6 +7,7 @@ import com.mine.minechat.core.memory.entity.MemoryFileEntity
 import com.mine.minechat.core.memory.entity.MemoryProgressEntity
 import com.mine.minechat.core.memory.guard.findForbiddenMemoryContent
 import com.mine.minechat.core.domain.repository.MemoryRepository
+import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.core.model.MemoryScope
@@ -18,8 +19,7 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * [MemoryRepository] 实现：读-校-写全部在写锁内一次完成（两个写入方并发覆盖的根治位）；
- * 三级同构纯文件库（2026-10-20 用户拍板 3 级 × 2 栏模型——级 = 隔离字段，桶里全是记忆文件，
- * 原 SESSION 域现场卡版本链已随「卡概念退役」整台拆除）。
+ * 四元组定位 = scope + category + name（栏是一等列，名字唯一性在同一级同一栏内）。
  */
 internal class MemoryRepositoryImpl(
     private val fileDao: MemoryFileDao,
@@ -36,7 +36,6 @@ internal class MemoryRepositoryImpl(
 
         private val EDITABLE_KEYS = setOf(
             MemoryFrontmatter.KEY_NAME,
-            MemoryFrontmatter.KEY_TITLE,
             MemoryFrontmatter.KEY_DESCRIPTION,
             MemoryFrontmatter.KEY_ALIASES,
         )
@@ -44,7 +43,7 @@ internal class MemoryRepositoryImpl(
 
     private val fileLock = Mutex()
 
-    // ---- 文件库（三域：GLOBAL / ASSISTANT / SESSION〔M3 后演进放行，会话文件与本会话生命周期同寿〕）----
+    // ---- 文件库（三级 × 两栏）----
 
     override fun filesFlow(scope: MemoryScope): Flow<List<MemoryFile>> {
         val (type, id) = scope.toColumns()
@@ -56,33 +55,39 @@ internal class MemoryRepositoryImpl(
         return fileDao.getByScope(type, id).map { it.toDomain() }
     }
 
-    override suspend fun getFile(scope: MemoryScope, path: String): MemoryFile? {
-        val normalized = normalizeMemoryPath(path) ?: return null
+    override suspend fun getFile(scope: MemoryScope, category: MemoryCategory, name: String): MemoryFile? {
+        val normalized = normalizeMemoryName(name) ?: return null
         val (type, id) = scope.toColumns()
-        return fileDao.getFile(type, id, normalized)?.toDomain()
+        return fileDao.getFile(type, id, category.toColumn(), normalized)?.toDomain()
     }
 
-    override suspend fun writeFile(scope: MemoryScope, path: String, content: String, ifVersion: String?): MemoryWriteResult =
-        fileLock.withLock {
-            val normalized = normalizeMemoryPath(path) ?: return@withLock rejectedPath(path)
-            val (type, id) = scope.toColumns()
-            val current = fileDao.getFile(type, id, normalized)
-            if (!versionMatches(ifVersion, current, allowCreate = true)) {
-                return@withLock MemoryWriteResult.Conflict(current?.toDomain())
-            }
-            upsertContent(type, id, normalized, content, current)
+    override suspend fun writeFile(
+        scope: MemoryScope,
+        category: MemoryCategory,
+        name: String,
+        content: String,
+        ifVersion: String?,
+    ): MemoryWriteResult = fileLock.withLock {
+        val normalized = normalizeMemoryName(name) ?: return@withLock rejectedName(name)
+        val (type, id) = scope.toColumns()
+        val current = fileDao.getFile(type, id, category.toColumn(), normalized)
+        if (!versionMatches(ifVersion, current, allowCreate = true)) {
+            return@withLock MemoryWriteResult.Conflict(current?.toDomain())
         }
+        upsertContent(type, id, category, normalized, content, current)
+    }
 
     override suspend fun replaceInFile(
         scope: MemoryScope,
-        path: String,
+        category: MemoryCategory,
+        name: String,
         oldStr: String,
         newStr: String,
         ifVersion: String?,
     ): MemoryWriteResult = fileLock.withLock {
-        val normalized = normalizeMemoryPath(path) ?: return@withLock rejectedPath(path)
+        val normalized = normalizeMemoryName(name) ?: return@withLock rejectedName(name)
         val (type, id) = scope.toColumns()
-        val current = fileDao.getFile(type, id, normalized)
+        val current = fileDao.getFile(type, id, category.toColumn(), normalized)
             ?: return@withLock MemoryWriteResult.Conflict(null)
         if (!versionMatches(ifVersion, current, allowCreate = false)) {
             return@withLock MemoryWriteResult.Conflict(current.toDomain())
@@ -95,58 +100,76 @@ internal class MemoryRepositoryImpl(
                 return@withLock MemoryWriteResult.Rejected("old_str 在 $normalized 中匹配多处，请加上下文让它唯一。")
             else -> current.content.replaceAt(index, oldStr.length, newStr)
         }
-        upsertContent(type, id, normalized, content, current)
+        upsertContent(type, id, category, normalized, content, current)
     }
 
-    override suspend fun appendToFile(scope: MemoryScope, path: String, line: String, ifVersion: String?): MemoryWriteResult =
-        fileLock.withLock {
-            val normalized = normalizeMemoryPath(path) ?: return@withLock rejectedPath(path)
-            val (type, id) = scope.toColumns()
-            val current = fileDao.getFile(type, id, normalized)
-                ?: return@withLock MemoryWriteResult.Conflict(null)
-            if (!versionMatches(ifVersion, current, allowCreate = false)) {
-                return@withLock MemoryWriteResult.Conflict(current.toDomain())
-            }
-            val separator = if (current.content.isEmpty() || current.content.endsWith("\n")) "" else "\n"
-            val content = current.content + separator + line.trimEnd('\n', '\r') + "\n"
-            upsertContent(type, id, normalized, content, current)
+    override suspend fun appendToFile(
+        scope: MemoryScope,
+        category: MemoryCategory,
+        name: String,
+        line: String,
+        ifVersion: String?,
+    ): MemoryWriteResult = fileLock.withLock {
+        val normalized = normalizeMemoryName(name) ?: return@withLock rejectedName(name)
+        val (type, id) = scope.toColumns()
+        val current = fileDao.getFile(type, id, category.toColumn(), normalized)
+            ?: return@withLock MemoryWriteResult.Conflict(null)
+        if (!versionMatches(ifVersion, current, allowCreate = false)) {
+            return@withLock MemoryWriteResult.Conflict(current.toDomain())
         }
+        val separator = if (current.content.isEmpty() || current.content.endsWith("\n")) "" else "\n"
+        val content = current.content + separator + line.trimEnd('\n', '\r') + "\n"
+        upsertContent(type, id, category, normalized, content, current)
+    }
 
-    override suspend fun deleteFile(scope: MemoryScope, path: String, ifVersion: String?): MemoryWriteResult =
-        fileLock.withLock {
-            val normalized = normalizeMemoryPath(path) ?: return@withLock rejectedPath(path)
-            val (type, id) = scope.toColumns()
-            val current = fileDao.getFile(type, id, normalized)
-                ?: return@withLock MemoryWriteResult.Conflict(null)
-            if (ifVersion != null && ifVersion != current.toDomain().version) {
-                return@withLock MemoryWriteResult.Conflict(current.toDomain())
-            }
-            fileDao.delete(type, id, normalized)
-            MemoryWriteResult.Success(null)
+    override suspend fun deleteFile(
+        scope: MemoryScope,
+        category: MemoryCategory,
+        name: String,
+        ifVersion: String?,
+    ): MemoryWriteResult = fileLock.withLock {
+        val normalized = normalizeMemoryName(name) ?: return@withLock rejectedName(name)
+        val (type, id) = scope.toColumns()
+        val current = fileDao.getFile(type, id, category.toColumn(), normalized)
+            ?: return@withLock MemoryWriteResult.Conflict(null)
+        if (ifVersion != null && ifVersion != current.toDomain().version) {
+            return@withLock MemoryWriteResult.Conflict(current.toDomain())
         }
+        fileDao.delete(type, id, category.toColumn(), normalized)
+        MemoryWriteResult.Success(null)
+    }
 
     override suspend fun updateFileFields(
         scope: MemoryScope,
-        path: String,
-        title: String,
+        category: MemoryCategory,
+        name: String,
+        newName: String,
         description: String,
         aliases: List<String>,
         body: String,
     ): MemoryWriteResult = fileLock.withLock {
-        val normalized = normalizeMemoryPath(path) ?: return@withLock rejectedPath(path)
+        val normalized = normalizeMemoryName(name) ?: return@withLock rejectedName(name)
+        val target = normalizeMemoryName(newName) ?: return@withLock rejectedName(newName)
         val (type, id) = scope.toColumns()
-        val current = fileDao.getFile(type, id, normalized)
+        val current = fileDao.getFile(type, id, category.toColumn(), normalized)
             ?: return@withLock MemoryWriteResult.Rejected("记忆文件不存在：$normalized")
         val extra = MemoryFrontmatter.parse(current.content).values.filterKeys { it !in EDITABLE_KEYS }
         val content = MemoryFrontmatter.compose(
-            name = memoryNameOf(normalized),
-            title = title,
+            name = target,
             description = description,
             aliases = aliases,
             body = body,
             extra = extra,
         )
-        upsertContent(type, id, normalized, content, current)
+        // 重命名 = 写新删旧一次完成（同栏同名冲突先查）
+        if (target != normalized) {
+            val existing = fileDao.getFile(type, id, category.toColumn(), target)
+            if (existing != null) {
+                return@withLock MemoryWriteResult.Rejected("已存在同名文件「$target」，无法重命名。")
+            }
+            fileDao.delete(type, id, category.toColumn(), normalized)
+        }
+        upsertContent(type, id, category, target, content, if (target == normalized) current else null)
     }
 
     override suspend fun deleteScopeFiles(scope: MemoryScope) {
@@ -183,6 +206,7 @@ internal class MemoryRepositoryImpl(
     private suspend fun upsertContent(
         type: String,
         id: String,
+        category: MemoryCategory,
         normalized: String,
         content: String,
         current: MemoryFileEntity?,
@@ -195,7 +219,7 @@ internal class MemoryRepositoryImpl(
                 "文件将超过 ${MemoryFile.MAX_BYTES / 1024}KB 上限，请合并重复条目、淘汰过时细节。",
             )
         }
-        val entity = MemoryFileEntity(type, id, normalized, content, System.currentTimeMillis())
+        val entity = MemoryFileEntity(type, id, category.toColumn(), normalized, content, System.currentTimeMillis())
         fileDao.upsert(entity)
         return MemoryWriteResult.Success(entity.toDomain())
     }
@@ -206,8 +230,8 @@ internal class MemoryRepositoryImpl(
         else -> current != null && MemoryFile.versionOf(current.content) == ifVersion
     }
 
-    private fun rejectedPath(path: String) =
-        MemoryWriteResult.Rejected("路径不合法 \"$path\"：请用以 .md 结尾的绝对路径，如 /topics/food.md。")
+    private fun rejectedName(name: String) =
+        MemoryWriteResult.Rejected("文件名不合法 \"$name\"：请用简洁主题词（中文或英文，≤40 字，不带路径/特殊符号）。")
 }
 
 /** 整理进度写入（consolidate/ 沉淀器专用口，不经 domain 接口）。 */

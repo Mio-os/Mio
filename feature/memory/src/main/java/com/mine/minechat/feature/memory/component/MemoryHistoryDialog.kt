@@ -87,7 +87,7 @@ private fun RunRow(run: MemoryConsolidationRun) {
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.outline,
         )
-        val changes = run.changedPaths.size + run.deletedPaths.size
+        val changes = run.changedFiles.size + run.deletedFiles.size
         Text(
             text = when {
                 run.error != null -> stringResource(R.string.memory_history_failed, run.error ?: "")
@@ -109,7 +109,7 @@ internal fun consolidationStatusText(status: MemoryConsolidationStatus): String 
     )
     status.lastRun != null -> stringResource(
         R.string.memory_consolidation_done,
-        (status.lastRun?.changedPaths?.size ?: 0) + (status.lastRun?.deletedPaths?.size ?: 0),
+        (status.lastRun?.changedFiles?.size ?: 0) + (status.lastRun?.deletedFiles?.size ?: 0),
     )
     else -> stringResource(R.string.memory_consolidation_never)
 }
@@ -140,16 +140,16 @@ private fun MemoryHistoryDialogPreview() {
                     scope = MemoryScope(MemoryScopeType.GLOBAL, ""),
                     finishedAt = System.currentTimeMillis() - 5 * 60 * 1000,
                     fullReview = true,
-                    changedPaths = listOf("/characters/背景.md", "/user-view/用户.md"),
-                    deletedPaths = emptyList(),
+                    changedFiles = listOf("背景", "用户"),
+                    deletedFiles = emptyList(),
                     durationMs = 34_500,
                 ),
                 MemoryConsolidationRun(
                     scope = MemoryScope(MemoryScopeType.GLOBAL, ""),
                     finishedAt = System.currentTimeMillis() - 3600_000,
                     fullReview = true,
-                    changedPaths = emptyList(),
-                    deletedPaths = emptyList(),
+                    changedFiles = emptyList(),
+                    deletedFiles = emptyList(),
                     error = "网络超时",
                     durationMs = 2_000,
                 ),
