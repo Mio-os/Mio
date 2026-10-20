@@ -2,7 +2,7 @@ package com.mine.minechat.feature.chat.message.parts
 
 import com.mine.minechat.core.model.ChatMessagePart
 
-// 尾部保留的可折块数（用户 2026-10-17 拍板 = 3，与 prompt 侧 ToolLoopCompactor KEEP_PAIRS=3 心智对齐）
+// 尾部保留的可折块数（用户 2026-10-17 拍板 = 3，与 core:domain ToolLoopCompactor KEEP_PAIRS=3 心智对齐）
 internal const val FOLD_TAIL_BLOCKS = 3
 // 链卡步数上限（用户拍板「明确用 3」）：完整链卡步数超过即进盒——纯工具链任务（无正文断链、
 // 块数恒 1）的收纳口；流式中的在飞块（最后一个可折块）豁免：生成进度必须可见

@@ -11,6 +11,8 @@ import com.mine.minechat.core.domain.task.TaskModelResolver
 import com.mine.minechat.core.domain.tool.ToolCatalog
 import com.mine.minechat.core.domain.tool.ToolDispatcher
 import com.mine.minechat.core.domain.tool.bindingTools
+import com.mine.minechat.core.domain.toolloop.ToolLoopBudget
+import com.mine.minechat.core.domain.toolloop.ToolLoopCompactor
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.BlockKind
 import com.mine.minechat.core.model.ChatMessage
@@ -234,9 +236,7 @@ internal class ChatGenerationRunner(
                     stats.onToolRun(System.currentTimeMillis() - toolStart)
                     roundResultChars += result.text.length
                     // 工具执行留痕（取证面，接全局 ProbeGate；R8 不剥 android.util.Log——AGP 默认规则无剥离，此行必须自带闸）
-                    if (ProbeGate.ON) {
-                        Log.d("MineChat", "[工具执行] round=$round name=${call.name} args=${call.arguments} result.len=${result.text.length} isError=${result.isError}")
-                    }
+                    if (ProbeGate.ON) Log.d("MineChat", "[工具执行] round=$round name=${call.name} args=${call.arguments} result.len=${result.text.length} isError=${result.isError}")
                     val donePart = ChatMessagePart.Tool(call.name, result.text, arguments = call.arguments.toString())
                     // 先按名字找 running 占位行；找不到再退到首个 running 占位（非标准网关会分片流式发 name，
                     // ToolCallStart 里的名字是局部名，流尾完整名匹配不上 → 按位置兜底替换，避免遗留永久高亮的孤儿行）

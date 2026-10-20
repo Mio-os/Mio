@@ -3,9 +3,16 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-20 · 工具循环预算下沉：ToolLoopBudget/ToolLoopCompactor 迁 core:domain/toolloop（Log→MineLog 换芯）
+
+- **改了什么**：`feature/chat/.../ToolLoopBudget.kt` + `ToolLoopCompactor.kt` git mv → `core/domain/.../toolloop/`（新顶层包），可见性 internal→public（跨模块消费：Runner 串联 + Host 装配）；`splitForCompact` 反向收 internal——public 函数暴露 internal 返回类型 `CompactSplit` 在 java-library 模块是硬编译错（feature:chat 编译期不查这个），core:domain 测试经 friend 路径照常可见。测试两册随迁（包名改，14 例）。探针线 `Log.d` → `MineLog.w`：直连层 android.Log 进不了 core:domain；发射语义不变（调用点仍 `ProbeGate.ON` 自闸），开闸时经汇点同时落 logcat + mine.log（比旧直连层多一份落盘）。
+- **影响什么逻辑**：零业务行为变化——估算口径、两段式编排、协议安全线（清旧只动 tool 文本 / 压缩整条换出不切孤儿）、溢出恢复、失败降级全部原样；装配不动（宿主 runner lazy 内联构造 ContextCompressor 超时 120s）。消费点改动：ChatGenerationRunner +2 import（贴线 300：工具执行探针块三行并单行让位）、ChatGenerationHost +1 import（onRegenerate 三行块并单行委托让位，现 299）、MessageFold 注释「prompt 侧」→「core:domain」。
+- **验证**：:core:domain:test 428 项 0 失败（+14 = 两册随迁）；:feature:chat:testDebugUnitTest 288 项 0 失败（-14 对称）；:app:compileDebugKotlin 过；lineGate 硬门过（Runner 300 / Host 299）。
+- **连带**：FILETREE——feature:chat 主树/测试树五条目移入 core:domain 主树与测试树两段（Runner 条目补 core:domain 限定）；architecture.md §3 职责表与 §4 包结构补 toolloop/ 包；待办清单 #41 状态行补下沉标注（T7 验收者定位用）。成品文档免修：流程图/性能文档只述机制不带位置，方案档案冻结不动。另修正上条（项 6）行数口径：AssistantViewModel 156→114（此前 105 系 Get-Content 漏数空行；行数口径 = ReadAllLines/readLines，与 lineGate 同源）。
+
 ## 2026-10-20 · 助手级联下沉：AssistantCardImport/AssistantDeletion 双用例落 core:domain（补测试盲区）
 
-- **改了什么**：新增 `core/domain/.../assistant/` 包两用例——AssistantCardImport（导卡级联：AssistantCardMapper.fromCard 落助手 + 内嵌书**非空才**私有化〔enabled=true〕+ 内嵌正则逐条私有化 + 书/脚本 id 一律本机重生成，返回新助手 id 供跳转）与 AssistantDeletion（删助手级联 M2-5：删前 assistantsNow 直查库真值定回落目标 → delete〔仓库层 FK 级联删会话〕→ runCatching 清 ASSISTANT 角色记忆域〔失败仅日志不阻断〕→ 删的是当前选中则完整切换回落目标，指针不悬空）。AssistantViewModel 两函数缩为一行委托（构造依赖 selection/memoryRepo 换成两用例，156→105 行），Koin 在 assistantModule 注册两 single（VM 装配 viewModelOf 不变）。**逻辑逐行原样迁移，零行为变化。**
+- **改了什么**：新增 `core/domain/.../assistant/` 包两用例——AssistantCardImport（导卡级联：AssistantCardMapper.fromCard 落助手 + 内嵌书**非空才**私有化〔enabled=true〕+ 内嵌正则逐条私有化 + 书/脚本 id 一律本机重生成，返回新助手 id 供跳转）与 AssistantDeletion（删助手级联 M2-5：删前 assistantsNow 直查库真值定回落目标 → delete〔仓库层 FK 级联删会话〕→ runCatching 清 ASSISTANT 角色记忆域〔失败仅日志不阻断〕→ 删的是当前选中则完整切换回落目标，指针不悬空）。AssistantViewModel 两函数缩为一行委托（构造依赖 selection/memoryRepo 换成两用例，156→114 行），Koin 在 assistantModule 注册两 single（VM 装配 viewModelOf 不变）。**逻辑逐行原样迁移，零行为变化。**
 - **影响什么逻辑**：无行为变化；收益是 feature:assistant（无测试源集）里两段不可测编排进了 core:domain JVM 测试面。此前级联守护全靠人工回放：导卡撞主键、删除竞态选回已删 id（悬空指针原地复活）、记忆清理失败阻断删除、删光后指针悬空——现在各有回归用例钉死。
 - **验证**：新增单测 7 例全绿（AssistantCardImportTest 3：完整级联〔16 字段落位+书私有化+双正则 id 全部本机重生成互异〕/空条目书与 null 书都不建/无资产仅建助手；AssistantDeletionTest 4：删选中→记忆域清理+回落剩余第一个/删未选中指针不动/记忆清理失败不阻断删除与回落/无回落指针原位留冷启兜底）；:core:domain:test 414 项 0 失败；:feature:assistant:compileDebugKotlin + :app:compileDebugKotlin 过；lineGate 硬门过。fake 仓库最小实现（未触达成员 TODO() 触达即抛；ChatSelection 装配同 ChatSelectionTest）。
 - **连带**：FILETREE——feature:assistant 区 VM/AssistantModule 条目改委托口径、core:domain 主树与测试树各增 assistant/ 段；architecture.md §3 职责表与 §4 包结构补 assistant/ 包。无成品文档涉及该级联位置（待办台账命中为历史记录、性能文档指仓库层 FK 级联，均不动）。

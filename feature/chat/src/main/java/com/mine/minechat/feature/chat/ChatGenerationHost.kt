@@ -14,6 +14,7 @@ import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
 import com.mine.minechat.core.domain.task.ContextCompressor
 import com.mine.minechat.core.domain.tool.ToolCatalog
 import com.mine.minechat.core.domain.tool.ToolDispatcher
+import com.mine.minechat.core.domain.toolloop.ToolLoopCompactor
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.feature.chat.attachments.discardPending
 import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
@@ -267,9 +268,7 @@ internal class ChatGenerationHost(
     /** 点发送：链路与顺序契约见 [ChatSendCoordinator]。 */
     fun onSendClick() = sender.send()
 
-    fun onRegenerate(messageId: String) {
-        regenerator.regenerate(messageId)
-    }
+    fun onRegenerate(messageId: String) = regenerator.regenerate(messageId)
 
     fun onSwipeVersion(messageId: String, delta: Int) = ops.onSwipeVersion(messageId, delta)
 

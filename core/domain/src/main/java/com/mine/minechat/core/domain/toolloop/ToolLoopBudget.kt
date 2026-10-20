@@ -1,18 +1,19 @@
-package com.mine.minechat.feature.chat
+package com.mine.minechat.core.domain.toolloop
 
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.TokenUsage
 
 /**
  * 工具循环预算（`design/功能/工具循环预算/方案.md` D5/D6）：轮间估算 + 触发线 + 上下文超限判别。
- * 纯函数零 IO，JVM 可测；**动作编排不在本类**——两段式（清旧 → 仍越线 → 压缩）由 [ChatGenerationRunner] 串联。
+ * 纯函数零 IO，JVM 可测；**动作编排不在本类**——两段式（清旧 → 仍越线 → 压缩）由 feature:chat
+ * ChatGenerationRunner 串联。
  *
  * 估算口径（方案 §3）：
  *  - **增量优先**：上轮 `Done` 回报的真实 `promptTokens + completionTokens` + 本轮新增工具结果折算——
  *    不论中英文都准（provider 自己的 tokenizer 数出来的）；
  *  - **字符兜底**（provider 不回报 usage 时）：全消息 + 工具定义按 [CHARS_PER_TOKEN] 折算。
  */
-internal object ToolLoopBudget {
+object ToolLoopBudget {
     /** 触发线 = 窗口 × 80%（Claude Code 实效 ~83% / Codex 90% 公认偏晚 / Hermes 50% 偏早的折中，方案 D5）。 */
     const val TRIGGER_RATIO = 0.8
 

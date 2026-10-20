@@ -1,4 +1,4 @@
-package com.mine.minechat.feature.chat
+package com.mine.minechat.core.domain.toolloop
 
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.TokenUsage

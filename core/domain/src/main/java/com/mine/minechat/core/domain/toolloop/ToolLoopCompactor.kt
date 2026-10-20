@@ -1,6 +1,5 @@
-package com.mine.minechat.feature.chat
+package com.mine.minechat.core.domain.toolloop
 
-import android.util.Log
 import com.mine.minechat.core.domain.prompt.macro.MacroContext
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.domain.task.CompressionOutcome
@@ -13,6 +12,7 @@ import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.TokenUsage
+import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.core.model.log.ProbeGate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
@@ -31,9 +31,9 @@ import java.util.Locale
  * in-loop 纯内存：每次 `generate` 从 DB 全量历史重组，这里改的只是本轮回环里的 `messages`
  * （方案 D8——DB 永远全量无损，与会话级自动压缩 `ChatCompressor.forSend` 轮内/轮外互补）。
  */
-internal class ToolLoopCompactor(
+class ToolLoopCompactor(
     private val engine: ContextCompressor,
-    /** 只为模板宏 `{{user}}`（用户档案名），与 [ChatCompressor] 同源取法。 */
+    /** 只为模板宏 `{{user}}`（用户档案名），与 feature:chat `ChatCompressor` 同源取法。 */
     private val settingsRepo: SettingsRepository,
 ) {
 
@@ -70,7 +70,7 @@ internal class ToolLoopCompactor(
             compactPrefix(shrunk, assistant, chatModelId)?.let { shrunk = it.toMutableList() }
         }
         if (ProbeGate.ON) {
-            Log.d("MineChat", "[工具循环预算] round=$round window=$windowTokens line=$line estimate=$estimate after=$after action=$action")
+            MineLog.w("MineChat", "[工具循环预算] round=$round window=$windowTokens line=$line estimate=$estimate after=$after action=$action")
         }
         return shrunk
     }
@@ -181,7 +181,7 @@ internal class ToolLoopCompactor(
          * 压缩切分（保尾 [tailCount] 条，整对不切）：尾部首条若是 tool 结果（其 assistant 伙伴在前缀里
          * = 孤儿结果直接 400），边界向前扩到吃进伙伴；前缀无可摘要文本 = null（压无可压不空跑）。
          */
-        fun splitForCompact(messages: List<PromptMessage>, tailCount: Int): CompactSplit? {
+        internal fun splitForCompact(messages: List<PromptMessage>, tailCount: Int): CompactSplit? {
             val system = messages.filter { it.role == "system" } // ST 管线产物，永不动
             val body = messages.filterNot { it.role == "system" }
             if (body.size <= tailCount) return null
