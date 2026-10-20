@@ -667,7 +667,8 @@ MineChat/  (D:\Mine\MineChat)
 │           ├── java/com/mine/minechat/feature/datamanage/
 │           │   ├── DataManageUiState.kt · 模式机（Idle/ExportConfirm/ImportPassphrase/ImportPreview/Progress/Restart）+ 操作/进度/预估/预览/报告/一次性消息
 │           │   ├── DataManageViewModel.kt · 导出/导入编排（estimate/peek/inspect/export/import + SAF Uri→流；错口令回口令态；NeedsRestart 回重启态；取消转 repository.cancel）
-│           │   ├── DataManageScreen.kt · 页面薄壳（SettingsPage + 两个 CardGroup + CreateDocument/OpenDocument launcher + Snackbar/重启/进度弹窗；@Preview 空态）
+│           │   ├── DataManageScreen.kt · 页面薄壳（CreateDocument/OpenDocument launcher + Snackbar/重启/进度/口令/预览弹窗；口令丢失不降级明文；144 行）
+│           │   ├── component/DataManageContent.kt · 页面内容（SettingsPage + 两个 CardGroup + @Preview 空态；从 Screen 拆出守 200 软门）
 │           │   ├── component/DataManageDialogs.kt · 导出预检（体积/加密/二次口令/明文红字）/导入口令/导入预览（红字）/进度（导出可取消）/重启
 │           │   ├── navigation/DataManageRoute.kt · DataManageRoute（@Serializable data object NavKey）
 │           │   └── di/DataManageModule.kt · dataManageModule：viewModelOf(DataManageViewModel)
