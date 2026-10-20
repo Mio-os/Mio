@@ -3,7 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-21 · WorkEnv M3 多容器立项：M3方案.md 六节 + 哈希铁律拍板修订（T21，纯文档零代码）
+
+- **改了什么**：新建 `design/功能/workenv/M3方案.md`（拍板 M3-D1–D8 + 现状核实 + 实施设计 T21–T25 + 验收口径 + 风险知情项）。分家台账 +「M3 · 多容器」节（T21 勾满、T22–T25 排期）+ 头部全局编号行补 #48；全局台账 +#48（workenv M3 多容器，方案定稿待开工令）；根 CLAUDE.md §1 路由行 + 模块 core/workenv/CLAUDE.md 头部指针 + FILETREE design/功能/workenv 节点，三处补 M3方案.md 指针与一句内容。
+- **影响什么逻辑（关键拍板）**：**M3-D1 哈希铁律修订（用户明令）**——rootfs 链接开放用户输入、sha256 输入位可选：填了全串硬验，不填 = 装「未校验」容器（列表标红知情项）；模块 CLAUDE.md 第 9 条「用户永不输入 URL」与 M2方案「不做：rootfs 手动导入」两条随之作废（M2 档案不回改，以 M3 档为准），新口径文字随 T22 代码同任务落地。其余拍板：D2 列表页顶栏图标互换（加号最右）；D3 容器列表子页默认空、添加弹窗占位符 = 官方 Alpine 链接；D4 工作区 `rootfsId=''` = 默认配置第一个（官方 Alpine），弹窗 URL 对齐官方链接 ⇒ 条目对齐内置 imageId；D5 containers.json 登记表（文件系统即真相）；D6 详情绑定行转单选选择器；D7 ABI/内容风险用户自负（未校验不拦执行）；D8 内置对齐条目不可删登记。挂载链 = 容器 → 工作区（meta.rootfsId，自本档起正式消费）→ 助手（assistant.workenv_id，M1 已有）。
+- **连带**：ChangeLogs 本条；`design/docs/工作环境实现.md` 零触碰（成品文档只随代码改，T25 同任务修订）。
+
 ## 2026-10-21 · 两处测试回填遗留点修复：AssistantEditViewModel 相等早退 + DataManage 测试进场口去反射
+
 
 - **改了什么**：① `AssistantEditViewModel.update()` 加相等短路（`if (updated == current) return`，不进状态不落库）——越界/同值/单档删除被拒/钳回默认且键本缺四类「内容不变」编辑自此零副作用，KDoc「同值早退避免重复落库」名实相符（此前该句只描述了 transform 层不变换、update 层仍无条件写库）；类 KDoc「任意 setter 立即 upsert」改为「内容有变即落库」。② `DataManageViewModel` 新增 internal `setModeForTest(mode)`（仅 JVM 单测进场口 + KDoc 注明生产不调用），dismissDialog 守卫测试的反射戳 `_uiState` 随之铲除——字段改名从「运行时红一例」变「编译期即红」。**零业务行为变化**：①的写减少全是「内容相等的重复写」（幂等写剪除，不改变任何可达状态）；②纯测试通道。
 - **影响什么逻辑**：① 唯一行为差异 = 相等编辑不再产生 upsert——对库内数据零影响（同值重写本就不改变状态），对 UI 零影响（StateFlow 同值重设本就被去重）；滑条高频同值回调从「每次写一行」变「零写」，正是 KDoc 承诺的语义。**「等于默认 ⇒ 摘键」路径不受影响**：键存在时摘键使 map 变化 → updated ≠ current → 照常落库（存量助手跟随默认演进的保证原样，测试钉死）。② datamanage 生产代码路径零变化。贴线回收：DataManageViewModel 原 300 恰满，加进场口 6 行 + dismissDialog 多行 copy 并单行省 7 行 → 299。
