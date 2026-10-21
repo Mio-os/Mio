@@ -23,8 +23,7 @@ internal class ScheduleWiring(
                 if (state.sessionId != schedule.sessionId) return@collect
                 if (state.generating || state.awaitingFirstToken) return@collect
                 if (state.draft.isNotBlank()) return@collect
-                host.onDraftChange(schedule.message)
-                host.onSendClick()
+                host.sendProgrammatic(schedule.message)
                 runCatching { runtime.confirm(schedule) }
             }
         }

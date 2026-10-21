@@ -54,7 +54,7 @@ val appModule = module {
     // 第二参 SessionRepository 供「切助手恢复该助手上次会话」的归属校验，2026-09-22）
     single { ChatSelection(get(), get()) }
     // 任务清单内存态（T2）：会话级清单流，零持久化（进程死即失）；写入方 = todo_write，读取方 = 聊天页进度卡
-    single { TodoListStore() }
+    single { TodoListStore(File(androidContext().filesDir, "todo")) }
     // 后台事件总线（T6 事件喂回）：后台作业/子代理收尾 → 消费方以显式用户消息喂回会话
     single { com.mine.minechat.core.domain.tool.AgentEventBus() }
     // 首次启动播种内置服务商/助手 + 恢复上次选中模型/助手/会话（会话恢复受设置「启动时回到原会话」门控；幂等）

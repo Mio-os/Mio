@@ -63,7 +63,19 @@ internal class ChatSendCoordinator(
     private val errorEvents: MutableSharedFlow<String>,
 ) {
 
+    /** 常规发送（读草稿）。 */
     fun send() {
+        val s = uiState.value
+        sendText(s.draft, s.attachments)
+    }
+
+    /** T3/T6 程序化发送：不读/不写草稿、不清附件（定时唤醒 / 后台事件注入专用，文本必填）。 */
+    fun sendProgrammatic(text: String) {
+        if (text.isBlank()) return
+        sendText(text, emptyList(), programmatic = true)
+    }
+
+    private fun sendText(rawText: String, attachments: List<ChatMessagePart>, programmatic: Boolean = false) {
         val s = uiState.value
         if (writer.isGenerating(s.sessionId)) return
         // 无助手门卫（同步）：无当前助手 = 发送前置条件不成立，原地拒绝——不上乐观气泡、不清草稿、
@@ -73,8 +85,7 @@ internal class ChatSendCoordinator(
             errorEvents.tryEmit("未选择助手，请在侧边栏选择助手")
             return
         }
-        val text = s.draft.trim()
-        val attachments = s.attachments
+        val text = rawText.trim()
         if (text.isEmpty() && attachments.isEmpty()) return
 
         // 附件在前、文本在后，合成一条用户消息 parts（图片/文件/文本按添加顺序）
@@ -108,7 +119,11 @@ internal class ChatSendCoordinator(
         // 且「等待首响应」的转圈立刻上屏。新聊天槽位的 sessionId 暂为 null，落库后由 attachSession 定死。
         writer.register(LiveGeneration(replyId = replyId, sessionId = s.sessionId, assistantId = assistantId))
         uiState.update {
-            it.copy(messages = optimistic, draft = "", attachments = emptyList())
+            it.copy(
+                messages = optimistic,
+                draft = if (programmatic) it.draft else "",
+                attachments = if (programmatic) it.attachments else emptyList(),
+            )
         }
 
         launcher.launch(replyId) {
@@ -121,8 +136,14 @@ internal class ChatSendCoordinator(
                 uiState.update { st ->
                     st.copy(
                         messages = st.messages.filterNot { m -> m.id == userId },
-                        draft = if (text.isBlank()) st.draft else text,
-                        attachments = if (attachments.isEmpty()) st.attachments else attachments,
+                        draft = if (programmatic) st.draft else if (text.isBlank()) st.draft else text,
+                        attachments = if (programmatic) {
+                            st.attachments
+                        } else if (attachments.isEmpty()) {
+                            st.attachments
+                        } else {
+                            attachments
+                        },
                     )
                 }
                 errorEvents.tryEmit(

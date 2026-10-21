@@ -268,7 +268,7 @@ internal class ChatGenerationHost(
 
     /** 点发送：链路与顺序契约见 [ChatSendCoordinator]。 */
     fun onSendClick() = sender.send()
-
+    fun sendProgrammatic(text: String) = sender.sendProgrammatic(text)
     fun onRegenerate(messageId: String) = regenerator.regenerate(messageId)
 
     fun onSwipeVersion(messageId: String, delta: Int) = ops.onSwipeVersion(messageId, delta)

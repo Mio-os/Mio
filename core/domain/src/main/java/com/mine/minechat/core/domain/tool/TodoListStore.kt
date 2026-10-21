@@ -1,30 +1,87 @@
 package com.mine.minechat.core.domain.tool
 
 import com.mine.minechat.core.model.TodoItem
+import com.mine.minechat.core.model.TodoStatus
+import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 
 /**
- * 任务清单内存态（T2 任务清单，方案 §1 D7）：按会话 id 隔离的内存流，**零持久化**
- * （进程死即失——与 DSH `todo_write` 同口径，不碰主库不写文件）。
- * 写入方 = `todo_write` 工具（core:tools）；读取方 = 聊天页进度卡（feature:chat）。
+ * 任务清单（T2，2026-10-22 持久化修订：对齐 DSH 的「清单跨轮/重开都在」）：
+ * 按会话 id 隔离的 StateFlow；[dir] 非空 = 落盘持久（`filesDir/todo/<sessionId>.json`，tmp+rename 原子换位），
+ * 空 = 纯内存（单测/旧装配）。写方 = `todo_write`；读方 = 聊天页进度卡。
  */
-class TodoListStore {
+class TodoListStore(private val dir: File? = null) {
 
     private val lists = mutableMapOf<String, MutableStateFlow<List<TodoItem>>>()
+    private val loaded = mutableSetOf<String>()
 
-    /** 会话级清单流（首次访问即建空表，同会话引用稳定）。 */
+    /** 会话级清单流（首次访问即建空表，同会话引用稳定；有 [dir] 时首访懒加载）。 */
     fun list(sessionId: String): StateFlow<List<TodoItem>> = synchronized(lists) {
+        ensureLoaded(sessionId)
         lists.getOrPut(sessionId) { MutableStateFlow(emptyList()) }
     }
 
-    /** 整表替换（工具语义：新表即真相，旧表不回滚）。 */
+    /** 整表替换（工具语义：新表即真相；有 [dir] 时立即落盘）。 */
     fun replace(sessionId: String, items: List<TodoItem>) {
         synchronized(lists) {
             lists.getOrPut(sessionId) { MutableStateFlow(emptyList()) }.value = items
+            persist(sessionId, items)
         }
     }
 
     /** 清空（工具收到空表 = 收工清单）。 */
     fun clear(sessionId: String) = replace(sessionId, emptyList())
+
+    private fun ensureLoaded(sessionId: String) {
+        val d = dir ?: return
+        if (sessionId in loaded) return
+        loaded += sessionId
+        val file = File(d, "${sessionId.ifBlank { "default" }}.json")
+        if (!file.exists()) return
+        val items = runCatching { parse(file.readText()) }.getOrNull() ?: return
+        lists.getOrPut(sessionId) { MutableStateFlow(emptyList()) }.value = items
+    }
+
+    private fun persist(sessionId: String, items: List<TodoItem>) {
+        val d = dir ?: return
+        runCatching {
+            d.mkdirs()
+            val json = buildJsonObject {
+                put(
+                    "items",
+                    buildJsonArray {
+                        items.forEach { item ->
+                            add(buildJsonObject { put("text", item.text); put("status", item.status.name) })
+                        }
+                    },
+                )
+            }.toString()
+            val tmp = File(d, "$sessionId.json.tmp")
+            tmp.writeText(json)
+            val target = File(d, "$sessionId.json")
+            if (!tmp.renameTo(target)) {
+                target.delete()
+                tmp.renameTo(target)
+            }
+        }
+    }
+
+    private fun parse(json: String): List<TodoItem> =
+        Json.parseToJsonElement(json).jsonObject["items"]?.jsonArray?.map { element ->
+            val obj = element.jsonObject
+            val text = obj["text"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val status = obj["status"]?.jsonPrimitive?.contentOrNull
+                ?.let { runCatching { TodoStatus.valueOf(it) }.getOrNull() } ?: TodoStatus.PENDING
+            TodoItem(text = text, status = status)
+        }.orEmpty()
 }

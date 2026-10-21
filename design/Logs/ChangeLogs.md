@@ -10,6 +10,12 @@
 - **验证**：`:core:domain:test` 全绿（新增 `TaskModelResolverTest` 3 例）+ 相关模块编译 + `:app:assembleDebug` + lineGate 硬门绿；未装机。
 - **连带**：docs/上下文压缩实现.md（§2.1 三态表 / §6.4 / 护栏 G5）+ architecture.md 两处 + 待办清单 #16 口径 + FILETREE（ModelInfo / ModelFormSheet / ModelEntity / TaskModelResolver / AssistantCompressParts / 新测试 / design 区两行）。
 
+## 2026-10-22 · 三项对齐修复（程序化发送 / 清单持久化 / 并行安全）
+
+- **程序化发送**：ChatSendCoordinator.sendProgrammatic(text) + Host 暴露——定时唤醒/后台事件注入**不再写草稿、不碰输入框**（修掉「文字自动出现在输入框」）；ScheduleWiring / AgentEventWiring 改用此通道。
+- **清单持久化**：TodoListStore 支持落盘（ilesDir/todo/<sessionId>.json，tmp+rename 原子写；默认 null = 纯内存），DI 传入目录；跨轮/重开保留。
+- **并行安全**：unToolCalls 改为**全只读批才并发**（白名单：搜索/读文件/glob/grep/memory_read/schedule_list/bg 状态读），批内含写/未知工具 → 整批串行按提交顺序（对齐 DSH「只读可并发、写独占」）。
+- 验证：core:domain / feature:chat 单测 + assembleDebug + lineGate 绿。
 ## 2026-10-22 · 子代理语义对齐 DSH（通知归一 / 上限 5 / 合并窗口 / 忙后补拉）
 
 - **改了什么**：完成通知**归一为一条 user 消息**（正文 = 报告 + 非指令声明；不再拆 assistant 报告 + 指针 user）；后台子代理**每会话上限 5**（满额可读错误，对齐 DSH 满额拒绝不排队）；AgentEventWiring 重写为**按会话待投队列 + 2s 合并窗口 + 空闲 drain**——忙（思考/流式中）不打断、事件留队等空闲后一次性合并成一条通知拉起一轮；非当前会话的事件落 user 消息持久排队。

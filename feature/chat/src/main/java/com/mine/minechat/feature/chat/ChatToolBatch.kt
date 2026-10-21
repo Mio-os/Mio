@@ -17,17 +17,38 @@ internal data class ToolOutcome(
 )
 
 /**
- * T5 并行工具派发（方案 §1 D8/T5）：同一轮里的多个工具调用**并发执行**（上限 [concurrency]=3），
- * 返回值保持**原调用顺序**（回填 messages/parts 的顺序不变 ⇒ 协议与展示零改动）。
- * 审批类工具安全：WorkEnvApprovalGate 本身是挂卡队列（按到达序逐张弹），并发 await 各自排队。
- * 单调用失败不互相取消（dispatch 内部已收敛为 ToolResultContent；异常工具由 dispatch 兜底）。
+ * 只读工具白名单（T5 并行安全修订，对齐 DSH「只读可并发、写独占按提交序」）：
+ * 在名单内 = 可并发（上限 [runToolCalls] 的 concurrency）；名单外 = 写/未知，**独占串行**。
+ * 新增工具时：只读类加入本集合；写类不要加（并发写同一状态会竞态）。
+ */
+private val READ_ONLY_TOOLS = setOf(
+    "moegirl_search",
+    "hanime_search",
+    "search_knowledge",
+    "workenv_list_files",
+    "workenv_read_file",
+    "workenv_glob",
+    "workenv_grep",
+    "workenv_bg_status",
+    "workenv_bg_output",
+    "memory_read",
+    "schedule_list",
+)
+
+/**
+ * T5 并行派发（2026-10-22 并行安全修订）：
+ *  - **整批全只读** → 并发执行（Semaphore 限流），结果按原调用顺序回填；
+ *  - **批内混有写/未知工具** → 整批**串行按提交顺序**执行（写独占；避免并发写竞态与审批卡互相插队）。
+ * 单调用失败沿 awaitAll 上抛（由分发层兜底）；顺序永远保持。
  */
 internal suspend fun runToolCalls(
     dispatcher: ToolDispatcher,
     calls: List<ToolCall>,
     concurrency: Int = 3,
 ): List<ToolOutcome> = coroutineScope {
-    if (calls.size <= 1) {
+    if (calls.isEmpty()) return@coroutineScope emptyList()
+    val allReadOnly = calls.all { it.name in READ_ONLY_TOOLS }
+    if (!allReadOnly) {
         return@coroutineScope calls.map { call ->
             val started = System.currentTimeMillis()
             ToolOutcome(call, dispatcher.dispatch(call.name, call.arguments), System.currentTimeMillis() - started)

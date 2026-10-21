@@ -57,8 +57,7 @@ internal class AgentEventWiring(
         val currentEvents = synchronized(pending) { pending[current]?.toList() }.orEmpty()
         if (currentEvents.isNotEmpty() && !busy && state.draft.isBlank()) {
             synchronized(pending) { pending.remove(current) }
-            host.onDraftChange(merge(currentEvents))
-            host.onSendClick()
+            host.sendProgrammatic(merge(currentEvents))
         }
         // 非当前会话：落库排队（下次打开可见；不打断任何生成）
         val others = synchronized(pending) {
