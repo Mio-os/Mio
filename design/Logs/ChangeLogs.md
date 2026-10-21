@@ -3,6 +3,12 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-22 · 工具异步 T6：事件喂回 v2（后台完成事件 → 可见会话自动接一轮 / 否则排队）
+
+- **改了什么**：新增 `core:domain AgentEventBus`（进程级事件总线）+ `AgentEventWiring`（feature:chat 进程级消费者）；T4b 子代理收尾投事件；可见且空闲 → 灌草稿走正常发送，否则落 user 消息排队。
+- **影响什么逻辑**：后台子代理完成后，用户可见的会话会自动接到一句「后台事件」并生成回复（不轮询、不打断在飞生成）；不可见时事件以 user 消息排队，下轮可见。
+- **验证**：`:core:tools` 42 例 + `:feature:chat` 单测 + `:app:assembleDebug` + lineGate 绿；未出包（真机目验归用户）。
+- **连带**：方案 §6 D6 细化 + 台账 T6 ✅；FILETREE（AgentEventBus / AgentEventWiring / AgentBackgroundJobs）。
 ## 2026-10-22 · 工具异步 T5：并行工具调用（一轮多调用并发、原序回填、并发上限 3）
 
 - **改了什么**：新增 eature:chat/ChatToolBatch.kt（unToolCalls：async 并发 + Semaphore(3) 限流 + 按原调用顺序返回）；ChatGenerationRunner 派发循环改走它（每调用用时各自计量）；workenv 模块铁律 §11 同步「并行派发下审批卡按队列逐张弹」。

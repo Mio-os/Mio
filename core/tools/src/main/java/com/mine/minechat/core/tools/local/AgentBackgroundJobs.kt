@@ -1,6 +1,8 @@
 package com.mine.minechat.core.tools.local
 
 import com.mine.minechat.core.domain.task.agent.TaskAgentOutcome
+import com.mine.minechat.core.domain.tool.AgentEvent
+import com.mine.minechat.core.domain.tool.AgentEventBus
 import com.mine.minechat.core.domain.task.agent.TaskAgentRunner
 import com.mine.minechat.core.domain.task.agent.TaskAgentSpec
 import com.mine.minechat.core.domain.tool.AGENT_TOOL_ID
@@ -82,6 +84,7 @@ internal class AgentBackgroundJobs(private val deps: AgentToolDeps) {
                 if (error is CancellationException) throw error
                 finish(row, SubagentStatus.FAILED, error = error.message ?: error.javaClass.simpleName)
                 notifyParent(row, "❌ 子代理失败：${error.message ?: error.javaClass.simpleName}")
+                deps.events?.emit(AgentEvent(childId, sessionId, AgentEvent.Kind.FAILED, "子代理 $childId 失败：${error.message ?: "未知错误"}"))
                 return@launch
             }
             when (outcome) {
@@ -94,6 +97,14 @@ internal class AgentBackgroundJobs(private val deps: AgentToolDeps) {
                         runCatching { deps.subagents.appendMessages(listOf(reportMessage(childId, seq, report))) }
                         finish(row, SubagentStatus.FINISHED, finalText = report, usage = outcome.result.usage)
                         notifyParent(row, "【子代理完成 · $childId】\n$report")
+                        deps.events?.emit(
+                            AgentEvent(
+                                jobId = childId,
+                                sessionId = sessionId,
+                                kind = AgentEvent.Kind.FINISHED,
+                                text = "（后台事件）子代理 $childId 已完成，报告见上一条助手消息",
+                            ),
+                        )
                     }
                 }
                 is TaskAgentOutcome.StepsExhausted -> {
