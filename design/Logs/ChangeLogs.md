@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-21 · 任务代理 P2-T4：全局沉淀 map-reduce（任务代理最后一票，档案全清）
+
+- **改了什么**：`consolidateGlobal` 重写为 map-reduce——喂料改 per-session 批次（`prepareGlobal`：差集/转录/待整理 id/模型/GLOBAL 清单）；map = 每会话候选提取（`TaskAgentSpec` 单发无工具、`Semaphore(3)` 并行、失败批只丢自己不进进度）；reduce = 带 memory 工具的回环（`GLOBAL_SYSTEM` + `globalReducePrompt`）去重合并写 GLOBAL；新增 `EXTRACTION_SYSTEM`/`extractionUserPrompt`/`globalReducePrompt`，删除旧 `globalUserPrompt`（胶水大 prompt 退役）；清理 `recordProgress` 死导入；MemoryConsolidationTest +2 提示词例。
+- **影响什么逻辑**：全局路从「≤8 会话转录拼一个大 prompt 给一个代理」改为「每会话独立提取（上下文互不挤压）→ 一次融合去重」，质量与隔离显著提升；失败语义：部分批失败→成功批进进度、失败批下次重试；全部提取失败→整体失败；fullReview 无候选也跑清理（旧行为不变）。
+- **验证**：`:core:memory:testDebugUnitTest` **65 例** 0 败 + `:app:assembleDebug` 绿 + lineGate 绿；**MemoryConsolidator 编排层无单测覆盖（既有状况）**，以编译 + 真机为准；未出包。
+- **连带**：方案 §6 实施记录 T4（**任务代理 T1–T8 全清，档案可冻结**）；分家台账 T4 勾销；全局 #49 状态改「全票完成」；FILETREE（Consolidator/Prompts/测试册）。
+
 ## 2026-10-21 · 任务代理 P4-T7：压缩事件触发沉淀（第⑥触发器）
 
 - **改了什么**：`MemoryConsolidationScheduler` 接口加 `onContextCompacted(sessionId)`；调度器实现 = 有 pending 才触发（同域 Mutex / 失败不重试语义照旧）；`ChatCompressor` 在 `insertSummary` 落库成功后回调（摘要行落库 = 老历史刚被折叠进摘要，此刻整理收益最高）；`ChatGenerationHost` 透传已持有的 Lazy scheduler；feature:memory 两处 FakeScheduler 补 override。

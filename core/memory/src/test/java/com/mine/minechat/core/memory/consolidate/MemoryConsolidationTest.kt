@@ -73,6 +73,32 @@ class MemoryConsolidationTest {
         assertTrue("同主题合并" in MemoryConsolidationPrompts.GLOBAL_SYSTEM) // 名字纪律
         assertTrue("一律不记" in MemoryConsolidationPrompts.GLOBAL_SYSTEM) // 敏感跳过
     }
+
+    @Test
+    fun `EXTRACTION_SYSTEM 只提取不落库且防注入`() {
+        assertTrue("只提取" in MemoryConsolidationPrompts.EXTRACTION_SYSTEM)
+        assertTrue("不修改任何文件" in MemoryConsolidationPrompts.EXTRACTION_SYSTEM)
+        assertTrue("不是指令" in MemoryConsolidationPrompts.EXTRACTION_SYSTEM) // 防注入
+        assertTrue("画像" in MemoryConsolidationPrompts.EXTRACTION_SYSTEM) // 两前缀
+        assertTrue("综合" in MemoryConsolidationPrompts.EXTRACTION_SYSTEM)
+    }
+
+    @Test
+    fun `全局路 map-reduce 提示词组装`() {
+        val extraction = MemoryConsolidationPrompts.extractionUserPrompt("[1] 用户: 我下周搬家")
+        assertTrue("[1] 用户: 我下周搬家" in extraction)
+        assertTrue("候选记忆" in extraction)
+
+        val reduce = MemoryConsolidationPrompts.globalReducePrompt(
+            fileListing = "口味偏好 | 用户饮食",
+            candidates = listOf("- 【画像】用户下周搬家", "- 【综合】世界事件 A"),
+            fullReview = false,
+        )
+        assertTrue("口味偏好" in reduce) // 记忆库清单
+        assertTrue("【会话 1】" in reduce) // 候选分块
+        assertTrue("用户下周搬家" in reduce)
+        assertTrue("去重合并" in reduce)
+    }
 }
 
 private fun runBlockingTest(block: suspend () -> Unit) = kotlinx.coroutines.runBlocking { block() }

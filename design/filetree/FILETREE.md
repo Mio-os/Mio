@@ -1325,9 +1325,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   └── MemoryTools.kt · 装配口：memoryTools(selection, memoryRepo) 主对话四件（含 delete）/ memoryAutoTools(resolver) 沉淀三件（**摘 delete**——推翻删除必须人裁）+ fileScopeOf/resolveFileScope 域分流（scope 三值缺省 assistant）
 │   │       │   ├── consolidate/         · 沉淀整理（M3 两路：原 dream 包改名 + SESSION/ASSISTANT 三路并二）
 │   │       │   │   ├── MemoryConsolidationTranscript.kt · 待沉淀计算与转录（ConsolidationBudget 常量五件 + computePendingMessages 7 天窗差集 + countPendingTurns 用户轮数 + capToTurnBudget 尾走 12 轮整对裁 + renderTranscript 60K 保尾转〔用户 8K/助手 2K 每条截断〕）
-│   │       │   │   ├── MemoryConsolidationPrompts.kt · 两套 prompt（四元组口径：CONVERSATION_SYSTEM 会话路双桶 + 怎么选级/选栏/起名三段 + 同主题合并纪律 + 防注入；GLOBAL_SYSTEM 画像栏 [stated] 纪律 + 综合栏什么都记 + 起名纪律；conversation/globalUserPrompt 构建器）
+│   │       │   │   ├── MemoryConsolidationPrompts.kt · 两套 prompt（四元组口径：CONVERSATION_SYSTEM 会话路双桶 + 怎么选级/选栏/起名三段 + 同主题合并纪律 + 防注入；GLOBAL_SYSTEM 画像栏 [stated] 纪律 + 综合栏什么都记 + 起名纪律；conversationUserPrompt 构建器 + **全局 map-reduce 三件（T4）：EXTRACTION_SYSTEM 候选提取〔只提取不落库/双前缀/防注入〕/ extractionUserPrompt / globalReducePrompt〔清单+候选分块+fullReview 指令〕**）
 │   │       │   │   ├── MemoryConsolidationModelResolver.kt · 模型解析（resolveConsolidationModel：会话当前模型回退助手默认；须 CHAT+TOOL+OpenAI 兼容+启用，否则 MemoryModelContext.error 可读原因）
-│   │       │   │   ├── MemoryConsolidator.kt · 沉淀器本体（两路：会话路双桶落笔〔会话桶+角色桶〕进度键 SESSION:sessionId / 全局路 fullReview 手动档；成功才写进度行；两路均收 onProgress 进度行转发 D13）
+│   │       │   │   ├── MemoryConsolidator.kt · 沉淀器本体（两路：会话路双桶落笔〔会话桶+角色桶〕进度键 SESSION:sessionId / **全局路 map-reduce（T4）**：per-session 批次 → 每会话候选提取〔单发并行 Semaphore(3)，失败批不进进度下次重试〕→ 带 memory 工具的融合回环去重写 GLOBAL〔全失败才整体失败〕；成功才写进度行；两路均收 onProgress 进度行转发 D13）
 │   │       │   │   ├── MemoryConsolidationLoop.kt · 沉淀 agent 薄壳（回环本体已上 TaskAgentRunner 底座）：装 Spec（tools=memory 自动组/32 步）+ 失败语义（吞一切 Throwable→失败行，含取消）+ 成功才写进度 + 解析工具回文本进 changed/deletedFiles 与进度行（「已写入/已删除」惯例归本消费者）+ usage 落 run 行（T2）
 │   │       │   │   └── MemoryConsolidationSchedulerImpl.kt · 调度器实现（M3 两路：六触发〔闲置 2min 单槽定时器每轮重启 / ≥6 轮立即 / 离开会话 / ON_STOP / 启动 resumePending 15s 延后 / **压缩后 onContextCompacted〔T7〕**〕；**同乘链已拆**——会话路一次跑完双产物；organize(ASSISTANT) 助手手动档 = 该助手会话**并行**跑会话路〔≤8，Semaphore(2)，单点失败不拖批，ASSISTANT 键聚合行记首个错 + 墙钟耗时，T5〕；failedScopes 两键 SESSION/GLOBAL；statusFlow 冷流；triggerLock 单飞；D13：onProgress 三键分发 + 结束清 progress；聚合行 usage 求和；⚠ 调度器类无单测覆盖（既有状况，本模块测试不涉调度器））
 │   │       │   └── di/MemoryModule.kt · memoryModule：Room memory.db destructive + 三 DAO + MemoryRepository + consolidator/scheduler 装配（scheduler sessionRepo = organizeAssistant 查该助手会话用）
@@ -1335,7 +1335,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │           ├── guard/MemoryContentGuardTest.kt · 护栏 8 例（身份证/卡号正反例〔含空格卡〕/SSN/手机号与流水号不误杀/干净文本直通）
 │   │           ├── store/ · 名字规范 6 例 + frontmatter 5 例 + 写三态 15 例（Fakes 四元组键 + 重命名/撞名例）+ 助手域 5 例（同名三域互不串/两栏同名共存）+ 历史流 3 例（含 usage 两列往返）+ SESSION 放行
 │   │           ├── tool/ · M2 域分流 7 例（缺省 assistant / global 显式 / 无助手可读错误 / 缺省读三段 / 同路径两域各读各的 / edit / delete）+ M3 后演进 session 3 例（写 SESSION 域 / 读 session 域同路径不串 / 无会话语境可读错误）
-│   │           └── consolidate/ · 转录裁轮 6 例 + 进度差集 7 例 + M3 两路沉淀 4 例（两键进度互不干扰 / conversationUserPrompt 组装 / CONVERSATION_SYSTEM 双产物纪律 / GLOBAL_SYSTEM world 判据；MemoryProgressTest.kt + MemoryConsolidationDreamTest.kt，原 dream 测试目录随包改名）
+│   │           └── consolidate/ · 转录裁轮 6 例 + 进度差集 7 例 + M3 两路沉淀 4 例 + **T4 提示词 2 例（EXTRACTION 纪律 / map-reduce 组装）**（两键进度互不干扰 / conversationUserPrompt 组装 / CONVERSATION_SYSTEM 双产物纪律 / GLOBAL_SYSTEM world 判据 / extractionUserPrompt / globalReducePrompt；MemoryProgressTest.kt + MemoryConsolidationDreamTest.kt，原 dream 测试目录随包改名）
 │   ├── renderengine/               · 渲染引擎（Android library · markdown 侧 vendored JetBrains/markdown，原包名 org.intellij.markdown = 可对上游 rebase，改动带 [MineChat patch] 标记，清单见 NOTICE.md；公式侧 latex-renderer 直接依赖不 vendor，com.hrm.* 唯一接触点 = latex/LatexEngine.kt）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）
