@@ -3,6 +3,12 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-22 · 工具异步 T5：并行工具调用（一轮多调用并发、原序回填、并发上限 3）
+
+- **改了什么**：新增 eature:chat/ChatToolBatch.kt（unToolCalls：async 并发 + Semaphore(3) 限流 + 按原调用顺序返回）；ChatGenerationRunner 派发循环改走它（每调用用时各自计量）；workenv 模块铁律 §11 同步「并行派发下审批卡按队列逐张弹」。
+- **影响什么逻辑**：模型一轮发起多个工具调用时**并发执行**（总耗时 ≈ 最慢那条而非求和），回填/展示顺序与协议语义不变；workenv_shell 等审批卡并发时按 gate 队列逐张弹，不丢卡。
+- **验证**：:feature:chat 新增 ChatToolBatchTest 2 例（顺序保持 + 并发峰值 ≤3 / 单调用抛错不静默吞）+ 既有单测 + :app:assembleDebug + lineGate 绿；未出包（真机目验归用户）。
+- **连带**：方案 §6 T5 记录 + 分家台账 T5 ✅ + 全局 #50；FILETREE（ChatToolBatch / Runner）。
 ## 2026-10-22 · 本地工具「Agent」分区合并（子代理 / 任务清单 / 定时唤醒同区）
 
 - **改了什么**：用户拍板「派发子代理 / 任务清单 / 定时唤醒均属 Agent」——feature:tools 列表页把三分区合并为**一个「Agent」分区**（agent/todo/schedule 三组同区三行，组 id 仍是独立开关）；助手开关页同样合并为「Agent」分区三开关（AgentToolsSection 扩为三行，删除私有的 Todo/Schedule 分区件）。

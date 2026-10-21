@@ -230,10 +230,8 @@ internal class ChatGenerationRunner(
                 )
                 // 本轮新增工具结果总量（字符）——增量估算的加数（方案 §3 估算器）
                 var roundResultChars = 0
-                for (call in toolCalls) {
-                    val toolStart = System.currentTimeMillis()
-                    val result = toolDispatcher.dispatch(call.name, call.arguments)
-                    stats.onToolRun(System.currentTimeMillis() - toolStart)
+                for ((call, result, elapsed) in runToolCalls(toolDispatcher, toolCalls)) {
+                    stats.onToolRun(elapsed)
                     roundResultChars += result.text.length
                     // 工具执行留痕（取证面，接全局 ProbeGate；R8 不剥 android.util.Log——AGP 默认规则无剥离，此行必须自带闸）
                     if (ProbeGate.ON) Log.d("MineChat", "[工具执行] round=$round name=${call.name} args=${call.arguments} result.len=${result.text.length} isError=${result.isError}")
