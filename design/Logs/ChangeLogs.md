@@ -3,6 +3,12 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-21 · Agent 形态定位成稿（单 Agent 解剖；未动源码）
+
+- **改了什么**：新建 `design/功能/Agent形态/方案.md`（v1）——把 MineChat 收敛为「单 Agent 应用」解剖：三件套（ST 管线 = 提示词组装层 / rootfs 工作环境 = 沙盒 / 本地工具组 = 工具面）+ 会话（Agent 对话·树）+ 助手（会话之上的归属层）；`Agent 能力全走本地工具通道` 硬纪律（记忆/执行/检索/生图/委派各对应工具组）；助手 vs DSH workspace 的反向包含（归属配置归助手、文件执行归 workenv）；D6 明确不做异步 harness 层（后台作业/事件喂回/定时唤醒/多 Agent 编排另立档案）。
+- **影响什么逻辑**：零代码改动；定位尺：后续新功能先答「三件套/会话/助手哪一层」，答不上 = 归位不清；#47 会话配置快照化（助手=类/会话=实例）被本形态认领为配置层主落地件。
+- **连带**：FILETREE 功能档案区 +1 行（Agent形态/）。调研报告（Claude Code / Codex / DSH / MCP Tasks / A2A 对比）为成稿依据，未另立文档。
+
 ## 2026-10-21 · 任务代理 P3-T6：子代理派发工具（agent_run）落地
 
 - **改了什么**：`ToolGroups.AGENT_TOOL_ID="agent"`；新建 `core:tools/local/AgentRunTool.kt`（agent_run 单件：invoke = 跑一次 TaskAgentRunner 回环〔tools = 父助手已勾组 − agent、maxSteps=16、ephemeral 不落库〕→ 报告帧「【子代理报告 · N 步 · tok】…【报告结束】+ 非指令声明」回主模型；模型 = 会话当前模型回退助手默认〔CHAT+TOOL+OpenAI 兼容+启用校验〕；深度闸 depth+1<3 才继续发 spawn；报告防注入两道：系统提示纪律 + 结果帧声明）；app DI 装配（子工具清单 lambda 延迟求值破「目录 → agent 工具 → 目录」构造环）；UI 两处分区（本地工具列表页第六分区「子代理」/ 助手开关页第五分区 AgentToolsSection）+ 七条字串；测试 AgentRunToolTest 10 例 + AgentToolTestSupport 假件六件（拆文件守 300 硬门）。
