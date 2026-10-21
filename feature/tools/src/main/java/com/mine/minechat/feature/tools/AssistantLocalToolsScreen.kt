@@ -15,8 +15,6 @@ import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.tool.KNOWLEDGE_TOOL_ID
-import com.mine.minechat.core.domain.tool.SCHEDULE_TOOL_ID
-import com.mine.minechat.core.domain.tool.TODO_TOOL_ID
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.KnowledgeBase
 import com.mine.minechat.core.model.ModelInfo
@@ -77,9 +75,8 @@ fun AssistantLocalToolsScreen(
             onBindImageModelClick = viewModel::onBindImageModelClick,
         )
         MemoryToolsSection(assistant = assistant, onToggleTool = viewModel::onToggleTool)
+        // Agent 分区（2026-10-22 合并）：派发子代理 / 任务清单 / 定时唤醒三开关同区
         AgentToolsSection(assistant = assistant, onToggleTool = viewModel::onToggleTool)
-        TodoToolsContent(assistant = assistant, onToggleTool = viewModel::onToggleTool)
-        ScheduleToolsContent(assistant = assistant, onToggleTool = viewModel::onToggleTool)
     }
 
     assistant?.let { current ->
@@ -173,47 +170,6 @@ private fun KnowledgeToolsContent(
                     imageVector = AppIcons.Chevron_Right,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.outline,
-                )
-            },
-        )
-    }
-}
-
-/** 任务清单分区（T2）：todo_write 开关（清单落会话内存态，不落库，UI 落聊天页进度卡）。 */
-@Composable
-private fun TodoToolsContent(
-    assistant: Assistant?,
-    onToggleTool: (String, Boolean) -> Unit,
-) {
-    val a = assistant ?: return
-    CardGroup(title = { Text(stringResource(R.string.tools_assistant_todo_section)) }) {
-        item(
-            headlineContent = { Text(stringResource(R.string.tools_local_group_todo)) },
-            supportingContent = { Text(stringResource(R.string.tools_local_group_todo_desc)) },
-            trailingContent = {
-                Switch(
-                    checked = a.localTools.contains(TODO_TOOL_ID),
-                    onCheckedChange = { onToggleTool(TODO_TOOL_ID, it) },
-                )
-            },
-        )
-    }
-}
-
-@Composable
-private fun ScheduleToolsContent(
-    assistant: Assistant?,
-    onToggleTool: (String, Boolean) -> Unit,
-) {
-    val a = assistant ?: return
-    CardGroup(title = { Text(stringResource(R.string.tools_assistant_schedule_section)) }) {
-        item(
-            headlineContent = { Text(stringResource(R.string.tools_local_group_schedule)) },
-            supportingContent = { Text(stringResource(R.string.tools_local_group_schedule_desc)) },
-            trailingContent = {
-                Switch(
-                    checked = a.localTools.contains(SCHEDULE_TOOL_ID),
-                    onCheckedChange = { onToggleTool(SCHEDULE_TOOL_ID, it) },
                 )
             },
         )

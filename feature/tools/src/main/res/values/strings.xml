@@ -66,13 +66,13 @@
     <string name="tools_local_group_memory">记忆</string>
     <string name="tools_local_group_memory_desc">跨对话的长期记忆</string>
 
-    <!-- 本地工具列表页（子代理分区，任务代理底座 D14） -->
-    <string name="tools_local_section_agent">子代理</string>
+    <!-- 本地工具列表页（Agent 分区，2026-10-22 合并：子代理 / 任务清单 / 定时唤醒均属 Agent） -->
+    <string name="tools_local_section_agent">Agent</string>
     <string name="tools_local_group_agent">子代理</string>
     <string name="tools_local_group_agent_desc">把任务派给子代理独立完成</string>
 
-    <!-- 助手·本地工具开关页（子代理组） -->
-    <string name="tools_assistant_agent_section">子代理</string>
+    <!-- 助手·本地工具开关页（Agent 分区：三开关） -->
+    <string name="tools_assistant_agent_section">Agent</string>
     <string name="tools_assistant_agent_group">派发子代理</string>
     <string name="tools_assistant_agent_group_desc">启用 agent_run：把任务派给子代理独立完成（子代理看不到当前对话）</string>
 

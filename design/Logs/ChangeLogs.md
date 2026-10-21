@@ -3,6 +3,12 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-22 · 本地工具「Agent」分区合并（子代理 / 任务清单 / 定时唤醒同区）
+
+- **改了什么**：用户拍板「派发子代理 / 任务清单 / 定时唤醒均属 Agent」——feature:tools 列表页把三分区合并为**一个「Agent」分区**（agent/todo/schedule 三组同区三行，组 id 仍是独立开关）；助手开关页同样合并为「Agent」分区三开关（AgentToolsSection 扩为三行，删除私有的 Todo/Schedule 分区件）。
+- **影响什么逻辑**：本地工具 UI 收敛（分区数 8 → 6：搜索 / 知识 / 工作环境 / 生图 / 记忆 / Agent）；开关语义不变（勾组即开关），仅呈现归族。
+- **验证**：:feature:tools 编译 + :app:assembleDebug + lineGate 绿；未单独出包（随 T4b 包装机）。
+- **连带**：FILETREE（LocalToolsScreen / AssistantLocalToolsScreen / AgentToolsSection / strings）；方案/台账无需改票面。
 ## 2026-10-22 · 工具异步 T4b：子代理异步化（background=true → 立即回 jobId + 完成通知补投）
 
 - **改了什么**：`AgentRunTool` 加 `background` 参数（true = 立即回 jobId）；新增 `AgentBackgroundJobs`（进程级 scope 跑子代理、收尾更新子代理行、往父会话尾部补一条助手消息完成通知）；`AgentToolDeps` 加可选 `messages`（完成通知落库口，测试默认 null）；app DI 注入 MessageRepository。

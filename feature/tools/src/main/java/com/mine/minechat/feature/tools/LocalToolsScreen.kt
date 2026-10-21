@@ -85,22 +85,12 @@ private fun LocalToolsScreenContent(
             toolSets = toolSets.filter { it.id == MEMORY_TOOL_ID },
             onToolSetClick = onToolSetClick,
         )
-        // 分区「子代理」：任务派发（agent_run，来自 core:tools 的 agent 组，任务代理底座 D14）
+        // 分区「Agent」（2026-10-22 用户拍板合并：派发子代理 / 任务清单 / 定时唤醒均属 Agent，同区三行）
         ToolSetGroup(
             title = stringResource(R.string.tools_local_section_agent),
-            toolSets = toolSets.filter { it.id == AGENT_TOOL_ID },
-            onToolSetClick = onToolSetClick,
-        )
-        // 分区「任务清单」：多步任务进度（todo_write，来自 core:tools 的 todo 组，工具异步 T2）
-        ToolSetGroup(
-            title = stringResource(R.string.tools_local_section_todo),
-            toolSets = toolSets.filter { it.id == TODO_TOOL_ID },
-            onToolSetClick = onToolSetClick,
-        )
-        // 分区「定时唤醒」：到点自动发起一轮（schedule_* 四件，来自 core:tools 的 schedule 组，T3）
-        ToolSetGroup(
-            title = stringResource(R.string.tools_local_section_schedule),
-            toolSets = toolSets.filter { it.id == SCHEDULE_TOOL_ID },
+            toolSets = toolSets.filter {
+                it.id == AGENT_TOOL_ID || it.id == TODO_TOOL_ID || it.id == SCHEDULE_TOOL_ID
+            },
             onToolSetClick = onToolSetClick,
         )
     }
