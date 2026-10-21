@@ -54,7 +54,11 @@ class TaskAgentRunner(private val streams: ChatStreamRepository) {
                 ),
             ).collect { event ->
                 when (event) {
-                    is ChatStreamEvent.TextDelta -> text.append(event.text)
+                    is ChatStreamEvent.TextDelta -> {
+                        text.append(event.text)
+                        spec.onTextDelta?.invoke(event.text)
+                    }
+                    is ChatStreamEvent.ThinkingDelta -> spec.onThinkingDelta?.invoke(event.text)
                     is ChatStreamEvent.ToolCalls -> if (definitions.isNotEmpty()) calls = event.calls
                     is ChatStreamEvent.Failed -> failure = event.message
                     is ChatStreamEvent.Done -> usage = event.usage

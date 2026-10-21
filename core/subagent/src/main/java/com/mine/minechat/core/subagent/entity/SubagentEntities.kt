@@ -42,6 +42,8 @@ data class SubagentMessageEntity(
     val seq: Int,
     val role: String,
     val text: String,
+    /** 该回合模型思考原文（T4 子会话页面展示）。 */
+    val reasoning: String?,
     @ColumnInfo(name = "toolCallsJson") val toolCallsJson: String?,
     @ColumnInfo(name = "toolCallId") val toolCallId: String?,
     @ColumnInfo(name = "toolName") val toolName: String?,

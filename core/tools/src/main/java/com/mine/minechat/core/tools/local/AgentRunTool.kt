@@ -128,6 +128,7 @@ class AgentRunTool(
         runCatching { deps.subagents.create(row) }
         var seq = 0
         var persisted = 0
+        val reasoning = StringBuilder()
         val onHistory: suspend (List<PromptMessage>) -> Unit = { history ->
             val fresh = history.drop(persisted)
             if (fresh.isNotEmpty()) {
@@ -153,6 +154,7 @@ class AgentRunTool(
                     ),
                     maxSteps = AgentToolCore.MAX_STEPS,
                     onHistory = onHistory,
+                    onThinkingDelta = { reasoning.append(it) },
                 ),
             )
         } catch (e: CancellationException) {

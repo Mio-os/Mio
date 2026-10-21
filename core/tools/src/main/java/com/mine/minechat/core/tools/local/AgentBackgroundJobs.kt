@@ -7,6 +7,7 @@ import com.mine.minechat.core.domain.task.agent.TaskAgentRunner
 import com.mine.minechat.core.domain.task.agent.TaskAgentSpec
 import com.mine.minechat.core.domain.tool.AGENT_TOOL_ID
 import com.mine.minechat.core.model.PromptMessage
+import com.mine.minechat.core.model.SubagentMessage
 import com.mine.minechat.core.model.SubagentSession
 import com.mine.minechat.core.model.SubagentStatus
 import com.mine.minechat.core.model.TokenUsage
@@ -81,10 +82,18 @@ internal class AgentBackgroundJobs(private val deps: AgentToolDeps) {
         val childId = row.id
         var seq = 0
         var persisted = 0
+        val reasoning = StringBuilder()
         val onHistory: suspend (List<PromptMessage>) -> Unit = { history ->
             val fresh = history.drop(persisted)
             if (fresh.isNotEmpty()) {
-                runCatching { deps.subagents.appendMessages(fresh.map { it.toSubagentMessage(childId, seq++) }) }
+                val rows = mutableListOf<SubagentMessage>()
+                val thought = reasoning.toString().trim()
+                if (thought.isNotEmpty()) {
+                    rows += SubagentMessage(id = UUID.randomUUID().toString(), subagentId = childId, seq = seq++, role = "reasoning", text = thought)
+                    reasoning.setLength(0)
+                }
+                rows += fresh.map { it.toSubagentMessage(childId, seq++) }
+                runCatching { deps.subagents.appendMessages(rows) }
             }
             persisted = history.size
         }
@@ -101,6 +110,7 @@ internal class AgentBackgroundJobs(private val deps: AgentToolDeps) {
                     tools = deps.childTools(assistantLocalTools.filter { it != AGENT_TOOL_ID }, depth + 1, maxDepth),
                     maxSteps = AgentToolCore.MAX_STEPS,
                     onHistory = onHistory,
+                    onThinkingDelta = { reasoning.append(it) },
                 ),
             )
         }.getOrElse { error ->

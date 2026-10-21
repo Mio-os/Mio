@@ -128,6 +128,8 @@ internal class FakeSubagentRepository : SubagentSessionRepository {
     }
     override suspend fun getMessages(subagentId: String): List<SubagentMessage> =
         messageLog[subagentId]?.sortedBy { it.seq }.orEmpty()
+    override fun observeMessages(subagentId: String): Flow<List<SubagentMessage>> =
+        MutableStateFlow(messageLog[subagentId]?.sortedBy { it.seq }.orEmpty())
     override suspend fun deleteByParent(parentSessionId: String) {
         sessions.values.filter { it.parentSessionId == parentSessionId }.forEach { sessions.remove(it.id) }
     }

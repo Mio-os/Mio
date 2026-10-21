@@ -35,6 +35,8 @@ data class SubagentMessage(
     val seq: Int,
     val role: String,
     val text: String,
+    /** 该回合模型思考原文（T4 子会话页面展示；null = 无思考或模型不支持）。 */
+    val reasoning: String? = null,
     /** assistant 回合的工具调用（JSON 数组：[{id,name,arguments}]；历史重建用）。 */
     val toolCallsJson: String? = null,
     val toolCallId: String? = null,

@@ -33,6 +33,10 @@ data class TaskAgentSpec(
      * 顺序 = 实际发送顺序；只在回环型/持久化场景挂）。
      */
     val onHistory: (suspend (List<PromptMessage>) -> Unit)? = null,
+    /** 正文增量（T4 子会话页面：边跑边看；null = 不需要）。 */
+    val onTextDelta: ((String) -> Unit)? = null,
+    /** 思考增量（T4 子会话页面：模型 reasoning/thinking 原文；null = 不需要）。 */
+    val onThinkingDelta: ((String) -> Unit)? = null,
 )
 
 /**

@@ -95,6 +95,7 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
         val history = messages.map { it.toPromptMessage() } + PromptMessage("user", listOf(message))
         var seq = lastSeq + 2
         var persisted = history.size
+        val reasoning = StringBuilder()
         val onHistory: suspend (List<PromptMessage>) -> Unit = { h ->
             val fresh = h.drop(persisted)
             if (fresh.isNotEmpty()) {
@@ -116,6 +117,7 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
                     ),
                     maxSteps = AgentToolCore.MAX_STEPS,
                     onHistory = onHistory,
+                    onThinkingDelta = { reasoning.append(it) },
                 ),
             )
         } catch (e: CancellationException) {

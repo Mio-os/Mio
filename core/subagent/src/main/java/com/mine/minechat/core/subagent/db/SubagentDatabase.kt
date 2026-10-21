@@ -15,7 +15,7 @@ import com.mine.minechat.core.subagent.entity.SubagentSessionEntity
  */
 @Database(
     entities = [SubagentSessionEntity::class, SubagentMessageEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class SubagentDatabase : RoomDatabase() {
