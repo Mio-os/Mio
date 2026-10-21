@@ -62,6 +62,21 @@ class ShellExecutor(
         )
     }
 
+    /**
+     * 独立通道执行（T1 后台作业，v1.1 两条硬约束）：**不占 per-env 会话锁、不建常驻会话**——
+     * 直接单发（oneshot）跑：busy 的长命令不会锁死前台 `workenv_shell`；无会话 ⇒ 天然不被闲置 TTL 收割。
+     * 与 [execute] 共用同一前置检查与 argv/env（proot 容器、128KB 输出帽、超时同语义）。
+     */
+    suspend fun executeDetached(
+        envId: String,
+        command: String,
+        cwd: String = "",
+        timeoutMs: Long = DEFAULT_TIMEOUT_SECONDS * 1000L,
+    ): ShellResult = withContext(Dispatchers.IO) {
+        val prep = prepare(envId, cwd)
+        runOneShot(prep, command, timeoutMs)
+    }
+
     /** 收割全部常驻会话（app 生命周期收口；幂等）。 */
     fun shutdown() = manager.shutdown()
 

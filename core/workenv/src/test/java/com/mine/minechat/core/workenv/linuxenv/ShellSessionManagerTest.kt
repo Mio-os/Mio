@@ -1,9 +1,14 @@
 package com.mine.minechat.core.workenv.linuxenv
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.util.concurrent.CountDownLatch
 
 /**
  * 会话管理决策链（FakeSession + 假时钟，JVM 零进程）：
@@ -88,4 +93,37 @@ class ShellSessionManagerTest {
         assertEquals(2, built.size)
         assertTrue(built[0].killed)
     }
+
+    /** T1 v1.1 硬约束：busy 会话不被 TTL 收割（收割只在取锁后访问入口发生；命令在飞时锁被占）。 */
+    @Test
+    fun `忙会话不被 TTL 收割`() = runBlocking {
+        val busyManager = ShellSessionManager(now = { busyClock })
+        val latch = CountDownLatch(1)
+        val session = object : CommandSession {
+            var killed = false
+            override val alive: Boolean get() = !killed
+            override fun execute(command: String, timeoutMs: Long): SessionOutcome {
+                latch.await() // 模拟长命令在飞（阻塞 IO 线程）
+                return ok
+            }
+            override fun kill() {
+                killed = true
+            }
+        }
+        val first = async(Dispatchers.IO) {
+            busyManager.execute("e1", "long", 60_000, { session }, ::oneShot)
+        }
+        delay(100) // 让第一条命令拿到会话并阻塞在 execute
+        busyClock += 10 * 60_000L // 时间推进远超 5min TTL
+        val second = async(Dispatchers.IO) {
+            busyManager.execute("e1", "next", 60_000, { session }, ::oneShot)
+        }
+        latch.countDown()
+        first.await()
+        val result = second.await()
+        assertEquals(ShellExecutor.MODE_SESSION, result.mode) // 仍复用会话
+        assertFalse(session.killed) // busy 期间没被收割/重建
+    }
+
+    private var busyClock = 1_000_000L
 }

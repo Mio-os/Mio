@@ -1,0 +1,125 @@
+package com.mine.minechat.core.workenv.linuxenv
+
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+/**
+ * 后台作业注册表（T1）：启动即回 RUNNING / 完成落盘 + FINISHED / 失败可读原因 / 超时归 FAILED 保留部分输出 /
+ * 未知 id 返回 null。假执行体 + 临时目录，JVM 零进程。
+ */
+class BackgroundJobRegistryTest {
+
+    private val tmpDir: Path = Files.createTempDirectory("bgtest")
+
+    private fun registry() = BackgroundJobRegistry(
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        now = { 1_000L },
+    )
+
+    private fun outputFor(id: String) = tmpDir.resolve("bg/$id.log").toFile()
+
+    private fun ok(output: String) = ShellResult(0, output, false, false, 10, ShellExecutor.MODE_ONESHOT)
+
+    private fun awaitDone(reg: BackgroundJobRegistry, id: String): BackgroundJob = runBlocking {
+        withTimeout(2_000) {
+            while (true) {
+                val job = reg.find(id) ?: error("job lost")
+                if (job.state != BackgroundJobState.RUNNING) return@withTimeout job
+                delay(5)
+            }
+            error("unreachable")
+        }
+    }
+
+    @Test
+    fun `启动即回 running 且完成落盘`() {
+        val reg = registry()
+        val job = reg.start("e1", "make -j8", ::outputFor) { ok("build ok") }
+
+        assertEquals(BackgroundJobState.RUNNING, job.state) // 启动瞬间立即返回
+        assertTrue(job.id.startsWith("bg-"))
+        val done = awaitDone(reg, job.id)
+        assertEquals(BackgroundJobState.FINISHED, done.state)
+        assertEquals(0, done.exit)
+        assertEquals("build ok", done.outputFile.readText())
+    }
+
+    @Test
+    fun `执行异常归 failed 且原因可读`() {
+        val reg = registry()
+        val job = reg.start("e1", "boom", ::outputFor) { error("镜像损坏") }
+
+        val done = awaitDone(reg, job.id)
+        assertEquals(BackgroundJobState.FAILED, done.state)
+        assertTrue("镜像损坏" in (done.error ?: ""))
+    }
+
+    @Test
+    fun `超时归 failed 且保留超时前输出`() {
+        val reg = registry()
+        val job = reg.start("e1", "sleep 999", ::outputFor) {
+            ShellResult(124, "partial output", false, true, 10, ShellExecutor.MODE_ONESHOT)
+        }
+
+        val done = awaitDone(reg, job.id)
+        assertEquals(BackgroundJobState.FAILED, done.state)
+        assertTrue("超时" in (done.error ?: ""))
+        assertEquals("partial output", done.outputFile.readText()) // 部分输出不丢
+    }
+
+    @Test
+    fun `未知作业返回 null`() {
+        val reg = registry()
+        assertNull(reg.find("bg-nope"))
+    }
+
+    @Test
+    fun `截断标记透传`() {
+        val reg = registry()
+        val job = reg.start("e1", "big", ::outputFor) {
+            ShellResult(0, "x".repeat(10), true, false, 10, ShellExecutor.MODE_ONESHOT)
+        }
+
+        assertTrue(awaitDone(reg, job.id).truncated)
+    }
+
+    @Test
+    fun `取消运行中作业转 cancelled`() {
+        val reg = registry()
+        val job = reg.start("e1", "sleep 999", ::outputFor) {
+            delay(60_000) // 挂起直到被 cancel
+            ok("never")
+        }
+        // 等作业真正开始跑（start 的 launch 立即返回，但取消需要 running 登记）
+        runBlocking { delay(20) }
+        reg.cancel(job.id)
+
+        val done = awaitDone(reg, job.id)
+        assertEquals(BackgroundJobState.CANCELLED, done.state)
+    }
+
+    @Test
+    fun `取消已结束作业幂等`() {
+        val reg = registry()
+        val job = reg.start("e1", "done", ::outputFor) { ok("ok") }
+        val finished = awaitDone(reg, job.id)
+
+        assertTrue(reg.cancel(job.id)?.state == BackgroundJobState.FINISHED)
+        assertTrue(finished.state == BackgroundJobState.FINISHED)
+    }
+
+    @Test
+    fun `取消未知作业返回 null`() {
+        assertNull(registry().cancel("bg-nope"))
+    }
+}

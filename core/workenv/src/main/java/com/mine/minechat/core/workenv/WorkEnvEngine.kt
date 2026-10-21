@@ -1,6 +1,7 @@
 package com.mine.minechat.core.workenv
 
 import android.content.Context
+import com.mine.minechat.core.workenv.linuxenv.BackgroundJobRegistry
 import com.mine.minechat.core.workenv.linuxenv.ContainerRegistry
 import com.mine.minechat.core.workenv.linuxenv.LinuxEnvRepositoryImpl
 import com.mine.minechat.core.workenv.linuxenv.RootfsInstaller
@@ -68,6 +69,9 @@ class WorkEnvEngine(
     val shell: ShellExecutor by lazy {
         ShellExecutor(baseDir, locator, store, abiProvider, containerRegistry::specById)
     }
+
+    /** 后台作业注册表（工具异步 T1：workenv_bg_* 三件套共用；进程内零持久化）。 */
+    val bgJobs: BackgroundJobRegistry by lazy { BackgroundJobRegistry() }
 
     /** 工作区文件根（`envs/<id>/files/`）；工作区不存在 = null（工具层据此报「已删除，请重新绑定」）。 */
     fun rootFor(envId: String): File? = store.filesDirFor(envId)

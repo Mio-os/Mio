@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-21 · 工具异步 T1：后台作业四件套（bg_run/status/output/cancel + 独立通道）
+
+- **改了什么**：新建 `BackgroundJobRegistry`（linuxenv/，唯一注册表：start 立即回 jobId 异步执行、cancel 杀运行中作业→CANCELLED/终态幂等、完成/失败/超时整段输出落 `files/bg/<id>.log`、截断透传、时钟缝）；`ShellExecutor.executeDetached` 独立通道（oneshot 直跑，不占 per-env 会话锁、不建常驻会话 ⇒ 不被 TTL 收割）；工具四件 `WorkEnvBackgroundTools.kt`（bg_run 审批同闸门 + timeout 60..7200 缺省 1800 / bg_status 四态 / bg_output offset 增量读 ≤20K / bg_cancel）+ `BgResultText` 纯函数；引擎挂 `bgJobs` 单例；`workenvTools` 十三件套；workenv 模块铁律补第 12 条；测试 +15（注册表 8 含 cancel/幂等、文案 7、ShellSessionManager 忙会话不被 TTL 收割）。
+- **影响什么逻辑**：模型现在能「启动即回」地跑长命令，稍后查状态/读输出/取消；主对话不卡；前台 shell 不被长命令锁死（独立通道）；进程死作业失联 = 可读错误（零持久化口径）。
+- **验证**：`:core:workenv:testDebugUnitTest` **150 例** 0 败 + `:app:assembleDebug` 绿 + lineGate 绿；**未出包**（真机目验长命令链路归用户）。
+- **连带**：方案 §6 T1 实施记录（v1.1 四件套口径）；分家台账 T1 勾销；全局 #50 状态更新；FILETREE（注册表/ShellExecutor/工具聚合/测试册/模块头/CLAUDE.md 条目）；`design/docs/工作环境实现.md` §7 工具面十三件套；回滚点 `rollback-20261021-toolasync-t1-start`。
+
 ## 2026-10-21 · 任务代理 P2-T4：全局沉淀 map-reduce（任务代理最后一票，档案全清）
 
 - **改了什么**：`consolidateGlobal` 重写为 map-reduce——喂料改 per-session 批次（`prepareGlobal`：差集/转录/待整理 id/模型/GLOBAL 清单）；map = 每会话候选提取（`TaskAgentSpec` 单发无工具、`Semaphore(3)` 并行、失败批只丢自己不进进度）；reduce = 带 memory 工具的回环（`GLOBAL_SYSTEM` + `globalReducePrompt`）去重合并写 GLOBAL；新增 `EXTRACTION_SYSTEM`/`extractionUserPrompt`/`globalReducePrompt`，删除旧 `globalUserPrompt`（胶水大 prompt 退役）；清理 `recordProgress` 死导入；MemoryConsolidationTest +2 提示词例。
