@@ -25,6 +25,9 @@ interface SubagentSessionRepository {
     /** 按 seq 升序取全量消息（续聊重建历史用）。 */
     suspend fun getMessages(subagentId: String): List<SubagentMessage>
 
+    /** 只读查看页实时观察消息流（运行中逐步刷新）。 */
+    fun observeMessages(subagentId: String): Flow<List<SubagentMessage>>
+
     /** 父会话删除时级联清理。 */
     suspend fun deleteByParent(parentSessionId: String)
 

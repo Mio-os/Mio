@@ -40,6 +40,9 @@ internal class SubagentSessionRepositoryImpl(
     override suspend fun getMessages(subagentId: String): List<SubagentMessage> =
         messageDao.getBySubagent(subagentId).map { it.toDomain() }
 
+    override fun observeMessages(subagentId: String): Flow<List<SubagentMessage>> =
+        messageDao.observeBySubagent(subagentId).map { list -> list.map { it.toDomain() } }
+
     override suspend fun deleteByParent(parentSessionId: String) {
         sessionDao.deleteByParent(parentSessionId)
     }

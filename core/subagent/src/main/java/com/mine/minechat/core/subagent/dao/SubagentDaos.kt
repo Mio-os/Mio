@@ -50,6 +50,10 @@ interface SubagentMessageDao {
     @Query("SELECT * FROM subagent_messages WHERE subagentId = :subagentId ORDER BY seq ASC")
     suspend fun getBySubagent(subagentId: String): List<SubagentMessageEntity>
 
+    /** 只读页面实时观察（子代理运行中逐步落 transcript，页面跟着刷新）。 */
+    @Query("SELECT * FROM subagent_messages WHERE subagentId = :subagentId ORDER BY seq ASC")
+    fun observeBySubagent(subagentId: String): Flow<List<SubagentMessageEntity>>
+
     @Query("DELETE FROM subagent_messages WHERE subagentId IN (:subagentIds)")
     suspend fun deleteBySubagents(subagentIds: List<String>)
 }
