@@ -14,6 +14,7 @@ import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichCon
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
 import com.mine.minechat.feature.chat.composer.SessionMemoryViewModel
 import com.mine.minechat.feature.chat.composer.SubagentViewModel
+import com.mine.minechat.feature.chat.composer.TodoViewModel
 import com.mine.minechat.feature.chat.notify.AppForegroundTracker
 import com.mine.minechat.feature.chat.viewstate.ChatViewStateStore
 import org.koin.core.module.dsl.viewModel
@@ -90,4 +91,6 @@ val chatModule = module {
     viewModelOf(::SessionMemoryViewModel)
     // 子代理会话 sheet VM（T4 真会话化）：只看当前会话名下的子代理（observeByParent + 过程回放）
     viewModelOf(::SubagentViewModel)
+    // 任务清单进度卡 VM（T2）：会话级内存清单流（零持久化）
+    viewModelOf(::TodoViewModel)
 }

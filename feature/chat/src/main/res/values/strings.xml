@@ -81,6 +81,9 @@
     <string name="chat_subagent_transcript_title">子代理过程</string>
     <string name="chat_subagent_close">关闭</string>
 
+    <!-- 任务清单（T2 进度卡 + 工具分区） -->
+    <string name="chat_todo_title">任务清单</string>
+
     <!-- 上下文压缩·摘要卡（阶段 4；只读渲染，写操作二期） -->
     <string name="chat_summary_title">上下文摘要</string>
     <string name="chat_summary_tokens">≈%1$d token</string>

@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-22 · 工具异步 T2：任务清单（todo_write + 会话内存态 + 聊天页进度卡）
+
+- **改了什么**：`core:model` 加 `TodoStatus/TodoItem`；`core:domain` 加 `TodoListStore`（会话级内存 StateFlow，零持久化）+ `TODO_TOOL_ID`；`core:tools` 加 `TodoWriteTool`（`todo_write` 整表替换：单步 in_progress 约束、空表清空、缺 text/未知状态可读错误、勾选态回显）；feature:chat 加 `TodoViewModel` + `TodoCard`（进度卡挂输入条上方：收起一行「任务清单 · 进行中条目 · 完成数/总数」，点行展开；高度动画住圆角 Surface 内侧，ui-rules §3.9）；feature:tools 列表页新增「任务清单」分区 + 助手开关页任务清单开关；app DI 注册 `TodoListStore` + 工具。
+- **影响什么逻辑**：模型可维护多步任务清单并让用户在聊天页看到进度（收起/展开/勾选态）；清单随会话隔离、不落库（进程死即失）；聊天页底部多一张随清单出现/消失的卡片（动画缓收，行高恒定）。
+- **验证**：`:core:domain` **457 例**（+4）、`:core:tools` **37 例**（+7）、`:feature:chat` 既有单测 + `:app:assembleDebug` + lineGate 绿；未出包（真机目验归用户）。
+- **连带**：方案 §6 T2 实施记录 + 分家台账 T2 ✅ + 全局 #50；FILETREE（model/domain/tools/chat/tools feature/strings/AppModules）。
+
 ## 2026-10-22 · 工具异步 T4a：子代理真会话化（subagent.db 独立桶 + agent_send 续聊 + 子代理会话 sheet）
 
 - **改了什么**：新建模块 `core:subagent`（独立桶 `subagent.db`：`subagent_sessions` 会话头〔父会话绑定/depth/task/status/model/usage/finalText〕+ `subagent_messages` 真·对话日志〔seq/role/text/toolCallsJson/toolCallId/toolName〕，destructive 清库口径）+ 实体/DAO/库/映射/仓库/DI；域接口 `SubagentSessionRepository`（含 observeByParent / markRunningAsInterrupted / prune）；`TaskAgentSpec` 加 `onHistory`（每请求前完整历史快照，suspend）供增量落库；`AgentRunTool` 升级为「建子会话行 → 逐请求落 transcript → 收尾更新」+ 报告帧带 `sub-xxxxxxxx`；新增 `AgentSendTool`（`agent_send` 续聊：存库历史重建 → 追加 user → 继续回环 → 新报告落库）；共享层 `AgentToolCore`（deps/模型解析/JSON 编解码/帧）；`BootstrapService` 第八参做启动对账（RUNNING→INTERRUPTED）；聊天配置面板加「子代理」块（记忆旁）→ 新 `SubagentSheet`（本会话子代理列表 + 过程回放）+ `SubagentViewModel`。

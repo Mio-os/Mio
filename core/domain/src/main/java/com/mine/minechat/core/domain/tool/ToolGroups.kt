@@ -35,3 +35,10 @@ const val MEMORY_TOOL_ID = "memory"
  * 子代理内的危险工具（workenv_shell）照走同一 ToolApprovalGate 实例。
  */
 const val AGENT_TOOL_ID = "agent"
+
+/**
+ * 任务清单工具组 id（单件 `todo_write`；实现在 core:tools，`design/功能/工具异步/方案.md` D7/T2）。
+ * 常量放 core:domain 同理：feature:tools（分区/开关页）不能依赖 core:tools。
+ * 显示名「任务清单」是 UI 文案；清单本体 = 会话级内存态（零持久化），UI 落聊天页进度卡。
+ */
+const val TODO_TOOL_ID = "todo"

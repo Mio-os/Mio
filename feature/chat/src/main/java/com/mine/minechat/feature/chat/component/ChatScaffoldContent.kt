@@ -36,6 +36,7 @@ import com.mine.minechat.feature.chat.LruMap
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.composer.ComposerBar
 import com.mine.minechat.feature.chat.composer.ComposerBindings
+import com.mine.minechat.feature.chat.composer.TodoCard
 import com.mine.minechat.feature.chat.message.DisplaySkinHandle
 import com.mine.minechat.feature.chat.message.LoadOlderChip
 import com.mine.minechat.feature.chat.message.MessageDisplayConfig
@@ -93,11 +94,15 @@ internal fun ChatScaffoldContent(
             ChatTopBar(uiState = uiState, onMenuClick = onMenuClick, onNewChatClick = onNewChatClick)
         },
         bottomBar = {
-            ComposerBar(
-                draft = uiState.draft, attachments = uiState.attachments,
-                generating = uiState.generating, awaitingFirstToken = uiState.awaitingFirstToken,
-                bindings = composer,
-            )
+            Column {
+                // 任务清单进度卡（T2）：清单非空才出现（高度动画住卡内侧，见 TodoCard）
+                TodoCard()
+                ComposerBar(
+                    draft = uiState.draft, attachments = uiState.attachments,
+                    generating = uiState.generating, awaitingFirstToken = uiState.awaitingFirstToken,
+                    bindings = composer,
+                )
+            }
         },
     ) { innerPadding ->
         // 内容槽 = 骨架内容 + 分页浮条 overlay + 顶部提示条：浮条**不进 LazyColumn item**（加 item 会整体平移下标，

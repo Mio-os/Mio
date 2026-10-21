@@ -16,6 +16,7 @@ import com.mine.minechat.core.domain.tool.AGENT_TOOL_ID
 import com.mine.minechat.core.domain.tool.IMAGE_TOOL_ID
 import com.mine.minechat.core.domain.tool.KNOWLEDGE_TOOL_ID
 import com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID
+import com.mine.minechat.core.domain.tool.TODO_TOOL_ID
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.domain.tool.WORKENV_TOOL_ID
 import com.mine.minechat.core.model.ToolDefinition
@@ -54,7 +55,8 @@ private fun LocalToolsScreenContent(
             title = stringResource(R.string.tools_local_section_search),
             toolSets = toolSets.filter {
                 it.id != KNOWLEDGE_TOOL_ID && it.id != WORKENV_TOOL_ID &&
-                    it.id != IMAGE_TOOL_ID && it.id != MEMORY_TOOL_ID && it.id != AGENT_TOOL_ID
+                    it.id != IMAGE_TOOL_ID && it.id != MEMORY_TOOL_ID && it.id != AGENT_TOOL_ID &&
+                    it.id != TODO_TOOL_ID
             },
             onToolSetClick = onToolSetClick,
         )
@@ -86,6 +88,12 @@ private fun LocalToolsScreenContent(
         ToolSetGroup(
             title = stringResource(R.string.tools_local_section_agent),
             toolSets = toolSets.filter { it.id == AGENT_TOOL_ID },
+            onToolSetClick = onToolSetClick,
+        )
+        // 分区「任务清单」：多步任务进度（todo_write，来自 core:tools 的 todo 组，工具异步 T2）
+        ToolSetGroup(
+            title = stringResource(R.string.tools_local_section_todo),
+            toolSets = toolSets.filter { it.id == TODO_TOOL_ID },
             onToolSetClick = onToolSetClick,
         )
     }
@@ -125,6 +133,7 @@ private fun toolSetSubtitle(id: String): String? = when (id) {
     WORKENV_TOOL_ID -> stringResource(R.string.tools_local_group_workenv_desc)
     IMAGE_TOOL_ID -> stringResource(R.string.tools_local_group_image_desc)
     AGENT_TOOL_ID -> stringResource(R.string.tools_local_group_agent_desc)
+    TODO_TOOL_ID -> stringResource(R.string.tools_local_group_todo_desc)
     else -> null
 }
 
@@ -137,6 +146,7 @@ internal fun toolSetDisplayName(id: String): String = when (id) {
     WORKENV_TOOL_ID -> stringResource(R.string.tools_local_group_workenv)
     IMAGE_TOOL_ID -> stringResource(R.string.tools_local_group_image)
     AGENT_TOOL_ID -> stringResource(R.string.tools_local_group_agent)
+    TODO_TOOL_ID -> stringResource(R.string.tools_local_group_todo)
     else -> id
 }
 
@@ -153,6 +163,7 @@ private fun LocalToolsScreenPreview() {
                 ToolSet(id = IMAGE_TOOL_ID, tools = listOf(mockTool("generate_image", "生成一张图片并直接展示给用户"))),
                 ToolSet(id = MEMORY_TOOL_ID, tools = listOf(mockTool("memory_read", "读取记忆：现场状态卡 + 全局记忆清单"))),
                 ToolSet(id = AGENT_TOOL_ID, tools = listOf(mockTool("agent_run", "把任务派给子代理独立完成并交回报告"))),
+                ToolSet(id = TODO_TOOL_ID, tools = listOf(mockTool("todo_write", "维护当前会话的任务清单（多步任务进度）"))),
             ),
             onBack = {},
             onToolSetClick = {},

@@ -1,0 +1,122 @@
+package com.mine.minechat.core.tools.local
+
+import com.mine.minechat.core.domain.ChatSelection
+import com.mine.minechat.core.domain.tool.TodoListStore
+import com.mine.minechat.core.model.TodoStatus
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+/**
+ * [TodoWriteTool] 契约测试（T2）：整表替换回显 / 单步 in_progress 约束 / 空表清空 /
+ * 缺 text / 未知状态 / 无会话上下文——全部可读错误且不落库。
+ */
+class TodoWriteToolTest {
+
+    private class Fakes {
+        val store = TodoListStore()
+        val selectionStore = FakeSelectionStore()
+        val sessions = FakeSessionRepository()
+    }
+
+    private fun tool(fakes: Fakes) = TodoWriteTool(
+        store = fakes.store,
+        selection = ChatSelection(fakes.selectionStore, fakes.sessions),
+    )
+
+    private fun args(vararg items: Pair<String, String>) = buildJsonObject {
+        put(
+            "items",
+            buildJsonArray {
+                items.forEach { (text, status) ->
+                    add(buildJsonObject { put("text", text); put("status", status) })
+                }
+            },
+        )
+    }
+
+    @Test
+    fun `整表替换回显勾选态`() = runBlocking {
+        val fakes = Fakes().apply { selectionStore.snapshot = com.mine.minechat.core.model.StartupSnapshot(sessionId = "s1") }
+        val result = tool(fakes).invoke(
+            args("写开头" to "COMPLETED", "写结尾" to "IN_PROGRESS", "校对" to "PENDING"),
+        )
+
+        assertFalse(result.isError)
+        assertTrue("3 项" in result.text && "1 完成" in result.text)
+        assertTrue("[x] 写开头" in result.text)
+        assertTrue("[>] 写结尾" in result.text)
+        assertTrue("[ ] 校对" in result.text)
+        assertEquals(3, fakes.store.list("s1").value.size)
+        assertEquals(TodoStatus.IN_PROGRESS, fakes.store.list("s1").value[1].status)
+    }
+
+    @Test
+    fun `多项进行中拒收且不落库`() = runBlocking {
+        val fakes = Fakes().apply { selectionStore.snapshot = com.mine.minechat.core.model.StartupSnapshot(sessionId = "s1") }
+        val result = tool(fakes).invoke(args("A" to "IN_PROGRESS", "B" to "IN_PROGRESS"))
+
+        assertTrue(result.isError)
+        assertTrue("只允许一项" in result.text)
+        assertTrue(fakes.store.list("s1").value.isEmpty())
+    }
+
+    @Test
+    fun `空表清空`() = runBlocking {
+        val fakes = Fakes().apply { selectionStore.snapshot = com.mine.minechat.core.model.StartupSnapshot(sessionId = "s1") }
+        tool(fakes).invoke(args("A" to "PENDING"))
+        val result = tool(fakes).invoke(buildJsonObject { put("items", buildJsonArray { }) })
+
+        assertFalse(result.isError)
+        assertTrue("已清空" in result.text)
+        assertTrue(fakes.store.list("s1").value.isEmpty())
+    }
+
+    @Test
+    fun `缺 text 可读错误`() = runBlocking {
+        val fakes = Fakes().apply { selectionStore.snapshot = com.mine.minechat.core.model.StartupSnapshot(sessionId = "s1") }
+        val result = tool(fakes).invoke(buildJsonObject { put("items", buildJsonArray { add(buildJsonObject { put("status", "PENDING") }) }) })
+
+        assertTrue(result.isError)
+        assertTrue("text 不能为空" in result.text)
+    }
+
+    @Test
+    fun `未知状态可读错误`() = runBlocking {
+        val fakes = Fakes().apply { selectionStore.snapshot = com.mine.minechat.core.model.StartupSnapshot(sessionId = "s1") }
+        val result = tool(fakes).invoke(args("A" to "DONE"))
+
+        assertTrue(result.isError)
+        assertTrue("未知状态" in result.text)
+    }
+
+    @Test
+    fun `无会话上下文可读错误`() = runBlocking {
+        val fakes = Fakes()
+        val result = tool(fakes).invoke(args("A" to "PENDING"))
+
+        assertTrue(result.isError)
+        assertTrue("缺少会话上下文" in result.text)
+        assertTrue(fakes.store.list("").value.isEmpty())
+    }
+
+    @Test
+    fun `缺 items 或缺省 status 走默认 PENDING`() = runBlocking {
+        val fakes = Fakes().apply { selectionStore.snapshot = com.mine.minechat.core.model.StartupSnapshot(sessionId = "s1") }
+        val result = tool(fakes).invoke(
+            buildJsonObject { put("items", buildJsonArray { add(buildJsonObject { put("text", "A") }) }) },
+        )
+
+        assertFalse(result.isError)
+        assertEquals(TodoStatus.PENDING, fakes.store.list("s1").value.single().status)
+        val bad = tool(fakes).invoke(JsonObject(emptyMap()))
+        assertTrue(bad.isError && "必须是数组" in bad.text)
+    }
+}

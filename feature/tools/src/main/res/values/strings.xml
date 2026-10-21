@@ -76,6 +76,12 @@
     <string name="tools_assistant_agent_group">派发子代理</string>
     <string name="tools_assistant_agent_group_desc">启用 agent_run：把任务派给子代理独立完成（子代理看不到当前对话）</string>
 
+    <!-- 任务清单（工具异步 T2：列表页分区 + 助手开关页） -->
+    <string name="tools_local_section_todo">任务清单</string>
+    <string name="tools_local_group_todo">任务清单</string>
+    <string name="tools_local_group_todo_desc">多步任务的进度清单</string>
+    <string name="tools_assistant_todo_section">任务清单</string>
+
     <!-- MCP 服务器 -->
     <string name="tools_mcp_title">MCP</string>
     <string name="tools_mcp_empty">暂无 MCP 服务器，点击右上角 + 添加</string>
