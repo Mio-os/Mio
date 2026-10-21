@@ -103,6 +103,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── SubagentSheet.kt  · 子代理会话 sheet（T4：标题 + 数量 + CardGroup 列表〔任务一行 / 状态·用时·token / sub-id 尾〕+ 点行过程回放弹窗〔system/user/assistant/tool 四角色标注〕；@Preview 无）
 │   │       │   │   ├── TodoViewModel.kt · 任务清单进度卡 VM（T2）：selectedSessionId.flatMapLatest → TodoListStore.list 本会话清单流（零持久化）
 │   │       │   │   ├── TodoCard.kt     · 任务清单进度卡（T2，挂输入条上方）：清单非空才出现（expand/shrink 缓收）；收起一行 =「任务清单 · 进行中条目 · 完成数/总数」+ 旋转 chevron（点行展开），展开 = 全条目（✓ 完成带删除线 / ▶ 进行中 / ○ 待办）；**高度动画住圆角 Surface 内侧**（animateContentSize，ui-rules §3.9；行高恒定、单条 2 行封顶）
+│   │       │   │   ├── ScheduleRuntime.kt · 定时唤醒运行器（T3，进程级自持 scope）：30s tick 扫到期未投递条目广播 wakes（首 tick = 启动补漏）；confirm = 一次性停用 / 周期重算下次；TICK_MS=30s
+│   │       │   │   ├── ScheduleWiring.kt · 定时唤醒投递接线（T3）：收 wakes，仅目标会话可见 + 空闲 + 草稿空时灌草稿并走正常发送（显式用户消息拉起一轮），成功后 confirm；否则保持到期态等下次
 │   │       │   │   ├── SessionMemoryDialogs.kt · 会话记忆两弹窗（SessionCreateFileDialog label 按页签给栏 + SessionHistoryDialog 四态 run 列表 + 状态行四态文案 sessionStatusText〔D13：运行中带进度行〕+ run 行 token 尾注〔T2：pt+ct tok〕）；@Preview
 │   │       │   │   ├── ComposerBottomRow.kt · 输入条底按钮行：模型图标（32dp 热区 + BrandIcon）+ 胶囊热区（单击附件/双击主页/长按振动；表面 drawBehind 自绘 + LocalHomeZoomAnchor 锚上报（onGloballyPositioned 报中心 = 壳缩放焦点））+ 发送/停止按钮（灰圆 Surface + SendStopIcon）；三按钮都在本文件内（私有 Composable），只绘制面下沉 ComposerDecorPill.kt / SendStopIcon.kt
 │   │       │   │   ├── ComposerDecorPill.kt · 中央装饰胶囊绘制双层拆分：drawDecorPillHole 在气泡层剜 1dp 格线环（Clear 需气泡离屏合成）+ drawDecorPillFace 在胶囊节点层描白线柄与生成周期四色渐变环（等待闪动/接收旋转；经节点自绘才整节点飞）
@@ -798,6 +800,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── Memory.kt          · 记忆域模型（→ design/功能/记忆/方案.md + M2方案.md + M3方案.md）：MemoryScopeType 三档（SESSION/ASSISTANT/GLOBAL）+ MemoryScope（id：GLOBAL 恒空串；companion 三工厂 global()/session()/assistant()）+ MemoryFile（content=frontmatter+正文全文〔模型读写真身〕+ title/description/aliases/body 实现层解析字段 + version=SHA-256 前 12 hex 乐观锁；MAX_BYTES=48K 唯一权威住 model）+ MemorySceneCard（锚版本）+ MemoryWriteResult 三态（Success/Conflict 附 current/Rejected）+ MemoryConsolidationRun/MemoryConsolidationStatus（M3 随沉淀改名；status.progress = D13 运行中进度行，非运行态 null；run.usage = T2 token 账）
 │   │       ├── Subagent.kt         · 子代理域模型（工具异步 T4 真会话化 → design/功能/工具异步/方案.md）：SubagentStatus 五态（RUNNING/FINISHED/FAILED/CANCELLED/INTERRUPTED 启动对账）+ SubagentSession（会话头：id/parentSessionId 父会话绑定/parentSubagentId 树链/depth/task/status/modelId/providerId/createdAt/finishedAt/error/finalText/usage）+ SubagentMessage（真·对话日志：id/subagentId/seq/role/text/toolCallsJson〔重建历史用〕/toolCallId/toolName/createdAt）
 │   │       ├── TodoList.kt         · 任务清单域模型（工具异步 T2）：TodoStatus 三态（PENDING/IN_PROGRESS/COMPLETED）+ TodoItem（text/status）——会话级内存清单，零持久化
+│   │       ├── Schedule.kt         · 定时唤醒域模型（工具异步 T3）：ScheduleKind 四态（ONCE/DAILY/WEEKLY/CRON）+ Schedule（id/sessionId/message/kind/runAt/timeOfDay/weekdays/cron/createdAt/lastFiredAt/enabled）
 │   │       ├── StorageStats.kt     · 数据占用快照（文本字节/图片·文件磁盘大小 + AssistantUsage 每助手聚合）；⚠ textCharCount 口径 = Unicode 码点（SQLite LENGTH 语义，astral 字符计 1）
 │   │       ├── UsageStats.kt       · 主页统计快照（今日/累计 token + 今日/累计用户消息数；一次性聚合非实时流，Long 防溢出）；token=SUM(prompt)+SUM(completion) 且 cached 不并入、不按 is_selected 过滤；消息数只算 role 用户且 is_selected；权威定义 → design/功能/主页统计/方案.md §4
 │   │       ├── cache/SynchronizedLruCache.kt · 纯 Kotlin 有界 LRU 原语（core/feature 两侧唯一实现）：LinkedHashMap(accessOrder=true) + removeEldestEntry + synchronized(store) 单锁；get 也刷新新鲜度；require(maxEntries>0)；不用 android.util.LruCache——local test 是空壳 stub 测不了逐出；无锁主线程变体见 feature/chat/LruMap.kt
@@ -817,6 +820,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── SelectionStore.kt · 当前选中接口（DataStore）：modelId/assistantId/sessionId Flow + 对应 setter + setAssistantAndSession 双键一次写齐（单次 edit + 单次镜像提交 ⇒ 防跨助手串台）+ startupSnapshot() 同步读 SP 镜像（非 suspend，首帧预填）+ syncStartupMirror() 权威回填（BootstrapService 冷启调用）；会话指针持久受 restoreLastSession 设置门控
 │   │   │   │   ├── SubagentSessionRepository.kt · 子代理会话仓库接口（T4；实现 = core:subagent 独立桶）：create/update/getById/observeByParent〔父会话绑定〕/appendMessages/getMessages〔seq 升序，续聊重建〕/deleteByParent〔父会话级联〕/markRunningAsInterrupted〔启动对账〕/prune〔每父会话保留帽〕
 │   │   │   │   ├── TodoListStore.kt · 任务清单内存态（T2）：按会话 id 隔离的 `MutableStateFlow<List<TodoItem>>`（同会话引用稳定）+ replace 整表替换 + clear；**零持久化**（进程死即失）；写入 = todo_write、读取 = 聊天页进度卡
+│   │   │   │   ├── ScheduleMath.kt · 定时唤醒时间计算（T3 纯函数）：ONCE/DAILY/WEEKLY 直算 + CRON 五字段子集（*/数字/a-b/列表/步长，逐分钟扫描上限一年）+ parseTimeOfDay/parseDateTime/format/weekdayName；非法 = null
+│   │   │   │   ├── ScheduleRepository.kt · 定时唤醒仓库接口（T3）：all/get/add/update/delete；实现 = JSON 文件（filesDir/schedule/schedules.json，零 DB 迁移）
 │   │   │   │   ├── SettingsRepository.kt · 个性化设置接口：themeSettings/effectSettings/preferenceSettings/userProfile/fontSettings Flow + themeSettingsSnapshot()/userProfileSnapshot()/effectSettingsSnapshot()/preferenceSettingsSnapshot() 首帧同步快照四口（均读 SP 镜像非 suspend；特效/偏好两口 2026-10-14 增——重进首帧不闪默认态/富路由门不误判）+ 主题/特效/偏好/用户名头像用户设定/字体组 set 方法 + crashAutoLogEnabled 崩溃常开日志开关（Flow + set，兜底调试页）
 │   │   │   │   ├── ProviderRepository.kt · 提供商接口：providers Flow + getById + upsert/delete/reorder（拖拽排序；身份定位一律 id，无按名查找 getByName）
 │   │   │   │   ├── ModelRepository.kt · 模型接口：models Flow + getByProvider(providerId)/upsert/delete（upsert：id 空=新挂载，按 (providerId, wireId) 查重铸 UUID 主键）
@@ -1160,6 +1165,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── local/AgentSendTool.kt · 子代理续聊工具（T4：`agent_send` 同 agent 组）：取会话行（**仅当前父会话、非运行中**）→ 存库历史重建（toolCallsJson 解回 ToolCall）→ 追加 user → 继续回环 → 新报告落库 + 会话行更新（RUNNING → 终态，usage 累加）；报告帧回主模型；可读错误 = 未找到/运行中/跨会话/历史为空/模型不可用
 │   │   │   ├── local/AgentToolCore.kt · 子代理工具共享层（run/send 两件共用）：AgentToolDeps（八依赖 + childTools 递归构造 spawn 工具）+ AgentModel 解析（CHAT+TOOL+OpenAI 兼容+启用）+ MAX_STEPS=16/MAX_DEPTH=3/KEEP_SESSIONS=50 + SYSTEM_PROMPT + 报告帧（带子代理 id 与非指令声明）+ serializeToolCalls/parseToolCalls（历史重建；坏 JSON 丢调用保文本）
 │   │   │   ├── local/TodoWriteTool.kt · 任务清单工具（T2，todo 组）：`todo_write(items)` 整表替换——单步 IN_PROGRESS 约束（多项 = 可读错误不落库）/ 空表清空 / 缺 text·未知状态可读错误；结果回勾选态清单（[x]/[>]/[ ]）回主模型；清单写 TodoListStore（会话内存态，零持久化）
+│   │   │   ├── local/ScheduleToolBase.kt · 定时唤醒工具基类（T3）：会话解析 + 时机五档互斥解析（after_seconds/at/daily/weekly/cron）+ 入口 schema + 可读错误
+│   │   │   ├── local/ScheduleTools.kt · 定时唤醒四件套（T3，schedule 组）：create（五档之一 + message，回 id/下次时间）/ list（本会话、按时间排）/ update（message/时机/启停）/ delete（仅本会话）
 │   │   │   ├── mcp/                · MCP 远程工具（JSON-RPC 2.0 + SSE/Streamable-HTTP 两传输，实现 domain McpToolRegistry；不做本地 STDIO）
 │   │   │   │   ├── McpJsonRpc.kt   · JSON-RPC 助手（PROTOCOL_VERSION 2025-03-26 + request/notification/resultOf + 空安全取值）
 │   │   │   │   ├── McpSession.kt   · 会话抽象 + HttpMcpSession/SseMcpSession（SSE GET stream / HTTP POST，Mcp-Session-Id 会话绑定）；request/notify 收 callTimeoutMs，POST 一律走 Call.awaitResponse()；openStream() 阻塞读有意保留，由 invalidate()→cancel() 承包；⚠ POST ≥400 就地抛 McpException（防被拒误报超时）

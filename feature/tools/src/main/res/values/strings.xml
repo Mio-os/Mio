@@ -82,6 +82,12 @@
     <string name="tools_local_group_todo_desc">多步任务的进度清单</string>
     <string name="tools_assistant_todo_section">任务清单</string>
 
+    <!-- 定时唤醒（工具异步 T3：列表页分区 + 助手开关页） -->
+    <string name="tools_local_section_schedule">定时唤醒</string>
+    <string name="tools_local_group_schedule">定时唤醒</string>
+    <string name="tools_local_group_schedule_desc">到点自动发起一轮对话</string>
+    <string name="tools_assistant_schedule_section">定时唤醒</string>
+
     <!-- MCP 服务器 -->
     <string name="tools_mcp_title">MCP</string>
     <string name="tools_mcp_empty">暂无 MCP 服务器，点击右上角 + 添加</string>

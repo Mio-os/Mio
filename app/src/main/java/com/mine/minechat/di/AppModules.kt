@@ -18,6 +18,10 @@ import com.mine.minechat.core.tools.local.AgentRunTool
 import com.mine.minechat.core.tools.local.AgentSendTool
 import com.mine.minechat.core.tools.local.AgentToolDeps
 import com.mine.minechat.core.tools.local.TodoWriteTool
+import com.mine.minechat.core.tools.local.ScheduleCreateTool
+import com.mine.minechat.core.tools.local.ScheduleDeleteTool
+import com.mine.minechat.core.tools.local.ScheduleListTool
+import com.mine.minechat.core.tools.local.ScheduleUpdateTool
 import com.mine.minechat.core.tools.local.hanimeTools
 import com.mine.minechat.core.tools.local.imageTools
 import com.mine.minechat.core.tools.local.moegirlTools
@@ -85,7 +89,9 @@ val appModule = module {
             imageTools(get(), get(), get(), get(), get(), File(androidContext().filesDir, AttachmentRepository.UploadDirName)) +
             memoryTools(get(), get()) +
             AgentRunTool(agentDeps) + AgentSendTool(agentDeps) +
-            TodoWriteTool(get(), get())
+            TodoWriteTool(get(), get()) +
+            ScheduleCreateTool(get(), get()) + ScheduleListTool(get(), get()) +
+            ScheduleUpdateTool(get(), get()) + ScheduleDeleteTool(get(), get())
         ToolCatalogImpl(localTools, get(), get())
     }
     // 各 feature 的 ViewModel 装配（路由与 ViewModel 驻留各自 feature 模块，app 壳只做汇聚）

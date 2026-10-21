@@ -42,3 +42,10 @@ const val AGENT_TOOL_ID = "agent"
  * 显示名「任务清单」是 UI 文案；清单本体 = 会话级内存态（零持久化），UI 落聊天页进度卡。
  */
 const val TODO_TOOL_ID = "todo"
+
+/**
+ * 定时唤醒工具组 id（四件套 `schedule_create/list/update/delete`；实现在 core:tools，工具异步 T3）。
+ * 常量放 core:domain 同理：feature:tools（分区/开关页）不能依赖 core:tools。
+ * 显示名「定时唤醒」是 UI 文案；条目落 JSON 文件（零 DB 迁移），到点由宿主注入显式消息拉起一轮。
+ */
+const val SCHEDULE_TOOL_ID = "schedule"

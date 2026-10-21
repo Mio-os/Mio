@@ -8,6 +8,8 @@ import com.mine.minechat.feature.chat.ChatDrawerViewModel
 import com.mine.minechat.feature.chat.ChatGenerationHost
 import com.mine.minechat.feature.chat.ChatSessionNavigator
 import com.mine.minechat.feature.chat.ChatViewModel
+import com.mine.minechat.feature.chat.ScheduleRuntime
+import com.mine.minechat.feature.chat.ScheduleWiring
 import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.minechat.feature.chat.message.DisplayRegexSlowListStore
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentHost
@@ -93,4 +95,7 @@ val chatModule = module {
     viewModelOf(::SubagentViewModel)
     // 任务清单进度卡 VM（T2）：会话级内存清单流（零持久化）
     viewModelOf(::TodoViewModel)
+    // 定时唤醒（T3）：运行器自持 scope 30s 扫到期；投递接线只在目标会话可见时拉起一轮（进程级单例，createdAtStart 即启动）
+    single<ScheduleRuntime>(createdAtStart = true) { ScheduleRuntime(get()) }
+    single<ScheduleWiring>(createdAtStart = true) { ScheduleWiring(get(), get()) }
 }

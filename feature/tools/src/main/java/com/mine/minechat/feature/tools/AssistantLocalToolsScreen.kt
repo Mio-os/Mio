@@ -15,6 +15,7 @@ import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.tool.KNOWLEDGE_TOOL_ID
+import com.mine.minechat.core.domain.tool.SCHEDULE_TOOL_ID
 import com.mine.minechat.core.domain.tool.TODO_TOOL_ID
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.KnowledgeBase
@@ -78,6 +79,7 @@ fun AssistantLocalToolsScreen(
         MemoryToolsSection(assistant = assistant, onToggleTool = viewModel::onToggleTool)
         AgentToolsSection(assistant = assistant, onToggleTool = viewModel::onToggleTool)
         TodoToolsContent(assistant = assistant, onToggleTool = viewModel::onToggleTool)
+        ScheduleToolsContent(assistant = assistant, onToggleTool = viewModel::onToggleTool)
     }
 
     assistant?.let { current ->
@@ -192,6 +194,26 @@ private fun TodoToolsContent(
                 Switch(
                     checked = a.localTools.contains(TODO_TOOL_ID),
                     onCheckedChange = { onToggleTool(TODO_TOOL_ID, it) },
+                )
+            },
+        )
+    }
+}
+
+@Composable
+private fun ScheduleToolsContent(
+    assistant: Assistant?,
+    onToggleTool: (String, Boolean) -> Unit,
+) {
+    val a = assistant ?: return
+    CardGroup(title = { Text(stringResource(R.string.tools_assistant_schedule_section)) }) {
+        item(
+            headlineContent = { Text(stringResource(R.string.tools_local_group_schedule)) },
+            supportingContent = { Text(stringResource(R.string.tools_local_group_schedule_desc)) },
+            trailingContent = {
+                Switch(
+                    checked = a.localTools.contains(SCHEDULE_TOOL_ID),
+                    onCheckedChange = { onToggleTool(SCHEDULE_TOOL_ID, it) },
                 )
             },
         )
