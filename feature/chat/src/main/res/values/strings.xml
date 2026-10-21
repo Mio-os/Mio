@@ -78,7 +78,6 @@
     <string name="chat_config_subagent_value">会话内的子代理记录</string>
     <string name="chat_subagent_title">子代理</string>
     <string name="chat_subagent_empty">本会话还没有子代理会话</string>
-    <string name="chat_subagent_transcript_title">子代理过程</string>
     <string name="chat_subagent_close">关闭</string>
     <string name="chat_subagent_send">发送</string>
     <string name="chat_subagent_readonly">子代理会话只读（续聊由模型发起，这里不会发送）</string>

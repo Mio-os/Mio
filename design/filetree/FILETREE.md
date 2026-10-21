@@ -100,8 +100,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ContextRing.kt       · 发送按钮上下文环（2026-10-22）：ContextRingData（输入/输出/窗口）+ contextRingSweep 角度夹取（合计 ≥100% 先保输入、输出吃剩余）+ ContextRingOverlay 三段弧（轨道/输入/输出，12 点顺时针、圆头、1dp 内缘、700ms 扫弧）
 │   │       │   │   ├── SessionMemoryViewModel.kt · 会话记忆 VM（sessionId 跟 ChatSelection 走三流 flatMapLatest 切会话 / tab 两栏页签 / organize() 会话路双桶 / createFile(name)〔页签定栏，随会话存亡〕/ clearHistory / message）
 │   │       │   │   ├── SessionMemorySheet.kt  · 会话记忆 sheet（会话级：标题 + 右侧三钮 + body〔按 category 列过滤，高 520 上限〕+ 底部两栏页签〔用户画像/综合记忆，三级同构〕；空态一行；@Preview）
+│   │       │   │   ├── SubagentChatDialog.kt · 子代理会话只读视图（T4 页面）：全屏 Dialog——顶栏（任务/模型/状态/用时/token/sub-id）+ 实时消息流（任务 → 每步思考折叠块 + 正文 + 工具结果 → 终稿）+ 底部只读输入条（可输入、发送空操作仅提示）；数据 = observeMessages
 │   │       │   │   ├── SubagentViewModel.kt · 子代理会话 VM（T4：selectedSessionId.flatMapLatest → repo.observeByParent 本会话子代理列表；openTranscript(id) 拉存库消息日志 / closeTranscript）
-│   │       │   │   ├── SubagentSheet.kt  · 子代理会话 sheet（T4：标题 + 数量 + CardGroup 列表〔任务一行 / 状态·用时·token / sub-id 尾〕+ 点行过程回放弹窗〔system/user/assistant/tool 四角色标注〕；@Preview 无）
+│   │       │   │   ├── SubagentSheet.kt  · 子代理会话 sheet（T4：标题 + 数量 + CardGroup 列表〔任务一行 / 状态·用时·token / sub-id 尾〕+ 点行进只读会话视图；@Preview 无）
 │   │       │   │   ├── TodoViewModel.kt · 任务清单进度卡 VM（T2）：selectedSessionId.flatMapLatest → TodoListStore.list 本会话清单流（零持久化）
 │   │       │   │   ├── TodoCard.kt     · 任务清单进度卡（T2，挂输入条上方）：清单非空才出现（expand/shrink 缓收）；收起一行 =「任务清单 · 进行中条目 · 完成数/总数」+ 旋转 chevron（点行展开），展开 = 全条目（✓ 完成带删除线 / ▶ 进行中 / ○ 待办）；**高度动画住圆角 Surface 内侧**（animateContentSize，ui-rules §3.9；行高恒定、单条 2 行封顶）
 │   │       │   │   ├── ScheduleRuntime.kt · 定时唤醒运行器（T3，进程级自持 scope）：30s tick 扫到期未投递条目广播 wakes（首 tick = 启动补漏）；confirm = 一次性停用 / 周期重算下次；TICK_MS=30s

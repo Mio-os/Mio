@@ -5,16 +5,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,7 +23,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.EntityIcon
-import com.mine.minechat.core.model.SubagentMessage
 import com.mine.minechat.core.model.SubagentSession
 import com.mine.minechat.core.model.SubagentStatus
 import com.mine.minechat.feature.chat.R
@@ -117,45 +111,6 @@ private fun subagentStatusText(session: SubagentSession): String {
     val duration = session.finishedAt?.let { " · ${formatDuration(it - session.createdAt)}" } ?: ""
     val tok = session.usage?.let { " · ${it.promptTokens + it.completionTokens} tok" } ?: ""
     return status + duration + tok
-}
-
-/** 过程回放：按 seq 顺序列 transcript（system/user/assistant/tool）。 */
-@Composable
-private fun SubagentTranscriptDialog(messages: List<SubagentMessage>, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.chat_subagent_transcript_title)) },
-        text = {
-            Column(
-                Modifier
-                    .heightIn(max = 480.dp)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                messages.forEach { message ->
-                    val label = when (message.role) {
-                        "system" -> "系统"
-                        "user" -> "任务"
-                        "assistant" -> "子代理"
-                        "tool" -> "工具"
-                        else -> message.role
-                    }
-                    Text(
-                        text = "$label：",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        text = message.text.ifBlank { "（空）" },
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.chat_subagent_close)) }
-        },
-    )
 }
 
 private fun formatDuration(ms: Long): String {
