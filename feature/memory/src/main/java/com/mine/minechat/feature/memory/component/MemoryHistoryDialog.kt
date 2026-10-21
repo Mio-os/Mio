@@ -88,12 +88,15 @@ private fun RunRow(run: MemoryConsolidationRun) {
             color = MaterialTheme.colorScheme.outline,
         )
         val changes = run.changedFiles.size + run.deletedFiles.size
+        val line = when {
+            run.error != null -> stringResource(R.string.memory_history_failed, run.error ?: "")
+            changes > 0 -> stringResource(R.string.memory_history_changed, changes, run.durationMs.formatDuration())
+            else -> stringResource(R.string.memory_history_no_change, run.durationMs.formatDuration())
+        }
         Text(
-            text = when {
-                run.error != null -> stringResource(R.string.memory_history_failed, run.error ?: "")
-                changes > 0 -> stringResource(R.string.memory_history_changed, changes, run.durationMs.formatDuration())
-                else -> stringResource(R.string.memory_history_no_change, run.durationMs.formatDuration())
-            },
+            text = run.usage?.let { usage ->
+                "$line · ${usage.promptTokens.formatTokens()}+${usage.completionTokens.formatTokens()} tok"
+            } ?: line,
             style = MaterialTheme.typography.bodySmall,
             color = if (run.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
         )
@@ -135,6 +138,10 @@ private fun Long.formatDuration(): String {
         else -> "${seconds.toInt() / 60} 分 ${seconds.toInt() % 60} 秒"
     }
 }
+
+/** token 紧凑显示（≥1k 显一位小数 k，对齐统计栏 compactNumber 观感）。 */
+private fun Int.formatTokens(): String =
+    if (this >= 1000) "${(this / 100.0).toLong() / 10.0}k" else toString()
 
 @Preview(showBackground = true)
 @Composable

@@ -11,6 +11,7 @@ import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryConsolidationStatus
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.MemoryScopeType
+import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.core.memory.store.toEntity
 import kotlinx.coroutines.CoroutineScope
@@ -147,7 +148,7 @@ internal class MemoryConsolidationSchedulerImpl(
             recordRun(last) // 每个会话 run 落各自 SESSION 键（会话页弹窗看本会话的）
             if (last.error != null) break // 失败即止：剩余会话下次触发再沉淀
         }
-        // 助手键另落一行聚合（本档一次触发的总账：改删并集 / 首个错 / 总耗时）
+        // 助手键另落一行聚合（本档一次触发的总账：改删并集 / 首个错 / 总耗时 / usage 求和）
         val aggregate = MemoryConsolidationRun(
             scope = MemoryScope.assistant(assistantId),
             finishedAt = System.currentTimeMillis(),
@@ -156,6 +157,13 @@ internal class MemoryConsolidationSchedulerImpl(
             deletedFiles = runs.flatMap { it.deletedFiles }.distinct(),
             durationMs = runs.sumOf { it.durationMs },
             error = runs.firstOrNull { it.error != null }?.error,
+            usage = runs.mapNotNull { it.usage }.takeIf { it.isNotEmpty() }?.let { usages ->
+                TokenUsage(
+                    promptTokens = usages.sumOf { it.promptTokens },
+                    cachedTokens = usages.sumOf { it.cachedTokens },
+                    completionTokens = usages.sumOf { it.completionTokens },
+                )
+            },
         )
         recordRun(aggregate)
         updateState(key) { it.copy(running = false, lastRun = last, progress = null) }

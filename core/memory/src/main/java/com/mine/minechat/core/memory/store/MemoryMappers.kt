@@ -7,6 +7,7 @@ import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.MemoryScopeType
+import com.mine.minechat.core.model.TokenUsage
 
 /** 实体 ↔ 领域模型映射（桶内私有 internal，同 core:knowledge Mappers 套路）。 */
 internal fun MemoryFileEntity.toDomain(): MemoryFile {
@@ -36,6 +37,9 @@ internal fun MemoryRunEntity.toDomain(): MemoryConsolidationRun = MemoryConsolid
     deletedFiles = deletedFiles.lines().filter { it.isNotBlank() },
     error = error,
     durationMs = durationMs,
+    usage = if (usagePromptTokens != null || usageCompletionTokens != null) {
+        TokenUsage(promptTokens = usagePromptTokens ?: 0, completionTokens = usageCompletionTokens ?: 0)
+    } else null,
 )
 
 internal fun MemoryConsolidationRun.toEntity(): MemoryRunEntity = MemoryRunEntity(
@@ -47,6 +51,8 @@ internal fun MemoryConsolidationRun.toEntity(): MemoryRunEntity = MemoryRunEntit
     deletedFiles = deletedFiles.joinToString("\n"),
     error = error,
     durationMs = durationMs,
+    usagePromptTokens = usage?.promptTokens,
+    usageCompletionTokens = usage?.completionTokens,
 )
 
 /** scope → 表列（GLOBAL 的 id 归一空串，免 null 语义）。 */

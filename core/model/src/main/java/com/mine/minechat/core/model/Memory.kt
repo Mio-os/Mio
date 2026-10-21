@@ -65,7 +65,7 @@ sealed interface MemoryWriteResult {
     data class Rejected(val reason: String) : MemoryWriteResult
 }
 
-/** 一次沉淀整理的结果。 */
+/** 一次沉淀整理的结果。[usage] = 本次 run 的 token 账（T2 落 memory_runs 两列；失败 run / 服务端不回 = null）。 */
 data class MemoryConsolidationRun(
     val scope: MemoryScope,
     val finishedAt: Long,
@@ -76,6 +76,7 @@ data class MemoryConsolidationRun(
     val deletedFiles: List<String> = emptyList(),
     val durationMs: Long = 0,
     val error: String? = null,
+    val usage: TokenUsage? = null,
 )
 
 /**

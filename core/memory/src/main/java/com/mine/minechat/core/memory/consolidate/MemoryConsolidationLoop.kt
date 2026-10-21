@@ -11,13 +11,14 @@ import com.mine.minechat.core.memory.store.recordProgress
 import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.PromptMessage
+import com.mine.minechat.core.model.TokenUsage
 
 /**
  * 沉淀 agent 回环（已平移上 TaskAgentRunner 底座，本类 = 消费者薄壳）：装配回环型 Spec
  * （tools = memory 自动组、maxSteps = 32）+ 沉淀侧失败语义（**吞一切 Throwable → 失败行，含取消**
  * ——现状口径平移）+ 成功才写进度行（失败下次连同新轮次重试）+ 进度转发（D13 过程可见态）。
  *
- * usage 已由 runner 透出在 [TaskAgentOutcome] 的账本里；落库列 = T2（memory.db v5，破坏性另预告）。
+ * usage = runner 账本透传进 run 行（T2 起落 memory_runs 两列；失败 run = null）。
  */
 internal class MemoryConsolidationLoop(
     streamRepo: ChatStreamRepository,
@@ -50,22 +51,33 @@ internal class MemoryConsolidationLoop(
             when (outcome) {
                 is TaskAgentOutcome.Failed -> request.fail(outcome.reason)
                 // 自然收尾与步数耗尽都按成功收尾（步数耗尽的收尾话术仅是控制流死值，账目口径不变）
-                is TaskAgentOutcome.Success, is TaskAgentOutcome.StepsExhausted -> {
-                    // 成功（无异常）才写进度：失败不写（下次连同新轮次重试）
-                    recordProgress(progressDao, request.scope, request.progressMessageIds)
-                    MemoryConsolidationRun(
-                        scope = request.scope,
-                        finishedAt = System.currentTimeMillis(),
-                        fullReview = request.fullReview,
-                        changedFiles = changedFiles.distinct(),
-                        deletedFiles = deletedFiles.distinct(),
-                        durationMs = System.currentTimeMillis() - request.started,
-                    )
-                }
+                is TaskAgentOutcome.Success ->
+                    recordSuccess(request, outcome.result.usage, changedFiles, deletedFiles)
+                is TaskAgentOutcome.StepsExhausted ->
+                    recordSuccess(request, outcome.result.usage, changedFiles, deletedFiles)
             }
         } catch (t: Throwable) {
             request.fail(t.message ?: t.javaClass.simpleName)
         }
+    }
+
+    /** 成功收尾公共段：成功（无异常）才写进度——失败不写（下次连同新轮次重试）；usage 进 run 行账本。 */
+    private suspend fun recordSuccess(
+        request: ConsolidationLoopRequest,
+        usage: TokenUsage?,
+        changedFiles: List<String>,
+        deletedFiles: List<String>,
+    ): MemoryConsolidationRun {
+        recordProgress(progressDao, request.scope, request.progressMessageIds)
+        return MemoryConsolidationRun(
+            scope = request.scope,
+            finishedAt = System.currentTimeMillis(),
+            fullReview = request.fullReview,
+            changedFiles = changedFiles.distinct(),
+            deletedFiles = deletedFiles.distinct(),
+            durationMs = System.currentTimeMillis() - request.started,
+            usage = usage,
+        )
     }
 
     /** 工具成功行 → 变更文件名（「已写入 名（version）」/「已删除 名」形态匹配；名字即展示名，无需回查）。 */

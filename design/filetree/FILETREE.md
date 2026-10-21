@@ -99,7 +99,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ComposerBindings.kt  · 输入栏「一次性捆绑包」（20 字段束：ChatScreen 层组好·ComposerBar 单处解包，会话态不入束传）；含 `providerType: ProviderType?` = 当前生效协议，配置区「思考」据此取那一份配置（null = 协议未知 ⇒ OpenAI 口径兜底）
 │   │       │   │   ├── SessionMemoryViewModel.kt · 会话记忆 VM（sessionId 跟 ChatSelection 走三流 flatMapLatest 切会话 / tab 两栏页签 / organize() 会话路双桶 / createFile(name)〔页签定栏，随会话存亡〕/ clearHistory / message）
 │   │       │   │   ├── SessionMemorySheet.kt  · 会话记忆 sheet（会话级：标题 + 右侧三钮 + body〔按 category 列过滤，高 520 上限〕+ 底部两栏页签〔用户画像/综合记忆，三级同构〕；空态一行；@Preview）
-│   │       │   │   ├── SessionMemoryDialogs.kt · 会话记忆两弹窗（SessionCreateFileDialog label 按页签给栏 + SessionHistoryDialog 四态 run 列表 + 状态行四态文案 sessionStatusText〔D13：运行中带进度行〕）；@Preview
+│   │       │   │   ├── SessionMemoryDialogs.kt · 会话记忆两弹窗（SessionCreateFileDialog label 按页签给栏 + SessionHistoryDialog 四态 run 列表 + 状态行四态文案 sessionStatusText〔D13：运行中带进度行〕+ run 行 token 尾注〔T2：pt+ct tok〕）；@Preview
 │   │       │   │   ├── ComposerBottomRow.kt · 输入条底按钮行：模型图标（32dp 热区 + BrandIcon）+ 胶囊热区（单击附件/双击主页/长按振动；表面 drawBehind 自绘 + LocalHomeZoomAnchor 锚上报（onGloballyPositioned 报中心 = 壳缩放焦点））+ 发送/停止按钮（灰圆 Surface + SendStopIcon）；三按钮都在本文件内（私有 Composable），只绘制面下沉 ComposerDecorPill.kt / SendStopIcon.kt
 │   │       │   │   ├── ComposerDecorPill.kt · 中央装饰胶囊绘制双层拆分：drawDecorPillHole 在气泡层剜 1dp 格线环（Clear 需气泡离屏合成）+ drawDecorPillFace 在胶囊节点层描白线柄与生成周期四色渐变环（等待闪动/接收旋转；经节点自绘才整节点飞）
 │   │       │   │   ├── ComposerDimens.kt   · 输入栏共享尺寸（internal object ComposerDimens：barMargin/buttonSize/pillWidth）
@@ -707,7 +707,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── MemoryFileEditScreen.kt · 编辑页薄壳（EditorTextField 四字段〔文件名/描述/别名/正文〕+ 保存直写 + 字节提示 + 逃生口警示；@Preview）
 │           │   ├── component/MemorySections.kt · memoryFileItems 文件行集（EntityCard：name 即标题 + description 尾注 + 行尾日期；三处复用）
 │           │   ├── component/MemoryCreateFileDialog.kt · 新建记忆文件弹窗（两页复用：label 由调用方给〔/profile/ /world/ /user-view/ /characters/ 四前缀〕；守 Screen 200 软门拆出）
-│           │   ├── component/MemoryHistoryDialog.kt · 沉淀历史弹窗（三级两页共用：状态行〔四态文案 consolidationStatusText 一处收口；D13 运行中带进度行〕+ run 历史列表〔MM-dd HH:mm / 更新 n 处·耗时 / 失败红字〕+ 清空历史；2026-10-20 用户拍板——「页面 body 只放记忆」）
+│           │   ├── component/MemoryHistoryDialog.kt · 沉淀历史弹窗（三级两页共用：状态行〔四态文案 consolidationStatusText 一处收口；D13 运行中带进度行〕+ run 历史列表〔MM-dd HH:mm / 更新 n 处·耗时 / 失败红字 / token 尾注 pt+ct tok〕+ 清空历史；2026-10-20 用户拍板——「页面 body 只放记忆」）
 │           └── navigation/MemoryRoute.kt · 三路由（MemoryRoute 全局 / AssistantMemoryRoute(assistantId) / MemoryFileEditRoute(name+category+scope+assistantId 四元组定位）
 │           │   └── di/MemoryFeatureModule.kt · memoryFeatureModule：viewModelOf(MemoryViewModel, AssistantMemoryViewModel, MemoryFileEditViewModel)
 │           └── res/values/strings.xml · 记忆文案（memory_*：标题/两栏页签/空态/新建弹窗〔label 栏语义〕/历史弹窗 + 状态四态含 D13 进度版 + assistant_memory_* + 编辑页四字段〔文件名/描述/别名/正文〕+字节+保存）
@@ -790,7 +790,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── KnowledgeSearchHit.kt · 检索命中（chunkId/docName/text/score，一次 search_knowledge 的一条结果）+ RerankHit（/rerank 精排单条：index 对应送排下标 + relevanceScore 降序取 topN）+ KnowledgeSearchResult（命中+诊断统计 embeddedCount/candidateCount/bestScore，空表时工具层三分：无已向量块/全部陈旧/低于阈值）
 │   │       ├── WorkEnv.kt          · 工作环境（M1 文件面）五模型：WorkEnv(id/name/时间戳，meta.json 的 domain 投影——文件系统即真相无 Room 桶) + WorkEnvFileEntry(name/relPath 相对工作区根/isDirectory/size/lastModified) + WorkEnvStats + WorkEnvFileText(truncated 截断标志) + WorkEnvCapability(能力档案：abi/ripgrep/busybox/jq/toybox/detail + M2 两字段 proot/rootfsStatus 默认值追加〔false/空串 = 未探测按不可用，M1 消费方零改动〕) + 常量 WORKENV_READ_MAX_BYTES=512K（读取上限唯一权威住 model——domain 接口默认参数要用而 domain 不能依赖 workenv；其余限额住 core:workenv WorkEnvLimits）；助手经 workenvId 软引用绑定；方案 → design/功能/workenv/方案.md
 │   │       ├── LinuxEnv.kt         · Linux 环境（M2 L2 + M3 多容器）模型：LinuxEnvStatus 五态 sealed（NotInstalled / Downloading(percent，负值=不定量) / Extracting(entries) / Installed(image) / Broken(reason)——容器列表页与能力档案行唯一判据，RootfsDoctor 同款）+ RootfsImageInfo（+verified = 安装时 sha256 硬验过与否）+ ContainerInfo/ContainerState（容器登记条目投影 × 五态 = 容器列表页数据源）/ AddContainerResult；方案 → design/功能/workenv/M2方案.md §3.3 + M3方案.md
-│   │       ├── Memory.kt          · 记忆域模型（→ design/功能/记忆/方案.md + M2方案.md + M3方案.md）：MemoryScopeType 三档（SESSION/ASSISTANT/GLOBAL）+ MemoryScope（id：GLOBAL 恒空串；companion 三工厂 global()/session()/assistant()）+ MemoryFile（content=frontmatter+正文全文〔模型读写真身〕+ title/description/aliases/body 实现层解析字段 + version=SHA-256 前 12 hex 乐观锁；MAX_BYTES=48K 唯一权威住 model）+ MemorySceneCard（锚版本）+ MemoryWriteResult 三态（Success/Conflict 附 current/Rejected）+ MemoryConsolidationRun/MemoryConsolidationStatus（M3 随沉淀改名；status.progress = D13 运行中进度行，非运行态 null）
+│   │       ├── Memory.kt          · 记忆域模型（→ design/功能/记忆/方案.md + M2方案.md + M3方案.md）：MemoryScopeType 三档（SESSION/ASSISTANT/GLOBAL）+ MemoryScope（id：GLOBAL 恒空串；companion 三工厂 global()/session()/assistant()）+ MemoryFile（content=frontmatter+正文全文〔模型读写真身〕+ title/description/aliases/body 实现层解析字段 + version=SHA-256 前 12 hex 乐观锁；MAX_BYTES=48K 唯一权威住 model）+ MemorySceneCard（锚版本）+ MemoryWriteResult 三态（Success/Conflict 附 current/Rejected）+ MemoryConsolidationRun/MemoryConsolidationStatus（M3 随沉淀改名；status.progress = D13 运行中进度行，非运行态 null；run.usage = T2 token 账）
 │   │       ├── StorageStats.kt     · 数据占用快照（文本字节/图片·文件磁盘大小 + AssistantUsage 每助手聚合）；⚠ textCharCount 口径 = Unicode 码点（SQLite LENGTH 语义，astral 字符计 1）
 │   │       ├── UsageStats.kt       · 主页统计快照（今日/累计 token + 今日/累计用户消息数；一次性聚合非实时流，Long 防溢出）；token=SUM(prompt)+SUM(completion) 且 cached 不并入、不按 is_selected 过滤；消息数只算 role 用户且 is_selected；权威定义 → design/功能/主页统计/方案.md §4
 │   │       ├── cache/SynchronizedLruCache.kt · 纯 Kotlin 有界 LRU 原语（core/feature 两侧唯一实现）：LinkedHashMap(accessOrder=true) + removeEldestEntry + synchronized(store) 单锁；get 也刷新新鲜度；require(maxEntries>0)；不用 android.util.LruCache——local test 是空壳 stub 测不了逐出；无锁主线程变体见 feature/chat/LruMap.kt
@@ -1295,23 +1295,23 @@ MineChat/  (D:\Mine\MineChat)
 │   │       └── androidTest/java/com/mine/minechat/core/workenv/ · 真机冒烟 2 文件 6 例（T19 · 企业规定「UI 归用户自测、逻辑写成测试」落点；跑 :core:workenv:connectedDebugAndroidTest 或 am instrument 手动）
 │   │           ├── linuxenv/SymlinkSmokeTest.kt · symlink 冒烟 4 例（JVM 环境性跳过例〔Windows symlink 权限〕Android 真跑：HostBinFarm 幂等/错链重建走真 Os.symlink + TarGzExtractor 相对 symlink 落地穿链可读 + **绝对目标重锚相对化〔「安装永判损坏」根因〕**；tar 夹具 = TarTestUtil 同格式最小复刻〔androidTest 引不到单测源集〕）
 │   │           └── probe/CapabilityProbeSmokeTest.kt · app-uid 探针冒烟 2 例（常驻门：① 探针全形态真 exec + 裸 exec 明细存档〔jq-raw exit 159 = glibc 件 SIGSYS 语境〕，断言四枚全在场（jq 经 proot）；② proot 追踪双闸门 = 裸 ptrace 硬门〔**M2 shell 物理前提的应用内实证**〕+ jq 消费语境可用〔proot 追踪下版本横幅现形，env 三件走生产同款 ProotCommand.env〕）
-│   ├── memory/                     · 记忆引擎（3 级 × 2 栏四元组：栏 category 一等列、name 平文件名即标题——路径体系整体退役；独立桶 memory.db version=4〔清库〕；零隐式注入铁律 = 记忆只走显式工具通道，永不进 prompt 管线）
+│   ├── memory/                     · 记忆引擎（3 级 × 2 栏四元组：栏 category 一等列、name 平文件名即标题——路径体系整体退役；独立桶 memory.db version=5〔清库〕；零隐式注入铁律 = 记忆只走显式工具通道，永不进 prompt 管线）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（knowledge 模板同款：room runtime/ktx + ksp compiler；JVM 单测 jupiter 三件套）
 │   │   └── src/
 │   │       ├── main/java/com/mine/minechat/core/memory/
 │   │       │   ├── entity/         · 三实体（复合主键均为域语义键；run 行自增 id——历史追加语义）
 │   │       │   │   ├── MemoryFileEntity.kt · 文件实体（memory_file：scope_type+scope_id+category+name 四元组主键——栏是一等列〔PROFILE/COMPREHENSIVE〕、name 即显示标题，无路径列）
-│   │       │   │   └── MemoryRunEntity.kt · 沉淀历史实体（memory_runs：id PK 自增 + scope 复合索引 + changed/deletedFiles〔文件名换行分隔列〕/error/duration——一条 = 一次 run 归档〔含失败〕）
+│   │       │   │   └── MemoryRunEntity.kt · 沉淀历史实体（memory_runs：id PK 自增 + scope 复合索引 + changed/deletedFiles〔文件名换行分隔列〕/error/duration + usagePromptTokens/usageCompletionTokens〔v5 T2 token 账本，null = 服务端不回〕——一条 = 一次 run 归档〔含失败〕）
 │   │       │   │   └── MemoryProgressEntity.kt · 整理进度实体（memory_progress：scope_type+scope_id+message_id 复合主键——消息 id 锚，regenerate/fork 免特判；跨桶软引用无 FK）
 │   │       │   ├── dao/            · 三 DAO
 │   │       │   │   ├── MemoryFileDao.kt · 文件 DAO（四元组键 CRUD：getFile/delete 带 category+name；域整删 deleteByScope）
 │   │       │   │   └── MemoryRunDao.kt · 历史 DAO（insert / runsByScope 倒序 LIMIT 50 / clearByScope——弹窗消费口径）
 │   │       │   │   └── MemoryProgressDao.kt · 进度 DAO（getConsolidatedMessageIds 一次拉全内存做差集/insertAll REPLACE/deleteSessionProgress/deleteGlobalProgressByMessages）
-│   │       │   ├── db/MemoryDatabase.kt · 独立桶 memory.db（三表 version=4 destructive；v4 = 四元组主键化，清库）
+│   │       │   ├── db/MemoryDatabase.kt · 独立桶 memory.db（三表 version=5 destructive；v4 = 四元组主键化 / v5 = memory_runs usage 两列，清库）
 │   │       │   ├── guard/MemoryContentGuard.kt · 写前兜底拦截（internal 纯 JVM）：中国身份证 18 位加权校验码 + 银行卡 Luhn + SSN——校验码验证防误杀普通长数字串；命中返回类别描述
 │   │       │   ├── store/           · 仓库实现四件（实体↔域映射 + 路径/frontmatter 文法）
 │   │       │   │   ├── MemoryPaths.kt · 文件名规范化 normalizeMemoryName（平名字 ≤40 字禁分隔符/控制字符/点开头；非法 null → Rejected）
-│   │       │   │   ├── MemoryMappers.kt · 实体↔域模型映射（file：category 列 ↔ MemoryCategory + frontmatter 解析字段；run：changed/deletedFiles 换行列；scope → 表列）
+│   │       │   │   ├── MemoryMappers.kt · 实体↔域模型映射（file：category 列 ↔ MemoryCategory + frontmatter 解析字段；run：changed/deletedFiles 换行列 + usage 两列 ↔ TokenUsage；scope → 表列）
 │   │       │   │   ├── MemoryMappers.kt · 实体↔域（toDomain 解析 frontmatter 字段 / toColumns GLOBAL id 归一空串 / memoryNameOf / usesFileStore SESSION 拒绝）
 │   │       │   │   └── MemoryRepositoryImpl.kt · 仓库实现（fileLock 单 Mutex；四元组定位；versionMatches 三态；updateFileFields 重命名 = 锁内写新删旧撞名即拒；upsertContent 护栏+48KB 门；replaceAt 吞行换行）
 │   │       │   ├── tool/            · 记忆工具四件（方案 D3；300 行硬门拆四文件）
@@ -1324,12 +1324,12 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── MemoryConsolidationPrompts.kt · 两套 prompt（四元组口径：CONVERSATION_SYSTEM 会话路双桶 + 怎么选级/选栏/起名三段 + 同主题合并纪律 + 防注入；GLOBAL_SYSTEM 画像栏 [stated] 纪律 + 综合栏什么都记 + 起名纪律；conversation/globalUserPrompt 构建器）
 │   │       │   │   ├── MemoryConsolidationModelResolver.kt · 模型解析（resolveConsolidationModel：会话当前模型回退助手默认；须 CHAT+TOOL+OpenAI 兼容+启用，否则 MemoryModelContext.error 可读原因）
 │   │       │   │   ├── MemoryConsolidator.kt · 沉淀器本体（两路：会话路双桶落笔〔会话桶+角色桶〕进度键 SESSION:sessionId / 全局路 fullReview 手动档；成功才写进度行；两路均收 onProgress 进度行转发 D13）
-│   │       │   │   ├── MemoryConsolidationLoop.kt · 沉淀 agent 薄壳（回环本体已上 TaskAgentRunner 底座）：装 Spec（tools=memory 自动组/32 步）+ 失败语义（吞一切 Throwable→失败行，含取消）+ 成功才写进度 + 解析工具回文本进 changed/deletedFiles 与进度行（「已写入/已删除」惯例归本消费者）
-│   │       │   │   └── MemoryConsolidationSchedulerImpl.kt · 调度器实现（M3 两路：五触发〔闲置 2min 单槽定时器每轮重启 / ≥6 轮立即 / 离开会话 / ON_STOP / 启动 resumePending 15s 延后〕；**同乘链已拆**——会话路一次跑完双产物；organize(ASSISTANT) 助手手动档 = 该助手会话逐个跑会话路〔≤8，失败即止，ASSISTANT 键只做聚合状态〕；failedScopes 两键 SESSION/GLOBAL；statusFlow 冷流；triggerLock 单飞；D13：onProgress 三键分发 + 结束清 progress）
+│   │       │   │   ├── MemoryConsolidationLoop.kt · 沉淀 agent 薄壳（回环本体已上 TaskAgentRunner 底座）：装 Spec（tools=memory 自动组/32 步）+ 失败语义（吞一切 Throwable→失败行，含取消）+ 成功才写进度 + 解析工具回文本进 changed/deletedFiles 与进度行（「已写入/已删除」惯例归本消费者）+ usage 落 run 行（T2）
+│   │       │   │   └── MemoryConsolidationSchedulerImpl.kt · 调度器实现（M3 两路：五触发〔闲置 2min 单槽定时器每轮重启 / ≥6 轮立即 / 离开会话 / ON_STOP / 启动 resumePending 15s 延后〕；**同乘链已拆**——会话路一次跑完双产物；organize(ASSISTANT) 助手手动档 = 该助手会话逐个跑会话路〔≤8，失败即止，ASSISTANT 键只做聚合状态〕；failedScopes 两键 SESSION/GLOBAL；statusFlow 冷流；triggerLock 单飞；D13：onProgress 三键分发 + 结束清 progress；聚合行 usage 求和）
 │   │       │   └── di/MemoryModule.kt · memoryModule：Room memory.db destructive + 三 DAO + MemoryRepository + consolidator/scheduler 装配（scheduler sessionRepo = organizeAssistant 查该助手会话用）
 │   │       └── test/java/com/mine/minechat/core/memory/
 │   │           ├── guard/MemoryContentGuardTest.kt · 护栏 8 例（身份证/卡号正反例〔含空格卡〕/SSN/手机号与流水号不误杀/干净文本直通）
-│   │           ├── store/ · 名字规范 6 例 + frontmatter 5 例 + 写三态 15 例（Fakes 四元组键 + 重命名/撞名例）+ 助手域 5 例（同名三域互不串/两栏同名共存）+ 历史流 2 例 + SESSION 放行
+│   │           ├── store/ · 名字规范 6 例 + frontmatter 5 例 + 写三态 15 例（Fakes 四元组键 + 重命名/撞名例）+ 助手域 5 例（同名三域互不串/两栏同名共存）+ 历史流 3 例（含 usage 两列往返）+ SESSION 放行
 │   │           ├── tool/ · M2 域分流 7 例（缺省 assistant / global 显式 / 无助手可读错误 / 缺省读三段 / 同路径两域各读各的 / edit / delete）+ M3 后演进 session 3 例（写 SESSION 域 / 读 session 域同路径不串 / 无会话语境可读错误）
 │   │           └── consolidate/ · 转录裁轮 6 例 + 进度差集 7 例 + M3 两路沉淀 4 例（两键进度互不干扰 / conversationUserPrompt 组装 / CONVERSATION_SYSTEM 双产物纪律 / GLOBAL_SYSTEM world 判据；MemoryProgressTest.kt + MemoryConsolidationDreamTest.kt，原 dream 测试目录随包改名）
 │   ├── renderengine/               · 渲染引擎（Android library · markdown 侧 vendored JetBrains/markdown，原包名 org.intellij.markdown = 可对上游 rebase，改动带 [MineChat patch] 标记，清单见 NOTICE.md；公式侧 latex-renderer 直接依赖不 vendor，com.hrm.* 唯一接触点 = latex/LatexEngine.kt）

@@ -2,9 +2,11 @@ package com.mine.minechat.core.memory.store
 
 import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryScope
+import com.mine.minechat.core.model.TokenUsage
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -54,6 +56,22 @@ class MemoryRunsHistoryTest {
         assertEquals(0, repo.runsFlow(scope).first().size)
         assertEquals(1, repo.runsFlow(MemoryScope.global()).first().size)
         assertEquals(1, fakes.file.getByScope("SESSION", "s1").size) // 记忆本体不动
+    }
+
+    @Test
+    fun `usage 两列往返映射（v5 T2）`() {
+        val withUsage = runOf(MemoryScope.global(), changedFiles = listOf("背景"), finishedAt = 100)
+            .copy(usage = TokenUsage(promptTokens = 1200, completionTokens = 48))
+        val entity = withUsage.toEntity()
+        assertEquals(1200, entity.usagePromptTokens)
+        assertEquals(48, entity.usageCompletionTokens)
+        assertEquals(TokenUsage(promptTokens = 1200, completionTokens = 48), entity.toDomain().usage)
+
+        // 失败 run / 服务端不回 usage：两列 null，读回 usage = null（不硬造 0 账）
+        val noUsage = runOf(MemoryScope.global(), changedFiles = listOf("背景"), finishedAt = 100).toEntity()
+        assertNull(noUsage.usagePromptTokens)
+        assertNull(noUsage.usageCompletionTokens)
+        assertNull(noUsage.toDomain().usage)
     }
 
     private fun runOf(scope: MemoryScope, changedFiles: List<String>, finishedAt: Long) = MemoryConsolidationRun(

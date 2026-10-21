@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-21 · 任务代理 T2 实施：memory.db v5 沉淀 token 账本（破坏性清库，已预告）
+
+- **改了什么**：`MemoryRunEntity` 加 `usagePromptTokens`/`usageCompletionTokens` 两列（Int?，null = 服务端不回）+ `MemoryDatabase` v4→v5（destructive 清库，DI 零改动）；`MemoryConsolidationRun` 加 `usage`；`MemoryMappers` 两列 ↔ `TokenUsage` 往返；沉淀回环成功收尾把 runner usage 写进 run 行（失败 run = null）；助手路聚合行 usage 三项求和；两处历史弹窗 run 行尾注「pt+ct tok」（≥1k 显一位小数 k），新增 usage 两列往返单测 1 例。
+- **影响什么逻辑**：usage 从「黑账」变「白账」——`memory_runs` 每次 run 一行 token 账（输入+输出），历史弹窗可见；失败 run 不硬造 0 账。回滚点 = `rollback-20261021-taskagent-t2-start`。
+- **⚠ 破坏性已执行（事后回报）**：memory.db v5 落地，**下一次装机首启（新 APK 首次打开库）时 v4→v5 destructive 重建 = 三表全清**（`memory_file` 记忆本体 + `memory_progress` 进度 + `memory_runs` 历史）。装新包**之前**旧库数据仍在，可经设置页全局记忆「导出 zip」备份；重蒸馏需模型调用。
+- **验证**：`:core:memory:testDebugUnitTest` 63 例 0 败（+1 往返例）+ `:app:assembleDebug` 绿 + lineGate 绿；**未出包**（装机另等指令；token 尾注真机目验归用户）。
+- **连带**：FILETREE（MemoryRunEntity / MemoryDatabase v5 / MemoryMappers 两处 / Loop / Scheduler / Memory.kt / 两弹窗 / memory 模块头 / 测试台账）；方案 §6 实施记录 T2；分家台账 T2 勾销；全局 #49 状态 P0 全票落地。
+
 ## 2026-10-21 · 任务代理底座 P0-T1 + T8 实施：唯一运行时落地 + 双回环平移 + 过程可见态
 
 - **改了什么**：
