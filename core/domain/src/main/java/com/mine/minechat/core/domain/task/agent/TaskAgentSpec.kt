@@ -1,0 +1,45 @@
+package com.mine.minechat.core.domain.task.agent
+
+import com.mine.minechat.core.domain.tool.Tool
+import com.mine.minechat.core.model.PromptMessage
+import com.mine.minechat.core.model.Provider
+
+/**
+ * 一次任务代理的声明（任务代理底座方案 D2：「子代理」= Spec 的一次运行实例，不是类层级）。
+ * 消费者拼好一切再进来——runner 对 Spec 零加工：
+ *  - 种子消息零宏零管线（红线 1：永不进 PromptBuilder / ST 四件套）；
+ *  - 模型已解析成 wire 名 + 服务商（D6：解析策略归消费者——压缩走 TaskModelResolver、
+ *    沉淀走会话模型校验链，各自现持各自的解析与可读失败）；
+ *  - 工具集空 = 单发退化形态（合法：压缩块 / 未来融合即此形态；ToolCalls 事件被忽略）。
+ */
+data class TaskAgentSpec(
+    /** 种子消息（system + user，消费者拼好；回环中由 runner 追加 assistant / tool 消息）。 */
+    val seed: List<PromptMessage>,
+    /** 请求用模型名（wire id，非库主键——消费者已解析）。 */
+    val wireModelId: String,
+    /** 已解析的服务商（查表与校验归消费者，失败文本各自出）。 */
+    val provider: Provider,
+    /** 本任务可用工具集；空 = 单发（模型幻觉的 ToolCalls 当没看见，现状口径）。 */
+    val tools: List<Tool> = emptyList(),
+    /** 步数闸：1 = 单发；回环型由消费者给（沉淀 = [com.mine.minechat.core.memory.consolidate.MemoryConsolidator.MAX_STEPS]）。 */
+    val maxSteps: Int = 1,
+    /**
+     * D13 过程可见态：步始 + 每次工具结果各发一枚（纯内存回调，零落盘；回环型才值得挂，单发秒级不挂）。
+     * 热路径纪律：事件只有三字段，**不含文本增量**。
+     */
+    val onProgress: ((TaskAgentProgress) -> Unit)? = null,
+)
+
+/**
+ * D13 进度事件：步数 / 工具名 / 工具结果**原文**（非空 = 工具结果事件，null = 步始事件）。
+ * 第三字段是结果原文而非「文件名」——「已写入 名（version）」是 memory 工具回文本的私有约定，
+ * 解析归消费者（D1 薄约束：runner 不认识任何 feature 的产物格式）；❌ 前缀 = 错误结果，消费者自辨。
+ */
+data class TaskAgentProgress(
+    /** 当前步（1 起）。 */
+    val step: Int,
+    /** 正在/刚完成的工具名；步始事件 = null。 */
+    val toolName: String?,
+    /** 工具结果原文（含错误结果）；步始事件 = null。 */
+    val resultText: String?,
+)

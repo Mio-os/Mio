@@ -101,17 +101,24 @@ private fun RunRow(run: MemoryConsolidationRun) {
 }
 
 @Composable
-internal fun consolidationStatusText(status: MemoryConsolidationStatus): String = when {
-    status.running -> stringResource(R.string.memory_consolidation_running)
-    status.lastRun?.error != null -> stringResource(
-        R.string.memory_consolidation_failed,
-        status.lastRun!!.error ?: "",
-    )
-    status.lastRun != null -> stringResource(
-        R.string.memory_consolidation_done,
-        (status.lastRun?.changedFiles?.size ?: 0) + (status.lastRun?.deletedFiles?.size ?: 0),
-    )
-    else -> stringResource(R.string.memory_consolidation_never)
+internal fun consolidationStatusText(status: MemoryConsolidationStatus): String {
+    val progress = status.progress
+    return when {
+        status.running -> if (progress != null) {
+            stringResource(R.string.memory_consolidation_running_progress, progress)
+        } else {
+            stringResource(R.string.memory_consolidation_running)
+        }
+        status.lastRun?.error != null -> stringResource(
+            R.string.memory_consolidation_failed,
+            status.lastRun!!.error ?: "",
+        )
+        status.lastRun != null -> stringResource(
+            R.string.memory_consolidation_done,
+            (status.lastRun?.changedFiles?.size ?: 0) + (status.lastRun?.deletedFiles?.size ?: 0),
+        )
+        else -> stringResource(R.string.memory_consolidation_never)
+    }
 }
 
 private val dateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm")

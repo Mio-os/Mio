@@ -48,10 +48,13 @@ internal class MemoryConsolidator(
     }
 
     private val scopeLocks = mutableMapOf<String, Mutex>()
-    private val agentLoop = MemoryConsolidationLoop(streamRepo, memoryRepo, progressDao)
+    private val agentLoop = MemoryConsolidationLoop(streamRepo, progressDao)
 
-    /** 会话路整理：本会话 ≤12 轮 → 会话桶 + 角色桶双落笔；进度键 = SESSION:sessionId。 */
-    suspend fun consolidateConversation(sessionId: String): MemoryConsolidationRun = withScopeLock("SESSION:$sessionId") {
+    /** 会话路整理：本会话 ≤12 轮 → 会话桶 + 角色桶双落笔；进度键 = SESSION:sessionId。[onProgress] = D13 进度行转发。 */
+    suspend fun consolidateConversation(
+        sessionId: String,
+        onProgress: ((String) -> Unit)? = null,
+    ): MemoryConsolidationRun = withScopeLock("SESSION:$sessionId") {
         val started = System.currentTimeMillis()
         val scope = MemoryScope.session(sessionId)
         val session = sessionRepo.getById(sessionId)
@@ -91,12 +94,16 @@ internal class MemoryConsolidator(
                 modelContext = modelContext,
                 tools = tools,
                 progressMessageIds = pending.map { it.id },
+                onProgress = onProgress,
             ),
         )
     }
 
     /** 全局路整理（勾组助手全部会话，≤8 会话/批；跨会话汇总去重）。[fullReview] = 手动「立即整理」全库检查。 */
-    suspend fun consolidateGlobal(fullReview: Boolean): MemoryConsolidationRun = withScopeLock("GLOBAL") {
+    suspend fun consolidateGlobal(
+        fullReview: Boolean,
+        onProgress: ((String) -> Unit)? = null,
+    ): MemoryConsolidationRun = withScopeLock("GLOBAL") {
         val started = System.currentTimeMillis()
         val scope = MemoryScope.global()
         // 喂料：勾了记忆组的助手的会话（按最后活跃倒序 ≤8）
@@ -129,6 +136,7 @@ internal class MemoryConsolidator(
                 modelContext = modelContext,
                 tools = tools,
                 progressMessageIds = prepared.progressMessageIds,
+                onProgress = onProgress,
             ),
         )
     }
@@ -169,7 +177,7 @@ internal class MemoryConsolidator(
         val progressMessageIds: List<String>,
     )
 
-    // ---- 回环（本体住 MemoryMemoryConsolidationLoop，守 300 硬门）----
+    // ---- 回环（本体住 core:domain/task/agent TaskAgentRunner 底座；本包只装 Spec 与落点）----
 
     private fun skippedRun(scope: MemoryScope, started: Long) = MemoryConsolidationRun(
         scope = scope,

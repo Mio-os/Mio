@@ -12,6 +12,7 @@
     <string name="memory_create_file_cancel">取消</string>
     <string name="memory_empty">暂无记忆</string>
     <string name="memory_consolidation_running">沉淀中…</string>
+    <string name="memory_consolidation_running_progress">沉淀中 · %1$s</string>
     <string name="memory_consolidation_done">上次沉淀完成，更新 %1$d 处</string>
     <string name="memory_consolidation_failed">上次沉淀失败：%1$s（新对话或手动可重试）</string>
     <string name="memory_consolidation_never">还没沉淀过；勾组聊天后自动触发</string>

@@ -5,10 +5,11 @@ import com.mine.minechat.core.domain.prompt.macro.TavernMacroResolver
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
+import com.mine.minechat.core.domain.task.agent.TaskAgentOutcome
+import com.mine.minechat.core.domain.task.agent.TaskAgentRunner
+import com.mine.minechat.core.domain.task.agent.TaskAgentSpec
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
-import com.mine.minechat.core.model.ChatStreamEvent
-import com.mine.minechat.core.model.ChatStreamRequest
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.Provider
@@ -31,7 +32,8 @@ sealed interface CompressionOutcome {
 }
 
 /**
- * 上下文压缩引擎（2026-09-27 阶段 3，方案 §7 三条红线 + §7.1 占位符 + §7.2 分块并行）。
+ * 上下文压缩引擎（2026-09-27 阶段 3，方案 §7 三条红线 + §7.1 占位符 + §7.2 分块并行；
+ * 2026-10-21 起单块执行 = TaskAgentRunner 单发退化形态——本类只剩「查表 + 模板 + 编排」）。
  *
  * 输入 = [CompressionPlanner] 出的 [FoldPlan]（边界已对齐、门禁已过、模型已解析），
  * 输出 = 摘要文本。**本类不做任何边界判定**——那是规划器的活；这里只负责「把计划变成一段文本」。
@@ -41,8 +43,8 @@ sealed interface CompressionOutcome {
  *     本类只做「库主键 → `ModelInfo` + `Provider`」的查表（对齐 `ChatGenerationRunner` 的取法），**不回落聊天模型**。
  *  2. **绝不进 `PromptBuilder`**：请求体自建 = `[system: 模板] + [user: 该块历史文本]`，`tools = emptyList()`，
  *     世界书 / 正则 / 预设一律不过。宏**只跑模板**（`{{user}}`/`{{char}}`），**待折叠文本永不过宏**（用户原文里的 `{{…}}` 不该被吃掉）。
- *  3. **与主生成状态机隔离**：独立 `collect`、只认 [ChatStreamEvent.TextDelta]、**不共用 `onDelta` 与「生成中」态**
- *     （否则压缩的流会被当回复渲染出来）；其余事件（`ThinkingDelta` / `ToolCall*` / `Done`）一律忽略。
+ *  3. **与主生成状态机隔离**：独立 collect 住 [TaskAgentRunner]（只认 TextDelta / Failed，**不共用 `onDelta` 与「生成中」态**
+ *     ——否则压缩的流会被当回复渲染出来）。
  *
  * ⚠ 不注入助手级采样与「思考」配置（`temperature`/`topP`/`extraBody` 留 null）：压缩是**抽取式**任务，
  * 用的是压缩模型自己的默认采样；把聊天用的旋钮串过来会让「思考模板」把压缩输出污染成推理流（一期知情项）。
@@ -53,10 +55,11 @@ sealed interface CompressionOutcome {
 class ContextCompressor(
     private val models: ModelRepository,
     private val providers: ProviderRepository,
-    private val streams: ChatStreamRepository,
+    streams: ChatStreamRepository,
     private val timeoutMs: Long = TaskDefinitions.COMPRESS_TIMEOUT_MS,
     private val concurrency: Int = TaskDefinitions.COMPRESS_CONCURRENCY,
 ) {
+    private val agentRunner = TaskAgentRunner(streams)
 
     /**
      * 执行一次压缩。[macro] 供模板里的 `{{user}}`/`{{char}}`（§7.1），[locale] 供 `{{locale}}`。
@@ -107,31 +110,30 @@ class ContextCompressor(
             .awaitAll()
     }
 
-    /** 单块请求：自建两消息请求体 + 独立 collect（红线 2 / 3）。空产出按失败处理（空白摘要落库比不落更糟）。 */
+    /** 单块请求 = 单发退化形态（Spec：种子自建 + 无工具 + maxSteps=1；红线 2/3 住 runner）。空产出按失败处理（空白摘要落库比不落更糟）。 */
     private suspend fun requestChunk(
         chunk: List<ChatMessage>,
         system: String,
         model: ModelInfo,
         provider: Provider,
     ): String {
-        val request = ChatStreamRequest(
-            messages = listOf(
-                PromptMessage("system", listOf(system)),
-                PromptMessage("user", listOf(renderHistory(chunk))),
+        val outcome = agentRunner.run(
+            TaskAgentSpec(
+                seed = listOf(
+                    PromptMessage("system", listOf(system)),
+                    PromptMessage("user", listOf(renderHistory(chunk))),
+                ),
+                wireModelId = model.wireId,
+                provider = provider,
             ),
-            modelId = model.wireId,
-            provider = provider,
-            tools = emptyList(),
         )
-        val text = StringBuilder()
-        streams.stream(request).collect { event ->
-            when (event) {
-                is ChatStreamEvent.TextDelta -> text.append(event.text)
-                is ChatStreamEvent.Failed -> error("${model.name}：${event.message}")
-                else -> Unit
-            }
+        val text = when (outcome) {
+            is TaskAgentOutcome.Success -> outcome.result.text
+            is TaskAgentOutcome.Failed -> error("${model.name}：${outcome.reason}")
+            // 单发无工具不可达（runner 只在「带工具回环」里会耗尽步数）；防御收口与空产出同途
+            is TaskAgentOutcome.StepsExhausted -> ""
         }
-        val out = text.toString().trim()
+        val out = text.trim()
         if (out.isEmpty()) error("${model.name}：返回内容为空")
         return out
     }

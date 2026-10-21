@@ -140,7 +140,9 @@ internal class MemoryConsolidationSchedulerImpl(
         var last: MemoryConsolidationRun? = null
         val runs = mutableListOf<MemoryConsolidationRun>()
         for (session in sessions) {
-            last = consolidator.consolidateConversation(session.id)
+            last = consolidator.consolidateConversation(session.id) { line ->
+                updateState(key) { it.copy(progress = line) } // D13：批量档进度挂 ASSISTANT 键
+            }
             runs += last
             recordRun(last) // 每个会话 run 落各自 SESSION 键（会话页弹窗看本会话的）
             if (last.error != null) break // 失败即止：剩余会话下次触发再沉淀
@@ -156,7 +158,7 @@ internal class MemoryConsolidationSchedulerImpl(
             error = runs.firstOrNull { it.error != null }?.error,
         )
         recordRun(aggregate)
-        updateState(key) { it.copy(running = false, lastRun = last) }
+        updateState(key) { it.copy(running = false, lastRun = last, progress = null) }
     }
 
     private fun scopeKey(scope: MemoryScope): String = when (scope.type) {
@@ -189,8 +191,11 @@ internal class MemoryConsolidationSchedulerImpl(
             if (state.value[key]?.running == true) return
             updateState(key) { it.copy(running = true) }
         }
-        val run = runCatching { consolidator.consolidateConversation(sessionId) }
-            .getOrElse { t ->
+        val run = runCatching {
+            consolidator.consolidateConversation(sessionId) { line ->
+                updateState(key) { it.copy(progress = line) } // D13 过程可见态：运行中实时走字
+            }
+        }.getOrElse { t ->
                 MemoryConsolidationRun(
                     scope = MemoryScope.session(sessionId),
                     finishedAt = System.currentTimeMillis(),
@@ -204,7 +209,7 @@ internal class MemoryConsolidationSchedulerImpl(
         }
         recordRun(run)
         val pendingAfter = pendingTurnsOf(sessionId)
-        updateState(key) { it.copy(running = false, lastRun = run, pendingTurns = pendingAfter) }
+        updateState(key) { it.copy(running = false, lastRun = run, pendingTurns = pendingAfter, progress = null) }
     }
 
     private suspend fun triggerGlobal(fullReview: Boolean, reason: String, force: Boolean = false) {
@@ -215,8 +220,11 @@ internal class MemoryConsolidationSchedulerImpl(
             if (state.value[key]?.running == true) return
             updateState(key) { it.copy(running = true) }
         }
-        val run = runCatching { consolidator.consolidateGlobal(fullReview) }
-            .getOrElse { t ->
+        val run = runCatching {
+            consolidator.consolidateGlobal(fullReview) { line ->
+                updateState(key) { it.copy(progress = line) } // D13 过程可见态：运行中实时走字
+            }
+        }.getOrElse { t ->
                 MemoryConsolidationRun(
                     scope = MemoryScope.global(),
                     finishedAt = System.currentTimeMillis(),
@@ -229,7 +237,7 @@ internal class MemoryConsolidationSchedulerImpl(
             if (run.error != null) failedScopes += key else failedScopes.remove(key)
         }
         recordRun(run)
-        updateState(key) { it.copy(running = false, lastRun = run) }
+        updateState(key) { it.copy(running = false, lastRun = run, progress = null) }
     }
 
     /** 历史落库（run 自己的 scope 键；失败也记——失败原因同样是历史）。 */

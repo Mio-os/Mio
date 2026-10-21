@@ -3,6 +3,16 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-21 · 任务代理底座 P0-T1 + T8 实施：唯一运行时落地 + 双回环平移 + 过程可见态
+
+- **改了什么**：
+  - 新建 `core:domain/task/agent/` 三件——`TaskAgentSpec.kt`（声明：seed/wireModelId/provider/tools/maxSteps/onProgress + TaskAgentProgress 三字段）、`TaskAgentResult.kt`（Result：text/usage★/steps + Outcome：Success/StepsExhausted/Failed）、`TaskAgentRunner.kt`（唯一运行时：四事件 collect + 工具回环 + 步数闸 + usage 多步求和 + 进度事件；异常与取消不吞原样上抛；单发忽略幻觉 ToolCalls）。
+  - 平移：`ContextCompressor.requestChunk` → 单发薄壳（请求体/失败前缀/超时/部分失败语义同形）；`MemoryConsolidationLoop` → 回环薄壳（吞一切 Throwable→失败行含取消、成功才写进度；死值 finalText 与死参 memoryRepo 消失）；`MemoryConsolidator` 两路收 onProgress；调度器三键（SESSION/GLOBAL/ASSISTANT）分发进度 + 结束清 progress；`MemoryConsolidationStatus` 加 progress 字段。
+  - D13 UI：会话记忆 sheet 与沉淀历史弹窗两处状态行文案升级「沉淀中 · 第 N/32 步 · 正在写 X」（两枚新字串 session_memory_status_running_progress / memory_consolidation_running_progress）。
+- **影响什么逻辑**：沉淀/压缩的 agent 回环骨架收敛进一个底座；**唯一行为修正 = usage 必捞**（原两回环均吞 Done 事件，现 runner 账本透出，沉淀落库待 T2 memory.db v5）。进度事件纯内存零落盘，重启归零。
+- **验证**：`:core:domain:test` 450 例 0 败（含 runner 10 例）+ `:core:memory:testDebugUnitTest` 62 例 0 败 + `:app:assembleDebug` 绿 + lineGate 绿；**未出包**（装机另等指令；真机状态行走字目验归用户）。
+- **连带**：FILETREE（agent 包三条 + 测试一行 + ContextCompressor/Consolidator/Loop/Scheduler/Memory.kt 条目刷新）；方案 §6 实施记录（字段级微调四条）；分家台账 T1/T8 勾销；全局 #49 状态改实施完成待验收。回滚点 `rollback-20261021-taskagent-start` 有效。
+
 ## 2026-10-21 · 任务代理方案 D13 增补：过程可见态（用户拍板，未动源码）
 
 - **改了什么**：`design/功能/任务代理/方案.md` 增补 **D13 过程可见态**（可增补不可删规矩）：运行中子代理进度可见——Spec `onProgress` 三字段事件（步数/工具名/刚动文件，**不含文本增量**，热路径零可避免分配）→ 消费者已有 statusFlow 管道 → M3 三级状态行实时走字「第 N/32 步 · 正在写 <名>」；**仅回环型配面**（单发秒级不配，噪音闸）；进度纯内存零落盘（D3 同口径，重启 running 归零）；完整 transcript 面板不做（后置修订块另议）。

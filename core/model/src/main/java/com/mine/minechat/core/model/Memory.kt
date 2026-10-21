@@ -78,9 +78,13 @@ data class MemoryConsolidationRun(
     val error: String? = null,
 )
 
-/** 一个域的沉淀状态（记忆页 / 状态卡消费）。 */
+/**
+ * 一个域的沉淀状态（记忆页 / 状态卡消费）。[progress] = D13 过程可见态——运行中的实时进度行
+ * （如「第 3/32 步 · 正在写 背景」），非运行态恒 null（纯内存不落盘，重启即失）。
+ */
 data class MemoryConsolidationStatus(
     val pendingTurns: Int = 0,
     val running: Boolean = false,
     val lastRun: MemoryConsolidationRun? = null,
+    val progress: String? = null,
 )

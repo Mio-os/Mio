@@ -68,6 +68,7 @@
     <string name="session_memory_history_changed">更新 %1$d 处 · %2$s</string>
     <string name="session_memory_history_no_change">无变更 · %1$s</string>
     <string name="session_memory_status_running">沉淀中…</string>
+    <string name="session_memory_status_running_progress">沉淀中 · %1$s</string>
     <string name="session_memory_status_done">上次沉淀完成，更新 %1$d 处</string>
     <string name="session_memory_status_failed">上次沉淀失败：%1$s（新对话或手动可重试）</string>
     <string name="session_memory_status_never">还没沉淀过；勾组聊天后自动触发</string>
