@@ -44,6 +44,7 @@ class BootstrapService(
     private val selection: ChatSelection,
     private val selectionStore: SelectionStore,
     private val consolidationScheduler: MemoryConsolidationScheduler,
+    private val subagents: com.mine.minechat.core.domain.repository.SubagentSessionRepository,
 ) {
     suspend fun run() = coroutineScope {
         // 维护期（备份/恢复）跳过播种，避免与文件替换抢写。
@@ -110,6 +111,11 @@ class BootstrapService(
             delay(15_000)
             runCatching { consolidationScheduler.resumePending() }
                 .onFailure { MineLog.w("MemoryConsolidate", "启动补漏失败", it as? Exception) }
+        }
+        // 子代理会话启动对账（T4）：上次进程死亡遗留的 RUNNING → INTERRUPTED（零持久化口径：不承诺续跑）
+        launch {
+            runCatching { subagents.markRunningAsInterrupted() }
+                .onFailure { MineLog.w("Subagent", "启动对账失败", it as? Exception) }
         }
     }
 

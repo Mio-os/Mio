@@ -6,6 +6,7 @@ import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.SelectionStore
 import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.domain.repository.SubagentSessionRepository
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.ChatStreamEvent
@@ -13,6 +14,8 @@ import com.mine.minechat.core.model.ChatStreamRequest
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.StartupSnapshot
+import com.mine.minechat.core.model.SubagentMessage
+import com.mine.minechat.core.model.SubagentSession
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.Flow
@@ -108,4 +111,26 @@ internal class FakeSelectionStore : SelectionStore {
     }
     override fun startupSnapshot(): StartupSnapshot = snapshot
     override fun syncStartupMirror(snapshot: StartupSnapshot) { this.snapshot = snapshot }
+}
+
+/** 子代理会话仓储假件：内存 map + 消息表（T4 真会话化：run 建行、逐请求落消息、收尾更新）。 */
+internal class FakeSubagentRepository : SubagentSessionRepository {
+    val sessions = mutableMapOf<String, SubagentSession>()
+    val messageLog = mutableMapOf<String, MutableList<SubagentMessage>>()
+
+    override suspend fun create(session: SubagentSession) { sessions[session.id] = session }
+    override suspend fun update(session: SubagentSession) { sessions[session.id] = session }
+    override suspend fun getById(id: String): SubagentSession? = sessions[id]
+    override fun observeByParent(parentSessionId: String): Flow<List<SubagentSession>> =
+        MutableStateFlow(sessions.values.filter { it.parentSessionId == parentSessionId })
+    override suspend fun appendMessages(messages: List<SubagentMessage>) {
+        messages.forEach { m -> messageLog.getOrPut(m.subagentId) { mutableListOf() }.add(m) }
+    }
+    override suspend fun getMessages(subagentId: String): List<SubagentMessage> =
+        messageLog[subagentId]?.sortedBy { it.seq }.orEmpty()
+    override suspend fun deleteByParent(parentSessionId: String) {
+        sessions.values.filter { it.parentSessionId == parentSessionId }.forEach { sessions.remove(it.id) }
+    }
+    override suspend fun markRunningAsInterrupted() = Unit
+    override suspend fun prune(parentSessionId: String, keep: Int) = Unit
 }

@@ -68,6 +68,8 @@ internal fun ConfigSection(
     onCompressNow: () -> Unit = {},
     /** 会话记忆（M3 后演进·三级同构第三级）：点开本会话的记忆 sheet（现场卡 + 会话文件）。 */
     onMemoryClick: () -> Unit = {},
+    /** 子代理（工具异步 T4）：点开本会话的子代理会话 sheet（真会话回放）。 */
+    onSubagentClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     // 思考 = **当前协议那一份**（缺配置回退该协议默认；协议未知按 OpenAI 口径，与请求侧兜底同源）
@@ -85,6 +87,7 @@ internal fun ConfigSection(
         onBindingClick = onBindingClick,
         onCompressClick = { showCompressDialog = true },
         onMemoryClick = onMemoryClick,
+        onSubagentClick = onSubagentClick,
         modifier = modifier,
     )
 
@@ -135,6 +138,7 @@ private fun ConfigTiles(
     onBindingClick: () -> Unit,
     onCompressClick: () -> Unit,
     onMemoryClick: () -> Unit,
+    onSubagentClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -191,6 +195,13 @@ private fun ConfigTiles(
             title = stringResource(R.string.chat_config_memory),
             value = stringResource(R.string.chat_config_memory_value),
             onClick = onMemoryClick,
+        )
+        // 子代理（工具异步 T4，第 6 块·整宽）：真会话化后的子代理回放入口（放记忆旁边）
+        ConfigTile(
+            icon = AppIcons.Settings_Memory,
+            title = stringResource(R.string.chat_config_subagent),
+            value = stringResource(R.string.chat_config_subagent_value),
+            onClick = onSubagentClick,
         )
     }
 }

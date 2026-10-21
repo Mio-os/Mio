@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-22 · 工具异步 T4a：子代理真会话化（subagent.db 独立桶 + agent_send 续聊 + 子代理会话 sheet）
+
+- **改了什么**：新建模块 `core:subagent`（独立桶 `subagent.db`：`subagent_sessions` 会话头〔父会话绑定/depth/task/status/model/usage/finalText〕+ `subagent_messages` 真·对话日志〔seq/role/text/toolCallsJson/toolCallId/toolName〕，destructive 清库口径）+ 实体/DAO/库/映射/仓库/DI；域接口 `SubagentSessionRepository`（含 observeByParent / markRunningAsInterrupted / prune）；`TaskAgentSpec` 加 `onHistory`（每请求前完整历史快照，suspend）供增量落库；`AgentRunTool` 升级为「建子会话行 → 逐请求落 transcript → 收尾更新」+ 报告帧带 `sub-xxxxxxxx`；新增 `AgentSendTool`（`agent_send` 续聊：存库历史重建 → 追加 user → 继续回环 → 新报告落库）；共享层 `AgentToolCore`（deps/模型解析/JSON 编解码/帧）；`BootstrapService` 第八参做启动对账（RUNNING→INTERRUPTED）；聊天配置面板加「子代理」块（记忆旁）→ 新 `SubagentSheet`（本会话子代理列表 + 过程回放）+ `SubagentViewModel`。
+- **影响什么逻辑**：子代理从「ephemeral 回环」变为**有真会话记录**（sessionId + transcript，可回放、可续聊、可查状态）；主模型报告帧多带子代理 id；子会话行在父会话删除后仍留旧数据（级联删除待接）；每父会话保留 50 条；app 冷启动多一次 UPDATE 对账。
+- **验证**：`:core:subagent` 4 例 + `:core:tools` 30 例（run 真会话断言 + send 4 例）+ `:core:model` / `:core:domain` / `:feature:chat` 既有单测全绿 + `:app:assembleDebug` + lineGate 绿。**未出包**（真机目验归用户）。
+- **连带**：方案 §6 T4 实施记录 + 分家台账 T4 拆 T4a/T4b + 全局 #50 状态；FILETREE（新模块块 / model / domain 仓库 / tools 三件 + 测试 / chat 两件 + 配置区六块 / AppModules / BootstrapService / settings 15 core）；**无主库 schema 变更**（新增桶 = 首次创建不清库）。
+
 ## 2026-10-21 · 工具异步 T1：后台作业四件套（bg_run/status/output/cancel + 独立通道）
 
 - **改了什么**：新建 `BackgroundJobRegistry`（linuxenv/，唯一注册表：start 立即回 jobId 异步执行、cancel 杀运行中作业→CANCELLED/终态幂等、完成/失败/超时整段输出落 `files/bg/<id>.log`、截断透传、时钟缝）；`ShellExecutor.executeDetached` 独立通道（oneshot 直跑，不占 per-env 会话锁、不建常驻会话 ⇒ 不被 TTL 收割）；工具四件 `WorkEnvBackgroundTools.kt`（bg_run 审批同闸门 + timeout 60..7200 缺省 1800 / bg_status 四态 / bg_output offset 增量读 ≤20K / bg_cancel）+ `BgResultText` 纯函数；引擎挂 `bgJobs` 单例；`workenvTools` 十三件套；workenv 模块铁律补第 12 条；测试 +15（注册表 8 含 cancel/幂等、文案 7、ShellSessionManager 忙会话不被 TTL 收割）。

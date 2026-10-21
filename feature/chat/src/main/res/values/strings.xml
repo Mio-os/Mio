@@ -73,6 +73,14 @@
     <string name="session_memory_status_failed">上次沉淀失败：%1$s（新对话或手动可重试）</string>
     <string name="session_memory_status_never">还没沉淀过；勾组聊天后自动触发</string>
 
+    <!-- 子代理（工具异步 T4，配置面板「子代理」块 + 会话 sheet） -->
+    <string name="chat_config_subagent">子代理</string>
+    <string name="chat_config_subagent_value">会话内的子代理记录</string>
+    <string name="chat_subagent_title">子代理</string>
+    <string name="chat_subagent_empty">本会话还没有子代理会话</string>
+    <string name="chat_subagent_transcript_title">子代理过程</string>
+    <string name="chat_subagent_close">关闭</string>
+
     <!-- 上下文压缩·摘要卡（阶段 4；只读渲染，写操作二期） -->
     <string name="chat_summary_title">上下文摘要</string>
     <string name="chat_summary_tokens">≈%1$d token</string>

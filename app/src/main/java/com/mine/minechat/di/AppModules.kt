@@ -10,9 +10,12 @@ import com.mine.minechat.core.knowledge.di.knowledgeModule
 import com.mine.minechat.core.knowledge.tool.knowledgeTools
 import com.mine.minechat.core.memory.di.memoryModule
 import com.mine.minechat.core.memory.tool.memoryTools
+import com.mine.minechat.core.subagent.di.subagentModule
 import com.mine.minechat.core.tools.ToolCatalogImpl
 import com.mine.minechat.core.tools.di.toolModule
 import com.mine.minechat.core.tools.local.AgentRunTool
+import com.mine.minechat.core.tools.local.AgentSendTool
+import com.mine.minechat.core.tools.local.AgentToolDeps
 import com.mine.minechat.core.tools.local.hanimeTools
 import com.mine.minechat.core.tools.local.imageTools
 import com.mine.minechat.core.tools.local.moegirlTools
@@ -46,7 +49,7 @@ val appModule = module {
     single { ChatSelection(get(), get()) }
     // 首次启动播种内置服务商/助手 + 恢复上次选中模型/助手/会话（会话恢复受设置「启动时回到原会话」门控；幂等）
     // + 记忆沉淀启动补漏（M1，15s 宽限后 7 天窗口回灌，方案 D5 触发⑤）
-    single { BootstrapService(get(), get(), get(), get(), get(), get(), get()) }
+    single { BootstrapService(get(), get(), get(), get(), get(), get(), get(), get()) }
     // 工具目录装配（自 core:tools 上移，§2.1 app = DI 装配层）：本地工具 = 萌百 + Hanime1 + 知识库 RAG + 工作环境（文件八件 + shell）+ 图片生成 + 记忆六组汇合
     // （列表顺序即 UI 分区排序：搜索分区萌娘百科在上、Hanime1 在下；知识/工作环境/生图/记忆分区按组 id 分流）
     // 两处 `get()` 是同一个**共享 OkHttpClient**（core:network 注册）：两组爬虫工具由此共用全应用那一个连接池
@@ -54,24 +57,35 @@ val appModule = module {
     // workenvTools 第四参 = ToolApprovalGate（workenvModule 单例，shell 工具审批挂起点；UI 弹窗 T17 消费同一实例）。
     // imageTools 末参 = 生图落盘目录 filesDir/upload（附件真相目录，D7；RepositoryModule 的 AttachmentRepositoryImpl 同款取法）。
     // memoryTools = 记忆四件（read/write/edit/delete，3 级×2 栏模型；零隐式注入，勾组即开关）。
-    // AgentRunTool = 子代理派发（agent 组，任务代理底座 D10/D14）：子工具清单用 lambda 延迟求值
-    // （破「工具目录 → agent 工具 → 工具目录」构造环），勾组即开关；深度闸由工具自身携带。
+    // AgentRunTool / AgentSendTool = 子代理派发与续聊（agent 组，任务代理 D10/D14 + 工具异步 T4）：
+    // 子工具清单用 lambda 延迟求值（破「工具目录 → agent 工具 → 工具目录」构造环），勾组即开关；深度闸由工具自身携带；
+    // 子会话真·持久（subagent.db，经 SubagentSessionRepository 注入）。
     single<ToolCatalog> {
         val localTools = mutableListOf<Tool>()
         val childLocalTools: (List<String>) -> List<Tool> = { groups ->
             localTools.filter { it.definition.group in groups && it.definition.group != AGENT_TOOL_ID }
         }
+        val agentDeps = AgentToolDeps(
+            models = get(),
+            providers = get(),
+            streams = get(),
+            selection = get(),
+            sessions = get(),
+            assistants = get(),
+            childLocalTools = childLocalTools,
+            subagents = get(),
+        )
         localTools += moegirlTools(get()) + hanimeTools(get(), get()) + knowledgeTools(get(), get(), get(), get()) +
             workenvTools(get(), get(), get(), get()) +
             imageTools(get(), get(), get(), get(), get(), File(androidContext().filesDir, AttachmentRepository.UploadDirName)) +
             memoryTools(get(), get()) +
-            AgentRunTool(get(), get(), get(), get(), get(), get(), childLocalTools)
+            AgentRunTool(agentDeps) + AgentSendTool(agentDeps)
         ToolCatalogImpl(localTools, get(), get())
     }
     // 各 feature 的 ViewModel 装配（路由与 ViewModel 驻留各自 feature 模块，app 壳只做汇聚）
     includes(
         chatModule, settingsModule, providerModule, assistantModule, dataDetailsModule, dataManageModule,
-        toolModule, knowledgeModule, workenvModule, memoryModule, toolsModule, netcaptureModule, logcatModule,
+        toolModule, knowledgeModule, workenvModule, memoryModule, subagentModule, toolsModule, netcaptureModule, logcatModule,
         presetModule, worldBookModule, regexModule, userProfileModule, knowledgeFeatureModule,
         workenvFeatureModule, memoryFeatureModule, homeModule, dataBackupModule,
     )

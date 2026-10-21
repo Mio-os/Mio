@@ -28,6 +28,11 @@ data class TaskAgentSpec(
      * 热路径纪律：事件只有三字段，**不含文本增量**。
      */
     val onProgress: ((TaskAgentProgress) -> Unit)? = null,
+    /**
+     * 每次请求前回调**完整历史快照**（suspend：消费方可增量持久化子会话 transcript，T4；
+     * 顺序 = 实际发送顺序；只在回环型/持久化场景挂）。
+     */
+    val onHistory: (suspend (List<PromptMessage>) -> Unit)? = null,
 )
 
 /**

@@ -39,6 +39,8 @@ class TaskAgentRunner(private val streams: ChatStreamRepository) {
         while (step < spec.maxSteps) {
             step++
             spec.onProgress?.invoke(TaskAgentProgress(step = step, toolName = null, resultText = null))
+            // 每请求前的完整历史快照（T4：消费方可增量持久化子会话 transcript；顺序 = 发送顺序）
+            spec.onHistory?.invoke(history.toList())
             val text = StringBuilder()
             var calls: List<ToolCall> = emptyList()
             var failure: String? = null

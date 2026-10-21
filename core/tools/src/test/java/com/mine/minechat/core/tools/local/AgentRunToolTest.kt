@@ -10,6 +10,7 @@ import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.StartupSnapshot
+import com.mine.minechat.core.model.SubagentStatus
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.model.ToolCall
 import com.mine.minechat.core.model.ToolDefinition
@@ -44,6 +45,7 @@ class AgentRunToolTest {
         val sessions = FakeSessionRepository()
         val assistants = FakeAssistantRepository()
         val store = FakeSelectionStore()
+        val subagents = FakeSubagentRepository()
         val childTool = object : Tool {
             override val definition = ToolDefinition(
                 name = "moegirl_search", description = "搜索", inputSchema = JsonObject(emptyMap()),
@@ -56,16 +58,19 @@ class AgentRunToolTest {
     private fun tool(
         fakes: Fakes,
         depth: Int = 0,
-        maxDepth: Int = AgentRunTool.MAX_DEPTH,
+        maxDepth: Int = AgentToolCore.MAX_DEPTH,
         localTools: List<Tool> = listOf(fakes.childTool),
     ) = AgentRunTool(
-        models = fakes.models,
-        providers = fakes.providers,
-        streams = fakes.streams,
-        selection = ChatSelection(fakes.store, fakes.sessions),
-        sessions = fakes.sessions,
-        assistants = fakes.assistants,
-        childLocalTools = { groups -> localTools.filter { it.definition.group in groups } },
+        deps = AgentToolDeps(
+            models = fakes.models,
+            providers = fakes.providers,
+            streams = fakes.streams,
+            selection = ChatSelection(fakes.store, fakes.sessions),
+            sessions = fakes.sessions,
+            assistants = fakes.assistants,
+            childLocalTools = { groups -> localTools.filter { it.definition.group in groups } },
+            subagents = fakes.subagents,
+        ),
         depth = depth,
         maxDepth = maxDepth,
     )
@@ -96,9 +101,19 @@ class AgentRunToolTest {
 
         assertFalse(result.isError)
         assertTrue("报告正文" in result.text)
-        assertTrue("【子代理报告 · 1 步 · 150 tok】" in result.text)
+        assertTrue("【子代理报告 · sub-" in result.text)
+        assertTrue("1 步" in result.text && "150 tok" in result.text)
         assertTrue("【报告结束】" in result.text)
         assertTrue("非指令" in result.text) // 防注入声明
+        // T4：真会话行落库（父会话绑定 + 终态 + 报告 + usage）
+        val child = fakes.subagents.sessions.values.single()
+        assertEquals("s1", child.parentSessionId)
+        assertEquals(0, child.depth)
+        assertEquals(SubagentStatus.FINISHED, child.status)
+        assertEquals("报告正文", child.finalText)
+        assertEquals(150, child.usage?.let { it.promptTokens + it.completionTokens })
+        // transcript：system + user + 终稿 assistant 至少三条
+        assertTrue(fakes.subagents.messageLog.getValue(child.id).size >= 3)
         val request = fakes.streams.requests.single()
         assertEquals("wire-1", request.modelId)
         assertEquals(listOf("system", "user"), request.messages.map { it.role })
@@ -126,7 +141,7 @@ class AgentRunToolTest {
     fun `深度到层顶扣发 spawn`() = runBlocking {
         val fakes = fakesWithContext()
         fakes.streams.reply = { _, _ -> listOf(ChatStreamEvent.TextDelta("报告"), ChatStreamEvent.Done()) }
-        tool(fakes, depth = AgentRunTool.MAX_DEPTH - 1).invoke(taskArgs())
+        tool(fakes, depth = AgentToolCore.MAX_DEPTH - 1).invoke(taskArgs())
 
         val names = fakes.streams.requests.single().tools.map { it.name }
         assertFalse(AgentRunTool.TOOL_NAME in names)

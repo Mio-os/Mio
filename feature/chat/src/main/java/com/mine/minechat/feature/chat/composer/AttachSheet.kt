@@ -82,6 +82,8 @@ internal fun AttachSheet(
     onMcpClick: () -> Unit = {},
     /** 会话记忆（2026-10-20）：收本弹窗再开会话记忆 sheet。 */
     onMemoryClick: () -> Unit = {},
+    /** 子代理（T4）：收本弹窗再开子代理会话 sheet。 */
+    onSubagentClick: () -> Unit = {},
 ) {
     val pickers = rememberAttachPickers(onPicked = onPicked, onDismiss = onDismiss)
 
@@ -123,6 +125,7 @@ internal fun AttachSheet(
                 onLocalToolsClick = { onDismiss(); onLocalToolsClick() },
                 onMcpClick = { onDismiss(); onMcpClick() },
                 onMemoryClick = { onDismiss(); onMemoryClick() },
+                onSubagentClick = { onDismiss(); onSubagentClick() },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = attachSheetHozPadding)
