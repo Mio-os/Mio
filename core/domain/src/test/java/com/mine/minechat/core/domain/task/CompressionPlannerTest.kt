@@ -22,7 +22,7 @@ class CompressionPlannerTest {
         assertEquals(SkipReason.ModelNotConfigured, plannerSkip(chain, none, Trigger.Manual, 99999))
     }
 
-    /** **分母未填**（聊天模型没填上下文窗口）⇒ 手动/自动都拦：保留段是「窗口 × Y%」，没有分母算不出来（方案 D1）。 */
+    /** **分母不可得**（聊天模型行不存在 ⇒ 解算为 0）⇒ 手动/自动都拦：保留段是「窗口 × Y%」，没有分母算不出来（方案 D1）。 */
     @Test
     fun `分母未填时手动与自动都拦`() {
         val chain = chainOf(30)

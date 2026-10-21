@@ -1,6 +1,7 @@
 package com.mine.minechat.core.domain.task
 
 import com.mine.minechat.core.model.Assistant
+import com.mine.minechat.core.model.DEFAULT_CONTEXT_TOKENS
 import com.mine.minechat.core.model.ModelInfo
 
 /**
@@ -26,13 +27,18 @@ object TaskModelResolver {
 
     /**
      * **压缩的尺子分母**（唯一入口，2026-09-29 新增 → `design/功能/自动压缩/方案.md` §3.4）：
-     * 取**聊天模型**（`Assistant.modelId` 那一行）的上下文窗口 token 数。`0` = 未配置 ⇒ 压缩整体不可用。
+     * 取**聊天模型**（`Assistant.modelId` 那一行）的上下文窗口 token 数。
+     *
+     * 三态口径（2026-10-22 用户令「所有模型统一 262000，个别自己配」）：
+     *  - 模型存在且手填正数 ⇒ **用户值优先**；
+     *  - 模型存在但未手填（0）⇒ **默认 [DEFAULT_CONTEXT_TOKENS] = 262000**（不落库，仅消费侧兜底）；
+     *  - 模型行查不到（未选 / 已删）⇒ `0`，压缩整体不可用（手动自动都拦）。
      *
      * ⚠ 分母是**聊天模型**的窗口，不是压缩模型的：二者常差十倍（200k 聊天 + 4k 压缩是最常见组合），
      * 拿压缩模型当分母 = 保留段按 4k 算 ⇒ 200k 的历史被折得只剩皮毛（静默、且看起来像「压缩坏了」）。
-     *
-     * ⚠ 聊天模型查不到（已删 / 未配）与「填了 0」**同归 0**：两种情形下都算不出保留段，
-     * 区分它们只会让调用点多一个分支去写同一句提示（方案 §5.7 知情项）。
      */
-    fun chatWindowTokens(model: ModelInfo?): Int = model?.contextTokens ?: 0
+    fun chatWindowTokens(model: ModelInfo?): Int {
+        if (model == null) return 0
+        return model.contextTokens.takeIf { it > 0 } ?: DEFAULT_CONTEXT_TOKENS
+    }
 }

@@ -13,9 +13,10 @@ import androidx.room.PrimaryKey
  * 身份（2026-09-18 档 A 手术）：`id` = 主键（新行随机 UUID；存量行 = 旧 wire 名，v17 迁移原样保留），
  * `wire_id` = 请求用模型名（"gpt-4o"，v17 加列并从旧 id 回填），domain `ModelInfo.providerId` 直对 `provider_id`（FK）。
  *
- * `context_tokens` = 模型级上下文窗口（token 数，用户手填，纯数字）；**0 = 未配置**。
+ * `context_tokens` = 模型级上下文窗口（token 数，用户手填，纯数字）；**0 = 未手填**
+ * （消费侧按 `ModelInfo.DEFAULT_CONTEXT_TOKENS` = 262000 生效，不落库）。
  * ⚠ 本列的 `defaultValue` 与 `MIGRATION_21_22` 的 `DEFAULT 0` 必须同源；实体侧声明了默认值 ⇒
- * Room 的 schema 校验会真的比较它（不声明则该项跳过，先例见 `MIGRATION_19_20` 注释）。见 `design/功能/模型上下文窗口/方案.md`。
+ * Room 的 schema 校验会真的比较它（不声明则该项跳过，先例见 `MIGRATION_19_20` 注释）。见 `design/docs/上下文压缩实现.md`。
  */
 @Entity(
     tableName = "model",

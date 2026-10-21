@@ -40,7 +40,7 @@
     <string name="model_display_name_placeholder">例如 GPT-4o</string>
     <string name="model_type_label">类型</string>
     <string name="model_context_tokens_label">上下文窗口（token）</string>
-    <string name="model_context_tokens_placeholder">例如 128000</string>
+    <string name="model_context_tokens_placeholder">留空 = 默认 %1$d</string>
     <string name="model_input_modality_label">输入模态</string>
     <string name="model_output_modality_label">输出模态</string>
     <string name="model_ability_label">能力</string>

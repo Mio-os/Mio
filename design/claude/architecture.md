@@ -180,7 +180,7 @@ core/domain/src/main/java/com/mine/minechat/core/domain/
 ```
 core/database/src/main/java/com/mine/minechat/core/database/
 ├── db/MineChatDatabase.kt  # Room 数据库（15 表，**当前版本以代码 `version` 参数为准**——易漂移数字本文件不写死；★ schema 变更 = bump version + 清库重建、**不写迁移**，见本节末「预览期破坏性口径」；`exportSchema = false` 不导出 schema；RAG 知识库另走独立桶 knowledge.db）
-├── entity/                 #   15 实体：Assistant/Provider/Model/Session/Message(★树节点)/MessagePart 六基础表 + McpServer + Preset/PresetEntry + WorldBook/WorldBookEntry + RegexScript/RegexGroup + AssistantWorldBook/AssistantRegexScript 交叉表；AssistantEntity 含 knowledge_base_id 知识库软引用列（''=未绑定，删库不回清）与上下文压缩四列（compress_model_id 软引用 / compress_trigger_percent 默认 0=关闭自动 / compress_keep_percent 默认 30 / compress_target_tokens 默认 1000）；MessagePartEntity 含 folded_from_id/folded_to_id 两可空列（仅 type='summary' 摘要分片用）；WorldBookEntryEntity 含 case_sensitive/match_whole_words ST matchKeys 条目匹配选项两列；ModelEntity 含 context_tokens 模型级上下文窗口列（0=未配置；★ 唯一消费方 = 自动压缩的分母）；⚠ 全项目**四列**声明了 `@ColumnInfo(defaultValue)`（`model.wire_id` / `model.context_tokens` / `assistant.compress_trigger_percent` / `assistant.compress_keep_percent`）⇒ 只有这四列的 DEFAULT 由 Room schema 校验硬比，其余各列默认值不参与校验）
+├── entity/                 #   15 实体：Assistant/Provider/Model/Session/Message(★树节点)/MessagePart 六基础表 + McpServer + Preset/PresetEntry + WorldBook/WorldBookEntry + RegexScript/RegexGroup + AssistantWorldBook/AssistantRegexScript 交叉表；AssistantEntity 含 knowledge_base_id 知识库软引用列（''=未绑定，删库不回清）与上下文压缩四列（compress_model_id 软引用 / compress_trigger_percent 默认 0=关闭自动 / compress_keep_percent 默认 30 / compress_target_tokens 默认 1000）；MessagePartEntity 含 folded_from_id/folded_to_id 两可空列（仅 type='summary' 摘要分片用）；WorldBookEntryEntity 含 case_sensitive/match_whole_words ST matchKeys 条目匹配选项两列；ModelEntity 含 context_tokens 模型级上下文窗口列（`0` = 未手填 ⇒ 消费侧按 `DEFAULT_CONTEXT_TOKENS` = 262000 生效；★ 消费方 = 自动压缩分母 + 工具循环预算）；⚠ 全项目**四列**声明了 `@ColumnInfo(defaultValue)`（`model.wire_id` / `model.context_tokens` / `assistant.compress_trigger_percent` / `assistant.compress_keep_percent`）⇒ 只有这四列的 DEFAULT 由 Room schema 校验硬比，其余各列默认值不参与校验）
 ├── dao/                    #   12 DAO（MessageDao 管树·版本）
 └── di/                     #   DatabaseModule.kt（databaseModule：Room 实例 + 12 DAO 单例；清库兜底口径见本节末）
 ```
@@ -277,7 +277,7 @@ core/model/src/main/java/com/mine/minechat/core/model/   # ★ 领域模型
 ├── ChatStream.kt       # PromptMessage / ChatStreamRequest / ChatStreamEvent sealed
 ├── ChatSession.kt      # 会话（id/标题 + assistantId/modelId/时间戳）
 ├── TokenUsage.kt       # 补全 token 用量归一
-├── ModelInfo.kt        # 模型信息（id=UUID 主键 / wireId=请求用模型名 / providerId=身份 FK / providerName=仅展示；+ ModelType/Modality/ModelAbility 枚举 + contextTokens 模型级上下文窗口（0=未配置，当前无消费方））
+├── ModelInfo.kt        # 模型信息（id=UUID 主键 / wireId=请求用模型名 / providerId=身份 FK / providerName=仅展示；+ ModelType/Modality/ModelAbility 枚举 + contextTokens 模型级上下文窗口（0=未手填 ⇒ 默认 262000；消费方 = 压缩分母 / 工具预算）+ DEFAULT_CONTEXT_TOKENS 常量）
 ├── Provider.kt         # 提供商（+ ProviderType 枚举）
 ├── Assistant.kt        # 助手人设
 ├── ThemeSettings.kt    # 主题设置模型

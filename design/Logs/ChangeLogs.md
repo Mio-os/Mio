@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-22 · 模型上下文窗口默认 262000（未手填即生效）
+
+- **改了什么**：`core:model` 新增 `DEFAULT_CONTEXT_TOKENS = 262_000`；`TaskModelResolver.chatWindowTokens` 改三态——手填正数取用户值 / 未手填（0）回落 262000 / 模型行不存在仍为 0；模型表单占位改「留空 = 默认 262000」；压缩不可用文案与 `WindowNotConfigured` 语义收窄为「聊天模型行不存在」。
+- **影响什么逻辑**：存量与新增模型都不必逐个填窗口，压缩分母与工具循环预算（窗口 × 80%）默认按 262K 计算；`0` 不再等于「不参与压缩」。个别模型（如 32K / 1M）仍可手填覆盖。不落库、无 schema 变更。
+- **验证**：`:core:domain:test` 全绿（新增 `TaskModelResolverTest` 3 例）+ 相关模块编译 + `:app:assembleDebug` + lineGate 硬门绿；未装机。
+- **连带**：docs/上下文压缩实现.md（§2.1 三态表 / §6.4 / 护栏 G5）+ architecture.md 两处 + 待办清单 #16 口径 + FILETREE（ModelInfo / ModelFormSheet / ModelEntity / TaskModelResolver / AssistantCompressParts / 新测试 / design 区两行）。
+
 ## 2026-10-22 · 子代理语义对齐 DSH（通知归一 / 上限 5 / 合并窗口 / 忙后补拉）
 
 - **改了什么**：完成通知**归一为一条 user 消息**（正文 = 报告 + 非指令声明；不再拆 assistant 报告 + 指针 user）；后台子代理**每会话上限 5**（满额可读错误，对齐 DSH 满额拒绝不排队）；AgentEventWiring 重写为**按会话待投队列 + 2s 合并窗口 + 空闲 drain**——忙（思考/流式中）不打断、事件留队等空闲后一次性合并成一条通知拉起一轮；非当前会话的事件落 user 消息持久排队。

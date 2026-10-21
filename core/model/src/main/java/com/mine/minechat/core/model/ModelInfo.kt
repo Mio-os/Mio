@@ -3,6 +3,15 @@ package com.mine.minechat.core.model
 /** 模型类型（对齐 MR ModelType）。 */
 enum class ModelType { CHAT, EMBEDDING, IMAGE, RERANK }
 
+/**
+ * 模型**未手填**上下文窗口（[ModelInfo.contextTokens] == 0）时的生效默认值（2026-10-22 用户令：
+ * 「所有模型统一 262000，个别想用别的自己去配」）。
+ *
+ * 只是**消费侧兜底**：不落库、不改写用户已填的值；模型行查不到时仍是 0（= 压缩不可用，见
+ * `TaskModelResolver.chatWindowTokens`）。消费点 = 自动压缩分母 + 工具循环预算。
+ */
+const val DEFAULT_CONTEXT_TOKENS = 262_000
+
 /** 输入 / 输出模态。 */
 enum class Modality { TEXT, IMAGE }
 
@@ -33,11 +42,12 @@ data class ModelInfo(
     val outputModalities: Set<Modality> = setOf(Modality.TEXT),
     val abilities: Set<ModelAbility> = emptySet(),
     /**
-     * 模型级上下文窗口（token 数，用户手填的纯数字）；**0 = 未配置**。
+     * 模型级上下文窗口（token 数，用户手填的纯数字）；**0 = 未手填** ⇒ 消费侧按
+     * [DEFAULT_CONTEXT_TOKENS]（262000）生效，填了正数则用户值优先。
      *
-     * 模型固有属性（同 [type] / 模态 / 能力的性质），不是用户偏好 ⇒ 不加全局默认层。
-     * ⚠ 当前**无任何消费方**（只存储 + 编辑 + 显示），消费点由「压缩按窗口百分比」另立档案引入；
-     * 「未配置 ⇒ 不参与」是那边的口径。见 `design/功能/模型上下文窗口/方案.md`。
+     * 消费点 = 自动压缩分母（`TaskModelResolver.chatWindowTokens`）+ 工具循环预算；
+     * 模型行查不到（未选 / 已删）时窗口仍是 0，压缩整体不可用。
+     * 见 `design/docs/上下文压缩实现.md`。
      */
     val contextTokens: Int = 0,
 ) {

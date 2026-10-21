@@ -39,7 +39,7 @@ class ToolLoopCompactor(
 
     /**
      * 轮间预算编排（方案 D3/D4/D5 两段式）：估算越线 → 清旧 → 仍越线 → 前缀压缩。
-     * 窗口未配置（0）= 预算闸整体禁用（「不猜默认窗口」铁律），原样返回。
+     * 窗口未手填按默认 262000（`TaskModelResolver.chatWindowTokens`）；0 = 聊天模型行缺失 ⇒ 预算闸禁用，原样返回。
      * 任何压缩失败都**降级为只清不压**继续跑（方案 §5.6）——绝不阻塞生成。
      */
     suspend fun shrinkIfNeeded(

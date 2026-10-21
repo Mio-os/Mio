@@ -49,8 +49,8 @@ private val CompressKeepRange = COMPRESS_KEEP_PERCENT_MIN..COMPRESS_KEEP_PERCENT
  * **「立即压缩」（阶段 4）**：手动档压**当前显示会话**，判定 / 落库 / 提示文案全在 `ChatCompressor`。
  * 点了即关窗——压缩是异步的（整体超时 60s），弹窗没有进度可示、留着只挡屏，结果由底部 Snackbar 回音。
  * 未配压缩模型时按钮**禁用**（下方红字已解释原因）：那一下必然 Skip，禁用省一次往返。
- * ⚠ **聊天模型未填窗口（分母为 0）不在这里置灰**：本弹窗拿不到模型列表（方案 §3.4），
- * 那种情形点下去由 `ChatCompressor` 的统一提示说清去哪儿填（§3.6）。
+ * ⚠ **分母缺失（聊天模型行不存在）不在这里置灰**：本弹窗拿不到模型列表（方案 §3.4），
+ * 那种情形点下去由 `ChatCompressor` 的统一提示说清去哪儿选模型（§3.6）。
  */
 @Composable
 internal fun CompressDialog(

@@ -45,7 +45,7 @@
     <string name="assistant_compress_model">压缩模型</string>
     <string name="assistant_compress_model_desc">单独配置的模型，未选择则压缩不可用</string>
     <string name="assistant_compress_model_required">请先在上方配置压缩模型</string>
-    <string name="assistant_compress_window_required">聊天模型未填上下文窗口，压缩不可用</string>
+    <string name="assistant_compress_window_required">聊天模型未配置或已删除，压缩不可用</string>
     <string name="assistant_compress_threshold">触发比例</string>
     <string name="assistant_compress_trigger_off">自动压缩已关闭</string>
     <string name="assistant_compress_trigger_desc">上下文越过后自动压缩一次：窗口的 %1$d%% ≈ %2$s</string>

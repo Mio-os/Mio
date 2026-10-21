@@ -119,7 +119,7 @@ internal class ChatCompressor(
     ): List<ChatMessage>? {
         val config = CompressConfig(
             modelId = TaskModelResolver.compressModelId(assistant),
-            // 分母 = 聊天模型的窗口（不是压缩模型的，二者常差十倍）；未配/已删/未填窗口 ⇒ 0 ⇒ decide 拦下
+            // 分母 = 聊天模型的窗口（不是压缩模型的，二者常差十倍）；未手填按默认 262000，模型行缺失 ⇒ 0 ⇒ decide 拦下
             windowTokens = TaskModelResolver.chatWindowTokens(modelRepo.getById(assistant.modelId)),
             triggerPercent = assistant.compressTriggerPercent,
             keepPercent = assistant.compressKeepPercent,
@@ -188,8 +188,8 @@ internal class ChatCompressor(
 
     /**
      * 手动档的「没压成」回音（自动档静默：没越线/无可压是正常工作态）。
-     * 文案对应各自的门禁，**逐条**给（新口径下 `WindowNotConfigured` 是最常见的那一条：
-     * 老库升级后窗口未填 ⇒ 压缩整体不可用，用户看不到任何反应 ⇒ 必须说清去哪儿填）。
+     * 文案对应各自的门禁，**逐条**给（`WindowNotConfigured` 现在只剩「聊天模型行不存在」一种来历：
+     * 未手填窗口按默认 262000 计算；真正拿不到分母 ⇒ 必须说清去哪儿选模型）。
      */
     private fun notifySkip(trigger: Trigger, reason: SkipReason) {
         if (trigger != Trigger.Manual) return
@@ -198,7 +198,7 @@ internal class ChatCompressor(
                 SkipReason.ModelNotConfigured ->
                     "未配置压缩模型，无法压缩。请到助手「模型配置 → 模型设置 → 压缩模型」中选择"
                 SkipReason.WindowNotConfigured ->
-                    "聊天模型没填上下文窗口，压缩不可用。请到「提供商 → 该模型」填上下文窗口"
+                    "聊天模型未配置或已删除，压缩不可用。请先在助手「模型设置」里选择聊天模型"
                 SkipReason.NothingToFold ->
                     "链尾这些内容还不够保留比例，没有可折叠的部分"
                 SkipReason.FoldNotWorthIt ->

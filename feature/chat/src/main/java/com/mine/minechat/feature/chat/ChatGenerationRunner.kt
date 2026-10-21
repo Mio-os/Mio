@@ -88,7 +88,7 @@ internal class ChatGenerationRunner(
         val assembled = promptAssembler.assemble(assistant, model.wireId, history, userInput)
         var messages = assembled.messages.toMutableList()
         var round = 0
-        // 工具循环预算（方案 D5/D6）：窗口未配置（0）= 预算闸整体禁用（「不猜默认窗口」铁律）；溢出恢复每次生成只试一次
+        // 工具循环预算（方案 D5/D6）：窗口未手填按默认 262000，模型行缺失 = 0 = 预算闸禁用；溢出恢复每次生成只试一次
         val windowTokens = TaskModelResolver.chatWindowTokens(model)
         val toolDefsChars = toolDefinitions.sumOf { it.name.length + it.description.length + it.inputSchema.toString().length }
         var overflowRetried = false

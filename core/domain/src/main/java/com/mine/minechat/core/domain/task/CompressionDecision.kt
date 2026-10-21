@@ -20,8 +20,9 @@ enum class SkipReason {
     ModelNotConfigured,
 
     /**
-     * **分母未配置**：聊天模型没填上下文窗口（`TaskModelResolver.chatWindowTokens` = 0）——
+     * **分母不可得**：聊天模型行查不到（未选 / 已删）⇒ `TaskModelResolver.chatWindowTokens` = 0——
      * 手动与自动**都拦**（保留段 = 窗口 × Y%，没有分母就算不出保留段，方案 D1）。
+     * ⚠ 模型存在但未手填窗口不再是本原因：那时按默认 262000 参与计算。
      */
     WindowNotConfigured,
 

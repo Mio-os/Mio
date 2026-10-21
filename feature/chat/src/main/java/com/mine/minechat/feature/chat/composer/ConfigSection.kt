@@ -232,7 +232,7 @@ private fun toolsSummary(assistant: Assistant?, countFormat: String, none: Strin
  * 自动压缩摘要：触发档关着（`0`）⇒「自动压缩已关闭」，否则「触发 75% · 保留 30%」。
  *
  * ⚠ **本块不显示 token 换算**（与助手页不同）：配置栏不加载模型列表 ⇒ 拿不到分母（方案 §3.4），
- * 窗口未填的情形由「立即压缩」被拦时的提示兜（§3.6）；这里只显两个百分比，不猜窗口。
+ * 分母缺失（聊天模型行不存在）的情形由「立即压缩」被拦时的提示兜（§3.6）；这里只显两个百分比。
  */
 private fun compressSummary(triggerPercent: Int, keepPercent: Int, off: String, format: String): String =
     if (triggerPercent <= 0) off else String.format(format, triggerPercent, keepPercent)

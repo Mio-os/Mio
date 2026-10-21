@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import com.mine.minechat.feature.provider.R
+import com.mine.minechat.core.model.DEFAULT_CONTEXT_TOKENS
 import com.mine.minechat.core.model.ModelAbility
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.ModelType
@@ -139,8 +140,8 @@ private fun ChatModelSelectors(
     model: ModelInfo,
     onChange: (ModelInfo) -> Unit,
 ) {
-    // 模型级上下文窗口（见 design/功能/模型上下文窗口/方案.md）：纯数字，只收数字字符；
-    // 空串 ⇒ 0 = 未配置（同一口径回显：0 显空而非 "0"，否则删不掉最后一位）。
+    // 模型级上下文窗口（见 design/docs/上下文压缩实现.md）：纯数字，只收数字字符；
+    // 空串 ⇒ 0 = 未手填（消费侧按默认 262000；回显同一口径：0 显空而非 "0"，否则删不掉最后一位）。
     // 溢出（toIntOrNull 为 null）同样落 0 —— 不设上限校验，用户手填的窗口值不猜不夹。
     EditorTextField(
         label = stringResource(R.string.model_context_tokens_label),
@@ -148,7 +149,7 @@ private fun ChatModelSelectors(
         onValueChange = { input ->
             onChange(model.copy(contextTokens = input.filter { it.isDigit() }.toIntOrNull() ?: 0))
         },
-        placeholder = stringResource(R.string.model_context_tokens_placeholder),
+        placeholder = stringResource(R.string.model_context_tokens_placeholder, DEFAULT_CONTEXT_TOKENS),
         keyboardType = KeyboardType.Number,
     )
     ModalitySelector(

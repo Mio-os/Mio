@@ -28,8 +28,8 @@ import com.mine.minechat.feature.assistant.R
  * 上下文压缩四项配置（助手级，`design/功能/自动压缩/方案.md` §1/§3.5）。
  *
  * 两个「不可用」条件是**并列**的：[modelReady] = 压缩模型已配（`TaskModelResolver.compressModelId` 非空）、
- * [windowTokens] = **分母**已填（聊天模型上下文窗口，`TaskModelResolver.chatWindowTokens`；0 = 未填）。
- * 任一不满足都要在副标题说清——否则用户拨了比例却什么都不发生，只会觉得「压缩坏了」。
+ * [windowTokens] = **分母**（聊天模型上下文窗口，`TaskModelResolver.chatWindowTokens`；未手填按默认 262000，
+ * 0 = 聊天模型行不存在）。任一不满足都要在副标题说清——否则用户拨了比例却什么都不发生，只会觉得「压缩坏了」。
  */
 internal data class CompressSetting(
     val triggerPercent: Int,
