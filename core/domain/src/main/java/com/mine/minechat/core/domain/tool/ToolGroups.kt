@@ -27,3 +27,11 @@ const val IMAGE_TOOL_ID = "image"
  * 显示名「记忆」是 UI 文案；勾组即开关（无独立 enableMemory 布尔）。
  */
 const val MEMORY_TOOL_ID = "memory"
+
+/**
+ * 子代理工具组 id（单件 `agent_run`；实现在 core:tools，`design/功能/任务代理/方案.md` D10/D14）。
+ * 常量放 core:domain 同理：feature:tools（分区/开关页）不能依赖 core:tools。
+ * 显示名「子代理」是 UI 文案；勾组即开关（无独立布尔）。spawn 本身不敲审批闸，
+ * 子代理内的危险工具（workenv_shell）照走同一 ToolApprovalGate 实例。
+ */
+const val AGENT_TOOL_ID = "agent"

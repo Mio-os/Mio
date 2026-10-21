@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-21 · 任务代理 P3-T6：子代理派发工具（agent_run）落地
+
+- **改了什么**：`ToolGroups.AGENT_TOOL_ID="agent"`；新建 `core:tools/local/AgentRunTool.kt`（agent_run 单件：invoke = 跑一次 TaskAgentRunner 回环〔tools = 父助手已勾组 − agent、maxSteps=16、ephemeral 不落库〕→ 报告帧「【子代理报告 · N 步 · tok】…【报告结束】+ 非指令声明」回主模型；模型 = 会话当前模型回退助手默认〔CHAT+TOOL+OpenAI 兼容+启用校验〕；深度闸 depth+1<3 才继续发 spawn；报告防注入两道：系统提示纪律 + 结果帧声明）；app DI 装配（子工具清单 lambda 延迟求值破「目录 → agent 工具 → 目录」构造环）；UI 两处分区（本地工具列表页第六分区「子代理」/ 助手开关页第五分区 AgentToolsSection）+ 七条字串；测试 AgentRunToolTest 10 例 + AgentToolTestSupport 假件六件（拆文件守 300 硬门）。
+- **影响什么逻辑**：模型派发象（形态 B）兑现——勾「派发子代理」的助手，主模型可在聊天中把自包含任务派给子代理独立完成，报告回填工具结果；子代理看不到当前对话、不落库、链路最多 3 层；spawn 本身不敲审批，子代理内的 workenv_shell 等照走同一 ToolApprovalGate。
+- **验证**：`:core:tools:testDebugUnitTest` + `:feature:tools:testDebugUnitTest` 合计 56 例 0 败 + `:app:assembleDebug` 绿 + lineGate 绿；**未出包**（装机另等指令；真机目验归用户）。
+- **连带**：方案 §1 D14 + §6 实施记录；分家台账 T6 勾销；全局 #49 状态更新；FILETREE（ToolGroups / AgentRunTool / 两测试 / 两 UI 页 / strings / AppModules / 列表页分区）；回滚点 `rollback-20261021-taskagent-p3-start`。
+
 ## 2026-10-21 · 任务代理 T2 实施：memory.db v5 沉淀 token 账本（破坏性清库，已预告）
 
 - **改了什么**：`MemoryRunEntity` 加 `usagePromptTokens`/`usageCompletionTokens` 两列（Int?，null = 服务端不回）+ `MemoryDatabase` v4→v5（destructive 清库，DI 零改动）；`MemoryConsolidationRun` 加 `usage`；`MemoryMappers` 两列 ↔ `TokenUsage` 往返；沉淀回环成功收尾把 runner usage 写进 run 行（失败 run = null）；助手路聚合行 usage 三项求和；两处历史弹窗 run 行尾注「pt+ct tok」（≥1k 显一位小数 k），新增 usage 两列往返单测 1 例。

@@ -3,6 +3,8 @@ package com.mine.minechat.di
 import com.mine.minechat.core.backup.di.dataBackupModule
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AttachmentRepository
+import com.mine.minechat.core.domain.tool.AGENT_TOOL_ID
+import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.domain.tool.ToolCatalog
 import com.mine.minechat.core.knowledge.di.knowledgeModule
 import com.mine.minechat.core.knowledge.tool.knowledgeTools
@@ -10,6 +12,7 @@ import com.mine.minechat.core.memory.di.memoryModule
 import com.mine.minechat.core.memory.tool.memoryTools
 import com.mine.minechat.core.tools.ToolCatalogImpl
 import com.mine.minechat.core.tools.di.toolModule
+import com.mine.minechat.core.tools.local.AgentRunTool
 import com.mine.minechat.core.tools.local.hanimeTools
 import com.mine.minechat.core.tools.local.imageTools
 import com.mine.minechat.core.tools.local.moegirlTools
@@ -51,15 +54,19 @@ val appModule = module {
     // workenvTools 第四参 = ToolApprovalGate（workenvModule 单例，shell 工具审批挂起点；UI 弹窗 T17 消费同一实例）。
     // imageTools 末参 = 生图落盘目录 filesDir/upload（附件真相目录，D7；RepositoryModule 的 AttachmentRepositoryImpl 同款取法）。
     // memoryTools = 记忆四件（read/write/edit/delete，3 级×2 栏模型；零隐式注入，勾组即开关）。
+    // AgentRunTool = 子代理派发（agent 组，任务代理底座 D10/D14）：子工具清单用 lambda 延迟求值
+    // （破「工具目录 → agent 工具 → 工具目录」构造环），勾组即开关；深度闸由工具自身携带。
     single<ToolCatalog> {
-        ToolCatalogImpl(
-            moegirlTools(get()) + hanimeTools(get(), get()) + knowledgeTools(get(), get(), get(), get()) +
-                workenvTools(get(), get(), get(), get()) +
-                imageTools(get(), get(), get(), get(), get(), File(androidContext().filesDir, AttachmentRepository.UploadDirName)) +
-                memoryTools(get(), get()),
-            get(),
-            get(),
-        )
+        val localTools = mutableListOf<Tool>()
+        val childLocalTools: (List<String>) -> List<Tool> = { groups ->
+            localTools.filter { it.definition.group in groups && it.definition.group != AGENT_TOOL_ID }
+        }
+        localTools += moegirlTools(get()) + hanimeTools(get(), get()) + knowledgeTools(get(), get(), get(), get()) +
+            workenvTools(get(), get(), get(), get()) +
+            imageTools(get(), get(), get(), get(), get(), File(androidContext().filesDir, AttachmentRepository.UploadDirName)) +
+            memoryTools(get(), get()) +
+            AgentRunTool(get(), get(), get(), get(), get(), get(), childLocalTools)
+        ToolCatalogImpl(localTools, get(), get())
     }
     // 各 feature 的 ViewModel 装配（路由与 ViewModel 驻留各自 feature 模块，app 壳只做汇聚）
     includes(

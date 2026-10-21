@@ -23,6 +23,7 @@ import com.mine.minechat.core.model.WorkEnv
 import com.mine.minechat.core.tools.local.HANIME_TOOL_ID
 import com.mine.minechat.core.tools.local.MOEGIRL_TOOL_ID
 import com.mine.minechat.feature.tools.R
+import com.mine.minechat.feature.tools.component.AgentToolsSection
 import com.mine.minechat.feature.tools.component.ImageModelBindDialog
 import com.mine.minechat.feature.tools.component.ImageToolsSection
 import com.mine.minechat.feature.tools.component.KnowledgeBindDialog
@@ -74,6 +75,7 @@ fun AssistantLocalToolsScreen(
             onBindImageModelClick = viewModel::onBindImageModelClick,
         )
         MemoryToolsSection(assistant = assistant, onToggleTool = viewModel::onToggleTool)
+        AgentToolsSection(assistant = assistant, onToggleTool = viewModel::onToggleTool)
     }
 
     assistant?.let { current ->
@@ -205,5 +207,6 @@ private fun AssistantLocalToolsPreview() {
             onBindImageModelClick = {},
         )
         MemoryToolsSection(assistant = assistant, onToggleTool = { _, _ -> })
+        AgentToolsSection(assistant = assistant, onToggleTool = { _, _ -> })
     }
 }
