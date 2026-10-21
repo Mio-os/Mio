@@ -1167,6 +1167,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── local/TodoWriteTool.kt · 任务清单工具（T2，todo 组）：`todo_write(items)` 整表替换——单步 IN_PROGRESS 约束（多项 = 可读错误不落库）/ 空表清空 / 缺 text·未知状态可读错误；结果回勾选态清单（[x]/[>]/[ ]）回主模型；清单写 TodoListStore（会话内存态，零持久化）
 │   │   │   ├── local/ScheduleToolBase.kt · 定时唤醒工具基类（T3）：会话解析 + 时机五档互斥解析（after_seconds/at/daily/weekly/cron）+ 入口 schema + 可读错误
 │   │   │   ├── local/ScheduleTools.kt · 定时唤醒四件套（T3，schedule 组）：create（五档之一 + message，回 id/下次时间）/ list（本会话、按时间排）/ update（message/时机/启停）/ delete（仅本会话）
+│   │   │   ├── local/AgentBackgroundJobs.kt · 子代理后台运行器（T4b）：process scope 跑 child agent（不随工具结束取消）→ 子代理行终态 + 父会话补一条助手消息完成通知（不自动生成，v1）；jobId = 子代理会话 id（面板同锚可查）
 │   │   │   ├── mcp/                · MCP 远程工具（JSON-RPC 2.0 + SSE/Streamable-HTTP 两传输，实现 domain McpToolRegistry；不做本地 STDIO）
 │   │   │   │   ├── McpJsonRpc.kt   · JSON-RPC 助手（PROTOCOL_VERSION 2025-03-26 + request/notification/resultOf + 空安全取值）
 │   │   │   │   ├── McpSession.kt   · 会话抽象 + HttpMcpSession/SseMcpSession（SSE GET stream / HTTP POST，Mcp-Session-Id 会话绑定）；request/notify 收 callTimeoutMs，POST 一律走 Call.awaitResponse()；openStream() 阻塞读有意保留，由 invalidate()→cancel() 承包；⚠ POST ≥400 就地抛 McpException（防被拒误报超时）

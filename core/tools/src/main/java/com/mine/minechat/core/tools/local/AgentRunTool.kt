@@ -17,6 +17,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.util.UUID
@@ -37,6 +38,7 @@ class AgentRunTool(
 ) : Tool {
 
     private val runner = TaskAgentRunner(deps.streams)
+    private val backgroundJobs by lazy { AgentBackgroundJobs(deps) }
 
     override val definition = ToolDefinition(
         name = TOOL_NAME,
@@ -53,6 +55,13 @@ class AgentRunTool(
                         buildJsonObject {
                             put("type", "string")
                             put("description", "要子代理独立完成的任务：自包含的背景 + 目标 + 预期产出（子代理看不到当前对话）")
+                        },
+                    )
+                    put(
+                        "background",
+                        buildJsonObject {
+                            put("type", "boolean")
+                            put("description", "true = 后台运行：立即返回 jobId，完成时往本会话补一条助手消息通知（默认 false = 同步等报告）")
                         },
                     )
                 },
@@ -80,6 +89,25 @@ class AgentRunTool(
         val model = when (val m = AgentToolCore.resolveModel(deps.models, deps.providers, modelId)) {
             is AgentModel.Unavailable -> return ToolResultContent("❌ 子代理模型不可用：${m.reason}", isError = true)
             is AgentModel.Ready -> m
+        }
+
+        // T4b 后台模式：立即回 jobId（完成时补助手消息通知；过程可在「子代理」面板回放）
+        val background = arguments["background"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false
+        if (background) {
+            val jobId = backgroundJobs.start(
+                task = task,
+                depth = depth,
+                maxDepth = maxDepth,
+                sessionId = sessionId,
+                assistantLocalTools = assistant.localTools.filter { it != AGENT_TOOL_ID },
+                assistantId = assistantId,
+                modelId = modelId,
+                wireId = model.wireId,
+                provider = model.provider,
+            )
+            return ToolResultContent(
+                "✅ 已后台启动子代理 $jobId（完成时会在本会话补一条通知；过程可在「子代理」面板查看）。",
+            )
         }
 
         val childId = "sub-" + UUID.randomUUID().toString().take(8)

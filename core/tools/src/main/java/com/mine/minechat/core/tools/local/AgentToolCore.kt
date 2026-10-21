@@ -2,6 +2,7 @@ package com.mine.minechat.core.tools.local
 
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AssistantRepository
+import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
@@ -36,6 +37,8 @@ class AgentToolDeps(
     /** 子代理本地工具集（按父助手勾组过滤、不含 agent 组）。 */
     val childLocalTools: (List<String>) -> List<Tool>,
     val subagents: SubagentSessionRepository,
+    /** 完成通知落库口（T4b 后台子代理用；null = 不补通知 = 测试/旧装配）。 */
+    val messages: MessageRepository? = null,
 ) {
     /** 子代理工具集 = 父勾组（− agent）+ 深度未到层顶的 spawn（递归由 depth 控制）。 */
     fun childTools(groups: List<String>, childDepth: Int, maxDepth: Int): List<Tool> = buildList {

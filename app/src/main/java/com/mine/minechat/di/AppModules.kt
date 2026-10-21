@@ -83,6 +83,7 @@ val appModule = module {
             assistants = get(),
             childLocalTools = childLocalTools,
             subagents = get(),
+            messages = get(),
         )
         localTools += moegirlTools(get()) + hanimeTools(get(), get()) + knowledgeTools(get(), get(), get(), get()) +
             workenvTools(get(), get(), get(), get()) +
