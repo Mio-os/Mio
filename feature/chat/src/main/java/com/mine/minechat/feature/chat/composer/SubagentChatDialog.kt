@@ -13,6 +13,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +56,8 @@ internal fun SubagentChatDialog(subagentId: String, onDismiss: () -> Unit) {
     val messages by produceState(emptyList<SubagentMessage>(), subagentId) {
         runCatching { repo.observeMessages(subagentId).collect { list -> value = list.sortedBy { it.seq } } }
     }
+    var draft by rememberSaveable { mutableStateOf("") }
+    var notice by remember { mutableStateOf(false) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -92,6 +96,12 @@ internal fun SubagentChatDialog(subagentId: String, onDismiss: () -> Unit) {
                 ) {
                     items(messages, key = { it.id }) { message -> SubagentMessageRow(message) }
                 }
+                SubagentReadOnlyBar(
+                    draft = draft,
+                    onDraftChange = { draft = it; notice = false },
+                    showNotice = notice,
+                    onSend = { if (draft.isNotBlank()) notice = true },
+                )
             }
         }
     }
@@ -184,4 +194,49 @@ private fun subagentMeta(session: SubagentSession?): String {
     val duration = session.finishedAt?.let { " · ${(it - session.createdAt) / 1000} 秒" } ?: ""
     val tok = session.usage?.let { " · ${it.promptTokens + it.completionTokens} tok" } ?: ""
     return "模型 ${session.modelId ?: "默认"} · $state$duration$tok · ${session.id}（只读，不可续聊）"
+}
+
+
+/** 底部只读输入条（UI 与主会话一致；发送不触发任何调用，仅提示只读）。 */
+@Composable
+private fun SubagentReadOnlyBar(
+    draft: String,
+    onDraftChange: (String) -> Unit,
+    showNotice: Boolean,
+    onSend: () -> Unit,
+) {
+    Surface(tonalElevation = 2.dp) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = onDraftChange,
+                    modifier = Modifier.weight(1f),
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.chat_subagent_readonly),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    },
+                    maxLines = 3,
+                )
+                Spacer(Modifier.width(8.dp))
+                TextButton(onClick = onSend) {
+                    Text(stringResource(R.string.chat_subagent_send))
+                }
+            }
+            if (showNotice) {
+                Text(
+                    text = stringResource(R.string.chat_subagent_readonly),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+    }
 }

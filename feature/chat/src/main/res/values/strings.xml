@@ -80,6 +80,8 @@
     <string name="chat_subagent_empty">本会话还没有子代理会话</string>
     <string name="chat_subagent_transcript_title">子代理过程</string>
     <string name="chat_subagent_close">关闭</string>
+    <string name="chat_subagent_send">发送</string>
+    <string name="chat_subagent_readonly">子代理会话只读（续聊由模型发起，这里不会发送）</string>
 
     <!-- 任务清单（T2 进度卡 + 工具分区） -->
     <string name="chat_todo_title">任务清单</string>
