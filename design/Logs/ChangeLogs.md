@@ -17,6 +17,12 @@
 - **验证**：`:core:domain:test` 全绿（新增 `TaskModelResolverTest` 3 例）+ 相关模块编译 + `:app:assembleDebug` + lineGate 硬门绿；未装机。
 - **连带**：docs/上下文压缩实现.md（§2.1 三态表 / §6.4 / 护栏 G5）+ architecture.md 两处 + 待办清单 #16 口径 + FILETREE（ModelInfo / ModelFormSheet / ModelEntity / TaskModelResolver / AssistantCompressParts / 新测试 / design 区两行）。
 
+## 2026-10-22 · 子代理只读会话视图（思考/正文/工具/结果全展示，不可续聊）
+
+- **改了什么**：新增 SubagentChatDialog（feature:chat 全屏只读视图，从「子代理」面板点行进入）：顶栏=任务摘要/模型/状态/用时/token/子会话 id；消息流=任务 → 每步【思考折叠块 + 子代理正文 + 工具结果】→ 终稿；数据源 SubagentSessionRepository.observeMessages（运行中实时刷新）。子代理面板行改为进该视图（旧只读回放弹窗退役）。
+- **影响什么逻辑**：用户可完整查看子代理的工作流与思考（只读、无输入框、不能续聊；续聊仍只有模型经 gent_send）；提示词由模型给、不走 ST。
+- **验证**：:feature:chat 编译 + :app:assembleDebug + lineGate 绿；未出包。
+- **连带**：subagent.db v2（reasoning 列）；FILETREE（SubagentChatDialog / SubagentSheet）。
 ## 2026-10-22 · 三项对齐修复（程序化发送 / 清单持久化 / 并行安全）
 
 - **程序化发送**：ChatSendCoordinator.sendProgrammatic(text) + Host 暴露——定时唤醒/后台事件注入**不再写草稿、不碰输入框**（修掉「文字自动出现在输入框」）；ScheduleWiring / AgentEventWiring 改用此通道。

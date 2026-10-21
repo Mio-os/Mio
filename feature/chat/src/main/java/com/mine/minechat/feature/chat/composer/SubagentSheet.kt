@@ -17,6 +17,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -44,7 +47,7 @@ internal fun SubagentSheet(
 ) {
     if (!show) return
     val sessions by viewModel.sessions.collectAsStateWithLifecycle()
-    val transcript by viewModel.transcript.collectAsStateWithLifecycle()
+    var openId by remember { mutableStateOf<String?>(null) }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 16.dp)) {
@@ -70,7 +73,7 @@ internal fun SubagentSheet(
                 CardGroup {
                     sessions.forEach { session ->
                         item(
-                            onClick = { viewModel.openTranscript(session.id) },
+                            onClick = { openId = session.id },
                             leadingContent = { EntityIcon(name = "子") },
                             headlineContent = {
                                 Text(session.task, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -97,8 +100,8 @@ internal fun SubagentSheet(
         }
     }
 
-    transcript?.let { messages ->
-        SubagentTranscriptDialog(messages = messages, onDismiss = viewModel::closeTranscript)
+    openId?.let { id ->
+        SubagentChatDialog(subagentId = id, onDismiss = { openId = null })
     }
 }
 
