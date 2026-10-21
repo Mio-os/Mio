@@ -17,6 +17,12 @@ interface MemoryConsolidationScheduler {
     /** 用户离开会话：不会马上再有新消息，不用等到空闲。 */
     fun onConversationLeft(sessionId: String)
 
+    /**
+     * 上下文压缩成功后（P4-T7 第⑥触发器，方案 D11）：老历史刚被折叠进摘要行，
+     * 此刻整理一轮收益最高（有 pending 才跑；对齐 Letta「压缩时做梦」/ Anthropic「清场前存记忆」）。
+     */
+    fun onContextCompacted(sessionId: String)
+
     /** 应用切后台：之后空闲计时不一定还能走完，有 pending 的现在开始。 */
     fun onAppHidden()
 

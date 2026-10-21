@@ -184,7 +184,6 @@ internal class ChatGenerationHost(
             errorEvents = _errorEvents,
         )
     }
-
     private val compressor by lazy {
         ChatCompressor(
             scope = scope,
@@ -197,6 +196,7 @@ internal class ChatGenerationHost(
             sessions = sessions,
             writer = writer,
             engine = ContextCompressor(modelRepo, providerRepo.value, chatStreamRepo.value),
+            consolidation = consolidationScheduler.value,
             errorEvents = _errorEvents,
             noticeEvents = _noticeEvents,
         )

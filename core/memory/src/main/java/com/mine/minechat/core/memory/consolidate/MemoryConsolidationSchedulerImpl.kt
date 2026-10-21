@@ -101,6 +101,14 @@ internal class MemoryConsolidationSchedulerImpl(
         }
     }
 
+    /** 第⑥触发器（P4-T7）：压缩把老历史折进摘要行后，若有待整理内容立即跑一轮（不等闲置计时）。 */
+    override fun onContextCompacted(sessionId: String) {
+        if (MaintenanceGate.isActive()) return
+        scope.launch {
+            if (pendingTurnsOf(sessionId) > 0) triggerConversation(sessionId, reason = "上下文压缩后")
+        }
+    }
+
     override fun onAppHidden() {
         if (MaintenanceGate.isActive()) return
         scope.launch {

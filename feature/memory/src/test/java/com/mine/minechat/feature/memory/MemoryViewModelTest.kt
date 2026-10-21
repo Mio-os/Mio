@@ -86,6 +86,7 @@ class MemoryViewModelTest {
     private class FakeScheduler : MemoryConsolidationScheduler {
         override fun onTurnFinished(sessionId: String): Unit = TODO()
         override fun onConversationLeft(sessionId: String): Unit = TODO()
+        override fun onContextCompacted(sessionId: String): Unit = TODO()
         override fun onAppHidden(): Unit = TODO()
         override suspend fun resumePending(): Unit = TODO()
         override fun organize(scope: MemoryScope): Unit = TODO()
