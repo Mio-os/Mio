@@ -67,19 +67,63 @@ class ContextCompressorTest {
         assertFalse(TaskDefinitions.COMPRESS_PROMPT_TEMPLATE.contains("{{history}}"))
     }
 
-    /** 多块 ⇒ 按**块序**拼成一段文本（顺序漂了 prompt 前缀就漂）。 */
+    /** 多块 ⇒ 追加一次融合调用（T3）：各块摘要按块序进融合 user 消息，终稿 = 融合输出。 */
     @Test
-    fun `多块结果按块序拼接`() = runBlocking {
+    fun `多块压缩经融合收口`() = runBlocking {
         val repo = FakeStreamRepository { request, _ ->
-            listOf(ChatStreamEvent.TextDelta(request.messages[1].texts.single()), ChatStreamEvent.Done())
+            val isFusion = request.messages[0].texts.single().contains("融合器")
+            if (isFusion) {
+                assertTrue(request.messages[1].texts.single().contains("【分块 1】"))
+                assertTrue(request.messages[1].texts.single().contains("【分块 4】"))
+                listOf(ChatStreamEvent.TextDelta("融合摘要"), ChatStreamEvent.Done())
+            } else {
+                listOf(ChatStreamEvent.TextDelta(request.messages[1].texts.single()), ChatStreamEvent.Done())
+            }
         }
         val folded = shortChain(600)
         val out = compressor(repo).compress(plan(folded), macro, "zh-CN")
 
         assertIs<CompressionOutcome.Success>(out)
         assertEquals(4, out.chunkCount)
-        // 逐块渲染再按 "\n\n" 拼接 ≡ 整体渲染（分块无损、有序）
-        assertEquals(renderHistory(folded), out.content)
+        assertEquals("融合摘要", out.content)
+        assertEquals(5, repo.requests.size) // 4 块 + 1 融合
+        assertTrue(repo.requests.last().messages[0].texts.single().contains("融合器"))
+    }
+
+    /** 单块路径零增量：不追加融合请求（T3 的「单块零成本」承诺）。 */
+    @Test
+    fun `单块不触发融合`() = runBlocking {
+        val repo = FakeStreamRepository()
+        val out = compressor(repo).compress(plan(shortChain(2)), macro, "zh-CN")
+
+        assertIs<CompressionOutcome.Success>(out)
+        assertEquals(1, repo.requests.size)
+        assertFalse(repo.requests.single().messages[0].texts.single().contains("融合器"))
+    }
+
+    /** 融合失败 ⇒ 整体失败（不留半截；与「部分失败即整体失败」同口径）。 */
+    @Test
+    fun `融合失败即整体失败`() = runBlocking {
+        val repo = FakeStreamRepository { request, _ ->
+            val isFusion = request.messages[0].texts.single().contains("融合器")
+            if (isFusion) listOf(ChatStreamEvent.Failed("融合上游 500"))
+            else listOf(ChatStreamEvent.TextDelta("块摘要"), ChatStreamEvent.Done())
+        }
+        val out = compressor(repo).compress(plan(shortChain(600)), macro, "zh-CN")
+
+        val failed = assertIs<CompressionOutcome.Failed>(out)
+        assertTrue(failed.reason.contains("融合上游 500"), "失败原因应透传：${failed.reason}")
+    }
+
+    /** 融合模板含六要素与关键事实条款（T3 拍板形态）。 */
+    @Test
+    fun `融合模板含六要素`() {
+        val t = TaskDefinitions.FUSION_PROMPT_TEMPLATE
+        assertTrue("进展" in t && "决策" in t)
+        assertTrue("待办" in t)
+        assertTrue("关键数据" in t)
+        assertTrue("去重" in t)
+        assertFalse(t.contains("{{history}}"))
     }
 
     /** 并发**有上限**（§7.2 ⚠：参照实现没限，我们限死）——峰值恰好等于配置值。 */
@@ -90,7 +134,7 @@ class ContextCompressorTest {
 
         assertIs<CompressionOutcome.Success>(out)
         assertEquals(8, out.chunkCount)
-        assertEquals(8, probe.count.get())
+        assertEquals(9, probe.count.get()) // 8 块 + 1 融合
         assertEquals(2, probe.peak.get(), "同时在飞的请求数必须被 Semaphore 压住")
     }
 

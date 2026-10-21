@@ -24,7 +24,7 @@ import kotlinx.coroutines.withTimeout
 
 /** 压缩结果：要么一段可落库的摘要文本，要么一个可读的失败原因（阶段 4 拿它出 Snackbar）。 */
 sealed interface CompressionOutcome {
-    /** [content] 已 trim 且非空；[chunkCount] 供日志/统计（多块结果已按块序拼成**一段**文本）。 */
+    /** [content] 已 trim 且非空；[chunkCount] 供日志/统计（多块结果经融合去重合并成**一段**文本）。 */
     data class Success(val content: String, val modelId: String, val chunkCount: Int) : CompressionOutcome
 
     /** 失败**不携带任何半截文本**（§7.2「部分失败即整体失败」）——失败降级放行的前提是不留脏数据。 */
@@ -33,7 +33,8 @@ sealed interface CompressionOutcome {
 
 /**
  * 上下文压缩引擎（2026-09-27 阶段 3，方案 §7 三条红线 + §7.1 占位符 + §7.2 分块并行；
- * 2026-10-21 起单块执行 = TaskAgentRunner 单发退化形态——本类只剩「查表 + 模板 + 编排」）。
+ * 2026-10-21 起单块执行 = TaskAgentRunner 单发退化形态——本类只剩「查表 + 模板 + 编排」；
+ * 多块路径 = 分块并行 → 一次融合调用收口成一段最终摘要，T3 起替代生拼）。
  *
  * 输入 = [CompressionPlanner] 出的 [FoldPlan]（边界已对齐、门禁已过、模型已解析），
  * 输出 = 摘要文本。**本类不做任何边界判定**——那是规划器的活；这里只负责「把计划变成一段文本」。
@@ -64,7 +65,10 @@ class ContextCompressor(
     /**
      * 执行一次压缩。[macro] 供模板里的 `{{user}}`/`{{char}}`（§7.1），[locale] 供 `{{locale}}`。
      *
-     * 超时 = **整体**超时（§5.1「超时 60s」指的是这次压缩的墙钟时间，不是每块的）⇒ 一个 [withTimeout] 包住全部块。
+     * 超时 = **整体**超时（§5.1「超时 60s」指的是这次压缩的墙钟时间，不是每块的）⇒ 一个 [withTimeout] 包住全部块 + 融合。
+     *
+     * 分块 > 1 时追加一次**融合调用**（T3）：把各块摘要去重合并成一段最终摘要（替代生拼 `joinToString`）；
+     * 单块路径零增量（直接用块摘要，不发融合请求）。融合失败 = 整体失败（「部分失败即整体失败」语义不变）。
      */
     suspend fun compress(plan: FoldPlan, macro: MacroContext, locale: String): CompressionOutcome {
         if (plan.foldedMessages.isEmpty()) return CompressionOutcome.Failed("待压缩区间为空")
@@ -83,8 +87,14 @@ class ContextCompressor(
             macro,
         )
         return try {
-            val text = withTimeout(timeoutMs) { runChunks(chunks, system, model, provider) }
-                .joinToString("\n\n").trim()
+            val text = withTimeout(timeoutMs) {
+                val chunkSummaries = runChunks(chunks, system, model, provider)
+                if (chunkSummaries.size > 1) {
+                    fuse(chunkSummaries, plan.targetTokens, locale, model, provider)
+                } else {
+                    chunkSummaries.single()
+                }
+            }.trim()
             if (text.isEmpty()) CompressionOutcome.Failed("压缩模型没有返回内容")
             else CompressionOutcome.Success(text, model.id, chunks.size)
         } catch (e: TimeoutCancellationException) {
@@ -110,10 +120,35 @@ class ContextCompressor(
             .awaitAll()
     }
 
-    /** 单块请求 = 单发退化形态（Spec：种子自建 + 无工具 + maxSteps=1；红线 2/3 住 runner）。空产出按失败处理（空白摘要落库比不落更糟）。 */
+    /** 多块融合（仅 chunks > 1）：各块摘要去重合并成**一段**最终摘要——六要素 + 关键事实落产物（T3）。 */
+    private suspend fun fuse(
+        chunkSummaries: List<String>,
+        targetTokens: Int,
+        locale: String,
+        model: ModelInfo,
+        provider: Provider,
+    ): String {
+        val fusionSystem = TaskDefinitions.FUSION_PROMPT_TEMPLATE
+            .replace(TaskDefinitions.PLACEHOLDER_TARGET_TOKENS, targetTokens.toString())
+            .replace(TaskDefinitions.PLACEHOLDER_LOCALE, locale)
+        val fusionUser = chunkSummaries
+            .mapIndexed { index, text -> "【分块 ${index + 1}】\n$text" }
+            .joinToString("\n\n")
+        return runSingle(fusionSystem, fusionUser, model, provider)
+    }
+
+    /** 单块请求 = 单发退化形态（Spec：种子自建 + 无工具 + maxSteps=1；红线 2/3 住 runner）。 */
     private suspend fun requestChunk(
         chunk: List<ChatMessage>,
         system: String,
+        model: ModelInfo,
+        provider: Provider,
+    ): String = runSingle(system, renderHistory(chunk), model, provider)
+
+    /** 单发执行（块摘要 / 融合共用）：空产出按失败处理（空白摘要落库比不落更糟）。 */
+    private suspend fun runSingle(
+        system: String,
+        user: String,
         model: ModelInfo,
         provider: Provider,
     ): String {
@@ -121,7 +156,7 @@ class ContextCompressor(
             TaskAgentSpec(
                 seed = listOf(
                     PromptMessage("system", listOf(system)),
-                    PromptMessage("user", listOf(renderHistory(chunk))),
+                    PromptMessage("user", listOf(user)),
                 ),
                 wireModelId = model.wireId,
                 provider = provider,
