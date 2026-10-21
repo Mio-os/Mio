@@ -86,8 +86,8 @@ internal class ChatRegenerator(
                     userInput = emptyList(),
                     onFirstToken = { writer.markFirstToken(replyId) },
                     onRoundAwaiting = { writer.markRoundAwaiting(replyId) },
-                    persist = { p, modelId, usage, stats, startedAt, finishedAt ->
-                        writer.persistRegenerate(replyId, sessionId, target.id, p, modelId, usage, stats, startedAt, finishedAt)
+                    persist = { p, modelId, usage, lastUsage, stats, startedAt, finishedAt ->
+                        writer.persistRegenerate(replyId, sessionId, target.id, p, modelId, usage, lastUsage, stats, startedAt, finishedAt)
                     },
                     onDelta = { p -> writer.updateParts(replyId, p) },
                 )
@@ -123,8 +123,8 @@ internal class ChatRegenerator(
                     userInput = target.parts,
                     onFirstToken = { writer.markFirstToken(replyId) },
                     onRoundAwaiting = { writer.markRoundAwaiting(replyId) },
-                    persist = { p, modelId, usage, stats, startedAt, finishedAt ->
-                        writer.persistReply(replyId, sessionId, target.id, p, modelId, usage, stats, startedAt, finishedAt)
+                    persist = { p, modelId, usage, lastUsage, stats, startedAt, finishedAt ->
+                        writer.persistReply(replyId, sessionId, target.id, p, modelId, usage, lastUsage, stats, startedAt, finishedAt)
                     },
                     onDelta = { p -> writer.updateParts(replyId, p) },
                 )

@@ -110,6 +110,7 @@ fun ComposerBar(
             messageAnimation = bindings.messageAnimation,
             generating = generating,
             awaitingFirstToken = awaitingFirstToken,
+            contextRing = bindings.contextRing,
             onSendClick = bindings.onSendClick,
             onCancelGenerate = bindings.onCancelGenerate,
         )

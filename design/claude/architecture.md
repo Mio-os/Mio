@@ -180,7 +180,7 @@ core/domain/src/main/java/com/mine/minechat/core/domain/
 ```
 core/database/src/main/java/com/mine/minechat/core/database/
 ├── db/MineChatDatabase.kt  # Room 数据库（15 表，**当前版本以代码 `version` 参数为准**——易漂移数字本文件不写死；★ schema 变更 = bump version + 清库重建、**不写迁移**，见本节末「预览期破坏性口径」；`exportSchema = false` 不导出 schema；RAG 知识库另走独立桶 knowledge.db）
-├── entity/                 #   15 实体：Assistant/Provider/Model/Session/Message(★树节点)/MessagePart 六基础表 + McpServer + Preset/PresetEntry + WorldBook/WorldBookEntry + RegexScript/RegexGroup + AssistantWorldBook/AssistantRegexScript 交叉表；AssistantEntity 含 knowledge_base_id 知识库软引用列（''=未绑定，删库不回清）与上下文压缩四列（compress_model_id 软引用 / compress_trigger_percent 默认 0=关闭自动 / compress_keep_percent 默认 30 / compress_target_tokens 默认 1000）；MessagePartEntity 含 folded_from_id/folded_to_id 两可空列（仅 type='summary' 摘要分片用）；WorldBookEntryEntity 含 case_sensitive/match_whole_words ST matchKeys 条目匹配选项两列；ModelEntity 含 context_tokens 模型级上下文窗口列（`0` = 未手填 ⇒ 消费侧按 `DEFAULT_CONTEXT_TOKENS` = 262000 生效；★ 消费方 = 自动压缩分母 + 工具循环预算）；⚠ 全项目**四列**声明了 `@ColumnInfo(defaultValue)`（`model.wire_id` / `model.context_tokens` / `assistant.compress_trigger_percent` / `assistant.compress_keep_percent`）⇒ 只有这四列的 DEFAULT 由 Room schema 校验硬比，其余各列默认值不参与校验）
+├── entity/                 #   15 实体：Assistant/Provider/Model/Session/Message(★树节点)/MessagePart 六基础表 + McpServer + Preset/PresetEntry + WorldBook/WorldBookEntry + RegexScript/RegexGroup + AssistantWorldBook/AssistantRegexScript 交叉表；AssistantEntity 含 knowledge_base_id 知识库软引用列（''=未绑定，删库不回清）与上下文压缩四列（compress_model_id 软引用 / compress_trigger_percent 默认 0=关闭自动 / compress_keep_percent 默认 30 / compress_target_tokens 默认 1000）；MessagePartEntity 含 folded_from_id/folded_to_id 两可空列（仅 type='summary' 摘要分片用）；MessageEntity 含 token 六列——`prompt/completion/cached_tokens` = 本次生成累计（2026-10-17 语义）+ `last_prompt/completion/cached_tokens` = 最后一轮请求真实值（2026-10-22 上下文环）；WorldBookEntryEntity 含 case_sensitive/match_whole_words ST matchKeys 条目匹配选项两列；ModelEntity 含 context_tokens 模型级上下文窗口列（`0` = 未手填 ⇒ 消费侧按 `DEFAULT_CONTEXT_TOKENS` = 262000 生效；★ 消费方 = 自动压缩分母 + 工具循环预算）；⚠ 全项目**四列**声明了 `@ColumnInfo(defaultValue)`（`model.wire_id` / `model.context_tokens` / `assistant.compress_trigger_percent` / `assistant.compress_keep_percent`）⇒ 只有这四列的 DEFAULT 由 Room schema 校验硬比，其余各列默认值不参与校验）
 ├── dao/                    #   12 DAO（MessageDao 管树·版本）
 └── di/                     #   DatabaseModule.kt（databaseModule：Room 实例 + 12 DAO 单例；清库兜底口径见本节末）
 ```
@@ -272,7 +272,7 @@ core/repository/src/main/java/com/mine/minechat/core/repository/
 
 ```
 core/model/src/main/java/com/mine/minechat/core/model/   # ★ 领域模型
-├── ChatMessage.kt      # 聊天消息（ChatRole + List<ChatMessagePart> + 树字段 parent/swipe/version）
+├── ChatMessage.kt      # 聊天消息（ChatRole + List<ChatMessagePart> + 树字段 parent/swipe/version + usage「本次生成累计」/ lastUsage「最后一轮真实值」/ stats）
 ├── ChatMessagePart.kt  # 消息内容块 sealed（Thinking/Text/Tool/Image/Document/Summary；思考块仅来自上游原生思考字段；Summary = 上下文压缩摘要分片，渲染折叠缝标记）
 ├── ChatStream.kt       # PromptMessage / ChatStreamRequest / ChatStreamEvent sealed
 ├── ChatSession.kt      # 会话（id/标题 + assistantId/modelId/时间戳）

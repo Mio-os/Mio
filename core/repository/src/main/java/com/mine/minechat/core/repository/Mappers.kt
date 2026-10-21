@@ -200,6 +200,12 @@ internal fun MessageEntity.toDomain(parts: List<ChatMessagePart> = emptyList()) 
         cachedTokens = cachedTokens ?: 0,
         completionTokens = completionTokens ?: 0,
     ),
+    lastUsage = if (lastPromptTokens == null && lastCompletionTokens == null && lastCachedTokens == null) null
+    else TokenUsage(
+        promptTokens = lastPromptTokens ?: 0,
+        cachedTokens = lastCachedTokens ?: 0,
+        completionTokens = lastCompletionTokens ?: 0,
+    ),
     stats = if (statsRequestCount == null && statsModelTimeMs == null) null
     else GenerationStats(
         statsRequestCount ?: 0, statsModelTimeMs ?: 0L,

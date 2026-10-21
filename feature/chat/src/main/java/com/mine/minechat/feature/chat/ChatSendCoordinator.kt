@@ -216,8 +216,8 @@ internal class ChatSendCoordinator(
                         userInput = persistedParts,
                         onFirstToken = { writer.markFirstToken(replyId) },
                         onRoundAwaiting = { writer.markRoundAwaiting(replyId) },
-                        persist = { p, modelId, usage, stats, startedAt, finishedAt ->
-                            writer.persistReply(replyId, session.id, userId, p, modelId, usage, stats, startedAt, finishedAt)
+                        persist = { p, modelId, usage, lastUsage, stats, startedAt, finishedAt ->
+                            writer.persistReply(replyId, session.id, userId, p, modelId, usage, lastUsage, stats, startedAt, finishedAt)
                         },
                         onDelta = { p -> writer.updateParts(replyId, p) },
                     )

@@ -66,7 +66,7 @@ internal class ChatGenerationRunner(
         onFirstToken: () -> Unit,
         /** 工具轮结果回填完（即将发下一轮请求）时回调一次：亮「轮间等待」转圈，覆盖压缩与下一轮首字前的空窗。 */
         onRoundAwaiting: () -> Unit,
-        persist: suspend (parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, stats: GenerationStats?, startedAt: Long, finishedAt: Long) -> Unit,
+        persist: suspend (parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, startedAt: Long, finishedAt: Long) -> Unit,
         onDelta: (parts: List<ChatMessagePart>) -> Unit,
     ) {
         val modelId = selection.currentModelId.value.ifBlank { assistant.modelId }
@@ -104,11 +104,12 @@ internal class ChatGenerationRunner(
                 onFirstToken()
             }
         }
-        // 收尾落库门槛：空响应 = 错误（抛给 runGenerate → 底部 Snackbar），不落「（空回复）」入库
-        suspend fun finishPersist(usage: TokenUsage?) {
+        // 收尾落库门槛：空响应 = 错误（抛给 runGenerate → 底部 Snackbar），不落「（空回复）」入库；lastRoundUsage = 末轮真实 usage（与 stats.usage() 累计分立，上下文环用）
+        var lastRoundUsage: TokenUsage? = null
+        suspend fun finishPersist() {
             val final = finalParts(parts.toList())
             if (final.isEmpty()) error("模型返回了空响应")
-            persist(final, model.id, stats.usage(), stats.stats(), startedAt, System.currentTimeMillis())
+            persist(final, model.id, stats.usage(), lastRoundUsage, stats.stats(), startedAt, System.currentTimeMillis())
         }
         // 中断收尾（取消 / 失败共用）：归一已生成内容（滤纯空白正文、补思考段结束时间 → 计时器停、下掉工具「执行中」态）
         // → 非空则落库（生成多少看多少），全空不落空气泡。返回是否真落了库（失败文案层据此告知「已保留」）。
@@ -116,7 +117,7 @@ internal class ChatGenerationRunner(
         suspend fun persistPartial(): Boolean = withContext(NonCancellable) {
             val final = finalParts(parts.toList())
             if (final.isEmpty()) return@withContext false
-            persist(final, model.id, stats.usage(), stats.stats(), startedAt, System.currentTimeMillis())
+            persist(final, model.id, stats.usage(), lastRoundUsage, stats.stats(), startedAt, System.currentTimeMillis())
             true
         }
         try {
@@ -205,13 +206,13 @@ internal class ChatGenerationRunner(
                     }
                     throw e
                 }
-
                 // 本轮流正常收完：模型用时累加（失败/取消轮不进——异常路径另有处置）
                 stats.onRoundEnd(System.currentTimeMillis())
+                lastRoundUsage = usage // 末轮真实 usage：下一轮上下文 = 本次输入 + 本次输出
 
                 if (toolCalls.isEmpty()) {
                     // 本轮未发起工具调用 = 最终回答，落库收尾（轮数不设界——模型自己收口是唯一正常出口，方案 D1）
-                    finishPersist(usage)
+                    finishPersist()
                     break
                 }
                 // 执行每步工具：回填 assistant(tool_calls) + tool(结果) 消息供下一轮，同时落一个 Tool part 供展示。

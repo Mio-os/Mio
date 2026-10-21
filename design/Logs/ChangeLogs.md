@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-22 · 上下文环：发送按钮 1dp 三段环（末轮输入 + 输出 = 下一轮预估，主库 v33 清库）
+
+- **改了什么**：主库 v32→v33：`message` 加 `last_prompt_tokens` / `last_completion_tokens` / `last_cached_tokens`（最后一轮真实 usage，与既有「本次生成累计」三列分立）；实体 / domain / 映射 / 仓储 `appendAssistant`·`regenerate` / Runner / Writer 全链落库。聊天页发送按钮（32dp）内缘加 1dp 环：轨道 = 窗口、亮段 = 末轮输入占比、中间段 = 末轮输出占比，12 点顺时针、圆头、先输入后输出；明暗两套 6 色；合计 ≥100% 只夹角度不警示；生成中隐藏；700ms 扫弧。
+- **影响什么逻辑**：环按「最后一轮」而非任务累计估算下一轮上下文；分母沿用 `TaskModelResolver.chatWindowTokens`（未手填默认 262000）。**装机首启清库**（v33 预览期口径；破坏性已事前预告，用户 2026-10-22 明示接受）。
+- **验证**：`MessageLastUsageRoundTripTest` 2 例 + `ContextRingSweepTest` 4 例 + 相关模块编译 + `:app:assembleDebug` + `lineGate` 绿；**未装机**（首启会清空聊天记录，装机前请确认）。
+- **连带**：`design/docs/上下文环.md`（成品）+ `design/功能/上下文环/方案.md` + 分家台账 + 全局 #51；architecture.md（ChatMessage / MessageEntity）；FILETREE；`design/docs/待办清单.md` 导出基线 v33。
+
 ## 2026-10-22 · 模型上下文窗口默认 262000（未手填即生效）
 
 - **改了什么**：`core:model` 新增 `DEFAULT_CONTEXT_TOKENS = 262_000`；`TaskModelResolver.chatWindowTokens` 改三态——手填正数取用户值 / 未手填（0）回落 262000 / 模型行不存在仍为 0；模型表单占位改「留空 = 默认 262000」；压缩不可用文案与 `WindowNotConfigured` 语义收窄为「聊天模型行不存在」。

@@ -22,13 +22,16 @@ import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.SettingsRepository
+import com.mine.minechat.core.domain.task.TaskModelResolver
 import com.mine.minechat.core.domain.tool.ToolApprovalGate
+import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.SidebarMode
 import com.mine.minechat.core.model.chatSelectable
 import com.mine.minechat.core.model.providerTypeOf
 import com.mine.minechat.feature.chat.component.ChatScaffoldContent
 import com.mine.minechat.feature.chat.component.ChatScreenFrame
 import com.mine.minechat.feature.chat.component.ShellApprovalDialog
+import com.mine.minechat.feature.chat.composer.ContextRingData
 import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.minechat.feature.chat.message.displaySkinHandle
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichContentActivator
@@ -101,8 +104,23 @@ fun ChatScreen(
     // 展示三合一（渲染配置/宏上下文/当前助手）+ 提示条 + 输入栏捆绑包：装配细节见各自 KDoc
     val bundles = rememberChatDisplayBundles(settingsRepository, assistantRepo, selection, hazeState,
         effectSettings, uiState, models, currentModelId)
+    // 发送按钮上下文环（2026-10-22）：分母 = 当前生效聊天模型的窗口（默认 262000）；分子 = 当前链最后一条
+    // 带「最后一轮 usage」的助手消息（不是任务累计——多轮工具循环取末轮）。窗口未知 → 不画。
+    val ringWindow = TaskModelResolver.chatWindowTokens(
+        models.firstOrNull { it.id == currentModelId.ifBlank { bundles.currentAssistant?.modelId.orEmpty() } },
+    )
+    val ringUsage = uiState.messages.lastOrNull { it.role == ChatRole.Assistant && it.lastUsage != null }?.lastUsage
+    val contextRing = if (ringWindow > 0) {
+        ContextRingData(
+            inputTokens = ringUsage?.promptTokens ?: 0,
+            outputTokens = ringUsage?.completionTokens ?: 0,
+            windowTokens = ringWindow,
+        )
+    } else {
+        null
+    }
     val snackbarState = rememberChatSnackbar(viewModel)
-    val composer = buildComposerBindings(viewModel, notifyGate, modelName, providerType, hazeState,
+    val composer = buildComposerBindings(viewModel, notifyGate, modelName, providerType, contextRing, hazeState,
         effectSettings, bundles.currentAssistant, bundles.currentAssistantId, { showModelPicker = true },
         onHomeClick, onTavernBindingClick, onLocalToolsClick, onMcpClick, onThinkingMoreClick)
 

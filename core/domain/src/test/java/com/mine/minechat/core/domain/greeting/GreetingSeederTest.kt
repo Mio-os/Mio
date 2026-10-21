@@ -106,12 +106,12 @@ class GreetingSeederTest {
         ): ChatMessage = TODO()
         override suspend fun appendAssistant(
             sessionId: String, id: String, parentId: String, parts: List<ChatMessagePart>,
-            modelId: String?, usage: TokenUsage?, stats: GenerationStats?,
+            modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?,
             createdAt: Long, finishedAt: Long?,
         ): ChatMessage = TODO()
         override suspend fun regenerate(
             existingId: String, id: String, parts: List<ChatMessagePart>,
-            modelId: String?, usage: TokenUsage?, stats: GenerationStats?,
+            modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?,
             createdAt: Long, finishedAt: Long?,
         ): ChatMessage = TODO()
         override suspend fun insertSummary(

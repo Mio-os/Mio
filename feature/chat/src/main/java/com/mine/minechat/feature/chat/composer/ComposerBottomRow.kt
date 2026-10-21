@@ -65,6 +65,8 @@ internal fun ComposerBottomRow(
     messageAnimation: Boolean,
     generating: Boolean,
     awaitingFirstToken: Boolean,
+    /** 发送按钮上下文环数据（null = 不画；生成中按钮自行隐藏，见 [ContextRingOverlay]）。 */
+    contextRing: ContextRingData? = null,
     onSendClick: () -> Unit,
     onCancelGenerate: () -> Unit,
     modifier: Modifier = Modifier,
@@ -85,7 +87,10 @@ internal fun ComposerBottomRow(
             modifier = Modifier.align(Alignment.Center),
         )
         ComposerSendStopButton(
-            generating = generating, onSendClick = onSendClick, onCancelGenerate = onCancelGenerate,
+            generating = generating,
+            contextRing = contextRing,
+            onSendClick = onSendClick,
+            onCancelGenerate = onCancelGenerate,
             modifier = Modifier.align(Alignment.CenterEnd),
         )
     }
@@ -191,11 +196,15 @@ private fun ComposerDecorPill(
 /**
  * 发送/停止按钮（2026-09-26 ④ B批拆包自 [ComposerBottomRow]）：右下（灰圆外壳 + 内芯 SendStopIcon
  * 箭头↔方块旋转交叉淡入淡出，点击取消生成；2026-09-19 点阵圆环 SendDotRingIcon 试验版已按用户明令删除，
- * 本按钮恢复旧版原样）
+ * 本按钮恢复旧版原样）。
+ *
+ * 2026-10-22：圆内缘新增 1dp 上下文环（[ContextRingOverlay]，不放大 32dp 按钮）——空闲显示，
+ * 生成中（停止态）隐藏。
  */
 @Composable
 private fun ComposerSendStopButton(
     generating: Boolean,
+    contextRing: ContextRingData?,
     onSendClick: () -> Unit,
     onCancelGenerate: () -> Unit,
     modifier: Modifier = Modifier,
@@ -209,7 +218,12 @@ private fun ComposerSendStopButton(
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
-        SendStopIcon(generating = generating)
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            SendStopIcon(generating = generating)
+            if (!generating && contextRing != null) {
+                ContextRingOverlay(data = contextRing, modifier = Modifier.matchParentSize())
+            }
+        }
     }
 }
 
@@ -226,6 +240,27 @@ private fun ComposerBottomRowPreview() {
             messageAnimation = false,
             generating = false,
             awaitingFirstToken = false,
+            onSendClick = {},
+            onCancelGenerate = {},
+        )
+    }
+}
+
+/** 上下文环预览：输入 50% + 输出 10%（默认 262000 窗口），验证三段色与圆头端点。 */
+@Preview(showBackground = true, widthDp = 400)
+@Composable
+private fun ComposerBottomRowContextRingPreview() {
+    MineChatTheme {
+        ComposerBottomRow(
+            modelName = "GPT-4o",
+            onModelClick = {},
+            onAttachTap = {},
+            onPillDoubleClick = {},
+            onPillLongClick = {},
+            messageAnimation = false,
+            generating = false,
+            awaitingFirstToken = false,
+            contextRing = ContextRingData(inputTokens = 131_000, outputTokens = 26_200, windowTokens = 262_000),
             onSendClick = {},
             onCancelGenerate = {},
         )

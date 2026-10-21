@@ -25,6 +25,11 @@ data class ComposerBindings(
      * 2026-10-13）；null = 协议未知（未选模型 / 模型或提供商已删）⇒ 页面按 OpenAI 口径兜底。
      */
     val providerType: ProviderType? = null,
+    /**
+     * 发送按钮上下文环的数据（最后一轮真实 usage + 生效窗口；见 [ContextRingData]）。
+     * null = 不画环（未选模型 / 窗口未知）；生成中由按钮自行隐藏。
+     */
+    val contextRing: ContextRingData? = null,
     val onSendClick: () -> Unit = {},
     val onCancelGenerate: () -> Unit = {},
     val onPillDoubleClick: () -> Unit = {},

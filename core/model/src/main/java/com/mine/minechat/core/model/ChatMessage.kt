@@ -27,5 +27,10 @@ data class ChatMessage(
     val finishedAt: Long? = null,
     // 本次生成的 token 累计（多轮工具循环求和，2026-10-17 语义升级——旧「末轮快照」退役）+ 任务级统计
     val usage: TokenUsage? = null,
+    /**
+     * **最后一轮**请求的真实 usage（2026-10-22 上下文环）：多轮工具循环时取末轮，与 [usage] 的
+     * 「本次生成累计」分立——下一轮发送的上下文 ≈ 本值输入 + 本值输出。无回报（老库/网关不给 usage）为 null。
+     */
+    val lastUsage: TokenUsage? = null,
     val stats: GenerationStats? = null,
 )
