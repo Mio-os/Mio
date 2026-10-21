@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-21 · 任务代理 P2-T5：助手手动档并行化（去失败即止）
+
+- **改了什么**：`organizeAssistant` 由 for 循环（失败即止）改 `coroutineScope + Semaphore(2) + awaitAll` 并行：单点失败不拖批（每个会话 run 各自落档，聚合行记首个错）；聚合行耗时改**墙钟**（并行后 sum 会虚高）；usage 求和不变；`ASSISTANT_PARALLELISM = 2`（保守单裁——沉淀每次最多 32 步模型调用，多会话并发抬高限速风险）。
+- **影响什么逻辑**：助手「立即沉淀」批量档从串行改为 2 路并行，墙钟下降；失败会话不再中断其余会话的整理；聚合行语义保持（改删并集 / 首个错 / usage 求和）。
+- **验证**：`:core:memory:testDebugUnitTest` 63 例 0 败 + `:app:assembleDebug` 绿 + lineGate 绿；**调度器类无单测覆盖（既有状况，本模块测试不涉调度器），本票以编译 + 真机为准**；未出包。
+- **连带**：方案 §6 实施记录 T5；分家台账 T5 勾销；全局 #49 状态更新；FILETREE 调度器条目刷新。
+
 ## 2026-10-21 · 任务代理 P1-T3：压缩融合步（多块收口成一段摘要）
 
 - **改了什么**：`TaskDefinitions.FUSION_PROMPT_TEMPLATE`（六要素 + 去重合并 + 冲突以更晚为准 + 关键事实原样保留；占位符 target_tokens/locale 字面替换、不跑宏）；`ContextCompressor` 多块路径 = 分块并行 → **一次融合调用**收口（`runSingle` 收编块/融合两个单发口），单块零增量，融合失败 = 整体失败，60s 整体超时仍包住「块 + 融合」。

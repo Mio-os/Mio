@@ -1329,7 +1329,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── MemoryConsolidationModelResolver.kt · 模型解析（resolveConsolidationModel：会话当前模型回退助手默认；须 CHAT+TOOL+OpenAI 兼容+启用，否则 MemoryModelContext.error 可读原因）
 │   │       │   │   ├── MemoryConsolidator.kt · 沉淀器本体（两路：会话路双桶落笔〔会话桶+角色桶〕进度键 SESSION:sessionId / 全局路 fullReview 手动档；成功才写进度行；两路均收 onProgress 进度行转发 D13）
 │   │       │   │   ├── MemoryConsolidationLoop.kt · 沉淀 agent 薄壳（回环本体已上 TaskAgentRunner 底座）：装 Spec（tools=memory 自动组/32 步）+ 失败语义（吞一切 Throwable→失败行，含取消）+ 成功才写进度 + 解析工具回文本进 changed/deletedFiles 与进度行（「已写入/已删除」惯例归本消费者）+ usage 落 run 行（T2）
-│   │       │   │   └── MemoryConsolidationSchedulerImpl.kt · 调度器实现（M3 两路：五触发〔闲置 2min 单槽定时器每轮重启 / ≥6 轮立即 / 离开会话 / ON_STOP / 启动 resumePending 15s 延后〕；**同乘链已拆**——会话路一次跑完双产物；organize(ASSISTANT) 助手手动档 = 该助手会话逐个跑会话路〔≤8，失败即止，ASSISTANT 键只做聚合状态〕；failedScopes 两键 SESSION/GLOBAL；statusFlow 冷流；triggerLock 单飞；D13：onProgress 三键分发 + 结束清 progress；聚合行 usage 求和）
+│   │       │   │   └── MemoryConsolidationSchedulerImpl.kt · 调度器实现（M3 两路：五触发〔闲置 2min 单槽定时器每轮重启 / ≥6 轮立即 / 离开会话 / ON_STOP / 启动 resumePending 15s 延后〕；**同乘链已拆**——会话路一次跑完双产物；organize(ASSISTANT) 助手手动档 = 该助手会话**并行**跑会话路〔≤8，Semaphore(2)，单点失败不拖批，ASSISTANT 键聚合行记首个错 + 墙钟耗时，T5〕；failedScopes 两键 SESSION/GLOBAL；statusFlow 冷流；triggerLock 单飞；D13：onProgress 三键分发 + 结束清 progress；聚合行 usage 求和；⚠ 调度器类无单测覆盖（既有状况，本模块测试不涉调度器））
 │   │       │   └── di/MemoryModule.kt · memoryModule：Room memory.db destructive + 三 DAO + MemoryRepository + consolidator/scheduler 装配（scheduler sessionRepo = organizeAssistant 查该助手会话用）
 │   │       └── test/java/com/mine/minechat/core/memory/
 │   │           ├── guard/MemoryContentGuardTest.kt · 护栏 8 例（身份证/卡号正反例〔含空格卡〕/SSN/手机号与流水号不误杀/干净文本直通）

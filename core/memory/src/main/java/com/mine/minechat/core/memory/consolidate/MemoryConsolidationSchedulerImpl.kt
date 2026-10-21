@@ -18,7 +18,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,7 +29,9 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 
 /**
  * [MemoryConsolidationScheduler] 实现（M3方案 §1 M3-2 两路）：五触发 + 闲置定时器 + failed 标记。
@@ -55,6 +60,12 @@ internal class MemoryConsolidationSchedulerImpl(
 
         /** 助手手动档批量上限（对齐全局路 ≤8 会话/批口径）。 */
         const val ASSISTANT_MANUAL_BATCH = 8
+
+        /**
+         * 助手手动档并行度（T5 单裁）：2 = 保守——沉淀每次最多 32 步模型调用，
+         * 多个会话并发会显著抬高服务商限速风险；各会话 run 互不阻塞（单点失败不拖批）。
+         */
+        const val ASSISTANT_PARALLELISM = 2
 
         private const val TAG = "MemoryConsolidate"
     }
@@ -128,7 +139,7 @@ internal class MemoryConsolidationSchedulerImpl(
 
     // ---- 内部 ----
 
-    /** 助手手动档（M3-4 助手记忆页动作）：该助手的会话逐个跑会话路（≤8）；ASSISTANT 键只做聚合进度显示。 */
+    /** 助手手动档（M3-4 助手记忆页动作）：该助手的会话**并行**跑会话路（≤8，并发上限 [ASSISTANT_PARALLELISM]）；单点失败不拖批。 */
     private suspend fun organizeAssistant(assistantId: String) {
         val key = "ASSISTANT:$assistantId"
         if (state.value[key]?.running == true) return
@@ -138,24 +149,29 @@ internal class MemoryConsolidationSchedulerImpl(
                 .sortedByDescending { it.updatedAt }
                 .take(ASSISTANT_MANUAL_BATCH)
         }.getOrDefault(emptyList())
-        var last: MemoryConsolidationRun? = null
-        val runs = mutableListOf<MemoryConsolidationRun>()
-        for (session in sessions) {
-            last = consolidator.consolidateConversation(session.id) { line ->
-                updateState(key) { it.copy(progress = line) } // D13：批量档进度挂 ASSISTANT 键
-            }
-            runs += last
-            recordRun(last) // 每个会话 run 落各自 SESSION 键（会话页弹窗看本会话的）
-            if (last.error != null) break // 失败即止：剩余会话下次触发再沉淀
+        val batchStarted = System.currentTimeMillis()
+        // 并行跑（T5）：单点失败不拖批——每个会话的失败各自落档（聚合行记首个错），去「失败即止」
+        val runs = coroutineScope {
+            val gate = Semaphore(ASSISTANT_PARALLELISM)
+            sessions.map { session ->
+                async {
+                    gate.withPermit {
+                        consolidator.consolidateConversation(session.id) { line ->
+                            updateState(key) { it.copy(progress = line) } // D13：批量档进度挂 ASSISTANT 键
+                        }
+                    }
+                }
+            }.awaitAll()
         }
-        // 助手键另落一行聚合（本档一次触发的总账：改删并集 / 首个错 / 总耗时 / usage 求和）
+        runs.forEach { recordRun(it) } // 每个会话 run 落各自 SESSION 键（会话页弹窗看本会话的）
+        // 助手键另落一行聚合（本档一次触发的总账：改删并集 / 首个错 / 墙钟耗时 / usage 求和）
         val aggregate = MemoryConsolidationRun(
             scope = MemoryScope.assistant(assistantId),
             finishedAt = System.currentTimeMillis(),
             fullReview = false,
             changedFiles = runs.flatMap { it.changedFiles }.distinct(),
             deletedFiles = runs.flatMap { it.deletedFiles }.distinct(),
-            durationMs = runs.sumOf { it.durationMs },
+            durationMs = System.currentTimeMillis() - batchStarted,
             error = runs.firstOrNull { it.error != null }?.error,
             usage = runs.mapNotNull { it.usage }.takeIf { it.isNotEmpty() }?.let { usages ->
                 TokenUsage(
@@ -166,7 +182,7 @@ internal class MemoryConsolidationSchedulerImpl(
             },
         )
         recordRun(aggregate)
-        updateState(key) { it.copy(running = false, lastRun = last, progress = null) }
+        updateState(key) { it.copy(running = false, lastRun = runs.lastOrNull(), progress = null) }
     }
 
     private fun scopeKey(scope: MemoryScope): String = when (scope.type) {
