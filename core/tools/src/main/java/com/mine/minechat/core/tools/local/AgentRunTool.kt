@@ -104,6 +104,9 @@ class AgentRunTool(
                 modelId = modelId,
                 wireId = model.wireId,
                 provider = model.provider,
+            ) ?: return ToolResultContent(
+                "❌ 后台子代理已达上限（每会话最多 ${AgentBackgroundJobs.MAX_ACTIVE_PER_SESSION} 个活跃），等一个完成再派。",
+                isError = true,
             )
             return ToolResultContent(
                 "✅ 已后台启动子代理 $jobId（完成时会在本会话补一条通知；过程可在「子代理」面板查看）。",

@@ -3,6 +3,12 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-22 · 子代理语义对齐 DSH（通知归一 / 上限 5 / 合并窗口 / 忙后补拉）
+
+- **改了什么**：完成通知**归一为一条 user 消息**（正文 = 报告 + 非指令声明；不再拆 assistant 报告 + 指针 user）；后台子代理**每会话上限 5**（满额可读错误，对齐 DSH 满额拒绝不排队）；AgentEventWiring 重写为**按会话待投队列 + 2s 合并窗口 + 空闲 drain**——忙（思考/流式中）不打断、事件留队等空闲后一次性合并成一条通知拉起一轮；非当前会话的事件落 user 消息持久排队。
+- **影响什么逻辑**：多个子代理不同先后返回时按完成顺序排队，等父会话当前轮结束再一起插入；主会话不再被后台子代理阻塞；上下文只进「报告一条」而非全过程。
+- **验证**：:core:tools 42 例 + :feature:chat 单测 + :app:assembleDebug + lineGate 绿；未出包（真机目验归用户）。
+- **连带**：FILETREE（AgentEventWiring / AgentBackgroundJobs / AgentRunTool）。
 ## 2026-10-22 · 工具异步 T6：事件喂回 v2（后台完成事件 → 可见会话自动接一轮 / 否则排队）
 
 - **改了什么**：新增 `core:domain AgentEventBus`（进程级事件总线）+ `AgentEventWiring`（feature:chat 进程级消费者）；T4b 子代理收尾投事件；可见且空闲 → 灌草稿走正常发送，否则落 user 消息排队。
