@@ -41,6 +41,11 @@ import com.mine.minechat.core.model.SubagentSession
 import com.mine.minechat.core.model.SubagentStatus
 import com.mine.minechat.feature.chat.R
 import org.koin.compose.koinInject
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * 子代理会话只读视图（2026-10-22 用户拍板：本质=子会话，跟主会话一样什么都要显示（思考/正文/工具/结果/终稿），
@@ -90,7 +95,7 @@ internal fun SubagentChatDialog(subagentId: String, onDismiss: () -> Unit) {
                 }
                 HorizontalDivider()
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                    modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
                 ) {
@@ -118,11 +123,14 @@ private fun SubagentMessageRow(message: SubagentMessage) {
             color = MaterialTheme.colorScheme.tertiary,
             text = message.text,
         )
-        else -> ChatBubble(
-            label = "子代理",
-            color = MaterialTheme.colorScheme.secondary,
-            text = message.text.ifBlank { "（空）" },
-        )
+        else -> {
+            message.toolCallsJson?.let { json -> ToolCallsLine(json) }
+            ChatBubble(
+                label = "子代理",
+                color = MaterialTheme.colorScheme.secondary,
+                text = message.text.ifBlank { "（空）" },
+            )
+        }
     }
 }
 
@@ -239,4 +247,21 @@ private fun SubagentReadOnlyBar(
             }
         }
     }
+}
+
+/** assistant 回合的工具调用行（工具名列表；参数在工具结果卡里看）。 */
+@Composable
+private fun ToolCallsLine(toolCallsJson: String) {
+    val names = runCatching {
+        Json.parseToJsonElement(toolCallsJson).jsonArray.mapNotNull { element ->
+            runCatching { element.jsonObject["name"]?.jsonPrimitive?.contentOrNull }.getOrNull()
+        }
+    }.getOrDefault(emptyList<String>())
+    if (names.isEmpty()) return
+    Text(
+        text = "调用工具：" + names.joinToString("、"),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.outline,
+        modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
+    )
 }
