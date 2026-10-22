@@ -7,8 +7,9 @@ import com.mine.minechat.core.domain.prompt.macro.TavernMacroResolver
 private const val SLOT_SIMPLE_SYSTEM = "simpleSystem"
 
 /**
- * 简单路线组装（2026-09-23 拍板，公开入口 = [PromptBuilder.buildSimple]）——助手**未绑定预设**
- * （`presetId` 空，或指向的预设已删/取不到）时的应用原生路径：**最上方一条 system(系统提示) + 聊天历史**，零注入。
+ * 简单路线组装（公开入口 = [PromptBuilder.buildSimple]；路线唯一权威 = **注入模式 SIMPLE**，
+ * 铁律 → st-boundary.md §1 第 5 条）——**最上方一条 system(系统提示) + 聊天历史**，零注入、
+ * 绑定不消费；PRESET 模式下内置预设也缺失的工程事故同样落此路（空注入同构）。
  *
  * ST 无对应物（ST 恒有一份 prompt collection，不存在"无预设"态）⇒ 本条不属四件套范围、
  * 不与 [PromptBuilder.build] 的十三步对拍。build() 里 `preset == null` 的裸卡回退分支（Python 参照形态、

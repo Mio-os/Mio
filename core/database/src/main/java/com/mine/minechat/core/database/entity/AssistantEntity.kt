@@ -92,7 +92,7 @@ data class AssistantEntity(
      * 钉住一致性的是 core:repository 的 PromptModeRoundTripTest）。SIMPLE = 永久默认 = 保险丝，禁改。
      */
     @ColumnInfo(name = "prompt_mode", defaultValue = "SIMPLE") val promptMode: String = "SIMPLE",
-    /** 绑定的预设 id（软引用，无 FK；null/悬空 = 回落内置默认预设）。 */
+    /** 绑定的预设 id（软引用，无 FK；null/悬空 = PRESET 模式下回落内置默认预设，SIMPLE 模式不消费）。 */
     @ColumnInfo(name = "preset_id") val presetId: String? = null,
     /** 助手级世界书总开关（管整坨私有世界书；引用的全局书另由各自 enabled 决定）。 */
     @ColumnInfo(name = "world_book_enabled") val worldBookEnabled: Boolean = true,

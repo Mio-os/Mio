@@ -9,9 +9,11 @@ import com.mine.minechat.core.domain.repository.RegexRepository
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.domain.repository.WorldBookRepository
 import com.mine.minechat.core.model.Assistant
+import com.mine.minechat.core.model.BUILTIN_PRESET_ID
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.PromptMessage
+import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.core.model.RegexPlacement
 import com.mine.minechat.core.model.UserProfile
 import kotlinx.coroutines.flow.first
@@ -29,12 +31,14 @@ data class AssembledPrompt(
  * 编辑落库通道见 [applyEditReceipt]。
  *
  * 解析规则（对照 st_pipeline 收集层语义）：
- *  - **路线分叉（2026-09-23 拍板，铁律见 st-boundary.md）**：助手 presetId **绑定且能在库中解析到**
- *    → 预设路线（ST 注入：预设 + 世界书 + 正则，下方规则全适用）；**其余一切情形**
- *    （presetId 空 / 指向的预设已被删除 / 取不到）→ **简单路线**（[PromptBuilder.buildSimple]：
- *    助手级「系统提示」一条 system + 历史，零注入）。**不做任何默认预设回落**
- *    （曾经的 库中默认 → DefaultPresetFactory 三级回落已铲除；预设被删后指向落空 = 视为未绑定，
- *    等用户自己再绑）；
+ *  - **路线分叉 = 注入模式唯一权威（2026-10-22 改写，铁律 → st-boundary.md §1 第 5 条；原「绑定即路线」
+ *    口径退役）**：生效模式 = 会话覆盖（[assemble.sessionPromptMode]）→ 助手（`Assistant.promptMode`）→
+ *    SIMPLE（永久默认 = 保险丝）。`SIMPLE` → 简单路线（[PromptBuilder.buildSimple]：助手级「系统提示」
+ *    一条 system + 历史，**零注入，绑定不消费**——绑着也算废值）；`PRESET` → 预设路线（预设 + 世界书 +
+ *    正则全开）：载荷经 [PromptRouteResolver] 三层下沉（会话绑定 → 助手绑定 → 内置默认预设
+ *    `BUILTIN_PRESET_ID`，悬空引用 = 该层视为未绑定继续下沉），**内置也缺失（工程事故）⇒ 空注入 =
+ *    与 SIMPLE 同构产出**（可见告警归 UI 面）。**路线永不从绑定推导**——判据只准经
+ *    [PromptRouteResolver]，禁止任何调用点直读 presetId 判路线。
  *  - 世界书（仅预设路线）：助手私有书（受 [Assistant.worldBookEnabled] 总开关门控）= character 桶；
  *    引用的全局书 = global 桶（各自 enabled 决定生效）；
  *  - 正则三级按组装序拼接（仅预设路线）：助手私有（受 [Assistant.regexEnabled] 门控）→ 预设内置 →
@@ -62,6 +66,8 @@ class ChatPromptAssembler(
 
     suspend fun assemble(
         assistant: Assistant,
+        /** 会话级注入模式覆盖（null = 未覆盖 ⇒ 继承助手；铁律 → st-boundary.md §1 第 5 条）。 */
+        sessionPromptMode: PromptMode?,
         /** wire 名（"gpt-4o"）：直进 PipelineConfig.model 供 {{model}} 宏，非库主键。 */
         modelWireId: String,
         history: List<ChatMessage>,
@@ -79,15 +85,29 @@ class ChatPromptAssembler(
         val profile = settingsRepo.userProfile.first()
         val config = configOf(modelWireId, profile)
 
-        // ⭐ 路线分叉：绑定且解析得到 → 预设路线（四路库数据全读）；否则简单路线（什么都不读）
-        val preset = assistant.presetId.takeIf { it.isNotBlank() }?.let { presetRepo.getById(it) }
-        val result = if (preset == null) {
+        // ⭐ 路线 = 注入模式唯一权威（[PromptRouteResolver]，禁止直读 presetId 判路线）：
+        // SIMPLE → 简单路线（零注入，绑定不消费）；PRESET → 载荷三层下沉，内置缺失（工程事故）
+        // ⇒ 空注入 = 与 SIMPLE 同构产出。会话级 presetId 绑定随 #47 会话配置快照化落地
+        // （分家台账 T9 合流），当前调用链恒 null。
+        val mode = PromptRouteResolver.effectiveMode(sessionPromptMode, assistant.promptMode)
+        val payload = if (mode == PromptMode.PRESET) {
+            PromptRouteResolver.resolvePayload(
+                sessionPresetId = null,
+                assistantPresetId = assistant.presetId,
+                lookup = presetRepo::getById,
+                builtin = { presetRepo.getById(BUILTIN_PRESET_ID) },
+            )
+        } else {
+            null
+        }
+        val result = if (payload == null) {
             PromptBuilder.buildSimple(
                 card = cardOf(assistant, simpleRoute = true),
                 history = hist,
                 config = config,
             )
         } else {
+            val preset = payload.preset
             val characterBooks = if (assistant.worldBookEnabled) {
                 worldBookRepo.getPrivateForAssistant(assistant.id)
             } else {

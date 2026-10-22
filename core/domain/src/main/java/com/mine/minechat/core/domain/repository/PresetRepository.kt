@@ -19,6 +19,6 @@ interface PresetRepository {
     /** 新增或全量更新：头 + 明细整组原子重建（明细以传入列表为准，删旧插新）。 */
     suspend fun upsert(preset: TavernPreset)
 
-    /** 删预设（FK 级联删其明细 + 其内置正则；引用它的助手 `preset_id` 悬空 ⇒ 该助手退化为原生简单路线）。 */
+    /** 删预设（FK 级联删其明细 + 其内置正则；引用它的助手 `preset_id` 悬空 ⇒ PRESET 模式下该层视为未绑定、继续下沉到内置默认预设；SIMPLE 模式绑定本就不消费）。 */
     suspend fun delete(id: String)
 }

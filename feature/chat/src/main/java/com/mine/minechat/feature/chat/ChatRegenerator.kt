@@ -86,6 +86,8 @@ internal class ChatRegenerator(
                 runGenerate(sessionId) {
                     runner.generate(
                         assistant = assistant,
+                        // 会话级模式覆盖：重生成与发送同源（null = 未覆盖 ⇒ 继承助手）
+                        sessionPromptMode = sessionRepo.getById(sessionId)?.promptMode,
                         history = history,
                         userInput = emptyList(),
                         onFirstToken = { writer.markFirstToken(replyId) },
@@ -126,6 +128,8 @@ internal class ChatRegenerator(
                 runGenerate(sessionId) {
                     runner.generate(
                         assistant = assistant,
+                        // 会话级模式覆盖：重试与发送同源（null = 未覆盖 ⇒ 继承助手）
+                        sessionPromptMode = sessionRepo.getById(sessionId)?.promptMode,
                         history = history,
                         userInput = target.parts,
                         onFirstToken = { writer.markFirstToken(replyId) },

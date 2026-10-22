@@ -216,6 +216,7 @@ internal class ChatSendCoordinator(
                     launcher.runFor(session.id) {
                         runner.generate(
                             assistant = assistant,
+                            sessionPromptMode = session.promptMode,
                             history = sent.chain,
                             userInput = persistedParts,
                             onFirstToken = { writer.markFirstToken(replyId) },

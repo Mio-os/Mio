@@ -3,6 +3,15 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-22 · 提示词模式路由·B3：分叉接线——路线正式由注入模式决定
+
+- **改了什么**：`ChatPromptAssembler.assemble` 的路线分叉从「`presetId` 非空且解析得到」改为 **`PromptRouteResolver` 模式制**：生效模式 = 会话覆盖（新入参 `sessionPromptMode`）→ 助手 → SIMPLE；SIMPLE → `buildSimple`（零注入、**绑定不消费**）；PRESET → 载荷三层下沉（会话绑定当前恒 null、随 #47 落地〔分家 T9〕；助手绑定 → 内置 `builtin_default`；悬空逐层下沉；内置缺失 = 工程事故 ⇒ 空注入与 SIMPLE 同构）。`ChatGenerationRunner.generate` 加参透传；`ChatSendCoordinator`（session 对象在手）/`ChatRegenerator` 两处（getById）传 `session.promptMode`。
+- **同任务口径修订**（触碰即清）：`ChatPromptAssembler`/`PromptBuilder.buildSimple`/`PromptSimpleRoute` KDoc + `Assistant`/`AssistantEntity` 的 `presetId` KDoc（"回落内置默认预设"补「仅 PRESET 模式消费」——顺带修掉 2026-10-07 铲回落时漏清的 KDoc 残留）+ `PresetRepository.delete` KDoc + `design/docs/提示词组装管线流程图.md`（头部结论、§2.1 路线回落禁做与载荷回落分立、§2.2 触发行）。
+- **拆文件**：`ChatGenerationRunner` 加参后触 300 行硬门（302），按「超出即拆」把尾部独立异常类 `InterruptedWithPersistedPartial` 拆出 `ChatGenerationInterrupt.kt`（零闭包纠缠，本就该独立）。
+- **影响什么逻辑**：**行为变化的唯一一处** = 助手默认 `SIMPLE` ⇒ 现网「绑了预设就注入」在新档位下不再自动成立（必须显式 PRESET）；SIMPLE 会话的 prompt 与旧「未绑定」形态完全一致（buildSimple 同构），PRESET + 绑定有效的产出与旧预设路线一致（同一 `PromptBuilder.build`）。对拍面收窄为「PRESET 模式下逐字节对拍」（模式钉死分组，用例数据不再影响路线）。
+- **验证**：`:core:domain:test`（既有管线用例全绿）+ `:app:assembleDebug` + `lineGate` 全绿；未出包。
+- **连带**：FILETREE 三节点（Runner 行 + 新增 ChatGenerationInterrupt + ChatPromptAssembler 行）。
+
 ## 2026-10-22 · 提示词模式路由·B2：PromptRouteResolver 唯一解析入口 + 矩阵单测
 
 - **改了什么**：`core:domain/prompt/pipeline/` 新增 `PromptRouteResolver`（object 纯逻辑，查库 IO 经 lambda 注入、零仓库依赖）：`effectiveMode`（生效模式 = 会话覆盖 → 助手 → SIMPLE）+ `resolvePayload`（PRESET 载荷三层下沉：会话绑定 → 助手绑定 → 内置默认预设；悬空 = 该层视为未绑定继续下沉；内置缺失 = 工程事故空注入 null；返回 `Payload{preset, source}` 供 UI 标「继承自谁」）+ `PromptRouteResolverTest` 9 例。

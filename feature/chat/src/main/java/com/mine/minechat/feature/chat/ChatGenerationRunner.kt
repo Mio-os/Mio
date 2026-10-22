@@ -23,6 +23,7 @@ import com.mine.minechat.core.model.GenerationStats
 import com.mine.minechat.core.model.GenerationStatsCollector
 import com.mine.minechat.core.model.NativeBlock
 import com.mine.minechat.core.model.PromptMessage
+import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.model.ToolCall
 import com.mine.minechat.core.model.forType
@@ -60,6 +61,8 @@ internal class ChatGenerationRunner(
     /** 共用生成管线：解析模型/服务商 → 拼 prompt → 流式累积 → 回调增量 / 收尾。 */
     suspend fun generate(
         assistant: Assistant,
+        /** 会话级注入模式覆盖（null = 未覆盖 ⇒ 继承助手；路线唯一权威 → st-boundary.md §1 第 5 条）。 */
+        sessionPromptMode: PromptMode?,
         history: List<ChatMessage>,
         userInput: List<ChatMessagePart>,
         /** 收到首个内容 delta 时回调（每轮首个 delta 各回调一次——同时熄灭首响等待与轮间等待；按次传入以支持跨会话并发）。 */
@@ -84,8 +87,8 @@ internal class ChatGenerationRunner(
         }
         val parts = mutableListOf<ChatMessagePart>()
         val startedAt = System.currentTimeMillis()
-        // ST 组装管线全链（预设/世界书/正则四路解析在 ChatPromptAssembler，语义见其 KDoc）；{{model}} 宏取 wire 名
-        val assembled = promptAssembler.assemble(assistant, model.wireId, history, userInput)
+        // ST 组装管线全链（模式路由/载荷解析在 ChatPromptAssembler 经 PromptRouteResolver，语义见其 KDoc）；{{model}} 宏取 wire 名
+        val assembled = promptAssembler.assemble(assistant, sessionPromptMode, model.wireId, history, userInput)
         var messages = assembled.messages.toMutableList()
         var round = 0
         // 工具循环预算（方案 D5/D6）：窗口未手填按默认 262000，模型行缺失 = 0 = 预算闸禁用；溢出恢复每次生成只试一次
@@ -288,12 +291,5 @@ internal class ChatGenerationRunner(
             throw if (persistPartial()) InterruptedWithPersistedPartial(e) else e
         }
     }
-
 }
 
-/**
- * 非取消中断（断网 / IO 失败 / 服务端断流）且已把已生成内容收尾落库：包装原始异常交文案层
- * （[generationErrorText]）在原因提示后追加「已保留已生成的内容」——用户在报错当下就知道内容没丢。
- * 用户主动停止（CancellationException）不走这里：那条路径静默、无提示。
- */
-internal class InterruptedWithPersistedPartial(val original: Throwable) : Exception(original.message, original)

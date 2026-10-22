@@ -164,7 +164,7 @@ data class Assistant(
      * 生效值 = 会话覆盖 → 本值 → [PromptMode.DEFAULT]（SIMPLE，永久默认 = 保险丝）。
      */
     val promptMode: PromptMode = PromptMode.DEFAULT,
-    /** 绑定的预设 id（软引用，"" = 回落内置默认预设）。 */
+    /** 绑定的预设 id（软引用，"" = 未显式绑定 ⇒ PRESET 模式下回落内置默认预设 [BUILTIN_PRESET_ID]；SIMPLE 模式绑定不消费）。 */
     val presetId: String = "",
     /** 助手级世界书总开关（管整坨私有世界书；全局引用项另由各自 enabled 决定）。 */
     val worldBookEnabled: Boolean = true,

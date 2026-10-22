@@ -168,7 +168,8 @@ object PromptBuilder {
     }
 
     /**
-     * 简单路线（**助手未绑定预设**：`presetId` 空 / 指向的预设已删 / 取不到）——助手级「系统提示」
+     * 简单路线（**注入模式 = SIMPLE**——路线唯一权威 → st-boundary.md §1 第 5 条；PRESET 下内置
+     * 预设也缺失的工程事故同样落此路 = 空注入同构）——助手级「系统提示」
      * 一条 system + 聊天历史，**零注入**；实现与完整语义见 [PromptSimpleRoute.build]（拆出守 300 行上限）。
      */
     fun buildSimple(
