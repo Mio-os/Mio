@@ -75,7 +75,6 @@ internal fun AttachSheet(
     onThinkingSelect: (Int) -> Unit = {},
     onCompressParamsChange: (targetTokens: Int, keepPercent: Int) -> Unit = { _, _ -> },
     onCompressNow: () -> Unit = {},
-    onThinkingMoreClick: () -> Unit = {},
     onBindingClick: () -> Unit = {},
     onLocalToolsClick: () -> Unit = {},
     onMcpClick: () -> Unit = {},
@@ -121,7 +120,6 @@ internal fun AttachSheet(
                 onCompressParamsChange = onCompressParamsChange,
                 // 与跳转型点击同款先收弹窗：压缩结果只有底部 Snackbar 一条回音，弹窗不关就挡着看不见
                 onCompressNow = { onDismiss(); onCompressNow() },
-                onThinkingMoreClick = { onDismiss(); onThinkingMoreClick() },
                 onBindingClick = { onDismiss(); onBindingClick() },
                 onLocalToolsClick = { onDismiss(); onLocalToolsClick() },
                 onMcpClick = { onDismiss(); onMcpClick() },

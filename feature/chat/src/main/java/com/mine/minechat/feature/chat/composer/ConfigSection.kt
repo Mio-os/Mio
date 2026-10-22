@@ -48,7 +48,6 @@ internal fun ConfigSection(
     /** 当前生效协议（思考配置按协议各存一份，2026-10-13）；null = 协议未知 ⇒ 按 OpenAI 口径兜底。 */
     providerType: ProviderType? = null,
     onThinkingSelect: (Int) -> Unit,
-    onThinkingMoreClick: () -> Unit,
     onBindingClick: () -> Unit,
     onLocalToolsClick: () -> Unit,
     onMcpClick: () -> Unit,
@@ -86,10 +85,6 @@ internal fun ConfigSection(
             labels = thinking.levels.map { it.label },
             selectedIndex = thinking.selectedIndex,
             onSelect = onThinkingSelect,
-            onMore = {
-                showThinkingDialog = false
-                onThinkingMoreClick()
-            },
             onDismiss = { showThinkingDialog = false },
         )
     }
@@ -248,7 +243,6 @@ private fun ConfigSectionPreview() {
                 ),
                 providerType = ProviderType.OpenAI,
                 onThinkingSelect = {},
-                onThinkingMoreClick = {},
                 onBindingClick = {},
                 onLocalToolsClick = {},
                 onMcpClick = {},
@@ -257,7 +251,6 @@ private fun ConfigSectionPreview() {
                 config = null,
                 providerType = ProviderType.Google,
                 onThinkingSelect = {},
-                onThinkingMoreClick = {},
                 onBindingClick = {},
                 onLocalToolsClick = {},
                 onMcpClick = {},

@@ -15,9 +15,9 @@ import com.mine.minechat.core.designsystem.component.EmptyStateHint
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.tool.McpConnectionState
-import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.McpServer
 import com.mine.minechat.core.model.McpTransport
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.tools.R
 import com.mine.minechat.feature.tools.component.McpStatusIcon
 import org.koin.androidx.compose.koinViewModel
@@ -34,7 +34,7 @@ fun AssistantMcpToolsScreen(
     viewModel: AssistantMcpToolsViewModel = koinViewModel(),
     onBack: () -> Unit = {},
 ) {
-    val assistant by viewModel.assistant.collectAsStateWithLifecycle()
+    val config by viewModel.config.collectAsStateWithLifecycle()
     val servers by viewModel.servers.collectAsStateWithLifecycle()
     val connectionStates by viewModel.connectionStates.collectAsStateWithLifecycle()
     LaunchedEffect(assistantId) { viewModel.load(assistantId) }
@@ -48,7 +48,7 @@ fun AssistantMcpToolsScreen(
         contentScrollable = hasCheckable,
     ) {
         McpToolsContent(
-            assistant = assistant,
+            config = config,
             servers = servers,
             connectionStates = connectionStates,
             toolCounts = viewModel.toolCounts(),
@@ -57,10 +57,10 @@ fun AssistantMcpToolsScreen(
     }
 }
 
-/** 内容本体（无状态纯函数，Preview 用）：条目展示与 MCP 管理页一致；无启用 server 时空态占位（此前整页空白）。 */
+/** 内容本体（无状态纯函数，Preview 用）：条目展示与 MCP 管理页一致；无启用 server 时空态占位。助手页与会话页共用（#54 internal）。 */
 @Composable
-private fun McpToolsContent(
-    assistant: Assistant?,
+internal fun McpToolsContent(
+    config: SessionConfig?,
     servers: List<McpServer>,
     connectionStates: Map<String, McpConnectionState>,
     toolCounts: Map<String, Int>,
@@ -74,7 +74,7 @@ private fun McpToolsContent(
         )
         return
     }
-    val a = assistant ?: return
+    val c = config ?: return
     CardGroup {
         checkable.forEach { server ->
             // 本页只列启用 server：实心 = 已连上（语义同管理页）
@@ -99,7 +99,7 @@ private fun McpToolsContent(
                 },
                 trailingContent = {
                     Switch(
-                        checked = a.enabledMcpTools.contains(server.id),
+                        checked = c.enabledMcpTools.contains(server.id),
                         onCheckedChange = { onToggleServer(server.id, it) },
                     )
                 },
@@ -113,10 +113,7 @@ private fun McpToolsContent(
 private fun AssistantMcpToolsPreview() {
     MineChatTheme {
         McpToolsContent(
-            assistant = Assistant(
-                id = "a1", name = "默认助手", avatar = "", systemPrompt = "你好",
-                modelId = "claude-sonnet", enabledMcpTools = listOf("1"),
-            ),
+            config = SessionConfig(enabledMcpTools = listOf("1")),
             servers = listOf(
                 McpServer("1", "文件系统", McpTransport.STDIO, command = "npx -y @modelcontextprotocol/server-filesystem"),
                 McpServer("2", "未启用的", McpTransport.HTTP, url = "https://x", enabled = false),

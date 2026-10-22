@@ -39,8 +39,12 @@ import com.mine.minechat.feature.assistant.navigation.AssistantThinkingRoute
 import com.mine.minechat.feature.regex.navigation.RegexRoute
 import com.mine.minechat.feature.tools.AssistantLocalToolsScreen
 import com.mine.minechat.feature.tools.AssistantMcpToolsScreen
+import com.mine.minechat.feature.tools.SessionLocalToolsScreen
+import com.mine.minechat.feature.tools.SessionMcpToolsScreen
 import com.mine.minechat.feature.tools.navigation.AssistantLocalToolsRoute
 import com.mine.minechat.feature.tools.navigation.AssistantMcpToolsRoute
+import com.mine.minechat.feature.tools.navigation.SessionLocalToolsRoute
+import com.mine.minechat.feature.tools.navigation.SessionMcpToolsRoute
 import com.mine.minechat.feature.worldbook.navigation.WorldBookDetailRoute
 import kotlinx.coroutines.launch
 import org.koin.core.context.GlobalContext
@@ -113,6 +117,13 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(backStack: NavBackStack
             assistantId = key.assistantId,
             onBack = { backStack.removeLastOrNull() },
         )
+    }
+    // 会话版工具两页（#54）：读写当前会话 config 快照，入口 = 聊天配置面板「工具」两胶囊
+    entry<SessionLocalToolsRoute> {
+        SessionLocalToolsScreen(onBack = { backStack.removeLastOrNull() })
+    }
+    entry<SessionMcpToolsRoute> {
+        SessionMcpToolsScreen(onBack = { backStack.removeLastOrNull() })
     }
     entry<AssistantModelConfigRoute> { key ->
         AssistantModelConfigScreen(

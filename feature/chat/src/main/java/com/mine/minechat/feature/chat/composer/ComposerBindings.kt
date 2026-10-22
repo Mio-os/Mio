@@ -38,9 +38,8 @@ data class ComposerBindings(
     val onThinkingSelect: (Int) -> Unit = {},
     /** 自动压缩·摘要目标与保留比例（助手级参数，弹窗两个必填输入框即时写库；见 ConfigSection）。 */
     val onCompressParamsChange: (targetTokens: Int, keepPercent: Int) -> Unit = { _, _ -> },
-    /** 自动压缩·「立即压缩」（阶段 4）：压当前显示会话，Skip / 失败均有 Snackbar 回音（见 [ChatCompressor]）。 */
+    /** 自动压缩·「立即压缩」：压当前显示会话，Skip / 失败均有 Snackbar 回音（见 [ChatCompressor]）。 */
     val onCompressNow: () -> Unit = {},
-    val onThinkingMoreClick: () -> Unit = {},
     val onBindingClick: () -> Unit = {},
     val onLocalToolsClick: () -> Unit = {},
     val onMcpClick: () -> Unit = {},

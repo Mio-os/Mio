@@ -22,7 +22,6 @@
     <string name="chat_config_tools">工具</string>
     <string name="chat_config_thinking_dialog_title">思考等级</string>
     <string name="chat_config_thinking_off">关闭</string>
-    <string name="chat_config_thinking_more">详细</string>
     <string name="chat_config_dialog_done">完成</string>
     <string name="chat_config_dialog_cancel">取消</string>
     <string name="chat_config_tools_local">本地工具</string>

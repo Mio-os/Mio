@@ -115,7 +115,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ComposerDecorPill.kt · 中央装饰胶囊绘制双层拆分：drawDecorPillHole 在气泡层剜 1dp 格线环（Clear 需气泡离屏合成）+ drawDecorPillFace 在胶囊节点层描白线柄与生成周期四色渐变环（等待闪动/接收旋转；经节点自绘才整节点飞）
 │   │       │   │   ├── ComposerDimens.kt   · 输入栏共享尺寸（internal object ComposerDimens：barMargin/buttonSize/pillWidth）
 │   │       │   │   ├── CompressDialog.kt   · 压缩对话框：两个必填数字框（目标 tokens + 保留比例 %）；量程引 core:model（目标 COMPRESS_TARGET_TOKENS_MIN/MAX、保留 COMPRESS_KEEP_PERCENT_MIN/MAX；与助手页共用不自写数字）；两项合法才回调，任一非法禁用「立即压缩」（屏面值 = 压缩用值）；两框 remember(DB 值) 播种互不覆写；输入只收 0..9 + isError 红框；「立即压缩」在 dismissButton 槽 → compressNow()，点即关窗（Snackbar 回声）；模型未配 error 色提示 + 禁用
-│   │       │   │   ├── ConfigDialogs.kt    · 配置区两个居中对话框：ThinkingLevelDialog（与 designsystem 的 ThinkingLevelSlider、思考子页滑块同源，切档即写库立即生效，可连续调不关框；「详情」关框跳思考子页，「完成」只关）+ ToolsChooserDialog（一行两全圆胶囊：本地工具实底 primary、MCP 透底 + outline 描边，点击直跳助手对应开关页）；压缩对话框见 CompressDialog.kt
+│   │       │   │   ├── ConfigDialogs.kt    · 配置区两个居中对话框：ThinkingLevelDialog（与 designsystem 的 ThinkingLevelSlider 同源，切档即写库立即生效，可连续调不关框；#54：「详细」跳助手思考子页的入口已整链拔除，只剩「完成」）+ ToolsChooserDialog（一行两全圆胶囊：本地工具实底 primary、MCP 透底 + outline 描边，#54：点击直跳**会话版**工具页〔SessionLocalToolsRoute/SessionMcpToolsRoute〕）；压缩对话框见 CompressDialog.kt
 │   │       │   │   ├── ConfigSection.kt    · 胶囊弹层·配置区（新配置项一律往此追加；**#47 快照制：四块值全读会话 config 生效快照**）：思考/工具并排 + **记忆/子代理并排** + 绑定/压缩各满宽一行，**六块同构 ConfigTile**——思考（值 = 快照里当前协议那份档名，直切经分流写）/绑定（值 = 模式优先：SIMPLE「绑定不生效」/PRESET「已绑定·内置默认」；点击开注入 sheet）/工具（值 = 快照勾组总数；点击跳助手开关页〔出厂值〕）/压缩（值 = 快照「触发 X% · 保留 Y%」；弹 CompressDialog 改快照两参）/记忆/子代理（本会话 sheet）
 │   │       │   │   ├── ConfigTile.kt       · 配置块：单行「图标 + 标题 + 右对齐当前值」，高 48dp 可点（M3 Surface(onClick)）；标题不占 weight 恒取内容宽，值占余宽右对齐单行省略 ⇒ 窄并排块长摘要就地截断不挤标题；私有尺寸（圆角 16/内衬 14/图标 18dp）集中文件顶
 │   │       │   │   └── SendStopIcon.kt     · 发送↔停止图标切换（箭头↔方块，双 Animatable alpha/rotation 旋转交叉淡入淡出，350ms）
@@ -458,10 +458,14 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
 │       ├── src/main/
 │           ├── java/com/mine/minechat/feature/tools/
-│           │   ├── AssistantLocalToolsViewModel.kt · 助手本地工具 VM（load + onToggleTool + 知识库绑定：knowledgeBases 流 + onBindKnowledgeClick/onKnowledgeBaseSelect 软引用换绑（""=解绑）即时 upsert；+ 工作环境绑定同款：workEnvs 流 + onBindWorkEnvClick/onWorkEnvSelect 写 assistant.workenvId；+ 生图绑定同款 2026-10-18：modelRepo 第四参 + imageModels 流〔只列 ModelType.IMAGE〕+ onBindImageModelClick/onImageModelSelect 写 assistant.imageModelId；由 AssistantLocalToolsScreen 用）
-│           │   ├── AssistantMcpToolsViewModel.kt · 助手 MCP VM（load + onToggleServer + connectionStates/toolCounts/refresh 供条目展示；由 AssistantMcpToolsScreen 用）
-│           │   ├── AssistantLocalToolsScreen.kt · 助手·本地工具开关页（纯开关页无页签：SettingsPage +「搜索」分区萌娘百科/Hanime1 两 Switch CardGroup（写 assistant.localTools）+「知识」分区（「RAG 搜索」开关 +「绑定知识库」行→单选弹窗，写 assistant.knowledgeBaseId）+「工作环境」分区（component/WorkEnvToolsSection：「文件工具」开关 +「绑定工作环境」行→单选弹窗，写 assistant.workenvId）+「生图」分区（component/ImageToolsSection：「图片生成」开关 +「绑定生图模型」行→单选弹窗 ImageModelBindDialog，写 assistant.imageModelId，条目=模型名·服务商名，2026-10-18）+「记忆」分区（component/MemoryToolsSection：「记忆」组开关，写 localTools，2026-10-19 M1）+「Agent」分区（**三开关（2026-10-22 用户拍板合并）：派发子代理 agent / 任务清单 todo / 定时唤醒 schedule**，写 localTools），即时 upsert 无保存按钮）；聊天「工具」弹窗与助手详情入口直达——弹窗本身就是页签
-│           │   ├── AssistantMcpToolsScreen.kt · 助手·MCP 开关页（纯开关页无页签：SettingsPage + 启用 server 级勾选，写 assistant.enabledMcpTools，条目展示对齐管理页：两态图标 +「格式 · N个工具」；contentScrollable 随勾选面空否，无启用 server = 公共 EmptyStateHint 双轴居中（先于 assistant 空判短路）；load+refresh 双 LaunchedEffect，VM 原样复用）
+│           │   ├── AssistantLocalToolsViewModel.kt · 助手本地工具 VM（load + onToggleTool + 知识库绑定：knowledgeBases 流 + onBindKnowledgeClick/onKnowledgeBaseSelect 软引用换绑（""=解绑）即时 upsert；+ 工作环境绑定同款：workEnvs 流 + onBindWorkEnvClick/onWorkEnvSelect 写 assistant.workenvId；+ 生图绑定同款 2026-10-18：modelRepo 第四参 + imageModels 流〔只列 ModelType.IMAGE〕+ onBindImageModelClick/onImageModelSelect 写 assistant.imageModelId；#54：数据面改喂 **config 流 = `SessionConfig.of(assistant)` 出厂合成**（分区组件吃 SessionConfig），写回仍是助手行；由 AssistantLocalToolsScreen 用）
+│           │   ├── AssistantMcpToolsViewModel.kt · 助手 MCP VM（load + onToggleServer + connectionStates/toolCounts/refresh 供条目展示；#54：同款 config 出厂合成流；由 AssistantMcpToolsScreen 用）
+│           │   ├── SessionLocalToolsViewModel.kt · 会话·本地工具 VM（#54）：读写**当前会话 config 快照**（selection.selectedSessionId → observeById config，新聊天/哨兵回退助手当前值 = effectiveConfig 口径）；**分流写** writeConfig（已建会话 = updateConfig 快照上改；新聊天态 = 直写助手出厂值〔localTools + 三软引用回折〕）+ 三候选清单流 + 三绑定弹窗态（同助手版结构）
+│           │   ├── SessionMcpToolsViewModel.kt · 会话·MCP VM（#54）：server 级勾选分流写（会话快照 enabledMcpTools / 新聊天态直写助手），候选与两态展示复用助手版同款流
+│           │   ├── AssistantLocalToolsScreen.kt · 助手·本地工具开关页（纯开关页无页签：SettingsPage + 六分区全套——「搜索」（萌娘/Hanime1）+「知识」（RAG 开关 + 绑知识库弹窗）+「工作环境」+「生图」+「记忆」+「Agent」三开关，#54 分区组件全改吃 SessionConfig（本页喂出厂合成）；LocalToolsContent/KnowledgeToolsContent 提升 internal 供会话页共用；即时 upsert 无保存按钮）——助手详情入口（出厂值面）
+│           │   ├── SessionLocalToolsScreen.kt · 会话·本地工具页（#54：聊天面板「工具→本地工具」直达）：复用助手版全套分区与三绑定弹窗，数据面 = 本会话快照，**改只影响本会话**；标题「本地工具 · 本会话」
+│           │   ├── AssistantMcpToolsScreen.kt · 助手·MCP 开关页（纯开关页无页签：SettingsPage + 启用 server 级勾选，条目展示对齐管理页：两态图标 +「格式 · N个工具」；无启用 server = EmptyStateHint；#54：McpToolsContent 改吃 SessionConfig 并提升 internal 供会话页共用）
+│           │   ├── SessionMcpToolsScreen.kt · 会话·MCP 工具页（#54：聊天面板「工具→MCP」直达）：复用 McpToolsContent，数据面 = 本会话快照；标题「MCP · 本会话」
 │           │   ├── LocalToolsScreen.kt · 本地工具列表页（**六路分区**：「搜索」= 萌娘百科 + Hanime1（排除 knowledge/workenv/image/memory/agent/todo/schedule 七组）/「知识」= RAG 搜索（KNOWLEDGE_TOOL_ID 分流）/「工作环境」= workenv_*（WORKENV_TOOL_ID）/「生图」= generate_image（IMAGE_TOOL_ID）/「记忆」= memory_*（MEMORY_TOOL_ID，2026-10-19 M1）/「**Agent**」= 子代理 agent_run + 任务清单 todo_write + 定时唤醒 schedule_*（AGENT/TODO/SCHEDULE 三组同区三行，2026-10-22 用户拍板合并）；每分区 = ToolSetGroup 一个 CardGroup 气泡（首行上圆角、末行下圆角、中间行方角，行 = EntityIcon 首字符头像 + 名称 + 副标题 + 三点占位，点行进详情，空组不渲染）；toolSetDisplayName = 组 id→中文名 internal 共用（列表 + 详情两页），toolSetSubtitle = 组 id→一行简介（私有））
 │           │   ├── LocalToolsDetailScreen.kt · 本地工具集详情页（标题按 groupId 映射；「工具」分区：左上角工具名 + 可编辑「给模型的描述」，CursorFollowTextField 3~6 行；有工具级配置的组（现仅 Hanime1）右上角设置按钮 → HanimeSettingsRoute）
 │           │   ├── LocalToolsDetailViewModel.kt · 工具集详情 VM（load(groupId) 载入 → 防抖写覆盖描述）
@@ -485,8 +489,8 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── ImageToolsSection.kt · 助手本地工具页「生图」分区（2026-10-18：「图片生成」组开关 ⇄ localTools +「绑定生图模型」行显已绑模型名·服务商名/不绑定，Chevron 尾标）
 │           │   │   └── MemoryToolsSection.kt · 助手本地工具页「记忆」分区（2026-10-19 M1：「记忆」组开关 ⇄ localTools 单行无绑定行——记忆无软引用要绑；照 ImageToolsSection 骨架）
 │           │   │   └── AgentToolsSection.kt · 助手本地工具页「子代理」分区（D14：「派发子代理」组开关 ⇄ localTools 单行无绑定行——子代理模型 = 会话当前模型运行时自解析）
-│           │   ├── navigation/ToolsRoute.kt · LocalToolsRoute/LocalToolsDetailRoute(groupId)/HanimeSettingsRoute/McpServersRoute/McpServerDetailRoute(serverId) + AssistantLocalToolsRoute/AssistantMcpToolsRoute(assistantId) 助手两纯开关页
-│           │   └── di/ToolsModule.kt · toolsModule：viewModelOf(八个 Tool ViewModel)
+│           │   ├── navigation/ToolsRoute.kt · LocalToolsRoute/LocalToolsDetailRoute(groupId)/HanimeSettingsRoute/McpServersRoute/McpServerDetailRoute(serverId) + AssistantLocalToolsRoute/AssistantMcpToolsRoute(assistantId) 助手两纯开关页 + **SessionLocalToolsRoute/SessionMcpToolsRoute 会话两页（#54，无参——吃当前会话）**
+│           │   └── di/ToolsModule.kt · toolsModule：viewModelOf(十个 Tool ViewModel，含 #54 会话两 VM)
 │           └── res/values/strings.xml · tools 文案（tools_local_*（分区名 + 组名 + 组副标题，含记忆组 + 子代理组 + **任务清单组（T2）**）/ tools_assistant_*（知识 + 工作环境 + 生图 + 记忆 + 子代理 + **任务清单**六组，含空列表提示）/ tools_mcp_* / settings_back）
 │       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
 │           └── java/com/mine/minechat/feature/tools/

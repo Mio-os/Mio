@@ -3,6 +3,15 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-23 · 配置面板会话级二期·B1：面板所有编辑全会话化
+
+- **改了什么**：
+  - **思考「详细」整链拔除**（D1）：`ThinkingLevelDialog` 删 onMore/「详细」按钮，`onThinkingMoreClick` 参数链七层全拆（ConfigSection → AttachSheet → ComposerBar → ComposerBindings → ChatScreenData → ChatScreen → AppNavHost:197）；零引用 strings（chat_config_thinking_more）即删。滑条直切（本会话读写）即面板思考的全部能力。
+  - **工具/MCP 会话版两页**（D2/D3）：feature:tools 分区组件全家参数化 `Assistant` → `SessionConfig`（六组件 + LocalToolsContent/KnowledgeToolsContent/McpToolsContent，键同名机械替换；后两者提升 internal 供共用）；助手两 VM/Screen 改喂 `SessionConfig.of(assistant)` **出厂合成**（零行为变化）；新 `SessionLocalToolsViewModel/Screen` + `SessionMcpToolsViewModel/Screen`（读写会话 config 快照 + **分流写**：已建会话 = updateConfig、新聊天态 = 直写助手）+ 两条无参路由（`SessionLocalToolsRoute`/`SessionMcpToolsRoute`）+ app 壳接线 195/196 改跳会话版 + ToolsModule 注册。
+- **影响什么逻辑**：**聊天配置面板从此不存在"改出厂值"的编辑入口**——工具 tile 值读快照、点进去编辑的也是同一份快照（#47 验收认账的两道「显示读快照、编辑写出厂」裂缝全闭合）；助手详情入口的助手版工具页语义不变（出厂值面）。新聊天态在会话工具页改动 = 直写助手（懒播种语义）。
+- **验证**：`:core:domain:test` + `:core:repository:test` + `:core:tools:test` + `:feature:assistant:testDebugUnitTest` + `:app:assembleDebug` + `lineGate` 全绿；未出包。
+- **连带**：FILETREE 九节点。
+
 ## 2026-10-23 · 配置面板会话级二期（#54）·B0 立项开工：方案 + 台账 + 回滚点
 
 - **改了什么**：新建 `design/功能/配置面板会话级二期/方案.md`（D1–D5：删思考「详细」整链 / 工具与 MCP 两胶囊改跳会话版工具页〔分区组件参数化 `SessionConfig`，助手页喂 `of(assistant)` 出厂合成零行为变化，会话页读写 config + 分流写〕/ PromptModeSheet 出厂值路标保留）+ 分家台账 T0–T2；全局台账挂 **#54**；FILETREE 新增目录节点。

@@ -8,10 +8,12 @@ import com.mine.minechat.core.domain.tool.McpConnectionState
 import com.mine.minechat.core.domain.tool.McpToolRegistry
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.McpServer
+import com.mine.minechat.core.model.SessionConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -23,7 +25,11 @@ class AssistantMcpToolsViewModel(
 ) : ViewModel() {
 
     private val _assistant = MutableStateFlow<Assistant?>(null)
-    val assistant: StateFlow<Assistant?> = _assistant.asStateFlow()
+
+    /** 数据面 = 出厂合成（#54：组件吃 [SessionConfig]，本页喂 `of(assistant)`；写回仍是助手行）。 */
+    val config: StateFlow<SessionConfig?> = _assistant
+        .map { it?.let(SessionConfig::of) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val servers: StateFlow<List<McpServer>> = mcpServerRepo.servers
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())

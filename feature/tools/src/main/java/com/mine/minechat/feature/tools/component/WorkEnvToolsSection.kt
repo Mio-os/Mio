@@ -11,31 +11,31 @@ import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.tool.WORKENV_TOOL_ID
-import com.mine.minechat.core.model.Assistant
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.WorkEnv
 import com.mine.minechat.feature.tools.R
 
 /**
- * 助手·本地工具页「工作环境」分区（照 KnowledgeToolsContent 逐形复刻）：
- * 文件工具组开关 ⇄ [Assistant.localTools] + 绑定工作环境行（软引用 [Assistant.workenvId]
- * 换绑，副标题显示已绑区名 / 不绑定；弹窗单选即生效）。
+ * 「工作环境」分区（照 KnowledgeToolsContent 逐形复刻）：文件工具组开关 ⇄ `config.localTools`
+ * + 绑定工作环境行（软引用 `config.workenvId` 换绑，副标题显示已绑区名 / 不绑定；弹窗单选即生效）。
+ * #54 参数化：数据面 = [SessionConfig]——助手页喂出厂合成、会话页喂本会话快照。
  */
 @Composable
 internal fun WorkEnvToolsSection(
-    assistant: Assistant?,
+    config: SessionConfig?,
     workEnvs: List<WorkEnv>,
     onToggleTool: (String, Boolean) -> Unit,
     onBindWorkEnvClick: () -> Unit,
 ) {
-    val a = assistant ?: return
-    val boundName = workEnvs.find { it.id == a.workenvId }?.name
+    val c = config ?: return
+    val boundName = workEnvs.find { it.id == c.workenvId }?.name
     CardGroup(title = { Text(stringResource(R.string.tools_assistant_workenv_section)) }) {
         item(
             headlineContent = { Text(stringResource(R.string.tools_assistant_workenv_group)) },
             supportingContent = { Text(stringResource(R.string.tools_assistant_workenv_group_desc)) },
             trailingContent = {
                 Switch(
-                    checked = a.localTools.contains(WORKENV_TOOL_ID),
+                    checked = c.localTools.contains(WORKENV_TOOL_ID),
                     onCheckedChange = { onToggleTool(WORKENV_TOOL_ID, it) },
                 )
             },
@@ -62,11 +62,7 @@ internal fun WorkEnvToolsSection(
 private fun WorkEnvToolsSectionPreview() {
     MineChatTheme {
         WorkEnvToolsSection(
-            assistant = Assistant(
-                id = "a1", name = "默认助手", avatar = "", systemPrompt = "你好",
-                modelId = "claude-sonnet", localTools = listOf(WORKENV_TOOL_ID),
-                workenvId = "env1",
-            ),
+            config = SessionConfig(localTools = listOf(WORKENV_TOOL_ID), workenvId = "env1"),
             workEnvs = listOf(WorkEnv(id = "env1", name = "测试区")),
             onToggleTool = { _, _ -> },
             onBindWorkEnvClick = {},

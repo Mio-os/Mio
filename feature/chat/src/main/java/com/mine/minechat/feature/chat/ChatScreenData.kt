@@ -130,7 +130,6 @@ internal fun buildComposerBindings(
     onTavernBindingClick: (String) -> Unit,
     onLocalToolsClick: (String) -> Unit,
     onMcpClick: (String) -> Unit,
-    onThinkingMoreClick: (String) -> Unit,
     onOpenSubagent: (String) -> Unit,
 ): ComposerBindings = ComposerBindings(
     modelName = modelName,
@@ -153,7 +152,6 @@ internal fun buildComposerBindings(
     onThinkingSelect = viewModel::onThinkingLevelSelect,
     onCompressParamsChange = viewModel::onCompressParamsChange,
     onCompressNow = viewModel::onCompressNow,
-    onThinkingMoreClick = { onThinkingMoreClick(currentAssistantId) },
     onBindingClick = { onTavernBindingClick(currentAssistantId) },
     onLocalToolsClick = { onLocalToolsClick(currentAssistantId) },
     onMcpClick = { onMcpClick(currentAssistantId) },

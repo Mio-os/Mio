@@ -10,6 +10,7 @@ import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.KnowledgeBase
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.ModelType
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.WorkEnv
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -34,7 +35,14 @@ class AssistantLocalToolsViewModel(
 ) : ViewModel() {
 
     private val _assistant = MutableStateFlow<Assistant?>(null)
-    val assistant: StateFlow<Assistant?> = _assistant.asStateFlow()
+
+    /**
+     * 数据面 = 出厂合成（#54 参数化：分区组件吃 [SessionConfig]——本页喂 `SessionConfig.of(assistant)`，
+     * 语义与旧直读助手行完全一致）；写回仍是助手行（出厂值，只影响新会话）。
+     */
+    val config: StateFlow<SessionConfig?> = _assistant
+        .map { it?.let(SessionConfig::of) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** 知识库清单（绑定弹窗选项）。 */
     val knowledgeBases: StateFlow<List<KnowledgeBase>> = knowledgeBaseRepo.knowledgeBases

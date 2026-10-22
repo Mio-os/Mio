@@ -15,10 +15,10 @@ import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.tool.KNOWLEDGE_TOOL_ID
-import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.KnowledgeBase
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.ModelType
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.WorkEnv
 import com.mine.minechat.core.tools.local.HANIME_TOOL_ID
 import com.mine.minechat.core.tools.local.MOEGIRL_TOOL_ID
@@ -45,7 +45,7 @@ fun AssistantLocalToolsScreen(
     viewModel: AssistantLocalToolsViewModel = koinViewModel(),
     onBack: () -> Unit = {},
 ) {
-    val assistant by viewModel.assistant.collectAsStateWithLifecycle()
+    val config by viewModel.config.collectAsStateWithLifecycle()
     val knowledgeBases by viewModel.knowledgeBases.collectAsStateWithLifecycle()
     val showBindDialog by viewModel.showBindDialog.collectAsStateWithLifecycle()
     val workEnvs by viewModel.workEnvs.collectAsStateWithLifecycle()
@@ -55,31 +55,31 @@ fun AssistantLocalToolsScreen(
     LaunchedEffect(assistantId) { viewModel.load(assistantId) }
 
     SettingsPage(title = stringResource(R.string.tools_local_title), onBack = onBack) {
-        LocalToolsContent(assistant = assistant, onToggleTool = viewModel::onToggleTool)
+        LocalToolsContent(config = config, onToggleTool = viewModel::onToggleTool)
         KnowledgeToolsContent(
-            assistant = assistant,
+            config = config,
             knowledgeBases = knowledgeBases,
             onToggleTool = viewModel::onToggleTool,
             onBindKnowledgeClick = viewModel::onBindKnowledgeClick,
         )
         WorkEnvToolsSection(
-            assistant = assistant,
+            config = config,
             workEnvs = workEnvs,
             onToggleTool = viewModel::onToggleTool,
             onBindWorkEnvClick = viewModel::onBindWorkEnvClick,
         )
         ImageToolsSection(
-            assistant = assistant,
+            config = config,
             imageModels = imageModels,
             onToggleTool = viewModel::onToggleTool,
             onBindImageModelClick = viewModel::onBindImageModelClick,
         )
-        MemoryToolsSection(assistant = assistant, onToggleTool = viewModel::onToggleTool)
+        MemoryToolsSection(config = config, onToggleTool = viewModel::onToggleTool)
         // Agent 分区（2026-10-22 合并）：派发子代理 / 任务清单 / 定时唤醒三开关同区
-        AgentToolsSection(assistant = assistant, onToggleTool = viewModel::onToggleTool)
+        AgentToolsSection(config = config, onToggleTool = viewModel::onToggleTool)
     }
 
-    assistant?.let { current ->
+    config?.let { current ->
         if (showBindDialog) {
             KnowledgeBindDialog(
                 knowledgeBases = knowledgeBases,
@@ -107,20 +107,20 @@ fun AssistantLocalToolsScreen(
     }
 }
 
-/** 搜索分区（无状态纯函数，Preview 用）：分区头「搜索」（2026-09-18 用户拍板补齐，与知识分区同款）；萌娘百科在上、Hanime1 在下（与列表页装配顺序一致）。 */
+/** 搜索分区（无状态纯函数，Preview 用）：萌娘百科在上、Hanime1 在下；助手页与会话页共用（#54 internal）。 */
 @Composable
-private fun LocalToolsContent(
-    assistant: Assistant?,
+internal fun LocalToolsContent(
+    config: SessionConfig?,
     onToggleTool: (String, Boolean) -> Unit,
 ) {
-    val a = assistant ?: return
+    val c = config ?: return
     CardGroup(title = { Text(stringResource(R.string.tools_local_section_search)) }) {
         item(
             headlineContent = { Text(stringResource(R.string.tools_local_group_moegirl)) },
             supportingContent = { Text(stringResource(R.string.tools_local_group_moegirl_desc)) },
             trailingContent = {
                 Switch(
-                    checked = a.localTools.contains(MOEGIRL_TOOL_ID),
+                    checked = c.localTools.contains(MOEGIRL_TOOL_ID),
                     onCheckedChange = { onToggleTool(MOEGIRL_TOOL_ID, it) },
                 )
             },
@@ -130,7 +130,7 @@ private fun LocalToolsContent(
             supportingContent = { Text(stringResource(R.string.tools_local_group_hanime_desc)) },
             trailingContent = {
                 Switch(
-                    checked = a.localTools.contains(HANIME_TOOL_ID),
+                    checked = c.localTools.contains(HANIME_TOOL_ID),
                     onCheckedChange = { onToggleTool(HANIME_TOOL_ID, it) },
                 )
             },
@@ -138,23 +138,23 @@ private fun LocalToolsContent(
     }
 }
 
-/** 知识分区：RAG 搜索开关 + 绑定知识库行（副标题显示已绑库名 / 未绑定）。 */
+/** 知识分区：RAG 搜索开关 + 绑定知识库行（副标题显示已绑库名 / 未绑定）；助手页与会话页共用（#54 internal）。 */
 @Composable
-private fun KnowledgeToolsContent(
-    assistant: Assistant?,
+internal fun KnowledgeToolsContent(
+    config: SessionConfig?,
     knowledgeBases: List<KnowledgeBase>,
     onToggleTool: (String, Boolean) -> Unit,
     onBindKnowledgeClick: () -> Unit,
 ) {
-    val a = assistant ?: return
-    val boundName = knowledgeBases.find { it.id == a.knowledgeBaseId }?.name
+    val c = config ?: return
+    val boundName = knowledgeBases.find { it.id == c.knowledgeBaseId }?.name
     CardGroup(title = { Text(stringResource(R.string.tools_assistant_knowledge_section)) }) {
         item(
             headlineContent = { Text(stringResource(R.string.tools_assistant_knowledge_group)) },
             supportingContent = { Text(stringResource(R.string.tools_assistant_knowledge_group_desc)) },
             trailingContent = {
                 Switch(
-                    checked = a.localTools.contains(KNOWLEDGE_TOOL_ID),
+                    checked = c.localTools.contains(KNOWLEDGE_TOOL_ID),
                     onCheckedChange = { onToggleTool(KNOWLEDGE_TOOL_ID, it) },
                 )
             },
@@ -180,34 +180,33 @@ private fun KnowledgeToolsContent(
 @Composable
 private fun AssistantLocalToolsPreview() {
     MineChatTheme {
-        val assistant = Assistant(
-            id = "a1", name = "默认助手", avatar = "", systemPrompt = "你好",
-            modelId = "claude-sonnet", localTools = listOf(MOEGIRL_TOOL_ID),
+        val config = SessionConfig(
+            localTools = listOf(MOEGIRL_TOOL_ID),
             knowledgeBaseId = "kb1", workenvId = "env1", imageModelId = "img1",
         )
         val kbs = listOf(KnowledgeBase(id = "kb1", name = "世界观设定"))
-        LocalToolsContent(assistant = assistant, onToggleTool = { _, _ -> })
+        LocalToolsContent(config = config, onToggleTool = { _, _ -> })
         KnowledgeToolsContent(
-            assistant = assistant,
+            config = config,
             knowledgeBases = kbs,
             onToggleTool = { _, _ -> },
             onBindKnowledgeClick = {},
         )
         WorkEnvToolsSection(
-            assistant = assistant,
+            config = config,
             workEnvs = listOf(WorkEnv(id = "env1", name = "测试区")),
             onToggleTool = { _, _ -> },
             onBindWorkEnvClick = {},
         )
         ImageToolsSection(
-            assistant = assistant,
+            config = config,
             imageModels = listOf(
                 ModelInfo(id = "img1", wireId = "Kwai-Kolors/Kolors", name = "Kolors", providerId = "p1", providerName = "SiliconFlow", type = ModelType.IMAGE),
             ),
             onToggleTool = { _, _ -> },
             onBindImageModelClick = {},
         )
-        MemoryToolsSection(assistant = assistant, onToggleTool = { _, _ -> })
-        AgentToolsSection(assistant = assistant, onToggleTool = { _, _ -> })
+        MemoryToolsSection(config = config, onToggleTool = { _, _ -> })
+        AgentToolsSection(config = config, onToggleTool = { _, _ -> })
     }
 }

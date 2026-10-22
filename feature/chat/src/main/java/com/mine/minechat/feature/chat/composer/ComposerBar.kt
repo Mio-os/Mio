@@ -138,7 +138,6 @@ fun ComposerBar(
         onThinkingSelect = bindings.onThinkingSelect,
         onCompressParamsChange = bindings.onCompressParamsChange,
         onCompressNow = bindings.onCompressNow,
-        onThinkingMoreClick = bindings.onThinkingMoreClick,
         // 绑定 tile 入口改道（B5）：开本会话注入模式 sheet；助手绑定页导航由 sheet 内入口承接
         onBindingClick = { showPromptMode = true },
         onLocalToolsClick = bindings.onLocalToolsClick,

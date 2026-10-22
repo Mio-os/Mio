@@ -40,6 +40,8 @@ import com.mine.minechat.feature.home.HomeScreen
 import com.mine.minechat.feature.home.navigation.HomeRoute
 import com.mine.minechat.feature.tools.navigation.AssistantLocalToolsRoute
 import com.mine.minechat.feature.tools.navigation.AssistantMcpToolsRoute
+import com.mine.minechat.feature.tools.navigation.SessionLocalToolsRoute
+import com.mine.minechat.feature.tools.navigation.SessionMcpToolsRoute
 import com.mine.minechat.feature.userprofile.UserProfileScreen
 import com.mine.minechat.feature.userprofile.navigation.UserProfileRoute
 import org.koin.compose.koinInject
@@ -190,11 +192,11 @@ private fun AppNavDisplay(
                                 backStack.add(HomeRoute)
                             }
                         },
-                        // 配置栏跳转 → 助手家族路由（绑定页 / 本地工具·MCP 两纯开关页 / 思考子页），红线：chat 不认识别家路由
+                        // 配置栏跳转 → 助手家族路由（绑定页 = PromptModeSheet 内的出厂值路标入口），红线：chat 不认识别家路由。
+                        // #54：工具/MCP 两胶囊改跳**会话版**工具页（读写本会话 config 快照）；旧「思考详细」入口已整链拔除
                         onTavernBindingClick = { id -> backStack.add(AssistantTavernBindingRoute(id)) },
-                        onLocalToolsClick = { id -> backStack.add(AssistantLocalToolsRoute(id)) },
-                        onMcpClick = { id -> backStack.add(AssistantMcpToolsRoute(id)) },
-                        onThinkingMoreClick = { id -> backStack.add(AssistantThinkingRoute(id)) },
+                        onLocalToolsClick = { backStack.add(SessionLocalToolsRoute) },
+                        onMcpClick = { backStack.add(SessionMcpToolsRoute) },
                         onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
                     )
                 }

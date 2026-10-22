@@ -67,7 +67,6 @@ fun ChatScreen(
     onTavernBindingClick: (String) -> Unit = {},
     onLocalToolsClick: (String) -> Unit = {},
     onMcpClick: (String) -> Unit = {},
-    onThinkingMoreClick: (String) -> Unit = {},
     // 点子代理行 → 子代理会话页（app 壳接线到本 feature 路由，同 chat 家族）
     onOpenSubagent: (String) -> Unit = {},
 ) {
@@ -124,7 +123,7 @@ fun ChatScreen(
     val snackbarState = rememberChatSnackbar(viewModel)
     val composer = buildComposerBindings(viewModel, notifyGate, modelName, providerType, contextRing, hazeState,
         effectSettings, bundles.currentAssistantId, { showModelPicker = true },
-        onHomeClick, onTavernBindingClick, onLocalToolsClick, onMcpClick, onThinkingMoreClick, onOpenSubagent)
+        onHomeClick, onTavernBindingClick, onLocalToolsClick, onMcpClick, onOpenSubagent)
 
     // 侧边栏打开时返回键优先关抽屉，避免落到返回栈把根页 Chat pop 掉退出 App（对齐 MR）。
     // 栈顶门（2026-10-16 手势被吞根治）：push 配置子页的转场期间若抽屉开着，手势会抢给

@@ -5,6 +5,9 @@
 
     <!-- 本地工具 -->
     <string name="tools_local_title">本地工具</string>
+    <!-- 会话版（#54）：读写本会话 config 快照，与助手版（出厂值）同款分区、不同数据面 -->
+    <string name="tools_local_title_session">本地工具 · 本会话</string>
+    <string name="tools_mcp_title_session">MCP · 本会话</string>
     <string name="tools_local_group_moegirl">萌娘百科</string>
     <string name="tools_local_group_moegirl_desc">萌娘百科专用搜索</string>
     <string name="tools_local_group_hanime">Hanime1</string>

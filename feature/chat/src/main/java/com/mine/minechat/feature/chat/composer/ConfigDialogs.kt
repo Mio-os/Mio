@@ -33,16 +33,16 @@ private val ToolsPillGap = 12.dp
 private val ToolsPillBorderWidth = 1.dp
 
 /**
- * 思考档位弹窗（配置区「思考」行卡唤起）：滑条与助手思考子页同源（designsystem [ThinkingLevelSlider]，
- * §5 两次法则上提），拖档/点刻度即时写库生效（Room Flow 重发射 → 行卡副标题与子页滑条同步），
- * 弹窗不关可连续调档；「详细」= 收弹窗跳思考子页，「完成」= 只收弹窗。
+ * 思考档位弹窗（配置区「思考」行卡唤起）：滑条与思考子页同源（designsystem [ThinkingLevelSlider]，
+ * §5 两次法则上提），拖档/点刻度即时写库生效（Room Flow 重发射 → 行卡副标题与滑条同步），
+ * 弹窗不关可连续调档；「完成」= 收弹窗。#54 D1：旧「详细」跳助手思考子页的入口已整链拔除
+ * ——面板所有编辑全会话化，深度编辑（模板/档位表）归助手详情入口。
  */
 @Composable
 internal fun ThinkingLevelDialog(
     labels: List<String>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
-    onMore: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
@@ -58,14 +58,6 @@ internal fun ThinkingLevelDialog(
         confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.chat_config_dialog_done))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onMore) {
-                Text(
-                    text = stringResource(R.string.chat_config_thinking_more),
-                    color = MaterialTheme.colorScheme.primary,
-                )
             }
         },
     )
@@ -157,7 +149,6 @@ private fun ConfigDialogsPreview() {
                 labels = listOf("关闭", "低", "中", "高"),
                 selectedIndex = 2,
                 onSelect = {},
-                onMore = {},
                 onDismiss = {},
             )
             ToolsChooserDialog(onLocalTools = {}, onMcp = {}, onDismiss = {})
