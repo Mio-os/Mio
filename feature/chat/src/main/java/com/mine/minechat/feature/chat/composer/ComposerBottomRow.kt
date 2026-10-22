@@ -174,7 +174,8 @@ private fun ComposerDecorPill(
         onLongPress = { onPillLongClick() },
         modifier = modifier
             .size(width = ComposerDimens.pillWidth, height = ComposerDimens.buttonSize)
-            .onGloballyPositioned { homeAnchor?.pillCenter = it.boundsInRoot().center },
+            // Container Transform（2026-10-23）：报整块矩形（bounds+圆角的 morph 起点），不再只报中心
+            .onGloballyPositioned { homeAnchor?.pillRect = it.boundsInRoot() },
         content = {
             Box(
                 modifier = Modifier

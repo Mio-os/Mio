@@ -6,24 +6,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 
 /**
- * 主页缩放转场锚点（2026-09-21 用户拍板：home 拆共享元素飞行，改整页缩放——
- * 聊天页朝胶囊收拢缩小、主页自同一锚点放大长出；用户资料页的头像/名称飞行保留——
- * 源端现为 home 设置页签顶部用户头，见 [UserProfileSharedKeys]）。
+ * 主页转场锚点（**Container Transform 同款**，2026-10-23 用户拍板：焦点缩放 → 容器变换——
+ * 形状自胶囊矩形〔bounds+圆角〕逐帧 morph 至全屏，内容交叉淡化；参照 AOSP `TransitionAnimator`
+ * 与 MDC `MaterialContainerTransform`，参照库拉于 D:\Mine）。
  *
- * 跨 feature 协作（报告方 = chat 输入栏胶囊节点，消费方 = app 壳缩放编排两层），两 feature
+ * 跨 feature 协作（报告方 = chat 输入栏胶囊节点，消费方 = app 壳转场编排层），两 feature
  * 互禁依赖 → 锚点上提公共层（约定同 [LocalSharedTransitionScope]）。未 provide 时为 null
- * （@Preview 等场景），消费方自动回退默认锚点（横向居中、纵向约 0.9 处——胶囊大致位置）。
+ * （@Preview 等场景），消费方自动回退默认锚点（横向居中、纵向约 0.9 处的胶囊位形）。
  */
 class HomeZoomAnchor {
 
     /**
-     * 胶囊中心（根坐标系，px）：胶囊节点 onGloballyPositioned 报告。
-     * 缩放动画本身是 graphicsLayer 纯变换、不触发重新布局 → 锚点天然冻结在手势必现时刻；
+     * 胶囊矩形（根坐标系，px）：胶囊节点 onGloballyPositioned 报告。
+     * 转场动画本身是纯变换、不触发重新布局 ⇒ 锚点天然冻结在转场起势时刻；
      * 键盘收展等真实布局变化才会重报（自愈更新）。
      */
-    var pillCenter: Offset by mutableStateOf(Offset.Unspecified)
+    var pillRect: Rect by mutableStateOf(Rect(Offset.Zero, Offset.Zero))
 }
 
 /** app 壳提供（AppNavHost 一份）；未包裹时为 null（消费方回退默认锚点） */

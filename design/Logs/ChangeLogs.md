@@ -3,6 +3,17 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-23 · chat↔home 转场升级：焦点缩放 → Container Transform 同款（体验版装机）
+
+- **改了什么**（用户令「按 Container Transform 体验一下，需要同款」；回滚点 `rollback-20261023-container-transform-start`）：
+  - **参照取证**：ColorOS 极光引擎闭源、OPPO 文档页被网络拦，拉三个开源同族进 `D:\Mine`——AOSP `frameworks/base` sparse（SystemUI/animation，系统级膨胀动画 `TransitionAnimator`）、MDC sparse（`MaterialContainerTransform`）、skydoves `TransformationLayout`。核心机制三条读实：bounds+圆角逐帧 lerp / 内容交叉淡化 / 形状内挖底色。
+  - **`HomeZoom.kt` 改造**：`HomeZoomPane` = **morph 形状层**——bounds 自胶囊矩形（含全圆角=胶囊半径）逐帧 lerp 至全屏（圆角归零），**你点的胶囊就是动画第一帧**；视窗式 `clipPath`（内容全屏布局透过变大的圆角窗露出）+ 形状内铺 `surfaceContainerLow` 底 + 外层快速淡入（2.5x）；Path 成员 rewind 复用（热路径零分配）。`ChatZoomPane` = **交叉淡化旧侧**——不再收拢缩小，纯 alpha 淡出（<0.4 全透明；graphicsLayer RenderThread 纯 alpha 变换，聊天重树 markdown/haze 零参与）。
+  - **锚点升级**：`HomeZoomAnchor.pillCenter(Offset)` → **`pillRect(Rect)`**（胶囊整块 bounds = morph 起点）；上报点改 `boundsInRoot()`；未上报回退默认胶囊位形（128×32dp @ 屏 50%/90%）。
+  - 进度源/载体/闸门/拦截器**原样保留**（nav3 子转场、420/360ms FastOutSlowIn、零视觉载体、预测返回 seek 跟手、TransitionInputBlocker）。
+- **影响什么逻辑**：只影响 chat↔home 这一对的观感——从「整页以焦点缩放」变为「形状自胶囊长满全屏 + 新旧交叉淡化」（ColorOS 无缝衔接同款）。普通页面 Push/Pop 转场、home 推设置子页零变化。
+- **验证**：`:app:assembleDebug` + `lineGate` + `assembleRelease` 绿；出包 `minechat-release-20261023-01-53.apk`，**装机待设备（离线）**——插上即装体验。
+- **连带**：FILETREE 两节点（HomeZoom / HomeZoomAnchor）。
+
 ## 2026-10-23 · 记忆三 VM 合一（ScopedMemoryViewModel）+ message 落模式划掉
 
 - **改了什么**（用户拍板「1 可以，3 不用」）：
