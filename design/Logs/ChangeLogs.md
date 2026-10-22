@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-22 · 提示词模式路由·B1：主库 v37——prompt_mode 两列落地（清库）
+
+- **改了什么**：主库 **v36 → v37 + 清库**（预览期口径，已预告）：`assistant.prompt_mode`（TEXT NOT NULL DEFAULT 'SIMPLE'，带 `defaultValue` 声明 ⇒ schema 真校验）+ `session.prompt_mode`（TEXT 可空 = 会话级覆盖，null = 继承助手）。`core:model` 新增 `PromptMode` 枚举（SIMPLE/PRESET，`DEFAULT`=SIMPLE **永久默认 = 保险丝**；`ofColumn` 脏值回退）+ `BUILTIN_PRESET_ID`（内置全局预设 id，读时回落落点，播种在 B4）；`Assistant`/`ChatSession` 加字段；`Mappers` 两侧互转；`PromptModeRoundTripTest` 8 例。
+- **影响什么逻辑**：装机首启即清库（会话/消息/助手/预设等主库数据清零重建，独立桶 memory.db/knowledge.db 不受影响）；新助手默认 SIMPLE = 零注入；会话可覆盖模式。**路线解析尚未接线**（resolver=B2、`ChatPromptAssembler` 分叉=B3），本轮纯数据层，行为零变化（分叉仍读 presetId，与 v37 前一致）。
+- **审查修正（对前轮方案的两处纠偏）**：① `applyEditReceipt` 不走路线分叉（只做宏烘焙），B3 改动面比方案写的小；② `preset_id` 不加 DB 列默认——「助手默认绑定 = 内置预设」由 B2 resolver **读时回落**承载（Room insert 全列填充，DB DEFAULT 永不触发），`""` 语义保持「未显式绑定」。
+- **验证**：`:core:repository:test`（PromptModeRoundTripTest 8 例 0 败）+ `:app:assembleDebug` + `lineGate` 全绿；未出包、未装机（装机首启清库）。
+- **连带**：FILETREE 八节点（PromptMode.kt 新增 / Assistant / ChatSession / MineChatDatabase version=37 / AssistantEntity / SessionEntity / Mappers / 新测试）。
+
 ## 2026-10-22 · 提示词模式路由·同日修订 R1：助手默认绑定内置预设 + 预设被删落空默认
 
 - **改了什么**（用户令「助手默认绑定的就是默认预设；绑了又被删就自动落空到默认预设」）：

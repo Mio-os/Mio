@@ -21,4 +21,10 @@ data class ChatSession(
      * null = 无锚（非生成上下文的直调面，仅测试可达）→ 不参与扫除（永生，同旧语义）。
      */
     val originMessageId: String? = null,
+    /**
+     * 会话级注入模式覆盖（主库 v37）：null = **未覆盖**（继承助手 [Assistant.promptMode]）；
+     * 非 null = 本会话自走一条路线（铁律 → st-boundary.md §1 第 5 条）。会话不存「第三级默认」
+     * ——[PromptMode.DEFAULT]（SIMPLE）只在助手级兜底，会话永远只有「覆盖 / 继承」两态。
+     */
+    val promptMode: PromptMode? = null,
 )

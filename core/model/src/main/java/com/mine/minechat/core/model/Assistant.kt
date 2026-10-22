@@ -77,6 +77,7 @@ const val DEFAULT_COMPRESS_TARGET_TOKENS = 1000
  *  - [avatar] 头像图片引用（本地绝对路径或 URL），空 = 无头像、回落名称首字。
  *
  * ST 组装管线绑定（见 design/功能/ST组装管线/方案.md §3）：
+ *  - [promptMode] 注入模式（**路线唯一权威**，见 [PromptMode]；SIMPLE = 零注入、绑定不消费）；
  *  - [presetId] 绑定的预设 id（软引用，"" = 回落内置默认预设；删预设不动此列，组装时跳过）；
  *  - [worldBookEnabled] / [regexEnabled] 助手级世界书 / 正则**总开关**（一个开关管整坨私有项，条目级开关在各明细表）；
  *  - [referencedWorldBookIds] / [referencedRegexScriptIds] 引用的**全局**世界书 / 正则 id（连接表
@@ -157,6 +158,12 @@ data class Assistant(
      */
     val compressTargetTokens: Int = DEFAULT_COMPRESS_TARGET_TOKENS,
     // ---- ST 组装管线绑定（详见 design/功能/ST组装管线/方案.md §3） ----
+    /**
+     * 助手级注入模式（路线唯一权威，铁律 → st-boundary.md §1 第 5 条）：SIMPLE = 简单路线（零注入，
+     * 绑定不消费）；PRESET = 预设路线（载荷按 会话绑定 → 本绑定 → 内置默认预设 解析）。
+     * 生效值 = 会话覆盖 → 本值 → [PromptMode.DEFAULT]（SIMPLE，永久默认 = 保险丝）。
+     */
+    val promptMode: PromptMode = PromptMode.DEFAULT,
     /** 绑定的预设 id（软引用，"" = 回落内置默认预设）。 */
     val presetId: String = "",
     /** 助手级世界书总开关（管整坨私有世界书；全局引用项另由各自 enabled 决定）。 */

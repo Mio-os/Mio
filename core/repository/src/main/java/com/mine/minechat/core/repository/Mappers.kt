@@ -15,6 +15,7 @@ import com.mine.minechat.core.model.McpServer
 import com.mine.minechat.core.model.McpTransport
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
+import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.model.log.MineLog
 
@@ -96,6 +97,7 @@ internal fun Assistant.toEntity(
     compressTriggerPercent = compressTriggerPercent,
     compressKeepPercent = compressKeepPercent,
     compressTargetTokens = compressTargetTokens,
+    promptMode = promptMode.name,
     presetId = presetId.ifBlank { null },
     worldBookEnabled = worldBookEnabled,
     regexEnabled = regexEnabled,
@@ -148,6 +150,7 @@ internal fun AssistantEntity.toDomain(
     compressTriggerPercent = compressTriggerPercent,
     compressKeepPercent = compressKeepPercent,
     compressTargetTokens = compressTargetTokens,
+    promptMode = PromptMode.ofColumn(promptMode),
     presetId = presetId.orEmpty(),
     worldBookEnabled = worldBookEnabled,
     regexEnabled = regexEnabled,
@@ -170,6 +173,7 @@ internal fun ChatSession.toEntity(
     pinned = pinned,
     parentSessionId = parentSessionId,
     originMessageId = originMessageId,
+    promptMode = promptMode?.name,
 )
 
 internal fun SessionEntity.toDomain() = ChatSession(
@@ -182,9 +186,8 @@ internal fun SessionEntity.toDomain() = ChatSession(
     pinned = pinned,
     parentSessionId = parentSessionId,
     originMessageId = originMessageId,
+    promptMode = promptMode?.let { PromptMode.ofColumn(it) },
 )
-
-// ---- Message ----
 
 internal fun MessageEntity.toDomain(parts: List<ChatMessagePart> = emptyList()) = ChatMessage(
     id = id,

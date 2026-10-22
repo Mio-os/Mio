@@ -85,6 +85,13 @@ data class AssistantEntity(
      */
     @ColumnInfo(name = "compress_target_tokens") val compressTargetTokens: Int = 1000,
     // ---- ST 组装管线绑定（详见 design/功能/ST组装管线/方案.md §3） ----
+    /**
+     * 助手级注入模式（路线唯一权威，铁律 → st-boundary.md §1 第 5 条）。默认 SIMPLE ——
+     * 须等于 `core:model` 的 `PromptMode.DEFAULT`；⚠ 本列**声明了 `defaultValue`** ⇒ Room schema
+     * 校验会真比较库侧默认值（同 compress_trigger_percent 契约；本模块不依赖 core:model，故写死字面量，
+     * 钉住一致性的是 core:repository 的 PromptModeRoundTripTest）。SIMPLE = 永久默认 = 保险丝，禁改。
+     */
+    @ColumnInfo(name = "prompt_mode", defaultValue = "SIMPLE") val promptMode: String = "SIMPLE",
     /** 绑定的预设 id（软引用，无 FK；null/悬空 = 回落内置默认预设）。 */
     @ColumnInfo(name = "preset_id") val presetId: String? = null,
     /** 助手级世界书总开关（管整坨私有世界书；引用的全局书另由各自 enabled 决定）。 */

@@ -37,4 +37,9 @@ data class SessionEntity(
      * 消息删除不被它挡住，孤儿行由 `SessionDao.sweepOrphanChildren` 在删后/启动时扫除。
      */
     @ColumnInfo(name = "origin_message_id") val originMessageId: String? = null,
+    /**
+     * 会话级注入模式覆盖（v37）：null = 未覆盖（继承助手 `assistant.prompt_mode`）；
+     * 非 null = 本会话自走一条路线（SIMPLE/PRESET，值域见 core:model `PromptMode`）。
+     */
+    @ColumnInfo(name = "prompt_mode") val promptMode: String? = null,
 )
