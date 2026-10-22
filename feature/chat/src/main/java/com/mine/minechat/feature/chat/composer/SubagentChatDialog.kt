@@ -39,6 +39,8 @@ import com.mine.minechat.core.domain.repository.SubagentSessionRepository
 import com.mine.minechat.core.model.SubagentMessage
 import com.mine.minechat.core.model.SubagentSession
 import com.mine.minechat.core.model.SubagentStatus
+import com.mine.minechat.feature.chat.message.MessageBubble
+import com.mine.minechat.feature.chat.message.toChatMessages
 import com.mine.minechat.feature.chat.R
 import org.koin.compose.koinInject
 import kotlinx.serialization.json.Json
@@ -61,6 +63,7 @@ internal fun SubagentChatDialog(subagentId: String, onDismiss: () -> Unit) {
     val messages by produceState(emptyList<SubagentMessage>(), subagentId) {
         runCatching { repo.observeMessages(subagentId).collect { list -> value = list.sortedBy { it.seq } } }
     }
+    val chatMessages = remember(messages) { messages.toChatMessages() }
     var draft by rememberSaveable { mutableStateOf("") }
     var notice by remember { mutableStateOf(false) }
 
@@ -99,91 +102,22 @@ internal fun SubagentChatDialog(subagentId: String, onDismiss: () -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
                 ) {
-                    items(messages, key = { it.id }) { message -> SubagentMessageRow(message) }
+                    items(chatMessages, key = { it.id }) { message ->
+                        MessageBubble(
+                            message = message,
+                            versions = null,
+                            onRegenerate = {},
+                            onSwipeVersion = { _, _ -> },
+                            onDelete = {},
+                            onEdit = { _, _ -> },
+                        )
+                    }
                 }
                 SubagentReadOnlyBar(
                     draft = draft,
                     onDraftChange = { draft = it; notice = false },
                     showNotice = notice,
                     onSend = { if (draft.isNotBlank()) notice = true },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SubagentMessageRow(message: SubagentMessage) {
-    when (message.role) {
-        "system" -> Unit // 系统提示词不展示（与主聊天一致）
-        "user" -> ChatBubble(label = "任务", color = MaterialTheme.colorScheme.primary, text = message.text)
-        "reasoning" -> ReasoningBlock(text = message.text)
-        "tool" -> ChatBubble(
-            label = "工具 · " + (message.toolName ?: "?"),
-            color = MaterialTheme.colorScheme.tertiary,
-            text = message.text,
-        )
-        else -> {
-            message.toolCallsJson?.let { json -> ToolCallsLine(json) }
-            ChatBubble(
-                label = "子代理",
-                color = MaterialTheme.colorScheme.secondary,
-                text = message.text.ifBlank { "（空）" },
-            )
-        }
-    }
-}
-
-@Composable
-private fun ChatBubble(label: String, color: androidx.compose.ui.graphics.Color, text: String) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(12.dp)) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = color)
-            Spacer(Modifier.height(4.dp))
-            Text(text, style = MaterialTheme.typography.bodyMedium)
-        }
-    }
-}
-
-@Composable
-private fun ReasoningBlock(text: String) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(12.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = if (expanded) "思考（点击收起）" else "思考（点击展开）",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.weight(1f),
-                )
-                Icon(
-                    imageVector = AppIcons.Chevron_Right,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.outline,
-                )
-            }
-            if (expanded) {
-                Spacer(Modifier.height(6.dp))
-                Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -249,19 +183,3 @@ private fun SubagentReadOnlyBar(
     }
 }
 
-/** assistant 回合的工具调用行（工具名列表；参数在工具结果卡里看）。 */
-@Composable
-private fun ToolCallsLine(toolCallsJson: String) {
-    val names = runCatching {
-        Json.parseToJsonElement(toolCallsJson).jsonArray.mapNotNull { element ->
-            runCatching { element.jsonObject["name"]?.jsonPrimitive?.contentOrNull }.getOrNull()
-        }
-    }.getOrDefault(emptyList<String>())
-    if (names.isEmpty()) return
-    Text(
-        text = "调用工具：" + names.joinToString("、"),
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.outline,
-        modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
-    )
-}
