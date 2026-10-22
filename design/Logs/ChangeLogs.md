@@ -11,7 +11,7 @@
   - **诊断日志已清**（homePopTo 恢复原签名；实测记录进 KDoc：nav3 seekable 转场中断续播白送「从 80% 接续」，无需壳层自持进度线）。
   - **守门拆文件**：`AppNavHost.kt` 315 行触 300 硬门 → 键定义（ChatContentKey/HomeContentKey 同源取法）+ `homePopTo` 判定拆出 `NavContentKeys.kt`（判定与哨兵口径零变化）。
 - **影响什么逻辑**：morph 转场期间手势返回 = 无系统预览叠加；转场中松手 morph 反向续播（ColorOS 中断续播同款）；转场后手势 predictive 跟手照常；低版本（API<34）自动降级传统 back（转场中返回直接 pop，morph 反向，无预览问题）。
-- **验证**：`:app:assembleDebug` + `lineGate` + `assembleRelease` 绿；出包 `minechat-release-20261023-02-53.apk`，**装机待设备（离线）**——插上即装，走查重点 = 转场进行中（morph 80% 处）手势返回应只有缩回胶囊、零向左。
+- **验证**：`:app:assembleDebug` + `lineGate` + `assembleRelease` 绿；**装机 `minechat-release-20261023-02-53.apk` 成功（02:57，数据保留）**——走查重点 = 转场进行中（morph 80% 处）手势返回应只有缩回胶囊、零向左。
 - **连带**：FILETREE 三节点（AppNavHost / 新增 NavContentKeys / AndroidManifest）。
 
 ## 2026-10-23 · chat↔home 转场升级：焦点缩放 → Container Transform 同款（体验版装机）
