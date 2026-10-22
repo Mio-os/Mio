@@ -72,6 +72,7 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
             is AgentModel.Ready -> m
         }
 
+        val extraBody = AgentToolCore.buildExtraBody(assistant, model.provider)
         val messages = deps.subagents.getMessages(subagentId)
         if (messages.isEmpty()) return err("子代理历史为空，无法续聊。")
         val lastSeq = messages.last().seq
@@ -99,7 +100,15 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
         val onHistory: suspend (List<PromptMessage>) -> Unit = { h ->
             val fresh = h.drop(persisted)
             if (fresh.isNotEmpty()) {
-                runCatching { deps.subagents.appendMessages(fresh.map { it.toSubagentMessage(subagentId, seq++) }) }
+                val rows = mutableListOf<SubagentMessage>()
+                val thought = reasoning.toString().trim()
+                if (thought.isNotEmpty()) {
+                    rows += SubagentMessage(id = UUID.randomUUID().toString(), subagentId = subagentId, seq = seq++, role = "reasoning", text = thought)
+                    reasoning.setLength(0)
+                }
+                rows += fresh.map { it.toSubagentMessage(subagentId, seq++) }
+                runCatching { deps.subagents.appendMessages(rows) }
+                deps.live?.clear(subagentId)
             }
             persisted = h.size
         }
@@ -116,6 +125,7 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
                         maxDepth = AgentToolCore.MAX_DEPTH,
                     ),
                     maxSteps = AgentToolCore.MAX_STEPS,
+                    extraBody = extraBody,
                     onHistory = onHistory,
                     onTextDelta = { deps.live?.appendText(subagentId, it) },
                     onThinkingDelta = { reasoning.append(it); deps.live?.appendReasoning(subagentId, it) },
@@ -136,6 +146,10 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
                     finish(subagentId, SubagentStatus.FAILED, error = "子代理未产出内容。")
                     err("子代理未产出内容。")
                 } else {
+                    val finalThought = reasoning.toString().trim()
+                    if (finalThought.isNotEmpty()) {
+                        runCatching { deps.subagents.appendMessages(listOf(SubagentMessage(id = UUID.randomUUID().toString(), subagentId = subagentId, seq = seq++, role = "reasoning", text = finalThought))) }
+                    }
                     runCatching { deps.subagents.appendMessages(listOf(reportMessage(subagentId, seq, report))) }
                     finish(
                         subagentId,
@@ -164,6 +178,7 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
         finalText: String? = null,
         usage: TokenUsage? = null,
     ) {
+        deps.live?.clear(subagentId)
         val row = deps.subagents.getById(subagentId) ?: return
         runCatching {
             deps.subagents.update(

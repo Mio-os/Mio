@@ -110,11 +110,14 @@ class AgentRunTool(
         }
 
         // T4b 后台模式：立即回 jobId（完成时补助手消息通知；过程可在「子代理」面板回放）
+        // 思考档位继承：与主聊天同一行代码构建 extraBody
+        val extraBody = AgentToolCore.buildExtraBody(assistant, model.provider)
         val background = arguments["background"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false
         if (background) {
             val jobId = backgroundJobs.start(
                 task = task,
                 description = description,
+                extraBody = extraBody,
                 depth = depth,
                 maxDepth = maxDepth,
                 sessionId = sessionId,
@@ -160,6 +163,7 @@ class AgentRunTool(
                 }
                 rows += fresh.map { it.toSubagentMessage(childId, seq++) }
                 runCatching { deps.subagents.appendMessages(rows) }
+                deps.live?.clear(childId)
             }
             persisted = history.size
         }
@@ -179,6 +183,7 @@ class AgentRunTool(
                         maxDepth = maxDepth,
                     ),
                     maxSteps = AgentToolCore.MAX_STEPS,
+                    extraBody = extraBody,
                     onHistory = onHistory,
                     onTextDelta = { deps.live?.appendText(childId, it) },
                     onThinkingDelta = { reasoning.append(it); deps.live?.appendReasoning(childId, it) },
@@ -200,6 +205,10 @@ class AgentRunTool(
                     ToolResultContent("❌ 子代理未产出内容。", isError = true)
                 } else {
                     runCatching {
+                        val finalThought = reasoning.toString().trim()
+                        if (finalThought.isNotEmpty()) {
+                            runCatching { deps.subagents.appendMessages(listOf(SubagentMessage(id = UUID.randomUUID().toString(), subagentId = childId, seq = seq++, role = "reasoning", text = finalThought))) }
+                        }
                         deps.subagents.appendMessages(listOf(reportMessage(childId, seq, report)))
                     }
                     finishRow(
@@ -230,6 +239,7 @@ class AgentRunTool(
         finalText: String? = null,
         usage: com.mine.minechat.core.model.TokenUsage? = null,
     ): SubagentSession {
+        deps.live?.clear(row.id)
         val finished = row.copy(
             status = status,
             finishedAt = System.currentTimeMillis(),

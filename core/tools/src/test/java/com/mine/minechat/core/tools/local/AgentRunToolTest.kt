@@ -11,7 +11,9 @@ import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.StartupSnapshot
 import com.mine.minechat.core.model.SubagentStatus
+import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.core.model.TokenUsage
+import com.mine.minechat.core.model.defaultThinking
 import com.mine.minechat.core.model.ToolCall
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
@@ -146,6 +148,28 @@ class AgentRunToolTest {
         assertEquals("设定分析", child.description)
         assertEquals("m2", child.modelId)
         assertEquals("wire-2", fakes.streams.requests.single().modelId)
+    }
+
+    /** 思考档位继承（与主聊天同一行代码构建 extraBody）：助手开思考 → 子代理请求带 extraBody。 */
+    @Test
+    fun `思考配置继承到子代理请求`() = runBlocking {
+        val fakes = fakesWithContext()
+        val thinkingAssistant = Assistant(
+            id = "a1", name = "默认助手", avatar = "", systemPrompt = "", modelId = "m1",
+            localTools = emptyList(),
+            thinking = mapOf<com.mine.minechat.core.model.ProviderType, com.mine.minechat.core.model.ThinkingConfig>(
+                com.mine.minechat.core.model.ProviderType.OpenAI to
+                    com.mine.minechat.core.model.ProviderType.OpenAI.defaultThinking().copy(selectedIndex = 3),
+            ),
+        )
+        fakes.assistants.add(thinkingAssistant)
+        fakes.streams.reply = { _, _ -> listOf(ChatStreamEvent.TextDelta("报告"), ChatStreamEvent.Done()) }
+
+        val result = tool(fakes).invoke(buildJsonObject { put("task", "分析") })
+
+        val req = fakes.streams.requests.single()
+        assertFalse(result.isError)
+        assertTrue(req.extraBody != null, "extraBody 为 null：思考档位未继承到子代理请求")
     }
 
     /** 子工具按父助手勾组过滤：未勾的组不进子代理工具集。 */

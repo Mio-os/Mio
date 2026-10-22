@@ -51,6 +51,7 @@ class TaskAgentRunner(private val streams: ChatStreamRepository) {
                     modelId = spec.wireModelId,
                     provider = spec.provider,
                     tools = definitions,
+                    extraBody = spec.extraBody,
                 ),
             ).collect { event ->
                 when (event) {

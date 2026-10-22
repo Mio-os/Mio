@@ -3,6 +3,7 @@ package com.mine.minechat.core.domain.task.agent
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.Provider
+import kotlinx.serialization.json.JsonObject
 
 /**
  * 一次任务代理的声明（任务代理底座方案 D2：「子代理」= Spec 的一次运行实例，不是类层级）。
@@ -37,6 +38,8 @@ data class TaskAgentSpec(
     val onTextDelta: ((String) -> Unit)? = null,
     /** 思考增量（T4 子会话页面：模型 reasoning/thinking 原文；null = 不需要）。 */
     val onThinkingDelta: ((String) -> Unit)? = null,
+    /** 协议 extraBody（与主聊天同源：助手思考配置渲染产物；null = 不注入）——思考档位继承。 */
+    val extraBody: JsonObject? = null,
 )
 
 /**

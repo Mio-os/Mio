@@ -17,6 +17,7 @@ import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.ToolCall
+import com.mine.minechat.core.model.forType
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
@@ -119,6 +120,13 @@ internal object AgentToolCore {
             }
         }.toString()
     }
+
+    /** 与主聊天逐字同款（ChatGenerationRunner:157）：助手思考配置 → 协议 extraBody（思考档位继承）。 */
+    fun buildExtraBody(
+        assistant: com.mine.minechat.core.model.Assistant,
+        provider: com.mine.minechat.core.model.Provider,
+    ): kotlinx.serialization.json.JsonObject? = assistant.thinking.forType(provider.type).buildExtraBody()
+// forType 扩展（Map<ProviderType, ThinkingConfig> → 该协议配置；与主聊天 ChatGenerationRunner 同源）
 
     /** JSON → 工具调用（坏 JSON = 空表，不炸历史重建）。 */
     fun parseToolCalls(json: String?): List<ToolCall> {

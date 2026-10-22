@@ -35,6 +35,7 @@ internal class AgentBackgroundJobs(private val deps: AgentToolDeps) {
     fun start(
         task: String,
         description: String?,
+        extraBody: kotlinx.serialization.json.JsonObject?,
         depth: Int,
         maxDepth: Int,
         sessionId: String,
@@ -63,7 +64,7 @@ internal class AgentBackgroundJobs(private val deps: AgentToolDeps) {
         )
         scope.launch {
             try {
-                runToEnd(row, task, depth, maxDepth, sessionId, assistantLocalTools, wireId, provider)
+                runToEnd(row, task, extraBody, depth, maxDepth, sessionId, assistantLocalTools, wireId, provider)
             } finally {
                 counter.decrementAndGet()
             }
@@ -74,6 +75,7 @@ internal class AgentBackgroundJobs(private val deps: AgentToolDeps) {
     private suspend fun runToEnd(
         row: SubagentSession,
         task: String,
+        extraBody: kotlinx.serialization.json.JsonObject?,
         depth: Int,
         maxDepth: Int,
         sessionId: String,
@@ -96,6 +98,7 @@ internal class AgentBackgroundJobs(private val deps: AgentToolDeps) {
                 }
                 rows += fresh.map { it.toSubagentMessage(childId, seq++) }
                 runCatching { deps.subagents.appendMessages(rows) }
+                deps.live?.clear(childId)
             }
             persisted = history.size
         }
@@ -111,6 +114,7 @@ internal class AgentBackgroundJobs(private val deps: AgentToolDeps) {
                     provider = provider,
                     tools = deps.childTools(assistantLocalTools.filter { it != AGENT_TOOL_ID }, depth + 1, maxDepth),
                     maxSteps = AgentToolCore.MAX_STEPS,
+                    extraBody = extraBody,
                     onHistory = onHistory,
                     onTextDelta = { deps.live?.appendText(childId, it) },
                     onThinkingDelta = { reasoning.append(it); deps.live?.appendReasoning(childId, it) },
@@ -129,6 +133,10 @@ internal class AgentBackgroundJobs(private val deps: AgentToolDeps) {
                     finish(row, SubagentStatus.FAILED, error = "子代理未产出内容。")
                     emit(row, AgentEvent.Kind.FAILED, "❌ 子代理 $childId 未产出内容。")
                 } else {
+                    val finalThought = reasoning.toString().trim()
+                    if (finalThought.isNotEmpty()) {
+                        runCatching { deps.subagents.appendMessages(listOf(SubagentMessage(id = UUID.randomUUID().toString(), subagentId = childId, seq = seq++, role = "reasoning", text = finalThought))) }
+                    }
                     runCatching { deps.subagents.appendMessages(listOf(reportMessage(childId, seq, report))) }
                     finish(row, SubagentStatus.FINISHED, finalText = report, usage = outcome.result.usage)
                     emit(
@@ -161,6 +169,7 @@ internal class AgentBackgroundJobs(private val deps: AgentToolDeps) {
         finalText: String? = null,
         usage: TokenUsage? = null,
     ) {
+        deps.live?.clear(row.id)
         runCatching {
             deps.subagents.update(
                 row.copy(status = status, finishedAt = System.currentTimeMillis(), error = error, finalText = finalText ?: row.finalText, usage = usage ?: row.usage),

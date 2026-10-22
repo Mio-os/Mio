@@ -96,7 +96,7 @@ fun SubagentChatScreen(subagentId: String, onBack: () -> Unit) {
         value = runCatching { modelRepo.getById(mid)?.displayName }.getOrNull() ?: ""
     }
     val hazeState = rememberHazeState()
-    val chatMessages = remember(messages) { messages.toChatMessages() }
+    val chatMessages = remember(messages, session?.usage) { messages.toChatMessages(usage = session?.usage) }
     val live by liveBus.live.collectAsStateWithLifecycle()
     val liveItem = live?.takeIf { it.subagentId == subagentId && (it.text.isNotEmpty() || it.reasoning.isNotEmpty()) }
     var draft by rememberSaveable { mutableStateOf("") }
@@ -169,21 +169,29 @@ fun SubagentChatScreen(subagentId: String, onBack: () -> Unit) {
                 ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                // 流式 = 列表末位消息（主聊天同款：在飞消息就是列表最后一条，逐字在底部长出；
-                // 步末落库后 live 清空、落库行原位接管——不存在第二个位置，顺序错/重复观感根治）
-                val liveMessage = if (liveItem == null) {
+                // 流式并入轮消息（主聊天同款：在飞内容 = 当前消息的增量，不是独立气泡）；
+                // 已有轮消息 → live parts 追加其末尾；尚无（首步在飞）→ live 即轮的开头
+                val liveParts = if (liveItem == null) {
                     null
                 } else {
-                    ChatMessage(
-                        id = "live-$subagentId",
-                        role = ChatRole.Assistant,
-                        parts = buildList {
-                            if (liveItem.reasoning.isNotEmpty()) add(ChatMessagePart.Thinking(liveItem.reasoning))
-                            if (liveItem.text.isNotEmpty()) add(ChatMessagePart.Text(liveItem.text))
-                        },
-                    )
+                    buildList<ChatMessagePart> {
+                        if (liveItem.reasoning.isNotEmpty()) add(ChatMessagePart.Thinking(liveItem.reasoning))
+                        if (liveItem.text.isNotEmpty()) add(ChatMessagePart.Text(liveItem.text))
+                    }
                 }
-                items(liveMessage?.let { chatMessages + it } ?: chatMessages, key = { it.id }) { message ->
+                val displayMessages = if (liveParts == null) {
+                    chatMessages
+                } else {
+                    val turnIndex = chatMessages.indexOfFirst { it.id == "turn" }
+                    if (turnIndex >= 0) {
+                        chatMessages.toMutableList().also {
+                            it[turnIndex] = it[turnIndex].copy(parts = it[turnIndex].parts + liveParts)
+                        }
+                    } else {
+                        chatMessages + ChatMessage(id = "live-$subagentId", role = ChatRole.Assistant, parts = liveParts)
+                    }
+                }
+                items(displayMessages, key = { it.id }) { message ->
                     MessageBubble(
                         message = message,
                         versions = null,
@@ -191,7 +199,7 @@ fun SubagentChatScreen(subagentId: String, onBack: () -> Unit) {
                         onSwipeVersion = { _, _ -> },
                         onDelete = {},
                         onEdit = { _, _ -> },
-                        streaming = message.id == "live-$subagentId",
+                        streaming = liveItem != null && message.id in setOf("turn", "live-$subagentId"),
                     )
                 }
             }

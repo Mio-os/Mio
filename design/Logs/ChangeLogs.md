@@ -17,6 +17,12 @@
 - **验证**：`:core:domain:test` 全绿（新增 `TaskModelResolverTest` 3 例）+ 相关模块编译 + `:app:assembleDebug` + lineGate 硬门绿；未装机。
 - **连带**：docs/上下文压缩实现.md（§2.1 三态表 / §6.4 / 护栏 G5）+ architecture.md 两处 + 待办清单 #16 口径 + FILETREE（ModelInfo / ModelFormSheet / ModelEntity / TaskModelResolver / AssistantCompressParts / 新测试 / design 区两行）。
 
+## 2026-10-22 · 子代理三连修：思考档位继承 / 终稿 usage 统计行 / 整轮聚合块装箱
+
+- **改了什么**：① **思考继承**：`TaskAgentSpec/Runner` 加 `extraBody`，三个派发入口（同步/后台/续聊）用与主聊天逐字同款 `AgentToolCore.buildExtraBody(assistant, provider)`（`thinking.forType(provider.type).buildExtraBody()`）——主会话开「低」子代理即带「低」；② **usage 统计行**：mapper 整轮 usage 挂聚合消息 → `MessageStatsLine` 同款显示（`stats==null` 优雅降级只画 token 块，主聊天恒双块零变化）；③ **整轮聚合**：`SubagentTranscriptMapper` 重写——整个子代理运行 = **一条 assistant ChatMessage**（parts = [Thinking,Text?,Tool,…,Text(终稿)]）→ 分组/块装箱（>3 可折块进 FoldedBoxCard）/终稿盒外全部经 MessageBubble 免费回归。顺带修三处陈年暗伤：续聊路径 reasoning 落库（h.drop 锚曾静默失配）、终稿前的最终思考三入口统一落库、live 总线步末与终态三入口统一清空（终稿不再重复显示）；页面流式并入轮消息（live parts 追加到聚合消息末尾，非独立气泡）。
+- **影响什么逻辑**：子代理请求携带用户思考配置（之前恒不带 → 服务商默认关闭）；终稿下方显示整轮 token 统计行；多步运行显示为单气泡 + 折叠盒（3+ 块自动装箱、可展开），不再散成多气泡。
+- **验证**：`:core:domain` 462+ / `:core:tools` **44 例**（+1 思考继承探针转正式断言：`REQ extraBody={"reasoning_effort":"high"}`）+ feature:chat 单测 + assembleDebug + lineGate 绿。
+- **连带**：FILETREE（TaskAgentSpec/Runner/AgentToolCore 三入口/Mapper/MessageStatsLine/SubagentChatScreen）。
 ## 2026-10-22 · 修子代理页流式气泡顺序（live 合并为列表末位消息）
 
 - **改了什么**：`SubagentChatScreen` 流式渲染重构——去掉独立 `item("live")`（之前被排在列表头部 ⇒ 生成内容出现在任务上方 + 步末落库后同内容再现 = 顺序错 + 重复观感），改为**把 live 消息合并进 chatMessages 末位**（主聊天同款：在飞消息即列表最后一条，`streaming = id == live`）；步末落库后 live 清空、落库行原位接管。
