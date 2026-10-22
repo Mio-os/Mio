@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-22 · 提示词模式路由·B4：内置默认预设——播种 + 删除防线
+
+- **改了什么**：`BootstrapService` 新增 `seedBuiltinPreset`（幂等；**每次启动都查**——内置行被绕防线误删时开机自愈一次，它是 PRESET 兜底的结构前提）：内容源 = `DefaultPresetFactory.create()`（MR 12 项 DEFAULT_ORDER、8 marker 槽位、main/enhanceDefinitions 固定引导词——回流兜底铲除后的"死代码"就此**转正为播种数据源**，消费路径仍零引用）换 id `BUILTIN_PRESET_ID` 入库、名"内置默认预设"；构造器加 `PresetRepository`、Koin 装配同步。`PresetRepositoryImpl.delete` 对内置 id **抛可读错误**（`check` = 仓储层第二道防线；UI 灰显是第一道，B5）。
+- **影响什么逻辑**：PRESET 模式从此开箱即用——`builtin_default` 恒在（播种自愈 + 删除防线），resolver 链底永不悬空；**内置内容变更 = 对拍基准变更**（改它须同批重录 golden + 记 ChangeLogs）。
+- **验证**：`:core:repository:test` + `:app:assembleDebug` + `lineGate` 全绿；⚠ 本防线无 JVM 测试源集覆盖（core:repository 测试 = 纯映射面、无 Room 基建），删除拒绝的实测归 B6 装机真机（预设库对内置项点删除应报错不崩）。未出包。
+- **连带**：FILETREE 三节点（BootstrapService / DefaultPresetFactory / PresetRepositoryImpl）。
+
 ## 2026-10-22 · 提示词模式路由·B3：分叉接线——路线正式由注入模式决定
 
 - **改了什么**：`ChatPromptAssembler.assemble` 的路线分叉从「`presetId` 非空且解析得到」改为 **`PromptRouteResolver` 模式制**：生效模式 = 会话覆盖（新入参 `sessionPromptMode`）→ 助手 → SIMPLE；SIMPLE → `buildSimple`（零注入、**绑定不消费**）；PRESET → 载荷三层下沉（会话绑定当前恒 null、随 #47 落地〔分家 T9〕；助手绑定 → 内置 `builtin_default`；悬空逐层下沉；内置缺失 = 工程事故 ⇒ 空注入与 SIMPLE 同构）。`ChatGenerationRunner.generate` 加参透传；`ChatSendCoordinator`（session 对象在手）/`ChatRegenerator` 两处（getById）传 `session.promptMode`。

@@ -58,9 +58,10 @@ val appModule = module {
     single { com.mine.minechat.core.domain.tool.AgentEventBus() }
     // 子代理实时增量总线（只读页流式）
     single { com.mine.minechat.core.domain.tool.SubagentLiveBus() }
-    // 首次启动播种内置服务商/助手 + 恢复上次选中模型/助手/会话（会话恢复受设置「启动时回到原会话」门控；幂等）
+    // 首次启动播种内置服务商/助手/内置默认预设（BUILTIN_PRESET_ID，PRESET 模式兜底与对拍基准）
+    // + 恢复上次选中模型/助手/会话（会话恢复受设置「启动时回到原会话」门控；幂等）
     // + 记忆沉淀启动补漏（M1，15s 宽限后 7 天窗口回灌，方案 D5 触发⑤）
-    single { BootstrapService(get(), get(), get(), get(), get(), get(), get()) }
+    single { BootstrapService(get(), get(), get(), get(), get(), get(), get(), get()) }
     // 工具目录装配（自 core:tools 上移，§2.1 app = DI 装配层）：本地工具 = 萌百 + Hanime1 + 知识库 RAG + 工作环境（文件八件 + shell + 后台四件）+ 图片生成 + 记忆六组汇合 + 子代理两件 + 任务清单
     // （列表顺序即 UI 分区排序：搜索分区萌娘百科在上、Hanime1 在下；知识/工作环境/生图/记忆/子代理/任务清单分区按组 id 分流）
     // 两处 `get()` 是同一个**共享 OkHttpClient**（core:network 注册）：两组爬虫工具由此共用全应用那一个连接池

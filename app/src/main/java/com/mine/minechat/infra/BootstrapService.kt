@@ -1,6 +1,7 @@
 package com.mine.minechat.infra
 
 import com.mine.minechat.core.model.Assistant
+import com.mine.minechat.core.model.BUILTIN_PRESET_ID
 import com.mine.minechat.core.model.DEFAULT_ASSISTANT_ID
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
@@ -9,7 +10,9 @@ import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.MaintenanceGate
 import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
+import com.mine.minechat.core.domain.prompt.preset.DefaultPresetFactory
 import com.mine.minechat.core.domain.repository.AssistantRepository
+import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.SelectionStore
 import com.mine.minechat.core.domain.repository.SessionRepository
@@ -21,8 +24,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * 应用启动引导：首次启动把内置服务商 + 默认助手播种入 Room（幂等：已有数据即跳过），并选中首个助手。
+ * 应用启动引导：首次启动把内置服务商 + 默认助手 + 内置默认预设播种入 Room（幂等：已有数据即跳过），并选中首个助手。
  * 列表数据源从 MockData 迁到 Repository 后，这里是唯一的「初始数据」入口。
+ * 内置默认预设（[BUILTIN_PRESET_ID]，提示词模式路由 B4）：PRESET 模式的开箱即用载荷兜底 + 对拍基准——
+ * 不可删除（仓储层防线）、只读（要改 = 复制一份）；内容源 = `DefaultPresetFactory`（它自「回落兜底」
+ * 退役后作为播种数据源复活，消费路径仍零引用，见 st-boundary.md §1 第 5 条）。
  * 启动逻辑（2026-09-21）：设置 restoreLastSession 开 = 回到退出前会话（指针校验归属，失效落懒播种）；
  * 关 = 懒播种新聊天态；两态助手都恢复、都不建空会话。恢复走 restoreAssistant/restoreSession 纯内存回灌，
  * 不用 selectAssistant（其清空会话 + 异步抹指针，会与恢复值竞态互抹）。
@@ -39,6 +45,7 @@ import kotlinx.coroutines.launch
 class BootstrapService(
     private val providerRepo: ProviderRepository,
     private val assistantRepo: AssistantRepository,
+    private val presetRepo: PresetRepository,
     private val sessionRepo: SessionRepository,
     private val settingsRepo: SettingsRepository,
     private val selection: ChatSelection,
@@ -59,6 +66,7 @@ class BootstrapService(
         // invalidation 异步重发射，「刚写完就读」会拿到写前旧值（首启兜底读空跳过的真机定罪）。
         val seeding = launch {
             seedProviders()
+            seedBuiltinPreset()
             if (assistantRepo.assistantsNow().isEmpty()) {
                 Builtin.assistants.forEach { assistantRepo.upsert(it) }
             }
@@ -124,6 +132,21 @@ class BootstrapService(
         val existing = providerRepo.providers.first()
         if (existing.isEmpty()) {
             Builtin.providers.forEach { providerRepo.upsert(it) }
+        }
+    }
+
+    /**
+     * 播种内置默认预设（幂等：行在即跳过——随清库重建，本体不随版本覆盖用户手改的复制件）。
+     * 与服务商/助手不同：**每次启动都查**（不只首启），因为它的「存在」是 PRESET 模式兜底的
+     * 结构前提——被误删（绕过仓储防线直写 DB）= 开箱 ST 落空注入，启动自愈一次最稳。
+     */
+    private suspend fun seedBuiltinPreset() {
+        if (presetRepo.getById(BUILTIN_PRESET_ID) == null) {
+            presetRepo.upsert(
+                // 内容源 = DefaultPresetFactory（12 槽位对齐 ST 默认），身份换 [BUILTIN_PRESET_ID]
+                // （与 DEFAULT_ASSISTANT_ID="a1" 同款可读 id 风格；全零 UUID 是旧回落时代的 id，弃用）
+                DefaultPresetFactory.create().copy(id = BUILTIN_PRESET_ID, name = "内置默认预设"),
+            )
         }
     }
 }

@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import com.mine.minechat.core.database.dao.PresetDao
 import com.mine.minechat.core.database.db.MineChatDatabase
 import com.mine.minechat.core.domain.repository.PresetRepository
+import com.mine.minechat.core.model.BUILTIN_PRESET_ID
 import com.mine.minechat.core.model.TavernPreset
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -39,6 +40,9 @@ class PresetRepositoryImpl(
     }
 
     override suspend fun delete(id: String) {
+        // 内置默认预设不可删（铁律 → st-boundary.md §1 第 5 条：PRESET 载荷的兜底落点 + 对拍基准；
+        // UI 入口灰显是第一道，这里兜第二道——抛可读错误而非静默，静默 = 用户点了没反应）。
+        check(id != BUILTIN_PRESET_ID) { "内置默认预设不可删除（要改请复制一份）" }
         presetDao.deleteById(id)
     }
 }
