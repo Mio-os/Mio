@@ -73,7 +73,6 @@ internal fun SubagentChatDialog(subagentId: String, onDismiss: () -> Unit) {
     val live by liveBus.live.collectAsStateWithLifecycle()
     val liveItem = live?.takeIf { it.subagentId == subagentId && (it.text.isNotEmpty() || it.reasoning.isNotEmpty()) }
     var draft by rememberSaveable { mutableStateOf("") }
-    var notice by remember { mutableStateOf(false) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -138,11 +137,11 @@ internal fun SubagentChatDialog(subagentId: String, onDismiss: () -> Unit) {
                         )
                     }
                 }
-                SubagentReadOnlyBar(
+                ComposerBar(
                     draft = draft,
-                    onDraftChange = { draft = it; notice = false },
-                    showNotice = notice,
-                    onSend = { if (draft.isNotBlank()) notice = true },
+                    bindings = ComposerBindings(onDraftChange = { draft = it }),
+                    readOnly = true,
+                    enablePillGestures = false,
                 )
             }
         }
@@ -163,48 +162,4 @@ private fun subagentMeta(session: SubagentSession?): String {
     return "模型 ${session.modelId ?: "默认"} · $state$duration$tok · ${session.id}（只读，不可续聊）"
 }
 
-
-/** 底部只读输入条（UI 与主会话一致；发送不触发任何调用，仅提示只读）。 */
-@Composable
-private fun SubagentReadOnlyBar(
-    draft: String,
-    onDraftChange: (String) -> Unit,
-    showNotice: Boolean,
-    onSend: () -> Unit,
-) {
-    Surface(tonalElevation = 2.dp) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = onDraftChange,
-                    modifier = Modifier.weight(1f),
-                    placeholder = {
-                        Text(
-                            text = stringResource(R.string.chat_subagent_readonly),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    },
-                    maxLines = 3,
-                )
-                Spacer(Modifier.width(8.dp))
-                TextButton(onClick = onSend) {
-                    Text(stringResource(R.string.chat_subagent_send))
-                }
-            }
-            if (showNotice) {
-                Text(
-                    text = stringResource(R.string.chat_subagent_readonly),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-        }
-    }
-}
 

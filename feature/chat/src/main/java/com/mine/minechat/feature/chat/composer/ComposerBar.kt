@@ -72,6 +72,10 @@ fun ComposerBar(
     awaitingFirstToken: Boolean = false,
     bindings: ComposerBindings = ComposerBindings(),
     modifier: Modifier = Modifier,
+    /** 只读模式（子代理只读页）：发送/附件/模型/配置全部丢弃。 */
+    readOnly: Boolean = false,
+    /** 胶囊手势开关（只读页关掉单击/双击/长按）。 */
+    enablePillGestures: Boolean = true,
 ) {
     // 附件弹窗可见态：单击胶囊置 true，弹窗关闭/操作完成置 false
     var showAttachSheet by remember { mutableStateOf(false) }
@@ -103,15 +107,15 @@ fun ComposerBar(
         // 底部按钮行：模型图标（左）+ 胶囊热区（中）+ 发送/停止（右）
         ComposerBottomRow(
             modelName = bindings.modelName,
-            onModelClick = bindings.onModelClick,
-            onAttachTap = { showAttachSheet = true },
-            onPillDoubleClick = bindings.onPillDoubleClick,
-            onPillLongClick = bindings.onPillLongClick,
+            onModelClick = { if (!readOnly) bindings.onModelClick() },
+            onAttachTap = { if (!readOnly) showAttachSheet = true },
+            onPillDoubleClick = { if (enablePillGestures) bindings.onPillDoubleClick() },
+            onPillLongClick = { if (enablePillGestures) bindings.onPillLongClick() },
             messageAnimation = bindings.messageAnimation,
             generating = generating,
             awaitingFirstToken = awaitingFirstToken,
             contextRing = bindings.contextRing,
-            onSendClick = bindings.onSendClick,
+            onSendClick = { if (!readOnly) bindings.onSendClick() },
             onCancelGenerate = bindings.onCancelGenerate,
         )
         // 气泡底部留白：15dp
