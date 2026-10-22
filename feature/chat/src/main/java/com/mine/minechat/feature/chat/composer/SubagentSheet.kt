@@ -12,9 +12,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -38,10 +35,11 @@ internal fun SubagentSheet(
     show: Boolean,
     viewModel: SubagentViewModel = koinViewModel(),
     onDismiss: () -> Unit,
+    /** 点行 → 进子代理会话页（真路由页；调用方先收 sheet 再导航） */
+    onOpenSubagent: (String) -> Unit = {},
 ) {
     if (!show) return
     val sessions by viewModel.sessions.collectAsStateWithLifecycle()
-    var openId by remember { mutableStateOf<String?>(null) }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 16.dp)) {
@@ -67,7 +65,7 @@ internal fun SubagentSheet(
                 CardGroup {
                     sessions.forEach { session ->
                         item(
-                            onClick = { openId = session.id },
+                            onClick = { onDismiss(); onOpenSubagent(session.id) },
                             leadingContent = { EntityIcon(name = "子") },
                             headlineContent = {
                                 Text(session.task, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -94,9 +92,6 @@ internal fun SubagentSheet(
         }
     }
 
-    openId?.let { id ->
-        SubagentChatDialog(subagentId = id, onDismiss = { openId = null })
-    }
 }
 
 /** 状态行：状态 · 用时 · token（运行中无用时；失败附原因）。 */

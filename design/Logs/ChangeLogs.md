@@ -17,6 +17,12 @@
 - **验证**：`:core:domain:test` 全绿（新增 `TaskModelResolverTest` 3 例）+ 相关模块编译 + `:app:assembleDebug` + lineGate 硬门绿；未装机。
 - **连带**：docs/上下文压缩实现.md（§2.1 三态表 / §6.4 / 护栏 G5）+ architecture.md 两处 + 待办清单 #16 口径 + FILETREE（ModelInfo / ModelFormSheet / ModelEntity / TaskModelResolver / AssistantCompressParts / 新测试 / design 区两行）。
 
+## 2026-10-22 · 子代理会话页真路由化（Dialog → 路由页，inset 三 bug 根治）
+
+- **改了什么**：删除 SubagentChatDialog（第二窗口）；新建 SubagentChatScreen + SubagentChatRoute 真路由页（同主聊天 Activity 窗口：Scaffold + CenterAlignedTopAppBar + 只读 ComposerBar）；接线链 ComposerBindings.onOpenSubagent → ChatScreen → app 壳注册 entry；SubagentSheet 点行收 sheet 后导航；清理孤儿字符串与死注释。
+- **影响什么逻辑**：子代理页与主聊天**同窗同壳**——状态栏配色/图标明暗/IME/导航条全走 MainActivity 既有设置，Dialog 时代三个 inset bug（IME 弹高 / 顶压状态栏 / 状态栏黑底）根治；页面行为 = 主聊天减三样（去左上/右上、顶栏换任务+模型+状态、输入只读）。
+- **验证**：`:feature:chat:testDebugUnitTest` + `:app:assembleDebug` + lineGate 绿；未出包（装机后真机目验归用户）。
+- **连带**：FILETREE（SubagentChatScreen / ChatRoute / AppNavHost / ComposerBindings / SubagentSheet / SubagentViewModel）；工具异步方案 §6 复盘。
 ## 2026-10-22 · 子代理只读会话视图（思考/正文/工具/结果全展示，不可续聊）
 
 - **改了什么**：新增 SubagentChatDialog（feature:chat 全屏只读视图，从「子代理」面板点行进入）：顶栏=任务摘要/模型/状态/用时/token/子会话 id；消息流=任务 → 每步【思考折叠块 + 子代理正文 + 工具结果】→ 终稿；数据源 SubagentSessionRepository.observeMessages（运行中实时刷新）。子代理面板行改为进该视图（旧只读回放弹窗退役）。

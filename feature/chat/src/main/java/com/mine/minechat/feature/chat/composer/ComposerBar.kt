@@ -149,6 +149,7 @@ fun ComposerBar(
     SubagentSheet(
         show = showSubagentSheet,
         onDismiss = { showSubagentSheet = false },
+        onOpenSubagent = bindings.onOpenSubagent,
     )
 }
 

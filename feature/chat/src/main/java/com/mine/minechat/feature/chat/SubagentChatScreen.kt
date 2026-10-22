@@ -1,0 +1,158 @@
+package com.mine.minechat.feature.chat
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.minechat.core.designsystem.icon.AppIcons
+import com.mine.minechat.core.domain.repository.SubagentSessionRepository
+import com.mine.minechat.core.domain.tool.SubagentLiveBus
+import com.mine.minechat.core.model.ChatMessage
+import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.ChatRole
+import com.mine.minechat.core.model.SubagentMessage
+import com.mine.minechat.core.model.SubagentSession
+import com.mine.minechat.core.model.SubagentStatus
+import com.mine.minechat.feature.chat.composer.ComposerBar
+import com.mine.minechat.feature.chat.composer.ComposerBindings
+import com.mine.minechat.feature.chat.message.MessageBubble
+import com.mine.minechat.feature.chat.message.toChatMessages
+import org.koin.compose.koinInject
+
+/**
+ * 子代理会话页（2026-10-22 真路由化，用户定义：**与主聊天同一个页面，只做三处减法**）：
+ *  1. 去左上角（抽屉菜单）/ 右上角（新建会话）；
+ *  2. 顶栏换成 返回 + 任务 + 模型·状态·用时·token·sub-id；
+ *  3. ComposerBar 只读（发送/附件/模型/手势全丢弃，草稿本地）。
+ * 其余与主聊天一致：**同一 Activity 窗口**（状态栏配色/图标明暗/IME/导航条全走主窗口既有设置，
+ * 不再有 Dialog 第二窗口的 inset 错位）+ 同一套 MessageBubble 渲染 + LiveBus 流式逐字。
+ * 数据 = subagent.db transcript（observeMessages，运行中实时刷新）。
+ */
+@Composable
+fun SubagentChatScreen(subagentId: String, onBack: () -> Unit) {
+    val repo: SubagentSessionRepository = koinInject()
+    val liveBus: SubagentLiveBus = koinInject()
+    val session by produceState<SubagentSession?>(null, subagentId) {
+        value = runCatching { repo.getById(subagentId) }.getOrNull()
+    }
+    val messages by produceState(emptyList<SubagentMessage>(), subagentId) {
+        runCatching { repo.observeMessages(subagentId).collect { list -> value = list.sortedBy { it.seq } } }
+    }
+    val chatMessages = remember(messages) { messages.toChatMessages() }
+    val live by liveBus.live.collectAsStateWithLifecycle()
+    val liveItem = live?.takeIf { it.subagentId == subagentId && (it.text.isNotEmpty() || it.reasoning.isNotEmpty()) }
+    var draft by rememberSaveable { mutableStateOf("") }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            CenterAlignedTopAppBar(
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(AppIcons.Chevron_Right, contentDescription = stringResource(R.string.chat_subagent_close))
+                    }
+                },
+                title = {
+                    Column(Modifier.fillMaxWidth()) {
+                        Text(
+                            text = session?.task ?: subagentId,
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = subagentMeta(session),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.outline,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
+            )
+        },
+        bottomBar = {
+            Column {
+                ComposerBar(
+                    draft = draft,
+                    bindings = ComposerBindings(onDraftChange = { draft = it }),
+                    readOnly = true,
+                    enablePillGestures = false,
+                )
+            }
+        },
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (liveItem != null) {
+                item(key = "live") {
+                    val parts = buildList {
+                        if (liveItem.reasoning.isNotEmpty()) add(ChatMessagePart.Thinking(liveItem.reasoning))
+                        if (liveItem.text.isNotEmpty()) add(ChatMessagePart.Text(liveItem.text))
+                    }
+                    MessageBubble(
+                        message = ChatMessage(id = "live-$subagentId", role = ChatRole.Assistant, parts = parts),
+                        versions = null,
+                        onRegenerate = {},
+                        onSwipeVersion = { _, _ -> },
+                        onDelete = {},
+                        onEdit = { _, _ -> },
+                        streaming = true,
+                    )
+                }
+            }
+            items(chatMessages, key = { it.id }) { message ->
+                MessageBubble(
+                    message = message,
+                    versions = null,
+                    onRegenerate = {},
+                    onSwipeVersion = { _, _ -> },
+                    onDelete = {},
+                    onEdit = { _, _ -> },
+                )
+            }
+        }
+    }
+}
+
+/** 顶栏 meta：模型 · 状态 · 用时 · token · sub-id（只读声明）。 */
+private fun subagentMeta(session: SubagentSession?): String {
+    if (session == null) return "读取中…"
+    val state = when (session.status) {
+        SubagentStatus.RUNNING -> "运行中…"
+        SubagentStatus.FINISHED -> "完成"
+        SubagentStatus.FAILED -> "失败" + (session.error?.let { "：$it" } ?: "")
+        SubagentStatus.CANCELLED -> "已取消"
+        SubagentStatus.INTERRUPTED -> "进程中断"
+    }
+    val duration = session.finishedAt?.let { " · ${(it - session.createdAt) / 1000} 秒" } ?: ""
+    val tok = session.usage?.let { " · ${it.promptTokens + it.completionTokens} tok" } ?: ""
+    return "模型 ${session.modelId ?: "默认"} · $state$duration$tok · ${session.id}（只读）"
+}

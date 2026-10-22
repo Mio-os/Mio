@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.stateIn
 
 /**
  * 子代理会话 sheet VM（工具异步 T4）：只看**当前会话**名下的子代理会话（父会话绑定）。
- * 只读查看（SubagentChatDialog）直接经仓库 observeMessages 拉取，不经本 VM。
+ * 只读查看页（SubagentChatScreen，真路由）直接经仓库 observeMessages 拉取，不经本 VM。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SubagentViewModel(

@@ -132,6 +132,7 @@ internal fun buildComposerBindings(
     onLocalToolsClick: (String) -> Unit,
     onMcpClick: (String) -> Unit,
     onThinkingMoreClick: (String) -> Unit,
+    onOpenSubagent: (String) -> Unit,
 ): ComposerBindings = ComposerBindings(
     modelName = modelName,
     hazeState = hazeState,
@@ -158,6 +159,7 @@ internal fun buildComposerBindings(
     onBindingClick = { onTavernBindingClick(currentAssistantId) },
     onLocalToolsClick = { onLocalToolsClick(currentAssistantId) },
     onMcpClick = { onMcpClick(currentAssistantId) },
+    onOpenSubagent = onOpenSubagent,
 )
 
 /**

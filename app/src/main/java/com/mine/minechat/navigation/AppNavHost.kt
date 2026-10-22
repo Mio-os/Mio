@@ -32,8 +32,10 @@ import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.feature.assistant.navigation.AssistantThinkingRoute
 import com.mine.minechat.feature.assistant.navigation.AssistantTavernBindingRoute
 import com.mine.minechat.feature.chat.ChatScreen
+import com.mine.minechat.feature.chat.SubagentChatScreen
 import com.mine.minechat.feature.chat.ChatSessionNavigator
 import com.mine.minechat.feature.chat.navigation.ChatRoute
+import com.mine.minechat.feature.chat.navigation.SubagentChatRoute
 import com.mine.minechat.feature.home.HomeScreen
 import com.mine.minechat.feature.home.navigation.HomeRoute
 import com.mine.minechat.feature.tools.navigation.AssistantLocalToolsRoute
@@ -193,8 +195,13 @@ private fun AppNavDisplay(
                         onLocalToolsClick = { id -> backStack.add(AssistantLocalToolsRoute(id)) },
                         onMcpClick = { id -> backStack.add(AssistantMcpToolsRoute(id)) },
                         onThinkingMoreClick = { id -> backStack.add(AssistantThinkingRoute(id)) },
+                        onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
                     )
                 }
+            }
+            // 子代理会话只读页（2026-10-22 真路由化：同主聊天窗口，入口 = 配置面板「子代理」行点击）
+            entry<SubagentChatRoute> { key ->
+                SubagentChatScreen(subagentId = key.subagentId, onBack = { backStack.removeLastOrNull() })
             }
             entry<UserProfileRoute> {
                 SharedTransitionBridge {
