@@ -374,11 +374,10 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── ProviderDetailScreen.kt · 提供商详情页薄壳（VM 注入 + 页签态 tab/弹层态 showPicker·showAdd + Snackbar 回执；切页签清焦点；切到「模型」自动重拉远端目录；保存/测试/获取/添加四动作接底部两圆）
 │   │       │   ├── component/      · 提供商私有子组件（列表骨架/详情页骨架/配置/模型 + 弹窗）
 │   │       │   │   ├── ProviderListContent.kt · 列表页无状态骨架（SettingsPage 骨架 contentScrollable=false——列表体自持 LazyColumn fillMaxSize，页边距/底距归骨架；右上新建 / 公共 EntityCard 纵列表 + 整卡长按拖拽排序（reorderable + 拖拽缩放 0.95）+ 行尾三点弹层入口 / 三点动作弹层·新建·公共 ConfirmDeleteDialog 挂载；副标题=格式名·已禁用文字表达，禁用不整卡着色）；主件只留菜单目标态，拖拽机器整台下沉 ProviderReorderableList
-│   │       │   │   ├── ProviderDetailContent.kt · 详情页无状态骨架（2026-10-22 底栏改版）：套公共 SettingsTabsPage（折叠顶栏纯文字标题 = savedName + 悬浮药丸两页 配置/模型，**瞬切无横滑**）+ 底部 `[圆 · 药丸 · 圆]` 两动作圆（ProviderTabAction）；配置页圆 = 测连接/保存、模型页圆 = 获取模型/手动添加；键盘沉降与 imePadding 由骨架统一消费
+│   │       │   │   ├── ProviderDetailContent.kt · 详情页无状态骨架（2026-10-22 底栏改版）：套公共 SettingsTabsPage（折叠顶栏纯文字标题 = savedName + 悬浮药丸两页 配置/模型，**瞬切无横滑**）+ 底部 `[圆 · 药丸 · 圆]` 两动作圆（公共 SegmentTabAction）；配置页圆 = 测连接/保存、模型页圆 = 获取模型/手动添加；键盘沉降与 imePadding 由骨架统一消费
 │   │       │   │   ├── ProviderDialogs.kt · 弹窗：新建=类型三分段 SegmentedChoiceRow（**唯一一次格式选择**）+ 定型提示文案 `provider_format_fixed_hint` + 名称输入走公共 EditorTextField；三点动作弹层 ProviderActionSheet=公共 EntityActionSheet 薄委托（仅删除，关弹层后进公共 ConfirmDeleteDialog）；providerTypeName 类型显示名与配置页只读行/列表副标题共用
 │   │       │   │   ├── ProviderConfigContent.kt · 提供商配置内容（**首行 API 格式只读行** ProviderFormatRow——创建即定型、无切换入口；四输入框走公共 EditorTextField：名称/APIKey/API 地址/路径，地址·路径带 isError+supportingText 错误态；启用开关=路径下方私有 PlainToggleRow 裸行无气泡即时落库，Switch 配色走公共 editorSwitchColors；保存入口 = 详情页底部右圆（2026-10-22；顶栏文字保存已撤）；连接三字段内聚 ProviderConnectionFields）
 │   │       │   │   ├── ProviderModelsContent.kt · 归属模型内容（2026-10-22 撤底部悬浮工具泡；主件只留弹层挂载：单列模型行卡列表〔每行卡尾部「设置」= 编辑入口，与整卡点击同路〕；挑选器/新建弹层由详情页底部圆经上提的 showPicker/showAdd 状态驱动；卡片长按 = 删除确认，挑选器**取消勾选**卸载走静默路径；列表底部避让 = segmentTabClearance）
-│   │       │   │   ├── ProviderTabAction.kt · 底部动作圆（2026-10-22）：44dp 圆 + surfaceContainerHigh + 3dp 投影；圆内 20dp 图标或转圈（loading）；enabled=false 降透明度；图标钮必带 contentDescription
 │   │       │   │   ├── ModelFormSheet.kt   · 模型表单弹层（模型 ID/显示名走公共 EditorTextField，编辑时 ID readOnly 锁定；CHAT 条件四件 = ChatModelSelectors：上下文窗口（纯数字键盘·只收数字·空串=0=未手填〔占位显示默认 262000〕）/输入模态/输出模态/能力）
 │   │       │   │   └── ModelPickerSheet.kt · 模型挑选弹层（单列模型行卡列表，点行卡**抬手即切换挂载**〔M3 标准点击 + 涟漪〕；同行连点窗口 300ms 把第二击并入上一次意图、目标态按「设为该态」幂等执行；搜索框无 label 裸框穿公共皮肤 editorFieldColors+12dp 圆角）；主件只留查询态+全选判定+弹层骨架，搜索框/全选行/结果列表（含过滤）各自私有子件
 │   │       │   ├── navigation/ProviderRoute.kt · ProviderRoute（data object）+ ProviderDetailRoute(providerId)
@@ -711,9 +710,9 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── src/main/
 │           ├── java/com/mine/minechat/feature/memory/
 │           │   ├── MemoryViewModel.kt · 设置页 VM（files = GLOBAL filesFlow〔UI 按 category 列分两栏〕/ status / runs / clearHistory / tab / message / organize() 全局手动沉淀 / createFile(name)〔页签定栏〕/ exportTo〔zip 条目 = 栏目录/名〕）
-│           │   ├── MemoryScreen.kt · 设置页薄壳（两栏页签〔按 category 列过滤〕+ 顶栏三钮 + 空态一行 + MemoryHistoryDialog + AppSnackbarState；@Preview）
+│           │   ├── MemoryScreen.kt · 设置页薄壳（两栏页签〔按 category 列过滤〕+ 顶栏仅新建 + 底部两动作圆〔历史/手动沉淀〕+ 空态居中 + MemoryHistoryDialog + AppSnackbarState；@Preview）
 │           │   ├── AssistantMemoryViewModel.kt · 助手记忆页 VM（路由 assistantId 钉死——files = 该助手域 filesFlow〔按 category 列分两栏〕/ status = ASSISTANT 聚合键 / runs / clearHistory / organize() / createFile(name)〔页签定栏〕/ message）
-│           │   ├── AssistantMemoryScreen.kt · 助手记忆页薄壳（两栏页签〔按 category 列过滤〕+ 顶栏三钮 + 空态一行 + MemoryHistoryDialog；@Preview）
+│           │   ├── AssistantMemoryScreen.kt · 助手记忆页薄壳（两栏页签〔按 category 列过滤〕+ 顶栏仅新建 + 底部两动作圆〔历史/沉淀〕+ 空态居中 + MemoryHistoryDialog；@Preview）
 │           │   ├── MemoryFileEditViewModel.kt · 编辑页 VM（load(name,category,scope,assistantId) 四元组；UiState.key = 定位锚重命名不漂移；save 走 updateFileFields〔name→newName 重命名语义〕）
 │           │   ├── MemoryFileEditScreen.kt · 编辑页薄壳（EditorTextField 四字段〔文件名/描述/别名/正文〕+ 保存直写 + 字节提示 + 逃生口警示；@Preview）
 │           │   ├── component/MemorySections.kt · memoryFileItems 文件行集（EntityCard：name 即标题 + description 尾注 + 行尾日期；三处复用）
@@ -1502,6 +1501,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── SettingsTabsPage.kt · 页签式设置/编辑页统一骨架（折叠顶栏 + **悬浮底部页签条** + 页签内滚；tabs/selectedTab/onTabSelect 为骨架参数；**悬浮覆盖型**——content 全高 fillMaxSize，SegmentTabRow 药丸**动态撑开**浮于内容之上（左右 pageSideInset 边距内 fillMaxWidth、分段 weight 等分、底边距 segmentTabBottomMargin 28dp〔人因学定型〕，BottomCenter overlay + 投影），**内容从条底下穿过**（世界书悬浮「添加条目」同款语义，用户参照主聊天页悬浮工具条）；**宿主滚动容器 bottom 避让规约 = Dimens.segmentTabClearance（108dp）**，世界书悬浮「添加条目」按钮仍用 fabClearance=88 两 token 分工；键盘沉降〔IME inset 快照态驱动 AnimatedVisibility，弹出沉/收起浮〕+ 手势条避让骨架统一给；tabs=null 单页形态=世界书详情；imePadding 骨架统一消费——硬约束，CursorFollowTextField 顶起协议的物理前提；记忆（全局/助手）/预设详情/预设条目编辑/世界书详情/世界书条目编辑/知识库详情/工作环境详情/助手思考等页共用；snackbarHost 槽（与 SettingsPage 同款）；PrimaryTabRow 仅抓包详情弹层 Pager 场景；**2026-10-22 起可选 `bottomBarLeading`/`bottomBarTrailing` 槽**：非空时药丸收窄为 weight、两侧各一枚 44dp 动作圆（提供商详情用它挂测连接/保存/获取/添加；全 null 时旧行为逐字不变）；提供商详情已套本骨架）
 │           │   │   ├── SettingsLayout.kt   · 设置布局（SettingsCollapsingTopBar + rememberSettingsTopAppBarState）
 │           │   │   ├── SegmentTabRow.kt    · 分段页签条（**动态撑开的悬浮药丸**：父给宽度上限内 fillMaxWidth 撑满〔左右屏幕边距归宿主〕、分段 weight(1f) 等分；禁止悬浮 wrap 结构子项无约束 fillMaxSize；段高 36/容器 44dp 药丸〔corner 22/18 全圆，iOS HIG 触控甜区〕+ 投影 3dp + LocalMinimumInteractiveComponentEnforcement=false 关 M3 48dp 触达虚胖；选中段 = surfaceBright 浮起胶囊 + onSurface、未选中透明 + onSurfaceVariant〔选中态不用 primaryContainer〕；页签页唯一标准——SettingsTabsPage 悬浮底条；与 SegmentedChoiceRow 的 M3 分段按钮是两个家族）
+│           │   │   ├── SegmentTabAction.kt · 底部药丸两侧动作圆（2026-10-22）：44dp 圆 + surfaceContainerHigh + 3dp 投影；圆内 20dp 图标或转圈（loading）；enabled=false 降透明度；图标钮必带 contentDescription；提供商详情与记忆页共用
 │           │   │   ├── SectionLabel.kt     · 列表分区组头（titleSmall 主色小标题；预设条目页「已挂载/未挂载」+ 世界书详情「条目」共用；零字符串资源）
 │           │   │   ├── SegmentedChoiceRow.kt · M3 分段按钮选择行（单选 SegmentedChoiceRow + 多选 SegmentedMultiChoiceRow，泛型 options/label；选中无打勾仅高亮；提供商类型/MCP 传输/模型类型·模态·能力/主题色彩模式/配色方案 9 处手写副本收编）
 │           │   │   ├── HollowThumbSlider.kt · 空心环滑块滑条（连续滑条唯一标准：知识库 topK/阈值 + 助手背景不透明度共用）：M3 Slider 只留拖动/吸附/无障碍，视觉全交 HollowSliderTrack 自绘；滑块槽用 2×环宽隐形占位撑出（M3 触摸映射与自绘几何同源）；封装 alpha28 SliderState 重载的 thumb/track 成对插槽，调用方只传 rememberSliderState 的 state

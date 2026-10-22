@@ -1,7 +1,9 @@
 package com.mine.minechat.feature.memory
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -17,12 +19,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.AppSnackbarHost
 import com.mine.minechat.core.designsystem.component.AppSnackbarState
 import com.mine.minechat.core.designsystem.component.CardGroup
+import com.mine.minechat.core.designsystem.component.SegmentTabAction
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
@@ -120,35 +124,51 @@ private fun AssistantMemoryContent(
         onTabSelect = onTabSelect,
         horizontalPadding = true,
         snackbarHost = snackbarHost,
+        // 顶栏只留「新建」；历史/手动沉淀挪到底部两圆（2026-10-22，与提供商页同语言）
         topBarActions = {
-            IconButton(onClick = onShowHistory) {
-                Icon(AppIcons.History, contentDescription = stringResource(R.string.memory_history_title))
-            }
-            IconButton(onClick = onOrganize) {
-                Icon(AppIcons.Refresh, contentDescription = stringResource(R.string.assistant_memory_organize))
-            }
             IconButton(onClick = onAddFile) {
                 Icon(AppIcons.Add, contentDescription = stringResource(R.string.memory_tab_add_file))
             }
         },
+        bottomBarLeading = {
+            SegmentTabAction(
+                icon = AppIcons.History,
+                contentDescription = stringResource(R.string.memory_history_title),
+                onClick = onShowHistory,
+            )
+        },
+        bottomBarTrailing = {
+            SegmentTabAction(
+                icon = AppIcons.Refresh,
+                contentDescription = stringResource(R.string.assistant_memory_organize),
+                onClick = onOrganize,
+            )
+        },
     ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(top = Dimens.spacingM),
-            verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
-        ) {
-            val viewTab = tab == 0
-            val shown = files.filter { (it.category == MemoryCategory.PROFILE) == viewTab }
-            if (shown.isEmpty()) {
+        val viewTab = tab == 0
+        val shown = files.filter { (it.category == MemoryCategory.PROFILE) == viewTab }
+        if (shown.isEmpty()) {
+            // 空态居中（对齐 MCP / 知识库等页；2026-10-22 用户令）
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
                 Text(
                     text = stringResource(R.string.memory_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.padding(top = Dimens.spacingM),
                 )
-            } else {
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = Dimens.spacingM),
+                verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+            ) {
                 CardGroup {
                     memoryFileItems(files = shown, onFileClick = onFileClick)
                 }

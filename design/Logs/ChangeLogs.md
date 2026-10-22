@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-22 · 记忆页底栏调整：历史/沉淀挪到底部两圆 + 空态居中
+
+- **改了什么**：公共动作圆上提为 `SegmentTabAction`（原提供商私有的 `ProviderTabAction` 删除，提供商改用公共件）；全局记忆页与助手记忆页顶栏**只留「新建」**，「历史记录」与「手动沉淀」挪到底部药丸两侧（左历史 / 右沉淀），复用 `SettingsTabsPage` 的左右槽；「暂无记忆」从左上角改为**内容区居中**（对齐 MCP / 知识库页）。
+- **影响什么逻辑**：两页视觉与提供商详情统一为 `[圆·药丸·圆]`；空态不再贴顶；动作仍是原来的 `showHistory` / `organize`。
+- **⚠ 已知边界**：`memory_runs` 只按**域**（GLOBAL / ASSISTANT）存，没有「栏」（用户画像 / 综合记忆）字段，且一次沉淀同时覆盖两栏 ⇒ **两个页签共用同一份历史、同一个手动沉淀动作**，不是按栏拆分的记录。要真正按栏拆，需给 `memory_runs` 加栏字段并让沉淀引擎按栏跑（memory.db 会清库）——本次未做，待用户拍板。
+- **验证**：`:core:designsystem` + `:feature:provider` + `:feature:memory` + `:app:compileDebugKotlin` 全绿；**按要求未出包、未装机**。
+- **连带**：FILETREE（SegmentTabAction / 记忆两页 / 提供商 Content / 删 ProviderTabAction）。
+
 ## 2026-10-22 · 设置页图标替换：工作环境 / 记忆改用新 SVG
 
 - **改了什么**：`Ic_Settings_WorkEnv` 改为 `design/SVG/workenv-new.svg`（圆环 + 中心点）；`Ic_Settings_Memory` 改为 `design/SVG/memory.svg`（书签描边）。两枚都换成 960 栅格 + `group(translationY=960)` 的 ImageVector 写法（与 `Ic_Settings_Tools` 同法），图标名/`AppIcons` 键不变。

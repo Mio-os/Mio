@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import com.mine.minechat.core.designsystem.component.SegmentTabAction
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -61,7 +62,7 @@ internal fun ProviderDetailContent(
         snackbarHost = snackbarHost,
         bottomBarLeading = {
             if (tab == 0) {
-                ProviderTabAction(
+                SegmentTabAction(
                     icon = AppIcons.Model_Test,
                     contentDescription = stringResource(R.string.provider_test_connection),
                     onClick = onTestConnection,
@@ -69,7 +70,7 @@ internal fun ProviderDetailContent(
                     loading = uiState.testing,
                 )
             } else {
-                ProviderTabAction(
+                SegmentTabAction(
                     icon = AppIcons.Refresh,
                     contentDescription = stringResource(R.string.provider_fetch_models),
                     onClick = onFetchModels,
@@ -79,13 +80,13 @@ internal fun ProviderDetailContent(
         },
         bottomBarTrailing = {
             if (tab == 0) {
-                ProviderTabAction(
+                SegmentTabAction(
                     icon = AppIcons.Save,
                     contentDescription = stringResource(R.string.provider_save),
                     onClick = onSave,
                 )
             } else {
-                ProviderTabAction(
+                SegmentTabAction(
                     icon = AppIcons.Add,
                     contentDescription = stringResource(R.string.provider_add_model),
                     onClick = { onShowAddChange(true) },

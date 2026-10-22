@@ -1,4 +1,4 @@
-package com.mine.minechat.feature.provider.component
+package com.mine.minechat.core.designsystem.component
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -15,15 +15,17 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
 
 // 动作圆内图标尺寸（44dp 圆内 20dp 图标，四周 12dp 呼吸）
-private val ProviderTabActionIconSize = 20.dp
+private val SegmentTabActionIconSize = 20.dp
 
 /**
- * 提供商详情·底部药丸两侧的动作圆（2026-10-22）：与 `SegmentTabRow` 同高同色同投影，
+ * 底部药丸两侧的动作圆（2026-10-22）：与 [SegmentTabRow] 同高同色同投影，
  * 圆内只有图标（[contentDescription] 必填，图标钮没有文字可读）。
- * [loading] = 进行中（测试连接 / 拉取目录）→ 圆内换转圈；[enabled] = false 时降透明度但仍占位。
+ * [loading] = 进行中 → 圆内换转圈；[enabled] = false 时降透明度但仍占位。
+ *
+ * 两次法则上提：提供商详情（测连接/保存/获取/添加）与记忆页（历史/沉淀）共用。
  */
 @Composable
-internal fun ProviderTabAction(
+fun SegmentTabAction(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
@@ -43,7 +45,7 @@ internal fun ProviderTabAction(
         Box(contentAlignment = Alignment.Center) {
             if (loading) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(ProviderTabActionIconSize),
+                    modifier = Modifier.size(SegmentTabActionIconSize),
                     strokeWidth = 2.dp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -51,7 +53,7 @@ internal fun ProviderTabAction(
                 Icon(
                     imageVector = icon,
                     contentDescription = contentDescription,
-                    modifier = Modifier.size(ProviderTabActionIconSize),
+                    modifier = Modifier.size(SegmentTabActionIconSize),
                     tint = if (enabled) {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     } else {
