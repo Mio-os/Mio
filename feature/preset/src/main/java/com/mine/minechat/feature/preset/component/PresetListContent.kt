@@ -23,6 +23,7 @@ import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.model.BUILTIN_PRESET_ID
 import com.mine.minechat.feature.preset.PresetListItem
 import com.mine.minechat.feature.preset.PresetUiState
 import com.mine.minechat.feature.preset.R
@@ -76,6 +77,8 @@ internal fun PresetListContent(
                     val displayName = preset.name.ifBlank { stringResource(R.string.preset_untitled) }
                     EntityCard(
                         title = displayName,
+                        // 内置默认预设（B5）：徽标 + 无删除入口（要改 = 复制一份；仓储层另有防线）
+                        badge = if (preset.id == BUILTIN_PRESET_ID) stringResource(R.string.preset_builtin_badge) else null,
                         onClick = { onPresetClick(preset.id) },
                         onMore = { menuFor = preset },
                     )

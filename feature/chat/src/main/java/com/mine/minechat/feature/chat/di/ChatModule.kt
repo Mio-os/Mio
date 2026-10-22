@@ -15,6 +15,7 @@ import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.minechat.feature.chat.message.DisplayRegexSlowListStore
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentHost
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
+import com.mine.minechat.feature.chat.composer.PromptModeViewModel
 import com.mine.minechat.feature.chat.composer.SessionMemoryViewModel
 import com.mine.minechat.feature.chat.composer.SubagentViewModel
 import com.mine.minechat.feature.chat.composer.TodoViewModel
@@ -29,8 +30,9 @@ val chatModule = module {
     // ST 组装管线接线面（PresetRepository/WorldBookRepository/RegexRepository/SettingsRepository/ModelRepository → PromptBuilder；
     // SettingsRepository 供 {{user}}/{{persona}} 宏接线读用户档案，ModelRepository 供编辑落库烘焙解析 {{model}} 显示名）
     single { ChatPromptAssembler(get(), get(), get(), get(), get()) }
-    // 显示端正则脚本流（方案 B 显示通道收集面：ChatSelection/Assistant/Preset/Regex 四路 Room Flow → 渲染端换肤）
-    single { ChatDisplayScripts(get(), get(), get(), get()) }
+    // 显示端正则脚本流（方案 B 显示通道收集面：四路 Room Flow → 渲染端换肤；sessionRepo 供会话级
+    // 注入模式覆盖——SIMPLE 下预设内置脚本不收集，口径同组装侧路线 = 模式唯一权威）
+    single { ChatDisplayScripts(get(), get(), get(), get(), get()) }
     // 生成宿主（2026-09-25 进程级保活）：**生命周期随进程，不随页面进出**（先例 LogcatRecorder）——
     // 生成跑在宿主自己的 scope 上，进 Home 真换页 / 切会话 / 退后台都不中断；ChatViewModel 退化为按
     // nav entry 创建的门面，只转发（见 ChatGenerationHost / ChatViewModel 的 KDoc）。
@@ -94,6 +96,8 @@ val chatModule = module {
     viewModelOf(::SessionMemoryViewModel)
     // 子代理会话 sheet VM（T4 真会话化）：只看当前会话名下的子代理（observeByParent + 过程回放）
     viewModelOf(::SubagentViewModel)
+    // 提示词注入模式 sheet VM（B5）：当前会话的覆盖值流 + 就地写库；tile 值与 sheet 共用同一实例
+    viewModelOf(::PromptModeViewModel)
     // 任务清单进度卡 VM（T2）：会话级内存清单流（零持久化）
     viewModelOf(::TodoViewModel)
     // 定时唤醒（T3）：运行器自持 scope 30s 扫到期；投递接线只在目标会话可见时拉起一轮（进程级单例，createdAtStart 即启动）

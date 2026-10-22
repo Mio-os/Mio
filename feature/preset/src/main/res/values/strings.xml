@@ -15,6 +15,8 @@
     <string name="preset_export">导出</string>
     <string name="preset_export_success">导出成功</string>
     <string name="preset_export_failed">导出失败，请重试</string>
+    <!-- 内置默认预设（B5：不可删除，要改 = 复制一份；PRESET 模式载荷兜底 + 对拍基准） -->
+    <string name="preset_builtin_badge">内置</string>
     <string name="preset_delete">删除</string>
     <string name="preset_delete_title">删除预设</string>
     <string name="preset_delete_message">确定删除「%1$s」吗？此操作不可撤销。</string>

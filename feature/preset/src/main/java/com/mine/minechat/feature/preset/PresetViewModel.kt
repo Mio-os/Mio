@@ -10,6 +10,7 @@ import com.mine.minechat.core.domain.prompt.preset.DefaultPresetFactory
 import com.mine.minechat.core.domain.prompt.preset.StPresetExporter
 import com.mine.minechat.core.domain.prompt.preset.StPresetMapper
 import com.mine.minechat.core.domain.prompt.regex.StRegexMapper
+import com.mine.minechat.core.model.BUILTIN_PRESET_ID
 import com.mine.minechat.core.model.RegexScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -120,6 +121,9 @@ class PresetViewModel(
         return true
     }
 
-    /** 删除预设（级联明细 + 内置正则；引用助手回落默认）；默认预设的拦截在 UI 层（无删除入口）。 */
-    fun onDelete(id: String) = viewModelScope.launch { repository.delete(id) }
+    /** 删除预设（级联明细 + 内置正则）。内置默认预设三道防线：本兜底静默拒 + UI 无删除入口（PresetActionSheet）+ 仓储层可读错误。 */
+    fun onDelete(id: String) {
+        if (id == BUILTIN_PRESET_ID) return
+        viewModelScope.launch { repository.delete(id) }
+    }
 }

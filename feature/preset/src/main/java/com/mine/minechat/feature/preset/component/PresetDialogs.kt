@@ -14,6 +14,7 @@ import com.mine.minechat.core.designsystem.component.CreateImportDialog
 import com.mine.minechat.core.designsystem.component.EntityActionSheet
 import com.mine.minechat.core.designsystem.component.SheetAction
 import com.mine.minechat.core.designsystem.icon.AppIcons
+import com.mine.minechat.core.model.BUILTIN_PRESET_ID
 import com.mine.minechat.feature.preset.PresetListItem
 import com.mine.minechat.feature.preset.R
 import kotlinx.serialization.json.Json
@@ -22,6 +23,8 @@ import kotlinx.serialization.json.JsonElement
 /**
  * 三点操作弹层（委托公共 EntityActionSheet，2026-09-18 上提归一）：复制 / 导出 / 删除。
  * 导出点击不关弹层——文件选择器回调后再统一收起（导出流程见 PresetScreen）。
+ * 内置默认预设（[BUILTIN_PRESET_ID]）**不给删除入口**（复制一份后可随意改删复制件；
+ * 仓储层另有可读错误防线），复制/导出照常。
  */
 @Composable
 internal fun PresetActionSheet(
@@ -33,24 +36,32 @@ internal fun PresetActionSheet(
 ) {
     EntityActionSheet(
         title = preset.name,
-        actions = listOf(
-            SheetAction(
-                icon = AppIcons.Chat_CopyOutline,
-                label = stringResource(R.string.preset_copy),
-                onClick = onCopy,
-            ),
-            SheetAction(
-                icon = AppIcons.Composer_File,
-                label = stringResource(R.string.preset_export),
-                onClick = onExport,
-            ),
-            SheetAction(
-                icon = AppIcons.Settings_Delete,
-                label = stringResource(R.string.preset_delete),
-                destructive = true,
-                onClick = onDelete,
-            ),
-        ),
+        actions = buildList {
+            add(
+                SheetAction(
+                    icon = AppIcons.Chat_CopyOutline,
+                    label = stringResource(R.string.preset_copy),
+                    onClick = onCopy,
+                ),
+            )
+            add(
+                SheetAction(
+                    icon = AppIcons.Composer_File,
+                    label = stringResource(R.string.preset_export),
+                    onClick = onExport,
+                ),
+            )
+            if (preset.id != BUILTIN_PRESET_ID) {
+                add(
+                    SheetAction(
+                        icon = AppIcons.Settings_Delete,
+                        label = stringResource(R.string.preset_delete),
+                        destructive = true,
+                        onClick = onDelete,
+                    ),
+                )
+            }
+        },
         onDismiss = onDismiss,
     )
 }

@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.attachments.AttachmentChips
@@ -46,6 +47,7 @@ import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
 import dev.chrisbanes.haze.HazeState
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import org.koin.androidx.compose.koinViewModel
 
 // 输入栏：气泡离屏幕左右 / 底部（键盘弹起时 0）恒 ComposerDimens.barMargin，整体高度随输入内容自适应
 private val composerBarCornerRadius = 24.dp
@@ -83,6 +85,10 @@ fun ComposerBar(
     var showSessionMemory by remember { mutableStateOf(false) }
     // 子代理会话 sheet 可见态（配置区「子代理」块，T4）：同样先收附件弹窗
     var showSubagentSheet by remember { mutableStateOf(false) }
+    // 提示词注入模式 sheet（B5）：绑定 tile 点击改道至此；tile 值与 sheet 共用同一 VM 实例
+    var showPromptMode by remember { mutableStateOf(false) }
+    val promptModeViewModel: PromptModeViewModel = koinViewModel()
+    val sessionPromptMode by promptModeViewModel.sessionMode.collectAsStateWithLifecycle()
     // 输入框内部状态：以 ViewModel 的 draft 为源初始化，再用两条 effect 与其双向同步
     val textFieldState = rememberTextFieldState(initialText = draft)
     ComposerDraftSync(
@@ -133,11 +139,13 @@ fun ComposerBar(
         onCompressParamsChange = bindings.onCompressParamsChange,
         onCompressNow = bindings.onCompressNow,
         onThinkingMoreClick = bindings.onThinkingMoreClick,
-        onBindingClick = bindings.onBindingClick,
+        // 绑定 tile 入口改道（B5）：开本会话注入模式 sheet；助手绑定页导航由 sheet 内入口承接
+        onBindingClick = { showPromptMode = true },
         onLocalToolsClick = bindings.onLocalToolsClick,
         onMcpClick = bindings.onMcpClick,
         onMemoryClick = { showSessionMemory = true },
         onSubagentClick = { showSubagentSheet = true },
+        sessionPromptMode = sessionPromptMode,
     )
 
     // 会话记忆 sheet（三级同构第三级）：现场卡 + 本会话文件 + 沉淀历史
@@ -151,6 +159,15 @@ fun ComposerBar(
         show = showSubagentSheet,
         onDismiss = { showSubagentSheet = false },
         onOpenSubagent = bindings.onOpenSubagent,
+    )
+
+    // 提示词注入模式 sheet（B5）：会话级三选 + 生效说明 +「去助手绑定页」
+    PromptModeSheet(
+        show = showPromptMode,
+        assistantMode = bindings.configAssistant?.promptMode,
+        onOpenAssistantBinding = bindings.onBindingClick,
+        onDismiss = { showPromptMode = false },
+        viewModel = promptModeViewModel,
     )
 }
 

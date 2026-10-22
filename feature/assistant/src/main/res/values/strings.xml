@@ -24,6 +24,12 @@
     <string name="assistant_binding_clear_message">确定解除当前%1$s绑定？</string>
     <string name="assistant_binding_confirm">确定</string>
     <string name="assistant_binding_empty">暂无可选项，请先在全局库中添加</string>
+    <!-- 注入模式（B5，路线唯一权威 → st-boundary.md §1 第 5 条）：助手级默认，会话级覆盖在聊天页 -->
+    <string name="assistant_prompt_mode">注入模式</string>
+    <string name="assistant_prompt_mode_simple">普通提示</string>
+    <string name="assistant_prompt_mode_preset">预设</string>
+    <string name="assistant_prompt_mode_value_simple">普通提示（下方绑定暂不生效）</string>
+    <string name="assistant_prompt_mode_value_preset">预设（下方绑定生效中）</string>
     <string name="assistant_chat_model">聊天模型</string>
     <string name="assistant_chat_model_desc">设置助手默认使用的聊天模型</string>
     <string name="assistant_chat_model_none">未选择</string>

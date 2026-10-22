@@ -18,6 +18,7 @@ import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.feature.assistant.component.BindingKind
 import com.mine.minechat.feature.assistant.component.TavernBindingClearDialog
 import com.mine.minechat.feature.assistant.component.TavernBindingPickerDialogs
@@ -47,6 +48,8 @@ fun AssistantTavernBindingScreen(
     val regexScripts by viewModel.regexScripts.collectAsStateWithLifecycle()
     var pickerFor by remember { mutableStateOf<BindingKind?>(null) }
     var clearFor by remember { mutableStateOf<BindingKind?>(null) }
+    // 注入模式两选（B5）：复用 TavernBindingDialog（点行暂选、「确定」提交，即时 upsert）
+    var showPromptModePicker by remember { mutableStateOf(false) }
 
     val a = assistant
     val untitled = stringResource(R.string.assistant_binding_untitled)
@@ -56,10 +59,12 @@ fun AssistantTavernBindingScreen(
     val boundRegexId = a?.referencedRegexScriptIds?.firstOrNull()
 
     AssistantTavernBindingContent(
+        promptMode = a?.promptMode ?: PromptMode.DEFAULT,
         presetName = presets.firstOrNull { it.id == boundPresetId }?.name?.ifBlank { untitled },
         worldBookName = worldBooks.firstOrNull { it.id == boundBookId }?.name?.ifBlank { untitled },
         regexName = regexScripts.firstOrNull { it.id == boundRegexId }?.name?.ifBlank { untitled },
         onBack = onBack,
+        onPromptModeClick = { showPromptModePicker = true },
         onPresetClick = { pickerFor = BindingKind.PRESET },
         onWorldBookClick = { pickerFor = BindingKind.WORLD_BOOK },
         onRegexClick = { pickerFor = BindingKind.REGEX },
@@ -77,6 +82,29 @@ fun AssistantTavernBindingScreen(
         onSelectPreset = viewModel::onPresetSelect, onSelectWorldBook = viewModel::onWorldBookSelect,
         onSelectRegex = viewModel::onRegexSelect, onDismiss = { pickerFor = null },
     )
+    // 注入模式两选（B5）：SIMPLE = 简单路线（下方绑定暂不生效）；PRESET = 预设路线全开。
+    // 值域恒两枚（PromptMode），不得扩成第三档（铁律 → st-boundary.md §1 第 5 条）。
+    if (showPromptModePicker) {
+        TavernBindingDialog(
+            title = stringResource(R.string.assistant_prompt_mode),
+            options = listOf(
+                TavernBindingOption(
+                    PromptMode.SIMPLE.name,
+                    stringResource(R.string.assistant_prompt_mode_simple),
+                ),
+                TavernBindingOption(
+                    PromptMode.PRESET.name,
+                    stringResource(R.string.assistant_prompt_mode_preset),
+                ),
+            ),
+            selectedId = (a?.promptMode ?: PromptMode.DEFAULT).name,
+            onConfirm = { id ->
+                viewModel.onPromptModeSelect(PromptMode.ofColumn(id))
+                showPromptModePicker = false
+            },
+            onDismiss = { showPromptModePicker = false },
+        )
+    }
     // 长按解绑确认（与背景图长按移除同款公共弹窗）：标题「解除绑定」+ 带种类名 message
     TavernBindingClearDialog(
         kind = clearFor,
@@ -87,10 +115,12 @@ fun AssistantTavernBindingScreen(
 
 @Composable
 private fun AssistantTavernBindingContent(
+    promptMode: PromptMode,
     presetName: String?,
     worldBookName: String?,
     regexName: String?,
     onBack: () -> Unit,
+    onPromptModeClick: () -> Unit,
     onPresetClick: () -> Unit,
     onWorldBookClick: () -> Unit,
     onRegexClick: () -> Unit,
@@ -102,6 +132,16 @@ private fun AssistantTavernBindingContent(
         title = stringResource(R.string.assistant_tavern_binding),
         onBack = onBack,
     ) {
+        // 注入模式（B5，顶部总闸）：值随模式带生效说明——SIMPLE 下三行绑定仍可保存、只是不消费（D5）
+        BindingBubble(
+            title = stringResource(R.string.assistant_prompt_mode),
+            boundName = stringResource(
+                if (promptMode == PromptMode.PRESET) R.string.assistant_prompt_mode_value_preset
+                else R.string.assistant_prompt_mode_value_simple,
+            ),
+            onClick = onPromptModeClick,
+            onLongClick = null,
+        )
         BindingBubble(
             title = stringResource(R.string.assistant_binding_preset),
             boundName = presetName,

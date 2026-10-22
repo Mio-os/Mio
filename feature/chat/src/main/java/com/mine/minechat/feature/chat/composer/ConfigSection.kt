@@ -17,11 +17,13 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.domain.prompt.pipeline.PromptRouteResolver
 import com.mine.minechat.core.domain.task.TaskModelResolver
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.DEFAULT_COMPRESS_KEEP_PERCENT
 import com.mine.minechat.core.model.DEFAULT_COMPRESS_TARGET_TOKENS
 import com.mine.minechat.core.model.ProviderType
+import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.core.model.defaultThinking
 import com.mine.minechat.core.model.forTypeOrDefault
@@ -35,7 +37,8 @@ private val configTileGap = 10.dp   // 并排两块之间 / 两行之间
  * 四块紧凑 [ConfigTile]（单行，各 48dp）——**思考 / 工具并排一行，绑定与压缩各独占整宽一行**：
  *  - 思考：值显当前档名，点击弹居中弹窗（滑条 = designsystem 公共 ThinkingLevelSlider，与助手思考子页同源一致，
  *    见 ConfigDialogs.kt）直切档位（即时写库不关弹窗），「详细」跳思考子页；
- *  - 绑定：值只列已绑项「预设 · 世界书 · 正则」（未绑不显，全空显「未绑定」），点击跳助手绑定页；
+ *  - 绑定：值 = **注入模式优先**（B5：SIMPLE 显「绑定不生效」/ PRESET 显载荷来源短值），
+ *    点击开本会话「提示词注入模式」sheet（会话级三选 + 去助手绑定页；B5 前是直跳助手绑定页）；
  *  - 工具：值显启用工具总数（本地 + MCP），点击弹居中弹窗一行两胶囊「本地工具 / MCP」→ 直跳助手对应纯开关页；
  *  - 自动压缩（2026-09-27 加，第 4 块）：值显「触发 75% · 保留 30%」（关档显「自动压缩已关闭」），
  *    点击弹居中弹窗改**摘要目标与保留比例**两个必填输入框（见 [CompressDialog]）；
@@ -57,6 +60,8 @@ internal fun ConfigSection(
     assistant: Assistant?,
     /** 当前生效协议（思考配置按协议各存一份，2026-10-13）；null = 协议未知 ⇒ 按 OpenAI 口径兜底。 */
     providerType: ProviderType? = null,
+    /** 会话级注入模式覆盖（B5，绑定 tile 值用；null = 未覆盖 ⇒ 跟随助手）。 */
+    sessionPromptMode: PromptMode? = null,
     onThinkingSelect: (Int) -> Unit,
     onThinkingMoreClick: () -> Unit,
     onBindingClick: () -> Unit,
@@ -82,6 +87,7 @@ internal fun ConfigSection(
     ConfigTiles(
         thinking = thinking,
         assistant = assistant,
+        sessionPromptMode = sessionPromptMode,
         onThinkingClick = { showThinkingDialog = true },
         onToolsClick = { showToolsDialog = true },
         onBindingClick = onBindingClick,
@@ -128,11 +134,12 @@ internal fun ConfigSection(
     }
 }
 
-/** 配置区展示层（纯渲染，无状态）：思考 / 工具并排一行 + 绑定 / 压缩各整宽一行 + 记忆整宽行，五块同构 [ConfigTile]。 */
+/** 配置区展示层（纯渲染，无状态）：思考 / 工具并排一行 + 记忆/子代理并排 + 绑定 / 压缩各整宽一行，同构 [ConfigTile]。 */
 @Composable
 private fun ConfigTiles(
     thinking: ThinkingConfig,
     assistant: Assistant?,
+    sessionPromptMode: PromptMode?,
     onThinkingClick: () -> Unit,
     onToolsClick: () -> Unit,
     onBindingClick: () -> Unit,
@@ -186,13 +193,9 @@ private fun ConfigTiles(
         ConfigTile(
             icon = AppIcons.Assistant_TavernBinding,
             title = stringResource(R.string.chat_config_binding),
-            value = bindingSummary(
-                assistant = assistant,
-                preset = stringResource(R.string.chat_config_binding_preset),
-                worldBook = stringResource(R.string.chat_config_binding_worldbook),
-                regex = stringResource(R.string.chat_config_binding_regex),
-                none = stringResource(R.string.chat_config_binding_none),
-            ),
+            // 值 = 模式优先（B5）：SIMPLE 显「绑定不生效」；PRESET 显载荷来源（助手绑定 / 内置默认）。
+            // 全名与三件套细节在注入模式 sheet / 助手绑定页，tile 只保短值。
+            value = bindingModeValue(assistant, sessionPromptMode),
             onClick = onBindingClick,
         )
         ConfigTile(
@@ -209,20 +212,24 @@ private fun ConfigTiles(
     }
 }
 
-/** 绑定摘要：只列已绑项（预设=presetId 非空 / 世界书·正则=引用列表非空），「 · 」连接；全空 =「未绑定」。 */
-private fun bindingSummary(
-    assistant: Assistant?,
-    preset: String,
-    worldBook: String,
-    regex: String,
-    none: String,
-): String {
-    val parts = buildList {
-        if (!assistant?.presetId.isNullOrBlank()) add(preset)
-        if (assistant?.referencedWorldBookIds?.isNotEmpty() == true) add(worldBook)
-        if (assistant?.referencedRegexScriptIds?.isNotEmpty() == true) add(regex)
+/**
+ * 绑定 tile 值 = 注入模式优先（B5，路线唯一权威 → st-boundary.md §1 第 5 条）：
+ *  - SIMPLE ⇒「普通提示 · 绑定不生效」（绑定可保存但不消费，D5）；
+ *  - PRESET ⇒ 载荷来源短值：「预设 · 助手绑定」/「预设 · 内置默认」（具体名在 sheet/绑定页）。
+ * 生效模式合并（覆盖 → 助手 → SIMPLE）只经 [PromptRouteResolver]，本处不自算。
+ */
+@Composable
+private fun bindingModeValue(assistant: Assistant?, sessionPromptMode: PromptMode?): String {
+    val effective = PromptRouteResolver.effectiveMode(
+        sessionPromptMode,
+        assistant?.promptMode ?: PromptMode.DEFAULT,
+    )
+    return if (effective == PromptMode.PRESET) {
+        if (assistant?.presetId.isNullOrBlank()) stringResource(R.string.chat_config_binding_builtin)
+        else stringResource(R.string.chat_config_binding_preset_bound)
+    } else {
+        stringResource(R.string.chat_config_binding_simple)
     }
-    return if (parts.isEmpty()) none else parts.joinToString(" · ")
 }
 
 /** 工具摘要：启用工具总数 = 本地工具组数 + MCP server 勾选数；0 =「未启用工具」。 */

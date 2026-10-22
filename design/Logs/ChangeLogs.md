@@ -3,6 +3,18 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-22 · 提示词模式路由·B5：UI 全链——绑定 tile 模式化 + 会话级三选 sheet + 助手总闸 + 内置徽章
+
+- **改了什么**：
+  - **配置面板绑定 tile**：值改「注入模式优先」（SIMPLE =「普通提示 · 绑定不生效」；PRESET =「预设 · 助手绑定 / 内置默认」短值，合并只经 `PromptRouteResolver`）；点击**改道**为开新「提示词注入模式」sheet（不再直跳助手绑定页，入口在 sheet 内）。旧绑定摘要 strings（预设/世界书/正则/未绑定）零引用即删。
+  - **新 `PromptModeSheet` + VM**（feature:chat composer）：会话级三选（跟随助手 / 本会话·普通提示 / 本会话·预设，`EntityOptionRow` 点选即写库）+ 生效说明（`effectiveMode` 唯一入口）+ 语义 hint +「助手绑定页」入口；tile 值与 sheet 共用同一 VM 实例。
+  - **助手绑定页**：顶部「注入模式」总闸气泡（值随模式带生效说明：SIMPLE「下方绑定暂不生效」）；两选弹窗复用 `TavernBindingDialog`；SIMPLE 下绑定三行**仍可保存**（D5），只是不消费。
+  - **显示端正则通道闸**（B3 审查发现的漏项收口）：`ChatDisplayScripts` 预设内置脚本**仅 PRESET 收集**——SIMPLE 下 prompt 零注入、显示端同不跑预设内置脚本，两侧口径归一；助手私有/引用全局属 `regexEnabled` 门不受影响。
+  - **预设库**：内置默认预设「内置」徽章（`EntityCard.badge`）+ 三点操作**无删除入口**（复制/导出照常）+ VM 静默拒兜底 = 三道防线。
+- **影响什么逻辑**：模式从数据层（B1–B4）打通到用户面——助手级总闸（绑定页）+ 会话级覆盖（配置面板）+ 可见标注三处齐；显示换肤随模式切换实时重算（mode 流进 combine）。
+- **验证**：`:core:domain:test` + `:core:repository:test` + `:app:assembleDebug` + `lineGate` 全绿；未出包未装机（真机走查归 B6）。
+- **连带**：FILETREE 八节点（ChatDisplayScripts / ComposerBar / PromptModeSheet+VM 新增 / ConfigSection / AssistantTavernBindingScreen+VM / PresetViewModel / PresetListContent）。
+
 ## 2026-10-22 · 提示词模式路由·B4：内置默认预设——播种 + 删除防线
 
 - **改了什么**：`BootstrapService` 新增 `seedBuiltinPreset`（幂等；**每次启动都查**——内置行被绕防线误删时开机自愈一次，它是 PRESET 兜底的结构前提）：内容源 = `DefaultPresetFactory.create()`（MR 12 项 DEFAULT_ORDER、8 marker 槽位、main/enhanceDefinitions 固定引导词——回流兜底铲除后的"死代码"就此**转正为播种数据源**，消费路径仍零引用）换 id `BUILTIN_PRESET_ID` 入库、名"内置默认预设"；构造器加 `PresetRepository`、Koin 装配同步。`PresetRepositoryImpl.delete` 对内置 id **抛可读错误**（`check` = 仓储层第二道防线；UI 灰显是第一道，B5）。

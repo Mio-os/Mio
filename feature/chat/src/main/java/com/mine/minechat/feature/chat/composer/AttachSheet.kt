@@ -41,6 +41,7 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ProviderType
+import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.attachments.cameraPart
 import com.mine.minechat.feature.chat.attachments.discardPendingFile
@@ -84,6 +85,8 @@ internal fun AttachSheet(
     onMemoryClick: () -> Unit = {},
     /** 子代理（T4）：收本弹窗再开子代理会话 sheet。 */
     onSubagentClick: () -> Unit = {},
+    /** 会话级注入模式覆盖（B5，绑定 tile 值用；null = 未覆盖 ⇒ 跟随助手）。 */
+    sessionPromptMode: PromptMode? = null,
 ) {
     val pickers = rememberAttachPickers(onPicked = onPicked, onDismiss = onDismiss)
 
@@ -116,6 +119,7 @@ internal fun AttachSheet(
             ConfigSection(
                 assistant = configAssistant,
                 providerType = providerType,
+                sessionPromptMode = sessionPromptMode,
                 onThinkingSelect = onThinkingSelect,
                 onCompressParamsChange = onCompressParamsChange,
                 // 与跳转型点击同款先收弹窗：压缩结果只有底部 Snackbar 一条回音，弹窗不关就挡着看不见
