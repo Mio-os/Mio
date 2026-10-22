@@ -169,24 +169,21 @@ fun SubagentChatScreen(subagentId: String, onBack: () -> Unit) {
                 ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (liveItem != null) {
-                    item(key = "live") {
-                        val parts = buildList {
+                // 流式 = 列表末位消息（主聊天同款：在飞消息就是列表最后一条，逐字在底部长出；
+                // 步末落库后 live 清空、落库行原位接管——不存在第二个位置，顺序错/重复观感根治）
+                val liveMessage = if (liveItem == null) {
+                    null
+                } else {
+                    ChatMessage(
+                        id = "live-$subagentId",
+                        role = ChatRole.Assistant,
+                        parts = buildList {
                             if (liveItem.reasoning.isNotEmpty()) add(ChatMessagePart.Thinking(liveItem.reasoning))
                             if (liveItem.text.isNotEmpty()) add(ChatMessagePart.Text(liveItem.text))
-                        }
-                        MessageBubble(
-                            message = ChatMessage(id = "live-$subagentId", role = ChatRole.Assistant, parts = parts),
-                            versions = null,
-                            onRegenerate = {},
-                            onSwipeVersion = { _, _ -> },
-                            onDelete = {},
-                            onEdit = { _, _ -> },
-                            streaming = true,
-                        )
-                    }
+                        },
+                    )
                 }
-                items(chatMessages, key = { it.id }) { message ->
+                items(liveMessage?.let { chatMessages + it } ?: chatMessages, key = { it.id }) { message ->
                     MessageBubble(
                         message = message,
                         versions = null,
@@ -194,6 +191,7 @@ fun SubagentChatScreen(subagentId: String, onBack: () -> Unit) {
                         onSwipeVersion = { _, _ -> },
                         onDelete = {},
                         onEdit = { _, _ -> },
+                        streaming = message.id == "live-$subagentId",
                     )
                 }
             }

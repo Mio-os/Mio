@@ -17,6 +17,11 @@
 - **验证**：`:core:domain:test` 全绿（新增 `TaskModelResolverTest` 3 例）+ 相关模块编译 + `:app:assembleDebug` + lineGate 硬门绿；未装机。
 - **连带**：docs/上下文压缩实现.md（§2.1 三态表 / §6.4 / 护栏 G5）+ architecture.md 两处 + 待办清单 #16 口径 + FILETREE（ModelInfo / ModelFormSheet / ModelEntity / TaskModelResolver / AssistantCompressParts / 新测试 / design 区两行）。
 
+## 2026-10-22 · 修子代理页流式气泡顺序（live 合并为列表末位消息）
+
+- **改了什么**：`SubagentChatScreen` 流式渲染重构——去掉独立 `item("live")`（之前被排在列表头部 ⇒ 生成内容出现在任务上方 + 步末落库后同内容再现 = 顺序错 + 重复观感），改为**把 live 消息合并进 chatMessages 末位**（主聊天同款：在飞消息即列表最后一条，`streaming = id == live`）；步末落库后 live 清空、落库行原位接管。
+- **影响什么逻辑**：生成中逐字内容**永远在列表底部**长出；任务（user）恒在第一条；不再有任何位置出现两份同内容。
+- **验证**：`:feature:chat:compileDebugKotlin` + `:app:assembleDebug` + lineGate 绿。
 ## 2026-10-22 · 子代理派发参数 + 页面三项（description/model_id/左向返回/模型名）
 
 - **改了什么**：`agent_run` 加两个可选参数——`description`（3-5 词显示短标题，不进模型上下文，缺省回退任务原文）+ `model_id`（派发时锁定，缺省继承会话模型，实现"可单独配置模型"）；`subagent.db` v3（会话行加 description 列，**清库**）；`SubagentChatScreen`：返回键换 `Chevron_Left`（designsystem 新画左向尖角）、标题用 description、顶栏 meta 与 ComposerBar 底行显示子代理模型 displayName（`ModelInfo.displayName` 口径）；`SubagentSheet` 行标题同步 description；同步路径补齐 reasoning 落库（之前批量替换漏改）。
