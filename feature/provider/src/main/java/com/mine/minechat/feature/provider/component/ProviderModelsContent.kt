@@ -1,83 +1,56 @@
 package com.mine.minechat.feature.provider.component
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Button
-import androidx.compose.material3.FloatingToolbarDefaults
-import androidx.compose.material3.FloatingToolbarDefaults.ScreenOffset
-import androidx.compose.material3.FloatingToolbarDefaults.floatingToolbarVerticalNestedScroll
-import androidx.compose.material3.HorizontalFloatingToolbar
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.mine.minechat.feature.provider.R
-import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.minechat.core.designsystem.component.ModelCard
-import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.model.ModelInfo
+import com.mine.minechat.feature.provider.R
 
 // 模型列表页专属尺寸（仅本文件使用，私有集中；用户指定：页边距 15、行卡间距 8，区别于全局 pageSideInset=16）
 private val ModelListPageInset = 15.dp
 private val ModelListSpacing = 8.dp
-// 列表底部留白：避开常驻「自动获取模型」悬浮工具栏
-private val ModelListBottomClearance = 128.dp
 
 /**
- * 模型页：模型行卡单列列表（每行卡尾部一枚「设置」按钮开该模型编辑表单）+ 底部「自动获取模型」工具泡；
- * 新增/编辑用表单弹层，自动获取用挑选器弹层。
- *
- * 2026-09-26 ④ A批拆包：本函数只留弹层开关态 + 挂载顺序；列表+悬浮工具栏整块下沉
- * [ModelListSection]（expanded 仅其内部消费，随之迁入），挑选器挂载拆出 [ModelPickerMount]。
- *
- * 2026-09-29：长按删除加确认弹窗（[deleting] 态住本件）。挑选器的**取消勾选**卸载不走确认——
- * 那是一次带视觉反馈的显式开关动作，不是长按，误触概率与「长按即删」不同量级。
+ * 模型页（2026-10-22 底栏改版后）：模型行卡单列列表；底部「自动获取模型」悬浮工具泡已撤，
+ * 获取/手动添加改由详情页底部动作圆驱动（[showPicker] / [showAdd] 由宿主持有）。
+ * 新增/编辑用表单弹层，自动获取用挑选器弹层；长按删除仍走确认弹窗（[deleting] 态住本件）。
  */
 @Composable
 fun ProviderModelsContent(
     models: List<ModelInfo>,
     availableModels: List<ModelInfo>,
+    showAdd: Boolean,
+    onShowAddChange: (Boolean) -> Unit,
+    showPicker: Boolean,
+    onShowPickerChange: (Boolean) -> Unit,
     onDeleteModel: (String) -> Unit,
     onEditModel: (ModelInfo) -> Unit,
     onAddModel: (ModelInfo) -> Unit,
     availableModelsLoading: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    var showAdd by rememberSaveable { mutableStateOf(false) }
-    var showPicker by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<ModelInfo?>(null) }
     var deleting by remember { mutableStateOf<ModelInfo?>(null) }
 
-    ModelListSection(
+    ModelList(
         models = models,
-        availableCount = availableModels.size,
         onModelClick = { editing = it },
         onDeleteModel = { deleting = it },
-        onShowPicker = { showPicker = true },
-        onShowAdd = { showAdd = true },
         modifier = modifier,
     )
 
@@ -97,8 +70,8 @@ fun ProviderModelsContent(
             title = stringResource(R.string.provider_add_new_model),
             initial = emptyModel(),
             isEdit = false,
-            onConfirm = { onAddModel(it); showAdd = false },
-            onDismiss = { showAdd = false },
+            onConfirm = { onAddModel(it); onShowAddChange(false) },
+            onDismiss = { onShowAddChange(false) },
         )
     }
     editing?.let { model ->
@@ -117,45 +90,32 @@ fun ProviderModelsContent(
             loading = availableModelsLoading,
             onAddModel = onAddModel,
             onDeleteModel = onDeleteModel,
-            onDismiss = { showPicker = false },
+            onDismiss = { onShowPickerChange(false) },
         )
     }
 }
 
 /**
- * 列表区（2026-09-26 ④ A批拆包自 ProviderModelsContent）：单列模型行卡列表 +
- * 常驻底部「自动获取模型」大气泡（左工具箱·角标=远端获取数，右「＋」新增）。
- * expanded（工具栏展开态）与滚动联动机器全在本件内部，外界不感知。
+ * 列表区：单列模型行卡列表（每行卡尾部「设置」与整卡点击同路，进入编辑表单）。
  * 长按回调交出整枚 [ModelInfo]（确认弹窗要拿名字做文案，id 只够删）；
- * 行卡尾部「设置」按钮与整卡点击同路（[onModelClick] → 编辑表单），只是显式可见的入口。
+ * 底部避让取 `Dimens.segmentTabClearance`——悬浮药丸从内容上穿过，最后一条静止时露在药丸上方。
  */
 @Composable
-private fun ModelListSection(
+private fun ModelList(
     models: List<ModelInfo>,
-    availableCount: Int,
     onModelClick: (ModelInfo) -> Unit,
     onDeleteModel: (ModelInfo) -> Unit,
-    onShowPicker: () -> Unit,
-    onShowAdd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var expanded by rememberSaveable { mutableStateOf(true) }
     val lazyListState = rememberLazyListState()
-
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .floatingToolbarVerticalNestedScroll(
-                    expanded = expanded,
-                    onExpand = { expanded = true },
-                    onCollapse = { expanded = false },
-                ),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = ModelListPageInset,
                 end = ModelListPageInset,
                 top = ModelListPageInset,
-                bottom = ModelListBottomClearance,
+                bottom = Dimens.segmentTabClearance,
             ),
             verticalArrangement = Arrangement.spacedBy(ModelListSpacing),
             state = lazyListState,
@@ -169,20 +129,6 @@ private fun ModelListSection(
                     onOpenSettings = { onModelClick(model) },
                 )
             }
-        }
-        // 常驻底部的「自动获取模型」大气泡（左工具箱·角标=远端获取数，右「＋」新增）
-        HorizontalFloatingToolbar(
-            expanded = expanded,
-            colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
-                toolbarContainerColor = MaterialTheme.colorScheme.surfaceBright,
-            ),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .offset(y = -ScreenOffset),
-        ) {
-            ModelToolbox(count = availableCount, onClick = onShowPicker)
-            Spacer(modifier = Modifier.width(Dimens.spacingL))
-            AddNewModelButton(expanded = expanded, onClick = onShowAdd)
         }
     }
 }
@@ -215,44 +161,3 @@ private fun ModelPickerMount(
 }
 
 private fun emptyModel() = ModelInfo(id = "", wireId = "", name = "", providerId = "")
-
-/** 工具箱：右上角角标显示远端获取到的可用模型数量（对齐 MR：角标 = 获取数，非已选/已挂载数）。 */
-@Composable
-private fun ModelToolbox(
-    count: Int,
-    onClick: () -> Unit,
-) {
-    BadgedBox(
-        badge = {
-            if (count > 0) {
-                Badge { Text(count.toString()) }
-            }
-        },
-    ) {
-        IconButton(onClick = onClick) {
-            Icon(AppIcons.Settings_Model, contentDescription = null)
-        }
-    }
-}
-
-/** 「＋」按钮：展开时显示文字，收起时只剩图标（受 [expanded] 控制）。 */
-@Composable
-private fun AddNewModelButton(
-    expanded: Boolean,
-    onClick: () -> Unit,
-) {
-    Button(onClick = onClick) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
-        ) {
-            Icon(AppIcons.Add, contentDescription = stringResource(R.string.provider_add_model))
-            AnimatedVisibility(visible = expanded) {
-                Text(
-                    text = stringResource(R.string.provider_add_new_model),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-            }
-        }
-    }
-}

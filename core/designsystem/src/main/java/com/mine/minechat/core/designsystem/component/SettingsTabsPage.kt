@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -49,6 +50,11 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
  * [tabs]/[selectedTab]/[onTabSelect] 为骨架参数；**tabs 传 null = 单页形态**（无底部
  * 页签条——世界书详情 2026-09-18 页签合并后的单页借用同款）。
  *
+ * **两侧动作圆（2026-10-22 提供商页）**：[bottomBarLeading] / [bottomBarTrailing] 非空时，
+ * 底部条从「药丸撑满」变 `[圆 · 药丸(weight) · 圆]` 一行（圆尺寸/间距取 `Dimens.segmentTabAction*`）；
+ * 两者全 null 时行为与旧版逐字一致（其余页签页零变化）。动作圆由调用方自绘，本骨架只管排布。
+ * 键盘沉降对本行同样生效（整条一起隐藏，调用方不需要额外处理）。
+ *
  * **键盘沉降（编辑页硬前提）**：键盘弹出时悬浮条沉降隐藏、收起浮回（见 [TabsBottomBar]），
  * 内容区视口压缩照旧由 imePadding 承担——「打字时键盘独占底部」而非与条抢地盘。
  *
@@ -74,6 +80,10 @@ fun SettingsTabsPage(
     onTabSelect: (Int) -> Unit = {},
     horizontalPadding: Boolean = false,
     topBarActions: @Composable RowScope.() -> Unit = {},
+    /** 底部条左侧动作圆（null = 无；非空时药丸收窄、与圆并排）。 */
+    bottomBarLeading: (@Composable () -> Unit)? = null,
+    /** 底部条右侧动作圆（null = 无；非空时药丸收窄、与圆并排）。 */
+    bottomBarTrailing: (@Composable () -> Unit)? = null,
     snackbarHost: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -108,7 +118,13 @@ fun SettingsTabsPage(
                 content = content,
             )
             tabs?.let {
-                TabsBottomBar(tabs = it, selectedTab = selectedTab, onTabSelect = onTabSelect)
+                TabsBottomBar(
+                    tabs = it,
+                    selectedTab = selectedTab,
+                    onTabSelect = onTabSelect,
+                    leading = bottomBarLeading,
+                    trailing = bottomBarTrailing,
+                )
             }
         }
     }
@@ -125,6 +141,8 @@ private fun BoxScope.TabsBottomBar(
     tabs: List<String>,
     selectedTab: Int,
     onTabSelect: (Int) -> Unit,
+    leading: (@Composable () -> Unit)?,
+    trailing: (@Composable () -> Unit)?,
 ) {
     val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     AnimatedVisibility(
@@ -133,22 +151,41 @@ private fun BoxScope.TabsBottomBar(
         exit = shrinkVertically() + fadeOut(),
         modifier = Modifier.align(Alignment.BottomCenter),
     ) {
-        SegmentTabRow(
-            tabs = tabs,
-            selected = selectedTab,
-            onSelect = onTabSelect,
-            // 动态撑开（用户令「别写死」）：左右各留 pageSideInset 屏幕边距（与页面内容对齐），
-            // 药丸在该范围内撑满、分段等分；底边距 segmentTabBottomMargin（人因学：12dp 贴底
-            // 被用户判「太低」，28dp 脱离拇指遮挡区、悬浮感成立）；浮于手势条上方
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(
-                    start = Dimens.pageSideInset,
-                    end = Dimens.pageSideInset,
-                    bottom = Dimens.segmentTabBottomMargin,
-                ),
-        )
+        val barPadding = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(
+                start = Dimens.pageSideInset,
+                end = Dimens.pageSideInset,
+                bottom = Dimens.segmentTabBottomMargin,
+            )
+        if (leading == null && trailing == null) {
+            SegmentTabRow(
+                tabs = tabs,
+                selected = selectedTab,
+                onSelect = onTabSelect,
+                // 动态撑开（用户令「别写死」）：左右各留 pageSideInset 屏幕边距（与页面内容对齐），
+                // 药丸在该范围内撑满、分段等分；底边距 segmentTabBottomMargin（人因学：12dp 贴底
+                // 被用户判「太低」，28dp 脱离拇指遮挡区、悬浮感成立）；浮于手势条上方
+                modifier = barPadding,
+            )
+        } else {
+            // 两侧动作圆：药丸收窄到中间 weight，圆与药丸同高、同底边距
+            Row(
+                modifier = barPadding,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Dimens.segmentTabActionGap),
+            ) {
+                leading?.invoke()
+                SegmentTabRow(
+                    tabs = tabs,
+                    selected = selectedTab,
+                    onSelect = onTabSelect,
+                    modifier = Modifier.weight(1f),
+                )
+                trailing?.invoke()
+            }
+        }
     }
 }
 

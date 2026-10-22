@@ -22,7 +22,7 @@ import com.mine.minechat.feature.provider.ProviderDetailUiState
 import com.mine.minechat.feature.provider.R
 
 /** 配置页：API 格式（只读，创建即定型）+ 名称/APIKey/API 地址/路径 + 启用开关（路径下方裸行，无气泡）；
- *  保存入口在详情页顶栏右上角（2026-09-18 拍板，底部大按钮退役）。
+ *  保存入口 = 详情页底部右圆（2026-10-22 底栏改版；顶栏右上文字保存已撤）。
  *  2026-09-26 ④ A批拆包：连接三字段内聚拆出 [ProviderConnectionFields]。
  *  2026-10-20 格式定型：三档分段切换整台退役（切换 = 换协议，只能删除重建），改只读展示 [ProviderFormatRow]。 */
 @Composable

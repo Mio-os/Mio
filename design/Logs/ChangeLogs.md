@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-22 · 提供商底栏改版：删 NavigationBar/Pager，公共药丸 + 两侧动作圆 + 连接测试
+
+- **改了什么**：`SettingsTabsPage` 增可选 `bottomBarLeading` / `bottomBarTrailing` 槽（非空时药丸收窄为 weight、两侧各一枚 44dp 动作圆；全 null 时旧行为逐字不变）；提供商详情删除旧 M3 `NavigationBar` + `HorizontalPager` + 顶栏品牌 logo/文字保存，改套公共骨架两页签；新增 `ProviderTabAction`；底部动作随页签切换——配置页左 = 测连接（转圈）/右 = 保存，模型页左 = 获取模型（强刷 + 挑选器）/右 = 手动添加；模型页底部「自动获取模型」悬浮工具泡撤掉，挑选器/新建状态上提到 Screen；VM 加 `testing` / `events` / `onTestConnection`（未保存草稿 + 第一个 CHAT 模型发 `ping` 最小请求，16 token / 15s，成功回执带耗时）。
+- **影响什么逻辑**：提供商页与记忆/预设/世界书统一为悬浮药丸语言，页签瞬切无横滑；保存入口只在下圆；键盘弹出底栏随骨架沉降（用户确认）；连接测试不落库、不改配置，只为配完当场验通断。
+- **验证**：`ProviderDetailViewModelTest` **10 例绿**（含连接测试 2 例）；`:app:assembleDebug` + `:app:assembleRelease` + `lineGate` 绿。**真机装机未做**（设备离线）。
+- **连带**：`design/docs/提供商页面.md`（成品）+ `design/功能/提供商底栏与测试/方案.md` + 分家台账 + 全局 #52；FILETREE（公共骨架/提供商五件/新组件/测试/design 区）。
+
 ## 2026-10-22 · 上下文环改中性灰阶（轨道/输出/输入不再用蓝）
 
 - **改了什么**：`ContextRingColors` 由 `blue*` 改 `extendColors.gray4/gray7/gray10`——轨道 `gray4`、输出 `gray7`、输入 `gray10`；深浅主题由 `extendColors` 自动换算（深色 #5F5F60 / #ABABAC / #F6F6F6，浅色 #C9CDD4 / #6B7785 / #1D2129）。只改色值，环结构、角度、动画、显隐语义不变。

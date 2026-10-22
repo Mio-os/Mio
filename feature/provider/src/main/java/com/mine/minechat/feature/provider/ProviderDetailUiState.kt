@@ -11,8 +11,8 @@ import com.mine.minechat.core.model.ProviderType
 data class ProviderDetailUiState(
     val providerId: String = "",
     val name: String = "",
-    /** 已存名快照：load 写入、保存校验通过后回写；顶栏 logo/名称绑此——
-     *  打字草稿不跟随、仅保存成功后才更新（2026-09-18 用户拍板）。 */
+    /** 已存名快照：load 写入、保存校验通过后回写；顶栏标题绑定此——
+     *  打字草稿不跟随、仅保存成功后才更新（2026-09-18 用户拍板；2026-10-22 顶栏改为公共骨架纯文字标题，不再画 logo）。 */
     val savedName: String = "",
     /** API 格式（只读展示，不可更改）。 */
     val type: ProviderType = ProviderType.OpenAI,
@@ -25,6 +25,8 @@ data class ProviderDetailUiState(
     val availableModels: List<ModelInfo> = emptyList(),
     /** 正在拉取远端模型目录。 */
     val availableModelsLoading: Boolean = false,
+    /** 正在做连接测试（最小请求）；底部左圆显示转圈并防重复点。 */
+    val testing: Boolean = false,
     /** 保存校验：API 地址为空（保存被拦、字段标红）。 */
     val baseUrlError: Boolean = false,
     /** 保存校验：路径为空（保存被拦、字段标红）。 */

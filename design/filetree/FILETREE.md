@@ -369,15 +369,16 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── ProviderUiState.kt · 提供商列表状态（Provider 列表 + 新建弹窗表单 + 删除确认弹窗——三点弹层触发）
 │   │       │   ├── ProviderViewModel.kt · 提供商列表 VM（读 ProviderRepository + onMove 排序 + 三点弹层删除确认弹窗 + 新建弹窗按所选格式赋唯一一份默认地址/路径（**格式创建即定型**，2026-10-20）；启用切换已收编至详情页配置 TAB）
 │   │       │   ├── ProviderScreen.kt · 提供商列表页薄壳（VM 注入 + 收集 uiState；骨架见 component/ProviderListContent）
-│   │       │   ├── ProviderDetailUiState.kt · 提供商详情状态（格式/名称/APIKey + savedName 已存名快照（顶栏 logo/名称绑此，保存成功才回写）+ **单份**地址&路径 + enabled + 归属模型 + 自动获取目录 + 保存校验错误标）
-│   │       │   ├── ProviderDetailViewModel.kt · 提供商详情 VM（load 回填单份 + 格式**只读**无切换入口（无 onTypeChange）+ 保存校验非空·通过即回写 savedName 快照 + 增删改模型 + 启用即时落库；进模型页自动拉取走缓存，onRefreshModels 传 forceRefresh=true 打真网络）
-│   │       │   ├── ProviderDetailScreen.kt · 提供商详情页薄壳（VM 注入 + Pager 状态；滑到「模型」页自动重拉远端目录 + 换页清焦点 snapshotFlow settledPage→clearFocus——键盘跟焦点不跟页面，堵残留焦点重弹键盘）
+│   │       │   ├── ProviderDetailUiState.kt · 提供商详情状态（格式/名称/APIKey + savedName 已存名快照（顶栏标题绑此，保存成功才回写；2026-10-22 不再画 logo）+ **单份**地址&路径 + enabled + 归属模型 + 自动获取目录 + 保存校验错误标 + testing 连接测试中）
+│   │       │   ├── ProviderDetailViewModel.kt · 提供商详情 VM（load 回填单份 + 格式**只读**无切换入口 + 保存校验非空·通过即回写 savedName 快照 + 增删改模型 + 启用即时落库；进模型页自动拉取走缓存，onRefreshModels 传 forceRefresh=true 打真网络；**连接测试** 2026-10-22 = 未保存草稿配置 + 第一个 CHAT 模型发最小请求〔ping/maxTokens=16/15s 超时〕，保存与测试回执走 events 单流给 Snackbar）
+│   │       │   ├── ProviderDetailScreen.kt · 提供商详情页薄壳（VM 注入 + 页签态 tab/弹层态 showPicker·showAdd + Snackbar 回执；切页签清焦点；切到「模型」自动重拉远端目录；保存/测试/获取/添加四动作接底部两圆）
 │   │       │   ├── component/      · 提供商私有子组件（列表骨架/详情页骨架/配置/模型 + 弹窗）
 │   │       │   │   ├── ProviderListContent.kt · 列表页无状态骨架（SettingsPage 骨架 contentScrollable=false——列表体自持 LazyColumn fillMaxSize，页边距/底距归骨架；右上新建 / 公共 EntityCard 纵列表 + 整卡长按拖拽排序（reorderable + 拖拽缩放 0.95）+ 行尾三点弹层入口 / 三点动作弹层·新建·公共 ConfirmDeleteDialog 挂载；副标题=格式名·已禁用文字表达，禁用不整卡着色）；主件只留菜单目标态，拖拽机器整台下沉 ProviderReorderableList
-│   │       │   │   ├── ProviderDetailContent.kt · 详情页无状态骨架：自持顶栏（名称绑 savedName 快照——草稿不跟随 + 右上「保存」TextButton 仅配置页、恒可点、失败标红）+ 底部 NavigationBar 两页 配置/模型 + HorizontalPager（⚠ 勿改套 SettingsTabsPage/SegmentTabRow；imePadding 只挂配置页 page 0 modifier——键盘仅压缩表单页，模型页零输入框不吃键盘）；顶栏 ProviderDetailTopBar、横滑页体 ProviderDetailPager
+│   │       │   │   ├── ProviderDetailContent.kt · 详情页无状态骨架（2026-10-22 底栏改版）：套公共 SettingsTabsPage（折叠顶栏纯文字标题 = savedName + 悬浮药丸两页 配置/模型，**瞬切无横滑**）+ 底部 `[圆 · 药丸 · 圆]` 两动作圆（ProviderTabAction）；配置页圆 = 测连接/保存、模型页圆 = 获取模型/手动添加；键盘沉降与 imePadding 由骨架统一消费
 │   │       │   │   ├── ProviderDialogs.kt · 弹窗：新建=类型三分段 SegmentedChoiceRow（**唯一一次格式选择**）+ 定型提示文案 `provider_format_fixed_hint` + 名称输入走公共 EditorTextField；三点动作弹层 ProviderActionSheet=公共 EntityActionSheet 薄委托（仅删除，关弹层后进公共 ConfirmDeleteDialog）；providerTypeName 类型显示名与配置页只读行/列表副标题共用
-│   │       │   │   ├── ProviderConfigContent.kt · 提供商配置内容（**首行 API 格式只读行** ProviderFormatRow——创建即定型、无切换入口；四输入框走公共 EditorTextField：名称/APIKey/API 地址/路径，地址·路径带 isError+supportingText 错误态；启用开关=路径下方私有 PlainToggleRow 裸行无气泡即时落库，Switch 配色走公共 editorSwitchColors；保存入口 = 详情页顶栏「保存」；连接三字段内聚 ProviderConnectionFields）
-│   │       │   │   ├── ProviderModelsContent.kt · 归属模型内容（主件只留弹层开关态+挂载：单列模型行卡列表〔每行卡尾部「设置」按钮 = 编辑表单显式入口，与整卡点击同路〕 + 自动获取悬浮工具泡整块下沉 ModelListSection，挑选器挂载 ModelPickerMount）；卡片长按 = 删除入口，deleting 态住主件 → 公共 ConfirmDeleteDialog 确认（长按即删不留误删余地）；挑选器**取消勾选**卸载走静默路径不确认（显式开关动作，与长按不同量级）
+│   │       │   │   ├── ProviderConfigContent.kt · 提供商配置内容（**首行 API 格式只读行** ProviderFormatRow——创建即定型、无切换入口；四输入框走公共 EditorTextField：名称/APIKey/API 地址/路径，地址·路径带 isError+supportingText 错误态；启用开关=路径下方私有 PlainToggleRow 裸行无气泡即时落库，Switch 配色走公共 editorSwitchColors；保存入口 = 详情页底部右圆（2026-10-22；顶栏文字保存已撤）；连接三字段内聚 ProviderConnectionFields）
+│   │       │   │   ├── ProviderModelsContent.kt · 归属模型内容（2026-10-22 撤底部悬浮工具泡；主件只留弹层挂载：单列模型行卡列表〔每行卡尾部「设置」= 编辑入口，与整卡点击同路〕；挑选器/新建弹层由详情页底部圆经上提的 showPicker/showAdd 状态驱动；卡片长按 = 删除确认，挑选器**取消勾选**卸载走静默路径；列表底部避让 = segmentTabClearance）
+│   │       │   │   ├── ProviderTabAction.kt · 底部动作圆（2026-10-22）：44dp 圆 + surfaceContainerHigh + 3dp 投影；圆内 20dp 图标或转圈（loading）；enabled=false 降透明度；图标钮必带 contentDescription
 │   │       │   │   ├── ModelFormSheet.kt   · 模型表单弹层（模型 ID/显示名走公共 EditorTextField，编辑时 ID readOnly 锁定；CHAT 条件四件 = ChatModelSelectors：上下文窗口（纯数字键盘·只收数字·空串=0=未手填〔占位显示默认 262000〕）/输入模态/输出模态/能力）
 │   │       │   │   └── ModelPickerSheet.kt · 模型挑选弹层（单列模型行卡列表，点行卡**抬手即切换挂载**〔M3 标准点击 + 涟漪〕；同行连点窗口 300ms 把第二击并入上一次意图、目标态按「设为该态」幂等执行；搜索框无 label 裸框穿公共皮肤 editorFieldColors+12dp 圆角）；主件只留查询态+全选判定+弹层骨架，搜索框/全选行/结果列表（含过滤）各自私有子件
 │   │       │   ├── navigation/ProviderRoute.kt · ProviderRoute（data object）+ ProviderDetailRoute(providerId)
@@ -386,7 +387,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
 │   │       └── java/com/mine/minechat/feature/provider/
 │   │           ├── ProviderViewModelTest.kt · 列表 VM 单测 6 例：拖拽排序纯内存换位（拖拽中回流被掩蔽、finish 才单次落库、未拖零写）/ 新建校验（空白拦截、trim、按格式回填默认地址路径、UUID id）/ 删除确认弹窗态机
-│   │           └── ProviderDetailViewModelTest.kt · 详情 VM 单测 8 例：load 回填与未命中默认 / 三重保存守卫与标红 / savedName 快照 / 单行清洗 / enabled 草稿隔离即时落库 / 远端拉取静默失败 / 模型增删戳 providerId 并重拉（fake 复刻「id 空 = 新挂载铸 UUID」契约）
+│   │           └── ProviderDetailViewModelTest.kt · 详情 VM 单测 10 例：load 回填与未命中默认 / 三重保存守卫与标红 / savedName 快照 / 单行清洗 / enabled 草稿隔离即时落库 / 远端拉取静默失败 / 模型增删戳 providerId 并重拉（fake 复刻「id 空 = 新挂载铸 UUID」契约）/ **连接测试用未保存草稿 + 第一个 CHAT 模型（跳过 IMAGE）** / **无 CHAT 模型不发请求**
 │   ├── assistant/                  · 助手
 │       ├── build.gradle.kts        · [构建配置·不展开]
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
@@ -1498,7 +1499,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── Vibration.kt        · 震动反馈工具
 │           │   │   ├── SettingsPage.kt     · 设置页容器（整页单滚动骨架；imePadding 内置；snackbarHost 零参槽直传 Scaffold——页面自持 AppSnackbarState，缺槽逼手搭 Scaffold 的历史成因已除；contentScrollable=false 退出滚动模式——内容 Column 高度有界，空态双轴居中 / 自持 LazyColumn 页用，nestedScroll 折叠联动恒在骨架不受影响）
 │           │   │   ├── EmptyStateHint.kt   · 列表空态提示（全项目唯一标准，两档规范见 design/claude/ui-rules.md §3.8：bodyMedium 灰字（onSurfaceVariant）水平居中；整页列表空态双轴居中——调用方传 fillMaxSize + 骨架 contentScrollable 随列表空否 / 页内区块 in-flow 档只传 padding；不自带 fillMaxSize，高度语境归调用方；私有 CenteredHint/CenteredEmptyHint/RegexEmptyHint 变体已铲）
-│           │   │   ├── SettingsTabsPage.kt · 页签式设置/编辑页统一骨架（折叠顶栏 + **悬浮底部页签条** + 页签内滚；tabs/selectedTab/onTabSelect 为骨架参数；**悬浮覆盖型**——content 全高 fillMaxSize，SegmentTabRow 药丸**动态撑开**浮于内容之上（左右 pageSideInset 边距内 fillMaxWidth、分段 weight 等分、底边距 segmentTabBottomMargin 28dp〔人因学定型〕，BottomCenter overlay + 投影），**内容从条底下穿过**（世界书悬浮「添加条目」同款语义，用户参照主聊天页悬浮工具条）；**宿主滚动容器 bottom 避让规约 = Dimens.segmentTabClearance（108dp）**，世界书悬浮「添加条目」按钮仍用 fabClearance=88 两 token 分工；键盘沉降〔IME inset 快照态驱动 AnimatedVisibility，弹出沉/收起浮〕+ 手势条避让骨架统一给；tabs=null 单页形态=世界书详情；imePadding 骨架统一消费——硬约束，CursorFollowTextField 顶起协议的物理前提；预设详情/预设条目编辑/世界书条目编辑/知识库详情/工作环境详情五页签页 + 世界书详情单页共六页；snackbarHost 槽（与 SettingsPage 同款）；PrimaryTabRow 仅抓包详情弹层 Pager 场景；提供商详情为底部导航形态、用户拍板不套本骨架）
+│           │   │   ├── SettingsTabsPage.kt · 页签式设置/编辑页统一骨架（折叠顶栏 + **悬浮底部页签条** + 页签内滚；tabs/selectedTab/onTabSelect 为骨架参数；**悬浮覆盖型**——content 全高 fillMaxSize，SegmentTabRow 药丸**动态撑开**浮于内容之上（左右 pageSideInset 边距内 fillMaxWidth、分段 weight 等分、底边距 segmentTabBottomMargin 28dp〔人因学定型〕，BottomCenter overlay + 投影），**内容从条底下穿过**（世界书悬浮「添加条目」同款语义，用户参照主聊天页悬浮工具条）；**宿主滚动容器 bottom 避让规约 = Dimens.segmentTabClearance（108dp）**，世界书悬浮「添加条目」按钮仍用 fabClearance=88 两 token 分工；键盘沉降〔IME inset 快照态驱动 AnimatedVisibility，弹出沉/收起浮〕+ 手势条避让骨架统一给；tabs=null 单页形态=世界书详情；imePadding 骨架统一消费——硬约束，CursorFollowTextField 顶起协议的物理前提；记忆（全局/助手）/预设详情/预设条目编辑/世界书详情/世界书条目编辑/知识库详情/工作环境详情/助手思考等页共用；snackbarHost 槽（与 SettingsPage 同款）；PrimaryTabRow 仅抓包详情弹层 Pager 场景；**2026-10-22 起可选 `bottomBarLeading`/`bottomBarTrailing` 槽**：非空时药丸收窄为 weight、两侧各一枚 44dp 动作圆（提供商详情用它挂测连接/保存/获取/添加；全 null 时旧行为逐字不变）；提供商详情已套本骨架）
 │           │   │   ├── SettingsLayout.kt   · 设置布局（SettingsCollapsingTopBar + rememberSettingsTopAppBarState）
 │           │   │   ├── SegmentTabRow.kt    · 分段页签条（**动态撑开的悬浮药丸**：父给宽度上限内 fillMaxWidth 撑满〔左右屏幕边距归宿主〕、分段 weight(1f) 等分；禁止悬浮 wrap 结构子项无约束 fillMaxSize；段高 36/容器 44dp 药丸〔corner 22/18 全圆，iOS HIG 触控甜区〕+ 投影 3dp + LocalMinimumInteractiveComponentEnforcement=false 关 M3 48dp 触达虚胖；选中段 = surfaceBright 浮起胶囊 + onSurface、未选中透明 + onSurfaceVariant〔选中态不用 primaryContainer〕；页签页唯一标准——SettingsTabsPage 悬浮底条；与 SegmentedChoiceRow 的 M3 分段按钮是两个家族）
 │           │   │   ├── SectionLabel.kt     · 列表分区组头（titleSmall 主色小标题；预设条目页「已挂载/未挂载」+ 世界书详情「条目」共用；零字符串资源）
@@ -1610,6 +1611,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── 提示词组装管线流程图.md    · ★ 输入 → 请求体全链流程图（mermaid 20 图；渲染管线的上游对称篇）
 │   │   ├── 上下文压缩实现.md         · ★ 压缩成品实现（一把尺子 rulerTokens / 四道门禁 / 自动·手动两条入口 / 摘要行与折叠缝 / 两个配置面与文案键）
 │   │   ├── 上下文环.md               · ★ 上下文环成品实现（发送按钮 1dp 三段环：末轮 usage 三列来源 / 角度夹取 / 明暗 6 色 / 生成中隐藏 / 文件索引）
+│   │   ├── 提供商页面.md             · ★ 提供商详情成品实现（SettingsTabsPage 两页签 + 底栏 `[圆·药丸·圆]`：配置=测连接/保存、模型=获取/添加；连接测试最小请求；状态与文件索引）
 │   │   ├── 工作环境实现.md           · ★ WorkEnv 成品实现（文件面 L0/L1 + Linux 面 L2 + 多容器 M3 现在形：三层能力 / 目录树即真相·两级绑定 / 容器登记表与安装链 / proot 执行链·绑定解析 / 审批闸门 / 十三件套工具（含 T1 后台作业四件套 bg_run/status/output/cancel：唯一注册表·独立通道·cancel·完成时落盘 bg/）/ UI 三页 / 护栏知情项 / 文件索引）
 │   │   ├── 渲染/                    · 消息渲染管线文档
 │   │   │   ├── 渲染管线与流式时序.md  · 从 SSE 到 Compose 的完整渲染数据流 + 流式逐字/语法检测时序
@@ -1633,6 +1635,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── 模型上下文窗口/           · 模型级 `context_tokens` 字段（方案.md 已冻结：DB 列 / 实体·domain·映射 / 表单数字框〔留空 = 未手填，占位写默认 262000〕；消费方 = 压缩分母 + 工具循环预算；分家台账 = 全局 #16）
 │   │   ├── 自动压缩/                 · 压缩判定按模型上下文窗口百分比（方案.md ★ **已落地**：拍板 D1–D7 / 分母 = 聊天模型窗口〔`TaskModelResolver.chatWindowTokens`，未手填默认 262000、模型行缺失才为 0 ⇒ 压缩不可用〕/ 保留段按 token 累加〔无「保留 N 条」概念〕/ 门禁 = 4 档 / 配置键 = compress_trigger_percent·compress_keep_percent（DB v23 重建表，无 compress_keep_count / compress_threshold） / 两个配置面各换尺子〔助手模型配置页 + 聊天配置区弹窗〕+ 待办清单.md 分家台账 = 全局 #17；判定口径以 `功能/上下文压缩/方案.md` 为准但不回改其档案，树与摘要行语义仍以那份为准）
 │   │   ├── 上下文环/                 · 发送按钮上下文环（方案.md ★ 已落地：D1–D9 / 32dp 圆内缘 1dp 三段环 / 末轮 input+output = 下一轮预估 / 明暗 6 色 / 生成中隐藏 / 700ms 扫弧；数据 = message.last_* 三列，主库 v33 清库在案；分家台账 + 全局 #51）
+│   │   ├── 提供商底栏与测试/         · 提供商详情底栏改版（方案.md ★ 已落地：删 NavigationBar/Pager → SettingsTabsPage + `[圆·药丸·圆]`；配置=测连接/保存、模型=获取/添加；连接测试 = 草稿 + 首个 CHAT 模型最小请求；分家台账 + 全局 #52）
 │   │   ├── workenv/                  · WorkEnv 工作环境（方案.md = M1 文件面档案，已冻结〔真机九条验收全过〕；M2方案.md = M2 Linux 面权威源——rootfs 注册表〔Alpine 首镜像〕+ proot 常驻会话〔坏则降级单发〕+ shell 审批闸门〔逐条弹窗+进程级放行〕+ workenv_shell 第九件工具，实施收尾中〔T19/T20 余项〕；M3方案.md = M3 多容器权威源——rootfs 链接开放输入〔sha256 可选，空 = 未校验装标红〕+ containers.json 登记表 + 安装链多实例化 + 工作区 meta.rootfsId 绑定消费 + 容器列表子页，**已落地**〔拍板 M3-D1–D8，T21–T25 全录 §6；UI 真机自测归用户〕；工具异步 T1 = 后台作业四件套 bg_run/status/output/cancel〔→ design/功能/工具异步/方案.md〕；待办清单.md = 分家台账〔M1 T1–T10 勾满 / M2 T11–T18 勾满 + T19–T20 排期 / M3 T21–T25 勾满，UI 自测待用户〕)
 │   │   ├── 数据管理/                 · 整机备份与覆盖恢复（设置→应用数据第二行；`core:backup` 文件级快照三库 + 设置 + 四媒体目录，`.mcb` 默认口令加密，恢复状态机 + 启动对账；`feature:datamanage` 导出/导入单页；方案.md = D19–D25 + 实际流水线，待办清单.md = 分家台账 = 全局 #20；**M1 代码/JVM 测试完成，真机验收未做**）
 │   │   ├── MVU变量/                  · MVU（MagVarUpdate）变量框架**已退役剔除**（2026-10-17 用户明令：代码/表/宏全删、主库 v30 清库；档案保留 = 设计考据：方案.md 拍板 D1–D12 + 退役修订块 D13；待办清单.md 分家台账随退役销号 = 全局 #32）

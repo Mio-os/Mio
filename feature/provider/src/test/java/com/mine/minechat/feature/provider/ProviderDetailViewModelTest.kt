@@ -1,15 +1,20 @@
 package com.mine.minechat.feature.provider
 
+import com.mine.minechat.core.domain.repository.ChatStreamRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.RemoteModelRepository
+import com.mine.minechat.core.model.ChatStreamEvent
+import com.mine.minechat.core.model.ChatStreamRequest
 import com.mine.minechat.core.model.ModelInfo
+import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -83,6 +88,18 @@ class ProviderDetailViewModelTest {
         }
     }
 
+    private class FakeChatStreamRepository(
+        var events: List<ChatStreamEvent> = listOf(ChatStreamEvent.Done()),
+    ) : ChatStreamRepository {
+        val requests = mutableListOf<ChatStreamRequest>()
+        var error: Throwable? = null
+        override fun stream(request: ChatStreamRequest): Flow<ChatStreamEvent> = flow {
+            requests += request
+            error?.let { throw it }
+            events.forEach { emit(it) }
+        }
+    }
+
     private fun storedProvider(
         id: String = "p1",
         name: String = "库内名",
@@ -97,7 +114,7 @@ class ProviderDetailViewModelTest {
     fun `load命中回填全字段与归属模型`() = runTest {
         val providerRepo = FakeProviderRepository().apply { stored["p1"] = storedProvider() }
         val modelRepo = FakeModelRepository().apply { stored += model("m1", "p1") }
-        val vm = ProviderDetailViewModel(providerRepo, modelRepo, FakeRemoteModelRepository())
+        val vm = ProviderDetailViewModel(providerRepo, modelRepo, FakeRemoteModelRepository(), FakeChatStreamRepository())
         vm.load("p1")
         val s = vm.uiState.value
         assertEquals("p1", s.providerId)
@@ -113,14 +130,14 @@ class ProviderDetailViewModelTest {
 
     @Test
     fun `load未命中保持默认初值不崩`() = runTest {
-        val vm = ProviderDetailViewModel(FakeProviderRepository(), FakeModelRepository(), FakeRemoteModelRepository())
+        val vm = ProviderDetailViewModel(FakeProviderRepository(), FakeModelRepository(), FakeRemoteModelRepository(), FakeChatStreamRepository())
         vm.load("ghost")
         assertEquals(ProviderDetailUiState(), vm.uiState.value)
     }
 
     @Test
     fun `粘贴多行清洗单行只剥换行保留空格`() = runTest {
-        val vm = ProviderDetailViewModel(FakeProviderRepository(), FakeModelRepository(), FakeRemoteModelRepository())
+        val vm = ProviderDetailViewModel(FakeProviderRepository(), FakeModelRepository(), FakeRemoteModelRepository(), FakeChatStreamRepository())
         vm.onApiKeyChange("a\nb\rc d")
         assertEquals("abc d", vm.uiState.value.apiKey, "仅剥 \\n\\r，空格保留（对齐「单行」语义）")
         vm.onNameChange("名\n字")
@@ -131,13 +148,13 @@ class ProviderDetailViewModelTest {
     fun `onSave三重守卫未load与空字段各自标红`() = runTest {
         // ① 未 load：false 零副作用（不标红不落库）
         val freshRepo = FakeProviderRepository()
-        val fresh = ProviderDetailViewModel(freshRepo, FakeModelRepository(), FakeRemoteModelRepository())
+        val fresh = ProviderDetailViewModel(freshRepo, FakeModelRepository(), FakeRemoteModelRepository(), FakeChatStreamRepository())
         assertFalse(fresh.onSave())
         assertEquals(ProviderDetailUiState(), fresh.uiState.value)
         assertTrue(freshRepo.upserts.isEmpty())
         // ② 地址与路径双空 → false + 双标红 + 零落库
         val repo = FakeProviderRepository().apply { stored["p1"] = storedProvider(baseUrl = "", path = "") }
-        val vm = ProviderDetailViewModel(repo, FakeModelRepository(), FakeRemoteModelRepository())
+        val vm = ProviderDetailViewModel(repo, FakeModelRepository(), FakeRemoteModelRepository(), FakeChatStreamRepository())
         vm.load("p1")
         assertFalse(vm.onSave())
         assertTrue(vm.uiState.value.baseUrlError)
@@ -157,7 +174,7 @@ class ProviderDetailViewModelTest {
     @Test
     fun `onSave合法落库表单全字段并回写savedName快照`() = runTest {
         val repo = FakeProviderRepository().apply { stored["p1"] = storedProvider() }
-        val vm = ProviderDetailViewModel(repo, FakeModelRepository(), FakeRemoteModelRepository())
+        val vm = ProviderDetailViewModel(repo, FakeModelRepository(), FakeRemoteModelRepository(), FakeChatStreamRepository())
         vm.load("p1")
         vm.onNameChange("新名")
         vm.onBaseUrlChange("https://new")
@@ -178,7 +195,7 @@ class ProviderDetailViewModelTest {
     @Test
     fun `启用切换取库内值不掺未保存草稿`() = runTest {
         val repo = FakeProviderRepository().apply { stored["p1"] = storedProvider(name = "库内名", enabled = false) }
-        val vm = ProviderDetailViewModel(repo, FakeModelRepository(), FakeRemoteModelRepository())
+        val vm = ProviderDetailViewModel(repo, FakeModelRepository(), FakeRemoteModelRepository(), FakeChatStreamRepository())
         vm.load("p1")
         vm.onNameChange("草稿名") // 未保存的表单草稿
         vm.onToggleEnabled()
@@ -195,7 +212,7 @@ class ProviderDetailViewModelTest {
     @Test
     fun `远端模型拉取失败静默成功填充`() = runTest {
         val remote = FakeRemoteModelRepository()
-        val vm = ProviderDetailViewModel(FakeProviderRepository(), FakeModelRepository(), remote)
+        val vm = ProviderDetailViewModel(FakeProviderRepository(), FakeModelRepository(), remote, FakeChatStreamRepository())
         remote.error = RuntimeException("network down")
         vm.onRefreshModels()
         var s = vm.uiState.value
@@ -212,7 +229,7 @@ class ProviderDetailViewModelTest {
     fun `模型增删改戳定providerId并重拉归属列表`() = runTest {
         val providerRepo = FakeProviderRepository().apply { stored["p1"] = storedProvider() }
         val modelRepo = FakeModelRepository().apply { stored += model("m1", "p1") }
-        val vm = ProviderDetailViewModel(providerRepo, modelRepo, FakeRemoteModelRepository())
+        val vm = ProviderDetailViewModel(providerRepo, modelRepo, FakeRemoteModelRepository(), FakeChatStreamRepository())
         vm.load("p1")
         vm.onAddModel(ModelInfo(id = "", wireId = "gpt-4o", name = "G4", providerId = ""))
         val added = modelRepo.upserts.single()
@@ -220,5 +237,37 @@ class ProviderDetailViewModelTest {
         assertEquals(listOf("m1", "gpt-4o"), vm.uiState.value.models.map { it.wireId }, "落库后从 getByProvider 重拉")
         vm.onDeleteModel("m1")
         assertEquals(listOf("gpt-4o"), vm.uiState.value.models.map { it.wireId })
+    }
+
+    @Test
+    fun `连接测试用未保存草稿与第一个聊天模型`() = runTest {
+        val providerRepo = FakeProviderRepository().apply { stored["p1"] = storedProvider() }
+        val modelRepo = FakeModelRepository().apply {
+            stored += ModelInfo(id = "m2", wireId = "img", name = "img", providerId = "p1", type = ModelType.IMAGE)
+            stored += ModelInfo(id = "m1", wireId = "gpt-4o", name = "G4", providerId = "p1")
+        }
+        val chat = FakeChatStreamRepository()
+        val vm = ProviderDetailViewModel(providerRepo, modelRepo, FakeRemoteModelRepository(), chat)
+        vm.load("p1")
+        vm.onBaseUrlChange("https://draft")
+        vm.onApiKeyChange("draft-key")
+        vm.onTestConnection()
+        val request = chat.requests.single()
+        assertEquals("gpt-4o", request.modelId, "取第一个 CHAT 模型，跳过 IMAGE")
+        assertEquals("https://draft", request.provider.baseUrl, "用未保存草稿测，不必先保存")
+        assertEquals("draft-key", request.provider.apiKey)
+        assertEquals(16, request.maxTokens, "最小请求")
+        assertFalse(vm.uiState.value.testing, "结束后复位转圈")
+    }
+
+    @Test
+    fun `无聊天模型时连接测试不发请求`() = runTest {
+        val providerRepo = FakeProviderRepository().apply { stored["p1"] = storedProvider() }
+        val chat = FakeChatStreamRepository()
+        val vm = ProviderDetailViewModel(providerRepo, FakeModelRepository(), FakeRemoteModelRepository(), chat)
+        vm.load("p1")
+        vm.onTestConnection()
+        assertTrue(chat.requests.isEmpty(), "没有 CHAT 模型 ⇒ 只回提示，不打网络")
+        assertFalse(vm.uiState.value.testing)
     }
 }

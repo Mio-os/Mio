@@ -109,6 +109,9 @@ object Dimens {
     // 页签页滚动容器底部避让 = 药丸顶边(nav~24+28+44≈96) + 12 呼吸；
     // 世界书详情悬浮「添加条目」按钮（BottomCreateToolbar）仍用 fabClearance，两 token 分工
     val segmentTabClearance = 108.dp
+    // 药丸两侧动作圆（2026-10-22 提供商页）：与药丸容器同高 44dp；间距与药丸分段间距区分（8dp 呼吸更松）
+    val segmentTabActionSize = 44.dp
+    val segmentTabActionGap = 8.dp
 
     // ── 公共提示条（component/AppSnackbar · 替代 M3 SnackbarHost，满宽横条左对齐）──
     // 悬浮外边距 / 总宽上限 / 文本内边距（对齐 M3 内部量值；文字右侧预留关闭钮区：8 边距 + 20 钮 + 8 间隙）；

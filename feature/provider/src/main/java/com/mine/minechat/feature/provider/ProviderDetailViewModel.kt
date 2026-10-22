@@ -2,27 +2,54 @@ package com.mine.minechat.feature.provider
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mine.minechat.core.model.ChatStreamEvent
+import com.mine.minechat.core.model.ChatStreamRequest
 import com.mine.minechat.core.model.ModelInfo
+import com.mine.minechat.core.model.ModelType
+import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.Provider
+import com.mine.minechat.core.domain.repository.ChatStreamRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.RemoteModelRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+
+/** 连接测试的超时（最小请求；超过即按失败回执，不无限等）。 */
+private const val ConnectionTestTimeoutMs = 15_000L
+/** 连接测试允许的最大输出 token（最小请求：不让模型长篇大论，只验通不通）。 */
+private const val ConnectionTestMaxTokens = 16
 
 /** 提供商详情 VM：load 回填该提供商 + 归属模型；保存写回连接配置，增删改模型写回仓库；启用切换自列表页收编至此（删除留在列表页三点弹层）。
- *  格式（ProviderType）只读：创建即定型，本页无切换入口（见 `Provider` KDoc）。 */
+ *  格式（ProviderType）只读：创建即定型，本页无切换入口（见 `Provider` KDoc）。
+ *  2026-10-22：底部动作圆接管保存/测试/获取/添加；连接测试 = 用**未保存草稿**配置 + 该提供商第一个 CHAT 模型发一条最小请求。 */
 class ProviderDetailViewModel(
     private val providerRepo: ProviderRepository,
     private val modelRepo: ModelRepository,
     private val remoteModelRepo: RemoteModelRepository,
+    private val chatStreamRepo: ChatStreamRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ProviderDetailUiState())
     val uiState: StateFlow<ProviderDetailUiState> = _uiState.asStateFlow()
+
+    /** 一次性回执（保存 / 连接测试）；Screen 收进 Snackbar。 */
+    private val _events = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val events: SharedFlow<String> = _events.asSharedFlow()
+
+    private fun notify(text: String) {
+        _events.tryEmit(text)
+    }
 
     fun load(providerId: String) {
         viewModelScope.launch {
@@ -69,6 +96,64 @@ class ProviderDetailViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(availableModelsLoading = true) }
             fetchAvailableModels(force = true)
+        }
+    }
+
+    /**
+     * 连接测试（2026-10-22）：用**未保存草稿**的地址/密钥/路径 + 该提供商**第一个 CHAT 模型**
+     * 发一条最小请求（`ping`，maxTokens=16），收到首个正文/完成即成功，按耗时回执。
+     * 目的 = 配完当场发现不通，别等进会话才炸；不落库、不改任何配置。
+     */
+    fun onTestConnection() {
+        val s = _uiState.value
+        if (s.testing) return
+        val model = s.models.firstOrNull { it.type == ModelType.CHAT }
+        if (model == null) {
+            notify("请先在模型页添加一个聊天模型")
+            return
+        }
+        if (s.baseUrl.isBlank() || s.path.isBlank()) {
+            notify("API 地址与路径不能为空")
+            return
+        }
+        val provider = Provider(
+            id = s.providerId, name = s.name, type = s.type,
+            baseUrl = s.baseUrl, apiKey = s.apiKey, path = s.path, enabled = s.enabled,
+        )
+        _uiState.update { it.copy(testing = true) }
+        viewModelScope.launch {
+            val startedAt = System.currentTimeMillis()
+            try {
+                val event = withTimeout(ConnectionTestTimeoutMs) {
+                    chatStreamRepo.stream(
+                        ChatStreamRequest(
+                            messages = listOf(PromptMessage("user", listOf("ping"))),
+                            modelId = model.wireId,
+                            provider = provider,
+                            maxTokens = ConnectionTestMaxTokens,
+                        ),
+                    ).first {
+                        it is ChatStreamEvent.TextDelta ||
+                            it is ChatStreamEvent.Done ||
+                            it is ChatStreamEvent.Failed
+                    }
+                }
+                val elapsed = System.currentTimeMillis() - startedAt
+                when (event) {
+                    is ChatStreamEvent.Failed -> notify("连接失败：${event.message}")
+                    else -> notify("连接成功：${model.displayName} · ${elapsed}ms")
+                }
+            } catch (e: TimeoutCancellationException) {
+                notify("连接超时（15 秒）：${model.displayName}")
+            } catch (e: NoSuchElementException) {
+                notify("连接失败：无响应")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                notify("连接失败：${e.message ?: "未知错误"}")
+            } finally {
+                _uiState.update { it.copy(testing = false) }
+            }
         }
     }
 
@@ -123,12 +208,16 @@ class ProviderDetailViewModel(
      *  校验通过即回写 savedName 快照（顶栏 logo/名称此刻才跟随更新，2026-09-18 用户拍板）。 */
     fun onSave(): Boolean {
         val s = _uiState.value
-        if (s.providerId.isBlank()) return false
+        if (s.providerId.isBlank()) {
+            notify("保存失败：提供商未加载")
+            return false
+        }
         // 保存校验：地址与路径不得为空（编辑态允许删空，保存时拦下并标红，不落库）
         val baseUrlEmpty = s.baseUrl.isBlank()
         val pathEmpty = s.path.isBlank()
         if (baseUrlEmpty || pathEmpty) {
             _uiState.update { it.copy(baseUrlError = baseUrlEmpty, pathError = pathEmpty) }
+            notify("API 地址与路径不能为空")
             return false
         }
         _uiState.update { it.copy(savedName = s.name) }
@@ -145,6 +234,7 @@ class ProviderDetailViewModel(
                 ),
             )
         }
+        notify("已保存")
         return true
     }
 }
