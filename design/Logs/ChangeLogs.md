@@ -3,6 +3,12 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-22 · 会话配置快照化·B5：全量门禁绿 + 出包（装机待设备）
+
+- **改了什么**：零代码——`assembleRelease` + `lineGate` 绿，产物 `minechat-release-20261022-22-59.apk`（9.5MB）。
+- **验证**：B1–B4 已各批次全绿（domain 8+7+… 例 / repository / tools / assistant / assembleDebug / lineGate）；**装机未做：设备离线**（adb devices 空），插上即 `adb install -r`；⚠ **本包首启清库（v38）**——比 v37 多 config 列、少 session.prompt_mode 列。
+- **连带**：无 FILETREE 变更（验证批次）。
+
 ## 2026-10-22 · 会话配置快照化·B3+B4（合并提交：读写一体）：分流写 + 面板全切 config + 会话级换预设
 
 - **改了什么**：
