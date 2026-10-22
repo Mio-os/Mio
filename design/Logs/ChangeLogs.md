@@ -9,7 +9,7 @@
   - **三 VM 收敛为 scope 单 VM**：`MemoryViewModel`/`AssistantMemoryViewModel`/`SessionMemoryViewModel` 三份 90% 同构代码删除，新 `ScopedMemoryViewModel`（薄壳唯一接 `bind(scope)`：全局 `LaunchedEffect(Unit) bind(global())`、助手 `bind(assistant(id))`、会话 Screen 侧 koinInject ChatSelection collect 后 `bind(session(sid))`；未 bind = 三流空默认 + 动作零仓库访问）。两个测试文件（5+5 例）合并为 `ScopedMemoryViewModelTest` 8 例（补 frontmatter/当前域整理断言）。
   - **`message` 落 `prompt_mode` 正式划掉**：用户澄清注入语义——**注入是请求时刻的临时组装行为**（历史消息只是原料，每次请求按当时 config 现场注入），历史消息无需携带模式快照；#53 方案 §5.5 提议作废（档案冻结不动，本条即销号记录）。
 - **影响什么逻辑**：零行为变化（纯收敛——三级页面表现逐字不变）；VM 层从三份漂移源收成一份；「注入 = 请求时刻行为」的语义口径入档。
-- **验证**：`:feature:memory:testDebugUnitTest`（8 例绿）+ `:app:assembleDebug` + `lineGate` + `assembleRelease` 绿；出包 `minechat-release-20261023-01-01.apk`，**装机待设备（离线）**——零 schema，插上即装。
+- **验证**：`:feature:memory:testDebugUnitTest`（8 例绿）+ `:app:assembleDebug` + `lineGate` + `assembleRelease` 绿；**装机 `minechat-release-20261023-01-01.apk` 成功（01:06，数据保留，零 schema）**。
 - **连带**：FILETREE 七节点。
 
 ## 2026-10-23 · 记忆三级收口：全局页归一共用身体 + 导出通道整体撤除
