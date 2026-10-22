@@ -117,6 +117,7 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
         }
 
         val builder = SubagentPartsBuilder()
+        val collector = com.mine.minechat.core.model.GenerationStatsCollector()
         deps.live?.markRunning(subagentId)
         val seed = history + PromptMessage("user", listOf(message))
         var persisted = seed.size
@@ -140,6 +141,7 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
                     ),
                     maxSteps = AgentToolCore.MAX_STEPS,
                     extraBody = extraBody,
+                    stats = collector,
                     onHistory = onHistory,
                     onTextDelta = { deps.live?.appendText(subagentId, it) },
                     onThinkingDelta = {
@@ -149,10 +151,10 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
                 ),
             )
         } catch (e: CancellationException) {
-            finishQuietly(subagentId, builder.finalParts("❌ 已取消。"), modelId, tailId)
+            finishQuietly(subagentId, builder.finalParts("❌ 已取消。"), modelId, tailId, collector.stats())
             throw e
         } catch (e: Throwable) {
-            finishQuietly(subagentId, builder.finalParts("❌ 子代理失败：${e.message ?: e.javaClass.simpleName}"), modelId, tailId)
+            finishQuietly(subagentId, builder.finalParts("❌ 子代理失败：${e.message ?: e.javaClass.simpleName}"), modelId, tailId, collector.stats())
             throw e
         }
         deps.live?.markEnded(subagentId)
@@ -161,19 +163,19 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
             is TaskAgentOutcome.Success -> {
                 val report = outcome.result.text.trim()
                 if (report.isEmpty()) {
-                    appendReply(subagentId, builder.finalParts("❌ 子代理未产出内容。"), modelId, tailId)
+                    appendReply(subagentId, builder.finalParts("❌ 子代理未产出内容。"), modelId, tailId, null, collector.stats())
                     err("子代理未产出内容。")
                 } else {
-                    appendReply(subagentId, builder.finalParts(report), modelId, tailId, outcome.result.usage)
+                    appendReply(subagentId, builder.finalParts(report), modelId, tailId, outcome.result.usage, collector.stats())
                     ToolResultContent(AgentToolCore.frame(subagentId, report, outcome.result))
                 }
             }
             is TaskAgentOutcome.StepsExhausted -> {
-                appendReply(subagentId, builder.finalParts("❌ 达到 ${AgentToolCore.MAX_STEPS} 步上限仍未收尾（本次无报告）。"), modelId, tailId)
+                appendReply(subagentId, builder.finalParts("❌ 达到 ${AgentToolCore.MAX_STEPS} 步上限仍未收尾（本次无报告）。"), modelId, tailId, null, collector.stats())
                 err("子代理达到 ${AgentToolCore.MAX_STEPS} 步上限仍未收尾（本次无报告）。")
             }
             is TaskAgentOutcome.Failed -> {
-                appendReply(subagentId, builder.finalParts("❌ 子代理失败：${outcome.reason}"), modelId, tailId)
+                appendReply(subagentId, builder.finalParts("❌ 子代理失败：${outcome.reason}"), modelId, tailId, null, collector.stats())
                 err("子代理失败：${outcome.reason}")
             }
         }
@@ -185,19 +187,20 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
         modelId: String?,
         tailId: String?,
         usage: com.mine.minechat.core.model.TokenUsage? = null,
+        stats: com.mine.minechat.core.model.GenerationStats? = null,
     ) {
         if (parts.isEmpty()) return
         val replyId = "sa-$subagentId-" + UUID.randomUUID().toString().take(6)
         // 挂在最新 user 消息之后（续聊轮次各自一条 assistant，链式追加）
         runCatching {
-            deps.messages.appendAssistant(subagentId, replyId, parentId = tailId ?: "", parts = parts, modelId = modelId, usage = usage)
+            deps.messages.appendAssistant(subagentId, replyId, parentId = tailId ?: "", parts = parts, modelId = modelId, usage = usage, stats = stats)
             deps.sessions.touch(subagentId)
         }
     }
 
-    private suspend fun finishQuietly(subagentId: String, parts: List<ChatMessagePart>, modelId: String?, tailId: String?) {
+    private suspend fun finishQuietly(subagentId: String, parts: List<ChatMessagePart>, modelId: String?, tailId: String?, stats: com.mine.minechat.core.model.GenerationStats?) {
         deps.live?.markEnded(subagentId)
-        appendReply(subagentId, parts, modelId, tailId)
+        appendReply(subagentId, parts, modelId, tailId, null, stats)
     }
 
     private fun err(message: String) = ToolResultContent("❌ $message", isError = true)

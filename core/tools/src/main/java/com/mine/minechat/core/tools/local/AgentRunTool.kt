@@ -132,6 +132,7 @@ class AgentRunTool(
         val store = SubagentRunStore(deps.sessions, deps.messages)
         runCatching { store.openChild(childId, sessionId, assistantId, modelId, description, task) }
         val builder = SubagentPartsBuilder()
+        val collector = com.mine.minechat.core.model.GenerationStatsCollector()
         deps.live?.markRunning(childId)
         var persisted = 0
         val onHistory: suspend (List<PromptMessage>) -> Unit = { history ->
@@ -153,6 +154,7 @@ class AgentRunTool(
                     tools = deps.childTools(childGroups, childDepth = depth + 1, maxDepth = maxDepth),
                     maxSteps = AgentToolCore.MAX_STEPS,
                     extraBody = extraBody,
+                    stats = collector,
                     onHistory = onHistory,
                     onTextDelta = { deps.live?.appendText(childId, it) },
                     onThinkingDelta = {
@@ -162,10 +164,10 @@ class AgentRunTool(
                 ),
             )
         } catch (e: CancellationException) {
-            closeQuietly(store, childId, builder.finalParts("❌ 已取消。"), modelId)
+            closeQuietly(store, childId, builder.finalParts("❌ 已取消。"), modelId, collector.stats())
             throw e
         } catch (e: Throwable) {
-            closeQuietly(store, childId, builder.finalParts("❌ 子代理失败：${e.message ?: e.javaClass.simpleName}"), modelId)
+            closeQuietly(store, childId, builder.finalParts("❌ 子代理失败：${e.message ?: e.javaClass.simpleName}"), modelId, collector.stats())
             throw e
         }
         deps.live?.markEnded(childId)
@@ -174,29 +176,29 @@ class AgentRunTool(
             is TaskAgentOutcome.Success -> {
                 val report = outcome.result.text.trim()
                 if (report.isEmpty()) {
-                    runCatching { store.closeChild(childId, builder.finalParts("❌ 子代理未产出内容。"), modelId, null) }
+                    runCatching { store.closeChild(childId, builder.finalParts("❌ 子代理未产出内容。"), modelId, null, collector.stats()) }
                     ToolResultContent("❌ 子代理未产出内容。", isError = true)
                 } else {
-                    runCatching { store.closeChild(childId, builder.finalParts(report), modelId, outcome.result.usage) }
+                    runCatching { store.closeChild(childId, builder.finalParts(report), modelId, outcome.result.usage, collector.stats()) }
                     ToolResultContent(AgentToolCore.frame(childId, report, outcome.result))
                 }
             }
             is TaskAgentOutcome.StepsExhausted -> {
                 runCatching {
-                    store.closeChild(childId, builder.finalParts("❌ 达到 ${AgentToolCore.MAX_STEPS} 步上限仍未收尾（本次无报告）。"), modelId, null)
+                    store.closeChild(childId, builder.finalParts("❌ 达到 ${AgentToolCore.MAX_STEPS} 步上限仍未收尾（本次无报告）。"), modelId, null, collector.stats())
                 }
                 ToolResultContent("❌ 子代理达到 ${AgentToolCore.MAX_STEPS} 步上限仍未收尾（本次无报告）。", isError = true)
             }
             is TaskAgentOutcome.Failed -> {
-                runCatching { store.closeChild(childId, builder.finalParts("❌ 子代理失败：${outcome.reason}"), modelId, null) }
+                runCatching { store.closeChild(childId, builder.finalParts("❌ 子代理失败：${outcome.reason}"), modelId, null, collector.stats()) }
                 ToolResultContent("❌ 子代理失败：${outcome.reason}", isError = true)
             }
         }
     }
 
-    private suspend fun closeQuietly(store: SubagentRunStore, childId: String, parts: List<com.mine.minechat.core.model.ChatMessagePart>, modelId: String?) {
+    private suspend fun closeQuietly(store: SubagentRunStore, childId: String, parts: List<com.mine.minechat.core.model.ChatMessagePart>, modelId: String?, stats: com.mine.minechat.core.model.GenerationStats?) {
         deps.live?.markEnded(childId)
-        runCatching { store.closeChild(childId, parts, modelId, null) }
+        runCatching { store.closeChild(childId, parts, modelId, null, stats) }
     }
 
     companion object {

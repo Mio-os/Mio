@@ -38,6 +38,7 @@ class TaskAgentRunner(private val streams: ChatStreamRepository) {
         var step = 0
         while (step < spec.maxSteps) {
             step++
+            spec.stats?.onRoundStart(System.currentTimeMillis())
             spec.onProgress?.invoke(TaskAgentProgress(step = step, toolName = null, resultText = null))
             // 每请求前的完整历史快照（T4：消费方可增量持久化子会话 transcript；顺序 = 发送顺序）
             spec.onHistory?.invoke(history.toList())
@@ -45,6 +46,7 @@ class TaskAgentRunner(private val streams: ChatStreamRepository) {
             var calls: List<ToolCall> = emptyList()
             var failure: String? = null
             var usage: TokenUsage? = null
+            var roundHasDelta = false
             streams.stream(
                 ChatStreamRequest(
                     messages = history,
@@ -56,16 +58,24 @@ class TaskAgentRunner(private val streams: ChatStreamRepository) {
             ).collect { event ->
                 when (event) {
                     is ChatStreamEvent.TextDelta -> {
+                        if (!roundHasDelta) { roundHasDelta = true; spec.stats?.onFirstToken(System.currentTimeMillis()) }
                         text.append(event.text)
                         spec.onTextDelta?.invoke(event.text)
                     }
-                    is ChatStreamEvent.ThinkingDelta -> spec.onThinkingDelta?.invoke(event.text)
+                    is ChatStreamEvent.ThinkingDelta -> {
+                        if (!roundHasDelta) { roundHasDelta = true; spec.stats?.onFirstToken(System.currentTimeMillis()) }
+                        spec.onThinkingDelta?.invoke(event.text)
+                    }
                     is ChatStreamEvent.ToolCalls -> if (definitions.isNotEmpty()) calls = event.calls
                     is ChatStreamEvent.Failed -> failure = event.message
-                    is ChatStreamEvent.Done -> usage = event.usage
+                    is ChatStreamEvent.Done -> {
+                        usage = event.usage
+                        event.usage?.let { spec.stats?.onUsage(it) }
+                    }
                     else -> Unit
                 }
             }
+            if (failure == null) spec.stats?.onRoundEnd(System.currentTimeMillis())
             usage?.let { usageTotal = accumulate(usageTotal, it) }
             failure?.let { return TaskAgentOutcome.Failed(it) }
             if (calls.isEmpty()) {
@@ -77,8 +87,10 @@ class TaskAgentRunner(private val streams: ChatStreamRepository) {
             history += PromptMessage(role = "assistant", texts = listOf(text.toString()), toolCalls = calls)
             for (call in calls) {
                 val tool = spec.tools.find { it.definition.name == call.name }
+                val toolStart = System.currentTimeMillis()
                 val result = tool?.invoke(call.arguments)
                     ?: ToolResultContent("❌ 未知工具 ${call.name}。", isError = true)
+                spec.stats?.onToolRun(System.currentTimeMillis() - toolStart)
                 spec.onProgress?.invoke(
                     TaskAgentProgress(step = step, toolName = call.name, resultText = result.text),
                 )

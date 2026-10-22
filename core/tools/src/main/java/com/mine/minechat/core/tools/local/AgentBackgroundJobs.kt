@@ -70,6 +70,7 @@ internal class AgentBackgroundJobs(private val deps: AgentToolDeps) {
     ) {
         val store = SubagentRunStore(deps.sessions, deps.messages)
         val builder = SubagentPartsBuilder()
+        val collector = com.mine.minechat.core.model.GenerationStatsCollector()
         deps.live?.markRunning(childId)
         runCatching { store.openChild(childId, sessionId, assistantId, modelId, description, task) }
         var persisted = 0
@@ -92,6 +93,7 @@ internal class AgentBackgroundJobs(private val deps: AgentToolDeps) {
                     tools = deps.childTools(childGroups, childDepth = depth + 1, maxDepth = maxDepth),
                     maxSteps = AgentToolCore.MAX_STEPS,
                     extraBody = extraBody,
+                    stats = collector,
                     onHistory = onHistory,
                     onTextDelta = { deps.live?.appendText(childId, it) },
                     onThinkingDelta = {
@@ -101,10 +103,10 @@ internal class AgentBackgroundJobs(private val deps: AgentToolDeps) {
                 ),
             )
         } catch (e: CancellationException) {
-            close(store, childId, builder.finalParts("❌ 已取消。"), modelId)
+            close(store, childId, builder.finalParts("❌ 已取消。"), modelId, collector.stats())
             throw e
         } catch (e: Throwable) {
-            close(store, childId, builder.finalParts("❌ 子代理失败：${e.message ?: e.javaClass.simpleName}"), modelId)
+            close(store, childId, builder.finalParts("❌ 子代理失败：${e.message ?: e.javaClass.simpleName}"), modelId, collector.stats())
             return
         }
 
@@ -112,10 +114,10 @@ internal class AgentBackgroundJobs(private val deps: AgentToolDeps) {
             is TaskAgentOutcome.Success -> {
                 val report = outcome.result.text.trim()
                 if (report.isEmpty()) {
-                    close(store, childId, builder.finalParts("❌ 子代理未产出内容。"), modelId)
+                    close(store, childId, builder.finalParts("❌ 子代理未产出内容。"), modelId, collector.stats())
                     deps.events?.emit(AgentEvent(childId, sessionId, AgentEvent.Kind.FAILED, "❌ 子代理 $childId 未产出内容。"))
                 } else {
-                    runCatching { store.closeChild(childId, builder.finalParts(report), modelId, outcome.result.usage) }
+                    runCatching { store.closeChild(childId, builder.finalParts(report), modelId, outcome.result.usage, collector.stats()) }
                     deps.live?.markEnded(childId)
                     deps.events?.emit(
                         AgentEvent(
@@ -129,19 +131,19 @@ internal class AgentBackgroundJobs(private val deps: AgentToolDeps) {
                 }
             }
             is TaskAgentOutcome.StepsExhausted -> {
-                close(store, childId, builder.finalParts("❌ 达到 ${AgentToolCore.MAX_STEPS} 步上限仍未收尾（无报告）。"), modelId)
+                close(store, childId, builder.finalParts("❌ 达到 ${AgentToolCore.MAX_STEPS} 步上限仍未收尾（无报告）。"), modelId, collector.stats())
                 deps.events?.emit(AgentEvent(childId, sessionId, AgentEvent.Kind.FAILED, "❌ 子代理 $childId 达到步数上限（无报告）。"))
             }
             is TaskAgentOutcome.Failed -> {
-                close(store, childId, builder.finalParts("❌ 子代理失败：${outcome.reason}"), modelId)
+                close(store, childId, builder.finalParts("❌ 子代理失败：${outcome.reason}"), modelId, collector.stats())
                 deps.events?.emit(AgentEvent(childId, sessionId, AgentEvent.Kind.FAILED, "❌ 子代理 $childId 失败：${outcome.reason}"))
             }
         }
     }
 
-    private suspend fun close(store: SubagentRunStore, childId: String, parts: List<com.mine.minechat.core.model.ChatMessagePart>, modelId: String?) {
+    private suspend fun close(store: SubagentRunStore, childId: String, parts: List<com.mine.minechat.core.model.ChatMessagePart>, modelId: String?, stats: com.mine.minechat.core.model.GenerationStats?) {
         deps.live?.markEnded(childId)
-        runCatching { store.closeChild(childId, parts, modelId, null) }
+        runCatching { store.closeChild(childId, parts, modelId, null, stats) }
     }
 
     companion object {

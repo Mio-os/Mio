@@ -3,6 +3,7 @@ package com.mine.minechat.core.domain.task.agent
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.Provider
+import com.mine.minechat.core.model.GenerationStatsCollector
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -40,6 +41,8 @@ data class TaskAgentSpec(
     val onThinkingDelta: ((String) -> Unit)? = null,
     /** 协议 extraBody（与主聊天同源：助手思考配置渲染产物；null = 不注入）——思考档位继承。 */
     val extraBody: JsonObject? = null,
+    /** 统计收集器（统计栏对齐 2026-10-22）：非 null 时 runner 在轮始/首字/轮末/工具/usage 五点打点。 */
+    val stats: GenerationStatsCollector? = null,
 )
 
 /**

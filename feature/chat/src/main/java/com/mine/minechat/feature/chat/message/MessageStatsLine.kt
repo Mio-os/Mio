@@ -94,16 +94,19 @@ fun MessageStatsLine(message: ChatMessage) {
         horizontalArrangement = Arrangement.spacedBy(StatsBlockGap),
         modifier = Modifier.padding(horizontal = StatsRowPaddingH),
     ) {
-        StatsBlock(
-            icon = AppIcons.Chat_Gauge,
-            text = "${st.requestCount}req · ${tps.oneDecimal()}tok/s",
-            color = color,
-            edgeAligned = false,
-        ) {
-            PeekRow("模型用时", st.modelTimeMs.compactDuration())
-            PeekRow("工具调用用时", st.toolTimeMs.compactDuration())
-            PeekRow("首 token 平均（TTFT）", if (ttftAvgMs >= 0) ttftAvgMs.compactDuration() else "—")
-            PeekRow("输出速度（TPS）", "${tps.oneDecimal()} tok/s")
+        // stats == null（子代理旧消息 / 无统计路径）：隐藏 gauge 块只画 token 块，不显示碍眼的 0
+        if (stats != null) {
+            StatsBlock(
+                icon = AppIcons.Chat_Gauge,
+                text = "${st.requestCount}req · ${tps.oneDecimal()}tok/s",
+                color = color,
+                edgeAligned = false,
+            ) {
+                PeekRow("模型用时", st.modelTimeMs.compactDuration())
+                PeekRow("工具调用用时", st.toolTimeMs.compactDuration())
+                PeekRow("首 token 平均（TTFT）", if (ttftAvgMs >= 0) ttftAvgMs.compactDuration() else "—")
+                PeekRow("输出速度（TPS）", "${tps.oneDecimal()} tok/s")
+            }
         }
         StatsBlock(
             icon = AppIcons.Settings_Knowledge,

@@ -85,9 +85,9 @@ internal class SubagentRunStore(
         messages.appendUser(childId, "su-$childId", listOf(ChatMessagePart.Text(task)), parentId = null)
     }
 
-    suspend fun closeChild(childId: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?) {
+    suspend fun closeChild(childId: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, stats: com.mine.minechat.core.model.GenerationStats? = null) {
         if (parts.isNotEmpty()) {
-            messages.appendAssistant(childId, "sa-$childId", parentId = "su-$childId", parts = parts, modelId = modelId, usage = usage)
+            messages.appendAssistant(childId, "sa-$childId", parentId = "su-$childId", parts = parts, modelId = modelId, usage = usage, stats = stats)
         }
         sessions.touch(childId)
     }
