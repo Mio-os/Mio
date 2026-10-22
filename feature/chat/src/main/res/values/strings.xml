@@ -34,17 +34,20 @@
     <string name="chat_config_tools_count">%1$d 个工具</string>
     <string name="chat_config_tools_none">未启用工具</string>
 
-    <!-- 提示词注入模式 sheet（B5，绑定 tile 入口：会话级三选 + 生效说明 + 去助手绑定页） -->
+    <!-- 提示词注入模式 sheet（#47 快照制：本会话两选 + 本会话预设 + 出厂值入口） -->
     <string name="chat_prompt_mode_title">提示词注入</string>
     <string name="chat_prompt_mode_simple">普通提示</string>
     <string name="chat_prompt_mode_preset">预设</string>
-    <string name="chat_prompt_mode_effective_follow">当前生效：%1$s · 跟随助手</string>
-    <string name="chat_prompt_mode_effective_override">当前生效：%1$s · 本会话覆盖</string>
-    <string name="chat_prompt_mode_follow">跟随助手</string>
+    <string name="chat_prompt_mode_effective">当前生效：%1$s · 预设：%2$s（本会话快照，改助手不回溯）</string>
     <string name="chat_prompt_mode_session_simple">本会话 · 普通提示</string>
     <string name="chat_prompt_mode_session_preset">本会话 · 预设</string>
     <string name="chat_prompt_mode_hint">普通提示 = 只发助手「系统提示」+ 聊天历史，预设等绑定不参与；预设 = 预设 + 世界书 + 正则全开</string>
-    <string name="chat_prompt_mode_open_binding">助手绑定页（默认模式与预设 / 世界书 / 正则）</string>
+    <string name="chat_prompt_mode_preset_row">本会话预设 · %1$s</string>
+    <string name="chat_prompt_mode_preset_pick">选择本会话预设</string>
+    <string name="chat_prompt_mode_preset_builtin">内置默认</string>
+    <string name="chat_prompt_mode_preset_untitled">未命名预设</string>
+    <string name="chat_prompt_mode_preset_dangling">已删除（回落内置）</string>
+    <string name="chat_prompt_mode_open_binding">助手绑定页（新会话默认与出厂绑定）</string>
     <string name="chat_prompt_mode_simple_note">普通提示模式下绑定仍可保存，切换到预设模式后即生效</string>
 
     <!-- 配置区·上下文压缩（方案 §3.3；完整配置在助手「模型配置」页，这里只是快捷入口） -->

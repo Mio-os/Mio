@@ -3,6 +3,15 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-22 · 会话配置快照化·B3+B4（合并提交：读写一体）：分流写 + 面板全切 config + 会话级换预设
+
+- **改了什么**：
+  - **B3 写链**：`SessionRepository.updateConfig`（分流写的会话侧唯一写口：读改写一跳、transform 自决哨兵回退、不存在跳过）；`ChatMessageOps` 思考/压缩两写改**分流**（已建会话 = 写快照、新聊天态 = 直写助手出厂值）；`PromptModeViewModel.select/selectPreset` 同款分流。五处既有 fake 仓储补 `updateConfig`（ChatSelectionTest / AssistantDeletionTest / AgentToolTestSupport / ImageGenToolTest / AssistantViewModelTest）。
+  - **B4 值链与 UI**：配置面板四块值全切会话 config（`ConfigSection` 收生效快照、`configAssistant` 死参数连同 `ComposerBindings` 字段与 `buildComposerBindings` 参数整链拔除）；`PromptModeViewModel` 重写（`effectiveConfig` 生效流 + `presets` 候选流）；**`PromptModeSheet` 砍「跟随助手」改两选**（快照制下助手值已是出厂语义）+ **「本会话预设」二级选择**（A3 落地：单选换绑含「内置默认」=清空；SIMPLE 下同可保存——D5）；生效行带「改助手不回溯」提示。
+- **影响什么逻辑**：配置面板从此**读写全在会话快照**（助手页 = 出厂值编辑面，只影响新会话）；**会话级换预设**（A3）从数据面打通到 UI——sheet 内直接给本会话挑预设。新聊天态（未落库）面板改动直写助手（懒播种语义）。
+- **验证**：`:core:domain:test` + `:core:repository:test` + `:core:tools:test` + `:feature:assistant:testDebugUnitTest` + `:app:assembleDebug` + `lineGate` 全绿；未出包。
+- **连带**：FILETREE 五节点（ChatMessageOps / PromptModeSheet / PromptModeViewModel / SessionRepositoryImpl / ConfigSection）。
+
 ## 2026-10-22 · 会话配置快照化·B2：建行定型挂接 + 生成零引用 + resolver 返工
 
 - **改了什么**：

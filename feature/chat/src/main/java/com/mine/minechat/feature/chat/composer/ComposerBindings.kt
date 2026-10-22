@@ -1,6 +1,5 @@
 package com.mine.minechat.feature.chat.composer
 
-import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ProviderType
 import dev.chrisbanes.haze.HazeState
@@ -17,8 +16,6 @@ data class ComposerBindings(
     /** 毛玻璃效果（全局一闸，与消息侧玻璃同开关；原输入框独立开关已归一） */
     val glassBlur: Boolean = false,
     val messageAnimation: Boolean = false,
-    // 附件弹窗·配置区（AttachSheet 紧凑配置块，数据 = 当前助手；语义见 ConfigSection）
-    val configAssistant: Assistant? = null,
     /**
      * 当前生效协议（`currentModelId.ifBlank { assistant.modelId }` → 模型 → 提供商 → 类型，见
      * `core:model` 的 `providerTypeOf`）。配置区「思考」按协议取那一份配置（思考按协议各存一份，

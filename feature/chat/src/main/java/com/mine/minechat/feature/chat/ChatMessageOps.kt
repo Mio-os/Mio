@@ -10,6 +10,7 @@ import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.ProviderType
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.forType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -81,7 +82,11 @@ internal class ChatMessageOps(
         }
     }
 
-    /** 配置栏「思考」档位直切：**只动当前模型所属协议那一份**（思考配置按协议各一份，见 [ThinkingConfig]）。 */
+    /**
+     * 配置栏「思考」档位直切（#47 分流写）：**已建会话 = 写本会话 config 快照**（助手行不动，
+     * 不回溯其他会话）；**新聊天态（懒播种无行）= 直写助手**（出厂值，首落库定型带上）。
+     * 只动当前模型所属协议那一份（思考配置按协议各一份，见 [ThinkingConfig]）。
+     */
     fun onThinkingLevelSelect(index: Int) {
         scope.launch {
             val a = assistantRepo.getById(selection.currentAssistantId.value) ?: return@launch
@@ -89,7 +94,15 @@ internal class ChatMessageOps(
             val cfg = a.thinking.forType(type)
             val clamped = index.coerceIn(0, cfg.levels.lastIndex)
             if (clamped == cfg.selectedIndex) return@launch
-            assistantRepo.upsert(a.copy(thinking = a.thinking + (type to cfg.copy(selectedIndex = clamped))))
+            val sid = uiState.value.sessionId
+            if (sid.isNullOrBlank()) {
+                assistantRepo.upsert(a.copy(thinking = a.thinking + (type to cfg.copy(selectedIndex = clamped))))
+            } else {
+                sessionRepo.updateConfig(sid) { c ->
+                    val base = c ?: SessionConfig.of(a)
+                    base.copy(thinking = base.thinking + (type to cfg.copy(selectedIndex = clamped)))
+                }
+            }
         }
     }
 
@@ -106,16 +119,23 @@ internal class ChatMessageOps(
     }
 
     /**
-     * 配置栏「上下文压缩」弹窗的两个必填输入框（摘要目标 / 保留比例）：弹窗侧**两项都合法才回调**
-     * （见 `CompressDialog`），这里再做**双值同值早退**避免重复落库（对齐 [onThinkingLevelSelect]）。
-     * 一次 `copy` 同时写两列 = 一次 upsert：分两次写会中间态落库（只改了一项的助手行被别的读方看到）。
-     * 写的是**助手级**参数 ⇒ 助手页「参数设置 → 保留比例」同一行的值随之刷新（两面同源，方案 §3.5）。
+     * 配置栏「上下文压缩」弹窗的两个必填输入框（#47 分流写）：已建会话 = 写 config 快照
+     * （快照后本会话压缩自成一体，助手页改出厂值不回溯）；新聊天态 = 直写助手。
+     * 一次 `copy` 同时写两值 = 一次落库：分两次写会中间态落库（只改了一项的行被别的读方看到）。
      */
     fun onCompressParamsChange(targetTokens: Int, keepPercent: Int) {
         scope.launch {
             val a = assistantRepo.getById(selection.currentAssistantId.value) ?: return@launch
             if (targetTokens == a.compressTargetTokens && keepPercent == a.compressKeepPercent) return@launch
-            assistantRepo.upsert(a.copy(compressTargetTokens = targetTokens, compressKeepPercent = keepPercent))
+            val sid = uiState.value.sessionId
+            if (sid.isNullOrBlank()) {
+                assistantRepo.upsert(a.copy(compressTargetTokens = targetTokens, compressKeepPercent = keepPercent))
+            } else {
+                sessionRepo.updateConfig(sid) { c ->
+                    val base = c ?: SessionConfig.of(a)
+                    base.copy(compressTargetTokens = targetTokens, compressKeepPercent = keepPercent)
+                }
+            }
         }
     }
 }

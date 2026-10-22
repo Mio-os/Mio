@@ -1,6 +1,7 @@
 package com.mine.minechat.core.domain.repository
 
 import com.mine.minechat.core.model.ChatSession
+import com.mine.minechat.core.model.SessionConfig
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -20,6 +21,13 @@ interface SessionRepository {
 
     /** 新增或更新（按 id 覆盖；新建时保留传入的 assistantId/modelId） */
     suspend fun upsert(session: ChatSession)
+
+    /**
+     * 就地改会话 config 快照（#47 分流写的**会话侧唯一写口**：读-改-写一跳，保 createdAt/其余列原样）。
+     * [transform] 收原 config（null = 新聊天未落库 / 坏 JSON 哨兵，回退定型由调用方定——
+     * 常规 = `SessionConfig.of(助手当前值)`）；会话不存在 = 静默跳过（删除竞态不炸）。
+     */
+    suspend fun updateConfig(sessionId: String, transform: (SessionConfig?) -> SessionConfig)
 
     /** 删会话级联删其全部消息（Room FK CASCADE） */
     suspend fun delete(id: String)

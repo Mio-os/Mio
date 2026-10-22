@@ -16,6 +16,7 @@ import com.mine.minechat.core.model.ChatStreamRequest
 import com.mine.minechat.core.model.GenerationStats
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.Provider
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.SessionTimeline
 import com.mine.minechat.core.model.StartupSnapshot
 import com.mine.minechat.core.model.TokenUsage
@@ -79,6 +80,9 @@ internal class FakeSessionRepository : SessionRepository {
     override suspend fun getById(id: String): ChatSession? = byId[id]
     override fun observeById(id: String): Flow<ChatSession?> = MutableStateFlow(byId[id])
     override suspend fun upsert(session: ChatSession) { byId[session.id] = session }
+    override suspend fun updateConfig(sessionId: String, transform: (SessionConfig?) -> SessionConfig) {
+        byId[sessionId]?.let { byId[sessionId] = it.copy(config = transform(it.config)) }
+    }
     override suspend fun delete(id: String) { byId.remove(id) }
     override suspend fun delete(ids: List<String>) { ids.forEach { byId.remove(it) } }
     override suspend fun setPinned(id: String, pinned: Boolean) = Unit

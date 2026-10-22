@@ -124,7 +124,6 @@ internal fun buildComposerBindings(
     contextRing: ContextRingData?,
     hazeState: HazeState,
     effectSettings: EffectSettings,
-    currentAssistant: Assistant?,
     currentAssistantId: String,
     onModelClick: () -> Unit,
     onHomeClick: () -> Unit,
@@ -138,7 +137,6 @@ internal fun buildComposerBindings(
     hazeState = hazeState,
     glassBlur = effectSettings.glassBlur,
     messageAnimation = effectSettings.messageAnimation,
-    configAssistant = currentAssistant,
     providerType = providerType,
     contextRing = contextRing,
     onSendClick = {

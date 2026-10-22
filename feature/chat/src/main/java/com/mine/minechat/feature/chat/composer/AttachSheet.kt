@@ -38,10 +38,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.mine.minechat.core.designsystem.icon.AppIcons
-import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ProviderType
-import com.mine.minechat.core.model.PromptMode
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.attachments.cameraPart
 import com.mine.minechat.feature.chat.attachments.discardPendingFile
@@ -71,7 +70,6 @@ internal fun AttachSheet(
     show: Boolean,
     onPicked: (List<ChatMessagePart>) -> Unit,
     onDismiss: () -> Unit,
-    configAssistant: Assistant? = null,
     /** 当前生效协议（思考配置按协议各存一份，见 [ConfigSection]）；null = 协议未知 ⇒ 页面按 OpenAI 兜底。 */
     providerType: ProviderType? = null,
     onThinkingSelect: (Int) -> Unit = {},
@@ -85,8 +83,8 @@ internal fun AttachSheet(
     onMemoryClick: () -> Unit = {},
     /** 子代理（T4）：收本弹窗再开子代理会话 sheet。 */
     onSubagentClick: () -> Unit = {},
-    /** 会话级注入模式覆盖（B5，绑定 tile 值用；null = 未覆盖 ⇒ 跟随助手）。 */
-    sessionPromptMode: PromptMode? = null,
+    /** 生效配置快照（#47：会话 config 优先，新聊天态回退助手当前值；配置区值源）。 */
+    effectiveConfig: SessionConfig? = null,
 ) {
     val pickers = rememberAttachPickers(onPicked = onPicked, onDismiss = onDismiss)
 
@@ -117,9 +115,8 @@ internal fun AttachSheet(
             }
             // 配置区：附件区下方，新配置项一律往这里追加
             ConfigSection(
-                assistant = configAssistant,
+                config = effectiveConfig,
                 providerType = providerType,
-                sessionPromptMode = sessionPromptMode,
                 onThinkingSelect = onThinkingSelect,
                 onCompressParamsChange = onCompressParamsChange,
                 // 与跳转型点击同款先收弹窗：压缩结果只有底部 Snackbar 一条回音，弹窗不关就挡着看不见

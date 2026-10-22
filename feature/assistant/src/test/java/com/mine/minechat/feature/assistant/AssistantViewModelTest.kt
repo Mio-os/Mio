@@ -22,6 +22,7 @@ import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.MemoryWriteResult
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.RegexScript
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.StartupSnapshot
 import com.mine.minechat.core.model.WorldBook
 import kotlinx.coroutines.Dispatchers
@@ -163,6 +164,7 @@ class AssistantViewModelTest {
         override suspend fun getById(id: String): ChatSession? = TODO()
         override fun observeById(id: String): Flow<ChatSession?> = TODO()
         override suspend fun upsert(session: ChatSession) { TODO() }
+        override suspend fun updateConfig(sessionId: String, transform: (SessionConfig?) -> SessionConfig) { TODO() }
         override suspend fun delete(id: String) { TODO() }
         override suspend fun delete(ids: List<String>) { TODO() }
         override suspend fun setPinned(id: String, pinned: Boolean) { TODO() }

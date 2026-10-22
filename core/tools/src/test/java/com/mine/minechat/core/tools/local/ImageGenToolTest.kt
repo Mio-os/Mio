@@ -13,6 +13,7 @@ import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.StartupSnapshot
 import com.mine.minechat.core.model.ToolResultContent
 import kotlinx.coroutines.flow.Flow
@@ -67,6 +68,7 @@ class ImageGenToolTest {
         override suspend fun getById(id: String): ChatSession? = null
         override fun observeById(id: String): Flow<ChatSession?> = flowOf(null)
         override suspend fun upsert(session: ChatSession) = Unit
+        override suspend fun updateConfig(sessionId: String, transform: (SessionConfig?) -> SessionConfig) = Unit
         override suspend fun delete(id: String) = Unit
         override suspend fun delete(ids: List<String>) = Unit
         override suspend fun setPinned(id: String, pinned: Boolean) = Unit

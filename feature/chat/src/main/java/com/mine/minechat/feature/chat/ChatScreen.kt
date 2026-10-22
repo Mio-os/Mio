@@ -123,7 +123,7 @@ fun ChatScreen(
     }
     val snackbarState = rememberChatSnackbar(viewModel)
     val composer = buildComposerBindings(viewModel, notifyGate, modelName, providerType, contextRing, hazeState,
-        effectSettings, bundles.currentAssistant, bundles.currentAssistantId, { showModelPicker = true },
+        effectSettings, bundles.currentAssistantId, { showModelPicker = true },
         onHomeClick, onTavernBindingClick, onLocalToolsClick, onMcpClick, onThinkingMoreClick, onOpenSubagent)
 
     // 侧边栏打开时返回键优先关抽屉，避免落到返回栈把根页 Chat pop 掉退出 App（对齐 MR）。

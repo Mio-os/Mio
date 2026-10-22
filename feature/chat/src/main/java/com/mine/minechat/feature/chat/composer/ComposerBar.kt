@@ -85,10 +85,11 @@ fun ComposerBar(
     var showSessionMemory by remember { mutableStateOf(false) }
     // 子代理会话 sheet 可见态（配置区「子代理」块，T4）：同样先收附件弹窗
     var showSubagentSheet by remember { mutableStateOf(false) }
-    // 提示词注入模式 sheet（B5）：绑定 tile 点击改道至此；tile 值与 sheet 共用同一 VM 实例
+    // 提示词注入模式 sheet（#47）：绑定 tile 入口；tile 值与 sheet 共用同一 VM 实例
     var showPromptMode by remember { mutableStateOf(false) }
+    // 生效配置（#47 快照制：会话 config 优先，新聊天态回退助手当前值）——配置区值源唯一流
     val promptModeViewModel: PromptModeViewModel = koinViewModel()
-    val sessionPromptMode by promptModeViewModel.sessionMode.collectAsStateWithLifecycle()
+    val effectiveConfig by promptModeViewModel.effectiveConfig.collectAsStateWithLifecycle()
     // 输入框内部状态：以 ViewModel 的 draft 为源初始化，再用两条 effect 与其双向同步
     val textFieldState = rememberTextFieldState(initialText = draft)
     ComposerDraftSync(
@@ -133,7 +134,6 @@ fun ComposerBar(
         show = showAttachSheet,
         onPicked = bindings.onAddAttachments,
         onDismiss = { showAttachSheet = false },
-        configAssistant = bindings.configAssistant,
         providerType = bindings.providerType,
         onThinkingSelect = bindings.onThinkingSelect,
         onCompressParamsChange = bindings.onCompressParamsChange,
@@ -145,7 +145,7 @@ fun ComposerBar(
         onMcpClick = bindings.onMcpClick,
         onMemoryClick = { showSessionMemory = true },
         onSubagentClick = { showSubagentSheet = true },
-        sessionPromptMode = sessionPromptMode,
+        effectiveConfig = effectiveConfig,
     )
 
     // 会话记忆 sheet（三级同构第三级）：现场卡 + 本会话文件 + 沉淀历史
@@ -161,10 +161,9 @@ fun ComposerBar(
         onOpenSubagent = bindings.onOpenSubagent,
     )
 
-    // 提示词注入模式 sheet（B5）：会话级三选 + 生效说明 +「去助手绑定页」
+    // 提示词注入模式 sheet（#47）：本会话两选 + 本会话预设 + 出厂值入口
     PromptModeSheet(
         show = showPromptMode,
-        assistantMode = bindings.configAssistant?.promptMode,
         onOpenAssistantBinding = bindings.onBindingClick,
         onDismiss = { showPromptMode = false },
         viewModel = promptModeViewModel,

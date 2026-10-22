@@ -2,6 +2,7 @@ package com.mine.minechat.core.repository
 
 import com.mine.minechat.core.database.dao.SessionDao
 import com.mine.minechat.core.model.ChatSession
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.domain.repository.AttachmentRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import kotlinx.coroutines.flow.Flow
@@ -34,6 +35,12 @@ class SessionRepositoryImpl(
                 updatedAt = now,
             )
         )
+    }
+
+    /** #47 分流写的会话侧唯一写口：读-改-写一跳（transform 内自决哨兵回退），不存在即跳过。 */
+    override suspend fun updateConfig(sessionId: String, transform: (SessionConfig?) -> SessionConfig) {
+        val existing = sessionDao.getById(sessionId)?.toDomain() ?: return
+        upsert(existing.copy(config = transform(existing.config)))
     }
 
     override suspend fun delete(id: String) {

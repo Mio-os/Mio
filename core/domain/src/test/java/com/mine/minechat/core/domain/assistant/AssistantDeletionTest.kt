@@ -7,6 +7,7 @@ import com.mine.minechat.core.domain.repository.SelectionStore
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatSession
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryFile
@@ -110,6 +111,9 @@ class AssistantDeletionTest {
         override suspend fun getById(id: String): ChatSession? = rows[id]
         override fun observeById(id: String): Flow<ChatSession?> = MutableStateFlow(rows[id])
         override suspend fun upsert(session: ChatSession) { rows[session.id] = session }
+        override suspend fun updateConfig(sessionId: String, transform: (SessionConfig?) -> SessionConfig) {
+            rows[sessionId]?.let { rows[sessionId] = it.copy(config = transform(it.config)) }
+        }
         override suspend fun delete(id: String) { rows.remove(id) }
         override suspend fun delete(ids: List<String>) { ids.forEach { rows.remove(it) } }
         override suspend fun setPinned(id: String, pinned: Boolean) {
