@@ -1,7 +1,5 @@
 package com.mine.minechat.feature.memory
 
-import android.content.ContentResolver
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
@@ -12,20 +10,17 @@ import com.mine.minechat.core.model.MemoryConsolidationStatus
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.MemoryWriteResult
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 
 /**
  * 设置页·全局记忆 VM：一条全局文件流（UI 按 category 列分两栏页签）——
- * tab0 用户画像 = PROFILE；tab1 综合记忆 = COMPREHENSIVE。沉淀 = 全局路手动档；导出 = 全库 zip（SAF 落盘）。
+ * tab0 用户画像 = PROFILE；tab1 综合记忆 = COMPREHENSIVE。沉淀 = 全局路手动档。
+ * （导出 zip 通道已整体撤除——用户 2026-10-23 令「不需要导出」，#55 收口页归一后无 UI 差异面。）
  */
 class MemoryViewModel(
     private val memoryRepo: MemoryRepository,
@@ -88,32 +83,6 @@ class MemoryViewModel(
                 }
                 else -> _message.value = "已存在同名文件：$clean"
             }
-        }
-    }
-
-    /** 导出全局记忆 zip（SAF 目标 [uri]；条目 = 栏目录/文件名.md，栏结构保留）。 */
-    fun exportTo(uri: Uri, resolver: ContentResolver) {
-        viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    val all = memoryRepo.getFiles(MemoryScope.global())
-                    resolver.openOutputStream(uri)?.use { out ->
-                        ZipOutputStream(out).use { zip ->
-                            all.forEach { file ->
-                                val dir = if (file.category == MemoryCategory.PROFILE) "profile" else "comprehensive"
-                                zip.putNextEntry(ZipEntry("$dir/${file.name}.md"))
-                                zip.write(file.content.toByteArray())
-                                zip.closeEntry()
-                            }
-                        }
-                    } ?: error("无法打开导出目标")
-                    all.size
-                }
-            }
-            _message.value = result.fold(
-                onSuccess = { "已导出 $it 个记忆文件" },
-                onFailure = { "导出失败：${it.message}" },
-            )
         }
     }
 

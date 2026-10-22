@@ -713,8 +713,8 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
 │       ├── src/main/
 │           ├── java/com/mine/minechat/feature/memory/
-│           │   ├── MemoryViewModel.kt · 设置页 VM（files = GLOBAL filesFlow〔UI 按 category 列分两栏〕/ status / runs / clearHistory / tab / message / organize() 全局手动沉淀 / createFile(name)〔页签定栏〕/ exportTo〔zip 条目 = 栏目录/名〕）
-│           │   ├── MemoryScreen.kt · 设置页薄壳（两栏页签〔按 category 列过滤〕+ 顶栏仅新建 + 底部两动作圆〔历史/手动沉淀〕+ 空态居中 + MemoryHistoryDialog + AppSnackbarState；@Preview）
+│           │   ├── MemoryViewModel.kt · 设置页 VM（files = GLOBAL filesFlow〔UI 按 category 列分两栏〕/ status / runs / clearHistory / tab / message / organize() 全局手动沉淀 / createFile(name)〔页签定栏〕；导出 zip 通道已撤除）
+│           │   ├── MemoryScreen.kt · 设置页薄壳（**身体 = 三级共用的 AssistantMemoryContent**〔#55 收口：导出撤除后归一，页签文案值相同显示零变化〕+ MemoryHistoryDialog + AppSnackbarState；@Preview）
 │           │   ├── AssistantMemoryViewModel.kt · 助手记忆页 VM（路由 assistantId 钉死——files = 该助手域 filesFlow〔按 category 列分两栏〕/ status = ASSISTANT 聚合键 / runs / clearHistory / organize() / createFile(name)〔页签定栏〕/ message）
 │           │   ├── AssistantMemoryScreen.kt · 助手记忆页薄壳（两栏页签〔按 category 列过滤〕+ 顶栏仅新建 + 底部两动作圆〔历史/沉淀〕+ 空态居中 + MemoryHistoryDialog；**AssistantMemoryContent 提升 internal = 三级薄壳共用的内容本体**〔#55：title/organizeLabel 参数化，组件只认数据+回调〕；@Preview）
 │           │   ├── SessionMemoryViewModel.kt · 会话记忆页 VM（#55 自 feature:chat sheet 版整体迁移，逻辑零改：sessionId 跟 ChatSelection 走三流 flatMapLatest / tab / organize() 会话路双桶 / createFile 随会话存亡 / clearHistory / message）

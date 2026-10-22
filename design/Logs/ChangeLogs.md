@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-23 · 记忆三级收口：全局页归一共用身体 + 导出通道整体撤除
+
+- **改了什么**（#55 冻结后的后续小改，用户令「不需要导出功能」）：① **导出整体撤除**——`MemoryViewModel.exportTo` 删（zip/SAF 死码，UI 本就无出口）+ 死 import 清 + 测试 KDoc 注释同步；② **全局记忆页归一**——`MemoryScreen` 身体切 `AssistantMemoryContent`（原 `MemoryScreenContent` 退役；页签文案值相同显示零变化），**三级页面自此共用一套身体**（薄壳三份：标题/沉淀文案/scope 各自定）。
+- **影响什么逻辑**：记忆三级 UI 从「2.5 套」收口为一套（改样式只动一处）；导出能力永久移除（用户令）。
+- **验证**：`:feature:memory:testDebugUnitTest` + `:app:assembleDebug` + `lineGate` + `assembleRelease` 绿；装机 `minechat-release-20261023-00-42.apk`（零 schema）。
+- **连带**：FILETREE 两节点（MemoryScreen / MemoryViewModel）待随下一提交同步。
+
 ## 2026-10-23 · #54 + #55 双结项：用户走查通过，两档案冻结
 
 - **改了什么**：纯收尾——#54/#55 分家台账 T2 销号 + 总销冻结；两方案.md 状态改「已落地并冻结」+ §6 实施记录全录（B0–B2 提交对照表 + 验收 + 知情遗留）；全局台账 #54/#55 状态改「已落地并验收」（#54 走查随 #55 包两连验收——连续覆盖）。

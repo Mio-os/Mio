@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Test
 /**
  * [MemoryViewModel] 契约单测（纯 JVM，仓库/调度器全 fake）：新建三守卫
  * （清洗名 / 空白拦截 / 重名拦截）+ 页签定栏 + frontmatter 模板与 ifVersion + 写结果三态文案。
- * exportTo 带 ContentResolver/Uri，Android 门内不测。
+ * （exportTo 已随导出撤除删除——用户 2026-10-23 令。）
  * message 是 asStateFlow 直读（无 WhileSubscribed，免订阅）。
  */
 @OptIn(ExperimentalCoroutinesApi::class)

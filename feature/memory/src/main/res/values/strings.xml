@@ -17,7 +17,7 @@
     <string name="memory_consolidation_failed">上次沉淀失败：%1$s（新对话或手动可重试）</string>
     <string name="memory_consolidation_never">还没沉淀过；勾组聊天后自动触发</string>
     <string name="memory_consolidation_organize">立即沉淀</string>
-    <!-- 沉淀历史弹窗（顶栏左侧钮；这个域、这条沉淀路的历史 + 状态） -->
+    <!-- 沉淀历史弹窗（底栏左侧圆；这个域、这条沉淀路的历史 + 状态） -->
     <string name="memory_history_title">沉淀历史</string>
     <string name="memory_history_empty">还没有沉淀记录</string>
     <string name="memory_history_close">关闭</string>
