@@ -42,6 +42,7 @@ import com.mine.minechat.feature.tools.navigation.AssistantLocalToolsRoute
 import com.mine.minechat.feature.tools.navigation.AssistantMcpToolsRoute
 import com.mine.minechat.feature.tools.navigation.SessionLocalToolsRoute
 import com.mine.minechat.feature.tools.navigation.SessionMcpToolsRoute
+import com.mine.minechat.feature.memory.navigation.SessionMemoryRoute
 import com.mine.minechat.feature.userprofile.UserProfileScreen
 import com.mine.minechat.feature.userprofile.navigation.UserProfileRoute
 import org.koin.compose.koinInject
@@ -197,6 +198,8 @@ private fun AppNavDisplay(
                         onTavernBindingClick = { id -> backStack.add(AssistantTavernBindingRoute(id)) },
                         onLocalToolsClick = { backStack.add(SessionLocalToolsRoute) },
                         onMcpClick = { backStack.add(SessionMcpToolsRoute) },
+                        // 记忆 tile（#55）→ 会话记忆全屏页（薄壳复用记忆页内容组件）
+                        onOpenSessionMemory = { backStack.add(SessionMemoryRoute) },
                         onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
                     )
                 }

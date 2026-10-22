@@ -139,6 +139,7 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(backStack: NavBackStack<
             category = key.category,
             scope = key.scope,
             assistantId = key.assistantId,
+            sessionId = key.sessionId,
             onBack = { backStack.removeLastOrNull() },
         )
     }

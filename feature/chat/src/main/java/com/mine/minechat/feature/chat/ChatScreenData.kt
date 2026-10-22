@@ -130,6 +130,7 @@ internal fun buildComposerBindings(
     onTavernBindingClick: (String) -> Unit,
     onLocalToolsClick: (String) -> Unit,
     onMcpClick: (String) -> Unit,
+    onOpenSessionMemory: () -> Unit,
     onOpenSubagent: (String) -> Unit,
 ): ComposerBindings = ComposerBindings(
     modelName = modelName,
@@ -155,6 +156,7 @@ internal fun buildComposerBindings(
     onBindingClick = { onTavernBindingClick(currentAssistantId) },
     onLocalToolsClick = { onLocalToolsClick(currentAssistantId) },
     onMcpClick = { onMcpClick(currentAssistantId) },
+    onMemoryClick = onOpenSessionMemory,
     onOpenSubagent = onOpenSubagent,
 )
 

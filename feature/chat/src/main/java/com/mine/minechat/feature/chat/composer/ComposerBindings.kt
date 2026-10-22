@@ -43,6 +43,8 @@ data class ComposerBindings(
     val onBindingClick: () -> Unit = {},
     val onLocalToolsClick: () -> Unit = {},
     val onMcpClick: () -> Unit = {},
+    /** 点记忆 tile → 会话记忆全屏页（#55：app 壳接线 SessionMemoryRoute）。 */
+    val onMemoryClick: () -> Unit = {},
     /** 点子代理行 → 进子代理会话页（app 壳接线导航；红线：feature 不认识路由） */
     val onOpenSubagent: (String) -> Unit = {},
 )

@@ -62,31 +62,9 @@
     <string name="chat_config_compress_model_required">未选择压缩模型，自动压缩不会触发。请到助手「模型配置 → 模型设置 → 压缩模型」中选择</string>
     <string name="chat_config_compress_now">立即压缩</string>
 
-    <!-- 配置区·会话记忆（M3 后演进三级同构第三级：点开本会话的记忆 sheet） -->
+    <!-- 配置区·记忆（#55：tile 点击跳 SessionMemoryRoute 全屏页，sheet 版已退役；页面文案在 feature:memory） -->
     <string name="chat_config_memory">记忆</string>
-    <string name="chat_config_memory_value">现场卡 · 本会话文件</string>
-    <string name="session_memory_title">记忆</string>
-    <string name="session_memory_organize">立即沉淀本会话</string>
-    <string name="session_memory_empty">暂无记忆</string>
-    <string name="session_memory_tab_profile">用户画像</string>
-    <string name="session_memory_tab_comprehensive">综合记忆</string>
-    <string name="session_memory_create_title">新建记忆文件</string>
-    <string name="session_memory_create_label_profile">文件名（记入用户画像）</string>
-    <string name="session_memory_create_label_notes">文件名（记入综合记忆）</string>
-    <string name="session_memory_create_confirm">创建</string>
-    <string name="session_memory_cancel">取消</string>
-    <string name="session_memory_history_title">沉淀历史</string>
-    <string name="session_memory_history_empty">还没有沉淀记录</string>
-    <string name="session_memory_history_close">关闭</string>
-    <string name="session_memory_history_clear">清空历史</string>
-    <string name="session_memory_history_failed">失败：%1$s</string>
-    <string name="session_memory_history_changed">更新 %1$d 处 · %2$s</string>
-    <string name="session_memory_history_no_change">无变更 · %1$s</string>
-    <string name="session_memory_status_running">沉淀中…</string>
-    <string name="session_memory_status_running_progress">沉淀中 · %1$s</string>
-    <string name="session_memory_status_done">上次沉淀完成，更新 %1$d 处</string>
-    <string name="session_memory_status_failed">上次沉淀失败：%1$s（新对话或手动可重试）</string>
-    <string name="session_memory_status_never">还没沉淀过；勾组聊天后自动触发</string>
+    <string name="chat_config_memory_value">本会话记忆</string>
 
     <!-- 子代理（工具异步 T4，配置面板「子代理」块 + 会话 sheet） -->
     <string name="chat_config_subagent">子代理</string>

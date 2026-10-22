@@ -1,4 +1,4 @@
-package com.mine.minechat.feature.chat.composer
+package com.mine.minechat.feature.memory
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -22,10 +22,10 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * 会话记忆 sheet VM（3 级 × 2 栏模型的会话级）：看的就是**当前会话**桶——
- * 两栏 = 用户画像（/profile/）/ 综合记忆（其余，含 /notes/），跟全局/助手级同构；
+ * 会话记忆页 VM（#55，三级同构「记忆」的会话级薄壳——**自 feature:chat 的 sheet 版整体迁移**，逻辑零改）：
+ * 看的就是**当前会话**桶——两栏 = 用户画像（/profile/）/ 综合记忆（其余，含 /notes/），跟全局/助手级同构；
  * 沉淀 = organize(session)（会话路：会话桶 + 角色桶双落笔）；历史 = SESSION:sid 键持久行。
- * sessionId 跟 ChatSelection 走（sheet 在当前会话语境里打开）。
+ * sessionId 跟 ChatSelection 走（页面在当前会话语境里打开）。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SessionMemoryViewModel(

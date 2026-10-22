@@ -89,6 +89,7 @@ fun AssistantMemoryScreen(
     }
 
     AssistantMemoryContent(
+        title = stringResource(R.string.memory_title),
         files = files,
         tab = tab,
         onTabSelect = viewModel::onTabSelect,
@@ -96,13 +97,19 @@ fun AssistantMemoryScreen(
         onFileClick = onFileClick,
         onAddFile = { showCreateDialog = true },
         onOrganize = viewModel::organize,
+        organizeLabel = stringResource(R.string.assistant_memory_organize),
         onShowHistory = { showHistoryDialog = true },
         snackbarHost = { AppSnackbarHost(snackbarState) },
     )
 }
 
+/**
+ * 记忆页内容本体（#55 提升 internal：三级薄壳共用——助手/会话页喂各自 VM 的产物，
+ * 标题/文案由薄壳定；组件只认数据 + 回调，同 #54 工具页纪律）。
+ */
 @Composable
-private fun AssistantMemoryContent(
+internal fun AssistantMemoryContent(
+    title: String,
     files: List<MemoryFile>,
     tab: Int,
     onTabSelect: (Int) -> Unit,
@@ -110,11 +117,13 @@ private fun AssistantMemoryContent(
     onFileClick: (name: String, category: MemoryCategory) -> Unit,
     onAddFile: () -> Unit,
     onOrganize: () -> Unit,
+    /** 沉淀钮描述（薄壳定域语义：助手「沉淀角色记忆」/ 会话「立即沉淀本会话」）。 */
+    organizeLabel: String,
     onShowHistory: () -> Unit = {},
     snackbarHost: @Composable () -> Unit = {},
 ) {
     SettingsTabsPage(
-        title = stringResource(R.string.memory_title),
+        title = title,
         onBack = onBack,
         tabs = listOf(
             stringResource(R.string.assistant_memory_tab_view),
@@ -140,7 +149,7 @@ private fun AssistantMemoryContent(
         bottomBarTrailing = {
             SegmentTabAction(
                 icon = AppIcons.Refresh,
-                contentDescription = stringResource(R.string.assistant_memory_organize),
+                contentDescription = organizeLabel,
                 onClick = onOrganize,
             )
         },
@@ -182,6 +191,7 @@ private fun AssistantMemoryContent(
 private fun AssistantMemoryScreenPreview() {
     MineChatTheme {
         AssistantMemoryContent(
+            title = "记忆",
             files = listOf(
                 MemoryFile(
                     category = MemoryCategory.PROFILE,
@@ -196,6 +206,7 @@ private fun AssistantMemoryScreenPreview() {
             onFileClick = { _, _ -> },
             onAddFile = {},
             onOrganize = {},
+            organizeLabel = "沉淀角色记忆",
             onShowHistory = {},
         )
     }

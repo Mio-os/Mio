@@ -33,10 +33,11 @@ fun MemoryFileEditScreen(
     category: String = "comprehensive",
     scope: String = "global",
     assistantId: String = "",
+    sessionId: String = "",
     viewModel: MemoryFileEditViewModel = koinViewModel(),
     onBack: () -> Unit = {},
 ) {
-    LaunchedEffect(name, category, scope, assistantId) { viewModel.load(name, category, scope, assistantId) }
+    LaunchedEffect(name, category, scope, assistantId, sessionId) { viewModel.load(name, category, scope, assistantId, sessionId) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     MemoryFileEditScreenContent(

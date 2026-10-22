@@ -34,6 +34,10 @@
     <string name="assistant_memory_create_label_view">文件名（记入用户画像）</string>
     <string name="assistant_memory_create_label_comprehensive">文件名（记入综合记忆）</string>
 
+    <!-- 会话记忆页（#55：三级同构的会话级薄壳，标题带「本会话」区分） -->
+    <string name="memory_title_session">记忆 · 本会话</string>
+    <string name="session_memory_organize">立即沉淀本会话</string>
+
     <!-- 记忆文件编辑页 -->
     <string name="memory_edit_name">文件名</string>
     <string name="memory_edit_description">描述</string>

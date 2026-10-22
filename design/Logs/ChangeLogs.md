@@ -3,6 +3,21 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-23 · 记忆页三薄壳统一（#55）·B1：会话记忆升格全屏页 + 编辑页 session 域
+
+- **改了什么**：`SessionMemoryViewModel` **自 feature:chat sheet 版整体迁移**（逻辑零改）+ 新 `SessionMemoryScreen` 薄壳（复用 `AssistantMemoryContent`——提升 internal + title/organizeLabel 参数化，同 #54 纪律）+ `SessionMemoryRoute` 无参路由；**编辑页补 session 域**（`MemoryFileEditRoute` + sessionId、`fileScope` 三分支——会话记忆文件**从此可编辑**，sheet 版只读）；记忆 tile 点击改上抛跳路由（ComposerBar → ComposerBindings.onMemoryClick → ChatScreen → AppNavHost 接线）；**退役**：feature:chat 三文件（SessionMemorySheet/ViewModel/Dialogs）+ ChatModule 注册 + 22 条 session_memory_* strings（tile 值改「本会话记忆」）。
+- **影响什么逻辑**：记忆三级从"长得像"变"同一套组件"（三处 UI 漂移风险消除）；会话记忆获得编辑能力；全局/助手两页零变化（D4：两 VM 不动）。
+- **验证**：`:core:domain/repository/tools:test` + `:feature:assistant:testDebugUnitTest` + `:app:assembleDebug` + `lineGate` 全绿；未出包。
+- **连带**：FILETREE 十余节点。
+- **提交说明**：工作区并行存在另一会话的图标修正（`Ic_Agent.kt`/`ui-rules.md`）——**未纳入本提交**，留其自行收尾；ChangeLogs 含其已写条目（共享文件无法半份提交）。
+
+## 2026-10-23 · 子代理图标归一化修正（`Ic_Agent` 偏上/偏小，零 schema 变化）
+
+- **改了什么**：`Ic_Agent.kt` 加 `group(scaleX = scaleY = 1.157767f, pivotX = pivotY = 8f, translationX = translationY = 4f)` 包住原路径；注释改口（原「源 24 画布原坐标」说法不成立，记实测包围盒与归一化算式）。`ui-rules.md` §3.6 新增铁律 6「移植外来 SVG 按内容包围盒归一化，不认 viewBox」。
+- **根因**：`agent.svg` 的 `viewBox="0 0 24 24"` 只是画框，路径实际只画 (0.227,1.000)-(15.774,15.000)（中心 (8,8)、15.55×14.00，非 18×18 内容区）⇒ 嵌入 18dp 时实体 ~11.7dp、视觉中心 y≈6dp，比同行记忆图标偏上 3dp、偏左 3dp、小 6dp（用户目视判定「偏上、跟其他图标不一致」，成立）。
+- **影响什么逻辑**：纯视觉，仅聊天配置区子代理 tile 一枚图标；改后内容落在 (3,3.896)-(21,20.104) ⇒ 宽 18、中心 (12,12)，与思考/工具/记忆/绑定/压缩同基准（其余五枚实测中心恒 (12,12)、最长边 18~18.3）。
+- **验证**：`:core:designsystem:compileDebugKotlin` 绿（class 时间戳晚于源），栅格化前后对比确认居中；**按用户令不出包、不装机**（另一会话正在改工作树，未提交）。
+
 ## 2026-10-23 · 记忆页三薄壳统一（#55）·B0 立项开工
 
 - **改了什么**：新建 `design/功能/记忆页三薄壳统一/方案.md`（D1–D4）+ 分家台账 T0–T2；全局台账挂 **#55**；FILETREE 新增目录节点。回滚点 `rollback-20261023-memory-page-unify-start`。

@@ -16,7 +16,6 @@ import com.mine.minechat.feature.chat.message.DisplayRegexSlowListStore
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentHost
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
 import com.mine.minechat.feature.chat.composer.PromptModeViewModel
-import com.mine.minechat.feature.chat.composer.SessionMemoryViewModel
 import com.mine.minechat.feature.chat.composer.SubagentViewModel
 import com.mine.minechat.feature.chat.composer.TodoViewModel
 import com.mine.minechat.feature.chat.notify.AppForegroundTracker
@@ -92,8 +91,6 @@ val chatModule = module {
     single { RichContentPreheat(get(), get()) }
     viewModel { ChatViewModel(get()) }
     viewModelOf(::ChatDrawerViewModel)
-    // 会话记忆 sheet VM（M3 后演进三级同构第三级）：吃 domain 两接口，看当前会话的记忆
-    viewModelOf(::SessionMemoryViewModel)
     // 子代理会话 sheet VM（T4 真会话化）：只看当前会话名下的子代理（observeByParent + 过程回放）
     viewModelOf(::SubagentViewModel)
     // 提示词注入模式 sheet VM（B5）：当前会话的覆盖值流 + 就地写库；tile 值与 sheet 共用同一实例
