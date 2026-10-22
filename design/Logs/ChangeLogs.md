@@ -3,6 +3,12 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-22 · 提示词模式路由·B6：四组合对拍回归 + 出包（装机待设备）
+
+- **改了什么**：`ChatPromptAssemblerRouteTest` 6 例（B6 核心，分叉层钉死「模式 × 绑定」：SIMPLE+已绑 = 零注入绑定不消费 / PRESET+自定义 = 描述槽展开 / PRESET+未绑与悬空 = 回落内置默认 / **PRESET+内置缺失（工程事故）= 空注入与 SIMPLE 同构、绝不默认值兜底** / 会话覆盖压助手）。五仓库全 fake（`error("unused")` 兜零消费面），判据 = charDescription 槽 + 首条 system；内置预设 = `DefaultPresetFactory` 同源内容（对拍基准一致）。
+- **验证**：`:core:domain:test` 全绿（新增 6 例 0 败，既有管线用例未破坏）+ `:app:assembleRelease` + `lineGate` 绿；产物 `minechat-release-20261022-22-12.apk`（9.5MB）。**装机未做：设备离线（adb devices 空，与 #52 同况）**——插上设备即可 `adb install -r`；⚠ 本包首启清库（v37，已预告）。
+- **连带**：FILETREE 一节点（新测试）。
+
 ## 2026-10-22 · 提示词模式路由·B5：UI 全链——绑定 tile 模式化 + 会话级三选 sheet + 助手总闸 + 内置徽章
 
 - **改了什么**：
