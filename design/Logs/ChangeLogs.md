@@ -17,6 +17,12 @@
 - **验证**：`:core:domain:test` 全绿（新增 `TaskModelResolverTest` 3 例）+ 相关模块编译 + `:app:assembleDebug` + lineGate 硬门绿；未装机。
 - **连带**：docs/上下文压缩实现.md（§2.1 三态表 / §6.4 / 护栏 G5）+ architecture.md 两处 + 待办清单 #16 口径 + FILETREE（ModelInfo / ModelFormSheet / ModelEntity / TaskModelResolver / AssistantCompressParts / 新测试 / design 区两行）。
 
+## 2026-10-22 · 子代理页视觉对齐主聊天（背景层/透明壳/毛玻璃悬浮三件套）
+
+- **改了什么**：`SubagentChatScreen` 对齐主聊天视觉：AssistantBackground 背景层（取**父会话的助手**——渐变/背景图与主聊天完全一致）挂 `hazeSource`；Scaffold 与 CenterAlignedTopAppBar 全透明（背景流到系统栏后面）；ComposerBar 传真 `hazeState` + `glassBlur`/`messageAnimation`（读用户效果设置，首帧镜像快照）→ 毛玻璃悬浮路线。
+- **影响什么逻辑**：输入条不再是「贴在平色板上」而是与主聊天同款悬浮气泡（玻璃采样背景层）；页面背景随父会话助手（渐变/背景图/纯色兜底）；顶栏无 surface 板。
+- **验证**：`:feature:chat:compileDebugKotlin` + `:app:assembleDebug` + lineGate 绿（SubagentChatScreen 195 行）。
+- **连带**：FILETREE（SubagentChatScreen 条目）。
 ## 2026-10-22 · 子代理会话页真路由化（Dialog → 路由页，inset 三 bug 根治）
 
 - **改了什么**：删除 SubagentChatDialog（第二窗口）；新建 SubagentChatScreen + SubagentChatRoute 真路由页（同主聊天 Activity 窗口：Scaffold + CenterAlignedTopAppBar + 只读 ComposerBar）；接线链 ComposerBindings.onOpenSubagent → ChatScreen → app 壳注册 entry；SubagentSheet 点行收 sheet 后导航；清理孤儿字符串与死注释。
