@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-22 · 子代理纯后台化（同步路径整删，对齐 DSH「启动即回 + 通知回投」；用户拍板）
+
+- **改了什么**：`agent_run` 删 `background` 参数——**恒后台**：invoke 只做同步校验（可读错误）+ 建后台子代理，**立即回 jobId**，主聊天生成永不为子代理阻塞；`agent_send` 同款纯投递化（对齐 DSH send_message：新 user 消息同步落库 + `continueRun` 后台续跑，**立即回投递确认**，新报告完成时以报告帧通知送达）；完成通知统一为 `AgentToolCore.frame` 报告帧（步数/usage 头 + 非指令声明，run/send 同帧）。运行器收敛：`AgentBackgroundJobs` + 拆出 [AgentContinuation.kt]（守 300 硬门）——`launchCounted` 计数发射共用（每会话活跃上限 5 全局一致），满额投递**撤回刚追加的 user 行**（不留孤儿任务行）；`backgroundJobs` 唯一实例住 `AgentToolDeps`（agent_run/agent_send 共享计数）。**顺带修暗伤**：bg 路径空报告/步数尽/失败三分支不 `markEnded`（runningIds 永挂 ⇒ 面板永远「运行中」+ 续聊被永久拒绝）——运行态统一在回环收口落地。
+- **影响什么逻辑**：主聊天的「轮间转圈几十秒到几分钟」观感结构性消失；模型派发后可继续干活或先收尾本轮，报告完成后经 T6 事件喂回自动拉起一轮（可见且空闲立即、忙则排队合并——既有链路零改动）；深度闸 ≤3 不变；前台「现在就要」的东西归秒级工具（search_knowledge/memory 等）。
+- **验证**：`:core:tools` 43 例（AgentRunToolTest **9**：+`后台满额拒发`；AgentSendToolTest **4**：+`满额投递撤回 user 行`〔含树内撤回断言 + 运行态收口断言〕）+ `:core:domain` / `:core:repository` / feature:chat 既有单测 + `:app:assembleDebug` + lineGate（AgentBackgroundJobs 334 行超硬门已拆 AgentContinuation.kt）+ `assembleRelease` **全绿**。**已装机**（无 schema 变更，数据保留；进程存活无崩溃）。
+- **连带**：FILETREE（AgentContinuation 新文件 + 五行改写）；`design/功能/工具异步/方案.md` 修订块（D5 语义变更：同步模式废除）。
+
 ## 2026-10-22 · 子代理归属修正 + 出生锚（行随消息存亡，主库 v36 清库；真机库取证定罪）
 
 - **改了什么**：真机备份取证定罪两案（同一任务 4 次派发记串会话 + 孙代理冒充主会话兄弟）后两刀全修：① **归属随派发链**——新 `core:domain/tool/AgentSessionContext`（协程上下文元素 `(sessionId, replyId)`）；`TaskAgentSpec` + toolContext、`TaskAgentRunner` 执行工具时透传；发送/重生成三入口在 `runner.generate` 外层 `withContext` 包裹；`agent_run/agent_send` 的父归属、助手、模型全部改读 **ambient 会话行**（回退全局选中带 MineLog 哨兵）；子代理回环自报家门 `(childId, "sa-<childId>")`——孙代挂子代理名下；续聊 replyId 预生成（出生锚与终稿落库同源）。② **出生锚（主库 v35→v36，清库）**——`session` 加 `origin_message_id`（故意无 FK）；`SubagentRunStore.openChild` 落锚；孤儿扫除 `SessionDao.sweepOrphanChildren`（锚悬空行整行删）挂三点：`MessageRepository` delete/resetAfter 后（DI 注 sweep 口）+ `BootstrapService` 启动扫除（进程死孤儿兜底）。

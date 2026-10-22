@@ -51,6 +51,12 @@ class AgentToolDeps(
     /** 实时增量总线（页面流式 + runningIds）。 */
     val live: SubagentLiveBus? = null,
 ) {
+    /**
+     * 后台运行器**唯一实例**（纯后台化 2026-10-22）：agent_run / agent_send 两工具共享——
+     * 每会话活跃计数住在这份实例里，各建各的会把上限闸拆散。lazy 破构造环（childTools lambda 同款口径）。
+     */
+    internal val backgroundJobs: AgentBackgroundJobs by lazy { AgentBackgroundJobs(this) }
+
     /** 子代理工具集 = 父勾组（− agent）+ 深度未到层顶的 spawn（递归由 depth 控制）。 */
     fun childTools(groups: List<String>, childDepth: Int, maxDepth: Int): List<Tool> = buildList {
         addAll(childLocalTools(groups))

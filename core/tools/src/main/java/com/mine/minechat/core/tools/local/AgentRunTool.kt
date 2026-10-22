@@ -1,18 +1,12 @@
 package com.mine.minechat.core.tools.local
 
-import com.mine.minechat.core.domain.task.agent.TaskAgentOutcome
-import com.mine.minechat.core.domain.task.agent.TaskAgentRunner
-import com.mine.minechat.core.domain.task.agent.TaskAgentSpec
 import com.mine.minechat.core.domain.tool.AGENT_TOOL_ID
 import com.mine.minechat.core.domain.tool.AgentSessionContext
 import com.mine.minechat.core.domain.tool.Tool
-import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.ToolSource
-import java.util.UUID
 import kotlin.coroutines.coroutineContext
-import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
@@ -22,9 +16,12 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 /**
- * 子代理派发工具（真会话化 2026-10-22）：子代理 = **主库真会话**（parentSessionId 标记，不进侧边栏），
- * transcript = 主消息树（任务 = user 消息；整轮 = 收尾一条 assistant 消息的 parts，与主聊天同构）。
- * `background=true` 立即回 jobId；同步模式阻塞至报告。深度闸 ≤3；思考档位经 extraBody 继承。
+ * 子代理派发工具（**纯后台化 2026-10-22，用户拍板对齐 DSH**：同步路径整删——子代理的本分是后台
+ * 找东西，主聊天生成永不为它阻塞；前台"现在就要"的东西归秒级工具〔search_knowledge/memory 等〕）：
+ * agent_run 单件 + AGENT_TOOL_ID 组；invoke = 同步校验（可读错误）→ 建后台子代理（[AgentBackgroundJobs]
+ * 进程级 scope 跑回环）→ **立即回 jobId**；报告完成后经 AgentEvent 以**报告帧通知**送达父会话
+ * （可见且空闲自动拉起一轮，忙则排队合并）；过程与流式随时在「子代理」面板可看。
+ * 归属与出生锚随 [AgentSessionContext]（2026-10-22 归属修正）；深度闸 ≤3 不变；每会话活跃上限 5。
  */
 class AgentRunTool(
     private val deps: AgentToolDeps,
@@ -32,14 +29,12 @@ class AgentRunTool(
     private val maxDepth: Int = AgentToolCore.MAX_DEPTH,
 ) : Tool {
 
-    private val runner = TaskAgentRunner(deps.streams)
-    private val backgroundJobs by lazy { AgentBackgroundJobs(deps) }
-
     override val definition = ToolDefinition(
         name = TOOL_NAME,
-        description = "把一件可独立完成的事派给子代理执行：子代理有独立上下文窗口、看不到当前对话，" +
-            "完成后交回书面报告（过程登记为一条可回放的子代理会话）。" +
-            "适合需要大量检索/阅读/分析而不想把过程塞进当前对话的任务。task 必须自包含（背景 + 目标 + 预期产出）。",
+        description = "把一件可独立完成的事派给子代理在后台执行：立即返回子代理 id（不阻塞当前对话），" +
+            "子代理有独立上下文窗口、看不到当前对话，跑完交回书面报告（完成时自动在本会话收到一条带报告的通知，" +
+            "过程可在「子代理」面板查看）。适合需要大量检索/阅读/分析的长任务。task 必须自包含（背景 + 目标 + 预期产出）。" +
+            "派出后你可以继续做别的或先收尾本轮，不必等待。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -64,13 +59,6 @@ class AgentRunTool(
                         buildJsonObject {
                             put("type", "string")
                             put("description", "指定子代理模型 id（缺省继承当前会话模型；派发后锁定不可改）")
-                        },
-                    )
-                    put(
-                        "background",
-                        buildJsonObject {
-                            put("type", "boolean")
-                            put("description", "true = 后台运行：立即返回 jobId，完成时往本会话补一条通知（默认 false = 同步等报告）")
                         },
                     )
                 },
@@ -110,127 +98,28 @@ class AgentRunTool(
             is AgentModel.Ready -> m
         }
         val extraBody = AgentToolCore.buildExtraBody(assistant, model.provider)
-        val childId = "sub-" + UUID.randomUUID().toString().take(8)
         val childGroups = assistant.localTools.filter { it != AGENT_TOOL_ID }
 
-        // T4b 后台模式：立即回 jobId（收尾注入完成通知；过程可在「子代理」面板回放）
-        val background = arguments["background"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false
-        if (background) {
-            val jobId = backgroundJobs.start(
-                task = task,
-                description = description,
-                extraBody = extraBody,
-                depth = depth,
-                maxDepth = maxDepth,
-                sessionId = sessionId,
-                assistantId = session.assistantId,
-                childGroups = childGroups,
-                modelId = modelId,
-                wireId = model.wireId,
-                provider = model.provider,
-                originMessageId = ambient?.replyId,
-            ) ?: return ToolResultContent(
-                "❌ 后台子代理已达上限（每会话最多 ${AgentBackgroundJobs.MAX_ACTIVE_PER_SESSION} 个活跃），等一个完成再派。",
-                isError = true,
-            )
-            return ToolResultContent(
-                "✅ 已后台启动子代理 $jobId（完成时会在本会话补一条通知；过程可在「子代理」面板查看）。",
-            )
-        }
-
-        // 同步模式：建真会话 → 跑回环（parts 累积 + 实时总线）→ 收尾一条 assistant 消息
-        val store = SubagentRunStore(deps.sessions, deps.messages)
-        // 建会话 = 硬前提：失败即返可读错误（不白跑一场无处存档的活——不静默吞）
-        try {
-            store.openChild(childId, sessionId, session.assistantId, modelId, description, task, ambient?.replyId)
-        } catch (e: Throwable) {
-            return ToolResultContent("❌ 子代理会话创建失败：${e.message ?: e.javaClass.simpleName}", isError = true)
-        }
-        val builder = SubagentPartsBuilder()
-        val collector = com.mine.minechat.core.model.GenerationStatsCollector()
-        deps.live?.markRunning(childId)
-        var persisted = 0
-        val onHistory: suspend (List<PromptMessage>) -> Unit = { history ->
-            val fresh = history.drop(persisted)
-            if (fresh.isNotEmpty()) builder.onStep(fresh)
-            // 流式修复：步边界推送已收尾块（连续生长不清槽；增量缓冲成块清零）
-            deps.live?.pushSteps(childId, builder.snapshot())
-            persisted = history.size
-        }
-        // 收尾落库：usage/stats 必写（provider 不回 = 真实 0 值；与主聊天 persistReply 同口径）；
-        // 落库失败浮出为报告尾注（不吞）。
-        suspend fun persistTurn(finalText: String): String? = try {
-            store.closeChild(childId, builder.finalParts(finalText), modelId, collector.usage(), collector.stats())
-            null
-        } catch (e: Throwable) {
-            "（⚠ 落库失败：${e.message ?: e.javaClass.simpleName}——本报告与过程未存档）"
-        }
-
-        val outcome = try {
-            runner.run(
-                TaskAgentSpec(
-                    seed = listOf(
-                        PromptMessage("system", listOf(AgentToolCore.SYSTEM_PROMPT)),
-                        PromptMessage("user", listOf(task)),
-                    ),
-                    wireModelId = model.wireId,
-                    provider = model.provider,
-                    tools = deps.childTools(childGroups, childDepth = depth + 1, maxDepth = maxDepth),
-                    maxSteps = AgentToolCore.MAX_STEPS,
-                    extraBody = extraBody,
-                    stats = collector,
-                    onHistory = onHistory,
-                    onTextDelta = { deps.live?.appendText(childId, it) },
-                    onThinkingDelta = {
-                        builder.onThinking(it)
-                        deps.live?.appendReasoning(childId, it)
-                    },
-                    // 归属修正：子代理回环自报家门——孙代经此挂到 childId 名下（不再冒充主会话兄弟），
-                    // 出生锚 = 本子代理终稿消息 "sa-<childId>"（行随消息存亡）。
-                    toolContext = AgentSessionContext(childId, "sa-$childId"),
-                ),
-            )
-        } catch (e: CancellationException) {
-            closeQuietly(store, childId, builder.finalParts("❌ 已取消。"), modelId, collector.usage(), collector.stats())
-            throw e
-        } catch (e: Throwable) {
-            closeQuietly(store, childId, builder.finalParts("❌ 子代理失败：${e.message ?: e.javaClass.simpleName}"), modelId, collector.usage(), collector.stats())
-            throw e
-        }
-        deps.live?.markEnded(childId)
-
-        return when (outcome) {
-            is TaskAgentOutcome.Success -> {
-                val report = outcome.result.text.trim()
-                if (report.isEmpty()) {
-                    val warn = persistTurn("❌ 子代理未产出内容。")
-                    ToolResultContent("❌ 子代理未产出内容。${warn?.let { "\n$it" } ?: ""}", isError = true)
-                } else {
-                    val warn = persistTurn(report)
-                    ToolResultContent(AgentToolCore.frame(childId, report, outcome.result) + (warn?.let { "\n$it" } ?: ""))
-                }
-            }
-            is TaskAgentOutcome.StepsExhausted -> {
-                val warn = persistTurn("❌ 达到 ${AgentToolCore.MAX_STEPS} 步上限仍未收尾（本次无报告）。")
-                ToolResultContent("❌ 子代理达到 ${AgentToolCore.MAX_STEPS} 步上限仍未收尾（本次无报告）。${warn?.let { "\n$it" } ?: ""}", isError = true)
-            }
-            is TaskAgentOutcome.Failed -> {
-                val warn = persistTurn("❌ 子代理失败：${outcome.reason}")
-                ToolResultContent("❌ 子代理失败：${outcome.reason}${warn?.let { "\n$it" } ?: ""}", isError = true)
-            }
-        }
-    }
-
-    private suspend fun closeQuietly(
-        store: SubagentRunStore,
-        childId: String,
-        parts: List<com.mine.minechat.core.model.ChatMessagePart>,
-        modelId: String?,
-        usage: com.mine.minechat.core.model.TokenUsage,
-        stats: com.mine.minechat.core.model.GenerationStats?,
-    ) {
-        deps.live?.markEnded(childId)
-        runCatching { store.closeChild(childId, parts, modelId, usage, stats) }
+        val jobId = deps.backgroundJobs.start(
+            task = task,
+            description = description,
+            extraBody = extraBody,
+            depth = depth,
+            maxDepth = maxDepth,
+            sessionId = sessionId,
+            assistantId = session.assistantId,
+            childGroups = childGroups,
+            modelId = modelId,
+            wireId = model.wireId,
+            provider = model.provider,
+            originMessageId = ambient?.replyId,
+        ) ?: return ToolResultContent(
+            "❌ 后台子代理已达上限（每会话最多 ${AgentBackgroundJobs.MAX_ACTIVE_PER_SESSION} 个活跃），等一个完成再派。",
+            isError = true,
+        )
+        return ToolResultContent(
+            "✅ 已后台启动子代理 $jobId（不阻塞当前对话；完成后会收到一条带书面报告的通知，过程可在「子代理」面板查看）。",
+        )
     }
 
     companion object {

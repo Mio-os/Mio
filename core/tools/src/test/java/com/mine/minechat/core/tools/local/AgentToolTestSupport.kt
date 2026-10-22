@@ -100,6 +100,19 @@ internal class FakeAssistantRepository : AssistantRepository {
     override suspend fun copy(id: String): Assistant? = null
 }
 
+/**
+ * 后台路径轮询等待（纯后台化 2026-10-22）：AgentBackgroundJobs 跑在 Dispatchers.IO，
+ * 工具 invoke 即回 ⇒ 断言前须等子会话行/请求/落库等异步产物就位；条件成立即真，超时回末次判定。
+ */
+internal fun awaitUntil(timeoutMs: Long = 5_000, cond: () -> Boolean): Boolean {
+    val deadline = System.currentTimeMillis() + timeoutMs
+    while (System.currentTimeMillis() < deadline) {
+        if (cond()) return true
+        Thread.sleep(20)
+    }
+    return cond()
+}
+
 /** 选中态仓储假件：snapshot 供 ChatSelection 构造期预填（三指针同步读）；写方法只回写内存流。 */
 internal class FakeSelectionStore : SelectionStore {
     var snapshot = StartupSnapshot()
@@ -125,6 +138,8 @@ internal class FakeMessageRepository : MessageRepository {
     val bySession = mutableMapOf<String, MutableList<ChatMessage>>()
     val appendedUsers = Collections.synchronizedList(mutableListOf<ChatMessage>())
     val appendedAssistants = Collections.synchronizedList(mutableListOf<ChatMessage>())
+    /** delete 真删并记录（满额撤回 user 行的断言面）；生产语义 = 删行 + 孤儿扫除口（假件不模拟后者）。 */
+    val deleted = Collections.synchronizedList(mutableListOf<String>())
 
     fun messagesOf(sessionId: String): List<ChatMessage> = bySession[sessionId]?.toList().orEmpty()
 
@@ -165,7 +180,10 @@ internal class FakeMessageRepository : MessageRepository {
     override suspend fun unfoldSummary(summaryId: String) = Unit
     override suspend fun versionsOf(messageId: String): List<ChatMessage> = emptyList()
     override suspend fun selectVersion(messageId: String) = Unit
-    override suspend fun delete(messageId: String) = Unit
+    override suspend fun delete(messageId: String) {
+        deleted.add(messageId)
+        bySession.values.forEach { list -> list.removeAll { it.id == messageId } }
+    }
     override suspend fun editMessage(messageId: String, parts: List<ChatMessagePart>): ChatMessage =
         ChatMessage(id = messageId, role = com.mine.minechat.core.model.ChatRole.User, parts = parts)
     override suspend fun resetAfter(messageId: String) = Unit

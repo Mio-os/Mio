@@ -1,21 +1,16 @@
 package com.mine.minechat.core.tools.local
 
-import com.mine.minechat.core.domain.task.agent.TaskAgentOutcome
-import com.mine.minechat.core.domain.task.agent.TaskAgentRunner
-import com.mine.minechat.core.domain.task.agent.TaskAgentSpec
 import com.mine.minechat.core.domain.tool.AGENT_TOOL_ID
 import com.mine.minechat.core.domain.tool.AgentSessionContext
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.PromptMessage
-import com.mine.minechat.core.model.ToolCall
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.ToolSource
 import java.util.UUID
 import kotlin.coroutines.coroutineContext
-import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
@@ -24,17 +19,17 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 /**
- * 子代理续聊工具（真会话化 2026-10-22）：给一个已结束的子代理**真会话**追加消息——
- * 从主消息树重建历史（Text/Tool parts → PromptMessages）→ 追加 user → 继续回环 →
- * 收尾再一条 assistant 消息。只能对当前父会话名下、非运行中的子代理使用。
+ * 子代理续聊工具（**纯后台化 2026-10-22，对齐 DSH send_message**）：给一个已结束的子代理真会话
+ * **投递**新消息——同步校验（可读错误）+ 新 user 消息落库 + [AgentBackgroundJobs.continue] 后台续跑，
+ * **立即回投递确认**（不阻塞当前对话）；新报告完成时以报告帧通知送达父会话。只能对派发上下文会话
+ * 名下、非运行中的子代理使用。续跑期间该子代理自己不再往下派发（边界收敛）。
  */
 class AgentSendTool(private val deps: AgentToolDeps) : Tool {
 
-    private val runner = TaskAgentRunner(deps.streams)
-
     override val definition = ToolDefinition(
         name = TOOL_NAME,
-        description = "给一个已结束的子代理会话追加消息并继续执行（同步等待新报告）。" +
+        description = "给一个已结束的子代理会话投递新消息让它继续干活（立即返回投递确认，不阻塞当前对话；" +
+            "它会带着自己的历史在后台继续执行，新报告完成后自动收到通知）。" +
             "subagent_id 取报告帧里的 id（sub-xxxxxxxx）；只能对当前会话名下的子代理使用。",
         inputSchema = buildJsonObject {
             put("type", "object")
@@ -60,7 +55,7 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
         val session = deps.sessions.getById(subagentId)
             ?: return err("未找到子代理会话 $subagentId（可能已被清理）。")
         if (session.parentSessionId == null) return err("$subagentId 不是子代理会话。")
-        // 归属修正（2026-10-22）：续聊守卫读**派发上下文**（发起这轮生成的会话），生成期间切会话不再误判；
+        // 归属修正（2026-10-22）：守卫读**派发上下文**（发起这轮生成的会话），生成期间切会话不再误判；
         // 回退全局选中仅保非生成直调面。
         val ambient = coroutineContext[AgentSessionContext]
         val currentSessionId = ambient?.sessionId
@@ -98,7 +93,11 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
                         if (texts.isNotEmpty()) history += PromptMessage("assistant", texts)
                     } else {
                         val calls = tools.mapIndexed { index, part ->
-                            ToolCall(id = "call-$index-${part.name}", name = part.name, arguments = AgentToolCore.parseArguments(part.arguments))
+                            com.mine.minechat.core.model.ToolCall(
+                                id = "call-$index-${part.name}",
+                                name = part.name,
+                                arguments = AgentToolCore.parseArguments(part.arguments),
+                            )
                         }
                         history += PromptMessage("assistant", texts, toolCalls = calls)
                         tools.forEachIndexed { index, part ->
@@ -123,110 +122,28 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
             return err("消息追加失败：${e.message ?: e.javaClass.simpleName}")
         }
 
-        val builder = SubagentPartsBuilder()
-        val collector = com.mine.minechat.core.model.GenerationStatsCollector()
-        // 续聊终稿消息 id 预生成（归属修正）：既是本轮回环的出生锚（孙代挂它名下），也是收尾落库的行 id。
+        // 续跑终稿消息 id 预生成（归属修正）：既是本轮出生锚（续跑期间再派孙代挂它名下），也是收尾落库的行 id
         val replyId = "sa-$subagentId-" + UUID.randomUUID().toString().take(6)
-        deps.live?.markRunning(subagentId)
-        val seed = history + PromptMessage("user", listOf(message))
-        var persisted = seed.size
-        val onHistory: suspend (List<PromptMessage>) -> Unit = { h ->
-            val fresh = h.drop(persisted)
-            if (fresh.isNotEmpty()) builder.onStep(fresh)
-            // 流式修复：步边界推送已收尾块（连续生长不清槽；增量缓冲成块清零）
-            deps.live?.pushSteps(subagentId, builder.snapshot())
-            persisted = h.size
+        val accepted = deps.backgroundJobs.continueRun(
+            subagentId = subagentId,
+            parentSessionId = parentSessionId,
+            seed = history + PromptMessage("user", listOf(message)),
+            tailId = tailId,
+            replyId = replyId,
+            wireId = model.wireId,
+            provider = model.provider,
+            extraBody = extraBody,
+            childGroups = assistant.localTools.filter { it != AGENT_TOOL_ID },
+            modelId = modelId,
+        )
+        if (!accepted) {
+            // 满额撤回刚追加的 user 行（不留一条永远没人接的任务行），转可读错误
+            runCatching { deps.messages.delete(newUserMessageId) }
+            return err("后台子代理已达上限（每会话最多 ${AgentBackgroundJobs.MAX_ACTIVE_PER_SESSION} 个活跃），等一个完成再发。")
         }
-        // 收尾落库：usage/stats 必写（provider 不回 = 真实 0 值；与主聊天 persistReply 同口径）；
-        // 落库失败浮出为报告尾注（不吞）。
-        suspend fun persistTurn(finalText: String): String? = try {
-            appendReply(subagentId, replyId, builder.finalParts(finalText), modelId, tailId, collector.usage(), collector.stats())
-            null
-        } catch (e: Throwable) {
-            "（⚠ 落库失败：${e.message ?: e.javaClass.simpleName}——本报告未存档）"
-        }
-
-        val outcome = try {
-            runner.run(
-                TaskAgentSpec(
-                    seed = seed,
-                    wireModelId = model.wireId,
-                    provider = model.provider,
-                    tools = deps.childTools(
-                        assistant.localTools.filter { it != AGENT_TOOL_ID },
-                        childDepth = AgentToolCore.MAX_DEPTH, // 续聊不再往下派发（边界收敛）
-                        maxDepth = AgentToolCore.MAX_DEPTH,
-                    ),
-                    maxSteps = AgentToolCore.MAX_STEPS,
-                    extraBody = extraBody,
-                    stats = collector,
-                    onHistory = onHistory,
-                    onTextDelta = { deps.live?.appendText(subagentId, it) },
-                    onThinkingDelta = {
-                        builder.onThinking(it)
-                        deps.live?.appendReasoning(subagentId, it)
-                    },
-                    // 归属修正：续聊回环同款自报家门——孙代（续聊期间再派发）挂本子代理名下、锚 = 本轮终稿。
-                    toolContext = AgentSessionContext(subagentId, replyId),
-                ),
-            )
-        } catch (e: CancellationException) {
-            finishQuietly(subagentId, replyId, builder.finalParts("❌ 已取消。"), modelId, tailId, collector.usage(), collector.stats())
-            throw e
-        } catch (e: Throwable) {
-            finishQuietly(subagentId, replyId, builder.finalParts("❌ 子代理失败：${e.message ?: e.javaClass.simpleName}"), modelId, tailId, collector.usage(), collector.stats())
-            throw e
-        }
-        deps.live?.markEnded(subagentId)
-
-        return when (outcome) {
-            is TaskAgentOutcome.Success -> {
-                val report = outcome.result.text.trim()
-                if (report.isEmpty()) {
-                    val warn = persistTurn("❌ 子代理未产出内容。")
-                    err("子代理未产出内容。${warn?.let { "\n$it" } ?: ""}")
-                } else {
-                    val warn = persistTurn(report)
-                    ToolResultContent(AgentToolCore.frame(subagentId, report, outcome.result) + (warn?.let { "\n$it" } ?: ""))
-                }
-            }
-            is TaskAgentOutcome.StepsExhausted -> {
-                val warn = persistTurn("❌ 达到 ${AgentToolCore.MAX_STEPS} 步上限仍未收尾（本次无报告）。")
-                err("子代理达到 ${AgentToolCore.MAX_STEPS} 步上限仍未收尾（本次无报告）。${warn?.let { "\n$it" } ?: ""}")
-            }
-            is TaskAgentOutcome.Failed -> {
-                val warn = persistTurn("❌ 子代理失败：${outcome.reason}")
-                err("子代理失败：${outcome.reason}${warn?.let { "\n$it" } ?: ""}")
-            }
-        }
-    }
-
-    private suspend fun appendReply(
-        subagentId: String,
-        replyId: String,
-        parts: List<ChatMessagePart>,
-        modelId: String?,
-        tailId: String?,
-        usage: com.mine.minechat.core.model.TokenUsage? = null,
-        stats: com.mine.minechat.core.model.GenerationStats? = null,
-    ) {
-        if (parts.isEmpty()) return
-        // 挂在最新 user 消息之后（续聊轮次各自一条 assistant，链式追加）；id 由调用方预生成（锚同源）
-        deps.messages.appendAssistant(subagentId, replyId, parentId = tailId ?: "", parts = parts, modelId = modelId, usage = usage, stats = stats)
-        deps.sessions.touch(subagentId)
-    }
-
-    private suspend fun finishQuietly(
-        subagentId: String,
-        replyId: String,
-        parts: List<ChatMessagePart>,
-        modelId: String?,
-        tailId: String?,
-        usage: com.mine.minechat.core.model.TokenUsage,
-        stats: com.mine.minechat.core.model.GenerationStats?,
-    ) {
-        deps.live?.markEnded(subagentId)
-        runCatching { appendReply(subagentId, replyId, parts, modelId, tailId, usage, stats) }
+        return ToolResultContent(
+            "✅ 已投递给子代理 $subagentId（不阻塞当前对话；它带着自己的历史在后台继续干活，新报告完成后会以通知送达，过程可在「子代理」面板查看）。",
+        )
     }
 
     private fun err(message: String) = ToolResultContent("❌ $message", isError = true)
