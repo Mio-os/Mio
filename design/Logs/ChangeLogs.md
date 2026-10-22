@@ -3,6 +3,11 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-23 · 记忆页三薄壳统一（#55）·B2：出包 + 装机（零 schema 不清库）
+
+- **改了什么**：零代码——`minechat-release-20261023-00-15.apk` 装机成功（数据保留、零 schema）。⚠ 本包含工作区未提交的图标修正（另一会话 `Ic_Agent` 归一化，其已验证编译绿；该代码改动仍留在工作区待其自行提交）。
+- **走查重点**（归用户）：记忆 tile → 全屏「记忆 · 本会话」页；点文件可编辑（scope="session"）；沉淀/历史照常；全局/助手记忆页零变化；顺带目验子代理图标是否居中。
+
 ## 2026-10-23 · 记忆页三薄壳统一（#55）·B1：会话记忆升格全屏页 + 编辑页 session 域
 
 - **改了什么**：`SessionMemoryViewModel` **自 feature:chat sheet 版整体迁移**（逻辑零改）+ 新 `SessionMemoryScreen` 薄壳（复用 `AssistantMemoryContent`——提升 internal + title/organizeLabel 参数化，同 #54 纪律）+ `SessionMemoryRoute` 无参路由；**编辑页补 session 域**（`MemoryFileEditRoute` + sessionId、`fileScope` 三分支——会话记忆文件**从此可编辑**，sheet 版只读）；记忆 tile 点击改上抛跳路由（ComposerBar → ComposerBindings.onMemoryClick → ChatScreen → AppNavHost 接线）；**退役**：feature:chat 三文件（SessionMemorySheet/ViewModel/Dialogs）+ ChatModule 注册 + 22 条 session_memory_* strings（tile 值改「本会话记忆」）。
