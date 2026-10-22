@@ -17,6 +17,12 @@
 - **验证**：`:core:domain:test` 全绿（新增 `TaskModelResolverTest` 3 例）+ 相关模块编译 + `:app:assembleDebug` + lineGate 硬门绿；未装机。
 - **连带**：docs/上下文压缩实现.md（§2.1 三态表 / §6.4 / 护栏 G5）+ architecture.md 两处 + 待办清单 #16 口径 + FILETREE（ModelInfo / ModelFormSheet / ModelEntity / TaskModelResolver / AssistantCompressParts / 新测试 / design 区两行）。
 
+## 2026-10-22 · 子代理页消息流与主聊天对齐（内容从输入条底下穿过）
+
+- **改了什么**：`SubagentChatScreen` 消息列表改用主聊天 `MessageListBody` 同款视口策略——顶部 inset 走 `Modifier.padding`（裁切到顶栏下），**底部 inset 走 `contentPadding`**（视口全屏高）：消息从输入条**底下穿过**、两侧 15dp 边距相切滑过（末条停靠间距复用主聊天 `listBottomSpacingAboveInput`）。之前整个 innerPadding 当视口 padding ⇒ 消息在输入条顶被硬切（断裂）+ 两侧边距永远空背景。
+- **影响什么逻辑**：滚动时消息气泡与输入条气泡左右相切、从其后面滑过（主聊天同款悬浮观感）；玻璃输入条后面有内容隐约滑过（之前玻璃后面永远是空背景）。
+- **验证**：`:feature:chat:compileDebugKotlin` + `:app:assembleDebug` + lineGate 绿（200 行）。
+- **连带**：FILETREE（SubagentChatScreen 条目补视口策略）。
 ## 2026-10-22 · 子代理页视觉对齐主聊天（背景层/透明壳/毛玻璃悬浮三件套）
 
 - **改了什么**：`SubagentChatScreen` 对齐主聊天视觉：AssistantBackground 背景层（取**父会话的助手**——渐变/背景图与主聊天完全一致）挂 `hazeSource`；Scaffold 与 CenterAlignedTopAppBar 全透明（背景流到系统栏后面）；ComposerBar 传真 `hazeState` + `glassBlur`/`messageAnimation`（读用户效果设置，首帧镜像快照）→ 毛玻璃悬浮路线。

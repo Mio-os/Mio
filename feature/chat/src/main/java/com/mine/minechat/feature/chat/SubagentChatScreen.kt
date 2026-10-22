@@ -46,6 +46,7 @@ import com.mine.minechat.feature.chat.background.AssistantBackground
 import com.mine.minechat.feature.chat.composer.ComposerBar
 import com.mine.minechat.feature.chat.composer.ComposerBindings
 import com.mine.minechat.feature.chat.message.MessageBubble
+import com.mine.minechat.feature.chat.message.listBottomSpacingAboveInput
 import com.mine.minechat.feature.chat.message.toChatMessages
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
@@ -147,10 +148,17 @@ fun SubagentChatScreen(subagentId: String, onBack: () -> Unit) {
             },
         ) { innerPadding ->
             LazyColumn(
+                // 同主聊天 MessageListBody：top 走视口裁切；底部 inset 走 contentPadding ⇒ 视口全屏高，
+                // 消息从输入条底下穿过、两侧边距相切滑过；末条停靠间距 = 主聊天同款常量
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(top = innerPadding.calculateTopPadding()),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 12.dp,
+                    bottom = innerPadding.calculateBottomPadding() + listBottomSpacingAboveInput,
+                ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (liveItem != null) {
