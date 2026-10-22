@@ -4,6 +4,7 @@ import android.app.Application
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.domain.tool.AgentSessionContext
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
@@ -209,18 +210,22 @@ internal class ChatSendCoordinator(
 
             // 已取消（本轮多半压在压缩上）⇒ 不起生成：上面那段落库已把本条消息钉进库里，屏上是真实气泡
             if (currentCoroutineContext().isActive) {
-                launcher.runFor(session.id) {
-                    runner.generate(
-                        assistant = assistant,
-                        history = sent.chain,
-                        userInput = persistedParts,
-                        onFirstToken = { writer.markFirstToken(replyId) },
-                        onRoundAwaiting = { writer.markRoundAwaiting(replyId) },
-                        persist = { p, modelId, usage, lastUsage, stats, startedAt, finishedAt ->
-                            writer.persistReply(replyId, session.id, userId, p, modelId, usage, lastUsage, stats, startedAt, finishedAt)
-                        },
-                        onDelta = { p -> writer.updateParts(replyId, p) },
-                    )
+                // 派发上下文（归属修正 2026-10-22）：本轮生成在哪条会话里干活、终稿是哪条消息，
+                // agent_run/agent_send 从这里读归属与出生锚——切会话不串台、孙代不冒充兄弟。
+                withContext(AgentSessionContext(session.id, replyId)) {
+                    launcher.runFor(session.id) {
+                        runner.generate(
+                            assistant = assistant,
+                            history = sent.chain,
+                            userInput = persistedParts,
+                            onFirstToken = { writer.markFirstToken(replyId) },
+                            onRoundAwaiting = { writer.markRoundAwaiting(replyId) },
+                            persist = { p, modelId, usage, lastUsage, stats, startedAt, finishedAt ->
+                                writer.persistReply(replyId, session.id, userId, p, modelId, usage, lastUsage, stats, startedAt, finishedAt)
+                            },
+                            onDelta = { p -> writer.updateParts(replyId, p) },
+                        )
+                    }
                 }
             }
         }

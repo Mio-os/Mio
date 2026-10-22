@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-22 · 子代理归属修正 + 出生锚（行随消息存亡，主库 v36 清库；真机库取证定罪）
+
+- **改了什么**：真机备份取证定罪两案（同一任务 4 次派发记串会话 + 孙代理冒充主会话兄弟）后两刀全修：① **归属随派发链**——新 `core:domain/tool/AgentSessionContext`（协程上下文元素 `(sessionId, replyId)`）；`TaskAgentSpec` + toolContext、`TaskAgentRunner` 执行工具时透传；发送/重生成三入口在 `runner.generate` 外层 `withContext` 包裹；`agent_run/agent_send` 的父归属、助手、模型全部改读 **ambient 会话行**（回退全局选中带 MineLog 哨兵）；子代理回环自报家门 `(childId, "sa-<childId>")`——孙代挂子代理名下；续聊 replyId 预生成（出生锚与终稿落库同源）。② **出生锚（主库 v35→v36，清库）**——`session` 加 `origin_message_id`（故意无 FK）；`SubagentRunStore.openChild` 落锚；孤儿扫除 `SessionDao.sweepOrphanChildren`（锚悬空行整行删）挂三点：`MessageRepository` delete/resetAfter 后（DI 注 sweep 口）+ `BootstrapService` 启动扫除（进程死孤儿兜底）。
+- **影响什么逻辑**：**子代理面板行随出生消息存亡**——删消息/重生成清下游/进程死，行随之消失，面板不再出现「树上一个调用都没有、行还在」的残留；生成期间切会话不再把子代理记到别的会话名下；孙代归属生它的子代理（要看孙代去子代理自己的面板，主面板不再隔代行）。顺带修存量暗伤：feature:assistant 测试假件缺真会话化时加的 `observeChildren` override（当时门禁未跑该模块测试）。
+- **验证**：`:core:domain` 465 / `:core:tools` 39（AgentRunToolTest 8 例含两例新归属断言）/ `:core:repository` 70 / feature:assistant / feature:chat 单测 + `:app:assembleDebug` + lineGate **全绿**。**未装机**（v36 首启清库：聊天与子代理记录清零；破坏性已事前预告，用户拍板「两刀全做」）。
+- **连带**：FILETREE（新 AgentSessionContext + 各改动行）；architecture.md（ChatSession/SessionEntity 列、v36、TaskAgentSpec）；`design/功能/工具异步/方案.md` 修订块（取证 + 两刀设计）。
+
 ## 2026-10-22 · 上下文环：发送按钮 1dp 三段环（末轮输入 + 输出 = 下一轮预估，主库 v33 清库）
 
 - **改了什么**：主库 v32→v33：`message` 加 `last_prompt_tokens` / `last_completion_tokens` / `last_cached_tokens`（最后一轮真实 usage，与既有「本次生成累计」三列分立）；实体 / domain / 映射 / 仓储 `appendAssistant`·`regenerate` / Runner / Writer 全链落库。聊天页发送按钮（32dp）内缘加 1dp 环：轨道 = 窗口、亮段 = 末轮输入占比、中间段 = 末轮输出占比，12 点顺时针、圆头、先输入后输出；明暗两套 6 色；合计 ≥100% 只夹角度不警示；生成中隐藏；700ms 扫弧。

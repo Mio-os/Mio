@@ -111,7 +111,12 @@ class BootstrapService(
             runCatching { consolidationScheduler.resumePending() }
                 .onFailure { MineLog.w("MemoryConsolidate", "启动补漏失败", it as? Exception) }
         }
-        // 真会话化（2026-10-22）：子代理 = 主库真会话，无需启动对账（消息树自洽；运行态随进程消失）
+        // 子代理孤儿扫除（v36 行随消息存亡，归属修正 2026-10-22）：进程死在半路的派发行
+        // （生成被杀、终稿消息未落 ⇒ 出生锚悬空）开机清一次；旁路不挡冷启链。
+        launch {
+            runCatching { sessionRepo.sweepOrphanChildren() }
+                .onFailure { MineLog.w("Subagent", "启动孤儿扫除失败", it as? Exception) }
+        }
     }
 
     /** 首次播种内置服务商（幂等：已有数据即跳过）。 */

@@ -24,6 +24,13 @@ class MessageRepositoryImpl(
     private val messagePartDao: MessagePartDao,
     private val attachments: AttachmentRepository,
     /**
+     * 子代理孤儿扫除口（v36 行随消息存亡）：每次**修剪消息树**（删消息 / resetAfter 清下游）后
+     * 调用一次——出生锚随被删消息悬空的子会话行就地清掉，树与子代理面板永不脱节。
+     * 生产装配 = `SessionRepository.sweepOrphanChildren`（数据层原子配对，未来新增修剪路径不靠自觉）；
+     * JVM 单测传空 lambda。
+     */
+    private val sweepSubagentOrphans: suspend () -> Unit,
+    /**
      * 事务边界（生产装配点传 [RoomTransactionRunner]）。
      *
      * 本仓储原先直接收 `MineChatDatabase`，但**只拿它做一件事**：`withTransaction`。改收这个接口之后，
@@ -236,6 +243,8 @@ class MessageRepositoryImpl(
         messageDao.deleteById(messageId)
         // 级联只删行、不删文件（性能债务 #7）：删完顺手差集清扫一次，把这一轮失去引用的附件收掉
         attachments.sweepOrphans()
+        // v36 行随消息存亡：被删消息派生过的子代理行就地扫除（面板与树同进退）
+        sweepSubagentOrphans()
     }
 
     override suspend fun editMessage(messageId: String, parts: List<ChatMessagePart>): ChatMessage {
@@ -275,5 +284,7 @@ class MessageRepositoryImpl(
         }
         // 同上：整棵子树（含各分支的图片/文件附件）只删了行，文件交给差集清扫
         attachments.sweepOrphans()
+        // v36 行随消息存亡：清掉的子树里若含派发消息，其子代理行就地扫除
+        sweepSubagentOrphans()
     }
 }

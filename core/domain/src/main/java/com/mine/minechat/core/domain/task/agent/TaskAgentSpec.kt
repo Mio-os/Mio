@@ -5,6 +5,7 @@ import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.GenerationStatsCollector
 import kotlinx.serialization.json.JsonObject
+import kotlin.coroutines.CoroutineContext
 
 /**
  * 一次任务代理的声明（任务代理底座方案 D2：「子代理」= Spec 的一次运行实例，不是类层级）。
@@ -43,6 +44,13 @@ data class TaskAgentSpec(
     val extraBody: JsonObject? = null,
     /** 统计收集器（统计栏对齐 2026-10-22）：非 null 时 runner 在轮始/首字/轮末/工具/usage 五点打点。 */
     val stats: GenerationStatsCollector? = null,
+    /**
+     * 工具执行协程上下文（通用名，不破 D1 薄约束——runner 只透传不解读）：
+     * 消费者把「本回环的派发身份」（如 [com.mine.minechat.core.domain.tool.AgentSessionContext]）
+     * 经此注入，工具在回环内 invoke 时即读到正确归属——子代理回环带 (childId, 终稿消息 id)，
+     * 孙代自然挂子代理名下（归属修正 2026-10-22）；null = 不包裹（单发/压缩等无工具回环照旧零开销）。
+     */
+    val toolContext: CoroutineContext? = null,
 )
 
 /**

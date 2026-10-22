@@ -7,6 +7,7 @@ import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.ToolCall
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.TokenUsage
+import kotlinx.coroutines.withContext
 
 /**
  * 任务代理唯一运行时（方案 D1）：把一个 LLM 型任务跑完——单发（tools 空 + maxSteps=1，如压缩块）
@@ -88,8 +89,14 @@ class TaskAgentRunner(private val streams: ChatStreamRepository) {
             for (call in calls) {
                 val tool = spec.tools.find { it.definition.name == call.name }
                 val toolStart = System.currentTimeMillis()
-                val result = tool?.invoke(call.arguments)
-                    ?: ToolResultContent("❌ 未知工具 ${call.name}。", isError = true)
+                // 派发身份透传（归属修正 2026-10-22）：消费者经 Spec 注入的上下文原样套在工具执行上，
+                // 工具（如子代理派发）从协程上下文读到正确归属；null = 零包裹零开销（薄约束：runner 不解读内容）。
+                val context = spec.toolContext
+                val result = if (context == null) {
+                    tool?.invoke(call.arguments)
+                } else {
+                    withContext(context) { tool?.invoke(call.arguments) }
+                } ?: ToolResultContent("❌ 未知工具 ${call.name}。", isError = true)
                 spec.stats?.onToolRun(System.currentTimeMillis() - toolStart)
                 spec.onProgress?.invoke(
                     TaskAgentProgress(step = step, toolName = call.name, resultText = result.text),

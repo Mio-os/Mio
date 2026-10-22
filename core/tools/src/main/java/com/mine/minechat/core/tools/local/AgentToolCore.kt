@@ -69,7 +69,20 @@ internal class SubagentRunStore(
     private val sessions: SessionRepository,
     private val messages: MessageRepository,
 ) {
-    suspend fun openChild(childId: String, parentSessionId: String, assistantId: String, modelId: String?, description: String?, task: String) {
+    /**
+     * [originMessageId] = 出生锚（v36 行随消息存亡）：派发本子会话的那条助手消息 id
+     * （主聊天 = 在飞 replyId；孙代 = 子代理自己的 "sa-<childId>" 终稿消息）。
+     * 锚指向的消息被删 ⇒ 本行成孤儿 ⇒ 由扫除口清掉；null = 无锚永生（仅非生成直调面可达）。
+     */
+    suspend fun openChild(
+        childId: String,
+        parentSessionId: String,
+        assistantId: String,
+        modelId: String?,
+        description: String?,
+        task: String,
+        originMessageId: String? = null,
+    ) {
         val now = System.currentTimeMillis()
         sessions.upsert(
             ChatSession(
@@ -80,6 +93,7 @@ internal class SubagentRunStore(
                 createdAt = now,
                 updatedAt = now,
                 parentSessionId = parentSessionId,
+                originMessageId = originMessageId,
             ),
         )
         messages.appendUser(childId, "su-$childId", listOf(ChatMessagePart.Text(task)), parentId = null)

@@ -4,6 +4,7 @@ import com.mine.minechat.core.domain.task.agent.TaskAgentOutcome
 import com.mine.minechat.core.domain.task.agent.TaskAgentRunner
 import com.mine.minechat.core.domain.task.agent.TaskAgentSpec
 import com.mine.minechat.core.domain.tool.AGENT_TOOL_ID
+import com.mine.minechat.core.domain.tool.AgentSessionContext
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
@@ -13,6 +14,7 @@ import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.ToolSource
 import java.util.UUID
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
@@ -58,7 +60,11 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
         val session = deps.sessions.getById(subagentId)
             ?: return err("未找到子代理会话 $subagentId（可能已被清理）。")
         if (session.parentSessionId == null) return err("$subagentId 不是子代理会话。")
-        val currentSessionId = deps.selection.selectedSessionId.value
+        // 归属修正（2026-10-22）：续聊守卫读**派发上下文**（发起这轮生成的会话），生成期间切会话不再误判；
+        // 回退全局选中仅保非生成直调面。
+        val ambient = coroutineContext[AgentSessionContext]
+        val currentSessionId = ambient?.sessionId
+            ?: deps.selection.selectedSessionId.value
             ?: return err("缺少会话上下文（无选中会话）。")
         if (currentSessionId != session.parentSessionId) return err("该子代理不属于当前会话，无法续聊。")
         if (deps.live?.runningIds?.value?.contains(subagentId) == true) return err("子代理正在运行，等它结束后再发消息。")
@@ -68,8 +74,7 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
         val parentSessionId = session.parentSessionId ?: return err("子代理会话缺少父会话标记。")
         val parentSession = deps.sessions.getById(parentSessionId)
             ?: return err("父会话已删除，无法续聊。")
-        val assistantId = deps.selection.currentAssistantId.value.ifBlank { parentSession.assistantId }
-        val assistant = deps.assistants.getById(assistantId)
+        val assistant = deps.assistants.getById(parentSession.assistantId)
             ?: return err("助手已删除，无法续聊。")
         val modelId = session.modelId?.takeIf { it.isNotBlank() } ?: assistant.modelId
         val model = when (val m = AgentToolCore.resolveModel(deps.models, deps.providers, modelId)) {
@@ -120,6 +125,8 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
 
         val builder = SubagentPartsBuilder()
         val collector = com.mine.minechat.core.model.GenerationStatsCollector()
+        // 续聊终稿消息 id 预生成（归属修正）：既是本轮回环的出生锚（孙代挂它名下），也是收尾落库的行 id。
+        val replyId = "sa-$subagentId-" + UUID.randomUUID().toString().take(6)
         deps.live?.markRunning(subagentId)
         val seed = history + PromptMessage("user", listOf(message))
         var persisted = seed.size
@@ -133,7 +140,7 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
         // 收尾落库：usage/stats 必写（provider 不回 = 真实 0 值；与主聊天 persistReply 同口径）；
         // 落库失败浮出为报告尾注（不吞）。
         suspend fun persistTurn(finalText: String): String? = try {
-            appendReply(subagentId, builder.finalParts(finalText), modelId, tailId, collector.usage(), collector.stats())
+            appendReply(subagentId, replyId, builder.finalParts(finalText), modelId, tailId, collector.usage(), collector.stats())
             null
         } catch (e: Throwable) {
             "（⚠ 落库失败：${e.message ?: e.javaClass.simpleName}——本报告未存档）"
@@ -159,13 +166,15 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
                         builder.onThinking(it)
                         deps.live?.appendReasoning(subagentId, it)
                     },
+                    // 归属修正：续聊回环同款自报家门——孙代（续聊期间再派发）挂本子代理名下、锚 = 本轮终稿。
+                    toolContext = AgentSessionContext(subagentId, replyId),
                 ),
             )
         } catch (e: CancellationException) {
-            finishQuietly(subagentId, builder.finalParts("❌ 已取消。"), modelId, tailId, collector.usage(), collector.stats())
+            finishQuietly(subagentId, replyId, builder.finalParts("❌ 已取消。"), modelId, tailId, collector.usage(), collector.stats())
             throw e
         } catch (e: Throwable) {
-            finishQuietly(subagentId, builder.finalParts("❌ 子代理失败：${e.message ?: e.javaClass.simpleName}"), modelId, tailId, collector.usage(), collector.stats())
+            finishQuietly(subagentId, replyId, builder.finalParts("❌ 子代理失败：${e.message ?: e.javaClass.simpleName}"), modelId, tailId, collector.usage(), collector.stats())
             throw e
         }
         deps.live?.markEnded(subagentId)
@@ -194,6 +203,7 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
 
     private suspend fun appendReply(
         subagentId: String,
+        replyId: String,
         parts: List<ChatMessagePart>,
         modelId: String?,
         tailId: String?,
@@ -201,14 +211,14 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
         stats: com.mine.minechat.core.model.GenerationStats? = null,
     ) {
         if (parts.isEmpty()) return
-        val replyId = "sa-$subagentId-" + UUID.randomUUID().toString().take(6)
-        // 挂在最新 user 消息之后（续聊轮次各自一条 assistant，链式追加）
+        // 挂在最新 user 消息之后（续聊轮次各自一条 assistant，链式追加）；id 由调用方预生成（锚同源）
         deps.messages.appendAssistant(subagentId, replyId, parentId = tailId ?: "", parts = parts, modelId = modelId, usage = usage, stats = stats)
         deps.sessions.touch(subagentId)
     }
 
     private suspend fun finishQuietly(
         subagentId: String,
+        replyId: String,
         parts: List<ChatMessagePart>,
         modelId: String?,
         tailId: String?,
@@ -216,7 +226,7 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
         stats: com.mine.minechat.core.model.GenerationStats?,
     ) {
         deps.live?.markEnded(subagentId)
-        runCatching { appendReply(subagentId, parts, modelId, tailId, usage, stats) }
+        runCatching { appendReply(subagentId, replyId, parts, modelId, tailId, usage, stats) }
     }
 
     private fun err(message: String) = ToolResultContent("❌ $message", isError = true)

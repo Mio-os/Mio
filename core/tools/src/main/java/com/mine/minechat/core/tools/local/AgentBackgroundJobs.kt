@@ -37,6 +37,8 @@ internal class AgentBackgroundJobs(private val deps: AgentToolDeps) {
         modelId: String?,
         wireId: String,
         provider: Provider,
+        /** 出生锚（v36）：派发消息 id——行随消息存亡，随被删消息一并扫除。 */
+        originMessageId: String?,
     ): String? {
         val counter = active.getOrPut(sessionId) { java.util.concurrent.atomic.AtomicInteger(0) }
         if (counter.incrementAndGet() > MAX_ACTIVE_PER_SESSION) {
@@ -46,7 +48,7 @@ internal class AgentBackgroundJobs(private val deps: AgentToolDeps) {
         val childId = "sub-" + UUID.randomUUID().toString().take(8)
         scope.launch {
             try {
-                runToEnd(task, description, extraBody, depth, maxDepth, sessionId, assistantId, childGroups, modelId, wireId, provider, childId)
+                runToEnd(task, description, extraBody, depth, maxDepth, sessionId, assistantId, childGroups, modelId, wireId, provider, childId, originMessageId)
             } finally {
                 counter.decrementAndGet()
             }
@@ -67,13 +69,14 @@ internal class AgentBackgroundJobs(private val deps: AgentToolDeps) {
         wireId: String,
         provider: Provider,
         childId: String,
+        originMessageId: String?,
     ) {
         val store = SubagentRunStore(deps.sessions, deps.messages)
         val builder = SubagentPartsBuilder()
         val collector = com.mine.minechat.core.model.GenerationStatsCollector()
         // 建会话 = 硬前提：失败发 FAILED 事件即撤（不白跑一场无处存档的活——不静默吞）
         try {
-            store.openChild(childId, sessionId, assistantId, modelId, description, task)
+            store.openChild(childId, sessionId, assistantId, modelId, description, task, originMessageId)
         } catch (e: Throwable) {
             deps.live?.markEnded(childId)
             deps.events?.emit(
@@ -118,6 +121,8 @@ internal class AgentBackgroundJobs(private val deps: AgentToolDeps) {
                         builder.onThinking(it)
                         deps.live?.appendReasoning(childId, it)
                     },
+                    // 归属修正：后台子代理的回环同款自报家门——孙代挂 childId 名下、锚 = "sa-<childId>"。
+                    toolContext = com.mine.minechat.core.domain.tool.AgentSessionContext(childId, "sa-$childId"),
                 ),
             )
         } catch (e: CancellationException) {

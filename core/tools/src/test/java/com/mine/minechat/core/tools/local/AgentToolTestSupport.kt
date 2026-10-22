@@ -85,6 +85,7 @@ internal class FakeSessionRepository : SessionRepository {
     override suspend fun setPinned(ids: List<String>, pinned: Boolean) = Unit
     override suspend fun rename(id: String, title: String) = Unit
     override suspend fun touch(id: String) = Unit
+    override suspend fun sweepOrphanChildren() = Unit
 }
 
 internal class FakeAssistantRepository : AssistantRepository {

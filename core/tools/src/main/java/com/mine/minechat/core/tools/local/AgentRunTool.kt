@@ -4,12 +4,14 @@ import com.mine.minechat.core.domain.task.agent.TaskAgentOutcome
 import com.mine.minechat.core.domain.task.agent.TaskAgentRunner
 import com.mine.minechat.core.domain.task.agent.TaskAgentSpec
 import com.mine.minechat.core.domain.tool.AGENT_TOOL_ID
+import com.mine.minechat.core.domain.tool.AgentSessionContext
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.ToolSource
 import java.util.UUID
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
@@ -84,12 +86,19 @@ class AgentRunTool(
             ?.trim().orEmpty()
         if (task.isEmpty()) return ToolResultContent("❌ 子代理任务为空（task 必填）。", isError = true)
 
-        val sessionId = deps.selection.selectedSessionId.value
+        // 归属修正（2026-10-22）：父归属从**派发上下文**读（谁在跑这轮生成就挂谁名下），不再读
+        // 全局选中——生成跨会话存活期间用户切会话不再串台；孙代经子代理回环的 toolContext
+        // 自然挂到子代理名下。回退全局选中仅保非生成直调面（测试），并留哨兵日志。
+        val ambient = coroutineContext[AgentSessionContext]
+        val sessionId = ambient?.sessionId
+            ?: deps.selection.selectedSessionId.value.also {
+                com.mine.minechat.core.model.log.MineLog.w("Subagent", "agent_run 无派发上下文，回退全局选中（归属可能错位）")
+            }
             ?: return ToolResultContent("❌ 子代理缺少会话上下文（无选中会话）。", isError = true)
         val session = deps.sessions.getById(sessionId)
             ?: return ToolResultContent("❌ 子代理缺少会话上下文（会话已删除）。", isError = true)
-        val assistantId = deps.selection.currentAssistantId.value.ifBlank { session.assistantId }
-        val assistant = deps.assistants.getById(assistantId)
+        // 助手取会话行（真源）：会话归属哪个助手就带哪个助手的勾组与思考配置，不看全局选中
+        val assistant = deps.assistants.getById(session.assistantId)
             ?: return ToolResultContent("❌ 子代理缺少助手上下文（助手已删除）。", isError = true)
 
         val description = arguments["description"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
@@ -114,11 +123,12 @@ class AgentRunTool(
                 depth = depth,
                 maxDepth = maxDepth,
                 sessionId = sessionId,
-                assistantId = assistantId,
+                assistantId = session.assistantId,
                 childGroups = childGroups,
                 modelId = modelId,
                 wireId = model.wireId,
                 provider = model.provider,
+                originMessageId = ambient?.replyId,
             ) ?: return ToolResultContent(
                 "❌ 后台子代理已达上限（每会话最多 ${AgentBackgroundJobs.MAX_ACTIVE_PER_SESSION} 个活跃），等一个完成再派。",
                 isError = true,
@@ -132,7 +142,7 @@ class AgentRunTool(
         val store = SubagentRunStore(deps.sessions, deps.messages)
         // 建会话 = 硬前提：失败即返可读错误（不白跑一场无处存档的活——不静默吞）
         try {
-            store.openChild(childId, sessionId, assistantId, modelId, description, task)
+            store.openChild(childId, sessionId, session.assistantId, modelId, description, task, ambient?.replyId)
         } catch (e: Throwable) {
             return ToolResultContent("❌ 子代理会话创建失败：${e.message ?: e.javaClass.simpleName}", isError = true)
         }
@@ -175,6 +185,9 @@ class AgentRunTool(
                         builder.onThinking(it)
                         deps.live?.appendReasoning(childId, it)
                     },
+                    // 归属修正：子代理回环自报家门——孙代经此挂到 childId 名下（不再冒充主会话兄弟），
+                    // 出生锚 = 本子代理终稿消息 "sa-<childId>"（行随消息存亡）。
+                    toolContext = AgentSessionContext(childId, "sa-$childId"),
                 ),
             )
         } catch (e: CancellationException) {

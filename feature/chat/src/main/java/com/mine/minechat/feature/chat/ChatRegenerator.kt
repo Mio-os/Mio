@@ -4,10 +4,12 @@ import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.domain.tool.AgentSessionContext
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatRole
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.withContext
 
 /**
  * 消息重生成（协作类；ChatGPT 式分叉树语义）：按目标消息角色分流——
@@ -79,18 +81,21 @@ internal class ChatRegenerator(
             // 窗口完整（未分页）时该调用零额外读、原样返回快照。
             val history = sessions.chainForPrompt(sessionId, messages).takeWhile { it.id != target.id }
             sessionRepo.touch(sessionId)
-            runGenerate(sessionId) {
-                runner.generate(
-                    assistant = assistant,
-                    history = history,
-                    userInput = emptyList(),
-                    onFirstToken = { writer.markFirstToken(replyId) },
-                    onRoundAwaiting = { writer.markRoundAwaiting(replyId) },
-                    persist = { p, modelId, usage, lastUsage, stats, startedAt, finishedAt ->
-                        writer.persistRegenerate(replyId, sessionId, target.id, p, modelId, usage, lastUsage, stats, startedAt, finishedAt)
-                    },
-                    onDelta = { p -> writer.updateParts(replyId, p) },
-                )
+            // 派发上下文（归属修正 2026-10-22）：重生成同样自报家门——期间 agent_run 派发挂本会话、锚 = 新分支终稿
+            withContext(AgentSessionContext(sessionId, replyId)) {
+                runGenerate(sessionId) {
+                    runner.generate(
+                        assistant = assistant,
+                        history = history,
+                        userInput = emptyList(),
+                        onFirstToken = { writer.markFirstToken(replyId) },
+                        onRoundAwaiting = { writer.markRoundAwaiting(replyId) },
+                        persist = { p, modelId, usage, lastUsage, stats, startedAt, finishedAt ->
+                            writer.persistRegenerate(replyId, sessionId, target.id, p, modelId, usage, lastUsage, stats, startedAt, finishedAt)
+                        },
+                        onDelta = { p -> writer.updateParts(replyId, p) },
+                    )
+                }
             }
         }
     }
@@ -116,18 +121,21 @@ internal class ChatRegenerator(
             messageRepo.resetAfter(target.id)
             sessions.reload(sessionId)
             sessionRepo.touch(sessionId)
-            runGenerate(sessionId) {
-                runner.generate(
-                    assistant = assistant,
-                    history = history,
-                    userInput = target.parts,
-                    onFirstToken = { writer.markFirstToken(replyId) },
-                    onRoundAwaiting = { writer.markRoundAwaiting(replyId) },
-                    persist = { p, modelId, usage, lastUsage, stats, startedAt, finishedAt ->
-                        writer.persistReply(replyId, sessionId, target.id, p, modelId, usage, lastUsage, stats, startedAt, finishedAt)
-                    },
-                    onDelta = { p -> writer.updateParts(replyId, p) },
-                )
+            // 派发上下文（归属修正 2026-10-22）：同发送链路——归属与锚随本轮重生成走，不读全局选中
+            withContext(AgentSessionContext(sessionId, replyId)) {
+                runGenerate(sessionId) {
+                    runner.generate(
+                        assistant = assistant,
+                        history = history,
+                        userInput = target.parts,
+                        onFirstToken = { writer.markFirstToken(replyId) },
+                        onRoundAwaiting = { writer.markRoundAwaiting(replyId) },
+                        persist = { p, modelId, usage, lastUsage, stats, startedAt, finishedAt ->
+                            writer.persistReply(replyId, sessionId, target.id, p, modelId, usage, lastUsage, stats, startedAt, finishedAt)
+                        },
+                        onDelta = { p -> writer.updateParts(replyId, p) },
+                    )
+                }
             }
         }
     }

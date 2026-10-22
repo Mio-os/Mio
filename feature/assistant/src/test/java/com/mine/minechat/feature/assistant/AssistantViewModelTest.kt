@@ -159,6 +159,7 @@ class AssistantViewModelTest {
 
     private class FakeSessionRepository : SessionRepository {
         override fun observeByAssistant(assistantId: String): Flow<List<ChatSession>> = TODO()
+        override fun observeChildren(parentSessionId: String): Flow<List<ChatSession>> = TODO()
         override suspend fun getById(id: String): ChatSession? = TODO()
         override fun observeById(id: String): Flow<ChatSession?> = TODO()
         override suspend fun upsert(session: ChatSession) { TODO() }
@@ -168,6 +169,7 @@ class AssistantViewModelTest {
         override suspend fun setPinned(ids: List<String>, pinned: Boolean) { TODO() }
         override suspend fun rename(id: String, title: String) { TODO() }
         override suspend fun touch(id: String) { TODO() }
+        override suspend fun sweepOrphanChildren() { TODO() }
     }
 
     /** 打开 WhileSubscribed 订阅（stateIn 无订阅者时 uiState.value 停在初值）。 */

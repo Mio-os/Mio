@@ -67,4 +67,9 @@ class SessionRepositoryImpl(
     override suspend fun touch(id: String) {
         sessionDao.touch(id, System.currentTimeMillis())
     }
+
+    /** 孤儿扫除（v36）：锚悬空的子会话行删除；消息仓储删树后与启动对账两路触发。 */
+    override suspend fun sweepOrphanChildren() {
+        sessionDao.sweepOrphanChildren()
+    }
 }

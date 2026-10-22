@@ -38,4 +38,10 @@ interface SessionRepository {
 
     /** 刷新「最后活跃时间」（收发消息后调用，用于会话列表排序） */
     suspend fun touch(id: String)
+
+    /**
+     * 孤儿扫除（v36 行随消息存亡）：出生锚已指向不存在消息的子会话行整行删除。
+     * 三个时机统一走这里：删消息后 / resetAfter 后（消息仓储触发）、启动对账（Bootstrap）。
+     */
+    suspend fun sweepOrphanChildren()
 }

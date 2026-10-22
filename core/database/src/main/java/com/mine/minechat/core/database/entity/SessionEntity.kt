@@ -32,4 +32,9 @@ data class SessionEntity(
     val pinned: Boolean = false,
     /** 父会话 id（真会话化 2026-10-22）：null = 正常会话；非 null = 子代理会话（侧边栏排除、面板按此查询）。 */
     @ColumnInfo(name = "parent_session_id") val parentSessionId: String? = null,
+    /**
+     * 出生锚（v36，行随消息存亡）：派发本子会话的那条助手消息 id。**故意不设 FK**——
+     * 消息删除不被它挡住，孤儿行由 `SessionDao.sweepOrphanChildren` 在删后/启动时扫除。
+     */
+    @ColumnInfo(name = "origin_message_id") val originMessageId: String? = null,
 )

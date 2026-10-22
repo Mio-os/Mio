@@ -36,7 +36,8 @@ class SummaryFoldRoundTripTest {
         val messages = FakeMessageDao(initial)
         val parts = FakeMessagePartDao(messages)
         val repo: MessageRepository =
-            MessageRepositoryImpl(messages, parts, StubAttachmentRepository(), DirectTransaction())
+            // 子代理孤儿扫除口（v36）：JVM 单测传空——扫除语义由 SQL 层与装配负责
+            MessageRepositoryImpl(messages, parts, StubAttachmentRepository(), {}, DirectTransaction())
 
         /** 走**真实读路径**（`getTimeline`）取选中链的 id 序列。 */
         suspend fun chain(): List<String> = repo.getTimeline("s1").messages.map { it.id }

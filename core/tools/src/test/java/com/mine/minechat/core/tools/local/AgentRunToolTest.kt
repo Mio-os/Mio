@@ -1,6 +1,7 @@
 package com.mine.minechat.core.tools.local
 
 import com.mine.minechat.core.domain.ChatSelection
+import com.mine.minechat.core.domain.tool.AgentSessionContext
 import com.mine.minechat.core.domain.tool.SubagentLiveBus
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.model.Assistant
@@ -14,11 +15,13 @@ import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.StartupSnapshot
 import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.core.model.TokenUsage
+import com.mine.minechat.core.model.ToolCall
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.ToolSource
 import com.mine.minechat.core.model.defaultThinking
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -200,5 +203,59 @@ class AgentRunToolTest {
         val r = tool(badModel).invoke(taskArgs())
         assertTrue(r.isError && "模型" in r.text)
         assertTrue(fakes.streams.requests.isEmpty() && badModel.streams.requests.isEmpty())
+    }
+
+    /**
+     * 归属修正（2026-10-22）：派发上下文宣告的会话赢，全局选中让位——
+     * 生成跨会话存活期间用户切会话不再把子代理记到别的会话名下；出生锚 = 派发消息 id。
+     */
+    @Test
+    fun `归属随派发上下文不随全局选中`() = runBlocking {
+        val fakes = fakesWithContext().apply {
+            sessions.add(ChatSession(id = "s2", title = "另一会话", assistantId = "a1"))
+        }
+        fakes.streams.reply = { _, _ -> listOf(ChatStreamEvent.TextDelta("报告"), ChatStreamEvent.Done()) }
+        // 全局选中仍指 s1；本轮生成其实在 s2 里干活、终稿消息 = reply-77
+        val result = withContext(AgentSessionContext("s2", "reply-77")) {
+            tool(fakes).invoke(taskArgs())
+        }
+        assertFalse(result.isError)
+        val child = fakes.sessions.byId.values.single { it.parentSessionId == "s2" }
+        assertEquals("reply-77", child.originMessageId)
+        assertEquals(0, fakes.sessions.byId.values.count { it.parentSessionId == "s1" })
+    }
+
+    /**
+     * 归属修正（2026-10-22）：子代理自己再派孙代理 → 孙代挂到**子代理**名下（parent = 母 id），
+     * 出生锚 = 母终稿消息 "sa-<母id>"——不再冒充主会话的兄弟行。
+     */
+    @Test
+    fun `孙代理挂到子代理名下`() = runBlocking {
+        val fakes = fakesWithContext()
+        // 第 1 请求（母第 1 轮）派孙；第 2 请求（孙代）交报告；第 3 请求（母第 2 轮）交报告
+        fakes.streams.reply = { _, nth ->
+            when (nth) {
+                1 -> listOf(
+                    ChatStreamEvent.ToolCalls(
+                        listOf(ToolCall("c1", AgentRunTool.TOOL_NAME, buildJsonObject { put("task", "子任务") })),
+                    ),
+                )
+                2 -> listOf(ChatStreamEvent.TextDelta("孙报告"), ChatStreamEvent.Done())
+                else -> listOf(ChatStreamEvent.TextDelta("母报告"), ChatStreamEvent.Done())
+            }
+        }
+        val result = tool(fakes).invoke(taskArgs())
+        assertFalse(result.isError)
+        assertTrue("母报告" in result.text)
+
+        val rows = fakes.sessions.byId.values.filter { it.parentSessionId != null }
+        assertEquals(2, rows.size)
+        val mother = rows.single { it.parentSessionId == "s1" }
+        val grandchild = rows.single { it.parentSessionId == mother.id }
+        assertEquals("sa-${mother.id}", grandchild.originMessageId)
+        assertEquals(
+            "子任务",
+            (fakes.messages.appendedUsers.single { it.id == "su-${grandchild.id}" }.parts.single() as ChatMessagePart.Text).content,
+        )
     }
 }

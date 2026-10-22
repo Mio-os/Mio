@@ -120,6 +120,7 @@ class AssistantDeletionTest {
             rows[id]?.let { rows[id] = it.copy(title = title) }
         }
         override suspend fun touch(id: String) { rows[id]?.let { rows[id] = it.copy(updatedAt = 1L) } }
+        override suspend fun sweepOrphanChildren() = Unit
     }
 
     private fun assistant(id: String) =

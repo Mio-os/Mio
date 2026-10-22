@@ -20,6 +20,17 @@ interface SessionDao {
     @Query("SELECT id FROM session WHERE parent_session_id = :parentSessionId")
     suspend fun childIds(parentSessionId: String): List<String>
 
+    /**
+     * 孤儿扫除（v36 行随消息存亡）：出生锚已指向不存在消息的子会话行整行删除
+     * （消息随 FK 级联）。挂三个时机：删消息后 / resetAfter 后 / 启动对账。
+     * 无锚行（origin_message_id IS NULL）不参与——直调面语义永生，同旧口径。
+     */
+    @Query(
+        "DELETE FROM session WHERE parent_session_id IS NOT NULL AND origin_message_id IS NOT NULL " +
+            "AND origin_message_id NOT IN (SELECT id FROM message)",
+    )
+    suspend fun sweepOrphanChildren()
+
     @Query("SELECT * FROM session WHERE id = :id")
     suspend fun getById(id: String): SessionEntity?
 
