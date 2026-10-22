@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-22 · 修公共骨架底栏双层边距：药丸宽度统一
+
+- **改了什么**：`SettingsTabsPage` 的 `horizontalPadding` 从**外层 Box** 挪到**内容 Column**；底栏（`TabsBottomBar`）不再被外层再缩一次，恒只吃自己那 16dp `pageSideInset`。KDoc 同步。
+- **影响什么逻辑**：所有传 `horizontalPadding = true` 的页签页（记忆全局/助手、预设详情/条目、世界书详情/条目、知识库详情、工作环境详情、助手思考）底栏药丸统一变宽到与提供商详情一致；内容页边距不变。
+- **验证**：`:core:designsystem` + `:app:compileDebugKotlin` 全绿；未出包、未装机。
+- **连带**：FILETREE（SettingsTabsPage）。
+
 ## 2026-10-22 · 子代理图标：新增 Agent 图标（agent.svg）并用于配置区
 
 - **改了什么**：新增 `Ic_Agent`（源 `design/SVG/agent.svg`，双环交叠，24 画布原坐标，fill），`AppIcons` 增 `Agent`；聊天配置区「子代理」tile 的图标由 `Settings_Memory`（与记忆 tile 重复）改为 `Agent`。

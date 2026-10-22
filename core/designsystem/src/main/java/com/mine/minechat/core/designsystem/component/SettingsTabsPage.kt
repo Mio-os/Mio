@@ -65,7 +65,8 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
  * innerPadding 又不含 IME，键盘直接盖住多行输入框）。
  *
  * 「页签 → 内容」分发由调用方在 [content] 内给出（tabBody weight(1f) 占满剩余高度）；
- * [horizontalPadding] = true 时整列带页边距；悬浮条自身 wrap 居中（navigationBarsPadding
+ * [horizontalPadding] = true 时**只给内容列**加 pageSideInset（底栏不参与——它自己只吃一份，
+ * 否则两层叠加会把药丸挤窄，2026-10-22 修复）。悬浮条自身 wrap 居中（navigationBarsPadding
  * 手势条避让由骨架统一给）。
  * [snackbarHost] 零参 lambda 直传 Scaffold 同名槽（SettingsPage 2026-10-02 同款扩展）：
  * 需要提示条的页签页自持 [AppSnackbarState]、槽内写 `{ AppSnackbarHost(snackbarState) }`，
@@ -107,14 +108,17 @@ fun SettingsTabsPage(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .imePadding()
-                .nestedScroll(scrollBehavior.nestedScrollConnection)
-                .then(
-                    if (horizontalPadding) Modifier.padding(horizontal = Dimens.pageSideInset) else Modifier
-                ),
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
         ) {
             // content 全高：内容可滚进悬浮条背后（「穿过」效果），tabBody weight(1f) 语义保留
+            // 水平页边距只加在内容列上——底栏自己只吃一份 pageSideInset，否则两层叠加会把药丸挤窄
+            // （2026-10-22 修复：提供商与记忆页底栏宽度不一致）。
             Column(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (horizontalPadding) Modifier.padding(horizontal = Dimens.pageSideInset) else Modifier
+                    ),
                 content = content,
             )
             tabs?.let {
