@@ -139,6 +139,7 @@ object AppIcons {
 3. 实际大小一律在嵌入处显式 `Modifier.size(...)` 写，不依赖 defaultWidth 兜底。
 4. 图标里填 `Color.Black` 即可，`Icon()` 会用 `tint` 覆盖成主题色（跟随明暗）。
 5. 加新图标 = 建一个 `Ic_页面_作用.kt` + 在 `AppIcons` 加一行；图标**只走自绘**，不引入第三方图标库（`huge-icons` / `material-icons-extended` 已移除）。品牌 logo 例外，走 SVG 资产（见 `design/claude/ops.md` §1.4）。
+6. **移植外来 SVG 必须按「内容包围盒」归一化，不认 `viewBox`**：`viewBox="0 0 24 24"` 只声明**画框**，不保证路径铺满 0..24。落地前先量路径包围盒，再用 `group(scaleX = scaleY = 18/最长边, pivotX/pivotY = 包围盒中心, translationX/Y = 12 − 中心)` 把**包围盒中心归到 (12,12)、最长边缩到 18**（等比缩放保字形不走形）；**禁止直接搬源坐标**。⚠ 2026-10-23 子代理图标事故：`agent.svg` 画框写 24 但内容仅 (0.227,1.000)-(15.774,15.000)，中心 (8,8)、15.55×14.00 ⇒ 嵌入 18dp 后实体只剩 ~11.7dp 且偏上偏左 3dp，用户一眼看出「跟其他图标不一致」。同基准验收：**任何图标的内容包围盒中心必须是 (12,12)、最长边 ≈18**。Material Symbols 960 栅格用 `group(translationY = 960f)` 只是本条退化特例（内容本就满 960、无需缩放）。
 
 ### 3.7 尺寸规范（私有集中 / 公共进 theme）
 

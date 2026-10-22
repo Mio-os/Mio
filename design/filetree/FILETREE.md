@@ -1530,7 +1530,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │       ├── AppIcons.kt     · 统一入口（object AppIcons 聚合 imagevector 全部图标；2026-10-11 + Refresh；2026-10-20 + History〔沉淀历史弹窗钮〕、Datamanage_Export/Import；2026-10-22 + Model_Test/Save/Agent，撤 Chat_Speed）
 │           │       └── imagevector/    · 图标原料（78 个 internal，以目录为准）
 │           │           ├── IcAdd.kt               · 新增（加号）
-│           │           ├── Ic_Agent.kt           · 通用·Agent / 子代理（双环交叠，fill；源 design/SVG/agent.svg 24 画布原坐标；聊天配置区「子代理」tile，2026-10-22）
+│           │           ├── Ic_Agent.kt           · 通用·Agent / 子代理（双环交叠，fill；源 design/SVG/agent.svg——**内容包围盒归一化**：group 等比 1.157767 + pivot(8,8) + 平移 +4 ⇒ 内容 18×18 居中 (12,12)，源 viewBox「0 0 24 24」不实，见 ui-rules §3.6 铁律 6；聊天配置区「子代理」tile）
 │           │           ├── Ic_Assistant_CharacterCard.kt · 助手详情·角色卡（人像+文本行卡片，fill；源 Material Symbols 960 空间换算）
 │           │           ├── Ic_Assistant_SystemPrompt.kt  · 助手详情·系统提示（双圆点+双文本行卡片，fill；源 Material Symbols 960 空间换算）
 │           │           ├── Ic_Assistant_TavernBinding.kt · 助手详情·Tavern 绑定（圆角方框+中心圆环+顶部圆点 link，fill；源 design/SVG/link.svg，Material Symbols 960 空间换算）
