@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -129,12 +130,20 @@ private fun TransitionInputBlocker(visible: State<Float>) {
  * 聊天页 = 交叉淡化的**旧内容侧**（2026-10-23 起：不再收拢缩小——形状 morph 交由主页层独演，
  * 聊天页静默淡出让位）：在场度跌破 [ChatFadeBelow] 即全透明；graphicsLayer 纯 alpha
  * （RenderThread 变换，聊天重树 markdown/haze 零参与）；完全在场时短路恒等，日常聊天零开销。
+ *
+ * [onMorphActiveChanged] = 「morph 进行中」（在场度 ∈ 开区间）上报：**转场空窗期手势拦截**的信号源
+ * ——转场播放期间 nav3 无法立刻接管 predictive seek，系统会抢播默认预览（整页缩小+向左）；
+ * 壳层据此启用 [PredictiveBackHandler] 消费手势（见 AppNavDisplay），系统预览不播、松手正常 pop
+ * （morph 自当前位置反向续播——ColorOS 同款中断续播）。
  */
 @Composable
 internal fun ChatZoomPane(
     visible: State<Float>,
+    onMorphActiveChanged: (Boolean) -> Unit = {},
     content: @Composable () -> Unit,
 ) {
+    val morphActive by remember(visible) { derivedStateOf { visible.value > 0f && visible.value < 1f } }
+    LaunchedEffect(morphActive) { onMorphActiveChanged(morphActive) }
     Box(
         modifier = Modifier
             .fillMaxSize()

@@ -9,11 +9,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavBackStack
@@ -44,6 +47,8 @@ import com.mine.minechat.feature.tools.navigation.SessionLocalToolsRoute
 import com.mine.minechat.feature.tools.navigation.SessionMcpToolsRoute
 import com.mine.minechat.feature.memory.navigation.SessionMemoryRoute
 import com.mine.minechat.feature.userprofile.UserProfileScreen
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.last
 import com.mine.minechat.feature.userprofile.navigation.UserProfileRoute
 import org.koin.compose.koinInject
 
@@ -124,6 +129,24 @@ private fun AppNavDisplay(
     // 转场首帧才拿到正确判定。
     val zoomNav = remember { mutableStateOf(false) }
     val navigator: ChatSessionNavigator = koinInject()
+    // morph 进行中信号（ChatZoomPane 的在场度 ∈ 开区间上报，HomeZoom.kt）：转场窗口内启用下方
+    // PredictiveBackHandler 消费手势——nav3 转场中无法立刻接管 predictive seek，系统会抢播
+    // 默认预览（整页缩小+向左，与 morph 叠加）；消费掉后系统预览不播，松手过线走正常 pop
+    // （morph 自当前位置反向续播），手势取消则无事发生。转场窗外恒 false，nav3 自己接管。
+    var morphActive by remember { mutableStateOf(false) }
+    // 转场空窗手势拦截（2026-10-23）：enabled 即吃掉 predictive seek（含系统默认预览的触发条件）；
+    // 松手完成 = 与 NavDisplay.onBack 同款协议（先写闸门再动栈）；取消 = 无操作（morph 继续播完）。
+    PredictiveBackHandler(enabled = morphActive) { progress ->
+        try {
+            progress.last()
+            if (backStack.size > 1) {
+                zoomNav.value = backStack.last() is HomeRoute
+                backStack.removeLastOrNull()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        }
+    }
     // 通知深链消费（Phase 2）：先落聊天页，再让导航器选中目标会话（会话不存在则静默忽略）。
     // pop 循环复用 :onBack 的缩放对规则（pop 掉 home 本身才算一对）——这是该协议的第 5 个写点，
     // 同样「先写闸门再动栈」。消费即回调置空，幂等：重复通知点击按新值重新触发。
@@ -182,7 +205,10 @@ private fun AppNavDisplay(
                 // ChatZoomPane：整页随「本页在场度」朝胶囊锚点收拢（graphicsLayer 纯变换，
                 // 进度由参数注入，见 HomeZoom.kt）。SharedTransitionBridge 已随抽屉 UserBar
                 // 迁出（2026-09-24）挪往 home entry——聊天页不再有任何共享元素消费方
-                ChatZoomPane(visible = chatVisibility()) {
+                ChatZoomPane(
+                    visible = chatVisibility(),
+                    onMorphActiveChanged = { morphActive = it },
+                ) {
                     ChatScreen(
                         // 双击居中胶囊 → 主页（红线：chat 不认识别家路由，app 壳接线）。
                         // 判重守卫（2026-09-21 崩溃根治之一）：home 已在栈不重复 push。
@@ -258,30 +284,5 @@ private fun AppNavDisplay(
     )
 }
 
-/**
- * 回聊天（home → chat）判定：命中则用镜像回放载体 [NavTransitions.HomePop]，否则普通 Pop。
- * pop 与手势预测返回（predictive back）共用——同一段转场两边必须完全一致，否则松手回弹会跳变。
- */
-private fun AnimatedContentTransitionScope<Scene<NavKey>>.homePopTo(zoomPair: Boolean): ContentTransform =
-    if (initialState.key == HomeContentKey && targetState.key == ChatContentKey) {
-        NavTransitions.HomePop
-    } else {
-        // 哨兵（同 transitionSpec else 分支）：闸门说是缩放对却落回 Pop = 键公式又变了
-        if (zoomPair) MineLog.w("AppNav", "缩放对判定失效(pop)：${targetState.key} ≠ ${ChatContentKey}（nav3 换 contentKey 公式？修 AppNavHost 键定义）")
-        NavTransitions.Pop
-    }
-
-/**
- * nav3 的 `Scene.key` **不是路由实例**：`SinglePaneScene` 的 key 取自 `NavEntry.contentKey`，而
- * `entry<T>` DSL 给 contentKey 的缺省值 = 库内 `defaultContentKey(key)`。
- * ⚠ 2026-10-14 事故（nav3 1.1.5 → 1.2.0）：该公式被库换过——1.1.5 是 `key.toString()`，1.2.0 是
- * `"$key:${key::class}"`（Gradle 缓存两版 AAR 字节码对拍实锤）。旧代码按 1.1.5 公式手工模仿
- * `ChatRoute.toString()`，升级后比较恒 false，chat ↔ home **静默落回 [NavTransitions.Push] /
- * [NavTransitions.Pop] 左右滑动**（2026-09-22 同病灶第二回，那次是比较路由实例）。
- * **同源取法**：`defaultContentKey` 是 internal 不能直接调（编译器拦，已试）；但 [NavEntry] 的
- * contentKey 缺省参数在**库模块内**求值——空壳 NavEntry 一枚即可借库自己的缺省表达式拿到键，
- * 公式再改自动跟走（构造签名若变 = 编译期响亮报错，好过静默换样）。判定失效另有哨兵日志
- * （transitionSpec / [homePopTo] 的 else 分支），永不再无声。
- */
-private val ChatContentKey = NavEntry(key = ChatRoute, content = {}).contentKey
-private val HomeContentKey = NavEntry(key = HomeRoute, content = {}).contentKey
+// chat ↔ home 的键定义（contentKey 同源取法）与 pop 载体分流（homePopTo + 哨兵）拆至 NavContentKeys.kt
+//（2026-10-23 守 300 硬门）；transitionSpec / popTransitionSpec 判定与哨兵口径不变。

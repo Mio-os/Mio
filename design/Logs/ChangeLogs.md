@@ -3,6 +3,17 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-23 · 转场空窗手势修复：manifest 开 predictive back 总开关 + 转场中手势拦截
+
+- **改了什么**（真机日志定罪两连根因后双修）：
+  - **根因一：`enableOnBackInvokedCallback` 未开**——Android 13+ predictive back 系统总开关缺位，手势返回恒走传统模式（nav3 的 seek/跟手链路整体不生效）。manifest 补上。
+  - **根因二：转场进行中 seek 空窗**——morph 播放期间 nav3 无法立刻接管 predictive seek，**系统抢播默认预览（整页缩小+向左）与 morph 叠加**（用户实测实锤：转场完成后手势返回纯 morph 零向左，仅转场中有向左）。修复：`ChatZoomPane` 上报「morph 进行中」（在场度 ∈ 开区间）→ 壳层 `PredictiveBackHandler(enabled = morphActive)` 在窗口内**消费手势**（系统默认预览的触发条件被吃掉）——松手过线走 onBack 同款协议（先写闸门再动栈，morph 自当前位置反向续播），取消无事；窗外恒 false，nav3 正常接管。
+  - **诊断日志已清**（homePopTo 恢复原签名；实测记录进 KDoc：nav3 seekable 转场中断续播白送「从 80% 接续」，无需壳层自持进度线）。
+  - **守门拆文件**：`AppNavHost.kt` 315 行触 300 硬门 → 键定义（ChatContentKey/HomeContentKey 同源取法）+ `homePopTo` 判定拆出 `NavContentKeys.kt`（判定与哨兵口径零变化）。
+- **影响什么逻辑**：morph 转场期间手势返回 = 无系统预览叠加；转场中松手 morph 反向续播（ColorOS 中断续播同款）；转场后手势 predictive 跟手照常；低版本（API<34）自动降级传统 back（转场中返回直接 pop，morph 反向，无预览问题）。
+- **验证**：`:app:assembleDebug` + `lineGate` + `assembleRelease` 绿；出包 `minechat-release-20261023-02-53.apk`，**装机待设备（离线）**——插上即装，走查重点 = 转场进行中（morph 80% 处）手势返回应只有缩回胶囊、零向左。
+- **连带**：FILETREE 三节点（AppNavHost / 新增 NavContentKeys / AndroidManifest）。
+
 ## 2026-10-23 · chat↔home 转场升级：焦点缩放 → Container Transform 同款（体验版装机）
 
 - **改了什么**（用户令「按 Container Transform 体验一下，需要同款」；回滚点 `rollback-20261023-container-transform-start`）：
