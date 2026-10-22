@@ -1,14 +1,11 @@
 package com.mine.minechat.feature.chat
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,17 +40,17 @@ import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.feature.chat.background.AssistantBackground
 import com.mine.minechat.feature.chat.composer.ComposerBar
 import com.mine.minechat.feature.chat.composer.ComposerBindings
-import com.mine.minechat.feature.chat.message.MessageBubble
 import com.mine.minechat.feature.chat.message.MessageDisplayConfig
+import com.mine.minechat.feature.chat.message.MessageList
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import org.koin.compose.koinInject
 
 /**
- * 子代理会话页（真会话化 2026-10-22）：子代理 = **主库真会话**——本页 = 主聊天同窗同壳只做三减法
- * （去左上/右上、顶栏 = 返回 + 标题 + 模型·状态·用量、ComposerBar 只读）。数据 = 主消息树
- * （getTimeline：任务 user 消息 + 整轮 assistant 消息 parts——与主聊天同一套存储与渲染，
- * **无映射层**）；流式 = LiveBus 追加在末位（运行中逐字；收尾落库后自动消失）。
+ * 子代理会话页（真会话化 2026-10-22 + 流式修复）：子代理 = **主库真会话**——本页 = 主聊天同窗同壳
+ * 只做三减法（去左上/右上、顶栏 = 返回 + 标题 + 模型·状态·用量、ComposerBar 只读）。数据 = 主消息树
+ * （getTimeline 原生 ChatMessage，无映射层）；列表 = **真 MessageList**（跟随/钉底/回底 FAB/IME 补偿
+ * 全套继承）；流式 = LiveBus 结构化 parts 分槽推送（步边界连续生长不闪断、并发不抢占）+ 轮间转圈。
  */
 @Composable
 fun SubagentChatScreen(subagentId: String, onBack: () -> Unit) {
@@ -116,9 +113,29 @@ fun SubagentChatScreen(subagentId: String, onBack: () -> Unit) {
         assistantAvatarImage = assistant?.avatar.orEmpty(),
         modelName = modelName,
     )
-    val live by liveBus.live.collectAsStateWithLifecycle()
-    val liveItem = live?.takeIf { it.subagentId == subagentId && (it.text.isNotEmpty() || it.reasoning.isNotEmpty()) }
+    val liveMap by liveBus.live.collectAsStateWithLifecycle()
     var draft by rememberSaveable { mutableStateOf("") }
+
+    // 流式合成（真列表复用）：live 槽 = 已收尾步骤块 + 进行中思考/正文增量——连续生长；
+    // 落库行收尾原位接管。等待期 = 首响（无任何块/增量）或轮间（只有块、无增量）→ 转圈由 MessageList 承担
+    val ls = liveMap[subagentId]
+    val hasLiveContent = ls != null && (ls.parts.isNotEmpty() || ls.reasoning.isNotEmpty() || ls.text.isNotEmpty())
+    val liveMessage = if (running && hasLiveContent) {
+        ChatMessage(
+            id = "live-$subagentId",
+            role = ChatRole.Assistant,
+            parts = buildList {
+                addAll(ls.parts)
+                if (ls.reasoning.isNotEmpty()) add(ChatMessagePart.Thinking(ls.reasoning))
+                if (ls.text.isNotEmpty()) add(ChatMessagePart.Text(ls.text))
+            },
+        )
+    } else {
+        null
+    }
+    val chatMessages = remember(timeline, liveMessage) { timeline + listOfNotNull(liveMessage) }
+    val awaitingFirstToken = running && !hasLiveContent
+    val awaitingRound = running && hasLiveContent && ls.parts.isNotEmpty() && ls.reasoning.isEmpty() && ls.text.isEmpty()
 
     Box(Modifier.fillMaxSize()) {
         // 背景层 = 毛玻璃采样源（父会话助手的渐变/背景图与主聊天同源）
@@ -174,54 +191,27 @@ fun SubagentChatScreen(subagentId: String, onBack: () -> Unit) {
                 }
             },
         ) { innerPadding ->
-            // 主聊天同款视口策略：top 走裁切；底部 inset 走 contentPadding ⇒ 消息从输入条底下穿过
-            LazyColumn(
+            // 真列表复用（流式修复）：主聊天同款 MessageList——滚动跟随/钉底/回底 FAB/IME 补偿全套继承；
+            // 视口策略同前：top 走裁切；底部 inset 走 innerPadding ⇒ 消息从输入条底下穿过
+            MessageList(
+                messages = chatMessages,
+                generating = running,
+                awaitingFirstToken = awaitingFirstToken,
+                awaitingRound = awaitingRound,
+                versions = emptyMap(),
+                skin = null,
+                macroEvaluator = null,
+                onRegenerate = {},
+                onSwipeVersion = { _, _ -> },
+                onDelete = {},
+                onEdit = { _, _ -> },
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(top = innerPadding.calculateTopPadding()),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 12.dp,
-                    bottom = innerPadding.calculateBottomPadding() + 32.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(timeline, key = { it.id }) { message ->
-                    MessageBubble(
-                        message = message,
-                        versions = null,
-                        onRegenerate = {},
-                        onSwipeVersion = { _, _ -> },
-                        onDelete = {},
-                        onEdit = { _, _ -> },
-                        config = displayConfig,
-                    )
-                }
-                // 流式 = 末位在飞气泡（运行中逐字；步末/收尾落库后 live 清空、落库行原位接管）
-                if (liveItem != null) {
-                    item(key = "live") {
-                        val parts = buildList<ChatMessagePart> {
-                            if (liveItem.reasoning.isNotEmpty()) add(ChatMessagePart.Thinking(liveItem.reasoning))
-                            if (liveItem.text.isNotEmpty()) add(ChatMessagePart.Text(liveItem.text))
-                        }
-                        MessageBubble(
-                            message = ChatMessage(
-                                id = "live-$subagentId",
-                                role = ChatRole.Assistant,
-                                parts = parts,
-                            ),
-                            versions = null,
-                            onRegenerate = {},
-                            onSwipeVersion = { _, _ -> },
-                            onDelete = {},
-                            onEdit = { _, _ -> },
-                            config = displayConfig,
-                            streaming = true,
-                        )
-                    }
-                }
-            }
+                innerPadding = PaddingValues(bottom = innerPadding.calculateBottomPadding()),
+                config = displayConfig,
+                sessionId = subagentId,
+            )
         }
     }
 }

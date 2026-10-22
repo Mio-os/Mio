@@ -86,7 +86,8 @@ internal class AgentBackgroundJobs(private val deps: AgentToolDeps) {
         val onHistory: suspend (List<PromptMessage>) -> Unit = { history ->
             val fresh = history.drop(persisted)
             if (fresh.isNotEmpty()) builder.onStep(fresh)
-            deps.live?.clear(childId)
+            // 流式修复：步边界推送已收尾块（连续生长不清槽；增量缓冲成块清零）
+            deps.live?.pushSteps(childId, builder.snapshot())
             persisted = history.size
         }
         // 收尾落库：usage/stats 必写（provider 不回 = 真实 0 值；与主聊天 persistReply 同口径）；

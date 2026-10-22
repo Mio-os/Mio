@@ -135,6 +135,9 @@ internal class SubagentPartsBuilder {
         return out
     }
 
+    /** 已收尾步骤块快照（流式修复：步边界推给 LiveBus，页面连续生长不闪断）。 */
+    fun snapshot(): List<ChatMessagePart> = parts.toList()
+
     private fun flushThinking() {
         val thought = reasoning.toString().trim()
         if (thought.isNotEmpty()) {

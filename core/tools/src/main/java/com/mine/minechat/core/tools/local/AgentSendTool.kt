@@ -126,7 +126,8 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
         val onHistory: suspend (List<PromptMessage>) -> Unit = { h ->
             val fresh = h.drop(persisted)
             if (fresh.isNotEmpty()) builder.onStep(fresh)
-            deps.live?.clear(subagentId)
+            // 流式修复：步边界推送已收尾块（连续生长不清槽；增量缓冲成块清零）
+            deps.live?.pushSteps(subagentId, builder.snapshot())
             persisted = h.size
         }
         // 收尾落库：usage/stats 必写（provider 不回 = 真实 0 值；与主聊天 persistReply 同口径）；
