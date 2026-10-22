@@ -3,6 +3,15 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-23 · 记忆三 VM 合一（ScopedMemoryViewModel）+ message 落模式划掉
+
+- **改了什么**（用户拍板「1 可以，3 不用」）：
+  - **三 VM 收敛为 scope 单 VM**：`MemoryViewModel`/`AssistantMemoryViewModel`/`SessionMemoryViewModel` 三份 90% 同构代码删除，新 `ScopedMemoryViewModel`（薄壳唯一接 `bind(scope)`：全局 `LaunchedEffect(Unit) bind(global())`、助手 `bind(assistant(id))`、会话 Screen 侧 koinInject ChatSelection collect 后 `bind(session(sid))`；未 bind = 三流空默认 + 动作零仓库访问）。两个测试文件（5+5 例）合并为 `ScopedMemoryViewModelTest` 8 例（补 frontmatter/当前域整理断言）。
+  - **`message` 落 `prompt_mode` 正式划掉**：用户澄清注入语义——**注入是请求时刻的临时组装行为**（历史消息只是原料，每次请求按当时 config 现场注入），历史消息无需携带模式快照；#53 方案 §5.5 提议作废（档案冻结不动，本条即销号记录）。
+- **影响什么逻辑**：零行为变化（纯收敛——三级页面表现逐字不变）；VM 层从三份漂移源收成一份；「注入 = 请求时刻行为」的语义口径入档。
+- **验证**：`:feature:memory:testDebugUnitTest`（8 例绿）+ `:app:assembleDebug` + `lineGate` + `assembleRelease` 绿；出包 `minechat-release-20261023-01-01.apk`，**装机待设备（离线）**——零 schema，插上即装。
+- **连带**：FILETREE 七节点。
+
 ## 2026-10-23 · 记忆三级收口：全局页归一共用身体 + 导出通道整体撤除
 
 - **改了什么**（#55 冻结后的后续小改，用户令「不需要导出功能」）：① **导出整体撤除**——`MemoryViewModel.exportTo` 删（zip/SAF 死码，UI 本就无出口）+ 死 import 清 + 测试 KDoc 注释同步；② **全局记忆页归一**——`MemoryScreen` 身体切 `AssistantMemoryContent`（原 `MemoryScreenContent` 退役；页签文案值相同显示零变化），**三级页面自此共用一套身体**（薄壳三份：标题/沉淀文案/scope 各自定）。

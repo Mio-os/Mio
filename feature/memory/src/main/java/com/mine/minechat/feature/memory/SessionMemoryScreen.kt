@@ -11,23 +11,28 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.AppSnackbarHost
 import com.mine.minechat.core.designsystem.component.AppSnackbarState
+import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.model.MemoryCategory
+import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.feature.memory.component.CreateFileDialog
 import com.mine.minechat.feature.memory.component.MemoryHistoryDialog
+import org.koin.compose.koinInject
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * 会话记忆页（#55，三级同构「记忆」的会话级薄壳）：复用 [AssistantMemoryContent] 全套内容
- * （两页签/新建/历史/沉淀），数据面 = 本会话桶（VM 吃 ChatSelection）；点文件 → 编辑页
- * `scope="session"`（sessionId 由 [onFileClick] 上抛给壳接线）。标题「记忆 · 本会话」。
+ * 会话记忆页（#55，三级同构「记忆」的会话级薄壳）：复用 [AssistantMemoryContent] 全套内容，
+ * 单 VM + bind 域——会话薄壳自己 collect 当前会话（`ChatSelection` 进程级单例），sid 驱动 bind
+ * 与 [onFileClick]；点文件 → 编辑页 `scope="session"`。
  */
 @Composable
 fun SessionMemoryScreen(
     onBack: () -> Unit = {},
     onFileClick: (sessionId: String, name: String, category: MemoryCategory) -> Unit,
-    viewModel: SessionMemoryViewModel = koinViewModel(),
+    viewModel: ScopedMemoryViewModel = koinViewModel(),
 ) {
-    val sessionId by viewModel.sessionId.collectAsStateWithLifecycle()
+    val selection: ChatSelection = koinInject()
+    val sessionId by selection.selectedSessionId.collectAsStateWithLifecycle()
+    LaunchedEffect(sessionId) { sessionId?.let { viewModel.bind(MemoryScope.session(it)) } }
     val files by viewModel.files.collectAsStateWithLifecycle()
     val tab by viewModel.tab.collectAsStateWithLifecycle()
     val status by viewModel.consolidationStatus.collectAsStateWithLifecycle()

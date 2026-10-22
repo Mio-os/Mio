@@ -18,6 +18,7 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.MemoryFile
+import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.feature.memory.component.CreateFileDialog
 import com.mine.minechat.feature.memory.component.MemoryHistoryDialog
 import org.koin.androidx.compose.koinViewModel
@@ -30,10 +31,12 @@ import org.koin.androidx.compose.koinViewModel
  */
 @Composable
 fun MemoryScreen(
-    viewModel: MemoryViewModel = koinViewModel(),
+    viewModel: ScopedMemoryViewModel = koinViewModel(),
     onBack: () -> Unit = {},
     onFileClick: (name: String, category: MemoryCategory) -> Unit,
 ) {
+    // #55 收口：单 VM + bind 域——全局页恒 global()
+    LaunchedEffect(Unit) { viewModel.bind(MemoryScope.global()) }
     val files by viewModel.files.collectAsStateWithLifecycle()
     val tab by viewModel.tab.collectAsStateWithLifecycle()
     val status by viewModel.consolidationStatus.collectAsStateWithLifecycle()

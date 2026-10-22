@@ -713,24 +713,21 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
 │       ├── src/main/
 │           ├── java/com/mine/minechat/feature/memory/
-│           │   ├── MemoryViewModel.kt · 设置页 VM（files = GLOBAL filesFlow〔UI 按 category 列分两栏〕/ status / runs / clearHistory / tab / message / organize() 全局手动沉淀 / createFile(name)〔页签定栏〕；导出 zip 通道已撤除）
-│           │   ├── MemoryScreen.kt · 设置页薄壳（**身体 = 三级共用的 AssistantMemoryContent**〔#55 收口：导出撤除后归一，页签文案值相同显示零变化〕+ MemoryHistoryDialog + AppSnackbarState；@Preview）
-│           │   ├── AssistantMemoryViewModel.kt · 助手记忆页 VM（路由 assistantId 钉死——files = 该助手域 filesFlow〔按 category 列分两栏〕/ status = ASSISTANT 聚合键 / runs / clearHistory / organize() / createFile(name)〔页签定栏〕/ message）
-│           │   ├── AssistantMemoryScreen.kt · 助手记忆页薄壳（两栏页签〔按 category 列过滤〕+ 顶栏仅新建 + 底部两动作圆〔历史/沉淀〕+ 空态居中 + MemoryHistoryDialog；**AssistantMemoryContent 提升 internal = 三级薄壳共用的内容本体**〔#55：title/organizeLabel 参数化，组件只认数据+回调〕；@Preview）
-│           │   ├── SessionMemoryViewModel.kt · 会话记忆页 VM（#55 自 feature:chat sheet 版整体迁移，逻辑零改：sessionId 跟 ChatSelection 走三流 flatMapLatest / tab / organize() 会话路双桶 / createFile 随会话存亡 / clearHistory / message）
-│           │   ├── SessionMemoryScreen.kt · 会话记忆页薄壳（#55：复用 AssistantMemoryContent 全套——标题「记忆 · 本会话」、沉淀钮「立即沉淀本会话」；点文件 → 编辑页 scope="session"〔sessionId 由 onFileClick 上抛〕）
+│           │   ├── ScopedMemoryViewModel.kt · 记忆页 VM（#55 收口：**三 VM 合一**——薄壳唯一接 `bind(scope)`：全局恒 global() / 助手路由 id / 会话当前会话，同值去重换域 flatMapLatest 重订；未 bind = 三流空默认且动作零仓库访问；files/status/runs/tab/message/organize/clearHistory/createFile 全走绑定域）
+│           │   ├── MemoryScreen.kt · 设置页薄壳（**身体 = 三级共用的 AssistantMemoryContent**〔#55 收口：导出撤除后归一，页签文案值相同显示零变化〕+ LaunchedEffect bind(global) + MemoryHistoryDialog + AppSnackbarState；@Preview）
+│           │   ├── AssistantMemoryScreen.kt · 助手记忆页薄壳（LaunchedEffect(assistantId) bind(assistant(id))；其余同 MemoryScreen——**AssistantMemoryContent = 三级薄壳共用的内容本体**〔title/organizeLabel 参数化，组件只认数据+回调〕；@Preview）
+│           │   ├── SessionMemoryScreen.kt · 会话记忆页薄壳（Screen 侧 koinInject ChatSelection collect 当前会话 → bind(session(sid)) + sid 驱动 onFileClick；标题「记忆 · 本会话」、沉淀钮「立即沉淀本会话」；点文件 → 编辑页 scope="session"）
 │           │   ├── MemoryFileEditViewModel.kt · 编辑页 VM（load(name,category,scope,assistantId,sessionId) 五元组——scope ∈ global/assistant/**session**（#55）；UiState.key = 定位锚重命名不漂移；save 走 updateFileFields〔name→newName 重命名语义〕）
 │           │   ├── MemoryFileEditScreen.kt · 编辑页薄壳（EditorTextField 四字段〔文件名/描述/别名/正文〕+ 保存直写 + 字节提示 + 逃生口警示；@Preview）
 │           │   ├── component/MemorySections.kt · memoryFileItems 文件行集（EntityCard：name 即标题 + description 尾注 + 行尾日期；三处复用）
 │           │   ├── component/MemoryCreateFileDialog.kt · 新建记忆文件弹窗（两页复用：label 由调用方给〔/profile/ /world/ /user-view/ /characters/ 四前缀〕；守 Screen 200 软门拆出）
 │           │   ├── component/MemoryHistoryDialog.kt · 沉淀历史弹窗（三级两页共用：状态行〔四态文案 consolidationStatusText 一处收口；D13 运行中带进度行〕+ run 历史列表〔MM-dd HH:mm / 更新 n 处·耗时 / 失败红字 / token 尾注 pt+ct tok〕+ 清空历史；2026-10-20 用户拍板——「页面 body 只放记忆」）
 │           └── navigation/MemoryRoute.kt · 四路由（MemoryRoute 全局 / AssistantMemoryRoute(assistantId) / **SessionMemoryRoute（#55 无参，吃当前会话）** / MemoryFileEditRoute(name+category+scope+assistantId+sessionId 五元组定位）
-│           │   └── di/MemoryFeatureModule.kt · memoryFeatureModule：viewModelOf(MemoryViewModel, AssistantMemoryViewModel, **SessionMemoryViewModel（#55）**, MemoryFileEditViewModel)
+│           │   └── di/MemoryFeatureModule.kt · memoryFeatureModule：viewModelOf(**ScopedMemoryViewModel**（三 VM 合一，#55 收口）, MemoryFileEditViewModel)
 │           └── res/values/strings.xml · 记忆文案（memory_*：标题/两栏页签/空态/新建弹窗〔label 栏语义〕/历史弹窗 + 状态四态含 D13 进度版 + assistant_memory_* + **memory_title_session + session_memory_organize（#55 会话页）** + 编辑页四字段〔文件名/描述/别名/正文〕+字节+保存）
 │       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
 │           └── java/com/mine/minechat/feature/memory/
-│               ├── MemoryViewModelTest.kt · 全局记忆 VM 单测 5 例：文件名清洗（去 [\\/:*?"<>|] + trim）/ 空白名文案「文件名不能为空」/ 页签决定栏 + frontmatter 模板（ifVersion="new"）/ 重名拦截 / 写结果三态文案（一次性提示经 consumeMessage 消费后断言成功态静默）
-│               ├── AssistantMemoryViewModelTest.kt · 助手记忆 VM 单测 5 例：同 id 二载不重订阅·换 id 切流（flatMapLatest）/ 未 load 三流默认不碰仓库 / 未 load 操作 no-op 连空白提示都不弹 / createFile 清洗 + MemoryScope.assistant(id) / 重名拦截
+│               ├── ScopedMemoryViewModelTest.kt · 记忆单 VM 契约单测 8 例（三 VM 合一后的合并面：bind 同域去重换域切流重发 / 未 bind 三流空默认零仓库访问 / 未 bind 动作全 no-op / bind 后新建清洗钉域页签定栏 + frontmatter 模板 + ifVersion="new" / 空白名提示不进仓库 / 重名拦截走绑定域 / 写结果冲突·拒绝文案 / 整理·清史走当前域）；仓库/调度器全 fake
 │               └── MemoryFileEditViewModelTest.kt · 记忆文件编辑 VM 单测 6 例：文件不存在文案与已载不重查 / 装载（aliases joinToString(", ")、bytes、key）/ category·scope 解析 / 别名分词 "a, b，c,," → [a,b,c] / 改名迁移 key·saved 翻转 / 冲突·拒绝文案与 saving·loaded 守卫
 │   ├── datamanage/                 · 数据管理（设置→应用数据第二行；导出/导入单页 + 口令/预览/进度/重启；namespace com.mine.minechat.feature.datamanage；SAF 两段式，VM 只收流不持 Uri）
 │       ├── build.gradle.kts         · [构建配置·不展开]（依赖 core:model/domain/designsystem + Compose/activity-compose/lifecycle/navigation3/coroutines/serialization/Koin）
