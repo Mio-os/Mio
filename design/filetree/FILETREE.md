@@ -1571,7 +1571,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │           ├── Ic_Settings_Logcat.kt     · 设置·LogCat（系统日志抓取，功能调试分区入口）
 │           │           ├── Ic_Settings_Mcp.kt        · 设置·MCP
 │           │           ├── Ic_Settings_Mcp_Outline.kt · 设置·MCP（描边，服务器未连接态）
-│           │           ├── Ic_Settings_Memory.kt    · 设置·记忆（书签 bookmark，fill；源 Material Symbols bookmark 24 原坐标；书签语义 =「把这段存下来留给以后」；功能配置分区入口（知识库下方，2026-10-19 M1）+ AppIcons.Settings_Memory）
+│           │           ├── Ic_Settings_Memory.kt    · 设置·记忆（书签描边 bookmark border，fill；源 design/SVG/memory.svg〔Material Symbols 960 栅格 + group 平移〕；设置功能配置入口 + 助手详情 + 聊天配置区三处共用，AppIcons.Settings_Memory）
 │           │           ├── Ic_Settings_Model.kt      · 设置·模型
 │           │           ├── Ic_Settings_Moon.kt       · 设置·月亮（深色）
 │           │           ├── Ic_Settings_Netcapture.kt · 设置·网络捕获（网络请求抓包，功能调试分区入口）
@@ -1583,7 +1583,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │           ├── Ic_Settings_Theme.kt      · 设置·主题
 │           │           ├── Ic_Settings_Tools.kt       · 设置·本地工具
 │           │           ├── Ic_Settings_Ui.kt         · 设置·界面
-│           │           ├── Ic_Settings_WorkEnv.kt    · 设置·工作环境（Material 文件夹 + 右上不重叠四角星 = AI 工作区；源 design/SVG/workenv.svg；功能配置分区入口（知识库下方，T8 接线）+ AppIcons.Settings_WorkEnv）
+│           │           ├── Ic_Settings_WorkEnv.kt    · 设置·工作环境（圆环 + 中心点，fill；源 design/SVG/workenv-new.svg〔Material Symbols 960 栅格 + group 平移〕；功能配置分区入口（知识库下方）+ AppIcons.Settings_WorkEnv）
 │           │           ├── Ic_Settings_WorldBook.kt  · 设置·世界书（摊开的书，描边；服务配置入口 + 助手详情复用）
 │           │           ├── Ic_Time_Moon.kt           · 时间卡·月亮（实心新月双弧 + 右上四角 sparkle；源 design/demo/time.html 主卡片滑块图标，0.68 倍中心缩放烘焙进坐标；抽屉昼夜时钟卡夜滑块 + AppIcons.Time_Moon）
 │           │           ├── Ic_Time_Sun.kt            · 时间卡·太阳（实心圆 r4.5 + 8 根圆头光芒描边 1.7；源 design/demo/time.html 主卡片滑块图标；抽屉昼夜时钟卡日滑块 + AppIcons.Time_Sun）

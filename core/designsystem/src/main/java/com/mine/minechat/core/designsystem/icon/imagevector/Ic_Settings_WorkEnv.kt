@@ -3,41 +3,27 @@ package com.mine.minechat.core.designsystem.icon.imagevector
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.graphics.vector.group
 import com.mine.minechat.core.designsystem.theme.Dimens
 
-// 设置·工作环境（文件夹 + 右上 AI 四角星，fill 风格；源 design/SVG/workenv.svg = Material folder + auto_awesome 星组合，24×24 画布；功能配置入口（知识库下方）)
+// 设置·工作环境（圆环 + 中心点，fill 风格；源 design/SVG/workenv-new.svg = Material Symbols 960 栅格）。
+// 源 viewBox y 轴 -960..0 ⇒ viewport 取 960、group 平移 +960 还原正坐标（同 Ic_Settings_Tools 手法）。
 internal val Ic_Settings_WorkEnv: ImageVector by lazy {
     ImageVector.Builder(
         name = "Ic_Settings_WorkEnv",
         defaultWidth = Dimens.iconMedium,
         defaultHeight = Dimens.iconMedium,
-        viewportWidth = 24f,
-        viewportHeight = 24f,
+        viewportWidth = 960f,
+        viewportHeight = 960f,
     ).apply {
-        path(fill = SolidColor(Color.Black)) {
-            // 文件夹外廓（Material folder）
-            moveTo(10f, 4f)
-            horizontalLineTo(4f)
-            curveToRelative(-1.1f, 0f, -1.99f, 0.9f, -1.99f, 2f)
-            lineTo(2f, 18f)
-            curveToRelative(0f, 1.1f, 0.9f, 2f, 2f, 2f)
-            horizontalLineToRelative(16f)
-            curveToRelative(1.1f, 0f, 2f, -0.9f, 2f, -2f)
-            verticalLineTo(8f)
-            curveToRelative(0f, -1.1f, -0.9f, -2f, -2f, -2f)
-            horizontalLineToRelative(-8f)
-            close()
-            // 右上四角星（AI 工作区标记，与文件夹外廓不重叠）
-            moveTo(20.5f, 5.5f)
-            lineToRelative(0.78f, -1.72f)
-            lineTo(23f, 3f)
-            lineToRelative(-1.72f, -0.78f)
-            lineTo(20.5f, 0.5f)
-            lineToRelative(-0.78f, 1.72f)
-            lineTo(18f, 3f)
-            lineToRelative(1.72f, 0.78f)
-            close()
+        group(translationY = 960f) {
+            addPath(
+                pathData = addPathNodes(
+                    "M522.5-297.5Q540-315 540-340t-17.5-42.5Q505-400 480-400t-42.5 17.5Q420-365 420-340t17.5 42.5Q455-280 480-280t42.5-17.5ZM360-80q-77 0-124-40t-73-100q-26-61-34.5-130T120-479q0-102 15.5-176.5T192-781q41-50 110-74.5T480-880q109 0 178 24.5T768-781q41 51 56.5 125.5T840-479q0 60-8.5 129T797-220q-26 60-73 100T600-80H360Zm-1-80h240q54 0 85-35t48-86q17-51 22-105.5t5-92.5q0-85-10-145.5T708-724q-30-39-84.5-57.5T479-800q-90 0-144.5 18.5T250-724q-31 39-41 99.5T199-479q0 38 5 92.5T226-281q17 51 48 86t85 35Zm120-320Z",
+                ),
+                fill = SolidColor(Color.Black),
+            )
         }
     }.build()
 }

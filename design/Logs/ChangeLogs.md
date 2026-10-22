@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-22 · 设置页图标替换：工作环境 / 记忆改用新 SVG
+
+- **改了什么**：`Ic_Settings_WorkEnv` 改为 `design/SVG/workenv-new.svg`（圆环 + 中心点）；`Ic_Settings_Memory` 改为 `design/SVG/memory.svg`（书签描边）。两枚都换成 960 栅格 + `group(translationY=960)` 的 ImageVector 写法（与 `Ic_Settings_Tools` 同法），图标名/`AppIcons` 键不变。
+- **影响什么逻辑**：设置「功能配置」两行的图标换肤；`Settings_Memory` 同时被助手详情、聊天配置区消费，三处一起换（同一语义，未新增键）。无行为变化。
+- **验证**：`:core:designsystem` + `:feature:settings` + `:app:compileDebugKotlin` 全绿；**按要求未出包、未装机**。
+- **连带**：FILETREE（两枚图标条目）；`design/SVG/workenv-new.svg` / `memory.svg` 入库。
+
 ## 2026-10-22 · 提供商动作圆图标替换：测速 → 模型测试，勾 → 保存
 
 - **改了什么**：新增 `Ic_Model_Test`（源 `design/SVG/model-test.svg`，波形/脉冲）与 `Ic_Save`（源 `design/SVG/save.svg`，软盘），均转 ImageVector（960 栅格 + `group(translationY=960)`，与 `Ic_Settings_Tools` 同法）；`AppIcons` 增 `Model_Test` / `Save`；提供商配置页左圆改 `Model_Test`、右圆改 `Save`；`Ic_Chat_Speed.kt` 已无任何调用点，**整体删除**（连同 `AppIcons.Chat_Speed`）；`Settings_Check` 因抽屉选中/主题/字体三处仍在用，保留。
