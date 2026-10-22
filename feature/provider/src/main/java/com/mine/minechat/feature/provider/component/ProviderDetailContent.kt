@@ -62,7 +62,7 @@ internal fun ProviderDetailContent(
         bottomBarLeading = {
             if (tab == 0) {
                 ProviderTabAction(
-                    icon = AppIcons.Chat_Speed,
+                    icon = AppIcons.Model_Test,
                     contentDescription = stringResource(R.string.provider_test_connection),
                     onClick = onTestConnection,
                     enabled = !uiState.testing,
@@ -80,7 +80,7 @@ internal fun ProviderDetailContent(
         bottomBarTrailing = {
             if (tab == 0) {
                 ProviderTabAction(
-                    icon = AppIcons.Settings_Check,
+                    icon = AppIcons.Save,
                     contentDescription = stringResource(R.string.provider_save),
                     onClick = onSave,
                 )

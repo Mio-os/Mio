@@ -15,7 +15,6 @@ import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_New
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_Retry
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_ScrollToBottom
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_Send
-import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_Speed
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_Gauge
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_Stop
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_TokenIn
@@ -28,6 +27,7 @@ import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Composer_File
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Composer_Image
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Home_Tab
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Model_Thinking
+import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Model_Test
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Model_TagArrow
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chevron_Left
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chevron_Right
@@ -35,6 +35,7 @@ import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Close
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Open_External
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_History
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Refresh
+import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Save
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_More_Vertical
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Search
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Check
@@ -100,12 +101,12 @@ object AppIcons {
     val Chat_Edit: ImageVector get() = Ic_Chat_Edit
     val Chat_Expand: ImageVector get() = Ic_Chat_Expand
     val Chat_Duration: ImageVector get() = Ic_Chat_Duration
-    val Chat_Speed: ImageVector get() = Ic_Chat_Speed
     val Chat_TokenIn: ImageVector get() = Ic_Chat_TokenIn
     val Chat_TokenInCache: ImageVector get() = Ic_Chat_TokenInCache
     val Chat_TokenOut: ImageVector get() = Ic_Chat_TokenOut
     val Chat_Gauge: ImageVector get() = Ic_Chat_Gauge
     val Model_Thinking: ImageVector get() = Ic_Model_Thinking
+    val Model_Test: ImageVector get() = Ic_Model_Test
     val Model_TagArrow: ImageVector get() = Ic_Model_TagArrow
     val Chat_Tool: ImageVector get() = Ic_Chat_Tool
     val Chat_Text: ImageVector get() = Ic_Chat_Text
@@ -115,6 +116,7 @@ object AppIcons {
     val Close: ImageVector get() = Ic_Close
     val Open_External: ImageVector get() = Ic_Open_External
     val Refresh: ImageVector get() = Ic_Refresh
+    val Save: ImageVector get() = Ic_Save
     val History: ImageVector get() = Ic_History
     val Clean: ImageVector get() = Ic_Clean
     val More_Vertical: ImageVector get() = Ic_More_Vertical

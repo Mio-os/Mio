@@ -1514,8 +1514,8 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── ShimmerBox.kt      · 微光占位块（行业骨架屏样式，自绘 infiniteTransition 不引第三方库：surfaceContainerHighest 灰底 + 白色高光带 1.4s 循环斜扫；尺寸由调用方 modifier 决定；Markdown 图片块加载中占位用，附件图/头像按需再接）
 │           │   │   └── ShortDoubleTapGestureLayer.kt · 短双击（200ms）三击手势层（单击/双击/长按；覆盖 LocalViewConfiguration 双击窗口，反编译核实经 LayoutNode 下发生效）；**唯一消费方 = 输入区装饰胶囊**——红线：非空 onDoubleTap 会把单击压满一个双击窗口才回调、且本层无 indication（无涟漪/按压态），只有单击动作的行卡禁止使用；要「连点算一次」又不延迟第一击时改在消费方自设窗口
 │           │   └── icon/           · 图标（自绘 ImageVector）
-│           │       ├── AppIcons.kt     · 统一入口（object AppIcons 聚合 imagevector 全部图标；2026-10-11 + Refresh；2026-10-20 + History〔沉淀历史弹窗钮〕、Datamanage_Export/Import）
-│           │       └── imagevector/    · 图标原料（75 个 internal）
+│           │       ├── AppIcons.kt     · 统一入口（object AppIcons 聚合 imagevector 全部图标；2026-10-11 + Refresh；2026-10-20 + History〔沉淀历史弹窗钮〕、Datamanage_Export/Import；2026-10-22 + Model_Test/Save，撤 Chat_Speed）
+│           │       └── imagevector/    · 图标原料（77 个 internal，以目录为准）
 │           │           ├── IcAdd.kt               · 新增（加号）
 │           │           ├── Ic_Assistant_CharacterCard.kt · 助手详情·角色卡（人像+文本行卡片，fill；源 Material Symbols 960 空间换算）
 │           │           ├── Ic_Assistant_SystemPrompt.kt  · 助手详情·系统提示（双圆点+双文本行卡片，fill；源 Material Symbols 960 空间换算）
@@ -1527,6 +1527,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │           ├── Ic_Chat_Expand.kt      · 聊天·展开（四角全屏框，描边；富内容快照卡「展开钮」= 激活层无障碍主入口）
 │           │           ├── Ic_Open_External.kt   · 打开·外部（缺顶盖方框 + 斜出箭头，描边；B 类富内容激活层「外部浏览器打开」钮）
 │           │           ├── Ic_Refresh.kt         · 刷新（Material Symbols refresh filled 路径；富内容激活层刷新钮，2026-10-11）
+│           │           ├── Ic_Save.kt            · 通用·保存（软盘；fill，源 design/SVG/save.svg Material Symbols 960 空间；提供商配置页底部右圆，2026-10-22）
 │           │           ├── Ic_Chat_More.kt        · 聊天·更多（横排三点）
 │           │           ├── Ic_Chat_Menu.kt        · 聊天·菜单（侧边栏）
 │           │           ├── Ic_Chat_New.kt         · 聊天·新建会话
@@ -1534,7 +1535,6 @@ MineChat/  (D:\Mine\MineChat)
 │           │           ├── Ic_Chat_ScrollToBottom.kt · 聊天·回到底部（下箭头，Material arrow_downward；回底 FAB）
 │           │           ├── Ic_Chat_Send.kt        · 聊天·发送
 │           │           ├── Ic_Chat_Stop.kt        · 聊天·停止（圆角方框，圆角半径 2/24 视口，SVG 风格 arcTo 真圆弧）
-│           │           ├── Ic_Chat_Speed.kt       · 聊天·速度
 │           │           ├── Ic_Chat_Gauge.kt       · 聊天·表盘（统计栏块 1「req + tok/s」；源 design/SVG/统计1.svg ×1.5 换算 16→24，表盘弧/指针 stroke + 中心点 fill）
 │           │           ├── Ic_Chat_Text.kt        · 聊天·文本（气泡+两行）
 │           │           ├── Ic_Chat_TokenIn.kt     · 聊天·输入 token（圆环+上箭头，fill；源 Material Symbols 960 空间换算）
@@ -1542,6 +1542,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │           ├── Ic_Chat_TokenOut.kt    · 聊天·输出 token（圆环+下箭头，fill；源 Material Symbols 960 空间换算）
 │           │           ├── Ic_Chat_Tool.kt        · 聊天·工具
 │           │           ├── Ic_Model_Thinking.kt   · 模型·思考（深度思考/Reasoning）
+│           │           ├── Ic_Model_Test.kt       · 模型·测试（波形/脉冲；fill，源 design/SVG/model-test.svg Material Symbols 960 空间；提供商配置页测连接，2026-10-22）
 │           │           ├── Ic_Model_TagArrow.kt   · 模型标签·模态指向右箭（轻量 chevron，fill；源 design/SVG/right.svg〔Material Symbols chevron_right〕960 画布缩至 24 原比例不放大）
 │           │           ├── Ic_Chevron_Right.kt    · 右箭头
 │           │           ├── Ic_Close.kt            · 关闭

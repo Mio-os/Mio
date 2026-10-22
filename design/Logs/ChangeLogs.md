@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-22 · 提供商动作圆图标替换：测速 → 模型测试，勾 → 保存
+
+- **改了什么**：新增 `Ic_Model_Test`（源 `design/SVG/model-test.svg`，波形/脉冲）与 `Ic_Save`（源 `design/SVG/save.svg`，软盘），均转 ImageVector（960 栅格 + `group(translationY=960)`，与 `Ic_Settings_Tools` 同法）；`AppIcons` 增 `Model_Test` / `Save`；提供商配置页左圆改 `Model_Test`、右圆改 `Save`；`Ic_Chat_Speed.kt` 已无任何调用点，**整体删除**（连同 `AppIcons.Chat_Speed`）；`Settings_Check` 因抽屉选中/主题/字体三处仍在用，保留。
+- **影响什么逻辑**：仅图标视觉与入口命名，动作与状态机不变；测连接/保存行为零变化。
+- **验证**：`:core:designsystem` + `:feature:provider` 编译、`:app:assembleRelease` 绿；**已装机**（同签名覆盖、数据保留）。
+- **连带**：FILETREE（AppIcons / 删 Ic_Chat_Speed / 新增两枚）；`design/docs/提供商页面.md` 色表；方案 §6 图标替换记录。
+
 ## 2026-10-22 · 提供商底栏改版：删 NavigationBar/Pager，公共药丸 + 两侧动作圆 + 连接测试
 
 - **改了什么**：`SettingsTabsPage` 增可选 `bottomBarLeading` / `bottomBarTrailing` 槽（非空时药丸收窄为 weight、两侧各一枚 44dp 动作圆；全 null 时旧行为逐字不变）；提供商详情删除旧 M3 `NavigationBar` + `HorizontalPager` + 顶栏品牌 logo/文字保存，改套公共骨架两页签；新增 `ProviderTabAction`；底部动作随页签切换——配置页左 = 测连接（转圈）/右 = 保存，模型页左 = 获取模型（强刷 + 挑选器）/右 = 手动添加；模型页底部「自动获取模型」悬浮工具泡撤掉，挑选器/新建状态上提到 Screen；VM 加 `testing` / `events` / `onTestConnection`（未保存草稿 + 第一个 CHAT 模型发 `ping` 最小请求，16 token / 15s，成功回执带耗时）。
