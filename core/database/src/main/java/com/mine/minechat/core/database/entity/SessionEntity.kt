@@ -38,8 +38,9 @@ data class SessionEntity(
      */
     @ColumnInfo(name = "origin_message_id") val originMessageId: String? = null,
     /**
-     * 会话级注入模式覆盖（v37）：null = 未覆盖（继承助手 `assistant.prompt_mode`）；
-     * 非 null = 本会话自走一条路线（SIMPLE/PRESET，值域见 core:model `PromptMode`）。
+     * 会话配置快照 JSON（v38，#47）：**创建瞬间定型**（首落库读助手当时值整包冻结，助手此后改不回溯）；
+     * 生成组装只读本列，零引用链。null = 新聊天未落库态（懒播种，还没有自己的行）。
+     * 旧 `prompt_mode` 列同批收编退役（键 = config.promptMode）。
      */
-    @ColumnInfo(name = "prompt_mode") val promptMode: String? = null,
+    @ColumnInfo(name = "config") val config: String? = null,
 )

@@ -173,7 +173,7 @@ internal fun ChatSession.toEntity(
     pinned = pinned,
     parentSessionId = parentSessionId,
     originMessageId = originMessageId,
-    promptMode = promptMode?.name,
+    config = config?.toColumnString(),
 )
 
 internal fun SessionEntity.toDomain() = ChatSession(
@@ -186,7 +186,7 @@ internal fun SessionEntity.toDomain() = ChatSession(
     pinned = pinned,
     parentSessionId = parentSessionId,
     originMessageId = originMessageId,
-    promptMode = promptMode?.let { PromptMode.ofColumn(it) },
+    config = config.configFromColumn(id),
 )
 
 internal fun MessageEntity.toDomain(parts: List<ChatMessagePart> = emptyList()) = ChatMessage(

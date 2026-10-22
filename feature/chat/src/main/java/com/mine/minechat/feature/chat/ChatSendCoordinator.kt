@@ -216,7 +216,8 @@ internal class ChatSendCoordinator(
                     launcher.runFor(session.id) {
                         runner.generate(
                             assistant = assistant,
-                            sessionPromptMode = session.promptMode,
+                            // 会话 config 快照的注入模式（#47：生成零引用；null = 未落库态哨兵，B2 收口）
+                            sessionPromptMode = session.config?.promptMode,
                             history = sent.chain,
                             userInput = persistedParts,
                             onFirstToken = { writer.markFirstToken(replyId) },

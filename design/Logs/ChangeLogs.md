@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-22 · 会话配置快照化·B1：SessionConfig 数据层 + 主库 v38（清库）
+
+- **改了什么**：`core:model` 新 `SessionConfig`（@Serializable，16 键 = 助手配置全部：注入模式/思考三协议整包/本地工具/MCP 勾组/绑定四件/压缩四件/知识库/工作环境/生图）+ `of(assistant)` **创建定型唯一入口**（全键拷入）；`ChatSession.promptMode` 活继承字段退役 → `config: SessionConfig?`（null = 新聊天未落库态）；`SessionEntity` 同构（**删 `prompt_mode` 列、加 `config` TEXT**）⇒ 主库 **v37→v38 清库**；`MappersCodec` 加 `toColumnString/configFromColumn`（坏 JSON 回退 null + 哨兵 W、行不丢）；消费点垫片四改（`PromptModeViewModel` 读写 config 整包〔无则 `of(助手当时值)` 定型〕、`ChatSendCoordinator`/`ChatRegenerator`×2/`ChatDisplayScripts` 取 `config?.promptMode`）——B1 行为与装机版完全一致（建行定型未挂、config 恒 null ⇒ 走既有回退）。测试：`SessionConfigRoundTripTest` 6 例新增 + `PromptModeRoundTripTest` 收缩为助手列 4 例。
+- **影响什么逻辑**：#53 活继承的**退役第一刀**（数据面）；快照定型挂接（`SessionSnapshotter`）与生成零引用切链在 B2。
+- **验证**：`:core:repository:test` + `:core:domain:test` + `:app:assembleDebug` + `lineGate` 全绿；未出包。
+- **连带**：FILETREE 八节点（SessionConfig.kt 新增 / ChatSession / SessionEntity / MineChatDatabase version=38 / Mappers / MappersCodec / 两测试 / PromptModeViewModel）。
+
 ## 2026-10-22 · 会话配置快照化（#47）：立项方案成稿（回滚点已打，待批）
 
 - **改了什么**：新建 `design/功能/会话配置快照化/方案.md`（D1–D8 拍板：**创建瞬间定型**——首落库读助手当时值整包合成 `SessionConfig` 冻结、助手后改不回溯；**生成零引用链**——组装只读会话 config；`session.config` 单列 JSON、`prompt_mode` 列收编退役、`model_id` 保留列改「创建拷贝」；键清单 = 助手配置全部（思考/工具/绑定/压缩/知识库/工作环境/生图），身份字段不入；**分流写** = 聊天面板写会话 config、助手页写出厂值、新聊天态直写助手；死引用读时过滤；#53 活继承三处返工收编 D8）+ 分家台账 T0–T6 / B1–B5 排期；#47 状态行改「方案成稿待批」；FILETREE 新增目录节点。回滚点 `rollback-20261022-session-config-snapshot-start`。

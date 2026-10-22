@@ -86,14 +86,14 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
     // 非 null = 子代理会话——侧边栏排除、子代理面板按此查询）⇒ 清库重建（用户已批：历史全清）。
     // v35（2026-10-22 统计行不变量立约）：清掉全部 stats/usage 为 null 的历史回复行——
     // 此后凡落库的生成回复必带两者（provider 不回 usage = 真实 0 值），渲染层无隐藏分支。
+    // v38（2026-10-22 会话配置快照化 #47·B1）：session 加 config TEXT（创建瞬间定型的助手配置整包 JSON，
+    // 助手后改不回溯、生成零引用链）+ **删 prompt_mode 列**（收编为 config.promptMode——#53 的活继承随
+    // #47 快照制拍板返工）⇒ 清库重建（预览期口径；破坏性已预告——用户 2026-10-22 批准 #47 开工）。
     // v37（2026-10-22 提示词模式路由 B1）：assistant 加 prompt_mode（NOT NULL DEFAULT 'SIMPLE'）、
     // session 加 prompt_mode（可空 = 会话级覆盖，null = 继承助手）⇒ 清库重建（预览期口径；
     // 破坏性已事前预告——用户开工令「开始工作」，2026-10-22 上下文已预告清库范围与 .mcb 备份途径）。
-    // v36（2026-10-22 子代理归属修正）：session 加 origin_message_id 出生锚列（行随消息存亡，
-    // 孤儿扫除见 SessionDao.sweepOrphanChildren）⇒ 清库重建（预览期口径；破坏性已事前预告——
-    // 用户 2026-10-22 拍板「两刀全做」接受清库）。
-    // ⚠ destructive：全部会话/消息/子代理记录清零（用户已批「全部清库」）。
-    version = 37,
+    // ⚠ destructive：清库重建（预览期口径，历史两连清均获用户批准）。
+    version = 38,
     // Room 的 exportSchema 缺省为 true ⇒ 必须显式关：无迁移链 = 无 MigrationTestHelper 消费方，
     // 开着只会每 bump 一次多落一个零消费方 JSON（原 schemas/ 24 件已于 2026-10-07 退役）。
     exportSchema = false,

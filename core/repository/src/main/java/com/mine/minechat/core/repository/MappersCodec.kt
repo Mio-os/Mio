@@ -1,8 +1,10 @@
 package com.mine.minechat.core.repository
 
 import com.mine.minechat.core.model.ProviderType
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.core.model.defaultThinking
+import com.mine.minechat.core.model.log.MineLog
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -46,3 +48,23 @@ internal fun String.fromJsonArrayString(): List<String> =
             if (p.isString) p.content else null
         }
     }.getOrDefault(emptyList())
+
+/**
+ * 会话配置快照 → 存列 JSON（v38，#47）。整包一次性编码——快照语义 = 冻结值集合，
+ * 不做「等于默认就存空」的稀疏省略（那会让「未设」与「显式设默认」不可分）。
+ */
+internal fun SessionConfig.toColumnString(): String =
+    Json.encodeToString(SessionConfig.serializer(), this)
+
+/**
+ * 存列 JSON → 会话配置快照。**坏 JSON = 空快照 + 一行 W 哨兵**（行不丢；空快照由消费方按
+ * 「新聊天未落库态」哨兵回退一次，见 `PromptRouteResolver.modeOf`——绝不静默换默认值）。
+ */
+internal fun String?.configFromColumn(sessionId: String): SessionConfig? {
+    if (isNullOrBlank()) return null
+    return runCatching { Json.decodeFromString(SessionConfig.serializer(), this) }
+        .getOrElse {
+            MineLog.w("SessionConfig", "会话 $sessionId 的 config 坏 JSON，按未落库态处理（哨兵回退一次）")
+            null
+        }
+}

@@ -22,9 +22,9 @@ data class ChatSession(
      */
     val originMessageId: String? = null,
     /**
-     * 会话级注入模式覆盖（主库 v37）：null = **未覆盖**（继承助手 [Assistant.promptMode]）；
-     * 非 null = 本会话自走一条路线（铁律 → st-boundary.md §1 第 5 条）。会话不存「第三级默认」
-     * ——[PromptMode.DEFAULT]（SIMPLE）只在助手级兜底，会话永远只有「覆盖 / 继承」两态。
+     * 会话配置快照（v38，#47：助手 = 类、会话 = 实例）：创建瞬间读助手当时值整包定型并冻结，
+     * 助手此后改不回溯；组装只读本份（生成零引用链）。null = 新聊天未落库态（懒播种）。
+     * `promptMode` 活继承字段同批收编为 `config.promptMode`（旧列退役）。
      */
-    val promptMode: PromptMode? = null,
+    val config: SessionConfig? = null,
 )

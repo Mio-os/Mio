@@ -44,11 +44,11 @@ class ChatDisplayScripts(
     private val sessionRepo: SessionRepository,
 ) {
 
-    /** 当前会话的注入模式覆盖（B5；null = 未覆盖 ⇒ 跟随助手）。 */
+    /** 当前会话的注入模式（#47：config 快照值；null = 新聊天未落库态）。 */
     private val sessionMode: Flow<PromptMode?> = selection.selectedSessionId
         .flatMapLatest { sid ->
             if (sid.isNullOrBlank()) flowOf(null)
-            else sessionRepo.observeById(sid).map { it?.promptMode }
+            else sessionRepo.observeById(sid).map { it?.config?.promptMode }
         }
 
     val scripts: Flow<List<RegexScript>> =
