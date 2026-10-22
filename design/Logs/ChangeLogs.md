@@ -11,7 +11,7 @@
   - **锚点升级**：`HomeZoomAnchor.pillCenter(Offset)` → **`pillRect(Rect)`**（胶囊整块 bounds = morph 起点）；上报点改 `boundsInRoot()`；未上报回退默认胶囊位形（128×32dp @ 屏 50%/90%）。
   - 进度源/载体/闸门/拦截器**原样保留**（nav3 子转场、420/360ms FastOutSlowIn、零视觉载体、预测返回 seek 跟手、TransitionInputBlocker）。
 - **影响什么逻辑**：只影响 chat↔home 这一对的观感——从「整页以焦点缩放」变为「形状自胶囊长满全屏 + 新旧交叉淡化」（ColorOS 无缝衔接同款）。普通页面 Push/Pop 转场、home 推设置子页零变化。
-- **验证**：`:app:assembleDebug` + `lineGate` + `assembleRelease` 绿；出包 `minechat-release-20261023-01-53.apk`，**装机待设备（离线）**——插上即装体验。
+- **验证**：`:app:assembleDebug` + `lineGate` + `assembleRelease` 绿；**装机 `minechat-release-20261023-01-53.apk` 成功（01:55，数据保留）**——观感体验归用户。
 - **连带**：FILETREE 两节点（HomeZoom / HomeZoomAnchor）。
 
 ## 2026-10-23 · 记忆三 VM 合一（ScopedMemoryViewModel）+ message 落模式划掉
