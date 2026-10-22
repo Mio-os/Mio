@@ -86,8 +86,8 @@ internal class ChatRegenerator(
                 runGenerate(sessionId) {
                     runner.generate(
                         assistant = assistant,
-                        // 会话 config 快照的注入模式（#47：生成零引用；null = 未落库态哨兵，B2 收口）
-                        sessionPromptMode = sessionRepo.getById(sessionId)?.config?.promptMode,
+                        // 会话 config 快照（#47：生成零引用；null = 哨兵，effectiveConfig 内回退一次）
+                        sessionConfig = sessionRepo.getById(sessionId)?.config,
                         history = history,
                         userInput = emptyList(),
                         onFirstToken = { writer.markFirstToken(replyId) },
@@ -128,8 +128,8 @@ internal class ChatRegenerator(
                 runGenerate(sessionId) {
                     runner.generate(
                         assistant = assistant,
-                        // 会话 config 快照的注入模式（#47：生成零引用；null = 未落库态哨兵，B2 收口）
-                        sessionPromptMode = sessionRepo.getById(sessionId)?.config?.promptMode,
+                        // 会话 config 快照（#47：生成零引用；null = 哨兵，effectiveConfig 内回退一次）
+                        sessionConfig = sessionRepo.getById(sessionId)?.config,
                         history = history,
                         userInput = target.parts,
                         onFirstToken = { writer.markFirstToken(replyId) },

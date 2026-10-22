@@ -86,7 +86,7 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
         childId: String,
         originMessageId: String?,
     ) {
-        val store = SubagentRunStore(deps.sessions, deps.messages)
+        val store = SubagentRunStore(deps.sessions, deps.assistants, deps.messages)
         val builder = SubagentPartsBuilder()
         val collector = com.mine.minechat.core.model.GenerationStatsCollector()
         // 建会话 = 硬前提：失败发 FAILED 事件即撤（不白跑一场无处存档的活——不静默吞）

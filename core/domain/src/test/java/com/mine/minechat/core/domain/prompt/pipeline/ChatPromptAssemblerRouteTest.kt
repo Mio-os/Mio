@@ -13,6 +13,7 @@ import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.PresetEntry
 import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.core.model.RegexScript
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.TavernPreset
 import com.mine.minechat.core.model.UserProfile
 import com.mine.minechat.core.model.WorldBook
@@ -21,31 +22,31 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * [ChatPromptAssembler] 路线四组合回归（B6；方案 §3.6——「模式 × 绑定」组合在**分叉层**钉死，
- * B2 的 [PromptRouteResolverTest] 只钉纯函数半边）。分叉判据 = **角色描述槽**（charDescription
- * 只在预设路线展开）+ 首条 system 内容；仓库全部 fake（JVM 零 Android）。
+ * [ChatPromptAssembler] 路线组合回归（#47 快照制重写；方案 D2——「模式 × 绑定」在**分叉层**钉死，
+ * [PromptRouteResolverTest] 钉纯函数半边）。分叉判据 = **角色描述槽**（charDescription 只在预设路线
+ * 展开）+ 首条 system 内容；仓库全部 fake（JVM 零 Android）。
  *
  * 钉的契约：
  *  1. `SIMPLE + 已绑` ⇒ 零注入（绑定不消费——绑着也算废值，铁律 → st-boundary.md §1 第 5 条）；
- *  2. `PRESET + 自定义` ⇒ 该预设生效（描述槽展开）；
- *  3. `PRESET + 未绑/悬空` ⇒ 回落内置默认预设（builtin = DefaultPresetFactory 同源内容，对拍基准）；
+ *  2. `PRESET + 快照绑定` ⇒ 该预设生效（**会话级换预设**数据面，A3）；
+ *  3. `PRESET + 未绑/悬空` ⇒ 回落内置默认预设（DefaultPresetFactory 同源内容，对拍基准）；
  *  4. `PRESET + 内置缺失`（工程事故）⇒ 空注入 = 与 SIMPLE 同构产出，**绝不静默换别的默认值**；
- *  5. 会话覆盖压助手（sessionMode SIMPLE 压 assistant PRESET）。
+ *  5. **冻结不回溯**（#47 核心断言）：助手行改得面目全非，老快照会话的产出**一条不变**；
+ *  6. config 缺失（新聊天/坏 JSON 哨兵）⇒ 助手当前值回退一次。
  */
 class ChatPromptAssemblerRouteTest {
 
     private val userInput = listOf(ChatMessagePart.Text("你好"))
 
-    // ---- 四组合 ----
+    // ---- 组合 ----
 
     @Test
     fun `SIMPLE 且已绑不消费`() = runBlocking {
         val result = assembler(presets = mapOf("p1" to customPreset("p1")))
-            .assemble(assistant(PromptMode.SIMPLE, presetId = "p1"), sessionPromptMode = null, modelWireId = "gpt", history = emptyList(), userInput = userInput)
+            .assemble(assistant(PromptMode.SIMPLE, presetId = "p1"), sessionConfig = SessionConfig(promptMode = PromptMode.SIMPLE, presetId = "p1"), modelWireId = "gpt", history = emptyList(), userInput = userInput)
         // 简单路线：恰 [system(助手系统提示), user(输入)]——描述槽不展开、预设条目一条不进
         assertEquals(2, result.messages.size)
         assertEquals("system", result.messages.first().role)
@@ -54,24 +55,25 @@ class ChatPromptAssemblerRouteTest {
     }
 
     @Test
-    fun `PRESET 自定义预设生效`() = runBlocking {
+    fun `PRESET 快照绑定生效`() = runBlocking {
+        // 会话快照自带绑定（与助手行不同）——会话级换预设（A3）的分叉面
         val result = assembler(presets = mapOf("p1" to customPreset("p1")))
-            .assemble(assistant(PromptMode.PRESET, presetId = "p1"), sessionPromptMode = null, modelWireId = "gpt", history = emptyList(), userInput = userInput)
-        assertTrue(result.messages.any { m -> m.texts.any { it.contains("角色描述正文") } }, "预设路线展开 charDescription 槽")
+            .assemble(assistant(PromptMode.SIMPLE, presetId = "别的"), sessionConfig = SessionConfig(promptMode = PromptMode.PRESET, presetId = "p1"), modelWireId = "gpt", history = emptyList(), userInput = userInput)
+        assertTrue(result.messages.any { m -> m.texts.any { it.contains("角色描述正文") } }, "快照绑定压过助手行")
     }
 
     @Test
     fun `PRESET 未绑回落内置`() = runBlocking {
         val result = assembler(presets = builtinOnly())
-            .assemble(assistant(PromptMode.PRESET, presetId = ""), sessionPromptMode = null, modelWireId = "gpt", history = emptyList(), userInput = userInput)
+            .assemble(assistant(PromptMode.PRESET, presetId = ""), sessionConfig = SessionConfig(promptMode = PromptMode.PRESET, presetId = ""), modelWireId = "gpt", history = emptyList(), userInput = userInput)
         assertTrue(result.messages.any { m -> m.texts.any { it.contains("角色描述正文") } }, "空绑定回落内置默认预设")
     }
 
     @Test
     fun `PRESET 悬空回落内置`() = runBlocking {
-        // 会话/助手绑了已被删除的预设（fake 库查不到 ghost）⇒ 视为未绑定继续下沉到内置
+        // 快照绑定的预设已被删除（fake 库查不到 ghost）⇒ 视为未绑定下沉到内置
         val result = assembler(presets = builtinOnly())
-            .assemble(assistant(PromptMode.PRESET, presetId = "ghost"), sessionPromptMode = null, modelWireId = "gpt", history = emptyList(), userInput = userInput)
+            .assemble(assistant(PromptMode.PRESET, presetId = "ghost"), sessionConfig = SessionConfig(promptMode = PromptMode.PRESET, presetId = "ghost"), modelWireId = "gpt", history = emptyList(), userInput = userInput)
         assertTrue(result.messages.any { m -> m.texts.any { it.contains("角色描述正文") } }, "悬空引用下沉内置默认预设")
     }
 
@@ -79,18 +81,28 @@ class ChatPromptAssemblerRouteTest {
     fun `PRESET 内置缺失工程事故空注入`() = runBlocking {
         // 播种失败/行损坏 = fake 库空无一物：空注入与 SIMPLE 同构，绝不静默换别的默认值
         val result = assembler(presets = emptyMap())
-            .assemble(assistant(PromptMode.PRESET, presetId = ""), sessionPromptMode = null, modelWireId = "gpt", history = emptyList(), userInput = userInput)
+            .assemble(assistant(PromptMode.PRESET, presetId = ""), sessionConfig = SessionConfig(promptMode = PromptMode.PRESET, presetId = ""), modelWireId = "gpt", history = emptyList(), userInput = userInput)
         assertEquals("system", result.messages.first().role)
         assertEquals("系统提示", result.messages.first().texts.joinToString(""))
         assertTrue(result.messages.none { m -> m.texts.any { it.contains("角色描述正文") } }, "内置缺失 = 空注入非默认值兜底")
     }
 
+    /** #47 核心断言：助手行改得面目全非，老快照会话的产出一条不变（冻结 = 零引用的行为面证明）。 */
     @Test
-    fun `会话覆盖压助手`() = runBlocking {
+    fun `助手后改不回溯老快照`() = runBlocking {
+        val oldConfig = SessionConfig(promptMode = PromptMode.PRESET, presetId = "p1")
+        val mutatedAssistant = assistant(PromptMode.SIMPLE, presetId = "面目全非").copy(worldBookEnabled = false, regexEnabled = false)
         val result = assembler(presets = mapOf("p1" to customPreset("p1")))
-            .assemble(assistant(PromptMode.PRESET, presetId = "p1"), sessionPromptMode = PromptMode.SIMPLE, modelWireId = "gpt", history = emptyList(), userInput = userInput)
-        assertFalse(result.messages.any { m -> m.texts.any { it.contains("角色描述正文") } }, "会话 SIMPLE 覆盖压过助手 PRESET")
-        assertEquals("系统提示", result.messages.first().texts.joinToString(""))
+            .assemble(mutatedAssistant, sessionConfig = oldConfig, modelWireId = "gpt", history = emptyList(), userInput = userInput)
+        assertTrue(result.messages.any { m -> m.texts.any { it.contains("角色描述正文") } }, "快照冻结：助手改模式/绑定/开关都不回溯")
+    }
+
+    /** config 缺失（新聊天/坏 JSON 哨兵）⇒ 助手当前值回退一次（非活继承后门：正常建行即定型）。 */
+    @Test
+    fun `config 缺失哨兵回退助手当前值`() = runBlocking {
+        val result = assembler(presets = mapOf("p1" to customPreset("p1")))
+            .assemble(assistant(PromptMode.PRESET, presetId = "p1"), sessionConfig = null, modelWireId = "gpt", history = emptyList(), userInput = userInput)
+        assertTrue(result.messages.any { m -> m.texts.any { it.contains("角色描述正文") } }, "哨兵回退 = 助手当时值")
     }
 
     // ---- 夹具 ----

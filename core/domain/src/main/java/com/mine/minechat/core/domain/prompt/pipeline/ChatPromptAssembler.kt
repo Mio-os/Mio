@@ -15,6 +15,7 @@ import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.core.model.RegexPlacement
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.UserProfile
 import kotlinx.coroutines.flow.first
 
@@ -31,14 +32,13 @@ data class AssembledPrompt(
  * 编辑落库通道见 [applyEditReceipt]。
  *
  * 解析规则（对照 st_pipeline 收集层语义）：
- *  - **路线分叉 = 注入模式唯一权威（2026-10-22 改写，铁律 → st-boundary.md §1 第 5 条；原「绑定即路线」
- *    口径退役）**：生效模式 = 会话覆盖（[assemble.sessionPromptMode]）→ 助手（`Assistant.promptMode`）→
- *    SIMPLE（永久默认 = 保险丝）。`SIMPLE` → 简单路线（[PromptBuilder.buildSimple]：助手级「系统提示」
- *    一条 system + 历史，**零注入，绑定不消费**——绑着也算废值）；`PRESET` → 预设路线（预设 + 世界书 +
- *    正则全开）：载荷经 [PromptRouteResolver] 三层下沉（会话绑定 → 助手绑定 → 内置默认预设
- *    `BUILTIN_PRESET_ID`，悬空引用 = 该层视为未绑定继续下沉），**内置也缺失（工程事故）⇒ 空注入 =
- *    与 SIMPLE 同构产出**（可见告警归 UI 面）。**路线永不从绑定推导**——判据只准经
- *    [PromptRouteResolver]，禁止任何调用点直读 presetId 判路线。
+ *  - **路线分叉 = 注入模式唯一权威**（铁律 → st-boundary.md §1 第 5 条；**#47 快照制**：路线与载荷
+ *    只读**会话 config 快照**——建行即定型、助手后改不回溯、生成零引用链）：生效配置经
+ *    [PromptRouteResolver.effectiveConfig]（config 缺 = 新聊天/坏 JSON 哨兵 ⇒ 助手当前值回退一次）。
+ *    `SIMPLE` → 简单路线（[PromptBuilder.buildSimple]：助手级「系统提示」+ 历史，**零注入，绑定不消费**）；
+ *    `PRESET` → 预设路线（载荷经 [PromptRouteResolver.resolvePreset] 两层：快照绑定 → 内置默认预设
+ *    `BUILTIN_PRESET_ID`；内置缺失 = 工程事故 ⇒ 空注入 = 与 SIMPLE 同构产出）。**路线永不从绑定推导**；
+ *    世界书/正则开关与引用同读快照。
  *  - 世界书（仅预设路线）：助手私有书（受 [Assistant.worldBookEnabled] 总开关门控）= character 桶；
  *    引用的全局书 = global 桶（各自 enabled 决定生效）；
  *  - 正则三级按组装序拼接（仅预设路线）：助手私有（受 [Assistant.regexEnabled] 门控）→ 预设内置 →
@@ -66,8 +66,8 @@ class ChatPromptAssembler(
 
     suspend fun assemble(
         assistant: Assistant,
-        /** 会话级注入模式覆盖（null = 未覆盖 ⇒ 继承助手；铁律 → st-boundary.md §1 第 5 条）。 */
-        sessionPromptMode: PromptMode?,
+        /** 会话配置快照（#47：生成零引用——路线与载荷只读这份；null = 新聊天/坏 JSON 哨兵 ⇒ effectiveConfig 回退助手当前值一次）。 */
+        sessionConfig: SessionConfig?,
         /** wire 名（"gpt-4o"）：直进 PipelineConfig.model 供 {{model}} 宏，非库主键。 */
         modelWireId: String,
         history: List<ChatMessage>,
@@ -86,14 +86,13 @@ class ChatPromptAssembler(
         val config = configOf(modelWireId, profile)
 
         // ⭐ 路线 = 注入模式唯一权威（[PromptRouteResolver]，禁止直读 presetId 判路线）：
-        // SIMPLE → 简单路线（零注入，绑定不消费）；PRESET → 载荷三层下沉，内置缺失（工程事故）
-        // ⇒ 空注入 = 与 SIMPLE 同构产出。会话级 presetId 绑定随 #47 会话配置快照化落地
-        // （分家台账 T9 合流），当前调用链恒 null。
-        val mode = PromptRouteResolver.effectiveMode(sessionPromptMode, assistant.promptMode)
-        val payload = if (mode == PromptMode.PRESET) {
-            PromptRouteResolver.resolvePayload(
-                sessionPresetId = null,
-                assistantPresetId = assistant.presetId,
+        // #47 快照制——生成零引用，路线与载荷只读会话 config（建行即定型）；SIMPLE → 零注入
+        // 绑定不消费；PRESET → 载荷两层（config.presetId → 内置兜底），内置缺失（工程事故）
+        // ⇒ 空注入 = 与 SIMPLE 同构产出。
+        val cfg = PromptRouteResolver.effectiveConfig(sessionConfig, assistant)
+        val payload = if (PromptRouteResolver.modeOf(cfg) == PromptMode.PRESET) {
+            PromptRouteResolver.resolvePreset(
+                configPresetId = cfg.presetId,
                 lookup = presetRepo::getById,
                 builtin = { presetRepo.getById(BUILTIN_PRESET_ID) },
             )
@@ -108,17 +107,19 @@ class ChatPromptAssembler(
             )
         } else {
             val preset = payload.preset
-            val characterBooks = if (assistant.worldBookEnabled) {
+            // #47 零引用：世界书/正则的开关与引用全读会话快照 cfg（建行定型），不回溯助手行——
+            // 私有书按 owner id 查（死引用读时过滤，助手删除则会话已级联删）。
+            val characterBooks = if (cfg.worldBookEnabled) {
                 worldBookRepo.getPrivateForAssistant(assistant.id)
             } else {
                 emptyList()
             }
-            val globalBooks = worldBookRepo.getByIds(assistant.referencedWorldBookIds)
+            val globalBooks = worldBookRepo.getByIds(cfg.referencedWorldBookIds)
 
             val regexScripts = buildList {
-                if (assistant.regexEnabled) addAll(regexRepo.getPrivateForAssistant(assistant.id))
+                if (cfg.regexEnabled) addAll(regexRepo.getPrivateForAssistant(assistant.id))
                 addAll(regexRepo.getByPreset(preset.id))
-                addAll(regexRepo.getByIds(assistant.referencedRegexScriptIds))
+                addAll(regexRepo.getByIds(cfg.referencedRegexScriptIds))
             }
 
             PromptBuilder.build(

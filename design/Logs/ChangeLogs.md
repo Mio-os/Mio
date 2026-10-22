@@ -3,6 +3,16 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-22 · 会话配置快照化·B2：建行定型挂接 + 生成零引用 + resolver 返工
+
+- **改了什么**：
+  - **定型挂两建行口**：`ChatSessionManager.ensureSession`（主会话）与 `SubagentRunStore.openChild`（子代理，`AgentToolDeps.assistants` 零装配新增依赖）建行即 `SessionConfig.of(助手当时值)` 整包冻结。
+  - **resolver 返工（#53 D8）**：`PromptRouteResolver` 重写为 `effectiveConfig`（config 在场 **assertSame 原样返回零引用**；null = 新聊天/坏 JSON 哨兵 ⇒ `of(助手当前值)` 回退一次）+ `resolvePreset` 两层（快照绑定 → 内置兜底；三层下沉随快照制定型坍缩）+ `modeOf`。
+  - **生成零引用切链**：`ChatPromptAssembler.assemble` 收 `sessionConfig`（路线 + 载荷 + 世界书/正则开关与引用全读快照 cfg，**不回溯助手行**）；Runner/SendCoordinator/Regenerator×2 传 `session.config`；`ChatDisplayScripts` 三级收集全切 cfg；`PromptModeViewModel` 读写整包 config（无则 `of(assistant)` 定型）；sheet/tile 显示层哨兵链（B4 统一收编生效流）。
+- **影响什么逻辑**：**行为分水岭落地**——助手页改配置不再回溯任何已建会话（生成时刻零引用）；会话级换预设（A3）数据面打通（`cfg.presetId` 进 `resolvePreset`，UI 入口 B4）；新聊天未落库态读助手当前值（懒播种语义）。
+- **验证**：`:core:domain:test`（resolver 矩阵重写 8 例 + 组合回归重写 7 例，含**「助手后改不回溯老快照」核心断言**与「哨兵回退产物与助手后续变化无关」防活继承后门）+ `:core:repository:test` + `:core:tools:test` + `:app:assembleDebug` + `lineGate` 全绿；未出包。
+- **连带**：FILETREE 六节点（ChatSessionManager / ChatPromptAssembler / PromptRouteResolver / ChatDisplayScripts / AgentToolCore / 两测试）。
+
 ## 2026-10-22 · 会话配置快照化·B1：SessionConfig 数据层 + 主库 v38（清库）
 
 - **改了什么**：`core:model` 新 `SessionConfig`（@Serializable，16 键 = 助手配置全部：注入模式/思考三协议整包/本地工具/MCP 勾组/绑定四件/压缩四件/知识库/工作环境/生图）+ `of(assistant)` **创建定型唯一入口**（全键拷入）；`ChatSession.promptMode` 活继承字段退役 → `config: SessionConfig?`（null = 新聊天未落库态）；`SessionEntity` 同构（**删 `prompt_mode` 列、加 `config` TEXT**）⇒ 主库 **v37→v38 清库**；`MappersCodec` 加 `toColumnString/configFromColumn`（坏 JSON 回退 null + 哨兵 W、行不丢）；消费点垫片四改（`PromptModeViewModel` 读写 config 整包〔无则 `of(助手当时值)` 定型〕、`ChatSendCoordinator`/`ChatRegenerator`×2/`ChatDisplayScripts` 取 `config?.promptMode`）——B1 行为与装机版完全一致（建行定型未挂、config 恒 null ⇒ 走既有回退）。测试：`SessionConfigRoundTripTest` 6 例新增 + `PromptModeRoundTripTest` 收缩为助手列 4 例。

@@ -8,6 +8,7 @@ import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatSession
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.SessionTimeline
 import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.minechat.feature.chat.message.SavedScrollRegistry
@@ -242,6 +243,7 @@ internal class ChatSessionManager(
             title = "",
             assistantId = assistant.id,
             modelId = selection.currentModelId.value.ifBlank { assistant.modelId }.ifBlank { null },
+            config = SessionConfig.of(assistant), // #47 创建定型：读助手当时值整包冻结，助手后改不回溯
         )
         sessionRepo.upsert(session)
         return session

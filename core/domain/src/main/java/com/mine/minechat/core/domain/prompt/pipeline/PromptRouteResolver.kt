@@ -1,54 +1,54 @@
 package com.mine.minechat.core.domain.prompt.pipeline
 
+import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.PromptMode
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.TavernPreset
 
 /**
  * 提示词模式路由的**唯一解析入口**（铁律 → design/claude/st-boundary.md §1 第 5 条；
- * 方案 → design/功能/提示词模式路由/方案.md §3.2）。
+ * 方案 → design/功能/提示词模式路由/方案.md §3.2 + design/功能/会话配置快照化/方案.md D2/D8）。
  *
- * ★ 与 `TaskModelResolver` 同款铁律：**路线与载荷的判定只准经本对象**，
- * 禁止任何调用点直读 `presetId` 判路线（两处各写一份必然漂移，症状 = 开关能点但发出去是空的）。
+ * ★ 与 `TaskModelResolver` 同款铁律：**生效配置与载荷的判定只准经本对象**，禁止任何调用点
+ * 直读 `presetId` 判路线（两处各写一份必然漂移，症状 = 开关能点但发出去是空的）。
  *
- * 两个职责，都是纯逻辑（查库 IO 经 [lookup] / [builtin] 注入，可测）：
- *  1. [effectiveMode] —— 生效模式 = 会话覆盖 → 助手 → SIMPLE（助手列 NOT NULL DEFAULT 已兜，
- *     会话 null = 未覆盖；[PromptMode.DEFAULT] = 永久默认 = 保险丝）。
- *  2. [resolvePayload] —— PRESET 载荷三层下沉：会话绑定 → 助手绑定 → 内置默认预设
- *     （[builtin]）。**悬空引用 = 该层视为未绑定并继续下沉**（不报错、不静默改模式）；
- *     内置也缺失（工程事故：播种失败/行损坏）⇒ 返回 null = **空注入**（与 SIMPLE 同构的产出，
- *     调用方负责可见告警，绝不静默成默认值）。SIMPLE 模式不消费绑定，调用方不进本函数。
+ * #47 快照制下的两个职责（查库 IO 经 lambda 注入，可测）：
+ *  1. [effectiveConfig] —— **生效配置**：会话快照在场 = 原样返回（生成零引用链）；null = 新聊天
+ *     未落库态 / config 坏 JSON（工程哨兵）⇒ 读助手**当前值** [SessionConfig.of] 定型回退一次。
+ *     这不是活继承后门——正常路径（建行即定型，见 `ChatSessionManager.ensureSession` /
+ *     `SubagentRunStore.openChild`）下 config 恒非空，回退只兜不可达态。
+ *  2. [resolvePreset] —— PRESET 载荷解析（快照制坍缩为两层）：快照绑定可解析 → CONFIG；
+ *     未绑/悬空 → 内置默认预设（[BUILTIN_PRESET_ID]）；内置也缺失（工程事故）⇒ null = **空注入**
+ *     （与 SIMPLE 同构产出，调用方负责可见告警，绝不静默成默认值）。
  */
 object PromptRouteResolver {
 
-    /** 生效模式：会话覆盖 → 助手（列默认已兜 SIMPLE）。 */
-    fun effectiveMode(sessionMode: PromptMode?, assistantMode: PromptMode): PromptMode =
-        sessionMode ?: assistantMode
+    /** 生效配置：会话快照优先；null = 新聊天/坏 JSON 哨兵 ⇒ 助手当前值定型回退一次。 */
+    fun effectiveConfig(config: SessionConfig?, assistant: Assistant): SessionConfig =
+        config ?: SessionConfig.of(assistant)
 
-    /** 载荷来源层（UI 显示「继承自谁」的依据）。 */
-    enum class PayloadSource { SESSION, ASSISTANT, BUILTIN }
+    /** 载荷来源层（UI 显示「用的哪份」的依据）。快照制下只有两层：快照值 / 内置兜底。 */
+    enum class PayloadSource { CONFIG, BUILTIN }
 
     /** PRESET 模式下解析出的生效预设 + 来源层。 */
     data class Payload(val preset: TavernPreset, val source: PayloadSource)
 
     /**
-     * PRESET 载荷解析（suspend：查库经 [lookup]，内置预设经 [builtin]——两者由调用方注入，
-     * 本对象零仓库依赖）。逐层：
-     *  1. [sessionPresetId] 非空且 [lookup] 命中 → SESSION；
-     *  2. 否则下沉：[assistantPresetId] 非空且命中 → ASSISTANT；
-     *  3. 否则 [builtin] → BUILTIN；再缺失（工程事故）→ null = 空注入。
+     * PRESET 载荷解析（suspend：查库经 [lookup]，内置预设经 [builtin]——由调用方注入，本对象零仓库
+     * 依赖）。[configPresetId] = 生效配置（[effectiveConfig] 产物）的绑定：可解析 → CONFIG；
+     * 空/悬空 → [builtin] → BUILTIN；再缺失（工程事故）→ null = 空注入。
      */
-    suspend fun resolvePayload(
-        sessionPresetId: String?,
-        assistantPresetId: String,
+    suspend fun resolvePreset(
+        configPresetId: String,
         lookup: suspend (String) -> TavernPreset?,
         builtin: suspend () -> TavernPreset?,
     ): Payload? {
-        sessionPresetId?.takeIf { it.isNotBlank() }?.let { id ->
-            lookup(id)?.let { return Payload(it, PayloadSource.SESSION) }
-        }
-        assistantPresetId.takeIf { it.isNotBlank() }?.let { id ->
-            lookup(id)?.let { return Payload(it, PayloadSource.ASSISTANT) }
+        configPresetId.takeIf { it.isNotBlank() }?.let { id ->
+            lookup(id)?.let { return Payload(it, PayloadSource.CONFIG) }
         }
         return builtin()?.let { Payload(it, PayloadSource.BUILTIN) }
     }
+
+    /** 生效注入模式（[effectiveConfig] 产物的便捷取键；SIMPLE = 永久默认 = 保险丝，禁改）。 */
+    fun modeOf(config: SessionConfig): PromptMode = config.promptMode
 }

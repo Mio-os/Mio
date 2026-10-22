@@ -17,7 +17,6 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.core.domain.prompt.pipeline.PromptRouteResolver
 import com.mine.minechat.core.domain.task.TaskModelResolver
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.DEFAULT_COMPRESS_KEEP_PERCENT
@@ -213,17 +212,15 @@ private fun ConfigTiles(
 }
 
 /**
- * 绑定 tile 值 = 注入模式优先（B5，路线唯一权威 → st-boundary.md §1 第 5 条）：
+ * 绑定 tile 值 = 注入模式优先（路线唯一权威 → st-boundary.md §1 第 5 条）：
  *  - SIMPLE ⇒「普通提示 · 绑定不生效」（绑定可保存但不消费，D5）；
  *  - PRESET ⇒ 载荷来源短值：「预设 · 助手绑定」/「预设 · 内置默认」（具体名在 sheet/绑定页）。
- * 生效模式合并（覆盖 → 助手 → SIMPLE）只经 [PromptRouteResolver]，本处不自算。
+ * 生效合并 = `PromptRouteResolver.effectiveConfig`（#47 快照制：config 值优先，null = 新聊天态哨兵
+ * ⇒ 助手当前值一次；B4 统一收编生效流），本处就地写哨兵链。
  */
 @Composable
 private fun bindingModeValue(assistant: Assistant?, sessionPromptMode: PromptMode?): String {
-    val effective = PromptRouteResolver.effectiveMode(
-        sessionPromptMode,
-        assistant?.promptMode ?: PromptMode.DEFAULT,
-    )
+    val effective = sessionPromptMode ?: assistant?.promptMode ?: PromptMode.DEFAULT
     return if (effective == PromptMode.PRESET) {
         if (assistant?.presetId.isNullOrBlank()) stringResource(R.string.chat_config_binding_builtin)
         else stringResource(R.string.chat_config_binding_preset_bound)

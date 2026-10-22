@@ -16,6 +16,7 @@ import com.mine.minechat.core.model.ModelAbility
 import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.ToolCall
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.model.forType
@@ -73,12 +74,16 @@ internal sealed interface AgentModel {
 /** 真会话存取器：开子（建会话行 + 任务 user 消息）/ 收子（整轮 assistant 消息 + usage）。 */
 internal class SubagentRunStore(
     private val sessions: SessionRepository,
+    private val assistants: AssistantRepository,
     private val messages: MessageRepository,
 ) {
     /**
-     * [originMessageId] = 出生锚（v36 行随消息存亡）：派发本子会话的那条助手消息 id
+     * [originMessageId] = 出生锚（行随消息存亡）：派发本子会话的那条助手消息 id
      * （主聊天 = 在飞 replyId；孙代 = 子代理自己的 "sa-<childId>" 终稿消息）。
      * 锚指向的消息被删 ⇒ 本行成孤儿 ⇒ 由扫除口清掉；null = 无锚永生（仅非生成直调面可达）。
+     *
+     * **建行即快照定型**（#47 D1）：子代理会话同样在创建瞬间读父助手当时值整包冻结
+     * （`SessionConfig.of`），此后助手改不回溯——子代理与主会话同源出厂数据。
      */
     suspend fun openChild(
         childId: String,
@@ -90,6 +95,7 @@ internal class SubagentRunStore(
         originMessageId: String? = null,
     ) {
         val now = System.currentTimeMillis()
+        val assistant = assistants.getById(assistantId) ?: return
         sessions.upsert(
             ChatSession(
                 id = childId,
@@ -100,6 +106,7 @@ internal class SubagentRunStore(
                 updatedAt = now,
                 parentSessionId = parentSessionId,
                 originMessageId = originMessageId,
+                config = SessionConfig.of(assistant),
             ),
         )
         messages.appendUser(childId, "su-$childId", listOf(ChatMessagePart.Text(task)), parentId = null)

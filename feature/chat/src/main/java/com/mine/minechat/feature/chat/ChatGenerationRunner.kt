@@ -23,7 +23,7 @@ import com.mine.minechat.core.model.GenerationStats
 import com.mine.minechat.core.model.GenerationStatsCollector
 import com.mine.minechat.core.model.NativeBlock
 import com.mine.minechat.core.model.PromptMessage
-import com.mine.minechat.core.model.PromptMode
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.model.ToolCall
 import com.mine.minechat.core.model.forType
@@ -61,8 +61,8 @@ internal class ChatGenerationRunner(
     /** 共用生成管线：解析模型/服务商 → 拼 prompt → 流式累积 → 回调增量 / 收尾。 */
     suspend fun generate(
         assistant: Assistant,
-        /** 会话级注入模式覆盖（null = 未覆盖 ⇒ 继承助手；路线唯一权威 → st-boundary.md §1 第 5 条）。 */
-        sessionPromptMode: PromptMode?,
+        /** 会话配置快照（#47：生成零引用，路线/载荷/开关全读这份；null = 新聊天/坏 JSON 哨兵）。 */
+        sessionConfig: SessionConfig?,
         history: List<ChatMessage>,
         userInput: List<ChatMessagePart>,
         /** 收到首个内容 delta 时回调（每轮首个 delta 各回调一次——同时熄灭首响等待与轮间等待；按次传入以支持跨会话并发）。 */
@@ -87,8 +87,8 @@ internal class ChatGenerationRunner(
         }
         val parts = mutableListOf<ChatMessagePart>()
         val startedAt = System.currentTimeMillis()
-        // ST 组装管线全链（模式路由/载荷解析在 ChatPromptAssembler 经 PromptRouteResolver，语义见其 KDoc）；{{model}} 宏取 wire 名
-        val assembled = promptAssembler.assemble(assistant, sessionPromptMode, model.wireId, history, userInput)
+        // ST 组装管线全链（#47 快照制：模式路由/载荷/开关经会话 config，语义见 ChatPromptAssembler KDoc）；{{model}} 宏取 wire 名
+        val assembled = promptAssembler.assemble(assistant, sessionConfig, model.wireId, history, userInput)
         var messages = assembled.messages.toMutableList()
         var round = 0
         // 工具循环预算（方案 D5/D6）：窗口未手填按默认 262000，模型行缺失 = 0 = 预算闸禁用；溢出恢复每次生成只试一次

@@ -9,6 +9,7 @@ import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.core.model.RegexScript
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.TavernPreset
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -44,26 +45,29 @@ class ChatDisplayScripts(
     private val sessionRepo: SessionRepository,
 ) {
 
-    /** 当前会话的注入模式（#47：config 快照值；null = 新聊天未落库态）。 */
-    private val sessionMode: Flow<PromptMode?> = selection.selectedSessionId
+    /** 当前会话的配置快照（#47；null = 新聊天未落库态 ⇒ effectiveConfig 回退助手当前值一次）。 */
+    private val sessionConfig: Flow<SessionConfig?> = selection.selectedSessionId
         .flatMapLatest { sid ->
             if (sid.isNullOrBlank()) flowOf(null)
-            else sessionRepo.observeById(sid).map { it?.config?.promptMode }
+            else sessionRepo.observeById(sid).map { it?.config }
         }
 
     val scripts: Flow<List<RegexScript>> =
-        combine(currentAssistant(), sessionMode, presetRepo.presets) { assistant, sMode, headers ->
-            Triple(assistant, PromptRouteResolver.effectiveMode(sMode, assistant?.promptMode ?: PromptMode.DEFAULT), headers)
+        combine(currentAssistant(), sessionConfig, presetRepo.presets) { assistant, config, headers ->
+            // 未选中助手（理论不可达）⇒ 空包兜底：三级全空产出零脚本
+            val cfg = assistant?.let { PromptRouteResolver.effectiveConfig(config, it) } ?: SessionConfig()
+            Triple(assistant, cfg, headers)
         }
             .distinctUntilChanged()
-            .flatMapLatest { (assistant, mode, headers) ->
+            .flatMapLatest { (assistant, cfg, headers) ->
+                // #47 零引用：开关与引用全读会话快照（助手流仅供 effectiveConfig 哨兵回退）
                 val privateFlow: Flow<List<RegexScript>> =
-                    if (assistant != null && assistant.regexEnabled) regexRepo.observeByOwner(assistant.id)
+                    if (assistant != null && cfg.regexEnabled) regexRepo.observeByOwner(assistant.id)
                     else flowOf(emptyList())
                 // 预设内置脚本 = 绑定载荷的一部分：仅 PRESET 收集（口径同组装侧；SIMPLE 下绑定不消费）
                 val presetFlow: Flow<List<RegexScript>> =
-                    if (mode == PromptMode.PRESET) {
-                        val presetId = resolvePresetId(assistant, headers)
+                    if (cfg.promptMode == PromptMode.PRESET) {
+                        val presetId = resolvePresetId(cfg.presetId, headers)
                         if (presetId != null) regexRepo.observeByPreset(presetId) else flowOf(emptyList())
                     } else {
                         flowOf(emptyList())
@@ -73,7 +77,7 @@ class ChatDisplayScripts(
                         addAll(privateScripts)
                         addAll(presetScripts)
                         val byId = globals.associateBy { it.id }
-                        assistant?.referencedRegexScriptIds?.forEach { id -> byId[id]?.let { add(it) } }
+                        cfg.referencedRegexScriptIds.forEach { id -> byId[id]?.let { add(it) } }
                     }
                 }
             }
@@ -88,8 +92,6 @@ class ChatDisplayScripts(
      * 预设内置脚本取值口径（头表在案才返回，悬空/未绑 = null = 无预设内置脚本；
      * **仅在 PRESET 模式被消费**——SIMPLE 下调用方根本不进本分支，绑定不消费是铁律）。
      */
-    private fun resolvePresetId(assistant: Assistant?, headers: List<TavernPreset>): String? {
-        val bound = assistant?.presetId ?: return null
-        return bound.takeIf { headers.any { header -> header.id == bound } }
-    }
+    private fun resolvePresetId(configPresetId: String, headers: List<TavernPreset>): String? =
+        configPresetId.takeIf { bound -> headers.any { header -> header.id == bound } }
 }

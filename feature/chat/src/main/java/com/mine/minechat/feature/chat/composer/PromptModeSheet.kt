@@ -15,7 +15,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.EntityOptionRow
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.core.domain.prompt.pipeline.PromptRouteResolver
 import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.feature.chat.R
 import org.koin.androidx.compose.koinViewModel
@@ -63,8 +62,9 @@ private fun PromptModeContent(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        // 生效说明：合并（覆盖 → 助手 → SIMPLE）只经 PromptRouteResolver，本 sheet 不自算
-        val effective = PromptRouteResolver.effectiveMode(sessionMode, assistantMode ?: PromptMode.DEFAULT)
+        // 生效说明（#47 快照制：config 值优先；null = 新聊天未落库态哨兵 ⇒ 助手当前值一次）；
+        // 合并语义 = PromptRouteResolver.effectiveConfig，B4 统一收编生效流
+        val effective = sessionMode ?: assistantMode ?: PromptMode.DEFAULT
         val effectiveLabel = stringResource(
             if (effective == PromptMode.PRESET) R.string.chat_prompt_mode_preset
             else R.string.chat_prompt_mode_simple,
