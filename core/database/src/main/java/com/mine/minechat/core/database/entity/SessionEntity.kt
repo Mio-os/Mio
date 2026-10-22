@@ -20,7 +20,7 @@ import androidx.room.PrimaryKey
             onDelete = ForeignKey.CASCADE,
         ),
     ],
-    indices = [Index("assistant_id")],
+    indices = [Index("assistant_id"), Index("parent_session_id")],
 )
 data class SessionEntity(
     @PrimaryKey val id: String,
@@ -30,4 +30,6 @@ data class SessionEntity(
     @ColumnInfo(name = "created_at") val createdAt: Long = 0L,
     @ColumnInfo(name = "updated_at") val updatedAt: Long = 0L,
     val pinned: Boolean = false,
+    /** 父会话 id（真会话化 2026-10-22）：null = 正常会话；非 null = 子代理会话（侧边栏排除、面板按此查询）。 */
+    @ColumnInfo(name = "parent_session_id") val parentSessionId: String? = null,
 )

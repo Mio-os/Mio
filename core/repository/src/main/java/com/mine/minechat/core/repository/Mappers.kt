@@ -168,6 +168,7 @@ internal fun ChatSession.toEntity(
     createdAt = createdAt,
     updatedAt = updatedAt,
     pinned = pinned,
+    parentSessionId = parentSessionId,
 )
 
 internal fun SessionEntity.toDomain() = ChatSession(
@@ -178,6 +179,7 @@ internal fun SessionEntity.toDomain() = ChatSession(
     createdAt = createdAt,
     updatedAt = updatedAt,
     pinned = pinned,
+    parentSessionId = parentSessionId,
 )
 
 // ---- Message ----

@@ -7,8 +7,11 @@ import kotlinx.coroutines.flow.Flow
  * 会话仓库（仅定义接口，实现在 data 模块）。会话归属于某个助手。
  */
 interface SessionRepository {
-    /** 某助手的会话列表（按最后活跃时间倒序） */
+    /** 某助手的会话列表（按最后活跃时间倒序；**已排除子代理会话**——真会话化 2026-10-22）。 */
     fun observeByAssistant(assistantId: String): Flow<List<ChatSession>>
+
+    /** 子代理面板：某父会话名下的子代理会话（新→旧；真会话化 2026-10-22）。 */
+    fun observeChildren(parentSessionId: String): Flow<List<ChatSession>>
 
     suspend fun getById(id: String): ChatSession?
 

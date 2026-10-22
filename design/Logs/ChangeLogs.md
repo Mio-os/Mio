@@ -17,6 +17,12 @@
 - **验证**：`:core:domain:test` 全绿（新增 `TaskModelResolverTest` 3 例）+ 相关模块编译 + `:app:assembleDebug` + lineGate 硬门绿；未装机。
 - **连带**：docs/上下文压缩实现.md（§2.1 三态表 / §6.4 / 护栏 G5）+ architecture.md 两处 + 待办清单 #16 口径 + FILETREE（ModelInfo / ModelFormSheet / ModelEntity / TaskModelResolver / AssistantCompressParts / 新测试 / design 区两行）。
 
+## 2026-10-22 · 子代理真会话化（架构对齐 DSH：subagent.db 退役，子代理 = 主库真会话）
+
+- **改了什么**：**主库 v33→v34**（session 加 `parent_session_id` 列 ⇒ **清库**）；子代理会话 = **主库真会话**（侧边栏排除，面板 = observeChildren 查询）；transcript = **主消息树**（任务 = user 消息；整轮 = 一条 assistant 消息 parts = [Thinking,Tool,Text…]——与主聊天一次回环同构，**映射层退役**）；`agent_run/agent_send` 三入口重写为 SubagentRunStore（openChild/closeChild）+ SubagentPartsBuilder（整轮 parts 累积）；`SessionRepository` + observeChildren + 删父级联删子；`SubagentLiveBus` + runningIds（运行态判定 + 面板状态）；**退役**：`core:subagent` 模块整删、SubagentSessionRepository/SubagentTranscriptMapper/启动对账全拆；SubagentChatScreen 改读主消息树原生渲染（零映射）；测试重写（FakeMessageRepository + 真会话断言）。
+- **影响什么逻辑**：子代理与主聊天**同库同渲染同机器**——滚动/装箱/统计/思考/inset 全部构造继承；「与主聊天不一致」类 bug 结构性消失；删父会话级联删子会话；侧边栏不再出现子代理；数据对账不再需要（消息树自洽）。
+- **验证**：core:domain 462+ / core:tools **44** / feature:chat / workenv 单测 + assembleDebug + lineGate **全绿**。
+- **连带**：FILETREE（大改见提交 diff）；主库 v34 清库（用户已批）。
 ## 2026-10-22 · 子代理三连修：思考档位继承 / 终稿 usage 统计行 / 整轮聚合块装箱
 
 - **改了什么**：① **思考继承**：`TaskAgentSpec/Runner` 加 `extraBody`，三个派发入口（同步/后台/续聊）用与主聊天逐字同款 `AgentToolCore.buildExtraBody(assistant, provider)`（`thinking.forType(provider.type).buildExtraBody()`）——主会话开「低」子代理即带「低」；② **usage 统计行**：mapper 整轮 usage 挂聚合消息 → `MessageStatsLine` 同款显示（`stats==null` 优雅降级只画 token 块，主聊天恒双块零变化）；③ **整轮聚合**：`SubagentTranscriptMapper` 重写——整个子代理运行 = **一条 assistant ChatMessage**（parts = [Thinking,Text?,Tool,…,Text(终稿)]）→ 分组/块装箱（>3 可折块进 FoldedBoxCard）/终稿盒外全部经 MessageBubble 免费回归。顺带修三处陈年暗伤：续聊路径 reasoning 落库（h.drop 锚曾静默失配）、终稿前的最终思考三入口统一落库、live 总线步末与终态三入口统一清空（终稿不再重复显示）；页面流式并入轮消息（live parts 追加到聚合消息末尾，非独立气泡）。

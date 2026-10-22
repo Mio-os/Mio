@@ -3,20 +3,21 @@ package com.mine.minechat.core.tools.local
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
-import com.mine.minechat.core.domain.repository.ChatStreamRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
-import com.mine.minechat.core.domain.repository.SubagentSessionRepository
 import com.mine.minechat.core.domain.task.agent.TaskAgentResult
 import com.mine.minechat.core.domain.tool.AgentEventBus
 import com.mine.minechat.core.domain.tool.SubagentLiveBus
 import com.mine.minechat.core.domain.tool.Tool
+import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.ModelAbility
 import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.ToolCall
+import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.model.forType
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -29,22 +30,25 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-/** 子代理工具共享依赖（run / send 两件共用；递归 spawn 由 [childTools] 现场构造）。public：app DI 现场装配。 */
+/**
+ * 子代理工具共享层（真会话化 2026-10-22）：子代理 = **主库真会话**（parentSessionId 标记），
+ * transcript = **主消息树**（任务 = user 消息；整轮 = 一条 assistant 消息的 parts）——
+ * 与主聊天同一套存储/渲染/统计，subagent.db 退役。
+ */
 class AgentToolDeps(
     val models: ModelRepository,
     val providers: ProviderRepository,
-    val streams: ChatStreamRepository,
+    val streams: com.mine.minechat.core.domain.repository.ChatStreamRepository,
     val selection: ChatSelection,
     val sessions: SessionRepository,
     val assistants: AssistantRepository,
     /** 子代理本地工具集（按父助手勾组过滤、不含 agent 组）。 */
     val childLocalTools: (List<String>) -> List<Tool>,
-    val subagents: SubagentSessionRepository,
-    /** 完成通知落库口（T4b 后台子代理用；null = 不补通知 = 测试/旧装配）。 */
-    val messages: MessageRepository? = null,
-    /** 后台事件总线（T6 事件喂回；null = 不发事件 = 测试/旧装配）。 */
+    /** 真会话 transcript 落库口（主消息树：appendUser/appendAssistant/getTimeline）。 */
+    val messages: MessageRepository,
+    /** 完成事件总线（父会话注入通知）。 */
     val events: AgentEventBus? = null,
-    /** 实时增量总线（只读页流式；null = 不流式）。 */
+    /** 实时增量总线（页面流式 + runningIds）。 */
     val live: SubagentLiveBus? = null,
 ) {
     /** 子代理工具集 = 父勾组（− agent）+ 深度未到层顶的 spawn（递归由 depth 控制）。 */
@@ -60,13 +64,90 @@ internal sealed interface AgentModel {
     data class Unavailable(val reason: String) : AgentModel
 }
 
-/** 子代理工具共享常量与纯函数（JVM 单测直钉 JSON 编解码与报告帧）。 */
+/** 真会话存取器：开子（建会话行 + 任务 user 消息）/ 收子（整轮 assistant 消息 + usage）。 */
+internal class SubagentRunStore(
+    private val sessions: SessionRepository,
+    private val messages: MessageRepository,
+) {
+    suspend fun openChild(childId: String, parentSessionId: String, assistantId: String, modelId: String?, description: String?, task: String) {
+        val now = System.currentTimeMillis()
+        sessions.upsert(
+            ChatSession(
+                id = childId,
+                title = (description ?: task).take(24),
+                assistantId = assistantId,
+                modelId = modelId,
+                createdAt = now,
+                updatedAt = now,
+                parentSessionId = parentSessionId,
+            ),
+        )
+        messages.appendUser(childId, "su-$childId", listOf(ChatMessagePart.Text(task)), parentId = null)
+    }
+
+    suspend fun closeChild(childId: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?) {
+        if (parts.isNotEmpty()) {
+            messages.appendAssistant(childId, "sa-$childId", parentId = "su-$childId", parts = parts, modelId = modelId, usage = usage)
+        }
+        sessions.touch(childId)
+    }
+}
+
+/** 整轮 parts 累积器：思考成块 + 每步正文/工具调用 + 工具结果回填（与主聊天一次回环的消息同构）。 */
+internal class SubagentPartsBuilder {
+    private val parts = mutableListOf<ChatMessagePart>()
+    private var reasoning = StringBuilder()
+
+    fun onThinking(delta: String) {
+        reasoning.append(delta)
+    }
+
+    /** 步末（onHistory fresh 批次）：思考冲刷成块 + assistant 正文/工具调用 + tool 结果回填。 */
+    fun onStep(fresh: List<com.mine.minechat.core.model.PromptMessage>) {
+        flushThinking()
+        fresh.forEach { message ->
+            when (message.role) {
+                "assistant" -> {
+                    val text = message.texts.joinToString("")
+                    if (text.isNotBlank()) parts += ChatMessagePart.Text(text)
+                    message.toolCalls.forEach { call ->
+                        parts += ChatMessagePart.Tool(name = call.name, arguments = call.arguments.toString())
+                    }
+                }
+                "tool" -> {
+                    val name = message.toolName ?: "tool"
+                    val index = parts.indexOfLast { it is ChatMessagePart.Tool && it.name == name && it.content.isEmpty() }
+                    if (index >= 0) {
+                        parts[index] = (parts[index] as ChatMessagePart.Tool).copy(content = message.texts.joinToString(""))
+                    } else {
+                        parts += ChatMessagePart.Tool(name = name, content = message.texts.joinToString(""))
+                    }
+                }
+            }
+        }
+    }
+
+    /** 终稿 parts：累积 parts + 末步思考 + 报告正文（失败时 report 为错误文本）。 */
+    fun finalParts(report: String?): List<ChatMessagePart> {
+        flushThinking()
+        val out = parts.toMutableList()
+        if (!report.isNullOrBlank()) out += ChatMessagePart.Text(report)
+        return out
+    }
+
+    private fun flushThinking() {
+        val thought = reasoning.toString().trim()
+        if (thought.isNotEmpty()) {
+            parts += ChatMessagePart.Thinking(content = thought, finishedAt = 1L)
+            reasoning.setLength(0)
+        }
+    }
+}
+
+/** 子代理工具共享常量与纯函数。 */
 internal object AgentToolCore {
     const val MAX_STEPS = 16
     const val MAX_DEPTH = 3
-
-    /** 每父会话保留的子代理会话数（超出清理最旧，防 transcript 无界增长）。 */
-    const val KEEP_SESSIONS = 50
 
     val SYSTEM_PROMPT = """
         你是主对话派出的子代理，只负责「独立完成下面这一件事」并交回书面报告。
@@ -93,6 +174,12 @@ internal object AgentToolCore {
         return AgentModel.Ready(model.wireId, provider)
     }
 
+    /** 与主聊天逐字同款（ChatGenerationRunner:157）：助手思考配置 → 协议 extraBody（思考档位继承）。 */
+    fun buildExtraBody(
+        assistant: com.mine.minechat.core.model.Assistant,
+        provider: com.mine.minechat.core.model.Provider,
+    ): JsonObject? = assistant.thinking.forType(provider.type).buildExtraBody()
+
     /** 报告帧（含子代理 id，续聊时模型据此回指）：来源标注 + 非指令声明。 */
     fun frame(subagentId: String, report: String, result: TaskAgentResult): String {
         val usage = result.usage
@@ -105,7 +192,11 @@ internal object AgentToolCore {
         }
     }
 
-    /** assistant 回合的工具调用 → JSON（历史重建用；空表 = null）。 */
+    /** 工具参数串 → JsonObject（agent_send 历史重建用；坏串 = 空对象）。 */
+    fun parseArguments(json: String): JsonObject =
+        runCatching { Json.parseToJsonElement(json).jsonObject }.getOrDefault(JsonObject(emptyMap()))
+
+    // 旧接口兼容（序列化/解析工具调用，agent_send 历史重建用）
     fun serializeToolCalls(calls: List<ToolCall>): String? {
         if (calls.isEmpty()) return null
         return buildJsonArray {
@@ -121,14 +212,6 @@ internal object AgentToolCore {
         }.toString()
     }
 
-    /** 与主聊天逐字同款（ChatGenerationRunner:157）：助手思考配置 → 协议 extraBody（思考档位继承）。 */
-    fun buildExtraBody(
-        assistant: com.mine.minechat.core.model.Assistant,
-        provider: com.mine.minechat.core.model.Provider,
-    ): kotlinx.serialization.json.JsonObject? = assistant.thinking.forType(provider.type).buildExtraBody()
-// forType 扩展（Map<ProviderType, ThinkingConfig> → 该协议配置；与主聊天 ChatGenerationRunner 同源）
-
-    /** JSON → 工具调用（坏 JSON = 空表，不炸历史重建）。 */
     fun parseToolCalls(json: String?): List<ToolCall> {
         if (json.isNullOrBlank()) return emptyList()
         return runCatching {

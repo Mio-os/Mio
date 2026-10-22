@@ -8,8 +8,17 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface SessionDao {
-    @Query("SELECT * FROM session WHERE assistant_id = :assistantId ORDER BY pinned DESC, updated_at DESC")
+    /** 侧边栏会话列表：排除子代理会话（parent_session_id IS NULL = 正常会话；真会话化 2026-10-22）。 */
+    @Query("SELECT * FROM session WHERE assistant_id = :assistantId AND parent_session_id IS NULL ORDER BY pinned DESC, updated_at DESC")
     fun observeByAssistant(assistantId: String): Flow<List<SessionEntity>>
+
+    /** 子代理面板：某父会话名下的子代理会话（新→旧）。 */
+    @Query("SELECT * FROM session WHERE parent_session_id = :parentSessionId ORDER BY created_at DESC")
+    fun observeChildren(parentSessionId: String): Flow<List<SessionEntity>>
+
+    /** 父会话的子代理会话 id（删父级联删子用）。 */
+    @Query("SELECT id FROM session WHERE parent_session_id = :parentSessionId")
+    suspend fun childIds(parentSessionId: String): List<String>
 
     @Query("SELECT * FROM session WHERE id = :id")
     suspend fun getById(id: String): SessionEntity?

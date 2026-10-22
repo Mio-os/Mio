@@ -5,13 +5,14 @@ import com.mine.minechat.core.domain.task.agent.TaskAgentRunner
 import com.mine.minechat.core.domain.task.agent.TaskAgentSpec
 import com.mine.minechat.core.domain.tool.AGENT_TOOL_ID
 import com.mine.minechat.core.domain.tool.Tool
+import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.PromptMessage
-import com.mine.minechat.core.model.SubagentMessage
-import com.mine.minechat.core.model.SubagentStatus
-import com.mine.minechat.core.model.TokenUsage
+import com.mine.minechat.core.model.ToolCall
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.ToolSource
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
@@ -19,12 +20,11 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import java.util.UUID
 
 /**
- * 子代理续聊工具（T4 续聊，对齐 DSH 本地子会话的 `send_message`）：给一个已结束的子代理会话
- * 追加一条 user 消息 → 用**存库的完整历史**重建上下文继续跑 → 报告帧回主模型。
- * 同步语义（与 run 一致）；只能对「当前父会话名下、非运行中」的子代理使用。
+ * 子代理续聊工具（真会话化 2026-10-22）：给一个已结束的子代理**真会话**追加消息——
+ * 从主消息树重建历史（Text/Tool parts → PromptMessages）→ 追加 user → 继续回环 →
+ * 收尾再一条 assistant 消息。只能对当前父会话名下、非运行中的子代理使用。
  */
 class AgentSendTool(private val deps: AgentToolDeps) : Tool {
 
@@ -39,8 +39,8 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
             put(
                 "properties",
                 buildJsonObject {
-                    put("subagent_id", prop("子代理会话 id（报告帧里的 sub-xxxxxxxx）"))
-                    put("message", prop("要追加给子代理的消息（自包含；它会带着自己的历史继续干活）"))
+                    put("subagent_id", buildJsonObject { put("type", "string"); put("description", "子代理会话 id（报告帧里的 sub-xxxxxxxx）") })
+                    put("message", buildJsonObject { put("type", "string"); put("description", "要追加给子代理的消息（自包含；它会带着自己的历史继续干活）") })
                 },
             )
             put("required", buildJsonArray { add("subagent_id"); add("message") })
@@ -55,171 +55,154 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
         if (subagentId.isEmpty()) return err("缺少参数 subagent_id。")
         if (message.isEmpty()) return err("缺少参数 message。")
 
-        val row = deps.subagents.getById(subagentId)
-            ?: return err("未找到子代理会话 $subagentId（可能已被清理，或属于其他进程）。")
-        if (row.status == SubagentStatus.RUNNING) return err("子代理正在运行，等它结束后再发消息。")
+        val session = deps.sessions.getById(subagentId)
+            ?: return err("未找到子代理会话 $subagentId（可能已被清理）。")
+        if (session.parentSessionId == null) return err("$subagentId 不是子代理会话。")
         val currentSessionId = deps.selection.selectedSessionId.value
             ?: return err("缺少会话上下文（无选中会话）。")
-        if (currentSessionId != row.parentSessionId) return err("该子代理不属于当前会话，无法续聊。")
-        val parentSession = deps.sessions.getById(row.parentSessionId)
+        if (currentSessionId != session.parentSessionId) return err("该子代理不属于当前会话，无法续聊。")
+        if (deps.live?.runningIds?.value?.contains(subagentId) == true) return err("子代理正在运行，等它结束后再发消息。")
+
+        val timeline = deps.messages.getTimeline(subagentId)
+        if (timeline.messages.isEmpty()) return err("子代理历史为空，无法续聊。")
+        val parentSessionId = session.parentSessionId ?: return err("子代理会话缺少父会话标记。")
+        val parentSession = deps.sessions.getById(parentSessionId)
             ?: return err("父会话已删除，无法续聊。")
         val assistantId = deps.selection.currentAssistantId.value.ifBlank { parentSession.assistantId }
         val assistant = deps.assistants.getById(assistantId)
             ?: return err("助手已删除，无法续聊。")
-        val modelId = row.modelId?.takeIf { it.isNotBlank() } ?: assistant.modelId
+        val modelId = session.modelId?.takeIf { it.isNotBlank() } ?: assistant.modelId
         val model = when (val m = AgentToolCore.resolveModel(deps.models, deps.providers, modelId)) {
             is AgentModel.Unavailable -> return err("子代理模型不可用：${m.reason}")
             is AgentModel.Ready -> m
         }
-
         val extraBody = AgentToolCore.buildExtraBody(assistant, model.provider)
-        val messages = deps.subagents.getMessages(subagentId)
-        if (messages.isEmpty()) return err("子代理历史为空，无法续聊。")
-        val lastSeq = messages.last().seq
+
+        // 历史重建：主消息树 → PromptMessages（Text → texts；Tool part → 工具调用 + 结果；Thinking 不回传）
+        val history = mutableListOf<PromptMessage>()
+        timeline.messages.forEach { chatMessage ->
+            when (chatMessage.role) {
+                ChatRole.User -> history += PromptMessage(
+                    role = "user",
+                    texts = chatMessage.parts.filterIsInstance<ChatMessagePart.Text>().map { it.content },
+                )
+                ChatRole.Assistant -> {
+                    val tools = chatMessage.parts.filterIsInstance<ChatMessagePart.Tool>()
+                    val texts = chatMessage.parts.filterIsInstance<ChatMessagePart.Text>().map { it.content }
+                    if (tools.isEmpty()) {
+                        if (texts.isNotEmpty()) history += PromptMessage("assistant", texts)
+                    } else {
+                        val calls = tools.mapIndexed { index, part ->
+                            ToolCall(id = "call-$index-${part.name}", name = part.name, arguments = AgentToolCore.parseArguments(part.arguments))
+                        }
+                        history += PromptMessage("assistant", texts, toolCalls = calls)
+                        tools.forEachIndexed { index, part ->
+                            history += PromptMessage(
+                                role = "tool",
+                                texts = listOf(part.content),
+                                toolCallId = calls[index].id,
+                                toolName = part.name,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        // 追加新 user 消息（挂链尾）
+        val tailId = timeline.messages.lastOrNull()?.id
+        val newUserMessageId = "su-$subagentId-" + UUID.randomUUID().toString().take(6)
         runCatching {
-            deps.subagents.appendMessages(
-                listOf(
-                    SubagentMessage(
-                        id = UUID.randomUUID().toString(),
-                        subagentId = subagentId,
-                        seq = lastSeq + 1,
-                        role = "user",
-                        text = message,
-                        createdAt = System.currentTimeMillis(),
-                    ),
-                ),
-            )
-            // 运行态标记（UI 可显示 running；失败吞掉不阻断）
-            deps.subagents.update(row.copy(status = SubagentStatus.RUNNING, error = null, finishedAt = null))
+            deps.messages.appendUser(subagentId, newUserMessageId, listOf(ChatMessagePart.Text(message)), parentId = tailId)
+            deps.sessions.touch(subagentId)
         }
 
-        val history = messages.map { it.toPromptMessage() } + PromptMessage("user", listOf(message))
-        var seq = lastSeq + 2
-        var persisted = history.size
-        val reasoning = StringBuilder()
+        val builder = SubagentPartsBuilder()
+        deps.live?.markRunning(subagentId)
+        val seed = history + PromptMessage("user", listOf(message))
+        var persisted = seed.size
         val onHistory: suspend (List<PromptMessage>) -> Unit = { h ->
             val fresh = h.drop(persisted)
-            if (fresh.isNotEmpty()) {
-                val rows = mutableListOf<SubagentMessage>()
-                val thought = reasoning.toString().trim()
-                if (thought.isNotEmpty()) {
-                    rows += SubagentMessage(id = UUID.randomUUID().toString(), subagentId = subagentId, seq = seq++, role = "reasoning", text = thought)
-                    reasoning.setLength(0)
-                }
-                rows += fresh.map { it.toSubagentMessage(subagentId, seq++) }
-                runCatching { deps.subagents.appendMessages(rows) }
-                deps.live?.clear(subagentId)
-            }
+            if (fresh.isNotEmpty()) builder.onStep(fresh)
+            deps.live?.clear(subagentId)
             persisted = h.size
         }
 
         val outcome = try {
             runner.run(
                 TaskAgentSpec(
-                    seed = history,
+                    seed = seed,
                     wireModelId = model.wireId,
                     provider = model.provider,
                     tools = deps.childTools(
                         assistant.localTools.filter { it != AGENT_TOOL_ID },
-                        childDepth = row.depth + 1,
+                        childDepth = AgentToolCore.MAX_DEPTH, // 续聊不再往下派发（边界收敛）
                         maxDepth = AgentToolCore.MAX_DEPTH,
                     ),
                     maxSteps = AgentToolCore.MAX_STEPS,
                     extraBody = extraBody,
                     onHistory = onHistory,
                     onTextDelta = { deps.live?.appendText(subagentId, it) },
-                    onThinkingDelta = { reasoning.append(it); deps.live?.appendReasoning(subagentId, it) },
+                    onThinkingDelta = {
+                        builder.onThinking(it)
+                        deps.live?.appendReasoning(subagentId, it)
+                    },
                 ),
             )
         } catch (e: CancellationException) {
-            finish(subagentId, SubagentStatus.CANCELLED, error = "已取消")
+            finishQuietly(subagentId, builder.finalParts("❌ 已取消。"), modelId, tailId)
             throw e
         } catch (e: Throwable) {
-            finish(subagentId, SubagentStatus.FAILED, error = e.message ?: e.javaClass.simpleName)
+            finishQuietly(subagentId, builder.finalParts("❌ 子代理失败：${e.message ?: e.javaClass.simpleName}"), modelId, tailId)
             throw e
         }
+        deps.live?.markEnded(subagentId)
 
         return when (outcome) {
             is TaskAgentOutcome.Success -> {
                 val report = outcome.result.text.trim()
                 if (report.isEmpty()) {
-                    finish(subagentId, SubagentStatus.FAILED, error = "子代理未产出内容。")
+                    appendReply(subagentId, builder.finalParts("❌ 子代理未产出内容。"), modelId, tailId)
                     err("子代理未产出内容。")
                 } else {
-                    val finalThought = reasoning.toString().trim()
-                    if (finalThought.isNotEmpty()) {
-                        runCatching { deps.subagents.appendMessages(listOf(SubagentMessage(id = UUID.randomUUID().toString(), subagentId = subagentId, seq = seq++, role = "reasoning", text = finalThought))) }
-                    }
-                    runCatching { deps.subagents.appendMessages(listOf(reportMessage(subagentId, seq, report))) }
-                    finish(
-                        subagentId,
-                        SubagentStatus.FINISHED,
-                        finalText = report,
-                        usage = plus(row.usage, outcome.result.usage),
-                    )
+                    appendReply(subagentId, builder.finalParts(report), modelId, tailId, outcome.result.usage)
                     ToolResultContent(AgentToolCore.frame(subagentId, report, outcome.result))
                 }
             }
             is TaskAgentOutcome.StepsExhausted -> {
-                finish(subagentId, SubagentStatus.FAILED, error = "达到 ${AgentToolCore.MAX_STEPS} 步上限仍未收尾（本次无报告）。")
+                appendReply(subagentId, builder.finalParts("❌ 达到 ${AgentToolCore.MAX_STEPS} 步上限仍未收尾（本次无报告）。"), modelId, tailId)
                 err("子代理达到 ${AgentToolCore.MAX_STEPS} 步上限仍未收尾（本次无报告）。")
             }
             is TaskAgentOutcome.Failed -> {
-                finish(subagentId, SubagentStatus.FAILED, error = outcome.reason)
+                appendReply(subagentId, builder.finalParts("❌ 子代理失败：${outcome.reason}"), modelId, tailId)
                 err("子代理失败：${outcome.reason}")
             }
         }
     }
 
-    private suspend fun finish(
+    private suspend fun appendReply(
         subagentId: String,
-        status: SubagentStatus,
-        error: String? = null,
-        finalText: String? = null,
-        usage: TokenUsage? = null,
+        parts: List<ChatMessagePart>,
+        modelId: String?,
+        tailId: String?,
+        usage: com.mine.minechat.core.model.TokenUsage? = null,
     ) {
-        deps.live?.clear(subagentId)
-        val row = deps.subagents.getById(subagentId) ?: return
+        if (parts.isEmpty()) return
+        val replyId = "sa-$subagentId-" + UUID.randomUUID().toString().take(6)
+        // 挂在最新 user 消息之后（续聊轮次各自一条 assistant，链式追加）
         runCatching {
-            deps.subagents.update(
-                row.copy(
-                    status = status,
-                    finishedAt = System.currentTimeMillis(),
-                    error = error,
-                    finalText = finalText ?: row.finalText,
-                    usage = usage ?: row.usage,
-                ),
-            )
+            deps.messages.appendAssistant(subagentId, replyId, parentId = tailId ?: "", parts = parts, modelId = modelId, usage = usage)
+            deps.sessions.touch(subagentId)
         }
     }
 
-    private fun plus(base: TokenUsage?, add: TokenUsage?): TokenUsage? {
-        if (base == null) return add
-        if (add == null) return base
-        return TokenUsage(
-            promptTokens = base.promptTokens + add.promptTokens,
-            cachedTokens = base.cachedTokens + add.cachedTokens,
-            completionTokens = base.completionTokens + add.completionTokens,
-        )
+    private suspend fun finishQuietly(subagentId: String, parts: List<ChatMessagePart>, modelId: String?, tailId: String?) {
+        deps.live?.markEnded(subagentId)
+        appendReply(subagentId, parts, modelId, tailId)
     }
 
     private fun err(message: String) = ToolResultContent("❌ $message", isError = true)
-
-    private fun prop(description: String) = buildJsonObject {
-        put("type", "string")
-        put("description", description)
-    }
 
     companion object {
         const val TOOL_NAME = "agent_send"
     }
 }
-
-/** 子会话消息 → PromptMessage（续聊重建历史；工具调用 JSON 坏则丢调用、保文本）。 */
-internal fun SubagentMessage.toPromptMessage() = PromptMessage(
-    role = role,
-    texts = listOf(text),
-    toolCalls = AgentToolCore.parseToolCalls(toolCallsJson),
-    toolCallId = toolCallId,
-    toolName = toolName,
-)

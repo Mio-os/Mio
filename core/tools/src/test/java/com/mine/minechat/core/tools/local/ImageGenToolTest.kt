@@ -63,6 +63,7 @@ class ImageGenToolTest {
 
     private class FakeSessionRepo : SessionRepository {
         override fun observeByAssistant(assistantId: String): Flow<List<ChatSession>> = flowOf(emptyList())
+        override fun observeChildren(parentSessionId: String): Flow<List<ChatSession>> = flowOf(emptyList())
         override suspend fun getById(id: String): ChatSession? = null
         override fun observeById(id: String): Flow<ChatSession?> = flowOf(null)
         override suspend fun upsert(session: ChatSession) = Unit

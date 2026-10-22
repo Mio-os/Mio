@@ -12,4 +12,6 @@ data class ChatSession(
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
     val pinned: Boolean = false,
+    /** 父会话 id（真会话化 2026-10-22）：null = 正常会话；非 null = 子代理会话（不进侧边栏，进子代理面板）。 */
+    val parentSessionId: String? = null,
 )

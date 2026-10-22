@@ -30,81 +30,62 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.icon.AppIcons
-import com.mine.minechat.core.domain.repository.AssistantRepository
+import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.repository.SettingsRepository
-import com.mine.minechat.core.domain.repository.SubagentSessionRepository
 import com.mine.minechat.core.domain.tool.SubagentLiveBus
-import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
-import com.mine.minechat.core.model.SubagentMessage
-import com.mine.minechat.core.model.SubagentSession
-import com.mine.minechat.core.model.SubagentStatus
 import com.mine.minechat.feature.chat.background.AssistantBackground
 import com.mine.minechat.feature.chat.composer.ComposerBar
 import com.mine.minechat.feature.chat.composer.ComposerBindings
 import com.mine.minechat.feature.chat.message.MessageBubble
-import com.mine.minechat.feature.chat.message.listBottomSpacingAboveInput
-import com.mine.minechat.feature.chat.message.toChatMessages
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import org.koin.compose.koinInject
 
 /**
- * 子代理会话页（2026-10-22 真路由化，用户定义：**与主聊天同一个页面，只做三处减法**）：
- *  1. 去左上角（抽屉菜单）/ 右上角（新建会话）；
- *  2. 顶栏换成 返回 + 任务 + 模型·状态·用时·token·sub-id；
- *  3. ComposerBar 只读（发送/附件/模型/手势全丢弃，草稿本地）。
- * 其余与主聊天一致：**同一 Activity 窗口**（状态栏/IME/导航条走主窗口既有设置）+
- * **视觉三件套同款**（AssistantBackground 背景层挂 hazeSource + Scaffold/顶栏透明 +
- * ComposerBar 传 hazeState/glassBlur 走毛玻璃悬浮路线——输入条不再是「贴在板上」）+
- * 同一套 MessageBubble 渲染 + LiveBus 流式逐字。
- * 背景层取**父会话的助手**（渐变/背景图与主聊天完全一致）；数据 = subagent.db transcript。
+ * 子代理会话页（真会话化 2026-10-22）：子代理 = **主库真会话**——本页 = 主聊天同窗同壳只做三减法
+ * （去左上/右上、顶栏 = 返回 + 标题 + 模型·状态·用量、ComposerBar 只读）。数据 = 主消息树
+ * （getTimeline：任务 user 消息 + 整轮 assistant 消息 parts——与主聊天同一套存储与渲染，
+ * **无映射层**）；流式 = LiveBus 追加在末位（运行中逐字；收尾落库后自动消失）。
  */
 @Composable
 fun SubagentChatScreen(subagentId: String, onBack: () -> Unit) {
-    val repo: SubagentSessionRepository = koinInject()
-    val liveBus: SubagentLiveBus = koinInject()
-    val sessionRepo: SessionRepository = koinInject()
-    val assistantRepo: AssistantRepository = koinInject()
+    val sessions: SessionRepository = koinInject()
+    val messages: MessageRepository = koinInject()
     val modelRepo: ModelRepository = koinInject()
     val settingsRepository: SettingsRepository = koinInject()
-    val session by produceState<SubagentSession?>(null, subagentId) {
-        value = runCatching { repo.getById(subagentId) }.getOrNull()
+    val liveBus: SubagentLiveBus = koinInject()
+
+    val session by produceState<com.mine.minechat.core.model.ChatSession?>(null, subagentId) {
+        value = runCatching { sessions.getById(subagentId) }.getOrNull()
     }
-    val messages by produceState(emptyList<SubagentMessage>(), subagentId) {
-        runCatching { repo.observeMessages(subagentId).collect { list -> value = list.sortedBy { it.seq } } }
+    val runningIds by liveBus.runningIds.collectAsStateWithLifecycle()
+    val running = subagentId in runningIds
+    // 时间线：打开读一次；运行态翻转（收尾落库）时重读——拿到最终 assistant 消息
+    val timeline by produceState(emptyList<ChatMessage>(), subagentId, running) {
+        value = runCatching { messages.getTimeline(subagentId).messages }.getOrDefault(emptyList())
     }
-    // 背景层 = 父会话的助手（渐变/背景图与主聊天一致；haze 毛玻璃采样源）
-    val parentAssistant by produceState<Assistant?>(null, session?.parentSessionId) {
-        val parentSessionId = session?.parentSessionId ?: return@produceState
-        value = runCatching {
-            val parent = sessionRepo.getById(parentSessionId)
-            parent?.let { assistantRepo.getById(it.assistantId) }
-        }.getOrNull()
-    }
-    // 视觉设置（毛玻璃/涌动）与主聊天同一份（首帧镜像快照，不闪默认态）
-    val effectSettings by settingsRepository.effectSettings.collectAsStateWithLifecycle(
-        initialValue = remember { settingsRepository.effectSettingsSnapshot() },
-    )
-    // 子代理模型显示名（派发时锁定存库；底行左侧与顶栏 meta 共用，口径 = ModelInfo.displayName）
+    val lastReply = timeline.lastOrNull { it.role == ChatRole.Assistant }
     val modelName by produceState("", session?.modelId) {
         val mid = session?.modelId ?: return@produceState
         value = runCatching { modelRepo.getById(mid)?.displayName }.getOrNull() ?: ""
     }
+    val effectSettings by settingsRepository.effectSettings.collectAsStateWithLifecycle(
+        initialValue = remember { settingsRepository.effectSettingsSnapshot() },
+    )
     val hazeState = rememberHazeState()
-    val chatMessages = remember(messages, session?.usage) { messages.toChatMessages(usage = session?.usage) }
     val live by liveBus.live.collectAsStateWithLifecycle()
     val liveItem = live?.takeIf { it.subagentId == subagentId && (it.text.isNotEmpty() || it.reasoning.isNotEmpty()) }
     var draft by rememberSaveable { mutableStateOf("") }
 
     Box(Modifier.fillMaxSize()) {
-        // 背景层 = 毛玻璃采样源（同 ChatScreenFrame：hazeSource 标背景层而非 Scaffold）
+        // 背景层 = 毛玻璃采样源（父会话背景随子会话模型/助手；真会话化：与主聊天同一背景层）
         AssistantBackground(
-            assistant = parentAssistant,
+            assistant = null,
             modifier = Modifier
                 .fillMaxSize()
                 .hazeSource(hazeState),
@@ -122,13 +103,13 @@ fun SubagentChatScreen(subagentId: String, onBack: () -> Unit) {
                     title = {
                         Column(Modifier.fillMaxWidth()) {
                             Text(
-                                text = session?.description ?: session?.task ?: subagentId,
+                                text = session?.title ?: subagentId,
                                 style = MaterialTheme.typography.titleSmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = subagentMeta(session, modelName),
+                                text = subagentMeta(modelName, running, lastReply, subagentId),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.outline,
                                 maxLines = 1,
@@ -155,9 +136,8 @@ fun SubagentChatScreen(subagentId: String, onBack: () -> Unit) {
                 }
             },
         ) { innerPadding ->
+            // 主聊天同款视口策略：top 走裁切；底部 inset 走 contentPadding ⇒ 消息从输入条底下穿过
             LazyColumn(
-                // 同主聊天 MessageListBody：top 走视口裁切；底部 inset 走 contentPadding ⇒ 视口全屏高，
-                // 消息从输入条底下穿过、两侧边距相切滑过；末条停靠间距 = 主聊天同款常量
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(top = innerPadding.calculateTopPadding()),
@@ -165,33 +145,11 @@ fun SubagentChatScreen(subagentId: String, onBack: () -> Unit) {
                     start = 16.dp,
                     end = 16.dp,
                     top = 12.dp,
-                    bottom = innerPadding.calculateBottomPadding() + listBottomSpacingAboveInput,
+                    bottom = innerPadding.calculateBottomPadding() + 32.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                // 流式并入轮消息（主聊天同款：在飞内容 = 当前消息的增量，不是独立气泡）；
-                // 已有轮消息 → live parts 追加其末尾；尚无（首步在飞）→ live 即轮的开头
-                val liveParts = if (liveItem == null) {
-                    null
-                } else {
-                    buildList<ChatMessagePart> {
-                        if (liveItem.reasoning.isNotEmpty()) add(ChatMessagePart.Thinking(liveItem.reasoning))
-                        if (liveItem.text.isNotEmpty()) add(ChatMessagePart.Text(liveItem.text))
-                    }
-                }
-                val displayMessages = if (liveParts == null) {
-                    chatMessages
-                } else {
-                    val turnIndex = chatMessages.indexOfFirst { it.id == "turn" }
-                    if (turnIndex >= 0) {
-                        chatMessages.toMutableList().also {
-                            it[turnIndex] = it[turnIndex].copy(parts = it[turnIndex].parts + liveParts)
-                        }
-                    } else {
-                        chatMessages + ChatMessage(id = "live-$subagentId", role = ChatRole.Assistant, parts = liveParts)
-                    }
-                }
-                items(displayMessages, key = { it.id }) { message ->
+                items(timeline, key = { it.id }) { message ->
                     MessageBubble(
                         message = message,
                         versions = null,
@@ -199,25 +157,48 @@ fun SubagentChatScreen(subagentId: String, onBack: () -> Unit) {
                         onSwipeVersion = { _, _ -> },
                         onDelete = {},
                         onEdit = { _, _ -> },
-                        streaming = liveItem != null && message.id in setOf("turn", "live-$subagentId"),
                     )
+                }
+                // 流式 = 末位在飞气泡（运行中逐字；步末/收尾落库后 live 清空、落库行原位接管）
+                if (liveItem != null) {
+                    item(key = "live") {
+                        val parts = buildList<ChatMessagePart> {
+                            if (liveItem.reasoning.isNotEmpty()) add(ChatMessagePart.Thinking(liveItem.reasoning))
+                            if (liveItem.text.isNotEmpty()) add(ChatMessagePart.Text(liveItem.text))
+                        }
+                        MessageBubble(
+                            message = ChatMessage(
+                                id = "live-$subagentId",
+                                role = ChatRole.Assistant,
+                                parts = parts,
+                            ),
+                            versions = null,
+                            onRegenerate = {},
+                            onSwipeVersion = { _, _ -> },
+                            onDelete = {},
+                            onEdit = { _, _ -> },
+                            streaming = true,
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-/** 顶栏 meta：模型 · 状态 · 用时 · token · sub-id（只读声明）。 */
-private fun subagentMeta(session: SubagentSession?, modelName: String): String {
-    if (session == null) return "读取中…"
-    val state = when (session.status) {
-        SubagentStatus.RUNNING -> "运行中…"
-        SubagentStatus.FINISHED -> "完成"
-        SubagentStatus.FAILED -> "失败" + (session.error?.let { "：$it" } ?: "")
-        SubagentStatus.CANCELLED -> "已取消"
-        SubagentStatus.INTERRUPTED -> "进程中断"
+/** 顶栏 meta：模型 · 状态 · token · sub-id（只读声明；用量取自终稿 assistant 消息）。 */
+private fun subagentMeta(
+    modelName: String,
+    running: Boolean,
+    lastReply: ChatMessage?,
+    subagentId: String,
+): String {
+    val state = when {
+        running -> "运行中…"
+        lastReply != null -> "完成"
+        else -> "无回复"
     }
-    val duration = session.finishedAt?.let { " · ${(it - session.createdAt) / 1000} 秒" } ?: ""
-    val tok = session.usage?.let { " · ${it.promptTokens + it.completionTokens} tok" } ?: ""
-    return "模型 ${modelName.ifBlank { session.modelId ?: "默认" }} · $state$duration$tok · ${session.id}（只读）"
+    val usage = lastReply?.usage
+    val tok = usage?.let { " · ${it.promptTokens + it.completionTokens} tok" } ?: ""
+    return "模型 ${modelName.ifBlank { "默认" }} · $state$tok · $subagentId（只读）"
 }

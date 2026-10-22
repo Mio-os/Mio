@@ -20,42 +20,43 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.EntityIcon
-import com.mine.minechat.core.model.SubagentSession
-import com.mine.minechat.core.model.SubagentStatus
+import com.mine.minechat.core.domain.tool.SubagentLiveBus
+import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.feature.chat.R
-import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 
 /**
- * 子代理会话 sheet（工具异步 T4，入口 = 聊天配置面板「子代理」块，放在记忆块旁边）：
- * 本会话名下的子代理会话列表（状态 · 用时 · token）+ 点行看**过程回放**（真会话 transcript）。
- * 依据 = 父聊天会话（repo.observeByParent）；进程死遗留的 running = 启动对账改 interrupted。
+ * 子代理面板（真会话化 2026-10-22）：当前会话名下的子代理**真会话**列表（observeChildren）；
+ * 点行 → 收面板 + 导航进子代理会话页（真路由）。状态行 = 运行中（LiveBus.runningIds）/ 已结束。
  */
 @Composable
 internal fun SubagentSheet(
     show: Boolean,
-    viewModel: SubagentViewModel = koinViewModel(),
+    viewModel: SubagentViewModel = org.koin.androidx.compose.koinViewModel(),
     onDismiss: () -> Unit,
     /** 点行 → 进子代理会话页（真路由页；调用方先收 sheet 再导航） */
     onOpenSubagent: (String) -> Unit = {},
 ) {
     if (!show) return
-    val sessions by viewModel.sessions.collectAsStateWithLifecycle()
+    val children by viewModel.children.collectAsStateWithLifecycle()
+    val liveBus: SubagentLiveBus = koinInject()
+    val runningIds by liveBus.runningIds.collectAsStateWithLifecycle()
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.chat_subagent_title), style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.weight(1f))
-                if (sessions.isNotEmpty()) {
+                if (children.isNotEmpty()) {
                     Text(
-                        text = "${sessions.size}",
+                        text = "${children.size}",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.outline,
                     )
                 }
             }
             Spacer(Modifier.height(8.dp))
-            if (sessions.isEmpty()) {
+            if (children.isEmpty()) {
                 Text(
                     text = stringResource(R.string.chat_subagent_empty),
                     style = MaterialTheme.typography.bodyMedium,
@@ -63,16 +64,16 @@ internal fun SubagentSheet(
                 )
             } else {
                 CardGroup {
-                    sessions.forEach { session ->
+                    children.forEach { session ->
                         item(
                             onClick = { onDismiss(); onOpenSubagent(session.id) },
                             leadingContent = { EntityIcon(name = "子") },
                             headlineContent = {
-                                Text(session.description ?: session.task, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(session.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             },
                             supportingContent = {
                                 Text(
-                                    text = subagentStatusText(session),
+                                    text = if (session.id in runningIds) "运行中…" else "已结束",
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -90,29 +91,5 @@ internal fun SubagentSheet(
             }
             Spacer(Modifier.navigationBarsPadding().height(12.dp))
         }
-    }
-
-}
-
-/** 状态行：状态 · 用时 · token（运行中无用时；失败附原因）。 */
-private fun subagentStatusText(session: SubagentSession): String {
-    val status = when (session.status) {
-        SubagentStatus.RUNNING -> "运行中…"
-        SubagentStatus.FINISHED -> "完成"
-        SubagentStatus.FAILED -> "失败" + (session.error?.let { "：$it" } ?: "")
-        SubagentStatus.CANCELLED -> "已取消"
-        SubagentStatus.INTERRUPTED -> "进程中断"
-    }
-    val duration = session.finishedAt?.let { " · ${formatDuration(it - session.createdAt)}" } ?: ""
-    val tok = session.usage?.let { " · ${it.promptTokens + it.completionTokens} tok" } ?: ""
-    return status + duration + tok
-}
-
-private fun formatDuration(ms: Long): String {
-    val seconds = ms / 1000.0
-    return when {
-        seconds < 1.0 -> "<1 秒"
-        seconds < 60.0 -> "${(seconds * 10).toLong() / 10.0} 秒"
-        else -> "${seconds.toInt() / 60} 分 ${seconds.toInt() % 60} 秒"
     }
 }

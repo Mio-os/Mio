@@ -15,6 +15,9 @@ class SessionRepositoryImpl(
     override fun observeByAssistant(assistantId: String): Flow<List<ChatSession>> =
         sessionDao.observeByAssistant(assistantId).map { list -> list.map { it.toDomain() } }
 
+    override fun observeChildren(parentSessionId: String): Flow<List<ChatSession>> =
+        sessionDao.observeChildren(parentSessionId).map { list -> list.map { it.toDomain() } }
+
     override suspend fun getById(id: String): ChatSession? =
         sessionDao.getById(id)?.toDomain()
 
@@ -34,6 +37,9 @@ class SessionRepositoryImpl(
     }
 
     override suspend fun delete(id: String) {
+        // 真会话化：删父会话级联删其子代理会话（消息随各自 FK 级联消失）
+        val children = sessionDao.childIds(id)
+        if (children.isNotEmpty()) sessionDao.deleteByIds(children)
         sessionDao.deleteById(id)
         // 整会话消息行随 FK 级联消失，其附件文件不随之消失（性能债务 #7）→ 差集清扫兜底
         attachments.sweepOrphans()

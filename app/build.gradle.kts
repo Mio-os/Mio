@@ -108,7 +108,6 @@ dependencies {
     implementation(project(":core:knowledge"))
     implementation(project(":core:workenv"))
     implementation(project(":core:memory"))
-    implementation(project(":core:subagent"))
     implementation(project(":core:backup"))
     implementation(project(":core:designsystem"))
 

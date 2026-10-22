@@ -82,7 +82,9 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
     // v30（2026-10-17 MVU 剔除）：删 `message_variable` 表（MVU 变量框架整体退役，用户明令）⇒ 清库重建。
     // v29（2026-10-17 统计栏改版）：message 加 5 个任务级统计列（stats_*）；token 三列语义升级「末轮快照→本次生成累计」。
     // 语义变更无迁移路径 ⇒ 按铁律清库重建（用户事前拍板接受：历史全清，测试数据）。
-    version = 33,
+    // v34（2026-10-22 子代理真会话化）：session 加 parent_session_id 列（null = 正常会话；
+    // 非 null = 子代理会话——侧边栏排除、子代理面板按此查询）⇒ 清库重建（用户已批：历史全清）。
+    version = 34,
     // Room 的 exportSchema 缺省为 true ⇒ 必须显式关：无迁移链 = 无 MigrationTestHelper 消费方，
     // 开着只会每 bump 一次多落一个零消费方 JSON（原 schemas/ 24 件已于 2026-10-07 退役）。
     exportSchema = false,
