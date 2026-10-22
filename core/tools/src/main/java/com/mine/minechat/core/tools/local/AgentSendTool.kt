@@ -108,12 +108,14 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
                 }
             }
         }
-        // 追加新 user 消息（挂链尾）
+        // 追加新 user 消息（挂链尾）——硬前提：失败即返可读错误（不白跑一场无处存档的活）
         val tailId = timeline.messages.lastOrNull()?.id
         val newUserMessageId = "su-$subagentId-" + UUID.randomUUID().toString().take(6)
-        runCatching {
+        try {
             deps.messages.appendUser(subagentId, newUserMessageId, listOf(ChatMessagePart.Text(message)), parentId = tailId)
             deps.sessions.touch(subagentId)
+        } catch (e: Throwable) {
+            return err("消息追加失败：${e.message ?: e.javaClass.simpleName}")
         }
 
         val builder = SubagentPartsBuilder()
@@ -126,6 +128,14 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
             if (fresh.isNotEmpty()) builder.onStep(fresh)
             deps.live?.clear(subagentId)
             persisted = h.size
+        }
+        // 收尾落库：usage/stats 必写（provider 不回 = 真实 0 值；与主聊天 persistReply 同口径）；
+        // 落库失败浮出为报告尾注（不吞）。
+        suspend fun persistTurn(finalText: String): String? = try {
+            appendReply(subagentId, builder.finalParts(finalText), modelId, tailId, collector.usage(), collector.stats())
+            null
+        } catch (e: Throwable) {
+            "（⚠ 落库失败：${e.message ?: e.javaClass.simpleName}——本报告未存档）"
         }
 
         val outcome = try {
@@ -151,10 +161,10 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
                 ),
             )
         } catch (e: CancellationException) {
-            finishQuietly(subagentId, builder.finalParts("❌ 已取消。"), modelId, tailId, collector.stats())
+            finishQuietly(subagentId, builder.finalParts("❌ 已取消。"), modelId, tailId, collector.usage(), collector.stats())
             throw e
         } catch (e: Throwable) {
-            finishQuietly(subagentId, builder.finalParts("❌ 子代理失败：${e.message ?: e.javaClass.simpleName}"), modelId, tailId, collector.stats())
+            finishQuietly(subagentId, builder.finalParts("❌ 子代理失败：${e.message ?: e.javaClass.simpleName}"), modelId, tailId, collector.usage(), collector.stats())
             throw e
         }
         deps.live?.markEnded(subagentId)
@@ -163,20 +173,20 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
             is TaskAgentOutcome.Success -> {
                 val report = outcome.result.text.trim()
                 if (report.isEmpty()) {
-                    appendReply(subagentId, builder.finalParts("❌ 子代理未产出内容。"), modelId, tailId, null, collector.stats())
-                    err("子代理未产出内容。")
+                    val warn = persistTurn("❌ 子代理未产出内容。")
+                    err("子代理未产出内容。${warn?.let { "\n$it" } ?: ""}")
                 } else {
-                    appendReply(subagentId, builder.finalParts(report), modelId, tailId, outcome.result.usage, collector.stats())
-                    ToolResultContent(AgentToolCore.frame(subagentId, report, outcome.result))
+                    val warn = persistTurn(report)
+                    ToolResultContent(AgentToolCore.frame(subagentId, report, outcome.result) + (warn?.let { "\n$it" } ?: ""))
                 }
             }
             is TaskAgentOutcome.StepsExhausted -> {
-                appendReply(subagentId, builder.finalParts("❌ 达到 ${AgentToolCore.MAX_STEPS} 步上限仍未收尾（本次无报告）。"), modelId, tailId, null, collector.stats())
-                err("子代理达到 ${AgentToolCore.MAX_STEPS} 步上限仍未收尾（本次无报告）。")
+                val warn = persistTurn("❌ 达到 ${AgentToolCore.MAX_STEPS} 步上限仍未收尾（本次无报告）。")
+                err("子代理达到 ${AgentToolCore.MAX_STEPS} 步上限仍未收尾（本次无报告）。${warn?.let { "\n$it" } ?: ""}")
             }
             is TaskAgentOutcome.Failed -> {
-                appendReply(subagentId, builder.finalParts("❌ 子代理失败：${outcome.reason}"), modelId, tailId, null, collector.stats())
-                err("子代理失败：${outcome.reason}")
+                val warn = persistTurn("❌ 子代理失败：${outcome.reason}")
+                err("子代理失败：${outcome.reason}${warn?.let { "\n$it" } ?: ""}")
             }
         }
     }
@@ -192,15 +202,20 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
         if (parts.isEmpty()) return
         val replyId = "sa-$subagentId-" + UUID.randomUUID().toString().take(6)
         // 挂在最新 user 消息之后（续聊轮次各自一条 assistant，链式追加）
-        runCatching {
-            deps.messages.appendAssistant(subagentId, replyId, parentId = tailId ?: "", parts = parts, modelId = modelId, usage = usage, stats = stats)
-            deps.sessions.touch(subagentId)
-        }
+        deps.messages.appendAssistant(subagentId, replyId, parentId = tailId ?: "", parts = parts, modelId = modelId, usage = usage, stats = stats)
+        deps.sessions.touch(subagentId)
     }
 
-    private suspend fun finishQuietly(subagentId: String, parts: List<ChatMessagePart>, modelId: String?, tailId: String?, stats: com.mine.minechat.core.model.GenerationStats?) {
+    private suspend fun finishQuietly(
+        subagentId: String,
+        parts: List<ChatMessagePart>,
+        modelId: String?,
+        tailId: String?,
+        usage: com.mine.minechat.core.model.TokenUsage,
+        stats: com.mine.minechat.core.model.GenerationStats?,
+    ) {
         deps.live?.markEnded(subagentId)
-        appendReply(subagentId, parts, modelId, tailId, null, stats)
+        runCatching { appendReply(subagentId, parts, modelId, tailId, usage, stats) }
     }
 
     private fun err(message: String) = ToolResultContent("❌ $message", isError = true)

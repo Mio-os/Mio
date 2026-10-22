@@ -84,7 +84,10 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
     // 语义变更无迁移路径 ⇒ 按铁律清库重建（用户事前拍板接受：历史全清，测试数据）。
     // v34（2026-10-22 子代理真会话化）：session 加 parent_session_id 列（null = 正常会话；
     // 非 null = 子代理会话——侧边栏排除、子代理面板按此查询）⇒ 清库重建（用户已批：历史全清）。
-    version = 34,
+    // v35（2026-10-22 统计行不变量立约）：清掉全部 stats/usage 为 null 的历史回复行——
+    // 此后凡落库的生成回复必带两者（provider 不回 usage = 真实 0 值），渲染层无隐藏分支。
+    // ⚠ destructive：全部会话/消息/子代理记录清零（用户已批「全部清库」）。
+    version = 35,
     // Room 的 exportSchema 缺省为 true ⇒ 必须显式关：无迁移链 = 无 MigrationTestHelper 消费方，
     // 开着只会每 bump 一次多落一个零消费方 JSON（原 schemas/ 24 件已于 2026-10-07 退役）。
     exportSchema = false,
