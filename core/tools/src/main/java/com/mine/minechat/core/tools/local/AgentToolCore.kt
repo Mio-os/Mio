@@ -10,6 +10,7 @@ import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.repository.SubagentSessionRepository
 import com.mine.minechat.core.domain.task.agent.TaskAgentResult
 import com.mine.minechat.core.domain.tool.AgentEventBus
+import com.mine.minechat.core.domain.tool.SubagentLiveBus
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.model.ModelAbility
 import com.mine.minechat.core.model.ModelType
@@ -42,6 +43,8 @@ class AgentToolDeps(
     val messages: MessageRepository? = null,
     /** 后台事件总线（T6 事件喂回；null = 不发事件 = 测试/旧装配）。 */
     val events: AgentEventBus? = null,
+    /** 实时增量总线（只读页流式；null = 不流式）。 */
+    val live: SubagentLiveBus? = null,
 ) {
     /** 子代理工具集 = 父勾组（− agent）+ 深度未到层顶的 spawn（递归由 depth 控制）。 */
     fun childTools(groups: List<String>, childDepth: Int, maxDepth: Int): List<Tool> = buildList {

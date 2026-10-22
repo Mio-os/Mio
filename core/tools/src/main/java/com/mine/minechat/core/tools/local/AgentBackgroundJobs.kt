@@ -110,7 +110,8 @@ internal class AgentBackgroundJobs(private val deps: AgentToolDeps) {
                     tools = deps.childTools(assistantLocalTools.filter { it != AGENT_TOOL_ID }, depth + 1, maxDepth),
                     maxSteps = AgentToolCore.MAX_STEPS,
                     onHistory = onHistory,
-                    onThinkingDelta = { reasoning.append(it) },
+                    onTextDelta = { deps.live?.appendText(childId, it) },
+                    onThinkingDelta = { reasoning.append(it); deps.live?.appendReasoning(childId, it) },
                 ),
             )
         }.getOrElse { error ->

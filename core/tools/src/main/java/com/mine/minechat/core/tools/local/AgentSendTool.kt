@@ -117,7 +117,8 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
                     ),
                     maxSteps = AgentToolCore.MAX_STEPS,
                     onHistory = onHistory,
-                    onThinkingDelta = { reasoning.append(it) },
+                    onTextDelta = { deps.live?.appendText(subagentId, it) },
+                    onThinkingDelta = { reasoning.append(it); deps.live?.appendReasoning(subagentId, it) },
                 ),
             )
         } catch (e: CancellationException) {

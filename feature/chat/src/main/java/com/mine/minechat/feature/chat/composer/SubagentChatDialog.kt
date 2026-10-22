@@ -36,6 +36,11 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.domain.repository.SubagentSessionRepository
+import com.mine.minechat.core.domain.tool.SubagentLiveBus
+import com.mine.minechat.core.model.ChatMessage
+import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.ChatRole
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.model.SubagentMessage
 import com.mine.minechat.core.model.SubagentSession
 import com.mine.minechat.core.model.SubagentStatus
@@ -64,6 +69,9 @@ internal fun SubagentChatDialog(subagentId: String, onDismiss: () -> Unit) {
         runCatching { repo.observeMessages(subagentId).collect { list -> value = list.sortedBy { it.seq } } }
     }
     val chatMessages = remember(messages) { messages.toChatMessages() }
+    val liveBus: SubagentLiveBus = koinInject()
+    val live by liveBus.live.collectAsStateWithLifecycle()
+    val liveItem = live?.takeIf { it.subagentId == subagentId && (it.text.isNotEmpty() || it.reasoning.isNotEmpty()) }
     var draft by rememberSaveable { mutableStateOf("") }
     var notice by remember { mutableStateOf(false) }
 
@@ -102,6 +110,23 @@ internal fun SubagentChatDialog(subagentId: String, onDismiss: () -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
                 ) {
+                    if (liveItem != null) {
+                        item(key = "live") {
+                            val parts = buildList {
+                                if (liveItem.reasoning.isNotEmpty()) add(ChatMessagePart.Thinking(liveItem.reasoning))
+                                if (liveItem.text.isNotEmpty()) add(ChatMessagePart.Text(liveItem.text))
+                            }
+                            MessageBubble(
+                                message = ChatMessage(id = "live-$subagentId", role = ChatRole.Assistant, parts = parts),
+                                versions = null,
+                                onRegenerate = {},
+                                onSwipeVersion = { _, _ -> },
+                                onDelete = {},
+                                onEdit = { _, _ -> },
+                                streaming = true,
+                            )
+                        }
+                    }
                     items(chatMessages, key = { it.id }) { message ->
                         MessageBubble(
                             message = message,
