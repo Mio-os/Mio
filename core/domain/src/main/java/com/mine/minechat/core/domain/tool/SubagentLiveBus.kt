@@ -7,13 +7,17 @@ import kotlinx.coroutines.flow.StateFlow
 /**
  * 子代理运行中的实时态（流式展示用；真会话化 2026-10-22）：
  *  - [parts]：已收尾的步骤块（思考/工具/正文——与最终落库 parts 同构，步边界同步增长）；
- *  - [reasoning]/[text]：进行中的增量缓冲（尚未成块）。
+ *  - [reasoning]/[text]：进行中的增量缓冲（尚未成块）；
+ *  - [reasoningStartedAt]：本段思考首 delta 时间（子代理页计时行用；随缓冲清零）；
+ *  - [runningTool]：执行中的工具行（工具起跑即显「执行中」、结果落地转完成，步边界由快照真 part 接管）。
  */
 data class SubagentLive(
     val subagentId: String,
     val parts: List<ChatMessagePart> = emptyList(),
     val reasoning: String = "",
     val text: String = "",
+    val reasoningStartedAt: Long? = null,
+    val runningTool: ChatMessagePart.Tool? = null,
 )
 
 /**
@@ -42,8 +46,20 @@ class SubagentLiveBus {
         it.copy(text = it.text + delta)
     }
 
+    /** 思考增量：首 delta 顺带记段起点（子代理页计时行：ReasoningStep 的 createdAt 同源）。 */
     fun appendReasoning(subagentId: String, delta: String) = update(subagentId) {
-        it.copy(reasoning = it.reasoning + delta)
+        it.copy(
+            reasoning = it.reasoning + delta,
+            reasoningStartedAt = it.reasoningStartedAt ?: System.currentTimeMillis(),
+        )
+    }
+
+    /**
+     * 进行中工具行（修三 2026-10-22）：工具起跑 → running=true 即显；结果落地 → running=false 带内容原位转完成。
+     * 步边界 [pushSteps] 快照替换后由真 Tool part 接管（同内容无缝）；运行态被清时随 [clear] 消失。
+     */
+    fun pushRunningTool(subagentId: String, tool: ChatMessagePart.Tool) = update(subagentId) {
+        it.copy(runningTool = tool)
     }
 
     /** 步边界：已收尾块整批替换（= builder 快照），增量缓冲清零（原内容已成块进 parts）——连续生长不清槽。 */

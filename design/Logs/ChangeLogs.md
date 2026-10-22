@@ -3,7 +3,15 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-22 · 子代理页三连修：思考段即收 / 生成动效接线 / 工具执行即时行
+
+- **改了什么**：① **思考段即收**（修一）：[SubagentChatScreen] live 拼装给尾部 Thinking 盖章——`finishedAt = 正文或工具已跟上 ? 1 : null`（主聊天 `appendPart`「离开思考态结算」同款语义），顺带 `createdAt = reasoningStartedAt`（LiveBus 首 delta 时刻）让计时行复活——此前恒 null ⇒ 思考完不收、摊开到任务结束才缩。② **生成动效接线**（修二）：子代理页 `ComposerBar` 补传 `generating/awaitingFirstToken`——胶囊呼吸闪烁/旋转描边 + 发送按钮箭头↔停止切换全随主聊天两段式；`ComposerBar` readOnly 分支同吞 `onCancelGenerate`（按钮恒停止图标但纯指示，不再是「看着能按」的死按钮）。③ **工具执行即时行**（修三）：`TaskAgentProgress` 补第三态「工具起跑」（名非空/结果 null，runner 在 invoke 前发）→ `SubagentLiveBus.pushRunningTool`（起跑 running=true 呼吸高亮、结果落地原位转完成、步边界由快照真 part 无缝接管）→ 两回环入口接线 `onProgress` → 页面拼装追加 `runningTool` 行——工具执行的几秒~几十秒不再是「思考块摊着 + 下面空白」的真空窗；`awaitingRound` 判据补 `runningTool == null`、`hasLiveContent` 补运行工具行。
+- **影响什么逻辑**：子代理页运行中的可见性对齐主聊天——思考完当场收、工具跑着看得见行、等首响/轮间照样转圈；D13 事件从两态扩为三态（记忆沉淀消费方对 resultText=null 天然免疫，只多一行「第 N 步」）。
+- **验证**：`:core:domain` 469（+4 SubagentLiveBusTest：段起点只记首 delta/工具行两态/快照清缓冲/收口清槽；TaskAgentRunnerTest 进度序列加工具起跑事件）+ `:core:tools` 43 + feature:chat + `:app:assembleDebug` + lineGate + `assembleRelease` **全绿**。**已装机**（数据保留；进程存活无崩溃）。
+- **连带**：FILETREE（SubagentChatScreen/ComposerBar/SubagentLiveBus/TaskAgentSpec/TaskAgentRunner/两回环入口/SubagentLiveBusTest）；`design/功能/工具异步/方案.md` 修订块。
+
 ## 2026-10-22 · 子代理纯后台化（同步路径整删，对齐 DSH「启动即回 + 通知回投」；用户拍板）
+
 
 - **改了什么**：`agent_run` 删 `background` 参数——**恒后台**：invoke 只做同步校验（可读错误）+ 建后台子代理，**立即回 jobId**，主聊天生成永不为子代理阻塞；`agent_send` 同款纯投递化（对齐 DSH send_message：新 user 消息同步落库 + `continueRun` 后台续跑，**立即回投递确认**，新报告完成时以报告帧通知送达）；完成通知统一为 `AgentToolCore.frame` 报告帧（步数/usage 头 + 非指令声明，run/send 同帧）。运行器收敛：`AgentBackgroundJobs` + 拆出 [AgentContinuation.kt]（守 300 硬门）——`launchCounted` 计数发射共用（每会话活跃上限 5 全局一致），满额投递**撤回刚追加的 user 行**（不留孤儿任务行）；`backgroundJobs` 唯一实例住 `AgentToolDeps`（agent_run/agent_send 共享计数）。**顺带修暗伤**：bg 路径空报告/步数尽/失败三分支不 `markEnded`（runningIds 永挂 ⇒ 面板永远「运行中」+ 续聊被永久拒绝）——运行态统一在回环收口落地。
 - **影响什么逻辑**：主聊天的「轮间转圈几十秒到几分钟」观感结构性消失；模型派发后可继续干活或先收尾本轮，报告完成后经 T6 事件喂回自动拉起一轮（可见且空闲立即、忙则排队合并——既有链路零改动）；深度闸 ≤3 不变；前台「现在就要」的东西归秒级工具（search_knowledge/memory 等）。

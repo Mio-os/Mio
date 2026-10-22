@@ -5,6 +5,7 @@ import com.mine.minechat.core.domain.task.agent.TaskAgentRunner
 import com.mine.minechat.core.domain.task.agent.TaskAgentSpec
 import com.mine.minechat.core.domain.tool.AgentEvent
 import com.mine.minechat.core.domain.tool.AgentSessionContext
+import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.Provider
 import kotlinx.coroutines.CancellationException
@@ -74,6 +75,16 @@ private suspend fun AgentBackgroundJobs.continueToEnd(
                 extraBody = extraBody,
                 stats = collector,
                 onHistory = onHistory,
+                // 修三 2026-10-22：续跑同款——工具执行期即时可见（起跑 running 行 / 结果原位转完成）
+                onProgress = { p ->
+                    val tool = p.toolName
+                    val result = p.resultText
+                    when {
+                        tool == null -> Unit
+                        result == null -> deps.live?.pushRunningTool(subagentId, ChatMessagePart.Tool(tool, running = true))
+                        else -> deps.live?.pushRunningTool(subagentId, ChatMessagePart.Tool(tool, result))
+                    }
+                },
                 onTextDelta = { deps.live?.appendText(subagentId, it) },
                 onThinkingDelta = {
                     builder.onThinking(it)

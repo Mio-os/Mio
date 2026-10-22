@@ -72,7 +72,7 @@ fun ComposerBar(
     awaitingFirstToken: Boolean = false,
     bindings: ComposerBindings = ComposerBindings(),
     modifier: Modifier = Modifier,
-    /** 只读模式（子代理只读页）：发送/附件/模型/配置全部丢弃。 */
+    /** 只读模式（子代理只读页）：发送/附件/模型/配置/停止点击全部吞掉；生成周期动效（胶囊呼吸/旋转 + 停止图标）仍随 [generating] 画——纯指示。 */
     readOnly: Boolean = false,
     /** 胶囊手势开关（只读页关掉单击/双击/长按）。 */
     enablePillGestures: Boolean = true,
@@ -116,7 +116,8 @@ fun ComposerBar(
             awaitingFirstToken = awaitingFirstToken,
             contextRing = bindings.contextRing,
             onSendClick = { if (!readOnly) bindings.onSendClick() },
-            onCancelGenerate = bindings.onCancelGenerate,
+            // readOnly（子代理只读页）同吞停止点击：生成中按钮恒「停止图标」但纯指示（取消子代理未开放）
+            onCancelGenerate = { if (!readOnly) bindings.onCancelGenerate() },
         )
         // 气泡底部留白：15dp
         Spacer(Modifier.height(ComposerDimens.barMargin))

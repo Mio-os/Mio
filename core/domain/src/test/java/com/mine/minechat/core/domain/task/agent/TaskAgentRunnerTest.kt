@@ -183,7 +183,7 @@ class TaskAgentRunnerTest {
         assertFailsWith<CancellationException> { runBlocking { TaskAgentRunner(repo).run(spec()) } }
     }
 
-    /** D13 进度事件序列：步始（null/null）→ 工具结果（名+原文）→ 下一轮步始；单发不挂回调即零事件。 */
+    /** D13 进度事件序列：步始（null/null）→ 工具起跑（名/null）→ 工具结果（名+原文）→ 下一轮步始；单发不挂回调即零事件。 */
     @Test
     fun `进度事件序列`() = runBlocking {
         val events = mutableListOf<TaskAgentProgress>()
@@ -198,6 +198,8 @@ class TaskAgentRunnerTest {
         assertEquals(
             listOf(
                 TaskAgentProgress(step = 1, toolName = null, resultText = null),
+                // 工具起跑（2026-10-22 修三）：执行中即显行——子代理页 running 工具行的驱动源
+                TaskAgentProgress(step = 1, toolName = "tool_a", resultText = null),
                 TaskAgentProgress(step = 1, toolName = "tool_a", resultText = "已写入 背景（v1）"),
                 TaskAgentProgress(step = 2, toolName = null, resultText = null),
             ),

@@ -116,18 +116,31 @@ fun SubagentChatScreen(subagentId: String, onBack: () -> Unit) {
     val liveMap by liveBus.live.collectAsStateWithLifecycle()
     var draft by rememberSaveable { mutableStateOf("") }
 
-    // 流式合成（真列表复用）：live 槽 = 已收尾步骤块 + 进行中思考/正文增量——连续生长；
+    // 流式合成（真列表复用）：live 槽 = 已收尾步骤块 + 进行中思考/正文/工具——连续生长；
     // 落库行收尾原位接管。等待期 = 首响（无任何块/增量）或轮间（只有块、无增量）→ 转圈由 MessageList 承担
     val ls = liveMap[subagentId]
-    val hasLiveContent = ls != null && (ls.parts.isNotEmpty() || ls.reasoning.isNotEmpty() || ls.text.isNotEmpty())
+    val hasLiveContent = ls != null && (ls.parts.isNotEmpty() || ls.reasoning.isNotEmpty() || ls.text.isNotEmpty() || ls.runningTool != null)
     val liveMessage = if (running && hasLiveContent) {
         ChatMessage(
             id = "live-$subagentId",
             role = ChatRole.Assistant,
             parts = buildList {
                 addAll(ls.parts)
-                if (ls.reasoning.isNotEmpty()) add(ChatMessagePart.Thinking(ls.reasoning))
+                if (ls.reasoning.isNotEmpty()) {
+                    add(
+                        ChatMessagePart.Thinking(
+                            content = ls.reasoning,
+                            // 修一 2026-10-22：段起点（首 delta 时刻）——ReasoningStep 计时行同源；无则 0L（不显示计时）
+                            createdAt = ls.reasoningStartedAt ?: 0L,
+                            // 修一 2026-10-22：正文或工具已跟上 = 本段思考已结束 → ReasoningStep 自动收起
+                            //（主聊天 appendPart「离开思考态结算」的同款语义；此前恒 null ⇒ 全程摊开到任务结束）
+                            finishedAt = if (ls.text.isNotEmpty() || ls.runningTool != null) 1L else null,
+                        ),
+                    )
+                }
                 if (ls.text.isNotEmpty()) add(ChatMessagePart.Text(ls.text))
+                // 修三 2026-10-22：工具执行期即时行（running 呼吸高亮→结果落地转完成；步边界由快照真 part 接管）
+                ls.runningTool?.let { add(it) }
             },
         )
     } else {
@@ -135,7 +148,7 @@ fun SubagentChatScreen(subagentId: String, onBack: () -> Unit) {
     }
     val chatMessages = remember(timeline, liveMessage) { timeline + listOfNotNull(liveMessage) }
     val awaitingFirstToken = running && !hasLiveContent
-    val awaitingRound = running && hasLiveContent && ls.parts.isNotEmpty() && ls.reasoning.isEmpty() && ls.text.isEmpty()
+    val awaitingRound = running && hasLiveContent && ls.parts.isNotEmpty() && ls.reasoning.isEmpty() && ls.text.isEmpty() && ls.runningTool == null
 
     Box(Modifier.fillMaxSize()) {
         // 背景层 = 毛玻璃采样源（父会话助手的渐变/背景图与主聊天同源）
@@ -178,6 +191,10 @@ fun SubagentChatScreen(subagentId: String, onBack: () -> Unit) {
                 Column {
                     ComposerBar(
                         draft = draft,
+                        // 修二 2026-10-22：生成周期动效接线（胶囊呼吸/旋转 + 按钮箭头↔停止切换）——
+                        // 主聊天同款两段式：等首响呼吸闪烁、流式旋转；readOnly 下按钮为纯指示（点击全吞）。
+                        generating = running,
+                        awaitingFirstToken = awaitingFirstToken,
                         bindings = ComposerBindings(
                             onDraftChange = { draft = it },
                             modelName = modelName,

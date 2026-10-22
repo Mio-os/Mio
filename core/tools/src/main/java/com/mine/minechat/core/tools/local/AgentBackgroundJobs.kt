@@ -5,6 +5,7 @@ import com.mine.minechat.core.domain.task.agent.TaskAgentRunner
 import com.mine.minechat.core.domain.task.agent.TaskAgentSpec
 import com.mine.minechat.core.domain.tool.AgentEvent
 import com.mine.minechat.core.domain.tool.AgentSessionContext
+import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.Provider
 import java.util.UUID
@@ -130,6 +131,17 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
                     extraBody = extraBody,
                     stats = collector,
                     onHistory = onHistory,
+                    // 修三 2026-10-22：工具执行期即时可见——起跑即显「执行中」行、结果落地原位转完成
+                    //（主聊天 ToolCallStart→running 占位行 的回环版；步边界快照接管）。
+                    onProgress = { p ->
+                        val tool = p.toolName
+                        val result = p.resultText
+                        when {
+                            tool == null -> Unit // 步始：轮间转圈另有判据
+                            result == null -> deps.live?.pushRunningTool(childId, ChatMessagePart.Tool(tool, running = true))
+                            else -> deps.live?.pushRunningTool(childId, ChatMessagePart.Tool(tool, result))
+                        }
+                    },
                     onTextDelta = { deps.live?.appendText(childId, it) },
                     onThinkingDelta = {
                         builder.onThinking(it)
