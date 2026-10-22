@@ -124,6 +124,30 @@ class AgentRunToolTest {
         assertTrue(AgentRunTool.TOOL_NAME in names)
     }
 
+    /** 派发参数：description（显示短标题）+ model_id（派发锁定模型）双落库，请求走覆盖模型的 wire 名。 */
+    @Test
+    fun `描述与模型覆盖落库`() = runBlocking {
+        val fakes = fakesWithContext()
+        fakes.models.add(
+            ModelInfo(id = "m2", wireId = "wire-2", name = "另一模型", providerId = "p1", abilities = setOf(ModelAbility.TOOL)),
+        )
+        fakes.streams.reply = { _, _ -> listOf(ChatStreamEvent.TextDelta("报告"), ChatStreamEvent.Done()) }
+
+        val result = tool(fakes).invoke(
+            buildJsonObject {
+                put("task", "分析一下世界设定")
+                put("description", "设定分析")
+                put("model_id", "m2")
+            },
+        )
+
+        assertFalse(result.isError)
+        val child = fakes.subagents.sessions.values.single()
+        assertEquals("设定分析", child.description)
+        assertEquals("m2", child.modelId)
+        assertEquals("wire-2", fakes.streams.requests.single().modelId)
+    }
+
     /** 子工具按父助手勾组过滤：未勾的组不进子代理工具集。 */
     @Test
     fun `子代理工具按父勾组过滤`() = runBlocking {

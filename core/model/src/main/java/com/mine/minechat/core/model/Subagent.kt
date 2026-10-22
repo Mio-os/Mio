@@ -18,6 +18,8 @@ data class SubagentSession(
     val depth: Int = 0,
     /** 自包含任务（spawn 子会话只有这一条 user 消息）。 */
     val task: String,
+    /** 显示用短标题（3-5 词；null = 回退任务原文单行；不进模型）。 */
+    val description: String? = null,
     val status: SubagentStatus,
     val modelId: String? = null,
     val providerId: String? = null,

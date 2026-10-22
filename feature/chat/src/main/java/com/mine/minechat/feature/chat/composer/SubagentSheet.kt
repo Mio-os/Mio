@@ -68,7 +68,7 @@ internal fun SubagentSheet(
                             onClick = { onDismiss(); onOpenSubagent(session.id) },
                             leadingContent = { EntityIcon(name = "子") },
                             headlineContent = {
-                                Text(session.task, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(session.description ?: session.task, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             },
                             supportingContent = {
                                 Text(

@@ -34,6 +34,7 @@ internal class AgentBackgroundJobs(private val deps: AgentToolDeps) {
     /** 启动后台子代理：返回 jobId（= 子代理会话 id）；活跃数满 5 = null（调用方转可读错误）。 */
     fun start(
         task: String,
+        description: String?,
         depth: Int,
         maxDepth: Int,
         sessionId: String,
@@ -54,6 +55,7 @@ internal class AgentBackgroundJobs(private val deps: AgentToolDeps) {
             parentSessionId = sessionId,
             depth = depth,
             task = task,
+            description = description,
             status = SubagentStatus.RUNNING,
             modelId = modelId,
             providerId = provider.id,

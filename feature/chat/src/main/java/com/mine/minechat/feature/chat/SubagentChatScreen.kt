@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.domain.repository.AssistantRepository
+import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.domain.repository.SubagentSessionRepository
@@ -69,6 +70,7 @@ fun SubagentChatScreen(subagentId: String, onBack: () -> Unit) {
     val liveBus: SubagentLiveBus = koinInject()
     val sessionRepo: SessionRepository = koinInject()
     val assistantRepo: AssistantRepository = koinInject()
+    val modelRepo: ModelRepository = koinInject()
     val settingsRepository: SettingsRepository = koinInject()
     val session by produceState<SubagentSession?>(null, subagentId) {
         value = runCatching { repo.getById(subagentId) }.getOrNull()
@@ -88,6 +90,11 @@ fun SubagentChatScreen(subagentId: String, onBack: () -> Unit) {
     val effectSettings by settingsRepository.effectSettings.collectAsStateWithLifecycle(
         initialValue = remember { settingsRepository.effectSettingsSnapshot() },
     )
+    // 子代理模型显示名（派发时锁定存库；底行左侧与顶栏 meta 共用，口径 = ModelInfo.displayName）
+    val modelName by produceState("", session?.modelId) {
+        val mid = session?.modelId ?: return@produceState
+        value = runCatching { modelRepo.getById(mid)?.displayName }.getOrNull() ?: ""
+    }
     val hazeState = rememberHazeState()
     val chatMessages = remember(messages) { messages.toChatMessages() }
     val live by liveBus.live.collectAsStateWithLifecycle()
@@ -109,19 +116,19 @@ fun SubagentChatScreen(subagentId: String, onBack: () -> Unit) {
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                     navigationIcon = {
                         IconButton(onClick = onBack) {
-                            Icon(AppIcons.Chevron_Right, contentDescription = stringResource(R.string.chat_subagent_close))
+                            Icon(AppIcons.Chevron_Left, contentDescription = stringResource(R.string.chat_subagent_close))
                         }
                     },
                     title = {
                         Column(Modifier.fillMaxWidth()) {
                             Text(
-                                text = session?.task ?: subagentId,
+                                text = session?.description ?: session?.task ?: subagentId,
                                 style = MaterialTheme.typography.titleSmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = subagentMeta(session),
+                                text = subagentMeta(session, modelName),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.outline,
                                 maxLines = 1,
@@ -137,6 +144,7 @@ fun SubagentChatScreen(subagentId: String, onBack: () -> Unit) {
                         draft = draft,
                         bindings = ComposerBindings(
                             onDraftChange = { draft = it },
+                            modelName = modelName,
                             hazeState = hazeState,
                             glassBlur = effectSettings.glassBlur,
                             messageAnimation = effectSettings.messageAnimation,
@@ -194,7 +202,7 @@ fun SubagentChatScreen(subagentId: String, onBack: () -> Unit) {
 }
 
 /** 顶栏 meta：模型 · 状态 · 用时 · token · sub-id（只读声明）。 */
-private fun subagentMeta(session: SubagentSession?): String {
+private fun subagentMeta(session: SubagentSession?, modelName: String): String {
     if (session == null) return "读取中…"
     val state = when (session.status) {
         SubagentStatus.RUNNING -> "运行中…"
@@ -205,5 +213,5 @@ private fun subagentMeta(session: SubagentSession?): String {
     }
     val duration = session.finishedAt?.let { " · ${(it - session.createdAt) / 1000} 秒" } ?: ""
     val tok = session.usage?.let { " · ${it.promptTokens + it.completionTokens} tok" } ?: ""
-    return "模型 ${session.modelId ?: "默认"} · $state$duration$tok · ${session.id}（只读）"
+    return "模型 ${modelName.ifBlank { session.modelId ?: "默认" }} · $state$duration$tok · ${session.id}（只读）"
 }

@@ -58,6 +58,20 @@ class AgentRunTool(
                         },
                     )
                     put(
+                        "description",
+                        buildJsonObject {
+                            put("type", "string")
+                            put("description", "3-5 词短标题（供 UI 列表/页面标题显示；缺省回退任务原文单行，不进模型上下文）")
+                        },
+                    )
+                    put(
+                        "model_id",
+                        buildJsonObject {
+                            put("type", "string")
+                            put("description", "指定子代理模型 id（缺省继承当前会话模型；派发后锁定不可改）")
+                        },
+                    )
+                    put(
                         "background",
                         buildJsonObject {
                             put("type", "boolean")
@@ -85,7 +99,11 @@ class AgentRunTool(
         val assistant = deps.assistants.getById(assistantId)
             ?: return ToolResultContent("❌ 子代理缺少助手上下文（助手已删除）。", isError = true)
 
-        val modelId = session.modelId?.takeIf { it.isNotBlank() } ?: assistant.modelId
+        // 模型三链：显式指定（派发即锁定）→ 会话模型 → 助手默认；description = 显示用短标题（不进模型）
+        val description = arguments["description"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+        val modelId = arguments["model_id"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+            ?: session.modelId?.takeIf { it.isNotBlank() }
+            ?: assistant.modelId
         val model = when (val m = AgentToolCore.resolveModel(deps.models, deps.providers, modelId)) {
             is AgentModel.Unavailable -> return ToolResultContent("❌ 子代理模型不可用：${m.reason}", isError = true)
             is AgentModel.Ready -> m
@@ -96,6 +114,7 @@ class AgentRunTool(
         if (background) {
             val jobId = backgroundJobs.start(
                 task = task,
+                description = description,
                 depth = depth,
                 maxDepth = maxDepth,
                 sessionId = sessionId,
@@ -120,6 +139,7 @@ class AgentRunTool(
             parentSessionId = sessionId,
             depth = depth,
             task = task,
+            description = description,
             status = SubagentStatus.RUNNING,
             modelId = modelId,
             providerId = model.provider.id,
@@ -132,8 +152,14 @@ class AgentRunTool(
         val onHistory: suspend (List<PromptMessage>) -> Unit = { history ->
             val fresh = history.drop(persisted)
             if (fresh.isNotEmpty()) {
-                val messages = fresh.map { it.toSubagentMessage(childId, seq++) }
-                runCatching { deps.subagents.appendMessages(messages) }
+                val rows = mutableListOf<SubagentMessage>()
+                val thought = reasoning.toString().trim()
+                if (thought.isNotEmpty()) {
+                    rows += SubagentMessage(id = UUID.randomUUID().toString(), subagentId = childId, seq = seq++, role = "reasoning", text = thought)
+                    reasoning.setLength(0)
+                }
+                rows += fresh.map { it.toSubagentMessage(childId, seq++) }
+                runCatching { deps.subagents.appendMessages(rows) }
             }
             persisted = history.size
         }

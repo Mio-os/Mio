@@ -29,6 +29,7 @@ import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Composer_Image
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Home_Tab
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Model_Thinking
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Model_TagArrow
+import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chevron_Left
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chevron_Right
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Close
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Open_External
@@ -119,6 +120,7 @@ object AppIcons {
     val More_Vertical: ImageVector get() = Ic_More_Vertical
     val Search: ImageVector get() = Ic_Search
     val Chevron_Right: ImageVector get() = Ic_Chevron_Right
+    val Chevron_Left: ImageVector get() = Ic_Chevron_Left
     val Settings_Check: ImageVector get() = Ic_Settings_Check
     val Settings_Sun: ImageVector get() = Ic_Settings_Sun
     val Settings_Moon: ImageVector get() = Ic_Settings_Moon

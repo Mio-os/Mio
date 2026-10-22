@@ -20,6 +20,7 @@ data class SubagentSessionEntity(
     @ColumnInfo(name = "parentSubagentId") val parentSubagentId: String?,
     val depth: Int,
     val task: String,
+    @ColumnInfo(name = "description") val description: String? = null,
     val status: String,
     @ColumnInfo(name = "modelId") val modelId: String?,
     @ColumnInfo(name = "providerId") val providerId: String?,

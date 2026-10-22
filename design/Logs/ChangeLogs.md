@@ -17,6 +17,12 @@
 - **验证**：`:core:domain:test` 全绿（新增 `TaskModelResolverTest` 3 例）+ 相关模块编译 + `:app:assembleDebug` + lineGate 硬门绿；未装机。
 - **连带**：docs/上下文压缩实现.md（§2.1 三态表 / §6.4 / 护栏 G5）+ architecture.md 两处 + 待办清单 #16 口径 + FILETREE（ModelInfo / ModelFormSheet / ModelEntity / TaskModelResolver / AssistantCompressParts / 新测试 / design 区两行）。
 
+## 2026-10-22 · 子代理派发参数 + 页面三项（description/model_id/左向返回/模型名）
+
+- **改了什么**：`agent_run` 加两个可选参数——`description`（3-5 词显示短标题，不进模型上下文，缺省回退任务原文）+ `model_id`（派发时锁定，缺省继承会话模型，实现"可单独配置模型"）；`subagent.db` v3（会话行加 description 列，**清库**）；`SubagentChatScreen`：返回键换 `Chevron_Left`（designsystem 新画左向尖角）、标题用 description、顶栏 meta 与 ComposerBar 底行显示子代理模型 displayName（`ModelInfo.displayName` 口径）；`SubagentSheet` 行标题同步 description；同步路径补齐 reasoning 落库（之前批量替换漏改）。
+- **影响什么逻辑**：模型派发子代理可指定显示标题与专属模型（派发后锁定）；用户在面板列表与会话页看到短标题而非任务原文长串；左下角能看到子代理实际模型名。
+- **验证**：`:core:tools` **43 例**（+1 description/model_id 落库与 wire 覆盖）+ core:model/subagent/feature:chat + assembleDebug + lineGate 绿。
+- **连带**：FILETREE（AgentRunTool/SubagentChatScreen/Subagent.kt）；schema v3 清库预告（子代理历史清零，主库不动）。
 ## 2026-10-22 · 子代理页消息流与主聊天对齐（内容从输入条底下穿过）
 
 - **改了什么**：`SubagentChatScreen` 消息列表改用主聊天 `MessageListBody` 同款视口策略——顶部 inset 走 `Modifier.padding`（裁切到顶栏下），**底部 inset 走 `contentPadding`**（视口全屏高）：消息从输入条**底下穿过**、两侧 15dp 边距相切滑过（末条停靠间距复用主聊天 `listBottomSpacingAboveInput`）。之前整个 innerPadding 当视口 padding ⇒ 消息在输入条顶被硬切（断裂）+ 两侧边距永远空背景。
