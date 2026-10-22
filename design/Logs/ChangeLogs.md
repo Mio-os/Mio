@@ -11,8 +11,13 @@
   - **诊断日志已清**（homePopTo 恢复原签名；实测记录进 KDoc：nav3 seekable 转场中断续播白送「从 80% 接续」，无需壳层自持进度线）。
   - **守门拆文件**：`AppNavHost.kt` 315 行触 300 硬门 → 键定义（ChatContentKey/HomeContentKey 同源取法）+ `homePopTo` 判定拆出 `NavContentKeys.kt`（判定与哨兵口径零变化）。
 - **影响什么逻辑**：morph 转场期间手势返回 = 无系统预览叠加；转场中松手 morph 反向续播（ColorOS 中断续播同款）；转场后手势 predictive 跟手照常；低版本（API<34）自动降级传统 back（转场中返回直接 pop，morph 反向，无预览问题）。
-- **验证**：`:app:assembleDebug` + `lineGate` + `assembleRelease` 绿；**装机 `minechat-release-20261023-02-53.apk` 成功（02:57，数据保留）**——走查重点 = 转场进行中（morph 80% 处）手势返回应只有缩回胶囊、零向左。
+- **验证**：`:app:assembleDebug` + `lineGate` + `assembleRelease` 绿；**装机 `minechat-release-20261023-02-53.apk`（02:57）→ 复测仍有向左 → 诊断版二（03-00）真机日志定罪 → 修正版（03-07）装机复测通过（用户 03:10 确认「可以了」）**。
 - **连带**：FILETREE 三节点（AppNavHost / 新增 NavContentKeys / AndroidManifest）。
+
+### 修正块（诊断版二日志定罪——根因二的描述有误，最终结论如下）
+
+- **「向左」的真身不是系统默认预览，是自家载体**：morph 窗口内手势被 NavDisplay 内部 callback 抢走（PredictiveBackHandler 注册在 NavDisplay 之前 = LIFO 低优先级，**零调用**），nav3 在**转场中断态**评估 predictive spec——initialState 仍是 ChatRoute（push 未完成）→ 判定失败落 `NavTransitions.Pop`（**左右滑动 = 我们自己的载体**，哨兵日志实锤 `ChatRoute ≠ HomeRoute`）。
+- **修复 = 一行位置**：`PredictiveBackHandler` 移到 `NavDisplay` 之后注册（LIFO 后注册 = 栈顶 = morph 窗口内先拿手势）——nav3 不再预演（不评估不落 Pop）、系统预览不播（手势有消费者）；松手 pop 走 onBack 同款协议，morph 自中断位置反向续播；手势取消无事。KDoc 已写死「必须放在 NavDisplay 之后」及其原因（防回归）。
 
 ## 2026-10-23 · chat↔home 转场升级：焦点缩放 → Container Transform 同款（体验版装机）
 

@@ -129,24 +129,9 @@ private fun AppNavDisplay(
     // 转场首帧才拿到正确判定。
     val zoomNav = remember { mutableStateOf(false) }
     val navigator: ChatSessionNavigator = koinInject()
-    // morph 进行中信号（ChatZoomPane 的在场度 ∈ 开区间上报，HomeZoom.kt）：转场窗口内启用下方
-    // PredictiveBackHandler 消费手势——nav3 转场中无法立刻接管 predictive seek，系统会抢播
-    // 默认预览（整页缩小+向左，与 morph 叠加）；消费掉后系统预览不播，松手过线走正常 pop
-    // （morph 自当前位置反向续播），手势取消则无事发生。转场窗外恒 false，nav3 自己接管。
+    // morph 进行中信号（ChatZoomPane 的在场度 ∈ 开区间上报，HomeZoom.kt）：转场窗口内启用
+    // 下方（NavDisplay 之后注册，见其注释）PredictiveBackHandler 抢手势消费。
     var morphActive by remember { mutableStateOf(false) }
-    // 转场空窗手势拦截（2026-10-23）：enabled 即吃掉 predictive seek（含系统默认预览的触发条件）；
-    // 松手完成 = 与 NavDisplay.onBack 同款协议（先写闸门再动栈）；取消 = 无操作（morph 继续播完）。
-    PredictiveBackHandler(enabled = morphActive) { progress ->
-        try {
-            progress.last()
-            if (backStack.size > 1) {
-                zoomNav.value = backStack.last() is HomeRoute
-                backStack.removeLastOrNull()
-            }
-        } catch (e: CancellationException) {
-            throw e
-        }
-    }
     // 通知深链消费（Phase 2）：先落聊天页，再让导航器选中目标会话（会话不存在则静默忽略）。
     // pop 循环复用 :onBack 的缩放对规则（pop 掉 home 本身才算一对）——这是该协议的第 5 个写点，
     // 同样「先写闸门再动栈」。消费即回调置空，幂等：重复通知点击按新值重新触发。
@@ -282,6 +267,24 @@ private fun AppNavDisplay(
             tavernEntries(backStack)
         },
     )
+    // ⭐ 转场空窗手势拦截（2026-10-23，真机日志定罪两连后定稿）：**必须放在 NavDisplay 之后**——
+    // OnBackPressedDispatcher 是 LIFO（后注册 = 栈顶 = 先拿手势），放前面会被 NavDisplay 内部的
+    // navigation-event callback 抢走（诊断版二实锤：handler 零调用 + nav3 转场中断态评估落
+    // NavTransitions.Pop 左右滑动——「向左」真身是自家 Pop 载体）。morph 窗口内抢到手势即消费：
+    // nav3 不预演（不评估 spec ⇒ 不落 Pop）、系统预览不播（有消费者）；松手过线 = onBack 同款
+    // 协议（先写闸门再动栈，morph 自中断位置反向续播）；手势取消 = 无事（morph 继续播完）。
+    // 窗外恒 false，nav3 正常接管（转场完成后手势 = 纯 morph，已验证）。
+    PredictiveBackHandler(enabled = morphActive) { progress ->
+        try {
+            progress.last()
+            if (backStack.size > 1) {
+                zoomNav.value = backStack.last() is HomeRoute
+                backStack.removeLastOrNull()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        }
+    }
 }
 
 // chat ↔ home 的键定义（contentKey 同源取法）与 pop 载体分流（homePopTo + 哨兵）拆至 NavContentKeys.kt
