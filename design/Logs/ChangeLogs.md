@@ -22,7 +22,11 @@
 - **改了什么**：`ConfigSection` 六块重排——第一行「思考 + 工具」不变；**第二行「记忆 + 子代理」并排**（记忆在思考下方、子代理在工具下方）；第三行「绑定」整宽；第四行「上下文压缩」整宽。
 - **影响什么逻辑**：纯布局调整，点击行为/回调零变化。
 - **验证**：`:feature:chat:compileDebugKotlin` + `:app:assembleDebug` + lineGate 绿。
-## 2026-10-22 · 子代理真会话化（架构对齐 DSH：subagent.db 退役，子代理 = 主库真会话）
+## 2026-10-22 · 子代理页显示配置对齐（思考折叠/玻璃/身份/统计全走用户设置）
+
+- **改了什么**：`SubagentChatScreen` 建主聊天同款 `MessageDisplayConfig`（同 `rememberChatDisplayBundles` 打包：preferenceSettings 渲染/展示偏好 + userProfile 档案 + effectSettings 玻璃/涌动 + 父会话助手名/头像 + 模型显示名），两处 `MessageBubble` 调用传入；背景层 `AssistantBackground` 传父会话助手（渐变/背景图与主聊天同源）。
+- **影响什么逻辑**：思考容器折叠（`autoCollapseThinking` = 用户设置）、玻璃质感、消息头部身份（助手名/头像/用户名）、统计行显隐、markdown/latex/html/mermaid 渲染门——全部与主聊天**同源生效**，不再走默认值（此前默认值导致子代理页思考块实底、身份空、折叠态与主聊天不一致）。
+- **验证**：`:feature:chat:compileDebugKotlin` + `:app:assembleDebug` + lineGate 绿。## 2026-10-22 · 子代理真会话化（架构对齐 DSH：subagent.db 退役，子代理 = 主库真会话）
 
 - **改了什么**：**主库 v33→v34**（session 加 `parent_session_id` 列 ⇒ **清库**）；子代理会话 = **主库真会话**（侧边栏排除，面板 = observeChildren 查询）；transcript = **主消息树**（任务 = user 消息；整轮 = 一条 assistant 消息 parts = [Thinking,Tool,Text…]——与主聊天一次回环同构，**映射层退役**）；`agent_run/agent_send` 三入口重写为 SubagentRunStore（openChild/closeChild）+ SubagentPartsBuilder（整轮 parts 累积）；`SessionRepository` + observeChildren + 删父级联删子；`SubagentLiveBus` + runningIds（运行态判定 + 面板状态）；**退役**：`core:subagent` 模块整删、SubagentSessionRepository/SubagentTranscriptMapper/启动对账全拆；SubagentChatScreen 改读主消息树原生渲染（零映射）；测试重写（FakeMessageRepository + 真会话断言）。
 - **影响什么逻辑**：子代理与主聊天**同库同渲染同机器**——滚动/装箱/统计/思考/inset 全部构造继承；「与主聊天不一致」类 bug 结构性消失；删父会话级联删子会话；侧边栏不再出现子代理；数据对账不再需要（消息树自洽）。

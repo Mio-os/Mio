@@ -30,11 +30,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.icon.AppIcons
+import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.domain.tool.SubagentLiveBus
+import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
@@ -42,6 +44,7 @@ import com.mine.minechat.feature.chat.background.AssistantBackground
 import com.mine.minechat.feature.chat.composer.ComposerBar
 import com.mine.minechat.feature.chat.composer.ComposerBindings
 import com.mine.minechat.feature.chat.message.MessageBubble
+import com.mine.minechat.feature.chat.message.MessageDisplayConfig
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import org.koin.compose.koinInject
@@ -57,11 +60,17 @@ fun SubagentChatScreen(subagentId: String, onBack: () -> Unit) {
     val sessions: SessionRepository = koinInject()
     val messages: MessageRepository = koinInject()
     val modelRepo: ModelRepository = koinInject()
+    val assistantRepo: AssistantRepository = koinInject()
     val settingsRepository: SettingsRepository = koinInject()
     val liveBus: SubagentLiveBus = koinInject()
 
     val session by produceState<com.mine.minechat.core.model.ChatSession?>(null, subagentId) {
         value = runCatching { sessions.getById(subagentId) }.getOrNull()
+    }
+    // 子会话的 assistantId = 父会话助手（openChild 时带入）→ 头部身份与主聊天同源
+    val assistant by produceState<Assistant?>(null, session?.assistantId) {
+        val aid = session?.assistantId ?: return@produceState
+        value = runCatching { assistantRepo.getById(aid) }.getOrNull()
     }
     val runningIds by liveBus.runningIds.collectAsStateWithLifecycle()
     val running = subagentId in runningIds
@@ -78,14 +87,43 @@ fun SubagentChatScreen(subagentId: String, onBack: () -> Unit) {
         initialValue = remember { settingsRepository.effectSettingsSnapshot() },
     )
     val hazeState = rememberHazeState()
+    // 渲染/展示偏好 + 用户档案（同 rememberChatDisplayBundles：首帧镜像快照防闪默认态）
+    val preferenceSettings by settingsRepository.preferenceSettings.collectAsStateWithLifecycle(
+        initialValue = remember { settingsRepository.preferenceSettingsSnapshot() },
+    )
+    val userProfile by settingsRepository.userProfile.collectAsStateWithLifecycle(
+        initialValue = remember { settingsRepository.userProfileSnapshot() },
+    )
+    // 显示配置 = 主聊天同款打包（思考折叠/玻璃/身份/统计全走用户设置，不再默认值）
+    val displayConfig = MessageDisplayConfig(
+        glassBlur = effectSettings.glassBlur,
+        hazeState = hazeState,
+        markdownEnabled = preferenceSettings.markdown,
+        latexEnabled = preferenceSettings.latex,
+        htmlEnabled = preferenceSettings.html,
+        mermaidEnabled = preferenceSettings.mermaid,
+        richHtmlEnabled = preferenceSettings.richHtml,
+        avatarSurge = effectSettings.avatarSurge,
+        userAvatar = preferenceSettings.userAvatar,
+        messageBubble = preferenceSettings.messageBubble,
+        assistantHeader = preferenceSettings.assistantHeader,
+        dateTime = preferenceSettings.dateTime,
+        tokenStats = preferenceSettings.tokenStats,
+        autoCollapseThinking = preferenceSettings.foldThinking,
+        userName = userProfile.name,
+        userAvatarImage = userProfile.avatar,
+        assistantName = assistant?.name.orEmpty(),
+        assistantAvatarImage = assistant?.avatar.orEmpty(),
+        modelName = modelName,
+    )
     val live by liveBus.live.collectAsStateWithLifecycle()
     val liveItem = live?.takeIf { it.subagentId == subagentId && (it.text.isNotEmpty() || it.reasoning.isNotEmpty()) }
     var draft by rememberSaveable { mutableStateOf("") }
 
     Box(Modifier.fillMaxSize()) {
-        // 背景层 = 毛玻璃采样源（父会话背景随子会话模型/助手；真会话化：与主聊天同一背景层）
+        // 背景层 = 毛玻璃采样源（父会话助手的渐变/背景图与主聊天同源）
         AssistantBackground(
-            assistant = null,
+            assistant = assistant,
             modifier = Modifier
                 .fillMaxSize()
                 .hazeSource(hazeState),
@@ -157,6 +195,7 @@ fun SubagentChatScreen(subagentId: String, onBack: () -> Unit) {
                         onSwipeVersion = { _, _ -> },
                         onDelete = {},
                         onEdit = { _, _ -> },
+                        config = displayConfig,
                     )
                 }
                 // 流式 = 末位在飞气泡（运行中逐字；步末/收尾落库后 live 清空、落库行原位接管）
@@ -177,6 +216,7 @@ fun SubagentChatScreen(subagentId: String, onBack: () -> Unit) {
                             onSwipeVersion = { _, _ -> },
                             onDelete = {},
                             onEdit = { _, _ -> },
+                            config = displayConfig,
                             streaming = true,
                         )
                     }
