@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-22 · 提示词模式路由·B2：PromptRouteResolver 唯一解析入口 + 矩阵单测
+
+- **改了什么**：`core:domain/prompt/pipeline/` 新增 `PromptRouteResolver`（object 纯逻辑，查库 IO 经 lambda 注入、零仓库依赖）：`effectiveMode`（生效模式 = 会话覆盖 → 助手 → SIMPLE）+ `resolvePayload`（PRESET 载荷三层下沉：会话绑定 → 助手绑定 → 内置默认预设；悬空 = 该层视为未绑定继续下沉；内置缺失 = 工程事故空注入 null；返回 `Payload{preset, source}` 供 UI 标「继承自谁」）+ `PromptRouteResolverTest` 9 例。
+- **影响什么逻辑**：铁律「路线与载荷判定只准经它」落进代码（与 `TaskModelResolver` 同款口径）；**尚未接线**——`ChatPromptAssembler` 分叉仍读 presetId（B3 接），行为零变化。
+- **验证**：`:core:domain:test` 全绿（resolver 9 例 0 败，既有管线用例未破坏）；未出包。
+- **连带**：FILETREE 两节点。
+
 ## 2026-10-22 · 提示词模式路由·B1：主库 v37——prompt_mode 两列落地（清库）
 
 - **改了什么**：主库 **v36 → v37 + 清库**（预览期口径，已预告）：`assistant.prompt_mode`（TEXT NOT NULL DEFAULT 'SIMPLE'，带 `defaultValue` 声明 ⇒ schema 真校验）+ `session.prompt_mode`（TEXT 可空 = 会话级覆盖，null = 继承助手）。`core:model` 新增 `PromptMode` 枚举（SIMPLE/PRESET，`DEFAULT`=SIMPLE **永久默认 = 保险丝**；`ofColumn` 脏值回退）+ `BUILTIN_PRESET_ID`（内置全局预设 id，读时回落落点，播种在 B4）；`Assistant`/`ChatSession` 加字段；`Mappers` 两侧互转；`PromptModeRoundTripTest` 8 例。
