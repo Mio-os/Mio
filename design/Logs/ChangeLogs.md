@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-22 · 子代理图标：新增 Agent 图标（agent.svg）并用于配置区
+
+- **改了什么**：新增 `Ic_Agent`（源 `design/SVG/agent.svg`，双环交叠，24 画布原坐标，fill），`AppIcons` 增 `Agent`；聊天配置区「子代理」tile 的图标由 `Settings_Memory`（与记忆 tile 重复）改为 `Agent`。
+- **影响什么逻辑**：只换图标，子代理入口行为不变；记忆 tile 仍用 `Settings_Memory`，两者不再撞脸。
+- **验证**：`:core:designsystem` + `:feature:chat` + `:app:compileDebugKotlin` 全绿；按要求未出包、未装机。
+- **连带**：FILETREE（AppIcons / 图标计数 / Ic_Agent / ConfigSection）。
+
 ## 2026-10-22 · 记忆页底栏调整：历史/沉淀挪到底部两圆 + 空态居中
 
 - **改了什么**：公共动作圆上提为 `SegmentTabAction`（原提供商私有的 `ProviderTabAction` 删除，提供商改用公共件）；全局记忆页与助手记忆页顶栏**只留「新建」**，「历史记录」与「手动沉淀」挪到底部药丸两侧（左历史 / 右沉淀），复用 `SettingsTabsPage` 的左右槽；「暂无记忆」从左上角改为**内容区居中**（对齐 MCP / 知识库页）。

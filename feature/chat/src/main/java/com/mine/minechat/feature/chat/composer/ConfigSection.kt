@@ -176,7 +176,7 @@ private fun ConfigTiles(
                 modifier = Modifier.weight(1f),
             )
             ConfigTile(
-                icon = AppIcons.Settings_Memory,
+                icon = AppIcons.Agent,
                 title = stringResource(R.string.chat_config_subagent),
                 value = stringResource(R.string.chat_config_subagent_value),
                 onClick = onSubagentClick,

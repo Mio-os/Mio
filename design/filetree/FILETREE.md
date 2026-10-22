@@ -113,7 +113,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ComposerDimens.kt   · 输入栏共享尺寸（internal object ComposerDimens：barMargin/buttonSize/pillWidth）
 │   │       │   │   ├── CompressDialog.kt   · 压缩对话框：两个必填数字框（目标 tokens + 保留比例 %）；量程引 core:model（目标 COMPRESS_TARGET_TOKENS_MIN/MAX、保留 COMPRESS_KEEP_PERCENT_MIN/MAX；与助手页共用不自写数字）；两项合法才回调，任一非法禁用「立即压缩」（屏面值 = 压缩用值）；两框 remember(DB 值) 播种互不覆写；输入只收 0..9 + isError 红框；「立即压缩」在 dismissButton 槽 → compressNow()，点即关窗（Snackbar 回声）；模型未配 error 色提示 + 禁用
 │   │       │   │   ├── ConfigDialogs.kt    · 配置区两个居中对话框：ThinkingLevelDialog（与 designsystem 的 ThinkingLevelSlider、思考子页滑块同源，切档即写库立即生效，可连续调不关框；「详情」关框跳思考子页，「完成」只关）+ ToolsChooserDialog（一行两全圆胶囊：本地工具实底 primary、MCP 透底 + outline 描边，点击直跳助手对应开关页）；压缩对话框见 CompressDialog.kt
-│   │       │   │   ├── ConfigSection.kt    · 胶囊弹层·配置区（新配置项一律往此追加）：思考/工具并排 + **记忆/子代理并排**（会话级对：记忆在思考下、子代理在工具下，2026-10-22 用户拍板）+ 绑定/压缩各满宽一行，**六块同构 ConfigTile**；本文件 = 开合状态 + 私有 ConfigTiles——思考（值 = **当前协议那一份**的档名〔`assistant.thinking.forTypeOrDefault(providerType)`，协议未知按 OpenAI 兜底〕，直切即写库）/绑定（值列已绑项，全空 =「未绑定」，跳绑定页）/工具（值 = 勾选总数，直跳开关页）/压缩（值 =「触发 X% · 保留 Y%」，触发档关着显「自动压缩已关闭」；点击弹 CompressDialog 改「摘要目标 + 保留比例」两参，onCompressParamsChange 一次 copy 同写两列；⚠ 压缩模型与触发比例属助手级完整配置、只在助手页 ⇒ 本 tile 是快捷入口，两面写同一行；模型未配走 TaskModelResolver）/记忆（会话记忆 sheet）/子代理（T4 子代理会话 sheet，放记忆旁）
+│   │       │   │   ├── ConfigSection.kt    · 胶囊弹层·配置区（新配置项一律往此追加）：思考/工具并排 + **记忆/子代理并排**（会话级对：记忆在思考下、子代理在工具下，2026-10-22 用户拍板）+ 绑定/压缩各满宽一行，**六块同构 ConfigTile**；本文件 = 开合状态 + 私有 ConfigTiles——思考（值 = **当前协议那一份**的档名〔`assistant.thinking.forTypeOrDefault(providerType)`，协议未知按 OpenAI 兜底〕，直切即写库）/绑定（值列已绑项，全空 =「未绑定」，跳绑定页）/工具（值 = 勾选总数，直跳开关页）/压缩（值 =「触发 X% · 保留 Y%」，触发档关着显「自动压缩已关闭」；点击弹 CompressDialog 改「摘要目标 + 保留比例」两参，onCompressParamsChange 一次 copy 同写两列；⚠ 压缩模型与触发比例属助手级完整配置、只在助手页 ⇒ 本 tile 是快捷入口，两面写同一行；模型未配走 TaskModelResolver）/记忆（会话记忆 sheet）/子代理（T4 子代理会话 sheet，放记忆旁；图标 = AppIcons.Agent，源 agent.svg，2026-10-22）
 │   │       │   │   ├── ConfigTile.kt       · 配置块：单行「图标 + 标题 + 右对齐当前值」，高 48dp 可点（M3 Surface(onClick)）；标题不占 weight 恒取内容宽，值占余宽右对齐单行省略 ⇒ 窄并排块长摘要就地截断不挤标题；私有尺寸（圆角 16/内衬 14/图标 18dp）集中文件顶
 │   │       │   │   └── SendStopIcon.kt     · 发送↔停止图标切换（箭头↔方块，双 Animatable alpha/rotation 旋转交叉淡入淡出，350ms）
 │   │       │   ├── attachments/     · 附件（导入 + 输入区 chip）
@@ -1514,9 +1514,10 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── ShimmerBox.kt      · 微光占位块（行业骨架屏样式，自绘 infiniteTransition 不引第三方库：surfaceContainerHighest 灰底 + 白色高光带 1.4s 循环斜扫；尺寸由调用方 modifier 决定；Markdown 图片块加载中占位用，附件图/头像按需再接）
 │           │   │   └── ShortDoubleTapGestureLayer.kt · 短双击（200ms）三击手势层（单击/双击/长按；覆盖 LocalViewConfiguration 双击窗口，反编译核实经 LayoutNode 下发生效）；**唯一消费方 = 输入区装饰胶囊**——红线：非空 onDoubleTap 会把单击压满一个双击窗口才回调、且本层无 indication（无涟漪/按压态），只有单击动作的行卡禁止使用；要「连点算一次」又不延迟第一击时改在消费方自设窗口
 │           │   └── icon/           · 图标（自绘 ImageVector）
-│           │       ├── AppIcons.kt     · 统一入口（object AppIcons 聚合 imagevector 全部图标；2026-10-11 + Refresh；2026-10-20 + History〔沉淀历史弹窗钮〕、Datamanage_Export/Import；2026-10-22 + Model_Test/Save，撤 Chat_Speed）
-│           │       └── imagevector/    · 图标原料（77 个 internal，以目录为准）
+│           │       ├── AppIcons.kt     · 统一入口（object AppIcons 聚合 imagevector 全部图标；2026-10-11 + Refresh；2026-10-20 + History〔沉淀历史弹窗钮〕、Datamanage_Export/Import；2026-10-22 + Model_Test/Save/Agent，撤 Chat_Speed）
+│           │       └── imagevector/    · 图标原料（78 个 internal，以目录为准）
 │           │           ├── IcAdd.kt               · 新增（加号）
+│           │           ├── Ic_Agent.kt           · 通用·Agent / 子代理（双环交叠，fill；源 design/SVG/agent.svg 24 画布原坐标；聊天配置区「子代理」tile，2026-10-22）
 │           │           ├── Ic_Assistant_CharacterCard.kt · 助手详情·角色卡（人像+文本行卡片，fill；源 Material Symbols 960 空间换算）
 │           │           ├── Ic_Assistant_SystemPrompt.kt  · 助手详情·系统提示（双圆点+双文本行卡片，fill；源 Material Symbols 960 空间换算）
 │           │           ├── Ic_Assistant_TavernBinding.kt · 助手详情·Tavern 绑定（圆角方框+中心圆环+顶部圆点 link，fill；源 design/SVG/link.svg，Material Symbols 960 空间换算）
