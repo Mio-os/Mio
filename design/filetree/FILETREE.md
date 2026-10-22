@@ -1455,7 +1455,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── Dimens.kt           · 尺寸 / 间距
 │           │   │   ├── GlassStyle.kt       · 毛玻璃共享配方（glassHazeStyle 多彩 tint + glassBorderColor 描边：深色=白高光 16%、浅色=outlineVariant 发丝线；GlassTintAlpha 0.6 internal——同时是 MineSolid 混色权重；消费方收敛至 theme/style 渲染收口一处，两次法则）
 │           │   │   ├── ExtendColors.kt     · 扩展颜色槽
-│           │   │   ├── ContextRingColors.kt · 上下文环三档色（track/output/input，明暗各三色：浅色 blue4/blue6/blue10、深色 blue3/blue7/blue10，随 LocalDarkMode 切换；2026-10-22）
+│           │   │   ├── ContextRingColors.kt · 上下文环三档色（track/output/input 取中性灰阶 gray4/gray7/gray10，随 LocalDarkMode 自动换算明暗；不与主题蓝紫撞色；2026-10-22）
 │           │   │   ├── CodeHighlightColors.kt · 代码语法高亮色板：15 语义槽位 + 明暗两工厂 + compositionLocalOf + MaterialTheme.codeHighlightColors 访问器；色值取自 Atom One 官方配色（零依赖定性，溯源见 core/highlight/NOTICE.md ②）；⚠ 唯一偏离 = fallback 取主题 onSurface——未着色文本须与主题正文同色（代码块底 surfaceContainer）；Theme.kt 按明暗 provide；配色规矩见 design/claude/ui-rules.md
 │           │   │   ├── color/              · Material Color Utilities 色彩引擎（HCT，43 文件，vendored 不逐一列举）
 │           │   │   ├── style/             · 表面风格抽象层（方案 → design/功能/表面风格/方案.md）：组件只交「槽位风格 + 形状 + 采样源」，不认识具体风格；槽位契约 9 槽冻结（加槽兼容、改语义违约）

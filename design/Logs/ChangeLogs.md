@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-22 · 上下文环改中性灰阶（轨道/输出/输入不再用蓝）
+
+- **改了什么**：`ContextRingColors` 由 `blue*` 改 `extendColors.gray4/gray7/gray10`——轨道 `gray4`、输出 `gray7`、输入 `gray10`；深浅主题由 `extendColors` 自动换算（深色 #5F5F60 / #ABABAC / #F6F6F6，浅色 #C9CDD4 / #6B7785 / #1D2129）。只改色值，环结构、角度、动画、显隐语义不变。
+- **影响什么逻辑**：发送按钮环与灰黑/灰白主题同族，不再和主题蓝紫撞色；三档仍靠明度分层（深色「暗→浅」、浅色「淡→深」）。
+- **验证**：`:app:assembleRelease` + 装机（同签名覆盖、不改 schema ⇒ 数据保留）。
+- **连带**：`design/docs/上下文环.md` §4 色表；FILETREE（ContextRingColors）。
+
 ## 2026-10-22 · 子代理页三连修：思考段即收 / 生成动效接线 / 工具执行即时行
 
 - **改了什么**：① **思考段即收**（修一）：[SubagentChatScreen] live 拼装给尾部 Thinking 盖章——`finishedAt = 正文或工具已跟上 ? 1 : null`（主聊天 `appendPart`「离开思考态结算」同款语义），顺带 `createdAt = reasoningStartedAt`（LiveBus 首 delta 时刻）让计时行复活——此前恒 null ⇒ 思考完不收、摊开到任务结束才缩。② **生成动效接线**（修二）：子代理页 `ComposerBar` 补传 `generating/awaitingFirstToken`——胶囊呼吸闪烁/旋转描边 + 发送按钮箭头↔停止切换全随主聊天两段式；`ComposerBar` readOnly 分支同吞 `onCancelGenerate`（按钮恒停止图标但纯指示，不再是「看着能按」的死按钮）。③ **工具执行即时行**（修三）：`TaskAgentProgress` 补第三态「工具起跑」（名非空/结果 null，runner 在 invoke 前发）→ `SubagentLiveBus.pushRunningTool`（起跑 running=true 呼吸高亮、结果落地原位转完成、步边界由快照真 part 无缝接管）→ 两回环入口接线 `onProgress` → 页面拼装追加 `runningTool` 行——工具执行的几秒~几十秒不再是「思考块摊着 + 下面空白」的真空窗；`awaitingRound` 判据补 `runningTool == null`、`hasLiveContent` 补运行工具行。
