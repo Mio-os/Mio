@@ -17,6 +17,11 @@
 - **验证**：`:core:domain:test` 全绿（新增 `TaskModelResolverTest` 3 例）+ 相关模块编译 + `:app:assembleDebug` + lineGate 硬门绿；未装机。
 - **连带**：docs/上下文压缩实现.md（§2.1 三态表 / §6.4 / 护栏 G5）+ architecture.md 两处 + 待办清单 #16 口径 + FILETREE（ModelInfo / ModelFormSheet / ModelEntity / TaskModelResolver / AssistantCompressParts / 新测试 / design 区两行）。
 
+## 2026-10-22 · 配置面板布局调整：记忆/子代理上移第二行并排
+
+- **改了什么**：`ConfigSection` 六块重排——第一行「思考 + 工具」不变；**第二行「记忆 + 子代理」并排**（记忆在思考下方、子代理在工具下方）；第三行「绑定」整宽；第四行「上下文压缩」整宽。
+- **影响什么逻辑**：纯布局调整，点击行为/回调零变化。
+- **验证**：`:feature:chat:compileDebugKotlin` + `:app:assembleDebug` + lineGate 绿。
 ## 2026-10-22 · 子代理真会话化（架构对齐 DSH：subagent.db 退役，子代理 = 主库真会话）
 
 - **改了什么**：**主库 v33→v34**（session 加 `parent_session_id` 列 ⇒ **清库**）；子代理会话 = **主库真会话**（侧边栏排除，面板 = observeChildren 查询）；transcript = **主消息树**（任务 = user 消息；整轮 = 一条 assistant 消息 parts = [Thinking,Tool,Text…]——与主聊天一次回环同构，**映射层退役**）；`agent_run/agent_send` 三入口重写为 SubagentRunStore（openChild/closeChild）+ SubagentPartsBuilder（整轮 parts 累积）；`SessionRepository` + observeChildren + 删父级联删子；`SubagentLiveBus` + runningIds（运行态判定 + 面板状态）；**退役**：`core:subagent` 模块整删、SubagentSessionRepository/SubagentTranscriptMapper/启动对账全拆；SubagentChatScreen 改读主消息树原生渲染（零映射）；测试重写（FakeMessageRepository + 真会话断言）。

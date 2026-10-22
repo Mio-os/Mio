@@ -166,6 +166,23 @@ private fun ConfigTiles(
                 modifier = Modifier.weight(1f),
             )
         }
+        // 会话级对（2026-10-22 用户拍板）：记忆在思考下方、子代理在工具下方——第二行并排
+        Row(horizontalArrangement = Arrangement.spacedBy(configTileGap)) {
+            ConfigTile(
+                icon = AppIcons.Settings_Memory,
+                title = stringResource(R.string.chat_config_memory),
+                value = stringResource(R.string.chat_config_memory_value),
+                onClick = onMemoryClick,
+                modifier = Modifier.weight(1f),
+            )
+            ConfigTile(
+                icon = AppIcons.Settings_Memory,
+                title = stringResource(R.string.chat_config_subagent),
+                value = stringResource(R.string.chat_config_subagent_value),
+                onClick = onSubagentClick,
+                modifier = Modifier.weight(1f),
+            )
+        }
         ConfigTile(
             icon = AppIcons.Assistant_TavernBinding,
             title = stringResource(R.string.chat_config_binding),
@@ -188,20 +205,6 @@ private fun ConfigTiles(
                 format = stringResource(R.string.chat_config_compress_value_percent),
             ),
             onClick = onCompressClick,
-        )
-        // 会话记忆（2026-10-20，第 5 块·整宽）：会话级查看入口——与模型图标同属「会话级」面板项
-        ConfigTile(
-            icon = AppIcons.Settings_Memory,
-            title = stringResource(R.string.chat_config_memory),
-            value = stringResource(R.string.chat_config_memory_value),
-            onClick = onMemoryClick,
-        )
-        // 子代理（工具异步 T4，第 6 块·整宽）：真会话化后的子代理回放入口（放记忆旁边）
-        ConfigTile(
-            icon = AppIcons.Settings_Memory,
-            title = stringResource(R.string.chat_config_subagent),
-            value = stringResource(R.string.chat_config_subagent_value),
-            onClick = onSubagentClick,
         )
     }
 }
