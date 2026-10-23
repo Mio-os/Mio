@@ -5,7 +5,8 @@ import androidx.compose.runtime.Immutable
 /**
  * 表面风格包：整套协调的槽位填充（一族一起换，对标 PresetThemes 的主题包模式）。
  *
- * **槽位清单 = 冻结契约**（现存玻璃面 9 处收口而来，不由想象背书；2026-10-18 D7 修订：snackbar 拆双语义槽 = 10 槽；2026-10-19 悬浮底栏入族 = 11 槽）：
+ * **槽位清单 = 冻结契约**（现存玻璃面 9 处收口而来，不由想象背书；D7 修订：snackbar 拆双语义槽；
+ * 悬浮底栏入族；装箱盒头卡 + 盒子弹窗外壳入族 = 13 槽）：
  * 加槽 = 向后兼容扩张（新表面入族）；改槽语义/删槽 = 所有仓与组件一起翻，禁止。
  * 未来风格族（ColorOS / MIUI X / M3 …）= 新增风格包函数，每槽重新配方，消费组件零改动。
  *
@@ -40,4 +41,16 @@ data class SurfaceStylePack(
      * 滚过，不靠透光采样），两包同配不随 useGlass 翻面。
      */
     val bottomBar: SurfaceStyle,
+    /**
+     * 装箱盒头卡（消息流内「已收起 N 块」那张卡，`message/parts/FoldedBoxCard.kt`）：
+     * 跟随玻璃闸——玻璃开 = 真·毛玻璃采样（与思考卡同面同槽色），关 = 颗粒质感。
+     */
+    val foldedBox: SurfaceStyle,
+    /**
+     * 装箱盒**弹窗外壳**：恒 Grain 配方，两包同配不随 [useGlass] 翻面。
+     * **铁律：独立窗口（Dialog / Popup / BottomSheet）一律不做 haze 采样**——采样源在主窗口，
+     * 跨窗口模糊透出的是「窗后那层背景」而不是「卡身后那层」= 观感错位，且逐帧全价重模糊。
+     * 弹窗壳与弹窗内全部内容统一走噪点颗粒贴纸；日后要做弹窗玻璃，须先解决跨窗口采样语义。
+     */
+    val foldedBoxDialog: SurfaceStyle,
 )

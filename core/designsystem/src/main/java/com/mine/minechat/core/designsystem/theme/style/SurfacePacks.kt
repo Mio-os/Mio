@@ -50,7 +50,7 @@ private fun semanticSnackbarStyles(): Pair<SurfaceStyle, SurfaceStyle> {
     return semantic(extend.green1, extend.green2) to semantic(extend.red1, extend.red2)
 }
 
-/** 悬浮底栏槽（两包同配：`surfaceContainer` 实底 + 颗粒 + 发丝——2026-10-19 用户拍板底栏永不走 haze 玻璃线，故不随 useGlass 翻面；实底不 lerp，保「深一档」分层身份）。 */
+/** 悬浮底栏槽（两包同配：`surfaceContainer` 实底 + 颗粒 + 发丝——用户拍板底栏永不走 haze 玻璃线，故不随 useGlass 翻面；实底不 lerp，保「深一档」分层身份）。 */
 @Composable
 private fun barGrainSlot(): SurfaceStyle = SurfaceStyle(
     fill = SurfaceFill.Grain(
@@ -60,6 +60,20 @@ private fun barGrainSlot(): SurfaceStyle = SurfaceStyle(
     ),
     stroke = SurfaceStroke(HairlineWidth, glassBorderColor()),
 )
+
+/** 装箱盒弹窗外壳槽（**两包同配恒颗粒**）：独立窗口不做 haze 采样，底色沿用 MineSolid 的调和配方 + softNoise 颗粒 + 发丝。 */
+@Composable
+private fun dialogGrainSlot(): SurfaceStyle {
+    val scheme = MaterialTheme.colorScheme
+    return SurfaceStyle(
+        fill = SurfaceFill.Grain(
+            color = lerp(scheme.background, scheme.surfaceContainerHigh, GlassTintAlpha),
+            brush = rememberGrainBrush(GrainTextures.softNoise),
+            grainAlpha = GrainAlpha,
+        ),
+        stroke = SurfaceStroke(HairlineWidth, glassBorderColor()),
+    )
+}
 
 /** 毛玻璃风格（现状收编）：tint@0.6 叠色 + 库内建噪点 + 发丝描边，全槽零投影。 */
 @Composable
@@ -79,6 +93,9 @@ private fun mineGlassPack(): SurfaceStylePack {
         snackbarSuccess = snackbarSuccess,
         snackbarError = snackbarError,
         bottomBar = barGrainSlot(),
+        // 盒头卡在消息流内（有采样源）⇒ 跟玻璃闸；弹窗外壳恒颗粒（独立窗口不采样，见槽位 KDoc）
+        foldedBox = glassSlot(scheme.surfaceContainerHigh, BlockBlurRadius, hairline),
+        foldedBoxDialog = dialogGrainSlot(),
     )
 }
 
@@ -114,5 +131,7 @@ private fun mineSolidPack(): SurfaceStylePack {
         snackbarSuccess = snackbarSuccess,
         snackbarError = snackbarError,
         bottomBar = barGrainSlot(),
+        foldedBox = grain(scheme.surfaceContainerHigh),
+        foldedBoxDialog = dialogGrainSlot(),
     )
 }

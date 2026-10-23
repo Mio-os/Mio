@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -35,6 +36,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.style.surface
+import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.message.AssistantBodyBubble
@@ -51,15 +54,22 @@ private const val FoldDialogMaxHeightFactor = 0.78f
  * 装箱盒头卡片（`design/功能/块装箱/方案.md` §2）：一行摘要「已收起 N 块 · 思考 a · 工具 b · 正文 c」，
  * 点击开 [FoldBoxDialog]。**渲染成本恒定**（一张卡 + 计数文本）——盒内几十块永不进组合树，
  * 这是本功能的性能本体。进场动画由调用方（MessageBubble 的 boxShown 状态）承载。
+ * 表面走 `Modifier.surface` 收口（`foldedBox` 槽）：玻璃闸开 = 真·毛玻璃（与思考卡同面），关 = 颗粒质感。
  */
 @Composable
 internal fun FoldedBoxCard(fold: FoldResult, config: MessageDisplayConfig) {
     var open by remember { mutableStateOf(false) }
+    val haze = config.hazeState
+    val style = surfaceStylePack(config.glassBlur && haze != null).foldedBox
     Surface(
         shape = BoxCardShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        // 填充/描边全由 Modifier.surface 收口，Surface 只做壳（同思考卡/气泡的既有写法）
+        color = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.fillMaxWidth().clip(BoxCardShape).clickable { open = true },
+        // surface 收口填/描边；再 clip 一次是给 clickable 涟漪收边（surface 内层 clip 只裁填充）
+        modifier = Modifier.fillMaxWidth().surface(style, BoxCardShape, haze)
+            .clip(BoxCardShape)
+            .clickable { open = true },
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -91,6 +101,12 @@ internal fun FoldedBoxCard(fold: FoldResult, config: MessageDisplayConfig) {
  * 高度动态（2026-10-18 五拍）：少量项 → 包内容即矮；至屏高 78% 封顶后内部滚动——LazyColumn 在
  * 有界约束下只会撑满 max ⇒ 换普通 Column + verticalScroll（头列表放弃回收；头为轻渲染，
  * 点开才组真内容的核心懒加载不受影响）。
+ *
+ * **材质（用户拍板，铁律）**：弹窗 = 独立窗口 ⇒ **一律不做 haze 高斯模糊**，外壳与内部全部
+ * 噪点颗粒贴纸（外壳 = `foldedBoxDialog` 槽两包同配恒颗粒）。内部正文通过局部 `dialogConfig`
+ * （`glassBlur = false` + `hazeState = null`）⇒ 自动落 MineSolid 颗粒包（连带其内嵌代码块同路），
+ * 思考链裸调 [ThinkingBlock] 本就零玻璃参数。理由：采样源在主窗口，跨窗口模糊透出的是「窗后背景」
+ * 而非「卡身后那层」= 观感错位 + 逐帧全价重模糊。日后要做弹窗玻璃，须先解决跨窗口采样语义。
  */
 @Composable
 private fun FoldBoxDialog(fold: FoldResult, config: MessageDisplayConfig, onDismiss: () -> Unit) {
@@ -99,6 +115,9 @@ private fun FoldBoxDialog(fold: FoldResult, config: MessageDisplayConfig, onDism
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true, dismissOnClickOutside = true),
     ) {
         val maxHeight = LocalConfiguration.current.screenHeightDp.dp * FoldDialogMaxHeightFactor
+        val dialogStyle = surfaceStylePack(false).foldedBoxDialog
+        // 弹窗内渲染配置：掐掉玻璃两件（blur 闸 + 采样源）⇒ 全部下游组件自动落颗粒包
+        val dialogConfig = remember(config) { config.copy(glassBlur = false, hazeState = null) }
         // 十三拍·C 路根治（2026-10-18 真机判别实验：封顶态稳定、动态伸缩即卡）：Dialog 窗口高度随内容
         // 逐帧变 ⇒ 每帧 ViewRootImpl.relayoutWindow（WindowManager IPC + 表面重建）——gfxinfo 遍历段
         // 6.6ms 中 Compose 测量仅 0.9ms，差值即此；动画帧 17~22ms 全超 16.7 预算。修法 = 窗口与动画
@@ -111,9 +130,10 @@ private fun FoldBoxDialog(fold: FoldResult, config: MessageDisplayConfig, onDism
         ) {
             Surface(
                 shape = DialogShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                // 填充/描边全由 Modifier.surface 收口（恒颗粒槽，两包同配）
+                color = Color.Transparent,
                 contentColor = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.heightIn(max = maxHeight),
+                modifier = Modifier.heightIn(max = maxHeight).surface(dialogStyle, DialogShape),
             ) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Row(
@@ -131,7 +151,7 @@ private fun FoldBoxDialog(fold: FoldResult, config: MessageDisplayConfig, onDism
                     }
                     Column(modifier = Modifier.fillMaxWidth().verticalScroll(scrollState)) {
                         fold.box.forEach { block ->
-                            key(block.foldKey()) { FoldBoxItem(block, config) }
+                            key(block.foldKey()) { FoldBoxItem(block, dialogConfig) }
                         }
                     }
                 }

@@ -3,6 +3,17 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-23 · 毛玻璃适用范围收紧：盒头卡纳入玻璃，盒子弹窗全路颗粒（窗口层禁止 haze）
+
+- **用户拍板（立为铁律 → ui-rules.md §3.11）**：haze 只属于「消息内容层」；**一切独立窗口（Dialog / Popup / ModalBottomSheet）的壳与内部内容一律不做高斯模糊**，统一噪点颗粒贴纸。理由：采样源在主窗口背景层，跨窗口时 haze 降级 `Screen` 坐标策略，模糊出的是「窗后那层背景」而非「卡身后那层」= 观感错位，且尺寸变化逐帧全价重模糊。日后要做弹窗玻璃须先解决跨窗口采样语义。
+- **改了什么**：
+  - `theme/style/SurfaceStylePack.kt` +2 槽（11 → 13）：`foldedBox`（盒头卡，跟玻璃闸）+ `foldedBoxDialog`（弹窗外壳，**两包同配恒颗粒**）。
+  - `theme/style/SurfacePacks.kt`：`mineGlassPack` 的 `foldedBox` = `glassSlot(surfaceContainerHigh, 16dp)`（与思考卡同面同槽色，补齐方案 §2 原定「盒头卡 = 毛玻璃卡」的漏项）；`foldedBoxDialog` 两包都取新 `dialogGrainSlot()`（MineSolid 混色 + softNoise 颗粒 + 发丝，与 MineSolid 同配方）。
+  - `message/parts/FoldedBoxCard.kt`：盒头卡从 M3 `Surface(color = surfaceContainerHigh)` 改走 `Modifier.surface` 收口（`color = Transparent` 只做壳）；弹窗外壳同改；新增局部 `dialogConfig = config.copy(glassBlur = false, hazeState = null)` 喂给盒内各项 ⇒ 正文气泡及其内嵌代码块自动落 MineSolid 颗粒包，思考链裸调本就零玻璃参数。
+- **影响逻辑**：盒头卡此前既无玻璃也无颗粒（M3 实色，方案文档原定毛玻璃未落地），现补齐；弹窗内**唯一漏网的正文气泡**（此前是全场唯一真玻璃，正文毛·思考不毛的观感不一致由此而来）归位为颗粒。组件侧零新参数：窗口材质差异全部由「喂哪份 config」表达，无「我在窗口里」布尔开关。
+- **验证**：`:core:designsystem` + `:feature:chat` compileDebugKotlin 绿；`lineGate` 硬门绿（本次编辑未新增超限文件；`FoldedBoxCard.kt` 259 行 < 300）；`:feature:chat:testDebugUnitTest` 绿。`assembleRelease` 出包 `minechat-release-20261023-21-44.apk`，已 `adb install -r` 装机（数据保留）。**待真机验收**：① 盒头卡玻璃开 = 真毛玻璃、玻璃关 = 颗粒；② 弹窗外壳与内部全部颗粒（**弹窗内正文不再有模糊**，与思考链质感一致）；③ 弹窗布局/交互/高度自适应零变化。
+- **文档**：`design/claude/ui-rules.md` 新增 §3.11（毛玻璃适用范围铁律 + 落地口径）；FILETREE 同步三节点（SurfaceStylePack 13 槽 / SurfacePacks +dialogGrainSlot / FoldedBoxCard 材质 + ui-rules 条目）。
+
 ## 2026-10-23 · 记忆注入宏第 2 步：常驻开关 + 池装配 + 拖拽排序（memory.db v5→v6 清库）
 
 - **前提（破坏性操作，已事前预告 + 用户确认）**：`memory.db` bump **v5 → v6** 清库重建（记忆文件/沉淀进度/沉淀历史全部清零）。用户口径「不需要备份，全是测试性数据」。按项目铁律不写迁移。
