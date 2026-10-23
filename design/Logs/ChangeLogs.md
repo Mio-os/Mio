@@ -3,6 +3,16 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-23 · 公共页签条指示器改「拉伸跟随」（左右边各一条 spring，中段被拉长）
+
+- **改了什么**（用户令「创建回滚点开始」；回滚点 `rollback-20261023-indicator-stretch-start`）：`SegmentTabRow` 的选中指示器从上一版的**刚性整体平移**（单 Animatable + 300ms tween）改为**双边缘拉伸跟随**：
+  - 指示器被当作**左右两条边**，各跑一条 spring：**领先边**（朝目标方向的前沿）先出发、`stiffness=1400` / `dampingRatio=0.78`（快 + 落位轻微过冲）；**后沿**延迟 `45ms` 出发、`stiffness=620` / `dampingRatio=0.92`（慢）⇒ 中段胶囊**被拉长**（宽度 > 段宽），落位时前沿过冲收住、后沿追到 ⇒ 收紧回标准宽度（stretch & settle）。
+  - **宽度不再是被动画的常量**，而是 `右沿 − 左沿` 实时相减（`coerceAtLeast(0f)` 防负）；方向翻转时前后角色按**当前两边位置**重新判定（不记「上次选中序号」）⇒ 动画中途被打断重定向依然正确。
+  - 文字色仍 `animateColorAsState` 300ms FastOutSlowIn 同步；首帧 snap 就位、指示器/文字分层、点击无涟漪等上一版纪律不变。
+- **影响什么逻辑**：纯视觉——所有用 `SegmentTabRow` 的页签页共用这套手感；尺寸/配色/点击语义零变化；性能同量级（两条 Animatable 状态读在 measure 阶段取，非每帧重组）。
+- **验证**：`:core:designsystem:compileDebugKotlin` + `:app:assembleRelease` + `lineGate` 绿；**装机 `minechat-release-20261023-12-33.apk` 成功（12:33，数据保留）**——观感体验归用户（重点：中段是否有明显拉长、落位是否收得住不生硬、反向是否对称）。
+- **连带**：FILETREE（SegmentTabRow 节点形态更新）。
+
 ## 2026-10-23 · 公共页签条：选中态硬切 → 移动胶囊指示器（Material Motion 同款）
 
 - **改了什么**（用户令「先做选中指示器的滑动」；回滚点 `rollback-20261023-indicator-slide-start`）：`SegmentTabRow`（页签页唯一标准件，`SettingsTabsPage` 底部药丸与各页签页共用）选中态从「每段自己换底色」的**硬切**改为**移动胶囊指示器**——一个 `surfaceBright` 圆角胶囊用 `Animatable` 连续滑动到当前段（**300ms FastOutSlowIn**，Material Motion 同级切换标准），文字色用 `animateColorAsState` 同步过渡（同长同曲线）。
