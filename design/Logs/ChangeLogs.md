@@ -7,7 +7,7 @@
 
 - **改了什么**（用户令「进入太慢，感觉像我们自己卡了一样；现在追简洁快速高效」）：`HomeEnterMillis` **420→360**、`HomeExitMillis` **360→300**（`app/navigation/HomeZoom.kt` 两个常量；两页共用时间轴机制不变，`chatVisibility` 按角色反向取时长仍对齐）。**只改这两个值，其余动效零改动**（页签翻屏 300ms / 指示器 spring 用户已认可）。
 - **影响什么逻辑**：纯时长——morph 形状长大与缩回更快；`NavTransitions.HomePush/HomePop` 载体是**同值常量引用**，转场时钟与进度自动同步（不存在载体与 tween 错轴）。
-- **验证**：`:app:assembleRelease` + `lineGate` 绿；出包 `minechat-release-20261023-13-38.apk`，**装机待设备（离线）**。
+- **验证**：`:app:assembleRelease` + `lineGate` 绿；**装机 `minechat-release-20261023-13-38.apk` 成功（13:40，数据保留）**——手感走查归用户。
 - **连带**：FILETREE（NavTransitions 节点时长标注）。
 
 ## 2026-10-23 · 页签内容改「真·整幅衔接推」（翻屏式左右滑，弃 1/4+淡化含蓄版）
