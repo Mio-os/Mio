@@ -14,8 +14,8 @@
   1. **不能只靠 coil-gif 自带的 ServiceLoader 注册**：它按 SDK 分支（`GifDecoderServiceLoaderTarget.factory()`：28+ Animated、26/27 Movie），看着正好——但 release 的 R8 会把 `META-INF/services/coil3.util.DecoderServiceLoaderTarget` 条目连同目标类**整包裁掉**（静态分析看不到 `ServiceLoader.load` 的字符串查找）。实测：mapping 里无 `coil3.gif`、dex 里 0 处引用 ⇒ **debug 正常、release 只显示首帧**，典型「只有出包才坏」。
   2. **不能无条件 `add(AnimatedImageDecoder.Factory())`**：它 `@RequiresApi(28)` 而本项目 `minSdk = 26`，26/27 机上会直接踩 `ImageDecoder` 崩溃。故必须 `if (SDK_INT >= 28)` 分支。
   - 交叉验证结论：R8 的 `usage.txt` 中 `coil3.gif` 条目 37 → **0**，dex 里 `AnimatedImageDecoder`/`MovieDrawable`/`coil3.gif` 均可见 ⇒ keep 生效。
-- **影响逻辑**：背景图（助手背景 / 预览图）现在能吃动态 WebP / GIF/APNG；静态图路径零变化（`AnimatedFactory` 只认 GIF / 动画 WebP / 30+ 动画 HEIF，其余自然落回 `StaticImageDecoder`）。**已知代价（用户知情）**：动态背景 + 毛玻璃 = `hazeSource` 每帧重抓重糊，T7 底噪（15~16ms/帧）会显著恶化；本轮按用户令不做兜底与降级。
-- **验证**：`:app:compileDebugKotlin` 绿；`:app:minifyReleaseWithR8` 绿（keep 前后对比见上）；`:app:assembleRelease` 绿。**真机验收通过**（RMX3823 / Android 16，装机 `20261023-23-07`）：动态 WebP / GIF 背景正常运行；用户结论「高端机型没看到太多卡顿，基本正常」——动态背景 × 毛玻璃的每帧重糊代价在高端机上可接受，本轮不做降级兜底。
+- **影响逻辑**：背景图（助手背景 / 预览图）现在能吃动态 WebP / GIF/APNG；静态图路径零变化（`AnimatedFactory` 只认 GIF / 动画 WebP / 30+ 动画 HEIF，其余自然落回 `StaticImageDecoder`）。**动态背景 × 毛玻璃已实测无问题**（用户专程验证），不做降级兜底。
+- **验证**：`:app:compileDebugKotlin` 绿；`:app:minifyReleaseWithR8` 绿（keep 前后对比见上）；`:app:assembleRelease` 绿。**真机验收通过**（RMX3823 / Android 16，装机 `20261023-23-07`）：动态 WebP / GIF 背景正常运行；**动态背景 × 毛玻璃组合经用户专项实测无问题**，不做降级兜底。
 - **文档**：FILETREE `proguard-rules.pro` 条目改写；ChangeLogs 本条。
 
 ## 2026-10-23 · 「显示消息气泡」作用域铺开到消息内全部表面（新增 LocalMessageSurfaceVisible 门）
