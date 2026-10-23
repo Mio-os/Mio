@@ -17,7 +17,6 @@ import com.mine.minechat.core.domain.tool.ToolCatalog
 import com.mine.minechat.core.domain.tool.ToolDispatcher
 import com.mine.minechat.core.domain.toolloop.ToolLoopCompactor
 import com.mine.minechat.core.model.ChatMessagePart
-import com.mine.minechat.feature.chat.attachments.discardPending
 import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.minechat.feature.chat.message.SavedScrollRegistry
 import com.mine.minechat.feature.chat.message.SavedScrollStore
@@ -249,22 +248,21 @@ internal class ChatGenerationHost(
         scope.launch { headerWatcher.watch(greetings::refreshForNewChat) }
     }
 
-    fun onDraftChange(value: String) {
-        _uiState.update { it.copy(draft = value) }
-    }
+    fun onDraftChange(value: String) = updateUiInternal { it.copy(draft = value) }
 
     fun onAddAttachments(parts: List<ChatMessagePart>) {
         if (parts.isEmpty()) return
-        _uiState.update { it.copy(attachments = it.attachments + parts) }
+        updateUiInternal { it.copy(attachments = it.attachments + parts) }
     }
 
-    fun onRemoveAttachment(index: Int) {
-        val removed = _uiState.value.attachments.getOrNull(index) ?: return
-        _uiState.update { it.copy(attachments = it.attachments.filterIndexed { i, _ -> i != index }) }
-        // 长按移除：待发文件当场删掉（性能债务 #7——原先只是从列表里摘掉，文件留在 upload 里再无人引用）。
-        // 只碰待发目录，已发目录里的文件可能有消息行引用，一律不动。
-        scope.launch { discardPending(application, listOf(removed)) }
-    }
+    // ---- 两个写入口超长粘贴 / 移除附件的实现住在 composer/ChatAttachmentEntries.kt（守 300 硬门），
+    // 这里只暴露它们所需的最小内部门面 ----
+    internal fun updateUiInternal(transform: (ChatUiState) -> ChatUiState) = _uiState.update(transform)
+    internal fun postNoticeInternal(message: String) { _noticeEvents.tryEmit(message) }
+    internal fun postErrorInternal(message: String) { _errorEvents.tryEmit(message) }
+    internal fun launchInternal(block: suspend CoroutineScope.() -> Unit) { scope.launch(block = block) }
+    internal val hostApplication: Application get() = application
+    internal val attachmentsSnapshot: List<ChatMessagePart> get() = _uiState.value.attachments
 
     /** 点发送：链路与顺序契约见 [ChatSendCoordinator]。 */
     fun onSendClick() = sender.send()

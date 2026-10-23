@@ -3,6 +3,20 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-23 · 输入框超长粘贴自动转文件（>5 万字符即落盘为待发附件，连粘多个 = 多个文件）
+
+- **背景**（用户口径）：「点输入框粘贴一段超过 5 万字符 → 立刻自动存成一个文件；还没发出去再粘一次 5 万+ → 又存成另一个文件，跟现在文件附件逻辑一样；暂不需要预览」。此前粘贴多少进多少（`draft` → 一条 `Text` part），输入框自身要排版整段草稿，正文分段管不到它；这是"用户输入长文"仅剩的卡点。
+- **改了什么**：
+  - 新 `LargePaste.kt`（纯函数）：`LargePasteThreshold = 50_000` + `insertedSpan(prev, next)`（前后缀对齐取**纯插入区间**）。判据只看**单次插入段长度**，不看输入框总长——先打两行再粘 6 万字照样触发。
+  - `ComposerDraftSync`（自 ComposerBar 拆出到 `composer/ComposerDraftSync.kt`）：检测到插入段 > 5 万 → 截出该段交 `onLargePaste`，输入框 `removeRange` 只留其余内容、光标到末尾；**外部灌入**（切会话恢复大草稿）用 `externalSet` 标记跳过那一拍，绝不误转。
+  - `AttachmentFiles.savePastedText`：写入 `cacheDir/pending/pasted_<millis>.txt` 并产出 `ChatMessagePart.Document` —— **与「选文件」同族**，promote / 清扫 / 发送链路零特判。
+  - `ChatGenerationHost.onAddPastedText`（实现住 `composer/ChatAttachmentEntries.kt`）：落盘 → 加附件 → 轻提示「已将 N 字的长文本存为文件附件」；失败走错误回音（不静默丢文本）。
+  - 装配：`ComposerBindings.onLargePaste`（**null = 不启用**，只读/子代理页不受影响）→ `ChatScreenData` 接 `viewModel::onAddPastedText`。
+- **影响什么逻辑（关键拍板）**：**转文件只治输入框与气泡，不碰 prompt**——`Document` 仍走既有注入口径（`## The File` + `<file>全文</file>`），token 一分不省（用户已定 agent 不需要省）。暂**不做预览**（按用户令），文件卡仍是不可点占位，后续再补分页预览。
+- **附带拆件**：`ChatGenerationHost.kt` 与 `ComposerBar.kt` 因新增逻辑触 300 行硬门 ⇒ 分别拆出 `ChatAttachmentEntries.kt`（两个写入口）与 `ComposerDraftSync.kt`；宿主只留最小内部门面（updateUiInternal/postNoticeInternal/postErrorInternal/launchInternal/hostApplication/attachmentsSnapshot）。
+- **验证**：`LargePasteTest` 5 例（尾追/中间/头部插入、非纯插入归 null、阈值口径）；`:feature:chat:testDebugUnitTest` **54 文件 312 例 0 败**、`lineGate` 硬门过、`:app:assembleRelease` 绿；出包 `minechat-release-20261023-16-53.apk`（**装机待设备**）。
+- **连带**：FILETREE（ComposerBar/ComposerDraftSync/LargePaste/ChatAttachmentEntries/AttachmentFiles/ChatGenerationHost 六处 + LargePasteTest）。
+
 ## 2026-10-23 · 工具详情弹层防卡：JSON 美化移 IO + 请求参数/响应内容分行分段
 
 - **背景**：工具结果单条可达 512KB（`workenv_read` 帽），点开详情弹层会把它整段丢进 `MarkdownCodeBlock`，且 `prettifyJson`（parse + 缩进重排）跑在**组合期主线程**——实测体感 0.5–2 秒。这是「正文分段」之外唯一"当下就会卡"的入口，与 prompt 语义无关（纯渲染）。

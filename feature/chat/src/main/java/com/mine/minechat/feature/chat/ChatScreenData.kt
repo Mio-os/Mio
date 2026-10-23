@@ -148,6 +148,7 @@ internal fun buildComposerBindings(
     onPillLongClick = viewModel::onDevelopStub,
     onDraftChange = viewModel::onDraftChange,
     onAddAttachments = viewModel::onAddAttachments,
+    onLargePaste = viewModel::onAddPastedText,
     onRemoveAttachment = viewModel::onRemoveAttachment,
     onModelClick = onModelClick,
     onThinkingSelect = viewModel::onThinkingLevelSelect,

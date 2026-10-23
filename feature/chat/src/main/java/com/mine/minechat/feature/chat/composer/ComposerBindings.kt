@@ -33,6 +33,11 @@ data class ComposerBindings(
     val onPillLongClick: () -> Unit = {},
     val onDraftChange: (String) -> Unit = {},
     val onAddAttachments: (List<ChatMessagePart>) -> Unit = {},
+    /**
+     * 超长粘贴（单次插入 > [LargePasteThreshold] 字符）→ 由宿主持落盘成文件附件（见
+     * `ChatGenerationHost.onAddPastedText`）。**null = 不转换**（只读页/子代理页不启用该行为）。
+     */
+    val onLargePaste: ((String) -> Unit)? = null,
     val onRemoveAttachment: (Int) -> Unit = {},
     val onModelClick: () -> Unit = {},
     val onThinkingSelect: (Int) -> Unit = {},

@@ -32,6 +32,20 @@ import java.io.File
 internal suspend fun importContentUris(context: Context, uris: List<Uri>): List<ChatMessagePart> =
     uris.mapNotNull { importContentUri(context, it) }
 
+/**
+ * 超长粘贴 → 待发文件附件（2026-10-23）：与「选文件」同族产物（`pending/` 里一个 `.txt` + Document part），
+ * 于是后续 promote / 清扫 / 发送链路**零特判**。写盘失败返回 null（调用方给可读回音，不静默丢文本）。
+ */
+internal suspend fun savePastedText(context: Context, text: String): ChatMessagePart.Document? =
+    withContext(Dispatchers.IO) {
+        runCatching {
+            val fileName = "pasted_${System.currentTimeMillis()}.txt"
+            val target = File(pendingDir(context), fileName)
+            target.writeText(text, Charsets.UTF_8)
+            ChatMessagePart.Document(Uri.fromFile(target).toString(), fileName)
+        }.getOrNull()
+    }
+
 internal suspend fun importContentUri(context: Context, uri: Uri): ChatMessagePart? =
     withContext(Dispatchers.IO) {
         runCatching {

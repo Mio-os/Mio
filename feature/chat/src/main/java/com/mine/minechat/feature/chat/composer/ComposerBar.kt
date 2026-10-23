@@ -1,4 +1,4 @@
-package com.mine.minechat.feature.chat.composer
+﻿package com.mine.minechat.feature.chat.composer
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -95,6 +95,7 @@ fun ComposerBar(
         draft = draft,
         textFieldState = textFieldState,
         onDraftChange = bindings.onDraftChange,
+        onLargePaste = bindings.onLargePaste,
     )
     ComposerBubbleColumn(
         modifier = modifier,
@@ -161,28 +162,6 @@ fun ComposerBar(
         onDismiss = { showPromptMode = false },
         viewModel = promptModeViewModel,
     )
-}
-
-/**
- * 草稿双向同步：外部 draft（发送清空 / 新建会话清空）→ 灌回输入框；用户输入 → 上报 ViewModel。
- * 2026-09-26 ④ B批拆包自 [ComposerBar]（两条 effect 的相对声明序与原主件一致：先灌入后收集）。
- */
-@Composable
-private fun ComposerDraftSync(
-    draft: String,
-    textFieldState: TextFieldState,
-    onDraftChange: (String) -> Unit,
-) {
-    // 外部草稿变化（发送清空 / 新建会话清空）→ 同步回输入框
-    LaunchedEffect(draft) {
-        if (textFieldState.text.toString() != draft) {
-            textFieldState.setTextAndPlaceCursorAtEnd(draft)
-        }
-    }
-    // 用户输入 → 上报 ViewModel，保持 draft 始终等于输入框内容
-    LaunchedEffect(textFieldState) {
-        snapshotFlow { textFieldState.text }.collect { onDraftChange(it.toString()) }
-    }
 }
 
 /**

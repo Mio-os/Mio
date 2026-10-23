@@ -2,6 +2,8 @@ package com.mine.minechat.feature.chat
 
 import androidx.lifecycle.ViewModel
 import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.feature.chat.composer.onAddPastedText
+import com.mine.minechat.feature.chat.composer.onRemoveAttachment
 import com.mine.minechat.feature.chat.message.SavedScrollStore
 import com.mine.minechat.feature.chat.notify.ChatGenerationNotifier
 import kotlinx.coroutines.flow.SharedFlow
@@ -51,8 +53,10 @@ class ChatViewModel internal constructor(private val host: ChatGenerationHost) :
 
     fun onAddAttachments(parts: List<ChatMessagePart>) = host.onAddAttachments(parts)
 
-    fun onRemoveAttachment(index: Int) = host.onRemoveAttachment(index)
+    /** 超长粘贴 → 待发文件附件（>5 万字符，见 [com.mine.minechat.feature.chat.composer.LargePasteThreshold]）。 */
+    fun onAddPastedText(text: String) = host.onAddPastedText(text)
 
+    fun onRemoveAttachment(index: Int) = host.onRemoveAttachment(index)
     fun onSendClick() = host.onSendClick()
 
     fun onRegenerate(messageId: String) = host.onRegenerate(messageId)
