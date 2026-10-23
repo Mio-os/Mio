@@ -8,6 +8,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.feature.chat.ChatUiState
@@ -58,6 +60,8 @@ internal fun ChatSessionSwitcher(
     onEditMessage: (String, String) -> Unit,
     onLoadOlder: () -> Unit,
     innerPadding: PaddingValues,
+    // 悬浮顶栏内衬（只推首项起点，见 MessageListBody KDoc）
+    contentTopInset: Dp = 0.dp,
 ) {
     AnimatedContent(
         targetState = uiState.sessionId,
@@ -76,7 +80,7 @@ internal fun ChatSessionSwitcher(
             label = "session-content-reveal",
         ) { skeleton ->
             if (skeleton) {
-                SessionLoadingSkeleton(innerPadding = innerPadding)
+                SessionLoadingSkeleton(innerPadding = innerPadding, contentTopInset = contentTopInset)
             } else {
                 MessageList(
                     messages = cached.messages,
@@ -98,6 +102,7 @@ internal fun ChatSessionSwitcher(
                     // 旧槽（正在淡出的会话）不吃当前会话的分页态：与 generating / awaitingFirstToken 同款闸
                     hasOlder = sid == uiState.sessionId && uiState.hasOlder,
                     onLoadOlder = onLoadOlder,
+                    contentTopInset = contentTopInset,
                 )
             }
         }

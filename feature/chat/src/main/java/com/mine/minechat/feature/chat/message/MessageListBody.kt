@@ -16,6 +16,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.renderengine.latex.LocalLatexMeasurer
 import com.mine.minechat.core.renderengine.latex.rememberLatexInlineMeasurer
@@ -31,6 +33,14 @@ import com.mine.minechat.core.renderengine.latex.rememberLatexInlineMeasurer
  * 公式测量器列表级创建一次、经适配层 LocalLatexMeasurer 下发（滚动卡顿治理第 2 层）：
  * 行内段落测量与块级公式冷绑定同步占位（LatexFormula 终尺寸占位）共享同一实例——
  * 列表 composition 不随 item 回收销毁，测量 LRU 跨回收存活，滚回全命中；无 provider 处各自建回退。
+ *
+ * ⚠ **顶部内衬的两种语义不可混用**（2026-10-24 悬浮顶栏真机取证）：
+ *  - [innerPadding] 的 top 走 `modifier.padding` ⇒ 压**容器**：视口从该高度之下才开始，内容
+ *    **永远进不去**那块区域（普通顶栏要的就是这个：顶栏占位、消息不许穿）；
+ *  - [contentTopInset] 走 `contentPadding.top` ⇒ 只定**首项起点**：内容可从该高度之下起步，
+ *    但滚动时照常穿进那块区域（简洁悬浮顶栏要的就是这个：顶栏浮着、消息从它下面穿）。
+ * 两者都写进 contentPadding 是错的（简洁形态就穿不过去了），都写进 modifier 也是错的
+ * （会把悬浮顶栏当成占位顶栏）——此前把简洁内衬塞进 innerPadding 正是后者，真机表现为「挡住」。
  */
 @Composable
 internal fun MessageListBody(
@@ -42,6 +52,8 @@ internal fun MessageListBody(
     fabVisible: Boolean,
     onJumpToBottom: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 额外顶部内衬：只推后**首项起点**，不缩容器视口（悬浮顶栏穿越语义，见上方 KDoc）。 */
+    contentTopInset: Dp = 0.dp,
     content: LazyListScope.() -> Unit,
 ) {
     val latexMeasurer = rememberLatexInlineMeasurer()
@@ -60,7 +72,8 @@ internal fun MessageListBody(
                 contentPadding = PaddingValues(
                     start = Dimens.spacingL,
                     end = Dimens.spacingL,
-                    top = Dimens.spacingL,
+                    // 首项起点 = 常规留白 + 悬浮顶栏内衬（后者只影响起点，不影响滚动穿越）
+                    top = Dimens.spacingL + contentTopInset,
                     bottom = Dimens.spacingL + listBottomSpacingAboveInput + innerPadding.calculateBottomPadding(),
                 ),
                 verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),

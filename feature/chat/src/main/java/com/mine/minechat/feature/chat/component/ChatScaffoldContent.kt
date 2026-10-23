@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -19,6 +20,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.component.AppSnackbarHost
 import com.mine.minechat.core.designsystem.component.AppSnackbarPlacement
 import com.mine.minechat.core.designsystem.component.AppSnackbarState
@@ -76,18 +78,6 @@ internal fun ChatScaffoldContent(
     // 2026-09-25 Phase 4：改 [LruMap] 加帽（见 [contentCacheMax]）+ 写入前**引用同一性**守卫。
     val contentCache = remember { LruMap<String, CachedContent>(contentCacheMax) }
     val currentSid = uiState.sessionId.orEmpty()
-    // 简洁形态顶栏浮动、不占布局高度 ⇒ 同层浮层（分页浮条 / 提示条）按浮动高度让位；
-    // 普通形态由 Scaffold 的 innerPadding.top 天然让开顶栏，故只补常规 spacingM 呼吸。
-    val floatingTopClearance = if (chatHeaderStyle == ChatHeaderStyle.Simple) {
-        chatTopBarFloatingHeight + Dimens.spacingS
-    } else {
-        Dimens.spacingM
-    }
-    // 简洁形态 topBar 槽为空 ⇒ Scaffold 不再消费状态栏 inset（innerPadding.top = 0），
-    // 消息会直接顶到状态栏底下。故内容层自补「状态栏 + 浮动顶栏」两截顶部内边距（在 Scaffold
-    // lambda 内算，需 innerPadding 佐证普通形态）：首条消息从圆按钮下方起步（不被永久遮住），
-    // 而滚动中的消息照旧从顶栏底下**穿过**——contentPadding 只定起点，不阻挡滚过该区域，
-    // 即用户要的悬浮语义（若改成跳过该区域，就成了普通顶栏那种「占位不穿」）。
 
     // 每次 recompose 把「当前会话」内容刷进快照（只写当前槽，旧槽保留，供退出动画读旧内容）。
     // 先 get 一次：① 触碰 LRU 新鲜度 ⇒ 当前会话**永不成为逐出对象**（容量 4 > 2 槽，本就不会）；② 省掉同值重写。
@@ -100,10 +90,21 @@ internal fun ChatScaffoldContent(
 
     Scaffold(
         containerColor = Color.Transparent,
+        // ⚠ 全出血的关键（2026-10-24 真机取证，第一版踩坑）：Scaffold 的 contentWindowInsets
+        // **默认含系统状态栏**，且 topBar 槽为空时这部分 inset 仍会算进 `innerPadding.top`
+        // ⇒ 列表容器被硬扣一条状态栏高度，消息永远滚不进状态栏底下（用户报的「还是挡住」）。
+        // 简洁形态要让内容全出血穿过系统状态栏 ⇒ 显式清空 contentWindowInsets，
+        // 由本层按「状态栏 / 悬浮顶栏」两级自行让位（见下方 contentPadding 与圆按钮的 inset）。
+        // 普通形态保持默认：那里 topBar 有实体高度，innerPadding.top 就是顶栏底，语义本就正确。
+        contentWindowInsets = if (chatHeaderStyle == ChatHeaderStyle.Simple) {
+            WindowInsets(0)
+        } else {
+            ScaffoldDefaults.contentWindowInsets
+        },
         topBar = {
             // 顶栏两形态（2026-10-24 布局页）：普通 = 占布局高度的 CenterAlignedTopAppBar；
-            // 简洁 = **不在这里放**（悬浮叠进 content Box，见下方），故 topBar 槽留空
-            // ⇒ innerPadding.top = 0 ⇒ 消息从顶栏底下穿过去（用户明令的悬浮语义）。
+            // 简洁 = **不在这里放**（悬浮叠进 content Box，见下方）⇒ topBar 槽留空，
+            // 配合上面清空的 contentWindowInsets，内容才真正零内衬、可穿到状态栏底下。
             if (chatHeaderStyle == ChatHeaderStyle.Normal) {
                 ChatTopBarNormal(uiState = uiState, onMenuClick = onMenuClick, onNewChatClick = onNewChatClick)
             }
@@ -120,21 +121,32 @@ internal fun ChatScaffoldContent(
             }
         },
     ) { innerPadding ->
-        // 简洁形态的顶部内边距补偿（见上）：状态栏 + 浮动顶栏；普通形态原样沿用 innerPadding。
-        val contentPadding = if (chatHeaderStyle == ChatHeaderStyle.Simple) {
+        // 简洁形态 = 全出血两层让位（用户明令「消息可以从系统状态栏底下穿过」）：
+        //  ① 容器内衬清零（不压视口）——innerPadding 此时已不含系统栏（contentWindowInsets 已清空）；
+        //  ② 首项起点 = 状态栏高度 + 悬浮顶栏高度，只推后起点、**不阻挡滚动穿越**
+        //     （首条消息从圆按钮下方起步，滚起来照常穿过状态栏与圆按钮区域）。
+        // 普通形态原样沿用 innerPadding（topBar 有实体高度，语义本正确）。
+        val statusBarTop = with(LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() }
+        val floatingTopBarSpace = chatTopBarFloatingHeight + Dimens.spacingS
+        val listInnerPadding = if (chatHeaderStyle == ChatHeaderStyle.Simple) {
             PaddingValues(
                 start = innerPadding.calculateStartPadding(LocalLayoutDirection.current),
-                top = with(LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() } +
-                    floatingTopClearance,
+                // 关键：容器 top 恒 0 —— 视口铺到屏幕最顶，消息才能从系统状态栏底下穿过
+                top = 0.dp,
                 end = innerPadding.calculateEndPadding(LocalLayoutDirection.current),
                 bottom = innerPadding.calculateBottomPadding(),
             )
         } else {
             innerPadding
         }
-        // 顶部同层浮层（分页浮条 / 提示条）的让位量：简洁形态要再躲开悬浮圆按钮那一整条，
-        // 普通形态顶栏已占布局高度（contentPadding.top 即顶栏底），只补常规呼吸。
-        val overlayTopPadding = contentPadding.calculateTopPadding() +
+        // 首项起点内衬：状态栏 + 悬浮顶栏两条，只作用于 contentPadding（不缩视口）
+        val listContentTopInset = if (chatHeaderStyle == ChatHeaderStyle.Simple) {
+            statusBarTop + floatingTopBarSpace
+        } else {
+            0.dp
+        }
+        // 顶部同层浮层（分页浮条 / 提示条）要让开整条：普通形态顶栏已占布局高度，简洁形态要自己躲
+        val overlayTopPadding = listInnerPadding.calculateTopPadding() + listContentTopInset +
             if (chatHeaderStyle == ChatHeaderStyle.Simple) Dimens.spacingS else Dimens.spacingM
         // 内容槽 = 骨架内容 + 分页浮条 overlay + 顶部提示条：浮条**不进 LazyColumn item**（加 item 会整体平移下标，
         // 污染位置记忆与预取阈值，理由见 [LoadOlderChip]）；顶栏下方的位置由本层自消费 innerPadding 给出
@@ -147,7 +159,8 @@ internal fun ChatScaffoldContent(
                 onRegenerate = onRegenerate, onSwipeVersion = onSwipeVersion,
                 onDeleteMessage = onDeleteMessage, onEditMessage = onEditMessage,
                 onLoadOlder = onLoadOlder,
-                innerPadding = contentPadding,
+                innerPadding = listInnerPadding,
+                contentTopInset = listContentTopInset,
             )
             LoadOlderChip(
                 visible = uiState.loadingOlder,

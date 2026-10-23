@@ -3,6 +3,21 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-24 · 修正简洁顶栏的悬浮实现（两处结构性错误）：容器/内容内衬分工 + 系统状态栏全出血
+
+- **触发**：真机两轮报障。①「顶栏仍然把下面的信息挡住」；②「系统本身也是有一个导航栏的」——用户要的悬浮是**连系统状态栏一起全出血**，消息从状态栏底下穿过。回滚点 tag = `rollback-20261024-topbar-layout-start`。
+- **错误一：内衬塞错了槽位**（第一版真机被挡的直接原因）。`MessageListBody` 的顶部内衬走 `modifier.padding(top = innerPadding.calculateTopPadding())`——**压的是容器视口**，内容永远进不去那条区域。我把「悬浮顶栏高度」塞进这里，等于把它做成了占位顶栏：顶栏本身浮着，下面却是不许进入的空白。修法 = 引入新参数 `contentTopInset` 走 `contentPadding.top`（只推后**首项起点**、不缩视口 ⇒ 滚动时照常穿越）。两种语义分工写进 `MessageListBody` KDoc 与 FILETREE，防再次混用。
+- **错误二：以为「topBar 槽留空 ⇒ innerPadding.top = 0」**（此假设是错的）。M3 `Scaffold` 的 `contentWindowInsets` **默认含系统状态栏**，topBar 为空时这部分 inset 仍会算进 `innerPadding.top` ⇒ 容器被硬扣一条状态栏高度，**消息永远滚不进系统状态栏底下**。修法 = 简洁形态显式 `contentWindowInsets = WindowInsets(0)`（普通形态保持 `ScaffoldDefaults.contentWindowInsets`），由本层按「状态栏 + 悬浮顶栏」两级自行让位。
+- **改了什么**：
+  - `ChatScaffoldContent.kt`：Scaffold 加条件 `contentWindowInsets`；简洁形态容器 `top` 恒 `0.dp`（全出血），`contentPadding.top` = 状态栏 + 浮动顶栏高度；`overlayTopPadding` 按同一口径给分页浮条/提示条让位。
+  - `MessageListBody.kt`：新增 `contentTopInset: Dp = 0.dp`，落在 `contentPadding.top`；KDoc 写明两语义。
+  - `MessageList.kt` / `ChatSessionSwitcher.kt`：`contentTopInset` 逐层透传（默认 0 = 普通形态零影响）。
+  - `SessionLoadingSkeleton.kt`：同步加 `contentTopInset`（骨架是静态不滚动，直接让开整条，否则首切进会话时骨架压在顶栏上）。
+- **明确不做**：底部未动——`ComposerBar` 自持 `navigationBarsPadding`，且 `Scaffold` 在 `bottomBar` 非空时用其实测高度而非系统栏 inset，清空 `contentWindowInsets` 不影响底栏。
+- **影响逻辑**：普通形态**逐像素不变**（`contentWindowInsets` 用默认值、`contentTopInset = 0`、容器内衬原样）。简洁形态 = 全出血两层让位：视口到屏幕最顶（消息可穿系统状态栏）、首项起点避开「状态栏 + 顶栏」两条。切形态时顶栏高度变化仍属既有「高度变化必须动画」范畴（本次未额外加动画，两形态切换是即时替换）。
+- **验证**：`:app:compileDebugKotlin` 绿、`lineGate` 硬门通过、`:feature:chat` 单测绿；出包 `minechat-release-20261024-02-47.apk` 并装机（`lastUpdateTime=2026-10-24 02:49:35`，数据保留）。**用户真机验收通过**（滚动可穿过系统状态栏、圆按钮在状态栏下方）。
+- **文档**：FILETREE 同步（`ChatScaffoldContent` / `ChatTopBar` / `MessageListBody` / `SessionLoadingSkeleton` 条目改写）；ChangeLogs 本条。
+
 ## 2026-10-24 · 偏好新增「布局」分区 + 主页面顶栏两形态（简洁默认 / 普通），简洁 = 悬浮圆底盘 + 吃毛玻璃闸
 
 - **触发**：用户在「布局」概念下要求设置能接管主页形态，第一条 = 顶栏布局两档；简洁形态的底盘「跟输入框一样有描边、也走毛玻璃效果」，且**顶栏必须悬浮不遮消息**（消息可从顶栏处穿过）。回滚点 tag = `rollback-20261024-topbar-layout-start`（`9271f42`）。

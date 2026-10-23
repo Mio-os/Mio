@@ -16,6 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
@@ -50,6 +52,8 @@ private const val userShort = 0.3f
 internal fun SessionLoadingSkeleton(
     innerPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    /** 悬浮顶栏内衬：静态骨架不滚动，直接让开整条（语义同 MessageListBody 的 contentTopInset）。 */
+    contentTopInset: Dp = 0.dp,
 ) {
     val blockColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f)
     val blockShape = RoundedCornerShape(skeletonCorner)
@@ -60,7 +64,7 @@ internal fun SessionLoadingSkeleton(
             .padding(
                 start = skeletonHorizontalInset,
                 end = skeletonHorizontalInset,
-                top = skeletonTopInset,
+                top = skeletonTopInset + contentTopInset,
             ),
     ) {
         // 对话节奏：助手长块（三行）→ 用户一句（右对齐短条）→ 助手收尾块（两行）

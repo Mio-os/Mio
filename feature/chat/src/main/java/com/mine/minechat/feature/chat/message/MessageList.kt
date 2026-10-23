@@ -19,6 +19,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.minechat.core.model.ChatMessage
@@ -82,6 +83,8 @@ fun MessageList(
     config: MessageDisplayConfig = MessageDisplayConfig(),
     sessionId: String? = null,
     savedScroll: SavedScrollStore? = null,
+    // 悬浮顶栏内衬：只推后首项起点、不缩容器视口（语义见 MessageListBody KDoc）
+    contentTopInset: Dp = 0.dp,
 ) {
     // L3 预组合窗口回退现场（2026-09-19）：foundation 1.13.0-alpha01 的 rememberLazyListState(prefetchStrategy =
     // LazyListPrefetchStrategy(3)) 实测整列表无法滚动（alpha 实验 API 缺陷），已摘除；待 foundation 稳定版再评估
@@ -133,7 +136,8 @@ fun MessageList(
 
     MessageListBody(
         listState = listState, touchFlag = touchFlag,
-        innerPadding = innerPadding, renderTick = renderTick, listAnchor = listAnchor,
+        innerPadding = innerPadding, contentTopInset = contentTopInset,
+        renderTick = renderTick, listAnchor = listAnchor,
         fabVisible = fabVisible, onJumpToBottom = { director.jumpToBottom() },
         modifier = modifier,
     ) {
