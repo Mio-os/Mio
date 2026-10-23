@@ -28,6 +28,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
@@ -89,12 +90,12 @@ fun SettingsTabsPage(
     snackbarHost: @Composable () -> Unit = {},
     /**
      * 页签内容切换动效（**公共词汇表，页面只传值**，见 [TabContentTransition]）：
-     * **默认 [TabContentTransition.SharedAxisX]**（2026-10-23 用户令「只要是这个组件的，全部都是左右滑」——
-     * 内容跟着选中指示器的方向左右推挽，页签切换因此有了方向感）；不需要方向感可传
-     * [TabContentTransition.FadeThrough]（Material 对「并列无关联内容」的标准形态）；
-     * 更轻可传 [TabContentTransition.Fade]；内容自带进场动效或性能敏感传 [TabContentTransition.None]。
+     * **默认 [TabContentTransition.Slide]**（2026-10-23 用户令「真正的左右滑动、像手机翻屏那样衔接」——
+     * 当前屏整幅移出、新屏贴边整幅跟进，两屏同速同向、无淡化）；可显式改
+     * [TabContentTransition.SharedAxisX]（含蓄版）/ [TabContentTransition.FadeThrough]（穿透）/
+     * [TabContentTransition.Fade] / [TabContentTransition.None]。
      */
-    contentTransition: TabContentTransition = TabContentTransition.SharedAxisX,
+    contentTransition: TabContentTransition = TabContentTransition.Slide,
     /**
      * 页签内容分发：**入参 = 该份内容对应的页签字号**（不是宿主的当前值）——
      * 动画期间离场的那一份收到旧字号、进场的那一份收到新字号，两边各自渲染才算真淡换。
@@ -143,7 +144,11 @@ fun SettingsTabsPage(
                         transitionSpec = { tabContentTransform(contentTransition) },
                         contentAlignment = Alignment.TopStart,
                         label = "settingsTabsContent",
-                        modifier = Modifier.fillMaxSize(),
+                        // clipToBounds 是整幅滑动的前提：滑出的那屏必须裁在内容区边界
+                        //（否则带水平内边距的页面会看见它露在边距里）
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clipToBounds(),
                     ) { animatedTab ->
                         // 内层 Column 提供 ColumnScope：调用方的 tabBody weight(1f) 照旧求值
                         Column(modifier = Modifier.fillMaxSize()) {
