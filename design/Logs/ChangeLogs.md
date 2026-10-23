@@ -3,6 +3,17 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-23 · 全局历史图标换装：描边手绘版 → Material Symbols fill 实心版
+
+- **触发**：用户提供 `design/SVG/history_2.svg`（Material Symbols `history` fill 版，viewBox `0 -960 960 960`），令「全局历史图标换成这个」。
+- **改了什么**：`icon/imagevector/Ic_History.kt` 整体重写——旧版是 stroke 2f 手绘近似（表盘圆 + 逆时针箭头 + 指针三条描边路径），新版 = 源 SVG 单 `path` 两子路径（外盘 + 内部指针）fill 实心；坐标由 `design/svg_to_path.py` 精确转换（`cx = sx/40`、`cy = (sy+960)/40`，与 `Ic_Chat_New` 同法）。
+- **影响逻辑**：`AppIcons.History` 是全局唯一入口（`imagevector/` 下 `internal`，绕不开入口），现存唯一消费方 = `AssistantMemoryScreen` 底栏左侧「沉淀历史」钮 ⇒ **换图标即全局生效，组件侧零改动**；日后新增消费方自动吃到新版。描边→实心的观感切换与既有多数图标（fill 为主）更统一。
+- **验证（未出包，用户明令）**：
+  - `:core:designsystem` + `:feature:memory` compileDebugKotlin 绿；
+  - **形状核对**：把新 path 按 NonZero 光栅化（临时脚本，用完即删、未入库）出 578×578 PNG + 48×24 ASCII 骨架——外环、左侧箭头缺口、中心时钟指针三要素与源 SVG 一致，无缺口错位、无自交翻面；
+  - **包围盒核对**（ui-rules §3.6-6「内容包围盒必须中心 (12,12)、最长边 ≈18」）：实测中心 (12.025, 12.0)、extent 19.95×20.0 —— 与既有 Material Symbols 图标（`Ic_Chat_New` 等 2..22）同档，属该条「960 栅格满格」退化特例，无需 group 归一化。
+- **文档**：FILETREE 同步 `Ic_History.kt` 条目（描边手绘 → 实心两子路径 + 源 SVG 指针）。
+
 ## 2026-10-23 · 毛玻璃适用范围收紧：盒头卡纳入玻璃，盒子弹窗全路颗粒（窗口层禁止 haze）
 
 - **用户拍板（立为铁律 → ui-rules.md §3.11）**：haze 只属于「消息内容层」；**一切独立窗口（Dialog / Popup / ModalBottomSheet）的壳与内部内容一律不做高斯模糊**，统一噪点颗粒贴纸。理由：采样源在主窗口背景层，跨窗口时 haze 降级 `Screen` 坐标策略，模糊出的是「窗后那层背景」而非「卡身后那层」= 观感错位，且尺寸变化逐帧全价重模糊。日后要做弹窗玻璃须先解决跨窗口采样语义。

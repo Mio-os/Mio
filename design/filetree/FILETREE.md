@@ -1588,7 +1588,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │           ├── Ic_Home_Tab.kt    · 主页·底部导航（房子线稿：尖顶屋顶 + 两侧墙体 + 中间门下凹；⚠ 渲染为空心环非实心块——两条子路径绕向相反（鞋带和 +456/−198），NonZero 填充把内轮廓减掉 ⇒ 墙/顶带均匀 2 单位厚，与右槽设置齿轮 strokeLineWidth=2f 同一档线稿；第三条子路径是 Symbols 惯有零长光学中心标记，照抄不删，同 Ic_Chat_Text）
 │           │           ├── Ic_More_Vertical.kt    · 更多（竖三点）
 │           │           ├── Ic_Clean.kt            · 通用·清理（扫帚，EvenOdd 单路径；网络请求页「清空」与系统日志页「清理」两处消费，调用点均 tint primary + Modifier.size(Dimens.iconMedium)）
-│           │           ├── Ic_History.kt           · 历史记录（表盘 + 逆时针箭头，stroke 2 圆头；源 Material Symbols history；记忆三级顶栏左侧「沉淀历史」钮 + AppIcons.History，2026-10-20）
+│           │           ├── Ic_History.kt           · 历史记录（表盘 + 逆时针箭头，实心单 path 两子路径；源 design/SVG/history_2.svg，viewBox 0 -960 960 960 经 svg_to_path.py 转换；AppIcons.History 全局唯一入口，现存消费方 = 记忆三级页底栏左侧「沉淀历史」钮）
 │           │           ├── Ic_Netcapture_Export.kt · 网络请求·导出请求体（下载入盘箭头；详情弹层右上导出按钮，tint primary）
 │           │           ├── Ic_Provider_Drag.kt    · 提供商·拖拽（六点）
 │           │           ├── Ic_Search.kt           · 搜索
