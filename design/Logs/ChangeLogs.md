@@ -3,6 +3,21 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-23 · 记忆注入六宏（第 1 步：宏引擎骨架，三级 × 两栏）
+
+- **背景**（用户口径）：记忆要成为「替代世界树」的可整理素材，注入方式必须交回用户——走 PRESET 路线，由用户自己在预设里摆宏的位置 / role / 顺序（如注入为 user 消息、放到末尾以吃缓存）。共 6 个宏 = 三级（会话 / 助手 / 全局）× 两栏（综合记忆 / 用户画像），每级一个**池子**：该级「常驻开关开启」的文件按用户排序拼成一池。三级构成一个会话的总集（全局 ⊃ 助手 ⊃ 会话），逻辑自洽。
+- **本次只做第 1 步（宏引擎骨架）**：验证「池子 → 动态宏 → 宏展开」全链路通，**池内容恒空**（查库/常驻开关/排序属第 2~3 步）。
+- **改了什么**：
+  - 新 `MemoryMacros.kt`：`memory_session/assistant/global` + `profile_session/assistant/global` 六宏，snake_case 主名 + camelCase 可见别名（`MacroCoercion.IDENTIFIER_REGEX` 允许下划线，已核对）；handler 读 `env.dynamicMacros`，未注入时兜底空串——**注册了就必须展开**，不会像未注册宏那样保留 `{{memory_global}}` 原文。
+  - 新 `MemoryPools.kt`（`core:domain/prompt/memory/`）：六字段池 + `EMPTY`；纯数据、零 IO。
+  - `MacroContext` +`memoryPools`（缺省 EMPTY）；`TavernMacroResolver.buildEnv()` 的 `dynamicMacros` 从 1 键（`input`）扩到 7 键。
+  - `PipelineConfig` +`memoryPools`（缺省 EMPTY）→ `macroContextOf` 透传：**既有调用点与 golden 零改动**。
+  - `registerBuiltinMacros` 末位加 `registerMemoryMacros`，ST 七组注册序逐项不变。
+- **为什么绕 `dynamicMacros` 而不在 handler 里查库**：宏引擎是**同步纯函数**（`MacroHandler = (MacroExecutionContext) -> Any?`），而记忆在 Room；`assemble()` 才是 suspend 侧。故池子必须在 suspend 侧算好再注入——`{{input}}` 是既有同款先例。此路**零侵入宏引擎**，不动 2473 行 ST 对拍面。
+- **影响什么逻辑**：当前**零行为变化**（池恒空 ⇒ 六宏展开空串 ⇒ `dropEmpty` 把它们剔除）。已验证：预设路线里记忆块 **role 由预设条目决定**（测例断言 `user`），空池不泄漏宏语法。
+- **测试**：`core:domain` 全量 **499 例全绿 0 skipped**（原 492 + 新增 7：`MemoryMacrosTest` 8 例宏层 + `MemoryMacrosInPipelineTest` / `MemoryMacrosInPresetRouteTest` 端到端）。下游 `:core:memory` / `:feature:memory` 编译通过。
+- **回滚点**：`git tag rollback/memory-macros-step0`（在本条之前）。
+
 ## 2026-10-23 · 输入框超长粘贴自动转文件（>5 万字符即落盘为待发附件，连粘多个 = 多个文件）
 
 - **背景**（用户口径）：「点输入框粘贴一段超过 5 万字符 → 立刻自动存成一个文件；还没发出去再粘一次 5 万+ → 又存成另一个文件，跟现在文件附件逻辑一样；暂不需要预览」。此前粘贴多少进多少（`draft` → 一条 `Text` part），输入框自身要排版整段草稿，正文分段管不到它；这是"用户输入长文"仅剩的卡点。

@@ -31,6 +31,8 @@ internal fun macroContextOf(d: PipelineCard, config: PipelineConfig) = MacroCont
     charPrompt = d.systemPrompt, charInstruction = d.postHistoryInstructions,
     creatorNotes = d.creatorNotes, charVersion = d.characterVersion,
     model = config.model,
+    // 记忆六宏取值源（assemble() 的 suspend 侧已查库算好，此处只透传；缺省 EMPTY = 全空）
+    memoryPools = config.memoryPools,
 )
 
 /** 卡字段各自过一遍宏（build 步骤 4；baseChatReplace：nz 后 strip 非空才 apply）。 */

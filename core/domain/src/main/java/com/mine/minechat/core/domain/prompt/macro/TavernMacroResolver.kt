@@ -127,7 +127,17 @@ class TavernMacroResolver(
             ),
             // {{input}}：env 无 input 字段（§10.6 引擎桩 ''）→ 动态宏覆盖注入（ST 一等机制；
             // 优先级实证 = relational dynamicMacroOverridesRegisteredMacroOfSameName）
-            dynamicMacros = mapOf("input" to DynamicMacroStringValue(context.input)),
+            // 记忆六宏（MineChat 原生扩展）：池子在 assemble() 的 suspend 侧算好，此处纯透传。
+            dynamicMacros = buildMap {
+                put("input", DynamicMacroStringValue(context.input))
+                val pools = context.memoryPools
+                put("memory_session", DynamicMacroStringValue(pools.session))
+                put("memory_assistant", DynamicMacroStringValue(pools.assistant))
+                put("memory_global", DynamicMacroStringValue(pools.global))
+                put("profile_session", DynamicMacroStringValue(pools.profileSession))
+                put("profile_assistant", DynamicMacroStringValue(pools.profileAssistant))
+                put("profile_global", DynamicMacroStringValue(pools.profileGlobal))
+            },
             original = context.original,
             variables = MacroVariableStores(varLocal, varGlobal),
             messages = chat.map { m ->

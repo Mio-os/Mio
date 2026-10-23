@@ -1,6 +1,7 @@
 package com.mine.minechat.core.domain.prompt.macro
 
 import com.mine.minechat.core.domain.prompt.macro.engine.MacroEnvInstruct
+import com.mine.minechat.core.domain.prompt.memory.MemoryPools
 import kotlinx.serialization.json.JsonElement
 
 /**
@@ -62,6 +63,12 @@ class MacroContext(
     var instruct: MacroEnvInstruct = MacroEnvInstruct(),
     /** 最近生成类型（`{{lastGenerationType}}`，打桩缺省 ''，§10.6）。 */
     var lastGenerationType: String = "",
+    /**
+     * 记忆注入池（三级 × 两栏六宏的取值源，MineChat 原生扩展）。
+     * 组装前由 `ChatPromptAssembler` 查库算好（suspend 侧），此处只作透传载体——
+     * 宏引擎本身同步纯函数，**不可在 handler 内查库**。缺省 [MemoryPools.EMPTY] = 六宏全空。
+     */
+    var memoryPools: MemoryPools = MemoryPools.EMPTY,
 )
 
 /**

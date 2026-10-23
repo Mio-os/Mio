@@ -1,5 +1,6 @@
 package com.mine.minechat.core.domain.prompt.pipeline
 
+import com.mine.minechat.core.domain.prompt.memory.MemoryPools
 import com.mine.minechat.core.domain.prompt.preset.PresetExpander
 import com.mine.minechat.core.domain.prompt.worldbook.MergeStrategy
 import com.mine.minechat.core.domain.prompt.worldbook.MergeTieBreak
@@ -158,6 +159,12 @@ data class PipelineConfig(
     /** null = 跟随预设 squash_system_messages（Python REQ.squash_system 三态）。 */
     val squashSystem: Boolean? = null,
     val dropEmpty: Boolean = true,
+    /**
+     * 记忆注入池（三级 × 两栏六宏的取值源，**MineChat 原生扩展**，Python 参照无对应物）。
+     * 由 [ChatPromptAssembler] 在 suspend 侧查库算好后经此传入——宏引擎同步纯函数，
+     * 不能自己查库。缺省 [MemoryPools.EMPTY] = 六宏全空（既有调用点与 golden 零改动）。
+     */
+    val memoryPools: MemoryPools = MemoryPools.EMPTY,
 )
 
 /** 组装产物（对照 build() 返回 (body, report, msgs) 中 VM/golden 消费的部分）。 */
