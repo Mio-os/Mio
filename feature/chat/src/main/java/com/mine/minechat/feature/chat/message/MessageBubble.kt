@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -32,6 +33,7 @@ import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.feature.chat.message.parts.FoldedBoxCard
+import com.mine.minechat.feature.chat.message.parts.LocalBodyStreaming
 import com.mine.minechat.feature.chat.message.parts.MessagePartBlock
 import com.mine.minechat.feature.chat.message.parts.PartBlockItem
 import com.mine.minechat.feature.chat.message.parts.foldBlocks
@@ -132,7 +134,9 @@ fun MessageBubble(
                 verticalArrangement = Arrangement.spacedBy(BlockSpacing),
                 horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
             ) {
-                MessagePartBlocks(renderParts = renderParts, isUser = isUser, config = config, messageId = message.id, streaming = streaming)
+                CompositionLocalProvider(LocalBodyStreaming provides streaming) {
+                    MessagePartBlocks(renderParts = renderParts, isUser = isUser, config = config, messageId = message.id, streaming = streaming)
+                }
             }
             val rawText = remember(message.parts) { message.parts.copyableText() }
             val displayText = remember(renderParts) { renderParts.copyableText() }

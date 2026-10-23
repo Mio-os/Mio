@@ -3,6 +3,19 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-23 · 单条正文块级分段渲染（超长消息首帧只铺一页，续加载行一屏半内预取）
+
+- **背景**：消息列表有两层虚拟化，但第二层（消息内部）缺失——`MarkdownText` 把 `document.body().childNodes()` **一次全铺**，一条 10 万字消息 = 约 5 千行一次测量排版（3–6MB、首帧 100–300ms），百万字级则秒级起跳；消息分页的「单条永不跨页」又不接这一层。用户口径：**不省 token（agent 要全量上下文），只减少前端渲染量求流畅**。
+- **改了什么**：
+  - 新 `BodyPaging.kt`（纯函数）：页 = **20 块**或 **2 万渲染字符**取先到、**单块永不拆页**（超预算块自成一批）、整条 **>2 万字符**才启用；`bodyBlockChars`（Element `wholeText()` / TextNode 属性 / 零文本结构块按 80 字计）+ `bodyPrefixChars` 前缀和（一次算好，避免每帧重复 `wholeText()`）。
+  - 新 `BodyLoadMoreRow.kt`：末尾「… 还有 N 段（点击加载）」；进入**视口下方一屏半**内自动铺下一批（`remember(remainingBlocks)` 重置预取闸防只铺一次），只追加不重建——与抓包请求体树、消息分页同一套预取纪律。
+  - 新 `BodyStreamingLocal.kt` + `MessageBubble` 就地 provide：**流式期禁用分段**（尾巴正在长，藏尾无收益；更要紧的是「流式期全铺 → 收尾瞬间塌回首屏」会是一次可见收缩）。`paginationEnabled` 在 MarkdownText 实例**首次组合**时定一次。
+  - `MarkdownText` 块分派改为按页 `subList(0, visibleEnd)` 铺 + 续加载行；常态 ≤2 万字**完全走原路径**。
+- **影响什么逻辑（关键拍板）**：**切分单位是 DOM 顶层块，不是字符**——按字符切会撕开代码块/表格/公式；块边界天然安全。首帧测量量从此与消息总长**脱钩**（只与一页挂钩）。prompt / DB / 协议 / ST 四件套**零改动**（分段纯渲染态，`pages` 是 `rememberSaveable` 的 UI 态）。
+- **已知取舍**：① 未加载的尾部在加载前不可长按复制/全选（编辑功能读库里全文不受影响）；② 分段只对**落定消息**生效，流式期仍整条铺（有写侧 16ms 合并 + 解析缓存兜着）；③ 向下续加载不动上方内容，故无列表锚定问题（本期不做向上加载）。
+- **验证**：`BodyPagingTest` 6 例（真 jsoup DOM：20 块先到 / 预算先到 / 超预算单块不拆页 / 多页无重叠 / 零文本结构块计预算 / 页数夹到末尾）；`:feature:chat:testDebugUnitTest` **52 文件 301 例 0 败**、`lineGate` 硬门过、`:app:assembleRelease` 绿；出包 `minechat-release-20261023-16-18.apk`（**装机待设备**）。回滚点 tag `rollback-20261023-body-block-paging-start`。
+- **连带**：FILETREE（MarkdownText 描述 + BodyPaging/BodyLoadMoreRow/BodyStreamingLocal 三节点 + BodyPagingTest）；`design/docs/渲染/渲染管线与流式时序.md` §11 二期第 3 条由「仍未做」改为已落地（分段渲染支）。
+
 ## 2026-10-23 · 抓包请求体：采集上限 20 万→100 万字符 + JSON 树分页装载（下一批视口前预取）
 
 - **背景（用户真机现象）**：同一任务第 90 条上下文时请求体还能成树，第 91 条突然只剩原文。根因不是条数而是**字符数撞线**：采集端 `MaxBodyChars = 200_000` 把正文**硬切成半截 JSON** ⇒ 详情页 `parseToJsonElement` 必然失败 ⇒ 回退原文，且请求体页签从不提示「已截断」。两条 20 万魔数还各写一处（采集端 / 渲染端），改一边就会「存了却永远不出树」。

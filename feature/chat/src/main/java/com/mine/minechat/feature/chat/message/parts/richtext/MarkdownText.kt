@@ -10,9 +10,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -30,6 +32,7 @@ import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.feature.chat.message.BodyBuildProbe
 import com.mine.minechat.feature.chat.message.LocalRenderCommitTick
 import com.mine.minechat.feature.chat.message.RichPerfProbe
+import com.mine.minechat.feature.chat.message.parts.LocalBodyStreaming
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichBlockOrdinals
 import dev.chrisbanes.haze.HazeState
 import org.jsoup.nodes.Element
@@ -137,14 +140,31 @@ fun MarkdownText(
                     // TODO(debug) P1 取证（**只测量不改行为**）：块分派总耗时 + 块数——与「正文构建」
                     // （MarkdownInline 的 AnnotatedString）分开量，回答「一次 16ms 的组合里，块分派占多少」。
                     val dispatchStart = System.nanoTime()
-                    val childNodes = artifact.document.body().childNodes()
-                    childNodes.forEach { node ->
-                        MarkdownBlock(node, artifact.parsed.formulas, blur, hazeState, htmlEnabled)
+                    // 块级分段（2026-10-23）：超长单条不再一次把几千行全铺出来——首帧只铺第一页，
+                    // 余下由末尾续加载行按批追加（口径见 BodyPaging；常态 ≤2 万字完全走原路径）。
+                    val blocks = remember(artifact) { artifact.document.body().childNodes() }
+                    val blockPrefixChars = remember(artifact) { bodyPrefixChars(blocks) }
+                    // 只在本实例**首次组合**时决定是否分段：流式期禁用（尾巴在长、藏尾无收益），
+                    // 且避免「流式期全铺 → 收尾瞬间塌回首屏」的可见收缩；滚出视口再回来 = 新实例 ⇒ 启用。
+                    val bodyStreaming = LocalBodyStreaming.current
+                    val paginationEnabled = remember {
+                        !bodyStreaming && content.length > BodyPagingEnableChars
                     }
+                    var pages by rememberSaveable { mutableIntStateOf(1) }
+                    val visibleEnd = if (paginationEnabled) bodyVisibleEnd(blockPrefixChars, pages) else blocks.size
                     RichPerfProbe.recordCostNs(
-                        "块分派 len${BodyBuildProbe.nodeBucket(childNodes.size)}",
+                        "块分派 len${BodyBuildProbe.nodeBucket(visibleEnd)}",
                         System.nanoTime() - dispatchStart,
                     )
+                    blocks.subList(0, visibleEnd).forEach { node ->
+                        MarkdownBlock(node, artifact.parsed.formulas, blur, hazeState, htmlEnabled)
+                    }
+                    if (paginationEnabled && visibleEnd < blocks.size) {
+                        BodyLoadMoreRow(
+                            remainingBlocks = blocks.size - visibleEnd,
+                            onLoad = { pages += 1 },
+                        )
+                    }
                 }
             }
         }
