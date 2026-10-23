@@ -3,6 +3,16 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-23 · 页签动效参数化：动效住公共层、页面只传一个枚举
+
+- **改了什么**（用户令「动画是公共的，骨架直接传入一个参数就能调用——我们现在是这样做的吗」；答：此前不是，动画写死在骨架里）：新建 `core/designsystem/component/TabContentTransition.kt` = **动效词汇表**：
+  - enum `FadeThrough`（默认，同级无关联：出 90ms 缩 0.92 淡出 + 15ms 空档 + 入 210ms 长回淡入）/ `SharedAxisX`（同级有关联：300ms 推挽、位移 1/4 屏、**方向按页签字号增减自动判**）/ `Fade`（纯交叉 150ms）/ `None`（瞬切）；
+  - `AnimatedContentTransitionScope<Int>.tabContentTransform(kind)` 统一分发，参数按 Material 规范取。
+  - `SettingsTabsPage` 新增形参 **`contentTransition: TabContentTransition = TabContentTransition.FadeThrough`**，内部 `transitionSpec = { tabContentTransform(contentTransition) }`；骨架里的内联动画实现删除（迁入词汇表文件，顺带把骨架行数降回 200 段）。
+- **影响什么逻辑**：**零行为变化**（默认值 = 既有 Fade Through，10 个页签页逐字一致）；页面从此可**只传一个枚举**选择动效，不碰任何 animation API；新增动效 = 加枚举项 + 加 when 分支。这条是「实例先行、二次抽公」的落地：先有 Fade Through 实例（页签内容）+ 拉伸指示器实例，再把可复用词汇摆到公共层。
+- **验证**：`:core:designsystem` + `:app:assembleDebug` + 四个测试任务 + `lineGate` 全绿；**装机 `minechat-release-20261023-12-48.apk` 成功（12:48，数据保留）**——行为应与上一包完全一致（参数化不改默认值）。
+- **连带**：FILETREE 两节点（新增 TabContentTransition / SettingsTabsPage 参数）。
+
 ## 2026-10-23 · 页签内容切换：瞬切 → Material Fade Through（公共骨架一处收口）
 
 - **改了什么**（用户令「把页面顺便也改了，毕竟这是公共骨架，直接在公共骨架里面传一个参就可以了」；回滚点 `rollback-20261023-tab-fade-through-start`）：

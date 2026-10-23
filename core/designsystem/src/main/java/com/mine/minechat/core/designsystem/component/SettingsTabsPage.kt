@@ -1,17 +1,11 @@
 package com.mine.minechat.core.designsystem.component
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -39,37 +33,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-
-// 页签内容 Fade Through 参数（Material Motion 规范：出 90ms + 空档 15ms + 入 210ms = 总 300ms）
-private const val TabsFadeThroughOutMillis = 90
-private const val TabsFadeThroughGapMillis = 15
-private const val TabsFadeThroughInMillis = 210
-/** 出场收/进场起的缩放系数（Material Fade Through 的「穿透感」来自这 8% 的尺寸差）。 */
-private const val TabsFadeThroughScale = 0.92f
-
-/**
- * 页签内容切换 = **Material Fade Through**（同级、无关联内容切换的标准动效）：
- * 旧页 **90ms** 淡出并向内缩到 [TabsFadeThroughScale]；随后 **15ms 空档**；
- * 新页 **210ms** 从 [TabsFadeThroughScale] 长回 1 并淡入。总 300ms。
- * 为什么不是 Shared Axis（左右滑）：页签是**并列**关系、没有方向语义（2026-10-23 用户令，
- * 与选中指示器的连续滑动配合；指示器给方向感、内容只做穿透）。
- */
-private fun AnimatedContentTransitionScope<Int>.tabsFadeThrough(): ContentTransform {
-    val inDelay = TabsFadeThroughOutMillis + TabsFadeThroughGapMillis
-    return (
-        fadeIn(tween(TabsFadeThroughInMillis, delayMillis = inDelay)) +
-            scaleIn(
-                initialScale = TabsFadeThroughScale,
-                animationSpec = tween(TabsFadeThroughInMillis, delayMillis = inDelay),
-            )
-        ) togetherWith (
-        fadeOut(tween(TabsFadeThroughOutMillis)) +
-            scaleOut(
-                targetScale = TabsFadeThroughScale,
-                animationSpec = tween(TabsFadeThroughOutMillis),
-            )
-        )
-}
 
 /**
  * 页签式设置/编辑页统一骨架：折叠顶栏 + **悬浮底部页签条** + 页签内滚内容区。
@@ -125,6 +88,13 @@ fun SettingsTabsPage(
     bottomBarTrailing: (@Composable () -> Unit)? = null,
     snackbarHost: @Composable () -> Unit = {},
     /**
+     * 页签内容切换动效（**公共词汇表，页面只传值**，见 [TabContentTransition]）：
+     * 默认 [TabContentTransition.FadeThrough]（并列页签的标准形态）；有序/关联内容可传
+     * [TabContentTransition.SharedAxisX]；不需要穿透感传 [TabContentTransition.Fade]；
+     * 性能敏感或内容自带进场动效传 [TabContentTransition.None]。
+     */
+    contentTransition: TabContentTransition = TabContentTransition.FadeThrough,
+    /**
      * 页签内容分发：**入参 = 该份内容对应的页签字号**（不是宿主的当前值）——
      * 动画期间离场的那一份收到旧字号、进场的那一份收到新字号，两边各自渲染才算真淡换。
      * 单页形态（`tabs == null`）下字号恒 [selectedTab]、零动画、零额外容器。
@@ -169,7 +139,7 @@ fun SettingsTabsPage(
                 } else {
                     AnimatedContent(
                         targetState = selectedTab,
-                        transitionSpec = { tabsFadeThrough() },
+                        transitionSpec = { tabContentTransform(contentTransition) },
                         contentAlignment = Alignment.TopStart,
                         label = "settingsTabsContent",
                         modifier = Modifier.fillMaxSize(),
