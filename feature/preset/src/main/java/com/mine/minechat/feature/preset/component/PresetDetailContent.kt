@@ -82,14 +82,14 @@ internal fun PresetDetailContent(
                 }
             }
         },
-    ) {
+    ) { animatedTab ->
         // 页签内容统一吃满剩余高度（weight 需求在骨架 ColumnScope 内一次求值，再作参数下传）
         val tabModifier = Modifier
             .weight(1f)
             .padding(top = Dimens.spacingS)
         PresetDetailTabBody(
             uiState = uiState,
-            selectedTab = selectedTab,
+            selectedTab = animatedTab,
             tabModifier = tabModifier,
             entriesListState = entriesListState,
             onNameChange = onNameChange,

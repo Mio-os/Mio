@@ -93,8 +93,8 @@ internal fun ProviderDetailContent(
                 )
             }
         },
-    ) {
-        when (tab) {
+    ) { animatedTab ->
+        when (animatedTab) {
             0 -> ProviderConfigContent(
                 uiState = uiState,
                 onNameChange = onNameChange,

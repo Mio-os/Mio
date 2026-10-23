@@ -3,6 +3,18 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-23 · 页签内容切换：瞬切 → Material Fade Through（公共骨架一处收口）
+
+- **改了什么**（用户令「把页面顺便也改了，毕竟这是公共骨架，直接在公共骨架里面传一个参就可以了」；回滚点 `rollback-20261023-tab-fade-through-start`）：
+  - **`SettingsTabsPage` 内容槽改签名** `content: @Composable ColumnScope.() -> Unit` → **`ColumnScope.(Int) -> Unit`**（入参 = **该份内容对应的页签字号**，非宿主当前值）——动画期间离场副本收到旧字号、进场副本收到新字号，两边各自渲染才是真淡换。
+  - **内容切换 = Material Fade Through**：旧页 90ms 淡出并向内缩到 **0.92**、15ms 空档、新页 210ms 从 0.92 长回 1 淡入（总 300ms）；`AnimatedContent(targetState = selectedTab)` + `contentAlignment = TopStart`，不插值尺寸（两份都是全高容器）；内层 `Column(fillMaxSize)` 提供 ColumnScope，调用方 `tabBody weight(1f)` 求值语义不变。
+  - **为什么不是 Shared Axis（左右滑）**：页签是并列关系、无方向语义；方向感由选中指示器的连续滑动承担，内容只做穿透（Material 规范对「同级无关联内容」的指定动效）。
+  - **单页形态（`tabs == null`）逐字保旧**：不套 AnimatedContent、无额外容器、零动画。
+  - **9 个调用点机械改造**：提供商详情（`when (tab)` → `when (animatedTab)`）/ 预设详情（`PresetDetailTabBody(selectedTab = animatedTab)`）/ 世界书条目（同）/ 预设条目（`when (animatedTab)`）/ 记忆三级（`viewTab = animatedTab == 0`）/ 助手思考（**按 animatedTab 反算协议与那一份配置**，离场副本 = 旧协议、进场 = 新协议）/ 工作环境详情 + 知识库详情（`TabBody` 新增 `tab: Int` 形参替换内部 `uiState.tab` 读取）/ 世界书详情单页形态（`{ _ -> }`）。
+- **影响什么逻辑**：纯视觉——10 个页签页（记忆全局/助手/会话、预设详情、预设条目、世界书详情/条目、知识库详情、工作环境详情、提供商详情、助手思考）点页签从瞬切变为淡穿透；**无一页手搭 Scaffold 需要单独改**（骨架覆盖率核实：`SettingsPage` 47 处、`SettingsTabsPage` 10 处，手搭仅 4 处且均为聊天家族/日志/MCP 编辑器的合理例外）。
+- **验证**：`:core:designsystem` + `:app:assembleDebug` + `:core:domain/repository/tools:test` + `:feature:assistant:testDebugUnitTest` + `:feature:memory:testDebugUnitTest` + `lineGate` 全绿；出包 `minechat-release-20261023-12-42.apk`，**装机待设备（离线）**。
+- **连带**：FILETREE（SettingsTabsPage 节点）。
+
 ## 2026-10-23 · 公共页签条指示器改「拉伸跟随」（左右边各一条 spring，中段被拉长）
 
 - **改了什么**（用户令「创建回滚点开始」；回滚点 `rollback-20261023-indicator-stretch-start`）：`SegmentTabRow` 的选中指示器从上一版的**刚性整体平移**（单 Animatable + 300ms tween）改为**双边缘拉伸跟随**：

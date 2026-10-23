@@ -155,8 +155,8 @@ internal fun AssistantMemoryContent(
                 onClick = onOrganize,
             )
         },
-    ) {
-        val viewTab = tab == 0
+    ) { animatedTab ->
+        val viewTab = animatedTab == 0
         val shown = files.filter { (it.category == MemoryCategory.PROFILE) == viewTab }
         if (shown.isEmpty()) {
             // 空态居中（对齐 MCP / 知识库等页；2026-10-22 用户令）

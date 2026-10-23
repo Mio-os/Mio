@@ -85,9 +85,6 @@ private fun ThinkingContent(
     onBack: () -> Unit,
     viewModel: AssistantEditViewModel,
 ) {
-    val type = ThinkingTabs[selectedTab.coerceIn(ThinkingTabs.indices)]
-    // 该协议那一份（缺配置回退该协议默认）；请求侧同源（`forType` 是唯一读取入口）
-    val thinking = assistant?.thinking?.forType(type) ?: type.defaultThinking()
     // 新增档位默认名「档位N」：格式串取资源、序号在 UI 算（ViewModel 不碰中文文案）
     val levelNameFormat = stringResource(R.string.assistant_thinking_level_default_name)
 
@@ -98,12 +95,14 @@ private fun ThinkingContent(
         onTabSelect = onTabSelect,
         onBack = onBack,
         horizontalPadding = true,
-    ) {
+    ) { animatedTab ->
+        // 每个动画副本按自己的字号取协议与那一份配置（离场副本 = 旧协议，进场副本 = 新协议）
+        val tabType = ThinkingTabs[animatedTab.coerceIn(ThinkingTabs.indices)]
         ThinkingTabBody(
-            type = type,
+            type = tabType,
             activeType = activeType,
             levelNameFormat = levelNameFormat,
-            thinking = thinking,
+            thinking = assistant?.thinking?.forType(tabType) ?: tabType.defaultThinking(),
             viewModel = viewModel,
         )
     }

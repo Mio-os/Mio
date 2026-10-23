@@ -117,14 +117,14 @@ private fun WorldBookEntryContent(
         onTabSelect = onTabSelect,
         onBack = onBack,
         horizontalPadding = true,
-    ) {
+    ) { animatedTab ->
         if (uiState.loaded && !uiState.exists) {
             EntryMissingHint()
         } else {
             val tabModifier = Modifier.weight(1f)
             WorldBookEntryTabBody(
                 uiState = uiState,
-                selectedTab = selectedTab,
+                selectedTab = animatedTab,
                 tabModifier = tabModifier,
                 onTitleChange = onTitleChange,
                 onKeysTextChange = onKeysTextChange,

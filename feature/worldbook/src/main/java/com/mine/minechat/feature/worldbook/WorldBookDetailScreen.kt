@@ -85,7 +85,8 @@ private fun WorldBookDetailContent(
     SettingsTabsPage(
         title = uiState.name.ifBlank { stringResource(R.string.worldbook_detail_title) },
         onBack = onBack,
-    ) {
+    ) { _ ->
+        // 单页形态（tabs = null）：无动画，字号恒 0
         WorldBookEntriesTab(
             name = uiState.name,
             entries = uiState.entries,

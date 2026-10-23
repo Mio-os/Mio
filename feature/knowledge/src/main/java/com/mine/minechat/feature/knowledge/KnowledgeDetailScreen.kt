@@ -116,12 +116,13 @@ private fun KnowledgeDetailContent(
                 }
             }
         },
-    ) {
+    ) { animatedTab ->
         val tabModifier = Modifier
             .weight(1f)
             .padding(top = Dimens.spacingM)
         KnowledgeDetailTabBody(
             uiState = uiState,
+            tab = animatedTab,
             tabModifier = tabModifier,
             onNameChange = onNameChange,
             onRetryDocument = onRetryDocument,
@@ -149,6 +150,8 @@ private fun KnowledgeDetailContent(
 @Composable
 private fun KnowledgeDetailTabBody(
     uiState: KnowledgeDetailUiState,
+    /** 这一份内容对应的页签字号（动画期间离场副本拿旧值、进场副本拿新值）。 */
+    tab: Int,
     tabModifier: Modifier,
     onNameChange: (String) -> Unit,
     onRetryDocument: (String) -> Unit,
@@ -163,7 +166,7 @@ private fun KnowledgeDetailTabBody(
     onThresholdChangeFinished: () -> Unit,
     onDimensionsChange: (String) -> Unit,
 ) {
-    if (uiState.tab == 0) {
+    if (tab == 0) {
         KnowledgeFilesTab(
             docs = uiState.docs,
             staleCount = uiState.staleCount,

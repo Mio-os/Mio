@@ -63,9 +63,10 @@ internal fun WorkEnvDetailContent(
         horizontalPadding = true,
         snackbarHost = { AppSnackbarHost(snackbarState) },
         topBarActions = { WorkEnvImportAction(visible = uiState.tab == 0, onClick = onImportClick) },
-    ) {
+    ) { animatedTab ->
         WorkEnvDetailTabBody(
             uiState = uiState,
+            tab = animatedTab,
             // 重复两页签的 weight(1f) + 顶距一次求值传入（页签内部各自滚动）
             tabModifier = Modifier
                 .weight(1f)
@@ -105,6 +106,8 @@ private fun WorkEnvImportAction(visible: Boolean, onClick: () -> Unit) {
 @Composable
 private fun WorkEnvDetailTabBody(
     uiState: WorkEnvDetailUiState,
+    /** 这一份内容对应的页签字号（动画期间离场副本拿旧值、进场副本拿新值）。 */
+    tab: Int,
     tabModifier: Modifier,
     onEntryClick: (WorkEnvFileEntry) -> Unit,
     onBreadcrumbClick: (Int) -> Unit,
@@ -114,7 +117,7 @@ private fun WorkEnvDetailTabBody(
     onExportClick: () -> Unit,
     onDeleteEnvRequest: () -> Unit,
 ) {
-    if (uiState.tab == 0) {
+    if (tab == 0) {
         WorkEnvFilesTab(
             breadcrumb = uiState.breadcrumb,
             entries = uiState.entries,

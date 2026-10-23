@@ -95,14 +95,14 @@ private fun PresetEntryContent(
         onTabSelect = onTabSelect,
         onBack = onBack,
         horizontalPadding = true,
-    ) {
+    ) { animatedTab ->
         if (uiState.loaded && !uiState.exists) {
             EntryMissingHint()
         } else {
             if (uiState.marker) {
                 ReadOnlyBanner(modifier = Modifier.padding(bottom = Dimens.spacingM))
             }
-            when (selectedTab) {
+            when (animatedTab) {
                 0 -> EntryBasicTab(
                     uiState = uiState,
                     onNameChange = onNameChange,
