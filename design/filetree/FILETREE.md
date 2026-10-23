@@ -508,15 +508,18 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── NetworkCaptureScreen.kt · 抓包页（SettingsPage 骨架 + 右上清空 + 请求气泡 forEach 列表 + 点气泡弹详情）
 │   │       │   ├── NetcaptureDimens.kt · feature 级共享尺寸（JSON 树缩进步长/箭头尺寸/节点行内边距，JsonTree + JsonLeafNodes 跨文件共用）
 │   │       │   ├── component/      · 抓包页私有子组件
-│   │       │   │   ├── JsonTree.kt · JSON 折叠树（递归 Composable：箭头展开收起 + depth 缩进 + 收起计数摘要 + 字符串全文弹层；rememberJsonElement 含 200KB 体积防护，解析失败回退纯文本）
-│   │       │   │   ├── JsonLeafNodes.kt · JSON 树叶子节点与类型着色（key=primary / 字符串=green7 下划线可点 / 布尔=orange7 / 数字=blue7 / null=outline，色档随明暗主题）
+│   │       │   │   ├── JsonTree.kt · JSON 折叠树（递归 Composable：箭头展开收起 + depth 缩进 + 收起计数摘要 + 字符串全文弹层〔按 8K 字符分段铺，防整串进一个 Text〕；**容器子项分页装载**——每容器批游标 rememberSaveable(path) 按节点路径隔离、默认 1 页；末尾「还有 N 项」行点击装载 + 出现在视口下方一屏半内自动预取〔只追加不重建〕；stateKey = body 指纹 ⇒ 换条目重置批与展开态）
+│   │       │   │   ├── JsonPaging.kt · 请求体树分页策略（纯函数 JVM 可测，口径照抄消息分页 ChainPager）：页 = 50 子项或 10 万渲染字符取先到 / 单节点永不拆页（超预算自成一批）/ 行内值截断 200 字符（`renderChars` 只按可见量计价）；`pageEnd` / `visibleEnd` / `inlineValueText`
+│   │       │   │   ├── JsonLeafNodes.kt · JSON 树叶子节点与类型着色（key=primary / 字符串=green7 下划线可点 / 布尔=orange7 / 数字=blue7 / null=outline，色档随明暗主题；**行内值只显示前 200 字符**加省略号、转义只对切片做——完整内容归点击后的全文弹层）
 │   │       │   │   ├── NetworkLogCard.kt · 请求气泡卡（方法+时间/URL 等宽两行/状态码+耗时/错误行；方法+时间行与状态码+耗时行为两私有子件，timeFormat 留主件传下）
 │   │       │   │   ├── NetworkLogDetailSheet.kt · 详情底部弹层（右上角导出请求体 + 概览/请求头/请求体三 tab；请求体 JSON 折叠树、非 JSON/超体积回退纯文本；头部 tab 含请求头+响应头分区；本期无响应体；sheet 内自持 AppSnackbarHost〔独立窗口层，屏幕级 host 会被盖住〕；三页签内容与行级子件在 component/NetworkLogDetailTabs.kt，本件只留外壳：ModalBottomSheet + 导出行 + 页签条 + pager）
-│   │       │   │   ├── NetworkLogDetailTabs.kt · 请求详情三页签内容（概览 / 请求头+响应头 / 请求体）+ 行级排版子件（SheetEmptyHint/DetailSection/HeaderItem）+ 7 个私有尺寸；@Preview
-│   │       │   │   └── NetworkLogExportButton.kt · 导出请求体按钮（详情弹层右上角；SAF CreateDocument 存盘 + JSON 美化缩进 + 截断/失败/完成三态走 sheet 内 AppSnackbar——失败 = Error 红条；无体禁用）
+│   │       │   │   ├── NetworkLogDetailTabs.kt · 请求详情三页签内容（概览 / 请求头+响应头 / 请求体）+ 行级排版子件（SheetEmptyHint/DetailSection/HeaderItem）+ 私有尺寸；请求体 = **后台解析**（`produceState` + `Dispatchers.Default`，解析期占位）→ 分页树；解析失败或采集端截断 = 等宽原文（超 20 万字符只铺头部并提示导出）+ 截断条目顶部红字明示；@Preview
+│   │       │   │   └── NetworkLogExportButton.kt · 导出请求体按钮（详情弹层右上角；SAF CreateDocument 存盘 + JSON 美化缩进〔**美化在 IO 线程**，1M 字符不在主线程 parse〕+ 截断/失败/完成三态走 sheet 内 AppSnackbar——失败 = Error 红条；无体禁用）
 │   │       │   ├── navigation/NetworkCaptureRoute.kt · NetworkCaptureRoute（data object）
 │   │       │   └── di/NetworkCaptureModule.kt · netcaptureModule：viewModelOf(NetworkCaptureViewModel)
-│   │       └── res/values/strings.xml · 网络请求文案（netcapture_*）
+│   │       ├── res/values/strings.xml · 网络请求文案（netcapture_*，含请求体解析中/还有 N 项/截断明示/原文超限提示）
+│   │       └── test/ · JVM 单测源集（jupiter 三件套 + useJUnitPlatform）
+│   │           └── java/com/mine/minechat/feature/netcapture/component/JsonPagingTest.kt · 请求体树分页策略 6 例：条数先到 50 项 / 字符预算先到（长键撑满）/ 超预算单节点自成一批不拆页 / 多页累加无重叠 / 行内截断只按可见量计价 / 页数超总量夹到末尾
 │   ├── logcat/                      · 系统日志抓取调试 + 崩溃兜底调试（namespace com.mine.minechat.feature.logcat）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（额外依赖 activity-compose：SAF 导出）
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）
@@ -815,7 +818,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── cache/SynchronizedLruCache.kt · 纯 Kotlin 有界 LRU 原语（core/feature 两侧唯一实现）：LinkedHashMap(accessOrder=true) + removeEldestEntry + synchronized(store) 单锁；get 也刷新新鲜度；require(maxEntries>0)；不用 android.util.LruCache——local test 是空壳 stub 测不了逐出；无锁主线程变体见 feature/chat/LruMap.kt
 │   │       ├── log/MineLog.kt      · 进程级日志汇点（预期内失败唯一落点）：w/e 两级 + install(Sink) 装配；缺省空实现 ⇒ JVM 单测零副作用（全仓未开 returnDefaultValues），Android 侧由 app 壳装到 android.util.Log；热路径成功分支禁调
 │   │       ├── log/ProbeGate.kt    · 取证探针全局唯一开关（2026-10-16 用户令：全仓只此一闸、默认关）：ON 一值两层接入——发射层（app 壳按关态 MineLog.silence 静默 4 个取证标签：RichRepro/GeoProbe/ThinkProbe/RichPerf）+ 直连层（裸 Log.d 工具执行·latex 失败 + 混在契约标签下的反查零候选/B 系列读数行内判闸）；**机械层已退役**〔2026-10-18 十八拍结案：UI 帧滚动几何族整体拆除（StreamProbe/ThinkingProbe/ThinkingTimeline/FrameGeometryProbe+Host+Ime/FrameJankProbe 及全部挂点）；现役测量工具 = RichPerfProbe（P1 正文构建）+ BodyBuildProbe（大段 Text 测量），内部自闸 ON〕；契约失败收容/AppNav 哨兵/功能性探测量（RichVisualGate 视觉就绪探测、B 复量确认轮、REPAIR_VH_JS 兜底修复）不在管辖
-│   │       └── NetworkLogEntry.kt  · 网络抓包条目（方法/URL/请求头·请求体/状态码·响应头/耗时/错误）
+│   │       └── NetworkLogEntry.kt  · 网络抓包条目（方法/URL/请求头·请求体/状态码·响应头/耗时/错误；companion `REQUEST_BODY_MAX_CHARS = 1_000_000` = 采集端截断与详情树解析共用的唯一上限权威）
 │   │   └── src/test/java/com/mine/minechat/core/model/
 │   │       ├── ThinkingConfigTest.kt · 思考配置 JVM 单测（gradlew :core:model:test；JUnit5 17 例：关闭档→JsonNull / 非空档→字符串 / 任意 `$名称` 占位符 / 引号·反斜杠转义 / 非法模板·顶层非对象→null / 越界选中位容错 / 预览文本 / 嵌套对象模板 + **三协议默认**〔OpenAI 顶层 reasoning_effort 且默认关闭；Gemini 默认档不发 thinkingLevel 但恒带 includeThoughts、五档且无「关闭」档名、选中档出小写枚举值；Claude 空模板零注入〕 + **读取回退**〔缺键回落协议默认 / 有配置不回落 / 协议未知按 OpenAI 兜底〕）
 │   │       ├── ChatRoleContractTest.kt · 角色枚举名契约单测：钉死 ChatRole.User.name=="User"、Assistant.name=="Assistant" = message.role 列存量行字面量（枚举改名会让新旧行字面量失配⇒统计静默归零，只有钉值能防）
@@ -1154,8 +1157,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── embedding/EmbeddingRepositoryImpl.kt · 文本嵌入客户端（RAG，拍板 5 一期仅 OpenAI 兼容 POST {base}/embeddings：{model, input[], dimensions?}——null 不写键；data[] 按 index 排序保序；读超时 60s；非 2xx/非 JSON 抛友好异常，套路对齐 RemoteModelRepositoryImpl）
 │   │   │   ├── embedding/RerankRepositoryImpl.kt · 排序精排客户端（POST {base}/rerank：Jina/SiliconFlow 同款 {model, query, documents, top_n}；results[] 按 relevance_score 降序；失败抛异常=调用方降级纯向量，不配置零调用）
 │   │   │   ├── imagegen/ImageGenerationRepositoryImpl.kt · 生图客户端（2026-10-18 图片生成 M1，POST {base}/images/generations：请求体恒两键 {model,prompt}——最小请求=最大兼容不发 size/n/response_format；双形双载体解析 parseImagePayload 纯函数：OpenAI data[].b64_json|url + SiliconFlow images[].url，多张防御收首、b64 优先 url；url 载体经同一 client GET 下载为字节（签名 URL 有时效，拿到字节才算成功）；读超时 120s（生图 5~60s 常态）；非 2xx/缺字段/解码失败抛可读异常——错误文本会进模型可见面，套路对齐 EmbeddingRepositoryImpl）
-│   │   │   ├── debug/NetworkLogStore.kt · 网络抓包内存存储（StateFlow 环形缓冲前 50 条，实现 NetworkLogRepository）
-│   │   │   ├── debug/NetworkDebugInterceptor.kt · OkHttp 调试拦截器（发出即录→响应/异常补状态码·耗时；敏感头打码/请求体抄 32K；不碰响应体防 SSE 阻塞）
+│   │   │   ├── debug/NetworkLogStore.kt · 网络抓包内存存储（StateFlow 环形缓冲：条数 50 + **正文总字符预算 800 万**双闸，`trimNetworkLogs` 纯函数从最旧挤且至少留 1 条——单条上限抬到 1M 后条数单独封顶会到 100MB 级，总预算才是真上界）
+│   │   │   ├── debug/NetworkDebugInterceptor.kt · OkHttp 调试拦截器（发出即录→响应/异常补状态码·耗时；敏感头打码/请求体抄到 `REQUEST_BODY_MAX_CHARS`（100 万字符）超限截断并置 truncated；不碰响应体防 SSE 阻塞）
 │   │   │   └── di/NetworkModule.kt · networkModule：HttpClients（共享 OkHttp）+ single<OkHttpClient>（= HttpClients.base，供 core:tools/Coil 按类型取）+ ChatStreamRepository + RemoteModelRepository + EmbeddingRepository/RerankRepository（RAG 嵌入/精排）+ ImageGenerationRepository（生图）+ NetworkLogStore/NetworkLogRepository/NetworkDebugInterceptor 绑定
 │   │   └── src/test/java/com/mine/minechat/core/network/
 │   │       ├── chat/ChatStreamCancelTest.kt · 停止按钮取消感知回归 2 例（本地 ServerSocket 假服务端）：零字节静默期取消→看门狗协程立即 call.cancel() 关 socket（服务端 3s 内观测断连；独立 SupervisorJob scope 防僵尸收流协程拖垮断言）/有心跳无 data 行取消→ensureActive 下一行即抛 CancellationException（修前无挂起点僵死到看门狗）
@@ -1169,6 +1172,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── chat/GeminiThoughtSignatureTest.kt · Gemini `thoughtSignature` **往返**回归 13 例（收侧 accumulateToolCalls + 发侧请求体两端同钉——只钉一端会漏「收对了但发丢了」，而 400 恰由发丢了触发）：单个 FC 签名收下 / **并行只有第一个带签名、第二个保持 null** / 签名落在空 text 部件时回填首个缺签名者 / **同 chunk 内联签名优先、孤儿不得错配给第二个并行调用**（防伪造出第二个签名）/ 顺序多步各自保留 / 非 Gemini 网关无签名字段 / 签名写回 model 消息的 functionCall part / 并行回传时只有第一个 part 带键 / **Gemini 3 缺真签名时首个 FC 补占位值 `skip_thought_signature_validator`、后续并行 FC 不补** / 有真签名不被覆盖 / **2.5 系不注入占位值**（签名可选）/ 非 gemini-3 模型名不注入 / 纯文本消息不受影响
 │   │       ├── imagegen/ImageGenParseTest.kt · 生图响应解析 + 请求体契约单测（9 例，2026-10-18）：data b64 解码 / data url 收址 / 同项 b64 与 url 并存 b64 优先 / data 多张收首 / images 形（SiliconFlow）收首 / data 空 url 跳过落 images 形兜底 / 缺字段抛可读异常（错误文本进模型可见面须可转述）/ 非法 b64 抛可读异常 / 请求体恒两键 {model,prompt}（D3 最小请求契约，多余键不发）
 │   │       ├── util/MergeJsonTest.kt · 深度合并单测 8 例：顶层 null 摘键 / **嵌套 null 递归摘除**（含空 thinkingConfig 父键整体不落、兄弟键不受影响）/嵌套非 null 合并且保基底兄弟键 / 嵌套 null 只摘自己那层不清空非空父对象 / 标量覆盖 / 空片段与 null 片段原样返回 / 基底无该键时嵌套对象整体并入 / 基底无该键时全 null 嵌套对象不落键
+│   │       ├── debug/NetworkLogRetentionTest.kt · 抓包环形缓冲裁剪 3 例（纯函数）：条数上限只留最新 50 / 正文总预算超线从最旧的挤且最新必留 / 单条自身超预算仍保留（永不空表）
 │   │       └── model/ModelListCacheTest.kt · 缓存判据单测 5 例：未过期命中同一实例（阈值 > 边界仍命中）/过期即移除/键失配（只换地址或只换密钥指纹都不命中）/封顶丢取得最早一条而非清空/封顶优先清过期项/空列表是有效结果不被当未命中
 │   ├── tools/                       · 工具引擎（Android library · 依赖 core:model + core:domain + okhttp + jsoup + koin；MCP JSON-RPC 协议层 P2 落此，network 只做传输）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（2026-10-17 加 JVM 单测源集：jupiter 三件套 + useJUnitPlatform）

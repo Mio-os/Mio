@@ -9,6 +9,10 @@
     <string name="netcapture_request_headers">请求头</string>
     <string name="netcapture_response_headers">响应头</string>
     <string name="netcapture_empty_body">无请求体</string>
+    <string name="netcapture_body_parsing">解析中…</string>
+    <string name="netcapture_body_more">… 还有 %1$d 项（点击加载）</string>
+    <string name="netcapture_body_truncated">请求体超过 %1$d 万字符，采集端已截断：只能看原文，内容不完整（完整内容请调小请求或导出核对）</string>
+    <string name="netcapture_body_raw_capped">原文过长，仅显示前 %1$d 万字符（完整内容请用右上角导出）</string>
     <string name="netcapture_export">导出请求体</string>
     <string name="netcapture_export_done">已导出请求体</string>
     <string name="netcapture_export_truncated">已导出（原始请求体超长，采集时已截断，内容不完整）</string>

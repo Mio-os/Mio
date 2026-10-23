@@ -108,23 +108,27 @@ internal fun JsonPunctuation(text: String) {
 /**
  * 值按类型着色：字符串（\n 等重新转义成可见形式展示）green7 / 布尔 orange7 / 数字 blue7 / 兜底 onSurface。
  * 字符串可点（onClick 非 null）时加下划线，点击弹全文弹层。
+ *
+ * **行内只显示前 [JsonInlineValueMaxChars] 字符**（超出加省略号）：1M 字符的请求体若把每条
+ * 12KB 的消息整体 inline 排版，是在主线程上摊一份百万字级文本布局；完整内容归点击后的全文弹层
+ * （弹层再按 8K 字符分段）。转义因此也只对可见切片做——省掉每次重组的全串 4 遍 replace。
  */
 @Composable
 internal fun JsonValueText(primitive: JsonPrimitive, onClick: (() -> Unit)? = null) {
     val extend = MaterialTheme.extendColors
     val (text, color) = when {
         primitive.isString -> {
-            val content = (primitive.contentOrNull ?: "")
+            val shown = inlineValueText(primitive.contentOrNull ?: "")
                 .replace("\\", "\\\\")
                 .replace("\n", "\\n")
                 .replace("\r", "\\r")
                 .replace("\t", "\\t")
-            "\"$content\"" to extend.green7
+            "\"$shown\"" to extend.green7
         }
         primitive.booleanOrNull != null -> primitive.content to extend.orange7
         primitive.longOrNull != null || primitive.doubleOrNull != null ->
             primitive.content to extend.blue7
-        else -> primitive.content to MaterialTheme.colorScheme.onSurface
+        else -> inlineValueText(primitive.content) to MaterialTheme.colorScheme.onSurface
     }
     Text(
         text = text,

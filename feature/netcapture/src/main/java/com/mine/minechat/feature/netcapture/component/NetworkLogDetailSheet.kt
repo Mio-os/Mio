@@ -104,6 +104,7 @@ private fun NetworkLogDetail(entry: NetworkLogEntry, snackbarState: AppSnackbarS
                 else -> BodyContent(
                     body = entry.requestBody,
                     emptyHint = stringResource(R.string.netcapture_empty_body),
+                    truncated = entry.requestBodyTruncated,
                 )
             }
         }

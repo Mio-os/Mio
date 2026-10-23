@@ -23,4 +23,14 @@ data class NetworkLogEntry(
     val durationMs: Long? = null,
     /** 传输层错误信息（连接失败 / 超时等）；正常为 null。 */
     val error: String? = null,
-)
+) {
+    companion object {
+        /**
+         * 请求体采集上限（**字符数**，非字节）：采集端 `NetworkDebugInterceptor` 超限截断 +
+         * 详情页请求体树解析门槛**共用此唯一权威值**（历史上两处各写 20 万，改成只动一边会出现
+         * 「存了却永远不显示树」的静默错配）。1M 字符 ≈ 中文 3MB UTF-8；内存上界由
+         * `NetworkLogStore` 的条数 + 正文字符总预算共同兜住。
+         */
+        const val REQUEST_BODY_MAX_CHARS = 1_000_000
+    }
+}

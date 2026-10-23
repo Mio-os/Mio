@@ -3,6 +3,17 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-23 · 抓包请求体：采集上限 20 万→100 万字符 + JSON 树分页装载（下一批视口前预取）
+
+- **背景（用户真机现象）**：同一任务第 90 条上下文时请求体还能成树，第 91 条突然只剩原文。根因不是条数而是**字符数撞线**：采集端 `MaxBodyChars = 200_000` 把正文**硬切成半截 JSON** ⇒ 详情页 `parseToJsonElement` 必然失败 ⇒ 回退原文，且请求体页签从不提示「已截断」。两条 20 万魔数还各写一处（采集端 / 渲染端），改一边就会「存了却永远不出树」。
+- **改了什么**：
+  - `core:model`：`NetworkLogEntry.REQUEST_BODY_MAX_CHARS = 1_000_000` 成为**唯一上限权威**（采集端截断与展示侧共用）。
+  - `core:network`：拦截器改读该常量（20 万→100 万字符）；`NetworkLogStore` 增**正文总字符预算 8,000,000**（≈16MB）与纯函数 `trimNetworkLogs`（条数 50 + 总预算双闸、从最旧挤、**至少留 1 条**）——单条抬到 1M 后只按条数封顶最坏会到 100MB 级。
+  - `feature:netcapture`：新增 `JsonPaging.kt`（纯函数分页策略，口径照抄消息分页 `ChainPager`：**页 = 50 子项或 10 万渲染字符取先到、单节点永不拆页、行内值截断 200 字符按可见量计价**）；`JsonTree` 容器改为**按页装载**（批游标 `rememberSaveable(path)` 按节点路径隔离、默认 1 页、末尾「还有 N 项」行点击装载 + **进入视口下方一屏半内自动预取**、只追加不重建、`stateKey` = body 指纹换条目即重置）；叶子值行内只显示前 200 字符（转义只对切片做，省掉每帧 4 遍全串 `replace`）；请求体解析移出主线程（`produceState` + `Dispatchers.Default`，解析期占位）；解析失败/已截断的原文兜底**只铺前 20 万字符**并提示导出；截断条目顶部红字明示「超 100 万字符已截断、无法成树」；导出 JSON 的美化（1M 级 parse+重排）从 launcher 回调移到 IO。
+- **影响什么逻辑（关键拍板）**：**分页解决的是组合与排版量，不是解析量**——实测 1.11M 字符请求体（91 条消息 + tools）整树解析冷 38ms / 暖 9ms、常驻仅 ~5MB，故「后台解析」是白送；真正的成本是把上百条长字符串全量 inline 排版（每条 12KB 单行 Text + 每帧 4 遍转义）。因此请求体上限可以抬到 1M，靠的是**树的分页 + 行内截断**，与聊天正文渲染零耦合（未动 `MarkdownText` / 消息分页）。
+- **验证**：`JsonPagingTest` 6 例（含「超预算单节点自成一批不拆页」「行内截断只按可见量计价」）+ `NetworkLogRetentionTest` 3 例（含「单条超预算仍保留」）；`:feature:netcapture:testDebugUnitTest`、`:core:network:testDebugUnitTest`（93 例存量零回归）、`lineGate` 硬门、`:app:assembleRelease` 全绿；出包 `minechat-release-20261023-15-34.apk`（**装机待设备**）。真机 91 条那条请求体仍因采集端历史截断而保持原样——**新请求**才会按 1M 上限采集。
+- **连带**：FILETREE（netcapture 五件 + 新增 JsonPaging/测试源集、core:network 两件、core:model 一条）。
+
 ## 2026-10-23 · WorkEnv 容器页真机崩溃修复：登记表写前必建目录 + 仓库写入口异常收敛
 
 - **改了什么**（用户真机首测：全新安装后添加第一个默认容器，未填哈希即崩）：`ContainerRegistry.writeAll` **写前必建 `baseDir`**（`filesDir/workenv/` 全新安装时不存在，`FileOutputStream` 不建父目录 ⇒ `containers.json.tmp-<nanoTime>` ENOENT），写盘失败改为**返回可读错误**（`保存容器列表失败：…`）不再抛；`add`/`remove` 两处调用点随契约收敛（成功才 bump `changes`）。`LinuxEnvRepositoryImpl.addContainer` / `removeContainer` 补异常兜底（`CancellationException` 先重抛，其余 → `添加容器失败：…` / `删除容器失败：…`）。`WorkEnvEngine.init` 兜底 `baseDir.mkdirs()`（根目录在架构层就不可缺席）。`list()` 保持只读不建（列表页打开不落盘）。

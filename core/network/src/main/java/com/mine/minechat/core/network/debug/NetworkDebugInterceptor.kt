@@ -9,9 +9,10 @@ import okio.Buffer
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
 
-// 请求体最多抄 200K 字符（ST 组装的提示词请求体可达百余 KB，超出截断并置
-// requestBodyTruncated，防止调试缓冲吃内存；截断条目的导出会带不完整提示）
-private const val MaxBodyChars = 200_000
+// 请求体最多抄 [NetworkLogEntry.REQUEST_BODY_MAX_CHARS]（100 万字符）——ST 组装的提示词请求体可达
+// 数百 KB，一个长会话 1M 字符级属常态；超出截断并置 requestBodyTruncated（截断条目详情页会明示
+// 「无法成树」、导出会带不完整提示）。内存上界由 NetworkLogStore 的条数 + 正文字符总预算兜住。
+private const val MaxBodyChars = NetworkLogEntry.REQUEST_BODY_MAX_CHARS
 
 // 需要打码的敏感请求头（全小写比对）
 private val SensitiveHeaders = setOf(

@@ -52,10 +52,11 @@ internal fun NetworkLogExportButton(entry: NetworkLogEntry, snackbarState: AppSn
         ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult // 用户取消
-        val text = prettify(body)
         val truncated = entry.requestBodyTruncated
         scope.launch {
             val ok = withContext(Dispatchers.IO) {
+                // 美化（1M 字符级 parse + 缩进重排）必须也在 IO：原先在 launcher 回调里同步跑主线程
+                val text = prettify(body)
                 runCatching {
                     context.contentResolver.openOutputStream(uri)?.use {
                         it.write(text.toByteArray(Charsets.UTF_8))

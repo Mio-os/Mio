@@ -13,6 +13,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,6 +25,10 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.NetworkLogEntry
 import com.mine.minechat.feature.netcapture.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -40,6 +46,12 @@ private val SheetOverviewSpacing = 12.dp
 private val SheetHeaderSpacing = 8.dp
 private val SheetHeaderItemVertical = 2.dp
 private val SheetHeaderDividerVertical = 4.dp
+
+/** 请求体提示条（截断 / 原文超限）与正文之间的间距。 */
+private val BodyNoticeSpacing = 8.dp
+
+/** 解析失败时原文最多铺多少字符（超长只铺头部并提示导出——拒「百万字符进一个 Text」）。 */
+private const val RawBodyDisplayMaxChars = 200_000
 
 /** 概览：时间 / URL / 方法 / 状态码 / 耗时 / 错误（可选中复制，等宽字体）。 */
 @Composable
@@ -117,14 +129,22 @@ internal fun HeadersContent(requestHeaders: Map<String, String>, responseHeaders
     }
 }
 
-/** 请求体：JSON 解析成功 → 折叠树（JsonTree，默认展开前两层）；解析失败或超体积阈值 → 等宽纯文本；为空显示占位提示。 */
+/**
+ * 请求体：后台解析（`Dispatchers.Default`，1M 字符实测几十毫秒）→ JSON 分页树（默认展开前两层）；
+ * 解析失败 / 采集端已截断 → 等宽纯文本（原文超 [RawBodyDisplayMaxChars] 只铺头部并提示导出）。
+ * 截断条目在树/原文上方挂一条明示——此前「树突然变原文」没有任何解释。
+ */
 @Composable
-internal fun BodyContent(body: String?, emptyHint: String) {
+internal fun BodyContent(body: String?, emptyHint: String, truncated: Boolean = false) {
     if (body.isNullOrBlank()) {
         SheetEmptyHint(hint = emptyHint)
         return
     }
-    val jsonElement = rememberJsonElement(body)
+    // 解析放后台：冷组合不再在主线程同步付「1M 字符 parse」，且解析期先给占位
+    val parsed by produceState<Result<JsonElement>?>(null, body) {
+        value = withContext(Dispatchers.Default) { runCatching { Json.parseToJsonElement(body) } }
+    }
+    val jsonElement = parsed?.getOrNull()
     SelectionContainer {
         Column(
             modifier = Modifier
@@ -137,12 +157,46 @@ internal fun BodyContent(body: String?, emptyHint: String) {
                     bottom = SheetContentBottomInset,
                 ),
         ) {
-            if (jsonElement != null) {
-                JsonTree(json = jsonElement, initialExpandLevel = 2)
-            } else {
-                Text(text = body, fontFamily = FontFamily.Monospace)
+            if (truncated) {
+                Text(
+                    text = stringResource(
+                        R.string.netcapture_body_truncated,
+                        NetworkLogEntry.REQUEST_BODY_MAX_CHARS / 10_000,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(bottom = BodyNoticeSpacing),
+                )
+            }
+            when {
+                parsed == null -> Text(
+                    text = stringResource(R.string.netcapture_body_parsing),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                jsonElement != null -> JsonTree(
+                    json = jsonElement,
+                    initialExpandLevel = 2,
+                    stateKey = "${body.length}:${body.hashCode()}",
+                )
+                else -> RawBodyText(body)
             }
         }
+    }
+}
+
+/** 解析失败（或已截断）时的原文兜底：超长只铺头部，避免百万字符进一个 Text。 */
+@Composable
+private fun RawBodyText(body: String) {
+    val shown = body.take(RawBodyDisplayMaxChars)
+    Text(text = shown, fontFamily = FontFamily.Monospace)
+    if (shown.length < body.length) {
+        Text(
+            text = stringResource(R.string.netcapture_body_raw_capped, RawBodyDisplayMaxChars / 10_000),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = BodyNoticeSpacing),
+        )
     }
 }
 
