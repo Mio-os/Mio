@@ -3,6 +3,15 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-23 · 公共页签条：选中态硬切 → 移动胶囊指示器（Material Motion 同款）
+
+- **改了什么**（用户令「先做选中指示器的滑动」；回滚点 `rollback-20261023-indicator-slide-start`）：`SegmentTabRow`（页签页唯一标准件，`SettingsTabsPage` 底部药丸与各页签页共用）选中态从「每段自己换底色」的**硬切**改为**移动胶囊指示器**——一个 `surfaceBright` 圆角胶囊用 `Animatable` 连续滑动到当前段（**300ms FastOutSlowIn**，Material Motion 同级切换标准），文字色用 `animateColorAsState` 同步过渡（同长同曲线）。
+  - 实现：各段 `onGloballyPositioned` 取父坐标 bounds（等分宽度 ⇒ 宽高恒定，只滑 x）；**首帧 snapTo 就位**（禁幕布式揭示，ui-rules §3.9）；指示器与文字分两层（指示器在下、透明段文字在上），段点击用无涟漪 `clickable`（涟漪由指示器滑动取代）。
+  - 依据：Material Motion「选中指示器 = 一个共享元素在 tab 间移动」的厂商通例（M3 NavigationBar 内置即此形态；ColorOS 极光引擎为连续跟手强化版）。
+- **影响什么逻辑**：纯视觉——所有用 `SegmentTabRow` 的页签页（记忆全局/助手、预设详情/条目、世界书详情/条目、知识库详情、工作环境详情、助手思考、提供商详情）选中态一次性统一为滑动指示器；尺寸/配色/交互语义不变。
+- **验证**：`:core:designsystem:compileDebugKotlin` + `:app:assembleRelease` + `lineGate` 绿；出包 `minechat-release-20261023-12-14.apk`，**装机待设备（离线）**——观感体验归用户（重点：切页签时胶囊是否平滑滑过去、首帧不闪、选中文字色过渡是否同步）。
+- **连带**：FILETREE（SegmentTabRow 节点）。
+
 ## 2026-10-23 · 转场空窗手势修复：manifest 开 predictive back 总开关 + 转场中手势拦截
 
 - **改了什么**（真机日志定罪两连根因后双修）：
