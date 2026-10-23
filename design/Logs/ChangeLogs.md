@@ -15,7 +15,7 @@
   2. **不能无条件 `add(AnimatedImageDecoder.Factory())`**：它 `@RequiresApi(28)` 而本项目 `minSdk = 26`，26/27 机上会直接踩 `ImageDecoder` 崩溃。故必须 `if (SDK_INT >= 28)` 分支。
   - 交叉验证结论：R8 的 `usage.txt` 中 `coil3.gif` 条目 37 → **0**，dex 里 `AnimatedImageDecoder`/`MovieDrawable`/`coil3.gif` 均可见 ⇒ keep 生效。
 - **影响逻辑**：背景图（助手背景 / 预览图）现在能吃动态 WebP / GIF/APNG；静态图路径零变化（`AnimatedFactory` 只认 GIF / 动画 WebP / 30+ 动画 HEIF，其余自然落回 `StaticImageDecoder`）。**已知代价（用户知情）**：动态背景 + 毛玻璃 = `hazeSource` 每帧重抓重糊，T7 底噪（15~16ms/帧）会显著恶化；本轮按用户令不做兜底与降级。
-- **验证**：`:app:compileDebugKotlin` 绿；`:app:minifyReleaseWithR8` 绿（keep 前后对比见上）；`:app:assembleRelease` 绿。**未装机**（用户令不出包；APK 仅作 R8 验证产物）。
+- **验证**：`:app:compileDebugKotlin` 绿；`:app:minifyReleaseWithR8` 绿（keep 前后对比见上）；`:app:assembleRelease` 绿。**真机验收通过**（RMX3823 / Android 16，装机 `20261023-23-07`）：动态 WebP / GIF 背景正常运行；用户结论「高端机型没看到太多卡顿，基本正常」——动态背景 × 毛玻璃的每帧重糊代价在高端机上可接受，本轮不做降级兜底。
 - **文档**：FILETREE `proguard-rules.pro` 条目改写；ChangeLogs 本条。
 
 ## 2026-10-23 · 「显示消息气泡」作用域铺开到消息内全部表面（新增 LocalMessageSurfaceVisible 门）
@@ -51,7 +51,7 @@
   - `theme/style/SurfacePacks.kt`：`mineGlassPack` 的 `foldedBox` = `glassSlot(surfaceContainerHigh, 16dp)`（与思考卡同面同槽色，补齐方案 §2 原定「盒头卡 = 毛玻璃卡」的漏项）；`foldedBoxDialog` 两包都取新 `dialogGrainSlot()`（MineSolid 混色 + softNoise 颗粒 + 发丝，与 MineSolid 同配方）。
   - `message/parts/FoldedBoxCard.kt`：盒头卡从 M3 `Surface(color = surfaceContainerHigh)` 改走 `Modifier.surface` 收口（`color = Transparent` 只做壳）；弹窗外壳同改；新增局部 `dialogConfig = config.copy(glassBlur = false, hazeState = null)` 喂给盒内各项 ⇒ 正文气泡及其内嵌代码块自动落 MineSolid 颗粒包，思考链裸调本就零玻璃参数。
 - **影响逻辑**：盒头卡此前既无玻璃也无颗粒（M3 实色，方案文档原定毛玻璃未落地），现补齐；弹窗内**唯一漏网的正文气泡**（此前是全场唯一真玻璃，正文毛·思考不毛的观感不一致由此而来）归位为颗粒。组件侧零新参数：窗口材质差异全部由「喂哪份 config」表达，无「我在窗口里」布尔开关。
-- **验证**：`:core:designsystem` + `:feature:chat` compileDebugKotlin 绿；`lineGate` 硬门绿（本次编辑未新增超限文件；`FoldedBoxCard.kt` 259 行 < 300）；`:feature:chat:testDebugUnitTest` 绿。`assembleRelease` 出包 `minechat-release-20261023-21-44.apk`，已 `adb install -r` 装机（数据保留）。**待真机验收**：① 盒头卡玻璃开 = 真毛玻璃、玻璃关 = 颗粒；② 弹窗外壳与内部全部颗粒（**弹窗内正文不再有模糊**，与思考链质感一致）；③ 弹窗布局/交互/高度自适应零变化。
+- **验证**：`:core:designsystem` + `:feature:chat` compileDebugKotlin 绿；`lineGate` 硬门绿（本次编辑未新增超限文件；`FoldedBoxCard.kt` 259 行 < 300）；`:feature:chat:testDebugUnitTest` 绿。`assembleRelease` 出包 `minechat-release-20261023-21-44.apk`，已 `adb install -r` 装机（数据保留）。**真机验收通过**（RMX3823 / Android 16，装机 `20261023-23-07`）：① 盒头卡玻璃开 = 真毛玻璃、玻璃关 = 颗粒；② 弹窗外壳与内部全部颗粒（弹窗内正文不再有模糊）；③ 弹窗布局/交互/高度自适应零变化。用户结论「高端机型没看到太多卡顿，基本正常」。
 - **文档**：`design/claude/ui-rules.md` 新增 §3.11（毛玻璃适用范围铁律 + 落地口径）；FILETREE 同步三节点（SurfaceStylePack 13 槽 / SurfacePacks +dialogGrainSlot / FoldedBoxCard 材质 + ui-rules 条目）。
 
 ## 2026-10-23 · 记忆注入宏第 2 步：常驻开关 + 池装配 + 拖拽排序（memory.db v5→v6 清库）
