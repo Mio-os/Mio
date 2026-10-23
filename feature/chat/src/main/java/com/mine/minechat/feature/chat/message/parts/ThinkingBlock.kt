@@ -67,7 +67,7 @@ fun ThinkingBlock(
     val canCollapse = chain.size > ChainCollapsedVisibleCount
     // autoCollapse=true → 思考完毕自动折叠（默认）；false → 默认展开，由用户手动折叠
     var expanded by rememberSaveable(autoCollapse) { mutableStateOf(!autoCollapse) }
-    val style = surfaceStylePack(blur && hazeState != null).thinking
+    val style = surfaceStylePack(blur && hazeState != null).thinking.respectMessageSurface()
     Surface(
         shape = ThinkingCardShape,
         // 填充/描边全由 Modifier.surface 收口，Surface 只做壳

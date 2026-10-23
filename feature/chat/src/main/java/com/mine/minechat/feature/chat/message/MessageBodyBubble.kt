@@ -22,9 +22,9 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
-import com.mine.minechat.core.designsystem.theme.style.untinted
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.feature.chat.message.parts.TextPart
+import com.mine.minechat.feature.chat.message.parts.respectMessageSurface
 
 // 助手气泡垂直内边距 10dp（2026-10-14 B2，用户点头）：流式首 chunk 落地 = 一行 + 2×10dp（原 2×16dp），
 // §3.9 首帧预算收窄；水平保持 spacingM 不动。用户侧气泡暂保持 16dp（观感裁定后再统一）。
@@ -52,7 +52,9 @@ internal fun AssistantBodyBubble(
     val haze = config.hazeState
     // 气泡关闭 = 无 tint：玻璃态无色玻璃，质感态完全隐身（untinted 编码既有语义）
     val packed = surfaceStylePack(config.glassBlur && haze != null).assistantBubble
-    val style = if (config.messageBubble) packed else packed.untinted()
+    // 与其它消息内表面同一条门（LocalMessageSurfaceVisible = config.messageBubble）：语义等价、
+    // 收口一致，后续新增表面槽位不会再漏（见 MessageSurfaceLocal.kt）
+    val style = packed.respectMessageSurface()
     val shape = RoundedCornerShape(16.dp)
     // TODO(debug) 复现诊断（结案后移除）：换版本期气泡高度逐帧轨迹（外层 Surface 按动画中高度测量 = 用户所见）
     var geoH by remember { mutableIntStateOf(-1) }
@@ -123,7 +125,7 @@ internal fun AssistantBodyBubble(
 internal fun UserBodyBubble(content: String, config: MessageDisplayConfig, modifier: Modifier = Modifier) {
     val haze = config.hazeState
     val packed = surfaceStylePack(config.glassBlur && haze != null).userBubble
-    val style = if (config.messageBubble) packed else packed.untinted()
+    val style = packed.respectMessageSurface()
     val shape = MaterialTheme.shapes.large
     Surface(
         shape = shape,

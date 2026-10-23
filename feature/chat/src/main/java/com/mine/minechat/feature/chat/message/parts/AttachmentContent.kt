@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -69,12 +70,14 @@ internal fun ImageAttachment(url: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** 消息气泡里的文件附件：图标 + 文件名的小卡片（对齐 MR 文档附件，仅占位非交互）。 */
+/** 消息气泡里的文件附件：图标 + 文件名的小卡片（对齐 MR 文档附件，仅占位非交互）。
+ *  表面随「显示消息气泡」门（LocalMessageSurfaceVisible）：关 = 与气泡一致地裸浮。 */
 @Composable
 internal fun DocumentAttachment(fileName: String, modifier: Modifier = Modifier) {
+    val visible = LocalMessageSurfaceVisible.current
     Surface(
         shape = RoundedCornerShape(AttachmentFileCorner),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = if (visible) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent,
         modifier = modifier,
     ) {
         Row(

@@ -34,6 +34,7 @@ import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.feature.chat.message.parts.FoldedBoxCard
 import com.mine.minechat.feature.chat.message.parts.LocalBodyStreaming
+import com.mine.minechat.feature.chat.message.parts.LocalMessageSurfaceVisible
 import com.mine.minechat.feature.chat.message.parts.MessagePartBlock
 import com.mine.minechat.feature.chat.message.parts.PartBlockItem
 import com.mine.minechat.feature.chat.message.parts.foldBlocks
@@ -134,7 +135,13 @@ fun MessageBubble(
                 verticalArrangement = Arrangement.spacedBy(BlockSpacing),
                 horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
             ) {
-                CompositionLocalProvider(LocalBodyStreaming provides streaming) {
+                CompositionLocalProvider(
+                    LocalBodyStreaming provides streaming,
+                    // 消息内容表面显隐门（「显示消息气泡」铺开到全部内部表面）：气泡/代码块/details/
+                    // 图片框/思考卡/摘要卡/盒头卡同开同关，见 LocalMessageSurfaceVisible KDoc。
+                    // 盒子弹窗是独立窗口，在 FoldBoxDialog 内重设为 true（不随本门关门）。
+                    LocalMessageSurfaceVisible provides config.messageBubble,
+                ) {
                     MessagePartBlocks(renderParts = renderParts, isUser = isUser, config = config, messageId = message.id, streaming = streaming)
                 }
             }

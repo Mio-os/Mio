@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.feature.chat.R
+import com.mine.minechat.feature.chat.message.parts.LocalMessageSurfaceVisible
 import com.mine.minechat.feature.chat.message.parts.richtext.MarkdownCodeBlock
 import dev.chrisbanes.haze.HazeState
 
@@ -173,12 +174,14 @@ private const val RichRatioSwapMillis = 220
 @Composable
 private fun RichPendingFace(language: String, modifier: Modifier = Modifier) {
     val contour = MaterialTheme.shapes.large
+    // 富内容面不走 surfaceStylePack 收口（裸 border/background），故在此单独读「显示消息气泡」门
+    val visible = LocalMessageSurfaceVisible.current
     Box(
         modifier = modifier
             .aspectRatio(4f / 3f)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, contour)
+            .then(if (visible) Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, contour) else Modifier)
             .clip(contour)
-            .background(MaterialTheme.colorScheme.surfaceContainer),
+            .then(if (visible) Modifier.background(MaterialTheme.colorScheme.surfaceContainer) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -241,6 +244,8 @@ private fun SnapshotFace(
         "快照面: r=${raster?.size ?: -1} 就绪=$bitmapReady 持比=$heldRatio 目比=$targetRatio",
     )
     val ratio by animateFloatAsState(targetValue = targetRatio, animationSpec = tween(RichRatioSwapMillis), label = "richRatio")
+    // 富内容面不走 surfaceStylePack 收口（裸 border/background），故在此单独读「显示消息气泡」门
+    val surfaceVisible = LocalMessageSurfaceVisible.current
     // TODO(debug) 复现诊断（结案后移除）：换版本期卡片高度逐帧轨迹（比值动画是否在跑）
     var cardH by remember { mutableIntStateOf(-1) }
     Box(
@@ -252,9 +257,9 @@ private fun SnapshotFace(
                     MineLog.w("RichRepro", "卡高: ${it.size.height} 比值=$ratio")
                 }
             }
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, contour)
+            .then(if (surfaceVisible) Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, contour) else Modifier)
             .clip(contour)
-            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .then(if (surfaceVisible) Modifier.background(MaterialTheme.colorScheme.surfaceContainer) else Modifier)
             .pointerInput(onActivate) {
                 detectTapGestures(onLongPress = { onActivate?.invoke() }) // 激活双入口之一（§3.4）
             },

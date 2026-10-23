@@ -26,6 +26,7 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
+import com.mine.minechat.feature.chat.message.parts.respectMessageSurface
 import dev.chrisbanes.haze.HazeState
 
 // 图片块私有尺寸（集中声明，见 design/claude/ui-rules.md §3.7）
@@ -55,7 +56,8 @@ internal fun MarkdownImageBlock(
     val contour = MaterialTheme.shapes.large
     // 全屏预览开关（组合期瞬时态：滚出销毁即复位，重进重新点开）
     var previewVisible by remember(src) { mutableStateOf(false) }
-    val style = surfaceStylePack(blur && hazeState != null).imageBlock
+    // 经「显示消息气泡」门：关 = 相框消失、图片裸贴背景（用户拍板：正是想要的效果）
+    val style = surfaceStylePack(blur && hazeState != null).imageBlock.respectMessageSurface()
     Box(
         modifier = modifier
             .surface(style, contour, hazeState)

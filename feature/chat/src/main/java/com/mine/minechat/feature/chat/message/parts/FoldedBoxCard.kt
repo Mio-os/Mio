@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -60,7 +61,9 @@ private const val FoldDialogMaxHeightFactor = 0.78f
 internal fun FoldedBoxCard(fold: FoldResult, config: MessageDisplayConfig) {
     var open by remember { mutableStateOf(false) }
     val haze = config.hazeState
-    val style = surfaceStylePack(config.glassBlur && haze != null).foldedBox
+    // 盒头卡在消息流内 ⇒ 与气泡同一条「显示消息气泡」门（关 = 颗粒态隐身 / 玻璃态无色玻璃）；
+    // 弹窗内另有一份重设（LocalMessageSurfaceVisible provides true），不随本门关门
+    val style = surfaceStylePack(config.glassBlur && haze != null).foldedBox.respectMessageSurface()
     Surface(
         shape = BoxCardShape,
         // 填充/描边全由 Modifier.surface 收口，Surface 只做壳（同思考卡/气泡的既有写法）
@@ -135,23 +138,27 @@ private fun FoldBoxDialog(fold: FoldResult, config: MessageDisplayConfig, onDism
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.heightIn(max = maxHeight).surface(dialogStyle, DialogShape),
             ) {
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.chat_fold_box_title, fold.boxTotal),
-                            style = MaterialTheme.typography.titleSmall,
-                            modifier = Modifier.weight(1f),
-                        )
-                        IconButton(onClick = onDismiss) {
-                            Icon(AppIcons.Close, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                // 「显示消息气泡」门在弹窗内**重设为开**（用户拍板）：弹窗是独立窗口，壳与内容
+                // 恒有实体底——跟着聊天流隐形会变成「一堆字浮在照片上 + 点按区还在」，不可读。
+                CompositionLocalProvider(LocalMessageSurfaceVisible provides true) {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.chat_fold_box_title, fold.boxTotal),
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.weight(1f),
+                            )
+                            IconButton(onClick = onDismiss) {
+                                Icon(AppIcons.Close, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
-                    }
-                    Column(modifier = Modifier.fillMaxWidth().verticalScroll(scrollState)) {
-                        fold.box.forEach { block ->
-                            key(block.foldKey()) { FoldBoxItem(block, dialogConfig) }
+                        Column(modifier = Modifier.fillMaxWidth().verticalScroll(scrollState)) {
+                            fold.box.forEach { block ->
+                                key(block.foldKey()) { FoldBoxItem(block, dialogConfig) }
+                            }
                         }
                     }
                 }

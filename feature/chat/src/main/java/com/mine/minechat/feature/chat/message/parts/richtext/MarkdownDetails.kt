@@ -32,6 +32,7 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
+import com.mine.minechat.feature.chat.message.parts.respectMessageSurface
 import dev.chrisbanes.haze.HazeState
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
@@ -84,7 +85,8 @@ internal fun MarkdownDetailsBlock(
     val parts = element.detailsParts()
     var expanded by rememberSaveable { mutableStateOf(parts.openByDefault) }
     val contour = MaterialTheme.shapes.large
-    val style = surfaceStylePack(blur && hazeState != null).details
+    // 经「显示消息气泡」门：关 = 颗粒态完全隐身 / 玻璃态无色玻璃（与气泡同一条契约）
+    val style = surfaceStylePack(blur && hazeState != null).details.respectMessageSurface()
     Surface(
         shape = contour,
         // 填充/描边全由 Modifier.surface 收口，Surface 只做壳

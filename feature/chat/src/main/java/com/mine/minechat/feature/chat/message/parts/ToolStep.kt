@@ -24,6 +24,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -180,40 +181,44 @@ private fun ToolResultSheet(
             enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
         ),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = Dimens.spacingL),
-            verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
-        ) {
-            Text(
-                text = stringResource(R.string.chat_tool_prefix, part.name),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            // 变更预览（工具 diff 预览）：红绿块置顶（diff 存在 ⇒ arguments 必非空，后随参数段必有内容）
-            if (diff != null) {
-                ToolSection(title = stringResource(R.string.chat_tool_diff_title)) {
-                    ToolDiffBlock(diff)
+        // 「显示消息气泡」门在独立窗口内重设为开（用户拍板）：面板要抬出聊天流读，
+        // 且其内部经 ToolJsonSection → MarkdownCodeBlock 走同一条表面门，跟着关会丢底变裸字。
+        CompositionLocalProvider(LocalMessageSurfaceVisible provides true) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = Dimens.spacingL),
+                verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+            ) {
+                Text(
+                    text = stringResource(R.string.chat_tool_prefix, part.name),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                // 变更预览（工具 diff 预览）：红绿块置顶（diff 存在 ⇒ arguments 必非空，后随参数段必有内容）
+                if (diff != null) {
+                    ToolSection(title = stringResource(R.string.chat_tool_diff_title)) {
+                        ToolDiffBlock(diff)
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            }
-            if (hasArguments) {
-                ToolJsonSection(title = stringResource(R.string.chat_tool_request), body = part.arguments)
-            }
-            if (hasArguments && hasResult) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            }
-            if (hasResult) {
-                ToolJsonSection(title = stringResource(R.string.chat_tool_response), body = part.content)
-            }
-            if ((hasArguments || hasResult) && images.isNotEmpty()) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            }
-            // 回显图（r2）：与用户发图同款渲染件（72% 宽），多张按序
-            images.forEach { image ->
-                ImageAttachment(image.url)
+                if (hasArguments) {
+                    ToolJsonSection(title = stringResource(R.string.chat_tool_request), body = part.arguments)
+                }
+                if (hasArguments && hasResult) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
+                if (hasResult) {
+                    ToolJsonSection(title = stringResource(R.string.chat_tool_response), body = part.content)
+                }
+                if ((hasArguments || hasResult) && images.isNotEmpty()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
+                // 回显图（r2）：与用户发图同款渲染件（72% 宽），多张按序
+                images.forEach { image ->
+                    ImageAttachment(image.url)
+                }
             }
         }
         Spacer(

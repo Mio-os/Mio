@@ -3,6 +3,20 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-23 · 「显示消息气泡」作用域铺开到消息内全部表面（新增 LocalMessageSurfaceVisible 门）
+
+- **病灶（用户发现）**：`messageBubble` 开关此前只被 `assistantBubble`/`userBubble` 两个槽消费——代码块、思考卡、盒头卡、摘要卡、details、图片框全不看它。**「毛玻璃关 + 气泡关 + 图片背景」三件套**下气泡彻底隐形（`untinted()` 对 Grain 返回全透明）、而它们仍是实心磨砂块 ⇒ 正文裸浮在照片上、中间却卡着几块不透明板。
+- **用户拍板（立为铁律 → ui-rules §3.12）**：该开关作用于**消息内全部表面**，语义与气泡既有处理完全一致；**盒头卡受控**（在消息流内）；**盒子弹窗及其全部内容不受控**；输入栏/提示条/底栏无关（非消息内容）；图片框关闭 = 图片裸贴背景（用户确认此即想要的效果）。
+- **改了什么**：
+  - 新建 `message/parts/MessageSurfaceLocal.kt`：`LocalMessageSurfaceVisible`（compositionLocalOf 默认 true）+ `SurfaceStyle.respectMessageSurface()` 扩展（门开原样 / 门关 `untinted()`）——**改十几处签名 vs 一处局部传值**，选后者（同 `LocalBodyStreaming`、`LocalListAnchor` 先例）。
+  - `MessageBubble`：原有的 `CompositionLocalProvider(LocalBodyStreaming …)` 处并列 provide `config.messageBubble`。
+  - 六个槽位挂门：`MarkdownCodeBlock` / `MarkdownDetails` / `MarkdownImageBlock` / `ThinkingBlock` / `SummaryBlock` / `FoldedBoxCard` 盒头卡；两个气泡改走同一门（语义等价、收口统一）。
+  - **两处独立窗口重设为开**：`FoldBoxDialog`（盒子弹窗）、`ToolResultSheet`（工具面板——其内部经 `ToolJsonSection → MarkdownCodeBlock` 走同一条门，不重设会丢底变裸字）。
+  - **两处不走槽位收口的自绘面单独读门**：`RichContentBlockCard`（`RichPendingFace` + `SnapshotFace` 的裸 `border`/`background`）、`DocumentAttachment`（M3 扁平 Surface）。
+- **影响逻辑**：开关语义从「气泡壳显隐」升格为「消息内容层统一显隐」；玻璃态下关气泡 = 无色玻璃（仍糊 + 发丝边，图上文字可读）保持不变；颗粒态下关气泡 = 彻底隐身。新增消息内表面时必须挂门（ui-rules §3.12 落地口径已写）。
+- **验证**：`:feature:chat:compileDebugKotlin` 绿；`:feature:chat:testDebugUnitTest` 绿；`lineGate` 硬门绿。**未出包**（用户令本轮不出包，还有其他改动待做）。
+- **文档**：ui-rules 新增 §3.12（作用范围表 + 实现口径 + 「独立窗口必须重设」「自绘面须单独读门」两条约束）；ChangeLogs 本条。
+
 ## 2026-10-23 · 全局历史图标换装：描边手绘版 → Material Symbols fill 实心版
 
 - **触发**：用户提供 `design/SVG/history_2.svg`（Material Symbols `history` fill 版，viewBox `0 -960 960 960`），令「全局历史图标换成这个」。

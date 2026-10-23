@@ -62,7 +62,7 @@ internal fun SummaryBlock(
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val haze = config.hazeState
-    val style = surfaceStylePack(config.glassBlur && haze != null).summary
+    val style = surfaceStylePack(config.glassBlur && haze != null).summary.respectMessageSurface()
     Surface(
         shape = SummaryCardShape,
         // 填充/描边全由 Modifier.surface 收口，Surface 只做壳
