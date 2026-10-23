@@ -151,6 +151,9 @@ dependencies {
     // 品牌 logo SVG（assets/icons）在 App 启动时经 Coil 解码：SingletonImageLoader（coil-compose 提供）+ SvgDecoder（coil-svg）
     implementation(libs.coil.compose)
     implementation(libs.coil.svg)
+    // 动态图（背景图支持动态 WebP / GIF）：AnimatedImageDecoder（coil-gif）——静态 ImageDecoder
+    // 走 decodeBitmap 只取首帧，动态能力必须由本模块接 decodeDrawable（2026-10-23 用户令先支持、不做兜底）
+    implementation(libs.coil.gif)
     // 背景图 URL（http/https）加载：coil-network-okhttp 提供的 OkHttpNetworkFetcherFactory
     implementation(libs.coil.network.okhttp)
     implementation(libs.kotlinx.serialization.json)

@@ -3,6 +3,21 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-23 · 动态背景图支持（动态 WebP / GIF）：coil-gif + 显式注册 + R8 keep
+
+- **触发**：用户问「背景不支持 webp 动态格式吗」→ 查证属实（缺 `coil-gif`，静态 `ImageDecoder` 走 `decodeBitmap` 只取首帧）→ 用户令「先暂时支持一下，不做太多兜底，我看看算力过激会不会有问题」。
+- **改了什么**：
+  - `gradle/libs.versions.toml` + `coil-gif`（版本随 `coil = 3.6.3`）；`app/build.gradle.kts` 引入。
+  - `MineChatApp` 的 `SingletonImageLoader` 显式注册解码器，并**按 SDK 分支**：`SDK >= 28` → `AnimatedImageDecoder`（`ImageDecoder.decodeDrawable`，真动画）；`< 28` → `GifDecoder`（Movie，仅 GIF）。背景/头像等全部走这一个 Singleton loader，一处接线全域生效。
+  - `app/proguard-rules.pro` 新增 `-keep class coil3.gif.** { *; }` + `-dontwarn coil3.gif.**`。
+- **两个非显然的坑（都实证过，别走回头路）**：
+  1. **不能只靠 coil-gif 自带的 ServiceLoader 注册**：它按 SDK 分支（`GifDecoderServiceLoaderTarget.factory()`：28+ Animated、26/27 Movie），看着正好——但 release 的 R8 会把 `META-INF/services/coil3.util.DecoderServiceLoaderTarget` 条目连同目标类**整包裁掉**（静态分析看不到 `ServiceLoader.load` 的字符串查找）。实测：mapping 里无 `coil3.gif`、dex 里 0 处引用 ⇒ **debug 正常、release 只显示首帧**，典型「只有出包才坏」。
+  2. **不能无条件 `add(AnimatedImageDecoder.Factory())`**：它 `@RequiresApi(28)` 而本项目 `minSdk = 26`，26/27 机上会直接踩 `ImageDecoder` 崩溃。故必须 `if (SDK_INT >= 28)` 分支。
+  - 交叉验证结论：R8 的 `usage.txt` 中 `coil3.gif` 条目 37 → **0**，dex 里 `AnimatedImageDecoder`/`MovieDrawable`/`coil3.gif` 均可见 ⇒ keep 生效。
+- **影响逻辑**：背景图（助手背景 / 预览图）现在能吃动态 WebP / GIF/APNG；静态图路径零变化（`AnimatedFactory` 只认 GIF / 动画 WebP / 30+ 动画 HEIF，其余自然落回 `StaticImageDecoder`）。**已知代价（用户知情）**：动态背景 + 毛玻璃 = `hazeSource` 每帧重抓重糊，T7 底噪（15~16ms/帧）会显著恶化；本轮按用户令不做兜底与降级。
+- **验证**：`:app:compileDebugKotlin` 绿；`:app:minifyReleaseWithR8` 绿（keep 前后对比见上）；`:app:assembleRelease` 绿。**未装机**（用户令不出包；APK 仅作 R8 验证产物）。
+- **文档**：FILETREE `proguard-rules.pro` 条目改写；ChangeLogs 本条。
+
 ## 2026-10-23 · 「显示消息气泡」作用域铺开到消息内全部表面（新增 LocalMessageSurfaceVisible 门）
 
 - **病灶（用户发现）**：`messageBubble` 开关此前只被 `assistantBubble`/`userBubble` 两个槽消费——代码块、思考卡、盒头卡、摘要卡、details、图片框全不看它。**「毛玻璃关 + 气泡关 + 图片背景」三件套**下气泡彻底隐形（`untinted()` 对 Grain 返回全透明）、而它们仍是实心磨砂块 ⇒ 正文裸浮在照片上、中间却卡着几块不透明板。

@@ -11,6 +11,8 @@ import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
 import coil3.disk.directory
 import coil3.memory.MemoryCache
+import coil3.gif.AnimatedImageDecoder
+import coil3.gif.GifDecoder
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.svg.SvgDecoder
 import com.mine.minechat.core.backup.BackupPaths
@@ -105,6 +107,19 @@ class MineChatApp : Application() {
             ImageLoader.Builder(context)
                 .components {
                     add(SvgDecoder.Factory())
+                    // 动态图（背景图支持动态 WebP / GIF，2026-10-23 用户令「先支持、不做兜底」）：
+                    // 必须**显式注册 + SDK 分支**，两个原因缺一不可：
+                    //  ① 不能只靠 coil-gif 自带的 ServiceLoader 注册——release 的 R8 会把
+                    //     `META-INF/services/coil3.util.DecoderServiceLoaderTarget` 与目标类整包裁掉
+                    //     （静态分析看不到 `ServiceLoader.load` 的字符串查找），已在 mapping/usage 实证；
+                    //  ② 不能无条件 `add(AnimatedImageDecoder.Factory())`——它 `@RequiresApi(28)`，
+                    //     本项目 minSdk = 26，26/27 机上会直接踩 ImageDecoder 崩溃。
+                    // 降级：SDK < 28 用 GifDecoder（Movie 实现，仅 GIF；动态 WebP 停留在首帧）。
+                    if (Build.VERSION.SDK_INT >= 28) {
+                        add(AnimatedImageDecoder.Factory())
+                    } else {
+                        add(GifDecoder.Factory())
+                    }
                     // 共享 OkHttp（2026-09-25，性能债务 #5/#6）：此前这里是 `OkHttpNetworkFetcherFactory()`，
                     // 让 Coil 自建**第 8 个** OkHttpClient（自带独立连接池与线程池，且图片请求在抓包页看不到）。
                     // OkHttpClient 本身即 Call.Factory，这个重载直接收下共享实例。无内存代价：抓包拦截器只抄
