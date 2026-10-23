@@ -3,6 +3,16 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-24 · 主聊天页「新建会话」换图标：Ic_Chat_New 改用 design/SVG/new-session.svg
+
+- **触发**：用户指定 `design/SVG/new-session.svg`（DSH 侧栏 New Session 图标）替换主聊天页顶栏右上的「新建会话」，并要求「转成 image vector」、改完不要再动。
+- **改了什么**：只重写 `core/designsystem/icon/imagevector/Ic_Chat_New.kt` 一个文件。旧版 = fill 实心「气泡 + 中心加号」（Material Symbols 960 空间换算）；新版 = 源 SVG 三条 `path` 原样移植：环形弧（11 段三次贝塞尔）+ 中心加号竖臂/横臂，**描边风格 `strokeLineWidth = 1.5f` / `fill = null`**。源 SVG 本就按 1.5x 缩放对齐 24 栅格，故**坐标原样落地、不做换算**。
+  - `StrokeCap` / `StrokeJoin` 不设，沿用 SVG 默认（butt / miter）——第一版误加 Round 已按源图口径撤掉。
+  - 消费点零改动：`ChatScaffoldContent.ChatTopBar` 仍 `AppIcons.Chat_New`，本次只换字形，接线不变。
+- **为什么不做 §3.6-6 的 group 归一化**（存量图标普遍带该套路，本次刻意跳过的理由写进文件头注释）：实测包围盒 x 2.2504..21.7502、y 2.2506..21.7504 ⇒ 字形 19.5×19.5、中心 (12.0003, 12.0005)，**中心已精确落在 (12,12)**；再按「最长边缩到 18」会得到 scale 0.923，**线宽 1.5 一并被打到 1.38**，与顶栏相邻的 `Ic_Chat_Menu`（18×12）等图标不齐。最长边 19.5 属 Material Symbols 满栅格一族（`Ic_Chat_CopyOutline` 20、`Ic_Settings_Moon` 19），非事故。**若日后真要让它整体小一圈，必须改 strokeLineWidth 补偿（或换 fill 版本），不要只加 scale**。
+- **验证**：① 曲线采样对照——源 SVG 与 Kotlin `path` 各自栅格化成 480×480 位图，逐像素 diff = **0 / 230400（0.000%）**，字形与坐标完全一致；② `./gradlew :core:designsystem:compileDebugKotlin` 绿。**未出包**（按用户要求）。
+- **文档**：FILETREE `Ic_Chat_New.kt` 条目改写为现在的字形描述；ChangeLogs 本条。
+
 ## 2026-10-23 · 动态背景图支持（动态 WebP / GIF）：coil-gif + 显式注册 + R8 keep
 
 - **触发**：用户问「背景不支持 webp 动态格式吗」→ 查证属实（缺 `coil-gif`，静态 `ImageDecoder` 走 `decodeBitmap` 只取首帧）→ 用户令「先暂时支持一下，不做太多兜底，我看看算力过激会不会有问题」。

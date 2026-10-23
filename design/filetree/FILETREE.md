@@ -1565,7 +1565,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │           ├── Ic_Save.kt            · 通用·保存（软盘；fill，源 design/SVG/save.svg Material Symbols 960 空间；提供商配置页底部右圆，2026-10-22）
 │           │           ├── Ic_Chat_More.kt        · 聊天·更多（横排三点）
 │           │           ├── Ic_Chat_Menu.kt        · 聊天·菜单（侧边栏）
-│           │           ├── Ic_Chat_New.kt         · 聊天·新建会话
+│           │           ├── Ic_Chat_New.kt         · 聊天·新建会话（环形箭头 + 中心加号，描边 1.5；源 design/SVG/new-session.svg 原坐标落 24 栅格）
 │           │           ├── Ic_Chat_Retry.kt       · 聊天·重试
 │           │           ├── Ic_Chat_ScrollToBottom.kt · 聊天·回到底部（下箭头，Material arrow_downward；回底 FAB）
 │           │           ├── Ic_Chat_Send.kt        · 聊天·发送
