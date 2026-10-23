@@ -258,7 +258,6 @@ internal class ChatGenerationHost(
     // ---- 两个写入口超长粘贴 / 移除附件的实现住在 composer/ChatAttachmentEntries.kt（守 300 硬门），
     // 这里只暴露它们所需的最小内部门面 ----
     internal fun updateUiInternal(transform: (ChatUiState) -> ChatUiState) = _uiState.update(transform)
-    internal fun postNoticeInternal(message: String) { _noticeEvents.tryEmit(message) }
     internal fun postErrorInternal(message: String) { _errorEvents.tryEmit(message) }
     internal fun launchInternal(block: suspend CoroutineScope.() -> Unit) { scope.launch(block = block) }
     internal val hostApplication: Application get() = application

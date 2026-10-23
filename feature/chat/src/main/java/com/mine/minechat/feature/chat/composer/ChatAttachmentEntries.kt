@@ -12,7 +12,10 @@ import com.mine.minechat.feature.chat.attachments.savePastedText
 
 /**
  * 超长粘贴（> [LargePasteThreshold] 字符）→ 立即落盘为待发文件附件（与「选文件」同族，零特判），
- * 输入框只留其余内容；连粘多次 = 多个文件。写盘失败给错误回音（不静默丢文本）。
+ * 输入框只留其余内容；连粘多次 = 多个文件。
+ *
+ * **静默转换，零提示**（2026-10-23 用户令）——附件 chip 出现在输入框上方那一行，本身就是回执；
+ * 只有**写盘失败**才出声（不静默丢文本）。
  */
 internal fun ChatGenerationHost.onAddPastedText(text: String) {
     if (text.length <= LargePasteThreshold) return
@@ -22,7 +25,6 @@ internal fun ChatGenerationHost.onAddPastedText(text: String) {
             postErrorInternal("超长粘贴保存失败，请重试或改用选文件")
         } else {
             onAddAttachments(listOf(part))
-            postNoticeInternal("已将 ${text.length} 字的长文本存为文件附件")
         }
     }
 }

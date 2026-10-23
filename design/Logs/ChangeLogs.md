@@ -10,7 +10,7 @@
   - 新 `LargePaste.kt`（纯函数）：`LargePasteThreshold = 50_000` + `insertedSpan(prev, next)`（前后缀对齐取**纯插入区间**）。判据只看**单次插入段长度**，不看输入框总长——先打两行再粘 6 万字照样触发。
   - `ComposerDraftSync`（自 ComposerBar 拆出到 `composer/ComposerDraftSync.kt`）：检测到插入段 > 5 万 → 截出该段交 `onLargePaste`，输入框 `removeRange` 只留其余内容、光标到末尾；**外部灌入**（切会话恢复大草稿）用 `externalSet` 标记跳过那一拍，绝不误转。
   - `AttachmentFiles.savePastedText`：写入 `cacheDir/pending/pasted_<millis>.txt` 并产出 `ChatMessagePart.Document` —— **与「选文件」同族**，promote / 清扫 / 发送链路零特判。
-  - `ChatGenerationHost.onAddPastedText`（实现住 `composer/ChatAttachmentEntries.kt`）：落盘 → 加附件 → 轻提示「已将 N 字的长文本存为文件附件」；失败走错误回音（不静默丢文本）。
+  - `ChatGenerationHost.onAddPastedText`（实现住 `composer/ChatAttachmentEntries.kt`）：落盘 → 加附件（**静默零提示**，用户令「不用提示，直接转化」——附件 chip 就是回执）；只有**写盘失败**走错误回音（不静默丢文本）。
   - 装配：`ComposerBindings.onLargePaste`（**null = 不启用**，只读/子代理页不受影响）→ `ChatScreenData` 接 `viewModel::onAddPastedText`。
 - **影响什么逻辑（关键拍板）**：**转文件只治输入框与气泡，不碰 prompt**——`Document` 仍走既有注入口径（`## The File` + `<file>全文</file>`），token 一分不省（用户已定 agent 不需要省）。暂**不做预览**（按用户令），文件卡仍是不可点占位，后续再补分页预览。
 - **附带拆件**：`ChatGenerationHost.kt` 与 `ComposerBar.kt` 因新增逻辑触 300 行硬门 ⇒ 分别拆出 `ChatAttachmentEntries.kt`（两个写入口）与 `ComposerDraftSync.kt`；宿主只留最小内部门面（updateUiInternal/postNoticeInternal/postErrorInternal/launchInternal/hostApplication/attachmentsSnapshot）。
