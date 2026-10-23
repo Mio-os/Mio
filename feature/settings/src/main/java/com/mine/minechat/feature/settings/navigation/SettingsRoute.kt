@@ -21,6 +21,10 @@ data object PreferenceVisualRoute : NavKey
 @Serializable
 data object PreferenceChatRoute : NavKey
 
+/** 偏好设置·布局子页（2026-10-24：聊天下方、通用上方） */
+@Serializable
+data object PreferenceLayoutRoute : NavKey
+
 /** 偏好设置·通用子页 */
 @Serializable
 data object PreferenceGeneralRoute : NavKey

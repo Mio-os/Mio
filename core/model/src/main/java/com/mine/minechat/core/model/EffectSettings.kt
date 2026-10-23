@@ -1,7 +1,7 @@
 package com.mine.minechat.core.model
 
 /**
- * 特效相关个性化设置的聚合：头像涌动 + 消息过渡动画 + 毛玻璃效果 + 侧边栏模式。
+ * 特效相关个性化设置的聚合：头像涌动 + 消息过渡动画 + 毛玻璃效果 + 侧边栏模式 + 顶栏布局。
  * 与 [ThemeSettings]（主题）并列，均经 SettingsRepository 落盘到 Preferences DataStore。
  */
 data class EffectSettings(
@@ -14,4 +14,9 @@ data class EffectSettings(
     val glassBlur: Boolean = false,
     /** 侧边栏模式：覆盖（M3 默认滑入盖住内容，对齐 MR）/ 挤压（内容层随抽屉进度缩小右移） */
     val sidebarMode: SidebarMode = SidebarMode.Overlay,
+    /**
+     * 顶栏布局（设置·布局·主页面，2026-10-24）：简洁（默认）/ 普通，见 [ChatHeaderStyle]。
+     * 简洁 = 悬浮 + 左右带底盘圆按钮（底盘吃 [glassBlur]）；普通 = 现行 CenterAlignedTopAppBar。
+     */
+    val chatHeaderStyle: ChatHeaderStyle = ChatHeaderStyle.Simple,
 )

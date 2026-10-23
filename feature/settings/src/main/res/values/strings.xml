@@ -26,6 +26,7 @@
     <!-- 偏好设置（四个分组） -->
     <string name="settings_group_visual">外观</string>
     <string name="settings_group_chat">聊天</string>
+    <string name="settings_group_layout">布局</string>
     <string name="settings_group_general">通用</string>
     <string name="settings_group_debug">调试</string>
 
@@ -187,6 +188,7 @@
     <!-- 偏好设置 desc（每个 item 下面一行解释；顶部分组大气泡 desc） -->
     <string name="settings_group_visual_desc">配色、字体与动效</string>
     <string name="settings_group_chat_desc">消息渲染、显示与行为</string>
+    <string name="settings_group_layout_desc">组件的形式以及布局方式</string>
     <string name="settings_group_general_desc">应用与启动行为</string>
     <string name="settings_group_debug_desc">调试相关开关</string>
     <string name="settings_custom_theme_desc">创建和管理你自己的配色</string>
@@ -195,7 +197,7 @@
     <string name="settings_item_font_weight_desc">消息正文的字体粗细</string>
     <string name="settings_item_effect_avatar_surge_desc">生成时助手头像进行涌动</string>
     <string name="settings_item_effect_animation_desc">生成时输入区胶囊动画</string>
-    <string name="settings_item_effect_glass_desc">消息气泡与输入框的毛玻璃效果</string>
+    <string name="settings_item_effect_glass_desc">主页面组件毛玻璃效果</string>
     <string name="settings_item_effect_sidebar_mode_desc">选择侧边栏行为</string>
     <string name="settings_item_markdown_desc">渲染 Markdown 格式</string>
     <string name="settings_item_latex_desc">渲染数学公式</string>
@@ -213,4 +215,12 @@
     <string name="settings_item_token_stats_desc">显示消息的 Token 用量统计</string>
     <string name="settings_item_fold_thinking_desc">默认折叠助手的思考内容</string>
     <string name="settings_item_http_body_desc">记录请求的 HTTP 响应体</string>
+
+    <!-- 布局子页（2026-10-24）：分区「主页面」内的顶栏布局两档 -->
+    <string name="settings_sub_home_page">主页面</string>
+    <string name="settings_sub_home_page_desc">主页面的结构形态</string>
+    <string name="settings_item_chat_header_style">顶栏布局</string>
+    <string name="settings_item_chat_header_style_desc">简洁 = 悬浮圆按钮 / 普通 = 标题顶栏</string>
+    <string name="settings_chat_header_simple">简洁</string>
+    <string name="settings_chat_header_normal">普通</string>
 </resources>

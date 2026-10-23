@@ -31,25 +31,8 @@ import com.mine.minechat.feature.provider.ProviderScreen
 import com.mine.minechat.feature.provider.navigation.ProviderDetailRoute
 import com.mine.minechat.feature.provider.navigation.ProviderRoute
 import com.mine.minechat.feature.regex.navigation.RegexGroupRoute
-import com.mine.minechat.feature.settings.PreferenceChatScreen
-import com.mine.minechat.feature.settings.PreferenceDebugScreen
-import com.mine.minechat.feature.settings.PreferenceGeneralScreen
-import com.mine.minechat.feature.settings.PreferenceVisualScreen
-import com.mine.minechat.feature.settings.SettingsFontConfigScreen
-import com.mine.minechat.feature.settings.SettingsFontCreateScreen
-import com.mine.minechat.feature.settings.SettingsPreferencesScreen
 import com.mine.minechat.feature.settings.SettingsScreen
-import com.mine.minechat.feature.settings.SettingsThemeConfigScreen
-import com.mine.minechat.feature.settings.SettingsThemeCreateScreen
-import com.mine.minechat.feature.settings.navigation.PreferenceChatRoute
-import com.mine.minechat.feature.settings.navigation.PreferenceDebugRoute
-import com.mine.minechat.feature.settings.navigation.PreferenceGeneralRoute
-import com.mine.minechat.feature.settings.navigation.PreferenceVisualRoute
-import com.mine.minechat.feature.settings.navigation.SettingsFontConfigRoute
-import com.mine.minechat.feature.settings.navigation.SettingsFontCreateRoute
 import com.mine.minechat.feature.settings.navigation.SettingsPreferencesRoute
-import com.mine.minechat.feature.settings.navigation.SettingsThemeConfigRoute
-import com.mine.minechat.feature.settings.navigation.SettingsThemeCreateRoute
 import com.mine.minechat.feature.tools.HanimeSettingsScreen
 import com.mine.minechat.feature.tools.LocalToolsDetailScreen
 import com.mine.minechat.feature.tools.LocalToolsScreen
@@ -186,58 +169,7 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(backStack: NavBackStack<
     entry<LogcatRoute> {
         LogcatScreen(onBack = { backStack.removeLastOrNull() })
     }
-    entry<SettingsPreferencesRoute> {
-        SettingsPreferencesScreen(
-            onBack = { backStack.removeLastOrNull() },
-            onVisualClick = { backStack.add(PreferenceVisualRoute) },
-            onChatClick = { backStack.add(PreferenceChatRoute) },
-            onGeneralClick = { backStack.add(PreferenceGeneralRoute) },
-            onDebugClick = { backStack.add(PreferenceDebugRoute) },
-        )
-    }
-    entry<PreferenceVisualRoute> {
-        PreferenceVisualScreen(
-            onBack = { backStack.removeLastOrNull() },
-            onThemeConfigClick = { backStack.add(SettingsThemeConfigRoute) },
-            onFontConfigClick = { backStack.add(SettingsFontConfigRoute) },
-        )
-    }
-    entry<PreferenceChatRoute> {
-        PreferenceChatScreen(onBack = { backStack.removeLastOrNull() })
-    }
-    entry<PreferenceGeneralRoute> {
-        PreferenceGeneralScreen(onBack = { backStack.removeLastOrNull() })
-    }
-    entry<PreferenceDebugRoute> {
-        PreferenceDebugScreen(onBack = { backStack.removeLastOrNull() })
-    }
-    entry<SettingsThemeConfigRoute> {
-        SettingsThemeConfigScreen(
-            onBack = { backStack.removeLastOrNull() },
-            onCreateClick = { mode -> backStack.add(SettingsThemeCreateRoute(colorMode = mode)) },
-            onEditClick = { id -> backStack.add(SettingsThemeCreateRoute(themeId = id)) },
-        )
-    }
-    entry<SettingsThemeCreateRoute> { key ->
-        SettingsThemeCreateScreen(
-            themeId = key.themeId,
-            colorMode = key.colorMode,
-            onBack = { backStack.removeLastOrNull() },
-        )
-    }
-    entry<SettingsFontConfigRoute> {
-        SettingsFontConfigScreen(
-            onBack = { backStack.removeLastOrNull() },
-            onCreateClick = { backStack.add(SettingsFontCreateRoute()) },
-            onEditClick = { id -> backStack.add(SettingsFontCreateRoute(fontGroupId = id)) },
-        )
-    }
-    entry<SettingsFontCreateRoute> { key ->
-        SettingsFontCreateScreen(
-            fontGroupId = key.fontGroupId,
-            onBack = { backStack.removeLastOrNull() },
-        )
-    }
+    preferenceEntries(backStack) // 偏好域（外观/聊天/布局/通用/调试 + 主题/字体配置与新建，见 SettingsPreferenceNavEntries.kt）
     entry<ProviderRoute> {
         ProviderScreen(
             onBack = { backStack.removeLastOrNull() },

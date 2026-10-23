@@ -190,6 +190,7 @@ class ChatPromptAssemblerRouteTest {
         override suspend fun setMessageAnimation(enabled: Boolean): Unit = error("unused")
         override suspend fun setGlassBlur(enabled: Boolean): Unit = error("unused")
         override suspend fun setSidebarMode(mode: com.mine.minechat.core.model.SidebarMode): Unit = error("unused")
+        override suspend fun setChatHeaderStyle(style: com.mine.minechat.core.model.ChatHeaderStyle): Unit = error("unused")
         override suspend fun setAvatarSurge(enabled: Boolean): Unit = error("unused")
         override suspend fun setMarkdown(enabled: Boolean): Unit = error("unused")
         override suspend fun setLatex(enabled: Boolean): Unit = error("unused")

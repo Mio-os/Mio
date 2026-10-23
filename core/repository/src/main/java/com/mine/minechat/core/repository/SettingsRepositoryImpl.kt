@@ -3,6 +3,7 @@ package com.mine.minechat.core.repository
 import com.mine.minechat.core.datastore.PreferenceSettingsDataStore
 import com.mine.minechat.core.datastore.SettingsDataStore
 import com.mine.minechat.core.model.AssistantHeaderDisplay
+import com.mine.minechat.core.model.ChatHeaderStyle
 import com.mine.minechat.core.model.ColorMode
 import com.mine.minechat.core.model.CustomFontGroup
 import com.mine.minechat.core.model.CustomTheme
@@ -70,6 +71,10 @@ class SettingsRepositoryImpl(
 
     override suspend fun setSidebarMode(mode: SidebarMode) {
         settingsDataStore.setSidebarMode(mode)
+    }
+
+    override suspend fun setChatHeaderStyle(style: ChatHeaderStyle) {
+        settingsDataStore.setChatHeaderStyle(style)
     }
 
     override suspend fun setAvatarSurge(enabled: Boolean) {

@@ -18,9 +18,10 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
 /**
- * 偏好设置首页（分层入口）：只放四个入口（外观 / 聊天 / 通用 / 调试），
+ * 偏好设置首页（分层入口）：只放五个入口（外观 / 聊天 / 布局 / 通用 / 调试），
  * 融合进同一个大气泡（首条顶圆角、中间内圆角、末条底圆角），各自点进去再展开子项。
- * 分区语义 = 按作用对象切：外观作用于全局视觉，聊天作用于消息与会话，通用作用于应用行为，
+ * 分区语义 = 按作用对象切：外观作用于全局视觉，聊天作用于消息与会话，布局作用于页面形态
+ * （2026-10-24 新增，位置 = 聊天下方、通用上方），通用作用于应用行为，
  * 调试收调试向开关（2026-10-18 偏好重排：原渲染/交互/展示/功能四路并成聊天/通用/调试三路）。
  */
 @Composable
@@ -28,6 +29,7 @@ fun SettingsPreferencesScreen(
     onBack: () -> Unit = {},
     onVisualClick: () -> Unit = {},
     onChatClick: () -> Unit = {},
+    onLayoutClick: () -> Unit = {},
     onGeneralClick: () -> Unit = {},
     onDebugClick: () -> Unit = {},
 ) {
@@ -35,6 +37,7 @@ fun SettingsPreferencesScreen(
         onBack = onBack,
         onVisualClick = onVisualClick,
         onChatClick = onChatClick,
+        onLayoutClick = onLayoutClick,
         onGeneralClick = onGeneralClick,
         onDebugClick = onDebugClick,
     )
@@ -45,6 +48,7 @@ private fun SettingsPreferencesScreenContent(
     onBack: () -> Unit,
     onVisualClick: () -> Unit,
     onChatClick: () -> Unit,
+    onLayoutClick: () -> Unit,
     onGeneralClick: () -> Unit,
     onDebugClick: () -> Unit,
 ) {
@@ -64,6 +68,12 @@ private fun SettingsPreferencesScreenContent(
                 title = R.string.settings_group_chat,
                 supporting = R.string.settings_group_chat_desc,
                 onClick = onChatClick,
+            )
+            preferenceItem(
+                icon = AppIcons.Layout,
+                title = R.string.settings_group_layout,
+                supporting = R.string.settings_group_layout_desc,
+                onClick = onLayoutClick,
             )
             preferenceItem(
                 icon = AppIcons.Settings_Feature,
@@ -111,6 +121,7 @@ private fun SettingsPreferencesScreenPreview() {
             onBack = {},
             onVisualClick = {},
             onChatClick = {},
+            onLayoutClick = {},
             onGeneralClick = {},
             onDebugClick = {},
         )

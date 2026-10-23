@@ -1,6 +1,7 @@
 package com.mine.minechat.core.domain.repository
 
 import com.mine.minechat.core.model.AssistantHeaderDisplay
+import com.mine.minechat.core.model.ChatHeaderStyle
 import com.mine.minechat.core.model.ColorMode
 import com.mine.minechat.core.model.CustomFontGroup
 import com.mine.minechat.core.model.CustomTheme
@@ -78,6 +79,9 @@ interface SettingsRepository {
 
     /** 设置侧边栏模式（覆盖 Overlay / 挤压 Push） */
     suspend fun setSidebarMode(mode: SidebarMode)
+
+    /** 设置顶栏布局（简洁 Simple = 悬浮底盘圆按钮 / 普通 Normal = 现行顶栏） */
+    suspend fun setChatHeaderStyle(style: ChatHeaderStyle)
 
     /** 写入「消息生成头像涌动」开关（生成期间助手头像花边旋转，默认开） */
     suspend fun setAvatarSurge(enabled: Boolean)

@@ -78,6 +78,7 @@ import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Regex
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Provider_Drag
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Time_Moon
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Time_Sun
+import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Layout
 import com.mine.minechat.core.designsystem.icon.imagevector.IcAdd
 
 /**
@@ -162,4 +163,5 @@ object AppIcons {
     val Datamanage_Import: ImageVector get() = Ic_Datamanage_Import
     val Time_Moon: ImageVector get() = Ic_Time_Moon
     val Time_Sun: ImageVector get() = Ic_Time_Sun
+    val Layout: ImageVector get() = Ic_Layout
 }

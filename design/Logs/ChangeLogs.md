@@ -3,6 +3,24 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-24 · 偏好新增「布局」分区 + 主页面顶栏两形态（简洁默认 / 普通），简洁 = 悬浮圆底盘 + 吃毛玻璃闸
+
+- **触发**：用户在「布局」概念下要求设置能接管主页形态，第一条 = 顶栏布局两档；简洁形态的底盘「跟输入框一样有描边、也走毛玻璃效果」，且**顶栏必须悬浮不遮消息**（消息可从顶栏处穿过）。回滚点 tag = `rollback-20261024-topbar-layout-start`（`9271f42`）。
+- **改了什么**：
+  - **契约层**：新增 `core:model/ChatHeaderStyle.kt`（`Simple` 简洁默认 / `Normal` 普通）；`EffectSettings` 增 `chatHeaderStyle`（与 `sidebarMode` 同族——管形态，不进 `PreferenceSettings`）。
+  - **持久化**：`SettingsDataStore` 增 key `chat_header_style`（enum.name 落盘、脏值兜底回 Simple）+ setter；**`EffectMirror` 同步加第五键**（不做就会在重进首帧闪一帧错档，同 `sidebarMode` 的老病）；`SettingsRepository`/`Impl` 增 `setChatHeaderStyle`；三处测试假件补 override。
+  - **设置页**：偏好首页四入口 → **五入口**（外观 / 聊天 / **布局** / 通用 / 调试，位置按用户指定「聊天下方、通用上方」），图标 = 新 `Ic_Layout`（源 `design/SVG/layout.svg`）；新增 `PreferenceLayoutScreen`（`SettingsPage` 骨架）+ `component/LayoutGroups.kt`（分区「主页面」气泡）+ `component/ChatHeaderStyleChip.kt`（`SlideSelectChip` 两档薄壳，简洁在左、向左滑到普通）；路由 `PreferenceLayoutRoute`。
+  - **顶栏**：`ChatTopBar` 自 `ChatScaffoldContent` 拆出独立文件 `component/ChatTopBar.kt`，一分为二——`ChatTopBarNormal`（原样，`CenterAlignedTopAppBar`，无底盘无玻璃）、`ChatTopBarSimple`（去标题与副标题，左右各一颗 40dp 圆底盘按钮）。
+  - **文案**：`settings_item_effect_glass_desc` 按要求改为「主页面组件毛玻璃效果」（原「消息气泡与输入框的毛玻璃效果」）。
+  - **行数守门**：`SettingsNavEntries.kt` 加「布局」后 303 行撞硬门 ⇒ 偏好域 entry 拆出 `navigation/SettingsPreferenceNavEntries.kt`（`preferenceEntries(backStack)` delegate），母文件回到 229 行。
+- **简洁形态的两个关键实现决定（都不是默认写法，必须知道）**：
+  1. **真悬浮 = 不进 `Scaffold` 的 topBar 槽**。`topBar` 留空 ⇒ `innerPadding.top = 0` ⇒ 消息真的从圆按钮底下/中间穿过去。**代价与补法**：Scaffold 不再消费状态栏 inset，故在 content lambda 内自算 `contentPadding`（简洁 = 状态栏 + `chatTopBarFloatingHeight`；普通 = 原样 innerPadding）。这一截是**起点内衬**，只让首条消息不被永久挡住，**不阻挡滚动中的消息穿过顶栏区域**——这正是用户要的语义；若改成「跳过该区域」就退化成普通顶栏那种占位不穿。
+  2. **底盘走 `surfaceStylePack(glassBlur && hazeState != null).composer`**，即与输入栏**同一个槽**：玻璃开 = 真 haze 采样 + 发丝描边，玻璃关 = 颗粒 + 发丝描边。**两态都带描边**（用户要的「跟输入框一样有描边」由此天然成立，没有另写描边）。采样源 = `ChatScreenFrame` 里 `AssistantBackground` 上的 `hazeSource`，与输入栏共用同一个 `HazeState`。
+  - 同层浮层（分页浮条 `LoadOlderChip` / 顶部提示条）在简洁形态下按 `overlayTopPadding` 让位，避免压在圆按钮上。
+- **影响逻辑**：默认值 = **简洁** ⇒ 存量用户升级后顶栏**会变成简洁形态**（属用户明示的默认档，不是意外）。切到普通 = 与改动前逐像素一致（同组件、同槽位、同 padding）。顶栏之外的布局零变化；`ChatSessionSwitcher`/列表滚动锚线只吃 `innerPadding.bottom`，未受影响。
+- **验证**：`:core:*` 五模块 + `:feature:chat` + `:feature:settings` + `:app` 全部 `compileDebugKotlin` 绿；单测 `:core:domain` / `:feature:chat` / `:feature:settings` / `:feature:userprofile` 全绿；`lineGate` 硬门通过（17 个既有 `*Screen.kt` 软超限为存量，非本次新增）。**未出包**。
+- **文档**：FILETREE 同步（新增 `ChatHeaderStyle.kt` / `Ic_Layout.kt` / `ChatTopBar.kt` / `PreferenceLayoutScreen.kt` / `ChatHeaderStyleChip.kt` / `LayoutGroups.kt` / `SettingsPreferenceNavEntries.kt`；改写 `EffectSettings` / `EffectMirror` / `ChatScaffoldContent` / `SettingsPreferencesScreen` / `SettingsNavEntries`）；ChangeLogs 本条。
+
 ## 2026-10-24 · 主聊天页「新建会话」换图标：Ic_Chat_New 改用 design/SVG/new-session.svg
 
 - **触发**：用户指定 `design/SVG/new-session.svg`（DSH 侧栏 New Session 图标）替换主聊天页顶栏右上的「新建会话」，并要求「转成 image vector」、改完不要再动。

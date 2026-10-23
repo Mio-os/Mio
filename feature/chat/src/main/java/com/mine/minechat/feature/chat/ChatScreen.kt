@@ -165,6 +165,8 @@ fun ChatScreen(
                 onSwipeVersion = viewModel::onSwipeVersion, onDeleteMessage = viewModel::onDeleteMessage,
                 onEditMessage = viewModel::onEditMessage,
                 onLoadOlder = viewModel::onLoadOlder,
+                // 顶栏布局（设置·布局·主页面）：简洁 = 悬浮圆按钮 / 普通 = 标题顶栏
+                chatHeaderStyle = effectSettings.chatHeaderStyle,
             )
         }
     }

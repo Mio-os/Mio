@@ -3,6 +3,7 @@ package com.mine.minechat.feature.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.model.AssistantHeaderDisplay
+import com.mine.minechat.core.model.ChatHeaderStyle
 import com.mine.minechat.core.model.ColorMode
 import com.mine.minechat.core.model.CustomFontGroup
 import com.mine.minechat.core.model.CustomTheme
@@ -40,6 +41,7 @@ class SettingsViewModel(
             messageAnimation = effect.messageAnimation,
             glassBlur = effect.glassBlur,
             sidebarMode = effect.sidebarMode,
+            chatHeaderStyle = effect.chatHeaderStyle,
             markdown = preference.markdown,
             latex = preference.latex,
             mermaid = preference.mermaid,
@@ -121,6 +123,12 @@ class SettingsViewModel(
     fun onSidebarModeSelect(mode: SidebarMode) {
         viewModelScope.launch {
             settingsRepository.setSidebarMode(mode)
+        }
+    }
+
+    fun onChatHeaderStyleSelect(style: ChatHeaderStyle) {
+        viewModelScope.launch {
+            settingsRepository.setChatHeaderStyle(style)
         }
     }
 

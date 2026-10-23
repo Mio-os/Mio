@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.mine.minechat.core.model.ChatHeaderStyle
 import com.mine.minechat.core.model.ColorMode
 import com.mine.minechat.core.model.CustomFontGroup
 import com.mine.minechat.core.model.CustomTheme
@@ -43,6 +44,8 @@ class SettingsDataStore(private val context: Context) {
     // 毛玻璃效果（全局一闸）：新 key；旧 input_blur / bubble_blur 已弃用不读（残留数据无消费方，清数据即净）
     private val keyGlassBlur = booleanPreferencesKey("glass_blur")
     private val keySidebarMode = stringPreferencesKey("sidebar_mode")
+    // 顶栏布局（设置·布局·主页面，2026-10-24）：简洁 / 普通
+    private val keyChatHeaderStyle = stringPreferencesKey("chat_header_style")
     // 用户档案（侧边栏底部用户身份 + 用户设定）
     private val keyProfileName = stringPreferencesKey("user_name")
     private val keyProfileAvatar = stringPreferencesKey("user_avatar_ref")
@@ -100,7 +103,7 @@ class SettingsDataStore(private val context: Context) {
         context.settingsDataStore.edit { prefs -> prefs[keyCustomThemes] = json.encodeToString(themes) }
     }
 
-    // 特效四键 SP 镜像（首帧同步快照，见 EffectMirror KDoc）：随下方 effectSettings 每次发射同步写入
+    // 特效五键 SP 镜像（首帧同步快照，见 EffectMirror KDoc）：随下方 effectSettings 每次发射同步写入
     private val effectMirror = EffectMirror(context)
 
     /** 读特效设置，脏数据兜底回默认值；每次发射顺写 [effectMirror]（首帧快照与权威源天然一致） */
@@ -112,6 +115,9 @@ class SettingsDataStore(private val context: Context) {
             sidebarMode = prefs[keySidebarMode]
                 ?.let { runCatching { SidebarMode.valueOf(it) }.getOrNull() }
                 ?: SidebarMode.Overlay,
+            chatHeaderStyle = prefs[keyChatHeaderStyle]
+                ?.let { runCatching { ChatHeaderStyle.valueOf(it) }.getOrNull() }
+                ?: ChatHeaderStyle.Simple,
         )
     }.onEach { effectMirror.write(it) }
 
@@ -139,6 +145,11 @@ class SettingsDataStore(private val context: Context) {
     /** 写入侧边栏模式（enum.name 落盘） */
     suspend fun setSidebarMode(mode: SidebarMode) {
         context.settingsDataStore.edit { prefs -> prefs[keySidebarMode] = mode.name }
+    }
+
+    /** 写入顶栏布局（简洁 / 普通，enum.name 落盘） */
+    suspend fun setChatHeaderStyle(style: ChatHeaderStyle) {
+        context.settingsDataStore.edit { prefs -> prefs[keyChatHeaderStyle] = style.name }
     }
 
     /** 读用户档案（名称 + 头像 + 设定），脏数据兜底回默认值；每次发射顺写 [profileMirror]（首帧快照与权威源天然一致） */
