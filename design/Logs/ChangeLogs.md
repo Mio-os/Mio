@@ -3,6 +3,16 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-23 · 页签内容全改左右滑（SharedAxisX 设为骨架默认）
+
+- **改了什么**（用户令「先全部改成左右滑，就先用我们现在这样的，我看一下，不行的话再改。只要是这个组件的，全部都是」；回滚点 `rollback-20261023-tab-shared-axis-start`）：`SettingsTabsPage` 的 `contentTransition` **默认值 FadeThrough → `SharedAxisX`**（一处改动，10 个页签页全部生效，今后新页也自动是左右滑）：
+  - 形态：内容沿 X 轴推挽 **300ms**（`FastOutSlowIn`）+ 交叉淡化；**方向按页签字号增减自动判定**——点右侧页签则新内容自右侧推入、旧内容向左退出，与选中指示器的位移方向一致；点左侧镜像。
+  - 参数沿用现成常量（位移 = 内容宽 **1/4**、`SharedAxisMillis = 300`）——手感不够再调常量，不动结构。
+  - `FadeThrough` / `Fade` / `None` 保留为可选（页面显式传参即可切回）。
+- **影响什么逻辑**：纯视觉——记忆三级、预设详情/条目、世界书条目、知识库详情、工作环境详情、提供商详情、助手思考共 10 页的页签切换从「缩-淡穿透」变为「左右推挽」；单页形态（tabs = null）仍零动画；数据/交互/IME 零变化。
+- **验证**：`:core:designsystem` + `:app:assembleDebug` + 四个测试任务 + `lineGate` 全绿；**装机 `minechat-release-20261023-12-56.apk` 成功（12:56，数据保留）**——手感走查归用户（重点：方向是否跟指示器一致、1/4 位移是否够、淡化是否显得脏）。
+- **连带**：FILETREE 两节点（SettingsTabsPage 默认值 / TabContentTransition 选型说明）。
+
 ## 2026-10-23 · 页签动效参数化：动效住公共层、页面只传一个枚举
 
 - **改了什么**（用户令「动画是公共的，骨架直接传入一个参数就能调用——我们现在是这样做的吗」；答：此前不是，动画写死在骨架里）：新建 `core/designsystem/component/TabContentTransition.kt` = **动效词汇表**：

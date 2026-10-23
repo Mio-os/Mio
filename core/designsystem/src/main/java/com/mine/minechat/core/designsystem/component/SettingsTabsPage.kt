@@ -89,11 +89,12 @@ fun SettingsTabsPage(
     snackbarHost: @Composable () -> Unit = {},
     /**
      * 页签内容切换动效（**公共词汇表，页面只传值**，见 [TabContentTransition]）：
-     * 默认 [TabContentTransition.FadeThrough]（并列页签的标准形态）；有序/关联内容可传
-     * [TabContentTransition.SharedAxisX]；不需要穿透感传 [TabContentTransition.Fade]；
-     * 性能敏感或内容自带进场动效传 [TabContentTransition.None]。
+     * **默认 [TabContentTransition.SharedAxisX]**（2026-10-23 用户令「只要是这个组件的，全部都是左右滑」——
+     * 内容跟着选中指示器的方向左右推挽，页签切换因此有了方向感）；不需要方向感可传
+     * [TabContentTransition.FadeThrough]（Material 对「并列无关联内容」的标准形态）；
+     * 更轻可传 [TabContentTransition.Fade]；内容自带进场动效或性能敏感传 [TabContentTransition.None]。
      */
-    contentTransition: TabContentTransition = TabContentTransition.FadeThrough,
+    contentTransition: TabContentTransition = TabContentTransition.SharedAxisX,
     /**
      * 页签内容分发：**入参 = 该份内容对应的页签字号**（不是宿主的当前值）——
      * 动画期间离场的那一份收到旧字号、进场的那一份收到新字号，两边各自渲染才算真淡换。
