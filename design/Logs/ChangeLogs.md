@@ -12,7 +12,7 @@
   - **单页形态（`tabs == null`）逐字保旧**：不套 AnimatedContent、无额外容器、零动画。
   - **9 个调用点机械改造**：提供商详情（`when (tab)` → `when (animatedTab)`）/ 预设详情（`PresetDetailTabBody(selectedTab = animatedTab)`）/ 世界书条目（同）/ 预设条目（`when (animatedTab)`）/ 记忆三级（`viewTab = animatedTab == 0`）/ 助手思考（**按 animatedTab 反算协议与那一份配置**，离场副本 = 旧协议、进场 = 新协议）/ 工作环境详情 + 知识库详情（`TabBody` 新增 `tab: Int` 形参替换内部 `uiState.tab` 读取）/ 世界书详情单页形态（`{ _ -> }`）。
 - **影响什么逻辑**：纯视觉——10 个页签页（记忆全局/助手/会话、预设详情、预设条目、世界书详情/条目、知识库详情、工作环境详情、提供商详情、助手思考）点页签从瞬切变为淡穿透；**无一页手搭 Scaffold 需要单独改**（骨架覆盖率核实：`SettingsPage` 47 处、`SettingsTabsPage` 10 处，手搭仅 4 处且均为聊天家族/日志/MCP 编辑器的合理例外）。
-- **验证**：`:core:designsystem` + `:app:assembleDebug` + `:core:domain/repository/tools:test` + `:feature:assistant:testDebugUnitTest` + `:feature:memory:testDebugUnitTest` + `lineGate` 全绿；出包 `minechat-release-20261023-12-42.apk`，**装机待设备（离线）**。
+- **验证**：`:core:designsystem` + `:app:assembleDebug` + `:core:domain/repository/tools:test` + `:feature:assistant:testDebugUnitTest` + `:feature:memory:testDebugUnitTest` + `lineGate` 全绿；**装机 `minechat-release-20261023-12-42.apk` 成功（12:45，数据保留）**——观感体验归用户。
 - **连带**：FILETREE（SettingsTabsPage 节点）。
 
 ## 2026-10-23 · 公共页签条指示器改「拉伸跟随」（左右边各一条 spring，中段被拉长）
