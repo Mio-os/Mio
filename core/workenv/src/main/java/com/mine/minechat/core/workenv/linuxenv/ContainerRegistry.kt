@@ -26,7 +26,8 @@ data class ContainerEntry(
 /**
  * 容器登记表（M3-D3/D4/D5）：`workenv/containers.json` = 唯一列表真相（用户添加的全部条目，
  * 含对齐内置者）；内置默认配置本身 = [RootfsRegistry] 代码常量**合成，不落盘**。
- * 体例照 [com.mine.minechat.core.workenv.store.WorkEnvMetaIo]：未知字段容忍 / 损坏 = 空表 / 临时文件原子写。
+ * 体例照 [com.mine.minechat.core.workenv.store.WorkEnvMetaIo]：未知字段容忍 / 损坏 = 空表 / 临时文件原子写 /
+ * **写前建目录**（首次添加时 `workenv/` 可能尚不存在）。
  *
  * 默认绑定解析（M3-D4）：[resolve] 空串 = 默认配置第一个 = 内置 Alpine 合成条目；
  * 官方 imageId 即便未登记也可解析（合成），装没装由 Doctor 说了算。
@@ -108,7 +109,7 @@ class ContainerRegistry(
                 return null to "该容器已在列表中"
             }
             val entry = builtinSpec.toEntry()
-            writeAll(list() + entry)
+            writeAll(list() + entry)?.let { return null to it }
             return entry to null
         }
         if (list().any { it.url == trimmedUrl }) {
@@ -122,7 +123,7 @@ class ContainerRegistry(
             builtin = false,
             createdAt = System.currentTimeMillis(),
         )
-        writeAll(list() + entry)
+        writeAll(list() + entry)?.let { return null to it }
         return entry to null
     }
 
@@ -131,8 +132,7 @@ class ContainerRegistry(
     @Synchronized
     fun remove(imageId: String): String? {
         if (list().none { it.id == imageId }) return "容器不存在或已删除"
-        writeAll(list().filterNot { it.id == imageId })
-        return null
+        return writeAll(list().filterNot { it.id == imageId })
     }
 
     // ---- 内部 ----
@@ -156,17 +156,27 @@ class ContainerRegistry(
         return name.ifEmpty { "自定义容器" }
     }
 
+    /**
+     * 登记表落盘（临时文件 + 原子 move）。**写前必建 [baseDir]**：全新安装时 `filesDir/workenv/`
+     * 尚不存在（工作区 / 探针 / tmp 都还是零副作用），而 `FileOutputStream` 不替父目录建目录
+     * ⇒ 首次添加容器必 ENOENT 崩进程（2026-10-23 真机回归）。[list] 保持**只读不建**（列表页打开不落盘）。
+     * @return null = 落盘成功；非 null = 可读错误（绝不抛，模块铁律 §5）。
+     */
     @Synchronized
-    private fun writeAll(entries: List<ContainerEntry>) {
+    private fun writeAll(entries: List<ContainerEntry>): String? {
+        if (!baseDir.isDirectory && !baseDir.mkdirs() && !baseDir.isDirectory) {
+            return "保存容器列表失败：工作环境目录不可写（${baseDir.path}）"
+        }
         val temp = File(baseDir, "${FILE_NAME}.tmp-${System.nanoTime()}")
         try {
             temp.writeText(json.encodeToString(entries), Charsets.UTF_8)
             Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
         } catch (e: Exception) {
             temp.delete()
-            throw e
+            return "保存容器列表失败：${e.message ?: e.javaClass.simpleName}"
         }
         _changes.value++
+        return null
     }
 
     companion object {

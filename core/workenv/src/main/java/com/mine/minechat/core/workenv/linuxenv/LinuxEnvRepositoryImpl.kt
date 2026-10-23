@@ -6,6 +6,7 @@ import com.mine.minechat.core.model.ContainerInfo
 import com.mine.minechat.core.model.ContainerState
 import com.mine.minechat.core.model.LinuxEnvStatus
 import com.mine.minechat.core.model.RootfsImageInfo
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -15,7 +16,8 @@ import kotlinx.coroutines.withContext
 /**
  * [LinuxEnvRepository] 实现（M3 多容器形态，M3方案 §3.2/§3.3）：
  * 登记面（[ContainerRegistry] 添加/删除/解析）+ 安装链（[RootfsInstaller] 每容器状态机）。
- * [containers] = 登记表 × 全容器状态 combine；失败态一律可读文本（null = 成功），绝不抛业务异常。
+ * [containers] = 登记表 × 全容器状态 combine；失败态一律可读文本（null = 成功），绝不抛业务异常
+ * ——含登记/装配链路的一切意外（写盘失败、解析异常），[CancellationException] 先重抛。
  */
 class LinuxEnvRepositoryImpl(
     private val registry: ContainerRegistry,
@@ -36,9 +38,16 @@ class LinuxEnvRepositoryImpl(
 
     override suspend fun addContainer(url: String, sha256: String): AddContainerResult =
         withContext(Dispatchers.IO) {
-            val (entry, error) = registry.add(url, sha256)
-            if (entry != null) installer.refresh(entry.id) // 已有树（重添加）也能翻新状态
-            AddContainerResult(error = error, container = entry?.toInfo())
+            try {
+                val (entry, error) = registry.add(url, sha256)
+                if (entry != null) installer.refresh(entry.id) // 已有树（重添加）也能翻新状态
+                AddContainerResult(error = error, container = entry?.toInfo())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // 契约兜底（模块铁律 §5）：写盘/装配意外一律收敛成可读错误，绝不穿到 VM 杀进程
+                AddContainerResult(error = "添加容器失败：${e.readable()}")
+            }
         }
 
     override suspend fun install(imageId: String): String? = installer.install(imageId)
@@ -48,13 +57,22 @@ class LinuxEnvRepositoryImpl(
     override suspend fun uninstall(imageId: String): String? = installer.uninstall(imageId)
 
     override suspend fun removeContainer(imageId: String): String? = withContext(Dispatchers.IO) {
-        // 先卸树（装务进行中 = 可读错误，登记保留可重试）；再删登记（内置对齐条目 registry 拒删）
-        installer.uninstall(imageId)?.let { return@withContext it }
-        registry.remove(imageId)
+        try {
+            // 先卸树（装务进行中 = 可读错误，登记保留可重试）；再删登记（内置对齐条目 registry 拒删）
+            installer.uninstall(imageId)?.let { return@withContext it }
+            registry.remove(imageId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            "删除容器失败：${e.readable()}"
+        }
     }
 
     override suspend fun imageInfo(imageId: String): RootfsImageInfo? = installer.imageInfo(imageId)
 }
+
+/** 异常 → 人读片段（message 优先，缺则类名）——只拼进可读错误，绝不外抛。 */
+private fun Exception.readable(): String = message ?: javaClass.simpleName
 
 /** 登记条目 → domain 投影。 */
 internal fun ContainerEntry.toInfo() = ContainerInfo(

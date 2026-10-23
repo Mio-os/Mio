@@ -36,6 +36,11 @@ class WorkEnvEngine(
     /** M3 容器登记表：linuxEnv 门面 / shell 绑定解析 / probe 摘要共用单例（同源）。 */
     private val containerRegistry by lazy { ContainerRegistry(baseDir, abiProvider) }
 
+    init {
+        // 根目录兜底（写盘前置）：全新安装时 filesDir/workenv 尚不存在，登记表首次落盘会 ENOENT
+        baseDir.mkdirs()
+    }
+
     /** M3 rootfs 安装器（多实例）：容器解析与已知 id 均经登记表。 */
     private val rootfsInstaller by lazy {
         RootfsInstaller(

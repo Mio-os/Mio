@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-23 · WorkEnv 容器页真机崩溃修复：登记表写前必建目录 + 仓库写入口异常收敛
+
+- **改了什么**（用户真机首测：全新安装后添加第一个默认容器，未填哈希即崩）：`ContainerRegistry.writeAll` **写前必建 `baseDir`**（`filesDir/workenv/` 全新安装时不存在，`FileOutputStream` 不建父目录 ⇒ `containers.json.tmp-<nanoTime>` ENOENT），写盘失败改为**返回可读错误**（`保存容器列表失败：…`）不再抛；`add`/`remove` 两处调用点随契约收敛（成功才 bump `changes`）。`LinuxEnvRepositoryImpl.addContainer` / `removeContainer` 补异常兜底（`CancellationException` 先重抛，其余 → `添加容器失败：…` / `删除容器失败：…`）。`WorkEnvEngine.init` 兜底 `baseDir.mkdirs()`（根目录在架构层就不可缺席）。`list()` 保持只读不建（列表页打开不落盘）。
+- **影响什么逻辑（关键拍板）**：**崩溃根因与哈希无关**——内置官方链接走 `builtin` 分支，用户输入的 sha256 被丢弃取官方常量，三种填法都在同一行崩溃；崩点在网络之前，故与镜像源/链接合法性全无关。**抽样偏差**：老用户「不崩」只因历史上建工作区 / 开过能力面 / 装过容器 / 跑过 shell 把 `workenv/` 顺手建了出来。契约层修正 = 模块铁律 §5「失败态可读文本，绝不抛」在登记/装配链路补位——VM 按「仓库不抛」写、无 try/catch，穿出去就是杀进程。
+- **验证**：新增 2 例回归（`ContainerRegistryTest` 全新安装首次添加不崩且落表 / `list` 只读不建；新文件 `LinuxEnvRepositoryImplTest` 两写入口异常收敛）——**修复前该例实测抛 `FileNotFoundException`、仅补 mkdirs 即成功**，修复后 `:core:workenv:testDebugUnitTest` **24 文件 154 例 0 败**、`:feature:workenv:testDebugUnitTest` + `lineGate` 绿（软上限告警为既有 Screen，不涉本次）。
+- **连带**：FILETREE（ContainerRegistry / LinuxEnvRepositoryImpl / 两个测试节点 + registry 测试行数）；`design/docs/工作环境实现.md` §4（落盘前置 + 仓库契约兜底）；`core/workenv/CLAUDE.md` §8 用例数、§9 登记表口径。
+
 ## 2026-10-23 · chat↔home morph 提速：进入 420→360ms、退出 360→300ms
 
 - **改了什么**（用户令「进入太慢，感觉像我们自己卡了一样；现在追简洁快速高效」）：`HomeEnterMillis` **420→360**、`HomeExitMillis` **360→300**（`app/navigation/HomeZoom.kt` 两个常量；两页共用时间轴机制不变，`chatVisibility` 按角色反向取时长仍对齐）。**只改这两个值，其余动效零改动**（页签翻屏 300ms / 指示器 spring 用户已认可）。

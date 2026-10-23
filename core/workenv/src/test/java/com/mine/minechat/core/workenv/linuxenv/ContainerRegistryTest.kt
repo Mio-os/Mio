@@ -9,9 +9,10 @@ import org.junit.jupiter.api.io.TempDir
 import java.io.File
 
 /**
- * [ContainerRegistry] 8 例（M3-D3/D4/D5/D8）：
+ * [ContainerRegistry] 10 例（M3-D3/D4/D5/D8）：
  * 往返 / 损坏空表 / URL 对齐内置 / 对齐重复添加 / 非法链接 / 查重与 displayName 推导 /
- * resolve 三态（''=默认 / 官方 id 合成兜底 / 悬空）/ remove 拒内置条目。
+ * resolve 三态（''=默认 / 官方 id 合成兜底 / 悬空）/ remove 拒内置条目 /
+ * **全新安装首次添加不崩（写前建目录）** / **list 只读不建目录**。
  */
 class ContainerRegistryTest {
 
@@ -116,5 +117,27 @@ class ContainerRegistryTest {
         assertNull(registry.remove(custom!!.id))
         assertTrue(registry.list().none { it.id == custom.id })
         assertEquals("容器不存在或已删除", registry.remove(custom.id))
+    }
+
+    @Test
+    fun `全新安装_基目录不存在时首次添加不崩且落表`() {
+        // 全新安装：filesDir/workenv 尚不存在（未建工作区 / 未探针 / 未跑 shell）
+        val fresh = File(dir, "workenv")
+        assertTrue(!fresh.exists())
+        val reg = ContainerRegistry(fresh) { "arm64-v8a" }
+        val (entry, error) = reg.add(officialUrl, "") // 用户没填哈希：builtin 分支，sha 取官方常量
+        assertNull(error, "写前必建目录：$error")
+        assertNotNull(entry)
+        assertEquals(listOf(entry), reg.list())
+        assertTrue(File(fresh, ContainerRegistry.FILE_NAME).isFile, "登记表应落在新建的 baseDir 下")
+        assertNull(reg.remove(entry!!.id)) // 删除同样走 writeAll，同一条兜底路径
+        assertTrue(reg.list().isEmpty())
+    }
+
+    @Test
+    fun `list 只读_不建目录`() {
+        val fresh = File(dir, "untouched")
+        ContainerRegistry(fresh) { "arm64-v8a" }.list()
+        assertTrue(!fresh.exists(), "列表页打开不得落盘（建目录只发生在 writeAll）")
     }
 }
