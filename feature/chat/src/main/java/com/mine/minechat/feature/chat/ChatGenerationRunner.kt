@@ -88,7 +88,9 @@ internal class ChatGenerationRunner(
         val parts = mutableListOf<ChatMessagePart>()
         val startedAt = System.currentTimeMillis()
         // ST 组装管线全链（#47 快照制：模式路由/载荷/开关经会话 config，语义见 ChatPromptAssembler KDoc）；{{model}} 宏取 wire 名
-        val assembled = promptAssembler.assemble(assistant, sessionConfig, model.wireId, history, userInput)
+        // sessionId 供记忆注入六宏的会话级池（{{memory_session}}/{{profile_session}}）
+        val sid = selection.selectedSessionId.value
+        val assembled = promptAssembler.assemble(assistant, sessionConfig, model.wireId, history, userInput, sid)
         var messages = assembled.messages.toMutableList()
         var round = 0
         // 工具循环预算（方案 D5/D6）：窗口未手填按默认 262000，模型行缺失 = 0 = 预算闸禁用；溢出恢复每次生成只试一次

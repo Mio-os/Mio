@@ -177,6 +177,32 @@ internal class MemoryRepositoryImpl(
         fileDao.deleteByScope(type, id)
     }
 
+    // ---- 注入池（三级 × 两栏六宏）----
+
+    override suspend fun setPinned(
+        scope: MemoryScope,
+        category: MemoryCategory,
+        name: String,
+        pinned: Boolean,
+        sortOrder: Int,
+    ) = fileLock.withLock {
+        val normalized = normalizeMemoryName(name) ?: return@withLock
+        val (type, id) = scope.toColumns()
+        fileDao.setPinned(type, id, category.toColumn(), normalized, pinned, sortOrder)
+    }
+
+    override suspend fun reorderPinned(
+        scope: MemoryScope,
+        category: MemoryCategory,
+        orderedNames: List<String>,
+    ) = fileLock.withLock {
+        val (type, id) = scope.toColumns()
+        orderedNames.forEachIndexed { index, raw ->
+            val normalized = normalizeMemoryName(raw) ?: return@forEachIndexed
+            fileDao.setSortOrder(type, id, category.toColumn(), normalized, index)
+        }
+    }
+
     // ---- 会话级清理 ----
 
     override suspend fun deleteSessionMemory(sessionId: String) {

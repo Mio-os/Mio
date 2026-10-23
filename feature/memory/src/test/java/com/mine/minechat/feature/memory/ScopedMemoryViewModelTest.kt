@@ -83,6 +83,8 @@ class ScopedMemoryViewModelTest {
         override suspend fun deleteFile(scope: MemoryScope, category: MemoryCategory, name: String, ifVersion: String?): MemoryWriteResult = TODO()
         override suspend fun updateFileFields(scope: MemoryScope, category: MemoryCategory, name: String, newName: String, description: String, aliases: List<String>, body: String): MemoryWriteResult = TODO()
         override suspend fun deleteScopeFiles(scope: MemoryScope): Unit = TODO()
+        override suspend fun setPinned(scope: MemoryScope, category: MemoryCategory, name: String, pinned: Boolean, sortOrder: Int): Unit = TODO()
+        override suspend fun reorderPinned(scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>): Unit = TODO()
         override suspend fun deleteSessionMemory(sessionId: String): Unit = TODO()
         override suspend fun deleteGlobalProgressByMessages(messageIds: List<String>): Unit = TODO()
         override fun runsFlow(scope: MemoryScope): Flow<List<MemoryConsolidationRun>> {

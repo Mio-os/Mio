@@ -72,6 +72,24 @@ interface MemoryRepository {
     /** 清空整个域（UI 危险操作，须用户确认）。 */
     suspend fun deleteScopeFiles(scope: MemoryScope)
 
+    // ---- 注入池（三级 × 两栏六宏）----
+
+    /**
+     * 常驻开关：该文件是否进对应「级 × 栏」的注入池。只改开关与池内顺序，
+     * 不碰 content / updatedAt（版本号 = 内容哈希，故开关变化不影响乐观锁）。
+     * [sortOrder] 仅在开启时生效（新开的项排到池尾由调用方算好）。
+     */
+    suspend fun setPinned(
+        scope: MemoryScope,
+        category: MemoryCategory,
+        name: String,
+        pinned: Boolean,
+        sortOrder: Int = 0,
+    )
+
+    /** 池内注入顺序写回（拖拽结束一次性全量重写，[orderedNames] 下标即新 sortOrder）。 */
+    suspend fun reorderPinned(scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>)
+
     // ---- 会话级清理 ----
 
     /** 会话记忆清理：删 SESSION 域全部文件 + 进度行（会话删除联动）。 */

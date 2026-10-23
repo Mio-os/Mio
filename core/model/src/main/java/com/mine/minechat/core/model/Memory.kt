@@ -29,6 +29,9 @@ enum class MemoryCategory { PROFILE, COMPREHENSIVE }
  * [name] = 中文主题词（即显示标题，改名 = 重命名文件）；[content] = frontmatter + 正文全文
  * （模型读写的唯一真身）；description/aliases/body 为实现层解析出的字段（UI 消费面）；
  * [version] = SHA-256(content) 前 12 hex，乐观锁用（内容不变版本不变）。
+ *
+ * [pinned]/[sortOrder] = 注入池开关与顺序（2026-10-23 记忆注入宏）：只影响 `{{memory_*}}` /
+ * `{{profile_*}}` 六宏拼池——**不参与**列表展示序、不参与工具寻址、不进 content。
  */
 data class MemoryFile(
     val category: MemoryCategory,
@@ -38,6 +41,10 @@ data class MemoryFile(
     val aliases: List<String> = emptyList(),
     val body: String = "",
     val updatedAt: Long,
+    /** 常驻开关：true = 该文件进对应「级 × 栏」注入池（默认关）。 */
+    val pinned: Boolean = false,
+    /** 池内注入顺序（升序，越小越前）。 */
+    val sortOrder: Int = 0,
 ) {
     val version: String = versionOf(content)
 

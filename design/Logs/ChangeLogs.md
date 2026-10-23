@@ -3,6 +3,20 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-23 · 记忆注入宏第 2 步：常驻开关 + 池装配 + 拖拽排序（memory.db v5→v6 清库）
+
+- **前提（破坏性操作，已事前预告 + 用户确认）**：`memory.db` bump **v5 → v6** 清库重建（记忆文件/沉淀进度/沉淀历史全部清零）。用户口径「不需要备份，全是测试性数据」。按项目铁律不写迁移。
+- **改了什么**：
+  - `MemoryFileEntity` +`pinned` / `sortOrder` 两列（`defaultValue = "0"`）；`MemoryFile` 领域模型同步加两个带默认值字段（**既有构造点零改动**）。
+  - `MemoryFileDao` +3 方法：`setPinned`（开关+顺序一条 UPDATE 写完，**不碰 content/updated_at**）/ `setSortOrder` / `getPinned`（`pinned = 1 ORDER BY sort_order, name`）。
+  - `MemoryRepository` +`setPinned(scope, category, name, pinned, sortOrder)` / `reorderPinned(scope, category, orderedNames)`；实现走 `fileLock` 串行。
+  - **新 `MemoryPoolBuilder`**（住 `core:domain/prompt/memory/`，只依赖仓库接口）：六级各取 pinned 文件按 `sortOrder` 升序，**只放 body**、多文件 `\n\n` 分隔、空正文跳过。住 domain 是为了让 `ChatPromptAssembler` 直接调用而不产生 domain → core:memory 反向依赖。
+  - `ChatPromptAssembler` +`memoryRepo: MemoryRepository? = null` 构造参数（**null = 不注入**，既有单测零改动）+ `assemble(..., sessionId)` 参数；在 suspend 侧算好池子塞进 `configOf`。`ChatGenerationRunner` 传 `selection.selectedSessionId.value`；`ChatModule` 装配六个依赖。
+  - **UI（三薄壳共用）**：`ScopedMemoryViewModel` +`shownFiles`（combine 三流 = 文件 + 页签 + 拖拽内存序；**展示序 = 注入序**：常驻在前按 sortOrder、非常驻在后按名）+ `setPinned` / `onMove` / `onDragFinished`；`MemorySections` 行尾加常驻 Switch（带无障碍描述）；新 `MemoryReorderableList`（`sh.calvin.reorderable` 长按拖拽，同提供商页先例，自 Screen 拆出守 300 行硬门）；三薄壳（全局/助手/会话）全部接线。
+- **关键设计（为什么拖拽只改 sortOrder 不改列表）**：`sortOrder` **只**影响注入池拼接顺序，不参与工具寻址（`getFile` 仍按 name）、不进 `content`、不改 `updatedAt`（版本号 = 内容哈希 ⇒ 开关与排序**不影响乐观锁**）。
+- **排序写法**：拖拽全程只改 VM 内存序（`dragOrder`，按栏分组防跨页签串台），结束才一次性写库——避免异步落库与跟手动画竞态（同 ProviderViewModel 先例）。
+- **测试**：`core:domain` **507 例全绿 0 skipped**（+8 `MemoryPoolBuilderTest`：只收常驻 / 只放 body 无标题无围栏 / `\n\n` 分隔 / sortOrder 升序与同值按名兜底 / 六级互不串 / 语境缺失级恒空 / 空正文跳过）；`core:memory` 65 例、`feature:memory` 14 例全绿；`lineGate` 通过（无硬门违规）；`assembleDebug` 成功。
+
 ## 2026-10-23 · 记忆注入六宏（第 1 步：宏引擎骨架，三级 × 两栏）
 
 - **背景**（用户口径）：记忆要成为「替代世界树」的可整理素材，注入方式必须交回用户——走 PRESET 路线，由用户自己在预设里摆宏的位置 / role / 顺序（如注入为 user 消息、放到末尾以吃缓存）。共 6 个宏 = 三级（会话 / 助手 / 全局）× 两栏（综合记忆 / 用户画像），每级一个**池子**：该级「常驻开关开启」的文件按用户排序拼成一池。三级构成一个会话的总集（全局 ⊃ 助手 ⊃ 会话），逻辑自洽。

@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
@@ -106,4 +107,64 @@ class ScopedMemoryViewModel(
     fun consumeMessage() {
         _message.value = null
     }
+
+    // ---- 注入池（常驻开关 + 拖拽排序）----
+    // 排序与开关只影响 `{{memory_*}}`/`{{profile_*}}` 六宏拼池，不碰 content、不动 updatedAt、不动版本号。
+
+    /**
+     * 拖拽中的内存序（key = 页签栏，null = 跟随仓库流）：拖拽全程只改这里，
+     * 结束才一次性写库——避免异步落库与跟手动画竞态导致瞬移（同 ProviderViewModel 先例）。
+     */
+    private val dragOrder = MutableStateFlow<Pair<MemoryCategory, List<String>>?>(null)
+
+    /**
+     * 当前页签展示列表（**UI 唯一消费面**）：按栏过滤 + 池内顺序（常驻在前按 sortOrder，
+     * 非常驻在后按 name）——**展示序 = 注入序**，用户拖出来的顺序就是他看到的顺序。
+     * 拖拽期间叠加 [dragOrder] 的内存序（跟手）。
+     */
+    val shownFiles: StateFlow<List<MemoryFile>> = combine(files, _tab, dragOrder) { all, tab, dragging ->
+        val category = categoryOfTab(tab)
+        val ofCategory = all.filter { it.category == category }
+        val base = ofCategory.sortedWith(
+            compareBy({ !it.pinned }, { if (it.pinned) it.sortOrder else 0 }, { it.name }),
+        )
+        dragging?.let { (dragCategory, names) ->
+            if (dragCategory == category) {
+                val byName = base.associateBy { it.name }
+                return@combine names.mapNotNull { byName[it] }
+            }
+        }
+        base
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** 常驻开关：立即写库（单列 UPDATE，不动 content / updatedAt / 版本号）。 */
+    fun setPinned(file: MemoryFile, pinned: Boolean) {
+        val s = scope.value ?: return
+        // 新开的常驻项排到池尾：取当前栏常驻项的最大 sortOrder + 1（并列也可，按 name 兜底稳定）
+        val nextOrder = files.value
+            .filter { it.category == file.category && it.pinned && it.name != file.name }
+            .maxOfOrNull { it.sortOrder + 1 } ?: 0
+        viewModelScope.launch { memoryRepo.setPinned(s, file.category, file.name, pinned, nextOrder) }
+    }
+
+    /** 拖拽过程换位（仅内存，不落库）；[from]/[to] = 当前展示列表下标。 */
+    fun onMove(from: Int, to: Int) {
+        val shown = shownFiles.value
+        if (from !in shown.indices || to !in shown.indices || from == to) return
+        val next = shown.toMutableList().apply { add(to, removeAt(from)) }
+        dragOrder.value = categoryOfTab(_tab.value) to next.map { it.name }
+    }
+
+    /** 拖拽结束：按最终 UI 顺序把**常驻项**全量重写 sortOrder（无拖动零写）。 */
+    fun onDragFinished() {
+        val s = scope.value ?: return
+        val (category, names) = dragOrder.value ?: return
+        dragOrder.value = null
+        val ordered = names.filter { name -> files.value.any { it.name == name && it.pinned } }
+        if (ordered.isEmpty()) return
+        viewModelScope.launch { memoryRepo.reorderPinned(s, category, ordered) }
+    }
+
+    private fun categoryOfTab(tab: Int): MemoryCategory =
+        if (tab == 0) MemoryCategory.PROFILE else MemoryCategory.COMPREHENSIVE
 }

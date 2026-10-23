@@ -734,7 +734,8 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── SessionMemoryScreen.kt · 会话记忆页薄壳（Screen 侧 koinInject ChatSelection collect 当前会话 → bind(session(sid)) + sid 驱动 onFileClick；标题「记忆 · 本会话」、沉淀钮「立即沉淀本会话」；点文件 → 编辑页 scope="session"）
 │           │   ├── MemoryFileEditViewModel.kt · 编辑页 VM（load(name,category,scope,assistantId,sessionId) 五元组——scope ∈ global/assistant/**session**（#55）；UiState.key = 定位锚重命名不漂移；save 走 updateFileFields〔name→newName 重命名语义〕）
 │           │   ├── MemoryFileEditScreen.kt · 编辑页薄壳（EditorTextField 四字段〔文件名/描述/别名/正文〕+ 保存直写 + 字节提示 + 逃生口警示；@Preview）
-│           │   ├── component/MemorySections.kt · memoryFileItems 文件行集（EntityCard：name 即标题 + description 尾注 + 行尾日期；三处复用）
+│           │   ├── component/MemorySections.kt · memoryFileItems 文件行集（EntityCard：name 即标题 + description 尾注 + 行尾**常驻开关 Switch**〔PinSwitch，注入池归属〕+ 日期；三处复用）
+│           │   ├── component/MemoryReorderableList.kt · 常驻池可拖拽列表（sh.calvin.reorderable：整卡长按拖拽 + 拖拽结束一次性写回 sortOrder；缩放 0.95；自 Screen 拆出守 300 行硬门）
 │           │   ├── component/MemoryCreateFileDialog.kt · 新建记忆文件弹窗（两页复用：label 由调用方给〔/profile/ /world/ /user-view/ /characters/ 四前缀〕；守 Screen 200 软门拆出）
 │           │   ├── component/MemoryHistoryDialog.kt · 沉淀历史弹窗（三级两页共用：状态行〔四态文案 consolidationStatusText 一处收口；D13 运行中带进度行〕+ run 历史列表〔MM-dd HH:mm / 更新 n 处·耗时 / 失败红字 / token 尾注 pt+ct tok〕+ 清空历史；2026-10-20 用户拍板——「页面 body 只放记忆」）
 │           └── navigation/MemoryRoute.kt · 四路由（MemoryRoute 全局 / AssistantMemoryRoute(assistantId) / **SessionMemoryRoute（#55 无参，吃当前会话）** / MemoryFileEditRoute(name+category+scope+assistantId+sessionId 五元组定位）
@@ -918,7 +919,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       │   ├── PromptRouteResolver.kt · 提示词模式路由唯一解析入口（object 纯逻辑，查库 IO 经 lambda 注入；#47 快照制）：effectiveConfig（生效配置 = 会话快照原样返回 **assertSame 零引用**；null = 新聊天/坏 JSON 哨兵 ⇒ `SessionConfig.of(助手当前值)` 定型回退一次）+ resolvePreset（PRESET 载荷两层：快照绑定 → 内置默认预设，悬空下沉、内置缺失=工程事故空注入 null；Payload{preset, source: CONFIG/BUILTIN}）+ modeOf（生效模式直取）；★ 与 TaskModelResolver 同款铁律——生效配置与载荷判定只准经它，禁止调用点直读 presetId 判路线
 │   │   │       │   ├── PromptSimpleRoute.kt · 简单路线组装（公开入口 = PromptBuilder.buildSimple）：卡校验→字段覆盖→宏上下文→CF 过宏→历史→最上方一条 system（助手级系统提示，空则一条都不发）→历史行→最终宏→丢空→手动采样+未替换宏；★ 零注入是结构保证——不收预设/世界书/正则/扩展任何入参 ⇒ 预设展开/世界书子链/聊天正则/squash 物理上不可能发生；无预设 ⇒ 无预设采样档、不 squash
 │   │   │       │   ├── PromptBuildSteps.kt · 管线低级步骤（build 与简单路线共用同一份实现，防宏接线漂移）：ROLE_* 角色常量 / HistLine / macroContextOf（宏上下文，含 memoryPools 透传）/ cfOf（卡字段过宏）/ buildHist + wrap（聊天历史构造：nz → from_card 回落开场白 → strip 非空 → historyWrap）
-│   │   │       │   └── ../memory/MemoryPools.kt · **记忆注入池**（MineChat 原生，三级 × 两栏六池）：session/assistant/global（综合记忆）+ profileSession/profileAssistant/profileGlobal（用户画像），全字段缺省空串 + EMPTY 单例；语义 = 该级「常驻开关开启」的文件按用户排序拼好的正文，由 assemble() 的 suspend 侧查库填充后经 PipelineConfig.memoryPools → MacroContext 透传给六宏
+│   │   │       │   └── ../memory/ · 记忆注入池（MineChat 原生扩展，`{{memory_*}}`/`{{profile_*}}` 六宏取值源）
+│   │   │       │       ├── MemoryPools.kt · 六池数据类（session/assistant/global + profileSession/Assistant/Global，全缺省空串 + EMPTY）；语义 = 该级「常驻开关开启」文件按 sortOrder 拼好的正文
+│   │   │       │       └── MemoryPoolBuilder.kt · 池装配（suspend，只依赖 MemoryRepository 接口）：六级各取「pinned 文件按 sortOrder 升序」→ **只放 body、不加标题/分隔标签**、多文件 `\n\n` 分隔、空正文跳过；住 domain 避免反向依赖；由 ChatPromptAssembler.assemble 调用
 │   │   │       │   ├── PipelineModels.kt · 数据契约：nz 换行归一 + CF_KEYS + PipelineCard（ST 键名 field/withField 访问）/ PipelineHistoryMessage / PipelineMessage / SamplingParams / PipelineConfig（cfg 六段合一，默认=配置.py 实配；手动采样三件套除外——默认 null=未设不进请求体，无兜底）/ PipelineResult
 │   │   │       │   ├── PipelineWorldInfo.kt · 世界书子链（assembler 步骤 4 整段）：合并→位置覆盖→开关过滤→内容过宏→WORLD_INFO 正则（macroEval={eng.apply} 钩子 ≡ ST engine.js:444/:460）→递归激活→8 位分桶→BEFORE/AFTER 拼接→@深度分组→OUTLET 写宏引擎输出口
 │   │   │       │   ├── PipelineRegexRouting.kt · 正则派发路由（ST 语义对拍）：按消息类型路由（USER_INPUT/AI_OUTPUT 只跑对应聊天位、WORLD_INFO 走世界书通道；系统块等零聊天正则）+ 深度窗口（latest = 1 闭区间）+ 短暂性四象限（纯显示皮跳过）+ disabled/placement 等过滤 + 显示镜像 displayApplies/displayVisible（⚠ 显示深度 latest = 0 别与提示词混）+ inDepthWindow（-1 = 不限深）
@@ -1363,11 +1366,11 @@ MineChat/  (D:\Mine\MineChat)
 │   │   └── src/
 │   │       ├── main/java/com/mine/minechat/core/memory/
 │   │       │   ├── entity/         · 三实体（复合主键均为域语义键；run 行自增 id——历史追加语义）
-│   │       │   │   ├── MemoryFileEntity.kt · 文件实体（memory_file：scope_type+scope_id+category+name 四元组主键——栏是一等列〔PROFILE/COMPREHENSIVE〕、name 即显示标题，无路径列）
+│   │       │   │   ├── MemoryFileEntity.kt · 文件实体（memory_file：scope_type+scope_id+category+name 四元组主键——栏是一等列〔PROFILE/COMPREHENSIVE〕、name 即显示标题，无路径列；**pinned 常驻开关 + sort_order 池内顺序**〔v6，只影响注入池不影响列表/寻址〕）
 │   │       │   │   └── MemoryRunEntity.kt · 沉淀历史实体（memory_runs：id PK 自增 + scope 复合索引 + changed/deletedFiles〔文件名换行分隔列〕/error/duration + usagePromptTokens/usageCompletionTokens〔v5 T2 token 账本，null = 服务端不回〕——一条 = 一次 run 归档〔含失败〕）
 │   │       │   │   └── MemoryProgressEntity.kt · 整理进度实体（memory_progress：scope_type+scope_id+message_id 复合主键——消息 id 锚，regenerate/fork 免特判；跨桶软引用无 FK）
 │   │       │   ├── dao/            · 三 DAO
-│   │       │   │   ├── MemoryFileDao.kt · 文件 DAO（四元组键 CRUD：getFile/delete 带 category+name；域整删 deleteByScope）
+│   │       │   │   ├── MemoryFileDao.kt · 文件 DAO（四元组键 CRUD：getFile/delete 带 category+name；域整删 deleteByScope；**注入池三方法**：setPinned〔开关+顺序一次写〕/ setSortOrder / getPinned〔pinned=1 按 sort_order,name〕）
 │   │       │   │   └── MemoryRunDao.kt · 历史 DAO（insert / runsByScope 倒序 LIMIT 50 / clearByScope——弹窗消费口径）
 │   │       │   │   └── MemoryProgressDao.kt · 进度 DAO（getConsolidatedMessageIds 一次拉全内存做差集/insertAll REPLACE/deleteSessionProgress/deleteGlobalProgressByMessages）
 │   │       │   ├── db/MemoryDatabase.kt · 独立桶 memory.db（三表 version=5 destructive；v4 = 四元组主键化 / v5 = memory_runs usage 两列，清库）

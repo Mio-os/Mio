@@ -17,6 +17,8 @@ import com.mine.minechat.core.memory.entity.MemoryRunEntity
  * 记忆 = 聊天蒸馏的派生数据但重建成本高（重蒸馏要模型调用），故独立桶防主库频繁清库陪葬。
  * v3→v4（2026-10-20，用户拍板四元组）：memory_file 主键 path → (category, name)，栏升列 ⇒ 清库重建。
  * v4→v5（2026-10-21，任务代理 T2）：memory_runs 加 usage 两列（token 账本）⇒ 清库重建。
+ * v5→v6（2026-10-23，记忆注入宏第 2 步）：memory_file 加 pinned / sort_order（常驻开关 + 池内顺序）
+ * ⇒ 清库重建（用户已确认「全是测试性数据」）。
  */
 @Database(
     entities = [
@@ -24,7 +26,7 @@ import com.mine.minechat.core.memory.entity.MemoryRunEntity
         MemoryProgressEntity::class,
         MemoryRunEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 abstract class MemoryDatabase : RoomDatabase() {

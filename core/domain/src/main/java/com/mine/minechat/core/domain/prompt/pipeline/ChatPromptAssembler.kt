@@ -2,7 +2,10 @@ package com.mine.minechat.core.domain.prompt.pipeline
 
 import com.mine.minechat.core.domain.chat.ChainWindow
 import com.mine.minechat.core.domain.prompt.card.AssistantCardMapper
+import com.mine.minechat.core.domain.prompt.memory.MemoryPoolBuilder
+import com.mine.minechat.core.domain.prompt.memory.MemoryPools
 import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
+import com.mine.minechat.core.domain.repository.MemoryRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.domain.repository.RegexRepository
@@ -62,6 +65,8 @@ class ChatPromptAssembler(
     private val regexRepo: RegexRepository,
     private val settingsRepo: SettingsRepository,
     private val modelRepo: ModelRepository,
+    /** 记忆注入池来源（`{{memory_*}}`/`{{profile_*}}` 六宏）。null = 不注入（记忆功能未装配/单测）。 */
+    private val memoryRepo: MemoryRepository? = null,
 ) {
 
     suspend fun assemble(
@@ -72,9 +77,11 @@ class ChatPromptAssembler(
         modelWireId: String,
         history: List<ChatMessage>,
         userInput: List<ChatMessagePart>,
+        /** 当前会话 id（记忆六宏的会话级池锚点；空/null = 会话级池恒空）。 */
+        sessionId: String? = null,
     ): AssembledPrompt {
         val (inputText, images) = ChatInputMapper.userInputOf(userInput)
-        // ⭐ 折叠窗口（阶段 4）：只送 ChainWindow.promptWindow 那一段 —— 压缩后 = 最新摘要行起（摘要以
+        // ⭐ 折叠窗口（阶段 4）：只送 ChainWindow.promptWindow 那一段（压缩后 = 最新摘要行起，
         // assistant 历史行身份进 prompt），未压缩 = 全链原样（零行为变化）。老行一条不删，只是不再进 prompt。
         val hist = buildList {
             addAll(ChatInputMapper.historyOf(ChainWindow.promptWindow(history)))
@@ -83,7 +90,11 @@ class ChatPromptAssembler(
 
         // 宏接线：{{user}}/{{persona}} ← 用户档案（组装时读当前值，DataStore 保证 name 非空回落「Mine」）
         val profile = settingsRepo.userProfile.first()
-        val config = configOf(modelWireId, profile)
+        // 记忆六宏取值源：suspend 侧查库算好（宏引擎是同步纯函数，不能自己查库）
+        val memoryPools = memoryRepo
+            ?.let { MemoryPoolBuilder(it).build(sessionId, assistant.id) }
+            ?: MemoryPools.EMPTY
+        val config = configOf(modelWireId, profile, memoryPools)
 
         // ⭐ 路线 = 注入模式唯一权威（[PromptRouteResolver]，禁止直读 presetId 判路线）：
         // #47 快照制——生成零引用，路线与载荷只读会话 config（建行即定型）；SIMPLE → 零注入
@@ -139,7 +150,11 @@ class ChatPromptAssembler(
     }
 
     /** 两路共用的管线配置（路线差异只在入参面：简单路线不传预设/书/脚本，见 [assemble]）。 */
-    private fun configOf(modelWireId: String, profile: UserProfile) = PipelineConfig(
+    private fun configOf(
+        modelWireId: String,
+        profile: UserProfile,
+        memoryPools: MemoryPools = MemoryPools.EMPTY,
+    ) = PipelineConfig(
         // 客户端容忍：无开场白的助手是常态，只强制角色名
         cardRequire = listOf("name"),
         // App 语义：登记的脚本即执行（配置.py 的 execute=False 是请求对照实验态）
@@ -151,6 +166,8 @@ class ChatPromptAssembler(
         model = modelWireId,
         userName = profile.name,
         persona = profile.persona,
+        // 记忆注入六宏取值源（本函数调用方在 suspend 侧查库算好后传入）
+        memoryPools = memoryPools,
     )
 
     /**

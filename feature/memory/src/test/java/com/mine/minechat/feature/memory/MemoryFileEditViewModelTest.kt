@@ -74,6 +74,8 @@ class MemoryFileEditViewModelTest {
             return updateResult
         }
         override suspend fun deleteScopeFiles(scope: MemoryScope): Unit = TODO()
+        override suspend fun setPinned(scope: MemoryScope, category: MemoryCategory, name: String, pinned: Boolean, sortOrder: Int): Unit = TODO()
+        override suspend fun reorderPinned(scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>): Unit = TODO()
         override suspend fun deleteSessionMemory(sessionId: String): Unit = TODO()
         override suspend fun deleteGlobalProgressByMessages(messageIds: List<String>): Unit = TODO()
         override fun runsFlow(scope: MemoryScope): Flow<List<MemoryConsolidationRun>> = TODO()

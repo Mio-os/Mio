@@ -38,6 +38,7 @@ fun MemoryScreen(
     // #55 收口：单 VM + bind 域——全局页恒 global()
     LaunchedEffect(Unit) { viewModel.bind(MemoryScope.global()) }
     val files by viewModel.files.collectAsStateWithLifecycle()
+    val shownFiles by viewModel.shownFiles.collectAsStateWithLifecycle()
     val tab by viewModel.tab.collectAsStateWithLifecycle()
     val status by viewModel.consolidationStatus.collectAsStateWithLifecycle()
     val runs by viewModel.runs.collectAsStateWithLifecycle()
@@ -77,6 +78,7 @@ fun MemoryScreen(
     MemoryScreenContent(
         title = stringResource(R.string.memory_title),
         files = files,
+        shownFiles = shownFiles,
         tab = tab,
         onTabSelect = viewModel::onTabSelect,
         onBack = onBack,
@@ -85,6 +87,9 @@ fun MemoryScreen(
         onOrganize = viewModel::organize,
         organizeLabel = stringResource(R.string.memory_consolidation_organize),
         onShowHistory = { showHistoryDialog = true },
+        onTogglePin = viewModel::setPinned,
+        onMove = viewModel::onMove,
+        onDragFinished = viewModel::onDragFinished,
         snackbarHost = { AppSnackbarHost(snackbarState) },
     )
 }
@@ -105,6 +110,10 @@ private fun MemoryScreenContent(
     onOrganize: () -> Unit,
     organizeLabel: String,
     onShowHistory: () -> Unit = {},
+    shownFiles: List<MemoryFile>? = null,
+    onTogglePin: ((MemoryFile, Boolean) -> Unit)? = null,
+    onMove: ((Int, Int) -> Unit)? = null,
+    onDragFinished: (() -> Unit)? = null,
     snackbarHost: @Composable () -> Unit = {},
 ) = AssistantMemoryContent(
     title = title,
@@ -117,6 +126,10 @@ private fun MemoryScreenContent(
     onOrganize = onOrganize,
     organizeLabel = organizeLabel,
     onShowHistory = onShowHistory,
+    shownFiles = shownFiles,
+    onTogglePin = onTogglePin,
+    onMove = onMove,
+    onDragFinished = onDragFinished,
     snackbarHost = snackbarHost,
 )
 

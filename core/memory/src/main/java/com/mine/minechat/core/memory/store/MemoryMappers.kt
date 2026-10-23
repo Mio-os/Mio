@@ -20,6 +20,8 @@ internal fun MemoryFileEntity.toDomain(): MemoryFile {
         aliases = MemoryFrontmatter.parseAliases(parsed.values[MemoryFrontmatter.KEY_ALIASES].orEmpty()),
         body = parsed.body,
         updatedAt = updatedAt,
+        pinned = pinned,
+        sortOrder = sortOrder,
     )
 }
 

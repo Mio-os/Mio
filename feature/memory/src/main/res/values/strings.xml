@@ -49,4 +49,10 @@
     <string name="memory_edit_save">保存</string>
     <string name="memory_edit_save_desc">直接覆盖这份记忆文件</string>
     <string name="memory_edit_saved">已保存</string>
+
+    <!-- 注入池（常驻开关 + 拖拽排序）：决定哪些文件进 {{memory_*}}/{{profile_*}} 六宏的池 -->
+    <string name="memory_pin_switch">常驻注入</string>
+    <string name="memory_pin_section">常驻注入顺序</string>
+    <string name="memory_pin_empty">还没有常驻文件；打开任意文件行的「常驻注入」开关即可加入</string>
+    <string name="memory_pin_reorder_hint">长按拖拽调整注入顺序（从上到下 = 从前到后）</string>
 </resources>

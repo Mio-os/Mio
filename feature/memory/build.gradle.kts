@@ -47,6 +47,8 @@ dependencies {
     implementation(libs.koin.core)
     implementation(libs.koin.android)
     implementation(libs.koin.compose)
+    // 常驻池拖拽排序（同提供商/世界书/预设条目先例）
+    implementation(libs.reorderable)
 
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)

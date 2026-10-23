@@ -139,6 +139,12 @@ class AssistantViewModelTest {
             aliases: List<String>, body: String,
         ): MemoryWriteResult = TODO()
         override suspend fun deleteScopeFiles(scope: MemoryScope) { TODO() }
+        override suspend fun setPinned(
+            scope: MemoryScope, category: MemoryCategory, name: String, pinned: Boolean, sortOrder: Int,
+        ) { TODO() }
+        override suspend fun reorderPinned(
+            scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>,
+        ) { TODO() }
         override suspend fun deleteSessionMemory(sessionId: String) { TODO() }
         override suspend fun deleteGlobalProgressByMessages(messageIds: List<String>) { TODO() }
         override fun runsFlow(scope: MemoryScope): Flow<List<MemoryConsolidationRun>> = TODO()

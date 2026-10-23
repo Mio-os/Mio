@@ -27,8 +27,9 @@ import java.io.File
 
 val chatModule = module {
     // ST 组装管线接线面（PresetRepository/WorldBookRepository/RegexRepository/SettingsRepository/ModelRepository → PromptBuilder；
-    // SettingsRepository 供 {{user}}/{{persona}} 宏接线读用户档案，ModelRepository 供编辑落库烘焙解析 {{model}} 显示名）
-    single { ChatPromptAssembler(get(), get(), get(), get(), get()) }
+    // SettingsRepository 供 {{user}}/{{persona}} 宏接线读用户档案，ModelRepository 供编辑落库烘焙解析 {{model}} 显示名；
+    // MemoryRepository 供记忆注入六宏（{{memory_*}}/{{profile_*}}）在 suspend 侧查库拼池 → 经 dynamicMacros 注入宏引擎）
+    single { ChatPromptAssembler(get(), get(), get(), get(), get(), get()) }
     // 显示端正则脚本流（方案 B 显示通道收集面：四路 Room Flow → 渲染端换肤；sessionRepo 供会话级
     // 注入模式覆盖——SIMPLE 下预设内置脚本不收集，口径同组装侧路线 = 模式唯一权威）
     single { ChatDisplayScripts(get(), get(), get(), get(), get()) }

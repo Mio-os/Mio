@@ -3,8 +3,12 @@ package com.mine.minechat.feature.memory
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -18,14 +22,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.AppSnackbarHost
 import com.mine.minechat.core.designsystem.component.AppSnackbarState
 import com.mine.minechat.core.designsystem.component.CardGroup
+import com.mine.minechat.core.designsystem.component.EntityCard
 import com.mine.minechat.core.designsystem.component.SegmentTabAction
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
 import com.mine.minechat.core.designsystem.icon.AppIcons
@@ -36,8 +43,13 @@ import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.feature.memory.component.CreateFileDialog
 import com.mine.minechat.feature.memory.component.MemoryHistoryDialog
+import com.mine.minechat.feature.memory.component.MemoryReorderableList
+import com.mine.minechat.feature.memory.component.PinSwitch
 import com.mine.minechat.feature.memory.component.memoryFileItems
+import kotlinx.coroutines.flow.distinctUntilChanged
 import org.koin.androidx.compose.koinViewModel
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 
 /**
  * 助手记忆页（M3 后演进·三级同构「记忆」，入口 = 助手详情页·功能配置第三项）：
@@ -55,6 +67,7 @@ fun AssistantMemoryScreen(
     // #55 收口：单 VM + bind 域——助手页路由 assistantId 钉死
     LaunchedEffect(assistantId) { viewModel.bind(MemoryScope.assistant(assistantId)) }
     val files by viewModel.files.collectAsStateWithLifecycle()
+    val shownFiles by viewModel.shownFiles.collectAsStateWithLifecycle()
     val tab by viewModel.tab.collectAsStateWithLifecycle()
     val status by viewModel.consolidationStatus.collectAsStateWithLifecycle()
     val runs by viewModel.runs.collectAsStateWithLifecycle()
@@ -93,6 +106,7 @@ fun AssistantMemoryScreen(
     AssistantMemoryContent(
         title = stringResource(R.string.memory_title),
         files = files,
+        shownFiles = shownFiles,
         tab = tab,
         onTabSelect = viewModel::onTabSelect,
         onBack = onBack,
@@ -101,6 +115,9 @@ fun AssistantMemoryScreen(
         onOrganize = viewModel::organize,
         organizeLabel = stringResource(R.string.assistant_memory_organize),
         onShowHistory = { showHistoryDialog = true },
+        onTogglePin = viewModel::setPinned,
+        onMove = viewModel::onMove,
+        onDragFinished = viewModel::onDragFinished,
         snackbarHost = { AppSnackbarHost(snackbarState) },
     )
 }
@@ -108,10 +125,15 @@ fun AssistantMemoryScreen(
 /**
  * 记忆页内容本体（#55 提升 internal：三级薄壳共用——助手/会话页喂各自 VM 的产物，
  * 标题/文案由薄壳定；组件只认数据 + 回调，同 #54 工具页纪律）。
+ *
+ * 列表 = **可拖拽排序的常驻池序**（[shownFiles] 已按「常驻在前按 sortOrder / 非常驻在后按名」排好）：
+ * 整卡长按即拖拽（同提供商页先例），拖拽结束一次性写回 sortOrder。
+ * 行尾 Switch = 常驻注入开关（进 `{{memory_*}}`/`{{profile_*}}` 池）。
  */
 @Composable
 internal fun AssistantMemoryContent(
     title: String,
+    /** 当前域全部文件（VM 原始流；[shownFiles] 是它的页签过滤 + 池序视图）。 */
     files: List<MemoryFile>,
     tab: Int,
     onTabSelect: (Int) -> Unit,
@@ -122,6 +144,11 @@ internal fun AssistantMemoryContent(
     /** 沉淀钮描述（薄壳定域语义：助手「沉淀角色记忆」/ 会话「立即沉淀本会话」）。 */
     organizeLabel: String,
     onShowHistory: () -> Unit = {},
+    /** 当前页签的展示列表（池序）；null = 组件自行从 [files] 过滤（Preview/测试便利）。 */
+    shownFiles: List<MemoryFile>? = null,
+    onTogglePin: ((MemoryFile, Boolean) -> Unit)? = null,
+    onMove: ((Int, Int) -> Unit)? = null,
+    onDragFinished: (() -> Unit)? = null,
     snackbarHost: @Composable () -> Unit = {},
 ) {
     SettingsTabsPage(
@@ -157,7 +184,8 @@ internal fun AssistantMemoryContent(
         },
     ) { animatedTab ->
         val viewTab = animatedTab == 0
-        val shown = files.filter { (it.category == MemoryCategory.PROFILE) == viewTab }
+        val shown = shownFiles
+            ?: files.filter { (it.category == MemoryCategory.PROFILE) == viewTab }
         if (shown.isEmpty()) {
             // 空态居中（对齐 MCP / 知识库等页；2026-10-22 用户令）
             Box(
@@ -172,6 +200,15 @@ internal fun AssistantMemoryContent(
                     color = MaterialTheme.colorScheme.outline,
                 )
             }
+        } else if (onMove != null && onTogglePin != null) {
+            MemoryReorderableList(
+                files = shown,
+                onFileClick = onFileClick,
+                onTogglePin = onTogglePin,
+                onMove = onMove,
+                onDragFinished = onDragFinished,
+                modifier = Modifier.weight(1f),
+            )
         } else {
             Column(
                 modifier = Modifier
@@ -181,12 +218,17 @@ internal fun AssistantMemoryContent(
                 verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
             ) {
                 CardGroup {
-                    memoryFileItems(files = shown, onFileClick = onFileClick)
+                    memoryFileItems(files = shown, onFileClick = onFileClick, onTogglePin = onTogglePin)
                 }
             }
         }
     }
 }
+
+/**
+ * 常驻池可拖拽列表见 [com.mine.minechat.feature.memory.component.MemoryReorderableList]
+ * （自本文件拆出，守单文件 300 行硬上限）。
+ */
 
 @Preview(showBackground = true)
 @Composable
