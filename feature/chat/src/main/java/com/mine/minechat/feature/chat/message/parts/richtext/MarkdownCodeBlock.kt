@@ -46,6 +46,8 @@ private val CodeLineHeight = 16.sp
  * 翻面的高度砍半 + 落位补偿 = 乱窜家族最后的残留源；长按复制少一步、零动画、零滚动干预。
  * 外观走表面风格槽 codeBlock（玻璃 = 毛玻璃采样；否则纯色质感 = 混色 + 颗粒 + 发丝描边）。
  * @param language 语言标识（不展示，用于选语法着色；见 core:highlight）。
+ * @param copyText 长按复制取用的全文（默认同 [code]）。工具弹层分段渲染时**只铺当前页**，
+ *   但复制仍须拿到整段原文——这就是该参数的唯一用途（不改变既有调用方的语义）。
  */
 @Composable
 fun MarkdownCodeBlock(
@@ -54,6 +56,7 @@ fun MarkdownCodeBlock(
     modifier: Modifier = Modifier,
     blur: Boolean = false,
     hazeState: HazeState? = null,
+    copyText: String = code,
 ) {
     val context = LocalContext.current
     val snackbar = LocalSnackbarState.current
@@ -61,7 +64,7 @@ fun MarkdownCodeBlock(
 
     fun copyCode() {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("code", code))
+        clipboard.setPrimaryClip(ClipData.newPlainText("code", copyText))
         snackbar?.show(copiedTip, AppSnackbarType.Success)
     }
 

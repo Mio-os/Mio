@@ -2,6 +2,7 @@
 <resources>
     <!-- 聊天（Chat） -->
     <string name="chat_body_load_more">… 还有 %1$d 段（点击加载）</string>
+    <string name="chat_tool_formatting">格式化中…</string>
     <string name="chat_new_chat_title">新聊天</string>
     <string name="chat_new_chat">新建会话</string>
     <string name="chat_open_menu">打开菜单</string>

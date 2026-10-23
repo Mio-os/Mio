@@ -3,6 +3,18 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-23 · 工具详情弹层防卡：JSON 美化移 IO + 请求参数/响应内容分行分段
+
+- **背景**：工具结果单条可达 512KB（`workenv_read` 帽），点开详情弹层会把它整段丢进 `MarkdownCodeBlock`，且 `prettifyJson`（parse + 缩进重排）跑在**组合期主线程**——实测体感 0.5–2 秒。这是「正文分段」之外唯一"当下就会卡"的入口，与 prompt 语义无关（纯渲染）。
+- **改了什么**：
+  - **美化移出主线程**：`ToolJsonSection` 改 `produceState` + `Dispatchers.Default`（解析期显示「格式化中…」）；**超 20 万字符直接按原文铺**（`ToolPrettifyMaxChars`，连 parse 都省）。
+  - **分行分段**：新 `ToolResultPaging.kt`（纯函数）——页 = **300 行**或 **2 万字符**取先到、单行永不拆页、**超 2 万字符才启用**；首帧只 `substring(0, offsets[endLine])` 铺第一页，末尾复用 `BodyLoadMoreRow`（进入视口下方一屏半内自动铺下一批）。
+  - **复制语义保持完整**：`MarkdownCodeBlock` 新增 `copyText: String = code`（默认不变），弹层传整段美化后原文 ⇒ **长按复制的仍是全量**，不是当前页。
+  - **拆文件**：`ToolSection` / `ToolJsonSection` / `prettifyJson` 自 `ToolStep.kt` 拆入新 `ToolResultSections.kt`（原文件加改动触 300 行硬门）。
+- **影响什么逻辑（关键拍板）**：工具结果/参数是**数据不是阅读流**，所以用「行分页」而不是正文的「块分页」——行边界对等宽文本天然安全；prompt / DB / 协议零改动（`pages` 是 `rememberSaveable` UI 态，`copyText` 只影响剪贴板内容源）。
+- **验证**：`ToolResultPagingTest` 6 例（偏移表含末位 / 300 行先到 / 2 万字符先到 / 超长单行不拆 / 多页无重叠 / 页数夹边界与空文本）；`:feature:chat:testDebugUnitTest` **53 文件 307 例 0 败**、`lineGate` 硬门过、`:app:assembleRelease` 绿；出包 `minechat-release-20261023-16-33.apk`（**装机待设备**）。回滚点 tag `rollback-20261023-tool-sheet-paging-start`。
+- **连带**：FILETREE（ToolStep 描述 + ToolResultSections / ToolResultPaging / ToolResultPagingTest 三节点 + MarkdownCodeBlock 的 copyText）；`design/docs/渲染/渲染管线与流式时序.md`（ToolStep 段落追加弹层防卡三件）。
+
 ## 2026-10-23 · 单条正文块级分段渲染（超长消息首帧只铺一页，续加载行一屏半内预取）
 
 - **背景**：消息列表有两层虚拟化，但第二层（消息内部）缺失——`MarkdownText` 把 `document.body().childNodes()` **一次全铺**，一条 10 万字消息 = 约 5 千行一次测量排版（3–6MB、首帧 100–300ms），百万字级则秒级起跳；消息分页的「单条永不跨页」又不接这一层。用户口径：**不省 token（agent 要全量上下文），只减少前端渲染量求流畅**。

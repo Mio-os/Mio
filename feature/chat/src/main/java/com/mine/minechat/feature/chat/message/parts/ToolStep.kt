@@ -36,21 +36,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.feature.chat.R
-import com.mine.minechat.feature.chat.message.parts.richtext.MarkdownCodeBlock
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.log.ProbeGate
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import kotlinx.serialization.json.Json
 
 // 工具执行中呼吸动画参数：图标与标题在半透明~全亮间往复，模拟「逐渐高亮」的加载特效
 private const val ToolRunningAlphaMin = 0.35f
 private const val ToolRunningAlphaMax = 1f
 private const val ToolRunningPulseMillis = 900
-
-// 工具分区正文用的 JSON 美化器（标准缩进 2 空格；解析失败由调用方兜底原样返回）
-private val ToolJson = Json { prettyPrint = true; ignoreUnknownKeys = true }
 
 /**
  * 单个工具调用步骤：MCP 图标（对齐设置页 MCP 入口）+ 「工具：名称」摘要行，仅占时间线一行。
@@ -228,37 +223,3 @@ private fun ToolResultSheet(
         )
     }
 }
-
-/**
- * 工具详情分区壳：小标题 + 任意内容体（弹窗各分区的唯一同形容器——JSON 段走 [ToolJsonSection]，
- * diff 预览直接传 [ToolDiffBlock]；标题样式/间距只此一处）。
- */
-@Composable
-private fun ToolSection(title: String, content: @Composable () -> Unit) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.secondary,
-        )
-        content()
-    }
-}
-
-/** JSON 分区：参数/结果文本经 [MarkdownCodeBlock] 美化渲染（**长按整块复制**，对齐代码块通道）。 */
-@Composable
-private fun ToolJsonSection(title: String, body: String) {
-    ToolSection(title = title) {
-        MarkdownCodeBlock(
-            code = remember(body) { prettifyJson(body) },
-            language = "json",
-        )
-    }
-}
-
-/** JSON 美化：合法 JSON 重新序列化为标准缩进格式（2 空格、大括号换行分层）；非 JSON（纯文本结果）原样返回。 */
-private fun prettifyJson(raw: String): String =
-    runCatching { ToolJson.encodeToString(Json.parseToJsonElement(raw)) }.getOrDefault(raw)
