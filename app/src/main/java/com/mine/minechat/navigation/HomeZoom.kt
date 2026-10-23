@@ -34,8 +34,8 @@ import com.mine.minechat.core.designsystem.component.LocalHomeZoomAnchor
 // 形状自胶囊矩形逐帧 morph 至全屏 + 新旧内容交叉淡化；参照 AOSP SystemUI `TransitionAnimator`
 // 〔bounds+圆角逐帧 lerp、SRC 挖洞〕与 MDC `MaterialContainerTransform`〔drawable mask、分段
 // 阈值交叉淡化〕，参照库拉于 D:\Mine。两页各自的「在场度」进度源与转场载体机制原样保留）——
-internal const val HomeEnterMillis = 420   // 进 Home 时长（形状自胶囊长满全屏）
-internal const val HomeExitMillis = 360    // 回 Chat 时长（镜像回放：全屏收回胶囊）
+internal const val HomeEnterMillis = 360   // 进 Home 时长（2026-10-23 用户令 420→360：追简洁快速，别让人觉着卡）
+internal const val HomeExitMillis = 300    // 回 Chat 时长（镜像回放；2026-10-23 用户令 360→300）
 /** 形状内容淡入速度倍率（进场 40% 即全不透明——交叉淡化的「新页」侧）。 */
 private const val HomeAlphaSpeed = 2.5f
 /** 聊天页（旧内容侧）交叉淡化完成点：在场度低于此值即全透明。 */

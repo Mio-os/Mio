@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-23 · chat↔home morph 提速：进入 420→360ms、退出 360→300ms
+
+- **改了什么**（用户令「进入太慢，感觉像我们自己卡了一样；现在追简洁快速高效」）：`HomeEnterMillis` **420→360**、`HomeExitMillis` **360→300**（`app/navigation/HomeZoom.kt` 两个常量；两页共用时间轴机制不变，`chatVisibility` 按角色反向取时长仍对齐）。**只改这两个值，其余动效零改动**（页签翻屏 300ms / 指示器 spring 用户已认可）。
+- **影响什么逻辑**：纯时长——morph 形状长大与缩回更快；`NavTransitions.HomePush/HomePop` 载体是**同值常量引用**，转场时钟与进度自动同步（不存在载体与 tween 错轴）。
+- **验证**：`:app:assembleRelease` + `lineGate` 绿；出包 `minechat-release-20261023-13-38.apk`，**装机待设备（离线）**。
+- **连带**：FILETREE（NavTransitions 节点时长标注）。
+
 ## 2026-10-23 · 页签内容改「真·整幅衔接推」（翻屏式左右滑，弃 1/4+淡化含蓄版）
 
 - **改了什么**（用户否掉含蓄版：「不行，这样不好看。给它换成那种真正的左右滑动……就像手机屏幕左右滑动去另一屏，本来就是衔接的」；回滚点 `rollback-20261023-tab-shared-axis-start` 已含上一版）：
