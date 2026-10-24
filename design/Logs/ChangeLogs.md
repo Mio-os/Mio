@@ -3,6 +3,17 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-24 · chat↔home 转场再提速按人眼感知重标定：进入 360→240ms、退出 300→200ms
+
+- **触发**：用户「视觉上很慢的样子？按人的视觉来看应该多少毫秒」（距 2026-10-23 那次 420/360→360/300 仅一天）。用户拍板按建议值落地。
+- **归因（量化，非手感）**：按设备真实几何逐帧算（412×915dp / 密度 2.75 / 胶囊 128×32dp / `FastOutSlowIn`）：现 360ms 下**内容在 112ms 就全不透明**（此刻 morph 窗口只占屏 25%），面积到 90% 用 228ms，**余下 248ms（占全长 69%）纯粹是「内容已到位、只剩边缘在扩张」的死尾巴**；300ms 回程同理（94ms 全亮 / 190ms 到 90% / 206ms 死尾巴）。另加两点：起步有 ~40–50ms 位移不足 5% 的「没动静」段（`FastOutSlowIn` acceleration 段），以及相对业界基准（MDC `MaterialContainerTransform` 默认进 300 / 出 250）本就长约 20%。
+- **改了什么**：`HomeEnterMillis` **360→240**、`HomeExitMillis` **300→200**（`app/navigation/HomeZoom.kt` 两个常量，维持进出 1.2 比例）。**只改时长，easing / 淡入倍率 / 形状 morph / 载体机制零改动**。
+  - 为什么不动 easing：`FastOutSlowIn`→`EmphasizedDecelerate` 能吃掉起步迟滞，但峰值帧位移从 ~140px/帧 跳到 ~680px/帧（8 倍），低端机掉帧风险高；已定「一次只动一个变量」，手感不够再单独换曲线。
+  - `HomeAlphaSpeed = 2.5` 保持：240ms 下内容 97ms 全亮，感知上比 360ms 时（112ms）更早到位。
+- **影响什么逻辑**：纯时长。`NavTransitions.HomePush/HomePop` 是**同值常量引用** ⇒ 载体时钟自动跟随；两页 `pageVisibility` 的 tween 同样取常量 ⇒ 三处仍同轴（这是 nav3 子转场与贴片载体对齐的前提，破坏它会出现「progress 与 fraction 错轴」）；预测返回 seek 时长同步变短。
+- **验证**：`:app:compileDebugKotlin` 绿、`lineGate` 硬门通过（242 tasks）。**未出包**（按用户历史口径，手感走查前先不构建）。预期指标：内容 97ms 全亮 / 152ms 到面积 90% / 峰值 209px/帧（原 140）。
+- **文档**：FILETREE `NavTransitions.kt` 节点时长标注 360/300→240/200；ChangeLogs 本条。
+
 ## 2026-10-24 · 偏好首页「调试」入口换图标：新增 Ic_Settings_Developer，源 design/SVG/developer_tiaoshi.svg
 
 - **触发**：用户指定 `design/SVG/developer_tiaoshi.svg` 换掉偏好设置首页「调试」那个入口的图标，要求「转回 image vector」、改动单独验证、**不要出包**。
