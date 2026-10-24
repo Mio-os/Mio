@@ -54,7 +54,8 @@ internal fun MemoryReorderableList(
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(top = Dimens.spacingM),
+        // 底部避让悬浮页签药丸（骨架规约：宿主滚动容器自持 segmentTabClearance）
+        contentPadding = PaddingValues(top = Dimens.spacingM, bottom = Dimens.segmentTabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {
         items(files, key = { it.rowKey() }) { file ->

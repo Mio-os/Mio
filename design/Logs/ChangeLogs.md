@@ -3,7 +3,18 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
-## 2026-10-24 · chat↔home 转场再提速按人眼感知重标定：进入 360→240ms、退出 300→200ms
+## 2026-10-24 · 修正页签骨架页边距被当成裁剪边界：边距下沉进滑动页，记忆页补底部避让
+
+- **触发**：用户报「切换『用户画像 / 综合记忆』页签时，页面四周像被一个框盖住、外边距不显示」。用户给出「纸」语义裁定：整页是纸、顶栏是迫不得已的实体，左右留白**只为好看，不为裁剪**。
+- **归因（结构性，非参数）**：2026-10-23 引入 `TabContentTransition.Slide` 时，`pageSideInset` 挂在 `AnimatedContent` **外侧**，导致 `clipToBounds` 的裁剪矩形 = 内容列（屏宽−32dp），边距带永远静止、两屏只在写字区内可见 ⇒ 观感「一圈框」。裁剪只该负责「不画到屏外」。
+- **改了什么**：
+  - `SettingsTabsPage`：页签形态把 `horizontalPadding` 从外层 Column **下沉到 AnimatedContent 内层 Column**（随内容一起滑），`clipToBounds` 保留但矩形回到整屏；**单页形态（tabs == null）逐字不变**（边距仍挂外层）；底部药丸消费路径零改动（2026-10-22「药丸被挤窄」修复不回退）。调用方签名与 9 个消费页**零改动**。
+  - 记忆页补骨架规约的底部避让：`MemoryReorderableList` 的 `contentPadding` 与 `AssistantMemoryScreen` 降级分支的 `verticalScroll` 内衬各补 `bottom = Dimens.segmentTabClearance`（108dp）。此前滚到最后一卡被悬浮药丸永久压住一截。
+- **影响什么逻辑**：横向转场视觉口径（6 个 `horizontalPadding = true` 消费页：记忆 / 预设条目编辑 / 世界书条目编辑 / 知识库详情 / 工作环境详情 / 助手思考）；记忆页滚动末端内衬。`SettingsPage`（单滚动骨架）不套动画，不受影响。
+- **验证**：`:core:designsystem` / `:feature:memory` / `:app` compileDebugKotlin 全绿，`lineGate` 通过；**未出包**。
+- **回滚点**：`git tag rollback/pre-tabs-inset-20261024`（adb7ad2f）。
+- **文档**：ui-rules.md §3 骨架条目补「页边距 = 排版留白，不是动画裁剪边界」；ChangeLogs 本条。
+
 
 - **触发**：用户「视觉上很慢的样子？按人的视觉来看应该多少毫秒」（距 2026-10-23 那次 420/360→360/300 仅一天）。用户拍板按建议值落地。
 - **归因（量化，非手感）**：按设备真实几何逐帧算（412×915dp / 密度 2.75 / 胶囊 128×32dp / `FastOutSlowIn`）：现 360ms 下**内容在 112ms 就全不透明**（此刻 morph 窗口只占屏 25%），面积到 90% 用 228ms，**余下 248ms（占全长 69%）纯粹是「内容已到位、只剩边缘在扩张」的死尾巴**；300ms 回程同理（94ms 全亮 / 190ms 到 90% / 206ms 死尾巴）。另加两点：起步有 ~40–50ms 位移不足 5% 的「没动静」段（`FastOutSlowIn` acceleration 段），以及相对业界基准（MDC `MaterialContainerTransform` 默认进 300 / 出 250）本就长约 20%。

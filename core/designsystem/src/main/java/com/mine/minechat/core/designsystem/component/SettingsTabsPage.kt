@@ -126,14 +126,22 @@ fun SettingsTabsPage(
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
         ) {
             // content 全高：内容可滚进悬浮条背后（「穿过」效果），tabBody weight(1f) 语义保留
-            // 水平页边距只加在内容列上——底栏自己只吃一份 pageSideInset，否则两层叠加会把药丸挤窄
+            // 水平页边距只加在内容上——底栏自己只吃一份 pageSideInset，否则两层叠加会把药丸挤窄
             // （2026-10-22 修复：提供商与记忆页底栏宽度不一致）。
+            //
+            // **页边距是排版留白，不是动画裁剪边界（2026-10-24 用户裁定「纸」语义）**：
+            // 页签形态下它下沉到**滑动页内部**（随内容一起走），裁剪框回到整屏——
+            // 旧版挂在 AnimatedContent 外侧，使 clipToBounds 的矩形 = 内容列（屏宽−32dp），
+            // 16dp 边距带静止不动，观感是「四周被一圈框框住、像被裁了」。
+            // 单页形态无动画无裁剪，边距仍挂外层，行为逐字不变。
+            val outerSidePadding =
+                if (horizontalPadding && tabs == null) Modifier.padding(horizontal = Dimens.pageSideInset) else Modifier
+            val pageSidePadding =
+                if (horizontalPadding && tabs != null) Modifier.padding(horizontal = Dimens.pageSideInset) else Modifier
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(
-                        if (horizontalPadding) Modifier.padding(horizontal = Dimens.pageSideInset) else Modifier
-                    ),
+                    .then(outerSidePadding),
             ) {
                 if (tabs == null) {
                     // 单页形态：逐字保持旧行为（无动画、无额外容器）
@@ -144,14 +152,17 @@ fun SettingsTabsPage(
                         transitionSpec = { tabContentTransform(contentTransition) },
                         contentAlignment = Alignment.TopStart,
                         label = "settingsTabsContent",
-                        // clipToBounds 是整幅滑动的前提：滑出的那屏必须裁在内容区边界
-                        //（否则带水平内边距的页面会看见它露在边距里）
+                        // clipToBounds 只负责「不画到屏外」：整屏宽的裁切盒，滑动页整幅进出
                         modifier = Modifier
                             .fillMaxSize()
                             .clipToBounds(),
                     ) { animatedTab ->
                         // 内层 Column 提供 ColumnScope：调用方的 tabBody weight(1f) 照旧求值
-                        Column(modifier = Modifier.fillMaxSize()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(pageSidePadding),
+                        ) {
                             content(animatedTab)
                         }
                     }

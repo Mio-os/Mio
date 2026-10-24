@@ -214,7 +214,8 @@ internal fun AssistantMemoryContent(
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(top = Dimens.spacingM),
+                    // 底部避让悬浮页签药丸（骨架规约：宿主滚动容器自持 segmentTabClearance）
+                    .padding(top = Dimens.spacingM, bottom = Dimens.segmentTabClearance),
                 verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
             ) {
                 CardGroup {
