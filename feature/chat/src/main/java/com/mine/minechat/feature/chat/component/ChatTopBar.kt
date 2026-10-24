@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.style.SurfaceStyle
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
 import com.mine.minechat.feature.chat.ChatUiState
@@ -103,7 +104,8 @@ internal fun ChatTopBarSimple(
     glassBlur: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    // 底盘风格 = 输入框同槽（玻璃闸与采样源在位才真起毛，否则颗粒 + 发丝描边）
+    // 底盘风格 = 输入框同槽（玻璃闸与采样源在位才真起毛，否则颗粒 + 发丝描边）。
+    // 在**行层**解析一次、两颗圆共用：风格包解析是组合期配方，别让每颗圆各算一遍。
     val surfaceStyle = surfaceStylePack(glassBlur && hazeState != null).composer
     Row(
         modifier = modifier
@@ -121,15 +123,15 @@ internal fun ChatTopBarSimple(
             icon = AppIcons.Chat_Menu,
             contentDescription = stringResource(R.string.chat_open_menu),
             onClick = onMenuClick,
+            surfaceStyle = surfaceStyle,
             hazeState = hazeState,
-            glassBlur = glassBlur,
         )
         ChatTopBarCircleButton(
             icon = AppIcons.Chat_New,
             contentDescription = stringResource(R.string.chat_new_chat),
             onClick = onNewChatClick,
+            surfaceStyle = surfaceStyle,
             hazeState = hazeState,
-            glassBlur = glassBlur,
         )
     }
 }
@@ -138,21 +140,25 @@ internal fun ChatTopBarSimple(
  * 简洁形态的单颗圆按钮：底盘（输入框同槽 [surfaceStylePack] 的 composer 槽——填充 + 颗粒/玻璃 + 描边）
  * + 居中图标。用 [Box] 而非给 [Icon] 挂 padding：`surface` 只作用在 40dp 圆上，
  * 图标单独钉死 [topBarCircleIconSize]，不受 padding 与 painter 固有尺寸的相互钳制。
+ *
+ * ⚠ [hazeState] 必须带进 `surface(...)` 的第三个实参：玻璃态（Glass 填充）在没有采样源时
+ * **降级成 tint 平涂**（`SurfaceModifier` 的 fallback 分支）——底色有了、模糊和颗粒都没有，
+ * 与输入框同槽却不同观感。2026-10-24 用户报障「开了毛玻璃这里却没应用」即此因。
  */
 @Composable
 private fun ChatTopBarCircleButton(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
+    surfaceStyle: SurfaceStyle,
     hazeState: HazeState?,
-    glassBlur: Boolean,
 ) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(topBarCircleSize)
             // surface 收口：玻璃闸开且采样源在位 = 真毛玻璃 + 发丝描边；否则颗粒 + 发丝描边
-            .surface(surfaceStylePack(glassBlur && hazeState != null).composer, CircleShape)
+            .surface(surfaceStyle, CircleShape, hazeState)
             .clickable(onClick = onClick),
     ) {
         Icon(

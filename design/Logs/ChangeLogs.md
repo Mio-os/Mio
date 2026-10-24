@@ -3,6 +3,19 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-24 · 修简洁顶栏圆底盘不吃「毛玻璃效果」：`surface()` 漏传 hazeState 落 fallback 平涂
+
+- **触发**：用户报障——布局设「简洁」后主聊天页左上/右上两颗圆底盘，开了「外观·动效·毛玻璃效果」却没有毛玻璃（只像噪声颗粒）。用户原话定性：「这个页面包括这两个也是要进行毛玻璃效果的；关掉就跟其他组件一样噪声加颗粒——保证 UI 风格一致性」。
+- **根因**：`ChatTopBarCircleButton` 里 `.surface(surfaceStylePack(glassBlur && hazeState != null).composer, CircleShape)` —— `Modifier.surface(style, shape, hazeState = null)` 的**第三个实参没传**。风格包选择本身是对的（玻璃开 ⇒ `mineGlassPack()` ⇒ composer 槽 = `SurfaceFill.Glass`），但 `SurfaceModifier` 拿不到采样源就走降级分支 `background(f.tint, shape)` ⇒ **tint@0.6 平涂**：既没有模糊，**也没有颗粒**。也就是说比报障更糟——玻璃开是「纯平涂」，玻璃关才是正常的颗粒态。对照输入框 `ComposerBar.kt:214` 同槽却是 `.surface(surfaceStyle, bubbleShape, hazeState)`，同配方不同观感，一眼可见。
+- **改了什么**（只动 `feature/chat/component/ChatTopBar.kt`）：
+  - `ChatTopBarCircleButton` 参数由 `(hazeState, glassBlur)` 改为 `(surfaceStyle, hazeState)`，内部 `.surface(surfaceStyle, CircleShape, hazeState)`；
+  - 风格包**上提到行层解析一次**（原每颗圆各算一遍 `surfaceStylePack()`；行层那行 `val surfaceStyle` 原先是死代码），两颗圆共用同一 `SurfaceStyle`；
+  - KDoc 补 ⚠ 说明：Glass 填充缺采样源会落 fallback 平涂，这是本 bug 的形态，防止再次漏传。
+- **影响逻辑**：毛玻璃**开** ⇒ 圆底盘 = 真 haze 采样（采样源仍是 `ChatScreenFrame` 的背景层，与输入框/气泡同源同配方）+ tint@0.6 + 发丝描边；毛玻璃**关** ⇒ 与原先一致走 `mineSolidPack()` 的 `SurfaceFill.Grain`（混色底 + softlight 颗粒 + 发丝描边），**零变化**。组合期每帧少两次 `surfaceStylePack` 解析。
+- **边界（非 bug，已与用户对齐）**：haze 采样源只有背景层一处 ⇒ 圆底盘模糊的是页面背景，不是从下面滚过的消息文字（与输入框、气泡现状完全一致）。若要「消息透过圆底盘可见」需把消息列表也挂成采样源，属另一条技术线，本次不做。
+- **验证**：`:feature:chat:compileDebugKotlin` + `:app:compileDebugKotlin` 绿、`lineGate` 硬门通过。**未出包**（按用户口径，待手感/观感走查）。
+- **文档**：FILETREE `ChatTopBar.kt` 条目补「hazeState 必须传进 surface 第三实参」警告；ChangeLogs 本条。
+
 ## 2026-10-24 · 修正页签骨架页边距被当成裁剪边界：边距下沉进滑动页，记忆页补底部避让
 
 - **触发**：用户报「切换『用户画像 / 综合记忆』页签时，页面四周像被一个框盖住、外边距不显示」。用户给出「纸」语义裁定：整页是纸、顶栏是迫不得已的实体，左右留白**只为好看，不为裁剪**。
