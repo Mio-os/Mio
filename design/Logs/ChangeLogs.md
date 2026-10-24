@@ -13,7 +13,7 @@
   4. 布局页「顶栏布局」说明压成单行「简洁=全屏 / 普通=顶栏」+ `maxLines = 1`
 - **明确未做**：home 底栏「+」圆圆心是否上提到 docked（一半栏外一半栏内）——用户「暂时不动，等找更好的方案」。相关技术评估（父边界/命中测试、网兜 `cy` 联动、转场锚点错位）已在本轮对话中讲清，**代码零改动**。
 - **验证**：`:app:assembleRelease` 绿（1044 tasks，1m52s）+ `lineGate` 硬门通过；`apksigner verify` 通过，签名主体 `CN=MineChat`（SHA-256 `da9c8db3…`，与既有 release 同证书）；产物 10,008,483 B 已复制到 `装机包/`。
-- **未装机**：`adb devices` 当前无设备（`no devices/emulators found`）——用户接上设备后跑 `adb install -r` 覆盖安装即可（数据保留）。
+- **装机**：`adb install -r` 成功（设备 `ca772abf`，`lastUpdateTime=2026-10-24 13:17:52`）——**数据保留**；monkey 拉起后进程存活（pid 31353）、`topResumedActivity=MainActivity`、logcat 无 `FATAL EXCEPTION`。手感/观感走查归用户。
 
 ## 2026-10-24 · 布局页「顶栏布局」说明文案压成单行「简洁=全屏 / 普通=顶栏」
 
