@@ -340,7 +340,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── SettingsUiState.kt · 设置状态：colorMode + themeId/dynamicColor/customThemes + fontGroupId + 偏好开关面（含 mermaid/richHtml 富内容两门，T8）
 │   │       │   ├── SettingsViewModel.kt · 设置 VM：读 themeSettings/effectSettings/preferenceSettings/fontSettings + 各 set（含 onRichHtmlToggle 富内容 B 门）+ 自定义主题保存/删除
 │   │       │   ├── SettingsScreen.kt · 设置主页内容（home 的「设置」页签，由 app 壳经 HomeScreen(settingsSlot) 注入）：钉死顶栏（component/SettingsTabTopBar）+ 滚动列首用户头（component/SettingsUserHeader）+ 五大分区分组气泡（服务配置在 component/SettingsServiceGroup，通用/功能/数据/调试四气泡在 component/SettingsGroups）；不套 SettingsPage 骨架、不铺底色（底色归页签容器）；2026-10-19 ③起底栏悬浮盖板——本页内容全出血铺到屏底从栏底滚过，收 bottomOverlayInset（app 壳经接缝传入的悬浮栏总高）垫滚动末端内衬；15 子页各自套 SettingsPage 骨架
-│   │       │   ├── SettingsPreferencesScreen.kt · 偏好设置首页：五入口（外观/聊天/**布局**/通用/调试）融合成一个气泡 → 各自子页（布局 2026-10-24 新增，位置 = 聊天下方、通用上方，图标 AppIcons.Layout，副标题「组件的形式以及布局方式」）
+│   │       │   ├── SettingsPreferencesScreen.kt · 偏好设置首页：五入口（外观/聊天/**布局**/通用/调试）融合成一个气泡 → 各自子页（布局 2026-10-24 新增，位置 = 聊天下方、通用上方，图标 AppIcons.Layout，副标题「组件的形式以及布局方式」；调试入口图标 = AppIcons.Settings_Developer，2026-10-24 起换源 developer_tiaoshi.svg）
 │   │       │   ├── PreferenceLayoutScreen.kt · 偏好·布局子页（2026-10-24）：分区「主页面」→ 顶栏布局两档滑动胶囊（简洁默认 / 普通）；简洁 = 悬浮圆底盘按钮 + 吃「毛玻璃效果」闸，普通 = 现行标题顶栏
 │   │       │   ├── Preference{Visual,Chat,General,Debug}Screen.kt · 偏好·外观/聊天/通用/调试四子页（聊天页 = 内容渲染五门〔Markdown/公式/正文 HTML/图表 Mermaid/代码块 HTML——后两门 = 富内容 A/B 门，正文 vs 代码块文案区分坑点 #15〕+ 消息展示六项 + 聊天行为三开关，三分区气泡在 component/PreferenceChatGroups.kt，聊天行为三项仅落盘未接线；通用页 = 启动逻辑单气泡〔已接启动恢复链〕；调试页 = 网络「记录 HTTP 响应体」单气泡〔仅落盘未接线〕；外观页三分区气泡在 component/PreferenceVisualGroups.kt，本页只留接线 + 字号/字重滚轮弹窗）
 │   │       │   ├── SettingsThemeConfigScreen.kt · 主题配置页壳：VM 注入 + SettingsPage 骨架分发 + 创建模式弹窗与删除确认宿主 + 动态颜色提示；两块区块 UI 在 component/ThemePresetSection.kt（预设主题网格）与 component/CustomThemeSection.kt（区块头「新建」行 + 自定义主题列表 + 四象限色块圆）；区块空态 = 公共 EmptyStateHint（in-flow 档）
@@ -1608,7 +1608,8 @@ MineChat/  (D:\Mine\MineChat)
 │           │           ├── Ic_Settings_Delete.kt     · 设置·删除（垃圾桶轮廓 delete outline；源 design/SVG/删除.svg Material Symbols 960 空间换算 ÷40，四子路径单 Path nonZero 环绕镂空）
 │           │           ├── Ic_Settings_Edit.kt       · 设置·编辑
 │           │           ├── Ic_Settings_Feature.kt    · 设置·功能
-│           │           ├── Ic_Settings_Interaction.kt · 设置·交互
+│           │           ├── Ic_Settings_Developer.kt · 设置·调试（开发者窗口+三格区块，fill；源 design/SVG/developer_tiaoshi.svg〔Material Symbols 960 栅格 + group 平移〕；偏好首页「调试」入口专用）
+│           │           ├── Ic_Settings_Interaction.kt · 设置·交互（当前无消费方，留作原料）
 │           │           ├── Ic_Settings_Knowledge.kt  · 设置·知识库（三层数据库圆柱 database，fill；源 design/SVG/rag.svg Material Symbols 960 空间换算（÷40、y+24）；功能配置分区入口（MCP 下方）+ AppIcons.Settings_Knowledge）
 │           │           ├── Ic_Settings_Logcat.kt     · 设置·LogCat（系统日志抓取，功能调试分区入口）
 │           │           ├── Ic_Settings_Mcp.kt        · 设置·MCP

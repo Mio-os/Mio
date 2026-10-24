@@ -3,6 +3,18 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-24 · 偏好首页「调试」入口换图标：新增 Ic_Settings_Developer，源 design/SVG/developer_tiaoshi.svg
+
+- **触发**：用户指定 `design/SVG/developer_tiaoshi.svg` 换掉偏好设置首页「调试」那个入口的图标，要求「转回 image vector」、改动单独验证、**不要出包**。
+- **改了什么**：
+  - 新增 `core/designsystem/icon/imagevector/Ic_Settings_Developer.kt`：Material Symbols 960 栅格，`viewportWidth/Height = 960` + `group(translationY = 960f)` 把源图 y∈[-960,0] 还原到正区间（同 `Ic_Settings_Tools` / `Ic_Settings_Memory` 手法），fill 风格单 path。path 数据与源 SVG **逐字符一致**。
+  - `AppIcons`：`Settings_Interaction` → `Settings_Developer`（入口一行 + import 一行）。
+  - `SettingsPreferencesScreen`：调试入口 `icon = AppIcons.Settings_Developer`，其余四入口不动。
+  - 旧原料 `Ic_Settings_Interaction.kt` / `AppIcons.Settings_Interaction` **保留未删**（现无消费方），改由用户决定是否清理。
+- **尺寸口径**：新图标包围盒 20×18、中心 (12,12)，旧交互图标 20.5×20.5；偏好首页同组 `Layout` 为 20×20、`ui` 为 20×16，故**不套 §3.6-6 的「缩到 18」缩放**（那是一例外来 SVG 画框虚标的补救；本族本就是满栅格族，缩了反而不齐），只做 y 平移还原。
+- **验证**：① 像素对拍——源 SVG 与「viewport 960 + 平移 +960」各自栅格化 480×480，逐像素 diff = **0 / 230400**；② `:core:designsystem:compileDebugKotlin`、`:feature:settings:compileDebugKotlin`、`:app:compileDebugKotlin` 全绿；`lineGate` 硬门通过；③ 同尺寸渲染对照（96px 网格）确认字形尺寸与偏好首页相邻图标一致。**未出包**（按用户要求）。
+- **文档**：FILETREE 代码区同步（新增条目 + 交互条目改为「无消费方」+ 偏好首页条目补图标来源）；ChangeLogs 本条。
+
 ## 2026-10-24 · 修正简洁顶栏的悬浮实现（两处结构性错误）：容器/内容内衬分工 + 系统状态栏全出血
 
 - **触发**：真机两轮报障。①「顶栏仍然把下面的信息挡住」；②「系统本身也是有一个导航栏的」——用户要的悬浮是**连系统状态栏一起全出血**，消息从状态栏底下穿过。回滚点 tag = `rollback-20261024-topbar-layout-start`。

@@ -50,7 +50,7 @@ import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Componen
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_ContextCompress
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Model
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Feature
-import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Interaction
+import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Developer
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Mcp
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Mcp_Outline
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Knowledge
@@ -151,7 +151,7 @@ object AppIcons {
     val Workenv_Linux: ImageVector get() = Ic_Workenv_Linux
     val Workenv_Shell: ImageVector get() = Ic_Workenv_Shell
     val Settings_Logcat: ImageVector get() = Ic_Settings_Logcat
-    val Settings_Interaction: ImageVector get() = Ic_Settings_Interaction
+    val Settings_Developer: ImageVector get() = Ic_Settings_Developer
     val Settings_Render: ImageVector get() = Ic_Settings_Render
     val Settings_Theme: ImageVector get() = Ic_Settings_Theme
     val Settings_Component: ImageVector get() = Ic_Settings_Component

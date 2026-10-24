@@ -82,7 +82,7 @@ private fun SettingsPreferencesScreenContent(
                 onClick = onGeneralClick,
             )
             preferenceItem(
-                icon = AppIcons.Settings_Interaction,
+                icon = AppIcons.Settings_Developer,
                 title = R.string.settings_group_debug,
                 supporting = R.string.settings_group_debug_desc,
                 onClick = onDebugClick,
