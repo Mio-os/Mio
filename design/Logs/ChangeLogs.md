@@ -12,7 +12,7 @@
   - 记忆页补骨架规约的底部避让：`MemoryReorderableList` 的 `contentPadding` 与 `AssistantMemoryScreen` 降级分支的 `verticalScroll` 内衬各补 `bottom = Dimens.segmentTabClearance`（108dp）。此前滚到最后一卡被悬浮药丸永久压住一截。
 - **影响什么逻辑**：横向转场视觉口径（6 个 `horizontalPadding = true` 消费页：记忆 / 预设条目编辑 / 世界书条目编辑 / 知识库详情 / 工作环境详情 / 助手思考）；记忆页滚动末端内衬。`SettingsPage`（单滚动骨架）不套动画，不受影响。
 - **验证**：`:core:designsystem` / `:feature:memory` / `:app` compileDebugKotlin 全绿，`lineGate` 通过；**已出包** `minechat-release-20261024-11-35.apk`（10.0 MB，assembleRelease 绿，1m51s）。
-- **装机**：`adb devices` 空列表，暂未装机——设备连接后 `adb install -r` 覆盖即可（数据保留）。
+- **装机**：`adb install -r` 已装机（数据保留）——真机 RMX3823（ca772abf），`lastUpdateTime=2026-10-24 11:40:01`。注：首次 `adb devices` 空列表系 adb server 陈旧，`adb reconnect offline` 后恢复。
 - **回滚点**：`git tag rollback/pre-tabs-inset-20261024`（adb7ad2f）。
 - **文档**：ui-rules.md §3 骨架条目补「页边距 = 排版留白，不是动画裁剪边界」；ChangeLogs 本条。
 
