@@ -220,7 +220,7 @@
     <string name="settings_sub_home_page">主页面</string>
     <string name="settings_sub_home_page_desc">主页面的结构形态</string>
     <string name="settings_item_chat_header_style">顶栏布局</string>
-    <string name="settings_item_chat_header_style_desc">简洁 = 悬浮圆按钮 / 普通 = 标题顶栏</string>
+    <string name="settings_item_chat_header_style_desc">简洁=全屏 / 普通=顶栏</string>
     <string name="settings_chat_header_simple">简洁</string>
     <string name="settings_chat_header_normal">普通</string>
 </resources>

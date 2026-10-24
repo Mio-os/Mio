@@ -354,7 +354,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── AssistantHeaderChip.kt · 助手头像显示二选一芯片（SlideSelectChip 两档薄壳：助手/模型）
 │   │       │   │   ├── SidebarModeChip.kt · 侧边栏模式二选一芯片（SlideSelectChip 两档薄壳：覆盖/挤压）
 │   │       │   │   ├── ChatHeaderStyleChip.kt · 顶栏布局二选一芯片（SlideSelectChip 两档薄壳：简洁/普通，简洁默认居中）
-│   │       │   │   ├── LayoutGroups.kt · 布局子页分区气泡 LayoutHomePageGroup（「主页面」= 顶栏布局项 + 说明；后续主页面形态项同进本文件）
+│   │       │   │   ├── LayoutGroups.kt · 布局子页分区气泡 LayoutHomePageGroup（「主页面」= 顶栏布局项 + 单行说明「简洁=全屏 / 普通=顶栏」〔maxLines=1，原 22 字文案会被尾部 88dp 胶囊挤成两行，2026-10-24 压缩〕；后续主页面形态项同进本文件）
 │   │       │   │   ├── ColorModeIcon.kt   · 颜色模式图标
 
 │   │       │   │   ├── SettingsServiceGroup.kt · 「服务配置」气泡：助手/提供商/预设/世界书/正则表达式五入口（无状态只发回调）
