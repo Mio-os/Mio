@@ -80,10 +80,10 @@ internal class ChatGenerationRunner(
         val provider = providerRepo.getById(model.providerId) ?: error("未找到服务商「${model.providerName}」，可能已被删除。")
         // 无密钥也照常请求（对齐 MR：空 key 仍发 Authorization 头，成败交给服务端；兼容无密钥网关 / 本地 Ollama）
 
-        // 助手勾选的本地工具组（如 "moegirl"）→ 解析成要写进请求体的工具清单，再套用用户覆盖描述（内置默认为兜底）
+        // 工具组（会话快照优先，缺失回退助手；如 "agent"）→ 解析成要写进请求体的工具清单，再套用用户覆盖描述
         val overrides = toolDescriptionRepo.overrides.first()
-        val localTools = scope?.localTools ?: assistant.localTools
-        val enabledMcpTools = scope?.enabledMcpTools ?: assistant.enabledMcpTools
+        val localTools = resolveLocalTools(scope, sessionConfig, assistant)
+        val enabledMcpTools = resolveMcpTools(scope, sessionConfig, assistant)
         val toolDefinitions = toolCatalog.bindingTools(localTools, enabledMcpTools).map { tool ->
             val override = overrides[tool.definition.name]
             if (override == null) tool.definition else tool.definition.copy(description = override)

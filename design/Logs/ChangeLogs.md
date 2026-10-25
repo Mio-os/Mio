@@ -3,6 +3,15 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-25 · 修复会话级工具组未进请求：agent_run 等勾选被助手旧值覆盖
+
+- **触发**：用户反馈「本会话已经开启了派发子代理，为什么没有注入到工具里面？请求里没看见这一项工具」。
+- **根因**：会话工具页把勾选写入 `session.config.localTools`（#54 分流写），但 `ChatGenerationRunner` 生成主聊天时 `scope = null`，工具解析实际是 `scope?.localTools ?: assistant.localTools`——**完全跳过 sessionConfig**；`sessionConfig` 只传给了 prompt 组装。故会话级 `agent` / MCP 勾选不进请求，子代理路径因 `HeadlessTurnRunner` 显式填 scope 反而正常。
+- **改了什么**：新增 `resolveLocalTools` / `resolveMcpTools`（`GenerationScope.kt`）统一优先级 **无头 scope > 会话 config 快照 > 助手当前值**；`ChatGenerationRunner` 改用这两个函数。新增 `ToolSelectionTest` 4 例：会话快照优先、scope 优先、无快照回退助手、空快照=显式全关。
+- **影响逻辑**：主聊天/重生成现在真正消费会话级工具开关；已有会话若是在「助手页」后开的工具，因 config 快照已冻结，仍不会追溯——需在该会话工具页重新勾选或新建会话（这是 #47 快照制的预期语义）。无 schema 变更、不清库。
+- **验证**：`:feature:chat:testDebugUnitTest --tests ToolSelectionTest` 4 例绿；`:app:assembleDebug`、`:app:assembleRelease`、`lineGate` 绿。
+- **文档**：`design/docs/子代理会话实现.md`、`design/filetree/FILETREE.md`。
+
 ## 2026-10-25 · 子代理层级显式化：完整 UUID v4 + session_type/depth（主库 v39 清库）
 
 - **触发**：用户拍板——「改为 V4 UUID，并且不要前缀，添加一个新的字段来辨别他们是主会话还是并且添加深度那些东西……不要用太多特殊格式」；明确接受清库、`MAX_DEPTH = 1`。
