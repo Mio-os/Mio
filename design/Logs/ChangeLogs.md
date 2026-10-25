@@ -13,7 +13,7 @@
   - `ChatGenerationHost` 构造增加 `AgentEventBus` 并在 `onPersisted` 调结算钩子；主聊天宿主行为不变，仅多一条子代理类型判定。
 - **影响逻辑**：子代理页现在与主聊天共用顶栏两形态、标题规则、左下角模型入口、抽屉、重生成/分页/换肤/配置面板；页面不再有自己的标题或第二个模型按钮。子代理生成走主 `ChatSendCoordinator` / `ChatGenerationRunner`，依赖 `ChatScopedHostFactory` 隔离当前会话；派发路径仍走 `HeadlessTurnRunner`。无 schema 变更、不清库。
 - **回滚点**：分支/标签 `rollback-20261026-subagent-page-reuse-start`（`e431506e`）。
-- **验证**：`:app:compileDebugKotlin`、`:app:assembleDebug`、`:app:assembleRelease`、`lineGate` 硬门、`:feature:chat:testDebugUnitTest`、`:core:domain:test` 绿；当前无连接设备，未装机走查。
+- **验证**：`:app:compileDebugKotlin`、`:app:assembleDebug`、`:app:assembleRelease`、`lineGate` 硬门、`:feature:chat:testDebugUnitTest`、`:core:domain:test` 绿；`minechat-release-20261026-02-22.apk` 在 RMX3823 上 `adb install -r` 覆盖安装成功（数据保留，`lastUpdateTime=2026-10-26 02:23:42`），`MainActivity` 前台、进程存活；设备无可用聊天模型，功能走查待补。
 - **文档**：`design/docs/子代理会话实现.md`、`design/filetree/FILETREE.md`。
 
 ## 2026-10-25 · 全局审查 #47 零引用：思考 / 压缩 / 工具绑定全部归位会话快照
