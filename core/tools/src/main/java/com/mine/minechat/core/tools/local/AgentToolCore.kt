@@ -56,7 +56,7 @@ internal class SubagentRunStore(
         parentSessionId: String,
         assistantId: String,
         modelId: String?,
-        description: String?,
+        title: String?,
         task: String,
         originMessageId: String? = null,
     ) {
@@ -67,7 +67,7 @@ internal class SubagentRunStore(
         sessions.upsert(
             ChatSession(
                 id = childId,
-                title = (description ?: task).take(24),
+                title = (title ?: task).take(24),
                 assistantId = assistantId,
                 modelId = modelId,
                 createdAt = now,

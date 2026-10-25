@@ -44,10 +44,10 @@ class AgentRunTool(private val deps: AgentToolDeps) : Tool {
                         },
                     )
                     put(
-                        "description",
+                        "title",
                         buildJsonObject {
                             put("type", "string")
-                            put("description", "3-5 词短标题（供 UI 列表/页面标题显示；缺省回退任务原文单行，不进模型上下文）")
+                            put("description", "3-5 词短标题（供 UI 列表/页面标题显示；缺省回退任务原文前 24 字，不进模型上下文）")
                         },
                     )
                     put(
@@ -82,7 +82,7 @@ class AgentRunTool(private val deps: AgentToolDeps) : Tool {
         val assistant = deps.assistants.getById(session.assistantId)
             ?: return ToolResultContent("❌ 子代理缺少助手上下文（助手已删除）。", isError = true)
 
-        val description = arguments["description"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+        val title = arguments["title"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
         val modelId = arguments["model_id"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
             ?: session.modelId?.takeIf { it.isNotBlank() }
             ?: assistant.modelId
@@ -92,7 +92,7 @@ class AgentRunTool(private val deps: AgentToolDeps) : Tool {
 
         val started = deps.backgroundJobs.start(
             task = task,
-            description = description,
+            title = title,
             sessionId = sessionId,
             assistantId = session.assistantId,
             modelId = modelId,

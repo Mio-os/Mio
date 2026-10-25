@@ -99,16 +99,16 @@ class AgentRunToolTest {
         assertEquals(listOf("moegirl"), child.config?.localTools)
     }
 
-    /** 描述与模型覆盖落库（生成服务收到覆盖模型；会话行锁定）。 */
+    /** 标题与模型覆盖落库（生成服务收到覆盖模型；会话行锁定）。 */
     @Test
-    fun `描述与模型覆盖落库`() = runBlocking {
+    fun `标题与模型覆盖落库`() = runBlocking {
         val fakes = fakesWithContext()
         fakes.models.add(ModelInfo(id = "m2", wireId = "wire-2", name = "另一模型", providerId = "p1", abilities = setOf(ModelAbility.TOOL)))
 
         val result = tool(fakes).invoke(
             buildJsonObject {
                 put("task", "分析一下世界设定")
-                put("description", "设定分析")
+                put("title", "设定分析")
                 put("model_id", "m2")
             },
         )

@@ -33,7 +33,7 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
     /** 启动后台子代理：返回 jobId（= 子会话 id）或可读失败原因。 */
     suspend fun start(
         task: String,
-        description: String?,
+        title: String?,
         sessionId: String,
         assistantId: String,
         modelId: String?,
@@ -43,7 +43,7 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
         val childId = "sub-" + UUID.randomUUID().toString().take(8)
         val store = SubagentRunStore(deps.sessions, deps.assistants)
         try {
-            store.openChild(childId, sessionId, assistantId, modelId, description, task, originMessageId)
+            store.openChild(childId, sessionId, assistantId, modelId, title, task, originMessageId)
         } catch (e: Throwable) {
             release(sessionId)
             deps.events?.emit(

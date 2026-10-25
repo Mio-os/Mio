@@ -12,8 +12,9 @@
   - `AgentBackgroundJobs` 收敛为「建行 + 每父 5 条容量 + 委托 + 清运行态」；`AgentRunTool` 不再拼历史、不预写 user 行；`AgentToolCore.openChild` 改为继承父会话生效 `SessionConfig` 并过滤 agent 组（关闭嵌套）；`StartOutcome` 区分容量/建会话失败/生成服务拒收，失败时撤回空子行。
   - 子页面 `SubagentChatScreen` 改为可写：文本/附件发送走 `SessionTurnService`、停止走 `cancel`、顶栏可切模型（写会话 `modelId`）；新增 `SubagentChatParts.kt`；`AgentContinuation.kt` 删除。
   - **移除模型侧续聊工具 `agent_send` 全链**：删 `AgentSendTool` / `AgentSendToolTest`、`AgentBackgroundJobs.continueRun`、`AgentToolDeps.messages`；续聊只由用户进入子代理页手动发送，直接调 `SessionTurnService`，不占派发容量。
+  - `agent_run` 可选参数 `description` 改名 **`title`**（语义不变：只写 `ChatSession.title`，不进子代理上下文；缺省取 task 前 24 字）。
 - **影响逻辑**：子代理从 `TaskAgentRunner` + 硬编码系统提示 + ephemeral 报告，变成带 `parentSessionId` 的普通会话；与普通会话仅入口、结算两点差异；父会话数据/草稿/思考/工具过程不继承；孙代结果不得跨层直传。**推翻**旧 `任务代理` D10/D14 与《提示词模式路由》D8 的子代理描述（`任务代理` D12 主链路不收编不变），新口径见 `design/功能/子代理会话化/方案.md` + `design/docs/子代理会话实现.md`。
-- **验证**：`:core:tools:testDebugUnitTest` 绿（`AgentRunToolTest` 7 例，`FakeTurnService`）；`:core:domain:test` 绿（`SubagentSettlementTest` 4 例）；`:app:assembleDebug`、`:app:assembleRelease` 绿；`lineGate` 硬门绿。release 包 = `minechat-release-20261025-21-21.apk`（9.53MB）；**已装机**（RMX1971，`adb install -r` = Success，数据保留），启动后 `MainActivity` 前台、进程存活、无 FATAL；无可用聊天模型，Koin 图/真机首轮生成/子代理走查未验。
+- **验证**：`:core:tools:testDebugUnitTest` 绿（`AgentRunToolTest` 7 例，`FakeTurnService`）；`:core:domain:test` 绿（`SubagentSettlementTest` 4 例）；`:app:assembleDebug`、`:app:assembleRelease` 绿；`lineGate` 硬门绿。release 包 = `minechat-release-20261025-21-44.apk`（9.53MB）；**已装机**（RMX1971，`adb install -r` = Success，数据保留），启动后 `MainActivity` 前台、进程存活、无 FATAL；无可用聊天模型，Koin 图/真机首轮生成/子代理走查未验。
 - **文档**：新增 `design/功能/子代理会话化/方案.md`、`design/docs/子代理会话实现.md`；`任务代理/方案.md` D15、`Agent形态/方案.md` 2026-10-25 修订、`工具异步/方案.md` D5 修订；FILETREE 代码区/文档区/功能目录同步；全局待办 #56。
 
 ## 2026-10-25 · 输入栏边距 15 → 10dp（一个值管五处，只动底部、正文零改动）
