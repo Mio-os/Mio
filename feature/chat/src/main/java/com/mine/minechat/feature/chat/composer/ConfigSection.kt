@@ -59,6 +59,8 @@ internal fun ConfigSection(
     onMemoryClick: () -> Unit = {},
     /** 子代理：点开本会话的子代理会话 sheet（真会话回放）。 */
     onSubagentClick: () -> Unit = {},
+    /** 当前父会话名下的直接子会话数；0 = 尚未有子代理。 */
+    subagentCount: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     // 思考 = 快照里**当前协议那一份**（缺配置回退该协议默认；协议未知按 OpenAI 口径，与请求侧兜底同源）
@@ -77,6 +79,7 @@ internal fun ConfigSection(
         onCompressClick = { showCompressDialog = true },
         onMemoryClick = onMemoryClick,
         onSubagentClick = onSubagentClick,
+        subagentCount = subagentCount,
         modifier = modifier,
     )
 
@@ -125,6 +128,7 @@ private fun ConfigTiles(
     onCompressClick: () -> Unit,
     onMemoryClick: () -> Unit,
     onSubagentClick: () -> Unit,
+    subagentCount: Int,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -164,7 +168,11 @@ private fun ConfigTiles(
             ConfigTile(
                 icon = AppIcons.Agent,
                 title = stringResource(R.string.chat_config_subagent),
-                value = stringResource(R.string.chat_config_subagent_value),
+                value = if (subagentCount > 0) {
+                    stringResource(R.string.chat_config_subagent_count, subagentCount)
+                } else {
+                    stringResource(R.string.chat_config_subagent_value)
+                },
                 onClick = onSubagentClick,
                 modifier = Modifier.weight(1f),
             )

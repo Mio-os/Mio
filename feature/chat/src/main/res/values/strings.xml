@@ -71,9 +71,11 @@
     <!-- 子代理（工具异步 T4，配置面板「子代理」块 + 会话 sheet） -->
     <string name="chat_config_subagent">子代理</string>
     <string name="chat_config_subagent_value">会话内的子代理记录</string>
+    <string name="chat_config_subagent_count">%1$d 个子代理</string>
     <string name="chat_subagent_title">子代理</string>
     <string name="chat_subagent_empty">本会话还没有子代理会话</string>
     <string name="chat_subagent_close">关闭</string>
+    <string name="chat_subagent_model">切换模型</string>
 
     <!-- 任务清单（T2 进度卡 + 工具分区） -->
     <string name="chat_todo_title">任务清单</string>

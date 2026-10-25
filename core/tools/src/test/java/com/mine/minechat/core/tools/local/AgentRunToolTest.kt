@@ -3,27 +3,17 @@ package com.mine.minechat.core.tools.local
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.tool.AgentSessionContext
 import com.mine.minechat.core.domain.tool.SubagentLiveBus
-import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatSession
-import com.mine.minechat.core.model.ChatStreamEvent
 import com.mine.minechat.core.model.ModelAbility
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.StartupSnapshot
-import com.mine.minechat.core.model.ThinkingConfig
-import com.mine.minechat.core.model.TokenUsage
-import com.mine.minechat.core.model.ToolCall
-import com.mine.minechat.core.model.ToolDefinition
-import com.mine.minechat.core.model.ToolResultContent
-import com.mine.minechat.core.model.ToolSource
-import com.mine.minechat.core.model.defaultThinking
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -32,9 +22,9 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * [AgentRunTool] 契约测试（**纯后台化 2026-10-22**）：invoke 即回 jobId（不阻塞）+
- * 后台真会话落库（主库会话行 + 主消息树）+ 勾组过滤 / 深度闸 / 可读错误 / 派发参数 /
- * 思考档位继承 / 归属随派发上下文 / 孙代挂子代理名下 / 后台满额拒发。
+ * [AgentRunTool] 契约测试（方案 A 2026-10-25）：
+ * invoke 即回 jobId + 真会话落库 + 生成委托 [FakeTurnService]（不再自己跑回环）+
+ * 会话快照继承父会话、扣 agent 组 / 归属锚 / 可读错误 / 每会话活跃上限。
  */
 class AgentRunToolTest {
 
@@ -53,44 +43,31 @@ class AgentRunToolTest {
         val store = FakeSelectionStore()
         val messages = FakeMessageRepository()
         val live = SubagentLiveBus()
-        val childTool = object : Tool {
-            override val definition = ToolDefinition(
-                name = "moegirl_search", description = "搜索", inputSchema = JsonObject(emptyMap()),
-                source = ToolSource.LOCAL, group = "moegirl",
-            )
-            override suspend fun invoke(arguments: JsonObject) = ToolResultContent("结果")
-        }
+        val turns = FakeTurnService()
     }
 
-    private fun tool(
-        fakes: Fakes,
-        depth: Int = 0,
-        maxDepth: Int = AgentToolCore.MAX_DEPTH,
-        localTools: List<Tool> = listOf(fakes.childTool),
-    ) = AgentRunTool(
-        deps = AgentToolDeps(
+    private fun tool(fakes: Fakes) = AgentRunTool(
+        AgentToolDeps(
             models = fakes.models,
             providers = fakes.providers,
             streams = fakes.streams,
             selection = ChatSelection(fakes.store, fakes.sessions),
             sessions = fakes.sessions,
             assistants = fakes.assistants,
-            childLocalTools = { groups -> localTools.filter { it.definition.group in groups } },
             messages = fakes.messages,
             live = fakes.live,
+            turns = fakes.turns,
         ),
-        depth = depth,
-        maxDepth = maxDepth,
     )
 
-    private fun fakesWithContext(assistantGroups: List<String> = listOf("moegirl")) = Fakes().apply {
+    private fun fakesWithContext(): Fakes = Fakes().apply {
         models.add(model)
         providers.add(provider)
         sessions.add(ChatSession(id = "s1", title = "会话", assistantId = "a1"))
         assistants.add(
             Assistant(
                 id = "a1", name = "默认助手", avatar = "", systemPrompt = "", modelId = "m1",
-                localTools = assistantGroups,
+                localTools = listOf("moegirl", "agent"),
             ),
         )
         store.snapshot = StartupSnapshot(assistantId = "a1", sessionId = "s1")
@@ -98,72 +75,36 @@ class AgentRunToolTest {
 
     private fun taskArgs(task: String = "分析一下世界设定") = buildJsonObject { put("task", task) }
 
-    private fun jobIdOf(result: ToolResultContent): String =
+    private fun jobIdOf(result: com.mine.minechat.core.model.ToolResultContent): String =
         Regex("sub-\\w{8}").find(result.text)?.value ?: error("结果里没有 jobId：${result.text}")
 
-    /** 主路径（纯后台化）：invoke 立即回 jobId，子会话行/任务消息/回环请求在后台就位。 */
+    /** 主路径：invoke 立即回 jobId；后台建真会话 + 把任务交给统一生成服务（不再自拼 prompt）。 */
     @Test
     fun `agent_run 立即回且真会话落库`() = runBlocking {
         val fakes = fakesWithContext()
-        fakes.streams.reply = { _, _ ->
-            listOf(ChatStreamEvent.TextDelta("报告正文"), ChatStreamEvent.Done(TokenUsage(120, 0, 30)))
-        }
         val result = tool(fakes).invoke(taskArgs())
 
         assertFalse(result.isError)
         val jobId = jobIdOf(result)
         assertTrue("已后台启动子代理 $jobId" in result.text)
-        assertTrue("通知" in result.text)
-        // 后台就位：主库会话行（父会话绑定 + 出生锚无 ambient = null）+ 任务 user 消息
-        assertTrue(awaitUntil { fakes.sessions.byId[jobId] != null }, "子会话行应落库")
         val child = fakes.sessions.byId.getValue(jobId)
         assertEquals("s1", child.parentSessionId)
         assertEquals("a1", child.assistantId)
         assertEquals(null, child.originMessageId)
-        assertTrue(
-            awaitUntil {
-                fakes.messages.appendedUsers.any { it.id == "su-$jobId" && (it.parts.single() as ChatMessagePart.Text).content == "分析一下世界设定" }
-            },
-            "任务 user 消息应落库",
-        )
-        // 回环请求：会话模型 wire 名 + 自包含种子 + 子工具 = 父勾组 + spawn
-        assertTrue(awaitUntil { fakes.streams.requests.isNotEmpty() }, "回环应发请求")
-        val request = fakes.streams.requests.single()
-        assertEquals("wire-1", request.modelId)
-        assertEquals(listOf("system", "user"), request.messages.map { it.role })
-        val names = request.tools.map { it.name }
-        assertTrue("moegirl_search" in names)
-        assertTrue(AgentRunTool.TOOL_NAME in names)
+        // 生成 = 统一服务：会话 id / 任务文本 / 模型 / 召回
+        val request = fakes.turns.requests.single()
+        assertEquals(jobId, request.sessionId)
+        assertEquals("分析一下世界设定", (request.input.single() as ChatMessagePart.Text).content)
+        assertEquals("m1", request.modelId)
+        // 子会话快照继承父会话并扣掉 agent 组（第一刀不递归）
+        assertEquals(listOf("moegirl"), child.config?.localTools)
     }
 
-    /** 子工具按父助手勾组过滤：未勾的组不进子代理工具集。 */
-    @Test
-    fun `子代理工具按父勾组过滤`() = runBlocking {
-        val fakes = fakesWithContext(assistantGroups = emptyList())
-        fakes.streams.reply = { _, _ -> listOf(ChatStreamEvent.TextDelta("报告"), ChatStreamEvent.Done()) }
-        tool(fakes).invoke(taskArgs())
-        assertTrue(awaitUntil { fakes.streams.requests.isNotEmpty() })
-        val names = fakes.streams.requests.single().tools.map { it.name }
-        assertFalse("moegirl_search" in names)
-        assertTrue(AgentRunTool.TOOL_NAME in names)
-    }
-
-    /** 深度闸：到层顶扣发 spawn。 */
-    @Test
-    fun `深度到层顶扣发 spawn`() = runBlocking {
-        val fakes = fakesWithContext()
-        fakes.streams.reply = { _, _ -> listOf(ChatStreamEvent.TextDelta("报告"), ChatStreamEvent.Done()) }
-        tool(fakes, depth = AgentToolCore.MAX_DEPTH - 1).invoke(taskArgs())
-        assertTrue(awaitUntil { fakes.streams.requests.isNotEmpty() })
-        assertFalse(AgentRunTool.TOOL_NAME in fakes.streams.requests.single().tools.map { it.name })
-    }
-
-    /** 派发参数：description（显示标题进会话行 title）+ model_id（派发锁定）双落库。 */
+    /** 描述与模型覆盖落库（生成服务收到覆盖模型；会话行锁定）。 */
     @Test
     fun `描述与模型覆盖落库`() = runBlocking {
         val fakes = fakesWithContext()
         fakes.models.add(ModelInfo(id = "m2", wireId = "wire-2", name = "另一模型", providerId = "p1", abilities = setOf(ModelAbility.TOOL)))
-        fakes.streams.reply = { _, _ -> listOf(ChatStreamEvent.TextDelta("报告"), ChatStreamEvent.Done()) }
 
         val result = tool(fakes).invoke(
             buildJsonObject {
@@ -175,120 +116,64 @@ class AgentRunToolTest {
 
         assertFalse(result.isError)
         val jobId = jobIdOf(result)
-        assertTrue(awaitUntil { fakes.sessions.byId[jobId] != null })
         val child = fakes.sessions.byId.getValue(jobId)
         assertEquals("设定分析", child.title)
         assertEquals("m2", child.modelId)
-        assertTrue(awaitUntil { fakes.streams.requests.isNotEmpty() })
-        assertEquals("wire-2", fakes.streams.requests.single().modelId)
+        assertEquals("m2", fakes.turns.requests.single().modelId)
     }
 
-    /** 思考档位继承（与主聊天同一行代码构建 extraBody）。 */
+    /** 会话快照继承：父会话覆盖的工具组原样下沉；agent 组始终扣除。 */
     @Test
-    fun `思考配置继承到子代理请求`() = runBlocking {
+    fun `子会话继承父会话快照并扣 agent 组`() = runBlocking {
         val fakes = fakesWithContext()
-        fakes.assistants.add(
-            Assistant(
-                id = "a1", name = "默认助手", avatar = "", systemPrompt = "", modelId = "m1",
-                localTools = emptyList(),
-                thinking = mapOf<ProviderType, ThinkingConfig>(
-                    ProviderType.OpenAI to ProviderType.OpenAI.defaultThinking().copy(selectedIndex = 3),
-                ),
-            ),
+        fakes.sessions.byId["s1"] = fakes.sessions.byId.getValue("s1").copy(
+            config = SessionConfig.of(fakes.assistants.assistantsSnapshot().single())
+                .copy(localTools = listOf("knowledge", "agent", "memory")),
         )
-        fakes.streams.reply = { _, _ -> listOf(ChatStreamEvent.TextDelta("报告"), ChatStreamEvent.Done()) }
-
-        val result = tool(fakes).invoke(buildJsonObject { put("task", "分析") })
-
+        val result = tool(fakes).invoke(taskArgs())
         assertFalse(result.isError)
-        assertTrue(awaitUntil { fakes.streams.requests.isNotEmpty() })
-        assertTrue(fakes.streams.requests.single().extraBody != null)
+        val child = fakes.sessions.byId.getValue(jobIdOf(result))
+        assertEquals(listOf("knowledge", "memory"), child.config?.localTools)
     }
 
-    /** 空任务 / 无会话 / 模型不可用：可读错误，不起后台、不发请求。 */
+    /** 空任务 / 无会话 / 模型不可用：可读错误，不起后台。 */
     @Test
     fun `空任务与上下文缺失可读错误`() = runBlocking {
         val fakes = fakesWithContext()
         assertTrue(tool(fakes).invoke(buildJsonObject { }).isError)
+        assertTrue(fakes.turns.requests.isEmpty())
         val noSession = fakesWithContext().apply { store.snapshot = StartupSnapshot(assistantId = "a1") }
         assertTrue(tool(noSession).invoke(taskArgs()).isError)
         val badModel = fakesWithContext().apply { models.clear() }
         val r = tool(badModel).invoke(taskArgs())
         assertTrue(r.isError && "模型" in r.text)
-        assertTrue(fakes.streams.requests.isEmpty() && badModel.streams.requests.isEmpty())
+        assertTrue(fakes.turns.requests.isEmpty() && badModel.turns.requests.isEmpty())
     }
 
-    /**
-     * 归属修正（2026-10-22）：派发上下文宣告的会话赢，全局选中让位——
-     * 生成跨会话存活期间用户切会话不再把子代理记到别的会话名下；出生锚 = 派发消息 id。
-     */
+    /** 归属修正：派发上下文宣告的会话赢，全局选中让位；出生锚 = 派发消息 id。 */
     @Test
     fun `归属随派发上下文不随全局选中`() = runBlocking {
         val fakes = fakesWithContext().apply {
             sessions.add(ChatSession(id = "s2", title = "另一会话", assistantId = "a1"))
         }
-        fakes.streams.reply = { _, _ -> listOf(ChatStreamEvent.TextDelta("报告"), ChatStreamEvent.Done()) }
-        // 全局选中仍指 s1；本轮生成其实在 s2 里干活、终稿消息 = reply-77
         val result = withContext(AgentSessionContext("s2", "reply-77")) {
             tool(fakes).invoke(taskArgs())
         }
         assertFalse(result.isError)
         val jobId = jobIdOf(result)
-        assertTrue(awaitUntil { fakes.sessions.byId[jobId] != null })
         val child = fakes.sessions.byId.getValue(jobId)
         assertEquals("s2", child.parentSessionId)
         assertEquals("reply-77", child.originMessageId)
         assertEquals(0, fakes.sessions.byId.values.count { it.parentSessionId == "s1" })
     }
 
-    /**
-     * 归属修正（2026-10-22）：子代理自己再派孙代理 → 孙代挂到**子代理**名下（parent = 母 id），
-     * 出生锚 = 母终稿消息 "sa-<母id>"——不再冒充主会话的兄弟行。
-     */
-    @Test
-    fun `孙代理挂到子代理名下`() = runBlocking {
-        val fakes = fakesWithContext()
-        // 第 1 请求（母第 1 轮）派孙；第 2 请求（孙代）交报告；第 3 请求（母第 2 轮）交报告
-        fakes.streams.reply = { _, nth ->
-            when (nth) {
-                1 -> listOf(
-                    ChatStreamEvent.ToolCalls(
-                        listOf(ToolCall("c1", AgentRunTool.TOOL_NAME, buildJsonObject { put("task", "子任务") })),
-                    ),
-                )
-                2 -> listOf(ChatStreamEvent.TextDelta("孙报告"), ChatStreamEvent.Done())
-                else -> listOf(ChatStreamEvent.TextDelta("母报告"), ChatStreamEvent.Done())
-            }
-        }
-        val result = tool(fakes).invoke(taskArgs())
-        assertFalse(result.isError)
-
-        assertTrue(
-            awaitUntil { fakes.sessions.byId.values.count { it.parentSessionId != null } == 2 },
-            "母 + 孙两行子会话都应落库",
-        )
-        val rows = fakes.sessions.byId.values.filter { it.parentSessionId != null }
-        val mother = rows.single { it.parentSessionId == "s1" }
-        val grandchild = rows.single { it.parentSessionId == mother.id }
-        assertEquals("sa-${mother.id}", grandchild.originMessageId)
-        assertTrue(
-            awaitUntil {
-                fakes.messages.appendedUsers.any { it.id == "su-${grandchild.id}" && (it.parts.single() as ChatMessagePart.Text).content == "子任务" }
-            },
-            "孙代任务 user 消息应落库",
-        )
-    }
-
     /** 后台满额拒发（每会话活跃上限 5）：第 6 个可读错误，不排队。 */
     @Test
     fun `后台满额拒发`() = runBlocking {
         val fakes = fakesWithContext()
-        // 慢回环：前 5 个保持活跃占满计数（counter 同步增减，第 6 个派发时必然满额）
-        fakes.streams.reply = { _, _ ->
-            delay(2_000)
-            listOf(ChatStreamEvent.TextDelta("慢报告"), ChatStreamEvent.Done())
-        }
-        val agentRun = tool(fakes) // 同一实例 = 同一 backgroundJobs = 同一活跃计数
+        // 永不收尾 = 持续占用活跃计数
+        fakes.turns.resultFor = null
+        val agentRun = tool(fakes)
         repeat(5) { i ->
             val r = agentRun.invoke(taskArgs("任务$i"))
             assertFalse(r.isError, "第 ${i + 1} 个应启动：${r.text}")
@@ -296,5 +181,28 @@ class AgentRunToolTest {
         val sixth = agentRun.invoke(taskArgs("任务5-溢出"))
         assertTrue(sixth.isError)
         assertTrue("已达上限" in sixth.text)
+    }
+
+    /** 生成服务缺失 = 可读「启动失败」，不是「已达上限」；子行撤回，不留孤儿。 */
+    @Test
+    fun `生成服务缺失报启动失败并撤回子行`() = runBlocking {
+        val fakes = fakesWithContext()
+        val tool = AgentRunTool(
+            AgentToolDeps(
+                models = fakes.models,
+                providers = fakes.providers,
+                streams = fakes.streams,
+                selection = ChatSelection(fakes.store, fakes.sessions),
+                sessions = fakes.sessions,
+                assistants = fakes.assistants,
+                messages = fakes.messages,
+                live = fakes.live,
+                turns = null,
+            ),
+        )
+        val result = tool.invoke(taskArgs())
+        assertTrue(result.isError)
+        assertTrue("启动失败" in result.text && "已达上限" !in result.text)
+        assertEquals(0, fakes.sessions.byId.values.count { it.parentSessionId == "s1" })
     }
 }

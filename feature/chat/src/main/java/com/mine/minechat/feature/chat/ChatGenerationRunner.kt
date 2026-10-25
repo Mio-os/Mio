@@ -71,8 +71,9 @@ internal class ChatGenerationRunner(
         onRoundAwaiting: () -> Unit,
         persist: suspend (parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, startedAt: Long, finishedAt: Long) -> Unit,
         onDelta: (parts: List<ChatMessagePart>) -> Unit,
+        scope: GenerationScope? = null, // 无头生成覆盖（子代理）；null = 主聊天当前选中 + 助手当前值
     ) {
-        val modelId = selection.currentModelId.value.ifBlank { assistant.modelId }
+        val modelId = (scope?.modelId ?: selection.currentModelId.value).ifBlank { assistant.modelId }
         if (modelId.isBlank()) error("尚未选择模型，请先在输入栏或「模型」页选一个模型。")
         val model = modelRepo.getById(modelId) ?: error("未找到模型「$modelId」，可能已被删除。")
         // 身份链按 id 直取（FK 同源），不再按名换算——重名提供商互不干扰
@@ -81,7 +82,9 @@ internal class ChatGenerationRunner(
 
         // 助手勾选的本地工具组（如 "moegirl"）→ 解析成要写进请求体的工具清单，再套用用户覆盖描述（内置默认为兜底）
         val overrides = toolDescriptionRepo.overrides.first()
-        val toolDefinitions = toolCatalog.bindingTools(assistant.localTools, assistant.enabledMcpTools).map { tool ->
+        val localTools = scope?.localTools ?: assistant.localTools
+        val enabledMcpTools = scope?.enabledMcpTools ?: assistant.enabledMcpTools
+        val toolDefinitions = toolCatalog.bindingTools(localTools, enabledMcpTools).map { tool ->
             val override = overrides[tool.definition.name]
             if (override == null) tool.definition else tool.definition.copy(description = override)
         }
@@ -89,7 +92,7 @@ internal class ChatGenerationRunner(
         val startedAt = System.currentTimeMillis()
         // ST 组装管线全链（#47 快照制：模式路由/载荷/开关经会话 config，语义见 ChatPromptAssembler KDoc）；{{model}} 宏取 wire 名
         // sessionId 供记忆注入六宏的会话级池（{{memory_session}}/{{profile_session}}）
-        val sid = selection.selectedSessionId.value
+        val sid = scope?.sessionId ?: selection.selectedSessionId.value
         val assembled = promptAssembler.assemble(assistant, sessionConfig, model.wireId, history, userInput, sid)
         var messages = assembled.messages.toMutableList()
         var round = 0
@@ -159,7 +162,7 @@ internal class ChatGenerationRunner(
                             topP = assembled.sampling.topP?.toFloat() ?: assistant.topP,
                             // 助手级「思考」配置：**按当前模型所属协议**取那一份（缺配置回退该协议默认），
                             // 模板占位符替换后的 JSON 片段（关闭/非法模板/Claude 空模板 = null 不注入）
-                            extraBody = assistant.thinking.forType(provider.type).buildExtraBody(),
+                            extraBody = (scope?.thinking ?: assistant.thinking).forType(provider.type).buildExtraBody(),
                         ),
                     ).collect { event ->
                         when (event) {

@@ -3,7 +3,6 @@ package com.mine.minechat.di
 import com.mine.minechat.core.backup.di.dataBackupModule
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AttachmentRepository
-import com.mine.minechat.core.domain.tool.AGENT_TOOL_ID
 import com.mine.minechat.core.domain.tool.TodoListStore
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.domain.tool.ToolCatalog
@@ -69,15 +68,12 @@ val appModule = module {
     // workenvTools 第四参 = ToolApprovalGate（workenvModule 单例，shell 工具审批挂起点；UI 弹窗 T17 消费同一实例）。
     // imageTools 末参 = 生图落盘目录 filesDir/upload（附件真相目录，D7；RepositoryModule 的 AttachmentRepositoryImpl 同款取法）。
     // memoryTools = 记忆四件（read/write/edit/delete，3 级×2 栏模型；零隐式注入，勾组即开关）。
-    // AgentRunTool / AgentSendTool = 子代理派发与续聊（agent 组，任务代理 D10/D14 + 工具异步 T4）：
-    // 子工具清单用 lambda 延迟求值（破「工具目录 → agent 工具 → 工具目录」构造环），勾组即开关；深度闸由工具自身携带；
-    // 子会话 = 主库真会话（parentSessionId 标记）；transcript = 主消息树（MessageRepository 注入）。
+    // AgentRunTool / AgentSendTool = 子代理派发与续聊（agent 组，方案 A 2026-10-25）：
+    // 子会话 = 主库真会话（parentSessionId 标记），turns = 统一生成服务（主聊天同一条管线）；
+    // 当前过滤 agent 组、无嵌套/深度闸；transcript = 主消息树（MessageRepository 注入）。
     // TodoWriteTool = 任务清单（todo 组，工具异步 T2）：清单本体 = TodoListStore 内存态（零持久化），UI 进度卡同源。
     single<ToolCatalog> {
         val localTools = mutableListOf<Tool>()
-        val childLocalTools: (List<String>) -> List<Tool> = { groups ->
-            localTools.filter { it.definition.group in groups && it.definition.group != AGENT_TOOL_ID }
-        }
         val agentDeps = AgentToolDeps(
             models = get(),
             providers = get(),
@@ -85,10 +81,11 @@ val appModule = module {
             selection = get(),
             sessions = get(),
             assistants = get(),
-            childLocalTools = childLocalTools,
             messages = get(),
             events = get(),
             live = get(),
+            // 子代理生成 = 主聊天同一条管线（SessionTurnService 实现住 feature:chat）
+            turns = get(),
         )
         localTools += moegirlTools(get()) + hanimeTools(get(), get()) + knowledgeTools(get(), get(), get(), get()) +
             workenvTools(get(), get(), get(), get()) +

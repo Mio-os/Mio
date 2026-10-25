@@ -84,6 +84,8 @@ internal fun AttachSheet(
     onSubagentClick: () -> Unit = {},
     /** 生效配置快照（#47：会话 config 优先，新聊天态回退助手当前值；配置区值源）。 */
     effectiveConfig: SessionConfig? = null,
+    /** 当前会话直接子会话数（子代理 tile 值）。 */
+    subagentCount: Int = 0,
 ) {
     val pickers = rememberAttachPickers(onPicked = onPicked, onDismiss = onDismiss)
 
@@ -125,6 +127,7 @@ internal fun AttachSheet(
                 onMcpClick = { onDismiss(); onMcpClick() },
                 onMemoryClick = { onDismiss(); onMemoryClick() },
                 onSubagentClick = { onDismiss(); onSubagentClick() },
+                subagentCount = subagentCount,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = attachSheetHozPadding)

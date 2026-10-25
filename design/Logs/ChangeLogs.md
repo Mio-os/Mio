@@ -3,6 +3,18 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-25 · 子代理会话化（隐藏普通会话 + 统一生成 + 终局只回直接父级）
+
+- **触发**：用户拍板——「子代理肯定要继承父会话的所有功能，它本身就是个独立的会话。它与独立会话的区别只有两点：第一点：入口不一样。第二点：每次调用之后，都会把最终的任务结果返回给父级，而且不允许跨阶层传输数据。」回滚点 `rollback-20261025-subagent-session-refactor-start`（`b441c243`）。
+- **改了什么**：
+  - 新增 `core:domain/session/SessionTurnService.kt`（请求/结果/状态/`text` 只取 Text 块）与 `SubagentSettlement.kt`（完成/停止/失败都生成直接父级事件）。
+  - 新增 `feature:chat/GenerationScope.kt` + `HeadlessTurnRunner.kt`；`ChatGenerationRunner.generate` 加可选 `scope`，主聊天默认路径不变；子代理改走主 `PromptBuilder` / ST 管线 / 工具回环 / 压缩 / usage。
+  - `AgentBackgroundJobs` 收敛为「建行 + 每父 5 条容量 + 委托 + 清运行态」；`AgentRunTool` / `AgentSendTool` 不再拼历史、不预写 user 行；`AgentToolCore.openChild` 改为继承父会话生效 `SessionConfig` 并过滤 agent 组（关闭嵌套）；`StartOutcome` 区分容量/建会话失败/生成服务拒收，失败时撤回空子行。
+  - 子页面 `SubagentChatScreen` 改为可写：文本/附件发送走 `SessionTurnService`、停止走 `cancel`、顶栏可切模型（写会话 `modelId`）；新增 `SubagentChatParts.kt`；`AgentContinuation.kt` 删除。
+- **影响逻辑**：子代理从 `TaskAgentRunner` + 硬编码系统提示 + ephemeral 报告，变成带 `parentSessionId` 的普通会话；与普通会话仅入口、结算两点差异；父会话数据/草稿/思考/工具过程不继承；孙代结果不得跨层直传。**推翻**旧 `任务代理` D10/D14 与《提示词模式路由》D8 的子代理描述（`任务代理` D12 主链路不收编不变），新口径见 `design/功能/子代理会话化/方案.md` + `design/docs/子代理会话实现.md`。
+- **验证**：`:core:tools:testDebugUnitTest` 绿（`AgentRunToolTest` / `AgentSendToolTest` 迁移到 `FakeTurnService`）；`:core:domain:test` 绿（`SubagentSettlementTest` 4 例）；`:feature:chat:compileDebugKotlin`、`:app:compileDebugKotlin`、`:app:assembleDebug`、`:app:assembleRelease` 绿；`lineGate` 硬门绿。release 包 = `minechat-release-20261025-20-51.apk`（9.54MB）；**已装机**（RMX1971，`adb install -r` = Success，数据保留），启动后 `MainActivity` 前台、进程存活、无 FATAL；无可用聊天模型，Koin 图/真机首轮生成/子代理走查未验。
+- **文档**：新增 `design/功能/子代理会话化/方案.md`、`design/docs/子代理会话实现.md`；`任务代理/方案.md` D15、`Agent形态/方案.md` 2026-10-25 修订、`工具异步/方案.md` D5 修订；FILETREE 代码区/文档区/功能目录同步；全局待办 #56。
+
 ## 2026-10-25 · 输入栏边距 15 → 10dp（一个值管五处，只动底部、正文零改动）
 
 - **触发**：用户令——「仅仅改底部，把 15 改成 10：左 10、右 10、底部也是 10；模型选择器离左 10、离底 10；发送按钮离右 10、离底 10」。目的 = **外层内容比正文宽一丢丢**（正文视口 `Dimens.spacingL` 16dp 坚决不动）。

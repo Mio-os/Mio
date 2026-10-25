@@ -16,18 +16,14 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 /**
- * 子代理派发工具（**纯后台化 2026-10-22，用户拍板对齐 DSH**：同步路径整删——子代理的本分是后台
- * 找东西，主聊天生成永不为它阻塞；前台"现在就要"的东西归秒级工具〔search_knowledge/memory 等〕）：
- * agent_run 单件 + AGENT_TOOL_ID 组；invoke = 同步校验（可读错误）→ 建后台子代理（[AgentBackgroundJobs]
- * 进程级 scope 跑回环）→ **立即回 jobId**；报告完成后经 AgentEvent 以**报告帧通知**送达父会话
- * （可见且空闲自动拉起一轮，忙则排队合并）；过程与流式随时在「子代理」面板可看。
- * 归属与出生锚随 [AgentSessionContext]（2026-10-22 归属修正）；深度闸 ≤3 不变；每会话活跃上限 5。
+ * 子代理派发工具（**方案 A 2026-10-25**）：agent_run 单件 + AGENT_TOOL_ID 组。
+ *
+ * invoke = 同步校验（可读错误）→ 建后台子代理（真会话行）→ **立即回 jobId**。
+ * 子代理的生成 = 普通会话管线（[com.mine.minechat.core.domain.session.SessionTurnService]），
+ * 不再有独立系统提示/回环；完成后经 AgentEvent 把最终正文以报告帧送回直接父会话。
+ * 归属与出生锚随 [AgentSessionContext]；每会话活跃上限 5。
  */
-class AgentRunTool(
-    private val deps: AgentToolDeps,
-    private val depth: Int = 0,
-    private val maxDepth: Int = AgentToolCore.MAX_DEPTH,
-) : Tool {
+class AgentRunTool(private val deps: AgentToolDeps) : Tool {
 
     override val definition = ToolDefinition(
         name = TOOL_NAME,
@@ -58,7 +54,7 @@ class AgentRunTool(
                         "model_id",
                         buildJsonObject {
                             put("type", "string")
-                            put("description", "指定子代理模型 id（缺省继承当前会话模型；派发后锁定不可改）")
+                            put("description", "指定子代理模型 id（缺省继承当前会话模型；之后可在子代理页切换）")
                         },
                     )
                 },
@@ -74,9 +70,7 @@ class AgentRunTool(
             ?.trim().orEmpty()
         if (task.isEmpty()) return ToolResultContent("❌ 子代理任务为空（task 必填）。", isError = true)
 
-        // 归属修正（2026-10-22）：父归属从**派发上下文**读（谁在跑这轮生成就挂谁名下），不再读
-        // 全局选中——生成跨会话存活期间用户切会话不再串台；孙代经子代理回环的 toolContext
-        // 自然挂到子代理名下。回退全局选中仅保非生成直调面（测试），并留哨兵日志。
+        // 父归属从派发上下文读（谁在跑这轮生成就挂谁名下），不读全局选中——切会话不串台。
         val ambient = coroutineContext[AgentSessionContext]
         val sessionId = ambient?.sessionId
             ?: deps.selection.selectedSessionId.value.also {
@@ -85,7 +79,6 @@ class AgentRunTool(
             ?: return ToolResultContent("❌ 子代理缺少会话上下文（无选中会话）。", isError = true)
         val session = deps.sessions.getById(sessionId)
             ?: return ToolResultContent("❌ 子代理缺少会话上下文（会话已删除）。", isError = true)
-        // 助手取会话行（真源）：会话归属哪个助手就带哪个助手的勾组与思考配置，不看全局选中
         val assistant = deps.assistants.getById(session.assistantId)
             ?: return ToolResultContent("❌ 子代理缺少助手上下文（助手已删除）。", isError = true)
 
@@ -93,30 +86,29 @@ class AgentRunTool(
         val modelId = arguments["model_id"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
             ?: session.modelId?.takeIf { it.isNotBlank() }
             ?: assistant.modelId
-        val model = when (val m = AgentToolCore.resolveModel(deps.models, deps.providers, modelId)) {
-            is AgentModel.Unavailable -> return ToolResultContent("❌ 子代理模型不可用：${m.reason}", isError = true)
-            is AgentModel.Ready -> m
+        AgentToolCore.modelError(deps.models, deps.providers, modelId)?.let {
+            return ToolResultContent("❌ 子代理模型不可用：$it", isError = true)
         }
-        val extraBody = AgentToolCore.buildExtraBody(assistant, model.provider)
-        val childGroups = assistant.localTools.filter { it != AGENT_TOOL_ID }
 
-        val jobId = deps.backgroundJobs.start(
+        val started = deps.backgroundJobs.start(
             task = task,
             description = description,
-            extraBody = extraBody,
-            depth = depth,
-            maxDepth = maxDepth,
             sessionId = sessionId,
             assistantId = session.assistantId,
-            childGroups = childGroups,
             modelId = modelId,
-            wireId = model.wireId,
-            provider = model.provider,
             originMessageId = ambient?.replyId,
-        ) ?: return ToolResultContent(
-            "❌ 后台子代理已达上限（每会话最多 ${AgentBackgroundJobs.MAX_ACTIVE_PER_SESSION} 个活跃），等一个完成再派。",
-            isError = true,
         )
+        val jobId = when (started) {
+            is AgentBackgroundJobs.StartOutcome.Started -> started.jobId
+            AgentBackgroundJobs.StartOutcome.AtCapacity -> return ToolResultContent(
+                "❌ 后台子代理已达上限（每会话最多 ${AgentBackgroundJobs.MAX_ACTIVE_PER_SESSION} 个活跃），等一个完成再派。",
+                isError = true,
+            )
+            is AgentBackgroundJobs.StartOutcome.Failed -> return ToolResultContent(
+                "❌ 子代理启动失败：${started.reason}",
+                isError = true,
+            )
+        }
         return ToolResultContent(
             "✅ 已后台启动子代理 $jobId（不阻塞当前对话；完成后会收到一条带书面报告的通知，过程可在「子代理」面板查看）。",
         )

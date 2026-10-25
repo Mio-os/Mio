@@ -3,10 +3,12 @@ package com.mine.minechat.feature.chat.di
 import android.content.Context
 import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
 import com.mine.minechat.core.domain.prompt.regex.DisplayRegexTransformer
+import com.mine.minechat.core.domain.session.SessionTurnService
 import com.mine.minechat.feature.chat.ChatDisplayScripts
 import com.mine.minechat.feature.chat.ChatDrawerViewModel
 import com.mine.minechat.feature.chat.ChatGenerationHost
 import com.mine.minechat.feature.chat.ChatSessionNavigator
+import com.mine.minechat.feature.chat.HeadlessTurnRunner
 import com.mine.minechat.feature.chat.ChatViewModel
 import com.mine.minechat.feature.chat.AgentEventWiring
 import com.mine.minechat.feature.chat.ScheduleRuntime
@@ -30,6 +32,26 @@ val chatModule = module {
     // SettingsRepository 供 {{user}}/{{persona}} 宏接线读用户档案，ModelRepository 供编辑落库烘焙解析 {{model}} 显示名；
     // MemoryRepository 供记忆注入六宏（{{memory_*}}/{{profile_*}}）在 suspend 侧查库拼池 → 经 dynamicMacros 注入宏引擎）
     single { ChatPromptAssembler(get(), get(), get(), get(), get(), get()) }
+    // 任意会话一轮生成（子代理真会话化 A）：实现住本模块，消费方 core:tools 只认 domain 接口。
+    // ToolCatalog/ToolDispatcher 用 lazy（ToolCatalog 装配期会取 AgentToolDeps → 本服务，构造环在此断开）。
+    single<SessionTurnService> {
+        val koin = getKoin()
+        HeadlessTurnRunner(
+            selection = get(),
+            modelRepo = get(),
+            providerRepo = get(),
+            chatStreamRepo = get(),
+            toolCatalog = lazy { koin.get() },
+            toolDispatcher = lazy { koin.get() },
+            toolDescriptionRepo = get(),
+            promptAssembler = get(),
+            messageRepo = get(),
+            sessionRepo = get(),
+            assistantRepo = get(),
+            settingsRepo = get(),
+            events = get(),
+        )
+    }
     // 显示端正则脚本流（方案 B 显示通道收集面：四路 Room Flow → 渲染端换肤；sessionRepo 供会话级
     // 注入模式覆盖——SIMPLE 下预设内置脚本不收集，口径同组装侧路线 = 模式唯一权威）
     single { ChatDisplayScripts(get(), get(), get(), get(), get()) }

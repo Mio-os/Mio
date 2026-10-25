@@ -7,6 +7,9 @@ import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.SelectionStore
 import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.domain.session.SessionTurnRequest
+import com.mine.minechat.core.domain.session.SessionTurnResult
+import com.mine.minechat.core.domain.session.SessionTurnService
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
@@ -135,6 +138,28 @@ internal class FakeSelectionStore : SelectionStore {
     }
     override fun startupSnapshot(): StartupSnapshot = snapshot
     override fun syncStartupMirror(snapshot: StartupSnapshot) { this.snapshot = snapshot }
+}
+
+/**
+ * 生成服务假件（方案 A）：只记录请求并按 [resultFor] 立即回调终局；
+ * `resultFor = null` = 永不收尾（用来占满活跃计数）。
+ */
+internal class FakeTurnService : SessionTurnService {
+    val requests = Collections.synchronizedList(mutableListOf<SessionTurnRequest>())
+    val cancelled = Collections.synchronizedList(mutableListOf<String>())
+    var resultFor: ((SessionTurnRequest) -> SessionTurnResult?)? = { req ->
+        SessionTurnResult("a-${req.sessionId}", listOf(ChatMessagePart.Text("报告")), null, SessionTurnResult.Status.COMPLETED)
+    }
+
+    override fun start(request: SessionTurnRequest): Boolean {
+        requests.add(request)
+        resultFor?.invoke(request)?.let { request.onFinished(it) }
+        return true
+    }
+
+    override fun cancel(sessionId: String) {
+        cancelled.add(sessionId)
+    }
 }
 
 /** 主消息树假件（真会话化）：按会话记录 user/assistant 追加；getTimeline 回放（顺序 = 追加序）。 */
