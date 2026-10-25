@@ -50,7 +50,8 @@ import dev.chrisbanes.haze.HazeState
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import org.koin.androidx.compose.koinViewModel
 
-// 输入栏：气泡离屏幕左右 / 底部（键盘弹起时 0）恒 ComposerDimens.barMargin，整体高度随输入内容自适应
+// 输入栏：气泡离屏幕左右 / 底部（键盘弹起时 0）恒 ComposerDimens.barMargin（2026-10-25 由 15 收到 10），
+// 整体高度随输入内容自适应
 private val composerBarCornerRadius = 24.dp
 // 输入框最多撑到 5 行，超过后字段内部滚动
 private const val inputMaxLines = 5
