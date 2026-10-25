@@ -60,7 +60,7 @@ class LinuxEnvViewModelTest {
     }
 
     @Test
-    fun `添加一条龙_按框内文本登记并自动安装`() = runTest {
+    fun `添加一条龙_按框内文本登记并后台发车_弹窗立即关`() = runTest {
         val repo = FakeLinuxEnvRepository().apply {
             addResult = AddContainerResult(
                 container = ContainerInfo(imageId = "custom-new", displayName = "新容器", url = "u"),
@@ -73,13 +73,68 @@ class LinuxEnvViewModelTest {
         vm.onAddConfirm()
         runCurrent()
         assertEquals(listOf("https://example.com/my.tar.gz" to "ab12"), repo.addCalls)
-        assertEquals(listOf("custom-new"), repo.installCalls, "登记成功即自动安装")
-        assertFalse(vm.uiState.value.showAddDialog)
+        // 2026-10-25 修：安装走后台受理（startInstall），不再在关弹窗前 await 整条安装链
+        assertEquals(listOf("custom-new"), repo.startInstallCalls, "登记成功即后台发车")
+        assertTrue(repo.installCalls.isEmpty(), "确认路径不得再走阻塞式 install（那会让弹窗挂到装完）")
+        assertFalse(vm.uiState.value.showAddDialog, "登记完成即关弹窗——不等安装")
         assertNull(vm.uiState.value.message, "全链成功静默")
         // 再次打开 = 重新预填默认（上次输入不残留）
         vm.onAddClick()
         assertEquals(repo.defaultContainerUrl, vm.uiState.value.addUrl)
         assertEquals("", vm.uiState.value.addSha256, "sha256 每次打开重置")
+    }
+
+    /** 用户报障本体：确认后弹窗必须立刻关——即便安装（后台）尚未开始/完成。 */
+    @Test
+    fun `确认后不等安装_弹窗立刻关`() = runTest {
+        val repo = FakeLinuxEnvRepository().apply {
+            addResult = AddContainerResult(
+                container = ContainerInfo(imageId = "custom-new", displayName = "新", url = "u"),
+            )
+        }
+        val vm = LinuxEnvViewModel(repo)
+        vm.onAddClick()
+        vm.onAddConfirm()
+        runCurrent()
+        assertFalse(vm.uiState.value.showAddDialog)
+        // 后台受理是一次性非阻塞调用：返回即完成，无人等待下载结果
+        assertEquals(listOf("custom-new"), repo.startInstallCalls)
+    }
+
+    /** 登记失败 = 弹窗留着让用户改（错误进 snackbar），且绝不发车。 */
+    @Test
+    fun `登记失败_弹窗留住且不发车`() = runTest {
+        val repo = FakeLinuxEnvRepository().apply {
+            addResult = AddContainerResult(error = "该链接已添加过")
+        }
+        val vm = LinuxEnvViewModel(repo)
+        vm.onAddClick()
+        vm.onAddConfirm()
+        runCurrent()
+        assertTrue(vm.uiState.value.showAddDialog, "登记失败保留弹窗（改 URL 再试）")
+        assertEquals("该链接已添加过", vm.uiState.value.message)
+        assertTrue(repo.startInstallCalls.isEmpty(), "登记失败不发车")
+    }
+
+    /** 后台安装失败回流到列表页 snackbar（发起方 VM 可能已销毁，失败只能经仓库流回来）。 */
+    @Test
+    fun `后台安装失败经失败流回到消息且只内联一次`() = runTest {
+        val repo = FakeLinuxEnvRepository().apply {
+            addResult = AddContainerResult(
+                container = ContainerInfo(imageId = "custom-new", displayName = "新", url = "u"),
+            )
+            startInstallAccepts = true
+        }
+        val vm = LinuxEnvViewModel(repo)
+        vm.onAddClick()
+        vm.onAddConfirm()
+        runCurrent()
+        repo.failuresFlow.value = mapOf("custom-new" to "安装失败：全部 1 个镜像源均失败")
+        runCurrent()
+        assertEquals("安装失败：全部 1 个镜像源均失败", vm.uiState.value.message)
+        assertTrue(repo.failuresFlow.value.isEmpty(), "展示即从仓库流清除，防重放")
+        vm.onMessageShown()
+        assertNull(vm.uiState.value.message)
     }
 
     @Test
@@ -110,22 +165,5 @@ class LinuxEnvViewModelTest {
         repo.containersFlow.value = listOf(containerState("a"), containerState("b"))
         assertEquals(2, vm.uiState.value.containers.size)
         assertEquals("a", vm.uiState.value.containers.first().info.imageId)
-    }
-
-    @Test
-    fun `安装失败错误文本进消息可清位`() = runTest {
-        val repo = FakeLinuxEnvRepository().apply {
-            addResult = AddContainerResult(
-                container = ContainerInfo(imageId = "custom-new", displayName = "新", url = "u"),
-            )
-            installError = "安装失败：全部 1 个镜像源均失败"
-        }
-        val vm = LinuxEnvViewModel(repo)
-        vm.onAddClick()
-        vm.onAddConfirm()
-        runCurrent()
-        assertEquals("安装失败：全部 1 个镜像源均失败", vm.uiState.value.message)
-        vm.onMessageShown()
-        assertNull(vm.uiState.value.message, "消费即清防重放")
     }
 }

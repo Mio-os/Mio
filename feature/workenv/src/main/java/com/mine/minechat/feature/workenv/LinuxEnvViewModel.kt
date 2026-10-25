@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.LinuxEnvRepository
 import com.mine.minechat.core.model.ContainerInfo
+import com.mine.minechat.core.model.log.MineLog
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,6 +29,22 @@ class LinuxEnvViewModel(private val linuxEnvRepo: LinuxEnvRepository) : ViewMode
                 _uiState.update { it.copy(containers = latest) }
             }
         }
+        // 后台安装失败回流：发起方 VM 可能早已销毁，失败文本只能经仓库失败流回到「此刻在看的页面」
+        viewModelScope.launch {
+            linuxEnvRepo.installFailures.collect { failures ->
+                val fresh = failures.keys - _uiState.value.reportedFailureIds
+                if (fresh.isEmpty()) return@collect
+                val first = fresh.first()
+                val text = failures.getValue(first)
+                _uiState.update {
+                    it.copy(
+                        message = text,
+                        reportedFailureIds = it.reportedFailureIds + fresh,
+                    )
+                }
+                fresh.forEach(linuxEnvRepo::clearInstallFailure)
+            }
+        }
     }
 
     // ---- 添加弹窗 ----
@@ -49,23 +66,39 @@ class LinuxEnvViewModel(private val linuxEnvRepo: LinuxEnvRepository) : ViewMode
         _uiState.update { it.copy(showAddDialog = false, addUrl = "", addSha256 = "") }
     }
 
-    /** 确认 = 登记一条龙：addContainer 成功即 install（失败不撤登记，列表保留可进信息页重试）。 */
+    /**
+     * 确认 = 登记 + **后台发车**（2026-10-25 修，用户报「点了确定弹窗不关」）。
+     *
+     * 旧实现在关弹窗前 `await` 整条安装（下载→解压→原子换位），弹窗于是挂到安装结束才关——
+     * 用户看到的是「点了确定还停在这个页面」，而下载其实早在跑。**「确定」= 登记意图已确认**，
+     * 不是「守着装完」，故：登记成功即关弹窗，安装交 [LinuxEnvRepository.startInstall] 在
+     * 进程级作用域后台跑（离开页面也不取消），进度与失败都经状态流/失败流回到列表行。
+     *
+     * 失败不撤登记（列表保留该条目，可进信息页重试）——与旧口径一致。
+     */
     fun onAddConfirm() {
         val state = _uiState.value
         if (!state.canAdd || ADD_ID in state.busyIds) return
         viewModelScope.launch {
             _uiState.update { it.copy(busyIds = it.busyIds + ADD_ID) }
             val result = linuxEnvRepo.addContainer(state.addUrl.trim(), state.addSha256.trim())
-            val installError = result.container?.let { linuxEnvRepo.install(it.imageId) }
-            _uiState.update {
-                it.copy(
-                    busyIds = it.busyIds - ADD_ID,
-                    showAddDialog = false,
-                    addUrl = "",
-                    addSha256 = "",
-                    message = result.error ?: installError,
-                )
+            // 登记成功才发车；登记失败 = 弹窗留着让用户改（错误进 snackbar）
+            val accepted = result.container?.let { linuxEnvRepo.startInstall(it.imageId) }
+            if (result.error == null) {
+                _uiState.update {
+                    it.copy(
+                        busyIds = it.busyIds - ADD_ID,
+                        showAddDialog = false,
+                        addUrl = "",
+                        addSha256 = "",
+                        message = null,
+                    )
+                }
+            } else {
+                _uiState.update { it.copy(busyIds = it.busyIds - ADD_ID, message = result.error) }
             }
+            // accepted 只在「同容器已有任务」时为 false：那说明该容器正在装，列表自带进度，无需提示
+            if (accepted == false) MineLog.w("LinuxEnv", "容器 ${result.container?.imageId} 已有安装任务在飞，未重复发车")
         }
     }
 

@@ -28,6 +28,19 @@ interface LinuxEnvRepository {
     /** 下载安装该容器（多源 failover〔内置条目〕+ sha256 分验 + staging 原子换位 + 五修）。null = 成功。 */
     suspend fun install(imageId: String): String?
 
+    /**
+     * **后台受理安装**（添加容器一条龙）：立即返回，安装在进程级作用域继续跑——
+     * 发起方页面随时可能被销毁，安装不得随之取消。返 false = 拒受理（同容器已在装）。
+     * 结果经 [containers] 五态与 [installFailures] 反馈，**无人可等待返回值**。
+     */
+    fun startInstall(imageId: String): Boolean
+
+    /** 后台安装失败文本（imageId → 可读文本；不落盘，故必须另走此流）。UI 展示后 [clearInstallFailure]。 */
+    val installFailures: Flow<Map<String, String>>
+
+    /** 清除某容器已展示过的后台安装失败文本（防重放）。 */
+    fun clearInstallFailure(imageId: String)
+
     /** 重装 = 新树成功后删旧树（磁盘峰值 2×rootfs 知情项）；返回语义同 [install]。 */
     suspend fun reinstall(imageId: String): String?
 

@@ -52,15 +52,30 @@ internal class FakeLinuxEnvRepository : LinuxEnvRepository {
     val uninstallCalls = mutableListOf<String>()
     val removeCalls = mutableListOf<String>()
     val addCalls = mutableListOf<Pair<String, String>>()
+    /** 后台受理（添加一条龙）：记账，不阻塞（与真仓库同语义——立即回，安装另跑）。 */
+    val startInstallCalls = mutableListOf<String>()
+    var startInstallAccepts: Boolean = true
     var addResult: AddContainerResult = AddContainerResult()
     var installError: String? = null
+    val failuresFlow = MutableStateFlow<Map<String, String>>(emptyMap())
+    override val installFailures = failuresFlow
+    /** 后台安装是否「立即返回但永不完成」——用于断言确认后弹窗立刻关（不等安装）。 */
+    var addContainerGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     override suspend fun addContainer(url: String, sha256: String): AddContainerResult {
         addCalls += url to sha256
+        addContainerGate?.await()
         return addResult
     }
     override suspend fun install(imageId: String): String? {
         installCalls += imageId
         return installError
+    }
+    override fun startInstall(imageId: String): Boolean {
+        startInstallCalls += imageId
+        return startInstallAccepts
+    }
+    override fun clearInstallFailure(imageId: String) {
+        failuresFlow.value = failuresFlow.value - imageId
     }
     override suspend fun reinstall(imageId: String): String? {
         reinstallCalls += imageId

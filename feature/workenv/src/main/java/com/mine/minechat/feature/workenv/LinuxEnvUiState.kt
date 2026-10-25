@@ -18,6 +18,8 @@ data class LinuxEnvUiState(
     /** 删除确认弹窗目标（null = 关；三点弹层唯二动作之一，删树 + 删登记）。 */
     val confirmTarget: ContainerInfo? = null,
     val message: String? = null,
+    /** 已展示过的后台安装失败容器 id（防同一失败重放；失败文本已在展示时从仓库流清除）。 */
+    val reportedFailureIds: Set<String> = emptySet(),
     /** 内置默认容器官方主源链接（添加弹窗预填源；本机 ABI 未适配 = ""）。 */
     val defaultUrl: String = "",
 ) {

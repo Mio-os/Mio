@@ -52,6 +52,12 @@ class LinuxEnvRepositoryImpl(
 
     override suspend fun install(imageId: String): String? = installer.install(imageId)
 
+    override fun startInstall(imageId: String): Boolean = installer.startInstall(imageId)
+
+    override val installFailures: Flow<Map<String, String>> get() = installer.failures
+
+    override fun clearInstallFailure(imageId: String) = installer.clearFailure(imageId)
+
     override suspend fun reinstall(imageId: String): String? = installer.reinstall(imageId)
 
     override suspend fun uninstall(imageId: String): String? = installer.uninstall(imageId)

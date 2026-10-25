@@ -3,6 +3,22 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-25 · 修容器页「添加容器点确定后弹窗不关」：安装改为后台受理（`startInstall`）
+
+- **触发**：用户报——添加容器弹窗（默认官方链接）点确定后，下载确实开始、条目也确实进了列表，但**弹窗一直停在那儿**，要等装完才关；要求「点确定就该退出弹窗回页面」。
+- **根因**（与 URL 来源无关，默认/自定义同路径）：`LinuxEnvViewModel.onAddConfirm` 把整条安装 `await` 在关弹窗**之前**——`addContainer` 之后紧接着 `linuxEnvRepo.install(...)`（suspend 的下载 → 解压 → 原子换位全链），`showAddDialog = false` 排在整个安装之后。所以下载早在跑，只是弹窗还挂着。
+- **关键判断（本修复的真正难点）**：只把「关弹窗」挪到前面是不够的——安装原本跑在 `viewModelScope`，弹窗一关、用户进容器信息页，VM 销毁就会**静默取消安装**。所以必须让安装脱离页面生命周期。
+- **改了什么**：
+  - `RootfsInstaller.startInstall(imageId)`：**后台受理**，立即返回，安装在自持进程级作用域（`SupervisorJob + Dispatchers.IO`）跑；`pendingStarts` 保证同容器在飞不重复受理。
+  - 失败必须另走通道：新增 `failures: StateFlow<Map<imageId, 文本>>` 与 `clearFailure`——失败态不落盘（`RootfsDoctor.check()` 只回 NotInstalled/Broken），后台安装的发起方可能已销毁，返回值无人可接。
+  - domain `LinuxEnvRepository` +`startInstall` / `installFailures` / `clearInstallFailure`（实现同步）。
+  - `LinuxEnvViewModel.onAddConfirm`：登记成功 ⇒ **立即关弹窗** + 发车；登记失败 ⇒ 弹窗留住 + 错误进 snackbar + 不发车。新增订阅 `installFailures` 回流 snackbar（`reportedFailureIds` 防重放）。
+  - 阻塞式 `install/reinstall` **保留**给信息页三态钮（那里用户就在看进度，等结果是正确的）。
+- **影响逻辑**：添加一条龙语义澄清为「确定 = 登记意图已确认，不是守着装完」；失败不撤登记（列表保留可重试）口径不变；进度仍走既有五态流（列表行副题「下载中 42% · 安装中」）。信息页行为零变化。
+- **验证**：`:core:workenv:testDebugUnitTest` 绿（RootfsInstaller 8 例 + **新册 RootfsInstallerBackgroundTest 3 例**）；`:feature:workenv:testDebugUnitTest` 绿（LinuxEnvViewModelTest 7 例，含新增「确认后不等安装弹窗立刻关」「登记失败弹窗留住且不发车」「后台失败经失败流回到消息」）；`:app:compileDebugKotlin` + `:feature:tools:compileDebugKotlin` 绿；`lineGate` 硬门通过（新测试超 300 行已拆册）。**未出包**（用户令：还有其它问题要一起处理）。
+- **文档**：`core/workenv/CLAUDE.md` §9 补后台受理口径；`M3方案.md` 追加本批记录；FILETREE 同步（RootfsInstaller / LinuxEnvRepository / LinuxEnvViewModel / 新测试册）。
+- **未处理（等用户定夺）**：容器镜像哈希校验是否要整体去掉——现状是「内置官方条目强制硬验、自定义条目 sha256 可选（空 = 跳验装未校验容器并标红）」，已向用户列出 A/B/C 三个选项待答。
+
 ## 2026-10-25 · 出包 `minechat-release-20261025-17-25.apk`（含记忆页页签滑动修复）
 
 - **触发**：用户令「出包帮我装上去」。

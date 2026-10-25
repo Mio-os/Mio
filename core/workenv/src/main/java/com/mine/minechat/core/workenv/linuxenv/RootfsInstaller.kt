@@ -3,12 +3,15 @@ package com.mine.minechat.core.workenv.linuxenv
 import com.mine.minechat.core.model.LinuxEnvStatus
 import com.mine.minechat.core.model.RootfsImageInfo
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -36,6 +39,8 @@ class RootfsInstaller(
     private val downloader: RootfsDownloader = HttpRootfsDownloader(),
     private val specById: (String) -> RootfsImageSpec?,
     private val knownIds: () -> List<String>,
+    /** 后台安装作用域（[startInstall] 用）：**必须活得比页面 VM 长**——默认进程级自持。 */
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
 
     private val locks = ConcurrentHashMap<String, Mutex>()
@@ -44,6 +49,18 @@ class RootfsInstaller(
 
     /** 全容器状态机流（imageId → 五态；containers 流 combine 消费）。 */
     val status: StateFlow<Map<String, LinuxEnvStatus>> = _status.asStateFlow()
+
+    /** 已受理的 [startInstall] id（防同一容器并发重复受理；随执行结束移除）。 */
+    private val pendingStarts = ConcurrentHashMap.newKeySet<String>()
+
+    private val _failures = MutableStateFlow<Map<String, String>>(emptyMap())
+
+    /**
+     * 最近一次**后台安装**失败的可读文本（imageId → 文本）。失败态不落盘（`check()` 只会回
+     * NotInstalled/Broken），而后台安装的发起方（页面 VM）可能已经不在了，故失败必须另走出通道：
+     * UI 读到即展示、随后 [clearFailure] 清除。
+     */
+    val failures: StateFlow<Map<String, String>> = _failures.asStateFlow()
 
     init {
         refreshAll()
@@ -78,6 +95,38 @@ class RootfsInstaller(
 
     /** 重装 = 强制重下载，新树换位成功后才删旧树。 */
     suspend fun reinstall(imageId: String): String? = runInstall(imageId, force = true)
+
+    /**
+     * **后台受理安装**（添加容器一条龙专用）：立即返回，下载在 [scope] 里跑——
+     * 发起方（页面 VM）随时可能被销毁，安装不得随之取消（用户点了「确定」就是意图已确认）。
+     *
+     * - 返 false = 拒受理（同容器已有安装任务 / 本次已在飞）；此时**不**发车；
+     * - 结果只走状态流（[status] 五态）+ 失败流（[failures]），无人可等待返回值；
+     * - 幂等：已 Installed 且非 force ⇒ 立即回 null 不发车（[install] 同语义）。
+     */
+    fun startInstall(imageId: String, force: Boolean = false): Boolean {
+        if (!pendingStarts.add(imageId)) return false
+        scope.launch {
+            try {
+                val error = runInstall(imageId, force)
+                if (error != null) _failures.value = _failures.value + (imageId to error)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // 兜底：runInstall 已自行收敛，此处只防执行域逃逸（不吞 CancellationException）
+                _failures.value = _failures.value + (imageId to "安装失败：${e.message ?: e.javaClass.simpleName}")
+            } finally {
+                pendingStarts.remove(imageId)
+            }
+        }
+        return true
+    }
+
+    /** UI 消费完某容器的后台安装失败文本后清除（防重放）。 */
+    fun clearFailure(imageId: String) {
+        if (imageId !in _failures.value) return
+        _failures.value = _failures.value - imageId
+    }
 
     /** 卸载 = 删该镜像目录 + 该镜像 staging/old 残件（其他容器树不动）；文件八件套零影响。 */
     suspend fun uninstall(imageId: String): String? {
