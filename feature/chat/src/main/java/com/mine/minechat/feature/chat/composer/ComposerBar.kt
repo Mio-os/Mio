@@ -1,4 +1,4 @@
-﻿package com.mine.minechat.feature.chat.composer
+package com.mine.minechat.feature.chat.composer
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.attachments.AttachmentChips
+import com.mine.minechat.core.designsystem.theme.contextRingColors
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
 import dev.chrisbanes.haze.HazeState
@@ -97,10 +98,14 @@ fun ComposerBar(
         onDraftChange = bindings.onDraftChange,
         onLargePaste = bindings.onLargePaste,
     )
+    // 上下文环（2026-10-25 自发送按钮迁到胶囊外沿缝上）：动画态在组合期建一次，
+    // 扫弧值只在 draw 阶段读（见 ContextRingState）⇒ 每帧只重绘；生成中传 null 让位给四色描边
+    val contextRingState = rememberContextRingState(bindings.contextRing)
     ComposerBubbleColumn(
         modifier = modifier,
         enableBlur = bindings.glassBlur,
         hazeState = bindings.hazeState,
+        contextRing = if (generating) null else contextRingState,
     ) {
         // 待发送附件行：图片缩略图 / 文件图标 + 名称，可逐个移除（无附件时不占位）
         AttachmentChips(
@@ -121,7 +126,6 @@ fun ComposerBar(
             messageAnimation = bindings.messageAnimation,
             generating = generating,
             awaitingFirstToken = awaitingFirstToken,
-            contextRing = bindings.contextRing,
             onSendClick = { if (!readOnly) bindings.onSendClick() },
             // readOnly（子代理只读页）同吞停止点击：生成中按钮恒「停止图标」但纯指示（取消子代理未开放）
             onCancelGenerate = { if (!readOnly) bindings.onCancelGenerate() },
@@ -165,14 +169,17 @@ fun ComposerBar(
 }
 
 /**
- * 毛玻璃气泡壳：键盘态形变（弹起贴键盘 + 底部直角）+ hazeBlur/实底双路线 + 离屏合成挖胶囊格线。
- * 内容经 [content] 插槽注入（本件持 ColumnScope）。2026-09-26 ④ B批拆包自 [ComposerBar]。
+ * 毛玻璃气泡壳：键盘态形变（弹起贴键盘 + 底部直角）+ hazeBlur/实底双路线 + 离屏合成挖胶囊格线
+ * （同层再画上下文环，2026-10-25）。内容经 [content] 插槽注入（本件持 ColumnScope）。
+ * 2026-09-26 ④ B批拆包自 [ComposerBar]。
  */
 @Composable
 private fun ComposerBubbleColumn(
     modifier: Modifier = Modifier,
     enableBlur: Boolean,
     hazeState: HazeState?,
+    /** 上下文环动画态；null = 不画（生成中让位 / 窗口未知）。只填已用比例，缝本身保持透明。 */
+    contextRing: ContextRingState?,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // 键盘贴合形变跟 imeH 连续联动（2026-10-14 键盘根治·次级）：旧布尔开关在首个 inset 步（~35px）瞬变
@@ -197,6 +204,8 @@ private fun ComposerBubbleColumn(
     )
     // 表面风格（玻璃 = 毛玻璃采样；否则纯色质感 = 混色 + 磨砂颗粒 + 发丝描边），填充/描边全由 surface 收口
     val surfaceStyle = surfaceStylePack(enableBlur && hazeState != null).composer
+    // 上下文环两档色（输入/输出；无轨道档，2026-10-25）
+    val ringColors = contextRingColors()
     // 生成周期动态动画（呼吸/旋转）已随胶囊面视觉下移 ComposerBottomRow 胶囊节点（共享元素端点自持动画）
     Column(
         modifier = modifier
@@ -213,9 +222,13 @@ private fun ComposerBubbleColumn(
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .surface(surfaceStyle, bubbleShape, hazeState)
             .drawWithContent {
-                // 先画气泡底面（填充/颗粒/描边）+ 内部内容（输入框、模型图标/胶囊节点/发送），再挖居中装饰胶囊的 1dp 格线环
+                // 先画气泡底面（填充/颗粒/描边）+ 内部内容（输入框、模型图标/胶囊节点/发送），
+                // 再挖居中装饰胶囊的 1dp 格线环，最后在缝的正中叠上下文环（2026-10-25）
                 drawContent()
                 drawDecorPillHole()
+                // 环只填「已用」段、空着仍透（无轨道）；读 Animatable ⇒ 扫弧每帧只重绘、不重组。
+                // 必须排在 drawDecorPillHole 之后：Clear 会擦掉同层先前画的一切
+                drawPillContextRing(decorPillRingGeometry(), contextRing, ringColors)
             },
         content = content,
     )
@@ -263,6 +276,9 @@ private fun ComposerBarPreview() {
         Box(Modifier.fillMaxSize()) {
             ComposerBar(
                 draft = "",
+                // 上下文环：输入 50% + 输出 10%（默认 262000 窗口）——只填已用段，余下仍是胶囊缝；
+                // bindings 不传 contextRing 即无环态（null = 不画）
+                bindings = ComposerBindings(contextRing = ContextRingData(131_000, 26_200, 262_000)),
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }

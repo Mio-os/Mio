@@ -48,7 +48,8 @@ private const val pillHapticMs = 30L
  * 居中胶囊是主页缩放转场的锚点报告端（2026-09-21 用户拍板：拆共享元素飞行改整页缩放——
  * 胶囊中心经 onGloballyPositioned 上报 [LocalHomeZoomAnchor]，app 壳以此为聊天页收拢 /
  * 主页长出的缩放焦点）。面视觉（白线把手 + 生成周期呼吸/旋转四色描边）仍在胶囊节点自绘
- * （[drawDecorPillFace]），随整页变换一同缩放；气泡层只余挖 1dp 格线环（[drawDecorPillHole]）。
+ * （[drawDecorPillFace]），随整页变换一同缩放；气泡层只余挖 1dp 格线环（[drawDecorPillHole]）
+ * 与叠在缝上的上下文环（[drawPillContextRing]，2026-10-25 自发送按钮迁来，故本行不再画环）。
  * 2026-09-26 ④ B批拆包：三颗按钮各拆一件——[ComposerModelIconButton] / [ComposerDecorPill]（含
  * 生成周期动画基建与锚点上报）/ [ComposerSendStopButton]；主件只留 Box 三槽编排（有效 98 → ~34）。
  *
@@ -65,8 +66,6 @@ internal fun ComposerBottomRow(
     messageAnimation: Boolean,
     generating: Boolean,
     awaitingFirstToken: Boolean,
-    /** 发送按钮上下文环数据（null = 不画；生成中按钮自行隐藏，见 [ContextRingOverlay]）。 */
-    contextRing: ContextRingData? = null,
     onSendClick: () -> Unit,
     onCancelGenerate: () -> Unit,
     modifier: Modifier = Modifier,
@@ -88,7 +87,6 @@ internal fun ComposerBottomRow(
         )
         ComposerSendStopButton(
             generating = generating,
-            contextRing = contextRing,
             onSendClick = onSendClick,
             onCancelGenerate = onCancelGenerate,
             modifier = Modifier.align(Alignment.CenterEnd),
@@ -199,13 +197,12 @@ private fun ComposerDecorPill(
  * 箭头↔方块旋转交叉淡入淡出，点击取消生成；2026-09-19 点阵圆环 SendDotRingIcon 试验版已按用户明令删除，
  * 本按钮恢复旧版原样）。
  *
- * 2026-10-22：圆内缘新增 1dp 上下文环（[ContextRingOverlay]，不放大 32dp 按钮）——空闲显示，
- * 生成中（停止态）隐藏。
+ * 2026-10-22 曾在此圆内缘叠 1dp 上下文环；**2026-10-25 用户拍板迁走**（圆周长太小、贴着箭头别扭）——
+ * 环改画在输入栏胶囊外沿那条 1dp 缝上（见 [drawPillContextRing]），本按钮恢复干净圆面。
  */
 @Composable
 private fun ComposerSendStopButton(
     generating: Boolean,
-    contextRing: ContextRingData?,
     onSendClick: () -> Unit,
     onCancelGenerate: () -> Unit,
     modifier: Modifier = Modifier,
@@ -221,9 +218,6 @@ private fun ComposerSendStopButton(
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             SendStopIcon(generating = generating)
-            if (!generating && contextRing != null) {
-                ContextRingOverlay(data = contextRing, modifier = Modifier.matchParentSize())
-            }
         }
     }
 }
@@ -241,27 +235,6 @@ private fun ComposerBottomRowPreview() {
             messageAnimation = false,
             generating = false,
             awaitingFirstToken = false,
-            onSendClick = {},
-            onCancelGenerate = {},
-        )
-    }
-}
-
-/** 上下文环预览：输入 50% + 输出 10%（默认 262000 窗口），验证三段色与圆头端点。 */
-@Preview(showBackground = true, widthDp = 400)
-@Composable
-private fun ComposerBottomRowContextRingPreview() {
-    MineChatTheme {
-        ComposerBottomRow(
-            modelName = "GPT-4o",
-            onModelClick = {},
-            onAttachTap = {},
-            onPillDoubleClick = {},
-            onPillLongClick = {},
-            messageAnimation = false,
-            generating = false,
-            awaitingFirstToken = false,
-            contextRing = ContextRingData(inputTokens = 131_000, outputTokens = 26_200, windowTokens = 262_000),
             onSendClick = {},
             onCancelGenerate = {},
         )

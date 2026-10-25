@@ -1,31 +1,34 @@
 package com.mine.minechat.feature.chat.composer
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.unit.dp
-import com.mine.minechat.core.designsystem.theme.contextRingColors
+import com.mine.minechat.core.designsystem.theme.ContextRingColors
+import kotlin.math.PI
 
-// 环宽：1dp —— 从发送按钮原有的 32dp 圆内缘「削」出来，不放大按钮（2026-10-22 用户拍板）
-private val ContextRingStroke = 1.dp
 // 数值变化扫弧动画（切换会话 / 新回复落库后扫到新值）
 private const val ContextRingAnimMs = 700
 
 /**
- * 发送按钮上的上下文环（2026-10-22）：
- * 整圈轨道 = 上下文窗口（分母），最亮段 = **最后一轮输入**占比，中间色段 = **最后一轮输出**占比，
- * 亮段 + 中间段 = 下一轮预估上下文。从 12 点方向顺时针，圆头端点，与数据详情页圆环同款画法。
+ * 输入栏装饰胶囊外沿的上下文环数据（2026-10-25 自发送按钮 32dp 圆内缘迁出）：
+ * **胶囊周长 = 上下文窗口（分母）**，最长段 = **最后一轮输入**占比，其次 = **最后一轮输出**占比，
+ * 两段合计 = 下一轮预估上下文。
  *
- * [inputTokens]/[outputTokens] 取**最后一轮**真实 usage（不是任务累计）；两者合计 ≥ 窗口时只夹角度、
+ * 画法口径（用户拍板）：**没有轨道**——胶囊四周那条 1dp 透明缝本身就是轨道，环只把「已用」的那段缝
+ * 填上颜色，空着的部分保持透明（背景照旧透出）；起点 12 点方向（胶囊顶边中点），**顺时针**；
+ * 端点平头（Butt）＝「刚好填到这里」，不做圆头外溢。
+ *
+ * [inputTokens]/[outputTokens] 取**最后一轮**真实 usage（不是任务累计）；两者合计 ≥ 窗口时只夹比例、
  * 颜色照旧不变（用户拍板不警示）。窗口 ≤ 0（未选模型 / 模型已删）不画。
  */
 data class ContextRingData(
@@ -44,62 +47,162 @@ internal fun contextRingSweep(inputTokens: Int, outputTokens: Int, windowTokens:
     return ContextRingSweep(inputDeg = inputRatio * 360f, outputDeg = outputRatio * 360f)
 }
 
-/** 覆盖在发送按钮内容层的环（调用方给 matchParentSize；Surface 已把内容裁成圆形）。 */
+/**
+ * 上下文环的动画态：两个扫角 Animatable。取值（[inputFraction]/[outputFraction]）**只在 draw 阶段读**
+ * （`drawWithContent` 里读 Animatable.value）⇒ 扫弧每帧只重绘、不重组。
+ */
+internal class ContextRingState internal constructor(
+    private val inputDeg: Animatable<Float, AnimationVector1D>,
+    private val outputDeg: Animatable<Float, AnimationVector1D>,
+) {
+    /** 输入占胶囊周长的比例（0..1）。 */
+    internal val inputFraction: Float get() = inputDeg.value / 360f
+    /** 输出占胶囊周长的比例（0..1）。 */
+    internal val outputFraction: Float get() = outputDeg.value / 360f
+}
+
+/**
+ * 记忆上下文环动画态：数值变了就从当前值扫到新值（首次组合从 0 长出）。
+ * data 为 null（未选模型 / 窗口未知 / 生成中让位）时目标归 0，环自然收掉。
+ */
 @Composable
-internal fun ContextRingOverlay(data: ContextRingData, modifier: Modifier = Modifier) {
-    val colors = contextRingColors()
-    val target = contextRingSweep(data.inputTokens, data.outputTokens, data.windowTokens)
+internal fun rememberContextRingState(data: ContextRingData?): ContextRingState {
+    val target = contextRingSweep(
+        inputTokens = data?.inputTokens ?: 0,
+        outputTokens = data?.outputTokens ?: 0,
+        windowTokens = data?.windowTokens ?: 0,
+    )
     val inputDeg = remember { Animatable(0f) }
     val outputDeg = remember { Animatable(0f) }
-    // 两个扫角各自动画：数值变了扫过去；首次组合从 0 长出
     LaunchedEffect(target.inputDeg) {
         inputDeg.animateTo(target.inputDeg, tween(ContextRingAnimMs, easing = FastOutSlowInEasing))
     }
     LaunchedEffect(target.outputDeg) {
         outputDeg.animateTo(target.outputDeg, tween(ContextRingAnimMs, easing = FastOutSlowInEasing))
     }
+    return remember(inputDeg, outputDeg) { ContextRingState(inputDeg, outputDeg) }
+}
 
-    Canvas(modifier) {
-        val stroke = ContextRingStroke.toPx()
-        // 描边中线内缩半个线宽 ⇒ 外缘正好落在 32dp 圆边界内（不新增尺寸）
-        val arcSize = size.minDimension - stroke
-        if (arcSize <= 0f) return@Canvas
-        val topLeft = Offset((size.width - arcSize) / 2f, (size.height - arcSize) / 2f)
-        val arcBounds = Size(arcSize, arcSize)
-        // 轨道（最弱色）：整圈 = 100% 窗口
-        drawArc(
-            color = colors.track,
-            startAngle = 0f,
-            sweepAngle = 360f,
-            useCenter = false,
-            topLeft = topLeft,
-            size = arcBounds,
-            style = Stroke(width = stroke),
+/**
+ * 把环画在胶囊外沿那条 **1dp 缝的正中**（几何由 [DecorPillRingGeometry] 给，缝与环共用）：
+ * 先输入（最强）、后输出（次强）；空着的部分不画（缝保持透明）。
+ * 必须在气泡层 `drawDecorPillHole()` **之后**调用——否则会被那道 Clear 一起擦掉。
+ * [state] 为 null（生成中让位 / 窗口未知）直接返回；环值在 draw 阶段读 ⇒ 只重绘不重组。
+ */
+internal fun DrawScope.drawPillContextRing(
+    geometry: DecorPillRingGeometry,
+    state: ContextRingState?,
+    colors: ContextRingColors,
+) {
+    if (state == null) return
+    val inF = state.inputFraction.coerceIn(0f, 1f)
+    val outF = state.outputFraction.coerceIn(0f, 1f - inF)
+    if (inF <= 0f && outF <= 0f) return
+    val style = Stroke(width = geometry.gap, cap = StrokeCap.Butt)
+    fun strip(from: Float, to: Float, color: Color) {
+        pillRingStrip(
+            width = geometry.width, height = geometry.height, from = from, to = to,
+            onLine = { x1, y1, x2, y2 ->
+                drawLine(
+                    color = color,
+                    start = Offset(geometry.left + x1, geometry.top + y1),
+                    end = Offset(geometry.left + x2, geometry.top + y2),
+                    strokeWidth = geometry.gap,
+                    cap = StrokeCap.Butt,
+                )
+            },
+            onArc = { left, top, side, startDeg, sweepDeg ->
+                drawArc(
+                    color = color,
+                    startAngle = startDeg,
+                    sweepAngle = sweepDeg,
+                    useCenter = false,
+                    topLeft = Offset(geometry.left + left, geometry.top + top),
+                    size = Size(side, side),
+                    style = style,
+                )
+            },
         )
-        // 先画输入（亮），再画输出（中间）——用户指定的叠放顺序
-        val inDeg = inputDeg.value
-        val outDeg = outputDeg.value
-        if (inDeg > 0f) {
-            drawArc(
-                color = colors.input,
-                startAngle = -90f,
-                sweepAngle = inDeg,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcBounds,
-                style = Stroke(width = stroke, cap = StrokeCap.Round),
-            )
+    }
+    if (inF > 0f) strip(0f, inF, colors.input)
+    if (outF > 0f) strip(inF, inF + outF, colors.output)
+}
+
+/**
+ * 胶囊（体育场形，圆角 = 半高）外沿周长的一段 [from, to]（比例 0..1，超界夹取），按**顺时针、从顶边中点起**
+ * 拆成「线段 / 圆弧」两类绘制指令：
+ * ① 顶边右半 → ② 右半圆 → ③ 底边（右往左）→ ④ 左半圆 → ⑤ 顶边左半。
+ *
+ * 入参单位与被绘制层一致（调用方传 px，测试传纯数字）；坐标为**环矩形局部坐标**（左上角 0,0），
+ * 由调用方加偏移。inline + 回调 ⇒ 绘制路径零分配；也是契约测试的唯一入口。
+ */
+internal inline fun pillRingStrip(
+    width: Float,
+    height: Float,
+    from: Float,
+    to: Float,
+    onLine: (x1: Float, y1: Float, x2: Float, y2: Float) -> Unit,
+    onArc: (left: Float, top: Float, size: Float, startDeg: Float, sweepDeg: Float) -> Unit,
+) {
+    if (width <= 0f || height <= 0f) return
+    val r = height / 2f
+    val straight = (width - height).coerceAtLeast(0f)
+    val arcLen = PI.toFloat() * r
+    val half = straight / 2f
+    val total = half * 2f + arcLen * 2f + straight
+    if (total <= 0f) return
+    val startLen = from.coerceIn(0f, 1f) * total
+    val endLen = to.coerceIn(0f, 1f) * total
+    if (endLen <= startLen) return
+    val cx = width / 2f
+
+    var cursor = 0f
+    // ① 顶边右半：(cx,0) → (width-r,0)
+    run {
+        val len = half
+        val s = (startLen - cursor).coerceAtLeast(0f)
+        val e = (endLen - cursor).coerceAtMost(len)
+        if (len > 0f && e > s) onLine(cx + s, 0f, cx + e, 0f)
+        cursor += len
+    }
+    // ② 右半圆：圆心 (width-r, r)，-90° 起顺时针 180°
+    run {
+        val len = arcLen
+        val s = (startLen - cursor).coerceAtLeast(0f)
+        val e = (endLen - cursor).coerceAtMost(len)
+        if (len > 0f && e > s) {
+            val fs = s / len
+            val fe = e / len
+            onArc(width - 2f * r, 0f, 2f * r, -90f + 180f * fs, 180f * (fe - fs))
         }
-        if (outDeg > 0f) {
-            drawArc(
-                color = colors.output,
-                startAngle = -90f + inDeg,
-                sweepAngle = outDeg,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcBounds,
-                style = Stroke(width = stroke, cap = StrokeCap.Round),
-            )
+        cursor += len
+    }
+    // ③ 底边：右往左 (width-r,height) → (r,height)
+    run {
+        val len = straight
+        val s = (startLen - cursor).coerceAtLeast(0f)
+        val e = (endLen - cursor).coerceAtMost(len)
+        if (len > 0f && e > s) onLine(width - r - s, height, width - r - e, height)
+        cursor += len
+    }
+    // ④ 左半圆：圆心 (r, r)，90° 起顺时针 180°
+    run {
+        val len = arcLen
+        val s = (startLen - cursor).coerceAtLeast(0f)
+        val e = (endLen - cursor).coerceAtMost(len)
+        if (len > 0f && e > s) {
+            val fs = s / len
+            val fe = e / len
+            onArc(0f, 0f, 2f * r, 90f + 180f * fs, 180f * (fe - fs))
         }
+        cursor += len
+    }
+    // ⑤ 顶边左半：(r,0) → (cx,0)
+    run {
+        val len = half
+        val s = (startLen - cursor).coerceAtLeast(0f)
+        val e = (endLen - cursor).coerceAtMost(len)
+        if (len > 0f && e > s) onLine(r + s, 0f, r + e, 0f)
+        cursor += len
     }
 }

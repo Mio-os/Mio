@@ -3,6 +3,20 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-25 · 上下文环从发送按钮迁到输入栏胶囊 1dp 缝上（无轨道 · 12 点顺时针 · 生成中让位）
+
+- **触发**（用户令）：「发送按钮那个地方做成了上下文的显示，但那里有点别扭，而且周长太小了」——刚好把胶囊外沿那条 1dp 缝利用起来做「填充」，周长更大、更直观。随后三条拍板：① **不需要任何轨道**——那圈透明缝本身就是轨道，按周长百分比填，空着就保持透明；② **顺时针**；③ **生成中让位**，不许与四色生成描边同时存在（同圈两套 1dp 动画会糊成一条）。
+- **改了什么**：
+  - `ComposerDecorPill.kt` 抽出 `DecorPillRingGeometry` + `decorPillRingGeometry()`：缝矩形 = 胶囊外扩 1dp（130×34dp、圆角 17dp 体育场形）。**缝与环共用这一份几何**，`drawDecorPillHole` 的 `Clear` 改用它，环也用它——两处各算一次必然漂移。
+  - `ContextRing.kt` 重写：删 `ContextRingOverlay`（圆环）与 `ContextRingStroke`；新增 `ContextRingState` + `rememberContextRingState`（两个扫角 Animatable，首次组合从 0 长出、数值变化 700ms 扫弧）+ `drawPillContextRing`（把环填在缝正中）+ `pillRingStrip`（比例 → 周长分段：顶边右半 / 右半圆 / 底边 / 左半圆 / 顶边左半；直边 `drawLine`、圆角 `drawArc`，平头端点；inline 回调 ⇒ 绘制期零分配）。`contextRingSweep` 与数据口径**零改动**。
+  - `ComposerBar.kt`：建环动画态 → 下发 `ComposerBubbleColumn`，在 `drawDecorPillHole()` **之后**画环（层序硬约束：Clear 会擦掉同层先画的一切）；`generating` 时传 null ⇒ 环整条不画。环周长 ≈ 298.8dp，是旧 32dp 圆的 **3 倍**（每 1% ≈ 2.9dp，肉眼可读；旧圆每 1% ≈ 1dp）。
+  - `ComposerBottomRow.kt`：发送/停止按钮去掉 `contextRing` 入参与叠环，**恢复干净圆面**；对应预览删除（环预览移到 `ComposerBar`）。
+  - `ContextRingColors.kt`：删 `track` 档，只剩 `output`/`input` 两档灰阶（空着的段 = 缝本身，不再有轨道色）；`ComposerBindings.contextRing` KDoc 改口径。
+  - **性能**：环值（`Animatable.value`）只在 draw 阶段读 ⇒ 扫弧每帧**只重绘、不重组**；布局零影响（缝住在 3dp `Spacer` 里）、命中区/双击/长按/缩放锚点全部零变化。
+- **已知代价（用户已知情接受）**：这条缝原本是「胶囊从气泡里浮出」的语言。有进度色后，已用段是实线、未用段仍是缝——**0% 完全等于旧观感**，使用率越高浮出感越弱，100% 时胶囊变成一圈实线。这是「无轨道」选择的必然结果，不是实现缺陷。真机若嫌线细/淡，唯一旋钮 = 缝宽（逐步改环宽）。
+- **验证**：`PillRingStripTest` **5 例绿**（整圈分段顺序 / 半圈收在底边中点 / 段落在右半圆内 / 跨直边与圆角逐段截断 / 超界夹取与空段）+ `ContextRingSweepTest` 4 例；`:feature:chat:testDebugUnitTest`、`:app:assembleDebug`、`lineGate` 全绿。**未出包、未装机**（观感与「填充到多少才看得清」归真机目验）。
+- **文档**：重写 `design/docs/上下文环.md`（新位置/几何/五段画法/4 色无轨道/生成中让位/文件索引）；FILETREE 八处（ComposerBar / ComposerBindings / ChatScreenData / ContextRing / ComposerBottomRow / ComposerDecorPill / ContextRingColors / 测试清单 / docs 索引）；台账 #51 状态补迁。**未动** `design/功能/上下文环/方案.md`（已冻结，首版历史留在那里）。
+
 ## 2026-10-25 · 清理骨架欠账：Logcat 与 MCP 详情两页收编进公共骨架
 
 - **触发**：用户令「可以扔到公共骨架里面吧，然后清理一下冗余的代码」——源自上一轮盘点发现的两处 `ui-rules.md` §4 明令违规（页面手搭 Scaffold）。

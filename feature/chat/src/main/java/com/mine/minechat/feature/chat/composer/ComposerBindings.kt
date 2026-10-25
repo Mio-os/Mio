@@ -23,8 +23,9 @@ data class ComposerBindings(
      */
     val providerType: ProviderType? = null,
     /**
-     * 发送按钮上下文环的数据（最后一轮真实 usage + 生效窗口；见 [ContextRingData]）。
-     * null = 不画环（未选模型 / 窗口未知）；生成中由按钮自行隐藏。
+     * 输入栏胶囊外沿上下文环的数据（最后一轮真实 usage + 生效窗口；见 [ContextRingData]）。
+     * 2026-10-25 自发送按钮迁到胶囊那条 1dp 缝上（无轨道、顺时针、只填已用比例）。
+     * null = 不画环（未选模型 / 窗口未知）；生成中由 [ComposerBar] 统一让位给四色生成描边。
      */
     val contextRing: ContextRingData? = null,
     val onSendClick: () -> Unit = {},

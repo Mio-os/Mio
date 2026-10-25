@@ -35,26 +35,52 @@ private val pillBorderColorStops = arrayOf(
 )
 
 /**
+ * 缝的几何（px，气泡层坐标）：胶囊外扩一个缝宽得到的体育场形，圆角 = 半高。
+ * **缝（[drawDecorPillHole] 的 Clear）与上下文环（[drawPillContextRing]）共用同一份几何**——
+ * 环必须正好落在缝的正中，两处各算一次必然漂移。
+ */
+internal class DecorPillRingGeometry(
+    val left: Float,
+    val top: Float,
+    val width: Float,
+    val height: Float,
+    /** 缝宽（= 环宽，1dp）。 */
+    val gap: Float,
+)
+
+/** 按气泡层自身尺寸解出缝的几何：水平居中、底边距气泡底 = 底部 Spacer（[ComposerDimens.barMargin]）。 */
+internal fun DrawScope.decorPillRingGeometry(): DecorPillRingGeometry {
+    val gap = decorPillHoleGap.toPx()
+    val capsuleW = ComposerDimens.pillWidth.toPx()
+    val capsuleH = ComposerDimens.buttonSize.toPx()
+    val capsuleLeft = (size.width - capsuleW) / 2f
+    val capsuleTop = size.height - ComposerDimens.barMargin.toPx() - capsuleH
+    return DecorPillRingGeometry(
+        left = capsuleLeft - gap,
+        top = capsuleTop - gap,
+        width = capsuleW + gap * 2f,
+        height = capsuleH + gap * 2f,
+        gap = gap,
+    )
+}
+
+/**
  * 气泡层：沿胶囊四周挖 1dp 环形格线（露出气泡背后背景，胶囊独立浮出）。
  * 胶囊中心不画实色，直接透出下层 hazeBlur 糊层 = 毛玻璃胶囊。
  * 调用层需已开启离屏合成（CompositingStrategy.Offscreen），Clear 才不会捅穿窗口根。
  * 胶囊面视觉（白线把手 + 四色描边）已移至胶囊节点自绘 [drawDecorPillFace]。
+ *
+ * 2026-10-25：这条缝同时是上下文环的「隐形轨道」——[drawPillContextRing] 之后画在同一几何上，
+ * 只填已用比例，所以本函数**必须先执行**（Clear 会擦掉同层先画的一切）。
  */
 internal fun DrawScope.drawDecorPillHole() {
-    val gap = decorPillHoleGap.toPx()
-    val capsuleW = ComposerDimens.pillWidth.toPx()
-    val capsuleH = ComposerDimens.buttonSize.toPx()
-    val holeW = capsuleW + gap * 2f
-    val holeH = capsuleH + gap * 2f
-    // 胶囊水平居中；垂直方向底边距气泡底恒 = 底部 Spacer（ComposerDimens.barMargin）
-    val capsuleLeft = (size.width - capsuleW) / 2f
-    val capsuleTop = size.height - ComposerDimens.barMargin.toPx() - capsuleH
+    val ring = decorPillRingGeometry()
     drawRoundRect(
         color = Color.Black, // Clear 只认区域，颜色值无意义
-        topLeft = Offset(capsuleLeft - gap, capsuleTop - gap),
-        size = Size(holeW, holeH),
-        cornerRadius = CornerRadius(holeH / 2f, holeH / 2f),
-        style = Stroke(width = gap), // 只挖 1dp 环，不挖实心（保留胶囊中心的糊层）
+        topLeft = Offset(ring.left, ring.top),
+        size = Size(ring.width, ring.height),
+        cornerRadius = CornerRadius(ring.height / 2f, ring.height / 2f),
+        style = Stroke(width = ring.gap), // 只挖 1dp 环，不挖实心（保留胶囊中心的糊层）
         blendMode = BlendMode.Clear,
     )
 }
