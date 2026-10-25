@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mine.minechat.core.designsystem.icon.AppIcons
-import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.style.SurfaceStyle
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
@@ -40,10 +39,10 @@ import dev.chrisbanes.haze.HazeState
 private val topBarCircleSize = 40.dp
 // 圆底盘内图标
 private val topBarCircleIconSize = 20.dp
-// 圆底盘离屏幕左右边距（对齐 Dimens.spacingL 的页面留白）
-private val topBarCircleSideInset = Dimens.spacingL
-// 圆底盘距状态栏下沿的竖直呼吸
-private val topBarCircleTopInset = Dimens.spacingS
+// 圆底盘离屏幕左右边距（2026-10-25 用户定 10dp，原吃 Dimens.spacingL = 16dp ⇒ 与输入栏 barMargin 15dp 不再同源）
+private val topBarCircleSideInset = 10.dp
+// 圆底盘距状态栏下沿的竖直呼吸（2026-10-25 用户定 5dp，原吃 Dimens.spacingS = 8dp）
+private val topBarCircleTopInset = 5.dp
 
 /**
  * 简洁形态的浮动总高（圆 + 上呼吸），供宿主算「顶栏下方第一层浮层」（分页浮条 / 提示条）
