@@ -80,7 +80,10 @@ internal fun SubagentSheet(
                             },
                             trailingContent = {
                                 Text(
-                                    text = session.id.removePrefix("sub-"),
+                                    // 仅列表短显示；完整 UUID 在库与事件字段里
+                                    text = session.id.take(8),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.outline,
                                 )

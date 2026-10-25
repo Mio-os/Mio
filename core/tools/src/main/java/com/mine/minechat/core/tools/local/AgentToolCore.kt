@@ -12,6 +12,7 @@ import com.mine.minechat.core.domain.tool.SubagentLiveBus
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.SessionConfig
+import com.mine.minechat.core.model.SessionType
 
 /**
  * 子代理工具共享层（真会话化 2026-10-22；方案 A 二次修订 2026-10-25）：
@@ -49,7 +50,8 @@ internal class SubagentRunStore(
      * 锚指向的消息被删 ⇒ 本行成孤儿 ⇒ 由扫除口清掉；null = 无锚永生（仅非生成直调面可达）。
      *
      * **建行即快照定型**（#47 D1；方案 A 修订）：子代理继承**父会话当前生效快照**
-     * （会话级覆盖也随之继承），不再回读助手出厂值；快照里扣掉 agent 组 = 第一刀不递归派发。
+     * （会话级覆盖也随之继承），不再回读助手出厂值；层级由 `sessionType` / `depth` 显式定型，
+     * 子代理 id 是普通完整 UUID，不靠前缀表达类型。
      */
     suspend fun openChild(
         childId: String,
@@ -62,8 +64,18 @@ internal class SubagentRunStore(
     ) {
         val now = System.currentTimeMillis()
         val assistant = assistants.getById(assistantId) ?: error("会话所属助手已不存在。")
-        val base = sessions.getById(parentSessionId)?.config ?: SessionConfig.of(assistant)
-        val config = base.copy(localTools = base.localTools.filter { it != AGENT_TOOL_ID })
+        val parent = sessions.getById(parentSessionId) ?: error("父会话已不存在。")
+        val childDepth = parent.depth + 1
+        if (childDepth > AgentToolCore.MAX_DEPTH) {
+            error("子代理深度已达上限（最多 ${AgentToolCore.MAX_DEPTH} 层）。")
+        }
+        val base = parent.config ?: SessionConfig.of(assistant)
+        // 只在还能继续派发时保留 agent 组；depth 到顶的一层不再暴露 agent_run。
+        val tools = if (childDepth < AgentToolCore.MAX_DEPTH) {
+            base.localTools
+        } else {
+            base.localTools.filter { it != AGENT_TOOL_ID }
+        }
         sessions.upsert(
             ChatSession(
                 id = childId,
@@ -74,7 +86,9 @@ internal class SubagentRunStore(
                 updatedAt = now,
                 parentSessionId = parentSessionId,
                 originMessageId = originMessageId,
-                config = config,
+                config = base.copy(localTools = tools),
+                sessionType = SessionType.SUBAGENT,
+                depth = childDepth,
             ),
         )
     }
@@ -82,6 +96,9 @@ internal class SubagentRunStore(
 
 /** 子代理工具共享纯函数。 */
 internal object AgentToolCore {
+
+    /** 子代理最大层数：主会话 0，直接子代理 1；当前口径 = 只允许一层（不能再派孙代）。 */
+    const val MAX_DEPTH = 1
 
     /** 模型可用性（可读错误；null = 可用）。走主聊天同一解析口径，不再限制 OpenAI / TOOL。 */
     suspend fun modelError(models: ModelRepository, providers: ProviderRepository, modelId: String?): String? {

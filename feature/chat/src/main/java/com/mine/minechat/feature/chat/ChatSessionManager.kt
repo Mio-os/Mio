@@ -10,6 +10,7 @@ import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.SessionTimeline
+import com.mine.minechat.core.model.SessionType
 import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.minechat.feature.chat.message.SavedScrollRegistry
 import com.mine.minechat.feature.chat.message.SavedScrollStore
@@ -22,15 +23,11 @@ import java.util.UUID
 /**
  * 会话/消息列表状态管理（自 ChatViewModel 拆出的协作类，语义与原实现逐行一致）：
  * 切会话壳切换与缓存、时间线重载、会话确保、id 生成（纯 UUID v4）。
- * （顶部标题栏刷新已拆 [ChatHeaderWatcher]；用户消息落库 2026-10-16 拆去 [ChatTimelineWriter]
- * ——两轮拆分均为守本文件 300 行硬门。）
  * 持有与宿主同一份 [_uiState]（**基底**：DB/缓存快照 + 草稿/附件/顶栏/sessionId）。
  *
  * ⚠ **本类不碰在飞生成态**（2026-09-25 进程级宿主整改）：流式气泡与 `generating` 标志位由宿主从
  * [LiveGeneration] 派生叠加（见 `ChatGenerationHost.uiState`），本类写进 [_uiState] 的 `messages`
  * 永远是**纯 DB/缓存快照**——叠加只有一处入口，同一份 live 不会被叠加两次。
- * 旧 `updateReply`/`updateRegenerate`（流式回填）与 `persistReply`/`persistRegenerate`（落库收尾）
- * 已整块搬去 [ChatTimelineWriter]，本类不再有 `generating` 的写点。
  * [greetings] 为开场白播种协作类（虚拟预览 ↔ 首发落库，语义见其 KDoc）：
  * 切会话收尾同步其待发态；首发播种衔接随 [ChatTimelineWriter.appendUser] 迁出。
  *
@@ -244,6 +241,8 @@ internal class ChatSessionManager(
             assistantId = assistant.id,
             modelId = selection.currentModelId.value.ifBlank { assistant.modelId }.ifBlank { null },
             config = SessionConfig.of(assistant), // #47 创建定型：读助手当时值整包冻结，助手后改不回溯
+            sessionType = SessionType.MAIN,
+            depth = 0,
         )
         sessionRepo.upsert(session)
         return session

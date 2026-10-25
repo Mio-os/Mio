@@ -11,6 +11,7 @@ import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.SessionConfig
+import com.mine.minechat.core.model.SessionType
 import com.mine.minechat.core.model.StartupSnapshot
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -75,7 +76,8 @@ class AgentRunToolTest {
     private fun taskArgs(task: String = "分析一下世界设定") = buildJsonObject { put("task", task) }
 
     private fun jobIdOf(result: com.mine.minechat.core.model.ToolResultContent): String =
-        Regex("sub-\\w{8}").find(result.text)?.value ?: error("结果里没有 jobId：${result.text}")
+        Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+            .find(result.text)?.value ?: error("结果里没有 UUID jobId：${result.text}")
 
     /** 主路径：invoke 立即回 jobId；后台建真会话 + 把任务交给统一生成服务（不再自拼 prompt）。 */
     @Test
@@ -88,6 +90,8 @@ class AgentRunToolTest {
         assertTrue("已后台启动子代理 $jobId" in result.text)
         val child = fakes.sessions.byId.getValue(jobId)
         assertEquals("s1", child.parentSessionId)
+        assertEquals(SessionType.SUBAGENT, child.sessionType)
+        assertEquals(1, child.depth)
         assertEquals("a1", child.assistantId)
         assertEquals(null, child.originMessageId)
         // 生成 = 统一服务：会话 id / 任务文本 / 模型 / 召回
@@ -194,7 +198,6 @@ class AgentRunToolTest {
                 selection = ChatSelection(fakes.store, fakes.sessions),
                 sessions = fakes.sessions,
                 assistants = fakes.assistants,
-                
                 live = fakes.live,
                 turns = null,
             ),
@@ -203,5 +206,26 @@ class AgentRunToolTest {
         assertTrue(result.isError)
         assertTrue("启动失败" in result.text && "已达上限" !in result.text)
         assertEquals(0, fakes.sessions.byId.values.count { it.parentSessionId == "s1" })
+    }
+
+    /** depth 到顶：子代理会话（depth=1）不能再派孙代。 */
+    @Test
+    fun `子代理深度到顶拒派`() = runBlocking {
+        val fakes = fakesWithContext()
+        fakes.sessions.add(
+            ChatSession(
+                id = "c1",
+                title = "子代理",
+                assistantId = "a1",
+                parentSessionId = "s1",
+                sessionType = SessionType.SUBAGENT,
+                depth = 1,
+            ),
+        )
+        val result = withContext(AgentSessionContext("c1", "a-child")) {
+            tool(fakes).invoke(taskArgs())
+        }
+        assertTrue(result.isError)
+        assertTrue("深度已达上限" in result.text)
     }
 }

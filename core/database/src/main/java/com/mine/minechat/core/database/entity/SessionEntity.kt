@@ -30,7 +30,7 @@ data class SessionEntity(
     @ColumnInfo(name = "created_at") val createdAt: Long = 0L,
     @ColumnInfo(name = "updated_at") val updatedAt: Long = 0L,
     val pinned: Boolean = false,
-    /** 父会话 id（真会话化 2026-10-22）：null = 正常会话；非 null = 子代理会话（侧边栏排除、面板按此查询）。 */
+    /** 直接父会话 id：主会话通常 null，子会话非 null；主/子种类由 [sessionType] 显式标记，不再以本列判型。 */
     @ColumnInfo(name = "parent_session_id") val parentSessionId: String? = null,
     /**
      * 出生锚（v36，行随消息存亡）：派发本子会话的那条助手消息 id。**故意不设 FK**——
@@ -43,4 +43,8 @@ data class SessionEntity(
      * 旧 `prompt_mode` 列同批收编退役（键 = config.promptMode）。
      */
     @ColumnInfo(name = "config") val config: String? = null,
+    /** 会话种类（v39）：`MAIN` / `SUBAGENT`；显式列，不从 id 前缀或 parent 是否为空推断。 */
+    @ColumnInfo(name = "session_type") val sessionType: String = "MAIN",
+    /** 距根会话的层数（v39）：主会话 = 0，直接子代理 = 1，孙代 = 2……。 */
+    val depth: Int = 0,
 )

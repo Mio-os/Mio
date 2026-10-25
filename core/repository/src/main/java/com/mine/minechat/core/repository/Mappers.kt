@@ -13,9 +13,10 @@ import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.GenerationStats
 import com.mine.minechat.core.model.McpServer
 import com.mine.minechat.core.model.McpTransport
+import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
-import com.mine.minechat.core.model.PromptMode
+import com.mine.minechat.core.model.SessionType
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.model.log.MineLog
 
@@ -174,6 +175,8 @@ internal fun ChatSession.toEntity(
     parentSessionId = parentSessionId,
     originMessageId = originMessageId,
     config = config?.toColumnString(),
+    sessionType = sessionType.name,
+    depth = depth,
 )
 
 internal fun SessionEntity.toDomain() = ChatSession(
@@ -187,6 +190,8 @@ internal fun SessionEntity.toDomain() = ChatSession(
     parentSessionId = parentSessionId,
     originMessageId = originMessageId,
     config = config.configFromColumn(id),
+    sessionType = runCatching { SessionType.valueOf(sessionType) }.getOrDefault(SessionType.MAIN),
+    depth = depth.coerceAtLeast(0),
 )
 
 internal fun MessageEntity.toDomain(parts: List<ChatMessagePart> = emptyList()) = ChatMessage(

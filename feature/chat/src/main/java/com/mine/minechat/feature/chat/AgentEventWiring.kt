@@ -69,7 +69,7 @@ internal class AgentEventWiring(
                     val tail = messages.getTimeline(sessionId).messages.lastOrNull()?.id
                     messages.appendUser(
                         sessionId = sessionId,
-                        id = "event-" + UUID.randomUUID().toString().take(8),
+                        id = UUID.randomUUID().toString(),
                         parts = listOf(ChatMessagePart.Text(merge(events))),
                         parentId = tail,
                     )

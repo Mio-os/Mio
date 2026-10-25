@@ -40,7 +40,7 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
         originMessageId: String?,
     ): StartOutcome {
         if (!acquire(sessionId)) return StartOutcome.AtCapacity
-        val childId = "sub-" + UUID.randomUUID().toString().take(8)
+        val childId = UUID.randomUUID().toString()
         val store = SubagentRunStore(deps.sessions, deps.assistants)
         try {
             store.openChild(childId, sessionId, assistantId, modelId, title, task, originMessageId)

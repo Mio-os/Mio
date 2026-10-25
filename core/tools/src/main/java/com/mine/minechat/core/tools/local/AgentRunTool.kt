@@ -79,6 +79,12 @@ class AgentRunTool(private val deps: AgentToolDeps) : Tool {
             ?: return ToolResultContent("❌ 子代理缺少会话上下文（无选中会话）。", isError = true)
         val session = deps.sessions.getById(sessionId)
             ?: return ToolResultContent("❌ 子代理缺少会话上下文（会话已删除）。", isError = true)
+        if (session.depth >= AgentToolCore.MAX_DEPTH) {
+            return ToolResultContent(
+                "❌ 子代理深度已达上限（最多 ${AgentToolCore.MAX_DEPTH} 层），不能再派发。",
+                isError = true,
+            )
+        }
         val assistant = deps.assistants.getById(session.assistantId)
             ?: return ToolResultContent("❌ 子代理缺少助手上下文（助手已删除）。", isError = true)
 

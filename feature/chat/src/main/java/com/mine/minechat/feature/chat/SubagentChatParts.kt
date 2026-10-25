@@ -25,7 +25,7 @@ internal fun SubagentModelPicker(
     )
 }
 
-/** 顶栏 meta：模型 · 状态 · token · sub-id（用量取自终稿 assistant 消息）。 */
+/** 顶栏 meta：模型 · 状态 · token · 会话 id 短显示（完整 UUID 在库/事件；用量取自终稿 assistant 消息）。 */
 internal fun subagentMeta(
     modelName: String,
     running: Boolean,
@@ -39,5 +39,5 @@ internal fun subagentMeta(
     }
     val usage = lastReply?.usage
     val tok = usage?.let { " · ${it.promptTokens + it.completionTokens} tok" } ?: ""
-    return "模型 ${modelName.ifBlank { "默认" }} · $state$tok · $subagentId"
+    return "模型 ${modelName.ifBlank { "默认" }} · $state$tok · ${subagentId.take(8)}"
 }

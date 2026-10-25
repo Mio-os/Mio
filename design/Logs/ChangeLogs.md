@@ -3,6 +3,20 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-25 · 子代理层级显式化：完整 UUID v4 + session_type/depth（主库 v39 清库）
+
+- **触发**：用户拍板——「改为 V4 UUID，并且不要前缀，添加一个新的字段来辨别他们是主会话还是并且添加深度那些东西……不要用太多特殊格式」；明确接受清库、`MAX_DEPTH = 1`。
+- **改了什么**：
+  - `ChatSession` 新增 `sessionType: SessionType`（`MAIN`/`SUBAGENT`）与 `depth: Int`；`SessionEntity` 同步加 `session_type TEXT` / `depth INTEGER`，`Mappers` 双向直通（坏枚举回落 `MAIN`），主库 **v38→v39 清库**。
+  - 子代理 id 从 `"sub-" + UUID 前 8 位` 改为 `UUID.randomUUID().toString()` 完整 v4；`jobId` / 报告来源 id / `parentSessionId` 统一为普通 36 字符 UUID，无前缀、无类型编码。
+  - 层级在创建工厂一次定型：主会话 `MAIN/depth=0`，`SubagentRunStore.openChild` 写 `SUBAGENT/depth=parent.depth+1`；新增 `AgentToolCore.MAX_DEPTH = 1`，`AgentRunTool` 按父会话 `depth` 先做可读拒派，`openChild` 超层兜底拒绝。
+  - DAO 查询改显式类型：侧边栏 `session_type='MAIN'`、子面板/childIds `parent_session_id + SUBAGENT`、孤儿扫除按 `SUBAGENT`。
+  - `SUBAGENT depth=1` 到层顶时 `localTools` 过滤 agent 组（与运行时 depth 拒派双保险）；`SubagentSheet` 去掉 `removePrefix("sub-")`，显示完整会话 id；`AgentEventWiring` 排队报告消息 id 也改完整 UUID。
+  - `AgentRunToolTest` 增 `depth=1 到顶拒派` 一例（8 例），`jobIdOf` 改 UUID 正则。
+- **影响逻辑**：主/子判定从「parent 是否为空 + id 前缀」改为显式列；`depth` 是层级唯一数据源，ID 恢复为不透明主键。当前仍只允许一层（子代理不再暴露 `agent_run`），后续开孙代只需调整 `MAX_DEPTH` 与工具暴露策略。**清库范围 = 主库全部会话/消息**（用户事前已接受）。
+- **验证**：`:core:tools:testDebugUnitTest` 绿（`AgentRunToolTest` 8 例）、`:core:repository:testDebugUnitTest` 绿、`:app:assembleDebug` / `:app:assembleRelease` 绿、`lineGate` 硬门绿。release 包 = `minechat-release-20261025-22-30.apk`；`adb install -r` = Success，首启 v39 清库，`MainActivity` 前台、无 FATAL；设备无可用聊天模型，子代理真机功能走查待补。
+- **文档**：`design/docs/子代理会话实现.md`、`design/docs/待办清单.md` #56、`design/filetree/FILETREE.md` 同步。
+
 ## 2026-10-25 · 子代理会话化（隐藏普通会话 + 统一生成 + 终局只回直接父级）
 
 - **触发**：用户拍板——「子代理肯定要继承父会话的所有功能，它本身就是个独立的会话。它与独立会话的区别只有两点：第一点：入口不一样。第二点：每次调用之后，都会把最终的任务结果返回给父级，而且不允许跨阶层传输数据。」回滚点 `rollback-20261025-subagent-session-refactor-start`（`b441c243`）。

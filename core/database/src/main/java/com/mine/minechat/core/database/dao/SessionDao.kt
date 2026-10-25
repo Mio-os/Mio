@@ -8,16 +8,16 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface SessionDao {
-    /** 侧边栏会话列表：排除子代理会话（parent_session_id IS NULL = 正常会话；真会话化 2026-10-22）。 */
-    @Query("SELECT * FROM session WHERE assistant_id = :assistantId AND parent_session_id IS NULL ORDER BY pinned DESC, updated_at DESC")
+    /** 侧边栏会话列表：只列主会话（v39 显式 session_type；不再靠 parent_session_id 是否为空推断）。 */
+    @Query("SELECT * FROM session WHERE assistant_id = :assistantId AND session_type = 'MAIN' ORDER BY pinned DESC, updated_at DESC")
     fun observeByAssistant(assistantId: String): Flow<List<SessionEntity>>
 
     /** 子代理面板：某父会话名下的子代理会话（新→旧）。 */
-    @Query("SELECT * FROM session WHERE parent_session_id = :parentSessionId ORDER BY created_at DESC")
+    @Query("SELECT * FROM session WHERE parent_session_id = :parentSessionId AND session_type = 'SUBAGENT' ORDER BY created_at DESC")
     fun observeChildren(parentSessionId: String): Flow<List<SessionEntity>>
 
     /** 父会话的子代理会话 id（删父级联删子用）。 */
-    @Query("SELECT id FROM session WHERE parent_session_id = :parentSessionId")
+    @Query("SELECT id FROM session WHERE parent_session_id = :parentSessionId AND session_type = 'SUBAGENT'")
     suspend fun childIds(parentSessionId: String): List<String>
 
     /**
@@ -26,7 +26,7 @@ interface SessionDao {
      * 无锚行（origin_message_id IS NULL）不参与——直调面语义永生，同旧口径。
      */
     @Query(
-        "DELETE FROM session WHERE parent_session_id IS NOT NULL AND origin_message_id IS NOT NULL " +
+        "DELETE FROM session WHERE session_type = 'SUBAGENT' AND origin_message_id IS NOT NULL " +
             "AND origin_message_id NOT IN (SELECT id FROM message)",
     )
     suspend fun sweepOrphanChildren()
