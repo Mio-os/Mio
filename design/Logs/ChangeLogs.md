@@ -13,7 +13,7 @@
   - 键盘跟随坡长 10（原 15）。
 - **正文**：消息列表 `contentPadding` / 间距 / 气泡容器**一行未动**（仍 16dp 视口）。气泡外沿每侧比正文宽 6dp、总宽 +12dp ⇒ 与简洁顶栏圆按钮的 10dp 对齐成同一条外框线。
 - **影响逻辑**：纯间距，不碰布局结构、手势、锚点、状态机、持久化；行高/圆角/胶囊尺寸不变。
-- **验证**：`:feature:chat:compileDebugKotlin` 绿；**未出包、未装机**。
+- **验证**：`:feature:chat:compileDebugKotlin` 绿；**已出包并装机**：`minechat-release-20261025-19-16.apk`（10.0MB）→ `adb install -r` 覆盖安装，签名一致、**数据保留、未卸载未清库**；启动后进程存活、前台 `MainActivity`；crash 缓冲里同时段 FATAL 属系统 `com.heytap.cloud`（装机前发生），与本包无关。
 - **文档**：FILETREE（ComposerDimens 条）；`ComposerBottomRow` 图标中心口径 31/46 → 26/36。
 
 ## 2026-10-25 · 简洁顶栏圆按钮收紧：左右 16 → 10dp、顶部 8 → 5dp
