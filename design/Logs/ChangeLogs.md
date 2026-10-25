@@ -3,6 +3,19 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-25 · 清理骨架欠账：Logcat 与 MCP 详情两页收编进公共骨架
+
+- **触发**：用户令「可以扔到公共骨架里面吧，然后清理一下冗余的代码」——源自上一轮盘点发现的两处 `ui-rules.md` §4 明令违规（页面手搭 Scaffold）。
+- **改动前的盘点纠错（重要）**：上一轮我报「13 个页面自建骨架」**统计有误**——其中 9 个是经 `component/` 间接套骨架的薄壳页（合法分层，不是欠账）。真正自建只有 4 个根级/沉浸页（Chat/子代理/Home/设置主页，均无返回顶栏语义，自建合理）+ 2 个真违规（Logcat、MCP 详情）。
+- **改了什么**：
+  - `LogcatScreen` → `SettingsPage`（`contentScrollable = false`，终端 LazyColumn 自持滚动）。原注释称「骨架自带 verticalScroll 不适用终端列表」，但骨架早有 `contentScrollable` 开关，该理由不成立。顶栏/IME/inset 回到骨架唯一口径；空态由 `Box + align(Center)` 改为 `fillMaxSize + wrapContentHeight(CenterVertically)`（骨架内容列非 Box）。
+  - `McpServerDetailScreen` → `SettingsTabsPage`（原来手搭 Scaffold + TopAppBar + NavigationBar 三重自建，是页签骨架的完整重复实现）。顶栏标题/返回/保存入口归骨架，底部 `NavigationBar` 换成骨架的悬浮页签药丸；`imePadding` 局部特判退役（骨架统一消费 IME，工具页零输入框本就不会弹键盘）。**冗余删除**：`McpDetailTopBar`、`McpServerDetailTabBar` 两个私有 Composable 整体删除。
+  - 老规矩：页签内容按 `animatedTab` 分发（承接上一轮铁律），两页各自带 `verticalScroll`，故不启用骨架的 `horizontalPadding`。
+- **影响逻辑**：两页的视觉形态变化 = 底部导航栏（实心 NavigationBar）→ 悬浮药丸页签条、顶栏从固定 TopAppBar → 折叠顶栏；功能语义零变化。`Chat_Tool`/`Back`/`Settings_Mcp` 图标与 `tools_mcp_*` 字符串经查仍被引用（无孤儿），未删。
+- **验证**：`:feature:tools:compileDebugKotlin`、`:feature:logcat:compileDebugKotlin`、`:feature:logcat:testDebugUnitTest`、`:app:compileDebugKotlin` 全绿；`lineGate` 硬门通过，`*Screen.kt` 软上限告警 **16 → 14**（两页回落门内）。**未出包**。
+- **既有缺陷（与本次无关，已核实在改动前就存在）**：`:feature:tools:testDebugUnitTest` 编译失败——`AssistantLocalToolsViewModelTest` / `AssistantMcpToolsViewModelTest` 报 `Unresolved reference 'assistant' on receiver of type AssistantLocalToolsViewModel/AssistantMcpToolsViewModel`（git stash 掉本次改动后同样失败，非本次引入）。**未修，待用户决定是否纳入下一批**。
+- **文档**：`ui-rules.md` §4 补「收编史 + 判定口径（Screen 里出现 Scaffold/TopAppBar/NavigationBar 即违规）+ 不受骨架约束页面白名单（4 个沉浸页 + 9 个间接薄壳页）」，防止下次再把间接消费误判成欠账。
+
 ## 2026-10-25 · 修容器页「添加容器点确定后弹窗不关」：安装改为后台受理（`startInstall`）
 
 - **触发**：用户报——添加容器弹窗（默认官方链接）点确定后，下载确实开始、条目也确实进了列表，但**弹窗一直停在那儿**，要等装完才关；要求「点确定就该退出弹窗回页面」。

@@ -1,36 +1,19 @@
 package com.mine.minechat.feature.tools
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.icon.AppIcons
-import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.component.SettingsTabsPage
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.tool.McpConnectionState
 import com.mine.minechat.core.domain.tool.Tool
@@ -40,13 +23,18 @@ import com.mine.minechat.feature.tools.component.McpServerToolsContent
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * MCP 服务器编辑页：仿提供商详情，底部导航「配置 / 工具」两 tab，左配置右工具。
- * 页签为状态切换 when(tab)（同 SettingsTabsPage 机制），**不用 HorizontalPager**——
- * Pager 的手势方向仲裁会抢走多行框内的垂直拖动，CursorFollowTextField 框内滚失效
- * （角色卡/预设/世界书等能滚的页面均无 Pager 层，实测对照定位）。
- * 2026-10-07 对齐提供商收编：保存入口上移顶栏右上（仅配置 tab 显示，底部大按钮退役）；
- * 删除迁至列表页三点弹层（表单内红色删除按钮退役）；imePadding 下沉配置 tab（工具页
- * 零输入框不吃键盘压缩）；启用开关拨动即落库（见 VM）。
+ * MCP 服务器编辑页：**套公共骨架 `SettingsTabsPage`**（2026-10-25 收编，原手搭
+ * Scaffold + TopAppBar + NavigationBar 三重自建）。
+ * 两页签「配置 / 工具」，左配置右工具；保存入口在顶栏右上（仅配置页签显示，见 [topBarActions]）。
+ * 页签为状态切换（同全库其余页签页机制），**不用 HorizontalPager**——Pager 的手势方向仲裁会
+ * 抢走多行框内的垂直拖动，CursorFollowTextField 框内滚失效（角色卡/预设/世界书等能滚的页面
+ * 均无 Pager 层，实测对照定位）。
+ * 保存入口 2026-10-07 上移顶栏（底部大按钮退役）；删除迁至列表页三点弹层（表单内红按钮退役）；
+ * 启用开关拨动即落库（见 VM）。
+ *
+ * **IME 口径**：骨架在 padding(innerPadding) 之后统一 imePadding（键盘不变量，见骨架 KDoc）——
+ * 原「imePadding 只挂配置页、工具页不吃键盘压缩」的局部处理随之退役：工具页零输入框，
+ * 键盘本就不会在该页弹出，无需页面级特判。
  */
 @Composable
 fun McpServerDetailScreen(
@@ -103,117 +91,47 @@ private fun McpServerDetailContent(
     onSave: () -> Unit,
     onDescriptionChange: (String, String) -> Unit,
 ) {
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        topBar = {
-            McpDetailTopBar(
-                name = uiState.name,
-                onBack = onBack,
-                showSaveAction = selectedTab == 0,
-                onSave = onSave,
-            )
-        },
-        bottomBar = { McpServerDetailTabBar(selectedTab = selectedTab, onTabSelect = onTabSelect) },
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-        ) {
-            when (selectedTab) {
-                0 -> McpServerConfigContent(
-                    uiState = uiState,
-                    onTransportChange = onTransportChange,
-                    onNameChange = onNameChange,
-                    onUrlChange = onUrlChange,
-                    onHeadersChange = onHeadersChange,
-                    onEnabledChange = onEnabledChange,
-                    onLongTaskChange = onLongTaskChange,
-                    // imePadding 只挂配置页（有输入框的页，2026-10-07 下沉自共享 Box）：
-                    // 键盘弹出仅压缩表单视口；工具页零输入框、主界面不吃键盘压缩
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .imePadding(),
-                )
-                else -> McpServerToolsContent(
-                    tools = tools,
-                    overrides = overrides,
-                    connectionState = connectionState,
-                    enabled = uiState.enabled,
-                    onDescriptionChange = onDescriptionChange,
-                )
-            }
-        }
-    }
-}
-
-/**
- * 顶栏：MCP 图标 + 服务器名（未命名回退「MCP」）+ 右上「保存」文字入口
- * （仅配置页显示，对齐提供商 2026-09-18 拍板形态；工具页编辑即时落库、无保存语义）。
- */
-@Composable
-private fun McpDetailTopBar(
-    name: String,
-    onBack: () -> Unit,
-    showSaveAction: Boolean,
-    onSave: () -> Unit,
-) {
-    TopAppBar(
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+    SettingsTabsPage(
+        // 顶栏标题 = 服务器名（未命名回退「MCP」）；图标/已去掉的自建顶栏由骨架统一给
+        title = uiState.name.ifBlank { stringResource(R.string.tools_mcp_title) },
+        onBack = onBack,
+        tabs = listOf(
+            stringResource(R.string.tools_mcp_tab_config),
+            stringResource(R.string.tools_mcp_tab_tools),
         ),
-        navigationIcon = {
-            IconButton(onClick = onBack) {
-                Icon(AppIcons.Back, contentDescription = stringResource(R.string.settings_back))
-            }
-        },
-        title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
-            ) {
-                Icon(
-                    imageVector = AppIcons.Settings_Mcp,
-                    contentDescription = null,
-                    modifier = Modifier.size(Dimens.iconMedium),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    text = name.ifBlank { stringResource(R.string.tools_mcp_title) },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        },
-        actions = {
-            if (showSaveAction) {
+        selectedTab = selectedTab,
+        onTabSelect = onTabSelect,
+        // 两页内容各自带 pageSideInset（骨架只给整屏裁剪框，不再叠一层水平边距；
+        // 页签形态下 horizontalPadding 默认 false 即不叠）
+        topBarActions = {
+            // 仅配置页签显示「保存」（工具页编辑即时落库、无保存语义）
+            if (selectedTab == 0) {
                 TextButton(onClick = onSave) {
                     Text(stringResource(R.string.tools_mcp_save))
                 }
             }
         },
-    )
-}
-
-/** 底部导航两页：配置 / 工具。 */
-@Composable
-private fun McpServerDetailTabBar(
-    selectedTab: Int,
-    onTabSelect: (Int) -> Unit,
-) {
-    NavigationBar {
-        NavigationBarItem(
-            selected = selectedTab == 0,
-            onClick = { onTabSelect(0) },
-            icon = { Icon(AppIcons.Settings_Preference, contentDescription = null) },
-            label = { Text(stringResource(R.string.tools_mcp_tab_config)) },
-        )
-        NavigationBarItem(
-            selected = selectedTab == 1,
-            onClick = { onTabSelect(1) },
-            icon = { Icon(AppIcons.Chat_Tool, contentDescription = null) },
-            label = { Text(stringResource(R.string.tools_mcp_tab_tools)) },
-        )
+    ) { animatedTab ->
+        if (animatedTab == 0) {
+            McpServerConfigContent(
+                uiState = uiState,
+                onTransportChange = onTransportChange,
+                onNameChange = onNameChange,
+                onUrlChange = onUrlChange,
+                onHeadersChange = onHeadersChange,
+                onEnabledChange = onEnabledChange,
+                onLongTaskChange = onLongTaskChange,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            McpServerToolsContent(
+                tools = tools,
+                overrides = overrides,
+                connectionState = connectionState,
+                enabled = uiState.enabled,
+                onDescriptionChange = onDescriptionChange,
+            )
+        }
     }
 }
 

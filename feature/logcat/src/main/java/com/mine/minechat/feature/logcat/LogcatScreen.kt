@@ -2,24 +2,20 @@ package com.mine.minechat.feature.logcat
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -27,9 +23,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.AppSnackbarHost
 import com.mine.minechat.core.designsystem.component.AppSnackbarState
 import com.mine.minechat.core.designsystem.component.AppSnackbarType
-import com.mine.minechat.core.designsystem.component.SettingsCollapsingTopBar
+import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
-import com.mine.minechat.core.designsystem.component.rememberSettingsTopAppBarState
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -46,7 +41,10 @@ private const val FallbackExportFileName = "logcat.log"
  * 系统日志（LogCat）页：手动录制——右上「开始」捕获本进程 logcat（终端式实时滚动），
  * 复现完问题回来点「停止」，再点「导出」经 SAF 存成本地文件；旁边「清理」把本轮记录整体丢掉。
  * 界面与磁盘同为末尾 3000 行（性能债务 #8），故导出出来的就是屏幕上所见的那一批。
- * 页面骨架自带 verticalScroll 不适用终端列表，故自建 Scaffold + 设置页同款折叠顶栏。
+ *
+ * **套公共骨架 `SettingsPage`（2026-10-25 收编）**：早先这里自建 Scaffold，理由是「骨架自带
+ * verticalScroll 不适用终端列表」——但骨架早已提供 `contentScrollable = false`（列表页/自持
+ * LazyColumn 页专用），该理由不再成立。收编后顶栏/IME/inset 全部回到骨架唯一口径。
  */
 @Composable
 fun LogcatScreen(
@@ -94,8 +92,6 @@ private fun LogcatContent(
     onExportClick: (String) -> Unit,
     onClearClick: () -> Unit,
 ) {
-    val topAppBarState = rememberSettingsTopAppBarState()
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(topAppBarState)
     val listState = rememberLazyListState()
 
     // 贴近底部时新行自动吸底（终端观感）；已上翻则不打扰
@@ -108,41 +104,32 @@ private fun LogcatContent(
         }
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+    SettingsPage(
+        title = stringResource(R.string.logcat_title),
+        onBack = onBack,
         snackbarHost = { AppSnackbarHost(snackbarState) },
-        topBar = {
-            SettingsCollapsingTopBar(
-                title = stringResource(R.string.logcat_title),
-                onBack = onBack,
-                topAppBarState = topAppBarState,
-                actions = {
-                    LogcatTopBarActions(
-                        phase = uiState.phase,
-                        exportFileName = uiState.exportFileName,
-                        onStartClick = onStartClick,
-                        onStopClick = onStopClick,
-                        onExportClick = onExportClick,
-                        onClearClick = onClearClick,
-                    )
-                },
+        topBarActions = {
+            LogcatTopBarActions(
+                phase = uiState.phase,
+                exportFileName = uiState.exportFileName,
+                onStartClick = onStartClick,
+                onStopClick = onStopClick,
+                onExportClick = onExportClick,
+                onClearClick = onClearClick,
             )
         },
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-        ) {
-            if (uiState.lines.isEmpty()) {
-                LogcatEmptyHint(
-                    phase = uiState.phase,
-                    modifier = Modifier.align(Alignment.Center),
-                )
-            } else {
-                LogcatLineList(uiState = uiState, listState = listState)
-            }
+        // 终端列表 = 自持 LazyColumn，外层禁再套 verticalScroll（同向嵌套滚动必崩）
+        contentScrollable = false,
+    ) {
+        if (uiState.lines.isEmpty()) {
+            LogcatEmptyHint(
+                phase = uiState.phase,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .wrapContentHeight(Alignment.CenterVertically),
+            )
+        } else {
+            LogcatLineList(uiState = uiState, listState = listState)
         }
     }
 }
