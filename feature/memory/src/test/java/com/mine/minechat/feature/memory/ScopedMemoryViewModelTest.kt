@@ -233,4 +233,47 @@ class ScopedMemoryViewModelTest {
         assertEquals(listOf(MemoryScope.session("s1")), scheduler.organizeScopes)
         assertEquals(listOf(MemoryScope.session("s1")), repo.clearRunsScopes)
     }
+
+    /**
+     * 页签切换动效契约（2026-10-25 用户逐帧取证）：`AnimatedContent` 的两份副本各自按自己的
+     * 页签字号取数——**两栏必须同时可寻址**，不能只暴露「当前页签」的单投影，否则离场副本在
+     * 点击瞬间被换成新页签数据（左→右气泡原地蒸发、右→左气泡原地冒出，然后才滑空动画）。
+     */
+    @Test
+    fun `两栏展示列表同时可寻址且互不影响`() = runTest {
+        val repo = FakeMemoryRepository()
+        val vm = ScopedMemoryViewModel(repo, FakeScheduler())
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.shownByCategory.toList(mutableListOf()) }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.shownFiles.toList(mutableListOf()) }
+        vm.bind(MemoryScope.assistant("a1"))
+        repo.emitFiles(
+            MemoryScope.assistant("a1"),
+            listOf(
+                MemoryFile(category = MemoryCategory.PROFILE, name = "p1", content = "c", updatedAt = 0L),
+                MemoryFile(category = MemoryCategory.COMPREHENSIVE, name = "c1", content = "c", updatedAt = 0L),
+            ),
+        )
+        val byCategory = vm.shownByCategory.value
+        assertEquals(listOf("p1"), byCategory[MemoryCategory.PROFILE]?.map { it.name }, "左页数据在场")
+        assertEquals(listOf("c1"), byCategory[MemoryCategory.COMPREHENSIVE]?.map { it.name }, "右页数据同时在场")
+        // 切页签只换「当前页」便捷视图，两栏快照不变（离场副本才能继续画自己那份）
+        vm.onTabSelect(1)
+        assertEquals(listOf("c1"), vm.shownFiles.value.map { it.name })
+        assertEquals(listOf("p1"), vm.shownByCategory.value[MemoryCategory.PROFILE]?.map { it.name })
+        assertEquals(listOf("c1"), vm.shownByCategory.value[MemoryCategory.COMPREHENSIVE]?.map { it.name })
+    }
+
+    /** 单栏为空是合法态（右页空 = 空态提示页），不得回落到「另一栏」内容。 */
+    @Test
+    fun `空白栏不回落到另一栏`() = runTest {
+        val repo = FakeMemoryRepository()
+        val vm = ScopedMemoryViewModel(repo, FakeScheduler())
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.shownByCategory.toList(mutableListOf()) }
+        vm.bind(MemoryScope.global())
+        repo.emitFiles(
+            MemoryScope.global(),
+            listOf(MemoryFile(category = MemoryCategory.PROFILE, name = "p1", content = "c", updatedAt = 0L)),
+        )
+        assertEquals(emptyList<MemoryFile>(), vm.shownByCategory.value[MemoryCategory.COMPREHENSIVE].orEmpty())
+    }
 }

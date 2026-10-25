@@ -3,6 +3,27 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-25 · 出包 `minechat-release-20261025-17-25.apk`（含记忆页页签滑动修复）
+
+- **触发**：用户令「出包帮我装上去」。
+- **本包含的改动**：仅 1 项 —— 记忆页页签「左右滑动不连续」修复（详见下方同日条目：数据按页签可寻址 + 内容本体拆出 `MemoryContent.kt` / `MemoryTabBody.kt`）。无其它未发布改动。
+- **验证**：`:app:assembleRelease` 绿（1043 tasks，1m54s）+ `lineGate` 硬门通过；`apksigner verify` 通过，签名主体 `CN=MineChat`（SHA-256 `da9c8db3…`，与既有 release 同证书）；产物 10,006,711 B 已复制到 `装机包/`。
+- **装机**：`adb install -r` 成功（设备 `ca772abf`，`lastUpdateTime=2026-10-25 17:28:08`）——**数据保留**；monkey 拉起后进程存活（pid 6942）、`topResumedActivity=MainActivity`、`com.mine.minechat` 无 `FATAL EXCEPTION`（crash buffer 仅有系统 `com.heytap.cloud` 的既有历史记录，与本应用无关）。手感/观感走查归用户。
+
+## 2026-10-25 · 修记忆页页签「左右滑动不连续」：离场页被换成新页签数据（数据未按页签可寻址）
+
+- **触发**：用户逐帧取证指出记忆页（三级同构「记忆」）底部两页签切换与手机翻屏不一样——① 用户画像→综合记忆：点击一瞬间气泡**原地消失**，然后右侧页面才进来；② 综合记忆→用户画像：还没开始动画，气泡就**原地冒出**，再执行滑动。
+- **根因（吻合两个现象，非调参问题）**：`SettingsTabsPage` 用 `AnimatedContent` 做 `Slide`，同时跑两份内容（离场副本拿旧页签字号、进场副本拿新字号，骨架契约明写「入参 = 该份内容对应的页签字号」）。但记忆页的 `content(animatedTab)` 几乎没用 `animatedTab`：真正决定内容的是 `viewModel.shownFiles`——由 `_tab` 现场过滤的**唯一投影**。点击瞬间 `_tab` 已变，两份副本同时重组、都去读新页签数据 ⇒ 离场页第一帧就被换成新数据（左→右内容原地蒸发、右→左内容原地冒出），剩下两屏相同内容滑一段空动画。`AnimatedContent` 保存的是内容入参而非画面快照，页面自读全局状态就等于偷换旧页内容。
+- **改了什么**：
+  - `ScopedMemoryViewModel`：新增 `shownByCategory: StateFlow<Map<MemoryCategory, List<MemoryFile>>>`（两栏**同时**可寻址，各按「常驻在前按 sortOrder / 非常驻在后按名」排序，拖拽内存序按栏独立叠加）；`shownFiles` 保留为「按 `_tab` 取该栏」的便捷视图（动作面用）。
+  - 页签映射收口为 `memoryCategoryOfTab(tab)` 一处（VM 定栏与 UI 取数共用，防漂移）。
+  - `AssistantMemoryContent` 改为收 `shown: Map<...>`，`content(animatedTab)` 内按**该副本自己的**字号取数；单栏为空是合法独立态（空态页跟着一起滑），不回落另一栏。
+  - 守行数门顺带拆分：内容本体 → `MemoryContent.kt`、单栏身体（空态/拖拽池/卡片列三态）→ `component/MemoryTabBody.kt`；`AssistantMemoryScreen.kt` 258→123 行、`MemoryScreen.kt` 162→124 行（三级薄壳回归薄壳），`feature/memory` 已移出 lineGate 软上限告警清单（17→16）。
+- **影响逻辑**：仅记忆页展示层取数路径与文件拆分；写入/沉淀/拖拽落库/注入池语义零变化。两栏数据同时常驻，页签切换不再有数据落差帧。
+- **验证**：`:feature:memory:compileDebugKotlin` 绿；`testDebugUnitTest` 绿（新增 2 例守护：两栏同时可寻址且互不影响、空白栏不回落另一栏）；`lineGate` 硬门通过。**未出包、未装机**。
+- **同病排查**：其余 `SettingsTabsPage` 消费方（知识库详情 / 预设详情 / 预设条目 / 世界书条目 / 提供商详情 / 工作环境详情 / 助手思考）全部按 `animatedTab` 分发、数据自带不依赖当前页签 ⇒ 无此病。`HomeScreen` 同构但正确（`when (tab)` 按入参分发，两页各自独立取数，2026-10-25 核）。
+- **文档**：`ui-rules.md` §4 新增铁律「页签内容数据必须按页签可寻址」（含同病自查清单）；`SettingsTabsPage` 的 `content` KDoc 补硬约束；FILETREE 同步两文件增删与条目口径。
+
 ## 2026-10-24 · 出包 `minechat-release-20261024-13-14.apk`（打包前 4 项改动；home「+」圆心暂不动）
 
 - **触发**：用户令「先出包」，把本轮攒下的改动一次性成包。

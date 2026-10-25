@@ -118,23 +118,33 @@ class ScopedMemoryViewModel(
     private val dragOrder = MutableStateFlow<Pair<MemoryCategory, List<String>>?>(null)
 
     /**
-     * 当前页签展示列表（**UI 唯一消费面**）：按栏过滤 + 池内顺序（常驻在前按 sortOrder，
-     * 非常驻在后按 name）——**展示序 = 注入序**，用户拖出来的顺序就是他看到的顺序。
+     * **两栏各自的展示列表**（UI 唯一消费面）：按栏过滤 + 池内顺序（常驻在前按 sortOrder，
+     * 非常驻在后按 name）——**展示序 = 注入序**，用户拖出来的顺序就是他看到的顺序；
      * 拖拽期间叠加 [dragOrder] 的内存序（跟手）。
+     *
+     * **为什么按栏各备一份、而不是只给「当前页签」那份投影（2026-10-25 修）**：
+     * 页签切换动效 = `AnimatedContent` 同时跑两份内容（离场副本 + 进场副本），骨架契约是
+     * 「内容按自己拿到的 [animatedTab] 渲染」（`SettingsTabsPage` 的 `content` 入参就是该副本
+     * 的页签字号）。旧实现只暴露恒等于 `_tab` 的单投影，离场副本因此在点击瞬间被喂成新页签
+     * 的数据——气泡原地蒸发/原地冒出，再滑一段空动画（用户逐帧取证）。**数据必须按页签可寻址**，
+     * 动画的两个副本才各自拿到自己的那一份。
      */
-    val shownFiles: StateFlow<List<MemoryFile>> = combine(files, _tab, dragOrder) { all, tab, dragging ->
-        val category = categoryOfTab(tab)
-        val ofCategory = all.filter { it.category == category }
-        val base = ofCategory.sortedWith(
-            compareBy({ !it.pinned }, { if (it.pinned) it.sortOrder else 0 }, { it.name }),
-        )
-        dragging?.let { (dragCategory, names) ->
-            if (dragCategory == category) {
+    val shownByCategory: StateFlow<Map<MemoryCategory, List<MemoryFile>>> =
+        combine(files, dragOrder) { all, dragging ->
+            MemoryCategory.entries.associateWith { category ->
+                val base = all.filter { it.category == category }.sortedWith(
+                    compareBy({ !it.pinned }, { if (it.pinned) it.sortOrder else 0 }, { it.name }),
+                )
+                val (dragCategory, names) = dragging ?: return@associateWith base
+                if (dragCategory != category) return@associateWith base
                 val byName = base.associateBy { it.name }
-                return@combine names.mapNotNull { byName[it] }
+                names.mapNotNull { byName[it] }
             }
-        }
-        base
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** 当前页签的展示列表（= [shownByCategory] 按 [_tab] 取值；新建定栏/拖拽换位等动作面的便捷视图）。 */
+    val shownFiles: StateFlow<List<MemoryFile>> = combine(shownByCategory, _tab) { byCategory, tab ->
+        byCategory[categoryOfTab(tab)].orEmpty()
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** 常驻开关：立即写库（单列 UPDATE，不动 content / updatedAt / 版本号）。 */
@@ -165,6 +175,12 @@ class ScopedMemoryViewModel(
         viewModelScope.launch { memoryRepo.reorderPinned(s, category, ordered) }
     }
 
-    private fun categoryOfTab(tab: Int): MemoryCategory =
-        if (tab == 0) MemoryCategory.PROFILE else MemoryCategory.COMPREHENSIVE
+    private fun categoryOfTab(tab: Int): MemoryCategory = memoryCategoryOfTab(tab)
 }
+
+/**
+ * 页签字号 → 记忆栏的唯一映射（VM 定栏与页面按 [animatedTab] 取数共用一份，防两处漂移）。
+ * 0 = 用户画像 / 1 = 综合记忆，三级同构。
+ */
+internal fun memoryCategoryOfTab(tab: Int): MemoryCategory =
+    if (tab == 0) MemoryCategory.PROFILE else MemoryCategory.COMPREHENSIVE

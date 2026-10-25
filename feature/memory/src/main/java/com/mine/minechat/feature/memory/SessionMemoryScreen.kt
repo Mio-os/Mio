@@ -34,7 +34,7 @@ fun SessionMemoryScreen(
     val sessionId by selection.selectedSessionId.collectAsStateWithLifecycle()
     LaunchedEffect(sessionId) { sessionId?.let { viewModel.bind(MemoryScope.session(it)) } }
     val files by viewModel.files.collectAsStateWithLifecycle()
-    val shownFiles by viewModel.shownFiles.collectAsStateWithLifecycle()
+    val shownByCategory by viewModel.shownByCategory.collectAsStateWithLifecycle()
     val tab by viewModel.tab.collectAsStateWithLifecycle()
     val status by viewModel.consolidationStatus.collectAsStateWithLifecycle()
     val runs by viewModel.runs.collectAsStateWithLifecycle()
@@ -73,8 +73,7 @@ fun SessionMemoryScreen(
     val sid = sessionId
     AssistantMemoryContent(
         title = stringResource(R.string.memory_title_session),
-        files = files,
-        shownFiles = shownFiles,
+        shown = shownByCategory,
         tab = tab,
         onTabSelect = viewModel::onTabSelect,
         onBack = onBack,

@@ -37,8 +37,7 @@ fun MemoryScreen(
 ) {
     // #55 收口：单 VM + bind 域——全局页恒 global()
     LaunchedEffect(Unit) { viewModel.bind(MemoryScope.global()) }
-    val files by viewModel.files.collectAsStateWithLifecycle()
-    val shownFiles by viewModel.shownFiles.collectAsStateWithLifecycle()
+    val shownByCategory by viewModel.shownByCategory.collectAsStateWithLifecycle()
     val tab by viewModel.tab.collectAsStateWithLifecycle()
     val status by viewModel.consolidationStatus.collectAsStateWithLifecycle()
     val runs by viewModel.runs.collectAsStateWithLifecycle()
@@ -75,10 +74,9 @@ fun MemoryScreen(
         )
     }
 
-    MemoryScreenContent(
+    AssistantMemoryContent(
         title = stringResource(R.string.memory_title),
-        files = files,
-        shownFiles = shownFiles,
+        shown = shownByCategory,
         tab = tab,
         onTabSelect = viewModel::onTabSelect,
         onBack = onBack,
@@ -94,45 +92,6 @@ fun MemoryScreen(
     )
 }
 
-/**
- * 全局页身体 = 共用内容本体 [AssistantMemoryContent]（#55 收口：导出撤后无差异面，三级薄壳共用一套；
- * 页签文案值与原 memory_tab_* 同为「用户画像/综合记忆」，显示零变化）。薄壳转发见上。
- */
-@Composable
-private fun MemoryScreenContent(
-    title: String,
-    files: List<MemoryFile>,
-    tab: Int,
-    onTabSelect: (Int) -> Unit,
-    onBack: () -> Unit,
-    onFileClick: (name: String, category: MemoryCategory) -> Unit,
-    onAddFile: () -> Unit,
-    onOrganize: () -> Unit,
-    organizeLabel: String,
-    onShowHistory: () -> Unit = {},
-    shownFiles: List<MemoryFile>? = null,
-    onTogglePin: ((MemoryFile, Boolean) -> Unit)? = null,
-    onMove: ((Int, Int) -> Unit)? = null,
-    onDragFinished: (() -> Unit)? = null,
-    snackbarHost: @Composable () -> Unit = {},
-) = AssistantMemoryContent(
-    title = title,
-    files = files,
-    tab = tab,
-    onTabSelect = onTabSelect,
-    onBack = onBack,
-    onFileClick = onFileClick,
-    onAddFile = onAddFile,
-    onOrganize = onOrganize,
-    organizeLabel = organizeLabel,
-    onShowHistory = onShowHistory,
-    shownFiles = shownFiles,
-    onTogglePin = onTogglePin,
-    onMove = onMove,
-    onDragFinished = onDragFinished,
-    snackbarHost = snackbarHost,
-)
-
 /** 弹窗件 = component/（CreateFileDialog 新建 + MemoryHistoryDialog 历史，守 Screen 200 软门拆出）。 */
 
 @Preview(showBackground = true)
@@ -141,13 +100,16 @@ private fun MemoryScreenPreview() {
     MineChatTheme {
         AssistantMemoryContent(
             title = "记忆",
-            files = listOf(
-                MemoryFile(
-                    category = MemoryCategory.PROFILE,
-                    name = "饮食",
-                    content = "---\nname: 饮食\n---\n- 不吃香菜",
-                    updatedAt = System.currentTimeMillis(),
+            shown = mapOf(
+                MemoryCategory.PROFILE to listOf(
+                    MemoryFile(
+                        category = MemoryCategory.PROFILE,
+                        name = "饮食",
+                        content = "---\nname: 饮食\n---\n- 不吃香菜",
+                        updatedAt = System.currentTimeMillis(),
+                    ),
                 ),
+                MemoryCategory.COMPREHENSIVE to emptyList(),
             ),
             tab = 0,
             onTabSelect = {},

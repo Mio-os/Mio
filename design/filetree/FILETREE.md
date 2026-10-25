@@ -735,12 +735,14 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── src/main/
 │           ├── java/com/mine/minechat/feature/memory/
 │           │   ├── ScopedMemoryViewModel.kt · 记忆页 VM（#55 收口：**三 VM 合一**——薄壳唯一接 `bind(scope)`：全局恒 global() / 助手路由 id / 会话当前会话，同值去重换域 flatMapLatest 重订；未 bind = 三流空默认且动作零仓库访问；files/status/runs/tab/message/organize/clearHistory/createFile 全走绑定域）
-│           │   ├── MemoryScreen.kt · 设置页薄壳（**身体 = 三级共用的 AssistantMemoryContent**〔#55 收口：导出撤除后归一，页签文案值相同显示零变化〕+ LaunchedEffect bind(global) + MemoryHistoryDialog + AppSnackbarState；@Preview）
-│           │   ├── AssistantMemoryScreen.kt · 助手记忆页薄壳（LaunchedEffect(assistantId) bind(assistant(id))；其余同 MemoryScreen——**AssistantMemoryContent = 三级薄壳共用的内容本体**〔title/organizeLabel 参数化，组件只认数据+回调〕；@Preview）
+│           │   ├── MemoryScreen.kt · 设置页薄壳（直连 **AssistantMemoryContent**〔#55 收口：三级归一，页签文案值相同显示零变化〕+ LaunchedEffect bind(global) + MemoryHistoryDialog + AppSnackbarState；@Preview）
+│           │   ├── AssistantMemoryScreen.kt · 助手记忆页薄壳（LaunchedEffect(assistantId) bind(assistant(id))；收 shownByCategory 交内容本体；@Preview）
+│           │   ├── MemoryContent.kt · **AssistantMemoryContent = 三级薄壳共用的内容本体**（SettingsTabsPage 骨架 + 顶栏「新建」+ 底部两圆；`content(animatedTab)` 按该副本页签字号经 `memoryCategoryOfTab` 取 `shown[category]` 渲染——**数据按页签可寻址**〔2026-10-25 修：旧版读 `viewModel.tab` 单投影，离场页被换成新页签数据，气泡原地蒸发/冒出后空滑〕；自 AssistantMemoryScreen 拆出守 Screen 200 行软门）
 │           │   ├── SessionMemoryScreen.kt · 会话记忆页薄壳（Screen 侧 koinInject ChatSelection collect 当前会话 → bind(session(sid)) + sid 驱动 onFileClick；标题「记忆 · 本会话」、沉淀钮「立即沉淀本会话」；点文件 → 编辑页 scope="session"）
 │           │   ├── MemoryFileEditViewModel.kt · 编辑页 VM（load(name,category,scope,assistantId,sessionId) 五元组——scope ∈ global/assistant/**session**（#55）；UiState.key = 定位锚重命名不漂移；save 走 updateFileFields〔name→newName 重命名语义〕）
 │           │   ├── MemoryFileEditScreen.kt · 编辑页薄壳（EditorTextField 四字段〔文件名/描述/别名/正文〕+ 保存直写 + 字节提示 + 逃生口警示；@Preview）
 │           │   ├── component/MemorySections.kt · memoryFileItems 文件行集（EntityCard：name 即标题 + description 尾注 + 行尾**常驻开关 Switch**〔PinSwitch，注入池归属〕+ 日期；三处复用）
+│           │   ├── component/MemoryTabBody.kt · 单栏身体（空态居中「暂无记忆」/ 可拖拽常驻池 / 卡片列三态；入参 `category` 由调用方按该副本页签字号给——**数据按页签可寻址**是 Slide 无缝衔接的前提；自内容本体拆出）
 │           │   ├── component/MemoryReorderableList.kt · 常驻池可拖拽列表（sh.calvin.reorderable：整卡长按拖拽 + 拖拽结束一次性写回 sortOrder；缩放 0.95；`contentPadding` 顶端 spacingM + 底端 segmentTabClearance〔2026-10-24 补骨架规约避让，此前末卡被悬浮药丸压住〕；自 Screen 拆出守 300 行硬门）
 │           │   ├── component/MemoryCreateFileDialog.kt · 新建记忆文件弹窗（两页复用：label 由调用方给〔/profile/ /world/ /user-view/ /characters/ 四前缀〕；守 Screen 200 软门拆出）
 │           │   ├── component/MemoryHistoryDialog.kt · 沉淀历史弹窗（三级两页共用：状态行〔四态文案 consolidationStatusText 一处收口；D13 运行中带进度行〕+ run 历史列表〔MM-dd HH:mm / 更新 n 处·耗时 / 失败红字 / token 尾注 pt+ct tok〕+ 清空历史；2026-10-20 用户拍板——「页面 body 只放记忆」）
