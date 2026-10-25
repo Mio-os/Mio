@@ -41,7 +41,6 @@ class AgentRunToolTest {
         val sessions = FakeSessionRepository()
         val assistants = FakeAssistantRepository()
         val store = FakeSelectionStore()
-        val messages = FakeMessageRepository()
         val live = SubagentLiveBus()
         val turns = FakeTurnService()
     }
@@ -54,7 +53,7 @@ class AgentRunToolTest {
             selection = ChatSelection(fakes.store, fakes.sessions),
             sessions = fakes.sessions,
             assistants = fakes.assistants,
-            messages = fakes.messages,
+            
             live = fakes.live,
             turns = fakes.turns,
         ),
@@ -195,7 +194,7 @@ class AgentRunToolTest {
                 selection = ChatSelection(fakes.store, fakes.sessions),
                 sessions = fakes.sessions,
                 assistants = fakes.assistants,
-                messages = fakes.messages,
+                
                 live = fakes.live,
                 turns = null,
             ),

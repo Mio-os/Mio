@@ -211,7 +211,7 @@ internal class ChatSendCoordinator(
             // 已取消（本轮多半压在压缩上）⇒ 不起生成：上面那段落库已把本条消息钉进库里，屏上是真实气泡
             if (currentCoroutineContext().isActive) {
                 // 派发上下文（归属修正 2026-10-22）：本轮生成在哪条会话里干活、终稿是哪条消息，
-                // agent_run/agent_send 从这里读归属与出生锚——切会话不串台、孙代不冒充兄弟。
+                // agent_run 从这里读归属与出生锚——切会话不串台、孙代不冒充兄弟。
                 withContext(AgentSessionContext(session.id, replyId)) {
                     launcher.runFor(session.id) {
                         runner.generate(

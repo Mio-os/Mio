@@ -2,7 +2,6 @@ package com.mine.minechat.core.tools.local
 
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AssistantRepository
-import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
@@ -26,8 +25,6 @@ class AgentToolDeps(
     val selection: ChatSelection,
     val sessions: SessionRepository,
     val assistants: AssistantRepository,
-    /** 真会话 transcript 读口（续聊前置校验；写入由 SessionTurnService 统一负责）。 */
-    val messages: MessageRepository,
     /** 完成事件总线（父会话注入通知）。 */
     val events: AgentEventBus? = null,
     /** 实时增量总线（页面流式 + runningIds）。 */
@@ -36,8 +33,8 @@ class AgentToolDeps(
     val turns: SessionTurnService? = null,
 ) {
     /**
-     * 后台运行器**唯一实例**：agent_run / agent_send 共享同一份活跃计数，
-     * 各建各的会把每会话上限闸拆散。lazy 破构造环。
+     * 后台运行器**唯一实例**：agent_run 的每会话活跃计数；子代理页手动续聊直接走
+     * [SessionTurnService]，不占派发额度。lazy 破构造环。
      */
     internal val backgroundJobs: AgentBackgroundJobs by lazy { AgentBackgroundJobs(this) }
 }

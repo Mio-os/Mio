@@ -2,7 +2,6 @@ package com.mine.minechat.core.tools.local
 
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
-import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.SelectionStore
@@ -11,18 +10,14 @@ import com.mine.minechat.core.domain.session.SessionTurnRequest
 import com.mine.minechat.core.domain.session.SessionTurnResult
 import com.mine.minechat.core.domain.session.SessionTurnService
 import com.mine.minechat.core.model.Assistant
-import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.ChatStreamEvent
 import com.mine.minechat.core.model.ChatStreamRequest
-import com.mine.minechat.core.model.GenerationStats
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.SessionConfig
-import com.mine.minechat.core.model.SessionTimeline
 import com.mine.minechat.core.model.StartupSnapshot
-import com.mine.minechat.core.model.TokenUsage
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.Flow
@@ -31,9 +26,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 
 /**
- * [AgentRunTool] / [AgentSendTool] 单测共用装具（真会话化 2026-10-22）：
- * 全部是假仓储（不碰 Android、不碰 Room）——子代理 = 主库真会话（FakeSessionRepository）+
- * 主消息树（FakeMessageRepository），不再有 subagent.db 假件。
+ * [AgentRunTool] 单测共用装具（真会话化 2026-10-22）：
+ * 全部是假仓储（不碰 Android、不碰 Room）——子代理 = 主库真会话（FakeSessionRepository）。
  */
 
 internal class FakeModelRepository : ModelRepository {
@@ -160,60 +154,4 @@ internal class FakeTurnService : SessionTurnService {
     override fun cancel(sessionId: String) {
         cancelled.add(sessionId)
     }
-}
-
-/** 主消息树假件（真会话化）：按会话记录 user/assistant 追加；getTimeline 回放（顺序 = 追加序）。 */
-internal class FakeMessageRepository : MessageRepository {
-    val bySession = mutableMapOf<String, MutableList<ChatMessage>>()
-    val appendedUsers = Collections.synchronizedList(mutableListOf<ChatMessage>())
-    val appendedAssistants = Collections.synchronizedList(mutableListOf<ChatMessage>())
-    /** delete 真删并记录（满额撤回 user 行的断言面）；生产语义 = 删行 + 孤儿扫除口（假件不模拟后者）。 */
-    val deleted = Collections.synchronizedList(mutableListOf<String>())
-
-    fun messagesOf(sessionId: String): List<ChatMessage> = bySession[sessionId]?.toList().orEmpty()
-
-    override suspend fun getTimeline(sessionId: String): SessionTimeline =
-        SessionTimeline(messages = messagesOf(sessionId), versions = emptyMap())
-
-    override suspend fun hasAnyMessage(sessionId: String): Boolean = !messagesOf(sessionId).isEmpty()
-
-    override suspend fun appendUser(sessionId: String, id: String, parts: List<ChatMessagePart>, parentId: String?): ChatMessage =
-        ChatMessage(id = id, role = com.mine.minechat.core.model.ChatRole.User, parts = parts, parentId = parentId)
-            .also { bySession.getOrPut(sessionId) { mutableListOf() }.add(it); appendedUsers.add(it) }
-
-    override suspend fun seedGreeting(sessionId: String, groupId: String, texts: List<String>, selectedIndex: Int, createdAt: Long): ChatMessage =
-        ChatMessage(id = groupId, role = com.mine.minechat.core.model.ChatRole.Assistant, parts = texts.map { ChatMessagePart.Text(it) })
-            .also { bySession.getOrPut(sessionId) { mutableListOf() }.add(it) }
-
-    override suspend fun appendAssistant(
-        sessionId: String,
-        id: String,
-        parentId: String,
-        parts: List<ChatMessagePart>,
-        modelId: String?,
-        usage: TokenUsage?,
-        lastUsage: TokenUsage?,
-        stats: GenerationStats?,
-        createdAt: Long,
-        finishedAt: Long?,
-    ): ChatMessage =
-        ChatMessage(id = id, role = com.mine.minechat.core.model.ChatRole.Assistant, parts = parts, parentId = parentId, modelId = modelId, usage = usage)
-            .also { bySession.getOrPut(sessionId) { mutableListOf() }.add(it); appendedAssistants.add(it) }
-
-    override suspend fun regenerate(existingId: String, id: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, createdAt: Long, finishedAt: Long?): ChatMessage =
-        ChatMessage(id = id, role = com.mine.minechat.core.model.ChatRole.Assistant, parts = parts, modelId = modelId)
-
-    override suspend fun insertSummary(sessionId: String, id: String, content: String, foldedFromId: String, foldedToId: String, modelId: String?): ChatMessage =
-        ChatMessage(id = id, role = com.mine.minechat.core.model.ChatRole.Assistant, parts = listOf(ChatMessagePart.Text(content)), modelId = modelId)
-
-    override suspend fun unfoldSummary(summaryId: String) = Unit
-    override suspend fun versionsOf(messageId: String): List<ChatMessage> = emptyList()
-    override suspend fun selectVersion(messageId: String) = Unit
-    override suspend fun delete(messageId: String) {
-        deleted.add(messageId)
-        bySession.values.forEach { list -> list.removeAll { it.id == messageId } }
-    }
-    override suspend fun editMessage(messageId: String, parts: List<ChatMessagePart>): ChatMessage =
-        ChatMessage(id = messageId, role = com.mine.minechat.core.model.ChatRole.User, parts = parts)
-    override suspend fun resetAfter(messageId: String) = Unit
 }

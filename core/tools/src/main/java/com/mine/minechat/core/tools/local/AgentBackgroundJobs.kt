@@ -8,7 +8,8 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * 子代理后台运行器（**方案 A 2026-10-25**）：agent_run / agent_send 的唯一执行体。
+ * 子代理后台运行器（**方案 A 2026-10-25**）：agent_run 的唯一执行体。续聊只由用户在子代理页发起，
+ * 直接走 [com.mine.minechat.core.domain.session.SessionTurnService]，不提供模型侧续聊工具。
  *
  * 与旧实现（TaskAgentRunner + 独立 SYSTEM_PROMPT + 自己拼 seed）的区别：
  *  - 生成 = [com.mine.minechat.core.domain.session.SessionTurnService]（主聊天同一条
@@ -76,31 +77,7 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
         return StartOutcome.Started(childId)
     }
 
-    /**
-     * 续聊投递：占坑即回 true；满额 / 生成服务拒收 = false（调用方转可读错误）。
-     * 新 user 消息由 SessionTurnService 落库，本方法不先写（失败不留孤儿任务行）。
-     */
-    fun continueRun(subagentId: String, parentSessionId: String, message: String): Boolean {
-        if (!acquire(parentSessionId)) return false
-        deps.live?.markRunning(subagentId)
-        val accepted = deps.turns?.start(
-            SessionTurnRequest(
-                sessionId = subagentId,
-                input = listOf(ChatMessagePart.Text(message)),
-                onDelta = { parts -> deps.live?.pushSteps(subagentId, parts) },
-                onFinished = {
-                    deps.live?.markEnded(subagentId)
-                    release(parentSessionId)
-                },
-            ),
-        ) ?: false
-        if (!accepted) {
-            deps.live?.markEnded(subagentId)
-            release(parentSessionId)
-            return false
-        }
-        return true
-    }
+    
 
     private fun acquire(sessionId: String): Boolean {
         val counter = active.getOrPut(sessionId) { AtomicInteger(0) }
