@@ -3,9 +3,11 @@ package com.mine.minechat.feature.chat
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
 import com.mine.minechat.core.domain.prompt.macro.MacroContext
+import com.mine.minechat.core.domain.prompt.pipeline.PromptRouteResolver
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
+import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.domain.task.CompressConfig
 import com.mine.minechat.core.domain.task.CompressionBudget
@@ -51,6 +53,8 @@ internal class ChatCompressor(
     private val uiState: MutableStateFlow<ChatUiState>,
     private val selection: ChatSelection,
     private val assistantRepo: AssistantRepository,
+    /** 压缩四件读会话 config 快照（#47；无会话 = 回退助手一次）。 */
+    private val sessionRepo: SessionRepository,
     private val messageRepo: MessageRepository,
     /** 只为取**分母**（聊天模型的上下文窗口，§3.4）——判定用的那条链与它无关。 */
     private val modelRepo: ModelRepository,
@@ -117,14 +121,16 @@ internal class ChatCompressor(
         trigger: Trigger,
         pendingInput: String,
     ): List<ChatMessage>? {
+        // #47 零引用：四件全读会话快照，缺快照才回退助手一次
+        val sessionConfig = PromptRouteResolver.effectiveConfig(sessionRepo.getById(sessionId)?.config, assistant)
         val config = CompressConfig(
-            modelId = TaskModelResolver.compressModelId(assistant),
+            modelId = TaskModelResolver.compressModelId(sessionConfig),
             // 分母 = 聊天模型的窗口（不是压缩模型的，二者常差十倍）；未手填按默认 262000，模型行缺失 ⇒ 0 ⇒ decide 拦下
             windowTokens = TaskModelResolver.chatWindowTokens(modelRepo.getById(assistant.modelId)),
-            triggerPercent = assistant.compressTriggerPercent,
-            keepPercent = assistant.compressKeepPercent,
+            triggerPercent = sessionConfig.compressTriggerPercent,
+            keepPercent = sessionConfig.compressKeepPercent,
             // 原样摘来不夹范围：生效值由 CompressionPlanner.effectiveTargetTokens 一处解析
-            targetTokens = assistant.compressTargetTokens,
+            targetTokens = sessionConfig.compressTargetTokens,
         )
         val budget = CompressionBudget.historyTokens(chain, pendingInput)
         return when (val decision = CompressionPlanner.decide(chain, config, trigger, budget)) {

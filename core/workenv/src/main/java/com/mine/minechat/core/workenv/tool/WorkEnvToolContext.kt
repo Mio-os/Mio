@@ -2,6 +2,8 @@ package com.mine.minechat.core.workenv.tool
 
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AssistantRepository
+import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.domain.session.resolveSessionRuntime
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.workenv.WorkEnvEngine
 import com.mine.minechat.core.workenv.filecore.WorkEnvFileException
@@ -16,7 +18,8 @@ import java.util.regex.PatternSyntaxException
 
 /**
  * 工作环境工具共享上下文（九件套唯一解析与收敛点）：
- * 运行时经 [ChatSelection] 读当前助手 → workenvId → 工作区 `files/` 根（零管线改动，照 KnowledgeTool 先例）。
+ * 运行时经 [resolveSessionRuntime] 读**本次生成所属会话**快照 → workenvId → 工作区 `files/` 根
+ * （无会话才回退当前助手；零管线改动，照 KnowledgeTool 先例）。
  * 四段错误文本 = 方案 §3.4 契约：未选助手 / 助手不存在 / 未绑定 / 已删除；
  * [run] 把 WorkEnvFileException 等一切失败收敛为可读 `❌` 文本——**绝不向聊天链路抛异常**。
  */
@@ -24,6 +27,7 @@ class WorkEnvToolContext(
     val engine: WorkEnvEngine,
     private val selection: ChatSelection,
     private val assistantRepo: AssistantRepository,
+    private val sessionRepo: SessionRepository,
 ) {
 
     /** 解析结果：Ok = 工作区文件根（meta.json 在根外，天然不可达，方案 D8）；Err = 现成可读错误。 */
@@ -34,19 +38,18 @@ class WorkEnvToolContext(
     }
 
     suspend fun resolveRoot(): Root {
-        val assistantId = selection.currentAssistantId.value
-        if (assistantId.isBlank()) return Root.Err(err("当前未选中助手，无法操作工作环境。"))
-        val assistant = assistantRepo.getById(assistantId)
-            ?: return Root.Err(err("当前助手不存在，无法操作工作环境。"))
-        if (assistant.workenvId.isBlank()) {
-            return Root.Err(err("当前助手未绑定工作环境，请在助手设置的「本地工具」中绑定。"))
+        val runtime = resolveSessionRuntime(selection, sessionRepo, assistantRepo)
+            ?: return Root.Err(err("当前未选中助手，无法操作工作环境。"))
+        val workenvId = runtime.config.workenvId
+        if (workenvId.isBlank()) {
+            return Root.Err(err("当前会话未绑定工作环境，请在会话工具设置的「本地工具」中绑定。"))
         }
-        val env = engine.store.getById(assistant.workenvId)
-        val dir = engine.rootFor(assistant.workenvId)
+        val env = engine.store.getById(workenvId)
+        val dir = engine.rootFor(workenvId)
         if (env == null || dir == null) {
-            return Root.Err(err("绑定的工作环境已删除，请在助手设置中重新绑定。"))
+            return Root.Err(err("绑定的工作环境已删除，请在会话工具设置中重新绑定。"))
         }
-        return Root.Ok(assistant.workenvId, dir, env.name)
+        return Root.Ok(workenvId, dir, env.name)
     }
 
     /** 失败态统一收敛。CancellationException 必须先重抛（catch 顺序契约对齐 ToolDispatcherImpl）。 */

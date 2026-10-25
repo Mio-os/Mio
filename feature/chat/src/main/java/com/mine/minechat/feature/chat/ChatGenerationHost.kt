@@ -189,6 +189,7 @@ internal class ChatGenerationHost(
             uiState = _uiState,
             selection = selection,
             assistantRepo = assistantRepo,
+            sessionRepo = sessionRepo,
             messageRepo = messageRepo,
             modelRepo = modelRepo,
             settingsRepo = settingsRepo,

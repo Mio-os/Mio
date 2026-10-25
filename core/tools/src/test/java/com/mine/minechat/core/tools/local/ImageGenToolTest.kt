@@ -7,6 +7,7 @@ import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.SelectionStore
 import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.domain.tool.AgentSessionContext
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.ModelInfo
@@ -19,6 +20,7 @@ import com.mine.minechat.core.model.ToolResultContent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -62,11 +64,11 @@ class ImageGenToolTest {
         override fun syncStartupMirror(snapshot: StartupSnapshot) = Unit
     }
 
-    private class FakeSessionRepo : SessionRepository {
+    private class FakeSessionRepo(private val session: ChatSession? = null) : SessionRepository {
         override fun observeByAssistant(assistantId: String): Flow<List<ChatSession>> = flowOf(emptyList())
         override fun observeChildren(parentSessionId: String): Flow<List<ChatSession>> = flowOf(emptyList())
-        override suspend fun getById(id: String): ChatSession? = null
-        override fun observeById(id: String): Flow<ChatSession?> = flowOf(null)
+        override suspend fun getById(id: String): ChatSession? = session?.takeIf { it.id == id }
+        override fun observeById(id: String): Flow<ChatSession?> = flowOf(session?.takeIf { it.id == id })
         override suspend fun upsert(session: ChatSession) = Unit
         override suspend fun updateConfig(sessionId: String, transform: (SessionConfig?) -> SessionConfig) = Unit
         override suspend fun delete(id: String) = Unit
@@ -123,10 +125,15 @@ class ImageGenToolTest {
         model: ModelInfo? = defaultModel,
         provider: Provider? = defaultProvider,
         repo: ImageGenerationRepository = FakeImageGenRepo(pngBytes),
+        session: ChatSession? = null,
         dir: File,
     ): ImageGenTool {
-        val selection = ChatSelection(FakeSelectionStore(StartupSnapshot(assistantId = assistantId)), FakeSessionRepo())
-        return ImageGenTool(selection, FakeAssistantRepo(assistant), FakeModelRepo(model), FakeProviderRepo(provider), repo, dir)
+        val sessionRepo = FakeSessionRepo(session)
+        val selection = ChatSelection(FakeSelectionStore(StartupSnapshot(assistantId = assistantId)), sessionRepo)
+        return ImageGenTool(
+            selection, FakeAssistantRepo(assistant), sessionRepo,
+            FakeModelRepo(model), FakeProviderRepo(provider), repo, dir,
+        )
     }
 
     private fun invokePrompt(tool: ImageGenTool, prompt: String?): ToolResultContent = runBlocking {
@@ -203,6 +210,27 @@ class ImageGenToolTest {
         assertTrue(out.isError)
         assertTrue(out.text.contains("落盘失败"))
         assertTrue(out.text.contains("无法识别图片格式"))
+    }
+
+    // ---- 会话快照优先（#47） ----
+
+    @Test
+    fun `生成期按会话快照取生图模型而不是助手旧值`(@TempDir dir: File) {
+        val session = ChatSession(
+            id = "s1",
+            title = "会话",
+            assistantId = "a1",
+            config = SessionConfig(imageModelId = "img1"),
+        )
+        val tool = buildTool(assistant = defaultAssistant.copy(imageModelId = ""), session = session, dir = dir)
+        val out = runBlocking {
+            withContext(AgentSessionContext("s1", "r1")) {
+                tool.invoke(buildJsonObject { put("prompt", "a cat") })
+            }
+        }
+
+        assertFalse(out.isError, out.text)
+        assertEquals(1, dir.listFiles()?.size)
     }
 
     // ---- 成功路径（双通道契约） ----

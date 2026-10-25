@@ -2,6 +2,7 @@ package com.mine.minechat.core.workenv.tool
 
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AssistantRepository
+import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.domain.tool.ToolApprovalGate
 import com.mine.minechat.core.workenv.WorkEnvEngine
@@ -17,9 +18,10 @@ fun workenvTools(
     engine: WorkEnvEngine,
     selection: ChatSelection,
     assistantRepo: AssistantRepository,
+    sessionRepo: SessionRepository,
     gate: ToolApprovalGate,
 ): List<Tool> {
-    val ctx = WorkEnvToolContext(engine, selection, assistantRepo)
+    val ctx = WorkEnvToolContext(engine, selection, assistantRepo, sessionRepo)
     return listOf(
         WorkEnvListFilesTool(ctx),
         WorkEnvReadFileTool(ctx),

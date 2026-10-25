@@ -1,7 +1,9 @@
 package com.mine.minechat.core.domain.task
 
+import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.DEFAULT_CONTEXT_TOKENS
 import com.mine.minechat.core.model.ModelInfo
+import com.mine.minechat.core.model.SessionConfig
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -27,6 +29,18 @@ class TaskModelResolverTest {
     @Test
     fun `模型行不存在仍为 0`() {
         assertEquals(0, TaskModelResolver.chatWindowTokens(null))
+    }
+
+    @Test
+    fun `会话快照压缩模型优先且空串不回退助手`() {
+        val assistant = Assistant(
+            id = "a1", name = "助手", avatar = "", systemPrompt = "", modelId = "m1",
+            compressModelId = "assistant-model",
+        )
+
+        assertEquals("session-model", TaskModelResolver.compressModelId(SessionConfig(compressModelId = "session-model")))
+        assertEquals("", TaskModelResolver.compressModelId(SessionConfig()))
+        assertEquals("assistant-model", TaskModelResolver.compressModelId(assistant))
     }
 
     private fun model(contextTokens: Int) = ModelInfo(

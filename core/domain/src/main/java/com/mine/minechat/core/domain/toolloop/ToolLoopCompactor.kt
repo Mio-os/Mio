@@ -11,6 +11,7 @@ import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.PromptMessage
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.core.model.log.ProbeGate
@@ -49,6 +50,7 @@ class ToolLoopCompactor(
         toolDefsChars: Int,
         windowTokens: Int,
         assistant: Assistant,
+        sessionConfig: SessionConfig,
         chatModelId: String,
         round: Int,
     ): MutableList<PromptMessage> {
@@ -67,7 +69,7 @@ class ToolLoopCompactor(
         var action = "clear"
         if (after >= line) {
             action = "clear+compact"
-            compactPrefix(shrunk, assistant, chatModelId)?.let { shrunk = it.toMutableList() }
+            compactPrefix(shrunk, assistant, sessionConfig, chatModelId)?.let { shrunk = it.toMutableList() }
         }
         if (ProbeGate.ON) {
             MineLog.w("MineChat", "[工具循环预算] round=$round window=$windowTokens line=$line estimate=$estimate after=$after action=$action")
@@ -82,10 +84,11 @@ class ToolLoopCompactor(
     suspend fun recoverFromOverflow(
         messages: MutableList<PromptMessage>,
         assistant: Assistant,
+        sessionConfig: SessionConfig,
         chatModelId: String,
     ): MutableList<PromptMessage> {
         val cleared = clearOldToolResults(messages, ToolLoopBudget.KEEP_PAIRS).toMutableList()
-        return (compactPrefix(cleared, assistant, chatModelId) ?: cleared).toMutableList()
+        return (compactPrefix(cleared, assistant, sessionConfig, chatModelId) ?: cleared).toMutableList()
     }
 
     /**
@@ -93,12 +96,13 @@ class ToolLoopCompactor(
      * 返回 null = 本次不压/压失败（失败降级 = 调用方保留清旧后的列表继续跑，方案 §5.6）——
      * **不抛任何业务异常**（[CancellationException] 照常透传，取消语义不得被改写）。
      *
-     * 摘要模型：助手已配压缩模型则用之，否则聊天模型（方案 D4 拍板——in-loop 频发，
+     * 摘要模型：会话快照已配压缩模型则用之，否则聊天模型（方案 D4 拍板——in-loop 频发，
      * 零新配置；与会话级压缩「不回落聊天模型」红线的差异已在方案 §5.2 知情）。
      */
     suspend fun compactPrefix(
         messages: List<PromptMessage>,
         assistant: Assistant,
+        sessionConfig: SessionConfig,
         chatModelId: String,
     ): List<PromptMessage>? {
         val split = splitForCompact(messages, ToolLoopBudget.TAIL_MESSAGES) ?: return null
@@ -127,8 +131,8 @@ class ToolLoopCompactor(
             foldedFromId = "inloop",
             foldedToId = "inloop",
             keepMessages = emptyList(),
-            modelId = TaskModelResolver.compressModelId(assistant).ifBlank { chatModelId },
-            targetTokens = (assistant.compressTargetTokens.takeIf { it > 0 } ?: 800).coerceIn(200, 8000),
+            modelId = TaskModelResolver.compressModelId(sessionConfig).ifBlank { chatModelId },
+            targetTokens = (sessionConfig.compressTargetTokens.takeIf { it > 0 } ?: 800).coerceIn(200, 8000),
         )
         val outcome = try {
             engine.compress(plan, MacroContext(user = profile.name, char = assistant.name), Locale.getDefault().toLanguageTag())

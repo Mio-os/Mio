@@ -85,9 +85,9 @@ val appModule = module {
             // 子代理生成 = 主聊天同一条管线（SessionTurnService 实现住 feature:chat）
             turns = get(),
         )
-        localTools += moegirlTools(get()) + hanimeTools(get(), get()) + knowledgeTools(get(), get(), get(), get()) +
-            workenvTools(get(), get(), get(), get()) +
-            imageTools(get(), get(), get(), get(), get(), File(androidContext().filesDir, AttachmentRepository.UploadDirName)) +
+        localTools += moegirlTools(get()) + hanimeTools(get(), get()) + knowledgeTools(get(), get(), get(), get(), get()) +
+            workenvTools(get(), get(), get(), get(), get()) +
+            imageTools(get(), get(), get(), get(), get(), get(), File(androidContext().filesDir, AttachmentRepository.UploadDirName)) +
             memoryTools(get(), get()) +
             AgentRunTool(agentDeps) +
             TodoWriteTool(get(), get()) +

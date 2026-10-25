@@ -42,9 +42,9 @@ data class AssembledPrompt(
  *    `PRESET` → 预设路线（载荷经 [PromptRouteResolver.resolvePreset] 两层：快照绑定 → 内置默认预设
  *    `BUILTIN_PRESET_ID`；内置缺失 = 工程事故 ⇒ 空注入 = 与 SIMPLE 同构产出）。**路线永不从绑定推导**；
  *    世界书/正则开关与引用同读快照。
- *  - 世界书（仅预设路线）：助手私有书（受 [Assistant.worldBookEnabled] 总开关门控）= character 桶；
+ *  - 世界书（仅预设路线）：助手私有书（受 [SessionConfig.worldBookEnabled] 会话快照总开关门控）= character 桶；
  *    引用的全局书 = global 桶（各自 enabled 决定生效）；
- *  - 正则三级按组装序拼接（仅预设路线）：助手私有（受 [Assistant.regexEnabled] 门控）→ 预设内置 →
+ *  - 正则三级按组装序拼接（仅预设路线）：助手私有（受 [SessionConfig.regexEnabled] 会话快照门控）→ 预设内置 →
  *    引用的全局（对照 regex_engine.collect 的 card → preset → global）；
  *  - 卡映射：[Assistant.mainPromptOverride] 是卡 main prompt 的**预设覆盖位**——预设路线
  *    保留 `mainPromptOverride.ifBlank { systemPrompt }` 的既有合并（覆盖预设 main 槽）；

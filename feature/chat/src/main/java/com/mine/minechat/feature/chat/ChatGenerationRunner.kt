@@ -160,9 +160,8 @@ internal class ChatGenerationRunner(
                             temperature = assembled.sampling.temperature?.toFloat()
                                 ?: assistant.temperature,
                             topP = assembled.sampling.topP?.toFloat() ?: assistant.topP,
-                            // 助手级「思考」配置：**按当前模型所属协议**取那一份（缺配置回退该协议默认），
-                            // 模板占位符替换后的 JSON 片段（关闭/非法模板/Claude 空模板 = null 不注入）
-                            extraBody = (scope?.thinking ?: assistant.thinking).forType(provider.type).buildExtraBody(),
+                            // 思考档位：无头 scope > 会话快照 > 助手；按当前协议取一份（缺配置回退协议默认，关闭/非法/空模板 = null）
+                            extraBody = resolveThinking(scope, sessionConfig, assistant).forType(provider.type).buildExtraBody(),
                         ),
                     ).collect { event ->
                         when (event) {
@@ -209,7 +208,7 @@ internal class ChatGenerationRunner(
                         if (ProbeGate.ON) {
                             Log.d("MineChat", "[工具循环预算] round=$round 上下文超限 → 清旧+压缩后重试一次")
                         }
-                        messages = compactor.recoverFromOverflow(messages, assistant, model.id)
+                        messages = compactor.recoverFromOverflow(messages, assistant, sessionConfig ?: SessionConfig.of(assistant), model.id)
                         continue
                     }
                     throw e
@@ -280,6 +279,7 @@ internal class ChatGenerationRunner(
                     toolDefsChars = toolDefsChars,
                     windowTokens = windowTokens,
                     assistant = assistant,
+                    sessionConfig = sessionConfig ?: SessionConfig.of(assistant),
                     chatModelId = model.id,
                     round = round,
                 )

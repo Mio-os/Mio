@@ -36,3 +36,10 @@ internal fun resolveMcpTools(
     sessionConfig: SessionConfig?,
     assistant: Assistant,
 ): List<String> = scope?.enabledMcpTools ?: sessionConfig?.enabledMcpTools ?: assistant.enabledMcpTools
+
+/** 思考档位同口径：无头 scope > 会话快照 > 助手当前值（空 Map = 会话显式关闭）。 */
+internal fun resolveThinking(
+    scope: GenerationScope?,
+    sessionConfig: SessionConfig?,
+    assistant: Assistant,
+): Map<ProviderType, ThinkingConfig> = scope?.thinking ?: sessionConfig?.thinking ?: assistant.thinking

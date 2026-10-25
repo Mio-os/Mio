@@ -19,6 +19,7 @@ import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.PromptMessage
+import com.mine.minechat.core.model.SessionConfig
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -75,7 +76,9 @@ internal class MemoryConsolidator(
             ?: return@withScopeLock failedRun(scope, started, "会话不存在（可能已删除）。")
         val assistant = assistantRepo.getById(session.assistantId)
             ?: return@withScopeLock failedRun(scope, started, "所属助手不存在（可能已删除）。")
-        if (MEMORY_TOOL_ID !in assistant.localTools) return@withScopeLock skippedRun(scope, started)
+        if (MEMORY_TOOL_ID !in (session.config ?: SessionConfig.of(assistant)).localTools) {
+            return@withScopeLock skippedRun(scope, started)
+        }
 
         // 喂料：12 轮 pending + 会话桶清单 + 角色桶清单（基线在，模型自行合并更新）
         val pending = runCatching {
@@ -126,11 +129,13 @@ internal class MemoryConsolidator(
     ): MemoryConsolidationRun = withScopeLock("GLOBAL") {
         val started = System.currentTimeMillis()
         val scope = MemoryScope.global()
-        // 喂料：勾了记忆组的助手的会话（按最后活跃倒序 ≤8）
+        // 喂料：本会话快照勾了记忆组的会话（按最后活跃倒序 ≤8；无快照才回退助手）
         val sessions = runCatching {
             assistantRepo.assistantsNow()
-                .filter { it.localTools.contains(MEMORY_TOOL_ID) }
-                .flatMap { assistant -> sessionRepo.observeByAssistant(assistant.id).firstOrNull().orEmpty() }
+                .flatMap { assistant ->
+                    sessionRepo.observeByAssistant(assistant.id).firstOrNull().orEmpty()
+                        .filter { MEMORY_TOOL_ID in (it.config ?: SessionConfig.of(assistant)).localTools }
+                }
                 .sortedByDescending { it.updatedAt }
                 .take(ConsolidationBudget.MAX_CONVERSATIONS_PER_RUN)
         }.getOrElse { return@withScopeLock failedRun(scope, started, "读取会话列表失败：${it.message}") }

@@ -136,8 +136,8 @@ data class Assistant(
     val imageModelId: String = "",
     // ---- 自动压缩（详见 design/功能/自动压缩/方案.md §1/§3） ----
     /**
-     * 压缩用的模型 id（**软引用**，"" = 未配置 ⇒ 压缩整体不可用：手动入口置灰、自动不触发）。
-     * ⚠ **取值一律经 `core:domain` 的 `TaskModelResolver.compressModelId(assistant, globalDefault)`**，
+     * 压缩用的模型 id 的**新会话默认值**（软引用，"" = 未配置 ⇒ 压缩整体不可用：手动入口置灰、自动不触发）。
+     * ⚠ 运行期取值经 `TaskModelResolver.compressModelId(sessionConfig)` 读会话快照（无会话才回退本字段）；
      * 禁止在引擎/调用点直读本字段——二期落全局默认层时，只喂 `globalDefault` + 加设置 UI 即可零改动。
      */
     val compressModelId: String = "",

@@ -3,11 +3,25 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-25 · 全局审查 #47 零引用：思考 / 压缩 / 工具绑定全部归位会话快照
+
+- **触发**：用户追问「会话消息不是读会话级别吗？会话级别没有才读助手级别吧？审查全局其他地方」。上一轮只修了 `localTools`，暴露出 #47 快照制的迁移遗漏是**一类问题**，不是单点。
+- **审计结论**：以下运行期消费面仍直读助手，已全部改为会话快照优先、缺会话才回退助手：
+  - **思考档位**：`ChatGenerationRunner` 的 `extraBody` 原为 `(scope?.thinking ?: assistant.thinking)`，主聊天 `scope=null` ⇒ 改为 `resolveThinking(scope, sessionConfig, assistant)`。
+  - **压缩四件**：`ChatCompressor.fold` 原从 `assistant` 摘 model/trigger/keep/target；改为按 `sessionId` 读 `session.config`（缺行才 `SessionConfig.of(assistant)`）。`ToolLoopCompactor` 的摘要模型 / target 同步改由 runner 传入会话快照。
+  - **知识库 / 工作环境 / 生图绑定**：`KnowledgeTool`、`WorkEnvToolContext`、`ImageGenTool` 原经全局 `ChatSelection` 读助手；统一改走新增 `resolveSessionRuntime`（会话 `AgentSessionContext` → `session.assistantId` + `session.config`，无会话才回退）。这同时修掉「生成期间切会话读错助手」的旁路。
+  - **记忆沉淀开关**：`MemoryConsolidator` 会话路与全局路原读 `assistant.localTools`；改读 `session.config.localTools`，无快照才回退。
+- **新增**：`core/domain/session/SessionRuntime.kt`（`SessionRuntime` + `resolveSessionRuntime`）；`GenerationScope` 增加 `resolveThinking`；`TaskModelResolver.compressModelId(SessionConfig)`；三组工具构造/DI 补 `SessionRepository`。
+- **测试**：`ToolSelectionTest` 补思考口径（5 例）；`ImageGenToolTest` 补「会话快照优先于助手绑定」（ambient 会话 id）；`TaskModelResolverTest` 补「会话压缩模型优先且空串不回退助手」。
+- **影响逻辑**：主聊天 / 重生成 / 子代理的思考、压缩、工具、绑定现在都按同一条 `session.config` 链走；助手页改配置只影响新会话，不回溯已有会话（快照冻结语义）。工具执行不再依赖全局选中助手。无 schema 变更、不清库。
+- **验证**：`:feature:chat:testDebugUnitTest --tests ToolSelectionTest`、`:core:tools:testDebugUnitTest`、`:core:domain:test --tests TaskModelResolverTest` 强制重跑绿；`:core:workenv:testDebugUnitTest`、`:core:knowledge:testDebugUnitTest`、`:core:memory:testDebugUnitTest`、`:app:assembleDebug`、`lineGate` 绿。
+- **文档**：`design/docs/子代理会话实现.md`、`design/docs/上下文压缩实现.md`、`design/docs/工作环境实现.md`、`design/filetree/FILETREE.md`。
+
 ## 2026-10-25 · 修复会话级工具组未进请求：agent_run 等勾选被助手旧值覆盖
 
 - **触发**：用户反馈「本会话已经开启了派发子代理，为什么没有注入到工具里面？请求里没看见这一项工具」。
 - **根因**：会话工具页把勾选写入 `session.config.localTools`（#54 分流写），但 `ChatGenerationRunner` 生成主聊天时 `scope = null`，工具解析实际是 `scope?.localTools ?: assistant.localTools`——**完全跳过 sessionConfig**；`sessionConfig` 只传给了 prompt 组装。故会话级 `agent` / MCP 勾选不进请求，子代理路径因 `HeadlessTurnRunner` 显式填 scope 反而正常。
-- **改了什么**：新增 `resolveLocalTools` / `resolveMcpTools`（`GenerationScope.kt`）统一优先级 **无头 scope > 会话 config 快照 > 助手当前值**；`ChatGenerationRunner` 改用这两个函数。新增 `ToolSelectionTest` 4 例：会话快照优先、scope 优先、无快照回退助手、空快照=显式全关。
+- **改了什么**：新增 `resolveLocalTools` / `resolveMcpTools`（`GenerationScope.kt`）统一优先级 **无头 scope > 会话 config 快照 > 助手当前值**；`ChatGenerationRunner` 改用这两个函数。新增 `ToolSelectionTest` 4 例（后续补思考共 5 例）：会话快照优先、scope 优先、无快照回退助手、空快照=显式全关。
 - **影响逻辑**：主聊天/重生成现在真正消费会话级工具开关；已有会话若是在「助手页」后开的工具，因 config 快照已冻结，仍不会追溯——需在该会话工具页重新勾选或新建会话（这是 #47 快照制的预期语义）。无 schema 变更、不清库。
 - **验证**：`:feature:chat:testDebugUnitTest --tests ToolSelectionTest` 4 例绿；`:app:assembleDebug`、`:app:assembleRelease`、`lineGate` 绿。
 - **文档**：`design/docs/子代理会话实现.md`、`design/filetree/FILETREE.md`。

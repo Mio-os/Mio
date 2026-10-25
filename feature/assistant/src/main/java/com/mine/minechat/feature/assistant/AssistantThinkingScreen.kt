@@ -44,7 +44,8 @@ private val ThinkingTabs = listOf(ProviderType.OpenAI, ProviderType.Google, Prov
  *
  * 为什么按协议分页（2026-10-13 用户拍板）：三家「思考强度」的 wire 表示互不兼容——一份模板喂三家
  * 必有一家 400（真机实证：Gemini 收到顶层 `reasoning_effort` 被 proto-JSON 解析器硬拒）。
- * **请求时按当前模型所属协议读对应那一份**（`feature:chat` 侧 `assistant.thinking.forType(provider.type)`），本页只是三份配置的编辑面。
+ * **请求时按当前模型所属协议读对应那一份**（`feature:chat` 侧会话快照优先、无会话才回退助手），
+ * 本页编辑的是**新会话默认值**（助手行），不回溯已有会话。
  *
  * 每助手一份 `Assistant.thinking: Map<ProviderType, ThinkingConfig>`；所有编辑即时 upsert（无保存按钮）；
  * **等于该协议默认 = 不落键**（见 `AssistantEditViewModel.updateThinking`），故「重置模板 / 重置默认档位」

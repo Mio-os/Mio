@@ -7,7 +7,7 @@ import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
 
-/** 压缩决策的全部输入（从 `Assistant` 摘出来，纯函数不依赖整个助手对象）。 */
+/** 压缩决策的全部输入（从会话 `SessionConfig` 摘出来，纯函数不依赖配置对象；无会话才回退助手）。 */
 data class CompressConfig(
     /** 压缩模型库主键，**必须**取自 `TaskModelResolver.compressModelId(...)`；`""` = 未配置。 */
     val modelId: String,
@@ -26,7 +26,7 @@ data class CompressConfig(
     /** 保留比例（窗口的百分之几，[COMPRESS_KEEP_PERCENT_MIN]..[COMPRESS_KEEP_PERCENT_MAX]）：保留段的 token 预算。 */
     val keepPercent: Int,
     /**
-     * 摘要目标 token（§7.1）：**原样**从 `Assistant.compressTargetTokens` 摘来，不在调用点夹范围——
+     * 摘要目标 token（§7.1）：**原样**从会话 `SessionConfig.compressTargetTokens` 摘来，不在调用点夹范围——
      * 生效值一律经 [CompressionPlanner.effectiveTargetTokens] 解析（口径只有一处，调用点夹一遍就有一处漏夹）。
      */
     val targetTokens: Int,

@@ -10,7 +10,7 @@ import com.mine.minechat.core.model.WorldBook
  * MineChat 的世界书已在库中归一为 [WorldBook]/[WorldBookEntry] 领域模型，收集 = 按来源展平。
  *
  * 开关层级（两道闸）：
- *  1. 助手总开关 `assistant.worldBookEnabled` —— 查询层（调用方决定传不传私有书，阶段 F）；
+ *  1. 会话快照总开关 `SessionConfig.worldBookEnabled`（无会话才回退助手）—— 查询层（调用方决定传不传私有书，阶段 F）；
  *  2. 条目级 [WorldInfoEntry.enabled] —— 合并后过滤（对照 assembler `only_enabled`，
  *     调用方在 [WorldBookMerger.merge] 与 applyOverrides 之后 `filter { it.enabled }`）。
  *

@@ -6,6 +6,8 @@ import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.ImageGenerationRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
+import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.domain.session.resolveSessionRuntime
 import com.mine.minechat.core.domain.tool.IMAGE_TOOL_ID
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.model.ProviderType
@@ -28,8 +30,8 @@ import kotlin.random.Random
 /**
  * 图片生成工具 `generate_image`（`design/功能/图片生成/方案.md` D1/D5 修订块 r1）。
  *
- * 运行时解析链 = ChatSelection → 当前助手 → `Assistant.imageModelId` → 模型 → provider
- * （生成永远发生在当前选中助手语境，KnowledgeTool 同款）。生成→落盘→回显，任一环失败 =
+ * 运行时解析链 = 本次生成所属会话快照 → `SessionConfig.imageModelId` → 模型 → provider
+ * （无会话才回退当前助手，KnowledgeTool 同款）。生成→落盘→回显，任一环失败 =
  * 整次调用失败（❌ 可读文本，模型可自纠重试；绝不抛，方案 D8）。
  *
  * 成功面 = **双通道并存**（方案 D5-r1/r2 策略甲）：text 内嵌**文件名 + file:// URI**（模型可在同任务
@@ -39,6 +41,7 @@ import kotlin.random.Random
 class ImageGenTool(
     private val selection: ChatSelection,
     private val assistantRepo: AssistantRepository,
+    private val sessionRepo: SessionRepository,
     private val modelRepo: ModelRepository,
     private val providerRepo: ProviderRepository,
     private val imageGenRepo: ImageGenerationRepository,
@@ -74,16 +77,13 @@ class ImageGenTool(
         val prompt = arguments["prompt"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         if (prompt.isBlank()) return@withContext ToolResultContent("❌ 缺少参数 prompt。", isError = true)
 
-        val assistantId = selection.currentAssistantId.value
-        if (assistantId.isBlank()) {
-            return@withContext ToolResultContent("❌ 当前未选中助手，无法生成图片。", isError = true)
+        val runtime = resolveSessionRuntime(selection, sessionRepo, assistantRepo)
+            ?: return@withContext ToolResultContent("❌ 当前未选中助手，无法生成图片。", isError = true)
+        val imageModelId = runtime.config.imageModelId
+        if (imageModelId.isBlank()) {
+            return@withContext ToolResultContent("❌ 当前会话未绑定生图模型，请在会话工具设置中生图分区选择。", isError = true)
         }
-        val assistant = assistantRepo.getById(assistantId)
-            ?: return@withContext ToolResultContent("❌ 当前助手不存在，无法生成图片。", isError = true)
-        if (assistant.imageModelId.isBlank()) {
-            return@withContext ToolResultContent("❌ 当前助手未绑定生图模型，请在助手设置的本地工具中生图分区选择。", isError = true)
-        }
-        val model = modelRepo.getById(assistant.imageModelId)
+        val model = modelRepo.getById(imageModelId)
             ?: return@withContext ToolResultContent("❌ 绑定的生图模型已删除，请重新绑定。", isError = true)
         val provider = providerRepo.getById(model.providerId)
             ?: return@withContext ToolResultContent("❌ 生图模型所属服务商已删除，请重新绑定。", isError = true)
@@ -143,8 +143,9 @@ internal fun sniffImageExtension(bytes: ByteArray): String? = when {
 fun imageTools(
     selection: ChatSelection,
     assistantRepo: AssistantRepository,
+    sessionRepo: SessionRepository,
     modelRepo: ModelRepository,
     providerRepo: ProviderRepository,
     imageGenRepo: ImageGenerationRepository,
     dir: File,
-): List<Tool> = listOf(ImageGenTool(selection, assistantRepo, modelRepo, providerRepo, imageGenRepo, dir))
+): List<Tool> = listOf(ImageGenTool(selection, assistantRepo, sessionRepo, modelRepo, providerRepo, imageGenRepo, dir))

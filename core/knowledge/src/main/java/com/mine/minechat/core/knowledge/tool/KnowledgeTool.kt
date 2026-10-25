@@ -4,6 +4,8 @@ import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.KnowledgeBaseRepository
 import com.mine.minechat.core.domain.repository.KnowledgeIndexRepository
+import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.domain.session.resolveSessionRuntime
 import com.mine.minechat.core.domain.tool.KNOWLEDGE_TOOL_ID
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.model.KnowledgeSearchResult
@@ -22,13 +24,14 @@ import kotlinx.serialization.json.put
 
 /**
  * 知识库检索工具 `search_knowledge`（RAG 形态 A 的唯一暴露面，方案 §8 契约）：
- * 运行时库解析零管线改动——经 [ChatSelection] 读当前助手 → knowledgeBaseId → 库配置
- * （生成永远发生在当前选中助手语境）；R1 红线：结果只走 Tool.invoke 文本通道回炉，不碰 prompt 管线。
+ * 运行时库解析零管线改动——经 [resolveSessionRuntime] 读**本次生成所属会话**的快照 → knowledgeBaseId
+ * （无会话才回退当前助手）；R1 红线：结果只走 Tool.invoke 文本通道回炉，不碰 prompt 管线。
  * 未绑定/库已删/未配嵌入模型/检索失败一律返回**可读错误文本**而非异常，模型可转述引导用户。
  */
 class KnowledgeTool(
     private val selection: ChatSelection,
     private val assistantRepo: AssistantRepository,
+    private val sessionRepo: SessionRepository,
     private val knowledgeBaseRepo: KnowledgeBaseRepository,
     private val indexRepo: KnowledgeIndexRepository,
 ) : Tool {
@@ -61,17 +64,14 @@ class KnowledgeTool(
         val query = arguments["query"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         if (query.isBlank()) return@withContext ToolResultContent("❌ 缺少查询参数 query。", isError = true)
 
-        val assistantId = selection.currentAssistantId.value
-        if (assistantId.isBlank()) {
-            return@withContext ToolResultContent("❌ 当前未选中助手，无法检索知识库。", isError = true)
+        val runtime = resolveSessionRuntime(selection, sessionRepo, assistantRepo)
+            ?: return@withContext ToolResultContent("❌ 当前未选中助手，无法检索知识库。", isError = true)
+        val knowledgeBaseId = runtime.config.knowledgeBaseId
+        if (knowledgeBaseId.isBlank()) {
+            return@withContext ToolResultContent("❌ 当前会话未绑定知识库，请在会话工具设置中选择。", isError = true)
         }
-        val assistant = assistantRepo.getById(assistantId)
-            ?: return@withContext ToolResultContent("❌ 当前助手不存在，无法检索知识库。", isError = true)
-        if (assistant.knowledgeBaseId.isBlank()) {
-            return@withContext ToolResultContent("❌ 当前助手未绑定知识库，请在助手设置中选择。", isError = true)
-        }
-        val kb = knowledgeBaseRepo.getById(assistant.knowledgeBaseId)
-            ?: return@withContext ToolResultContent("❌ 绑定的知识库已删除，请在助手设置中重新绑定。", isError = true)
+        val kb = knowledgeBaseRepo.getById(knowledgeBaseId)
+            ?: return@withContext ToolResultContent("❌ 绑定的知识库已删除，请在会话工具设置中重新绑定。", isError = true)
         if (kb.embeddingModelId.isBlank()) {
             return@withContext ToolResultContent("❌ 知识库「${kb.name}」未配置嵌入模型，请在知识库详情页配置。", isError = true)
         }
@@ -112,6 +112,7 @@ class KnowledgeTool(
 fun knowledgeTools(
     selection: ChatSelection,
     assistantRepo: AssistantRepository,
+    sessionRepo: SessionRepository,
     knowledgeBaseRepo: KnowledgeBaseRepository,
     indexRepo: KnowledgeIndexRepository,
-): List<Tool> = listOf(KnowledgeTool(selection, assistantRepo, knowledgeBaseRepo, indexRepo))
+): List<Tool> = listOf(KnowledgeTool(selection, assistantRepo, sessionRepo, knowledgeBaseRepo, indexRepo))
