@@ -3,6 +3,19 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-26 · 子代理页回归主聊天：删独立页面，按会话复用 ChatScreen
+
+- **触发**：用户明确「这个页面本身就是主聊天页面，是一模一样的」；此前 `SubagentChatScreen` 自建 Scaffold + CenterAlignedTopAppBar + 标题 + 右上角模型按钮，左下角模型回调为空 = 页面级重复实现。
+- **改了什么**：
+  - `SubagentChatScreen` 从 300 行独立页面缩为入口壳：只取子会话 → 建 `ScopedChatSelection` / `ScopedSelectionStore` → `ChatScopedHostFactory` 建会话作用域 `ChatGenerationHost` → 直接调 `ChatScreen`；删除自建顶栏、标题、右上角模型按钮及 `SubagentChatParts.kt`。
+  - `ChatScreen` 增加 `onSessionSelect` / `onNewChatClick` / `onModelSelect` 三个可选覆写：主聊天不传走原 VM；子代理页传自己的入口（切会话/新建先回全局 selection 并退页，选模型写子会话 `modelId`）。
+  - 新增 `ChatScopedHostFactory`（按 `ChatSelection` 装配宿主，依赖复用 Koin 单例）、`ScopedChatSelection`（内存 SelectionStore，不落盘不碰全局）、`SubagentSettlementHook`（主生成链路 `persistReply` 后按 `SUBAGENT + parentSessionId` 投 `SubagentSettlement`）。
+  - `ChatGenerationHost` 构造增加 `AgentEventBus` 并在 `onPersisted` 调结算钩子；主聊天宿主行为不变，仅多一条子代理类型判定。
+- **影响逻辑**：子代理页现在与主聊天共用顶栏两形态、标题规则、左下角模型入口、抽屉、重生成/分页/换肤/配置面板；页面不再有自己的标题或第二个模型按钮。子代理生成走主 `ChatSendCoordinator` / `ChatGenerationRunner`，依赖 `ChatScopedHostFactory` 隔离当前会话；派发路径仍走 `HeadlessTurnRunner`。无 schema 变更、不清库。
+- **回滚点**：分支/标签 `rollback-20261026-subagent-page-reuse-start`（`e431506e`）。
+- **验证**：`:app:compileDebugKotlin`、`:app:assembleDebug`、`:app:assembleRelease`、`lineGate` 硬门、`:feature:chat:testDebugUnitTest`、`:core:domain:test` 绿；当前无连接设备，未装机走查。
+- **文档**：`design/docs/子代理会话实现.md`、`design/filetree/FILETREE.md`。
+
 ## 2026-10-25 · 全局审查 #47 零引用：思考 / 压缩 / 工具绑定全部归位会话快照
 
 - **触发**：用户追问「会话消息不是读会话级别吗？会话级别没有才读助手级别吧？审查全局其他地方」。上一轮只修了 `localTools`，暴露出 #47 快照制的迁移遗漏是**一类问题**，不是单点。

@@ -32,6 +32,7 @@ import com.mine.minechat.feature.chat.component.ChatScaffoldContent
 import com.mine.minechat.feature.chat.component.ChatScreenFrame
 import com.mine.minechat.feature.chat.component.ShellApprovalDialog
 import com.mine.minechat.feature.chat.composer.ContextRingData
+import com.mine.minechat.feature.chat.composer.TodoCard
 import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.minechat.feature.chat.message.displaySkinHandle
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichContentActivator
@@ -71,6 +72,11 @@ fun ChatScreen(
     onOpenSessionMemory: () -> Unit = {},
     // 点子代理行 → 子代理会话页（app 壳接线到本 feature 路由，同 chat 家族）
     onOpenSubagent: (String) -> Unit = {},
+    // 会话作用域页（子代理）覆写：切会话/新建/选模型不落全局 selection，而由入口页接管。
+    onSessionSelect: ((String) -> Unit)? = null,
+    onNewChatClick: (() -> Unit)? = null,
+    onModelSelect: ((String) -> Unit)? = null,
+    todoCard: @Composable () -> Unit = { TodoCard() },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     // 首帧同步快照（夜十四）：冷启宏指纹的模型名分量不闪空（见 ChatScreenData 同病注记）
@@ -152,7 +158,7 @@ fun ChatScreen(
             onSessionClick = { id ->
                 // 走 VM 入口而非直连 selection（2026-09-25）：切会话**继续生成**（旧「走开即停」已按用户
                 // 裁定删除），入口仍统一收在宿主——切会话后的重载/顶栏刷新由宿主的收集器统一驱动
-                viewModel.onSessionSelect(id)
+                if (onSessionSelect != null) onSessionSelect(id) else viewModel.onSessionSelect(id)
                 scope.launch { drawerState.close() }
             },
         ) {
@@ -161,12 +167,13 @@ fun ChatScreen(
                 displayConfig = bundles.displayConfig, skin = displaySkin,
                 macroEvaluator = bundles.macroEvaluator, savedScroll = viewModel.sessionScrolls,
                 onMenuClick = { scope.launch { drawerState.open() } },
-                onNewChatClick = viewModel::onNewChat, onRegenerate = viewModel::onRegenerate,
+                onNewChatClick = onNewChatClick ?: viewModel::onNewChat, onRegenerate = viewModel::onRegenerate,
                 onSwipeVersion = viewModel::onSwipeVersion, onDeleteMessage = viewModel::onDeleteMessage,
                 onEditMessage = viewModel::onEditMessage,
                 onLoadOlder = viewModel::onLoadOlder,
                 // 顶栏布局（设置·布局·主页面）：简洁 = 悬浮圆按钮 / 普通 = 标题顶栏
                 chatHeaderStyle = effectSettings.chatHeaderStyle,
+                todoCard = todoCard,
             )
         }
     }
@@ -174,7 +181,10 @@ fun ChatScreen(
     if (showModelPicker) {
         // 弹层只列 CHAT 类型（chatSelectable，2026-09-29 拍板）；上方 modelName 解析仍吃全量 models
         ModelSelectSheet(models = remember(models) { models.chatSelectable() }, currentModelId = currentModelId,
-            onSelect = { id -> selection.selectModel(id); showModelPicker = false },
+            onSelect = { id ->
+                if (onModelSelect != null) onModelSelect(id) else selection.selectModel(id)
+                showModelPicker = false
+            },
             onDismiss = { showModelPicker = false })
     }
 

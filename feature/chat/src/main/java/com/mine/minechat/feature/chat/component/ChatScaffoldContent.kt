@@ -72,6 +72,8 @@ internal fun ChatScaffoldContent(
     onLoadOlder: () -> Unit,
     // 顶栏布局（2026-10-24 设置·布局·主页面）：简洁（悬浮圆按钮，默认）/ 普通（标题顶栏）
     chatHeaderStyle: ChatHeaderStyle = ChatHeaderStyle.Simple,
+    // 任务清单卡可被会话作用域页替换（子代理页复用本骨架时不能读全局 selectedSessionId）
+    todoCard: @Composable () -> Unit = { TodoCard() },
 ) {
     // 转场快照（像素级滚动记忆自 2026-09-25 Phase 3 起寄存于进程级宿主，见参数 savedScroll）：按会话缓存，跨 AnimatedContent 切换
     // 存活（普通 map 即可，无需响应式）。丢一次只是会话切换淡变不重播，无副作用 → 仍留本层 remember。
@@ -112,7 +114,7 @@ internal fun ChatScaffoldContent(
         bottomBar = {
             Column {
                 // 任务清单进度卡（T2）：清单非空才出现（高度动画住卡内侧，见 TodoCard）
-                TodoCard()
+                todoCard()
                 ComposerBar(
                     draft = uiState.draft, attachments = uiState.attachments,
                     generating = uiState.generating, awaitingFirstToken = uiState.awaitingFirstToken,

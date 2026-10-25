@@ -187,16 +187,12 @@ private fun AppNavDisplay(
         predictivePopTransitionSpec = { homePopTo(zoomNav.value) },
         entryProvider = entryProvider {
             entry<ChatRoute> {
-                // ChatZoomPane：整页随「本页在场度」朝胶囊锚点收拢（graphicsLayer 纯变换，
-                // 进度由参数注入，见 HomeZoom.kt）。SharedTransitionBridge 已随抽屉 UserBar
-                // 迁出（2026-09-24）挪往 home entry——聊天页不再有任何共享元素消费方
                 ChatZoomPane(
                     visible = chatVisibility(),
                     onMorphActiveChanged = { morphActive = it },
                 ) {
                     ChatScreen(
                         // 双击居中胶囊 → 主页（红线：chat 不认识别家路由，app 壳接线）。
-                        // 判重守卫（2026-09-21 崩溃根治之一）：home 已在栈不重复 push。
                         // 「回来一律落主页页签」白送：home 被 pop 出栈时其页签状态随之丢弃
                         onHomeClick = {
                             if (backStack.none { it == HomeRoute }) {
@@ -209,15 +205,28 @@ private fun AppNavDisplay(
                         onTavernBindingClick = { id -> backStack.add(AssistantTavernBindingRoute(id)) },
                         onLocalToolsClick = { backStack.add(SessionLocalToolsRoute) },
                         onMcpClick = { backStack.add(SessionMcpToolsRoute) },
-                        // 记忆 tile（#55）→ 会话记忆全屏页（薄壳复用记忆页内容组件）
                         onOpenSessionMemory = { backStack.add(SessionMemoryRoute) },
                         onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
                     )
                 }
             }
-            // 子代理会话只读页（2026-10-22 真路由化：同主聊天窗口，入口 = 配置面板「子代理」行点击）
+            // 子代理会话页：与主聊天同一页面壳（入口不同，页面不再另建顶栏/模型按钮）
             entry<SubagentChatRoute> { key ->
-                SubagentChatScreen(subagentId = key.subagentId, onBack = { backStack.removeLastOrNull() })
+                SubagentChatScreen(
+                    subagentId = key.subagentId,
+                    onBack = { backStack.removeLastOrNull() },
+                    onHomeClick = {
+                        if (backStack.none { it == HomeRoute }) {
+                            zoomNav.value = true
+                            backStack.add(HomeRoute)
+                        }
+                    },
+                    onTavernBindingClick = { id -> backStack.add(AssistantTavernBindingRoute(id)) },
+                    onLocalToolsClick = { backStack.add(SessionLocalToolsRoute) },
+                    onMcpClick = { backStack.add(SessionMcpToolsRoute) },
+                    onOpenSessionMemory = { backStack.add(SessionMemoryRoute) },
+                    onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
+                )
             }
             entry<UserProfileRoute> {
                 SharedTransitionBridge {

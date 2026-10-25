@@ -7,6 +7,7 @@ import com.mine.minechat.core.domain.session.SessionTurnService
 import com.mine.minechat.feature.chat.ChatDisplayScripts
 import com.mine.minechat.feature.chat.ChatDrawerViewModel
 import com.mine.minechat.feature.chat.ChatGenerationHost
+import com.mine.minechat.feature.chat.ChatScopedHostFactory
 import com.mine.minechat.feature.chat.ChatSessionNavigator
 import com.mine.minechat.feature.chat.HeadlessTurnRunner
 import com.mine.minechat.feature.chat.ChatViewModel
@@ -75,6 +76,7 @@ val chatModule = module {
             sessionRepo = get(),
             messageRepo = get(),
             settingsRepo = get(),
+            agentEvents = get(),
             skinSnapshots = get(),
             richPreheat = get(),
             providerRepo = lazy { koin.get() },
@@ -86,6 +88,8 @@ val chatModule = module {
             consolidationScheduler = lazy { koin.get() },
         )
     }
+    // 子代理页的会话作用域宿主工厂（主聊天宿主仍是进程单例；只在子代理入口按会话建一份）
+    single { ChatScopedHostFactory(getKoin()) }
     // 前后台判定（Phase 2 生成通知）：随宿主在首帧求值创建（可能晚于 MainActivity.onStart ⇒
     // 构造期用进程重要度补种初始值，见其 KDoc），之后全程由 Activity 生命周期回调纠正。
     single { AppForegroundTracker(get()) }

@@ -12,6 +12,7 @@ import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
+import com.mine.minechat.core.domain.tool.AgentEventBus
 import com.mine.minechat.core.domain.task.ContextCompressor
 import com.mine.minechat.core.domain.tool.ToolCatalog
 import com.mine.minechat.core.domain.tool.ToolDispatcher
@@ -57,6 +58,7 @@ internal class ChatGenerationHost(
     private val sessionRepo: SessionRepository,
     private val messageRepo: MessageRepository,
     private val settingsRepo: SettingsRepository,
+    private val agentEvents: AgentEventBus,
     private val skinSnapshots: DisplaySkinSnapshotStore,
     richPreheat: RichContentPreheat, // 装配透传给 sessions；语义与取舍见 RichContentPreheat KDoc
     /** 生成管线六件套（`Lazy`，见 KDoc）；[ChatMessageOps] 的「思考」档位直切也要解析协议，故上提为属性。 */
@@ -122,6 +124,7 @@ internal class ChatGenerationHost(
         onPersisted = { sid, parts ->
             notifier.notifyDone(sid, parts)
             consolidationScheduler.value.onTurnFinished(sid)
+            settleSubagentToParent(scope, sid, parts, sessionRepo, agentEvents)
         },
         scheduleFlush = { block -> scope.launch { delay(STREAM_COALESCE_MS); block() } }, // 流式增量落屏合并（#10）：一窗口至多写一次 _live（见 StreamFrameCoalescer）
     )
@@ -293,6 +296,5 @@ internal class ChatGenerationHost(
 
     /** 停止生成：只取消**当前显示会话**那条（其他会话的生成不受影响）。 */
     fun onCancelGenerate() = launcher.cancelCurrent()
-
     fun onDevelopStub() { _noticeEvents.tryEmit("功能正在开发") }
 }
