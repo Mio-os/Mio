@@ -62,29 +62,34 @@ fun SheetDetailPage(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        Column(
+        val minHeight = maxHeight * DetailMinHeightFraction
+        val capped = maxHeight * DetailMaxHeightFraction
+        // 高度 = 内容高，夹在 [40%, 80%]；页脚**叠在页底**（不占高度计算）——
+        // 短内容页的页脚不再被「撑开后的空白」顶到半空（2026-10-26 用户抓图定罪）
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(
-                    min = maxHeight * DetailMinHeightFraction,
-                    max = maxHeight * DetailMaxHeightFraction,
-                ),
+                .heightIn(min = minHeight, max = capped),
         ) {
-            SheetDetailHeader(title = title, onBack = onBack, actions = actions)
-            Column(
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = Dimens.pageSideInset)
-                    .padding(bottom = Dimens.spacingL),
-                verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
-                content = content,
-            )
+            Column(modifier = Modifier.fillMaxWidth()) {
+                SheetDetailHeader(title = title, onBack = onBack, actions = actions)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = Dimens.pageSideInset)
+                        // 给叠在页底的页脚让位（悬浮页签条统一避让 token）
+                        .padding(bottom = if (bottomBar != null) Dimens.segmentTabClearance else Dimens.spacingL),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
+                    content = content,
+                )
+            }
             if (bottomBar != null) {
                 Box(
                     modifier = Modifier
+                        .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .padding(horizontal = Dimens.pageSideInset)
@@ -96,7 +101,6 @@ fun SheetDetailPage(
         }
     }
 }
-
 /** 详情页返回头：左返回箭头 + 标题 + 右侧动作（无返回箭头 = 用户不知道能滑回去，故恒有）。 */
 @Composable
 private fun SheetDetailHeader(
