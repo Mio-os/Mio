@@ -146,33 +146,36 @@ class GlobalConfigViewModelTest {
     }
 
     @Test
-    fun `压缩四键各自独立落库`() {
+    fun `压缩弹窗一次写两键且不动触发档`() {
         runBlocking {
             viewModel.onCompressModelSelect("m1")
-            viewModel.onCompressTriggerSelect(75)
-            viewModel.onCompressKeepSelect(40)
-            viewModel.onCompressTargetSelect(1600)
+            viewModel.onCompressParamsChange(targetTokens = 1600, keepPercent = 40)
         }
         val stored = config.stored.value
         assertEquals("m1", stored.compressModelId)
-        assertEquals(75, stored.compressTriggerPercent)
-        assertEquals(40, stored.compressKeepPercent)
         assertEquals(1600, stored.compressTargetTokens)
+        assertEquals(40, stored.compressKeepPercent)
+        // 触发档本页不可编（那颗弹窗不含它）⇒ 恒为缺省「关闭」
+        assertEquals(0, stored.compressTriggerPercent)
     }
 
     @Test
-    fun `绑定与开关分属两键`() {
+    fun `世界书与正则单绑定与长按解绑`() {
         runBlocking {
-            viewModel.onWorldBooksSelect(listOf("b1", "b2"))
-            viewModel.onWorldBookEnabledToggle(false)
-            viewModel.onRegexScriptsSelect(listOf("r1"))
-            viewModel.onRegexEnabledToggle(false)
+            viewModel.onWorldBookSelect("b1")
+            viewModel.onRegexSelect("r1")
         }
-        val stored = config.stored.value
-        assertEquals(listOf("b1", "b2"), stored.referencedWorldBookIds)
-        assertEquals(false, stored.worldBookEnabled)
-        assertEquals(listOf("r1"), stored.referencedRegexScriptIds)
-        assertEquals(false, stored.regexEnabled)
+        assertEquals(listOf("b1"), config.stored.value.referencedWorldBookIds)
+        assertEquals(listOf("r1"), config.stored.value.referencedRegexScriptIds)
+        runBlocking {
+            viewModel.onWorldBookClear()
+            viewModel.onRegexClear()
+        }
+        assertEquals(emptyList<String>(), config.stored.value.referencedWorldBookIds)
+        assertEquals(emptyList<String>(), config.stored.value.referencedRegexScriptIds)
+        // 开关两列本页不碰（无开关 UI）
+        assertEquals(true, config.stored.value.worldBookEnabled)
+        assertEquals(true, config.stored.value.regexEnabled)
     }
 
     @Test
@@ -191,7 +194,7 @@ class GlobalConfigViewModelTest {
     fun `同值重拨零落库`() {
         val before = config.writes
         runBlocking {
-            viewModel.onCompressKeepSelect(SessionConfig().compressKeepPercent)
+            viewModel.onCompressParamsChange(SessionConfig().compressTargetTokens, SessionConfig().compressKeepPercent)
             viewModel.onTemperatureSelect(null)
         }
         assertEquals(before, config.writes)

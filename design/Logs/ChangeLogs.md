@@ -3,6 +3,17 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-26 · 全局配置页改「全复用」（撤自造压缩滚轮与绑定开关，三件上提 designsystem）
+
+- **用户指正（逐条照办）**：「上下文压缩有现成组件为什么自己造」「默认绑定里为什么自己造」「世界书为什么单独加开关——我们的逻辑不是长按取消吗」。首版（同日上一条）确属自造：三把压缩滚轮行、自写单选/多选弹层、世界书/正则多选 + 行尾总开关。
+- **【上提公共件 · 三件】** `core:designsystem/component/`：`BindingBubble`（分区标题独立卡 + 卡内标题 + 宽胶囊 + 可选长按；原助手 `AssistantTavernBindingScreen` 与聊天 `InjectDetailPage` 各一份私有副本）、`SingleOptionPickerDialog`（`OptionPickerItem` + `EntityOptionRow`，点行即选即关；原聊天 `InjectPickerDialogs` 自造列）、`CompressParamsDialog`（两必填数字框 = 聊天 `CompressDialog` 原体，带 `CompressDialogLabels` 文案槽与可选「立即压缩」支）。
+- **【原消费方改为共用】** 助手 `AssistantTavernBindingScreen`（私有 BindingBubble 删、改用公共件传 `noneText`）、聊天 `InjectDetailPage`（私有副本删）、聊天 `InjectPickerDialogs`（改拼 `OptionPickerItem` 交给公共弹层，`InjectPickerKind` 与「不使用」口径不变）、聊天 `CompressDialog`（缩成文案槽 + 模型未配/立即压缩两交代的薄壳，删掉私有 `CompressField`/`fieldError`/`commitParams`）。
+- **【全局页 v2】** 删 `GlobalConfigChoiceDialogs.kt` 与全部开关/多选：注入四气泡 + 参数两行 + 压缩两卡 + 引用三气泡；世界书/正则/知识库/工作环境改**单绑定**（写 `listOf(id)`、长按即解绑写空列表）、`worldBookEnabled`/`regexEnabled` 两列不由本页写（全 App 无此 UI 语义）；压缩改公共两框弹窗（不再自造触发/保留/目标三把滚轮，触发档本页不可编、随种子恒为缺省「关闭」）；VM 写口 15 → 13。
+- **【口径变化】** M1 覆盖键 14 → 12；余 6 键（thinking / localTools / enabledMcpTools / compressTriggerPercent / worldBookEnabled / regexEnabled）全部写明「无现成件可复用或无此 UI 语义」→ `design/功能/全局配置/待办清单.md` M2-1~M2-4。
+- **【验证】** `:feature:globalconfig` 单测 6 例绿（含「压缩弹窗一次写目标+保留且不动触发档」「世界书/正则单绑定与长按解绑、开关两列不碰」）；`:feature:chat` / `:feature:assistant` / `:feature:settings` 单测绿；`:app:compileDebugKotlin` 绿；`lineGate` 硬门绿；`:app:assembleRelease` 出包 `minechat-release-20261026-23-16.apk` 已 `adb install -r`（数据保留、零 schema）。
+- **【文档】** 方案 §1 D5/D6/D9 + §3.2/§3.3/§4/§5/§6 按 v2 改写；成品文档 `design/docs/全局配置页实现.md` 增加「复用的公共件」小节并重写页面结构；FILETREE 增三件、删自造件、改写全局页与 chat/assistant 五个节点。
+- **UI 观感与功能走查归用户**（验收清单 = 方案 §4，未自行检查界面）。
+
 ## 2026-10-26 · 新模块 `feature:globalconfig`：全局配置页（三层配置 GLOBAL 层种子页，M1）
 
 - **用户令**：准备创建全局配置页面 →「用 `design/SVG/config.svg` 这个图标；入口放设置页『通用设置』›『偏好设置』下方，叫『全局配置』，副标题『全局默认参数』；开始创建全局配置 feature」。

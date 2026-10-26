@@ -4,43 +4,49 @@
     <string name="global_config_title">全局配置</string>
     <string name="global_config_caption">新建助手时套用这份默认参数，已有助手与会话不受影响。</string>
 
-    <!-- 分区 -->
-    <string name="global_config_section_params">生成参数</string>
-    <string name="global_config_section_compress">上下文压缩</string>
-    <string name="global_config_section_binding">默认绑定</string>
-    <string name="global_config_section_reference">默认引用</string>
-
-    <!-- 行标题 -->
-    <string name="global_config_prompt_mode">注入方式</string>
-    <string name="global_config_prompt_mode_simple">普通提示</string>
-    <string name="global_config_prompt_mode_preset">预设</string>
-    <string name="global_config_temperature">温度</string>
-    <string name="global_config_top_p">Top-p</string>
-    <string name="global_config_compress_model">压缩模型</string>
-    <string name="global_config_compress_trigger">触发比例</string>
-    <string name="global_config_compress_keep">保留比例</string>
-    <string name="global_config_compress_target">摘要目标</string>
+    <!-- 绑定气泡标题 -->
+    <string name="global_config_inject_mode">注入方式</string>
     <string name="global_config_preset">预设</string>
     <string name="global_config_world_book">世界书</string>
     <string name="global_config_regex">正则</string>
+    <string name="global_config_compress_model">压缩模型</string>
+    <string name="global_config_compress">上下文压缩</string>
     <string name="global_config_knowledge">知识库</string>
     <string name="global_config_workenv">工作环境</string>
     <string name="global_config_image_model">生图模型</string>
+    <string name="global_config_section_params">参数</string>
 
-    <!-- 值与占位 -->
+    <!-- 参数行 -->
+    <string name="global_config_temperature">温度</string>
+    <string name="global_config_top_p">Top-p</string>
+
+    <!-- 值与占位（与全 App 同词：未绑定 / 未选择 / 关闭 / 自动压缩已关闭） -->
+    <string name="global_config_prompt_mode_simple">普通提示</string>
+    <string name="global_config_prompt_mode_preset">预设</string>
     <string name="global_config_off">关闭</string>
     <string name="global_config_none_binding">未绑定</string>
     <string name="global_config_none_selected">未选择</string>
     <string name="global_config_unbound">不使用</string>
-    <string name="global_config_empty_options">暂无可选项</string>
+    <string name="global_config_untitled">未命名</string>
+    <string name="global_config_compress_off">自动压缩已关闭</string>
+    <string name="global_config_compress_summary">触发 %1$d%% · 保留 %2$d%%</string>
 
-    <!-- 弹层标题 -->
-    <string name="global_config_pick_prompt_mode">选择注入方式</string>
+    <!-- 选择弹层标题 -->
+    <string name="global_config_pick_inject_mode">选择注入方式</string>
     <string name="global_config_pick_preset">选择预设</string>
     <string name="global_config_pick_world_book">选择世界书</string>
     <string name="global_config_pick_regex">选择正则</string>
     <string name="global_config_pick_knowledge">选择知识库</string>
     <string name="global_config_pick_workenv">选择工作环境</string>
+
+    <!-- 上下文压缩弹窗（公共件 CompressParamsDialog 的文案槽） -->
+    <string name="global_config_compress_target_label">摘要目标 token</string>
+    <string name="global_config_compress_target_hint">压到多大（%1$d–%2$d）</string>
+    <string name="global_config_compress_keep_label">保留比例</string>
+    <string name="global_config_compress_keep_hint">压完保留多少（%1$d–%2$d）</string>
+    <string name="global_config_compress_done">完成</string>
+    <string name="global_config_compress_required">必填</string>
+    <string name="global_config_compress_out_of_range">需在 %1$d–%2$d 之间</string>
 
     <!-- 恢复出厂 -->
     <string name="global_config_reset">恢复出厂设置</string>

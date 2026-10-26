@@ -26,6 +26,10 @@ private const val StopTimeoutMillis = 5_000L
  *
  * 每个 setter 只动自己那一键（`copy`），不整包重建：任何 setter 都读当前库里那一份再改，
  * 因此页面停留在旧快照时也不会把别的键写回旧值。
+ *
+ * 世界书 / 正则 / 知识库 / 工作环境 / 生图模型五处是**单绑定**（全 App 1:1 口径）：
+ * 绑定 = `listOf(id)` / id，长按解绑 = 空列表 / 空串；`worldBookEnabled` / `regexEnabled` 本页不碰
+ * （那两列的 UI 不存在——绑定的语义是「绑了就是开」，见 BindingBubble KDoc）。
  */
 class GlobalConfigViewModel(
     private val configRepository: ConfigRepository,
@@ -69,23 +73,22 @@ class GlobalConfigViewModel(
 
     fun onTopPSelect(value: Float?) = write { it.copy(topP = value) }
 
+    /** 压缩弹窗一次回传两个键（两框都合法才回传，口径同会话级那颗弹窗）。 */
+    fun onCompressParamsChange(targetTokens: Int, keepPercent: Int) = write {
+        it.copy(compressTargetTokens = targetTokens, compressKeepPercent = keepPercent)
+    }
+
     fun onCompressModelSelect(modelId: String) = write { it.copy(compressModelId = modelId) }
-
-    fun onCompressTriggerSelect(percent: Int) = write { it.copy(compressTriggerPercent = percent) }
-
-    fun onCompressKeepSelect(percent: Int) = write { it.copy(compressKeepPercent = percent) }
-
-    fun onCompressTargetSelect(tokens: Int) = write { it.copy(compressTargetTokens = tokens) }
 
     fun onPresetSelect(presetId: String) = write { it.copy(presetId = presetId) }
 
-    fun onWorldBookEnabledToggle(enabled: Boolean) = write { it.copy(worldBookEnabled = enabled) }
+    fun onWorldBookSelect(id: String) = write { it.copy(referencedWorldBookIds = listOf(id)) }
 
-    fun onWorldBooksSelect(ids: List<String>) = write { it.copy(referencedWorldBookIds = ids) }
+    fun onWorldBookClear() = write { it.copy(referencedWorldBookIds = emptyList()) }
 
-    fun onRegexEnabledToggle(enabled: Boolean) = write { it.copy(regexEnabled = enabled) }
+    fun onRegexSelect(id: String) = write { it.copy(referencedRegexScriptIds = listOf(id)) }
 
-    fun onRegexScriptsSelect(ids: List<String>) = write { it.copy(referencedRegexScriptIds = ids) }
+    fun onRegexClear() = write { it.copy(referencedRegexScriptIds = emptyList()) }
 
     fun onKnowledgeBaseSelect(id: String) = write { it.copy(knowledgeBaseId = id) }
 

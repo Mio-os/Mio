@@ -1,20 +1,9 @@
 package com.mine.minechat.feature.chat.composer
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
-import com.mine.minechat.core.designsystem.component.EntityOptionRow
-import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.component.OptionPickerItem
+import com.mine.minechat.core.designsystem.component.SingleOptionPickerDialog
 import com.mine.minechat.core.model.BUILTIN_PRESET_ID
 import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.core.model.RegexScript
@@ -23,15 +12,16 @@ import com.mine.minechat.core.model.TavernPreset
 import com.mine.minechat.core.model.WorldBook
 import com.mine.minechat.feature.chat.R
 
-// 选择弹层私有尺寸（集中声明，ui-rules §3.7）
-private val InjectPickerMaxHeight = 420.dp
-
 /** 注入页的选择弹层种类（四行各一）。 */
 internal enum class InjectPickerKind { Mode, Preset, WorldBook, Regex }
 
 /**
- * 注入页选择弹层（预设 / 世界书 / 正则 / 注入方式共用）：限高内滚，点行即选并关。
- * 从 `InjectDetailPage` 拆出守单 .kt 300 行硬门。
+ * 注入页选择弹层（预设 / 世界书 / 正则 / 注入方式共用）——**本体 = 公共件 [SingleOptionPickerDialog]**
+ * （2026-10-26 上提 `core:designsystem`，全局配置页共用同一颗）；本文件只把会话级候选清单拼成选项：
+ *
+ * - 世界书 / 正则：候选首条「不使用」（空 id）也**根本不解绑**——真正的解绑手势是长按气泡；
+ * - 预设列表本身含「默认预设」（BUILTIN 种子行，不可删）⇒ 不再另造「内置默认」项，空绑定按默认预设选中；
+ * - 点行即选即关（弹层内无暂选态）。
  */
 @Composable
 internal fun InjectPickerDialogHost(
@@ -50,9 +40,7 @@ internal fun InjectPickerDialogHost(
 ) {
     val mode = config?.promptMode ?: PromptMode.DEFAULT
     val untitled = stringResource(R.string.chat_prompt_mode_preset_untitled)
-    val presetId = config?.presetId.orEmpty()
-    val bookId = config?.referencedWorldBookIds?.firstOrNull()
-    val regexId = config?.referencedRegexScriptIds?.firstOrNull()
+    val none = stringResource(R.string.chat_inject_none)
 
     val title = when (kind) {
         InjectPickerKind.Mode -> stringResource(R.string.chat_inject_mode_pick)
@@ -61,101 +49,38 @@ internal fun InjectPickerDialogHost(
         InjectPickerKind.Regex -> stringResource(R.string.chat_inject_regex_pick)
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = InjectPickerMaxHeight)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
-            ) {
-                when (kind) {
-                    InjectPickerKind.Mode -> {
-                        EntityOptionRow(
-                            name = stringResource(R.string.chat_prompt_mode_simple),
-                            selected = mode == PromptMode.SIMPLE,
-                            onClick = {
-                                onSelectMode(PromptMode.SIMPLE)
-                                onDismiss()
-                            },
-                        )
-                        EntityOptionRow(
-                            name = stringResource(R.string.chat_prompt_mode_preset),
-                            selected = mode == PromptMode.PRESET,
-                            onClick = {
-                                onSelectMode(PromptMode.PRESET)
-                                onDismiss()
-                            },
-                        )
-                    }
+    val options: List<OptionPickerItem> = when (kind) {
+        InjectPickerKind.Mode -> listOf(
+            OptionPickerItem(PromptMode.SIMPLE.name, stringResource(R.string.chat_prompt_mode_simple)),
+            OptionPickerItem(PromptMode.PRESET.name, stringResource(R.string.chat_prompt_mode_preset)),
+        )
+        InjectPickerKind.Preset -> presets.map { OptionPickerItem(it.id, it.name.ifBlank { untitled }) }
+        InjectPickerKind.WorldBook -> listOf(OptionPickerItem("", none)) +
+            worldBooks.map { OptionPickerItem(it.id, it.name.ifBlank { untitled }) }
+        InjectPickerKind.Regex -> listOf(OptionPickerItem("", none)) +
+            regexScripts.map { OptionPickerItem(it.id, it.name.ifBlank { untitled }) }
+    }
 
-                    InjectPickerKind.Preset -> {
-                        // 预设列表本身就含「默认预设」（BUILTIN 种子行，不可删）⇒ 不再另造「内置默认」项；
-                        // 空绑定按默认预设选中（口径同解析链：空 → BUILTIN）
-                        val boundId = presetId.ifBlank { BUILTIN_PRESET_ID }
-                        presets.forEach { preset ->
-                            EntityOptionRow(
-                                name = preset.name.ifBlank { untitled },
-                                selected = boundId == preset.id,
-                                onClick = {
-                                    onSelectPreset(preset.id)
-                                    onDismiss()
-                                },
-                            )
-                        }
-                    }
+    val selectedId: String = when (kind) {
+        InjectPickerKind.Mode -> mode.name
+        // 空绑定按默认预设选中（口径同解析链：空 → BUILTIN）
+        InjectPickerKind.Preset -> config?.presetId.orEmpty().ifBlank { BUILTIN_PRESET_ID }
+        InjectPickerKind.WorldBook -> config?.referencedWorldBookIds?.firstOrNull().orEmpty()
+        InjectPickerKind.Regex -> config?.referencedRegexScriptIds?.firstOrNull().orEmpty()
+    }
 
-                    InjectPickerKind.WorldBook -> {
-                        EntityOptionRow(
-                            name = stringResource(R.string.chat_inject_none),
-                            selected = bookId == null,
-                            onClick = {
-                                onClearWorldBook()
-                                onDismiss()
-                            },
-                        )
-                        worldBooks.forEach { book ->
-                            EntityOptionRow(
-                                name = book.name.ifBlank { untitled },
-                                selected = bookId == book.id,
-                                onClick = {
-                                    onSelectWorldBook(book.id)
-                                    onDismiss()
-                                },
-                            )
-                        }
-                    }
-
-                    InjectPickerKind.Regex -> {
-                        EntityOptionRow(
-                            name = stringResource(R.string.chat_inject_none),
-                            selected = regexId == null,
-                            onClick = {
-                                onClearRegex()
-                                onDismiss()
-                            },
-                        )
-                        regexScripts.forEach { script ->
-                            EntityOptionRow(
-                                name = script.name.ifBlank { untitled },
-                                selected = regexId == script.id,
-                                onClick = {
-                                    onSelectRegex(script.id)
-                                    onDismiss()
-                                },
-                            )
-                        }
-                    }
-                }
+    SingleOptionPickerDialog(
+        title = title,
+        options = options,
+        selectedId = selectedId,
+        onSelect = { id ->
+            when (kind) {
+                InjectPickerKind.Mode -> onSelectMode(PromptMode.ofColumn(id))
+                InjectPickerKind.Preset -> onSelectPreset(id)
+                InjectPickerKind.WorldBook -> if (id.isEmpty()) onClearWorldBook() else onSelectWorldBook(id)
+                InjectPickerKind.Regex -> if (id.isEmpty()) onClearRegex() else onSelectRegex(id)
             }
         },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.chat_config_dialog_cancel))
-            }
-        },
+        onDismiss = onDismiss,
     )
 }

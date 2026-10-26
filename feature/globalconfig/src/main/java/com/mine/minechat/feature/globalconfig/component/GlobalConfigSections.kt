@@ -1,36 +1,62 @@
 package com.mine.minechat.feature.globalconfig.component
 
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import com.mine.minechat.core.designsystem.component.BindingBubble
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.ValuePill
-import com.mine.minechat.core.designsystem.component.WideCapsule
 import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.globalconfig.GlobalConfigUiState
 import com.mine.minechat.feature.globalconfig.R
 
 /**
- * 全局配置页四个分区气泡（无状态，只读 `state` + 发 [GlobalConfigActions]）。
+ * 全局配置页四段内容（无状态，只读 `state` + 发 [GlobalConfigActions]）。
  *
- * 版式口径：**行尾值胶囊**（[ValuePill]）表达「单个值」（注入方式/温度/Top-p/三个压缩数），
- * **行下宽胶囊**（[WideCapsule]）表达「绑定对象的名字」（模型/预设/世界书/正则/知识库/工作区）——
- * 与助手页「模型配置」「Tavern 绑定」两页同件同尺寸，跨页面不出现第二种胶囊。
- * 世界书/正则两行带总开关（`worldBookEnabled` / `regexEnabled`），绑了但关掉 = 不消费。
+ * **形状一律复用现成件**，本模块不新增视觉语言：
+ * - 绑定类（注入方式 / 预设 / 世界书 / 正则 / 压缩模型 / 知识库 / 工作环境 / 生图模型）
+ *   = 公共 `BindingBubble`（= 助手 Tavern 绑定页 / 聊天注入页同一件：分区标题 + 卡内标题 + 宽胶囊）；
+ *   **长按已绑定项 = 解绑**，没有开关、没有多选；
+ * - 「上下文压缩」= 公共 `CompressParamsDialog` 的入口行（值 = 与聊天配置区同款摘要：自动压缩已关闭 / 触发 x% · 保留 y%）；
+ * - 采样两行 = 助手模型配置页同款（行尾值胶囊 + 密码锁滚轮）。
  */
+@Composable
+internal fun GlobalBindingBubbles(state: GlobalConfigUiState, actions: GlobalConfigActions) {
+    val config = state.config
+    val noneBound = stringResource(R.string.global_config_none_binding)
+    BindingBubble(
+        title = stringResource(R.string.global_config_inject_mode),
+        boundName = stringResource(promptModeLabelRes(config.promptMode)),
+        noneText = noneBound,
+        onClick = { actions.openPicker(GlobalConfigPicker.PromptMode) },
+    )
+    BindingBubble(
+        title = stringResource(R.string.global_config_preset),
+        boundName = state.presetName,
+        noneText = noneBound,
+        onClick = { actions.openPicker(GlobalConfigPicker.Preset) },
+    )
+    BindingBubble(
+        title = stringResource(R.string.global_config_world_book),
+        boundName = state.worldBookName,
+        noneText = noneBound,
+        onClick = { actions.openPicker(GlobalConfigPicker.WorldBook) },
+        onLongClick = if (state.worldBookName != null) actions.clearWorldBook else null,
+    )
+    BindingBubble(
+        title = stringResource(R.string.global_config_regex),
+        boundName = state.regexName,
+        noneText = noneBound,
+        onClick = { actions.openPicker(GlobalConfigPicker.Regex) },
+        onLongClick = if (state.regexName != null) actions.clearRegex else null,
+    )
+}
+
 @Composable
 internal fun GlobalParamSection(config: SessionConfig, actions: GlobalConfigActions) {
     val offLabel = stringResource(R.string.global_config_off)
     CardGroup(title = { Text(stringResource(R.string.global_config_section_params)) }) {
-        item(
-            onClick = { actions.openPicker(GlobalConfigPicker.PromptMode) },
-            headlineContent = { Text(stringResource(R.string.global_config_prompt_mode)) },
-            trailingContent = {
-                ValuePill(text = stringResource(promptModeLabelRes(config.promptMode)))
-            },
-        )
         item(
             onClick = { actions.openPicker(GlobalConfigPicker.Temperature) },
             headlineContent = { Text(stringResource(R.string.global_config_temperature)) },
@@ -45,92 +71,61 @@ internal fun GlobalParamSection(config: SessionConfig, actions: GlobalConfigActi
 }
 
 @Composable
-internal fun GlobalCompressSection(state: GlobalConfigUiState, actions: GlobalConfigActions) {
+internal fun GlobalCompressBubbles(state: GlobalConfigUiState, actions: GlobalConfigActions) {
     val config = state.config
-    val offLabel = stringResource(R.string.global_config_off)
-    val noneSelected = stringResource(R.string.global_config_none_selected)
-    CardGroup(title = { Text(stringResource(R.string.global_config_section_compress)) }) {
+    BindingBubble(
+        title = stringResource(R.string.global_config_compress_model),
+        boundName = state.compressModelName,
+        noneText = stringResource(R.string.global_config_none_selected),
+        onClick = { actions.openPicker(GlobalConfigPicker.CompressModel) },
+    )
+    // 压缩本体：入口行（值 = 与聊天配置区同款摘要），点开 = 公共压缩弹窗
+    CardGroup(title = { Text(stringResource(R.string.global_config_compress)) }) {
         item(
-            onClick = { actions.openPicker(GlobalConfigPicker.CompressModel) },
-            headlineContent = { Text(stringResource(R.string.global_config_compress_model)) },
-            supportingContent = { WideCapsule(text = state.compressModelName, noneText = noneSelected) },
-        )
-        item(
-            onClick = { actions.openPicker(GlobalConfigPicker.CompressTrigger) },
-            headlineContent = { Text(stringResource(R.string.global_config_compress_trigger)) },
-            trailingContent = {
-                ValuePill(text = triggerDisplay(config.compressTriggerPercent, offLabel))
-            },
-        )
-        item(
-            onClick = { actions.openPicker(GlobalConfigPicker.CompressKeep) },
-            headlineContent = { Text(stringResource(R.string.global_config_compress_keep)) },
-            trailingContent = { ValuePill(text = "${config.compressKeepPercent}%") },
-        )
-        item(
-            onClick = { actions.openPicker(GlobalConfigPicker.CompressTarget) },
-            headlineContent = { Text(stringResource(R.string.global_config_compress_target)) },
-            trailingContent = { ValuePill(text = config.compressTargetTokens.toString()) },
+            onClick = { actions.openPicker(GlobalConfigPicker.Compress) },
+            headlineContent = { Text(stringResource(R.string.global_config_compress)) },
+            supportingContent = { Text(compressSummary(config)) },
         )
     }
 }
 
 @Composable
-internal fun GlobalBindingSection(state: GlobalConfigUiState, actions: GlobalConfigActions) {
-    val config = state.config
+internal fun GlobalReferenceBubbles(state: GlobalConfigUiState, actions: GlobalConfigActions) {
     val noneBound = stringResource(R.string.global_config_none_binding)
-    CardGroup(title = { Text(stringResource(R.string.global_config_section_binding)) }) {
-        item(
-            onClick = { actions.openPicker(GlobalConfigPicker.Preset) },
-            headlineContent = { Text(stringResource(R.string.global_config_preset)) },
-            supportingContent = { WideCapsule(text = state.presetName, noneText = noneBound) },
-        )
-        item(
-            onClick = { actions.openPicker(GlobalConfigPicker.WorldBooks) },
-            headlineContent = { Text(stringResource(R.string.global_config_world_book)) },
-            supportingContent = { WideCapsule(text = state.worldBookNames, noneText = noneBound) },
-            trailingContent = {
-                Switch(
-                    checked = config.worldBookEnabled,
-                    onCheckedChange = actions.toggleWorldBookEnabled,
-                )
-            },
-        )
-        item(
-            onClick = { actions.openPicker(GlobalConfigPicker.RegexScripts) },
-            headlineContent = { Text(stringResource(R.string.global_config_regex)) },
-            supportingContent = { WideCapsule(text = state.regexNames, noneText = noneBound) },
-            trailingContent = {
-                Switch(
-                    checked = config.regexEnabled,
-                    onCheckedChange = actions.toggleRegexEnabled,
-                )
-            },
-        )
-    }
+    BindingBubble(
+        title = stringResource(R.string.global_config_knowledge),
+        boundName = state.knowledgeBaseName,
+        noneText = noneBound,
+        onClick = { actions.openPicker(GlobalConfigPicker.KnowledgeBase) },
+        onLongClick = if (state.knowledgeBaseName != null) { { actions.writeKnowledgeBase("") } } else null,
+    )
+    BindingBubble(
+        title = stringResource(R.string.global_config_workenv),
+        boundName = state.workEnvName,
+        noneText = noneBound,
+        onClick = { actions.openPicker(GlobalConfigPicker.WorkEnv) },
+        onLongClick = if (state.workEnvName != null) { { actions.writeWorkEnv("") } } else null,
+    )
+    BindingBubble(
+        title = stringResource(R.string.global_config_image_model),
+        boundName = state.imageModelName,
+        noneText = noneBound,
+        onClick = { actions.openPicker(GlobalConfigPicker.ImageModel) },
+    )
 }
 
+/** 压缩摘要：触发档关着（`0`）⇒「自动压缩已关闭」，否则「触发 75% · 保留 30%」（与聊天配置区同串同口径）。 */
 @Composable
-internal fun GlobalReferenceSection(state: GlobalConfigUiState, actions: GlobalConfigActions) {
-    val noneBound = stringResource(R.string.global_config_none_binding)
-    CardGroup(title = { Text(stringResource(R.string.global_config_section_reference)) }) {
-        item(
-            onClick = { actions.openPicker(GlobalConfigPicker.KnowledgeBase) },
-            headlineContent = { Text(stringResource(R.string.global_config_knowledge)) },
-            supportingContent = { WideCapsule(text = state.knowledgeBaseName, noneText = noneBound) },
-        )
-        item(
-            onClick = { actions.openPicker(GlobalConfigPicker.WorkEnv) },
-            headlineContent = { Text(stringResource(R.string.global_config_workenv)) },
-            supportingContent = { WideCapsule(text = state.workEnvName, noneText = noneBound) },
-        )
-        item(
-            onClick = { actions.openPicker(GlobalConfigPicker.ImageModel) },
-            headlineContent = { Text(stringResource(R.string.global_config_image_model)) },
-            supportingContent = { WideCapsule(text = state.imageModelName, noneText = noneBound) },
+private fun compressSummary(config: SessionConfig): String =
+    if (config.compressTriggerPercent <= 0) {
+        stringResource(R.string.global_config_compress_off)
+    } else {
+        stringResource(
+            R.string.global_config_compress_summary,
+            config.compressTriggerPercent,
+            config.compressKeepPercent,
         )
     }
-}
 
 /** 注入方式 → 文案资源（`SIMPLE` = 普通提示 / `PRESET` = 预设，两值封顶，无第三档）。 */
 private fun promptModeLabelRes(mode: PromptMode): Int = when (mode) {

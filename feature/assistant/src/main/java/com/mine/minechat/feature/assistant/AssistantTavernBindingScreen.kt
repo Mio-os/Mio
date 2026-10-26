@@ -14,7 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.CardGroup
+import com.mine.minechat.core.designsystem.component.BindingBubble
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -22,7 +22,6 @@ import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.feature.assistant.component.BindingKind
 import com.mine.minechat.feature.assistant.component.TavernBindingClearDialog
 import com.mine.minechat.feature.assistant.component.TavernBindingPickerDialogs
-import com.mine.minechat.core.designsystem.component.WideCapsule
 import org.koin.androidx.compose.koinViewModel
 
 /**
@@ -128,6 +127,7 @@ private fun AssistantTavernBindingContent(
     onWorldBookLongClick: () -> Unit,
     onRegexLongClick: () -> Unit,
 ) {
+    val noneText = stringResource(R.string.assistant_binding_none)
     SettingsPage(
         title = stringResource(R.string.assistant_tavern_binding),
         onBack = onBack,
@@ -139,52 +139,34 @@ private fun AssistantTavernBindingContent(
                 if (promptMode == PromptMode.PRESET) R.string.assistant_prompt_mode_value_preset
                 else R.string.assistant_prompt_mode_value_simple,
             ),
+            noneText = noneText,
             onClick = onPromptModeClick,
             onLongClick = null,
         )
         BindingBubble(
             title = stringResource(R.string.assistant_binding_preset),
             boundName = presetName,
+            noneText = noneText,
             onClick = onPresetClick,
             onLongClick = if (presetName != null) onPresetLongClick else null,
         )
         BindingBubble(
             title = stringResource(R.string.assistant_binding_worldbook),
             boundName = worldBookName,
+            noneText = noneText,
             onClick = onWorldBookClick,
             onLongClick = if (worldBookName != null) onWorldBookLongClick else null,
         )
         BindingBubble(
             title = stringResource(R.string.assistant_binding_regex),
             boundName = regexName,
+            noneText = noneText,
             onClick = onRegexClick,
             onLongClick = if (regexName != null) onRegexLongClick else null,
         )
     }
 }
 
-/** 单个绑定气泡区块：标题 + 宽胶囊（版式对齐助手设定「背景图」独立区块）；已绑定时长按解绑。 */
-@Composable
-private fun BindingBubble(
-    title: String,
-    boundName: String?,
-    onClick: () -> Unit,
-    onLongClick: (() -> Unit)?,
-) {
-    CardGroup(title = { Text(title) }) {
-        item(
-            onClick = onClick,
-            onLongClick = onLongClick,
-            headlineContent = { Text(title) },
-            supportingContent = {
-                WideCapsule(
-                    text = boundName,
-                    noneText = stringResource(R.string.assistant_binding_none),
-                )
-            },
-        )
-    }
-}
 
 @Preview(showBackground = true)
 @Composable
@@ -193,8 +175,8 @@ private fun BindingBubblePreview() {
         Column(
             modifier = Modifier.fillMaxWidth().padding(Dimens.spacingL),
         ) {
-            BindingBubble(title = "预设", boundName = "角色扮演增强", onClick = {}, onLongClick = {})
-            BindingBubble(title = "世界书", boundName = null, onClick = {}, onLongClick = null)
+            BindingBubble(title = "预设", boundName = "角色扮演增强", noneText = "未绑定", onClick = {})
+            BindingBubble(title = "世界书", boundName = null, noneText = "未绑定", onClick = {})
         }
     }
 }

@@ -3,19 +3,31 @@ package com.mine.minechat.feature.globalconfig.component
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import com.mine.minechat.core.designsystem.component.CompressDialogLabels
+import com.mine.minechat.core.designsystem.component.CompressParamsDialog
 import com.mine.minechat.core.designsystem.component.ModelSelectSheet
+import com.mine.minechat.core.designsystem.component.OptionPickerItem
+import com.mine.minechat.core.designsystem.component.SingleOptionPickerDialog
 import com.mine.minechat.core.designsystem.component.WheelSheet
+import com.mine.minechat.core.model.COMPRESS_KEEP_PERCENT_MAX
+import com.mine.minechat.core.model.COMPRESS_KEEP_PERCENT_MIN
+import com.mine.minechat.core.model.COMPRESS_TARGET_TOKENS_MAX
+import com.mine.minechat.core.model.COMPRESS_TARGET_TOKENS_MIN
 import com.mine.minechat.core.model.ModelInfo
+import com.mine.minechat.core.model.BUILTIN_PRESET_ID
 import com.mine.minechat.core.model.PromptMode
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.globalconfig.GlobalConfigUiState
 import com.mine.minechat.feature.globalconfig.R
 
 /**
- * 本页全部弹层的唯一挂载点：按 [picker] 分发，每个弹层确认后**自己收窗**（[onDismiss] 由调用方给，
- * `null` = 没有弹层打开，什么都不挂）。
+ * 本页全部弹层的唯一挂载点：按 [picker] 分发，`null` = 没有弹层打开。
  *
- * 值一律**现读** `state.config`：弹层打开期间的库变化不会把它锁在旧值上。
- * 收窗语义统一 = 「确认即写 + 关」/「取消只关」（多选另外按草稿处理，见 [MultiChoiceDialog]）。
+ * 弹层全走**现成公共件**，本模块不另造选择器：
+ * - 单选 = `SingleOptionPickerDialog`（= 聊天注入页那颗：点行即选即关、行样式 EntityOptionRow）；
+ * - 模型 = `ModelSelectSheet`（= 助手模型配置页那颗，长按当前项解绑）；
+ * - 压缩 = `CompressParamsDialog`（= 聊天配置区那颗两框弹窗）；
+ * - 采样 = `WheelSheet`（密码锁滚轮，与助手模型配置页同域）。
  */
 @Composable
 internal fun GlobalConfigPickerHosts(
@@ -25,90 +37,131 @@ internal fun GlobalConfigPickerHosts(
     onDismiss: () -> Unit,
 ) {
     val config = state.config
+    val untitled = stringResource(R.string.global_config_untitled)
     when (picker) {
         null -> Unit
-        GlobalConfigPicker.PromptMode -> PromptModePicker(config.promptMode, actions.writePromptMode, onDismiss)
-        GlobalConfigPicker.Temperature ->
-            ParamWheelPicker(R.string.global_config_temperature, TemperatureTickCount, config.temperature, actions.writeTemperature, onDismiss)
-        GlobalConfigPicker.TopP ->
-            ParamWheelPicker(R.string.global_config_top_p, TopPTickCount, config.topP, actions.writeTopP, onDismiss)
-        GlobalConfigPicker.CompressModel ->
-            ModelPicker(state.chatModels, config.compressModelId, actions.writeCompressModel, onDismiss)
-        GlobalConfigPicker.ImageModel ->
-            ModelPicker(state.imageModels, config.imageModelId, actions.writeImageModel, onDismiss)
-        GlobalConfigPicker.CompressTrigger -> TriggerWheelPicker(config.compressTriggerPercent, actions.writeCompressTrigger, onDismiss)
-        GlobalConfigPicker.CompressKeep -> KeepWheelPicker(config.compressKeepPercent, actions.writeCompressKeep, onDismiss)
-        GlobalConfigPicker.CompressTarget -> TargetWheelPicker(config.compressTargetTokens, actions.writeCompressTarget, onDismiss)
-        GlobalConfigPicker.Preset, GlobalConfigPicker.WorldBooks, GlobalConfigPicker.RegexScripts,
-        GlobalConfigPicker.KnowledgeBase, GlobalConfigPicker.WorkEnv,
-        -> BindingPickerHost(picker, state, actions, onDismiss)
-    }
-}
-
-/** 五类绑定弹层（预设 / 世界书 / 正则 / 知识库 / 工作环境）：候选清单来自 state，回写只走对应 write 口。 */
-@Composable
-private fun BindingPickerHost(
-    picker: GlobalConfigPicker,
-    state: GlobalConfigUiState,
-    actions: GlobalConfigActions,
-    onDismiss: () -> Unit,
-) {
-    val config = state.config
-    when (picker) {
+        GlobalConfigPicker.PromptMode -> BindingPicker(
+            titleRes = R.string.global_config_pick_inject_mode,
+            options = listOf(
+                OptionPickerItem(PromptMode.SIMPLE.name, stringResource(R.string.global_config_prompt_mode_simple)),
+                OptionPickerItem(PromptMode.PRESET.name, stringResource(R.string.global_config_prompt_mode_preset)),
+            ),
+            selectedId = config.promptMode.name,
+            onSelect = { actions.writePromptMode(PromptMode.ofColumn(it)) },
+            onDismiss = onDismiss,
+        )
         GlobalConfigPicker.Preset -> BindingPicker(
             titleRes = R.string.global_config_pick_preset,
-            options = state.presets.map { GlobalConfigOption(it.id, it.name) },
-            selectedKey = config.presetId,
+            options = state.presets.map { OptionPickerItem(it.id, it.name.ifBlank { untitled }) },
+            selectedId = config.presetId.ifBlank { BUILTIN_PRESET_ID },
             onSelect = actions.writePreset,
             onDismiss = onDismiss,
         )
-        GlobalConfigPicker.WorldBooks -> MultiBindingPicker(
+        GlobalConfigPicker.WorldBook -> BindingPicker(
             titleRes = R.string.global_config_pick_world_book,
-            options = state.worldBooks.map { GlobalConfigOption(it.id, it.name) },
-            selectedKeys = config.referencedWorldBookIds,
-            onConfirm = actions.writeWorldBooks,
+            options = unbindableOptions(state.worldBooks.map { OptionPickerItem(it.id, it.name) }),
+            selectedId = config.referencedWorldBookIds.firstOrNull().orEmpty(),
+            onSelect = { id -> if (id.isEmpty()) actions.clearWorldBook() else actions.writeWorldBook(id) },
             onDismiss = onDismiss,
         )
-        GlobalConfigPicker.RegexScripts -> MultiBindingPicker(
+        GlobalConfigPicker.Regex -> BindingPicker(
             titleRes = R.string.global_config_pick_regex,
-            options = state.regexScripts.map { GlobalConfigOption(it.id, it.name) },
-            selectedKeys = config.referencedRegexScriptIds,
-            onConfirm = actions.writeRegexScripts,
+            options = unbindableOptions(state.regexScripts.map { OptionPickerItem(it.id, it.name) }),
+            selectedId = config.referencedRegexScriptIds.firstOrNull().orEmpty(),
+            onSelect = { id -> if (id.isEmpty()) actions.clearRegex() else actions.writeRegex(id) },
             onDismiss = onDismiss,
         )
         GlobalConfigPicker.KnowledgeBase -> BindingPicker(
             titleRes = R.string.global_config_pick_knowledge,
-            options = state.knowledgeBases.map { GlobalConfigOption(it.id, it.name) },
-            selectedKey = config.knowledgeBaseId,
+            options = unbindableOptions(state.knowledgeBases.map { OptionPickerItem(it.id, it.name) }),
+            selectedId = config.knowledgeBaseId,
             onSelect = actions.writeKnowledgeBase,
             onDismiss = onDismiss,
         )
         GlobalConfigPicker.WorkEnv -> BindingPicker(
             titleRes = R.string.global_config_pick_workenv,
-            options = state.workEnvs.map { GlobalConfigOption(it.id, it.name) },
-            selectedKey = config.workenvId,
+            options = unbindableOptions(state.workEnvs.map { OptionPickerItem(it.id, it.name) }),
+            selectedId = config.workenvId,
             onSelect = actions.writeWorkEnv,
             onDismiss = onDismiss,
         )
-        else -> Unit
+        GlobalConfigPicker.ImageModel ->
+            ModelPicker(state.imageModels, config.imageModelId, actions.writeImageModel, onDismiss)
+        GlobalConfigPicker.CompressModel ->
+            ModelPicker(state.chatModels, config.compressModelId, actions.writeCompressModel, onDismiss)
+        GlobalConfigPicker.Compress -> CompressPicker(config, actions, onDismiss)
+        GlobalConfigPicker.Temperature -> ParamWheelPicker(
+            titleRes = R.string.global_config_temperature,
+            tickCount = TemperatureTickCount,
+            value = config.temperature,
+            onPick = actions.writeTemperature,
+            onDismiss = onDismiss,
+        )
+        GlobalConfigPicker.TopP -> ParamWheelPicker(
+            titleRes = R.string.global_config_top_p,
+            tickCount = TopPTickCount,
+            value = config.topP,
+            onPick = actions.writeTopP,
+            onDismiss = onDismiss,
+        )
     }
 }
 
-/** 注入方式二选一（`SIMPLE` / `PRESET`，两值封顶；`ofColumn` 兜未知值回落 `SIMPLE`）。 */
+/** 单选弹层壳：`title` 走资源，选项/选中/回传由调用方算好（四种绑定共用）。 */
 @Composable
-private fun PromptModePicker(
-    current: PromptMode,
-    onSelect: (PromptMode) -> Unit,
+private fun BindingPicker(
+    @StringRes titleRes: Int,
+    options: List<OptionPickerItem>,
+    selectedId: String,
+    onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    SingleChoiceDialog(
-        title = stringResource(R.string.global_config_pick_prompt_mode),
-        options = listOf(
-            GlobalConfigOption(PromptMode.SIMPLE.name, stringResource(R.string.global_config_prompt_mode_simple)),
-            GlobalConfigOption(PromptMode.PRESET.name, stringResource(R.string.global_config_prompt_mode_preset)),
+    SingleOptionPickerDialog(
+        title = stringResource(titleRes),
+        options = options,
+        selectedId = selectedId,
+        onSelect = onSelect,
+        onDismiss = onDismiss,
+    )
+}
+
+/** 候选表可解绑：最前面固定一条空 id 的「不使用」（选中 = 当前未绑定）。 */
+@Composable
+private fun unbindableOptions(options: List<OptionPickerItem>): List<OptionPickerItem> =
+    listOf(OptionPickerItem("", stringResource(R.string.global_config_unbound))) + options
+
+
+/** 压缩弹窗：只编「摘要目标 + 保留比例」两键（与聊天配置区同一颗件、同一套校验）。 */
+@Composable
+private fun CompressPicker(
+    config: SessionConfig,
+    actions: GlobalConfigActions,
+    onDismiss: () -> Unit,
+) {
+    CompressParamsDialog(
+        labels = CompressDialogLabels(
+            title = stringResource(R.string.global_config_compress),
+            targetLabel = stringResource(R.string.global_config_compress_target_label),
+            targetHint = stringResource(
+                R.string.global_config_compress_target_hint,
+                COMPRESS_TARGET_TOKENS_MIN,
+                COMPRESS_TARGET_TOKENS_MAX,
+            ),
+            keepLabel = stringResource(R.string.global_config_compress_keep_label),
+            keepHint = stringResource(
+                R.string.global_config_compress_keep_hint,
+                COMPRESS_KEEP_PERCENT_MIN,
+                COMPRESS_KEEP_PERCENT_MAX,
+            ),
+            doneLabel = stringResource(R.string.global_config_compress_done),
+            requiredError = stringResource(R.string.global_config_compress_required),
+            rangeErrorFormat = stringResource(R.string.global_config_compress_out_of_range),
         ),
-        selectedKey = current.name,
-        onSelect = { key -> onSelect(PromptMode.ofColumn(key)); onDismiss() },
+        targetTokens = config.compressTargetTokens,
+        keepPercent = config.compressKeepPercent,
+        targetRange = CompressTargetRange,
+        keepRange = CompressKeepRange,
+        onParamsChange = actions.writeCompressParams,
         onDismiss = onDismiss,
     )
 }
@@ -123,105 +176,12 @@ private fun ParamWheelPicker(
     onDismiss: () -> Unit,
 ) {
     val offLabel = stringResource(R.string.global_config_off)
-    ValueWheelPicker(
-        titleRes = titleRes,
-        entries = paramEntries(offLabel, tickCount),
-        initialIndex = paramIndex(value, tickCount),
-        onPick = { index -> onPick(paramValueAt(index)) },
-        onDismiss = onDismiss,
-    )
-}
-
-@Composable
-private fun TriggerWheelPicker(percent: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
-    ValueWheelPicker(
-        titleRes = R.string.global_config_compress_trigger,
-        entries = triggerEntries(stringResource(R.string.global_config_off)),
-        initialIndex = triggerIndex(percent),
-        onPick = { index -> onPick(triggerValueAt(index)) },
-        onDismiss = onDismiss,
-    )
-}
-
-@Composable
-private fun KeepWheelPicker(percent: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
-    ValueWheelPicker(
-        titleRes = R.string.global_config_compress_keep,
-        entries = keepEntries(),
-        initialIndex = keepIndex(percent),
-        onPick = { index -> onPick(keepValueAt(index)) },
-        onDismiss = onDismiss,
-    )
-}
-
-@Composable
-private fun TargetWheelPicker(tokens: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
-    ValueWheelPicker(
-        titleRes = R.string.global_config_compress_target,
-        entries = targetEntries(),
-        initialIndex = targetIndex(tokens),
-        onPick = { index -> onPick(targetValueAt(index)) },
-        onDismiss = onDismiss,
-    )
-}
-
-/** 滚轮壳：条目与初始索引由调用方算好，确认一条即回传索引并收窗。 */
-@Composable
-private fun ValueWheelPicker(
-    @StringRes titleRes: Int,
-    entries: List<String>,
-    initialIndex: Int,
-    onPick: (Int) -> Unit,
-    onDismiss: () -> Unit,
-) {
     WheelSheet(
         title = stringResource(titleRes),
-        entries = entries,
-        initialIndex = initialIndex,
+        entries = paramEntries(offLabel, tickCount),
+        initialIndex = paramIndex(value, tickCount),
         onConfirm = { index ->
-            onPick(index)
-            onDismiss()
-        },
-        onDismiss = onDismiss,
-    )
-}
-
-/** 单选绑定（预设 / 知识库 / 工作环境）：候选前固定一条「不使用」（key = 空串 = 解绑）。 */
-@Composable
-private fun BindingPicker(
-    @StringRes titleRes: Int,
-    options: List<GlobalConfigOption>,
-    selectedKey: String,
-    onSelect: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    SingleChoiceDialog(
-        title = stringResource(titleRes),
-        options = listOf(GlobalConfigOption("", stringResource(R.string.global_config_unbound))) + options,
-        selectedKey = selectedKey,
-        onSelect = { key ->
-            onSelect(key)
-            onDismiss()
-        },
-        onDismiss = onDismiss,
-    )
-}
-
-/** 多选绑定（世界书 / 正则）：确认即整组回写，空选 = 未绑定。 */
-@Composable
-private fun MultiBindingPicker(
-    @StringRes titleRes: Int,
-    options: List<GlobalConfigOption>,
-    selectedKeys: List<String>,
-    onConfirm: (List<String>) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    MultiChoiceDialog(
-        title = stringResource(titleRes),
-        options = options,
-        selectedKeys = selectedKeys,
-        onConfirm = { keys ->
-            onConfirm(keys)
+            onPick(paramValueAt(index))
             onDismiss()
         },
         onDismiss = onDismiss,

@@ -20,7 +20,8 @@ import com.mine.minechat.feature.globalconfig.R
 
 /**
  * 全局配置页内容（无状态，只收 `state` + [GlobalConfigActions]）：
- * 顶栏折叠骨架 [SettingsPage]（四页签设置页的公共骨架，禁手搭 Scaffold）+ 一行说明 + 四个分区气泡。
+ * 顶栏折叠骨架 [SettingsPage]（公共骨架，禁手搭 Scaffold）+ 一行说明 + 四段内容
+ * （注入四气泡 → 参数两行 → 压缩两卡 → 引用三气泡；件全部是公共件，见 GlobalConfigSections）。
  *
  * 顶栏右上 = **恢复出厂**（`AppIcons.Refresh`）：确认后整包写回 `SessionConfig()`，与「从未配置过」逐键等价。
  */
@@ -51,10 +52,10 @@ internal fun GlobalConfigContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = Dimens.spacingS),
         )
+        GlobalBindingBubbles(state = state, actions = actions)
         GlobalParamSection(config = state.config, actions = actions)
-        GlobalCompressSection(state = state, actions = actions)
-        GlobalBindingSection(state = state, actions = actions)
-        GlobalReferenceSection(state = state, actions = actions)
+        GlobalCompressBubbles(state = state, actions = actions)
+        GlobalReferenceBubbles(state = state, actions = actions)
     }
 }
 

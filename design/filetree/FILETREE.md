@@ -128,12 +128,12 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ComposerBottomRow.kt · 输入条底按钮行：模型图标（32dp 热区 + BrandIcon）+ 胶囊热区（单击附件/双击主页/长按振动；表面 drawBehind 自绘 + LocalHomeZoomAnchor 锚上报（onGloballyPositioned 报中心 = 壳缩放焦点））+ 发送/停止按钮（灰圆 Surface + SendStopIcon；**2026-10-25 起圆面干净**——1dp 上下文环已迁胶囊缝，本行不再画环）；三按钮都在本文件内（私有 Composable），只绘制面下沉 ComposerDecorPill.kt / SendStopIcon.kt
 │   │       │   │   ├── ComposerDecorPill.kt · 中央装饰胶囊绘制：DecorPillRingGeometry + decorPillRingGeometry() 解出胶囊外扩 1dp 的体育场缝几何（**缝与上下文环共用一份，禁止各算**）+ drawDecorPillHole 在气泡层剜 1dp 格线环（Clear 需气泡离屏合成；同时是上下文环的隐形轨道，必先于环执行）+ drawDecorPillFace 在胶囊节点层描白线柄与生成周期四色渐变环（等待闪动/接收旋转；经节点自绘才整节点飞）
 │   │       │   │   ├── ComposerDimens.kt   · 输入栏共享尺寸（internal object ComposerDimens：barMargin = **10dp**〔2026-10-25 由 15 收到 10，一值管五处：气泡离屏左右 / 离底 + 气泡内底部留白（胶囊底距）+ 按钮行左右内距（图标/发送 10）+ 键盘跟随坡长〕/buttonSize/pillWidth）
-│   │       │   │   ├── CompressDialog.kt   · 压缩对话框：两个必填数字框（目标 tokens + 保留比例 %）；量程引 core:model（目标 COMPRESS_TARGET_TOKENS_MIN/MAX、保留 COMPRESS_KEEP_PERCENT_MIN/MAX；与助手页共用不自写数字）；两项合法才回调，任一非法禁用「立即压缩」（屏面值 = 压缩用值）；两框 remember(DB 值) 播种互不覆写；输入只收 0..9 + isError 红框；「立即压缩」在 dismissButton 槽 → compressNow()，点即关窗（Snackbar 回声）；模型未配 error 色提示 + 禁用
+│   │       │   │   ├── CompressDialog.kt   · 压缩对话框：两个必填数字框（目标 tokens + 保留比例 %）；量程引 core:model（目标 COMPRESS_TARGET_TOKENS_MIN/MAX、保留 COMPRESS_KEEP_PERCENT_MIN/MAX；与助手页共用不自写数字）；两项合法才回调，任一非法禁用「立即压缩」（屏面值 = 压缩用值）；两框 remember(DB 值) 播种互不覆写；输入只收 0..9 + isError 红框；「立即压缩」在 dismissButton 槽 → compressNow()，点即关窗（Snackbar 回声）；模型未配 error 色提示 + 禁用；2026-10-26：本体上提公共件 `CompressParamsDialog`（聊天配置区 + 全局配置页共用），本文件只管会话级文案槽与「立即压缩」交代
 │   │       │   │   ├── ConfigTiles.kt    · 配置区展示层（纯渲染无状态，2026-10-26 自 ConfigSection 拆出守 300 硬门）：思考/参数并排 + 工具/记忆并排 + 子代理/绑定并排 + 压缩整宽；参数值 `温度 0.70 · Top-p 关闭`（null = 关闭 = 不进请求体）；「思考」两档手势分流（onThinkingClick 档位弹窗 / onThinkingLongClick 详情页）
 │   │       │   │   ├── ParamsDetailPage.kt · 参数详情页（原「采样」）：温度 / Top-p 两个数字框、**留空 = 关闭**（显式值非「未配置」）、边改边写（两框都合法才回传）；口径常量在 core:model SAMPLING_*，两位小数固定 Locale.US；@Preview
 │   │       │   │   ├── ThinkingDetailPage.kt · 思考详情页（配置弹窗长按「思考」进）：档位滑条 / 档位表 / 请求体模板（等宽 CursorFollowTextField）/ 片段预览四分区，**编辑本会话快照那一份**（按当前协议），整包一次交回 `onChange`；重置模板/档位取当前协议默认；@Preview
-│   │       │   │   ├── InjectPickerDialogs.kt · 注入页选择弹层（`InjectPickerKind` 四值：注入方式 / 预设 / 世界书 / 正则；限高内滚 + `EntityOptionRow` 点行即选；从 InjectDetailPage 拆出守 300 行硬门）
-│   │       │   │   ├── InjectDetailPage.kt · 注入详情页（配置弹窗「绑定」块单击进驻，2026-10-26 重构，**与助手 Tavern 绑定页同构**）：`ConfigDetailPage` 壳 **四个独立分区气泡**（版式对齐助手 Tavern 绑定页 BindingBubble：分区小标题 + 卡内标题 + 绑定名下挂）＝注入方式 / 预设 / 世界书 / 正则；点行弹选择、无绑定的世界书·正则长按解绑；**无「助手绑定页」入口**、**页内零说明文案**；原 PromptModeSheet 与两条 hint 已删
+│   │       │   │   ├── InjectPickerDialogs.kt · 注入页选择弹层（`InjectPickerKind` 四值：注入方式 / 预设 / 世界书 / 正则；限高内滚 + `EntityOptionRow` 点行即选；从 InjectDetailPage 拆出守 300 行硬门）；2026-10-26：弹层本体上提公共件 `SingleOptionPickerDialog`（聊天注入页 + 全局配置页共用），本文件只把会话候选拼成 `OptionPickerItem`
+│   │       │   │   ├── InjectDetailPage.kt · 注入详情页（配置弹窗「绑定」块单击进驻，2026-10-26 重构，**与助手 Tavern 绑定页同构**）：`ConfigDetailPage` 壳 **四个独立分区气泡**（版式对齐助手 Tavern 绑定页 BindingBubble：分区小标题 + 卡内标题 + 绑定名下挂）＝注入方式 / 预设 / 世界书 / 正则；点行弹选择、无绑定的世界书·正则长按解绑；**无「助手绑定页」入口**、**页内零说明文案**；原 PromptModeSheet 与两条 hint 已删；2026-10-26：四个气泡改用公共 `BindingBubble`（助手绑定页 / 全局配置页同件，feature 内私有副本已删）
 │   │       │   │   ├── SubagentsDetailPage.kt · 子代理详情页（配置弹窗「子代理」块单击进驻，2026-10-26 收编原独立 SubagentSheet）：`ConfigDetailPage` 壳 + 子代理真会话列表（`SubagentViewModel.children`：图标/标题/运行中·已结束/短 id），点行 = 收弹窗 → 进子代理会话页；空态一行文案；原再叠一层的 ModalBottomSheet 已删
 │   │       │   │   ├── ToolsDetailPage.kt · 工具详情页（配置弹窗「工具」块单击进驻，默认**本地工具**页签）：`ConfigDetailPage` 壳 + 页脚固定 `SegmentTabRow` 药丸页签条（本地工具 / MCP，与记忆页同款件）；**页签切换 = 记忆页同源 `TabContentTransition.Slide` 整幅衔接推 + `AnimatedContent` 默认 SizeTransform 高度动画（撑高 / 降矮，禁瞬切）**；页签内容由 **app 薄壳经 slot 注入**（工具内容住 feature:tools，禁止 feature 互依赖）；页签态留本页，弹窗关闭即复位；@Preview
 │   │       │   │   ├── ThinkingLevelEditor.kt · 档位表编辑器（思考详情页第二分区）：每行序号 + 档名框 + 值框（名/值框 = designsystem `CompactTextField` 36dp 紧凑框，**与助手档位行同件同高**）+ 删除，整行可点选；只剩 1 档时删除被忽略；行骨架与助手 `ThinkingLevelsSection` 同构（feature 间禁止互依赖，输入框靠 designsystem 共用）；@Preview
@@ -450,7 +450,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── AssistantCardSubPages.kt · 角色卡三子页：扩展字段（昵称/群聊开场白）/系统指令（Main Prompt 覆盖/后置指令）/附加信息（版本/作者/来源/备注/标签）；CardField 用 component/CardField.kt
 │           │   ├── BackgroundPicker.kt · 背景图选择居中弹窗（横排「照片/链接」两键，URL 走二级输入弹窗——公共 TextInputDialog 薄委托；预览/移除已移——移除改设置页行长按）
 │           │   ├── AssistantTavernBindingViewModel.kt · Tavern 绑定 VM（1:1:1 语义：presetId 直写 / referencedWorldBookIds·referencedRegexScriptIds 单元素列表换绑，清除=空；**promptMode 助手级注入模式即时 upsert**（B5）；候选三流只列全局库）
-│           │   ├── AssistantTavernBindingScreen.kt · Tavern 绑定子页（**顶部注入模式气泡**〔B5 总闸：值随模式带生效说明——SIMPLE「下方绑定暂不生效」/PRESET「绑定生效中」；点开复用 TavernBindingDialog 两选，值域恒 SIMPLE/PRESET 禁第三档〕+ 三大气泡选择器 ①预设 ②世界书 ③正则，宽胶囊样式对齐背景图气泡；点选弹窗暂选+「确定」提交换绑，长按已绑气泡行弹 ConfirmDeleteDialog 解绑，VM 即时 upsert 无保存按钮；SIMPLE 下绑定仍可保存只是不消费——D5）；BindingKind 枚举与两弹窗宿主在 component/TavernBindingDialogs.kt，主件只留 collect/派生绑定/invoke
+│           │   ├── AssistantTavernBindingScreen.kt · Tavern 绑定子页（**顶部注入模式气泡**〔B5 总闸：值随模式带生效说明——SIMPLE「下方绑定暂不生效」/PRESET「绑定生效中」；点开复用 TavernBindingDialog 两选，值域恒 SIMPLE/PRESET 禁第三档〕+ 三大气泡选择器 ①预设 ②世界书 ③正则，宽胶囊样式对齐背景图气泡；点选弹窗暂选+「确定」提交换绑，长按已绑气泡行弹 ConfirmDeleteDialog 解绑，VM 即时 upsert 无保存按钮；SIMPLE 下绑定仍可保存只是不消费——D5）；BindingKind 枚举与两弹窗宿主在 component/TavernBindingDialogs.kt，主件只留 collect/派生绑定/invoke；2026-10-26：四气泡改用公共 `BindingBubble`（聊天注入页 / 全局配置页同件，私有副本已删）
 │           │   ├── TavernBindingDialog.kt · 绑定候选居中弹窗（AlertDialog + TavernBindingOption；候选行 = 公共 EntityOptionRow，点行暂选〔行尾圆圈随选标记、不提交〕，右下「确定」提交/左下「取消」丢弃，限高滚动，空库提示且「确定」禁用）
 │           │   ├── ImageStore.kt · 相册选图复制到私有目录 helper（背景图/头像共用）
 │           │   ├── component/      · feature 级子组件（思考子页分区 + 助手各子页分区/弹层 + 跨页共用字段件；无状态回调上抛）
@@ -814,7 +814,7 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── src/main/
 │       │   ├── java/com/mine/minechat/feature/globalconfig/
 │       │   │   ├── GlobalConfigUiState.kt · 页面状态：全局种子 SessionConfig + 六类候选清单（预设/全局世界书/全局正则/知识库/工作区/模型）+ 名字读时解析（查不到 = 未绑定/未选择；chatModels 走 chatSelectable、imageModels 只留 IMAGE）
-│       │   │   ├── GlobalConfigViewModel.kt · 七流三段 combine → uiState（WhileSubscribed 5s）；15 个写口一律 copy 单键经 ConfigRepository.updateGlobal（同值早退由仓库兜）+ onResetToFactory 整包写 SessionConfig()
+│       │   │   ├── GlobalConfigViewModel.kt · 七流三段 combine → uiState（WhileSubscribed 5s）；13 个写口一律 copy 单键经 ConfigRepository.updateGlobal（同值早退由仓库兜；世界书/正则写 listOf(id)、解绑写空列表）+ onResetToFactory 整包写 SessionConfig()
 │       │   │   ├── GlobalConfigScreen.kt · 页面薄壳（koinViewModel + 弹层开启态 + 恢复出厂确认弹窗）
 │       │   │   ├── component/
 │       │   │   │   ├── GlobalConfigActions.kt · 弹层枚举（13 项）+ 动作集合（openPicker / write* / resetToFactory；全字段默认空实现供 @Preview 与单测构造）
@@ -822,13 +822,13 @@ MineChat/  (D:\Mine\MineChat)
 │       │   │   │   ├── GlobalConfigSections.kt · 四分区气泡：生成参数（注入方式/温度/Top-p）/ 上下文压缩（压缩模型/触发/保留/摘要目标）/ 默认绑定（预设/世界书+总开关/正则+总开关）/ 默认引用（知识库/工作环境/生图模型）；行尾 ValuePill 表单个值、行下 WideCapsule 表绑定名
 │       │   │   │   ├── GlobalConfigChoiceDialogs.kt · 单选/多选弹层（列表 heightIn 360dp、空态 EmptyStateHint；多选在弹层内是草稿，确定才整组回写且按候选顺序）
 │       │   │   │   ├── GlobalConfigPickerHosts.kt · 13 类弹层唯一挂载点 + 滚轮壳/绑定壳/模型壳（确认即写并收窗；模型长按当前项 = 解绑写空串）
-│       │   │   │   └── GlobalConfigOptions.kt · 五把滚轮取值域与显示口径（纯函数：温度 0.05×40 / Top-p 0.05×20 / 触发「关闭」+50..95/5 / 保留 5..90/5 / 摘要目标 200..8000/200；数字全推 core:model 常量）
+│       │   │   │   └── GlobalConfigOptions.kt · 采样两把滚轮取值域与显示口径（纯函数：温度 0.05×40 / Top-p 0.05×20；压缩区间直接传 CompressParamsDialog）
 │       │   │   ├── navigation/GlobalConfigRoute.kt · GlobalConfigRoute（@Serializable data object NavKey，无参数）
 │       │   │   └── di/GlobalConfigModule.kt · globalConfigModule：viewModelOf(GlobalConfigViewModel)
 │       │   └── res/values/strings.xml · 全局配置文案（global_config_*：标题/说明/四分区/13 行/值与占位/弹层标题/恢复出厂三串）
 │       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
 │           └── java/com/mine/minechat/feature/globalconfig/
-│               └── GlobalConfigViewModelTest.kt · VM 契约 6 例：采样两键独立 / 注入方式不碰其余键 / 压缩四键各自落库 / 绑定量与总开关分属两键 / 恢复出厂整包回缺省 / 同值重拨零落库
+│               └── GlobalConfigViewModelTest.kt · VM 契约 6 例：采样两键独立 / 注入方式不碰其余键 / 压缩弹窗一次写目标+保留且不动触发档 / 世界书与正则单绑定与长按解绑（开关两列不碰）/ 恢复出厂整包回缺省 / 同值重拨零落库
 │
 ├── core/                           · ④ 横向共享层（12 子模块：model / domain / database / datastore / network / tools / knowledge / workenv / renderengine / highlight / repository / designsystem）
 │   ├── model/                      · 领域模型（纯 Kotlin · java-library，零 Android 依赖）
@@ -1600,6 +1600,9 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── SheetDetailPage.kt   · 弹窗内详情页公共壳（返回头 + 右动作槽 + 单滚动列 + 页脚槽；**高度 = 内容自适应 + 区间夹紧（下限 40% / 上限 80% 可用高）**；**页脚叠底**（BottomCenter，不参与高度计算，内容列留 segmentTabClearance 避让））+ SheetDetailSection（分区小标题 + 圆角卡）——2026-10-26 由 feature:chat 上提（chat 各详情页 + 记忆 sheet 页共用）
 │           │   │   ├── WideCapsule.kt     · 宽胶囊（单行文本，null 显 noneText 占位次色；surfaceContainerHigh 底 + 圆形胶囊）——**2026-10-26 由 feature/assistant 上提**（两次法则：助手绑定页 + 聊天配置弹窗「注入」页两处消费）
 │           │   │   ├── ValuePill.kt       · 值胶囊（固定高 32dp / 左右 12dp 内衬的圆形小气泡，单行值文字；尺寸 = `Dimens.valuePill*`）——**设置类行尾「当前值」唯一件**（助手模型配置页 + 偏好外观页 + 全局配置页三处同件同尺寸；两处私有副本已并）
+│           │   │   ├── BindingBubble.kt    · 绑定气泡（分区标题独立卡 + 卡内标题行 + 宽胶囊；`onLongClick` 非空才挂长按 = 已绑定时长按解绑）——助手 Tavern 绑定页 / 聊天注入页 / 全局配置页三处同件（原两份私有副本已并）
+│           │   │   ├── SingleOptionPickerDialog.kt · 单选弹层（`OptionPickerItem(id,label)` + 公共 EntityOptionRow，点行即选即关、限高内滚）——聊天注入页四类选择 + 全局配置页五类绑定共用
+│           │   │   ├── CompressParamsDialog.kt · 上下文压缩弹窗（两必填数字框：摘要目标 / 保留比例，两框都合法才回传；文案槽 CompressDialogLabels，可选「立即压缩」支）——聊天配置区与全局配置页共用同一颗
 │           │   │   ├── EditorFields.kt     · 编辑表单三件套（输入行/开关行/只读下拉；editorFieldColors 透明底 + 聚焦描边/label/光标 = primary / **失焦·失能描边 = outline 槽**〔真·M3 出厂同款 = rikkahub 裸出厂同款；旧 outlineVariant 浅一档在 Claude 主题下与弹窗底近同色不可见，2026-10-21 修正〕；editorSwitchColors 开关 M3 默认配色 App 一款；EditorTextField 带 isError/supportingText；⚠ 单行分支必须 singleLine=true（防软换行不可见 + 回车插 \n 两坑）；多行委托 CursorFollowTextField；各编辑器页共用）
 │           │   │   ├── CompactTextField.kt · 紧凑输入框（BasicTextField + 小圆角底盒，36dp 高 / 8dp 圆角 / 左右 10dp 内衬〔Dimens.compactField*〕，空值显灰色斜体占位、持焦 primary 描边 + bringIntoView 滚入视野；**表格化多框一行**场景专用，与 EditorTextField 明确分家；助手思考子页档位行 + 聊天配置弹窗思考详情页档位行共用，两处行高一致 ~52dp）
 │           │   │   ├── CursorFollowTextField.kt · 光标跟随输入框（全项目多行输入标准组件：TextFieldState、min~max 行生长 + 到顶框内滚 + 双向光标跟随 + 键盘 inset 变化向外层可滚祖先发 bringIntoView 顶起请求；效应分置 CursorFieldTextSync/CursorFieldImeLift/CursorFieldFollow 三子件；**colors 默认 = editorFieldColors 统一槽**〔2026-10-21 归一，旧裸出厂与统一槽两档口径曾并存〕；系统提示页/CardField/EditorTextField 多行分支/预设模板/工具描述页共用）

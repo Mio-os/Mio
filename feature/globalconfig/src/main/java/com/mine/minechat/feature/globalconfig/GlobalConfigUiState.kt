@@ -12,7 +12,7 @@ import com.mine.minechat.core.model.chatSelectable
 
 /**
  * 全局配置页状态：**全局种子**（`config_snapshot` 表 `scope = GLOBAL` 的那一行，`owner_id = ""`）
- * + 六类绑定候选清单（预设 / 全局世界书 / 全局正则 / 知识库 / 工作区 / 模型）。
+ * + 五类绑定候选清单（预设 / 全局世界书 / 全局正则 / 知识库 / 工作区 / 模型）。
  *
  * 种子语义（用户 2026-10-26 拍板）：新建助手时 `AssistantRepositoryImpl` 读它一次并物化，
  * 此后各层互不回溯——本页改的是「以后新建的助手长什么样」，**不改已有助手与会话**。
@@ -39,29 +39,23 @@ data class GlobalConfigUiState(
 
     val imageModelName: String? get() = models.firstOrNull { it.id == config.imageModelId }?.displayName
 
-    val presetName: String? get() = presets.firstOrNull { it.id == config.presetId }?.name
+    /** 预设永远有一份：空绑定 = 库里那条内置「默认预设」（`BUILTIN_PRESET_ID`），解析不到则 null。 */
+    val presetName: String?
+        get() = presets.firstOrNull { it.id == config.presetId }?.name
+            ?: presets.firstOrNull { it.id == com.mine.minechat.core.model.BUILTIN_PRESET_ID }?.name
 
-    val worldBookNames: String?
-        get() = joinedNames(
-            candidates = worldBooks.map { it.id to it.name },
-            ids = config.referencedWorldBookIds,
-        )
+    /** 世界书绑定（全 App 1:1：取引用列表首元素；与助手绑定页、聊天注入页同口径）。 */
+    val worldBookName: String?
+        get() = config.referencedWorldBookIds.firstOrNull()?.let { id ->
+            worldBooks.firstOrNull { it.id == id }?.name
+        }
 
-    val regexNames: String?
-        get() = joinedNames(
-            candidates = regexScripts.map { it.id to it.name },
-            ids = config.referencedRegexScriptIds,
-        )
+    val regexName: String?
+        get() = config.referencedRegexScriptIds.firstOrNull()?.let { id ->
+            regexScripts.firstOrNull { it.id == id }?.name
+        }
 
     val knowledgeBaseName: String? get() = knowledgeBases.firstOrNull { it.id == config.knowledgeBaseId }?.name
 
     val workEnvName: String? get() = workEnvs.firstOrNull { it.id == config.workenvId }?.name
 }
-
-/** 多选绑定的一行显示：按引用顺序取名字、`、` 连接；一条都解析不到 = null（显示占位）。 */
-private fun joinedNames(candidates: List<Pair<String, String>>, ids: List<String>): String? =
-    candidates
-        .filter { (id, _) -> id in ids }
-        .map { (_, name) -> name }
-        .takeIf { it.isNotEmpty() }
-        ?.joinToString(separator = "、")
