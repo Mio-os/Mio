@@ -173,7 +173,7 @@ core/designsystem/src/main/res/     # 模块自有资源（designsystem 内聚�
 - **触发**：同一问题真机装机验证**连续 3 轮不通过**（用户仍报闪/卡/错）。
 - **判定**：既有知识对该问题已不够用，**继续凭空推演 = 盲改**。
 - **动作**：立即上网搜（业界通例、框架已知 issue、库文档；搜不到再扩关键词、换英文、查框架源码仓库）；搜到的解法**带引用写进权威文档**（本节或对应领域文档）再落地，不得口头消化完就忘。
-- **已知通例速查（持续追加）**：图片换源闪 = **持旧图直到新图就绪**（`useOldImageOnUrlChange`，Compose/Coil/Flutter 各库内置同款）；列表条目内容替换的高度跳 = key 换代让全新节点首测即终值（Compose 官方「初值不补间」）；`animateContentSize` 收缩必有检测帧空尾、对「替换型收缩」禁用。
+- **已知通例速查（持续追加）**：图片换源闪 = **持旧图直到新图就绪**（`useOldImageOnUrlChange`，Compose/Coil/Flutter 各库内置同款）；列表条目内容替换的高度跳 = key 换代让全新节点首测即终值（Compose 官方「初值不补间」）；`animateContentSize` 收缩必有检测帧空尾、对「替换型收缩」禁用；**M3 `Slider(state = …)` 重载一旦传 `onValueChange` 就**不**自写 `state.value`（`dispatchRawDeltaInternal` 内部判空）⇒ 调用方不写回 = 滑条拖不动（2026-10-26 思考档位「无法左右滑动」根因）。
 - **禁止**：第 4 轮仍不搜索；搜到一半嫌麻烦回头自己推。
 
 ### 6.3 事前审（动手写第一个补丁前过一遍）

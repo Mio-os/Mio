@@ -3,8 +3,6 @@ package com.mine.minechat.feature.chat.composer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -74,13 +72,6 @@ internal fun ParamsDetailPage(
                 isError = samplingError(topPText, TopPRange, outOfRange) != null,
                 supportingText = samplingError(topPText, TopPRange, outOfRange)
                     ?: stringResource(R.string.chat_config_sampling_hint),
-            )
-        }
-        ConfigDetailSection(title = stringResource(R.string.chat_config_params_section_note)) {
-            Text(
-                text = stringResource(R.string.chat_config_params_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

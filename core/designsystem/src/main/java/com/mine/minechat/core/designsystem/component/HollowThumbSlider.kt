@@ -31,7 +31,15 @@ fun HollowThumbSlider(
 ) {
     Slider(
         state = state,
-        onValueChange = onValueChange,
+        // ⚠ M3 1.5 的 state 重载：只要传了 onValueChange，**内部就不再写 state.value**
+        // （Slider.kt `dispatchRawDeltaInternal`：onValueChange != null ⇒ 认为调用方会写，自己不动）
+        // ⇒ 组件这一层负责写回（环跟着手指走），调用方只把值拿去落库。
+        // 2026-10-26 事故：三个滑条（思考档位 / 知识库 topK·阈值 / 助手背景不透明度）都只顾落库不回写，
+        // 拖动时环原地不动——档位那条要等库往返所以表现为「完全无法左右滑动」。
+        onValueChange = { raw ->
+            state.value = raw
+            onValueChange(raw)
+        },
         onValueChangeFinished = onValueChangeFinished,
         modifier = modifier,
         thumb = { Spacer(modifier = Modifier.size(HollowThumbSize * 2)) },

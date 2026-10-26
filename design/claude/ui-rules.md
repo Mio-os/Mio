@@ -21,6 +21,8 @@
 
 **列表气泡唯一标准 = `EntityCard`**（`core/designsystem/component/`，subtitle / badge / trailing 槽位）；**禁止私有列表卡变体**——第二个 feature 的列表卡必须复用它，而不是新造一个。
 
+**滑条纪律（2026-10-26 事故立规，M3 1.5 陷阱）**：凡用 `Slider(state = rememberSliderState(...), onValueChange = ...)` 的 **state 重载**，M3 **不会自己写 `state.value`**（源码 `dispatchRawDeltaInternal`：`onValueChange != null` ⇒ 认为调用方会写）。所以**组件层必须 `state.value = raw` 再回调外部**——只回调不写回 = 拖动手势被吃掉、环原地不动（表现为「无法左右滑动」）。公共件 [HollowThumbSlider](core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/HollowThumbSlider.kt) 与 `ThinkingLevelSlider` 已各自写回；新增滑条一律走这两个公共件，禁止在 feature 内直接 `Slider(state=…)`。
+
 **输入框选件分家（2026-10-26 事故立规）**：**表格化「一行并排多个框」= `CompactTextField`**（36dp 紧凑框、无浮动 label，整行 ≈52dp）；**一栏一个大框的表单/编辑器 = `EditorTextField`**（M3 `OutlinedTextField`，最小 56dp + 常驻浮动 label）。两者都住 `component/`，**不得在 feature 内手搓紧凑框副本**（同款曾散在助手 `LevelField.kt`，已删并入公共件）。教训：聊天「思考」详情页档位行误用 `EditorTextField` ⇒ 每行 72dp，同一功能在设置页是 52dp，用户一眼看出「差那么大、那么高」——**同一视觉语义跨页面必须同一件、同一尺寸**。
 
 ---

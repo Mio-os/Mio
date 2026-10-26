@@ -43,8 +43,6 @@
     <!-- 参数（温度 / Top-p，2026-10-26 进会话私有配置层；留空 = 关闭 = 该键不进请求体） -->
     <string name="chat_config_params">参数</string>
     <string name="chat_config_params_section_values">取值</string>
-    <string name="chat_config_params_section_note">说明</string>
-    <string name="chat_config_params_note">与本会话绑定：改这里只影响当前会话，助手页的出厂值不回溯。留空即关闭该键（请求体里不出现）。</string>
     <string name="chat_config_sampling_temperature">温度</string>
     <string name="chat_config_sampling_top_p">Top-p</string>
     <string name="chat_config_sampling_off">关闭</string>

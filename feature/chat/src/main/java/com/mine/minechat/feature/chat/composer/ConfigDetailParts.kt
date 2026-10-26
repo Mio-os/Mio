@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
@@ -35,11 +35,16 @@ private val DetailHeaderMinHeight = 56.dp
 private val DetailHeaderIconSize = 24.dp
 private val DetailHeaderActionPadding = 12.dp
 
-/** 详情页占弹窗可用高度比：弹窗按内容测量，本值即「进入详情后弹窗长到多高」。 */
+/** 详情页高度上限占弹窗可用高度的比例：**只封顶、不填满**——内容矮就按内容长，超过此值才内滚。 */
 internal val configDetailHeightFraction = 0.9f
 
 /**
  * 配置弹窗详情页的公共壳（思考 / 参数共用）：返回头 + 单滚动内容列。
+ *
+ * **高度 = 内容自适应 + 上限封顶**（2026-10-26 用户令）：外层 `heightIn(max = 可用高 × 0.9)`，
+ * 滚动列用 `weight(1f, fill = false)`——内容矮时列按自身高度量（弹窗只长到内容那么高，参数页不再被拉满屏），
+ * 内容高时列拿满上限并在内部滚动（思考页模板/档位表长内容照旧）。
+ * ⚠ 不能用 `fillMaxHeight(0.9f)`（旧写法）：那是「强制占满 90%」，短内容页下半截全空白。
  *
  * 滚动列消费 `navigationBarsPadding` + `imePadding`（§4 骨架硬约束的弹窗版）：详情页里的多行模板
  * 编辑会拉键盘，视口必须自己压缩，`CursorFollowTextField` 的外层顶起才有物理前提。
@@ -50,23 +55,25 @@ internal fun ConfigDetailPage(
     onBack: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .fillMaxHeight(configDetailHeightFraction),
-    ) {
-        ConfigDetailHeader(title = title, onBack = onBack)
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
-                .weight(1f)
-                .navigationBarsPadding()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = Dimens.pageSideInset)
-                .padding(bottom = Dimens.spacingL),
-            verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
-            content = content,
-        )
+                .fillMaxWidth()
+                .heightIn(max = maxHeight * configDetailHeightFraction),
+        ) {
+            ConfigDetailHeader(title = title, onBack = onBack)
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = Dimens.pageSideInset)
+                    .padding(bottom = Dimens.spacingL),
+                verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
+                content = content,
+            )
+        }
     }
 }
 

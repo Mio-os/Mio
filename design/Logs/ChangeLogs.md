@@ -3,6 +3,15 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-26 · 详情页高度改「自适应+封顶」、参数页删说明分区、修滑条拖不动（M3 state 重载不回写）
+
+- **触发**：用户令「① 第一次动态分开 ② 第二次把参数页下面那个说明删掉 ③ 思考等级无法左右滑动——先编辑再给原因」。
+- **① 动态高度**：`ConfigDetailPage` 弃 `fillMaxHeight(0.9f)`（强制占满 90% ⇒ 参数页下半截全空白），改 `BoxWithConstraints` 取可用高 × 0.9 作 `heightIn(max)` + 滚动列 `weight(1f, fill = false)` ⇒ **短页按内容、长页封顶内滚**（`configDetailHeightFraction` 语义改为「上限比例」）。
+- **② 参数页精简**：删掉底部「说明」分区（`chat_config_params_section_note` / `chat_config_params_note` 两条字符串一并删），页面只剩「取值」一卡，整页 ≈340dp。
+- **③ 滑条拖不动根因**：M3 1.5 `Slider(state = rememberSliderState(...), onValueChange = …)` 的 **state 重载在传了 onValueChange 后不再自写 `state.value`**（源码 `dispatchRawDeltaInternal`：`onValueChange != null` ⇒ 交给调用方）⇒ 三个滑条（思考档位 / 知识库 topK·阈值 / 助手背景不透明度）都只顾回调落库、不回写 state，拖动时环纹丝不动；档位那条还要等库往返且同值早退 ⇒ 表现为「完全无法左右滑动」。修法：`HollowThumbSlider` 与 `ThinkingLevelSlider` 内部先 `state.value = raw` 再回调外部。
+- **规则**：ui-rules §1 增「滑条纪律」（新增滑条只准走两个公共件，禁止 feature 内直接 `Slider(state=…)`）；ops §6.2 已知通例速查收录该 M3 陷阱；`design/docs/配置面板实现.md` §3/§5 同步。
+- **验证**：`:app` `:core:designsystem` 编译 + chat/knowledge/assistant 三模块单测 + `lineGate` 全绿；`:app:assembleRelease` 出包 `minechat-release-20261026-16-35.apk` 并 `adb install -r` 覆盖装机（**数据保留**，`lastUpdateTime=2026-10-26 16:38:07`）。UI 观感待用户验收（不自行检查界面）。
+
 ## 2026-10-26 · 档位表行高统一：紧凑输入框上提 `CompactTextField`（聊天详情页 72dp → 52dp，与设置页同件）
 
 - **触发**：用户问「档位表为什么跟我设置页面相差那么大、为什么那么高」——同语义两处不是同一件：设置页（助手思考子页）用 36dp 自绘紧凑框，聊天配置弹窗思考详情页误用 `EditorTextField`（M3 `OutlinedTextField`，最小 56dp + 常驻浮动 label）⇒ 每行 72dp vs 52dp，4~6 行累计高 80~120dp。
