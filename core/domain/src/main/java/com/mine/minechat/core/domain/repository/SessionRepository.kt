@@ -26,6 +26,9 @@ interface SessionRepository {
      * 就地改会话 config 快照（#47 分流写的**会话侧唯一写口**：读-改-写一跳，保 createdAt/其余列原样）。
      * [transform] 收原 config（null = 新聊天未落库 / 坏 JSON 哨兵，回退定型由调用方定——
      * 常规 = `SessionConfig.of(助手当前值)`）；会话不存在 = 静默跳过（删除竞态不炸）。
+     * **transform 原样返回（同值）= 零变化 ⇒ 不落库**（幂等：高频同值回调不产生无效写与 Flow 重发）。
+     * ⚠ 判据只能比本次传入的 config：调用方要判「值没变」必须用 transform 里的 `c`，
+     * 不得拿助手出厂值当对照（2026-10-26：曾因此让「助手当前值」在会话里永远写不进去）。
      */
     suspend fun updateConfig(sessionId: String, transform: (SessionConfig?) -> SessionConfig)
 

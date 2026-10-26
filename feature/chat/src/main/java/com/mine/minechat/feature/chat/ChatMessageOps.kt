@@ -11,7 +11,6 @@ import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.SessionConfig
-import com.mine.minechat.core.model.forType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -86,22 +85,25 @@ internal class ChatMessageOps(
      * 配置栏「思考」档位直切（#47 分流写）：**已建会话 = 写本会话 config 快照**（助手行不动，
      * 不回溯其他会话）；**新聊天态（懒播种无行）= 直写助手**（出厂值，首落库定型带上）。
      * 只动当前模型所属协议那一份（思考配置按协议各一份，见 [ThinkingConfig]）。
+     *
+     * ⚠ **两个分支的数据面必须各归各的**（2026-10-26 事故修）：会话分支的**同值判据、clamp 档位表、
+     * 写回基座**全部取会话快照（`c ?: SessionConfig.of(a)` 只是快照缺失时的整包回退）；
+     * 助手那份配置在会话存在时一次都不许读——曾因两处都取助手 cfg，导致「助手停在哪一档、
+     * 哪一档在会话里就点不动」（默认助手停「中」⇒ 只能 关闭/低/高），且切档会把助手
+     * template/levels 反向烧回快照。尺子统一在 [withThinkingLevel]。
      */
     fun onThinkingLevelSelect(index: Int) {
         scope.launch {
             val a = assistantRepo.getById(selection.currentAssistantId.value) ?: return@launch
             val type = currentProviderType(a)
-            val cfg = a.thinking.forType(type)
-            val clamped = index.coerceIn(0, cfg.levels.lastIndex)
-            if (clamped == cfg.selectedIndex) return@launch
             val sid = uiState.value.sessionId
             if (sid.isNullOrBlank()) {
-                assistantRepo.upsert(a.copy(thinking = a.thinking + (type to cfg.copy(selectedIndex = clamped))))
+                // 新聊天态：会话行还不存在，出厂值就是当前生效配置
+                val next = a.thinking.withThinkingLevel(type, index)
+                if (next != a.thinking) assistantRepo.upsert(a.copy(thinking = next))
             } else {
-                sessionRepo.updateConfig(sid) { c ->
-                    val base = c ?: SessionConfig.of(a)
-                    base.copy(thinking = base.thinking + (type to cfg.copy(selectedIndex = clamped)))
-                }
+                // 已建会话：基座 = 会话快照（判据与 clamp 全在快照上）
+                sessionRepo.updateConfig(sid) { c -> (c ?: SessionConfig.of(a)).withThinkingLevel(type, index) }
             }
         }
     }
@@ -121,19 +123,22 @@ internal class ChatMessageOps(
     /**
      * 配置栏「上下文压缩」弹窗的两个必填输入框（#47 分流写）：已建会话 = 写 config 快照
      * （快照后本会话压缩自成一体，助手页改出厂值不回溯）；新聊天态 = 直写助手。
-     * 一次 `copy` 同时写两值 = 一次落库：分两次写会中间态落库（只改了一项的行被别的读方看到）。
+     * 一次 `copy` 同写两值 = 一次落库：分两次写会中间态落库（只改了一项的行被别的读方看到）。
+     *
+     * ⚠ 同值判据同样**只比会话快照**（2026-10-26 一并修）：曾比助手出厂值 ⇒ 会话里把两值改走后，
+     * 再想改回「与助手相同的值」会被静默吞掉（第二个死值实例）。尺子见 [withCompressParams]。
      */
     fun onCompressParamsChange(targetTokens: Int, keepPercent: Int) {
         scope.launch {
             val a = assistantRepo.getById(selection.currentAssistantId.value) ?: return@launch
-            if (targetTokens == a.compressTargetTokens && keepPercent == a.compressKeepPercent) return@launch
             val sid = uiState.value.sessionId
             if (sid.isNullOrBlank()) {
-                assistantRepo.upsert(a.copy(compressTargetTokens = targetTokens, compressKeepPercent = keepPercent))
+                if (targetTokens != a.compressTargetTokens || keepPercent != a.compressKeepPercent) {
+                    assistantRepo.upsert(a.copy(compressTargetTokens = targetTokens, compressKeepPercent = keepPercent))
+                }
             } else {
                 sessionRepo.updateConfig(sid) { c ->
-                    val base = c ?: SessionConfig.of(a)
-                    base.copy(compressTargetTokens = targetTokens, compressKeepPercent = keepPercent)
+                    (c ?: SessionConfig.of(a)).withCompressParams(targetTokens, keepPercent)
                 }
             }
         }

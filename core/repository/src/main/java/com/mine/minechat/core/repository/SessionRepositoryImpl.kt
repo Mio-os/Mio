@@ -37,10 +37,16 @@ class SessionRepositoryImpl(
         )
     }
 
-    /** #47 分流写的会话侧唯一写口：读-改-写一跳（transform 内自决哨兵回退），不存在即跳过。 */
+    /**
+     * #47 分流写的会话侧唯一写口：读-改-写一跳（transform 内自决哨兵回退），不存在即跳过。
+     * **同值即跳过落库**（2026-10-26）：transform 原样返回（滑条高频同值回调的常态）= 无变化 ⇒
+     * 不写行、不刷 updatedAt（会话列表排序不该被空操作刷新）、不触发 Flow 重发。
+     */
     override suspend fun updateConfig(sessionId: String, transform: (SessionConfig?) -> SessionConfig) {
         val existing = sessionDao.getById(sessionId)?.toDomain() ?: return
-        upsert(existing.copy(config = transform(existing.config)))
+        val next = transform(existing.config)
+        if (next == existing.config) return
+        upsert(existing.copy(config = next))
     }
 
     override suspend fun delete(id: String) {

@@ -3,6 +3,18 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-26 · 修「会话里回不到助手当前那一档」：思考/压缩直切的判据与基座改回会话快照
+
+- **触发**：用户实报——默认助手 OpenAI 思考停「中」，新建会话后（快照已拷贝同值）在配置面板切到「低」，就再也切不回「中」，只剩 关闭/低/高。
+- **根因**：`ChatMessageOps.onThinkingLevelSelect` 的同值早退判据（`if (clamped == cfg.selectedIndex) return`）与写回基座（`cfg.copy(selectedIndex=…)`）**双双取了助手 cfg**（`a.thinking.forType(type)`），而面板显示与写入目标都是**会话快照**。⇒ **助手当前停在哪一档，哪一档在会话里就永远点不动**（默认助手停「中」⇒ 中档成死键），且第一次切档会把助手的 `template`/`levels` 反向烧回会话快照（破「创建瞬间冻结、助手后改不回溯」）。`onCompressParamsChange` 同因同源的第二实例：会话把压缩两值改走后，再改回「与助手相同的那组值」被静默吞掉。成因 = B3「分流写」只换了外层调用，内层数据面没跟着换源。
+- **改了什么**：
+  - 新增 `feature/chat/SessionConfigWrites.kt`（internal 顶层纯函数，JVM 可测）：`SessionConfig.withThinkingLevel`（索引按**快照**档位表 clamp、同值原实例返回）、`SessionConfig.withCompressParams`（两值同快照 = 原实例，否则一次 copy 同写）、`Map<ProviderType,ThinkingConfig>.withThinkingLevel`（**只给新聊天态助手分支**）。尺子签名里没有助手那一侧 ⇒ 结构上不可能再拿出厂值当对照。
+  - `ChatMessageOps` 两处写口改调尺子：会话分支的全部判据/基座取 `c ?: SessionConfig.of(a)`（后者仅快照缺失整包回退），助手分支保持「新聊天态直写助手」；顺手去掉已不用的 `forType` import。
+  - `SessionRepositoryImpl.updateConfig` 加**幂等跳过**：transform 原样返回 = 不写行、不刷 `updatedAt`、不触发 Flow 重发（承接原先在调用方的「同值早退」，滑条高频同值回调不再产生无效写）；接口 KDoc 同步写明「判据只能比传入的 config」。
+- **影响逻辑**：会话面板的思考档位/压缩参数现在只能与**本会话快照**比，助手出厂值不再成为「点不动的值」；切档不再反向污染会话快照的 `template`/`levels`（clamp 上限也改用快照自己的档位表，助手后来增删档位不再让面板错档）。新聊天态（会话行未落库）行为不变仍直写助手。无 schema 变更、不清库。
+- **测试**：新增 `feature/chat/SessionConfigWritesTest` 8 例（含「会话选中低时点中必须切回中」「切档不动模板与档位表」「压缩两值等于助手出厂值但不同于快照时照写」三条事故回归）。`gradlew :feature:chat:testDebugUnitTest` 330 例绿、`:core:repository:testDebugUnitTest` 80 例绿、`:app:compileDebugKotlin`、`lineGate` 硬门绿（未出包、未装机）。
+- **文档**：`design/docs/上下文压缩实现.md`（写入侧同口径补一段）、`design/filetree/FILETREE.md`。
+
 ## 2026-10-26 · 子代理页回归主聊天：删独立页面，按会话复用 ChatScreen
 
 - **触发**：用户明确「这个页面本身就是主聊天页面，是一模一样的」；此前 `SubagentChatScreen` 自建 Scaffold + CenterAlignedTopAppBar + 标题 + 右上角模型按钮，左下角模型回调为空 = 页面级重复实现。
