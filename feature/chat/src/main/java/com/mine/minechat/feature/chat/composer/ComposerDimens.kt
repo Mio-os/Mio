@@ -11,7 +11,7 @@ internal object ComposerDimens {
      * 气泡外沿比正文视口（`Dimens.spacingL` 16dp）每侧宽 6dp。
      * ⚠ 兼键盘跟随坡长（键盘弹起时底部收敛到 0 的那段位移），改它会同步改坡长。
      */
-    val barMargin = 10.dp
+    val barMargin = 12.dp
     /** 底部按钮行高度（模型图标 / 装饰胶囊 / 发送按钮三者同高）。 */
     val buttonSize = 32.dp
     /** 居中装饰胶囊宽（高即 [buttonSize]）。 */

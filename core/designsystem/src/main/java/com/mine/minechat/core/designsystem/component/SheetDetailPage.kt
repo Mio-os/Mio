@@ -24,13 +24,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,10 +38,9 @@ private val DetailHeaderMinHeight = 56.dp
 private val DetailHeaderIconSize = 24.dp
 private val DetailHeaderActionPadding = 12.dp
 
-/** 弹窗详情页高度区间（2026-10-26 用户令）：**最低 40%、最高 80%** 可用高。
- *  内容矮 ⇒ 撑到下限（不再细成一条）；内容高 ⇒ 到上限后列内滚动。 */
-private const val DetailMinHeightFraction = 0.4f
-private const val DetailMaxHeightFraction = 0.8f
+/** 弹窗详情页**固定**高度占可用高的比例（2026-10-26 用户令 A：与角色卡页 / 本地工具详情页同壳语义——
+ *  页高恒定，不在手势期间变化；多行输入框的框内滚动依赖恒定视口）。 */
+private const val DetailHeightFraction = 0.8f
 
 /**
  * **弹窗内详情页公共壳**（2026-10-26 上提 designsystem）：返回头 + 单滚动内容列 + 可选页脚槽。
@@ -67,51 +59,50 @@ fun SheetDetailPage(
     bottomBar: (@Composable () -> Unit)? = null,
     /** 返回头右侧动作（如「新建」图标）。 */
     actions: @Composable RowScope.() -> Unit = {},
+    /** 内容是否由页面壳提供外层滚动（默认 true）。内容自带滚动容器时传 false（禁同轴双滚）。 */
+    contentScrollable: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val minHeight = maxHeight * DetailMinHeightFraction
-        val capped = maxHeight * DetailMaxHeightFraction
-        // 页高 = 头部 + 内容自然高（页脚叠底不占位），夹在 [40%, 80%]——
-        // 内容矮 ⇒ 停在 40% 且内容**上下居中**；内容高 ⇒ 停在 80% 并列内滚动（2026-10-26 用户令）
-        var headerPx by remember { mutableIntStateOf(0) }
-        var contentPx by remember { mutableIntStateOf(0) }
+        // **页高固定**（2026-10-26 用户令 A：与角色卡页 / 本地工具详情页一致）——
+        //  固定占可用高 80%，**不随内容量动画**：多行输入框的框内滚动需要一个在手势期间
+        //  恒定不变的视口，否则内层滚到边界后与外层 maxValue 互推（角色卡页同组件、同壳 = 无此问题）。
+        val pageHeight = maxHeight * DetailHeightFraction
         val clearance = if (bottomBar != null) Dimens.segmentTabClearance else Dimens.spacingL
-        val density = LocalDensity.current
-        val targetHeight = with(density) {
-            val natural = (headerPx + contentPx).toDp() + clearance
-            natural.coerceIn(minHeight, capped)
-        }
-        val animatedHeight by animateDpAsState(targetHeight, label = "sheetDetailHeight")
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(animatedHeight),
+                .height(pageHeight),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                SheetDetailHeader(
-                    title = title,
-                    onBack = onBack,
-                    actions = actions,
-                    modifier = Modifier.onSizeChanged { headerPx = it.height },
-                )
-                // 内容区 = 剩余高度；内容矮时上下居中（空态就在正中），高时滚动
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .imePadding()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = Dimens.pageSideInset)
-                        .padding(bottom = clearance)
-                        .onSizeChanged { contentPx = it.height },
-                    verticalArrangement = Arrangement.spacedBy(
-                        Dimens.spacingL,
-                        Alignment.CenterVertically,
-                    ),
-                    content = content,
-                )
+                SheetDetailHeader(title = title, onBack = onBack, actions = actions)
+                val contentModifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = Dimens.pageSideInset)
+                    .padding(bottom = clearance)
+                    .then(if (contentScrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                if (contentScrollable) {
+                    Column(
+                        modifier = contentModifier,
+                        // 视口恒定 ⇒ 底部居中不会与框内滚动互推（内容超视口时该居中自然失效）
+                        verticalArrangement = Arrangement.spacedBy(
+                            Dimens.spacingL,
+                            Alignment.CenterVertically,
+                        ),
+                        content = content,
+                    )
+                } else {
+                    // 页面自身不滚：内容自己持滚动（记忆页 MemoryTabBody 自带 verticalScroll + LazyColumn，
+                    // 再套一层外层滚动会「同轴双滚 + LazyColumn 在无界高里测量」直接炸）
+                    Column(
+                        modifier = contentModifier,
+                        verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
+                        content = content,
+                    )
+                }
             }
             if (bottomBar != null) {
                 Box(

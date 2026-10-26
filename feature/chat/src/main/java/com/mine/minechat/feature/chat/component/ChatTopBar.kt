@@ -39,10 +39,10 @@ import dev.chrisbanes.haze.HazeState
 private val topBarCircleSize = 40.dp
 // 圆底盘内图标
 private val topBarCircleIconSize = 20.dp
-// 圆底盘离屏幕左右边距（2026-10-25 用户定 10dp，原吃 Dimens.spacingL = 16dp ⇒ 与输入栏 barMargin 15dp 不再同源）
-private val topBarCircleSideInset = 10.dp
-// 圆底盘距状态栏下沿的竖直呼吸（2026-10-25 用户定 5dp，原吃 Dimens.spacingS = 8dp）
-private val topBarCircleTopInset = 5.dp
+// 圆底盘离屏幕左右边距（2026-10-26 用户由 10dp 定到 12dp；此前 2026-10-25 由 16dp 收到 10dp）
+private val topBarCircleSideInset = 12.dp
+// 圆底盘距状态栏下沿的竖直呼吸（2026-10-26 用户由 5dp 定到 6dp；此前原吃 Dimens.spacingS = 8dp）
+private val topBarCircleTopInset = 6.dp
 
 /**
  * 简洁形态的浮动总高（圆 + 上呼吸），供宿主算「顶栏下方第一层浮层」（分页浮条 / 提示条）

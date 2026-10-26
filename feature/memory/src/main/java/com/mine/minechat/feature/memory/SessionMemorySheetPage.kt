@@ -72,6 +72,8 @@ fun SessionMemorySheetPage(
     SheetDetailPage(
         title = stringResource(R.string.memory_title_session),
         onBack = onBack,
+        // 记忆内容自带滚动（MemoryTabBody: verticalScroll + LazyColumn）⇒ 页面壳不再套外层滚动
+        contentScrollable = false,
         actions = {
             IconButton(onClick = { showCreateDialog = true }) {
                 Icon(AppIcons.Add, contentDescription = stringResource(R.string.memory_tab_add_file))

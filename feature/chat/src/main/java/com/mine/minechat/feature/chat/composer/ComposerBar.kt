@@ -50,7 +50,7 @@ import dev.chrisbanes.haze.HazeState
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import org.koin.androidx.compose.koinViewModel
 
-// 输入栏：气泡离屏幕左右 / 底部（键盘弹起时 0）恒 ComposerDimens.barMargin（2026-10-25 由 15 收到 10），
+// 输入栏：气泡离屏幕左右 / 底部（键盘弹起时 0）恒 ComposerDimens.barMargin（2026-10-26 由 10 定到 12），
 // 整体高度随输入内容自适应
 private val composerBarCornerRadius = 24.dp
 // 输入框最多撑到 5 行，超过后字段内部滚动
@@ -131,7 +131,7 @@ fun ComposerBar(
             // readOnly 同吞停止点击：生成中按钮恒「停止图标」但纯指示
             onCancelGenerate = { if (!readOnly) bindings.onCancelGenerate() },
         )
-        // 气泡底部留白：15dp
+        // 气泡底部留白：= barMargin（12dp）
         Spacer(Modifier.height(ComposerDimens.barMargin))
     }
 
