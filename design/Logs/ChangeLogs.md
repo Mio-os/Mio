@@ -3,6 +3,12 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-26 · 工具页页签切换改「整幅滑动 + 高度动画」（原为瞬切 + 高度硬跳）
+
+- **用户指出**：本地工具 ⇄ MCP 是**一瞬间**换掉，没有左右滑动；且应像进参数/进工具页那样**随内容撑高、变矮时收短**。
+- **原实现（确实不对）**：`ToolsDetailPage` 里直接 `content(tab)`——换页签就是重组换内容，**零动画**；高度靠外壳 wrap-content 重新测量 ⇒ **一帧硬跳**（违反 ui-rules §3.9）。
+- **改法**：内容改挂 `AnimatedContent(targetState = tab)`，转场用记忆页同源的 `tabContentTransform(TabContentTransition.Slide)`（整幅衔接推、不淡化）+ `clipToBounds`；高度交给其**默认 SizeTransform** 随内容动画撑高/降矮——与「进参数页 / 进工具页」弹窗长高同一套观感。
+- **验证**：编译 + `lineGate` 全绿；`minechat-release-20261026-18-32.apk` 已 `adb install -r`；XML 自查：本地工具页出全部分区、切 MCP 后内容换成「暂无已启用的 MCP 服务器…」且弹窗高度收短（标题 y 404→1684）。动画观感待用户目视。
 ## 2026-10-26 · 工具页空白根因定案（抓到现场）：选中助手悬空 ⇒ effectiveConfig 全 null
 
 - **真因（不再猜）**：`adb uiautomator` 抓 XML 见工具页只有标题+页签、ScrollView 尺寸 96×48px；开诊断日志后现场打印 `ToolsSheet: assistant id='5f42ac97-…' list=1 found=false` —— `ChatSelection.currentAssistantId` 是**持久化**选中态，库被清/助手重建后指向不存在的助手，`combine(会话快照, 当前助手)` 恒为 null ⇒ 六个分区（全都 `config ?: return`）静默不渲染 ⇒ 整页空白。同因还让参数页/各 tile 值回默认。
