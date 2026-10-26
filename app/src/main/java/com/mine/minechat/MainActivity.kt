@@ -21,6 +21,7 @@ import com.mine.minechat.feature.logcat.CrashFallbackScreen
 import com.mine.minechat.feature.logcat.CrashReportStore
 import com.mine.minechat.navigation.AppNavHost
 import com.mine.minechat.navigation.AppSnackbarRoot
+import com.mine.minechat.navigation.SelectionRepairEffect
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import org.koin.android.ext.android.getKoin
 
@@ -83,6 +84,7 @@ class MainActivity : ComponentActivity() {
                 // 提示条全局单宿主（2026-10-26）：唯一一份 AppSnackbarState + 唯一宿主，
                 // 挂在导航容器之外 ⇒ 参照系恒为整个窗口，换页不重挂（详见 AppSnackbarRoot）
                 AppSnackbarRoot {
+                    SelectionRepairEffect()   // 选中助手悬空自愈（库被清/助手重建后配置各面全空）
                     if (showCrashFallback) {
                         CrashFallbackScreen(
                             onEnterApp = {

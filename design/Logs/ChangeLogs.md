@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-26 · 工具页空白根因定案（抓到现场）：选中助手悬空 ⇒ effectiveConfig 全 null
+
+- **真因（不再猜）**：`adb uiautomator` 抓 XML 见工具页只有标题+页签、ScrollView 尺寸 96×48px；开诊断日志后现场打印 `ToolsSheet: assistant id='5f42ac97-…' list=1 found=false` —— `ChatSelection.currentAssistantId` 是**持久化**选中态，库被清/助手重建后指向不存在的助手，`combine(会话快照, 当前助手)` 恒为 null ⇒ 六个分区（全都 `config ?: return`）静默不渲染 ⇒ 整页空白。同因还让参数页/各 tile 值回默认。
+- **根治**：新增 `app/navigation/SelectionRepair.kt`（在 `AppSnackbarRoot` 内调用）——观察助手清单，选中 id 空/悬空即重指第一个助手并落盘；启动日志实测 `SelectionRepair: 选中助手 id='5f42ac97…' 不在库（1 个）⇒ 重指 'a1'`。
+- **双保险**：工具 slot 把弹窗自己的 `effectiveConfig` 下传（`fallbackConfig`），Body 用 `config ?: fallbackConfig` 渲染；VM 改由 `SessionToolsSlot.kt` 在弹窗外创建缓存。
+- **自验（用户授权我抓 XML 自查）**：修复后同一入口 dump 到「搜索／萌娘百科／Hanime1／知识／RAG 搜索／绑定知识库／工作环境／文件工具」全部分区；切 MCP 页签显示「暂无已启用的 MCP 服务器…」，弹窗高度随内容自适应。
+- **验证与装机**：编译 + chat/tools 单测 + `lineGate` 全绿；`minechat-release-20261026-18-17.apk` 已 `adb install -r`（数据保留，`lastUpdateTime=18:19:44`）。
 ## 2026-10-26 · 修「工具页一个工具都没有」：弹窗内内容 fallback + VM 提到弹窗外 + 空态可诊断
 
 - **现象**：配置弹窗「工具」页只出返回头 + 药丸页签，**六分区全空**（本地工具一个都没有）。
