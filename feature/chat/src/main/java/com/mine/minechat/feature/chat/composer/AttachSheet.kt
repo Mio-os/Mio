@@ -58,8 +58,10 @@ internal fun AttachSheet(
     toolsPage: @Composable (Int, SessionConfig?) -> Unit = { _, _ -> },
     /** 会话记忆（2026-10-20）：收本弹窗再开会话记忆 sheet。 */
     onMemoryClick: () -> Unit = {},
-    /** 子代理（T4）：收本弹窗再开子代理会话 sheet。 */
-    onSubagentClick: () -> Unit = {},
+    /** 子代理详情页：点行 → 收弹窗并进子代理会话页（app 壳接线）。 */
+    onOpenSubagent: (String) -> Unit = {},
+    /** 子代理会话列表 VM（在 ComposerBar 层创建，弹窗只负责显示；2026-10-26 收编原独立 sheet）。 */
+    subagentViewModel: SubagentViewModel? = null,
     /** 生效配置快照（#47：会话 config 优先，新聊天态回退助手当前值；配置区值源）。 */
     effectiveConfig: SessionConfig? = null,
     /** 当前会话直接子会话数（子代理 tile 值）。 */
@@ -95,7 +97,8 @@ internal fun AttachSheet(
                         // 工具 = 页内左滑进详情页（默认本地工具页签），不再收弹窗跳整页路由
                         onToolsClick = { page = ConfigSheetPage.Tools },
                         onMemoryClick = { onDismiss(); onMemoryClick() },
-                        onSubagentClick = { onDismiss(); onSubagentClick() },
+                        // 子代理 = 页内左滑进详情页（不再叠一层独立弹窗）
+                        onSubagentClick = { page = ConfigSheetPage.Subagents },
                     )
                 },
                 thinking = {
@@ -120,6 +123,16 @@ internal fun AttachSheet(
                         // 弹窗手里已有生效快照 ⇒ 一并给内容页兜底（弹窗是独立窗口，VM 流首帧可能未到）
                         content = { tab -> toolsPage(tab, effectiveConfig) },
                     )
+                },
+                subagents = {
+                    // VM 在 ComposerBar 层创建（弹窗是独立窗口）；点行 = 收弹窗 → 进子代理会话页
+                    subagentViewModel?.let { vm ->
+                        SubagentsDetailPage(
+                            viewModel = vm,
+                            onBack = { page = ConfigSheetPage.Main },
+                            onOpen = { id -> onDismiss(); onOpenSubagent(id) },
+                        )
+                    }
                 },
             )
         }

@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-26 · 「子代理」收进配置弹窗详情页（原独立 sheet 退役）
+
+- **用户令**：下一步收子代理（会话级配置统一住这个弹窗）。
+- **改动**：`ConfigSheetPage` 增 `Subagents`；新增 `SubagentsDetailPage`（`ConfigDetailPage` 壳 + 子代理真会话列表：图标 / 标题 / 运行中·已结束 / 短 id；点行 = 收弹窗 → 进子代理会话页；空态一行文案）；子代理 tile 由「收弹窗再开一层独立 sheet」改为**页内左滑进详情页**。
+- **退役**：`SubagentSheet.kt` 删除、`ComposerBar` 的 `showSubagentSheet` 状态删净；`SubagentViewModel` 仍在 ComposerBar 层创建（弹窗只负责显示，避免窗口内建 VM），经 `AttachSheet(subagentViewModel=, onOpenSubagent=)` 下传。
+- **状态串**：运行中…/已结束 从硬编码提为字符串资源（`chat_subagent_running` / `chat_subagent_finished`）。
+- **验证**：编译 + `lineGate` 全绿；`minechat-release-20261026-18-48.apk` 已 `adb install -r`；XML 自查：点「子代理」进入详情页，标题「子代理」+ 空态「本会话还没有子代理会话」，弹窗高度随内容收短、返回箭头在。
 ## 2026-10-26 · 工具页页签切换改「整幅滑动 + 高度动画」（原为瞬切 + 高度硬跳）
 
 - **用户指出**：本地工具 ⇄ MCP 是**一瞬间**换掉，没有左右滑动；且应像进参数/进工具页那样**随内容撑高、变矮时收短**。

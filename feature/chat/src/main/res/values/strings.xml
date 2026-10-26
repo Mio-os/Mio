@@ -99,6 +99,8 @@
     <string name="chat_config_subagent_count">%1$d 个子代理</string>
     <string name="chat_subagent_title">子代理</string>
     <string name="chat_subagent_empty">本会话还没有子代理会话</string>
+    <string name="chat_subagent_running">运行中…</string>
+    <string name="chat_subagent_finished">已结束</string>
     <string name="chat_subagent_close">关闭</string>
     <string name="chat_subagent_model">切换模型</string>
 

@@ -84,8 +84,6 @@ fun ComposerBar(
     // 附件弹窗可见态：单击胶囊置 true，弹窗关闭/操作完成置 false
     var showAttachSheet by remember { mutableStateOf(false) }
     // 会话记忆页可见态删除（#55）：tile 点击改上抛跳 SessionMemoryRoute（全屏页，app 壳接线）
-    // 子代理会话 sheet 可见态（配置区「子代理」块，T4）：同样先收附件弹窗
-    var showSubagentSheet by remember { mutableStateOf(false) }
     // 提示词注入模式 sheet（#47）：绑定 tile 入口；tile 值与 sheet 共用同一 VM 实例
     var showPromptMode by remember { mutableStateOf(false) }
     // 生效配置（#47 快照制：会话 config 优先，新聊天态回退助手当前值）——配置区值源唯一流
@@ -154,17 +152,11 @@ fun ComposerBar(
         toolsPage = bindings.sessionToolsContent,
         // 记忆 tile（#55）：上抛跳 SessionMemoryRoute（会话记忆升格全屏页）
         onMemoryClick = bindings.onMemoryClick,
-        onSubagentClick = { showSubagentSheet = true },
+        // 子代理页（2026-10-26）：VM 在本层创建（弹窗只负责显示），点行由 app 壳接线进真会话
+        subagentViewModel = subagentViewModel,
+        onOpenSubagent = bindings.onOpenSubagent,
         effectiveConfig = effectiveConfig,
         subagentCount = subagentChildren.size,
-    )
-
-    // 子代理会话 sheet（T4 真会话化）：本会话名下的子代理会话列表 + 过程回放
-    SubagentSheet(
-        show = showSubagentSheet,
-        viewModel = subagentViewModel,
-        onDismiss = { showSubagentSheet = false },
-        onOpenSubagent = bindings.onOpenSubagent,
     )
 
     // 提示词注入模式 sheet（#47）：本会话两选 + 本会话预设 + 出厂值入口
