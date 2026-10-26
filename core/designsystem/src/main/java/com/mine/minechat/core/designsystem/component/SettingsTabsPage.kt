@@ -70,9 +70,10 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
  * [horizontalPadding] = true 时**只给内容列**加 pageSideInset（底栏不参与——它自己只吃一份，
  * 否则两层叠加会把药丸挤窄，2026-10-22 修复）。悬浮条自身 wrap 居中（navigationBarsPadding
  * 手势条避让由骨架统一给）。
- * [snackbarHost] 零参 lambda 直传 Scaffold 同名槽（SettingsPage 2026-10-02 同款扩展）：
- * 需要提示条的页签页自持 [AppSnackbarState]、槽内写 `{ AppSnackbarHost(snackbarState) }`，
- * 不因此手搭 Scaffold。
+ *
+ * 提示条（2026-10-26 全局单宿主化）：骨架**不再有 `snackbarHost` 槽**——提示条由 app 根层
+ * `AppSnackbarRoot` 统一挂在导航容器之外（唯一宿主、顶部、系统 inset 自适应），页签页只需
+ * `rememberAppSnackbarState().show(...)` 发消息，不因此手搭 Scaffold。
  */
 @Composable
 fun SettingsTabsPage(
@@ -87,7 +88,6 @@ fun SettingsTabsPage(
     bottomBarLeading: (@Composable () -> Unit)? = null,
     /** 底部条右侧动作圆（null = 无；非空时药丸收窄、与圆并排）。 */
     bottomBarTrailing: (@Composable () -> Unit)? = null,
-    snackbarHost: @Composable () -> Unit = {},
     /**
      * 页签内容切换动效（**公共词汇表，页面只传值**，见 [TabContentTransition]）：
      * **默认 [TabContentTransition.Slide]**（2026-10-23 用户令「真正的左右滑动、像手机翻屏那样衔接」——
@@ -122,7 +122,6 @@ fun SettingsTabsPage(
                 actions = topBarActions,
             )
         },
-        snackbarHost = snackbarHost,
     ) { innerPadding ->
         Box(
             modifier = Modifier

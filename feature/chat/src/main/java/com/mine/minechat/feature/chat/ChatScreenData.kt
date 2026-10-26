@@ -164,9 +164,10 @@ internal fun buildComposerBindings(
 )
 
 /**
- * 提示条（chat 页顶部悬浮，见 ChatScaffoldContent）：抢占式 AppSnackbar（新提示立即顶掉旧条，3s 计时），
- * 报错/轻提示两路事件分流语义——errorEvents 走 [AppSnackbarType.Error]（error 色左竖条），noticeEvents 走默认 Notice。
- * 2026-09-26 ④ B批拆包自 [ChatScreen]。
+ * 提示条事件接线（宿主 = app 根层 `AppSnackbarRoot` 的唯一一处，本页只负责发条）：
+ * 抢占式 AppSnackbar（新提示立即顶掉旧条，3s 计时），报错/轻提示两路事件分流语义——
+ * errorEvents 走 [AppSnackbarType.Error]（红条），noticeEvents 走默认 [AppSnackbarType.Success]（绿条）。
+ * 2026-09-26 ④ B批拆包自 [ChatScreen]；2026-10-26 全局单宿主化后本函数不再向下传状态。
  */
 @Composable
 internal fun rememberChatSnackbar(viewModel: ChatViewModel): AppSnackbarState {

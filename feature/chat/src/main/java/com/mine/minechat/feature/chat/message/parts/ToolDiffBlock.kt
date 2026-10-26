@@ -28,12 +28,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mine.minechat.core.designsystem.component.AppSnackbarType
+import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.extendColors
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
 import com.mine.minechat.feature.chat.R
-import com.mine.minechat.feature.chat.message.LocalSnackbarState
 
 // 工具 diff 块私有尺寸（集中声明，见 design/claude/ui-rules.md §3.7；对齐 MarkdownCodeBlock 先例）
 private val DiffBlockPaddingHorizontal = 12.dp
@@ -56,7 +56,8 @@ private val DiffLineHeight = 16.sp
 @Composable
 internal fun ToolDiffBlock(diff: ToolDiff, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val snackbar = LocalSnackbarState.current
+    // 提示条通道直取全局态（2026-10-26 全局单宿主化；@Preview 下自动退化本地态）
+    val snackbar = rememberAppSnackbarState()
     val copiedTip = stringResource(R.string.chat_copied)
 
     fun copyDiff() {
@@ -65,7 +66,7 @@ internal fun ToolDiffBlock(diff: ToolDiff, modifier: Modifier = Modifier) {
             (if (line.kind == DiffLineKind.ADDED) "+" else "-") + line.text
         }
         clipboard.setPrimaryClip(ClipData.newPlainText("diff", text))
-        snackbar?.show(copiedTip, AppSnackbarType.Success)
+        snackbar.show(copiedTip, AppSnackbarType.Success)
     }
 
     val contour = MaterialTheme.shapes.large

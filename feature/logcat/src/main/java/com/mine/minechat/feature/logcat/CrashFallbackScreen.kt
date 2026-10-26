@@ -2,8 +2,6 @@ package com.mine.minechat.feature.logcat
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
 import androidx.compose.material3.Switch
@@ -13,13 +11,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.AppSnackbarHost
 import com.mine.minechat.core.designsystem.component.AppSnackbarType
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.SettingsPage
@@ -67,23 +63,20 @@ fun CrashFallbackScreen(
         }
     }
 
-    // SettingsPage 骨架无 snackbar 槽 → Box 外包 + 底部对齐 overlay host（不违骨架规矩）
-    Box(Modifier.fillMaxSize()) {
-        CrashFallbackContent(
-            uiState = uiState,
-            onBack = onEnterApp,
-            onAutoLogToggle = viewModel::onAutoLogToggle,
-            onDeleteReport = viewModel::onDeleteReport,
-            onExportReportFile = { id, kind ->
-                viewModel.fileFor(id, kind)?.let { file ->
-                    pendingExport = file
-                    exportLauncher.launch(file.name)
-                }
-            },
-            onEnterApp = onEnterApp,
-        )
-        AppSnackbarHost(snackbarState, modifier = Modifier.align(Alignment.BottomCenter))
-    }
+    // 提示条走全局单宿主（app 根层 AppSnackbarRoot），本页不再挂槽
+    CrashFallbackContent(
+        uiState = uiState,
+        onBack = onEnterApp,
+        onAutoLogToggle = viewModel::onAutoLogToggle,
+        onDeleteReport = viewModel::onDeleteReport,
+        onExportReportFile = { id, kind ->
+            viewModel.fileFor(id, kind)?.let { file ->
+                pendingExport = file
+                exportLauncher.launch(file.name)
+            }
+        },
+        onEnterApp = onEnterApp,
+    )
 }
 
 @Composable

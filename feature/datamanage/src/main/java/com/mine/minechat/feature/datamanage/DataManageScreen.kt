@@ -13,8 +13,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.AppSnackbarState
 import com.mine.minechat.core.designsystem.component.AppSnackbarType
+import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
 import com.mine.minechat.feature.datamanage.component.ExportConfirmDialog
 import com.mine.minechat.feature.datamanage.component.DataManageScreenContent
 import com.mine.minechat.feature.datamanage.component.ImportPassphraseDialog
@@ -34,7 +34,9 @@ fun DataManageScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val snackbarState = remember { AppSnackbarState() }
+    // 提示条（2026-10-26 全局单宿主化）：取全局态（宿主在 app 根层 AppSnackbarRoot），
+    // 不能再是 `remember { AppSnackbarState() }` 的层内私有态——那样没人渲染，提示会静默消失
+    val snackbarState = rememberAppSnackbarState()
     var pendingPassphrase by remember { mutableStateOf<String?>(null) }
     // 只保存「是否要求加密」：进程/配置重建后口令对象可能丢失，此时宁可失败也不能退化成明文导出。
     var pendingEncrypt by rememberSaveable { mutableStateOf(false) }
@@ -79,7 +81,6 @@ fun DataManageScreen(
     }
 
     DataManageScreenContent(
-        snackbarState = snackbarState,
         onBack = onBack,
         onExportClick = viewModel::onExportClick,
         onImportClick = {

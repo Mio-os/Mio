@@ -6,44 +6,27 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.tooling.preview.Preview
-import com.mine.minechat.core.designsystem.R
-import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
-import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.core.designsystem.theme.extendColors
-import com.mine.minechat.core.designsystem.theme.style.surface
-import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
 import kotlinx.coroutines.delay
 
 // 自动消失计时：3 秒（产品定值；M3 SnackbarHost 只有 Short=4s / Long=10s 两档死值，不可传入任意时长）
@@ -53,7 +36,15 @@ private const val snackbarDurationMillis = 3_000L
 // 2026-10-02 替代原 0.92 缩放——原地缩放是 Toast 语言，方向滑动才是 Snackbar 语言）
 private const val snackbarAnimMillis = 150
 
-/** 提示条放置位置：chat 页走 [Top]（内容区顶部 overlay，键盘免疫 + 不挡视线焦点），列表页走 [Bottom]（M3 惯例，落 Scaffold snackbarHost 槽）。 */
+/**
+ * 提示条放置位置（2026-10-26 全局单宿主化后只剩两种合法用法）：
+ * - [Top]：**全项目唯一宿主**——挂在 app 根层（`AppSnackbarRoot`，MainActivity 的 `setContent` 内、
+ *   导航容器之外），参照系 = Activity 根盒顶边（= 整个窗口），并自带
+ *   `safeDrawing(Top + Horizontal)` inset 自适应（读系统值，不写常量）；
+ * - [Bottom]：**只给独立窗口层用**（`ModalBottomSheet`/Dialog 内的临时宿主，如 netcapture 详情弹层）——
+ *   那种场合屏幕级宿主会被窗口层盖住，必须在层内自挂一个本地 state（`remember { AppSnackbarState() }`），
+ *   参照系 = 该弹层自己的盒子底边。
+ */
 enum class AppSnackbarPlacement { Top, Bottom }
 
 /** 提示语义类型：只两色（对标 rikkahub/Sonner richColors 的克制版）——[Success] 绿 = 成功/操作完成，[Error] 红 = 报错/失败。无中性档（旧 Notice 全归绿，2026-10-18）。 */
@@ -94,11 +85,30 @@ class AppSnackbarState {
     }
 }
 
-@Composable
-fun rememberAppSnackbarState(): AppSnackbarState = remember { AppSnackbarState() }
+/**
+ * 全局提示条状态通道（2026-10-26 全局单宿主化，口径对拍 rikkahub `LocalToaster`）：
+ * app 根层 `AppSnackbarRoot` provide 一份**全进程唯一**的 [AppSnackbarState]，
+ * 页面/VM 回吐文案时照常 `rememberAppSnackbarState().show(...)` 即可，**不再每页挂宿主**。
+ * 缺省 null = 没有根层提供（`@Preview`、独立窗口层内的本地宿主）→ 由 [rememberAppSnackbarState] 兜底本地 remember。
+ */
+val LocalAppSnackbarState: ProvidableCompositionLocal<AppSnackbarState?> =
+    staticCompositionLocalOf { null }
 
 /**
- * 全项目统一的提示条宿主（替代 M3 SnackbarHost；chat 报错 + preset/worldbook/regex/logcat/netcapture/workenv 共用）。
+ * 取提示条状态：根层有全局提供就用全局那份（所有页面共享同一个宿主），否则就地 remember 一份本地态。
+ * 后者只发生在 `@Preview` 与独立窗口层内自挂宿主的场合——页面代码一律无需关心区别。
+ */
+@Composable
+fun rememberAppSnackbarState(): AppSnackbarState =
+    LocalAppSnackbarState.current ?: remember { AppSnackbarState() }
+
+/**
+ * 全项目统一的提示条宿主（替代 M3 SnackbarHost）。
+ * **宿主只有一处**（2026-10-26 全局单宿主化，口径对拍 rikkahub `Toaster`）：app 根层 `AppSnackbarRoot`
+ * 以 [AppSnackbarPlacement.Top] 挂在导航容器之外 ⇒ 换页/进详情/开抽屉都不重挂，
+ * 参照系恒为「Activity 根盒顶边（= 整个窗口）」，并自带 `safeDrawing` inset 自适应。
+ * 独立窗口层（`ModalBottomSheet`/Dialog）内另有一种用法：本地 state + [AppSnackbarPlacement.Bottom]，
+ * 参照系 = 弹层自己的盒子底边（屏幕级宿主会被窗口层盖住，见 netcapture 详情弹层）。
  * 与 M3 版的差异：
  * - 抢占式：新提示到达上一条立即消失（[AppSnackbarState] 只存当前一条，不排队）；
  * - 计时 3 秒：M3 只有 Short=4s / Long=10s / Indefinite 三档死值，任意时长必须自建计时器；
@@ -132,7 +142,20 @@ fun AppSnackbarHost(
 
     val top = placement == AppSnackbarPlacement.Top
     Box(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            // 顶部放置 = 贴着有系统栏/刘海/挖孔的那一侧 ⇒ 避让量一律读系统 inset 实值
+            // （`safeDrawing` 的 Top + 横向，rikkahub Toaster 同款口径；横屏时还顺手躲开侧边挖孔）。
+            // 底部放置只服务独立窗口层内的临时宿主（弹层自带安全区处理），此处不重复避让。
+            .then(
+                if (top) {
+                    Modifier.windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                    )
+                } else {
+                    Modifier
+                },
+            ),
         contentAlignment = if (top) Alignment.TopCenter else Alignment.BottomCenter,
     ) {
         AnimatedVisibility(
@@ -152,137 +175,6 @@ fun AppSnackbarHost(
                     .widthIn(max = Dimens.snackbarMaxWidth)
                     .fillMaxWidth(),
             )
-        }
-    }
-}
-
-/**
- * 提示条本体：满宽横条（宽度由宿主 modifier 给足），文字左对齐 bodyLarge。
- * 走表面风格层语义双槽（theme/style snackbarSuccess/snackbarError），值结构对拍 Sonner 0.4.0 richColors
- * （ToastColors 三件套）：底 = ExtendColors 档1（浅=粉彩近纸 / 暗=语义染黑，明暗镜像自动成对）作噪点宿主 +
- * 档2 同系描边 + [Dimens.snackbarElevation] 投影（由 Modifier.surface 装配）；字色 = 语义饱和档（组件直读
- * [MaterialTheme.extendColors]，Tag 同例）：绿 green7 / 红 red6——同档号通吃明暗，槽恒 MineSolid（玻璃线退出），
- * [glassBlur] 只选风格包。整条不再加 error 左竖条（底色已分级语义）。
- */
-@Composable
-private fun AppSnackbarContent(
-    message: String,
-    type: AppSnackbarType,
-    glassBlur: Boolean,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val pack = surfaceStylePack(glassBlur)
-    val style = when (type) {
-        AppSnackbarType.Success -> pack.snackbarSuccess
-        AppSnackbarType.Error -> pack.snackbarError
-    }
-    // 字色：语义饱和档（明暗镜像自动取对值——浅=深字压粉彩底、暗=亮字压染黑底，对齐 Sonner #008A2E/#E60000 ↔ #59F3A6/#FF9EA1 区间）
-    val contentColor = when (type) {
-        AppSnackbarType.Success -> MaterialTheme.extendColors.green7
-        AppSnackbarType.Error -> MaterialTheme.extendColors.red6
-    }
-    val shape = RoundedCornerShape(Dimens.snackbarCornerRadius)
-    Surface(
-        modifier = modifier.surface(style, shape),
-        shape = shape,
-        // Surface 只做壳；填充/描边/投影全由 Modifier.surface 装配（噪点底 + 语义字色）
-        color = Color.Transparent,
-        contentColor = contentColor,
-    ) {
-        // 右上角圆叉（对拍 Sonner showCloseButton；文字左对齐右侧留白区，长文案右侧避让 36dp）
-        Row(verticalAlignment = Alignment.Top) {
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(
-                        start = Dimens.snackbarTextHPadding,
-                        end = Dimens.snackbarTextEndReserve,
-                        top = Dimens.snackbarTextVPadding,
-                        bottom = Dimens.snackbarTextVPadding,
-                    ),
-            )
-            SnackbarCloseButton(
-                onClick = onDismiss,
-                tint = contentColor,
-                borderColor = style.stroke?.color ?: contentColor,
-                modifier = Modifier.padding(
-                    top = Dimens.snackbarCloseTopPadding,
-                    end = Dimens.snackbarCloseEndPadding,
-                ),
-            )
-        }
-    }
-}
-
-/**
- * 提示条右上角关闭钮（对拍 Sonner `ToastCloseButton` 值结构：圆 + 描边 + tint 图标 + 角位偏移）：
- * [Dimens.snackbarCloseSize] 圆 + 1dp 同系描边（取条子 [borderColor]）+ [AppIcons.Close]（tint = 语义字色）。
- * 无涟漪（涟漪会跟噪点底打架）；点按即收条，走宿主既有 150ms 退场动画。
- */
-@Composable
-private fun SnackbarCloseButton(
-    onClick: () -> Unit,
-    tint: Color,
-    borderColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    val description = stringResource(R.string.common_close)
-    Box(
-        modifier = modifier
-            .size(Dimens.snackbarCloseSize)
-            .clip(CircleShape)
-            .border(Dimens.snackbarGlassBorderWidth, borderColor, CircleShape)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
-            )
-            .semantics { contentDescription = description },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = AppIcons.Close,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(Dimens.snackbarCloseIconSize),
-        )
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun AppSnackbarHostPreview() {
-    MineChatTheme {
-        // 预填一条（show 非挂起，可在 remember 初始化时调用），静态预览即可见
-        val state = remember { AppSnackbarState().apply { show("导入成功") } }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(Dimens.spacingL),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            AppSnackbarHost(state)
-        }
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun AppSnackbarErrorTopPreview() {
-    MineChatTheme {
-        val state = remember {
-            AppSnackbarState().apply { show("网络连接超时，请检查后重试", AppSnackbarType.Error) }
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(Dimens.spacingL),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            AppSnackbarHost(state, placement = AppSnackbarPlacement.Top)
         }
     }
 }

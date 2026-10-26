@@ -20,8 +20,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.AppSnackbarHost
-import com.mine.minechat.core.designsystem.component.AppSnackbarState
 import com.mine.minechat.core.designsystem.component.AppSnackbarType
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
@@ -73,7 +71,6 @@ fun LogcatScreen(
 
     LogcatContent(
         uiState = uiState,
-        snackbarState = snackbarState,
         onBack = onBack,
         onStartClick = viewModel::onStartClick,
         onStopClick = viewModel::onStopClick,
@@ -85,7 +82,6 @@ fun LogcatScreen(
 @Composable
 private fun LogcatContent(
     uiState: LogcatUiState,
-    snackbarState: AppSnackbarState,
     onBack: () -> Unit,
     onStartClick: () -> Unit,
     onStopClick: () -> Unit,
@@ -107,7 +103,6 @@ private fun LogcatContent(
     SettingsPage(
         title = stringResource(R.string.logcat_title),
         onBack = onBack,
-        snackbarHost = { AppSnackbarHost(snackbarState) },
         topBarActions = {
             LogcatTopBarActions(
                 phase = uiState.phase,
@@ -186,7 +181,6 @@ private fun LogcatPreview() {
                 lineCount = 4,
                 exportFileName = "logcat-20260909-210344.log",
             ),
-            snackbarState = rememberAppSnackbarState(),
             onBack = {},
             onStartClick = {},
             onStopClick = {},

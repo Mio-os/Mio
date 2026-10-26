@@ -13,13 +13,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import com.mine.minechat.core.designsystem.component.AppSnackbarHost
-import com.mine.minechat.core.designsystem.component.AppSnackbarState
 import com.mine.minechat.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.minechat.core.designsystem.component.EmptyStateHint
 import com.mine.minechat.core.designsystem.component.EntityCard
 import com.mine.minechat.core.designsystem.component.SettingsPage
-import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -29,18 +26,18 @@ import com.mine.minechat.feature.preset.PresetUiState
 import com.mine.minechat.feature.preset.R
 
 /**
- * 预设列表页无状态骨架：公共 SettingsPage（右上 + 新建 / snackbar 槽）+ 卡片列表 + 三点操作弹层 + 删除确认；
+ * 预设列表页无状态骨架：公共 SettingsPage（右上 + 新建；提示条走全局单宿主（app 根层 AppSnackbarRoot），本页不再挂槽）
+ * + 卡片列表 + 三点操作弹层 + 删除确认；
  * 自 Screen 拆出守 200 行软上限。
  *
  * 2026-09-26 ④ A批拆包：主件只留顶栏态 + 弹层目标态 + 挂载顺序；顶栏 / 列表列（scrollBehavior 随迁）/
  * 三点弹层（实时项解析随迁）/ 删除确认各自内聚为私有子件。
- * 2026-10-02 空态统一批：手搭 Scaffold 迁回 SettingsPage 骨架（吃新增 snackbarHost 槽），
+ * 2026-10-02 空态统一批：手搭 Scaffold 迁回 SettingsPage 骨架（提示条走全局单宿主（app 根层 AppSnackbarRoot），本页不再挂槽），
  * 空态改 EmptyStateHint 双轴居中（contentScrollable 随列表空/非空切换——滚动容器内无法垂直居中）。
  */
 @Composable
 internal fun PresetListContent(
     uiState: PresetUiState,
-    snackbarState: AppSnackbarState,
     onBack: () -> Unit,
     onPresetClick: (String) -> Unit,
     onCreateClick: () -> Unit,
@@ -62,7 +59,6 @@ internal fun PresetListContent(
                 )
             }
         },
-        snackbarHost = { AppSnackbarHost(snackbarState) },
         contentScrollable = uiState.presets.isNotEmpty(),
     ) {
         if (uiState.presets.isEmpty()) {
@@ -163,7 +159,6 @@ private fun PresetListContentPreview() {
                     PresetListItem("p2", "角色扮演增强"),
                 ),
             ),
-            snackbarState = rememberAppSnackbarState(),
             onBack = {},
             onPresetClick = {},
             onCreateClick = {},

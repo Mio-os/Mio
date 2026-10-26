@@ -55,7 +55,6 @@ fun PresetScreen(
 
     PresetListContent(
         uiState = uiState,
-        snackbarState = snackbarState,
         onBack = onBack,
         onPresetClick = onPresetClick,
         onCreateClick = { showCreateDialog = true },

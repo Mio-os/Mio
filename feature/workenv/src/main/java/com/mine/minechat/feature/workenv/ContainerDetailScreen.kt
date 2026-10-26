@@ -10,8 +10,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.AppSnackbarHost
-import com.mine.minechat.core.designsystem.component.AppSnackbarState
 import com.mine.minechat.core.designsystem.component.AppSnackbarType
 import com.mine.minechat.core.designsystem.component.ConfirmDialog
 import com.mine.minechat.core.designsystem.component.EmptyStateHint
@@ -48,7 +46,6 @@ fun ContainerDetailScreen(
     }
     ContainerDetailScreenContent(
         uiState = uiState,
-        snackbarState = snackbarState,
         onBack = onBack,
         onInstallClick = viewModel::onInstallClick,
         onReinstallClick = viewModel::onReinstallClick,
@@ -62,7 +59,6 @@ fun ContainerDetailScreen(
 @Composable
 private fun ContainerDetailScreenContent(
     uiState: ContainerDetailUiState,
-    snackbarState: AppSnackbarState,
     onBack: () -> Unit,
     onInstallClick: () -> Unit,
     onReinstallClick: () -> Unit,
@@ -74,7 +70,6 @@ private fun ContainerDetailScreenContent(
     SettingsPage(
         title = container?.info?.displayName ?: stringResource(R.string.workenv_container_detail_title),
         onBack = onBack,
-        snackbarHost = { AppSnackbarHost(snackbarState) },
     ) {
         if (container == null) {
             EmptyStateHint(
@@ -125,7 +120,6 @@ private fun ContainerDetailScreenNotInstalledPreview() {
                     status = LinuxEnvStatus.NotInstalled,
                 ),
             ),
-            snackbarState = rememberAppSnackbarState(),
             onBack = {},
             onInstallClick = {},
             onReinstallClick = {},
@@ -160,7 +154,6 @@ private fun ContainerDetailScreenInstalledPreview() {
                     ),
                 ),
             ),
-            snackbarState = rememberAppSnackbarState(),
             onBack = {},
             onInstallClick = {},
             onReinstallClick = {},

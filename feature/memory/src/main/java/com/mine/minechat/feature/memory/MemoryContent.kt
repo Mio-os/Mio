@@ -43,7 +43,6 @@ internal fun AssistantMemoryContent(
     onTogglePin: ((MemoryFile, Boolean) -> Unit)? = null,
     onMove: ((Int, Int) -> Unit)? = null,
     onDragFinished: (() -> Unit)? = null,
-    snackbarHost: @Composable () -> Unit = {},
 ) {
     SettingsTabsPage(
         title = title,
@@ -55,7 +54,6 @@ internal fun AssistantMemoryContent(
         selectedTab = tab,
         onTabSelect = onTabSelect,
         horizontalPadding = true,
-        snackbarHost = snackbarHost,
         // 顶栏只留「新建」；历史/手动沉淀挪到底部两圆（2026-10-22，与提供商页同语言）
         topBarActions = {
             IconButton(onClick = onAddFile) {

@@ -42,7 +42,6 @@ fun WorkEnvDetailScreen(
     )
     WorkEnvDetailContent(
         uiState = uiState,
-        snackbarState = snackbarState,
         onBack = onBack,
         onTabSelect = viewModel::onTabSelect,
         onNameChange = viewModel::onNameChange,

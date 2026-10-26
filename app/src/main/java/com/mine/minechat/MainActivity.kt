@@ -20,6 +20,7 @@ import com.mine.minechat.feature.chat.ChatSessionNavigator
 import com.mine.minechat.feature.logcat.CrashFallbackScreen
 import com.mine.minechat.feature.logcat.CrashReportStore
 import com.mine.minechat.navigation.AppNavHost
+import com.mine.minechat.navigation.AppSnackbarRoot
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import org.koin.android.ext.android.getKoin
 
@@ -79,18 +80,22 @@ class MainActivity : ComponentActivity() {
                     withFrameNanos { }
                     reportFullyDrawn()
                 }
-                if (showCrashFallback) {
-                    CrashFallbackScreen(
-                        onEnterApp = {
-                            crashStore.clearCrashMarker()
-                            recreate()
-                        },
-                    )
-                } else {
-                    AppNavHost(
-                        deepLinkSessionId = deepLinkSessionId.value,
-                        onDeepLinkConsumed = { deepLinkSessionId.value = null },
-                    )
+                // 提示条全局单宿主（2026-10-26）：唯一一份 AppSnackbarState + 唯一宿主，
+                // 挂在导航容器之外 ⇒ 参照系恒为整个窗口，换页不重挂（详见 AppSnackbarRoot）
+                AppSnackbarRoot {
+                    if (showCrashFallback) {
+                        CrashFallbackScreen(
+                            onEnterApp = {
+                                crashStore.clearCrashMarker()
+                                recreate()
+                            },
+                        )
+                    } else {
+                        AppNavHost(
+                            deepLinkSessionId = deepLinkSessionId.value,
+                            onDeepLinkConsumed = { deepLinkSessionId.value = null },
+                        )
+                    }
                 }
             }
         }

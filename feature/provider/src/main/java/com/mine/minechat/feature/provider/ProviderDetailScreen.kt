@@ -5,13 +5,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.AppSnackbarHost
-import com.mine.minechat.core.designsystem.component.AppSnackbarState
+import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
 import com.mine.minechat.feature.provider.component.ProviderDetailContent
 import org.koin.androidx.compose.koinViewModel
 
@@ -32,7 +30,7 @@ fun ProviderDetailScreen(
     var showAdd by rememberSaveable { mutableStateOf(false) }
     var showPicker by rememberSaveable { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
-    val snackbarState = remember { AppSnackbarState() }
+    val snackbarState = rememberAppSnackbarState()
 
     LaunchedEffect(providerId) { viewModel.load(providerId) }
     LaunchedEffect(Unit) { viewModel.events.collect { snackbarState.show(it) } }
@@ -66,6 +64,5 @@ fun ProviderDetailScreen(
             viewModel.onRefreshModels()
             showPicker = true
         },
-        snackbarHost = { AppSnackbarHost(snackbarState) },
     )
 }

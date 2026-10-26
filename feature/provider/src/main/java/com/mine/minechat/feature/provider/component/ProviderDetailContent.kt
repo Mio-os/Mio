@@ -48,7 +48,6 @@ internal fun ProviderDetailContent(
     onSave: () -> Unit,
     onTestConnection: () -> Unit,
     onFetchModels: () -> Unit,
-    snackbarHost: @Composable () -> Unit = {},
 ) {
     SettingsTabsPage(
         title = uiState.savedName.ifBlank { stringResource(R.string.provider_title) },
@@ -59,7 +58,6 @@ internal fun ProviderDetailContent(
         ),
         selectedTab = tab,
         onTabSelect = onTabSelect,
-        snackbarHost = snackbarHost,
         bottomBarLeading = {
             if (tab == 0) {
                 SegmentTabAction(

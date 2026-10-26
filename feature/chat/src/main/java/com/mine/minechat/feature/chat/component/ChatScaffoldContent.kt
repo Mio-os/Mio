@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,16 +20,11 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.mine.minechat.core.designsystem.component.AppSnackbarHost
-import com.mine.minechat.core.designsystem.component.AppSnackbarPlacement
-import com.mine.minechat.core.designsystem.component.AppSnackbarState
-import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.ChatHeaderStyle
 import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.minechat.feature.chat.ChatUiState
-import com.mine.minechat.feature.chat.message.LocalSnackbarState
 import com.mine.minechat.feature.chat.LruMap
 import com.mine.minechat.feature.chat.composer.ComposerBar
 import com.mine.minechat.feature.chat.composer.ComposerBindings
@@ -49,12 +43,13 @@ import com.mine.minechat.feature.chat.message.SavedScrollStore
  * 2026-09-27 阶段 5：内容槽改包 [Box]，顶部叠「正在加载更早」浮条（[LoadOlderChip]，**不进列表 item**），
  * [onLoadOlder] 经切换器透传给列表（旧槽不吃当前会话的分页态，同 `generating` 闸）。
  * 2026-10-02：提示条自 Scaffold snackbarHost 底部槽迁入内容 [Box] 顶部 overlay（Top 放置 + 玻璃一闸联动）。
+ * 2026-10-26 全局单宿主化：宿主整条迁出本层（唯一宿主 = app 根层 `AppSnackbarRoot`），本层只剩
+ * Scaffold + 顶栏 + 输入栏 + 分页浮条——签名去掉 `snackbarState` 一参。
  */
 @Composable
 internal fun ChatScaffoldContent(
     uiState: ChatUiState,
     composer: ComposerBindings,
-    snackbarState: AppSnackbarState,
     displayConfig: MessageDisplayConfig,
     skin: DisplaySkinHandle?,
     macroEvaluator: DisplayMacroEvaluator? = null,
@@ -147,14 +142,15 @@ internal fun ChatScaffoldContent(
         } else {
             0.dp
         }
-        // 顶部同层浮层（分页浮条 / 提示条）要让开整条：普通形态顶栏已占布局高度，简洁形态要自己躲
+        // 顶部同层浮层（分页浮条）要让开整条：普通形态顶栏已占布局高度，简洁形态要自己躲
         val overlayTopPadding = listInnerPadding.calculateTopPadding() + listContentTopInset +
             if (chatHeaderStyle == ChatHeaderStyle.Simple) Dimens.spacingS else Dimens.spacingM
-        // 内容槽 = 骨架内容 + 分页浮条 overlay + 顶部提示条：浮条**不进 LazyColumn item**（加 item 会整体平移下标，
-        // 污染位置记忆与预取阈值，理由见 [LoadOlderChip]）；顶栏下方的位置由本层自消费 innerPadding 给出
-        // 提示条通道（二十拍 2026-10-18）：消息树深处（代码卡长按复制等）经 [LocalSnackbarState] 直接发条
-        CompositionLocalProvider(LocalSnackbarState provides snackbarState) {
-            Box {
+        // 内容槽 = 骨架内容 + 分页浮条 overlay：浮条**不进 LazyColumn item**（加 item 会整体平移下标，
+        // 污染位置记忆与预取阈值，理由见 [LoadOlderChip]）；顶栏下方的位置由本层自消费 innerPadding 给出。
+        // 提示条（2026-10-26 全局单宿主化）：**本层不再挂宿主**——唯一宿主在 app 根层 `AppSnackbarRoot`
+        // （导航容器之外、Top 放置、safeDrawing inset 自适应）；消息树深处照旧直接
+        // `rememberAppSnackbarState().show(...)` 发条，不再经 CompositionLocal 中转。
+        Box {
             ChatSessionSwitcher(
                 uiState = uiState, contentCache = contentCache, displayConfig = displayConfig,
                 skin = skin, macroEvaluator = macroEvaluator, savedScroll = savedScroll,
@@ -171,17 +167,6 @@ internal fun ChatScaffoldContent(
                     // 简洁形态顶栏不占布局高度 ⇒ 浮条按浮动顶栏常量让位，避免压在圆按钮上
                     .padding(top = overlayTopPadding),
             )
-            // 提示条（2026-10-02 自 Scaffold snackbarHost 底部槽迁入）：内容区顶部悬浮，同 LoadOlderChip 模式——
-            // 聊天页视线焦点与键盘都在底部，报错落顶部更易被观察且 IME 免疫；语义双色恒 MineSolid 配方
-            // （玻璃线已退出 snackbar 槽，方案 D7），glassBlur 仅选风格包；与分页浮条同现时本条 z 序在上（3s 瞬时重叠可接受）
-            AppSnackbarHost(
-                state = snackbarState,
-                placement = AppSnackbarPlacement.Top,
-                glassBlur = composer.glassBlur,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = overlayTopPadding),
-            )
             // 简洁形态顶栏：**叠在内容之上**（不进 Scaffold topBar 槽 ⇒ 零布局高度），
             // 故消息真的从两颗圆按钮之间/之下穿过；命中区只有两颗圆本身，行自身不拦截触摸。
             if (chatHeaderStyle == ChatHeaderStyle.Simple) {
@@ -195,7 +180,6 @@ internal fun ChatScaffoldContent(
                         // 状态栏（edge-to-edge）让位：悬浮顶栏必须自己躲开刘海/状态栏
                         .windowInsetsPadding(WindowInsets.statusBars),
                 )
-            }
             }
         }
     }
@@ -214,7 +198,6 @@ private fun ChatScaffoldContentPreview() {
         ChatScaffoldContent(
             uiState = ChatUiState(),
             composer = ComposerBindings(modelName = "gpt-4o"),
-            snackbarState = rememberAppSnackbarState(),
             displayConfig = MessageDisplayConfig(),
             skin = null,
             onMenuClick = {},

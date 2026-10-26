@@ -3,6 +3,19 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-26 · 提示条改「全局单宿主」（对拍 rikkahub Toaster：参照系 = 窗口 + safeDrawing inset 自适应 + 顶部恒定位）
+
+- **触发**：用户问「弹窗位置现在是怎么算的？主页面以什么为相对位置，绝对还是相对？其他页面呢」，随后指定参照 `D:\Mine\rikkahub` 问其口径。查证 rikkahub = 全 App 唯一 `Toaster` 挂在 `AppRoutes` 根 Box 的 `NavDisplay` 之后（`Modifier.align(TopCenter)` + `windowInsetsPadding(safeDrawing.only(Top+Horizontal))` + `padding(16/8)` + `widthIn(max=480)`），参照系是**窗口**而非页面；我方现状是三种参照系并存（chat 内容 Box 顶部 overlay 常量推算 / 列表页 Scaffold snackbarHost 槽 / 弹层内自挂），用户拍板重写。
+- **改动 · 通道**：`AppSnackbar.kt` 新增 `LocalAppSnackbarState`（`staticCompositionLocalOf<AppSnackbarState?>`），`rememberAppSnackbarState()` 改为「全局态优先，无根层时 remember 本地态」——**页面调用点签名零改动**，但拿到的已是同一份全局态（@Preview 仍自洽）。
+- **改动 · 宿主**：新增 `app/navigation/AppSnackbarRoot.kt`（provide 唯一 state + 在内容之后挂唯一 `AppSnackbarHost`），`MainActivity.setContent` 内包住「崩溃兜底页 / AppNavHost」两支；`AppSnackbarHost` 在 `Top` 放置时自带 `windowInsetsPadding(safeDrawing.only(Top + Horizontal))`（读系统实值，**不再靠常量推算状态栏/顶栏**），`Bottom` 只留给独立窗口层自挂（不重复避让）。
+- **改动 · 清理**：删掉 20 处页面级宿主与槽——`SettingsPage`/`SettingsTabsPage` 的 `snackbarHost` 形参整条删除；`ChatScaffoldContent` 的顶部 overlay 宿主 + `snackbarState` 形参 + `LocalSnackbarState` provide 全部拆除（`ChatScreen` 不再向下传态）；`message/LocalSnackbarState.kt` **删除**（`MarkdownCodeBlock`/`ToolDiffBlock` 改直读 `rememberAppSnackbarState()`）；worldbook/assistant/regex/preset/provider/memory/workenv/logcat/datamanage 各页删槽、删形参与转发、KDoc 旧措辞改写；`CrashFallbackScreen` 去掉「仅为托宿主」的单子 Box。**功能修正（防静默）**：ProviderDetail/Memory/SessionMemory/AssistantMemory/DataManage 五处原为 `remember { AppSnackbarState() }` 层内私有态，宿主迁走后会无人渲染 ⇒ 一律改 `rememberAppSnackbarState()`。
+- **例外保留**：`NetworkLogDetailSheet`（ModalBottomSheet = 独立窗口层）仍层内自挂，但改为 `remember { AppSnackbarState() }` 私有态——用全局态会与根层宿主**重复渲染**同一份。
+- **顺带拆分**：`AppSnackbar.kt` 撞 300 硬门 ⇒ 条子本体/关闭钮/预览拆至 `AppSnackbarContent.kt`（`internal AppSnackbarContent`）。
+- **规则**：`design/claude/ui-rules.md` 新增 **§3.13「提示条 = 全局单宿主」**（唯一宿主位置/参照系、发条口径、禁止清单、层内例外），并把 §4 两条骨架参数面里的 `snackbarHost` 描述改为「一律没有该槽」。
+- **文档**：FILETREE 同步（+`AppSnackbarRoot.kt` / +`AppSnackbarContent.kt` / −`LocalSnackbarState.kt`，MainActivity / ChatScaffoldContent / SettingsPage / SettingsTabsPage / AppSnackbar / 九处页面条目改写）。
+- **验证**：`:app:compileDebugKotlin` 全绿；`lineGate` 硬门通过（13 个 `*Screen.kt` 软上限告警为既有存量）；单测（排除 `:feature:tools` 存量坏测试）全绿——`AssistantLocalToolsViewModelTest` 仍引用已改名前的 `vm.assistant`（VM 在 562101c3 改成 `config`，测试未跟），属既有欠账、与本次无关。APK 已出（`minechat-debug-20261026-17-23.apk`），**未装机**（`adb devices` 无设备）。UI 观感待用户验收（不自查界面）。
+- **回滚点**：tag `rollback-snackbar-20261026`（= 本次改动前 HEAD `cac8b7a8`）。
+
 ## 2026-10-26 · 详情页高度改「自适应+封顶」、参数页删说明分区、修滑条拖不动（M3 state 重载不回写）
 
 - **触发**：用户令「① 第一次动态分开 ② 第二次把参数页下面那个说明删掉 ③ 思考等级无法左右滑动——先编辑再给原因」。

@@ -2,11 +2,8 @@ package com.mine.minechat.feature.datamanage.component
 
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import com.mine.minechat.core.designsystem.component.AppSnackbarHost
-import com.mine.minechat.core.designsystem.component.AppSnackbarState
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.component.settingsEntryItem
@@ -16,7 +13,6 @@ import com.mine.minechat.feature.datamanage.R
 
 @Composable
 internal fun DataManageScreenContent(
-    snackbarState: AppSnackbarState,
     onBack: () -> Unit,
     onExportClick: () -> Unit,
     onImportClick: () -> Unit,
@@ -24,7 +20,6 @@ internal fun DataManageScreenContent(
     SettingsPage(
         title = stringResource(R.string.datamanage_title),
         onBack = onBack,
-        snackbarHost = { AppSnackbarHost(snackbarState) },
     ) {
         CardGroup(title = { Text(stringResource(R.string.datamanage_title)) }) {
             settingsEntryItem(
@@ -48,7 +43,6 @@ internal fun DataManageScreenContent(
 private fun DataManageScreenPreview() {
     MineChatTheme {
         DataManageScreenContent(
-            snackbarState = remember { AppSnackbarState() },
             onBack = {},
             onExportClick = {},
             onImportClick = {},

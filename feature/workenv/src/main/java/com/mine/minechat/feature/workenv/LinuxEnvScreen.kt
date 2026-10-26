@@ -11,8 +11,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.AppSnackbarHost
-import com.mine.minechat.core.designsystem.component.AppSnackbarState
 import com.mine.minechat.core.designsystem.component.AppSnackbarType
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
@@ -47,7 +45,6 @@ fun LinuxEnvScreen(
     }
     LinuxEnvScreenContent(
         uiState = uiState,
-        snackbarState = snackbarState,
         onBack = onBack,
         onContainerClick = onContainerClick,
         onAddClick = viewModel::onAddClick,
@@ -66,7 +63,6 @@ fun LinuxEnvScreen(
 @Composable
 private fun LinuxEnvScreenContent(
     uiState: LinuxEnvUiState,
-    snackbarState: AppSnackbarState,
     onBack: () -> Unit,
     onContainerClick: (String) -> Unit,
     onAddClick: () -> Unit,
@@ -83,7 +79,6 @@ private fun LinuxEnvScreenContent(
     SettingsPage(
         title = stringResource(R.string.workenv_linux_title),
         onBack = onBack,
-        snackbarHost = { AppSnackbarHost(snackbarState) },
         topBarActions = {
             IconButton(onClick = onAddClick) {
                 Icon(AppIcons.Add, contentDescription = stringResource(R.string.workenv_container_add_title))
@@ -122,7 +117,6 @@ private fun LinuxEnvScreenEmptyPreview() {
     MineChatTheme {
         LinuxEnvScreenContent(
             uiState = previewState(emptyList()),
-            snackbarState = rememberAppSnackbarState(),
             onBack = {},
             onContainerClick = {},
             onAddClick = {},
@@ -173,7 +167,6 @@ private fun LinuxEnvScreenListPreview() {
                     ),
                 ),
             ),
-            snackbarState = rememberAppSnackbarState(),
             onBack = {},
             onContainerClick = {},
             onAddClick = {},

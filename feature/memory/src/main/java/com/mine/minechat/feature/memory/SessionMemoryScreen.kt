@@ -4,13 +4,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.AppSnackbarHost
-import com.mine.minechat.core.designsystem.component.AppSnackbarState
+import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.MemoryScope
@@ -40,7 +38,7 @@ fun SessionMemoryScreen(
     val runs by viewModel.runs.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
 
-    val snackbarState = remember { AppSnackbarState() }
+    val snackbarState = rememberAppSnackbarState()
     LaunchedEffect(message) {
         message?.let { snackbarState.show(it); viewModel.consumeMessage() }
     }
@@ -85,6 +83,5 @@ fun SessionMemoryScreen(
         onTogglePin = viewModel::setPinned,
         onMove = viewModel::onMove,
         onDragFinished = viewModel::onDragFinished,
-        snackbarHost = { AppSnackbarHost(snackbarState) },
     )
 }

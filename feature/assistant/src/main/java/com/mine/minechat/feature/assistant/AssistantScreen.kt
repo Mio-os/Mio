@@ -18,8 +18,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.feature.assistant.R
-import com.mine.minechat.core.designsystem.component.AppSnackbarHost
-import com.mine.minechat.core.designsystem.component.AppSnackbarState
 import com.mine.minechat.core.designsystem.component.AppSnackbarType
 import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
 import com.mine.minechat.core.designsystem.component.ConfirmDeleteDialog
@@ -81,7 +79,6 @@ fun AssistantScreen(
 
     AssistantScreenContent(
         uiState = uiState,
-        snackbarState = snackbarState,
         onBack = onBack,
         onCreateClick = { showCreateDialog = true },
         onAssistantClick = onAssistantClick,
@@ -115,13 +112,12 @@ fun AssistantScreen(
 /**
  * 列表页无状态骨架（2026-09-26 ④ A批拆包）：主件只留弹层目标态 + 挂载顺序；
  * 菜单弹层 / 删除确认各自内聚为私有子件。
- * 2026-10-02 空态统一批：手搭 Scaffold 迁回 SettingsPage 骨架（吃新增 snackbarHost 槽），
+ * 2026-10-02 空态统一批：手搭 Scaffold 迁回 SettingsPage 骨架（提示条走全局单宿主（app 根层 AppSnackbarRoot），本页不再挂槽），
  * 空态改 EmptyStateHint 双轴居中（contentScrollable 随列表空/非空切换；此前列表为空整页空白）。
  */
 @Composable
 private fun AssistantScreenContent(
     uiState: AssistantUiState,
-    snackbarState: AppSnackbarState,
     onBack: () -> Unit,
     onCreateClick: () -> Unit,
     onAssistantClick: (String) -> Unit,
@@ -143,7 +139,6 @@ private fun AssistantScreenContent(
                 )
             }
         },
-        snackbarHost = { AppSnackbarHost(snackbarState) },
         contentScrollable = uiState.assistants.isNotEmpty(),
     ) {
         if (uiState.assistants.isEmpty()) {
@@ -241,7 +236,6 @@ private fun AssistantScreenPreview() {
                     AssistantListItem("a2", "默认助手（副本）", "默", "Claude Sonnet 5"),
                 )
             ),
-            snackbarState = rememberAppSnackbarState(),
             onBack = {},
             onCreateClick = {},
             onAssistantClick = {},

@@ -11,10 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import com.mine.minechat.core.designsystem.component.AppSnackbarHost
-import com.mine.minechat.core.designsystem.component.AppSnackbarState
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
-import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -25,15 +22,15 @@ import com.mine.minechat.feature.workenv.WorkEnvDetailUiState
 
 /**
  * 详情页无状态骨架（自 `WorkEnvDetailScreen` 拆出，守 Screen 200 行门）：套 [SettingsTabsPage]
- * （折叠顶栏 + 键盘 inset + snackbar 槽由骨架统一消费），「文件 / 设置」两页签分发拆
+ * （折叠顶栏 + 键盘 inset 由骨架统一消费），「文件 / 设置」两页签分发拆
  * [WorkEnvDetailTabBody]，弹层挂载拆 [WorkEnvDetailOverlays]。
  * 「导入文件」入口 = 顶栏右上「+」（仅文件页签显示）；顶栏标题 = 实体名（改名实时跟随，
  * 300ms 防抖落库在 VM）；名称输入框住设置页签第一位。
+ * 提示条走全局单宿主（app 根层 AppSnackbarRoot），本页不再挂槽。
  */
 @Composable
 internal fun WorkEnvDetailContent(
     uiState: WorkEnvDetailUiState,
-    snackbarState: AppSnackbarState,
     onBack: () -> Unit,
     onTabSelect: (Int) -> Unit,
     onNameChange: (String) -> Unit,
@@ -61,7 +58,6 @@ internal fun WorkEnvDetailContent(
         onTabSelect = onTabSelect,
         onBack = onBack,
         horizontalPadding = true,
-        snackbarHost = { AppSnackbarHost(snackbarState) },
         topBarActions = { WorkEnvImportAction(visible = uiState.tab == 0, onClick = onImportClick) },
     ) { animatedTab ->
         WorkEnvDetailTabBody(
@@ -195,7 +191,6 @@ private fun WorkEnvDetailFilesTabPreview() {
     MineChatTheme {
         WorkEnvDetailContent(
             uiState = previewUiState(tab = 0),
-            snackbarState = rememberAppSnackbarState(),
             onBack = {},
             onTabSelect = {},
             onNameChange = {},
@@ -220,7 +215,6 @@ private fun WorkEnvDetailSettingsTabPreview() {
     MineChatTheme {
         WorkEnvDetailContent(
             uiState = previewUiState(tab = 1),
-            snackbarState = rememberAppSnackbarState(),
             onBack = {},
             onTabSelect = {},
             onNameChange = {},

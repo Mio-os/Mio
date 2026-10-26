@@ -274,13 +274,28 @@ object AppIcons {
 
 ---
 
+### 3.13 提示条 = 全局单宿主（2026-10-26 用户拍板按 rikkahub 口径重写，铁律）
+
+**唯一宿主**：`AppSnackbarRoot`（`app/navigation/AppSnackbarRoot.kt`）在 `MainActivity.setContent` 内包住全部页面，内部挂**全项目唯一一处** `AppSnackbarHost`：
+- 位置 = `Top` 放置 + `Modifier.align(TopCenter)`，参照系 = **Activity 根盒顶边（= 整个窗口）**，挂在**导航容器之外** ⇒ 换页/进详情/开抽屉都不重挂，位置恒定；
+- 避让 = `WindowInsets.safeDrawing.only(Top + Horizontal)` **系统 inset 实值**（状态栏/刘海/横屏侧挖孔自动跟随，**禁止写常量**）；
+- 独立窗口层例外：`ModalBottomSheet` / Dialog 是另一套 window，屏幕级宿主会被盖住 ⇒ 只有这种场合允许层内自挂（本地 `remember { AppSnackbarState() }` + `Bottom` 宿主，参照系 = 弹层盒子底边）。**层内禁止用 `rememberAppSnackbarState()`**——那拿到的是全局态，会与根层宿主重复渲染同一份。
+
+**发条口径**：页面/消息树一律 `rememberAppSnackbarState().show(msg[, AppSnackbarType.Error])`。`rememberAppSnackbarState()` = `LocalAppSnackbarState.current ?: remember { AppSnackbarState() }`：根层提供就是那一份全局态，`@Preview` 无根层时自动退化为本地态（预览不需要额外接线）。
+
+**禁止清单**：页面/Screen/Content 自挂 `AppSnackbarHost`、给公共骨架加 `snackbarHost` 槽、为让位提示条写「状态栏 + 顶栏高度」这类常量推算、以及在 `Scaffold(snackbarHost = ...)` 槽里放自家宿主——均为违规形态（2026-10-26 前的实现即此类：chat 顶部 overlay + 列表页 Scaffold 底槽 + 弹层内自挂，三种参照系并存）。
+
+**不变的部分**：语义只两色（Success 绿 / Error 红）；抢占式单条、3 秒计时、右上角圆叉手动关闭、满宽横条左对齐、`snackbarMaxWidth` 封顶——这些是外观与行为口径，与宿主位置无关。
+
+---
+
 ## 4. MR 参考边界（页面脱钩，仅数据处理逻辑 + 配色可参考）
 
 - 参考项目 **MR（`D:\Mine\MR`）**只允许参考两类东西：① **数据处理逻辑**（SillyTavern 兼容语义：字段含义、导入导出、提示词拼装顺序等）；② **配色**——拿不准的颜色（色值、色槽、明暗、tint、logo 用色）先翻 MR 对应实现，**照搬，不要自己猜**。除此之外（页面骨架、交互机制、滚动/键盘策略）**一律自建，不对齐 MR**——MR 自身有缺陷（键盘 inset 手写散落 20+ 处、同类页面骨架拓扑不统一），未明说要参考的就不能去参考。
 - 设置/编辑类页面只准套公共骨架：整页单滚动用 `SettingsPage`，固定页签+页签内滚用 `SettingsTabsPage`；**禁止页面手搭 Scaffold**。**收编史（勿再回退）**：`LogcatScreen`、`McpServerDetailScreen` 曾手搭 Scaffold/顶栏/导航栏，2026-10-25 已收编进公共骨架——前者原借口「骨架自带 verticalScroll 不适用终端列表」在 `contentScrollable = false` 落地后即不成立；后者是 `SettingsTabsPage` 的完整重复实现（Scaffold + TopAppBar + NavigationBar 三重自建）。**判定口径：Screen 里出现 `Scaffold(` / `TopAppBar(` / `NavigationBar(` 即违规**（全屏沉浸页如 Chat，以及根级页 Home/设置主页除外——它们没有返回顶栏语义，见下条）。
 - **不受骨架约束的页面（自建合理，非欠账）**：① 根级/全屏沉浸页 —— `ChatScreen`（聊天主界面，自带毛玻璃背景 + 悬浮顶栏 + 输入栏；子代理入口直接复用同一页，仅会话作用域不同）、`HomeScreen`（双页签容器 + 悬浮底栏，底栏是**真实底部导航**不是页签药丸）、`SettingsScreen`（设置主页，顶栏钉死无返回、内容全出血从悬浮底栏下穿过）；② **经 `component/` 间接套骨架的薄壳页**（Screen 自身不出现骨架调用，属正常分层）—— `PresetScreen`/`ProviderScreen`（→ `XxxListContent`）、`PresetDetailScreen`/`ProviderDetailScreen`/`WorkEnvDetailScreen`（→ `XxxDetailContent`）、`DataManageScreen`（→ `DataManageContent`）、记忆三级 `MemoryScreen`/`AssistantMemoryScreen`/`SessionMemoryScreen`（→ `MemoryContent`）。**判定时勿只看 Screen 文件本身**——间接消费是合法形态。
-- `SettingsPage` 参数面（2026-10-02 扩展）：`snackbarHost`（零参 lambda 直传 Scaffold 同名槽，页面自持 `AppSnackbarState`、槽内写 `{ AppSnackbarHost(snackbarState) }`——需要 snackbar 的页**不再因此手搭 Scaffold**）、`contentScrollable`（false = 内容区不套 verticalScroll、Column 高度有界；列表页/空态双轴居中/自持 LazyColumn 页用，详见 §3.8）。折叠联动不受影响——nestedScroll 连接恒在骨架上，子级滚动位移照样冒泡收顶栏。
-- `SettingsTabsPage` 同款 `snackbarHost` 扩展（2026-10-04，工作环境详情页首用）：语义与 `SettingsPage` 版完全一致，纯增量默认空 lambda，既有五消费页零改动。
+- `SettingsPage` 参数面：`contentScrollable`（false = 内容区不套 verticalScroll、Column 高度有界；列表页/空态双轴居中/自持 LazyColumn 页用，详见 §3.8）、`bottomBar`（可选底栏槽）。折叠联动不受影响——nestedScroll 连接恒在骨架上，子级滚动位移照样冒泡收顶栏。**两骨架一律没有 `snackbarHost` 槽**（2026-10-26 全局单宿主化整条删除，见 §3.13）——页面不得自挂提示条宿主，也不再因此手搭 Scaffold。
+- `SettingsTabsPage` 参数面同款（`bottomBarLeading` / `bottomBarTrailing` / `contentTransition` / `content(animatedTab)` 等），**同样没有 `snackbarHost` 槽**：需要提示条的页签页只需 `rememberAppSnackbarState().show(...)`，宿主在 app 根层（§3.13）。
 - **页签条 = 底部悬浮药丸（2026-10-07 批一底部化 + 同日悬浮/宽度/人因学三轮修正，用户拍板）**：`SettingsTabsPage` 的 `tabs`/`selectedTab`/`onTabSelect` 是骨架参数，页签条由骨架渲染为**悬浮覆盖层**（content 全高，`SegmentTabRow` 药丸浮于内容之上 + 投影，内容从条底下穿过——世界书悬浮「添加条目」按钮同款语义）——**调用方 content 里禁止自放页签条**；tabs 传 null = 单页形态（世界书详情同款借用）。**宽度动态撑开（禁止写死）**：左右各留 `pageSideInset` 屏幕边距，药丸在范围内 `fillMaxWidth` 撑满、分段 `weight(1f)` 等分（纯 wrap 随文字 =「小虫」被用户否决；wrap 模式残留 `fillMaxSize` 曾致首段吃满全宽、余段推出屏——悬浮 wrap 结构里子项禁用无约束 fillMaxSize）。**人因学位置/尺寸**：底边距 `segmentTabBottomMargin` 28dp（12dp 贴底被用户判「太低」——落拇指遮挡区 + 周边视野边缘 + 悬浮感不成立）；段高 36 / 容器 44dp（iOS HIG 触控甜区）；分段 Surface 需 `LocalMinimumInteractiveComponentEnforcement=false`（否则 M3 48dp 最小触达把布局撑虚胖）。**键盘沉降内置**：键盘弹出悬浮条沉降隐藏、收起浮回（IME inset 快照态驱动），页面零代码。**宿主滚动容器底部避让规约：各 tab 的列表/表单滚动容器 bottom = `Dimens.segmentTabClearance`**（108dp，内容可穿、静止时最后内容露在条上方；世界书悬浮「添加条目」按钮仍用 `fabClearance`=88，两 token 分工）。选中段 = `surfaceBright` 浮起胶囊（原 primaryContainer 品牌蓝「太重」同日收敛；再早「选中段与容器同色」缺陷批一修复）。**页边距 = 排版留白，不是动画裁剪边界（2026-10-24 用户裁定「纸」语义）**：`horizontalPadding = true` 时 `pageSideInset` 在**页签形态下沉到滑动页内部**（随内容一起滑），`clipToBounds` 裁剪盒回到**整屏宽**——旧版挂在外层，裁剪矩形 = 屏宽−32dp，边距带静止不动，观感是「四周一圈框把内容框住、像被裁了」；单页形态（`tabs == null`）无动画无裁剪，边距仍挂外层、行为逐字不变。裁剪只负责「不画到屏外」，禁止再借它制造内容边界。
 - **页签内容数据必须「按页签可寻址」（2026-10-25 用户逐帧取证，铁律）**：`SettingsTabsPage` 的 `content` 回调入参 `animatedTab` = **该副本自己的页签字号**（离场副本拿旧值、进场副本拿新值），`Slide` 转场靠两份副本各自渲染自己的那一份才能拼成「一张连续胶片」。**页面读全局「当前页签」投影（如 `viewModel.tab` / `uiState.tab` 单值派生的唯一列表）即违规**——点击瞬间该投影已切到新值，两份副本同时重组、离场页被换成新页签数据：左→右时内容原地蒸发、右→左时内容原地冒出，然后才滑一段空动画（与手机翻屏「两页无缝衔接」的根本差别，用户 2026-10-25 逐帧指出）。正确形态 = **VM 暴露按栏/按页签可寻址的多份数据（Map<Key, List<T>>）**，页面在 content 内用 `animatedTab` 取自己那一份；单栏为空是合法独立态（空态页跟着一起滑），不得回落到另一栏。**同病自查清单**：`content(as animatedTab)` 里出现 `selectedTab`/`tab` 派生数据、或 VM 只给单一「当前页签」流 = 违规。无此病参照 = `HomeScreen`（`when (tab)` 按入参分发，两页各自独立，2026-10-25 核）。
 - **硬约束：公共页面骨架必须消费 IME inset（imePadding 内置在骨架里）**——这是 `CursorFollowTextField` 外层顶起（bringIntoView）协议的物理前提；material3 `Scaffold` 的 innerPadding 不含 IME（`ScaffoldDefaults.contentWindowInsets` = systemBars，反编译已证实），骨架不消费键盘 inset 则视口永不压缩、顶起永远空转（历史缺陷：四页手搭骨架全漏 imePadding，键盘盖住多行输入框）。

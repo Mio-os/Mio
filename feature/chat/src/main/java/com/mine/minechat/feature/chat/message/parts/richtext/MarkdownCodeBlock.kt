@@ -21,12 +21,12 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mine.minechat.core.designsystem.component.AppSnackbarType
+import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
 import com.mine.minechat.core.designsystem.theme.codeHighlightColors
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
 import com.mine.minechat.feature.chat.message.parts.respectMessageSurface
 import com.mine.minechat.feature.chat.R
-import com.mine.minechat.feature.chat.message.LocalSnackbarState
 import dev.chrisbanes.haze.HazeState
 
 // 代码块私有尺寸（集中声明，见 design/claude/ui-rules.md §3.7）
@@ -39,8 +39,8 @@ private val CodeLineHeight = 16.sp
  * Markdown 代码块（二十拍 2026-10-18：翻面退役，长按即复制）：
  * 代码内容按 language 做语法着色（python / html+xml / json / kotlin / javascript 五个内建语法，
  * 其余语言与超长内容退化为纯文本）；无标题栏语言标识、无角落复制按钮。
- * **长按整块 = 复制全文**，屏幕顶部浮出绿条「已复制」（[AppSnackbarHost]，[LocalSnackbarState]
- * 通道；弹窗/Preview 内 local 为 null 时静默复制不弹条）。
+ * **长按整块 = 复制全文**，屏幕顶部浮出绿条「已复制」（宿主 = app 根层 `AppSnackbarRoot` 的唯一一处，
+ * 2026-10-26 全局单宿主化；本块只经 `rememberAppSnackbarState()` 发条）。
  *
  * 翻面（双击 Y 轴翻转 → 背面复制钮）连同翻面落位（[com.mine.minechat.feature.chat.message.ListAnchor]
  * / ShiftContent 整链）一并退役：它是最后一个「内容上滚」例外——方向语义随十八拍统一为全顶锚后，
@@ -60,13 +60,15 @@ fun MarkdownCodeBlock(
     copyText: String = code,
 ) {
     val context = LocalContext.current
-    val snackbar = LocalSnackbarState.current
+    // 提示条通道直取全局态（2026-10-26 全局单宿主化，宿主在 app 根层 AppSnackbarRoot）：
+    // 没有根层提供的场合（@Preview）自动退化为本地态，照常静默/自渲染，调用点无需判空
+    val snackbar = rememberAppSnackbarState()
     val copiedTip = stringResource(R.string.chat_copied)
 
     fun copyCode() {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("code", copyText))
-        snackbar?.show(copiedTip, AppSnackbarType.Success)
+        snackbar.show(copiedTip, AppSnackbarType.Success)
     }
 
     val contour = MaterialTheme.shapes.large

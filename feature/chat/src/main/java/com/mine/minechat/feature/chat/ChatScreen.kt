@@ -128,7 +128,9 @@ fun ChatScreen(
     } else {
         null
     }
-    val snackbarState = rememberChatSnackbar(viewModel)
+    // 提示条（2026-10-26 全局单宿主化）：错误/通知只负责发条，宿主在 app 根层 `AppSnackbarRoot`
+    // （导航容器之外的唯一一处）——本页不再把它往下传，页面壳不持有宿主知识
+    rememberChatSnackbar(viewModel)
     val composer = buildComposerBindings(viewModel, notifyGate, modelName, providerType, contextRing, hazeState,
         effectSettings, bundles.currentAssistantId, { showModelPicker = true },
         onHomeClick, onTavernBindingClick, onLocalToolsClick, onMcpClick, onOpenSessionMemory, onOpenSubagent)
@@ -163,7 +165,7 @@ fun ChatScreen(
             },
         ) {
             ChatScaffoldContent(
-                uiState = uiState, composer = composer, snackbarState = snackbarState,
+                uiState = uiState, composer = composer,
                 displayConfig = bundles.displayConfig, skin = displaySkin,
                 macroEvaluator = bundles.macroEvaluator, savedScroll = viewModel.sessionScrolls,
                 onMenuClick = { scope.launch { drawerState.open() } },
