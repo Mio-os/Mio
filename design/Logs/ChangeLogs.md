@@ -9,7 +9,8 @@
 - **【数学】** 新增 `core/designsystem/component/SegmentTabWindow.kt`（纯函数）：`segmentVisibleCount = min(总段数, maxVisible)`；`segmentWindowStart = clamp(selected − (visible−1)/2, 0, count − visible)`（偶数档偏左）。**段数 ≤ 窗口 ⇒ 起点恒 0**，与旧的「全部铺开」形态逐像素一致。
 - **【组件】** `SegmentTabRow` 加参数 `maxVisible: Int = 3`（旧调用点零改动）：改 `BoxWithConstraints` 量内宽 → 等分格宽 `(内宽 − 间距×(n−1))/n` ⇒ 窗口平移 = **整条标签的等距位移**（起点×格距，260ms FastOutSlowIn，首帧 snap），不需要测量回灌；标签层外包 `clipToBounds` 防滑出内容区，窗口外的段 `clickable(enabled=false)` 防裁切区幽灵命中。
 - **【指示器不变】** 拉伸跟随胶囊改为跟「窗口内格位」：窗口平移时格位不变 ⇒ 指示器原地不动、标签从它下面滑过；只有靠边夹紧/跨窗跳选时才走原来的双 spring 拉伸。选中态语义、文字色过渡、44dp 药丸尺寸、无涟漪全部不变。
-- **【验证】** `:core:designsystem:testDebugUnitTest` 新增 `SegmentTabWindowTest` **5 例绿**（不足一窗恒 0 / 十段三档整表 / 奇偶档均偏左 / 单档与非法入参 / 全组合起点永不越界）；`:app:compileDebugKotlin`、`lineGate` 全绿；`:app:assembleRelease` 出包 `minechat-release-20261026-23-41.apk` 已 `adb install -r`（数据保留、零 schema）。回滚点 tag `rollback-20261026-segment-tab-window`。
+- **【真机定罪 · 第 4 段看不见】**用户报「预设页原本 4 段，选到第 3 个时第 4 个没了」→ `adb shell uiautomator dump` 抓 XML 定位：**Row 按「剩余宽度」逐个测量子项**，整条标签（全部段）总宽 > 药丸内宽 ⇒ 固定 `width(dp)` 被 incoming maxWidth 逐段压缩，最后一段直接量成 **0 宽**（XML 里第 3 格还在、第 4 格连 TextView 都没生成）。改法：格子用 **`requiredWidth`**（不受 incoming 约束）+ 外层 `clipToBounds` 裁切，整条允许溢出、窗口位移才真的能露出后面的段。
+- **【验证】** `:core:designsystem:testDebugUnitTest` 新增 `SegmentTabWindowTest` **5 例绿**（不足一窗恒 0 / 十段三档整表 / 奇偶档均偏左 / 单档与非法入参 / 全组合起点永不越界）；`:app:compileDebugKotlin`、`lineGate` 全绿；`:app:assembleRelease` 出包 `minechat-release-20261026-23-41.apk`（含 bug 版）→ 修后重出 `minechat-release-20261026-23-46.apk` 已 `adb install -r`（数据保留、零 schema）。回滚点 tag `rollback-20261026-segment-tab-window`。
 - **【现状说明】** 全仓现有页签页最多 3 段（记忆 sheet 2 / 思考子页 3 / 提供商·工具·知识库详情 2）⇒ **默认 3 在今天没有任何页面触发窗口**，装到机上观感应与改前一模一样；窗口在第 4 段出现那一刻才生效（组件内附 10 段 `@Preview` 可直接点着看）。
 - **【文档】** FILETREE 更新 `SegmentTabRow.kt` 条目 + 新增 `SegmentTabWindow.kt` 与测试节点。
 

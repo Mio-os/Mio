@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalMinimumInteractiveComponentEnforcement
@@ -212,8 +213,11 @@ private fun TabCell(
         label = "segmentTabContentColor",
     )
     Box(
+        // ⚠ 必须 requiredWidth：Row 按剩余宽度逐个测量子项，整条标签（全部段）比药丸宽 ⇒
+        // 普通 width() 会被 incoming maxWidth 夹成 0，最后一段直接测量成 0 宽（2026-10-26 预设页第 4 段
+        // 看不见的根因）；requiredWidth 不受 incoming 约束，整条允许溢出、由外层 clipToBounds 裁切。
         modifier = Modifier
-            .width(slotWidth)
+            .requiredWidth(slotWidth)
             .height(Dimens.segmentTabHeight)
             .clickable(
                 enabled = enabled,
