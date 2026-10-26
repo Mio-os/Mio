@@ -10,6 +10,7 @@ import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.ChatSession
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.GenerationStats
 import com.mine.minechat.core.model.McpServer
 import com.mine.minechat.core.model.McpTransport
@@ -172,12 +173,11 @@ internal fun ChatSession.toEntity(
     pinned = pinned,
     parentSessionId = parentSessionId,
     originMessageId = originMessageId,
-    config = config?.toColumnString(),
     sessionType = sessionType.name,
     depth = depth,
 )
 
-internal fun SessionEntity.toDomain() = ChatSession(
+internal fun SessionEntity.toDomain(config: SessionConfig? = null) = ChatSession(
     id = id,
     title = title,
     assistantId = assistantId,
@@ -187,7 +187,7 @@ internal fun SessionEntity.toDomain() = ChatSession(
     pinned = pinned,
     parentSessionId = parentSessionId,
     originMessageId = originMessageId,
-    config = config.configFromColumn(id),
+    config = config,
     sessionType = runCatching { SessionType.valueOf(sessionType) }.getOrDefault(SessionType.MAIN),
     depth = depth.coerceAtLeast(0),
 )

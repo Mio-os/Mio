@@ -38,11 +38,10 @@ data class SessionEntity(
      */
     @ColumnInfo(name = "origin_message_id") val originMessageId: String? = null,
     /**
-     * 会话配置快照 JSON（v38，#47）：**创建瞬间定型**（首落库读助手当时值整包冻结，助手此后改不回溯）；
-     * 生成组装只读本列，零引用链。null = 新聊天未落库态（懒播种，还没有自己的行）。
-     * 旧 `prompt_mode` 列同批收编退役（键 = config.promptMode）。
+     * ⚠ 2026-10-26（v41）：配置快照**已迁出本表**——`config` 列退役，落到 `config_snapshot` 表
+     * （`scope = 'SESSION'`, `owner_id = 本会话 id`）。领域侧 `ChatSession.config` 保留为投影，
+     * 由 `SessionRepositoryImpl` 读会话时从配置表填充。
      */
-    @ColumnInfo(name = "config") val config: String? = null,
     /** 会话种类（v39）：`MAIN` / `SUBAGENT`；显式列，不从 id 前缀或 parent 是否为空推断。 */
     @ColumnInfo(name = "session_type") val sessionType: String = "MAIN",
     /** 距根会话的层数（v39）：主会话 = 0，直接子代理 = 1，孙代 = 2……。 */

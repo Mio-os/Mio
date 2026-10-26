@@ -57,7 +57,7 @@ val repositoryModule = module {
     single<ProviderRepository> { ProviderRepositoryImpl(get(), get(), RoomTransactionRunner(get())) }
     single<ModelRepository> { ModelRepositoryImpl(get(), get(), get(), RoomTransactionRunner(get())) }
     single<AssistantRepository> { AssistantRepositoryImpl(get(), get(), get(), get()) }
-    single<SessionRepository> { SessionRepositoryImpl(get(), get()) }
+    single<SessionRepository> { SessionRepositoryImpl(get(), get(), get()) }
     // v36 行随消息存亡：消息修剪后顺手扫子代理孤儿行（sweep 口 = 上面 SessionRepository 的实现）
     single<MessageRepository> { MessageRepositoryImpl(get(), get(), get(), { get<SessionRepository>().sweepOrphanChildren() }, RoomTransactionRunner(get())) }
     single<StorageStatsRepository> { StorageStatsRepositoryImpl(get(), get()) }

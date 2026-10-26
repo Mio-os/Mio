@@ -20,6 +20,7 @@ val databaseModule = module {
     single { get<MineChatDatabase>().modelDao() }
     single { get<MineChatDatabase>().assistantDao() }
     single { get<MineChatDatabase>().sessionDao() }
+    single { get<MineChatDatabase>().configSnapshotDao() }
     single { get<MineChatDatabase>().messageDao() }
     single { get<MineChatDatabase>().messagePartDao() }
     single { get<MineChatDatabase>().mcpServerDao() }

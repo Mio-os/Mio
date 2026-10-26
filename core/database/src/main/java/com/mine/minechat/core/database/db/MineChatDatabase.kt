@@ -13,6 +13,7 @@ import com.mine.minechat.core.database.dao.ProviderDao
 import com.mine.minechat.core.database.dao.RegexGroupDao
 import com.mine.minechat.core.database.dao.RegexScriptDao
 import com.mine.minechat.core.database.dao.SessionDao
+import com.mine.minechat.core.database.dao.ConfigSnapshotDao
 import com.mine.minechat.core.database.dao.WorldBookDao
 import com.mine.minechat.core.database.entity.AssistantEntity
 import com.mine.minechat.core.database.entity.AssistantRegexScriptEntity
@@ -27,6 +28,7 @@ import com.mine.minechat.core.database.entity.ProviderEntity
 import com.mine.minechat.core.database.entity.RegexGroupEntity
 import com.mine.minechat.core.database.entity.RegexScriptEntity
 import com.mine.minechat.core.database.entity.SessionEntity
+import com.mine.minechat.core.database.entity.ConfigSnapshotEntity
 import com.mine.minechat.core.database.entity.WorldBookEntity
 import com.mine.minechat.core.database.entity.WorldBookEntryEntity
 
@@ -42,7 +44,11 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
  * `assistant_world_book / assistant_regex_script`（助手↔全局项 多对多引用连接表）；
  * `regex_groups`（全局正则组，成员关系走 regex_scripts.group_id 列，删组仓库层事务级联）。
  *
- * 当前版本 **40**（版本唯一权威 = 下方 `version` 参数；预览期破坏性口径 ⇒ 老库首启清空重建）。
+ * 当前版本 **41**（版本唯一权威 = 下方 `version` 参数；预览期破坏性口径 ⇒ 老库首启清空重建）。
+ * v41（2026-10-26 **配置层表落地**）：新增 `config_snapshot(scope, owner_id, payload, schema_ver, updated_at)`
+ * 三层共表（GLOBAL 出厂种子 / ASSISTANT 助手级 / SESSION 会话级）；会话配置从 `session.config` 列
+ * **迁入该表**（`scope = 'SESSION'`），`session.config` 列随之退役 ⇒ 清库重建。
+ * 领域侧 `ChatSession.config` 保留为**投影**（仓库读会话时从配置表填），调用方零改动。
  * v40（2026-10-26 死开关清算）：`assistant` 删 `stream_output` 列——该开关从未接到请求或渲染上
  * （三协议请求体恒写死 `stream: true`、无「非流式解析」路径），属空壳能力，整项拔除 ⇒ 清库重建。
  * v39（2026-10-25 会话层级显式化）：`session` 加 `session_type`（MAIN/SUBAGENT）与 `depth`
@@ -65,6 +71,7 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
         ProviderEntity::class,
         ModelEntity::class,
         SessionEntity::class,
+        ConfigSnapshotEntity::class,
         MessageEntity::class,
         MessagePartEntity::class,
         McpServerEntity::class,
@@ -99,7 +106,7 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
     // session 加 prompt_mode（可空 = 会话级覆盖，null = 继承助手）⇒ 清库重建（预览期口径；
     // 破坏性已事前预告——用户开工令「开始工作」，2026-10-22 上下文已预告清库范围与 .mcb 备份途径）。
     // ⚠ destructive：清库重建（预览期口径，历史两连清均获用户批准）。
-    version = 40,
+    version = 41,
     // Room 的 exportSchema 缺省为 true ⇒ 必须显式关：无迁移链 = 无 MigrationTestHelper 消费方，
     // 开着只会每 bump 一次多落一个零消费方 JSON（原 schemas/ 24 件已于 2026-10-07 退役）。
     exportSchema = false,
@@ -109,6 +116,7 @@ abstract class MineChatDatabase : RoomDatabase() {
     abstract fun providerDao(): ProviderDao
     abstract fun modelDao(): ModelDao
     abstract fun sessionDao(): SessionDao
+    abstract fun configSnapshotDao(): ConfigSnapshotDao
     abstract fun messageDao(): MessageDao
     abstract fun messagePartDao(): MessagePartDao
     abstract fun mcpServerDao(): McpServerDao

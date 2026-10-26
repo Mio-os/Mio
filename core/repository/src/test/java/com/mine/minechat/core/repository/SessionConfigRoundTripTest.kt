@@ -25,16 +25,13 @@ class SessionConfigRoundTripTest {
 
     @Test
     fun `空 config null 往返不丢`() {
-        val back = session(config = null).toEntity().toDomain()
-        assertNull(back.config)
+        assertNull((null as String?).configFromColumn("s1"))
     }
 
     @Test
     fun `整包真值往返不丢不串`() {
-        val config = fullConfig()
-        val back = session(config = config).toEntity().toDomain()
-        assertNotNull(back.config)
-        val c = back.config!!
+        // v41 起配置行住 config_snapshot 表（payload = 整包 JSON），往返口径仍是这套 codec
+        val c = fullConfig().toColumnString().configFromColumn("s1")!!
         assertEquals(PromptMode.PRESET, c.promptMode)
         assertEquals("tpl-google", c.thinking[ProviderType.Google]?.template)
         assertEquals(listOf("moegirl", "workenv"), c.localTools)
@@ -57,14 +54,13 @@ class SessionConfigRoundTripTest {
 
     @Test
     fun `坏 JSON 回退 null 行不丢`() {
-        val entity = session(config = fullConfig()).toEntity().copy(config = "{ 坏的")
-        assertNull(entity.toDomain().config)
+        assertNull("{ 坏的".configFromColumn("s1"))
     }
 
     /** 同批列防串位：config 在场不挤错 model_id / parent_session_id / 出生锚。 */
     @Test
     fun `同批列一并往返`() {
-        val back = session(config = fullConfig()).toEntity().toDomain()
+        val back = session(config = fullConfig()).toEntity().toDomain(config = fullConfig())
         assertEquals("m1", back.modelId)
         assertEquals(null, back.parentSessionId)
         assertEquals("a1", back.assistantId)
