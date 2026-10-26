@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -50,7 +51,10 @@ internal fun AttachSheet(
     /** 参数（温度 / Top-p）：会话私有配置（2026-10-26），null = 关闭。 */
     onSamplingChange: (temperature: Float?, topP: Float?) -> Unit = { _, _ -> },
     onCompressNow: () -> Unit = {},
+    /** 助手绑定页入口（出厂值面；页面内「打开助手绑定页」行用）。 */
     onBindingClick: () -> Unit = {},
+    /** 注入页 VM（在 ComposerBar 层创建，弹窗只显示；2026-10-26 绑定页重构）。 */
+    promptModeViewModel: PromptModeViewModel? = null,
     /**
      * 「工具」详情页内容（0 = 本地工具 / 1 = MCP）。
      * 工具内容住 `feature:tools`、本弹窗住 `feature:chat`，架构禁止 feature 互依赖 ⇒ 由 **app 薄壳注入**。
@@ -93,7 +97,8 @@ internal fun AttachSheet(
                         onCompressParamsChange = onCompressParamsChange,
                         // 与跳转型点击同款先收弹窗：压缩结果只有底部 Snackbar 一条回音，弹窗不关就挡着看不见
                         onCompressNow = { onDismiss(); onCompressNow() },
-                        onBindingClick = { onDismiss(); onBindingClick() },
+                        // 绑定 = 页内左滑进「注入」详情页（直接看当前绑定；原 PromptModeSheet 已退役）
+                        onBindingClick = { page = ConfigSheetPage.Inject },
                         // 工具 = 页内左滑进详情页（默认本地工具页签），不再收弹窗跳整页路由
                         onToolsClick = { page = ConfigSheetPage.Tools },
                         onMemoryClick = { onDismiss(); onMemoryClick() },
@@ -123,6 +128,20 @@ internal fun AttachSheet(
                         // 弹窗手里已有生效快照 ⇒ 一并给内容页兜底（弹窗是独立窗口，VM 流首帧可能未到）
                         content = { tab -> toolsPage(tab, effectiveConfig) },
                     )
+                },
+                inject = {
+                    promptModeViewModel?.let { vm ->
+                        val cfg by vm.effectiveConfig.collectAsStateWithLifecycle()
+                        val presetList by vm.presets.collectAsStateWithLifecycle()
+                        InjectDetailPage(
+                            config = cfg,
+                            presets = presetList,
+                            onSelectMode = vm::select,
+                            onSelectPreset = vm::selectPreset,
+                            onOpenAssistantBinding = { onDismiss(); onBindingClick() },
+                            onBack = { page = ConfigSheetPage.Main },
+                        )
+                    }
                 },
                 subagents = {
                     // VM 在 ComposerBar 层创建（弹窗是独立窗口）；点行 = 收弹窗 → 进子代理会话页

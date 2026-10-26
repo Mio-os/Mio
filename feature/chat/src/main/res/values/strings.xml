@@ -20,6 +20,14 @@
 
     <!-- 输入胶囊弹窗·配置栏（附件区下方，新配置项一律往下追加） -->
     <string name="chat_config_thinking">思考</string>
+    <string name="chat_inject_section_binding">当前绑定</string>
+    <string name="chat_inject_section_factory">助手出厂绑定</string>
+    <string name="chat_inject_mode">注入方式</string>
+    <string name="chat_inject_preset">预设</string>
+    <string name="chat_inject_mode_pick">选择注入方式</string>
+    <string name="chat_inject_preset_pick">选择预设</string>
+    <string name="chat_inject_open_assistant">打开助手绑定页</string>
+    <string name="chat_inject_chevron">›</string>
     <string name="chat_config_binding">绑定</string>
     <string name="chat_config_tools">工具</string>
     <string name="chat_config_thinking_dialog_title">思考等级</string>

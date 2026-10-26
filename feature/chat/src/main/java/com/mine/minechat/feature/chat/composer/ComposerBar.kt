@@ -84,9 +84,8 @@ fun ComposerBar(
     // 附件弹窗可见态：单击胶囊置 true，弹窗关闭/操作完成置 false
     var showAttachSheet by remember { mutableStateOf(false) }
     // 会话记忆页可见态删除（#55）：tile 点击改上抛跳 SessionMemoryRoute（全屏页，app 壳接线）
-    // 提示词注入模式 sheet（#47）：绑定 tile 入口；tile 值与 sheet 共用同一 VM 实例
-    var showPromptMode by remember { mutableStateOf(false) }
     // 生效配置（#47 快照制：会话 config 优先，新聊天态回退助手当前值）——配置区值源唯一流
+    // （注入页 VM：本层创建，弹窗只显示；2026-10-26 绑定页重构后不再有独立 sheet）
     val promptModeViewModel: PromptModeViewModel = koinViewModel()
     val effectiveConfig by promptModeViewModel.effectiveConfig.collectAsStateWithLifecycle()
     // 子代理 tile 数量：与 SubagentSheet 共用同一 VM（同 nav entry 作用域）
@@ -146,8 +145,9 @@ fun ComposerBar(
         onCompressParamsChange = bindings.onCompressParamsChange,
         onSamplingChange = bindings.onSamplingChange,
         onCompressNow = bindings.onCompressNow,
-        // 绑定 tile 入口改道（B5）：开本会话注入模式 sheet；助手绑定页导航由 sheet 内入口承接
-        onBindingClick = { showPromptMode = true },
+        // 绑定 tile（2026-10-26 重构）：页内左滑进「注入」详情页（直接显示当前绑定）
+        promptModeViewModel = promptModeViewModel,
+        onBindingClick = bindings.onBindingClick,
         // 工具 tile（2026-10-26）：页内左滑进工具详情页（本地工具 / MCP 两页签），内容由 app 层注入
         toolsPage = bindings.sessionToolsContent,
         // 记忆 tile（#55）：上抛跳 SessionMemoryRoute（会话记忆升格全屏页）
@@ -157,14 +157,6 @@ fun ComposerBar(
         onOpenSubagent = bindings.onOpenSubagent,
         effectiveConfig = effectiveConfig,
         subagentCount = subagentChildren.size,
-    )
-
-    // 提示词注入模式 sheet（#47）：本会话两选 + 本会话预设 + 出厂值入口
-    PromptModeSheet(
-        show = showPromptMode,
-        onOpenAssistantBinding = bindings.onBindingClick,
-        onDismiss = { showPromptMode = false },
-        viewModel = promptModeViewModel,
     )
 }
 

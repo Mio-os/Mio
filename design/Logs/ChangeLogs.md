@@ -3,6 +3,12 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-26 · 「绑定」页重构为「注入页」：直接显示当前绑定、不留说明文案（原 PromptModeSheet 退役）
+
+- **用户令**：「绑定页面太丑，显示的页面直接是当前绑定的；模式跟助手页面差不多，不允许；不要留太多提示，这就是注入页面」。
+- **改法**：`ConfigSheetPage` 增 `Inject`；新增 `InjectDetailPage`——标题「绑定」+「当前绑定」卡（**注入方式 / 预设两行，行内直接显当前值**，点行弹选择层）+「助手出厂绑定」卡（一个入口行进助手绑定页）；**页内零说明文案**（原「普通提示 = …」「绑定仍可保存…」两条 hint 随 PromptModeSheet 一起删）。
+- **退役**：`PromptModeSheet.kt` 删除（含再叠一层的预设二级 sheet，改 `AlertDialog` 内滚选择层）；`ComposerBar` 的 `showPromptMode` 状态删净，`PromptModeViewModel` 仍在 ComposerBar 层创建、经 `AttachSheet(promptModeViewModel=)` 下传（弹窗只显示）。
+- **验证**：编译 + `lineGate` 全绿；`minechat-release-20261026-18-54.apk` 已 `adb install -r`；XML 自查：点「绑定」进页 → 标题「绑定」/「当前绑定」/ 注入方式=预设 / 预设=内置默认预设 /「助手出厂绑定」/「打开助手绑定页 ›」；点「注入方式」弹出「选择注入方式」＝普通提示 / 预设 + 取消。
 ## 2026-10-26 · 「子代理」收进配置弹窗详情页（原独立 sheet 退役）
 
 - **用户令**：下一步收子代理（会话级配置统一住这个弹窗）。
