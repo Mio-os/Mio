@@ -22,7 +22,7 @@ import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.feature.assistant.component.BindingKind
 import com.mine.minechat.feature.assistant.component.TavernBindingClearDialog
 import com.mine.minechat.feature.assistant.component.TavernBindingPickerDialogs
-import com.mine.minechat.feature.assistant.component.WideCapsule
+import com.mine.minechat.core.designsystem.component.WideCapsule
 import org.koin.androidx.compose.koinViewModel
 
 /**

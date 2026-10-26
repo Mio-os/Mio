@@ -25,6 +25,7 @@ import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.minechat.core.designsystem.component.HollowThumbSlider
 import com.mine.minechat.core.designsystem.component.sharedElementTransition
+import com.mine.minechat.core.designsystem.component.WideCapsule
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.feature.assistant.BackgroundPickerDialog
 import com.mine.minechat.feature.assistant.R

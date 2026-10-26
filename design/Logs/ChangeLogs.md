@@ -3,6 +3,11 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-26 · 注入页补「内嵌胶囊」（WideCapsule 上提 designsystem）
+
+- **用户指出**：助手绑定页每格中间有一个**内嵌气泡/胶囊**（未绑定时也在），我只放了纯文本 ⇒ 形状不是一个东西。
+- **改动**：`WideCapsule`（surfaceContainerHigh 底 + 圆形胶囊 + null 显 noneText 次色）从 `feature/assistant/component` **上提** `core:designsystem`（两次法则：助手绑定页 + 聊天注入页共用，feature 内不留副本，assistant 侧两处 import 改写）；注入页每条绑定的 supportingContent 改挂 `WideCapsule`（未绑定 = null ⇒ 胶囊内显示「未绑定」次色）。
+- **验证**：编译 + `lineGate` 全绿；`minechat-release-20261026-19-42.apk` 已 `adb install -r`；XML 自查：胶囊整行铺满卡内（x144→936），注入方式/预设/世界书/正则四格各带一个胶囊。
 ## 2026-10-26 · 注入页改「四分区气泡」形状（对齐助手绑定页），砍掉助手绑定页入口
 
 - **用户指出**：形状没对齐——助手页是**四个独立大片**，我做成了**一张大卡内四行**，等于糊弄；且会话已绑四件，「打开助手绑定页」入口无用。

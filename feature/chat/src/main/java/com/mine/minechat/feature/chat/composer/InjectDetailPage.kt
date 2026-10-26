@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.component.CardGroup
+import com.mine.minechat.core.designsystem.component.WideCapsule
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.BUILTIN_PRESET_ID
@@ -87,13 +88,15 @@ internal fun InjectDetailPage(
         )
         BindingBubble(
             title = stringResource(R.string.chat_inject_worldbook),
-            boundName = bookLabel ?: unbound,
+            boundName = bookLabel,
+            noneText = unbound,
             onClick = { picker = InjectPickerKind.WorldBook },
             onLongClick = if (bookId != null) onClearWorldBook else null,
         )
         BindingBubble(
             title = stringResource(R.string.chat_inject_regex),
-            boundName = regexLabel ?: unbound,
+            boundName = regexLabel,
+            noneText = unbound,
             onClick = { picker = InjectPickerKind.Regex },
             onLongClick = if (regexId != null) onClearRegex else null,
         )
@@ -124,16 +127,18 @@ internal fun InjectDetailPage(
 @Composable
 private fun BindingBubble(
     title: String,
-    boundName: String,
+    boundName: String?,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
+    noneText: String = "",
 ) {
     CardGroup(title = { Text(title) }) {
         item(
             onClick = onClick,
             onLongClick = onLongClick,
             headlineContent = { Text(title) },
-            supportingContent = { Text(boundName) },
+            // 内嵌胶囊（与助手绑定页同款 WideCapsule）：未绑定时显 noneText、次色
+            supportingContent = { WideCapsule(text = boundName, noneText = noneText) },
         )
     }
 }
