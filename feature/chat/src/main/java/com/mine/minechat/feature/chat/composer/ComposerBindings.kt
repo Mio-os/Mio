@@ -2,6 +2,7 @@ package com.mine.minechat.feature.chat.composer
 
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ProviderType
+import com.mine.minechat.core.model.ThinkingConfig
 import dev.chrisbanes.haze.HazeState
 
 /**
@@ -42,6 +43,8 @@ data class ComposerBindings(
     val onRemoveAttachment: (Int) -> Unit = {},
     val onModelClick: () -> Unit = {},
     val onThinkingSelect: (Int) -> Unit = {},
+    /** 「思考」详情页（tile 长按进）整包回传：模板 / 档位表 / 选中位一次性写本会话快照。 */
+    val onThinkingConfigChange: (ThinkingConfig) -> Unit = {},
     /** 自动压缩·摘要目标与保留比例（助手级参数，弹窗两个必填输入框即时写库；见 ConfigSection）。 */
     val onCompressParamsChange: (targetTokens: Int, keepPercent: Int) -> Unit = { _, _ -> },
     /** 采样（温度 / Top-p）：会话私有配置（2026-10-26），null = 关闭 = 该键不进请求体。 */

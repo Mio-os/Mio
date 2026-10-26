@@ -152,6 +152,7 @@ internal fun buildComposerBindings(
     onRemoveAttachment = viewModel::onRemoveAttachment,
     onModelClick = onModelClick,
     onThinkingSelect = viewModel::onThinkingLevelSelect,
+    onThinkingConfigChange = viewModel::onThinkingConfigChange,
     onCompressParamsChange = viewModel::onCompressParamsChange,
     onSamplingChange = viewModel::onSamplingChange,
     onCompressNow = viewModel::onCompressNow,

@@ -11,6 +11,7 @@ import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.SessionConfig
+import com.mine.minechat.core.model.ThinkingConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -125,6 +126,25 @@ internal class ChatMessageOps(
             } else {
                 // 已建会话：基座 = 会话快照（判据与 clamp 全在快照上）
                 sessionRepo.updateConfig(sid) { c -> (c ?: SessionConfig.of(a)).withThinkingLevel(type, index) }
+            }
+        }
+    }
+
+    /**
+     * 配置弹窗「思考」详情页的**整包**编辑（模板 / 档位表 / 选中位）：分流写与档位直切同款——
+     * 已建会话 = 写本会话 config 快照（助手行不动、不回溯他人会话）；新聊天态 = 直写助手出厂值。
+     * 只动当前模型所属协议那一份；整包一次 `copy` 落库（拆三路写会露「模板已换、档位表未换」中间态）。
+     */
+    fun onThinkingConfigChange(next: ThinkingConfig) {
+        scope.launch {
+            val a = assistantRepo.getById(selection.currentAssistantId.value) ?: return@launch
+            val type = currentProviderType(a)
+            val sid = uiState.value.sessionId
+            if (sid.isNullOrBlank()) {
+                val merged = a.thinking.withThinkingConfig(type, next)
+                if (merged != a.thinking) assistantRepo.upsert(a.copy(thinking = merged))
+            } else {
+                sessionRepo.updateConfig(sid) { c -> (c ?: SessionConfig.of(a)).withThinkingConfig(type, next) }
             }
         }
     }

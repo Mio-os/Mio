@@ -144,6 +144,7 @@ fun ComposerBar(
         onDismiss = { showAttachSheet = false },
         providerType = bindings.providerType,
         onThinkingSelect = bindings.onThinkingSelect,
+        onThinkingConfigChange = bindings.onThinkingConfigChange,
         onCompressParamsChange = bindings.onCompressParamsChange,
         onSamplingChange = bindings.onSamplingChange,
         onCompressNow = bindings.onCompressNow,

@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.chat.composer
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -16,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -36,7 +39,8 @@ private val tileValueGap = 10.dp    // 标题 ↔ 值的最小间隔
 
 /**
  * 配置块（2026-09-22 用户拍板：废弃 CardGroup 行卡，改紧凑单行块）：
- * 一行「图标 + 标题 + 右对齐的当前值」，高 48dp，可点。
+ * 一行「图标 + 标题 + 右对齐的当前值」，高 48dp，可点；[onLongClick] 非空时**同时**支持长按
+ * （「思考」块：单击档位弹窗 / 长按进详情页）。
  *
  * 为什么不用 `core/designsystem` 的 `CardGroup`：其行卡 = `ListItem` 带 supportingContent 走**两行档**，
  * 每张固定 ~72dp 高且强制满宽，弹窗里叠三张 = 236dp，占掉半屏（用户判「身体太宽」）。
@@ -44,6 +48,10 @@ private val tileValueGap = 10.dp    // 标题 ↔ 值的最小间隔
  *
  * [value] 靠右并单行省略：并排时块宽仅约半屏，长摘要（如「预设 · 世界书 · 正则」）就地截断，
  * 而 [title] 不带 weight ⇒ 恒按内容占宽、永不被值挤掉。
+ *
+ * 长按分支的绘制顺序是硬要求：`clip → background → combinedClickable → padding`——
+ * 水波（indication）画在本节点之后，因此必须自己先画底再挂手势（M3 `Surface(onClick)` 把背景
+ * 画在传入 modifier 之后，直接叠加手势会让水波被底色盖住 = 按下无反馈）。
  */
 @Composable
 internal fun ConfigTile(
@@ -52,44 +60,63 @@ internal fun ConfigTile(
     value: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
 ) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier,
-        shape = RoundedCornerShape(tileCorner),
-        color = MaterialTheme.colorScheme.surfaceBright,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = tilePaddingH, vertical = tilePaddingV),
-            verticalAlignment = Alignment.CenterVertically,
+    val shape = RoundedCornerShape(tileCorner)
+    if (onLongClick == null) {
+        Surface(
+            onClick = onClick,
+            modifier = modifier,
+            shape = shape,
+            color = MaterialTheme.colorScheme.surfaceBright,
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(tileIconSize),
-            )
-            Spacer(Modifier.width(tileIconGap))
+            ConfigTileContent(icon = icon, title = title, value = value)
+        }
+    } else {
+        Box(
+            modifier = modifier
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceBright)
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        ) {
+            ConfigTileContent(icon = icon, title = title, value = value)
+        }
+    }
+}
+
+/** 块内容（两种点击形态共用同一份排版，保证长按块与普通块逐像素一致）。 */
+@Composable
+private fun ConfigTileContent(icon: ImageVector, title: String, value: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = tilePaddingH, vertical = tilePaddingV),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(tileIconSize),
+        )
+        Spacer(Modifier.width(tileIconGap))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+        )
+        Spacer(Modifier.width(tileValueGap))
+        // 值占满余宽并靠右：短值右对齐，长值在余宽内省略，标题宽度不受影响
+        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
             Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
+                text = value,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.End,
             )
-            Spacer(Modifier.width(tileValueGap))
-            // 值占满余宽并靠右：短值右对齐，长值在余宽内省略，标题宽度不受影响
-            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.End,
-                )
-            }
         }
     }
 }

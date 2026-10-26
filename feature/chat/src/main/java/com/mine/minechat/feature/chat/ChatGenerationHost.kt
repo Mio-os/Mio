@@ -18,6 +18,7 @@ import com.mine.minechat.core.domain.tool.ToolCatalog
 import com.mine.minechat.core.domain.tool.ToolDispatcher
 import com.mine.minechat.core.domain.toolloop.ToolLoopCompactor
 import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.minechat.feature.chat.message.SavedScrollRegistry
 import com.mine.minechat.feature.chat.message.SavedScrollStore
@@ -278,15 +279,14 @@ internal class ChatGenerationHost(
     fun onEditMessage(messageId: String, newText: String) = ops.onEditMessage(messageId, newText)
 
     /** 拼接更早一页（阶段 5 分页）：顶部预取上升沿与「正在加载更早」浮条共用入口（语义见 [ChatSessionManager.loadOlder]）。 */
-    fun onLoadOlder() {
-        scope.launch { sessions.loadOlder() }
-    }
+    fun onLoadOlder() { scope.launch { sessions.loadOlder() } }
 
     fun onThinkingLevelSelect(index: Int) = ops.onThinkingLevelSelect(index)
+    /** 「思考」详情页整包编辑（模板 / 档位表 / 选中位）：分流写见 [ChatMessageOps.onThinkingConfigChange]。 */
+    fun onThinkingConfigChange(next: ThinkingConfig) = ops.onThinkingConfigChange(next)
     fun onCompressParamsChange(targetTokens: Int, keepPercent: Int) = ops.onCompressParamsChange(targetTokens, keepPercent)
     fun onSamplingChange(temperature: Float?, topP: Float?) = ops.onSamplingChange(temperature, topP)
     fun onModelSelect(modelId: String) = ops.onModelSelect(modelId)
-
     /** 「立即压缩」（配置窗按钮，§5.2）：手动档压当前显示会话，Skip / 失败一律有 Snackbar 回音。 */
     fun onCompressNow() = compressor.compressNow()
 

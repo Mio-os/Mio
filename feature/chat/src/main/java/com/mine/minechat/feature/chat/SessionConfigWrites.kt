@@ -3,6 +3,7 @@ package com.mine.minechat.feature.chat
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.ThinkingConfig
+import com.mine.minechat.core.model.defaultThinking
 import com.mine.minechat.core.model.forType
 
 /*
@@ -28,6 +29,19 @@ internal fun SessionConfig.withThinkingLevel(type: ProviderType, index: Int): Se
     val next = index.coerceIn(0, cfg.levels.lastIndex)
     return if (next == cfg.selectedIndex) this
     else copy(thinking = thinking + (type to cfg.copy(selectedIndex = next)))
+}
+
+/**
+ * 思考**整包**直写（模板 / 档位表 / 选中位任一处编辑，配置弹窗「思考」详情页用）：
+ * 与本快照那一份逐字段相同 = 原实例返回；写回基座恒为**快照那一份**的 Map（缺键 = 该协议未配置）。
+ *
+ * ⚠ 与 [withThinkingLevel] 同一把尺子：判据与基座都只认传入的这一份，助手那份一次都不许参与。
+ * 整包写入是**详情页编辑**的正当形态——详情页把「模板 + 档位表 + 选中位」作为一体交回，
+ * 拆成三路写会露中间态（模板已换、档位表未换的瞬间被请求侧读到）。
+ */
+internal fun SessionConfig.withThinkingConfig(type: ProviderType, next: ThinkingConfig): SessionConfig {
+    val cur = thinking.forType(type)
+    return if (cur == next) this else copy(thinking = thinking + (type to next))
 }
 
 /**
@@ -58,4 +72,20 @@ internal fun Map<ProviderType, ThinkingConfig>.withThinkingLevel(
     val cfg = forType(type)
     val next = index.coerceIn(0, cfg.levels.lastIndex)
     return if (next == cfg.selectedIndex) this else this + (type to cfg.copy(selectedIndex = next))
+}
+
+/**
+ * 同上（思考整包），作用于「助手出厂值」那份 Map：**只给新聊天态用**。
+ *
+ * 与助手页同一口径：**等于该协议默认 ⇒ 摘键**（不把默认烧进库，将来修默认时存量助手自动跟随）；
+ * 当前生效值就是 [next] ⇒ 原实例返回（零落库）。
+ */
+internal fun Map<ProviderType, ThinkingConfig>.withThinkingConfig(
+    type: ProviderType,
+    next: ThinkingConfig,
+): Map<ProviderType, ThinkingConfig> {
+    if (forType(type) == next) return this
+    val map = toMutableMap()
+    if (next == type.defaultThinking()) map.remove(type) else map[type] = next
+    return map
 }

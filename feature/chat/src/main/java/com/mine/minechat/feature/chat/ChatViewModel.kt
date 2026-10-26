@@ -2,6 +2,7 @@ package com.mine.minechat.feature.chat
 
 import androidx.lifecycle.ViewModel
 import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.feature.chat.composer.onAddPastedText
 import com.mine.minechat.feature.chat.composer.onRemoveAttachment
 import com.mine.minechat.feature.chat.message.SavedScrollStore
@@ -71,6 +72,9 @@ class ChatViewModel internal constructor(private val host: ChatGenerationHost) :
     fun onLoadOlder() = host.onLoadOlder()
 
     fun onThinkingLevelSelect(index: Int) = host.onThinkingLevelSelect(index)
+
+    /** 「思考」详情页整包编辑（模板 / 档位表 / 选中位）：分流写同档位直切，见宿主。 */
+    fun onThinkingConfigChange(next: ThinkingConfig) = host.onThinkingConfigChange(next)
 
     /** 选择模型：会话级权威（已建会话写 `session.model_id`，新聊天态写助手出厂值）。 */
     fun onModelSelect(modelId: String) = host.onModelSelect(modelId)

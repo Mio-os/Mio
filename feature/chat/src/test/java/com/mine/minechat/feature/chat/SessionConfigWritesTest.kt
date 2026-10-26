@@ -6,6 +6,8 @@ import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.core.model.ThinkingLevel
+import com.mine.minechat.core.model.defaultThinking
+import com.mine.minechat.core.model.forType
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Test
@@ -126,5 +128,66 @@ class SessionConfigWritesTest {
         val closed = on.withSampling(null, null)
         assertEquals(null, closed.temperature)
         assertEquals(null, closed.topP)
+    }
+
+    // ---- 思考整包（详情页：模板 / 档位表 / 选中位一次交回） ----
+
+    @Test
+    fun `思考整包写入一次落三键且只动当前协议那一份`() {
+        val other = ThinkingConfig(template = "{\"keep\": \$think}", selectedIndex = 0)
+        val session = SessionConfig(
+            thinking = mapOf(
+                ProviderType.OpenAI to ThinkingConfig(selectedIndex = 1),
+                ProviderType.Google to other,
+            ),
+        )
+        val next = ThinkingConfig(
+            template = "{\"reasoning_effort\": \$think, \"x\": 1}",
+            levels = OPENAI_THINKING_LEVELS + ThinkingLevel("自定义", "ultra"),
+            selectedIndex = 4,
+        )
+
+        val written = session.withThinkingConfig(ProviderType.OpenAI, next)
+
+        assertEquals(next, written.thinking.getValue(ProviderType.OpenAI))
+        assertSame(other, written.thinking.getValue(ProviderType.Google), "别的协议那一份必须原样不动")
+    }
+
+    @Test
+    fun `思考整包同值原实例返回`() {
+        val cfg = ThinkingConfig(selectedIndex = 2)
+        val session = SessionConfig(thinking = mapOf(ProviderType.OpenAI to cfg))
+
+        assertSame(session, session.withThinkingConfig(ProviderType.OpenAI, cfg.copy()))
+    }
+
+    @Test
+    fun `思考整包缺该协议配置时 写默认零变化 写非默认落键`() {
+        val session = SessionConfig()
+
+        // 缺键 = 跟随协议默认 ⇒ 把默认原样写回是零变化（少一次无效落库，且不让默认冻进快照）
+        assertSame(session, session.withThinkingConfig(ProviderType.Claude, ProviderType.Claude.defaultThinking()))
+
+        val custom = ProviderType.Claude.defaultThinking().copy(selectedIndex = 3)
+        val written = session.withThinkingConfig(ProviderType.Claude, custom)
+        assertEquals(custom, written.thinking.forType(ProviderType.Claude))
+    }
+
+    @Test
+    fun `新聊天态整包写助手出厂值 等于协议默认则摘键`() {
+        // 先落一份非默认，再写回默认 ⇒ 键必须被摘掉（不把默认烧进助手行）
+        val custom = ProviderType.OpenAI.defaultThinking().copy(template = "{\"custom\": \$think}")
+        val burned = emptyMap<ProviderType, ThinkingConfig>().withThinkingConfig(ProviderType.OpenAI, custom)
+        assertEquals(custom, burned.getValue(ProviderType.OpenAI))
+
+        val reset = burned.withThinkingConfig(ProviderType.OpenAI, ProviderType.OpenAI.defaultThinking())
+        assertEquals(null, reset[ProviderType.OpenAI], "等于默认 ⇒ 摘键")
+    }
+
+    @Test
+    fun `新聊天态整包同值原实例返回`() {
+        val map = mapOf(ProviderType.OpenAI to ThinkingConfig(selectedIndex = 2))
+
+        assertSame(map, map.withThinkingConfig(ProviderType.OpenAI, ThinkingConfig(selectedIndex = 2)))
     }
 }

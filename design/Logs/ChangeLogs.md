@@ -3,6 +3,19 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-26 · 配置弹窗二级页试水二连：思考（长按→详情）＋ 参数（单击→详情）
+
+- **触发**：用户令「长按『思考』进入配置，短按仍是弹窗；采样改名参数、点击直接向右滑出参数页」——先把这两块试水，顺序不许变（思考→参数）。
+- **形态**：`ModalBottomSheet` 内新增**页宿主**（`ConfigSheetPager`：主格栅 ⇄ 详情页）：`AnimatedContent` 整页替换滑动（进 = 新页从右进 / 旧页向左出，出栈完全镜像），枚举序即层级；`BackHandler(page != Main)` 回主格栅。**不做并排双栏**（手机宽放不下）。
+- **高度纪律（§3.9）**：主格栅按实测内容高约束（首帧不约束、量到后同值约束 ⇒ 视觉零变化），进详情 = `animateDpAsState` 长高到 86% 屏高、回主 = 反向缩回 ⇒ 切页不再出现「弹窗突然变高/变矮」硬跳。
+- **思考详情页**（`ThinkingDetailPage`）：档位滑条 / 档位表（增删改 + 重置）/ 请求体模板（`CursorFollowTextField` 等宽 + 重置）/ 片段预览；**编辑的是本会话快照那一份**（按当前协议），整包一次 `copy` 落库。
+- **参数详情页**（`ParamsDetailPage`）：温度 / Top-p 两个数字框（留空 = 关闭，两框都合法才写，边改边写）——语义逐字继承旧 `SamplingDialog`（该文件删除），形态换成弹窗内二级页（不再叠 dialog scrim）。
+- **写入**：`SessionConfigWrites` 新增 `SessionConfig.withThinkingConfig` / `Map<ProviderType, ThinkingConfig>.withThinkingConfig`（同值原实例返回；**助手出厂值那份等于协议默认即摘键**，与助手页口径一致）；`ChatMessageOps.onThinkingConfigChange`（#47 分流写：已建会话 = 快照 / 新聊天态 = 助手出厂值）+ `ChatGenerationHost`/`ChatViewModel`/`ComposerBindings`/`ChatScreenData`/`ComposerBar` 五层接线。
+- **连线**：`ConfigTile` 增 `onLongClick`（长按分支自绘 `clip → background → combinedClickable`，水波不被底色盖住）；`ConfigTiles` 思考两块手势分流、「采样」→「参数」；`AttachSheet` 拆为壳（页状态 + 页宿主 + 附件 pickers）+ 新 `AttachSheetMain`（附件区 + 配置区）。
+- **口径变更（显式推翻 #54 D1 的一半）**：D1 曾把「深度思考编辑」整链拔除、只留助手详情入口；本次按用户令以**长按**把会话级模板/档位表编辑请回面板。助手页仍编辑出厂值、改助手不回溯本会话（快照语义不变）。
+- **测试**：`SessionConfigWritesTest` 10 → 15 例（整包只动当前协议那一份 / 同值原实例 / 缺键写默认零变化 / 出厂值等于默认摘键 / 出厂值同值原实例）。`:feature:chat` 单测 + `lineGate` 硬门 + `:app:assembleRelease` 全绿；**已装机**（`minechat-release-20261026-15-52.apk`，覆盖安装数据保留）。首版「实测主格栅高再固定约束」在实机会把弹窗锁死在 peek 高（受限测量回灌），已改为内容自然高 + `AnimatedContent` 默认 SizeTransform 过渡。
+- **文档**：新 `design/docs/配置面板实现.md`（成品实现，现在时）；FILETREE 代码区同步（新增 6 文件、删 1 文件、改 6 条）。
+
 ## 2026-10-26 · 立「一次到位·禁止拖拉」最高铁律（规则层，无代码/schema 变更）
 
 - **触发**：用户斥「让你做什么就一次性做完，每次拖拖拉拉，说了半天连个表都没建」，令写入全局指令。

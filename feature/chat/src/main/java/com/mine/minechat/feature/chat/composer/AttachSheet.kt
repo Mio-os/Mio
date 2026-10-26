@@ -4,44 +4,22 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
-import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.SessionConfig
-import com.mine.minechat.feature.chat.R
+import com.mine.minechat.core.model.ThinkingConfig
+import com.mine.minechat.core.model.defaultThinking
+import com.mine.minechat.core.model.forTypeOrDefault
 import com.mine.minechat.feature.chat.attachments.cameraPart
 import com.mine.minechat.feature.chat.attachments.discardPendingFile
 import com.mine.minechat.feature.chat.attachments.importContentUris
@@ -49,21 +27,14 @@ import com.mine.minechat.feature.chat.attachments.newCameraFile
 import kotlinx.coroutines.launch
 import java.io.File
 
-// 附件弹窗私有尺寸（集中声明，design/claude/ui-rules.md §3.7）
-private val attachButtonIconHozPadding = 32.dp
-private val attachButtonIconVerPadding = 16.dp
-private val attachButtonLabelGap = 2.dp
-private val attachButtonCornerRadius = 8.dp
-private val attachSheetHozPadding = 16.dp
-private val attachButtonGap = 16.dp
-private val configSectionTopGap = 14.dp
-private val attachSheetBottomSpace = 12.dp
-
 /**
- * 输入胶囊弹窗 = **附件区 + 配置区**（配置区以后持续扩展，新配置项一律往下追加）：
- *  - 附件区（常用，恒在最上）：「拍照 / 图库 / 文件」三按钮，选取逻辑见 [rememberAttachPickers]；
- *  - 配置区（[ConfigSection]）：思考 / 工具并排 + 绑定整宽，三块紧凑单行块（各 48dp）。
- *    跳转型点击（绑定 / 工具去向选定 / 详细）先收弹窗再导航；思考档位直切不收弹窗（即时生效、连续调档不折腾）。
+ * 输入胶囊弹窗 = **配置弹窗**，内含两级页（见 [ConfigSheetPager]）：
+ *  - 主格栅页（[AttachSheetMain]）：附件三按钮 + 配置区七块；
+ *  - 「思考」详情页：**长按**思考块右滑进入——模板 / 档位表 / 选中位整包编辑本会话快照；
+ *  - 「参数」详情页：**单击**参数块右滑进入——温度 / Top-p（原「采样」弹窗的形态替换）。
+ *
+ * 跳转型点击（绑定 / 工具去向选定 / 记忆 / 子代理 / 立即压缩）仍由主格栅先收弹窗再导航；
+ * 思考档位直切（短按）不收弹窗（即时生效、连续调档不折腾）。
  */
 @Composable
 internal fun AttachSheet(
@@ -73,8 +44,10 @@ internal fun AttachSheet(
     /** 当前生效协议（思考配置按协议各存一份，见 [ConfigSection]）；null = 协议未知 ⇒ 页面按 OpenAI 兜底。 */
     providerType: ProviderType? = null,
     onThinkingSelect: (Int) -> Unit = {},
+    /** 「思考」详情页整包回传（模板 / 档位表 / 选中位）：分流写见宿主。 */
+    onThinkingConfigChange: (ThinkingConfig) -> Unit = {},
     onCompressParamsChange: (targetTokens: Int, keepPercent: Int) -> Unit = { _, _ -> },
-    /** 采样（温度 / Top-p）：会话私有配置（2026-10-26），null = 关闭。 */
+    /** 参数（温度 / Top-p）：会话私有配置（2026-10-26），null = 关闭。 */
     onSamplingChange: (temperature: Float?, topP: Float?) -> Unit = { _, _ -> },
     onCompressNow: () -> Unit = {},
     onBindingClick: () -> Unit = {},
@@ -92,57 +65,59 @@ internal fun AttachSheet(
     val pickers = rememberAttachPickers(onPicked = onPicked, onDismiss = onDismiss)
 
     if (show) {
+        // 页状态随弹窗生命期：关掉再开一律回主格栅（详情页不是常驻态）
+        var page by remember { mutableStateOf(ConfigSheetPage.Main) }
+        val type = providerType ?: ProviderType.OpenAI
+        val thinking = effectiveConfig?.thinking?.forTypeOrDefault(type) ?: type.defaultThinking()
+
         ModalBottomSheet(onDismissRequest = onDismiss) {
-            // 附件区：常用操作，恒在最上方
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = attachSheetHozPadding),
-                horizontalArrangement = Arrangement.spacedBy(attachButtonGap, Alignment.CenterHorizontally),
-            ) {
-                AttachButton(
-                    icon = AppIcons.Composer_Camera,
-                    label = stringResource(R.string.chat_attach_camera),
-                    onClick = pickers.onCamera,
-                )
-                AttachButton(
-                    icon = AppIcons.Composer_Image,
-                    label = stringResource(R.string.chat_attach_gallery),
-                    onClick = pickers.onGallery,
-                )
-                AttachButton(
-                    icon = AppIcons.Composer_File,
-                    label = stringResource(R.string.chat_attach_file),
-                    onClick = pickers.onFile,
-                )
-            }
-            // 配置区：附件区下方，新配置项一律往这里追加
-            ConfigSection(
-                config = effectiveConfig,
-                providerType = providerType,
-                onThinkingSelect = onThinkingSelect,
-                onCompressParamsChange = onCompressParamsChange,
-                onSamplingChange = onSamplingChange,
-                // 与跳转型点击同款先收弹窗：压缩结果只有底部 Snackbar 一条回音，弹窗不关就挡着看不见
-                onCompressNow = { onDismiss(); onCompressNow() },
-                onBindingClick = { onDismiss(); onBindingClick() },
-                onLocalToolsClick = { onDismiss(); onLocalToolsClick() },
-                onMcpClick = { onDismiss(); onMcpClick() },
-                onMemoryClick = { onDismiss(); onMemoryClick() },
-                onSubagentClick = { onDismiss(); onSubagentClick() },
-                subagentCount = subagentCount,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = attachSheetHozPadding)
-                    .padding(top = configSectionTopGap),
+            ConfigSheetPager(
+                page = page,
+                onPageChange = { page = it },
+                main = {
+                    AttachSheetMain(
+                        onCamera = pickers.onCamera,
+                        onGallery = pickers.onGallery,
+                        onFile = pickers.onFile,
+                        providerType = providerType,
+                        effectiveConfig = effectiveConfig,
+                        subagentCount = subagentCount,
+                        onThinkingSelect = onThinkingSelect,
+                        onThinkingLongClick = { page = ConfigSheetPage.Thinking },
+                        onParamsClick = { page = ConfigSheetPage.Params },
+                        onCompressParamsChange = onCompressParamsChange,
+                        // 与跳转型点击同款先收弹窗：压缩结果只有底部 Snackbar 一条回音，弹窗不关就挡着看不见
+                        onCompressNow = { onDismiss(); onCompressNow() },
+                        onBindingClick = { onDismiss(); onBindingClick() },
+                        onLocalToolsClick = { onDismiss(); onLocalToolsClick() },
+                        onMcpClick = { onDismiss(); onMcpClick() },
+                        onMemoryClick = { onDismiss(); onMemoryClick() },
+                        onSubagentClick = { onDismiss(); onSubagentClick() },
+                    )
+                },
+                thinking = {
+                    ThinkingDetailPage(
+                        thinking = thinking,
+                        type = type,
+                        onChange = onThinkingConfigChange,
+                        onBack = { page = ConfigSheetPage.Main },
+                    )
+                },
+                params = {
+                    ParamsDetailPage(
+                        temperature = effectiveConfig?.temperature,
+                        topP = effectiveConfig?.topP,
+                        onParamsChange = onSamplingChange,
+                        onBack = { page = ConfigSheetPage.Main },
+                    )
+                },
             )
-            Spacer(Modifier.navigationBarsPadding().height(attachSheetBottomSpace))
         }
     }
 }
 
 /** 附件选取动作三件套（[rememberAttachPickers] 的返回载体）。 */
-private class AttachPickers(
+internal class AttachPickers(
     val onCamera: () -> Unit,
     val onGallery: () -> Unit,
     val onFile: () -> Unit,
@@ -227,39 +202,4 @@ private fun rememberAttachPickers(
         onGallery = { galleryLauncher.launch("image/*") },
         onFile = { fileLauncher.launch(arrayOf("*/*")) },
     )
-}
-
-/** 附件按钮：上方图标方框 + 下方文字，对齐 MR 的 BigIconTextButton。 */
-@Composable
-private fun AttachButton(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .clip(RoundedCornerShape(attachButtonCornerRadius))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
-            )
-            .wrapContentWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(attachButtonLabelGap),
-    ) {
-        // 背景对齐下方 ConfigTile：同用 surfaceBright、去掉 tonalElevation
-        // （否则浅色叠 ~7% 主色微发暗、深色吃默认 surface #111318 比 surfaceBright #2F323B 暗一大截）
-        Surface(color = MaterialTheme.colorScheme.surfaceBright, shape = RoundedCornerShape(attachButtonCornerRadius)) {
-            Box(
-                Modifier.padding(
-                    horizontal = attachButtonIconHozPadding,
-                    vertical = attachButtonIconVerPadding,
-                ),
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        Text(text = label, style = MaterialTheme.typography.bodySmall)
-    }
 }

@@ -24,8 +24,27 @@
     <string name="chat_config_tools">工具</string>
     <string name="chat_config_thinking_dialog_title">思考等级</string>
     <string name="chat_config_thinking_off">关闭</string>
-    <!-- 采样（温度 / Top-p，2026-10-26 进会话私有配置层；留空 = 关闭 = 该键不进请求体） -->
-    <string name="chat_config_sampling">采样</string>
+    <!-- 思考详情页（长按「思考」块右滑进入：模板 / 档位表 / 选中位整包编辑本会话快照） -->
+    <string name="chat_config_detail_back">返回</string>
+    <string name="chat_config_thinking_section_level">档位</string>
+    <string name="chat_config_thinking_section_levels">档位表</string>
+    <string name="chat_config_thinking_section_template">请求体模板</string>
+    <string name="chat_config_thinking_section_preview">片段预览</string>
+    <string name="chat_config_thinking_reset_levels">重置档位</string>
+    <string name="chat_config_thinking_reset_template">重置模板</string>
+    <string name="chat_config_thinking_level_name">档位%1$d</string>
+    <string name="chat_config_thinking_level_add">添加档位</string>
+    <string name="chat_config_thinking_level_label_hint">档名</string>
+    <string name="chat_config_thinking_level_value_hint">值</string>
+    <string name="chat_config_thinking_level_delete">删除档位</string>
+    <string name="chat_config_thinking_levels_hint">档名只用于界面显示；值会填进模板的 $ 占位符，留空 = 该键不发送</string>
+    <string name="chat_config_thinking_template_hint">模板里的 $名称 在发送时替换为当前档位的值，再深度合并进请求体（非法 JSON = 不注入）</string>
+    <string name="chat_config_thinking_preview_hint">只读预览：当前档位替换后的请求体片段</string>
+    <!-- 参数（温度 / Top-p，2026-10-26 进会话私有配置层；留空 = 关闭 = 该键不进请求体） -->
+    <string name="chat_config_params">参数</string>
+    <string name="chat_config_params_section_values">取值</string>
+    <string name="chat_config_params_section_note">说明</string>
+    <string name="chat_config_params_note">与本会话绑定：改这里只影响当前会话，助手页的出厂值不回溯。留空即关闭该键（请求体里不出现）。</string>
     <string name="chat_config_sampling_temperature">温度</string>
     <string name="chat_config_sampling_top_p">Top-p</string>
     <string name="chat_config_sampling_off">关闭</string>

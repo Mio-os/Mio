@@ -20,9 +20,12 @@ import java.util.Locale
 private val configTileGap = 10.dp   // 并排两块之间 / 两行之间
 
 /**
- * 配置区展示层（纯渲染，无状态）：思考/采样并排 + 工具/记忆并排 + 子代理/绑定并排 + 压缩整宽，
+ * 配置区展示层（纯渲染，无状态）：思考/参数并排 + 工具/记忆并排 + 子代理/绑定并排 + 压缩整宽，
  * 同构 [ConfigTile]。所有值都由调用方从**会话 config 生效快照**取好传入
  * （2026-10-26 自查：本文件有效 90 行 + ConfigSection 的弹窗宿主，合起来撞 300 硬门 ⇒ 按铁律拆出）。
+ *
+ * 「思考」两档手势：单击 = 档位弹窗（[onThinkingClick]，高频换档不离开面板）；
+ * 长按 = 右滑进详情页（[onThinkingLongClick]，模板/档位表整包编辑）。
  */
 @Composable
 internal fun ConfigTiles(
@@ -31,6 +34,7 @@ internal fun ConfigTiles(
     topP: Float?,
     config: SessionConfig?,
     onThinkingClick: () -> Unit,
+    onThinkingLongClick: () -> Unit,
     onSamplingClick: () -> Unit,
     onToolsClick: () -> Unit,
     onBindingClick: () -> Unit,
@@ -51,11 +55,12 @@ internal fun ConfigTiles(
                 value = thinking.selectedLabel()
                     .ifEmpty { stringResource(R.string.chat_config_thinking_off) },
                 onClick = onThinkingClick,
+                onLongClick = onThinkingLongClick,
                 modifier = Modifier.weight(1f),
             )
             ConfigTile(
                 icon = AppIcons.Settings_Model,
-                title = stringResource(R.string.chat_config_sampling),
+                title = stringResource(R.string.chat_config_params),
                 value = samplingSummary(temperature, topP),
                 onClick = onSamplingClick,
                 modifier = Modifier.weight(1f),
