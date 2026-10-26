@@ -59,8 +59,10 @@ data class ComposerBindings(
      * 工具内容住 `feature:tools`，本模块不依赖它 ⇒ 由 **app 薄壳注入**（2026-10-26，禁止 feature 互依赖）。
      */
     val sessionToolsContent: @Composable (Int, SessionConfig?) -> Unit = { _, _ -> },
-    /** 点记忆 tile → 会话记忆全屏页（#55：app 壳接线 SessionMemoryRoute）。 */
-    val onMemoryClick: () -> Unit = {},
+    /** 会话记忆页内容（app 薄壳注入：记忆内容住 feature:memory）。 */
+    val sessionMemoryPage: @Composable (onBack: () -> Unit, onOpenFile: (String, String, com.mine.minechat.core.model.MemoryCategory) -> Unit) -> Unit = { _, _ -> },
+    /** 记忆文件点击 → app 壳接线跳编辑页。 */
+    val onOpenMemoryFile: (String, String, com.mine.minechat.core.model.MemoryCategory) -> Unit = { _, _, _ -> },
     /** 点子代理行 → 进子代理会话页（app 壳接线导航；红线：feature 不认识路由） */
     val onOpenSubagent: (String) -> Unit = {},
 )

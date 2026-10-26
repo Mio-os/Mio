@@ -17,6 +17,7 @@ import com.mine.minechat.core.domain.repository.RegexRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.tool.TodoListStore
 import com.mine.minechat.core.model.ChatSession
+import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.StartupSnapshot
 import com.mine.minechat.feature.chat.composer.TodoCard
@@ -38,7 +39,8 @@ fun SubagentChatScreen(
     onTavernBindingClick: (String) -> Unit = {},
     /** 工具页内容（配置弹窗内左滑进；app 薄壳注入，见 [ChatScreen] 同参）。 */
     sessionToolsContent: @Composable (Int, SessionConfig?) -> Unit = { _, _ -> },
-    onOpenSessionMemory: () -> Unit = {},
+    sessionMemoryPage: @Composable (onBack: () -> Unit, onOpenFile: (String, String, MemoryCategory) -> Unit) -> Unit = { _, _ -> },
+    onOpenMemoryFile: (String, String, MemoryCategory) -> Unit = { _, _, _ -> },
     onOpenSubagent: (String) -> Unit = {},
 ) {
     val sessions: SessionRepository = koinInject()
@@ -89,7 +91,8 @@ fun SubagentChatScreen(
         onHomeClick = onHomeClick,
         onTavernBindingClick = onTavernBindingClick,
         sessionToolsContent = sessionToolsContent,
-        onOpenSessionMemory = onOpenSessionMemory,
+        sessionMemoryPage = sessionMemoryPage,
+        onOpenMemoryFile = onOpenMemoryFile,
         onOpenSubagent = onOpenSubagent,
         // 抽屉/新建不切本页 scoped selection，而是回全局入口并退出子代理页
         onSessionSelect = { id ->

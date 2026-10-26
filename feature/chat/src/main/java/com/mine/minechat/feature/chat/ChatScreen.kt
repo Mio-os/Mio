@@ -25,6 +25,7 @@ import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.domain.task.TaskModelResolver
 import com.mine.minechat.core.domain.tool.ToolApprovalGate
 import com.mine.minechat.core.model.ChatRole
+import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.SidebarMode
 import com.mine.minechat.core.model.chatSelectable
 import com.mine.minechat.core.model.providerTypeOf
@@ -70,8 +71,10 @@ fun ChatScreen(
     // 工具页内容（配置弹窗内左滑进，0 = 本地工具 / 1 = MCP）：工具内容住 feature:tools，
     // 本 feature 不依赖它 ⇒ 由 app 薄壳注入（2026-10-26）
     sessionToolsContent: @Composable (Int, SessionConfig?) -> Unit = { _, _ -> },
-    // 点记忆 tile → 会话记忆全屏页（#55：app 壳接线 SessionMemoryRoute，同跳转型点击）
-    onOpenSessionMemory: () -> Unit = {},
+    /** 会话记忆页内容（app 薄壳注入：记忆内容住 feature:memory，禁止 feature 互依赖）。 */
+    sessionMemoryPage: @Composable (onBack: () -> Unit, onOpenFile: (String, String, MemoryCategory) -> Unit) -> Unit = { _, _ -> },
+    /** 记忆文件点击 → app 壳接线跳编辑页。 */
+    onOpenMemoryFile: (String, String, MemoryCategory) -> Unit = { _, _, _ -> },
     // 点子代理行 → 子代理会话页（app 壳接线到本 feature 路由，同 chat 家族）
     onOpenSubagent: (String) -> Unit = {},
     // 会话作用域页（子代理）覆写：切会话/新建/选模型不落全局 selection，而由入口页接管。
@@ -135,7 +138,7 @@ fun ChatScreen(
     rememberChatSnackbar(viewModel)
     val composer = buildComposerBindings(viewModel, notifyGate, modelName, providerType, contextRing, hazeState,
         effectSettings, bundles.currentAssistantId, { showModelPicker = true },
-        onHomeClick, onTavernBindingClick, sessionToolsContent, onOpenSessionMemory, onOpenSubagent)
+        onHomeClick, onTavernBindingClick, sessionToolsContent, sessionMemoryPage, onOpenMemoryFile, onOpenSubagent)
 
     // 侧边栏打开时返回键优先关抽屉，避免落到返回栈把根页 Chat pop 掉退出 App（对齐 MR）。
     // 栈顶门（2026-10-16 手势被吞根治）：push 配置子页的转场期间若抽屉开着，手势会抢给

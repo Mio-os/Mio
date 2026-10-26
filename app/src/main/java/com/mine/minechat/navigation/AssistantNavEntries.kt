@@ -15,10 +15,8 @@ import com.mine.minechat.feature.assistant.AssistantCardMetaScreen
 import com.mine.minechat.feature.assistant.AssistantCardSystemScreen
 import com.mine.minechat.feature.assistant.AssistantDetailScreen
 import com.mine.minechat.feature.memory.AssistantMemoryScreen
-import com.mine.minechat.feature.memory.SessionMemoryScreen
 import com.mine.minechat.feature.memory.navigation.AssistantMemoryRoute
 import com.mine.minechat.feature.memory.navigation.MemoryFileEditRoute
-import com.mine.minechat.feature.memory.navigation.SessionMemoryRoute
 import com.mine.minechat.feature.assistant.AssistantModelConfigScreen
 import com.mine.minechat.feature.assistant.AssistantPromptScreen
 import com.mine.minechat.feature.assistant.AssistantScreen
@@ -104,22 +102,8 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(backStack: NavBackStack
             },
         )
     }
-    // 会话记忆页（#55）：入口 = 聊天配置面板记忆 tile；文件编辑走 scope="session"（sessionId 由页面上抛）
-    entry<SessionMemoryRoute> {
-        SessionMemoryScreen(
-            onBack = { backStack.removeLastOrNull() },
-            onFileClick = { sessionId, name, category ->
-                backStack.add(
-                    MemoryFileEditRoute(
-                        name = name,
-                        category = category.name.lowercase(),
-                        scope = "session",
-                        sessionId = sessionId,
-                    ),
-                )
-            },
-        )
-    }
+    // 会话记忆页（2026-10-26 收编）：入口已并入配置弹窗「记忆」详情页，整页路由 SessionMemoryRoute 退役
+
     entry<AssistantLocalToolsRoute> { key ->
         AssistantLocalToolsScreen(
             assistantId = key.assistantId,

@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ProviderType
+import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.core.model.defaultThinking
@@ -58,8 +59,10 @@ internal fun AttachSheet(
      * 工具内容住 `feature:tools`、本弹窗住 `feature:chat`，架构禁止 feature 互依赖 ⇒ 由 **app 薄壳注入**。
      */
     toolsPage: @Composable (Int, SessionConfig?) -> Unit = { _, _ -> },
-    /** 会话记忆（2026-10-20）：收本弹窗再开会话记忆 sheet。 */
-    onMemoryClick: () -> Unit = {},
+    /** 会话记忆页内容（app 薄壳注入：记忆内容住 feature:memory，禁止 feature 互依赖）。 */
+    memoryPage: @Composable (onBack: () -> Unit, onOpenFile: (String, String, MemoryCategory) -> Unit) -> Unit = { _, _ -> },
+    /** 记忆文件点击 → 收弹窗后跳编辑页（app 壳接线）。 */
+    onOpenMemoryFile: (String, String, MemoryCategory) -> Unit = { _, _, _ -> },
     /** 子代理详情页：点行 → 收弹窗并进子代理会话页（app 壳接线）。 */
     onOpenSubagent: (String) -> Unit = {},
     /** 子代理会话列表 VM（在 ComposerBar 层创建，弹窗只负责显示；2026-10-26 收编原独立 sheet）。 */
@@ -99,7 +102,8 @@ internal fun AttachSheet(
                         onBindingClick = { page = ConfigSheetPage.Inject },
                         // 工具 = 页内左滑进详情页（默认本地工具页签），不再收弹窗跳整页路由
                         onToolsClick = { page = ConfigSheetPage.Tools },
-                        onMemoryClick = { onDismiss(); onMemoryClick() },
+                        // 记忆 = 页内左滑进「记忆」详情页（原整页路由 SessionMemoryRoute 退役）
+                        onMemoryClick = { page = ConfigSheetPage.Memory },
                         // 子代理 = 页内左滑进详情页（不再叠一层独立弹窗）
                         onSubagentClick = { page = ConfigSheetPage.Subagents },
                     )
@@ -147,6 +151,12 @@ internal fun AttachSheet(
                             onBack = { page = ConfigSheetPage.Main },
                         )
                     }
+                },
+                memory = {
+                    memoryPage(
+                        { page = ConfigSheetPage.Main },
+                        { sid, name, category -> onDismiss(); onOpenMemoryFile(sid, name, category) },
+                    )
                 },
                 subagents = {
                     // VM 在 ComposerBar 层创建（弹窗是独立窗口）；点行 = 收弹窗 → 进子代理会话页

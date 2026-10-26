@@ -15,6 +15,7 @@ import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.EffectSettings
 import com.mine.minechat.core.model.ModelInfo
+import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.chat.composer.ComposerBindings
@@ -131,7 +132,9 @@ internal fun buildComposerBindings(
     onTavernBindingClick: (String) -> Unit,
     /** 工具页内容（配置弹窗内左滑进；app 薄壳注入，见 [ComposerBindings.sessionToolsContent]）。 */
     sessionToolsContent: @Composable (Int, SessionConfig?) -> Unit,
-    onOpenSessionMemory: () -> Unit,
+    /** 会话记忆页内容（app 薄壳注入）。 */
+    sessionMemoryPage: @Composable (onBack: () -> Unit, onOpenFile: (String, String, MemoryCategory) -> Unit) -> Unit,
+    onOpenMemoryFile: (String, String, MemoryCategory) -> Unit,
     onOpenSubagent: (String) -> Unit,
 ): ComposerBindings = ComposerBindings(
     modelName = modelName,
@@ -159,7 +162,8 @@ internal fun buildComposerBindings(
     onCompressNow = viewModel::onCompressNow,
     onBindingClick = { onTavernBindingClick(currentAssistantId) },
     sessionToolsContent = sessionToolsContent,
-    onMemoryClick = onOpenSessionMemory,
+    sessionMemoryPage = sessionMemoryPage,
+    onOpenMemoryFile = onOpenMemoryFile,
     onOpenSubagent = onOpenSubagent,
 )
 

@@ -43,7 +43,7 @@ import com.mine.minechat.feature.home.HomeScreen
 import com.mine.minechat.feature.home.navigation.HomeRoute
 import com.mine.minechat.feature.tools.navigation.AssistantLocalToolsRoute
 import com.mine.minechat.feature.tools.navigation.AssistantMcpToolsRoute
-import com.mine.minechat.feature.memory.navigation.SessionMemoryRoute
+import com.mine.minechat.feature.memory.navigation.MemoryFileEditRoute
 import com.mine.minechat.feature.userprofile.UserProfileScreen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.last
@@ -202,7 +202,8 @@ private fun AppNavDisplay(
                         // #54：工具/MCP 两胶囊改跳**会话版**工具页（读写本会话 config 快照）；旧「思考详细」入口已整链拔除
                         onTavernBindingClick = { id -> backStack.add(AssistantTavernBindingRoute(id)) },
                         sessionToolsContent = rememberSessionToolsSlot(),
-                        onOpenSessionMemory = { backStack.add(SessionMemoryRoute) },
+                        sessionMemoryPage = rememberSessionMemorySlot(),
+                        onOpenMemoryFile = { sid, name, cat -> backStack.add(MemoryFileEditRoute(name, cat.name.lowercase(), "session", sessionId = sid)) },
                         onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
                     )
                 }
@@ -220,7 +221,8 @@ private fun AppNavDisplay(
                     },
                     onTavernBindingClick = { id -> backStack.add(AssistantTavernBindingRoute(id)) },
                     sessionToolsContent = rememberSessionToolsSlot(),
-                    onOpenSessionMemory = { backStack.add(SessionMemoryRoute) },
+                    sessionMemoryPage = rememberSessionMemorySlot(),
+                    onOpenMemoryFile = { sid, name, cat -> backStack.add(MemoryFileEditRoute(name, cat.name.lowercase(), "session", sessionId = sid)) },
                     onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
                 )
             }

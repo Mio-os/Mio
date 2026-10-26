@@ -11,14 +11,7 @@ data object MemoryRoute : NavKey
 @Serializable
 data class AssistantMemoryRoute(val assistantId: String) : NavKey
 
-/** 会话记忆页路由（#55：入口 = 聊天配置面板记忆 tile；无参——吃当前会话）。 */
-@Serializable
-data object SessionMemoryRoute : NavKey
-
-/**
- * 记忆文件编辑页路由（四元组定位：[name] + [category]；[scope] = "assistant" / "global" / **"session"**；
- * assistant 域须带 [assistantId]、session 域须带 [sessionId] 钉死归属）。
- */
+/** 会话记忆页路由——**2026-10-26 退役**：入口已并入聊天配置弹窗「记忆」详情页（`SessionMemorySheetPage`，app slot 注入）。 */
 @Serializable
 data class MemoryFileEditRoute(
     val name: String,

@@ -149,8 +149,9 @@ fun ComposerBar(
         promptModeViewModel = promptModeViewModel,
         // 工具 tile（2026-10-26）：页内左滑进工具详情页（本地工具 / MCP 两页签），内容由 app 层注入
         toolsPage = bindings.sessionToolsContent,
-        // 记忆 tile（#55）：上抛跳 SessionMemoryRoute（会话记忆升格全屏页）
-        onMemoryClick = bindings.onMemoryClick,
+        // 记忆页（2026-10-26）：页内左滑进会话记忆详情页（内容由 app 薄壳注入）
+        memoryPage = bindings.sessionMemoryPage,
+        onOpenMemoryFile = bindings.onOpenMemoryFile,
         // 子代理页（2026-10-26）：VM 在本层创建（弹窗只负责显示），点行由 app 壳接线进真会话
         subagentViewModel = subagentViewModel,
         onOpenSubagent = bindings.onOpenSubagent,

@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-26 · 「记忆」收进配置弹窗（会话记忆页内化，整页路由退役）
+
+- **用户令**：记忆页面开始（会话级配置统一住这个弹窗）。
+- **新增**：ConfigSheetPage.Memory；eature:memory 新增 SessionMemorySheetPage（**形状复刻整页记忆页**：底部药丸页签「用户画像 / 综合记忆」+ 两侧动作圆「沉淀历史 / 立即沉淀」+ 返回头右侧「新建」；点文件 → 收弹窗跳编辑页）。为让它与其它详情页同壳，ConfigDetailPage/ConfigDetailSection **上提 designsystem 为 SheetDetailPage/SheetDetailSection**（chat 侧只留 internal 别名，调用点零改动）。
+- **注入**：记忆内容住 eature:memory、弹窗住 eature:chat ⇒ app 注入：新增 pp/navigation/SessionMemorySlot.kt（ScopedMemoryViewModel 在**弹窗外**创建），ChatScreen/SubagentChatScreen.sessionMemoryPage + onOpenMemoryFile → ComposerBindings → AttachSheet(memoryPage=)；主聊天 / 子代理两处接线。
+- **退役**：SessionMemoryRoute / entry<SessionMemoryRoute> / SessionMemoryScreen.kt 删除；记忆 tile 由「收弹窗跳全屏页」改为页内左滑进。
+- **验证**：编译 + lineGate 全绿（AppNavHost 触 301 行已把接线 lambda 压回单行）；minechat-release-20261026-19-53.apk 已 db install -r；XML 自查：记忆页标题「记忆 · 本会话」、空态「暂无记忆」、底部「用户画像 / 综合记忆」+ 动作圆「新建记忆文件 / 沉淀历史 / 立即沉淀本会话」齐。
 ## 2026-10-26 · 注入页补「内嵌胶囊」（WideCapsule 上提 designsystem）
 
 - **用户指出**：助手绑定页每格中间有一个**内嵌气泡/胶囊**（未绑定时也在），我只放了纯文本 ⇒ 形状不是一个东西。
