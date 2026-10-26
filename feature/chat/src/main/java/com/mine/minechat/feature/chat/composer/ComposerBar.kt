@@ -147,7 +147,6 @@ fun ComposerBar(
         onCompressNow = bindings.onCompressNow,
         // 绑定 tile（2026-10-26 重构）：页内左滑进「注入」详情页（直接显示当前绑定）
         promptModeViewModel = promptModeViewModel,
-        onBindingClick = bindings.onBindingClick,
         // 工具 tile（2026-10-26）：页内左滑进工具详情页（本地工具 / MCP 两页签），内容由 app 层注入
         toolsPage = bindings.sessionToolsContent,
         // 记忆 tile（#55）：上抛跳 SessionMemoryRoute（会话记忆升格全屏页）

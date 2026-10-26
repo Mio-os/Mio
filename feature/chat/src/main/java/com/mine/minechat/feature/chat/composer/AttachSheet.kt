@@ -51,8 +51,6 @@ internal fun AttachSheet(
     /** 参数（温度 / Top-p）：会话私有配置（2026-10-26），null = 关闭。 */
     onSamplingChange: (temperature: Float?, topP: Float?) -> Unit = { _, _ -> },
     onCompressNow: () -> Unit = {},
-    /** 助手绑定页入口（出厂值面；页面内「打开助手绑定页」行用）。 */
-    onBindingClick: () -> Unit = {},
     /** 注入页 VM（在 ComposerBar 层创建，弹窗只显示；2026-10-26 绑定页重构）。 */
     promptModeViewModel: PromptModeViewModel? = null,
     /**
@@ -146,7 +144,6 @@ internal fun AttachSheet(
                             onClearWorldBook = vm::clearWorldBook,
                             onSelectRegex = vm::selectRegex,
                             onClearRegex = vm::clearRegex,
-                            onOpenAssistantBinding = { onDismiss(); onBindingClick() },
                             onBack = { page = ConfigSheetPage.Main },
                         )
                     }
