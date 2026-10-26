@@ -37,14 +37,17 @@ private val DetailHeaderMinHeight = 56.dp
 private val DetailHeaderIconSize = 24.dp
 private val DetailHeaderActionPadding = 12.dp
 
-/** 弹窗详情页占可用高度的上限比例：**只封顶、不填满**（内容矮按内容长，超此值内滚）。 */
-private const val DetailHeightFraction = 0.9f
+/** 弹窗详情页高度区间（2026-10-26 用户令）：**最低 40%、最高 80%** 可用高。
+ *  内容矮 ⇒ 撑到下限（不再细成一条）；内容高 ⇒ 到上限后列内滚动。 */
+private const val DetailMinHeightFraction = 0.4f
+private const val DetailMaxHeightFraction = 0.8f
 
 /**
  * **弹窗内详情页公共壳**（2026-10-26 上提 designsystem）：返回头 + 单滚动内容列 + 可选页脚槽。
  *
- * 高度 = 内容自适应 + 上限封顶：外层 `heightIn(max = 可用高 × 0.9)`，滚动列 `weight(1f, fill = false)`
- * ⇒ 短内容（参数页 / 子代理空态）按内容高、长内容（工具 / 记忆）到顶内滚，切页/换页签高度变化不硬跳（ui-rules §3.9）。
+ * 高度 = **内容自适应 + 区间夹紧**：外层 `heightIn(min = 可用高 × 0.4, max = 可用高 × 0.8)`，
+ * 滚动列 `weight(1f, fill = false)` ⇒ 短内容（参数页 / 子代理空态）落在下限、长内容（工具 / 记忆）到上限内滚，
+ * 切页 / 换页签高度变化不硬跳（ui-rules §3.9）。
  *
  * 消费方：`feature:chat` 配置弹窗各详情页、`feature:memory` 会话记忆 sheet 页（两次法则上提）。
  */
@@ -62,7 +65,10 @@ fun SheetDetailPage(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = maxHeight * DetailHeightFraction),
+                .heightIn(
+                    min = maxHeight * DetailMinHeightFraction,
+                    max = maxHeight * DetailMaxHeightFraction,
+                ),
         ) {
             SheetDetailHeader(title = title, onBack = onBack, actions = actions)
             Column(
