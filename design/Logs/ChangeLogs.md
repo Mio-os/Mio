@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-26 · 档位表行高统一：紧凑输入框上提 `CompactTextField`（聊天详情页 72dp → 52dp，与设置页同件）
+
+- **触发**：用户问「档位表为什么跟我设置页面相差那么大、为什么那么高」——同语义两处不是同一件：设置页（助手思考子页）用 36dp 自绘紧凑框，聊天配置弹窗思考详情页误用 `EditorTextField`（M3 `OutlinedTextField`，最小 56dp + 常驻浮动 label）⇒ 每行 72dp vs 52dp，4~6 行累计高 80~120dp。
+- **改动**：新增 `core/designsystem/component/CompactTextField.kt`（BasicTextField + 8dp 圆角底盒、36dp 最小高、13sp、空值灰色斜体占位、持焦 primary 描边 + bringIntoView；尺寸入 `Dimens.compactFieldCorner/MinHeight/PaddingH`）；`ThinkingLevelEditor`（chat）改用本件并给值框 `monospace = true`；`ThinkingLevelList`（assistant）同步改用本件；**删除** `feature/assistant/.../component/LevelField.kt`（内容整件上提，不留副本）。
+- **规则**：ui-rules §1 增「输入框选件分家」——表格化一行多框 = `CompactTextField`，一栏一大框表单 = `EditorTextField`；同视觉语义跨页面必须同件同尺寸，禁止 feature 内手搓副本。
+- **文档**：`design/docs/配置面板实现.md` §4 档位表条目补输入框口径与本次事故结论；FILETREE 增删同步（+CompactTextField / −LevelField）。
+- **验证**：`:core:designsystem` `:feature:assistant` `:feature:chat` 编译 + 两模块单测 + `lineGate` 全绿；`:app:assembleRelease` 出包并 `adb install -r` 覆盖装机（release 签名一致，**数据保留**，`lastUpdateTime=2026-10-26 16:17:07`）。UI 观感待用户自行验收（不自行检查界面）。
+
 ## 2026-10-26 · 立最高命令「UI 禁区」：UI 一切操作与检查全归用户（规则层，无代码/schema 变更）
 
 - **触发**：用户明令「禁止动用 UI，禁止自己检查 UI，UI 全部交给用户；所有 UI 问题让用户自己检查，禁止一个页一个页去翻」，要求写到全局指令最上面。

@@ -80,6 +80,13 @@ object Dimens {
     val editorFieldPaddingH = 14.dp
     val editorFieldPaddingV = 12.dp
 
+    // ── 公共紧凑输入框（component/CompactTextField · 档位行/表格化多框场景）──
+    // 36dp 高、8dp 圆角、左右 10dp 内衬：与 M3 OutlinedTextField（56dp + 常驻浮动 label）明确分家，
+    // 一行并排两个框时整行约 52dp（含行 8dp 上下内衬），2026-10-26 两处档位表统一到此口径
+    val compactFieldCorner = 8.dp
+    val compactFieldMinHeight = 36.dp
+    val compactFieldPaddingH = 10.dp
+
     // ── 公共光标跟随输入框（ui/component/CursorFollowTextField · 多行输入标准框）──
     // 框内文本区边距估值：OutlinedTextField 左右各 16dp；label 浮起时文本区顶部约 24dp
     val cursorFieldTextHPadding = 16.dp

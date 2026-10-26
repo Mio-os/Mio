@@ -1,4 +1,4 @@
-package com.mine.minechat.feature.assistant.component
+package com.mine.minechat.core.designsystem.component
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
@@ -24,24 +24,33 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import kotlinx.coroutines.launch
 
-// 档位输入框私有尺寸（原 ThinkingLevelList.kt 集中声明，2026-09-26 ④ B批拆包随 LevelField 迁来）
-private val LevelFieldCorner = 8.dp
-private val LevelFieldMinHeight = 36.dp
-private val LevelFieldHPadding = 10.dp
-private val LevelFieldFontSize = 13.sp
+/** 持焦描边宽（与行选中描边同口径 1dp，各调用方的行选中描边自持）。 */
+private val CompactFieldFocusBorderWidth = 1.dp
+
+/** 紧凑框字号（13sp：与 36dp 框高成比例，比 bodyMedium 小一档才塞得下两框一行）。 */
+private val CompactFieldFontSize = 13.sp
 
 /**
- * 档位行内的紧凑输入框：BasicTextField + 小圆角底盒；持焦描边 primary 并把行滚入可视区。
- * 2026-09-26 ④ B批拆包：自 ThinkingLevelList.kt 整件平移（原文件有效 297/300 行，就地拆必破硬限；
- * private→internal，调用方 LevelFields 同包零改动）；装饰盒再拆 [LevelFieldDecoration]（有效 61 → ~38）。
- * 持焦描边与行选中描边共用 LevelSelectedBorderWidth 常量（ThinkingLevelList.kt internal，同包直引）。
+ * 紧凑输入框（公共；§5 两次法则上提：**助手思考子页档位行**与**聊天配置弹窗思考详情页档位行**共用）。
+ *
+ * 与 [EditorTextField]（M3 `OutlinedTextField`，最小 56dp + 常驻浮动 label）**明确分工**：
+ * 表格化「一行并排多个框」的场景一律用本件（36dp 高、无浮动 label、空值显灰色斜体占位符），
+ * 整行约 52dp；提表单式「一栏一个大框」用 [EditorTextField]。
+ *
+ * 2026-10-26 事故：聊天详情页档位行误用 [EditorTextField] ⇒ 每行 72dp（比设置页高 20dp），
+ * 用户判「档位表为什么那么高、跟设置页差那么大」——两处统一到本件后行高一致。
+ *
+ * 持焦时描边转 primary 并把自身滚入可视区（档位行在弹窗内滚动时不被 IME / 边界裁掉）。
  */
 @Composable
-internal fun LevelField(
+fun CompactTextField(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
@@ -54,7 +63,7 @@ internal fun LevelField(
     val scope = rememberCoroutineScope()
     val textStyle = TextStyle(
         fontFamily = if (monospace) FontFamily.Monospace else FontFamily.Default,
-        fontSize = LevelFieldFontSize,
+        fontSize = CompactFieldFontSize,
         color = MaterialTheme.colorScheme.onSurface,
     )
 
@@ -74,7 +83,7 @@ internal fun LevelField(
                 }
             },
         decorationBox = { innerTextField ->
-            LevelFieldDecoration(
+            CompactFieldDecoration(
                 focused = focused, value = value, placeholder = placeholder,
                 textStyle = textStyle, innerTextField = innerTextField,
             )
@@ -82,9 +91,9 @@ internal fun LevelField(
     )
 }
 
-/** 装饰盒（2026-09-26 ④ B批拆包自 [LevelField]）：小圆角底盒 + 持焦描边 + 空值灰色斜体占位 + 原生输入槽。 */
+/** 装饰盒：小圆角底盒 + 持焦描边 + 空值灰色斜体占位 + 原生输入槽。 */
 @Composable
-private fun LevelFieldDecoration(
+private fun CompactFieldDecoration(
     focused: Boolean,
     value: String,
     placeholder: String,
@@ -92,18 +101,18 @@ private fun LevelFieldDecoration(
     innerTextField: @Composable () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(LevelFieldCorner),
+        shape = RoundedCornerShape(Dimens.compactFieldCorner),
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = if (focused) {
-            BorderStroke(LevelSelectedBorderWidth, MaterialTheme.colorScheme.primary)
+            BorderStroke(CompactFieldFocusBorderWidth, MaterialTheme.colorScheme.primary)
         } else {
             null
         },
     ) {
         Box(
             modifier = Modifier
-                .defaultMinSize(minHeight = LevelFieldMinHeight)
-                .padding(horizontal = LevelFieldHPadding),
+                .defaultMinSize(minHeight = Dimens.compactFieldMinHeight)
+                .padding(horizontal = Dimens.compactFieldPaddingH),
             contentAlignment = Alignment.CenterStart,
         ) {
             if (value.isEmpty()) {
@@ -115,5 +124,18 @@ private fun LevelFieldDecoration(
             }
             innerTextField()
         }
+    }
+}
+
+@Preview(showBackground = true, widthDp = 200)
+@Composable
+private fun CompactTextFieldPreview() {
+    MineChatTheme {
+        CompactTextField(
+            value = "",
+            onValueChange = {},
+            placeholder = "档位名",
+            modifier = Modifier.padding(Dimens.spacingL),
+        )
     }
 }

@@ -31,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.designsystem.component.CompactTextField
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -38,13 +39,13 @@ import com.mine.minechat.core.model.ThinkingLevel
 import com.mine.minechat.feature.assistant.R
 import kotlinx.coroutines.launch
 
-// 档位行私有尺寸（集中声明，design/claude/ui-rules.md §3.7；输入框专属尺寸已随 LevelField 迁 component/LevelField.kt）
+// 档位行私有尺寸（集中声明，design/claude/ui-rules.md §3.7；输入框已上提 designsystem `CompactTextField`，尺寸见 theme/Dimens.compactField*）
 private val LevelRowCorner = 12.dp
 private val LevelIndexWidth = 16.dp
 private val LevelDeleteButtonSize = 32.dp
 private val LevelDeleteIconSize = 16.dp
 
-// 选中/持焦描边宽：本文件行选中与 LevelField.kt 持焦描边共用（同包 internal 直引）
+// 选中描边宽：本文件行选中用（持焦描边已随输入框迁 designsystem `CompactTextField` 自持）
 internal val LevelSelectedBorderWidth = 1.dp
 
 // 拒绝删除的 shake 动画参数（对齐原型：±位移衰减回零）
@@ -191,14 +192,14 @@ private fun LevelFields(
     onSelect: () -> Unit,
     fieldModifier: Modifier,
 ) {
-    LevelField(
+    CompactTextField(
         value = level.label,
         onValueChange = onLabelChange,
         placeholder = stringResource(R.string.assistant_thinking_level_label_hint),
         onFocus = onSelect,
         modifier = fieldModifier,
     )
-    LevelField(
+    CompactTextField(
         value = level.value,
         onValueChange = onValueChange,
         placeholder = stringResource(R.string.assistant_thinking_level_value_hint),

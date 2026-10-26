@@ -23,7 +23,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.mine.minechat.core.designsystem.component.EditorTextField
+import com.mine.minechat.core.designsystem.component.CompactTextField
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -125,8 +125,8 @@ private fun ThinkingLevelRow(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.width(LevelIndexWidth),
             )
-            EditorTextField(
-                label = stringResource(R.string.chat_config_thinking_level_label_hint),
+            CompactTextField(
+                placeholder = stringResource(R.string.chat_config_thinking_level_label_hint),
                 value = level.label,
                 onValueChange = {
                     onSelect()
@@ -134,9 +134,10 @@ private fun ThinkingLevelRow(
                 },
                 modifier = Modifier.weight(1f),
             )
-            EditorTextField(
-                label = stringResource(R.string.chat_config_thinking_level_value_hint),
+            CompactTextField(
+                placeholder = stringResource(R.string.chat_config_thinking_level_value_hint),
                 value = level.value,
+                monospace = true,
                 onValueChange = {
                     onSelect()
                     onValueChange(it)
