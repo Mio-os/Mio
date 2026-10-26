@@ -133,11 +133,19 @@ internal fun AttachSheet(
                     promptModeViewModel?.let { vm ->
                         val cfg by vm.effectiveConfig.collectAsStateWithLifecycle()
                         val presetList by vm.presets.collectAsStateWithLifecycle()
+                        val books by vm.worldBooks.collectAsStateWithLifecycle()
+                        val regexes by vm.regexScripts.collectAsStateWithLifecycle()
                         InjectDetailPage(
                             config = cfg,
                             presets = presetList,
+                            worldBooks = books,
+                            regexScripts = regexes,
                             onSelectMode = vm::select,
                             onSelectPreset = vm::selectPreset,
+                            onSelectWorldBook = vm::selectWorldBook,
+                            onClearWorldBook = vm::clearWorldBook,
+                            onSelectRegex = vm::selectRegex,
+                            onClearRegex = vm::clearRegex,
                             onOpenAssistantBinding = { onDismiss(); onBindingClick() },
                             onBack = { page = ConfigSheetPage.Main },
                         )

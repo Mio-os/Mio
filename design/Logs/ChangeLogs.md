@@ -3,6 +3,13 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-26 · 注入页补齐「跟助手绑定页同构」的四行：注入方式 / 预设 / 世界书 / 正则
+
+- **用户澄清**：要的是**跟助手 Tavern 绑定页差不多的页面**，含注入模式、预设、正则、世界书（我上一版只做了前两项）。
+- **改动**：`InjectDetailPage` 由两行扩成四行——注入方式（普通提示 / 预设）、预设（未绑显「内置默认」，长按解绑）、世界书（未绑显「未绑定」，长按解绑）、正则（同）；四行各有选择弹层（`InjectPickerKind`）；「助手出厂绑定 ›」保留为底部入口；页内仍**零说明文案**。
+- **数据面**：`SessionConfig` 本就带四件（`presetId` / `referencedWorldBookIds` / `referencedRegexScriptIds` + 两个 enabled 开关），故全部读写**本会话快照**；`PromptModeViewModel` 增 `worldBooks` / `regexScripts` 候选流与 `selectWorldBook/clearWorldBook/selectRegex/clearRegex`，写口统一收敛到 `writeConfig`（已建会话 = `updateConfig`；新聊天态 = `SessionConfig.applyTo` 折回助手出厂值）。
+- **拆件**：选择弹层从页面拆到 `InjectPickerDialogs.kt`（页面曾 330 行触 300 行硬门）。
+- **验证**：编译 + `lineGate` 全绿；`minechat-release-20261026-19-07.apk` 已 `adb install -r`；XML 自查：绑定页四行齐（注入方式=预设 / 预设=内置默认预设 / 世界书=未绑定 / 正则=未绑定 / 打开助手绑定页 ›）；点「世界书」弹「选择世界书」（不使用 + 取消）。
 ## 2026-10-26 · 「绑定」页重构为「注入页」：直接显示当前绑定、不留说明文案（原 PromptModeSheet 退役）
 
 - **用户令**：「绑定页面太丑，显示的页面直接是当前绑定的；模式跟助手页面差不多，不允许；不要留太多提示，这就是注入页面」。
