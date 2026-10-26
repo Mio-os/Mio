@@ -1,6 +1,7 @@
 package com.mine.minechat.feature.chat.composer
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -53,6 +54,8 @@ internal val configDetailHeightFraction = 0.9f
 internal fun ConfigDetailPage(
     title: String,
     onBack: () -> Unit,
+    /** 页脚固定槽（多页签详情页挂底部药丸页签条；滚动只滚内容、页脚常驻）。 */
+    bottomBar: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -73,6 +76,18 @@ internal fun ConfigDetailPage(
                 verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
                 content = content,
             )
+            if (bottomBar != null) {
+                // 页脚：药丸页签条 + 手势条避让（与记忆页 bottomBar 同款位置感）
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = Dimens.pageSideInset)
+                        .padding(bottom = Dimens.segmentTabBottomMargin),
+                ) {
+                    bottomBar()
+                }
+            }
         }
     }
 }

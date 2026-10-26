@@ -57,7 +57,8 @@ fun AssistantMcpToolsScreen(
     }
 }
 
-/** 内容本体（无状态纯函数，Preview 用）：条目展示与 MCP 管理页一致；无启用 server 时空态占位。助手页与会话页共用（#54 internal）。 */
+/** 内容本体（无状态纯函数，Preview 用）：条目展示与 MCP 管理页一致；无启用 server 时空态占位。助手页与会话页共用（#54 internal）。
+ *  [emptyModifier]：空态占位的尺寸（整页 = `fillMaxSize` 双轴居中；弹窗内页签 = 内容高，见 `SessionMcpToolsBody`）。 */
 @Composable
 internal fun McpToolsContent(
     config: SessionConfig?,
@@ -65,12 +66,13 @@ internal fun McpToolsContent(
     connectionStates: Map<String, McpConnectionState>,
     toolCounts: Map<String, Int>,
     onToggleServer: (String, Boolean) -> Unit,
+    emptyModifier: Modifier = Modifier.fillMaxSize(),
 ) {
     val checkable = servers.filter { it.enabled }
     if (checkable.isEmpty()) {
         EmptyStateHint(
             text = stringResource(R.string.tools_mcp_none_enabled),
-            modifier = Modifier.fillMaxSize(),
+            modifier = emptyModifier,
         )
         return
     }

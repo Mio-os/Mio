@@ -66,8 +66,9 @@ fun ChatScreen(
     onHomeClick: () -> Unit = {},
     // 配置栏跳转（app 壳接线到助手 feature 路由；参数 = 当前助手 id，红线：feature 不认识别家路由）
     onTavernBindingClick: (String) -> Unit = {},
-    onLocalToolsClick: (String) -> Unit = {},
-    onMcpClick: (String) -> Unit = {},
+    // 工具页内容（配置弹窗内左滑进，0 = 本地工具 / 1 = MCP）：工具内容住 feature:tools，
+    // 本 feature 不依赖它 ⇒ 由 app 薄壳注入（2026-10-26）
+    sessionToolsContent: @Composable (Int) -> Unit = { _ -> },
     // 点记忆 tile → 会话记忆全屏页（#55：app 壳接线 SessionMemoryRoute，同跳转型点击）
     onOpenSessionMemory: () -> Unit = {},
     // 点子代理行 → 子代理会话页（app 壳接线到本 feature 路由，同 chat 家族）
@@ -133,7 +134,7 @@ fun ChatScreen(
     rememberChatSnackbar(viewModel)
     val composer = buildComposerBindings(viewModel, notifyGate, modelName, providerType, contextRing, hazeState,
         effectSettings, bundles.currentAssistantId, { showModelPicker = true },
-        onHomeClick, onTavernBindingClick, onLocalToolsClick, onMcpClick, onOpenSessionMemory, onOpenSubagent)
+        onHomeClick, onTavernBindingClick, sessionToolsContent, onOpenSessionMemory, onOpenSubagent)
 
     // 侧边栏打开时返回键优先关抽屉，避免落到返回栈把根页 Chat pop 掉退出 App（对齐 MR）。
     // 栈顶门（2026-10-16 手势被吞根治）：push 配置子页的转场期间若抽屉开着，手势会抢给

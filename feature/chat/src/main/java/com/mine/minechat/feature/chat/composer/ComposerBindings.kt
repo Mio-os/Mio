@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.chat.composer
 
+import androidx.compose.runtime.Composable
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.ThinkingConfig
@@ -52,8 +53,11 @@ data class ComposerBindings(
     /** 自动压缩·「立即压缩」：压当前显示会话，Skip / 失败均有 Snackbar 回音（见 [ChatCompressor]）。 */
     val onCompressNow: () -> Unit = {},
     val onBindingClick: () -> Unit = {},
-    val onLocalToolsClick: () -> Unit = {},
-    val onMcpClick: () -> Unit = {},
+    /**
+     * 配置弹窗「工具」详情页的内容（0 = 本地工具 / 1 = MCP）。
+     * 工具内容住 `feature:tools`，本模块不依赖它 ⇒ 由 **app 薄壳注入**（2026-10-26，禁止 feature 互依赖）。
+     */
+    val sessionToolsContent: @Composable (Int) -> Unit = { _ -> },
     /** 点记忆 tile → 会话记忆全屏页（#55：app 壳接线 SessionMemoryRoute）。 */
     val onMemoryClick: () -> Unit = {},
     /** 点子代理行 → 进子代理会话页（app 壳接线导航；红线：feature 不认识路由） */

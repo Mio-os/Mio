@@ -36,6 +36,9 @@ class AssistantLocalToolsViewModel(
 
     private val _assistant = MutableStateFlow<Assistant?>(null)
 
+    /** 助手行本体（出厂值；分区组件只吃 [config] 投影，单测/宿主需要原行时读这里）。 */
+    val assistant: StateFlow<Assistant?> = _assistant.asStateFlow()
+
     /**
      * 数据面 = 出厂合成（#54 参数化：分区组件吃 [SessionConfig]——本页喂 `SessionConfig.of(assistant)`，
      * 语义与旧直读助手行完全一致）；写回仍是助手行（出厂值，只影响新会话）。

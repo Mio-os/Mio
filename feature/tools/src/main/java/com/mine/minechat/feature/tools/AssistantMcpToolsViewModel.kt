@@ -26,6 +26,9 @@ class AssistantMcpToolsViewModel(
 
     private val _assistant = MutableStateFlow<Assistant?>(null)
 
+    /** 助手行本体（出厂值；组件只吃 [config] 投影，单测/宿主需要原行时读这里）。 */
+    val assistant: StateFlow<Assistant?> = _assistant.asStateFlow()
+
     /** 数据面 = 出厂合成（#54：组件吃 [SessionConfig]，本页喂 `of(assistant)`；写回仍是助手行）。 */
     val config: StateFlow<SessionConfig?> = _assistant
         .map { it?.let(SessionConfig::of) }

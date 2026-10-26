@@ -32,7 +32,8 @@ import com.mine.minechat.feature.chat.R
  *    （[ParamsDetailPage]，两个数字框，留空 = 关闭）。
  *  - 绑定：值 = **注入模式优先**（SIMPLE 显「绑定不生效」/ PRESET 显绑定来源短值），
  *    点击开本会话「提示词注入」sheet（两选 + 本会话预设 + 助手绑定页〔出厂值〕）；
- *  - 工具：值显快照勾组总数（本地 + MCP），点击弹「本地工具 / MCP」→ 跳会话版开关页；
+ *  - 工具：值显快照勾组总数（本地 + MCP），**单击直接右滑进工具详情页**（[ToolsDetailPage]，
+ *    默认「本地工具」页签，页内底部药丸页签条切「MCP」——2026-10-26 用户令，原二选一弹窗已退役）；
  *  - 自动压缩：值显快照「触发 75% · 保留 30%」（关档显「自动压缩已关闭」），点击弹两必填输入框；
  *  - 会话记忆 / 子代理：值恒「本会话」语（记忆 sheet / 子代理 sheet）。
  * 跳转型点击由外层 AttachSheet 统一先收弹窗再导航；[config] = 生效快照（null 按协议默认/出厂兜底展示）。
@@ -50,8 +51,8 @@ internal fun ConfigSection(
     /** 「参数」单击 → 右滑进温度 / Top-p 详情页。 */
     onParamsClick: () -> Unit = {},
     onBindingClick: () -> Unit,
-    onLocalToolsClick: () -> Unit,
-    onMcpClick: () -> Unit,
+    /** 「工具」单击 → 右滑进工具详情页（默认本地工具页签，页内底部两页签切 MCP）。 */
+    onToolsClick: () -> Unit,
     /** 自动压缩弹窗的两个必填输入框（摘要目标 / 保留比例）：**两项都合法才回调**，见 [CompressDialog]。 */
     onCompressParamsChange: (targetTokens: Int, keepPercent: Int) -> Unit = { _, _ -> },
     /** 「立即压缩」：压当前显示会话；未配压缩模型时弹窗内按钮禁用（见 [CompressDialog]）。 */
@@ -68,7 +69,6 @@ internal fun ConfigSection(
     val type = providerType ?: ProviderType.OpenAI
     val thinking = config?.thinking?.forTypeOrDefault(type) ?: type.defaultThinking()
     var showThinkingDialog by rememberSaveable { mutableStateOf(false) }
-    var showToolsDialog by rememberSaveable { mutableStateOf(false) }
     var showCompressDialog by rememberSaveable { mutableStateOf(false) }
 
     ConfigTiles(
@@ -79,7 +79,7 @@ internal fun ConfigSection(
         onThinkingClick = { showThinkingDialog = true },
         onThinkingLongClick = onThinkingLongClick,
         onSamplingClick = onParamsClick,
-        onToolsClick = { showToolsDialog = true },
+        onToolsClick = onToolsClick,
         onBindingClick = onBindingClick,
         onCompressClick = { showCompressDialog = true },
         onMemoryClick = onMemoryClick,
@@ -94,19 +94,6 @@ internal fun ConfigSection(
             selectedIndex = thinking.selectedIndex,
             onSelect = onThinkingSelect,
             onDismiss = { showThinkingDialog = false },
-        )
-    }
-    if (showToolsDialog) {
-        ToolsChooserDialog(
-            onLocalTools = {
-                showToolsDialog = false
-                onLocalToolsClick()
-            },
-            onMcp = {
-                showToolsDialog = false
-                onMcpClick()
-            },
-            onDismiss = { showToolsDialog = false },
         )
     }
     if (showCompressDialog) {
@@ -146,16 +133,14 @@ private fun ConfigSectionPreview() {
                 providerType = ProviderType.OpenAI,
                 onThinkingSelect = {},
                 onBindingClick = {},
-                onLocalToolsClick = {},
-                onMcpClick = {},
+                onToolsClick = {},
             )
             ConfigSection(
                 config = null,
                 providerType = ProviderType.Google,
                 onThinkingSelect = {},
                 onBindingClick = {},
-                onLocalToolsClick = {},
-                onMcpClick = {},
+                onToolsClick = {},
             )
         }
     }

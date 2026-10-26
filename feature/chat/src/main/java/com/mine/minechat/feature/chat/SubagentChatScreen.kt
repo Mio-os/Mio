@@ -35,8 +35,8 @@ fun SubagentChatScreen(
     onBack: () -> Unit,
     onHomeClick: () -> Unit = {},
     onTavernBindingClick: (String) -> Unit = {},
-    onLocalToolsClick: (String) -> Unit = {},
-    onMcpClick: (String) -> Unit = {},
+    /** 工具页内容（配置弹窗内左滑进；app 薄壳注入，见 [ChatScreen] 同参）。 */
+    sessionToolsContent: @Composable (Int) -> Unit = { _ -> },
     onOpenSessionMemory: () -> Unit = {},
     onOpenSubagent: (String) -> Unit = {},
 ) {
@@ -87,8 +87,7 @@ fun SubagentChatScreen(
         chatDisplayScripts = displayScripts,
         onHomeClick = onHomeClick,
         onTavernBindingClick = onTavernBindingClick,
-        onLocalToolsClick = onLocalToolsClick,
-        onMcpClick = onMcpClick,
+        sessionToolsContent = sessionToolsContent,
         onOpenSessionMemory = onOpenSessionMemory,
         onOpenSubagent = onOpenSubagent,
         // 抽屉/新建不切本页 scoped selection，而是回全局入口并退出子代理页

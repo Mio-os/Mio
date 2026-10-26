@@ -150,8 +150,8 @@ fun ComposerBar(
         onCompressNow = bindings.onCompressNow,
         // 绑定 tile 入口改道（B5）：开本会话注入模式 sheet；助手绑定页导航由 sheet 内入口承接
         onBindingClick = { showPromptMode = true },
-        onLocalToolsClick = bindings.onLocalToolsClick,
-        onMcpClick = bindings.onMcpClick,
+        // 工具 tile（2026-10-26）：页内左滑进工具详情页（本地工具 / MCP 两页签），内容由 app 层注入
+        toolsPage = bindings.sessionToolsContent,
         // 记忆 tile（#55）：上抛跳 SessionMemoryRoute（会话记忆升格全屏页）
         onMemoryClick = bindings.onMemoryClick,
         onSubagentClick = { showSubagentSheet = true },

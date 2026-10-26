@@ -41,12 +41,8 @@ import com.mine.minechat.feature.assistant.navigation.AssistantThinkingRoute
 import com.mine.minechat.feature.regex.navigation.RegexRoute
 import com.mine.minechat.feature.tools.AssistantLocalToolsScreen
 import com.mine.minechat.feature.tools.AssistantMcpToolsScreen
-import com.mine.minechat.feature.tools.SessionLocalToolsScreen
-import com.mine.minechat.feature.tools.SessionMcpToolsScreen
 import com.mine.minechat.feature.tools.navigation.AssistantLocalToolsRoute
 import com.mine.minechat.feature.tools.navigation.AssistantMcpToolsRoute
-import com.mine.minechat.feature.tools.navigation.SessionLocalToolsRoute
-import com.mine.minechat.feature.tools.navigation.SessionMcpToolsRoute
 import com.mine.minechat.feature.worldbook.navigation.WorldBookDetailRoute
 import kotlinx.coroutines.launch
 import org.koin.core.context.GlobalContext
@@ -136,13 +132,9 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(backStack: NavBackStack
             onBack = { backStack.removeLastOrNull() },
         )
     }
-    // 会话版工具两页（#54）：读写当前会话 config 快照，入口 = 聊天配置面板「工具」两胶囊
-    entry<SessionLocalToolsRoute> {
-        SessionLocalToolsScreen(onBack = { backStack.removeLastOrNull() })
-    }
-    entry<SessionMcpToolsRoute> {
-        SessionMcpToolsScreen(onBack = { backStack.removeLastOrNull() })
-    }
+    // 会话版工具两页（#55 收编，2026-10-26）：入口已并入配置弹窗「工具」详情页（页内两页签），
+    // 整页路由 `SessionLocalToolsRoute` / `SessionMcpToolsRoute` 退役——内容件改由 app 注入 slot，
+    // 见 AppNavHost 的 `sessionToolsContent`。
     entry<AssistantModelConfigRoute> { key ->
         AssistantModelConfigScreen(
             assistantId = key.assistantId,

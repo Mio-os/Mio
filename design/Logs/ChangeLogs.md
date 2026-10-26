@@ -3,6 +3,17 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-26 · 配置弹窗「工具」页内化：单击左滑进详情页（页脚药丸两页签 本地工具/MCP），会话级工具路由退役
+
+- **触发**：用户令「点工具直接进工具页、默认本地工具、左滑像参数页、底部用记忆页那颗公共组件切两段；以后会话级配置都往这里收」。
+- **弹窗**：`ConfigSheetPage` 增 `Tools`（枚举序即层级）；新增 `ToolsDetailPage`（`ConfigDetailPage` 壳 + 页脚固定 `SegmentTabRow`，页签态 `rememberSaveable`）；`ConfigDetailPage` 增 `bottomBar` 固定槽。
+- **工具内容**：`feature/tools` 新增 `SessionToolsBodies.kt`（`SessionLocalToolsBody` 六分区 + 三绑定弹窗 / `SessionMcpToolsBody`）；整页两 Screen 改为「`SettingsPage` 壳 + Body」；`McpToolsContent` 增 `emptyModifier`（整页 fillMaxSize / 弹窗内按内容高）。
+- **依赖方向（关键）**：弹窗在 `feature:chat`、内容在 `feature:tools`，**禁止 feature 互依赖** ⇒ 走 **app slot 注入**：`ChatScreen`/`SubagentChatScreen.sessionToolsContent` → `ComposerBindings.sessionToolsContent` → `AttachSheet(toolsPage=)`；`AppNavHost` 两处接线 `{ tab -> if (tab == 0) SessionLocalToolsBody() else SessionMcpToolsBody() }`。
+- **退役**：`ToolsChooserDialog` 删除；`onLocalToolsClick`/`onMcpClick` 三条链路删净；会话级路由 `SessionLocalToolsRoute`/`SessionMcpToolsRoute` 及 `entry` 退役（助手级两页与设置页 MCP 管理不动）。
+- **顺带修债**：`:feature:tools` 单测在 HEAD 即编译失败（`vm.assistant` 未解析，基线已复现）——两个助手级 VM 补公开 `assistant: StateFlow<Assistant?>`，该模块单测恢复可编译可跑。
+- **验证**：`:app:compileDebugKotlin` + chat/tools 单测 + `lineGate` 硬门全绿（`AppNavHost` 一度 304>300，注入 lambda 压回单行）；release 出包 `minechat-release-20261026-17-54.apk` 已 `adb install -r` 覆盖装机（**数据保留**，`lastUpdateTime=17:56:18`）。回滚点 tag `rollback/before-session-tools-sheet-20261026`。
+- **文档**：`design/docs/配置面板实现.md` 增 §5.5；FILETREE 同步（+`ToolsDetailPage.kt` / +`SessionToolsBodies.kt` / −`ToolsChooserDialog` / −会话工具路由）。UI 观感待用户验收（不自行检查界面）。
+
 ## 2026-10-26 · 提示条改「全局单宿主」（对拍 rikkahub Toaster：参照系 = 窗口 + safeDrawing inset 自适应 + 顶部恒定位）
 
 - **触发**：用户问「弹窗位置现在是怎么算的？主页面以什么为相对位置，绝对还是相对？其他页面呢」，随后指定参照 `D:\Mine\rikkahub` 问其口径。查证 rikkahub = 全 App 唯一 `Toaster` 挂在 `AppRoutes` 根 Box 的 `NavDisplay` 之后（`Modifier.align(TopCenter)` + `windowInsetsPadding(safeDrawing.only(Top+Horizontal))` + `padding(16/8)` + `widthIn(max=480)`），参照系是**窗口**而非页面；我方现状是三种参照系并存（chat 内容 Box 顶部 overlay 常量推算 / 列表页 Scaffold snackbarHost 槽 / 弹层内自挂），用户拍板重写。

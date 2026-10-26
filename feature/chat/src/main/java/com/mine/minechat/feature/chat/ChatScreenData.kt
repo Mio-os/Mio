@@ -128,8 +128,8 @@ internal fun buildComposerBindings(
     onModelClick: () -> Unit,
     onHomeClick: () -> Unit,
     onTavernBindingClick: (String) -> Unit,
-    onLocalToolsClick: (String) -> Unit,
-    onMcpClick: (String) -> Unit,
+    /** 工具页内容（配置弹窗内左滑进；app 薄壳注入，见 [ComposerBindings.sessionToolsContent]）。 */
+    sessionToolsContent: @Composable (Int) -> Unit,
     onOpenSessionMemory: () -> Unit,
     onOpenSubagent: (String) -> Unit,
 ): ComposerBindings = ComposerBindings(
@@ -157,8 +157,7 @@ internal fun buildComposerBindings(
     onSamplingChange = viewModel::onSamplingChange,
     onCompressNow = viewModel::onCompressNow,
     onBindingClick = { onTavernBindingClick(currentAssistantId) },
-    onLocalToolsClick = { onLocalToolsClick(currentAssistantId) },
-    onMcpClick = { onMcpClick(currentAssistantId) },
+    sessionToolsContent = sessionToolsContent,
     onMemoryClick = onOpenSessionMemory,
     onOpenSubagent = onOpenSubagent,
 )
