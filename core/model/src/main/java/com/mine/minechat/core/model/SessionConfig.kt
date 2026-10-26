@@ -21,6 +21,13 @@ data class SessionConfig(
     val promptMode: PromptMode = PromptMode.DEFAULT,
     /** 思考档位（三协议整包；键缺 = 该协议未配置 ⇒ 请求侧回退协议默认）。 */
     val thinking: Map<ProviderType, ThinkingConfig> = emptyMap(),
+    /**
+     * 采样双件（`null` = 关闭 = 该键不进请求体）。**会话私有**（2026-10-26 拍板）：
+     * 创建瞬间从助手冻结，此后助手页改采样不回溯本会话；预设自带采样在场时预设优先（ST 语义不变）。
+     * 采样随会话走，是因为它和「思考档位」一样属于**本会话怎么说话**，不是角色的身份。
+     */
+    val temperature: Float? = null,
+    val topP: Float? = null,
     /** 本地工具勾组 / MCP server 勾选。 */
     val localTools: List<String> = emptyList(),
     val enabledMcpTools: List<String> = emptyList(),
@@ -48,6 +55,8 @@ data class SessionConfig(
         fun of(a: Assistant): SessionConfig = SessionConfig(
             promptMode = a.promptMode,
             thinking = a.thinking,
+            temperature = a.temperature,
+            topP = a.topP,
             localTools = a.localTools,
             enabledMcpTools = a.enabledMcpTools,
             presetId = a.presetId,

@@ -83,7 +83,6 @@ internal fun Assistant.toEntity(
     background = background,
     useGradientBackground = useGradientBackground,
     backgroundOpacity = backgroundOpacity,
-    streamOutput = streamOutput,
     temperature = temperature,
     topP = topP,
     thinkingConfigOpenai = thinking.columnStringFor(ProviderType.OpenAI),
@@ -134,7 +133,6 @@ internal fun AssistantEntity.toDomain(
     background = background,
     useGradientBackground = useGradientBackground,
     backgroundOpacity = backgroundOpacity,
-    streamOutput = streamOutput,
     temperature = temperature,
     topP = topP,
     thinking = buildMap {

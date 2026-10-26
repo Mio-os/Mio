@@ -104,4 +104,30 @@ class MergeJsonTest {
         val merged = base.deepMerge(obj("b" to obj("c" to JsonNull)))
         assertFalse(merged.containsKey("b"))
     }
+
+    // ---- 保留键封口（2026-10-26）：extraBody 来自用户自由书写的思考模板，不得改写请求骨架 ----
+
+    @Test
+    fun `封口剥掉顶层请求骨架键`() {
+        val fragment = obj(
+            "stream" to JsonPrimitive(false),
+            "stream_options" to JsonNull,
+            "model" to JsonPrimitive("evil"),
+            "messages" to JsonPrimitive("x"),
+            "reasoning_effort" to JsonPrimitive("high"),
+        )
+
+        val sealed = fragment.withoutReservedKeys()
+
+        assertEquals(setOf("reasoning_effort"), sealed.keys, "只留业务参数，骨架键全剥")
+    }
+
+    @Test
+    fun `封口不误伤嵌套同名键与无骨架键的片段`() {
+        val nested = obj("generationConfig" to obj("stream" to JsonPrimitive(false)))
+        assertEquals(nested, nested.withoutReservedKeys(), "嵌套层同名键不在封口范围")
+
+        val plain = obj("reasoning_effort" to JsonPrimitive("low"))
+        assertEquals(plain, plain.withoutReservedKeys(), "无骨架键时原实例返回")
+    }
 }

@@ -56,6 +56,16 @@ const val COMPRESS_TARGET_TOKENS_MAX = 8000
 const val DEFAULT_COMPRESS_TARGET_TOKENS = 1000
 
 /**
+ * 采样参数取值区间（温度 / Top-p）：**助手页滚轮与聊天面板「采样」弹窗共用同一口径**，
+ * 各面**不得自写数字**（同 COMPRESS_* 先例——同一参数两面可取值范围不同 = 静默不一致）。
+ * `null` 不在此区间语义内：null = 关闭 = 该键不进请求体。
+ */
+const val SAMPLING_TEMPERATURE_MIN = 0f
+const val SAMPLING_TEMPERATURE_MAX = 2f
+const val SAMPLING_TOP_P_MIN = 0f
+const val SAMPLING_TOP_P_MAX = 1f
+
+/**
  * 助手（角色）：名称 + 头像标识 + 系统提示词 + 绑定模型。
  * [name] 同时是**角色卡的角色名称**（两者同源：助手列表展示名 = 角色名）。
  * 角色卡字段（对齐 MR 角色卡）：
@@ -68,7 +78,6 @@ const val DEFAULT_COMPRESS_TARGET_TOKENS = 1000
  *  - [background] 是聊天页的背景图引用（不是人设，默认空 = 无背景）；
  *  - [useGradientBackground] 开启后聊天页用动态渐变背景（优先于 [background]）；
  *  - [backgroundOpacity] 背景图不透明度（0..1，仅 [background] 非空时生效）；
- *  - [streamOutput] 控制回复是否逐字流式输出；
  *  - [temperature] / [topP] 采样参数（`null` = 关闭，不写进请求体；否则在各自取值区间内生效）。
  *  - [thinking] 助手级「思考」配置，**按 API 协议各一份**（OpenAI / Google / Claude 的请求体模板 + 档位表
  *    互不兼容，见 [ThinkingConfig]）；缺键 = 该协议未配置 ⇒ 请求时回退 [ProviderType.defaultThinking]。
@@ -112,7 +121,6 @@ data class Assistant(
     val background: String = "",
     val useGradientBackground: Boolean = false,
     val backgroundOpacity: Float = 1.0f,
-    val streamOutput: Boolean = true,
     val temperature: Float? = null,
     val topP: Float? = null,
     /**

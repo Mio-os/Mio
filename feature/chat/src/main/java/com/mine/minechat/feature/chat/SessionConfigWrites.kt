@@ -39,6 +39,14 @@ internal fun SessionConfig.withCompressParams(targetTokens: Int, keepPercent: In
     else copy(compressTargetTokens = targetTokens, compressKeepPercent = keepPercent)
 
 /**
+ * 采样双值直切（温度 / Top-p，2026-10-26 进会话私有配置层）：两值与**本快照**相同 = 原实例返回；
+ * `null` 是**显式值**（关闭 = 该键不进请求体），不是「未配置」，故判据是 `==` 而非「非空才比」。
+ */
+internal fun SessionConfig.withSampling(temperature: Float?, topP: Float?): SessionConfig =
+    if (temperature == this.temperature && topP == this.topP) this
+    else copy(temperature = temperature, topP = topP)
+
+/**
  * 同上（思考），但作用于「助手出厂值」那份 Map：**只给新聊天态用**
  * ——那时会话行还没落库，出厂值就是当前生效配置（分流写的助手分支）。
  * 一旦会话行存在，一律走 [withThinkingLevel] 的快照基座，不得回落本函数。

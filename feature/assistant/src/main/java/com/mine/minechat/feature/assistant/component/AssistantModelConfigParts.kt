@@ -14,7 +14,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -94,19 +93,19 @@ internal fun ModelSettingSection(
 /**
  * 「参数设置」分区（2026-09-26 ④ B批拆包自 AssistantModelConfigScreen 主件）：
  * 温度 / Top-p（值胶囊 + 密码锁滚轮，最上方「关闭」= 不传参）/ 思考（跳思考子页，值胶囊显当前档位，
- * 空档位显「关闭」）/ 流式输出（开关）/ 上下文压缩两行（见 [compressItems]）；offLabel 自取 stringResource。
+ * 空档位显「关闭」）/ 上下文压缩两行（见 [compressItems]）；offLabel 自取 stringResource。
+ * 2026-10-26：「流式输出」整项拔除——它从没接到请求或渲染上（三协议请求体恒写死 stream:true，
+ * 也没有非流式解析路径），是死开关（见 ChangeLogs 同日条）。
  */
 @Composable
 internal fun ParamSettingSection(
     temperature: Float?,
     topP: Float?,
     thinkingLabel: String,
-    streamOutput: Boolean,
     compress: CompressSetting,
     onTemperatureClick: () -> Unit,
     onTopPClick: () -> Unit,
     onThinkingClick: () -> Unit,
-    onStreamToggle: (Boolean) -> Unit,
     onCompressTriggerClick: () -> Unit,
     onCompressKeepClick: () -> Unit,
 ) {
@@ -130,13 +129,6 @@ internal fun ParamSettingSection(
             supportingContent = { Text(stringResource(R.string.assistant_thinking_desc)) },
             trailingContent = {
                 ParamValuePill(text = thinkingLabel.ifEmpty { offLabel })
-            },
-        )
-        item(
-            headlineContent = { Text(stringResource(R.string.assistant_stream_output)) },
-            supportingContent = { Text(stringResource(R.string.assistant_stream_output_desc)) },
-            trailingContent = {
-                Switch(checked = streamOutput, onCheckedChange = onStreamToggle)
             },
         )
         compressItems(compress, offLabel, onCompressTriggerClick, onCompressKeepClick)

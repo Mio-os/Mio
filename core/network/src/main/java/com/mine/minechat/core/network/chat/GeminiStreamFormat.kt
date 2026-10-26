@@ -4,6 +4,7 @@ import com.mine.minechat.core.model.ChatStreamEvent
 import com.mine.minechat.core.model.ChatStreamRequest
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.network.util.deepMerge
+import com.mine.minechat.core.network.util.withoutReservedKeys
 import com.mine.minechat.core.network.util.jsonArrayOrNull
 import com.mine.minechat.core.network.util.jsonObjectOrNull
 import com.mine.minechat.core.network.util.jsonPrimitiveOrNull
@@ -148,7 +149,7 @@ internal object GeminiStreamFormat : ChatStreamFormat {
             request.temperature?.let { put("temperature", it) }
             request.topP?.let { put("topP", it) }
         })
-    }.deepMerge(request.extraBody).toString()
+    }.deepMerge(request.extraBody?.withoutReservedKeys()).toString()
 
     /**
      * `candidates[0].content.parts[].functionCall` 完整到达（无 id，用 name 作关联键）。

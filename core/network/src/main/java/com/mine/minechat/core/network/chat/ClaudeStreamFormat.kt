@@ -7,6 +7,7 @@ import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.network.util.deepMerge
+import com.mine.minechat.core.network.util.withoutReservedKeys
 import com.mine.minechat.core.network.util.jsonObjectOrNull
 import com.mine.minechat.core.network.util.jsonPrimitiveOrNull
 import kotlinx.serialization.json.JsonArray
@@ -63,7 +64,7 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
             })
         }
         put("messages", messagesJson(request.messages.filter { it.role != "system" }))
-    }.deepMerge(request.extraBody).toString()
+    }.deepMerge(request.extraBody?.withoutReservedKeys()).toString()
 
     /** 归一消息 → Claude 消息数组：assistant(callback toolCalls) → tool_use 块；连续 tool 结果合并为一个 user 消息的 tool_result 块。 */
     private fun messagesJson(messages: List<PromptMessage>): JsonArray = buildJsonArray {

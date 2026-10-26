@@ -24,6 +24,14 @@
     <string name="chat_config_tools">工具</string>
     <string name="chat_config_thinking_dialog_title">思考等级</string>
     <string name="chat_config_thinking_off">关闭</string>
+    <!-- 采样（温度 / Top-p，2026-10-26 进会话私有配置层；留空 = 关闭 = 该键不进请求体） -->
+    <string name="chat_config_sampling">采样</string>
+    <string name="chat_config_sampling_temperature">温度</string>
+    <string name="chat_config_sampling_top_p">Top-p</string>
+    <string name="chat_config_sampling_off">关闭</string>
+    <string name="chat_config_sampling_value">温度 %1$s · Top-p %2$s</string>
+    <string name="chat_config_sampling_hint">留空 = 不传参（温度 0–2 / Top-p 0–1）</string>
+    <string name="chat_config_sampling_out_of_range">超出范围：温度需 0–2，Top-p 需 0–1</string>
     <string name="chat_config_dialog_done">完成</string>
     <string name="chat_config_dialog_cancel">取消</string>
     <string name="chat_config_tools_local">本地工具</string>

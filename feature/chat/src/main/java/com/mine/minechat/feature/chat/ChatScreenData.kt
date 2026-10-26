@@ -153,6 +153,7 @@ internal fun buildComposerBindings(
     onModelClick = onModelClick,
     onThinkingSelect = viewModel::onThinkingLevelSelect,
     onCompressParamsChange = viewModel::onCompressParamsChange,
+    onSamplingChange = viewModel::onSamplingChange,
     onCompressNow = viewModel::onCompressNow,
     onBindingClick = { onTavernBindingClick(currentAssistantId) },
     onLocalToolsClick = { onLocalToolsClick(currentAssistantId) },

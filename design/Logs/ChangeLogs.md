@@ -3,6 +3,17 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-26 · 死开关清算 + 采样进会话私有配置层 + extraBody 保留键封口（**主库 v40 清库**）
+
+- **触发**：用户令「流式生成现在是死开关，没正确注入逻辑，全部生成都是流式」+「temperature/topP 要」（进会话私有配置层）+「背景三件共用，下沉不做」。开工前打回滚点 tag `rollback-20261026-config-layer-start`。
+- **① 删 `streamOutput`（死开关）**：全仓 9 处引用**全是存/显/改**，零消费——三协议请求体恒写死 `stream: true`（OpenAI/Claude `put`，Gemini 走 `:streamGenerateContent` 端点），响应侧也**只有** SSE 增量解析链，不存在「非流式整包解析」。故整项拔除：`Assistant.streamOutput` 字段 + `assistant.stream_output` 列（**v39→v40，首启清库**）+ `Mappers` 两处 + `AssistantEditViewModel.onStreamOutputToggle` + `ParamSettingSection` 开关项 + 两条 strings（`assistant_stream_output` / `_desc`）+ `Switch` import。
+- **② extraBody 保留键封口（顺手拆掉的地雷）**：三个 format 都是先写死 `model`/`stream`/`stream_options`/`messages`、**最后**才 `deepMerge(extraBody)`，而 `extraBody` 来自用户自由书写的思考模板 ⇒ 模板写一句 `"stream": false` 就能把请求改成非流式，解析侧仍按 SSE 读 ⇒ 整条流静默挂到看门狗判死（首字节 120s / 进流 60s），现象伪装成「请求超时」。新增 `MergeJson.withoutReservedKeys()`，三 format 合并前调用（`tools` 有意不剥：它是可选段且「模板里加工具」是既有用法）。回归 = `ExtraBodyReservedKeyTest` 3 例（读**发出去的字节**）+ `MergeJsonTest` 2 例。
+- **③ 采样（温度 / Top-p）进会话私有配置层**：`SessionConfig` 加 `temperature`/`topP`（`null` = 关闭 = 该键不进请求体，是**显式值**不是「未配置」），`SessionConfig.of()` 创建即冻结；请求侧 `ChatGenerationRunner` 改走 `resolveSampling(sessionConfig, assistant)`（快照在场即快照，缺快照才整包回退助手一次，与 `effectiveConfig` 同口径；预设自带采样仍优先）。编辑面 = 聊天配置面板新增「采样」tile + `SamplingDialog`（留空 = 关闭，两框都合法才写）+ `ChatMessageOps.onSamplingChange` 分流写（尺子 `SessionConfig.withSampling`，判据一律比快照）；取值区间常量 `SAMPLING_*` 落 `core:model`（助手页滚轮与弹窗同一口径，各面不得自写数字）。
+- **行数门**：ConfigSection 撞 305 ⇒ 展示层整件拆出 `composer/ConfigTiles.kt`（ConfigSection 只留状态 + 四弹窗宿主）；runner / host 用 `resolveSampling` 收口并压回 300 以内。
+- **测试**：`SessionConfigWritesTest` 8→10 例（含「关闭必须真的写回 null，不回退助手值」）；`SessionConfigRoundTripTest` 补采样两键往返 + `of()` 定型。`:feature:chat:testDebugUnitTest` 332 例、`:core:network` 98 例、`:core:repository` 80 例全绿；`:app:compileDebugKotlin`、`lineGate` 硬门绿。**未出包、未装机**。
+- **⚠ 破坏性预告**：主库 39→40 删列 ⇒ 下次装机首启**清库重建（聊天数据清空）**，按预览期口径事前预告；本轮未出包，故此刻数据未动。
+- **文档**：`design/filetree/FILETREE.md`。
+
 ## 2026-10-26 · 修「会话里回不到助手当前那一档」：思考/压缩直切的判据与基座改回会话快照
 
 - **触发**：用户实报——默认助手 OpenAI 思考停「中」，新建会话后（快照已拷贝同值）在配置面板切到「低」，就再也切不回「中」，只剩 关闭/低/高。

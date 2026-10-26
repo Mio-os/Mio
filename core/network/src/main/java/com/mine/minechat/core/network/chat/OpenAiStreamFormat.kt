@@ -4,6 +4,7 @@ import com.mine.minechat.core.model.ChatStreamEvent
 import com.mine.minechat.core.model.ChatStreamRequest
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.network.util.deepMerge
+import com.mine.minechat.core.network.util.withoutReservedKeys
 import com.mine.minechat.core.network.util.jsonArrayOrNull
 import com.mine.minechat.core.network.util.jsonObjectOrNull
 import com.mine.minechat.core.network.util.jsonPrimitiveOrNull
@@ -100,7 +101,7 @@ internal object OpenAiStreamFormat : ChatStreamFormat {
                 })
             }
         })
-    }.deepMerge(request.extraBody).toString()
+    }.deepMerge(request.extraBody?.withoutReservedKeys()).toString()
 
     /**
      * `choices[0].delta.tool_calls[]` 按 index 分片归并 id/name/arguments。

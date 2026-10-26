@@ -154,12 +154,12 @@ internal class ChatGenerationRunner(
                             modelId = model.wireId,
                             provider = provider,
                             tools = toolDefinitions,
-                            // 采样合并链：助手级垫底、预设级覆盖（仅非 null 参与，逐字段覆盖）；模型级预留未做。
-                            // maxTokens 只来自预设（助手无此字段），null = 不进请求体（仅 Claude 格式补必填默认值）
+                            // 采样合并链：会话快照垫底（缺快照才回退助手，见 resolveSampling）、预设级覆盖（仅非 null 参与）；
+                            // maxTokens 只来自预设（助手/会话无此字段），null = 不进请求体（仅 Claude 格式补必填默认值）
                             maxTokens = assembled.sampling.maxTokens,
                             temperature = assembled.sampling.temperature?.toFloat()
-                                ?: assistant.temperature,
-                            topP = assembled.sampling.topP?.toFloat() ?: assistant.topP,
+                                ?: resolveSampling(sessionConfig, assistant).temperature,
+                            topP = assembled.sampling.topP?.toFloat() ?: resolveSampling(sessionConfig, assistant).topP,
                             // 思考档位：无头 scope > 会话快照 > 助手；按当前协议取一份（缺配置回退协议默认，关闭/非法/空模板 = null）
                             extraBody = resolveThinking(scope, sessionConfig, assistant).forType(provider.type).buildExtraBody(),
                         ),

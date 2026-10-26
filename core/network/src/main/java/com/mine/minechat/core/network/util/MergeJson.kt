@@ -35,3 +35,20 @@ internal fun JsonObject.deepMerge(overlay: JsonObject?): JsonObject {
 
 /** 空对象基底（递归清理的起点；单独提出以免每层重复构造字面量语义）。 */
 private fun emptyJsonObject(): JsonObject = JsonObject(emptyMap())
+
+/**
+ * **保留键封口**（2026-10-26）：`extraBody` 的来源是用户自由书写的「思考」模板，而三个 format 都是
+ * 先把 `model` / `stream` / `stream_options` / `messages` 写死、**最后才合并** `extraBody`
+ * ⇒ 用户在模板里写一句 `"stream": false` 就能把请求改成非流式，而解析侧仍按 SSE 读，
+ * 结果是整条流静默挂住直到看门狗判死（首字节 120s / 进流 60s），现象伪装成「请求超时」。
+ * 故合并前先把这些键从片段里剥掉：模板只能补充参数，不能改写请求骨架。
+ *
+ * `tools` 不在名单内：它是可选段（无工具时骨架里没有这个键），剥掉反而挡住「模板里加工具」的既有用法；
+ * 而 `messages` / `model` / `stream*` 一旦被改写就是协议级损坏。
+ */
+internal fun JsonObject.withoutReservedKeys(): JsonObject =
+    if (keys.none { it in RESERVED_REQUEST_KEYS }) this
+    else JsonObject(filterKeys { it !in RESERVED_REQUEST_KEYS })
+
+/** 请求骨架键（`extraBody` 不得覆盖；见 [withoutReservedKeys]）。 */
+private val RESERVED_REQUEST_KEYS = setOf("model", "messages", "stream", "stream_options")

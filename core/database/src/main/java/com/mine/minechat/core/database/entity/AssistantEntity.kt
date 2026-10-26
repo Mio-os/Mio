@@ -42,7 +42,6 @@ data class AssistantEntity(
     val background: String = "",
     @ColumnInfo(name = "use_gradient_background") val useGradientBackground: Boolean = false,
     @ColumnInfo(name = "background_opacity") val backgroundOpacity: Float = 1.0f,
-    @ColumnInfo(name = "stream_output") val streamOutput: Boolean = true,
     @ColumnInfo(name = "temperature") val temperature: Float? = null,
     @ColumnInfo(name = "top_p") val topP: Float? = null,
     /**

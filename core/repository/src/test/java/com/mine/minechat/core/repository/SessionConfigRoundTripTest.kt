@@ -51,6 +51,8 @@ class SessionConfigRoundTripTest {
         assertEquals("kb1", c.knowledgeBaseId)
         assertEquals("we1", c.workenvId)
         assertEquals("im1", c.imageModelId)
+        assertEquals(0.7f, c.temperature, "采样（温度）也必须进快照列")
+        assertEquals(0.9f, c.topP, "采样（Top-p）也必须进快照列")
     }
 
     @Test
@@ -89,6 +91,8 @@ class SessionConfigRoundTripTest {
         assertEquals("kb1", config.knowledgeBaseId)
         assertEquals("we1", config.workenvId)
         assertEquals("im1", config.imageModelId)
+        assertEquals(0.6f, config.temperature, "of() 漏采样 = 会话跟着助手改，快照制被打穿")
+        assertEquals(0.95f, config.topP, "of() 漏采样 = 会话跟着助手改，快照制被打穿")
     }
 
     /** 定型 = 整包拷贝：助手后来的变化与快照无关（冻结语义由拷贝结构保证，B2 的矩阵再钉行为面）。 */
@@ -122,6 +126,8 @@ class SessionConfigRoundTripTest {
         knowledgeBaseId = "kb1",
         workenvId = "we1",
         imageModelId = "im1",
+        temperature = 0.7f,
+        topP = 0.9f,
     )
 
     private fun fullAssistant() = Assistant(
@@ -146,6 +152,8 @@ class SessionConfigRoundTripTest {
         workenvId = "we1",
         imageModelId = "im1",
         promptMode = PromptMode.PRESET,
+        temperature = 0.6f,
+        topP = 0.95f,
     )
 
     private fun session(config: SessionConfig?) = ChatSession(

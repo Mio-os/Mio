@@ -104,4 +104,27 @@ class SessionConfigWritesTest {
 
         assertSame(session, session.withCompressParams(800, 30))
     }
+
+    @Test
+    fun `采样按快照写入且只动这两键`() {
+        val session = SessionConfig(thinking = openAi(2), temperature = 1.0f, topP = 1.0f)
+
+        val next = session.withSampling(0.6f, 0.9f)
+
+        assertEquals(0.6f, next.temperature)
+        assertEquals(0.9f, next.topP)
+        assertEquals(2, next.thinking.getValue(ProviderType.OpenAI).selectedIndex, "同一次写入不得动别的键")
+    }
+
+    @Test
+    fun `采样同值原实例返回而关闭是显式值`() {
+        val off = SessionConfig()
+        assertSame(off, off.withSampling(null, null), "两值都关着且仍传 null ⇒ 零变化")
+
+        // 「关闭」= 写回 null，不许因为「助手是 0.7」就回退成助手值（快照说了算）
+        val on = SessionConfig(temperature = 0.7f, topP = 0.9f)
+        val closed = on.withSampling(null, null)
+        assertEquals(null, closed.temperature)
+        assertEquals(null, closed.topP)
+    }
 }

@@ -284,8 +284,8 @@ internal class ChatGenerationHost(
     }
 
     fun onThinkingLevelSelect(index: Int) = ops.onThinkingLevelSelect(index)
-
     fun onCompressParamsChange(targetTokens: Int, keepPercent: Int) = ops.onCompressParamsChange(targetTokens, keepPercent)
+    fun onSamplingChange(temperature: Float?, topP: Float?) = ops.onSamplingChange(temperature, topP)
 
     /** 「立即压缩」（配置窗按钮，§5.2）：手动档压当前显示会话，Skip / 失败一律有 Snackbar 回音。 */
     fun onCompressNow() = compressor.compressNow()

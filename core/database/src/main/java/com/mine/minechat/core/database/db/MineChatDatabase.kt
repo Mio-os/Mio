@@ -42,7 +42,9 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
  * `assistant_world_book / assistant_regex_script`（助手↔全局项 多对多引用连接表）；
  * `regex_groups`（全局正则组，成员关系走 regex_scripts.group_id 列，删组仓库层事务级联）。
  *
- * 当前版本 **39**（版本唯一权威 = 下方 `version` 参数；预览期破坏性口径 ⇒ 老库首启清空重建）。
+ * 当前版本 **40**（版本唯一权威 = 下方 `version` 参数；预览期破坏性口径 ⇒ 老库首启清空重建）。
+ * v40（2026-10-26 死开关清算）：`assistant` 删 `stream_output` 列——该开关从未接到请求或渲染上
+ * （三协议请求体恒写死 `stream: true`、无「非流式解析」路径），属空壳能力，整项拔除 ⇒ 清库重建。
  * v39（2026-10-25 会话层级显式化）：`session` 加 `session_type`（MAIN/SUBAGENT）与 `depth`
  * （主 = 0、直接子 = 1）⇒ 清库重建（用户已拍板接受清库；id 同步改完整 UUID v4、去掉 `sub-` 前缀）。
  * v32（2026-10-20 提供商格式定型）：`provider` 的「三份地址/路径 6 列」并为单份
@@ -97,7 +99,7 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
     // session 加 prompt_mode（可空 = 会话级覆盖，null = 继承助手）⇒ 清库重建（预览期口径；
     // 破坏性已事前预告——用户开工令「开始工作」，2026-10-22 上下文已预告清库范围与 .mcb 备份途径）。
     // ⚠ destructive：清库重建（预览期口径，历史两连清均获用户批准）。
-    version = 39,
+    version = 40,
     // Room 的 exportSchema 缺省为 true ⇒ 必须显式关：无迁移链 = 无 MigrationTestHelper 消费方，
     // 开着只会每 bump 一次多落一个零消费方 JSON（原 schemas/ 24 件已于 2026-10-07 退役）。
     exportSchema = false,

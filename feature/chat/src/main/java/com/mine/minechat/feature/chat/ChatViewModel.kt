@@ -75,6 +75,9 @@ class ChatViewModel internal constructor(private val host: ChatGenerationHost) :
     fun onCompressParamsChange(targetTokens: Int, keepPercent: Int) =
         host.onCompressParamsChange(targetTokens, keepPercent)
 
+    /** 采样（温度 / Top-p）直切：null = 关闭（该键不进请求体）；分流写见宿主。 */
+    fun onSamplingChange(temperature: Float?, topP: Float?) = host.onSamplingChange(temperature, topP)
+
     fun onCompressNow() = host.onCompressNow()
 
     fun onSessionSelect(id: String) = host.onSessionSelect(id)

@@ -43,3 +43,12 @@ internal fun resolveThinking(
     sessionConfig: SessionConfig?,
     assistant: Assistant,
 ): Map<ProviderType, ThinkingConfig> = scope?.thinking ?: sessionConfig?.thinking ?: assistant.thinking
+
+/**
+ * 采样垫底那份（2026-10-26 采样进会话私有配置层）：快照在场 = **快照说了算**——`temperature`/`topP`
+ * 为 `null` 也照用（那是「关闭 = 不进请求体」的显式值，不许回退助手）；缺快照（新聊天未落库 /
+ * config 坏 JSON 哨兵）才整包回退助手一次，与 `PromptRouteResolver.effectiveConfig` 同口径。
+ * 预设自带采样仍优先（ST 语义不变），本函数只提供「预设没给时的那一层」。
+ */
+internal fun resolveSampling(sessionConfig: SessionConfig?, assistant: Assistant): SessionConfig =
+    sessionConfig ?: SessionConfig.of(assistant)

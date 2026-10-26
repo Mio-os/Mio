@@ -73,7 +73,7 @@ fun AssistantModelConfigScreen(
                 .selectedLabel()
             ParamSettingSection(
                 temperature = a.temperature, topP = a.topP,
-                thinkingLabel = thinkingLabel, streamOutput = a.streamOutput,
+                thinkingLabel = thinkingLabel,
                 compress = CompressSetting(
                     triggerPercent = a.compressTriggerPercent,
                     keepPercent = a.compressKeepPercent,
@@ -85,7 +85,6 @@ fun AssistantModelConfigScreen(
                 onTemperatureClick = { openSheet = ConfigSheet.Temperature },
                 onTopPClick = { openSheet = ConfigSheet.TopP },
                 onThinkingClick = { onThinkingClick(assistantId) },
-                onStreamToggle = viewModel::onStreamOutputToggle,
                 onCompressTriggerClick = { openSheet = ConfigSheet.CompressTrigger },
                 onCompressKeepClick = { openSheet = ConfigSheet.CompressKeep },
             )

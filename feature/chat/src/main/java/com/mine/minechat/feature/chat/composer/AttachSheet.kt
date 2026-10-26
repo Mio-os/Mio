@@ -74,6 +74,8 @@ internal fun AttachSheet(
     providerType: ProviderType? = null,
     onThinkingSelect: (Int) -> Unit = {},
     onCompressParamsChange: (targetTokens: Int, keepPercent: Int) -> Unit = { _, _ -> },
+    /** 采样（温度 / Top-p）：会话私有配置（2026-10-26），null = 关闭。 */
+    onSamplingChange: (temperature: Float?, topP: Float?) -> Unit = { _, _ -> },
     onCompressNow: () -> Unit = {},
     onBindingClick: () -> Unit = {},
     onLocalToolsClick: () -> Unit = {},
@@ -120,6 +122,7 @@ internal fun AttachSheet(
                 providerType = providerType,
                 onThinkingSelect = onThinkingSelect,
                 onCompressParamsChange = onCompressParamsChange,
+                onSamplingChange = onSamplingChange,
                 // 与跳转型点击同款先收弹窗：压缩结果只有底部 Snackbar 一条回音，弹窗不关就挡着看不见
                 onCompressNow = { onDismiss(); onCompressNow() },
                 onBindingClick = { onDismiss(); onBindingClick() },

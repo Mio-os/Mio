@@ -44,8 +44,6 @@
     <string name="assistant_top_p">Top-p</string>
     <string name="assistant_top_p_desc">用词范围保守→丰富</string>
     <string name="assistant_param_off">关闭</string>
-    <string name="assistant_stream_output">流式输出</string>
-    <string name="assistant_stream_output_desc">开启后回复逐字流式输出</string>
 
     <!-- 助手·自动压缩（design/功能/自动压缩/方案.md §1/§3.5；取值一律经 TaskModelResolver） -->
     <string name="assistant_compress_model">压缩模型</string>

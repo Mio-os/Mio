@@ -121,6 +121,26 @@ internal class ChatMessageOps(
     }
 
     /**
+     * 配置栏「采样」双值（温度 / Top-p，2026-10-26 进会话私有配置层）——**分流写**同思考/压缩：
+     * 已建会话 = 写本会话 config 快照（助手页改采样不回溯本会话）；新聊天态 = 直写助手出厂值。
+     * `null` = 关闭（该键不进请求体）是**显式值**，不是「未配置」，故判据一律 `==` 比的是快照自身。
+     * 一次 `copy` 同写两值 = 一次落库（分两次写会露中间态）。
+     */
+    fun onSamplingChange(temperature: Float?, topP: Float?) {
+        scope.launch {
+            val a = assistantRepo.getById(selection.currentAssistantId.value) ?: return@launch
+            val sid = uiState.value.sessionId
+            if (sid.isNullOrBlank()) {
+                if (temperature != a.temperature || topP != a.topP) {
+                    assistantRepo.upsert(a.copy(temperature = temperature, topP = topP))
+                }
+            } else {
+                sessionRepo.updateConfig(sid) { c -> (c ?: SessionConfig.of(a)).withSampling(temperature, topP) }
+            }
+        }
+    }
+
+    /**
      * 配置栏「上下文压缩」弹窗的两个必填输入框（#47 分流写）：已建会话 = 写 config 快照
      * （快照后本会话压缩自成一体，助手页改出厂值不回溯）；新聊天态 = 直写助手。
      * 一次 `copy` 同写两值 = 一次落库：分两次写会中间态落库（只改了一项的行被别的读方看到）。
