@@ -72,6 +72,9 @@ class ChatViewModel internal constructor(private val host: ChatGenerationHost) :
 
     fun onThinkingLevelSelect(index: Int) = host.onThinkingLevelSelect(index)
 
+    /** 选择模型：会话级权威（已建会话写 `session.model_id`，新聊天态写助手出厂值）。 */
+    fun onModelSelect(modelId: String) = host.onModelSelect(modelId)
+
     fun onCompressParamsChange(targetTokens: Int, keepPercent: Int) =
         host.onCompressParamsChange(targetTokens, keepPercent)
 

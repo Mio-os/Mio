@@ -65,4 +65,24 @@ class ToolSelectionTest {
         assertEquals(config.thinking, resolveThinking(null, config, assistant.copy(thinking = assistantThinking)))
         assertEquals(assistantThinking, resolveThinking(null, null, assistant.copy(thinking = assistantThinking)))
     }
+
+    // ---- 模型解析序（2026-10-26 会话级权威：无头 > 会话 > 选中态 > 助手） ----
+
+    @Test
+    fun `会话自己的模型优先于全局选中态`() {
+        // 用户在多会话间切来切去时，生成读的必须是本会话的 model_id，不是别人的选中态
+        assertEquals("m-session", resolveModelId(null, "m-session", "m-selected", assistant))
+    }
+
+    @Test
+    fun `无头覆盖优先于会话模型`() {
+        assertEquals("m-scope", resolveModelId(GenerationScope(modelId = "m-scope"), "m-session", "m-selected", assistant))
+    }
+
+    @Test
+    fun `会话与选中态都空时回落助手出厂值`() {
+        assertEquals("m1", resolveModelId(null, null, "", assistant))
+        assertEquals("m1", resolveModelId(null, "", "", assistant))
+        assertEquals("m-selected", resolveModelId(null, null, "m-selected", assistant))
+    }
 }

@@ -72,14 +72,14 @@ internal class ChatGenerationRunner(
         persist: suspend (parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, startedAt: Long, finishedAt: Long) -> Unit,
         onDelta: (parts: List<ChatMessagePart>) -> Unit,
         scope: GenerationScope? = null, // 无头生成覆盖（子代理）；null = 主聊天当前选中 + 助手当前值
+        sessionModelId: String? = null, // 本会话的模型（会话级权威，见 [resolveModelId]）
     ) {
-        val modelId = (scope?.modelId ?: selection.currentModelId.value).ifBlank { assistant.modelId }
+        val modelId = resolveModelId(scope, sessionModelId, selection.currentModelId.value, assistant)
         if (modelId.isBlank()) error("尚未选择模型，请先在输入栏或「模型」页选一个模型。")
         val model = modelRepo.getById(modelId) ?: error("未找到模型「$modelId」，可能已被删除。")
         // 身份链按 id 直取（FK 同源），不再按名换算——重名提供商互不干扰
         val provider = providerRepo.getById(model.providerId) ?: error("未找到服务商「${model.providerName}」，可能已被删除。")
         // 无密钥也照常请求（对齐 MR：空 key 仍发 Authorization 头，成败交给服务端；兼容无密钥网关 / 本地 Ollama）
-
         // 工具组（会话快照优先，缺失回退助手；如 "agent"）→ 解析成要写进请求体的工具清单，再套用用户覆盖描述
         val overrides = toolDescriptionRepo.overrides.first()
         val localTools = resolveLocalTools(scope, sessionConfig, assistant)

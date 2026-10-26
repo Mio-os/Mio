@@ -82,6 +82,27 @@ internal class ChatMessageOps(
     }
 
     /**
+     * 配置栏 / 顶栏「模型」选择（**会话级权威**，2026-10-26 用户拍板「session model ID 也做到会话级别」）：
+     * 已建会话 = 写 `session.model_id`（本会话自己的模型，子代理与主会话同一机制：生成都读它）；
+     * 新聊天态 = 直写助手出厂值（会话行还没有，出厂值就是当前生效配置）。
+     * 无论哪支都同步一次选中态（`selection.selectModel`）：它是**显示/解析用的当前值**，不是真相源。
+     */
+    fun onModelSelect(modelId: String) {
+        if (modelId.isBlank()) return
+        selection.selectModel(modelId)
+        scope.launch {
+            val a = assistantRepo.getById(selection.currentAssistantId.value) ?: return@launch
+            val sid = uiState.value.sessionId
+            if (sid.isNullOrBlank()) {
+                if (a.modelId != modelId) assistantRepo.upsert(a.copy(modelId = modelId))
+            } else {
+                val session = sessionRepo.getById(sid) ?: return@launch
+                if (session.modelId != modelId) sessionRepo.upsert(session.copy(modelId = modelId))
+            }
+        }
+    }
+
+    /**
      * 配置栏「思考」档位直切（#47 分流写）：**已建会话 = 写本会话 config 快照**（助手行不动，
      * 不回溯其他会话）；**新聊天态（懒播种无行）= 直写助手**（出厂值，首落库定型带上）。
      * 只动当前模型所属协议那一份（思考配置按协议各一份，见 [ThinkingConfig]）。

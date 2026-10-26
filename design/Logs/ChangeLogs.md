@@ -3,6 +3,18 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-26 · 模型收归会话级权威：`session.model_id` 扶正，子代理与主会话同一机制
+
+- **触发**：用户令「Session model ID 也做到会话级别了，子代理和会话用的是同一个 model ID」。
+- **改动前的事实**：主聊天选模型只写**全局选中态** `ChatSelection.currentModelId`（DataStore 落盘），**不回写** `session.model_id`、切会话也不恢复；`session.model_id` 只在建会话时拷贝一次（`ensureSession`），只有无头/子代理路径读它 ⇒ 会话行的模型是块「化石」。
+- **改了什么**：
+  - `ChatMessageOps.onModelSelect(id)` 新增（分流写）：**已建会话 = 写 `session.model_id`**（本会话自己的模型）；新聊天态 = 直写助手出厂值；两支都同步一次 `selection.selectModel`（选中态降级为「显示/协议解析用的当前值」，不再是真相源）。`ChatScreen` 模型弹层的默认路径由 `selection.selectModel` 改走 `viewModel.onModelSelect`（子代理页仍传自己的覆写）。
+  - `resolveModelId(scope, sessionModelId, selectedModelId, assistant)`（GenerationScope）：**无头覆盖 > 会话 `model_id` > 选中态 > 助手出厂值**。`ChatGenerationRunner.generate` 新增 `sessionModelId` 入参，`ChatSendCoordinator`（传 `session.modelId`）与 `ChatRegenerator`（按 sessionId 读行）都显式传入 ⇒ 生成读的是「这条会话的模型」，跨会话并发不会被别人的选中态串改。子代理经 `GenerationScope.modelId` 走同一函数，机制统一。
+  - `ChatHeaderWatcher`：订阅会话行时把**会话自己的 modelId 同步进选中态**（`session.model_id` 非空且与选中态不同才写，第二趟自然收敛）——切会话即看到该会话的模型。
+- **影响逻辑**：模型随会话走（换模型只影响本会话）；顶栏/协议解析（`providerTypeOf`）跟随会话模型；无头生成序不变（scope 仍最前）。无 schema 变更。
+- **测试**：`ToolSelectionTest` 5→8 例（会话模型优先于选中态 / 无头覆盖优先 / 两级都空回落助手）；`:feature:chat:testDebugUnitTest` 绿、`:app:compileDebugKotlin` 绿、`lineGate` 硬门绿（Runner 收口到 `resolveModelId` 后回到 300 以内）。**未出包**。
+- **文档**：`design/filetree/FILETREE.md`。
+
 ## 2026-10-26 · 死开关清算 + 采样进会话私有配置层 + extraBody 保留键封口（**主库 v40 清库**）
 
 - **触发**：用户令「流式生成现在是死开关，没正确注入逻辑，全部生成都是流式」+「temperature/topP 要」（进会话私有配置层）+「背景三件共用，下沉不做」。开工前打回滚点 tag `rollback-20261026-config-layer-start`。

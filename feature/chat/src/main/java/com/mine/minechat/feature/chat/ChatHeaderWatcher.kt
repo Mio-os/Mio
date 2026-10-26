@@ -41,12 +41,27 @@ internal class ChatHeaderWatcher(
             currentSession,
             selection.currentModelId,
             selection.currentAssistantId,
-        ) { session, modelId, assistantId -> Triple(session?.title.orEmpty(), modelId, assistantId) }
-            .collect { (title, modelId, assistantId) ->
-                refresh(title, modelId, assistantId)
+        ) { session, modelId, assistantId ->
+            HeaderRow(session?.title.orEmpty(), session?.modelId.orEmpty(), modelId, assistantId)
+        }
+            .collect { row ->
+                // 会话级模型（2026-10-26）：会话自己的 modelId 优先，并把选中态**同步**成它——
+                // 选中态只是显示/解析用的当前值，真相源是 `session.model_id`（子代理与主会话同一机制）。
+                // 同步会再触发一次本收集（modelId 变了），第二趟两者相等即不再写，天然收敛。
+                val effective = row.sessionModelId.ifBlank { row.selectedModelId }
+                if (effective.isNotBlank() && effective != row.selectedModelId) selection.selectModel(effective)
+                refresh(row.title, effective, row.assistantId)
                 onChange()
             }
     }
+
+    /** 标题栏一眼所需的这四个值（combine 超过三元组就落成具名结构，免得按位置解构读错）。 */
+    private data class HeaderRow(
+        val title: String,
+        val sessionModelId: String,
+        val selectedModelId: String,
+        val assistantId: String,
+    )
 
     /** 刷新标题栏两行（标题由订阅流携来，不二次读库；副标题按需读助手/模型）。 */
     private suspend fun refresh(title: String, modelId: String, assistantId: String) {

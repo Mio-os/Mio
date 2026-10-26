@@ -182,7 +182,8 @@ fun ChatScreen(
         // 弹层只列 CHAT 类型（chatSelectable，2026-09-29 拍板）；上方 modelName 解析仍吃全量 models
         ModelSelectSheet(models = remember(models) { models.chatSelectable() }, currentModelId = currentModelId,
             onSelect = { id ->
-                if (onModelSelect != null) onModelSelect(id) else selection.selectModel(id)
+                // 主聊天 = 会话级写（viewModel → 宿主分流写）；子代理页传自己的 onModelSelect 覆写
+                if (onModelSelect != null) onModelSelect(id) else viewModel.onModelSelect(id)
                 showModelPicker = false
             },
             onDismiss = { showModelPicker = false })

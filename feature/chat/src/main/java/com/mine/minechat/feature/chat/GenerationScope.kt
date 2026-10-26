@@ -52,3 +52,18 @@ internal fun resolveThinking(
  */
 internal fun resolveSampling(sessionConfig: SessionConfig?, assistant: Assistant): SessionConfig =
     sessionConfig ?: SessionConfig.of(assistant)
+
+/**
+ * 模型解析序（2026-10-26 用户拍板「session model ID 也做到会话级别」）：
+ * **无头覆盖（子代理显式传）> 会话自己的 `session.model_id` > 全局选中态 > 助手出厂值**。
+ * 会话级排在选中态之前 = 生成读的是「这条会话的模型」，切会话/跨会话并发不会被别人的选中态串改；
+ * 选中态退回「显示与协议解析用的当前值」，真相源是会话行（子代理与主会话同一机制）。
+ */
+internal fun resolveModelId(
+    scope: GenerationScope?,
+    sessionModelId: String?,
+    selectedModelId: String,
+    assistant: Assistant,
+): String = (scope?.modelId ?: sessionModelId).orEmpty()
+    .ifBlank { selectedModelId }
+    .ifBlank { assistant.modelId }

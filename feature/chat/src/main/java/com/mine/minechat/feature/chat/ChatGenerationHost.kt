@@ -275,7 +275,6 @@ internal class ChatGenerationHost(
     fun onSwipeVersion(messageId: String, delta: Int) = ops.onSwipeVersion(messageId, delta)
 
     fun onDeleteMessage(messageId: String) = ops.onDeleteMessage(messageId)
-
     fun onEditMessage(messageId: String, newText: String) = ops.onEditMessage(messageId, newText)
 
     /** 拼接更早一页（阶段 5 分页）：顶部预取上升沿与「正在加载更早」浮条共用入口（语义见 [ChatSessionManager.loadOlder]）。 */
@@ -286,6 +285,7 @@ internal class ChatGenerationHost(
     fun onThinkingLevelSelect(index: Int) = ops.onThinkingLevelSelect(index)
     fun onCompressParamsChange(targetTokens: Int, keepPercent: Int) = ops.onCompressParamsChange(targetTokens, keepPercent)
     fun onSamplingChange(temperature: Float?, topP: Float?) = ops.onSamplingChange(temperature, topP)
+    fun onModelSelect(modelId: String) = ops.onModelSelect(modelId)
 
     /** 「立即压缩」（配置窗按钮，§5.2）：手动档压当前显示会话，Skip / 失败一律有 Snackbar 回音。 */
     fun onCompressNow() = compressor.compressNow()

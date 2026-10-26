@@ -218,6 +218,8 @@ internal class ChatSendCoordinator(
                             assistant = assistant,
                             // 会话 config 快照（#47：生成零引用；null = 哨兵，effectiveConfig 内回退一次）
                             sessionConfig = session.config,
+                            // 会话自己的模型（会话级权威；null/空 = 回退全局选中态与助手）
+                            sessionModelId = session.modelId,
                             history = sent.chain,
                             userInput = persistedParts,
                             onFirstToken = { writer.markFirstToken(replyId) },

@@ -88,6 +88,7 @@ internal class ChatRegenerator(
                         assistant = assistant,
                         // 会话 config 快照（#47：生成零引用；null = 哨兵，effectiveConfig 内回退一次）
                         sessionConfig = sessionRepo.getById(sessionId)?.config,
+                        sessionModelId = sessionRepo.getById(sessionId)?.modelId,
                         history = history,
                         userInput = emptyList(),
                         onFirstToken = { writer.markFirstToken(replyId) },
@@ -130,6 +131,7 @@ internal class ChatRegenerator(
                         assistant = assistant,
                         // 会话 config 快照（#47：生成零引用；null = 哨兵，effectiveConfig 内回退一次）
                         sessionConfig = sessionRepo.getById(sessionId)?.config,
+                        sessionModelId = sessionRepo.getById(sessionId)?.modelId,
                         history = history,
                         userInput = target.parts,
                         onFirstToken = { writer.markFirstToken(replyId) },
