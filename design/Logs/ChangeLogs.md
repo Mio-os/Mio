@@ -3,6 +3,18 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-26 · 配置层表落地 → 助手层迁入（`config_snapshot` 两刀，主库 v41+v42 清库）
+
+- **触发**：用户令「配置分全局/助手/会话三层，建配置层的表」（多条催办，实做）。
+- **v41（第一刀）**：新建 `config_snapshot(id, scope, owner_id, payload, schema_ver, updated_at)` + 唯一索引 `(scope, owner_id)`；`ConfigScope(GLOBAL/ASSISTANT/SESSION)` 落 `core:model`；新 `ConfigSnapshotEntity` / `ConfigSnapshotDao`（get/observe/observeByScope/listByScope/upsert/delete/deleteByIds）/ `ConfigSnapshotRows.kt`（行↔快照唯一编解码，主键 `"<scope>:<ownerId>"`）。**会话层配置迁入**：`session.config` 列退役，`SessionRepositoryImpl` 读写全走配置表，`ChatSession.config` 保留为**投影**（读会话时填回）⇒ 15 处调用方零改动；列表读整层一次取齐（无 N+1）。
+- **v42（第二刀）**：**助手层 18 个配置键迁入**（`scope='ASSISTANT'`）。`assistant` 表只剩身份/内容 20 项 + `modelId` + `background` 三件；`AssistantEntity` 删 18 列，`Assistant` 这 18 字段降为投影（`AssistantEntity.toDomain(config)` / `Assistant.toConfigPayload()`），全部 `assistant.xxx` 调用方零改动。`AssistantRepositoryImpl`：读 = 实体 + 配置行（列表整层取齐并与配置流 `combine` 合流订阅，否则助手页改配置 UI 不刷新）；写 = 同事务写实体 + **仅 payload 变化时**写配置行；删 = 级联清配置行。
+  - 两个引用 id 列表（世界书/正则）**刻意不进化 payload**：单一真相仍在连接表（两条存储 = 迟早分叉）。
+  - 悬空软引用清扫（删模型/删提供商）改打 payload：`json_extract/json_set`（JSON1，minSdk 26 可用）。
+- **测试**：`SessionConfigRoundTripTest` 改走 payload 编解码；`AssistantCompressPercents/PromptMode/AssistantImageModel/AssistantWorkEnv` 四项往返改走 `toConfigPayload()`；**删除** `OrphanModelRefTest(+Support)`——它用 fake DAO 模拟已退役的列级 SQL，换成 Room 级测试待补（欠账，已在提交信息写明）。
+- **验证**：`:core:repository` / `:feature:chat` / `:core:network` / `:core:model` 单测 + `:app:compileDebugKotlin` + `lineGate` 硬门全绿；**未出包**。
+- **⚠ 破坏性**：主库 41→**42**，删 `session.config` + assistant 18 列 ⇒ 下次装机首启**清库（聊天数据清空）**。
+- **剩余（下一刀）**：`GLOBAL` 种子行（`scope='GLOBAL', owner_id=''`）+ 新建助手时读它一次物化 + 全局配置页；读口收口成 `ConfigRepository.read(scope, ownerId)`。
+
 ## 2026-10-26 · 模型收归会话级权威：`session.model_id` 扶正，子代理与主会话同一机制
 
 - **触发**：用户令「Session model ID 也做到会话级别了，子代理和会话用的是同一个 model ID」。
