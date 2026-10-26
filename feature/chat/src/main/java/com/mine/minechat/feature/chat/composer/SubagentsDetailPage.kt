@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,10 +44,13 @@ internal fun SubagentsDetailPage(
 
     ConfigDetailPage(title = stringResource(R.string.chat_subagent_title), onBack = onBack) {
         if (children.isEmpty()) {
+            // 空态：整幅居中（左右 + 上下都由页面内容区居中提供，文本自身也居中排）
             Text(
                 text = stringResource(R.string.chat_subagent_empty),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.outline,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
             )
         } else {
             SubagentRows(children = children, runningIds = runningIds, onOpen = onOpen)

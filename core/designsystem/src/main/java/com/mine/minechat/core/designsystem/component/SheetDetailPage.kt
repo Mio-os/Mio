@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -23,6 +24,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,25 +72,44 @@ fun SheetDetailPage(
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val minHeight = maxHeight * DetailMinHeightFraction
         val capped = maxHeight * DetailMaxHeightFraction
-        // 高度 = 内容高，夹在 [40%, 80%]；页脚**叠在页底**（不占高度计算）——
-        // 短内容页的页脚不再被「撑开后的空白」顶到半空（2026-10-26 用户抓图定罪）
+        // 页高 = 头部 + 内容自然高（页脚叠底不占位），夹在 [40%, 80%]——
+        // 内容矮 ⇒ 停在 40% 且内容**上下居中**；内容高 ⇒ 停在 80% 并列内滚动（2026-10-26 用户令）
+        var headerPx by remember { mutableIntStateOf(0) }
+        var contentPx by remember { mutableIntStateOf(0) }
+        val clearance = if (bottomBar != null) Dimens.segmentTabClearance else Dimens.spacingL
+        val density = LocalDensity.current
+        val targetHeight = with(density) {
+            val natural = (headerPx + contentPx).toDp() + clearance
+            natural.coerceIn(minHeight, capped)
+        }
+        val animatedHeight by animateDpAsState(targetHeight, label = "sheetDetailHeight")
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = minHeight, max = capped),
+                .height(animatedHeight),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                SheetDetailHeader(title = title, onBack = onBack, actions = actions)
+                SheetDetailHeader(
+                    title = title,
+                    onBack = onBack,
+                    actions = actions,
+                    modifier = Modifier.onSizeChanged { headerPx = it.height },
+                )
+                // 内容区 = 剩余高度；内容矮时上下居中（空态就在正中），高时滚动
                 Column(
                     modifier = Modifier
+                        .weight(1f)
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .imePadding()
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = Dimens.pageSideInset)
-                        // 给叠在页底的页脚让位（悬浮页签条统一避让 token）
-                        .padding(bottom = if (bottomBar != null) Dimens.segmentTabClearance else Dimens.spacingL),
-                    verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
+                        .padding(bottom = clearance)
+                        .onSizeChanged { contentPx = it.height },
+                    verticalArrangement = Arrangement.spacedBy(
+                        Dimens.spacingL,
+                        Alignment.CenterVertically,
+                    ),
                     content = content,
                 )
             }
@@ -107,9 +134,10 @@ private fun SheetDetailHeader(
     title: String,
     onBack: () -> Unit,
     actions: @Composable RowScope.() -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = DetailHeaderMinHeight)
             .padding(horizontal = Dimens.spacingXs),
