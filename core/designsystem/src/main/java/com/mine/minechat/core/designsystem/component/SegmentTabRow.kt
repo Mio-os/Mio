@@ -36,9 +36,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -175,24 +177,35 @@ fun SegmentTabRow(
                 )
             }
 
-            // 标签层（滚动窗口）：裁到内容区，整条按窗口起点位移
-            Box(modifier = Modifier.fillMaxWidth().clipToBounds()) {
-                Row(
-                    modifier = Modifier
-                        .offset { IntOffset(x = -stripShift.value.roundToInt(), y = 0) }
-                        .height(Dimens.segmentTabHeight),
-                    horizontalArrangement = Arrangement.spacedBy(Dimens.segmentTabGap),
-                ) {
+            // 标签层（滚动窗口）：整条按**无界宽度**测量、由本层裁切并自行摆放。
+            // ⚠ 必须自持 Layout 测无界：① Row 只会把「剩余宽度」传给后面的子项，被父约束夹住时
+            //   后面几段会被逐段压窄甚至错位（第 4 段看不见）；② 超宽子项交给 Box 摆会**居中**，
+            //   于是整条永远左侧多半个格距、三段挤在一起（2026-10-26 真机两案）。
+            Layout(
+                modifier = Modifier.fillMaxWidth().clipToBounds(),
+                content = {
+                    Row(
+                        modifier = Modifier
+                            .offset { IntOffset(x = -stripShift.value.roundToInt(), y = 0) }
+                            .height(Dimens.segmentTabHeight),
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.segmentTabGap),
+                    ) {
                     tabs.forEachIndexed { index, title ->
-                        TabCell(
-                            title = title,
-                            active = index == sel,
-                            slotWidth = slotDp,
-                            enabled = index in start until start + visible,
-                            onClick = { onSelect(index) },
-                        )
+                            TabCell(
+                                title = title,
+                                active = index == sel,
+                                slotWidth = slotDp,
+                                enabled = index in start until start + visible,
+                                onClick = { onSelect(index) },
+                            )
+                        }
                     }
-                }
+                },
+            ) { measurables, constraints ->
+                val row = measurables.first().measure(
+                    constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity),
+                )
+                layout(constraints.maxWidth, row.height) { row.place(x = 0, y = 0) }
             }
         }
     }
