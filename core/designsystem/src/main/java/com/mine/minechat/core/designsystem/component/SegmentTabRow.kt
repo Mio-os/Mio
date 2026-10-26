@@ -10,9 +10,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -33,15 +33,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.boundsInParent
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import kotlinx.coroutines.delay
@@ -50,6 +47,9 @@ import kotlin.math.roundToInt
 
 // 选中指示器动效参数（Material Motion 规范：同级内容切换 300ms / FastOutSlowIn）
 private const val IndicatorSlideMillis = 300
+
+// 窗口平移时长（选到窗口外一格时整条标签滑过去；与指示器拉伸互斥，不叠加观感）
+private const val WindowSlideMillis = 260
 
 // ===== 拉伸跟随参数（2026-10-23 用户令：左右边各自动、中段被拉长）=====
 // 领先边：快出发（stiffness 高）、阻尼略降 ⇒ 落位有一点过冲再收住（有身体感，不是生硬刹停）。
@@ -61,21 +61,22 @@ private const val TrailStiffness = 620f
 private const val TrailDamping = 0.92f
 
 /**
- * 分段页签条（页签页唯一标准）：**动态撑开的悬浮药丸**——父给的宽度上限内
- * `fillMaxWidth` 撑满（左右屏幕边距由宿主给，2026-10-07 用户令「别写死、动态撑开」），
- * 分段 `weight(1f)` 等分宽度。
- * 悬浮语言：浮于内容之上（世界书悬浮「添加条目」同款语义），容器 surfaceContainerHigh +
- * 投影 3dp；段高 36 / 容器 44dp（iOS HIG 触控甜区）+ 关闭 M3 最小触达强制（48dp 布局虚胖）。
+ * 分段页签条（页签页唯一标准）：**动态撑开的悬浮药丸**——父给的宽度上限内 `fillMaxWidth` 撑满
+ * （左右屏幕边距由宿主给，2026-10-07 用户令「别写死、动态撑开」）。
+ * 悬浮语言：浮于内容之上（世界书悬浮「添加条目」同款语义），容器 surfaceContainerHigh + 投影 3dp；
+ * 段高 36 / 容器 44dp（iOS HIG 触控甜区）+ 关闭 M3 最小触达强制（48dp 布局虚胖）。
  * 尺寸统一取 `Dimens.segmentTab*`。
  *
+ * **滑动窗口（2026-10-26 用户拍板）**：同屏最多 [maxVisible] 段（默认 3），窗口按
+ * [segmentWindowStart] 规则跟着选中项滑：选中项停在**中格**、靠边时窗口夹住、选中项外移到首/末格。
+ * 段数不足一窗（现全仓最多 3 段）时窗口恒为 0 ⇒ 与「全部铺开」的旧形态**逐像素一致**。
+ * 段宽 = 等分（`(内宽 − 间距×(n−1)) / n`）⇒ 窗口平移就是整条标签的等距位移（无测量、无回灌）。
+ *
  * **选中态 = 拉伸跟随的胶囊指示器**（2026-10-23 用户令「左右两边各自动、中间被拉长」）：
- * 不是刚性整体平移，而是把指示器当**左右两条边**各自一条 spring——
- * 领先边（朝目标方向的前沿）先出发且刚度高、后沿延迟 [TrailDelayMillis] 出发且刚度低，
- * 中段宽度被拉开（比段宽更宽）、落位时前沿轻微过冲、后沿追到后收紧回标准宽度
- * （stretch & settle；Material Expressive / iOS / ColorOS 指示器同族手感）。
- * 宽度 = 右沿 − 左沿实时相减，不是被动画的常量；方向翻转时前后角色按当前两边位置重新判定。
+ * 不是刚性整体平移，而是把指示器当**左右两条边**各自一条 spring——领先边先出发且刚度高、
+ * 后沿延迟 [TrailDelayMillis] 出发且刚度低，中段被拉开、落位收紧（stretch & settle）。
+ * 指示器只跟**窗口内格位**（选中项在中格时窗口平移它不动，只让标签滑过去）；首帧 snap 就位。
  * 文字色同步过渡（`animateColorAsState`，[IndicatorSlideMillis]ms FastOutSlowIn）。
- * 各段 bounds 由 `onGloballyPositioned` 的父坐标取得；首帧 snap 就位（禁幕布式揭示，ui-rules §3.9）。
  * 分段不用 M3 Button——默认 24dp 内容内衬让 4 页签窄屏塌省略号（2026-09-17 修复）。
  */
 @Composable
@@ -84,59 +85,19 @@ fun SegmentTabRow(
     selected: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    maxVisible: Int = 3,
 ) {
-    // 各段父坐标 bounds（index → Rect）：测量后驱动指示器
-    var segmentBounds by remember { mutableStateOf<Map<Int, Rect>>(emptyMap()) }
-    val target = segmentBounds[selected]
+    val count = tabs.size
+    if (count == 0) return
+    val visible = segmentVisibleCount(count, maxVisible)
+    val sel = selected.coerceIn(0, count - 1)
+    val start = segmentWindowStart(sel, count, visible)
+    val local = (sel - start).coerceIn(0, visible - 1)
     val density = LocalDensity.current
-    // ===== 拉伸跟随指示器（2026-10-23 用户令「左右两边各自动、中间被拉长」）=====
-    // 不是「一个刚性胶囊整体平移」，而是**左右两条边各一条 spring**：
-    //  - 领先边（朝目标方向的前沿）先出发、stiffness 高（快）；
-    //  - 后沿延迟 [TrailDelayMillis] 出发、stiffness 低（慢）⇒ 前者跑出去、后者还在后面，
-    //    胶囊在中段被**拉长**（宽 > 段宽）；落位时前沿吃 spring 阻尼轻微过冲再收住、
-    //    后沿随后追到 ⇒ 胶囊收紧回标准宽度（stretch & settle，Material Expressive / iOS 指示器同族）。
-    // 首帧 snap 就位（禁幕布式揭示，ui-rules §3.9）；方向翻转时前后角色自动互换（按 target 与
-    // 当前左右边的大小关系判定，不记「上次在哪」——动画被中途打断重定向也正确）。
-    val leftEdge = remember { Animatable(0f) }
-    val rightEdge = remember { Animatable(0f) }
-    var indicatorPlaced by remember { mutableStateOf(false) }
-    LaunchedEffect(target) {
-        val t = target ?: return@LaunchedEffect
-        if (!indicatorPlaced) {
-            leftEdge.snapTo(t.left)
-            rightEdge.snapTo(t.right)
-            indicatorPlaced = true
-            return@LaunchedEffect
-        }
-        // 方向判定：目标段在指示器右侧 ⇒ 右沿领先；反向右沿落后。用「当前两条边」而非上次选中序号。
-        val movingRight = t.left > leftEdge.value
-        val lead = if (movingRight) rightEdge else leftEdge
-        val trail = if (movingRight) leftEdge else rightEdge
-        launch {
-            lead.animateTo(
-                targetValue = if (movingRight) t.right else t.left,
-                animationSpec = spring(
-                    stiffness = LeadStiffness,
-                    dampingRatio = LeadDamping,
-                ),
-            )
-        }
-        // 后沿延迟出发（相位差 = 拉长窗口），且 stiffness 更低（追得慢）
-        launch {
-            delay(TrailDelayMillis.toLong())
-            trail.animateTo(
-                targetValue = if (movingRight) t.left else t.right,
-                animationSpec = spring(
-                    stiffness = TrailStiffness,
-                    dampingRatio = TrailDamping,
-                ),
-            )
-        }
-    }
 
     // 关闭 M3 最小触达强制（48dp）：32dp 分段不再被撑到 48dp 布局高（药丸容器视觉 40dp）
     CompositionLocalProvider(LocalMinimumInteractiveComponentEnforcement provides false) {
-        Box(
+        BoxWithConstraints(
             modifier = modifier
                 .fillMaxWidth()
                 .shadow(
@@ -147,7 +108,61 @@ fun SegmentTabRow(
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .padding(Dimens.segmentTabInnerPadding),
         ) {
-            // 指示器层：左右边分别 spring 驱动 ⇒ 中段被拉长、落位收紧（宽度 = 右边 − 左边，实时）
+            val gapPx = with(density) { Dimens.segmentTabGap.toPx() }
+            val innerPx = with(density) { maxWidth.toPx() }
+            val slotPx = ((innerPx - gapPx * (visible - 1)) / visible).coerceAtLeast(0f)
+            val stridePx = slotPx + gapPx
+            val slotDp = with(density) { slotPx.toDp() }
+
+            // 整条标签的位移（窗口起点 × 等距格）：首帧 snap（禁幕布式揭示，ui-rules §3.9）
+            val stripShift = remember { Animatable(0f) }
+            var stripPlaced by remember { mutableStateOf(false) }
+            LaunchedEffect(start, stridePx) {
+                val targetPx = start * stridePx
+                if (!stripPlaced) {
+                    stripShift.snapTo(targetPx)
+                    stripPlaced = true
+                } else {
+                    stripShift.animateTo(
+                        targetValue = targetPx,
+                        animationSpec = tween(WindowSlideMillis, easing = FastOutSlowInEasing),
+                    )
+                }
+            }
+
+            // 指示器 = 窗口内 [local] 格；左右边各一条 spring（窗口平移时 local 不变 ⇒ 它原地不动）
+            val leftTarget = local * stridePx
+            val rightTarget = leftTarget + slotPx
+            val leftEdge = remember { Animatable(0f) }
+            val rightEdge = remember { Animatable(0f) }
+            var indicatorPlaced by remember { mutableStateOf(false) }
+            LaunchedEffect(leftTarget, rightTarget, stridePx) {
+                if (!indicatorPlaced) {
+                    leftEdge.snapTo(leftTarget)
+                    rightEdge.snapTo(rightTarget)
+                    indicatorPlaced = true
+                    return@LaunchedEffect
+                }
+                // 方向判定：目标格在指示器右侧 ⇒ 右沿领先；反向右沿落后。用「当前两条边」而非上次序号。
+                val movingRight = leftTarget > leftEdge.value
+                val lead = if (movingRight) rightEdge else leftEdge
+                val trail = if (movingRight) leftEdge else rightEdge
+                launch {
+                    lead.animateTo(
+                        targetValue = if (movingRight) rightTarget else leftTarget,
+                        animationSpec = spring(stiffness = LeadStiffness, dampingRatio = LeadDamping),
+                    )
+                }
+                launch {
+                    delay(TrailDelayMillis.toLong())
+                    trail.animateTo(
+                        targetValue = if (movingRight) leftTarget else rightTarget,
+                        animationSpec = spring(stiffness = TrailStiffness, dampingRatio = TrailDamping),
+                    )
+                }
+            }
+
+            // 指示器层（底）：格位不变 ⇒ 窗口平移时它不吃动画，观感 = 标签条从它下面滑过
             if (indicatorPlaced) {
                 Box(
                     modifier = Modifier
@@ -158,49 +173,64 @@ fun SegmentTabRow(
                         .background(MaterialTheme.colorScheme.surfaceBright),
                 )
             }
-            // 文字层：透明段（无底色），颜色随选中态过渡
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(Dimens.segmentTabGap),
-            ) {
-                tabs.forEachIndexed { index, title ->
-                    val active = selected == index
-                    val contentColor by animateColorAsState(
-                        targetValue = if (active) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        animationSpec = tween(IndicatorSlideMillis, easing = FastOutSlowInEasing),
-                        label = "segmentTabContentColor",
-                    )
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(Dimens.segmentTabHeight)
-                            .onGloballyPositioned { coords ->
-                                val r = coords.boundsInParent()
-                                if (segmentBounds[index] != r) segmentBounds += (index to r)
-                            }
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = { onSelect(index) },
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = contentColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = Dimens.segmentTabTextPaddingH),
+
+            // 标签层（滚动窗口）：裁到内容区，整条按窗口起点位移
+            Box(modifier = Modifier.fillMaxWidth().clipToBounds()) {
+                Row(
+                    modifier = Modifier
+                        .offset { IntOffset(x = -stripShift.value.roundToInt(), y = 0) }
+                        .height(Dimens.segmentTabHeight),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.segmentTabGap),
+                ) {
+                    tabs.forEachIndexed { index, title ->
+                        TabCell(
+                            title = title,
+                            active = index == sel,
+                            slotWidth = slotDp,
+                            enabled = index in start until start + visible,
+                            onClick = { onSelect(index) },
                         )
                     }
                 }
             }
         }
+    }
+}
+
+/** 单段：等宽格 + 文字色随选中态过渡；窗口外的段不可点（防裁切区的幽灵命中）。 */
+@Composable
+private fun TabCell(
+    title: String,
+    active: Boolean,
+    slotWidth: androidx.compose.ui.unit.Dp,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val contentColor by animateColorAsState(
+        targetValue = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(IndicatorSlideMillis, easing = FastOutSlowInEasing),
+        label = "segmentTabContentColor",
+    )
+    Box(
+        modifier = Modifier
+            .width(slotWidth)
+            .height(Dimens.segmentTabHeight)
+            .clickable(
+                enabled = enabled,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelMedium,
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = Dimens.segmentTabTextPaddingH),
+        )
     }
 }
 
@@ -214,6 +244,28 @@ private fun SegmentTabRowPreview() {
                 tabs = listOf("内容", "关键字", "激活"),
                 selected = selected,
                 onSelect = { selected = it },
+            )
+        }
+    }
+}
+
+/** 滑动窗口样张：10 段 / 默认 3 档（点中间格左右拨，可见窗口跟着夹紧）。 */
+@Preview(showBackground = true, widthDp = 360)
+@Composable
+private fun SegmentTabRowWindowPreview() {
+    MineChatTheme {
+        Column(modifier = Modifier.padding(Dimens.spacingL)) {
+            var selected by remember { mutableIntStateOf(0) }
+            SegmentTabRow(
+                tabs = (1..10).map { "选项 $it" },
+                selected = selected,
+                onSelect = { selected = it },
+            )
+            Text(
+                text = "选中：第 ${selected + 1} 段",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = Dimens.spacingM),
             )
         }
     }

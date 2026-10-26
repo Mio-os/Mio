@@ -3,6 +3,16 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-26 · 分段页签条加「滑动窗口」（`maxVisible` 默认 3，不足一窗逐像素不变）
+
+- **用户令**：分段药丸要「最多显示 N 个、默认 3」的窗口态——选中项停中格、靠边夹紧（口述 10 段/3 档全表：`2→[1,2,3]` 不动、`3→[2,3,4]`、`9→[8,9,10]`、`10→[8,9,10]`）；全仓暂时都走默认 3、不传参。
+- **【数学】** 新增 `core/designsystem/component/SegmentTabWindow.kt`（纯函数）：`segmentVisibleCount = min(总段数, maxVisible)`；`segmentWindowStart = clamp(selected − (visible−1)/2, 0, count − visible)`（偶数档偏左）。**段数 ≤ 窗口 ⇒ 起点恒 0**，与旧的「全部铺开」形态逐像素一致。
+- **【组件】** `SegmentTabRow` 加参数 `maxVisible: Int = 3`（旧调用点零改动）：改 `BoxWithConstraints` 量内宽 → 等分格宽 `(内宽 − 间距×(n−1))/n` ⇒ 窗口平移 = **整条标签的等距位移**（起点×格距，260ms FastOutSlowIn，首帧 snap），不需要测量回灌；标签层外包 `clipToBounds` 防滑出内容区，窗口外的段 `clickable(enabled=false)` 防裁切区幽灵命中。
+- **【指示器不变】** 拉伸跟随胶囊改为跟「窗口内格位」：窗口平移时格位不变 ⇒ 指示器原地不动、标签从它下面滑过；只有靠边夹紧/跨窗跳选时才走原来的双 spring 拉伸。选中态语义、文字色过渡、44dp 药丸尺寸、无涟漪全部不变。
+- **【验证】** `:core:designsystem:testDebugUnitTest` 新增 `SegmentTabWindowTest` **5 例绿**（不足一窗恒 0 / 十段三档整表 / 奇偶档均偏左 / 单档与非法入参 / 全组合起点永不越界）；`:app:compileDebugKotlin`、`lineGate` 全绿；`:app:assembleRelease` 出包 `minechat-release-20261026-23-41.apk` 已 `adb install -r`（数据保留、零 schema）。回滚点 tag `rollback-20261026-segment-tab-window`。
+- **【现状说明】** 全仓现有页签页最多 3 段（记忆 sheet 2 / 思考子页 3 / 提供商·工具·知识库详情 2）⇒ **默认 3 在今天没有任何页面触发窗口**，装到机上观感应与改前一模一样；窗口在第 4 段出现那一刻才生效（组件内附 10 段 `@Preview` 可直接点着看）。
+- **【文档】** FILETREE 更新 `SegmentTabRow.kt` 条目 + 新增 `SegmentTabWindow.kt` 与测试节点。
+
 ## 2026-10-26 · 全局配置页改「全复用」（撤自造压缩滚轮与绑定开关，三件上提 designsystem）
 
 - **用户指正（逐条照办）**：「上下文压缩有现成组件为什么自己造」「默认绑定里为什么自己造」「世界书为什么单独加开关——我们的逻辑不是长按取消吗」。首版（同日上一条）确属自造：三把压缩滚轮行、自写单选/多选弹层、世界书/正则多选 + 行尾总开关。
