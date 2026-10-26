@@ -141,11 +141,15 @@ class BootstrapService(
      * 结构前提——被误删（绕过仓储防线直写 DB）= 开箱 ST 落空注入，启动自愈一次最稳。
      */
     private suspend fun seedBuiltinPreset() {
+        // 旧播种名（2026-10-26 前叫「内置默认预设」）统一成「默认预设」——预设列表里它就是那条不可删的默认预设
+        presetRepo.getById(BUILTIN_PRESET_ID)?.let { existing ->
+            if (existing.name != "默认预设") presetRepo.upsert(existing.copy(name = "默认预设"))
+        }
         if (presetRepo.getById(BUILTIN_PRESET_ID) == null) {
             presetRepo.upsert(
                 // 内容源 = DefaultPresetFactory（12 槽位对齐 ST 默认），身份换 [BUILTIN_PRESET_ID]
                 // （与 DEFAULT_ASSISTANT_ID="a1" 同款可读 id 风格；全零 UUID 是旧回落时代的 id，弃用）
-                DefaultPresetFactory.create().copy(id = BUILTIN_PRESET_ID, name = "内置默认预设"),
+                DefaultPresetFactory.create().copy(id = BUILTIN_PRESET_ID, name = "默认预设"),
             )
         }
     }

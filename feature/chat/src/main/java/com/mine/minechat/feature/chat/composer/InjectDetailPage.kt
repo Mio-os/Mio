@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.component.EntityOptionRow
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.model.BUILTIN_PRESET_ID
 import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.core.model.RegexScript
 import com.mine.minechat.core.model.SessionConfig
@@ -80,12 +81,10 @@ internal fun InjectDetailPage(
     val dangling = stringResource(R.string.chat_inject_dangling)
     val unbound = stringResource(R.string.chat_inject_unbound)
 
-    val presetBound = !config?.presetId.isNullOrBlank()
-    val presetLabel = if (!presetBound) {
-        stringResource(R.string.chat_prompt_mode_preset_builtin)
-    } else {
-        presets.firstOrNull { it.id == config?.presetId }?.name?.ifBlank { untitled } ?: dangling
-    }
+    // 预设永远有一份：空绑定 = 库里的「默认预设」（BUILTIN 种子行，不可删）——直接取列表里那一条
+    val presetId = config?.presetId?.takeIf { it.isNotBlank() } ?: BUILTIN_PRESET_ID
+    val presetLabel = presets.firstOrNull { it.id == presetId }?.name?.ifBlank { untitled }
+        ?: stringResource(R.string.chat_prompt_mode_preset_builtin)
     val bookId = config?.referencedWorldBookIds?.firstOrNull()
     val bookLabel = bookId?.let { id ->
         worldBooks.firstOrNull { it.id == id }?.name?.ifBlank { untitled } ?: dangling
@@ -109,13 +108,6 @@ internal fun InjectDetailPage(
                 label = stringResource(R.string.chat_inject_preset),
                 value = presetLabel,
                 onClick = { presetPicker = true },
-                onLongClick = if (presetBound) {
-                    {
-                        onSelectPreset("")
-                    }
-                } else {
-                    null
-                },
             )
             InjectRow(
                 label = stringResource(R.string.chat_inject_worldbook),

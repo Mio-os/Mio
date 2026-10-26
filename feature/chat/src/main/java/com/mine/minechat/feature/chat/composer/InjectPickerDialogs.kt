@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.component.EntityOptionRow
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.model.BUILTIN_PRESET_ID
 import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.core.model.RegexScript
 import com.mine.minechat.core.model.SessionConfig
@@ -92,19 +93,13 @@ internal fun InjectPickerDialogHost(
                     }
 
                     InjectPickerKind.Preset -> {
-                        // 「内置默认」= 清空绑定（空串读时回落 builtin）
-                        EntityOptionRow(
-                            name = stringResource(R.string.chat_prompt_mode_preset_builtin),
-                            selected = presetId.isBlank(),
-                            onClick = {
-                                onSelectPreset("")
-                                onDismiss()
-                            },
-                        )
+                        // 预设列表本身就含「默认预设」（BUILTIN 种子行，不可删）⇒ 不再另造「内置默认」项；
+                        // 空绑定按默认预设选中（口径同解析链：空 → BUILTIN）
+                        val boundId = presetId.ifBlank { BUILTIN_PRESET_ID }
                         presets.forEach { preset ->
                             EntityOptionRow(
                                 name = preset.name.ifBlank { untitled },
-                                selected = presetId == preset.id,
+                                selected = boundId == preset.id,
                                 onClick = {
                                     onSelectPreset(preset.id)
                                     onDismiss()

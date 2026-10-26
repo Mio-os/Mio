@@ -71,7 +71,7 @@
     <!-- 绑定 tile 值 = 注入模式优先（B5；路线唯一权威 → st-boundary.md §1 第 5 条） -->
     <string name="chat_config_binding_simple">普通提示 · 绑定不生效</string>
     <string name="chat_config_binding_preset_bound">预设 · 助手绑定</string>
-    <string name="chat_config_binding_builtin">预设 · 内置默认</string>
+    <string name="chat_config_binding_builtin">预设 · 默认预设</string>
     <string name="chat_config_tools_count">%1$d 个工具</string>
     <string name="chat_config_tools_none">未启用工具</string>
 
@@ -85,9 +85,9 @@
     <string name="chat_prompt_mode_hint">普通提示 = 只发助手「系统提示」+ 聊天历史，预设等绑定不参与；预设 = 预设 + 世界书 + 正则全开</string>
     <string name="chat_prompt_mode_preset_row">本会话预设 · %1$s</string>
     <string name="chat_prompt_mode_preset_pick">选择本会话预设</string>
-    <string name="chat_prompt_mode_preset_builtin">内置默认</string>
+    <string name="chat_prompt_mode_preset_builtin">默认预设</string>
     <string name="chat_prompt_mode_preset_untitled">未命名预设</string>
-    <string name="chat_prompt_mode_preset_dangling">已删除（回落内置）</string>
+    <string name="chat_prompt_mode_preset_dangling">已删除（回落默认预设）</string>
     <string name="chat_prompt_mode_open_binding">助手绑定页（新会话默认与出厂绑定）</string>
     <string name="chat_prompt_mode_simple_note">普通提示模式下绑定仍可保存，切换到预设模式后即生效</string>
 
