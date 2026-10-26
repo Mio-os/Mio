@@ -8,6 +8,7 @@ import com.mine.minechat.core.database.dao.ConfigSnapshotDao
 import com.mine.minechat.core.database.entity.AssistantEntity
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.AttachmentRepository
+import com.mine.minechat.core.domain.repository.ConfigRepository
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ConfigScope
 import com.mine.minechat.core.model.SessionConfig
@@ -39,6 +40,8 @@ class AssistantRepositoryImpl(
     private val assistantDao: AssistantDao,
     private val assistantRefDao: AssistantRefDao,
     private val configDao: ConfigSnapshotDao,
+    /** 全局种子（新建助手物化用；见 [upsert]）。 */
+    private val configRepo: ConfigRepository,
     private val db: MineChatDatabase,
     private val attachments: AttachmentRepository,
 ) : AssistantRepository {
@@ -82,18 +85,26 @@ class AssistantRepositoryImpl(
         val now = System.currentTimeMillis()
         db.withTransaction {
             val existing = assistantDao.getById(assistant.id)
+            // **新建助手从全局种子物化**（v43，用户拍板「全局 = 助手创建时的默认配置」）：
+            // 只在「建行 + 带进来的是出厂默认配置」时套全局——显式带配置的创建（副本/以后的自定义新建）
+            // 保留自己的值；副本若源就是默认配置则继承全局，与「新建即全局」口径一致。
+            val target = if (existing == null && assistant.toConfigPayload() == SessionConfig()) {
+                SessionConfig.applyTo(configRepo.global(), assistant)
+            } else {
+                assistant
+            }
             assistantDao.upsert(
-                assistant.toEntity(
+                target.toEntity(
                     sortOrder = existing?.sortOrder ?: 0,
                     createdAt = existing?.createdAt ?: now,
                     updatedAt = now,
                 )
             )
-            assistantRefDao.replaceWorldBookRefs(assistant.id, assistant.referencedWorldBookIds)
-            assistantRefDao.replaceRegexScriptRefs(assistant.id, assistant.referencedRegexScriptIds)
+            assistantRefDao.replaceWorldBookRefs(target.id, target.referencedWorldBookIds)
+            assistantRefDao.replaceRegexScriptRefs(target.id, target.referencedRegexScriptIds)
             // 配置行：只在 payload 真变化时写（列表/模型类改动不重复写整包）
-            val payload = assistant.toConfigPayload().toConfigRow(ConfigScope.ASSISTANT, assistant.id, now)
-            val current = configDao.get(ConfigScope.ASSISTANT.name, assistant.id)?.payload
+            val payload = target.toConfigPayload().toConfigRow(ConfigScope.ASSISTANT, target.id, now)
+            val current = configDao.get(ConfigScope.ASSISTANT.name, target.id)?.payload
             if (current != payload.payload) configDao.upsert(payload)
         }
     }

@@ -49,6 +49,32 @@ data class SessionConfig(
 ) {
     companion object {
         /**
+         * **新建助手从全局种子物化**（2026-10-26 v43）：把一份快照叠到助手身份壳上——
+         * 18 个配置键整体覆盖，身份/内容字段（名称/头像/系统提示/角色卡/背景/modelId）原样不动。
+         * 全局种子就是 `scope = GLOBAL` 那一行的 `SessionConfig`。
+         */
+        fun applyTo(config: SessionConfig, assistant: Assistant): Assistant = assistant.copy(
+            promptMode = config.promptMode,
+            thinking = config.thinking,
+            temperature = config.temperature,
+            topP = config.topP,
+            localTools = config.localTools,
+            enabledMcpTools = config.enabledMcpTools,
+            presetId = config.presetId,
+            worldBookEnabled = config.worldBookEnabled,
+            referencedWorldBookIds = config.referencedWorldBookIds,
+            regexEnabled = config.regexEnabled,
+            referencedRegexScriptIds = config.referencedRegexScriptIds,
+            compressModelId = config.compressModelId,
+            compressTriggerPercent = config.compressTriggerPercent,
+            compressKeepPercent = config.compressKeepPercent,
+            compressTargetTokens = config.compressTargetTokens,
+            knowledgeBaseId = config.knowledgeBaseId,
+            workenvId = config.workenvId,
+            imageModelId = config.imageModelId,
+        )
+
+        /**
          * **创建定型唯一入口**（D1）：读助手当时值整包合成。只在会话建行（首条消息落库 / 子代理建行）
          * 时调用一次；此后与本助手再无关联。挂接见 `SessionSnapshotter`（B2）。
          */

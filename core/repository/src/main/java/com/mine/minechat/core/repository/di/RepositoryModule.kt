@@ -4,6 +4,7 @@ import com.mine.minechat.core.database.di.databaseModule
 import com.mine.minechat.core.datastore.di.dataStoreModule
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.AttachmentRepository
+import com.mine.minechat.core.domain.repository.ConfigRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.McpServerRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
@@ -32,6 +33,7 @@ import com.mine.minechat.core.repository.RegexGroupRepositoryImpl
 import com.mine.minechat.core.repository.RegexRepositoryImpl
 import com.mine.minechat.core.repository.SelectionStoreImpl
 import com.mine.minechat.core.repository.SessionRepositoryImpl
+import com.mine.minechat.core.repository.ConfigRepositoryImpl
 import com.mine.minechat.core.repository.SettingsRepositoryImpl
 import com.mine.minechat.core.repository.StorageStatsRepositoryImpl
 import com.mine.minechat.core.repository.ToolDescriptionRepositoryImpl
@@ -56,7 +58,8 @@ val repositoryModule = module {
     // 删提供商 / 删模型都要连助手侧悬空软引用一起清（见两个 Impl 的 delete）⇒ 都吃 assistantDao + 事务边界
     single<ProviderRepository> { ProviderRepositoryImpl(get(), get(), RoomTransactionRunner(get())) }
     single<ModelRepository> { ModelRepositoryImpl(get(), get(), get(), RoomTransactionRunner(get())) }
-    single<AssistantRepository> { AssistantRepositoryImpl(get(), get(), get(), get(), get()) }
+    single<AssistantRepository> { AssistantRepositoryImpl(get(), get(), get(), get(), get(), get()) }
+    single<ConfigRepository> { ConfigRepositoryImpl(configDao = get()) }
     single<SessionRepository> { SessionRepositoryImpl(get(), get(), get()) }
     // v36 行随消息存亡：消息修剪后顺手扫子代理孤儿行（sweep 口 = 上面 SessionRepository 的实现）
     single<MessageRepository> { MessageRepositoryImpl(get(), get(), get(), { get<SessionRepository>().sweepOrphanChildren() }, RoomTransactionRunner(get())) }
