@@ -26,6 +26,10 @@ interface ConfigSnapshotDao {
     @Query("SELECT * FROM config_snapshot WHERE scope = :scope")
     suspend fun listByScope(scope: String): List<ConfigSnapshotEntity>
 
+    /** 某层全部行的**订阅**（助手列表要跟着配置变化热更新，v42）。 */
+    @Query("SELECT * FROM config_snapshot WHERE scope = :scope")
+    fun observeByScope(scope: String): Flow<List<ConfigSnapshotEntity>>
+
     @Upsert
     suspend fun upsert(entity: ConfigSnapshotEntity)
 

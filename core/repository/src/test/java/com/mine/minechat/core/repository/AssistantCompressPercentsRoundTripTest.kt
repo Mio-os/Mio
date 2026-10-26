@@ -9,54 +9,45 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 /**
- * `Assistant.compressTriggerPercent` / `compressKeepPercent` 往返保真（2026-09-29，自动压缩判定口径
- * 重写的验收项；形态同 [ModelContextTokensRoundTripTest]）。
- *
- * 要守的是一条**静默丢失**：`toEntity` / `toDomain` 是两处手写清单，漏一列不会编译错——
- * 拨好的触发比例读回来变 0（= 关闭自动）或默认 30%，界面看着是「我没开过」，用户无从察觉。
- * 所以三态都钉：**关闭档 0**（也是唯一「不自动压」态）、**默认档**（`DEFAULT_COMPRESS_KEEP_PERCENT`）、
- * 以及**真值**（75 / 35）。
- *
- * 唯一权威是 DB 列（`assistant.compress_trigger_percent` / `compress_keep_percent`，v22→v23 重建表引入）；
- * 本测试只管映射两侧不漏、不串位。
+ * 压缩两列往返（v42 改造后：配置改住 `config_snapshot(scope = ASSISTANT)` 的 payload，
+ * 往返路径 = `Assistant.toConfigPayload()` → `toDomain(config = payload)`）。
+ * 守的是「同一批键不许互相挤错位」，以及越界值不被引擎侧夹（夹取只发生在 UI 候选表）。
  */
 class AssistantCompressPercentsRoundTripTest {
 
+    private fun roundTrip(triggerPercent: Int, keepPercent: Int): Assistant {
+        val a = assistant(triggerPercent, keepPercent)
+        return a.toEntity().toDomain(config = a.toConfigPayload())
+    }
+
     @Test
     fun `关闭档 0 往返不丢`() {
-        val entity = assistant(triggerPercent = COMPRESS_TRIGGER_PERCENT_OFF, keepPercent = DEFAULT_COMPRESS_KEEP_PERCENT)
-            .toEntity()
-        assertEquals(COMPRESS_TRIGGER_PERCENT_OFF, entity.compressTriggerPercent)
-        assertEquals(DEFAULT_COMPRESS_KEEP_PERCENT, entity.compressKeepPercent)
-        assertEquals(COMPRESS_TRIGGER_PERCENT_OFF, entity.toDomain().compressTriggerPercent)
-        assertEquals(DEFAULT_COMPRESS_KEEP_PERCENT, entity.toDomain().compressKeepPercent)
+        val back = roundTrip(COMPRESS_TRIGGER_PERCENT_OFF, DEFAULT_COMPRESS_KEEP_PERCENT)
+        assertEquals(COMPRESS_TRIGGER_PERCENT_OFF, back.compressTriggerPercent)
+        assertEquals(DEFAULT_COMPRESS_KEEP_PERCENT, back.compressKeepPercent)
     }
 
     @Test
     fun `真值 75 与 35 往返不丢`() {
-        val back = assistant(triggerPercent = 75, keepPercent = 35).toEntity().toDomain()
+        val back = roundTrip(75, 35)
         assertEquals(75, back.compressTriggerPercent)
         assertEquals(35, back.compressKeepPercent)
     }
 
-    /** 取值域上界也不许被夹掉（引擎侧不夹范围；夹范围只发生在 UI 的候选表里）。 */
     @Test
     fun `取值域上界往返不丢`() {
-        val back = assistant(triggerPercent = COMPRESS_TRIGGER_PERCENT_MAX, keepPercent = COMPRESS_KEEP_PERCENT_MAX)
-            .toEntity()
-            .toDomain()
+        val back = roundTrip(COMPRESS_TRIGGER_PERCENT_MAX, COMPRESS_KEEP_PERCENT_MAX)
         assertEquals(COMPRESS_TRIGGER_PERCENT_MAX, back.compressTriggerPercent)
         assertEquals(COMPRESS_KEEP_PERCENT_MAX, back.compressKeepPercent)
     }
 
-    /** 同批两个压缩列一并往返，确认加列没有互相挤错位（映射是具名参数，防的是手滑写错字段名）。 */
     @Test
-    fun `同批压缩列一并往返`() {
-        val back = assistant(triggerPercent = 75, keepPercent = 35).toEntity().toDomain()
+    fun `同批压缩键一并往返`() {
+        val back = roundTrip(75, 35)
         assertEquals("m9", back.compressModelId)
         assertEquals(1234, back.compressTargetTokens)
         assertEquals("a1", back.id)
-        assertEquals("m1", back.modelId)
+        assertEquals("m1", back.modelId, "身份列（v42 仍在 assistant 表）不许被配置投影挤错位")
     }
 
     private fun assistant(triggerPercent: Int, keepPercent: Int) = Assistant(

@@ -19,20 +19,20 @@ class AssistantWorkEnvRoundTripTest {
 
     @Test
     fun `未绑定空串往返不丢`() {
-        val back = assistant(workenvId = "").toEntity().toDomain()
+        val back = assistant(workenvId = "").roundTrip()
         assertEquals("", back.workenvId)
     }
 
     @Test
     fun `真值 id 往返不丢`() {
-        val back = assistant(workenvId = "9f8e7d6c-5b4a-3928-1706-f5e4d3c2b1a0").toEntity().toDomain()
+        val back = assistant(workenvId = "9f8e7d6c-5b4a-3928-1706-f5e4d3c2b1a0").roundTrip()
         assertEquals("9f8e7d6c-5b4a-3928-1706-f5e4d3c2b1a0", back.workenvId)
     }
 
     /** 同批软引用列一并往返，确认加列没有挤错位（映射是具名参数，防的是手滑写错字段名）。 */
     @Test
     fun `同批软引用列一并往返`() {
-        val back = assistant(workenvId = "w1").toEntity().toDomain()
+        val back = assistant(workenvId = "w1").roundTrip()
         assertEquals("kb1", back.knowledgeBaseId)
         assertEquals("p1", back.presetId)
         assertEquals("m1", back.modelId)
@@ -49,4 +49,7 @@ class AssistantWorkEnvRoundTripTest {
         workenvId = workenvId,
         presetId = "p1",
     )
+
+    /** v42: 配置住 config_snapshot 表，往返 = 助手实体 + 该助手的 config payload。 */
+    private fun Assistant.roundTrip() = toEntity().toDomain(config = toConfigPayload())
 }

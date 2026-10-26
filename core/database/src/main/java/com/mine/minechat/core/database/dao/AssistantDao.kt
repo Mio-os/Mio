@@ -54,15 +54,21 @@ interface AssistantDao {
     )
     suspend fun clearOrphanModelId(): Int
 
+    // v42：压缩/生图两个模型引用已随配置迁入 config_snapshot（payload JSON），清扫改打 payload 列。
+    // json_extract / json_set 依赖 JSON1 扩展——Android 8.0（API 26）起系统 SQLite 自带，本项目 minSdk = 26 ⇒ 可用。
     @Query(
-        "UPDATE assistant SET compress_model_id = '' " +
-            "WHERE compress_model_id <> '' AND compress_model_id NOT IN (SELECT id FROM model)",
+        "UPDATE config_snapshot SET payload = json_set(payload, '$.compressModelId', '') " +
+            "WHERE scope = 'ASSISTANT' " +
+            "AND json_extract(payload, '$.compressModelId') <> '' " +
+            "AND json_extract(payload, '$.compressModelId') NOT IN (SELECT id FROM model)",
     )
     suspend fun clearOrphanCompressModelId(): Int
 
     @Query(
-        "UPDATE assistant SET image_model_id = '' " +
-            "WHERE image_model_id <> '' AND image_model_id NOT IN (SELECT id FROM model)",
+        "UPDATE config_snapshot SET payload = json_set(payload, '$.imageModelId', '') " +
+            "WHERE scope = 'ASSISTANT' " +
+            "AND json_extract(payload, '$.imageModelId') <> '' " +
+            "AND json_extract(payload, '$.imageModelId') NOT IN (SELECT id FROM model)",
     )
     suspend fun clearOrphanImageModelId(): Int
 }

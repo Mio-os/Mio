@@ -56,7 +56,7 @@ val repositoryModule = module {
     // 删提供商 / 删模型都要连助手侧悬空软引用一起清（见两个 Impl 的 delete）⇒ 都吃 assistantDao + 事务边界
     single<ProviderRepository> { ProviderRepositoryImpl(get(), get(), RoomTransactionRunner(get())) }
     single<ModelRepository> { ModelRepositoryImpl(get(), get(), get(), RoomTransactionRunner(get())) }
-    single<AssistantRepository> { AssistantRepositoryImpl(get(), get(), get(), get()) }
+    single<AssistantRepository> { AssistantRepositoryImpl(get(), get(), get(), get(), get()) }
     single<SessionRepository> { SessionRepositoryImpl(get(), get(), get()) }
     // v36 行随消息存亡：消息修剪后顺手扫子代理孤儿行（sweep 口 = 上面 SessionRepository 的实现）
     single<MessageRepository> { MessageRepositoryImpl(get(), get(), get(), { get<SessionRepository>().sweepOrphanChildren() }, RoomTransactionRunner(get())) }

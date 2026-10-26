@@ -3,43 +3,37 @@ package com.mine.minechat.core.repository
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.PromptMode
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * `assistant.prompt_mode` 往返保真（主库 v37 起；#47 后 session 侧收编 config，本测试只守助手列）。
- *
- * 要守的仍是那条**静默丢失**：`toEntity` / `toDomain` 是两处手写清单，漏一列不编译错——
- * 拨好的助手档位读回变 SIMPLE（= 零注入，用户只会觉得「ST 怎么没生效了」）。
- * 钉三态：**SIMPLE（默认）** / **PRESET（真值）** / **库列脏值回退 SIMPLE 不崩** + 同批绑定列防串位。
- * 会话侧（config 快照）的守门 = [SessionConfigRoundTripTest]。
+ * 注入模式往返（v42：`prompt_mode` 列已迁入 `config_snapshot(scope = ASSISTANT)` 的 payload，
+ * 往返 = `toConfigPayload()` → `toDomain(config = …)`）。
+ * 守「SIMPLE 永久默认当保险丝」与「同批绑定键不许互相挤错位」。
  */
 class PromptModeRoundTripTest {
 
-    // ---- assistant.prompt_mode ----
+    private fun roundTrip(mode: PromptMode) =
+        assistant(mode).toEntity().toDomain(config = assistant(mode).toConfigPayload())
 
     @Test
     fun `助手默认档 SIMPLE 往返不丢`() {
-        val back = assistant(PromptMode.SIMPLE).toEntity().toDomain()
-        assertEquals(PromptMode.SIMPLE, back.promptMode)
+        assertEquals(PromptMode.SIMPLE, roundTrip(PromptMode.SIMPLE).promptMode)
     }
 
     @Test
     fun `助手 PRESET 真值往返不丢`() {
-        val back = assistant(PromptMode.PRESET).toEntity().toDomain()
-        assertEquals(PromptMode.PRESET, back.promptMode)
+        assertEquals(PromptMode.PRESET, roundTrip(PromptMode.PRESET).promptMode)
     }
 
     @Test
-    fun `库列脏值回退 SIMPLE 不崩`() {
-        val entity = assistant(PromptMode.PRESET).toEntity().copy(promptMode = "随便什么")
-        assertEquals(PromptMode.SIMPLE, entity.toDomain().promptMode)
+    fun `缺配置行（哨兵）回退 SIMPLE 不崩`() {
+        // v42：配置行缺失 = 未落库态哨兵 ⇒ 出厂值（SessionConfig()），绝不会静默变成 PRESET
+        assertEquals(PromptMode.SIMPLE, assistant(PromptMode.PRESET).toEntity().toDomain().promptMode)
     }
 
-    /** 同批绑定列一并往返，确认加列没有挤错位（映射是具名参数，防的是手滑写错字段名）。 */
     @Test
-    fun `同批绑定列一并往返`() {
-        val back = assistant(PromptMode.PRESET).toEntity().toDomain()
+    fun `同批绑定键一并往返`() {
+        val back = roundTrip(PromptMode.PRESET)
         assertEquals("p1", back.presetId)
         assertEquals(true, back.worldBookEnabled)
         assertEquals(true, back.regexEnabled)
