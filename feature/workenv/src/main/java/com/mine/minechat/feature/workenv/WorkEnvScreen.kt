@@ -130,11 +130,16 @@ private fun WorkEnvList(
             summaries.forEach { summary ->
                 EntityCard(
                     title = summary.workEnv.name,
-                    subtitle = stringResource(
-                        R.string.workenv_summary,
-                        summary.stats.fileCount,
-                        formatWorkEnvBytes(summary.stats.totalBytes),
-                    ),
+                    // 体量未算完先占位（卡片先出，stats 算完只换副题）——2026-10-26 用户令 A
+                    subtitle = if (summary.statsLoaded) {
+                        stringResource(
+                            R.string.workenv_summary,
+                            summary.stats.fileCount,
+                            formatWorkEnvBytes(summary.stats.totalBytes),
+                        )
+                    } else {
+                        stringResource(R.string.workenv_summary_loading)
+                    },
                     onClick = { onWorkEnvClick(summary.workEnv.id) },
                     onMore = { onMoreClick(summary) },
                 )

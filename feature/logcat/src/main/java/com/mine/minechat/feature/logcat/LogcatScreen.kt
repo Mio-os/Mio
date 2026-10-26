@@ -2,9 +2,9 @@ package com.mine.minechat.feature.logcat
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -117,12 +117,14 @@ private fun LogcatContent(
         contentScrollable = false,
     ) {
         if (uiState.lines.isEmpty()) {
-            LogcatEmptyHint(
-                phase = uiState.phase,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .wrapContentHeight(Alignment.CenterVertically),
-            )
+            // 空态提示：**双轴居中**（2026-10-26 用户令）——上下/左右都落中间，
+            // 文字自身也按居中排（长句换行时每行同样居中），不再贴左
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                LogcatEmptyHint(phase = uiState.phase)
+            }
         } else {
             LogcatLineList(uiState = uiState, listState = listState)
         }

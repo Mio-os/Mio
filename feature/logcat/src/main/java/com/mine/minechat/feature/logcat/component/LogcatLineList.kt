@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -91,6 +92,8 @@ internal fun LogcatEmptyHint(phase: LogcatPhase, modifier: Modifier = Modifier) 
         text = hint,
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.outline,
+        // 长句换行时每行也居中（双轴居中由宿主 Box 提供，这里只管文字自身排版）
+        textAlign = TextAlign.Center,
         modifier = modifier,
     )
 }
