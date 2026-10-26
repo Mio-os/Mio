@@ -128,6 +128,7 @@ dependencies {
     implementation(project(":feature:memory"))
     implementation(project(":feature:workenv"))
     implementation(project(":feature:home"))
+    implementation(project(":feature:globalconfig"))
 
     implementation(libs.androidx.core.ktx)
     // 静态系统启动屏：Theme.SplashScreen 父主题 + installSplashScreen() 交接（API<31 由兼容层模拟启动屏）

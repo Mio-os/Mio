@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 全局配置页（设置 › 通用设置 › 全局配置） -->
+    <string name="global_config_title">全局配置</string>
+    <string name="global_config_caption">新建助手时套用这份默认参数，已有助手与会话不受影响。</string>
+
+    <!-- 分区 -->
+    <string name="global_config_section_params">生成参数</string>
+    <string name="global_config_section_compress">上下文压缩</string>
+    <string name="global_config_section_binding">默认绑定</string>
+    <string name="global_config_section_reference">默认引用</string>
+
+    <!-- 行标题 -->
+    <string name="global_config_prompt_mode">注入方式</string>
+    <string name="global_config_prompt_mode_simple">普通提示</string>
+    <string name="global_config_prompt_mode_preset">预设</string>
+    <string name="global_config_temperature">温度</string>
+    <string name="global_config_top_p">Top-p</string>
+    <string name="global_config_compress_model">压缩模型</string>
+    <string name="global_config_compress_trigger">触发比例</string>
+    <string name="global_config_compress_keep">保留比例</string>
+    <string name="global_config_compress_target">摘要目标</string>
+    <string name="global_config_preset">预设</string>
+    <string name="global_config_world_book">世界书</string>
+    <string name="global_config_regex">正则</string>
+    <string name="global_config_knowledge">知识库</string>
+    <string name="global_config_workenv">工作环境</string>
+    <string name="global_config_image_model">生图模型</string>
+
+    <!-- 值与占位 -->
+    <string name="global_config_off">关闭</string>
+    <string name="global_config_none_binding">未绑定</string>
+    <string name="global_config_none_selected">未选择</string>
+    <string name="global_config_unbound">不使用</string>
+    <string name="global_config_empty_options">暂无可选项</string>
+
+    <!-- 弹层标题 -->
+    <string name="global_config_pick_prompt_mode">选择注入方式</string>
+    <string name="global_config_pick_preset">选择预设</string>
+    <string name="global_config_pick_world_book">选择世界书</string>
+    <string name="global_config_pick_regex">选择正则</string>
+    <string name="global_config_pick_knowledge">选择知识库</string>
+    <string name="global_config_pick_workenv">选择工作环境</string>
+
+    <!-- 恢复出厂 -->
+    <string name="global_config_reset">恢复出厂设置</string>
+    <string name="global_config_reset_title">恢复出厂设置</string>
+    <string name="global_config_reset_message">全局默认参数将恢复为出厂值，新建助手不再套用你现在的改动。已有助手与会话不受影响。</string>
+    <string name="global_config_reset_confirm">恢复</string>
+</resources>

@@ -1,29 +1,16 @@
-package com.mine.minechat.feature.settings.component
+﻿package com.mine.minechat.feature.settings.component
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.component.CardGroup
+import com.mine.minechat.core.designsystem.component.ValuePill
 import com.mine.minechat.core.designsystem.theme.PresetFontGroups
 import com.mine.minechat.core.model.CustomFontGroup
 import com.mine.minechat.core.model.SidebarMode
 import com.mine.minechat.feature.settings.R
-
-// 字号/字体组「值胶囊」尺寸（私有集中，§7.7）
-private val FontValuePillHeight = 32.dp
-private val FontValuePillHorizontalPadding = 12.dp
 
 /**
  * 偏好·外观子页的三个分区气泡（2026-09-26 ④ A批拆包自 PreferenceVisualScreen.kt——
@@ -162,22 +149,4 @@ internal fun fontWeightLabelRes(weight: Int): Int = when (weight) {
     else -> R.string.font_weight_normal
 }
 
-/** 「值胶囊」：固定高 32dp、宽随内容、左右 12dp 内边距的全圆角小气泡。 */
-@Composable
-private fun ValuePill(text: String) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .height(FontValuePillHeight)
-            .clip(RoundedCornerShape(percent = 50))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(horizontal = FontValuePillHorizontalPadding),
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-        )
-    }
-}
+/** 「值胶囊」：公共件 [ValuePill]（32dp 高 / 12dp 内衬，与助手模型配置页、全局配置页同件同尺寸）。 */

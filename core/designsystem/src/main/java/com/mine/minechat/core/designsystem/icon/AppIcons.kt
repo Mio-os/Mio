@@ -45,6 +45,7 @@ import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Datamanage_Export
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Datamanage_Import
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_DataUsage
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Moon
+import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Config
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Preference
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Component
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_ContextCompress
@@ -130,6 +131,7 @@ object AppIcons {
     val Settings_Sun: ImageVector get() = Ic_Settings_Sun
     val Settings_Moon: ImageVector get() = Ic_Settings_Moon
     val Settings_Preference: ImageVector get() = Ic_Settings_Preference
+    val Settings_Config: ImageVector get() = Ic_Settings_Config
     val Settings_Assistant: ImageVector get() = Ic_Settings_Assistant
     val Settings_Preset: ImageVector get() = Ic_Settings_Preset
     val Settings_WorldBook: ImageVector get() = Ic_Settings_WorldBook

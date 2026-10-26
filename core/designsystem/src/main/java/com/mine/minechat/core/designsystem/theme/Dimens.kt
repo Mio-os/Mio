@@ -80,6 +80,11 @@ object Dimens {
     val editorFieldPaddingH = 14.dp
     val editorFieldPaddingV = 12.dp
 
+    // ── 公共值胶囊（component/ValuePill · 设置类行尾「当前值」）──
+    // 32dp 高 + 12dp 左右内衬 = 全圆角小气泡（助手模型配置页、偏好外观页、全局配置页三处同口径）
+    val valuePillHeight = 32.dp
+    val valuePillPaddingH = 12.dp
+
     // ── 公共紧凑输入框（component/CompactTextField · 档位行/表格化多框场景）──
     // 36dp 高、8dp 圆角、左右 10dp 内衬：与 M3 OutlinedTextField（56dp + 常驻浮动 label）明确分家，
     // 一行并排两个框时整行约 52dp（含行 8dp 上下内衬），2026-10-26 两处档位表统一到此口径

@@ -11,6 +11,8 @@
     <string name="settings_color_mode_dark">深色</string>
     <string name="settings_preferences">偏好设置</string>
     <string name="settings_preferences_desc">UI及功能性配置</string>
+    <string name="settings_global_config">全局配置</string>
+    <string name="settings_global_config_desc">全局默认参数</string>
     <string name="settings_theme">主题</string>
     <string name="settings_preset_theme">预设主题</string>
     <string name="settings_custom_theme">自定义主题</string>

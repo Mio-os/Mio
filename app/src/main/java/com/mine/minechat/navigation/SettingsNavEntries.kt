@@ -13,6 +13,8 @@ import com.mine.minechat.feature.datadetails.navigation.AssistantUsageRoute
 import com.mine.minechat.feature.datadetails.navigation.DataDetailsRoute
 import com.mine.minechat.feature.datamanage.DataManageScreen
 import com.mine.minechat.feature.datamanage.navigation.DataManageRoute
+import com.mine.minechat.feature.globalconfig.GlobalConfigScreen
+import com.mine.minechat.feature.globalconfig.navigation.GlobalConfigRoute
 import com.mine.minechat.feature.knowledge.KnowledgeBaseScreen
 import com.mine.minechat.feature.knowledge.KnowledgeDetailScreen
 import com.mine.minechat.feature.knowledge.navigation.KnowledgeDetailRoute
@@ -56,7 +58,7 @@ import com.mine.minechat.feature.worldbook.navigation.WorldBookRoute
 
 /**
  * 设置家族 entry 装配（自 AppNavHost 拆出，300 行硬上限；拆分模式同 [assistantEntries]）：
- * 个性化四子页（偏好外观/聊天/通用/调试）+ 主题/字体配置与新建 + 本地工具/MCP + 知识库两页 + 工作环境三页 + 数据详情两页 + 提供商两页 +
+ * 个性化四子页（偏好外观/聊天/通用/调试）+ 主题/字体配置与新建 + 全局配置 + 本地工具/MCP + 知识库两页 + 工作环境三页 + 数据详情两页 + 提供商两页 +
  * 抓包/日志两调试页。设置主页跳助手/预设/世界书/正则的落点 entry 在 [assistantEntries] /
  * [tavernEntries]，此处只引用其路由对象。
  *
@@ -163,6 +165,9 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(backStack: NavBackStack<
     entry<DataManageRoute> {
         DataManageScreen(onBack = { backStack.removeLastOrNull() })
     }
+    entry<GlobalConfigRoute> {
+        GlobalConfigScreen(onBack = { backStack.removeLastOrNull() })
+    }
     entry<NetworkCaptureRoute> {
         NetworkCaptureScreen(onBack = { backStack.removeLastOrNull() })
     }
@@ -192,7 +197,7 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(backStack: NavBackStack<
  * 二者**禁止互相依赖**（CLAUDE.md 架构铁律），只有 app 壳同时认识两边，故接线必须落在这里。
  *
  * [pushSubPage] 由 app 壳提供（内部先压「缩放转场对」闸门再入栈），**刻意不收 backStack**：
- * 子页推在 home 之上属非缩放对，若让本函数自己 `backStack.add`，闸门就得在这 14 个入口各写一遍
+ * 子页推在 home 之上属非缩放对，若让本函数自己 `backStack.add`，闸门就得在这 15 个入口各写一遍
  * ——收成一个入参后只写一次，将来新增入口自动正确（协议见 AppNavHost 类 KDoc）。
  *
  * 顶部用户头（2026-09-24 自 chat 抽屉迁入 feature/settings）也经 [pushSubPage] 推资料页
@@ -211,6 +216,7 @@ internal fun HomeSettingsSlot(
         bottomOverlayInset = bottomOverlayInset,
         onUserProfileClick = { pushSubPage(UserProfileRoute) },
         onPreferencesClick = { pushSubPage(SettingsPreferencesRoute) },
+        onGlobalConfigClick = { pushSubPage(GlobalConfigRoute) },
         onProviderClick = { pushSubPage(ProviderRoute) },
         onAssistantClick = { pushSubPage(AssistantRoute) },
         onPresetClick = { pushSubPage(PresetRoute) },

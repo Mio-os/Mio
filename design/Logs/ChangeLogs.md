@@ -3,6 +3,20 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-26 · 新模块 `feature:globalconfig`：全局配置页（三层配置 GLOBAL 层种子页，M1）
+
+- **用户令**：准备创建全局配置页面 →「用 `design/SVG/config.svg` 这个图标；入口放设置页『通用设置』›『偏好设置』下方，叫『全局配置』，副标题『全局默认参数』；开始创建全局配置 feature」。
+- **【新增模块】** `feature:globalconfig`（第 18 个 feature，`com.mine.minechat.feature.globalconfig`）：`GlobalConfigScreen` / `GlobalConfigViewModel` / `GlobalConfigUiState` + `component/`（Content / Sections / ChoiceDialogs / PickerHosts / Actions / Options）+ `navigation/GlobalConfigRoute` + `di/GlobalConfigModule`。语义 = `config_snapshot` 表 `scope = GLOBAL` 那一行（新建助手的出厂种子，`AssistantRepositoryImpl` 建助手时物化一次），**改全局不回溯已有助手/会话**。
+- **【M1 编辑面 = 18 键中的 14 键】** 生成参数（注入方式 / 温度 / Top-p）+ 上下文压缩（压缩模型 / 触发比例 / 保留比例 / 摘要目标）+ 默认绑定（预设 / 世界书+总开关 / 正则+总开关）+ 默认引用（知识库 / 工作环境 / 生图模型）；顶栏右上「恢复出厂」整包写 `SessionConfig()`。写口唯一 = `ConfigRepository.updateGlobal`（copy 单键，同值早退由仓库兜）⇒ 任一 setter 只动自己那一键。
+- **【控件口径】** 值胶囊（单个值）+ 宽胶囊（绑定名）两件；五把滚轮的值域全推 `core:model` 常量（温度 0.05×40 / Top-p 0.05×20 / 触发「关闭」+50..95/5 / 保留 5..90/5 / 摘要目标 200..8000/200），不写死数字。
+- **【图标】** `design/SVG/config.svg` → `Ic_Settings_Config`：按 ui-rules §3.6 铁律 6 归一化（实测内容包围盒 (3.640,2.179)-(53.474,52.115) ⇒ `group(scale 0.360458, pivot (28.557,27.147), 平移 (-16.556976,-15.146794))`，归一后中心 (12,12)、最长边 18），保留 `PathFillType.EvenOdd`；路径数据逐字对拍源 SVG（9253 字符全等）。`AppIcons.Settings_Config` 挂入口。
+- **【顺带上提】** `core:designsystem/component/ValuePill.kt`：助手模型配置页 `ParamValuePill` 与偏好外观页私有 `ValuePill` 是同款两份副本，本页为第三个消费方 ⇒ 合并成公共件（尺寸进 `Dimens.valuePill*`），两处 feature 私有副本删除、调用点改 import。
+- **【接线】** `settings.gradle.kts` 登记模块 / `app` 加依赖 / `AppModules` 并入 `globalConfigModule` / `SettingsNavEntries` 加 `entry<GlobalConfigRoute>` + `HomeSettingsSlot.onGlobalConfigClick` / `SettingsScreen` 新增回调透传 / `SettingsGroups.SettingsGeneralGroup` 在偏好设置行下方插入入口行（`settings_global_config` + `settings_global_config_desc`）。
+- **【验证】** `:feature:globalconfig:compileDebugKotlin` + `:feature:settings` + `:feature:assistant` + `:app:compileDebugKotlin` 全绿；`GlobalConfigViewModelTest` **6 例绿**（采样两键独立 / 注入方式不碰其余键 / 压缩四键各自落库 / 绑定量与总开关分属两键 / 恢复出厂整包回缺省 / 同值重拨零落库）；`lineGate` 硬门绿（顺手把 `SettingsScreen.kt` 从 203 行压回 184 行，软上限告警回落 13 个存量）；`:app:assembleRelease` 出包 `minechat-release-20261026-23-04.apk` 已 `adb install -r` 覆盖装机（**数据保留、零 schema 变更**）。
+- **【未做（明写原因）】** `thinking` / `localTools` / `enabledMcpTools` 三键留 M2：思考编辑器是助手页「三协议页签+档位表+请求体模板」整页、工具组中文名住 `feature:tools` strings，跨 feature 复制会立刻出现第二份真相（→ `design/功能/全局配置/待办清单.md` M2-1/M2-2）。
+- **【文档】** 新增 `design/功能/全局配置/方案.md`（D1–D8 + 图标归一化 + 验收口径）+ 分家台账 `待办清单.md` + 成品文档 `design/docs/全局配置页实现.md`；全局台账挂 **#57**；`architecture.md` 模块数 17→18 并补条目；`FILETREE.md` 代码区同步（新模块子树 + `ValuePill.kt` + `Ic_Settings_Config.kt` + AppIcons/设置页/导航/模块计数条目）。
+- **UI 观感与功能走查归用户**（验收清单 = 方案 §4，未自行检查界面）。
+
 ## 2026-10-26 · 详情页页脚改「叠底」（页签条不再浮在半空）——XML 实测高度 40% / 80%
 
 - **用户抓图定罪**：40/80 夹紧后，短内容页的页脚（药丸页签条）被“撑开后的空白”顶到了半空（weight(1f) 把滚动区撑满，页脚顺位下移后被空白夹在中间）。

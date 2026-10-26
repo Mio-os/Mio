@@ -1,16 +1,12 @@
-package com.mine.minechat.feature.assistant.component
+﻿package com.mine.minechat.feature.assistant.component
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -19,7 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -28,6 +23,7 @@ import com.mine.minechat.core.designsystem.component.BrandIcon
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.CardGroupScope
 import com.mine.minechat.core.designsystem.component.ModelSelectSheet
+import com.mine.minechat.core.designsystem.component.ValuePill
 import com.mine.minechat.core.designsystem.component.WheelSheet
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
@@ -39,8 +35,6 @@ import kotlin.math.roundToInt
 
 // 模型配置页私有尺寸（集中声明，见 design/claude/ui-rules.md §3.7；原 AssistantModelConfigScreen.kt 顶部，随分区件迁来）
 private val ModelCapsuleIconSize = 20.dp
-private val ParamValuePillHeight = 32.dp
-private val ParamValuePillHorizontalPadding = 12.dp
 
 // 采样参数滚轮：步长 0.05；档位数 = 区间长度 / 步长（tick 数由调用方传入：温度 40 / Top-p 20）
 private const val ParamStepTicksThreshold = 5 // tick * 5 / 100f = 每档 0.05
@@ -115,20 +109,20 @@ internal fun ParamSettingSection(
             onClick = onTemperatureClick,
             headlineContent = { Text(stringResource(R.string.assistant_temperature)) },
             supportingContent = { Text(stringResource(R.string.assistant_temperature_desc)) },
-            trailingContent = { ParamValuePill(text = paramDisplay(temperature, offLabel)) },
+            trailingContent = { ValuePill(text = paramDisplay(temperature, offLabel)) },
         )
         item(
             onClick = onTopPClick,
             headlineContent = { Text(stringResource(R.string.assistant_top_p)) },
             supportingContent = { Text(stringResource(R.string.assistant_top_p_desc)) },
-            trailingContent = { ParamValuePill(text = paramDisplay(topP, offLabel)) },
+            trailingContent = { ValuePill(text = paramDisplay(topP, offLabel)) },
         )
         item(
             onClick = onThinkingClick,
             headlineContent = { Text(stringResource(R.string.assistant_thinking)) },
             supportingContent = { Text(stringResource(R.string.assistant_thinking_desc)) },
             trailingContent = {
-                ParamValuePill(text = thinkingLabel.ifEmpty { offLabel })
+                ValuePill(text = thinkingLabel.ifEmpty { offLabel })
             },
         )
         compressItems(compress, offLabel, onCompressTriggerClick, onCompressKeepClick)
@@ -208,25 +202,7 @@ private fun ChatModelCapsule(
     }
 }
 
-/** 采样参数「值胶囊」：固定高 32dp、宽随内容、全圆角小气泡（对齐字号页 ValuePill）。internal：AssistantCompressParts 的压缩两行共用。 */
-@Composable
-internal fun ParamValuePill(text: String) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .height(ParamValuePillHeight)
-            .clip(RoundedCornerShape(percent = 50))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(horizontal = ParamValuePillHorizontalPadding),
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-        )
-    }
-}
+/** 采样参数「值胶囊」：公共件 [ValuePill]（32dp 高 / 12dp 内衬，与偏好外观页、全局配置页同件同尺寸）。 */
 
 /** 采样值 → 滚轮档位文字（两位小数，如 0.05 / 1.25）。 */
 private fun paramLabel(tick: Int): String =

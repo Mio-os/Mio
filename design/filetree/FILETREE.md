@@ -17,7 +17,7 @@ MineChat/  (D:\Mine\MineChat)
 │           ├── MineChatApp.kt         · Application 入口：attachBaseContext 装 CrashGuard → onCreate 第一句装 MineLog 汇点（→ android.util.Log，早于 startKoin）→ startKoin 前 `RestoreReconciler(BackupPaths(...)).reconcile()`（未完成恢复先回滚/清理；零 Koin/Room 依赖）→ startKoin（必须先于 Coil——按类型取共享 OkHttpClient）→ Coil setSafe（OkHttpNetworkFetcherFactory(共享) + 两级缓存显式写出）+ 崩溃开关=启动即录 + 首启异步附件回收（clearPending + sweepOrphans）+ onTrimMemory 转发 RichContentMemoryGate（T13 内存阶梯入口）+ **MineLog 文件汇点**（W/E 另落 files/logs/mine.log 4MB 帽——ROM logd 按包流控致盲的取证旁路，2026-10-11）+ **记忆沉淀触发④**（startedActivities 自建计数 + hiddenCallbacks：计数归 0 = onAppHidden 整理当前会话+GLOBAL，AppForegroundTracker 同款不引 lifecycle-process，2026-10-19 M1）
 │           ├── MainActivity.kt        · 唯一 Activity（启动入口）：installSplashScreen() 静态启动屏交接 → 检出崩溃标记直接承载崩溃兜底调试页；否则收集 themeSettings 定明暗/主题/动态颜色（同步镜像快照，首帧即真主题零闪变）+ **AppSnackbarRoot 包住全部页面**（提示条全局唯一宿主，2026-10-26）+ 挂导航 + TTFD 信号 reportFullyDrawn（LaunchedEffect(Unit)+withFrameNanos 首内容帧后一次性上报，供 macrobenchmark/Baseline Profile 消费）；深链：handleDeepLink（校验 scheme/host）onCreate 于 setContent 前调一次 + onNewIntent 同路，deepLinkSessionId 一次性值传 AppNavHost（消费后置 null）
 │           ├── di/                    · 装配层（Koin 依赖注入）
-│           │   └── AppModules.kt      · Koin module：single ChatSelection + **single TodoListStore（T2 任务清单内存态）** + single SubagentLiveBus/AgentEventBus（子代理实时态 + 后台事件喂回）+ BootstrapService（七参：播种/纠偏/恢复 + 记忆沉淀 resumePending，2026-10-22 真会话化撤对账后）+ single<ToolCatalog>（本地工具 app 层汇合 moegirl/hanime/knowledge/workenv/image/memory/agent/todo 八组，列表顺序即 UI 搜索分区排序，知识/工作环境/生图/记忆/子代理/任务清单分区按组 id 分流；agent = `AgentToolDeps` 容器现场装配 → AgentRunTool〔子工具清单 lambda 延迟求值破构造环，D14；T4 真会话化；续聊仅子代理页手动〕+ TodoWriteTool〔T2〕；两处 get() = 同一共享 OkHttpClient——core:tools 与 core:network 无编译期依赖按类型传客户端；imageTools 末参 = 生图落盘目录 File(androidContext().filesDir, upload)——附件真相目录 D7）+ includes（17 个 feature module + toolModule + knowledgeModule + workenvModule + memoryModule + dataBackupModule + dataManageModule）
+│           │   └── AppModules.kt      · Koin module：single ChatSelection + **single TodoListStore（T2 任务清单内存态）** + single SubagentLiveBus/AgentEventBus（子代理实时态 + 后台事件喂回）+ BootstrapService（七参：播种/纠偏/恢复 + 记忆沉淀 resumePending，2026-10-22 真会话化撤对账后）+ single<ToolCatalog>（本地工具 app 层汇合 moegirl/hanime/knowledge/workenv/image/memory/agent/todo 八组，列表顺序即 UI 搜索分区排序，知识/工作环境/生图/记忆/子代理/任务清单分区按组 id 分流；agent = `AgentToolDeps` 容器现场装配 → AgentRunTool〔子工具清单 lambda 延迟求值破构造环，D14；T4 真会话化；续聊仅子代理页手动〕+ TodoWriteTool〔T2〕；两处 get() = 同一共享 OkHttpClient——core:tools 与 core:network 无编译期依赖按类型传客户端；imageTools 末参 = 生图落盘目录 File(androidContext().filesDir, upload)——附件真相目录 D7）+ includes（18 个 feature module〔含 globalConfigModule 全局配置页〕+ toolModule + knowledgeModule + workenvModule + memoryModule + dataBackupModule + dataManageModule）
 │           ├── navigation/            · 导航图 + 转场（路由定义已下沉各 feature/navigation）
 │           │   ├── SessionMemorySlot.kt · 会话记忆页 slot（配置弹窗「记忆」块）：ScopedMemoryViewModel 在**弹窗外**创建，内容 lambda 下传；feature:memory 内容经 app 注入
 │           │   ├── SessionToolsSlot.kt · 会话级工具内容 slot（配置弹窗「工具」页两页签）：两工具 VM 在**弹窗外**（导航页层）创建缓存，内容 lambda 下传；弹窗 = 独立窗口，窗口内取 VM/首帧不可靠（2026-10-26 空页事故）
@@ -28,7 +28,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── HomeZoom.kt        · **Container Transform 同款**（2026-10-23 拍板，参照 AOSP TransitionAnimator/MDC MaterialContainerTransform，库拉于 D:\Mine）：pageVisibility（nav3 子转场，预测返回 seek 跟手）→ homeVisibility(zoomPair) + chatVisibility（时长反向）；**HomeZoomPane = morph 形状层**（bounds 自胶囊矩形〔含全圆角〕逐帧 lerp 至全屏、圆角归零——点的胶囊即动画第一帧；视窗式 clipPath 内容 + 形状内铺 surfaceContainerLow 底；Path 成员 rewind 复用）+ **ChatZoomPane = 交叉淡化旧侧**（跌破 0.4 全透明，纯 alpha RenderThread）+ TransitionInputBlocker；⚠ zoomPair 只能外部入参（nav3 拿不到转场目标态）
 │           │   ├── NavForegroundDecorator.kt · 栈顶门控 entry decorator（手势被吞根治层，2026-10-16）：逐 entry（含转场期间的旧页）provide LocalNavForeground（本页 key == 回退栈顶）；判定读 entries 发生在组合内 → 栈一变同帧重组、门控即时切换；实现模式对齐 nav3 官方 BackStackAwareLifecycleNavEntryDecorator（那件降 lifecycle，本件只发信号不动 lifecycle，影响面收窄到返回手势）
 │           │   ├── NavTransitions.kt  · 页面切换转场（Fade/Push/Pop + HomePush(240)/HomePop(200)，Navigation 3 全局共用）：HomePush/HomePop = chat↔home 专项零视觉时长载体——scaleIn/scaleOut 目标恒 1f（零像素变化，只为撑满转场时钟：nav3 不设 KeepUntilTransitionsFinished，载体为 0 会把出场页立刻拆掉、缩放中断；载体时长＝两页 tween 时长 ⇒ 进度与 fraction 同轴）
-│           │   ├── SettingsNavEntries.kt · EntryProviderScope<NavKey> 扩展：设置家族 entry 装配 + HomeSettingsSlot——设置主页不是 entry（是 home 页签），内容经 slot 注入 home 容器；slot 刻意只收 pushSubPage 单入参不收 backStack：子页推栈属非缩放对，收成单入参则缩放对闸门只写一次（2026-10-19 ③起另收 bottomOverlayInset: Dp——悬浮栏总高穿给设置页签垫滚动末端内衬）；其余装配 = 个性化枢纽与**五**子页走 delegate preferenceEntries(backStack)（偏好域 2026-10-24 拆 SettingsPreferenceNavEntries.kt 守 300 行硬门：外观/聊天/**布局**/通用/调试 + 主题/字体配置与创建×4） + 本地工具×3 + MCP×2 + 知识库×2 + 记忆×2（总览/文件编辑，2026-10-19 M1） + 工作环境×4（列表/详情/容器列表/容器信息页，M3） + 数据详情×2 + 数据管理×1 + 提供商×2 + 抓包/日志×2
+│           │   ├── SettingsNavEntries.kt · EntryProviderScope<NavKey> 扩展：设置家族 entry 装配 + HomeSettingsSlot——设置主页不是 entry（是 home 页签），内容经 slot 注入 home 容器；slot 刻意只收 pushSubPage 单入参不收 backStack：子页推栈属非缩放对，收成单入参则缩放对闸门只写一次（2026-10-19 ③起另收 bottomOverlayInset: Dp——悬浮栏总高穿给设置页签垫滚动末端内衬）；其余装配 = 个性化枢纽与**五**子页走 delegate preferenceEntries(backStack)（偏好域 2026-10-24 拆 SettingsPreferenceNavEntries.kt 守 300 行硬门：外观/聊天/**布局**/通用/调试 + 主题/字体配置与创建×4） + 本地工具×3 + MCP×2 + 知识库×2 + 记忆×2（总览/文件编辑，2026-10-19 M1） + 工作环境×4（列表/详情/容器列表/容器信息页，M3） + 数据详情×2 + 数据管理×1 + 全局配置×1 + 提供商×2 + 抓包/日志×2
 │           │   ├── SettingsPreferenceNavEntries.kt · 偏好域 entry 装配（2026-10-24 自 SettingsNavEntries 拆出守 300 行硬门）：preferenceEntries(backStack) = 偏好首页 + 五子页（外观/聊天/**布局**/通用/调试）+ 主题配置与创建×2 + 字体配置与创建×2
 │           │   ├── AppSnackbarRoot.kt · 提示条根层宿主（2026-10-26 全局单宿主化，口径对拍 rikkahub `Toaster`/`LocalToaster`）：MainActivity.setContent 里包住全部页面（正常导航与崩溃兜底页同层共用），内部 provide **唯一一份** `AppSnackbarState`（`LocalAppSnackbarState`）+ 在内容之后挂**唯一** `AppSnackbarHost`（`Top` 放置、`safeDrawing(Top + Horizontal)` inset 自适应、参照系 = Activity 根盒顶边 = 整个窗口，换页不重挂）；页面照旧 `rememberAppSnackbarState().show(...)`；独立窗口层（ModalBottomSheet/Dialog）例外仍在层内自挂本地态 + Bottom 宿主
 │           │   └── TavernNavEntries.kt · EntryProviderScope<NavKey> 扩展：全局酒馆三件套 9 条 entry 装配（预设×3 / 世界书×3（列表纯全局；助手级单内置书直达详情见 AssistantNavEntries）/ 正则×3；正则全局入口 = RegexGroupRoute 组列表 → 点组进 RegexRoute(groupId)，助手级/预设级 ownerAssistantId/presetId 复用同套脚本 entry）
@@ -360,7 +360,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── java/com/mine/minechat/feature/settings/
 │   │       │   ├── SettingsUiState.kt · 设置状态：colorMode + themeId/dynamicColor/customThemes + fontGroupId + 偏好开关面（含 mermaid/richHtml 富内容两门，T8）
 │   │       │   ├── SettingsViewModel.kt · 设置 VM：读 themeSettings/effectSettings/preferenceSettings/fontSettings + 各 set（含 onRichHtmlToggle 富内容 B 门）+ 自定义主题保存/删除
-│   │       │   ├── SettingsScreen.kt · 设置主页内容（home 的「设置」页签，由 app 壳经 HomeScreen(settingsSlot) 注入）：钉死顶栏（component/SettingsTabTopBar）+ 滚动列首用户头（component/SettingsUserHeader）+ 五大分区分组气泡（服务配置在 component/SettingsServiceGroup，通用/功能/数据/调试四气泡在 component/SettingsGroups）；不套 SettingsPage 骨架、不铺底色（底色归页签容器）；2026-10-19 ③起底栏悬浮盖板——本页内容全出血铺到屏底从栏底滚过，收 bottomOverlayInset（app 壳经接缝传入的悬浮栏总高）垫滚动末端内衬；15 子页各自套 SettingsPage 骨架
+│   │       │   ├── SettingsScreen.kt · 设置主页内容（home 的「设置」页签，由 app 壳经 HomeScreen(settingsSlot) 注入）：钉死顶栏（component/SettingsTabTopBar）+ 滚动列首用户头（component/SettingsUserHeader）+ 五大分区分组气泡（服务配置在 component/SettingsServiceGroup，通用/功能/数据/调试四气泡在 component/SettingsGroups）；不套 SettingsPage 骨架、不铺底色（底色归页签容器）；2026-10-19 ③起底栏悬浮盖板——本页内容全出血铺到屏底从栏底滚过，收 bottomOverlayInset（app 壳经接缝传入的悬浮栏总高）垫滚动末端内衬；16 子页各自套 SettingsPage 骨架（含全局配置 feature:globalconfig）
 │   │       │   ├── SettingsPreferencesScreen.kt · 偏好设置首页：五入口（外观/聊天/**布局**/通用/调试）融合成一个气泡 → 各自子页（布局 2026-10-24 新增，位置 = 聊天下方、通用上方，图标 AppIcons.Layout，副标题「组件的形式以及布局方式」；调试入口图标 = AppIcons.Settings_Developer，2026-10-24 起换源 developer_tiaoshi.svg）
 │   │       │   ├── PreferenceLayoutScreen.kt · 偏好·布局子页（2026-10-24）：分区「主页面」→ 顶栏布局两档滑动胶囊（简洁默认 / 普通）；简洁 = 悬浮圆底盘按钮 + 吃「毛玻璃效果」闸，普通 = 现行标题顶栏
 │   │       │   ├── Preference{Visual,Chat,General,Debug}Screen.kt · 偏好·外观/聊天/通用/调试四子页（聊天页 = 内容渲染五门〔Markdown/公式/正文 HTML/图表 Mermaid/代码块 HTML——后两门 = 富内容 A/B 门，正文 vs 代码块文案区分坑点 #15〕+ 消息展示六项 + 聊天行为三开关，三分区气泡在 component/PreferenceChatGroups.kt，聊天行为三项仅落盘未接线；通用页 = 启动逻辑单气泡〔已接启动恢复链〕；调试页 = 网络「记录 HTTP 响应体」单气泡〔仅落盘未接线〕；外观页三分区气泡在 component/PreferenceVisualGroups.kt，本页只留接线 + 字号/字重滚轮弹窗）
@@ -379,7 +379,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ColorModeIcon.kt   · 颜色模式图标
 
 │   │       │   │   ├── SettingsServiceGroup.kt · 「服务配置」气泡：助手/提供商/预设/世界书/正则表达式五入口（无状态只发回调）
-│   │       │   │   ├── SettingsGroups.kt · 设置主页四分区气泡合集（通用=颜色模式+偏好 / 功能配置=本地工具+MCP+知识库+记忆+工作环境 / 应用数据=数据详情+导入和导出〔左侧图标与知识库同款 Settings_Knowledge〕/ 功能调试 + colorModeSupportingText）
+│   │       │   │   ├── SettingsGroups.kt · 设置主页四分区气泡合集（通用=颜色模式+偏好+全局配置〔副标题 全局默认参数，图标 Settings_Config〕/ 功能配置=本地工具+MCP+知识库+记忆+工作环境 / 应用数据=数据详情+导入和导出〔左侧图标与知识库同款 Settings_Knowledge〕/ 功能调试 + colorModeSupportingText）
 │   │       │   │   ├── SettingsTabTopBar.kt · 设置主页钉死顶栏（56dp titleLarge 纯标题无返回箭头；surfaceContainerLow 底色盖状态栏，先 background 再 statusBarsPadding）
 │   │       │   │   ├── SettingsUserHeader.kt · 设置页顶部用户头：裸行，左 52dp AvatarCircle 右名称 titleMedium（显式 onSurface：宿主链无 Surface），整行 clickable 进资料页；数据自取 SettingsRepository.userProfile（DataStore 流，首帧值走 userProfileSnapshot() 同步镜像快照而非默认值）；只有头像挂 UserProfileSharedKeys 整元素配对飞行（桥 = app 壳 SharedTransitionBridge，作用域缺失回退）
 │   │       │   │   ├── PresetThemeButton.kt · 预设主题按钮
@@ -791,7 +791,7 @@ MineChat/  (D:\Mine\MineChat)
 │       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
 │           └── java/com/mine/minechat/feature/datamanage/
 │               └── DataManageViewModelTest.kt · JVM 可达子集单测 6 例：刷新成功报告过滤（lastReport=null）/ 部分报告透出 / estimate 失败保旧估值 + 错误透出 / dismissDialog 模式机（Progress 拒关·ImportPreview 复位清预览——Android 门内态经 VM 的 internal setModeForTest 进场，2026-10-21 起替代反射，改名随编译期检查）/ onExportClick→ExportConfirm / cancelOperation 转 repo.cancel + 「已取消」+ 消息一次性消费（export/import/inspect/口令主链在 SAF 门内，纯 JVM 不测）
-│   └── home/                        · home 家族双页签容器（主页 + 设置两平级页签共用常驻悬浮底栏，设置主页无外层路由；聊天页双击输入栏居中胶囊进入——整页缩放转场，2026-10-19 + 圆自栏中切出、圆心钉聊天胶囊中心（缩放焦点即 + 中心），点 + 镜像回放回聊天页；同日③拍板底栏悬浮：内容全出血从栏底滚过、栏与 + 恒噪点颗粒面不走 haze；namespace com.mine.minechat.feature.home；见 HomeTab.kt / HomeScreen.kt）
+│   ├── home/                        · home 家族双页签容器（主页 + 设置两平级页签共用常驻悬浮底栏，设置主页无外层路由；聊天页双击输入栏居中胶囊进入——整页缩放转场，2026-10-19 + 圆自栏中切出、圆心钉聊天胶囊中心（缩放焦点即 + 中心），点 + 镜像回放回聊天页；同日③拍板底栏悬浮：内容全出血从栏底滚过、栏与 + 恒噪点颗粒面不走 haze；namespace com.mine.minechat.feature.home；见 HomeTab.kt / HomeScreen.kt）
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + androidx.activity.compose 供 BackHandler）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
 │       └── src/main/
@@ -808,6 +808,27 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── navigation/HomeRoute.kt · HomeRoute（data object，主页路由；进出场 = nav3 一等路由页 SinglePane，⚠ 不可再当覆盖层渲染——同路由双用即「Key HomeRoute was used multiple times」崩溃；缩放/淡入由 app 壳 HomeZoomPane 按本页在场度演：自胶囊锚点 0.72 长出 + 快速淡入、离场镜像回放，锚点由 chat 胶囊经 LocalHomeZoomAnchor 上报）
 │           │   └── di/HomeModule.kt · homeModule：viewModelOf(HomeViewModel)（VM 的仓库构造参数由 Koin 自动解析，仓库注册在 RepositoryModule）
 │           └── res/values/strings.xml · 主页文案（home_tab_*：主页/新建/设置 + home_title「MineChat」品牌标题（translatable=false）+ home_stats_*：今日用量/tokens/累计/今日消息/累计消息/占位）
+│   └── globalconfig/               · 全局配置（三层配置 GLOBAL 层唯一入口：编辑 config_snapshot 的 scope=GLOBAL 行 = 新建助手的出厂种子，改它不回溯已有助手/会话；入口 = 设置›通用设置›偏好设置下方「全局配置·全局默认参数」；namespace com.mine.minechat.feature.globalconfig）
+│       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + serialization 插件〔@Serializable 路由〕；JVM 单测 jupiter 三件套 + coroutines-test）
+│       ├── AndroidManifest.xml     · 模块清单（空壳）
+│       ├── src/main/
+│       │   ├── java/com/mine/minechat/feature/globalconfig/
+│       │   │   ├── GlobalConfigUiState.kt · 页面状态：全局种子 SessionConfig + 六类候选清单（预设/全局世界书/全局正则/知识库/工作区/模型）+ 名字读时解析（查不到 = 未绑定/未选择；chatModels 走 chatSelectable、imageModels 只留 IMAGE）
+│       │   │   ├── GlobalConfigViewModel.kt · 七流三段 combine → uiState（WhileSubscribed 5s）；15 个写口一律 copy 单键经 ConfigRepository.updateGlobal（同值早退由仓库兜）+ onResetToFactory 整包写 SessionConfig()
+│       │   │   ├── GlobalConfigScreen.kt · 页面薄壳（koinViewModel + 弹层开启态 + 恢复出厂确认弹窗）
+│       │   │   ├── component/
+│       │   │   │   ├── GlobalConfigActions.kt · 弹层枚举（13 项）+ 动作集合（openPicker / write* / resetToFactory；全字段默认空实现供 @Preview 与单测构造）
+│       │   │   │   ├── GlobalConfigContent.kt · 页面内容（SettingsPage 骨架 + 一行说明 + 四分区；顶栏右上恢复出厂；@Preview）
+│       │   │   │   ├── GlobalConfigSections.kt · 四分区气泡：生成参数（注入方式/温度/Top-p）/ 上下文压缩（压缩模型/触发/保留/摘要目标）/ 默认绑定（预设/世界书+总开关/正则+总开关）/ 默认引用（知识库/工作环境/生图模型）；行尾 ValuePill 表单个值、行下 WideCapsule 表绑定名
+│       │   │   │   ├── GlobalConfigChoiceDialogs.kt · 单选/多选弹层（列表 heightIn 360dp、空态 EmptyStateHint；多选在弹层内是草稿，确定才整组回写且按候选顺序）
+│       │   │   │   ├── GlobalConfigPickerHosts.kt · 13 类弹层唯一挂载点 + 滚轮壳/绑定壳/模型壳（确认即写并收窗；模型长按当前项 = 解绑写空串）
+│       │   │   │   └── GlobalConfigOptions.kt · 五把滚轮取值域与显示口径（纯函数：温度 0.05×40 / Top-p 0.05×20 / 触发「关闭」+50..95/5 / 保留 5..90/5 / 摘要目标 200..8000/200；数字全推 core:model 常量）
+│       │   │   ├── navigation/GlobalConfigRoute.kt · GlobalConfigRoute（@Serializable data object NavKey，无参数）
+│       │   │   └── di/GlobalConfigModule.kt · globalConfigModule：viewModelOf(GlobalConfigViewModel)
+│       │   └── res/values/strings.xml · 全局配置文案（global_config_*：标题/说明/四分区/13 行/值与占位/弹层标题/恢复出厂三串）
+│       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
+│           └── java/com/mine/minechat/feature/globalconfig/
+│               └── GlobalConfigViewModelTest.kt · VM 契约 6 例：采样两键独立 / 注入方式不碰其余键 / 压缩四键各自落库 / 绑定量与总开关分属两键 / 恢复出厂整包回缺省 / 同值重拨零落库
 │
 ├── core/                           · ④ 横向共享层（12 子模块：model / domain / database / datastore / network / tools / knowledge / workenv / renderengine / highlight / repository / designsystem）
 │   ├── model/                      · 领域模型（纯 Kotlin · java-library，零 Android 依赖）
@@ -1578,6 +1599,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── WheelSheet.kt       · 通用「密码锁式」滚轮底部弹层（LazyColumn + SnapFlingBehavior；字号/字重 / 温度 / Top-p 共用，到达即停）
 │           │   │   ├── SheetDetailPage.kt   · 弹窗内详情页公共壳（返回头 + 右动作槽 + 单滚动列 + 页脚槽；**高度 = 内容自适应 + 区间夹紧（下限 40% / 上限 80% 可用高）**；**页脚叠底**（BottomCenter，不参与高度计算，内容列留 segmentTabClearance 避让））+ SheetDetailSection（分区小标题 + 圆角卡）——2026-10-26 由 feature:chat 上提（chat 各详情页 + 记忆 sheet 页共用）
 │           │   │   ├── WideCapsule.kt     · 宽胶囊（单行文本，null 显 noneText 占位次色；surfaceContainerHigh 底 + 圆形胶囊）——**2026-10-26 由 feature/assistant 上提**（两次法则：助手绑定页 + 聊天配置弹窗「注入」页两处消费）
+│           │   │   ├── ValuePill.kt       · 值胶囊（固定高 32dp / 左右 12dp 内衬的圆形小气泡，单行值文字；尺寸 = `Dimens.valuePill*`）——**设置类行尾「当前值」唯一件**（助手模型配置页 + 偏好外观页 + 全局配置页三处同件同尺寸；两处私有副本已并）
 │           │   │   ├── EditorFields.kt     · 编辑表单三件套（输入行/开关行/只读下拉；editorFieldColors 透明底 + 聚焦描边/label/光标 = primary / **失焦·失能描边 = outline 槽**〔真·M3 出厂同款 = rikkahub 裸出厂同款；旧 outlineVariant 浅一档在 Claude 主题下与弹窗底近同色不可见，2026-10-21 修正〕；editorSwitchColors 开关 M3 默认配色 App 一款；EditorTextField 带 isError/supportingText；⚠ 单行分支必须 singleLine=true（防软换行不可见 + 回车插 \n 两坑）；多行委托 CursorFollowTextField；各编辑器页共用）
 │           │   │   ├── CompactTextField.kt · 紧凑输入框（BasicTextField + 小圆角底盒，36dp 高 / 8dp 圆角 / 左右 10dp 内衬〔Dimens.compactField*〕，空值显灰色斜体占位、持焦 primary 描边 + bringIntoView 滚入视野；**表格化多框一行**场景专用，与 EditorTextField 明确分家；助手思考子页档位行 + 聊天配置弹窗思考详情页档位行共用，两处行高一致 ~52dp）
 │           │   │   ├── CursorFollowTextField.kt · 光标跟随输入框（全项目多行输入标准组件：TextFieldState、min~max 行生长 + 到顶框内滚 + 双向光标跟随 + 键盘 inset 变化向外层可滚祖先发 bringIntoView 顶起请求；效应分置 CursorFieldTextSync/CursorFieldImeLift/CursorFieldFollow 三子件；**colors 默认 = editorFieldColors 统一槽**〔2026-10-21 归一，旧裸出厂与统一槽两档口径曾并存〕；系统提示页/CardField/EditorTextField 多行分支/预设模板/工具描述页共用）
@@ -1586,8 +1608,8 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── ShimmerBox.kt      · 微光占位块（行业骨架屏样式，自绘 infiniteTransition 不引第三方库：surfaceContainerHighest 灰底 + 白色高光带 1.4s 循环斜扫；尺寸由调用方 modifier 决定；Markdown 图片块加载中占位用，附件图/头像按需再接）
 │           │   │   └── ShortDoubleTapGestureLayer.kt · 短双击（200ms）三击手势层（单击/双击/长按；覆盖 LocalViewConfiguration 双击窗口，反编译核实经 LayoutNode 下发生效）；**唯一消费方 = 输入区装饰胶囊**——红线：非空 onDoubleTap 会把单击压满一个双击窗口才回调、且本层无 indication（无涟漪/按压态），只有单击动作的行卡禁止使用；要「连点算一次」又不延迟第一击时改在消费方自设窗口
 │           │   └── icon/           · 图标（自绘 ImageVector）
-│           │       ├── AppIcons.kt     · 统一入口（object AppIcons 聚合 imagevector 全部图标；2026-10-11 + Refresh；2026-10-20 + History〔沉淀历史弹窗钮〕、Datamanage_Export/Import；2026-10-22 + Model_Test/Save/Agent，撤 Chat_Speed）
-│           │       └── imagevector/    · 图标原料（78 个 internal，以目录为准）
+│           │       ├── AppIcons.kt     · 统一入口（object AppIcons 聚合 imagevector 全部图标；命名 `页面_作用`，新增图标 = 加一个 Ic_ 文件 + 此处加一行）
+│           │       └── imagevector/    · 图标原料（79 个 internal，以目录为准）
 │           │           ├── IcAdd.kt               · 新增（加号）
 │           │           ├── Ic_Agent.kt           · 通用·Agent / 子代理（双环交叠，fill；源 design/SVG/agent.svg——**内容包围盒归一化**：group 等比 1.157767 + pivot(8,8) + 平移 +4 ⇒ 内容 18×18 居中 (12,12)，源 viewBox「0 0 24 24」不实，见 ui-rules §3.6 铁律 6；聊天配置区「子代理」tile）
 │           │           ├── Ic_Assistant_CharacterCard.kt · 助手详情·角色卡（人像+文本行卡片，fill；源 Material Symbols 960 空间换算）
@@ -1650,6 +1672,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │           ├── Ic_Settings_Model.kt      · 设置·模型
 │           │           ├── Ic_Settings_Moon.kt       · 设置·月亮（深色）
 │           │           ├── Ic_Settings_Netcapture.kt · 设置·网络捕获（网络请求抓包，功能调试分区入口）
+│           │           ├── Ic_Settings_Config.kt     · 全局配置（设计源 design/SVG/config.svg，单 path + EvenOdd；内容包围盒归一化 group 0.360458 + pivot(28.557,27.147) + 平移(-16.557,-15.147) ⇒ 中心 (12,12)、最长边 18；设置通用气泡「全局配置」入口）
 │           │           ├── Ic_Settings_Preference.kt · 设置·偏好
 │           │           ├── Ic_Settings_Preset.kt     · 设置·预设（方框+铅笔 edit_square，填充；源 design/SVG/预设.svg；服务配置入口；助手详情 Tavern 绑定用 Ic_Assistant_TavernBinding）
 │           │           ├── Ic_Settings_Regex.kt      · 设置·正则表达式（eco 叶子+叶脉，填充；源 design/SVG/正则.svg；服务配置入口 + 助手详情复用）
@@ -1691,6 +1714,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── 配置面板实现.md           · ★ 配置弹窗成品实现（三级页：主格栅七块 / 长按思考进详情〔档位·档位表·模板·预览〕/ 参数页；页宿主滑动与高度纪律、七块的点击与写入形态、写入尺子一览、测试地图）
 │   │   ├── 工作环境实现.md           · ★ WorkEnv 成品实现（文件面 L0/L1 + Linux 面 L2 + 多容器 M3 现在形：三层能力 / 目录树即真相·两级绑定 / 容器登记表与安装链 / proot 执行链·绑定解析 / 审批闸门 / 十三件套工具（含 T1 后台作业四件套 bg_run/status/output/cancel：唯一注册表·独立通道·cancel·完成时落盘 bg/）/ UI 三页 / 护栏知情项 / 文件索引）
 │   │   ├── 子代理会话实现.md         · ★ 子代理成品实现（隐藏普通会话 + parentSessionId / 能力与配置继承但不继承父数据 / SessionTurnService·HeadlessTurnRunner 走主 PromptBuilder+ChatGenerationRunner / 终局只结算直接父级 / 每父 5 条在飞 / 子页面可写现状与待办）
+│   │   ├── 全局配置页实现.md         · ★ 全局配置成品实现（三层配置 GLOBAL 层种子页：生效时机=新建助手物化一次 / 四分区 13 行与各自落库键 / SettingsPage 结构 / 只读候选与名字读时解析 / 写路径 = updateGlobal / 五把滚轮取值域 / 图标归一化参数 / 已知边界）
 │   │   ├── 渲染/                    · 消息渲染管线文档
 │   │   │   ├── 渲染管线与流式时序.md  · 从 SSE 到 Compose 的完整渲染数据流 + 流式逐字/语法检测时序
 │   │   │   ├── 滚动与跟随实现全账.md  · ★ 滚动/跟随/防闪全仓审计（专职机器 13 文件 1823 行、8 指令 3 源、3 套独立实现、补丁轮次与 87 处 TODO(debug)；**§7 自辨结论：滚动层只认数字、身份在内容层**；§8 换版本闪逐帧定罪 13/13 全为变高向、顶边钉住）
@@ -1735,6 +1759,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── Agent形态/             · 单 Agent 解剖定位（方案.md v1：「MineChat = 单 Agent 应用」——三件套〔ST 管线 = 提示词组装层 / rootfs 工作环境 = 沙盒 / 本地工具组 = 工具面〕+ 会话〔Agent 对话·树〕+ 助手〔会话之上的归属层，与 DSH workspace 反向包含：归属配置归助手、文件执行归 workenv〕；「Agent 能力全走本地工具通道」硬纪律；D6 修订〔异步 harness 全做，另立工具异步档案〕+ D7「以 Agent 为核心的 RP」〔提示词与工具面归用户〕+ D8 任务依据阶梯〔GLOBAL→ASSISTANT→SESSION→GENERATION + 五字段登记制：依据/锚/触发/产物/生命周期 + §5 全表〕；判断尺 = 新功能先答归位哪一层）
 │   │   ├── 子代理会话化/           · 子代理 = 隐藏普通会话（方案.md = 拍板 D1–D8：parentSessionId 普通会话 / 继承能力与配置快照但不继承父数据 / SessionTurnService 走主 PromptBuilder+ChatGenerationRunner / 终局只回直接父级 / 每父 5 条在飞、当前关闭嵌套 / 子页面可写；待办 = 全局 #56）
 │   │   └── 工具异步/             · 异步 harness 五件套（方案.md v1 成稿待批：后台作业三件套〔workenv_bg_run/status/output + files/bg 输出 + ShellSessionManager 复用 + 审批同闸门 + 30m/2h〕/ 任务清单 todo_write / 定时唤醒 schedule_* / 异步子代理 agent_run(background) / 事件喂回·并行·fork〔v2 起〕；分家台账 = 待办清单.md T1–T7 = 全局 #50；无 schema 破坏，T3 会话级任务表若需则主库 bump 清库预告）
+│   └── 全局配置/                  · 三层配置 GLOBAL 层种子页（方案.md = 拍板 D1–D8：全局 = 新建助手的出厂种子、不回溯已有助手 / 命名 GlobalConfig / 独立模块 feature:globalconfig / M1 编 18 键中的 14 键、thinking+工具勾组留 M2 / 写口唯一 updateGlobal / 恢复出厂整包回缺省；验收口径 + 图标归一化参数在 §3–§4；待办清单.md = 分家台账 = 全局 #57）
 │   ├── testcases/                   · 测试材料用例库（喂 :core:domain:derive 推算跑手；运行产物 out/ 不进树）
 │   │   └── pipeline/                · 提示词管线用例（*.case.json 清单 + 角色卡/世界书/正则材料 + README 格式说明）
 │   ├── demo/                        · UI 预览与请求体原型 HTML（一次性草稿，不逐一列举；think_bodyreq.html = 思考请求体原型，ThinkingConfig 等源注释指向它）
@@ -1749,7 +1774,7 @@ MineChat/  (D:\Mine\MineChat)
 │
 ├── build.gradle.kts                · 根构建脚本：plugins 声明 + `lineGate` 任务（行数门机械校验——第一方单 .kt >300 行硬失败抛 GradleException、`*Screen.kt` 200–300 行只 warn；扫 app/feature/core 三树跳 build/.gradle；豁免名册 = ops.md §4.1；不挂 check，手跑 `gradlew lineGate`）
 │
-├── settings.gradle.kts             · 根设置脚本：pluginManagement / dependencyResolutionManagement（FAIL_ON_PROJECT_REPOS + google·mavenCentral·jitpack）仓库声明 + `include` 全模块清单（`:app` + `:app:baselineprofile` + 15 core + 17 feature —— 新增模块的唯一登记点）
+├── settings.gradle.kts             · 根设置脚本：pluginManagement / dependencyResolutionManagement（FAIL_ON_PROJECT_REPOS + google·mavenCentral·jitpack）仓库声明 + `include` 全模块清单（`:app` + `:app:baselineprofile` + 15 core + 18 feature —— 新增模块的唯一登记点）
 │
 ├── gradle.properties               · 根 Gradle 属性（JVM 参数 / AndroidX / Kotlin 代码风格等构建期开关）
 │

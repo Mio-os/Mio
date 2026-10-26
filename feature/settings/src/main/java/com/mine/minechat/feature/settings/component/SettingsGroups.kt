@@ -18,12 +18,13 @@ import com.mine.minechat.feature.settings.R
  * 组件无状态、只发点击回调；服务配置气泡早已独立成 [SettingsServiceGroup]，不在此文件。
  */
 
-/** 通用设置气泡：颜色模式（图标 + 副文案 + 尾部选择 chip）+ 偏好设置入口。 */
+/** 通用设置气泡：颜色模式（图标 + 副文案 + 尾部选择 chip）+ 偏好设置入口 + 全局配置入口。 */
 @Composable
 internal fun SettingsGeneralGroup(
     colorMode: ColorMode,
     onColorModeSelect: (ColorMode) -> Unit,
     onPreferencesClick: () -> Unit,
+    onGlobalConfigClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     CardGroup(modifier = modifier, title = { Text(stringResource(R.string.settings_section_general)) }) {
@@ -43,6 +44,12 @@ internal fun SettingsGeneralGroup(
             icon = AppIcons.Settings_Preference,
             headlineRes = R.string.settings_preferences,
             supportingRes = R.string.settings_preferences_desc,
+        )
+        settingsEntryItem(
+            onClick = onGlobalConfigClick,
+            icon = AppIcons.Settings_Config,
+            headlineRes = R.string.settings_global_config,
+            supportingRes = R.string.settings_global_config_desc,
         )
     }
 }
@@ -153,6 +160,7 @@ private fun SettingsGeneralGroupPreview() {
             colorMode = ColorMode.System,
             onColorModeSelect = {},
             onPreferencesClick = {},
+            onGlobalConfigClick = {},
         )
     }
 }

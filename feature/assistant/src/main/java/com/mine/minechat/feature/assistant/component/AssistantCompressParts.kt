@@ -1,9 +1,10 @@
-package com.mine.minechat.feature.assistant.component
+﻿package com.mine.minechat.feature.assistant.component
 
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.mine.minechat.core.designsystem.component.CardGroupScope
+import com.mine.minechat.core.designsystem.component.ValuePill
 import com.mine.minechat.core.designsystem.component.WheelSheet
 import com.mine.minechat.core.domain.task.CompressionPlanner
 import com.mine.minechat.core.model.COMPRESS_KEEP_PERCENT_MAX
@@ -71,7 +72,7 @@ internal fun CardGroupScope.compressItems(
                 },
             )
         },
-        trailingContent = { ParamValuePill(text = triggerPercentDisplay(compress.triggerPercent, offLabel)) },
+        trailingContent = { ValuePill(text = triggerPercentDisplay(compress.triggerPercent, offLabel)) },
     )
     item(
         onClick = onKeepClick,
@@ -86,7 +87,7 @@ internal fun CardGroupScope.compressItems(
                 ),
             )
         },
-        trailingContent = { ParamValuePill(text = "${compress.keepPercent}%") },
+        trailingContent = { ValuePill(text = "${compress.keepPercent}%") },
     )
 }
 
