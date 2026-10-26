@@ -6,10 +6,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.model.SessionConfig
+import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.feature.tools.component.AgentToolsSection
 import com.mine.minechat.feature.tools.component.ImageModelBindDialog
 import com.mine.minechat.feature.tools.component.ImageToolsSection
@@ -30,44 +32,55 @@ import org.koin.androidx.compose.koinViewModel
  * 差别只有「没有 SettingsPage 页壳」（顶栏与滚动由宿主给）：整页入口与弹窗内页签渲染完全一致。
  */
 
-/** 会话·本地工具（六分区：通用/知识库/工作环境/图片/记忆/子代理），写口分流见 [SessionLocalToolsViewModel]。 */
+/** 会话·本地工具（六分区：通用/知识库/工作环境/图片/记忆/子代理），写口分流见 [SessionLocalToolsViewModel]。
+ *  [fallbackConfig]：宿主（配置弹窗）已知的生效快照——弹窗是独立窗口，VM 流首帧可能还没到，
+ *  此时用宿主这份兜底渲染，避免「页面看着一个工具都没有」；一旦 VM 流出值就以它为准。 */
 @Composable
 fun SessionLocalToolsBody(
     viewModel: SessionLocalToolsViewModel = koinViewModel(),
+    fallbackConfig: SessionConfig? = null,
 ) {
-    val config by viewModel.config.collectAsStateWithLifecycle()
-    val knowledgeBases by viewModel.knowledgeBases.collectAsStateWithLifecycle()
-    val showBindDialog by viewModel.showBindDialog.collectAsStateWithLifecycle()
-    val workEnvs by viewModel.workEnvs.collectAsStateWithLifecycle()
-    val showWorkEnvBindDialog by viewModel.showWorkEnvBindDialog.collectAsStateWithLifecycle()
-    val imageModels by viewModel.imageModels.collectAsStateWithLifecycle()
-    val showImageModelBindDialog by viewModel.showImageModelBindDialog.collectAsStateWithLifecycle()
+    // 弹窗是独立窗口：不吃 lifecycle 门槛（collectAsStateWithLifecycle 在窗口态可能不启动采集），
+    // 直接 collectAsState —— 弹窗生命周期短，采到即用。
+    val config by viewModel.config.collectAsState()
+    val knowledgeBases by viewModel.knowledgeBases.collectAsState()
+    val showBindDialog by viewModel.showBindDialog.collectAsState()
+    val workEnvs by viewModel.workEnvs.collectAsState()
+    val showWorkEnvBindDialog by viewModel.showWorkEnvBindDialog.collectAsState()
+    val imageModels by viewModel.imageModels.collectAsState()
+    val showImageModelBindDialog by viewModel.showImageModelBindDialog.collectAsState()
+    // 空数据可诊断（弹窗内 VM 若被反复重建，这里会反复打同一句且 vm 身份不同）
+    LaunchedEffect(config) {
+        if (config == null) MineLog.w("ToolsSheet", "local config=null ⇒ 分区全空；vm=${System.identityHashCode(viewModel)}")
+    }
 
+    // 展示面：VM 流出值优先；弹窗是独立窗口、首帧可能还没到 ⇒ 用宿主给的生效快照兜底渲染
+    val shown = config ?: fallbackConfig
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingL)) {
-        LocalToolsContent(config = config, onToggleTool = viewModel::onToggleTool)
+        LocalToolsContent(config = shown, onToggleTool = viewModel::onToggleTool)
         KnowledgeToolsContent(
-            config = config,
+            config = shown,
             knowledgeBases = knowledgeBases,
             onToggleTool = viewModel::onToggleTool,
             onBindKnowledgeClick = viewModel::onBindKnowledgeClick,
         )
         WorkEnvToolsSection(
-            config = config,
+            config = shown,
             workEnvs = workEnvs,
             onToggleTool = viewModel::onToggleTool,
             onBindWorkEnvClick = viewModel::onBindWorkEnvClick,
         )
         ImageToolsSection(
-            config = config,
+            config = shown,
             imageModels = imageModels,
             onToggleTool = viewModel::onToggleTool,
             onBindImageModelClick = viewModel::onBindImageModelClick,
         )
-        MemoryToolsSection(config = config, onToggleTool = viewModel::onToggleTool)
-        AgentToolsSection(config = config, onToggleTool = viewModel::onToggleTool)
+        MemoryToolsSection(config = shown, onToggleTool = viewModel::onToggleTool)
+        AgentToolsSection(config = shown, onToggleTool = viewModel::onToggleTool)
     }
 
-    config?.let { current ->
+    shown?.let { current ->
         if (showBindDialog) {
             KnowledgeBindDialog(
                 knowledgeBases = knowledgeBases,
@@ -95,19 +108,23 @@ fun SessionLocalToolsBody(
     }
 }
 
-/** 会话·MCP 工具（server 级勾选，写本会话快照 `enabledMcpTools`）。 */
+/** 会话·MCP 工具（server 级勾选，写本会话快照 `enabledMcpTools`）；[fallbackConfig] 同 [SessionLocalToolsBody]。 */
 @Composable
 fun SessionMcpToolsBody(
     viewModel: SessionMcpToolsViewModel = koinViewModel(),
+    fallbackConfig: SessionConfig? = null,
 ) {
-    val config by viewModel.config.collectAsStateWithLifecycle()
-    val servers by viewModel.servers.collectAsStateWithLifecycle()
-    val connectionStates by viewModel.connectionStates.collectAsStateWithLifecycle()
+    val config by viewModel.config.collectAsState()
+    val servers by viewModel.servers.collectAsState()
+    val connectionStates by viewModel.connectionStates.collectAsState()
     LaunchedEffect(Unit) { viewModel.refresh() }
+    LaunchedEffect(config, servers.size) {
+        if (config == null) MineLog.w("ToolsSheet", "mcp config=null ⇒ 勾选页空；vm=${System.identityHashCode(viewModel)}")
+    }
 
     Column(modifier = Modifier) {
         McpToolsContent(
-            config = config,
+            config = config ?: fallbackConfig,
             servers = servers,
             connectionStates = connectionStates,
             toolCounts = viewModel.toolCounts(),

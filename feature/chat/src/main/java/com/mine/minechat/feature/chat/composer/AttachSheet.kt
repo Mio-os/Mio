@@ -55,7 +55,7 @@ internal fun AttachSheet(
      * 「工具」详情页内容（0 = 本地工具 / 1 = MCP）。
      * 工具内容住 `feature:tools`、本弹窗住 `feature:chat`，架构禁止 feature 互依赖 ⇒ 由 **app 薄壳注入**。
      */
-    toolsPage: @Composable (Int) -> Unit = { _ -> },
+    toolsPage: @Composable (Int, SessionConfig?) -> Unit = { _, _ -> },
     /** 会话记忆（2026-10-20）：收本弹窗再开会话记忆 sheet。 */
     onMemoryClick: () -> Unit = {},
     /** 子代理（T4）：收本弹窗再开子代理会话 sheet。 */
@@ -117,7 +117,8 @@ internal fun AttachSheet(
                 tools = {
                     ToolsDetailPage(
                         onBack = { page = ConfigSheetPage.Main },
-                        content = toolsPage,
+                        // 弹窗手里已有生效快照 ⇒ 一并给内容页兜底（弹窗是独立窗口，VM 流首帧可能未到）
+                        content = { tab -> toolsPage(tab, effectiveConfig) },
                     )
                 },
             )

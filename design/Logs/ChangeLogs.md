@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-26 · 修「工具页一个工具都没有」：弹窗内内容 fallback + VM 提到弹窗外 + 空态可诊断
+
+- **现象**：配置弹窗「工具」页只出返回头 + 药丸页签，**六分区全空**（本地工具一个都没有）。
+- **直接原因（结构）**：工具内容六个分区件都以 `config ?: return` 开头（`LocalToolsContent` / `KnowledgeToolsContent` / `WorkEnvToolsSection` / `ImageToolsSection` / `MemoryToolsSection` / `AgentToolsSection`），`config == null` 时**静默渲染为空**——页面看着"什么都没有"，无任何提示。
+- **为何 null**：`SessionLocalToolsViewModel.config` 由 `combine(sessionConfig, currentAssistant)` 派生，弹窗是 `ModalBottomSheet` 独立窗口，内容在窗口内组合、VM 在此处取用 ⇒ 首帧（乃至窗口内取值链）拿不到生效快照就永远停在 `null`。
+- **改法（双保险）**：① slot 签名扩成 `@Composable (Int, SessionConfig?) -> Unit`，弹窗把自己手里的 `effectiveConfig` 一并下传，Body 用 `config ?: fallbackConfig` 渲染分区（写口仍走 VM）；② 新增 `app/navigation/SessionToolsSlot.kt`：两个工具 VM 在**导航页层（弹窗外）**创建并缓存（与 `PromptModeSheet`/`SubagentSheet` 同套路）；③ `SessionToolsBodies` 改 `collectAsState()`（弹窗内不吃 lifecycle 门槛）并在 `config == null` 时打 `MineLog.w("ToolsSheet", …)` 带 vm 身份，供后续定位。
+- **验证**：`:app:compileDebugKotlin` + chat/tools 单测 + `lineGate` 全绿；release 出包 `minechat-release-20261026-18-02.apk` 已 `adb install -r` 装机（数据保留，`lastUpdateTime=18:04:50`）。
+
 ## 2026-10-26 · 配置弹窗「工具」页内化：单击左滑进详情页（页脚药丸两页签 本地工具/MCP），会话级工具路由退役
 
 - **触发**：用户令「点工具直接进工具页、默认本地工具、左滑像参数页、底部用记忆页那颗公共组件切两段；以后会话级配置都往这里收」。

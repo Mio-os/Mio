@@ -28,6 +28,7 @@ import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.SidebarMode
 import com.mine.minechat.core.model.chatSelectable
 import com.mine.minechat.core.model.providerTypeOf
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.chat.component.ChatScaffoldContent
 import com.mine.minechat.feature.chat.component.ChatScreenFrame
 import com.mine.minechat.feature.chat.component.ShellApprovalDialog
@@ -68,7 +69,7 @@ fun ChatScreen(
     onTavernBindingClick: (String) -> Unit = {},
     // 工具页内容（配置弹窗内左滑进，0 = 本地工具 / 1 = MCP）：工具内容住 feature:tools，
     // 本 feature 不依赖它 ⇒ 由 app 薄壳注入（2026-10-26）
-    sessionToolsContent: @Composable (Int) -> Unit = { _ -> },
+    sessionToolsContent: @Composable (Int, SessionConfig?) -> Unit = { _, _ -> },
     // 点记忆 tile → 会话记忆全屏页（#55：app 壳接线 SessionMemoryRoute，同跳转型点击）
     onOpenSessionMemory: () -> Unit = {},
     // 点子代理行 → 子代理会话页（app 壳接线到本 feature 路由，同 chat 家族）

@@ -17,6 +17,7 @@ import com.mine.minechat.core.domain.repository.RegexRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.tool.TodoListStore
 import com.mine.minechat.core.model.ChatSession
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.StartupSnapshot
 import com.mine.minechat.feature.chat.composer.TodoCard
 import com.mine.minechat.feature.chat.composer.TodoViewModel
@@ -36,7 +37,7 @@ fun SubagentChatScreen(
     onHomeClick: () -> Unit = {},
     onTavernBindingClick: (String) -> Unit = {},
     /** 工具页内容（配置弹窗内左滑进；app 薄壳注入，见 [ChatScreen] 同参）。 */
-    sessionToolsContent: @Composable (Int) -> Unit = { _ -> },
+    sessionToolsContent: @Composable (Int, SessionConfig?) -> Unit = { _, _ -> },
     onOpenSessionMemory: () -> Unit = {},
     onOpenSubagent: (String) -> Unit = {},
 ) {

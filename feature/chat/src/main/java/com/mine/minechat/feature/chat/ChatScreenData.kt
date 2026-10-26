@@ -16,6 +16,7 @@ import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.EffectSettings
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.ProviderType
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.chat.composer.ComposerBindings
 import com.mine.minechat.feature.chat.composer.ContextRingData
 import com.mine.minechat.feature.chat.message.MessageDisplayConfig
@@ -129,7 +130,7 @@ internal fun buildComposerBindings(
     onHomeClick: () -> Unit,
     onTavernBindingClick: (String) -> Unit,
     /** 工具页内容（配置弹窗内左滑进；app 薄壳注入，见 [ComposerBindings.sessionToolsContent]）。 */
-    sessionToolsContent: @Composable (Int) -> Unit,
+    sessionToolsContent: @Composable (Int, SessionConfig?) -> Unit,
     onOpenSessionMemory: () -> Unit,
     onOpenSubagent: (String) -> Unit,
 ): ComposerBindings = ComposerBindings(
