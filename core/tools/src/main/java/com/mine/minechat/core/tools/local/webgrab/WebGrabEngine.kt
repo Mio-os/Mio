@@ -56,11 +56,6 @@ internal class WebGrabEngine(
     }
 
     internal companion object {
-        /** 伪装成手机 Chrome（无 WebView 标识）：既避开部分爬虫检测，又让站点按手机自适应渲染。 */
-        const val BROWSER_UA =
-            "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 " +
-                "(KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
-
         const val LOAD_TIMEOUT_MS = 20_000L
         const val POLL_INTERVAL_MS = 250L
 

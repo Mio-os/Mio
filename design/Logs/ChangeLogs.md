@@ -3,6 +3,15 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-28 · 修「网页抓取只有本工具 429」：UA 改真实值 + 主文档补 Referer/语言 + 拒绝态预热重试
+
+- **用户报**：`https://18mh.net/novel/detail/7884` 用 `url_content` 抓直接 429 Too many requests；**同一台手机自带浏览器打开正常** ⇒ 站点与出口 IP 无罪，工具指纹有罪。
+- **根因（三处，全在工具侧）**：① **UA 伪造**——原实现写死 `Chrome/124.0.0.0 Mobile`，而 Chromium 的 `Sec-CH-UA` client hints 按**真实内核版本**自动发送，UA 说 124、hints 说 153 = WAF 眼里最硬的 bot 信号；② **缺浏览器必带头**——没发 `Accept-Language`，也没带 `Referer`；③ **空 cookie 罐直取深层页**——这类站点的反爬 cookie（cf_clearance 一类）在首页下发，浏览器早就有，工具每次冷启动都是新访客。
+- **修法**：① UA 一律取 `WebSettings.getDefaultUserAgent()` 的真实值，**只剥 `; wv`**，版本号一个字不动；② 主文档 `loadUrl(url, headers)` 带 `Accept-Language: zh-CN,zh;q=0.9,en;q=0.8` + `Referer = 站点根`；预热请求**不带** Referer（= 地址栏首次进入）；③ 首次被拒（429/403/503）走一次「访站点根预热 → 用新 cookie 重取目标页」，**只重试一次**，仍被拒则如实报 `❌ HTTP 429 请求过多：站点限流拦截了这次访问`；④ 新增 `onReceivedHttpError` 主框架状态识别——此前 429/403 被当成「页面内容」返回给模型，是「谎报成功」的独立缺陷（与 429 本身分开修）；⑤ `cacheMode` 从 `LOAD_NO_CACHE` 改 `LOAD_DEFAULT`（真实访客带缓存头，预热拿到的资源才可用）。
+- **拆件（守 300 行硬门）**：会话文件因反爬逻辑涨到 324 行 ⇒ 拆出 `WebGrabHeaders.kt`（UA 归一/站点根/请求头/拒绝态判定，61 行）+ `WebGrabRetryPolicy.kt`（重试状态机：只重试一次、只对拒绝态、预热页状态不污染目标页，64 行）+ `WebGrabViewFactory.kt`（建视图/造视口/销毁，116 行）；`WebGrabSession.kt` 降到 224 行。
+- **验证**：`:core:tools:testDebugUnitTest` webgrab **65 例 0 失败**（新增 `WebGrabHeadersTest` 11 + `WebGrabRetryPolicyTest` 7）；`:app` 编译绿；`lineGate` 硬门绿；已出包 `minechat-release-20261028-01-18.apk` 覆盖装机新设备 RMX3823（签名一致、数据保留、冷启动无 crash）。
+- **未验证项**：18mh 这类站点的实际拦截是否被绕过——**只能真机复测**（归用户）。若仍 429，下一步是加同域请求冷却（1~2s）与首次访问站点根以建立 referer 链，但那属于「再加码」，需用户先确认复测结果。
+
 ## 2026-10-28 · 装机：新设备 RMX3823（Android 16）覆盖安装 minechat-release-20261028-01-05
 
 - **设备**：`ca772abf` · RMX3823 · Android 16（API 36）· arm64-v8a。与上一条「未出包未装机」对应，本条即其出包装机记录。

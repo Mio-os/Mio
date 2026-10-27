@@ -1,17 +1,8 @@
 package com.mine.minechat.core.tools.local.webgrab
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Handler
-import android.view.View
-import android.view.ViewGroup
-import android.webkit.CookieManager
-import android.webkit.RenderProcessGoneDetail
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
-import android.webkit.WebSettings
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import com.mine.minechat.core.model.log.MineLog
 import kotlinx.coroutines.CancellableContinuation
 import kotlin.coroutines.resume
@@ -19,11 +10,15 @@ import kotlin.coroutines.resume
 /**
  * 单次抓取的状态机（**全在主线程推进**，由 [WebGrabEngine] 的 Handler 串行派发）。
  *
- * 生命周期：`start()` → WebView 建好并 loadUrl → `onPageFinished` → 轮询判稳 →
- * 注入脚本 → 分块读回 → `finishOk` / `finishFail` → `destroyView()`。
+ * 生命周期：`start()` → 建 WebView → loadUrl → `onPageFinished` → 轮询判稳 →
+ * 注入脚本 → 分块读回 → `finishOk` / `finishFail` → 销毁。
  *
- * 终态唯一：`finished` 一旦置位，所有迟到回调（超时、页面事件、JS 回执）一律丢弃——
- * 这是「用户点停止 / 超时 / 正常完成」三条路互不覆盖的唯一保证。
+ * **反爬三件**（真机实证「自带浏览器能开、只有本工具 429」之后补的）：
+ *  1. UA 取系统真实值（[WebGrabViewFactory]）——伪造版本号与 `Sec-CH-UA` 矛盾；
+ *  2. 主文档带 `Accept-Language` 与 `Referer`（[WebGrabHeaders.headersFor]）；
+ *  3. 首次被拒（429/403/503）先访站点根预热、再取目标页（[WebGrabRetryPolicy]）。
+ *
+ * 终态唯一：`finished` 一旦置位，所有迟到回调（超时、页面事件、JS 回执、取消）一律丢弃。
  */
 internal class WebGrabSession(
     private val appContext: Context,
@@ -32,13 +27,17 @@ internal class WebGrabSession(
     private val url: String,
     private val format: GrabFormat,
     private val cont: CancellableContinuation<GrabOutcome>,
-) {
+) : WebGrabViewFactory.Events {
+
     private var webView: WebView? = null
     private var finished = false
 
     /** 上一轮读到的正文长度（判稳：连续两次不变即认为渲染完成）。 */
     private var lastLen = -1
     private var pollRounds = 0
+
+    /** 主文档 HTTP 状态与预热重试决策（429/403/503 才重试，且只一次）。 */
+    private val retry = WebGrabRetryPolicy(url)
 
     private val loadTimeout = Runnable {
         finishFail("加载超时（${WebGrabEngine.LOAD_TIMEOUT_MS / 1000}s）：页面没有返回内容")
@@ -47,87 +46,87 @@ internal class WebGrabSession(
     fun start() {
         if (finished) return
         val view = try {
-            createWebView()
+            WebGrabViewFactory.create(appContext, this).also { webView = it }
         } catch (e: Throwable) {
             finishFail("无法创建 WebView：${e.message}")
             return
         }
-        webView = view
         main.postDelayed(loadTimeout, WebGrabEngine.LOAD_TIMEOUT_MS)
+        loadTarget(view)
+    }
+
+    private fun loadTarget(view: WebView) {
         try {
-            view.loadUrl(url)
+            view.loadUrl(url, WebGrabHeaders.headersFor(url))
         } catch (e: Throwable) {
             finishFail("无法加载该地址：${e.message}")
         }
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun createWebView(): WebView {
-        val view = WebView(appContext)
-        view.layoutParams = ViewGroup.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT,
-        )
-        view.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            databaseEnabled = true
-            userAgentString = WebGrabEngine.BROWSER_UA
-            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-            // 只为取文本：不加载图片/媒体，显著降低渲染进程内存（大页面闪退的主因）
-            loadsImagesAutomatically = false
-            blockNetworkImage = true
-            mediaPlaybackRequiresUserGesture = true
-            javaScriptCanOpenWindowsAutomatically = false
-            setSupportMultipleWindows(false)
-            allowFileAccess = false
-            allowContentAccess = false
-            saveFormData = false
-            cacheMode = WebSettings.LOAD_NO_CACHE
-            useWideViewPort = true
-            loadWithOverviewMode = true
-        }
-        CookieManager.getInstance().setAcceptCookie(true)
-        CookieManager.getInstance().setAcceptThirdPartyCookies(view, true)
-        view.webViewClient = object : WebViewClient() {
-            override fun onPageFinished(v: WebView, u: String?) {
-                if (finished || v !== webView) return
-                // onPageFinished 常因重定向多次触发；只认第一次进入稳定等待
-                if (pollRounds > 0) return
-                layoutViewport(v)
-                v.evaluateJavascript(WebGrabScript.forceVisible(), null)
-                awaitSettled(v)
-            }
+    // ════════════════════════════════════════════
+    //  WebView 事件（经 WebGrabViewFactory.Events 回调）
+    // ════════════════════════════════════════════
 
-            override fun onReceivedError(v: WebView, req: WebResourceRequest, err: WebResourceError) {
-                if (finished || !req.isForMainFrame) return
-                finishFail("网页加载失败：${err.description}（错误码 ${err.errorCode}）")
-            }
-
-            override fun onRenderProcessGone(v: WebView, detail: RenderProcessGoneDetail?): Boolean {
-                val crashed = detail?.didCrash() == true
-                MineLog.w(TAG, "渲染进程消失 crashed=$crashed")
-                if (v === webView) destroyView()
-                finishFail(if (crashed) "网页渲染进程崩溃（页面过于复杂或内存不足）" else "网页渲染进程被系统回收")
-                // 必须返回 true：否则系统把整个 App 判为崩溃
-                return true
-            }
+    override fun onPageFinished(view: WebView) {
+        if (finished || view !== webView) return
+        // 预热页加载完：复位状态重新取目标页（cookie 罐里已有站点下发的反爬 cookie）
+        if (retry.warmingUp) {
+            retry.onWarmUpFinished()
+            pollRounds = 0
+            lastLen = -1
+            loadTarget(view)
+            return
         }
-        layoutViewport(view)
-        return view
+        // onPageFinished 常因重定向多次触发；只认第一次进入稳定等待
+        if (pollRounds > 0) return
+        if (rejectIfBlocked()) return
+        WebGrabViewFactory.layoutViewport(view, appContext)
+        view.evaluateJavascript(WebGrabScript.forceVisible(), null)
+        awaitSettled(view)
     }
 
-    /** 给 detached 视图造排版视口：宽度 = 屏幕宽，高度 = 3 屏（懒加载/IntersectionObserver 才有东西可见）。 */
-    private fun layoutViewport(view: WebView) {
-        val dm = appContext.resources.displayMetrics
-        val w = if (dm.widthPixels > 0) dm.widthPixels else WebGrabEngine.DEFAULT_VIEWPORT_W
-        val h = (w * WebGrabEngine.VIEWPORT_ASPECT).toInt()
-            .coerceAtLeast(WebGrabEngine.DEFAULT_VIEWPORT_H)
-        view.measure(
-            View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY),
-        )
-        view.layout(0, 0, w, h)
+    override fun onHttpError(view: WebView, status: Int) {
+        if (finished) return
+        retry.onMainFrameStatus(status)
+        if (WebGrabHeaders.isRejected(status)) MineLog.w(TAG, "主文档被拒 HTTP $status")
+    }
+
+    override fun onLoadError(view: WebView, description: String, code: Int) {
+        if (finished) return
+        finishFail("网页加载失败：$description（错误码 $code）")
+    }
+
+    override fun onProcessGone(view: WebView, crashed: Boolean) {
+        MineLog.w(TAG, "渲染进程消失 crashed=$crashed")
+        if (view === webView) webView = null
+        WebGrabViewFactory.destroy(view)
+        finishFail(if (crashed) "网页渲染进程崩溃（页面过于复杂或内存不足）" else "网页渲染进程被系统回收")
+    }
+
+    // ════════════════════════════════════════════
+    //  抓取流程
+    // ════════════════════════════════════════════
+
+    /**
+     * 被站点拒绝时按 [WebGrabRetryPolicy] 处置：预热重试一次，或如实报拒绝。
+     * @return true = 已接管（重试已发起或已失败），调用方不得继续抓取。
+     */
+    private fun rejectIfBlocked(): Boolean {
+        val action = retry.decide()
+        when (action) {
+            is WebGrabRetryPolicy.Action.Proceed -> return false
+            is WebGrabRetryPolicy.Action.WarmUpRetry -> {
+                val view = webView
+                if (view == null) {
+                    finishFail(WebGrabHeaders.rejectionHint(retry.mainFrameStatus))
+                    return true
+                }
+                MineLog.w(TAG, "首次被拒，预热后用新 cookie 重试：${action.origin}")
+                view.loadUrl(action.origin, WebGrabHeaders.warmUpHeaders())
+            }
+            is WebGrabRetryPolicy.Action.Fail -> finishFail(action.message)
+        }
+        return true
     }
 
     /**
@@ -206,7 +205,8 @@ internal class WebGrabSession(
         if (finished) return
         finished = true
         main.removeCallbacks(loadTimeout)
-        destroyView()
+        webView?.let { WebGrabViewFactory.destroy(it) }
+        webView = null
         if (cont.isActive) cont.cancel()
     }
 
@@ -215,7 +215,7 @@ internal class WebGrabSession(
         finished = true
         main.removeCallbacks(loadTimeout)
         val finalUrl = webView?.url ?: url
-        destroyView()
+        releaseView()
         if (cont.isActive) cont.resume(GrabOutcome.Ok(text, finalUrl, truncated))
     }
 
@@ -223,27 +223,13 @@ internal class WebGrabSession(
         if (finished) return
         finished = true
         main.removeCallbacks(loadTimeout)
-        destroyView()
+        releaseView()
         if (cont.isActive) cont.resume(GrabOutcome.Fail(message))
     }
 
-    private fun destroyView() {
-        val w = webView ?: return
+    private fun releaseView() {
+        webView?.let { WebGrabViewFactory.destroy(it) }
         webView = null
-        try {
-            (w.parent as? ViewGroup)?.removeView(w)
-        } catch (_: Throwable) {
-        }
-        try {
-            w.stopLoading()
-            // 摘掉回调：销毁后迟到的回调就不会再打到这个对象上
-            // （Kotlin 侧 WebViewClient 是非空类型，只能换成空实现，不能置 null）
-            w.webViewClient = WebViewClient()
-            w.clearHistory()
-            w.destroy()
-        } catch (e: Throwable) {
-            MineLog.w(TAG, "销毁 WebView 失败：${e.message}")
-        }
     }
 
     private companion object {
