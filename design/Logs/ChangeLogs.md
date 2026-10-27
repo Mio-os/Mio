@@ -3,6 +3,15 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-28 · 装机：新设备 RMX3823（Android 16）覆盖安装 minechat-release-20261028-01-05
+
+- **设备**：`ca772abf` · RMX3823 · Android 16（API 36）· arm64-v8a。与上一条「未出包未装机」对应，本条即其出包装机记录。
+- **包**：`:app:assembleRelease`（R8 + shrinkResources）→ `minechat-release-20261028-01-05.apk`（10,100,443 字节），归档 `装机包/`（该目录 gitignore，APK 不入库）。
+- **签名一致性（覆盖安装前提）**：设备已装 APK 拉回比对证书 SHA-256 = `da9c8db3…b226`，与新包**完全一致**（同 `keystore/minechat-release.jks`，alias `minechat`）⇒ `adb install -r` 成功，**数据保留**（`firstInstallTime` 仍为 2026-10-22 15:06:55，`lastUpdateTime` 2026-10-28 01:08:35）。
+- **零 schema 变更**：本包只有网页抓取工具（新增工具组 + assets），不碰主库 ⇒ **未清库**。
+- **装机自检（机器侧允许项）**：冷启动 `am start` 成功、`logcat -b crash` 空、进程存活（启动后 20s 仍在）、`assets/turndown.js` 随包且在设备侧可读（26,759 字节 = APK 内条目长度一致）。
+- **真机走查归用户**（UI 与功能一律归用户，方案 §4.2 八条）：重点两项 = 动态 JS 页 `format=html` 是否能看到 `<div id="app">` 里已被填充的内容；谷歌 `/search` 返回结果页还是 `sorry/index`/CAPTCHA 页。
+
 ## 2026-10-28 · 新增本地工具「网页抓取 url_content」：无界面 WebView 执行页面 JS + 四参清洗（不封装搜索）
 
 - **用户令**：把 TestAPK 里「WebView 进 URL → 执行站点动态 JS → 清洗成 Markdown/HTML」的验证原型，封成一个**不显示页面**的本地搜索/取页工具；**不封装 search**（「让用户自己去写提示词，用谷歌 search 这个路径，搜索内容也让他自己写，我们只提供整体框架」）；工具四个参数 = `url` / `format` / `slice`（截取前多少）/ `script`（行区间或正则）。原件 `D:\Mine\TestAPK` 保持原貌未动。
