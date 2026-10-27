@@ -25,6 +25,8 @@
 
 **输入框选件分家（2026-10-26 事故立规）**：**表格化「一行并排多个框」= `CompactTextField`**（36dp 紧凑框、无浮动 label，整行 ≈52dp）；**一栏一个大框的表单/编辑器 = `EditorTextField`**（M3 `OutlinedTextField`，最小 56dp + 常驻浮动 label）。两者都住 `component/`，**不得在 feature 内手搓紧凑框副本**（同款曾散在助手 `LevelField.kt`，已删并入公共件）。教训：聊天「思考」详情页档位行误用 `EditorTextField` ⇒ 每行 72dp，同一功能在设置页是 52dp，用户一眼看出「差那么大、那么高」——**同一视觉语义跨页面必须同一件、同一尺寸**。
 
+**多行输入框的宿主禁令（2026-10-27 事故立规）**：`CursorFollowTextField` / `EditorTextField(minLines>1)` 这类**带框内滚动的可编辑框，禁止放进 `CardGroup.item(supportingContent = …)`**。那一格是 M3 `ListItem` 的 supporting 槽，不是自由容器：整行 `semantics(mergeDescendants = true)` 把可编辑框并进列表行语义、文本样式被 `ProvideTextStyleFromToken` 改写、高度走「intrinsic 预判 + 两/三行档 + `paddedLooseConstraints`」的非自由测量路径。症状极具误导性——**页面能滚、框内文字拖不动**，而同一个组件换个页面（角色卡 `CardField`）完全正常，容易误判成组件坏了。正确形态 = 自由容器 `Card { Column { 标题; 框 } }`，公共实现见 `feature:tools/component/ToolDescriptionCard`。同页其余纯文本 `supportingContent` 照用无妨，禁的只是**可编辑框**。
+
 ---
 
 ## 1.5 弹窗详情页高度纪律（2026-10-26 用户三次纠错后立规，实现 = designsystem SheetDetailPage）

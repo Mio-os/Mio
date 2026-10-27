@@ -1,19 +1,16 @@
 package com.mine.minechat.feature.tools
 
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.CardGroup
-import com.mine.minechat.core.designsystem.component.CursorFollowTextField
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
@@ -25,14 +22,19 @@ import com.mine.minechat.core.model.ToolSource
 import com.mine.minechat.core.tools.local.HANIME_TOOL_ID
 import com.mine.minechat.core.tools.local.MOEGIRL_TOOL_ID
 import com.mine.minechat.feature.tools.R
+import com.mine.minechat.feature.tools.component.ToolDescriptionCard
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * 本地工具集详情页：一个「工具」分区列出该组工具，每项左上角工具名 + 下方可编辑的「给模型的描述」
- * （user 改这里 = 改发给模型的 description，替换内置默认值）。
+ * 本地工具集详情页：一个工具一张描述卡（工具名 + 可编辑的「给模型的描述」），
+ * user 改这里 = 改发给模型的 description，替换内置默认值。
  * 有工具级配置项的组（现仅 Hanime1：Cookie）右上角显示设置按钮，萌娘百科等无配置组不显示。
+ *
+ * 2026-10-27：卡片形态由 `CardGroup.item(supportingContent = …)` 改正为自由容器
+ * （经 [ToolDescriptionCard]）——原形态把多行可编辑框塞进 M3 `ListItem` 的 supporting 槽，
+ * 表现为「页面能滚、框内文字拖不动」，与角色卡页同组件却不同表现。详见该组件 KDoc。
  */
 @Composable
 fun LocalToolsDetailScreen(
@@ -78,22 +80,13 @@ private fun LocalToolsDetailContent(
             }
         },
     ) {
-        CardGroup(title = { Text(stringResource(R.string.tools_local_tool_section)) }) {
+        Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingL)) {
             tools.forEach { tool ->
-                item(
-                    headlineContent = { Text(tool.definition.name) },
-                    supportingContent = {
-                        CursorFollowTextField(
-                            value = overrides[tool.definition.name] ?: tool.definition.description,
-                            onValueChange = { onDescriptionChange(tool.definition.name, it) },
-                            label = stringResource(R.string.tools_local_tool_description_label),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = Dimens.spacingS),
-                            minLines = 3,
-                            maxLines = 6,
-                        )
-                    },
+                ToolDescriptionCard(
+                    title = tool.definition.name,
+                    value = overrides[tool.definition.name] ?: tool.definition.description,
+                    onValueChange = { onDescriptionChange(tool.definition.name, it) },
+                    label = stringResource(R.string.tools_local_tool_description_label),
                 )
             }
         }

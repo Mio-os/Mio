@@ -1,8 +1,8 @@
 package com.mine.minechat.feature.tools.component
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -10,14 +10,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import com.mine.minechat.core.designsystem.component.CardGroup
-import com.mine.minechat.core.designsystem.component.CursorFollowTextField
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.domain.tool.McpConnectionState
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.feature.tools.R
 
-/** 工具页：该服务器提供的工具清单，每项可编辑「给模型的描述」；按连接状态给提示。 */
+/**
+ * 工具页：该服务器提供的工具清单，每项可编辑「给模型的描述」；按连接状态给提示。
+ *
+ * 2026-10-27：条目形态同步 [ToolDescriptionCard]（自由容器卡片），不再走
+ * `CardGroup.item(supportingContent = …)`——同一天与本地工具详情页同因同修：
+ * 多行可编辑框被塞进 M3 `ListItem` 的 supporting 槽 ⇒「页面能滚、框内文字拖不动」。
+ */
 @Composable
 fun McpServerToolsContent(
     tools: List<Tool>,
@@ -31,6 +35,7 @@ fun McpServerToolsContent(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = Dimens.pageSideInset, vertical = Dimens.spacingL),
+        verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
     ) {
         val hint = when {
             !enabled -> stringResource(R.string.tools_mcp_tools_disabled)
@@ -42,24 +47,13 @@ fun McpServerToolsContent(
         if (hint != null) {
             Text(text = hint)
         } else {
-            CardGroup(title = { Text(stringResource(R.string.tools_local_tool_section)) }) {
-                tools.forEach { tool ->
-                    item(
-                        headlineContent = { Text(tool.definition.name) },
-                        supportingContent = {
-                            CursorFollowTextField(
-                                value = overrides[tool.definition.name] ?: tool.definition.description,
-                                onValueChange = { onDescriptionChange(tool.definition.name, it) },
-                                label = stringResource(R.string.tools_local_tool_description_label),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = Dimens.spacingS),
-                                minLines = 3,
-                                maxLines = 6,
-                            )
-                        },
-                    )
-                }
+            tools.forEach { tool ->
+                ToolDescriptionCard(
+                    title = tool.definition.name,
+                    value = overrides[tool.definition.name] ?: tool.definition.description,
+                    onValueChange = { onDescriptionChange(tool.definition.name, it) },
+                    label = stringResource(R.string.tools_local_tool_description_label),
+                )
             }
         }
     }

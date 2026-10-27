@@ -3,6 +3,15 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-27 · 修「本地工具页输入框内部拖不动」：多行可编辑框禁进 M3 `ListItem` 的 supporting 槽
+
+- **症状（用户真机，2026-10-27）**：本地工具详情页**页面本身能滚**，但输入框内**文字拖不动**；对照角色卡页——页面能滚、框内文字也能正常滚。两页用的是**同一个** `CursorFollowTextField`、**同一组** `minLines=3/maxLines=6`、**同一个** `SettingsPage` 滚动壳，故症状首先排除了组件与骨架。
+- **根因（宿主槽，不是组件）**：工具页把框塞在 `CardGroup.item(supportingContent = …)` 里，那一格是 **M3 `ListItem` 的 supporting 槽**，不是自由容器（源码 `ListItem.kt` 1.5.0-beta01 实证）：整行 `semantics(mergeDescendants = true)` 把可编辑框并进列表行语义、文本样式被 `ProvideTextStyleFromToken` 改写、高度走「intrinsic 预判（`minIntrinsicHeight` → `isSupportingMultilineHeuristic`）→ 两/三行档 → `paddedLooseConstraints`」的非自由测量路径。角色卡走的是 `Card { Column { 标题; 框 } }` = 自由容器，一直被测量成「框自己的高」，故同组件在那边始终正常。⇒ **症状误导性极强：看着像组件坏了，其实是父级那张槽不对。**
+- **改法（回到角色卡同构，并收成公共件）**：新增 `feature/tools/component/ToolDescriptionCard.kt`（`Card { Column { 标题; 可选说明; CursorFollowTextField } }`，内边距 16dp、标题→框 4dp，与 `CardField` 逐层同构），**三处调用点全部改正**：`LocalToolsDetailScreen`（一工具一张卡，标题 = 工具名）/ `McpServerToolsContent`（MCP 工具清单）/ `HanimeSettingsScreen`（Cookie，minLines 3~8，说明文改为卡内 `hint`）。页面外层补 `Arrangement.spacedBy(Dimens.spacingL)` 保持卡距；工具列表不再是 `CardGroup` 气泡（多行框本身就是卡，再套气泡会双层卡）。
+- **【教训·已立规】** `design/claude/ui-rules.md` 新增「多行输入框的宿主禁令」：`CursorFollowTextField` / `EditorTextField(minLines>1)` **禁进 `CardGroup.item(supportingContent)`**；同页其余纯文本 `supportingContent` 照用无妨，禁的只是可编辑框。
+- **同类自查（未发现第二处）**：全仓 `CursorFollowTextField` 其余 8 个调用点的父级都是自由容器/CD 骨架——`CardField`(Card+Column) / `ThinkingSections`(SectionCard) / `AssistantSystemPromptScreen`(Column) / `PresetTemplatesTab` / `ThinkingDetailPage`(SheetDetailSection 的 Surface+Column) / `MessageMoreSheet`(AlertDialog) / `EditorTextField` 多行分支（预设·正则·世界书编辑器，页面均非 CardGroup 行）。
+- **验证**：`:feature:tools:compileDebugKotlin` ✅、`lineGate` ✅（`ToolDescriptionCard` 84 行 / `LocalToolsDetailScreen` 133 行，均 <300）。真机未测（本轮无连接设备），验收清单交用户。
+
 ## 2026-10-26 · 分段页签条加「滑动窗口」（`maxVisible` 默认 3，不足一窗逐像素不变）
 
 - **用户令**：分段药丸要「最多显示 N 个、默认 3」的窗口态——选中项停中格、靠边夹紧（口述 10 段/3 档全表：`2→[1,2,3]` 不动、`3→[2,3,4]`、`9→[8,9,10]`、`10→[8,9,10]`）；全仓暂时都走默认 3、不传参。

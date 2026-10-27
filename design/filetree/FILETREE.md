@@ -503,9 +503,9 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── SessionMemorySheetPage.kt · 会话记忆**弹窗内页**（2026-10-26 收编原整页 SessionMemoryScreen）：SheetDetailPage 壳 + 底部药丸页签（用户画像 / 综合记忆）+ 两侧动作圆（沉淀历史 / 立即沉淀）+ 返回头右侧「新建」；点文件 → 收弹窗跳编辑页（app slot 注入，VM 在弹窗外建）
 │           │   ├── SessionMcpToolsScreen.kt · 会话·MCP 工具页（#54）：`SettingsPage` 壳 + `SessionMcpToolsBody`，数据面 = 本会话快照；`contentScrollable` 按「有无可勾 server」切；整页路由已退役
 │           │   ├── LocalToolsScreen.kt · 本地工具列表页（**六路分区**：「搜索」= 萌娘百科 + Hanime1（排除 knowledge/workenv/image/memory/agent/todo/schedule 七组）/「知识」= RAG 搜索（KNOWLEDGE_TOOL_ID 分流）/「工作环境」= workenv_*（WORKENV_TOOL_ID）/「生图」= generate_image（IMAGE_TOOL_ID）/「记忆」= memory_*（MEMORY_TOOL_ID，2026-10-19 M1）/「**Agent**」= 子代理 agent_run + 任务清单 todo_write + 定时唤醒 schedule_*（AGENT/TODO/SCHEDULE 三组同区三行，2026-10-22 用户拍板合并）；每分区 = ToolSetGroup 一个 CardGroup 气泡（首行上圆角、末行下圆角、中间行方角，行 = EntityIcon 首字符头像 + 名称 + 副标题 + 三点占位，点行进详情，空组不渲染）；toolSetDisplayName = 组 id→中文名 internal 共用（列表 + 详情两页），toolSetSubtitle = 组 id→一行简介（私有））
-│           │   ├── LocalToolsDetailScreen.kt · 本地工具集详情页（标题按 groupId 映射；「工具」分区：左上角工具名 + 可编辑「给模型的描述」，CursorFollowTextField 3~6 行；有工具级配置的组（现仅 Hanime1）右上角设置按钮 → HanimeSettingsRoute）
+│           │   ├── LocalToolsDetailScreen.kt · 本地工具集详情页（标题按 groupId 映射；一工具一张 `ToolDescriptionCard`〔自由容器卡 = 工具名 + 可编辑「给模型的描述」CursorFollowTextField 3~6 行〕，**禁塞 CardGroup.supporting**〔M3 ListItem 槽 ⇒ 框内滚失效，2026-10-27〕；有工具级配置的组（现仅 Hanime1）右上角设置按钮 → HanimeSettingsRoute）
 │           │   ├── LocalToolsDetailViewModel.kt · 工具集详情 VM（load(groupId) 载入 → 防抖写覆盖描述）
-│           │   ├── HanimeSettingsScreen.kt · Hanime1 工具设置页（Cookie 配置：CardGroup + 说明文 + CursorFollowTextField 3~8 行，防抖落盘即时生效；后续该组工具级配置往本页加）
+│           │   ├── HanimeSettingsScreen.kt · Hanime1 工具设置页（Cookie 配置：说明文 + `ToolDescriptionCard`〔自由容器卡，CursorFollowTextField 3~8 行〕，防抖落盘即时生效；后续该组工具级配置往本页加）
 │           │   ├── HanimeSettingsViewModel.kt · Hanime1 设置 VM（cookie StateFlow + 防抖 500ms 写 ToolSettingsRepository）
 │           │   ├── LocalToolsViewModel.kt · 本地工具 VM（ToolCatalog.all() 按 group 聚合出工具集列表）
 │           │   ├── McpServersScreen.kt · MCP 服务器列表页（公共 EntityCard 一级列表 + 行尾三点弹层〔公共 EntityActionSheet·仅删除〕→ ConfirmDeleteDialog 删除确认；行首两态图标走 component/McpStatusIcon〔实心=启用且已连〕；副标题：启用且已连=「格式 · N个工具」/未启用=「格式 · 已禁用」/其余只格式；空态 = 公共 EmptyStateHint 双轴居中〔contentScrollable 恒 false〕；添加弹窗拆至 component/McpServerEditorDialog）
@@ -517,7 +517,8 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── McpServerEditorDialog.kt · 服务器新建/编辑弹窗（传输二选 SSE/HTTP + 名称/URL/启用；编辑态可带删除按钮；草稿四态留主件，AlertDialog 三内容块分出 McpEditorFields/McpEditorConfirmButton/McpEditorDismissButtons）
 │           │   │   ├── McpStatusIcon.kt · MCP 两态图标（实心=已连/描边=未连；管理页 + 助手勾选页共用，两次法则自 McpServersScreen 抽出）
 │           │   │   ├── McpServerConfigContent.kt · 配置页（传输二选+名称/地址/请求头+启用〔拨动即落库〕+长时任务〔即时落盘〕；保存入口在顶栏右上、删除在列表页三点弹层 + McpServerConfigForm + 两开关行共用 McpSwitchRow/McpLongTaskRow；名/址/头三文本框下沉 McpServerTextFields）
-│           │   │   ├── McpServerToolsContent.kt · 工具页（按连接状态提示 + 工具卡 + 可编辑「给模型的描述」，CursorFollowTextField 3~6 行）
+│           │   │   ├── McpServerToolsContent.kt · 工具页（按连接状态提示 + 每工具一张 `ToolDescriptionCard`〔可编辑「给模型的描述」CursorFollowTextField 3~6 行；同页同因不从 CardGroup.supporting 走〕）
+│           │   │   ├── ToolDescriptionCard.kt · 工具页「标题 + 长文本编辑」公共卡（`Card { Column { 标题; 可选说明; CursorFollowTextField } }`，形态与角色卡 CardField 逐层同构 = 自由容器；三处消费〔本地工具详情 / MCP 工具清单 / Hanime1 Cookie〕；⚠ 硬约束：多行可编辑框禁进 `CardGroup.item(supportingContent)`——M3 ListItem 槽走 mergeDescendants + ProvideTextStyleFromToken + intrinsic 预判测量，症状为「页面能滚、框内文字拖不动」）
 │           │   │   ├── KnowledgeBindDialog.kt · 助手绑定知识库弹窗（单选列表：首项「不绑定」="" 软引用解绑 + 每库一项；候选行 = 公共 EntityOptionRow；选中即换绑落库收弹窗）
 │           │   │   ├── WorkEnvBindDialog.kt · 助手绑定工作环境弹窗（照 KnowledgeBindDialog 逐形复刻：首项「不绑定」="" 解绑 + 每区一项；选中即换绑落库收弹窗）
 │           │   │   ├── WorkEnvToolsSection.kt · 助手本地工具页「工作环境」分区（照 KnowledgeToolsContent 逐形复刻：「文件工具」组开关 ⇄ localTools +「绑定工作环境」行显已绑区名/不绑定，Chevron 尾标）
