@@ -1,5 +1,6 @@
 package com.mine.minechat.core.designsystem.component
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -8,9 +9,11 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -25,11 +28,20 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import com.mine.minechat.core.designsystem.R
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.designsystem.R
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 
@@ -38,17 +50,23 @@ private val DetailHeaderMinHeight = 56.dp
 private val DetailHeaderIconSize = 24.dp
 private val DetailHeaderActionPadding = 12.dp
 
-/** 弹窗详情页**固定**高度占可用高的比例（2026-10-26 用户令 A：与角色卡页 / 本地工具详情页同壳语义——
- *  页高恒定，不在手势期间变化；多行输入框的框内滚动依赖恒定视口）。 */
-private const val DetailHeightFraction = 0.8f
+/** 详情页高度下限 / 上限（占可用高）。**页高随内容自适应**，夹在这两条之间（2026-10-26 用户令）。 */
+private const val DetailMinHeightFraction = 0.4f
+private const val DetailMaxHeightFraction = 0.8f
 
 /**
- * **弹窗内详情页公共壳**（2026-10-26 上提 designsystem）：返回头 + 单滚动内容列 + 可选页脚槽。
+ * **弹窗内详情页公共壳**（2026-10-26 上提 designsystem）：返回头 + 单滚动内容列 + 可选叠底页脚。
  *
- * 高度 = **内容自适应 + 区间夹紧**：外层 `heightIn(min = 可用高 × 0.4, max = 可用高 × 0.8)`，
- * 滚动列 `weight(1f, fill = false)` ⇒ 短内容（参数页 / 子代理空态）落在下限、长内容（工具 / 记忆）到上限内滚，
- * 切页 / 换页签高度变化不硬跳（ui-rules §3.9）。
+ * **页高纪律（两条并列，缺一即错，别只修一半）**：
+ *  1. **按内容自适应**：页高 = 头部 + 内容自然高 + 页脚避让，**夹在 [可用高 × 40%, 可用高 × 80%]**
+ *     ——短内容（参数页 / 空记忆）落 40%，长内容（工具 / 记忆列表）到 80% 后列内滚动。
+ *     内容自然高由**滚动容器内部的包裹列** `onSizeChanged` 取得（滚动容器给子级无界高 ⇒ 量到的是内容高，
+ *     不是视口高；量视口 = 自指循环，页高会在 40/80 之间反复跳）。
+ *  2. **手势期间视口冻结**：外层正在被拖动 / 键盘在场时**不再更新页高**（锁定当帧值），收手后再动画收口。
+ *     多行输入框的框内滚动依赖手势期间恒定的视口——视口若跟着高度动画变化，内层到边界与外层 `maxValue`
+ *     互推，表现就是「框里拖不动 / 页面抢手指」。
  *
+ * 页脚**叠底**（`align(BottomCenter)`，不参与高度计算），内容列底部留 `segmentTabClearance` 避让。
  * 消费方：`feature:chat` 配置弹窗各详情页、`feature:memory` 会话记忆 sheet 页（两次法则上提）。
  */
 @Composable
@@ -64,41 +82,78 @@ fun SheetDetailPage(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        // **页高固定**（2026-10-26 用户令 A：与角色卡页 / 本地工具详情页一致）——
-        //  固定占可用高 80%，**不随内容量动画**：多行输入框的框内滚动需要一个在手势期间
-        //  恒定不变的视口，否则内层滚到边界后与外层 maxValue 互推（角色卡页同组件、同壳 = 无此问题）。
-        val pageHeight = maxHeight * DetailHeightFraction
+        val minHeight = maxHeight * DetailMinHeightFraction
+        val maxHeightCap = maxHeight * DetailMaxHeightFraction
         val clearance = if (bottomBar != null) Dimens.segmentTabClearance else Dimens.spacingL
+        val density = LocalDensity.current
+
+        var headerPx by remember { mutableIntStateOf(0) }
+        var contentPx by remember { mutableIntStateOf(0) }
+        val scrollState = rememberScrollState()
+        val imeVisible = WindowInsets.ime.getBottom(density) > 0
+        // 手势 / 键盘在场 ⇒ 冻结页高（多行框框内滚动需要手势期间恒定的视口）
+        val freeze = !contentScrollable || scrollState.isScrollInProgress || imeVisible
+
+        val headerDp = with(density) { headerPx.toDp() }
+        val contentDp = with(density) { contentPx.toDp() }
+        val natural = headerDp + contentDp + clearance
+        val target = natural.coerceIn(minHeight, maxHeightCap)
+        val animated by animateDpAsState(target, label = "sheetDetailHeight")
+
+        var frozen by remember { mutableStateOf<Dp?>(null) }
+        LaunchedEffect(freeze) { frozen = if (freeze) animated else null }
+        // 内容自带滚动的页面（记忆页 LazyColumn）固定占满上限：外层不滚 ⇒ 不存在「视口被手势拉扯」
+        val pageHeight = if (!contentScrollable) maxHeightCap else frozen ?: animated
+        // 内容区的**最小高** = 页高 − 头部 − 页脚避让：短内容靠它在内容区**上下居中**（空态居中），
+        // 长内容自然超过它 ⇒ 该下限失效、列内滚动
+        val innerMinHeight = (pageHeight - headerDp - clearance).coerceAtLeast(0.dp)
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(pageHeight),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                SheetDetailHeader(title = title, onBack = onBack, actions = actions)
-                val contentModifier = Modifier
+                SheetDetailHeader(
+                    title = title,
+                    onBack = onBack,
+                    actions = actions,
+                    modifier = Modifier.onSizeChanged { headerPx = it.height },
+                )
+                val baseModifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .imePadding()
                     .padding(horizontal = Dimens.pageSideInset)
                     .padding(bottom = clearance)
-                    .then(if (contentScrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                 if (contentScrollable) {
-                    Column(
-                        modifier = contentModifier,
-                        // 视口恒定 ⇒ 底部居中不会与框内滚动互推（内容超视口时该居中自然失效）
-                        verticalArrangement = Arrangement.spacedBy(
-                            Dimens.spacingL,
-                            Alignment.CenterVertically,
-                        ),
-                        content = content,
-                    )
+                    Column(modifier = baseModifier.verticalScroll(scrollState)) {
+                        // 两层分工（量高与居中必须分开，否则 min 下限会被量进"内容高"⇒ 页高只增不减）：
+                        //  Box 吃 min 下限负责**居中**；内层 Column 才是被测量的**内容自然高**
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = innerMinHeight),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onSizeChanged { contentPx = it.height },
+                                verticalArrangement = Arrangement.spacedBy(
+                                    Dimens.spacingL,
+                                    Alignment.CenterVertically,
+                                ),
+                                content = content,
+                            )
+                        }
+                    }
                 } else {
                     // 页面自身不滚：内容自己持滚动（记忆页 MemoryTabBody 自带 verticalScroll + LazyColumn，
-                    // 再套一层外层滚动会「同轴双滚 + LazyColumn 在无界高里测量」直接炸）
+                    // 再套外层滚动会「同轴双滚 + LazyColumn 在无界高里测量」直接炸）
                     Column(
-                        modifier = contentModifier,
+                        modifier = baseModifier,
                         verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
                         content = content,
                     )
@@ -151,8 +206,6 @@ private fun SheetDetailHeader(
         actions()
     }
 }
-
-
 
 /**
  * 详情页分区：小标题（primary titleSmall，右可带动作）+ surfaceBright 圆角卡。
