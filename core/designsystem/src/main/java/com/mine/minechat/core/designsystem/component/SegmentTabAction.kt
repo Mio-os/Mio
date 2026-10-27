@@ -3,10 +3,9 @@ package com.mine.minechat.core.designsystem.component
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -16,7 +15,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mine.minechat.core.designsystem.theme.Dimens
 
 // 动作圆内图标尺寸（44dp 圆内 20dp 图标，四周 12dp 呼吸）
@@ -26,12 +28,20 @@ private val SegmentTabActionIconSize = 20.dp
 // Crossfade 首次组合不补间 ⇒ 页面刚出现不会无故闪；只有 loading 翻转才动。
 private const val SegmentTabActionCrossfadeMs = 200
 
+// 数字角标（2026-10-27 用户令二连改）：去气泡、字号 8sp——裸数字直接骑在图标右上角缺口上。
+// 落点 = 中心对齐后向右上偏移（≈ 旧 M3 Badge 气泡中心位），多位数以中心对称外扩不撞缺口。
+private val SegmentTabActionBadgeFontSize = 8.sp
+private val SegmentTabActionBadgeLineHeight = 8.sp
+private val SegmentTabActionBadgeOffsetX = 6.dp
+private val SegmentTabActionBadgeOffsetY = (-4).dp
+
 /**
  * 底部药丸两侧的动作圆（2026-10-22）：与 [SegmentTabRow] 同高同色同投影，
  * 圆内只有图标（[contentDescription] 必填，图标钮没有文字可读）。
  * [loading] = 进行中 → 圆内换转圈；[enabled] = false 时降透明度但仍占位。
  * 转圈 ⇄ 图标交接走 [Crossfade] 交叉渐变（2026-10-27）：拉取结束图标渐显，不瞬切。
- * [badgeCount] > 0 时图标右上角叠 M3 数字角标（独立元素，不混进图标；获取圆 = 远端获取数）。
+ * [badgeCount] > 0 时图标右上角叠**无气泡裸数字**（8sp 独立 [Text]，不混进图标，
+ * 不套 M3 Badge 容器；获取圆 = 远端获取数）。
  *
  * 两次法则上提：提供商详情（测连接/保存/获取/添加）与记忆页（历史/沉淀）共用。
  */
@@ -67,13 +77,8 @@ fun SegmentTabAction(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
-                    BadgedBox(
-                        badge = {
-                            if (badgeCount > 0) {
-                                Badge { Text(badgeCount.toString()) }
-                            }
-                        },
-                    ) {
+                    // 定尺寸盒 = 图标本体：角标 Text 以中心偏移溢出画，不参与测量不撑盒
+                    Box(modifier = Modifier.size(SegmentTabActionIconSize)) {
                         Icon(
                             imageVector = icon,
                             contentDescription = contentDescription,
@@ -84,6 +89,27 @@ fun SegmentTabAction(
                                 MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                             },
                         )
+                        if (badgeCount > 0) {
+                            Text(
+                                text = badgeCount.toString(),
+                                style = TextStyle(
+                                    fontSize = SegmentTabActionBadgeFontSize,
+                                    lineHeight = SegmentTabActionBadgeLineHeight,
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                                color = if (enabled) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                },
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .offset(
+                                        x = SegmentTabActionBadgeOffsetX,
+                                        y = SegmentTabActionBadgeOffsetY,
+                                    ),
+                            )
+                        }
                     }
                 }
             }

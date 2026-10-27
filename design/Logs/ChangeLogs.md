@@ -3,6 +3,16 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-27 · 角标二连改：去气泡 + 字号 11→8sp（用户令）
+
+- **用户令**：① 去掉角标的红色气泡（M3 Badge 容器）——右上角内容区有限，16dp 气泡会与内容重合；② 字号改 **8sp**；只显示裸数字、直接骑图标右上角。
+- **改法**：`SegmentTabAction` 角标从 `BadgedBox + Badge`（16dp 红圆 / 11sp labelSmall / error-onError）改为**定尺寸图标盒内裸 `Text`**——fontSize 8sp、行高 8sp、Medium，`align(Center) + offset(6dp, -4dp)` 中心对称落点骑在 `Ic_Model_Get` 圆环右上缺口处（≈ 旧气泡中心位，多位数对称外扩不撞缺口）；色随图标 tint（enabled=false 同步降透明）；Text 以溢出画形式叠加，不参与测量不撑盒。角标数值源（availableModels.size）与渐显 Crossfade 均未动。
+- **验证**：`:core:designsystem` 编译 + provider 单测 + `lineGate` 绿；`assembleRelease` 首跑瞬时失败、重跑全绿（minechat-release-20261027-13-38.apk）已 `adb install -r` 覆盖装机（**数据保留**、零 schema 变更）。
+- **文档**：`提供商页面.md` 角标条目改无气泡口径（保留「先气泡版被否」决策史一句话）；FILETREE SegmentTabAction 条目同步。
+- **UI 观感归用户**（验收清单见会话汇报；未自行检查界面）。
+
+
+
 ## 2026-10-27 · 获取圆换带缺口对号图标 + 数字角标 = 获取数 + 转圈结束渐显（用户令）
 
 - **用户令**：模型页获取圆用 `design/SVG/modelget.svg`（圆环右上角刻意留缺口给角标让位）；加载成功后图标**渐显**（不瞬切）；图标右上角加独立数字角标 = 本次获取到的模型数（「像之前一样」= 旧悬浮工具泡 BadgedBox 口径：角标 = 远端获取数，非已挂载数；数字是单独元素，不混进图标）。
@@ -11,6 +21,18 @@
 - **文档**：`design/docs/提供商页面.md` §2/§4/§5 同任务修订（含订正过期的 ProviderTabAction 文件索引行）；FILETREE 3 处同步（SegmentTabAction / Ic_Model_Get 新条目 / ProviderDetailContent）。
 - **验证**：`:core:designsystem` / `:feature:provider` 编译 + provider 单测 10 例全绿 + `lineGate` 硬门通过 + `assembleRelease` 成功；minechat-release-20261027-13-16.apk 已 `adb install -r` 覆盖装机（**数据保留**、零 schema 变更）。
 - **UI 观感归用户**（验收清单见会话汇报；未自行检查界面）。
+
+
+
+## 2026-10-27 · 详情页「内容被压住」确诊自压坍缩：页高不反哺量高（wrapContentHeight 无界量高）
+
+- **症状（用户 + XML）**：撤下限包上机后内容直接被压住——内容盒 [48,2126][1032,2270] 骑在标题栏与底部药丸之间，行全消失。
+- **根因（探针钉死）**：**自指坍缩环**——页 Box 的高度 = 页高动画值，同时又是内层列的测量上限 ⇒「页高←实测←页高」互喂；撤下限后页高会小于结构件自然高，环收紧时把最弱节点压坍。实测两态：有文件页签 **标头被压成 0**（whole=344 比正账少整 56dp，标题骑到内容上）；空页签 **内容被压成 0**（提示消失、整高 176=纯结构件）。有 40% 下限时页高恒 ≥ 结构件自然高，环永不收紧——下限一撤即塌。
+- **改法**：`SheetDetailPage` 页 Box 内层量高列改 `wrapContentHeight(Top, unbounded = true)` **无界量高**——页高动画值永不做测量上限；页 Box 加 `clipToBounds` 只管放置与裁切（瞬态越界收进页内）；壳滚路径视口由 `weight(1f)` 改**显式高度跟页高**（无界列里 weight 不成立；视口只定视口、不参与量高）。
+- **复验（探针实数）**：标头恒 168px；满页签内容 1403px（467dp 封顶界）⇒ 整高 643=80% 封顶、页 595dp=56+467+72 分毫不差；空页签提示回归（内容 60px=20dp）⇒ 整高 196=48+56+20+72；逐条样本 116→173→251 连续爬升——**从第 1 条起每条可见长高**。
+- **文档**：ui-rules §1.5 第 2 条补「页高不反哺量高」立规；FILETREE SheetDetailPage 条目同步。
+- **验证**：三模块编译 + `lineGate` 全绿；探针闸已回落（探针行闸内常驻默认静默）；minechat-release-20261027-13-XX.apk 已 `adb install -r` 覆盖装机（**数据保留**、零 schema 变更）。
+- **UI 观感归用户**（验收清单见会话汇报；探针数字已复核，观感未自行检查）。
 
 
 

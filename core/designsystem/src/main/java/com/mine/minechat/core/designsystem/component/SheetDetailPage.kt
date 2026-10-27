@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -32,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -83,6 +85,10 @@ private val SheetHandleFootprint = 48.dp
  *    超上限后由列表自己滚。
  *  - **量高与占位分家**：一切"吃分配高"的节点（Box 的 min / weight / fill）不得同时是被测节点，
  *    否则视口←页高←实测←视口自指，页高在 40/80 间跳档。
+ *  - **页高不反哺量高**（2026-10-27 撤下限后立）：内层量高列 wrapContentHeight(unbounded) 无界量高，
+ *    页高动画值不得成为任何测量节点的上限——否则「页高←实测←页高」自指环会把最弱节点压坍
+ *    （实测：标头量成 0 骑到内容上 / 空态内容压成 0 提示消失）。页高只管放置与裁切（页 Box clipToBounds），
+ *    滚动视口用显式高度跟页高（只定视口、不参与量高）。
  *
  * 手势 / 键盘在场时冻结页高（视口必须恒定，否则多行输入框的框内滚动会与页面互抢）。
  */
@@ -145,17 +151,28 @@ fun SheetDetailPage(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(pageHeight),
+                .height(pageHeight)
+                // 无界量高后内层可能瞬态超出页高（动画追赶中），收进页内不越界画到页脚带上
+                .clipToBounds(),
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            // **量高不反哺页高**（2026-10-27 撤下限后立规）：本列 wrapContentHeight(unbounded) 无界量高——
+            // 页高动画值绝不能成为标头/内容的测量上限，否则「页高←实测←页高」自指环会把最弱节点
+            // 压坍（实测：标头被压成 0 骑到内容上 / 空态内容被压成 0 提示消失）。
+            // 页高只管放置与裁切；滚动视口用显式高度跟页高（只定视口、不参与量高）。
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .wrapContentHeight(Alignment.Top, unbounded = true),
+            ) {
                 SheetDetailHeader(
                     title = title,
                     onBack = onBack,
                     actions = actions,
                     modifier = Modifier.onSizeChanged { headerPx = it.height },
                 )
+                // 视口显式跟页高（原 weight(1f) 在无界量高列里不成立）；insets 与避让在视口内
                 val baseModifier = Modifier
-                    .weight(1f)
+                    .height((pageHeight - headerDp).coerceAtLeast(0.dp))
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .imePadding()
