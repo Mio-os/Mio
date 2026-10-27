@@ -18,6 +18,7 @@ import androidx.core.content.FileProvider
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.MemoryCategory
+import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.core.model.defaultThinking
@@ -50,6 +51,10 @@ internal fun AttachSheet(
     /** 「思考」详情页整包回传（模板 / 档位表 / 选中位）：分流写见宿主。 */
     onThinkingConfigChange: (ThinkingConfig) -> Unit = {},
     onCompressParamsChange: (targetTokens: Int, keepPercent: Int) -> Unit = { _, _ -> },
+    /** 压缩模型候选（CHAT 型；配置弹窗「模型」分区，2026-10-27 会话入口接入）。 */
+    compressModels: List<ModelInfo> = emptyList(),
+    /** 压缩模型直切（空串 = 解绑，回落聊天模型）。 */
+    onCompressModelChange: (String) -> Unit = {},
     /** 参数（温度 / Top-p）：会话私有配置（2026-10-26），null = 关闭。 */
     onSamplingChange: (temperature: Float?, topP: Float?) -> Unit = { _, _ -> },
     onCompressNow: () -> Unit = {},
@@ -126,7 +131,10 @@ internal fun AttachSheet(
                     ParamsDetailPage(
                         temperature = effectiveConfig?.temperature,
                         topP = effectiveConfig?.topP,
+                        compressModelId = effectiveConfig?.compressModelId.orEmpty(),
+                        compressModels = compressModels,
                         onParamsChange = onSamplingChange,
+                        onCompressModelChange = onCompressModelChange,
                         onBack = { page = ConfigSheetPage.Main },
                     )
                 },

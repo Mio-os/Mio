@@ -204,4 +204,21 @@ internal class ChatMessageOps(
             }
         }
     }
+
+    /**
+     * 配置栏「压缩模型」（2026-10-27 用户令接入会话入口——数据面本就是会话字段、此前会话层无入口）。
+     * 分流写同采样/压缩双值：已建会话 = 写 config 快照；新聊天态 = 直写助手出厂值。
+     * 空串 = 解绑（运行期回落聊天模型）；同值判据只比快照自身，尺子见 [withCompressModel]。
+     */
+    fun onCompressModelChange(modelId: String) {
+        scope.launch {
+            val a = assistantRepo.getById(selection.currentAssistantId.value) ?: return@launch
+            val sid = uiState.value.sessionId
+            if (sid.isNullOrBlank()) {
+                if (modelId != a.compressModelId) assistantRepo.upsert(a.copy(compressModelId = modelId))
+            } else {
+                sessionRepo.updateConfig(sid) { c -> (c ?: SessionConfig.of(a)).withCompressModel(modelId) }
+            }
+        }
+    }
 }

@@ -138,7 +138,10 @@ fun ChatScreen(
     rememberChatSnackbar(viewModel)
     val composer = buildComposerBindings(viewModel, notifyGate, modelName, providerType, contextRing, hazeState,
         effectSettings, bundles.currentAssistantId, { showModelPicker = true },
-        onHomeClick, onTavernBindingClick, sessionToolsContent, sessionMemoryPage, sessionMemoryEditPage, onOpenSubagent)
+        onHomeClick, onTavernBindingClick, sessionToolsContent, sessionMemoryPage, sessionMemoryEditPage,
+        // 压缩模型候选（CHAT 型同一把尺子，与全局配置页/助手页一致；2026-10-27 配置弹窗「模型」分区）
+        models.chatSelectable(),
+        onOpenSubagent)
 
     // 侧边栏打开时返回键优先关抽屉，避免落到返回栈把根页 Chat pop 掉退出 App（对齐 MR）。
     // 栈顶门（2026-10-16 手势被吞根治）：push 配置子页的转场期间若抽屉开着，手势会抢给

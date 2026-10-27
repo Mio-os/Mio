@@ -143,6 +143,9 @@ fun ComposerBar(
         onThinkingSelect = bindings.onThinkingSelect,
         onThinkingConfigChange = bindings.onThinkingConfigChange,
         onCompressParamsChange = bindings.onCompressParamsChange,
+        // 压缩模型（2026-10-27）：配置弹窗「模型」分区接入会话级入口
+        compressModels = bindings.compressModels,
+        onCompressModelChange = bindings.onCompressModelChange,
         onSamplingChange = bindings.onSamplingChange,
         onCompressNow = bindings.onCompressNow,
         // 绑定 tile（2026-10-26 重构）：页内左滑进「注入」详情页（直接显示当前绑定）

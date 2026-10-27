@@ -136,6 +136,8 @@ internal fun buildComposerBindings(
     sessionMemoryPage: @Composable (onBack: () -> Unit, onOpenFile: (String, String, MemoryCategory) -> Unit) -> Unit,
     /** 记忆文件编辑页内容（app 薄壳注入；参数 = 文件名 / 类别 / 会话 id / 返回）。 */
     sessionMemoryEditPage: @Composable (String, MemoryCategory, String, () -> Unit) -> Unit,
+    /** 压缩模型候选（CHAT 型；配置弹窗「模型」分区，2026-10-27 会话入口接入）。 */
+    compressModels: List<ModelInfo>,
     onOpenSubagent: (String) -> Unit,
 ): ComposerBindings = ComposerBindings(
     modelName = modelName,
@@ -160,6 +162,8 @@ internal fun buildComposerBindings(
     onThinkingConfigChange = viewModel::onThinkingConfigChange,
     onCompressParamsChange = viewModel::onCompressParamsChange,
     onSamplingChange = viewModel::onSamplingChange,
+    onCompressModelChange = viewModel::onCompressModelChange,
+    compressModels = compressModels,
     onCompressNow = viewModel::onCompressNow,
     onBindingClick = { onTavernBindingClick(currentAssistantId) },
     sessionToolsContent = sessionToolsContent,

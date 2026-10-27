@@ -55,9 +55,12 @@
     <string name="chat_config_thinking_levels_hint">档名只用于界面显示；值会填进模板的 $ 占位符，留空 = 该键不发送</string>
     <string name="chat_config_thinking_template_hint">模板里的 $名称 在发送时替换为当前档位的值，再深度合并进请求体（非法 JSON = 不注入）</string>
     <string name="chat_config_thinking_preview_hint">只读预览：当前档位替换后的请求体片段</string>
-    <!-- 参数（温度 / Top-p，2026-10-26 进会话私有配置层；留空 = 关闭 = 该键不进请求体） -->
-    <string name="chat_config_params">参数</string>
-    <string name="chat_config_params_section_values">取值</string>
+    <!-- 配置（2026-10-27 由「参数」扩编：模型分区〔压缩模型〕+ 参数分区〔温度 / Top-p，留空 = 关闭 = 该键不进请求体〕） -->
+    <string name="chat_config_params">配置</string>
+    <string name="chat_config_section_model">模型</string>
+    <string name="chat_config_section_params">参数</string>
+    <string name="chat_config_compress_model">压缩模型</string>
+    <string name="chat_config_compress_model_unset">未选择</string>
     <string name="chat_config_sampling_temperature">温度</string>
     <string name="chat_config_sampling_top_p">Top-p</string>
     <string name="chat_config_sampling_off">关闭</string>

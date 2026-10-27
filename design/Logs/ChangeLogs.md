@@ -3,6 +3,16 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-27 · 配置弹窗「参数」扩编「配置」：模型分区接入压缩模型（会话级首入口）+ 参数分区保持
+
+- **用户令**：配置栏「参数」tile 改名「配置」；页内分**模型**（放压缩模型）与**参数**（保持温度 / Top-p）两分区。背景：`SessionConfig.compressModelId` 数据面/解析面（`TaskModelResolver.compressModelId` 优先会话快照）本就是会话级，但此前会话层**无入口**（只有全局配置页 + 助手页能配）。
+- **改法**：
+  ① **tile/页名**：`chat_config_params`「参数」→「配置」；旧「取值」分区名退役，新增「模型」「参数」分区名 + 压缩模型行文案（未选择 = 对齐全局配置页口径）。
+  ② **UI**：`ParamsDetailPage` 扩编——模型分区 = 压缩模型行（右显当前模型名/未选择，点开公共 `ModelSelectSheet`；长按当前项 = 解绑写空串，运行期回落聊天模型；候选 = `chatSelectable()` CHAT 型同一把尺子）；参数分区 = 温度 / Top-p 逐字不动。
+  ③ **写链**：`SessionConfigWrites.withCompressModel`（同值原实例返回；空串 = 解绑）→ `ChatMessageOps.onCompressModelChange`（分流写同采样/压缩双值：已建会话 = 写 config 快照、新聊天态 = 直写助手）→ Host/ViewModel 透传 → `ComposerBindings.compressModels + onCompressModelChange` → AttachSheet → 配置页。候选清单 `models.chatSelectable()` 自 ChatScreen 下发（与主聊天模型弹层/助手页/全局页同尺）。
+- **验证**：三模块编译 + `lineGate` 全绿（ChatGenerationHost 顶爆 300 硬门，就地挤出 2 行弹性）；minechat-release-20261027-15-28.apk 已出包——**装机待手机重连**（adb devices 空）。
+- **UI 观感归用户**（验收清单见会话汇报）。
+
 ## 2026-10-27 · 记忆页验收反馈两修：卡列底部呼吸 ≥10dp + 空态提示水平居中
 
 - **用户抓**（验收 14-16 包）：①静态卡列滚到底**最后一张气泡与底部药丸 0 距离**——壳的避让只保底部栏占位、没给卡列自己留缝；要 ≥10dp、对齐设置页观感；②空态「暂无记忆」**仍左对齐**——壳的占位 Box(contentAlignment) 只管垂直居中，窄子项在满宽列里靠左。

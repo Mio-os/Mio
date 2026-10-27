@@ -49,6 +49,10 @@ data class ComposerBindings(
     val onThinkingConfigChange: (ThinkingConfig) -> Unit = {},
     /** 自动压缩·摘要目标与保留比例（助手级参数，弹窗两个必填输入框即时写库；见 ConfigSection）。 */
     val onCompressParamsChange: (targetTokens: Int, keepPercent: Int) -> Unit = { _, _ -> },
+    /** 压缩模型候选（CHAT 型；配置弹窗「模型」分区，2026-10-27 会话入口接入）。 */
+    val compressModels: List<com.mine.minechat.core.model.ModelInfo> = emptyList(),
+    /** 压缩模型直切（空串 = 解绑，回落聊天模型；分流写见宿主）。 */
+    val onCompressModelChange: (String) -> Unit = {},
     /** 采样（温度 / Top-p）：会话私有配置（2026-10-26），null = 关闭 = 该键不进请求体。 */
     val onSamplingChange: (temperature: Float?, topP: Float?) -> Unit = { _, _ -> },
     /** 自动压缩·「立即压缩」：压当前显示会话，Skip / 失败均有 Snackbar 回音（见 [ChatCompressor]）。 */

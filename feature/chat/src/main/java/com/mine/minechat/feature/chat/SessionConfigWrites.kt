@@ -53,6 +53,13 @@ internal fun SessionConfig.withCompressParams(targetTokens: Int, keepPercent: In
     else copy(compressTargetTokens = targetTokens, compressKeepPercent = keepPercent)
 
 /**
+ * 压缩模型直切（2026-10-27 配置弹窗「模型」分区接入会话级）：同值 = 原实例返回；
+ * 空串 = 解绑（运行期 [TaskModelResolver.compressModelId] 回落聊天模型）。
+ */
+internal fun SessionConfig.withCompressModel(modelId: String): SessionConfig =
+    if (modelId == compressModelId) this else copy(compressModelId = modelId)
+
+/**
  * 采样双值直切（温度 / Top-p，2026-10-26 进会话私有配置层）：两值与**本快照**相同 = 原实例返回；
  * `null` 是**显式值**（关闭 = 该键不进请求体），不是「未配置」，故判据是 `==` 而非「非空才比」。
  */
