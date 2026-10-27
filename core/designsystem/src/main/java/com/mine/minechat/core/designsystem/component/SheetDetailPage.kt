@@ -79,6 +79,9 @@ fun SheetDetailPage(
     actions: @Composable RowScope.() -> Unit = {},
     /** 内容是否由页面壳提供外层滚动（默认 true）。内容自带滚动容器时传 false（禁同轴双滚）。 */
     contentScrollable: Boolean = true,
+    /** 内容自带滚动（contentScrollable=false）时**无法量内容高**，用本参数显式给页高比例
+     *  （null = 上限 80%）。能走 contentScrollable=true 的页面别用它——那才是按内容自适应的正统路径。 */
+    fixedHeightFraction: Float? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -102,8 +105,11 @@ fun SheetDetailPage(
 
         var frozen by remember { mutableStateOf<Dp?>(null) }
         LaunchedEffect(freeze) { frozen = if (freeze) animated else null }
-        // 内容自带滚动的页面（记忆页 LazyColumn）固定占满上限：外层不滚 ⇒ 不存在「视口被手势拉扯」
-        val pageHeight = if (!contentScrollable) maxHeightCap else frozen ?: animated
+        // 内容自带滚动的页面无法「量内容」（容器 fillMaxSize）⇒ 由调用方显式给比例，避免自指循环
+        val pageHeight = when {
+            !contentScrollable -> maxHeight * (fixedHeightFraction ?: DetailMaxHeightFraction)
+            else -> frozen ?: animated
+        }
         // 内容区的**最小高** = 页高 − 头部 − 页脚避让：短内容靠它在内容区**上下居中**（空态居中），
         // 长内容自然超过它 ⇒ 该下限失效、列内滚动
         val innerMinHeight = (pageHeight - headerDp - clearance).coerceAtLeast(0.dp)
@@ -151,7 +157,9 @@ fun SheetDetailPage(
                     }
                 } else {
                     // 页面自身不滚：内容自己持滚动（记忆页 MemoryTabBody 自带 verticalScroll + LazyColumn，
-                    // 再套外层滚动会「同轴双滚 + LazyColumn 在无界高里测量」直接炸）
+                    // 再套外层滚动会「同轴双滚 + LazyColumn 在无界高里测量」直接炸）。
+                    // 高 = 内容高，夹 [40%, 80%]；由容器上的 onSizeChanged 计量（内容自带滚动的页面
+                    // 在空态时会自己 weight(1f) 铺满，量到的就是它要的高度）
                     Column(
                         modifier = baseModifier,
                         verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),

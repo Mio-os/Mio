@@ -2,7 +2,9 @@ package com.mine.minechat.feature.memory
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
@@ -72,8 +74,10 @@ fun SessionMemorySheetPage(
     SheetDetailPage(
         title = stringResource(R.string.memory_title_session),
         onBack = onBack,
-        // 记忆内容自带滚动（MemoryTabBody: verticalScroll + LazyColumn）⇒ 页面壳不再套外层滚动
-        contentScrollable = false,
+        // 记忆正文（MemoryTabBody）按页签自持滚动；页面壳统一提供外层滚动 + 按内容量夹页高。
+        // ⚠ 必须 true：contentScrollable=false 时壳拿不到「内容自然高」（容器 fillMaxSize），
+        // 只能靠调用方猜比例 = 又一次写死高度（2026-10-27 用户第三次抓图）。
+        contentScrollable = true,
         actions = {
             IconButton(onClick = { showCreateDialog = true }) {
                 Icon(AppIcons.Add, contentDescription = stringResource(R.string.memory_tab_add_file))
@@ -117,14 +121,18 @@ fun SessionMemorySheetPage(
                 .clipToBounds(),
         ) { animatedTab ->
             val category = memoryCategoryOfTab(animatedTab)
-            MemoryTabBody(
-                category = category,
-                shown = shownByCategory[category].orEmpty(),
-                onFileClick = { name, cat -> sid?.let { onOpenFile(it, name, cat) } },
-                onTogglePin = viewModel::setPinned,
-                onMove = viewModel::onMove,
-                onDragFinished = viewModel::onDragFinished,
-            )
+            // 页签内容占满内容区（AnimatedContent 默认按内容高收口 ⇒ 空态 Box 的 weight(1f) 拿不到高度、
+            // 提示会贴底）；fillMaxSize 后 MemoryTabBody 的空态居中在整个内容区成立
+            Column(modifier = Modifier.fillMaxSize()) {
+                MemoryTabBody(
+                    category = category,
+                    shown = shownByCategory[category].orEmpty(),
+                    onFileClick = { name, cat -> sid?.let { onOpenFile(it, name, cat) } },
+                    onTogglePin = viewModel::setPinned,
+                    onMove = viewModel::onMove,
+                    onDragFinished = viewModel::onDragFinished,
+                )
+            }
         }
     }
 
