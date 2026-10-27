@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
@@ -19,14 +18,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,21 +46,27 @@ import com.mine.minechat.core.model.log.ProbeGate
 // 详情页私有尺寸（集中声明，ui-rules §3.7）
 private val DetailHeaderMinHeight = 56.dp
 private val DetailHeaderIconSize = 24.dp
-private val DetailHeaderActionPadding = 12.dp
 
-/** 页高比例区间：[40%, 80%] 可用高（2026-10-26 用户令）。 */
+/** 整高比例区间：[40%, 80%] 整个弹窗可见高（2026-10-26 用户令；2026-10-27 计量单位定稿，见 KDoc）。 */
 private const val DetailMinHeightFraction = 0.4f
 private const val DetailMaxHeightFraction = 0.8f
 
 /**
+ * M3 ModalBottomSheet 拖把手柄的占位高（2026-10-27 XML 实测 144px @ density 3.0 = 48dp）。
+ * 把手在页外由弹窗壳持有、不归本件布局，但**计入 40/80 的整高账**（用户令：内容 + 底部 + 顶部 + 拖把 = 整高）。
+ */
+private val SheetHandleFootprint = 48.dp
+
+/**
  * **弹窗内详情页公共壳**（2026-10-26 上提 designsystem）：标头 + 内容区 + 可选叠底页脚。
  *
- * ## 页高 = **连续钳制**（2026-10-27 用户令重申三则）
- * 页高 = 标头高 + **内容自然高** + 页脚避让，再**夹到** `[可用高 × 40%, 可用高 × 80%]`：
- *  - 自然高低于 40% ⇒ 页高 = 40%（短内容页落此下限，壳在内容区把内容双轴居中）；
- *  - 自然高高于 80% ⇒ 页高 = 80%（封顶，内容在内部滚动）；
- *  - 区间内 ⇒ 页高贴内容**连续**变化（少一行矮一点、多一行高一点）。
- * 40/80 是钳子的两个**夹面**，不是两个**档位**：页高路径上禁止任何按空/非空分档的 `if`，
+ * ## 计量单位 = **整个弹窗可见高**（2026-10-27 用户令定稿）
+ * 「40% / 80%」钳的是**整高** = 拖把手柄 + 标题栏 + 内容滚动区 + 底部导航栏占位：
+ *  - 整高自然值低于 40% ⇒ 整高 = 40%；高于 80% ⇒ 整高 = 80%；区间内贴内容**连续**变化；
+ *  - 内容滚动区严格在**标题栏下缘 ⇆ 底部导航栏上缘**之间——底部栏是悬浮件，
+ *    其占位带（[clearance]）底下看不到内容，**不是内容滚动区**，只作真实占位进整高账；
+ *  - 把手在页外 ⇒ 页高 = 钳后整高 − [SheetHandleFootprint]。
+ * 40/80 是钳子的两个**夹面**，不是两个**档位**：整高路径上禁止任何按空/非空分档的 `if`，
  * 也禁止 fill/weight 撑满被测节点（量到"分配高" = 档位化的另一条路，两条都会退化成
  * "不是 40% 就是 80%"——2026-10-27 事故）。
  *
@@ -72,7 +74,7 @@ private const val DetailMaxHeightFraction = 0.8f
  *  - [contentScrollable] = true（默认）：壳提供外层 `verticalScroll`（子级无界高 ⇒ 量到自然高）；
  *    `Box(heightIn(min = 内容区高), Center)` 负责短内容居中，内层 wrap-content 列才是被测节点。
  *  - [contentScrollable] = false：内容自带滚动（LazyColumn 列表）——壳给
- *    `Box(heightIn(min = 内容区高, max = 80% 内容区高), Center)` 的**有界**容器
+ *    `Box(heightIn(min = 内容区高, max = 封顶内容区高), Center)` 的**有界**容器
  *    （LazyColumn 无界高里会炸），内层 wrap-content 列同样是被测节点：少则矮、多则高、
  *    超上限后由列表自己滚。
  *  - **量高与占位分家**：一切"吃分配高"的节点（Box 的 min / weight / fill）不得同时是被测节点，
@@ -93,9 +95,13 @@ fun SheetDetailPage(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val minHeight = maxHeight * DetailMinHeightFraction
-        val maxHeightCap = maxHeight * DetailMaxHeightFraction
-        // 页脚避让 = 药丸高（36 + 2×4）+ 底边距 28dp = 页脚真实占位
+        // 计量单位 = 整个弹窗可见高 = 把手占位 + 页高（页高 = 标题栏 + 内容滚动区 + 底部导航栏占位）。
+        // 40/80 钳「整高」（2026-10-27 用户令：内容 + 底部 + 顶部 + 拖把，整个高度是 40~80），
+        // 把手在页外 ⇒ 页高 = 钳后整高 − 把手占位。
+        val sheetAvail = maxHeight + SheetHandleFootprint
+        val wholeFloor = sheetAvail * DetailMinHeightFraction
+        val wholeCap = sheetAvail * DetailMaxHeightFraction
+        // 页脚避让 = 药丸高（36 + 2×4）+ 底边距 28dp = 底部导航栏真实占位（悬浮带，不是内容滚动区）
         val footerClearance = Dimens.segmentTabHeight + Dimens.segmentTabInnerPadding * 2 + Dimens.segmentTabBottomMargin
         val clearance = if (bottomBar != null) footerClearance else Dimens.spacingL
         val density = LocalDensity.current
@@ -109,27 +115,29 @@ fun SheetDetailPage(
 
         val headerDp = with(density) { headerPx.toDp() }
         val contentDp = with(density) { contentPx.toDp() }
-        // 页高 = 标头 + 实测内容自然高 + 页脚避让，**无条件**夹 [40%, 80%]（2026-10-27 用户令重申三则：
-        // 低于 40% ⇒ 40%、高于 80% ⇒ 80%、区间内贴内容连续升高）。下限不许按空/非空分档——
-        // 「短内容页与空态同落 40%」本就是钳制语义，不是 bug，改成分档 = 退化成两端跳。
-        val target = (headerDp + contentDp + clearance).coerceIn(minHeight, maxHeightCap)
+        // 整高 = 把手 + 标头 + 实测内容自然高 + 底部导航栏占位，**无条件**夹 [40%, 80%] 整高
+        // （2026-10-27 用户令定稿三则：低于 40% ⇒ 40%、高于 80% ⇒ 80%、区间内贴内容连续升高）。
+        // 下限不许按空/非空分档——「短内容页与空态同落 40%」本就是钳制语义，不是 bug。
+        val whole = (SheetHandleFootprint + headerDp + contentDp + clearance).coerceIn(wholeFloor, wholeCap)
+        val target = whole - SheetHandleFootprint
         val animated by animateDpAsState(target, label = "sheetDetailHeight")
 
         var frozen by remember { mutableStateOf<Dp?>(null) }
         LaunchedEffect(freeze) { frozen = if (freeze) animated else null }
         val pageHeight = frozen ?: animated
-        // 取证探针（随全局 ProbeGate，默认关）：量高链路全数字——40/80 钳制诊断专用（2026-10-27 临时开）
+        // 取证探针（随全局 ProbeGate，默认关）：整高链路全数字——40/80 钳制诊断专用（2026-10-27 挂）
         if (ProbeGate.ON) android.util.Log.d(
             "SheetDetailProbe",
-            "avail=${maxHeight.value.toInt()}dp screen=${LocalConfiguration.current.screenHeightDp}dp " +
-                "floor=${minHeight.value.toInt()}dp cap=${maxHeightCap.value.toInt()}dp " +
-                "header=${headerPx}px content=${contentPx}px clearance=${clearance.value.toInt()}dp " +
-                "target=${target.value.toInt()}dp page=${pageHeight.value.toInt()}dp " +
-                "frozen=${frozen != null} scrollable=$contentScrollable",
+            "sheet=${sheetAvail.value.toInt()}dp avail=${maxHeight.value.toInt()}dp " +
+                "screen=${LocalConfiguration.current.screenHeightDp}dp " +
+                "floor=${wholeFloor.value.toInt()}dp cap=${wholeCap.value.toInt()}dp " +
+                "handle=${SheetHandleFootprint.value.toInt()}dp header=${headerPx}px content=${contentPx}px " +
+                "clearance=${clearance.value.toInt()}dp whole=${whole.value.toInt()}dp " +
+                "page=${pageHeight.value.toInt()}dp frozen=${frozen != null} scrollable=$contentScrollable",
         )
-        // 内容区可用高（页高 − 标头 − 页脚避让）：短内容靠它上下居中；自带滚动的内容靠它当滚动上限
+        // 内容区可用高（页高 − 标头 − 底部导航栏占位）：短内容靠它上下居中；自带滚动的内容靠它当滚动上限
         val innerHeight = (pageHeight - headerDp - clearance).coerceAtLeast(0.dp)
-        val innerMaxAtCap = (maxHeightCap - headerDp - clearance).coerceAtLeast(0.dp)
+        val innerMaxAtCap = (wholeCap - SheetHandleFootprint - headerDp - clearance).coerceAtLeast(0.dp)
 
         Box(
             modifier = Modifier
@@ -242,52 +250,5 @@ private fun SheetDetailHeader(
                 .padding(start = Dimens.spacingXs),
         )
         actions()
-    }
-}
-
-/**
- * 详情页分区：小标题（primary titleSmall，右可带动作）+ surfaceBright 圆角卡。
- * 与助手思考子页四分区同构，但本件自持于 designsystem（chat 弹窗各详情页 + 记忆 sheet 页共用）。
- */
-@Composable
-fun SheetDetailSection(
-    title: String,
-    actionLabel: String? = null,
-    onAction: () -> Unit = {},
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = Dimens.cardGroupTitleStart),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.weight(1f),
-            )
-            if (actionLabel != null) {
-                TextButton(
-                    onClick = onAction,
-                    contentPadding = PaddingValues(horizontal = DetailHeaderActionPadding, vertical = 0.dp),
-                ) {
-                    Text(actionLabel, style = MaterialTheme.typography.labelLarge)
-                }
-            }
-        }
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(Dimens.cardGroupCorner),
-            color = MaterialTheme.colorScheme.surfaceBright,
-        ) {
-            Column(
-                modifier = Modifier.padding(Dimens.spacingM),
-                verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
-                content = content,
-            )
-        }
     }
 }
