@@ -12,6 +12,8 @@
     <string name="tools_local_group_moegirl_desc">萌娘百科专用搜索</string>
     <string name="tools_local_group_hanime">Hanime1</string>
     <string name="tools_local_group_hanime_desc">Hanime平台里番动漫搜索</string>
+    <string name="tools_local_group_webgrab">网页抓取</string>
+    <string name="tools_local_group_webgrab_desc">抓取网页正文（可执行页面 JS）</string>
     <string name="tools_local_group_knowledge">RAG 搜索</string>
     <string name="tools_local_group_knowledge_desc">检索本地知识库文档</string>
     <string name="tools_local_group_workenv">工作环境</string>

@@ -25,6 +25,7 @@ import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.ToolSource
 import com.mine.minechat.core.tools.local.HANIME_TOOL_ID
 import com.mine.minechat.core.tools.local.MOEGIRL_TOOL_ID
+import com.mine.minechat.core.tools.local.webgrab.WEBGRAB_TOOL_ID
 import com.mine.minechat.feature.tools.R
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -126,6 +127,7 @@ private fun CardGroupScope.toolSetItem(toolSet: ToolSet, onClick: (String) -> Un
 private fun toolSetSubtitle(id: String): String? = when (id) {
     MOEGIRL_TOOL_ID -> stringResource(R.string.tools_local_group_moegirl_desc)
     HANIME_TOOL_ID -> stringResource(R.string.tools_local_group_hanime_desc)
+    WEBGRAB_TOOL_ID -> stringResource(R.string.tools_local_group_webgrab_desc)
     KNOWLEDGE_TOOL_ID -> stringResource(R.string.tools_local_group_knowledge_desc)
     WORKENV_TOOL_ID -> stringResource(R.string.tools_local_group_workenv_desc)
     IMAGE_TOOL_ID -> stringResource(R.string.tools_local_group_image_desc)
@@ -140,6 +142,7 @@ private fun toolSetSubtitle(id: String): String? = when (id) {
 internal fun toolSetDisplayName(id: String): String = when (id) {
     MOEGIRL_TOOL_ID -> stringResource(R.string.tools_local_group_moegirl)
     HANIME_TOOL_ID -> stringResource(R.string.tools_local_group_hanime)
+    WEBGRAB_TOOL_ID -> stringResource(R.string.tools_local_group_webgrab)
     KNOWLEDGE_TOOL_ID -> stringResource(R.string.tools_local_group_knowledge)
     WORKENV_TOOL_ID -> stringResource(R.string.tools_local_group_workenv)
     IMAGE_TOOL_ID -> stringResource(R.string.tools_local_group_image)
@@ -157,6 +160,7 @@ private fun LocalToolsScreenPreview() {
             toolSets = listOf(
                 ToolSet(id = MOEGIRL_TOOL_ID, tools = listOf(mockTool("moegirl_search", "搜索ACG、二次元、动漫、游戏相关条目"))),
                 ToolSet(id = HANIME_TOOL_ID, tools = listOf(mockTool("hanime_search", "Hanime平台里番动漫搜索，返回列表"))),
+                ToolSet(id = WEBGRAB_TOOL_ID, tools = listOf(mockTool("url_content", "抓取网页内容并清洗成 Markdown/HTML/纯文本"))),
                 ToolSet(id = KNOWLEDGE_TOOL_ID, tools = listOf(mockTool("search_knowledge", "检索知识库中的文档资料"))),
                 ToolSet(id = WORKENV_TOOL_ID, tools = listOf(mockTool("workenv_list_files", "列出工作环境目录下的文件与子目录"))),
                 ToolSet(id = IMAGE_TOOL_ID, tools = listOf(mockTool("generate_image", "生成一张图片并直接展示给用户"))),

@@ -22,12 +22,14 @@ import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.WorkEnv
 import com.mine.minechat.core.tools.local.HANIME_TOOL_ID
 import com.mine.minechat.core.tools.local.MOEGIRL_TOOL_ID
+import com.mine.minechat.core.tools.local.webgrab.WEBGRAB_TOOL_ID
 import com.mine.minechat.feature.tools.R
 import com.mine.minechat.feature.tools.component.AgentToolsSection
 import com.mine.minechat.feature.tools.component.ImageModelBindDialog
 import com.mine.minechat.feature.tools.component.ImageToolsSection
 import com.mine.minechat.feature.tools.component.KnowledgeBindDialog
 import com.mine.minechat.feature.tools.component.MemoryToolsSection
+import com.mine.minechat.feature.tools.component.SearchToolsSection
 import com.mine.minechat.feature.tools.component.WorkEnvBindDialog
 import com.mine.minechat.feature.tools.component.WorkEnvToolsSection
 import org.koin.androidx.compose.koinViewModel
@@ -107,35 +109,13 @@ fun AssistantLocalToolsScreen(
     }
 }
 
-/** 搜索分区（无状态纯函数，Preview 用）：萌娘百科在上、Hanime1 在下；助手页与会话页共用（#54 internal）。 */
+/** 搜索分区（无状态纯函数，Preview 用）；实现住 [SearchToolsSection]，助手页与会话页共用（#54 internal）。 */
 @Composable
 internal fun LocalToolsContent(
     config: SessionConfig?,
     onToggleTool: (String, Boolean) -> Unit,
 ) {
-    val c = config ?: return
-    CardGroup(title = { Text(stringResource(R.string.tools_local_section_search)) }) {
-        item(
-            headlineContent = { Text(stringResource(R.string.tools_local_group_moegirl)) },
-            supportingContent = { Text(stringResource(R.string.tools_local_group_moegirl_desc)) },
-            trailingContent = {
-                Switch(
-                    checked = c.localTools.contains(MOEGIRL_TOOL_ID),
-                    onCheckedChange = { onToggleTool(MOEGIRL_TOOL_ID, it) },
-                )
-            },
-        )
-        item(
-            headlineContent = { Text(stringResource(R.string.tools_local_group_hanime)) },
-            supportingContent = { Text(stringResource(R.string.tools_local_group_hanime_desc)) },
-            trailingContent = {
-                Switch(
-                    checked = c.localTools.contains(HANIME_TOOL_ID),
-                    onCheckedChange = { onToggleTool(HANIME_TOOL_ID, it) },
-                )
-            },
-        )
-    }
+    SearchToolsSection(config = config, onToggleTool = onToggleTool)
 }
 
 /** 知识分区：RAG 搜索开关 + 绑定知识库行（副标题显示已绑库名 / 未绑定）；助手页与会话页共用（#54 internal）。 */
@@ -181,7 +161,7 @@ internal fun KnowledgeToolsContent(
 private fun AssistantLocalToolsPreview() {
     MineChatTheme {
         val config = SessionConfig(
-            localTools = listOf(MOEGIRL_TOOL_ID),
+            localTools = listOf(MOEGIRL_TOOL_ID, WEBGRAB_TOOL_ID),
             knowledgeBaseId = "kb1", workenvId = "env1", imageModelId = "img1",
         )
         val kbs = listOf(KnowledgeBase(id = "kb1", name = "世界观设定"))

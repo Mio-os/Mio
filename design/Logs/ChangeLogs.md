@@ -3,6 +3,59 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-28 · 新增本地工具「网页抓取 url_content」：无界面 WebView 执行页面 JS + 四参清洗（不封装搜索）
+
+- **用户令**：把 TestAPK 里「WebView 进 URL → 执行站点动态 JS → 清洗成 Markdown/HTML」的验证原型，封成一个**不显示页面**的本地搜索/取页工具；**不封装 search**（「让用户自己去写提示词，用谷歌 search 这个路径，搜索内容也让他自己写，我们只提供整体框架」）；工具四个参数 = `url` / `format` / `slice`（截取前多少）/ `script`（行区间或正则）。原件 `D:\Mine\TestAPK` 保持原貌未动。
+- **新增 `core:tools/local/webgrab/` 八件**（`url_content` 单工具，组 id `webgrab`）：`WebGrabTools`（工具壳 + 四参解析 + `webGrabTools(context)`）/ `WebGrabEngine`（Mutex 串行闸 + 常量真源）/ `WebGrabSession`（单次抓取状态机，主线程）/ `WebGrabScript`（三档注入脚本）/ `WebGrabFilter`（tidyMarkdown + 截取 + 行/正则筛选）/ `WebGrabComposer`（顺序编排 + 头尾 + 失败文案）/ `WebGrabUrl`（协议闸）/ `WebGrabJsUnescape`（回执解包）。可测纯逻辑与真机部分彻底分层 ⇒ 84 例单测全在 JVM 跑。
+- **关键契约（改动前必读）**：① **detached WebView 必须显式给 `MATCH_PARENT` LP + 手动 `measure/layout`**（宽=屏宽、高=3 屏）——测量约束不等于 LayoutParams，缺了视口高会被填 0，懒加载/IntersectionObserver 的站点直接抓空；同款手法在本仓 `RichHtmlDirectEngine` 已真机跑通。② **判稳用轮询 `textContent.length`**（每 250ms、连续两次相同且 >0 即抓，上限 16 轮），替换 TestAPK 的死等 600ms——后者在 gutenberg 章节页实测抓到空壳 `<body></body>`。③ **HTML 档零清洗**（用户明确「如果是 HTML 就直接返回 HTML」），Markdown 档才走正文容器挑选 + 噪声删除 + Turndown。④ **顺序不可调换**：抓 → 格式 → 第 3 参截取 → 第 4 参脚本（用户语义：「对截取的内容进行正则匹配」）。⑤ **单终态 `finished`**：超时/页面事件/JS 回执/取消一律丢弃，`onRenderProcessGone` 必须返回 true 否则整个 App 被判崩溃。⑥ **单实例 + 用完即毁**，不建池不常驻（渲染进程内存让给聊天页富内容）。⑦ 出口上限 24K ⇒ `slice`/`script` 不是锦上添花而是必需（模型自己分段取）。
+- **触点**：`app/di/AppModules.kt`（`localTools += webGrabTools(androidContext())`，插在 hanimeTools 后）→ `feature:tools` 三处（列表页名称/副标题 + 助手开关页搜索分区第三行）→ `feature:chat` 的 `READ_ONLY_TOOLS` 加 `url_content`（纯读可并发）。
+- **顺带拆件（守 200 行软门）**：`AssistantLocalToolsScreen.kt` 原 205 行本就超软上限，加一行开关涨到 224 ⇒ 搜索分区抽到 `component/SearchToolsSection.kt`（与 `AgentToolsSection` 同款惯例），主文件降到 188 行，`*Screen.kt` 超软上限数 13 → 12。同时发现 `CardGroup` 的 content lambda **不是 `@Composable` 上下文**（`stringResource` 必须在其外解析后传入），该写法已固化为分区组件惯例。
+- **外来源码**：新建 `core/tools/NOTICE.md` 登记 `src/main/assets/turndown.js`（mixmark-io/turndown 浏览器构建，MIT，26,759 字节 + sha256 `AE3605EB…2CD38`；未改源码，升级 = 整文件替换并更新哈希）。
+- **验证**：`:core:tools:testDebugUnitTest` **84 例 0 失败**（webgrab 47 + 原有 37）；`:core:tools` / `:feature:tools` / `:feature:chat` / `:app` 编译全绿；`lineGate` 硬门通过。**未出包未装机**——真机验收清单见方案 §4.2（重点：动态 JS 页 html 档能否看到已填充内容、谷歌 `/search` 返回结果页还是 CAPTCHA 页、取消不崩、超时可读）。
+- **文档**：方案档案 `design/功能/网页抓取工具/方案.md`（§1 拍板 D1–D7 / §2 取证 / §3 设计 / §4 验收 / §5 风险 D9–D14 / §6 实施记录）；FILETREE 同步（core:tools 新增 webgrab 八件 + assets + NOTICE + 测试）；全局台账挂 58 号。
+
+## 2026-10-27 · 修「全局配置页快速连点卡手」：翻页器同步闸（只认手势落定）
+
+- **用户报**：全局配置页底部三药丸快速连点「卡手」——药丸反向弹、页面被拽回/黏住；记忆页同一颗药丸毫不卡。
+- **定位**：两页同一颗 `SegmentTabRow`、同一套弹簧，差别只在全局配置页额外套了 `swipeable = true`。骨架此处是**双向同步**（药丸 → Pager、Pager 落定 → 页签），而 `animateScrollToPage` 走 `ScrollableState.scroll(MutatePriority.Default)`——**后一击拦腰取消前一击**；取消/重启之间 `isScrollInProgress` 短暂回落、`settledPage`（`derivedStateOf`：滚动中读基线快照、停止后才读 `currentPage`）随之抖一次。旧守卫把这个**过路落定**当成「这一击没生效」回写成页签，反过来改掉点击意图并重启翻页动画 ⇒ 连点时观感即「反向弹 + 被拽回」。记忆页无 Pager 层，故无此路径。
+- **修法（骨架层，零 API 变化）**：新增 internal **`SwipeTabSync`**（`SettingsTabsPager.kt`，`SwipeableTabsContent` 同日自骨架文件拆出，守 300 行硬门）——**只认手势造成的落定**：拖拽结束（`pagerState.interactionSource` 的 `DragInteraction.Stop/Cancel`，已核 Pager 把它接进 `scrollableArea`）记一次待消化手势，落定时消费掉才回写；**药丸点击则作废悬挂手势**，程序化翻页的过路落定一律静默。删掉旧的 `currentPageOffsetFraction != 0f` 精确浮点守卫（亚像素残差会白翻一次滚动状态），改为点击前检「已在正位（`currentPage == 目标` 且偏移 < ε）即跳过」。回写改读 `rememberUpdatedState`（长命 effect 里闭包捕获的是首次组合那一份，旧写法本身也是错的）。
+- **【已撤回的一刀】第二因（重组成本）不成立，实改后撤回**：一度给 `GlobalConfigUiState` / `GlobalConfigActions` 补 `@Stable`（理由是「含 List 被 Compose 判 unstable ⇒ 三份页签体每击全量重跑」）。逐字节复核否决：本项目 Kotlin 2.4.21 **强跳过（strong skipping）默认开启**，编译器对这两个未标 `@Stable` 的类本就发 `Composer.changedInstance`（按实例身份比）——无 `@Stable` 的基线字节码里 `state` 参数同样是 `changedInstance`。故 `state`（stateIn 同一实例）与 `actions`（`remember(viewModel)` 单例）在点击时**本来就跳过**，那处重跑不存在，两处注解已整体回退，不留无用装饰。
+- **文档**：`design/docs/全局配置页实现.md` §2 换掉旧「双检」口径并补同步契约、§3 件表加骨架行；FILETREE 一条（新增 `SettingsTabsPager.kt` + 测试）。
+- **验证**：`:app:compileDebugKotlin` 全绿；`lineGate` 硬门通过（改动文件 108/197/100 行）；`core:designsystem:testDebugUnitTest` + `feature:globalconfig:testDebugUnitTest` 全绿（含新增 `SwipeTabSyncTest` **5 例**，已核 `TEST-*.xml` 的 tests/failures 与用例名）。**按用户令未出包、未装机**。UI 观感归用户（验收清单见会话汇报）。
+
+## 2026-10-27 · 全局配置注入/功能绑定改助手同款胶囊行 + 拔说明文字
+
+- **用户令**：注入绑定「提示词注入」四行（注入方式/预设/世界书/正则）与功能绑定两行（知识库/工作环境）照助手「Tavern 绑定」同款——**标题 + 宽胶囊（绑定名或「未绑定」）+ 点行开弹层 + 长按解绑**；功能绑定补分区标题「功能绑定」；新建助手自任意入口物化这份默认（`AssistantRepositoryImpl` 种子块既有机制，`applyTo` 覆盖全部注入/功能键，零改动即成立）；**「这些提示全都不要」——说明文字一律不加**。
+- **行样式**：注入/功能六行 supporting 从行级文字改公共 `WideCapsule` 宽胶囊（= BindingBubble 内芯同件）；注入方式二选一弹层与胶囊显当前模式照旧；预设不设解绑（永远有一份）、世界书/正则/知识库/工作环境长按解绑照旧。
+- **拔提示**：①全局页每页签顶部说明行（`global_config_caption`）整条撤除（顶距留 spacingS 呼吸位）；②全局「上下文压缩」三行说明副标题撤（值胶囊保留，手动下触发行胶囊「—」）；③助手「压缩方式」行说明撤（助手触发/保留行的 token 换算副标题为方案 §3.5 既有设计，保留）；④模型行副标题保留（用户明令结构第 2 项）。
+- **验证**：`lineGate` + assistant/globalconfig 编译绿 + 两 feature 单测绿。**未出包未装机**（延续批次口径）。
+
+## 2026-10-27 · 上下文压缩独立分区（助手 + 全局配置同款三项）：手动/自动枚举居首 + 触发/保留比例
+
+- **用户令**：助手「参数设置」里的压缩拆出**独立分区「上下文压缩」**，三项 = ①「手动还是自动」枚举（居首）②触发比例 ③保留比例；全局配置「模型配置」页签**加同款分区**。
+- **存储零新增（枚举是派生值）**：手动 ⇔ `compressTriggerPercent = OFF(0)`、自动 ⇔ `>0`——自动压缩判定与聊天页「立即压缩」（恒可用）本就是这个语义，管线/落库/Room 全零改动。切「自动」= 关着落新常量 `DEFAULT_COMPRESS_TRIGGER_PERCENT = 75`（core:model，档内合法）、已开着保持原档；切「手动」= 归零。
+- **公共件上提（两次法则）**：助手私有压缩档位表（触发/保留滚轮条目与索引换算）上提 designsystem 新公共件 **`CompressWheels`**——**表内无「关闭」档**（关自动的语义由方式枚举承担，不再藏在触发滚轮首档；OFF/脏值落首档防越界）；助手/全局配置两分区共用。
+- **助手**：`ParamSettingSection` 只剩温度/Top-p/思考；新 `CompressSection` 独立分区（方式行 pill 手动/自动 + 触发行〔手动下停用、胶囊「—」〕+ 保留行）；`ConfigSheet` 增 `CompressMode`（七弹层），`CompressSheets` 分家（方式 SingleOptionPickerDialog + 两滚轮吃 CompressWheels）；VM 增 `onCompressModeChange`。
+- **全局配置**：原「上下文压缩」弹窗入口行（CompressParamsDialog，摘要目标+保留两框）整条退役——`global_config_compress` 改当分区小标题，Picker 枚举 `Compress` 拆成 `CompressMode/CompressTrigger/CompressKeep` 三弹层；VM 写口 `onCompressParamsChange` → `onCompressModeSelect/TriggerSelect/KeepSelect`；`GlobalConfigOptions` 的压缩区间随弹窗退役。⚠ 种子 `compressTargetTokens` 自此在本页不可编（仍随种子物化、聊天页会话级弹窗照旧可编）。
+- **验证**：`lineGate` + core:model/designsystem/assistant/globalconfig 编译绿；globalconfig 单测 7 例绿（压缩例改版：切自动落 75/切手动归零/三键独立/再切自动回落默认档）+ assistant 单测绿。**未出包未装机**（延续上一批「不出包」口径）。
+
+## 2026-10-27 · 全局配置「模型选择」改助手同款模型行（标题+副标题+气泡）+ ChatModelCapsule 上提公共件 ModelCapsule
+
+- **用户令**：全局配置「模型选择」三行（聊天/压缩/生图）照助手页「模型设置」的写法——标题 + 副标题 + 气泡（内容在一个气泡里）；先这么做，**不出包**（装机等下一批）。
+- **上提（两次法则）**：助手私有 `ChatModelCapsule`（品牌 logo + 模型名宽胶囊，空名 → 占位图标 +「未选择」次色）上提 `core:designsystem` 新公共件 **`ModelCapsule.kt`**（`noneText` 参数化）；助手 `ModelSettingSection` 两行改消费公共件（传「未选择」），行为逐字不变；孤儿导入/私有尺寸/随件 Preview 一并清退。
+- **页面**：`GlobalConfigSections.GlobalModelTab` 三行 supporting 从「行级文字」改 **副标题（labelMedium 次色）+ ModelCapsule 气泡**（助手同款间距 spacingS）；新增三条副标题文案（聊天 =「新建助手时默认携带的聊天模型」/ 压缩 = 助手同词「单独配置的模型，未选择则压缩不可用」/ 生图 =「用于生成图片的模型」）。
+- **验证**：`lineGate` + designsystem/assistant/globalconfig 编译绿 + 两 feature 单测绿。**未出包未装机**（用户令）。
+
+## 2026-10-27 · 全局配置页改真·左右翻页器（SettingsTabsPage 新增 swipeable 模式）
+
+- **用户令**：全局配置页页签切换不要 AnimatedContent 假滑，**「我也要左右翻页器」**——横拖跟手、物理回弹吸附的真 Pager（此前 snap 尺寸瞬切只是压掉高度动画，滑动本质仍是 300ms 状态动画，非拖拽）。
+- **骨架**：`SettingsTabsPage` 新增可选 `swipeable: Boolean = false`——true 且页签形态时内容分发由 `AnimatedContent` 换 `HorizontalPager`：视口高度恒定（页签高度差不再产生任何收放动画）、每页各自独立竖滚、`beyondViewportPageCount=1` 预组合相邻页；`selectedTab` 唯一事实源双向对齐（点药丸→`animateScrollToPage`；横滑落定 `settledPage` 才回写，拖拽中途不抢）。**手势红线进 KDoc**：含 CursorFollowTextField（多行框内竖滚）的页面禁用（Pager 横向仲裁抢框内拖动，2026-10-25 McpServerDetail 收编实测定案）；行卡+弹层选值类页面安全。默认 false，其余页签页行为逐字不变。
+- **页面**：`GlobalConfigContent` 改套 `SettingsTabsPage(swipeable=true)`（原 SettingsPage+bottomBar+AnimatedContent 整套退役）：三页签各自独立竖滚（weight(1f)+verticalScroll+`segmentTabClearance` 底距避让）、说明行随页滚动（纸语义）；`GlobalConfigSections` 过时注释同步修正。
+- **拆件**：`TabsBottomBar` 自骨架文件拆至新文件 `SettingsTabsBottomBar.kt`（internal，行为逐字不变）——守单文件 300 行硬门。
+- **验证**：`lineGate` + `:core:designsystem`/`:feature:globalconfig` 编译绿；minechat-release 已 `adb install -r` 覆盖装机（**数据保留**；debug 包签名与真机不符故走 release）。
+- **验收反馈三修（快速连点卡半页，同日）**：连点药丸时页面卡在两页之间。定位 = 同步层取消竞态，非 Pager 非架构——后一击重启 `LaunchedEffect(selectedTab)` **拦腰取消**前一击的 `animateScrollToPage`，视口停在分数偏移上、settledPage 未及更新；点击守卫只比「settledPage == 目标页」（恰相等）⇒ 判「已在」漏翻 ⇒ 永卡半页。修 = 守卫双检：`settledPage != selectedTab || currentPageOffsetFraction != 0f`——**偏移非零必归位**。minechat-release 已覆盖装机（**数据保留**）。
+- **UI 观感归用户**（验收清单见会话汇报）。
+
 ## 2026-10-27 · 全局配置页分类改版：底部三药丸页签（模型配置 / 注入绑定 / 功能绑定）+ 全局默认聊天模型新键 + 撤恢复出厂
 
 - **用户令**：①页面分类——底部挂记忆页同款公共药丸页签 `SegmentTabRow`（3 段、`maxVisible=3` 满 3 一窗不滑），页签间 Slide 衔接推；**模型配置**（模型选择：聊天/压缩/生图 + 模型参数：温度/Top-p/上下文压缩）、**注入绑定**（提示词注入：注入方式/预设/世界书/正则）、**功能绑定**（知识库/工作环境）；②右上「恢复出厂」**撤除**——全局种子就是出厂默认本身，无重置语义（用户：「我们现在给它的默认值不记录，进入之后这就是默认值」）。

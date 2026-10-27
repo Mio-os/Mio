@@ -24,6 +24,7 @@ internal data class ToolOutcome(
 private val READ_ONLY_TOOLS = setOf(
     "moegirl_search",
     "hanime_search",
+    "url_content",
     "search_knowledge",
     "workenv_list_files",
     "workenv_read_file",
