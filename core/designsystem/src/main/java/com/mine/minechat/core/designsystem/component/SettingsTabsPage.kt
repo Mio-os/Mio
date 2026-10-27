@@ -1,24 +1,14 @@
 package com.mine.minechat.core.designsystem.component
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -26,11 +16,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -39,6 +30,11 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
  * 页签式设置/编辑页统一骨架：折叠顶栏 + **悬浮底部页签条** + 页签内滚内容区。
  * 与 [SettingsPage]（整页单滚动）同族互补：需要「页签固定，各页签独立滚动」时用本骨架
  * （预设详情 / 预设条目编辑 / 世界书条目编辑 / 知识库详情 / 工作环境详情五页共用，两次法则上提）。
+ *
+ * **真·左右翻页器模式（2026-10-27 用户令）**：[swipeable] = true 时页签分发换 HorizontalPager
+ * （横拖跟手 / 药丸动画翻页 / 视口恒定），首个消费者 = 全局配置页；手势红线见本参数 KDoc，
+ * 同步协议（快速连点不反转点击意图）见 [SwipeTabSync]。
+ * 底部页签条实现体 [TabsBottomBar] 同日拆至独立文件（守单文件 300 行硬门），行为逐字不变。
  *
  * **2026-10-07 批一（用户拍板底部化）**：页签条自「调用方 content 首行自放」迁至底部。
  * **同日批二修正（用户反馈「覆盖型不对」）**：Scaffold bottomBar 槽位型（压矮内容区，
@@ -97,6 +93,27 @@ fun SettingsTabsPage(
      */
     contentTransition: TabContentTransition = TabContentTransition.Slide,
     /**
+     * **真·左右翻页器模式（2026-10-27 用户令「我也要左右翻页器」）**：true 且页签形态
+     * （`tabs != null`）时，页签内容分发由 `AnimatedContent` 换成 `HorizontalPager`——
+     * 手指横拖跟手、松手按物理回弹/吸附，点底部药丸 = 动画翻页；**视口高度恒定**
+     * （页签高度差再大也不产生任何收放动画），每页各自独立竖滚（本骨架「页签内滚」语义）。
+     * 此时 [contentTransition] 不参与（无 AnimatedContent 层）；单页形态下本参数无意义。
+     *
+     * **手势仲裁红线**：Pager 参与横向拖动仲裁——**含多行输入框（CursorFollowTextField
+     * 框内竖滚）的页面禁用本模式**，否则框内垂直拖动被抢走（2026-10-25 McpServerDetail
+     * 收编实测定案：角色卡/预设/世界书等能滚页全无 Pager 层对照定位）；
+     * 行卡 + 弹层选值类页面（无框内滚）安全，如全局配置页。
+     *
+     * 内容仍须「按页签可寻址」：[content] 回调入参 = 该页自己的字号——Pager 逐页惰性组合，
+     * 两页天然各自渲染自己的数据，无 AnimatedContent 双副本问题。
+     *
+     * **快速连点契约（2026-10-27 修）**：`animateScrollToPage` 被后一击取消时会短暂
+     * `isScrollInProgress=false` 且 `settledPage` 抖动，**该过路落定不得被当成用户意图回写页签**
+     * （旧版即在此反转点击意图 ⇒ 药丸反向弹、页面被拽回 = 用户报的「卡手」）。判定归 [SwipeTabSync]：
+     * 只认手势造成的落定，药丸点击作废悬挂的手势标记。
+     */
+    swipeable: Boolean = false,
+    /**
      * 页签内容分发：**入参 = 该份内容对应的页签字号**（不是宿主的当前值）——
      * 动画期间离场的那一份收到旧字号、进场的那一份收到新字号，两边各自渲染才算真淡换。
      * 单页形态（`tabs == null`）下字号恒 [selectedTab]、零动画、零额外容器。
@@ -151,6 +168,18 @@ fun SettingsTabsPage(
                 if (tabs == null) {
                     // 单页形态：逐字保持旧行为（无动画、无额外容器）
                     content(selectedTab)
+                } else if (swipeable) {
+                    // 真·左右翻页器：视口恒定、页间物理横滑（手势红线见 [swipeable] KDoc）
+                    // 同步闸随骨架持有：跨重组存活，药丸点击才能作废悬挂的手势标记
+                    val sync = remember { SwipeTabSync() }
+                    SwipeableTabsContent(
+                        tabs = tabs,
+                        selectedTab = selectedTab,
+                        onTabSelect = onTabSelect,
+                        pageSidePadding = pageSidePadding,
+                        sync = sync,
+                        content = content,
+                    )
                 } else {
                     AnimatedContent(
                         targetState = selectedTab,
@@ -181,65 +210,6 @@ fun SettingsTabsPage(
                     leading = bottomBarLeading,
                     trailing = bottomBarTrailing,
                 )
-            }
-        }
-    }
-}
-
-/**
- * 悬浮底部页签条：[SegmentTabRow] 药丸 wrap 居中（BottomCenter overlay）+ 手势条避让 +
- * 离底间距。**键盘沉降**：组合期读 IME inset（快照态，弹/收触发重组——ComposerBar
- * 同款口径），键盘弹出即沉降隐藏（编辑时键盘独占底部），收起浮回。内容避让不在此层——
- * 宿主滚动容器自持 `Dimens.segmentTabClearance` 底距（见骨架 KDoc 规约）。
- */
-@Composable
-private fun BoxScope.TabsBottomBar(
-    tabs: List<String>,
-    selectedTab: Int,
-    onTabSelect: (Int) -> Unit,
-    leading: (@Composable () -> Unit)?,
-    trailing: (@Composable () -> Unit)?,
-) {
-    val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-    AnimatedVisibility(
-        visible = !keyboardVisible,
-        enter = expandVertically() + fadeIn(),
-        exit = shrinkVertically() + fadeOut(),
-        modifier = Modifier.align(Alignment.BottomCenter),
-    ) {
-        val barPadding = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(
-                start = Dimens.pageSideInset,
-                end = Dimens.pageSideInset,
-                bottom = Dimens.segmentTabBottomMargin,
-            )
-        if (leading == null && trailing == null) {
-            SegmentTabRow(
-                tabs = tabs,
-                selected = selectedTab,
-                onSelect = onTabSelect,
-                // 动态撑开（用户令「别写死」）：左右各留 pageSideInset 屏幕边距（与页面内容对齐），
-                // 药丸在该范围内撑满、分段等分；底边距 segmentTabBottomMargin（人因学：12dp 贴底
-                // 被用户判「太低」，28dp 脱离拇指遮挡区、悬浮感成立）；浮于手势条上方
-                modifier = barPadding,
-            )
-        } else {
-            // 两侧动作圆：药丸收窄到中间 weight，圆与药丸同高、同底边距
-            Row(
-                modifier = barPadding,
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Dimens.segmentTabActionGap),
-            ) {
-                leading?.invoke()
-                SegmentTabRow(
-                    tabs = tabs,
-                    selected = selectedTab,
-                    onSelect = onTabSelect,
-                    modifier = Modifier.weight(1f),
-                )
-                trailing?.invoke()
             }
         }
     }
