@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -44,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.R
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.model.log.ProbeGate
 
 // 详情页私有尺寸（集中声明，ui-rules §3.7）
 private val DetailHeaderMinHeight = 56.dp
@@ -116,6 +118,15 @@ fun SheetDetailPage(
         var frozen by remember { mutableStateOf<Dp?>(null) }
         LaunchedEffect(freeze) { frozen = if (freeze) animated else null }
         val pageHeight = frozen ?: animated
+        // 取证探针（随全局 ProbeGate，默认关）：量高链路全数字——40/80 钳制诊断专用（2026-10-27 临时开）
+        if (ProbeGate.ON) android.util.Log.d(
+            "SheetDetailProbe",
+            "avail=${maxHeight.value.toInt()}dp screen=${LocalConfiguration.current.screenHeightDp}dp " +
+                "floor=${minHeight.value.toInt()}dp cap=${maxHeightCap.value.toInt()}dp " +
+                "header=${headerPx}px content=${contentPx}px clearance=${clearance.value.toInt()}dp " +
+                "target=${target.value.toInt()}dp page=${pageHeight.value.toInt()}dp " +
+                "frozen=${frozen != null} scrollable=$contentScrollable",
+        )
         // 内容区可用高（页高 − 标头 − 页脚避让）：短内容靠它上下居中；自带滚动的内容靠它当滚动上限
         val innerHeight = (pageHeight - headerDp - clearance).coerceAtLeast(0.dp)
         val innerMaxAtCap = (maxHeightCap - headerDp - clearance).coerceAtLeast(0.dp)

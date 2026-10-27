@@ -13,6 +13,7 @@
 - **根治（连续钳制归位，`coerceIn` 之外零档位）**：`SheetDetailPage` 恢复**无条件** `coerceIn(minHeight, maxHeightCap)`；`contentScrollable=false` 路径重写成与壳滚路径同套「占位/量高分家」——外层 `Box(heightIn(min=内容区高, max=80% 内容区高), Center)` 管居中/封顶（有界 ⇒ LazyColumn 不炸），内层 wrap-content 列挂 `onSizeChanged` 被测；记忆页 `AnimatedContent` 改 `fillMaxWidth`、`MemoryTabBody` 空态去掉 weight Box（提示按文字自然高，居中/下限交壳）；删 `configDetailHeightFraction=0.9f` 死常量（只剩注释引用，口径早已作废）；清调试 Log。
 - **【教训·已立规】** ui-rules §1.5 补两则：**40/80 只准出现在 `coerceIn` 参数位**（「短内容页与空态同落 40%」是钳制语义不是 bug，禁据此拆下限）；**被测列及其内部禁 fill/weight**（撑满 = 量分配高 = 顶死上限档，空态居中一律交壳的占位 Box）。
 - **验证**：`:core:designsystem` / `:feature:memory` / `:feature:chat` 编译全绿；`lineGate` 全绿；minechat-release-20261027-12-44.apk 已 `adb install -r` 覆盖装机（**数据保留**、零 schema 变更）。
+- **探针取证轮（12:57 包，临时开 ProbeGate + SheetDetailPage 挂量高探针，结案已回落）**：avail=756dp / floor=302dp / cap=605dp；用户实测两页签内容自然高 0 / ≈303dp ⇒ **全部低于下限**，页面钉 40% = 用户所见「不随内容变」。**定性：机制按三则运转正常，非回归**——行 ≈88dp，0–2 条全被下限吞掉属钳制语义；**用户拍板维持 40% 下限**（换低下限/压行高两案均否），验收区间动态须 ≥3 条内容量（3 条 ≈53%、4 条 ≈65%、5 条 ≈77%、6 条封顶 80% 内滚）。探针留闸内常驻（SheetDetailProbe，随全局 ProbeGate 默认静默）。minechat-release-20261027-13-03.apk 已覆盖装机（**数据保留**）。
 - **UI 观感归用户**（验收清单见会话汇报；未自行检查界面）。
 
 ## 2026-10-27 · 修「本地工具页输入框内部拖不动」：多行可编辑框禁进 M3 `ListItem` 的 supporting 槽
