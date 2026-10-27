@@ -40,7 +40,7 @@ fun SubagentChatScreen(
     /** 工具页内容（配置弹窗内左滑进；app 薄壳注入，见 [ChatScreen] 同参）。 */
     sessionToolsContent: @Composable (Int, SessionConfig?) -> Unit = { _, _ -> },
     sessionMemoryPage: @Composable (onBack: () -> Unit, onOpenFile: (String, String, MemoryCategory) -> Unit) -> Unit = { _, _ -> },
-    onOpenMemoryFile: (String, String, MemoryCategory) -> Unit = { _, _, _ -> },
+    sessionMemoryEditPage: @Composable (String, MemoryCategory, String, () -> Unit) -> Unit = { _, _, _, _ -> },
     onOpenSubagent: (String) -> Unit = {},
 ) {
     val sessions: SessionRepository = koinInject()
@@ -92,7 +92,7 @@ fun SubagentChatScreen(
         onTavernBindingClick = onTavernBindingClick,
         sessionToolsContent = sessionToolsContent,
         sessionMemoryPage = sessionMemoryPage,
-        onOpenMemoryFile = onOpenMemoryFile,
+        sessionMemoryEditPage = sessionMemoryEditPage,
         onOpenSubagent = onOpenSubagent,
         // 抽屉/新建不切本页 scoped selection，而是回全局入口并退出子代理页
         onSessionSelect = { id ->

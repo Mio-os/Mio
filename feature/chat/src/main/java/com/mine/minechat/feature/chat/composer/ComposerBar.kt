@@ -151,7 +151,8 @@ fun ComposerBar(
         toolsPage = bindings.sessionToolsContent,
         // 记忆页（2026-10-26）：页内左滑进会话记忆详情页（内容由 app 薄壳注入）
         memoryPage = bindings.sessionMemoryPage,
-        onOpenMemoryFile = bindings.onOpenMemoryFile,
+        // 记忆编辑页（2026-10-27）：点文件继续向左、留在弹窗内（禁止路由；内容由 app 薄壳注入）
+        memoryEditPage = bindings.sessionMemoryEditPage,
         // 子代理页（2026-10-26）：VM 在本层创建（弹窗只负责显示），点行由 app 壳接线进真会话
         subagentViewModel = subagentViewModel,
         onOpenSubagent = bindings.onOpenSubagent,

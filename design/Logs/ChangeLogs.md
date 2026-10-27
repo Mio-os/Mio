@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-27 · 记忆编辑禁止路由 + 编辑页改版：保存右上角 / 删底部说明（用户两步令）
+
+- **用户令**：①记忆页点文件**禁止路由**——「点击之后继续向左，仍然在这个底部弹窗里面」；②编辑页**保存放右上角**、**底部说明删除**（字节保留显示），全局与助手同款（共用页自动同改）。
+- **①弹窗内编辑（原路由退役）**：`ConfigSheetPage` 增第三级 `MemoryEdit`（枚举序即层级 ⇒ 记忆页点文件**继续向左**滑入，返回回记忆页；原 `onOpenMemoryFile` 整链拔除——AppNavHost 两处 `backStack.add(MemoryFileEditRoute)`、ChatScreen/SubagentChatScreen/ChatScreenData/ComposerBindings/ComposerBar/AttachSheet 的参数全撤）；`AttachSheet` 持 `MemoryEditTarget`（点文件置位、返回清位）；app 薄壳 `SessionMemorySlot` 增 `rememberSessionMemoryEditSlot()`（`MemoryFileEditViewModel` 弹窗外创建，注入新件 `MemoryFileEditSheetPage`——壳 = SheetDetailPage 动态撑高 + 键盘冻结，与整页版共用字段区）。**全局/助手两级编辑仍走整页路由**（固定视口，未动）。
+- **②编辑页改版（三作用域同享）**：保存 = 标题栏右上角 `TextButton`（整页版挂 `SettingsPage.topBarActions`、弹窗版挂 `SheetDetailPage.actions`），原底部 CardGroup 动作行退役；**「推荐让 AI 替你记」说明文案删除**（含 `memory_edit_hint` / `memory_edit_save_desc` 字符串资源清除）；字节数 / 错误 / 已保存回显保留。
+- **验证**：`:feature:memory` / `:feature:chat` / `:app` 编译 + `lineGate` 全绿；minechat-release-20261027-14-16.apk 已出包——**装机待手机重连**（adb devices 空，USB 断连；插上即 `adb install -r`，数据保留）。
+- **UI 观感归用户**（验收清单见会话汇报）。
+
 ## 2026-10-27 · 角标三连改：落点对准缺口正中 45°（用户令「离图标远一点，也别太远」）
 
 - **用户反馈**：裸数字版落点 (6,-4)dp（34°、r7.2dp）偏向 3 点钟卷边，数字右下角蹭到环笔画（「仍重合」）。

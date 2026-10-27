@@ -43,7 +43,6 @@ import com.mine.minechat.feature.home.HomeScreen
 import com.mine.minechat.feature.home.navigation.HomeRoute
 import com.mine.minechat.feature.tools.navigation.AssistantLocalToolsRoute
 import com.mine.minechat.feature.tools.navigation.AssistantMcpToolsRoute
-import com.mine.minechat.feature.memory.navigation.MemoryFileEditRoute
 import com.mine.minechat.feature.userprofile.UserProfileScreen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.last
@@ -203,7 +202,8 @@ private fun AppNavDisplay(
                         onTavernBindingClick = { id -> backStack.add(AssistantTavernBindingRoute(id)) },
                         sessionToolsContent = rememberSessionToolsSlot(),
                         sessionMemoryPage = rememberSessionMemorySlot(),
-                        onOpenMemoryFile = { sid, name, cat -> backStack.add(MemoryFileEditRoute(name, cat.name.lowercase(), "session", sessionId = sid)) },
+                        // 2026-10-27 用户令：记忆编辑禁止路由——弹窗内左滑进编辑页（app 薄壳注入）
+                        sessionMemoryEditPage = rememberSessionMemoryEditSlot(),
                         onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
                     )
                 }
@@ -222,7 +222,7 @@ private fun AppNavDisplay(
                     onTavernBindingClick = { id -> backStack.add(AssistantTavernBindingRoute(id)) },
                     sessionToolsContent = rememberSessionToolsSlot(),
                     sessionMemoryPage = rememberSessionMemorySlot(),
-                    onOpenMemoryFile = { sid, name, cat -> backStack.add(MemoryFileEditRoute(name, cat.name.lowercase(), "session", sessionId = sid)) },
+                    sessionMemoryEditPage = rememberSessionMemoryEditSlot(),
                     onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
                 )
             }

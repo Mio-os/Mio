@@ -134,7 +134,8 @@ internal fun buildComposerBindings(
     sessionToolsContent: @Composable (Int, SessionConfig?) -> Unit,
     /** 会话记忆页内容（app 薄壳注入）。 */
     sessionMemoryPage: @Composable (onBack: () -> Unit, onOpenFile: (String, String, MemoryCategory) -> Unit) -> Unit,
-    onOpenMemoryFile: (String, String, MemoryCategory) -> Unit,
+    /** 记忆文件编辑页内容（app 薄壳注入；参数 = 文件名 / 类别 / 会话 id / 返回）。 */
+    sessionMemoryEditPage: @Composable (String, MemoryCategory, String, () -> Unit) -> Unit,
     onOpenSubagent: (String) -> Unit,
 ): ComposerBindings = ComposerBindings(
     modelName = modelName,
@@ -163,7 +164,7 @@ internal fun buildComposerBindings(
     onBindingClick = { onTavernBindingClick(currentAssistantId) },
     sessionToolsContent = sessionToolsContent,
     sessionMemoryPage = sessionMemoryPage,
-    onOpenMemoryFile = onOpenMemoryFile,
+    sessionMemoryEditPage = sessionMemoryEditPage,
     onOpenSubagent = onOpenSubagent,
 )
 

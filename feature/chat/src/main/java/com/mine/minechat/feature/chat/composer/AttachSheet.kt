@@ -35,7 +35,8 @@ import java.io.File
  *  - 「思考」详情页：**长按**思考块右滑进入——模板 / 档位表 / 选中位整包编辑本会话快照；
  *  - 「参数」详情页：**单击**参数块右滑进入——温度 / Top-p（原「采样」弹窗的形态替换）。
  *
- * 跳转型点击（绑定 / 工具去向选定 / 记忆 / 子代理 / 立即压缩）仍由主格栅先收弹窗再导航；
+ * 跳转型点击（绑定页已内化；工具去向选定 / 子代理 / 立即压缩）仍由主格栅先收弹窗再导航；
+ * 记忆点文件 2026-10-27 起禁止路由——弹窗内左滑进编辑页（[memoryEditPage]）。
  * 思考档位直切（短按）不收弹窗（即时生效、连续调档不折腾）。
  */
 @Composable
@@ -61,8 +62,11 @@ internal fun AttachSheet(
     toolsPage: @Composable (Int, SessionConfig?) -> Unit = { _, _ -> },
     /** 会话记忆页内容（app 薄壳注入：记忆内容住 feature:memory，禁止 feature 互依赖）。 */
     memoryPage: @Composable (onBack: () -> Unit, onOpenFile: (String, String, MemoryCategory) -> Unit) -> Unit = { _, _ -> },
-    /** 记忆文件点击 → 收弹窗后跳编辑页（app 壳接线）。 */
-    onOpenMemoryFile: (String, String, MemoryCategory) -> Unit = { _, _, _ -> },
+    /**
+     * 记忆文件编辑页内容（app 薄壳注入；2026-10-27 用户令：禁止路由，点文件**继续向左**留在本弹窗）。
+     * 参数 = (文件名, 类别, 会话 id, 返回)。
+     */
+    memoryEditPage: @Composable (String, MemoryCategory, String, () -> Unit) -> Unit = { _, _, _, _ -> },
     /** 子代理详情页：点行 → 收弹窗并进子代理会话页（app 壳接线）。 */
     onOpenSubagent: (String) -> Unit = {},
     /** 子代理会话列表 VM（在 ComposerBar 层创建，弹窗只负责显示；2026-10-26 收编原独立 sheet）。 */
@@ -77,6 +81,8 @@ internal fun AttachSheet(
     if (show) {
         // 页状态随弹窗生命期：关掉再开一律回主格栅（详情页不是常驻态）
         var page by remember { mutableStateOf(ConfigSheetPage.Main) }
+        // 记忆编辑目标（MemoryEdit 页内容源）：点文件置位、返回记忆页清位
+        var memoryEditTarget by remember { mutableStateOf<MemoryEditTarget?>(null) }
         val type = providerType ?: ProviderType.OpenAI
         val thinking = effectiveConfig?.thinking?.forTypeOrDefault(type) ?: type.defaultThinking()
 
@@ -155,8 +161,20 @@ internal fun AttachSheet(
                 memory = {
                     memoryPage(
                         { page = ConfigSheetPage.Main },
-                        { sid, name, category -> onDismiss(); onOpenMemoryFile(sid, name, category) },
+                        // 点文件 = 弹窗内继续向左滑进编辑页（2026-10-27 用户令：禁止路由）
+                        { sid, name, category ->
+                            memoryEditTarget = MemoryEditTarget(name, category, sid)
+                            page = ConfigSheetPage.MemoryEdit
+                        },
                     )
+                },
+                memoryEdit = {
+                    memoryEditTarget?.let { target ->
+                        memoryEditPage(target.name, target.category, target.sessionId) {
+                            memoryEditTarget = null
+                            page = ConfigSheetPage.Memory
+                        }
+                    }
                 },
                 subagents = {
                     // VM 在 ComposerBar 层创建（弹窗是独立窗口）；点行 = 收弹窗 → 进子代理会话页
@@ -178,6 +196,13 @@ internal class AttachPickers(
     val onCamera: () -> Unit,
     val onGallery: () -> Unit,
     val onFile: () -> Unit,
+)
+
+/** 记忆编辑目标（`ConfigSheetPage.MemoryEdit` 页的内容源）：点文件置位、返回记忆页清位。 */
+private data class MemoryEditTarget(
+    val name: String,
+    val category: MemoryCategory,
+    val sessionId: String,
 )
 
 /**

@@ -3,6 +3,8 @@ package com.mine.minechat.navigation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.mine.minechat.core.model.MemoryCategory
+import com.mine.minechat.feature.memory.MemoryFileEditSheetPage
+import com.mine.minechat.feature.memory.MemoryFileEditViewModel
 import com.mine.minechat.feature.memory.ScopedMemoryViewModel
 import com.mine.minechat.feature.memory.SessionMemorySheetPage
 import org.koin.androidx.compose.koinViewModel
@@ -23,6 +25,27 @@ internal fun rememberSessionMemorySlot():
                 onBack = onBack,
                 onOpenFile = onOpenFile,
                 viewModel = viewModel,
+            )
+        }
+    }
+}
+
+/**
+ * 记忆文件编辑页 slot（2026-10-27 用户令：禁止路由——记忆页点文件**继续向左**留在弹窗内编辑）。
+ * VM 同样在弹窗外（导航页层）创建。
+ */
+@Composable
+internal fun rememberSessionMemoryEditSlot():
+    @Composable (name: String, category: MemoryCategory, sessionId: String, onBack: () -> Unit) -> Unit {
+    val viewModel: MemoryFileEditViewModel = koinViewModel()
+    return remember(viewModel) {
+        { name, category, sessionId, onBack ->
+            MemoryFileEditSheetPage(
+                name = name,
+                category = category,
+                sessionId = sessionId,
+                viewModel = viewModel,
+                onBack = onBack,
             )
         }
     }

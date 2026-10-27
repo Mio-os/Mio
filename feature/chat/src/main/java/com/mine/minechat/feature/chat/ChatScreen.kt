@@ -73,8 +73,8 @@ fun ChatScreen(
     sessionToolsContent: @Composable (Int, SessionConfig?) -> Unit = { _, _ -> },
     /** 会话记忆页内容（app 薄壳注入：记忆内容住 feature:memory，禁止 feature 互依赖）。 */
     sessionMemoryPage: @Composable (onBack: () -> Unit, onOpenFile: (String, String, MemoryCategory) -> Unit) -> Unit = { _, _ -> },
-    /** 记忆文件点击 → app 壳接线跳编辑页。 */
-    onOpenMemoryFile: (String, String, MemoryCategory) -> Unit = { _, _, _ -> },
+    /** 记忆文件编辑页内容（app 薄壳注入；2026-10-27 禁止路由，点文件弹窗内左滑进编辑）。 */
+    sessionMemoryEditPage: @Composable (String, MemoryCategory, String, () -> Unit) -> Unit = { _, _, _, _ -> },
     // 点子代理行 → 子代理会话页（app 壳接线到本 feature 路由，同 chat 家族）
     onOpenSubagent: (String) -> Unit = {},
     // 会话作用域页（子代理）覆写：切会话/新建/选模型不落全局 selection，而由入口页接管。
@@ -138,7 +138,7 @@ fun ChatScreen(
     rememberChatSnackbar(viewModel)
     val composer = buildComposerBindings(viewModel, notifyGate, modelName, providerType, contextRing, hazeState,
         effectSettings, bundles.currentAssistantId, { showModelPicker = true },
-        onHomeClick, onTavernBindingClick, sessionToolsContent, sessionMemoryPage, onOpenMemoryFile, onOpenSubagent)
+        onHomeClick, onTavernBindingClick, sessionToolsContent, sessionMemoryPage, sessionMemoryEditPage, onOpenSubagent)
 
     // 侧边栏打开时返回键优先关抽屉，避免落到返回栈把根页 Chat pop 掉退出 App（对齐 MR）。
     // 栈顶门（2026-10-16 手势被吞根治）：push 配置子页的转场期间若抽屉开着，手势会抢给
