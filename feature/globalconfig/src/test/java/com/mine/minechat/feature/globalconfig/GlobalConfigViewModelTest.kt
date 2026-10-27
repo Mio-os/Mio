@@ -179,15 +179,13 @@ class GlobalConfigViewModelTest {
     }
 
     @Test
-    fun `恢复出厂整包回缺省`() {
-        config.stored.value = config.stored.value.copy(
-            promptMode = PromptMode.PRESET,
-            temperature = 1f,
-            presetId = "p",
-            knowledgeBaseId = "k",
-        )
-        runBlocking { viewModel.onResetToFactory() }
-        assertEquals(SessionConfig(), config.stored.value)
+    fun `全局默认聊天模型单键独立`() {
+        // 2026-10-27「模型选择」分区新增键：只动自己那一键；空串 = 解绑（未设）
+        runBlocking { viewModel.onChatModelSelect("m-chat") }
+        assertEquals("m-chat", config.stored.value.chatModelId)
+        assertEquals(SessionConfig().temperature, config.stored.value.temperature)
+        runBlocking { viewModel.onChatModelSelect("") }
+        assertEquals("", config.stored.value.chatModelId)
     }
 
     @Test

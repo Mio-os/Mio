@@ -815,12 +815,12 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── src/main/
 │       │   ├── java/com/mine/minechat/feature/globalconfig/
 │       │   │   ├── GlobalConfigUiState.kt · 页面状态：全局种子 SessionConfig + 六类候选清单（预设/全局世界书/全局正则/知识库/工作区/模型）+ 名字读时解析（查不到 = 未绑定/未选择；chatModels 走 chatSelectable、imageModels 只留 IMAGE）
-│       │   │   ├── GlobalConfigViewModel.kt · 七流三段 combine → uiState（WhileSubscribed 5s）；13 个写口一律 copy 单键经 ConfigRepository.updateGlobal（同值早退由仓库兜；世界书/正则写 listOf(id)、解绑写空列表）+ onResetToFactory 整包写 SessionConfig()
-│       │   │   ├── GlobalConfigScreen.kt · 页面薄壳（koinViewModel + 弹层开启态 + 恢复出厂确认弹窗）
+│       │   │   ├── GlobalConfigViewModel.kt · 七流三段 combine → uiState（WhileSubscribed 5s）；13 个写口一律 copy 单键经 ConfigRepository.updateGlobal（同值早退由仓库兜；世界书/正则写 listOf(id)、解绑写空列表）；**onResetToFactory 已撤**（2026-10-27 用户令：种子即出厂默认，无重置语义）
+│       │   │   ├── GlobalConfigScreen.kt · 页面薄壳（koinViewModel + 弹层开启态）
 │       │   │   ├── component/
-│       │   │   │   ├── GlobalConfigActions.kt · 弹层枚举（13 项）+ 动作集合（openPicker / write* / resetToFactory；全字段默认空实现供 @Preview 与单测构造）
-│       │   │   │   ├── GlobalConfigContent.kt · 页面内容（SettingsPage 骨架 + 一行说明 + 四分区；顶栏右上恢复出厂；@Preview）
-│       │   │   │   ├── GlobalConfigSections.kt · 四分区气泡：生成参数（注入方式/温度/Top-p）/ 上下文压缩（压缩模型/触发/保留/摘要目标）/ 默认绑定（预设/世界书+总开关/正则+总开关）/ 默认引用（知识库/工作环境/生图模型）；行尾 ValuePill 表单个值、行下 WideCapsule 表绑定名
+│       │   │   │   ├── GlobalConfigActions.kt · 弹层枚举（12 项，含 ChatModel）+ 动作集合（openPicker / write*；全字段默认空实现供 @Preview 与单测构造）
+│       │   │   │   ├── GlobalConfigContent.kt · 页面内容（2026-10-27 分类改版：SettingsPage 骨架 + 说明行 + **底部三药丸页签 SegmentTabRow**〔模型配置/注入绑定/功能绑定，满 3 一窗不滑〕+ AnimatedContent Slide 转场；顶栏右上无动作；@Preview）
+│       │   │   │   ├── GlobalConfigSections.kt · 三个页签体（CardGroup 分区 + 行级 supporting 当前值、长按解绑）：①模型配置〔模型选择：聊天/压缩/生图 + 模型参数：温度/Top-p/上下文压缩〕②注入绑定〔提示词注入：注入方式/预设/世界书/正则〕③功能绑定〔知识库/工作环境〕
 │       │   │   │   ├── GlobalConfigChoiceDialogs.kt · 单选/多选弹层（列表 heightIn 360dp、空态 EmptyStateHint；多选在弹层内是草稿，确定才整组回写且按候选顺序）
 │       │   │   │   ├── GlobalConfigPickerHosts.kt · 13 类弹层唯一挂载点 + 滚轮壳/绑定壳/模型壳（确认即写并收窗；模型长按当前项 = 解绑写空串）
 │       │   │   │   └── GlobalConfigOptions.kt · 采样两把滚轮取值域与显示口径（纯函数：温度 0.05×40 / Top-p 0.05×20；压缩区间直接传 CompressParamsDialog）
@@ -829,7 +829,7 @@ MineChat/  (D:\Mine\MineChat)
 │       │   └── res/values/strings.xml · 全局配置文案（global_config_*：标题/说明/四分区/13 行/值与占位/弹层标题/恢复出厂三串）
 │       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
 │           └── java/com/mine/minechat/feature/globalconfig/
-│               └── GlobalConfigViewModelTest.kt · VM 契约 6 例：采样两键独立 / 注入方式不碰其余键 / 压缩弹窗一次写目标+保留且不动触发档 / 世界书与正则单绑定与长按解绑（开关两列不碰）/ 恢复出厂整包回缺省 / 同值重拨零落库
+│               └── GlobalConfigViewModelTest.kt · VM 契约 7 例：采样两键独立 / 注入方式不碰其余键 / 压缩弹窗一次写目标+保留且不动触发档 / 世界书与正则单绑定与长按解绑（开关两列不碰）/ 全局默认聊天模型单键独立（2026-10-27 新键）/ 同值重拨零落库
 │
 ├── core/                           · ④ 横向共享层（12 子模块：model / domain / database / datastore / network / tools / knowledge / workenv / renderengine / highlight / repository / designsystem）
 │   ├── model/                      · 领域模型（纯 Kotlin · java-library，零 Android 依赖）
@@ -861,7 +861,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── RegexScript.kt      · ST 正则脚本（RegexScript + RegexScope 三来源 / RegexPlacement 生效位置 枚举；groupId 归属全局组；对应 regex_scripts）
 │   │       ├── RegexGroup.kt       · 全局正则组（RegexGroup id/name/scriptCount；组概念仅 GLOBAL 作用域，成员走 regex_scripts.group_id，删组级联删脚本）
 │   │       ├── ChatSession.kt      · 会话（id/标题 + assistantId/modelId/时间戳 + pinned 置顶 + parentSessionId 父会话标记〔子代理真会话〕+ originMessageId 出生锚〔行随消息存亡，null=无锚永生〕+ config 会话配置快照〔#47 v38：创建瞬间读助手当时值整包定型冻结、助手后改不回溯；null=新聊天未落库态〕+ **sessionType（MAIN/SUBAGENT，v39 显式列）/ depth（主 0、直接子 1）**；id 一律完整 UUID v4、无 sub- 前缀）
-│   │       ├── SessionConfig.kt    · 会话配置快照（#47 助手=类/会话=实例）：注入模式 + 思考三协议整包 + 本地工具/MCP 勾组 + 绑定四件 + 压缩四件 + 知识库/工作环境/生图软引用；身份字段不入、modelId 走 session.model_id 独立列（创建拷贝）；`of(assistant)` = 创建定型唯一入口；死引用读时过滤；方案 → design/功能/会话配置快照化/方案.md
+│   │       ├── SessionConfig.kt    · 会话配置快照（#47 助手=类/会话=实例）：注入模式 + 思考三协议整包 + 本地工具/MCP 勾组 + 绑定四件 + 压缩四件 + 知识库/工作环境/生图软引用 + **chatModelId（2026-10-27 全局默认聊天模型：只在 GLOBAL 种子有语义，新建助手物化进 assistant.modelId，applyTo/of 不含）**；身份字段不入、modelId 走 session.model_id 独立列（创建拷贝）；`of(assistant)` = 创建定型唯一入口；死引用读时过滤；方案 → design/功能/会话配置快照化/方案.md
 │   │       ├── SessionTimeline.kt   · 会话时间线读取结果：messages=当前选中路径 + versions=每 id→同轮全版本 id；单事务一次读返回体（同快照，杜绝版本图脏读）
 │   │       ├── ChatStream.kt       · 流式补全模型（**三协议通用扁平表，取并集**〔2026-10-13 用户拍板「表必须三厂商完全通用，各厂商拉自己要求的有效字段再组装」〕：PromptMessage(+PromptImage)/ToolCall/**NativeBlock**/ChatStreamRequest/ChatStreamEvent sealed）。PromptMessage 通用列 = role/texts/images/toolCalls/toolCallId/**toolName**（三家共有语义）+ **nativeBlocks**（某家专有且必须原样回传的块）+ **blockOrder**（assistant 回合内容块**原始顺序**，`List<BlockKind>`）；三家分开的理由：专有块塞进通用列会污染语义（Claude 的 thinking 既不是「文本」也不是「工具调用」），而并集口径要求不丢信息——**公约数口径会把 Claude 的签名直接切掉等于没修**；各 wire 格式只取自己 `NativeBlock.protocol` 那一份，故专有块绝不串味。**toolName 为何单列**（真机实证补）：[toolCallId] 是**调用 id**（`call_43493`），而 Gemini 的 `functionResponse.name` 要的是**函数名**（`get_weather`）——真机实证拿 id 充数即 400；两者语义不同不可互替；OpenAI 的 `tool_call_id` 与 Claude 的 `tool_use_id` 要的确实是 id，故只有 Gemini 读 toolName。**blockOrder 为什么必须存**：官方明令最新 assistant 消息内 thinking 块的序列须与模型生成时一致、**不得重排**，且思考块要与它当初伴随的 tool_use 一起回传——只按类型分组输出在交错回合下即改写序列 ⇒ 400；取值来源是 Claude `content_block_start` 自带的 index（协议原始位次，最精确），故由**格式侧**产出（ContentOrder 事件），编排侧只搬运；为空 = 无顺序信息，各格式按既有顺序拼。ToolCall 含 **thoughtSignature**（Gemini part 级签名，与 functionCall 同级，Gemini 3 对当前 turn 内每个 FC 强制校验、漏传 400；**真机实证并行时仅第一个 FC 带、第二个无**；OpenAI/Claude 恒 null——两家无此字段；**只活在一次生成的内存工具回环内、不落库**，因官方只校验当前 turn、历史 turn 不校验）。**NativeBlock** = 协议原生内容块（原样透传格子）：payload 是**未经解析的原始 JSON**，落表与出表都不改写（签名是加密串，任何再序列化/字段重排都可能破坏它，故只搬运不理解——对齐官方 SDK `content: response.content` 原样 echo）；protocol 标明产出方，各家只发自己那份；同样只在一次生成的内存回环内、不落库。ChatStreamRequest 含 extraBody：**当前模型所属协议**的思考配置渲染出的附加 JSON——`assistant.thinking.forType(provider.type).buildExtraBody()`，三协议 wire 体深度合并注入，片段内 JsonNull 键=摘键不发送〔嵌套层同样递归摘除〕）/ChatStreamEvent（含 **NativeBlockReceived**：专有块完整到达，供编排侧原样回传，**不参与渲染**——思考文本另由 ThinkingDelta 驱动 UI；**ContentOrder**：块序，Claude 才发；**BlockKind** 枚举 TEXT/TOOL/NATIVE）
 │   │       ├── TokenUsage.kt       · 补全 token 用量（输入/缓存/输出，各 provider 归一）
@@ -1483,7 +1483,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── SettingsRepositoryImpl.kt · 个性化设置实现（settings DataStore 两域分仓委托：常规域走 SettingsDataStore、偏好域走 PreferenceSettingsDataStore〔2026-10-14 拆分〕；四个 Snapshot 口直透各自镜像快照）
 │   │       ├── ProviderRepositoryImpl.kt · 提供商 Room 实现（delete 在事务内删提供商〔模型随 FK 级联〕+ 调 AssistantDao.clearOrphanModelRefs 清助手侧悬空软引用——级联碰不到无 FK 的列）
 │   │       ├── ModelRepositoryImpl.kt · 模型 Room 实现（UUID 主键铸造 + (providerId, wireId) 查重；providerName 仅 join 填充展示；delete 在事务内删行 + 调 AssistantDao.clearOrphanModelRefs 清助手侧悬空软引用）
-│   │       ├── AssistantRepositoryImpl.kt · 助手 Room 实现（assistants = Eagerly stateIn 热流 + assistantsSnapshot 同步快照 + assistantsNow 直查〔见接口 KDoc〕；getById 回填全局世界书/正则引用 id，upsert 事务内同步两张连接表；delete 后补一次 sweepOrphans——FK 级联只删消息行，磁盘附件文件不归外键管）
+│   │       ├── AssistantRepositoryImpl.kt · 助手 Room 实现（assistants = Eagerly stateIn 热流 + assistantsSnapshot 同步快照 + assistantsNow 直查〔见接口 KDoc〕；getById 回填全局世界书/正则引用 id，upsert 事务内同步两张连接表；新建助手从 GLOBAL 种子物化〔applyTo 18 键 + 种子 chatModelId 非空带进 assistant.modelId，2026-10-27〕；delete 后补一次 sweepOrphans——FK 级联只删消息行，磁盘附件文件不归外键管）
 │   │       ├── PresetRepositoryImpl.kt · 预设 Room 实现（头+明细聚合，withTransaction 原子重建明细，保 created_at；**delete 对 BUILTIN_PRESET_ID 抛可读错误**——内置默认预设不可删，UI 灰显之外的第二道防线）
 │   │       ├── WorldBookRepositoryImpl.kt · 世界书 Room 实现（头+明细聚合，getByIds 保引用序·缺失跳过；ensurePrivateBook 有则取第一本/无则自动建默认名「世界书」）
 │   │       ├── RegexRepositoryImpl.kt · 正则 Room 实现（单表三来源，observeByPreset/observeByGroup Flow 映射，getByIds 保引用序·缺失跳过）

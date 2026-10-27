@@ -15,6 +15,8 @@ internal enum class GlobalConfigPicker {
     WorkEnv,
     ImageModel,
     CompressModel,
+    /** 全局默认聊天模型（2026-10-27「模型选择」分区；候选 = CHAT 型 chatSelectable 同尺）。 */
+    ChatModel,
     Compress,
     Temperature,
     TopP,
@@ -34,6 +36,7 @@ internal class GlobalConfigActions(
     val writeTopP: (Float?) -> Unit = {},
     val writeCompressParams: (Int, Int) -> Unit = { _, _ -> },
     val writeCompressModel: (String) -> Unit = {},
+    val writeChatModel: (String) -> Unit = {},
     val writePreset: (String) -> Unit = {},
     val writeWorldBook: (String) -> Unit = {},
     val clearWorldBook: () -> Unit = {},
@@ -42,5 +45,4 @@ internal class GlobalConfigActions(
     val writeKnowledgeBase: (String) -> Unit = {},
     val writeWorkEnv: (String) -> Unit = {},
     val writeImageModel: (String) -> Unit = {},
-    val resetToFactory: () -> Unit = {},
 )

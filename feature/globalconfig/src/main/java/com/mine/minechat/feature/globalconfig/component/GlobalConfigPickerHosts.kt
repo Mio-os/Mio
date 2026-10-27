@@ -89,6 +89,8 @@ internal fun GlobalConfigPickerHosts(
             ModelPicker(state.imageModels, config.imageModelId, actions.writeImageModel, onDismiss)
         GlobalConfigPicker.CompressModel ->
             ModelPicker(state.chatModels, config.compressModelId, actions.writeCompressModel, onDismiss)
+        GlobalConfigPicker.ChatModel ->
+            ModelPicker(state.chatModels, config.chatModelId, actions.writeChatModel, onDismiss)
         GlobalConfigPicker.Compress -> CompressPicker(config, actions, onDismiss)
         GlobalConfigPicker.Temperature -> ParamWheelPicker(
             titleRes = R.string.global_config_temperature,

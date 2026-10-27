@@ -1,49 +1,68 @@
 package com.mine.minechat.feature.globalconfig.component
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import com.mine.minechat.core.designsystem.component.SegmentTabRow
 import com.mine.minechat.core.designsystem.component.SettingsPage
-import com.mine.minechat.core.designsystem.icon.AppIcons
+import com.mine.minechat.core.designsystem.component.TabContentTransition
+import com.mine.minechat.core.designsystem.component.tabContentTransform
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.globalconfig.GlobalConfigUiState
 import com.mine.minechat.feature.globalconfig.R
 
+/** 底部页签文案（顺序即页序，2026-10-27 用户令分类：模型配置 / 注入绑定 / 功能绑定）。 */
+private val GlobalConfigTabs = listOf(
+    R.string.global_config_tab_model,
+    R.string.global_config_tab_inject,
+    R.string.global_config_tab_feature,
+)
+
 /**
  * 全局配置页内容（无状态，只收 `state` + [GlobalConfigActions]）：
- * 顶栏折叠骨架 [SettingsPage]（公共骨架，禁手搭 Scaffold）+ 一行说明 + 四段内容
- * （注入四气泡 → 参数两行 → 压缩两卡 → 引用三气泡；件全部是公共件，见 GlobalConfigSections）。
+ * 顶栏折叠骨架 [SettingsPage] + 一行说明 + **底部药丸页签 [SegmentTabRow]（公共件，满 3 一窗不滑）**——
+ * 页签间 `AnimatedContent` 整幅衔接推（TabContentTransition.Slide，工具详情页同款先例）+ 默认 SizeTransform
+ * 高度动画；三个页签体见 [GlobalModelTab] / [GlobalInjectTab] / [GlobalFeatureTab]。
  *
- * 顶栏右上 = **恢复出厂**（`AppIcons.Refresh`）：确认后整包写回 `SessionConfig()`，与「从未配置过」逐键等价。
+ * 顶栏右上**无动作**（2026-10-27 用户令撤「恢复出厂」）：全局种子就是出厂默认本身，
+ * 不存在「更出厂的厂」可恢复——进去是什么、默认值就是什么。
  */
 @Composable
 internal fun GlobalConfigContent(
     state: GlobalConfigUiState,
     onBack: () -> Unit,
     actions: GlobalConfigActions,
-    onResetClick: () -> Unit,
 ) {
+    var tab by rememberSaveable { mutableIntStateOf(0) }
     SettingsPage(
         title = stringResource(R.string.global_config_title),
         onBack = onBack,
-        topBarActions = {
-            IconButton(onClick = onResetClick) {
-                Icon(
-                    imageVector = AppIcons.Refresh,
-                    contentDescription = stringResource(R.string.global_config_reset),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(Dimens.circleButtonIconMedium),
-                )
-            }
+        bottomBar = {
+            SegmentTabRow(
+                tabs = GlobalConfigTabs.map { stringResource(it) },
+                selected = tab,
+                onSelect = { tab = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = Dimens.pageSideInset)
+                    .padding(bottom = Dimens.segmentTabBottomMargin),
+            )
         },
     ) {
         Text(
@@ -52,10 +71,21 @@ internal fun GlobalConfigContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = Dimens.spacingS),
         )
-        GlobalBindingBubbles(state = state, actions = actions)
-        GlobalParamSection(config = state.config, actions = actions)
-        GlobalCompressBubbles(state = state, actions = actions)
-        GlobalReferenceBubbles(state = state, actions = actions)
+        AnimatedContent(
+            targetState = tab,
+            transitionSpec = { tabContentTransform(TabContentTransition.Slide) },
+            contentAlignment = Alignment.TopStart,
+            label = "globalConfigTab",
+            modifier = Modifier
+                .fillMaxWidth()
+                .clipToBounds(),
+        ) { current ->
+            when (current) {
+                0 -> GlobalModelTab(state = state, actions = actions)
+                1 -> GlobalInjectTab(state = state, actions = actions)
+                else -> GlobalFeatureTab(state = state, actions = actions)
+            }
+        }
     }
 }
 
@@ -75,7 +105,6 @@ private fun GlobalConfigContentPreview() {
             ),
             onBack = {},
             actions = GlobalConfigActions(),
-            onResetClick = {},
         )
     }
 }

@@ -37,6 +37,9 @@ data class GlobalConfigUiState(
 
     val compressModelName: String? get() = models.firstOrNull { it.id == config.compressModelId }?.displayName
 
+    /** 全局默认聊天模型名（「模型选择」分区；查不到 = 未选择）。 */
+    val chatModelName: String? get() = models.firstOrNull { it.id == config.chatModelId }?.displayName
+
     val imageModelName: String? get() = models.firstOrNull { it.id == config.imageModelId }?.displayName
 
     /** 预设永远有一份：空绑定 = 库里那条内置「默认预设」（`BUILTIN_PRESET_ID`），解析不到则 null。 */

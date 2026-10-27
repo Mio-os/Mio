@@ -88,8 +88,13 @@ class AssistantRepositoryImpl(
             // **新建助手从全局种子物化**（v43，用户拍板「全局 = 助手创建时的默认配置」）：
             // 只在「建行 + 带进来的是出厂默认配置」时套全局——显式带配置的创建（副本/以后的自定义新建）
             // 保留自己的值；副本若源就是默认配置则继承全局，与「新建即全局」口径一致。
+            // 全局默认聊天模型（2026-10-27）：种子 `chatModelId` 非空 ⇒ 一并物化进 assistant.modelId；
+            // 空 = 未设，保持「新建不指定模型」的现状。
             val target = if (existing == null && assistant.toConfigPayload() == SessionConfig()) {
-                SessionConfig.applyTo(configRepo.global(), assistant)
+                val global = configRepo.global()
+                SessionConfig.applyTo(global, assistant).let { seeded ->
+                    if (global.chatModelId.isNotBlank()) seeded.copy(modelId = global.chatModelId) else seeded
+                }
             } else {
                 assistant
             }

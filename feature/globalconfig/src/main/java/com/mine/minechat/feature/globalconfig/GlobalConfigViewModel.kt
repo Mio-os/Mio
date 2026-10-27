@@ -80,6 +80,9 @@ class GlobalConfigViewModel(
 
     fun onCompressModelSelect(modelId: String) = write { it.copy(compressModelId = modelId) }
 
+    /** 全局默认聊天模型（2026-10-27「模型选择」分区）：只进 GLOBAL 种子，新建助手物化进 assistant.modelId。 */
+    fun onChatModelSelect(modelId: String) = write { it.copy(chatModelId = modelId) }
+
     fun onPresetSelect(presetId: String) = write { it.copy(presetId = presetId) }
 
     fun onWorldBookSelect(id: String) = write { it.copy(referencedWorldBookIds = listOf(id)) }
@@ -95,9 +98,6 @@ class GlobalConfigViewModel(
     fun onWorkEnvSelect(id: String) = write { it.copy(workenvId = id) }
 
     fun onImageModelSelect(id: String) = write { it.copy(imageModelId = id) }
-
-    /** 恢复出厂：整包回 `SessionConfig()`（= 列缺省 / 读时兜底的那一份，与「从未配置过」逐键等价）。 */
-    fun onResetToFactory() = write { SessionConfig() }
 
     private fun write(transform: (SessionConfig) -> SessionConfig) {
         viewModelScope.launch { configRepository.updateGlobal(transform) }

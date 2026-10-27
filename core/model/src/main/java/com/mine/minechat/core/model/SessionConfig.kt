@@ -46,6 +46,13 @@ data class SessionConfig(
     val knowledgeBaseId: String = "",
     val workenvId: String = "",
     val imageModelId: String = "",
+    /**
+     * **全局默认聊天模型（2026-10-27 全局配置页「模型选择」分区接入）**：只在 GLOBAL 种子里有语义
+     * ——新建助手物化时带进 `assistant.modelId`（见 `AssistantRepositoryImpl` 种子块）；助手/会话快照
+     * **不消费本键**（聊天模型身份仍走 `assistant.modelId` / `session.model_id`，不入 applyTo/of）。
+     * 空串 = 未设，新建助手保持现有行为（不指定）。
+     */
+    val chatModelId: String = "",
 ) {
     companion object {
         /**

@@ -3,7 +3,6 @@ package com.mine.minechat.feature.globalconfig.component
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import com.mine.minechat.core.designsystem.component.BindingBubble
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.ValuePill
 import com.mine.minechat.core.model.PromptMode
@@ -11,52 +10,45 @@ import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.globalconfig.GlobalConfigUiState
 import com.mine.minechat.feature.globalconfig.R
 
-/**
- * 全局配置页四段内容（无状态，只读 `state` + 发 [GlobalConfigActions]）。
+/*
+ * 全局配置页三页签内容（2026-10-27 用户令分类改版；无状态，只读 `state` + 发 [GlobalConfigActions]）：
+ *  - **模型配置**：模型选择分区（聊天 / 压缩 / 生图三个模型行）+ 模型参数分区（温度 / Top-p / 上下文压缩）；
+ *  - **注入绑定**：提示词注入分区（注入方式 / 预设 / 世界书 / 正则）；
+ *  - **功能绑定**：知识库 / 工作环境两行（页签名即分区语义，不另设小标题）。
  *
- * **形状一律复用现成件**，本模块不新增视觉语言：
- * - 绑定类（注入方式 / 预设 / 世界书 / 正则 / 压缩模型 / 知识库 / 工作环境 / 生图模型）
- *   = 公共 `BindingBubble`（= 助手 Tavern 绑定页 / 聊天注入页同一件：分区标题 + 卡内标题 + 宽胶囊）；
- *   **长按已绑定项 = 解绑**，没有开关、没有多选；
- * - 「上下文压缩」= 公共 `CompressParamsDialog` 的入口行（值 = 与聊天配置区同款摘要：自动压缩已关闭 / 触发 x% · 保留 y%）；
- * - 采样两行 = 助手模型配置页同款（行尾值胶囊 + 密码锁滚轮）。
+ * **形状一律复用现成件**（CardGroup 分区 + 行级 supporting = 当前值；长按已绑定项 = 解绑——世界书 / 正则 / 知识库 / 工作环境；
+ * 预设永远有一份不设解绑；模型行走公共 ModelSelectSheet，长按当前项 = 解绑写空串）。
  */
+/** 页签 ①：模型选择分区（三个模型行）+ 模型参数分区（温度 / Top-p / 上下文压缩）。 */
 @Composable
-internal fun GlobalBindingBubbles(state: GlobalConfigUiState, actions: GlobalConfigActions) {
+internal fun GlobalModelTab(state: GlobalConfigUiState, actions: GlobalConfigActions) {
     val config = state.config
-    val noneBound = stringResource(R.string.global_config_none_binding)
-    BindingBubble(
-        title = stringResource(R.string.global_config_inject_mode),
-        boundName = stringResource(promptModeLabelRes(config.promptMode)),
-        noneText = noneBound,
-        onClick = { actions.openPicker(GlobalConfigPicker.PromptMode) },
-    )
-    BindingBubble(
-        title = stringResource(R.string.global_config_preset),
-        boundName = state.presetName,
-        noneText = noneBound,
-        onClick = { actions.openPicker(GlobalConfigPicker.Preset) },
-    )
-    BindingBubble(
-        title = stringResource(R.string.global_config_world_book),
-        boundName = state.worldBookName,
-        noneText = noneBound,
-        onClick = { actions.openPicker(GlobalConfigPicker.WorldBook) },
-        onLongClick = if (state.worldBookName != null) actions.clearWorldBook else null,
-    )
-    BindingBubble(
-        title = stringResource(R.string.global_config_regex),
-        boundName = state.regexName,
-        noneText = noneBound,
-        onClick = { actions.openPicker(GlobalConfigPicker.Regex) },
-        onLongClick = if (state.regexName != null) actions.clearRegex else null,
-    )
+    val noneSelected = stringResource(R.string.global_config_none_selected)
+    CardGroup(title = { Text(stringResource(R.string.global_config_section_model_select)) }) {
+        item(
+            onClick = { actions.openPicker(GlobalConfigPicker.ChatModel) },
+            headlineContent = { Text(stringResource(R.string.global_config_chat_model)) },
+            supportingContent = { Text(state.chatModelName ?: noneSelected) },
+        )
+        item(
+            onClick = { actions.openPicker(GlobalConfigPicker.CompressModel) },
+            headlineContent = { Text(stringResource(R.string.global_config_compress_model)) },
+            supportingContent = { Text(state.compressModelName ?: noneSelected) },
+        )
+        item(
+            onClick = { actions.openPicker(GlobalConfigPicker.ImageModel) },
+            headlineContent = { Text(stringResource(R.string.global_config_image_model)) },
+            supportingContent = { Text(state.imageModelName ?: noneSelected) },
+        )
+    }
+    GlobalModelParamsSection(config = config, actions = actions)
 }
 
+/** 模型参数分区：温度 / Top-p（行尾值胶囊 + 密码锁滚轮）+ 上下文压缩（公共压缩弹窗入口行）。 */
 @Composable
-internal fun GlobalParamSection(config: SessionConfig, actions: GlobalConfigActions) {
+private fun GlobalModelParamsSection(config: SessionConfig, actions: GlobalConfigActions) {
     val offLabel = stringResource(R.string.global_config_off)
-    CardGroup(title = { Text(stringResource(R.string.global_config_section_params)) }) {
+    CardGroup(title = { Text(stringResource(R.string.global_config_section_model_params)) }) {
         item(
             onClick = { actions.openPicker(GlobalConfigPicker.Temperature) },
             headlineContent = { Text(stringResource(R.string.global_config_temperature)) },
@@ -67,20 +59,6 @@ internal fun GlobalParamSection(config: SessionConfig, actions: GlobalConfigActi
             headlineContent = { Text(stringResource(R.string.global_config_top_p)) },
             trailingContent = { ValuePill(text = paramDisplay(config.topP, offLabel)) },
         )
-    }
-}
-
-@Composable
-internal fun GlobalCompressBubbles(state: GlobalConfigUiState, actions: GlobalConfigActions) {
-    val config = state.config
-    BindingBubble(
-        title = stringResource(R.string.global_config_compress_model),
-        boundName = state.compressModelName,
-        noneText = stringResource(R.string.global_config_none_selected),
-        onClick = { actions.openPicker(GlobalConfigPicker.CompressModel) },
-    )
-    // 压缩本体：入口行（值 = 与聊天配置区同款摘要），点开 = 公共压缩弹窗
-    CardGroup(title = { Text(stringResource(R.string.global_config_compress)) }) {
         item(
             onClick = { actions.openPicker(GlobalConfigPicker.Compress) },
             headlineContent = { Text(stringResource(R.string.global_config_compress)) },
@@ -89,29 +67,54 @@ internal fun GlobalCompressBubbles(state: GlobalConfigUiState, actions: GlobalCo
     }
 }
 
+/** 页签 ②：提示词注入分区（注入方式 / 预设 / 世界书 / 正则；世界书与正则长按解绑）。 */
 @Composable
-internal fun GlobalReferenceBubbles(state: GlobalConfigUiState, actions: GlobalConfigActions) {
+internal fun GlobalInjectTab(state: GlobalConfigUiState, actions: GlobalConfigActions) {
     val noneBound = stringResource(R.string.global_config_none_binding)
-    BindingBubble(
-        title = stringResource(R.string.global_config_knowledge),
-        boundName = state.knowledgeBaseName,
-        noneText = noneBound,
-        onClick = { actions.openPicker(GlobalConfigPicker.KnowledgeBase) },
-        onLongClick = if (state.knowledgeBaseName != null) { { actions.writeKnowledgeBase("") } } else null,
-    )
-    BindingBubble(
-        title = stringResource(R.string.global_config_workenv),
-        boundName = state.workEnvName,
-        noneText = noneBound,
-        onClick = { actions.openPicker(GlobalConfigPicker.WorkEnv) },
-        onLongClick = if (state.workEnvName != null) { { actions.writeWorkEnv("") } } else null,
-    )
-    BindingBubble(
-        title = stringResource(R.string.global_config_image_model),
-        boundName = state.imageModelName,
-        noneText = noneBound,
-        onClick = { actions.openPicker(GlobalConfigPicker.ImageModel) },
-    )
+    CardGroup(title = { Text(stringResource(R.string.global_config_section_inject)) }) {
+        item(
+            onClick = { actions.openPicker(GlobalConfigPicker.PromptMode) },
+            headlineContent = { Text(stringResource(R.string.global_config_inject_mode)) },
+            supportingContent = { Text(stringResource(promptModeLabelRes(state.config.promptMode))) },
+        )
+        item(
+            onClick = { actions.openPicker(GlobalConfigPicker.Preset) },
+            headlineContent = { Text(stringResource(R.string.global_config_preset)) },
+            supportingContent = { Text(state.presetName ?: noneBound) },
+        )
+        item(
+            onClick = { actions.openPicker(GlobalConfigPicker.WorldBook) },
+            onLongClick = if (state.worldBookName != null) actions.clearWorldBook else null,
+            headlineContent = { Text(stringResource(R.string.global_config_world_book)) },
+            supportingContent = { Text(state.worldBookName ?: noneBound) },
+        )
+        item(
+            onClick = { actions.openPicker(GlobalConfigPicker.Regex) },
+            onLongClick = if (state.regexName != null) actions.clearRegex else null,
+            headlineContent = { Text(stringResource(R.string.global_config_regex)) },
+            supportingContent = { Text(state.regexName ?: noneBound) },
+        )
+    }
+}
+
+/** 页签 ③：功能绑定（知识库 / 工作环境；长按解绑）。 */
+@Composable
+internal fun GlobalFeatureTab(state: GlobalConfigUiState, actions: GlobalConfigActions) {
+    val noneBound = stringResource(R.string.global_config_none_binding)
+    CardGroup {
+        item(
+            onClick = { actions.openPicker(GlobalConfigPicker.KnowledgeBase) },
+            onLongClick = if (state.knowledgeBaseName != null) { { actions.writeKnowledgeBase("") } } else null,
+            headlineContent = { Text(stringResource(R.string.global_config_knowledge)) },
+            supportingContent = { Text(state.knowledgeBaseName ?: noneBound) },
+        )
+        item(
+            onClick = { actions.openPicker(GlobalConfigPicker.WorkEnv) },
+            onLongClick = if (state.workEnvName != null) { { actions.writeWorkEnv("") } } else null,
+            headlineContent = { Text(stringResource(R.string.global_config_workenv)) },
+            supportingContent = { Text(state.workEnvName ?: noneBound) },
+        )
+    }
 }
 
 /** 压缩摘要：触发档关着（`0`）⇒「自动压缩已关闭」，否则「触发 75% · 保留 30%」（与聊天配置区同串同口径）。 */

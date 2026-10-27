@@ -4,17 +4,27 @@
     <string name="global_config_title">全局配置</string>
     <string name="global_config_caption">新建助手时套用这份默认参数，已有助手与会话不受影响。</string>
 
-    <!-- 绑定气泡标题 -->
+    <!-- 绑定行标题 -->
     <string name="global_config_inject_mode">注入方式</string>
     <string name="global_config_preset">预设</string>
     <string name="global_config_world_book">世界书</string>
     <string name="global_config_regex">正则</string>
     <string name="global_config_compress_model">压缩模型</string>
+    <string name="global_config_chat_model">聊天模型</string>
     <string name="global_config_compress">上下文压缩</string>
     <string name="global_config_knowledge">知识库</string>
     <string name="global_config_workenv">工作环境</string>
     <string name="global_config_image_model">生图模型</string>
-    <string name="global_config_section_params">参数</string>
+
+    <!-- 底部页签（SegmentTabRow，2026-10-27 分类改版） -->
+    <string name="global_config_tab_model">模型配置</string>
+    <string name="global_config_tab_inject">注入绑定</string>
+    <string name="global_config_tab_feature">功能绑定</string>
+
+    <!-- 分区小标题（CardGroup title） -->
+    <string name="global_config_section_model_select">模型选择</string>
+    <string name="global_config_section_model_params">模型参数</string>
+    <string name="global_config_section_inject">提示词注入</string>
 
     <!-- 参数行 -->
     <string name="global_config_temperature">温度</string>
@@ -47,10 +57,4 @@
     <string name="global_config_compress_done">完成</string>
     <string name="global_config_compress_required">必填</string>
     <string name="global_config_compress_out_of_range">需在 %1$d–%2$d 之间</string>
-
-    <!-- 恢复出厂 -->
-    <string name="global_config_reset">恢复出厂设置</string>
-    <string name="global_config_reset_title">恢复出厂设置</string>
-    <string name="global_config_reset_message">全局默认参数将恢复为出厂值，新建助手不再套用你现在的改动。已有助手与会话不受影响。</string>
-    <string name="global_config_reset_confirm">恢复</string>
 </resources>

@@ -1,13 +1,12 @@
 package com.mine.minechat.feature.globalconfig
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.ConfirmDialog
 import com.mine.minechat.feature.globalconfig.component.GlobalConfigActions
 import com.mine.minechat.feature.globalconfig.component.GlobalConfigContent
 import com.mine.minechat.feature.globalconfig.component.GlobalConfigPicker
@@ -20,6 +19,9 @@ import org.koin.androidx.compose.koinViewModel
  * 本页只编**全局种子**（`config_snapshot` 的 `scope = GLOBAL` 行）：新建助手时由
  * `AssistantRepositoryImpl` 读它一次物化，此后助手/会话各改各的、互不回溯。
  * 页面只做三件事：注入 VM、托管弹层开启态、把写口转成 [GlobalConfigActions]。
+ *
+ * 2026-10-27 分类改版：底部三药丸页签（模型配置 / 注入绑定 / 功能绑定，见 [GlobalConfigContent]）；
+ * 右上「恢复出厂」已撤——全局种子就是出厂默认本身，无重置语义。
  */
 @Composable
 fun GlobalConfigScreen(
@@ -28,7 +30,6 @@ fun GlobalConfigScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var picker by remember { mutableStateOf<GlobalConfigPicker?>(null) }
-    var resetConfirm by remember { mutableStateOf(false) }
 
     val actions = remember(viewModel) {
         GlobalConfigActions(
@@ -38,6 +39,7 @@ fun GlobalConfigScreen(
             writeTopP = viewModel::onTopPSelect,
             writeCompressParams = viewModel::onCompressParamsChange,
             writeCompressModel = viewModel::onCompressModelSelect,
+            writeChatModel = viewModel::onChatModelSelect,
             writePreset = viewModel::onPresetSelect,
             writeWorldBook = viewModel::onWorldBookSelect,
             clearWorldBook = viewModel::onWorldBookClear,
@@ -46,7 +48,6 @@ fun GlobalConfigScreen(
             writeKnowledgeBase = viewModel::onKnowledgeBaseSelect,
             writeWorkEnv = viewModel::onWorkEnvSelect,
             writeImageModel = viewModel::onImageModelSelect,
-            resetToFactory = viewModel::onResetToFactory,
         )
     }
 
@@ -54,7 +55,6 @@ fun GlobalConfigScreen(
         state = state,
         onBack = onBack,
         actions = actions,
-        onResetClick = { resetConfirm = true },
     )
     GlobalConfigPickerHosts(
         picker = picker,
@@ -62,16 +62,4 @@ fun GlobalConfigScreen(
         actions = actions,
         onDismiss = { picker = null },
     )
-    if (resetConfirm) {
-        ConfirmDialog(
-            title = stringResource(R.string.global_config_reset_title),
-            message = stringResource(R.string.global_config_reset_message),
-            confirmLabel = stringResource(R.string.global_config_reset_confirm),
-            onDismiss = { resetConfirm = false },
-            onConfirm = {
-                actions.resetToFactory()
-                resetConfirm = false
-            },
-        )
-    }
 }

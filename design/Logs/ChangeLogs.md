@@ -3,6 +3,15 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-27 · 全局配置页分类改版：底部三药丸页签（模型配置 / 注入绑定 / 功能绑定）+ 全局默认聊天模型新键 + 撤恢复出厂
+
+- **用户令**：①页面分类——底部挂记忆页同款公共药丸页签 `SegmentTabRow`（3 段、`maxVisible=3` 满 3 一窗不滑），页签间 Slide 衔接推；**模型配置**（模型选择：聊天/压缩/生图 + 模型参数：温度/Top-p/上下文压缩）、**注入绑定**（提示词注入：注入方式/预设/世界书/正则）、**功能绑定**（知识库/工作环境）；②右上「恢复出厂」**撤除**——全局种子就是出厂默认本身，无重置语义（用户：「我们现在给它的默认值不记录，进入之后这就是默认值」）。
+- **新键「全局默认聊天模型」**（此前数据面不存在）：`SessionConfig.chatModelId`（JSON 进 config_snapshot，零 Room 迁移；**只在 GLOBAL 种子有语义**，applyTo/of 不含）；写口 `onChatModelSelect`（候选 = `chatSelectable()` CHAT 同尺，ModelSelectSheet 长按解绑）；**消费点** = `AssistantRepositoryImpl` 新建助手物化时非空带进 `assistant.modelId`（空 = 保持新建不指定现状）。
+- **UI 形态**：BindingBubble 分气泡改 **CardGroup 分区 + 行级 supporting 当前值**（一区多行，长按行解绑语义不变）；`GlobalConfigContent` = SettingsPage + `bottomBar` SegmentTabRow（nav bar 避让 + 28dp 底距）+ AnimatedContent Slide；三个页签体住 `GlobalConfigSections`；Picker 枚举 12 项（+ChatModel）；恢复出厂整链拔除（按钮/确认弹窗/VM 写口/4 条字符串/测试例）。
+- **验证**：`:core:model` / `:core:repository` / `:feature:globalconfig` / `:app` 编译 + `lineGate` 全绿；globalconfig 单测 7 例绿（「全局默认聊天模型单键独立」新例顶替已撤的「恢复出厂」例）+ model / repository 单测全绿；minechat-release-20261027-19-20.apk 已 `adb install -r` 覆盖装机（**数据保留**；本包含 787 压缩修复）。
+- **文档**：`design/docs/全局配置页实现.md` §1–§5 同任务修订；FILETREE 8 条同步。
+- **UI 观感归用户**（验收清单见会话汇报）。
+
 ## 2026-10-27 · 修真机「压缩失败: FOREIGN KEY 787」：摘要行事务序定稿（先插行→再改挂排除自身）
 
 - **症状（用户真机）**：压缩失败 `FOREIGN KEY constraint failed (787 SQLITE_CONSTRAINT_FOREIGNKEY)`。
