@@ -28,12 +28,13 @@ private val SegmentTabActionIconSize = 20.dp
 // Crossfade 首次组合不补间 ⇒ 页面刚出现不会无故闪；只有 loading 翻转才动。
 private const val SegmentTabActionCrossfadeMs = 200
 
-// 数字角标（2026-10-27 用户令二连改）：去气泡、字号 8sp——裸数字直接骑在图标右上角缺口上。
-// 落点 = 中心对齐后向右上偏移（≈ 旧 M3 Badge 气泡中心位），多位数以中心对称外扩不撞缺口。
+// 数字角标（2026-10-27 用户令三连改）：去气泡、8sp、落点对准缺口正中——图标圆环缺口 = 整个
+// 右上象限（12→3 点，两端各一卷边），数字中心取 45° 对角线、半径 ~9.2dp（环外缘 ~8.3dp 外抬
+// ~1dp：离环远一点但不出缺口，用户口径），离两端卷边各 ~40° 不蹭笔画；多位数以中心对称外扩。
 private val SegmentTabActionBadgeFontSize = 8.sp
 private val SegmentTabActionBadgeLineHeight = 8.sp
-private val SegmentTabActionBadgeOffsetX = 6.dp
-private val SegmentTabActionBadgeOffsetY = (-4).dp
+private val SegmentTabActionBadgeOffsetX = 6.5.dp
+private val SegmentTabActionBadgeOffsetY = (-6.5).dp
 
 /**
  * 底部药丸两侧的动作圆（2026-10-22）：与 [SegmentTabRow] 同高同色同投影，
