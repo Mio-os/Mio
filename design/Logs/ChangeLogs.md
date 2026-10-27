@@ -11,6 +11,7 @@
 - **验证**：`:core:model` / `:core:repository` / `:feature:globalconfig` / `:app` 编译 + `lineGate` 全绿；globalconfig 单测 7 例绿（「全局默认聊天模型单键独立」新例顶替已撤的「恢复出厂」例）+ model / repository 单测全绿；minechat-release-20261027-19-20.apk 已 `adb install -r` 覆盖装机（**数据保留**；本包含 787 压缩修复）。
 - **文档**：`design/docs/全局配置页实现.md` §1–§5 同任务修订；FILETREE 8 条同步。
 - **验收反馈即修**：模型配置页签两分区**叠放**（模型选择被模型参数盖住、标题重合、行交错——XML 实锤：参数标题 y540 而三个模型行散落 792/966/1188）——根因 = `AnimatedContent` 内容槽是 **Box 语义**不是 Column，`GlobalModelTab` 两个 CardGroup 裸排同级叠放；修 = 页签体自持 `Column(spacedBy(spacingL))`（多分区页签必须自带容器与间距，骨架的 spacedBy 够不着槽内）。minechat-release-20261027-19-42.apk 已覆盖装机（**数据保留**）。
+- **验收反馈二修（20-02 包）**：页签切换观感「动态收缩扩张盖过左右滑」——`AnimatedContent` 默认 SizeTransform 的容器高度动画在**整页滚动宿主 + 三页签高度差极大**下被放大成主视觉（弹窗宿主里同一动画正是拍板要的「随内容撑高/降矮」，高度相近不显眼）。用户令「跟其他页面一样（纯左右滑）」⇒ 转场加 `SizeTransform { snap() }` **尺寸瞬切**：高度一拍到位、只留公共 Slide 的整幅衔接推（弹窗页签维持原默认不动）。
 - **UI 观感归用户**（验收清单见会话汇报）。
 
 ## 2026-10-27 · 修真机「压缩失败: FOREIGN KEY 787」：摘要行事务序定稿（先插行→再改挂排除自身）

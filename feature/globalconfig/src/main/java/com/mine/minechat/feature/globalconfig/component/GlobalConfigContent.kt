@@ -1,6 +1,8 @@
 package com.mine.minechat.feature.globalconfig.component
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -73,7 +75,14 @@ internal fun GlobalConfigContent(
         )
         AnimatedContent(
             targetState = tab,
-            transitionSpec = { tabContentTransform(TabContentTransition.Slide) },
+            // 转场 = 公共 Slide（左右滑逐字同其他页面）+ **尺寸瞬切**（2026-10-27 用户令「跟其他页面一样」）：
+            // AnimatedContent 默认 SizeTransform 会把容器高度在两页签间收放——弹窗宿主里那正是拍板要的
+            // 「随内容撑高/降矮」，但本页是整页滚动宿主且三页签高度差极大，收放被放大成主视觉、
+            // 盖过滑动观感。这里压掉尺寸动画：高度一拍到位，只留纯左右滑。
+            transitionSpec = {
+                tabContentTransform(TabContentTransition.Slide)
+                    .using(SizeTransform { _, _ -> snap() })
+            },
             contentAlignment = Alignment.TopStart,
             label = "globalConfigTab",
             modifier = Modifier

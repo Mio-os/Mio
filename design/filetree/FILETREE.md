@@ -819,7 +819,7 @@ MineChat/  (D:\Mine\MineChat)
 │       │   │   ├── GlobalConfigScreen.kt · 页面薄壳（koinViewModel + 弹层开启态）
 │       │   │   ├── component/
 │       │   │   │   ├── GlobalConfigActions.kt · 弹层枚举（12 项，含 ChatModel）+ 动作集合（openPicker / write*；全字段默认空实现供 @Preview 与单测构造）
-│       │   │   │   ├── GlobalConfigContent.kt · 页面内容（2026-10-27 分类改版：SettingsPage 骨架 + 说明行 + **底部三药丸页签 SegmentTabRow**〔模型配置/注入绑定/功能绑定，满 3 一窗不滑〕+ AnimatedContent Slide 转场；顶栏右上无动作；@Preview）
+│       │   │   │   ├── GlobalConfigContent.kt · 页面内容（2026-10-27 分类改版：SettingsPage 骨架 + 说明行 + **底部三药丸页签 SegmentTabRow**〔模型配置/注入绑定/功能绑定，满 3 一窗不滑〕+ AnimatedContent Slide 转场 + **SizeTransform snap 尺寸瞬切**〔整页滚动宿主高度差大，只留纯左右滑〕；顶栏右上无动作；@Preview）
 │       │   │   │   ├── GlobalConfigSections.kt · 三个页签体（CardGroup 分区 + 行级 supporting 当前值、长按解绑）：①模型配置〔模型选择：聊天/压缩/生图 + 模型参数：温度/Top-p/上下文压缩〕②注入绑定〔提示词注入：注入方式/预设/世界书/正则〕③功能绑定〔知识库/工作环境〕
 │       │   │   │   ├── GlobalConfigChoiceDialogs.kt · 单选/多选弹层（列表 heightIn 360dp、空态 EmptyStateHint；多选在弹层内是草稿，确定才整组回写且按候选顺序）
 │       │   │   │   ├── GlobalConfigPickerHosts.kt · 13 类弹层唯一挂载点 + 滚轮壳/绑定壳/模型壳（确认即写并收窗；模型长按当前项 = 解绑写空串）
