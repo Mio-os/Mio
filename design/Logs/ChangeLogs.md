@@ -3,6 +3,18 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-27 · 详情页 40/80 退化成「两端跳」确诊与根治：下限无条件 + 被测节点禁 fill/weight
+
+- **用户令（本会话重申三则）**：页高低于 40% ⇒ 40%；高于 80% ⇒ 80%；区间内贴内容连续升高。现状 = **不是 40% 就是 80%，没有中间值**——前一版设计已废，本会话接手根治。
+- **根因确诊（两处档位化，叠加成两端跳）**：
+  ① `SheetDetailPage` 把下限改成了**按空/非空分档**（`floor = if (contentPx == 0) minHeight else headerDp+clearance`）——40% 从「夹面」变成了「空态专属档」，短内容页（参数/注入/两条文件的记忆）全部塌到 40% 以下；
+  ② 记忆页量高被**分配高污染**：`AnimatedContent(fillMaxSize)` + 空态 `Box(weight(1f, fill=true))` 把被测容器撑满 80% 上限容器——量到的是「分配高」不是「自然高」，空态/任意条数都顶死 80%。
+  两刀合起来：页高只剩「塌底」与「顶死」两个可达值，区间永远出不来。另：`fixedHeightFraction` 参数已删（调用方猜比例 = 写死高度的旁路）、残留一行空占位 `Log.d` 调试残渣。
+- **根治（连续钳制归位，`coerceIn` 之外零档位）**：`SheetDetailPage` 恢复**无条件** `coerceIn(minHeight, maxHeightCap)`；`contentScrollable=false` 路径重写成与壳滚路径同套「占位/量高分家」——外层 `Box(heightIn(min=内容区高, max=80% 内容区高), Center)` 管居中/封顶（有界 ⇒ LazyColumn 不炸），内层 wrap-content 列挂 `onSizeChanged` 被测；记忆页 `AnimatedContent` 改 `fillMaxWidth`、`MemoryTabBody` 空态去掉 weight Box（提示按文字自然高，居中/下限交壳）；删 `configDetailHeightFraction=0.9f` 死常量（只剩注释引用，口径早已作废）；清调试 Log。
+- **【教训·已立规】** ui-rules §1.5 补两则：**40/80 只准出现在 `coerceIn` 参数位**（「短内容页与空态同落 40%」是钳制语义不是 bug，禁据此拆下限）；**被测列及其内部禁 fill/weight**（撑满 = 量分配高 = 顶死上限档，空态居中一律交壳的占位 Box）。
+- **验证**：`:core:designsystem` / `:feature:memory` / `:feature:chat` 编译全绿；`lineGate` 全绿；minechat-release-20261027-12-44.apk 已 `adb install -r` 覆盖装机（**数据保留**、零 schema 变更）。
+- **UI 观感归用户**（验收清单见会话汇报；未自行检查界面）。
+
 ## 2026-10-27 · 修「本地工具页输入框内部拖不动」：多行可编辑框禁进 M3 `ListItem` 的 supporting 槽
 
 - **症状（用户真机，2026-10-27）**：本地工具详情页**页面本身能滚**，但输入框内**文字拖不动**；对照角色卡页——页面能滚、框内文字也能正常滚。两页用的是**同一个** `CursorFollowTextField`、**同一组** `minLines=3/maxLines=6`、**同一个** `SettingsPage` 滚动壳，故症状首先排除了组件与骨架。

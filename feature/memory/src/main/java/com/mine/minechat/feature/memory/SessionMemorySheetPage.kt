@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
@@ -40,7 +39,7 @@ import org.koin.compose.koinInject
 /**
  * 会话记忆的**弹窗内页**（配置弹窗「记忆」块单击 → 左滑进本页；2026-10-26 收编原整页路由）：
  * 形状复刻整页记忆页——底部药丸页签条（用户画像 / 综合记忆）+ 两侧动作圆（沉淀历史 / 立即沉淀），
- * 返回头右侧「新建」；走 [SheetDetailPage] 壳（内容自适应 + 上限封顶，与其它详情页一致）。
+ * 返回头右侧「新建」；走 [SheetDetailPage] 壳（内容自然高夹 [40%, 80%] 连续钳制，与其它详情页一致）。
  *
  * 由 **app 薄壳注入**给 `feature:chat` 的配置弹窗（记忆内容住 feature:memory，禁止 feature 互依赖）。
  * 数据面 = 本会话记忆域（`MemoryScope.session(sid)`，sid 吃 `ChatSelection` 当前会话）。
@@ -74,10 +73,9 @@ fun SessionMemorySheetPage(
     SheetDetailPage(
         title = stringResource(R.string.memory_title_session),
         onBack = onBack,
-        // 记忆正文（MemoryTabBody）按页签自持滚动；页面壳统一提供外层滚动 + 按内容量夹页高。
-        // ⚠ 必须 true：contentScrollable=false 时壳拿不到「内容自然高」（容器 fillMaxSize），
-        // 只能靠调用方猜比例 = 又一次写死高度（2026-10-27 用户第三次抓图）。
-        contentScrollable = true,
+        // 记忆正文自带滚动（列表 = LazyColumn）⇒ 壳不套外层滚动，页高仍按内容自然高夹 [40%, 80%]：
+        // 空态/几条文件都落 40% 下限（壳的占位 Box 负责居中），自然高进区间就贴着长，到 80% 封顶由列表自己滚。
+        contentScrollable = false,
         actions = {
             IconButton(onClick = { showCreateDialog = true }) {
                 Icon(AppIcons.Add, contentDescription = stringResource(R.string.memory_tab_add_file))
@@ -111,6 +109,9 @@ fun SessionMemorySheetPage(
             }
         },
     ) {
+        // 页签副本**wrap-content**（禁 fillMaxSize/weight）：壳量的是内容自然高，任何"撑满被测容器"
+        // 的写法都会把量高顶成分配高 ⇒ 页高死档 80%（2026-10-27 事故）。
+        // 空态居中 / 40% 下限 / 80% 封顶全由壳兜，这里只管把列表内容按自然高摆出来。
         AnimatedContent(
             targetState = tab,
             transitionSpec = { tabContentTransform(TabContentTransition.Slide) },
@@ -120,10 +121,8 @@ fun SessionMemorySheetPage(
                 .fillMaxWidth()
                 .clipToBounds(),
         ) { animatedTab ->
-            val category = memoryCategoryOfTab(animatedTab)
-            // 页签内容占满内容区（AnimatedContent 默认按内容高收口 ⇒ 空态 Box 的 weight(1f) 拿不到高度、
-            // 提示会贴底）；fillMaxSize 后 MemoryTabBody 的空态居中在整个内容区成立
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                val category = memoryCategoryOfTab(animatedTab)
                 MemoryTabBody(
                     category = category,
                     shown = shownByCategory[category].orEmpty(),

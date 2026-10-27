@@ -28,8 +28,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,24 +50,33 @@ private val DetailHeaderMinHeight = 56.dp
 private val DetailHeaderIconSize = 24.dp
 private val DetailHeaderActionPadding = 12.dp
 
-/** 详情页高度下限 / 上限（占可用高）。**页高随内容自适应**，夹在这两条之间（2026-10-26 用户令）。 */
+/** 页高比例区间：[40%, 80%] 可用高（2026-10-26 用户令）。 */
 private const val DetailMinHeightFraction = 0.4f
 private const val DetailMaxHeightFraction = 0.8f
 
 /**
- * **弹窗内详情页公共壳**（2026-10-26 上提 designsystem）：返回头 + 单滚动内容列 + 可选叠底页脚。
+ * **弹窗内详情页公共壳**（2026-10-26 上提 designsystem）：标头 + 内容区 + 可选叠底页脚。
  *
- * **页高纪律（两条并列，缺一即错，别只修一半）**：
- *  1. **按内容自适应**：页高 = 头部 + 内容自然高 + 页脚避让，**夹在 [可用高 × 40%, 可用高 × 80%]**
- *     ——短内容（参数页 / 空记忆）落 40%，长内容（工具 / 记忆列表）到 80% 后列内滚动。
- *     内容自然高由**滚动容器内部的包裹列** `onSizeChanged` 取得（滚动容器给子级无界高 ⇒ 量到的是内容高，
- *     不是视口高；量视口 = 自指循环，页高会在 40/80 之间反复跳）。
- *  2. **手势期间视口冻结**：外层正在被拖动 / 键盘在场时**不再更新页高**（锁定当帧值），收手后再动画收口。
- *     多行输入框的框内滚动依赖手势期间恒定的视口——视口若跟着高度动画变化，内层到边界与外层 `maxValue`
- *     互推，表现就是「框里拖不动 / 页面抢手指」。
+ * ## 页高 = **连续钳制**（2026-10-27 用户令重申三则）
+ * 页高 = 标头高 + **内容自然高** + 页脚避让，再**夹到** `[可用高 × 40%, 可用高 × 80%]`：
+ *  - 自然高低于 40% ⇒ 页高 = 40%（短内容页落此下限，壳在内容区把内容双轴居中）；
+ *  - 自然高高于 80% ⇒ 页高 = 80%（封顶，内容在内部滚动）；
+ *  - 区间内 ⇒ 页高贴内容**连续**变化（少一行矮一点、多一行高一点）。
+ * 40/80 是钳子的两个**夹面**，不是两个**档位**：页高路径上禁止任何按空/非空分档的 `if`，
+ * 也禁止 fill/weight 撑满被测节点（量到"分配高" = 档位化的另一条路，两条都会退化成
+ * "不是 40% 就是 80%"——2026-10-27 事故）。
  *
- * 页脚**叠底**（`align(BottomCenter)`，不参与高度计算），内容列底部留 `segmentTabClearance` 避让。
- * 消费方：`feature:chat` 配置弹窗各详情页、`feature:memory` 会话记忆 sheet 页（两次法则上提）。
+ * ## 内容有两种承载方式（共用同一套「占位/量高分家」纪律）
+ *  - [contentScrollable] = true（默认）：壳提供外层 `verticalScroll`（子级无界高 ⇒ 量到自然高）；
+ *    `Box(heightIn(min = 内容区高), Center)` 负责短内容居中，内层 wrap-content 列才是被测节点。
+ *  - [contentScrollable] = false：内容自带滚动（LazyColumn 列表）——壳给
+ *    `Box(heightIn(min = 内容区高, max = 80% 内容区高), Center)` 的**有界**容器
+ *    （LazyColumn 无界高里会炸），内层 wrap-content 列同样是被测节点：少则矮、多则高、
+ *    超上限后由列表自己滚。
+ *  - **量高与占位分家**：一切"吃分配高"的节点（Box 的 min / weight / fill）不得同时是被测节点，
+ *    否则视口←页高←实测←视口自指，页高在 40/80 间跳档。
+ *
+ * 手势 / 键盘在场时冻结页高（视口必须恒定，否则多行输入框的框内滚动会与页面互抢）。
  */
 @Composable
 fun SheetDetailPage(
@@ -77,42 +86,39 @@ fun SheetDetailPage(
     bottomBar: (@Composable () -> Unit)? = null,
     /** 返回头右侧动作（如「新建」图标）。 */
     actions: @Composable RowScope.() -> Unit = {},
-    /** 内容是否由页面壳提供外层滚动（默认 true）。内容自带滚动容器时传 false（禁同轴双滚）。 */
+    /** 内容是否由页面壳提供外层滚动（默认 true）。内容自带滚动容器（LazyColumn 列表）时传 false。 */
     contentScrollable: Boolean = true,
-    /** 内容自带滚动（contentScrollable=false）时**无法量内容高**，用本参数显式给页高比例
-     *  （null = 上限 80%）。能走 contentScrollable=true 的页面别用它——那才是按内容自适应的正统路径。 */
-    fixedHeightFraction: Float? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val minHeight = maxHeight * DetailMinHeightFraction
         val maxHeightCap = maxHeight * DetailMaxHeightFraction
-        val clearance = if (bottomBar != null) Dimens.segmentTabClearance else Dimens.spacingL
+        // 页脚避让 = 药丸高（36 + 2×4）+ 底边距 28dp = 页脚真实占位
+        val footerClearance = Dimens.segmentTabHeight + Dimens.segmentTabInnerPadding * 2 + Dimens.segmentTabBottomMargin
+        val clearance = if (bottomBar != null) footerClearance else Dimens.spacingL
         val density = LocalDensity.current
 
         var headerPx by remember { mutableIntStateOf(0) }
         var contentPx by remember { mutableIntStateOf(0) }
         val scrollState = rememberScrollState()
         val imeVisible = WindowInsets.ime.getBottom(density) > 0
-        // 手势 / 键盘在场 ⇒ 冻结页高（多行框框内滚动需要手势期间恒定的视口）
-        val freeze = !contentScrollable || scrollState.isScrollInProgress || imeVisible
+        // 手势 / 键盘在场 ⇒ 冻结页高（多行框框内滚动需要整段手势里恒定的视口）
+        val freeze = scrollState.isScrollInProgress || imeVisible
 
         val headerDp = with(density) { headerPx.toDp() }
         val contentDp = with(density) { contentPx.toDp() }
-        val natural = headerDp + contentDp + clearance
-        val target = natural.coerceIn(minHeight, maxHeightCap)
+        // 页高 = 标头 + 实测内容自然高 + 页脚避让，**无条件**夹 [40%, 80%]（2026-10-27 用户令重申三则：
+        // 低于 40% ⇒ 40%、高于 80% ⇒ 80%、区间内贴内容连续升高）。下限不许按空/非空分档——
+        // 「短内容页与空态同落 40%」本就是钳制语义，不是 bug，改成分档 = 退化成两端跳。
+        val target = (headerDp + contentDp + clearance).coerceIn(minHeight, maxHeightCap)
         val animated by animateDpAsState(target, label = "sheetDetailHeight")
 
         var frozen by remember { mutableStateOf<Dp?>(null) }
         LaunchedEffect(freeze) { frozen = if (freeze) animated else null }
-        // 内容自带滚动的页面无法「量内容」（容器 fillMaxSize）⇒ 由调用方显式给比例，避免自指循环
-        val pageHeight = when {
-            !contentScrollable -> maxHeight * (fixedHeightFraction ?: DetailMaxHeightFraction)
-            else -> frozen ?: animated
-        }
-        // 内容区的**最小高** = 页高 − 头部 − 页脚避让：短内容靠它在内容区**上下居中**（空态居中），
-        // 长内容自然超过它 ⇒ 该下限失效、列内滚动
-        val innerMinHeight = (pageHeight - headerDp - clearance).coerceAtLeast(0.dp)
+        val pageHeight = frozen ?: animated
+        // 内容区可用高（页高 − 标头 − 页脚避让）：短内容靠它上下居中；自带滚动的内容靠它当滚动上限
+        val innerHeight = (pageHeight - headerDp - clearance).coerceAtLeast(0.dp)
+        val innerMaxAtCap = (maxHeightCap - headerDp - clearance).coerceAtLeast(0.dp)
 
         Box(
             modifier = Modifier
@@ -135,12 +141,11 @@ fun SheetDetailPage(
                     .padding(bottom = clearance)
                 if (contentScrollable) {
                     Column(modifier = baseModifier.verticalScroll(scrollState)) {
-                        // 两层分工（量高与居中必须分开，否则 min 下限会被量进"内容高"⇒ 页高只增不减）：
-                        //  Box 吃 min 下限负责**居中**；内层 Column 才是被测量的**内容自然高**
+                        // Box 吃 min 下限负责居中；内层 Column 才是被测量的内容自然高（分工不能合并）
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = innerMinHeight),
+                                .heightIn(min = innerHeight),
                             contentAlignment = Alignment.Center,
                         ) {
                             Column(
@@ -156,15 +161,28 @@ fun SheetDetailPage(
                         }
                     }
                 } else {
-                    // 页面自身不滚：内容自己持滚动（记忆页 MemoryTabBody 自带 verticalScroll + LazyColumn，
-                    // 再套外层滚动会「同轴双滚 + LazyColumn 在无界高里测量」直接炸）。
-                    // 高 = 内容高，夹 [40%, 80%]；由容器上的 onSizeChanged 计量（内容自带滚动的页面
-                    // 在空态时会自己 weight(1f) 铺满，量到的就是它要的高度）
-                    Column(
-                        modifier = baseModifier,
-                        verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
-                        content = content,
-                    )
+                    // 内容自带滚动：**不能用 weight**（weight = 分配高 ⇒ 量到的是分配值，页高永远不动 = 自指）。
+                    // 与 contentScrollable = true 同一套「占位/量高分家」：外层 Box 吃
+                    // [内容区高, 80% 内容区高] 负责短内容居中 / 长内容封顶（有界 ⇒ LazyColumn 不炸），
+                    // 内层 wrap-content 列才是被测节点（少则矮、多则高、超上限由列表自己滚）。
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .imePadding()
+                            .padding(horizontal = Dimens.pageSideInset)
+                            .padding(bottom = clearance)
+                            .heightIn(min = innerHeight, max = innerMaxAtCap),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onSizeChanged { contentPx = it.height },
+                            verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
+                            content = content,
+                        )
+                    }
                 }
             }
             if (bottomBar != null) {
@@ -182,7 +200,8 @@ fun SheetDetailPage(
         }
     }
 }
-/** 详情页返回头：左返回箭头 + 标题 + 右侧动作（无返回箭头 = 用户不知道能滑回去，故恒有）。 */
+
+/** 详情页标头：左返回箭头 + 标题 + 右侧动作（无返回箭头 = 用户不知道能滑回去，故恒有）。 */
 @Composable
 private fun SheetDetailHeader(
     title: String,

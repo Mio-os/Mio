@@ -1,7 +1,6 @@
 package com.mine.minechat.feature.memory.component
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,7 +10,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.mine.minechat.core.designsystem.component.CardGroup
@@ -38,19 +36,14 @@ internal fun ColumnScope.MemoryTabBody(
     onDragFinished: (() -> Unit)?,
 ) {
     if (shown.isEmpty()) {
-        // 空态居中（对齐 MCP / 知识库等页；2026-10-22 用户令）
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = stringResource(R.string.memory_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.outline,
-            )
-        }
+        // 空态提示 = 文字自然高，**不撑满**：页高 40% 下限与双轴居中都由宿主壳负责
+        // （SheetDetailPage 的占位 Box + contentAlignment）。这里禁止 weight/fill——
+        // 空态一旦把被测容器撑满，壳量到的就是"分配高"，页高被顶死在 80% 档（2026-10-27 事故）。
+        Text(
+            text = stringResource(R.string.memory_empty),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.outline,
+        )
     } else if (onMove != null && onTogglePin != null) {
         MemoryReorderableList(
             files = shown,
@@ -58,12 +51,12 @@ internal fun ColumnScope.MemoryTabBody(
             onTogglePin = onTogglePin,
             onMove = onMove,
             onDragFinished = onDragFinished,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.fillMaxWidth(),
         )
     } else {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 // 底部避让悬浮页签药丸（骨架规约：宿主滚动容器自持 segmentTabClearance）
                 .padding(top = Dimens.spacingM, bottom = Dimens.segmentTabClearance),
