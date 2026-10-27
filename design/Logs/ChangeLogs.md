@@ -3,6 +3,14 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-27 · 修真机「压缩失败: FOREIGN KEY 787」：摘要行事务序定稿（先插行→再改挂排除自身）
+
+- **症状（用户真机）**：压缩失败 `FOREIGN KEY constraint failed (787 SQLITE_CONSTRAINT_FOREIGNKEY)`。
+- **根因确诊**：`message.parent_id` 是**自引用外键**、SQLite 即时校验；`insertSummary` 旧事务序「**先改挂、再插摘要行**」在改挂的瞬间把下游整批 `parent_id` 指向**尚不存在的**摘要行 ⇒ 787 ⇒ 整个事务回滚。旧序是当年为防自环定的（无条件谓词会把恰好挂在折叠点下的摘要行改成自己的爹），但和即时外键互斥——**两头铁律冲突，顺序两头不讨好**；假 DAO 单测不跑外键，旧序在测试层永远绿，真机第一次真跑就炸。
+- **改法**：事务序翻转为「**先 upsert 摘要行（parent=折叠点，外键成立）→ 再 reparentChildren(tail, 摘要, excludeId=摘要)**」——新父已存在（外键 ✓），谓词 `AND id != 摘要id` 排除自身（无自环 ✓）；`MessageDao.reparentChildren` 增**必传** `excludeId` 参数（两个调用点：插入排除摘要自身、展开传摘要 id 双保险），DAO KDoc 两条铁律定稿；`RepositoryTestSupport` 假 DAO **镜像外键校验**（改挂目标不存在当场炸）——旧序若回归，单测层立刻红（真机层是 787 回滚）。
+- **文档**：`design/docs/上下文压缩实现.md` 三处同任务修订（流程图事务步序、先改挂铁律句、红线清单 ⑧）；FILETREE 条目同步。
+- **验证**：`:core:repository:test` 全绿（含 SummaryFoldRoundTripTest 往返 + 新外键护栏）、`:core:database` / `:feature:chat` 编译、`lineGate` 全绿。**按用户令未出包未装机**（下一包携带本修复）。
+
 ## 2026-10-27 · 配置弹窗「参数」扩编「配置」：模型分区接入压缩模型（会话级首入口）+ 参数分区保持
 
 - **用户令**：配置栏「参数」tile 改名「配置」；页内分**模型**（放压缩模型）与**参数**（保持温度 / Top-p）两分区。背景：`SessionConfig.compressModelId` 数据面/解析面（`TaskModelResolver.compressModelId` 优先会话快照）本就是会话级，但此前会话层**无入口**（只有全局配置页 + 助手页能配）。

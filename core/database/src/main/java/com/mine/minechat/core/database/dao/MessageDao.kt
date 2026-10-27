@@ -55,14 +55,18 @@ interface MessageDao {
      * `MessageRepositoryImpl.insertSummary`；展开 = 反向再调一次）。
      * 单条 SQL 而非逐行：孩子的相对顺序不动（`created_at` 原样），故遍历在摘要两侧取到的下游与压缩前逐条相同。
      *
-     * ⚠ **调用方必须在「[newParentId] 那一行还不存在」时调用本方法**（即先改挂、后插入/删除新节点）。
-     * 谓词是 `WHERE parent_id = :oldParentId`，无条件匹配 —— 若新行已经以 `parent_id = oldParentId` 落了库，
-     * 它**自己也会被匹配到**，被改成 `parent_id = 自己`。自环之后遍历在那一跳断掉、下游整段从时间线上消失，
-     * 且**不报错**（2026-09-27 由 `SummaryFoldRoundTripTest` 抓到过一次，就是这么发生的）。
-     * 两个调用点（插入摘要 / 展开摘要）因此都以「改挂」开头：新节点的增删永远发生在改挂之后。
+     * ⚠ 两条铁律（2026-10-27 真机 FOREIGN KEY 787 事故后定稿，违反任一 = 压缩/展开当场失败）：
+     * 1. **[newParentId] 必须已落库**——`message.parent_id` 是自引用外键、SQLite 即时校验，
+     *    「先改挂、后插新行」的旧序把下游 parent_id 指向尚不存在的行 ⇒ 787 ⇒ 整个事务回滚
+     *    （假 DAO 单测不跑外键，旧序在测试层永远绿，真机一跑就炸）。
+     * 2. **[excludeId] 必须传「本次新就位的那个节点 id」**——若它自己也以 `parent_id = :oldParentId`
+     *    落库（摘要行就挂在折叠点下），不排除会被匹配成 `parent_id = 自己`（自环），遍历在那一跳
+     *    断掉且不报错（2026-09-27 `SummaryFoldRoundTripTest` 抓过）。
+     * 两个调用点（插入摘要 / 展开摘要）：插入 = **先 upsert 摘要行、再改挂并排除摘要自身**；
+     * 展开 = 先改挂回折叠点（折叠点本就存在、摘要自身 parent ≠ 摘要，excludeId 传摘要 id = 双保险）再删行。
      */
-    @Query("UPDATE message SET parent_id = :newParentId WHERE parent_id = :oldParentId")
-    suspend fun reparentChildren(oldParentId: String, newParentId: String)
+    @Query("UPDATE message SET parent_id = :newParentId WHERE parent_id = :oldParentId AND id != :excludeId")
+    suspend fun reparentChildren(oldParentId: String, newParentId: String, excludeId: String)
 
     @Upsert
     suspend fun upsert(message: MessageEntity)

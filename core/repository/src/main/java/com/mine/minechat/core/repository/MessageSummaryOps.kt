@@ -70,20 +70,21 @@ internal class MessageSummaryOps(
         )
         val part = ChatMessagePart.Summary(content, foldedFromId, foldedToId, createdAt)
         tx.run {
-            // ⚠ 顺序不可换：**先改挂、再插摘要行**。
-            // `reparentChildren(tail, S)` 的谓词是 `WHERE parent_id = tail.id` —— 若摘要行已经插进去了，
-            // 它自己就满足这个谓词（它的 parent_id 正是 tail.id），会被一并改成 `parent_id = 自己`。
-            // 成自环之后遍历在折叠点断掉（下游整段从时间线上消失），而且不报错 —— 正是「静默失效」。
-            // 先改挂时 S 还不存在，被挪走的就只有 tail 原来那批孩子，插进来的 S 稳稳挂在 tail 之下。
-            // 展开是同一套顺序的镜像（先改挂、再删行，见 [unfold]）：
-            // **两次操作都以「改挂」开头**，摘要行的增删永远发生在改挂之后。
+            // ⚠ 顺序（2026-10-27 真机 FOREIGN KEY 787 事故后定稿）：**先插摘要行、再改挂**。
+            // 旧序「先改挂、后插行」防的是自环，但 message.parent_id 是自引用外键、SQLite 即时校验——
+            // 改挂把下游 parent_id 指向**尚不存在**的摘要行 ⇒ 787 ⇒ 整个事务回滚 = 真机「压缩失败」根因
+            // （假 DAO 单测不跑外键，旧序在测试层永远绿）。新序下摘要行先落库（parent = tail，外键成立），
+            // 改挂谓词以 `id != 摘要id` 排除它自己——它恰好也挂在 tail 名下，不排除会被改成 parent = 自己
+            // （自环 = 当年定「先改挂」要防的那个坑）。两条铁律同场成立、缺一即炸，见 MessageDao.reparentChildren。
+            // 展开是同语义的镜像（先改挂回折叠点、再删行，见 [unfold]）：新父 = 折叠点本就存在，
+            // 摘要自身 parent ≠ 摘要 id，excludeId 传摘要 id 属双保险。
             //
             // 改挂的是 tail 原来那**整批**孩子（不是只改一条）：
             // ① 改完 tail 的唯一孩子 = 摘要 ⇒ 遍历必然经过摘要，不会溜边跳过；
             // ② 摘要在链上取的仍是「tail 原孩子里 createdAt 最早的那条」⇒ 压缩前后下游分支**逐条不变**，
             //    也不需要在 createdAt 上撒谎（fork 出的旁支同样原样保留，虽然遍历本来也只走最早一支）。
-            messageDao.reparentChildren(tail.id, id)
             messageDao.upsert(entity)
+            messageDao.reparentChildren(tail.id, id, excludeId = id)
             messagePartDao.persistParts(id, listOf(part))
         }
         return entity.toDomain(listOf(part))
@@ -111,7 +112,7 @@ internal class MessageSummaryOps(
             throw IllegalStateException("展开失败：$summaryId 不是摘要行（没有 ${MessagePartType.SUMMARY} 分片）")
         }
         tx.run {
-            messageDao.reparentChildren(summaryId, tailId)
+            messageDao.reparentChildren(summaryId, tailId, excludeId = summaryId)
             if (messageDao.getChildren(summaryId).isNotEmpty()) {
                 throw IllegalStateException("展开失败：改挂后摘要行仍有孩子（$summaryId），拒绝删除")
             }
