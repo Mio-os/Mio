@@ -73,9 +73,9 @@ fun SessionMemorySheetPage(
     SheetDetailPage(
         title = stringResource(R.string.memory_title_session),
         onBack = onBack,
-        // 记忆正文自带滚动（列表 = LazyColumn）⇒ 壳不套外层滚动，页高仍按内容自然高夹 [40%, 80%]：
-        // 空态/几条文件都落 40% 下限（壳的占位 Box 负责居中），自然高进区间就贴着长，到 80% 封顶由列表自己滚。
-        contentScrollable = false,
+        // 记忆正文 = 静态卡列：滚动与页脚避让全由壳负责（壳滚路径量内容自然高 → 每加一条页高真长一条）。
+        // ⚠ 拖拽排序在此退役（2026-10-27 用户拍板保动态撑高）：LazyColumn 有界必填满、量不出自然高
+        // （4 条文件也被顶到 80% 封顶 + 底部死白），整页记忆（MemoryScreen）仍保留拖拽。
         actions = {
             IconButton(onClick = { showCreateDialog = true }) {
                 Icon(AppIcons.Add, contentDescription = stringResource(R.string.memory_tab_add_file))
@@ -128,8 +128,9 @@ fun SessionMemorySheetPage(
                     shown = shownByCategory[category].orEmpty(),
                     onFileClick = { name, cat -> sid?.let { onOpenFile(it, name, cat) } },
                     onTogglePin = viewModel::setPinned,
-                    onMove = viewModel::onMove,
-                    onDragFinished = viewModel::onDragFinished,
+                    // onMove = null ⇒ 静态卡列分支（拖拽退役，见 SheetDetailPage 调用点注释）
+                    onMove = null,
+                    onDragFinished = null,
                 )
             }
         }

@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +23,12 @@ import com.mine.minechat.feature.memory.R
  * 页签切换动效是 `AnimatedContent` 同时跑两份内容，离场副本拿旧字号、进场副本拿新字号——
  * 若两份都按「当前页签」取数，离场那一页会在点击瞬间被换成新页签数据（左→右气泡原地蒸发、
  * 右→左气泡原地冒出，然后才滑空动画）。**数据按页签可寻址是这个动效成立的前提。**
+ *
+ * **滚动与避让一律归宿主**：静态卡列**不自滚、不自避让**（同轴双滚 + 双重避让 = 2026-10-27 事故）——
+ * 弹窗宿主（SheetDetailPage 壳滚）量的是内容自然高，这里多一层自滚/自 padding 都会顶进量高账。
+ * 拖拽排序（[onMove] 非空）走 [MemoryReorderableList]（LazyColumn）——**只限整页固定视口宿主**：
+ * 弹窗页 2026-10-27 拍板退役拖拽传 `onMove = null`（LazyColumn 有界必填满，量不出自然高，
+ * 动态撑高无从谈起）。
  */
 @Composable
 internal fun ColumnScope.MemoryTabBody(
@@ -36,9 +40,9 @@ internal fun ColumnScope.MemoryTabBody(
     onDragFinished: (() -> Unit)?,
 ) {
     if (shown.isEmpty()) {
-        // 空态提示 = 文字自然高，**不撑满**：页高 40% 下限与双轴居中都由宿主壳负责
+        // 空态提示 = 文字自然高，**不撑满**：页高与双轴居中都由宿主壳负责
         // （SheetDetailPage 的占位 Box + contentAlignment）。这里禁止 weight/fill——
-        // 空态一旦把被测容器撑满，壳量到的就是"分配高"，页高被顶死在 80% 档（2026-10-27 事故）。
+        // 空态一旦把被测容器撑满，壳量到的就是"分配高"（2026-10-27 事故）。
         Text(
             text = stringResource(R.string.memory_empty),
             style = MaterialTheme.typography.bodyMedium,
@@ -54,12 +58,11 @@ internal fun ColumnScope.MemoryTabBody(
             modifier = Modifier.fillMaxWidth(),
         )
     } else {
+        // 静态卡列：滚动与页脚避让全归宿主——禁自滚（verticalScroll）与自避让（segmentTabClearance）。
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                // 底部避让悬浮页签药丸（骨架规约：宿主滚动容器自持 segmentTabClearance）
-                .padding(top = Dimens.spacingM, bottom = Dimens.segmentTabClearance),
+                .padding(top = Dimens.spacingM),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {
             CardGroup {
@@ -68,3 +71,4 @@ internal fun ColumnScope.MemoryTabBody(
         }
     }
 }
+

@@ -76,15 +76,14 @@ private val SheetHandleFootprint = 48.dp
  * 也禁止 fill/weight 撑满被测节点（量到"分配高" = 档位化的另一条路，两条都会退化成
  * "不是焊死就是顶死"——2026-10-27 事故）。
  *
- * ## 内容有两种承载方式（共用同一套「占位/量高分家」纪律）
- *  - [contentScrollable] = true（默认）：壳提供外层 `verticalScroll`（子级无界高 ⇒ 量到自然高）；
- *    `Box(heightIn(min = 内容区高), Center)` 负责短内容居中，内层 wrap-content 列才是被测节点。
- *  - [contentScrollable] = false：内容自带滚动（LazyColumn 列表）——壳给
- *    `Box(heightIn(min = 内容区高, max = 封顶内容区高), Center)` 的**有界**容器
- *    （LazyColumn 无界高里会炸），内层 wrap-content 列同样是被测节点：少则矮、多则高、
- *    超上限后由列表自己滚。
+ * ## 内容承载 = **壳滚唯一路径**（2026-10-27 定稿；自滚路径已随撤下限退役拔除）
+ *  - 壳提供外层 `verticalScroll`（子级无界高 ⇒ 量到**真自然高**）；`Box(heightIn(min = 内容区高), Center)`
+ *    负责短内容居中，内层 wrap-content 列才是被测节点。
+ *  - **自滚容器禁入内容区**（尤其 LazyColumn）：有界必**填满**——量到的永远是测量上限而非自然高
+ *    （实测：4 条文件也被顶到 80% 封顶 + 底部死白），无界则直接崩——自滚列表在动态量高架构里无解，
+ *    记忆页拖拽排序为此退役（2026-10-27 用户拍板；整页固定视口宿主不受影响）。
  *  - **量高与占位分家**：一切"吃分配高"的节点（Box 的 min / weight / fill）不得同时是被测节点，
- *    否则视口←页高←实测←视口自指，页高在 40/80 间跳档。
+ *    否则视口←页高←实测←视口自指，页高在档位间跳。
  *  - **页高不反哺量高**（2026-10-27 撤下限后立）：内层量高列 wrapContentHeight(unbounded) 无界量高，
  *    页高动画值不得成为任何测量节点的上限——否则「页高←实测←页高」自指环会把最弱节点压坍
  *    （实测：标头量成 0 骑到内容上 / 空态内容压成 0 提示消失）。页高只管放置与裁切（页 Box clipToBounds），
@@ -100,14 +99,12 @@ fun SheetDetailPage(
     bottomBar: (@Composable () -> Unit)? = null,
     /** 返回头右侧动作（如「新建」图标）。 */
     actions: @Composable RowScope.() -> Unit = {},
-    /** 内容是否由页面壳提供外层滚动（默认 true）。内容自带滚动容器（LazyColumn 列表）时传 false。 */
-    contentScrollable: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         // 计量单位 = 整个弹窗可见高 = 把手占位 + 页高（页高 = 标题栏 + 内容滚动区 + 底部导航栏占位）。
-        // 40/80 钳「整高」（2026-10-27 用户令：内容 + 底部 + 顶部 + 拖把，整个高度是 40~80），
-        // 把手在页外 ⇒ 页高 = 钳后整高 − 把手占位。
+        // **只封顶 80%、无下限**（2026-10-27 用户令：40% 下限撤除保「每条内容可见长高」）；
+        // 把手在页外 ⇒ 页高 = 整高 − 把手占位。
         val sheetAvail = maxHeight + SheetHandleFootprint
         val wholeCap = sheetAvail * DetailMaxHeightFraction
         // 页脚避让 = 药丸高（36 + 2×4）+ 底边距 28dp = 底部导航栏真实占位（悬浮带，不是内容滚动区）
@@ -142,11 +139,10 @@ fun SheetDetailPage(
                 "cap=${wholeCap.value.toInt()}dp " +
                 "handle=${SheetHandleFootprint.value.toInt()}dp header=${headerPx}px content=${contentPx}px " +
                 "clearance=${clearance.value.toInt()}dp whole=${whole.value.toInt()}dp " +
-                "page=${pageHeight.value.toInt()}dp frozen=${frozen != null} scrollable=$contentScrollable",
+                "page=${pageHeight.value.toInt()}dp frozen=${frozen != null}",
         )
-        // 内容区可用高（页高 − 标头 − 底部导航栏占位）：短内容靠它上下居中；自带滚动的内容靠它当滚动上限
+        // 内容区可用高（页高 − 标头 − 底部导航栏占位）：短内容靠它上下居中
         val innerHeight = (pageHeight - headerDp - clearance).coerceAtLeast(0.dp)
-        val innerMaxAtCap = (wholeCap - SheetHandleFootprint - headerDp - clearance).coerceAtLeast(0.dp)
 
         Box(
             modifier = Modifier
@@ -178,47 +174,22 @@ fun SheetDetailPage(
                     .imePadding()
                     .padding(horizontal = Dimens.pageSideInset)
                     .padding(bottom = clearance)
-                if (contentScrollable) {
-                    Column(modifier = baseModifier.verticalScroll(scrollState)) {
-                        // Box 吃 min 下限负责居中；内层 Column 才是被测量的内容自然高（分工不能合并）
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = innerHeight),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .onSizeChanged { contentPx = it.height },
-                                verticalArrangement = Arrangement.spacedBy(
-                                    Dimens.spacingL,
-                                    Alignment.CenterVertically,
-                                ),
-                                content = content,
-                            )
-                        }
-                    }
-                } else {
-                    // 内容自带滚动：**不能用 weight**（weight = 分配高 ⇒ 量到的是分配值，页高永远不动 = 自指）。
-                    // 与 contentScrollable = true 同一套「占位/量高分家」：外层 Box 吃
-                    // [内容区高, 80% 内容区高] 负责短内容居中 / 长内容封顶（有界 ⇒ LazyColumn 不炸），
-                    // 内层 wrap-content 列才是被测节点（少则矮、多则高、超上限由列表自己滚）。
+                Column(modifier = baseModifier.verticalScroll(scrollState)) {
+                    // Box 吃 min 下限负责居中；内层 Column 才是被测量的内容自然高（分工不能合并）
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .imePadding()
-                            .padding(horizontal = Dimens.pageSideInset)
-                            .padding(bottom = clearance)
-                            .heightIn(min = innerHeight, max = innerMaxAtCap),
+                            .heightIn(min = innerHeight),
                         contentAlignment = Alignment.Center,
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .onSizeChanged { contentPx = it.height },
-                            verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
+                            verticalArrangement = Arrangement.spacedBy(
+                                Dimens.spacingL,
+                                Alignment.CenterVertically,
+                            ),
                             content = content,
                         )
                     }

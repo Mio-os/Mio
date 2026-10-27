@@ -55,9 +55,11 @@
 3. **手势 / 键盘期间冻结视口**：外层 ScrollState.isScrollInProgress 或 IME 在场时不更新页高，收手后再动画收口。
    多行输入框的框内滚动依赖手势期间恒定的视口；视口跟着动画变 = 内层到边界与外层 maxValue 互推
    （症状：框内拖不动 / 页面抢手指）。对照：SettingsPage 页高恒定，所以角色卡页同组件一直正常。
-4. **内容自带滚动容器**（如记忆页 MemoryTabBody = verticalScroll + LazyColumn）传 contentScrollable = false，
-   禁同轴双滚（LazyColumn 在无界高里测量会直接炸）；壳给 `Box(heightIn(min = 内容区高, max = 封顶内容区高), Center)` 有界容器
-   （有界 ⇒ LazyColumn 不炸、按内容收口），内层 wrap 列同第 2 条被测。
+4. **自滚容器禁入内容区**（2026-10-27 定稿；SheetDetailPage 自滚路径已整体拔除）：内容一律走**壳滚**。
+   自滚容器（尤其 LazyColumn）在动态量高架构里无解——**有界必填满**（量到的是测量上限而非自然高：
+   实测 4 条文件也被顶到 80% 封顶 + 底部死白），**无界直接崩**。记忆页为此退役拖拽排序改静态卡列
+   （`onMove = null`，2026-10-27 用户拍板「本来就应该这么做」）；固定视口宿主（整页 SettingsPage）不受此限。
+   静态卡列**不自滚、不自避让**（同轴双滚 + 双重避让都会顶进量高账）。
 5. **页脚叠底**：align(BottomCenter)，不参与高度计算；内容列留 segmentTabClearance 避让。
 
 ## 2. 文件命名规则
