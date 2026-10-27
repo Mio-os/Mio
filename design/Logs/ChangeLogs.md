@@ -10,6 +10,7 @@
 - **UI 形态**：BindingBubble 分气泡改 **CardGroup 分区 + 行级 supporting 当前值**（一区多行，长按行解绑语义不变）；`GlobalConfigContent` = SettingsPage + `bottomBar` SegmentTabRow（nav bar 避让 + 28dp 底距）+ AnimatedContent Slide；三个页签体住 `GlobalConfigSections`；Picker 枚举 12 项（+ChatModel）；恢复出厂整链拔除（按钮/确认弹窗/VM 写口/4 条字符串/测试例）。
 - **验证**：`:core:model` / `:core:repository` / `:feature:globalconfig` / `:app` 编译 + `lineGate` 全绿；globalconfig 单测 7 例绿（「全局默认聊天模型单键独立」新例顶替已撤的「恢复出厂」例）+ model / repository 单测全绿；minechat-release-20261027-19-20.apk 已 `adb install -r` 覆盖装机（**数据保留**；本包含 787 压缩修复）。
 - **文档**：`design/docs/全局配置页实现.md` §1–§5 同任务修订；FILETREE 8 条同步。
+- **验收反馈即修**：模型配置页签两分区**叠放**（模型选择被模型参数盖住、标题重合、行交错——XML 实锤：参数标题 y540 而三个模型行散落 792/966/1188）——根因 = `AnimatedContent` 内容槽是 **Box 语义**不是 Column，`GlobalModelTab` 两个 CardGroup 裸排同级叠放；修 = 页签体自持 `Column(spacedBy(spacingL))`（多分区页签必须自带容器与间距，骨架的 spacedBy 够不着槽内）。minechat-release-20261027-19-42.apk 已覆盖装机（**数据保留**）。
 - **UI 观感归用户**（验收清单见会话汇报）。
 
 ## 2026-10-27 · 修真机「压缩失败: FOREIGN KEY 787」：摘要行事务序定稿（先插行→再改挂排除自身）
