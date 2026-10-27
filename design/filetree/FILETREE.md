@@ -763,7 +763,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── MemoryFileEditViewModel.kt · 编辑页 VM（load(name,category,scope,assistantId,sessionId) 五元组——scope ∈ global/assistant/**session**（#55）；UiState.key = 定位锚重命名不漂移；save 走 updateFileFields〔name→newName 重命名语义〕）
 │           │   ├── MemoryFileEditScreen.kt · 编辑页薄壳（EditorTextField 四字段〔文件名/描述/别名/正文〕+ 保存直写 + 字节提示 + 逃生口警示；@Preview）
 │           │   ├── component/MemorySections.kt · memoryFileItems 文件行集（EntityCard：name 即标题 + description 尾注 + 行尾**常驻开关 Switch**〔PinSwitch，注入池归属〕+ 日期；三处复用）
-│           │   ├── component/MemoryTabBody.kt · 单栏身体（空态提示按文字自然高·居中由壳兜〔禁 weight/fill 撑满被测容器〕/ 拖拽常驻池〔**只限整页固定视口宿主**；弹窗宿主传 onMove=null 落静态卡列〕/ 静态卡列〔**不自滚不自避让**——滚动与避让归宿主壳〕三态；入参 `category` 由调用方按该副本页签字号给——**数据按页签可寻址**是 Slide 无缝衔接的前提；自内容本体拆出）
+│           │   ├── component/MemoryTabBody.kt · 单栏身体（空态提示按文字自然高·居中由壳兜〔禁 weight/fill 撑满被测容器〕/ 拖拽常驻池〔**只限整页固定视口宿主**；弹窗宿主传 onMove=null 落静态卡列〕/ 静态卡列〔**独立 EntityCard 气泡与拖拽分支逐字同款**、仅去拖拽；不自滚不自避让——滚动与避让归宿主壳〕三态；入参 `category` 由调用方按该副本页签字号给——**数据按页签可寻址**是 Slide 无缝衔接的前提；自内容本体拆出）
 │           │   ├── component/MemoryReorderableList.kt · 常驻池可拖拽列表（sh.calvin.reorderable：整卡长按拖拽 + 拖拽结束一次性写回 sortOrder；缩放 0.95；`contentPadding` 顶端 spacingM + 底端 segmentTabClearance〔2026-10-24 补骨架规约避让，此前末卡被悬浮药丸压住〕；自 Screen 拆出守 300 行硬门）
 │           │   ├── component/MemoryCreateFileDialog.kt · 新建记忆文件弹窗（两页复用：label 由调用方给〔/profile/ /world/ /user-view/ /characters/ 四前缀〕；守 Screen 200 软门拆出）
 │           │   ├── component/MemoryHistoryDialog.kt · 沉淀历史弹窗（三级两页共用：状态行〔四态文案 consolidationStatusText 一处收口；D13 运行中带进度行〕+ run 历史列表〔MM-dd HH:mm / 更新 n 处·耗时 / 失败红字 / token 尾注 pt+ct tok〕+ 清空历史；2026-10-20 用户拍板——「页面 body 只放记忆」）

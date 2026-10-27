@@ -10,7 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import com.mine.minechat.core.designsystem.component.CardGroup
+import com.mine.minechat.core.designsystem.component.EntityCard
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.MemoryFile
@@ -58,15 +58,23 @@ internal fun ColumnScope.MemoryTabBody(
             modifier = Modifier.fillMaxWidth(),
         )
     } else {
-        // 静态卡列：滚动与页脚避让全归宿主——禁自滚（verticalScroll）与自避让（segmentTabClearance）。
+        // 静态卡列：**气泡视觉与拖拽分支逐字同款**（独立 EntityCard + 行尾常驻开关，仅去拖拽修饰）；
+        // 滚动与页脚避让全归宿主壳——禁自滚（verticalScroll）与自避让（segmentTabClearance）。
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = Dimens.spacingM),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {
-            CardGroup {
-                memoryFileItems(files = shown, onFileClick = onFileClick, onTogglePin = onTogglePin)
+            shown.forEach { file ->
+                EntityCard(
+                    title = file.name,
+                    subtitle = file.description.ifBlank { null },
+                    onClick = { onFileClick(file.name, file.category) },
+                    trailing = onTogglePin?.let { toggle ->
+                        { PinSwitch(file = file, onToggle = toggle) }
+                    },
+                )
             }
         }
     }

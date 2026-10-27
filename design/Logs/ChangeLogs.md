@@ -39,7 +39,7 @@
 - **症状（用户 + XML）**：4 条文件页仍钉在 80% 封顶、行底大片死白、列表可拖动。XML 铁证：滚动容器 = 1403px = 467dp = 封顶内容区上限**本身**（4 行内容仅 ~1056px）；标题栏为独立静态节点（非滚动区）。
 - **根因（链上最后一颗雷）**：**LazyColumn 从不「按内容收口」——有界测量给多高填多高**。contentScrollable=false 路径的「量自然高」对 LazyColumn 从来不成立：有 40% 下限时下限垫住一切小内容、假象被掩盖；下限撤后封顶上限（467dp）成了新锚点 ⇒ 有 1 条文件即顶死 80% + 死白。另发现双重避让（壳 clearance 72dp + 列表自持 contentPadding 72dp = 216px 纯死区）。
 - **改法（用户拍板「可以，开始吧。本来就应该这么做」）**：
-  ① 记忆页退役拖拽排序：`SessionMemorySheetPage` 传 `onMove = null` ⇒ `MemoryTabBody` 落静态卡列分支（CardGroup + memoryFileItems，常驻开关/点行编辑保留）；`MemoryReorderableList` 保留给**整页**记忆（MemoryScreen/AssistantMemoryScreen 固定视口，拖拽不受影响）。
+  ① 记忆页退役拖拽排序：`SessionMemorySheetPage` 传 `onMove = null` ⇒ `MemoryTabBody` 落静态卡列分支（**独立 EntityCard 气泡，与拖拽分支逐字同款**，仅去拖拽修饰；常驻开关/点行编辑保留）；`MemoryReorderableList` 保留给**整页**记忆（MemoryScreen/AssistantMemoryScreen 固定视口，拖拽不受影响）。〔初版误复用 CardGroup 分组样式（合并大卡 + 图标 + 日期），用户抓「气泡怎么也改了」——当日改回同款气泡〕
   ② `MemoryTabBody` 静态分支去自滚（verticalScroll）与自避让（segmentTabClearance）——滚动与页脚避让一律归宿主壳，只留 12dp 顶部呼吸。
   ③ `SheetDetailPage` **自滚路径（contentScrollable 参数 + 内层有界 Box 分支）整体拔除**：壳滚成唯一路径；零消费方 + 自滚在动态量高架构里无解（有界必填满/无界必崩），连根拔断后患。
 - **效果（量高链实测口径）**：壳的无界测量拿到**真自然高**——空态 196dp、每加一条真长一条、封顶 80% 后壳滚内部滚；死白（填满 + 双重避让）全部消失。
