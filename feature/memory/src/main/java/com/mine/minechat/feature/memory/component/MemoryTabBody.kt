@@ -10,6 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import com.mine.minechat.core.designsystem.component.EntityCard
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.model.MemoryCategory
@@ -40,13 +41,14 @@ internal fun ColumnScope.MemoryTabBody(
     onDragFinished: (() -> Unit)?,
 ) {
     if (shown.isEmpty()) {
-        // 空态提示 = 文字自然高，**不撑满**：页高与双轴居中都由宿主壳负责
-        // （SheetDetailPage 的占位 Box + contentAlignment）。这里禁止 weight/fill——
-        // 空态一旦把被测容器撑满，壳量到的就是"分配高"（2026-10-27 事故）。
+        // 空态提示 = 文字自然高，**不撑满**（撑满被测容器 = 量到"分配高"，2026-10-27 事故）；
+        // 垂直居中由宿主壳负责，**水平居中归自己**（fillMaxWidth + TextAlign.Center，2026-10-27 用户抓左对齐）。
         Text(
             text = stringResource(R.string.memory_empty),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.outline,
+            modifier = Modifier.fillMaxWidth(),
+            textAlign = TextAlign.Center,
         )
     } else if (onMove != null && onTogglePin != null) {
         MemoryReorderableList(
@@ -59,11 +61,13 @@ internal fun ColumnScope.MemoryTabBody(
         )
     } else {
         // 静态卡列：**气泡视觉与拖拽分支逐字同款**（独立 EntityCard + 行尾常驻开关，仅去拖拽修饰）；
-        // 滚动与页脚避让全归宿主壳——禁自滚（verticalScroll）与自避让（segmentTabClearance）。
+        // 滚动与页脚避让全归宿主壳——禁自滚（verticalScroll）与自避让（segmentTabClearance）；
+        // **底部呼吸 spacingM**（2026-10-27 用户抓「贴底 0 距离」）：壳的避让只保底部栏占位，
+        // 卡列自身再留 ≥10dp——滚到底最后一张气泡也不贴药丸（对齐设置页观感）。
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = Dimens.spacingM),
+                .padding(top = Dimens.spacingM, bottom = Dimens.spacingM),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {
             shown.forEach { file ->
