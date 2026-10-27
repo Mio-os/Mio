@@ -47,8 +47,8 @@ import com.mine.minechat.core.model.log.ProbeGate
 private val DetailHeaderMinHeight = 56.dp
 private val DetailHeaderIconSize = 24.dp
 
-/** 整高比例区间：[40%, 80%] 整个弹窗可见高（2026-10-26 用户令；2026-10-27 计量单位定稿，见 KDoc）。 */
-private const val DetailMinHeightFraction = 0.4f
+/** 整高封顶比例：80% 整个弹窗可见高。**40% 下限已撤**（2026-10-27 用户令：下限 322dp 高于单行 48~80dp，
+ *  0–2 条内容全被抹平看不出动态 ⇒ 拍板「删 40%，保动态撑高」——见 KDoc）。 */
 private const val DetailMaxHeightFraction = 0.8f
 
 /**
@@ -60,15 +60,19 @@ private val SheetHandleFootprint = 48.dp
 /**
  * **弹窗内详情页公共壳**（2026-10-26 上提 designsystem）：标头 + 内容区 + 可选叠底页脚。
  *
- * ## 计量单位 = **整个弹窗可见高**（2026-10-27 用户令定稿）
- * 「40% / 80%」钳的是**整高** = 拖把手柄 + 标题栏 + 内容滚动区 + 底部导航栏占位：
- *  - 整高自然值低于 40% ⇒ 整高 = 40%；高于 80% ⇒ 整高 = 80%；区间内贴内容**连续**变化；
+ * ## 计量单位 = **整个弹窗可见高**；**无下限、只封顶**（均 2026-10-27 用户令定稿）
+ * 整高 = 拖把手柄 + 标题栏 + 内容滚动区 + 底部导航栏占位：
+ *  - 整高自然值高于 80% ⇒ 整高 = 80%（封顶，内容在内部滚动）；
+ *  - 其余 ⇒ 整高贴内容**连续**变化——每加一行长一行高，空态 = 纯结构件高（页小，正常）；
  *  - 内容滚动区严格在**标题栏下缘 ⇆ 底部导航栏上缘**之间——底部栏是悬浮件，
  *    其占位带（[clearance]）底下看不到内容，**不是内容滚动区**，只作真实占位进整高账；
- *  - 把手在页外 ⇒ 页高 = 钳后整高 − [SheetHandleFootprint]。
- * 40/80 是钳子的两个**夹面**，不是两个**档位**：整高路径上禁止任何按空/非空分档的 `if`，
+ *  - 把手在页外 ⇒ 页高 = 整高 − [SheetHandleFootprint]。
+ *  - **40% 下限撤除缘由**：下限（322dp）高于单行内容（48~80dp），0–2 条全被抹平 = 看不出动态；
+ *    用户拍板「删 40%，保动态撑高」。空态/短内容页因此明显变矮——这是拍板的代价，不是 bug，
+ *    不得据此回加下限或按空/非空分档（分档 = 档位化回归，见 2026-10-27 事故）。
+ * 80 是夹面不是档位：整高路径上禁止任何按空/非空分档的 `if`，
  * 也禁止 fill/weight 撑满被测节点（量到"分配高" = 档位化的另一条路，两条都会退化成
- * "不是 40% 就是 80%"——2026-10-27 事故）。
+ * "不是焊死就是顶死"——2026-10-27 事故）。
  *
  * ## 内容有两种承载方式（共用同一套「占位/量高分家」纪律）
  *  - [contentScrollable] = true（默认）：壳提供外层 `verticalScroll`（子级无界高 ⇒ 量到自然高）；
@@ -99,7 +103,6 @@ fun SheetDetailPage(
         // 40/80 钳「整高」（2026-10-27 用户令：内容 + 底部 + 顶部 + 拖把，整个高度是 40~80），
         // 把手在页外 ⇒ 页高 = 钳后整高 − 把手占位。
         val sheetAvail = maxHeight + SheetHandleFootprint
-        val wholeFloor = sheetAvail * DetailMinHeightFraction
         val wholeCap = sheetAvail * DetailMaxHeightFraction
         // 页脚避让 = 药丸高（36 + 2×4）+ 底边距 28dp = 底部导航栏真实占位（悬浮带，不是内容滚动区）
         val footerClearance = Dimens.segmentTabHeight + Dimens.segmentTabInnerPadding * 2 + Dimens.segmentTabBottomMargin
@@ -115,22 +118,22 @@ fun SheetDetailPage(
 
         val headerDp = with(density) { headerPx.toDp() }
         val contentDp = with(density) { contentPx.toDp() }
-        // 整高 = 把手 + 标头 + 实测内容自然高 + 底部导航栏占位，**无条件**夹 [40%, 80%] 整高
-        // （2026-10-27 用户令定稿三则：低于 40% ⇒ 40%、高于 80% ⇒ 80%、区间内贴内容连续升高）。
-        // 下限不许按空/非空分档——「短内容页与空态同落 40%」本就是钳制语义，不是 bug。
-        val whole = (SheetHandleFootprint + headerDp + contentDp + clearance).coerceIn(wholeFloor, wholeCap)
+        // 整高 = 把手 + 标头 + 实测内容自然高 + 底部导航栏占位，**只封顶 80%**、无下限
+        // （2026-10-27 用户令撤除 40% 下限保「每条内容可见长高」：原下限 322dp 高于单行 48~80dp，
+        // 0–2 条全被抹平。空态/短内容页明显变矮是拍板代价，不是 bug）。
+        val whole = (SheetHandleFootprint + headerDp + contentDp + clearance).coerceAtMost(wholeCap)
         val target = whole - SheetHandleFootprint
         val animated by animateDpAsState(target, label = "sheetDetailHeight")
 
         var frozen by remember { mutableStateOf<Dp?>(null) }
         LaunchedEffect(freeze) { frozen = if (freeze) animated else null }
         val pageHeight = frozen ?: animated
-        // 取证探针（随全局 ProbeGate，默认关）：整高链路全数字——40/80 钳制诊断专用（2026-10-27 挂）
+        // 取证探针（随全局 ProbeGate，默认关）：整高链路全数字——封顶/动态撑高诊断专用（2026-10-27 挂）
         if (ProbeGate.ON) android.util.Log.d(
             "SheetDetailProbe",
             "sheet=${sheetAvail.value.toInt()}dp avail=${maxHeight.value.toInt()}dp " +
                 "screen=${LocalConfiguration.current.screenHeightDp}dp " +
-                "floor=${wholeFloor.value.toInt()}dp cap=${wholeCap.value.toInt()}dp " +
+                "cap=${wholeCap.value.toInt()}dp " +
                 "handle=${SheetHandleFootprint.value.toInt()}dp header=${headerPx}px content=${contentPx}px " +
                 "clearance=${clearance.value.toInt()}dp whole=${whole.value.toInt()}dp " +
                 "page=${pageHeight.value.toInt()}dp frozen=${frozen != null} scrollable=$contentScrollable",

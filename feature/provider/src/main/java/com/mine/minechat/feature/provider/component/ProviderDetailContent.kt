@@ -69,10 +69,13 @@ internal fun ProviderDetailContent(
                 )
             } else {
                 SegmentTabAction(
-                    icon = AppIcons.Refresh,
+                    // 带缺口对号圆（2026-10-27 用户指定 modelget.svg）：右上角缺口给数字角标让位
+                    icon = AppIcons.Model_Get,
                     contentDescription = stringResource(R.string.provider_fetch_models),
                     onClick = onFetchModels,
                     loading = uiState.availableModelsLoading,
+                    // 角标 = 远端目录获取数（沿旧工具泡口径：获取数，非已挂载数）；0 不显示
+                    badgeCount = uiState.availableModels.size,
                 )
             }
         },
