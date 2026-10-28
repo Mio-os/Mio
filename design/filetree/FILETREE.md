@@ -161,7 +161,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── DisplaySkinSnapshotStore.kt · 换肤快照磁盘仓（cacheDir/display_cache 每会话一 .skin.json，可再生缓存）：promote = 会话加载同程把条目提升进 L2（原文指纹 rawDigest 校验防新原文贴旧皮；kind/messageId 对不上即跳）⇒ 冷启动首帧即皮零正则；record = 主线程安全缓冲 + 2s 尾随去抖 flush（读-合-写 + temp/rename 原子写 + 写期间新到条目重排补轮）；条目帽 256/字节帽 4MB/文件帽 16（sweep 按 mtime，孤儿文件不再被读取触达由帽挤出）；坏文件当空（MineLog.w）；kotlinx.serialization DTO
 │   │       │   │   ├── DisplayRegexSlowListStore.kt · 慢脚本名单 SP 仓（display_regex_state/slow_scripts）：设备级持久——冷进程装配期同步载入 ⇒ 病态脚本零次执行（DisplayRegexTransformer.installSlowScriptStore 装配一次）
 │   │       │   │   ├── MessageActions.kt   · 消息动作行（拆分自 MessageBubble：版本切换 + 复制/重试/更多；编辑对话框挂面板外，预填取原 parts——变换后文本回填库会二次变换；**onCopyDisplay 可空参透传面板** + 文件尾公用提取 copyableText()〔Text+Summary〕与 copyTextToClipboard()〔静默〕）；版本切换块拆 MessageVersionSwitcher（单版本早退 = 零节点）；摘要行只留「复制」——切版/重生成/更多一律不挂：重生成会对摘要生成回复、编辑会变正文、删除会经 parent_id 级联掉折叠点后整段（唯一真丢数据处）；（换肤绝不产生/消灭 Summary part）
-│   │       │   │   ├── MessageMoreSheet.kt · 消息「更多」底部面板（**复制显示文本〔条件项：显示层≠原文才露出〕** + 编辑/删除）+ 编辑对话框（输入框 = CursorFollowTextField 公共多行框，3~8 行）
+│   │       │   │   ├── MessageMoreSheet.kt · 消息「更多」底部面板（**复制显示文本〔条件项：显示层≠原文才露出〕** + 编辑/删除，三行走公共 `CardGroup` = 一个整块组，删除行图标与文字同染 error 红）+ 编辑对话框（输入框 = CursorFollowTextField 公共多行框，3~8 行）
 │   │       │   │   ├── MessageDisplayConfig.kt · 消息渲染配置（渲染/展示开关（含 htmlEnabled=原生 HTML 白名单渲染，源自 PreferenceSettings.html；mermaidEnabled/richHtmlEnabled = 富内容 A/B 门〔T8 已接 preference.mermaid/richHtml，出厂双关〕，≠ htmlEnabled 各管各的）+ 用户/助手/模型身份，一次打包透传）
 │   │       │   │   ├── MessageHeader.kt    · 消息头部（头像 + 名 + 时间日期，assistant 二选一 / user 跟开关）；⚠ AssistantHeaderAvatar 以 key(surging) 切瞬间重建整头像节点——item 缓存渲染下纯 clip 轮廓改不触发重绘，surging 完结那下终态轮廓不重建就永不上屏定格，重建首绘即须正确
 │   │       │   │   ├── MessageStatsLine.kt · 消息统计行（2026-10-17 改版 → design/功能/统计栏改版/方案.md：两块各一枚图标 + 文字永不折行——[表盘] Nreq · tok/s 与 [知识库图标复用] Σtok · 缓存%，数据 = 本次生成累计；每块长按 280ms 浮窗〔块 1 模型/工具耗时·TTFT·TPS，块 2 缓存命中·未缓存输入·缓存读取·输出，松手即隐，Popup 独立窗层〕；落库不变量（2026-10-22 立约）：凡落库的生成回复 usage/stats 必写（provider 不回 = 真实 0 值）⇒ 两块无条件渲染、无隐藏分支；compactNumber/千分位 fullNumber/compactDuration 私有格式器）
@@ -1646,7 +1646,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │           ├── Ic_Chat_Duration.kt    · 聊天·耗时
 │           │           ├── Ic_Chat_Edit.kt        · 聊天·编辑消息（方框+铅笔）
 │           │           ├── Ic_Chat_Expand.kt      · 聊天·展开（四角全屏框，描边；富内容快照卡「展开钮」= 激活层无障碍主入口）
-│           │           ├── Ic_Open_External.kt   · 打开·外部（缺顶盖方框 + 斜出箭头，描边；B 类富内容激活层「外部浏览器打开」钮）
+│           │           ├── Ic_Open_External.kt   · 打开·外部（开放方框 + 右上斜出箭头，描边 1.5；源 design/SVG/share.svg——包围盒 (3,3)-(21,21) 天然居中 (12,12)/最长边 18，源坐标直落 24 栅格；B 类富内容激活层「用其他应用打开」钮，2026-10-28 换图）
 │           │           ├── Ic_Refresh.kt         · 刷新（Material Symbols refresh filled 路径；富内容激活层刷新钮，2026-10-11）
 │           │           ├── Ic_Save.kt            · 通用·保存（软盘；fill，源 design/SVG/save.svg Material Symbols 960 空间；提供商配置页底部右圆，2026-10-22）
 │           │           ├── Ic_Chat_More.kt        · 聊天·更多（横排三点）

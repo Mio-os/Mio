@@ -3,6 +3,20 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-28 · 富内容激活层右上角换图（`design/SVG/share.svg`）+ 消息「更多」面板三行合一组
+
+- **回滚点**：动手前挂 annotated tag `rollback-20261028-before-share-icon-and-more-group`（HEAD `29de09d3`）。工作树内另有一批**不属于本次范围**的未提交改动（压缩/全局配置 WIP，19 文件 + 3 未跟踪组件），本次未触碰、未提交。
+- **① 图标换图（用户明令，不接受拒绝）**：`Ic_Open_External` 矢量整体换成 `design/SVG/share.svg` 的图形（开放方框 + 右上斜出箭头，描边 1.5f、round cap/join）。**换图不换名**——文件名与 `AppIcons.Open_External` 入口、调用点（`RichContentActivationLayer` 右上角第一枚 `FloatingChip`）全部不动，**行为零变**（仍是 `openHtmlInExternalBrowser`：源码落 cache 临时文件 → FileProvider → 系统浏览器），文案 `chat_rich_open_external` 保持「在外部浏览器打开」。
+  - **归一化核对（ui-rules §3.6 铁律 6）**：share.svg 路径实测包围盒 `(3,3)-(21,21)` ⇒ 中心正好 `(12,12)`、最长边正好 `18` ⇒ **无需 `group` 缩放/平移，源坐标直落 24 栅格**；这与此前 `agent.svg` 那种「画框 24 但内容只有 15.8×14」的事故形态不同，已在 KDoc 写明量测结论。
+  - 文件头 KDoc 同步换新（原「缺顶盖方框」描述作废）。
+- **② 消息「更多」面板三行合一组**：`MessageMoreSheet` 由「三张各自独立的 `Card`（16dp 间距）」改为**一个公共 `CardGroup`**——首尾 20dp 外圆角、组内 2dp 细缝 + 4dp 内圆角、同底色 ⇒ 视觉上一个整块；条件项（「复制显示文本」，显示层 ≠ 原文才露出）消失时首尾圆角自动重算，不留「少一行的半张卡」。
+  - **删除行改危险口径**：撤掉原 `errorContainer` 满底色卡片，改为**图标与文字同染 `colorScheme.error`**（与 `EntityActionSheet` 的 `destructive` 同款二元配色）；复制/编辑行的图标取 `onSurfaceVariant`、文字走默认内容色。
+  - 时序与语义零变：点任一行仍是**先 `onDismiss()` 收面板再回调**；编辑对话框（`MessageEditDialog`）仍挂在面板之外，面板 dismiss 不连坐；摘要行「只留复制」的特判在 `MessageActions` 未动。
+  - 实现细节：`CardGroup` 的 content lambda **不是 `@Composable` 上下文**（DSL 收集期），故文案与图标先在外部组装成非 Composable 的 `MoreSheetRow` 数据，再由 `private fun CardGroupScope.row(...)` 发射——与 tools 各分区组件的既有惯例一致。
+  - 面板内外边距：横向 `spacingL`、底部 `spacingL`、顶部 `spacingS`（原为四边 `spacingL` + 额外 bottom，现按「组块顶到弹层上沿更近」收紧顶部）。
+- **验证**：`:core:designsystem:compileDebugKotlin` / `:feature:chat:compileDebugKotlin` / `:app:compileDebugKotlin` 全绿；`:feature:chat:testDebugUnitTest` 绿；`lineGate` 硬门通过（12 个 `*Screen.kt` 超软上限为既有存量，本次未新增）。**未出包未装机**——UI 归用户验收（见下方清单）。
+- **文档**：FILETREE 两处（`Ic_Open_External.kt` 描述换新 + `MessageMoreSheet.kt` 补组形态）、`design/docs/渲染/富内容快照与激活实现.md` §5 补换图说明。
+
 ## 2026-10-28 · 修「网页抓取只有本工具 429」：UA 改真实值 + 主文档补 Referer/语言 + 拒绝态预热重试
 
 - **用户报**：`https://18mh.net/novel/detail/7884` 用 `url_content` 抓直接 429 Too many requests；**同一台手机自带浏览器打开正常** ⇒ 站点与出口 IP 无罪，工具指纹有罪。
