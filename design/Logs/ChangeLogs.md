@@ -3,6 +3,24 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-28 · B 轮：补 `tool_call_id` / `signature` 两列，历史段终于能带真 id 与真签名
+
+- **破坏性预告（已执行）**：主库 **v42 → v43**，`fallbackToDestructiveMigration(dropAllTables = true)` ⇒ **清库重建，历史聊天数据全部丢失**。预览期口径（`claude/architecture.md` §5.1），不写迁移。
+- **为什么必需**：A 轮（结构化历史骨架）把「段」通道打通了，但两个关键字段当时没有落库位置——
+  - `tool_call_id`：跨任务回传 `tool_use ↔ tool_result` 的**唯一配对键**，三家协议都靠它认对；
+  - `signature`：Claude 历史 thinking 块的**回传凭证**，官方硬校验，缺了直接 400。
+  两个都缺 = 骨架通了也拼不出合法请求，故必须加列。
+- **改法**：
+  - `MessagePartEntity`：新增 `tool_call_id` / `signature` 两可空列（前者仅 `type='tool'`、后者仅 `type='thinking'` 有值）。
+  - `ChatMessagePart.Tool` 加 `toolCallId: String?`；`ChatMessagePart.Thinking` 加 `signature: String?`。
+  - `MessagePartMapping`：读写两侧逐字段对齐（空白值不入库，避免伪造）。
+  - `ChatGenerationRunner`：工具结果回填时 `toolCallId = call.id`（服务商原样 id）；Claude 专有块到达时把 `signature` 贴到最近思考 part（抽为 `ChatParts.attachThinkingSignature`）。
+  - `ChatInputMapper.segmentsOf`：`toolCallId` 优先取落库真值（老行没存才按 `message.id + 段序` 派生）；思考签名还原成 Claude 的 `{type:"thinking", thinking:"", signature}` 块挂到**紧随其后那段** assistant 上（思考块不开独立消息，签名搭在下一段一起回传——这是 protocol 合法形态）。
+  - `HistorySegment` 加 `nativeBlocks`，`toPromptMessages` 透传给 `PromptMessage`（网络层早就有这字段，不用改）。
+- **顺手拆件（守 300 行硬门）**：`ChatGenerationRunner` 加完逻辑后 313 行超硬门 ⇒ 工具执行循环整段抽到 `ChatParts.runToolRound`（行为零变，占位行匹配序原样保留），runner 回到 248 行。
+- **测试**：新增 `MessagePartExtraColumnsRoundTripTest` 6 例（真 id/签名往返、老行保持 null 不伪造、空白不入库、两类列互不串味）。**三套测试全绿**：`core:domain` 522 / `core:repository` 82 / `feature:chat` 339，0 失败。`:app` 编译绿，`lineGate` 硬门通过。
+- **文档**：FILETREE 四处（MessagePartEntity / ChatMessagePart / ChatParts / 新增测试条目）。
+
 ## 2026-10-28 · 拆掉工具循环的两道「按条数」闸：清旧与前缀压缩全部改走 token 预算
 
 - **用户裁定**：**没有任何「保留多少个工具」的数量上限**——唯一的限制单位是 token 预算，只有超出预算才动手。

@@ -1,6 +1,16 @@
 package com.mine.minechat.feature.chat
 
+import android.util.Log
+import com.mine.minechat.core.domain.tool.ToolDispatcher
 import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.GenerationStatsCollector
+import com.mine.minechat.core.model.NativeBlock
+import com.mine.minechat.core.model.PromptMessage
+import com.mine.minechat.core.model.ProviderType
+import com.mine.minechat.core.model.ToolCall
+import com.mine.minechat.core.model.log.ProbeGate
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * 生成管线的消息 part 流水（自 [ChatGenerationRunner] 拆出的顶层纯函数组，同包零迁移成本）：
@@ -43,7 +53,80 @@ internal fun appendToolImages(parts: MutableList<ChatMessagePart>, images: List<
 }
 
 /**
- * 收尾归一（顶层纯函数，JVM 可测）：滤纯空白正文、思考段补结束时间、工具行去「执行中」态。正文不做任何推断性改写。
+ * 把协议专有块（Claude thinking+signature）的**签名**贴到最近一段思考 part 上（2026-10-28 B 轮）。
+ *
+ * 为什么必须落库：跨任务原样回传时，历史 thinking 块要带原始签名，缺了 Claude 硬校验直接 400
+ * （`{type:"thinking", thinking, signature}` 三键缺一不可）。签名是加密串，只搬运不改写。
+ *
+ * 找不到思考 part（该块不是思考块 / 已被关掉）时静默跳过——签名落不了库不阻塞生成。
+ */
+internal fun attachThinkingSignature(parts: MutableList<ChatMessagePart>, block: NativeBlock) {
+    if (block.protocol != ProviderType.Claude) return
+    val sig = block.payload["signature"]?.jsonPrimitive?.contentOrNull ?: return
+    if (sig.isBlank()) return
+    val idx = parts.indexOfLast { it is ChatMessagePart.Thinking }
+    if (idx < 0) return
+    parts[idx] = (parts[idx] as ChatMessagePart.Thinking).copy(signature = sig)
+}
+
+/**
+ * 执行本轮全部工具调用并回填（2026-10-28 自 `ChatGenerationRunner` 抽出守 300 行硬门，行为零变）：
+ * 每步落一个 Tool part 供展示、往 `messages` 追加配对 tool 消息供下一轮。
+ *
+ * 占位行匹配顺序是契约：先按名字找 running 占位，再退到首个 running 占位——非标准网关会分片流式发 name，
+ * `ToolCallStart` 里的名字是局部名，流尾完整名匹配不上，只能按位置兜底，否则遗留永久高亮的孤儿行。
+ *
+ * @return 本轮新增工具结果的字符总量（轮间增量估算的加数，方案 §3 估算器）
+ */
+internal suspend fun runToolRound(
+    toolDispatcher: ToolDispatcher,
+    toolCalls: List<ToolCall>,
+    parts: MutableList<ChatMessagePart>,
+    messages: MutableList<PromptMessage>,
+    stats: GenerationStatsCollector,
+    round: Int,
+    onDelta: (List<ChatMessagePart>) -> Unit,
+): Int {
+    var roundResultChars = 0
+    for ((call, result, elapsed) in runToolCalls(toolDispatcher, toolCalls)) {
+        stats.onToolRun(elapsed)
+        roundResultChars += result.text.length
+        // 工具执行留痕（取证面，接全局 ProbeGate；R8 不剥 android.util.Log——AGP 默认规则无剥离，此行必须自带闸）
+        if (ProbeGate.ON) {
+            Log.d("MineChat", "[工具执行] round=$round name=${call.name} args=${call.arguments} result.len=${result.text.length} isError=${result.isError}")
+        }
+        val donePart = ChatMessagePart.Tool(
+            call.name,
+            result.text,
+            arguments = call.arguments.toString(),
+            // 服务商原样调用 id（2026-10-28 B 轮）：落库后跨任务回传时 tool_use↔tool_result 的配对键
+            toolCallId = call.id,
+        )
+        val placeholderIndex = parts.indexOfFirst { it is ChatMessagePart.Tool && it.name == call.name && it.running }
+            .takeIf { it >= 0 }
+            ?: parts.indexOfFirst { it is ChatMessagePart.Tool && it.running }
+        if (placeholderIndex >= 0) {
+            parts[placeholderIndex] = donePart
+        } else {
+            // 无占位（如 Gemini 整块到达未流 ToolCallStart）：新增行前同样关口思考段
+            closeOpenThinking(parts)
+            parts.add(donePart)
+        }
+        // 图片生成 D6/r1：工具结果带回显 URI → 逐个追加 Image part（图上屏 + 随消息落库；
+        // prompt 侧零足迹——ChatInputMapper 历史映射忽略 Image，模型可见面只有上方回填的文本）
+        appendToolImages(parts, result.images)
+        // 错误结果同样回填 tool 消息并继续下一轮：让模型看到错误文本自纠重试
+        // （轮数不设界，方案 D1——边界 = 上下文预算 + 溢出恢复 + 用户停止）
+        // toolName 单列：Gemini 的 functionResponse.name 要**函数名**而非调用 id（真机实证拿 id 即 400）
+        messages.add(
+            PromptMessage("tool", listOf(result.text), toolCallId = call.id, toolName = call.name),
+        )
+        onDelta(parts.toList())
+    }
+    return roundResultChars
+}
+
+/** 收尾归一（顶层纯函数，JVM 可测）：滤纯空白正文、思考段补结束时间、工具行去「执行中」态。正文不做任何推断性改写。
  * 全空返回空列表——落库门槛收紧：空响应由收尾处（finishPersist）判错走底部 Snackbar，不再落「（空回复）」兜底。
  */
 internal fun finalParts(parts: List<ChatMessagePart>): List<ChatMessagePart> {

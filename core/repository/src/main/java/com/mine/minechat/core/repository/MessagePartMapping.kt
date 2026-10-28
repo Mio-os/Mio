@@ -23,8 +23,8 @@ import com.mine.minechat.core.model.log.MineLog
  * 该分支属**预期内失败**，只在这里记一行 W；正常分支一行日志都不加（读取路径可能高频）。
  */
 internal fun MessagePartEntity.toPart(): ChatMessagePart? = when (type) {
-    MessagePartType.THINKING -> ChatMessagePart.Thinking(content, createdAt ?: 0L, finishedAt)
-    MessagePartType.TOOL -> ChatMessagePart.Tool(name.orEmpty(), content, arguments.orEmpty())
+    MessagePartType.THINKING -> ChatMessagePart.Thinking(content, createdAt ?: 0L, finishedAt, signature)
+    MessagePartType.TOOL -> ChatMessagePart.Tool(name.orEmpty(), content, arguments.orEmpty(), toolCallId = toolCallId)
     MessagePartType.TEXT -> ChatMessagePart.Text(content)
     MessagePartType.IMAGE -> ChatMessagePart.Image(content)
     MessagePartType.DOCUMENT -> ChatMessagePart.Document(content, name.orEmpty())
@@ -53,8 +53,18 @@ internal fun ChatMessagePart.toPartEntity(id: String, messageId: String, index: 
         content = content,
         createdAt = createdAt.takeIf { it > 0 },
         finishedAt = finishedAt,
+        signature = signature?.takeIf { it.isNotBlank() },
     )
-    is ChatMessagePart.Tool -> MessagePartEntity(id, messageId, MessagePartType.TOOL, index, content, name, arguments = arguments.takeIf { it.isNotBlank() })
+    is ChatMessagePart.Tool -> MessagePartEntity(
+        id = id,
+        messageId = messageId,
+        type = MessagePartType.TOOL,
+        index = index,
+        content = content,
+        name = name,
+        arguments = arguments.takeIf { it.isNotBlank() },
+        toolCallId = toolCallId?.takeIf { it.isNotBlank() },
+    )
     is ChatMessagePart.Text -> MessagePartEntity(id, messageId, MessagePartType.TEXT, index, content)
     is ChatMessagePart.Image -> MessagePartEntity(id, messageId, MessagePartType.IMAGE, index, url)
     is ChatMessagePart.Document -> MessagePartEntity(id, messageId, MessagePartType.DOCUMENT, index, url, fileName)

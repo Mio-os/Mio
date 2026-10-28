@@ -23,6 +23,7 @@ import com.mine.minechat.core.model.GenerationStats
 import com.mine.minechat.core.model.GenerationStatsCollector
 import com.mine.minechat.core.model.NativeBlock
 import com.mine.minechat.core.model.PromptMessage
+import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.model.ToolCall
@@ -32,6 +33,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * 聊天生成管线（自 ChatViewModel 拆出的协作类，语义与原实现逐行一致）：
@@ -188,8 +191,12 @@ internal class ChatGenerationRunner(
                                 onDelta(parts.toList())
                             }
                             is ChatStreamEvent.ToolCalls -> toolCalls.addAll(event.calls)
-                            // 专有块只收不发 UI：它驱动的是下一轮请求的保真，不是渲染（思考文本已由 ThinkingDelta 显示）
-                            is ChatStreamEvent.NativeBlockReceived -> nativeBlocks.add(event.block)
+                            // 协议专有块（Claude thinking+signature）：既要驱动下一轮请求的保真（nativeBlocks），
+                            // 也要把**签名落进思考 part**（2026-10-28 B 轮）——跨任务回传时历史 thinking 必须带签名。
+                            is ChatStreamEvent.NativeBlockReceived -> {
+                                nativeBlocks.add(event.block)
+                                attachThinkingSignature(parts, event.block)
+                            }
                             is ChatStreamEvent.ContentOrder -> blockOrder = event.kinds
                             is ChatStreamEvent.Done -> {
                                 usage = event.usage
@@ -236,37 +243,17 @@ internal class ChatGenerationRunner(
                         blockOrder = blockOrder,
                     ),
                 )
-                // 本轮新增工具结果总量（字符）——增量估算的加数（方案 §3 估算器）
-                var roundResultChars = 0
-                for ((call, result, elapsed) in runToolCalls(toolDispatcher, toolCalls)) {
-                    stats.onToolRun(elapsed)
-                    roundResultChars += result.text.length
-                    // 工具执行留痕（取证面，接全局 ProbeGate；R8 不剥 android.util.Log——AGP 默认规则无剥离，此行必须自带闸）
-                    if (ProbeGate.ON) Log.d("MineChat", "[工具执行] round=$round name=${call.name} args=${call.arguments} result.len=${result.text.length} isError=${result.isError}")
-                    val donePart = ChatMessagePart.Tool(call.name, result.text, arguments = call.arguments.toString())
-                    // 先按名字找 running 占位行；找不到再退到首个 running 占位（非标准网关会分片流式发 name，
-                    // ToolCallStart 里的名字是局部名，流尾完整名匹配不上 → 按位置兜底替换，避免遗留永久高亮的孤儿行）
-                    val placeholderIndex = parts.indexOfFirst { it is ChatMessagePart.Tool && it.name == call.name && it.running }
-                        .takeIf { it >= 0 }
-                        ?: parts.indexOfFirst { it is ChatMessagePart.Tool && it.running }
-                    if (placeholderIndex >= 0) {
-                        parts[placeholderIndex] = donePart
-                    } else {
-                        // 无占位（如 Gemini 整块到达未流 ToolCallStart）：新增行前同样关口思考段
-                        closeOpenThinking(parts)
-                        parts.add(donePart)
-                    }
-                    // 图片生成 D6/r1：工具结果带回显 URI → 逐个追加 Image part（图上屏 + 随消息落库；
-                    // prompt 侧零足迹——ChatInputMapper 历史映射忽略 Image，模型可见面只有上方回填的文本）
-                    appendToolImages(parts, result.images)
-                    // 错误结果同样回填 tool 消息并继续下一轮：让模型看到错误文本自纠重试
-                    // （轮数不设界，方案 D1——边界 = 上下文预算 + 溢出恢复 + 用户停止）
-                    // toolName 单列：Gemini 的 functionResponse.name 要**函数名**而非调用 id（真机实证拿 id 即 400）
-                    messages.add(
-                        PromptMessage("tool", listOf(result.text), toolCallId = call.id, toolName = call.name),
-                    )
-                    onDelta(parts.toList())
-                }
+                // 执行每步工具（回填 assistant(tool_calls) + tool(结果)，落 Tool part 供展示）——
+                // 循环体已抽到 [runToolRound]（2026-10-28 守 300 行硬门，行为零变）
+                val roundResultChars = runToolRound(
+                    toolDispatcher = toolDispatcher,
+                    toolCalls = toolCalls,
+                    parts = parts,
+                    messages = messages,
+                    stats = stats,
+                    round = round,
+                    onDelta = onDelta,
+                )
                 // 轮间等待指示（2026-10-17 验收反馈「轮间无加载态 = 体感卡死」）：工具跑完即亮转圈，
                 // 覆盖下面的轮间预算（压缩可能耗时数十秒）+ 下一轮请求首字前的整段空窗；下一轮首 delta 熄灭
                 onRoundAwaiting()

@@ -39,4 +39,14 @@ data class MessagePartEntity(
     @ColumnInfo(name = "folded_from_id") val foldedFromId: String? = null,
     /** 仅 `type = "summary"` 有值：被折叠区间的末条消息 id（其余 type 恒 null）。 */
     @ColumnInfo(name = "folded_to_id") val foldedToId: String? = null,
+    /**
+     * 仅 `type = "tool"` 有值：**服务商原样的调用 id**（`call_xxx` / `toolu_xxx`），供跨任务原样回传时配对
+     * `tool_use ↔ tool_result`（2026-10-28 结构化历史，B 轮补列）。空 = 老行或未回报，回读侧按消息 id 派生。
+     */
+    @ColumnInfo(name = "tool_call_id") val toolCallId: String? = null,
+    /**
+     * 仅 `type = "thinking"` 有值：Claude 思考块的**加密签名**（`signature_delta` 原样串）。
+     * 缺了它，历史 thinking 块无法回传（Claude 硬校验，2026-10-28 结构化历史，B 轮补列）。
+     */
+    @ColumnInfo(name = "signature") val signature: String? = null,
 )

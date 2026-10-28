@@ -7,23 +7,32 @@ package com.mine.minechat.core.model
 sealed interface ChatMessagePart {
 
     /** 思考内容块：渲染为可折叠的「思考容器」。[createdAt]/[finishedAt] 记录该段思考的起止（对齐 MR Reasoning），
-     *  [finishedAt] == null 表示仍在思考（生成中）。唯一来源 = 上游原生思考字段（[ChatStreamEvent.ThinkingDelta]）。 */
+     *  [finishedAt] == null 表示仍在思考（生成中）。唯一来源 = 上游原生思考字段（[ChatStreamEvent.ThinkingDelta]）。
+     *
+     * [signature] = **Claude 加密签名**（`signature_delta` 原样串，2026-10-28 补）：Claude 硬要求历史 thinking 块
+     * 必须带原始签名回传（`{type:"thinking", thinking, signature}`），缺了要么 400、要么被降级。
+     * 其它协议恒 null（无此字段）。 */
     data class Thinking(
         val content: String,
         val createdAt: Long = 0L,
         val finishedAt: Long? = null,
+        val signature: String? = null,
     ) : ChatMessagePart
 
     /** 正文纯文本块：直接打印，暂不解析 Markdown。 */
     data class Text(val content: String) : ChatMessagePart
 
     /** 工具调用/结果块：渲染为「工具容器」——工具名 + 调用入参 JSON（[arguments]）+ 结果文本（[content]）。
-     *  [running] == true 表示已发起但响应未回（UI 呼吸高亮加载态）；仅存在于流式过程中，落库恒为 false。 */
+     *  [running] == true 表示已发起但响应未回（UI 呼吸高亮加载态）；仅存在于流式过程中，落库恒为 false。
+     *
+     * [toolCallId] = **服务商原样调用 id**（`call_xxx` / `toolu_xxx`，2026-10-28 补）：跨任务原样回传时
+     * `tool_use ↔ tool_result` 的配对键，三家协议都靠它认对。null = 老行/未回报（回读侧按消息 id 派生）。 */
     data class Tool(
         val name: String,
         val content: String = "",
         val arguments: String = "",
         val running: Boolean = false,
+        val toolCallId: String? = null,
     ) : ChatMessagePart
 
     /** 图片附件：`file://` 地址（复制进应用私有目录后的路径；base64 压缩与编码在 network 层进行）。 */

@@ -4,12 +4,16 @@ import com.mine.minechat.core.domain.attachment.AttachmentPaths
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
+import com.mine.minechat.core.model.NativeBlock
 import com.mine.minechat.core.model.PromptImage
 import com.mine.minechat.core.model.PromptMessage
+import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.ToolCall
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
 import java.io.File
 
 /**
@@ -55,6 +59,7 @@ object ChatInputMapper {
                             role = "assistant",
                             texts = listOfNotNull(s.text.takeIf { it.isNotBlank() }),
                             toolCalls = s.toolCalls,
+                            nativeBlocks = s.nativeBlocks,
                         )
                     } else if (s.role == "tool") {
                         PromptMessage(
@@ -80,32 +85,45 @@ object ChatInputMapper {
      * 一条历史消息 → **原生 wire 段**（2026-10-28 结构化历史骨架）。
      *
      * 只在消息**真的带工具块**时才产出；否则返回空表 = 走旧的单条正文形态（零行为变化）。
-     * 段序 = 块序：思考块不开独立消息（它由协议专有载荷承载，见 `HistorySegment` KDoc），
-     * 正文块各自成一段，工具块产出「assistant(tool_use) + tool(result)」一对——
-     * 这是协议要求的**立即配对**，也是跨轮原样回传的唯一合法形态。
+     * 段序 = 块序：思考块不开独立消息（它由协议专有载荷承载），正文块各自成一段，
+     * 工具块产出「assistant(tool_use) + tool(result)」一对——这是协议要求的**立即配对**，
+     * 也是跨轮原样回传的唯一合法形态。
      *
-     * ⚠ 已知边界（骨架期）：思考块的 `signature` 未落库（`MessagePartEntity` 无该列），
-     * 故历史段暂不携带 `nativeBlocks`；补列后在此处回填即可，调用方零改动。
+     * **id 与签名都取落库真值**（2026-10-28 B 轮补列后）：
+     *  - `toolCallId` 优先用 [ChatMessagePart.Tool.toolCallId]（服务商原样 id）；老行没存才按
+     *    `message.id + 段序` 派生（稳定，但重生成后与 provider 对不上——仅作兼容兜底）。
+     *  - 思考签名经 [ChatMessagePart.Thinking.signature] 还原成 Claude 的 `{type,thinking,signature}` 块，
+     *    否则 Claude 回传历史 thinking 直接 400。
      */
     private fun segmentsOf(message: ChatMessage): List<HistorySegment> {
         val hasTool = message.parts.any { it is ChatMessagePart.Tool }
         if (!hasTool) return emptyList()
         val out = mutableListOf<HistorySegment>()
+        // 当前挂起、尚未落到某段上的 thinking 签名（Claude 一条 assistant 轮次里可能有多个 thinking 块；
+        // 思考块本身不开独立消息，它的签名搭在**紧随其后的那段** assistant 消息上一起回传）
+        val pendingSignatures = mutableListOf<String>()
         for (part in message.parts) {
             when (part) {
+                is ChatMessagePart.Thinking ->
+                    part.signature?.takeIf { it.isNotBlank() }?.let { pendingSignatures += it }
                 is ChatMessagePart.Text ->
                     if (part.content.isNotBlank()) {
-                        out += HistorySegment(role = "assistant", text = part.content)
+                        out += HistorySegment(
+                            role = "assistant",
+                            text = part.content,
+                            nativeBlocks = drainClaudeThinking(pendingSignatures),
+                        )
                     }
                 is ChatMessagePart.Tool -> {
                     // 调用与结果同处一个 part（MineChat 形状）：先发 tool_use，再发它的配对结果
                     val argJson = runCatching {
                         Json.parseToJsonElement(part.arguments.ifBlank { "{}" }).jsonObject
                     }.getOrElse { JsonObject(emptyMap()) }
-                    val callId = "${message.id}_${out.size}"
+                    val callId = part.toolCallId?.takeIf { it.isNotBlank() } ?: "${message.id}_${out.size}"
                     out += HistorySegment(
                         role = "assistant",
                         toolCalls = listOf(ToolCall(id = callId, name = part.name, arguments = argJson)),
+                        nativeBlocks = drainClaudeThinking(pendingSignatures),
                     )
                     out += HistorySegment(
                         role = "tool",
@@ -118,6 +136,28 @@ object ChatInputMapper {
             }
         }
         return out
+    }
+
+    /**
+     * 把挂起的 Claude thinking 签名还原成可回传的协议块：`{type:"thinking", thinking:"", signature}`。
+     *
+     * 思考正文由 [ChatMessagePart.Thinking.content] 承载、但**不回传**（官方只校验签名；重复发正文反而
+     * 与「已摘录的思考」不一致）——故这里 thinking 传空串，签名一字不动。
+     */
+    private fun drainClaudeThinking(signatures: MutableList<String>): List<NativeBlock> {
+        if (signatures.isEmpty()) return emptyList()
+        val blocks = signatures.map { sig ->
+            NativeBlock(
+                protocol = ProviderType.Claude,
+                payload = buildJsonObject {
+                    put("type", "thinking")
+                    put("thinking", "")
+                    put("signature", sig)
+                },
+            )
+        }
+        signatures.clear()
+        return blocks
     }
 
     /**

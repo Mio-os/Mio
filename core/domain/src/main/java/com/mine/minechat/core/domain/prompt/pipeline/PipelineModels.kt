@@ -5,6 +5,7 @@ import com.mine.minechat.core.domain.prompt.preset.PresetExpander
 import com.mine.minechat.core.domain.prompt.worldbook.MergeStrategy
 import com.mine.minechat.core.domain.prompt.worldbook.MergeTieBreak
 import com.mine.minechat.core.domain.prompt.worldbook.WorldBookActivator
+import com.mine.minechat.core.model.NativeBlock
 import com.mine.minechat.core.model.RegexPlacement
 import com.mine.minechat.core.model.ToolCall
 import com.mine.minechat.core.model.WorldInfoPosition
@@ -83,7 +84,9 @@ data class PipelineCard(
  * 二者不是 1:1 —— 故历史进入管线时先拆成 [HistorySegment] 序列，原样透传到请求体，**不被预设展开改写**。
  *
  * [role] = `assistant` / `tool` / `user`；[text] 为该段正文（tool 段为空）；
- * [toolCalls] 仅 assistant 段非空（该段发起的工具调用）；[toolCallId]/[toolName] 仅 tool 段非空（配对信息）。
+ * [toolCalls] 仅 assistant 段非空（该段发起的工具调用）；[toolCallId]/[toolName] 仅 tool 段非空（配对信息）；
+ * [nativeBlocks] 仅 assistant 段非空 = **协议专有块原样透传**（Claude `{type,thinking,signature}`，
+ * 2026-10-28 B 轮补签名落库后才能带上；缺它 Claude 回传历史 thinking 直接 400）。
  */
 data class HistorySegment(
     val role: String,
@@ -91,6 +94,7 @@ data class HistorySegment(
     val toolCalls: List<ToolCall> = emptyList(),
     val toolCallId: String? = null,
     val toolName: String? = null,
+    val nativeBlocks: List<NativeBlock> = emptyList(),
 )
 
 /**

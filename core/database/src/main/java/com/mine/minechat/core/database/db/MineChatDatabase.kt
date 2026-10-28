@@ -53,6 +53,9 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
  * 三层共表（GLOBAL 出厂种子 / ASSISTANT 助手级 / SESSION 会话级）；会话配置从 `session.config` 列
  * **迁入该表**（`scope = 'SESSION'`），`session.config` 列随之退役 ⇒ 清库重建。
  * 领域侧 `ChatSession.config` 保留为**投影**（仓库读会话时从配置表填），调用方零改动。
+ * v43（2026-10-28 结构化历史骨架）：`message_part` 加 `tool_call_id`（服务商原样调用 id）与
+ * `signature`（Claude 思考块加密签名）两列——跨任务原样回传 tool_use/tool_result 配对与 thinking
+ * 块的前提，缺任一项历史段都拼不出合法请求 ⇒ 清库重建。
  * v40（2026-10-26 死开关清算）：`assistant` 删 `stream_output` 列——该开关从未接到请求或渲染上
  * （三协议请求体恒写死 `stream: true`、无「非流式解析」路径），属空壳能力，整项拔除 ⇒ 清库重建。
  * v39（2026-10-25 会话层级显式化）：`session` 加 `session_type`（MAIN/SUBAGENT）与 `depth`
@@ -110,7 +113,7 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
     // session 加 prompt_mode（可空 = 会话级覆盖，null = 继承助手）⇒ 清库重建（预览期口径；
     // 破坏性已事前预告——用户开工令「开始工作」，2026-10-22 上下文已预告清库范围与 .mcb 备份途径）。
     // ⚠ destructive：清库重建（预览期口径，历史两连清均获用户批准）。
-    version = 42,
+    version = 43,
     // Room 的 exportSchema 缺省为 true ⇒ 必须显式关：无迁移链 = 无 MigrationTestHelper 消费方，
     // 开着只会每 bump 一次多落一个零消费方 JSON（原 schemas/ 24 件已于 2026-10-07 退役）。
     exportSchema = false,
