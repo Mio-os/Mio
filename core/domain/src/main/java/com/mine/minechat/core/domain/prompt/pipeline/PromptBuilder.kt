@@ -99,17 +99,17 @@ object PromptBuilder {
             val r = PresetExpander.expand(
                 entries = preset.entries.filter { it.mounted }.sortedBy { it.entryIndex },
                 slots = buildSlots(preset, cf, wi, config.persona),
-                history = hist.map { PresetExpander.ChatHistoryLine(it.role, it.content) },
+                history = hist.map { PresetExpander.ChatHistoryLine(it.role, it.content, it.segments) },
                 depthGroups = wi.depthGroups,
                 onlyEnabled = config.presetOnlyEnabled,
             )
-            msgs = r.msgs.map { PipelineMessage(it.role, it.content, it.slot) }
+            msgs = r.msgs.map { PipelineMessage(it.role, it.content, it.slot, it.segments) }
             trace = r.trace
         } else {
             msgs = buildList {
                 add(PipelineMessage(ROLE_SYSTEM, cf.getValue("description"), "charDescription"))
                 hist.forEach {
-                    add(PipelineMessage(it.role, it.content, "chatHistory·${it.role}"))
+                    add(PipelineMessage(it.role, it.content, "chatHistory·${it.role}", it.segments))
                 }
             }
             trace = emptyList()
@@ -123,6 +123,8 @@ object PromptBuilder {
 
         // ── 9. 聊天消息正则（ST 路由：只跑 chatHistory· 槽；类型选脚本、深度从最新 = 1；
         //        系统块/扩展/WIDepth 零聊天正则——对照真实抓包 st_req.txt，偏差 5）──
+        // ⚠ **结构化历史行整体跳过**（2026-10-28）：它们带 tool_use/tool_result 配对与思考签名，
+        // 改写正文 = 配对失配（400）或签名失效。原生请求一律不动是硬约束，不是可配置项。
         if (regexScripts.isNotEmpty() && config.regexExecute) {
             val chatIdx = msgs.indices.filter {
                 PipelineRegexRouting.chatPlacementOf(msgs[it].slot) != null
@@ -130,6 +132,7 @@ object PromptBuilder {
             val total = chatIdx.size
             chatIdx.forEachIndexed { ordinal, i ->
                 val m = msgs[i]
+                if (m.segments.isNotEmpty()) return@forEachIndexed
                 val kind = PipelineRegexRouting.chatPlacementOf(m.slot) ?: return@forEachIndexed
                 val depth = total - ordinal
                 val selected = regexScripts.filter {
@@ -150,10 +153,13 @@ object PromptBuilder {
                 it.role,
                 if (it.role == ROLE_USER && lastUser.isNotEmpty()) lastUser else it.content)
         })
-        for (m in msgs) m.content = eng.apply(m.content) ?: m.content
+        // 结构化历史行同样跳过宏改写（正文已在落库前烘焙过；再求值一次 = 二次变换）
+        for (m in msgs) {
+            if (m.segments.isEmpty()) m.content = eng.apply(m.content) ?: m.content
+        }
 
-        // ── 11. 丢空 ──
-        if (config.dropEmpty) msgs = msgs.filter { it.content.isNotBlank() }
+        // ── 11. 丢空（结构化行即便正文空也必须留：它的工具段就是内容）──
+        if (config.dropEmpty) msgs = msgs.filter { it.content.isNotBlank() || it.segments.isNotEmpty() }
 
         // ── 12. squash（三态：手动 squashSystem > 预设 squash_system_messages > false）──
         val squashOn = config.squashSystem
@@ -216,12 +222,20 @@ object PromptBuilder {
     /**
      * 对照 squash 段：空 system 直接丢弃；可合并（system 且 slot 不在 [SQUASH_EXCLUDE]）
      * 的连续消息以 '\n' 并入上一可合并消息、slot 以 '+' 连接；非 system 或排除槽断链。
+     *
+     * ⚠ **结构化历史行永不被并入**（2026-10-28）：它们是 assistant/tool 的配对序列，
+     * 吞进 system 串 = 工具结构当场蒸发。作为断链点处理，前后 system 各归各。
      */
     private fun squash(msgs: List<PipelineMessage>): List<PipelineMessage> {
         val out = mutableListOf<PipelineMessage>()
         var last: PipelineMessage? = null
         for (m in msgs) {
             if (m.role == ROLE_SYSTEM && m.content.isBlank()) continue
+            if (m.segments.isNotEmpty()) {
+                out += m
+                last = null
+                continue
+            }
             val can = m.role == ROLE_SYSTEM && m.slot !in SQUASH_EXCLUDE
             val prev = last
             if (can && prev != null) {

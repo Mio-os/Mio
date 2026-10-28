@@ -6,6 +6,7 @@ import com.mine.minechat.core.domain.prompt.worldbook.MergeStrategy
 import com.mine.minechat.core.domain.prompt.worldbook.MergeTieBreak
 import com.mine.minechat.core.domain.prompt.worldbook.WorldBookActivator
 import com.mine.minechat.core.model.RegexPlacement
+import com.mine.minechat.core.model.ToolCall
 import com.mine.minechat.core.model.WorldInfoPosition
 
 /**
@@ -74,18 +75,50 @@ data class PipelineCard(
     }
 }
 
-/** 历史消息（对照 chat_hist['messages'] 单项；[fromCard]=true 的 assistant 空消息回落 first_mes）。 */
+/**
+ * 历史展开后的**一段 wire 消息**（2026-10-28 结构化历史骨架）。
+ *
+ * 为什么需要它：一条 `ChatMessage` 在库里是「思考 + 工具A + 工具B + 正文」这样一条**带块**的记录，
+ * 但请求体里必须是合法配对序列 `assistant(tool_use A) → tool(result A) → assistant(tool_use B) → tool(result B) → assistant(text)`。
+ * 二者不是 1:1 —— 故历史进入管线时先拆成 [HistorySegment] 序列，原样透传到请求体，**不被预设展开改写**。
+ *
+ * [role] = `assistant` / `tool` / `user`；[text] 为该段正文（tool 段为空）；
+ * [toolCalls] 仅 assistant 段非空（该段发起的工具调用）；[toolCallId]/[toolName] 仅 tool 段非空（配对信息）。
+ */
+data class HistorySegment(
+    val role: String,
+    val text: String = "",
+    val toolCalls: List<ToolCall> = emptyList(),
+    val toolCallId: String? = null,
+    val toolName: String? = null,
+)
+
+/**
+ * 历史消息（对照 chat_hist['messages'] 单项；[fromCard]=true 的 assistant 空消息回落 first_mes）。
+ *
+ * **[content] = 该条消息的正文**（正则/宏/展示仍读它）；[segments] = **原生结构载荷**（2026-10-28 新增）：
+ * 非空时请求体按段回放（带 tool_use / tool_result 配对），空白时按单条 `role + content` 发送（旧行为）。
+ * 预设展开只负责「把历史摆在哪」，**不感知也不改写 [segments]**——这是「原生工具请求一律不许动」的落点。
+ */
 data class PipelineHistoryMessage(
     val role: String,
     val content: String,
     val fromCard: Boolean = false,
+    /** 原生 wire 段（按序）；空 = 无工具结构，走旧的单条 `role + content` 形态。 */
+    val segments: List<HistorySegment> = emptyList(),
 )
 
-/** 管线消息（对照 msgs 单项）：slot 是槽位/来源标签；content/slot 被正则、宏、squash 就地改写（Python dict 可变语义）。 */
+/**
+ * 管线消息（对照 msgs 单项）：slot 是槽位/来源标签；content/slot 被正则、宏、squash 就地改写（Python dict 可变语义）。
+ *
+ * [segments] 非空 = 这条是**携带原生工具结构的历史行**：预设只摆放位置，正则/宏/squash 一律跳过它
+ * （工具配对与思考签名被重写即 400，这是「原生请求不许动」的第二个落点）。
+ */
 data class PipelineMessage(
     val role: String,
     var content: String,
     var slot: String,
+    val segments: List<HistorySegment> = emptyList(),
 )
 
 /** 采样参数（对照 assembler 步骤 12 的 samp dict；null = 该键不进请求体，对齐「未设即不发」）。 */

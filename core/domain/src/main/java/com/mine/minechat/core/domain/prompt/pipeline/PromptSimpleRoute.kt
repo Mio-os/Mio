@@ -56,19 +56,28 @@ internal object PromptSimpleRoute {
         val msgs = mutableListOf<PipelineMessage>()
         val system = cf.getValue("system_prompt")
         if (system.isNotBlank()) msgs += PipelineMessage(ROLE_SYSTEM, system, SLOT_SIMPLE_SYSTEM)
-        hist.forEach { msgs += PipelineMessage(it.role, it.content, "chatHistory·${it.role}") }
+        hist.forEach {
+            msgs += PipelineMessage(it.role, it.content, "chatHistory·${it.role}", it.segments)
+        }
 
         // ── 7. 最终宏（跨消息共享变量表；user 消息一律换 last_user，同 build 步骤 10）──
+        // ⚠ 结构化历史行跳过（2026-10-28）：带工具配对/思考签名的行改正文即 400。
         ctx.input = lastUser
         eng.feedChat(msgs.map {
             MacroChatMessage(
                 it.role,
                 if (it.role == ROLE_USER && lastUser.isNotEmpty()) lastUser else it.content)
         })
-        for (m in msgs) m.content = eng.apply(m.content) ?: m.content
+        for (m in msgs) {
+            if (m.segments.isEmpty()) m.content = eng.apply(m.content) ?: m.content
+        }
 
         // ── 8-9. 丢空 → 手动采样 + 未替换宏（无预设 ⇒ 不 squash、无预设采样档）──
-        val finalMsgs = if (config.dropEmpty) msgs.filter { it.content.isNotBlank() } else msgs
+        val finalMsgs = if (config.dropEmpty) {
+            msgs.filter { it.content.isNotBlank() || it.segments.isNotEmpty() }
+        } else {
+            msgs
+        }
         val sampling = SamplingParams(
             temperature = config.manualTemperature,
             maxTokens = config.manualMaxTokens,

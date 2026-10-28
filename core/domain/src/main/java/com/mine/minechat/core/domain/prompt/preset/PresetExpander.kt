@@ -1,5 +1,6 @@
 package com.mine.minechat.core.domain.prompt.preset
 
+import com.mine.minechat.core.domain.prompt.pipeline.HistorySegment
 import com.mine.minechat.core.domain.prompt.worldbook.DepthGroup
 import com.mine.minechat.core.model.PresetEntry
 
@@ -30,16 +31,31 @@ object PresetExpander {
     const val SKIP_EMPTY = "跳过·空内容"
     const val SLOT_CHAT_HISTORY = "chatHistory"
 
-    /** 展开产物消息（对应 assembler.py msgs 单项 {role, content, slot}，squash 前形态）。 */
-    data class PresetMsg(val role: String, val content: String, val slot: String)
+    /** 展开产物消息（对应 assembler.py msgs 单项 {role, content, slot}，squash 前形态；[segments] 见 [ChatHistoryLine]）。 */
+    data class PresetMsg(
+        val role: String,
+        val content: String,
+        val slot: String,
+        val segments: List<HistorySegment> = emptyList(),
+    )
 
     /** 轨迹单行（对应 report['预设']['展开轨迹'] 的 {idx, id, 结果}）。 */
     data class PresetTrace(val idx: Int, val identifier: String, val result: String)
 
     data class ExpansionResult(val msgs: List<PresetMsg>, val trace: List<PresetTrace>)
 
-    /** 包装后的历史行（content = wrap 后文本；slot 后缀用 role，对齐 Python HIST 项）。 */
-    data class ChatHistoryLine(val role: String, val content: String)
+    /**
+     * 包装后的历史行（content = wrap 后文本；slot 后缀用 role，对齐 Python HIST 项）。
+     *
+     * [segments] = **原生 wire 段**（2026-10-28 结构化历史）：非空时该行带着 tool_use/tool_result 配对
+     * 或思考签名走完全程。预设展开**只决定它摆在哪**（chatHistory 槽位按深度分组切位），
+     * 绝不读写它——这就是「预设只是注入框架、原生工具请求一律不动」在展开器里的落点。
+     */
+    data class ChatHistoryLine(
+        val role: String,
+        val content: String,
+        val segments: List<HistorySegment> = emptyList(),
+    )
 
     /**
      * @param entries 挂载条目（mounted=true），须按 entryIndex 升序传入（= prompt_order 位次）。
@@ -109,7 +125,8 @@ object PresetExpander {
             }
             if (k < history.size) {
                 val h = history[k]
-                msgs += PresetMsg(h.role, h.content, "chatHistory·${h.role}")
+                // 结构化行原样带 segments 过展开器（预设不感知、不改写；见 [ChatHistoryLine]）
+                msgs += PresetMsg(h.role, h.content, "chatHistory·${h.role}", h.segments)
                 trace += PresetTrace(
                     e.entryIndex, e.identifier, "展开·${h.role} ${h.content.length}字符")
             }

@@ -6,6 +6,10 @@ import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.PromptImage
 import com.mine.minechat.core.model.PromptMessage
+import com.mine.minechat.core.model.ToolCall
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import java.io.File
 
 /**
@@ -20,9 +24,9 @@ import java.io.File
  */
 object ChatInputMapper {
 
-    /** 聊天历史 → 管线历史行（role 用 OpenAI 语义 user/assistant）。 */
+    /** 聊天历史 → 管线历史行（role 用 OpenAI 语义 user/assistant；[segments] 见 [PipelineHistoryMessage]）。 */
     fun historyOf(history: List<ChatMessage>): List<PipelineHistoryMessage> =
-        history.map { PipelineHistoryMessage(it.role.promptRole(), textOf(it.parts)) }
+        history.map { PipelineHistoryMessage(it.role.promptRole(), textOf(it.parts), segments = segmentsOf(it)) }
 
     /** 本轮用户输入 → (文本, 图片)。文本 = 各 Text/Document 块按序 '\n' 拼接。 */
     fun userInputOf(parts: List<ChatMessagePart>): Pair<String, List<PromptImage>> {
@@ -30,16 +34,89 @@ object ChatInputMapper {
         return textOf(parts) to images
     }
 
-    /** 管线产物 → 请求消息序列；[images] 挂到最后一条 user 消息（无则追加纯图片 user 消息）。 */
+    /**
+     * 管线产物 → 请求消息序列；[images] 挂到最后一条 user 消息（无则追加纯图片 user 消息）。
+     *
+     * **结构化放行**（2026-10-28）：[PipelineMessage.segments] 非空的行按段展开成多条 wire 消息
+     * （assistant 段带 toolCalls、tool 段带 toolCallId/toolName）——这是「原生工具请求一律不动」的终点；
+     * 空 segments 的行照旧单条 `role + content`，既有路径逐字不变。
+     */
     fun toPromptMessages(
         msgs: List<PipelineMessage>,
         images: List<PromptImage> = emptyList(),
     ): List<PromptMessage> {
-        val out = msgs.map { PromptMessage(it.role, listOf(it.content)) }.toMutableList()
+        val out = msgs.flatMap { m ->
+            if (m.segments.isEmpty()) {
+                listOf(PromptMessage(m.role, listOf(m.content)))
+            } else {
+                m.segments.map { s ->
+                    if (s.role == "assistant") {
+                        PromptMessage(
+                            role = "assistant",
+                            texts = listOfNotNull(s.text.takeIf { it.isNotBlank() }),
+                            toolCalls = s.toolCalls,
+                        )
+                    } else if (s.role == "tool") {
+                        PromptMessage(
+                            role = "tool",
+                            texts = listOf(s.text),
+                            toolCallId = s.toolCallId,
+                            toolName = s.toolName,
+                        )
+                    } else {
+                        PromptMessage(s.role, listOfNotNull(s.text.takeIf { it.isNotBlank() }))
+                    }
+                }
+            }
+        }.toMutableList()
         if (images.isEmpty()) return out
         val idx = out.indexOfLast { it.role == "user" }
         if (idx >= 0) out[idx] = out[idx].copy(images = images)
         else out += PromptMessage("user", emptyList(), images)
+        return out
+    }
+
+    /**
+     * 一条历史消息 → **原生 wire 段**（2026-10-28 结构化历史骨架）。
+     *
+     * 只在消息**真的带工具块**时才产出；否则返回空表 = 走旧的单条正文形态（零行为变化）。
+     * 段序 = 块序：思考块不开独立消息（它由协议专有载荷承载，见 `HistorySegment` KDoc），
+     * 正文块各自成一段，工具块产出「assistant(tool_use) + tool(result)」一对——
+     * 这是协议要求的**立即配对**，也是跨轮原样回传的唯一合法形态。
+     *
+     * ⚠ 已知边界（骨架期）：思考块的 `signature` 未落库（`MessagePartEntity` 无该列），
+     * 故历史段暂不携带 `nativeBlocks`；补列后在此处回填即可，调用方零改动。
+     */
+    private fun segmentsOf(message: ChatMessage): List<HistorySegment> {
+        val hasTool = message.parts.any { it is ChatMessagePart.Tool }
+        if (!hasTool) return emptyList()
+        val out = mutableListOf<HistorySegment>()
+        for (part in message.parts) {
+            when (part) {
+                is ChatMessagePart.Text ->
+                    if (part.content.isNotBlank()) {
+                        out += HistorySegment(role = "assistant", text = part.content)
+                    }
+                is ChatMessagePart.Tool -> {
+                    // 调用与结果同处一个 part（MineChat 形状）：先发 tool_use，再发它的配对结果
+                    val argJson = runCatching {
+                        Json.parseToJsonElement(part.arguments.ifBlank { "{}" }).jsonObject
+                    }.getOrElse { JsonObject(emptyMap()) }
+                    val callId = "${message.id}_${out.size}"
+                    out += HistorySegment(
+                        role = "assistant",
+                        toolCalls = listOf(ToolCall(id = callId, name = part.name, arguments = argJson)),
+                    )
+                    out += HistorySegment(
+                        role = "tool",
+                        text = part.content,
+                        toolCallId = callId,
+                        toolName = part.name,
+                    )
+                }
+                else -> Unit
+            }
+        }
         return out
     }
 

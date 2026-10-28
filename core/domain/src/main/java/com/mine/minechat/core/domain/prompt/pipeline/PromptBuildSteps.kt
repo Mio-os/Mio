@@ -20,8 +20,18 @@ internal const val ROLE_SYSTEM = "system"
 internal const val ROLE_USER = "user"
 internal const val ROLE_ASSISTANT = "assistant"
 
-/** 历史行（对照 HIST 单项：raw = nz 后原文供激活扫描，content = 包装后进消息）。 */
-internal data class HistLine(val role: String, val raw: String, val content: String)
+/**
+ * 历史行（对照 HIST 单项：raw = nz 后原文供激活扫描，content = 包装后进消息）。
+ *
+ * [segments] = **原生 wire 段**（2026-10-28 结构化历史）：非空时请求体按段回放，
+ * 预设展开/正则/宏都不许改写它；空 = 旧行为（单条 `role + content`）。
+ */
+internal data class HistLine(
+    val role: String,
+    val raw: String,
+    val content: String,
+    val segments: List<HistorySegment> = emptyList(),
+)
 
 /** 宏上下文（build 步骤 3）：{{user}}/{{persona}} 取配置，其余取覆盖后的卡字段原文（不过 nz/宏）。 */
 internal fun macroContextOf(d: PipelineCard, config: PipelineConfig) = MacroContext(
@@ -42,7 +52,13 @@ internal fun cfOf(d: PipelineCard, eng: TavernMacroResolver): Map<String, String
         if (v.isNotBlank()) eng.apply(v) ?: v else v
     }
 
-/** 对照 HIST 构造：nz → from_card 空 assistant 消息回落开场白 → strip 非空保留 → wrap。 */
+/**
+ * 对照 HIST 构造：nz → from_card 空 assistant 消息回落开场白 → strip 非空保留 → wrap。
+ *
+ * ⚠ **带 [PipelineHistoryMessage.segments] 的行不套 [wrap]**（2026-10-28）：包装规则是给「一段纯文本」
+ * 套壳的，而结构化段是原生的 tool_use / tool_result 配对，套壳会直接破坏协议合法性。
+ * 这类行照旧进 HIST（宏/激活扫描要它们的正文），但 wire 侧按段原样回放。
+ */
 internal fun buildHist(
     history: List<PipelineHistoryMessage>,
     firstMes: String,
@@ -52,8 +68,10 @@ internal fun buildHist(
     for (m in history) {
         var content = nz(m.content)
         if (content.isBlank() && m.fromCard && m.role == ROLE_ASSISTANT) content = firstMes
-        if (content.isNotBlank()) {
-            out += HistLine(m.role, content, wrap(m.role, content, wrapRules))
+        // 结构化行：正文可为空也算在手（工具段自带内容），且不再套 wrap
+        if (content.isNotBlank() || m.segments.isNotEmpty()) {
+            val wrapped = if (m.segments.isNotEmpty()) content else wrap(m.role, content, wrapRules)
+            out += HistLine(m.role, content, wrapped, m.segments)
         }
     }
     return out

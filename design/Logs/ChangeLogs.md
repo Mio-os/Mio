@@ -3,6 +3,23 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-28 · 结构化历史骨架：思考/工具跨轮原样回传（预设只摆位置，不改写）
+
+- **回滚点**：动手前挂 tag `rollback-20261028-before-structured-history-skeleton`（HEAD `99ebb56c`）。
+- **用户裁定（架构铁律，本次落地口径）**：① 历史聊天记录**原封不动**（除单条超长截断），**不允许被丢弃**；② **预设只是一个注入框架**——回答「怎么注入、摆在哪个槽位」，自身条目都是纯提示（system/伪 assistant 提示），**不带任何工具**；③ **原生 tool 请求一律不许动**：一条「思考→工具→思考→正文」的记录，选预设注入时预设只负责摆位置，工具结构必须原样穿过。
+- **根因（三处压平，任何一处都足以丢结构）**：`PipelineHistoryMessage/PipelineMessage` 只有 `role + content` 两字段；`ChatInputMapper.toPromptMessages` 把管线产物一律 `PromptMessage(role, listOf(content))`；`ChatInputMapper.textOf` 的 `else -> null` 把 Thinking/Tool 直接丢。⇒ 跨任务时工具轨迹与思考全部蒸发，且每轮前缀被重写成字符串 ⇒ prompt caching 命中不了。
+- **改法（骨架 = 只打通「结构能穿过」，不改任何既有语义）**：
+  - `core:domain/pipeline/PipelineModels.kt`：新增 **`HistorySegment`**（`role` / `text` / `toolCalls` / `toolCallId` / `toolName`）；`PipelineHistoryMessage` 与 `PipelineMessage` 各加 `segments: List<HistorySegment> = emptyList()`——**空 = 旧单条形态，既有路径逐字不变**。
+  - `PromptBuildSteps.kt`：`HistLine` 加 `segments`；`buildHist` 对带段的行**不套 historyWrap**（包装规则是给纯文本套壳的，套在 tool_use/tool_result 上直接破坏协议），且正文空但有段也保留。
+  - `PresetExpander.kt`：`ChatHistoryLine` / `PresetMsg` 加 `segments`，`injectDepth` 原样搬运——**预设展开只决定「摆在哪」，不读不写段载荷**（这正是「预设只是注入框架」的代码落点）。
+  - `PromptBuilder.kt`：两条路线都透传 `segments`；**三个闸门对结构化行整体跳过**——聊天正则（步骤 9）、最终宏（步骤 10）、`dropEmpty`（步骤 11 改为 `content 非空 || segments 非空`）；`squash` 把结构化行作**断链点**（吞进 system 串 = 工具结构蒸发）。
+  - `PromptSimpleRoute.kt`：同款透传 + 宏/丢空跳过。
+  - `ChatInputMapper.kt`：新增 `segmentsOf(message)`——带 `Tool` part 的消息产出段序列 `assistant(tool_use) → tool(result)` **立即配对**（协议硬要求），`tool_call_id` 由 `message.id + 段序` 稳定派生；`toPromptMessages` 对非空段**按段展开**成多条 `PromptMessage`（assistant 带 `toolCalls`、tool 带 `toolCallId/toolName`）。
+- **测试**：新增 `StructuredHistorySkeletonTest`（6 例）钉死三条契约——预设展开后段逐字不变 / 正则·squash·dropEmpty 不碰结构行 / 落 wire 时按段展开。`core:domain` **521 例 0 失败**（含 golden 9 例逐字节不变）。
+- **已知边界（骨架期，如实记）**：① thinking 的 `signature` **未落库**（`MessagePartEntity` 无该列）⇒ 历史段暂不带 `nativeBlocks`，补列后在 `segmentsOf` 回填、调用方零改；② `tool_call_id` 未落库，现由 `message.id + 段序` 派生（**稳定但非服务商原 id**，重生成后同一条消息 id 不变 ⇒ 仍稳定）；③ 数量闸（`KEEP_PAIRS=3` / `TAIL_MESSAGES=8`）本轮**未动**，是下一步。
+- **验证**：`:core:domain:test` 绿 / `:app:compileDebugKotlin` 绿 / `lineGate` 硬门通过（6 文件均 ≤300 行）。**未出包未装机**。
+- **文档**：FILETREE 三处（PipelineModels / ChatInputMapper / 新增测试条目）。
+
 ## 2026-10-28 · 修压缩口径两处纯 bug：锚点 usage→lastUsage、分母模型改走发送同源解析
 
 - **回滚点**：动手前挂 tag `rollback-20261028-before-compress-anchor-fixes`（HEAD `2c33c5c9`）。
