@@ -3,6 +3,22 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-28 · 出包 minechat-release-20261028-16-11（结构性大改版：**会清库**）
+
+- **包**：`:app:assembleRelease`（R8 + shrinkResources + lintVital）→ `minechat-release-20261028-16-11.apk`（10,104,155 字节），归档 `装机包/`（该目录 gitignore）。
+- **内容** = 今日四轮结构性改动：① 结构化历史骨架（思考/工具跨轮原样回传，预设只摆位置不改写）；② 工具循环两道「按条数」闸改 token 预算（`KEEP_PAIRS=3` / `TAIL_MESSAGES=8` 退役）；③ 补 `tool_call_id` / `signature` 两列（**主库 v42→v43**）；④ 早前的压缩口径两处 bug 修复 + share.svg 图标 + 更多面板合组 + 抽屉项动画。
+- **⚠ 破坏性**：`fallbackToDestructiveMigration(dropAllTables = true)`，**首次启动清库重建，历史聊天数据全部丢失**（预览期口径，已事前预告并获用户确认）。装机后需重新配置/导入。
+- **装机状态：未完成 —— 设备不在线**。`adb devices` 全程为空；`adb kill-server` / `start-server` / `reconnect offline` 均未恢复；OS 层 `Android Composite ADB Interface` 状态 `Unknown`（设备已断开或 USB 未连接）。**包已就绪待装**，接上设备（或开无线调试）后执行 `adb install -r`。
+- **验证（机器侧，包内）**：`:app:assembleRelease` 绿；此前 `core:domain` 522 / `core:repository` 82 / `feature:chat` 339 单测全绿；`lineGate` 硬门通过。
+
+## 2026-10-28 · 新建「发送请求生命周期」成品文档：补上点发送 → 落库这张全景图
+
+- **问题**：现有三篇实现文档各管一段（组装十三步 / 压缩四门禁 / 回程渲染），**没有一篇从「点发送」开始讲全链**——读的人要先读三份再自己拼顺序，而顺序恰恰是有理由、会踩坑的部分。
+- **产出（纯文档，零代码改动）**：新建 `design/docs/发送请求生命周期.md`，9 张 mermaid（全景六段 / 门卫 / 历史窗口 / 三处字段检测 / 路线分叉 / 十三步骨架 / 装配时序 / 工具循环状态图 / 落库三步）+ 5 张对照表（字段检测分工 / 三协议 system 去处 / 失败五路径 / **10 条顺序契约** / 文件索引）。
+- **写法裁定（用户指出旧图「写得多但不清晰」）**：节点只放名词与判定，动词与条件一律进边标签，细节留给下方表格——不再把整句话塞进框里；一张图只答一个问题，不复用同一张图同时表达分层、顺序与职责。
+- **定位**：与 `提示词组装管线流程图.md`（组装放大镜）/ `上下文压缩实现.md`（压缩放大镜）/ `渲染/渲染管线与流式时序.md`（回程）互补，头部写明分工，不重复内容。
+- **文档**：FILETREE `docs/` 区新增一行。
+
 ## 2026-10-28 · B 轮：补 `tool_call_id` / `signature` 两列，历史段终于能带真 id 与真签名
 
 - **破坏性预告（已执行）**：主库 **v42 → v43**，`fallbackToDestructiveMigration(dropAllTables = true)` ⇒ **清库重建，历史聊天数据全部丢失**。预览期口径（`claude/architecture.md` §5.1），不写迁移。
