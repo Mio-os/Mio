@@ -86,9 +86,15 @@ internal fun SessionDrawerList(
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {
         items(items, key = { it.key }, contentType = { it.contentTypeTag }) { item ->
+            // **列表项动画（2026-10-28 对齐 rikkahub）**：三种 item 一律 `Modifier.animateItem()`——
+            // 删一条会话时，被删行原地淡出、其余行 spring 平滑上移（两者重叠），而不是单帧消失 + 下方瞬跳。
+            // 成立前提已具备：key = 会话 id / 分区头合成 key（SessionListItem.key），列表 diff 靠它认身份。
+            // 位移/淡出/淡入三通道全走 foundation 默认 spring（与 rikkahub ConversationList 同款默认值）。
+            // 副作用（已知且正确）：行真正 dispose 会延后到淡出结束 ⇒ DrawerSessionRow 的「幽灵菜单守卫」
+            // 也随之晚一个动画时长触发，菜单仍随行一起消失。
             when (item) {
-                is SessionListItem.PinnedHeader -> PinnedSectionHeader()
-                is SessionListItem.DateHeader -> DateSectionHeader(item.date)
+                is SessionListItem.PinnedHeader -> PinnedSectionHeader(modifier = Modifier.animateItem())
+                is SessionListItem.DateHeader -> DateSectionHeader(item.date, modifier = Modifier.animateItem())
                 is SessionListItem.Item -> DrawerSessionItemRow(
                     session = item.session,
                     selectedSessionId = selectedSessionId,
@@ -102,6 +108,7 @@ internal fun SessionDrawerList(
                     onMenuDismiss = { menuSessionId = null },
                     onEnterMultiSelect = onEnterMultiSelect,
                     onRenameRequest = { id -> renameTargetId = id; menuSessionId = null },
+                    modifier = Modifier.animateItem(),
                 )
             }
         }
@@ -159,6 +166,7 @@ private fun DrawerSessionItemRow(
     onMenuDismiss: () -> Unit,
     onEnterMultiSelect: (String) -> Unit,
     onRenameRequest: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val sessionRepo = koinInject<SessionRepository>()
     val selection = koinInject<ChatSelection>()
@@ -195,6 +203,8 @@ private fun DrawerSessionItemRow(
             }
             onMenuDismiss()
         },
+        // 列表项动画槽（Lazy 侧的 animateItem）：透传进 DrawerSessionRow 的整行根节点
+        modifier = modifier,
     )
 }
 

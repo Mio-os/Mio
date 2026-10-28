@@ -3,6 +3,17 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-28 · 抽屉删会话补「列表项动画」：三种 item 挂 `Modifier.animateItem()`（对齐 rikkahub）
+
+- **用户报**：删掉一条会话（尤其在底部时）下方行**瞬间下沉**；对比 `D:\Mine\rikkahub` 是「被删行原地淡出 + 其余行平滑上移」。
+- **对拍结论（rikkahub 侧）**：它**没有自研动画、也没有延时**——`ConversationList.kt` 里日期头 / 置顶头 / 会话行**三种 item 全挂** `Modifier.animateItem()`（foundation 原生三方通道：position spring / fadeOut / fadeIn），配合 `itemKey` 的稳定 key（会话 id、日期头合成 key）成立。数据链与我们同构（repo 删 → 列表流重发 → Lazy diff），差别只在 UI 层这一个 modifier。
+- **本仓根因**：`SessionDrawerList` 的 `items()` 有 key、有 contentType、有 `spacedBy`，**但三个分支一个 modifier 都没挂**（全仓 `animateItem` 零命中）⇒ 删行单帧消失、下方行单帧跳到终值。
+- **改法（3 文件，零行为变更）**：① `SessionDrawerList` 三个分支各挂 `Modifier.animateItem()`；② `DrawerSessionRow` / `PinnedSectionHeader` / `DateSectionHeader`（含私有 `SectionHeader`）各加一个默认 `Modifier = Modifier` 形参并落到**根节点**——`DrawerSessionRow` 的 modifier 必须落在**整行根 `Box`**（不是内层 Row，否则淡出只罩文字条、菜单锚点层留在原位）；③ `DrawerSessionItemRow` 同款加参透传。
+- **已知且正确的副作用**：挂上动画后行真正 dispose 延后到淡出结束 ⇒ `DrawerSessionRow` 的「幽灵菜单守卫」(`DisposableEffect`) 随之晚一个动画时长触发；菜单仍随行一起消失，只是跟着淡出走。已在两处 KDoc/FILETREE 写明，防后人误判为回归。
+- **未做（刻意）**：不加 `removalSpec`/`placementSpec` 定制——先用 foundation 默认 spring（与 rikkahub 同款默认值），观感待用户真机裁定再调；不动滚动记忆、抽屉开合、删除数据链。
+- **验证**：`:feature:chat:compileDebugKotlin` / `:app:compileDebugKotlin` 绿；`lineGate` 硬门通过（`SessionDrawerList` 236 行 / `DrawerSessionRow` 204 行）。**未出包未装机**——UI 归用户验收。
+- **文档**：FILETREE 两条（列表骨架补动画说明 + 行文件补「动画槽落根节点 / 守卫延后」契约）。
+
 ## 2026-10-28 · 富内容激活层右上角换图（`design/SVG/share.svg`）+ 消息「更多」面板三行合一组
 
 - **回滚点**：动手前挂 annotated tag `rollback-20261028-before-share-icon-and-more-group`（HEAD `29de09d3`）。工作树内另有一批**不属于本次范围**的未提交改动（压缩/全局配置 WIP，19 文件 + 3 未跟踪组件），本次未触碰、未提交。

@@ -70,6 +70,7 @@ internal fun DrawerSessionRow(
     onTogglePin: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val highlighted = if (multiSelectMode) inSelection else session.id == selectedSessionId
     val shape = RoundedCornerShape(ChatDimens.drawerSessionHighlightCorner)
@@ -80,7 +81,9 @@ internal fun DrawerSessionRow(
     val menuOpenNow by rememberUpdatedState(menuOpen)
     DisposableEffect(Unit) { onDispose { if (menuOpenNow) onMenuDismiss() } }
 
-    Box {
+    // [modifier] = 列表项动画槽（Lazy 侧传 Modifier.animateItem()）：必须落在**整行根节点**上，
+    // 挂到内层 Row 会让淡出只罩住文字条、菜单锚点那层却留在原位。
+    Box(modifier = modifier) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -136,32 +139,32 @@ private fun DrawerSessionRowContent(session: ChatSession, multiSelectMode: Boole
     )
 }
 
-/** 置顶分区头：透明字色，与日期头共用样式。 */
+/** 置顶分区头：透明字色，与日期头共用样式（[modifier] = 列表项动画槽，同 [DrawerSessionRow]）。 */
 @Composable
-internal fun PinnedSectionHeader() {
-    SectionHeader(label = stringResource(R.string.drawer_pin))
+internal fun PinnedSectionHeader(modifier: Modifier = Modifier) {
+    SectionHeader(label = stringResource(R.string.drawer_pin), modifier = modifier)
 }
 
-/** 日期分区头：今天 / 昨天 / 同年「月日」/ 跨年「年月日」。 */
+/** 日期分区头：今天 / 昨天 / 同年「月日」/ 跨年「年月日」（[modifier] = 列表项动画槽）。 */
 @Composable
-internal fun DateSectionHeader(date: LocalDate) {
+internal fun DateSectionHeader(date: LocalDate, modifier: Modifier = Modifier) {
     val today = LocalDate.now()
     val label = when (date) {
         today -> stringResource(R.string.drawer_today)
         today.minusDays(1) -> stringResource(R.string.drawer_yesterday)
         else -> formatMonthDay(date, includeYear = date.year != today.year)
     }
-    SectionHeader(label)
+    SectionHeader(label, modifier)
 }
 
 /** 分区头：透明无底条、仅 primary 字色 titleSmall（对齐 MR 日期头：其 surfaceContainerLow 背景被抽屉同色抵消，视觉即透明）。 */
 @Composable
-private fun SectionHeader(label: String) {
+private fun SectionHeader(label: String, modifier: Modifier = Modifier) {
     Text(
         text = label,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(
+        modifier = modifier.padding(
             start = DrawerHeaderTextInset,
             top = Dimens.spacingS,
             bottom = Dimens.spacingS,
