@@ -3,6 +3,26 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-28 · 拆掉工具循环的两道「按条数」闸：清旧与前缀压缩全部改走 token 预算
+
+- **用户裁定**：**没有任何「保留多少个工具」的数量上限**——唯一的限制单位是 token 预算，只有超出预算才动手。
+- **两条被拆的闸（原值 → 现值）**：
+
+| 闸 | 原口径 | 现口径 |
+|---|---|---|
+| 轮间清旧工具结果 | `KEEP_PAIRS = 3`（**留最近 3 条**，第 4 条一出现，第 1 条立刻变占位符） | **按 token 预算逐级放开**：先留最后 1 条（协议安全底线），仍越触发线就再放掉一条，直到估算回到线下或无可清；`KEEP_LAST_TOOL_RESULT = 1` 只是「模型不能看到刚调完工具结果就没了」的底线，**不是内容配额** |
+| 前缀压缩保尾 | `TAIL_MESSAGES = 8`（**留最近 8 条消息**） | `RETAIN_RATIO = 0.16`（**留窗口 16% 的 token，自链尾向前累加选边界**），对齐 DSH `compaction-basic` 的 W−O×16% |
+
+- **为什么必须改**：条数口径下「一条 3 万字的工具结果」和「一条 20 字寒暄」等价，切出来的保留量完全不可控——长结果场景会切太多（丢上下文）、短消息场景会切太少（白压）。token 才是唯一有意义的量纲。
+- **改法**：
+  - `ToolLoopBudget`：删 `KEEP_PAIRS` / `TAIL_MESSAGES`，新增 `RETAIN_RATIO = 0.16` / `KEEP_LAST_TOOL_RESULT = 1` / `retainTokens(window)` / `messageTokens(m)`。
+  - `ToolLoopCompactor.shrinkIfNeeded`：清旧由「一次定死留 3 条」改为**逐级放开循环**（每轮多放掉一条更早的结果，重估，直到 `< line` 或无可清），`MAX_CLEAR_ROUNDS = 8` 防病态链上「每轮只省一点点」的死循环。
+  - `ToolLoopCompactor.splitForCompact`：签名从 `tailCount: Int`（条数）改为 `retainTokens: Int`（token），自链尾向前累加 `messageTokens` 攒够即停；**整对不切**（尾部首条是 tool 就前移吃进它的 assistant 伙伴）与 `system` 永不动两条协议安全线原样保留。
+  - `compactPrefix` / `recoverFromOverflow` 各加 `windowTokens` 入参（原先拿不到分母算不了 16%）；`ChatGenerationRunner` 两处调用点同步传 `windowTokens`。
+- **测试**：`ToolLoopCompactorTest` 的切分用例全部按 token 重写，新增 `按 token 累加而不是按条数选边界`（一条 3000 字符结果 vs 一条短结果，断边界落在 token 而不是条数上）；`body 不超过尾部数 - 不切` 改为 `保留预算覆盖整条链 - 不切`。`core:domain` **522 例 0 失败**。
+- **验证**：`:core:domain:test` 绿 / `:app:compileDebugKotlin` 绿 / `lineGate` 硬门通过。
+- **未做**：出包装机未做（用户未要求）。
+
 ## 2026-10-28 · 结构化历史骨架：思考/工具跨轮原样回传（预设只摆位置，不改写）
 
 - **回滚点**：动手前挂 tag `rollback-20261028-before-structured-history-skeleton`（HEAD `99ebb56c`）。

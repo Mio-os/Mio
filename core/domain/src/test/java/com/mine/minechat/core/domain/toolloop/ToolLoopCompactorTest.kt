@@ -88,52 +88,67 @@ internal class ToolLoopCompactorTest {
         assertSame(origin, cleared)
     }
 
-    // ---------- 切分（D4） ----------
+    // ---------- 切分（D4，2026-10-28 改 token 预算） ----------
 
     @Test
     fun `切分 - system 原样保住 尾部保整对不切孤儿`() {
-        val origin = loopHistory() // body = 9 条，tail 8 → tailStart = 1（body[1]=assistant）
-        val split = ToolLoopCompactor.splitForCompact(origin, tailCount = 8)!!
+        // 每个 tool 结果 = 3200 字符 ⇒ 1066 token；assistant 行 ≈10 token。
+        // retain = 2500：自尾累加 t4(1066) + a4(10) + t3(1066) + a3(10) + t2(1066)=3218 ≥ 2500
+        // ⇒ 落点 body[4] 是 tool，向前扩吃进 a2 ⇒ tailStart = 3
+        val origin = loopHistory()
+        val split = ToolLoopCompactor.splitForCompact(origin, retainTokens = 2500)!!
         assertEquals(listOf(origin[0]), split.system)
-        assertEquals(1, split.prefix.size) // body[0] = user 整理工作区
-        assertEquals(8, split.tail.size)
+        assertEquals(3, split.prefix.size) // user + a1 + t1
+        assertEquals(6, split.tail.size) // a2..t4（整对）
         assertEquals("assistant", split.tail.first().role) // 边界没切在 tool 上
     }
 
     @Test
     fun `切分边界落在 tool 上 - 向前扩吃进 assistant 伙伴`() {
-        // body 12 条：user + [a + t] × 5 + a；tail 8 → tailStart 初值 4 恰是 tool(r2) → 前移到 3(assistant a2) 停
+        // retain 极小 ⇒ 只累到最后一条 tool 就达标，落点必是 tool ⇒ 必须前移吃进它的 assistant
         val body = mutableListOf<PromptMessage>()
         body += PromptMessage("user", listOf("任务"))
         body += assistantMsg("a1", call("x1"))
         body += toolMsg("x1", "r1")
         body += assistantMsg("a2", call("x2"))
         body += toolMsg("x2", "r2")
-        body += assistantMsg("a3", call("x3"))
-        body += toolMsg("x3", "r3")
-        body += assistantMsg("a4", call("x4"))
-        body += toolMsg("x4", "r4")
-        body += assistantMsg("a5", call("x5"))
-        body += toolMsg("x5", "r5")
-        body += assistantMsg("a6")
         val messages = listOf(PromptMessage("system", listOf("s"))) + body
-        val split = ToolLoopCompactor.splitForCompact(messages, tailCount = 8)!!
+        val split = ToolLoopCompactor.splitForCompact(messages, retainTokens = 1)!!
         // 尾部首条永非 tool（孤儿结果 = 三协议 400）
         assertEquals("assistant", split.tail.first().role)
         assertEquals(3, split.prefix.size) // user + a1 + t1
-        assertEquals(9, split.tail.size) // 尾部被前移扩了一条
+        assertEquals(2, split.tail.size) // a2 + t2
     }
 
     @Test
-    fun `body 不超过尾部数 - 不切`() {
-        val origin = loopHistory().take(6)
-        assertNull(ToolLoopCompactor.splitForCompact(origin, tailCount = 8))
+    fun `保留预算覆盖整条链 - 不切`() {
+        val origin = loopHistory()
+        // 整链 body 估算远小于 100 万 token ⇒ tailStart 落到 0 ⇒ 无可摘要前缀 ⇒ null
+        assertNull(ToolLoopCompactor.splitForCompact(origin, retainTokens = 1_000_000))
+    }
+
+    @Test
+    fun `按 token 累加而不是按条数选边界`() {
+        // 两条 tool：一条短、一条长。retain 取「只够长的那条 + 一点」⇒ 边界应按 token 落，
+        // 而不是机械地保最后 N 条。
+        val messages = listOf(
+            PromptMessage("system", listOf("s")),
+            PromptMessage("user", listOf("任务")),
+            assistantMsg("短", call("s1")),
+            toolMsg("s1", "短结果"),                          // ≈1 token
+            assistantMsg("长", call("l1")),
+            toolMsg("l1", "x".repeat(3000)),                  // 1000 token
+        )
+        // retain = 900：自尾累加长结果(1000) ≥ 900 即达标 ⇒ 落点 = 那条 tool ⇒ 前移吃进 assistant
+        val split = ToolLoopCompactor.splitForCompact(messages, retainTokens = 900)!!
+        assertEquals(2, split.tail.size) // assistant(长) + tool(长)
+        assertEquals(3, split.prefix.size) // user + 短对里的 assistant + 短结果
     }
 
     @Test
     fun `组装 - system 原样 + user 摘要行 + tail 原样`() {
         val origin = loopHistory()
-        val split = ToolLoopCompactor.splitForCompact(origin, tailCount = 8)!!
+        val split = ToolLoopCompactor.splitForCompact(origin, retainTokens = 2500)!!
         val out = ToolLoopCompactor.assembleCompacted(split, "摘要正文")
         // prefix 被摘要行**替换**（不是并列）：总数 = system + 摘要 1 + tail
         assertEquals(split.system.size + 1 + split.tail.size, out.size)

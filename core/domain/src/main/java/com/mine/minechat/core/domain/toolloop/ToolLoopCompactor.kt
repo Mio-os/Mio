@@ -59,17 +59,33 @@ class ToolLoopCompactor(
         val estimate = ToolLoopBudget.estimateIncremental(lastUsage, newResultChars)
             ?: ToolLoopBudget.estimateFallback(messages, toolDefsChars)
         if (estimate < line) return messages
-        // 一段：清旧（零网络调用，Anthropic clear_tool_uses 同款语义）
+        // 一段：清旧（零网络调用，Anthropic clear_tool_uses 同款语义）。
+        // **按 token 预算清，不按条数**（2026-10-28）：清到「估算回落到触发线下」为止，
+        // 只保留最后一条 tool 结果作协议安全底线（否则模型看到「刚调完工具、结果没了」）。
         val toolTextBefore = toolResultChars(messages)
-        var shrunk = clearOldToolResults(messages, ToolLoopBudget.KEEP_PAIRS).toMutableList()
+        var shrunk = clearOldToolResults(messages, keepPairs = ToolLoopBudget.KEEP_LAST_TOOL_RESULT).toMutableList()
         // 清后重估：增量基准（上轮真实数）只减被清走的量；兜底口径直接按清后消息重算
-        val after = ToolLoopBudget.estimateIncremental(lastUsage, newResultChars)
+        var after = ToolLoopBudget.estimateIncremental(lastUsage, newResultChars)
             ?.let { it - ToolLoopBudget.charsToTokens(toolTextBefore - toolResultChars(shrunk)) }
             ?: ToolLoopBudget.estimateFallback(shrunk, toolDefsChars)
+        // 仍越线 ⇒ 继续清（每次多放掉一条更早的结果），清到线下一或无可清为止
+        var clearedPairs = ToolLoopBudget.KEEP_LAST_TOOL_RESULT + 1
+        var guard = 0
+        while (after >= line && guard++ < MAX_CLEAR_ROUNDS) {
+            val more = clearOldToolResults(messages, keepPairs = clearedPairs).toMutableList()
+            if (more == shrunk) break
+            val beforeText = toolResultChars(shrunk)
+            shrunk = more
+            clearedPairs++
+            after = ToolLoopBudget.estimateIncremental(lastUsage, newResultChars)
+                ?.let { it - ToolLoopBudget.charsToTokens(toolTextBefore - toolResultChars(shrunk)) }
+                ?: ToolLoopBudget.estimateFallback(shrunk, toolDefsChars)
+            if (toolResultChars(shrunk) == beforeText) break
+        }
         var action = "clear"
         if (after >= line) {
             action = "clear+compact"
-            compactPrefix(shrunk, assistant, sessionConfig, chatModelId)?.let { shrunk = it.toMutableList() }
+            compactPrefix(shrunk, assistant, sessionConfig, chatModelId, windowTokens)?.let { shrunk = it.toMutableList() }
         }
         if (ProbeGate.ON) {
             MineLog.w("MineChat", "[工具循环预算] round=$round window=$windowTokens line=$line estimate=$estimate after=$after action=$action")
@@ -86,15 +102,20 @@ class ToolLoopCompactor(
         assistant: Assistant,
         sessionConfig: SessionConfig,
         chatModelId: String,
+        windowTokens: Int,
     ): MutableList<PromptMessage> {
-        val cleared = clearOldToolResults(messages, ToolLoopBudget.KEEP_PAIRS).toMutableList()
-        return (compactPrefix(cleared, assistant, sessionConfig, chatModelId) ?: cleared).toMutableList()
+        val cleared = clearOldToolResults(messages, ToolLoopBudget.KEEP_LAST_TOOL_RESULT).toMutableList()
+        return (compactPrefix(cleared, assistant, sessionConfig, chatModelId, windowTokens) ?: cleared).toMutableList()
     }
 
     /**
      * 前缀摘要压缩（方案 D4）：`[system 不动] + [user: 摘要] + 保尾`。
      * 返回 null = 本次不压/压失败（失败降级 = 调用方保留清旧后的列表继续跑，方案 §5.6）——
      * **不抛任何业务异常**（[CancellationException] 照常透传，取消语义不得被改写）。
+     *
+     * **保尾按 token 预算选边界**（2026-10-28 改，原 `TAIL_MESSAGES = 8` 条已退役）：
+     * 自链尾向前累加 [ToolLoopBudget.messageTokens]，攒够 [ToolLoopBudget.retainTokens] 即停。
+     * 条数口径下「一条 3 万字结果」与「一条 20 字寒暄」等价，切出的保留量完全不可控。
      *
      * 摘要模型：会话快照已配压缩模型则用之，否则聊天模型（方案 D4 拍板——in-loop 频发，
      * 零新配置；与会话级压缩「不回落聊天模型」红线的差异已在方案 §5.2 知情）。
@@ -104,8 +125,9 @@ class ToolLoopCompactor(
         assistant: Assistant,
         sessionConfig: SessionConfig,
         chatModelId: String,
+        windowTokens: Int,
     ): List<PromptMessage>? {
-        val split = splitForCompact(messages, ToolLoopBudget.TAIL_MESSAGES) ?: return null
+        val split = splitForCompact(messages, ToolLoopBudget.retainTokens(windowTokens)) ?: return null
         // 前缀 → 伪 ChatMessage 喂引擎（renderHistory 只取 Text part；工具结果此时已清成占位符，天然短）
         val fabricated = split.prefix.mapIndexedNotNull { i, m ->
             val text = m.texts.joinToString("\n").trim()
@@ -164,6 +186,9 @@ class ToolLoopCompactor(
         /** 摘要行前缀：把「这是进度摘要」说清，避免模型把它当用户新指令。 */
         internal const val SUMMARY_PREFIX = "（以下是本任务此前进度的摘要，请据此继续）\n\n"
 
+        /** 逐级多清一轮的上限（防病态链上「每轮只省一点点」时无限循环）。 */
+        private const val MAX_CLEAR_ROUNDS = 8
+
         /** 压缩产物组装（纯函数，JVM 可测）：`[system 原样] + [user: 摘要] + tail 原样`。 */
         internal fun assembleCompacted(split: CompactSplit, summary: String): List<PromptMessage> =
             split.system + PromptMessage("user", listOf(SUMMARY_PREFIX + summary)) + split.tail
@@ -171,6 +196,9 @@ class ToolLoopCompactor(
         /**
          * 清旧工具结果（方案 D3 保守版）：保最近 [keepPairs] 个 tool 消息，更早的文本换占位符。
          * 不删消息、不动配对、不动 nativeBlocks（思考块体量小协议险大，不砍——见类 KDoc）。
+         *
+         * ⚠ [keepPairs] 是**协议安全底线**（至少留最后一条结果，否则「刚调完工具、结果没了」），
+         * **不是内容预算**——真正「清多少」由调用方按 token 预算逐级放开来决定（2026-10-28）。
          */
         fun clearOldToolResults(messages: List<PromptMessage>, keepPairs: Int): List<PromptMessage> {
             val toolIndices = messages.indices.filter { messages[it].role == "tool" }
@@ -182,15 +210,26 @@ class ToolLoopCompactor(
         }
 
         /**
-         * 压缩切分（保尾 [tailCount] 条，整对不切）：尾部首条若是 tool 结果（其 assistant 伙伴在前缀里
+         * 压缩切分（保尾 [retainTokens] token，整对不切）：尾部首条若是 tool 结果（其 assistant 伙伴在前缀里
          * = 孤儿结果直接 400），边界向前扩到吃进伙伴；前缀无可摘要文本 = null（压无可压不空跑）。
+         *
+         * **按 token 自链尾向前累加选边界**（2026-10-28 改，原按 [tailCount] 条）：
+         * 累到 ≥ [retainTokens] 即停；链尾那条无条件进尾部（预算小到 0 = 「至少保最后一条」）。
          */
-        internal fun splitForCompact(messages: List<PromptMessage>, tailCount: Int): CompactSplit? {
+        internal fun splitForCompact(messages: List<PromptMessage>, retainTokens: Int): CompactSplit? {
             val system = messages.filter { it.role == "system" } // ST 管线产物，永不动
             val body = messages.filterNot { it.role == "system" }
-            if (body.size <= tailCount) return null
-            var tailStart = body.size - tailCount
+            if (body.isEmpty()) return null
+            var acc = 0
+            var tailStart = body.size
+            for (i in body.size - 1 downTo 0) {
+                acc += ToolLoopBudget.messageTokens(body[i])
+                tailStart = i
+                if (acc >= retainTokens && i > 0) break
+            }
+            // 整对不切：尾部首条若是 tool，说明它的 assistant 伙伴留在前缀里 = 孤儿结果，边界前移吃进伙伴
             while (tailStart > 0 && body[tailStart].role == "tool") tailStart--
+            if (tailStart == 0) return null
             val prefix = body.subList(0, tailStart)
             if (prefix.all { it.texts.joinToString("").isBlank() }) return null
             return CompactSplit(system, prefix.toList(), body.subList(tailStart, body.size).toList())

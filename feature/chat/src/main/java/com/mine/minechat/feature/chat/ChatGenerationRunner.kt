@@ -208,7 +208,7 @@ internal class ChatGenerationRunner(
                         if (ProbeGate.ON) {
                             Log.d("MineChat", "[工具循环预算] round=$round 上下文超限 → 清旧+压缩后重试一次")
                         }
-                        messages = compactor.recoverFromOverflow(messages, assistant, sessionConfig ?: SessionConfig.of(assistant), model.id)
+                        messages = compactor.recoverFromOverflow(messages, assistant, sessionConfig ?: SessionConfig.of(assistant), model.id, windowTokens)
                         continue
                     }
                     throw e

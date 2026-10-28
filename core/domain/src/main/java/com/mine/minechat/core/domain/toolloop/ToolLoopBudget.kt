@@ -17,11 +17,21 @@ object ToolLoopBudget {
     /** 触发线 = 窗口 × 80%（Claude Code 实效 ~83% / Codex 90% 公认偏晚 / Hermes 50% 偏早的折中，方案 D5）。 */
     const val TRIGGER_RATIO = 0.8
 
-    /** 轮间清旧保留的最近调用/结果对数（Anthropic `clear_tool_uses_20250919` 官方默认 keep=3，方案 D3）。 */
-    const val KEEP_PAIRS = 3
+    /**
+     * 压缩后**逐字保留的尾部预算** = 窗口的 16%（2026-10-28 改：原 [TAIL_MESSAGES] = 8 **条**已退役）。
+     *
+     * 为什么从「条数」改「token」：一条 20 字的寒暄和一条 3 万字的工具结果都算「1 条」，
+     * 按条数切会在长结果上切出完全不可控的体量（切少了白压、切多了丢上下文）。对齐业界口径
+     * （DSH `compaction-basic`：保留 W−O 的 16%），**唯一的量纲是 token，不存在「保留 N 条」这类计数器**。
+     */
+    const val RETAIN_RATIO = 0.16
 
-    /** 前缀压缩保留的尾部消息条数（Claude Code compact 同量级，方案 D4）。 */
-    const val TAIL_MESSAGES = 8
+    /**
+     * 清旧时**永远保留的最近工具结果条数**（不是「保留 N 个调用」的预算口径，而是协议安全底线）：
+     * 最近一次 tool_use 的结果若被清成占位符，模型看到的就是「我刚调完工具，结果没了」——
+     * 工具回环当场断裂。故最末一条 tool 结果永不清理；其余按 token 预算该清就清。
+     */
+    const val KEEP_LAST_TOOL_RESULT = 1
 
     /**
      * 兜底折算的字符/token 比：中文 ≈1.5~2.5 字符/token、英文 ≈4——取 3 两头兼顾，
@@ -42,6 +52,12 @@ object ToolLoopBudget {
         (messages.sumOf(::promptChars) + toolDefsChars) / CHARS_PER_TOKEN + GUARD_TOKENS
 
     fun triggerLine(windowTokens: Int): Int = (windowTokens * TRIGGER_RATIO).toInt()
+
+    /** 压缩后尾部逐字保留的 token 预算（窗口 × [RETAIN_RATIO]）。 */
+    fun retainTokens(windowTokens: Int): Int = (windowTokens * RETAIN_RATIO).toInt()
+
+    /** 单条消息的 token 估算（与兜底口径同一把尺子：字符 ÷ [CHARS_PER_TOKEN]）。 */
+    fun messageTokens(m: PromptMessage): Int = promptChars(m) / CHARS_PER_TOKEN
 
     /** 字符折 token（供清后减算等场合与兜底口径共用同一把尺子）。 */
     fun charsToTokens(chars: Int): Int = chars / CHARS_PER_TOKEN
