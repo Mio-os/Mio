@@ -3,6 +3,15 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-28 · 出包装机 minechat-release-20261028-13-27（含图标换图 + 更多面板分组 + 抽屉项动画）
+
+- **包**：`:app:assembleRelease`（R8 + shrinkResources + lintVital）→ `minechat-release-20261028-13-27.apk`（10,102,567 字节），归档 `装机包/`（该目录 gitignore，APK 不入库）。
+- **内容** = 今日三次改动：① `Ic_Open_External` 换 `design/SVG/share.svg` 图形；② 消息「更多」面板三行合一个 `CardGroup`（删除行红字红图标）；③ 抽屉会话列表三种 item 挂 `Modifier.animateItem()`（删会话淡出 + 下方行 spring 上移）。
+- **装机**：设备 `ca772abf` · RMX3823 · Android 16。`adb install -r` **Success**，签名一致（同 `keystore/minechat-release.jks`）⇒ **数据保留**：`firstInstallTime` 仍为 2026-10-22 15:06:55，`lastUpdateTime` = 2026-10-28 13:29:54。
+- **零 schema 变更**：本包只有 UI 层改动（图标矢量 / 面板布局 / Lazy 项动画），不碰主库 ⇒ **未清库**。
+- **装机自检（机器侧允许项）**：`am start` 成功、进程存活（PID 30277，启动后 20s+ 仍在）、`logcat -b crash` **无 `com.mine.minechat` 记录**（缓冲内唯一 FATAL 是 11:14 的 `com.heytap.cloud`，与本包无关）。
+- **真机走查归用户**（UI 归用户）：三条 = ① 富内容激活层右上角新图标；② 更多面板整块 + 删除行红色；③ 抽屉删底部会话的淡出 + 上移。
+
 ## 2026-10-28 · 抽屉删会话补「列表项动画」：三种 item 挂 `Modifier.animateItem()`（对齐 rikkahub）
 
 - **用户报**：删掉一条会话（尤其在底部时）下方行**瞬间下沉**；对比 `D:\Mine\rikkahub` 是「被删行原地淡出 + 其余行平滑上移」。
