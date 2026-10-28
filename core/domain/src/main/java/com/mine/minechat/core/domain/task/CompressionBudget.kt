@@ -71,11 +71,22 @@ object CompressionBudget {
      * ```
      *
      * [pendingInput] = 本轮尚未落库的用户输入（它不在链上，但对本轮请求是真实开销）。
+     *
+     * ⚠ **锚点取 `lastUsage`（末轮真实 usage），不是 `usage`**（2026-10-28 修）：`usage` 是
+     * 「本次生成的累计」（多轮工具循环逐轮求和，见 `ChatMessage.usage` KDoc），拿它当锚点 ⇒
+     * 一次跑了 N 轮工具的生成会被算成 N 倍真实上下文，预算虚高到离谱；而输入栏上下文环读的是
+     * `lastUsage`（末轮），两边**必须同源**，否则用户看到环 100% 而压缩说「没东西可折」。
+     * `lastUsage` 的口径天然贴合「下一轮要发的量」：末轮输入 + 末轮输出 ≈ 下次请求。
+     * 老库无该列（`lastUsage == null`）时自然回落 `usage`，再没有就回落纯字符估算。
      */
     fun historyTokens(chain: List<ChatMessage>, pendingInput: String = ""): Int {
         val window = chain.subList(ChainWindow.foldStartIndex(chain), chain.size)
-        val anchor = window.indexOfLast { (it.usage?.promptTokens ?: 0) > 0 }
-        val anchorTokens = if (anchor < 0) 0 else window[anchor].usage?.promptTokens ?: 0
+        val anchor = window.indexOfLast { ((it.lastUsage ?: it.usage)?.promptTokens ?: 0) > 0 }
+        val anchorTokens = if (anchor < 0) {
+            0
+        } else {
+            window[anchor].lastUsage?.promptTokens ?: window[anchor].usage?.promptTokens ?: 0
+        }
         val tail = if (anchor < 0) window else window.subList(anchor + 1, window.size)
         return anchorTokens + estimateMessagesTokens(tail) + estimateTokens(pendingInput)
     }

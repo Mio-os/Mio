@@ -3,6 +3,17 @@
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
 
+## 2026-10-28 · 修压缩口径两处纯 bug：锚点 usage→lastUsage、分母模型改走发送同源解析
+
+- **回滚点**：动手前挂 tag `rollback-20261028-before-compress-anchor-fixes`（HEAD `2c33c5c9`）。
+- **用户报**：模型窗口全设 1 万、点手动压缩，弹「可折叠的历史比摘要目标还小」；而输入栏上下文环显示已满——**显示与实际对不上**。
+- **取证（六套口径全量对拍）**：本仓并存六套「上下文大小」来源——环（`lastUsage` 末轮）、统计栏（`usage` 累计）、压缩预算（`usage` 累计）、保留/折叠估算（纯正文字符）、工具轮间预算（单轮真值 + 字符 + 768）、触发/保留线（`assistant.modelId` 的窗口 × 百分比）。冲突矩阵点名两处**字段级错用**（非设计取舍）。
+- **Bug ①（`CompressionBudget.historyTokens`）**：锚点读 `it.usage`——那是「本次生成**累计**」（多轮工具循环逐轮求和）。一次跑 5 轮工具、每轮输入 2k ⇒ 预算算成 10000，真实上下文才 2000；而环读 `lastUsage`（末轮）显示 2000 ⇒ 环说「两成」、压缩说「顶格」。**改法**：锚点取 `lastUsage`，为 null（老库/不回报末轮的网关）才回落 `usage`，再无则回落纯字符估算——三态收在一处。
+- **Bug ②（`ChatCompressor.fold`）**：分母 `chatWindowTokens(modelRepo.getById(assistant.modelId))`——取的是**助手出厂模型**，而真正发请求的是 `resolveModelId(scope, session.model_id, 选中态, assistant)`（`GenerationScope.kt`；工具轮间预算早已走对）。用户在某会话切了模型、只给该模型填了窗口时，压缩按另一个模型的窗口算分母。**改法**：同函数内先 `sessionRepo.getById(sessionId)` 取会话，再走 `resolveModelId(scope = null, sessionModelId = session?.modelId, selectedModelId = selection.currentModelId.value, assistant)`，与发送链路逐字同源。
+- **测试**：`CompressionBudgetTest` 新增 3 例钉死选列契约——`锚点取末轮 lastUsage 而不是累计 usage`（10000 累计 vs 2000 末轮 ⇒ 预算必须 2000）、`无 lastUsage 时回落 usage`、`两列都在场时永远选末轮`；夹具 `CompressionTestSupport.assistant(...)` 补 `lastUsage` 形参。`core:domain` **515+ 例全绿**，`feature:chat` 单测绿。
+- **未做（已向用户列过、属设计取舍待拍板）**：① 固定开销从历史里剥出来单列（`可折叠 = 预算 − 固定开销 − 保留段`）；② 保留线量纲从「窗口 × Y%」改成「可对话部分 × Y%」；③ 手动档豁免门禁 ④（用户显式点了就该执行，或把「折完变长」判据从 `target ≤ folded` 放宽到 `target < folded`）。
+- **验证**：`:core:domain:test` 绿 / `:feature:chat:compileDebugKotlin` 绿；**未出包未装机**（用户要求「我看看效果」，本轮只交付代码 + 测试）。
+
 ## 2026-10-28 · 出包装机 minechat-release-20261028-13-27（含图标换图 + 更多面板分组 + 抽屉项动画）
 
 - **包**：`:app:assembleRelease`（R8 + shrinkResources + lintVital）→ `minechat-release-20261028-13-27.apk`（10,102,567 字节），归档 `装机包/`（该目录 gitignore，APK 不入库）。

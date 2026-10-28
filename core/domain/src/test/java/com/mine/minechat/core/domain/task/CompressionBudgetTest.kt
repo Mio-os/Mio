@@ -58,6 +58,46 @@ class CompressionBudgetTest {
         assertEquals(5008, CompressionBudget.historyTokens(chain, pendingInput = "在吗"))
     }
 
+    /**
+     * ★ 2026-10-28 修：锚点必须取 `lastUsage`（末轮），**不是** `usage`（本次生成累计）。
+     *
+     * 事故形态（用户真机）：一次生成跑了 5 轮工具循环，每轮输入 2k ⇒ `usage.promptTokens` = 10000、
+     * `lastUsage.promptTokens` = 2000。旧实现读 `usage` ⇒ 预算 = 10000，是真实上下文（2000）的 5 倍；
+     * 而输入栏上下文环读 `lastUsage` 显示 2000 ⇒ 环说「才用两成」、压缩说「已经顶格」，两边对不上账。
+     */
+    @Test
+    fun `锚点取末轮 lastUsage 而不是累计 usage`() {
+        val chain = listOf(
+            user("u0", "你好"),
+            assistant(
+                "a1",
+                "世界",
+                usage = TokenUsage(promptTokens = 10_000, completionTokens = 2_500), // 5 轮工具累计
+                lastUsage = TokenUsage(promptTokens = 2_000, completionTokens = 500), // 末轮真实值
+            ),
+        )
+        // 锚点 = lastUsage.promptTokens = 2000 ⇒ 预算 2000（旧实现会给出 10000）
+        assertEquals(2_000, CompressionBudget.historyTokens(chain))
+    }
+
+    /** 老库/网关不回报末轮 usage（`lastUsage == null`）⇒ 回落 `usage`，再没有就回落纯字符估算。 */
+    @Test
+    fun `无 lastUsage 时回落 usage`() {
+        val chain = listOf(user("u0", "你好"), assistant("a1", "世界", usage = TokenUsage(promptTokens = 7_000)))
+        assertEquals(7_000, CompressionBudget.historyTokens(chain))
+    }
+
+    /** 锚点优先取 `lastUsage`：即便 `usage` 更大也不得被它污染（同一条消息两个列都在场时的选列契约）。 */
+    @Test
+    fun `两列都在场时永远选末轮`() {
+        val chain = listOf(
+            assistant("a1", "甲", usage = TokenUsage(promptTokens = 9_999), lastUsage = TokenUsage(promptTokens = 111)),
+            user("u2", "乙"),
+        )
+        // 111 + (1 字 + 4 固定开销) = 116
+        assertEquals(116, CompressionBudget.historyTokens(chain))
+    }
+
     /** ★ 压缩后：折叠缝之前的老行、以及落在缝之前的旧锚点，**都不进预算**。 */
     @Test
     fun `压缩后老行与旧锚点不进预算`() {

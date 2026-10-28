@@ -122,11 +122,23 @@ internal class ChatCompressor(
         pendingInput: String,
     ): List<ChatMessage>? {
         // #47 零引用：四件全读会话快照，缺快照才回退助手一次
-        val sessionConfig = PromptRouteResolver.effectiveConfig(sessionRepo.getById(sessionId)?.config, assistant)
+        val session = sessionRepo.getById(sessionId)
+        val sessionConfig = PromptRouteResolver.effectiveConfig(session?.config, assistant)
+        // **分母取哪个模型行：走与发送链路同一个解析序**（2026-10-28 修）。
+        // 旧写法是 `assistant.modelId`（助手出厂模型），而真正发请求的是
+        // `resolveModelId(scope, session.modelId, 选中态, assistant)`（见 GenerationScope.kt）——
+        // 用户在会话里切了模型/只给该模型填了窗口时，压缩会按**另一个模型**的窗口算分母，
+        // 与输入栏上下文环（读当前生效模型）对不上账。此处 scope = null（压缩无无头覆盖）。
+        val chatModelId = resolveModelId(
+            scope = null,
+            sessionModelId = session?.modelId,
+            selectedModelId = selection.currentModelId.value,
+            assistant = assistant,
+        )
         val config = CompressConfig(
             modelId = TaskModelResolver.compressModelId(sessionConfig),
             // 分母 = 聊天模型的窗口（不是压缩模型的，二者常差十倍）；未手填按默认 262000，模型行缺失 ⇒ 0 ⇒ decide 拦下
-            windowTokens = TaskModelResolver.chatWindowTokens(modelRepo.getById(assistant.modelId)),
+            windowTokens = TaskModelResolver.chatWindowTokens(modelRepo.getById(chatModelId)),
             triggerPercent = sessionConfig.compressTriggerPercent,
             keepPercent = sessionConfig.compressKeepPercent,
             // 原样摘来不夹范围：生效值由 CompressionPlanner.effectiveTargetTokens 一处解析

@@ -42,8 +42,14 @@ internal fun testProvider() = Provider(id = TEST_PROVIDER_ID, name = "测试商"
 internal fun user(id: String, text: String) =
     ChatMessage(id = id, role = ChatRole.User, parts = listOf(ChatMessagePart.Text(text)))
 
-internal fun assistant(id: String, text: String, usage: TokenUsage? = null) =
-    ChatMessage(id = id, role = ChatRole.Assistant, parts = listOf(ChatMessagePart.Text(text)), usage = usage)
+internal fun assistant(id: String, text: String, usage: TokenUsage? = null, lastUsage: TokenUsage? = null) =
+    ChatMessage(
+        id = id,
+        role = ChatRole.Assistant,
+        parts = listOf(ChatMessagePart.Text(text)),
+        usage = usage,
+        lastUsage = lastUsage,
+    )
 
 internal fun summaryMsg(id: String, content: String, from: String, to: String) =
     ChatMessage(id = id, role = ChatRole.Assistant, parts = listOf(ChatMessagePart.Summary(content, from, to)))
