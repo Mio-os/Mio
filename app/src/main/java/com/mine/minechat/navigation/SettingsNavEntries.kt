@@ -50,7 +50,9 @@ import com.mine.minechat.feature.tools.navigation.McpServerDetailRoute
 import com.mine.minechat.feature.tools.navigation.McpServersRoute
 import com.mine.minechat.feature.tools.navigation.ToolsHubRoute
 import com.mine.minechat.feature.userprofile.navigation.UserProfileRoute
+import com.mine.minechat.feature.voice.VoiceDetailScreen
 import com.mine.minechat.feature.voice.VoiceScreen
+import com.mine.minechat.feature.voice.navigation.VoiceDetailRoute
 import com.mine.minechat.feature.voice.navigation.VoiceRoute
 import com.mine.minechat.feature.workenv.WorkEnvDetailScreen
 import com.mine.minechat.feature.workenv.WorkEnvScreen
@@ -175,7 +177,16 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(backStack: NavBackStack<
         GlobalConfigScreen(onBack = { backStack.removeLastOrNull() })
     }
     entry<VoiceRoute> {
-        VoiceScreen(onBack = { backStack.removeLastOrNull() })
+        VoiceScreen(
+            onBack = { backStack.removeLastOrNull() },
+            onOpenProfile = { id -> backStack.add(VoiceDetailRoute(profileId = id)) },
+        )
+    }
+    entry<VoiceDetailRoute> { key ->
+        VoiceDetailScreen(
+            profileId = key.profileId,
+            onBack = { backStack.removeLastOrNull() },
+        )
     }
     entry<NetworkCaptureRoute> {
         NetworkCaptureScreen(onBack = { backStack.removeLastOrNull() })

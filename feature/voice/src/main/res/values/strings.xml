@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 语音配置页（设置 › 功能配置 › 语音） -->
+    <!-- 语音配置列表页（设置 › 功能配置 › 语音） -->
     <string name="voice_title">语音</string>
 
     <!-- 两个方向的页签标题 -->
@@ -8,23 +8,45 @@
     <string name="voice_asr_section">语音识别</string>
 
     <!-- 顶栏与列表 -->
-    <string name="voice_add">新建配置</string>
+    <string name="voice_add">新建云配置</string>
     <string name="voice_empty">暂无语音配置，点击右上角 + 新建</string>
     <string name="voice_delete">删除</string>
     <string name="voice_no_api_key">无密钥</string>
 
-    <!-- 新建弹窗 -->
-    <string name="voice_create_title">新建语音配置</string>
+    <!-- 新建云配置弹窗（只填名称） -->
+    <string name="voice_create_title">新建云配置</string>
     <string name="voice_create_name">名称</string>
     <string name="voice_create_name_placeholder">如 硅基流动-中文女声</string>
+    <string name="voice_create_name_hint">创建后再进去配置模型、服务地址与密钥</string>
+    <string name="voice_create_submit">创建</string>
+    <string name="voice_create_cancel">取消</string>
+
+    <!-- 配置页 -->
+    <string name="voice_detail_title">云配置</string>
+    <string name="voice_detail_section_basic">基本</string>
+    <string name="voice_detail_section_conn">连接</string>
+    <string name="voice_detail_kind">类型</string>
+    <string name="voice_detail_base_url">服务地址</string>
+    <string name="voice_detail_base_url_edit">自定义服务地址</string>
+    <string name="voice_detail_path">端点路径</string>
+    <string name="voice_detail_tap_cycle">点击切换</string>
+    <string name="voice_detail_not_found">这条语音配置不存在（可能已被删除）</string>
+    <string name="voice_detail_model_hint">必填：不填模型无法使用</string>
+
+    <!-- 模型与密钥 -->
     <string name="voice_model">模型</string>
     <string name="voice_model_placeholder">如 tts-1 / FunAudioLLM/CosyVoice2-0.5B</string>
     <string name="voice_asr_model_placeholder">如 whisper-1 / FunAudioLLM/SenseVoiceSmall</string>
-    <string name="voice_create_base_url">服务地址</string>
     <string name="voice_create_api_key">API 密钥</string>
     <string name="voice_create_api_key_hint">留空则不带鉴权（自建服务常见）</string>
-    <string name="voice_create_submit">创建</string>
-    <string name="voice_create_cancel">取消</string>
+
+    <!-- TTS 专属 -->
+    <string name="voice_tts_output">输出</string>
+    <string name="voice_tts_format">音频格式</string>
+    <string name="voice_tts_voice">音色</string>
+    <string name="voice_tts_voice_placeholder">留空则用服务端默认音色</string>
+    <string name="voice_tts_max_chars">单段字符上限</string>
+    <string name="voice_tts_max_chars_hint">超长文本按此上限分段合成（%1$d – %2$d）</string>
 
     <!-- 删除确认 -->
     <string name="voice_delete_title">删除语音配置</string>

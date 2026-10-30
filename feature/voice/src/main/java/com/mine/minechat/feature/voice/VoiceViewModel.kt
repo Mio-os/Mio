@@ -8,30 +8,28 @@ import com.mine.minechat.core.model.VoiceProfile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.UUID
 
 /**
- * 语音配置页 VM。
+ * 语音配置**列表页** VM。
  *
- * ## 状态形态：单个 MutableStateFlow，而不是 combine + stateIn
+ * ## 状态形态：单 MutableStateFlow + init 镜像仓库流
  *
- * 前一版用 `combine(profiles, page).stateIn(WhileSubscribed)`，好处是声明式；但它有个
- * **实测代价**：`WhileSubscribed` 的 StateFlow 在无订阅时停在 `initialValue`，
- * 单测里 `uiState.value` 永远是空表——`first()` 拿到 initialValue、`advanceUntilIdle()`
- * 也不会启动上游（启动前提是「有真实订阅」）。测试要额外套一层 Unconfined 收集才准，
- * 且稍不注意就得到假绿/假红。
+ * 不用 `combine(...).stateIn(WhileSubscribed)`：那个形态在无订阅时停在 `initialValue`，
+ * 单测里 `uiState.value` 永远是空表（`advanceUntilIdle` 也不会启动上游，启动前提是「有真实订阅」）。
+ * 自持 StateFlow 后 `uiState.value` 恒为真值，读写都直白。
  *
- * 现在改为：**VM 自持一个 StateFlow，`init` 里启动一个收集器把仓库流镜像进来**。
- * 好处是 `uiState.value` 任何时候都是真值（不需要有人在收集），读写都直白。
- * 代价是 VM 生命周期内恒有一个收集（`viewModelScope` 随 VM 销毁，可接受——
- * 这个页面本来就只在打开时存在）。
+ * ## 新建 = 只落名称 + 立刻跳详情
  *
- * ## 写口一律「整体回写」
+ * 用户令：「新建云配置」弹窗只填名称，其余字段进详情页配。
+ * 故 [onCreateConfirm] 用「名称 + 该方向默认基址/路径」建一条最小可用记录，
+ * 并**通过 [pendingOpenId] 告诉页面「建好了，推这个 id 的详情页」**。
  *
- * 仓库只有 [VoiceProfilesRepository.save]，故增删改都是「取当前全表 → 改一处 → 整体写」。
- * ⚠ 取当前值必须用 [profileCache]（收集器镜像的本地快照），**不能用 `uiState.value.profiles`**
- * ——后者含 UI 态、且在某些时序下可能尚未镜像完成。
+ * 为什么先落库再跳、而不是「草稿态一路带到详情页」：前者 id 立即稳定（详情页按 id 读，
+ * 用户返回再进不丢），后者要维护跨页面草稿通道，且中途杀进程就全丢。
+ * 代价是会产生「只填了名字的空配置」——但那是用户主动建的，列表上看得见、可删。
  */
 class VoiceViewModel(
     private val repo: VoiceProfilesRepository,
@@ -43,7 +41,15 @@ class VoiceViewModel(
     private val _uiState = MutableStateFlow(VoiceUiState())
     val uiState: StateFlow<VoiceUiState> = _uiState.asStateFlow()
 
-    /** 页面私有态（不落盘）：弹窗开关与新建草稿。 */
+    /**
+     * 新建成功后待打开的详情页 id（页面侧消费后调 [onPendingOpenConsumed] 清空）。
+     *
+     * 用一次性事件而不是「建完直接回调」：新建是 `launch` 里的挂起写库，
+     * 页面拿到 id 才能导航；用 StateFlow 让重组时序无关。
+     */
+    private val _pendingOpenId = MutableStateFlow<String?>(null)
+    val pendingOpenId: StateFlow<String?> = _pendingOpenId.asStateFlow()
+
     private var page = PageState()
 
     init {
@@ -62,9 +68,6 @@ class VoiceViewModel(
             showCreateDialog = page.showCreateDialog,
             createKind = page.createKind,
             createName = page.createName,
-            createModel = page.createModel,
-            createBaseUrl = page.createBaseUrl,
-            createApiKey = page.createApiKey,
             showDeleteDialog = page.showDeleteDialog,
             deleteTargetId = page.deleteTargetId,
             deleteTargetName = page.deleteTargetName,
@@ -75,9 +78,6 @@ class VoiceViewModel(
         val showCreateDialog: Boolean = false,
         val createKind: VoiceKind = VoiceKind.TTS,
         val createName: String = "",
-        val createModel: String = "",
-        val createBaseUrl: String = "",
-        val createApiKey: String = "",
         val showDeleteDialog: Boolean = false,
         val deleteTargetId: String = "",
         val deleteTargetName: String = "",
@@ -88,7 +88,7 @@ class VoiceViewModel(
         publish()
     }
 
-    // ---- 新建 ----
+    // ---- 新建（只填名称）----
 
     fun onCreateClick(kind: VoiceKind) {
         page = PageState(showCreateDialog = true, createKind = kind)
@@ -97,38 +97,37 @@ class VoiceViewModel(
 
     fun onCreateNameChange(name: String) = updatePage { it.copy(createName = name) }
 
-    fun onCreateModelChange(model: String) = updatePage { it.copy(createModel = model) }
-
-    fun onCreateBaseUrlChange(url: String) = updatePage { it.copy(createBaseUrl = url) }
-
-    fun onCreateApiKeyChange(key: String) = updatePage { it.copy(createApiKey = key) }
-
     fun onCreateDismiss() = updatePage { it.copy(showCreateDialog = false) }
 
     /**
-     * 确认新建：空字段补成该方向默认值后落盘。
+     * 确认新建：只落名称 + 该方向默认基址/路径，随即把详情页 id 抛给页面。
      *
-     * `id` 用完整 UUID v4（与全仓「万物上 UUID」口径一致）。
+     * 模型留空——详情页第一件事就是让人填模型（[VoiceProfile.ready] 在模型为空时为 false，
+     * 列表副标题会显示空模型，用户一眼看得出「这条还没配完」）。
      */
     fun onCreateConfirm() {
         val p = page
-        if (p.createName.isBlank() || p.createModel.isBlank()) return
+        if (p.createName.isBlank()) return
+        val id = UUID.randomUUID().toString()
         val profile = VoiceProfile(
-            id = UUID.randomUUID().toString(),
+            id = id,
             name = p.createName.trim(),
             kind = p.createKind,
-            baseUrl = p.createBaseUrl.trim().ifBlank { VoiceProfile.defaultBaseUrl(p.createKind) },
-            apiKey = p.createApiKey.trim(),
+            baseUrl = VoiceProfile.defaultBaseUrl(p.createKind),
             path = VoiceProfile.defaultPath(p.createKind),
-            model = p.createModel.trim(),
-            voice = "",
-            format = VoiceProfile.DEFAULT_FORMAT,
-            maxCharsPerSegment = VoiceProfile.DEFAULT_MAX_CHARS_PER_SEGMENT,
+            model = "",
         )
-        // 先清草稿再落盘：确认即关窗，不必等 IO
         page = PageState()
         publish()
-        viewModelScope.launch { repo.save(profileCache + profile) }
+        viewModelScope.launch {
+            repo.save(profileCache + profile)
+            _pendingOpenId.value = id
+        }
+    }
+
+    /** 页面完成导航后清空一次性事件。 */
+    fun onPendingOpenConsumed() {
+        _pendingOpenId.value = null
     }
 
     // ---- 删除 ----
@@ -148,17 +147,4 @@ class VoiceViewModel(
     }
 
     fun onDeleteDismiss() = updatePage { it.copy(showDeleteDialog = false) }
-
-    // ---- 编辑 ----
-
-    /**
-     * 更新单条（按 id 定位，整体回写）。
-     *
-     * 编辑页暂未做，但这里是它的唯一写口——将来加编辑页只需接上。
-     */
-    fun onProfileUpdate(updated: VoiceProfile) {
-        viewModelScope.launch {
-            repo.save(profileCache.map { if (it.id == updated.id) updated else it })
-        }
-    }
 }

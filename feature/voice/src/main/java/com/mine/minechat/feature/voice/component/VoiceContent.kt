@@ -59,6 +59,7 @@ internal fun VoiceContent(
     state: VoiceUiState,
     onBack: () -> Unit,
     onAddClick: (VoiceKind) -> Unit,
+    onProfileClick: (VoiceProfile) -> Unit,
     onDeleteRequest: (VoiceProfile) -> Unit,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -94,6 +95,7 @@ internal fun VoiceContent(
         val pageKind = VoiceTargetForTab(animatedTab)
         VoiceProfileList(
             profiles = state.profilesOf(pageKind),
+            onProfileClick = onProfileClick,
             onMoreClick = { menuFor = it },
         )
     }
@@ -127,6 +129,7 @@ internal fun VoiceContent(
 @Composable
 private fun VoiceProfileList(
     profiles: List<VoiceProfile>,
+    onProfileClick: (VoiceProfile) -> Unit,
     onMoreClick: (VoiceProfile) -> Unit,
 ) {
     if (profiles.isEmpty()) {
@@ -147,9 +150,8 @@ private fun VoiceProfileList(
             EntityCard(
                 title = profile.displayName,
                 subtitle = profileSubtitle(profile),
-                // 详情/编辑页尚未做：点击暂为空操作（三点菜单的删除已可用）。
-                // 将来加编辑页时，把这里换成 onProfileClick(profile.id) 即可。
-                onClick = {},
+                // 点卡片 = 进配置页（与提供商列表同构：卡片进详情，三点管危操作）
+                onClick = { onProfileClick(profile) },
                 onMore = { onMoreClick(profile) },
             )
         }
