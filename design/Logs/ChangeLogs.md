@@ -1,3 +1,16 @@
+## 2026-10-30 · 修：语音配置详情页进页即崩（双层竖向滚动）
+
+- **用户真机实证**：新建 ASR 配置 → 自动进详情页 → **崩溃**。崩溃文案：
+  `IllegalStateException: Vertically scrollable component was measured with an infinity maximum height constraints`。
+- **根因**：`SettingsPage` 默认 `contentScrollable = true`（骨架内部已套 `verticalScroll`），而我在详情页的 `DetailForm` 里**又套了一层** `verticalScroll(rememberScrollState())` ⇒ 内层滚动容器被以**无限最大高度**测量 ⇒ 布局期抛异常。
+- **修法**：滚动归属**二选一**——
+  - 表单页交给骨架滚（`DetailForm` 去掉自己的 `verticalScroll`）；
+  - 空态页（配置不存在）关掉骨架滚（`contentScrollable = false`），因为 `EmptyStateHint` 的 `fillMaxSize` 双轴居中同样需要有界高度。
+- **同类排查**：全仓 50 个 `SettingsPage` 调用点扫了一遍。`LocalToolsScreen` 看似同病，实为**正确范本**——它调不带滚动的 `LocalToolsBody`，带滚动的 `LocalToolsContent` 只给页签骨架用（页签骨架不提供滚动）。**其余调用点均无双层滚动**，只有本次新写的详情页踩了。
+- ⚠ **这条契约此前没人写下来**：`SettingsPage` 默认自带滚动 ⇒ **调用方禁止再套同向滚动**；需要双轴居中的空态必须传 `contentScrollable = false`。已写进本文与代码注释。
+- ⚠ **为什么单测没抓到**：这是 Compose **布局期约束违反**，纯 JVM 单测（测 VM 状态机）覆盖不到。此类问题唯一防线是真机进页——故本轮教训是「新增套骨架的页面，必须在验收清单里明确要求用户走一遍入口」。
+- **验收**：`:feature:voice:testDebugUnitTest` 11 例绿；`:app:compileDebugKotlin` 绿；`lineGate` 绿。已出包 `20261030-23-01` 并装机 PEFM00（冷启动无崩溃）。
+
 ## 2026-10-30 · 新：语音输入接线（长按胶囊录音 → 松手识别 → 回填草稿）
 
 - **用户指出的真相**：ASR 此前**零调用方**——`SpeechService` 只有 Koin 注册，`feature:chat` 里 0 命中，录音 API 与 `RECORD_AUDIO` 一行都没有。等于「造了发动机没装车」。

@@ -1,10 +1,9 @@
-package com.mine.minechat.feature.voice.component
+﻿package com.mine.minechat.feature.voice.component
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,14 +49,31 @@ internal fun VoiceDetailContent(
     onProtocolChange: (VoiceProtocol) -> Unit,
 ) {
     val draft = state.draft
+    // 空态（找不到配置）要双轴居中 ⇒ 必须有界高度，故关掉骨架滚动（见下方 contentScrollable 注释）
+    val showEmptyState = state.loaded && state.notFound
 
     SettingsPage(
         title = state.savedName.ifBlank { stringResource(R.string.voice_detail_title) },
         onBack = onBack,
+        /*
+         * ⚠ **滚动归属必须二选一**（真机崩溃实证 2026-10-30 22:58）：
+         *
+         * `SettingsPage` 默认 `contentScrollable = true`，骨架内部已套 `verticalScroll`。
+         * 表单若再自己套一层 ⇒ 内层滚动容器被以**无限最大高度**测量 ⇒
+         * `IllegalStateException: Vertically scrollable component was measured with an
+         * infinity maximum height constraints`，进页即崩。
+         *
+         * 故：**表单页交给骨架滚**（这里不再滚），**空态页关掉骨架滚**（双轴居中需要
+         * 有界高度，否则 `fillMaxSize` 同样拿到无限约束）。
+         */
+        contentScrollable = !showEmptyState,
     ) {
         when {
             !state.loaded -> Unit // 载入中：骨架已在，不留白屏闪烁
-            state.notFound -> EmptyStateHint(text = stringResource(R.string.voice_detail_not_found))
+            state.notFound -> EmptyStateHint(
+                text = stringResource(R.string.voice_detail_not_found),
+                modifier = Modifier.fillMaxSize(),
+            )
             else -> DetailForm(
                 draft = draft,
                 onNameChange = onNameChange,
@@ -88,10 +104,11 @@ private fun DetailForm(
     onMaxCharsChange: (String) -> Unit,
     onProtocolChange: (VoiceProtocol) -> Unit,
 ) {
+    // ⚠ **不再自套 verticalScroll**：滚动由 SettingsPage 骨架承担（见调用处 contentScrollable 注释）。
+    // 双层滚动会让内层被以无限最大高度测量 ⇒ 进页即崩。
     Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState()),
+            .fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
     ) {
         CardGroup(title = { Text(stringResource(R.string.voice_detail_section_basic)) }) {
