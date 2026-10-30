@@ -8,6 +8,8 @@ import com.mine.minechat.core.model.NativeBlock
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.model.ToolCall
+import com.mine.minechat.core.network.codec.stream.SseFrame
+import com.mine.minechat.core.network.codec.stream.SseFrameDecoder
 import com.mine.minechat.core.network.http.HttpClients
 import com.mine.minechat.core.network.transport.HttpFailure
 import com.mine.minechat.core.network.util.jsonObjectOrNull
@@ -122,11 +124,13 @@ class ChatStreamRepositoryImpl(
                             sawFirstLine = true
                             source.timeout().timeout(idleTimeoutStreamingSeconds, TimeUnit.SECONDS)
                         }
-                        if (line.startsWith("event:")) continue // Anthropic/Gemini 的 event: 行，信息都在 data JSON 里
-                        if (!line.startsWith("data:")) continue
-                        val payload = line.removePrefix("data:").trim()
-                        if (payload.isEmpty()) continue
-                        if (payload == "[DONE]") { sawEndSentinel = true; break } // OpenAI 兼容结束哨兵
+                        // 帧级解码（纯函数，住 codec/stream）：data: 前缀 / [DONE] / event: 与注释行过滤。
+                        // 传输层三件（读行、超时收窄、取消检查）必须留在本循环里，见 SseFrameDecoder KDoc 的分层表。
+                        val payload = when (val frame = SseFrameDecoder.decode(line)) {
+                            SseFrame.Ignore -> continue
+                            SseFrame.Done -> { sawEndSentinel = true; break } // OpenAI 兼容结束哨兵
+                            is SseFrame.Data -> frame.payload
+                        }
                         // 先积累用量（各 provider 的 usage 一般出现在流的最后一个 chunk），再解析增量
                         runCatching { format.parseUsage(payload) }.getOrNull()?.let { usage = it }
                         // 语义结束标记（OpenAI finish_reason / Gemini finishReason）只记标志、**不**就地收流：

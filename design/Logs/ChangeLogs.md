@@ -1,3 +1,14 @@
+## 2026-10-30 · 重构：B4 抽 SSE 帧解码（只搬纯映射，传输骨架原地不动）
+
+- **新建 `core/network/codec/stream/SseFrameDecoder.kt`**（71 行）：`String(一行) → SseFrame`（Data / Done / Ignore），纯函数，无 IO / 无状态 / 不知道超时与取消的存在。
+- **边界逐条对照方案 §3.4**：传输三件（`readUtf8Line` / `source.timeout()` 收窄 / `job.ensureActive`）**原地不动**（三者耦合，抽走即破）；只把 `data:` 前缀、`[DONE]`、`event:` 与注释行过滤搬进解码器；业务（`parseDelta` / `parseUsage` / `accumulate*` / 结束判定）留能力层。主干改动仅 +9/−5。
+- **`Ignore` 不细分**：`event:` / 注释 / 空行 / 空载荷在消费方行为完全相同（跳过）。「注释行 = 链路活着」是**传输层**判定（读到字节即重置超时），已写进 KDoc 说明不归帧层。
+- **新增 `SseFrameDecoderTest`（5 例）**：这正是抽它的收益——边缘情况此前只能经 `ChatStreamTruncationTest` 那种重夹具间接覆盖，且夹具还有「写完立刻 close 发 RST」的坑；现在一行输入对应一个期望（含无空格/多余空白/`id:`/`retry:`/纯函数性连测）。
+- **变异测试（改坏后已还原）**：去掉 `.trim()` ⇒ 4/5 红；去掉 `[DONE]` 判定 ⇒ 2/5 红。
+- **B5 护栏生效验证**：抽帧后 `ChatStreamCancelTest(2)` / `ChatStreamTimeoutNarrowingTest(1)` / `ChatStreamTruncationTest(2)` **全部原样通过** ⇒ 证明抽出来的确实只是纯映射，没带走生命周期。
+- **验收**：`:core:network:testDebugUnitTest` **17 文件 / 106 例 / 0 失败**（B4 前 101 例）；`:app:compileDebugKotlin` 绿；`lineGate` 绿。**未出包**。
+- **文档**：方案 §9 增 B4 实施记录；台账 #60 状态更新。
+
 ## 2026-10-30 · 测试：补 B5 基线——动态超时收窄 + 半路 EOF 截断（动主干前）
 
 - **动因**：B4 要抽 `ChatStreamRepositoryImpl` 的帧提取，而该文件两个机制**原先零测试**——动态超时切换（120s→60s）与半路 EOF 截断判定。没有这两条，改坏主干不会红。
