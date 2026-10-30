@@ -1,12 +1,15 @@
-package com.mine.minechat.feature.chat
+﻿package com.mine.minechat.feature.chat
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.feature.chat.composer.onAddPastedText
 import com.mine.minechat.feature.chat.composer.onRemoveAttachment
 import com.mine.minechat.feature.chat.message.SavedScrollStore
 import com.mine.minechat.feature.chat.notify.ChatGenerationNotifier
+import com.mine.minechat.feature.chat.voice.VoiceInputController
+import com.mine.minechat.feature.chat.voice.VoiceTranscriber
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -26,7 +29,41 @@ import kotlinx.coroutines.flow.StateFlow
  * [ChatScreen] 的引用面（`uiState` / `errorEvents` / `noticeEvents` / `sessionScrolls` / 13 个入口）
  * 与整改前逐字一致。
  */
-class ChatViewModel internal constructor(private val host: ChatGenerationHost) : ViewModel() {
+class ChatViewModel internal constructor(
+    private val host: ChatGenerationHost,
+    /**
+     * 语音识别编排（由 Koin 注入，**不经过宿主**）。
+     *
+     * 为什么不放宿主：`ChatGenerationHost` 已顶到 300 行硬门，且语音输入是**页面级交互**
+     * （依赖权限与页面生命周期）——放进程级宿主会让「页面已销毁但仍在录音」成为可能。
+     */
+    speech: com.mine.minechat.core.domain.voice.SpeechService,
+    profiles: com.mine.minechat.core.domain.repository.VoiceProfilesRepository,
+) : ViewModel() {
+
+    /**
+     * 语音输入编排（长按胶囊录音 → 松手识别 → 回填草稿）。
+     *
+     * **lazy**：`SpeechService` 会拉起语音配置 DataStore 与 ASR 客户端，冷启动不该为它付代价；
+     * 首次长按才实例化。录音协程跑在 [viewModelScope]，页面销毁即取消（不会遗留麦克风占用）。
+     */
+    internal val voiceInput: VoiceInputController by lazy {
+        VoiceInputController(
+            recorder = com.mine.minechat.core.audio.AudioRecorder(),
+            transcriber = object : VoiceTranscriber {
+                override suspend fun transcribe(
+                    profile: com.mine.minechat.core.model.VoiceProfile,
+                    audio: ByteArray,
+                    fileName: String,
+                    language: String,
+                ): String = speech.transcribe(
+                    profile = profile, audio = audio, fileName = fileName, language = language,
+                )
+            },
+            profiles = profiles,
+            scope = viewModelScope,
+        )
+    }
 
     /** 当前显示会话的 UI 状态（= 基底 ⊕ 该会话在飞生成叠加，派生处见 [ChatGenerationHost.uiState]）。 */
     val uiState: StateFlow<ChatUiState> = host.uiState
@@ -34,7 +71,7 @@ class ChatViewModel internal constructor(private val host: ChatGenerationHost) :
     /** 错误事件总线：生成失败 / 缺模型 / 缺服务商等 → 底部 Snackbar（不进消息气泡，对齐 MR）。 */
     val errorEvents: SharedFlow<String> = host.errorEvents
 
-    /** 轻提示事件总线：尚未实现的功能占位（双击/长按输入区胶囊）→ 底部 Snackbar。 */
+    /** 轻提示事件总线：通用「未实现」占位文案 → 底部 Snackbar（长按胶囊已改语音输入，不再走这里）。 */
     val noticeEvents: SharedFlow<String> = host.noticeEvents
 
     /**
@@ -51,6 +88,18 @@ class ChatViewModel internal constructor(private val host: ChatGenerationHost) :
     internal val notifier: ChatGenerationNotifier get() = host.notifier
 
     fun onDraftChange(value: String) = host.onDraftChange(value)
+
+    /**
+     * 把识别结果写进草稿（**追加**而不是覆盖）。
+     *
+     * 追加的理由：用户可能已经打了一半字再说一句，覆盖会把已打的字吃掉。
+     * 若是空草稿则等价于直接填。
+     */
+    fun onVoiceResult(text: String) {
+        val current = uiState.value.draft
+        val merged = if (current.isBlank()) text else current + text
+        host.onDraftChange(merged)
+    }
 
     fun onAddAttachments(parts: List<ChatMessagePart>) = host.onAddAttachments(parts)
 
@@ -96,5 +145,6 @@ class ChatViewModel internal constructor(private val host: ChatGenerationHost) :
 
     fun onCancelGenerate() = host.onCancelGenerate()
 
+    /** 通用占位（保留给后续未实现入口；输入区胶囊已不消费它——长按 = 语音输入）。 */
     fun onDevelopStub() = host.onDevelopStub()
 }

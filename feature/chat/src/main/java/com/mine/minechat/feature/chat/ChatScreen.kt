@@ -39,6 +39,7 @@ import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.minechat.feature.chat.message.displaySkinHandle
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichContentActivator
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichContentCoordinator
+import com.mine.minechat.feature.chat.voice.rememberVoiceInputWiring
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichStreamingMessageId
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentActivationLayer
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentHost
@@ -135,13 +136,22 @@ fun ChatScreen(
     }
     // 提示条：错误/通知只负责发条，宿主在 app 根层 `AppSnackbarRoot`
     // （导航容器之外的唯一一处）——本页不再把它往下传，页面壳不持有宿主知识
-    rememberChatSnackbar(viewModel)
+    val snackbarState = rememberChatSnackbar(viewModel)
+
+    // 语音输入：长按胶囊录音 → 松手识别 → 追加进草稿（权限闸在 wiring 里，见其 KDoc）
+    val voiceWiring = rememberVoiceInputWiring(
+        controller = viewModel.voiceInput,
+        snackbar = snackbarState,
+        onResult = viewModel::onVoiceResult,
+    )
+
     val composer = buildComposerBindings(viewModel, notifyGate, modelName, providerType, contextRing, hazeState,
         effectSettings, bundles.currentAssistantId, { showModelPicker = true },
         onHomeClick, onTavernBindingClick, sessionToolsContent, sessionMemoryPage, sessionMemoryEditPage,
         // 压缩模型候选
         models.chatSelectable(),
-        onOpenSubagent)
+        onOpenSubagent,
+        voiceWiring)
 
     // 侧边栏打开时返回键优先关抽屉，避免落到返回栈把根页 Chat pop 掉退出 App（对齐 MR）。
     // 栈顶门：push 配置子页的转场期间若抽屉开着，手势会抢给

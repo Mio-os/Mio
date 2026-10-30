@@ -124,6 +124,8 @@ fun ComposerBar(
             onAttachTap = { if (!readOnly) showAttachSheet = true },
             onPillDoubleClick = { if (enablePillGestures) bindings.onPillDoubleClick() },
             onPillLongClick = { if (enablePillGestures) bindings.onPillLongClick() },
+            // 长按抬手 = 语音输入松手（只读页不启用）
+            onPillLongPressEnd = { if (enablePillGestures) bindings.onPillLongPressEnd() },
             messageAnimation = bindings.messageAnimation,
             generating = generating,
             awaitingFirstToken = awaitingFirstToken,

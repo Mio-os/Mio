@@ -1,4 +1,4 @@
-package com.mine.minechat.feature.chat
+﻿package com.mine.minechat.feature.chat
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,6 +50,8 @@ fun SubagentChatScreen(
     val globalSelection: ChatSelection = koinInject()
     val factories: ChatScopedHostFactory = koinInject()
     val todoStore: TodoListStore = koinInject()
+    val speech: com.mine.minechat.core.domain.voice.SpeechService = koinInject()
+    val voiceProfiles: com.mine.minechat.core.domain.repository.VoiceProfilesRepository = koinInject()
     val scope = rememberCoroutineScope()
 
     val session by produceState<ChatSession?>(null, subagentId) {
@@ -78,7 +80,9 @@ fun SubagentChatScreen(
     val scopedHost = remember(current.id, scopedSelection) { factories.create(current.id, scopedSelection) }
     val host = scopedHost.host
     val activeSelection = scopedHost.selection
-    val viewModel = remember(host) { ChatViewModel(host) }
+    val viewModel = remember(host, speech, voiceProfiles) {
+        ChatViewModel(host, speech = speech, profiles = voiceProfiles)
+    }
     val displayScripts = remember(activeSelection) {
         ChatDisplayScripts(activeSelection, assistantRepo, presetRepo, regexRepo, sessions)
     }

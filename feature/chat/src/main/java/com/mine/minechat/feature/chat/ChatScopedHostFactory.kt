@@ -1,4 +1,4 @@
-package com.mine.minechat.feature.chat
+﻿package com.mine.minechat.feature.chat
 
 import android.app.Application
 import com.mine.minechat.core.domain.ChatSelection

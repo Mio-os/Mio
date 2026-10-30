@@ -1,3 +1,23 @@
+## 2026-10-30 · 新：语音输入接线（长按胶囊录音 → 松手识别 → 回填草稿）
+
+- **用户指出的真相**：ASR 此前**零调用方**——`SpeechService` 只有 Koin 注册，`feature:chat` 里 0 命中，录音 API 与 `RECORD_AUDIO` 一行都没有。等于「造了发动机没装车」。
+- **交互定义（用户拍板）**：长按触发那一刻开始录音；**手指抬起 = 结束录音**并识别；流式/非流式皆可。权限未授予时**不自动续录**（方案一，见下）。
+- **新增 `core:audio` 模块**（第 15 个 core 模块）：`AudioSource` 接口 + `AudioRecorder` 实现。
+  - 16kHz / 单声道 / 16bit PCM（云端 ASR 的共同下限，再高只增上传体积）；
+  - 停止时**自己封 44 字节 WAV 头**（裸 PCM 传上去按 wav 解码会 400）；
+  - 采集协程与 `stop()` 用 `join()` 收尾，保证最后一帧不丢；麦克风初始化失败给**可读文案**而非错误码；
+  - `RECORD_AUDIO` 在模块 manifest 声明（运行时申请在 UI 层）。**不声明前台服务**：当前是「手指按着才录」的前台可见手势，非后台录音。
+- **手势层加抬手通路**：`ShortDoubleTapGestureLayer` 新增可选 `onLongPressEnd`。
+  `detectTapGestures` 的 `onLongPress` 只在按满阈值回调一次、内部自行 `awaitAllPointersUp()` 且**不通知抬手**。故用**两个并行 pointerInput**：① 既有 tap 检测（单击/双击/长按起点，逐字不变）；② 独立监听「所有指针抬起」，仅当已进长按态时回调 `onLongPressEnd` ⇒ 不干扰单击/双击路径。
+- **新增 `VoiceInputController`**（页面级编排，住在 VM 而非宿主）：`Idle / Recording / Transcribing` 三态；重复按下幂等；太短（`stop()` 返 null）不发请求；配置缺失/未填模型/方向不对 ⇒ **指向配置页**的可读文案；任何失败都回 `Idle`（卡在 `Recording` 会让下次长按被吞）。
+- **识别依赖收窄**：新增 `VoiceTranscriber` 函数接口（生产实现 = `SpeechService.transcribe`）。`SpeechService` 是 final class 且同时管 TTS/ASR，收窄后状态机可纯 JVM 测、将来换识别实现不动本层。
+- **权限闸（`rememberVoiceInputWiring`）**：授权成功**不自动开录**，只提示「请再长按一次」。理由：弹框期间手指大概率已抬起，自动开录会录到「正在放下手机」的片段且**松手事件已错过 ⇒ 录音永不停止**。代价是一次多余按压，换状态机永不悬挂。
+- **接线**：`ComposerBindings.onPillLongClick`（原 `onDevelopStub` 占位）→ 开始录；新增 `onPillLongPressEnd` → 停止并识别；结果**追加**进草稿（覆盖会吃掉用户已打的字）。
+- **分层修正**：`ChatGenerationHost` 原本正好 **300 行**（顶死硬门），故语音依赖**不进宿主**，改为 `ChatViewModel` 构造注入（`ChatModule` + 子代理页 `koinInject` 两处）。这也更正确——语音输入是页面级交互。
+- **测试**：`WavWrapTest` 8 例（WAV 头逐字段；采样率写错会**变调但不报错**，属静默失败故必须钉）、`VoiceInputControllerTest` 8 例（时序）+ `VoiceInputConfigTest` 9 例（配置与异常），共 25 例。**变异验证**：去掉重复按下保护 ⇒ 红；去掉 `ready` 判断 ⇒ 红（均已还原）。
+- **验收**：`:core:audio` 8 例、`:feature:chat` **363 例**（含语音 17）全 0 失败；`:core:domain` / `:core:network` / `:feature:voice` / `:core:designsystem` 全绿；`:app:compileDebugKotlin` 绿；`lineGate` 绿。**未出包**。
+- ⚠ **尚未做**（下一步）：流式 ASR（现在是一次性上传）、识别中气泡的视觉反馈（现在只有提示条）、挂载到助手/会话（现在取列表第一条 ASR）。
+
 ## 2026-10-30 · 重构：ASR 协议改「声明式形态表」，去掉每厂商一个手写实现
 
 - **用户指出**：上一版给小米写了独立的 `XiaomiMiMoAsr` object，`AsrRepositoryImpl` 里 `when (protocol)` 多一支——**每加一家就多一个 object + 多一支分支**，只是把「一厂商一条 if」从 `provider.type` 挪到了 `protocol` 上，**绕过了抽象层**。

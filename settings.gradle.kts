@@ -1,4 +1,4 @@
-pluginManagement {
+﻿pluginManagement {
     repositories {
         google()
         mavenCentral()
@@ -26,6 +26,7 @@ include(":core:network")
 include(":core:tools")
 include(":core:knowledge")
 include(":core:workenv")
+include(":core:audio")
 include(":core:memory")
 include(":core:repository")
 include(":core:backup")

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!--
+      录音权限：核心功能 = 输入区胶囊长按语音输入。
+      ⚠ 运行时仍需动态申请（本模块只管声明，申请在 UI 层）。
+
+      未声明前台服务类型：当前录音是**前台可见的长按手势**（手指按着才录），
+      不属于「后台持续录音」，故不需要 FOREGROUND_SERVICE_MICROPHONE。
+      若将来做「松手后继续录」或后台录音，必须补前台服务 + 通知，否则 Android 14+ 会拒。
+    -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+</manifest>

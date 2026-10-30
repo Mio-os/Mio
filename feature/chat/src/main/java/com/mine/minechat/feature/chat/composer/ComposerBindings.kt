@@ -35,6 +35,13 @@ data class ComposerBindings(
     val onCancelGenerate: () -> Unit = {},
     val onPillDoubleClick: () -> Unit = {},
     val onPillLongClick: () -> Unit = {},
+    /**
+     * 长按后**抬手**（语音输入：松手即停止录音）。
+     *
+     * 与 [onPillLongClick] 成对：前者 = 按满阈值开始录，后者 = 松手结束并送去识别。
+     * 默认空实现，既有调用方零改动。
+     */
+    val onPillLongPressEnd: () -> Unit = {},
     val onDraftChange: (String) -> Unit = {},
     val onAddAttachments: (List<ChatMessagePart>) -> Unit = {},
     /**

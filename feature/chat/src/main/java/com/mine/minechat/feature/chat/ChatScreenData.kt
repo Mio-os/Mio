@@ -1,4 +1,4 @@
-package com.mine.minechat.feature.chat
+﻿package com.mine.minechat.feature.chat
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -19,6 +19,7 @@ import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.chat.composer.ComposerBindings
+import com.mine.minechat.feature.chat.voice.VoiceInputWiring
 import com.mine.minechat.feature.chat.composer.ContextRingData
 import com.mine.minechat.feature.chat.message.MessageDisplayConfig
 import dev.chrisbanes.haze.HazeState
@@ -139,6 +140,8 @@ internal fun buildComposerBindings(
     /** 压缩模型候选。 */
     compressModels: List<ModelInfo>,
     onOpenSubagent: (String) -> Unit,
+    /** 语音输入接线（长按胶囊录音 → 松手识别 → 回填草稿）。 */
+    voice: VoiceInputWiring,
 ): ComposerBindings = ComposerBindings(
     modelName = modelName,
     hazeState = hazeState,
@@ -152,7 +155,9 @@ internal fun buildComposerBindings(
     },
     onCancelGenerate = viewModel::onCancelGenerate,
     onPillDoubleClick = onHomeClick,
-    onPillLongClick = viewModel::onDevelopStub,
+    // 长按 = 语音输入起（按满 500ms 即开录），松手 = 停录并识别（见 ShortDoubleTapGestureLayer.onLongPressEnd）
+    onPillLongClick = voice.onLongPressStart,
+    onPillLongPressEnd = voice.onLongPressEnd,
     onDraftChange = viewModel::onDraftChange,
     onAddAttachments = viewModel::onAddAttachments,
     onLargePaste = viewModel::onAddPastedText,

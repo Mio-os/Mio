@@ -1,4 +1,4 @@
-package com.mine.minechat.feature.chat.composer
+﻿package com.mine.minechat.feature.chat.composer
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -63,6 +63,7 @@ internal fun ComposerBottomRow(
     onAttachTap: () -> Unit,
     onPillDoubleClick: () -> Unit,
     onPillLongClick: () -> Unit,
+    onPillLongPressEnd: () -> Unit,
     messageAnimation: Boolean,
     generating: Boolean,
     awaitingFirstToken: Boolean,
@@ -82,6 +83,7 @@ internal fun ComposerBottomRow(
         )
         ComposerDecorPill(
             onAttachTap = onAttachTap, onPillDoubleClick = onPillDoubleClick, onPillLongClick = onPillLongClick,
+            onPillLongPressEnd = onPillLongPressEnd,
             messageAnimation = messageAnimation, generating = generating, awaitingFirstToken = awaitingFirstToken,
             modifier = Modifier.align(Alignment.Center),
         )
@@ -144,6 +146,7 @@ private fun ComposerDecorPill(
     onAttachTap: () -> Unit,
     onPillDoubleClick: () -> Unit,
     onPillLongClick: () -> Unit,
+    onPillLongPressEnd: () -> Unit,
     messageAnimation: Boolean,
     generating: Boolean,
     awaitingFirstToken: Boolean,
@@ -171,6 +174,7 @@ private fun ComposerDecorPill(
         onTap = { vibrate(pillHapticMs); onAttachTap() },
         onDoubleTap = { vibrate(pillHapticMs); onPillDoubleClick() },
         onLongPress = { onPillLongClick() },
+        onLongPressEnd = onPillLongPressEnd,
         modifier = modifier
             .size(width = ComposerDimens.pillWidth, height = ComposerDimens.buttonSize)
             // Container Transform：报整块矩形（bounds+圆角的 morph 起点），不再只报中心
@@ -233,6 +237,7 @@ private fun ComposerBottomRowPreview() {
             onAttachTap = {},
             onPillDoubleClick = {},
             onPillLongClick = {},
+            onPillLongPressEnd = {},
             messageAnimation = false,
             generating = false,
             awaitingFirstToken = false,

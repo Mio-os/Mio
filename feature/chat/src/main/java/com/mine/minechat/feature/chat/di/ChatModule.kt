@@ -1,4 +1,4 @@
-package com.mine.minechat.feature.chat.di
+﻿package com.mine.minechat.feature.chat.di
 
 import android.content.Context
 import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
@@ -116,7 +116,7 @@ val chatModule = module {
     // 富内容装载期预恢复：磁盘快照态先于组合回填协调器 + 视口位图
     // 预解码；构造零成本（scope 而已），首调在切会话三装载点之一——现网开关全关时读一次偏好即退出。
     single { RichContentPreheat(get(), get()) }
-    viewModel { ChatViewModel(get()) }
+    viewModel { ChatViewModel(get(), speech = get(), profiles = get()) }
     viewModelOf(::ChatDrawerViewModel)
     // 子代理会话 sheet VM（T4 真会话化）：只看当前会话名下的子代理（observeByParent + 过程回放）
     viewModelOf(::SubagentViewModel)
