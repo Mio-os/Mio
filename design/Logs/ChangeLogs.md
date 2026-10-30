@@ -1,3 +1,14 @@
+## 2026-10-30 · 测试：补 B5 基线——动态超时收窄 + 半路 EOF 截断（动主干前）
+
+- **动因**：B4 要抽 `ChatStreamRepositoryImpl` 的帧提取，而该文件两个机制**原先零测试**——动态超时切换（120s→60s）与半路 EOF 截断判定。没有这两条，改坏主干不会红。
+- **可注入缝（生产零变化）**：`ChatStreamRepositoryImpl` 构造增 `idleTimeoutBeforeFirstByteSeconds` / `idleTimeoutStreamingSeconds` 两个带默认值参数（默认 = 原常量 120/60，Koin 装配与既有测试都不传）。
+- **新增 `ChatStreamTimeoutNarrowingTest`**（1 例）：宽 5s/窄 1s，发一行后永久静默 ⇒ 断言耗时 <3.5s + 抛 `IOException`。**契约发现**：静默超时现行语义是**抛 IO 异常**交上层中断，**不是**发 `Failed`（`Failed` 专用于「流自然结束但缺标记」）——测试按真实契约断言，不迁就假设。
+- **新增 `ChatStreamTruncationTest`**（2 例互为对照）：无标记 EOF ⇒ 正文增量照常 + `Failed("…提前断开…")` + 不得有 Done；加一个 `finish_reason` ⇒ `Done`。只差一个标记，精确证明判定依据是标记本身。
+- **变异测试（证明测试有效，改坏后已还原）**：去掉首行后的阈值收窄 ⇒ 超时测试红；截断分支改补 `Done(usage)` ⇒ 截断测试红。
+- **踩坑留档**：裸 `ServerSocket` 假服务端**写完立刻 close 会发 RST 而非 FIN**，客户端已读字节被内核丢弃（实测事件列表一个 TextDelta 都没有）。三组对照定位后加 300ms 间隙并写进 KDoc。**测试夹具的坑，不是被测代码的问题**，后人再写 SSE 假服务端会撞同一堵墙。
+- **验收**：`:core:network:testDebugUnitTest` **16 文件 / 101 例 / 0 失败**（原 14 文件 98 例）；`:app:compileDebugKotlin` 绿；`lineGate` 绿。**未出包**。
+- **文档**：方案 §9 增 B5 实施记录；台账 #60 状态更新。
+
 ## 2026-10-30 · 重构：`core:network` 传输层三件落地（B1–B3，消除鉴权双写隐患）
 
 - **背景**：`design/功能/网络传输层模块化/方案.md` 的 B1–B3 批次。目标不是行数，是「加第 N 个能力不再抄第 N 份 HTTP 样板」。

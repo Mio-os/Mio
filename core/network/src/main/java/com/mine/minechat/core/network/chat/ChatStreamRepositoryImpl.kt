@@ -47,6 +47,14 @@ private const val IdleTimeoutStreamingSeconds = 60L
  */
 class ChatStreamRepositoryImpl(
     http: HttpClients,
+    /**
+     * 首字节前的停滞阈值（秒）。**只为可测**而可注入：真实值 120s 无法在单测里等，
+     * 注入小值才能验证「首字节前用宽阈值、进流后收窄」这条状态机真的生效。
+     * 生产调用点（Koin 装配与既有测试）都不传，默认值即生产行为，零变化。
+     */
+    private val idleTimeoutBeforeFirstByteSeconds: Long = IdleTimeoutBeforeFirstByteSeconds,
+    /** 进流后的字节间隔阈值（秒）。同上，只为可测可注入。 */
+    private val idleTimeoutStreamingSeconds: Long = IdleTimeoutStreamingSeconds,
 ) : ChatStreamRepository {
 
     // 共享连接池（性能债务 #5）：从 HttpClients.base 派生，建连/写超时沿用基座（30s/30s），只覆写读超时。
@@ -54,7 +62,7 @@ class ChatStreamRepositoryImpl(
     // socket 读无字节到达才计时，收到任意字节即自动重置，正是「多久没吐字」的语义。此前设 0 导致链路半死（丢包但
     // socket 未报错）时既不报错也不结束：无限挂起、思考计时器一直跳、用户只能手动停止。这里用首字节前的宽松初值
     // （同时覆盖「等响应头」那段），进流后由 [stream] 收窄为间隔阈值。
-    private val client = http.derived(readTimeoutSeconds = IdleTimeoutBeforeFirstByteSeconds)
+    private val client = http.derived(readTimeoutSeconds = idleTimeoutBeforeFirstByteSeconds)
 
     /** 按 provider 类型分派原生格式实现。 */
     private fun formatOf(type: ProviderType): ChatStreamFormat = when (type) {
@@ -95,7 +103,7 @@ class ChatStreamRepositoryImpl(
                     }
                     val source = response.body!!.source()
                     // 首字节前用宽松阈值（等模型开口），读到任意一行即收窄为间隔阈值（心跳行也算“还活着”）
-                    source.timeout().timeout(IdleTimeoutBeforeFirstByteSeconds, TimeUnit.SECONDS)
+                    source.timeout().timeout(idleTimeoutBeforeFirstByteSeconds, TimeUnit.SECONDS)
                     var sawFirstLine = false
                     var endedByParser = false
                     // 语义结束标记（OpenAI finish_reason / Gemini finishReason / [DONE]）：流到尾仍为 false = 被提前掐断
@@ -112,7 +120,7 @@ class ChatStreamRepositoryImpl(
                         val line = source.readUtf8Line() ?: break
                         if (!sawFirstLine) {
                             sawFirstLine = true
-                            source.timeout().timeout(IdleTimeoutStreamingSeconds, TimeUnit.SECONDS)
+                            source.timeout().timeout(idleTimeoutStreamingSeconds, TimeUnit.SECONDS)
                         }
                         if (line.startsWith("event:")) continue // Anthropic/Gemini 的 event: 行，信息都在 data JSON 里
                         if (!line.startsWith("data:")) continue
