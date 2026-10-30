@@ -1,3 +1,17 @@
+## 2026-10-30 · 新：语音后端逻辑整链落地（分段 → 合成 → 缓存，UI 调用方不做）
+
+- **用户令**：先把整条逻辑路建起来，**点击录音/朗读的 UI 入口不做**（外部自有地方放）。
+- **链路**：`VoiceSettings`（DataStore）→ `SpeechService`（core:domain）→ `TextSegmenter`（分段）+ `ProviderRepository`（端点密钥唯一来源）+ `TtsRepository`（发一段）+ `SpeechSoundCache`（cacheDir/tts）。消费方注入 `SpeechService` 调 `synthesize()`（全量）或 `synthesizeStream()`（逐段）即可。
+- **新增文件**：`core:model/VoiceSettings.kt`、`core:domain/voice/{TextSegmenter, SpeechService, SpeechModels, SpeechCacheKey, SpeechSoundCache}.kt`、`core:datastore/VoiceSettingsDataStore.kt`、`core:repository/{VoiceSettingsRepositoryImpl, SpeechSoundCacheImpl}.kt`、`core:domain/repository/VoiceSettingsRepository.kt`。
+- **配置模型关键改动**：放弃「用户自填 endpoint 字符串」，改为**引用已有 Provider**（`ttsProviderId` 软引用）——端点与密钥全从 Provider 取，避免同一把 key 两处配置、改一边另一边不知道。端点路径是协议常量不是配置项。
+- **分层理由**：分段属**业务规则**，不进 `TtsRepositoryImpl`（否则那个类要同时懂配置/切分/缓存/请求，四个变化原因挤一处 = 传输层重构要消灭的形态）。
+- **实测抓到并修掉一个真 bug**：`TextSegmenter.safeHardCut` 判据方向写反（查低代理而非高代理）⇒ emoji 被劈成两半，两段各得孤立代理符、渲染成 `�`、读出乱码音且**不报错**。**测试先红后修**，非事后补测。
+- **失败语义**：任一段失败即整体失败（不跳过坏段）；失败段不写缓存；配置不完整/引用悬空抛可读文案（指向配置页）；缓存 miss 是常态不抛异常。
+- **并发与缓存**：`Mutex` 串行化（防并发重复合成与写坏缓存）；缓存键 = SHA-256(原文+提供商+模型+音色+格式+分段上限) 前 16 hex；不放 API Key 与时间戳；落 cacheDir（派生数据，系统可清 = 免费失效兜底）。
+- **顺修既有破损**：`GreetingSeederTest` / `ChatPromptAssemblerRouteTest` 两个 fake 缺 `setScrollBounce`（滚动回弹那次遗留），使 `:core:domain` 测试源集在 HEAD 上本就编译不过——**已用 `git stash` 验证与本轮无关**，本次补齐。另给 `core:domain` 加 `coroutines-test` 测试依赖。
+- **验收**：`:core:domain:test` **73 文件 / 559 例 / 0 失败**（新增语音 32 例）；`:core:network:testDebugUnitTest` 18 文件 / 114 例 / 0 失败；`:app:compileDebugKotlin` 绿；`lineGate` 绿。**零 schema 变更**（语音配置走独立 DataStore 文件，不进主库）。**未出包**。
+- **文档**：语音服务方案 §10 全录。
+
 ## 2026-10-30 · 新：B6 语音 TTS 按新架构落地（架构验收 —— 零新增公共件）
 
 - **本方案最关键的验收**：B1–B5 都是「先建基础设施」，B6 才回答「这套东西能否被新能力直接吃下」。

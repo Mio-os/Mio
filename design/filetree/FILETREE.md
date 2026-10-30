@@ -888,6 +888,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── Schedule.kt         · 定时唤醒域模型（工具异步 T3）：ScheduleKind 四态（ONCE/DAILY/WEEKLY/CRON）+ Schedule（id/sessionId/message/kind/runAt/timeOfDay/weekdays/cron/createdAt/lastFiredAt/enabled）
 │   │       ├── StorageStats.kt     · 数据占用快照（文本字节/图片·文件磁盘大小 + AssistantUsage 每助手聚合）；⚠ textCharCount 口径 = Unicode 码点（SQLite LENGTH 语义，astral 字符计 1）
 │   │       ├── UsageStats.kt       · 主页统计快照（今日/累计 token + 今日/累计用户消息数；一次性聚合非实时流，Long 防溢出）；token=SUM(prompt)+SUM(completion) 且 cached 不并入、不按 is_selected 过滤；消息数只算 role 用户且 is_selected；权威定义 → design/功能/主页统计/方案.md §4
+│   │       ├── VoiceSettings.kt    · 语音运行配置（ttsProviderId/ttsModel/ttsVoice/ttsFormat/ttsMaxCharsPerSegment/asrProviderId/asrModel + `ttsReady`/`asrReady` 判据）。**引用已有 Provider 而非另存端点与密钥**——否则同一把 key 在提供商页与语音页各配一遍、改一边另一边不知道（密钥双写比代码双写更危险）；端点路径是协议常量不是配置项（换路径 = 换协议 = L2/L3）。默认分段 3000 字符（OpenAI 硬上限 4096 减标点余量；MiniMax 官方也建议超 3000 改流式），**保守取小**——超限是硬 400，多切几段只是多一次请求
 │   │       ├── cache/SynchronizedLruCache.kt · 纯 Kotlin 有界 LRU 原语（core/feature 两侧唯一实现）：LinkedHashMap(accessOrder=true) + removeEldestEntry + synchronized(store) 单锁；get 也刷新新鲜度；require(maxEntries>0)；不用 android.util.LruCache——local test 是空壳 stub 测不了逐出；无锁主线程变体见 feature/chat/LruMap.kt
 │   │       ├── log/MineLog.kt      · 进程级日志汇点（预期内失败唯一落点）：w/e 两级 + install(Sink) 装配；缺省空实现 ⇒ JVM 单测零副作用（全仓未开 returnDefaultValues），Android 侧由 app 壳装到 android.util.Log；热路径成功分支禁调
 │   │       ├── log/ProbeGate.kt    · 取证探针全局唯一开关（2026-10-16 用户令：全仓只此一闸、默认关）：ON 一值两层接入——发射层（app 壳按关态 MineLog.silence 静默 4 个取证标签：RichRepro/GeoProbe/ThinkProbe/RichPerf）+ 直连层（裸 Log.d 工具执行·latex 失败 + 混在契约标签下的反查零候选/B 系列读数行内判闸）；**机械层已退役**〔2026-10-18 十八拍结案：UI 帧滚动几何族整体拆除（StreamProbe/ThinkingProbe/ThinkingTimeline/FrameGeometryProbe+Host+Ime/FrameJankProbe 及全部挂点）；现役测量工具 = RichPerfProbe（P1 正文构建）+ BodyBuildProbe（大段 Text 测量），内部自闸 ON〕；契约失败收容/AppNav 哨兵/功能性探测量（RichVisualGate 视觉就绪探测、B 复量确认轮、REPAIR_VH_JS 兜底修复）不在管辖
@@ -920,6 +921,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── McpServerRepository.kt · MCP 服务器接口：servers Flow + getById/upsert/delete
 │   │   │   │   ├── ToolDescriptionRepository.kt · 工具描述覆盖接口：overrides Flow（工具名→描述）+ setOverride(toolName, description)
 │   │   │   │   ├── ToolSettingsRepository.kt · 工具级配置接口：hanimeCookie Flow + setHanimeCookie + mcpLongTaskServerIds/setMcpLongTask（「长时任务运行」的 serverId 集合；本地工具组自身持久化设置，后续工具组配置在此扩展）
+│   │   │   │   ├── VoiceSettingsRepository.kt · 语音配置接口：settings Flow + setTtsProvider/Model/Voice/Format/MaxChars + setAsrProvider/Model。**只存「用哪个提供商/模型/音色/分段上限」，不存端点与密钥**（从被引用 Provider 取）；单段上限由实现层夹到合法区间
 │   │   │   │   ├── PresetRepository.kt · 预设接口：presets Flow + getById/upsert/delete（ST 组装管线消费；身份定位一律 id，无默认预设概念——未绑定预设走原生简单路线）
 │   │   │   │   ├── WorldBookRepository.kt · 世界书接口：globalWorldBooks Flow + ensurePrivateBook（助手单内置书：有则取第一本/无则自动建）+ getById/getByIds/getPrivateForAssistant/upsert/delete（ST 组装管线，无 observeByOwner）
 │   │   │   │   ├── RegexRepository.kt · 正则接口：globalScripts Flow + observeByOwner/observeByPreset/observeByGroup（管理 UI 反应式）/getByPreset（组装·导出·复制一次性取）/getById/getByIds/getPrivateForAssistant/upsert/delete（ST 组装管线）
@@ -979,6 +981,12 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── greeting/           · 开场白播种域规则（包 com.mine.minechat.core.domain.greeting；懒播种两段式的域半段：自 feature:chat ChatGreetingSeeder 下沉的规则裁决，编排/投影/预热留 feature 侧）
 │   │   │   │   ├── GreetingPreview.kt · 预览态值对象（不可变）：版本文本（首位 = 主开场白，其余 = 备用）+ 当前预览位；swiped 边界钳制 / edited 只改当前位，均返回新实例；空实例 = 无待发开场白（投影清气泡与落库拒播的统一判据）
 │   │   │   │   └── GreetingSeeder.kt · 播种域用例（settingsRepo + messageRepo）：resolveGreetings 候选裁决（主开场白空 → 整组不播，备用非空也不播，对齐 MR；档案只在候选非空后取）+ 逐条独立宏解析（Default 纯 CPU，条内 setvar 不跨条污染；{{user}}/{{persona}} ← 档案，映射唯一出处 = AssistantCardMapper.macroContextOf）；persistPending 守卫先行（hasAnyMessage 旧会话拒播，先于错配重解析省一次解析）→ 错配按目标助手现场重解析 → seedGreeting 落库返回选中版本行 id（= 用户消息 parentId；selectedIndex 落库前钳界）
+│   │   │   ├── voice/              · 语音合成编排（包 com.mine.minechat.core.domain.voice；**业务规则层**——切几段/在哪切/要不要复用/失败怎么算，传输细节归 core:network）
+│   │   │   │   ├── SpeechService.kt · 合成编排（tts + settingsRepo + providers + 可空 cache）：配置 → 分段 → 逐段合成 → 结果。`synthesize()` 全量返回 / `synthesizeStream()` 冷流逐段吐出（边收边播），两者共用 prepare+synthesizeSegment 只有时机不同。**Mutex 串行化整个服务实例**（两气泡同时点朗读时防同段并发合成两遍并写坏缓存，粗粒度换「绝不并发写同一键」）。**任一段失败即整体失败**（不跳过坏段——线性消费，中间缺段等于话说一半突然没了）；**失败段不写缓存**（重试必须重新请求）；配置不完整/引用悬空抛可读文案（**指向配置页**）。分段不进 TtsRepositoryImpl：否则那个类要同时懂配置/切分/缓存/请求，四个变化原因挤一处
+│   │   │   │   ├── SpeechModels.kt · 数据模型：SpeechSegment（段序号+原文+音频字节；带 ByteArray 故手写 equals/hashCode，否则单测「内容相同应相等」假红）+ SpeechResult（段列表+总字符数，concatBytes 合并）+ SpeechProgress sealed（Segmented 已切好 N 段 / SegmentReady 第 i 段完成）
+│   │   │   │   ├── TextSegmenter.kt · 长文分段器（internal，纯函数）：四级退让 = 段落边界 `\n\n` → 句末标点（中英）→ 次级停顿（逗号等）→ 硬切；切点均**保留分隔符在段尾**（切掉会让朗读少了收尾语气）。三条不变量：每段 ≤ maxChars / 拼接后与原文完全一致 / 切点恒推进。**硬切避开代理对**——判据必须是**高**代理（窗口是 substring(0,maxChars)，切点落在代理对中间时留在窗口里的是高位），判低代理方向写反 ⇒ emoji 被劈两半、两段各得孤立代理符、渲染 U+FFFD、读出乱码音且**不报错**（本次实测抓到的真 bug）
+│   │   │   │   ├── SpeechCacheKey.kt · 缓存键纯函数（internal）：SHA-256(原文+提供商+模型+音色+格式+分段上限) 取前 16 hex 当文件名。**不放** API Key（换 key 不该全失效）/ **不放** 时间戳（放了永不命中）；各因子用分隔符隔开防拼接歧义（"ab"+"c" ≠ "a"+"bc"）。因子缺一个就静默出错：少放音色 ⇒ 换音色仍听到旧声音；少放格式 ⇒ mp3 与 wav 混用播放失败
+│   │   │   │   └── SpeechSoundCache.kt · 缓存接口（read 返 null = miss **绝不抛**，否则首次朗读必失败；write 失败静默）；实现在 core:repository（domain 是纯 JVM 拿不到目录权限）
 │   │   │   └── prompt/             · 提示词组装（ST 兼容语义；包 com.mine.minechat.core.domain.prompt）
 │   │   │       ├── pipeline/       · ST 组装管线（对照 st_pipeline/assembler.py build() 十三步逐语义复刻，golden 单测 9 用例全链对 Python 逐字节验收；详见 design/功能/ST组装管线/方案.md）
 │   │   │       │   ├── ChatPromptAssembler.kt · ST 组装聊天接线面（依赖纯 domain：仓库接口+管线+core:model；Koin 装配住 feature:chat ChatModule）：**#47 快照制·生成零引用**——`assemble(assistant, sessionConfig, …)` 路线与载荷只读会话 config（建行即定型），经 `PromptRouteResolver.effectiveConfig`（config 缺 = 新聊天/坏 JSON 哨兵 ⇒ 助手当前值回退一次）；SIMPLE→简单路线 buildSimple（助手级 systemPrompt 零注入、**绑定不消费**）；PRESET→载荷经 `resolvePreset` 两层（快照绑定 → 内置 `builtin_default`，悬空下沉、内置缺失=工程事故空注入）；世界书/正则的开关与引用同读快照 cfg；禁止直读 presetId 判路线；{{user}}/{{persona}} ← 用户档案 + applyEditReceipt 编辑落库宏烘焙（正则不落库）；历史段走 ChainWindow.promptWindow
@@ -1071,6 +1079,10 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   └── greeting/         · 开场白播种域规则单测（包 com.mine.minechat.core.domain.greeting；fake 仓库最小实现，未触达成员 TODO() 触达即抛）
 │   │       │       ├── GreetingPreviewTest.kt · 值对象契约 4 例：切换钳在版本边界内 / 编辑只改当前位其余版本不动 / 空实例切换编辑原样 / current 读当前位且越界防御回落空串
 │   │       │       └── GreetingSeederTest.kt · 播种域规则 8 例：主开场白空整组不播（备用非空也不播；无候选不取档案零 DataStore 读）/ {{user}} 档案宏替换 / setvar 不跨条污染（逐条独立解析器）/ 旧会话拒播不落库（铁律「只影响新建会话」）/ 守卫先于错配重解析 / 正常播种返回选中版本行 id 且越界下标钳末位 / 错配按目标助手重解析落库 / 重解析后无开场白拒播
+│   │       ├── java/com/mine/minechat/core/domain/voice/
+│   │       │   ├── TextSegmenterTest.kt · 分段器 11 例（**失败模式全静默，故逐条钉**）：短文本不切 / 空白返空列表（空文本发服务端多 400）/ 上限非正数抛 / 每段不超限且拼回原文一致 / 优先段落边界 / 句末标点留段尾 / 超长退次级停顿 / 无标点硬切不丢字 / **硬切不劈代理对**（判据 = 段首不得是低位代理、段尾不得是高位代理；段内同时出现高低代理是正常内容不能误判）/ 切点恒推进不死循环 / 多语料×多上限拼回原文全等
+│   │       │   ├── SpeechCacheKeyTest.kt · 缓存键 10 例：同配置同文本同键 / 定长 16 hex 可当文件名 / 原文变一字换键 / 换提供商·模型·音色·格式·分段上限各自换键（**少任一因子即静默出错**：少音色 ⇒ 换音色仍听旧声音；少格式 ⇒ mp3 与 wav 混用播放失败）/ 各因子分隔防拼接歧义（"ab"+"c" ≠ "a"+"bc"）/ 空音色合法
+│   │       │   └── SpeechServiceTest.kt · 编排 11 例（fake 三件手写非 mock，顺带验接口够不够用）：短文本单段 / 长文本按配置分段且段序连续（逐段请求而非一次性发全文）/ 空白不发请求 / 进度回调顺序（Segmented 一次 + SegmentReady 递增）/ 流式逐段吐出 / **缓存命中不再请求** / 换音色缓存不命中重请求 / 未配置时文案指向配置页 / 引用悬空给出「已删除」可行动文案 / **任一段失败即整体失败**（不产出半截）/ 失败段不写缓存且重试重新请求
 │   │       ├── java/com/mine/minechat/core/domain/prompt/
 │   │       │   ├── chat/             · （真实包名 com.mine.minechat.core.domain.chat，与上方 attachment/ 同属顶层包）
 │   │       │   │   ├── ChainPagerTest.kt · ChainPager 契约单测 11 例（纯 JVM）：整链一页装得下则原链原样驻留（assertSame）/ 空链不炸 / 初始窗口 = 链尾一页 / 页长受条数与字符上限 / 翻到链首锚为 null 且窗口铺满 / ⚠ 单条超预算自成一面（劈消息 = key=message.id 的破口）/ 锚失效退化链尾一页 / 陈锚归一化 / 窗口首条含锚 / 分页窗口缩链会让 prompt 窗口跟着缩（回补全链唯一出口 = ChatSessionManager.chainForPrompt）
@@ -1222,7 +1234,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── SelectionDataStore.kt · 选中态底层读写（模型/助手/会话指针 3 键重启恢复；三 set 顺写启动镜像 + startupSnapshot()/syncStartupMirror() 镜像两口；setAssistantAndSession = 一次镜像提交 + 一次 edit{} 写双键 ⇒ DataStore 与 SP 镜像双双原子）
 │   │       ├── ToolDescriptionDataStore.kt · 工具描述覆盖底层读写（工具名→描述 JSON 落盘 1 键）
 │   │       ├── ToolSettingsDataStore.kt · 工具级配置底层读写（tool_settings.preferences_pb；hanime_cookie + mcp_long_task_servers 两键，后续工具组配置在此加 key）
-│   │       └── di/DataStoreModule.kt · dataStoreModule：五个 DataStore 实例单例（settings 常规域 + settings 偏好域拆分单例）
+│   │       ├── VoiceSettingsDataStore.kt · 语音配置底层读写（**独立文件 voice_settings.preferences_pb**，不进主库 ⇒ 零 schema 变更）：tts_provider_id / tts_model / tts_voice / tts_format / tts_max_chars_per_segment / asr_provider_id / asr_model 七键。**只存「用哪个」不存端点与密钥**（从被引用的 Provider 取，避免同一把 key 两处配置）；setTtsMaxChars 在存储边界夹到合法区间（配 0 会让分段器抛、配天文数字等于没分段，两者都不该落盘）；逐键带默认值，旧文件缺新键不炸
+│   │       └── di/DataStoreModule.kt · dataStoreModule：六个 DataStore 实例单例（settings 常规域 + settings 偏好域拆分单例 + voice_settings 语音配置）
 │   ├── network/                    · 网络（Android library · 依赖 core:domain + core:model）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
@@ -1539,6 +1552,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── McpServerRepositoryImpl.kt · MCP 服务器实现（委托 McpServerDao；upsert 保留 sort_order/created_at，servers Flow 映射）
 │   │       ├── ToolDescriptionRepositoryImpl.kt · 工具描述覆盖实现（委托 ToolDescriptionDataStore）
 │   │       ├── ToolSettingsRepositoryImpl.kt · 工具级配置实现（委托 ToolSettingsDataStore，含 hanimeCookie 与 mcpLongTaskServerIds 两组）
+│   │       ├── VoiceSettingsRepositoryImpl.kt · 语音配置实现（委托 VoiceSettingsDataStore，纯透传七个写口）
+│   │       ├── SpeechSoundCacheImpl.kt · 朗读音频缓存实现（落 **cacheDir/tts**——派生数据，系统可随时清 = 免费失效兜底，不自写 LRU）：read 不存在/空文件/IO 失败**一律返 null 当 miss 绝不抛**（否则首次朗读必失败）；write 走临时文件+改名（读者看不到半截），失败静默（缓存写不进不该让朗读失败）；不做容量管理（与系统清理抢地盘属过度设计）
 │   │       ├── AttachmentRepositoryImpl.kt · 附件垃圾回收实现（Android library 侧唯一需 androidContext() 者）：clearPending 删 cacheDir/pending 全部文件 + 清 camera_* 残留；sweepOrphans = loadAllAttachmentPaths 经 localPathOf 解引用集 → 比 filesDir/upload 枚举，未引用且 mtime 早于 cutoff（年龄闸）者删；文件 IO 在 Dispatchers.IO
 │   │       └── di/RepositoryModule.kt · repositoryModule：绑定 domain 接口→实现 + includes(database/dataStore/network)；Assistant/Session/Message 三实现均注入 AttachmentRepository——五条 FK 级联删除路径事务后补 sweepOrphans；Message/Provider/Model 三实现均接 RoomTransactionRunner(get())（删除与软引用清扫必须同事务）；**MessageRepositoryImpl 另注子代理孤儿扫除口（v36：{ get<SessionRepository>().sweepOrphanChildren() }）**
 │   │   └── src/test/java/com/mine/minechat/core/repository/

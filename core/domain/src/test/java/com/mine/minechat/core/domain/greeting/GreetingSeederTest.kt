@@ -1,4 +1,4 @@
-﻿package com.mine.minechat.core.domain.greeting
+package com.mine.minechat.core.domain.greeting
 
 import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.SettingsRepository
@@ -60,6 +60,7 @@ class GreetingSeederTest {
         override suspend fun setGlassBlur(enabled: Boolean): Unit = TODO()
         override suspend fun setSidebarMode(mode: SidebarMode): Unit = TODO()
         override suspend fun setChatHeaderStyle(style: ChatHeaderStyle): Unit = TODO()
+        override suspend fun setScrollBounce(enabled: Boolean): Unit = TODO()
         override suspend fun setAvatarSurge(enabled: Boolean): Unit = TODO()
         override suspend fun setMarkdown(enabled: Boolean): Unit = TODO()
         override suspend fun setLatex(enabled: Boolean): Unit = TODO()

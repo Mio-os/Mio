@@ -5,6 +5,7 @@ import com.mine.minechat.core.datastore.SelectionDataStore
 import com.mine.minechat.core.datastore.SettingsDataStore
 import com.mine.minechat.core.datastore.ToolDescriptionDataStore
 import com.mine.minechat.core.datastore.ToolSettingsDataStore
+import com.mine.minechat.core.datastore.VoiceSettingsDataStore
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 
@@ -16,4 +17,5 @@ val dataStoreModule = module {
     single { SelectionDataStore(androidContext()) }
     single { ToolDescriptionDataStore(androidContext()) }
     single { ToolSettingsDataStore(androidContext()) }
+    single { VoiceSettingsDataStore(androidContext()) }
 }

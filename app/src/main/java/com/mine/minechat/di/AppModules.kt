@@ -59,6 +59,17 @@ val appModule = module {
     single { com.mine.minechat.core.domain.tool.AgentEventBus() }
     // 子代理实时增量总线（只读页流式）
     single { com.mine.minechat.core.domain.tool.SubagentLiveBus() }
+    // 语音合成编排（分段 → 逐段合成 → 缓存）：逻辑处理整条链的入口。
+    // 消费面 = 任何想「把一段文本变成音频」的地方（M1 暂无 UI 调用方，供外部按需注入）。
+    // cache 走 cacheDir/tts（派生数据，系统可清，miss 即重新合成）。
+    single {
+        com.mine.minechat.core.domain.voice.SpeechService(
+            tts = get(),
+            settingsRepo = get(),
+            providers = get(),
+            cache = com.mine.minechat.core.repository.SpeechSoundCacheImpl(androidContext().cacheDir),
+        )
+    }
     // 首次启动播种内置服务商/助手/内置默认预设（BUILTIN_PRESET_ID，PRESET 模式兜底与对拍基准）
     // + 恢复上次选中模型/助手/会话（会话恢复受设置「启动时回到原会话」门控；幂等）
     // + 记忆沉淀启动补漏（M1，15s 宽限后 7 天窗口回灌，方案 D5 触发⑤）
