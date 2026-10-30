@@ -5,6 +5,8 @@ import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.RerankHit
 import com.mine.minechat.core.network.http.HttpClients
+import com.mine.minechat.core.network.transport.Auth
+import com.mine.minechat.core.network.transport.Endpoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -51,7 +53,7 @@ class RerankRepositoryImpl(
             put("documents", buildJsonArray { documents.forEach { add(it) } })
             put("top_n", topN)
         }
-        val response = post("${baseUrl(provider)}/rerank", provider, body)
+        val response = post("${Endpoint.baseUrl(provider)}/rerank", provider, body, label = "排序")
         val results = response["results"]?.jsonArray ?: error("排序响应缺 results：${response.toString().take(200)}")
         results.mapNotNull { item ->
             val obj = item.jsonObject
@@ -61,21 +63,22 @@ class RerankRepositoryImpl(
         }.sortedByDescending { it.relevanceScore }
     }
 
-    /** 执行 POST，非 2xx 抛异常（带状态码 + 响应体前 400 字）；成功返回解析后的 JSON 对象。 */
-    private fun post(url: String, provider: Provider, payload: JsonObject): JsonObject =
+    /**
+     * 执行 POST，非 2xx 抛异常（带状态码 + 响应体前 400 字）；成功返回解析后的 JSON 对象。
+     *
+     * [label] 只影响错误文案前缀；`results[].relevance_score` 这类业务字段的解析留在本能力内。
+     */
+    private fun post(url: String, provider: Provider, payload: JsonObject, label: String): JsonObject =
         client.newCall(
             Request.Builder()
                 .url(url)
-                .addHeader("Authorization", "Bearer ${provider.apiKey.trim()}")
+                .apply { Auth.headers(provider).forEach { (k, v) -> addHeader(k, v) } }
                 .post(json.encodeToString(JsonObject.serializer(), payload).toRequestBody("application/json".toMediaType()))
                 .build(),
         ).execute().use { response ->
             val text = response.body?.string().orEmpty()
-            if (!response.isSuccessful) error("排序请求失败 ${response.code}：${text.take(400)}")
+            if (!response.isSuccessful) error("$label 请求失败 ${response.code}：${text.take(400)}")
             runCatching { json.parseToJsonElement(text).jsonObject }
-                .getOrElse { error("排序返回非 JSON（地址可能不对）：${text.take(200)}") }
+                .getOrElse { error("$label 返回非 JSON（地址可能不对）：${text.take(200)}") }
         }
-
-    private fun baseUrl(provider: Provider): String =
-        provider.baseUrl.ifBlank { ProviderType.OpenAI.defaultBaseUrl }.trimEnd('/')
 }

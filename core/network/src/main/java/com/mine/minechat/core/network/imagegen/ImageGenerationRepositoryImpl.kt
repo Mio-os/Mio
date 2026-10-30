@@ -4,6 +4,8 @@ import com.mine.minechat.core.domain.repository.ImageGenerationRepository
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.network.http.HttpClients
+import com.mine.minechat.core.network.transport.Auth
+import com.mine.minechat.core.network.transport.Endpoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -41,7 +43,7 @@ class ImageGenerationRepositoryImpl(
             if (provider.type != ProviderType.OpenAI) {
                 error("生图仅支持 OpenAI 兼容提供商（当前：${provider.type.name}）")
             }
-            val response = post("${baseUrl(provider)}/images/generations", provider, buildImageGenBody(modelName, prompt))
+            val response = post("${Endpoint.baseUrl(provider)}/images/generations", provider, buildImageGenBody(modelName, prompt))
             when (val payload = parseImagePayload(response)) {
                 is ImagePayload.B64 -> payload.decoded
                 is ImagePayload.Url -> download(payload.url)
@@ -53,7 +55,7 @@ class ImageGenerationRepositoryImpl(
         client.newCall(
             Request.Builder()
                 .url(url)
-                .addHeader("Authorization", "Bearer ${provider.apiKey.trim()}")
+                .apply { Auth.headers(provider).forEach { (k, v) -> addHeader(k, v) } }
                 .post(json.encodeToString(JsonObject.serializer(), payload).toRequestBody("application/json".toMediaType()))
                 .build(),
         ).execute().use { response ->
@@ -71,9 +73,6 @@ class ImageGenerationRepositoryImpl(
             if (bytes.isEmpty()) error("生图图片下载失败：响应体为空")
             bytes
         }
-
-    private fun baseUrl(provider: Provider): String =
-        provider.baseUrl.ifBlank { ProviderType.OpenAI.defaultBaseUrl }.trimEnd('/')
 }
 
 /** 载体解析结果：b64（已解码字节）或 url（待下载）。 */

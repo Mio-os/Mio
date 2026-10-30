@@ -6,6 +6,8 @@ import com.mine.minechat.core.model.ChatStreamRequest
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.TokenUsage
+import com.mine.minechat.core.network.transport.Auth
+import com.mine.minechat.core.network.transport.Endpoint
 import com.mine.minechat.core.network.util.deepMerge
 import com.mine.minechat.core.network.util.withoutReservedKeys
 import com.mine.minechat.core.network.util.jsonObjectOrNull
@@ -33,11 +35,13 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
     private const val FALLBACK_MAX_TOKENS = 8192
 
     override fun buildRequest(request: ChatStreamRequest): Request = Request.Builder()
-        .url("${streamBaseUrl(request.provider)}${streamPath(request.provider)}")
-        .addHeader("x-api-key", request.provider.apiKey.trim())
-        .addHeader("anthropic-version", "2023-06-01")
+        .url(Endpoint.url(request.provider))
+        // 鉴权（x-api-key + anthropic-version）收口在 [Auth]——版本号曾是本文件与 RemoteModelRepositoryImpl
+        // 的双写字面量，升版改一处漏一处即「聊天通、取模型列表 400」，故一律走常量。
+        .apply { Auth.headers(request.provider).forEach { (k, v) -> addHeader(k, v) } }
         // 思考类 beta 能力（前缀绑定 / 进度更新）：**只有模板真的用了该字段才发头**——
         // 缺头该字段会被官方 400 拒，而头没有对应字段则纯属无意义。配对规则一处收口在 [ClaudeBetaHeaders]。
+        // ⚠ 它读的是**请求体**，不是 Provider，故留在本能力层，不进 [Auth]。
         .apply { ClaudeBetaHeaders.of(request.extraBody)?.let { addHeader("anthropic-beta", it) } }
         .addHeader("Content-Type", "application/json")
         .post(body(request).toRequestBody(jsonMediaType()))

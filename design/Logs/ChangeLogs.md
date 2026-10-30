@@ -1,3 +1,13 @@
+## 2026-10-30 · 重构：`core:network` 传输层三件落地（B1–B3，消除鉴权双写隐患）
+
+- **背景**：`design/功能/网络传输层模块化/方案.md` 的 B1–B3 批次。目标不是行数，是「加第 N 个能力不再抄第 N 份 HTTP 样板」。
+- **新建 `core/network/transport/`**：`Endpoint.kt`（baseUrl/path/url 收口，基址去尾·路径去头⇒拼接处恰好一个斜杠）/ `Auth.kt`（Bearer / `x-api-key`+`anthropic-version` / `x-goog-api-key`，`ANTHROPIC_VERSION` 常量唯一权威，密钥一律 trim）/ `HttpFailure.kt`（非 2xx→人话唯一落点）。
+- **同轮迁移全部调用点（不留双轨）**：chat 三协议 format 的 `buildRequest` 改走 Auth/Endpoint（Gemini 的「模型名进路径 + `?alt=sse`」属协议语义，仍留能力侧）；`ChatStreamFormat` 删除 `streamBaseUrl`/`streamPath`；`RemoteModelRepositoryImpl` 三协议鉴权改走 Auth 并删私有 `baseUrl`/`path`；embedding/rerank/imagegen 私有 `post`/`baseUrl` 改走 Endpoint+Auth（错误文案前缀参数化 `label`）；`ChatStreamRepositoryImpl` 的 `httpFailureMessage` 改为委托 `HttpFailure.message`（保留 internal 别名，主干与既有测试零改动）。
+- **硬收益（非行数）**：**消除 `anthropic-version` 双写**——它原本在 `ClaudeStreamFormat` 与 `RemoteModelRepositoryImpl` 各写一份字面量，升版改一处漏一处即「聊天通、取模型列表 400」，且两边报错形态不同极难定位。Gemini 的 `x-goog-api-key` 双写同理。
+- **验证**：`:core:network:compileDebugKotlin` 绿；`:core:network:testDebugUnitTest` **14 文件 / 98 例 / 0 失败**；`:app:compileDebugKotlin` 绿；`lineGate` 硬门绿。残留检查：私有 `baseUrl` 定义 0、`streamBaseUrl`/`streamPath` 0、裸 `Bearer ${` 仅 Auth.kt 1 处、`2023-06-01` 仅 Auth 常量 1 处。
+- **⚠ 更正预估**：方案 §5 原写「净减约 100 行」是错的——实际 9 文件 +64/−70，另加 3 新文件 115 行，**净增约 100 行**（抽象件 KDoc 占大头）。这正好印证方案 §7 那句：收益不在行数。**未出包**。
+- **文档**：方案 §9 实施记录；FILETREE 加 `transport/` 三件 + 五个调用点条目改写；台账 #60 状态更新。
+
 ## 2026-10-30 · 新：`core:network` 传输层模块化设计稿（纯文档，未动代码）
 
 - **用户拍板方向**：`core:network` 要模块化——「加第 N 个能力不再抄第 N 份 HTTP 样板」；并要求先出技术文档看清分层与调用链再动代码。

@@ -6,6 +6,8 @@ import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.domain.repository.RemoteModelRepository
 import com.mine.minechat.core.network.http.HttpClients
+import com.mine.minechat.core.network.transport.Auth
+import com.mine.minechat.core.network.transport.Endpoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -83,22 +85,24 @@ class RemoteModelRepositoryImpl(
     /** OpenAI 兼容：GET {base}/models → data[].id。 */
     private fun openAiModels(provider: Provider): List<ModelInfo> {
         val body = get(
-            url = "${baseUrl(provider)}/models",
-            headers = mapOf("Authorization" to "Bearer ${provider.apiKey.trim()}"),
+            url = "${Endpoint.baseUrl(provider)}/models",
+            headers = Auth.headers(provider),
         )
         val data = parseJson(body)["data"]?.jsonArray ?: return emptyList()
         return data.mapNotNull { it.jsonObject["id"]?.jsonPrimitive?.content }
             .map { catalogModel(wireId = it, displayName = null, provider = provider) }
     }
 
-    /** Claude：GET {base}/models → data[].id / display_name。 */
+    /**
+     * Claude：GET {base}/models → data[].id / display_name。
+     *
+     * ⚠ 鉴权走 [Auth] 而非就地写字面量：`anthropic-version` 与 `ClaudeStreamFormat` 曾是两处
+     * 逐字相同的字面量，升版时改一处漏一处 ⇒ 聊天通、取模型列表 400，且两边报错形态不同极难定位。
+     */
     private fun claudeModels(provider: Provider): List<ModelInfo> {
         val body = get(
-            url = "${baseUrl(provider)}/models",
-            headers = mapOf(
-                "x-api-key" to provider.apiKey.trim(),
-                "anthropic-version" to "2023-06-01",
-            ),
+            url = "${Endpoint.baseUrl(provider)}/models",
+            headers = Auth.headers(provider),
         )
         val data = parseJson(body)["data"]?.jsonArray ?: return emptyList()
         return data.mapNotNull { item ->
@@ -111,8 +115,8 @@ class RemoteModelRepositoryImpl(
     /** Gemini：GET {base}{path}?pageSize=100（path 默认 /models）→ models[].name（取末段）/ displayName，只留可 generateContent 的。 */
     private fun geminiModels(provider: Provider): List<ModelInfo> {
         val body = get(
-            url = "${baseUrl(provider)}${path(provider)}?pageSize=100",
-            headers = mapOf("x-goog-api-key" to provider.apiKey.trim()),
+            url = "${Endpoint.baseUrl(provider)}${Endpoint.path(provider)}?pageSize=100",
+            headers = Auth.headers(provider),
         )
         val models = parseJson(body)["models"]?.jsonArray ?: return emptyList()
         return models.mapNotNull { item ->
@@ -148,13 +152,5 @@ class RemoteModelRepositoryImpl(
             "image" in id -> ModelType.IMAGE
             else -> ModelType.CHAT
         }
-    }
-
-    private fun baseUrl(provider: Provider): String =
-        provider.baseUrl.ifBlank { provider.type.defaultBaseUrl }.trimEnd('/')
-
-    private fun path(provider: Provider): String {
-        val p = provider.path.ifBlank { provider.type.defaultPath }.trimStart('/')
-        return if (p.isEmpty()) "" else "/$p"
     }
 }

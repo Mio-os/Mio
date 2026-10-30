@@ -3,6 +3,8 @@ package com.mine.minechat.core.network.chat
 import com.mine.minechat.core.model.ChatStreamEvent
 import com.mine.minechat.core.model.ChatStreamRequest
 import com.mine.minechat.core.model.TokenUsage
+import com.mine.minechat.core.network.transport.Auth
+import com.mine.minechat.core.network.transport.Endpoint
 import com.mine.minechat.core.network.util.deepMerge
 import com.mine.minechat.core.network.util.withoutReservedKeys
 import com.mine.minechat.core.network.util.jsonArrayOrNull
@@ -51,8 +53,10 @@ private val Gemini3Pattern = Regex("gemini-3", RegexOption.IGNORE_CASE)
 internal object GeminiStreamFormat : ChatStreamFormat {
 
     override fun buildRequest(request: ChatStreamRequest): Request = Request.Builder()
-        .url("${streamBaseUrl(request.provider)}${streamPath(request.provider)}/${request.modelId}:streamGenerateContent?alt=sse")
-        .addHeader("x-goog-api-key", request.provider.apiKey.trim())
+        // 模型名进路径段 + `?alt=sse` 是**协议开关**（不是基址/路径两段），故不走 Endpoint.url()，
+        // 只复用 Endpoint 的 baseUrl/path 口径拼在前面——能力专有拼法留在能力侧。
+        .url("${Endpoint.baseUrl(request.provider)}${Endpoint.path(request.provider)}/${request.modelId}:streamGenerateContent?alt=sse")
+        .apply { Auth.headers(request.provider).forEach { (k, v) -> addHeader(k, v) } }
         .addHeader("Content-Type", "application/json")
         .post(body(request).toRequestBody(jsonMediaType()))
         .build()

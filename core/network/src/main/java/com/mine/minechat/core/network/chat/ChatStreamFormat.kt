@@ -4,7 +4,6 @@ import com.mine.minechat.core.model.BlockKind
 import com.mine.minechat.core.model.ChatStreamEvent
 import com.mine.minechat.core.model.ChatStreamRequest
 import com.mine.minechat.core.model.PromptMessage
-import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.TokenUsage
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType
@@ -85,16 +84,6 @@ internal class NativeBlockAcc {
 /** 把消息携带的图片全部编码为 base64（失败/文件缺失的跳过）。 */
 internal fun encodeImages(message: PromptMessage): List<EncodedImage> =
     message.images.mapNotNull { ImageEncoder.encode(it.url) }
-
-/** 提供商基址：配置优先、类型默认兜底，去尾斜杠。 */
-internal fun streamBaseUrl(provider: Provider): String =
-    provider.baseUrl.ifBlank { provider.type.defaultBaseUrl }.trimEnd('/')
-
-/** 提供商端点路径：配置优先、类型默认兜底，规范前导斜杠。 */
-internal fun streamPath(provider: Provider): String {
-    val p = provider.path.ifBlank { provider.type.defaultPath }.trimStart('/')
-    return if (p.isEmpty()) "" else "/$p"
-}
 
 /** JSON 请求体 MediaType（三协议共用）。 */
 internal fun jsonMediaType(): MediaType = "application/json".toMediaType()

@@ -9,6 +9,7 @@ import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.model.ToolCall
 import com.mine.minechat.core.network.http.HttpClients
+import com.mine.minechat.core.network.transport.HttpFailure
 import com.mine.minechat.core.network.util.jsonObjectOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -193,15 +194,7 @@ class ChatStreamRepositoryImpl(
 }
 
 /**
- * HTTP 非 2xx → 用户可读文案（错误分类映射集中处）：toast 只说人话，各状态码给可行动提示；
- * 原始响应体细节归抓包调试页，不再直接甩 body 碎片给用户。
+ * HTTP 非 2xx → 用户可读文案的入口：实现在 `transport/HttpFailure`（全能力共用一处）。
+ * 保留本包的 internal 别名，流式主干与既有测试（HttpFailureMessageTest）零改动。
  */
-internal fun httpFailureMessage(code: Int): String = when (code) {
-    400 -> "请求被拒绝（400）：请求参数不符合服务端要求"
-    401 -> "认证失败（401）：API 密钥无效或已过期，请检查提供商设置"
-    403 -> "无访问权限（403）：密钥被拒绝或无权访问该模型"
-    404 -> "接口不存在（404）：请检查基础地址与模型 ID"
-    429 -> "触发限流（429）：请求过频或余额不足，请稍后重试"
-    in 500..599 -> "服务端错误（$code）：服务暂时不可用，请稍后重试"
-    else -> "请求失败（$code）"
-}
+internal fun httpFailureMessage(code: Int): String = HttpFailure.message(code)

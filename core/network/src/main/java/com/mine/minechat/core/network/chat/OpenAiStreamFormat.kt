@@ -3,6 +3,8 @@ package com.mine.minechat.core.network.chat
 import com.mine.minechat.core.model.ChatStreamEvent
 import com.mine.minechat.core.model.ChatStreamRequest
 import com.mine.minechat.core.model.TokenUsage
+import com.mine.minechat.core.network.transport.Auth
+import com.mine.minechat.core.network.transport.Endpoint
 import com.mine.minechat.core.network.util.deepMerge
 import com.mine.minechat.core.network.util.withoutReservedKeys
 import com.mine.minechat.core.network.util.jsonArrayOrNull
@@ -26,8 +28,8 @@ private val FinishReasonPattern = Regex("\"finish_reason\"\\s*:\\s*\"")
 internal object OpenAiStreamFormat : ChatStreamFormat {
 
     override fun buildRequest(request: ChatStreamRequest): Request = Request.Builder()
-        .url("${streamBaseUrl(request.provider)}${streamPath(request.provider)}")
-        .addHeader("Authorization", "Bearer ${request.provider.apiKey.trim()}")
+        .url(Endpoint.url(request.provider))
+        .apply { Auth.headers(request.provider).forEach { (k, v) -> addHeader(k, v) } }
         .addHeader("Content-Type", "application/json")
         .post(body(request).toRequestBody(jsonMediaType()))
         .build()
