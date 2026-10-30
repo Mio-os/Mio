@@ -6,6 +6,7 @@ import com.mine.minechat.core.domain.repository.ImageGenerationRepository
 import com.mine.minechat.core.domain.repository.NetworkLogRepository
 import com.mine.minechat.core.domain.repository.RemoteModelRepository
 import com.mine.minechat.core.domain.repository.RerankRepository
+import com.mine.minechat.core.domain.repository.TtsRepository
 import com.mine.minechat.core.network.chat.ChatStreamRepositoryImpl
 import com.mine.minechat.core.network.debug.NetworkDebugInterceptor
 import com.mine.minechat.core.network.debug.NetworkLogStore
@@ -14,6 +15,7 @@ import com.mine.minechat.core.network.embedding.RerankRepositoryImpl
 import com.mine.minechat.core.network.http.HttpClients
 import com.mine.minechat.core.network.imagegen.ImageGenerationRepositoryImpl
 import com.mine.minechat.core.network.model.RemoteModelRepositoryImpl
+import com.mine.minechat.core.network.voice.TtsRepositoryImpl
 import okhttp3.OkHttpClient
 import org.koin.dsl.module
 
@@ -34,4 +36,6 @@ val networkModule = module {
     single<EmbeddingRepository> { EmbeddingRepositoryImpl(get()) }
     single<RerankRepository> { RerankRepositoryImpl(get()) }
     single<ImageGenerationRepository> { ImageGenerationRepositoryImpl(get()) }
+    // 语音合成（云端 HTTP，OpenAI 兼容 /audio/speech；L1 配置级，不含本地引擎）
+    single<TtsRepository> { TtsRepositoryImpl(get()) }
 }

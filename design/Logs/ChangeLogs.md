@@ -1,3 +1,16 @@
+## 2026-10-30 · 新：B6 语音 TTS 按新架构落地（架构验收 —— 零新增公共件）
+
+- **本方案最关键的验收**：B1–B5 都是「先建基础设施」，B6 才回答「这套东西能否被新能力直接吃下」。
+- **新增** `core:domain/repository/TtsRepository.kt`（接口，36 行）+ `core:network/voice/TtsRepositoryImpl.kt`（能力实现 + `buildTtsBody` 纯函数，121 行）+ `TtsBodyTest`（8 例）。**全部住能力层，transport/ 与 codec/ 下零新增**——`git status` 可验。
+- **复用清单**：地址 → `Endpoint.baseUrl`／鉴权 → `Auth.headers`（Bearer）／判错 → `HttpFailure.message`／音频字节 → 直接 `response.body.bytes()`。
+- **一条克制决定**：**没有**为「二进制响应」建 `BinaryResponse` codec 件——`body.bytes()` 是一个调用，不构成需要抽象的复杂度。方案 §3.3「不提前建空接口」的落地。
+- **载荷口径（均有测试钉住）**：恒四键 `{model, input, voice, response_format}`；**不发 `speed`**（各家默认语速不同，发了同一文本在不同服务上快慢不一）与 **`instructions`**（仅 gpt-4o-mini-tts 系支持，发给 tts-1 即 400）；`voice` 为空**省略该键**而非空串（空串在部分兼容层会被当作「查找名为空串的音色」而 400），判据用 `isNotBlank()` 非 `isNotEmpty()`；非 2xx **先读文本再吐人话**（语音失败多回 JSON 错误体，直接当音频返回会让上层拿到「看起来是音频」的字节，播放才发现无声）。
+- **知情项**：只做非流式（流式需播放层边收边播才有意义，管线未落地）；不做文本截断（上游硬上限 OpenAI 4096 / 硅基流动 128000，但截断责任在调用方——静默截断丢内容且用户无从知晓）。
+- **变异测试（改坏后已还原）**：多写一个 `speed` ⇒ 1/8 红；`isNotBlank()`→`isNotEmpty()` ⇒ 1/8 红。
+- **验收**：`:core:network:testDebugUnitTest` **18 文件 / 114 例 / 0 失败**（B6 前 106 例）；`:app:compileDebugKotlin` 绿；`lineGate` 绿。**未出包**。
+- **余项**：voice 能力接 UI（`feature:voice` 仍只有 M1 配置页骨架，端点编辑与播放链路未接）；`AsrRepository`（multipart，codec/request 的第一个真实消费方，届时再建）；L2/L3 协议（MiniMax hex / 火山 NDJSON）。
+- **文档**：方案 §9 增 B6 实施记录；台账 #60 结项状态；FILETREE 同步。
+
 ## 2026-10-30 · 重构：B4 抽 SSE 帧解码（只搬纯映射，传输骨架原地不动）
 
 - **新建 `core/network/codec/stream/SseFrameDecoder.kt`**（71 行）：`String(一行) → SseFrame`（Data / Done / Ignore），纯函数，无 IO / 无状态 / 不知道超时与取消的存在。
