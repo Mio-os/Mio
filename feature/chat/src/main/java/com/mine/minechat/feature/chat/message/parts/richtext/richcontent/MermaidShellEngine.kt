@@ -57,8 +57,22 @@ internal class MermaidShellEngine(
     private var bound: WebView? = null
     private val idGenerator = AtomicLong(0)
 
+    /**
+     * 本机 WebView 是否支持桥通道。**声明必须在 [init] 之前**——Kotlin 按声明顺序初始化，
+     * 若定义在 init 之后，init 里的赋值会被随后的 `= false` 覆盖掉（实测即如此）。
+     */
+    private var supported: Boolean = false
+
     init {
-        check(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) { "WebView 不支持 WebMessageListener（A 壳数据通道前提）" }
+        // ⚠ **不能在构造期 check 抛异常**：本引擎是 Koin single，App 启动时即被急切构造，
+        // 构造期一抛 = 整个进程起不来（真机实证：PEFM00 的 WebView 不支持 WEB_MESSAGE_LISTENER，
+        // 表现为 `Unable to create application ... WebView 不支持 WebMessageListener`，冷启动直接崩）。
+        //
+        // 正确语义 = **能力不足则降级**：这台设备渲染不了 mermaid，其它功能照常。
+        // 故这里只记一个标志，真正的拒绝推迟到 render()（那时才真正需要壳页通道）。
+        supported = runCatching {
+            WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
+        }.getOrDefault(false)
     }
 
     /** 壳页被顶掉/实例死亡：在飞任务即刻转失败 + 下次 render 重载壳（重载语义，非销毁）。 */
@@ -68,6 +82,11 @@ internal class MermaidShellEngine(
     }
 
     override suspend fun render(spec: RichRenderSpec, document: String?): RichSnapshotPayload {
+        // 能力门放这里而不是构造期：不支持时只让 mermaid 这块降级（可读异常由上层收容成
+        // 「此图无法渲染」），不影响 App 启动与其它功能。
+        if (!supported) {
+            error("此设备的 WebView 不支持 mermaid 渲染通道（WebMessageListener 缺席），该内容无法显示")
+        }
         if (document != null) error("mermaid 豁免定格通道（快照一屏化 D5）：SVG 矢量无交互状态可定格")
         if (spec.language != "mermaid") error("html 走 B 类直载通道（T7）；本引擎只管 mermaid")
         val webView = ensureBound()

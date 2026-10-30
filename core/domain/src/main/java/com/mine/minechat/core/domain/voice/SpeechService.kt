@@ -1,190 +1,136 @@
 package com.mine.minechat.core.domain.voice
 
 import com.mine.minechat.core.domain.repository.AsrRepository
-import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.TtsRepository
-import com.mine.minechat.core.domain.repository.VoiceSettingsRepository
-import com.mine.minechat.core.model.Provider
-import com.mine.minechat.core.model.VoiceSettings
+import com.mine.minechat.core.model.VoiceKind
+import com.mine.minechat.core.model.VoiceProfile
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * 语音合成编排：**配置 → 分段 → 逐段合成 →（缓存）→ 结果**。
+ * 语音编排：**配置 → 分段 → 逐段合成 / 转写**。
  *
- * 这一层是「逻辑处理」的主体，把四件彼此不知道对方存在的东西串起来：
- * - [VoiceSettingsRepository]：用哪个提供商/模型/音色/分段上限；
- * - [ProviderRepository]：拿到提供商实体（端点与密钥的唯一来源）；
- * - [TtsRepository]：真正发请求（core:network，不认识分段与配置）；
- * - [SpeechSoundCache]：同文本重复朗读不再花钱（可空，传 null 即不缓存）。
+ * ## 入参是 VoiceProfile，不是「全局配置」
  *
- * ## 为什么编排放 domain 而不是 network
+ * 语音配置是多条的（同提供商模型），每条自带 baseUrl/apiKey/model。调用方
+ * **必须显式传一条进来**——不提供「读全局当前配置」的便捷口，因为那会让
+ * 「用哪一条」变成隐式，将来挂载到助手/会话时反而要拆掉。
  *
- * 「长文要切几段、在哪切、要不要复用上次结果」都是业务规则；「怎么发一段」是传输细节。
- * 若把分段塞进 `TtsRepositoryImpl`，那个类就要同时懂配置、懂切分、懂缓存、懂请求——
- * 四个变化原因挤一处，正是传输层重构要消灭的形态。
+ * ## 下层只认 Provider，故这里做一次投影
  *
- * ## 失败语义
- *
- * **任一段失败即整体失败**（不跳过坏段）。朗读是线性消费，中间缺一段 = 这句话说了一半
- * 突然没了，用户会以为程序卡死；整体失败至少能给出明确错误。**已成功的段不写缓存**
- * （见下方逐段写缓存的注释），避免半截产物被下次误用。
- *
- * ## 取消
- *
- * 挂起函数在下一段边界停下；流式版本 collect 一停即不再发后续请求。
- * 已发出的请求已经计费，这是 TTS 的固有成本，不做补偿。
+ * [TtsRepository] / [AsrRepository] 的签名取 `Provider`（那是 core:network 的既有形状）。
+ * 这里把 [VoiceProfile] 投影成一个**临时** [Provider] 传下去——它的 type 恒 OpenAI
+ * （语音只走 OpenAI 兼容协议），baseUrl/apiKey 来自配置本身。
+ * 这样既复用了既有网络层，又不让语音配置与聊天提供商表产生任何关系。
  */
 class SpeechService(
     private val tts: TtsRepository,
     private val asr: AsrRepository,
-    private val settingsRepo: VoiceSettingsRepository,
-    private val providers: ProviderRepository,
-    /** 朗读缓存（同文本同配置直接复用字节）；null = 不缓存（测试或极端省空间场景）。 */
+    /** 朗读缓存（同文本同配置直接复用字节）；null = 不缓存。 */
     private val cache: SpeechSoundCache? = null,
 ) {
 
-    /**
-     * 同一份配置的并发朗读**串行化**：两个气泡同时点朗读时，避免同一段文本被并发合成两遍
-     * （既费钱又可能把缓存写坏）。粒度取「整个服务实例」而非「每段」——本机同时朗读的
-     * 场景本就极少，粗粒度换来的是绝不并发写同一缓存键。
-     */
+    /** 并发串行化：两处同时朗读时避免同段被合成两遍并写坏缓存。 */
     private val gate = Mutex()
 
     /**
      * 合成 [text] 为若干音频段（全量返回）。
      *
-     * @param progress 可选进度回调；不需要时传 null。
-     * @throws IllegalStateException 配置不完整（未选提供商/模型）或引用的提供商已删除——
-     *   两种都属「用户该去配一下」，文案必须指向配置页，不能是裸异常。
+     * @throws IllegalArgumentException 传入的配置不是 TTS 方向，或未填模型。
      */
     suspend fun synthesize(
+        profile: VoiceProfile,
         text: String,
         progress: ((SpeechProgress) -> Unit)? = null,
     ): SpeechResult = gate.withLock {
-        val job = prepare(text) ?: return SpeechResult(emptyList(), 0)
-        progress?.invoke(SpeechProgress.Segmented(job.segments.size, text.length))
+        requireProfile(profile, VoiceKind.TTS)
+        if (text.isBlank()) return SpeechResult(emptyList(), 0)
 
-        val out = ArrayList<SpeechSegment>(job.segments.size)
-        job.segments.forEachIndexed { index, segmentText ->
-            val audio = synthesizeSegment(job, index, segmentText)
-            out += SpeechSegment(segmentIndex = index, text = segmentText, audio = audio)
-            progress?.invoke(SpeechProgress.SegmentReady(index, index + 1, job.segments.size))
+        val segments = TextSegmenter.split(text, profile.maxCharsPerSegment)
+        if (segments.isEmpty()) return SpeechResult(emptyList(), 0)
+        progress?.invoke(SpeechProgress.Segmented(segments.size, text.length))
+
+        val out = ArrayList<SpeechSegment>(segments.size)
+        segments.forEachIndexed { index, segmentText ->
+            out += SpeechSegment(index, segmentText, synthesizeSegment(profile, index, segmentText))
+            progress?.invoke(SpeechProgress.SegmentReady(index, index + 1, segments.size))
         }
         SpeechResult(out, text.length)
     }
 
-    /**
-     * 同上，但以**冷流**逐段吐出：合成一段发一段，调用方可边收边播。
-     *
-     * 与 [synthesize] 共用 [prepare] 与 [synthesizeSegment]，**只有时机不同**——
-     * 流式让播放层在收到第 1 段时就能开声，不必等全文合成完。
-     */
-    fun synthesizeStream(text: String): Flow<SpeechSegment> = flow {
-        val job = prepare(text) ?: return@flow
-        job.segments.forEachIndexed { index, segmentText ->
-            emit(SpeechSegment(index, segmentText, synthesizeSegment(job, index, segmentText)))
+    /** 同上但逐段吐出（合成一段发一段，调用方可边收边播）。 */
+    fun synthesizeStream(profile: VoiceProfile, text: String): Flow<SpeechSegment> = flow {
+        requireProfile(profile, VoiceKind.TTS)
+        if (text.isBlank()) return@flow
+        TextSegmenter.split(text, profile.maxCharsPerSegment).forEachIndexed { index, segmentText ->
+            emit(SpeechSegment(index, segmentText, synthesizeSegment(profile, index, segmentText)))
         }
     }
-
-    /** 已切好的合成任务：配置 + 提供商 + 段落，避免两处入口各算一遍。 */
-    private class Planned(
-        val provider: Provider,
-        val settings: VoiceSettings,
-        val segments: List<String>,
-    )
-
-    private suspend fun prepare(text: String): Planned? {
-        if (text.isBlank()) return null
-        val settings = settingsRepo.settings.first()
-        val provider = resolveTtsProvider(settings)
-        val segments = TextSegmenter.split(text, settings.ttsMaxCharsPerSegment)
-        if (segments.isEmpty()) return null
-        return Planned(provider, settings, segments)
-    }
-
-    /**
-     * 合成单段，命中缓存则直接复用。
-     *
-     * **缓存只在段成功后写入**：失败段不落盘，下次重试会重新请求而不是读到半截产物。
-     */
-    private suspend fun synthesizeSegment(planned: Planned, index: Int, segmentText: String): ByteArray {
-        val key = cache?.let {
-            SpeechCacheKey.of(
-                text = segmentText,
-                providerId = planned.provider.id,
-                model = planned.settings.ttsModel,
-                voice = planned.settings.ttsVoice,
-                format = planned.settings.ttsFormat,
-                maxCharsPerSegment = planned.settings.ttsMaxCharsPerSegment,
-            )
-        }
-
-        if (cache != null && key != null) {
-            val hit = cache.read(key)
-            // 命中是正常路径，按 MineLog 契约（热路径成功分支禁止打日志）不记；
-            // 只在 miss 时顺流往下走，无日志开销。
-            if (hit != null) return hit
-        }
-
-        val audio = tts.synthesize(
-            provider = planned.provider,
-            modelName = planned.settings.ttsModel,
-            voice = planned.settings.ttsVoice,
-            text = segmentText,
-            responseFormat = planned.settings.ttsFormat,
-        )
-        if (cache != null && key != null) cache.write(key, audio)
-        return audio
-    }
-
-    /** 解析 TTS 提供商：未配置 / 引用悬空都给**可行动**的文案。 */
-    private suspend fun resolveTtsProvider(settings: VoiceSettings): Provider {
-        if (!settings.ttsReady) {
-            error("语音合成未配置：请先在「设置 › 功能配置 › 语音」选择提供商与模型")
-        }
-        return providers.getById(settings.ttsProviderId)
-            ?: error("语音合成引用的提供商已删除：请重新选择（原 id=${settings.ttsProviderId}）")
-    }
-
-    // ---- 语音识别（ASR） ----
 
     /**
      * 把一段音频转成文字（云端 HTTP，无本地模型）。
      *
-     * 与合成相反的方向：合成是「文本 → 字节」，这里是「字节 → 文本」。
-     * 同样只负责**编排**（取配置 → 解析提供商 → 交给 [AsrRepository]），不做音频处理。
-     *
-     * @param audio 音频字节；容器格式由 [fileName] 的扩展名表达（wav 兼容面最广）。
-     * @param language 语种提示，空串 = 由服务端自动判定。中文场景建议传 `zh`——
-     *   不传时中英混杂的句子更容易被误判成英文并输出英文。
-     * @param prompt 可选提示（角色名、专有名词），能明显改善生僻词识别；
-     *   ⚠ 仅部分模型支持（`gpt-4o-transcribe-diarize` 不支持，传了 400）。
-     * @return 识别文本，可能为空串（静音/没听到 ≠ 失败）。
-     * @throws IllegalStateException 配置不完整或引用悬空（文案指向配置页）。
+     * @param language 语种提示（`zh` / `en`…），空串 = 服务端自动判定。
+     *   中文场景建议传 `zh`——不传时中英混杂的句子更容易被判成英文。
+     * @param prompt 可选提示（角色名、专有名词），能改善生僻词识别。
      */
     suspend fun transcribe(
+        profile: VoiceProfile,
         audio: ByteArray,
         fileName: String = "audio.wav",
         language: String = "",
         prompt: String = "",
     ): String {
-        val settings = settingsRepo.settings.first()
-        if (!settings.asrReady) {
-            error("语音识别未配置：请先在「设置 › 功能配置 › 语音」选择提供商与模型")
-        }
-        val provider = providers.getById(settings.asrProviderId)
-            ?: error("语音识别引用的提供商已删除：请重新选择（原 id=${settings.asrProviderId}）")
+        requireProfile(profile, VoiceKind.ASR)
         return asr.transcribe(
-            provider = provider,
-            modelName = settings.asrModel,
+            provider = profile.asProvider(),
+            modelName = profile.model,
             audio = audio,
             fileName = fileName,
             language = language,
             prompt = prompt,
         )
+    }
+
+    /** 合成单段，命中缓存则直接复用。**只在成功后写缓存**（失败段不落盘，重试会重新请求）。 */
+    private suspend fun synthesizeSegment(profile: VoiceProfile, index: Int, text: String): ByteArray {
+        val key = cache?.let {
+            SpeechCacheKey.of(
+                text = text,
+                providerId = profile.id,
+                model = profile.model,
+                voice = profile.voice,
+                format = profile.format,
+                maxCharsPerSegment = profile.maxCharsPerSegment,
+            )
+        }
+        if (cache != null && key != null) {
+            cache.read(key)?.let { return it }
+        }
+        val audio = tts.synthesize(
+            provider = profile.asProvider(),
+            modelName = profile.model,
+            voice = profile.voice,
+            text = text,
+            responseFormat = profile.format,
+        )
+        if (cache != null && key != null) cache.write(key, audio)
+        return audio
+    }
+
+    /** 方向与必填校验：错误在入口就炸，不让它变成「请求发出去了才发现不对」。 */
+    private fun requireProfile(profile: VoiceProfile, expected: VoiceKind) {
+        require(profile.kind == expected) {
+            "这条语音配置是${profile.kind.label()}方向，不能用于${expected.label()}"
+        }
+        require(profile.model.isNotBlank()) { "语音配置「${profile.displayName}」未填模型" }
+        require(profile.effectiveBaseUrl.isNotBlank()) { "语音配置「${profile.displayName}」未填服务地址" }
+    }
+
+    private fun VoiceKind.label(): String = when (this) {
+        VoiceKind.TTS -> "语音合成"
+        VoiceKind.ASR -> "语音识别"
     }
 }

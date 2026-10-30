@@ -1,32 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 语音服务页（设置 › 功能配置 › 语音） -->
+    <!-- 语音配置页（设置 › 功能配置 › 语音） -->
     <string name="voice_title">语音</string>
-    <string name="voice_page_hint">语音合成与识别均走云端 HTTP，端点与密钥取自下方选中的提供商</string>
 
-    <!-- 两个方向的分区标题 -->
+    <!-- 两个方向的页签标题 -->
     <string name="voice_tts_section">语音合成</string>
     <string name="voice_asr_section">语音识别</string>
 
-    <!-- 行标题 -->
-    <string name="voice_provider">提供商</string>
-    <string name="voice_model">模型</string>
-    <string name="voice_tts_voice">音色</string>
-    <string name="voice_tts_output">输出</string>
-    <string name="voice_tts_format">音频格式</string>
-    <string name="voice_tts_max_chars">单段字符上限</string>
+    <!-- 顶栏与列表 -->
+    <string name="voice_add">新建配置</string>
+    <string name="voice_empty">暂无语音配置，点击右上角 + 新建</string>
+    <string name="voice_delete">删除</string>
+    <string name="voice_no_api_key">无密钥</string>
 
-    <!-- 占位与提示 -->
-    <string name="voice_not_selected">未选择</string>
-    <string name="voice_unset">不使用</string>
-    <string name="voice_model_hint">点击选择或手动填写</string>
+    <!-- 新建弹窗 -->
+    <string name="voice_create_title">新建语音配置</string>
+    <string name="voice_create_name">名称</string>
+    <string name="voice_create_name_placeholder">如 硅基流动-中文女声</string>
+    <string name="voice_model">模型</string>
     <string name="voice_model_placeholder">如 tts-1 / FunAudioLLM/CosyVoice2-0.5B</string>
     <string name="voice_asr_model_placeholder">如 whisper-1 / FunAudioLLM/SenseVoiceSmall</string>
-    <string name="voice_tts_voice_placeholder">留空则用服务端默认音色</string>
-    <string name="voice_tts_max_chars_hint">超长文本按此上限分段合成（%1$d – %2$d）</string>
-    <string name="voice_pick_provider">选择提供商</string>
+    <string name="voice_create_base_url">服务地址</string>
+    <string name="voice_create_api_key">API 密钥</string>
+    <string name="voice_create_api_key_hint">留空则不带鉴权（自建服务常见）</string>
+    <string name="voice_create_submit">创建</string>
+    <string name="voice_create_cancel">取消</string>
 
-    <!-- 接入状态 -->
-    <string name="voice_status_ready">已配置，可以使用</string>
-    <string name="voice_status_not_ready">未配置：选择提供商并填写模型后可用</string>
+    <!-- 删除确认 -->
+    <string name="voice_delete_title">删除语音配置</string>
+    <string name="voice_delete_message">确定删除「%1$s」吗？删除后无法恢复。</string>
 </resources>

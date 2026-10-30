@@ -1,3 +1,13 @@
+## 2026-10-30 · 改：五个页签页开启横向翻页（用户要求「有这功能的页面都能左右滑」）
+
+- **用户实测**：语音页空态下无法左右滑动。查明**不是 bug**——`SettingsTabsPage` 的横拖由 `swipeable` 参数控制，默认 `false`（走 `AnimatedContent`，只有点药丸能切、无手势）。此前全项目**只有全局配置页**开了它。
+- **逐个核对全部 16 个 `SettingsTabsPage` 调用点**，按 `swipeable` 的手势仲裁红线判定（含 `CursorFollowTextField` / 多行 `EditorTextField` 的页面禁用——框内竖滚会被 Pager 横向仲裁抢走，2026-10-25 McpServerDetail 实测定案）。
+- **本次开启 4 页**（均为纯列表，content 内无框内可滚输入框）：`voice`（新建/删除是独立弹窗，不在 Pager 内）、`memory`（可拖拽列表是**长按纵向**，与横向不冲突；文件编辑是独立整页）、`tools`（工具集合：本地工具 + MCP 两个纯列表）、`promptInjection`（预设/世界书/正则三个纯 ListHost）。
+- **确认不开的 9 页**（追入 TabBody 逐个核实含可滚输入框，硬红线）：`KnowledgeDetail`（配置页签 2 处）、`WorldBookEntry`（条目编辑 4 处 + 激活页签 3 处）、`PresetEntry`（条目编辑 4 处）、`AssistantThinking`（模板区 1 处）、`WorldBookDetail`（条目页签）、`ProviderDetail`（配置页签 4 处）、`WorkEnvDetail`（设置页签 1 处）、`McpServerDetail`（既定案）、`PresetDetail`（配置 1 处 + 模板 1 处）。
+- **顺带核实**：`SwipeableTabsContent` 横滑落定会回写 `selectedTab`（契约见该文件 ③），故工具集合页「+ 只在 MCP 段显示」的顶栏逻辑在 Pager 下照常正确——不会出现「滑到 MCP 但 + 不出现」。
+- **验收**：`:app:compileDebugKotlin` 绿；`:feature:voice:testDebugUnitTest` 10 例绿；`:core:designsystem:testDebugUnitTest` 绿；`lineGate` 硬门绿。**按用户令未出包**。
+- ⚠ **后续约束**：这四页若将来在 content 内加入 `CursorFollowTextField` / 多行 `EditorTextField`，**必须把 `swipeable` 关掉**（已在各处代码注释里写明）。
+
 ## 2026-10-30 · 新：语音配置页接线（此前是死页面，填什么都不生效）
 
 - **问题**：`feature:voice` 此前是**死页面**——`VoiceUiState` 用的还是遗留 `ttsEndpoint/asrEndpoint` 字符串字段，与真实配置模型（`ttsProviderId/asrProviderId/asrModel`）对不上；`VoiceViewModel` 是空类、不注入任何依赖。**用户填任何东西都写不进任何地方。**

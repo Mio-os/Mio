@@ -71,6 +71,9 @@ fun PromptInjectionScreen(
         selectedTab = tab,
         onTabSelect = { tab = it },
         horizontalPadding = true,
+        // 横拖翻页：三个 Host 都是纯列表（预设 / 世界书 / 正则组），
+        // 条目编辑是独立整页、不在本 Pager 里 ⇒ 满足手势仲裁红线。
+        swipeable = true,
     ) { animatedTab ->
         when (animatedTab) {
             0 -> PresetListHost(

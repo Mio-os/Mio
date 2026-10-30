@@ -66,7 +66,9 @@ class TtsRepositoryImpl(
             error("语音合成目前仅支持 OpenAI 兼容提供商（当前：${provider.type.name}）")
         }
         postAudio(
-            url = "${Endpoint.baseUrl(provider)}/audio/speech",
+            // 端点走 provider.path（语音配置自带 effectivePath，默认 /audio/speech）；
+            // 不再硬编码路径——否则用户在语音配置里改 path 会被这里静默无视。
+            url = Endpoint.baseUrl(provider) + Endpoint.path(provider),
             provider = provider,
             payload = buildTtsBody(modelName, voice, text, responseFormat),
         )

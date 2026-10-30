@@ -1,4 +1,4 @@
-package com.mine.minechat.core.repository.di
+﻿package com.mine.minechat.core.repository.di
 
 import com.mine.minechat.core.database.di.databaseModule
 import com.mine.minechat.core.datastore.di.dataStoreModule
@@ -19,7 +19,7 @@ import com.mine.minechat.core.domain.repository.StorageStatsRepository
 import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
 import com.mine.minechat.core.domain.repository.ToolSettingsRepository
 import com.mine.minechat.core.domain.repository.UsageStatsRepository
-import com.mine.minechat.core.domain.repository.VoiceSettingsRepository
+import com.mine.minechat.core.domain.repository.VoiceProfilesRepository
 import com.mine.minechat.core.domain.repository.WorldBookRepository
 import com.mine.minechat.core.network.di.networkModule
 import com.mine.minechat.core.repository.AssistantRepositoryImpl
@@ -40,7 +40,7 @@ import com.mine.minechat.core.repository.StorageStatsRepositoryImpl
 import com.mine.minechat.core.repository.ToolDescriptionRepositoryImpl
 import com.mine.minechat.core.repository.ToolSettingsRepositoryImpl
 import com.mine.minechat.core.repository.UsageStatsRepositoryImpl
-import com.mine.minechat.core.repository.VoiceSettingsRepositoryImpl
+import com.mine.minechat.core.repository.VoiceProfilesRepositoryImpl
 import com.mine.minechat.core.repository.WorldBookRepositoryImpl
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
@@ -74,6 +74,6 @@ val repositoryModule = module {
     single<WorldBookRepository> { WorldBookRepositoryImpl(get(), get()) }
     single<RegexRepository> { RegexRepositoryImpl(get(), get()) }
     single<RegexGroupRepository> { RegexGroupRepositoryImpl(get(), get(), get()) }
-    // 语音配置（TTS/ASR 用哪个提供商·模型·音色·分段上限；端点与密钥从 Provider 取，不另存）
-    single<VoiceSettingsRepository> { VoiceSettingsRepositoryImpl(get()) }
+    // 语音配置列表（TTS/ASR 各自的独立配置，每条自带 baseUrl/apiKey/model；DataStore JSON 数组）
+    single<VoiceProfilesRepository> { VoiceProfilesRepositoryImpl(get()) }
 }

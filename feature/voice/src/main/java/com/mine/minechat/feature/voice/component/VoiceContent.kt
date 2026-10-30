@@ -1,166 +1,170 @@
 package com.mine.minechat.feature.voice.component
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
-import com.mine.minechat.core.designsystem.component.CardGroup
-import com.mine.minechat.core.designsystem.component.EditorTextField
-import com.mine.minechat.core.designsystem.component.SettingsPage
+import com.mine.minechat.core.designsystem.component.EntityActionSheet
+import com.mine.minechat.core.designsystem.component.EntityCard
+import com.mine.minechat.core.designsystem.component.EmptyStateHint
+import com.mine.minechat.core.designsystem.component.SettingsTabsPage
+import com.mine.minechat.core.designsystem.component.SheetAction
+import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
-import com.mine.minechat.core.model.VoiceSettings
+import com.mine.minechat.core.model.VoiceKind
+import com.mine.minechat.core.model.VoiceProfile
 import com.mine.minechat.feature.voice.R
 import com.mine.minechat.feature.voice.VoiceUiState
+import com.mine.minechat.feature.voice.component.VoiceTargetForTab
 
 /**
- * 语音服务页内容（无状态：只收 [state] + 回调）。
+ * 语音配置页内容（与**提供商列表页同构**）。
  *
- * 两个方向各一个分区：**语音合成（TTS，出声）** 与 **语音识别（ASR，出字）**。
- * 每区三行：提供商（选）、模型（可手填）、以及 TTS 特有的音色/格式/分段。
+ * ## 布局
  *
- * ## 为什么模型是「输入框 + 候选」而不是纯下拉
+ * ```
+ * 语音                        [ + ]     ← 顶栏右上加号 = 新建（当前页签的方向）
+ * [ ●空 ]  ┌ 语音合成 │ 语音识别 ┐  [ ●空 ]   ← 底部药丸页签（两侧圆暂空）
+ *          └──────────────────┘
+ *    ┌────────────────────────────┐
+ *    │ 硅基流动-中文女声          ⋮ │   ← EntityCard + 三点
+ *    │ OpenAI 兼容 · CosyVoice2   │
+ *    └────────────────────────────┘
+ * ```
  *
- * 语音模型名通常不在明文模型表里（`FunAudioLLM/SenseVoiceSmall`、`whisper-1` 之类
- * 未必挂载成 chat 模型）。纯下拉会让「接一个自定义部署」变成不可能；
- * 纯输入框则让人不确定该填什么。两者并存：候选给参考，输入框给自由。
+ * 每个卡片 = 一条可挂载的语音配置。三点 → 删除（将来加「编辑」「设为默认」）。
  *
- * ## 未接入时的提示
+ * ## 数据按页签可寻址
  *
- * 提供商没选时，模型行禁用并提示「请先选择提供商」——不给一个填了也没用的框。
+ * 内容回调的 `animatedTab` 是**该副本自己的页签字号**（离场副本拿旧值、进场副本拿新值）。
+ * 若两页都读「当前页签」这一单一投影，离场那页会在点击瞬间被换成新页签数据，
+ * 表现为内容原地蒸发/冒出后才滑空动画。故这里用 `animatedTab` 取各自列表。
  */
 @Composable
 internal fun VoiceContent(
     state: VoiceUiState,
     onBack: () -> Unit,
-    actions: VoiceActions,
+    onAddClick: (VoiceKind) -> Unit,
+    onDeleteRequest: (VoiceProfile) -> Unit,
 ) {
-    SettingsPage(
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var menuFor by remember { mutableStateOf<VoiceProfile?>(null) }
+    val kind = VoiceTargetForTab(tab)
+
+    SettingsTabsPage(
         title = stringResource(R.string.voice_title),
         onBack = onBack,
-    ) {
-        Text(
-            text = stringResource(R.string.voice_page_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        TtsSection(state = state, actions = actions)
-        AsrSection(state = state, actions = actions)
-    }
-}
-
-/** 语音合成分区。 */
-@Composable
-private fun TtsSection(state: VoiceUiState, actions: VoiceActions) {
-    val settings = state.settings
-    CardGroup(title = { Text(stringResource(R.string.voice_tts_section)) }) {
-        item(
-            onClick = { actions.openProvider(VoiceTarget.Tts) },
-            headlineContent = { Text(stringResource(R.string.voice_provider)) },
-            supportingContent = {
-                Text(state.ttsProviderName ?: stringResource(R.string.voice_not_selected))
-            },
-        )
-        item(
-            onClick = { actions.openModel(VoiceTarget.Tts) },
-            headlineContent = { Text(stringResource(R.string.voice_model)) },
-            supportingContent = {
-                Text(settings.ttsModel.ifBlank { stringResource(R.string.voice_model_hint) })
-            },
-        )
-    }
-
-    // 模型名可手填：候选里没有的（自定义部署）也必须能填进去
-    EditorTextField(
-        label = stringResource(R.string.voice_model),
-        value = settings.ttsModel,
-        onValueChange = actions.onTtsModelChange,
-        placeholder = stringResource(R.string.voice_model_placeholder),
-    )
-
-    EditorTextField(
-        label = stringResource(R.string.voice_tts_voice),
-        value = settings.ttsVoice,
-        onValueChange = actions.onTtsVoiceChange,
-        placeholder = stringResource(R.string.voice_tts_voice_placeholder),
-    )
-
-    CardGroup(title = { Text(stringResource(R.string.voice_tts_output)) }) {
-        item(
-            onClick = { actions.openFormat() },
-            headlineContent = { Text(stringResource(R.string.voice_tts_format)) },
-            supportingContent = { Text(settings.ttsFormat.uppercase()) },
-        )
-    }
-
-    EditorTextField(
-        label = stringResource(R.string.voice_tts_max_chars),
-        value = settings.ttsMaxCharsPerSegment.toString(),
-        onValueChange = actions.onTtsMaxCharsChange,
-        keyboardType = KeyboardType.Number,
-        supportingText = stringResource(
-            R.string.voice_tts_max_chars_hint,
-            VoiceSettings.MIN_CHARS_PER_SEGMENT,
-            VoiceSettings.MAX_CHARS_PER_SEGMENT,
+        tabs = listOf(
+            stringResource(R.string.voice_tts_section),
+            stringResource(R.string.voice_asr_section),
         ),
-    )
-
-    VoiceStatusLine(ready = state.ttsReady)
-}
-
-/** 语音识别分区。 */
-@Composable
-private fun AsrSection(state: VoiceUiState, actions: VoiceActions) {
-    val settings = state.settings
-    CardGroup(title = { Text(stringResource(R.string.voice_asr_section)) }) {
-        item(
-            onClick = { actions.openProvider(VoiceTarget.Asr) },
-            headlineContent = { Text(stringResource(R.string.voice_provider)) },
-            supportingContent = {
-                Text(state.asrProviderName ?: stringResource(R.string.voice_not_selected))
-            },
-        )
-        item(
-            onClick = { actions.openModel(VoiceTarget.Asr) },
-            headlineContent = { Text(stringResource(R.string.voice_model)) },
-            supportingContent = {
-                Text(settings.asrModel.ifBlank { stringResource(R.string.voice_model_hint) })
-            },
+        selectedTab = tab,
+        onTabSelect = { tab = it },
+        horizontalPadding = true,
+        // 横拖翻页：本页只有列表卡片 + 独立弹窗，**无框内可滚输入框**，
+        // 满足 `swipeable` 的手势仲裁红线（见 SettingsTabsPage KDoc）。
+        // 将来若在本页 content 里加 CursorFollowTextField / 多行 EditorTextField，必须关掉它。
+        swipeable = true,
+        topBarActions = {
+            IconButton(onClick = { onAddClick(kind) }) {
+                Icon(
+                    imageVector = AppIcons.Add,
+                    contentDescription = stringResource(R.string.voice_add),
+                )
+            }
+        },
+        bottomBarLeading = {},
+        bottomBarTrailing = {},
+    ) { animatedTab ->
+        // 这一份副本自己的方向（骨架契约，见函数 KDoc）
+        val pageKind = VoiceTargetForTab(animatedTab)
+        VoiceProfileList(
+            profiles = state.profilesOf(pageKind),
+            onMoreClick = { menuFor = it },
         )
     }
 
-    EditorTextField(
-        label = stringResource(R.string.voice_model),
-        value = settings.asrModel,
-        onValueChange = actions.onAsrModelChange,
-        placeholder = stringResource(R.string.voice_asr_model_placeholder),
-    )
-
-    VoiceStatusLine(ready = state.asrReady)
-}
-
-/** 一行接入状态：绿=可用、灰=未配置。 */
-@Composable
-private fun VoiceStatusLine(ready: Boolean) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
-    ) {
-        Text(
-            text = stringResource(
-                if (ready) R.string.voice_status_ready else R.string.voice_status_not_ready,
+    menuFor?.let { target ->
+        EntityActionSheet(
+            title = target.displayName,
+            actions = listOf(
+                SheetAction(
+                    icon = AppIcons.Settings_Delete,
+                    label = stringResource(R.string.voice_delete),
+                    destructive = true,
+                    onClick = {
+                        onDeleteRequest(target)
+                        menuFor = null
+                    },
+                ),
             ),
-            style = MaterialTheme.typography.labelMedium,
-            color = if (ready) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
+            onDismiss = { menuFor = null },
         )
     }
 }
+
+/**
+ * 单页签的列表体。
+ *
+ * 空态用公共 [EmptyStateHint]（§3.8：整页列表空态双轴居中，文案带下一步动作）。
+ * 列表用 `verticalScroll + Column` 而不是 LazyColumn——条数是个位数量级，
+ * 且骨架的页签体本身已提供滚动上下文，再叠 LazyColumn 是同向嵌套（必崩）。
+ */
+@Composable
+private fun VoiceProfileList(
+    profiles: List<VoiceProfile>,
+    onMoreClick: (VoiceProfile) -> Unit,
+) {
+    if (profiles.isEmpty()) {
+        EmptyStateHint(
+            text = stringResource(R.string.voice_empty),
+            modifier = Modifier.fillMaxSize(),
+        )
+        return
+    }
+    androidx.compose.foundation.layout.Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = Dimens.segmentTabClearance),
+        verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+    ) {
+        profiles.forEach { profile ->
+            EntityCard(
+                title = profile.displayName,
+                subtitle = profileSubtitle(profile),
+                // 详情/编辑页尚未做：点击暂为空操作（三点菜单的删除已可用）。
+                // 将来加编辑页时，把这里换成 onProfileClick(profile.id) 即可。
+                onClick = {},
+                onMore = { onMoreClick(profile) },
+            )
+        }
+    }
+}
+
+/**
+ * 卡片副标题：模型名 + 是否已配密钥。
+ *
+ * 显示模型名而不是 baseUrl——用户更关心「这条配的是哪个模型」；
+ * `apiKey` 为空时标注「无密钥」（自建服务常常不鉴权，不是错误，但要让人看出来）。
+ */
+@Composable
+private fun profileSubtitle(profile: VoiceProfile): String = buildList {
+    add(profile.model)
+    if (profile.apiKey.isBlank()) add(stringResource(R.string.voice_no_api_key))
+    if (profile.voice.isNotBlank()) add(profile.voice)
+}.joinToString(" · ")

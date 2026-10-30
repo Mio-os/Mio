@@ -55,6 +55,9 @@ internal fun AssistantMemoryContent(
         selectedTab = tab,
         onTabSelect = onTabSelect,
         horizontalPadding = true,
+        // 横拖翻页：记忆页只有可拖拽列表卡（拖拽是**长按纵向**，与横向 Pager 不冲突）
+        // 与弹窗，**content 内无框内可滚输入框**（文件编辑是独立整页，不在 Pager 里）。
+        swipeable = true,
         // 顶栏只留「新建」；历史/手动沉淀挪到底部两圆
         topBarActions = {
             IconButton(onClick = onAddFile) {

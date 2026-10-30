@@ -1,17 +1,12 @@
 ﻿package com.mine.minechat.feature.voice
 
-import com.mine.minechat.core.domain.repository.ModelRepository
-import com.mine.minechat.core.domain.repository.ProviderRepository
-import com.mine.minechat.core.domain.repository.VoiceSettingsRepository
-import com.mine.minechat.core.model.ModelInfo
-import com.mine.minechat.core.model.Provider
-import com.mine.minechat.core.model.ProviderType
-import com.mine.minechat.core.model.VoiceSettings
+import com.mine.minechat.core.domain.repository.VoiceProfilesRepository
+import com.mine.minechat.core.model.VoiceKind
+import com.mine.minechat.core.model.VoiceProfile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -21,7 +16,6 @@ import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -29,14 +23,11 @@ import org.junit.jupiter.api.Test
 /**
  * 语音配置页 VM 契约测试。
  *
- * 钉的是三条**改错也不报错、只表现为「填了没生效」**的性质：
- * 1. 每个写口**只动自己那一键**（顺手清别的键 = 用户改了音色发现模型没了）；
- * 2. 分段上限**超界被夹取**（写 0 若原样落盘，分段器会直接抛）；
- * 3. 两个方向的就绪判据**互相独立**（只配了 TTS，ASR 仍应显示未配置）。
- *
- * 用内存 fake 而非 mock 框架：三条性质都关于「最终状态」，用状态快照断言最直接。
- * 读状态用 `first()`——`uiState` 是 `WhileSubscribed` 的 StateFlow，直接用 `.value`
- * 拿到的是 initialValue（未订阅不计算），那是假值。
+ * 钉三条**改错也不报错、只表现为「配置丢了/串了」**的性质：
+ * 1. **增删不丢已有配置**——写口是「整体回写」，若取当前值的方式错了
+ *    （比如用 `uiState.value` 这个 WhileSubscribed 的 initialValue），会把表里已有的全部抹掉；
+ * 2. **两个方向互不串**——新建 TTS 不该出现在 ASR 列表里；
+ * 3. **新建补默认值**——基址/路径留空时填该方向默认，否则请求会打到错误端点。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class VoiceViewModelTest {
@@ -49,239 +40,179 @@ class VoiceViewModelTest {
     @AfterEach
     fun tearDown() = Dispatchers.resetMain()
 
-    // ---- fakes ----
-
-    /** 内存版配置仓库：写口直接改快照并推流，行为与 DataStore 版一致（只少一次落盘）。 */
-    private class FakeVoiceSettings(initial: VoiceSettings = VoiceSettings()) : VoiceSettingsRepository {
+    private class FakeRepo(initial: List<VoiceProfile> = emptyList()) : VoiceProfilesRepository {
         val state = MutableStateFlow(initial)
-        override val settings: Flow<VoiceSettings> = state
-
-        override suspend fun setTtsProvider(providerId: String) {
-            state.value = state.value.copy(ttsProviderId = providerId)
-        }
-
-        override suspend fun setTtsModel(model: String) {
-            state.value = state.value.copy(ttsModel = model)
-        }
-
-        override suspend fun setTtsVoice(voice: String) {
-            state.value = state.value.copy(ttsVoice = voice)
-        }
-
-        override suspend fun setTtsFormat(format: String) {
-            state.value = state.value.copy(ttsFormat = format)
-        }
-
-        override suspend fun setTtsMaxChars(raw: Int) {
-            // 与真实实现同款夹取（VoiceSettingsDataStore.setTtsMaxChars）
-            state.value = state.value.copy(
-                ttsMaxCharsPerSegment = raw.coerceIn(
-                    VoiceSettings.MIN_CHARS_PER_SEGMENT,
-                    VoiceSettings.MAX_CHARS_PER_SEGMENT,
-                ),
-            )
-        }
-
-        override suspend fun setAsrProvider(providerId: String) {
-            state.value = state.value.copy(asrProviderId = providerId)
-        }
-
-        override suspend fun setAsrModel(model: String) {
-            state.value = state.value.copy(asrModel = model)
+        override val profiles: Flow<List<VoiceProfile>> = state
+        override suspend fun save(profiles: List<VoiceProfile>) {
+            state.value = profiles
         }
     }
-
-    private class FakeProviders(private val items: List<Provider>) : ProviderRepository {
-        override val providers: Flow<List<Provider>> = MutableStateFlow(items)
-        override suspend fun getById(id: String): Provider? = items.firstOrNull { it.id == id }
-        override suspend fun upsert(provider: Provider) = Unit
-        override suspend fun delete(id: String) = Unit
-        override suspend fun reorder(orderedIds: List<String>) = Unit
-    }
-
-    private class FakeModels(private val items: List<ModelInfo>) : ModelRepository {
-        override val models: Flow<List<ModelInfo>> = MutableStateFlow(items)
-        override fun modelsSnapshot(): List<ModelInfo> = items
-        override suspend fun getById(id: String): ModelInfo? = items.firstOrNull { it.id == id }
-        override suspend fun getByProvider(providerId: String): List<ModelInfo> =
-            items.filter { it.providerId == providerId }
-        override suspend fun upsert(model: ModelInfo) = Unit
-        override suspend fun delete(id: String) = Unit
-    }
-
-    // ---- fixtures ----
-
-    private val provider = Provider(
-        id = "p1",
-        name = "我的服务",
-        type = ProviderType.OpenAI,
-        baseUrl = "https://api.example.com/v1",
-        apiKey = "sk-x",
-    )
-
-    private fun vm(
-        initial: VoiceSettings = VoiceSettings(),
-        providers: List<Provider> = listOf(provider),
-        models: List<ModelInfo> = emptyList(),
-        repo: FakeVoiceSettings = FakeVoiceSettings(initial),
-    ): Pair<VoiceViewModel, FakeVoiceSettings> = VoiceViewModel(
-        voiceSettingsRepo = repo,
-        providers = FakeProviders(providers),
-        models = FakeModels(models),
-    ) to repo
 
     /**
-     * 读 **计算后** 的 uiState。
+     * 读**计算后**的 uiState。
      *
-     * ⚠ 不能 `uiState.first()`：`uiState` 是 `stateIn(WhileSubscribed, initialValue=…)` 的 StateFlow，
-     * `first()` 会**立刻返回当前值**（= initialValue 那个空状态），combine 根本没跑，
-     * 于是「只配了 TTS 应就绪」这类断言全假红。必须先订阅、推进到闲置让 combine 发出，
-     * 再读 `.value`。
+     * ⚠ 两个坑叠在一起，都踩过：
+     * 1. 不能 `uiState.first()`——`stateIn(WhileSubscribed, initialValue)` 的 StateFlow
+     *    在无订阅时停在 `initialValue`（空状态），`first()` 立刻返回它，combine 从未运行；
+     * 2. **`advanceUntilIdle()` 也不会让 WhileSubscribed 启动**——它只推进已排队的任务，
+     *    而「启动上游」这一步需要先有真实订阅。故必须先 `launch` 收集（产生订阅），
+     *    再 `advanceUntilIdle()` 让 combine 真正算出值。实测：少了订阅这一环，
+     *    `uiState.value` 永远是空列表，断言全假红且看不出原因。
      */
-    private suspend fun TestScope.evaluatedState(viewModel: VoiceViewModel): VoiceUiState {
-        val job = backgroundScope.launch { viewModel.uiState.collect {} }
+    /**
+     * 读 uiState。
+     *
+     * VM 现在自持一个 MutableStateFlow（init 里镜像仓库流），故 uiState.value **恒为真值**，
+     * 不再依赖「有人在收集」。只需 dvanceUntilIdle() 让 init 的收集器与 save 跑完。
+     */
+    private fun TestScope.state(viewModel: VoiceViewModel): VoiceUiState {
         advanceUntilIdle()
-        val snapshot = viewModel.uiState.value
-        job.cancel()
-        return snapshot
+        return viewModel.uiState.value
     }
 
-    // ---- 写口独立性 ----
+    private fun profile(id: String, kind: VoiceKind, model: String = "m-$id") = VoiceProfile(
+        id = id,
+        name = "配置-$id",
+        kind = kind,
+        model = model,
+    )
 
     @Test
-    fun `改音色不碰模型与提供商`() = runTest(dispatcher) {
-        val (viewModel, repo) = vm(
-            initial = VoiceSettings(ttsProviderId = "p1", ttsModel = "tts-1", ttsVoice = "alloy"),
-        )
-        viewModel.onTtsVoiceChange("nova")
-        advanceUntilIdle()
+    fun `列表按方向分流到两个页签`() = runTest(dispatcher) {
+        val repo = FakeRepo(listOf(profile("t1", VoiceKind.TTS), profile("a1", VoiceKind.ASR)))
+        val s = state(VoiceViewModel(repo))
 
-        val s = repo.state.value
-        assertEquals("nova", s.ttsVoice)
-        assertEquals("tts-1", s.ttsModel, "改音色不该动模型")
-        assertEquals("p1", s.ttsProviderId, "改音色不该动提供商")
-    }
-
-    @Test
-    fun `改格式不碰其他键`() = runTest(dispatcher) {
-        val (viewModel, repo) = vm(
-            initial = VoiceSettings(ttsProviderId = "p1", ttsModel = "tts-1", ttsVoice = "alloy"),
-        )
-        viewModel.onTtsFormatSelect("wav")
-        advanceUntilIdle()
-
-        val s = repo.state.value
-        assertEquals("wav", s.ttsFormat)
-        assertEquals("tts-1", s.ttsModel)
-        assertEquals("alloy", s.ttsVoice)
+        assertEquals(listOf("t1"), s.ttsProfiles.map { it.id })
+        assertEquals(listOf("a1"), s.asrProfiles.map { it.id })
     }
 
     @Test
-    fun `TTS 与 ASR 的配置完全隔离`() = runTest(dispatcher) {
-        val (viewModel, repo) = vm()
+    fun `新建 TTS 只进 TTS 列表，不影响 ASR`() = runTest(dispatcher) {
+        val repo = FakeRepo(listOf(profile("a1", VoiceKind.ASR)))
+        val vm = VoiceViewModel(repo)
 
-        viewModel.onTtsProviderSelect("p1")
-        viewModel.onTtsModelChange("tts-1")
+        vm.onCreateClick(VoiceKind.TTS)
+        vm.onCreateNameChange("新的合成")
+        vm.onCreateModelChange("tts-1")
+        vm.onCreateConfirm()
         advanceUntilIdle()
 
-        val s = repo.state.value
-        assertEquals("p1", s.ttsProviderId)
-        assertEquals("", s.asrProviderId, "配 TTS 不该顺手写 ASR")
-        assertEquals("", s.asrModel)
+        val s = state(vm)
+        assertEquals(listOf("a1"), s.asrProfiles.map { it.id }, "ASR 列表不该被 TTS 新建污染")
+        assertEquals(1, s.ttsProfiles.size)
+        assertEquals("新的合成", s.ttsProfiles[0].name)
+    }
 
-        viewModel.onAsrProviderSelect("p1")
-        viewModel.onAsrModelChange("whisper-1")
+    @Test
+    fun `新建保留已有配置，不会整体覆盖`() = runTest(dispatcher) {
+        // 关键回归：若用 uiState.value（initialValue = 空表）拼新列表，已有两条会被抹掉
+        val repo = FakeRepo(listOf(profile("t1", VoiceKind.TTS), profile("a1", VoiceKind.ASR)))
+        val vm = VoiceViewModel(repo)
+
+        vm.onCreateClick(VoiceKind.TTS)
+        vm.onCreateNameChange("第三条")
+        vm.onCreateModelChange("tts-2")
+        vm.onCreateConfirm()
         advanceUntilIdle()
 
-        val s2 = repo.state.value
-        assertEquals("tts-1", s2.ttsModel, "配 ASR 不该动 TTS")
-        assertEquals("whisper-1", s2.asrModel)
+        assertEquals(3, repo.state.value.size, "已有配置必须保留")
+        assertTrue(repo.state.value.any { it.id == "t1" })
+        assertTrue(repo.state.value.any { it.id == "a1" })
     }
 
-    // ---- 分段上限 ----
-
     @Test
-    fun `分段上限超上界被夹到上限`() = runTest(dispatcher) {
-        val (viewModel, repo) = vm()
-        viewModel.onTtsMaxCharsChange(99_999_999)
+    fun `新建时基址与路径留空填该方向默认值`() = runTest(dispatcher) {
+        val repo = FakeRepo()
+        val vm = VoiceViewModel(repo)
+
+        vm.onCreateClick(VoiceKind.TTS)
+        vm.onCreateNameChange("默认地址")
+        vm.onCreateModelChange("tts-1")
+        vm.onCreateConfirm()
         advanceUntilIdle()
-        assertEquals(VoiceSettings.MAX_CHARS_PER_SEGMENT, repo.state.value.ttsMaxCharsPerSegment)
+
+        val created = repo.state.value.single()
+        assertEquals(VoiceProfile.defaultBaseUrl(VoiceKind.TTS), created.baseUrl)
+        assertEquals(VoiceProfile.defaultPath(VoiceKind.TTS), created.path, "路径也要补，否则请求打到错误端点")
     }
 
     @Test
-    fun `分段上限低于下界被夹到下限`() = runTest(dispatcher) {
-        val (viewModel, repo) = vm()
-        viewModel.onTtsMaxCharsChange(1)
+    fun `新建 ASR 补的是 ASR 默认路径`() = runTest(dispatcher) {
+        val repo = FakeRepo()
+        val vm = VoiceViewModel(repo)
+
+        vm.onCreateClick(VoiceKind.ASR)
+        vm.onCreateNameChange("识别")
+        vm.onCreateModelChange("whisper-1")
+        vm.onCreateConfirm()
         advanceUntilIdle()
-        assertEquals(
-            VoiceSettings.MIN_CHARS_PER_SEGMENT,
-            repo.state.value.ttsMaxCharsPerSegment,
-            "低于下限应夹到 200，而不是原样写入（0 会让分段器直接抛）",
-        )
-    }
 
-    // ---- 状态判据 ----
-
-    @Test
-    fun `初次进入两个方向都未就绪`() = runTest(dispatcher) {
-        val (viewModel, _) = vm()
-        val s = evaluatedState(viewModel)
-        assertFalse(s.ttsReady)
-        assertFalse(s.asrReady)
+        assertEquals("/audio/transcriptions", repo.state.value.single().path)
     }
 
     @Test
-    fun `只配 TTS 时 TTS 就绪而 ASR 未就绪`() = runTest(dispatcher) {
-        val (viewModel, _) = vm(
-            initial = VoiceSettings(ttsProviderId = "p1", ttsModel = "tts-1"),
-        )
-        val s = evaluatedState(viewModel)
-        assertTrue(s.ttsReady)
-        assertFalse(s.asrReady)
+    fun `名称为空或模型为空时不创建`() = runTest(dispatcher) {
+        val repo = FakeRepo()
+        val vm = VoiceViewModel(repo)
+
+        vm.onCreateClick(VoiceKind.TTS)
+        vm.onCreateNameChange("只有名字")
+        vm.onCreateModelChange("")
+        vm.onCreateConfirm()
+        advanceUntilIdle()
+        assertTrue(repo.state.value.isEmpty(), "没模型不该能创建（产出废数据）")
+
+        vm.onCreateClick(VoiceKind.TTS)
+        vm.onCreateNameChange("")
+        vm.onCreateModelChange("tts-1")
+        vm.onCreateConfirm()
+        advanceUntilIdle()
+        assertTrue(repo.state.value.isEmpty(), "没名字不该能创建")
     }
 
     @Test
-    fun `音色为空不影响 TTS 就绪`() = runTest(dispatcher) {
-        // 音色可空（走服务端默认），不该把整个功能判成不可用
-        val (viewModel, _) = vm(
-            initial = VoiceSettings(ttsProviderId = "p1", ttsModel = "tts-1", ttsVoice = ""),
-        )
-        assertTrue(evaluatedState(viewModel).ttsReady)
+    fun `删除只删目标那条`() = runTest(dispatcher) {
+        val repo = FakeRepo(listOf(profile("t1", VoiceKind.TTS), profile("t2", VoiceKind.TTS)))
+        val vm = VoiceViewModel(repo)
+
+        vm.onDeleteRequest(repo.state.value.first { it.id == "t1" })
+        vm.onDeleteConfirm()
+        advanceUntilIdle()
+
+        assertEquals(listOf("t2"), repo.state.value.map { it.id })
     }
 
     @Test
-    fun `名字读时求值：提供商被删后显示未选择而非崩溃`() = runTest(dispatcher) {
-        val (viewModel, _) = vm(
-            initial = VoiceSettings(ttsProviderId = "gone", ttsModel = "tts-1"),
-            providers = listOf(provider),
-        )
-        val s = evaluatedState(viewModel)
-        // 死引用：name 查不到 → null（页面显示「未选择」），就绪判据只看 id 非空
-        assertNull(s.ttsProviderName)
-        assertTrue(s.ttsReady, "就绪判据看 id 非空，不依赖能否解析出名字")
+    fun `删除弹窗展示的是可读名而不是 id`() = runTest(dispatcher) {
+        val repo = FakeRepo(listOf(profile("t1", VoiceKind.TTS)))
+        val vm = VoiceViewModel(repo)
+
+        vm.onDeleteRequest(repo.state.value.single())
+        val s = state(vm)
+
+        assertTrue(s.showDeleteDialog)
+        assertEquals("配置-t1", s.deleteTargetName)
     }
 
     @Test
-    fun `模型候选按所属提供商过滤`() = runTest(dispatcher) {
-        val (viewModel, _) = vm(
-            initial = VoiceSettings(ttsProviderId = "p1", ttsModel = "tts-1"),
-            models = listOf(
-                ModelInfo(id = "m1", wireId = "tts-1", name = "TTS 1", providerId = "p1"),
-                ModelInfo(id = "m2", wireId = "other", name = "别家的", providerId = "p2"),
-            ),
-        )
-        assertEquals(
-            listOf("m1"),
-            evaluatedState(viewModel).ttsModels.map { it.id },
-            "只应出本提供商的模型",
-        )
+    fun `更新单条按 id 定位，其余不动`() = runTest(dispatcher) {
+        val repo = FakeRepo(listOf(profile("t1", VoiceKind.TTS), profile("t2", VoiceKind.TTS)))
+        val vm = VoiceViewModel(repo)
+
+        val updated = repo.state.value.first { it.id == "t1" }.copy(voice = "nova")
+        vm.onProfileUpdate(updated)
+        advanceUntilIdle()
+
+        assertEquals("nova", repo.state.value.first { it.id == "t1" }.voice)
+        assertEquals("m-t2", repo.state.value.first { it.id == "t2" }.model, "别的条目不该被改")
     }
 
     @Test
-    fun `未选提供商时模型候选为空`() = runTest(dispatcher) {
-        val (viewModel, _) = vm(
-            models = listOf(ModelInfo(id = "m1", wireId = "tts-1", name = "TTS 1", providerId = "p1")),
-        )
-        assertTrue(evaluatedState(viewModel).ttsModels.isEmpty())
+    fun `初始无配置时两个页签都是空列表且无弹窗`() = runTest(dispatcher) {
+        val s = state(VoiceViewModel(FakeRepo()))
+        assertTrue(s.ttsProfiles.isEmpty())
+        assertTrue(s.asrProfiles.isEmpty())
+        assertFalse(s.showCreateDialog)
+        assertFalse(s.showDeleteDialog)
     }
 }

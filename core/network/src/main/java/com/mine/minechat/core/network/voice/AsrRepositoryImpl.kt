@@ -74,7 +74,8 @@ class AsrRepositoryImpl(
         }
 
         val request = Request.Builder()
-            .url("${Endpoint.baseUrl(provider)}/audio/transcriptions")
+            // 端点走 provider.path（语音配置自带 effectivePath，默认 /audio/transcriptions）
+            .url(Endpoint.baseUrl(provider) + Endpoint.path(provider))
             .apply { Auth.headers(provider).forEach { (k, v) -> addHeader(k, v) } }
             .post(MultipartForm.build(parts))
             .build()

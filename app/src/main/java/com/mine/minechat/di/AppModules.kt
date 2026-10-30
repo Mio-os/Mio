@@ -1,4 +1,4 @@
-package com.mine.minechat.di
+﻿package com.mine.minechat.di
 
 import com.mine.minechat.core.backup.di.dataBackupModule
 import com.mine.minechat.core.domain.ChatSelection
@@ -66,8 +66,6 @@ val appModule = module {
         com.mine.minechat.core.domain.voice.SpeechService(
             tts = get(),
             asr = get(),
-            settingsRepo = get(),
-            providers = get(),
             cache = com.mine.minechat.core.repository.SpeechSoundCacheImpl(androidContext().cacheDir),
         )
     }

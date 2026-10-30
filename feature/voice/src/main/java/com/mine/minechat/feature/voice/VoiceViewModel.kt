@@ -1,74 +1,164 @@
 package com.mine.minechat.feature.voice
 
-import com.mine.minechat.core.domain.repository.ModelRepository
-import com.mine.minechat.core.domain.repository.ProviderRepository
-import com.mine.minechat.core.domain.repository.VoiceSettingsRepository
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.flow.SharingStarted
+import com.mine.minechat.core.domain.repository.VoiceProfilesRepository
+import com.mine.minechat.core.model.VoiceKind
+import com.mine.minechat.core.model.VoiceProfile
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 /**
- * 语音服务页 ViewModel：三流汇合 → [VoiceUiState]。
+ * 语音配置页 VM。
  *
- * 三条来源：
- * - [VoiceSettingsRepository.settings]：真实配置（DataStore `voice_settings`）；
- * - [ProviderRepository.providers]：提供商候选（端点与密钥的唯一来源）；
- * - [ModelRepository.models]：模型候选（**仅作加速选择**，页面同时允许手填）。
+ * ## 状态形态：单个 MutableStateFlow，而不是 combine + stateIn
  *
- * ## 写口一律「只写这一键」
+ * 前一版用 `combine(profiles, page).stateIn(WhileSubscribed)`，好处是声明式；但它有个
+ * **实测代价**：`WhileSubscribed` 的 StateFlow 在无订阅时停在 `initialValue`，
+ * 单测里 `uiState.value` 永远是空表——`first()` 拿到 initialValue、`advanceUntilIdle()`
+ * 也不会启动上游（启动前提是「有真实订阅」）。测试要额外套一层 Unconfined 收集才准，
+ * 且稍不注意就得到假绿/假红。
  *
- * 每个 `on*` 只调对应的单个 setter，不做「改 A 顺手改 B」——任何跨键联动都是
- * 将来「改了没生效」类缺陷的温床。分段上限的夹取在存储层做（`setTtsMaxChars` 内部 coerce），
- * 故这里直接把用户输入透传。
+ * 现在改为：**VM 自持一个 StateFlow，`init` 里启动一个收集器把仓库流镜像进来**。
+ * 好处是 `uiState.value` 任何时候都是真值（不需要有人在收集），读写都直白。
+ * 代价是 VM 生命周期内恒有一个收集（`viewModelScope` 随 VM 销毁，可接受——
+ * 这个页面本来就只在打开时存在）。
+ *
+ * ## 写口一律「整体回写」
+ *
+ * 仓库只有 [VoiceProfilesRepository.save]，故增删改都是「取当前全表 → 改一处 → 整体写」。
+ * ⚠ 取当前值必须用 [profileCache]（收集器镜像的本地快照），**不能用 `uiState.value.profiles`**
+ * ——后者含 UI 态、且在某些时序下可能尚未镜像完成。
  */
 class VoiceViewModel(
-    private val voiceSettingsRepo: VoiceSettingsRepository,
-    providers: ProviderRepository,
-    models: ModelRepository,
+    private val repo: VoiceProfilesRepository,
 ) : ViewModel() {
 
-    val uiState: StateFlow<VoiceUiState> =
-        combine(
-            voiceSettingsRepo.settings,
-            providers.providers,
-            models.models,
-        ) { settings, providerList, modelList ->
-            VoiceUiState(settings = settings, providers = providerList, models = modelList)
-        }.stateIn(
-            scope = viewModelScope,
-            // 页面退出即停（5s 宽限覆盖进出设置子页的往返，不必重订阅）
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = VoiceUiState(),
+    /** 仓库流的本地镜像（唯一可信的「当前全表」）。 */
+    private var profileCache: List<VoiceProfile> = emptyList()
+
+    private val _uiState = MutableStateFlow(VoiceUiState())
+    val uiState: StateFlow<VoiceUiState> = _uiState.asStateFlow()
+
+    /** 页面私有态（不落盘）：弹窗开关与新建草稿。 */
+    private var page = PageState()
+
+    init {
+        viewModelScope.launch {
+            repo.profiles.collect { profiles ->
+                profileCache = profiles
+                publish()
+            }
+        }
+    }
+
+    private fun publish() {
+        _uiState.value = VoiceUiState(
+            ttsProfiles = profileCache.filter { it.kind == VoiceKind.TTS },
+            asrProfiles = profileCache.filter { it.kind == VoiceKind.ASR },
+            showCreateDialog = page.showCreateDialog,
+            createKind = page.createKind,
+            createName = page.createName,
+            createModel = page.createModel,
+            createBaseUrl = page.createBaseUrl,
+            createApiKey = page.createApiKey,
+            showDeleteDialog = page.showDeleteDialog,
+            deleteTargetId = page.deleteTargetId,
+            deleteTargetName = page.deleteTargetName,
         )
+    }
 
-    // ---- TTS ----
+    private data class PageState(
+        val showCreateDialog: Boolean = false,
+        val createKind: VoiceKind = VoiceKind.TTS,
+        val createName: String = "",
+        val createModel: String = "",
+        val createBaseUrl: String = "",
+        val createApiKey: String = "",
+        val showDeleteDialog: Boolean = false,
+        val deleteTargetId: String = "",
+        val deleteTargetName: String = "",
+    )
 
-    fun onTtsProviderSelect(providerId: String) = write { voiceSettingsRepo.setTtsProvider(providerId) }
+    private fun updatePage(block: (PageState) -> PageState) {
+        page = block(page)
+        publish()
+    }
 
-    fun onTtsModelChange(model: String) = write { voiceSettingsRepo.setTtsModel(model) }
+    // ---- 新建 ----
 
-    fun onTtsVoiceChange(voice: String) = write { voiceSettingsRepo.setTtsVoice(voice) }
+    fun onCreateClick(kind: VoiceKind) {
+        page = PageState(showCreateDialog = true, createKind = kind)
+        publish()
+    }
 
-    fun onTtsFormatSelect(format: String) = write { voiceSettingsRepo.setTtsFormat(format) }
+    fun onCreateNameChange(name: String) = updatePage { it.copy(createName = name) }
+
+    fun onCreateModelChange(model: String) = updatePage { it.copy(createModel = model) }
+
+    fun onCreateBaseUrlChange(url: String) = updatePage { it.copy(createBaseUrl = url) }
+
+    fun onCreateApiKeyChange(key: String) = updatePage { it.copy(createApiKey = key) }
+
+    fun onCreateDismiss() = updatePage { it.copy(showCreateDialog = false) }
 
     /**
-     * 分段上限：存储层负责夹到合法区间，故这里直接透传。
-     * 输入非数字时调用方应传当前值（不改），不要传 0——那会被夹成下限 200，
-     * 表现为「清空输入框后自己跳成 200」，比不改更迷惑。
+     * 确认新建：空字段补成该方向默认值后落盘。
+     *
+     * `id` 用完整 UUID v4（与全仓「万物上 UUID」口径一致）。
      */
-    fun onTtsMaxCharsChange(raw: Int) = write { voiceSettingsRepo.setTtsMaxChars(raw) }
+    fun onCreateConfirm() {
+        val p = page
+        if (p.createName.isBlank() || p.createModel.isBlank()) return
+        val profile = VoiceProfile(
+            id = UUID.randomUUID().toString(),
+            name = p.createName.trim(),
+            kind = p.createKind,
+            baseUrl = p.createBaseUrl.trim().ifBlank { VoiceProfile.defaultBaseUrl(p.createKind) },
+            apiKey = p.createApiKey.trim(),
+            path = VoiceProfile.defaultPath(p.createKind),
+            model = p.createModel.trim(),
+            voice = "",
+            format = VoiceProfile.DEFAULT_FORMAT,
+            maxCharsPerSegment = VoiceProfile.DEFAULT_MAX_CHARS_PER_SEGMENT,
+        )
+        // 先清草稿再落盘：确认即关窗，不必等 IO
+        page = PageState()
+        publish()
+        viewModelScope.launch { repo.save(profileCache + profile) }
+    }
 
-    // ---- ASR ----
+    // ---- 删除 ----
 
-    fun onAsrProviderSelect(providerId: String) = write { voiceSettingsRepo.setAsrProvider(providerId) }
+    fun onDeleteRequest(profile: VoiceProfile) = updatePage {
+        it.copy(
+            showDeleteDialog = true,
+            deleteTargetId = profile.id,
+            deleteTargetName = profile.displayName,
+        )
+    }
 
-    fun onAsrModelChange(model: String) = write { voiceSettingsRepo.setAsrModel(model) }
+    fun onDeleteConfirm() {
+        val targetId = page.deleteTargetId
+        updatePage { it.copy(showDeleteDialog = false, deleteTargetId = "", deleteTargetName = "") }
+        viewModelScope.launch { repo.save(profileCache.filterNot { it.id == targetId }) }
+    }
 
-    private fun write(block: suspend () -> Unit) {
-        viewModelScope.launch { block() }
+    fun onDeleteDismiss() = updatePage { it.copy(showDeleteDialog = false) }
+
+    // ---- 编辑 ----
+
+    /**
+     * 更新单条（按 id 定位，整体回写）。
+     *
+     * 编辑页暂未做，但这里是它的唯一写口——将来加编辑页只需接上。
+     */
+    fun onProfileUpdate(updated: VoiceProfile) {
+        viewModelScope.launch {
+            repo.save(profileCache.map { if (it.id == updated.id) updated else it })
+        }
     }
 }
