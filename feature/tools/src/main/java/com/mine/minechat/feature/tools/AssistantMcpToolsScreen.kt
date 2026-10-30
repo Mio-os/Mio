@@ -40,7 +40,7 @@ fun AssistantMcpToolsScreen(
     LaunchedEffect(assistantId) { viewModel.load(assistantId) }
     LaunchedEffect(Unit) { viewModel.refresh() }
 
-    // 空态（无启用 server）走 EmptyStateHint 双轴居中：contentScrollable 随之切换（2026-10-02 空态统一批）
+    // 空态（无启用 server）走 EmptyStateHint 双轴居中：contentScrollable 随之切换
     val hasCheckable = servers.any { it.enabled }
     SettingsPage(
         title = stringResource(R.string.tools_mcp_title),

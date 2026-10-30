@@ -43,7 +43,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * 生成宿主（2026-09-25 进程级保活整改，用户裁定「进程内保活，对齐 MR」）：**全部生成态与业务编排从
+ * 生成宿主：**全部生成态与业务编排从
  * [ChatViewModel] 上提到进程级单例**，[ChatViewModel] 退化为按 nav entry 创建的门面（只转发）。
  * 三件产物与旧「走开即停」守卫的删除理由、装配约束（六件套必须 `Lazy`）→ architecture.md §3.1。
  * 在飞生成两半各有专类（本类只做串联）：**内容** [ChatTimelineWriter]、**生命周期** [ChatGenerationLauncher]、**通知** [notifier]、**压缩** [compressor]。
@@ -241,7 +241,7 @@ internal class ChatGenerationHost(
 
     init {
         // 切会话 → 立即切壳 + 异步重载时间线（旧「走开即停」已按用户裁定整块删除，见类 KDoc）。
-        // （2026-10-16 曾改 collectLatest 治「冷却感」——真机取证证伪：切换链路本身 20~60ms、
+        // （曾改 collectLatest 治「冷却感」——真机取证证伪：切换链路本身 20~60ms、
         // 排队从未发生，体感延迟 = 转场/抽屉动画编排（用户拍板不治），故按用户令回退 collect。）
         scope.launch {
             selection.selectedSessionId.collect { sid -> sessions.switchSession(sid) }
@@ -283,8 +283,8 @@ internal class ChatGenerationHost(
     fun onThinkingLevelSelect(index: Int) = ops.onThinkingLevelSelect(index)
     /** 「思考」详情页整包编辑（模板 / 档位表 / 选中位）：分流写见 [ChatMessageOps.onThinkingConfigChange]。 */
     fun onThinkingConfigChange(next: ThinkingConfig) = ops.onThinkingConfigChange(next)
-    fun onCompressParamsChange(targetTokens: Int, keepPercent: Int) = ops.onCompressParamsChange(targetTokens, keepPercent)
-    /** 压缩模型直切（2026-10-27 会话入口；空串 = 解绑）：分流写见 [ChatMessageOps.onCompressModelChange]。 */
+    fun onCompressParamsChange(ratio: Int, keepPercent: Int) = ops.onCompressParamsChange(ratio, keepPercent)
+    /** 压缩模型直切：分流写见 [ChatMessageOps.onCompressModelChange]。 */
     fun onCompressModelChange(modelId: String) = ops.onCompressModelChange(modelId)
     fun onSamplingChange(temperature: Float?, topP: Float?) = ops.onSamplingChange(temperature, topP)
     fun onModelSelect(modelId: String) = ops.onModelSelect(modelId)

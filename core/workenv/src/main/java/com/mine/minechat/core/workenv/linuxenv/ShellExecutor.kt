@@ -22,23 +22,20 @@ data class ShellResult(
 class WorkEnvShellException(message: String) : RuntimeException(message)
 
 /**
- * 执行链门面（M2方案 §3.4 → M3 绑定解析）：`execute(envId, command, cwd, timeoutSeconds)`。
- * **容器绑定消费（M3-D4/D6）**：工作区 meta.rootfsId（'' = 跟随默认容器）→ [specById] 解析 →
- * Doctor 判该容器 Installed → `-r` 指该树；悬空/未装/损坏 = 前置可读异常。
+ * 执行链门面（M2方案 §3.4 → M4 容器归工作区）：`execute(envId, command, cwd, timeoutSeconds)`。
+ * **容器消费（M4 1:1）**：本区 rootfs = `envs/<envId>/rootfs/`（[WorkEnvStore.envDirFor] 现取）→
+ * Doctor 判 Installed → `-r` 指该树；未装/损坏 = 前置可读异常。**会话键 = `envId`**（一区一容器，
+ * 无 imageId 维度）。
  * 前置检查 → 幂等准备（[HostBinFarm] 三链接 + [RootfsPatcher] 五修——MR 每次 exec 前跑同款）→
  * [ShellSessionManager] 会话优先、坏则降级单发 → [ShellResult]。
  * **shell 只走 proot 容器**（模块铁律：无 proot 时与 app 同 UID 堵不住）⇒
  * 前置不过一律抛 [WorkEnvShellException] 可读消息，绝无裸跑宿主的旁路。
- * 会话键 = `envId:imageId`（改绑后旧会话不复用，自动重建）。
- *
- * @param specById 容器解析缝（ContainerRegistry::specById；测试注入替身）
  */
 class ShellExecutor(
     private val baseDir: File,
     private val locator: BinaryLocator,
     private val store: WorkEnvStore,
     private val abiProvider: () -> String,
-    private val specById: (String) -> RootfsImageSpec? = { null },
 ) {
 
     private val farmDir = File(baseDir, BIN_DIR_NAME)
@@ -54,7 +51,7 @@ class ShellExecutor(
     ): ShellResult = withContext(Dispatchers.IO) {
         val prep = prepare(envId, cwd)
         manager.execute(
-            sessionKey = "${prep.envId}:${prep.imageId}",
+            sessionKey = prep.envId,
             command = command,
             timeoutMs = timeoutSeconds * 1000L,
             sessionBuilder = { buildSession(prep) },
@@ -100,29 +97,22 @@ class ShellExecutor(
         if (workspace == null || !workspace.isDirectory) {
             throw WorkEnvShellException("工作环境不存在或已删除，请重新绑定")
         }
-        val abi = abiProvider()
-        val rootfsId = store.metaFor(envId)?.rootfsId ?: ""
-        val spec = specById(rootfsId)
-        if (spec == null) {
-            throw WorkEnvShellException(
-                if (rootfsId.isEmpty()) "本机暂无默认容器（本机 ABI 未适配），无法执行 shell"
-                else "绑定的容器不存在或已删除，请到工作环境详情重新绑定",
-            )
-        }
-        val imageId = when (val status = RootfsDoctor.check(baseDir, spec, abi)) {
+        val envDir = store.envDirFor(envId)
+            ?: throw WorkEnvShellException("工作环境不存在或已删除，请重新绑定")
+        val imageId = when (val status = RootfsDoctor.check(envDir)) {
             is LinuxEnvStatus.Installed -> status.image.imageId
             LinuxEnvStatus.NotInstalled ->
-                throw WorkEnvShellException("Linux 环境未安装（请到 工作环境 → 容器列表 安装绑定的容器）")
+                throw WorkEnvShellException("容器未安装（请到工作区详情 → 配置 → 安装容器）")
             is LinuxEnvStatus.Broken ->
-                throw WorkEnvShellException("镜像已损坏，请重装（${status.reason}）")
+                throw WorkEnvShellException("容器已损坏，请重装（${status.reason}）")
             is LinuxEnvStatus.Downloading, is LinuxEnvStatus.Extracting ->
-                throw WorkEnvShellException("镜像正在安装中，请稍候再执行命令")
+                throw WorkEnvShellException("容器正在安装中，请稍候再执行命令")
         }
         val prootExec = locator.locate(PROOT_EXEC_TOOL)
             ?: throw WorkEnvShellException("proot 不可用（本机限制）")
         val prootLoader = locator.locate(PROOT_LOADER_TOOL)
             ?: throw WorkEnvShellException("proot 不可用（本机限制）")
-        val rootDir = RootfsDoctor.rootTree(baseDir, imageId)
+        val rootDir = RootfsDoctor.envRootTree(envDir)
         val envTmpDir = File(workspace.parentFile, ENV_TMP_NAME).apply { mkdirs() }
         val tmpDir = File(baseDir, TMP_DIR_NAME).apply { mkdirs() }
         farm.ensure()

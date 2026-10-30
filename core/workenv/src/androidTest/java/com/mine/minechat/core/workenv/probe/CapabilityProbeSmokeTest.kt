@@ -14,7 +14,7 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
- * app-uid 真 exec 冒烟（2026-10-05 用户报「能力档案 jq 缺席」诊断落点 → 常驻回归门）：
+ * app-uid 真 exec 冒烟：
  * NOTICE ①b 的二级验证 = adb shell uid exec——shell 域与 app 的 SELinux/seccomp 语境不同，
  * 「adb 绿」≠「应用内绿」。本测试在插桩进程（app uid、untrusted_app 域、zygote seccomp）内
  * 跑 [CapabilityProbe] 全形态 + proot 追踪双闸门——探针吞掉的失败细节在此现形。
@@ -61,7 +61,7 @@ class CapabilityProbeSmokeTest {
     }
 
     /**
-     * app-uid proot 追踪双闸门（2026-10-05 诊断定形转常驻）：
+     * app-uid proot 追踪双闸门：
      * ① **裸 ptrace 硬闸门**——T13 当年只在 adb shell 域验过；此为 M2 shell 物理前提
      *   （proot ptrace 在 zygote seccomp 语境下能跑）的应用内实证；
      * ② **jq 消费语境可用**——官方 jq arm64 = glibc 静态件，app-uid 裸 exec 必被 SIGSYS 杀

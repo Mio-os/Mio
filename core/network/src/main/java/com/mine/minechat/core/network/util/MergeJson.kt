@@ -9,7 +9,7 @@ import kotlinx.serialization.json.JsonObject
  *  - 标量 / 数组整体覆盖基底键；
  *  - 片段里的 [JsonNull] = **从请求体摘除该键**（「该键不发送」，对齐 temperature null 不进请求体的语义）。
  *
- * ⚠ **null 摘除是递归的**（2026-10-13 修正）：原实现只在「overlay 当层遍历到的键」上判 null，
+ * ⚠ **null 摘除是递归的**：原实现只在「overlay 当层遍历到的键」上判 null，
  * 嵌套对象里的 null 走 `else` 整块赋值原样发出——Gemini 的「默认」档（`thinkingLevel: null`）
  * 因此会发出一个显式 null 枚举值，照样被 proto-JSON 解析器拒（400）。现在递归进对象内部清理：
  * 嵌套对象先按「null 摘键」自清一遍，清空后若整体为空对象则连该父键一并摘除
@@ -37,7 +37,7 @@ internal fun JsonObject.deepMerge(overlay: JsonObject?): JsonObject {
 private fun emptyJsonObject(): JsonObject = JsonObject(emptyMap())
 
 /**
- * **保留键封口**（2026-10-26）：`extraBody` 的来源是用户自由书写的「思考」模板，而三个 format 都是
+ * **保留键封口**：`extraBody` 的来源是用户自由书写的「思考」模板，而三个 format 都是
  * 先把 `model` / `stream` / `stream_options` / `messages` 写死、**最后才合并** `extraBody`
  * ⇒ 用户在模板里写一句 `"stream": false` 就能把请求改成非流式，而解析侧仍按 SSE 读，
  * 结果是整条流静默挂住直到看门狗判死（首字节 120s / 进流 60s），现象伪装成「请求超时」。

@@ -68,7 +68,7 @@ class KnowledgeBaseViewModel(
         dialog.value = DialogState()
     }
 
-    /** 确认创建：id = 纯 UUID v4（档 B 统一，2026-10-10），配置字段全走默认值（topK=5 / 阈值0.5 / 维度空）。 */
+    /** 确认创建：id = 纯 UUID v4，配置字段全走默认值（topK=5 / 阈值0.5 / 维度空）。 */
     fun onCreateConfirm() {
         val name = dialog.value.createName.trim()
         if (name.isEmpty()) return

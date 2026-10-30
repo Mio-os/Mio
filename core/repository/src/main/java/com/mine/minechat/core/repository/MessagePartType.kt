@@ -1,7 +1,7 @@
 package com.mine.minechat.core.repository
 
 /**
- * `message_part.type` 列的字面量**唯一权威**（2026-09-27 自 [MessageRepositoryImpl] 私有常量与
+ * `message_part.type` 列的字面量**唯一权威**（自 [MessageRepositoryImpl] 私有常量与
  * [StorageStatsRepositoryImpl] 私有常量合并而来 —— 同一套字面量散在两处就是漂移的起点）。
  *
  * 为什么必须把值钉住：写侧落的是常量、读侧 `toPart()` 比的也是常量，**两侧同步**听上去很安全 ——

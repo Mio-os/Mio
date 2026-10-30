@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * Claude **思考块往返**回归（2026-10-13）。
+ * Claude **思考块往返**回归。
  *
  * 官方契约：工具回环内，assistant 消息的 thinking / redacted_thinking 块必须**原样**回传；
  * 重建或丢弃即 400（`thinking or redacted_thinking blocks in the latest assistant message cannot be modified`）。
@@ -111,7 +111,7 @@ class ClaudeThinkingBlockTest {
 
     @Test
     fun `正文的 text_delta 不建专有块空槽`() {
-        // 真机回放发现（2026-10-13）：真实流里 thinking 与 text 分处不同 index，
+        // 真机回放发现：真实流里 thinking 与 text 分处不同 index，
         // 而 text 的 content_block_delta 同样带 index——若不先判 delta 类型就 getOrPut，
         // 会为每个正文块建一个 type=null 的空槽（被下游过滤掉、行为无害，但纯属浪费）。
         val acc = mutableMapOf<Int, NativeBlockAcc>()

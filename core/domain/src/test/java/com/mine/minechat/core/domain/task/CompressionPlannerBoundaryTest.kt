@@ -22,7 +22,7 @@ class CompressionPlannerBoundaryTest {
         val chain = listOf(
             bigUser("u0"), bigAssistant("a1"), bigUser("u2"), toolCallMsg("x3"), bigUser("u4"), bigAssistant("a5"),
         )
-        val config = cfgKeeping(chain, 3)
+        val config = cfgKeeping(chain, 3, budget = 1500)
         assertEquals("x3", chain[CompressionPlanner.keepStartIndex(chain, keepBudgetFor(chain, 3), 0)].id)
         val p = plannerPlan(chain, config, budget = 1500)
         assertEquals(listOf("u2", "x3", "u4", "a5"), p.keepMessages.map { it.id })
@@ -36,7 +36,7 @@ class CompressionPlannerBoundaryTest {
             bigUser("u0"), bigAssistant("a1"), bigUser("u2"), toolCallMsg("x3"),
             bigUser("u4"), toolDoneMsg("x5"), bigUser("u6"), bigAssistant("a7"),
         )
-        val config = cfgKeeping(chain, 3)
+        val config = cfgKeeping(chain, 3, budget = 2100)
         assertEquals("x5", chain[CompressionPlanner.keepStartIndex(chain, keepBudgetFor(chain, 3), 0)].id)
         val p = plannerPlan(chain, config, budget = 2100)
         assertEquals(listOf("u2", "x3", "u4", "x5", "u6", "a7"), p.keepMessages.map { it.id })
@@ -50,7 +50,7 @@ class CompressionPlannerBoundaryTest {
             toolCallMsg("x0"), bigUser("u1"), summaryMsg("s2", "摘".repeat(296), "u0", "x0"),
             bigUser("u3"), toolDoneMsg("x4"), bigUser("u5"), bigAssistant("a6"),
         )
-        val config = cfgKeeping(chain, 3)
+        val config = cfgKeeping(chain, 3, budget = 1800)
         assertEquals("x4", chain[CompressionPlanner.keepStartIndex(chain, keepBudgetFor(chain, 3), 2)].id)
         assertEquals("s2", plannerPlan(chain, config, budget = 1800).foldedFromId)
     }
@@ -61,7 +61,7 @@ class CompressionPlannerBoundaryTest {
         val chain = listOf(
             bigUser("u0"), bigAssistant("a1"), bigUser("u2"), toolCallMsg("x3"), bigUser("u4"), bigAssistant("a5"),
         )
-        val p = plannerPlan(chain, cfgKeeping(chain, 3), budget = 1500)
+        val p = plannerPlan(chain, cfgKeeping(chain, 3, budget = 1500), budget = 1500)
         assertTrue(p.keepMessages.size >= 3, "对齐只向前 ⇒ 保留段只会更长（实得 ${p.keepMessages.size}）")
     }
 
@@ -120,7 +120,7 @@ class CompressionPlannerBoundaryTest {
     @Test
     fun `摘要接回折叠缝上`() {
         val chain = chainOf(10)
-        val p = plannerPlan(chain, cfgKeeping(chain, 4), budget = 1000)
+        val p = plannerPlan(chain, cfgKeeping(chain, 4, budget = 1000), budget = 1000)
         val out = p.applyTo(chain, summaryMsg("s", "摘要", p.foldedFromId, p.foldedToId))
 
         assertEquals(
@@ -135,7 +135,8 @@ class CompressionPlannerBoundaryTest {
     @Test
     fun `套娃压缩摘要接在上一条摘要之后`() {
         val chain = listOf(summaryMsg("s0", "早前摘要", "u-2", "a-1")) + chainOf(10, from = 1)
-        val p = plannerPlan(chain, cfgKeeping(chain, 4), budget = 1200)
+        // 保留链尾 4 条 = 400 token，budget 1200 ⇒ 33%（1200×33% = 396，取最近后仍是 4 条）
+        val p = plannerPlan(chain, cfgKeeping(chain, 4, budget = 1200), budget = 1200)
         val out = p.applyTo(chain, summaryMsg("s1", "新摘要", p.foldedFromId, p.foldedToId))
 
         assertEquals("s0", p.foldedFromId)
@@ -150,7 +151,7 @@ class CompressionPlannerBoundaryTest {
     @Test
     fun `链与计划不匹配时明确报错`() {
         val chain = chainOf(10)
-        val p = plannerPlan(chain, cfgKeeping(chain, 4), budget = 1000)
+        val p = plannerPlan(chain, cfgKeeping(chain, 4, budget = 1000), budget = 1000)
         val grown = chain + user("u99", "又一条")
         assertFailsWith<IllegalArgumentException> {
             p.applyTo(grown, summaryMsg("s", "摘要", p.foldedFromId, p.foldedToId))

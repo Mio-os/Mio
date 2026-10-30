@@ -87,7 +87,7 @@ object Dimens {
 
     // ── 公共紧凑输入框（component/CompactTextField · 档位行/表格化多框场景）──
     // 36dp 高、8dp 圆角、左右 10dp 内衬：与 M3 OutlinedTextField（56dp + 常驻浮动 label）明确分家，
-    // 一行并排两个框时整行约 52dp（含行 8dp 上下内衬），2026-10-26 两处档位表统一到此口径
+    // 一行并排两个框时整行约 52dp（含行 8dp 上下内衬），两处档位表统一到此口径
     val compactFieldCorner = 8.dp
     val compactFieldMinHeight = 36.dp
     val compactFieldPaddingH = 10.dp
@@ -101,7 +101,7 @@ object Dimens {
     // 默认圆角（对齐角色卡 CardField 原视觉 14dp）
     val cursorFieldCorner = 14.dp
 
-    // ── 公共分段页签条（ui/component/SegmentTabRow · 2026-10-07 悬浮药丸）──
+    // ── 公共分段页签条──
     // 容器高 = segmentTabHeight + innerPadding×2 = 44 → corner 22 即全圆药丸
     val segmentTabCorner = 22.dp
     val segmentTabInnerPadding = 4.dp
@@ -114,14 +114,14 @@ object Dimens {
     val segmentTabTextPaddingH = 14.dp
     // 悬浮投影（对齐聊天页工具泡/世界书悬浮添加按钮的悬浮语言）
     val segmentTabElevation = 3.dp
-    // 药丸底边距（手势条上方；人因学 2026-10-07：12dp 被用户判「太低」——贴底无悬浮感
+    // 药丸底边距（手势条上方；人因学：12dp 被用户判「太低」——贴底无悬浮感
     // 且落拇指遮挡区/周边视野边缘，28dp 让药丸中心升至距屏底 ~9%，脱离拇指遮挡、
     // 进入自然下视范围）
     val segmentTabBottomMargin = 28.dp
     // 页签页滚动容器底部避让 = 药丸顶边(nav~24+28+44≈96) + 12 呼吸；
     // 世界书详情悬浮「添加条目」按钮（BottomCreateToolbar）仍用 fabClearance，两 token 分工
     val segmentTabClearance = 108.dp
-    // 药丸两侧动作圆（2026-10-22 提供商页）：与药丸容器同高 44dp；间距与药丸分段间距区分（8dp 呼吸更松）
+    // 药丸两侧动作圆：与药丸容器同高 44dp；间距与药丸分段间距区分（8dp 呼吸更松）
     val segmentTabActionSize = 44.dp
     val segmentTabActionGap = 8.dp
 

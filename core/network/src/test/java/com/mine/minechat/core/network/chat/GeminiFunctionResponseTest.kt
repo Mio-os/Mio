@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Test
 
 /**
- * Gemini **工具结果消息（functionResponse）形态**回归（2026-10-13，真机实证）。
+ * Gemini **工具结果消息（functionResponse）形态**回归。
  *
  * 用真实 key 打 `generativelanguage.googleapis.com` 的两条硬结论（`gemini-3.5-flash-lite`）：
  *

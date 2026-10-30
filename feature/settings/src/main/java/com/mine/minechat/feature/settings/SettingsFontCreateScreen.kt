@@ -140,7 +140,7 @@ private fun SettingsFontCreateScreenContent(
 }
 
 /**
- * 字体文件选择 launcher（2026-09-26 ④ A批拆包：英文/中文两槽同构归一）：
+ * 字体文件选择 launcher：
  * 选中后先复制到应用私有目录再回调绝对路径；取消选择或复制失败静默忽略。
  */
 @Composable

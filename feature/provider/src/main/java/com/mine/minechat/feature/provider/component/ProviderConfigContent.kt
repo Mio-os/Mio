@@ -22,9 +22,9 @@ import com.mine.minechat.feature.provider.ProviderDetailUiState
 import com.mine.minechat.feature.provider.R
 
 /** 配置页：API 格式（只读，创建即定型）+ 名称/APIKey/API 地址/路径 + 启用开关（路径下方裸行，无气泡）；
- *  保存入口 = 详情页底部右圆（2026-10-22 底栏改版；顶栏右上文字保存已撤）。
- *  2026-09-26 ④ A批拆包：连接三字段内聚拆出 [ProviderConnectionFields]。
- *  2026-10-20 格式定型：三档分段切换整台退役（切换 = 换协议，只能删除重建），改只读展示 [ProviderFormatRow]。 */
+ * 保存入口 = 详情页底部右圆。
+ * ④ A批拆包：连接三字段内聚拆出 [ProviderConnectionFields]。
+ * 格式定型：三档分段切换整台退役（切换 = 换协议，只能删除重建），改只读展示 [ProviderFormatRow]。 */
 @Composable
 fun ProviderConfigContent(
     uiState: ProviderDetailUiState,
@@ -55,7 +55,7 @@ fun ProviderConfigContent(
             onBaseUrlChange = onBaseUrlChange,
             onPathChange = onPathChange,
         )
-        // 启用开关（即时落库，不走保存草稿）：位于路径下方、无气泡裸行（2026-09-18 用户拍板）
+        // 启用开关（即时落库，不走保存草稿）：位于路径下方、无气泡裸行
         PlainToggleRow(
             label = stringResource(R.string.provider_enabled_label),
             checked = uiState.enabled,
@@ -65,7 +65,7 @@ fun ProviderConfigContent(
 }
 
 /**
- * API 格式只读行（2026-10-20 格式定型）：创建时选定后不可更改，此处只告诉用户「这是哪种协议」——
+ * API 格式只读行：创建时选定后不可更改，此处只告诉用户「这是哪种协议」——
  * 切换 = 换端点/换报文/换模型目录，属新建另一个提供商，入口只留「删除重建」。
  */
 @Composable
@@ -88,8 +88,8 @@ private fun ProviderFormatRow(type: ProviderType) {
 }
 
 /**
- * 连接三字段：APIKey / API 地址 / 路径（2026-09-26 ④ A批拆包自 ProviderConfigContent）。
- * 地址与路径带错误标红 + supportingText（失败靠字段标红拦截，见 2026-09-18 拍板）。
+ * 连接三字段：APIKey / API 地址 / 路径。
+ * 地址与路径带错误标红 + supportingText。
  */
 @Composable
 private fun ProviderConnectionFields(

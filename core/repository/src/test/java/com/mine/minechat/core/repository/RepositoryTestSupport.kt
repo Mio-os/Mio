@@ -61,7 +61,7 @@ internal class FakeMessageDao(initial: List<MessageEntity> = emptyList()) : Mess
     }
 
     override suspend fun reparentChildren(oldParentId: String, newParentId: String, excludeId: String) {
-        // 镜像真 SQLite 的 parent_id 外键即时校验（2026-10-27 真机 787 事故立的护栏）：
+        // 镜像真 SQLite 的 parent_id 外键即时校验：
         // 改挂目标不存在 = 当场炸——旧「先改挂、后插行」顺序若回归，单测层立刻红（真机层是 787 回滚）。
         check(rows.any { it.id == newParentId }) { "FOREIGN KEY: 改挂目标不存在（$newParentId）——先插行、再改挂" }
         rows.replaceAll { if (it.parentId == oldParentId && it.id != excludeId) it.copy(parentId = newParentId) else it }

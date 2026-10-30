@@ -5,7 +5,7 @@ import com.mine.minechat.core.model.log.MineLog
 import kotlinx.coroutines.delay
 
 /**
- * **视觉稳定门 v3 = 分级渐进交付**（2026-10-11 施工，自 [RichHtmlDirectEngine] 拆出守 300 硬门；
+ * **视觉稳定门 v3 = 分级渐进交付**（施工，自 [RichHtmlDirectEngine] 拆出守 300 硬门；
  * v2 = 逐像素一致×2 / 超时二态）。把「用户看见内容」与「截图严格稳定」解绑：
  *  - **gateStart** = 本函数首行（调用方 [RichHtmlDirectEngine.awaitRerasterSettle] 返回后）唯一固定
  *    计时点，日志全相对它；
@@ -17,7 +17,7 @@ import kotlinx.coroutines.delay
  *    完成保证**——L2 后才到的字体/图片首轮不承诺捕获（明确接受边界，实测后再裁资源信号）；
  *  - **循环动画/漂移类永不发 L2**（有界变化 ≠ 稳定：缓慢漂移页反例）⇒ 最终 = cap 帧带 tier 标记；
  *  - **cap 兜底** [VISUAL_STABLE_CAP_MS] 超时截当前帧 + 超时出口**空帧拒收**加等
- *    [BLANK_GUARD_ROUNDS]×[BLANK_GUARD_ROUND_MS]；**加等完仍纯色 = 返回 true 拒收**（2026-10-11
+ * [BLANK_GUARD_ROUNDS]×[BLANK_GUARD_ROUND_MS]；**加等完仍纯色 = 返回 true 拒收**（
  *    真机改判：照截分支三连发纯色毒帧——「旧文档/空文档」病，见调用方 error；单色合法页代价 =
  *    降级源码卡，宁缺勿假）；
  *  - 探针差异 = 通道绝对差和 > [PIXEL_EPS] 的像素占比 changedRatio + meanDelta（**只诊断不进
@@ -80,7 +80,7 @@ internal suspend fun awaitRichVisualGate(
         }
         prev = p
     }
-    // cap 出口空帧拒收：纯色加等光栅轮（防空白帧落盘毒化缓存之 race）。**2026-10-11 真机改判**：
+    // cap 出口空帧拒收：纯色加等光栅轮（防空白帧落盘毒化缓存之 race）。**真机改判**：
     // 加等完仍纯色 = 返回 true 由调用方拒收（Failed 不落盘，宁缺勿假）——「照截」分支三次连发
     // 纯色毒帧（jsHeight=面板钉高 765 = 旧文档/空文档实证），单色合法页代价 = 降级源码卡可接受。
     var extra = 0

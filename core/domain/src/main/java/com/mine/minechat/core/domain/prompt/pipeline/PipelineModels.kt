@@ -77,7 +77,7 @@ data class PipelineCard(
 }
 
 /**
- * 历史展开后的**一段 wire 消息**（2026-10-28 结构化历史骨架）。
+ * 历史展开后的**一段 wire 消息**。
  *
  * 为什么需要它：一条 `ChatMessage` 在库里是「思考 + 工具A + 工具B + 正文」这样一条**带块**的记录，
  * 但请求体里必须是合法配对序列 `assistant(tool_use A) → tool(result A) → assistant(tool_use B) → tool(result B) → assistant(text)`。
@@ -86,7 +86,7 @@ data class PipelineCard(
  * [role] = `assistant` / `tool` / `user`；[text] 为该段正文（tool 段为空）；
  * [toolCalls] 仅 assistant 段非空（该段发起的工具调用）；[toolCallId]/[toolName] 仅 tool 段非空（配对信息）；
  * [nativeBlocks] 仅 assistant 段非空 = **协议专有块原样透传**（Claude `{type,thinking,signature}`，
- * 2026-10-28 B 轮补签名落库后才能带上；缺它 Claude 回传历史 thinking 直接 400）。
+ *B 轮补签名落库后才能带上；缺它 Claude 回传历史 thinking 直接 400）。
  */
 data class HistorySegment(
     val role: String,
@@ -100,7 +100,7 @@ data class HistorySegment(
 /**
  * 历史消息（对照 chat_hist['messages'] 单项；[fromCard]=true 的 assistant 空消息回落 first_mes）。
  *
- * **[content] = 该条消息的正文**（正则/宏/展示仍读它）；[segments] = **原生结构载荷**（2026-10-28 新增）：
+ * **[content] = 该条消息的正文**（正则/宏/展示仍读它）；[segments] = **原生结构载荷**：
  * 非空时请求体按段回放（带 tool_use / tool_result 配对），空白时按单条 `role + content` 发送（旧行为）。
  * 预设展开只负责「把历史摆在哪」，**不感知也不改写 [segments]**——这是「原生工具请求一律不许动」的落点。
  */

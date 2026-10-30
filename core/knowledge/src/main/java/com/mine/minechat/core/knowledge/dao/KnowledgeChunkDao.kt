@@ -22,7 +22,7 @@ interface KnowledgeChunkDao {
     suspend fun getPendingByDoc(docId: String): List<KnowledgeChunkEntity>
 
     /**
-     * 检索候选**投影**读取（性能债务 #9，2026-09-25）：只取 id + 向量，并把「已向量 + 模型/维度与当前配置
+     * 检索候选**投影**读取：只取 id + 向量，并把「已向量 + 模型/维度与当前配置
      * 一致」下推到 SQL。
      *
      * 改动前是 `SELECT *` 读整行 + 内存里 `filter { model/dim }`：陈旧块与不匹配维度的块的向量 BLOB

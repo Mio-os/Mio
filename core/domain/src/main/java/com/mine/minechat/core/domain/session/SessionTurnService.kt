@@ -6,7 +6,7 @@ import com.mine.minechat.core.model.TokenUsage
 /**
  * 任意会话的一轮生成（无头）。
  *
- * 子代理 = 普通会话（2026-10-25 真会话化二次修订，方案 A）：它不复用浏览器的「当前选中会话」，
+ * 子代理 = 普通会话：它不复用浏览器的「当前选中会话」，
  * 而是明确指定 [SessionTurnRequest.sessionId]；生成仍走主聊天同一条 `ChatGenerationRunner`
  * （`PromptBuilder` / `SessionConfig` / 工具回环 / 统计 / 落库），不另造系统提示与回环。
  *

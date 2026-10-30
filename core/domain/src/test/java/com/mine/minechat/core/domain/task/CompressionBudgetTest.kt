@@ -59,7 +59,7 @@ class CompressionBudgetTest {
     }
 
     /**
-     * ★ 2026-10-28 修：锚点必须取 `lastUsage`（末轮），**不是** `usage`（本次生成累计）。
+     * ★修：锚点必须取 `lastUsage`（末轮），**不是** `usage`（本次生成累计）。
      *
      * 事故形态（用户真机）：一次生成跑了 5 轮工具循环，每轮输入 2k ⇒ `usage.promptTokens` = 10000、
      * `lastUsage.promptTokens` = 2000。旧实现读 `usage` ⇒ 预算 = 10000，是真实上下文（2000）的 5 倍；

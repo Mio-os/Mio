@@ -78,7 +78,7 @@ fun SettingsThemeCreateScreen(
 }
 
 /**
- * 页面主体（2026-09-26 ④ A批拆包）：只留草稿状态与骨架，顶栏动作 / 草稿色板 / 种子取色区各自内聚为私有子件。
+ * 页面主体：只留草稿状态与骨架，顶栏动作 / 草稿色板 / 种子取色区各自内聚为私有子件。
  */
 @Composable
 private fun SettingsThemeCreateScreenContent(

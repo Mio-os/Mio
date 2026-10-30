@@ -21,16 +21,13 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
 /**
- * 上下文压缩弹窗的**文案槽**（文案留在各 feature 的 strings，组件不持业务词——同 [ConfirmDialog] 的口径）。
- *
- * [compressNowLabel] / [modelRequiredNote] 非空才出现「立即压缩」那一支（会话级用；全局种子没有该动作）。
+ * 上下文压缩弹窗的文案槽（文案留在各 feature 的 strings，组件不持业务词）。
+ * [compressNowLabel] / [modelRequiredNote] 非空才出现「立即压缩」那一支。
  */
 data class CompressDialogLabels(
     val title: String,
-    val targetLabel: String,
-    val targetHint: String,
+    val ratioLabel: String,
     val keepLabel: String,
-    val keepHint: String,
     val doneLabel: String,
     val requiredError: String,
     val rangeErrorFormat: String,
@@ -39,30 +36,28 @@ data class CompressDialogLabels(
 )
 
 /**
- * 上下文压缩弹窗（§1 两次法则上提：聊天配置面板「上下文压缩」与全局配置页共用同此一件）。
+ * 上下文压缩弹窗：两个直接输入的数字框 —— ①压缩比（折叠区 ÷ 本值 = 摘要目标）②保留比例。
  *
- * 形态 = 用户 2026-09-28 拍板的那一版，**两个直接输入的数字框**：
- * ①「摘要目标 token」（压到多大 / 兼作门禁④的加数）②「保留比例」（压完按 token 留窗口的百分之几）。
- * 只有**两个框都合法**（可解析 + 落区间）才回传 [onParamsChange]——任一项空着/越界 ⇒ 该框标红 + 不写库
- * （写库与显示分叉是最难自查的形态）；输入只收 `0-9`，报错只剩「空着」与「越界」两种。
+ * 只有两个框都合法（可解析 + 落区间）才回传 [onParamsChange]；任一项空着或越界 ⇒ 该框标红且不写库
+ * （写库与显示分叉是最难自查的形态）。输入只收 `0-9`，报错只有「空着」与「越界」两种。
  *
- * 区间由调用方给（取值域常量住 `core:model`，组件不写死数字）；两个方向都夹在 0 以上。
+ * 区间由调用方给（取值域常量住 `core:model`，组件不写死数字）。
  */
 @Composable
 fun CompressParamsDialog(
     labels: CompressDialogLabels,
-    targetTokens: Int,
+    ratioValue: Int,
     keepPercent: Int,
-    targetRange: IntRange,
+    ratioRange: IntRange,
     keepRange: IntRange,
-    onParamsChange: (targetTokens: Int, keepPercent: Int) -> Unit,
+    onParamsChange: (ratioValue: Int, keepPercent: Int) -> Unit,
     onDismiss: () -> Unit,
     compressNowEnabled: Boolean = true,
     onCompressNow: (() -> Unit)? = null,
 ) {
-    var targetText by remember(targetTokens) { mutableStateOf(targetTokens.toString()) }
+    var ratioText by remember(ratioValue) { mutableStateOf(ratioValue.toString()) }
     var keepText by remember(keepPercent) { mutableStateOf(keepPercent.toString()) }
-    val targetError = fieldError(targetText, targetRange, labels)
+    val ratioError = fieldError(ratioText, ratioRange, labels)
     val keepError = fieldError(keepText, keepRange, labels)
 
     AlertDialog(
@@ -71,23 +66,21 @@ fun CompressParamsDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
                 CompressIntField(
-                    label = labels.targetLabel,
-                    value = targetText,
-                    hint = labels.targetHint,
-                    error = targetError,
+                    label = labels.ratioLabel,
+                    value = ratioText,
+                    error = ratioError,
                     onValueChange = {
-                        targetText = it
-                        commitCompress(targetText, keepText, targetRange, keepRange, onParamsChange)
+                        ratioText = it
+                        commitCompress(ratioText, keepText, ratioRange, keepRange, onParamsChange)
                     },
                 )
                 CompressIntField(
                     label = labels.keepLabel,
                     value = keepText,
-                    hint = labels.keepHint,
                     error = keepError,
                     onValueChange = {
                         keepText = it
-                        commitCompress(targetText, keepText, targetRange, keepRange, onParamsChange)
+                        commitCompress(ratioText, keepText, ratioRange, keepRange, onParamsChange)
                     },
                 )
                 val note = labels.modelRequiredNote
@@ -111,7 +104,7 @@ fun CompressParamsDialog(
                         onDismiss()
                     },
                     // 任一框非法 ⇒ 屏上的值与库里的值不是一回事，此时压缩会用「看不见的旧值」，故禁用
-                    enabled = compressNowEnabled && targetError == null && keepError == null,
+                    enabled = compressNowEnabled && ratioError == null && keepError == null,
                 ) {
                     Text(labels.compressNowLabel)
                 }
@@ -121,13 +114,11 @@ fun CompressParamsDialog(
         },
     )
 }
-
-/** 必填数字输入框：[error] 非空 = 标红并把报错顶掉 [hint]（同一行位置，避免报错时高度跳变）。 */
+/** 必填数字输入框：[error] 非空时标红并显示报错；无报错时不占位（不显示提示文案）。 */
 @Composable
 private fun CompressIntField(
     label: String,
     value: String,
-    hint: String,
     error: String?,
     onValueChange: (String) -> Unit,
 ) {
@@ -135,7 +126,7 @@ private fun CompressIntField(
         value = value,
         onValueChange = { onValueChange(it.filter { c -> c in '0'..'9' }) },
         label = { Text(label) },
-        supportingText = { Text(error ?: hint) },
+        supportingText = if (error != null) { { Text(error) } } else null,
         isError = error != null,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -151,15 +142,15 @@ private fun fieldError(text: String, range: IntRange, labels: CompressDialogLabe
 
 /** 两项都合法才回传（缺一即静默不动库）。 */
 private fun commitCompress(
-    targetText: String,
+    ratioText: String,
     keepText: String,
-    targetRange: IntRange,
+    ratioRange: IntRange,
     keepRange: IntRange,
     onParamsChange: (Int, Int) -> Unit,
 ) {
-    val target = targetText.toIntOrNull()?.takeIf { it in targetRange } ?: return
+    val ratio = ratioText.toIntOrNull()?.takeIf { it in ratioRange } ?: return
     val keep = keepText.toIntOrNull()?.takeIf { it in keepRange } ?: return
-    onParamsChange(target, keep)
+    onParamsChange(ratio, keep)
 }
 
 @Preview(showBackground = true, widthDp = 400)
@@ -169,17 +160,15 @@ private fun CompressParamsDialogPreview() {
         CompressParamsDialog(
             labels = CompressDialogLabels(
                 title = "上下文压缩",
-                targetLabel = "摘要目标 token",
-                targetHint = "压到多大（200–8000）",
+                ratioLabel = "压缩比",
                 keepLabel = "保留比例",
-                keepHint = "压完保留多少（5–90）",
                 doneLabel = "完成",
                 requiredError = "必填",
                 rangeErrorFormat = "需在 %1\$d–%2\$d 之间",
             ),
-            targetTokens = 1000,
-            keepPercent = 30,
-            targetRange = 200..8000,
+            ratioValue = 30,
+            keepPercent = 40,
+            ratioRange = 2..100,
             keepRange = 5..90,
             onParamsChange = { _, _ -> },
             onDismiss = {},

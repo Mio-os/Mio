@@ -27,7 +27,7 @@ import org.junit.jupiter.api.Test
  * [AssistantEditViewModel] 思考字段契约单测（纯 JVM，三仓库全 fake）：
  * 模板改动/重置的「等于协议默认 ⇒ 从 Map 摘键」存储口径（存量助手跟随默认演进的唯一保证）+
  * 删档指针修正（删选中左侧左移 / 选中位被删回落 lastIndex / 单档不动）+ 选中档位越界钳位。
- * update() 相等早退（2026-10-21 修复）：内容不变的编辑（同值/单档删除被拒/等于默认且键本就缺）
+ * update 相等早退：内容不变的编辑（同值/单档删除被拒/等于默认且键本就缺）
  * 零落库——KDoc「同值早退避免重复落库」与实现对齐。
  * assistant 是 asStateFlow 直读；models/providers 只读流不在写路径，免订阅。
  */

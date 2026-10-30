@@ -51,7 +51,7 @@ fun DataDetailsScreen(
 }
 
 /**
- * 2026-09-26 ④ A批拆包：主件只留 SettingsPage 骨架 + loading 闸；加载指示拆
+ * ④ A批拆包：主件只留 SettingsPage 骨架 + loading 闸；加载指示拆
  * [DataLoadingIndicator]、圆环图段拆 [DataDonutSection]、四行统计组拆 [DataStatsGroup]
  * （CardGroupScope 在子件自己的 CardGroup 里自持，assistant 站同款手法）。
  */

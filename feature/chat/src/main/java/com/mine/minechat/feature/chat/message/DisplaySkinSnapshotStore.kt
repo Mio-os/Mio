@@ -125,7 +125,7 @@ internal class DisplaySkinSnapshotStore(
     }
 
     /**
-     * 单会话读-合-写（IO 线程；测试直调）。合并语义（治C 2026-10-14 收紧）：条目身份 = messageId
+     * 单会话读-合-写（IO 线程；测试直调）。合并语义：条目身份 = messageId
      * + partIndex + thinking + **原文指纹**——同身份最新烘焙胜（替换），**异指纹共存**：虚拟开场白
      * 改稳定 id 后多版本共用一个 messageId，按原文指纹共存互不顶替，promote 按当前原文对位取皮；
      * 真实消息内容按 id 不可变 ⇒ 共存分支对它们天然不触发（行为与旧「整组替换」等价）。
@@ -225,7 +225,7 @@ internal class DisplaySkinSnapshotStore(
     }
 
     /**
-     * 播种器冷启首帧专用**可等待**提升（治C 收尾 2026-10-15 夜七）：即发即忘形态与 uiState 投影赛跑
+     * 播种器冷启首帧专用**可等待**提升：即发即忘形态与 uiState 投影赛跑
      * ⇒ 首组合的 skinnedPartsIfCached 晚到一拍 = 1 帧原文（冷启「气泡高 15324 原文高 → 11988 皮肤高」
      * 真机头部定罪）。[refreshForNewChat] 在 applyVirtual **之前**挂起等本口（IO 数 ms，主线程不阻塞），
      * 首组合必命中 L2；幂等同 [promote]，与 applyVirtual 内的 promoteAsync 双发无害。
@@ -236,7 +236,7 @@ internal class DisplaySkinSnapshotStore(
 
     internal companion object {
         /**
-         * 新聊天虚拟期的**合成会话键**（2026-10-14 治A，真机三轮定罪立项）：开场白皮肤此前
+         * 新聊天虚拟期的**合成会话键**：开场白皮肤此前
          * 「只现算不落盘」⇒ 每次冷启动重付换肤变换、首帧闪原文 30-50ms（探针「正文解析
          * len=原文 → len=皮肤」两连发定罪）。键值无魔法要求：条目自带全部失效指纹（脚本/宏/
          * 原文 + role/depth），换助手/换模型/编辑 ⇒ 指纹不匹配自动失效重算——合成键只是一条

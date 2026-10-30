@@ -61,7 +61,7 @@ internal class ChatGreetingSeeder(
     // 夜十一：等皮作用域——Main.immediate ⇒ 暖路径同帧直落；SupervisorJob ⇒ 失败不传染。
     private val applyScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    // 重建代际令牌 + 在飞标记（2026-09-21 切助手去重）：VM 双 collector 并发触发 [refreshForNewChat] 时令牌使旧重建跨挂起点自动作废，非强制调用遇同助手在飞则让位
+    // 重建代际令牌 + 在飞标记：VM 双 collector 并发触发 [refreshForNewChat] 时令牌使旧重建跨挂起点自动作废，非强制调用遇同助手在飞则让位
     private var rebuildToken = 0
     private var rebuildingAssistantId: String? = null
 
@@ -129,7 +129,7 @@ internal class ChatGreetingSeeder(
      * （= 用户消息的 parentId；ChatGPT 式分叉树：孩子挂具体版本行，切换开场白版本 = 切换其下子树）；
      * 无待发态返回 null（调用方回落「挂前一轮选中版本行」语义）。仅应在新建会话流程被调用。
      * [assistant] = 本次发送的目标助手：待发态与其不匹配（切助手后快速发送、重建未完成）时
-     * 域内按目标助手**现场重解析**，杜绝把旧助手的开场白错播进新会话（2026-09-21 竞态修复）。
+     * 域内按目标助手**现场重解析**，杜绝把旧助手的开场白错播进新会话。
      * 防御线（域内）：目标会话已有任何消息则拒绝播种（铁律「旧会话不动」）。
      */
     suspend fun persistPending(sessionId: String, groupId: String, assistant: Assistant): String? {

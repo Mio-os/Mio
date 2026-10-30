@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 /**
- * Tailwind 编译就绪门（[TailwindReadyGate]）单测（2026-10-12 P0，GPT 边界 B）：
+ * Tailwind 编译就绪门（[TailwindReadyGate]）单测：
  * 三态分明 + **超时绝不当成功**（宁缺勿假）。
  */
 class TailwindReadyGateTest {

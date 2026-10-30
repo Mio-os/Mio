@@ -33,11 +33,11 @@ import kotlinx.coroutines.delay
 private const val snackbarDurationMillis = 3_000L
 
 // 进出场动画：短促淡入淡出 + 沿放置方向滑入滑出（Top 从顶滑下 / Bottom 从底滑上；
-// 2026-10-02 替代原 0.92 缩放——原地缩放是 Toast 语言，方向滑动才是 Snackbar 语言）
+// 替代原 0.92 缩放——原地缩放是 Toast 语言，方向滑动才是 Snackbar 语言）
 private const val snackbarAnimMillis = 150
 
 /**
- * 提示条放置位置（2026-10-26 全局单宿主化后只剩两种合法用法）：
+ * 提示条放置位置：
  * - [Top]：**全项目唯一宿主**——挂在 app 根层（`AppSnackbarRoot`，MainActivity 的 `setContent` 内、
  *   导航容器之外），参照系 = Activity 根盒顶边（= 整个窗口），并自带
  *   `safeDrawing(Top + Horizontal)` inset 自适应（读系统值，不写常量）；
@@ -47,7 +47,7 @@ private const val snackbarAnimMillis = 150
  */
 enum class AppSnackbarPlacement { Top, Bottom }
 
-/** 提示语义类型：只两色（对标 rikkahub/Sonner richColors 的克制版）——[Success] 绿 = 成功/操作完成，[Error] 红 = 报错/失败。无中性档（旧 Notice 全归绿，2026-10-18）。 */
+/** 提示语义类型：只两色（对标 rikkahub/Sonner richColors 的克制版）——[Success] 绿 = 成功/操作完成，[Error] 红 = 报错/失败。无中性档。 */
 enum class AppSnackbarType { Success, Error }
 
 /**
@@ -86,7 +86,7 @@ class AppSnackbarState {
 }
 
 /**
- * 全局提示条状态通道（2026-10-26 全局单宿主化，口径对拍 rikkahub `LocalToaster`）：
+ * 全局提示条状态通道：
  * app 根层 `AppSnackbarRoot` provide 一份**全进程唯一**的 [AppSnackbarState]，
  * 页面/VM 回吐文案时照常 `rememberAppSnackbarState().show(...)` 即可，**不再每页挂宿主**。
  * 缺省 null = 没有根层提供（`@Preview`、独立窗口层内的本地宿主）→ 由 [rememberAppSnackbarState] 兜底本地 remember。
@@ -104,7 +104,7 @@ fun rememberAppSnackbarState(): AppSnackbarState =
 
 /**
  * 全项目统一的提示条宿主（替代 M3 SnackbarHost）。
- * **宿主只有一处**（2026-10-26 全局单宿主化，口径对拍 rikkahub `Toaster`）：app 根层 `AppSnackbarRoot`
+ * **宿主只有一处**：app 根层 `AppSnackbarRoot`
  * 以 [AppSnackbarPlacement.Top] 挂在导航容器之外 ⇒ 换页/进详情/开抽屉都不重挂，
  * 参照系恒为「Activity 根盒顶边（= 整个窗口）」，并自带 `safeDrawing` inset 自适应。
  * 独立窗口层（`ModalBottomSheet`/Dialog）内另有一种用法：本地 state + [AppSnackbarPlacement.Bottom]，
@@ -114,11 +114,11 @@ fun rememberAppSnackbarState(): AppSnackbarState =
  * - 计时 3 秒：M3 只有 Short=4s / Long=10s / Indefinite 三档死值，任意时长必须自建计时器；
  * - 形态是**满宽横条 + 文字左对齐**（外边距 [Dimens.snackbarOuterMargin]、总宽封顶 [Dimens.snackbarMaxWidth]），
  *   不是居中随内容撑宽的小气泡；[placement] 决定顶/底放置与滑入方向；
- * - **语义双色**（2026-10-18，方案 D7 修订；值结构对拍 Sonner 0.4.0 richColors）：[AppSnackbarType.Success] 绿 /
+ * - **语义双色**：[AppSnackbarType.Success] 绿 /
  *   [AppSnackbarType.Error] 红——底 = ExtendColors 档1（浅=粉彩近纸 / 暗=语义染黑）作噪点宿主 + 档2 同系描边 +
  *   3dp 投影，字色 = 语义饱和档（浅深字 / 暗亮字，明暗镜像自动成对）；恒 MineSolid 语义槽（玻璃线退出 snackbar，
  *   语义色是信息不是装饰，不随玻璃闸变脸）；[glassBlur] 仅决定读哪个风格包（未来 styleId 化时随全局换）；
- * - **手动关闭**（2026-10-18，对拍 Sonner showCloseButton）：右上角圆叉（20dp 圆 + 1dp 同系描边 + 语义色 X），
+ * - **手动关闭**：右上角圆叉（20dp 圆 + 1dp 同系描边 + 语义色 X），
  *   文字左对齐右侧留白区恒显；点按即 [AppSnackbarState.dismiss]，走既有 150ms 退场动画（长报错文案 3 秒读不完的刚需）。
  */
 @Composable

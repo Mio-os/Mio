@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * 聊天页门面（2026-09-25 进程级保活整改，用户裁定「进程内保活，对齐 MR」）。
+ * 聊天页门面。
  *
  * 本类**按 nav entry 创建、随页面销毁**，只做转发，不持任何生成态、不起任何协程——
  * 全部状态与编排在进程级单例 [ChatGenerationHost] 里（见其 KDoc）。这样：
@@ -39,7 +39,7 @@ class ChatViewModel internal constructor(private val host: ChatGenerationHost) :
 
     /**
      * 会话维度滚动位置记忆（寄存于宿主，与草稿同域）：跨 Home 真换页的 pane dispose 存活，返回时按会话恢复；
-     * **2026-09-25 Phase 3 起还会落盘**（只记最后所在会话，杀进程后重启仍停原位）。
+     * **Phase 3 起还会落盘**（只记最后所在会话，杀进程后重启仍停原位）。
      */
     val sessionScrolls: SavedScrollStore get() = host.sessionScrolls
 
@@ -79,8 +79,8 @@ class ChatViewModel internal constructor(private val host: ChatGenerationHost) :
     /** 选择模型：会话级权威（已建会话写 `session.model_id`，新聊天态写助手出厂值）。 */
     fun onModelSelect(modelId: String) = host.onModelSelect(modelId)
 
-    fun onCompressParamsChange(targetTokens: Int, keepPercent: Int) =
-        host.onCompressParamsChange(targetTokens, keepPercent)
+    fun onCompressParamsChange(ratio: Int, keepPercent: Int) =
+        host.onCompressParamsChange(ratio, keepPercent)
 
     /** 压缩模型直切（配置弹窗「模型」分区）：空串 = 解绑（回落聊天模型）。 */
     fun onCompressModelChange(modelId: String) = host.onCompressModelChange(modelId)

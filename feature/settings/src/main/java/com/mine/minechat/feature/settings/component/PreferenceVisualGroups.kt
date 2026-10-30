@@ -1,4 +1,4 @@
-﻿package com.mine.minechat.feature.settings.component
+package com.mine.minechat.feature.settings.component
 
 import androidx.annotation.StringRes
 import androidx.compose.material3.Switch
@@ -13,7 +13,7 @@ import com.mine.minechat.core.model.SidebarMode
 import com.mine.minechat.feature.settings.R
 
 /**
- * 偏好·外观子页的三个分区气泡（2026-09-26 ④ A批拆包自 PreferenceVisualScreen.kt——
+ * 偏好·外观子页的三个分区气泡（④ A批拆包自 PreferenceVisualScreen.kt——
  * 提取子件后原文件撞 300 有效行文件闸，随拆随挪进 component/，同主题页/字体页分区子件一个刀路）。
  * internal：仅本模块的 PreferenceVisualScreenContent 消费。
  */
@@ -88,10 +88,12 @@ internal fun VisualEffectGroup(
     messageAnimation: Boolean,
     glassBlur: Boolean,
     sidebarMode: SidebarMode,
+    scrollBounce: Boolean,
     onAvatarSurgeToggle: (Boolean) -> Unit,
     onMessageAnimationToggle: (Boolean) -> Unit,
     onGlassBlurToggle: (Boolean) -> Unit,
     onSidebarModeSelect: (SidebarMode) -> Unit,
+    onScrollBounceToggle: (Boolean) -> Unit,
 ) {
     CardGroup(title = { Text(stringResource(R.string.settings_sub_effect)) }) {
         item(
@@ -108,6 +110,12 @@ internal fun VisualEffectGroup(
             headlineContent = { Text(stringResource(R.string.settings_item_effect_glass)) },
             supportingContent = { Text(stringResource(R.string.settings_item_effect_glass_desc)) },
             trailingContent = { Switch(checked = glassBlur, onCheckedChange = onGlassBlurToggle) },
+        )
+        // 滚动回弹：关（默认）= 硬边界；开 = 弹性回弹 + 拉伸光效（主题层全局一闸）
+        item(
+            headlineContent = { Text(stringResource(R.string.settings_item_effect_scroll_bounce)) },
+            supportingContent = { Text(stringResource(R.string.settings_item_effect_scroll_bounce_desc)) },
+            trailingContent = { Switch(checked = scrollBounce, onCheckedChange = onScrollBounceToggle) },
         )
         item(
             headlineContent = { Text(stringResource(R.string.settings_item_effect_sidebar_mode)) },

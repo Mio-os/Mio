@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * 应用前后台判定（2026-09-25 生成通知）：自建 [Application.ActivityLifecycleCallbacks]，
+ * 应用前后台判定：自建 [Application.ActivityLifecycleCallbacks]，
  * **不引 `lifecycle-process`**——那要多一笔版本目录 + 模块依赖，且其 ON_STOP 带 ~700ms 去抖
  * （DelayableLifecycleOwner），对「正在生成要不要出进度条」这条可控热路径是多余变量。
  *

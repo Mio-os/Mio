@@ -32,7 +32,7 @@ import org.koin.androidx.compose.koinViewModel
  * user 改这里 = 改发给模型的 description，替换内置默认值。
  * 有工具级配置项的组（现仅 Hanime1：Cookie）右上角显示设置按钮，萌娘百科等无配置组不显示。
  *
- * 2026-10-27：卡片形态由 `CardGroup.item(supportingContent = …)` 改正为自由容器
+ * 卡片形态由 `CardGroup.item(supportingContent = …)` 改正为自由容器
  * （经 [ToolDescriptionCard]）——原形态把多行可编辑框塞进 M3 `ListItem` 的 supporting 槽，
  * 表现为「页面能滚、框内文字拖不动」，与角色卡页同组件却不同表现。详见该组件 KDoc。
  */

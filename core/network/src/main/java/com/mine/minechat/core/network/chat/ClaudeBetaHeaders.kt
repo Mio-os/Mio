@@ -6,11 +6,11 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 
 /**
- * Claude 思考类的 **beta 能力 → `anthropic-beta` 头**推导（2026-10-13，前缀绑定实测立项）。
+ * Claude 思考类的 **beta 能力 → `anthropic-beta` 头**推导。
  *
  * 为什么需要这个文件：官方把「思考块前缀绑定」与「进度更新摘要」都做成**字段 + beta 头成对**的开关——
  * `thinking.block_binding.prefix_mismatch_behavior` 与 `display:"updates"` **缺头即 400**
- * （官方原文：`That setting requires the \`thinking-binding-controls-2026-08-01\` value in the
+ * （官方原文：`That setting requires the \`thinking-binding-controls-\` value in the
  * \`anthropic-beta\` header.`）。而本项目的思考配置是**用户在模板里自由书写 JSON**，
  * 没有「beta 头」这个编辑面 ⇒ 用户照文档写对了字段，请求照样 400，且报错与被禁的写法混在一起难辨。
  *
@@ -30,7 +30,7 @@ import kotlinx.serialization.json.contentOrNull
  */
 internal object ClaudeBetaHeaders {
 
-    /** 思考块前缀绑定 + `input_transformations` 回执（官方文档名 `thinking-binding-controls-2026-08-01`）。 */
+    /** 思考块前缀绑定 + `input_transformations` 回执。 */
     const val BLOCK_BINDING = "thinking-binding-controls-2026-08-01"
 
     /** `display:"updates"`（把有正文的思考块当进度更新渲染）所需。 */

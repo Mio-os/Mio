@@ -20,7 +20,7 @@ import com.mine.minechat.feature.chat.message.MessageList
 import com.mine.minechat.feature.chat.message.SavedScrollStore
 import com.mine.minechat.feature.chat.message.SessionLoadingSkeleton
 
-// —— 会话切换转场时长（对齐 Material3 MotionTokens 档位，2026-10-16 方案 A 调柔）——
+// —— 会话切换转场时长——
 // 旧内容淡出 200ms（Short~Medium 之间；原 30ms 连 Short1 都不到 = 「瞬灭」突兀感的定量根源）
 private const val sessionSwitchFadeOutMillis = 200
 // 新槽淡入 250ms（Medium1；原 140ms 属 Short 档，对整页内容偏短）
@@ -29,7 +29,7 @@ private const val sessionSwitchFadeInMillis = 250
 private const val sessionContentRevealMillis = 300
 
 /**
- * 转场快照缓存容量（2026-09-25 Phase 4）：AnimatedContent 同时**最多 2 槽**（新 + 退出中的旧），
+ * 转场快照缓存容量：AnimatedContent 同时**最多 2 槽**（新 + 退出中的旧），
  * 4 = 2 槽 + 连点余量。只持引用（真正的内存大户是 ChatSessionManager 的 messages/versions，
  * 那边已由 `LruMap(8)` 加帽）⇒ 本帽是**卫生级**，防连点几十次时表无限增长，不当性能修复宣传。
  */
@@ -37,14 +37,14 @@ internal const val contentCacheMax = 4
 
 /**
  * 会话切换 = **覆盖淡入**：旧内容 200ms 渐隐让位、新槽 250ms 淡入盖住（原 30/140 的「快速让位」
- * 2026-10-16 按用户裁定调柔，方案 A）；旧槽渲染 [contentCache] 的旧会话快照、新槽渲染新会话，
+ * 按用户裁定调柔，方案 A）；旧槽渲染 [contentCache] 的旧会话快照、新槽渲染新会话，
  * 避免读全局 messages 导致的残留/闪烁。
  *
- * **无缓存首切的两段式（2026-10-16 方案 A，Discord/Lody 模式）**：占位为空 + `sessionLoading`
+ * **无缓存首切的两段式**：占位为空 + `sessionLoading`
  * ⇒ 新槽先进 [SessionLoadingSkeleton]（形状骨架，占位已在）；DB 时间线读回后同帧翻转，
  * [Crossfade] 300ms 把骨架淡出、真消息浮现（治「内容迟到 + 动画窗口已关 = 瞬间砸入」）。
  * 命中缓存的切回**永不进骨架**（感知交付定调 ui-rules §3.9 两环分工：渐进管首次、缓存管回滚）。
- * 2026-09-26 ④ B批拆包自 [ChatScaffoldContent]；2026-10-16 再拆独立文件（原文件撞 300 行硬门）。
+ * ④ B批拆包自 [ChatScaffoldContent]；再拆独立文件（原文件撞 300 行硬门）。
  */
 @Composable
 internal fun ChatSessionSwitcher(

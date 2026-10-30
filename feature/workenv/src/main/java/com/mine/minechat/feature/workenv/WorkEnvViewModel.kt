@@ -28,7 +28,7 @@ private data class DialogState(
  * 工作环境列表页 ViewModel：工作区列表 × 逐项体量快照合并出摘要，弹窗态独立持有
  * （照 KnowledgeBaseViewModel flatMapLatest 先例）。
  *
- * **体量统计异步补丁（2026-10-26 用户令 A）**：早先 `combine(envs.map { flow { emit(env to stats(env.id)) } })`
+ * **体量统计异步补丁**：早先 `combine(envs.map { flow { emit(env to stats(env.id)) } })`
  * 必须等**每个**工作区的 stats 都算完才首次发射 ⇒ 5000+ 文件的区要几百毫秒，期间列表**一个气泡都没有**
  * （stats 本身在 `Dispatchers.IO`，不卡主线程，但首屏空着）。现在：
  *  1. 列表**立刻**发射（`statsLoaded = false`，卡片副题显「统计中…」）⇒ 气泡秒出；

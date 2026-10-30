@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Assertions.assertEquals
 
 /**
- * `message_part.type` 字面量 = **存量数据**的契约（2026-09-27，与 `ChatRoleContractTest` 同族）。
+ * `message_part.type` 字面量 = **存量数据**的契约。
  *
  * 为什么需要：写侧落 [MessagePartType] 常量、读侧 `MessageRepositoryImpl.toPart()` 比的也是同一批常量，
  * **两侧同步**听上去很安全 —— 但它恰恰意味着**改名不会报错**：常量一改，新写入的分片用新名，

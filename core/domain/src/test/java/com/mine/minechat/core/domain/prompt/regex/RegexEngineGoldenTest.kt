@@ -20,7 +20,7 @@ import kotlin.test.assertTrue
  * Golden 单测：对照 `regex_golden.json` 逐条断言输出文本与 applied 记录逐字节一致
  * （why='正则编译失败'/'无匹配'、placement 中文名、scope 码）。
  *
- * 基线 = 混合（2026-09-16 ST-wins 重录，见该文件 _meta）：
+ * 基线 = 混合：
  * - 26 例 Python 参照与活体 ST 一致 → 保留原基线（≡ST）；
  * - 10 例分歧按 ST 真值重录（每例 note = ST 行号坐标 + 探针佐证用例名）；取证 =
  *   design/功能/正则宏求值/mining/probe-regex{,2}.mjs @ 活体 ST 127.0.0.1:8000（Playwright

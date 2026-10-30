@@ -6,7 +6,7 @@ import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
 
 /**
- * 显示端 HTML 清洗（ST 对等；台账 #33 问题二修复，2026-10-09）。
+ * 显示端 HTML 清洗。
  *
  * 为什么需要它：ST 的渲染语义是 **HTML 直出**——`script.js:1880` showdown 一次成 HTML、
  * `:1907-1909` `encodeStyleTags` → **DOMPurify.sanitize** → `decodeStyleTags`（CSS 选择器加
@@ -30,7 +30,7 @@ import org.jsoup.nodes.TextNode
  *  3. `<script>`：同上（闭合 ⇒ 连内容剔除，对齐 DOMPurify；未闭合 ⇒ 剥壳留文本 + 记异常）；
  *  4. 本端渲染不认的标签（`html/head/body/title/meta/link/base/noscript/iframe/template/…`、
  *     `svg/math/canvas/video/audio/source/select/option/form/input/button/…`）一律**剥壳留文本**；
- *  5. **空白不动**（#40 HTML 空白语义，2026-10-16）：清洗层一概不碰 \n/空格/br——DOM 保持源真相
+ * 5. **空白不动**：清洗层一概不碰 \n/空格/br——DOM 保持源真相
  *     （守恒/导出依据），折叠与 trim 全在渲染层（[HtmlWhitespace] + `TextNode.text()`）完成；
  *     旧「未知标签换行→br + 换行资产折算 + 空白归一」机器（#33 问题三）与 #39 原样渲染门票
  *     均已退役——#40 裁定结构性空白按浏览器 white-space:normal 折叠；
@@ -136,7 +136,7 @@ internal object HtmlDisplaySanitizer {
             if (!changed) break
         }
 
-        // 空白不动（#40，2026-10-16）：换行资产折算/空白归一/原样门票机器均已退役——\n/空格/br
+        // 空白不动：换行资产折算/空白归一/原样门票机器均已退役——\n/空格/br
         // 一律原样留在 DOM（守恒与导出的源真相）；折叠与 trim 在渲染层（HtmlWhitespace + TextNode.text()）
 
         val expectedText = expectedVisibleText(source)

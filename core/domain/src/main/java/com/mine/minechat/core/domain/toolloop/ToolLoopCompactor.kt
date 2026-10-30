@@ -2,7 +2,9 @@ package com.mine.minechat.core.domain.toolloop
 
 import com.mine.minechat.core.domain.prompt.macro.MacroContext
 import com.mine.minechat.core.domain.repository.SettingsRepository
+import com.mine.minechat.core.domain.task.CompressionBudget
 import com.mine.minechat.core.domain.task.CompressionOutcome
+import com.mine.minechat.core.domain.task.CompressionPlanner
 import com.mine.minechat.core.domain.task.ContextCompressor
 import com.mine.minechat.core.domain.task.FoldPlan
 import com.mine.minechat.core.domain.task.TaskModelResolver
@@ -20,17 +22,15 @@ import kotlinx.coroutines.flow.first
 import java.util.Locale
 
 /**
- * 工具循环的轮间瘦身（`design/功能/工具循环预算/方案.md` D3/D4）：
- * **清旧**（就地换占位符，零网络调用）与**压缩**（前缀摘要成一条 user 消息，复用 [ContextCompressor]）。
+ * 工具循环的轮间瘦身：**清旧**（就地换占位符，零网络调用）与**压缩**
+ * （前缀摘要成一条 user 消息，复用 [ContextCompressor]）。
  *
- * 两条协议安全线（方案 §5.1 的主风险已按保守版收口）：
- *  - 清旧**只动 tool 结果的文本**——tool_result 是模型可编辑数据（Anthropic 官方 `clear_tool_uses`
- *    同款语义）；`toolCallId`/`toolName`/`toolCalls` 配对与 `nativeBlocks`（思考签名块）一概不碰。
- *  - 压缩**整条消息换出**（摘要行 + 保尾），边界永不切在 assistant(带调用) 与其 tool 结果之间——
+ * 两条协议安全线：
+ *  - 清旧只动 tool 结果的文本（tool_result 是模型可编辑数据）；配对 id 与思考签名块一概不碰。
+ *  - 压缩整条消息换出（摘要行 + 保尾），边界永不切在 assistant（带调用）与其 tool 结果之间——
  *    孤儿配对在三家协议上都是 400。
  *
- * in-loop 纯内存：每次 `generate` 从 DB 全量历史重组，这里改的只是本轮回环里的 `messages`
- * （方案 D8——DB 永远全量无损，与会话级自动压缩 `ChatCompressor.forSend` 轮内/轮外互补）。
+ * in-loop 纯内存：每次 generate 从 DB 全量历史重组，这里只改本轮回环里的 `messages`，DB 永远全量无损。
  */
 class ToolLoopCompactor(
     private val engine: ContextCompressor,
@@ -39,9 +39,9 @@ class ToolLoopCompactor(
 ) {
 
     /**
-     * 轮间预算编排（方案 D3/D4/D5 两段式）：估算越线 → 清旧 → 仍越线 → 前缀压缩。
-     * 窗口未手填按默认 262000（`TaskModelResolver.chatWindowTokens`）；0 = 聊天模型行缺失 ⇒ 预算闸禁用，原样返回。
-     * 任何压缩失败都**降级为只清不压**继续跑（方案 §5.6）——绝不阻塞生成。
+     * 轮间预算编排（两段式）：估算越线 → 清旧 → 仍越线 → 前缀压缩。
+     * `windowTokens` 为 0（聊天模型行缺失）⇒ 预算闸禁用，原样返回。
+     * 任何压缩失败都降级为只清不压，绝不阻塞生成。
      */
     suspend fun shrinkIfNeeded(
         messages: MutableList<PromptMessage>,
@@ -59,9 +59,7 @@ class ToolLoopCompactor(
         val estimate = ToolLoopBudget.estimateIncremental(lastUsage, newResultChars)
             ?: ToolLoopBudget.estimateFallback(messages, toolDefsChars)
         if (estimate < line) return messages
-        // 一段：清旧（零网络调用，Anthropic clear_tool_uses 同款语义）。
-        // **按 token 预算清，不按条数**（2026-10-28）：清到「估算回落到触发线下」为止，
-        // 只保留最后一条 tool 结果作协议安全底线（否则模型看到「刚调完工具、结果没了」）。
+        // 一段：清旧（零网络调用）。按 token 预算清到估算回落到触发线下，只保留最后一条结果作协议安全底线。
         val toolTextBefore = toolResultChars(messages)
         var shrunk = clearOldToolResults(messages, keepPairs = ToolLoopBudget.KEEP_LAST_TOOL_RESULT).toMutableList()
         // 清后重估：增量基准（上轮真实数）只减被清走的量；兜底口径直接按清后消息重算
@@ -93,10 +91,7 @@ class ToolLoopCompactor(
         return shrunk
     }
 
-    /**
-     * 溢出恢复（方案 D6）：已确证超限（provider 报上下文超限错误）——不判线直接清旧 + 压缩；
-     * 压缩失败退化为只清（清掉的旧结果本身就可能已把请求压回线内）。
-     */
+    /** 溢出恢复：已确证超限时不判线，直接清旧 + 压缩；压缩失败退化为只清。 */
     suspend fun recoverFromOverflow(
         messages: MutableList<PromptMessage>,
         assistant: Assistant,
@@ -109,16 +104,14 @@ class ToolLoopCompactor(
     }
 
     /**
-     * 前缀摘要压缩（方案 D4）：`[system 不动] + [user: 摘要] + 保尾`。
-     * 返回 null = 本次不压/压失败（失败降级 = 调用方保留清旧后的列表继续跑，方案 §5.6）——
-     * **不抛任何业务异常**（[CancellationException] 照常透传，取消语义不得被改写）。
+     * 前缀摘要压缩：`[system 不动] + [user: 摘要] + 保尾`。
+     * 返回 null = 本次不压 / 压失败（调用方保留清旧后的列表继续跑），不抛业务异常
+     * （[CancellationException] 照常透传）。
      *
-     * **保尾按 token 预算选边界**（2026-10-28 改，原 `TAIL_MESSAGES = 8` 条已退役）：
-     * 自链尾向前累加 [ToolLoopBudget.messageTokens]，攒够 [ToolLoopBudget.retainTokens] 即停。
-     * 条数口径下「一条 3 万字结果」与「一条 20 字寒暄」等价，切出的保留量完全不可控。
+     * 保尾按 token 预算选边界：自链尾累加 [ToolLoopBudget.messageTokens] 攒够
+     * [ToolLoopBudget.retainTokens] 即停——条数口径会让「3 万字结果」与「20 字寒暄」等价。
      *
-     * 摘要模型：会话快照已配压缩模型则用之，否则聊天模型（方案 D4 拍板——in-loop 频发，
-     * 零新配置；与会话级压缩「不回落聊天模型」红线的差异已在方案 §5.2 知情）。
+     * 摘要模型：会话快照已配压缩模型则用之，否则聊天模型（in-loop 频发，零新配置）。
      */
     suspend fun compactPrefix(
         messages: List<PromptMessage>,
@@ -154,7 +147,11 @@ class ToolLoopCompactor(
             foldedToId = "inloop",
             keepMessages = emptyList(),
             modelId = TaskModelResolver.compressModelId(sessionConfig).ifBlank { chatModelId },
-            targetTokens = (sessionConfig.compressTargetTokens.takeIf { it > 0 } ?: 800).coerceIn(200, 8000),
+            // 摘要目标 = 折叠区 ÷ 压缩比，与会话级 CompressionPlanner.decide 同源（两条路径一种粒度）
+            targetTokens = CompressionPlanner.targetTokensFor(
+                sessionConfig.compressRatio,
+                CompressionBudget.estimateMessagesTokens(fabricated),
+            ),
         )
         val outcome = try {
             engine.compress(plan, MacroContext(user = profile.name, char = assistant.name), Locale.getDefault().toLanguageTag())
@@ -194,11 +191,9 @@ class ToolLoopCompactor(
             split.system + PromptMessage("user", listOf(SUMMARY_PREFIX + summary)) + split.tail
 
         /**
-         * 清旧工具结果（方案 D3 保守版）：保最近 [keepPairs] 个 tool 消息，更早的文本换占位符。
-         * 不删消息、不动配对、不动 nativeBlocks（思考块体量小协议险大，不砍——见类 KDoc）。
-         *
-         * ⚠ [keepPairs] 是**协议安全底线**（至少留最后一条结果，否则「刚调完工具、结果没了」），
-         * **不是内容预算**——真正「清多少」由调用方按 token 预算逐级放开来决定（2026-10-28）。
+         * 清旧工具结果：保最近 [keepPairs] 个 tool 消息，更早的文本换占位符。
+         * 不删消息、不动配对、不动思考签名块。
+         * [keepPairs] 是协议安全底线（至少留最后一条结果），不是内容预算。
          */
         fun clearOldToolResults(messages: List<PromptMessage>, keepPairs: Int): List<PromptMessage> {
             val toolIndices = messages.indices.filter { messages[it].role == "tool" }
@@ -210,11 +205,9 @@ class ToolLoopCompactor(
         }
 
         /**
-         * 压缩切分（保尾 [retainTokens] token，整对不切）：尾部首条若是 tool 结果（其 assistant 伙伴在前缀里
-         * = 孤儿结果直接 400），边界向前扩到吃进伙伴；前缀无可摘要文本 = null（压无可压不空跑）。
-         *
-         * **按 token 自链尾向前累加选边界**（2026-10-28 改，原按 [tailCount] 条）：
-         * 累到 ≥ [retainTokens] 即停；链尾那条无条件进尾部（预算小到 0 = 「至少保最后一条」）。
+         * 压缩切分（保尾 [retainTokens] token，整对不切）：尾部首条若是 tool 结果（其 assistant 伙伴留在
+         * 前缀里 = 孤儿结果 400），边界前移吃进伙伴；前缀无可摘要文本 ⇒ null。
+         * 自链尾累加 token 到 ≥ [retainTokens] 即停，链尾那条无条件进尾部。
          */
         internal fun splitForCompact(messages: List<PromptMessage>, retainTokens: Int): CompactSplit? {
             val system = messages.filter { it.role == "system" } // ST 管线产物，永不动

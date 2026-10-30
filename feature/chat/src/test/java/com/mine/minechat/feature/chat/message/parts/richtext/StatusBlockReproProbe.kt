@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test
 import java.io.File
 
 /**
- * 探针（2026-10-12 真机症状：`<maintext>` 包裹 + ```html 围栏的消息被解析成
+ * 探针（真机症状：`<maintext>` 包裹 + ```html 围栏的消息被解析成
  * 「前段纯文本 + 中段无语言代码块 + 尾围栏纯文本」）：把真机原样消息喂**线上同款**
  * [flavour]/[parser]（只绕开 android.util.Log），转储 AST 顶层 + jsoup 块级形态，
  * 并对比三种变体，定位围栏被谁吞掉。

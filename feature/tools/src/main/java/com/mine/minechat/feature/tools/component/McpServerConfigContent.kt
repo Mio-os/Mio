@@ -26,9 +26,9 @@ import com.mine.minechat.feature.tools.R
 /** 传输方式二选的可选项（常量，非调用方状态 ⇒ 不上提为参数）。 */
 private val McpTransports = listOf(McpTransport.SSE, McpTransport.HTTP)
 
-/** 配置页：传输方式（SSE / HTTP）+ 名称 + 地址 + 请求头 + 启用（拨动即落库，2026-10-07
+/** 配置页：传输方式（SSE / HTTP）+ 名称 + 地址 + 请求头 + 启用（拨动即落库，
  *  对齐提供商——开关独立写库不随保存提交）+ 长时任务运行（即时落盘）。
- *  保存入口在详情页顶栏右上（仅配置 tab 显示）；删除在列表页三点弹层（均 2026-10-07 迁出）。 */
+ * 保存入口在详情页顶栏右上（仅配置 tab 显示）；删除在列表页三点弹层。 */
 @Composable
 fun McpServerConfigContent(
     uiState: McpServerDetailUiState,
@@ -53,8 +53,8 @@ fun McpServerConfigContent(
 }
 
 /**
- * 表单主体（可滚区）。保存按钮 2026-10-07 迁顶栏后无固定底部区，本件即配置页整体。
- * 2026-09-26 ④ A批拆包：名称/地址/请求头三个文本框下沉 [McpServerTextFields]（嵌套子件直接
+ * 表单主体（可滚区）。保存按钮迁顶栏后无固定底部区，本件即配置页整体。
+ * ④ A批拆包：名称/地址/请求头三个文本框下沉 [McpServerTextFields]（嵌套子件直接
  * emit 父 Column 子项，spacedBy 间距语义不变）。
  */
 @Composable
@@ -95,7 +95,7 @@ private fun McpServerConfigForm(
     }
 }
 
-/** 名称 / 地址 / 请求头三个文本框（请求头多行 minLines=3；2026-09-26 ④ A批拆包自 McpServerConfigForm）。 */
+/** 名称 / 地址 / 请求头三个文本框。 */
 @Composable
 private fun McpServerTextFields(
     uiState: McpServerDetailUiState,

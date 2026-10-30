@@ -24,7 +24,7 @@ import java.io.File
 import java.nio.file.Path
 
 /**
- * 磁盘快照仓锁定（[DisplaySkinSnapshotStore] / [DisplaySkinHandle.recordSettled]，2026-10-10
+ * 磁盘快照仓锁定（[DisplaySkinSnapshotStore] / [DisplaySkinHandle.recordSettled]，
  * 快照层）：roundtrip（record → flush → 新仓 → promote → L2 命中）与全部失效/防御分支——
  * 原文指纹（编辑不串旧皮）、part 类型翻转、消息对不上、坏文件当空、条目帽、文件数帽、
  * 会话隔离。落盘窗口（2s 去抖被 kill）= 可再生缓存的有意取舍，不在此测。

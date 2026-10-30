@@ -8,6 +8,8 @@ import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.prompt.card.AssistantCardMapper
 import com.mine.minechat.core.domain.prompt.card.CharacterCardFields
 import com.mine.minechat.core.model.Assistant
+import com.mine.minechat.core.model.COMPRESS_TRIGGER_PERCENT_OFF
+import com.mine.minechat.core.model.DEFAULT_COMPRESS_TRIGGER_PERCENT
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
@@ -40,7 +42,7 @@ class AssistantEditViewModel(
 
     /**
      * **全量**模型清单（只读）：配置页名字解析 / 压缩窗口判据吃它；
-     * 弹层可选清单在页面处按 [com.mine.minechat.core.model.chatSelectable] 过滤只剩 CHAT（2026-09-29 拍板）。
+     * 弹层可选清单在页面处按 [com.mine.minechat.core.model.chatSelectable] 过滤只剩 CHAT。
      */
     val models: StateFlow<List<ModelInfo>> = modelRepo.models
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -121,14 +123,34 @@ class AssistantEditViewModel(
     fun onCompressModelSelect(id: String) = update { it.copy(compressModelId = id) }
     fun onCompressKeepPercentChange(value: Int) = update { it.copy(compressKeepPercent = value) }
 
-    /** 触发比例：0 = 关闭自动压缩（滚轮首档）。 */
+    /** 压缩比（折叠区 ÷ 本值 = 摘要目标）。 */
+    fun onCompressRatioChange(value: Int) = update { it.copy(compressRatio = value) }
+
+    /** 触发比例（仅「自动」方式下可改；滚轮表内无「关闭」档——关自动走方式枚举）。 */
     fun onCompressTriggerPercentChange(value: Int) = update { it.copy(compressTriggerPercent = value) }
+
+    /**
+     * 压缩方式枚举：**存储派生，不新增键**——
+     * 切「手动」= 触发档归 [COMPRESS_TRIGGER_PERCENT_OFF]（自动压缩关，聊天页「立即压缩」本就恒可用）；
+     * 切「自动」= 原本关着则落默认档 [DEFAULT_COMPRESS_TRIGGER_PERCENT]，已开着保持原档不动。
+     */
+    fun onCompressModeChange(auto: Boolean) = update {
+        if (auto) {
+            it.copy(
+                compressTriggerPercent =
+                    if (it.compressTriggerPercent > 0) it.compressTriggerPercent
+                    else DEFAULT_COMPRESS_TRIGGER_PERCENT,
+            )
+        } else {
+            it.copy(compressTriggerPercent = COMPRESS_TRIGGER_PERCENT_OFF)
+        }
+    }
     fun onGradientBackgroundToggle(enabled: Boolean) = update { it.copy(useGradientBackground = enabled) }
     fun onBackgroundChange(value: String) = update { it.copy(background = value) }
     fun onBackgroundOpacityChange(value: Float) = update { it.copy(backgroundOpacity = value) }
     fun onAvatarChange(value: String) = update { it.copy(avatar = value) }
 
-    // ---- 思考（请求体模板 + 推理强度档位；**按 API 协议各一份**，2026-10-13） ----
+    // ---- 思考 ----
     // 三家「思考强度」的 wire 表示互不兼容（OpenAI 顶层 reasoning_effort / Gemini generationConfig.thinkingConfig /
     // Claude thinking.*），故模板、档位表、选中位三者一律按协议分家；三页签各编各的，请求时按当前模型协议取。
 

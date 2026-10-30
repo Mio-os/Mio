@@ -45,7 +45,7 @@ private val HueIndicatorRadius = 8.dp
  * [key] 变化（切换种子圈）时整组 HSL 状态按新颜色重建；面板自身是颜色的唯一产出方
  * （新模型下种子色恒为显式值，不存在外部派生回填），拖拽/手输即回调 [onColorChange]。
  *
- * 2026-09-26 ④ A批拆包：本函数只持共享 HSL 状态与统一写口 [updateColor]，
+ * ④ A批拆包：本函数只持共享 HSL 状态与统一写口 [updateColor]，
  * 三块 UI 各自内聚为私有子件（取色区/色相条/手输框），拖拽手势与绘制逻辑随块走。
  */
 @Composable

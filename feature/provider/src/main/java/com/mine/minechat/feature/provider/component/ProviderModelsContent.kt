@@ -26,7 +26,7 @@ private val ModelListPageInset = 15.dp
 private val ModelListSpacing = 8.dp
 
 /**
- * 模型页（2026-10-22 底栏改版后）：模型行卡单列列表；底部「自动获取模型」悬浮工具泡已撤，
+ * 模型页：模型行卡单列列表；底部「自动获取模型」悬浮工具泡已撤，
  * 获取/手动添加改由详情页底部动作圆驱动（[showPicker] / [showAdd] 由宿主持有）。
  * 新增/编辑用表单弹层，自动获取用挑选器弹层；长按删除仍走确认弹窗（[deleting] 态住本件）。
  */

@@ -17,14 +17,14 @@ import com.mine.minechat.feature.provider.ProviderDetailUiState
 import com.mine.minechat.feature.provider.R
 
 /**
- * 详情页骨架（2026-10-22 底栏改版）：套公共 [SettingsTabsPage]（折叠顶栏 + 悬浮药丸两页 +
+ * 详情页骨架：套公共 [SettingsTabsPage]（折叠顶栏 + 悬浮药丸两页 +
  * 内容从药丸下穿过），**删除旧 M3 NavigationBar 与横滑 Pager**（用户明令；瞬切、无弹性，与记忆页一致）。
  *
  * 底部 `[圆 · 药丸 · 圆]`（[ProviderTabAction]，圆与药丸同高同投影），动作随页签切换：
  *  - 配置页：左 = 测连接（最小请求），右 = 保存（顶栏右上的文字保存已撤）；
  *  - 模型页：左 = 获取模型（刷新 + 打开挑选器），右 = 手动添加。
  *
- * 顶栏沿用公共骨架：纯文字标题绑 `savedName`（品牌 logo 按用户 2026-10-22 拍板不再保留），
+ * 顶栏沿用公共骨架：纯文字标题绑 `savedName`，
  * 打字草稿不跟随、保存成功才更新。imePadding/键盘沉降由骨架统一消费。
  */
 @Composable
@@ -69,7 +69,7 @@ internal fun ProviderDetailContent(
                 )
             } else {
                 SegmentTabAction(
-                    // 带缺口对号圆（2026-10-27 用户指定 modelget.svg）：右上角缺口给数字角标让位
+                    // 带缺口对号圆：右上角缺口给数字角标让位
                     icon = AppIcons.Model_Get,
                     contentDescription = stringResource(R.string.provider_fetch_models),
                     onClick = onFetchModels,

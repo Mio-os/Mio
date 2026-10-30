@@ -21,8 +21,8 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
  * 偏好设置首页（分层入口）：只放五个入口（外观 / 聊天 / 布局 / 通用 / 调试），
  * 融合进同一个大气泡（首条顶圆角、中间内圆角、末条底圆角），各自点进去再展开子项。
  * 分区语义 = 按作用对象切：外观作用于全局视觉，聊天作用于消息与会话，布局作用于页面形态
- * （2026-10-24 新增，位置 = 聊天下方、通用上方），通用作用于应用行为，
- * 调试收调试向开关（2026-10-18 偏好重排：原渲染/交互/展示/功能四路并成聊天/通用/调试三路）。
+ * （位置 = 聊天下方、通用上方），通用作用于应用行为，
+ * 调试收调试向开关。
  */
 @Composable
 fun SettingsPreferencesScreen(
@@ -91,7 +91,7 @@ private fun SettingsPreferencesScreenContent(
     }
 }
 
-/** 单个入口 item：图标 + 标题 + 一行解释（无右箭头，2026-09-19 用户拍板去掉），放进同一 CardGroup 实现融合。 */
+/** 单个入口 item：图标 + 标题 + 一行解释，放进同一 CardGroup 实现融合。 */
 private fun CardGroupScope.preferenceItem(
     icon: ImageVector,
     title: Int,

@@ -71,7 +71,7 @@ class MineChatApp : Application() {
             }
             sinkToFile(level, tag, message, error)
         }
-        // 取证探针发射闸（2026-10-16 用户令收拢为**全局唯一开关 ProbeGate**，旧三行翻闸口退役）：
+        // 取证探针发射闸：
         // 关 = 按标签静默取证全家（MineLog.silence 汇点收口、调用点零改动、logcat 与 mine.log 同步安静）；
         // 机械层（逐帧采集/帧回调/测量计时）由各探针对象内部判 ProbeGate.ON 自闸，不依赖本段。
         // 在闸外的（关闸照常落盘）：AppNav 哨兵 + 一切契约失败收容（快照读写失败 / WebView 崩溃 /
@@ -107,7 +107,7 @@ class MineChatApp : Application() {
             ImageLoader.Builder(context)
                 .components {
                     add(SvgDecoder.Factory())
-                    // 动态图（背景图支持动态 WebP / GIF，2026-10-23 用户令「先支持、不做兜底」）：
+                    // 动态图：
                     // 必须**显式注册 + SDK 分支**，两个原因缺一不可：
                     //  ① 不能只靠 coil-gif 自带的 ServiceLoader 注册——release 的 R8 会把
                     //     `META-INF/services/coil3.util.DecoderServiceLoaderTarget` 与目标类整包裁掉
@@ -120,7 +120,7 @@ class MineChatApp : Application() {
                     } else {
                         add(GifDecoder.Factory())
                     }
-                    // 共享 OkHttp（2026-09-25，性能债务 #5/#6）：此前这里是 `OkHttpNetworkFetcherFactory()`，
+                    // 共享 OkHttp：此前这里是 `OkHttpNetworkFetcherFactory`，
                     // 让 Coil 自建**第 8 个** OkHttpClient（自带独立连接池与线程池，且图片请求在抓包页看不到）。
                     // OkHttpClient 本身即 Call.Factory，这个重载直接收下共享实例。无内存代价：抓包拦截器只抄
                     // **请求体**（图片是 GET，无体），响应体从不入缓冲。
@@ -209,7 +209,7 @@ class MineChatApp : Application() {
     }
 
     /**
-     * 文件汇点（2026-10-11）：本机 ROM 的 logd 带按包流控（LOG_FLOWCTRL 配额丢行），重度诊断日志
+     * 文件汇点：本机 ROM 的 logd 带按包流控（LOG_FLOWCTRL 配额丢行），重度诊断日志
      * 一轮后整包被丢、logcat 致盲。W/E 行另落应用外部 files 目录（`files/logs/mine.log`，adb 直读、
      * 不经 logd）作取证旁路。4MB 帽循环回收；写失败静默（汇点契约：不得抛）。
      */

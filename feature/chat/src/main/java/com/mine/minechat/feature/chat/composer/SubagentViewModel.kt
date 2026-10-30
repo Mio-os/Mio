@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 
 /**
- * 子代理面板 VM（真会话化 2026-10-22）：子代理 = 主库真会话——面板 = 当前会话名下的
+ * 子代理面板 VM：子代理 = 主库真会话——面板 = 当前会话名下的
  * 子会话列表（observeChildren，parentSessionId 过滤）。
  */
 @OptIn(ExperimentalCoroutinesApi::class)

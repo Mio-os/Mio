@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Test
 
 /**
- * 会话快照写入尺子（2026-10-26 修复「助手停在哪一档、哪一档在会话里就点不动」）：
+ * 会话快照写入尺子：
  *  - 思考档位 / 压缩双值的**同值判据、clamp 档位表、写回基座**全部只认传入的那一份 config；
  *  - 尺子的签名里根本没有助手这一侧 ⇒ 结构上不可能再拿助手出厂值当对照（事故的第二实例同此）。
  *
@@ -82,29 +82,29 @@ class SessionConfigWritesTest {
     @Test
     fun `压缩两值等于助手出厂值但不同于快照时照写`() {
         // 第二死值实例：旧代码拿助手出厂值早退 ⇒ 会话改走后再改回助手那组值会被吞
-        val session = SessionConfig(compressTargetTokens = 1200, compressKeepPercent = 50)
+        val session = SessionConfig(compressRatio = 12, compressKeepPercent = 50)
 
-        val next = session.withCompressParams(800, 30)
+        val next = session.withCompressParams(8, 30)
 
-        assertEquals(800, next.compressTargetTokens)
+        assertEquals(8, next.compressRatio)
         assertEquals(30, next.compressKeepPercent)
     }
 
     @Test
     fun `压缩只改一项时另一项保留`() {
-        val session = SessionConfig(compressTargetTokens = 1200, compressKeepPercent = 50)
+        val session = SessionConfig(compressRatio = 12, compressKeepPercent = 50)
 
-        val next = session.withCompressParams(800, 50)
+        val next = session.withCompressParams(8, 50)
 
-        assertEquals(800, next.compressTargetTokens)
+        assertEquals(8, next.compressRatio)
         assertEquals(50, next.compressKeepPercent)
     }
 
     @Test
     fun `压缩两值都与快照相同则原样返回同一实例`() {
-        val session = SessionConfig(compressTargetTokens = 800, compressKeepPercent = 30)
+        val session = SessionConfig(compressRatio = 8, compressKeepPercent = 30)
 
-        assertSame(session, session.withCompressParams(800, 30))
+        assertSame(session, session.withCompressParams(8, 30))
     }
 
     @Test

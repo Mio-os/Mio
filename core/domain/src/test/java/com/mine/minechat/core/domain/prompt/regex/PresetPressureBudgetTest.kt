@@ -9,7 +9,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * **真实预设压力夹具**（2026-10-08 显示换肤通道 v2 · T14）：findRegex 素材逐字取自用户预设
+ * **真实预设压力夹具**：findRegex 素材逐字取自用户预设
  * `Izumi 1002.json` 的 `extensions.regex_scripts`（取证现场 = 本机草稿目录 `.tmp_probe/`，不入库），
  * 只锁**护栏行为**、不做壁钟断言（防脆）。
  *

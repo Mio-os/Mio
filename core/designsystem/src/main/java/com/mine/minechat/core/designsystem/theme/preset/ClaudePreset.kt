@@ -57,7 +57,7 @@ private val surfaceContainerLight = Color(0xFFF2F0E8)
 private val surfaceContainerHighLight = Color(0xFFEDEAE0)
 private val surfaceContainerHighestLight = Color(0xFFE7E3D8)
 // surfaceTint = primary（M3/HCT 规范：surfaceColorAtElevation 的染色剂；
-// 旧纯白占位致浅色模式抽屉选中气泡「白上白」与容器同色不可见，2026-09-17 修复）
+// 旧纯白占位致浅色模式抽屉选中气泡「白上白」与容器同色不可见，修复）
 private val surfaceTintLight = Color(0xFFC96442)
 // 补齐 12 个 Fixed 色槽：纯白占位，明暗同值
 private val primaryFixedLight = Color(0xFFFFFFFF)

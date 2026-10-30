@@ -43,9 +43,9 @@ private val ChipsGap = 12.dp          // 两小气泡之间
 /**
  * 主页统计面板：顶部大气泡（今日 token 用量 + 累计）+ 下方两小气泡并排（今日 / 累计消息数）。
  *
- * 配色：**大小气泡同底同色系**（2026-09-24 用户拍板「大气泡颜色跟下面小气泡一致」）——
+ * 配色：**大小气泡同底同色系**——
  * 一律 `surfaceContainerHigh` 素底；标签/次级行/单位 `onSurfaceVariant`，数字 `primary` 强调。
- * （2026-09-22 旧案「大气泡 `primaryContainer` 蓝底 + `onPrimaryContainer` 数字」已废。）
+ * （旧案「大气泡 primaryContainer 蓝底 + onPrimaryContainer 数字」已废。）
  * 数字口径（token 不过滤分支 / 消息数只算当前分支用户消息）见 `design/功能/主页统计/方案.md` §4。
  */
 @Composable

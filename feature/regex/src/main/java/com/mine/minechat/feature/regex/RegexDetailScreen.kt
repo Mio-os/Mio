@@ -51,7 +51,7 @@ fun RegexDetailScreen(
             onBack()
         }
     }
-    // 栈顶门（2026-10-16 手势被吞根治）：push 子页转场期间本页仍组合中，手势会被无条件
+    // 栈顶门：push 子页转场期间本页仍组合中，手势会被无条件
     // enabled 的 BackHandler 抢去吞掉——以 [LocalNavForeground] 加门，非栈顶时禁用
     BackHandler(enabled = LocalNavForeground.current) { saveAndBack() }
 
@@ -74,7 +74,7 @@ fun RegexDetailScreen(
 }
 
 /**
- * 编辑器主体（2026-09-26 ④ A批拆包）：主件只留缺失态门卫 + SettingsPage 骨架 + 四分段挂载；
+ * 编辑器主体：主件只留缺失态门卫 + SettingsPage 骨架 + 四分段挂载；
  * 缺失态整页拆 [RegexMissingPage]、底部保存钮拆 [RegexSaveButton]（14 参签名占比大，主体只容这两刀）。
  */
 @Composable
@@ -140,7 +140,7 @@ private fun RegexDetailContent(
     }
 }
 
-/** 缺失态提示页：SettingsPage 骨架 + 灰字提示（2026-09-26 ④ A批拆包自 RegexDetailContent）。 */
+/** 缺失态提示页：SettingsPage 骨架 + 灰字提示。 */
 @Composable
 private fun RegexMissingPage(onBack: () -> Unit) {
     SettingsPage(title = stringResource(R.string.regex_detail_title), onBack = onBack) {

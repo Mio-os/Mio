@@ -14,7 +14,7 @@ import java.util.concurrent.TimeUnit
  * **真 exec**（非只 canExecute）——OEM 管控/链接器缺库/ABI 不符都会在这一步现形；
  * 任何一项失败都**不报错**，只是 capability=false ⇒ 上层自动走 Kotlin 回退引擎（M1）或灰显（M2 项）。
  * rg 直接 `--version`；busybox 特例走 [busyboxLinkDir] 符号链接（见 [execBusybox]）；
- * jq 特例**经 proot 追踪 exec**（= 消费语境，见 [execJq]，2026-10-05 真机诊断定形）；
+ * jq 特例**经 proot 追踪 exec**；
  * proot 两件套齐备才真 exec（见 [execProot]，M2方案 §3.6）。
  * [rootfsStatusProvider] = 镜像状态人读摘要（**不进缓存**，get() 现取——安装/卸载随时发生）。
  */
@@ -72,7 +72,7 @@ class CapabilityProbe(
         binary?.let { execFirstLine(listOf(it.absolutePath, "--version")) }
 
     /**
-     * busybox 特例（PEFM00 实测定形 2026-10-04）：busybox 以 argv[0] basename 解析 applet，
+     * busybox 特例：busybox 以 argv[0] basename 解析 applet，
      * 伪装名 `libbusybox.so` 永远不是 applet ⇒ 直接 exec 必 127「applet not found」，且官方静态构建
      * 无 `--version` applet 参数。**正当消费形态** = 在可写目录建名为 `busybox` 的符号链接指向
      * nativeLibraryDir 里的 .so（execve 权限/SELinux 判定走目标 inode，与直接 exec 等价），
@@ -92,7 +92,7 @@ class CapabilityProbe(
     }
 
     /**
-     * jq 特例（2026-10-05 真机诊断定形，CapabilityProbeSmokeTest 实证）：官方 `jq-linux-arm64`
+     * jq 特例：官方 `jq-linux-arm64`
      * = glibc 静态件，启动必调 `set_robust_list` / `rseq`——两者不在 zygote seccomp 白名单
      * ⇒ app-uid **裸 exec 必被 SIGSYS 杀**（exit 159、零输出；adb shell 域无此过滤器所以绿）。
      * 而 jq 在 MineChat 的**唯一消费语境 = proot 容器内**（shell 面 / HostBinFarm）：proot

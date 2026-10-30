@@ -22,7 +22,7 @@ import com.mine.minechat.feature.tools.component.WorkEnvToolsSection
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * 会话级工具内容的**无页壳版**（2026-10-26 用户令）：配置弹窗内「工具」块直接左滑进工具页，
+ * 会话级工具内容的**无页壳版**：配置弹窗内「工具」块直接左滑进工具页，
  * 页内底部两页签（本地工具 / MCP）。
  *
  * 为什么住这里：弹窗在 `feature:chat`，工具内容在 `feature:tools`，架构**禁止 feature 互依赖**

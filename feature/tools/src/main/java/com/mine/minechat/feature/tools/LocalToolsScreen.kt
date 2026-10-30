@@ -1,9 +1,17 @@
 package com.mine.minechat.feature.tools
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.component.CardGroup
@@ -11,6 +19,7 @@ import com.mine.minechat.core.designsystem.component.CardGroupScope
 import com.mine.minechat.core.designsystem.component.EntityIcon
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.icon.AppIcons
+import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.tool.AGENT_TOOL_ID
 import com.mine.minechat.core.domain.tool.IMAGE_TOOL_ID
@@ -52,6 +61,37 @@ private fun LocalToolsScreenContent(
     onToolSetClick: (String) -> Unit,
 ) {
     SettingsPage(title = stringResource(R.string.tools_local_title), onBack = onBack) {
+        LocalToolsBody(toolSets = toolSets, onToolSetClick = onToolSetClick)
+    }
+}
+
+/**
+ * 本地工具**内容体**（无骨架）：供 [ToolsHubScreen] 页签与独立页共用。
+ * 自带纵向滚动（页签骨架的内容槽不再自滚）。
+ */
+@Composable
+internal fun LocalToolsContent(
+    toolSets: List<ToolSet>,
+    onToolSetClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = Dimens.segmentTabClearance),
+        verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
+    ) {
+        LocalToolsBody(toolSets = toolSets, onToolSetClick = onToolSetClick)
+    }
+}
+
+/** 工具集分区本体（原 Content 的六个 ToolSetGroup，骨架无关）。 */
+@Composable
+private fun ColumnScope.LocalToolsBody(
+    toolSets: List<ToolSet>,
+    onToolSetClick: (String) -> Unit,
+) {
         // 分区「搜索」：网络检索类工具集（萌娘百科 + Hanime1，顺序 = app DI 装配顺序）
         ToolSetGroup(
             title = stringResource(R.string.tools_local_section_search),
@@ -86,7 +126,7 @@ private fun LocalToolsScreenContent(
             toolSets = toolSets.filter { it.id == MEMORY_TOOL_ID },
             onToolSetClick = onToolSetClick,
         )
-        // 分区「Agent」（2026-10-22 用户拍板合并：派发子代理 / 任务清单 / 定时唤醒均属 Agent，同区三行）
+        // 分区「Agent」
         ToolSetGroup(
             title = stringResource(R.string.tools_local_section_agent),
             toolSets = toolSets.filter {
@@ -95,7 +135,6 @@ private fun LocalToolsScreenContent(
             onToolSetClick = onToolSetClick,
         )
     }
-}
 
 /** 工具集分组（四分区同款）：一个 CardGroup 气泡装本分区全部工具集，空清单整组不渲染。 */
 @Composable

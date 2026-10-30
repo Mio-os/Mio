@@ -24,13 +24,13 @@ import coil3.svg.SvgDecoder
 import com.mine.minechat.feature.chat.R
 
 /**
- * 富内容**快照两种面**（B 类位图面 / A 类 SVG 面）——2026-10-12 卡顿取证埋点触
+ * 富内容**快照两种面**（B 类位图面 / A 类 SVG 面）——卡顿取证埋点触
  * 300 行硬门，自 [RichContentBlockCard] 原样平移（纯搬运、显示逻辑一字不改，仅 `private` → `internal`
  * 以便原宿主调用）。拆出后宿主只留「请求纪律 + 粘性面 + 分派」。② 原生面已随 ② 净档
- * 分派废除（2026-10-15）整族删除。
+ * 分派废除整族删除。
  */
 
-/** B 类快照显示：PNG 字节 → 位图（**解码移出主线程 + 字节预算 LRU**，T17 2026-10-12）。 */
+/** B 类快照显示：PNG 字节 → 位图。 */
 @Composable
 internal fun RasterSnapshot(
     bytes: ByteArray?,

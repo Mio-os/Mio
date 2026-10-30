@@ -19,7 +19,7 @@ class LogcatViewModel(private val recorder: LogcatRecorder) : ViewModel() {
     /** 清理本轮记录（删缓存文件 + 清空界面行，回未开始态）；录制中不可用，由 [LogcatPhase] 门控按钮可见性。 */
     fun onClearClick() = recorder.clear()
 
-    /** SAF 回调透传：导出写结果经 onResult 回吐给 Screen 弹提示条（2026-10-02 回音统一）。 */
+    /** SAF 回调透传：导出写结果经 onResult 回吐给 Screen 弹提示条。 */
     fun onExportUriReceived(uri: Uri, onResult: (Boolean) -> Unit = {}) =
         recorder.exportTo(uri, onResult)
 }

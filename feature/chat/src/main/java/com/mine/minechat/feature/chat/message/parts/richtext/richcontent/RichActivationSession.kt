@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /**
- * 激活层会话控制器（2026-10-11 自 [RichContentHost] 拆出守 300 硬门；行为零变）：
+ * 激活层会话控制器：
  * 视图 acquire（只换父不销毁 D5）/ 布局落定后装载 / 刷新重截标记 / 手势返回 / 退出结算。
  *
  * **刷新重截语义**：首帧是独立缓存产物（键含源码哈希——时钟页时间是运行时 JS 状态、不进哈希 ⇒
@@ -42,7 +42,7 @@ internal class RichActivationSession(
     /** 待定格条目（D2）：抓取的 DOM 暂存到收层结算（blockId 去重，后到顶先到）。 */
     private val pendingFreeze = mutableListOf<Pair<RichRenderSpec, String>>()
 
-    // —— 首帧隔离活态机（2026-10-11 GPT 裁决 A 案四边界）：gen 代次令牌验身一切迟到回调；
+    // —— 首帧隔离活态机：gen 代次令牌验身一切迟到回调；
     // 撤罩唯一条件 = 本次代次 postVisualStateCallback 就绪（onPageFinished ≠ 首帧就绪）；
     // 失败/超时 = 保罩转 Failed + 重试出口，绝不裸奔露驻留旧页。
     private val _liveState = MutableStateFlow<RichActivationLiveState>(RichActivationLiveState.Masked)
@@ -114,7 +114,7 @@ internal class RichActivationSession(
     /**
      * 激活层 AndroidView 工厂（主线程）：**只换父不装载**——装载时机决定页面初始视口（见宿主 KDoc）。
      *
-     * **限域 B（2026-10-11 GPT 裁决 + 用户观感终审）**：实例在席即视同驻留文档 ⇒ 销毁换新。
+     * **限域 B**：实例在席即视同驻留文档 ⇒ 销毁换新。
      * 过近似安全：空白实例（创建-装载毫秒竞态）最多多付一次可接受白起；欠近似 = 旧文档残留闪，
      * 不可接受。新实例首帧纯白 ⇒ 残留物理不可能，快照遮罩上屏逻辑随之退役（就绪/失败保护保留）。
      */

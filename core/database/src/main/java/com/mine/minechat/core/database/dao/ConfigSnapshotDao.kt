@@ -7,7 +7,7 @@ import com.mine.minechat.core.database.entity.ConfigSnapshotEntity
 import kotlinx.coroutines.flow.Flow
 
 /**
- * 配置层表 DAO（2026-10-26）：唯一写入口是 `@Upsert`（主键 = `"<scope>:<ownerId>"`），
+ * 配置层表 DAO：唯一写入口是 `@Upsert`（主键 = `"<scope>:<ownerId>"`），
  * 同层同主恒一行 —— 「读-改-写」的串行化由调用方（`SessionRepositoryImpl.updateConfig`）保证。
  *
  * 查询一律带 `scope`：`GLOBAL` 行 owner_id 为空串，与任何实体 id 都不会撞，

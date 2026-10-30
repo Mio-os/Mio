@@ -52,7 +52,7 @@ internal fun NetworkLogDetailSheet(entry: NetworkLogEntry, onDismiss: () -> Unit
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         // 导出回音宿主必须放 sheet 内部：ModalBottomSheet 是独立窗口层，屏幕级宿主（app 根层的
         // AppSnackbarRoot）会被它盖住 ⇒ 本层自挂一个**本地** state + Bottom 宿主。
-        // 2026-10-26 全局单宿主化：这里刻意不用 rememberAppSnackbarState()（那会拿到全局态，
+        // 全局单宿主化：这里刻意不用 rememberAppSnackbarState（那会拿到全局态，
         // 与根层宿主重复渲染同一份），改用 remember { AppSnackbarState() } 的层内私有态。
         val snackbarState = remember { AppSnackbarState() }
         Box(Modifier.fillMaxWidth()) {

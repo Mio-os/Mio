@@ -53,11 +53,11 @@ data class MessageEntity(
     @ColumnInfo(name = "prompt_tokens") val promptTokens: Int? = null,
     @ColumnInfo(name = "completion_tokens") val completionTokens: Int? = null,
     @ColumnInfo(name = "cached_tokens") val cachedTokens: Int? = null,
-    // —— 最后一轮请求的真实 usage（2026-10-22 上下文环）：多轮工具循环时取**末轮**，与上面「本次生成累计」分立 ——
+    // —— 最后一轮请求的真实 usage：多轮工具循环时取**末轮**，与上面「本次生成累计」分立 ——
     @ColumnInfo(name = "last_prompt_tokens") val lastPromptTokens: Int? = null,
     @ColumnInfo(name = "last_completion_tokens") val lastCompletionTokens: Int? = null,
     @ColumnInfo(name = "last_cached_tokens") val lastCachedTokens: Int? = null,
-    // —— 任务级生成统计（2026-10-17 统计栏改版；token 三列语义同批升级为「本次生成累计」）——
+    // —— 任务级生成统计——
     @ColumnInfo(name = "stats_request_count") val statsRequestCount: Int? = null,
     @ColumnInfo(name = "stats_model_time_ms") val statsModelTimeMs: Long? = null,
     @ColumnInfo(name = "stats_tool_time_ms") val statsToolTimeMs: Long? = null,

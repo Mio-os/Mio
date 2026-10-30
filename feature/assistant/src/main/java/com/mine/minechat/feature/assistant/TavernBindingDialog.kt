@@ -29,8 +29,8 @@ data class TavernBindingOption(val id: String, val name: String)
 private val BindingDialogListMaxHeight = 360.dp
 
 /**
- * Tavern 绑定选择居中弹窗（2026-09-18 用户拍板：底部弹层改居中 AlertDialog）：
- * 候选行 = 公共 [EntityOptionRow]（首字头像 + 名称 + 行尾单选圆圈，2026-10-18
+ * Tavern 绑定选择居中弹窗：
+ * 候选行 = 公共 [EntityOptionRow]（首字头像 + 名称 + 行尾单选圆圈，
  * 拍板以圆圈选中标记替代对勾），点行暂选（圆圈随选移动、不提交），右下「确定」
  * 提交绑定、左下「取消」/点外部丢弃暂选。暂选初值 = 当前已绑项；候选为空显示
  * 占位提示且「确定」禁用。只列全局库候选；解绑走绑定页气泡行长按

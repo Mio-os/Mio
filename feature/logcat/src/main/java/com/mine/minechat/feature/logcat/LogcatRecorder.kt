@@ -41,7 +41,7 @@ private const val CacheFilePrefix = "logcat-"
  * 退出页面后继续录、缓存文件保留；重进页面时新 VM 直接续上本状态流。
  * 缓存文件只在「下一轮开始录制」时清旧开新；进程被杀后的孤儿文件也靠这次清扫兜底。
  *
- * 磁盘占用有界（2026-09-26，性能债务 #8）：界面与磁盘**同为末尾 [MaxLines] 行**，磁盘超过
+ * 磁盘占用有界：界面与磁盘**同为末尾 [MaxLines] 行**，磁盘超过
  * `MaxLines + DiskTrimSlack` 时由 [maybeTrimDisk] 原地重写成末尾 [MaxLines] 行。停止后用户可点
  * 「清理」走 [clear] 把本轮记录（文件 + 界面行）整体丢掉。
  */
@@ -104,7 +104,7 @@ class LogcatRecorder(private val application: Application) {
 
     /**
      * 导出：把磁盘文件（末尾 [MaxLines] 行，与界面所见同一批）拷到 SAF 目标 Uri。
-     * 写结果经 [onResult] 回吐（2026-10-02 回音统一——原 runCatching 成败双吞、页面无感）；
+     * 写结果经 [onResult] 回吐；
      * 回调在 IO 协程上发，调用方只做非挂起的 snackbarState.show（快照状态，线程安全）。
      */
     fun exportTo(uri: Uri, onResult: (Boolean) -> Unit = {}) {

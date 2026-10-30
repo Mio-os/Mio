@@ -14,7 +14,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.DEFAULT_COMPRESS_KEEP_PERCENT
-import com.mine.minechat.core.model.DEFAULT_COMPRESS_TARGET_TOKENS
+import com.mine.minechat.core.model.DEFAULT_COMPRESS_RATIO
 import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.SessionConfig
@@ -33,17 +33,17 @@ import com.mine.minechat.feature.chat.R
  *  - 绑定：值 = **注入模式优先**（SIMPLE 显「绑定不生效」/ PRESET 显绑定来源短值），
  *    点击开本会话「提示词注入」sheet（两选 + 本会话预设 + 助手绑定页〔出厂值〕）；
  *  - 工具：值显快照勾组总数（本地 + MCP），**单击直接右滑进工具详情页**（[ToolsDetailPage]，
- *    默认「本地工具」页签，页内底部药丸页签条切「MCP」——2026-10-26 用户令，原二选一弹窗已退役）；
+ * 默认「本地工具」页签，页内底部药丸页签条切「MCP」——用户令，原二选一弹窗已退役）；
  *  - 自动压缩：值显快照「触发 75% · 保留 30%」（关档显「自动压缩已关闭」），点击弹两必填输入框；
  *  - 会话记忆 / 子代理：值恒「本会话」语（记忆 sheet / 子代理 sheet）。
  * 跳转型点击由外层 AttachSheet 统一先收弹窗再导航；[config] = 生效快照（null 按协议默认/出厂兜底展示）。
- * 展示层在 [ConfigTiles]（2026-10-26 拆出守单 .kt 300 硬门，本件只留状态 + 两个弹窗宿主）。
+ * 展示层在 [ConfigTiles]。
  */
 @Composable
 internal fun ConfigSection(
     /** 生效配置快照（#47：会话 config 优先，新聊天态回退助手当前值；null = 兜底展示）。 */
     config: SessionConfig?,
-    /** 当前生效协议（思考配置按协议各存一份，2026-10-13）；null = 协议未知 ⇒ 按 OpenAI 口径兜底。 */
+    /** 当前生效协议；null = 协议未知 ⇒ 按 OpenAI 口径兜底。 */
     providerType: ProviderType? = null,
     onThinkingSelect: (Int) -> Unit,
     /** 「思考」长按 → 右滑进详情页（模板 / 档位表 / 选中位整包编辑）。 */
@@ -53,8 +53,8 @@ internal fun ConfigSection(
     onBindingClick: () -> Unit,
     /** 「工具」单击 → 右滑进工具详情页（默认本地工具页签，页内底部两页签切 MCP）。 */
     onToolsClick: () -> Unit,
-    /** 自动压缩弹窗的两个必填输入框（摘要目标 / 保留比例）：**两项都合法才回调**，见 [CompressDialog]。 */
-    onCompressParamsChange: (targetTokens: Int, keepPercent: Int) -> Unit = { _, _ -> },
+    /** 自动压缩弹窗的两个必填输入框（压缩比 / 保留比例）：**两项都合法才回调**，见 [CompressDialog]。 */
+    onCompressParamsChange: (ratio: Int, keepPercent: Int) -> Unit = { _, _ -> },
     /** 「立即压缩」：压当前显示会话；未配压缩模型时弹窗内按钮禁用（见 [CompressDialog]）。 */
     onCompressNow: () -> Unit = {},
     /** 会话记忆：点开本会话的记忆 sheet（现场卡 + 会话文件）。 */
@@ -99,7 +99,7 @@ internal fun ConfigSection(
     if (showCompressDialog) {
         // modelReady：快照键直判（compressModelId 非空）≡ TaskModelResolver.compressModelId 口径（globalDefault 恒空）
         CompressDialog(
-            targetTokens = config?.compressTargetTokens ?: DEFAULT_COMPRESS_TARGET_TOKENS,
+            ratio = config?.compressRatio ?: DEFAULT_COMPRESS_RATIO,
             keepPercent = config?.compressKeepPercent ?: DEFAULT_COMPRESS_KEEP_PERCENT,
             modelReady = config?.compressModelId?.isNotBlank() == true,
             onParamsChange = onCompressParamsChange,

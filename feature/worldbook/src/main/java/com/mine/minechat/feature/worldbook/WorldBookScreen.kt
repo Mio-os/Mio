@@ -5,6 +5,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
@@ -28,7 +30,7 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.worldbook.R
 import com.mine.minechat.feature.worldbook.component.WorldBookActionSheet
-import com.mine.minechat.feature.worldbook.component.WorldBookCreateDialogHost
+import com.mine.minechat.feature.worldbook.component.WorldBookListHost
 import org.koin.androidx.compose.koinViewModel
 
 /**
@@ -43,77 +45,52 @@ fun WorldBookScreen(
     onBack: () -> Unit = {},
     onBookClick: (String) -> Unit = {},
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    val snackbarState = rememberAppSnackbarState()
-
-    var showCreateDialog by remember { mutableStateOf(false) }
-
-    // 书导出两段式（同预设模板）：VM 序列化暂存 → CreateDocument 拉起 SAF → 回调写入；
-    // 成功/失败双回音（成功 Notice / 失败 Error 竖条，2026-10-02 回音统一）
-    val exportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json"),
-    ) { uri ->
-        if (uri != null) {
-            val ok = runCatching { viewModel.writePendingExport(context.contentResolver, uri) }
-                .getOrDefault(false)
-            if (ok) {
-                snackbarState.show(context.getString(R.string.worldbook_export_success))
-            } else {
-                snackbarState.show(context.getString(R.string.worldbook_export_failed), AppSnackbarType.Error)
-            }
-        }
-    }
-
-    WorldBookScreenContent(
-        uiState = uiState,
-        onBack = onBack,
-        onCreateClick = { showCreateDialog = true },
+    WorldBookListHost(
+        viewModel = viewModel,
         onBookClick = onBookClick,
-        onExport = { id ->
-            viewModel.onExport(id) { fileName -> exportLauncher.launch(fileName) }
-        },
-        onDelete = viewModel::onDelete,
-    )
-
-    // 名称草稿与文件选择器由 Host 自持（与 PresetScreen 同款），Screen 只持布尔
-    WorldBookCreateDialogHost(
-        visible = showCreateDialog,
-        onDismiss = { showCreateDialog = false },
-        onCreate = { name -> viewModel.onCreate(name) { onBookClick(it) } },
-        onImport = { root, fallbackName ->
-            viewModel.onImport(root, fallbackName) { ok ->
-                snackbarState.show(
-                    context.getString(
-                        if (ok) R.string.worldbook_import_success else R.string.worldbook_import_failed,
-                    ),
-                    if (ok) AppSnackbarType.Success else AppSnackbarType.Error,
-                )
-            }
-        },
-        onImportFailed = {
-            snackbarState.show(context.getString(R.string.worldbook_import_failed), AppSnackbarType.Error)
-        },
+        onBack = onBack,
     )
 }
-
 /**
- * 列表页无状态骨架（2026-09-26 ④ A批拆包）：主件只留弹层目标态 + 挂载顺序；
+ * 列表页无状态骨架：主件只留弹层目标态 + 挂载顺序；
  * 菜单弹层 / 删除确认各自内聚为私有子件。
- * 2026-10-02 空态统一批：手搭 Scaffold 迁回 SettingsPage 骨架（提示条走全局单宿主（app 根层 AppSnackbarRoot），本页不再挂槽），
+ * 空态统一批：手搭 Scaffold 迁回 SettingsPage 骨架（提示条走全局单宿主（app 根层 AppSnackbarRoot），本页不再挂槽），
  * 空态改 EmptyStateHint 双轴居中（contentScrollable 随列表空/非空切换）。
  */
 @Composable
-private fun WorldBookScreenContent(
+internal fun WorldBookScreenContent(
     uiState: WorldBookUiState,
     onBack: () -> Unit,
     onCreateClick: () -> Unit,
     onBookClick: (String) -> Unit,
     onExport: (String) -> Unit,
     onDelete: (String) -> Unit,
+    /** true = 嵌入页签（不套 SettingsPage 骨架，已自带滚动）。 */
+    embedded: Boolean = false,
 ) {
     var menuFor by remember { mutableStateOf<WorldBookListItem?>(null) }
     var deleteFor by remember { mutableStateOf<WorldBookListItem?>(null) }
+
+    if (embedded) {
+        WorldBookBody(
+            uiState = uiState,
+            onCreateClick = onCreateClick,
+            onBookClick = onBookClick,
+            onMore = { menuFor = it },
+        )
+        WorldBookMenuSheet(
+            menuFor = menuFor,
+            onExport = onExport,
+            onDeleteRequest = { deleteFor = it },
+            onDismiss = { menuFor = null },
+        )
+        WorldBookDeleteDialog(
+            deleteFor = deleteFor,
+            onDismiss = { deleteFor = null },
+            onDelete = onDelete,
+        )
+        return
+    }
 
     SettingsPage(
         title = stringResource(R.string.worldbook_title),
@@ -128,36 +105,40 @@ private fun WorldBookScreenContent(
         },
         contentScrollable = uiState.books.isNotEmpty(),
     ) {
-        if (uiState.books.isEmpty()) {
-            EmptyStateHint(
-                text = stringResource(R.string.worldbook_empty),
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            // 卡片间距 spacingS（骨架默认档 spacingL 是分组间距，列表气泡间要紧一档）
-            Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-                uiState.books.forEach { book ->
-                    EntityCard(
-                        title = book.name,
-                        onClick = { onBookClick(book.id) },
-                        onMore = { menuFor = book },
-                    )
-                }
+        WorldBookBody(
+            uiState = uiState,
+            onCreateClick = onCreateClick,
+            onBookClick = onBookClick,
+            onMore = { menuFor = it },
+        )
+    }
+}
+
+/** 世界书列表体（无骨架，供独立页与「提示注入」页签共用）。 */
+@Composable
+fun WorldBookBody(
+    uiState: WorldBookUiState,
+    onCreateClick: () -> Unit,
+    onBookClick: (String) -> Unit,
+    onMore: (WorldBookListItem) -> Unit,
+) {
+    if (uiState.books.isEmpty()) {
+        EmptyStateHint(
+            text = stringResource(R.string.worldbook_empty),
+            modifier = Modifier.fillMaxSize(),
+        )
+    } else {
+        // 卡片间距 spacingS（骨架默认档 spacingL 是分组间距，列表气泡间要紧一档）。
+        Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+            uiState.books.forEach { book ->
+                EntityCard(
+                    title = book.name,
+                    onClick = { onBookClick(book.id) },
+                    onMore = { onMore(book) },
+                )
             }
         }
     }
-
-    WorldBookMenuSheet(
-        menuFor = menuFor,
-        onExport = onExport,
-        onDeleteRequest = { deleteFor = it },
-        onDismiss = { menuFor = null },
-    )
-    WorldBookDeleteDialog(
-        deleteFor = deleteFor,
-        onDismiss = { deleteFor = null },
-        onDelete = onDelete,
-    )
 }
 
 /** 三点操作弹层：导出 / 删除（导出拉起 SAF 即收起；删除转确认弹窗）。 */

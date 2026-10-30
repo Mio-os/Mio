@@ -11,7 +11,7 @@ data object MemoryRoute : NavKey
 @Serializable
 data class AssistantMemoryRoute(val assistantId: String) : NavKey
 
-/** 会话记忆页路由——**2026-10-26 退役**：入口已并入聊天配置弹窗「记忆」详情页（`SessionMemorySheetPage`，app slot 注入）。 */
+/** 会话记忆页路由——****：入口已并入聊天配置弹窗「记忆」详情页（`SessionMemorySheetPage`，app slot 注入）。 */
 @Serializable
 data class MemoryFileEditRoute(
     val name: String,

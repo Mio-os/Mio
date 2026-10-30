@@ -15,7 +15,7 @@ import org.junit.runner.RunWith
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * **P0 验收真机测试**（2026-10-12，用户裁决 + GPT 复核边界 A/B）：本地资产供米 + 卡片域 + 就绪信号。
+ * **P0 验收真机测试**：本地资产供米 + 卡片域 + 就绪信号。
  *
  * 覆盖用户批准的九条基准中**机器可判**的部分：
  *  - #1/#2 **本地资产供给**：Tailwind Play CDN / js-yaml 的 CDN 请求被映射到 APK 内资产

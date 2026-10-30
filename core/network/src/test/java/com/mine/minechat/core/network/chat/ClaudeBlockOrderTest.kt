@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Test
 
 /**
- * Claude **块序保真**回归（2026-10-13）。
+ * Claude **块序保真**回归。
  *
  * 官方原文（Thinking 页「Preserving thinking blocks」）：
  *   "Within the latest assistant message, the sequence of consecutive thinking blocks must match

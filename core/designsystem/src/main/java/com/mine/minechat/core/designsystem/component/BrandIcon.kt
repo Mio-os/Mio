@@ -26,12 +26,12 @@ import kotlin.math.roundToInt
  *
  * **着色分两路，由文件内容自己决定**（[BrandIconResolver] 判一次并进程内缓存，见 [isSilhouetteSvg]）：
  *  - 剪影稿（只写 `currentColor`／黑白灰，即"颜色由外部给"）→ 取主题前景色 `onSurface` 着色：暗色主题下
- *    不会黑成一团（2026-09-24 落地；现存单色 logo anthropic / openai / grok / xai / moonshot… 全走这条）；
+ * 不会黑成一团；
  *  - 真彩稿（文件里写死了品牌色）→ 原样固色，一个像素都不涂改（涂改 = 品牌色不可逆丢失）。
  *  着色走绘制期 [ColorFilter]（SrcIn，按 alpha 铺色），**不进 Coil 缓存键** → 明暗两态共用同一份解码结果，零额外内存。
  *
  * 找不到匹配时兜底为裸首字母居中（onSecondaryContainer，字号随传入尺寸 62% 缩放；模型取剔除
- * `/` 前缀后真实名的首字符；2026-09-18 用户拍板去 secondaryContainer 自带圆盘，与 EntityIcon 兜底形态对齐）。
+ * `/` 前缀后真实名的首字符；用户拍板去 secondaryContainer 自带圆盘，与 EntityIcon 兜底形态对齐）。
  */
 @Composable
 fun BrandIcon(

@@ -28,6 +28,8 @@ data class SettingsUiState(
     val messageAnimation: Boolean = true,
     val glassBlur: Boolean = false,
     val sidebarMode: SidebarMode = SidebarMode.Overlay,
+    /** 滚动回弹（默认关 = 硬边界）。 */
+    val scrollBounce: Boolean = false,
     // 布局：顶栏布局（简洁 = 悬浮圆按钮 / 普通 = 标题顶栏）
     val chatHeaderStyle: ChatHeaderStyle = ChatHeaderStyle.Simple,
     // 偏好开关（渲染 / 交互 / 展示 / 功能）

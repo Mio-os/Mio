@@ -27,14 +27,14 @@ import com.mine.minechat.feature.settings.component.SettingsUserHeader
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * 设置主页内容（2026-09-23 用户拍板「setting 归 home」第二步后改造）。
+ * 设置主页内容。
  *
  * **本页不再是独立一页，而是 home 家族的「设置」页签内容**（feature/home 的 `HomeTab.Settings`；
  * 本模块不认识它，故此处只作文字提及、不留 KDoc 链接）：
  * - 由 app 壳经 `HomeScreen(settingsSlot = ...)` 注入（禁止 feature 间互依赖）；
  * - **顶栏 = 钉死纯标题「设置」**：56dp 固定行 + titleLarge（= 子页折叠顶栏「收起态」同款），
  *   无返回箭头、无折叠动画，进出的唯一通道是 home 常驻底栏的左右两槽；
- * - **不铺底色**（底色归页签容器 `surfaceContainerLow`）；底栏自 2026-10-19 起是**悬浮盖板**，
+ * - **不铺底色**（底色归页签容器 `surfaceContainerLow`）；底栏自是**悬浮盖板**，
  *   本页内容全出血从栏底滚过，按 [bottomOverlayInset]（app 壳经接缝传入的悬浮栏总高）垫末端内衬。
  *
  * 因此这里**不套 `SettingsPage` 骨架**（那是「独立一页 + 折叠顶栏」形态），但 inset 契约照旧遵守。
@@ -54,15 +54,13 @@ fun SettingsScreen(
     onProviderClick: () -> Unit = {},
     onAssistantClick: () -> Unit = {},
     onPresetClick: () -> Unit = {},
-    onWorldBookClick: () -> Unit = {},
-    onRegexClick: () -> Unit = {},
     onDataUsageClick: () -> Unit = {},
     onDataManageClick: () -> Unit = {},
     onToolsClick: () -> Unit = {},
-    onMcpClick: () -> Unit = {},
     onKnowledgeClick: () -> Unit = {},
     onMemoryClick: () -> Unit = {},
     onWorkEnvClick: () -> Unit = {},
+    onVoiceClick: () -> Unit = {},
     onNetcaptureClick: () -> Unit = {},
     onLogcatClick: () -> Unit = {},
 ) {
@@ -76,23 +74,22 @@ fun SettingsScreen(
         onGlobalConfigClick = onGlobalConfigClick,
         onProviderClick = onProviderClick,
         onAssistantClick = onAssistantClick,
+        // 三件套已合并为「提示注入」聚合页：统一由 onPresetClick 进入
         onPresetClick = onPresetClick,
-        onWorldBookClick = onWorldBookClick,
-        onRegexClick = onRegexClick,
         onDataUsageClick = onDataUsageClick,
         onDataManageClick = onDataManageClick,
         onToolsClick = onToolsClick,
-        onMcpClick = onMcpClick,
         onKnowledgeClick = onKnowledgeClick,
         onMemoryClick = onMemoryClick,
         onWorkEnvClick = onWorkEnvClick,
+        onVoiceClick = onVoiceClick,
         onNetcaptureClick = onNetcaptureClick,
         onLogcatClick = onLogcatClick,
     )
 }
 
 /**
- * 页面主体（2026-09-26 ④ A批拆包；2026-10-04 D10 四气泡迁出）：本函数只留「顶栏 + 滚动骨架 +
+ * 页面主体：本函数只留「顶栏 + 滚动骨架 +
  * 用户头 + 分区顺序」，四个分区气泡（通用/功能/数据/调试）住 `component/SettingsGroups.kt`，
  * 服务配置在 `component/SettingsServiceGroup.kt`。
  */
@@ -107,15 +104,13 @@ private fun SettingsScreenContent(
     onProviderClick: () -> Unit,
     onAssistantClick: () -> Unit,
     onPresetClick: () -> Unit,
-    onWorldBookClick: () -> Unit,
-    onRegexClick: () -> Unit,
     onDataUsageClick: () -> Unit,
     onDataManageClick: () -> Unit,
     onToolsClick: () -> Unit,
-    onMcpClick: () -> Unit,
     onKnowledgeClick: () -> Unit,
     onMemoryClick: () -> Unit,
     onWorkEnvClick: () -> Unit,
+    onVoiceClick: () -> Unit,
     onNetcaptureClick: () -> Unit,
     onLogcatClick: () -> Unit,
 ) {
@@ -127,12 +122,12 @@ private fun SettingsScreenContent(
                 .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = Dimens.pageSideInset)
-                // 底衬 = 常规页底 inset + 悬浮底栏总高（2026-10-19 ③：内容全出血从栏底滚过，
+                // 底衬 = 常规页底 inset + 悬浮底栏总高（③：内容全出血从栏底滚过，
                 // 最后一项要能滚出栏顶之上；padding 在 verticalScroll 之后 = 滚动末端内衬而非视口缩水）
                 .padding(top = Dimens.spacingL, bottom = Dimens.pageBottomInset + bottomOverlayInset),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
         ) {
-            // 用户头（2026-09-24 自 chat 抽屉底部迁入）：无分区裸行，左头像右名称，整行进用户资料页
+            // 用户头：无分区裸行，左头像右名称，整行进用户资料页
             SettingsUserHeader(onClick = onUserProfileClick)
             SettingsGeneralGroup(
                 colorMode = uiState.colorMode,
@@ -145,15 +140,13 @@ private fun SettingsScreenContent(
                 onAssistantClick = onAssistantClick,
                 onProviderClick = onProviderClick,
                 onPresetClick = onPresetClick,
-                onWorldBookClick = onWorldBookClick,
-                onRegexClick = onRegexClick,
             )
             SettingsFeatureGroup(
                 onToolsClick = onToolsClick,
-                onMcpClick = onMcpClick,
                 onKnowledgeClick = onKnowledgeClick,
                 onMemoryClick = onMemoryClick,
                 onWorkEnvClick = onWorkEnvClick,
+                onVoiceClick = onVoiceClick,
             )
             SettingsDataGroup(
                 onDataUsageClick = onDataUsageClick,
@@ -181,15 +174,13 @@ private fun SettingsScreenPreview() {
             onProviderClick = {},
             onAssistantClick = {},
             onPresetClick = {},
-            onWorldBookClick = {},
-            onRegexClick = {},
             onDataUsageClick = {},
             onDataManageClick = {},
             onToolsClick = {},
-            onMcpClick = {},
             onKnowledgeClick = {},
             onMemoryClick = {},
             onWorkEnvClick = {},
+            onVoiceClick = {},
             onNetcaptureClick = {},
             onLogcatClick = {},
         )

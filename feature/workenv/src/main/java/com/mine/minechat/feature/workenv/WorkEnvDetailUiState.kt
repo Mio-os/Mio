@@ -1,10 +1,20 @@
 package com.mine.minechat.feature.workenv
 
 import androidx.annotation.StringRes
-import com.mine.minechat.core.model.ContainerState
+import com.mine.minechat.core.model.LinuxEnvStatus
 import com.mine.minechat.core.model.WorkEnvCapability
 import com.mine.minechat.core.model.WorkEnvFileEntry
 import com.mine.minechat.core.model.WorkEnvStats
+
+/**
+ * 待外部打开的二进制文件：容器内视图路径 + 显示名。
+ * **不在这里放 File**——`feature` 层不持有 `Context`/`cacheDir`；导出与拉起都由 Screen 侧做
+ * （Screen 有 `LocalContext`，`fileRepo.exportTo` 也已暴露）。
+ */
+data class PendingOpenFile(
+    val relPath: String,
+    val displayName: String,
+)
 
 /** 文件预览弹层数据（readText 结果 + 文件名）。 */
 data class WorkEnvPreview(
@@ -12,15 +22,28 @@ data class WorkEnvPreview(
     val text: String,
     val truncated: Boolean = false,
     val totalBytes: Long = 0L,
+    /** 二进制文件：文本面为空，弹层只显示「已交给系统打开」说明，绝不当文本渲染。 */
+    val binary: Boolean = false,
 )
 
-/** 工作环境详情页 UI 状态（文件 / 设置两页签共用一份）。 */
+/**
+ * 工作环境详情页 UI 状态（配置 / 文件 / 设置三页签共用一份）。
+ *
+ * **M4 容器归工作区**（2026-10-29 用户裁定）：一个工作区一个容器——无登记表、无绑定选择器，
+ * 只有 [containerStatus] 一个五态 + [containerPath] 一个落盘路径。
+ */
+/** 真实数据区在容器视图里的路径（proot `-b files/:/workspace`）。 */
+internal const val CONTAINER_WORKSPACE = "workspace"
+
 data class WorkEnvDetailUiState(
     val envId: String = "",
     val name: String = "",
     val tab: Int = 0,
-    /** 当前浏览目录（相对工作区根、`/` 分隔；"" = 根目录）。 */
-    val currentPath: String = "",
+    /**
+     * 当前浏览目录（**容器视角**、`/` 分隔）。
+     * `""` = 容器根 `/`；默认 `"workspace"` = 真实数据区（用户几乎总在这里）。
+     */
+    val currentPath: String = CONTAINER_WORKSPACE,
     val entries: List<WorkEnvFileEntry> = emptyList(),
     val stats: WorkEnvStats = WorkEnvStats(0, 0L),
     val capability: WorkEnvCapability? = null,
@@ -28,26 +51,40 @@ data class WorkEnvDetailUiState(
     val preview: WorkEnvPreview? = null,
     val deleteFileTarget: WorkEnvFileEntry? = null,
     val showDeleteEnvDialog: Boolean = false,
-    /** 绑定容器 id（meta.rootfsId，'' = 跟随默认容器，M3-D6）。 */
-    val rootfsId: String = "",
-    /** 容器登记表投影（绑定选择器候选；能力档案行不受影响 = 默认容器摘要）。 */
-    val containers: List<ContainerState> = emptyList(),
-    val showBindDialog: Boolean = false,
+    /** 本区容器状态（五态，M4：唯一容器）。 */
+    val containerStatus: LinuxEnvStatus = LinuxEnvStatus.NotInstalled,
+    /** 本区容器落盘绝对路径（从手机根目录起写；「配置」页展示）。 */
+    val containerPath: String = "",
+    /** 安装/卸载动作在飞（防重入）。 */
+    val containerBusy: Boolean = false,
+    /** 容器动作失败文本（安装受理后失败只能走流回填；展示一次后清除）。 */
+    val containerError: String? = null,
+    /** 安装弹窗是否打开 + 链接输入内容（**实体预填**官方链接，可改其他链接）。 */
+    val showInstallDialog: Boolean = false,
+    val installUrl: String = "",
+    /** 本次弹窗是「重装」还是「首次安装」（只影响标题）。 */
+    val installIsReinstall: Boolean = false,
     /** 一次性失败提示的文案资源（Screen 弹一次后 [WorkEnvDetailViewModel.onErrorShown] 清位；null = 无提示）。 */
     @StringRes val errorText: Int? = null,
+    /**
+     * 待外部打开的文件（二进制）：VM 已把它原样导出到缓存，等 UI 层拉 `ACTION_VIEW`。
+     * 一次性：UI 消费后清空（[WorkEnvDetailViewModel.onOpenExternallyConsumed]）。
+     */
+    val pendingOpenFile: PendingOpenFile? = null,
 ) {
-    /** 面包屑段（currentPath 按 `/` 拆；空 = 根目录只有「工作区」一段）。 */
+    /** 面包屑段（currentPath 按 `/` 拆；空 = 在容器根 `/`）。 */
     val breadcrumb: List<String>
         get() = if (currentPath.isEmpty()) emptyList() else currentPath.split("/")
 
-    /** 绑定容器显示名：null = 跟随默认；登记表查无此 id = 绑定悬空（SettingsTab 标红提示重绑）。 */
-    val rootfsBindName: String?
-        get() {
-            val match = containers.firstOrNull { it.info.imageId == rootfsId } ?: return null
-            return match.info.displayName
-        }
+    /** 是否停在容器根 `/`（可上跳到「无关」——根没有上一级）。 */
+    val atContainerRoot: Boolean
+        get() = currentPath.isEmpty()
 
-    /** 绑定悬空（指向的容器已删除登记）。 */
-    val rootfsBindMissing: Boolean
-        get() = rootfsId.isNotEmpty() && containers.none { it.info.imageId == rootfsId }
+    /** 容器已就位 =「有」；未装/装中/损坏一律「没有」（用户裁定二值口径）。 */
+    val containerReady: Boolean
+        get() = containerStatus is LinuxEnvStatus.Installed
+
+    /** 安装进行中（下载/解压），UI 显示进度而非「安装容器」按钮。 */
+    val containerInstalling: Boolean
+        get() = containerStatus is LinuxEnvStatus.Downloading || containerStatus is LinuxEnvStatus.Extracting
 }

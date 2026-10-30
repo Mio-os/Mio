@@ -43,8 +43,8 @@ private val ImageBlockErrorIconSize = 40.dp
  * 图片随气泡宽度等比铺开（ContentScale.FillWidth），四周留一圈底色内衬形成「相框」观感。
  * 加载中 = 定高 [ShimmerBox] 微光占位（行业骨架屏样式），失败 = 居中图片图标占位——
  * 两者都不再让外框塌成扁条（旧版无占位，painter 本征尺寸未知时高度为 0）。
- * 点击整框 → [ImagePreviewDialog] 全屏放大预览 + 底部下载按钮（2026-09-20 用户拍板）。
- * 2026-09-26 ④ B批拆包：Coil 异步图像本体（含微光占位/失败占位）拆 [ImageBlockAsyncImage]；相框玻璃外壳 + 点击预览留守。
+ * 点击整框 → [ImagePreviewDialog] 全屏放大预览 + 底部下载按钮。
+ * ④ B批拆包：Coil 异步图像本体（含微光占位/失败占位）拆 [ImageBlockAsyncImage]；相框玻璃外壳 + 点击预览留守。
  */
 @Composable
 internal fun MarkdownImageBlock(
@@ -72,7 +72,7 @@ internal fun MarkdownImageBlock(
     }
 }
 
-/** Coil 异步图像本体：等比铺开 + 内衬「相框」；加载中 = 定高微光占位、失败 = 居中图标占位。2026-09-26 ④ B批拆包自 [MarkdownImageBlock]。 */
+/** Coil 异步图像本体：等比铺开 + 内衬「相框」；加载中 = 定高微光占位、失败 = 居中图标占位。④ B批拆包自 [MarkdownImageBlock]。 */
 @Composable
 private fun ImageBlockAsyncImage(src: String) {
     SubcomposeAsyncImage(

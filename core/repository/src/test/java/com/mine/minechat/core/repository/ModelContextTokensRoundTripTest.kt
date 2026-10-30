@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 /**
- * `ModelInfo.contextTokens` 往返保真（2026-09-29，模型上下文窗口第一步的验收 ①）。
+ * `ModelInfo.contextTokens` 往返保真。
  *
  * 要守的是一条**静默丢失**：`toEntity` / `toDomain` 是两处手写清单，漏一列不会编译错——
  * 存进去的窗口读回来变 0（= 未配置），表单看着是空的，将来压缩按「未配置」退化而不报错。

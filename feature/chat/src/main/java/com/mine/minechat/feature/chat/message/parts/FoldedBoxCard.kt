@@ -48,7 +48,7 @@ import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.Provide
 
 private val BoxCardShape = RoundedCornerShape(16.dp)
 private val DialogShape = RoundedCornerShape(20.dp)
-// 弹窗高度封顶系数（屏高占比）：少量 → 包内容即矮；封顶后内部滚动（2026-10-18 五拍动态高度）
+// 弹窗高度封顶系数（屏高占比）：少量 → 包内容即矮；封顶后内部滚动
 private const val FoldDialogMaxHeightFactor = 0.78f
 
 /**
@@ -101,7 +101,7 @@ internal fun FoldedBoxCard(fold: FoldResult, config: MessageDisplayConfig) {
 /**
  * 盒子弹窗（用户拍板：浮层懒列表）：列表项 = 盒内一个块，项头轻渲染；**点开该项才组合真内容**
  * （渲染级懒加载——未点开的块零内容组合）；内容复用既有渲染器（思考链卡 / 正文气泡）。
- * 高度动态（2026-10-18 五拍）：少量项 → 包内容即矮；至屏高 78% 封顶后内部滚动——LazyColumn 在
+ * 高度动态：少量项 → 包内容即矮；至屏高 78% 封顶后内部滚动——LazyColumn 在
  * 有界约束下只会撑满 max ⇒ 换普通 Column + verticalScroll（头列表放弃回收；头为轻渲染，
  * 点开才组真内容的核心懒加载不受影响）。
  *
@@ -121,7 +121,7 @@ private fun FoldBoxDialog(fold: FoldResult, config: MessageDisplayConfig, onDism
         val dialogStyle = surfaceStylePack(false).foldedBoxDialog
         // 弹窗内渲染配置：掐掉玻璃两件（blur 闸 + 采样源）⇒ 全部下游组件自动落颗粒包
         val dialogConfig = remember(config) { config.copy(glassBlur = false, hazeState = null) }
-        // 十三拍·C 路根治（2026-10-18 真机判别实验：封顶态稳定、动态伸缩即卡）：Dialog 窗口高度随内容
+        // 十三拍·C 路根治：Dialog 窗口高度随内容
         // 逐帧变 ⇒ 每帧 ViewRootImpl.relayoutWindow（WindowManager IPC + 表面重建）——gfxinfo 遍历段
         // 6.6ms 中 Compose 测量仅 0.9ms，差值即此；动画帧 17~22ms 全超 16.7 预算。修法 = 窗口与动画
         // 解耦：**窗口恒为封顶高度**（透明区不占视觉、点外照常关窗），圆角卡在窗口内自适应（纯

@@ -12,7 +12,7 @@ import com.mine.minechat.feature.settings.component.LayoutHomePageGroup
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * 偏好·布局子页（2026-10-24 新增，位置 = 偏好首页「聊天」下方、「通用」上方）：
+ * 偏好·布局子页：
  * 分区「主页面」——顶栏布局两档（简洁 / 普通）。下拉胶囊的拖拽/震动/吸附行为见
  * `component/SlideSelectChip`，两档文案见 `component/ChatHeaderStyleChip`。
  *

@@ -38,7 +38,7 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.chat.R
 import kotlinx.coroutines.delay
 
-// ── 昼夜时钟卡尺寸/常量（私有集中，ui-rules §3.7）。2026-09-25 瘦身版：卡背景透明随主题
+// ── 昼夜时钟卡尺寸/常量（私有集中，ui-rules §3.7）。瘦身版：卡背景透明随主题
 //（天空渐变已删）→ 圆角/clip 一并删除；间距为用户逐项拍数值，勿动 ────────────────────────
 private val CardPadding = PaddingValues(start = 16.dp, top = 6.dp, end = 16.dp, bottom = 8.dp)
 private val TrackSidePadding = 8.dp       // 2026-09-25 拍板加长轨道：14→8（每侧总边距 16+8=24，滑块贴边不碰抽屉沿）
@@ -67,7 +67,7 @@ private val LabelTextStyle = TextStyle(
 )
 
 /**
- * 昼夜时钟卡（2026-09-24 自 design/demo/time.html 主卡片移植；**2026-09-25 用户拍板瘦身**：
+ * 昼夜时钟卡（自 design/demo/time.html 主卡片移植；**用户拍板瘦身**：
  * 删天空渐变背景——卡片透明、颜色全走主题令牌，跟抽屉底色天然相搭；只保留滑轨滑块、底部
  * 两列边界字与星星（窗口 21:00–05:00，白天无）。**同日二次拍板**：「当前」中列删除，当前
  * 时间改以 8sp 小字挂滑块正下方随行（见 [DayTrack]）。行为不变：渲染当前真实时间所在
@@ -123,7 +123,7 @@ private fun DayNightClockCard(
     }
 }
 
-/** 底部两列（2026-09-25 拍板：「当前」中列已删，当前时间改挂滑块下方随行 8sp 小字）：
+/** 底部两列：
  * 左 = 当前段起点边界、右 = 将至边界，两端对齐；跨段 220ms 淡变换字。 */
 @Composable
 private fun DayNightLabels(
@@ -163,7 +163,7 @@ private fun LabelText(text: String) {
     Text(text = text, style = LabelTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-/** 时间字（主题 onSurface）：发光仅深色底保留（2026-09-25 拍板）——浅色底上 blur 光晕显脏；
+/** 时间字（主题 onSurface）：发光仅深色底保留——浅色底上 blur 光晕显脏；
  * 发光色取 primary 随主题。Compose Text 无 text-shadow，用同文着色底层 + Modifier.blur 近似
  *（API<31 blur 无效 = 自动退化无发光，不崩）。 */
 @Composable

@@ -46,7 +46,7 @@ import dev.chrisbanes.haze.HazeState
 /**
  * 富内容**快照卡容器**（方案 §3.4 双层结构之列表层——零活 WebView）：
  * 状态机 = Ready ⇒ 快照面（[SnapshotFace]）；**Pending/Rendering ⇒ 粘性上一版快照**（流式期新代次
- * 不闪回代码文本，2026-10-11）；**首次无快照 ⇒ 中性占位面（[RichPendingFace]，台账 #36 落地）**；
+ * 不闪回代码文本，）；**首次无快照 ⇒ 中性占位面（[RichPendingFace]，台账 #36 落地）**；
  * Failed ⇒ 源码卡（[MarkdownCodeBlock]，失败定格 = 源码正面 + 翻面复制，D18 降级链一字不差）；
  * 流式挂起期 ⇒ 源码卡（直播模型正在敲的代码）。换卡（占位/源码→快照）= 一次性结构替换，
  * 高度突变由气泡层 animateContentSize + 落位补偿兜（坑点 #9，验收专项归 T6/T8）。
@@ -57,7 +57,7 @@ import dev.chrisbanes.haze.HazeState
  * 激活双入口（长按快照面 + 右上展开钮）读 [LocalRichContentActivator]（宿主 T6 装配；
  * null = 未装配 ⇒ 不露出）。
  *
- * 2026-10-12 卡顿取证埋点触发 300 行硬门 ⇒ **面**（[RasterSnapshot]/[SvgSnapshot]）
+ * 卡顿取证埋点触发 300 行硬门 ⇒ **面**（[RasterSnapshot]/[SvgSnapshot]）
  * 平移至 `RichSnapshotFaces.kt`；本文件只留「请求纪律 + 粘性面 + 分派 + [SnapshotFace] 壳」。
  */
 @Composable
@@ -89,7 +89,7 @@ internal fun RichContentBlockCard(
                 MineLog.w("RichRepro", "状态: ${blockId.key} → ${st::class.simpleName}$detail")
             }
         }
-        // 首渲成型信号（2026-10-11）：本块属流式生成中的消息 ⇒ 挂起首渲——settle 去抖是弱代理
+        // 首渲成型信号：本块属流式生成中的消息 ⇒ 挂起首渲——settle 去抖是弱代理
         // （模型块间停顿 > 窗口即泄半成品渲染，真机实证 3 秒渲 6 版），流结束（Done → generating
         // 翻 false → 本键变更）才一次性渲完整块。挂起期源码卡照常显示（粘性面同理兜旧快照）。
         val streaming = LocalRichStreamingMessageId.current == blockId.messageId
@@ -98,10 +98,10 @@ internal fun RichContentBlockCard(
             MineLog.w("RichRepro", "入队: ${blockId.key} lang=$language len=${code.length} w=$widthPx rev=${spec.revision.hashCode()}")
             coordinator.request(spec)
         }
-        // 粘性快照面（2026-10-11 闪面根治）：同 blockId 新代次到访（Pending/Rendering）不回落源码卡——
+        // 粘性快照面：同 blockId 新代次到访（Pending/Rendering）不回落源码卡——
         // 保持上一版快照直至新代次落定（Ready 原子换图；Failed/Idle 仍按 D18 定格源码正面）。
         // 协调器契约不动：Pending 语义照旧是「已排队/去抖中」（isIdle 释放判据依赖它），粘性只在显示端。
-        // 治C 夜十（2026-10-15，掉档链条定罪 + 业界通例 useOldImageOnUrlChange）：sticky 回归只按
+        // 治C 夜十：sticky 回归只按
         // blockId 键——换版本**持旧图**直至新图落定 ⇒ 卡高恒 3648、气泡高度零跳变；代价 = 旧图与新文
         // 同框约一拍（引擎重渲 ~150ms），内容级轻微重叠远轻于「684 掉档 → +2964 动画爬回 700ms」的
         // 高度级闪（夜四~夜九按 spec 键断桥的教训：掉档链从断桥处生长）。
@@ -125,7 +125,7 @@ internal fun RichContentBlockCard(
                 "卡面: $face live=${livePayload != null} 粘=${sticky.payload != null} 态=${state::class.simpleName}",
             )
         }
-        // 左上复制钮（2026-10-11 用户裁定）：快照面 = 图像，块源码在面内零可达——复制的 code 取自
+        // 左上复制钮：快照面 = 图像，块源码在面内零可达——复制的 code 取自
         // 显示层变换后的 parts（渲染管线同源；皮不落库但块源码在卡即所得），静默复制对齐房规
         val context = LocalContext.current
         val onCopyCode: () -> Unit = {
@@ -150,7 +150,7 @@ internal fun RichContentBlockCard(
                 hazeState = hazeState,
             )
         } else {
-            // 治B（台账 #36，2026-10-14）：首渲在飞（Idle/Pending/Rendering 无粘性快照）= 中性占位面，
+            // 治B：首渲在飞（Idle/Pending/Rendering 无粘性快照）= 中性占位面，
             // 源码文本不再闪（真机定罪 17631 字代码卡亮 57-90ms）；Ready 原子换图。
             RichPendingFace(language = language, modifier = Modifier.fillMaxWidth())
         }
@@ -166,7 +166,7 @@ private class StickyFace {
 private const val RichRatioSwapMillis = 220
 
 /**
- * 中性占位面（台账 #36 落地，2026-10-14）：首渲在飞时的安静面——与 [SnapshotFace] 同壳（轮廓/描边/
+ * 中性占位面：首渲在飞时的安静面——与 [SnapshotFace] 同壳（轮廓/描边/
  * 底色）+ 4:3 缺省比（**取 SnapshotFace 的兜底同值**，未知真实比例时的最短跳变路径）+ 居中语言徽标。
  * 替代源码卡作 Idle/Pending 的首屏面：免 17631 字代码文本闪 57-90ms（真机探针定罪）；Ready 落地
  * 原子换图，高度差由气泡层 animateContentSize 摊平（反一帧暴增纪律 §3.9）。零动画零 IO——纯静态壳。
@@ -210,7 +210,7 @@ private fun SnapshotFace(
         { invoke(RichActivationRequest(spec = spec, payload = payload)) }
     }
     val contour = MaterialTheme.shapes.large
-    // 高度动画纪律（§3.9，治C 收尾 2026-10-15）：换版本/换代次时粘性旧图 → 新图，宽高比 A→B 若
+    // 高度动画纪律：换版本/换代次时粘性旧图 → 新图，宽高比 A→B 若
     // 瞬跳则与文本 Surface 的尺寸动画叠加出「先超出终值再回落」（真机右切复现）。比值改**值动画**：
     // 修饰链不动、仅目标值过渡，形状按帧重测——无 animateContentSize 在形状节点之上的圆角裁切坑。
     // 夜四·「全屏空盒」定罪：peek 未命中 ⇒ 位图解码在飞（47-73ms）期间盒子不得预张终值高度

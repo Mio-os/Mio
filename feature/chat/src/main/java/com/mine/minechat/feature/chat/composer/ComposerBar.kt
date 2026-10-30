@@ -50,7 +50,7 @@ import dev.chrisbanes.haze.HazeState
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import org.koin.androidx.compose.koinViewModel
 
-// 输入栏：气泡离屏幕左右 / 底部（键盘弹起时 0）恒 ComposerDimens.barMargin（2026-10-26 由 10 定到 12），
+// 输入栏：气泡离屏幕左右 / 底部（键盘弹起时 0）恒 ComposerDimens.barMargin，
 // 整体高度随输入内容自适应
 private val composerBarCornerRadius = 24.dp
 // 输入框最多撑到 5 行，超过后字段内部滚动
@@ -65,8 +65,8 @@ private val inputFieldBottomGap = 3.dp
 /**
  * 聊天输入栏气泡：附件行 + 多行输入框 + 底部按钮行（[ComposerBottomRow]），毛玻璃背景（可选）与居中装饰胶囊
  * 挖格线绘制（[drawDecorPillHole]；胶囊面视觉已移至胶囊节点自绘，作共享元素飞行端点）。
- * 2026-09-26 ④ B批拆包：草稿同步 [ComposerDraftSync]、气泡壳 [ComposerBubbleColumn]、输入框 [ComposerTextInput]。
- * 2026-10-13：[ComposerBindings] 捆绑包拆出本文件（守 300 行硬门）。
+ * ④ B批拆包：草稿同步 [ComposerDraftSync]、气泡壳 [ComposerBubbleColumn]、输入框 [ComposerTextInput]。
+ * [ComposerBindings] 捆绑包拆出本文件（守 300 行硬门）。
  */
 @Composable
 fun ComposerBar(
@@ -85,7 +85,7 @@ fun ComposerBar(
     var showAttachSheet by remember { mutableStateOf(false) }
     // 会话记忆页可见态删除（#55）：tile 点击改上抛跳 SessionMemoryRoute（全屏页，app 壳接线）
     // 生效配置（#47 快照制：会话 config 优先，新聊天态回退助手当前值）——配置区值源唯一流
-    // （注入页 VM：本层创建，弹窗只显示；2026-10-26 绑定页重构后不再有独立 sheet）
+    // 注入页 VM：本层创建，弹窗只显示（无独立 sheet）
     val promptModeViewModel: PromptModeViewModel = koinViewModel()
     val effectiveConfig by promptModeViewModel.effectiveConfig.collectAsStateWithLifecycle()
     // 子代理 tile 数量：与 SubagentSheet 共用同一 VM（同 nav entry 作用域）
@@ -99,7 +99,7 @@ fun ComposerBar(
         onDraftChange = bindings.onDraftChange,
         onLargePaste = bindings.onLargePaste,
     )
-    // 上下文环（2026-10-25 自发送按钮迁到胶囊外沿缝上）：动画态在组合期建一次，
+    // 上下文环：动画态在组合期建一次，
     // 扫弧值只在 draw 阶段读（见 ContextRingState）⇒ 每帧只重绘；生成中传 null 让位给四色描边
     val contextRingState = rememberContextRingState(bindings.contextRing)
     ComposerBubbleColumn(
@@ -143,20 +143,20 @@ fun ComposerBar(
         onThinkingSelect = bindings.onThinkingSelect,
         onThinkingConfigChange = bindings.onThinkingConfigChange,
         onCompressParamsChange = bindings.onCompressParamsChange,
-        // 压缩模型（2026-10-27）：配置弹窗「模型」分区接入会话级入口
+        // 压缩模型：配置弹窗「模型」分区接入会话级入口
         compressModels = bindings.compressModels,
         onCompressModelChange = bindings.onCompressModelChange,
         onSamplingChange = bindings.onSamplingChange,
         onCompressNow = bindings.onCompressNow,
-        // 绑定 tile（2026-10-26 重构）：页内左滑进「注入」详情页（直接显示当前绑定）
+        // 绑定 tile：页内左滑进「注入」详情页（直接显示当前绑定）
         promptModeViewModel = promptModeViewModel,
-        // 工具 tile（2026-10-26）：页内左滑进工具详情页（本地工具 / MCP 两页签），内容由 app 层注入
+        // 工具 tile：页内左滑进工具详情页（本地工具 / MCP 两页签），内容由 app 层注入
         toolsPage = bindings.sessionToolsContent,
-        // 记忆页（2026-10-26）：页内左滑进会话记忆详情页（内容由 app 薄壳注入）
+        // 记忆页：页内左滑进会话记忆详情页（内容由 app 薄壳注入）
         memoryPage = bindings.sessionMemoryPage,
-        // 记忆编辑页（2026-10-27）：点文件继续向左、留在弹窗内（禁止路由；内容由 app 薄壳注入）
+        // 记忆编辑页：点文件继续向左、留在弹窗内（禁止路由；内容由 app 薄壳注入）
         memoryEditPage = bindings.sessionMemoryEditPage,
-        // 子代理页（2026-10-26）：VM 在本层创建（弹窗只负责显示），点行由 app 壳接线进真会话
+        // 子代理页：VM 在本层创建（弹窗只负责显示），点行由 app 壳接线进真会话
         subagentViewModel = subagentViewModel,
         onOpenSubagent = bindings.onOpenSubagent,
         effectiveConfig = effectiveConfig,
@@ -166,8 +166,8 @@ fun ComposerBar(
 
 /**
  * 毛玻璃气泡壳：键盘态形变（弹起贴键盘 + 底部直角）+ hazeBlur/实底双路线 + 离屏合成挖胶囊格线
- * （同层再画上下文环，2026-10-25）。内容经 [content] 插槽注入（本件持 ColumnScope）。
- * 2026-09-26 ④ B批拆包自 [ComposerBar]。
+ * 内容经 [content] 插槽注入（本件持 ColumnScope）。
+ * ④ B批拆包自 [ComposerBar]。
  */
 @Composable
 private fun ComposerBubbleColumn(
@@ -178,7 +178,7 @@ private fun ComposerBubbleColumn(
     contextRing: ContextRingState?,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    // 键盘贴合形变跟 imeH 连续联动（2026-10-14 键盘根治·次级）：旧布尔开关在首个 inset 步（~35px）瞬变
+    // 键盘贴合形变跟 imeH 连续联动：旧布尔开关在首个 inset 步（~35px）瞬变
     // 15dp(≈39px) 底距 + 圆角→直角，每次开关各一下硬跳。改为 imeH 纯函数——与键盘同数值源逐帧收敛，
     // 零新增动画态：底距在前 15dp 当量 inset 内线性归零；底角半径在前 1 倍圆角当量内线性归零
     val density = LocalDensity.current
@@ -200,7 +200,7 @@ private fun ComposerBubbleColumn(
     )
     // 表面风格（玻璃 = 毛玻璃采样；否则纯色质感 = 混色 + 磨砂颗粒 + 发丝描边），填充/描边全由 surface 收口
     val surfaceStyle = surfaceStylePack(enableBlur && hazeState != null).composer
-    // 上下文环两档色（输入/输出；无轨道档，2026-10-25）
+    // 上下文环两档色
     val ringColors = contextRingColors()
     // 生成周期动态动画（呼吸/旋转）已随胶囊面视觉下移 ComposerBottomRow 胶囊节点（共享元素端点自持动画）
     Column(
@@ -219,7 +219,7 @@ private fun ComposerBubbleColumn(
             .surface(surfaceStyle, bubbleShape, hazeState)
             .drawWithContent {
                 // 先画气泡底面（填充/颗粒/描边）+ 内部内容（输入框、模型图标/胶囊节点/发送），
-                // 再挖居中装饰胶囊的 1dp 格线环，最后在缝的正中叠上下文环（2026-10-25）
+                // 再挖居中装饰胶囊的 1dp 格线环，最后在缝的正中叠上下文环
                 drawContent()
                 drawDecorPillHole()
                 // 环只填「已用」段、空着仍透（无轨道）；读 Animatable ⇒ 扫弧每帧只重绘、不重组。
@@ -230,7 +230,7 @@ private fun ComposerBubbleColumn(
     )
 }
 
-/** 输入框本体：透明容器 + 5 行封顶内部滚动 + 占位提示。2026-09-26 ④ B批拆包自 [ComposerBar]。 */
+/** 输入框本体：透明容器 + 5 行封顶内部滚动 + 占位提示。④ B批拆包自 [ComposerBar]。 */
 @Composable
 private fun ComposerTextInput(textFieldState: TextFieldState) {
     val inputTextStyle = MaterialTheme.typography.bodyLarge.copy(

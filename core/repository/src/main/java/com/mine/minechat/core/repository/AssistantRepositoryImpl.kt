@@ -26,7 +26,7 @@ import kotlinx.coroutines.withContext
 /**
  * 助手仓库实现。
  *
- * **配置层表（2026-10-26 v42）**：助手的 18 个配置键已从 `assistant` 表迁到
+ * **配置层表**：助手的 18 个配置键已从 `assistant` 表迁到
  * `config_snapshot(scope = ASSISTANT, owner_id = assistant.id)`，`assistant` 表只剩身份/内容 +
  * `modelId` + background 三件。领域侧 [Assistant] 的这 18 个字段是**投影**：
  *  - 读：实体 + 配置行合成（列表整层一次取齐，不做逐助手 N+1；两个引用 id 列表仍取自连接表）；
@@ -88,7 +88,7 @@ class AssistantRepositoryImpl(
             // **新建助手从全局种子物化**（v43，用户拍板「全局 = 助手创建时的默认配置」）：
             // 只在「建行 + 带进来的是出厂默认配置」时套全局——显式带配置的创建（副本/以后的自定义新建）
             // 保留自己的值；副本若源就是默认配置则继承全局，与「新建即全局」口径一致。
-            // 全局默认聊天模型（2026-10-27）：种子 `chatModelId` 非空 ⇒ 一并物化进 assistant.modelId；
+            // 全局默认聊天模型：种子 `chatModelId` 非空 ⇒ 一并物化进 assistant.modelId；
             // 空 = 未设，保持「新建不指定模型」的现状。
             val target = if (existing == null && assistant.toConfigPayload() == SessionConfig()) {
                 val global = configRepo.global()

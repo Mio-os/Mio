@@ -6,7 +6,7 @@ import android.webkit.WebView
 import androidx.webkit.WebViewAssetLoader
 
 /**
- * 共享 WebView 的**装配面**（2026-10-12 P0 自 [RichContentHost] 拆出守 300 硬门；行为等价）：
+ * 共享 WebView 的**装配面**：
  * 双资产加载器（壳域 + 卡片域）、卡片源供给、实例创建（含 client 装配）、外链外抛。
  *
  * 拆出理由：P0 引入卡片独立域（[RichContentAssetMap.CARD_ORIGIN]）后宿主类超硬门；本类收口

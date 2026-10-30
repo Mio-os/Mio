@@ -118,4 +118,8 @@
     <string name="tools_mcp_tools_failed">连接失败，请检查服务器地址</string>
     <string name="tools_mcp_tools_checking">正在连接…</string>
     <string name="tools_mcp_delete_confirm">删除后其工具将不可用，确定删除？</string>
+<!-- 工具集合（本地工具 + MCP 合并页） -->
+    <string name="tools_hub_title">工具集合</string>
+    <string name="tools_hub_tab_local">本地工具</string>
+    <string name="tools_hub_tab_mcp">MCP</string>
 </resources>

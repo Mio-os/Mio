@@ -70,7 +70,7 @@ internal class MessageSummaryOps(
         )
         val part = ChatMessagePart.Summary(content, foldedFromId, foldedToId, createdAt)
         tx.run {
-            // ⚠ 顺序（2026-10-27 真机 FOREIGN KEY 787 事故后定稿）：**先插摘要行、再改挂**。
+            // ⚠ 顺序：**先插摘要行、再改挂**。
             // 旧序「先改挂、后插行」防的是自环，但 message.parent_id 是自引用外键、SQLite 即时校验——
             // 改挂把下游 parent_id 指向**尚不存在**的摘要行 ⇒ 787 ⇒ 整个事务回滚 = 真机「压缩失败」根因
             // （假 DAO 单测不跑外键，旧序在测试层永远绿）。新序下摘要行先落库（parent = tail，外键成立），

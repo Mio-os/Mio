@@ -3,7 +3,7 @@ package com.mine.minechat.core.designsystem.component
 import kotlin.math.min
 
 /**
- * 分段页签条的**滑动窗口**数学（纯函数，JVM 可测；2026-10-26 用户拍板）。
+ * 分段页签条的**滑动窗口**数学。
  *
  * 规则（用户原话复述）：最多同时显示 [SegmentTabRow.maxVisible] 段，选中项尽量停在**中格**；
  * 越靠左/右时窗口被夹住、选中项随之外移到首/末格。10 段 / 3 档的落法：

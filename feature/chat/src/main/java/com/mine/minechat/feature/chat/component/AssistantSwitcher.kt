@@ -40,7 +40,7 @@ private val drawerMenuItemGap = 12.dp
 
 /**
  * 顶部助手切换器：当前助手（头像 + 名称 + 下拉箭头）→ 下拉菜单（圆角、与展示栏等宽居中，每条助手左侧头像 + 右侧名称）。
- * 2026-09-26 ④ B批拆包：触发器行拆 [AssistantSwitcherTrigger]（测宽经回调回灌主件），
+ * ④ B批拆包：触发器行拆 [AssistantSwitcherTrigger]（测宽经回调回灌主件），
  * 主件只留展开态 + Box{触发器 + 下拉菜单}（有效 84 → ~51）。
  */
 @Composable
@@ -99,7 +99,7 @@ internal fun AssistantSwitcher(
 }
 
 /**
- * 触发器行（2026-09-26 ④ B批拆包自 [AssistantSwitcher]）：头像 + 名称/提示双行 + 下拉箭头；
+ * 触发器行：头像 + 名称/提示双行 + 下拉箭头；
  * 无涟漪点击展开菜单，宽度经 [onWidthChanged] 上报（下拉菜单等宽用）。
  */
 @Composable

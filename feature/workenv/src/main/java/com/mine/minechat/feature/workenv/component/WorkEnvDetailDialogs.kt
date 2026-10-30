@@ -15,7 +15,7 @@ import com.mine.minechat.feature.workenv.WorkEnvDetailUiState
 
 /**
  * 文件条目三点动作弹层（委托公共 EntityActionSheet，全项目唯一标准）：删除（转确认弹窗），
- * 纯文字头（文件无头像语义）。2026-10-07 前三点直连删除确认——与两列表页同病同治。
+ * 纯文字头（文件无头像语义）。前三点直连删除确认——与两列表页同病同治。
  */
 @Composable
 internal fun WorkEnvFileActionSheet(

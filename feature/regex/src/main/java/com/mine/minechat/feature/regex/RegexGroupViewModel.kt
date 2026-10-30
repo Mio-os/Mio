@@ -59,7 +59,7 @@ class RegexGroupViewModel(
     private val prettyJson = Json { prettyPrint = true }
 
     /**
-     * 导出第一段（整组一文件，2026-10-02 D2 决议：单脚本不设导出口）：
+     * 导出第一段：
      * 组名 + 组内全部脚本（仓库无 suspend 取数口，observeByGroup().first() 一次性观察），
      * 经 [StRegexWriter] 序列化为 `{regex_scripts:[...]}` 根键面——与「多选导入建组」
      * 的 [StRegexMapper.mapMany] 读取面同款，往返无损；暂存 [pendingExportJson]，

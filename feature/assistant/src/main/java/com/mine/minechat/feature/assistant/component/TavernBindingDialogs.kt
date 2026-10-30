@@ -7,11 +7,11 @@ import com.mine.minechat.feature.assistant.R
 import com.mine.minechat.feature.assistant.TavernBindingDialog
 import com.mine.minechat.feature.assistant.TavernBindingOption
 
-/** 绑定气泡种类（决定弹层候选与回调走向）。原 AssistantTavernBindingScreen.kt 私有件，2026-09-26 ④ B批拆包随弹层宿主迁来（private→internal）。 */
+/** 绑定气泡种类（决定弹层候选与回调走向）。原 AssistantTavernBindingScreen.kt 私有件，④ B批拆包随弹层宿主迁来（private→internal）。 */
 internal enum class BindingKind { PRESET, WORLD_BOOK, REGEX }
 
 /**
- * 三类绑定选择弹层宿主（2026-09-26 ④ B批拆包自 AssistantTavernBindingScreen 主件，避破 Screen 200 行门）：
+ * 三类绑定选择弹层宿主：
  * 按 [pickerFor] 弹对应 TavernBindingDialog（点行暂选、「确定」提交换绑，VM 即时 upsert 无保存按钮）；
  * options 由调用方预造（无名回落「未命名」，派生式与拆前逐字相同）；无状态回调上抛。
  */

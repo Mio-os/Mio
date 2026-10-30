@@ -123,7 +123,7 @@ object PromptBuilder {
 
         // ── 9. 聊天消息正则（ST 路由：只跑 chatHistory· 槽；类型选脚本、深度从最新 = 1；
         //        系统块/扩展/WIDepth 零聊天正则——对照真实抓包 st_req.txt，偏差 5）──
-        // ⚠ **结构化历史行整体跳过**（2026-10-28）：它们带 tool_use/tool_result 配对与思考签名，
+        // ⚠ **结构化历史行整体跳过**：它们带 tool_use/tool_result 配对与思考签名，
         // 改写正文 = 配对失配（400）或签名失效。原生请求一律不动是硬约束，不是可配置项。
         if (regexScripts.isNotEmpty() && config.regexExecute) {
             val chatIdx = msgs.indices.filter {
@@ -223,7 +223,7 @@ object PromptBuilder {
      * 对照 squash 段：空 system 直接丢弃；可合并（system 且 slot 不在 [SQUASH_EXCLUDE]）
      * 的连续消息以 '\n' 并入上一可合并消息、slot 以 '+' 连接；非 system 或排除槽断链。
      *
-     * ⚠ **结构化历史行永不被并入**（2026-10-28）：它们是 assistant/tool 的配对序列，
+     * ⚠ **结构化历史行永不被并入**：它们是 assistant/tool 的配对序列，
      * 吞进 system 串 = 工具结构当场蒸发。作为断链点处理，前后 system 各归各。
      */
     private fun squash(msgs: List<PipelineMessage>): List<PipelineMessage> {

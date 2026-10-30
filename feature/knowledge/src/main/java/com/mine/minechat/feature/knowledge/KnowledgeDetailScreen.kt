@@ -26,7 +26,7 @@ import org.koin.androidx.compose.koinViewModel
 
 /**
  * 知识库详情页（薄壳）：「文件 / 配置」两页签；**「添加文件」= 顶栏右上「+」**
- * （topBarActions 仅文件页签显示，预设详情批二同款——2026-10-07 用户拍板；此前底部通栏钮、
+ * （topBarActions 仅文件页签显示，预设详情批二同款——用户拍板；此前底部通栏钮、
  * 区块头右侧钮两形态均即日退役）。
  * **名称 = 配置页签第一位（非顶部共享）+ 顶栏标题 = 实体名**（同日用户拍板「页面非共享 +
  * 对等页面标识」，预设批二 / 世界书详情先例补齐；改名时标题实时跟随，300ms 防抖落库在 VM）。
@@ -73,9 +73,9 @@ fun KnowledgeDetailScreen(
 }
 
 /**
- * 2026-09-26 ④ A批拆包：主件只留 SettingsTabsPage 骨架 + 挂载；两页签分发拆
+ * ④ A批拆包：主件只留 SettingsTabsPage 骨架 + 挂载；两页签分发拆
  * [KnowledgeDetailTabBody]（weight(1f) 归一 tabModifier 在骨架 ColumnScope 内一次求值下传）、
- * 模型选择弹层拆 [KnowledgeModelSheetHost]。顶部共享 Header（名称框）2026-10-07 退役——
+ * 模型选择弹层拆 [KnowledgeModelSheetHost]。顶部共享 Header（名称框）——
  * 名称迁配置页签第一位，标题改实体名。
  */
 @Composable

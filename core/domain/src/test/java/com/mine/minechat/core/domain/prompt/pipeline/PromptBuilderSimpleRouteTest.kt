@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * 简单路线行为测试（2026-09-23 拍板形态，铁律见 st-boundary.md §1「预设 = ST 注入的唯一入口」）：
+ * 简单路线行为测试：
  * 锁定 [PromptBuilder.buildSimple] 的冻结语义——**未绑定预设的助手只发 助手级系统提示 + 历史，
  * 零注入**（无预设展开 / 无世界书 / 无聊天正则 / 无 squash），且与 [PromptBuilder.build] 的
  * `preset == null` 裸卡回退分支（发 charDescription，Python 参照形态、golden 锁定）**不是同一条路**。

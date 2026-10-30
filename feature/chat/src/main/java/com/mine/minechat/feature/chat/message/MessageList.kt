@@ -2,6 +2,7 @@ package com.mine.minechat.feature.chat.message
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
@@ -15,7 +16,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
@@ -37,20 +38,20 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
  * 上下文（稳定实例透传，上下文值指纹入缓存键，见 DisplayMacroEvaluator KDoc）。
  * [sessionId] + [savedScroll] 实现会话维度滚动位置记忆（像素级 index+offset 对；离开时贴底 =
  * [SavedScroll.Bottom] 哨兵，切回直接收敛式钉底）：[savedScroll] 由上层持有（跨 AnimatedContent 切换存活），
- * **2026-09-25 Phase 3 起其实现为 [SavedScrollStore]**（内存表 + 只记最后所在会话的落盘）。
+ * **Phase 3 起其实现为 [SavedScrollStore]**（内存表 + 只记最后所在会话的落盘）。
  *
- * 滚动架构 = **单写者**（2026-09-21 换芯）：一切程序滚动意图（会话定位 / 结构落底 / 逐字钉底 /
+ * 滚动架构 = **单写者**：一切程序滚动意图（会话定位 / 结构落底 / 逐字钉底 /
  * 显式回底 / 键盘补偿）一律以 [ScrollCommand] 排进 [ScrollDirector] 串行队列，由它独家执行；
  * 本文件只声明意图、判定跟随态（[FollowStateObserver]）与记录位置（只读），零直接滚动调用
- * （另经 [LocalRenderCommitTick] 向正文渲染层下发渲染提交脉冲，作逐字钉底的点火源之一，2026-09-22）。
- * ⚠ **六个滚动副作用已移出本文件**（2026-09-25 Phase 3 守 300 行硬限）→ [MessageListScrollEffects]：
+ * （另经 [LocalRenderCommitTick] 向正文渲染层下发渲染提交脉冲，作逐字钉底的点火源之一）。
+ * ⚠ **六个滚动副作用已移出本文件**→ [MessageListScrollEffects]：
  * 那里的**声明序 = 执行序**（含 `positioned` 闸：恢复效应跑过之前不写回，否则首个非空帧的空
  * `layoutInfo` 会写一枚 `Bottom` 把刚 seed 的位置冲掉 = 「切回被拽到底」的根因）。
- * 2026-09-27 阶段 5：分页接线（[hasOlder] / [onLoadOlder]，意图⑤ 预取）同迁该文件，本件只做透传。
- * 2026-09-26 ④ B批拆包：主件只留状态基建 + 副作用声明序；列表壳（CompositionLocal 下发 + LazyColumn +
+ * 阶段 5：分页接线（[hasOlder] / [onLoadOlder]，意图⑤ 预取）同迁该文件，本件只做透传。
+ * ④ B批拆包：主件只留状态基建 + 副作用声明序；列表壳（CompositionLocal 下发 + LazyColumn +
  * FAB）拆 [MessageListBody]，条目 DSL 拆 [messageItems]（LazyListScope 扩展，非组合函数）。
- * **2026-10-09（#31）**：壳体连 [rememberJumpFabVisible] 一并搬至 `MessageListBody.kt`（本件撞 300 硬限），
- * 并新增翻面落位原语 [ListAnchor]（列表级构造、经 LocalListAnchor 下发）。**二十拍（2026-10-18）翻面
+ * **（#31）**：壳体连 [rememberJumpFabVisible] 一并搬至 `MessageListBody.kt`（本件撞 300 硬限），
+ * 并新增翻面落位原语 [ListAnchor]（列表级构造、经 LocalListAnchor 下发）。**二十拍翻面
  * 退役**：落位职责全链拆除，ListAnchor 瘦身为读位意图上报通道（见其 KDoc）。
  */
 // 列表底部在输入框上方额外留白（最后一条消息停在输入框上方 32dp）；
@@ -60,6 +61,8 @@ internal val listBottomSpacingAboveInput = 32.dp
 private val scrollBottomAnchorSize = 5.dp
 // 等待转圈缓收时长（ui-rules.md §3.9）：转圈瞬消 = 内容收缩单帧 clamp 下沉；缓收把下沉摊平成 ~3px/帧
 private const val GeneratingIndicatorExitMillis = 300
+// 生成结束后保底高度的收回时长：残留空隙瞬裁 = 又一次「顶边下沉」；按 §3.9 摊开缓收
+private const val SlackReleaseMillis = 200
 
 @Composable
 fun MessageList(
@@ -86,7 +89,7 @@ fun MessageList(
     // 悬浮顶栏内衬：只推后首项起点、不缩容器视口（语义见 MessageListBody KDoc）
     contentTopInset: Dp = 0.dp,
 ) {
-    // L3 预组合窗口回退现场（2026-09-19）：foundation 1.13.0-alpha01 的 rememberLazyListState(prefetchStrategy =
+    // L3 预组合窗口回退现场：foundation 1.13.0-alpha01 的 rememberLazyListState(prefetchStrategy =
     // LazyListPrefetchStrategy(3)) 实测整列表无法滚动（alpha 实验 API 缺陷），已摘除；待 foundation 稳定版再评估
     val listState = rememberLazyListState()
     val sid = sessionId.orEmpty()
@@ -95,10 +98,26 @@ fun MessageList(
     val touchFlag = remember { ListTouchFlag() }
     val followState = remember(listState) { FollowState() }
     val director = rememberScrollDirector(listState, followState, touchFlag)
-    // 列表交互上报通道（2026-10-09 台账 #31 翻面落位原语出生；二十拍翻面退役后瘦身为读位上报）：
-    // 思考卡点开 = 用户读位意图 → 观察器读位静默窗，防展开期钉底传送。滚动执行权仍独家归 director
-    val listAnchor = remember(director) {
-        ListAnchor(onUserReading = { director.send(ScrollCommand.UserReading) })
+    // 收缩保底高度（2026-10-29 用户令「顶边一格不许动，只许从底往上闭合」）：
+    // 框闭合时气泡变矮，LazyList 会把 scrollPosition 夹回新 max ⇒ 内容整体下挪 ⇒ 框顶下沉。
+    // 唯一正解 = 让气泡**报告的高度**在收缩期不缩：多出的那段透明留在底部，等正文长回来原价赎回。
+    val collapseSlack = remember(listState) { CollapseSlack() }
+    // 末条气泡换代（新消息 / 换会话）⇒ 硬复位，旧下限不串到新气泡
+    LaunchedEffect(messages.lastOrNull()?.id) { collapseSlack.reset() }
+    // 生成结束把保底**平滑**收回（缓收）：残留空隙若瞬裁 = 又一次下沉；按 §3.9 摊到 ~200ms。
+    val floorRelease by animateFloatAsState(
+        targetValue = if (generating) 1f else 0f,
+        animationSpec = tween(SlackReleaseMillis),
+        label = "collapseSlackRelease",
+    )
+    // 上报口：自动闭合意图给 thinking 卡，气泡实测高给保底器（保底只在流式末条生效）
+    val bubbleFloorPx = collapseSlack.floorPx * floorRelease
+    val listAnchor = remember(director, collapseSlack) {
+        ListAnchor(
+            onUserReading = { director.send(ScrollCommand.UserReading) },
+            onCollapse = { collapseSlack.arm() },
+            onBubbleHeight = { collapseSlack.onBubbleHeight(it) },
+        )
     }
     // 渲染提交脉冲：正文渲染层（MarkdownText 的 artifact 回灌）打点 → 跟随观察器的钉底点火源，
     // 让「高度真正落地」与「钉底电平」同一拍（见 RenderCommitTick KDoc）
@@ -111,7 +130,7 @@ fun MessageList(
         (Dimens.spacingL + listBottomSpacingAboveInput + innerPadding.calculateBottomPadding()).toPx()
     }
     // 全部滚动副作用（记录 / IME 补偿+运动窗 / 意图① 定位 / 意图② 结构落底 / 意图③ 发送回底 / 意图④ 前置合流）
-    // 整体移出本文件（2026-09-25 Phase 3，守 300 行硬限）：**声明序 = 执行序**的时序契约随迁，见 [MessageListScrollEffects]。
+    // 整体移出本文件：**声明序 = 执行序**的时序契约随迁，见 [MessageListScrollEffects]。
     // 调用点位置与原「记录效应」处一字不差 ⇒ 各效应之间、以及与下方 [FollowStateObserver] 的相对顺序不变。
     MessageListScrollEffects(
         listState = listState, sid = sid, messageCount = messages.size,
@@ -147,12 +166,14 @@ fun MessageList(
             config = config, skin = skin, macroEvaluator = macroEvaluator,
             onRegenerate = onRegenerate, onSwipeVersion = onSwipeVersion,
             onDelete = onDelete, onEdit = onEdit,
+            bubbleFloorPx = bubbleFloorPx,
+            listAnchor = listAnchor,
         )
     }
 }
 
 /**
- * 条目 DSL（2026-09-26 ④ B批拆包自 [MessageList]；LazyListScope 扩展 = 非组合函数）：
+ * 条目 DSL：
  * 消息气泡（含显示深度 / 头像涌动 / 流式 chrome 门控）+ 末尾滚动锚点（等待转圈同居、首字符到缓收）。
  */
 private fun LazyListScope.messageItems(
@@ -168,6 +189,8 @@ private fun LazyListScope.messageItems(
     onSwipeVersion: (String, Int) -> Unit,
     onDelete: (String) -> Unit,
     onEdit: (String, String) -> Unit,
+    bubbleFloorPx: Float = 0f,
+    listAnchor: ListAnchor? = null,
 ) {
     // 头像涌动：仅命中「正在流式生成的末尾助手消息」（流式回复经 withLive 叠加恒在列表末尾）
     val lastMessageId = messages.lastOrNull()?.id
@@ -187,15 +210,23 @@ private fun LazyListScope.messageItems(
             surging = generating && config.avatarSurge &&
                 message.role == ChatRole.Assistant && message.id == lastMessageId,
             // 流式中的末条（不限角色：用户消息短暂成末条的窗口被发送期发射粒度天然避开——占位与
-            // generating 同拍落屏）：操作行+统计行整组离场，生成结束缓入（B1 2026-10-14）
+            // generating 同拍落屏）：操作行+统计行整组离场，生成结束缓入
             streaming = generating && message.id == lastMessageId,
+            // 末条气泡：实测高上报（保底器的取样源）+ 高度保底（顶边钉死的物理承载）
+            onMeasuredHeight = if (message.id == lastMessageId) {
+                { px -> listAnchor?.reportBubbleHeight(px) }
+            } else {
+                null
+            },
+            heightFloorPx = if (message.id == lastMessageId) bubbleFloorPx else 0f,
         )
     }
-    // 列表末尾锚点 + 等待转圈同居一个**常驻** item（2026-10-14，ui-rules.md §3.9）：
+    // 列表末尾锚点 + 等待转圈同居一个**常驻** item：
     // 旧形态（转圈独立 item、首字符到瞬删）+ 消息瞬插 = 测端 clamp 下沉与插入 settle 上拽的两步回弹
     // （用户目视「下沉一下再弹回」）。改常驻后：首字符到 → 转圈在本 item 内 shrink 缓收（下沉摊平，
     // 接收期旋转由胶囊描边接管）；生成结束本 item 收回纯锚点态，零结构变化。enter = None：发送瞬间
     // 的出现保持即时形态（与意图③ 回底滚动同拍吸收，不引入新入场节奏）。
+    // slack 同住本 item：垫高与转圈共处末尾，结构恒定（不新增 item ⇒ 下标坐标系不变）。
     item(key = "scroll-bottom") {
         Column {
             AnimatedVisibility(
@@ -207,6 +238,7 @@ private fun LazyListScope.messageItems(
             ) {
                 GeneratingIndicator()
             }
+            // 末尾锚点（5dp 占位项）保证「滚到底」有稳定末项落点。
             Spacer(Modifier.height(scrollBottomAnchorSize))
         }
     }

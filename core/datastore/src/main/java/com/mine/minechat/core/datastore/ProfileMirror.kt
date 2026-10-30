@@ -5,13 +5,13 @@ import android.content.SharedPreferences
 import com.mine.minechat.core.model.UserProfile
 
 /**
- * 用户档案三键的 SharedPreferences 镜像（模式同 [ThemeMirror] / [StartupMirror]；2026-10-09
+ * 用户档案三键的 SharedPreferences 镜像（模式同 [ThemeMirror] / [StartupMirror]；
  * 头像共享元素「起飞帧闪兜底字母」根治）。
  *
  * **症状**：设置页签用户头（52dp）↔ 资料页大头像（88dp）经 `sharedElementTransition`
  * 整元素飞行时，两个方向的**首帧都是兜底首字母「M」**，之后才换成真头像 = 明显的闪跳。
  *
- * **根因不在转场**（2026-10-09 反编译 `androidx.compose.animation` 核实）：转场 overlay 绘制的是
+ * **根因不在转场**：转场 overlay 绘制的是
  * **目标端**那一枚 entry 自己的图层——`SharedElementEntry.drawInOverlay` 画自己的 `getLayer()`，
  * 而 `getShouldRenderAtAll` 首判 `boundsAnimation.target`（目标端恒真、源端在配对成立后退场）；
  * 即**源端那枚已经加载好的头像在飞行期间根本不参与绘制**，飞行体 = 目标端刚出生的 composition。

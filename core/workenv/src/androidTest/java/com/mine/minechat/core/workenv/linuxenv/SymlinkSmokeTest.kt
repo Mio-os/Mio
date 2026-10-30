@@ -13,10 +13,10 @@ import java.nio.file.Files
 import java.util.zip.GZIPOutputStream
 
 /**
- * 真机 symlink 冒烟（T19 · 2026-10-05 企业规定「UI 归用户自测、逻辑写成测试」的落点）：
+ * 真机 symlink 冒烟：
  * JVM 单测里因「宿主无 symlink 权限」环境性跳过的各例（Windows）在此于 Android 真跑——
  * HostBinFarm 幂等 / 错链重建（真 [android.system.Os.symlink]）+ TarGzExtractor 相对 symlink 落地
- * + 绝对目标重锚相对化（2026-10-05「安装永判损坏」根因回归，真镜像 306/335 条绝对形）。
+ * + 绝对目标重锚相对化。
  * 二进制目标用假 .so 替身（locate 只认 isFile + canExecute），不依赖测试包 jniLibs 解压形态；
  * 真二进制侧 = adb exec 二级验证（NOTICE ①b，RMX1971 · Android 11 已绿）。
  */
@@ -77,7 +77,7 @@ class SymlinkSmokeTest {
 
     @Test
     fun tar绝对目标symlink真机重锚相对化穿链可读() {
-        // 真 Alpine 镜像形态（2026-10-05「安装永判损坏」根因回归）：306/335 条绝对形 /bin/busybox
+        // 真 Alpine 镜像形态：306/335 条绝对形 /bin/busybox
         val bytes = buildTarGz(
             header("bin/", 0L, '5', mode = 493),
             header("bin/busybox", 2L, '0'), dataBlocks("bb".toByteArray()),

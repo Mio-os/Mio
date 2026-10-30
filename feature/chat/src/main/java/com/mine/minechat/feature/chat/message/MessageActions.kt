@@ -32,7 +32,7 @@ import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.feature.chat.R
 
 // 消息操作行尺寸（对齐 MR：16dp 图标 + 8dp 圆裁剪内边距；版本切换按钮沿用 28dp）
-// 2026-09-23 用户拍板：**只放宽横向**——圆裁剪内边距横向 8 → 12（图标图形间距 16 → 24dp），
+// 用户拍板：**只放宽横向**——圆裁剪内边距横向 8 → 12（图标图形间距 16 → 24dp），
 // 纵向维持 8dp 原值（故行高不变；四边等距 padding 会连带长高，横向/纵向必须分开写），版本切换按钮未动
 private val ActionButtonSize = 28.dp
 private val ActionIconSize = 16.dp
@@ -45,7 +45,7 @@ private val ActionButtonGap = 4.dp
  * 版本切换仅助手多版本时显示，「更多」弹出底部面板：编辑 / 删除）。
  * 自 MessageBubble.kt 拆出（§7.3 行数规范）；编辑对话框预填取**原文** Text parts
  * （显示正则方案 B 自洽约束：变换文回填库会二次变换，见 DisplayRegexTransformer KDoc）。
- * 2026-09-26 ④ B批拆包：版本切换块拆 [MessageVersionSwitcher]（total/index 派生值随唯一消费方迁入）；
+ * ④ B批拆包：版本切换块拆 [MessageVersionSwitcher]（total/index 派生值随唯一消费方迁入）；
  * Row 骨架 + 三动作钮 + 面板/对话框留守。
  *
  * ⚠ **摘要行（1⁺c，方案 §9 / §12 🔴）只留「复制」，三个写操作一律不挂**：它是 `role = Assistant` 的
@@ -117,7 +117,7 @@ internal fun MessageActions(
 /**
  * 版本切换块（仅多版本时渲染，单版本/无版本早 return 零节点）：← n/N → + 间距。
  * total/index 派生值随唯一消费方迁入；子件把按钮直接发射进父 Row，行内排布语义不变。
- * 2026-09-26 ④ B批拆包自 [MessageActions]。
+ * ④ B批拆包自 [MessageActions]。
  */
 @Composable
 private fun MessageVersionSwitcher(

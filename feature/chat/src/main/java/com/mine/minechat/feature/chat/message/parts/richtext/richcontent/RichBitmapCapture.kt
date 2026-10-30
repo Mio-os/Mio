@@ -8,7 +8,7 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 
 /**
- * 共享 WebView 的**位图摄取与编码**（2026-10-12 P0 自 [RichHtmlDirectEngine] 拆出守 300 硬门；
+ * 共享 WebView 的**位图摄取与编码**（P0 自 [RichHtmlDirectEngine] 拆出守 300 硬门；
  * 行为零变）：探针缩采样、正式截帧、PNG 后台编码。
  *
  * 拆出理由 =「同变更原因」聚集：三函数同为**像素摄取**这一件事（设备像素采样 → 字节），

@@ -16,7 +16,7 @@ interface MessageDao {
     suspend fun getBySession(sessionId: String): List<MessageEntity>
 
     /**
-     * 会话内是否已有任何消息（开场白播种前的空判定，2026-09-25 性能整改）。
+     * 会话内是否已有任何消息。
      * `EXISTS` 命中首行即短路，不拉行、不分配 List —— 替代原先「读回整棵树再 `isNotEmpty()`」。
      */
     @Query("SELECT EXISTS(SELECT 1 FROM message WHERE session_id = :sessionId)")
@@ -55,13 +55,13 @@ interface MessageDao {
      * `MessageRepositoryImpl.insertSummary`；展开 = 反向再调一次）。
      * 单条 SQL 而非逐行：孩子的相对顺序不动（`created_at` 原样），故遍历在摘要两侧取到的下游与压缩前逐条相同。
      *
-     * ⚠ 两条铁律（2026-10-27 真机 FOREIGN KEY 787 事故后定稿，违反任一 = 压缩/展开当场失败）：
+     * ⚠ 两条铁律：
      * 1. **[newParentId] 必须已落库**——`message.parent_id` 是自引用外键、SQLite 即时校验，
      *    「先改挂、后插新行」的旧序把下游 parent_id 指向尚不存在的行 ⇒ 787 ⇒ 整个事务回滚
      *    （假 DAO 单测不跑外键，旧序在测试层永远绿，真机一跑就炸）。
      * 2. **[excludeId] 必须传「本次新就位的那个节点 id」**——若它自己也以 `parent_id = :oldParentId`
      *    落库（摘要行就挂在折叠点下），不排除会被匹配成 `parent_id = 自己`（自环），遍历在那一跳
-     *    断掉且不报错（2026-09-27 `SummaryFoldRoundTripTest` 抓过）。
+     * 断掉且不报错。
      * 两个调用点（插入摘要 / 展开摘要）：插入 = **先 upsert 摘要行、再改挂并排除摘要自身**；
      * 展开 = 先改挂回折叠点（折叠点本就存在、摘要自身 parent ≠ 摘要，excludeId 传摘要 id = 双保险）再删行。
      */
@@ -77,7 +77,7 @@ interface MessageDao {
     @Query("DELETE FROM message WHERE session_id = :sessionId")
     suspend fun deleteBySession(sessionId: String)
 
-    // —— 主页统计聚合（2026-09-22；2026-09-25 四扫合一）——
+    // —— 主页统计聚合——
     // 语义口径见 design/功能/主页统计/方案.md §4：
     // ① token **不按 is_selected 过滤**——被重生成/放弃/编辑替换的版本，token 是真实烧掉的；
     // ② 消息数过滤 is_selected（编辑会新增同轮版本行，不过滤则「编辑一次用户消息」凭空 +1）；
@@ -87,7 +87,7 @@ interface MessageDao {
      * 主页统计的**单遍**条件聚合：今日/累计 × token/消息数 四项一次扫描出齐（[since] = 设备本地零点 epoch millis）。
      *
      * 原为 4 条独立查询（`方案.md` §8.1 早记为备选：「可合为一条 `CASE WHEN` 条件聚合降为一次；
-     * 本表规模下收益无感，故取可读性。数据量大后可优化，**接口不变**」）。2026-09-25 采纳该备选并反转该取舍：
+     * 本表规模下收益无感，故取可读性。数据量大后可优化，**接口不变**」）。采纳该备选并反转该取舍：
      * 累计 SUM **本就必须全表扫**（无 where 可走索引），而今日两项与两条 count 都是**同表同遍**的重复扫 ⇒ 4 遍 → 1 遍。
      * ⚠ 且该优势**不因日后加 `created_at` 索引而消失**：合并查询里累计项仍需全表扫、今日项只是顺带得出，
      * 索引与合并查询互斥（详见 `design/docs/性能/性能技术实现.md` §11.3 #3 —— 本条已使「今日 token 走全表扫」
@@ -97,7 +97,7 @@ interface MessageDao {
      * 贡献 0（计数语义同 `COUNT(*) WHERE`）；匹配行若 token 列为 NULL，CASE 得 NULL、`SUM` 忽略之（同 `WHERE` 版），
      * 外层 `COALESCE` 兜「全 NULL / 空表」两种返回 NULL 的情形。
      *
-     * ⚠ `role` 过滤值**不再在 SQL 里写字面量**（2026-09-26 性能债务 #15）：改由调用侧传 [userRole]，
+     * ⚠ `role` 过滤值**不再在 SQL 里写字面量**：改由调用侧传 [userRole]，
      * 实参是 `ChatRole.User.name`。原先 SQL 内写死 `'User'`，它与枚举名的一致性只靠 KDoc 维系 ——
      * 而 `core:database` 不依赖 `core:model`、SQL 内无法引用枚举，写错（如照抄 MR 的小写 `'user'`）会
      * **恒返回 0 行且不报错**（静默错数，编译期查不出：Room 只校验列/表名，不校验字面量的值）。
@@ -128,7 +128,7 @@ interface MessageDao {
  * `PartUsageAggRow` 先例，`AS` 别名逐字对齐字段名）。
  *
  * ⚠ [totalMessages] / [todayMessages] 的 role 过滤值由调用侧以 `ChatRole.User.name` 传入（见 [loadHomeUsageSnapshot]）。
- * 2026-09-26（性能债务 #15）前此处是 SQL 内写死的 `'User'` 字面量，属**静默错数**面：写错恒返回 0 行、
+ * （性能债务 #15）前此处是 SQL 内写死的 `'User'` 字面量，属**静默错数**面：写错恒返回 0 行、
  * 不报错、编译期无法发现（Room 只校验列/表名，不校验字面量的值）。口径论证见 `design/功能/主页统计/方案.md` §4.2 / §9.1。
  *
  * `totalCachedTokens` / `todayCachedTokens` 已备好但域模型暂不暴露（`UsageStats` 只收 prompt+completion）——

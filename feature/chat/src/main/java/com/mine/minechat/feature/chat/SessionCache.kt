@@ -5,7 +5,7 @@ import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.SessionTimeline
 
 /**
- * 一个会话的驻留快照（2026-09-27 阶段 5 起：**一个键一个值**，替代原先「messages / versions 两张同帽表」）：
+ * 一个会话的驻留快照：
  *  - [messages] = 屏上驻留的**窗口**（自 [anchorId] 起至链尾；**不是整条链**，页界策略见 [ChainPager]）；
  *  - [versions] = 版本图（**全量**，与窗口无关：左右切版本要认出窗口内每条消息的同轮全部版本）；
  *  - [anchorId] = 窗口锚（窗口首条消息的 id；null = 窗口铺满全链）；

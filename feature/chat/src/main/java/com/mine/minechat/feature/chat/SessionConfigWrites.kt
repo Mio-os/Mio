@@ -13,7 +13,7 @@ import com.mine.minechat.core.model.forType
  * 只允许出现在「快照缺失（新聊天未落库 / config 坏 JSON 哨兵）时的整包回退」里，
  * **绝不参与同值判据、也绝不当写回基座**。
  *
- * 2026-10-26 事故（用户实报）：`ChatMessageOps` 的两处直切把「同值早退判据」和「copy 基座」双双取成
+ * 事故（用户实报）：`ChatMessageOps` 的两处直切把「同值早退判据」和「copy 基座」双双取成
  * 助手 cfg（B3「分流写」只换了外层调用，内层数据面没跟着换源）⇒ **助手当前停在哪一档，哪一档在会话里
  * 就永远点不动**（默认助手停「中」⇒ 面板只剩 关闭/低/高），且第一次切档会把助手的 template/levels
  * 反向烧回会话快照（破「创建瞬间冻结、助手后改不回溯」）。把口径收进本文件的两个函数后，
@@ -48,19 +48,19 @@ internal fun SessionConfig.withThinkingConfig(type: ProviderType, next: Thinking
  * 压缩双值直切：两值都与**本快照**相同 = 原实例返回；否则一次 `copy` 同写
  * （分两次写会露中间态：只改了一项的行被别的读方看到）。
  */
-internal fun SessionConfig.withCompressParams(targetTokens: Int, keepPercent: Int): SessionConfig =
-    if (targetTokens == compressTargetTokens && keepPercent == compressKeepPercent) this
-    else copy(compressTargetTokens = targetTokens, compressKeepPercent = keepPercent)
+internal fun SessionConfig.withCompressParams(ratio: Int, keepPercent: Int): SessionConfig =
+    if (ratio == compressRatio && keepPercent == compressKeepPercent) this
+    else copy(compressRatio = ratio, compressKeepPercent = keepPercent)
 
 /**
- * 压缩模型直切（2026-10-27 配置弹窗「模型」分区接入会话级）：同值 = 原实例返回；
+ * 压缩模型直切：同值 = 原实例返回；
  * 空串 = 解绑（运行期 [TaskModelResolver.compressModelId] 回落聊天模型）。
  */
 internal fun SessionConfig.withCompressModel(modelId: String): SessionConfig =
     if (modelId == compressModelId) this else copy(compressModelId = modelId)
 
 /**
- * 采样双值直切（温度 / Top-p，2026-10-26 进会话私有配置层）：两值与**本快照**相同 = 原实例返回；
+ * 采样双值直切：两值与**本快照**相同 = 原实例返回；
  * `null` 是**显式值**（关闭 = 该键不进请求体），不是「未配置」，故判据是 `==` 而非「非空才比」。
  */
 internal fun SessionConfig.withSampling(temperature: Float?, topP: Float?): SessionConfig =

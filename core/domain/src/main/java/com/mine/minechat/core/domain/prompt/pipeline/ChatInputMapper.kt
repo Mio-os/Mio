@@ -41,7 +41,7 @@ object ChatInputMapper {
     /**
      * 管线产物 → 请求消息序列；[images] 挂到最后一条 user 消息（无则追加纯图片 user 消息）。
      *
-     * **结构化放行**（2026-10-28）：[PipelineMessage.segments] 非空的行按段展开成多条 wire 消息
+     * **结构化放行**：[PipelineMessage.segments] 非空的行按段展开成多条 wire 消息
      * （assistant 段带 toolCalls、tool 段带 toolCallId/toolName）——这是「原生工具请求一律不动」的终点；
      * 空 segments 的行照旧单条 `role + content`，既有路径逐字不变。
      */
@@ -82,14 +82,14 @@ object ChatInputMapper {
     }
 
     /**
-     * 一条历史消息 → **原生 wire 段**（2026-10-28 结构化历史骨架）。
+     * 一条历史消息 → **原生 wire 段**。
      *
      * 只在消息**真的带工具块**时才产出；否则返回空表 = 走旧的单条正文形态（零行为变化）。
      * 段序 = 块序：思考块不开独立消息（它由协议专有载荷承载），正文块各自成一段，
      * 工具块产出「assistant(tool_use) + tool(result)」一对——这是协议要求的**立即配对**，
      * 也是跨轮原样回传的唯一合法形态。
      *
-     * **id 与签名都取落库真值**（2026-10-28 B 轮补列后）：
+     * **id 与签名都取落库真值**：
      *  - `toolCallId` 优先用 [ChatMessagePart.Tool.toolCallId]（服务商原样 id）；老行没存才按
      *    `message.id + 段序` 派生（稳定，但重生成后与 provider 对不上——仅作兼容兜底）。
      *  - 思考签名经 [ChatMessagePart.Thinking.signature] 还原成 Claude 的 `{type,thinking,signature}` 块，
@@ -194,7 +194,7 @@ object ChatInputMapper {
     /**
      * `file://` 地址 → java.io.File（纯 JVM，避开 androidx.Uri 依赖）。
      *
-     * ⚠ 必须经 [AttachmentPaths.localPathOf] **解码**（2026-09-26 #18）：落库 url 是 `Uri.fromFile` 的
+     * ⚠ 必须经 [AttachmentPaths.localPathOf] **解码**：落库 url 是 `Uri.fromFile` 的
      * 百分号转义形态（物理名的扩展名取自用户文件名，可为中文/带空格），裸剥前缀得到的是不存在的路径
      * ⇒ 文档内容被静默换成「[ERROR: 文件不存在]」——模型看不到文件，UI 无任何提示。
      * 非 `file://` 的 url 返回 null ⇒ 走既有的「文件不存在」降级（与改前行为一致）。

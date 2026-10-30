@@ -41,6 +41,7 @@ import com.mine.minechat.feature.regex.di.regexModule
 import com.mine.minechat.feature.settings.di.settingsModule
 import com.mine.minechat.feature.tools.di.toolsModule
 import com.mine.minechat.feature.userprofile.di.userProfileModule
+import com.mine.minechat.feature.voice.di.voiceModule
 import com.mine.minechat.feature.workenv.di.workenvFeatureModule
 import com.mine.minechat.feature.worldbook.di.worldBookModule
 import com.mine.minechat.infra.BootstrapService
@@ -50,7 +51,7 @@ import java.io.File
 
 val appModule = module {
     // 当前选中态（模型/助手/会话指针落 DataStore 持久；列表数据走仓库；
-    // 第二参 SessionRepository 供「切助手恢复该助手上次会话」的归属校验，2026-09-22）
+    // 第二参 SessionRepository 供「切助手恢复该助手上次会话」的归属校验，）
     single { ChatSelection(get(), get()) }
     // 任务清单内存态（T2）：会话级清单流，零持久化（进程死即失）；写入方 = todo_write，读取方 = 聊天页进度卡
     single { TodoListStore(File(androidContext().filesDir, "todo")) }
@@ -69,7 +70,7 @@ val appModule = module {
     // workenvTools 第四参 = ToolApprovalGate（workenvModule 单例，shell 工具审批挂起点；UI 弹窗 T17 消费同一实例）。
     // imageTools 末参 = 生图落盘目录 filesDir/upload（附件真相目录，D7；RepositoryModule 的 AttachmentRepositoryImpl 同款取法）。
     // memoryTools = 记忆四件（read/write/edit/delete，3 级×2 栏模型；零隐式注入，勾组即开关）。
-    // AgentRunTool = 子代理派发（agent 组，方案 A 2026-10-25）：
+    // AgentRunTool = 子代理派发：
     // 子会话 = 主库真会话（parentSessionId 标记），turns = 统一生成服务（主聊天同一条管线）；
     // 当前过滤 agent 组、无嵌套/深度闸；续聊只由用户在子代理页手动发起。
     // TodoWriteTool = 任务清单（todo 组，工具异步 T2）：清单本体 = TodoListStore 内存态（零持久化），UI 进度卡同源。
@@ -105,5 +106,6 @@ val appModule = module {
         presetModule, worldBookModule, regexModule, userProfileModule, knowledgeFeatureModule,
         workenvFeatureModule, memoryFeatureModule, homeModule, dataBackupModule,
         globalConfigModule,
+        voiceModule,
     )
 }

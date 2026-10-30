@@ -28,18 +28,18 @@ private val UserAvatarSize = 52.dp          // 头像直径（2026-09-25 用户�
 private val UserRowVerticalPadding = 4.dp   // 整行纵向内距：扩大点击热区，不加视觉分量
 
 /**
- * 设置页顶部用户头（2026-09-24 自 chat 抽屉底部 UserBar 迁入，用户拍板「移植」）：
+ * 设置页顶部用户头：
  * 左头像右名称一行，整行点击进入用户资料页；**无分区**——不套 CardGroup、不给标题，
  * 摆在设置滚动列第一个、「通用设置」之前（见 SettingsScreen）。
  *
  * 头像经 [UserProfileSharedKeys] 与资料页（feature/userprofile）配对做共享元素转场
- * （**2026-09-25 用户拍板：名称退出共享**，只有头像飞）；
- * 桥接作用域挂在 app 壳的 home entry（2026-09-24 随源端迁移，SharedTransitionBridge 自
+ * （**名称退出共享**，只有头像飞）；
+ * 桥接作用域挂在 app 壳的 home entry（随源端迁移，SharedTransitionBridge 自
  * chat entry 挪到 home entry）——本组件只挂转场修饰符，作用域缺失（@Preview）自动回退无操作。
  *
  * 数据自取 [SettingsRepository].userProfile（DataStore 流，与旧 UserBar 同款），不进
  * SettingsViewModel：它与设置页业务态（颜色模式）无共享状态，保持自包含免两边耦合；
- * 首帧值走 `userProfileSnapshot()` 同步镜像快照而非 `UserProfile()` 默认值（2026-10-09
+ * 首帧值走 `userProfileSnapshot` 同步镜像快照而非 `UserProfile` 默认值
  * 转场首帧闪兜底字母根治，见 core:datastore ProfileMirror）。
  */
 @Composable
@@ -79,11 +79,11 @@ private fun SettingsUserHeaderRow(
         Text(
             text = profile.name,
             style = MaterialTheme.typography.titleMedium,
-            // 显式 onSurface（2026-09-25）：home 页签宿主链无 Surface，不写 color 会继承
+            // 显式 onSurface：home 页签宿主链无 Surface，不写 color 会继承
             // LocalContentColor 出厂默认纯黑（暗色模式下名称变黑）——旧 chat 抽屉靠
             // ModalNavigationDrawer 的 Surface 兜底，迁出后必须自带令牌（同 HomeDashboard 惯例）。
             color = MaterialTheme.colorScheme.onSurface,
-            // 名称与头像间距 spacingM(12)→spacingL(16)：2026-09-25 随头像加大同步放宽
+            // 名称与头像间距 spacingM(12)→spacingL(16)：随头像加大同步放宽
             modifier = Modifier.padding(start = Dimens.spacingL),
         )
     }

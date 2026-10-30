@@ -33,7 +33,7 @@ import com.mine.minechat.feature.chat.R
  *  4. 正则（同上）
  *
  * 数据面 = 本会话快照（写经 [PromptModeViewModel] 分流：已建会话改快照 / 新聊天态折回助手出厂值）。
- * **页内零说明文案**（用户令）；**没有「助手绑定页」入口**（2026-10-26 用户令：会话已绑四件，跳助手页无用）。
+ * **页内零说明文案**（用户令）；**没有「助手绑定页」入口**。
  */
 @Composable
 internal fun InjectDetailPage(

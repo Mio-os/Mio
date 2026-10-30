@@ -14,7 +14,7 @@ import com.mine.minechat.core.model.TokenUsage
  */
 interface MessageRepository {
     /**
-     * 某会话的**时间线 + 版本图**（单事务一次读，2026-09-25 性能整改）：
+     * 某会话的**时间线 + 版本图**：
      * 原先「读消息树 + 读版本图」各扫一遍整棵树、中间还可能夹进落库导致两份结果跨快照，
      * 现合并为一次往返 + 单一快照。语义不变：见 [SessionTimeline] 两个字段说明。
      */
@@ -41,7 +41,7 @@ interface MessageRepository {
         createdAt: Long,
     ): ChatMessage
 
-    /** 追加助手回复（新轮）：swipe_group = 自身 id；[parentId] = 用户消息 id；[parts] 全量落库（正文存 content、思考分片存 message_part）；[usage]/[stats]/[createdAt]/[finishedAt] 供统计行（usage=本次生成累计，2026-10-17 语义）；[lastUsage] = 最后一轮真实 usage（上下文环，2026-10-22） */
+    /** 追加助手回复（新轮）：swipe_group = 自身 id；[parentId] = 用户消息 id；[parts] 全量落库（正文存 content、思考分片存 message_part）；[usage]/[stats]/[createdAt]/[finishedAt] 供统计行；[lastUsage] = 最后一轮真实 usage */
     suspend fun appendAssistant(
         sessionId: String,
         id: String,

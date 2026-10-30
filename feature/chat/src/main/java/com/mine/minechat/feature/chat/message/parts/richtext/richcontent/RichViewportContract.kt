@@ -4,9 +4,9 @@ import com.mine.minechat.core.model.log.MineLog
 import kotlin.coroutines.resume
 
 /**
- * 富内容 WebView 的**视口契约补齐**（2026-10-11 建 · **2026-10-15 根因改判**）：
+ * 富内容 WebView 的**视口契约补齐**：
  *
- * ## 根因（2026-10-15 真机 A/B 定罪，推翻原「设备级」结论）
+ * ## 根因
  * 视口单位（`vh`/`vmin`…）在 Chromium 里按 **layoutSize** 解析，而 `innerHeight`/`clientHeight`/
  * `visualViewport` 跟的是**可见侧**——两者本是两套数。当 WebView 处于 **wrap_content 布局模式**时，
  * Chromium 把**排版视口高强制置 0**（防「vh 依赖视口、视口依赖内容高」死循环），于是两数分叉：
@@ -47,12 +47,12 @@ internal fun injectIntoHead(html: String, inject: String): String {
 }
 
 /**
- * **首帧即居中**的供源侧钉高（2026-10-11 第五轮建；**2026-10-15 起只在 vh 真坏时才会被调用**）：
+ * **首帧即居中**的供源侧钉高：
  * 由 [calibrateVhChannel] 判定（每进程一次）后，在供源时把 body 高度以 CSS px 钉进 `<head>`
  * （视图高/密度），首帧绘制即正确——运行时兜底（[REPAIR_VH_JS]）降格为双保险，消除「首帧钉顶 →
  * 兜底回中」的闪跳。resize 由注入脚本同步更新样式文本。
  *
- * ⚠ 2026-10-15 改判后：工厂侧已显式 `MATCH_PARENT` 根治（见 [createRichWebView]），本剂正常情况下
+ * ⚠判后：工厂侧已显式 `MATCH_PARENT` 根治（见 [createRichWebView]），本剂正常情况下
  * **不再触发**；保留它是给「真有别的布局路径踩到 vh=0」兜底，且校准结果进日志可观测。
  */
 internal fun pinBodyHeightAtSource(html: String, cssHeightPx: Int): String =
@@ -72,7 +72,7 @@ internal const val CALIBRATE_VH_JS = "(function(){if(!document.body)return 'na';
 /**
  * vh 契约兜底修复脚本（见文件 KDoc）。
  *
- * **2026-10-15 判据改判**：旧版只看 `body` 计算高（`h<24`）——那是**间接代理**，且 body 常被
+ * **判据改判**：旧版只看 `body` 计算高（`h<24`）——那是**间接代理**，且 body 常被
  * 上一条钉高掩盖（真机实证：`vh=0` 时 `bodyH` 仍是 764px ⇒ 旧判据根本不会触发，选项列表照塌）。
  * 新版**直接探 vh 通道**（插隔离 `100vh` 元素读计算高）：
  *  - `vh < 1`（真坏）且 `innerHeight > 200` ⇒ 钉 body 高 + resize 跟随，返回 `repaired:…`；
@@ -105,21 +105,21 @@ internal const val VIEWPORT_CHANNEL_BATTERY_JS = "(function(){var o={};function 
     "o.bodyH=getComputedStyle(document.body).height;o.icb=document.documentElement.clientHeight;" +
     "return JSON.stringify(o);})()"
 
-/** evaluateJavascript 挂起包装（主线程；2026-10-11 自宿主迁入——契约校准/兜底同文件收口）。 */
+/** evaluateJavascript 挂起包装。 */
 internal suspend fun evalWebViewJs(view: android.webkit.WebView, script: String): String? =
     kotlinx.coroutines.suspendCancellableCoroutine { cont ->
         view.evaluateJavascript(script) { cont.resume(it) }
     }
 
 /** vh 通道校准（每进程一次）：当前文档插隔离 100vh 元素读计算高；坏 ⇒ 供源侧钉高。
- *  ⚠ 2026-10-15 起本判据**只应在真·异常布局路径**上为 true（工厂侧已显式 MATCH_PARENT 根治）。 */
+ * ⚠本判据**只应在真·异常布局路径**上为 true（工厂侧已显式 MATCH_PARENT 根治）。 */
 internal suspend fun calibrateVhChannel(view: android.webkit.WebView): Boolean {
     val raw = evalWebViewJs(view, CALIBRATE_VH_JS)?.trim('"')?.removeSuffix("px")?.toFloatOrNull()
     return raw != null && raw < 1f // na / 读失败 ⇒ 视为好设备（运行时兜底仍在，双向安全）
 }
 
 /**
- * **布局模式断言**（2026-10-15 立）：WebView 的 `LayoutParams.height` 若是 `WRAP_CONTENT`，
+ * **布局模式断言**：WebView 的 `LayoutParams.height` 若是 `WRAP_CONTENT`，
  * Chromium 会启用「排版视口高强制置 0」⇒ `vh`/`vmin` 全塌 0（[RichViewportContract] 文件 KDoc 全档）。
  * 这是**已知唯一触发面**，且是静默的（`innerHeight` 等可见侧照常正常，肉眼与常规探针都看不出）。
  *
@@ -144,4 +144,3 @@ internal fun assertNotWrapContentHeight(view: android.webkit.WebView, owner: Str
 
 /** 视口契约日志标签（断言 + 校准共用；探针结案后本标签仍有断言在用）。 */
 internal const val TAG_VIEWPORT = "RichViewport"
-

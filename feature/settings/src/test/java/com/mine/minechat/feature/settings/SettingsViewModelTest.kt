@@ -1,4 +1,4 @@
-﻿package com.mine.minechat.feature.settings
+package com.mine.minechat.feature.settings
 
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.model.AssistantHeaderDisplay
@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
@@ -29,7 +31,7 @@ import org.junit.jupiter.api.Test
 /**
  * [SettingsViewModel] 自定义主题/字体组 CRUD 契约单测（纯 JVM，仓库 fake）：
  * 同 id 替换 vs 追加、保存后自动选中、删当前选中回退默认——24 个单项 setter 是纯转发不测
- * （避免覆盖表演，纪律见 2026-10-20 分流判定）。
+ * （避免覆盖表演，纪律见分流判定）。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModelTest {
@@ -54,7 +56,8 @@ class SettingsViewModelTest {
         val fontGroupIdCalls = mutableListOf<String>()
         override val themeSettings: Flow<ThemeSettings> get() = theme
         override val fontSettings: Flow<FontSettings> get() = font
-        override val effectSettings: Flow<EffectSettings> = MutableStateFlow(EffectSettings())
+        val effect = MutableStateFlow(EffectSettings())
+        override val effectSettings: Flow<EffectSettings> get() = effect
         override val preferenceSettings: Flow<PreferenceSettings> = MutableStateFlow(PreferenceSettings())
         override suspend fun setCustomThemes(themes: List<CustomTheme>) {
             customThemesCalls += themes
@@ -84,6 +87,9 @@ class SettingsViewModelTest {
         override suspend fun setGlassBlur(enabled: Boolean): Unit = TODO()
         override suspend fun setSidebarMode(mode: SidebarMode): Unit = TODO()
         override suspend fun setChatHeaderStyle(style: ChatHeaderStyle): Unit = TODO()
+        /** 滚动回弹开关写入记账（断言"只写仓库、真值靠流回流"用）。 */
+        var lastScrollBounce: Boolean? = null
+        override suspend fun setScrollBounce(enabled: Boolean) { lastScrollBounce = enabled }
         override suspend fun setAvatarSurge(enabled: Boolean): Unit = TODO()
         override suspend fun setMarkdown(enabled: Boolean): Unit = TODO()
         override suspend fun setLatex(enabled: Boolean): Unit = TODO()
@@ -191,5 +197,28 @@ class SettingsViewModelTest {
         val vm = SettingsViewModel(repo)
         vm.onDeleteCustomFontGroup(fontGroup("g1"))
         assertEquals(listOf(FontSettings.DEFAULT_FONT_GROUP_ID), repo.fontGroupIdCalls)
+    }
+    @Test
+    fun `滚动回弹开关只写仓库不本地改state`() = runTest {
+        val repo = FakeSettingsRepository()
+        val vm = SettingsViewModel(repo)
+        vm.onScrollBounceToggle(true)
+        advanceUntilIdle()
+        assertEquals(true, repo.lastScrollBounce, "开关必须落到仓库（真值经 effectSettings 流回流）")
+    }
+    @Test
+    fun `滚动回弹开关的真值必须回流到 uiState`() = runTest {
+        // 防回归：曾出过「toggle 只写仓库、uiState 映射漏了 scrollBounce」⇒ 开关点了立即被流打回
+        // false，表现成死开关（2026-10-30 用户报障）。这里断言流发射后 uiState 真的跟着变。
+        val repo = FakeSettingsRepository()
+        val vm = SettingsViewModel(repo)
+        // uiState 用 WhileSubscribed ⇒ 必须有人订阅才会收集，否则 .value 永远是 initialValue
+        val collectJob = launch { vm.uiState.collect {} }
+        advanceUntilIdle()
+        assertEquals(false, vm.uiState.value.scrollBounce, "默认关")
+        repo.effect.value = EffectSettings(scrollBounce = true)
+        advanceUntilIdle()
+        assertEquals(true, vm.uiState.value.scrollBounce, "流回流后 uiState 必须同步为 true")
+        collectJob.cancel()
     }
 }

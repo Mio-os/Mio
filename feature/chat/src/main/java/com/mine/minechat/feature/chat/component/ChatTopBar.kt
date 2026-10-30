@@ -39,9 +39,9 @@ import dev.chrisbanes.haze.HazeState
 private val topBarCircleSize = 40.dp
 // 圆底盘内图标
 private val topBarCircleIconSize = 20.dp
-// 圆底盘离屏幕左右边距（2026-10-26 用户由 10dp 定到 12dp；此前 2026-10-25 由 16dp 收到 10dp）
+// 圆底盘离屏幕左右边距
 private val topBarCircleSideInset = 12.dp
-// 圆底盘距状态栏下沿的竖直呼吸（2026-10-26 用户由 5dp 定到 6dp；此前原吃 Dimens.spacingS = 8dp）
+// 圆底盘距状态栏下沿的竖直呼吸
 private val topBarCircleTopInset = 6.dp
 
 /**
@@ -51,7 +51,7 @@ private val topBarCircleTopInset = 6.dp
 internal val chatTopBarFloatingHeight: Dp = topBarCircleSize + topBarCircleTopInset
 
 /**
- * 顶栏·普通形态（现行形态，2026-10-24 布局页接入时自 [ChatScaffoldContent] 抽出独立文件）：
+ * 顶栏·普通形态：
  * `CenterAlignedTopAppBar`——左菜单 / 中会话标题（空回退「新聊天」）+ 副标题 / 右新建。
  * 占布局高度（由 Scaffold topBar 槽测量），**无底盘、无毛玻璃**。
  */
@@ -86,7 +86,7 @@ internal fun ChatTopBarNormal(
 }
 
 /**
- * 顶栏·简洁形态（2026-10-24 布局页「主页面·顶栏布局 = 简洁」）：
+ * 顶栏·简洁形态：
  * **去掉标题与副标题**，只留左右两颗**带底盘**的圆按钮——底盘与底部输入框同配方
  * （`surfaceStylePack(...).composer` 槽：玻璃开 = 真毛玻璃采样 + 发丝描边；玻璃关 = 颗粒 + 发丝描边，
  * 两态都带描边，观感与输入栏一致），故本顶栏吃「外观·动效·毛玻璃效果」这一道闸。
@@ -142,7 +142,7 @@ internal fun ChatTopBarSimple(
  *
  * ⚠ [hazeState] 必须带进 `surface(...)` 的第三个实参：玻璃态（Glass 填充）在没有采样源时
  * **降级成 tint 平涂**（`SurfaceModifier` 的 fallback 分支）——底色有了、模糊和颗粒都没有，
- * 与输入框同槽却不同观感。2026-10-24 用户报障「开了毛玻璃这里却没应用」即此因。
+ * 与输入框同槽却不同观感。用户报障「开了毛玻璃这里却没应用」即此因。
  */
 @Composable
 private fun ChatTopBarCircleButton(

@@ -17,7 +17,7 @@ import kotlinx.coroutines.withContext
  * 用户消息 = 删**该版本行**的子树后重新生成本分支回复（同组其他版本的子树不受影响）。
  * 虚拟开场白未落库，不适用（[greetings].isVirtual 拦截）。
  *
- * 2026-09-25 进程级宿主整改后的三处变化：
+ * 进程级宿主整改后的三处变化：
  *  - **目标会话/助手在 click 时刻同步快照**（原实现把 `assistantRepo.getById()`（挂起）与
  *    `selection.selectedSessionId.value` 放在协程体**内部**读，与 launch 前快照的 `target/history` 不同源）。
  *    旧代码靠「走开即停」的取消掩盖了这个窗口；取消删除后它会变成真 bug：DB 写入按 `existing.sessionId`
@@ -81,7 +81,7 @@ internal class ChatRegenerator(
             // 窗口完整（未分页）时该调用零额外读、原样返回快照。
             val history = sessions.chainForPrompt(sessionId, messages).takeWhile { it.id != target.id }
             sessionRepo.touch(sessionId)
-            // 派发上下文（归属修正 2026-10-22）：重生成同样自报家门——期间 agent_run 派发挂本会话、锚 = 新分支终稿
+            // 派发上下文：重生成同样自报家门——期间 agent_run 派发挂本会话、锚 = 新分支终稿
             withContext(AgentSessionContext(sessionId, replyId)) {
                 runGenerate(sessionId) {
                     runner.generate(
@@ -124,7 +124,7 @@ internal class ChatRegenerator(
             messageRepo.resetAfter(target.id)
             sessions.reload(sessionId)
             sessionRepo.touch(sessionId)
-            // 派发上下文（归属修正 2026-10-22）：同发送链路——归属与锚随本轮重生成走，不读全局选中
+            // 派发上下文：同发送链路——归属与锚随本轮重生成走，不读全局选中
             withContext(AgentSessionContext(sessionId, replyId)) {
                 runGenerate(sessionId) {
                     runner.generate(

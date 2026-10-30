@@ -18,7 +18,7 @@ import androidx.compose.animation.togetherWith
  * 返回：反向 —— 旧页从左滑回 + 0.7→1 放大淡入；当前页右滑出。
  * 首页（栈深 1）不滑动，只淡入淡出。
  *
- * 主页（HomeRoute）走 [HomePush] / [HomePop] 专项载体（2026-09-22 起 home 为 nav3 一等路由页，
+ * 主页（HomeRoute）走 [HomePush] / [HomePop] 专项载体（home 为 nav3 一等路由页，
  * 不再走 OverlayScene 覆盖层）：缩放与淡入全部在各页自己的 graphicsLayer 里自理
  * （app 壳 HomeZoom.kt 的 ChatZoomPane / HomeZoomPane，进度取自 nav3 每内容子转场）。
  */

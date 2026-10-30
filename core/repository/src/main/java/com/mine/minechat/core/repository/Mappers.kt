@@ -52,7 +52,7 @@ internal fun Provider.toEntity() = ProviderEntity(
     enabled = enabled,
 )
 
-// ---- Model → 已拆出至 MappersModel.kt（2026-09-29，本文件超 300 行硬门）----
+// ---- Model → 已拆出至 MappersModel.kt----
 
 // ---- Assistant ----
 
@@ -91,7 +91,7 @@ internal fun Assistant.toEntity(
 
 /**
  * 实体 → 助手领域对象。[config] = `config_snapshot(scope = ASSISTANT)` 那一行的投影
- * （2026-10-26 v42：18 个配置键迁出本表；缺行/坏 JSON ⇒ 走 `SessionConfig()` 出厂值）。
+ * （v42：18 个配置键迁出本表；缺行/坏 JSON ⇒ 走 `SessionConfig` 出厂值）。
  * [referencedWorldBookIds] / [referencedRegexScriptIds] 仍取自连接表（不进 payload，单一真相在连接表）。
  */
 internal fun AssistantEntity.toDomain(
@@ -135,7 +135,7 @@ internal fun AssistantEntity.toDomain(
         compressModelId = c.compressModelId,
         compressTriggerPercent = c.compressTriggerPercent,
         compressKeepPercent = c.compressKeepPercent,
-        compressTargetTokens = c.compressTargetTokens,
+        compressRatio = c.compressRatio,
         promptMode = c.promptMode,
         presetId = c.presetId,
         worldBookEnabled = c.worldBookEnabled,

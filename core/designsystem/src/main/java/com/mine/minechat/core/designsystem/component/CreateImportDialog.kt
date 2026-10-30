@@ -22,7 +22,7 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
  * 「新建」主色实底按钮 + 「导入」描边次按钮（竖排全宽），左下「取消」（common_cancel）。
  * 文案全参数化（title/nameLabel/createLabel/importLabel 由调用方 feature 的 strings
  * 提供），零业务逻辑；名称草稿由调用方持有（通常为其 CreateDialogHost），本组件无状态。
- * 两次法则：预设/世界书/正则组/正则脚本四份同构私有副本 → 上提归一（2026-09-18）。
+ * 两次法则：预设/世界书/正则组/正则脚本四份同构私有副本 → 上提归一。
  */
 @Composable
 fun CreateImportDialog(

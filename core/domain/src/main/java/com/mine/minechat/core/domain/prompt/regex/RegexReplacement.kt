@@ -22,7 +22,7 @@ private const val ERR_NOT_A_FUNCTION = "finalString.replaceAll is not a function
  * （不走 Java 替换串语义 —— 组值/回调产物中的 `$` 必须字面插入，group_value_with_dollar_literal
  * 与 dollar_ampersand_stays_literal 实证）。
  *
- * 2026-10-08 自 [RegexEngine] 原样迁出（显示换肤通道 v2 配套拆文件，守单文件 300 行门；
+ *自 [RegexEngine] 原样迁出（显示换肤通道 v2 配套拆文件，守单文件 300 行门；
  * 语义逐字未动）。
  */
 internal fun applyMatches(

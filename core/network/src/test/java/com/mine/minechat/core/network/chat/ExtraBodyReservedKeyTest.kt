@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * `extraBody` **保留键封口**回归（2026-10-26）。
+ * `extraBody` **保留键封口**回归。
  *
  * 事故形态：三个 format 都是先写死 `model` / `stream` / `stream_options` / `messages`、**最后**才
  * `deepMerge(extraBody)`，而 `extraBody` 来自用户自由书写的思考模板 ⇒ 模板里写一句 `"stream": false`

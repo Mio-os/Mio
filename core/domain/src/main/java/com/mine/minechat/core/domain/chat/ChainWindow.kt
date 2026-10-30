@@ -4,7 +4,7 @@ import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 
 /**
- * 选中链的「锚 id 读取窗口」（2026-09-27，上下文压缩方案 §8.2 ① —— 分页与压缩**共用的那一条接口**）。
+ * 选中链的「锚 id 读取窗口」。
  *
  * 为什么锚在**消息 id** 而不是 `LIMIT/OFFSET`：编辑 / 重生成 / 左右切版本都会在链中间插行、换行，
  * 偏移量当场漂移（同一个 offset 前后指的不是同一条消息）；锚在 id 上的窗口在链被改写后

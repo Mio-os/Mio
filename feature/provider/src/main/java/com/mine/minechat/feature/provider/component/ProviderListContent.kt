@@ -42,10 +42,10 @@ private val DraggingScale = 0.95f
  * 公共 SettingsPage（右上 + 新建）+ 公共 EntityCard 纵列表（整卡长按拖拽排序，缩放 0.95）+
  * 三点动作弹层（仅删除）+ 新建/删除确认弹窗挂载。
  *
- * 2026-09-26 ④ A批拆包：本函数只留顶栏状态 + 菜单目标态 + 挂载顺序；
+ * ④ A批拆包：本函数只留顶栏状态 + 菜单目标态 + 挂载顺序；
  * 拖拽机器整台（listState/reorderableState/scrollBehavior/落库效应）下沉 [ProviderReorderableList]，
  * 顶栏/菜单弹层/双弹窗各自内聚为私有子件。
- * 2026-10-02 空态统一批：手搭 Scaffold 迁回 SettingsPage 骨架；`contentScrollable = false`——
+ * 空态统一批：手搭 Scaffold 迁回 SettingsPage 骨架；`contentScrollable = false`——
  * 内容区自持拖拽 LazyColumn，骨架关纵滚让高度有界（同向嵌套滚动必崩）；折叠联动不受影响
  * （LazyColumn 滚动照样经骨架 nestedScroll 冒泡收顶栏）。
  */

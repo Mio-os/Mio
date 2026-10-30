@@ -7,6 +7,6 @@ import kotlinx.serialization.Serializable
 @Serializable
 data object ChatRoute : NavKey
 
-/** 子代理会话只读页（2026-10-22 真路由化：同主聊天 Activity 窗口，系统栏/IME 行为自动一致；参数 = 子会话 id） */
+/** 子代理会话只读页 */
 @Serializable
 data class SubagentChatRoute(val subagentId: String) : NavKey

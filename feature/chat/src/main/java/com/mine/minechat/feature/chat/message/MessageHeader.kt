@@ -114,7 +114,7 @@ private fun HeaderTextColumn(
 /**
  * 助手消息头部头像：二选一 —— 助手头像（AvatarCircle，支持真实图 + 首字回落）或 模型品牌 logo（圆底内缩）；[surging] 时轮廓随花边旋转涌动。
  *
- * ⚠ 重点教训（2026-09-21 花边定格事故·真根因）：[surging] 翻转用 [key] **整体重建头像节点**。
+ * ⚠ 重点教训：[surging] 翻转用 [key] **整体重建头像节点**。
  * 真根因不在重组链（埋点实证：完成瞬间 list→item→header→shape 四层全重组到 circle=true），
  * 而在渲染层——item 缓存绘制路径下**纯 clip outline 变更不触发重绘**：生成期花边靠 chunk 文本 /
  * 思考计时器的内容重绘「顺带」刷新，生成结束再无内容变化 → 花边→圆这最后一次 outline 变更

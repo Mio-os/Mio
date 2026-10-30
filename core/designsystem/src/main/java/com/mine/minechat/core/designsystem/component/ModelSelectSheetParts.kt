@@ -43,8 +43,8 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.model.ModelInfo
 
 /**
- * 模型选择弹层的**分区件**（2026-09-29 自 [ModelSelectSheet.kt] 拆出——加「长按取消选择」后该文件 313 行，
- * 本就破了「单 .kt 300 行」硬闸；拆法与该页 2026-09-26 那次拆包同例：主件只留布局骨架与状态，分区件下沉）。
+ * 模型选择弹层的**分区件**（自 [ModelSelectSheet.kt] 拆出——加「长按取消选择」后该文件 313 行，
+ * 本就破了「单 .kt 300 行」硬闸；拆法与该页那次拆包同例：主件只留布局骨架与状态，分区件下沉）。
  *
  * 内容：分组列表 DSL（[modelGroups]）+ 顶部搜索框（[ModelSelectSearchBar]）+ 空结果提示（[ModelSelectNoMatch]）
  * + 组头（[ModelSelectProviderHeader]）+ 底部提供商展栏（[ModelSelectProviderRail]）+ 本文件私有尺寸。
@@ -57,7 +57,7 @@ private val ModelSelectRailIconSize = 16.dp
 
 /**
  * 分组列表项：每组 = 一个组头 + 该组模型行卡（LazyListScope 私有扩展 → 跨文件故 internal）。
- * [grouped] 的键 = **providerId**（2026-10-10 修复：重名提供商不合并）；组头显示名 = 组内首个模型的 join 名（同组恒同值）。
+ * [grouped] 的键 = **providerId**；组头显示名 = 组内首个模型的 join 名（同组恒同值）。
  *
  * [onDeselect] 非空时，**仅当前选中那张卡**挂长按（长按 = 取消选择，先例 = 助手设定页背景图行长按移除）：
  * 没选中就没有可取消的东西，故非选中卡不挂动作（`ModelCard` 的 `onLongClick == null` ⇒ 长按无响应）。

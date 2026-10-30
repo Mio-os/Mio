@@ -55,8 +55,6 @@ class WorkEnvViewModelTest {
             return env
         }
         override suspend fun rename(id: String, name: String): Unit = TODO()
-        override suspend fun setRootfsId(id: String, rootfsId: String): Unit = TODO()
-        override suspend fun getRootfsId(id: String): String? = null
         override suspend fun delete(id: String) {
             deletes += id
             workEnvs.value = workEnvs.value.filterNot { it.id == id } // 对齐真仓库：落库自动回流
@@ -66,6 +64,7 @@ class WorkEnvViewModelTest {
     private class FakeWorkEnvFileRepository : WorkEnvFileRepository {
         val statsResults = mutableMapOf<String, WorkEnvStats>()
         override suspend fun listDir(envId: String, relPath: String): List<WorkEnvFileEntry>? = TODO()
+        override suspend fun exportTo(envId: String, relPath: String, dest: java.io.File): Boolean = true
         override suspend fun readText(envId: String, relPath: String, maxBytes: Int): WorkEnvFileText? = TODO()
         override suspend fun importFile(envId: String, relDir: String, name: String, bytes: ByteArray): String? = TODO()
         override suspend fun delete(envId: String, relPath: String): Boolean = TODO()

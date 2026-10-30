@@ -26,7 +26,7 @@ import kotlinx.serialization.json.buildJsonObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-// 停滞看门狗阈值（秒，2026-09-24）：首字节前放宽——思考型模型 + 长 prompt 可能几十秒不吐第一个 token；
+// 停滞看门狗阈值：首字节前放宽——思考型模型 + 长 prompt 可能几十秒不吐第一个 token；
 // 进流后收窄为「无任何字节到达」的间隔上限（服务端 keepalive 注释行 / event: 行都会重置计时）
 private const val IdleTimeoutBeforeFirstByteSeconds = 120L
 private const val IdleTimeoutStreamingSeconds = 60L
@@ -39,7 +39,7 @@ private const val IdleTimeoutStreamingSeconds = 60L
  * 本类只持 SSE 读取主干：逐行读 data 片段 → 用量积累 → 工具调用分片归并（名字一到先发 ToolCallStart）→
  * 增量解析转发 → 流尾收齐工具调用再补 Done；请求构建 / 增量 / 用量解析细节在各自 format 文件。
  *
- * **取消感知**（2026-10-02 修「首字节等待期停止无效」）：execute() / readUtf8Line() 皆阻塞 IO，
+ * **取消感知**：execute / readUtf8Line 皆阻塞 IO，
  * 协程取消只在挂起点生效——收流协程一被取消（用户按停止）立即 `call.cancel()` 掐 socket，
  * 阻塞调用当场抛异常退栈，不再僵到首字节到达或 120s 看门狗超时。保持 execute() 同步路线是
  * [HttpClients] KDoc 前提 3 的架构约束（Dispatcher maxRequests 门只拦 enqueue，不入排队）。
@@ -49,7 +49,7 @@ class ChatStreamRepositoryImpl(
 ) : ChatStreamRepository {
 
     // 共享连接池（性能债务 #5）：从 HttpClients.base 派生，建连/写超时沿用基座（30s/30s），只覆写读超时。
-    // 该读超时是**停滞看门狗**（2026-09-24，原为 readTimeout(0) 永不超时）：SSE 的读超时**不是**总时长——okio 每次
+    // 该读超时是**停滞看门狗**（，原为 readTimeout(0) 永不超时）：SSE 的读超时**不是**总时长——okio 每次
     // socket 读无字节到达才计时，收到任意字节即自动重置，正是「多久没吐字」的语义。此前设 0 导致链路半死（丢包但
     // socket 未报错）时既不报错也不结束：无限挂起、思考计时器一直跳、用户只能手动停止。这里用首字节前的宽松初值
     // （同时覆盖「等响应头」那段），进流后由 [stream] 收窄为间隔阈值。

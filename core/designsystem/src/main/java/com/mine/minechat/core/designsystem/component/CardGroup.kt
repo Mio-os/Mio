@@ -24,7 +24,7 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
 /**
- * 公共 API 面（2026-09-26 ④ 拆包第一件）：DSL 标注 + [CardGroupScope] + [CardGroup] 容器。
+ * 公共 API 面：DSL 标注 + [CardGroupScope] + [CardGroup] 容器。
  * 实现件（条目模型 / ScopeImpl / 三种条目渲染器）在 [CardGroupEntries.kt]（同包 internal），
  * 拆文件只为过「单 .kt 有效 300 行」文件闸——**组件没拆、公共 API 零变化、调用点零改动**。
  */
@@ -34,7 +34,7 @@ private annotation class CardGroupDsl
 
 @CardGroupDsl
 interface CardGroupScope {
-    /** 普通条目行；[onLongClick] 为可选长按动作（如长按移除，2026-09-18 背景图行首用），两者皆空则整行不可点。 */
+    /** 普通条目行；[onLongClick] 为可选长按动作，两者皆空则整行不可点。 */
     fun item(
         onClick: (() -> Unit)? = null,
         onLongClick: (() -> Unit)? = null,

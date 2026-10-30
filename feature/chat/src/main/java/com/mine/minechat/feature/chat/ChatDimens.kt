@@ -9,7 +9,7 @@ internal object ChatDimens {
     val drawerAssistantAvatarSize = 40.dp
     // 当前会话高亮圆角（50dp = 行高 ~36dp 下的完整胶囊形）
     val drawerSessionHighlightCorner = 50.dp
-    // 长按菜单宽（2026-09-25 由 SessionDrawerList 私有常量上提）：列表级测宽算菜单水平偏移要用它，
+    // 长按菜单宽：列表级测宽算菜单水平偏移要用它，
     // 行渲染也要用它，跨两个文件 ⇒ 落到 feature 级（照 CLAUDE.md「尺寸不内联」的分档）
     val drawerMenuWidth = 144.dp
 }

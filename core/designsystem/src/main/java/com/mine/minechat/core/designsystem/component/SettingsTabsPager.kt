@@ -19,7 +19,7 @@ import kotlin.math.abs
 private const val SettleOffsetEpsilon = 0.001f
 
 /**
- * 翻页器与底部页签的**同步闸**（2026-10-27 修「全局配置页快速连点卡手」）。
+ * 翻页器与底部页签的**同步闸**。
  *
  * 骨架此处是**双向同步**（药丸 → Pager、Pager 落定 → 药丸），而 Pager 的
  * `animateScrollToPage` 走 `ScrollableState.scroll(MutatePriority.Default)`——**新一击会拦腰取消上一击**。

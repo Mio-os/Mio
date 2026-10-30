@@ -4,7 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * `ChatRole` 枚举名 = `message.role` 列**存量数据**的字面量契约（2026-09-26 性能债务 #15）。
+ * `ChatRole` 枚举名 = `message.role` 列**存量数据**的字面量契约。
  *
  * 为什么需要这条测试：写侧落的是 `ChatRole.User.name`、读侧（主页统计 `role = :userRole` 过滤）传的是
  * 同一个表达式，**两侧同步**听上去很安全 —— 但它恰恰意味着**改名不会报错**：枚举一改，新写入的行用新名，

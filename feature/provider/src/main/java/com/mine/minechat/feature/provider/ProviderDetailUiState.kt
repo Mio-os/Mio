@@ -12,7 +12,7 @@ data class ProviderDetailUiState(
     val providerId: String = "",
     val name: String = "",
     /** 已存名快照：load 写入、保存校验通过后回写；顶栏标题绑定此——
-     *  打字草稿不跟随、仅保存成功后才更新（2026-09-18 用户拍板；2026-10-22 顶栏改为公共骨架纯文字标题，不再画 logo）。 */
+     * 打字草稿不跟随、仅保存成功后才更新。 */
     val savedName: String = "",
     /** API 格式（只读展示，不可更改）。 */
     val type: ProviderType = ProviderType.OpenAI,

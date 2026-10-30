@@ -98,7 +98,7 @@ fun ModelFormSheet(
 }
 
 /** 单页扁平表单（对齐 MR 基本设置，取消三栏 Tab）。
- *  2026-09-26 ④ A批拆包：CHAT 条件下的三组选择器内聚拆出 [ChatModelSelectors]。 */
+ * ④ A批拆包：CHAT 条件下的三组选择器内聚拆出 [ChatModelSelectors]。 */
 @Composable
 private fun ModelSettingsForm(
     model: ModelInfo,
@@ -127,14 +127,14 @@ private fun ModelSettingsForm(
             placeholder = stringResource(R.string.model_display_name_placeholder),
         )
         ModelTypeSelector(model = model, onChange = onChange)
-        // 模态/能力仅聊天模型有意义（嵌入/图像/重排不消费），2026-09-26 ④ A批拆包整块内聚拆出
+        // 模态/能力仅聊天模型有意义（嵌入/图像/重排不消费），④ A批拆包整块内聚拆出
         if (model.type == ModelType.CHAT) {
             ChatModelSelectors(model = model, onChange = onChange)
         }
     }
 }
 
-/** 聊天模型专属选择器组：上下文窗口 / 输入模态 / 输出模态 / 能力（2026-09-26 ④ A批拆包自 ModelSettingsForm）。 */
+/** 聊天模型专属选择器组：上下文窗口 / 输入模态 / 输出模态 / 能力。 */
 @Composable
 private fun ChatModelSelectors(
     model: ModelInfo,

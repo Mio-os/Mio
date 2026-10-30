@@ -6,7 +6,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * **配置层表**（2026-10-26 落地，主库 v41）：按 `(scope, owner_id)` 一格一行，payload = `SessionConfig`
+ * **配置层表**：按 `(scope, owner_id)` 一格一行，payload = `SessionConfig`
  * 整包 JSON。三层共表共用一份 schema（见 `core:model` 的 `ConfigScope`）：
  * `GLOBAL`（出厂种子，owner_id = ""）/ `ASSISTANT`（助手级）/ `SESSION`（会话级，运行期唯一真相源）。
  *

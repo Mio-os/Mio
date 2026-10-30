@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 
 /**
- * 在飞生成注册表 + 生成结果落库收尾（自 [ChatSessionManager] 拆出，2026-09-25 进程级宿主整改）。
+ * 在飞生成注册表 + 生成结果落库收尾。
  *
  * 拆出的原因：这两件事的**生命周期与页面无关**——一个把流式内容寄存在会话维度（供 UI 派生），
  * 一个把结果写进库并刷新该会话缓存；而旧 `ChatSessionManager.persistReply/persistRegenerate`
@@ -25,13 +25,13 @@ import kotlinx.coroutines.flow.update
  * **单一写者契约**：[_live] 全项目**只准本类写**；`generating` / `awaitingFirstToken` 由宿主的派生流
  * 从 [_live] 算出，任何地方都不得直接写这两个字段。
  *
- * 2026-09-25（性能债务 #10）：流式增量不再逐 delta 直写 [_live]，改为过一个**落屏合并窗口**
+ * （性能债务 #10）：流式增量不再逐 delta 直写 [_live]，改为过一个**落屏合并窗口**
  * （[StreamFrameCoalescer]，约一帧一次）。三个 `onDelta` 调用点本来就全汇到 [updateParts]，故此改动
  * 对调用方**零影响**；落库时序与内容也不受影响（收尾走 DB 归一化的 `reload`，不依赖待补发的那份）。
  */
 internal class ChatTimelineWriter(
     private val messageRepo: MessageRepository,
-    /** 开场白播种协作（[appendUser] 新会话首发时先播种再挂链；2026-10-16 随 appendUser 迁入）。 */
+    /** 开场白播种协作。 */
     private val greetings: ChatGreetingSeeder,
     /** 新行 id 生成（宿主注入 `sessions::nextId` = UUID v4；同随 appendUser 迁入）。 */
     private val nextId: () -> String,
@@ -175,7 +175,7 @@ internal class ChatTimelineWriter(
 
 
     /**
-     * 用户消息落库（发送流程调用；2026-10-16 自 [ChatSessionManager] 迁入——该文件撞 300 行硬门，
+     * 用户消息落库（发送流程调用；自 [ChatSessionManager] 迁入——该文件撞 300 行硬门，
      * 且本方法属「落库域」，与 persistReply / persistRegenerate 同族）。新会话首条时先把待发虚拟
      * 开场白播种成会话根部真实版本组（旧会话无待发态、天然不受影响），用户消息挂**开场白当前
      * 选中版本行**之下；无开场白则挂前一轮**当前选中版本行**（首条为 null；虚拟 id 不参与挂链）。

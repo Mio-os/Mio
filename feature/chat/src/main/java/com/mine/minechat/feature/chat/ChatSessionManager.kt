@@ -25,13 +25,13 @@ import java.util.UUID
  * 切会话壳切换与缓存、时间线重载、会话确保、id 生成（纯 UUID v4）。
  * 持有与宿主同一份 [_uiState]（**基底**：DB/缓存快照 + 草稿/附件/顶栏/sessionId）。
  *
- * ⚠ **本类不碰在飞生成态**（2026-09-25 进程级宿主整改）：流式气泡与 `generating` 标志位由宿主从
+ * ⚠ **本类不碰在飞生成态**：流式气泡与 `generating` 标志位由宿主从
  * [LiveGeneration] 派生叠加（见 `ChatGenerationHost.uiState`），本类写进 [_uiState] 的 `messages`
  * 永远是**纯 DB/缓存快照**——叠加只有一处入口，同一份 live 不会被叠加两次。
  * [greetings] 为开场白播种协作类（虚拟预览 ↔ 首发落库，语义见其 KDoc）：
  * 切会话收尾同步其待发态；首发播种衔接随 [ChatTimelineWriter.appendUser] 迁出。
  *
- * ⚠ **阶段 5 分页（2026-09-27）**：本类写进 `messages` 的从此是**驻留窗口**（链尾起的一段，
+ * ⚠ **阶段 5 分页**：本类写进 `messages` 的从此是**驻留窗口**（链尾起的一段，
  * 页界策略见 [ChainPager]）而不再是整条链 —— 冷启动只驻留一页，往上翻时借 [loadOlder] 逐页向链首生长。
  * 随之而来的一条硬约束：**prompt 侧必须走 [chainForPrompt] 回补全链**（AT_DEPTH 收口，理由见该方法）；
  * 渲染 / 滚动 / 版本图 / 尾相对语义（展示深度、`{{lastMessage}}`、钉底）全部只认窗口，零改动。
@@ -54,10 +54,10 @@ internal class ChatSessionManager(
     private val sessionDrafts = mutableMapOf<String, String>()
 
     /**
-     * 会话维度滚动位置记忆（像素级 index+offset 对，见 [SavedScrollStore]）：2026-09-22 自
+     * 会话维度滚动位置记忆（像素级 index+offset 对，见 [SavedScrollStore]）：自
      * `ChatScaffoldContent` 的纯 remember 上提到 VM 域（Home 真换页会 dispose 整个 chat 场景，纯 remember 会丢
      * → 返回时 `ScrollCommand.Position(null)` → `ScrollDirector.settle()` 把阅读位置拽到底）；
-     * **2026-09-25 Phase 3 再上提到进程级并落盘**——寄存体改为 [SavedScrollRegistry]（内存表全量 + 磁盘只记
+     * **Phase 3 再上提到进程级并落盘**——寄存体改为 [SavedScrollRegistry]（内存表全量 + 磁盘只记
      * 最后所在会话），本类只负责在**切壳的两处**通知它「当前显示会话是谁」（[switchSession] / [adoptSession]）。
      * 读写面仍全在 `MessageList`（只读观察记录 + `ScrollCommand.Position` 恢复），此处只做按会话寄存。
      */
@@ -67,16 +67,16 @@ internal class ChatSessionManager(
      * 会话维度驻留快照（一个键一个值：窗口 + 版本图 + 分页锚，见 [SessionCache]）：切换时用缓存占位立刻切壳
      * （转场不等 DB 读），再异步加载最新覆盖。
      *
-     * 2026-09-25 性能整改（Phase 4）：本表是真正的内存大户（原先每项 = **整会话**消息/版本图），
+     * 性能整改（Phase 4）：本表是真正的内存大户（原先每项 = **整会话**消息/版本图），
      * 原先无界 ⇒ 来回切 N 个大会话 = N 份时间线常驻。改 [LruMap] 有界，帽见 [sessionCacheMax]。
      *
-     * 2026-09-27 阶段 5：这一项原先拆在**两张同帽表**（messages / versions）里，靠「同写同读」这条纪律
+     * 阶段 5：这一项原先拆在**两张同帽表**（messages / versions）里，靠「同写同读」这条纪律
      * 保持键集同步；分页要再挂第三份状态，纪律就成了「三张表都不能漏写」——故收成**一张表一个值**：
      * 「有 messages 无 versions」这种半缓存**从类型上就不存在了**，同帽同步不再是约定。
      */
     private val cacheBySession = LruMap<String, SessionCache>(sessionCacheMax)
 
-    /** 新行 id = 纯 UUID v4（档 B 统一，2026-10-10：时间戳+前缀+序号制退役；排序语义本就走 createdAt / versionIndex，id 不再隐含时间序）。 */
+    /** 新行 id = 纯 UUID v4。 */
     fun nextId() = UUID.randomUUID().toString()
 
     /** 切换会话：立即切壳（sessionId + 用缓存占位），转场不等 DB 读；再异步读最新消息/版本覆盖。 */
@@ -105,7 +105,7 @@ internal class ChatSessionManager(
             )
         }
         // 异步读最新，覆盖占位；期间若已切走则丢弃（避免回填到别的会话）。
-        // 时间线 + 版本图由 getTimeline 单事务一次读回（2026-09-25 性能整改：原为两遍独立全树扫描）
+        // 时间线 + 版本图由 getTimeline 单事务一次读回
         val timeline = if (sid.isNullOrBlank()) emptyTimeline else messageRepo.getTimeline(sid)
         val cache = if (sid.isNullOrBlank()) {
             null
@@ -141,7 +141,7 @@ internal class ChatSessionManager(
     /**
      * 重载**指定**会话的消息/版本（不切换会话、不动草稿）：生成收尾 / 消息级操作落库后刷新时间线。
      *
-     * ⚠ **会话 id 必须显式传入**（2026-09-25 进程级宿主整改）：原实现读 `selection.selectedSessionId`
+     * ⚠ **会话 id 必须显式传入**：原实现读 `selection.selectedSessionId`
      * （=「当前选中」而非「本次操作的目标」），生成上提进程级、可跨会话并发后，这条会成为真 bug——
      * A 会话在后台收尾时用户正在看 B，`reload()` 会把 A 的时间线刷到 B 的屏幕上。
      * 故此处：缓存**无条件**写目标会话；屏幕**仅当正在显示它**才写（[reloadCurrent] 是「操作的就是当前屏」的语义糖）。
@@ -249,7 +249,7 @@ internal class ChatSessionManager(
     }
 
     /**
-     * 首发收养新会话（2026-09-21 发送/切换竞态修复，发送流程在 [ensureSession] 后同步调用）：
+     * 首发收养新会话：
      * 立即把 uiState.sessionId 置为新会话 + 用消毒过的乐观现场（[optimistic]：净化 history + 本条用户消息）
      * 覆盖消息列表并种入切换缓存。作用：
      *  - 在飞的 `switchSession(null)` 尾部守卫（`sessionId == sid`）即刻失效，迟到清屏抹不掉乐观气泡；
@@ -278,7 +278,7 @@ internal class ChatSessionManager(
     }
 
     /**
-     * 用户消息落库已迁 [ChatTimelineWriter.appendUser]（2026-10-16：本文件撞 300 行硬门，且该方法
+     * 用户消息落库已迁 [ChatTimelineWriter.appendUser]（：本文件撞 300 行硬门，且该方法
      * 属「落库域」与 persistReply/persistRegenerate 同族）；开场白播种衔接 + ChatGPT 式分叉树挂链
      * 语义随迁，见其 KDoc。
      */
@@ -287,12 +287,12 @@ internal class ChatSessionManager(
         val emptyTimeline = SessionTimeline(emptyList(), emptyMap())
 
         /**
-         * 驻留快照缓存容量（2026-09-25 Phase 4）。取 8 而非更大：缓存的意义只是「切壳瞬间有内容可占位」
+         * 驻留快照缓存容量。取 8 而非更大：缓存的意义只是「切壳瞬间有内容可占位」
          * （转场不等 DB 读），而切回任意会话都会异步读最新覆盖 ⇒ 命中率只需覆盖「来回切几个会话」的深度，
          * 8 已远超此需求；再大只是让常驻时间线变多。**当前会话每帧被读 ⇒ LRU 保活，永不被驱逐**；
          * 被驱逐的会话切回 = 先空壳、后由 DB 覆盖（正是本缓存的既有设计语义，非降级）。
          * ⚠ 只给本表加帽：[sessionDrafts] **保持无界**（草稿加帽 = 静默丢用户输入；且每项只占几十字节）；
-         * 会话滚动位置自 2026-09-25 Phase 3 起已搬去 [SavedScrollRegistry]（内存表同样保持无界）。
+         * 会话滚动位置自Phase 3 起已搬去 [SavedScrollRegistry]（内存表同样保持无界）。
          */
         const val sessionCacheMax = 8
     }

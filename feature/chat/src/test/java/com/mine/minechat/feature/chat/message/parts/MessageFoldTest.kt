@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
 /**
- * [foldBlocks] 契约单测（2026-10-17 块装箱二拍：纯链步数规则 + 完成态全收 → design/功能/块装箱/方案.md §2）：
+ * [foldBlocks] 契约单测：
  * 尾窗 3 / 超限链卡（>3 步）即收 / 流式在飞豁免 / 完成态只留最终正文 / 粘性块永不进盒 / ≤3 零变化。
  */
 class MessageFoldTest {

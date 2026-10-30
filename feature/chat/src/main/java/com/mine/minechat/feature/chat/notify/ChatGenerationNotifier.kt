@@ -27,7 +27,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * 生成通知（2026-09-25 Phase 2，用户裁定「完成通知 + 流式进行中进度条，MR 同款」）。
+ * 生成通知。
  *
  * **两条渠道**（minSdk 26 ⇒ 渠道必需，无版本判断；重复创建幂等）：
  *  - [CHANNEL_PROGRESS]（LOW + 静默 + ongoing + 只响一次 + 进度条，**固定 id 一条聚合**）：

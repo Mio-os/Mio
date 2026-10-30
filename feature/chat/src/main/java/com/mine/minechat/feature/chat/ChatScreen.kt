@@ -52,8 +52,8 @@ import org.koin.compose.koinInject
  * 聊天页薄壳：DI 收集（uiState/模型/设置/显示脚本流）→ 展示三合一 + 输入栏捆绑包 + 提示条装配
  * 移至 [ChatScreenData.kt]（[rememberChatDisplayBundles] / [buildComposerBindings] / [rememberChatSnackbar]）
  * → 抽屉宿主框 [ChatScreenFrame] 包内容骨架 [ChatScaffoldContent]（component/）。
- * 2026-09-26 ④ B批拆包：本壳只留收集与接线（有效 135 → ~57）。
- * 2026-10-05 M2·T18：+ Shell 审批卡挂载（[ShellApprovalMount]，collect 进程级 gate 的 pending 队首）。
+ * ④ B批拆包：本壳只留收集与接线（有效 135 → ~57）。
+ * M2·T18：+ Shell 审批卡挂载（[ShellApprovalMount]，collect 进程级 gate 的 pending 队首）。
  */
 @Composable
 fun ChatScreen(
@@ -69,11 +69,11 @@ fun ChatScreen(
     // 配置栏跳转（app 壳接线到助手 feature 路由；参数 = 当前助手 id，红线：feature 不认识别家路由）
     onTavernBindingClick: (String) -> Unit = {},
     // 工具页内容（配置弹窗内左滑进，0 = 本地工具 / 1 = MCP）：工具内容住 feature:tools，
-    // 本 feature 不依赖它 ⇒ 由 app 薄壳注入（2026-10-26）
+    // 本 feature 不依赖它 ⇒ 由 app 薄壳注入
     sessionToolsContent: @Composable (Int, SessionConfig?) -> Unit = { _, _ -> },
     /** 会话记忆页内容（app 薄壳注入：记忆内容住 feature:memory，禁止 feature 互依赖）。 */
     sessionMemoryPage: @Composable (onBack: () -> Unit, onOpenFile: (String, String, MemoryCategory) -> Unit) -> Unit = { _, _ -> },
-    /** 记忆文件编辑页内容（app 薄壳注入；2026-10-27 禁止路由，点文件弹窗内左滑进编辑）。 */
+    /** 记忆文件编辑页内容。 */
     sessionMemoryEditPage: @Composable (String, MemoryCategory, String, () -> Unit) -> Unit = { _, _, _, _ -> },
     // 点子代理行 → 子代理会话页（app 壳接线到本 feature 路由，同 chat 家族）
     onOpenSubagent: (String) -> Unit = {},
@@ -92,13 +92,13 @@ fun ChatScreen(
     val displayScripts by chatDisplayScripts.scripts.collectAsStateWithLifecycle(initialValue = emptyList())
     // 换肤上下文柄（快照层）：脚本表 + 全值指纹（一次算整树复用）+ 快照仓 + 会话键；指纹是持久值
     // ⇒ Home 往返/重启命中缓存与磁盘快照（显示换肤快照方案 §3.5）。新聊天虚拟期（sessionId=null）
-    // 用合成键 newchat 落盘（2026-10-14 治A）：开场白皮肤冷启动不再重算闪原文，条目失效指纹照常护栏。
+    // 用合成键 newchat 落盘：开场白皮肤冷启动不再重算闪原文，条目失效指纹照常护栏。
     val skinStore: DisplaySkinSnapshotStore = koinInject()
     val displaySkin = remember(displayScripts, uiState.sessionId, skinStore) {
         displaySkinHandle(displayScripts, uiState.sessionId ?: DisplaySkinSnapshotStore.NEW_CHAT_SESSION_KEY, skinStore)
     }
     val effectSettings by settingsRepository.effectSettings.collectAsStateWithLifecycle(
-        // 首帧同步快照（2026-10-14）：重进首帧若以默认值起步，毛玻璃/涌动/侧边栏模式会闪一帧
+        // 首帧同步快照：重进首帧若以默认值起步，毛玻璃/涌动/侧边栏模式会闪一帧
         // 默认态再翻真值（真机取证「毛玻璃关→开」两帧翻转 2/2 复现；见 core:datastore EffectMirror）
         initialValue = remember { settingsRepository.effectSettingsSnapshot() },
     )
@@ -112,13 +112,13 @@ fun ChatScreen(
     val notifyGate = rememberChatNotificationGate(viewModel.notifier)
     // 输入栏胶囊显示名（唯一口径 ModelInfo.displayName：无名回退 wire 名）；id 是库主键（UUID）不可读
     val modelName = models.firstOrNull { it.id == currentModelId }?.displayName.orEmpty()
-    // 当前生效协议（思考配置按协议各存一份，2026-10-13）：`currentModelId → 模型 → 提供商 → 类型`，
+    // 当前生效协议：`currentModelId → 模型 → 提供商 → 类型`，
     // 与请求侧（ChatGenerationRunner）/ 助手思考子页同一解析口径；null = 未选或已删 ⇒ 配置区按 OpenAI 兜底
     val providerType = providerTypeOf(currentModelId, models, providers)
     // 展示三合一（渲染配置/宏上下文/当前助手）+ 提示条 + 输入栏捆绑包：装配细节见各自 KDoc
     val bundles = rememberChatDisplayBundles(settingsRepository, assistantRepo, selection, hazeState,
         effectSettings, uiState, models, currentModelId)
-    // 发送按钮上下文环（2026-10-22）：分母 = 当前生效聊天模型的窗口（默认 262000）；分子 = 当前链最后一条
+    // 发送按钮上下文环：分母 = 当前生效聊天模型的窗口（默认 262000）；分子 = 当前链最后一条
     // 带「最后一轮 usage」的助手消息（不是任务累计——多轮工具循环取末轮）。窗口未知 → 不画。
     val ringWindow = TaskModelResolver.chatWindowTokens(
         models.firstOrNull { it.id == currentModelId.ifBlank { bundles.currentAssistant?.modelId.orEmpty() } },
@@ -133,18 +133,18 @@ fun ChatScreen(
     } else {
         null
     }
-    // 提示条（2026-10-26 全局单宿主化）：错误/通知只负责发条，宿主在 app 根层 `AppSnackbarRoot`
+    // 提示条：错误/通知只负责发条，宿主在 app 根层 `AppSnackbarRoot`
     // （导航容器之外的唯一一处）——本页不再把它往下传，页面壳不持有宿主知识
     rememberChatSnackbar(viewModel)
     val composer = buildComposerBindings(viewModel, notifyGate, modelName, providerType, contextRing, hazeState,
         effectSettings, bundles.currentAssistantId, { showModelPicker = true },
         onHomeClick, onTavernBindingClick, sessionToolsContent, sessionMemoryPage, sessionMemoryEditPage,
-        // 压缩模型候选（CHAT 型同一把尺子，与全局配置页/助手页一致；2026-10-27 配置弹窗「模型」分区）
+        // 压缩模型候选
         models.chatSelectable(),
         onOpenSubagent)
 
     // 侧边栏打开时返回键优先关抽屉，避免落到返回栈把根页 Chat pop 掉退出 App（对齐 MR）。
-    // 栈顶门（2026-10-16 手势被吞根治）：push 配置子页的转场期间若抽屉开着，手势会抢给
+    // 栈顶门：push 配置子页的转场期间若抽屉开着，手势会抢给
     // 关抽屉——以 [LocalNavForeground] 加门，非栈顶时禁用（机制见 LocalNavForeground KDoc）。
     BackHandler(enabled = drawerState.isOpen && LocalNavForeground.current) { scope.launch { drawerState.close() } }
 
@@ -154,7 +154,7 @@ fun ChatScreen(
     val richColorScheme = MaterialTheme.colorScheme
     val richDark = isSystemInDarkTheme()
     LaunchedEffect(richColorScheme, richDark) { richHost.updateTheme(richDark, richColorScheme) }
-    // 首渲成型信号（2026-10-11）：生成中的末尾消息 id——流式期富内容卡挂起首渲，Done 后一次性渲完整块
+    // 首渲成型信号：生成中的末尾消息 id——流式期富内容卡挂起首渲，Done 后一次性渲完整块
     // （settle 去抖是弱代理：模型打 HTML 块间停顿 > 150ms 窗即泄半成品渲染，真机实证）。
     val richStreamingMessageId = if (uiState.generating) uiState.messages.lastOrNull()?.id else null
     CompositionLocalProvider(
@@ -166,7 +166,7 @@ fun ChatScreen(
             currentAssistant = bundles.currentAssistant, hazeState = hazeState,
             drawerState = drawerState, pushSidebar = pushSidebar,
             onSessionClick = { id ->
-                // 走 VM 入口而非直连 selection（2026-09-25）：切会话**继续生成**（旧「走开即停」已按用户
+                // 走 VM 入口而非直连 selection：切会话**继续生成**（旧「走开即停」已按用户
                 // 裁定删除），入口仍统一收在宿主——切会话后的重载/顶栏刷新由宿主的收集器统一驱动
                 if (onSessionSelect != null) onSessionSelect(id) else viewModel.onSessionSelect(id)
                 scope.launch { drawerState.close() }
@@ -189,7 +189,7 @@ fun ChatScreen(
     }
 
     if (showModelPicker) {
-        // 弹层只列 CHAT 类型（chatSelectable，2026-09-29 拍板）；上方 modelName 解析仍吃全量 models
+        // 弹层只列 CHAT 类型；上方 modelName 解析仍吃全量 models
         ModelSelectSheet(models = remember(models) { models.chatSelectable() }, currentModelId = currentModelId,
             onSelect = { id ->
                 // 主聊天 = 会话级写（viewModel → 宿主分流写）；子代理页传自己的 onModelSelect 覆写

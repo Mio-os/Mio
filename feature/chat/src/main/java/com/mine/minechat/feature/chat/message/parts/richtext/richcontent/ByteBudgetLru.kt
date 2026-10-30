@@ -1,13 +1,13 @@
 package com.mine.minechat.feature.chat.message.parts.richtext.richcontent
 
 /**
- * **按字节预算的 LRU**（T17 第三步，2026-10-12）。
+ * **按字节预算的 LRU**。
  *
  * 为什么需要新原语：房内既有的 [com.mine.minechat.core.model.cache.SynchronizedLruCache] 只支持
  * **条目数**上限，而本场景单条重量差异极大（普通卡 2–8 MiB，本卡 1024×4096 ARGB = 16.8 MiB）——
  * 按条数设 4 条 = 小卡浪费、大卡 67 MiB 超支。故预算口径必须是**字节**。
  *
- * 为什么**私有**而非扩公共原语（2026-10-12 外部评审裁决）：当前只证明了富内容快照链路有此需求，
+ * 为什么**私有**而非扩公共原语：当前只证明了富内容快照链路有此需求，
  * 尚未证明公共缓存原语有普遍扩展需要 ⇒ 不动 `core:model`，避免影响面外溢。
  *
  * **刻意纯 Kotlin、零 Android**（与 `SynchronizedLruCache` 同款理由）：`android.util.LruCache` 在

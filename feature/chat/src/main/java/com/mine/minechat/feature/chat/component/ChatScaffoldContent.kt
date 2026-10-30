@@ -38,12 +38,12 @@ import com.mine.minechat.feature.chat.message.SavedScrollStore
  * 聊天页内容骨架（自 ChatScreen.kt 拆出守行数上限）：Scaffold + 顶栏（两形态：普通 [ChatTopBarNormal] / 简洁悬浮 [ChatTopBarSimple]，见 ChatTopBar.kt）
  * + 底部 [ComposerBar] + 会话切换转场（[ChatSessionSwitcher]）。无状态纯函数：状态与回调全部由
  * [ChatScreen 壳层] 下发；composer 专属回调/配置经 [ComposerBindings] 捆绑包整体过手（本层零拆包）。
- * 2026-09-26 ④ B批拆包：顶栏拆出、会话切换器拆 [ChatSessionSwitcher]、
+ * ④ B批拆包：顶栏拆出、会话切换器拆 [ChatSessionSwitcher]、
  * 签名 30 参 → 13 参（18 个 composer 专属参数收进捆绑包；有效 134 → ~44）。
- * 2026-09-27 阶段 5：内容槽改包 [Box]，顶部叠「正在加载更早」浮条（[LoadOlderChip]，**不进列表 item**），
+ * 阶段 5：内容槽改包 [Box]，顶部叠「正在加载更早」浮条（[LoadOlderChip]，**不进列表 item**），
  * [onLoadOlder] 经切换器透传给列表（旧槽不吃当前会话的分页态，同 `generating` 闸）。
- * 2026-10-02：提示条自 Scaffold snackbarHost 底部槽迁入内容 [Box] 顶部 overlay（Top 放置 + 玻璃一闸联动）。
- * 2026-10-26 全局单宿主化：宿主整条迁出本层（唯一宿主 = app 根层 `AppSnackbarRoot`），本层只剩
+ *：提示条自 Scaffold snackbarHost 底部槽迁入内容 [Box] 顶部 overlay（Top 放置 + 玻璃一闸联动）。
+ * 全局单宿主化：宿主整条迁出本层（唯一宿主 = app 根层 `AppSnackbarRoot`），本层只剩
  * Scaffold + 顶栏 + 输入栏 + 分页浮条——签名去掉 `snackbarState` 一参。
  */
 @Composable
@@ -65,14 +65,14 @@ internal fun ChatScaffoldContent(
     onEditMessage: (String, String) -> Unit,
     // 阶段 5 分页：拼接更早一页（顶部预取 / 浮条共用同一入口；`hasOlder` 在 uiState 里）
     onLoadOlder: () -> Unit,
-    // 顶栏布局（2026-10-24 设置·布局·主页面）：简洁（悬浮圆按钮，默认）/ 普通（标题顶栏）
+    // 顶栏布局：简洁（悬浮圆按钮，默认）/ 普通（标题顶栏）
     chatHeaderStyle: ChatHeaderStyle = ChatHeaderStyle.Simple,
     // 任务清单卡可被会话作用域页替换（子代理页复用本骨架时不能读全局 selectedSessionId）
     todoCard: @Composable () -> Unit = { TodoCard() },
 ) {
-    // 转场快照（像素级滚动记忆自 2026-09-25 Phase 3 起寄存于进程级宿主，见参数 savedScroll）：按会话缓存，跨 AnimatedContent 切换
+    // 转场快照：按会话缓存，跨 AnimatedContent 切换
     // 存活（普通 map 即可，无需响应式）。丢一次只是会话切换淡变不重播，无副作用 → 仍留本层 remember。
-    // 2026-09-25 Phase 4：改 [LruMap] 加帽（见 [contentCacheMax]）+ 写入前**引用同一性**守卫。
+    // Phase 4：改 [LruMap] 加帽（见 [contentCacheMax]）+ 写入前**引用同一性**守卫。
     val contentCache = remember { LruMap<String, CachedContent>(contentCacheMax) }
     val currentSid = uiState.sessionId.orEmpty()
 
@@ -87,7 +87,7 @@ internal fun ChatScaffoldContent(
 
     Scaffold(
         containerColor = Color.Transparent,
-        // ⚠ 全出血的关键（2026-10-24 真机取证，第一版踩坑）：Scaffold 的 contentWindowInsets
+        // ⚠ 全出血的关键：Scaffold 的 contentWindowInsets
         // **默认含系统状态栏**，且 topBar 槽为空时这部分 inset 仍会算进 `innerPadding.top`
         // ⇒ 列表容器被硬扣一条状态栏高度，消息永远滚不进状态栏底下（用户报的「还是挡住」）。
         // 简洁形态要让内容全出血穿过系统状态栏 ⇒ 显式清空 contentWindowInsets，
@@ -99,7 +99,7 @@ internal fun ChatScaffoldContent(
             ScaffoldDefaults.contentWindowInsets
         },
         topBar = {
-            // 顶栏两形态（2026-10-24 布局页）：普通 = 占布局高度的 CenterAlignedTopAppBar；
+            // 顶栏两形态：普通 = 占布局高度的 CenterAlignedTopAppBar；
             // 简洁 = **不在这里放**（悬浮叠进 content Box，见下方）⇒ topBar 槽留空，
             // 配合上面清空的 contentWindowInsets，内容才真正零内衬、可穿到状态栏底下。
             if (chatHeaderStyle == ChatHeaderStyle.Normal) {
@@ -147,7 +147,7 @@ internal fun ChatScaffoldContent(
             if (chatHeaderStyle == ChatHeaderStyle.Simple) Dimens.spacingS else Dimens.spacingM
         // 内容槽 = 骨架内容 + 分页浮条 overlay：浮条**不进 LazyColumn item**（加 item 会整体平移下标，
         // 污染位置记忆与预取阈值，理由见 [LoadOlderChip]）；顶栏下方的位置由本层自消费 innerPadding 给出。
-        // 提示条（2026-10-26 全局单宿主化）：**本层不再挂宿主**——唯一宿主在 app 根层 `AppSnackbarRoot`
+        // 提示条：**本层不再挂宿主**——唯一宿主在 app 根层 `AppSnackbarRoot`
         // （导航容器之外、Top 放置、safeDrawing inset 自适应）；消息树深处照旧直接
         // `rememberAppSnackbarState().show(...)` 发条，不再经 CompositionLocal 中转。
         Box {
@@ -187,7 +187,7 @@ internal fun ChatScaffoldContent(
 
 
 /**
- * 会话切换转场 = 覆盖淡入 + 无缓存首切两段式（骨架 → 内容 Crossfade），2026-10-16 拆独立文件
+ * 会话切换转场 = 覆盖淡入 + 无缓存首切两段式（骨架 → 内容 Crossfade），拆独立文件
  * `ChatSessionSwitcher.kt`（本文件撞 300 行硬门；转场常量 / [CachedContent] 快照随迁）。
  */
 

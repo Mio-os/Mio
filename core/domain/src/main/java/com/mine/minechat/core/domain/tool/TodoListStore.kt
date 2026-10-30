@@ -16,7 +16,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 /**
- * 任务清单（T2，2026-10-22 持久化修订：对齐 DSH 的「清单跨轮/重开都在」）：
+ * 任务清单：
  * 按会话 id 隔离的 StateFlow；[dir] 非空 = 落盘持久（`filesDir/todo/<sessionId>.json`，tmp+rename 原子换位），
  * 空 = 纯内存（单测/旧装配）。写方 = `todo_write`；读方 = 聊天页进度卡。
  */

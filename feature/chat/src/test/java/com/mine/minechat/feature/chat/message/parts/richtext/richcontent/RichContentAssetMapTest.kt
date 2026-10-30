@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * 本地资产映射（[RichContentAssetMap]）单测（2026-10-12 P0）：
+ * 本地资产映射（[RichContentAssetMap]）单测：
  * CDN URL → APK 内资产的前缀映射、域隔离（卡片域 ≠ 壳域）、Tailwind 就绪判据的触发条件。
  */
 class RichContentAssetMapTest {
@@ -100,7 +100,7 @@ class RichContentAssetMapTest {
 
     @Test
     fun `字体资产不许退回 text-plain——woff2 必须报 font-woff2`() {
-        // 真机 bug（2026-10-12）：WebViewAssetLoader 的扩展名表没有 woff2 ⇒ 兜底 text/plain
+        // 真机 bug：WebViewAssetLoader 的扩展名表没有 woff2 ⇒ 兜底 text/plain
         // ⇒ Chromium 拒收 @font-face ⇒ Font Awesome 图标全变叉框。此测钉死我们自己的判定。
         assertEquals("font/woff2", RichContentAssetMap.mimeOfAsset("fonts/fontawesome-webfont.woff2"))
         assertEquals("font/woff", RichContentAssetMap.mimeOfAsset("x.woff"))

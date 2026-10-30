@@ -39,7 +39,7 @@ private val PrettyJson = Json { prettyPrint = true }
  *  - 导出内容 = 请求体原文经 JSON 美化缩进（非法 JSON / 解析失败原样导出，保真优先）；
  *  - 无请求体（GET / 空体）→ 按钮禁用；
  *  - 采集端曾因超长截断（[NetworkLogEntry.requestBodyTruncated]）→ 导出后提示条明示不完整；
- *  - 回音走全项目统一 AppSnackbar（2026-10-02 替换系统 Toast）：失败 = Error 竖条、
+ * - 回音走全项目统一 AppSnackbar：失败 = Error 竖条、
  *    完成/截断 = Notice；[snackbarState] 由详情 sheet 内部宿主提供（sheet 是独立窗口层，
  *    屏幕级 host 会被盖住）。
  */

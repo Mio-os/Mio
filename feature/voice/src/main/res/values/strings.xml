@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 语音服务页（设置 › 功能配置 › 语音） -->
+    <string name="voice_title">语音</string>
+
+    <!-- 两个方向的分区标题 -->
+    <string name="voice_tts_section">语音合成</string>
+    <string name="voice_asr_section">语音识别</string>
+
+    <!-- 服务行 -->
+    <string name="voice_endpoint">服务地址</string>
+    <string name="voice_unconfigured_hint">尚未填写服务地址</string>
+    <string name="voice_status_configured">已接入</string>
+    <string name="voice_status_unconfigured">未接入</string>
+</resources>

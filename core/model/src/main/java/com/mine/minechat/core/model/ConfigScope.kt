@@ -1,7 +1,7 @@
 package com.mine.minechat.core.model
 
 /**
- * 配置层作用域 = `config_snapshot.scope` 的取值（2026-10-26 配置层表落地）。
+ * 配置层作用域 = `config_snapshot.scope` 的取值。
  *
  * 三层同一张表、同一份 payload schema（`SessionConfig` 整包 JSON）：
  *  - [GLOBAL]：**出厂种子**，全库唯一一行（`owner_id = ""`）。新建助手时读它一次并物化，

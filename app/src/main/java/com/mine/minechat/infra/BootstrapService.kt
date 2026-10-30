@@ -29,11 +29,11 @@ import kotlinx.coroutines.launch
  * 内置默认预设（[BUILTIN_PRESET_ID]，提示词模式路由 B4）：PRESET 模式的开箱即用载荷兜底 + 对拍基准——
  * 不可删除（仓储层防线）、只读（要改 = 复制一份）；内容源 = `DefaultPresetFactory`（它自「回落兜底」
  * 退役后作为播种数据源复活，消费路径仍零引用，见 st-boundary.md §1 第 5 条）。
- * 启动逻辑（2026-09-21）：设置 restoreLastSession 开 = 回到退出前会话（指针校验归属，失效落懒播种）；
+ * 启动逻辑：设置 restoreLastSession 开 = 回到退出前会话（指针校验归属，失效落懒播种）；
  * 关 = 懒播种新聊天态；两态助手都恢复、都不建空会话。恢复走 restoreAssistant/restoreSession 纯内存回灌，
  * 不用 selectAssistant（其清空会话 + 异步抹指针，会与恢复值竞态互抹）。
  *
- * ⚠ 重点·职责转变（2026-09-21 冷启动提速，对齐 MR「先上屏、后纠偏」）：首帧身份已由
+ * ⚠ 重点·职责转变：首帧身份已由
  * ChatSelection 构造期同步读 SP 镜像预填（见其 KDoc），本服务不再是「恢复的发起者」而是
  * **权威纠偏者**——读 DataStore 权威值 → 回填镜像（syncStartupMirror，覆盖升级首启空白/漂移）→
  * 解析助手（权威键非空**且未悬空**才回灌；空或指向已删助手 → 等播种兜底并持久化解析结果）→
@@ -79,13 +79,13 @@ class BootstrapService(
         // 下次启动 ChatSelection 预填即权威值（升级后首启镜像空白也在此补齐）
         selectionStore.syncStartupMirror(StartupSnapshot(mid, aid, sid, restore))
         // 权威纠偏·模型/助手：以 DataStore 为准覆盖预填值（同值 StateFlow 去重，不触发重收集）。
-        // 助手悬空防护（2026-10-15）：aid 指向已删助手时当空处理 → 走下方兜底重选并落盘自愈，
+        // 助手悬空防护：aid 指向已删助手时当空处理 → 走下方兜底重选并落盘自愈，
         // 否则内存灌入悬空 id = 侧边栏兜底头像 + 发送静默吞消息（与首启卡死同症状的运行中入口）。
         mid.takeIf { it.isNotBlank() }?.let { selection.selectModel(it) }
         if (aid.isNotBlank() && assistantRepo.getById(aid) != null) selection.restoreAssistant(aid)
         // 兜底先行于会话校验：权威助手为空（首次安装从未选过助手 = 两个权威源均空）= 等播种完选首个
         // 助手（restore 空态必灌，见 ChatSelection 三态判据——用户先行碰过会话级操作也不挡灌入，
-        // 2026-10-15 根治旧「让位卡死」）；顺带把解析出的助手**持久化**，此后冷启动权威/镜像助手键
+        // 根治旧「让位卡死」）；顺带把解析出的助手**持久化**，此后冷启动权威/镜像助手键
         // 非空，校验不再等播种支线。
         // ⚠ 重点顺序铁律：会话归属校验 MUST 在助手解析（权威或兜底）之后——校验比对的
         // currentAssistantId 此刻必须已定，先校验后兜底会把「助手键空」误判成归属不符、吞掉恢复。
@@ -93,7 +93,7 @@ class BootstrapService(
             seeding.join()
             // 同上：join 只保证 upsert 事务提交，Flow 重发射是异步的 ⇒ 取首个助手必须直查
             // （assistantsNow），读 Flow 快照会拿到播种前空表 ⇒ 兜底整块静默跳过（首启卡死
-            // 的第二根因，2026-10-15 真机定罪——第一根因是 restoreAssistant 旧让位判据）。
+            // 的第二根因，真机定罪——第一根因是 restoreAssistant 旧让位判据）。
             assistantRepo.assistantsNow().firstOrNull()?.let { first ->
                 selection.restoreAssistant(first.id)
                 selectionStore.setAssistantId(first.id)
@@ -119,7 +119,7 @@ class BootstrapService(
             runCatching { consolidationScheduler.resumePending() }
                 .onFailure { MineLog.w("MemoryConsolidate", "启动补漏失败", it as? Exception) }
         }
-        // 子代理孤儿扫除（v36 行随消息存亡，归属修正 2026-10-22）：进程死在半路的派发行
+        // 子代理孤儿扫除：进程死在半路的派发行
         // （生成被杀、终稿消息未落 ⇒ 出生锚悬空）开机清一次；旁路不挡冷启链。
         launch {
             runCatching { sessionRepo.sweepOrphanChildren() }
@@ -141,7 +141,7 @@ class BootstrapService(
      * 结构前提——被误删（绕过仓储防线直写 DB）= 开箱 ST 落空注入，启动自愈一次最稳。
      */
     private suspend fun seedBuiltinPreset() {
-        // 旧播种名（2026-10-26 前叫「内置默认预设」）统一成「默认预设」——预设列表里它就是那条不可删的默认预设
+        // 旧播种名统一成「默认预设」——预设列表里它就是那条不可删的默认预设
         presetRepo.getById(BUILTIN_PRESET_ID)?.let { existing ->
             if (existing.name != "默认预设") presetRepo.upsert(existing.copy(name = "默认预设"))
         }

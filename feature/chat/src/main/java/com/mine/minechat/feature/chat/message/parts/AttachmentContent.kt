@@ -35,7 +35,7 @@ private val AttachmentFileIconSize = 20.dp
 private val AttachmentFileCorner = 12.dp
 
 /**
- * 图片宽高比探针缓存（路径 → aspect，主线程 LruMap 契约同 [LruMap]）：**尺寸预定**（2026-10-18
+ * 图片宽高比探针缓存（路径 → aspect，主线程 LruMap 契约同 [LruMap]）：**尺寸预定**（
  * r2 首帧高度跳变根治）——`AsyncImage` 解码完成前零高度，气泡/弹窗内容事后长出 = 可见跳动；
  * 本地文件只解 bounds（[BitmapFactory] 头部读取，亚毫秒、每路径一次）先占住最终高，解码落地无缝换图。
  * 探不到（非图/损坏/远程路径）**不缓存**——下次重探同为亚毫秒级，可接受。
@@ -55,7 +55,7 @@ private fun imageAspectRatio(file: File): Float? {
 /** 消息气泡里的图片附件：随宽度等比铺开、圆角裁切（用户消息靠右、助手靠左对齐）。 */
 @Composable
 internal fun ImageAttachment(url: String, modifier: Modifier = Modifier) {
-    // ⚠ 经 localPathOf 解码（2026-09-26 #18）：落库 url 是百分号转义形态，裸剥前缀 ⇒ 气泡图裂图
+    // ⚠ 经 localPathOf 解码：落库 url 是百分号转义形态，裸剥前缀 ⇒ 气泡图裂图
     val file = File(AttachmentPaths.localPathOf(url) ?: url)
     // 尺寸预定（r2）：首帧布局即最终高度；探不到退回原行为（零高 → 解码落地长出）
     val aspect = remember(file) { imageAspectRatio(file) }

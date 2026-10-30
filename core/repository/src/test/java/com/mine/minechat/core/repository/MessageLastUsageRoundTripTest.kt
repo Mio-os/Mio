@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test
 
 /**
  * `MessageEntity.last_*` 三列 ↔ [com.mine.minechat.core.model.ChatMessage.lastUsage] 往返保真
- * （2026-10-22 上下文环）：三列全空 = null（老库/网关没回报），否则完整 [TokenUsage]。
+ * 三列全空 = null（老库/网关没回报），否则完整 [TokenUsage]。
  */
 class MessageLastUsageRoundTripTest {
 

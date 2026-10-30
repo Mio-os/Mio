@@ -19,7 +19,7 @@ import java.io.File
 import java.util.Random
 
 /**
- * 探针（2026-10-09「一大块往下闪」分析 #33）：把用户真机复现那一条**原始响应体**
+ * 探针：把用户真机复现那一条**原始响应体**
  * （`F:\ST\fs.md`，复制所得 = 库储原文）喂进**线上真链路**——预设 JSON → [StRegexMapper]
  * → [DisplayRegexTransformer]（depth=0 / AI_OUTPUT，内部含显示可见性判定与预算降级）
  * → [holdTrailingHalfTag] → GFM → jsoup——逐 chunk 前缀重放，打印块级形态变迁，

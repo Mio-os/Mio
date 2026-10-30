@@ -45,31 +45,31 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
  * `regex_groups`（全局正则组，成员关系走 regex_scripts.group_id 列，删组仓库层事务级联）。
  *
  * 当前版本 **42**（版本唯一权威 = 下方 `version` 参数；预览期破坏性口径 ⇒ 老库首启清空重建）。
- * v42（2026-10-26 **助手配置迁入配置层表**）：`assistant` 删 18 个配置列（temperature / top_p /
+ * v42：`assistant` 删 18 个配置列（temperature / top_p /
  * thinking_config_* / local_tools / enabled_mcp_tools / knowledge_base_id / workenv_id / image_model_id /
  * compress_* ×4 / prompt_mode / preset_id / world_book_enabled / regex_enabled），改住
  * `config_snapshot(scope = 'ASSISTANT')`；领域 `Assistant` 这 18 字段降为投影 ⇒ 清库重建。
- * v41（2026-10-26 **配置层表落地**）：新增 `config_snapshot(scope, owner_id, payload, schema_ver, updated_at)`
+ * v41：新增 `config_snapshot(scope, owner_id, payload, schema_ver, updated_at)`
  * 三层共表（GLOBAL 出厂种子 / ASSISTANT 助手级 / SESSION 会话级）；会话配置从 `session.config` 列
  * **迁入该表**（`scope = 'SESSION'`），`session.config` 列随之退役 ⇒ 清库重建。
  * 领域侧 `ChatSession.config` 保留为**投影**（仓库读会话时从配置表填），调用方零改动。
- * v43（2026-10-28 结构化历史骨架）：`message_part` 加 `tool_call_id`（服务商原样调用 id）与
+ * v43：`message_part` 加 `tool_call_id`（服务商原样调用 id）与
  * `signature`（Claude 思考块加密签名）两列——跨任务原样回传 tool_use/tool_result 配对与 thinking
  * 块的前提，缺任一项历史段都拼不出合法请求 ⇒ 清库重建。
- * v40（2026-10-26 死开关清算）：`assistant` 删 `stream_output` 列——该开关从未接到请求或渲染上
+ * v40：`assistant` 删 `stream_output` 列——该开关从未接到请求或渲染上
  * （三协议请求体恒写死 `stream: true`、无「非流式解析」路径），属空壳能力，整项拔除 ⇒ 清库重建。
- * v39（2026-10-25 会话层级显式化）：`session` 加 `session_type`（MAIN/SUBAGENT）与 `depth`
+ * v39：`session` 加 `session_type`（MAIN/SUBAGENT）与 `depth`
  * （主 = 0、直接子 = 1）⇒ 清库重建（用户已拍板接受清库；id 同步改完整 UUID v4、去掉 `sub-` 前缀）。
- * v32（2026-10-20 提供商格式定型）：`provider` 的「三份地址/路径 6 列」并为单份
+ * v32：`provider` 的「三份地址/路径 6 列」并为单份
  * （`base_url` / `path`）——格式创建即定型、不再切换，三份缓存整台退役。
- * v31（2026-10-18 图片生成）：`assistant` 加 `image_model_id` 列（软引用生图模型，方案 D4）。
- * v28（2026-10-13）：`assistant.thinking_config` 单列 → 三协议三列
+ * v31：`assistant` 加 `image_model_id` 列（软引用生图模型，方案 D4）。
+ * v28：`assistant.thinking_config` 单列 → 三协议三列
  * （`thinking_config_openai` / `_google` / `_claude`，见 [AssistantEntity]）。
  *
  * ★ **预览期破坏性口径**（详版 `design/claude/architecture.md` §5.1 末；根 `CLAUDE.md` §0 三原则第 1 条）：
  * schema 变更 ⇒ **bump 下方 `version` + 清库重建**，**不写迁移**（`DatabaseModule` 已挂
  * `fallbackToDestructiveMigration`）；版本没变而列变了 Room 会直接抛 schema 校验异常，故 **bump 必做**。
- * 迁移链（原 `di/Migrations.kt` / `MigrationsLegacy.kt` / 三个迁移测试）2026-10-07 **已整体退役**。
+ * 迁移链（原 `di/Migrations.kt` / `MigrationsLegacy.kt` / 三个迁移测试）**已整体退役**。
  * **转正式版前必须重建迁移链。**
  */
 @Database(
@@ -91,31 +91,31 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
         AssistantWorldBookEntity::class,
         AssistantRegexScriptEntity::class,
     ],
-    // v39（2026-10-25 会话层级显式化）：session 加 session_type/depth 两列（MAIN/SUBAGENT；主 0、子 1）
+    // v39：session 加 session_type/depth 两列（MAIN/SUBAGENT；主 0、子 1）
     // ⇒ 清库重建（用户事前拍板接受；子代理 id 改完整 UUID v4、去 sub- 前缀）。
-    // v33（2026-10-22 上下文环）：message 加 last_* 三列（最后一轮请求的真实 prompt/completion/cached）
-    // ⇒ 清库重建（预览期口径；破坏性已事前预告——用户 2026-10-22 拍板接受清库）。
-    // v32（2026-10-20 提供商格式定型）：provider 六列并为 base_url/path 两列 ⇒ 清库重建
-    // （预览期口径；破坏性已事前预告——2026-10-20 用户明令「删干净」并接受清库）。
-    // v31（2026-10-18 图片生成）：assistant 加 image_model_id（软引用生图模型，方案 D4）⇒ 清库重建
+    // v33：message 加 last_* 三列（最后一轮请求的真实 prompt/completion/cached）
+    // ⇒ 清库重建。
+    // v32：provider 六列并为 base_url/path 两列 ⇒ 清库重建
+    // （预览期口径：破坏性清库，已事前预告）。
+    // v31：assistant 加 image_model_id（软引用生图模型，方案 D4）⇒ 清库重建
     // （预览期口径；破坏性已事前预告——方案 §4，装机后事后回报）。
-    // v30（2026-10-17 MVU 剔除）：删 `message_variable` 表（MVU 变量框架整体退役，用户明令）⇒ 清库重建。
-    // v29（2026-10-17 统计栏改版）：message 加 5 个任务级统计列（stats_*）；token 三列语义升级「末轮快照→本次生成累计」。
+    // v30：删 `message_variable` 表（MVU 变量框架整体退役，用户明令）⇒ 清库重建。
+    // v29：message 加 5 个任务级统计列（stats_*）；token 三列语义升级「末轮快照→本次生成累计」。
     // 语义变更无迁移路径 ⇒ 按铁律清库重建（用户事前拍板接受：历史全清，测试数据）。
-    // v34（2026-10-22 子代理真会话化）：session 加 parent_session_id 列（null = 正常会话；
+    // v34：session 加 parent_session_id 列（null = 正常会话；
     // 非 null = 子代理会话——侧边栏排除、子代理面板按此查询）⇒ 清库重建（用户已批：历史全清）。
-    // v35（2026-10-22 统计行不变量立约）：清掉全部 stats/usage 为 null 的历史回复行——
+    // v35：清掉全部 stats/usage 为 null 的历史回复行——
     // 此后凡落库的生成回复必带两者（provider 不回 usage = 真实 0 值），渲染层无隐藏分支。
-    // v38（2026-10-22 会话配置快照化 #47·B1）：session 加 config TEXT（创建瞬间定型的助手配置整包 JSON，
+    // v38：session 加 config TEXT（创建瞬间定型的助手配置整包 JSON，
     // 助手后改不回溯、生成零引用链）+ **删 prompt_mode 列**（收编为 config.promptMode——#53 的活继承随
-    // #47 快照制拍板返工）⇒ 清库重建（预览期口径；破坏性已预告——用户 2026-10-22 批准 #47 开工）。
-    // v37（2026-10-22 提示词模式路由 B1）：assistant 加 prompt_mode（NOT NULL DEFAULT 'SIMPLE'）、
+    // #47 快照制拍板返工）⇒ 清库重建。
+    // v37：assistant 加 prompt_mode（NOT NULL DEFAULT 'SIMPLE'）、
     // session 加 prompt_mode（可空 = 会话级覆盖，null = 继承助手）⇒ 清库重建（预览期口径；
-    // 破坏性已事前预告——用户开工令「开始工作」，2026-10-22 上下文已预告清库范围与 .mcb 备份途径）。
+    // 破坏性已事前预告——用户开工令「开始工作」，上下文已预告清库范围与 .mcb 备份途径）。
     // ⚠ destructive：清库重建（预览期口径，历史两连清均获用户批准）。
     version = 43,
     // Room 的 exportSchema 缺省为 true ⇒ 必须显式关：无迁移链 = 无 MigrationTestHelper 消费方，
-    // 开着只会每 bump 一次多落一个零消费方 JSON（原 schemas/ 24 件已于 2026-10-07 退役）。
+    // 开着只会每 bump 一次多落一个零消费方 JSON。
     exportSchema = false,
 )
 abstract class MineChatDatabase : RoomDatabase() {

@@ -47,7 +47,7 @@ private val HtmlSmallFontSize = 0.85.em
 private val HtmlBigFontSize = 1.15.em
 private val HtmlScriptFontSize = 0.75.em
 
-// 屏幕级共享公式测量器通道已上提适配层（core:renderengine LocalLatexMeasurer，2026-09-19）：
+// 屏幕级共享公式测量器通道已上提适配层：
 // 块级公式冷绑定的同步占位（LatexFormula）也要消费，core 层够不着 feature 私有 Local。
 
 /**
@@ -136,7 +136,7 @@ private fun InlineParagraphText(
         // 对齐 MR：含行内公式的段落去掉固定 lineHeight，行高由高瘦公式自然撑开；
         // 否则 bodyLarge 默认 lineHeight=24sp 会把 ~42sp 的分式/根号夹在固定行高里上下溢出、与相邻行贴合。
         val hasInlineMath = inlineContents.isNotEmpty()
-        // 大段 Text 挂测量计时（2026-10-16 巨帧取证：69K 剥壳巨段的 StaticLayout 单测耗时，BodyBuildProbe 家族）
+        // 大段 Text 挂测量计时
         val measureTrace = if (annotated.length > 4096) Modifier.traceLargeTextMeasure() else Modifier
         Text(
             text = annotated,
@@ -145,7 +145,8 @@ private fun InlineParagraphText(
             overflow = TextOverflow.Visible,
             inlineContent = inlineContents,
             textAlign = textAlign,
-            // 不再 fillMaxWidth：段落随内容自然撑开，让用户气泡短消息窄而右对齐（满宽由气泡容器决定，见 AssistantBodyBubble）
+            // 不再 fillMaxWidth：段落随内容自然撑开，用户/助手气泡短消息同款收窄
+            //（满宽由长文换行或块级组件自身顶满；AssistantBodyBubble 2026-10-29 起不再强制满宽）
             modifier = modifier.then(measureTrace),
         )
     }

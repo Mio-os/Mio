@@ -7,7 +7,7 @@ import com.mine.minechat.core.designsystem.component.SheetDetailSection
 
 /**
  * 配置弹窗详情页公共壳（思考 / 参数 / 工具 / 子代理 / 注入共用）：
- * **实现已上提 designsystem** [SheetDetailPage]（2026-10-26：会话记忆 sheet 页也要用，两次法则）；
+ * **实现已上提 designsystem** [SheetDetailPage]；
  * 本件只留 `internal` 别名，聊天侧调用点零改动。
  */
 @Composable

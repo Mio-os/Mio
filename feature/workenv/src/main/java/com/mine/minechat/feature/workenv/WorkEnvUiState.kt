@@ -6,7 +6,7 @@ import com.mine.minechat.core.model.WorkEnvStats
 /**
  * 单个工作环境的列表摘要：实体 + 体量快照（卡片副标题与删除弹窗文案用）。
  *
- * [statsLoaded] = 体量是否已算完（2026-10-26 用户令 A）：卡片**先出来**、副题先占位，
+ * [statsLoaded] = 体量是否已算完：卡片**先出来**、副题先占位，
  * stats 在 IO 上算完后只更新该条（不再让首屏列表等全量递归统计）。
  */
 data class WorkEnvSummary(

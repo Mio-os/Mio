@@ -11,7 +11,7 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
 /**
  * 列表分区组头（主色小标题）：预设条目页「已挂载 / 未挂载」、世界书详情「条目」共用。
- * 自 PresetEntriesTab 私有按 §5 两次法则上提（2026-09-18，第二消费方 = 世界书详情页）。
+ * 自 PresetEntriesTab 私有按 §5 两次法则上提。
  */
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {

@@ -52,7 +52,7 @@ fun WorldBookEntryScreen(
             onBack()
         }
     }
-    // 栈顶门（2026-10-16 手势被吞根治）：push 子页转场期间本页仍组合中，手势会被无条件
+    // 栈顶门：push 子页转场期间本页仍组合中，手势会被无条件
     // enabled 的 BackHandler 抢去吞掉——以 [LocalNavForeground] 加门，非栈顶时禁用
     BackHandler(enabled = LocalNavForeground.current) { saveAndBack() }
 
@@ -80,7 +80,7 @@ fun WorldBookEntryScreen(
 }
 
 /**
- * 条目编辑页主体（2026-09-26 ④ A批拆包）：本函数只留骨架 + 分发；缺失态提示拆 [EntryMissingHint]、
+ * 条目编辑页主体：本函数只留骨架 + 分发；缺失态提示拆 [EntryMissingHint]、
  * 页签胶囊条拆 [EntryTabStrip]、三页签 when 分发拆 [WorldBookEntryTabBody]（weight(1f) 归一
  * tabModifier 在骨架 ColumnScope 内一次求值下传）。
  */
@@ -146,7 +146,7 @@ private fun WorldBookEntryContent(
     }
 }
 
-/** 条目缺失提示：居中灰字（2026-09-26 ④ A批拆包自 WorldBookEntryContent）。 */
+/** 条目缺失提示：居中灰字。 */
 @Composable
 private fun EntryMissingHint() {
     Box(
@@ -161,7 +161,7 @@ private fun EntryMissingHint() {
     }
 }
 
-/** 三页签分发（2026-09-26 ④ A批拆包自 WorldBookEntryContent）。 */
+/** 三页签分发。 */
 @Composable
 private fun WorldBookEntryTabBody(
     uiState: WorldBookEntryUiState,

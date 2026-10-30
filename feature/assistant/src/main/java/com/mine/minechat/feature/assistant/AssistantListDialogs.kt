@@ -20,8 +20,8 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.feature.assistant.R
 
 /**
- * 列表三点操作（委托公共 EntityActionSheet，2026-09-18 上提归一）：复制 / 导出 / 删除，
- * 首字/图片头像头。导出 = 角色卡 V2 JSON（内嵌私有书/私有正则，2026-10-02）。
+ * 列表三点操作：复制 / 导出 / 删除，
+ * 首字/图片头像头。导出 = 角色卡 V2 JSON。
  * 默认助手只显示「复制 / 导出」。
  */
 @Composable
@@ -88,7 +88,7 @@ internal fun AssistantCreateDialog(
                     singleLine = true,
                 )
                 // 左 PNG 右 JSON（左实底右描边，各带 MIME 过滤）；配色对齐预设/世界书新建弹窗
-                // ——左主色实底 Button + 右默认描边 OutlinedButton（2026-09-18 用户拍板，结构仍左右）
+                // ——左主色实底 Button + 右默认描边 OutlinedButton
                 Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
                     Button(onClick = { onImportClick("image/png") }, modifier = Modifier.weight(1f)) {
                         Text(stringResource(R.string.assistant_import_png))

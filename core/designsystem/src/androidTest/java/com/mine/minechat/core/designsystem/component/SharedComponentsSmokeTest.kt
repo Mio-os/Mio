@@ -21,7 +21,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * 共享件渲染冒烟 7 例（③-3b，2026-09-26 立项）：本模块 5 个公共组件（EntityCard / ModelCard /
+ * 共享件渲染冒烟 7 例：本模块 5 个公共组件（EntityCard / ModelCard /
  * ModelSelectSheet / CursorFollowTextField / EntityOptionRow）被多 feature 消费，是跨页面风险源。
  * 口径 = 假状态渲染不崩 + 关键节点在 + 一条最便宜的交互回路；机器替 eyeball。
  *
@@ -116,7 +116,7 @@ class SharedComponentsSmokeTest {
         // 同组双卡单列相叠 ⇒ 首屏必见（验列表/行卡/选中态）
         compose.onNodeWithText("GPT-4o").assertIsDisplayed()
         compose.onNodeWithText("GPT-5").assertIsDisplayed()
-        // 第二组在折叠线外。⚠ 真机实测（2026-09-26）：sheet 停半展开档时懒列表的布局视口
+        // 第二组在折叠线外。⚠ 真机实测：sheet 停半展开档时懒列表的布局视口
         // 高于 sheet 可见部分，ScrollToIndex 会把 item 滚进「被裁掉」的区间 ⇒ assertIsDisplayed
         // 恒挂；冒烟只钉「已合成在树」（懒组合通路），滚动力学归聊天页 MessageList 用例管
         compose.onNodeWithText("Claude Sonnet 5").assertExists()
@@ -138,7 +138,7 @@ class SharedComponentsSmokeTest {
                 )
             }
         }
-        // 重名不合并（2026-10-10 修复的回归钉）：两个组头 + 两枚展栏 chip = 4 个「OpenAI」文本节点；
+        // 重名不合并：两个组头 + 两枚展栏 chip = 4 个「OpenAI」文本节点；
         // 修复前按名 groupBy ⇒ 合并成 1+1=2 个——计数一翻即知回归
         compose.onAllNodesWithText("OpenAI").assertCountEquals(4)
         compose.onNodeWithText("GPT-4o").assertIsDisplayed()

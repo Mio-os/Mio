@@ -46,7 +46,7 @@ private val ThinkingVerticalPadding = 4.dp
 /**
  * 思考链时间线卡片（对齐 MR ChainOfThought）：左竖线 + 逐步图标 + 逐步可折叠内容。
  * 思考 / 工具步骤混排按原序渲染；步骤 > [ChainCollapsedVisibleCount] 时顶部出现「再显示 N 步 / 收起」折叠控制。
- * 显隐动画（2026-10-09 甲案）：隐藏步骤段与步骤正文各自 `AnimatedVisibility(expandVertically/shrinkVertically)`
+ * 显隐动画：隐藏步骤段与步骤正文各自 `AnimatedVisibility(expandVertically/shrinkVertically)`
  * 承载——**尺寸与内容生命周期回到同一条时间线**，两方向都由裁剪驱动（收起 = 容器先关、文字被容器挡掉、
  * 关完才不渲染）；此前「整卡 `animateContentSize` + 内容裸 `if`」的组合只在展开方向碰巧成立（内容恰好在场）。
  */
@@ -87,7 +87,7 @@ fun ThinkingBlock(
                     expanded = expanded,
                     hiddenCount = chain.size - ChainCollapsedVisibleCount,
                     onToggle = {
-                        // 十八拍·读位静默窗（2026-10-18 一切从简）：用户点开交互先于状态翻转上报 → 观察器
+                        // 十八拍·读位静默窗：用户点开交互先于状态翻转上报 → 观察器
                         // ①② 停火 1.5s——展开动画 + 读位期视口纹丝不动（LazyList 顶锚：卡顶不动、内容下推），
                         // ③反馈环已退役（逐帧 gap 点火 = 视口传送「往上弹抖」主犯）。弹窗内 local 为 null
                         // 自动空转（弹窗窗与列表滚动无涉）。
@@ -98,7 +98,7 @@ fun ThinkingBlock(
             }
             Box {
                 Column {
-                    // 隐藏步骤单独一段显隐动画（2026-10-18 六拍换 RevealBox：内容满尺寸测一次、
+                    // 隐藏步骤单独一段显隐动画（六拍换 RevealBox：内容满尺寸测一次、
                     // 容器高度插值 + 裁剪揭示——AnimatedVisibility 的逐帧变约束重测是卡顿源；观感不变：
                     // 展开被容器一寸寸露出、收起被挡掉、关完才不渲染）
                     if (canCollapse) {

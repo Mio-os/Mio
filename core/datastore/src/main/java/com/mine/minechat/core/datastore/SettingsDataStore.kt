@@ -25,11 +25,11 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 // name 决定落地文件：<filesDir>/datastore/settings.preferences_pb；internal = 偏好域拆出后
-// （2026-10-14）与 [PreferenceSettingsDataStore] 共用同一 DataStore 实例（同一文件多实例 = 禁）
+// 与 [PreferenceSettingsDataStore] 共用同一 DataStore 实例（同一文件多实例 = 禁）
 internal val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
 /**
- * 个性化设置（主题 / 特效 / 档案 / 字体 / 崩溃日志）的 DataStore 底层读写；偏好域 2026-10-14 拆至
+ * 个性化设置（主题 / 特效 / 档案 / 字体 / 崩溃日志）的 DataStore 底层读写；偏好域拆至
  * [PreferenceSettingsDataStore]（行数触 300 硬门 + 偏好镜像立项自成一体），仍共用同一 DataStore 文件。
  * 不直接暴露给 app，只经 SettingsRepositoryImpl 调用。
  */
@@ -41,10 +41,11 @@ class SettingsDataStore(private val context: Context) {
     private val keyCustomThemes = stringPreferencesKey("custom_themes")
     private val keyAvatarSurge = booleanPreferencesKey("avatar_surge")
     private val keyMessageAnimation = booleanPreferencesKey("message_animation")
+    private val keyScrollBounce = booleanPreferencesKey("scroll_bounce")
     // 毛玻璃效果（全局一闸）：新 key；旧 input_blur / bubble_blur 已弃用不读（残留数据无消费方，清数据即净）
     private val keyGlassBlur = booleanPreferencesKey("glass_blur")
     private val keySidebarMode = stringPreferencesKey("sidebar_mode")
-    // 顶栏布局（设置·布局·主页面，2026-10-24）：简洁 / 普通
+    // 顶栏布局：简洁 / 普通
     private val keyChatHeaderStyle = stringPreferencesKey("chat_header_style")
     // 用户档案（侧边栏底部用户身份 + 用户设定）
     private val keyProfileName = stringPreferencesKey("user_name")
@@ -111,6 +112,7 @@ class SettingsDataStore(private val context: Context) {
         EffectSettings(
             avatarSurge = prefs[keyAvatarSurge] ?: true,
             messageAnimation = prefs[keyMessageAnimation] ?: false,
+            scrollBounce = prefs[keyScrollBounce] ?: false,
             glassBlur = prefs[keyGlassBlur] ?: false,
             sidebarMode = prefs[keySidebarMode]
                 ?.let { runCatching { SidebarMode.valueOf(it) }.getOrNull() }
@@ -123,7 +125,7 @@ class SettingsDataStore(private val context: Context) {
 
     /**
      * 首帧用特效快照（同步读 SP 镜像，非 suspend）：供 ChatScreen 重进首帧 `initialValue`——
-     * 毛玻璃 / 涌动 / 侧边栏模式不再闪一帧默认态再翻真值（2026-10-14，见 [EffectMirror]）。
+     * 毛玻璃 / 涌动 / 侧边栏模式不再闪一帧默认态再翻真值。
      */
     fun effectSettingsSnapshot(): EffectSettings = effectMirror.snapshot()
 
@@ -133,6 +135,10 @@ class SettingsDataStore(private val context: Context) {
     }
 
     /** 写入消息生成周期动态动画开关 */
+    suspend fun setScrollBounce(enabled: Boolean) {
+        context.settingsDataStore.edit { prefs -> prefs[keyScrollBounce] = enabled }
+    }
+
     suspend fun setMessageAnimation(enabled: Boolean) {
         context.settingsDataStore.edit { prefs -> prefs[keyMessageAnimation] = enabled }
     }

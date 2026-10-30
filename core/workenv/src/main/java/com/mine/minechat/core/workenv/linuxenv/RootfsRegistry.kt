@@ -19,9 +19,9 @@ data class RootfsImageSpec(
 /**
  * rootfs 注册表（M2-D5：全局共享单份镜像；首版单条目 Alpine，无切换 UI）。
  *
- * 版本钉死 = 实施日（2026-10-04）latest-stable 点版本 3.24.2；sha256 抄官方 `.sha256` 校验件；
- * 四源实测（2026-10-04）：dl-cdn / 阿里 / 中科大可达，tuna 当前网络 403 ⇒ 钉 failover 末位兜底。
- * ABI 收敛（2026-10-05 用户拍板）：x86_64 在原生 Android 真机已绝迹 ⇒ 全线只登记 aarch64，
+ * 版本钉死 = 实施日latest-stable 点版本 3.24.2；sha256 抄官方 `.sha256` 校验件；
+ * 四源实测：dl-cdn / 阿里 / 中科大可达，tuna 当前网络 403 ⇒ 钉 failover 末位兜底。
+ * ABI 收敛：x86_64 在原生 Android 真机已绝迹 ⇒ 全线只登记 aarch64，
  * x86_64 设备 specFor = null（Doctor 判 Broken 可读原因，安装链自然拒绝而非装完跑不起来）。
  */
 object RootfsRegistry {

@@ -9,7 +9,7 @@ import androidx.room.Entity
  * + 名（中文主题词，即显示标题）+ content（frontmatter + 正文全文）。
  * category 列存 MemoryCategory.name（PROFILE / COMPREHENSIVE）。
  *
- * **注入两列（v5→v6，2026-10-23）**：[pinned] = 常驻开关（进该级该栏的注入池）；
+ * **注入两列**：[pinned] = 常驻开关（进该级该栏的注入池）；
  * [sortOrder] = 池内注入顺序（升序，越小越前）。二者只影响 `{{memory_*}}` /
  * `{{profile_*}}` 六宏的池内容，不改变列表页展示序与工具寻址。
  */

@@ -17,7 +17,7 @@ import com.mine.minechat.core.model.cache.SynchronizedLruCache
 /**
  * 头像 / 实体图标图片（[AvatarCircle] 与 [EntityIcon] 的真实图片分支共用底座）。
  *
- * **要解决什么**（2026-10-09 第二层：共享元素转场「空一下 / 卡一下」）：
+ * **要解决什么**：
  * 这两处此前直接 `AsyncImage(model = path)`，于是转场两端各解各的码——
  *  1. **两端解码键不同**：`AsyncImage` 按布局约束取尺寸 ⇒ 设置页头 52dp / 资料页 88dp（助手系是
  *     列表 [EntityIcon] 32dp ↔ 详情 [AvatarCircle]）请求不同尺寸，而 Coil 记忆缓存键含 `coil#size`

@@ -5,7 +5,7 @@ package com.mine.minechat.core.model
  *
  * ⚠ **枚举名是落库契约，不得改名**：`message.role` 列存的就是 [name]（写侧 `MessageRepositoryImpl`），
  * 读侧（主页统计的 `role = :userRole` 过滤）用同一表达式 ⇒ 改名会让**存量行静默失配**（统计归零、不报错）。
- * 该约束由 `ChatRoleContractTest` 焊死（2026-09-26 性能债务 #15）。
+ * 该约束由 `ChatRoleContractTest` 焊死。
  */
 enum class ChatRole { User, Assistant }
 
@@ -25,10 +25,10 @@ data class ChatMessage(
     val modelId: String? = null,
     val createdAt: Long = 0L,
     val finishedAt: Long? = null,
-    // 本次生成的 token 累计（多轮工具循环求和，2026-10-17 语义升级——旧「末轮快照」退役）+ 任务级统计
+    // 本次生成的 token 累计+ 任务级统计
     val usage: TokenUsage? = null,
     /**
-     * **最后一轮**请求的真实 usage（2026-10-22 上下文环）：多轮工具循环时取末轮，与 [usage] 的
+     * **最后一轮**请求的真实 usage：多轮工具循环时取末轮，与 [usage] 的
      * 「本次生成累计」分立——下一轮发送的上下文 ≈ 本值输入 + 本值输出。无回报（老库/网关不给 usage）为 null。
      */
     val lastUsage: TokenUsage? = null,

@@ -45,12 +45,12 @@ private const val pillHapticMs = 30L
 
 /**
  * 输入栏底部按钮行（自 ComposerBar 拆出）：模型图标（左）+ 装饰胶囊热区（中）+ 发送/停止（右）。
- * 居中胶囊是主页缩放转场的锚点报告端（2026-09-21 用户拍板：拆共享元素飞行改整页缩放——
+ * 居中胶囊是主页缩放转场的锚点报告端（用户拍板：拆共享元素飞行改整页缩放——
  * 胶囊中心经 onGloballyPositioned 上报 [LocalHomeZoomAnchor]，app 壳以此为聊天页收拢 /
  * 主页长出的缩放焦点）。面视觉（白线把手 + 生成周期呼吸/旋转四色描边）仍在胶囊节点自绘
  * （[drawDecorPillFace]），随整页变换一同缩放；气泡层只余挖 1dp 格线环（[drawDecorPillHole]）
- * 与叠在缝上的上下文环（[drawPillContextRing]，2026-10-25 自发送按钮迁来，故本行不再画环）。
- * 2026-09-26 ④ B批拆包：三颗按钮各拆一件——[ComposerModelIconButton] / [ComposerDecorPill]（含
+ * 与叠在缝上的上下文环。
+ * ④ B批拆包：三颗按钮各拆一件——[ComposerModelIconButton] / [ComposerDecorPill]（含
  * 生成周期动画基建与锚点上报）/ [ComposerSendStopButton]；主件只留 Box 三槽编排（有效 98 → ~34）。
  *
  * @param onAttachTap 单击胶囊（内部已震动反馈）→ 外层弹出附件面板
@@ -95,9 +95,9 @@ internal fun ComposerBottomRow(
 }
 
 /**
- * 模型图标按钮（2026-09-26 ④ B批拆包自 [ComposerBottomRow]）：左下（点击切换模型；无模型时回退通用模型图标）。
- * 无底盘（2026-09-24 用户拍板删圆盘）：盘面透明，只留 32dp 圆形热区 —— 尺寸 / 内缩 / 居中
- * 一律不动，图标中心在气泡内左侧 28dp（屏左 40dp；2026-10-26 barMargin 10→12 后同步），
+ * 模型图标按钮：左下（点击切换模型；无模型时回退通用模型图标）。
+ * 无底盘：盘面透明，只留 32dp 圆形热区 —— 尺寸 / 内缩 / 居中
+ * 一律不动，图标中心在气泡内左侧 28dp，
  * 与右侧 32dp 发送按钮左右对称；
  * 涟漪与 M3 48dp 最小交互区由 Surface 保留（换裸 clickable 会一并丢掉）
  */
@@ -133,7 +133,7 @@ private fun ComposerModelIconButton(
 }
 
 /**
- * 装饰胶囊热区 + 面视觉（2026-09-26 ④ B批拆包自 [ComposerBottomRow]，生成周期动画基建随迁）：
+ * 装饰胶囊热区 + 面视觉：
  * 透明点击层（200ms 双击窗口）+ 面视觉自绘（白线把手/四色描边动画）；
  * 挖格线环仍在外层气泡 drawWithContent（见 [drawDecorPillHole]），此处不画背景。
  * 锚点报告挂在 size 之后：bounds = 整胶囊，中心即缩放焦点（缩放为 graphicsLayer 纯变换
@@ -173,7 +173,7 @@ private fun ComposerDecorPill(
         onLongPress = { onPillLongClick() },
         modifier = modifier
             .size(width = ComposerDimens.pillWidth, height = ComposerDimens.buttonSize)
-            // Container Transform（2026-10-23）：报整块矩形（bounds+圆角的 morph 起点），不再只报中心
+            // Container Transform：报整块矩形（bounds+圆角的 morph 起点），不再只报中心
             .onGloballyPositioned { homeAnchor?.pillRect = it.boundsInRoot() },
         content = {
             Box(
@@ -194,11 +194,11 @@ private fun ComposerDecorPill(
 }
 
 /**
- * 发送/停止按钮（2026-09-26 ④ B批拆包自 [ComposerBottomRow]）：右下（灰圆外壳 + 内芯 SendStopIcon
- * 箭头↔方块旋转交叉淡入淡出，点击取消生成；2026-09-19 点阵圆环 SendDotRingIcon 试验版已按用户明令删除，
+ * 发送/停止按钮：右下（灰圆外壳 + 内芯 SendStopIcon
+ * 箭头↔方块旋转交叉淡入淡出，点击取消生成；点阵圆环 SendDotRingIcon 试验版已按用户明令删除，
  * 本按钮恢复旧版原样）。
  *
- * 2026-10-22 曾在此圆内缘叠 1dp 上下文环；**2026-10-25 用户拍板迁走**（圆周长太小、贴着箭头别扭）——
+ * 曾在此圆内缘叠 1dp 上下文环；**用户拍板迁走**（圆周长太小、贴着箭头别扭）——
  * 环改画在输入栏胶囊外沿那条 1dp 缝上（见 [drawPillContextRing]），本按钮恢复干净圆面。
  */
 @Composable

@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.map
 
 class ProviderRepositoryImpl(
     private val providerDao: ProviderDao,
-    /** 清扫悬空软引用要的助手 DAO（2026-09-29）：模型随提供商级联删除，助手引用同样会悬空。 */
+    /** 清扫悬空软引用要的助手 DAO：模型随提供商级联删除，助手引用同样会悬空。 */
     private val assistantDao: AssistantDao,
     /** 事务边界（生产装配点传 [RoomTransactionRunner]）：级联删除与清扫不可分离，见 [delete]。 */
     private val tx: TransactionRunner,
@@ -31,7 +31,7 @@ class ProviderRepositoryImpl(
     }
 
     /**
-     * 删提供商（其下模型经 FK 级联一并删除）+ **同事务**清扫助手侧悬空软引用（2026-09-29）。
+     * 删提供商（其下模型经 FK 级联一并删除）+ **同事务**清扫助手侧悬空软引用。
      *
      * 级联只覆盖有 FK 的表（模型行没了），指向那些模型的助手引用无 FK 可言，级联碰不到：
      * 删提供商 = 一次删掉一批模型 ⇒ 悬空软引用是「批量」发生的，比单个删模型更容易留下肉眼可见的错配，

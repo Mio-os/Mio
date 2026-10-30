@@ -12,15 +12,15 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * 应用级「当前选中」状态：模型 / 助手 / 会话。
  * 列表数据走仓库（Room）；「当前指向哪一个」三者均落 DataStore（重启恢复）——
- * 会话指针持久供启动恢复「回到退出前会话」消费（受设置 restoreLastSession 开关门控，2026-09-21），
+ * 会话指针持久供启动恢复「回到退出前会话」消费，
  * 恢复走 [restoreAssistant] / [restoreSession]（纯内存回灌，不触发清空/回写，避免与恢复值竞态互抹）。
- * 另有**内存级**「按助手寄存上次会话」（[lastSessionByAssistant]，2026-09-22）：切助手不再一律清空
+ * 另有**内存级**「按助手寄存上次会话」：切助手不再一律清空
  * 会话选中，而是恢复该助手上次停留的会话；本表不落盘 ⇒ 重启后只有「退出前那个助手」能恢复
  * （靠上面的持久指针，冷启动语义一字不变），其余助手落懒播种。
  * 由原 ChatStateService 拆分而来：列表数据交给 ProviderRepository / ModelRepository / AssistantRepository / SessionRepository，这里只留「选中」。
  * 原居 app/infra（包 com.mine.minechat.infra）；因被 model / chat 两个 feature 模块使用而 MUST 上提 core:domain（feature 不依赖 app）。
  *
- * ⚠ 重点·首帧同步预填（2026-09-21 冷启动提速，对齐 MR「路由组合期同步读 SP 定身份」模式）：
+ * ⚠ 重点·首帧同步预填：
  * 构造期同步读 [SelectionStore.startupSnapshot]（SP 镜像，微型文件，主线程读毫秒级——
  * 与 MainActivity 的 themeSettingsSnapshot 同模式同预算）直接预填三指针，
  * **首帧即目标会话**（聊天页 collect 首个发射就是恢复的 sid，不再先摆「新聊天」占位等
@@ -28,14 +28,14 @@ import kotlinx.coroutines.flow.asStateFlow
  * 校验纠偏（有效 → [restoreSession] 同值去重零开销；失效 → [revokePrimedSession] 精确撤销
  * 预填值），并 [SelectionStore.syncStartupMirror] 回填镜像。镜像漂移最坏 = 首帧闪一下错态后被纠偏。
  *
- * ⚠ 同值去重（2026-09-25）：[selectModel] / [setSession] 在「值未变」时**不写盘**，
+ * ⚠ 同值去重：[selectModel] / [setSession] 在「值未变」时**不写盘**，
  * 基准见 [SelectionWriter.persistedModelId] 的 KDoc（必须是「最近一次真正写盘成功的值」）。
  * 不动 [restoreSession]（persist=false）/ [revokePrimedSession] / Bootstrap 直连 store 的路径 ——
  * 它们要么本就不写盘，要么权威语义与去重无关。
  * 另：深链回跳（通知点进来）与用户的显式选中会让会话指针的 bootstrap 纠偏让位，见 [selectionTouched]。
  *
- * ⚠ 落盘序（2026-09-26 性能债务 #13）：一切写盘走 [SelectionWriter] 单队列、单消费者**串行**执行，
- * 落盘序恒等于调用序（为什么不用 Mutex / limitedParallelism 见其 KDoc；2026-10-15 拆文件）。
+ * ⚠ 落盘序：一切写盘走 [SelectionWriter] 单队列、单消费者**串行**执行，
+ * 落盘序恒等于调用序。
  */
 class ChatSelection(
     private val store: SelectionStore,
@@ -56,15 +56,15 @@ class ChatSelection(
     // 首帧预填的会话指针（纠偏锚点）：权威校验失效时只撤销此值，不误伤期间用户的新选中
     private var primedSessionId: String? = null
 
-    // 冷启动纠偏让位标志（2026-09-25 深链回跳）：只服务 [restoreSession]——启动后一旦发生**显式选中**
+    // 冷启动纠偏让位标志：只服务 [restoreSession]——启动后一旦发生**显式选中**
     // （用户切会话/点会话/深链回跳），会话指针的权威回灌就让位，否则冷启动点通知会被随后跑完的
     // bootstrap 顶回盘上旧会话。置位点 = 一切外部选中入口（[selectSessionInAssistant] /
     // [setSession] 的 persist=true 分支）；构造期预填**不置位**——预填是待纠偏的猜测，不是用户意图。
-    // ⚠ 助手指针**不走本标志**（2026-10-15 根治：selectionTouched 一刀切曾把「首启空指针灌兜底值」
+    // ⚠ 助手指针**不走本标志**（根治：selectionTouched 一刀切曾把「首启空指针灌兜底值」
     // 也挡掉 = 空助手卡死 + 发送静默吞消息，见 [restoreAssistant] 的三态判据）。
     private var selectionTouched = false
 
-    // 助手预填猜测（2026-10-15）：构造期镜像预填的助手 id。预填≠用户意图 ⇒ 仍可被权威值纠偏；
+    // 助手预填猜测：构造期镜像预填的助手 id。预填≠用户意图 ⇒ 仍可被权威值纠偏；
     // 一经灌入/被用户显式选中取代即清空。会话指针不设同款字段——其空值既可能是「未恢复」也可能是
     // 「用户明确清空（新聊天）」，无法从值区分，只能靠 selectionTouched 标志。
     private var primedAssistantId: String? = null
@@ -78,7 +78,7 @@ class ChatSelection(
     private val lastSessionByAssistant = mutableMapOf<String, String>()
 
     /**
-     * 落盘写者（2026-10-15 自本类拆出 [SelectionWriter]——本文件撞单 .kt 300 行硬门，按铁律拆分；
+     * 落盘写者（自本类拆出 [SelectionWriter]——本文件撞单 .kt 300 行硬门，按铁律拆分；
      * 语义边界 = 「选中态（内存真值）」留本类、「落盘」归它）：单队列串行落盘、落盘序 = 调用序、
      * 同值去重基准，取舍全见其 KDoc。候选会话失效回调 = 撤寄存表 + 只撤「仍等于乐观值」的内存
      * 选中（不踩期间用户新选中，手法同 [revokePrimedSession]）。声明在 lastSessionByAssistant
@@ -112,7 +112,7 @@ class ChatSelection(
     }
 
     /**
-     * 切换助手（2026-09-22 语义变更：不再一律清空会话）。会话按助手归属，故**存旧取新**：
+     * 切换助手。会话按助手归属，故**存旧取新**：
      * 离开前把当前会话寄存到旧助手名下，进入后恢复新助手上次停留的会话（无记录 = null 落懒播种，
      * 同旧行为）。持久 session_id 指针照写恢复值 ⇒ 冷启动「回到退出前会话」语义不变。
      * 恢复走「先上屏、后纠偏」：先乐观选中，再校验该会话仍存在且归属新助手（抽屉删除只清当前
@@ -120,10 +120,10 @@ class ChatSelection(
      * ⚠ 不得退化成「保持原选中不清」：那会让 A 的会话在助手 B 下被**非法选中**（抽屉不高亮、
      * 标题栏错配，且 ensureSession 会把新消息挂进 A 的会话 = 跨助手串台）。
      *
-     * 2026-09-25 性能整改：① 同助手重复点击**零查询零写盘**早退（现状 1 次 Room 查询 + 2 次写盘）；
+     *性能整改：① 同助手重复点击**零查询零写盘**早退（现状 1 次 Room 查询 + 2 次写盘）；
      * ② 两键合并为**一次** [SelectionStore.setAssistantAndSession]（原「写助手键 → 查 Room → 写会话键」
      * 两次独立写 + 两次镜像提交，崩在中间留跨助手串台态）。
-     * 2026-09-26：归属校验（Room 查询）与写盘一并移进落盘消费者 ⇒ 与其它写同序，见 [SelectionWriter]。
+     *：归属校验（Room 查询）与写盘一并移进落盘消费者 ⇒ 与其它写同序，见 [SelectionWriter]。
      */
     fun selectAssistant(id: String) {
         val from = _currentAssistantId.value
@@ -143,7 +143,7 @@ class ChatSelection(
     fun selectSession(id: String) = setSession(id)
 
     /**
-     * 深链专用（2026-09-25 通知回跳）：一次把助手 + 会话切到位，**助手键与会话键一笔写盘**。
+     * 深链专用：一次把助手 + 会话切到位，**助手键与会话键一笔写盘**。
      *
      * 为什么不是 [selectAssistant] + [selectSession] 两步：后者会在同一时刻发起**两笔异步写盘**
      * （`selectAssistant` 内部还要先查 Room 校验候选会话，再写候选值），深链目标值可能被那笔
@@ -192,7 +192,7 @@ class ChatSelection(
     /**
      * 启动灌入（仅 BootstrapService 调用）：把盘上权威值或首启兜底值灌进内存助手指针。
      *
-     * **让位三态判据（2026-10-15 根治）**：
+     * **让位三态判据**：
      *  ① 内存为空 → **必灌**。首启从未选过助手（镜像/DataStore 均空）时，用户先碰了会话级操作
      *    （点「新聊天」等）也不能挡灌入——旧判据用 [selectionTouched] 一刀切「碰过任何选中就全让」，
      *    把这条也挡掉 ⇒ 空助手卡死整进程（侧边栏兜底头像、发送静默吞消息），是本次根治的病灶。

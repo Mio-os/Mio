@@ -15,7 +15,7 @@ import androidx.compose.ui.layout.layout
 import kotlin.math.roundToInt
 
 /**
- * 揭示容器（2026-10-18 六~十拍 → design/功能/块装箱/方案.md §6）：替代
+ * 揭示容器：替代
  * `AnimatedVisibility(enter = expandVertically(), exit = shrinkVertically())` 的同观感实现。
  *
  * **为何换**：AnimatedVisibility 的尺寸动画逐帧用新约束重测内容——重内容（思考链/正文）每帧

@@ -2,7 +2,6 @@ package com.mine.minechat.feature.chat.message
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -26,23 +25,26 @@ import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.feature.chat.message.parts.TextPart
 import com.mine.minechat.feature.chat.message.parts.respectMessageSurface
 
-// 助手气泡垂直内边距 10dp（2026-10-14 B2，用户点头）：流式首 chunk 落地 = 一行 + 2×10dp（原 2×16dp），
+// 助手气泡垂直内边距 10dp：流式首 chunk 落地 = 一行 + 2×10dp（原 2×16dp），
 // §3.9 首帧预算收窄；水平保持 spacingM 不动。用户侧气泡暂保持 16dp（观感裁定后再统一）。
 private val AssistantBubbleVerticalPadding = 10.dp
 
 /**
- * 助手 / 用户正文气泡容器（2026-10-13 拆自 `MessageBubble.kt`，触发＝该文件达单 .kt 硬门 300 行）。
+ * 助手 / 用户正文气泡容器。
  * 两容器共用「气泡色 + 毛玻璃 + 关闭气泡时透明」这套骨架，仅配色与圆角不同，故同居一处；
  * 分文件而非压注释：`MessageBubble.kt` 早已 296/300 无余量，属 ui-rules 硬门「超即必须拆文件」。
  *
  * ⚠ **高度动画必须住在各自圆角 `Surface` 的「内侧」**（即下面那个 `Column` 上），**不得**上提到
- * 气泡之外的父布局。理由（2026-10-13 用户逐帧目视 + 实测回退）：动画节点若在形状节点之上，`Surface`
+ * 气泡之外的父布局。理由：动画节点若在形状节点之上，`Surface`
  * 仍按**终值**测量、圆角底边落在仍在动画中的父高度之外被裁掉 ⇒ 屏上反复「直角切口 ↔ 圆角」；
  * 动画在内侧时 `Surface` 按**动画中的高度**测量，圆角始终贴着底边走（= rikkahub `ChainOfThought`
  * 的同构做法：`Card(shape=…) { Column(animateContentSize()) }`）。
  */
 
-/** 助手正文容器：surfaceContainerHigh 圆角气泡；气泡关闭时透明（毛玻璃开则无色玻璃 + 边框，否则完全透明）。 */
+/** 助手正文容器：surfaceContainerHigh 圆角气泡；气泡关闭时透明（毛玻璃开则无色玻璃 + 边框，否则完全透明）。
+ *  宽度**随内容收窄**（2026-10-29 用户令，与用户气泡同款）：短句 = 窄气泡靠左；满宽由**内容自身**决定——
+ *  长文换行到 maxWidth、块级组件（代码块/表格/图片/details/公式/富内容/工具卡）内部各自 fillMaxWidth 顶满。
+ *  顶层不挂 fillMaxWidth：一挂，短句也被拉成一整行（此前形态）。 */
 @Composable
 internal fun AssistantBodyBubble(
     content: String,
@@ -64,7 +66,7 @@ internal fun AssistantBodyBubble(
         color = Color.Transparent,
         // 显式 contentColor：透明壳时 contentColorFor 推导不出 onSurface，正文会变黑
         contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier
             .onGloballyPositioned {
                 if (it.size.height != geoH) {
                     geoH = it.size.height
@@ -74,7 +76,7 @@ internal fun AssistantBodyBubble(
             .surface(style, shape, haze),
     ) {
         // 圆角 Surface 内侧的增长平滑：气泡按动画中的高度测量，圆角贴近底边（见文件头 ⚠）。
-        // 治C 收尾（夜八 2026-10-15，帧序定罪 + 三轮自写节点教训）：换版本 = 整串替换 ⇒ key 换代 ⇒
+        // 治C 收尾：换版本 = 整串替换 ⇒ key 换代 ⇒
         // 全新 animateContentSize ⇒ **首测即终值**（官方行为：初值不产生补间）⇒ 双向一帧到位 =
         // 用户按「瞬时档直给终态」判收（感知交付定调 ui-rules §3.9；左 766ms 蔓生 / 右空玻璃尾、
         // 两类各向异性伪影同根拔除）；流式追加、

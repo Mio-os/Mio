@@ -5,7 +5,7 @@ import android.content.SharedPreferences
 import com.mine.minechat.core.model.StartupSnapshot
 
 /**
- * 启动指针四键的 SharedPreferences 镜像（2026-09-21 冷启动提速，模式同 [ThemeMirror]）：
+ * 启动指针四键的 SharedPreferences 镜像：
  * 模型 / 助手 / 会话三指针（权威源 selection DataStore）+ restoreLastSession 开关
  * （权威源 settings DataStore）。
  *
@@ -39,7 +39,7 @@ internal class StartupMirror(context: Context) {
     }
 
     /**
-     * 助手 + 会话两键**单次提交**（2026-09-25）：切助手原先分两次 `apply()` 写两键，
+     * 助手 + 会话两键**单次提交**：切助手原先分两次 `apply` 写两键，
      * 崩在两次之间的窗口会让镜像呈现「新助手 + 旧会话」的错配组合（镜像领先权威源的窗口内被首帧读到）。
      */
     fun writeAssistantAndSession(assistantId: String, sessionId: String) {

@@ -7,7 +7,7 @@ import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.Modality
 
 /*
- * Model ↔ ModelEntity 映射（2026-09-29 自 `Mappers.kt` 拆出 —— 该文件已超 300 行硬门，拆时正好只动本段）。
+ * Model ↔ ModelEntity 映射。
  * 约定同 `Mappers.kt` 头注：枚举字段存 `.name` 字符串（零 TypeConverter），解析失败回退默认值；
  * 排序/时间戳属存储侧，不由映射负责。
  */

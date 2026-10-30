@@ -13,7 +13,7 @@ import com.mine.minechat.core.model.ColorMode
 import com.mine.minechat.feature.settings.R
 
 /**
- * 设置主页四个分区气泡（2026-10-04 D10 自 SettingsScreen.kt 拆出，回落 300 行硬门）：
+ * 设置主页四个分区气泡：
  * 通用（颜色模式 + 偏好设置）/ 功能配置（本地工具 + MCP + 知识库 + 工作环境）/ 应用数据 / 功能调试。
  * 组件无状态、只发点击回调；服务配置气泡早已独立成 [SettingsServiceGroup]，不在此文件。
  */
@@ -54,28 +54,24 @@ internal fun SettingsGeneralGroup(
     }
 }
 
-/** 功能配置气泡：本地工具（纯介绍）+ MCP（服务器管理）+ 知识库（RAG 检索资料库）+ 记忆（跨对话长期记忆）+ 工作环境（AI 工作区文件）。 */
+/** 功能配置气泡：本地工具（纯介绍）+ MCP（服务器管理）+ 知识库（RAG 检索资料库）+ 记忆（跨对话长期记忆）+ 工作环境（AI 工作区文件）+ 语音（云端 TTS/ASR 接入）。 */
 @Composable
 internal fun SettingsFeatureGroup(
+    /** 「工具集合」聚合页（本地工具 + MCP）。 */
     onToolsClick: () -> Unit,
-    onMcpClick: () -> Unit,
     onKnowledgeClick: () -> Unit,
     onMemoryClick: () -> Unit,
     onWorkEnvClick: () -> Unit,
+    onVoiceClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     CardGroup(modifier = modifier, title = { Text(stringResource(R.string.settings_section_feature)) }) {
+        // 本地工具 + MCP 合并成一个「工具集合」入口（2026-10-29 用户裁定）；图标沿用 MCP
         settingsEntryItem(
             onClick = onToolsClick,
-            icon = AppIcons.Settings_Tools,
-            headlineRes = R.string.settings_local_tools,
-            supportingRes = R.string.settings_local_tools_desc,
-        )
-        settingsEntryItem(
-            onClick = onMcpClick,
             icon = AppIcons.Settings_Mcp,
-            headlineRes = R.string.settings_mcp,
-            supportingRes = R.string.settings_mcp_desc,
+            headlineRes = R.string.settings_tools_hub,
+            supportingRes = R.string.settings_tools_hub_desc,
         )
         settingsEntryItem(
             onClick = onKnowledgeClick,
@@ -94,6 +90,12 @@ internal fun SettingsFeatureGroup(
             icon = AppIcons.Settings_WorkEnv,
             headlineRes = R.string.settings_workenv,
             supportingRes = R.string.settings_workenv_desc,
+        )
+        settingsEntryItem(
+            onClick = onVoiceClick,
+            icon = AppIcons.Settings_Voice,
+            headlineRes = R.string.settings_voice,
+            supportingRes = R.string.settings_voice_desc,
         )
     }
 }
@@ -171,10 +173,10 @@ private fun SettingsFeatureGroupPreview() {
     MineChatTheme {
         SettingsFeatureGroup(
             onToolsClick = {},
-            onMcpClick = {},
             onKnowledgeClick = {},
             onMemoryClick = {},
             onWorkEnvClick = {},
+            onVoiceClick = {},
         )
     }
 }

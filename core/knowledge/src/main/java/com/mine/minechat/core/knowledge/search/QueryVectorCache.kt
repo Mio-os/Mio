@@ -3,7 +3,7 @@ package com.mine.minechat.core.knowledge.search
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * 查询向量的进程内缓存（2026-09-25，性能债务 #9 后半）：TTL 过期 + 条数封顶。
+ * 查询向量的进程内缓存：TTL 过期 + 条数封顶。
  *
  * 为什么值一条缓存：一次 `search_knowledge` 要**先调一次嵌入接口**才谈得上本地打分 —— 同一问句被重复检索
  * （模型连问两次 / 用户重试 / 同轮多库各搜一遍）时，那是白付的一次网络往返（几百毫秒 + 计费）。

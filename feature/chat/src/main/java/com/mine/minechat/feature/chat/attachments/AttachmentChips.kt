@@ -131,7 +131,7 @@ private fun AttachmentChip(
 @Composable
 private fun ImageThumb(url: String) {
     AsyncImage(
-        // ⚠ 经 localPathOf 解码（2026-09-26 #18）：落库 url 是百分号转义形态，裸剥前缀 ⇒ 缩略图裂图
+        // ⚠ 经 localPathOf 解码：落库 url 是百分号转义形态，裸剥前缀 ⇒ 缩略图裂图
         model = File(AttachmentPaths.localPathOf(url) ?: url),
         contentDescription = null,
         contentScale = ContentScale.Crop,

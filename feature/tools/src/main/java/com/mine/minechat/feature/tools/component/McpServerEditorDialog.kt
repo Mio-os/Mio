@@ -29,7 +29,7 @@ import com.mine.minechat.feature.tools.R
 
 /**
  * 服务器新建/编辑弹窗：传输方式二选一（SSE / HTTP）+ 名称 + 地址 + 启用开关；编辑态可携删除按钮。
- * 2026-09-26 ④ A批拆包：草稿四态留守主件（确认钮构造保存快照要读），AlertDialog 三内容块
+ * ④ A批拆包：草稿四态留守主件（确认钮构造保存快照要读），AlertDialog 三内容块
  * 各自内聚为私有子件——表单 [McpEditorFields] / 确认钮 [McpEditorConfirmButton] / 取消删除钮排 [McpEditorDismissButtons]。
  */
 @Composable

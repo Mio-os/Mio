@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * [AgentRunTool] 契约测试（方案 A 2026-10-25）：
+ * [AgentRunTool] 契约测试：
  * invoke 即回 jobId + 真会话落库 + 生成委托 [FakeTurnService]（不再自己跑回环）+
  * 会话快照继承父会话、扣 agent 组 / 归属锚 / 可读错误 / 每会话活跃上限。
  */

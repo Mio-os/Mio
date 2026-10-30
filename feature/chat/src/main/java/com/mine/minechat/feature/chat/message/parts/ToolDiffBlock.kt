@@ -56,7 +56,7 @@ private val DiffLineHeight = 16.sp
 @Composable
 internal fun ToolDiffBlock(diff: ToolDiff, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    // 提示条通道直取全局态（2026-10-26 全局单宿主化；@Preview 下自动退化本地态）
+    // 提示条通道直取全局态
     val snackbar = rememberAppSnackbarState()
     val copiedTip = stringResource(R.string.chat_copied)
 

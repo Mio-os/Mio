@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test
  * [RichContentCoordinator] 契约单测（虚拟时钟）：流式门去抖/代次护栏（出队弃 + 在飞作废）/取消/
  * 超时降级/引擎异常不毒化队列/幂等与降级定格/串行序/装载期预恢复直填。引擎 = 假件（可控行为 + 调用记录）。
  *
- * ## 虚拟时钟推进纪律（探针实证，2026-10-10 CoordinatorProbeTest）
+ * ## 虚拟时钟推进纪律
  * `advanceTimeBy(n)` **终点排他**——恰在 now+n 到期的不跑；被搁成「当前时刻恰好到期」的任务
  * `advanceUntilIdle()` 也捞不起来（其空闲判据只数严格未来任务）。settle=50ms + 逐毫秒边界推进
  * = 全部测试系统性假死的成因。故本文件一律：**跨过（+slack）→ runCurrent 冲刷 → advanceUntilIdle**；
@@ -52,7 +52,7 @@ class RichContentCoordinatorTest {
         widthPx = width,
     )
 
-    /** 跨过 settle 去抖窗（150ms，2026-10-11 真机 delta 抖动实测提升；+1ms slack 落在窗口内部）+ 冲刷全部后续任务。 */
+    /** 跨过 settle 去抖窗+ 冲刷全部后续任务。 */
     private fun TestScope.passSettle() {
         advanceTimeBy(151)
         runCurrent()

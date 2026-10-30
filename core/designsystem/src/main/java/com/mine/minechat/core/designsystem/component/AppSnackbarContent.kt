@@ -40,7 +40,7 @@ import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
  * [MaterialTheme.extendColors]，Tag 同例）：绿 green7 / 红 red6——同档号通吃明暗，槽恒 MineSolid（玻璃线退出），
  * [glassBlur] 只选风格包。整条不再加 error 左竖条（底色已分级语义）。
  *
- * 2026-10-26 与宿主拆分同文件（AppSnackbar.kt 撞 300 硬门）：本文件只放「条子长什么样」，
+ * 与宿主拆分同文件（AppSnackbar.kt 撞 300 硬门）：本文件只放「条子长什么样」，
  * 宿主（放哪、怎么进出场、inset 怎么避让）留在 AppSnackbar.kt；跨文件可见故为 internal。
  */
 @Composable

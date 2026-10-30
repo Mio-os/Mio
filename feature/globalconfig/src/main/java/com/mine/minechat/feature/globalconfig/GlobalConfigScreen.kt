@@ -20,7 +20,7 @@ import org.koin.androidx.compose.koinViewModel
  * `AssistantRepositoryImpl` 读它一次物化，此后助手/会话各改各的、互不回溯。
  * 页面只做三件事：注入 VM、托管弹层开启态、把写口转成 [GlobalConfigActions]。
  *
- * 2026-10-27 分类改版：底部三药丸页签（模型配置 / 注入绑定 / 功能绑定，见 [GlobalConfigContent]）；
+ * 分类改版：底部三药丸页签（模型配置 / 注入绑定 / 功能绑定，见 [GlobalConfigContent]）；
  * 右上「恢复出厂」已撤——全局种子就是出厂默认本身，无重置语义。
  */
 @Composable
@@ -37,7 +37,10 @@ fun GlobalConfigScreen(
             writePromptMode = viewModel::onPromptModeSelect,
             writeTemperature = viewModel::onTemperatureSelect,
             writeTopP = viewModel::onTopPSelect,
-            writeCompressParams = viewModel::onCompressParamsChange,
+            writeCompressMode = viewModel::onCompressModeSelect,
+            writeCompressTrigger = viewModel::onCompressTriggerSelect,
+            writeCompressKeep = viewModel::onCompressKeepSelect,
+        writeCompressRatio = viewModel::onCompressRatioSelect,
             writeCompressModel = viewModel::onCompressModelSelect,
             writeChatModel = viewModel::onChatModelSelect,
             writePreset = viewModel::onPresetSelect,

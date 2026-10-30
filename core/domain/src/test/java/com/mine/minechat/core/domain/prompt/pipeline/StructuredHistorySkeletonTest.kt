@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * 结构化历史骨架契约测试（2026-10-28）。
+ * 结构化历史骨架契约测试。
  *
  * 钉死三件事（用户裁定：「原生工具请求一律不许动」「预设只是注入框架，不带工具」）：
  *  ① **预设展开不吞结构**：带 `segments` 的历史行穿过 `PresetExpander` 后段载荷逐字不变；

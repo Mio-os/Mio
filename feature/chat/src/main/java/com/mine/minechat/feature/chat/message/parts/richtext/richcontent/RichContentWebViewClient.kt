@@ -10,16 +10,16 @@ import com.mine.minechat.core.model.log.MineLog
 import java.io.ByteArrayInputStream
 
 /**
- * 卡片/A 壳共用 WebView 客户端（2026-10-11 自 [RichContentHost] 拆出守 300 硬门；2026-10-12 P0 加本地资产）：
- * - **卡片虚拟路径** [cardSource] 内存直供（**2026-10-12 P0**：卡片页住 [RichContentAssetMap.CARD_ORIGIN]
+ * 卡片/A 壳共用 WebView 客户端：
+ * - **卡片虚拟路径** [cardSource] 内存直供（**P0**：卡片页住 [RichContentAssetMap.CARD_ORIGIN]
  *   ⇒ 有效 https origin，`localStorage` 可用 + 与壳域存储隔离；原 `about:blank` 是 opaque origin，
  *   卡片 `setItem` 抛 SecurityError 致初始化链断——实测样本实证）；
- * - **本地资产供给**（**2026-10-12 P0**）：已知 CDN URL（Tailwind Play CDN / js-yaml / Font Awesome）
+ * - **本地资产供给**：已知 CDN URL（Tailwind Play CDN / js-yaml / Font Awesome）
  *   经 [RichContentAssetMap.assetPathOf] 映射到 APK 内资产 ⇒ **源码零重写**、断网可用（见该表 KDoc）；
  * - 卡片域/壳域 → 本地资产；**未映射的 http(s) 子资源一律空响应拦死**（D10 网络关：
  *   Google Fonts 等未本地化依赖照旧回落——不静默假装成功）；
  * - **同源页内导航放行**（AI 页内标签 = 锚点主帧导航；旧外链全拦死会把锚点点击扔系统浏览器——
- *   虚拟路径外部打不开、页内交互全瘫，2026-10-11 真机实证）；about/data 子资源放行；
+ * 虚拟路径外部打不开、页内交互全瘫，真机实证）；about/data 子资源放行；
  * - 外链主帧 → [openExternal] 系统浏览器；onPageFinished 路由进 B 引擎首帧链；
  * - 渲染进程崩 → [processGone]（宿主自处理销毁重建，D5）。
  *
@@ -42,7 +42,7 @@ internal class RichContentWebViewClient(
 ) : WebViewClientCompat() {
 
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-        // ⚠ **本函数在 Chromium 回调栈内执行：抛任何异常 = 整个应用崩溃**（2026-10-12 真机实证：
+        // ⚠ **本函数在 Chromium 回调栈内执行：抛任何异常 = 整个应用崩溃**（真机实证：
         // `WebResourceResponse` 6 参构造因状态码未设抛 IllegalArgumentException，直接被 crashbox
         // 记为 java_crash）。但「崩溃」与「某个子资源取不到」的代价完全不对等——后者最坏退化成
         // 缺资源的卡片（且宁缺勿假），前者是用户丢整个会话。故**兜底吞异常降级为空响应**：
@@ -67,7 +67,7 @@ internal class RichContentWebViewClient(
             val assetPath = RichContentAssetMap.assetPathOf(text)
             if (assetPath != null) {
                 val local = Uri.parse(RichContentAssetMap.CARD_ORIGIN + RichContentAssetMap.ASSET_ROOT + assetPath)
-                // ⚠ **MIME 必须自己给**（2026-10-12 P0 修）：WebViewAssetLoader 按扩展名猜，其表里
+                // ⚠ **MIME 必须自己给**：WebViewAssetLoader 按扩展名猜，其表里
                 // **没有 woff2**（也没有 ttf/otf/eot），猜不出时兜底 `text/plain` ⇒ Chromium 拒收字体
                 // ⇒ Font Awesome 图标全退化成「叉框」（真机症状）。见 mimeOfAsset KDoc。
                 return fixAssetMime(local.toString(), cardAssetLoader.shouldInterceptRequest(local))
@@ -85,7 +85,7 @@ internal class RichContentWebViewClient(
      * 把资产响应的 MIME 换成我们按扩展名给的真值，并补 CORS 头（流原样保留）。
      * 入参 null（资产不存在）原样返回，交调用方决定回落。
      *
-     * ⚠ **必须走 3 参构造**（2026-10-12 真机崩溃实证）：`WebViewAssetLoader` 的响应**不带 HTTP
+     * ⚠ **必须走 3 参构造**：`WebViewAssetLoader` 的响应**不带 HTTP
      * 状态码**（`statusCode` 未设 < 100），而 6 参构造 `WebResourceResponse(mime, enc, code, reason,
      * headers, stream)` 内部走 `setStatusCodeAndReasonPhrase`，**状态码 < 100 抛
      * `IllegalArgumentException: statusCode can't be less than 100`** ⇒ 该异常在

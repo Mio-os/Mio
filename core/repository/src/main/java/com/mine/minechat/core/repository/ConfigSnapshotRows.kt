@@ -6,7 +6,7 @@ import com.mine.minechat.core.model.ConfigScope
 import com.mine.minechat.core.model.SessionConfig
 
 /**
- * 配置层表行 ↔ 领域快照（2026-10-26 配置层表落地）：**唯一**编解码通道，三层（GLOBAL/ASSISTANT/SESSION）
+ * 配置层表行 ↔ 领域快照：**唯一**编解码通道，三层（GLOBAL/ASSISTANT/SESSION）
  * 共用同一份 payload schema（`SessionConfig` 整包 JSON）。
  *
  * 主键口径 = `"<scope>:<ownerId>"`：跨 scope 的 ownerId 可能撞（都是 UUID），主键必须全局唯一。
@@ -28,7 +28,7 @@ internal fun SessionConfig.toConfigRow(
 internal fun ConfigSnapshotEntity.toSessionConfig(): SessionConfig? = payload.configFromColumn(ownerId)
 
 /**
- * 助手 → 助手级配置 payload（2026-10-26 v42，`scope = ASSISTANT`）。
+ * 助手 → 助手级配置 payload。
  *
  * ⚠ 两个引用 id 列表**刻意留空**：它们的单一真相仍在连接表 `assistant_world_book` /
  * `assistant_regex_script`（[AssistantRepositoryImpl] 读助手时从连接表回填）。若这里也存一份，
@@ -49,7 +49,7 @@ internal fun Assistant.toConfigPayload(): SessionConfig = SessionConfig(
     compressModelId = compressModelId,
     compressTriggerPercent = compressTriggerPercent,
     compressKeepPercent = compressKeepPercent,
-    compressTargetTokens = compressTargetTokens,
+    compressRatio = compressRatio,
     knowledgeBaseId = knowledgeBaseId,
     workenvId = workenvId,
     imageModelId = imageModelId,

@@ -37,7 +37,7 @@ import java.io.File
  *  - 「参数」详情页：**单击**参数块右滑进入——温度 / Top-p（原「采样」弹窗的形态替换）。
  *
  * 跳转型点击（绑定页已内化；工具去向选定 / 子代理 / 立即压缩）仍由主格栅先收弹窗再导航；
- * 记忆点文件 2026-10-27 起禁止路由——弹窗内左滑进编辑页（[memoryEditPage]）。
+ * 记忆点文件禁止路由——弹窗内左滑进编辑页（[memoryEditPage]）。
  * 思考档位直切（短按）不收弹窗（即时生效、连续调档不折腾）。
  */
 @Composable
@@ -51,14 +51,14 @@ internal fun AttachSheet(
     /** 「思考」详情页整包回传（模板 / 档位表 / 选中位）：分流写见宿主。 */
     onThinkingConfigChange: (ThinkingConfig) -> Unit = {},
     onCompressParamsChange: (targetTokens: Int, keepPercent: Int) -> Unit = { _, _ -> },
-    /** 压缩模型候选（CHAT 型；配置弹窗「模型」分区，2026-10-27 会话入口接入）。 */
+    /** 压缩模型候选。 */
     compressModels: List<ModelInfo> = emptyList(),
     /** 压缩模型直切（空串 = 解绑，回落聊天模型）。 */
     onCompressModelChange: (String) -> Unit = {},
-    /** 参数（温度 / Top-p）：会话私有配置（2026-10-26），null = 关闭。 */
+    /** 参数（温度 / Top-p）：会话私有配置，null = 关闭。 */
     onSamplingChange: (temperature: Float?, topP: Float?) -> Unit = { _, _ -> },
     onCompressNow: () -> Unit = {},
-    /** 注入页 VM（在 ComposerBar 层创建，弹窗只显示；2026-10-26 绑定页重构）。 */
+    /** 注入页 VM。 */
     promptModeViewModel: PromptModeViewModel? = null,
     /**
      * 「工具」详情页内容（0 = 本地工具 / 1 = MCP）。
@@ -68,13 +68,13 @@ internal fun AttachSheet(
     /** 会话记忆页内容（app 薄壳注入：记忆内容住 feature:memory，禁止 feature 互依赖）。 */
     memoryPage: @Composable (onBack: () -> Unit, onOpenFile: (String, String, MemoryCategory) -> Unit) -> Unit = { _, _ -> },
     /**
-     * 记忆文件编辑页内容（app 薄壳注入；2026-10-27 用户令：禁止路由，点文件**继续向左**留在本弹窗）。
+     * 记忆文件编辑页内容。
      * 参数 = (文件名, 类别, 会话 id, 返回)。
      */
     memoryEditPage: @Composable (String, MemoryCategory, String, () -> Unit) -> Unit = { _, _, _, _ -> },
     /** 子代理详情页：点行 → 收弹窗并进子代理会话页（app 壳接线）。 */
     onOpenSubagent: (String) -> Unit = {},
-    /** 子代理会话列表 VM（在 ComposerBar 层创建，弹窗只负责显示；2026-10-26 收编原独立 sheet）。 */
+    /** 子代理会话列表 VM。 */
     subagentViewModel: SubagentViewModel? = null,
     /** 生效配置快照（#47：会话 config 优先，新聊天态回退助手当前值；配置区值源）。 */
     effectiveConfig: SessionConfig? = null,
@@ -169,7 +169,7 @@ internal fun AttachSheet(
                 memory = {
                     memoryPage(
                         { page = ConfigSheetPage.Main },
-                        // 点文件 = 弹窗内继续向左滑进编辑页（2026-10-27 用户令：禁止路由）
+                        // 点文件 = 弹窗内继续向左滑进编辑页
                         { sid, name, category ->
                             memoryEditTarget = MemoryEditTarget(name, category, sid)
                             page = ConfigSheetPage.MemoryEdit

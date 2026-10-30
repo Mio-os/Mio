@@ -8,8 +8,8 @@ import com.mine.minechat.core.model.cache.SynchronizedLruCache
 import com.mine.minechat.core.model.RegexScript
 
 /**
- * 显示正则换肤的**逐 part 结果缓存**（L2，2026-10-07 性能工程：流式换肤从 O(parts)/帧 → O(1)/帧；
- * 2026-10-10 快照层：键改**持久指纹**，成为 [DisplaySkinSnapshotStore] 磁盘仓的跨进程镜像源）。
+ * 显示正则换肤的**逐 part 结果缓存**（L2，性能工程：流式换肤从 O(parts)/帧 → O(1)/帧；
+ * 快照层：键改**持久指纹**，成为 [DisplaySkinSnapshotStore] 磁盘仓的跨进程镜像源）。
  *
  * 背景：装有显示脚本时，流式每帧 [MessageBubble] 的 remember 重跑全量变换——对整条消息的
  * **所有** parts 重新执行正则，而流式增长只发生在尾部 part，前缀 parts 输入逐帧恒等
@@ -27,7 +27,7 @@ import com.mine.minechat.core.model.RegexScript
  *  - [macroStamp]：确定性宏上下文指纹（五值摘要，见求值器 [DisplayMacroEvaluator.contextStamp]）——
  *    值指纹而非实例身份：改助手名/档案/模型/会话 ⇒ 即时重算；纯重组/Home 往返/重启 ⇒ 命中。
  *
- * **宏定格语义（2026-10-10 快照层定稿）**：替换串宏的求值结果在**烘焙时定格**——确定性宏
+ * **宏定格语义**：替换串宏的求值结果在**烘焙时定格**——确定性宏
  * （{{char}}/{{user}}/{{persona}}/{{model}}/{{chatId}}）改上下文 → 指纹变 → 重算刷新；动态宏
  * （{{random}}/{{lastMessage}}/{{timeDiff}}）定格于首次变换、跨往返跨重启不重掷（比旧「进程内
  * 定格」一致性更强）。方案 B 档案不回改，语义见 design/功能/显示换肤快照/方案.md D3。

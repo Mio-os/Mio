@@ -23,7 +23,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
 /**
- * 工具详情弹层的两个分区件（2026-10-23 自 ToolStep.kt 拆出——该文件触 300 硬门）：
+ * 工具详情弹层的两个分区件：
  * [ToolSection] 分区壳 + [ToolJsonSection] JSON 分区（异步美化 + 分行分段）。
  */
 
@@ -51,7 +51,7 @@ internal fun ToolSection(title: String, content: @Composable () -> Unit) {
 /**
  * JSON 分区：参数/结果文本经 [MarkdownCodeBlock] 美化渲染（**长按整块复制**，对齐代码块通道）。
  *
- * 2026-10-23（工具弹窗层卡顿）两处改动：
+ * （工具弹窗层卡顿）两处改动：
  *  - **美化移出主线程**（`produceState` + `Dispatchers.Default`；超 [ToolPrettifyMaxChars] 直接按原文铺，
  *    连 parse 都省），组合期零 parse；
  *  - **分行分段**（[ToolResultPaging]：300 行或 2 万字符取先到、启用门槛 2 万字符）：首帧只铺第一页，

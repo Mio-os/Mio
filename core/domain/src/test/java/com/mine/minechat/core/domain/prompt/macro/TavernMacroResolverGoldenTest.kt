@@ -13,12 +13,12 @@ import kotlin.test.assertEquals
 /**
  * Golden 单测（Gate A，方案.md §6 阶段 6）：对照 `macro_golden.json` 逐字节断言。
  *
- * **基准 = ST 新引擎语义裁决基线**（2026-09-15 阶段 6 重录）：expected 变更逐条 note 标注
+ * **基准 = ST 新引擎语义裁决基线**：expected 变更逐条 note 标注
  * R/D 编号（方案.md §4.1/§9），证据 = 活体 ST 探针（mining/out/probe-facade.json，27 DET
  * 双跑一致）+ engine golden 276 例 + ST 源码坐标。**禁止以 gen_macro_golden.py 重生成**
  * （旧 Python 引擎产物已被裁决取代，脚本已封存）。
  *
- * 固定时钟 2026-09-11T14:30:05+08:00；random/roll 具体值不进 golden（R-12/R-14 性质断言
+ * 固定时钟T14:30:05+08:00；random/roll 具体值不进 golden（R-12/R-14 性质断言
  * 见 [TavernMacroResolverTest]）；pick 确定种子进 golden。
  */
 class TavernMacroResolverGoldenTest {

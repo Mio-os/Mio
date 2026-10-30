@@ -9,7 +9,7 @@ import androidx.navigation3.runtime.NavKey
 import com.mine.minechat.core.designsystem.component.LocalNavForeground
 
 /**
- * 栈顶门控 entry decorator（手势被吞根治层，2026-10-16）。
+ * 栈顶门控 entry decorator。
  *
  * 每个在组合中的 entry（**含转场期间的旧页**）都会被包一层 [LocalNavForeground] provide：
  * 本 entry 的 contentKey == 回退栈顶的 contentKey → true；否则（push 了新页离场中 / 已被

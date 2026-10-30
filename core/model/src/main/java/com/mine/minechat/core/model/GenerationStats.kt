@@ -21,7 +21,7 @@ data class GenerationStats(
 
 /**
  * [GenerationStats] 的纯函数收集器（core:model 纯 Kotlin，JVM 可测）+ token 三项求和
- * （落库时写进既有 usage 列的「任务累计」语义——末轮快照旧语义 2026-10-17 退役）。
+ * 落库时写进既有 usage 列的「任务累计」语义。
  *
  * 轮边界：[onRoundStart] 开一轮（requestCount +1、清本轮首 token 标记）；[onRoundEnd]
  * 收一轮（模型用时累加）。重复调 [onFirstToken] 同轮内幂等（首个才算 TTFT）。

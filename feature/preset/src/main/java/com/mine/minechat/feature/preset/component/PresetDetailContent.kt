@@ -25,10 +25,10 @@ import kotlinx.coroutines.launch
  * 「条目 / 模板 / 参数 / 配置」四页签分发。自 PresetDetailScreen 拆出守 200 行软上限
  * （对齐 RegexEditorSections 先例）；Screen 只持 VM 注入、草稿冲刷时机与页签选中态。
  *
- * 2026-09-26 ④ A批拆包：主件只留骨架 + 页签胶囊条；四页签 when 分发拆 [PresetDetailTabBody]，
+ * ④ A批拆包：主件只留骨架 + 页签胶囊条；四页签 when 分发拆 [PresetDetailTabBody]，
  * 重复四份的 weight(1f)+top padding 归一为 tabModifier 一次求值传入。
  *
- * 2026-10-07 批二语义重排（用户拍板三点）：① 名称输入迁配置页签第一位（条目页签纯列表）；
+ * 批二语义重排（用户拍板三点）：① 名称输入迁配置页签第一位（条目页签纯列表）；
  * ② 条目页签顶栏右上「+」添加（原底部悬浮 AddEntryToolbar 退役，提供商「保存仅配置页」
  * 同款 actions 随 tab 显隐）；③ 添加后滚到新卡位 = 挂载组头(0) + 旧挂载数（listState
  * 宿主持有，页签切换不丢位；原悬浮按钮滚动逻辑平移，偏移随名称头退役 +2 → +1）。
@@ -105,7 +105,7 @@ internal fun PresetDetailContent(
     }
 }
 
-/** 四页签分发（2026-09-26 ④ A批拆包自 PresetDetailContent）：条目 / 模板 / 参数 / 配置。 */
+/** 四页签分发：条目 / 模板 / 参数 / 配置。 */
 @Composable
 private fun PresetDetailTabBody(
     uiState: PresetDetailUiState,

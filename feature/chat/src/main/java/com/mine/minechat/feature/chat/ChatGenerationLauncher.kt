@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 /**
- * 生成协程的登记 / 终态清理 / 错误投递（自 [ChatGenerationHost] 拆出，守 300 行硬上限；2026-09-25）。
+ * 生成协程的登记 / 终态清理 / 错误投递。
  *
  * 它是「在飞生成」的**生命周期**那一半（令牌 → Job → 终局），[ChatTimelineWriter] 是内容那一半
  * （令牌 → 在飞态/落库）。两者都以 [LiveGeneration.replyId] 为句柄，宿主把二者串起来。

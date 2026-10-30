@@ -22,7 +22,7 @@ import com.mine.minechat.feature.workenv.WorkEnvDetailUiState
 
 /**
  * 详情页无状态骨架（自 `WorkEnvDetailScreen` 拆出，守 Screen 200 行门）：套 [SettingsTabsPage]
- * （折叠顶栏 + 键盘 inset 由骨架统一消费），「文件 / 设置」两页签分发拆
+ * （折叠顶栏 + 键盘 inset 由骨架统一消费），「配置 / 文件 / 设置」三页签分发拆
  * [WorkEnvDetailTabBody]，弹层挂载拆 [WorkEnvDetailOverlays]。
  * 「导入文件」入口 = 顶栏右上「+」（仅文件页签显示）；顶栏标题 = 实体名（改名实时跟随，
  * 300ms 防抖落库在 VM）；名称输入框住设置页签第一位。
@@ -43,14 +43,17 @@ internal fun WorkEnvDetailContent(
     onExportClick: () -> Unit,
     onDeleteEnvRequest: () -> Unit,
     onDeleteEnvConfirm: () -> Unit,
-    onRootfsBindClick: () -> Unit,
-    onRootfsBindSelect: (String) -> Unit,
+    onInstallClick: () -> Unit,
+    onReinstallClick: () -> Unit,
+    onInstallUrlChange: (String) -> Unit,
+    onInstallConfirm: () -> Unit,
 ) {
     // 条目三点动作弹层的目标（页面内 UI 局部态：只在「文件页签点三点」与「弹层自身」之间流转）
     var fileMenuFor by remember { mutableStateOf<WorkEnvFileEntry?>(null) }
     SettingsTabsPage(
         title = uiState.name.ifBlank { stringResource(R.string.workenv_detail_title) },
         tabs = listOf(
+            stringResource(R.string.workenv_tab_config),
             stringResource(R.string.workenv_tab_files),
             stringResource(R.string.workenv_tab_settings),
         ),
@@ -58,7 +61,7 @@ internal fun WorkEnvDetailContent(
         onTabSelect = onTabSelect,
         onBack = onBack,
         horizontalPadding = true,
-        topBarActions = { WorkEnvImportAction(visible = uiState.tab == 0, onClick = onImportClick) },
+        topBarActions = { WorkEnvImportAction(visible = uiState.tab == 1, onClick = onImportClick) },
     ) { animatedTab ->
         WorkEnvDetailTabBody(
             uiState = uiState,
@@ -71,8 +74,9 @@ internal fun WorkEnvDetailContent(
             onBreadcrumbClick = onBreadcrumbClick,
             onEntryMore = { fileMenuFor = it },
             onNameChange = onNameChange,
-            onRootfsBindClick = onRootfsBindClick,
-            onExportClick = onExportClick,
+            onInstallClick = onInstallClick,
+            onReinstallClick = onReinstallClick,
+                onExportClick = onExportClick,
             onDeleteEnvRequest = onDeleteEnvRequest,
         )
     }
@@ -84,7 +88,8 @@ internal fun WorkEnvDetailContent(
         onDialogDismiss = onDialogDismiss,
         onDeleteFileConfirm = onDeleteFileConfirm,
         onDeleteEnvConfirm = onDeleteEnvConfirm,
-        onRootfsBindSelect = onRootfsBindSelect,
+        onInstallUrlChange = onInstallUrlChange,
+        onInstallConfirm = onInstallConfirm,
     )
 }
 
@@ -98,7 +103,7 @@ private fun WorkEnvImportAction(visible: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** 两页签分发：文件页签（面包屑下钻 + 条目列表）/ 设置页签（名称 + 基本信息 + 能力档案 + 数据区）。 */
+/** 三页签分发：配置页签（容器状态 + 绑定）/ 文件页签（面包屑下钻 + 条目列表）/ 设置页签（名称 + 基本信息 + 能力档案 + 数据区）。 */
 @Composable
 private fun WorkEnvDetailTabBody(
     uiState: WorkEnvDetailUiState,
@@ -109,12 +114,19 @@ private fun WorkEnvDetailTabBody(
     onBreadcrumbClick: (Int) -> Unit,
     onEntryMore: (WorkEnvFileEntry) -> Unit,
     onNameChange: (String) -> Unit,
-    onRootfsBindClick: () -> Unit,
+    onInstallClick: () -> Unit,
+    onReinstallClick: () -> Unit,
     onExportClick: () -> Unit,
     onDeleteEnvRequest: () -> Unit,
 ) {
-    if (tab == 0) {
-        WorkEnvFilesTab(
+    when (tab) {
+        0 -> WorkEnvConfigTab(
+            uiState = uiState,
+            onInstallClick = onInstallClick,
+            onReinstallClick = onReinstallClick,
+            modifier = tabModifier,
+        )
+        1 -> WorkEnvFilesTab(
             breadcrumb = uiState.breadcrumb,
             entries = uiState.entries,
             onEntryClick = onEntryClick,
@@ -122,11 +134,9 @@ private fun WorkEnvDetailTabBody(
             onEntryMore = onEntryMore,
             modifier = tabModifier,
         )
-    } else {
-        WorkEnvSettingsTab(
+        else -> WorkEnvSettingsTab(
             uiState = uiState,
             onNameChange = onNameChange,
-            onRootfsBindClick = onRootfsBindClick,
             onExportClick = onExportClick,
             onDeleteEnvClick = onDeleteEnvRequest,
             modifier = tabModifier,
@@ -134,7 +144,7 @@ private fun WorkEnvDetailTabBody(
     }
 }
 
-/** 页面弹层挂载：条目三点动作弹层（删除转确认）/ 文件预览 sheet / 两枚删除确认弹窗 / 容器绑定选择器（M3）。 */
+/** 页面弹层挂载：条目三点动作弹层（删除转确认）/ 文件预览 sheet / 两枚删除确认弹窗。 */
 @Composable
 private fun WorkEnvDetailOverlays(
     uiState: WorkEnvDetailUiState,
@@ -144,7 +154,8 @@ private fun WorkEnvDetailOverlays(
     onDialogDismiss: () -> Unit,
     onDeleteFileConfirm: () -> Unit,
     onDeleteEnvConfirm: () -> Unit,
-    onRootfsBindSelect: (String) -> Unit,
+    onInstallUrlChange: (String) -> Unit,
+    onInstallConfirm: () -> Unit,
 ) {
     fileMenuFor?.let { entry ->
         WorkEnvFileActionSheet(
@@ -163,11 +174,12 @@ private fun WorkEnvDetailOverlays(
         onDeleteFileConfirm = onDeleteFileConfirm,
         onDeleteEnvConfirm = onDeleteEnvConfirm,
     )
-    if (uiState.showBindDialog) {
-        ContainerBindDialog(
-            rootfsId = uiState.rootfsId,
-            containers = uiState.containers,
-            onSelect = onRootfsBindSelect,
+    if (uiState.showInstallDialog) {
+        WorkEnvContainerInstallDialog(
+            isReinstall = uiState.installIsReinstall,
+            url = uiState.installUrl,
+            onUrlChange = onInstallUrlChange,
+            onConfirm = onInstallConfirm,
             onDismiss = onDialogDismiss,
         )
     }
@@ -203,8 +215,10 @@ private fun WorkEnvDetailFilesTabPreview() {
             onExportClick = {},
             onDeleteEnvRequest = {},
             onDeleteEnvConfirm = {},
-            onRootfsBindClick = {},
-            onRootfsBindSelect = {},
+            onInstallClick = {},
+            onReinstallClick = {},
+            onInstallUrlChange = {},
+            onInstallConfirm = {},
         )
     }
 }
@@ -227,8 +241,10 @@ private fun WorkEnvDetailSettingsTabPreview() {
             onExportClick = {},
             onDeleteEnvRequest = {},
             onDeleteEnvConfirm = {},
-            onRootfsBindClick = {},
-            onRootfsBindSelect = {},
+            onInstallClick = {},
+            onReinstallClick = {},
+            onInstallUrlChange = {},
+            onInstallConfirm = {},
         )
     }
 }

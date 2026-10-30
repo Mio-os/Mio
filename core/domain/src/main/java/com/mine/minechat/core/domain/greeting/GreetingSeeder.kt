@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /**
- * 开场白播种域用例（懒播种两段式的域规则半段，自 feature:chat ChatGreetingSeeder 下沉，2026-10-20）：
+ * 开场白播种域用例：
  *
  *  - **候选裁决**（[resolveGreetings]）：主开场白空 → **整组不播**（备用非空也不播，对齐 MR）；
  *    逐条独立宏解析（对齐 MR 逐条 resolve，条内 setvar 不跨条污染；上下文对齐 PromptBuilder

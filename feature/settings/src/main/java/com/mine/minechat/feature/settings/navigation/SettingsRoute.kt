@@ -4,7 +4,7 @@ import androidx.navigation3.runtime.NavKey
 import com.mine.minechat.core.model.ThemeColorMode
 import kotlinx.serialization.Serializable
 
-// 设置**主页**路由（旧 SettingsRoute）2026-09-23 起不存在：setting 归 home 第二步后主页降为
+// 设置**主页**路由（旧 SettingsRoute）不存在：setting 归 home 第二步后主页降为
 // home 容器的一个页签（feature/home 的 HomeTab.Settings），**没有路由对象**——页签不是栈上的一页，
 // 唯一入口 = home 底栏「设置」槽（抽屉齿轮已删）。
 // 本文件自此只装设置家族**子页**路由，它们照旧是推出去的独立页。
@@ -21,7 +21,7 @@ data object PreferenceVisualRoute : NavKey
 @Serializable
 data object PreferenceChatRoute : NavKey
 
-/** 偏好设置·布局子页（2026-10-24：聊天下方、通用上方） */
+/** 偏好设置·布局子页 */
 @Serializable
 data object PreferenceLayoutRoute : NavKey
 

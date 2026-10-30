@@ -4,7 +4,7 @@ import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
 /**
- * 派发上下文（归属修正 2026-10-22，取证见 `design/功能/工具异步/方案.md` 修订块）：
+ * 派发上下文：
  * 一次「带工具回环的生成」在协程上下文里携带的「我正在哪条会话里干活」。
  *
  * 子代理派发工具（agent_run）的**父归属**与**出生锚**从这里读，

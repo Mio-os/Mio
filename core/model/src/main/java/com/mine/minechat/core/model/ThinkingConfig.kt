@@ -6,11 +6,11 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /*
- * 思考（推理强度）配置：**按 API 协议各存一份**（2026-10-13 用户拍板）。
+ * 思考（推理强度）配置：**按 API 协议各存一份**。
  *
  * 为什么按协议分家：三家「思考强度」的 wire 表示互不兼容——OpenAI 系顶层 `reasoning_effort`、
  * Gemini 是 `generationConfig.thinkingConfig.thinkingLevel`、Claude 是 `thinking.budget_tokens`。
- * 一份模板喂三家必然有一家 400（2026-10-13 真机 400 实证：Gemini 收到顶层 `reasoning_effort`
+ * 一份模板喂三家必然有一家 400（真机 400 实证：Gemini 收到顶层 `reasoning_effort`
  * 被 proto-JSON 解析器硬拒）。故默认模板 / 档位表 / 选中位三者一律按 [ProviderType] 各一份。
  *
  * 存储口径：`assistant` 三列各存一份 JSON，**空串 = 未配置 = 跟随该协议默认**（不把默认烧进库，
@@ -29,7 +29,7 @@ const val OPENAI_THINKING_TEMPLATE = "{\n  \"reasoning_effort\": \$think\n}"
  *
  * ⚠ 档位值域是**官方枚举的小写形态**（`minimal/low/medium/high`，官方文档示例即小写）。
  * 仅支持 Gemini 3.x 及以上；2.5 系用的是 `thinkingBudget`，本期不接。
- * 各模型支持集不同（**2026-10-13 真机矩阵实证**：`minimal` 在 **3.7 Flash / 3.8 Flash 硬 400**
+ * 各模型支持集不同（**真机矩阵实证**：`minimal` 在 **3.7 Flash / 3.8 Flash 硬 400**
  * `Thinking level MINIMAL is not supported for this model`，但在 3.5 Flash-Lite / 3.1 Flash-Lite /
  * 3 Flash Preview 均可用；`low`/`medium`/`high` 全绿）——
  * 按用户口径「错了让用户自己改，我们没错」，这里不做模型级校验、不按模型名裁档位。
@@ -62,7 +62,7 @@ val OPENAI_THINKING_LEVELS: List<ThinkingLevel> = listOf(
 )
 
 /**
- * Gemini 默认档位表：默认（null）/ 最小 / 低 / 中 / 高 —— 共五档（2026-10-13 用户拍板）。
+ * Gemini 默认档位表：默认（null）/ 最小 / 低 / 中 / 高 —— 共五档。
  * 「默认」档**不能叫「关闭」**：Gemini 3.1 Pro / 3 Flash 不支持关思考，该档的真实语义是
  * 「不发 thinkingLevel = 用模型默认强度」（3.1 Pro 默认 high、3.8 Flash 默认 medium）。
  */

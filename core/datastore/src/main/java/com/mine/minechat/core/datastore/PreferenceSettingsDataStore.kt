@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 
 /**
- * 偏好开关域的 DataStore 读写（2026-10-14 自 [SettingsDataStore] 拆出独立域仓——后者行数触 300 硬门，
+ * 偏好开关域的 DataStore 读写（自 [SettingsDataStore] 拆出独立域仓——后者行数触 300 硬门，
  * 且偏好域新增 SP 镜像后自成一体：十六键 + 流 + 镜像 + 十六个 setter 全套）。
  * 与 SettingsDataStore 共用同一份 settings Preferences DataStore 文件（`Context.settingsDataStore`
  * internal 共享），不直接暴露给 app，只经 SettingsRepositoryImpl 调用。

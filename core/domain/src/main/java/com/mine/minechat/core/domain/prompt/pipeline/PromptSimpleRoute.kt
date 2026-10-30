@@ -61,7 +61,7 @@ internal object PromptSimpleRoute {
         }
 
         // ── 7. 最终宏（跨消息共享变量表；user 消息一律换 last_user，同 build 步骤 10）──
-        // ⚠ 结构化历史行跳过（2026-10-28）：带工具配对/思考签名的行改正文即 400。
+        // ⚠ 结构化历史行跳过：带工具配对/思考签名的行改正文即 400。
         ctx.input = lastUser
         eng.feedChat(msgs.map {
             MacroChatMessage(

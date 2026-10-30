@@ -33,7 +33,7 @@ private val CardMetaSpacing = 16.dp
 /**
  * 单条请求气泡：方法+时间 / URL（等宽两行）/ 状态码+耗时 / 错误行。
  * 状态码 2xx 用 primary、其余用 error；未收到响应且无错误 = 进行中。
- * 2026-09-26 ④ A批拆包：方法+时间行拆 [LogMethodTimeRow]、状态码+耗时行拆 [LogMetaRow]；
+ * ④ A批拆包：方法+时间行拆 [LogMethodTimeRow]、状态码+耗时行拆 [LogMetaRow]；
  * Card/Column 骨架与 URL、错误行留守主件（timeFormat 归一 remember 一处，下传格式器）。
  */
 @Composable

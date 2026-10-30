@@ -38,8 +38,8 @@ private val profileAvatarSize = 88.dp
  * 用户资料页：头像 / 用户名 / 用户设定，直接编辑。
  * 套 SettingsPage 骨架（IME inset 内置）；名称/设定为草稿态——无保存按钮，
  * 任何离开路径（顶栏返回 / 系统返回）统一 saveIfDirty 冲刷落库（对齐世界书详情页）；
- * 头像即选即落盘。与 home 设置页签顶部的用户头（feature/settings，2026-09-24 自 chat 抽屉迁入）
- * 经 [UserProfileSharedKeys] 配对做共享元素转场（**2026-09-25 用户拍板：只有头像飞，名称已退出共享**）。
+ * 头像即选即落盘。与 home 设置页签顶部的用户头
+ * 经 [UserProfileSharedKeys] 配对做共享元素转场。
  */
 @Composable
 fun UserProfileScreen(
@@ -65,7 +65,7 @@ fun UserProfileScreen(
             onBack()
         }
     }
-    // 栈顶门（2026-10-16 手势被吞根治）：push 子页转场期间本页仍组合中，手势会被无条件
+    // 栈顶门：push 子页转场期间本页仍组合中，手势会被无条件
     // enabled 的 BackHandler 抢去吞掉——以 [LocalNavForeground] 加门，非栈顶时禁用
     BackHandler(enabled = LocalNavForeground.current) { saveAndBack() }
 

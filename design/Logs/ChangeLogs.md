@@ -1,7 +1,389 @@
+## 2026-10-30 · 新：`core:network` 传输层模块化设计稿（纯文档，未动代码）
+
+- **用户拍板方向**：`core:network` 要模块化——「加第 N 个能力不再抄第 N 份 HTTP 样板」；并要求先出技术文档看清分层与调用链再动代码。
+- **产出** = `design/功能/网络传输层模块化/方案.md`：四层职责（Transport / Codec / Capability / Persistence）+ 依赖方向（capability→codec→transport，单向无环）+ **19 文件归属表** + **无中心网关的调用链**（分派只在能力入口一次）+ **L1/L2/L3 三级扩展模型**（硅基流动 TTS / MiniMax TTS / 火山 TTS 三次真实文档演练）+ B1–B6 批次与验收。
+- **实测取证（非推断）**：`core:network` 主源 19 文件 **2057 行** + 测试 14 文件 1811 行（⚠ 纠正早期「约 1000 行」的少计）；`baseUrl` ×3 逐字相同、`post()` ×3、Bearer 头 ×4；**新发现 Anthropic/Gemini 鉴权双写**（`ClaudeStreamFormat:37-38` ↔ `RemoteModelRepositoryImpl:99-101`，`anthropic-version` 漂移即「聊天通、取模型列表 400」）。
+- **不可上提的运行时约束四条**（均以源码注释/KDoc 为据入档）：同步 `execute()`（Dispatcher `maxRequests` 只拦 `enqueue`）/ 取消看门狗（禁 `Job.invokeOnCompletion`、`onCancelling=true` 属 InternalCoroutinesApi 编译拒绝）/ 动态超时 120s→60s 住在解码循环内 / 超时跟调用方走（`derived(readTimeoutSeconds)`）；另：`OkHttpClient` 被 `core:tools` 与 Coil 按类型直取 ⇒ Transport 不能是唯一入口。
+- **帧解码边界定死**：可抽 = `SseFrameDecoder.decode(String): SseFrame` 纯函数（行→帧，无 IO/无状态/无超时/无取消）；不可抽 = `readUtf8Line` + 超时收窄 + `ensureActive` 三者耦合体，留在 Chat 主干。
+- **明确排除**：`RetryPolicy`（无任一能力适合自动重试）/ `RequestContext`（`ChatStreamRequest` 已带 provider+modelId+extraBody）/ 全局 `provider/` 层（3/5 能力只有一种协议）/ 统一响应体生命周期（外部消费者不受管辖）。
+- **前置硬条件**：动态超时切换、半路 EOF 截断两个机制**当前无测试**，动主干前必须先补（B5），否则 B4 裸奔。
+- **文档**：FILETREE 功能档案区加一行；全局台账挂 **#60**。**未改任何源码、未出包**。
+
+## 2026-10-30 · 新：语音服务 M1——`feature:voice` 模块骨架 + 设置功能配置入口（未出包）
+
+- **用户拍板**：语音暂时全走云端；TTS 只提供 HTTP（永不内置本地引擎，自部署走同一条路）；ASR 日后可能挂几十兆量级的本地模型，故**模块按「语音」建、不按 TTS/ASR 拆两个**。
+- **新模块 `feature:voice`**（第 19 个 feature）：`VoiceUiState`（ttsEndpoint/ttsVoice/asrEndpoint + `ttsConfigured`/`asrConfigured` 派生判据 = 地址非空）、`VoiceViewModel`、`VoiceScreen` 薄壳、`component/VoiceContent`（`SettingsPage` 骨架 + 两个服务分区〔语音合成 / 语音识别〕+ 灰色「未接入」尾注）、`navigation/VoiceRoute`、`di/VoiceModule`、strings.xml、空壳 manifest（**不申请任何权限**——录音权限与前台服务类型后置到录音功能落地那版）。
+- **图标**：新增自绘 `Ic_Settings_Voice`（五根声波条，包围盒中心 (12,12)、最长边 18）+ `AppIcons.Settings_Voice` 一行；设置功能配置末位入口「语音 · 云端语音合成与识别」。
+- **接线四处**：`settings.gradle.kts` include + `app/build.gradle.kts` 依赖 + `AppModules.includes(voiceModule)` + `SettingsNavEntries`（`entry<VoiceRoute>` + `HomeSettingsSlot.onVoiceClick`，经统一推栈函数 ⇒ 缩放对闸门自动正确）；`SettingsScreen` / `SettingsFeatureGroup` 各加一个 `onVoiceClick` 参数与预览占位。
+- **影响**：仅新增入口与空页，**零 schema、零既有逻辑变化**；features 18 → 19（`CLAUDE.md` / `architecture.md` 两处计数同步）。
+- **验证**：`:feature:voice:compileDebugKotlin`、`:app:compileDebugKotlin` 绿；`lineGate` 硬门绿（本模块无单测源集，以编译＋硬门为准）；**未出包、未装机**。
+- **文档**：新建 `design/功能/语音服务/方案.md`（D1–D6 + M1/M2 设计 + 验收清单）；FILETREE 同步（feature 树 / 图标原料 81 / AppIcons / SettingsGroups / SettingsScreen / SettingsNavEntries / settings.gradle.kts 模块计数 / 功能档案区）；全局台账挂 #59。
+
+## 2026-10-30 · 修：滚动回弹开关关不掉（provides null 不够）+ 二进制外部打开要等十几秒 + 出包 20261030-01-07
+
+### 1. 滚动回弹「默认关闭却一直在回弹」（用户实测）
+- **根因（API 语义错判）**：Compose Foundation 1.12 的 `ScrollableDefaults.overscrollEffect()` 取值顺序是
+  **先读 `LocalOverscrollFactory`，为 null 时回落到旧机制 `LocalOverscrollConfiguration`**
+  （`AndroidOverscroll_androidKt.defaultOverscrollFactory` 接收 `CompositionLocalAccessorScope` 正是为此）。
+  而 `LocalOverscrollConfiguration` 默认值**仍开启回弹** ⇒ `provides null` 只是把控制权交还旧机制，**照旧弹**。
+- **修法**：新增 `NoOverscrollFactory`（designsystem/theme）——一个**真实存在但什么都不做**的 factory：
+  `applyToScroll` 原样透传、`applyToFling` 原样交还、`isInProgress` 恒 false、`effectModifier` 为空 Modifier
+  （等价 Foundation 包私有的 `ScrollableDefaults.NoOpOverscrollEffect`，该类不可引用故自建）。
+  主题层 `scrollBounce=false` 时 provide 它而非 null。
+- **踩坑记录**：`OverscrollFactory` 接口把 `equals`/`hashCode` **声明为抽象成员**，Kotlin `object` 不会自动继承 ⇒ 必须显式实现。
+
+### 2. 点 `bin/arch` 要等一二十秒才弹出（用户实测）
+- **根因（协程被取消重启）**：`LaunchedEffect(uiState.pendingOpenFile)` 内**先** `onOpenExternallyConsumed()`
+  **再**做导出与 `startActivity`。清位使 `pendingOpenFile` 变 null ⇒ key 变化 ⇒ **正在跑的协程被取消重启**，
+  导出/拉起落在取消点之后 ⇒ 表现为「点了很久才弹」。
+- **修法**：**先快照 target → 再清位 → 最后干活**；并把「导出 + FileProvider + startActivity」整体包进
+  `withContext(NonCancellable)`，保证即便上游重组也跑完（否则会出现「已清位但没弹窗」的静默吞掉）。
+
+- **验证**：`:app:compileDebugKotlin` 绿；`lineGate` 硬门绿；`:feature:workenv` / `:feature:settings` / `:core:workenv` 单测全绿；`:app:assembleRelease` 绿。
+- **包**：`minechat-release-20261030-01-07.apk`（10,115,239 字节），归档 `装机包/`；`adb install -r` **Success**（数据保留，设备 ca772abf）。
+## 2026-10-30 · 修：二进制文件预览卡死闪退（`bin/arch`）+ 滚动回弹开关“死开关” + 出包 20261030-01-00
+
+### 1. 二进制文件当文本渲染 ⇒ 主线程爆算卡死（用户报障：点进 `bin/arch` 卡住后闪退、无 Java 栈）
+- **根因**：`ContainerRootView.readText` 不判类型，`total <= 512K` 直接 `file.readText()` 把 **ELF** 当 UTF-8 读成超长乱码串；`WorkEnvFilePreviewSheet` 又把它塞进**单个 `Text`**（等宽 + `SelectionContainer` + `verticalScroll`）⇒ Compose 排版海量无换行字符，主线程爆算 ⇒ ANR/OOM 被系统杀掉，**没有异常栈**。
+- **rikkahub 对照**（实测 `WorkspaceDetailPage.kt:288-304`）：它按 `WorkspaceFileType` 分流，`OTHER` 一律 **导出到缓存 → FileProvider → `ACTION_VIEW` 交系统打开**，宿主从不渲染二进制。
+- **修法（对齐 rikkahub）**：
+  1. `ContainerRootView.readText` 开头加 `looksBinary()`（读头 8KB，**出现 NUL 即判二进制**；ELF 首页命中，纯文本含中文/CRLF 不会误判）⇒ 回 `WorkEnvFileText(binary = true, text = "")`，**不产出文本**。
+  2. 新增 `ContainerRootView.exportTo(relPath, dest)` 原样字节复制（不解码）；`WorkEnvFileRepository.exportTo` 接口 + 实现 + 两份测试 fake 同步。
+  3. `WorkEnvDetailViewModel.onEntryClick` 分流：二进制 ⇒ 发 `pendingOpenFile`（relPath + 名）事件，不做 `readText` 渲染。
+  4. `WorkEnvDetailScreen` 消费事件：导出到 `cacheDir/workenv_open/` → `FileProvider.getUriForFile` → `ACTION_VIEW` + `FLAG_GRANT_READ_URI_PERMISSION` → `createChooser`；无 App 可处理时**给可读提示**（rikkahub 是静默 `runCatching`，这里补回音）。**FileProvider/`file_paths.xml` 早已存在，未新增任何 XML**。
+  5. 兜底：预览弹层 `Text` 加 `PREVIEW_RENDER_MAX_CHARS = 200_000` **渲染硬截断**，超限显示「仅显示前 N 个字符」——任何漏网长串都不会再拖死主线程。
+- **顺带**：`WorkEnvDetailUiState` 新增 `PendingOpenFile` / `WorkEnvPreview.binary`。
+
+### 2. 滚动回弹开关点不动（用户报障：像死开关）
+- **根因**：`SettingsViewModel` 的 `uiState` 映射**漏了 `scrollBounce = effect.scrollBounce`**（骨架回退时 `git checkout` 覆盖文件冲掉了这条）⇒ toggle 虽成功写库，`uiState.scrollBounce` 永远是默认 `false`，开关点击后被流立即打回，表现成死开关。
+- **修法**：补回映射。**加防回归测试** `滚动回弹开关的真值必须回流到 uiState`（Note：`uiState` 是 `WhileSubscribed`，测试须先订阅再断言，已按此写）。
+- **核查**：`SettingsDataStore`（key/读/写）、`EffectMirror`、`SettingsRepository` 接口+实现、`MainActivity` 传参、`MineChatTheme` 的 `LocalOverscrollFactory` 闸门**全部完好**，只缺这一处映射。
+
+- **验证**：`:app:compileDebugKotlin` 绿；`lineGate` 硬门绿（`WorkEnvDetailViewModel` 压到 300 内）；`:feature:workenv` / `:core:workenv` / `:feature:settings` 单测全绿；`:app:assembleRelease` 绿。
+- **包**：`minechat-release-20261030-01-00.apk`（10,114,415 字节），归档 `装机包/`；`adb install -r` **Success**（数据保留，设备 ca772abf）。
+## 2026-10-30 · 修：工作环境文件面面包屑多一个斜杠（`/ /lib/apk`）+ 出包 20261030-00-28
+
+- **用户报障**：面包屑显示成 `/ /lib/apk`，路径里多出一个斜杠。
+- **根因**：`WorkEnvBreadcrumb` 旧实现「**根段 `/` 单独渲染** + **每个子段自带前导斜杠**（`/$name`）」。停在 `/lib/apk` 时拼出来 = `/` + `/lib` + `/apk` = **`//lib/apk`**，视觉上就是 `/ /lib/apk`（`relPath` 本身无前导斜杠，如 `lib/apk`，不是数据脏）。
+- **修法（组件内重构，不动数据层/VM）**：根斜杠 `"/"` 恒显示且可点回容器根（`onBreadcrumbClick(-1)`）；**子段只渲染段名**，段间由 `index > 0` 时单独插一个斜杠 Text。拼装结果：`/` + `lib` + `/` + `apk` = **`/lib/apk`**，结构上不可能再产生 `//`。点击语义保持：根斜杠回 `/`、中间段回该层、末段（当前目录）不可点。
+- **验证**：`:feature:workenv` 编译 + 单测绿；`:app:compileDebugKotlin` 绿；`lineGate` 硬门绿；`:app:assembleRelease` 绿。
+- **包**：`minechat-release-20261030-00-28.apk`（10,112,503 字节），归档 `装机包/`；`adb install -r` **Success**（数据保留，设备 ca772abf）。
 # ChangeLogs — MineChat 更改历史
 
 > 每次任务完成后在此追加一条记录（最新在上）。抓要点：改了什么、影响了什么逻辑，不过简也不过繁。
 > 本规矩权威指针：触发纪律 = design/claude/ops.md §3，条目格式 = design/claude/docs-rules.md §5.1（2026-09-21 起强制；原 CLAUDE.md §9 → 2026-09-22 拆分迁入 ops.md → 2026-09-28 文档框架整改，格式条款迁 docs-rules.md）。
+
+## 2026-10-29 · 回退「全局 LazyColumn 骨架」→ 恢复 `Column + verticalScroll`（修崩溃）+ 出包 20261029-23-36
+
+- **回滚点**：`rollback-20261029-tabspage-lazy-scroll`（该点即回退目标，骨架原版逐字恢复）。
+- **崩溃（用户实测）**：创建工作区后逐个删除，**`IllegalStateException: Vertically scrollable component was measured with an infinity maximum height constraints`**（main 线程、`dispatchDraw` 链路）。
+- **根因**：上一轮把 `SettingsPage`/`SettingsTabsPage` 的内容槽包进 `LazyColumn { item { Column(...) } }`。`LazyColumn` 的 **item 高度约束是无限的**；而项目里**有 10+ 个页面的内容体自带 `verticalScroll`**（`SettingsScreen` / 知识库两页签 / 预设四页签 / 本地工具 / 助手思考页 / 提供商配置 / 全局配置 / 记忆页…）。**同方向滚动容器嵌套 + 子容器尺寸无界 ⇒ 直接抛异常**。
+- **裁决（用户 + 外部评审一致）**：回退到 `Column + verticalScroll`。理由——**统一的是公共布局，不是必须统一主体滚动容器**；异质页面（参数配置 / 预设编辑 / 知识库 / 大列表）由页面自己决定滚动是清晰低风险的分工；「每页多写一行」不是设计缺点，但**不能为了消灭这一行而引入一个迫使大量页面破例的抽象**。
+- **技术纠正（评审指出，我原表述不准）**：不是「输入框/内嵌滚动必然与 LazyColumn 冲突」。`TextField`（`CursorFollowTextField` 自带 `scrollState` + `maxLines` 限高）与有限高度的内嵌滚动区**本来可以正常协作**；**真正致命的条件只有「同方向 + 子容器无界」**。
+- **实际改动**：`SettingsPage.kt` / `SettingsTabsPage.kt` 逐字恢复回滚点版本（`Column + optional verticalScroll`）；删 `SettingsTabScrollSlots.kt`；9 处调用点恢复原 `contentScrollable = …isNotEmpty()` 条件；三个 Body（预设/世界书/正则）恢复纯 `Column` 并清过时注释与 import；`MemoryContent` / `GlobalConfigContent` 的 `contentScrollable` 参数调用随页签骨架回退一并撤除。
+- **保留（本轮成果不受影响）**：设置入口整合（提示注入 / 工具集合 / `XxxListHost` 抽取 / 顶栏「+」按页签分令牌）、**滚动回弹开关**（`EffectSettings.scrollBounce` 默认关 + 主题层 `LocalOverscrollFactory`）、容器 1:1、配置页签、文件面容器根视野（含面包屑）。
+- **验证**：`:app:compileDebugKotlin` 绿；`lineGate` 硬门绿；`:feature:memory` / `globalconfig` / `knowledge` / `preset` / `workenv` / `settings` 单测全绿；`:app:assembleRelease` 绿。
+- **包**：`minechat-release-20261029-23-36.apk`（10,112,371 字节），归档 `装机包/`；`adb install -r` **Success**（数据保留，设备 ca772abf）。
+## 2026-10-29 · 新增「滚动回弹」开关（默认关，全局一闸）（不出包）
+
+- **用户裁定**：①「感觉太弹了」；②开关放**外观 → 效果**分区（该区已有头像涌动/消息动画/毛玻璃，同属视觉手感）；③**默认关闭**。
+- **实现（全局一闸，主题层注入）**：`MineChatTheme` 新增 `scrollBounce: Boolean = false`，内部 `CompositionLocalProvider(LocalOverscrollFactory provides if (scrollBounce) LocalOverscrollFactory.current else null)`——**关 = 提供 null factory**（Compose 语义 = 不装任何 overscroll 效果）⇒ 全局所有 `LazyColumn`/`verticalScroll` 变**硬边界**：滚到头到哪停哪、无拉伸光效、无回弹。**与 rikkahub 同款做法**（它 `Theme.kt:105` 就是 `LocalOverscrollFactory provides null`）。
+- **接线链（5 层）**：`EffectSettings` +`scrollBounce: Boolean = false` → `SettingsDataStore`（key `scroll_bounce` + `setScrollBounce`）→ `EffectMirror`（首帧即真值、不闪）→ `SettingsRepository` 接口/实现 → `SettingsViewModel.onScrollBounceToggle`（只写仓库、真值经流回流，与其它动效开关同款）+ `SettingsUiState.scrollBounce` → `MainActivity` 读 `effectSettings` 传 `MineChatTheme(scrollBounce=...)`。
+- **UI**：外观 → 效果分区新增「**滚动回弹**」开关（副标题「关闭 = 滚到头是硬边界，不弹；开启 = 有弹性回弹与拉伸光效」）。
+- **测试**：新增 `滚动回弹开关只写仓库不本地改state`（断言 toggle 落库）；`SettingsViewModelTest` 的 fake 补 `setScrollBounce` + 记账字段。
+- **验证（不出包）**：`:feature:settings` 单测绿；`:core:datastore` / `:core:repository` 绿；`:app:compileDebugKotlin` 绿；`lineGate` 硬门绿。**未 assemble / 未装机**。
+## 2026-10-29 · 修：LazyColumn 骨架两处硬伤（长页只渲染一屏 + 9 处空态仍关滚动）+ 出包 20261029-23-07
+
+- **用户两次报障**：①「聊天/偏好/外观页超过一屏的内容不渲染、滚不动」；②「知识库、全局记忆、工作环境空态仍然不能拖——改了个寂寞」。
+- **硬伤一（我引入的真 bug）**：`fillParentMaxHeight()` 把 LazyColumn 的 item **高度锁死为一屏**，超长内容被裁掉。**改法 = `BoxWithConstraints` 在 LazyColumn 外取视口高 + `heightIn(min = 视口高)`** —— 短内容撑满一屏（保持可拖、标题能折叠），长内容自然增高（正常滚动、绝不裁切）。`SettingsPage` 与 `SettingsTabScrollSlots` 两处同修。
+- **硬伤二（漏改）**：9 处调用点仍然按旧思路传 `contentScrollable = xxx.isNotEmpty()`——**空态即关滚动**，所以空页面依旧拖不动。全部改为不再传（恒走骨架 LazyColumn）：知识库 / 助手列表 / 助手备选开场白 / 预设列表 / 正则组 / 世界书 / 工作环境列表 / 助手 MCP 工具 / 会话 MCP 工具。
+- **保留的 `false`（6 处，必须）**：系统提示词 / 全局配置 / Logcat / 记忆页 / 提供商列表 / 正则列表 / MCP 列表——它们**内部自带 LazyColumn 或页级 verticalScroll**，外层再套会**同向嵌套崩溃**。
+- **验证**：`:app:compileDebugKotlin` 绿；`lineGate` 硬门绿；`:feature:memory` / `knowledge` / `workenv` / `preset` / `assistant` / `tools` 单测全绿；`:app:assembleRelease` 绿。
+- **包**：`minechat-release-20261029-23-07.apk`（10,113,939 字节），归档 `装机包/`；`adb install -r` **Success**（数据保留，设备 ca772abf）。
+## 2026-10-29 · 全局骨架改 LazyColumn（设置页恒可滚，折叠顶栏永远能收）+ 出包 20261029-22-58
+
+- **回滚点**：`rollback-20261029-tabspage-lazy-scroll`。
+- **用户令**：「全局全部都使用 LazyColumn——它本来就是为了自动处理可滚动内容；Column 是给静态页用的。我们现在基本全是可滚内容、以后还要加东西，所以全局都用 LazyColumn，**不要添加太多逻辑，简单有效**」。
+- **`SettingsPage`（49 调用点）**：`Column + verticalScroll` → **`LazyColumn { item { Column(fillParentMaxHeight) } }`**。内容仍以 `ColumnScope` 契约承载 ⇒ **各页 `weight(1f)` / `fillMaxSize()` 语义逐字保留、49 个调用点零改动**。根因说明：`Column+verticalScroll` 在内容短于视口时**连 overscroll 都没有**，折叠顶栏永收不起（「有默认预设却滑不动」）；`LazyColumn` 天生恒可滚。
+- **`SettingsTabsPage`（14 调用点）**：三处内容槽（无页签 / Pager / AnimatedContent）统一改为 `LazyColumn` 包裹；两个可滚槽抽 `SettingsTabScrollSlots.kt`（守 300 行门）。
+- **⚠ 同向嵌套逃生口（必需）**：Compose 禁止 LazyColumn 垂直嵌套。故保留 `contentScrollable` 语义反转——**默认 true = 骨架提供 LazyColumn**；**传 false = 页面自持滚动容器，骨架只给有界 Box/Column**。已显式传 false 的 7 处：系统提示词 / Logcat / 提供商列表 / 正则列表 / MCP 列表（`SettingsPage`）+ **记忆页（`MemoryReorderableList` 内部是 LazyColumn）/ 全局配置（Pager 页级 verticalScroll）**（`SettingsTabsPage`）。
+- **回退**：上一版给 `PresetBody`/`WorldBookBody`/`RegexGroupBody` 打的 `BoxWithConstraints + heightIn(min=视口)` 补丁**全部撤销**（骨架已接管，留着是双份滚动）。
+- **验证**：`:app:compileDebugKotlin` 绿；`lineGate` 硬门绿；`:feature:memory` / `globalconfig` / `knowledge` / `preset` / `provider` / `tools` / `worldbook` / `regex` / `workenv` 单测全绿；`:app:assembleRelease` 绿。
+- **包**：`minechat-release-20261029-22-58.apk`（10,111,727 字节），归档 `装机包/`；`adb install -r` **Success**（数据保留，设备 ca772abf）。
+## 2026-10-29 · 修：提示注入页「有默认预设却滑不动」（页签内容未自备滚动）+ 出包 20261029-22-34
+
+- **用户报障**：提示注入 → 预设页**明明有内置「默认预设」一条，却无法上滑**（标题折叠不触发）；对照助手页能滑。
+- **根因（代码实证）**：`SettingsTabsPage` 的**页签形态只给内容槽 `fillMaxSize()`，不提供滚动**——滚动是**内容体的责任**（骨架自带的 Preview 就是 `weight(1f)+verticalScroll` 的示范）。而聚合页复用的三个 Body 是「裸 Column」，**没有套滚动** ⇒ 桌面高度不足一屏 ⇒ 拽不动。助手页能滑是因为 `Builtin.assistants` 播了多条、内容超过一屏，**不是机制差异，是条目数差异**。
+- **修法**：`PresetBody` / `WorldBookBody` / `RegexGroupBody` 的非空分支改 **`BoxWithConstraints` + `heightIn(min = maxHeight)` + `verticalScroll`**——关键是 **heightIn 补足一屏**：Compose 里内容短于视口时 `verticalScroll` **无可滚距离**（不是被禁用），顶栏折叠永不触发，这才是「一条记录滑不动」的真因。空态分支仍是 `EmptyStateHint(fillMaxSize)` 双轴居中、不滚（空态无需折叠）。
+- **验证**：`:feature:preset` / `:feature:worldbook` / `:feature:regex` 单测绿；`:app:compileDebugKotlin` 绿；`lineGate` 硬门绿；`:app:assembleRelease` 绿。
+- **包**：`minechat-release-20261029-22-34.apk`（10,110,739 字节），归档 `装机包/`；`adb install -r` **Success**（数据保留，设备 ca772abf）。
+## 2026-10-29 · 设置页入口整合：提示注入 + 工具集合（新建入口回顶栏）+ 出包 20261029-22-22
+
+- **回滚点**：`rollback-20261029-tools-prompt-injection-merge`（动手前已打）。
+- **用户裁定**：①「服务配置」加一个气泡叫**提示注入**（沿用预设图标），进去底部三段 = **预设（默认第一）/ 世界书 / 正则表达式**；②「功能配置」沿用 MCP 图标出一个**工具集合**，进去底部两段 = **本地工具（默认第一）/ MCP**；③「仅仅改变入口，其他 feature 一律不变，只加子路径」。
+- **新增两页**：
+  1. `ToolsHubScreen`（feature:tools，~110 行）：`SettingsTabsPage` + 两段页签；MCP 段复刻独立页的新增/动作/删除三弹层。
+  2. `PromptInjectionScreen`（**app 壳**，~85 行）：`SettingsTabsPage` + 三段页签。**必须住 app**——三页分属 `feature:preset`/`worldbook`/`regex`，架构铁律禁止 feature 互依赖，只有壳能聚合。
+- **为聚合而做的拆分（最小侵入）**：三个列表页各自抽出**无骨架内容体**供页签复用——`PresetBody` / `WorldBookBody` / `RegexGroupBody`（均 `public`，因跨模块可见）；`McpServersContent(embedded=true)` 分支；`LocalToolsContent`。原独立页保留、行为不变（**只有 MCP 的 `SettingsPage` 包裹被条件化**）。
+- **入口收口（设置页）**：服务配置 **5 入口 → 3**（助手/提供商/**提示注入**）；功能配置 **工具+MCP 两入口 → 一入口「工具集合」**（图标沿用 MCP）。`onMcpClick` / `onWorldBookClick` / `onRegexClick` 三个回调从 `SettingsScreen`/`SettingsServiceGroup`/`SettingsFeatureGroup` 全链退役。
+- **路由**：新增 `ToolsHubRoute`（feature:tools）+ `PromptInjectionRoute`（app 壳内定义）。原 `LocalToolsRoute`/`McpServersRoute`/`PresetRoute`/`WorldBookRoute`/`RegexGroupRoute` **全部保留**（详情页跳转仍用）。
+- **聚合页交互接入（用户令「接入，只是接口变了」）**：把三个独立页的**逻辑薄壳**整块抽成宿主，独立页与聚合页签共用同一份 VM/弹层/SAF 逻辑——
+  `PresetListHost`（feature:preset/component，新）/ `WorldBookListHost`（feature:worldbook/component，新）/ `RegexGroupListHost`（feature:regex/component，新）；
+  原 `PresetScreen`/`WorldBookScreen`/`RegexGroupScreen` 瘦成「koinViewModel + 一行 Host 调用」。
+  宿主签名 = `(viewModel, onXxxClick, onBack: (() -> Unit)? = null, embedded: Boolean = false)`——**只有接口变了**：`onBack` 可空（页签无自己的返回头）、`embedded` 控制是否套骨架。
+- **新建入口（用户二次纠正：必须在右上角）**：聚合页 `topBarActions` 挂「+」，**按当前页签分令牌**（`presetToken`/`bookToken`/`regexToken` 各自独立自增）驱动对应 Host 的 `createToken` 打开各自新建弹窗——**互不串窗**；Host 侧 `LaunchedEffect(createToken){ if (>0) showCreateDialog = true }`。此前「挂列表体上方一行」的 `EmbeddedAddButton` 方案已整体删除（连公共件一起删）。工具集合页 `tab==1`（MCP）时顶栏出「+ 添加服务」，本地工具段无新建语义故不出。
+- **三点菜单与导入导出**：随宿主整块复用，**零改动**（复制/重命名/导出/删除/导入全在原逻辑里）。
+- **验证**：`:feature:settings` / `:feature:tools` / `:feature:preset` / `:feature:worldbook` / `:feature:regex` 单测全绿；`:app:compileDebugKotlin` 绿；`lineGate` 硬门绿；`:app:assembleRelease` 绿。
+- **包**：`minechat-release-20261029-22-22.apk`（10,110,535 字节），归档 `装机包/`；`adb install -r` **Success**（数据保留，设备 ca772abf）。
+## 2026-10-29 · 文件面包屑改为「紧凑容器路径 + 分段可点」（`/workspace/docs`）（不出包）
+
+- **用户裁定（两拍）**：①原来「根段 `/` + 当前目录」分开显示不对，应显示**完整当前路径**；②最终形态 = **紧凑无空格**（`/workspace/docs`），但**点路径里的哪一段就跳到那一层**（先做这版，空格分隔留作可选）。
+- **改法**：`WorkEnvBreadcrumb` 从「根 Text + ` / ` 分隔符 + 各段 Text」改为 **横排段文本、每段自带前导斜杠**——根段 `/`、子段 `/workspace`、`/docs`…，段间零间隙 ⇒ 拼起来就是一条完整路径 `/workspace/docs`；每段各自 `clickable`：点 `/` 回容器根、点 `/workspace` 回数据区、点 `/docs` 回该层，**末段 = 当前目录不可点**（颜色用 onSurface 区分，祖先段 primary）。
+- **连带清理**：`workenv_breadcrumb_root` 字符串退役（根段改为硬编码 `/`）。
+- **验证（不出包）**：`:feature:workenv:compileDebugKotlin` 绿；`:feature:workenv:testDebugUnitTest` 绿；`:app:compileDebugKotlin` 绿；`lineGate` 硬门绿。**未 assemble / 未装机**。
+## 2026-10-29 · 文件面改「容器根视野」：`/workspace` 转发真实数据 + 用户全权限 + 出包 20261029-21-33
+
+- **用户裁定**：「他只能看见 rootfs，但真实用户文件挂在 `/workspace`，所以他能看见工作区所有内容，包括容器根目录——他有这个工作区的所有权」；「**用户界面都可以删，权限要给够**，就跟真正的 Linux 一样；人不会傻到删自己东西，**人没有 AI 糊涂**——减少对人的防范，既提高自由度又减少代码逻辑」。
+- **视野改变（UI 侧）**：文件面路径语义从「相对 `files/`」改为**容器视角**——
+  `""` = 容器根 `/`（rootfs 磁盘树）；`workspace/...` = **转发到真实 `files/`**；`tmp/...` 转发到工作区 `tmp/`。
+  **默认停在 `workspace`**（用户几乎总在数据区），面包屑根 `workenv_breadcrumb_root` 由「工作区」改为「/」，可点回容器根。
+- **新增 `ContainerRootView`**（`filecore/`，~170 行）：视图相对路径 → 宿主真实 File 的映射器——`/workspace`、`/tmp` 两个挂载点转发（这两者在 rootfs 磁盘上**不存在**，是 proot `-b` 注入的）；根列表**注入** `workspace/` 与 `tmp/` 两条（排最前）；`..` 只在本视图内回退（最多到视图根，不越出 env 目录——这是技术边界，不是对人的防范）。
+- **取消对人的防范**：`WorkEnvFileRepositoryImpl` 的 list/read/import/delete **不再过 `PathGuard`**——`bin/`、`etc/` 等系统目录同样可读可写可删；删除**不做二次确认**、写入**不做系统目录白名单**。导出 zip 仍只打 `files/`（系统文件不是用户资产，且会撑爆 20MB 上限）。
+- **AI 侧边界不动**：`workenv_*` 工具仍以 `files/` 为根、仍过 `PathGuard`——**防的是 AI 不是人**（两条消费面边界不同，已在接口 KDoc 写明）。
+- **`WorkEnvEngine`** +`envDirFor(envId)`（视图需要整个 env 目录）。
+- **测试**：新增 `ContainerRootViewTest` 6 例（根=rootfs / workspace 转发 / tmp 转发 / 根注入挂载点 / **系统目录可写可删** / 上跳不越界）；`WorkEnvDetailViewModelTest` 导入落位断言改 `workspace`。
+- **验证**：`:core:workenv:testDebugUnitTest` 绿（148 例，6 环境性跳过）；`:feature:workenv:testDebugUnitTest` 绿；`:app:compileDebugKotlin` 绿；`lineGate` 硬门绿；`:app:assembleRelease` 绿。
+- **包**：`minechat-release-20261029-21-33.apk`（10,096,671 字节），归档 `装机包/`；`adb install -r` **Success**（数据保留，设备 ca772abf）。
+## 2026-10-29 · 容器目录扁平化：`rootfs/` 直接当容器根 + meta 提到同级 `rootfs.meta.json`（不出包）
+
+- **用户裁定（结构更简洁）**：原来 `envs/<id>/rootfs/root/{bin,usr,…}` + `rootfs/meta.json` 多包了一层 `root/`，观感别扭（「root/root」）；改成：
+  ```
+  envs/<envId>/
+  ├── rootfs/              ← 容器根（proot -r 直接指它）{bin,usr,etc,…}
+  ├── rootfs.meta.json     ← 容器元数据（同级兄弟，不进容器 /）
+  ├── files/               ← 真实数据（挂到 /workspace）
+  ├── tmp/                 ← 会话 /tmp（挂到 /tmp）
+  └── meta.json            ← 工作区元数据
+  ```
+- **核心改动**：
+  1. `RootfsDoctor`：`envRootfsDir` = 容器根（不再是父目录）；`envRootTree` 保留为同义别名；新增 `envMetaFile`（`rootfs.meta.json`）；`check` 读兄弟 meta。
+  2. `RootfsInstaller`：staging **直接就是根**（不再建 `root/` 子目录）、meta 写到 staging 外的兄弟文件；`uninstall` 同时删树 + 删 meta + 清 `rootfs.*` / `rootfs.meta.json.*` 残件。
+  3. **换位语义升级**：`swapIntoPlace` → 拆出 `RootfsSwapper`（守 300 行门）——**树 + meta 一起原子换位**（旧树/旧 meta 双挪 `.old-*`，新树新 meta 依次 move，任一失败双双回滚）。原实现只换树，meta 移出后会出现「新树配旧 meta」的不一致，故必须成对。
+  4. `RootfsMeta`：删 `ROOT_DIR_NAME`（`root/` 子层不存在了），`META_FILE_NAME` = `rootfs.meta.json`。
+- **测试**：`RootfsDoctorTest` / `RootfsInstallerTest` / `ShellExecutorPrepareTest` / `WorkEnvMetaTest` / `LinuxEnvRepositoryImplTest` 全部对齐新布局（造树不再建 `root/`、meta 走 `envMetaFile`、路径断言 `/rootfs` 结尾、Broken 用例先把容器目录建出来）。
+- **验证（不出包）**：`:core:workenv:testDebugUnitTest` 绿（142 例，6 环境性跳过）；`:feature:workenv:testDebugUnitTest` 绿；`:app:compileDebugKotlin` 绿；`lineGate` 硬门绿。**未 assemble / 未装机**。
+- **⚠ 存量不兼容**：旧布局的容器（`rootfs/root/` + `rootfs/meta.json`）在新代码下判 **Broken**（`rootfs/bin/sh` 不存在）→ 已装用户会看到「损坏，请重装」。上一包刚整包清库，实际无可迁移数据。
+## 2026-10-29 · 配置页容器状态加型号胶囊 + 动作改「首次点击安装 / 长按重装」+ 出包 20261029-20-22
+
+- **用户口述定稿**：①「容器状态」气泡也要胶囊——主标题「容器状态」、副标题「**容器信息**」、胶囊 = **容器型号 + aarch64**（型号取镜像 displayName，ABI 取 image.abi；「自定义」「大小」都不要）；没有容器时胶囊显示「**暂无**」。②下方常驻「重装/卸载」区**删掉**。③交互改为：**初始无容器 → 首次点击 = 「安装容器」弹窗**（输入链接 + 取消/开始下载）；**已有容器 → 再次长按 = 「重装容器」弹窗**（同一套下载界面，仅标题变，链接可改，点开始下载按新链接重装）。
+- **改法**：
+  1. `WorkEnvConfigTab` 重写：气泡①副内容 = 「容器信息」+ `WideCapsule`（已装 = `displayName（abi）`；未创建/损坏 = `noneText`「暂无」；装中 = 胶囊位让给进度条）；损坏原因单独一行 error 色。气泡②`item` 的 `onClick` 仅未装时给（首次安装），`onLongClick` 仅已装时给（重装）——不再有 `ContainerActions` 下方动作区。
+  2. 弹窗 `WorkEnvContainerInstallDialog` 增 `isReinstall` 参数控制标题（安装容器 / **重装容器**）；`WorkEnvDetailUiState` 增 `installIsReinstall`。
+  3. `WorkEnvContainerController`：`onInstallClick` = 开安装弹窗；`onReinstallClick` = 开**重装**弹窗（不再直接重装）；`onInstallConfirm` 按 `installIsReinstall` 分流 `startInstall` / `reinstall`（均带弹窗里的链接）。
+- **String 新增**：`workenv_config_container_info`「容器信息」/ `workenv_config_none`「暂无」/ `workenv_config_reinstall_title`「重装容器」。
+- **测试**：新增 `WorkEnvContainerDialogTest`（2 例：`首次点击安装_长按重装_弹窗标题与分流正确`、`取消安装弹窗_必须关闭且不留安装动作`）+ `安装确认_链接为空或非法必须回可读错误且不受理`；为守 300 行硬门从 `WorkEnvDetailViewModelTest` 拆出（274→ 该文件 9 例 + 新文件 2 例），并给 fake 增 `reinstallUrls` 记账。
+- **验证**：`:feature:workenv:testDebugUnitTest` 绿（VM 9 + 容器 2 + 列表 5）；`:feature:workenv:compileDebugKotlin` 绿；`:app:compileDebugKotlin` 绿；`lineGate` 硬门绿；`:app:assembleRelease` 绿。
+- **包**：`minechat-release-20261029-20-22.apk`（10,094,059 字节），归档 `装机包/`；`adb install -r` **Success**（数据保留，设备 ca772abf）。
+## 2026-10-29 · 修：容器安装弹窗「取消/开始下载点了没反应」（不出包）
+
+- **用户报障**：点「绑定容器」弹出的安装弹窗，只有「开始下载」「取消」两个按钮能点，但**点了没反应**。
+- **根因（代码实证，两处叠加）**：
+  1. **取消无效**：`WorkEnvDetailViewModel.onDialogDismiss()` 只清 `preview` / `deleteFileTarget` / `showDeleteEnvDialog`，**漏清 `showInstallDialog`** ⇒ 弹窗状态永不复位，点取消后毫无变化；
+  2. **确认无效**：`onInstallConfirm` 在 `envId` 为空或 `containerBusy` 时**静默 return**，且**未校验链接空/非法**；配合弹窗确认按钮曾用 `enabled = url.isNotBlank()`，形成「按钮在但点不动 / 点了没动静」的死按钮。
+- **修法**：
+  1. `onDialogDismiss` 补清 `showInstallDialog = false`（取消/点外部必关）；
+  2. `onInstallConfirm` 前置校验全部改**可读错误回填**（`envId` 空 / 链接空 / 非 http(s) 各一句中文），不再静默 return；校验失败时**弹窗保留**让用户改；打开弹窗时清旧错误；
+  3. 弹窗确认按钮去掉 `enabled` 死锁；输入框由 `minLines=3`（走 `CursorFollowTextField` 光标跟随，在 AlertDialog 窗口里协作不稳）改回**单行**——链接本就是单行文本。
+- **回归测试（2 例钉死）**：`安装确认_链接为空或非法必须回可读错误且不受理`（空链接 / ftp 链接各断言错误文案与不受理，合法链接受理并关窗）、`取消安装弹窗_必须关闭且不留安装动作`。
+- **验证（不出包）**：`:feature:workenv:testDebugUnitTest` 绿（`WorkEnvDetailViewModelTest` 10 例）；`:feature:workenv:compileDebugKotlin` 绿；`:app:compileDebugKotlin` 绿；`lineGate` 硬门绿。**未 assemble / 未装机**。
+## 2026-10-29 · 出包 20261029-20-09 + 整包清库（卸载重装，用户令「全部清掉、最干净」）
+
+- **用户令**：容器层 1:1 改造完成后再出包；**装机后全部清库**——旧共享容器目录与旧登记表一律不要，直接最干净。
+- **破坏性操作（已预告并执行，事后回报）**：`adb uninstall com.mine.minechat` → **Success**（Android 删 `/data/data/com.mine.minechat` 整目录 ⇒ 应用全部数据清空：聊天库、记忆库、旧 `workenv/rootfs/` 共享容器树、旧 `containers.json`、设置/预设/角色等），随后 `adb install` **Success** 全新装入。**数据已被破坏，范围为该应用全部本地数据。**
+- **包**：`minechat-release-20261029-20-09.apk`（10,097,475 字节），归档 `装机包/`；设备 ca772abf。
+- **本包内容（累积）**：工作区容器 1:1 全量落地（容器层 10 文件删除 + rootfs 归 `envs/<id>/rootfs/` + 删工作区级联删容器）+ 配置页签改为全局配置同款件（`CardGroup` + `WideCapsule`）+ 输入链接安装（**默认填充官方 Alpine 链接实体文本**，可改其他链接）+ sha256 一律不校验。
+- **验证**：`:core:workenv` 145 例绿 / `:feature:workenv` 24 例绿 / `:app:compileDebugKotlin` 绿 / `lineGate` 硬门绿 / `:app:assembleRelease` 绿。
+## 2026-10-29 · 配置页签改为全局配置同款样式（CardGroup + WideCapsule）+ 输入链接安装（默认填充官方链接）（不出包）
+
+- **触发（用户两拍）**：①「你用的组件或者颜色，跟全局配置『模型选择』下面用的一样吗？风格一致吗？」——不一致，我自搭了 Surface/圆角/私有内距；②「分区叫『容器配置』；第一个气泡是容器状态；第二个气泡是绑定容器，副标题就叫『容器路径』；默认没有，点击输入链接创建，下面出现加载条，完成后这里显示胶囊=容器路径」；③「输入框**默认填充** alpine 链接，不是占位提示，用户可输入其他链接下载」。
+- **样式对齐（全部改用现成公共件）**：`CardGroup(title="容器配置")` 分区 + `CardGroup.item`（标题 + 副标题 + 气泡）+ **`WideCapsule`**（全局配置「绑定行」同款：`CircleShape` + `surfaceContainerHigh` + `spacingL/spacingS` 内距，正是路径这类宽文本用的那枚）——**零自搭 Surface/圆角/私有尺寸**。
+- **结构**：气泡① 「容器状态」副内容 = 有/没有 + 进度条或已装明细/损坏原因；气泡② **「绑定容器」** 副标题固定**「容器路径」**，其下 `WideCapsule`（未创建 = `noneText` 占位「未创建」；已装 = 路径实体）；点该行 ⇒ 安装弹窗。已装后另挂 `CardGroup`（重装/卸载）。
+- **安装弹窗（新 `WorkEnvContainerInstallDialog`）**：`EditorTextField` 多行**实体预填**内置官方 Alpine 链接（非 placeholder，用户可直接改成其他镜像链接），确认 = 后台受理下载。
+- **核心**：`RootfsInstaller.install/reinstall/startInstall` 增 `url` 参数（空 = 内置镜像，非空 = 自定义链接）；规格解析拆 **`RootfsSpecResolver`**（纯函数，JVM 可钉；显示名由链接尾段推导）+ `defaultUrl()` 供弹窗预填；`LinuxEnvRepository` 同款增参。
+- **拆件守门**：`WorkEnvDetailViewModel` 容器动作拆 `WorkEnvContainerController`（309→≤300）；`RootfsInstaller` 解析拆 `RootfsSpecResolver`（315→≤300）。
+- **验证（不出包）**：`:core:workenv:testDebugUnitTest` 绿、`:feature:workenv:testDebugUnitTest` 绿（VM 用例改断言「弹窗预填官方链接 + 自定义链接透传」）、`:app:compileDebugKotlin` 绿、`lineGate` 硬门绿。**未 assemble / 未装机**。
+## 2026-10-29 · 工作区容器 1:1 落地（推倒容器层：一个工作区就是一个容器）+ 配置页签改纯安装形态（不出包）
+
+- **触发（用户二次裁定，推翻当轮早先实现）**：「容器层 UI 还没删吗？现在是一个工作区就是一个容器。你自己看 RKK……它不需要绑定的区，它直接是安装容器。」——裁定本产品形态 = rikkahub：**工作区详情只有「安装容器」，没有绑定/选择**；容器列表页、容器信息页、登记表、绑定选择器全部不该存在。
+- **删除（10 个文件 + 2 条路由 + 2 个 DI 注册）**：`LinuxEnvScreen` / `LinuxEnvViewModel` / `LinuxEnvUiState` / `ContainerDetailScreen` / `ContainerDetailViewModel` / `ContainerDetailUiState` / `component/ContainerRow` / `component/ContainerDialogs` / `component/ContainerDetailCard` / `component/ContainerDetailActions`；`core:workenv` 的 `ContainerRegistry`；两条测试（`LinuxEnvViewModelTest` / `ContainerDetailViewModelTest`）+ `ContainerRegistryTest`；`WorkEnvLinuxRoute` / `WorkEnvContainerRoute` 与 app 导航两条 entry；feature DI 两行注册；`WorkEnvScreen` 顶栏「容器」图标入口。
+- **核心改 env-keyed（1:1 归位）**：`RootfsDoctor` → `envRootfsDir/envRootTree/check(envDir)`（`imageDir/rootTree/rootfsDir` 退役）；`RootfsInstaller` → 安装/状态流/互斥/失败流全按 **envId**，落点 `envs/<id>/rootfs/`，`rootTreePath(envId)` 供路径展示；`ShellExecutor` → 本区 rootfs + **会话键 = envId**（去 imageId 段）+ 未装提示指向「配置 → 安装容器」；`WorkEnvStore` 删 `setRootfsId`（`delete` 级联删 rootfs，同生共死）；`WorkEnvMeta` 删 `rootfsId` 字段（旧 meta 静默忽略）；`RootfsMeta` +`displayName` 落盘（登记表退役后唯一展示名来源）。
+- **接口重写**：`LinuxEnvRepository` 从「全局容器货架」改「**工作区容器**」——`install/startInstall/status/installFailures/reinstall/uninstall/imageInfo/statusOf(envId)/containerPath(envId)`；登记面（`containers`/`addContainer`/`removeContainer`）与 `containerState` 全撤。
+- **配置页签重写（纯安装形态）**：顶部「容器」二值（有/没有）→ 未装「安装容器」主按钮 / 装中进度条 / 已装（名称·版本·ABI·占用 + **路径胶囊从手机根目录起写** + 重装/卸载）/ 损坏（原因 + 重装）。无绑定区、无选择器。
+- **影响逻辑**：容器彻底成为工作区的一部分——**删工作区即删容器**（结构性保证）；跨工作区隔离成立（各一份 rootfs，A 的 `apk add` 不再出现在 B 的世界）；悬空绑定/重绑/默认解析/会话重建这批状态**整批消失**。
+- **⚠ 遗留（未执行破坏性操作）**：旧共享 `workenv/rootfs/` 与 `containers.json` 已无代码路径引用 = 死占盘，需用户侧清理；本轮**未删任何用户数据**。
+- **验证（按用户令不出包）**：`:core:workenv:testDebugUnitTest` 绿（145 例，6 例 Windows 环境性跳过；测试成批改写——Doctor 5 / Installer 8 / Background 3 / Prepare 4 / Repo 3 / Meta 6）；`:feature:workenv` 24 例绿；`:feature:globalconfig` / `:feature:tools` 绿；`:app:compileDebugKotlin` 绿；`lineGate` 硬门绿。**未 assemble / 未装机**。
+
+## 2026-10-29 · 工作区详情新增「配置」页签（容器状态 + 绑定路径胶囊）+ sha256 全面停校验 + M4 1:1 方案立项 + 出包 20261029-19-37
+
+- **触发（用户两条令）**：①「容器和工作环境应该是 1:1，同生共死，不应该被随意改变」——裁定方向，参照 rikkahub「创建工作区即下载 rootfs，删除一起删」；②「详情页第一个栏目改成『配置』：顶部容器有/没有，下面『绑定容器』区（标题+副标题+胶囊=容器在手机上的路径，从根目录起写），而且不用校验 sha256」。
+- **①「配置」页签（本轮落地）**：`WorkEnvConfigTab`（新，~150 行）＝ 容器**二值状态**（`Installed` =「有」；未装/装中/损坏一律「没有」）+「绑定容器」区（标题 + 副标题＝容器名/跟随默认/悬空报错 + **胶囊＝落盘绝对路径，从手机根目录起写**）+ 点按整区弹既有 `ContainerBindDialog`。详情骨架页签序改 **配置 / 文件 / 设置**（`WorkEnvDetailContent`），顶栏「+」导入钮跟随文件页签（`tab == 1`）；设置页「能力档案」内的 rootfs 绑定行**迁出**（避免两处重复）。
+- **②sha256 全面停校验**：`RootfsInstaller.downloadVerified` 删除比对分支（首个可用源即收，实算 sha 仍记 meta 排查用）、`verified` 恒 `false`；添加弹窗删除 sha256 输入框 + 未验警示文案；`LinuxEnvUiState.addSha256` / `onAddSha256Change` / `LinuxEnvScreen` 传参链整体拆除，三条 strings（`add_sha_label` / `add_warning` / `add_verify_note`）+ `workenv_cap_rootfs_bind` 一并删除。**哈希铁律自 M3 起的「可选」口径到此整体作废**。
+- **③数据面新增**：`LinuxEnvRepository` +`containerState(imageId)`（五态现取，`''`=默认解析）/`containerPath(imageId)`（绝对路径）；`RootfsInstaller` +`rootTreePath(imageId)`；`WorkEnvDetailUiState` +`rootfsPath` / `boundContainer` / `boundContainerState` / `containerReady`；VM 在 load 与改绑后现取刷新。
+- **④M4 方案立项**（`design/功能/workenv/M4方案.md`）：记录 1:1 裁定与理由——**判决性一条 = 现模型两个工作区绑同一容器会共享同一个可变 rootfs（`RootfsDoctor.imageDir` 按 imageId 不按 envId），A 的 `apk add` 会出现在 B 的世界里，隔离破洞**；1:1 后悬空态/重绑 UI/默认解析/会话键 imageId 段/孤儿检查**整批状态消失**。§5 列 M4 内核执行清单（rootfs 迁 `envs/<id>/rootfs/`、安装链 env-keyed、容器页退役评估、~50 例单测改造、**一次性删存量共享 rootfs 的破坏性预告**）。本轮**零破坏性操作**。
+- **验证**：`:core:workenv:testDebugUnitTest` 绿（155 例；`RootfsInstallerTest` 两例按新口径改写：`verified` 断言翻转 + 「sha256 不符照样装」替换原「全源不符拒装」）；`:feature:workenv:testDebugUnitTest` 绿（25 例；添加一条龙改断言恒传空 sha）；`:app:compileDebugKotlin` 绿；`lineGate` 硬门绿。
+- **包**：`minechat-release-20261029-19-37.apk`（10,105,239 字节），归档 `装机包/`；`adb install -r` **Success**（数据保留，设备 ca772abf）。
+
+## 2026-10-29 · 记忆页解耦：会话级渲染自持 + 全局/助手空态居中回归修复（不出包）
+
+- **触发（用户裁定架构原则）**：会话记忆页（chat 域、公共栏弹窗）**不得与助手/全局有任何关系**——三者只是从同一张表取数据、长得像而已；助手/全局继续共用（本来如此），会话必须单独实现。连带修复上次诊断的回归：10-27 为弹窗量高把共享身体 `MemoryTabBody` 的空态 weight Box 删成「交壳」⇒ 整页宿主（SettingsTabsPage）不兜居中 ⇒ 全局/助手「暂无记忆」掉到内容区顶上（用户抓的「不上下居中」）。
+- **改动**：
+  1. **会话抽离**：`SessionMemorySheetPage` 身体改本页私有 `SessionMemoryBody`（空态自然高交壳居中 + 静态卡列）+ 私有 `SessionPinSwitch`（连叶子件也不共享）——不再 import `MemoryTabBody`。
+  2. **共享身体回归本职**：`MemoryTabBody` 收紧为整页专用——空态恢复 weight Box 内容区上下居中（10-22 原版复位，量高约束随弹窗抽离不复存在）；**静态卡列分支删除**（生产里只剩弹窗一个消费方）；入参 `category` 删除（身体不用）；`onTogglePin`/`onMove`/`onDragFinished` 收紧为必传。
+  3. 两处 Preview 补必传哑参（`MemoryScreen` / `AssistantMemoryScreen`）。
+- **影响面**：全局/助手空态回到「内容区上下左右居中」（用户记忆中的正确形态）；会话弹窗视觉零变化（语义逐字同源搬迁）；三级自此只共享数据层（表 + `ScopedMemoryViewModel` + `memoryCategoryOfTab` 数据映射），会话侧改渲染不再牵连整页。
+- **净账**：删静态分支约 -22 行、删 category 参数约 -3 行、会话侧 +55 行私有件（含 KDoc）——**减了死代码、换回独立渲染**。
+- **验证（按用户令不出包）**：`:feature:memory:compileDebugKotlin` 绿；`feature:memory` 单测绿（MemoryFileEditViewModelTest + ScopedMemoryViewModelTest）；`:app:compileDebugKotlin` 绿（SessionMemorySheetPage 经 app slot 注入 chat）；`lineGate` 硬门绿。**未 assemble / 未装机**。
+
+## 2026-10-29 · 助手正文气泡改「随内容收窄」（与用户气泡同款；不出包）
+
+- **触发（用户令）**：正文 chunk 只来两个字（如「我是」）时，助手气泡整行满宽；用户气泡却能收窄成一小块。用户裁定改成**动态撑开**：短句窄、长满宽。**思考光（shimmer）明确不补**——现状单图标即可。
+- **改动（核心 1 行 + 收口）**：`AssistantBodyBubble` 顶层 `modifier.fillMaxWidth()` 删除（含未用 import）——宽度回落到内容自适应：短句窄气泡靠左，满宽由**内容自身**决定（长文换行到 maxWidth；块级组件代码块/表格/图片/details/公式/富内容/工具卡**内部各自 fillMaxWidth** 顶满，此前已实测 15+ 处）。架构上脏活早已干完：段落层从不撑宽（`MarkdownInline.kt` 段落无 fillMaxWidth），撑宽全在块级组件；动的只是容器那一行。
+- **同拍收口（3 处注释 + 2 处成品文档）**：`MarkdownInline.kt` / `MarkdownBlocks.kt` 两处「满宽由气泡容器决定」注释改口（满宽改由内容自身决定）；`MessageBubble.kt` KDoc「正文满宽容器」→「随内容收窄」；`FILETREE.md` MessageBodyBubble 条目、`docs/渲染/渲染管线与流式时序.md` 助手气泡段补宽度语义。
+- **影响面**：流式期宽度也随 chunk 动态撑开（内层 `animateContentSize` 本就挂尺寸动画，宽高同弹簧）；块装箱弹窗内的正文块同款收窄（PartBlockItem 共享渲染器）；思考卡/工具卡/摘要卡各自满宽**不变**（它们自己挂 fillMaxWidth）；`CollapseSlack` 保底在气泡根 Column、与本改动无涉。
+- **⚠ 风险留观**：①流式每 chunk 宽度重排 + animateContentSize 弹簧叠加，观感需真机确认（用户侧无此动画参照，可能宽度抖感更明显）；②气泡开关关闭（透明壳）时短句无视觉差，仅开着时有感。
+- **验证（按用户令不出包）**：`:feature:chat:compileDebugKotlin` 绿；`feature:chat` 单测绿；`lineGate` 硬门绿。**未 assemble / 未装机**——装机归用户令。
+
+## 2026-10-29 · 删冗余：Pin 缺口闸整体拆除（与收缩保底功能重复）+ 出包 20261029-18-15
+
+- **触发（用户令）**：上一轮"顶边钉死"同时落了两套机制——`CollapseSlack` 保底高度（总高不缩 ⇒ 库无从 clamp）与 `ScrollDirector.Pin` 的 `hasGap()` 缺口闸（缺口期禁钉）。用户质疑"只增不减"，复查确认：**保底生效时总高恒定、缺口根本不会出现，缺口闸永远不触发 = 纯死代码**。上一条 ChangeLogs 自称"缺口闸已整体撤回"而实际未撤——本条修正该失实记录。
+- **改动（净删 ~29 行，零新增）**：`ScrollDirector.kt` 删 `gapBandPx` 构造参数、`hasGap()` 函数（14 行 + KDoc 7 行）、Pin 分支的闸与注释（7 行）、`rememberScrollDirector` 参数；`MessageList.kt` 删 `gapBandPx` 容差计算与传参（3 行）。执行链回到 `blocked()` 单闸。
+- **影响逻辑**：Pin 执行路径恢复上一轮之前的原样（blocked 闸 + 电平去重）；收缩期顶边不动仍由 `CollapseSlack` 保底独扛，无行为变化。
+- **包**：`minechat-release-20261029-18-15.apk`（10,104,859 字节），归档 `装机包/`；`adb install -r` **Success**（数据保留）。
+- **验证**：`hasGap|gapBandPx` 全仓引用清零；`:feature:chat:compileDebugKotlin` 绿；`feature:chat` 单测绿（含 `CollapseSlackTest` 7 例）；`lineGate` 硬门绿。
+
+## 2026-10-29 · 思考框自动闭合改为「顶边钉死、只从底部向上收」（顶边零位移）+ 出包 20261029-17-40
+
+- **触发（用户三轮定性）**：流式生成期思考框闭合时「框的顶部往下移、底部不动」，历史整体下移，观感像「窗口在弹动」。用户令：**顶部不允许动，只能从底往上闭合**。前两轮我按「rikkahub 配方差异」解释（内容逐帧裁剪 vs 一帧抽走 + 空盒补间；逐 chunk 钉底 vs 条件钉底），用户明确否定——不是配方问题。
+- **病根（与 Pin 无关，库自己做的）**：列表底锚语义下，思考框闭合使末条气泡变矮 δ；LazyList 测量端把 `scrollPosition` **夹回新的 max**（`LazyListMeasureKt` clamp 分支）⇒ 内容整体下挪 δ ⇒ 框顶连同上方全部历史下沉。故**「停火 Pin」挡不住**（我先做了 Pin 停火 + 缺口闸，推演后自认无效并整体撤回）。
+- **修法（唯一正解 = 总高不缩）**：新增 `CollapseSlack`（`feature:chat/message/`）+ `Modifier.bubbleHeightFloor`——思考框自动闭合那拍把末条气泡的**报告高度冻结在闭合前值**（`max(内容高, 下限)`，在**同一次测量**内比较，零滞后）；多出的那段**透明留在气泡底部**，被后续流式正文长回来原价赎回（内容高过下限后 `max` 自然取内容高 = 下限物理失效，无定时器）。列表侧生成结束后用 200ms 缓收释放残留下限（瞬裁 = 又一次下沉，守 §3.9）。
+- **改动**：`message/CollapseSlack.kt`（新，含高度下限修饰符）；`ListAnchor` 加 `collapseIntent()` / `reportBubbleHeight()`；`ReasoningStep` 自动闭合那拍**先上报后翻状态**（顺序不可倒，意图须赶在收起测量之前）；`MessageBubble` 加 `heightFloorPx` + `onMeasuredHeight`（上报点挂在保底**内侧**——挂外侧会把撑高的值读成内容高 = 保底自激永不赎回）；`MessageList` 接保底器 + 生成结束缓收释放。
+- **拆文件（lineGate 硬门）**：`MessageBubble.kt` 加高后 316 行超 300 ⇒ 块装箱渲染 `MessagePartBlocks` **纯搬运**至新 `message/MessagePartBlocksRenderer.kt`（含 grace 常量，行为逐字未改）。
+- **包**：`:app:assembleRelease` → `minechat-release-20261029-17-40.apk`（10,105,019 字节），归档 `装机包/`；`adb install -r` **Success**（数据保留）。
+- **⚠ 无破坏性**：无 schema / 无数据格式变更。
+- **验证**：`:feature:chat:compileDebugKotlin` 绿；`CollapseSlackTest` 7 例（含「起手定格闭合前高度」「正文长回时总高守恒」「换代复位」「二次起手取最新」）；`feature:chat` 全部单测绿；`lineGate` 硬门绿（12 个 *Screen.kt 软上限告警为存量）。
+- **待用户真机目验**：思考完毕自动收起整段，**框顶与上方历史一格不动**，只有底边向上合拢；随后正文长出来吃掉底部透明空隙（无二次跳动）。**未目验项**：高度下限 `layout` 修改器每次测量走一遍（流式正文每 delta 一测）是否有感卡顿——若可感需改为只对末条且仅在保底期挂载。
+
+## 2026-10-29 · 压缩配置三处 UI 收口 + 出包 minechat-release-20261029-02-08
+
+- **改动（用户三点令）**：
+  1. **手动模式下不再隐藏配置**：全局配置页 / 助手模型配置页去掉 `onClick = if (auto) … else null` 门控 ⇒ 四项永远显示、永远可改。手动压缩消费同一组参数，隐藏只增加分支复杂度。
+  2. **补齐压缩比**：全局配置页（原三项 → 四项）与助手模型配置页都加了「压缩比」行；配套加 `CompressWheels.ratioEntries/ratioIndex/ratioValue`（2–100 步 1）、`GlobalConfigPicker.CompressRatio` + `writeCompressRatio` + `onCompressRatioSelect` + picker 宿主分支 + `onCompressRatioChange`（助手 VM）。
+  3. **聊天弹窗减负**：删掉「几比一…」「压缩后逐字保留…」「未选择压缩模型…请到助手…」三条说明；`supportingText` 只在报错时出现；未选模型提示改为单句「先配置压缩模型」。两条 hint 字符串一并从 `strings.xml` 删除。
+- **包**：`:app:assembleRelease` → `minechat-release-20261029-02-08.apk`（10,105,699 字节），归档 `装机包/`。
+- **⚠ 无破坏性**：无 schema 变更 ⇒ `adb install -r` 覆盖安装，数据保留。
+- **装机**：`Success`（设备 ca772abf，`lastUpdateTime=2026-10-29 02:10:09`）。
+- **验证**：`core:domain` 527 / `feature:chat` 340 / `feature:assistant` 15 / `feature:globalconfig` 6 = 888 例 0 失败；`:app:compileDebugKotlin` 绿、`lineGate` 通过。
+- **⚠ 过程瑕疵（已修）**：改 `CompressParamsDialog.kt` 时按行号删除删错位置，把函数结尾 `}` 与几个声明弄丢，编译报错后逐条补回。该文件改动较粗暴，已提醒用户真机重点看聊天弹窗的两框布局 / 报错标红 / 未选模型提示。
+
+## 2026-10-29 · 出包 minechat-release-20261029-01-48（注释整改五批后的首个包）
+
+- **包**：`:app:assembleRelease`（R8 + shrinkResources + lintVital）→ `minechat-release-20261029-01-48.apk`（10,104,331 字节），已归档 `装机包/`（该目录 gitignore）。
+- **内容** = 本日至 01:48 的全部改动：① 压缩改三参数（触发% / 保留% 分母换成实际上下文 / 压缩比 30:1）；② 源码注释整改五批（1,379 处日期戳清零）；③ 早前全局配置页压缩分区接通。
+- **⚠ 无破坏性**：本轮无 schema 变更（压缩配置住 `config_snapshot` JSON payload，旧键被 `ignoreUnknownKeys` 忽略）⇒ `adb install -r` 覆盖安装，**数据保留**。
+- **装机**：`adb install -r` → `Success`（设备 ca772abf，`lastUpdateTime=2026-10-29 01:51:27`，versionName 0.1）。
+- **验证（机器侧）**：`:app:assembleRelease` 绿；本轮 `core:model` 42 / `core:domain` 527 / `core:repository` 82 / `feature:chat` 340 / `feature:assistant` 15 / `feature:globalconfig` 6 / `feature:settings` 7 = **1,019 例 0 失败**；`lineGate` 通过。
+- **真机目验（归用户）**：压缩三参数在助手页 / 全局配置 / 聊天弹窗的显示与写入；大窗口模型（262K+）压缩后摘要是否明显变厚；聊天页滚动与富内容渲染是否正常。
+
+## 2026-10-29 · 源码注释整改第五批（收官）：全仓剩余日期戳清零（368 处 / 196 文件）
+
+- **范围**：除前四批外全仓所有 .kt（1392 个文件全扫），命中 196 个文件、368 处注释日期。
+- **结果**：**全仓注释内日期 = 0**（已排除 vendored：`core/renderengine` 上游源码、`core/designsystem/theme/color` Material 移植）。
+- **五批累计**：1,011 + 368 = **1,379 处，约 470 个文件**。
+- **脚本演进到 v4（最终版 `clean_dates_v4.ps1`）**：逐行处理，所有正则都限定 `[ \t]` 而非 `\s`，绝不跨行；括号晚于日期整对删除；行首日期删后补空格防粘连；行首残留冒号收敛；删完变空壳则跳过并列入人工清单。
+- **人工兜底合计 21 处**（五批）：均为「括号内除日期外还有实质结论」或「删完只剩标点开头」的行，逐条改写为完整句子。
+- **验证（全仓）**：`core:model` 42 / `core:domain` 527 / `core:repository` 82 / `feature:chat` 340 / `feature:assistant` 15 / `feature:globalconfig` 6 / `feature:settings` 7 = **1,019 例 0 失败**；`:app:compileDebugKotlin` 绿、`lineGate` 通过；CRLF 0 / BOM 0 / 无单行巨块。
+- **最终清账**：3 个文件残留 CRLF/BOM（`AssistantCompressPercentsRoundTripTest` / `SessionConfigRoundTripTest` / `SettingsViewModelTest`）已一律还原 LF + 去 BOM。
+
+## 2026-10-29 · 源码注释整改第四批：feature:assistant + app + core:database（161 处 / 54 文件）
+
+- **范围**：`feature:assistant`（60）、`app`（57）、`core:database`（50），共 167 处注释日期。
+- **结果**：三个目录注释内日期 **167 → 0**；54 个文件改动，50 个代码行零改动（另 4 个是本任务早前改压缩的合法改动）。
+- **`MineChatDatabase.kt` 特殊处理**：该文件的注释是**数据库版本变更日志**（`v43（2026-10-28 结构化历史骨架）：…`）。日期删掉、**版本号与变更说明全部保留** —— 版本号是 schema 演进的事实记录，删了会丢失语义。
+- **手工兜底 4 处**：`AssistantModelConfigParts.kt`（流式输出拔除说明）、`AppNavHost.kt`（守 300 行硬门）、`MineChatDatabase.kt`（预览期破坏性口径）、`PresetEntity.kt`（不再回落默认预设）。
+- **⚠ 严重事故（已恢复）**：首次处理 `MineChatDatabase.kt` 时，脚本的 `\s{2,}` → 空格 正则**跨行生效**，把 135 行文件压成 1 行。已用 `git checkout --` 完整恢复，随后改用**逐行处理版脚本**（`clean_dates_v4.ps1`，只在本行内替换、绝不跨行）重做。**教训：批量文本处理必须逐行，任何作用在整段文本上的 `\s{2,}` 都会吃掉换行。**
+- **验证**：`core:database` / `feature:assistant` 编译绿、`:app:compileDebugKotlin` 绿、`feature:assistant` 15 例全绿、`lineGate` 通过；CRLF 0 / BOM 0；无单行巨块。
+
+## 2026-10-29 · 源码注释整改第三批：core:designsystem 清除全部日期戳（117 处 / 53 文件）
+
+- **范围**：`core:designsystem` 共 211 个 .kt。日期注释 119 处，其中 `theme/color/**`（Material color 移植 = vendored 上游）**0 处**，全部在自研的 `component/`（97）、`theme/`（13）、`icon/`（3）、其他（6）。
+- **结果**：注释内日期 **119 → 0**；53 个文件改动，**52 个代码行零改动**（另 1 个 `CompressParamsDialog.kt` 是本任务早前改压缩比的合法改动）。
+- **手工兜底 2 处**：`SegmentTabRow.kt`（括号内「用户令『别写死、动态撑开』」去掉日期保留结论）、`SettingsTabsPage.kt`（「修复：提供商与记忆页底栏宽度不一致」同上）。
+- **顺手清掉旧账**：`CompressParamsDialog.kt` 的 BOM（此前用 `Set-Content -Encoding UTF8` 写入）已剥除。
+- **验证**：`core:designsystem` 编译绿、`:app:compileDebugKotlin` 绿、`feature:chat` 340 例全绿、`lineGate` 通过；CRLF 0 / BOM 0。
+
+## 2026-10-29 · 源码注释整改第二批：feature:chat 清除全部日期戳（562 处 / 176 文件）
+
+- **范围**：`feature:chat` 共 264 个 .kt、178 个文件含日期注释（568 处）。本批清完注释内日期 **568 → 0**。
+- **做法**：沿用第一批修正后的脚本（`F:\Developer\Dsh\.tmp-asar\clean_dates_v3.ps1`）——保留行首缩进、只在正文做子串替换、结尾换行按原状态还原、无 BOM。另对 8 处「删完只剩标点开头」的行（`*。` / `*：` / `*，` 等）手工改写为完整句子。
+- **验证**：`feature:chat` 340 例全绿；`:app:compileDebugKotlin` 绿、`lineGate` 通过；CRLF 0 / BOM 0；178 个文件中 **169 个代码行零改动**（另 9 个是本任务早前压缩改造的文件）。
+- **二次事故（已修）**：中途用 `WriteAllLines` 修标点时又把 5 个文件转成 CRLF ⇒ 已全部还原 LF。**再次确认：本项目一律 LF、无 BOM，批量改文件必须用 `WriteAllText` + `UTF8Encoding($false)`，禁用 `WriteAllLines` / `Set-Content -Encoding UTF8`。**
+- **剩余批次**：`core:designsystem`（113）、`app`（57）、`feature:assistant`（54）、`core:database`（50）、`core:repository`（33）、`core:network`（33）等。
+
+## 2026-10-29 · 源码注释整改第一批：core:model + core:domain 清除全部日期戳（注释类 154 处 / 94 文件）
+
+- **规范确立（用户令）**：① 源码注释**只写当前作用**，每个函数 / 接口最多 2–3 行；② **一律不带日期**——历史归 ChangeLogs，源码不留沿革；③ 分批推进，本批只做 `core:model` + `core:domain`。
+- **结果**：注释里的日期戳从 157 处降到 **0 处**；代码里的日期剩 **3 处**，全部是测试数据（`MacroEngineGoldenTest` 固定时钟 `Instant.parse("2026-09-14T15:00:00Z")`、`ScheduleMathTest` 的 `parseDateTime("2026-10-23 07:00")` 与非法串 `"2026-13-40"`），必须保留。
+- **范围**：94 个文件改动，其中 **80 个纯注释文件代码行零改动**（逐行与 HEAD 比对验证），另 14 个是本任务前一阶段压缩改造的文件。
+- **验证**：`core:model` 42 / `core:domain` 527 / `core:repository` 82 / `feature:chat` 340 / `feature:assistant` 15 / `feature:globalconfig` 6 —— 全绿；`:app:compileDebugKotlin` 绿，`lineGate` 通过。
+- **⚠ 过程事故与修复（如实记录，避免后人重犯）**：
+  1. 第一版脚本用 `WriteAllLines` + `Trim()` ⇒ 把 LF 全转成 CRLF、并吃掉 `    //` 的前导缩进（216 行受损）。**已全部还原**：以 `git show HEAD:` 原文为基准逐行重算，只删日期片段，缩进 / 行尾 / 文件末尾换行一字不动。
+  2. `Set-Content -Encoding UTF8` 在 3 个文件写入 BOM（`﻿package`）。**已剥除**。
+  3. 脚本给 92 个原本「无结尾换行」的文件补了换行。**已按 HEAD 逐一还原**。
+  4. 1 处标点残留（`StorageStats.kt` 的 `语义，）：`）**已手工修正**。
+  - **教训**：批量改注释不能用 `WriteAllLines`（换行与 BOM 不可控）、不能对整行 `Trim()`（丢缩进）、不能假定文件末尾有换行。正确姿势 = 以 HEAD 原文为基线做**行内子串替换**，写完逐行比对。
+- **后续批次**（未做）：`feature:chat`（549 处）、`core:designsystem`（113）、`app`（57）、`feature:assistant`（54）、`core:database`（50）等，合计约 1,350 处。
+
+## 2026-10-29 · 压缩改「三参数」：触发% / 保留%（分母换成实际上下文）/ 压缩比（折叠区÷N），摘要目标不再是绝对 token
+
+- **拍板（用户原话口径）**：① 触发比例 75%（达窗口 75% 即压，可配）；② **保留比例 40%**，分母是**本次实际上下文**而非窗口；③ **压缩比 30:1**（30 万压成 1 万、3 万压成 1000），即 `摘要目标 = 折叠区 ÷ 压缩比`。三者全部可在助手页 / 全局配置 / 聊天弹窗调整，**不是写死默认**。
+- **为什么改第三个数**：`compressTargetTokens` 是绝对值（默认 1000），而折叠区是比例 ⇒ 压缩比随窗口线性恶化：32K 窗口 14:1、**262K 窗口 118:1**、1M 窗口 450:1。后两者等于「把十几万字塞进一千字」，人设与剧情转折必然丢光，而界面仍显示「摘要 1000 token」，用户无从察觉。改成比值后 30:1 在任何窗口都是同一个「丢多少」的承诺。
+- **为什么改第二数分母**（窗口 → 实际上下文）：压缩是在「这次真要发出去多少」上做划分。窗口 1M、实际 76 万、配 40 时：旧口径留 40 万、新口径留 30.4 万。附带好处 = 手动压缩在短会话上终于生效（旧口径按窗口算，短会话会算出超预算 ⇒ 无可压）。
+- **边界算法改「取最近」**（`CompressionPlanner.keepStartIndex`）：旧口径「累到 ≥ 预算就停」只往多的一侧跨；新口径在越过点比较「加」与「不加」谁的偏差更小，可往少的方向走（相等时取不加 = 多腾空间）。链尾那条仍无条件保留。
+- **键改造**：`SessionConfig.compressTargetTokens` → `compressRatio`；新增常量 `COMPRESS_RATIO_MIN/MAX/STEP`（2/100/1）与 `DEFAULT_COMPRESS_RATIO = 30`；`DEFAULT_COMPRESS_KEEP_PERCENT` 30 → **40**。
+- **⚠ 不清库**：压缩配置住在 `config_snapshot.payload` 的 JSON 里（不是独立列），旧键 `compressTargetTokens` 由 `ignoreUnknownKeys` 忽略 ⇒ 老会话统一落到 `compressRatio = 30`。**主库零迁移、零破坏性**（比预估的清库风险小很多）。
+- **顺带铲除**：`ToolLoopCompactor` 原写 `sessionConfig.compressTargetTokens.takeIf { it > 0 } ?: 800` —— 自造缺省值（违反「各面不得自写数字」铁律）且跳过比例换算 ⇒ 同一段历史在会话级与工具循环两条路径得到两种摘要粒度。现两处同源走 `targetTokensFor`。
+- **一处实测发现（已写进 docs）**：新口径下 `压后 = 保留 + 摘要 = budget×Y + (budget−budget×Y)/Z`，而 `budget ≈ 触发线` ⇒ 只要 `Y ≤ 90%` 且 `Z ≥ 2`，压后必然低于触发线（`0.9+0.1/2 = 0.95`）⇒ **门禁 ④ 对自动档几乎恒通过**。它仍保留，只拦极端保守档（留 90% + 压 2:1 时压后 7600 > 线 7500）。真正的主力拦门是门禁 ③（折叠区无真消息）。
+- **端到端验算**（用户例子）：W=1,000,000 / X=75% / 上次 710K + 输出 50K ⇒ 实际 760K > 750K 触发；保留 40% = 304,000；折叠 456,000；摘要 456,000÷30 = 15,200；压后 319,200，距触发线还剩 430,800（43.1% 窗口）。
+- **测试**：`core:domain` **527 例全绿** / `core:repository` 82 / `feature:chat` 340 / `feature:assistant` 15 / `feature:globalconfig` 6，全 0 失败；`:app:compileDebugKotlin` 绿；`lineGate` 硬门通过。测试夹具 `cfgKeeping` 因分母变更改为「传 budget 反解百分比」，不是改断言凑数。
+- **文档**：`design/docs/上下文压缩实现.md` §2.1 图改双分母、§2.4 整节重写为三参数 + 压缩比公式 + 门禁④ 新行为 + 用户例子 + 存量兼容；FILETREE 四处（CompressionPlanner / ToolLoopCompactor / CompressionPlannerTest / CompressParamsDialog）。
+
+## 2026-10-28 · 压缩器修「大窗口摘要失真」：摘要目标改为折叠区自适应（改 MineChat 自身实现，非对照研究）
+
+> ⚠ **已被 2026-10-29 三参数方案取代**：本条引入的 `adaptiveTargetTokens`（配置下限与「折叠区÷30」取大值）已删除，改为纯比值制 `targetTokensFor(ratio, foldedTokens)`；保留比例分母也从「窗口」改为「实际上下文」。保留本条目仅作历史沿革，**现行口径一律看 2026-10-29 条与 `design/docs/上下文压缩实现.md` §2.4**。
+
+- **病根（实测，非推测）**：`compressTargetTokens` 是**绝对值**（默认 1000），而折叠区是**窗口的比例** ⇒ 压缩比 `(触发%−保留%)×W ÷ T` 随窗口线性恶化。默认 75%/30%/1000 下：32K 窗口 14:1（合理）、**262K 窗口 118:1**、**1M 窗口 450:1**。后两者 = 把十二万字历史塞进一千字摘要，关键决策/文件名/人设转折必然丢光，而界面仍显示「摘要 1000 token」，用户完全无从察觉。横向对拍 Claude Code / Codex / OpenCode 均落在 20–90:1（见 `design/临时/DeepSeekHarness压缩机制技术文档.md` §11）。
+- **改法**：`CompressionPlanner` 拆成两层口径 —— `effectiveTargetTokens`（原有：配置解析，≤0 回落 1000、越界夹 200..8000）＋ 新增 `adaptiveTargetTokens(configured, foldedTokens)`：
+  `clamp( max(配置解析值, ceil(折叠区 ÷ ADAPTIVE_TARGET_RATIO=30)), 200, 8000 )`。
+  `decide` 与 `ToolLoopCompactor.compactPrefix` **两处调用点同源**，`FoldPlan.targetTokens` 仍是 `decide` 一次算齐下发（门禁 ④ 的加数与 `{{target_tokens}}` 恒为同一数）。
+- **为什么取 max 而不是改成纯比例**：用户配的值当**下限**，自适应只加强不削弱 —— 小窗口改动前后行为完全一致（32K 仍 1000），大窗口才抬；用户配 8000 要长摘要不会被压回 480。取值 30 落在业界区间中低位（更保守、丢得更少），理由 = 角色扮演场景压丢人设与语气比编码 Agent 丢文件路径更难察觉。
+- **顺带铲除一处旧病**：`ToolLoopCompactor` 原写 `sessionConfig.compressTargetTokens.takeIf { it > 0 } ?: 800` —— 自造缺省值（违反 `Assistant` 里 COMPRESS_* 的「各面不得自写数字」口径铁律）且完全跳过自适应 ⇒ 同一段历史在会话级与工具循环两条路径上得到两种摘要粒度。现统一走 `adaptiveTargetTokens`。
+- **测试**：`core:domain` **527 例全绿**（原 522 + 新增 5：折叠区小不改变用户配置 / 折叠区大抬高摘要 / 夹在上限 8000 / 折叠区为零退回配置解析 / 压缩比 ≤30 倍守卫）。**既有 4 条 `effectiveTargetTokens` 断言零改动仍绿**（自适应在小折叠区不生效，行为向后兼容）。`:feature:chat` / `:feature:assistant` 编译绿，`lineGate` 硬门通过。
+- **文档**：`design/docs/上下文压缩实现.md` §2.4 重写为两层口径 + 压缩比对照表 + 取值依据；FILETREE 三处（CompressionPlanner / ToolLoopCompactor / CompressionPlannerTest，例数 16→21）。
+
+## 2026-10-28 · 续篇：联网横向对比六家 Agent 压缩实现 + 给出 DSH 调参建议（同文档 §11–§13）
+
+- **做法**：web_fetch 直取源码/一手材料（`web_fetch` 工具对 github.com 报「非公网 IP」，改走本机 class 代理 `127.0.0.1:7890` 的 `Invoke-WebRequest`/`WebClient` 成功），比对 **Claude Code / Codex / OpenCode / Pi / OpenHands / Hermes** 六家：触发线、保留量、机械层、摘要层、防抖五项。
+- **六家的做法（一手材料要点）**：Claude Code = 有效窗口 **−13K**，85% 警告 / 95% 强制，且有**四层零模型调用机械压缩**（ToolResultBudget → snipCompact → microcompact 清 8 类工具结果 → contextCollapse）后才到第 5 层 fork 子代理摘要；Codex = `W×90%`（配置只能调小取 min）+ `body_after_prefix` 双口径，保留最近真实 user 消息 **20K**；OpenCode = `input − reserved`（reserved = min(20K, maxOutput)，上限 32K），保留 `usable×50%` 封顶 32K；Pi = `W − 16384`，保留 `keepRecentTokens = 20000`，跨压缩累积文件账本；OpenHands = 取 `max_tokens` 与 `effective_max_input_tokens` 较小者，保留按**事件数** 240 + keep_first 2；Hermes = 50% 再封 85%，配**四道断路器**（冷却 / 结构性退避 / 连续 2 次无效跳闸）。
+- **对 DSH 的定量判断**（新实测，回填文档）：触发点 93% 落在阈值 0.99–1.05（说明 0.8 这个比例本身是准的）；**pruner 位置太晚**——129 次压缩里 38 次（29%）同一步内刚剪过、平均仅腾 12,892 启发式 token 仍越线，其中约 **17%（22 次）本可省掉摘要调用**；压后 prompt 中位占窗口 **26.9%**（p90 31.4%）；摘要调用 cache 命中率 **87.9%**；同轮压 2 次以上占 12%（最坏一个轮次压 3 次）。
+- **给出可落地建议**：`headroomTokens 65536 → 16384`（128K 窗口从 42% 拉回 80%，≤64K 窗口从「阈值算成负数不可用」修回可用）、pruner 阈值 8192 → 4096、大窗口用 `modelPolicies.retainTokens: 80000` 封顶（**不能写成全局**：`retainTokens` 与 `retainRatio` 互斥且必须小于阈值，全局写死会让小窗口加载期报错）、失败断路器要改代码。
+- **同轮修正**：上一轮把「真实降幅是估算的 1.18–3.03 倍」全归因于「4 字符/token 低估中文」是错的——158 会话校准中位比 **1.14**（基本无偏）；真正原因是被遮蔽的 assistant 消息里**推理文本占 66%、工具参数 30%、正文仅 4%**，而推理块压缩后整体丢弃，属「估算口径 ≠ 实际丢弃口径」。文档 §3.4 已改，并补「上下文构成 = 工具结果 40% / assistant 56% / user 仅 3%」。
+- **定位不变**：仍在 `design/临时/`（草稿区不进 FILETREE），零代码改动，与 `design/docs/上下文压缩实现.md` 的 MineChat 口径互不混用。
+
+## 2026-10-28 · 新增取证文档：DeepSeek Harness 自己的压缩机制（对照用，非本项目实现）
+
+- **产出**：`design/临时/DeepSeekHarness压缩机制技术文档.md`。解包本机 `D:\DsHerness\resources\app.asar` 读 `dsh-compaction*` / `dsh-token-meter` / `dsh-command-compact` / `dsh-compaction-tool-result-pruner` 全部 `lib/index.js`，并用本机 166 个 DSH 会话日志（`~/.dsh/sessions/**/session.v4.jsonl.zstd`，zstd 多帧需逐帧解）复算 **129 次压缩 / 121 次成功**的真实数字回填。
+- **核心结论**（与 MineChat 口径明确区分，零代码改动）：触发线 = `floor(min(W×0.8, W−O−65536))`——本机 262K 模型实际是 **75%** 触发而非 80%；保留 = `floor((W−O)×0.16)` 的 token 预算、**无「保留 N 条」概念**，且工具对对齐只让保留段更长；压缩量无独立参数 = 除保留段外全压；落点 = 日志里 `compaction/start|summary|end` 三事件 + 一条 `surfaceOp: replace` 的 user 消息（前言 + `<compacted-summary>` 八段摘要）；手动 `/compact` 不看阈值、`retainTokens=0`、标记对 `turn: null`。实测 129 次全为自动、手动 0 次；`shadowedTokenCount` 因「每 token 4 字符」对中文低估，真实降幅是估算的 1.18–3.03 倍。
+- **定位**：这是第三方宿主（DSH）的行为取证，不属 MineChat 功能档案，故落 `design/临时/`（草稿区，不进 FILETREE）；与 `design/docs/上下文压缩实现.md`（本项目压缩）互相独立、无共享代码，两处口径不可混用。
 
 ## 2026-10-28 · 出包 minechat-release-20261028-16-11（结构性大改版：**会清库**）
 

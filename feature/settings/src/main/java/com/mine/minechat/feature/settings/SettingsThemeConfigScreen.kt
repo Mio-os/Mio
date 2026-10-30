@@ -65,7 +65,7 @@ fun SettingsThemeConfigScreen(
         )
     }
 
-    // 删除自定义主题确认：全项目唯一标准 ConfirmDeleteDialog（原手搭 AlertDialog 已收编，2026-09-18）
+    // 删除自定义主题确认：全项目唯一标准 ConfirmDeleteDialog
     deletingTheme?.let { theme ->
         ConfirmDeleteDialog(
             title = stringResource(R.string.settings_theme_delete_title),

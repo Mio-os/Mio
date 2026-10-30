@@ -54,7 +54,14 @@
     <string name="assistant_compress_trigger_off">自动压缩已关闭</string>
     <string name="assistant_compress_trigger_desc">上下文越过后自动压缩一次：窗口的 %1$d%% ≈ %2$s</string>
     <string name="assistant_compress_keep">保留比例</string>
-    <string name="assistant_compress_keep_desc">压缩后按 token 保留链尾：窗口的 %1$d%% ≈ %2$s</string>
+    <string name="assistant_compress_ratio">压缩比</string>
+    <string name="assistant_compress_keep_desc">压缩后逐字保留链尾：至多 %1$d%% ≈ %2$s（按本次实际用量算）</string>
+
+    <!-- 助手·上下文压缩分区（2026-10-27 用户令：自「参数设置」拆出独立分区，手动/自动枚举居首） -->
+    <string name="assistant_compress_section">上下文压缩</string>
+    <string name="assistant_compress_mode">压缩方式</string>
+    <string name="assistant_compress_mode_manual">手动</string>
+    <string name="assistant_compress_mode_auto">自动</string>
 
     <!-- 助手·思考（推理强度） -->
     <string name="assistant_thinking">思考</string>

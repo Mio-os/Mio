@@ -4,7 +4,7 @@ import com.mine.minechat.core.model.RegexScript
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * 单次 [RegexEngine.run] 的运行预算（2026-10-08 显示换肤通道 v2 · D2/D3/D6；
+ * 单次 [RegexEngine.run] 的运行预算（显示换肤通道 v2 · D2/D3/D6；
  * 设计权威源 = design/功能/显示换肤通道v2/方案.md §3.3）。
  *
  * **为什么预算只能落在脚本粒度之间**：Java/ICU 正则一旦进入 `Matcher.find` 就不可中断
@@ -52,7 +52,7 @@ internal const val WHY_BUDGET_OUTPUT = "降级：产物过大"
  * （提示词通道不查此名单）。键 = 脚本名 + findRegex —— 用户改名或改模式即视为新脚本重新
  * 给机会（保守正确）。
  *
- * 生命周期（2026-10-10 快照方案 D5）：**设备级**——[install] 注入落盘钩子后，冷进程装配期
+ * 生命周期：**设备级**——[install] 注入落盘钩子后，冷进程装配期
  * 同步载入既有名单 ⇒ 冷/热进程同名单（变换跨进程确定，病态脚本冷启动零次执行）；不注入 =
  * 进程级（原行为，单测默认）。记名即回调落盘（罕见事件：每条病态脚本每进程至多一次）。
  */

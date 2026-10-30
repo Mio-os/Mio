@@ -8,7 +8,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * 子代理后台运行器（**方案 A 2026-10-25**）：agent_run 的唯一执行体。续聊只由用户在子代理页发起，
+ * 子代理后台运行器：agent_run 的唯一执行体。续聊只由用户在子代理页发起，
  * 直接走 [com.mine.minechat.core.domain.session.SessionTurnService]，不提供模型侧续聊工具。
  *
  * 与旧实现（TaskAgentRunner + 独立 SYSTEM_PROMPT + 自己拼 seed）的区别：

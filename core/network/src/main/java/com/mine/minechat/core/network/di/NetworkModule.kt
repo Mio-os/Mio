@@ -24,7 +24,7 @@ val networkModule = module {
     single { NetworkLogStore() }
     single<NetworkLogRepository> { get<NetworkLogStore>() }
     single { NetworkDebugInterceptor(get()) }
-    // 共享 OkHttp（2026-09-25，性能债务 #5）：本模块内各站点注入 HttpClients 派生自己的读超时；
+    // 共享 OkHttp：本模块内各站点注入 HttpClients 派生自己的读超时；
     // core:tools（爬页面 / MCP，与本模块**无编译期依赖**）与 Coil 按 `OkHttpClient` 类型取 [HttpClients.base]，
     // 目的只是共享那一个连接池——不要在这里再注册第二个 OkHttpClient。
     single { HttpClients(get()) }

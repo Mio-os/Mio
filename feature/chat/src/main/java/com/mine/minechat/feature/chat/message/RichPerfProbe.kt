@@ -5,8 +5,8 @@ import com.mine.minechat.core.model.log.ProbeGate
 import java.util.Locale
 
 /**
- * **P1 正文构建 / 富内容位图缓存测量仪表**（internal object，2026-10-12 诞生于滚动卡顿取证；
- * 2026-10-18 十八拍 UI 帧滚动取证族拆除后**跨项留用**——滚动期 Choreographer 帧间隔装配已随族拆除，
+ * **P1 正文构建 / 富内容位图缓存测量仪表**（internal object，诞生于滚动卡顿取证；
+ * 十八拍 UI 帧滚动取证族拆除后**跨项留用**——滚动期 Choreographer 帧间隔装配已随族拆除，
  * 现役能力 = 点事件计数 [mark] / 段耗时 [recordCostNs] / [cost]，消费方 = MarkdownParseCache、
  * MarkdownText（P1 正文构建）与 RichBitmapCache（T17 位图缓存账面））。
  *

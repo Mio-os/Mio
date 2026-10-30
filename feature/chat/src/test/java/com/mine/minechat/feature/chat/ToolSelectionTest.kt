@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 /**
- * 工具组解析优先级（2026-10-25 修复）：
+ * 工具组解析优先级：
  * 主聊天 scope=null 时必须读会话 config 快照，否则「本会话」勾选的 agent 等组永远进不了请求。
  */
 class ToolSelectionTest {
@@ -66,7 +66,7 @@ class ToolSelectionTest {
         assertEquals(assistantThinking, resolveThinking(null, null, assistant.copy(thinking = assistantThinking)))
     }
 
-    // ---- 模型解析序（2026-10-26 会话级权威：无头 > 会话 > 选中态 > 助手） ----
+    // ---- 模型解析序 ----
 
     @Test
     fun `会话自己的模型优先于全局选中态`() {

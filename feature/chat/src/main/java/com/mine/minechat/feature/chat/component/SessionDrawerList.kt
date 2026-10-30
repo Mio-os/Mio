@@ -38,7 +38,7 @@ import org.koin.compose.koinInject
  * 分组（置顶头 / 日期头 / 会话行）已由 ChatDrawerViewModel 上提完成，此处只按 [SessionListItem] 渲染与置顶 / 重命名 / 删除落库。
  * 多选态（multiSelectMode / selectedIds）由 ChatDrawer 提升持有。
  *
- * **2026-09-25 性能整改（P0）**：原先 `Column + verticalScroll + forEach` 是**全量合成**（每行还各挂一个
+ * **性能整改（P0）**：原先 `Column + verticalScroll + forEach` 是**全量合成**（每行还各挂一个
  * `BoxWithConstraints`），而 M3 `ModalNavigationDrawer` 的 drawerContent **恒常合成**（关闭时只偏移到屏外）
  * ⇒ 冷启动首帧就背 N 行。现改 `LazyColumn` + `key` + `contentType`：成本降到 O(可见行)。
  * 行渲染已拆到 [DrawerSessionRow]（避破 300 行硬限）。
@@ -50,7 +50,7 @@ import org.koin.compose.koinInject
  * 数值与原先逐行 `BoxWithConstraints.maxWidth` 派生值**逐像素相同**：抽屉根 Surface 无水平内距 ⇒
  * 列表宽 == 行宽；且 `DropdownMenu` 的水平位置取锚点 `bounds.left + offsetX`，锚点仍在行左上角（见 [DrawerSessionRow]）。
  *
- * 2026-09-26 ④ B批拆包：主件只留状态 + LazyColumn 编排；滚动记忆效应对拆 [DrawerListScrollMemory]、
+ * ④ B批拆包：主件只留状态 + LazyColumn 编排；滚动记忆效应对拆 [DrawerListScrollMemory]、
  * 会话行落库接线拆 [DrawerSessionItemRow]、重命名对话框拆 [SessionRenameDialogHost]（有效 102 → ~53）。
  */
 @Composable
@@ -86,7 +86,7 @@ internal fun SessionDrawerList(
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {
         items(items, key = { it.key }, contentType = { it.contentTypeTag }) { item ->
-            // **列表项动画（2026-10-28 对齐 rikkahub）**：三种 item 一律 `Modifier.animateItem()`——
+            // **列表项动画**：三种 item 一律 `Modifier.animateItem`——
             // 删一条会话时，被删行原地淡出、其余行 spring 平滑上移（两者重叠），而不是单帧消失 + 下方瞬跳。
             // 成立前提已具备：key = 会话 id / 分区头合成 key（SessionListItem.key），列表 diff 靠它认身份。
             // 位移/淡出/淡入三通道全走 foundation 默认 spring（与 rikkahub ConversationList 同款默认值）。
@@ -122,7 +122,7 @@ internal fun SessionDrawerList(
 }
 
 /**
- * 抽屉滚动记忆效应对（2026-09-26 ④ B批拆包自 [SessionDrawerList]，声明序 = 原主件）：
+ * 抽屉滚动记忆效应对：
  * 首帧 items 恒为空（StateFlow initialValue = emptyList）⇒ 构造期给的初始 index 会被空列表吞掉（clamp 到 0）。
  * 首个非空帧补一次；只在「仍停在顶部且记忆位置 > 0」时补，避免覆盖用户已发生的真实滚动。
  * 第二条 = 滚动位置回写（distinctUntilChanged 去抖在寄存方 ChatDrawerViewModel 侧）。
@@ -148,7 +148,7 @@ private fun DrawerListScrollMemory(
 }
 
 /**
- * 会话行 + 其长按菜单的落库接线（2026-09-26 ④ B批拆包自 [SessionDrawerList]）：
+ * 会话行 + 其长按菜单的落库接线：
  * 置顶 / 删除直落库（sessionRepo/selection/scope 注入下沉本件，组合期注入与原主件持有同款），
  * 重命名 / 进多选冒泡回列表层。菜单各动作后 [onMenuDismiss] 同步收菜单，时序与原主件逐字一致。
  */
@@ -209,7 +209,7 @@ private fun DrawerSessionItemRow(
 }
 
 /**
- * 重命名对话框宿主（2026-09-26 ④ B批拆包自 [SessionDrawerList]）：文本初值 = 目标会话现名快照
+ * 重命名对话框宿主：文本初值 = 目标会话现名快照
  * （remember(targetId)，换目标即重置；宿主离组合即弃槽，与原主件 remember 键语义一致）；trim 非空才落库。
  */
 @Composable
@@ -241,7 +241,7 @@ private fun SessionRenameDialogHost(
     )
 }
 
-/** 重命名会话对话框（委托公共 TextInputDialog，2026-09-18 上提归一）。 */
+/** 重命名会话对话框。 */
 @Composable
 private fun RenameDialog(
     value: String,

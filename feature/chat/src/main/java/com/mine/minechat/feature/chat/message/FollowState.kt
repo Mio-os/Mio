@@ -29,7 +29,7 @@ import kotlinx.coroutines.launch
 // 跟随回归带宽：底边回到锚线该范围内且停稳 → 恢复跟随；兼作回底 FAB「离底」判定阈值。
 internal val followBand = 5.dp
 
-// 读位静默窗时长（2026-10-18 十八拍·一切从简）：用户点开思考卡等交互后，观察器①②点火静默
+// 读位静默窗时长：用户点开思考卡等交互后，观察器①②点火静默
 // 该时长——覆盖展开动画（~300ms 弹簧）+ 读位余量；窗后流式钉底自动恢复（不写回任何状态）。
 internal const val ReadingHoldMs = 1_500L
 
@@ -58,7 +58,7 @@ internal fun Modifier.trackListTouch(flag: ListTouchFlag): Modifier = pointerInp
 }
 
 /**
- * 「贴底跟随」判定态（单写者架构 2026-09-21：纯判定，零执行——滚动执行权全归 [ScrollDirector]）。
+ * 「贴底跟随」判定态。
  *
  * [following] = 「用户当前在底部」的唯一真值：
  * - [ScrollDirector] 的 Pin/Settle/ImeDelta 指令放行条件（脱离 = 一切隐式滚动一律丢弃）；
@@ -70,7 +70,7 @@ internal class FollowState {
         internal set
 
     /**
-     * IME 运动窗（2026-10-14 键盘瞬态纪律，ui-rules.md §3.9 姊妹条）：键盘 inset 变化期间为真。
+     * IME 运动窗：键盘 inset 变化期间为真。
      * 窗内观察器①②停火——补偿由 ImeDelta 前馈独占；双驱动打架 = 逐帧交替超量跳（geoIME 帧证）。
      * 写入方 = MessageListScrollEffects 的 ime 收集器（每步置真）与其静止判定循环（步进静默后发平滑
      * Trim 收残差、全静 ~150ms 置假）。本态只做判定输入，不驱动滚动——单写者纪律不变。
@@ -79,7 +79,7 @@ internal class FollowState {
         internal set
 
     /**
-     * IME 关起方向（键盘五轮 2026-10-14）：本步 inset 较上步**下降**（收键盘）时为真。
+     * IME 关起方向：本步 inset 较上步**下降**（收键盘）时为真。
      * 关起动期 ①②④ 停火：反向拽打架（关起方向 1:1 由 ImeDelta 独占，geoIME4 帧证），流式增长欠账
      * 交静止后平滑 Trim 收口。写入方 = ime 收集器（每步判向）。
      */
@@ -87,7 +87,7 @@ internal class FollowState {
         internal set
 
     /**
-     * 自家 IME 滚动在飞（键盘五轮 2026-10-14）：观察器 idle 的 isScrollInProgress 敌我识别——
+     * 自家 IME 滚动在飞：观察器 idle 的 isScrollInProgress 敌我识别——
      * 旧判据不分敌我，我们自己的 ImeDelta 每帧点亮它，把 ① 饿死整个动画期 → 流式增长无人跟
      * 欠账滚大，关窗复岗一枚瞬时 Pin 一帧拽平闪帧（geoIME4 f=+00 一帧 +329 实锤）。
      * 写入方 = ScrollDirector 运行环（ImeDelta 执行期置真、命令收尾置假）。
@@ -96,7 +96,7 @@ internal class FollowState {
         internal set
 
     /**
-     * 读位静默窗终点（elapsedRealtime 毫秒，2026-10-18 十八拍）：[ScrollCommand.UserReading] 执行时置
+     * 读位静默窗终点：[ScrollCommand.UserReading] 执行时置
      * `now + [ReadingHoldMs]`——窗内观察器①②停火（展开动画 + 读位期视口纹丝不动，卡顶不动内容下推）；
      * 窗后流式钉底自动恢复。**不写回 following/回归判定/IME 通路**——单一时间量，零状态机纠缠。
      */
@@ -114,20 +114,20 @@ internal class FollowState {
  *   闲置滚回底部同样复位，保证后续结构指令放行判定一致）。
  * - 生成结束（true→false 边沿）→ 仍贴底才复位 following=true：留给下条用户消息的结构落底放行
  *   （发送瞬间另有 JumpToBottom 无条件兜底）；**不无条件复位**——否则读历史的用户在收尾瞬间会被
- *   补钉点火硬拽回底（2026-09-22 与补钉同批校准）。
- * - 点火：**二个外因源**（十八拍 2026-10-18 退役③），一律只置电平（onPin → Pin → 合流异步
+ * 补钉点火硬拽回底。
+ * - 点火：**二个外因源**，一律只置电平（onPin → Pin → 合流异步
  *   requestScrollToItem），不驱动同步动作。
- *   **仅生成期（待办 #37 边界收回 2026-10-15；判据与真机 744 帧否证详情 → 全账 §10 / 待办 #37）**：
+ * **仅生成期**：
  *   业务层三入口（onSwipeVersion / onEditMessage / onRegenerate）先挡 isGenerating ⇒ 门与业务边界同线；
  *   非生成期一切越线来源（内容增高/锚线抬高）走顶锚下淌，底边离锚时回底 FAB 自现（!generating 支路）。
  *   ① **parts 真变**（chunk / 版本切换 / 编辑收口）→ 前沿占位（非保证项：回灌未落地时电平被旧底消费）。
  *   ② **渲染提交脉冲**（[RenderCommitTick]；思考无 artifact 由 [ReasoningStep] 同拍补打）→ 电平必然
- *      pending 在增长自己那次测量里（「预布局合流」根治项，2026-09-22）。
+ * pending 在增长自己那次测量里。
  *   ③ **已退役**（原「底边越过锚线反馈环」）：逐帧 gap 点火 × 展开动画 = 多枚 Pin 落动画中段 =
  *      「视口传送 + 抖」主犯（G 路实证单帧跨 7 项；十六/十七拍两轮对症补丁均未根治——三补丁线
  *      触发，RikkaHub 对照取证后整体退役）。漏掉的无信号增高走顶锚下淌（库默认语义），方向语义一线。
  *
- * ⚠ **重点教训（2026-09-21 同日两轮事故 + 2026-09-22 复盘）**
+ * ⚠ **重点教训**
  * ① per-layout 发射 × **同步强制重测** Pin = 正反馈活锁（Pin 落地的重测量重新满足点火条件，
  *    主线程 93% 满载烧穿输入分发 = ANR）；
  * ② 死区带（overhang 超带宽才钉）× 反应式**同步** Pin = 先下垂后拽回 = 底边闪烁；
@@ -146,7 +146,7 @@ internal class FollowState {
  * 用它兜底。visibleItemsInfo 元素身份相等 per-layout 必发——判定（脱离/回归/复位）吃这个频率无妨
  * （纯读零成本），点火已由三源判据钳制（见上）。
  *
- * 2026-09-26 ④ B批拆包：本件只留状态基建（rememberUpdatedState **以 State 对象**透传）+
+ * ④ B批拆包：本件只留状态基建（rememberUpdatedState **以 State 对象**透传）+
  * LaunchedEffect(listState) 声明位；效应体整段迁 [followObserverLoop]（协程拓扑/键/声明序比特级不变）。
  */
 @Composable
@@ -175,7 +175,7 @@ internal fun FollowStateObserver(
 }
 
 /**
- * 观察器效应体（2026-09-26 ④ B批拆包自 [FollowStateObserver]）。**整段一个单元平移**——含双 launch
+ * 观察器效应体。**整段一个单元平移**——含双 launch
  * 与五个共享闭包变量（gestureActive/dragLifted/prevFirstIndex/prevFirstOffset/prevGenerating），
  * 不得再拆散：共享闭包语义 + 主件 KDoc 的两轮事故教训约束的是整段。
  * 在 `LaunchedEffect(listState)` 块内调用 ⇒ 本扩展的 CoroutineScope 接收者即效应作用域本身，
@@ -247,14 +247,14 @@ private suspend fun CoroutineScope.followObserverLoop(
                     followState.following = true
                 }
                 // 生成结束复位只在「用户当下确实贴底」时做：否则读历史的用户在收尾瞬间会被
-                // 补钉点火硬拽回底（2026-09-22 与补钉同批校准）
+                // 补钉点火硬拽回底
                 if (prevGenerating && !generatingState.value && overhang < bandPx) followState.following = true
                 prevGenerating = generatingState.value
 
-                // 点火二源（全部外因，只置电平；见主件 KDoc 行为铁律）。⚠ 键盘五轮（2026-10-14）：
+                // 点火二源（全部外因，只置电平；见主件 KDoc 行为铁律）。⚠ 键盘五轮：
                 // isScrollInProgress 敌我识别——自家 IME 滚动不饿 ①；关起动期 ①② 停火（反向拽打架，
                 // 欠账交静止后平滑 Trim；开方向①②与增量同向协同，geoIME2 实证放行）
-                // **③ 反馈环已退役（2026-10-18 十八拍·一切从简）**：逐帧 gap 点火 × 展开动画 = 多枚
+                // **③ 反馈环已退役**：逐帧 gap 点火 × 展开动画 = 多枚
                 // Pin 落动画中段 = 「视口传送 + 抖」主犯（G 路实证单帧跨 7 项）；漏掉的无信号增高
                 // 走顶锚下淌（库默认语义），换取方向语义一线。
                 // **读位静默窗（十八拍）**：用户点开思考卡等交互后 1.5s 内 ①② 全停火——展开动画 +
@@ -265,7 +265,7 @@ private suspend fun CoroutineScope.followObserverLoop(
                     !(listState.isScrollInProgress && !followState.imeScrolling) && !touchFlag.touching
                 var fire = false
                 var src = ' '
-                // ① parts 真变 = 结构变更（chunk / 换版 / 编辑收口）——**仅生成期**（2026-10-15 待办 #37
+                // ① parts 真变 = 结构变更（chunk / 换版 / 编辑收口）——**仅生成期**（待办 #37
                 // 边界收回）。夜十六（381c642）曾放行非生成期，理由「气泡换代即拆子树 ⇒ 电平由新高度那次
                 // 测量消费 ⇒ 钉底同帧」——**真机 744 帧否证**：13 闪帧过冲 +1401~+5578 全部发生、
                 // ① 15/15 过冲=0（电平全被旧底消费，从未起保护作用）⇒ 门收回。业务层三入口
@@ -276,14 +276,14 @@ private suspend fun CoroutineScope.followObserverLoop(
                     if (generatingState.value && idle && !imeHoldFire) { fire = true; src = '①' }
                 }
                 // ② 渲染提交脉冲（artifact 落地）：与高度变化同拍 → 电平必 pending 在增长那次测量里
-                // ——**仅生成期**（2026-10-15 待办 #37 与①同门）：非生成期的提交脉冲增高与换版同构
+                // ——**仅生成期**：非生成期的提交脉冲增高与换版同构
                 // （离散结构替换），一并收回；实测它在换版闪里 13 次带过冲点火，是拉回参与者之一
                 if (revision != prevRevision) {
                     prevRevision = revision
                     if (generatingState.value && idle && !imeHoldFire) { fire = true; src = '②' }
                 }
                 if (fire) {
-                    // TODO(debug) 点火留痕——**用户令留观不回收**（2026-10-16 待办 #37 根治验证后仍保留；
+                    // TODO(debug) 点火留痕——**用户令留观不回收**（待办 #37 根治验证后仍保留；
                     // 输出随全局 ProbeGate 收口、默认关）：源号 + 当时底边过冲量。生成期点火属正常
                     // （流式跟手）；非生成期若再现即回归信号——翻闸取证即得。
                     MineLog.w("RichRepro", "点火$src: 过冲=${overhang.toInt()} 跟随=${followState.following}")

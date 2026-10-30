@@ -13,7 +13,7 @@ class ToolDispatcherImpl(private val catalog: ToolCatalog) : ToolDispatcher {
         if (name.isBlank()) return ToolResultContent("failed，本次 tool_call 未返回工具名 name", isError = true)
         val tool = catalog.findByName(name)
             ?: return ToolResultContent("failed，未找到名为 '$name' 的工具", isError = true)
-        // ⚠ 不能用 runCatching：它连 CancellationException 一起吞（2026-09-26 性能债务 #1 一并修）。
+        // ⚠ 不能用 runCatching：它连 CancellationException 一起吞。
         // 工具实现里有挂起点，用户点「停止」时取消就是从这里过；吞掉会把它改写成一条工具错误结果、
         // 让本次生成"正常"跑完。顺序敏感：本分支必须排在 Throwable 之前。
         val result = try {

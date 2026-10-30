@@ -8,12 +8,12 @@ import com.mine.minechat.core.model.ChatRole
  * 一次在飞生成的会话维度实时态（进程级宿主持有；见 [ChatGenerationHost]）。
  *
  * 它**不落库、不进缓存**，只活在内存里，由 [withLive] 在读取时叠加到「DB/缓存快照」之上——
- * 这是 2026-09-25「走开即停」被推翻后（用户裁定：切会话继续生成，对齐 MR）替换该守卫的结构性方案：
+ * 这是「走开即停」被推翻后（用户裁定：切会话继续生成，对齐 MR）替换该守卫的结构性方案：
  * 流式内容**只对 [sessionId] 这个会话可见**，切到别的会话时 [withLive] 拿不到本对象 ⇒ 幽灵流式气泡
  * 在类型层面不可能出现，无需任何 cancel 守卫。
  *
  * [parts] = 最近一次 onDelta 的全量累积（不是增量）；空 = 尚未收到首个内容 delta——新轮生成此时以
- * **空占位**形态叠加（渲染层对空 parts ≈0 高，见 [withLive]；2026-10-14 ui-rules.md §3.9 首现语义改版）。
+ * **空占位**形态叠加。
  */
 internal data class LiveGeneration(
     /** 本会话内唯一令牌 = 流式中气泡的消息 id（新轮 = 新消息 id；重生成 = 新版本行 id）。 */
@@ -29,7 +29,7 @@ internal data class LiveGeneration(
     /** 是否仍在等首个字符（决定胶囊描边闪烁与列表转圈；收到首 delta 后由 markFirstToken 转 false）。 */
     val awaitingFirstToken: Boolean = true,
     /**
-     * 轮间等待（2026-10-17 工具循环预算验收反馈）：工具结果回填完 → 下一轮首内容 delta 之间 = 又在等模型，
+     * 轮间等待：工具结果回填完 → 下一轮首内容 delta 之间 = 又在等模型，
      * 列表底部转圈重新亮起（覆盖轮间压缩与下一轮请求首字的整段空窗）。与 [awaitingFirstToken] 分立而非复用：
      * 后者的上升沿被滚动意图③（发送回底）消费，轮间复用会把每次回环都拽到底部。
      */
@@ -44,11 +44,11 @@ internal data class LiveGeneration(
  *  - 有 [LiveGeneration.replacedId] 且在基底里 → **原位替换**（重生成：气泡不跳位、不留原件）；
  *  - 否则 → 追加到末尾（新一轮回复）。
  *
- * **空占位（2026-10-14，ui-rules.md §3.9 首现语义）**：新轮生成（无 [LiveGeneration.replacedId]）从
+ * **空占位**：新轮生成（无 [LiveGeneration.replacedId]）从
  * [ChatTimelineWriter.register] 起就把空 parts 占位消息追加进列表——渲染层对空 parts ≈0 高（MessageBubble
  * 空占位门），首内容 delta 到达时**原地长出**，列表结构零变化。此前「等首 delta 才叠加」会在首字符时刻
  * 制造「删转圈 + 插消息」两步交换：测端 clamp 先把整段拉下来补空、下一帧插入 settle 又拽回去
- * （2026-10-14 用户目视：内容下沉一下再瞬间弹回）。占位与占位结构相等 ⇒ 宿主 StateFlow 按相等去重，
+ * 占位与占位结构相等 ⇒ 宿主 StateFlow 按相等去重，
  * 等待期普通派生（打字等）不误发射。
  *
  * [live] 为 null，或**重生成等待期**（parts 空且有 [LiveGeneration.replacedId]）时**原样返回同一实例**：

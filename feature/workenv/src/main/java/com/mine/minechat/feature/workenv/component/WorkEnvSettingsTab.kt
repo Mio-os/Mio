@@ -34,19 +34,18 @@ private val dataIconSize = 20.dp
 private val createdAtFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
 
 /**
- * 设置页签（页签内自持滚动，宿主给 weight(1f)）：**名称（2026-10-07 自顶部共享 Header
+ * 设置页签（页签内自持滚动，宿主给 weight(1f)）：**名称（自顶部共享 Header
  * 迁入第一位——本页签 = 元数据总管，预设批二 / 知识库配置页签同款语义）** +
  * 基本信息 / 能力档案 / 数据三组气泡。
  * 能力档案 = Probe 真探测结果的只读展示：搜索引擎 ripgrep（内置）或 Kotlin（回退）；
  * busybox / jq / Shell（proot）/ Linux 镜像四行 M2 起为活状态（镜像行 = probe.get() 现取摘要，
- * 不进缓存 ⇒ 装卸后重进页即翻新 = **默认容器**状态）；rootfs 绑定行 M3 起可点弹单选选择器
- * （跟随默认 / 各登记容器；悬空 = error 色提示重绑）。
+ * 不进缓存 ⇒ 装卸后重进页即翻新 = **默认容器**状态）。rootfs 绑定 2026-10-29 起迁「配置」页签
+ * （WorkEnvConfigTab：状态 + 路径胶囊），本组不再承载。
  */
 @Composable
 internal fun WorkEnvSettingsTab(
     uiState: WorkEnvDetailUiState,
     onNameChange: (String) -> Unit,
-    onRootfsBindClick: () -> Unit,
     onExportClick: () -> Unit,
     onDeleteEnvClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -64,7 +63,7 @@ internal fun WorkEnvSettingsTab(
             onValueChange = onNameChange,
         )
         WorkEnvInfoGroup(uiState)
-        WorkEnvCapabilityGroup(uiState, onRootfsBindClick)
+        WorkEnvCapabilityGroup(uiState)
         WorkEnvDataGroup(
             onExportClick = onExportClick,
             onDeleteEnvClick = onDeleteEnvClick,
@@ -96,9 +95,9 @@ private fun WorkEnvInfoGroup(uiState: WorkEnvDetailUiState) {
     }
 }
 
-/** 能力档案：搜索引擎 + ABI + M2 灰显三项 + Probe 人读摘要（可空）+ 容器绑定行（M3 可点弹选择器）。 */
+/** 能力档案：搜索引擎 + ABI + M2 灰显三项 + Probe 人读摘要（可空）。绑定已迁「配置」页签。 */
 @Composable
-private fun WorkEnvCapabilityGroup(uiState: WorkEnvDetailUiState, onRootfsBindClick: () -> Unit) {
+private fun WorkEnvCapabilityGroup(uiState: WorkEnvDetailUiState) {
     val capability = uiState.capability
     CardGroup(title = { Text(stringResource(R.string.workenv_settings_capability)) }) {
         item(
@@ -145,21 +144,6 @@ private fun WorkEnvCapabilityGroup(uiState: WorkEnvDetailUiState, onRootfsBindCl
             headlineContent = { Text(stringResource(R.string.workenv_cap_rootfs)) },
             supportingContent = {
                 Text(capability?.rootfsStatus?.takeIf { it.isNotBlank() } ?: "-")
-            },
-        )
-        item(
-            onClick = onRootfsBindClick,
-            headlineContent = { Text(stringResource(R.string.workenv_cap_rootfs_bind)) },
-            supportingContent = {
-                val bindName = uiState.rootfsBindName
-                when {
-                    uiState.rootfsBindMissing -> Text(
-                        stringResource(R.string.workenv_container_bind_missing),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    bindName == null -> Text(stringResource(R.string.workenv_container_bind_default))
-                    else -> Text(bindName)
-                }
             },
         )
         val detail = capability?.detail.orEmpty()
@@ -244,7 +228,6 @@ private fun WorkEnvSettingsTabPreview() {
                 ),
             ),
             onNameChange = {},
-            onRootfsBindClick = {},
             onExportClick = {},
             onDeleteEnvClick = {},
             modifier = Modifier

@@ -51,7 +51,7 @@ class CrashFallbackViewModel(
         CrashExportKind.DumpLog -> store.dumpLogFile(id)
     }
 
-    /** SAF 回调透传：导出写结果经 onResult 回吐给 Screen 弹提示条（2026-10-02 回音统一）。 */
+    /** SAF 回调透传：导出写结果经 onResult 回吐给 Screen 弹提示条。 */
     fun onExportUriReceived(uri: Uri, file: File, onResult: (Boolean) -> Unit = {}) =
         store.exportTo(file, uri, onResult)
 

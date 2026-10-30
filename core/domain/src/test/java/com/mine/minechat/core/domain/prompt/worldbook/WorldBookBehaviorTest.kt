@@ -149,7 +149,7 @@ class WorldBookBehaviorTest {
         assertTrue(r.skipped.isEmpty())
     }
 
-    // ── matchKeys ST 语义（2026-09-18 匹配核重写锁定；偏差缘由见 WorldBookActivator KDoc）──
+    // ── matchKeys ST 语义──
 
     @Test
     fun `plaintext key metachars are literal not regex`() {

@@ -38,7 +38,7 @@ private val tileIconGap = 8.dp      // 图标 ↔ 标题
 private val tileValueGap = 10.dp    // 标题 ↔ 值的最小间隔
 
 /**
- * 配置块（2026-09-22 用户拍板：废弃 CardGroup 行卡，改紧凑单行块）：
+ * 配置块：
  * 一行「图标 + 标题 + 右对齐的当前值」，高 48dp，可点；[onLongClick] 非空时**同时**支持长按
  * （「思考」块：单击档位弹窗 / 长按进详情页）。
  *

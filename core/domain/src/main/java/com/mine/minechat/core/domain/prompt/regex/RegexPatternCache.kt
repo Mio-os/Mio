@@ -8,7 +8,7 @@ import com.mine.minechat.core.model.cache.SynchronizedLruCache
 internal class CompiledRegex(val rx: Regex, val global: Boolean, val hasNamed: Boolean)
 
 /**
- * 进程级正则编译缓存（2026-10-08 显示换肤通道 v2 · D5）。
+ * 进程级正则编译缓存。
  *
  * 动因：旧形态每次 `run` 都对每条脚本 `Regex(...)` 重编译（`RegexEngine.parsePattern`），
  * 而显示通道**每帧每 part** 都会跑一遍——Android 的 `java.util.regex` 由 ICU 承载，

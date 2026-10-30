@@ -15,14 +15,14 @@ import com.mine.minechat.core.model.ChatRole
  * 设计（方案 B「渲染前临时变换」配套件，design/功能/显示正则通道/方案.md）：
  * - 用法 = ChatScreen remember 单实例，每次重组 [update] 刷新上下文；**实例身份稳定** →
  *   作 MessageBubble 换肤 remember 键时，流式逐字只有尾泡（内容键变化）重算，
- *   上下文刷新本身不扰动全列气泡（2026-10-10 快照层落地后，缓存键改用 [contextStamp]
+ * 上下文刷新本身不扰动全列气泡（快照层落地后，缓存键改用 [contextStamp]
  *   值指纹而非实例身份——实例是否存活不再影响命中，见显示换肤快照方案 D3）；
  * - [eval] 即 [RegexEngine.run] 的 macroEval 钩子（经 [DisplayRegexTransformer] 透传）；
  * - 注入面 = 显示期可得的非组装上下文宏：{{user}}/{{char}}/{{persona}}/{{model}}
  *   + {{lastMessage}}/{{timeDiff}} 系（[TavernMacroResolver.feedChat] 全量消息）；
  *   chatId 仅作 {{pick}} 哈希种子源注入（ST 无 {{chatId}} 宏，raw 保留 = 引擎真值）。
  *
- * **线程模型（2026-10-08 显示换肤通道 v2 · D7）**：[eval] 现在会**在后台线程**被调用
+ * **线程模型**：[eval] 现在会**在后台线程**被调用
  * （换肤现算搬进 Dispatchers.Default），而 [update] 仍在组合期主线程 ⇒ 旧形态（就地改
  * `MacroContext`）会撕裂。现改为：
  *  - [update] 只组装一份**不可变输入快照**（[Inputs]：几个字符串 + 消息列表引用）并整体发布
@@ -39,7 +39,7 @@ import com.mine.minechat.core.model.ChatRole
  * - swipes/swipeId 不注入（本 App 版本树在消息仓库侧，显示端消息列表不带滑动版本列表；
  *   {{swipes}}/{{swipeId}} 输出 '' = 引擎缺省语义）；
  * - 方案 B 存储差异：本端库储 = 原文，ST 存储 = 落库期改写文（生成 cleanUpMessage:6422 /
- *   编辑 :8100-8119）。编辑通道已落地（2026-09-16）：编辑落库 = 原文 + 全文宏烘焙（决策 A），
+ * 编辑 :8100-8119）。编辑通道已落地：编辑落库 = 原文 + 全文宏烘焙（决策 A），
  *   正则 receipt **不落库**（消费端补跑默认档，落库烘焙 = 二次变换）——净可见语义 ≡ ST；
  *   runOnEdit=false 消费端偏差文档化于 design/功能/编辑落库通道/方案.md。
  */

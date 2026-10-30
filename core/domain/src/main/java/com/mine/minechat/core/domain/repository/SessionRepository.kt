@@ -8,10 +8,10 @@ import kotlinx.coroutines.flow.Flow
  * 会话仓库（仅定义接口，实现在 data 模块）。会话归属于某个助手。
  */
 interface SessionRepository {
-    /** 某助手的会话列表（按最后活跃时间倒序；**已排除子代理会话**——真会话化 2026-10-22）。 */
+    /** 某助手的会话列表。 */
     fun observeByAssistant(assistantId: String): Flow<List<ChatSession>>
 
-    /** 子代理面板：某父会话名下的子代理会话（新→旧；真会话化 2026-10-22）。 */
+    /** 子代理面板：某父会话名下的子代理会话。 */
     fun observeChildren(parentSessionId: String): Flow<List<ChatSession>>
 
     suspend fun getById(id: String): ChatSession?
@@ -28,7 +28,7 @@ interface SessionRepository {
      * 常规 = `SessionConfig.of(助手当前值)`）；会话不存在 = 静默跳过（删除竞态不炸）。
      * **transform 原样返回（同值）= 零变化 ⇒ 不落库**（幂等：高频同值回调不产生无效写与 Flow 重发）。
      * ⚠ 判据只能比本次传入的 config：调用方要判「值没变」必须用 transform 里的 `c`，
-     * 不得拿助手出厂值当对照（2026-10-26：曾因此让「助手当前值」在会话里永远写不进去）。
+     * 不得拿助手出厂值当对照。
      */
     suspend fun updateConfig(sessionId: String, transform: (SessionConfig?) -> SessionConfig)
 

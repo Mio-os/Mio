@@ -15,7 +15,7 @@ private val HtmlBlockSwallowTags = setOf(
 private val HtmlRawTextTags = setOf("script", "pre", "style", "textarea")
 
 /**
- * 围栏行保护（2026-10-12 真机实证，症状：`<maintext>` 包裹 + ```html 整份文档的消息被解析成
+ * 围栏行保护（真机实证，症状：`<maintext>` 包裹 + ```html 整份文档的消息被解析成
  * 「前段纯文本 + 中段无语言代码块 + 尾部围栏字面量」）：
  *
  * **真正原因 = 整份 HTML 没被装进代码块**：CommonMark 的 HTML 块 **止于空行**（type 6 = 名册块

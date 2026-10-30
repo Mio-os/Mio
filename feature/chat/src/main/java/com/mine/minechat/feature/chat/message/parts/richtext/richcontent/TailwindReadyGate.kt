@@ -4,7 +4,7 @@ import com.mine.minechat.core.model.log.MineLog
 import kotlinx.coroutines.delay
 
 /**
- * **Tailwind 编译就绪门**（2026-10-12 P0 施工，用户裁决 + GPT 复核边界 B）。
+ * **Tailwind 编译就绪门**。
  *
  * ## 问题
  * Tailwind Play CDN 是**运行时 JIT 编译器**：加载后靠 `MutationObserver` 持续扫描真实 DOM，

@@ -16,7 +16,7 @@ interface AssistantDao {
     /**
      * 同 [observeAll] 排序的**直查**（suspend，绕过 Flow）：「刚写完就要读」的路径必须用直查——
      * Flow 的值经 invalidation tracker 异步重发射，upsert 事务返回后 Flow 快照可能仍是写前旧值
-     * （首启播种后 bootstrap 兜底读空 = 整块静默跳过，2026-10-15 真机定罪）。
+     * （首启播种后 bootstrap 兜底读空 = 整块静默跳过）。
      */
     @Query("SELECT * FROM assistant ORDER BY sort_order ASC, created_at ASC")
     suspend fun getAll(): List<AssistantEntity>
@@ -31,7 +31,7 @@ interface AssistantDao {
     suspend fun delete(assistant: AssistantEntity)
 
     /**
-     * 清扫指不到任何模型行的**悬空软引用**（2026-09-29）：删模型 / 删提供商（模型随之级联）后调用。
+     * 清扫指不到任何模型行的**悬空软引用**：删模型 / 删提供商（模型随之级联）后调用。
      *
      * 三个引用列都是软引用（无 FK，见 [AssistantEntity] 的口径），所以删模型**必须**配一次清扫；
      * 不清的话助手侧留着指向空处的 id——胶囊显示「未选择」（按 id 查不到），

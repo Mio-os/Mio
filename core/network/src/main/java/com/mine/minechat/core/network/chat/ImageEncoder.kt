@@ -95,7 +95,7 @@ internal object ImageEncoder {
     }
 
     /**
-     * ⚠ 必须经 [AttachmentPaths.localPathOf] **解码**（2026-09-26 #18）：落库 url 是 `Uri.fromFile` 的
+     * ⚠ 必须经 [AttachmentPaths.localPathOf] **解码**：落库 url 是 `Uri.fromFile` 的
      * 百分号转义形态（物理名的扩展名取自用户文件名，可为中文/带空格），裸剥前缀得到不存在的路径
      * ⇒ `encode` 静默返回 null ⇒ 这张图**根本不进请求**，模型看不到它，UI 无任何提示。
      */

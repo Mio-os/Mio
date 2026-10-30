@@ -89,7 +89,7 @@ internal fun PresetFontButton(
     }
 }
 
-/** 选中角标：右上角主色小圆 + 白勾（2026-09-26 ④ A批拆包自 PresetFontButton 内聚拆出，位置由调用方 modifier 定）。 */
+/** 选中角标：右上角主色小圆 + 白勾。 */
 @Composable
 private fun PresetFontCheckBadge(modifier: Modifier = Modifier) {
     Box(

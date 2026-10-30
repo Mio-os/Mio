@@ -18,7 +18,7 @@ import com.mine.minechat.feature.tools.R
 /**
  * 工具页：该服务器提供的工具清单，每项可编辑「给模型的描述」；按连接状态给提示。
  *
- * 2026-10-27：条目形态同步 [ToolDescriptionCard]（自由容器卡片），不再走
+ * 条目形态同步 [ToolDescriptionCard]（自由容器卡片），不再走
  * `CardGroup.item(supportingContent = …)`——同一天与本地工具详情页同因同修：
  * 多行可编辑框被塞进 M3 `ListItem` 的 supporting 槽 ⇒「页面能滚、框内文字拖不动」。
  */

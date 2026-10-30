@@ -3,7 +3,7 @@ package com.mine.minechat.feature.chat
 import com.mine.minechat.core.model.ChatMessagePart
 
 /**
- * 流式增量**落屏合并窗口**（性能债务 #10，2026-09-25）。
+ * 流式增量**落屏合并窗口**。
  *
  * 症状：provider 每吐一个字就是一次 `onDelta` ⇒ 一次 `_live` 写入 ⇒ 一次 `uiState` 派生
  * （`withLive` O(n)）⇒ 一次气泡重组（换肤对整条消息全量变换）⇒ 一次整段 Markdown 全量重解析。

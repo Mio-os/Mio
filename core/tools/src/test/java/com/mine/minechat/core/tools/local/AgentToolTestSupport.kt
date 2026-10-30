@@ -26,7 +26,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 
 /**
- * [AgentRunTool] 单测共用装具（真会话化 2026-10-22）：
+ * [AgentRunTool] 单测共用装具：
  * 全部是假仓储（不碰 Android、不碰 Room）——子代理 = 主库真会话（FakeSessionRepository）。
  */
 
@@ -102,7 +102,7 @@ internal class FakeAssistantRepository : AssistantRepository {
 }
 
 /**
- * 后台路径轮询等待（纯后台化 2026-10-22）：AgentBackgroundJobs 跑在 Dispatchers.IO，
+ * 后台路径轮询等待：AgentBackgroundJobs 跑在 Dispatchers.IO，
  * 工具 invoke 即回 ⇒ 断言前须等子会话行/请求/落库等异步产物就位；条件成立即真，超时回末次判定。
  */
 internal fun awaitUntil(timeoutMs: Long = 5_000, cond: () -> Boolean): Boolean {

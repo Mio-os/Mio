@@ -7,6 +7,7 @@ import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.domain.repository.RegexRepository
 import com.mine.minechat.core.domain.repository.WorkEnvRepository
 import com.mine.minechat.core.domain.repository.WorldBookRepository
+import com.mine.minechat.core.model.DEFAULT_COMPRESS_TRIGGER_PERCENT
 import com.mine.minechat.core.model.KnowledgeBase
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.PromptMode
@@ -91,8 +92,6 @@ class GlobalConfigViewModelTest {
         override suspend fun getById(id: String): WorkEnv? = null
         override suspend fun create(name: String): WorkEnv = WorkEnv(id = "w", name = name)
         override suspend fun rename(id: String, name: String) = Unit
-        override suspend fun setRootfsId(id: String, rootfsId: String) = Unit
-        override suspend fun getRootfsId(id: String): String? = null
         override suspend fun delete(id: String) = Unit
     }
     private val noModels = object : ModelRepository {
@@ -146,17 +145,30 @@ class GlobalConfigViewModelTest {
     }
 
     @Test
-    fun `压缩弹窗一次写两键且不动触发档`() {
+    fun `压缩方式枚举与触发保留三键`() {
+        // 独立分区：方式枚举 = 存储派生（手动 ⇔ 触发档 0；切自动 = 关着落默认档 75）
         runBlocking {
             viewModel.onCompressModelSelect("m1")
-            viewModel.onCompressParamsChange(targetTokens = 1600, keepPercent = 40)
+            viewModel.onCompressModeSelect(auto = true)
         }
-        val stored = config.stored.value
+        var stored = config.stored.value
         assertEquals("m1", stored.compressModelId)
-        assertEquals(1600, stored.compressTargetTokens)
+        assertEquals(DEFAULT_COMPRESS_TRIGGER_PERCENT, stored.compressTriggerPercent)
+        // 触发/保留各自单键独立
+        runBlocking { viewModel.onCompressTriggerSelect(85) }
+        runBlocking { viewModel.onCompressKeepSelect(40) }
+        stored = config.stored.value
+        assertEquals(85, stored.compressTriggerPercent)
         assertEquals(40, stored.compressKeepPercent)
-        // 触发档本页不可编（那颗弹窗不含它）⇒ 恒为缺省「关闭」
+        // 切手动 = 触发档归零，其余键不动
+        runBlocking { viewModel.onCompressModeSelect(auto = false) }
+        stored = config.stored.value
         assertEquals(0, stored.compressTriggerPercent)
+        assertEquals(40, stored.compressKeepPercent)
+        assertEquals("m1", stored.compressModelId)
+        // 已开着再切自动 = 保持原档不重置（当前档已被归零 ⇒ 手动后再切自动又落默认档）
+        runBlocking { viewModel.onCompressModeSelect(auto = true) }
+        assertEquals(DEFAULT_COMPRESS_TRIGGER_PERCENT, config.stored.value.compressTriggerPercent)
     }
 
     @Test
@@ -180,7 +192,7 @@ class GlobalConfigViewModelTest {
 
     @Test
     fun `全局默认聊天模型单键独立`() {
-        // 2026-10-27「模型选择」分区新增键：只动自己那一键；空串 = 解绑（未设）
+        // 「模型选择」分区新增键：只动自己那一键；空串 = 解绑（未设）
         runBlocking { viewModel.onChatModelSelect("m-chat") }
         assertEquals("m-chat", config.stored.value.chatModelId)
         assertEquals(SessionConfig().temperature, config.stored.value.temperature)
@@ -192,7 +204,7 @@ class GlobalConfigViewModelTest {
     fun `同值重拨零落库`() {
         val before = config.writes
         runBlocking {
-            viewModel.onCompressParamsChange(SessionConfig().compressTargetTokens, SessionConfig().compressKeepPercent)
+            viewModel.onCompressKeepSelect(SessionConfig().compressKeepPercent)
             viewModel.onTemperatureSelect(null)
         }
         assertEquals(before, config.writes)

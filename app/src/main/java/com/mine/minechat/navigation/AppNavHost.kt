@@ -54,28 +54,28 @@ import org.koin.compose.koinInject
  * 体量大的三组装配拆到同包独立文件（300 行硬上限）：[settingsEntries]（设置家族）、
  * [assistantEntries]（助手全家族）与 [tavernEntries]（全局酒馆三件套）。
  *
- * 共享元素转场基建（2026-09-21 起仅服务用户资料页的头像/名称飞行——源端 2026-09-24 自
+ * 共享元素转场基建（仅服务用户资料页的头像/名称飞行——源端自
  * chat 抽屉 UserBar 迁至 home 设置页签顶部用户头；home 自身进出已拆飞行改缩放）：
  * 全局 scope 一路经 [LocalSharedTransitionScope] 下发 feature 页面（designsystem SharedTransitions
  * 桥），一路交给 NavDisplay 的 sharedTransitionScope 参数（nav3 用它包 entry 级跨场景共享；
  * 各路由 contentKey 不同 → 普通页面切换时惰性）；页面级 AnimatedVisibilityScope 由
  * [assistantEntries] 的 SharedTransitionBridge 按 entry 注入。
  *
- * 主页缩放转场基建（2026-09-21 用户拍板；2026-09-22 改真换页）：home 是 nav3 一等路由页，
+ * 主页缩放转场基建：home 是 nav3 一等路由页，
  * 进出走 [NavTransitions.HomePush] / [HomePop] 零视觉时长载体；缩放/淡入由两页各自的
  * graphicsLayer 演（[ChatZoomPane] / [HomeZoomPane]，进度取 nav3 每内容子转场）；锚点经
  * [LocalHomeZoomAnchor] 由 chat 输入栏胶囊上报（chat 写、app 壳读，跨 feature 互不依赖）。
  *
- * 缩放对闸门（2026-09-23 用户拍板「setting 归 home」）：**只有 chat ↔ home 这一对是缩放对**，
+ * 缩放对闸门：**只有 chat ↔ home 这一对是缩放对**，
  * home ↔ 设置子页走普通左右滑动——由本文件的 `zoomNav` 把 home 容器切到 [fullVisibility]。
  * 与旧版的唯一区别是**写点从「每个触碰 home 的导航各一处」收敛到 5 处**：chat 的 onHomeClick、
  * home 的 onPlusClick、NavDisplay 的 onBack（按栈顶判定）、settingsSlot 里那个统一的推栈函数
  * ——家的 13 个设置入口全部经它出手，故只需写一次、将来新增入口自动正确；以及通知深链的落页
- * pop 循环（[AppNavDisplay] 内，2026-09-25 Phase 2）。
+ * pop 循环。
  * 伴生改动：聊天页抽屉那颗「进设置」齿轮连同 `onSettingsClick` 一路摘除；设置主页已**降为 home 的
  * 一个页签**（[com.mine.minechat.feature.home.HomeTab]），由 [HomeSettingsSlot] 注入 home 容器。
  *
- * 通知深链（2026-09-25 Phase 2）：[deepLinkSessionId] 由 MainActivity 从 `minechat://chat/{sid}` 解出，
+ * 通知深链：[deepLinkSessionId] 由 MainActivity 从 `minechat://chat/{sid}` 解出，
  * 本壳负责**先落聊天页再选中该会话**（见 [AppNavDisplay] 内的消费效应）。
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -118,7 +118,7 @@ private fun AppNavDisplay(
     deepLinkSessionId: String?,
     onDeepLinkConsumed: () -> Unit,
 ) {
-    // 「缩放转场对」闸门（2026-09-23，setting 归 home）：chat ↔ home 才是缩放对，
+    // 「缩放转场对」闸门：chat ↔ home 才是缩放对，
     // home ↔ 设置子页是**普通左右滑动**。home 的缩放容器只在这一对里自演缩放，其余情况必须
     // 完全在场——否则离场时会叠上 0.72 收缩（见 [fullVisibility] 的双缩放说明）。
     // 全部写点（5 处，协议见类 KDoc）：chat 的 onHomeClick、home 的 onPlusClick、下方 onBack、
@@ -143,7 +143,7 @@ private fun AppNavDisplay(
     }
     NavDisplay(
         backStack = backStack,
-        // 守卫（2026-09-21 崩溃根治之一）：NavDisplay 本体有 require(backStack.isNotEmpty())，
+        // 守卫：NavDisplay 本体有 require(backStack.isNotEmpty)，
         // 栈只剩启动页时绝不 pop——盲 pop 清空回退栈即崩
         // 闸门：pop 掉 home 本身（回聊天）属缩放对，pop 其它页（设置子页）不属。
         // 系统返回是**唯一**同时覆盖 true/false 的写点，故即使子页自带的返回箭头绕过了这里
@@ -159,11 +159,11 @@ private fun AppNavDisplay(
         entryDecorators = listOf(
             rememberSaveableStateHolderNavEntryDecorator(),
             rememberViewModelStoreNavEntryDecorator(),
-            // 栈顶门控（2026-10-16 手势被吞根治）：转场期间旧页的 BackHandler 立即失效，
+            // 栈顶门控：转场期间旧页的 BackHandler 立即失效，
             // 返回手势落回本组件的 onBack 正常 pop（见 NavForegroundDecorator KDoc）
             rememberForegroundNavEntryDecorator(backStack),
         ),
-        // 真换页后 home 走 SinglePane（原 OverlayScene 策略已删——它是 2026-09-22 崩溃
+        // 真换页后 home 走 SinglePane（原 OverlayScene 策略已删——它是崩溃
         // 「Key HomeRoute was used multiple times」的根因：同一条路由又被当覆盖层渲染）
         sceneStrategies = remember { listOf(SinglePaneSceneStrategy<NavKey>()) },
         // 转场分流：chat ↔ home 只走零视觉时长载体（视觉唯一一支 = 两页各自的缩放，见 HomeZoom.kt）；
@@ -173,7 +173,7 @@ private fun AppNavDisplay(
                 initialState.key == ChatContentKey && targetState.key == HomeContentKey -> NavTransitions.HomePush
                 backStack.size == 1 -> NavTransitions.Fade
                 else -> {
-                    // 哨兵（2026-10-14 事故教训）：闸门说这该是缩放对却落到 Push = contentKey
+                    // 哨兵：闸门说这该是缩放对却落到 Push = contentKey
                     // 公式又被库换了（nav3 升级）——喊出来，禁止再「静默换转场」
                     if (zoomNav.value) MineLog.w("AppNav", "缩放对判定失效：${targetState.key} ≠ ${HomeContentKey}（nav3 换 contentKey 公式？修 AppNavHost 键定义）")
                     NavTransitions.Push
@@ -202,7 +202,7 @@ private fun AppNavDisplay(
                         onTavernBindingClick = { id -> backStack.add(AssistantTavernBindingRoute(id)) },
                         sessionToolsContent = rememberSessionToolsSlot(),
                         sessionMemoryPage = rememberSessionMemorySlot(),
-                        // 2026-10-27 用户令：记忆编辑禁止路由——弹窗内左滑进编辑页（app 薄壳注入）
+                        // 用户令：记忆编辑禁止路由——弹窗内左滑进编辑页（app 薄壳注入）
                         sessionMemoryEditPage = rememberSessionMemoryEditSlot(),
                         onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
                     )
@@ -235,13 +235,13 @@ private fun AppNavDisplay(
                 // home 是 nav3 一等路由页（OverlayScene 策略已删）：缩放/淡入由 HomeZoomPane
                 // 按本页在场度自理；**仅 chat ↔ home 这一对演缩放**，推/收设置子页时闸门为
                 // false ⇒ 本页以完全在场参与左右滑动。
-                // SharedTransitionBridge（2026-09-24 自 chat entry 迁入）：设置页签顶部用户头
+                // SharedTransitionBridge：设置页签顶部用户头
                 // 是资料页转场的源端（头像/名称配对飞行）——桥只是 CompositionLocalProvider，
                 // chat↔home 缩放转场期间两端无同 key 元素，对缩放编排零干扰
                 HomeZoomPane(visible = homeVisibility(zoomNav.value)) {
                     SharedTransitionBridge {
                         HomeScreen(
-                            // 设置主页**降为 home 的一个页签**（2026-09-23 用户拍板第二步）：
+                            // 设置主页**降为 home 的一个页签**：
                             // 页面实现在 feature/settings，feature/home 不认识它（禁止 feature 间互依赖）
                             // ⇒ 由 app 壳注入。本行是两侧唯一接线点。
                             // 传进去的不是 backStack 而是**统一推栈函数**：home 出子页 = 非缩放对，
@@ -252,11 +252,11 @@ private fun AppNavDisplay(
                                         zoomNav.value = false
                                         backStack.add(key)
                                     },
-                                    // 2026-10-19 ③悬浮：底栏总高传给设置页签垫滚动末端内衬（内容全出血从栏底滚过）
+                                    // ③悬浮：底栏总高传给设置页签垫滚动末端内衬（内容全出血从栏底滚过）
                                     bottomOverlayInset = bottomOverlayInset,
                                 )
                             },
-                            // 点 + = 镜像出场回聊天页。双守卫（2026-09-21 崩溃「NavDisplay backstack
+                            // 点 + = 镜像出场回聊天页。双守卫（崩溃「NavDisplay backstack
                             // cannot be empty」根治之二）：栈顶=home 且深度安全才 pop
                             onPlusClick = {
                                 if (backStack.size > 1 && backStack.last() == HomeRoute) {
@@ -274,7 +274,7 @@ private fun AppNavDisplay(
             tavernEntries(backStack)
         },
     )
-    // ⭐ 转场空窗手势拦截（2026-10-23，真机日志定罪两连后定稿）：**必须放在 NavDisplay 之后**——
+    // ⭐ 转场空窗手势拦截：**必须放在 NavDisplay 之后**——
     // OnBackPressedDispatcher 是 LIFO（后注册 = 栈顶 = 先拿手势），放前面会被 NavDisplay 内部的
     // navigation-event callback 抢走（诊断版二实锤：handler 零调用 + nav3 转场中断态评估落
     // NavTransitions.Pop 左右滑动——「向左」真身是自家 Pop 载体）。morph 窗口内抢到手势即消费：
@@ -295,4 +295,4 @@ private fun AppNavDisplay(
 }
 
 // chat ↔ home 的键定义（contentKey 同源取法）与 pop 载体分流（homePopTo + 哨兵）拆至 NavContentKeys.kt
-//（2026-10-23 守 300 硬门）；transitionSpec / popTransitionSpec 判定与哨兵口径不变。
+//（守 300 行硬门）；transitionSpec / popTransitionSpec 判定与哨兵口径不变。

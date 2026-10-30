@@ -33,7 +33,7 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
  * [leading] 仍是逃生槽位：非空时整体覆盖内置图标。[trailing]/[onMore] 皆可选槽位；
  * [subtitle] 标题下小字；[badge] 标题后 primaryContainer 小徽标。
  * [titleModifier] 追加在名称 Text 上：共享元素转场槽位（页面传 sharedBoundsTransition）。
- * 2026-09-26 ④ B批拆包：主件只留 Card+Row 骨架；行首图标拆 [EntityCardLeading]、标题列拆
+ * ④ B批拆包：主件只留 Card+Row 骨架；行首图标拆 [EntityCardLeading]、标题列拆
  * [EntityCardTitleColumn]（weight(1f) 归一 columnModifier 在 RowScope 内求值下传）、三点钮拆 [EntityCardMoreButton]。
  */
 @Composable
@@ -87,7 +87,7 @@ fun EntityCard(
     }
 }
 
-/** 行首图标：[leading] 逃生槽非空时整体覆盖，否则走内置 [EntityIcon] 分发（32 圆底盘 / 24 图标）。2026-09-26 ④ B批拆包自 [EntityCard]。 */
+/** 行首图标：[leading] 逃生槽非空时整体覆盖，否则走内置 [EntityIcon] 分发（32 圆底盘 / 24 图标）。④ B批拆包自 [EntityCard]。 */
 @Composable
 private fun EntityCardLeading(
     leading: (@Composable () -> Unit)?,

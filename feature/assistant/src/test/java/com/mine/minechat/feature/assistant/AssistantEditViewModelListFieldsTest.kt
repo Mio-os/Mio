@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Test
  * [AssistantEditViewModel] 列表型字段契约单测（纯 JVM，三仓库全 fake）：
  * cardTags / groupOnlyGreetings 切分清洗 + 备用开场白增删改与越界防御。
  * setter 即回写（无保存按钮）；update() 相等早退——内容不变的编辑（越界/同值）零落库
- * （2026-10-21 修复：此前无短路，无效编辑也照发 upsert；KDoc 与实现对齐）。
+ * （无短路时无效编辑也照发 upsert；本用例钉住短路）。
  * assistant 是 asStateFlow 直读；models/providers 只读流不在写路径，免订阅。
  * onImportCard 的 16 字段映射唯一出处 = AssistantCardMapper.overlay（core:domain 已测），此处不重复。
  */

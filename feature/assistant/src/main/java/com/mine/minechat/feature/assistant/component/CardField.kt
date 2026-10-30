@@ -27,7 +27,7 @@ private val CardFieldPadding = 16.dp
  * 角色卡字段卡：标题 + 输入框（对齐 MR PromptField 的卡片式字段）。
  * 多行走 [CursorFollowTextField]（min~max 行生长 + 到顶框内滚 + 光标跟随），
  * 单行走老式 OutlinedTextField（无框内滚动需求）；两分支同 14dp 圆角。
- * 2026-09-26 ④ B批拆包：自 AssistantPromptScreen.kt 整件平移（两次法则：AssistantCardSubPages
+ * ④ B批拆包：自 AssistantPromptScreen.kt 整件平移（两次法则：AssistantCardSubPages
  * 三张子页 10 处消费，本就是跨文件共享件），签名与函数体逐字不变。
  */
 @Composable

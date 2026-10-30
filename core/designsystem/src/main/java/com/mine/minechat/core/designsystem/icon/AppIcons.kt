@@ -51,6 +51,7 @@ import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Preferen
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Component
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_ContextCompress
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Model
+import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Voice
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Feature
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Developer
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Mcp
@@ -147,6 +148,7 @@ object AppIcons {
     val Settings_Knowledge: ImageVector get() = Ic_Settings_Knowledge
     val Settings_WorkEnv: ImageVector get() = Ic_Settings_WorkEnv
     val Settings_Memory: ImageVector get() = Ic_Settings_Memory
+    val Settings_Voice: ImageVector get() = Ic_Settings_Voice
     val Settings_Netcapture: ImageVector get() = Ic_Settings_Netcapture
     val Netcapture_Export: ImageVector get() = Ic_Netcapture_Export
     val Workenv_Folder: ImageVector get() = Ic_Workenv_Folder

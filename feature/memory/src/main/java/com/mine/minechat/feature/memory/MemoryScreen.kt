@@ -24,7 +24,7 @@ import org.koin.androidx.compose.koinViewModel
 /**
  * 设置页·全局记忆（三级同构「记忆」）：底部两页签「用户画像（默认）/ 综合记忆」；
  * 顶栏 +「新建」/ 底部两圆 [History=沉淀历史][⟳=立即沉淀]。
- * **身体 = 三级共用 [AssistantMemoryContent]**（#55 收口：导出整体撤除〔用户 2026-10-23 令〕，
+ * **身体 = 三级共用 [AssistantMemoryContent]**（#55 收口：导出整体撤除〔用户令〕，
  * 全局页归一无差异面）；body 只放记忆本体——空态一行「暂无记忆」不画气泡。
  */
 @Composable
@@ -116,6 +116,9 @@ private fun MemoryScreenPreview() {
             onOrganize = {},
             organizeLabel = "立即沉淀",
             onShowHistory = {},
+            onTogglePin = { _, _ -> },
+            onMove = { _, _ -> },
+            onDragFinished = {},
         )
     }
 }

@@ -18,7 +18,7 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 /**
  * 宽胶囊：单行文本（null 显示 [noneText] 占位、次色）——背景图 / Tavern 绑定气泡共用样式。
  *
- * 2026-09-26 ④ B批拆包自 `AssistantSettingsScreen.kt` 整件平移；**2026-10-26 上提 designsystem**
+ * ④ B批拆包自 `AssistantSettingsScreen.kt` 整件平移；**上提 designsystem**
  * （§5 两次法则：助手绑定页 + 聊天配置弹窗「注入」页两处消费 ⇒ 公共件，公共件内不再有 feature 副本）。
  */
 @Composable

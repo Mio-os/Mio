@@ -11,7 +11,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * 附件落盘 helper（2026-09-26 性能债务 #7 改为**两段式**；目录名契约在 [AttachmentRepository] 的伴生对象）。
+ * 附件落盘 helper。
  *
  *  - **待发段** `cacheDir/pending/`：素材一选完立刻复制进来。必须**选完即读**——图库走
  *    `ACTION_GET_CONTENT`，授权是临时的且**不可持久化**（`takePersistableUriPermission` 只对
@@ -33,7 +33,7 @@ internal suspend fun importContentUris(context: Context, uris: List<Uri>): List<
     uris.mapNotNull { importContentUri(context, it) }
 
 /**
- * 超长粘贴 → 待发文件附件（2026-10-23）：与「选文件」同族产物（`pending/` 里一个 `.txt` + Document part），
+ * 超长粘贴 → 待发文件附件：与「选文件」同族产物（`pending/` 里一个 `.txt` + Document part），
  * 于是后续 promote / 清扫 / 发送链路**零特判**。写盘失败返回 null（调用方给可读回音，不静默丢文本）。
  */
 internal suspend fun savePastedText(context: Context, text: String): ChatMessagePart.Document? =
@@ -79,7 +79,7 @@ internal suspend fun promoteToUpload(context: Context, parts: List<ChatMessagePa
             val url = part.fileUrlOrNull() ?: return@map part
             // ⚠ 必须经 localPathOf **解码**（落库 url 是 Uri.fromFile 的百分号转义形态，扩展名可为中文/带空格）：
             // 裸剥前缀会把这些文件误判成「读不到」⇒ part 原样停留在待发区 ⇒ 下次启动 clearPending
-            // 整目录盲删 ⇒ 消息引用的附件真丢（2026-09-26 #18，同 fileSize 一批修复）
+            // 整目录盲删 ⇒ 消息引用的附件真丢
             val path = AttachmentPaths.localPathOf(url) ?: return@map part
             val target = promoteOne(context, File(path)) ?: return@map part
             part.withFileUrl(Uri.fromFile(target).toString())

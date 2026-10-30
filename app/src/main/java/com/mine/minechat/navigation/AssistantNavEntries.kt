@@ -102,7 +102,7 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(backStack: NavBackStack
             },
         )
     }
-    // 会话记忆页（2026-10-26 收编）：入口已并入配置弹窗「记忆」详情页，整页路由 SessionMemoryRoute 退役
+    // 会话记忆页：入口已并入配置弹窗「记忆」详情页，整页路由 SessionMemoryRoute 退役
 
     entry<AssistantLocalToolsRoute> { key ->
         AssistantLocalToolsScreen(
@@ -116,7 +116,7 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(backStack: NavBackStack
             onBack = { backStack.removeLastOrNull() },
         )
     }
-    // 会话版工具两页（#55 收编，2026-10-26）：入口已并入配置弹窗「工具」详情页（页内两页签），
+    // 会话版工具两页：入口已并入配置弹窗「工具」详情页（页内两页签），
     // 整页路由 `SessionLocalToolsRoute` / `SessionMcpToolsRoute` 退役——内容件改由 app 注入 slot，
     // 见 AppNavHost 的 `sessionToolsContent`。
     entry<AssistantModelConfigRoute> { key ->
@@ -193,7 +193,7 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(backStack: NavBackStack
  * [LocalNavAnimatedContentScope]）注入 designsystem 的 [LocalNavAnimatedVisibilityScope]，
  * 页面里的 sharedElementTransition / sharedBoundsTransition 才能与全局 scope 配对飞行。
  * 只包用了共享元素的 entry（助手列表 / 详情 / 设定三页 + 主页 / 用户资料页，后两页在 AppNavHost
- * 装配；主页桥 2026-09-24 自聊天页迁入——设置页签用户头 ↔ 资料页飞行，聊天页 UserBar 已迁出），
+ * 装配；主页桥自聊天页迁入——设置页签用户头 ↔ 资料页飞行，聊天页 UserBar 已迁出），
  * 其余 entry 不付桥接成本。
  */
 @Composable

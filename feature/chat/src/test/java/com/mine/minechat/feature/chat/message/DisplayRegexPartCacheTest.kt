@@ -16,8 +16,8 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 /**
- * 换肤逐 part 缓存锁定（[DisplayRegexPartCache] / [transformPartsCached]，2026-10-07 立；
- * 2026-10-10 快照层键改造：求值器实例身份 → 宏指纹值、脚本表 → 脚本指纹值）：
+ * 换肤逐 part 缓存锁定（[DisplayRegexPartCache] / [transformPartsCached]，立；
+ * 快照层键改造：求值器实例身份 → 宏指纹值、脚本表 → 脚本指纹值）：
  *
  *  - **对拍等价**：缓存路 ≡ [DisplayRegexTransformer.transformParts] 现算路（角色 × 深度 ×
  *    part 类型 × 脚本形态 × 求值器在环）——防「静默旧皮」的唯一手段：换肤 bug 屏上不可见成因；

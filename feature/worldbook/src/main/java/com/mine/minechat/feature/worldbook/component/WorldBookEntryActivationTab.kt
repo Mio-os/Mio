@@ -24,7 +24,7 @@ import com.mine.minechat.feature.worldbook.WorldBookEntryUiState
  * 条目编辑页「激活」页签：常驻 / 注入位置（8 位）/ @深度（仅 AT_DEPTH 时出现）/
  * 注入角色 / 排序权重 / 概率激活（勾选后才出现概率输入）。
  *
- * 2026-09-26 ④ A批拆包：主件只留滚动 Column 骨架；字段按内聚分两组——
+ * ④ A批拆包：主件只留滚动 Column 骨架；字段按内聚分两组——
  * 注入组 [InjectionFields]（两张选项表仅其消费，随迁）+ 排序/概率组 [OrderProbabilityFields]。
  */
 @Composable

@@ -9,7 +9,7 @@ import com.mine.minechat.core.model.WorldBook
 import java.util.UUID
 
 /**
- * 导卡建助手级联（自 feature:assistant AssistantViewModel 下沉，2026-10-20）：
+ * 导卡建助手级联：
  * [AssistantCardMapper.fromCard] 落助手（16 字段 + 本机壳 id/[modelId]，avatar/systemPrompt 留空）
  * → 内嵌书**非空才**建该助手私有世界书（enabled=true，受助手总开关管）→ 内嵌正则逐条落为
  * 该助手私有脚本（scope 保持导入产物 SCOPED）。

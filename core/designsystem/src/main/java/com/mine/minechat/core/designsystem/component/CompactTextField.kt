@@ -44,7 +44,7 @@ private val CompactFieldFontSize = 13.sp
  * 表格化「一行并排多个框」的场景一律用本件（36dp 高、无浮动 label、空值显灰色斜体占位符），
  * 整行约 52dp；提表单式「一栏一个大框」用 [EditorTextField]。
  *
- * 2026-10-26 事故：聊天详情页档位行误用 [EditorTextField] ⇒ 每行 72dp（比设置页高 20dp），
+ * 事故：聊天详情页档位行误用 [EditorTextField] ⇒ 每行 72dp（比设置页高 20dp），
  * 用户判「档位表为什么那么高、跟设置页差那么大」——两处统一到本件后行高一致。
  *
  * 持焦时描边转 primary 并把自身滚入可视区（档位行在弹窗内滚动时不被 IME / 边界裁掉）。

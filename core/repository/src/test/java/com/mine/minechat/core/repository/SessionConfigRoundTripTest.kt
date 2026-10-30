@@ -44,7 +44,7 @@ class SessionConfigRoundTripTest {
         assertEquals("cm1", c.compressModelId)
         assertEquals(75, c.compressTriggerPercent)
         assertEquals(40, c.compressKeepPercent)
-        assertEquals(2000, c.compressTargetTokens)
+        assertEquals(20, c.compressRatio)
         assertEquals("kb1", c.knowledgeBaseId)
         assertEquals("we1", c.workenvId)
         assertEquals("im1", c.imageModelId)
@@ -83,7 +83,7 @@ class SessionConfigRoundTripTest {
         assertEquals("cm1", config.compressModelId)
         assertEquals(75, config.compressTriggerPercent)
         assertEquals(40, config.compressKeepPercent)
-        assertEquals(2000, config.compressTargetTokens)
+        assertEquals(20, config.compressRatio)
         assertEquals("kb1", config.knowledgeBaseId)
         assertEquals("we1", config.workenvId)
         assertEquals("im1", config.imageModelId)
@@ -118,7 +118,7 @@ class SessionConfigRoundTripTest {
         compressModelId = "cm1",
         compressTriggerPercent = 75,
         compressKeepPercent = 40,
-        compressTargetTokens = 2000,
+        compressRatio = 20,
         knowledgeBaseId = "kb1",
         workenvId = "we1",
         imageModelId = "im1",
@@ -143,7 +143,7 @@ class SessionConfigRoundTripTest {
         compressModelId = "cm1",
         compressTriggerPercent = 75,
         compressKeepPercent = 40,
-        compressTargetTokens = 2000,
+        compressRatio = 20,
         knowledgeBaseId = "kb1",
         workenvId = "we1",
         imageModelId = "im1",

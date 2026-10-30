@@ -1,7 +1,7 @@
 package com.mine.minechat.core.domain.greeting
 
 /**
- * 开场白预览态值对象（自 feature:chat ChatGreetingSeeder 下沉的纯下标算术，2026-10-20）：
+ * 开场白预览态值对象：
  * 宏解析后的全部版本（[texts] 首位 = 主开场白、其余 = 备用）+ 当前预览版本下标。
  * 不可变，[swiped] / [edited] 返回新实例；空实例（texts 空）= 无待发开场白。
  * 懒播种语义：本对象只活在内存预览期，落库时刻由 [GreetingSeeder.persistPending] 消费。

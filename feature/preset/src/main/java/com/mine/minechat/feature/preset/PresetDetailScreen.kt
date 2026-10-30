@@ -42,7 +42,7 @@ fun PresetDetailScreen(
             onBack()
         }
     }
-    // 栈顶门（2026-10-16 手势被吞根治）：本页有 push 子页入口（进条目编辑 / 预设正则页），
+    // 栈顶门：本页有 push 子页入口（进条目编辑 / 预设正则页），
     // 转场期间手势被无条件 enabled 的 BackHandler 吞掉会误触发 saveAndBack（pop 刚
     // push 的子页）——以 [LocalNavForeground] 加门，非栈顶时禁用
     BackHandler(enabled = LocalNavForeground.current) { saveAndBack() }

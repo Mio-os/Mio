@@ -21,7 +21,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * 停止按钮取消感知回归（2026-10-02 修「首字节等待期取消不掉」）。修复机制两条，各配一个
+ * 停止按钮取消感知回归。修复机制两条，各配一个
  * **平台无关**的断言（⚠ Windows JVM 的 Socket.close() 不唤醒他线程阻塞读——Android libcore
  * 会先 shutdown 故即时抛「Socket closed」，实证见当日对拍记录；因此测试不断言「阻塞读被打断」，
  * 只断言机制本身）：

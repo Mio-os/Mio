@@ -66,7 +66,7 @@ internal class SavedScrollRegistry(
 
     override fun set(sessionId: String, value: SavedScroll) {
         // 同值早退：布局每帧都推同一个位置（含 seed 命中那次），不早退会让去抖被同值发射无限推迟、
-        // 永远等不到「停手 400ms」那一刻（同 2026-09-25 写盘同值去重的既有纪律）
+        // 永远等不到「停手 400ms」那一刻
         if (memory[sessionId] == value) return
         memory[sessionId] = value
         if (sessionId != currentSessionId) return

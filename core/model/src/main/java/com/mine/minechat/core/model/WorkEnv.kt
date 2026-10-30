@@ -50,6 +50,13 @@ data class WorkEnvFileText(
     val text: String,
     val truncated: Boolean = false,
     val totalBytes: Long = 0L,
+    /**
+     * 二进制文件（ELF/图片/压缩包…）：**文本面为空、不可当文本渲染**。
+     * 2026-10-30 用户报障「点进 bin/arch 卡死闪退」——旧实现把 ELF 当 UTF-8 读成超长乱码串
+     * 再塞进单个 `Text`，主线程排版爆算 ⇒ ANR/OOM、无 Java 栈。
+     * 现在命中即 `binary = true`，UI 改走「导出到缓存 + ACTION_VIEW 交系统打开」（对齐 rikkahub）。
+     */
+    val binary: Boolean = false,
 )
 
 /**

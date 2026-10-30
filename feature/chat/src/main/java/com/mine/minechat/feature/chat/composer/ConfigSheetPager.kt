@@ -27,7 +27,7 @@ internal val ConfigSheetPage.parent: ConfigSheetPage
 
 /**
  * 配置弹窗页宿主：**主格栅 ⇄ 详情页**的「主推左、详情右进」整页替换滑动（手机宽度不做并排双栏）；
- * 记忆编辑页（[ConfigSheetPage.MemoryEdit]）是唯一第三级——记忆页点文件**继续向左**滑入（2026-10-27 用户令：
+ * 记忆编辑页（[ConfigSheetPage.MemoryEdit]）是唯一第三级——记忆页点文件**继续向左**滑入（用户令：
  * 禁止路由，编辑留在弹窗内），返回键/返回头回记忆页。
  *
  * 高度由内容自己决定、由 `AnimatedContent` 的默认 `SizeTransform` **动画**过渡（§3.9：高度变化必须过动画）：

@@ -5,7 +5,7 @@ import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.SessionRepository
 
 /**
- * 通知深链的落点（2026-09-25 Phase 2）：把「打开某个会话」这条**业务规则**从 app 壳接回来。
+ * 通知深链的落点：把「打开某个会话」这条**业务规则**从 app 壳接回来。
  *
  * 为什么在 feature 而不在 app：`app` 是薄壳（只做 DI 装配 + 导航 entryProvider），而「会话存在否 →
  * 归属哪个助手 → 切助手 + 切会话」是聊天域规则；`MainActivity` 只解析出 id 传给导航壳，壳再调本类

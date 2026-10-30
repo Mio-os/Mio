@@ -29,7 +29,7 @@ import org.koin.androidx.compose.koinViewModel
 /**
  * 知识库列表页（薄壳）：注入 + 收集 + 转交，UI 在 [KnowledgeBaseScreenContent]。
  * 右上角加号 → 起名创建（对齐提供商列表页交互）；卡片三点 → 动作弹层（删除转确认弹窗，
- * EntityActionSheet 全项目唯一标准——2026-10-07 用户拍板收编直连捷径）。
+ * EntityActionSheet 全项目唯一标准——用户拍板收编直连捷径）。
  */
 @Composable
 fun KnowledgeBaseScreen(
@@ -52,7 +52,7 @@ fun KnowledgeBaseScreen(
 }
 
 /**
- * 2026-09-26 ④ A批拆包：主件只留 SettingsPage 骨架 + 顶栏加号 + 挂载；列表体拆
+ * ④ A批拆包：主件只留 SettingsPage 骨架 + 顶栏加号 + 挂载；列表体拆
  * [KnowledgeBaseList]、新建/删除两弹窗拆 [KnowledgeBaseDialogs]（ProviderListDialogs 同款归置）。
  */
 @Composable

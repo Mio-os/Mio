@@ -20,7 +20,7 @@ internal class MarkdownArtifact(
 )
 
 /**
- * Markdown 解析产物的组合外缓存（滚动卡顿治理第 1 层，2026-09-19）。
+ * Markdown 解析产物的组合外缓存。
  *
  * 背景：LazyColumn 按设计销毁离屏 item 的 composition（虚拟化列表的正常语义），而解析产物
  * （[parseMarkdown] 的 html + 公式表、jsoup DOM）此前只活在被销毁 composition 的 remember 里——
@@ -36,7 +36,7 @@ internal class MarkdownArtifact(
 internal object MarkdownParseCache {
 
     /**
-     * 容量：128 = 2.5 页（[ChainPager.PAGE_SIZE]=50）。2026-10-14 自 32 扩容——旧值连一页都装不下，
+     * 容量：128 = 2.5 页（[ChainPager.PAGE_SIZE]=50）。自 32 扩容——旧值连一页都装不下，
      * 整页重进 / 翻一页再回必逐出重解析；配合 [MarkdownPreheat] 装载期预热，128 覆盖「当前页 +
      * 向上翻一页半」的回滚深度。内存上界：常态（中档消息 ≈ 数十 KB 产物）≈ 8MB；极端全超大会话
      * （单条 8K+ 字 ⇒ 产物数百 KB）≈ 数十 MB——同为可再生缓存的量级（富内容位图 64MiB 同款取舍）。
@@ -82,7 +82,7 @@ internal fun parseToArtifactCached(content: String, latex: Boolean): MarkdownArt
         val parsedDoc = runCatching { RichPerfProbe.cost("解析段", "jsoup") { Jsoup.parse(stage.html) } }
         val rawDoc = parsedDoc.getOrElse { Jsoup.parse("") }
         // 「绝不抛」契约补全：jsoup 步有退空文档待遇，清洗步此前裸跑——内容形态触发的异常会沿预热
-        // 协程（Default、无 handler）直杀进程（2026-10-15 闪退的放大面）。退守守恒兜底同款语义：
+        // 协程（Default、无 handler）直杀进程。退守守恒兜底同款语义：
         // fallback ⇒ 纯文本文档，正文零丢失；异常记 anomalies + 一行 WARN 供取证。
         val display = RichPerfProbe.cost("解析段", "清洗") {
             runCatching { HtmlDisplaySanitizer.sanitize(rawDoc, content, stage) }.getOrElse { e ->

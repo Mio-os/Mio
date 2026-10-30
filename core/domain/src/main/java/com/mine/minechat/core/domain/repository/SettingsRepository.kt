@@ -20,7 +20,7 @@ interface SettingsRepository {
     /** 主题设置的持久化数据流（落盘后自动刷新） */
     val themeSettings: Flow<ThemeSettings>
 
-    /** 首帧用主题快照（同步、非 suspend）：读落盘镜像，供 Activity 首帧 initialValue——首帧即真主题零闪变（2026-09-21）。 */
+    /** 首帧用主题快照（同步、非 suspend）：读落盘镜像，供 Activity 首帧 initialValue——首帧即真主题零闪变。 */
     fun themeSettingsSnapshot(): ThemeSettings
 
     /** 特效设置的持久化数据流（落盘后自动刷新） */
@@ -28,7 +28,7 @@ interface SettingsRepository {
 
     /**
      * 首帧用特效快照（同步、非 suspend）：读落盘镜像，供聊天页重进首帧 `initialValue`——毛玻璃 /
-     * 涌动 / 侧边栏模式不再以默认值起步闪一帧旧态再翻真值（2026-10-14 双击往返重进首帧根治，
+     * 涌动 / 侧边栏模式不再以默认值起步闪一帧旧态再翻真值（双击往返重进首帧根治，
      * 见 core:datastore EffectMirror）。
      */
     fun effectSettingsSnapshot(): EffectSettings
@@ -39,7 +39,7 @@ interface SettingsRepository {
     /**
      * 首帧用偏好开关快照（同步、非 suspend）：读落盘镜像，供聊天页重进首帧 `initialValue`——
      * 富路由两门（mermaid / richHtml）不再以默认「关」起步把 html / mermaid 围栏闪成一帧源码卡
-     * 再翻快照卡（2026-10-14 双击往返重进路由双判根治，见 core:datastore PreferenceMirror）。
+     * 再翻快照卡。
      */
     fun preferenceSettingsSnapshot(): PreferenceSettings
 
@@ -49,7 +49,7 @@ interface SettingsRepository {
     /**
      * 首帧用用户档案快照（同步、非 suspend）：读落盘镜像，供头像共享元素两端与聊天页用户头做
      * `initialValue`。DataStore 异步首读至少晚一帧，而转场飞行体绘制的是**目标端**冷组合的首帧
-     * ⇒ 不预填就会飞着兜底首字母（2026-10-09 根因见 core:datastore ProfileMirror）。
+     * ⇒ 不预填就会飞着兜底首字母。
      */
     fun userProfileSnapshot(): UserProfile
 
@@ -84,6 +84,9 @@ interface SettingsRepository {
     suspend fun setChatHeaderStyle(style: ChatHeaderStyle)
 
     /** 写入「消息生成头像涌动」开关（生成期间助手头像花边旋转，默认开） */
+    /** 滚动回弹（默认关 = 硬边界；主题层全局一闸）。 */
+    suspend fun setScrollBounce(enabled: Boolean)
+
     suspend fun setAvatarSurge(enabled: Boolean)
 
     /** 设置 Markdown 渲染开关 */

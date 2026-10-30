@@ -13,7 +13,7 @@ import kotlin.test.assertTrue
 /**
  * ThinkingConfig 占位符替换 / 片段构建语义（对齐 design/demo/think_bodyreq.html 原型）：
  * 空值档 = JsonNull（合并侧摘键）、非空 = JSON 字符串（含转义）、非法模板/越界 = null 不注入；
- * 另加 2026-10-13 起的三协议默认（模板 / 档位表 / 读取回退）。
+ * 另加的三协议默认（模板 / 档位表 / 读取回退）。
  */
 class ThinkingConfigTest {
 
@@ -100,7 +100,7 @@ class ThinkingConfigTest {
         assertEquals(JsonPrimitive("high"), nested?.get("mode")?.jsonPrimitive)
     }
 
-    // ---- 三协议默认（2026-10-13） ----
+    // ---- 三协议默认 ----
 
     @Test
     fun `OpenAI 默认模板走顶层 reasoning_effort 且默认档为关闭`() {

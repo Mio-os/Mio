@@ -77,7 +77,7 @@ fun AssistantDetailScreen(
 }
 
 /**
- * 2026-09-26 ④ A批拆包：主件只留共享元素 Modifier 解析 + SettingsPage 骨架挂载；
+ * ④ A批拆包：主件只留共享元素 Modifier 解析 + SettingsPage 骨架挂载；
  * 头部与三个 CardGroup 各自内聚为私有子件（CardGroupScope DSL 在各组自身 lambda 内，无需扩展函数）。
  */
 @Composable

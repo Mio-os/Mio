@@ -1,7 +1,7 @@
 package com.mine.minechat.feature.chat
 
 /**
- * 有界 LRU 映射（2026-09-25 性能整改 Phase 4）：容量满则逐出**最久未用**键，内存有界。
+ * 有界 LRU 映射：容量满则逐出**最久未用**键，内存有界。
  *
  * 形态与 [com.mine.minechat.core.model.cache.SynchronizedLruCache] 同源（`LinkedHashMap(accessOrder = true)`
  * + `removeEldestEntry`），差别在**本类刻意不加锁**（理由见下「仅限主线程」段）。

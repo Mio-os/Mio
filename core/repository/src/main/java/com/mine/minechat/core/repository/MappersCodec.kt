@@ -10,7 +10,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * 库列 JSON 编解码 codec（自 `Mappers.kt` 拆出，2026-10-18：该文件加 `image_model_id` 映射触线
+ * 库列 JSON 编解码 codec（自 `Mappers.kt` 拆出，：该文件加 `image_model_id` 映射触线
  * 300 硬门，按「超出即拆文件」规矩分家）。
  *
  * 消费方：`Mappers.kt`（助手角色卡列表列 + 思考三协议列）与 `TavernMappers.kt`

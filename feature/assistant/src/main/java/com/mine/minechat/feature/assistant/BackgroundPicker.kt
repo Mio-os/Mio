@@ -22,7 +22,7 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import kotlinx.coroutines.launch
 
 /**
- * 背景图选择居中弹窗（2026-09-18 用户拍板：底部弹层改居中，版式对齐新建助手弹窗）：
+ * 背景图选择居中弹窗：
  * 标题「背景图」+ 横排两键——左「照片」primary 实底 Button / 右「链接」描边 OutlinedButton，
  * 无底部确认/取消（点外部即关）。照片 → 相册选图复制到私有目录回传后自动关；
  * 链接 → 弹二级 URL 输入弹窗，确认后自动关。预览图已砍（设置页行下自带全貌预览）；
@@ -83,7 +83,7 @@ fun BackgroundPickerDialog(
     }
 }
 
-/** URL 输入弹窗（委托公共 TextInputDialog，2026-09-18 上提归一）：确认后回调去除首尾空白的链接。 */
+/** URL 输入弹窗：确认后回调去除首尾空白的链接。 */
 @Composable
 private fun UrlInputDialog(
     onConfirm: (String) -> Unit,

@@ -39,7 +39,7 @@ import java.util.UUID
  * 入库失败让文档停在 FAILED + failReason；检索的查询向量化失败**抛可读异常**（工具层
  * runCatching 接住转错误文本），空表带统计区分陈旧/低阈值——聊天链路零异常（R1 红线）。
  *
- * 2026-09-25（性能债务 #9）：检索侧的读法从「整行 SELECT * 全量载入 + 内存过滤 + 全候选正文」改为
+ * （性能债务 #9）：检索侧的读法从「整行 SELECT * 全量载入 + 内存过滤 + 全候选正文」改为
  * 「投影两列 + SQL 内过滤 + 正文只取命中」；数学侧加查询范数预计算。**结果集逐行等价**（对拍台
  * `design/docs/性能/对拍/rag_candidate_oracle.py`），**零 schema 变更**（该库 destructive 重建的代价是
  * 用户已付费的向量全丢，故不给 model/dim 加索引，见 `KnowledgeChunkDao.getCandidateVectors` KDoc）。

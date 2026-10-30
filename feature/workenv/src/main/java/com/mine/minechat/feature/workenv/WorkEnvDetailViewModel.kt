@@ -55,14 +55,25 @@ class WorkEnvDetailViewModel(
             refreshDir()
             refreshStats()
         }
-        // 容器绑定面（M3-D6）：绑定 id 现取 + 登记表流持续投影（候选行与悬空判定数据源）
+        // 容器面（M4 1:1）：本区容器状态流 + 落盘路径（无绑定/无选择——一区一容器）
         viewModelScope.launch {
-            val rootfsId = workEnvRepo.getRootfsId(envId) ?: ""
-            _uiState.update { it.copy(rootfsId = rootfsId) }
+            _uiState.update { it.copy(containerPath = linuxEnvRepo.containerPath(envId)) }
+            linuxEnvRepo.status.collect { latest ->
+                _uiState.update {
+                    it.copy(
+                        containerStatus = latest[envId] ?: linuxEnvRepo.statusOf(envId),
+                        containerPath = linuxEnvRepo.containerPath(envId),
+                    )
+                }
+            }
         }
+        // 后台安装失败文本（受理即返回，失败只能经此通道回到页面）
         viewModelScope.launch {
-            linuxEnvRepo.containers.collect { latest ->
-                _uiState.update { it.copy(containers = latest) }
+            linuxEnvRepo.installFailures.collect { failures ->
+                failures[envId]?.let { text ->
+                    _uiState.update { it.copy(errorText = null, containerError = text) }
+                    linuxEnvRepo.clearInstallFailure(envId)
+                }
             }
         }
         // 能力档案独立取：进程冷启动后首调触发 Probe 真 exec（数枚进程各 3s 上限），
@@ -83,8 +94,23 @@ class WorkEnvDetailViewModel(
         scheduleSave()
     }
 
-    /** 条目点击：目录下钻刷新列表；文件读文本进预览弹层（512K 截断，truncated 由 sheet 提示）。
-     *  读取失败（被删/超上限/IO 错）= 一次性提示，不静默无反应。 */
+    /**
+     * 条目点击：目录下钻；文件分两路——**文本**进预览弹层；**二进制**（ELF/图片/压缩包）
+     * 绝不当文本渲染（旧实现把 ELF 读成乱码塞进单个 `Text` ⇒ 主线程排版爆算、卡死闪退，
+     * 2026-10-30 报障 `bin/arch`），改发布 [WorkEnvDetailUiState.pendingOpenFile] 交系统打开。
+     * 读取失败 = 一次性提示，不静默。
+     */
+    /** 二进制文件：发布「请外部打开」事件（导出与 ACTION_VIEW 由 Screen 做，那里才有 Context/cacheDir）。 */
+    private fun openBinaryExternally(entry: WorkEnvFileEntry) = _uiState.update {
+        it.copy(pendingOpenFile = PendingOpenFile(relPath = entry.relPath, displayName = entry.name))
+    }
+
+    /** 外部打开已消费（Screen 拉起后清位）。 */
+    fun onOpenExternallyConsumed() = _uiState.update { it.copy(pendingOpenFile = null) }
+
+    /** 把待打开文件原样字节导出到 [dest]（Screen 侧 cacheDir 副本）；返回是否成功。 */
+    suspend fun exportForExternalOpen(relPath: String, dest: java.io.File): Boolean =
+        fileRepo.exportTo(_uiState.value.envId, relPath, dest)
     fun onEntryClick(entry: WorkEnvFileEntry) {
         if (entry.isDirectory) {
             _uiState.update { it.copy(currentPath = entry.relPath) }
@@ -96,12 +122,24 @@ class WorkEnvDetailViewModel(
                     _uiState.update { it.copy(errorText = R.string.workenv_read_failed) }
                     return@launch
                 }
+                if (text.binary) {
+                    openBinaryExternally(entry)
+                    return@launch
+                }
                 _uiState.update {
-                    it.copy(preview = WorkEnvPreview(entry.name, text.text, text.truncated, text.totalBytes))
+                    it.copy(
+                        preview = WorkEnvPreview(
+                            fileName = entry.name,
+                            text = text.text,
+                            truncated = text.truncated,
+                            totalBytes = text.totalBytes,
+                        ),
+                    )
                 }
             }
         }
     }
+
 
     /** 面包屑点击：index = -1 回根，否则回到第 index 段对应目录。 */
     fun onBreadcrumbClick(index: Int) {
@@ -111,25 +149,35 @@ class WorkEnvDetailViewModel(
         viewModelScope.launch { refreshDir() }
     }
 
-    /** 关闭当前弹层（预览 / 删文件确认 / 删工作区确认 / 容器绑定选择器四者互斥，统一清空）。 */
+    /** 关闭当前弹层（预览 / 删文件确认 / 删工作区确认 / 容器安装弹窗，统一清空）。 */
     fun onDialogDismiss() {
         _uiState.update {
-            it.copy(preview = null, deleteFileTarget = null, showDeleteEnvDialog = false, showBindDialog = false)
+            it.copy(
+                preview = null,
+                deleteFileTarget = null,
+                showDeleteEnvDialog = false,
+                showInstallDialog = false,
+            )
         }
     }
 
-    // ---- 容器绑定（M3-D6）----
+    // ---- 容器（M4 1:1）委托给 WorkEnvContainerController，见该件 ----
 
-    fun onRootfsBindClick() {
-        _uiState.update { it.copy(showBindDialog = true) }
+    private val containerController by lazy {
+        WorkEnvContainerController(
+            linuxEnvRepo = linuxEnvRepo,
+            scope = viewModelScope,
+            state = { _uiState.value },
+            update = { transform -> _uiState.update(transform) },
+        )
     }
 
-    /** 选中即生效并关闭：`''` = 跟随默认容器；不校验目标在装（悬空 = shell 前置可读错误，登记表流自会标）。 */
-    fun onRootfsBindSelect(imageId: String) {
-        _uiState.update { it.copy(showBindDialog = false, rootfsId = imageId) }
-        viewModelScope.launch { workEnvRepo.setRootfsId(_uiState.value.envId, imageId) }
-    }
-
+    fun onInstallClick() = containerController.onInstallClick()
+    fun onInstallUrlChange(url: String) = containerController.onInstallUrlChange(url)
+    fun onInstallConfirm() = containerController.onInstallConfirm()
+    fun onReinstallClick() = containerController.onReinstallClick()
+    fun onUninstallContainer() = containerController.onUninstallContainer()
+    fun onContainerErrorShown() = containerController.onContainerErrorShown()
     /** snackbar 已消费 [WorkEnvDetailUiState.errorText]，清空防重放。 */
     fun onErrorShown() {
         _uiState.update { it.copy(errorText = null) }

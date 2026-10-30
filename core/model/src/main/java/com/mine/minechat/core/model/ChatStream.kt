@@ -7,7 +7,7 @@ import kotlinx.serialization.json.JsonObject
  * [role] 用 OpenAI 兼容约定：`system` / `user` / `assistant` / `tool`（工具结果回填）。
  * [toolCalls] 仅在 assistant 消息上非空（上轮模型发起的工具调用，回传下一轮）；[toolCallId] 仅在 `role == "tool"` 的结果消息上非空（对齐调用 id）。
  *
- * **三协议通用扁平表（2026-10-13 用户拍板「表必须三厂商完全通用，取并集，各厂商拉自己要求的有效字段再组装」）**：
+ * **三协议通用扁平表**：
  * 通用列（[role]/[texts]/[images]/[toolCalls]/[toolCallId]）承载三家**共有**的语义，任何一家都用得上；
  * [nativeBlocks] 承载**某一家专有、且必须原样回传**的块（如 Claude 的 thinking+signature）。
  * 两家分开的理由：专有块塞进通用列会污染语义（Claude 的 thinking 不是「文本」，也不是「工具调用」）；
@@ -22,7 +22,7 @@ data class PromptMessage(
     val toolCalls: List<ToolCall> = emptyList(),
     val toolCallId: String? = null,
     /**
-     * 工具结果消息（`role == "tool"`）对应的**函数名**（2026-10-13 真机实证补）。
+     * 工具结果消息（`role == "tool"`）对应的**函数名**。
      *
      * 为什么单列：[toolCallId] 是**调用 id**（如 `call_43493`），而 Gemini 的 `functionResponse.name`
      * 要的是**函数名**（如 `get_weather`）——真机实证拿 id 充数即 400
@@ -32,7 +32,7 @@ data class PromptMessage(
     /** 协议专有块（原样透传）；见类 KDoc。默认空 = 该消息无专有块。 */
     val nativeBlocks: List<NativeBlock> = emptyList(),
     /**
-     * assistant 回合内容块的**原始顺序**（2026-10-13 补；空 = 无顺序信息，各格式按既有顺序拼）。
+     * assistant 回合内容块的**原始顺序**。
      *
      * 为什么必须存顺序：官方明令「最新 assistant 消息内 thinking 块的序列必须与模型生成时一致，
      * **不得重排**、编辑或部分丢弃」，且思考块要**与它当初伴随的 tool_use 块一起**回传。
@@ -47,7 +47,7 @@ data class PromptMessage(
 )
 
 /**
- * 协议原生内容块 = 扁平表里的「**原样透传格子**」（2026-10-13）。
+ * 协议原生内容块 = 扁平表里的「**原样透传格子**」。
  *
  * [payload] 是**未经解析的原始 JSON**，落表与出表都不改写：签名是加密串，任何再序列化/字段重排都可能破坏它，
  * 故本类型只做搬运、不做理解（对齐官方 SDK 的 `content: response.content` 原样 echo 思路）。

@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test
 import java.io.File
 
 /**
- * 判据测试（2026-10-09 #33「一大块直接往下闪」）：复刻 [rememberDisplaySkinnedParts] 的帧序列
+ * 判据测试：复刻 [rememberDisplaySkinnedParts] 的帧序列
  * （DisplaySkin.kt:59-88 的 5 步：查缓存 → 初值判定 → 写 lastShown → 异步现算 → 写 shown），
  * 用**真素材**（`F:\ST\fs.md` 原文 + `F:\ST\预设\Izumi 1002.json` 的 `<options>` 脚本，
  * 该替换串 8272 字 / 218 行的 ```html 文档）验证：

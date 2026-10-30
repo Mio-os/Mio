@@ -13,7 +13,7 @@ import org.koin.androidx.compose.koinViewModel
  * 会话记忆页 slot（配置弹窗「记忆」块 → 页内左滑进记忆页）：记忆内容住 `feature:memory`、
  * 弹窗住 `feature:chat`，架构禁止 feature 互依赖 ⇒ 由 **app 薄壳注入**。
  *
- * VM 在**弹窗外**（导航页层）创建：弹窗是独立窗口，窗口内取 VM 不可靠（2026-10-26 工具页空页事故）。
+ * VM 在**弹窗外**（导航页层）创建：弹窗是独立窗口，窗口内取 VM 不可靠。
  */
 @Composable
 internal fun rememberSessionMemorySlot():
@@ -31,7 +31,7 @@ internal fun rememberSessionMemorySlot():
 }
 
 /**
- * 记忆文件编辑页 slot（2026-10-27 用户令：禁止路由——记忆页点文件**继续向左**留在弹窗内编辑）。
+ * 记忆文件编辑页 slot。
  * VM 同样在弹窗外（导航页层）创建。
  */
 @Composable

@@ -1,7 +1,7 @@
 package com.mine.minechat.feature.home
 
 /**
- * home 家族页签（2026-09-23 用户拍板「setting 归 home」的第二步）。
+ * home 家族页签。
  *
  * home 不再是「主页一页」，而是**两个平级页签**：主页与设置。二者共用一条常驻底栏
  * （[com.mine.minechat.feature.home.component.HomeBottomBar]，栏在页签容器里、不参与页签滑动），

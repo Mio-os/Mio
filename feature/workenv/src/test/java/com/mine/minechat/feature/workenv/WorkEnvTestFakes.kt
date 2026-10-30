@@ -3,8 +3,7 @@ package com.mine.minechat.feature.workenv
 import com.mine.minechat.core.domain.repository.LinuxEnvRepository
 import com.mine.minechat.core.domain.repository.WorkEnvFileRepository
 import com.mine.minechat.core.domain.repository.WorkEnvRepository
-import com.mine.minechat.core.model.AddContainerResult
-import com.mine.minechat.core.model.ContainerState
+import com.mine.minechat.core.model.LinuxEnvStatus
 import com.mine.minechat.core.model.RootfsImageInfo
 import com.mine.minechat.core.model.WorkEnv
 import com.mine.minechat.core.model.WorkEnvCapability
@@ -23,73 +22,64 @@ internal class FakeWorkEnvRepository : WorkEnvRepository {
     val stored = mutableMapOf<String, WorkEnv>()
     val renames = mutableListOf<Pair<String, String>>()
     val deletes = mutableListOf<String>()
-    val rootfsIds = mutableMapOf<String, String>()
-    val setRootfsCalls = mutableListOf<Pair<String, String>>()
     override suspend fun getById(id: String): WorkEnv? = stored[id]
     override suspend fun create(name: String): WorkEnv = TODO()
     override suspend fun rename(id: String, name: String) {
         renames += id to name
         stored[id]?.let { stored[id] = it.copy(name = name) } // 对齐真仓库：落库回流，getById 再读是新名
     }
-    override suspend fun setRootfsId(id: String, rootfsId: String) {
-        setRootfsCalls += id to rootfsId
-        rootfsIds[id] = rootfsId
-    }
-    override suspend fun getRootfsId(id: String): String? = rootfsIds[id]
+
     override suspend fun delete(id: String) {
         deletes += id
         stored.remove(id)
     }
 }
 
-/** LinuxEnv 仓库 fake：containers 流可推、装卸调用全记账（VM 只消费流，不问状态机）。 */
+/** LinuxEnv 仓库 fake（M4 容器归工作区）：状态流可推、装卸调用全记账（VM 只消费流，不问状态机）。 */
 internal class FakeLinuxEnvRepository : LinuxEnvRepository {
-    val containersFlow = MutableStateFlow<List<ContainerState>>(emptyList())
-    override val containers = containersFlow
+    val statusFlow = MutableStateFlow<Map<String, LinuxEnvStatus>>(emptyMap())
+    override val status = statusFlow
     override val defaultContainerUrl = "https://example.invalid/alpine.tar.gz"
     val installCalls = mutableListOf<String>()
     val reinstallCalls = mutableListOf<String>()
+    /** 重装时携带的链接。 */
+    val reinstallUrls = mutableListOf<String>()
     val uninstallCalls = mutableListOf<String>()
-    val removeCalls = mutableListOf<String>()
-    val addCalls = mutableListOf<Pair<String, String>>()
-    /** 后台受理（添加一条龙）：记账，不阻塞（与真仓库同语义——立即回，安装另跑）。 */
+    /** 后台受理：记账，不阻塞（与真仓库同语义——立即回，安装另跑）。 */
     val startInstallCalls = mutableListOf<String>()
+    /** 受理时携带的自定义链接（空串 = 内置官方镜像）。 */
+    val startInstallUrls = mutableListOf<String>()
     var startInstallAccepts: Boolean = true
-    var addResult: AddContainerResult = AddContainerResult()
     var installError: String? = null
     val failuresFlow = MutableStateFlow<Map<String, String>>(emptyMap())
     override val installFailures = failuresFlow
-    /** 后台安装是否「立即返回但永不完成」——用于断言确认后弹窗立刻关（不等安装）。 */
-    var addContainerGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
-    override suspend fun addContainer(url: String, sha256: String): AddContainerResult {
-        addCalls += url to sha256
-        addContainerGate?.await()
-        return addResult
-    }
-    override suspend fun install(imageId: String): String? {
-        installCalls += imageId
+    override suspend fun install(envId: String, url: String): String? {
+        installCalls += envId
         return installError
     }
-    override fun startInstall(imageId: String): Boolean {
-        startInstallCalls += imageId
+    override fun startInstall(envId: String, url: String): Boolean {
+        startInstallCalls += envId
+        startInstallUrls += url
         return startInstallAccepts
     }
-    override fun clearInstallFailure(imageId: String) {
-        failuresFlow.value = failuresFlow.value - imageId
+    override fun clearInstallFailure(envId: String) {
+        failuresFlow.value = failuresFlow.value - envId
     }
-    override suspend fun reinstall(imageId: String): String? {
-        reinstallCalls += imageId
+    override suspend fun reinstall(envId: String, url: String): String? {
+        reinstallCalls += envId
+        reinstallUrls += url
         return null
     }
-    override suspend fun uninstall(imageId: String): String? {
-        uninstallCalls += imageId
+    override suspend fun uninstall(envId: String): String? {
+        uninstallCalls += envId
         return null
     }
-    override suspend fun removeContainer(imageId: String): String? {
-        removeCalls += imageId
-        return null
-    }
-    override suspend fun imageInfo(imageId: String): RootfsImageInfo? = TODO()
+    override suspend fun imageInfo(envId: String): RootfsImageInfo? = TODO()
+    /** 「配置」页两现取口：状态默认未装；路径可注入供断言。 */
+    var containerPathResult: String = ""
+    override fun statusOf(envId: String): LinuxEnvStatus =
+        statusFlow.value[envId] ?: LinuxEnvStatus.NotInstalled
+    override fun containerPath(envId: String): String = containerPathResult
 }
 
 internal class FakeWorkEnvFileRepository : WorkEnvFileRepository {
@@ -105,6 +95,7 @@ internal class FakeWorkEnvFileRepository : WorkEnvFileRepository {
         listDirCalls += envId to relPath
         return emptyList()
     }
+    override suspend fun exportTo(envId: String, relPath: String, dest: java.io.File): Boolean = true
     override suspend fun readText(envId: String, relPath: String, maxBytes: Int): WorkEnvFileText? {
         readTextCalls += envId to relPath
         return readTextResult

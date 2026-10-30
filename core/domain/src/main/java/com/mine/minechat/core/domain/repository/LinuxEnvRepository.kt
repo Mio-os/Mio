@@ -1,55 +1,56 @@
 package com.mine.minechat.core.domain.repository
 
-import com.mine.minechat.core.model.AddContainerResult
-import com.mine.minechat.core.model.ContainerState
+import com.mine.minechat.core.model.LinuxEnvStatus
 import com.mine.minechat.core.model.RootfsImageInfo
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Linux 环境仓库（M2 · L2 → M3 多容器）：容器登记（添加/删除）+ 安装链 + 全容器状态面。
- * 接口在此，实现 `LinuxEnvRepositoryImpl` 住 core:workenv `linuxenv/`；
- * 消费方 = feature:workenv 容器列表页与 CapabilityProbe（rootfsStatus 摘要）。
- * 失败态 = 可读文本（install 系/add/remove 返回非 null）或 Broken 态，绝不抛业务异常。
- * 镜像口径（M3-D1）：**内置官方条目**源表代码写死 + sha256 全串硬验；
- * **自定义条目**用户输链接、sha256 可选——空 = 未校验装（UI 标红知情项），填了 = 全串硬验不符拒装。
- * 设计档案 → `design/功能/workenv/M3方案.md` §3.2/§3.3。
+ * 工作区容器仓库（M2 · L2 proot → **M4 容器归工作区**，2026-10-29 用户裁定「一个工作区就是一个容器」）。
+ *
+ * **形态**：容器是工作区的一部分（`envs/<envId>/rootfs/`），随工作区创建而待装、随删除而消失。
+ * **没有**全局容器列表、没有登记表、没有绑定/选择——一个区只可能有一个容器，装或没装。
+ * 接口在此，实现 [com.mine.minechat.core.workenv.linuxenv.LinuxEnvRepositoryImpl] 住 core:workenv。
+ * 失败态 = 可读文本（install/uninstall 返回非 null）或 Broken 态，绝不抛业务异常。
+ * 镜像源 = 内置官方条目（代码写死，[com.mine.minechat.core.workenv.linuxenv.RootfsRegistry]），
+ * **sha256 一律不校验**（2026-10-29 用户令）。
+ *
+ * 设计档案 → `design/功能/workenv/M4方案.md`。
  */
 interface LinuxEnvRepository {
 
-    /** 容器列表流：登记条目（containers.json）× 各自五态；登记增删/任一容器状态变化即发射。 */
-    val containers: Flow<List<ContainerState>>
-
-    /** 内置默认容器的官方主源链接（添加弹窗占位符 + 空输回退；本机 ABI 未适配 = ""）。 */
+    /** 内置容器的官方主源链接（安装弹窗**默认填充值**；未适配本机 ABI = ""）。 */
     val defaultContainerUrl: String
 
-    /** 添加容器登记：URL 与内置官方链接逐字相同 ⇒ 条目对齐内置 imageId（官方 sha256 预填硬验，忽略用户输入）。 */
-    suspend fun addContainer(url: String, sha256: String): AddContainerResult
-
-    /** 下载安装该容器（多源 failover〔内置条目〕+ sha256 分验 + staging 原子换位 + 五修）。null = 成功。 */
-    suspend fun install(imageId: String): String?
+    /** 下载安装该工作区的容器（[url] 空 = 内置官方镜像；非空 = 自定义链接）；已是 Installed 则免动作。null = 成功。 */
+    suspend fun install(envId: String, url: String = ""): String?
 
     /**
-     * **后台受理安装**（添加容器一条龙）：立即返回，安装在进程级作用域继续跑——
-     * 发起方页面随时可能被销毁，安装不得随之取消。返 false = 拒受理（同容器已在装）。
-     * 结果经 [containers] 五态与 [installFailures] 反馈，**无人可等待返回值**。
+     * **后台受理安装**：立即返回，安装在进程级作用域继续跑——发起方页面随时可能被销毁，
+     * 安装不得随之取消。返 false = 拒受理（该区已在装）。结果经 [status] / [installFailures] 反馈。
      */
-    fun startInstall(imageId: String): Boolean
+    fun startInstall(envId: String, url: String = ""): Boolean
 
-    /** 后台安装失败文本（imageId → 可读文本；不落盘，故必须另走此流）。UI 展示后 [clearInstallFailure]。 */
+    /** 全工作区容器状态流（envId → 五态）。 */
+    val status: Flow<Map<String, LinuxEnvStatus>>
+
+    /** 后台安装失败文本（envId → 可读文本；不落盘，故必须另走此流）。UI 展示后 [clearInstallFailure]。 */
     val installFailures: Flow<Map<String, String>>
 
-    /** 清除某容器已展示过的后台安装失败文本（防重放）。 */
-    fun clearInstallFailure(imageId: String)
+    /** 清除某区已展示过的后台安装失败文本（防重放）。 */
+    fun clearInstallFailure(envId: String)
 
     /** 重装 = 新树成功后删旧树（磁盘峰值 2×rootfs 知情项）；返回语义同 [install]。 */
-    suspend fun reinstall(imageId: String): String?
+    suspend fun reinstall(envId: String, url: String = ""): String?
 
-    /** 卸载 = 只删该镜像目录（其他容器树不动）；文件八件套零影响。null = 成功，非 null = 可读错误文本。 */
-    suspend fun uninstall(imageId: String): String?
-
-    /** 删除容器（仅自定义条目，M3-D8）：先卸树再删登记；内置对齐条目只可卸载。null = 成功。 */
-    suspend fun removeContainer(imageId: String): String?
+    /** 卸载 = 只删本区容器目录；文件八件套零影响。null = 成功。 */
+    suspend fun uninstall(envId: String): String?
 
     /** 已装容器信息快照；未安装或损坏到无 meta = null。 */
-    suspend fun imageInfo(imageId: String): RootfsImageInfo?
+    suspend fun imageInfo(envId: String): RootfsImageInfo?
+
+    /** 该区容器状态现取（「配置」页「有/没有」判定源）。 */
+    fun statusOf(envId: String): LinuxEnvStatus
+
+    /** 该区容器落盘绝对路径（从手机根目录起写）——「配置」页路径展示。 */
+    fun containerPath(envId: String): String
 }

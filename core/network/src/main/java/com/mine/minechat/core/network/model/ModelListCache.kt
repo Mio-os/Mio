@@ -4,14 +4,14 @@ import com.mine.minechat.core.model.ModelInfo
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * 模型目录的进程内结果缓存（2026-09-25，性能债务 #5）：TTL 过期 + 条数封顶。
+ * 模型目录的进程内结果缓存：TTL 过期 + 条数封顶。
  *
  * 从 [RemoteModelRepositoryImpl] 抽出来单独成类，只为**可测**：TTL / 封顶 / 键失配这三条判据都是
  * 「写错也不报错、只表现为多打一次网络或永远看不到新模型」的静默失效，靠读代码不足以确信。
  * 时钟可注入（[clock]），测试里不依赖真实时间。
  *
  * 线程安全：调用方是 `Dispatchers.IO` 上的并发请求，故用 [ConcurrentHashMap]，不做单飞（in-flight 去重）。
- * 姊妹实现 = `core:knowledge` 的 `QueryVectorCache`（2026-09-25，性能债务 #9；同样 TTL + 封顶 + 可注入时钟。
+ * 姊妹实现 = `core:knowledge` 的 `QueryVectorCache`（，性能债务 #9；同样 TTL + 封顶 + 可注入时钟。
  * 两模块无依赖边，各自留一份是本仓「模块内自持小件」的先例，同 `feature:chat/LruMap`。**第三个出现时再谈上提**）。
  */
 internal class ModelListCache(

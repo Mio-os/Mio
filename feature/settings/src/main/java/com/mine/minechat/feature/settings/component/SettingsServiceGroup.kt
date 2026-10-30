@@ -21,9 +21,8 @@ import com.mine.minechat.feature.settings.R
 internal fun SettingsServiceGroup(
     onAssistantClick: () -> Unit,
     onProviderClick: () -> Unit,
+    /** 「提示注入」聚合页（预设 / 世界书 / 正则 三合一）。 */
     onPresetClick: () -> Unit,
-    onWorldBookClick: () -> Unit,
-    onRegexClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     CardGroup(
@@ -42,23 +41,12 @@ internal fun SettingsServiceGroup(
             headlineRes = R.string.settings_provider,
             supportingRes = R.string.settings_provider_desc,
         )
+        // 三件套合并成一个「提示注入」入口（2026-10-29 用户裁定）；图标沿用预设
         settingsEntryItem(
             onClick = onPresetClick,
             icon = AppIcons.Settings_Preset,
-            headlineRes = R.string.settings_preset,
-            supportingRes = R.string.settings_preset_desc,
-        )
-        settingsEntryItem(
-            onClick = onWorldBookClick,
-            icon = AppIcons.Settings_WorldBook,
-            headlineRes = R.string.settings_worldbook,
-            supportingRes = R.string.settings_worldbook_desc,
-        )
-        settingsEntryItem(
-            onClick = onRegexClick,
-            icon = AppIcons.Settings_Regex,
-            headlineRes = R.string.settings_regex,
-            supportingRes = R.string.settings_regex_desc,
+            headlineRes = R.string.settings_prompt_injection,
+            supportingRes = R.string.settings_prompt_injection_desc,
         )
     }
 }
@@ -71,8 +59,6 @@ private fun SettingsServiceGroupPreview() {
             onAssistantClick = {},
             onProviderClick = {},
             onPresetClick = {},
-            onWorldBookClick = {},
-            onRegexClick = {},
         )
     }
 }

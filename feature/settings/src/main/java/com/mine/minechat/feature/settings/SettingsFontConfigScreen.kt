@@ -44,7 +44,7 @@ import com.mine.minechat.core.designsystem.theme.resolveCustomFontFamily
 import org.koin.androidx.compose.koinViewModel
 import java.io.File
 
-// 自定义字体区块空态提示外边距（页内区块 in-flow 提示，与主题配置页同款；2026-10-02 统一批）
+// 自定义字体区块空态提示外边距
 private val SectionHintPadding = 32.dp
 
 /**
@@ -70,7 +70,7 @@ fun SettingsFontConfigScreen(
         onDeleteRequest = { deletingGroup = it },
     )
 
-    // 删除自定义字体组确认：全项目唯一标准 ConfirmDeleteDialog（原手搭 AlertDialog 已收编，2026-09-18）
+    // 删除自定义字体组确认：全项目唯一标准 ConfirmDeleteDialog
     deletingGroup?.let { group ->
         ConfirmDeleteDialog(
             title = stringResource(R.string.settings_font_delete_title),
@@ -85,7 +85,7 @@ fun SettingsFontConfigScreen(
 }
 
 /**
- * 页面主体（2026-09-26 ④ A批拆包）：本函数只留骨架分发，三块 UI 各自内聚为私有子件
+ * 页面主体：本函数只留骨架分发，三块 UI 各自内聚为私有子件
  * （与主题配置页同刀路：预设区 / 自定义标题行 / 自定义列表）。
  */
 @Composable
@@ -172,7 +172,7 @@ private fun CustomFontList(
 ) {
     if (customFontGroups.isEmpty()) {
         // 页内区块 in-flow 空态提示（上方恒有预设网格/标题行，不适用整页双轴居中标准）：
-        // 公共 EmptyStateHint + 外边距保持原观感（2026-10-02 统一批，私有 CenteredEmptyHint 已铲）
+        // 公共 EmptyStateHint + 外边距保持原观感
         EmptyStateHint(
             text = stringResource(R.string.settings_no_custom_fonts),
             modifier = Modifier.padding(SectionHintPadding),

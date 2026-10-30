@@ -84,7 +84,7 @@ class AssistantViewModel(
     private var pendingExportJson: String? = null
 
     /**
-     * 导出第一段（角色卡 JSON，2026-10-02 D1/D3 决议）：助手 16 卡字段 + 私有世界书
+     * 导出第一段：助手 16 卡字段 + 私有世界书
      * （单内置书语义，firstOrNull）+ 私有正则脚本，经 [CharacterCardWriter] 序列化为
      * V2 卡（内嵌 data.character_book / data.extensions.regex_scripts），暂存
      * [pendingExportJson]，文件名回传 Screen 拉起 SAF 选择器。

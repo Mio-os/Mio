@@ -14,7 +14,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * 数据详情占用实现（2026-09-25 性能整改 Phase 5）。
+ * 数据详情占用实现。
  *
  * **改前**：一条无 WHERE 的四表联表把 `message_part` **整表每行**（含全部正文）拉回内存，再在主线程
  * 逐个 `content.toByteArray(UTF_8)`（每行一次全量字节拷贝）归纳，并对每个图片/文件在主线程做阻塞
@@ -109,7 +109,7 @@ internal fun accumulateStorageStats(
 /**
  * file:// url → 磁盘文件大小；非 `file://` 协议或读失败回 0。
  *
- * ⚠ 必须经 [AttachmentPaths.localPathOf] **解码**后再取长度（2026-09-26 修复，原为裸 `removePrefix`）：
+ * ⚠ 必须经 [AttachmentPaths.localPathOf] **解码**后再取长度：
  * 落库的是 `Uri.fromFile(file).toString()`，它对空格 / `+` / 非 ASCII 做百分号转义 ⇒ 拿转义串当路径
  * 拼出的是一个**不存在**的文件，`File.length()` 静默回 0，表现为「数据详情页少算」——文件名带空格或
  * 中文的附件（国内常态）**全部计 0 字节**，且不报错、无日志、编译期无感。

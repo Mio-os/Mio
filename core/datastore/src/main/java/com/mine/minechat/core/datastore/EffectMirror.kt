@@ -7,7 +7,7 @@ import com.mine.minechat.core.model.EffectSettings
 import com.mine.minechat.core.model.SidebarMode
 
 /**
- * 特效五键的 SharedPreferences 镜像（模式同 [ThemeMirror] / [ProfileMirror]；2026-10-14 与
+ * 特效五键的 SharedPreferences 镜像（模式同 [ThemeMirror] / [ProfileMirror]；
  * [PreferenceMirror] 同轮立项——同一根因「重进首帧默认值起步」的另一现场）。
  *
  * **症状**（真机取证实证，RichPerf 气泡标记）：重进首帧 `EffectSettings()` 默认值起步——glassBlur
@@ -30,6 +30,7 @@ internal class EffectMirror(context: Context) {
             .putBoolean(KEY_GLASS_BLUR, e.glassBlur)
             .putString(KEY_SIDEBAR_MODE, e.sidebarMode.name)
             .putString(KEY_CHAT_HEADER_STYLE, e.chatHeaderStyle.name)
+            .putBoolean(KEY_SCROLL_BOUNCE, e.scrollBounce)
             .apply()
     }
 
@@ -45,6 +46,7 @@ internal class EffectMirror(context: Context) {
         chatHeaderStyle = prefs.getString(KEY_CHAT_HEADER_STYLE, null)
             ?.let { runCatching { ChatHeaderStyle.valueOf(it) }.getOrNull() }
             ?: ChatHeaderStyle.Simple,
+        scrollBounce = prefs.getBoolean(KEY_SCROLL_BOUNCE, false),
     )
 
     private companion object {
@@ -54,5 +56,6 @@ internal class EffectMirror(context: Context) {
         const val KEY_GLASS_BLUR = "glass_blur"
         const val KEY_SIDEBAR_MODE = "sidebar_mode"
         const val KEY_CHAT_HEADER_STYLE = "chat_header_style"
+        const val KEY_SCROLL_BOUNCE = "scroll_bounce"
     }
 }

@@ -39,7 +39,7 @@ private const val assistantShort = 0.42f
 private const val userShort = 0.3f
 
 /**
- * 会话装载骨架（2026-10-16 方案 A，Discord/Lody「shape without text」模式）：无缓存首切到
+ * 会话装载骨架：无缓存首切到
  * 大会话时，整树读 + 快照提升需要 1~2 秒——此前占位是**空白屏**，内容迟到后一次性砸入
  * LazyColumn（无占位的裸替换 = 突兀感本体，ui-rules §3.9 感知交付定调）。本件 = 该空窗的
  * 「形状占位」：几枚模拟对话节奏的灰底圆角条（无文字、无动效，不透明度稳定不闪），内容到达

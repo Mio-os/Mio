@@ -2,7 +2,7 @@ package com.mine.minechat.feature.chat.message.parts
 
 import com.mine.minechat.core.model.ChatMessagePart
 
-// 尾部保留的可折块数（用户 2026-10-17 拍板 = 3，与 core:domain ToolLoopCompactor KEEP_PAIRS=3 心智对齐）
+// 尾部保留的可折块数
 internal const val FOLD_TAIL_BLOCKS = 3
 // 链卡步数上限（用户拍板「明确用 3」）：完整链卡步数超过即进盒——纯工具链任务（无正文断链、
 // 块数恒 1）的收纳口；流式中的在飞块（最后一个可折块）豁免：生成进度必须可见
@@ -24,14 +24,14 @@ internal data class FoldResult(
     val boxTotal: Int get() = box.size
 }
 
-/** 可折块：思考链卡片 + 正文内容块（中间正文「陪葬」是 2026-10-17 拍板的唯一行为变化）。 */
+/** 可折块：思考链卡片 + 正文内容块。 */
 private fun MessagePartBlock.isFoldable(): Boolean = when (this) {
     is MessagePartBlock.ThinkingBlock -> true
     is MessagePartBlock.ContentBlock -> part is ChatMessagePart.Text
 }
 
 /**
- * 折叠策略（2026-10-17 二拍：纯链步数规则 + 完成态全收）：
+ * 折叠策略：
  *
  * - **粘性块**（Image/Document/Summary）永不进盒、原位保序；
  * - **超限链卡**：步数 > [FOLD_CHAIN_STEP_LIMIT] 的完整链卡，无论位置皆可进盒（纯链任务收纳口）；
@@ -69,7 +69,7 @@ internal fun List<MessagePartBlock>.foldBlocks(streaming: Boolean): FoldResult? 
             protected++
         }
     } else {
-        // 完成态只保最终正文；**无正文（纯链/中断任务）不保底**——2026-10-17 用户验收拍板：
+        // 完成态只保最终正文；**无正文（纯链/中断任务）不保底**——用户验收拍板：
         // 纯工具链 >3 步照收，气泡只剩盒头卡（防空盒后门曾把这场景漏掉）
         foldableIdx.lastOrNull { i ->
             val b = this[i]

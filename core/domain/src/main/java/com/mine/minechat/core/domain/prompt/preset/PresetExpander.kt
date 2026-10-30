@@ -47,7 +47,7 @@ object PresetExpander {
     /**
      * 包装后的历史行（content = wrap 后文本；slot 后缀用 role，对齐 Python HIST 项）。
      *
-     * [segments] = **原生 wire 段**（2026-10-28 结构化历史）：非空时该行带着 tool_use/tool_result 配对
+     * [segments] = **原生 wire 段**：非空时该行带着 tool_use/tool_result 配对
      * 或思考签名走完全程。预设展开**只决定它摆在哪**（chatHistory 槽位按深度分组切位），
      * 绝不读写它——这就是「预设只是注入框架、原生工具请求一律不动」在展开器里的落点。
      */

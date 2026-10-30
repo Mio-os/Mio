@@ -208,7 +208,7 @@ class MessageRepositoryImpl(
 
     /**
      * 上下文压缩：插入摘要行（三道门卫 + 「先插摘要行、再改挂并排除自身」——旧「先改挂」序是真机
-     * FOREIGN KEY 787 的根因，2026-10-27 翻转，见 [MessageSummaryOps] / [MessageDao.reparentChildren]）与展开。
+     * FOREIGN KEY 787 的根因，翻转，见 [MessageSummaryOps] / [MessageDao.reparentChildren]）与展开。
      */
     override suspend fun insertSummary(
         sessionId: String,

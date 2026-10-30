@@ -9,6 +9,8 @@ import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.domain.repository.RegexRepository
 import com.mine.minechat.core.domain.repository.WorkEnvRepository
 import com.mine.minechat.core.domain.repository.WorldBookRepository
+import com.mine.minechat.core.model.COMPRESS_TRIGGER_PERCENT_OFF
+import com.mine.minechat.core.model.DEFAULT_COMPRESS_TRIGGER_PERCENT
 import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.core.model.SessionConfig
 import kotlinx.coroutines.flow.SharingStarted
@@ -73,14 +75,33 @@ class GlobalConfigViewModel(
 
     fun onTopPSelect(value: Float?) = write { it.copy(topP = value) }
 
-    /** 压缩弹窗一次回传两个键（两框都合法才回传，口径同会话级那颗弹窗）。 */
-    fun onCompressParamsChange(targetTokens: Int, keepPercent: Int) = write {
-        it.copy(compressTargetTokens = targetTokens, compressKeepPercent = keepPercent)
+    // ---- 上下文压缩 ----
+
+    /**
+     * 压缩方式枚举（true = 自动）：**存储派生，不新增键**——切手动 = 触发档归 [COMPRESS_TRIGGER_PERCENT_OFF]，
+     * 切自动 = 原本关着则落默认档 [DEFAULT_COMPRESS_TRIGGER_PERCENT]，已开着保持原档不动。
+     */
+    fun onCompressModeSelect(auto: Boolean) = write {
+        if (auto) {
+            it.copy(
+                compressTriggerPercent =
+                    if (it.compressTriggerPercent > 0) it.compressTriggerPercent
+                    else DEFAULT_COMPRESS_TRIGGER_PERCENT,
+            )
+        } else {
+            it.copy(compressTriggerPercent = COMPRESS_TRIGGER_PERCENT_OFF)
+        }
     }
+
+    fun onCompressTriggerSelect(value: Int) = write { it.copy(compressTriggerPercent = value) }
+
+    fun onCompressKeepSelect(value: Int) = write { it.copy(compressKeepPercent = value) }
+
+    fun onCompressRatioSelect(value: Int) = write { it.copy(compressRatio = value) }
 
     fun onCompressModelSelect(modelId: String) = write { it.copy(compressModelId = modelId) }
 
-    /** 全局默认聊天模型（2026-10-27「模型选择」分区）：只进 GLOBAL 种子，新建助手物化进 assistant.modelId。 */
+    /** 全局默认聊天模型：只进 GLOBAL 种子，新建助手物化进 assistant.modelId。 */
     fun onChatModelSelect(modelId: String) = write { it.copy(chatModelId = modelId) }
 
     fun onPresetSelect(presetId: String) = write { it.copy(presetId = presetId) }

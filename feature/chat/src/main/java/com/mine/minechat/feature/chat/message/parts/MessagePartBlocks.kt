@@ -18,7 +18,7 @@ sealed interface MessagePartBlock {
  * 把消息的 parts 分组：连续的 [ChatMessagePart.Thinking] / [ChatMessagePart.Tool] 聚合成一个
  * [MessagePartBlock.ThinkingBlock]；遇到其它 part（正文等）先冲刷已累积的思考块，再单独成内容块。
  *
- * 工具回媒体（2026-10-18 r2 拍板「图收进工具行」）：**运行中**（思考/工具累积未冲刷）到达的
+ * 工具回媒体：**运行中**（思考/工具累积未冲刷）到达的
  * [ChatMessagePart.Image] = 工具生成的回显图 → 收进思考块 steps，由 [pairToolImages] 配给其工具行、
  * 渲染进详情面板（[ToolResultSheet]），时间线不再独立成块。用户发图在独立消息里、累积器为空
  * → 照旧走 else 独立成块（用户图渲染路径零变化）。

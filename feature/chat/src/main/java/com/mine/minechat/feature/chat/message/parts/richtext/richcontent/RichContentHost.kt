@@ -20,21 +20,21 @@ import java.io.File
 /**
  * 富内容**进程宿主**（方案 §3.4，D4/D5/D11/D17；Koin single，ChatGenerationHost 同款）：
  * 持有全局**唯一** WebView 实例（惰性首任务建 = 预热天然发生）+ 协调器 + 快照仓 + 激活态。
- * WebView 服务 A 类（mermaid 壳）与 B 类（html）**全量**——2026-10-15 起废除 ② 原生净档
+ * WebView 服务 A 类（mermaid 壳）与 B 类（html）**全量**——废除 ② 原生净档
  * 分派（净/脏一律 ③ 直载：保真度换性能，用户明令），任意首块即触发本类惰性建实例。
  *
  * - **A/B 两用配置**：A 壳走 WebViewAssetLoader（appassets 壳域）；激活层 A 类 = 快照 SVG 直载
- *   （壳产物已 strict 消毒）；B 类（html）= **卡片域虚拟路径**内存直供（2026-10-12 P0：原 appassets
+ * （壳产物已 strict 消毒）；B 类（html）= **卡片域虚拟路径**内存直供（P0：原 appassets
  *   面板路径与 about:blank 空域双双退役——前者与壳域共存储、后者是 opaque origin 致 `localStorage`
  *   抛 SecurityError 断初始化链；卡片域 = 有效 https 源 + 与壳域存储隔离）+ **网络关**（非本地域的
  *   http/https 一律空响应，**已知 CDN 经 [RichContentAssetMap] 映射到 APK 内资产**——D10）；B 激活期
  *   另挂 **公用桥**（T12 → [RichBridgeMount]，上下文钉面板消息）。WebSettings 基线：js 开、
- *   file/content 四关、`LOAD_NO_CACHE`、DomStorage 开（2026-10-11 修订：AI 交互页存状态需要，
+ * file/content 四关、`LOAD_NO_CACHE`、DomStorage 开（修订：AI 交互页存状态需要，
  *   见 createWebView 注释）、缩放开；`shouldOverrideUrlLoading` =
  *   本地域同源/about/data 页内导航放行，外链 http/https → 系统浏览器，其余拦死；下载一律拒；
  * - **崩溃重建**（D5）：onRenderProcessGone ⇒ 销毁旧实例 + 在飞任务即刻转失败 + 激活层收层
  *   + 下次任务惰性新实例（协调器/队列不感知）；
- * - **退出归还**（2026-10-11 修订）：收层即销毁实例（attach 污染根修）、下次惰性重建；acquire
+ * - **退出归还**：收层即销毁实例（attach 污染根修）、下次惰性重建；acquire
  *   只换父 + **首帧隔离遮罩**（目标快照同帧前置盖驻留残留窗，撤罩认 VisualState，见 [RichActivationLiveState]）；
  * - **线程纪律**：全入口仅主线程（协调器 scope = Main.immediate + 单 worker；compose 回调皆主线程）。
  */
@@ -44,7 +44,7 @@ internal class RichContentHost(
 ) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    /** 域 + 源 + client 装配（2026-10-12 P0 拆出守 300 硬门，见 [RichContentWebViewWiring]）。 */
+    /** 域 + 源 + client 装配。 */
     private val wiring = RichContentWebViewWiring(appContext)
 
     /** 主题快照（chat 根组合每次换肤钉进来；引擎渲染时读——主题变更另经 spec.themeStamp 成新代次重渲）。 */
@@ -55,7 +55,7 @@ internal class RichContentHost(
     private val htmlEngine = RichHtmlDirectEngine(
         webViewProvider = { currentWebView() },
         onDirectLoad = { mermaidEngine.invalidate() }, // B 直载顶壳宣告：A 在飞即刻转失败 + 下次重载壳
-        // 卡片源供给（2026-10-12 P0）：装载前钉源，client 经 CARD_URL 内存直供 ⇒ 有效 origin
+        // 卡片源供给：装载前钉源，client 经 CARD_URL 内存直供 ⇒ 有效 origin
         supplyCardSource = { source -> wiring.cardSource = source },
         // 门 v3 中间发射接线：L1 可显示帧经协调器同权代次校验后上卡（只上卡不落盘）。
         // 间接层断初始化环：coordinator 声明在后，直捕会循环类型推断（编译期 recursive problem）
@@ -68,12 +68,12 @@ internal class RichContentHost(
         override suspend fun render(spec: RichRenderSpec, document: String?) =
             if (spec.language == "mermaid") mermaidEngine.render(spec, document) else htmlEngine.render(spec, document)
     }
-    // ③ 面 + 缓存装饰 = 协调器唯一引擎（2026-10-15 起 html 不再判净走 ② 原生——一律 ③ 直载，② 全族已删）。
+    // ③ 面 + 缓存装饰 = 协调器唯一引擎。
     private val cachedEngine = CachedRichRenderEngine(store, webViewEngine)
 
     val coordinator = RichContentCoordinator(scope, cachedEngine, store = store)
 
-    /** 激活会话控制器（2026-10-11 拆出守 300 硬门，见 [RichActivationSession]）。 */
+    /** 激活会话控制器。 */
     private val activationSession = RichActivationSession(
         scope = scope,
         view = ::currentWebView,
@@ -195,13 +195,13 @@ internal class RichContentHost(
     /** 装载本体：供源契约补齐（meta + 坏设备钉高）→ 装载 → 探针/兜底。 */
     private suspend fun loadActivationContent(activation: RichActivation) {
         val view = currentWebView()
-        // 装载前复校（2026-10-15）：Compose 组合期可能覆写子 View 的 LP ⇒ 创建期断言之外的第二现场。
+        // 装载前复校：Compose 组合期可能覆写子 View 的 LP ⇒ 创建期断言之外的第二现场。
         assertNotWrapContentHeight(view, owner = "loadActivationContent")
         if (activation.html != null) {
-            // 视口契约补齐（2026-10-11 真机实证）：AI 页常缺 viewport meta——裸 WebView 下布局视口
+            // 视口契约补齐：AI 页常缺 viewport meta——裸 WebView 下布局视口
             // 高度契约失效（100vh 算成 0 ⇒ flex 垂直居中钉顶、上半截出窗被裁；真浏览器自补契约无此病）。
             // 本层经虚拟路径自供源 ⇒ 投递前统一补 meta；页面自带则原样尊重。
-            // **2026-10-15 根因改判**：vh=0 不是「设备级」而是**布局级**（LP=wrap_content ⇒ Chromium
+            // **根因改判**：vh=0 不是「设备级」而是**布局级**（LP=wrap_content ⇒ Chromium
             // 强制零排版视口高），已在工厂侧显式 MATCH_PARENT 根治 ⇒ 本兜底正常**不触发**；保留给
             // 「真有别的布局路径踩到」的情形，判据 = 直探 vh 通道（见 RichViewportContract）。
             val broken = vhBroken ?: calibrateVhChannel(view).also { vhBroken = it }
@@ -211,7 +211,7 @@ internal class RichContentHost(
                 val density = view.resources.displayMetrics.density.coerceAtLeast(1f)
                 source = pinBodyHeightAtSource(source, (view.height / density).toInt())
             }
-            // **2026-10-12 P0**：激活层改走**卡片域**（原 panel.html 在 appassets 壳域）。三收益：
+            // **P0**：激活层改走**卡片域**（原 panel.html 在 appassets 壳域）。三收益：
             // ① 卡片与壳页存储隔离；② 卡片 localStorage 在自身域可用；③ 桥 origin 门含卡片域。
             // ⚠ 用 CARD_PANEL_URL（非 CARD_URL）：快照与激活共用一个实例，路径必须可辨（见 AssetMap KDoc）
             wiring.panelSource = source
@@ -281,9 +281,9 @@ internal class RichContentHost(
         const val SHELL_ORIGIN = RichContentAssetMap.SHELL_ORIGIN
         const val CARD_URL = RichContentAssetMap.CARD_URL
         const val CARD_PANEL_URL = RichContentAssetMap.CARD_PANEL_URL
-        // 资产版本钉死（缓存键五元组分量，换资产必同步）。+vis4（2026-10-11 第六轮）：vis3 期 drain
+        // 资产版本钉死（缓存键五元组分量，换资产必同步）。+vis4：vis3 期 drain
         // 重渲染三连发纯色毒帧（旧文档/空文档病，B门 L1=-1 实证），键换代孤儿毒化条目。
-        // **2026-10-12 P0**：并入本地资产版本（[RichContentAssetMap.VENDOR_VERSION]）——换 Tailwind/
+        // **P0**：并入本地资产版本（[RichContentAssetMap.VENDOR_VERSION]）——换 Tailwind/
         // js-yaml/FA 资产必须换代，否则旧资产产物命中（卡片改走本地供米后，渲染结果与资产版本强相关）。
         const val MERMAID_RENDERER_VERSION = "mermaid-11.16.0+vis4+" + RichContentAssetMap.VENDOR_VERSION
 

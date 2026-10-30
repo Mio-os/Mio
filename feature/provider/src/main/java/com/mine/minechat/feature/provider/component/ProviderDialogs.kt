@@ -29,7 +29,7 @@ internal fun providerTypeName(type: ProviderType): String = when (type) {
 }
 
 /** 新建提供商弹窗：上方三个类型分段按钮（只有名字、连在一起、无图标）+ 定型提示 + 下方名称输入，点「创建」完成。
- *  格式**创建即定型**（2026-10-20）：这里的三个按钮是唯一一次选择机会，此后只能删除重建（见 `Provider` KDoc）。 */
+ * 格式**创建即定型**：这里的三个按钮是唯一一次选择机会，此后只能删除重建（见 `Provider` KDoc）。 */
 @Composable
 internal fun ProviderCreateDialog(
     type: ProviderType,
@@ -82,8 +82,8 @@ internal fun ProviderCreateDialog(
 }
 
 /**
- * 三点动作弹层（委托公共 EntityActionSheet，2026-09-18 上提归一）：
- * 仅删除（error 红，关弹层后进确认弹窗）；启用开关已收编至详情页配置 TAB（2026-09-18 用户拍板）。
+ * 三点动作弹层：
+ * 仅删除（error 红，关弹层后进确认弹窗）；启用开关已收编至详情页配置 TAB。
  */
 @Composable
 internal fun ProviderActionSheet(

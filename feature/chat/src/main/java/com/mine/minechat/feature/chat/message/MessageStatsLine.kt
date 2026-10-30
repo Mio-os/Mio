@@ -41,13 +41,13 @@ import com.mine.minechat.core.model.TokenUsage
 import kotlinx.coroutines.delay
 import java.util.Locale
 
-// 统计行尺寸（图标 16 沿 2026-09-17 拍板；2026-10-17 统计栏改版：两块各一枚图标 + 文字，永不折行）
+// 统计行尺寸
 private val StatsIconSize = 16.dp
 private val StatsRowPaddingH = 4.dp
 private val StatsItemGap = 4.dp
 private val StatsBlockGap = 16.dp
 private val PeekDelayMs = 280L
-// 浮窗与块顶边的净空（2026-10-17 验收反馈③「挡手」：浮窗整体抬到块顶之上，手指与整块全露出）
+// 浮窗与块顶边的净空
 private val PeekGap = 8.dp
 
 private fun Double.oneDecimal(): String = "%.1f".format(Locale.US, this)
@@ -65,7 +65,7 @@ private fun Long.compactDuration(): String {
 }
 
 /**
- * 消息技术统计行（2026-10-17 改版，设计 = 用户拍板 + `design/功能/统计栏改版/方案.md`）：
+ * 消息技术统计行：
  * 两块各一枚图标 + 文字——
  * `[表盘] 34req · 46.3tok/s   [知识库] 314 tok · 缓存91%`
  * 数据为**本次生成累计**（多轮工具循环求和；旧「末轮快照」语义已退役）。
@@ -78,7 +78,7 @@ fun MessageStatsLine(message: ChatMessage) {
     val usage = message.usage
     val stats = message.stats
     if (usage == null && stats == null) return
-    // 不透明度 0.5 沿 2026-09-18 拍板（0.25 太淡 → 0.75 偏浓 → 折中）
+    // 不透明度 0.5 沿拍板（0.25 太淡 → 0.75 偏浓 → 折中）
     val color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f)
     val st = stats ?: GenerationStats()
     val u = usage ?: TokenUsage()
@@ -94,7 +94,7 @@ fun MessageStatsLine(message: ChatMessage) {
         horizontalArrangement = Arrangement.spacedBy(StatsBlockGap),
         modifier = Modifier.padding(horizontal = StatsRowPaddingH),
     ) {
-        // 统计行不变量（2026-10-22 清库立约）：凡落库的生成回复，usage 与 stats 必写
+        // 统计行不变量：凡落库的生成回复，usage 与 stats 必写
         //（provider 不回 usage = 真实 0 值，非 null）——两块无条件渲染，无隐藏分支。
         StatsBlock(
             icon = AppIcons.Chat_Gauge,
@@ -140,7 +140,7 @@ private fun StatsBlock(
         } else peek = false
     }
     // Box 包住「块行 + 浮窗」：浮窗在树内是零尺寸节点，但绝不能让它当外层 spacedBy Row 的直接孩子——
-    // 间距会为它多让一格，按下的瞬间右侧整块被顶跳 16dp（2026-10-17 验收反馈①）。
+    // 间距会为它多让一格，按下的瞬间右侧整块被顶跳 16dp。
     // 进 Box 后：布局恒定（Box 尺寸只由块行决定）+ 浮窗锚定 = 块自身边界。
     var blockHeightPx by remember { mutableStateOf(0) }
     Box(modifier = Modifier.onSizeChanged { blockHeightPx = it.height }) {
@@ -166,7 +166,7 @@ private fun StatsBlock(
 
 /**
  * 浮窗本体：抬到**块顶之上**（Bottom* 对齐把窗底贴 Box 底，再整体上移 实测块高 + [PeekGap]——
- * 手指与整块完全露出，2026-10-17 验收反馈③「挡手」；此前只抬 6dp 窗身压在按压点上）。
+ * 手指与整块完全露出，验收反馈③「挡手」；此前只抬 6dp 窗身压在按压点上）。
  * Popup 独立窗层不被列表裁剪，松手随 peek=false 消失。
  */
 @Composable
@@ -185,7 +185,7 @@ private fun StatsPeekPopup(edgeAligned: Boolean, blockHeightPx: Int, content: @C
         ) {
             // 宽度 = IntrinsicSize.**Max**（最宽一行的整行宽，一行不折 ⇒ 横向长、纵向窄）。
             // 误用 Min（= 最长一个不可断词的宽）会把列压到比整行窄 ⇒ 标签/数值全部折行、
-            // 面板变又高又窄占半屏（2026-10-17 验收反馈②，两病同日修）。
+            // 面板变又高又窄占半屏。
             Column(
                 modifier = Modifier.width(IntrinsicSize.Max).padding(horizontal = 14.dp, vertical = 10.dp),
             ) {

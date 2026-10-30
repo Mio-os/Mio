@@ -2,7 +2,7 @@ package com.mine.minechat.feature.chat.message
 
 /**
  * 滚动指令集（意图，不含执行）。全列表一律经 [ScrollDirector.send] 排队。
- * 2026-10-18 十七拍 B批拆包（lineGate 300 硬门）：自 [ScrollDirector.kt] 整段机械平移，零语义改动；
+ * 十七拍 B批拆包（lineGate 300 硬门）：自 [ScrollDirector.kt] 整段机械平移，零语义改动；
  * 二十拍 ShiftContent（翻面落位）随代码块翻面退役删除——现八指令。
  */
 internal sealed interface ScrollCommand {
@@ -18,10 +18,10 @@ internal sealed interface ScrollCommand {
 
     /**
      * 生成中逐字钉底：观察器按**外因**点火（① chunk 到达 ② 渲染提交脉冲；③ 反馈环已退役
-     * 2026-10-18 十八拍，见 [FollowStateObserver] KDoc），过闸同 Settle。
+     * 十八拍，见 [FollowStateObserver] KDoc），过闸同 Settle。
      * 执行 = **合流异步 requestScrollToItem**（与增长同一次测量原子落地：零下垂零闪烁、
      * 无在飞状态手势零阻拦）；[ScrollDirector.send] 对其电平去重（第二保险）。
-     * ⚠ 重点教训（2026-09-21 两轮事故）：同步强制重测 Pin × per-layout 点火 = 活锁 ANR；
+     * ⚠ 重点教训：同步强制重测 Pin × per-layout 点火 = 活锁 ANR；
      * 反应式同步 Pin × 死区带 = 先下垂后拽回 = 闪烁。触发可多源但只认外因，执行只认合流异步。
      */
     data object Pin : ScrollCommand
@@ -42,7 +42,7 @@ internal sealed interface ScrollCommand {
      * 用户读位意图（显式，不受 following 闸）：思考卡展开/收起等用户点开的交互前下发。执行 = 置
      * **读位静默窗**（[FollowState.readingHoldUntilMs]，[ReadingHoldMs] 时长）——窗内观察器①②停火，
      * 展开动画 + 读位期视口纹丝不动（LazyList 顶锚默认语义：卡顶不动、内容下推）；窗后流式钉底
-     * 自动恢复（十八拍 2026-10-18；十七拍翻旗版被回归判定一帧翻回，弃）。
+     * 自动恢复。
      */
     data object UserReading : ScrollCommand
 }

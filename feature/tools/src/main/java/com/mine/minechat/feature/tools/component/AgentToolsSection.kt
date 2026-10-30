@@ -14,7 +14,7 @@ import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.tools.R
 
 /**
- * 「Agent」分区（2026-10-22 用户拍板：派发子代理 / 任务清单 / 定时唤醒均属 Agent，合并一区）：
+ * 「Agent」分区：
  * 三开关行——agent 组（派发子代理 / 续聊）/ todo 组（任务清单）/ schedule 组（定时唤醒），
  * 勾选 = 把对应组 id 写进 `config.localTools`（#54 参数化：数据面 = [SessionConfig]——助手页喂
  * 出厂合成、会话页喂本会话快照）。三组仍是独立开关，只是 UI 归一个分区。

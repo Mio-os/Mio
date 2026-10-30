@@ -8,7 +8,7 @@ import com.mine.minechat.core.model.ThinkingConfig
 import dev.chrisbanes.haze.HazeState
 
 /**
- * [ComposerBar] 及其附件弹窗配置区的「一次性捆绑包」（2026-09-26 ④ B批拆包；2026-10-13 自
+ * [ComposerBar] 及其附件弹窗配置区的「一次性捆绑包」（④ B批拆包；自
  * `ComposerBar.kt` 拆出守单 .kt 300 行硬门）：ChatScreen 层装配的 composer 专属回调/配置整体打包
  * （ChatScaffoldContent 签名 30 参 → 13 参），构造与消费各一处、中间层零拆包转发。
  * 会话状态（draft/attachments/generating/awaitingFirstToken）不入包——随 uiState 逐参下发，包只装「接线」。
@@ -22,12 +22,12 @@ data class ComposerBindings(
     /**
      * 当前生效协议（`currentModelId.ifBlank { assistant.modelId }` → 模型 → 提供商 → 类型，见
      * `core:model` 的 `providerTypeOf`）。配置区「思考」按协议取那一份配置（思考按协议各存一份，
-     * 2026-10-13）；null = 协议未知（未选模型 / 模型或提供商已删）⇒ 页面按 OpenAI 口径兜底。
+     *）；null = 协议未知（未选模型 / 模型或提供商已删）⇒ 页面按 OpenAI 口径兜底。
      */
     val providerType: ProviderType? = null,
     /**
      * 输入栏胶囊外沿上下文环的数据（最后一轮真实 usage + 生效窗口；见 [ContextRingData]）。
-     * 2026-10-25 自发送按钮迁到胶囊那条 1dp 缝上（无轨道、顺时针、只填已用比例）。
+     * 自发送按钮迁到胶囊那条 1dp 缝上（无轨道、顺时针、只填已用比例）。
      * null = 不画环（未选模型 / 窗口未知）；生成中由 [ComposerBar] 统一让位给四色生成描边。
      */
     val contextRing: ContextRingData? = null,
@@ -48,19 +48,19 @@ data class ComposerBindings(
     /** 「思考」详情页（tile 长按进）整包回传：模板 / 档位表 / 选中位一次性写本会话快照。 */
     val onThinkingConfigChange: (ThinkingConfig) -> Unit = {},
     /** 自动压缩·摘要目标与保留比例（助手级参数，弹窗两个必填输入框即时写库；见 ConfigSection）。 */
-    val onCompressParamsChange: (targetTokens: Int, keepPercent: Int) -> Unit = { _, _ -> },
-    /** 压缩模型候选（CHAT 型；配置弹窗「模型」分区，2026-10-27 会话入口接入）。 */
+    val onCompressParamsChange: (ratio: Int, keepPercent: Int) -> Unit = { _, _ -> },
+    /** 压缩模型候选。 */
     val compressModels: List<com.mine.minechat.core.model.ModelInfo> = emptyList(),
     /** 压缩模型直切（空串 = 解绑，回落聊天模型；分流写见宿主）。 */
     val onCompressModelChange: (String) -> Unit = {},
-    /** 采样（温度 / Top-p）：会话私有配置（2026-10-26），null = 关闭 = 该键不进请求体。 */
+    /** 采样（温度 / Top-p）：会话私有配置，null = 关闭 = 该键不进请求体。 */
     val onSamplingChange: (temperature: Float?, topP: Float?) -> Unit = { _, _ -> },
     /** 自动压缩·「立即压缩」：压当前显示会话，Skip / 失败均有 Snackbar 回音（见 [ChatCompressor]）。 */
     val onCompressNow: () -> Unit = {},
     val onBindingClick: () -> Unit = {},
     /**
      * 配置弹窗「工具」详情页的内容（0 = 本地工具 / 1 = MCP）。
-     * 工具内容住 `feature:tools`，本模块不依赖它 ⇒ 由 **app 薄壳注入**（2026-10-26，禁止 feature 互依赖）。
+     * 工具内容住 `feature:tools`，本模块不依赖它 ⇒ 由 **app 薄壳注入**。
      */
     val sessionToolsContent: @Composable (Int, SessionConfig?) -> Unit = { _, _ -> },
     /** 会话记忆页内容（app 薄壳注入：记忆内容住 feature:memory）。 */

@@ -19,7 +19,7 @@ import kotlinx.serialization.json.JsonElement
  * 后回调，解析失败静默——与 PresetCreateDialogHost 同款交互）。
  * 弹窗随 [visible] 进出组合，关闭即丢弃名称草稿（Screen 只持布尔）。
  * [onImport] 第二参 = 弹窗名称草稿（JSON 无名时的回落名）。
- * 弹窗本体 = 公共 CreateImportDialog（2026-09-18 上提归一，私有副本已删）；
+ * 弹窗本体 = 公共 CreateImportDialog；
  * 名称可留空（VM 回落「新建脚本」）；新建落库后进编辑器续编。
  */
 @Composable

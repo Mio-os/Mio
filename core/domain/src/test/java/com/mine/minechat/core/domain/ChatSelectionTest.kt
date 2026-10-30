@@ -12,7 +12,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * [ChatSelection.restoreAssistant] 让位三态判据的行为契约（2026-10-15 根治首启「空助手卡死」）：
+ * [ChatSelection.restoreAssistant] 让位三态判据的行为契约：
  *  ① 空指针必灌（即便用户已碰过会话级操作——旧 selectionTouched 一刀切曾把这条挡掉，
  *    真机复现 = 侧边栏兜底头像 + 发送静默吞消息整进程）；
  *  ② 预填猜测可被权威值纠偏（镜像漂移修正）；

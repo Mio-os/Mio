@@ -21,7 +21,7 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
  * ——自由容器（Card 只画背景与圆角，不参与测量策略），多行框拿到与角色卡页完全相同的
  * 父级约束与手势环境。
  *
- * ⚠ **硬约束：多行可编辑框不许放进 `CardGroup.item(supportingContent = …)`**（2026-10-27 事故）：
+ * ⚠ **硬约束：多行可编辑框不许放进 `CardGroup.item(supportingContent = …)`**：
  * 那一格是 M3 `ListItem` 的 supporting 槽，不是自由容器——整行套
  * `semantics(mergeDescendants = true)`（把可编辑框并进列表行语义）、文本样式被
  * `ProvideTextStyleFromToken` 改写、高度走「intrinsic 预判 + 两/三行档 + paddedLooseConstraints」

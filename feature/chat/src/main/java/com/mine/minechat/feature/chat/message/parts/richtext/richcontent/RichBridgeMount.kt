@@ -18,11 +18,11 @@ internal data class RichBridgeContext(
 )
 
 /**
- * **桥的 WebView 传输面**（台账 T12，2026-10-10 二轮裁定：桥公用）：
+ * **桥的 WebView 传输面**：
  * 把 [RichBridgeDispatcher] 挂到 WebView 实例的 `minechatBridge` 注入对象上（WebMessageListener，
  * 非 addJavascriptInterface——D13 载体唯一性裁定），并把分发结局按 reqId 编码回执。
  *
- * ## origin 门（2026-10-10 真机修订）
+ * ## origin 门
  * 规则由构造方传入（宿主 = **壳域 + 卡片域**白名单——卡片自壳域迁入独立卡片域后同步放行；
  * **这不是漏洞而是功能**，安全边界 = 命令白名单 + 无通用原生桥，
  * 见 [RichContentAssetMap] KDoc）。**真机实证**：about:blank

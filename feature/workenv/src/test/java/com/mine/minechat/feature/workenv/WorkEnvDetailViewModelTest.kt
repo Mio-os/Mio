@@ -1,6 +1,5 @@
 package com.mine.minechat.feature.workenv
 
-import com.mine.minechat.core.model.ContainerState
 import com.mine.minechat.core.model.WorkEnv
 import com.mine.minechat.core.model.WorkEnvFileEntry
 import com.mine.minechat.feature.workenv.component.WorkEnvImportFile
@@ -144,7 +143,7 @@ class WorkEnvDetailViewModelTest {
         assertEquals("a/b", vm.uiState.value.currentPath, "面包屑第 2 段（0 起）= 前 2 段拼路径")
         vm.onBreadcrumbClick(-1)
         runCurrent()
-        assertEquals("", vm.uiState.value.currentPath, "index=-1 回根")
+        assertEquals("", vm.uiState.value.currentPath, "index=-1 回容器根 /")
         assertEquals(listOf("e1" to "a/b", "e1" to ""), fileRepo.listDirCalls)
     }
 
@@ -166,7 +165,10 @@ class WorkEnvDetailViewModelTest {
         advanceUntilIdle()
         assertEquals(2 to 1, result, "3 个 1 失败 → onResult(2,1)，Screen 据此拼 snackbar")
         assertEquals(3, fileRepo.importCalls.size)
-        assertTrue(fileRepo.importCalls.all { it.first == "e1" && it.second == "" }, "落位当前目录（根）")
+        assertTrue(
+            fileRepo.importCalls.all { it.first == "e1" && it.second == "workspace" },
+            "落位当前目录（默认 = 容器视角的 workspace，即真实数据区）",
+        )
         // 导出失败（工作区不存在/超 20MB）→ 回调 null
         var ready: String? = "unset"
         vm.onExportClick { ready = it }
@@ -185,43 +187,91 @@ class WorkEnvDetailViewModelTest {
     }
 
     @Test
-    fun `容器绑定_读取投影选中即落库悬空可判定`() = runTest(mainDispatcher) {
+    fun `容器_状态与路径投影_安装走后台受理`() = runTest(mainDispatcher) {
         val repo = FakeWorkEnvRepository().apply {
             stored["e1"] = WorkEnv(id = "e1", name = "区")
-            rootfsIds["e1"] = "custom-1"
         }
         val linuxEnv = FakeLinuxEnvRepository().apply {
-            containersFlow.value = listOf(
-                ContainerState(
-                    info = com.mine.minechat.core.model.ContainerInfo(
-                        imageId = "custom-1", displayName = "my-rootfs",
-                        url = "https://example.com/x.tar.gz",
-                    ),
-                    status = com.mine.minechat.core.model.LinuxEnvStatus.NotInstalled,
-                ),
-            )
+            containerPathResult = "/data/user/0/com.mine.minechat/files/workenv/envs/e1/rootfs/root"
         }
         val vm = WorkEnvDetailViewModel(repo, FakeWorkEnvFileRepository(), linuxEnv)
         vm.load("e1")
         advanceUntilIdle()
+
         val loaded = vm.uiState.value
-        assertEquals("custom-1", loaded.rootfsId, "load 现取绑定 id")
-        assertEquals("my-rootfs", loaded.rootfsBindName, "登记表内可解析显示名")
-        assertFalse(loaded.rootfsBindMissing)
+        assertTrue(loaded.containerStatus is com.mine.minechat.core.model.LinuxEnvStatus.NotInstalled, "新工作区 = 未装")
+        assertFalse(loaded.containerReady)
+        assertEquals(
+            "/data/user/0/com.mine.minechat/files/workenv/envs/e1/rootfs/root",
+            loaded.containerPath,
+            "路径胶囊 = 本区 rootfs 绝对路径",
+        )
 
-        // 选中即生效并关闭：'' = 跟随默认
-        vm.onRootfsBindClick()
-        assertTrue(vm.uiState.value.showBindDialog)
-        vm.onRootfsBindSelect("")
-        runCurrent()
-        assertEquals("", vm.uiState.value.rootfsId, "改绑即时投影")
-        assertFalse(vm.uiState.value.showBindDialog, "选中即关闭")
-        assertEquals(listOf("e1" to ""), repo.setRootfsCalls, "落库一次")
+        // 安装 = 打开弹窗（预填官方链接）→ 确认走后台受理
+        vm.onInstallClick()
+        assertTrue(vm.uiState.value.showInstallDialog, "点绑定容器行 = 打开安装弹窗")
+        assertEquals(linuxEnv.defaultContainerUrl, vm.uiState.value.installUrl, "默认填充官方链接（实体文本）")
+        vm.onInstallUrlChange("https://example.com/custom.tar.gz")
+        vm.onInstallConfirm()
+        advanceUntilIdle()
+        assertEquals(listOf("e1"), linuxEnv.startInstallCalls, "安装走 startInstall 后台受理")
+        assertEquals(listOf("https://example.com/custom.tar.gz"), linuxEnv.startInstallUrls, "自定义链接透传")
+        assertTrue(linuxEnv.installCalls.isEmpty(), "不得走阻塞式 install")
+        assertFalse(vm.uiState.value.showInstallDialog, "确认即关弹窗")
 
-        // 悬空：绑定的 id 不在登记表 → missing 判定真（SettingsTab 标红重绑提示）
-        vm.onRootfsBindSelect("ghost")
+        // 状态流推进到已装 ⇒ containerReady 翻转
+        linuxEnv.statusFlow.value = mapOf(
+            "e1" to com.mine.minechat.core.model.LinuxEnvStatus.Installed(
+                image = com.mine.minechat.core.model.RootfsImageInfo(
+                    imageId = "alpine-3.24.2-aarch64",
+                    displayName = "Alpine Linux 3.24.2（aarch64）",
+                    version = "3.24.2",
+                    abi = "aarch64",
+                ),
+            ),
+        )
         runCurrent()
-        assertTrue(vm.uiState.value.rootfsBindMissing)
-        assertNull(vm.uiState.value.rootfsBindName)
+        assertTrue(vm.uiState.value.containerReady, "已装 ⇒「有」")
+
+        // 卸载记账
+        vm.onUninstallContainer()
+        advanceUntilIdle()
+        assertEquals(listOf("e1"), linuxEnv.uninstallCalls)
+    }
+
+    /** 用户报障：弹窗里点「开始下载」没反应。根因 = 前置不满足时静默 return（UI 上就是死按钮）。
+     *  契约：**任何不满足都必须回可读错误**，且链接为空/非法时不得受理安装。 */
+    @Test
+    fun `安装确认_链接为空或非法必须回可读错误且不受理`() = runTest(mainDispatcher) {
+        val repo = FakeWorkEnvRepository().apply {
+            stored["e1"] = WorkEnv(id = "e1", name = "区")
+        }
+        val linuxEnv = FakeLinuxEnvRepository()
+        val vm = WorkEnvDetailViewModel(repo, FakeWorkEnvFileRepository(), linuxEnv)
+        vm.load("e1")
+        advanceUntilIdle()
+
+        // 空链接
+        vm.onInstallClick()
+        vm.onInstallUrlChange("   ")
+        vm.onInstallConfirm()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.containerError != null, "空链接必须给可读错误，不得静默")
+        assertTrue(vm.uiState.value.showInstallDialog, "校验失败时弹窗留着让用户改")
+        assertTrue(linuxEnv.startInstallCalls.isEmpty(), "非法输入不得受理安装")
+
+        // 非 http(s) 链接
+        vm.onInstallUrlChange("ftp://example.com/x.tar.gz")
+        vm.onInstallConfirm()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.containerError!!.contains("http"), "错误要点明协议要求")
+        assertTrue(linuxEnv.startInstallCalls.isEmpty())
+
+        // 合法链接 ⇒ 受理 + 关弹窗
+        vm.onInstallUrlChange("https://example.com/ok.tar.gz")
+        vm.onInstallConfirm()
+        advanceUntilIdle()
+        assertEquals(listOf("e1"), linuxEnv.startInstallCalls)
+        assertFalse(vm.uiState.value.showInstallDialog)
     }
 }

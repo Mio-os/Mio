@@ -29,7 +29,7 @@ import com.mine.minechat.core.designsystem.theme.Dimens
  * 时间线步骤行的共享布局（对齐 MR ChainOfThoughtStepContent，collapsedAdaptiveWidth 恒占满宽）。
  * 左图标槽内直接放图标字形（透明底）；行可点：有 [onClick] 时整行点击触发外部动作（如打开工具详情 sheet），
  * 否则有内容时可点切换展开/收起（clickable 关闭波纹）。
- * 2026-09-26 ④ B批拆包：主件只留点击目标推导 + Row 骨架；图标槽拆 [ThinkingStepIconSlot]、
+ * ④ B批拆包：主件只留点击目标推导 + Row 骨架；图标槽拆 [ThinkingStepIconSlot]、
  * 右侧箭头拆 [ThinkingStepChevron]、时间线内容区拆 [ThinkingStepContentBox]。
  */
 @Composable
@@ -52,7 +52,7 @@ internal fun ThinkingStepRow(
         null
     }
     val interactionSource = remember { MutableInteractionSource() }
-    // modifier 落根 Column：ToolStep 挂呼吸 graphicsLayer（2026-10-18 十四拍 C 路：alpha 下沉 draw 层读，每 vsync 零重组）
+    // modifier 落根 Column：ToolStep 挂呼吸 graphicsLayer
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -79,7 +79,7 @@ internal fun ThinkingStepRow(
             if (extra != null) extra()
             ThinkingStepChevron(onClick = onClick, hasContent = hasContent, expanded = expanded)
         }
-        // 内容显现/隐去交给 RevealBox（2026-10-18 六拍换药：内容满尺寸测一次 + 裁剪揭示；
+        // 内容显现/隐去交给 RevealBox（六拍换药：内容满尺寸测一次 + 裁剪揭示；
         // AnimatedVisibility 逐帧变约束重测是卡顿源）：两方向对称——展开 = 内容自首帧在场、
         // 被容器一寸寸露出；收起 = 容器先关、文字被挡掉、关完才不渲染。不叠 fade（观感要的是
         // 「被容器挡住」而非「自身淡出」）。
@@ -89,7 +89,7 @@ internal fun ThinkingStepRow(
     }
 }
 
-/** 左图标槽：[icon] 非空居中安放，否则画小圆点。2026-09-26 ④ B批拆包自 [ThinkingStepRow]。 */
+/** 左图标槽：[icon] 非空居中安放，否则画小圆点。④ B批拆包自 [ThinkingStepRow]。 */
 @Composable
 private fun ThinkingStepIconSlot(icon: (@Composable () -> Unit)?) {
     Box(
@@ -114,7 +114,7 @@ private fun ThinkingStepIconSlot(icon: (@Composable () -> Unit)?) {
     }
 }
 
-/** 右侧箭头：[onClick] 非空固定右向（外部动作提示、不随展开态旋转），否则有内容时随展开态旋转。2026-09-26 ④ B批拆包自 [ThinkingStepRow]。 */
+/** 右侧箭头：[onClick] 非空固定右向（外部动作提示、不随展开态旋转），否则有内容时随展开态旋转。④ B批拆包自 [ThinkingStepRow]。 */
 @Composable
 private fun ThinkingStepChevron(onClick: (() -> Unit)?, hasContent: Boolean, expanded: Boolean) {
     if (onClick != null) {
@@ -137,12 +137,12 @@ private fun ThinkingStepChevron(onClick: (() -> Unit)?, hasContent: Boolean, exp
     }
 }
 
-/** 时间线内容区：左侧竖线（drawBehind）+ 缩进内边距 + 内容槽（[content] 为空早 return）。2026-09-26 ④ B批拆包自 [ThinkingStepRow]。 */
+/** 时间线内容区：左侧竖线（drawBehind）+ 缩进内边距 + 内容槽（[content] 为空早 return）。④ B批拆包自 [ThinkingStepRow]。 */
 @Composable
 private fun ThinkingStepContentBox(content: (@Composable () -> Unit)?, onClick: (() -> Unit)? = null) {
     if (content == null) return
     val lineColor = MaterialTheme.colorScheme.outlineVariant
-    // 2026-10-13：展开后的正文区也可点收起（原先只有标题行可点 ⇒ 点内容毫无反应，
+    //：展开后的正文区也可点收起（原先只有标题行可点 ⇒ 点内容毫无反应，
     // 实测 #6/#7 点击 y=422/445 无任何状态变更）。点击目标与标题行同源（[clickTarget]），
     // 故「工具步骤 = 开详情 sheet」语义自动继承，不会误收起。
     // 不叠 indication：与标题行一致（关波纹，避免长正文上出现整块高亮）。

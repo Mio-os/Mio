@@ -88,7 +88,7 @@ internal class ToolLoopCompactorTest {
         assertSame(origin, cleared)
     }
 
-    // ---------- 切分（D4，2026-10-28 改 token 预算） ----------
+    // ---------- 切分 ----------
 
     @Test
     fun `切分 - system 原样保住 尾部保整对不切孤儿`() {

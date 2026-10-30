@@ -98,7 +98,7 @@ internal class RichContentSnapshotStore(
     }
 
     /**
-     * 反查「这份源码最近一次落仓的键」（装载期预恢复专用，2026-10-14）：语言 + 源码哈希全等比对取
+     * 反查「这份源码最近一次落仓的键」：语言 + 源码哈希全等比对取
      * [Entry.timestampMs] 最新——**宽桶/主题戳随上次渲染原样带回**（同设备同布局 ⇒ 卡片重建 spec 时
      * 同键同 revision）。**渲染器版本护栏**：旧版本写的条目其 keyHash 与当前版本重算不自洽 ⇒ 返
      * null 不恢复（防陈旧快照被预恢复抬上屏——get 正查本就会 miss，此处堵的是反查侧的绕行口）。
@@ -126,7 +126,7 @@ internal class RichContentSnapshotStore(
     }
 
     /**
-     * 单条删除（2026-10-11 刷新重截）：数据文件 + 索引条目同删（旧帧不留垃圾）。
+     * 单条删除：数据文件 + 索引条目同删（旧帧不留垃圾）。
      * 删后该键必 miss ⇒ 调用方走正常 request 路径重渲染 put 新代（同键位新文件）。
      */
     suspend fun remove(key: Key) = withContext(Dispatchers.IO) {

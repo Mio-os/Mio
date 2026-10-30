@@ -38,7 +38,7 @@ internal val LocalRichContentContext = compositionLocalOf<RichContentContext?> {
 internal val LocalRichBlockOrdinals = compositionLocalOf<IdentityHashMap<Element, Int>?> { null }
 
 /**
- * 正在流式生成的消息 id（会话树根 provide；null = 无流式）：**首渲成型信号**（2026-10-11）——
+ * 正在流式生成的消息 id（会话树根 provide；null = 无流式）：**首渲成型信号**——
  * settle 去抖是「块成型」的弱代理（模型打 HTML 块间停 0.4~1.6s > 150ms 窗即泄半成品渲染，
  * 真机实证 3 秒渲 6 版），真信号 = 生成态（[com.mine.minechat.feature.chat.ChatUiState.generating]
  * + 末尾消息 id）。流式期卡片挂起首渲（源码卡/粘性面照常显示），Done 落地后一次性渲完整块。

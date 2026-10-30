@@ -29,7 +29,7 @@ private const val pushContentScaleDrop = 0.08f
  *
  * 挤压模式（[pushSidebar]）：内容层随抽屉手势进度（currentOffset → 0..1）缩小 + 1:1 右移——
  * 进度驱动而非时间动画，拖动跟手、松手随原生 settle 归位；壁纸层（AssistantBackground）由调用方
- * 放进 content 内一并参与变换（2026-09-19 用户明令：背景随页面整体挤压平移+缩放）。
+ * 放进 content 内一并参与变换。
  * 覆盖模式不进分支 → graphicsLayer 恒等变换，等同裸 ModalNavigationDrawer 行为
  * （M3 原生：抽屉 1:1 跟手滑入 + scrim 随 offset 渐显，无 targetValue 键控的淡入淡出）。
  */

@@ -30,7 +30,7 @@ class RemoteModelRepositoryImpl(
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    // —— 模型目录结果缓存（2026-09-25，性能债务 #5）——
+    // —— 模型目录结果缓存——
     // 触发场景：「进入模型页即自动 GET /models」，来回切页面会反复打同一地址（读超时 30s，慢网下就是反复干等）。
     // 模型目录本身极少变动，「5 分钟内复用 + 用户可手动刷新」即可覆盖全部真实需求。
     // 取值与逐条判据（TTL / 封顶 / 键失配）在 [ModelListCache] 里，并有 JVM 单测盯着。
@@ -128,7 +128,7 @@ class RemoteModelRepositoryImpl(
     /**
      * 远端目录条目 → 未落库形态的 [ModelInfo]：id 留空（主键由 ModelRepositoryImpl.upsert 判重后铸 UUID），
      * wireId = 请求用模型名，providerId/providerName 直挂来源提供商；
-     * type 按 wire 名启发式自动定型（[inferModelType]，2026-09-29 用户拍板）。
+     * type 按 wire 名启发式自动定型。
      */
     private fun catalogModel(wireId: String, displayName: String?, provider: Provider) = ModelInfo(
         id = "",

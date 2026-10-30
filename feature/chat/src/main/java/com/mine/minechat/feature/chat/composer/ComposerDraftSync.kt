@@ -10,8 +10,8 @@ import androidx.compose.runtime.snapshotFlow
 
 /**
  * 草稿双向同步：外部 draft（发送清空 / 新建会话清空）→ 灌回输入框；用户输入 → 上报 ViewModel。
- * 2026-09-26 ④ B批拆包自 `ComposerBar`（两条 effect 的相对声明序与原主件一致：先灌入后收集）；
- * 2026-10-23 再拆出本文件（`ComposerBar.kt` 因超长粘贴逻辑触 300 行硬门）。
+ * ④ B批拆包自 `ComposerBar`（两条 effect 的相对声明序与原主件一致：先灌入后收集）；
+ * 再拆出本文件（`ComposerBar.kt` 因超长粘贴逻辑触 300 行硬门）。
  *
  * **超长粘贴转文件**：单次变更的插入段 > [LargePasteThreshold] ⇒ 交给 [onLargePaste] 落盘成待发文件附件，
  * 输入框只留其余内容（光标到末尾）。外部灌入（切会话恢复大草稿）**不**触发——用 externalSet 标记跳过

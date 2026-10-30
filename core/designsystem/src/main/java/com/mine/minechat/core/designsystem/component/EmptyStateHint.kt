@@ -13,7 +13,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
 /**
- * 列表空态占位唯一标准（2026-10-02 统一预设/世界书/正则/MCP/知识库等散写占位）：
+ * 列表空态占位唯一标准：
  * 灰字提示（bodyMedium / onSurfaceVariant），盒内水平+垂直双轴居中、文字自身也居中。
  *
  * 摆放约定——「双轴居中」由调用方给的 [modifier] 撑满剩余空间达成：

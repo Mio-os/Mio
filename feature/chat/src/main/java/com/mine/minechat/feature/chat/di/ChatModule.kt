@@ -56,10 +56,10 @@ val chatModule = module {
     // 显示端正则脚本流（方案 B 显示通道收集面：四路 Room Flow → 渲染端换肤；sessionRepo 供会话级
     // 注入模式覆盖——SIMPLE 下预设内置脚本不收集，口径同组装侧路线 = 模式唯一权威）
     single { ChatDisplayScripts(get(), get(), get(), get(), get()) }
-    // 生成宿主（2026-09-25 进程级保活）：**生命周期随进程，不随页面进出**（先例 LogcatRecorder）——
+    // 生成宿主：**生命周期随进程，不随页面进出**（先例 LogcatRecorder）——
     // 生成跑在宿主自己的 scope 上，进 Home 真换页 / 切会话 / 退后台都不中断；ChatViewModel 退化为按
     // nav entry 创建的门面，只转发（见 ChatGenerationHost / ChatViewModel 的 KDoc）。
-    // 显式装配（首帧减负，2026-09-21）：生成管线六依赖以 Kotlin lazy 传入——容器经 getKoin() 先行拿到
+    // 显式装配：生成管线六依赖以 Kotlin lazy 传入——容器经 getKoin 先行拿到
     // （定义 scope 在本类构造后关闭，lazy 求值不得再走 scope 的 get()），首次生成/编辑才触发实例化，
     // knowledge.db、嵌入/精排 OkHttp、工具组装、提示词管线全部移出冷启动首帧主线程。
     // ⚠ 六件套**必须**继续 Lazy：宿主在首帧（VM 创建）就被求值，改非惰性 = 上述全部回到冷启动首帧。
@@ -113,7 +113,7 @@ val chatModule = module {
     // 首个 WebView/渲染发生在开关打开后的第一块（现网默认关 ⇒ 完全惰性零冷启动成本）。
     // T12 公用桥挂载面：命令集注册制扩展，当前空置。
     single { RichContentHost(get()) }
-    // 富内容装载期预恢复（滚动卡顿治理续，2026-10-14）：磁盘快照态先于组合回填协调器 + 视口位图
+    // 富内容装载期预恢复：磁盘快照态先于组合回填协调器 + 视口位图
     // 预解码；构造零成本（scope 而已），首调在切会话三装载点之一——现网开关全关时读一次偏好即退出。
     single { RichContentPreheat(get(), get()) }
     viewModel { ChatViewModel(get()) }

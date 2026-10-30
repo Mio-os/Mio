@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 /**
- * `Assistant.imageModelId` 往返保真（2026-10-18 图片生成 M1 契约层验收；形态同
+ * `Assistant.imageModelId` 往返保真（图片生成 M1 契约层验收；形态同
  * [AssistantWorkEnvRoundTripTest]）。
  *
  * 要守的是同一条**静默丢失**：`toEntity` / `toDomain` 是两处手写清单，漏一列不会编译错——

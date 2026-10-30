@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.Color
 /**
  * 代码语法高亮色板：highlight.js 的 scope → 颜色（15 槽位），明暗各一套。
  *
- * 色值取自 **Atom One 主题官方配色**（明暗两套；hex 值属事实数据，2026-10-05 拍板定性零依赖），与
+ * 色值取自 **Atom One 主题官方配色**，与
  * [ExtendColors] 同源同写法——本项目「主题级语义色板」的既定机制：
  * data class 持色 + 明暗两个顶层工厂函数 + [LocalCodeHighlightColors] + `MaterialTheme` 扩展读取。
  *

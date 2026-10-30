@@ -14,10 +14,10 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
 /**
- * Claude `anthropic-beta` 头推导回归（2026-10-13 前缀绑定立项）。
+ * Claude `anthropic-beta` 头推导回归。
  *
  * 事故形态（真机可复现）：官方把前缀绑定做成**字段 + beta 头成对**；只写字段不带头 → 400
- * `That setting requires the \`thinking-binding-controls-2026-08-01\` value in the \`anthropic-beta\` header.`
+ * `That setting requires the \`thinking-binding-controls-\` value in the \`anthropic-beta\` header.`
  * 本项目的思考配置是用户自由书写的 JSON 模板，**没有头这个编辑面** ⇒ 用户照文档写对字段也必 400。
  * 本组测试钉住「字段 ⇒ 头」的配对，以及**默认绝不发头**（不牵连大多数用户的请求形状）。
  */

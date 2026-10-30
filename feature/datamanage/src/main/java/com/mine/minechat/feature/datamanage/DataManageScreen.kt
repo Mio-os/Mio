@@ -34,7 +34,7 @@ fun DataManageScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    // 提示条（2026-10-26 全局单宿主化）：取全局态（宿主在 app 根层 AppSnackbarRoot），
+    // 提示条：取全局态（宿主在 app 根层 AppSnackbarRoot），
     // 不能再是 `remember { AppSnackbarState() }` 的层内私有态——那样没人渲染，提示会静默消失
     val snackbarState = rememberAppSnackbarState()
     var pendingPassphrase by remember { mutableStateOf<String?>(null) }

@@ -36,7 +36,7 @@ import kotlin.math.roundToInt
 internal val SettingsAvatarSize = 96.dp
 
 /**
- * 头像头部（2026-09-26 ④ B批拆包自 AssistantSettingsScreen 主件）：点击相册换真实图片；
+ * 头像头部：点击相册换真实图片；
  * 相册 launcher 留在主件，本件只收 [onPickImage] 回调；无状态。
  */
 @Composable
@@ -69,7 +69,7 @@ internal fun SettingsAvatarHeader(
     }
 }
 
-/** 渐变背景开关气泡组（2026-09-26 ④ B批拆包自 AssistantSettingsScreen 主件）。 */
+/** 渐变背景开关气泡组。 */
 @Composable
 internal fun BackgroundGradientGroup(checked: Boolean, onToggle: (Boolean) -> Unit) {
     CardGroup(title = { Text(stringResource(R.string.assistant_background_section)) }) {
@@ -85,7 +85,7 @@ internal fun BackgroundGradientGroup(checked: Boolean, onToggle: (Boolean) -> Un
 
 /**
  * 背景图独立区块（对齐「模型设置·聊天模型」的标题 + 宽胶囊形式）：点击弹居中「照片/链接」
- * 选择弹窗、长按弹移除确认（仅已设背景时挂动作，2026-09-18 拍板）。
+ * 选择弹窗、长按弹移除确认。
  */
 @Composable
 internal fun BackgroundPickGroup(
@@ -96,7 +96,7 @@ internal fun BackgroundPickGroup(
     CardGroup(title = { Text(stringResource(R.string.assistant_background_pick)) }) {
         item(
             onClick = onPick,
-            // 长按移除（仅已设背景时挂动作）：弹公共 ConfirmDeleteDialog，确认即清空（2026-09-18 拍板）
+            // 长按移除（仅已设背景时挂动作）：弹公共 ConfirmDeleteDialog，确认即清空
             onLongClick = if (background.isNotBlank()) {
                 { onLongRemove() }
             } else {
@@ -167,7 +167,7 @@ internal fun BackgroundOpacityGroup(
 }
 
 /**
- * 背景两弹窗合集（2026-09-26 ④ B批拆包自 AssistantSettingsScreen 主件）：
+ * 背景两弹窗合集：
  * 「照片/链接」选择弹窗 + 长按移除确认（确认即清空背景并关闭，顺序与拆前一致）。
  */
 @Composable

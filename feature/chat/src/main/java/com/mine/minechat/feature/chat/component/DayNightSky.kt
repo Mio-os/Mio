@@ -9,7 +9,7 @@ import java.time.LocalTime
 import kotlin.math.floor
 
 /**
- * 昼夜时钟卡·昼夜段数学与星空（2026-09-24 自 design/demo/time.html 移植；**2026-09-25
+ * 昼夜时钟卡·昼夜段数学与星空（自 design/demo/time.html 移植；**
  * 用户拍板瘦身**：天空渐变/光晕/16 帧色表全删——卡片背景透明改随主题，只保留星空，
  * 星星窗口由「日落后渐显」改为 **21:00–05:00**（两端各 30 分钟淡入淡出），白天零星星）。
  *
@@ -35,7 +35,7 @@ private const val MINUTES_OF_DAY = 1440f
 private val NIGHT_LENGTH = wrapDelta(SUNRISE_MINUTE_OF_DAY - SUNSET_MINUTE_OF_DAY) // 715
 private val DAY_LENGTH = wrapDelta(SUNSET_MINUTE_OF_DAY - SUNRISE_MINUTE_OF_DAY)   // 725
 
-// 星星窗口（2026-09-25 拍板 21:00–05:00）：21:00–21:30 淡入、21:30–04:30 全亮、04:30–05:00 淡出
+// 星星窗口：21:00–21:30 淡入、21:30–04:30 全亮、04:30–05:00 淡出
 private const val STAR_RISE = 1260f      // 21:00 淡入起点
 private const val STAR_RISE_FULL = 1290f // 21:30 全亮起点
 private const val STAR_FADE = 270f       // 04:30 淡出起点

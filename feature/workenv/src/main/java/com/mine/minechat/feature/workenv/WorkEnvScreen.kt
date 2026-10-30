@@ -29,21 +29,19 @@ import org.koin.androidx.compose.koinViewModel
 /**
  * 工作环境列表页（薄壳）：注入 + 收集 + 转交，UI 在 [WorkEnvScreenContent]。
  * 顶栏 = 容器图标 + 加号**最右**（M3-D2 图标互换）；容器图标 → 容器列表页；加号 → 起名创建；
- * 卡片三点 → 动作弹层（删除转确认弹窗，EntityActionSheet 全项目唯一标准——2026-10-07 用户拍板收编直连捷径）。
+ * 卡片三点 → 动作弹层。
  */
 @Composable
 fun WorkEnvScreen(
     viewModel: WorkEnvViewModel = koinViewModel(),
     onBack: () -> Unit = {},
     onWorkEnvClick: (String) -> Unit = {},
-    onLinuxEnvClick: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     WorkEnvScreenContent(
         uiState = uiState,
         onBack = onBack,
         onWorkEnvClick = onWorkEnvClick,
-        onLinuxEnvClick = onLinuxEnvClick,
         onCreateClick = viewModel::onCreateClick,
         onCreateNameChange = viewModel::onCreateNameChange,
         onDialogDismiss = viewModel::onDialogDismiss,
@@ -53,13 +51,12 @@ fun WorkEnvScreen(
     )
 }
 
-/** 主件：SettingsPage 骨架 + 顶栏双钮（创建 / Linux 环境）+ 列表体 + 两弹窗（拆 [WorkEnvListDialogs]）。 */
+/** 主件：SettingsPage 骨架 + 顶栏单钮（创建）+ 列表体 + 两弹窗（拆 [WorkEnvListDialogs]）。 */
 @Composable
 private fun WorkEnvScreenContent(
     uiState: WorkEnvUiState,
     onBack: () -> Unit,
     onWorkEnvClick: (String) -> Unit,
-    onLinuxEnvClick: () -> Unit,
     onCreateClick: () -> Unit,
     onCreateNameChange: (String) -> Unit,
     onDialogDismiss: () -> Unit,
@@ -72,12 +69,6 @@ private fun WorkEnvScreenContent(
         title = stringResource(R.string.workenv_title),
         onBack = onBack,
         topBarActions = {
-            IconButton(onClick = onLinuxEnvClick) {
-                Icon(
-                    imageVector = AppIcons.Workenv_Linux,
-                    contentDescription = stringResource(R.string.workenv_linux_title),
-                )
-            }
             IconButton(onClick = onCreateClick) {
                 Icon(
                     imageVector = AppIcons.Add,
@@ -130,7 +121,7 @@ private fun WorkEnvList(
             summaries.forEach { summary ->
                 EntityCard(
                     title = summary.workEnv.name,
-                    // 体量未算完先占位（卡片先出，stats 算完只换副题）——2026-10-26 用户令 A
+                    // 体量未算完先占位（卡片先出，stats 算完只换副题）——用户令 A
                     subtitle = if (summary.statsLoaded) {
                         stringResource(
                             R.string.workenv_summary,
@@ -156,7 +147,6 @@ private fun WorkEnvScreenEmptyPreview() {
             uiState = WorkEnvUiState(),
             onBack = {},
             onWorkEnvClick = {},
-            onLinuxEnvClick = {},
             onCreateClick = {},
             onCreateNameChange = {},
             onDialogDismiss = {},
@@ -186,7 +176,6 @@ private fun WorkEnvScreenListPreview() {
             ),
             onBack = {},
             onWorkEnvClick = {},
-            onLinuxEnvClick = {},
             onCreateClick = {},
             onCreateNameChange = {},
             onDialogDismiss = {},

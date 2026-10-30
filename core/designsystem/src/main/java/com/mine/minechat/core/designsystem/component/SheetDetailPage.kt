@@ -49,20 +49,20 @@ import com.mine.minechat.core.model.log.ProbeGate
 private val DetailHeaderMinHeight = 56.dp
 private val DetailHeaderIconSize = 24.dp
 
-/** 整高封顶比例：80% 整个弹窗可见高。**40% 下限已撤**（2026-10-27 用户令：下限 322dp 高于单行 48~80dp，
+/** 整高封顶比例：80% 整个弹窗可见高。**40% 下限已撤**（用户令：下限 322dp 高于单行 48~80dp，
  *  0–2 条内容全被抹平看不出动态 ⇒ 拍板「删 40%，保动态撑高」——见 KDoc）。 */
 private const val DetailMaxHeightFraction = 0.8f
 
 /**
- * M3 ModalBottomSheet 拖把手柄的占位高（2026-10-27 XML 实测 144px @ density 3.0 = 48dp）。
+ * M3 ModalBottomSheet 拖把手柄的占位高。
  * 把手在页外由弹窗壳持有、不归本件布局，但**计入 40/80 的整高账**（用户令：内容 + 底部 + 顶部 + 拖把 = 整高）。
  */
 private val SheetHandleFootprint = 48.dp
 
 /**
- * **弹窗内详情页公共壳**（2026-10-26 上提 designsystem）：标头 + 内容区 + 可选叠底页脚。
+ * **弹窗内详情页公共壳**：标头 + 内容区 + 可选叠底页脚。
  *
- * ## 计量单位 = **整个弹窗可见高**；**无下限、只封顶**（均 2026-10-27 用户令定稿）
+ * ## 计量单位 = **整个弹窗可见高**；**无下限、只封顶**
  * 整高 = 拖把手柄 + 标题栏 + 内容滚动区 + 底部导航栏占位：
  *  - 整高自然值高于 80% ⇒ 整高 = 80%（封顶，内容在内部滚动）；
  *  - 其余 ⇒ 整高贴内容**连续**变化——每加一行长一行高，空态 = 纯结构件高（页小，正常）；
@@ -71,20 +71,20 @@ private val SheetHandleFootprint = 48.dp
  *  - 把手在页外 ⇒ 页高 = 整高 − [SheetHandleFootprint]。
  *  - **40% 下限撤除缘由**：下限（322dp）高于单行内容（48~80dp），0–2 条全被抹平 = 看不出动态；
  *    用户拍板「删 40%，保动态撑高」。空态/短内容页因此明显变矮——这是拍板的代价，不是 bug，
- *    不得据此回加下限或按空/非空分档（分档 = 档位化回归，见 2026-10-27 事故）。
+ * 不得据此回加下限或按空/非空分档。
  * 80 是夹面不是档位：整高路径上禁止任何按空/非空分档的 `if`，
  * 也禁止 fill/weight 撑满被测节点（量到"分配高" = 档位化的另一条路，两条都会退化成
- * "不是焊死就是顶死"——2026-10-27 事故）。
+ * "不是焊死就是顶死"——事故）。
  *
- * ## 内容承载 = **壳滚唯一路径**（2026-10-27 定稿；自滚路径已随撤下限退役拔除）
+ * ## 内容承载 = **壳滚唯一路径**
  *  - 壳提供外层 `verticalScroll`（子级无界高 ⇒ 量到**真自然高**）；`Box(heightIn(min = 内容区高), Center)`
  *    负责短内容居中，内层 wrap-content 列才是被测节点。
  *  - **自滚容器禁入内容区**（尤其 LazyColumn）：有界必**填满**——量到的永远是测量上限而非自然高
  *    （实测：4 条文件也被顶到 80% 封顶 + 底部死白），无界则直接崩——自滚列表在动态量高架构里无解，
- *    记忆页拖拽排序为此退役（2026-10-27 用户拍板；整页固定视口宿主不受影响）。
+ * 记忆页拖拽排序为此退役。
  *  - **量高与占位分家**：一切"吃分配高"的节点（Box 的 min / weight / fill）不得同时是被测节点，
  *    否则视口←页高←实测←视口自指，页高在档位间跳。
- *  - **页高不反哺量高**（2026-10-27 撤下限后立）：内层量高列 wrapContentHeight(unbounded) 无界量高，
+ * - **页高不反哺量高**：内层量高列 wrapContentHeight(unbounded) 无界量高，
  *    页高动画值不得成为任何测量节点的上限——否则「页高←实测←页高」自指环会把最弱节点压坍
  *    （实测：标头量成 0 骑到内容上 / 空态内容压成 0 提示消失）。页高只管放置与裁切（页 Box clipToBounds），
  *    滚动视口用显式高度跟页高（只定视口、不参与量高）。
@@ -103,7 +103,7 @@ fun SheetDetailPage(
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         // 计量单位 = 整个弹窗可见高 = 把手占位 + 页高（页高 = 标题栏 + 内容滚动区 + 底部导航栏占位）。
-        // **只封顶 80%、无下限**（2026-10-27 用户令：40% 下限撤除保「每条内容可见长高」）；
+        // **只封顶 80%、无下限**；
         // 把手在页外 ⇒ 页高 = 整高 − 把手占位。
         val sheetAvail = maxHeight + SheetHandleFootprint
         val wholeCap = sheetAvail * DetailMaxHeightFraction
@@ -122,7 +122,7 @@ fun SheetDetailPage(
         val headerDp = with(density) { headerPx.toDp() }
         val contentDp = with(density) { contentPx.toDp() }
         // 整高 = 把手 + 标头 + 实测内容自然高 + 底部导航栏占位，**只封顶 80%**、无下限
-        // （2026-10-27 用户令撤除 40% 下限保「每条内容可见长高」：原下限 322dp 高于单行 48~80dp，
+        // （用户令撤除 40% 下限保「每条内容可见长高」：原下限 322dp 高于单行 48~80dp，
         // 0–2 条全被抹平。空态/短内容页明显变矮是拍板代价，不是 bug）。
         val whole = (SheetHandleFootprint + headerDp + contentDp + clearance).coerceAtMost(wholeCap)
         val target = whole - SheetHandleFootprint
@@ -131,7 +131,7 @@ fun SheetDetailPage(
         var frozen by remember { mutableStateOf<Dp?>(null) }
         LaunchedEffect(freeze) { frozen = if (freeze) animated else null }
         val pageHeight = frozen ?: animated
-        // 取证探针（随全局 ProbeGate，默认关）：整高链路全数字——封顶/动态撑高诊断专用（2026-10-27 挂）
+        // 取证探针（随全局 ProbeGate，默认关）：整高链路全数字——封顶/动态撑高诊断专用
         if (ProbeGate.ON) android.util.Log.d(
             "SheetDetailProbe",
             "sheet=${sheetAvail.value.toInt()}dp avail=${maxHeight.value.toInt()}dp " +
@@ -151,7 +151,7 @@ fun SheetDetailPage(
                 // 无界量高后内层可能瞬态超出页高（动画追赶中），收进页内不越界画到页脚带上
                 .clipToBounds(),
         ) {
-            // **量高不反哺页高**（2026-10-27 撤下限后立规）：本列 wrapContentHeight(unbounded) 无界量高——
+            // **量高不反哺页高**：本列 wrapContentHeight(unbounded) 无界量高——
             // 页高动画值绝不能成为标头/内容的测量上限，否则「页高←实测←页高」自指环会把最弱节点
             // 压坍（实测：标头被压成 0 骑到内容上 / 空态内容被压成 0 提示消失）。
             // 页高只管放置与裁切；滚动视口用显式高度跟页高（只定视口、不参与量高）。

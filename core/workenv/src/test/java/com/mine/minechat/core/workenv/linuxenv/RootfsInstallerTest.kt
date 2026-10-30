@@ -1,9 +1,8 @@
 package com.mine.minechat.core.workenv.linuxenv
 
 import com.mine.minechat.core.model.LinuxEnvStatus
-import kotlinx.coroutines.delay
+import com.mine.minechat.core.workenv.store.WorkEnvStore
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -15,9 +14,10 @@ import java.io.IOException
 import java.security.MessageDigest
 
 /**
- * [RootfsInstaller]（多实例，M3）9 例（下载器走替身，真 HTTP 归真机验收）：
- * 安装成功全链 / sha 全源不符 / failover 换源 / 卸载只删本镜像 / 重装换新树 /
- * 容器不存在 / **空 sha256 跳验装未校验** / **双容器并行互不干扰**。
+ * [RootfsInstaller] 安装链（M4 容器归工作区，2026-10-29 用户裁定「一个工作区就是一个容器」）：
+ * 安装成功落本区 `rootfs/` / failover / **不校验 sha256** / 幂等 / 卸载 / 重装换位 / 双区互不干扰 /
+ * 工作区不存在可读错误 / 未适配 ABI 可读错误。
+ * 后台受理三例在 [RootfsInstallerBackgroundTest]。
  */
 class RootfsInstallerTest {
 
@@ -27,7 +27,6 @@ class RootfsInstallerTest {
     private val url1 = "https://src1.invalid/alpine.tar.gz"
     private val url2 = "https://src2.invalid/alpine.tar.gz"
 
-    /** 迷你 rootfs 夹具：bin/sh + etc/（五修落点）+ 标记文件。 */
     private fun fixture(marker: String): ByteArray = TarTestUtil.buildTarGz(
         TarTestUtil.dir("bin/"),
         TarTestUtil.file("bin/sh", "#!/bin/sh\necho ok\n", mode = 493),
@@ -39,8 +38,8 @@ class RootfsInstallerTest {
     private fun sha256Of(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xFF) }
 
-    private fun specFor(bytes: ByteArray, imageId: String = "test-1.0-aarch64") = RootfsImageSpec(
-        imageId = imageId,
+    private fun specFor(bytes: ByteArray) = RootfsImageSpec(
+        imageId = "test-1.0-aarch64",
         displayName = "测试镜像",
         version = "1.0",
         abi = "aarch64",
@@ -52,7 +51,6 @@ class RootfsInstallerTest {
     private class FakeDownloader(
         var goodBytes: ByteArray,
         val failUrls: Set<String> = emptySet(),
-        val corruptUrls: Set<String> = emptySet(),
     ) : RootfsDownloader {
         val attempted = mutableListOf<String>()
         override fun download(
@@ -63,194 +61,176 @@ class RootfsInstallerTest {
         ): String {
             attempted += url
             if (url in failUrls) throw IOException("模拟源不可达")
-            val bytes = if (url in corruptUrls) ByteArray(8) { it.toByte() } else goodBytes
-            dest.writeBytes(bytes)
-            onProgress(bytes.size.toLong())
-            return MessageDigest.getInstance("SHA-256").digest(bytes)
+            dest.writeBytes(goodBytes)
+            onProgress(goodBytes.size.toLong())
+            return MessageDigest.getInstance("SHA-256").digest(goodBytes)
                 .joinToString("") { "%02x".format(it.toInt() and 0xFF) }
         }
     }
 
-    /** 安装器替身构造：specs 表内解析、knownIds = 表内全部 id（对齐 ContainerRegistry 两缝）。 */
-    private fun installer(
-        fake: FakeDownloader,
-        vararg specs: RootfsImageSpec?,
-    ): RootfsInstaller {
-        val table = specs.filterNotNull().associateBy { it.imageId }
-        return RootfsInstaller(
-            baseDir = dir,
+    /** 安装器替身构造：specFor 固定返回给定 spec（null = 本机无可用镜像）。 */
+    private fun installer(fake: RootfsDownloader, spec: RootfsImageSpec?): RootfsInstaller =
+        RootfsInstaller(
+            store = WorkEnvStore(dir),
             abiProvider = { "arm64-v8a" },
             downloader = fake,
-            specById = { table[it] },
-            knownIds = { table.keys.toList() },
+            specFor = { spec },
         )
-    }
 
-    private fun rootTree(spec: RootfsImageSpec) = RootfsDoctor.rootTree(dir, spec.imageId)
+    private fun createEnv(name: String = "测试区"): String = WorkEnvStore(dir).create(name).id
+
+    private fun envDirOf(envId: String) = WorkEnvStore(dir).envDirFor(envId)!!
+
+    private fun rootTreeOf(envId: String) = RootfsDoctor.envRootTree(envDirOf(envId))
 
     @Test
     fun `安装成功_解压五修 meta 状态全就位`() = runBlocking {
         val bytes = fixture("a.txt")
-        val spec = specFor(bytes)
+        val envId = createEnv()
         val fake = FakeDownloader(bytes)
-        val installer = installer(fake, spec)
+        val installer = installer(fake, specFor(bytes))
 
-        assertNull(installer.install(spec.imageId))
-        assertEquals(url1, fake.attempted.single()) // 主源一发命中
+        assertNull(installer.install(envId))
+        assertEquals(url1, fake.attempted.single(), "主源一发命中")
 
-        val status = installer.statusOf(spec.imageId)
+        val status = installer.statusOf(envId)
         assertTrue(status is LinuxEnvStatus.Installed, "状态应为 Installed: $status")
         val image = (status as LinuxEnvStatus.Installed).image
-        assertEquals(spec.imageId, image.imageId)
-        assertEquals(spec.displayName, image.displayName)
-        assertTrue(image.verified) // 有 sha256 = 硬验过
+        assertEquals("test-1.0-aarch64", image.imageId)
+        assertEquals("测试镜像", image.displayName)
+        assertFalse(image.verified, "2026-10-29 用户令：一律不校验 sha256 ⇒ verified 恒 false")
 
-        // 解压树 + 五修痕迹 + meta（含 sourceUrl 落点）
-        assertTrue(File(rootTree(spec), "bin/sh").isFile)
-        assertEquals("marker-content", File(rootTree(spec), "a.txt").readText())
-        assertTrue(File(rootTree(spec), "etc/resolv.conf").readText().contains("223.5.5.5"))
-        assertTrue(File(rootTree(spec), "tmp").isDirectory)
-        val meta = RootfsMetaIo.read(File(RootfsDoctor.imageDir(dir, spec.imageId), RootfsMetaIo.META_FILE_NAME))
+        // 树落在工作区自己目录内（1:1 归位）
+        assertTrue(File(rootTreeOf(envId), "bin/sh").isFile)
+        assertEquals("marker-content", File(rootTreeOf(envId), "a.txt").readText())
+        assertTrue(File(rootTreeOf(envId), "etc/resolv.conf").readText().contains("223.5.5.5"))
+        assertTrue(File(rootTreeOf(envId), "tmp").isDirectory)
+
+        val meta = RootfsMetaIo.read(RootfsDoctor.envMetaFile(envDirOf(envId)))
         assertEquals(url1, meta!!.sourceUrl)
-        assertEquals(spec.sha256, meta.sha256)
-        assertTrue(meta.verified)
+        assertEquals(sha256Of(bytes), meta.sha256)
+        assertFalse(meta.verified)
 
         // 幂等：已装再 install = 免动作，不重复下载
-        assertNull(installer.install(spec.imageId))
+        assertNull(installer.install(envId))
         assertEquals(1, fake.attempted.size)
     }
 
     @Test
-    fun `sha256 全源不符_可读错误且零残留`() = runBlocking {
-        val bytes = fixture("a.txt")
-        val spec = specFor(bytes)
-        val fake = FakeDownloader(bytes, corruptUrls = setOf(url1, url2))
-        val installer = installer(fake, spec)
+    fun `sha256 不符_照样装_用户令不校验`() = runBlocking {
+        // spec 期望 A 的 sha、实供 B 的字节（旧口径 = 拒装换源；新口径 = 不校验，首个可用源即收）
+        val bytesA = fixture("a.txt")
+        val bytesB = fixture("b.txt")
+        val envId = createEnv()
+        val fake = FakeDownloader(bytesB)
+        val installer = installer(fake, specFor(bytesA))
 
-        val error = installer.install(spec.imageId)
-        assertTrue(error != null)
-        assertTrue(error!!.contains("sha256"), "错误应点名校验: $error")
-        assertEquals(listOf(url1, url2), fake.attempted) // failover 走满
-        assertFalse(RootfsDoctor.imageDir(dir, spec.imageId).exists()) // 零残留
-        assertEquals(LinuxEnvStatus.NotInstalled, installer.statusOf(spec.imageId))
-        assertTrue(RootfsDoctor.rootfsDir(dir).listFiles()?.none { it.name.contains("staging") } ?: true)
+        assertNull(installer.install(envId), "不校验 ⇒ 不符也收")
+        assertEquals(listOf(url1), fake.attempted, "首源即收——不再因 sha256 不符走 failover")
+        assertTrue(installer.statusOf(envId) is LinuxEnvStatus.Installed, "不符照样装成")
+        val meta = RootfsMetaIo.read(RootfsDoctor.envMetaFile(envDirOf(envId)))
+        assertEquals(sha256Of(bytesB), meta!!.sha256, "实算值照记（排查用）")
+        assertFalse(meta.verified)
     }
 
     @Test
     fun `failover_首源挂第二源成功且 meta 记落点`() = runBlocking {
         val bytes = fixture("a.txt")
-        val spec = specFor(bytes)
+        val envId = createEnv()
         val fake = FakeDownloader(bytes, failUrls = setOf(url1))
-        val installer = installer(fake, spec)
+        val installer = installer(fake, specFor(bytes))
 
-        assertNull(installer.install(spec.imageId))
+        assertNull(installer.install(envId))
         assertEquals(listOf(url1, url2), fake.attempted)
-        val meta = RootfsMetaIo.read(File(RootfsDoctor.imageDir(dir, spec.imageId), RootfsMetaIo.META_FILE_NAME))
+        val meta = RootfsMetaIo.read(RootfsDoctor.envMetaFile(envDirOf(envId)))
         assertEquals(url2, meta!!.sourceUrl)
     }
 
     @Test
-    fun `卸载只删本镜像_他树不动`() = runBlocking {
+    fun `卸载只删本区容器_他区不动`() = runBlocking {
         val bytesA = fixture("a.txt")
         val bytesB = fixture("b.txt")
-        val specA = specFor(bytesA, imageId = "img-a")
-        val specB = specFor(bytesB, imageId = "img-b")
+        val envA = createEnv("区A")
+        val envB = createEnv("区B")
         val fake = FakeDownloader(bytesA)
-        val installer = installer(fake, specA, specB)
-        assertNull(installer.install("img-a"))
+        val installer = installer(fake, specFor(bytesA))
+        assertNull(installer.install(envA))
         fake.goodBytes = bytesB
-        assertNull(installer.install("img-b"))
+        assertNull(installer.install(envB))
 
-        assertNull(installer.uninstall("img-a"))
-        assertFalse(RootfsDoctor.imageDir(dir, "img-a").exists()) // 本镜像树删净
-        assertTrue(File(rootTree(specB), "b.txt").isFile) // 他树原样
-        assertEquals(LinuxEnvStatus.NotInstalled, installer.statusOf("img-a"))
-        assertTrue(installer.statusOf("img-b") is LinuxEnvStatus.Installed)
-        assertNull(installer.imageInfo("img-a"))
+        assertNull(installer.uninstall(envA))
+        assertFalse(RootfsDoctor.envRootfsDir(envDirOf(envA)).exists(), "本区容器删净")
+        assertTrue(File(rootTreeOf(envB), "b.txt").isFile, "他区原样")
+        assertEquals(LinuxEnvStatus.NotInstalled, installer.statusOf(envA))
+        assertTrue(installer.statusOf(envB) is LinuxEnvStatus.Installed)
+        assertNull(installer.imageInfo(envA))
     }
 
     @Test
     fun `重装_新树换位后旧树删除`() = runBlocking {
         val bytesA = fixture("a.txt")
         val bytesB = fixture("b.txt")
+        val envId = createEnv()
         val fake = FakeDownloader(bytesA)
-        val table = mutableMapOf<String, RootfsImageSpec>()
+        val variables = mutableMapOf<String, RootfsImageSpec>()
         val installer = RootfsInstaller(
-            baseDir = dir,
+            store = WorkEnvStore(dir),
             abiProvider = { "arm64-v8a" },
             downloader = fake,
-            specById = { table[it] },
-            knownIds = { table.keys.toList() },
+            specFor = { variables["spec"] },
         )
-        val specA = specFor(bytesA)
-        table[specA.imageId] = specA
-        val spec = specA
+        variables["spec"] = specFor(bytesA)
 
-        assertNull(installer.install(spec.imageId))
-        assertTrue(File(rootTree(spec), "a.txt").isFile)
+        assertNull(installer.install(envId))
+        assertTrue(File(rootTreeOf(envId), "a.txt").isFile)
 
-        // 同 imageId 换包重装（模拟修复损坏树）——表内 spec 原位替换
-        val specB = specFor(bytesB)
-        table[specB.imageId] = specB
+        // 换包重装（模拟修复损坏树）——spec 原位替换
+        variables["spec"] = specFor(bytesB)
         fake.goodBytes = bytesB
-        assertNull(installer.reinstall(spec.imageId))
-        assertTrue(File(rootTree(spec), "b.txt").isFile)
-        assertFalse(File(rootTree(spec), "a.txt").exists()) // 旧树已删
+        assertNull(installer.reinstall(envId))
+        assertTrue(File(rootTreeOf(envId), "b.txt").isFile)
+        assertFalse(File(rootTreeOf(envId), "a.txt").exists(), "旧树已删")
         assertTrue(
-            RootfsDoctor.rootfsDir(dir).listFiles()!!.none { it.name.contains(".old-") },
+            envDirOf(envId).listFiles()!!.none { it.name.contains(".old-") },
             "换位残骸应清理",
         )
-        assertTrue(installer.statusOf(spec.imageId) is LinuxEnvStatus.Installed)
+        assertTrue(installer.statusOf(envId) is LinuxEnvStatus.Installed)
     }
 
     @Test
-    fun `容器不存在_可读错误`() = runBlocking {
-        val installer = installer(FakeDownloader(ByteArray(0))) // 解析表空
-        val error = installer.install("ghost-id")
-        assertTrue(error != null)
+    fun `工作区不存在_可读错误`() = runBlocking {
+        val installer = installer(FakeDownloader(ByteArray(0)), specFor(fixture("a.txt")))
+        val error = installer.install("ghost-env")
+        assertTrue(error != null, "不存在的区必须回可读错误")
         assertTrue(error!!.contains("不存在"), "错误应可读: $error")
     }
 
     @Test
-    fun `空 sha256 跳验装成未校验容器`() = runBlocking {
-        val bytes = fixture("a.txt")
-        // 自定义条目形态：无哈希无总量；failover 序两源——跳验后**首个可用源即收，不因哈希换源**
-        val spec = specFor(bytes).copy(sha256 = "", sizeBytes = 0L)
-        val fake = FakeDownloader(bytes, failUrls = setOf(url1))
-        val installer = installer(fake, spec)
-
-        assertNull(installer.install(spec.imageId))
-        assertEquals(listOf(url1, url2), fake.attempted) // 首源网络挂 → 换源收货（跳验只免哈希比对，不豁免可达性 failover）
-        val status = installer.statusOf(spec.imageId)
-        assertTrue(status is LinuxEnvStatus.Installed)
-        val image = (status as LinuxEnvStatus.Installed).image
-        assertFalse(image.verified, "未填 sha256 = 未校验容器")
-        val meta = RootfsMetaIo.read(File(RootfsDoctor.imageDir(dir, spec.imageId), RootfsMetaIo.META_FILE_NAME))
-        assertEquals(sha256Of(bytes), meta!!.sha256) // 实算值照记（排查用）
-        assertFalse(meta.verified)
+    fun `本机无可用镜像_可读错误`() = runBlocking {
+        val envId = createEnv()
+        val installer = installer(FakeDownloader(ByteArray(0)), null)
+        val error = installer.install(envId)
+        assertTrue(error != null)
+        assertTrue(error!!.contains("暂无可用容器"), "错误应可读: $error")
     }
 
     @Test
-    fun `双容器状态互不干扰`() = runBlocking {
+    fun `双区状态互不干扰`() = runBlocking {
         val bytesA = fixture("a.txt")
         val bytesB = fixture("b.txt")
-        val specA = specFor(bytesA, imageId = "img-a")
-        val specB = specFor(bytesB, imageId = "img-b")
+        val envA = createEnv("区A")
+        val envB = createEnv("区B")
         val fake = FakeDownloader(bytesA)
-        val installer = installer(fake, specA, specB)
+        val installer = installer(fake, specFor(bytesA))
 
-        assertNull(installer.install("img-a")) // a 就位
+        assertNull(installer.install(envA)) // A 就位
         fake.goodBytes = bytesB
-        assertNull(installer.install("img-b")) // b 就位，a 状态不被覆盖
-        assertTrue(installer.statusOf("img-a") is LinuxEnvStatus.Installed)
-        assertTrue(installer.statusOf("img-b") is LinuxEnvStatus.Installed)
-        assertEquals(
-            "img-a",
-            (installer.statusOf("img-a") as LinuxEnvStatus.Installed).image.imageId,
-        )
-        assertEquals(
-            "img-b",
-            (installer.statusOf("img-b") as LinuxEnvStatus.Installed).image.imageId,
-        )
+        assertNull(installer.install(envB)) // B 就位，A 状态不被覆盖
+        assertTrue(installer.statusOf(envA) is LinuxEnvStatus.Installed)
+        assertTrue(installer.statusOf(envB) is LinuxEnvStatus.Installed)
+        // 两区各自一棵树、互不共享
+        assertTrue(File(rootTreeOf(envA), "a.txt").isFile)
+        assertTrue(File(rootTreeOf(envB), "b.txt").isFile)
+        assertFalse(File(rootTreeOf(envB), "a.txt").exists(), "B 区不得看到 A 区的文件（隔离）")
     }
 }

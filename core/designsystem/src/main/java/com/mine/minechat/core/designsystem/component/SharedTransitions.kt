@@ -68,8 +68,8 @@ fun Modifier.sharedBoundsTransition(key: String): Modifier {
  * 用户资料页共享元素 key。跨 feature 配对（源端 = home 设置页签顶部用户头，feature/settings 的
  * SettingsUserHeader；目标端 = userprofile 资料页），两 feature 互禁依赖 → key 上提公共层
  * （助手系的 key 因两端同 feature 而留在其 navigation 包，此处不同）。单一用户档案，静态 key 无参数。
- * 源端原为 chat 抽屉 UserBar，2026-09-24 迁入设置页签（桥接 scope 随之自 chat entry 挪至 home entry）。
- * **2026-09-25 用户拍板：只剩头像共享**——原 name key（设置页头 Text ↔ 资料页名称输入框边界飞行）
+ * 源端原为 chat 抽屉 UserBar，迁入设置页签（桥接 scope 随之自 chat entry 挪至 home entry）。
+ * **用户拍板：只剩头像共享**——原 name key（设置页头 Text ↔ 资料页名称输入框边界飞行）
  * 两端已同步摘除，key 随之删除。
  */
 object UserProfileSharedKeys {

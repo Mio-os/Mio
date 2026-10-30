@@ -7,7 +7,7 @@ package com.mine.minechat.feature.chat.message.parts.richtext
  * 它会把**后续正文整段吞成该元素的 DataNode**，而本端渲染只迭代 TextNode/元素（不迭代 DataNode）
  * ⇒ 正文凭空消失。ST 的做法是先在消息串上把 `<style>` 编成 `custom-style` 实体（`chats.js:536`），
  * 解析/净化完再解码回来（`:551`）——解析器根本没机会吞。
- * 实机实证（2026-10-09）：换肤产物 77824 字里 **78015 字被判成 CSS**、正文只剩 17 字。
+ * 实机实证：换肤产物 77824 字里 **78015 字被判成 CSS**、正文只剩 17 字。
  *
  * 规则（ST 同序 + 本端「绝不丢正文」底线）：
  *  1. **闭合**的 `<style>…</style>`（非贪婪）⇒ 内容进 [ExtractedMarkup.css]，整段从 HTML 摘除

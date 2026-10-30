@@ -15,7 +15,7 @@ import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.SessionType
 
 /**
- * 子代理工具共享层（真会话化 2026-10-22；方案 A 二次修订 2026-10-25）：
+ * 子代理工具共享层：
  * 子代理 = **主库真会话**（parentSessionId 标记），transcript = 主消息树。
  * 生成不再走独立 `TaskAgentRunner`，统一委托 [SessionTurnService]（主聊天同一条管线）。
  */

@@ -1,7 +1,7 @@
 package com.mine.minechat.feature.chat.message.parts.richtext.richcontent
 
 /**
- * **富内容本地资产映射**（2026-10-12 P0 施工，用户裁决 + GPT 复核；台账 #9 富内容渲染）。
+ * **富内容本地资产映射**。
  *
  * ## 为什么需要它
  * AI 卡片（ST 状态栏一类）惯用 CDN 引 Tailwind Play CDN、js-yaml、Font Awesome、Google Fonts。
@@ -40,7 +40,7 @@ internal object RichContentAssetMap {
     const val SHELL_ORIGIN = "https://$SHELL_HOST"
 
     /**
-     * **卡片虚拟域**（2026-10-12 P0 新增，与壳域**不同源**）：AI 卡片 HTML 与本地资产都住这里。
+     * **卡片虚拟域**：AI 卡片 HTML 与本地资产都住这里。
      * 两条收益：
      *  1. **有效 https origin** ⇒ 卡片页拿到真 origin，`localStorage` 可用（`about:blank` 是 opaque
      *     origin，`setItem` 抛 SecurityError ⇒ 卡片初始化链断、内容全空——实测样本 L183 即此）；
@@ -57,7 +57,7 @@ internal object RichContentAssetMap {
     /**
      * 卡片页虚拟路径（**快照用**）：内存直供卡片 HTML，经 [CARD_ORIGIN] 真源 ⇒ storage 可用。
      *
-     * ⚠ **与 [CARD_PANEL_URL] 必须分开两条路径**（2026-10-12 P0 修正）：快照与激活**共用同一个
+     * ⚠ **与 [CARD_PANEL_URL] 必须分开两条路径**：快照与激活**共用同一个
      * WebView 实例**（D4），而 `onPageFinished` 是**按 URL 字符串**路由的——若两条路都叫同一 URL，
      * 快照引擎的「等页完成」挂起会被**激活页的** commit 唤醒（反之亦然）⇒ 快照可能量到/截到另一份
      * 文档。两路径**同源**（storage 照样共享，正是我们要的：快照与激活同域，主题状态延续），
@@ -110,7 +110,7 @@ internal object RichContentAssetMap {
         url.startsWith("https://fonts.googleapis.com") || url.startsWith("https://fonts.gstatic.com")
 
     /**
-     * 卡片源码是否引用了 Tailwind Play CDN ⇒ **快照前必须等它编译完成**（2026-10-12 P0 就绪信号）。
+     * 卡片源码是否引用了 Tailwind Play CDN ⇒ **快照前必须等它编译完成**。
      * 判据必要性：Tailwind Play CDN 是**运行时 JIT**（`MutationObserver` 持续扫描 DOM 并注入
      * style 元素），编译**异步**于页面加载 ⇒ 只等 `readyState`、双帧、像素稳定都**不能**证明编译已完；
      * 早截 = 无样式帧进缓存（且 Tailwind 会改布局，编译前量高必然错）。
@@ -118,13 +118,13 @@ internal object RichContentAssetMap {
     fun needsTailwindCompile(source: String): Boolean = source.contains("cdn.tailwindcss.com")
 
     /**
-     * **本地资产的 MIME**（2026-10-12 P0 修：**不能靠 WebViewAssetLoader 猜**）。
+     * **本地资产的 MIME**。
      *
      * 为什么必须自己给：`WebViewAssetLoader` 内部走 `MimeUtil.getMimeFromFileName` →
      * `URLConnection.guessContentTypeFromName` + 硬编码兜底表；真机实测该表**有 `woff`、没有
      * `woff2`**（`ttf`/`otf`/`eot` 同样没有），且设备无 `/system/etc/content-types.properties`
      * ⇒ 猜不出时**兜底返回 `text/plain`**。Chromium 对 `@font-face` 校验 MIME，`text/plain` 的
-     * 字体**被拒**：Font Awesome 的 786 个图标全部退化成「缺字形方框」（真机症状，2026-10-12 用户报告）。
+     * 字体**被拒**：Font Awesome 的 786 个图标全部退化成「缺字形方框」。
      *
      * ⚠ 这正是「眼见的图标叉框」根因——**CSS 到了（`:before` 生效故有占位框）、字体没到**。
      * 教训：**本地供给要自己对 MIME 负责**，别把扩展名判定交给一张我们控制不了、且会静默降级的表。

@@ -62,7 +62,7 @@ fun AssistantScreen(
     )
 
     // 角色卡导出两段式（同预设模板）：VM 聚合序列化暂存 → CreateDocument 拉起 SAF →
-    // 回调写入；成功/失败双回音（成功 Notice / 失败 Error 竖条，2026-10-02 回音统一）
+    // 回调写入；成功/失败双回音
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
@@ -110,9 +110,9 @@ fun AssistantScreen(
 }
 
 /**
- * 列表页无状态骨架（2026-09-26 ④ A批拆包）：主件只留弹层目标态 + 挂载顺序；
+ * 列表页无状态骨架：主件只留弹层目标态 + 挂载顺序；
  * 菜单弹层 / 删除确认各自内聚为私有子件。
- * 2026-10-02 空态统一批：手搭 Scaffold 迁回 SettingsPage 骨架（提示条走全局单宿主（app 根层 AppSnackbarRoot），本页不再挂槽），
+ * 空态统一批：手搭 Scaffold 迁回 SettingsPage 骨架（提示条走全局单宿主（app 根层 AppSnackbarRoot），本页不再挂槽），
  * 空态改 EmptyStateHint 双轴居中（contentScrollable 随列表空/非空切换；此前列表为空整页空白）。
  */
 @Composable

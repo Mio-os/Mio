@@ -28,7 +28,7 @@ import java.io.OutputStream
  * 失败保旧值）、dismissDialog（进度禁关 / 预览全清）、导出入口与取消、一次性消费。
  * export/onImportPicked/confirmImport/inspect/submitImportPassphrase 带 ContentResolver/Uri，
  * Android 门内不测——Progress/ImportPreview 态只能经它们进入，故经 VM 的 internal
- * setModeForTest（仅测试进场口，2026-10-21 起替代反射戳 _uiState）专测守卫。
+ * setModeForTest专测守卫。
  * uiState 是 asStateFlow 直读（无 WhileSubscribed，免订阅）。
  */
 @OptIn(ExperimentalCoroutinesApi::class)

@@ -38,7 +38,7 @@ import org.koin.androidx.compose.koinViewModel
 /**
  * 备用开场白子页（对齐 MR AssistantAlternateGreetingsPage）：
  * 每条一张卡片（标题「备用开场白 N」+ 多行输入 + 删除，删除走确认对话框）；即时 upsert。
- * **2026-10-07 语义修正（用户拍板）**：添加入口上移顶栏右上「+」（同提供商/MCP 列表页模式，
+ * **语义修正（用户拍板）**：添加入口上移顶栏右上「+」（同提供商/MCP 列表页模式，
  * 底部 FAB 退役）；空列表 = EmptyStateHint 双轴居中「暂无备用开场白，点击右上角 + 添加」——
  * 原「空列表塞一张隐形占位卡（对齐 MR 缺陷）」退役：占位卡实为隐形添加入口（打字即写真实
  * 条目），「看着像占位、实际是编辑」的混淆语义就此清除；空就是空，添加即加真条目。
@@ -95,7 +95,7 @@ fun AssistantAltGreetingsScreen(
     )
 }
 
-/** 删除确认对话框（2026-09-26 ④ B批拆包自主件）：[index] 为 null 不渲染；确认即删除该条并关闭。 */
+/** 删除确认对话框：[index] 为 null 不渲染；确认即删除该条并关闭。 */
 @Composable
 private fun GreetingDeleteDialog(
     index: Int?,

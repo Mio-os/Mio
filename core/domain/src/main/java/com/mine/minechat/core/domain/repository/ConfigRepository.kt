@@ -4,7 +4,7 @@ import com.mine.minechat.core.model.SessionConfig
 import kotlinx.coroutines.flow.Flow
 
 /**
- * **配置层读写口**（2026-10-26 配置层表落地；三层同表 `config_snapshot`）。
+ * **配置层读写口**。
  *
  * 已收口的两层走各自仓库的投影（会话 → `SessionRepository`，助手 → `AssistantRepository`），
  * 本接口负责**全局层**（`scope = GLOBAL`，全库唯一一行，`owner_id = ""`）：

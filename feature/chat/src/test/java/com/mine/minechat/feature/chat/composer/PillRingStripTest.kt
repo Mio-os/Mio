@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test
 import kotlin.math.PI
 
 /**
- * [pillRingStrip] 契约测试（2026-10-25 上下文环迁到胶囊缝上）：
+ * [pillRingStrip] 契约测试：
  * 比例 → 胶囊（体育场形）周长分段，12 点起顺时针：①顶边右半 ②右半圆 ③底边 ④左半圆 ⑤顶边左半；
  * 跨段时逐段截断、超界比例夹取、空段不画。
  */

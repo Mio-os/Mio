@@ -18,7 +18,7 @@ data class ChatSession(
     /** 直接父会话 id：主会话通常 null，子会话非 null；种类由 [sessionType] 显式标记，不以本字段判型。 */
     val parentSessionId: String? = null,
     /**
-     * 出生锚（归属修正 2026-10-22，主库 v36）：派发本子会话的那条助手消息 id。
+     * 出生锚：派发本子会话的那条助手消息 id。
      * 生命周期 = **行随消息存亡**——锚指向的消息被删（删消息/重生成清下游）即孤儿，由
      * `SessionRepository.sweepOrphanChildren` 扫除；进程死留下的无锚/悬锚行由启动扫除兜底。
      * null = 无锚（非生成上下文的直调面，仅测试可达）→ 不参与扫除（永生，同旧语义）。

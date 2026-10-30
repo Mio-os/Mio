@@ -8,7 +8,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * [TaskModelResolver.chatWindowTokens] 契约测试（2026-10-22 用户令「所有模型统一 262000」）：
+ * [TaskModelResolver.chatWindowTokens] 契约测试：
  * 模型存在且未手填（0）⇒ 默认 262000；手填正数 ⇒ 原值优先；模型行不存在（未选 / 已删）⇒ 0。
  */
 class TaskModelResolverTest {

@@ -72,7 +72,7 @@ import kotlinx.coroutines.launch
  * [colors] 传 editorFieldColors()（透明底+描边），助手页留 M3 默认。
  * [textStyle] 供等宽字体等场景覆盖正文排版（光标跟随的离屏重测同用此样式，几何保持一致）。
  *
- * 2026-09-26 ④ B批拆包：主件只留状态装配 + OutlinedTextField；三组效应拆 [CursorFieldTextSync]
+ * ④ B批拆包：主件只留状态装配 + OutlinedTextField；三组效应拆 [CursorFieldTextSync]
  * （归零/回灌/上报防环，lastSynced 随迁）、[CursorFieldImeLift]（持焦外层顶起）、
  * [CursorFieldFollow]（双向光标跟随 + 离屏重测）；fieldBounds 改 State 对象下传（效应内活读），
  * 子件调用顺序保持原效应启动顺序，行为零变。
@@ -90,7 +90,7 @@ fun CursorFollowTextField(
     placeholder: String? = null,
     labelStyle: TextStyle? = null,
     textStyle: TextStyle = MaterialTheme.typography.bodyLarge,
-    // 默认 = 编辑器统一配色（M3 出厂同款：失焦描边 outline 槽；2026-10-21 归一——
+    // 默认 = 编辑器统一配色（M3 出厂同款：失焦描边 outline 槽；归一——
     // 旧默认裸出厂曾与 editorFieldColors 两档口径并存，直调点失焦描边深浅不一）
     colors: TextFieldColors = editorFieldColors(),
     readOnly: Boolean = false,
@@ -131,7 +131,7 @@ fun CursorFollowTextField(
 }
 
 /**
- * 文本双向同步（2026-09-26 ④ B批拆包自 [CursorFollowTextField]，注释与逻辑逐字平移）：
+ * 文本双向同步：
  * 归零 / 外部值回灌 / 输入上报三效应；防环变量 lastSynced 随唯一消费方迁入。
  * [hasFocus] 值参安全：回灌效应以 value 为键，value 变化重组时捕获的必是当帧焦点态。
  */
@@ -172,7 +172,7 @@ private fun CursorFieldTextSync(
     }
 }
 
-/** 持焦外层顶起（2026-09-26 ④ B批拆包自 [CursorFollowTextField]）：监听键盘 inset 逐次重发滚入可视区请求。 */
+/** 持焦外层顶起：监听键盘 inset 逐次重发滚入可视区请求。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CursorFieldImeLift(hasFocus: Boolean, bringer: BringIntoViewRequester) {
@@ -191,7 +191,7 @@ private fun CursorFieldImeLift(hasFocus: Boolean, bringer: BringIntoViewRequeste
 }
 
 /**
- * 双向光标跟随（2026-09-26 ④ B批拆包自 [CursorFollowTextField]，几何逻辑逐字平移）：
+ * 双向光标跟随：
  * 离屏重测 + 选区变化 / 内容生长两条跟随效应；[fieldBoundsState] 以 State 对象下传，
  * 效应内活读（值参捕获会冻结首帧几何 = 行为改变，禁止）。
  */

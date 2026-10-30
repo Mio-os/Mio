@@ -25,7 +25,7 @@ data class StorageStats(
     val imageBytes: Long = 0L,
     val documentBytes: Long = 0L,
     /**
-     * 文本字符数。口径 = **Unicode 码点数**（SQLite `LENGTH(文本)` 语义，2026-09-25 起）：
+     * 文本字符数。口径 = **Unicode 码点数**（SQLite `LENGTH(文本)` 语义）：
      * 一个 astral 字符（emoji / CJK 扩展 B）计 **1**；旧版按 UTF-16 码元计（同一串计 2）——
      * 同库数值会比旧版略小，属**有意的口径变更**（UI 文案「共 N 个字符」贴合码点直觉），非回归。
      */

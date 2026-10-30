@@ -71,7 +71,7 @@ fun ThinkingLevelSlider(
             state = sliderState,
             // ⚠ M3 1.5 的 state 重载：一旦给了 onValueChange，**内部就不再写 state.value**
             // （Slider.kt `dispatchRawDeltaInternal`：onValueChange != null ⇒ 交给调用方写，自己不动）
-            // ⇒ 必须在这里就地写回，否则拖动手势被吃掉、环原地不动（2026-10-26「思考等级无法左右滑动」事故根因）。
+            // ⇒ 必须在这里就地写回，否则拖动手势被吃掉、环原地不动。
             // 写回走 state 的自动吸附（shouldAutoSnap ⇒ 落到最近档位），再按整数档位回调外部。
             onValueChange = { raw ->
                 sliderState.value = raw

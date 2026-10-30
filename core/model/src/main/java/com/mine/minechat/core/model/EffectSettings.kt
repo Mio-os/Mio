@@ -15,8 +15,14 @@ data class EffectSettings(
     /** 侧边栏模式：覆盖（M3 默认滑入盖住内容，对齐 MR）/ 挤压（内容层随抽屉进度缩小右移） */
     val sidebarMode: SidebarMode = SidebarMode.Overlay,
     /**
-     * 顶栏布局（设置·布局·主页面，2026-10-24）：简洁（默认）/ 普通，见 [ChatHeaderStyle]。
+     * 顶栏布局：简洁（默认）/ 普通，见 [ChatHeaderStyle]。
      * 简洁 = 悬浮 + 左右带底盘圆按钮（底盘吃 [glassBlur]）；普通 = 现行 CenterAlignedTopAppBar。
      */
     val chatHeaderStyle: ChatHeaderStyle = ChatHeaderStyle.Simple,
+    /**
+     * 滚动回弹（overscroll）：**默认关**（2026-10-29 用户令「感觉太弹了」，与 rikkahub 一致）。
+     * 开 = Compose 默认弹性回弹 + Android 12+ 拉伸光效；关 = 滚到头硬边界、到哪停哪。
+     * 实现 = 主题层 `LocalOverscrollFactory provides null`（全局一闸，覆盖所有 LazyColumn/verticalScroll）。
+     */
+    val scrollBounce: Boolean = false,
 )

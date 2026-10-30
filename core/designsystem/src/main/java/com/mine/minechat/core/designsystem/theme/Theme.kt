@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.State
@@ -171,6 +172,13 @@ fun MineChatTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = false,
     customThemes: List<CustomTheme> = emptyList(),
+    /**
+     * 滚动回弹（overscroll）：**默认关**（2026-10-29 用户令「感觉太弹了」，对齐 rikkahub）。
+     * false ⇒ `LocalOverscrollFactory provides null`：全局所有 LazyColumn/verticalScroll 变硬边界，
+     * 滚到头到哪停哪、无拉伸光效、无回弹；true ⇒ Compose 默认弹性 + Android 12+ 拉伸光效。
+     * **全局一闸**：设置页开关改的是这里，所有页面同步生效。
+     */
+    scrollBounce: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -190,10 +198,14 @@ fun MineChatTheme(
         lightCodeHighlightColors(bodyText = target.onSurface)
     }
 
+    // 回弹闸：关 = 提供**空效果 factory**（不是 null！见 NoOverscrollFactory KDoc：
+    // provides null 会回落到旧 LocalOverscrollConfiguration，默认仍回弹 ⇒ 用户实测「关了还在弹」）
+    val overscrollFactory = if (scrollBounce) LocalOverscrollFactory.current else NoOverscrollFactory
     CompositionLocalProvider(
         LocalDarkMode provides darkTheme,
         LocalExtendColors provides extendColors,
         LocalCodeHighlightColors provides codeHighlightColors,
+        LocalOverscrollFactory provides overscrollFactory,
     ) {
         MaterialTheme(
             colorScheme = animatedColorScheme(target),

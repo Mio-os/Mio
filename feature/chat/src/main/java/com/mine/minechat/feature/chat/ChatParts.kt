@@ -53,7 +53,7 @@ internal fun appendToolImages(parts: MutableList<ChatMessagePart>, images: List<
 }
 
 /**
- * 把协议专有块（Claude thinking+signature）的**签名**贴到最近一段思考 part 上（2026-10-28 B 轮）。
+ * 把协议专有块（Claude thinking+signature）的**签名**贴到最近一段思考 part 上。
  *
  * 为什么必须落库：跨任务原样回传时，历史 thinking 块要带原始签名，缺了 Claude 硬校验直接 400
  * （`{type:"thinking", thinking, signature}` 三键缺一不可）。签名是加密串，只搬运不改写。
@@ -70,7 +70,7 @@ internal fun attachThinkingSignature(parts: MutableList<ChatMessagePart>, block:
 }
 
 /**
- * 执行本轮全部工具调用并回填（2026-10-28 自 `ChatGenerationRunner` 抽出守 300 行硬门，行为零变）：
+ * 执行本轮全部工具调用并回填：
  * 每步落一个 Tool part 供展示、往 `messages` 追加配对 tool 消息供下一轮。
  *
  * 占位行匹配顺序是契约：先按名字找 running 占位，再退到首个 running 占位——非标准网关会分片流式发 name，
@@ -99,7 +99,7 @@ internal suspend fun runToolRound(
             call.name,
             result.text,
             arguments = call.arguments.toString(),
-            // 服务商原样调用 id（2026-10-28 B 轮）：落库后跨任务回传时 tool_use↔tool_result 的配对键
+            // 服务商原样调用 id：落库后跨任务回传时 tool_use↔tool_result 的配对键
             toolCallId = call.id,
         )
         val placeholderIndex = parts.indexOfFirst { it is ChatMessagePart.Tool && it.name == call.name && it.running }

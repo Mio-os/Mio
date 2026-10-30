@@ -28,7 +28,7 @@ data class TavernPreset(
  * [marker]=true 表示这是占位槽（main/jailbreak/chatHistory/worldInfoBefore…），内容在组装时由角色卡/世界书/历史填入，
  * 而非取 [content]（对齐 assembler.py 的 SLOT 机制）。
  *
- * **本条目的身份 = [identifier]，不另设 id**（2026-10-07 乙案：原 `id` 字段/列是它的冗余副本，已删）：
+ * **本条目的身份 = [identifier]，不另设 id**：
  * 编辑器列表 key、拖拽 key、启停/挂载/卸载/删除的定位一律走它；条目表主键仍是 (preset_id, entry_index)。
  */
 data class PresetEntry(

@@ -7,10 +7,10 @@ import com.mine.minechat.core.model.RegexPlacement
 import com.mine.minechat.core.model.RegexScript
 
 /**
- * 显示端正则通道（方案 B「渲染前临时变换」，2026-09-15 用户裁决「B + 全换」；
+ * 显示端正则通道（方案 B「渲染前临时变换」，用户裁决「B + 全换」；
  * 设计档案 design/功能/显示正则通道/方案.md）：库里永远存原文，渲染前经此换肤，
  * 变换产物**不落库、不进 prompt 管线**（提示词侧由 PromptBuilder 独立消费原文，一个字节不动）。
- * 2026-10-10 快照层（design/功能/显示换肤快照/方案.md）：皮的**可再生缓存**落 cacheDir
+ *快照层（design/功能/显示换肤快照/方案.md）：皮的**可再生缓存**落 cacheDir
  * （feature:chat 磁盘仓）——快照永远不是库真相，库/管线语义零变化。
  *
  * ST 对照（最高参照，逐坐标）：
@@ -87,7 +87,7 @@ object DisplayRegexTransformer {
     }
 
     /**
-     * [transformParts] 的逐 part 拆分（2026-10-07 拆出供消费侧逐 part 记忆化复用，见
+     * [transformParts] 的逐 part 拆分（拆出供消费侧逐 part 记忆化复用，见
      * feature:chat DisplayRegexPartCache）：单个 part 的显示变换，语义与循环版逐字节一致——
      * Text 按 [role] 路由、Thinking 恒 REASONING、其余类型原样返回；内容无变化 → 原 part 实例保留。
      * 空脚本表 → 原 part 实例直返（与 [transformParts] 的整表守卫同款语义的单 part 形态）。
@@ -131,7 +131,7 @@ object DisplayRegexTransformer {
 
     /**
      * 跑显示语境脚本；内容无变化 → 返回原 part 实例（保结构相等/引用相等）。
-     * [RegexRunBudget.Display] 在环（2026-10-08 显示换肤通道 v2 · D2）：第三方预设的正则是
+     * [RegexRunBudget.Display] 在环：第三方预设的正则是
      * **不可信输入**，显示通道必须自带上限与降级——超预算即停在该检查点并返回已得产物
      * （最坏 = 少一层皮肤，绝不把主线程/后台线程挂死在一条病态正则上）。
      */

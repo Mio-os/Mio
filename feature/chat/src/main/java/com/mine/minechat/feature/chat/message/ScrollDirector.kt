@@ -28,7 +28,7 @@ private const val settledStableFrames = 3
 private const val endClampOffset = 1_000_000
 
 /**
- * 滚动总指挥——全列表**唯一**滚动写者（单写者架构，2026-09-21 换芯）。
+ * 滚动总指挥——全列表**唯一**滚动写者。
  *
  * 病根回顾：旧架构五部件直写同一 LazyListState + 发了不管的 requestScrollToItem——幽灵传送
  * 窗口靠停火条约补不完（历次事故共同根源）。
@@ -42,7 +42,7 @@ private const val endClampOffset = 1_000_000
  * 闸门口径：隐式指令（Pin/Settle）执行前查 following + touching + isScrollInProgress，任一命中即丢；
  * 显式（Jump）第 1 轮无条件、第 2 轮起让位手势；Position 仅会话定位；UserReading 只置读位静默窗零滚动动作。
  * ⚠ **ImeDelta 例外**：只按 following 丢弃、块内再验、余量分帧排水、下扎钳锚线（键盘九轮，见分支注）。
- * Pin 另有 [send] 侧**电平去重**——⚠ 重点教训（2026-09-21 活锁 ANR）：UNLIMITED 队列 + 串行
+ * Pin 另有 [send] 侧**电平去重**——⚠ 重点教训：UNLIMITED 队列 + 串行
  * launch+join 会把自激点火放大成不落地的风暴（现结构上已无自激环）。
  * ⚠ **取消观察哨修正**：哨条件排除自家程序滚动（programScrolling），否则自己的 scrollBy 点亮
  * 该哨误杀下一枚在飞指令（geoIME 帧证）。
@@ -63,7 +63,7 @@ internal class ScrollDirector(
 
     /** 发送意图（非挂起、永不阻塞调用方）。Pin / Trim 走电平去重：至多一枚在「排队 + 执行」中。 */
     fun send(command: ScrollCommand) {
-        // ⚠ 重点教训（2026-09-21 活锁 ANR）：Pin 冗余排队 = 活锁放大器；去重后丢醒不漏醒——
+        // ⚠ 重点教训：Pin 冗余排队 = 活锁放大器；去重后丢醒不漏醒——
         // 下一枚外因增量必重新点火，与本枚是否落地无关。
         if (command is ScrollCommand.Pin) {
             if (pinQueued) return
@@ -130,7 +130,7 @@ internal class ScrollDirector(
             }
 
             ScrollCommand.UserReading -> {
-                // 十八拍·读位静默窗（一切从简 2026-10-18）：只置一个时间量——窗内观察器①②停火，
+                // 十八拍·读位静默窗：只置一个时间量——窗内观察器①②停火，
                 // 展开动画 + 读位期视口纹丝不动（LazyList 顶锚：卡顶不动、内容下推）；窗后流式钉底
                 // 自动恢复。不碰 following（十七拍翻旗版被回归判定一帧翻回，G 路实证 187 帧滚动照旧——
                 // 弃）。③反馈环已随本拍退役，逐帧 gap 点火不复存在。
@@ -139,7 +139,7 @@ internal class ScrollDirector(
 
             ScrollCommand.Pin -> {
                 if (blocked()) return
-                // 合流异步钉底（⚠ 2026-09-21 事故教训，铁律见 FollowStateObserver KDoc）：请求被
+                // 合流异步钉底：请求被
                 // chunk 增长的同一次测量 pass 原子消费，执行即返回 = 手势零阻拦；blocked() 闸挡
                 // isScrollInProgress 时取消在飞手势（foundation :421-423）。同步式仅 Settle/Jump/Position。
                 val count = listState.layoutInfo.totalItemsCount

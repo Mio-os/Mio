@@ -37,7 +37,7 @@ import com.mine.minechat.feature.knowledge.R
 private val configChevronSize = 20.dp
 
 /**
- * 配置 TAB：**名称（2026-10-07 自顶部共享 Header 迁入第一位——本页签 = 元数据总管，
+ * 配置 TAB：**名称（自顶部共享 Header 迁入第一位——本页签 = 元数据总管，
  * 预设详情批二同款语义）** + 模型（嵌入必选 / 排序可选可清除）+ 检索参数（topK / 阈值滑杆、
  * 向量维度输入）+ 隐私提示。无状态纯渲染，改动全部回调上抛（ViewModel 防抖落库）。
  */

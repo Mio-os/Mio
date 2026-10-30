@@ -34,7 +34,7 @@ internal data class RichRenderSpec(
 
 /**
  * 渲染产物（D12 两分）：A 类 = [svg] 矢量原文；B 类 = [raster] 位图句柄（引擎层类型，
- * 协调器不解释）。html 不分净脏一律 ③ 直载（2026-10-15 起 ② 原生净档废除，全族已删）。
+ * 协调器不解释）。html 不分净脏一律 ③ 直载。
  */
 internal data class RichSnapshotPayload(
     val kind: Kind,
@@ -55,7 +55,7 @@ internal data class RichActivationRequest(
 
 /**
  * 激活会话（D6 UI 维度；唯一在席——新请求顶旧会话）。A 类 = SVG；B 类 = 原文（互斥二选一）。
- * [gen] = 代次令牌（撤罩/超时/错误回调验身，防旧激活迟到回调污染新激活——2026-10-11 GPT 裁决）。
+ * [gen] = 代次令牌。
  * （原住 RichContentHost；T12 起挪模型文件——宿主行数门。）
  */
 internal data class RichActivation(
@@ -66,7 +66,7 @@ internal data class RichActivation(
 )
 
 /**
- * 激活层**活页就绪态**（2026-10-11 GPT 裁决：限域 B 后快照遮罩退役，本态只管失败保护）：
+ * 激活层**活页就绪态**：
  * 就绪判定 = 本次代次 postVisualStateCallback（onPageFinished ≠ 首帧就绪）；失败/超时 =
  * 明确错误面 + 重试出口，白底面板绝不无声卡死。
  */
@@ -101,7 +101,7 @@ internal sealed interface RichBlockState {
 
 /** 协调器参数：settle 去抖窗 + 按语言的首结果截止（初值待 spike 校正，D19）。 */
 internal class RichCoordinatorConfig(
-    // 2026-10-11 50→150：真机实测（RichRepro 台账）流式 delta 间隔 30~130ms 抖动，50ms 窗在缝上
+    // 50→150：真机实测（RichRepro 台账）流式 delta 间隔 30~130ms 抖动，50ms 窗在缝上
     // 反复泄流（内容未完就入队渲染 → 粘性面换代 → 观感闪）；150ms 覆盖常规节奏，落定后首渲延迟
     // 无感（引擎本体渲染 ≥250ms）。粘性快照面（卡片层）已兜住漏网的中途换图，此处为第二道防线。
     val settleMs: Long = 150L,

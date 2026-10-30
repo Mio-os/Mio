@@ -13,7 +13,7 @@ import com.mine.minechat.core.designsystem.component.AppSnackbarState
 import com.mine.minechat.core.designsystem.component.LocalAppSnackbarState
 
 /**
- * 提示条根层宿主（2026-10-26 全局单宿主化，方案对拍 rikkahub `Toaster` / `LocalToaster`）。
+ * 提示条根层宿主。
  *
  * **为什么有这一层**：旧版每个页面各自 `rememberAppSnackbarState()` 并在自己的 Scaffold/Box 里挂宿主，
  * 于是提示条位置随页面而漂（chat 顶部 overlay / 列表页 Scaffold 底槽 / 弹层内自挂），

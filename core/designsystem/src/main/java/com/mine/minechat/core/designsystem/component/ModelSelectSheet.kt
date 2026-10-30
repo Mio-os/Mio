@@ -25,18 +25,18 @@ private val ModelSelectRowSpacing = 8.dp
 
 /**
  * 模型选择弹层（聊天页，点输入框下方模型圆弹出）：顶部搜索 + 按提供商分组的单列模型行卡列表。
- *   - **分组键 = providerId**（2026-10-10 修复：重名提供商不再合并——两个同名提供商 = 两个独立组，
+ * - **分组键 = providerId**（修复：重名提供商不再合并——两个同名提供商 = 两个独立组，
  *     组头显示名取组内 join 名；品牌 logo 按名匹配，同名提供商同 logo 属既有设计口径）；
  * 对齐 MR ModelList，但去掉收藏/拖拽/长按跳转等次要能力（保持简洁）：
  *   - 组头（品牌 logo + 提供商名）随列表滚动；
  *   - 每个模型一张单列行卡（选中 = 主色容器高亮，不打勾；未选中 = 表面色），点击回调 [onSelect] 并关闭；
  *   - 底部提供商横向展栏（胶囊 chips），与列表滚动双向联动。
  *
- * [onDeselect] 非空时给**当前选中那张卡**挂长按 = 「取消选择」（2026-09-29 用户拍板：选择题的取消一律长按，
+ * [onDeselect] 非空时给**当前选中那张卡**挂长按 = 「取消选择」（用户拍板：选择题的取消一律长按，
  * 先例 = 助手设定页背景图行长按移除）；确认弹窗由调用方托管（本件只管把长按转成一次回调）——
  * 弹窗文案是 feature 的事，designsystem 不持有业务文案。传 `null` 的调用方（聊天页 / 知识库）不出现长按。
  *
- * 拆包史：2026-09-26 ④ B批拆出分组网格 DSL；2026-09-29 加长按取消选择时本文件 313 行（**本就超 300 硬闸**）
+ * 拆包史：④ B批拆出分组网格 DSL；加长按取消选择时本文件 313 行（**本就超 300 硬闸**）
  * ⇒ 按同例把分区件（网格 DSL / 搜索框 / 空结果 / 组头 / 展栏 + 各自尺寸）整体迁 [ModelSelectSheetParts.kt]。
  */
 @Composable
@@ -110,7 +110,7 @@ fun ModelSelectSheet(
 @Composable
 private fun ModelSelectSheetPreview() {
     MineChatTheme {
-        // 重名提供商场景（2026-10-10 修复的回归样张）：p1/p2 同名「OpenAI」⇒ 两个独立组、各自 2 模型
+        // 重名提供商场景：p1/p2 同名「OpenAI」⇒ 两个独立组、各自 2 模型
         ModelSelectSheet(
             models = listOf(
                 ModelInfo(id = "m1", wireId = "gpt-4o", name = "GPT-4o", providerId = "p1", providerName = "OpenAI"),

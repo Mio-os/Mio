@@ -16,7 +16,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 /**
- * 子代理派发工具（**方案 A 2026-10-25**）：agent_run 单件 + AGENT_TOOL_ID 组。
+ * 子代理派发工具：agent_run 单件 + AGENT_TOOL_ID 组。
  *
  * invoke = 同步校验（可读错误）→ 建后台子代理（真会话行）→ **立即回 jobId**。
  * 子代理的生成 = 普通会话管线（[com.mine.minechat.core.domain.session.SessionTurnService]），

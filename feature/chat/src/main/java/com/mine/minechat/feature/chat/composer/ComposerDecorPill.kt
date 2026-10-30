@@ -16,7 +16,7 @@ import kotlin.math.sqrt
 
 // 居中装饰胶囊（原模型选择药丸淡化）私有绘制参数（宽高共享尺寸见 ComposerDimens）：
 // 毛玻璃下中心透明（糊层透出）、四周留 1dp 格线浮出，内嵌白线把手。
-// 绘制拆两层（2026-09-20 共享元素手术；2026-09-21 拆飞行改整页缩放，节点自绘结构保留）：
+// 绘制拆两层：
 // 挖格线留在气泡后处理（drawDecorPillHole），胶囊面视觉落到胶囊节点自身（drawDecorPillFace）
 // ——随聊天页缩放变换（graphicsLayer）一同缩放，锚点上报见 ComposerBottomRow
 // 胶囊四周「挖 1dp 格线」留空（露出气泡背后背景，让胶囊独立浮出）
@@ -70,7 +70,7 @@ internal fun DrawScope.decorPillRingGeometry(): DecorPillRingGeometry {
  * 调用层需已开启离屏合成（CompositingStrategy.Offscreen），Clear 才不会捅穿窗口根。
  * 胶囊面视觉（白线把手 + 四色描边）已移至胶囊节点自绘 [drawDecorPillFace]。
  *
- * 2026-10-25：这条缝同时是上下文环的「隐形轨道」——[drawPillContextRing] 之后画在同一几何上，
+ * 这条缝同时是上下文环的「隐形轨道」——[drawPillContextRing] 之后画在同一几何上，
  * 只填已用比例，所以本函数**必须先执行**（Clear 会擦掉同层先画的一切）。
  */
 internal fun DrawScope.drawDecorPillHole() {
@@ -88,7 +88,7 @@ internal fun DrawScope.drawDecorPillHole() {
 /**
  * 胶囊节点层（节点边界 = 胶囊本体）：内底白线把手 + 生成周期动态四色描边
  * （等待期呼吸闪烁 [pulseAlpha]、接收期旋转 [spinDeg]；空闲/关闭不画）。
- * 画在节点自身而非气泡后处理（2026-09-21 home 拆飞行改整页缩放：面视觉随聊天页变换一同缩放）。
+ * 画在节点自身而非气泡后处理。
  */
 internal fun DrawScope.drawDecorPillFace(
     messageAnimation: Boolean,

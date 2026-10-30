@@ -16,8 +16,8 @@ import com.mine.minechat.core.model.TavernPreset
  * 内容对齐 ST 默认：main/enhanceDefinitions 带固定引导词，nsfw/jailbreak 空内容
  * （展开时自然落 `跳过·空内容`），8 个 marker 槽位内容由组装期 [PresetExpander] 填。
  *
- * ⚠ 角色转变（2026-10-22 提示词模式路由 B4）：**回流兜底已被铲除**（st-boundary.md §1 第 5 条，
- * 「库中默认 → 本工厂 → 永不为 null」三级回落 2026-09-23 退役）——本对象现为**播种内容源**：
+ * ⚠ 角色转变：**回流兜底已被铲除**（st-boundary.md §1 第 5 条，
+ * 「库中默认 → 本工厂 → 永不为 null」三级回落）——本对象现为**播种内容源**：
  * `BootstrapService.seedBuiltinPreset` 以 [create] 为内容、换 id 为 `BUILTIN_PRESET_ID` 幂等入库；
  * 消费路径对它零引用（不做回落），删除待用户明令。
  */

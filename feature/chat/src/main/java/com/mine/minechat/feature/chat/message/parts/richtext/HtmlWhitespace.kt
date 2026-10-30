@@ -5,17 +5,17 @@ import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
 
 /**
- * HTML 空白语义（全局台账 #40，2026-10-16 用户裁定「跟 rikkahub/MT 一样」；修订 #39 原样渲染——
+ * HTML 空白语义（全局台账 #40，用户裁定「跟 rikkahub/MT 一样」；修订 #39 原样渲染——
  * #39 修对的三样全部保留：**br 永生**（显式 `<br>` 恒换行）、**markdown 软换行→换行**（EOL→br
  * 管线不动，AI 正文换行不受影响）、**守恒兜底/不吞字**；被修订的只有一条：结构性空白不再逐字渲染）。
  *
- * 语义 = 浏览器 `white-space: normal` 的**空白折半版**（2026-10-16 真机裁定修正：纯浏览器版把
+ * 语义 = 浏览器 `white-space: normal` 的**空白折半版**（真机裁定修正：纯浏览器版把
  * 标签内 `\n` 也折成空格 = 请回 #38「换行变空格」原 bug——**换行是内容，一律保留**；被折叠的
  * 只有空白 run 本身，MT 管理器 WebView 预览同款观感、rikkahub 在 Compose 手写同款）：
  *  - **块级上下文的纯空白节点不渲染**——块间换行、消息首尾、卡片首尾的换行/缩进是排版噪音；
  *  - **行内换行保真**（`collapseText`：1 个 `\n` = 1 换行；2+ 个 `\n` 封顶 1 空行「双换行=1 空行」；
  *    纯空格/缩进 run 折 1 空格）——手写 HTML 里的多行卡保留多行、缩进噪音清掉；
- *  - **边缘空白 trim 且穿入未知行内元素**（2026-10-16 真机「summary 上下空两三行」补刀：边界
+ * - **边缘空白 trim 且穿入未知行内元素**（真机「summary 上下空两三行」补刀：边界
  *    走到 `<summary>` 这类不在块级分派集里的标签时，削其**内部**首/末文本节点——换深克隆副本，
  *    DOM 不动；块级子/br/img/代码族止步，各自语义自理）；
  *  - **块距全走样式**（根 Column spacedBy 12dp + hr 素线），字符不再供给间距。
@@ -34,7 +34,7 @@ internal object HtmlWhitespace {
      * 行内文本折算（生产表达式，appendInline/MarkdownBlock 文本分支共用）：
      * 每个极大空白 run 按其中的换行数定案——0 个 `\n` ⇒ 单空格（缩进/多空格折叠）；恰 1 个 ⇒
      * 1 换行（**换行保真**）；≥2 个 ⇒ `\n\n` 封顶 1 空行（双换行=1 空行，连片空行不再放大）。
-     * 换行永不折成空格（#38 原 bug，真机 2026-10-16 复发即日修正）。
+     * 换行永不折成空格。
      */
     fun collapseText(raw: String): String = raw.replace(WHITESPACE_RUN) { run ->
         when (val newlines = run.value.count { it == '\n' }) {

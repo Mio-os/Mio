@@ -1,7 +1,7 @@
 package com.mine.minechat.core.model
 
 /**
- * 冷启动预填快照（2026-09-21 启动提速）：模型 / 助手 / 会话三指针 + restoreLastSession 开关
+ * 冷启动预填快照：模型 / 助手 / 会话三指针 + restoreLastSession 开关
  * 的 SharedPreferences 镜像同步读结果，供 ChatSelection 构造期首帧预填（对齐 MR 冷启动
  * 「路由组合期同步读 lastConversationId」的零等待模式）。
  *

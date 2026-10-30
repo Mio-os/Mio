@@ -12,7 +12,7 @@ import org.junit.jupiter.api.BeforeEach
 
 /**
  * 显示通道预算锁定（[RegexRunBudget] / [RegexBudgetGate] / [SlowScriptRegistry] /
- * [RegexPatternCache]，2026-10-08 显示换肤通道 v2）：
+ * [RegexPatternCache]，显示换肤通道 v2）：
  *
  *  - **不传预算 = 现行行为**（提示词/世界书通道语义零变化，golden 契约的前提）；
  *  - 四类检查点各自的超限动作：累计文本超长停链 / 总耗时停链 / 慢名单跳过 / 失控产物作废该条；

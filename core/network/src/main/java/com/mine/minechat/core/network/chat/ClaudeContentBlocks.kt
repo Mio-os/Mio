@@ -9,7 +9,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /*
- * Claude assistant 消息 content 数组的组装（自 ClaudeStreamFormat 拆出，2026-10-13）。
+ * Claude assistant 消息 content 数组的组装。
  *
  * 拆出的理由：**块序保真**是 Claude 协议最硬的一条约束，逻辑本身值得单独成文件被读、被测；
  * 且 ClaudeStreamFormat 已顶到单 .kt 300 行硬门（见 ops.md §4）。

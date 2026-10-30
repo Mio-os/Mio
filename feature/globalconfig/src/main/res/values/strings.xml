@@ -2,7 +2,6 @@
 <resources>
     <!-- 全局配置页（设置 › 通用设置 › 全局配置） -->
     <string name="global_config_title">全局配置</string>
-    <string name="global_config_caption">新建助手时套用这份默认参数，已有助手与会话不受影响。</string>
 
     <!-- 绑定行标题 -->
     <string name="global_config_inject_mode">注入方式</string>
@@ -16,6 +15,11 @@
     <string name="global_config_workenv">工作环境</string>
     <string name="global_config_image_model">生图模型</string>
 
+    <!-- 模型行副标题（助手「模型设置」同款，2026-10-27 用户令照写） -->
+    <string name="global_config_chat_model_desc">新建助手时默认携带的聊天模型</string>
+    <string name="global_config_compress_model_desc">单独配置的模型，未选择则压缩不可用</string>
+    <string name="global_config_image_model_desc">用于生成图片的模型</string>
+
     <!-- 底部页签（SegmentTabRow，2026-10-27 分类改版） -->
     <string name="global_config_tab_model">模型配置</string>
     <string name="global_config_tab_inject">注入绑定</string>
@@ -25,6 +29,7 @@
     <string name="global_config_section_model_select">模型选择</string>
     <string name="global_config_section_model_params">模型参数</string>
     <string name="global_config_section_inject">提示词注入</string>
+    <string name="global_config_section_feature">功能绑定</string>
 
     <!-- 参数行 -->
     <string name="global_config_temperature">温度</string>
@@ -38,8 +43,15 @@
     <string name="global_config_none_selected">未选择</string>
     <string name="global_config_unbound">不使用</string>
     <string name="global_config_untitled">未命名</string>
-    <string name="global_config_compress_off">自动压缩已关闭</string>
-    <string name="global_config_compress_summary">触发 %1$d%% · 保留 %2$d%%</string>
+
+    <!-- 上下文压缩分区（2026-10-27 用户令：与助手同款三项，手动/自动枚举居首；global_config_compress = 分区小标题） -->
+    <string name="global_config_compress_mode">压缩方式</string>
+    <string name="global_config_compress_mode_manual">手动</string>
+    <string name="global_config_compress_mode_auto">自动</string>
+    <string name="global_config_compress_trigger">触发比例</string>
+    <string name="global_config_compress_keep">保留比例</string>
+    <string name="global_config_compress_ratio">压缩比</string>
+    <string name="global_config_pick_compress_mode">选择压缩方式</string>
 
     <!-- 选择弹层标题 -->
     <string name="global_config_pick_inject_mode">选择注入方式</string>
@@ -48,13 +60,4 @@
     <string name="global_config_pick_regex">选择正则</string>
     <string name="global_config_pick_knowledge">选择知识库</string>
     <string name="global_config_pick_workenv">选择工作环境</string>
-
-    <!-- 上下文压缩弹窗（公共件 CompressParamsDialog 的文案槽） -->
-    <string name="global_config_compress_target_label">摘要目标 token</string>
-    <string name="global_config_compress_target_hint">压到多大（%1$d–%2$d）</string>
-    <string name="global_config_compress_keep_label">保留比例</string>
-    <string name="global_config_compress_keep_hint">压完保留多少（%1$d–%2$d）</string>
-    <string name="global_config_compress_done">完成</string>
-    <string name="global_config_compress_required">必填</string>
-    <string name="global_config_compress_out_of_range">需在 %1$d–%2$d 之间</string>
 </resources>

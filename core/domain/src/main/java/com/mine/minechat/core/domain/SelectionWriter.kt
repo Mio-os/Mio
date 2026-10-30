@@ -8,11 +8,11 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 
 /**
- * 「当前选中」的**落盘写者**（自 ChatSelection 拆出，2026-10-15——原文件撞单 .kt 300 行硬门，
+ * 「当前选中」的**落盘写者**（自 ChatSelection 拆出，——原文件撞单 .kt 300 行硬门，
  * 按「超即拆」铁律拆分；语义边界 = 「选中态（内存真值）」留在原类，「落盘」归本类）。
  *
  * 一切选中落盘走 [writes] 单队列、单消费者**串行**执行，落盘序恒等于调用序
- * （2026-09-26 性能债务 #13）。病根：原先每处落盘各自 `scope.launch{}`，而 scope 是多线程
+ *。病根：原先每处落盘各自 `scope.launch{}`，而 scope 是多线程
  * `Dispatchers.IO` ⇒ 两次快速切换派生出两个**并行竞争**的协程，先发的可能后落，盘上最终留下
  * 的是用户已经切走的那个指针，SP 镜像与 DataStore 也会互相不一致。否掉的替代：`Mutex` 只保证
  * 互斥不保证顺序；`Dispatchers.IO.limitedParallelism(1)` 的顺序性靠未文档化实现细节——
@@ -47,7 +47,7 @@ internal class SelectionWriter(
     }
 
     /**
-     * 同值去重基准（2026-09-25）：「最近一次**真正写盘成功**的值」，null = 从未写过（⇒ 首次必写）。
+     * 同值去重基准：「最近一次**真正写盘成功**的值」，null = 从未写过（⇒ 首次必写）。
      * 只在消费者**写成功后**推进；主类入队前读——「已入队未落盘」窗口只会多写一笔同值（无害），
      * 不会漏写；反过来才错。⚠ 不可改用内存 StateFlow 当基准：revoke 会把内存置 null 而不写盘
      * ⇒ 永久漏写一次失效 id；⚠ 也不可用 SP 镜像当基准：镜像**领先** DataStore，崩溃窗口内

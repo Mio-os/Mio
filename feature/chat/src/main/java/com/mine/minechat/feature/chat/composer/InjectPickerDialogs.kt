@@ -17,7 +17,7 @@ internal enum class InjectPickerKind { Mode, Preset, WorldBook, Regex }
 
 /**
  * 注入页选择弹层（预设 / 世界书 / 正则 / 注入方式共用）——**本体 = 公共件 [SingleOptionPickerDialog]**
- * （2026-10-26 上提 `core:designsystem`，全局配置页共用同一颗）；本文件只把会话级候选清单拼成选项：
+ * 本文件只把会话级候选清单拼成选项：
  *
  * - 世界书 / 正则：候选首条「不使用」（空 id）也**根本不解绑**——真正的解绑手势是长按气泡；
  * - 预设列表本身含「默认预设」（BUILTIN 种子行，不可删）⇒ 不再另造「内置默认」项，空绑定按默认预设选中；

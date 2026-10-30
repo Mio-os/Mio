@@ -41,7 +41,7 @@ fun CrashFallbackScreen(
     val snackbarState = rememberAppSnackbarState()
     val context = LocalContext.current
     // SAF 导出：三类文件复用同一个 launcher，pending 记录本次导出目标；
-    // 双回音（2026-10-02 回音统一）：写结果由 Store 经 VM onResult 回吐——原先成与败都静默
+    // 双回音：写结果由 Store 经 VM onResult 回吐——原先成与败都静默
     var pendingExport by remember { mutableStateOf<File?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/plain"),

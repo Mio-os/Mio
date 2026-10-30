@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test
 import java.io.File
 
 /**
- * 探针（2026-10-09 台账 #33 第二轮）：把用户真机那条**原始响应体**（`round2_raw.txt`，复制所得）
+ * 探针：把用户真机那条**原始响应体**（`round2_raw.txt`，复制所得）
  * 喂进线上真链路——预设 JSON → [StRegexMapper] → [DisplayRegexTransformer] → [holdTrailingHalfTag]
  * → GFM → jsoup，回答两件事：
  *  1) 逐条脚本归因「谁把 2738 字放大到 7 万余字」（线上实测 parse len=77824）；

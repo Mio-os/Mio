@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 
 /**
- * 会话仓库实现。**配置快照自 2026-10-26（v41）起住 `config_snapshot` 表**（`scope = SESSION`）：
+ * 会话仓库实现。**配置快照自（v41）起住 `config_snapshot` 表**（`scope = SESSION`）：
  * `session` 表只剩身份/结构列，领域侧 [ChatSession.config] 是**投影**——读会话时由本类从配置表填回，
  * 故所有既有调用方（`session.config ?: SessionConfig.of(assistant)` 那一串）零改动。
  *
@@ -63,10 +63,10 @@ class SessionRepositoryImpl(
 
     /**
      * #47 分流写的会话侧唯一写口：读-改-写一跳（transform 内自决哨兵回退），不存在即跳过。
-     * **同值即跳过落库**（2026-10-26）：transform 原样返回（滑条高频同值回调的常态）= 无变化 ⇒
+     * **同值即跳过落库**：transform 原样返回（滑条高频同值回调的常态）= 无变化 ⇒
      * 不写行、不刷 `updatedAt`（会话列表排序不该被空操作刷新）、不触发 Flow 重发。
      * ⚠ 判据只能比本次传入的 config：调用方要判「值没变」必须用 transform 里的 `c`，
-     * 不得拿助手出厂值当对照（2026-10-26：曾因此让「助手当前值」在会话里永远写不进去）。
+     * 不得拿助手出厂值当对照。
      */
     override suspend fun updateConfig(sessionId: String, transform: (SessionConfig?) -> SessionConfig) {
         val existing = sessionDao.getById(sessionId)?.toDomain(configOf(sessionId)) ?: return

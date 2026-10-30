@@ -36,7 +36,7 @@ private val TemperatureRange = SAMPLING_TEMPERATURE_MIN..SAMPLING_TEMPERATURE_MA
 private val TopPRange = SAMPLING_TOP_P_MIN..SAMPLING_TOP_P_MAX
 
 /**
- * 「配置」详情页（配置弹窗「配置」块**单击**进入；原「参数」页 2026-10-27 用户令扩编）：
+ * 「配置」详情页：
  *  - **模型**分区：压缩模型行（公共 [ModelSelectSheet] 选择；长按当前项 = 解绑写空串，运行期回落聊天模型；
  *    候选 = CHAT 型同一把尺子，与全局配置页/助手页一致）——数据面 `SessionConfig.compressModelId`
  *    本就是会话字段，此前会话层无入口；
@@ -60,7 +60,7 @@ internal fun ParamsDetailPage(
     val compressModelName = compressModels.firstOrNull { it.id == compressModelId }?.displayName
 
     ConfigDetailPage(title = stringResource(R.string.chat_config_params), onBack = onBack) {
-        // 分区一：模型（压缩模型——会话级入口，2026-10-27 接入）
+        // 分区一：模型
         ConfigDetailSection(title = stringResource(R.string.chat_config_section_model)) {
             Row(
                 modifier = Modifier

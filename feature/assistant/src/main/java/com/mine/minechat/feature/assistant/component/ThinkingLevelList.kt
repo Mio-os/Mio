@@ -113,7 +113,7 @@ internal fun ThinkingLevelsSection(
 
 /**
  * 单条档位行：序号 + 名称框 + 值框（等宽，空值显灰色斜体 null 占位）+ 删除钮；整行可点选。
- * 2026-09-26 ④ A批拆包：主件只留 Surface/Row 骨架；序号标 / 双输入框 / 删除钮各自内聚为私有子件
+ * ④ A批拆包：主件只留 Surface/Row 骨架；序号标 / 双输入框 / 删除钮各自内聚为私有子件
  * （等分 weight(1f) 属 RowScope 依赖，在骨架内一次求值后作 fieldModifier 下传）。
  */
 @Composable

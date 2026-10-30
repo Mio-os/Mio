@@ -17,7 +17,7 @@ import java.util.UUID
 class ModelRepositoryImpl(
     private val modelDao: ModelDao,
     private val providerDao: ProviderDao,
-    /** 清扫悬空软引用要的助手 DAO（2026-09-29）：模型没了，指向它的助手引用必须同事务清掉。 */
+    /** 清扫悬空软引用要的助手 DAO：模型没了，指向它的助手引用必须同事务清掉。 */
     private val assistantDao: AssistantDao,
     /** 事务边界（生产装配点传 [RoomTransactionRunner]）：删除与清扫不可分离，见 [delete]。 */
     private val tx: TransactionRunner,
@@ -64,7 +64,7 @@ class ModelRepositoryImpl(
     }
 
     /**
-     * 删模型 + **同事务**清扫指到它的助手软引用（2026-09-29）。
+     * 删模型 + **同事务**清扫指到它的助手软引用。
      *
      * 两个引用列（`assistant.model_id` / `compress_model_id`）无 FK，级联帮不上忙，只能显式清：
      * 不清就留下「id 有值但查不到行」的悬空态，助手页胶囊（按行查）说「未选择」、

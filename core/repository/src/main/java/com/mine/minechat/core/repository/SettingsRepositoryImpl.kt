@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.Flow
 
 /**
  * 个性化设置仓库实现：落地到 Preferences DataStore（settings 文件两域分仓：常规域 + 偏好域，
- * 2026-10-14 偏好域拆分见 PreferenceSettingsDataStore KDoc）。
+ * 偏好域拆分见 PreferenceSettingsDataStore KDoc）。
  */
 class SettingsRepositoryImpl(
     private val settingsDataStore: SettingsDataStore,
@@ -75,6 +75,10 @@ class SettingsRepositoryImpl(
 
     override suspend fun setChatHeaderStyle(style: ChatHeaderStyle) {
         settingsDataStore.setChatHeaderStyle(style)
+    }
+
+    override suspend fun setScrollBounce(enabled: Boolean) {
+        settingsDataStore.setScrollBounce(enabled)
     }
 
     override suspend fun setAvatarSurge(enabled: Boolean) {

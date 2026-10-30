@@ -12,7 +12,7 @@ import kotlinx.coroutines.async
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * **富内容快照位图缓存**（T17 第三步，2026-10-12）。
+ * **富内容快照位图缓存**。
  *
  * ## 治什么
  * `RichContentSnapshotStore` 只缓存 **PNG 字节**；解码产物此前只活在 `remember(bytes)` 里——
@@ -27,7 +27,7 @@ import java.util.concurrent.atomic.AtomicInteger
  *    下次新内容渲染时命中它 = **串图**（外部评审明确点名的风险）。
  *  - 字节数组身份**天然携带全部生成参数**（内容版本 + 尺寸 + 主题 + 渲染器版本——PNG 本就是它们的
  *    产物），且**不同内容必不同实例** ⇒ 结构上不可能串图，比"把参数拼进键"更强。
- *  - 键 = **内容取样**（[RasterKey]，夜九 2026-10-15）：同图异实例（换版本重渲/快照重读）同样命中，
+ * - 键 = **内容取样**：同图异实例（换版本重渲/快照重读）同样命中，
  *    不再依赖数组身份稳定。前提（不可破坏）仍成立：**PNG 字节写入后不得原地改写**（取样键无法
  *    感知原地变更）。现有两处产出（`RichBitmapCapture.encodePng` 新建数组 / `SnapshotStore` 的
  *    `file.readBytes()`）均为一次性新建、此后只读。
@@ -42,12 +42,12 @@ import java.util.concurrent.atomic.AtomicInteger
  * ## 预算口径（外部评审要求区分）
  * 账面按 [ImageBitmap] 底层位图 `allocationByteCount`（ARGB_8888 = 宽×高×4）计。**账面 ≠ 进程实际内存**：
  * 被逐出的位图若仍被绘制节点持有，其内存不会立刻归还——故验收须同时看两者，不能只看账面。
- * [budgetBytes] = 64 MiB（T17 压测后由 32 MiB 上调，2026-10-13 外部评审裁决）。
+ * [budgetBytes] = 64 MiB。
  */
 internal object RichBitmapCache {
 
     /**
-     * 预算 64 MiB（T17 压测后由 32 MiB 上调，2026-10-13 外部评审裁决）：
+     * 预算 64 MiB：
      * 实测工作集 = 大卡×2（各 16 MiB）+ 小卡 ≈ 11 MiB ≈ **43 MiB**，32 MiB 必然抖动
      * （实测逐出 7 次、命中仅 3/12）；64 MiB 覆盖工作集并留增长余量。
      * **只改容量、不动策略**——当时的问题是「容量低于访问局部性峰值」，不是算法问题。
@@ -55,7 +55,7 @@ internal object RichBitmapCache {
     private const val DEFAULT_BUDGET_BYTES = 64 * 1024 * 1024
 
     /**
-     * **内容取样键**（治C 收尾 2026-10-15 夜九，换版本真机帧序定罪）：原以 `ByteArray` 身份作键 ⇒
+     * **内容取样键**：原以 `ByteArray` 身份作键 ⇒
      * 同一张图换了数组实例（换版本重渲/快照重读 bytes）即未命中 ⇒ 卡片走「中性面 684 → 解码 →
      * +2964 增量被容器当动画播 ~700ms」（曲线：11988 →(700ms)→ 14952 定罪）。取样 = 长度 +
      * 均布 8 点×8 字节，组合期 <0.1ms；碰撞概率实用为零（长度 + 64 位取样组合）。[bytes] 字段

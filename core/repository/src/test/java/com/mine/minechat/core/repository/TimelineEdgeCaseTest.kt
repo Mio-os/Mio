@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * 时间线重组的**边界/坏数据**用例（2026-09-25 O(n) 重写后补齐）：
+ * 时间线重组的**边界/坏数据**用例（O(n) 重写后补齐）：
  * 覆盖根检测三级回退、代表解析的两条回退与两条平局规则、byGroup 与 byParent 正交、
  * 以及「脏数据成环 ⇒ 重复行」在**出口去重**前后的行为对照（重复 id = LazyColumn key 冲突直接崩溃）。
  * 基础语义用例见 [TimelineFlattenTest]（逐字保留未动），新旧实现逐项对拍见 [TimelineOracleTest]。

@@ -10,8 +10,10 @@ import java.nio.file.StandardCopyOption
 /**
  * 工作区元数据（`envs/<id>/meta.json`，文件系统即真相的唯一「库」，方案 D4）。
  * 未知字段容忍（ignoreUnknownKeys）——将来加字段旧版 APK 也能读。
- * [rootfsId] = M2-D5 绑定 rootfs 镜像 id（`''` = 跟随默认镜像）：@Serializable **默认值加字段向后兼容**，
- * M1 存量 meta 缺字段读作 `''`，**不 bump formatVersion**（M2方案 §3.2）。
+ *
+ * **M4（2026-10-29 用户裁定）**：容器归工作区——不再有 `rootfsId` 绑定字段（M3 的
+ * `rootfsId` 已删；旧 meta 里的该键被 ignoreUnknownKeys 静默忽略）。
+ * 容器本体 = 同目录下的 `rootfs/`，装没装由 [com.mine.minechat.core.workenv.linuxenv.RootfsDoctor] 判。
  */
 @Serializable
 data class WorkEnvMeta(
@@ -20,7 +22,6 @@ data class WorkEnvMeta(
     val name: String,
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
-    val rootfsId: String = "",
 )
 
 /** meta.json 读写：损坏 = null 不抛（列表跳过、详情报「已损坏」）；写 = 临时文件 + 原子替换。 */

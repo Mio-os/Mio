@@ -88,7 +88,7 @@ class McpServerDetailViewModel(
     fun onHeadersChange(value: String) = _uiState.update { it.copy(headersJson = value) }
 
     /**
-     * 启用开关：拨动即落库即生效（2026-10-07 对齐提供商详情开关，原「草稿随保存提交」退役）。
+     * 启用开关：拨动即落库即生效。
      * 从库里取**已存形态**回写开关——未保存的名称/地址草稿不掺入本次写库（保存时仍整体提交）；
      * 启用后立即重连探测，禁用即清空工具与连接状态（列表页 toggleServer 同款联动口径）。
      */

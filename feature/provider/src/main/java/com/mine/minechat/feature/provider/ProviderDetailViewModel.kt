@@ -32,7 +32,7 @@ private const val ConnectionTestMaxTokens = 16
 
 /** 提供商详情 VM：load 回填该提供商 + 归属模型；保存写回连接配置，增删改模型写回仓库；启用切换自列表页收编至此（删除留在列表页三点弹层）。
  *  格式（ProviderType）只读：创建即定型，本页无切换入口（见 `Provider` KDoc）。
- *  2026-10-22：底部动作圆接管保存/测试/获取/添加；连接测试 = 用**未保存草稿**配置 + 该提供商第一个 CHAT 模型发一条最小请求。 */
+ * 底部动作圆接管保存/测试/获取/添加；连接测试 = 用**未保存草稿**配置 + 该提供商第一个 CHAT 模型发一条最小请求。 */
 class ProviderDetailViewModel(
     private val providerRepo: ProviderRepository,
     private val modelRepo: ModelRepository,
@@ -100,7 +100,7 @@ class ProviderDetailViewModel(
     }
 
     /**
-     * 连接测试（2026-10-22）：用**未保存草稿**的地址/密钥/路径 + 该提供商**第一个 CHAT 模型**
+     * 连接测试：用**未保存草稿**的地址/密钥/路径 + 该提供商**第一个 CHAT 模型**
      * 发一条最小请求（`ping`，maxTokens=16），收到首个正文/完成即成功，按耗时回执。
      * 目的 = 配完当场发现不通，别等进会话才炸；不落库、不改任何配置。
      */
@@ -205,7 +205,7 @@ class ProviderDetailViewModel(
     }
 
     /** 保存连接配置；providerId 空（未 load）或地址/路径为空（校验未过）则视为失败。
-     *  校验通过即回写 savedName 快照（顶栏 logo/名称此刻才跟随更新，2026-09-18 用户拍板）。 */
+     * 校验通过即回写 savedName 快照。 */
     fun onSave(): Boolean {
         val s = _uiState.value
         if (s.providerId.isBlank()) {

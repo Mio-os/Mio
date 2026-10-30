@@ -16,7 +16,7 @@ import org.koin.androidx.compose.koinViewModel
  * Hanime1 工具设置页：Cookie 配置（被 Cloudflare 拦截时粘贴浏览器整串 Cookie）。
  * 入口 = 本地工具 → Hanime1 详情右上角设置按钮；以后该组的工具级配置都往本页加。
  *
- * 2026-10-27：Cookie 框改经 [ToolDescriptionCard]（自由容器卡片）——原 `CardGroup` 的
+ * Cookie 框改经 [ToolDescriptionCard]（自由容器卡片）——原 `CardGroup` 的
  * supporting 槽塞多行可编辑框，与本地工具详情页同因（页面能滚、框内拖不动）。
  */
 @Composable

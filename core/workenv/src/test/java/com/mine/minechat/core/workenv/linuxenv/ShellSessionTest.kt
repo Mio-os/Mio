@@ -47,7 +47,7 @@ class ShellSessionTest {
     }
 
     /**
-     * EOF 哨兵回归（2026-10-18 真机闪退：旧代码 finally 里 `lines.add(null)` 撞
+     * EOF 哨兵回归（真机闪退：旧代码 finally 里 `lines.add(null)` 撞
      * LinkedBlockingQueue 的 null 禁令 → NPE 炸读行守护线程 → 未捕获异常杀进程）。
      * 手法：起一个**立即退出**的真进程（EOF 必达）+ 全局未捕获钩子——旧代码此测必失败。
      * 仅 Windows 跑（cmd 即进程；非 Windows 环境性跳过，同模块 symlink 例先例）。

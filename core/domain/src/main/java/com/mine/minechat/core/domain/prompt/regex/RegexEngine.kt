@@ -80,7 +80,7 @@ data class RegexRunResult(
  *   $n+3 病理分支；命名组引用本身经 JVM get(name) 异常判定，精确；
  * - 异常分支 why=异常消息，跨语言文案不同，不进 golden。
  *
- * 文件与预算（2026-10-08 显示换肤通道 v2）：替换回调机件（applyMatches/buildReplacement/
+ * 文件与预算：替换回调机件（applyMatches/buildReplacement/
  * buildArgs/jsTruthy/filterString）迁 [RegexReplacement.kt] 原样存放（守单文件 300 行门），
  * 编译产物 + 进程级编译缓存归 [RegexPatternCache]（旧形态每条脚本每帧重编译）。预算可选：
  * 不传 = 现行行为逐字节不变（golden 契约），显示通道传 [RegexRunBudget.Display]，见

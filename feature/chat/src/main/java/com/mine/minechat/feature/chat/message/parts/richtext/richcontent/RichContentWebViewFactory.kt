@@ -19,7 +19,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * 共享 WebView 实例工厂（2026-10-11 自 [RichContentHost] 拆出守 300 硬门；行为零变）：
+ * 共享 WebView 实例工厂：
  * WebSettings 基线 = js 开、file/content 四关、`LOAD_NO_CACHE`、DomStorage 开、缩放开、下载一律拒。
  */
 @SuppressLint("SetJavaScriptEnabled")
@@ -28,7 +28,7 @@ internal fun createRichWebView(
     client: WebViewClientCompat,
 ): WebView {
     val view = WebView(appContext)
-    // **2026-10-15 修「激活层 vh=0 致选项列表塌 0」**（真机实证 + 外部评审对齐）：Chromium Android
+    // **修「激活层 vh=0 致选项列表塌 0」**（真机实证 + 外部评审对齐）：Chromium Android
     // WebView 在 **wrap_content 布局模式**下会把**排版视口高强制置 0**（AwLayoutSizer 的
     // forceZeroLayoutHeight；防「vh 依赖视口、视口依赖内容高」死循环）⇒ `100vh`/`vmin` 全解析成 0，
     // 而 `innerHeight`/`clientHeight`/`visualViewport`（可见侧）照常正常——两数分叉即本病的签名。
@@ -43,7 +43,7 @@ internal fun createRichWebView(
         ViewGroup.LayoutParams.MATCH_PARENT,
         ViewGroup.LayoutParams.MATCH_PARENT,
     )
-    // 绊线（2026-10-15）：上面这行若被谁删掉/被 Compose 换掉语义，此处当场报警而不是静默塌 vh。
+    // 绊线：上面这行若被谁删掉/被 Compose 换掉语义，此处当场报警而不是静默塌 vh。
     assertNotWrapContentHeight(view, owner = "createRichWebView")
     view.settings.apply {
         javaScriptEnabled = true // A 壳基线（JS 开；D10 基线：能力面四关 + 无缓存）
@@ -54,10 +54,10 @@ internal fun createRichWebView(
         @Suppress("DEPRECATION")
         allowUniversalAccessFromFileURLs = false
         cacheMode = WebSettings.LOAD_NO_CACHE
-        // DomStorage 开（2026-10-11 修订，D10 原口径「关」）：AI 交互页普遍用 localStorage 存
+        // DomStorage 开：AI 交互页普遍用 localStorage 存
         // 状态/初始化（关 ⇒ 首次访问即抛 SecurityError，页内脚本整条初始化链死——标签点不动真机
         // 实证）。源 = 本地虚拟域内存直供（壳域/卡片域，不出网不落盘，http 全拦）⇒ 无外泄面；
-        // 渲染会话同实例同域亦无污染面。**2026-10-12 P0**：卡片改住独立卡片域 ⇒ 与壳页存储隔离
+        // 渲染会话同实例同域亦无污染面。**P0**：卡片改住独立卡片域 ⇒ 与壳页存储隔离
         // （域隔离 storage，非路径隔离——同域不同路径仍共用一个 localStorage）。
         domStorageEnabled = true
         setSupportZoom(true) // 激活层双指缩放（A 类）
@@ -71,10 +71,10 @@ internal fun createRichWebView(
 }
 
 /**
- * **页内 console 汇点**（2026-10-12 P0 诊断补齐）：卡片 JS 的报错与资源加载失败此前**完全不可见**——
+ * **页内 console 汇点**：卡片 JS 的报错与资源加载失败此前**完全不可见**——
  * 宿主未建 `WebChromeClient`，页内 `console.error` 与浏览器自身的字体/资源告警都不进任何日志。
  *
- * 实证教训（2026-10-12）：Font Awesome 字体因 MIME 被判 `text/plain` 而被 Chromium 拒收，**786 个图标
+ * 实证教训：Font Awesome 字体因 MIME 被判 `text/plain` 而被 Chromium 拒收，**786 个图标
  * 全退化成叉框**，而**日志里一行都没有**——只能靠肉眼发现。补上本汇点后同类问题可被取证。
  *
  * 只记**错误与警告**（`console.log` 会淹没日志：卡片常打大量调试输出）；走 `MineLog.w`（房规：
@@ -94,7 +94,7 @@ private fun richConsoleClient(): WebChromeClient = object : WebChromeClient() {
 }
 
 /**
- * B 类激活层顶栏「外部浏览器打开」（2026-10-11 自宿主拆出；行为零变）：源码落 cache 临时文件 →
+ * B 类激活层顶栏「外部浏览器打开」：源码落 cache 临时文件 →
  * FileProvider content:// → 系统浏览器。失败不炸（日志）。
  */
 internal fun openHtmlInExternalBrowser(appContext: Context, scope: CoroutineScope, dirName: String, source: String) {

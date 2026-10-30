@@ -20,7 +20,7 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
 /**
- * 单选候选项行（绑定类弹窗统一行，2026-10-18 用户拍板「借双方优点」合成）：
+ * 单选候选项行：
  * 行首首字圆头像（[AvatarCircle]）+ 名称 + 行尾 [RadioButton] 单选圆圈
  * （选中 = 圆圈中心标记，非对勾）。整行可点，[onClick] 的提交语义由调用方
  * 自定义——点行暂选后「确定」提交（Tavern 绑定）或点选即生效（本地工具绑定）皆适用。

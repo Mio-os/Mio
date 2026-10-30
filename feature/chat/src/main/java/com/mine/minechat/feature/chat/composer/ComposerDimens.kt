@@ -5,7 +5,7 @@ import androidx.compose.ui.unit.dp
 /** 输入栏（composer/）共享尺寸：跨 ComposerBar / ComposerDecorPill / ComposerBottomRow 使用。 */
 internal object ComposerDimens {
     /**
-     * 输入栏统一边距（2026-10-25 用户拍板 15 → **10**）：气泡离屏幕左右 / 底部，
+     * 输入栏统一边距：气泡离屏幕左右 / 底部，
      * 同时也就是气泡内底部留白（胶囊底距）与底部按钮行的左右内距——
      * 模型图标离气泡左 10、发送按钮离气泡右 10，两者离气泡底也都是 10。
      * 气泡外沿比正文视口（`Dimens.spacingL` 16dp）每侧宽 6dp。

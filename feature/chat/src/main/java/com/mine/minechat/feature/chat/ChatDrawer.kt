@@ -40,8 +40,8 @@ import org.koin.compose.koinInject
 /**
  * 聊天页侧边栏：顶部助手切换器（下拉）→ 会话列表（置顶 / 时间分区，可滚动）→ 底部
  * 多选操作栏（多选态）/ 昼夜时钟卡（常态）。
- * **本栏不再有设置入口**（2026-09-23 用户明令删除那颗齿轮）：setting 归 home，设置唯一入口
- * 改为 home 底栏「设置」槽。旧底部 UserBar（资料页唯一入口）2026-09-24 移植出去——
+ * **本栏不再有设置入口**：setting 归 home，设置唯一入口
+ * 改为 home 底栏「设置」槽。旧底部 UserBar（资料页唯一入口）移植出去——
  * 迁至 home 设置页签顶部的用户头（feature/settings 的 SettingsUserHeader，跨模块故只作文字提及），
  * 腾出的常态底部同日换上昼夜时钟卡（[DayNightClock]，自 design/demo/time.html 主卡片移植）。
  * [active] = 抽屉开启（宿主传入 drawerState.isOpen）：抽屉关闭时面板仍保持合成，
@@ -49,7 +49,7 @@ import org.koin.compose.koinInject
  * 助手与会话从仓库（AssistantRepository / SessionRepository）读取，选中态走 ChatSelection。
  * 多选态（multiSelectMode / selectedIds）提升到此层，因为它同时决定顶部「已选择 N + 叉」、
  * 中部「列表勾选」、底部「置顶 / 删除」三处形态。
- * 2026-09-26 ④ B批拆包：顶部槽拆 [DrawerHeaderSlot]、底部多选操作栏（含按需求值 + 落库）拆
+ * ④ B批拆包：顶部槽拆 [DrawerHeaderSlot]、底部多选操作栏（含按需求值 + 落库）拆
  * [DrawerMultiSelectFooter]；主件只留收集 + 多选态 + 骨架编排（有效 99 → ~55）。
  */
 @Composable
@@ -108,9 +108,9 @@ fun ChatDrawer(
                     onExit = { multiSelectMode = false; selectedIds = emptySet() },
                 )
             } else {
-                // 常态底部 = 昼夜时钟卡（2026-09-24 顶替迁出的 UserBar；同日用户拍板：占满抽屉宽、
+                // 常态底部 = 昼夜时钟卡（顶替迁出的 UserBar；同日用户拍板：占满抽屉宽、
                 // 左右与底部严丝合缝零外距、只上两角圆）；active 门控 tick/呼吸动画。
-                // navigationBarsPadding（2026-09-25）：App 是 enableEdgeToEdge，卡贴物理底边会被
+                // navigationBarsPadding：App 是 enableEdgeToEdge，卡贴物理底边会被
                 // 系统导航条压住数字行——与 ComposerBar 同款防护，抬到可用区底边（贴底语义随之
                 // 从「物理底边」改判「可用区底边」，导航条下方露抽屉 Surface 底色）
                 DayNightClock(active = active, modifier = Modifier.navigationBarsPadding())
@@ -120,7 +120,7 @@ fun ChatDrawer(
 }
 
 /**
- * 抽屉顶部槽（2026-09-26 ④ B批拆包自 [ChatDrawer]）：多选态 = 「已选择 N + 叉」，常态 = 助手切换器。
+ * 抽屉顶部槽：多选态 = 「已选择 N + 叉」，常态 = 助手切换器。
  * selection 注入下沉本件（onSelect = selection::selectAssistant），语义与原主件分支逐字一致。
  */
 @Composable
@@ -147,15 +147,15 @@ private fun DrawerHeaderSlot(
 }
 
 /**
- * 抽屉底部多选操作栏（2026-09-26 ④ B批拆包自 [ChatDrawer]）：置顶语义按需求值 + 置顶 / 删除落库
+ * 抽屉底部多选操作栏：置顶语义按需求值 + 置顶 / 删除落库
  * （scope/sessionRepo/selection 注入下沉本件；仅多选分支合成 = 原「按需求值」护栏由构造保证）。
  *
  * 底部「置顶 / 取消置顶」动态语义：全选中都置顶 → 取消置顶；含任一未置顶 → 置顶（已置顶点击不变由 SQL 保证）。
- * 2026-09-25 收口：原先无条件 `items.filterIsInstance{}.map{}` 提取全部会话 + 每次重组再 filter 一遍，
+ * 收口：原先无条件 `items.filterIsInstance{}.map{}` 提取全部会话 + 每次重组再 filter 一遍，
  * 每次 items 发射（每次生成完成 / 删消息 touch）都跑 O(全部会话) 并分配新 List；
  * 而这两个值**只在多选态被消费** ⇒ 非多选态纯浪费，改为按需求值。
  *
- * 2026-09-25 修「多选删不掉」：selectedIds 是可变快照态，launch 的协程体
+ * 修「多选删不掉」：selectedIds 是可变快照态，launch 的协程体
  * 经 AndroidUiDispatcher 调度、**晚于**同步执行的 [onExit]（其内清空 selectedIds）
  * 才跑——协程里再读 selectedIds 恒为空集，delete(emptyList()) 被仓库静默
  * 早退吞掉。故必须在 launch 之前同步快照 ids/allPinned，协程只用快照。

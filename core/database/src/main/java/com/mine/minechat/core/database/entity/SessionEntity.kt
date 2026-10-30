@@ -38,7 +38,7 @@ data class SessionEntity(
      */
     @ColumnInfo(name = "origin_message_id") val originMessageId: String? = null,
     /**
-     * ⚠ 2026-10-26（v41）：配置快照**已迁出本表**——`config` 列退役，落到 `config_snapshot` 表
+     * ⚠（v41）：配置快照**已迁出本表**——`config` 列退役，落到 `config_snapshot` 表
      * （`scope = 'SESSION'`, `owner_id = 本会话 id`）。领域侧 `ChatSession.config` 保留为投影，
      * 由 `SessionRepositoryImpl` 读会话时从配置表填充。
      */

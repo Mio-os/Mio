@@ -9,7 +9,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 
 /**
- * 主页转场锚点（**Container Transform 同款**，2026-10-23 用户拍板：焦点缩放 → 容器变换——
+ * 主页转场锚点（**Container Transform 同款**，用户拍板：焦点缩放 → 容器变换——
  * 形状自胶囊矩形〔bounds+圆角〕逐帧 morph 至全屏，内容交叉淡化；参照 AOSP `TransitionAnimator`
  * 与 MDC `MaterialContainerTransform`，参照库拉于 D:\Mine）。
  *

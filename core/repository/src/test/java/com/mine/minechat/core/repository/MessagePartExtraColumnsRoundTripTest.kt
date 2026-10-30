@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
 /**
- * `message_part.tool_call_id` / `message_part.signature` 两列往返保真（2026-10-28 结构化历史 B 轮）。
+ * `message_part.tool_call_id` / `message_part.signature` 两列往返保真。
  *
  * 这两列不是装饰：跨任务原样回传时，
  *  - `tool_call_id` 是 `tool_use ↔ tool_result` 的**唯一配对键**（三家协议都靠它认对，缺了即配对失败）；

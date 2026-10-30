@@ -29,9 +29,9 @@ import org.koin.androidx.compose.koinViewModel
  * 顺序 ①预设 ②世界书 ③正则，样式对齐助手设定的背景图选择气泡（宽胶囊、未选为空）。
  * 1:1:1 语义——一个助手绑一个全局预设 + 挂一个全局世界书 + 挂一个全局正则，
  * 弹窗只列全局库。点气泡 → 居中选择弹窗（点行暂选、「确定」提交换绑，VM 即时 upsert
- * 无保存按钮）；长按已绑定气泡行 → ConfirmDeleteDialog 解绑（2026-09-18 拍板，
+ * 无保存按钮）；长按已绑定气泡行 → ConfirmDeleteDialog 解绑（拍板，
  * 与背景图长按移除同一套交互，弹窗内「清除绑定」行已退役）。
- * 2026-09-26 ④ B批拆包：picker/解绑两弹层宿主整迁 component/TavernBindingDialogs.kt
+ * ④ B批拆包：picker/解绑两弹层宿主整迁 component/TavernBindingDialogs.kt
  * （主件有效 84 → ~44，同文件拆会顶破 Screen 200 行门），BindingKind 随迁（private→internal）。
  */
 @Composable

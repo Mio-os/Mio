@@ -36,7 +36,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 任意会话一轮生成的无头实现（2026-10-25 子代理方案 A）。
+ * 任意会话一轮生成的无头实现。
  *
  * 与主聊天**共用同一个** [ChatGenerationRunner]：ST/简单路线、会话配置快照、工具回环、
  * usage/统计、落库与中断语义全部继承；只把「目标会话 / 模型 / 工具组 / 思考档」换成入参

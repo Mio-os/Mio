@@ -6,10 +6,10 @@ package com.mine.minechat.core.model
  * 已接入：markdown / latex / html（渲染组）由 chat 渲染层消费（html = 原生 HTML 标签白名单渲染，
  * **≠ [richHtml]**——后者管代码块 B 类富渲染，坑点 #15 两门各管各的）；
  * mermaid / richHtml（渲染组，富内容渲染 T8 接线：A 类图表门 / B 类代码块 HTML 门，出厂双关 =
- * 待裁 #6 裁定 2026-10-10「默认保守」）由 chat 消息侧富内容路由消费；
+ * 待裁 #6 裁定「默认保守」）由 chat 消息侧富内容路由消费；
  * 展示组（userAvatar / messageBubble / assistantHeader /
  * dateTime / tokenStats / foldThinking）由 chat 消息头部 / 气泡 / 统计行 / 思考折叠消费；
- * restoreLastSession（交互组，2026-09-21）由 app 启动恢复链消费（BootstrapService：开 = 回到退出前
+ * restoreLastSession由 app 启动恢复链消费（BootstrapService：开 = 回到退出前
  * 会话，关 = 懒播种新聊天态，两态都不建空会话）；
  * 其余各项（autoScroll / haptic / navButton / httpBody）仍仅「落盘、未接入」。
  */

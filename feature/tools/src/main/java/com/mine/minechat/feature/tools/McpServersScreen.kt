@@ -36,7 +36,7 @@ import org.koin.androidx.compose.koinViewModel
 import java.util.UUID
 
 /**
- * MCP 服务器管理：公共 EntityCard 一级列表（2026-10-07 对齐提供商/助手/预设形态收编，
+ * MCP 服务器管理：公共 EntityCard 一级列表（对齐提供商/助手/预设形态收编，
  * 原 CardGroup + 行内开关退役）+ 右上「添加」+ 行尾三点弹层（删除动作，公共
  * EntityActionSheet + ConfirmDeleteDialog）；启用开关收进详情页（拨动即落库）；
  * 行首两态图标逻辑不变：**实心 = 启用且已连接，描边 = 其余（未启用/未连上/探测中）**。
@@ -111,7 +111,7 @@ fun McpServersScreen(
 }
 
 @Composable
-private fun McpServersContent(
+internal fun McpServersContent(
     servers: List<McpServer>,
     connectionStates: Map<String, McpConnectionState>,
     toolCounts: Map<String, Int>,
@@ -119,8 +119,14 @@ private fun McpServersContent(
     onAddClick: () -> Unit,
     onServerClick: (String) -> Unit,
     onMoreClick: (McpServer) -> Unit,
+    /** true = 嵌入页签（不套 SettingsPage 骨架，只出列表体）。 */
+    embedded: Boolean = false,
 ) {
-    // 「添加」在顶栏右上角（同提供商列表页 +）；空态走 EmptyStateHint 双轴居中（2026-10-02
+    if (embedded) {
+        McpServersBody(servers, connectionStates, toolCounts, onAddClick, onServerClick, onMoreClick)
+        return
+    }
+    // 「添加」在顶栏右上角（同提供商列表页 +）；空态走 EmptyStateHint 双轴居中
     // 空态统一批保留）。contentScrollable 恒 false：非空 = LazyColumn 自持滚动（同提供商
     // Reorderable 模式），空 = 骨架高度有界让空态撑满居中
     SettingsPage(
@@ -136,29 +142,42 @@ private fun McpServersContent(
         },
         contentScrollable = false,
     ) {
-        if (servers.isEmpty()) {
-            EmptyStateHint(
-                text = stringResource(R.string.tools_mcp_empty),
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = Dimens.spacingL),
-                verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
-            ) {
-                items(servers, key = { it.id }) { server ->
-                    // 实心 = 启用且已连接；描边 = 未启用（即使连上）或启用未连上（逻辑不变）
-                    val connected =
-                        server.enabled && connectionStates[server.id] == McpConnectionState.Connected
-                    EntityCard(
-                        title = server.name,
-                        subtitle = mcpSubtitle(server, toolCounts),
-                        onClick = { onServerClick(server.id) },
-                        leading = { McpStatusIcon(connected = connected) },
-                        onMore = { onMoreClick(server) },
-                    )
-                }
+        McpServersBody(servers, connectionStates, toolCounts, onAddClick, onServerClick, onMoreClick)
+    }
+}
+
+/** MCP 列表体（无骨架，供独立页与「工具集合」页签共用）。 */
+@Composable
+internal fun McpServersBody(
+    servers: List<McpServer>,
+    connectionStates: Map<String, McpConnectionState>,
+    toolCounts: Map<String, Int>,
+    onAddClick: () -> Unit,
+    onServerClick: (String) -> Unit,
+    onMoreClick: (McpServer) -> Unit,
+) {
+    if (servers.isEmpty()) {
+        EmptyStateHint(
+            text = stringResource(R.string.tools_mcp_empty),
+            modifier = Modifier.fillMaxSize(),
+        )
+    } else {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = Dimens.spacingL, bottom = Dimens.segmentTabClearance),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+        ) {
+            items(servers, key = { it.id }) { server ->
+                // 实心 = 启用且已连接；描边 = 未启用（即使连上）或启用未连上（逻辑不变）
+                val connected =
+                    server.enabled && connectionStates[server.id] == McpConnectionState.Connected
+                EntityCard(
+                    title = server.name,
+                    subtitle = mcpSubtitle(server, toolCounts),
+                    onClick = { onServerClick(server.id) },
+                    leading = { McpStatusIcon(connected = connected) },
+                    onMore = { onMoreClick(server) },
+                )
             }
         }
     }

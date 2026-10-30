@@ -14,7 +14,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * 池装配契约（用户 2026-10-23 裁定的格式）：
+ * 池装配契约：
  *  - 只收 `pinned = true` 的文件；
  *  - **只放 body**，不加标题、不加分隔标签；
  *  - 多文件用空行（`\n\n`）分隔；

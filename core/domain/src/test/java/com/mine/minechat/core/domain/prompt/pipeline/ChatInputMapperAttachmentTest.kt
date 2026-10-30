@@ -8,7 +8,7 @@ import java.io.File
 import java.net.URI
 
 /**
- * [ChatInputMapper] 文档附件 url 解码对拍台（2026-09-26 性能债务 #18）。
+ * [ChatInputMapper] 文档附件 url 解码对拍台。
  *
  * 落库 url = `Uri.fromFile(file).toString()` 的**百分号转义形态**：物理名 =
  * `upload_<毫秒>_<盐>.<原扩展名>`，原扩展名取自用户文件名，可为中文/带空格

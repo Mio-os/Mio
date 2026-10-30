@@ -21,13 +21,6 @@ class WorkEnvRepositoryImpl(private val engine: WorkEnvEngine) : WorkEnvReposito
         withContext(Dispatchers.IO) { engine.store.rename(id, name) }
     }
 
-    override suspend fun setRootfsId(id: String, rootfsId: String) {
-        withContext(Dispatchers.IO) { engine.store.setRootfsId(id, rootfsId) }
-    }
-
-    override suspend fun getRootfsId(id: String): String? =
-        withContext(Dispatchers.IO) { engine.store.metaFor(id)?.rootfsId }
-
     override suspend fun delete(id: String) {
         withContext(Dispatchers.IO) { engine.store.delete(id) }
     }

@@ -37,7 +37,7 @@ private val docIndexingStrokeWidth = 2.dp
 
 /**
  * 文件 TAB：陈旧块提示（可重建）+ 文档卡片列表（滑动删除，失败可重试）。
- * 「添加文件」入口 = 宿主顶栏右上「+」（仅本页签显示，预设详情批二同款——2026-10-07
+ * 「添加文件」入口 = 宿主顶栏右上「+」（仅本页签显示，预设详情批二同款——
  * 用户拍板；此前底部通栏钮、区块头右侧钮两形态均即日退役）。
  * 无状态纯渲染，事件全部回调上抛。
  */
@@ -50,7 +50,7 @@ internal fun KnowledgeFilesTab(
     onRebuildClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // 空态双轴居中（2026-10-02 统一批）：宿主经 weight(1f) 给足有界高度，EmptyStateHint
+    // 空态双轴居中：宿主经 weight(1f) 给足有界高度，EmptyStateHint
     // 的 Box 在其中居中；添加入口在顶栏右上「+」，空态下依然可及
     if (docs.isEmpty() && staleCount == 0) {
         EmptyStateHint(

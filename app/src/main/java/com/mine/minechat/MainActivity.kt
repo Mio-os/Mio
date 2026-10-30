@@ -28,7 +28,7 @@ import org.koin.android.ext.android.getKoin
 class MainActivity : ComponentActivity() {
 
     /**
-     * 通知深链待办会话（2026-09-25 Phase 2）：`minechat://chat/{sid}` 解出的 id，交导航壳消费后置空。
+     * 通知深链待办会话：`minechat://chat/{sid}` 解出的 id，交导航壳消费后置空。
      * 用 [mutableStateOf] 而非 Flow：消费者是组合内的 `LaunchedEffect` 键，读写都在主线程。
      */
     private val deepLinkSessionId = mutableStateOf<String?>(null)
@@ -67,13 +67,18 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightNavigationBars = !darkTheme
                 }
             }
+            // 滚动回弹开关（effectSettings 已由 EffectMirror 提供同步快照 ⇒ 首帧即真值，不闪）
+            val effectSettings by settingsRepository.effectSettings.collectAsStateWithLifecycle(
+                initialValue = settingsRepository.effectSettingsSnapshot(),
+            )
             MineChatTheme(
                 themeId = themeSettings.themeId,
                 darkTheme = darkTheme,
                 dynamicColor = themeSettings.dynamicColor,
                 customThemes = themeSettings.customThemes,
+                scrollBounce = effectSettings.scrollBounce,
             ) {
-                // TTFD 信号（2026-10-05，Baseline Profile / macrobenchmark 消费）：首内容帧 = 聊天页骨架 +
+                // TTFD 信号：首内容帧 = 聊天页骨架 +
                 // 恢复链 pop-in 开始（见 BootstrapService）。reportFullyDrawn 全程只报一次
                 // （LaunchedEffect(Unit) 保证）；withFrameNanos 等本帧提交完成后再报，避免「绘制未落屏就报」。
                 // 更深的「消息列表恢复完成」信号将来需要时从 feature:chat 拍板再接，当前口径如实 = 首帧。
@@ -81,7 +86,7 @@ class MainActivity : ComponentActivity() {
                     withFrameNanos { }
                     reportFullyDrawn()
                 }
-                // 提示条全局单宿主（2026-10-26）：唯一一份 AppSnackbarState + 唯一宿主，
+                // 提示条全局单宿主：唯一一份 AppSnackbarState + 唯一宿主，
                 // 挂在导航容器之外 ⇒ 参照系恒为整个窗口，换页不重挂（详见 AppSnackbarRoot）
                 AppSnackbarRoot {
                     SelectionRepairEffect()   // 选中助手悬空自愈（库被清/助手重建后配置各面全空）

@@ -22,9 +22,9 @@ import com.mine.minechat.feature.home.R
 private val homeTitleGap = 20.dp   // 品牌标题「MineChat」↔ 统计面板
 
 /**
- * 主页页签内容（2026-09-23 由 `HomeScreenContent` 拆出）：品牌标题「MineChat」+ [HomeStatsPanel]。
+ * 主页页签内容：品牌标题「MineChat」+ [HomeStatsPanel]。
  *
- * 自 2026-09-23「setting 归 home」起，home 是双页签容器（[com.mine.minechat.feature.home.HomeTab]），
+ * 自「setting 归 home」起，home 是双页签容器（[com.mine.minechat.feature.home.HomeTab]），
  * 本组件只画**主页那一个页签**的内容——底栏与页签滑动归容器
  * （[com.mine.minechat.feature.home.HomeScreen] 的 `HomeFamilyContent`），本组件零转场/零底栏感知。
  *

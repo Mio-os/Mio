@@ -18,7 +18,7 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
  * [label] 浮动标签、[placeholder] 占位提示均可选（各调用点二选一或都不用）。
  * 文案全参数化，零业务逻辑；文本草稿由调用方持有（或在其薄包装内自持），本组件无状态。
  * 两次法则：背景图 URL 输入 / 会话重命名 / 正则组重命名三份同构私有副本 →
- * 上提归一（2026-09-18）。多行编辑（消息编辑弹窗）不属本组件形态，不收编。
+ * 上提归一。多行编辑（消息编辑弹窗）不属本组件形态，不收编。
  */
 @Composable
 fun TextInputDialog(

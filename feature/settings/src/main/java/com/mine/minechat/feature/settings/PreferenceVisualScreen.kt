@@ -29,7 +29,7 @@ import org.koin.androidx.compose.koinViewModel
  * 字体 = 字体家族（右侧值胶囊显示当前选中组名）+ 字体大小（值胶囊显示字号、滚轮选）+ 字体粗细（值胶囊显示中文叫法）。
  * ⚠ 字体分区整组仅落盘、未接线到消息渲染（接线前调节无效果）。
  *
- * 2026-09-26 ④ A批拆包：三个分区气泡 + 值胶囊等实现件挪 `component/PreferenceVisualGroups.kt`
+ * ④ A批拆包：三个分区气泡 + 值胶囊等实现件挪 `component/PreferenceVisualGroups.kt`
  * （提取后本文件撞 300 有效行文件闸），本页只留 Screen 接线、字号/字重滚轮弹窗与骨架分发。
  */
 @Composable
@@ -52,12 +52,14 @@ fun PreferenceVisualScreen(
         messageAnimation = uiState.messageAnimation,
         glassBlur = uiState.glassBlur,
         sidebarMode = uiState.sidebarMode,
+        scrollBounce = uiState.scrollBounce,
         onBack = onBack,
         onDynamicColorToggle = viewModel::onDynamicColorToggle,
         onAvatarSurgeToggle = viewModel::onAvatarSurgeToggle,
         onMessageAnimationToggle = viewModel::onMessageAnimationToggle,
         onGlassBlurToggle = viewModel::onGlassBlurToggle,
         onSidebarModeSelect = viewModel::onSidebarModeSelect,
+        onScrollBounceToggle = viewModel::onScrollBounceToggle,
         onThemeConfigClick = onThemeConfigClick,
         onFontConfigClick = onFontConfigClick,
         onFontSizeClick = { showFontSizeSheet = true },
@@ -103,12 +105,14 @@ private fun PreferenceVisualScreenContent(
     messageAnimation: Boolean,
     glassBlur: Boolean,
     sidebarMode: SidebarMode,
+    scrollBounce: Boolean,
     onBack: () -> Unit,
     onDynamicColorToggle: (Boolean) -> Unit,
     onAvatarSurgeToggle: (Boolean) -> Unit,
     onMessageAnimationToggle: (Boolean) -> Unit,
     onGlassBlurToggle: (Boolean) -> Unit,
     onSidebarModeSelect: (SidebarMode) -> Unit,
+    onScrollBounceToggle: (Boolean) -> Unit,
     onThemeConfigClick: () -> Unit,
     onFontConfigClick: () -> Unit,
     onFontSizeClick: () -> Unit,
@@ -137,10 +141,12 @@ private fun PreferenceVisualScreenContent(
             messageAnimation = messageAnimation,
             glassBlur = glassBlur,
             sidebarMode = sidebarMode,
+            scrollBounce = scrollBounce,
             onAvatarSurgeToggle = onAvatarSurgeToggle,
             onMessageAnimationToggle = onMessageAnimationToggle,
             onGlassBlurToggle = onGlassBlurToggle,
             onSidebarModeSelect = onSidebarModeSelect,
+            onScrollBounceToggle = onScrollBounceToggle,
         )
     }
 }
@@ -159,12 +165,14 @@ private fun PreferenceVisualScreenPreview() {
             messageAnimation = true,
             glassBlur = false,
             sidebarMode = SidebarMode.Overlay,
+            scrollBounce = false,
             onBack = {},
             onDynamicColorToggle = {},
             onAvatarSurgeToggle = {},
             onMessageAnimationToggle = {},
             onGlassBlurToggle = {},
             onSidebarModeSelect = {},
+            onScrollBounceToggle = {},
             onThemeConfigClick = {},
             onFontConfigClick = {},
             onFontSizeClick = {},

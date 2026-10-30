@@ -14,7 +14,7 @@ import java.nio.file.Paths
  * - [normalizeTarPath] 拒 `..` 段与绝对路径条目（抛 [TarExtractException]）；
  * - safeResolve canonical 前缀校验（复用 [PathGuard.isInside]，防兄弟前缀欺骗）；
  * - symlink 目标 canonical 后必须仍在根内（解链防「先建跳板再逃逸」），逃逸 = 拒收；
- *   **绝对目标按 chroot 语义以根树重解读并相对化落链**——2026-10-05 真镜像实锤：Alpine
+ * **绝对目标按 chroot 语义以根树重解读并相对化落链**——真镜像实锤：Alpine
  *   306/335 条 symlink 是 `bin/sh → /bin/busybox` 绝对形，一刀切跳过会吃空 bin/ ⇒ Doctor
  *   永判「bin/sh 缺失」；相对化后宿主侧 isFile 可穿链（Doctor 判据）、chroot 内语义等价、树自包含。
  *
@@ -80,7 +80,7 @@ object TarGzExtractor {
         val link = entry.linkName.trim()
         if (link.isEmpty()) throw TarExtractException("symlink 目标为空: $rel")
         // 绝对目标一律按根重锚（chroot 语义 /x ≡ 根内 x）：Alpine 真镜像 306/335 条 symlink
-        // 都是 /bin/busybox 类绝对形，一刀切跳过会吃空 bin/（2026-10-05 真机「永判损坏」根因）。
+        // 都是 /bin/busybox 类绝对形，一刀切跳过会吃空 bin/。
         val relative = !link.startsWith("/")
         val parent = target.parentFile ?: rootCanon
         val resolved = if (relative) {

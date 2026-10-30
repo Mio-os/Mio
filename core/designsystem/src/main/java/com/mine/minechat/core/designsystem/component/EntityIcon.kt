@@ -26,7 +26,7 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 /**
  * 实体图标（全项目列表行首统一分发器）：[Dimens.entityIconBase] 圆底盘 + [Dimens.entityIconSize] 图标，三级分发——
  *  1. [image] 非空且像图片引用 → 真实头像（Crop 圆形铺满底盘，助手列表）；
- *  2. [type] 非空且品牌 SVG 命中（[BrandIconResolver]）→ **透明底盘** + 等比 Fit 品牌 logo（提供商/模型，2026-09-18 用户拍板去圆盘底色）；
+ * 2. [type] 非空且品牌 SVG 命中（[BrandIconResolver]）→ **透明底盘** + 等比 Fit 品牌 logo；
  *  3. 其余 → **透明底盘** + 名称首字符自然字号居中（预设/世界书/正则/知识库/工具等），字色 onSecondaryContainer。
  * [EntityCard] 的内置默认行首即本组件（以 title 作名称）；非 EntityCard 场景（如 [ModelCard]）直接调用。
  */

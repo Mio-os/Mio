@@ -109,7 +109,7 @@ internal object GeminiStreamFormat : ChatStreamFormat {
                         })
                     })
                     message.role == "tool" -> add(buildJsonObject {
-                        // **role 必须是 "user"**（2026-10-13 真机实证）：Gemini 只认
+                        // **role 必须是 "user"**：Gemini 只认
                         // SYSTEM/USER/MODEL 等，写 "function" 直接 400 —
                         // 「Role 'function' is not supported. Please use a valid role: SYSTEM, ..., USER, MODEL, USER.」
                         put("role", "user")
@@ -154,7 +154,7 @@ internal object GeminiStreamFormat : ChatStreamFormat {
     /**
      * `candidates[0].content.parts[].functionCall` 完整到达（无 id，用 name 作关联键）。
      *
-     * **thoughtSignature 同步收下**（2026-10-13）：签名与 `functionCall` 同级挂在 part 上，Gemini 3 对**当前 turn 内**
+     * **thoughtSignature 同步收下**：签名与 `functionCall` 同级挂在 part 上，Gemini 3 对**当前 turn 内**
      * 每个 functionCall 强制校验，漏传即 400（`... is missing a thought_signature`）。并行调用时**只有第一个** FC part
      * 带签名，其余为 null；顺序多步则每步各带一个。
      *

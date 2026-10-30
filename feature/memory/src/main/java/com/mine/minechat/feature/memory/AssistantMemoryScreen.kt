@@ -115,6 +115,9 @@ private fun AssistantMemoryScreenPreview() {
             onOrganize = {},
             organizeLabel = "沉淀角色记忆",
             onShowHistory = {},
+            onTogglePin = { _, _ -> },
+            onMove = { _, _ -> },
+            onDragFinished = {},
         )
     }
 }

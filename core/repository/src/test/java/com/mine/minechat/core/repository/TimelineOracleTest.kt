@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * 新旧实现**逐项对拍**：O(n) 重写的语义保真证据（2026-09-25 性能整改）。
+ * 新旧实现**逐项对拍**：O(n) 重写的语义保真证据。
  *
  * [legacyFlatten] / [legacyVersions] 是整改前 `MessageRepositoryImpl` 内的旧算法**逐字副本**，
  * 只作 oracle 只读使用、**永不修改**（要改先问：是不是新实现错了？）。

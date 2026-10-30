@@ -6,7 +6,7 @@ import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.UserProfile
 
 /**
- * [Assistant] ↔ 角色卡字段的**唯一映射点**（2026-10-20 收口：此前 16 字段映射在
+ * [Assistant] ↔ 角色卡字段的**唯一映射点**（收口：此前 16 字段映射在
  * AssistantViewModel.onCreateFromCard / AssistantEditViewModel.onImportCard /
  * CharacterCardWriter.dataOf 三处手抄，外加 ChatPromptAssembler.cardOf 十字段与
  * ChatGreetingSeeder.resolveMacros 宏上下文两处部分拷贝——五处各自演化即漂移温床）。

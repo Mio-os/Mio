@@ -35,7 +35,7 @@ private val entryIconSize = 20.dp
 
 /**
  * 文件页签：面包屑（横向滚动，点击回跳；-1 = 根）+ 条目列表。
- * 「导入文件」入口 = 宿主顶栏右上「+」（仅本页签显示，预设详情批二同款——2026-10-07
+ * 「导入文件」入口 = 宿主顶栏右上「+」（仅本页签显示，预设详情批二同款——
  * 用户拍板；原底部通栏钮〔与悬浮药丸 Z 轴重叠〕、面包屑行右侧钮两形态均即日退役）。
  * 目录下钻 / 文件点击进预览 / 三点转动作弹层（删除转确认，EntityActionSheet 标准）；
  * 空目录仍显示面包屑（能退得回去、顶栏能导入）。
@@ -85,7 +85,15 @@ internal fun WorkEnvFilesTab(
     }
 }
 
-/** 面包屑行：「工作区 / a / b」，末段 = 当前目录（onSurface 不可点），祖先段 primary 可点回跳。 */
+/**
+ * 面包屑行 = **容器绝对路径**，紧凑无空格、**分段可点**：
+ * 根 `/`；`workspace` 下 `/workspace`；`workspace/docs` 下 `/workspace/docs`。
+ *
+ * 实现 = **根斜杠 `"/"` 单独一段（恒显示、可点回容器根）**，子段只放段名，
+ * 段与段之间按需插一个斜杠（首段紧跟根斜杠，不另补）⇒ 拼出来是 `/workspace/docs`，
+ * **绝不出现 `//`**（旧版根段 `/` + 子段自带前导 `/` 会拼成 `/ /lib/apk`）。
+ * 每段各自 `clickable`：点根斜杠回 `/`、点中间段回该层，末段 = 当前目录不可点。
+ */
 @Composable
 private fun WorkEnvBreadcrumb(
     breadcrumb: List<String>,
@@ -98,8 +106,10 @@ private fun WorkEnvBreadcrumb(
             .padding(bottom = Dimens.spacingS),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // 根斜杠：**恒显示且可点回容器根**。它自己就是路径起点，
+        // 子段不再补前导斜杠（否则「/」+「/lib」拼成「//」，即用户报的 `/ /lib/apk`）。
         Text(
-            text = stringResource(R.string.workenv_breadcrumb_root),
+            text = "/",
             style = MaterialTheme.typography.labelLarge,
             color = if (breadcrumb.isEmpty()) {
                 MaterialTheme.colorScheme.onSurface
@@ -108,25 +118,29 @@ private fun WorkEnvBreadcrumb(
             },
             modifier = Modifier.clickable(enabled = breadcrumb.isNotEmpty()) { onBreadcrumbClick(-1) },
         )
+        // 子段：首段直接贴根斜杠（无空格无额外斜杠），后续段各自前缀 `/`
         breadcrumb.forEachIndexed { index, name ->
-            Text(
-                text = " / ",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            val isLast = index == breadcrumb.lastIndex
+            if (index > 0) {
+                Text(
+                    text = "/",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Text(
                 text = name,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (index == breadcrumb.lastIndex) {
+                color = if (isLast) {
                     MaterialTheme.colorScheme.onSurface
                 } else {
                     MaterialTheme.colorScheme.primary
                 },
-                modifier = Modifier.clickable(enabled = index != breadcrumb.lastIndex) { onBreadcrumbClick(index) },
+                modifier = Modifier.clickable(enabled = !isLast) { onBreadcrumbClick(index) },
             )
         }
     }
-}
+    }
 
 @Preview(showBackground = true)
 @Composable

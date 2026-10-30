@@ -20,7 +20,7 @@ import com.mine.minechat.feature.chat.R
  * 弹窗不关可连续调档；「完成」= 收弹窗。#54 D1：旧「详细」跳助手思考子页的入口已整链拔除
  * ——面板所有编辑全会话化，深度编辑（模板/档位表）归助手详情入口。
  *
- * 2026-10-26：工具去向弹窗（`ToolsChooserDialog`）**已删**——「工具」块改单击直接右滑进
+ * 工具去向弹窗（`ToolsChooserDialog`）已删——「工具」块改单击直接右滑进
  * [ToolsDetailPage]，页内底部药丸页签条切「本地工具 / MCP」。
  */
 @Composable

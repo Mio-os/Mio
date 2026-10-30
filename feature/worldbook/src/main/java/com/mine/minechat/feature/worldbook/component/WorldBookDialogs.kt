@@ -19,8 +19,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 
 /**
- * 列表三点操作（委托公共 EntityActionSheet，2026-09-18 上提归一）：导出 / 删除，首字头像头。
- * 导出 = 独立 lorebook JSON（往返无损，2026-10-02）。
+ * 列表三点操作：导出 / 删除，首字头像头。
+ * 导出 = 独立 lorebook JSON。
  * 书级启用开关已退役（休眠字段无 UI）——全局书用不用由助手绑定/解绑决定。
  */
 @Composable
@@ -57,7 +57,7 @@ internal fun WorldBookActionSheet(
  * PresetCreateDialogHost 同款，导入全程无静默失败。
  * 弹窗随 [visible] 进出组合，关闭即丢弃名称草稿（Screen 只持布尔）。
  * [onImport] 第二参 = 弹窗名称草稿（JSON 无 name 时的回落名）。
- * 弹窗本体 = 公共 CreateImportDialog（2026-09-18 上提归一，私有副本已删）。
+ * 弹窗本体 = 公共 CreateImportDialog。
  */
 @Composable
 internal fun WorldBookCreateDialogHost(

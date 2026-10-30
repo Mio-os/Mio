@@ -3,6 +3,10 @@ package com.mine.minechat.feature.tools.navigation
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
 
+/** 「工具集合」页（本地工具 + MCP 合并，底部药丸两段）：设置「功能配置 → 工具集合」进入。 */
+@Serializable
+data object ToolsHubRoute : NavKey
+
 /** 本地工具列表页（按工具类型分区）：从设置「功能配置 → 本地工具」进入。 */
 @Serializable
 data object LocalToolsRoute : NavKey
@@ -34,7 +38,7 @@ data class AssistantLocalToolsRoute(val assistantId: String) : NavKey
 @Serializable
 data class AssistantMcpToolsRoute(val assistantId: String) : NavKey
 
-// 2026-10-26 退役：会话级两个整页路由（SessionLocalToolsRoute / SessionMcpToolsRoute）——
+// 退役：会话级两个整页路由（SessionLocalToolsRoute / SessionMcpToolsRoute）——
 // 入口已并入聊天配置弹窗「工具」详情页（页内底部两页签，默认本地工具），
 // 内容件 `SessionLocalToolsBody` / `SessionMcpToolsBody` 由 app 薄壳以 slot 注入（禁止 feature 互依赖）。
 // 删除即裁掉一条死导航：`backStack.add(SessionLocalToolsRoute)` 全仓已无调用点。

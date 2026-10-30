@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * [protectFenceLines] 单测（2026-10-12 真机症状根修）：
+ * [protectFenceLines] 单测：
  * HTML 块（type 6/7）止于空行，会吞掉紧随的围栏行 ⇒ 前段纯文本 + 无语言缩进代码块 + 尾围栏字面量。
  */
 class MarkdownFenceProtectTest {
@@ -63,7 +63,7 @@ class MarkdownFenceProtectTest {
 
 /**
  * 裸围栏 HTML 文档嗅探（[looksLikeHtmlDocument]）变体覆盖：
- * 2026-10-12 变体扫描暴露的三类漏判——前导注释、doctype 后多空格、BOM——均已吸收。
+ * 变体扫描暴露的三类漏判——前导注释、doctype 后多空格、BOM——均已吸收。
  */
 class HtmlDocumentSniffTest {
 

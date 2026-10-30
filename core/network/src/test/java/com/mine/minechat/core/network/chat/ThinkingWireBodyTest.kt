@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * 三协议思考注入的**请求体**回归（2026-10-13 真机 400 的直接钉板）。
+ * 三协议思考注入的**请求体**回归。
  *
  * 事故：思考档位选中非「关闭」时，`ThinkingConfig.buildExtraBody()` 产出 OpenAI 口味的顶层
  * `reasoning_effort`，被 `deepMerge` 原样并进 **Gemini** 请求体顶层。`GenerateContentRequest` 没有这个字段

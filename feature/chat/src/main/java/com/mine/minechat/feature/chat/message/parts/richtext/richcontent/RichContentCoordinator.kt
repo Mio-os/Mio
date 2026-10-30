@@ -17,7 +17,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * 协调器纯 JVM 逻辑零 Android——单测直喂假引擎。
  *
  * ## 契约（逐条钉死）
- * - **流式门（流式期不渲·落定才渲）**：`request` 起一个 settle 去抖窗（150ms 默认，2026-10-11
+ * - **流式门（流式期不渲·落定才渲）**：`request` 起一个 settle 去抖窗（150ms 默认，
  *   由 50 提升——真机 delta 间隔抖动实测见 [RichCoordinatorConfig]）；窗口内同块
  *   再 request（内容增长 ⇒ 新代次）⇒ 窗口重置——流式增长永不入队，内容稳定一个窗后才渲。
  *   「落定信号」由此覆盖（DB 消息天然稳定；落定后的重组合走幂等分支零额外任务）。
@@ -77,7 +77,7 @@ internal class RichContentCoordinator(
     fun stateFor(id: RichBlockId): StateFlow<RichBlockState> = flowFor(id.key)
 
     /**
-     * 门 v3 中间发射（L1 可显示帧；2026-10-11）：宿主接引擎 [onIntermediate] 转进来。**与最终写入
+     * 门 v3 中间发射：宿主接引擎 [onIntermediate] 转进来。**与最终写入
      * 同权代次校验**（取消/被顶/激活抢占 ⇒ 迟到中间帧照弃）；StateFlow 语义对账：conflation 只吞
      * 被超越的中间值、永不吞最新值 ⇒ 最终必达；raster 是 ByteArray、data class equals = 引用相等 ⇒
      * equals 合并在本链不触发、双发射恒可观察；L1→L2 时距 ≥ floor−首探针 ≫ collector 挂起窗
@@ -125,7 +125,7 @@ internal class RichContentCoordinator(
     }
 
     /**
-     * **暖仓快道**（2026-10-14 夜二轮，真机三轮定罪后立项）：request 同程对**卡片自算源码**
+     * **暖仓快道**：request 同程对**卡片自算源码**
      * （= 换肤/宏展开后的真文本）反查磁盘仓——命中 ⇒ 位图解码就位后 [restore] 直填（跳过
      * settle/队列/引擎；restore 自身会顶掉 settle job）。动机：装载期预恢复读的是**原始**消息
      * part，而显示正则脚本会改写内容（实测开场白 3266 字原文被扩成 19873 注入整张 html 卡）
@@ -161,7 +161,7 @@ internal class RichContentCoordinator(
     }
 
     /**
-     * 装载期预恢复（2026-10-14 滚动卡顿治理续）：把已从磁盘仓读出的产物**直接回填**
+     * 装载期预恢复：把已从磁盘仓读出的产物**直接回填**
      * [RichBlockState.Ready]——不排队不去抖：流式门为流式内容而设，这里恢复的是稳定库内容，
      * 绕开 150ms settle 窗才能赶在冷组合之前（Idle 源码卡闪一帧 → Ready 才换快照卡 = 无占位裸替换
      * 的突兀感本体，感知交付定调 ui-rules §3.9）。后续卡片内同代次 request 命中幂等分支零任务；

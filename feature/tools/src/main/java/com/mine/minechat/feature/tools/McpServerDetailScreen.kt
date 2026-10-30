@@ -23,13 +23,13 @@ import com.mine.minechat.feature.tools.component.McpServerToolsContent
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * MCP 服务器编辑页：**套公共骨架 `SettingsTabsPage`**（2026-10-25 收编，原手搭
+ * MCP 服务器编辑页：**套公共骨架 `SettingsTabsPage`**（收编，原手搭
  * Scaffold + TopAppBar + NavigationBar 三重自建）。
  * 两页签「配置 / 工具」，左配置右工具；保存入口在顶栏右上（仅配置页签显示，见 [topBarActions]）。
  * 页签为状态切换（同全库其余页签页机制），**不用 HorizontalPager**——Pager 的手势方向仲裁会
  * 抢走多行框内的垂直拖动，CursorFollowTextField 框内滚失效（角色卡/预设/世界书等能滚的页面
  * 均无 Pager 层，实测对照定位）。
- * 保存入口 2026-10-07 上移顶栏（底部大按钮退役）；删除迁至列表页三点弹层（表单内红按钮退役）；
+ * 保存入口上移顶栏（底部大按钮退役）；删除迁至列表页三点弹层（表单内红按钮退役）；
  * 启用开关拨动即落库（见 VM）。
  *
  * **IME 口径**：骨架在 padding(innerPadding) 之后统一 imePadding（键盘不变量，见骨架 KDoc）——

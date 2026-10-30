@@ -3,20 +3,14 @@ package com.mine.minechat.feature.globalconfig.component
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import com.mine.minechat.core.designsystem.component.CompressDialogLabels
-import com.mine.minechat.core.designsystem.component.CompressParamsDialog
+import com.mine.minechat.core.designsystem.component.CompressWheels
 import com.mine.minechat.core.designsystem.component.ModelSelectSheet
 import com.mine.minechat.core.designsystem.component.OptionPickerItem
 import com.mine.minechat.core.designsystem.component.SingleOptionPickerDialog
 import com.mine.minechat.core.designsystem.component.WheelSheet
-import com.mine.minechat.core.model.COMPRESS_KEEP_PERCENT_MAX
-import com.mine.minechat.core.model.COMPRESS_KEEP_PERCENT_MIN
-import com.mine.minechat.core.model.COMPRESS_TARGET_TOKENS_MAX
-import com.mine.minechat.core.model.COMPRESS_TARGET_TOKENS_MIN
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.BUILTIN_PRESET_ID
 import com.mine.minechat.core.model.PromptMode
-import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.globalconfig.GlobalConfigUiState
 import com.mine.minechat.feature.globalconfig.R
 
@@ -26,8 +20,7 @@ import com.mine.minechat.feature.globalconfig.R
  * 弹层全走**现成公共件**，本模块不另造选择器：
  * - 单选 = `SingleOptionPickerDialog`（= 聊天注入页那颗：点行即选即关、行样式 EntityOptionRow）；
  * - 模型 = `ModelSelectSheet`（= 助手模型配置页那颗，长按当前项解绑）；
- * - 压缩 = `CompressParamsDialog`（= 聊天配置区那颗两框弹窗）；
- * - 采样 = `WheelSheet`（密码锁滚轮，与助手模型配置页同域）。
+ * - 采样/压缩比例 = `WheelSheet`（密码锁滚轮，档位表与换算走公共件 [CompressWheels]）。
  */
 @Composable
 internal fun GlobalConfigPickerHosts(
@@ -91,7 +84,43 @@ internal fun GlobalConfigPickerHosts(
             ModelPicker(state.chatModels, config.compressModelId, actions.writeCompressModel, onDismiss)
         GlobalConfigPicker.ChatModel ->
             ModelPicker(state.chatModels, config.chatModelId, actions.writeChatModel, onDismiss)
-        GlobalConfigPicker.Compress -> CompressPicker(config, actions, onDismiss)
+        GlobalConfigPicker.CompressMode -> BindingPicker(
+            titleRes = R.string.global_config_pick_compress_mode,
+            options = listOf(
+                OptionPickerItem(
+                    CompressModeManualId,
+                    stringResource(R.string.global_config_compress_mode_manual),
+                ),
+                OptionPickerItem(
+                    CompressModeAutoId,
+                    stringResource(R.string.global_config_compress_mode_auto),
+                ),
+            ),
+            selectedId = if (config.compressTriggerPercent > 0) CompressModeAutoId else CompressModeManualId,
+            onSelect = { actions.writeCompressMode(it == CompressModeAutoId) },
+            onDismiss = onDismiss,
+        )
+        GlobalConfigPicker.CompressTrigger -> CompressWheelPicker(
+            title = stringResource(R.string.global_config_compress_trigger),
+            entries = CompressWheels.triggerEntries(),
+            initialIndex = CompressWheels.triggerIndex(config.compressTriggerPercent),
+            onPick = { actions.writeCompressTrigger(CompressWheels.triggerValue(it)) },
+            onDismiss = onDismiss,
+        )
+        GlobalConfigPicker.CompressKeep -> CompressWheelPicker(
+            title = stringResource(R.string.global_config_compress_keep),
+            entries = CompressWheels.keepEntries(),
+            initialIndex = CompressWheels.keepIndex(config.compressKeepPercent),
+            onPick = { actions.writeCompressKeep(CompressWheels.keepValue(it)) },
+            onDismiss = onDismiss,
+        )
+        GlobalConfigPicker.CompressRatio -> CompressWheelPicker(
+            title = stringResource(R.string.global_config_compress_ratio),
+            entries = CompressWheels.ratioEntries(),
+            initialIndex = CompressWheels.ratioIndex(config.compressRatio),
+            onPick = { actions.writeCompressRatio(CompressWheels.ratioValue(it)) },
+            onDismiss = onDismiss,
+        )
         GlobalConfigPicker.Temperature -> ParamWheelPicker(
             titleRes = R.string.global_config_temperature,
             tickCount = TemperatureTickCount,
@@ -108,6 +137,10 @@ internal fun GlobalConfigPickerHosts(
         )
     }
 }
+
+/** 压缩方式枚举的 UI 内部 id（不进库；存储是派生：手动 ⇔ 触发档 `OFF`）。 */
+private const val CompressModeManualId = "manual"
+private const val CompressModeAutoId = "auto"
 
 /** 单选弹层壳：`title` 走资源，选项/选中/回传由调用方算好（四种绑定共用）。 */
 @Composable
@@ -133,37 +166,23 @@ private fun unbindableOptions(options: List<OptionPickerItem>): List<OptionPicke
     listOf(OptionPickerItem("", stringResource(R.string.global_config_unbound))) + options
 
 
-/** 压缩弹窗：只编「摘要目标 + 保留比例」两键（与聊天配置区同一颗件、同一套校验）。 */
+/** 压缩比例滚轮（触发 / 保留）：档位表与换算走公共件 [CompressWheels]，确认即写库即关。 */
 @Composable
-private fun CompressPicker(
-    config: SessionConfig,
-    actions: GlobalConfigActions,
+private fun CompressWheelPicker(
+    title: String,
+    entries: List<String>,
+    initialIndex: Int,
+    onPick: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    CompressParamsDialog(
-        labels = CompressDialogLabels(
-            title = stringResource(R.string.global_config_compress),
-            targetLabel = stringResource(R.string.global_config_compress_target_label),
-            targetHint = stringResource(
-                R.string.global_config_compress_target_hint,
-                COMPRESS_TARGET_TOKENS_MIN,
-                COMPRESS_TARGET_TOKENS_MAX,
-            ),
-            keepLabel = stringResource(R.string.global_config_compress_keep_label),
-            keepHint = stringResource(
-                R.string.global_config_compress_keep_hint,
-                COMPRESS_KEEP_PERCENT_MIN,
-                COMPRESS_KEEP_PERCENT_MAX,
-            ),
-            doneLabel = stringResource(R.string.global_config_compress_done),
-            requiredError = stringResource(R.string.global_config_compress_required),
-            rangeErrorFormat = stringResource(R.string.global_config_compress_out_of_range),
-        ),
-        targetTokens = config.compressTargetTokens,
-        keepPercent = config.compressKeepPercent,
-        targetRange = CompressTargetRange,
-        keepRange = CompressKeepRange,
-        onParamsChange = actions.writeCompressParams,
+    WheelSheet(
+        title = title,
+        entries = entries,
+        initialIndex = initialIndex,
+        onConfirm = { index ->
+            onPick(index)
+            onDismiss()
+        },
         onDismiss = onDismiss,
     )
 }

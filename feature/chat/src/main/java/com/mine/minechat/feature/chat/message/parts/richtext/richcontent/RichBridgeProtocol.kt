@@ -7,7 +7,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 
 /**
- * 富内容**通用桥协议**（台账 T12，2026-10-10 二轮裁定：桥公用——传输层与命令集分层）：
+ * 富内容**通用桥协议**：
  * WebView 页面 ⇄ 宿主的 reqId 配对 JSON 消息面，与 A 壳协议（`RichShellProtocol`）同款先例。
  *
  * ## 页面侧调用约定（面板作者视角）

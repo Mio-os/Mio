@@ -1,7 +1,7 @@
 package com.mine.minechat.core.model
 
 /**
- * 记忆域模型（3 级 × 2 栏，2026-10-20 用户拍板四元组：级 + 栏 + 名 + 内容）。纯数据，
+ * 记忆域模型。纯数据，
  * markdown 解析/拼装住 core:memory（实现层）。
  */
 enum class MemoryScopeType { SESSION, ASSISTANT, GLOBAL }
@@ -30,7 +30,7 @@ enum class MemoryCategory { PROFILE, COMPREHENSIVE }
  * （模型读写的唯一真身）；description/aliases/body 为实现层解析出的字段（UI 消费面）；
  * [version] = SHA-256(content) 前 12 hex，乐观锁用（内容不变版本不变）。
  *
- * [pinned]/[sortOrder] = 注入池开关与顺序（2026-10-23 记忆注入宏）：只影响 `{{memory_*}}` /
+ * [pinned]/[sortOrder] = 注入池开关与顺序：只影响 `{{memory_*}}` /
  * `{{profile_*}}` 六宏拼池——**不参与**列表展示序、不参与工具寻址、不进 content。
  */
 data class MemoryFile(

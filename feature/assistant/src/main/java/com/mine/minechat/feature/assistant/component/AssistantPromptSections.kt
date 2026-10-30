@@ -21,7 +21,7 @@ import com.mine.minechat.feature.assistant.R
 private val CardEntryIconSize = 20.dp
 
 /**
- * 角色卡「基础字段」分区（2026-09-26 ④ B批拆包自 AssistantPromptScreen 主件）：
+ * 角色卡「基础字段」分区：
  * 角色名称（= 助手名，同源，单行）/ 角色描述（3-6 行）/ 开场白（3-8 行）；无状态回调上抛。
  */
 @Composable
@@ -59,7 +59,7 @@ internal fun PromptBasicFields(
 }
 
 /**
- * 「备用开场白 + 更多角色字段」气泡组（2026-09-26 ④ B批拆包自 AssistantPromptScreen 主件）：
+ * 「备用开场白 + 更多角色字段」气泡组：
  * 子页入口条目 + 可展开条目（CardGroup.expandableItem）；展开内容由调用方经 [advancedContent]
  * 槽位注入（PromptAdvancedFields），展开态上提主件持有（rememberSaveable 位置与拆前同层）。
  */
@@ -147,7 +147,7 @@ internal fun PromptAdvancedFields(
     }
 }
 
-/** 「更多设置」三入口（2026-09-26 ④ B批拆包）：扩展字段 / 系统指令 / 附加信息（各跳一子页，assistantId 由调用方绑定）。 */
+/** 「更多设置」三入口：扩展字段 / 系统指令 / 附加信息（各跳一子页，assistantId 由调用方绑定）。 */
 @Composable
 internal fun PromptMoreSettingsGroup(
     onExtensionsClick: () -> Unit,

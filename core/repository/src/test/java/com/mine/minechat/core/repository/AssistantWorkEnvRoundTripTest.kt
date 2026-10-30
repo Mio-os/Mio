@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 /**
- * `Assistant.workenvId` 往返保真（2026-10-04，WorkEnv M1 契约层验收；形态同
+ * `Assistant.workenvId` 往返保真（，WorkEnv M1 契约层验收；形态同
  * [AssistantCompressPercentsRoundTripTest]）。
  *
  * 要守的是一条**静默丢失**：`toEntity` / `toDomain` 是两处手写清单，漏一列不会编译错——

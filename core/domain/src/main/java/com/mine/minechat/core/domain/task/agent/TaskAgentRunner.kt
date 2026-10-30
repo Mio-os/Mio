@@ -92,7 +92,7 @@ class TaskAgentRunner(private val streams: ChatStreamRepository) {
                 // 主聊天 ToolCallStart 同款语义的回环版）；结果字段 null 与步始/结果两态区分。
                 spec.onProgress?.invoke(TaskAgentProgress(step = step, toolName = call.name, resultText = null))
                 val toolStart = System.currentTimeMillis()
-                // 派发身份透传（归属修正 2026-10-22）：消费者经 Spec 注入的上下文原样套在工具执行上，
+                // 派发身份透传：消费者经 Spec 注入的上下文原样套在工具执行上，
                 // 工具（如子代理派发）从协程上下文读到正确归属；null = 零包裹零开销（薄约束：runner 不解读内容）。
                 val context = spec.toolContext
                 val result = if (context == null) {

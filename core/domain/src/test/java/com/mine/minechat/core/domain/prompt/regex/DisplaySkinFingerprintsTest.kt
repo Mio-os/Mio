@@ -8,7 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 
 /**
- * 显示换肤持久指纹锁定（[DisplaySkinFingerprints]，2026-10-10 快照层）：指纹是 L2 缓存键与
+ * 显示换肤持久指纹锁定：指纹是 L2 缓存键与
  * 磁盘条目的失效凭证——**同值恒同输出**（跨进程/跨设备稳定）+ **任一输入变 ⇒ 变**（防静默旧皮）。
  * 宏指纹刻意不含 messages（动态宏走烘焙定格语义，见快照方案 D3）。
  */

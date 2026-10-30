@@ -37,7 +37,7 @@ private val PreviewProgressSize = 36.dp   // 加载中白色圈进度
 private val PreviewErrorIconSize = 56.dp  // 失败态图片图标
 
 /**
- * 可缩放预览图（[ImagePreviewDialog] 专用，2026-09-20 用户拍板：点击图片块 → 全屏放大预览）：
+ * 可缩放预览图：
  * ContentScale.Fit 居中黑底，双指捏合缩放（1x–5x）+ 放大后拖动平移（钳制图缘不出视口），
  * 双击 = 以点击点为中心放大到 2.5x ↔ 回 1x；单击 = [onSingleTap]（预览里约定为关闭）。
  * 加载中/失败 = 居中占位（白色圈进度 / Composer_Image 图标）。

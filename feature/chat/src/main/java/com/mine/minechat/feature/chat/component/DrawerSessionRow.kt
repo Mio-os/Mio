@@ -47,12 +47,12 @@ private val DrawerHighlightElevation = 8.dp
 private val DrawerHeaderTextInset = 20.dp
 
 /**
- * 抽屉单条会话行（2026-09-25 自 SessionDrawerList.kt 拆出，避破 300 行硬限）：圆角高亮 + 点击进入 /
+ * 抽屉单条会话行：圆角高亮 + 点击进入 /
  * 长按弹菜单（右对齐）+ 多选勾选标识。
  *
  * [menuOffsetX] 由**列表级**一次测宽算出（原先每行一个 `BoxWithConstraints` 各自测宽，
  * 冷启动 N 行 = N 次子组合 + N 次约束传播）；数值与原先逐像素相同（列表宽 == 行宽，见 SessionDrawerList KDoc）。
- * 2026-09-26 ④ B批拆包：行内容（多选勾选 + 标题）拆 [DrawerSessionRowContent]（有效 66 → ~52）。
+ * ④ B批拆包：行内容（多选勾选 + 标题）拆 [DrawerSessionRowContent]（有效 66 → ~52）。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -119,7 +119,7 @@ internal fun DrawerSessionRow(
     }
 }
 
-/** 行内容（2026-09-26 ④ B批拆包自 [DrawerSessionRow]）：多选勾选（非多选态不占位）+ 标题（空白回退「新聊天」）。 */
+/** 行内容：多选勾选（非多选态不占位）+ 标题（空白回退「新聊天」）。 */
 @Composable
 private fun DrawerSessionRowContent(session: ChatSession, multiSelectMode: Boolean, inSelection: Boolean) {
     if (multiSelectMode) {

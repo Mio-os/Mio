@@ -9,7 +9,7 @@ sealed interface ChatMessagePart {
     /** 思考内容块：渲染为可折叠的「思考容器」。[createdAt]/[finishedAt] 记录该段思考的起止（对齐 MR Reasoning），
      *  [finishedAt] == null 表示仍在思考（生成中）。唯一来源 = 上游原生思考字段（[ChatStreamEvent.ThinkingDelta]）。
      *
-     * [signature] = **Claude 加密签名**（`signature_delta` 原样串，2026-10-28 补）：Claude 硬要求历史 thinking 块
+     * [signature] = **Claude 加密签名**：Claude 硬要求历史 thinking 块
      * 必须带原始签名回传（`{type:"thinking", thinking, signature}`），缺了要么 400、要么被降级。
      * 其它协议恒 null（无此字段）。 */
     data class Thinking(
@@ -25,7 +25,7 @@ sealed interface ChatMessagePart {
     /** 工具调用/结果块：渲染为「工具容器」——工具名 + 调用入参 JSON（[arguments]）+ 结果文本（[content]）。
      *  [running] == true 表示已发起但响应未回（UI 呼吸高亮加载态）；仅存在于流式过程中，落库恒为 false。
      *
-     * [toolCallId] = **服务商原样调用 id**（`call_xxx` / `toolu_xxx`，2026-10-28 补）：跨任务原样回传时
+     * [toolCallId] = **服务商原样调用 id**：跨任务原样回传时
      * `tool_use ↔ tool_result` 的配对键，三家协议都靠它认对。null = 老行/未回报（回读侧按消息 id 派生）。 */
     data class Tool(
         val name: String,
@@ -42,7 +42,7 @@ sealed interface ChatMessagePart {
     data class Document(val url: String, val fileName: String) : ChatMessagePart
 
     /**
-     * 上下文压缩摘要块（2026-09-27 立项，见 `design/功能/上下文压缩/方案.md`）：一条**真树上的消息行**
+     * 上下文压缩摘要块：一条**真树上的消息行**
      * （`role` 恒 `Assistant`）里唯一的 part，语义 = 「[foldedFromId]～[foldedToId] 这段历史已折叠成 [content]」。
      *
      * 树形态（压缩写入时一次成型）：摘要行插在**被折叠段末条之后**，并把「接着要保留的那条」重挂到自己名下

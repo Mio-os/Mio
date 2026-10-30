@@ -19,7 +19,7 @@ import kotlinx.serialization.json.JsonElement
  * 解析 JsonElement，成功列表 + 失败文件数一并回调；单文件解析失败不中断其余——与
  * RegexCreateDialogHost 同款交互，仅单选改多选）。弹窗随 [visible] 进出组合，
  * 关闭即丢弃名称草稿（Screen 只持布尔）。
- * 弹窗本体 = 公共 CreateImportDialog（2026-09-18 上提归一，私有副本已删）；
+ * 弹窗本体 = 公共 CreateImportDialog；
  * 名称可留空（VM 回落「新正则组」）；导入时全部选中文件的脚本进同一个新组。
  */
 @Composable

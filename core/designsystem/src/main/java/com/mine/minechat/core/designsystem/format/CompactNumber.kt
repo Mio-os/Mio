@@ -3,7 +3,7 @@ package com.mine.minechat.core.designsystem.format
 /**
  * 数字缩写（k / m 单位），UI 层共享格式化。
  *
- * 2026-09-22 自 `feature/chat/message/MessageStatsLine.kt` 上提：主页统计面板成为**第二个消费方**
+ * 自 `feature/chat/message/MessageStatsLine.kt` 上提：主页统计面板成为**第二个消费方**
  * （今日/累计 token、消息数），触发 `design/claude/ui-rules.md` §1 两次法则 ⇒ 上提为单一权威实现，
  * 避免同一条缩写规则两处维护后漂移。
  *

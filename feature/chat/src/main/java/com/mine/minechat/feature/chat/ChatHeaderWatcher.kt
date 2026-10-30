@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 
 /**
- * 顶部标题栏订阅（2026-10-09 重命名热更新修复；自 [ChatSessionManager].updateHeader +
+ * 顶部标题栏订阅（重命名热更新修复；自 [ChatSessionManager].updateHeader +
  * [ChatGenerationHost] init 订阅块拆出，两处当时都已贴 300 行硬门）：
  * 切会话 / **会话行本身变化（重命名、置顶等）** / 模型 / 助手 → 刷新标题栏（不重载消息）。
  * 第一行 = 会话标题（空白回退「新聊天」由 UI 层做），第二行 =「助手名 / 模型名 (提供商)」（无模型时隐藏）。
@@ -45,7 +45,7 @@ internal class ChatHeaderWatcher(
             HeaderRow(session?.title.orEmpty(), session?.modelId.orEmpty(), modelId, assistantId)
         }
             .collect { row ->
-                // 会话级模型（2026-10-26）：会话自己的 modelId 优先，并把选中态**同步**成它——
+                // 会话级模型：会话自己的 modelId 优先，并把选中态**同步**成它——
                 // 选中态只是显示/解析用的当前值，真相源是 `session.model_id`（子代理与主会话同一机制）。
                 // 同步会再触发一次本收集（modelId 变了），第二趟两者相等即不再写，天然收敛。
                 val effective = row.sessionModelId.ifBlank { row.selectedModelId }

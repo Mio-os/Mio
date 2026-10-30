@@ -6,7 +6,7 @@ import com.mine.minechat.core.model.log.ProbeGate
 import java.util.Locale
 
 /**
- * **P1 正文构建取证**（2026-10-13，TODO(debug)：**只测量不改行为**，裁决前不加缓存；结案后整体删除）。
+ * **P1 正文构建取证**（，TODO(debug)：**只测量不改行为**，裁决前不加缓存；结案后整体删除）。
  *
  * ## 为什么单独一个文件
  * 与 [RichPerfProbe]（帧/事件总账）分开：本类是**正文渲染层**的专项账面，两者生命周期与归属不同
@@ -94,7 +94,7 @@ internal object BodyBuildProbe {
 }
 
 /**
- * **大段 Text 的测量计时**（2026-10-16 巨帧取证补相位，TODO(debug) 结案后随本文件删）：
+ * **大段 Text 的测量计时**（巨帧取证补相位，TODO(debug) 结案后随本文件删）：
  * 巨帧现场 442~477ms 的 UI 相（LAYOUT_MEASURE+DRAW）仅 30ms——被剥壳纯文本胀成 ~185K px 的
  * 巨型 Text，其 StaticLayout 单次测量耗时没有直接量过。本工厂外包一层透传 layout 节点
  * （约束透传、宽高原样，**行为零变**），量 [measurable.measure] 全时长（含 StaticLayout）记

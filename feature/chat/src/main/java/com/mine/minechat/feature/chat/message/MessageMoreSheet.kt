@@ -36,7 +36,7 @@ import com.mine.minechat.feature.chat.R
  *   - 编辑：关闭面板并回调 [onEdit]（编辑对话框由调用方持有，面板销毁不影响其弹出）；
  *   - 删除：**图标与文字同染 error 红**（危险行口径同 `EntityActionSheet` 的 destructive），关闭后回调。
  *
- * **三行是「一组」**（2026-10-28 用户裁定）：走公共 [CardGroup]——首尾 20dp 外圆角、组内 2dp 细缝 +
+ * **三行是「一组」**：走公共 [CardGroup]——首尾 20dp 外圆角、组内 2dp 细缝 +
  * 4dp 内圆角、同一底色，视觉上一个整块；条件项（复制显示文本）消失时首尾圆角自动重算，
  * 不留「少一行的半张卡」。危险语义由红色承担，不再铺 errorContainer 满底色卡片。
  *

@@ -55,7 +55,7 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import kotlin.math.abs
 
-// ── 昼夜轨道/滑块尺寸（私有集中，ui-rules §3.7）。2026-09-25：滑块下挂随行小时间（8sp 用户
+// ── 昼夜轨道/滑块尺寸（私有集中，ui-rules §3.7）。：滑块下挂随行小时间（8sp 用户
 // 自定），轨道区自 32dp 加高到 46dp 装下它；其余为用户已拍数值，勿动 ─────────────────────
 private val TrackHeight = 6.dp
 private val TrackGap = 16.dp              // 滑块两侧轨道让位（demo --gap-radius 缩小档）
@@ -83,7 +83,7 @@ private val ThumbTimeTextStyle = TextStyle(
     fontFeatureSettings = "tnum", // 等宽数字：随行小字跳分不抖
 )
 
-// 轨道/滑块配色 alpha（2026-09-25 改走主题令牌：左亮段 primary 渐变、右暗段 onSurface、
+// 轨道/滑块配色 alpha（走主题令牌：左亮段 primary 渐变、右暗段 onSurface、
 // 呼吸光晕/日月图标 primary——卡背景透明后白色系在浅色主题必隐形）
 private const val TrackLeftStartAlpha = 0.35f
 private const val TrackLeftEndAlpha = 0.92f
@@ -97,7 +97,7 @@ private const val ThumbGlowAlpha = 0.25f
  * （滑块贴边时文字微偏心、不裁切）。
  * 段内进度 1s easeOutCubic 补间，跨昼夜段进度从 ~1 跳回 ~0 → 超 [SnapThreshold] 瞬移
  * （不倒放滑块横穿全轨）。
- * 2026-09-26 ④ B批拆包：随行小时间文字拆 [DayThumbTimeText]（BoxScope 扩展，有效 68 → ~55）。
+ * ④ B批拆包：随行小时间文字拆 [DayThumbTimeText]（BoxScope 扩展，有效 68 → ~55）。
  */
 @Composable
 internal fun DayTrack(
@@ -157,7 +157,7 @@ internal fun DayTrack(
 }
 
 /**
- * 随行小时间文字（2026-09-26 ④ B批拆包自 [DayTrack]）：BoxScope 扩展——调用位即 BoxWithConstraints
+ * 随行小时间文字：BoxScope 扩展——调用位即 BoxWithConstraints
  * 内容槽，`.align` 解析与原主件同一作用域；测宽自持（timeWidthPx remember 随迁），钳制偏移逐字一致。
  */
 @Composable

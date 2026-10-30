@@ -33,7 +33,7 @@ import org.koin.androidx.compose.koinViewModel
  * 「基础 / 激活」两分段页签（触发器/禁止覆盖管线不消费 → 不露出，见 [PresetEntryUiState]）。
  * 无保存按钮——返回（顶栏 / 系统手势）即把草稿无条件落库后出栈；
  * marker 条目全字段只读 + 顶部横幅（保存在 VM 内整体跳过）。
- * 2026-09-26 ④ A批拆包：PresetEntryContent 超 1 行——缺失态提示拆出 EntryMissingHint。
+ * ④ A批拆包：PresetEntryContent 超 1 行——缺失态提示拆出 EntryMissingHint。
  */
 @Composable
 fun PresetEntryScreen(
@@ -54,7 +54,7 @@ fun PresetEntryScreen(
             onBack()
         }
     }
-    // 栈顶门（2026-10-16 手势被吞根治）：push 子页转场期间本页仍组合中，手势会被无条件
+    // 栈顶门：push 子页转场期间本页仍组合中，手势会被无条件
     // enabled 的 BackHandler 抢去吞掉——以 [LocalNavForeground] 加门，非栈顶时禁用
     BackHandler(enabled = LocalNavForeground.current) { saveAndBack() }
 
@@ -122,7 +122,7 @@ private fun PresetEntryContent(
     }
 }
 
-/** 条目缺失提示：居中灰字（2026-09-26 ④ A批拆包自 PresetEntryContent）。 */
+/** 条目缺失提示：居中灰字。 */
 @Composable
 private fun EntryMissingHint() {
     Box(

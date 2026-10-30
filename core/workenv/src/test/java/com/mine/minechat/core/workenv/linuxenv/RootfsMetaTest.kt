@@ -8,7 +8,10 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 
-/** [RootfsMetaIo] 4 例：往返 / 损坏=null / 未知字段容忍+缺腿默认（verified 默认 true）/ verified false 往返（M3）。 */
+/**
+ * [RootfsMetaIo] 4 例（M4）：往返 / 损坏=null / 未知字段容忍+缺腿默认 /
+ * `verified` 默认 false（2026-10-29 一律不校验 sha256）。
+ */
 class RootfsMetaTest {
 
     @TempDir
@@ -20,6 +23,7 @@ class RootfsMetaTest {
     fun `原子写后读回全字段一致`() {
         val meta = RootfsMeta(
             imageId = "alpine-3.24.2-aarch64",
+            displayName = "Alpine Linux 3.24.2（aarch64）",
             version = "3.24.2",
             abi = "aarch64",
             sha256 = "9b".repeat(32),
@@ -50,17 +54,13 @@ class RootfsMetaTest {
         assertEquals(0L, meta.sizeBytes)
         assertEquals(0L, meta.installedAt)
         assertEquals("", meta.sourceUrl)
-        assertTrue(meta.verified, "M2 存量 meta 无 verified 字段读 true（当时恒硬验）")
+        assertEquals("", meta.displayName)
+        assertFalse(meta.verified, "2026-10-29 起一律不校验 ⇒ verified 恒 false")
     }
 
     @Test
-    fun `verified false 往返保真_未校验容器标记`() {
-        val meta = RootfsMeta(
-            imageId = "custom-1", version = "自定义", abi = "aarch64",
-            sha256 = "实算值", verified = false,
-        )
-        RootfsMetaIo.writeAtomic(metaFile, meta)
-        assertEquals(meta, RootfsMetaIo.read(metaFile))
-        assertFalse(RootfsMetaIo.read(metaFile)!!.verified)
+    fun `投影 displayName 缺省回落 imageId`() {
+        val meta = RootfsMeta(imageId = "img-x", displayName = "", version = "1", abi = "aarch64")
+        assertEquals("img-x", RootfsMetaIo.toImageInfo(meta).displayName)
     }
 }

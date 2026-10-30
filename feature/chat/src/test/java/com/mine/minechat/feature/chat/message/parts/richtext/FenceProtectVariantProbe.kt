@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test
 import java.io.File
 
 /**
- * 变体扫描探针（2026-10-12，用户令「检测其他变体风险」）：枚举「包裹标签/裸文本 + 围栏」的各种
+ * 变体扫描探针：枚举「包裹标签/裸文本 + 围栏」的各种
  * 形态，逐个走**线上同款**链路（[protectFenceLines] → GFM → jsoup），对比「修复前 / 修复后」，
  * 判定围栏是否存活（存活口径 = 出现带 language-* 的 code 的 pre）。
  *

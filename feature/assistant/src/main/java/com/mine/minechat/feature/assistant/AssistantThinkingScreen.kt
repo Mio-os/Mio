@@ -42,7 +42,7 @@ private val ThinkingTabs = listOf(ProviderType.OpenAI, ProviderType.Google, Prov
  * 思考子页（模型配置·参数设置入口）：**按 API 协议分三个页签**（OpenAI / Gemini / Claude），
  * 每页一套「请求体模板 / 档位映射 / 当前档位 / 请求体片段预览」四分区。
  *
- * 为什么按协议分页（2026-10-13 用户拍板）：三家「思考强度」的 wire 表示互不兼容——一份模板喂三家
+ * 为什么按协议分页：三家「思考强度」的 wire 表示互不兼容——一份模板喂三家
  * 必有一家 400（真机实证：Gemini 收到顶层 `reasoning_effort` 被 proto-JSON 解析器硬拒）。
  * **请求时按当前模型所属协议读对应那一份**（`feature:chat` 侧会话快照优先、无会话才回退助手），
  * 本页编辑的是**新会话默认值**（助手行），不回溯已有会话。

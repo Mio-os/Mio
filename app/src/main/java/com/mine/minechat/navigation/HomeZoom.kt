@@ -30,7 +30,7 @@ import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import com.mine.minechat.core.designsystem.component.HomeZoomAnchor
 import com.mine.minechat.core.designsystem.component.LocalHomeZoomAnchor
 
-// —— 主页转场参数（2026-10-23 用户拍板：焦点缩放 → **Container Transform 同款**——
+// —— 主页转场参数（用户拍板：焦点缩放 → **Container Transform 同款**——
 // 形状自胶囊矩形逐帧 morph 至全屏 + 新旧内容交叉淡化；参照 AOSP SystemUI `TransitionAnimator`
 // 〔bounds+圆角逐帧 lerp、SRC 挖洞〕与 MDC `MaterialContainerTransform`〔drawable mask、分段
 // 阈值交叉淡化〕，参照库拉于 D:\Mine。两页各自的「在场度」进度源与转场载体机制原样保留）——
@@ -127,7 +127,7 @@ private fun TransitionInputBlocker(visible: State<Float>) {
 }
 
 /**
- * 聊天页 = 交叉淡化的**旧内容侧**（2026-10-23 起：不再收拢缩小——形状 morph 交由主页层独演，
+ * 聊天页 = 交叉淡化的**旧内容侧**（：不再收拢缩小——形状 morph 交由主页层独演，
  * 聊天页静默淡出让位）：在场度跌破 [ChatFadeBelow] 即全透明；graphicsLayer 纯 alpha
  * （RenderThread 变换，聊天重树 markdown/haze 零参与）；完全在场时短路恒等，日常聊天零开销。
  *
@@ -158,7 +158,7 @@ internal fun ChatZoomPane(
 }
 
 /**
- * 主页 = **morph 形状层**（Container Transform 同款，2026-10-23）：
+ * 主页 = **morph 形状层**：
  *  - **形状**：bounds 自胶囊矩形（含全圆角 = 胶囊半径）逐帧 lerp 至全屏（圆角归零）——
  *    你点的那颗胶囊**就是**动画第一帧（起点 bounds 与胶囊完全重合），「无缝」由此成立；
  *  - **内容**：视窗式——整页主页内容透过不断变大的圆角矩形窗口露出（内容全屏布局，仅 clip）；

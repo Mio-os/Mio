@@ -15,10 +15,10 @@ private val Context.selectionDataStore: DataStore<Preferences> by preferencesDat
 
 /**
  * 「当前选中」的 DataStore 底层读写（模型 / 助手 / 会话指针），重启后恢复。
- * 会话指针（session_id，空串 = 无）供启动恢复「回到退出前会话」消费（受设置开关门控，2026-09-21）；
+ * 会话指针（session_id，空串 = 无）供启动恢复「回到退出前会话」消费；
  * 不直接暴露给 app，只经 SelectionStoreImpl 调用。
  *
- * 三指针每次落盘顺写 [StartupMirror] SP 镜像（2026-09-21 冷启动提速）：镜像供
+ * 三指针每次落盘顺写 [StartupMirror] SP 镜像：镜像供
  * ChatSelection 构造期同步读做首帧预填，DataStore 仍是唯一权威源（见 StartupMirror KDoc）。
  */
 class SelectionDataStore(private val context: Context) {
@@ -50,7 +50,7 @@ class SelectionDataStore(private val context: Context) {
     }
 
     /**
-     * 助手 + 会话指针**一次写齐**（2026-09-25）：镜像单次提交 + DataStore 单次 `edit{}` 写双键
+     * 助手 + 会话指针**一次写齐**：镜像单次提交 + DataStore 单次 `edit{}` 写双键
      * ⇒ 两侧**双双原子**，不存在「助手键已写、会话键未写」的中间态（上游接口 KDoc 有完整取舍说明）。
      */
     suspend fun setAssistantAndSession(assistantId: String, sessionId: String) {

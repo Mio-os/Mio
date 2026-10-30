@@ -41,6 +41,7 @@ class SettingsViewModel(
             messageAnimation = effect.messageAnimation,
             glassBlur = effect.glassBlur,
             sidebarMode = effect.sidebarMode,
+            scrollBounce = effect.scrollBounce,
             chatHeaderStyle = effect.chatHeaderStyle,
             markdown = preference.markdown,
             latex = preference.latex,
@@ -99,6 +100,13 @@ class SettingsViewModel(
     fun onDynamicColorToggle(enabled: Boolean) {
         viewModelScope.launch {
             settingsRepository.setDynamicColor(enabled)
+        }
+    }
+
+    /** 滚动回弹开关：只写仓库（真值经 effectSettings 流回流，与其它动效开关同款）。 */
+    fun onScrollBounceToggle(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setScrollBounce(enabled)
         }
     }
 

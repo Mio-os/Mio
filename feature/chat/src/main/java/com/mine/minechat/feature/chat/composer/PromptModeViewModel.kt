@@ -25,7 +25,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * 注入页 VM（配置弹窗「绑定」块 → 注入详情页；2026-10-26 重构为「跟助手绑定页同构」）：
+ * 注入页 VM：
  * 读/写**会话 config** 的绑定四件 + 注入模式。
  *
  * - [effectiveConfig] = 生效配置唯一流（会话快照优先；新聊天未落库 / 哨兵 ⇒ 助手当前值定型回退一次）；

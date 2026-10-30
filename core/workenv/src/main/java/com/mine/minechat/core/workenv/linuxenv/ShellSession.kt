@@ -35,7 +35,7 @@ internal class ShellSession(argv: List<String>, env: Map<String, String>) : Comm
         .start()
     private val stdin = process.outputStream.bufferedWriter(Charsets.UTF_8)
     // 元素类型必须是**非空**：java.util.concurrent 队列契约禁 null（offer 见 null 即 NPE）——
-    // 2026-10-18 真机闪退实证（R8 栈 nc.run → 本类 reader finally 的 lines.add(null) EOF 哨兵炸读行
+    // 真机闪退实证（R8 栈 nc.run → 本类 reader finally 的 lines.add(null) EOF 哨兵炸读行
     // 守护线程 → 未捕获异常杀进程）。改 Any + 独立哨兵对象：真实行原样入队零包装分配，EOF = Eof 单例。
     private val lines = LinkedBlockingQueue<Any>()
 

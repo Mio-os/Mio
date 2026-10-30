@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * HTML 空白语义验收（全局台账 #40，2026-10-16；接替 #39 原样渲染纪元的 VerbatimRenderSemanticsTest）：
+ * HTML 空白语义验收：
  * 用户裁定「跟 rikkahub/MT 管理器一样」+ 真机修正「换行是内容」。断言来源：
  *  1. **markdown 软换行仍换行**（段内 EOL→br 管线不动）；2. **br 永生**（原位原数，#39 胜果保留）；
  *  3. **块级纯空白节点不渲染**（runNodes 整段丢弃）；4. **边缘空白 trim**（换副本，DOM=源真相不动）；

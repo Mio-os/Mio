@@ -54,7 +54,7 @@ private const val IndicatorSlideMillis = 300
 // 窗口平移时长（选到窗口外一格时整条标签滑过去；与指示器拉伸互斥，不叠加观感）
 private const val WindowSlideMillis = 260
 
-// ===== 拉伸跟随参数（2026-10-23 用户令：左右边各自动、中段被拉长）=====
+// ===== 拉伸跟随参数=====
 // 领先边：快出发（stiffness 高）、阻尼略降 ⇒ 落位有一点过冲再收住（有身体感，不是生硬刹停）。
 private const val LeadStiffness = 1400f
 private const val LeadDamping = 0.78f
@@ -65,22 +65,22 @@ private const val TrailDamping = 0.92f
 
 /**
  * 分段页签条（页签页唯一标准）：**动态撑开的悬浮药丸**——父给的宽度上限内 `fillMaxWidth` 撑满
- * （左右屏幕边距由宿主给，2026-10-07 用户令「别写死、动态撑开」）。
+ * （左右屏幕边距由宿主给，不写死、动态撑开）。
  * 悬浮语言：浮于内容之上（世界书悬浮「添加条目」同款语义），容器 surfaceContainerHigh + 投影 3dp；
  * 段高 36 / 容器 44dp（iOS HIG 触控甜区）+ 关闭 M3 最小触达强制（48dp 布局虚胖）。
  * 尺寸统一取 `Dimens.segmentTab*`。
  *
- * **滑动窗口（2026-10-26 用户拍板）**：同屏最多 [maxVisible] 段（默认 3），窗口按
+ * **滑动窗口**：同屏最多 [maxVisible] 段（默认 3），窗口按
  * [segmentWindowStart] 规则跟着选中项滑：选中项停在**中格**、靠边时窗口夹住、选中项外移到首/末格。
  * 段数不足一窗（现全仓最多 3 段）时窗口恒为 0 ⇒ 与「全部铺开」的旧形态**逐像素一致**。
  * 段宽 = 等分（`(内宽 − 间距×(n−1)) / n`）⇒ 窗口平移就是整条标签的等距位移（无测量、无回灌）。
  *
- * **选中态 = 拉伸跟随的胶囊指示器**（2026-10-23 用户令「左右两边各自动、中间被拉长」）：
+ * **选中态 = 拉伸跟随的胶囊指示器**：
  * 不是刚性整体平移，而是把指示器当**左右两条边**各自一条 spring——领先边先出发且刚度高、
  * 后沿延迟 [TrailDelayMillis] 出发且刚度低，中段被拉开、落位收紧（stretch & settle）。
  * 指示器只跟**窗口内格位**（选中项在中格时窗口平移它不动，只让标签滑过去）；首帧 snap 就位。
  * 文字色同步过渡（`animateColorAsState`，[IndicatorSlideMillis]ms FastOutSlowIn）。
- * 分段不用 M3 Button——默认 24dp 内容内衬让 4 页签窄屏塌省略号（2026-09-17 修复）。
+ * 分段不用 M3 Button——默认 24dp 内容内衬让 4 页签窄屏塌省略号。
  */
 @Composable
 fun SegmentTabRow(
@@ -180,7 +180,7 @@ fun SegmentTabRow(
             // 标签层（滚动窗口）：整条按**无界宽度**测量、由本层裁切并自行摆放。
             // ⚠ 必须自持 Layout 测无界：① Row 只会把「剩余宽度」传给后面的子项，被父约束夹住时
             //   后面几段会被逐段压窄甚至错位（第 4 段看不见）；② 超宽子项交给 Box 摆会**居中**，
-            //   于是整条永远左侧多半个格距、三段挤在一起（2026-10-26 真机两案）。
+            // 于是整条永远左侧多半个格距、三段挤在一起。
             Layout(
                 modifier = Modifier.fillMaxWidth().clipToBounds(),
                 content = {
@@ -227,7 +227,7 @@ private fun TabCell(
     )
     Box(
         // ⚠ 必须 requiredWidth：Row 按剩余宽度逐个测量子项，整条标签（全部段）比药丸宽 ⇒
-        // 普通 width() 会被 incoming maxWidth 夹成 0，最后一段直接测量成 0 宽（2026-10-26 预设页第 4 段
+        // 普通 width 会被 incoming maxWidth 夹成 0，最后一段直接测量成 0 宽（预设页第 4 段
         // 看不见的根因）；requiredWidth 不受 incoming 约束，整条允许溢出、由外层 clipToBounds 裁切。
         modifier = Modifier
             .requiredWidth(slotWidth)

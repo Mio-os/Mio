@@ -27,7 +27,7 @@ private const val PERIOD_MS = 250L
 private const val SETTLE_MS = 50L
 
 /**
- * 显示换肤的**异步**组合入口（[MessageBubble] 的唯一消费点；2026-10-08 显示换肤通道 v2 · D1）。
+ * 显示换肤的**异步**组合入口。
  *
  * 旧形态 = remember 里同步跑 [transformPartsCached] ⇒ 第三方预设的一条病态正则直接把主线程
  * 挂在组合期（实机实证：主线程 103% CPU + 8 条 ANR 的栈顶全是 `icu::RegexMatcher::MatchChunkAt`
@@ -43,15 +43,15 @@ private const val SETTLE_MS = 50L
  * （[sameSkinnedShape]），成立则继续显示上一版**皮肤**（流式尾泡视觉只落后一次去抖，不闪回素文本）。
  * 关键是**皮肤输出不参与判据**：它只是 f(原文) 的输出，量级可与原文差十几~几十倍，拿它比原文必然判 false
  * ⇒ 每个 delta 都回落素文本、屏上内容在 skin/raw 之间来回跳；气泡的 `animateContentSize` 再滞后一步，
- * 屏上就出现「高度是内容 5~6 倍、里面没有字」的空气泡（2026-10-09 台账 #33 实机实证：容器高/内容自然高
+ * 屏上就出现「高度是内容 5~6 倍、里面没有字」的空气泡（台账 #33 实机实证：容器高/内容自然高
  * 比值最高 6.47、共 158 个时刻，与录屏无文字帧同一段窗口）。
  * 版本切换/换会话/内容被改写（非纯追加）一律判不兼容 → 回落原文，**绝不错版**；[LastShown] 按「皮肤世代」
  * （role/scriptsStamp/depth）remember ⇒ 脚本指纹或深度一变即失效，首帧回落原文重算；**宏指纹
  * （macroStamp）刻意不进世代键**——会话切换转场期（AnimatedContent 旧槽仍在屏 140ms）宏上下文已切到
  * 新会话，若世代键含它会让旧槽皮肤闪回素文本；宏变更由 LaunchedEffect 键兜底重算刷正。
  *
- * **settle 记账（2026-10-10 快照层）**：现算收尾把可缓存条目交 [skin] 柄（→ [DisplaySkinSnapshotStore]
- * 去抖落盘）；新聊天虚拟期经合成键 newchat 落盘（2026-10-14 治A，冷启动可提升免闪原文）、预览
+ * **settle 记账**：现算收尾把可缓存条目交 [skin] 柄（→ [DisplaySkinSnapshotStore]
+ * 去抖落盘）；新聊天虚拟期经合成键 newchat 落盘、预览
  * （skin=null）只现算不落盘。
  *
  * 空脚本表 → 原列表实例直返（未绑预设/无显示脚本 = 零成本，同旧形态早退）。

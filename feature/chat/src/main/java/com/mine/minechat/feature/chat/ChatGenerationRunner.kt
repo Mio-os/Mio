@@ -41,11 +41,11 @@ import kotlinx.serialization.json.jsonPrimitive
  * 解析模型/服务商 → 绑定工具清单 → ST 管线拼 prompt → 流式累积（工具多轮循环）→ 回调增量/收尾 parts。
  * 本类只管「生成」不碰 UI 状态：气泡列表刷新走 [onDelta]、落库时机由 [persist] 入参决定、
  * 首个内容 delta 走 [generate] 的 `onFirstToken` 回调（退出「等待首响应」态）。
- * ⚠ `onFirstToken` 是**每次调用**入参而非构造参数（2026-09-25 进程级宿主整改）：宿主支持跨会话并发，
+ * ⚠ `onFirstToken` 是**每次调用**入参而非构造参数：宿主支持跨会话并发，
  * 单例 runner 无法在构造期知道本次是哪条在飞生成，回调必须带在调用上才能报到对的令牌。
  * 落库门槛收紧（用户拍板契约）：流正常收尾且归一后内容非空才落库——助手消息只放「正确且有响应」的正当内容；
  * 空响应（含 200 非 SSE body 误判场景）判错走底部 Snackbar，不落「（空回复）」。
- * **中断也落库（2026-09-24 契约修订）**：取消与失败统一走 [persistPartial]——归一后非空即落库（断网半截不再丢、
+ * **中断也落库**：取消与失败统一走 [persistPartial]——归一后非空即落库（断网半截不再丢、
  * 思考段补结束时间使计时器停住），差别只在出声与否（取消静默 / 失败 Snackbar）；全空仍不落空气泡。
  */
 internal class ChatGenerationRunner(
@@ -103,7 +103,7 @@ internal class ChatGenerationRunner(
         val windowTokens = TaskModelResolver.chatWindowTokens(model)
         val toolDefsChars = toolDefinitions.sumOf { it.name.length + it.description.length + it.inputSchema.toString().length }
         var overflowRetried = false
-        // 任务级统计收集（2026-10-17 统计栏改版）：计时/请求数 + token 三项求和（usage 列「本次生成累计」新语义）
+        // 任务级统计收集：计时/请求数 + token 三项求和（usage 列「本次生成累计」新语义）
         val stats = GenerationStatsCollector()
         // 收到首个内容 delta 时退出等待态：胶囊描边由闪烁转旋转、列表转圈消失。
         // 逐轮重置（loop 头）：工具循环每轮首个 delta 都要熄灭「轮间等待」转圈（onFirstToken 每轮各回调一次）
@@ -192,7 +192,7 @@ internal class ChatGenerationRunner(
                             }
                             is ChatStreamEvent.ToolCalls -> toolCalls.addAll(event.calls)
                             // 协议专有块（Claude thinking+signature）：既要驱动下一轮请求的保真（nativeBlocks），
-                            // 也要把**签名落进思考 part**（2026-10-28 B 轮）——跨任务回传时历史 thinking 必须带签名。
+                            // 也要把**签名落进思考 part**——跨任务回传时历史 thinking 必须带签名。
                             is ChatStreamEvent.NativeBlockReceived -> {
                                 nativeBlocks.add(event.block)
                                 attachThinkingSignature(parts, event.block)
@@ -244,7 +244,7 @@ internal class ChatGenerationRunner(
                     ),
                 )
                 // 执行每步工具（回填 assistant(tool_calls) + tool(结果)，落 Tool part 供展示）——
-                // 循环体已抽到 [runToolRound]（2026-10-28 守 300 行硬门，行为零变）
+                // 循环体已抽到 [runToolRound]
                 val roundResultChars = runToolRound(
                     toolDispatcher = toolDispatcher,
                     toolCalls = toolCalls,
@@ -254,7 +254,7 @@ internal class ChatGenerationRunner(
                     round = round,
                     onDelta = onDelta,
                 )
-                // 轮间等待指示（2026-10-17 验收反馈「轮间无加载态 = 体感卡死」）：工具跑完即亮转圈，
+                // 轮间等待指示：工具跑完即亮转圈，
                 // 覆盖下面的轮间预算（压缩可能耗时数十秒）+ 下一轮请求首字前的整段空窗；下一轮首 delta 熄灭
                 onRoundAwaiting()
                 // 轮间预算（方案 D5）：工具结果回填后、下一轮请求发出前——业界统一时机（pi prepareNextTurn 同款）。
@@ -284,4 +284,3 @@ internal class ChatGenerationRunner(
         }
     }
 }
-

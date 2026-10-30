@@ -2,7 +2,7 @@ package com.mine.minechat.feature.chat.message
 
 /**
  * 会话滚动位置记忆值（寄存体见 [SavedScrollStore]：内存表按会话缓存 + **只记最后所在会话**的落盘，
- * 后者于 2026-09-25 Phase 3 落地 ⇒ 杀进程重启仍停原位）。
+ * 后者于Phase 3 落地 ⇒ 杀进程重启仍停原位）。
  *
  * 像素级 = 首可见项索引 + 项内偏移对：旧版只存 index，scrollToItem(index) 把项顶部对齐视口顶，
  * 高消息（>1 屏）离开时在中间/底部、切回却弹回顶部。[Bottom] 哨兵 = 离开时已贴底——

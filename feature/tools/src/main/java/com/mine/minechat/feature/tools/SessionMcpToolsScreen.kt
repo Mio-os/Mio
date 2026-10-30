@@ -12,7 +12,7 @@ import org.koin.androidx.compose.koinViewModel
  * config 快照（分流写同 [SessionLocalToolsScreen]），内容复用 [McpToolsContent]
  * （数据面 = 会话快照 vs 助手页 = 出厂合成）。本页改**只影响本会话**。
  *
- * 2026-10-26：内容本体抽到 [SessionMcpToolsBody]（无页壳版），供弹窗内「MCP」页签复用；
+ * 内容本体抽到 [SessionMcpToolsBody]（无页壳版），供弹窗内「MCP」页签复用；
  * `contentScrollable` 仍按「有无可勾 server」切（无则内容不自滚，空态才能在整页双轴居中）。
  */
 @Composable

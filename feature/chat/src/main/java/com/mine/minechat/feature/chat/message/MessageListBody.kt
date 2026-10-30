@@ -26,7 +26,7 @@ import com.mine.minechat.core.renderengine.latex.rememberLatexInlineMeasurer
  * 列表壳：CompositionLocal 下发（公式测量器 + 渲染提交脉冲 + 翻面落位原语 [ListAnchor]）+
  * LazyColumn（触摸标志/内边距/间距/可见顶边上报）+ 右下角回底 FAB。
  *
- * 2026-09-26 ④ B批拆包自 [MessageList]；2026-10-09 因 MessageList.kt 撞 300 行硬限（台账 #31
+ * ④ B批拆包自 [MessageList]；因 MessageList.kt 撞 300 行硬限（台账 #31
  * 翻面落位需 +5 行 ⇒ 299/300 零余量），把壳体与 [rememberJumpFabVisible] 整体搬运至本文件
  * （**纯搬运、行为一字不改**），主件只留状态基建 + 副作用声明序。
  *
@@ -34,7 +34,7 @@ import com.mine.minechat.core.renderengine.latex.rememberLatexInlineMeasurer
  * 行内段落测量与块级公式冷绑定同步占位（LatexFormula 终尺寸占位）共享同一实例——
  * 列表 composition 不随 item 回收销毁，测量 LRU 跨回收存活，滚回全命中；无 provider 处各自建回退。
  *
- * ⚠ **顶部内衬的两种语义不可混用**（2026-10-24 悬浮顶栏真机取证）：
+ * ⚠ **顶部内衬的两种语义不可混用**：
  *  - [innerPadding] 的 top 走 `modifier.padding` ⇒ 压**容器**：视口从该高度之下才开始，内容
  *    **永远进不去**那块区域（普通顶栏要的就是这个：顶栏占位、消息不许穿）；
  *  - [contentTopInset] 走 `contentPadding.top` ⇒ 只定**首项起点**：内容可从该高度之下起步，

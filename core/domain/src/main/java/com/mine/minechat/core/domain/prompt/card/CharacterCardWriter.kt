@@ -22,18 +22,18 @@ import kotlinx.serialization.json.put
  * "2.0"——真实 ST 导出卡与 V2/V3 规范文档实证：规范以「字符串解析为浮点」判版本）；
  * data 16 键逐字镜像 mapFields。
  *
- * **字段落位**（卡导入落位的反向）唯一出处 = [AssistantCardMapper.toCardFields]（2026-10-20 收口）：
+ * **字段落位**（卡导入落位的反向）唯一出处 = [AssistantCardMapper.toCardFields]：
  * `system_prompt` ↔ [Assistant.mainPromptOverride]、`tags` ↔ [Assistant.cardTags]、其余同名直映
  * （[Assistant.systemPrompt] 是助手原生字段，不属卡面、不导出）。
  *
- * 内嵌资产只带**私有项**（ownerAssistantId 归属；全局引用项各自走独立导出，2026-10-02 D3 决议）：
+ * 内嵌资产只带**私有项**：
  *  - `data.character_book` ← 私有书（卡内嵌键面，[StLorebookWriter.toCardBookJson]）；
  *    无私书不写键（单内置书语义，每助手至多一本）；
  *  - `data.extensions.regex_scripts` ← 私有脚本（[StRegexWriter]）；空则整个 extensions 不写
  *    （与 StRegexMapper.mapPresetBuiltIn 的缺失→空表对称）。
  *
  * 已知边界：头像不在 V2 JSON 键面（ST 卡图存 PNG tEXt 块），JSON-only 导出不携带头像；
- * PNG 容器导出属二期（2026-10-02 D1 决议）。
+ * PNG 容器导出属二期。
  */
 object CharacterCardWriter {
 

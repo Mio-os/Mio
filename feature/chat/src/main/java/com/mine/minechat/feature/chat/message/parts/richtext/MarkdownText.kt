@@ -53,9 +53,9 @@ import java.util.IdentityHashMap
  * 解析放在 Dispatchers.Default 异步做，流式逐步累积时按最新内容重解析并重组、不整树重建、不卡主线程
  * （子树状态跨 delta 连续：微光占位动画不重扫、Coil 图片请求不被取消重发）。
  * 每次 artifact 落地顺带打一枚**渲染提交脉冲**（[LocalRenderCommitTick]）——这是气泡高度变化的真实时刻，
- * 列表侧跟随观察器据此把钉底电平置在「增长自己那次测量」里（2026-09-22 底边下垂根治，见 RenderCommitTick KDoc）。
+ * 列表侧跟随观察器据此把钉底电平置在「增长自己那次测量」里。
  * 解析产物（html + 公式表 + jsoup DOM）走 [MarkdownParseCache] 组合外 LRU 缓存：流式落定即入缓存，离屏销毁后滚回 = 冷组合命中、不再重解析
- * （滚动卡顿治理第 1 层，2026-09-19）。
+ * （滚动卡顿治理第 1 层）。
  * 本文件只留入口 + 块级分派；各块渲染实现在 MarkdownBlocks.kt，行内段落在 MarkdownInline.kt。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -140,7 +140,7 @@ fun MarkdownText(
                     // TODO(debug) P1 取证（**只测量不改行为**）：块分派总耗时 + 块数——与「正文构建」
                     // （MarkdownInline 的 AnnotatedString）分开量，回答「一次 16ms 的组合里，块分派占多少」。
                     val dispatchStart = System.nanoTime()
-                    // 块级分段（2026-10-23）：超长单条不再一次把几千行全铺出来——首帧只铺第一页，
+                    // 块级分段：超长单条不再一次把几千行全铺出来——首帧只铺第一页，
                     // 余下由末尾续加载行按批追加（口径见 BodyPaging；常态 ≤2 万字完全走原路径）。
                     val blocks = remember(artifact) { artifact.document.body().childNodes() }
                     val blockPrefixChars = remember(artifact) { bodyPrefixChars(blocks) }

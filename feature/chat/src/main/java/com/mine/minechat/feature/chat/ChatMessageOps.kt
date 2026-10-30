@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 /**
- * 消息级操作（自 [ChatViewModel] 搬入宿主的协作类，2026-09-25 进程级宿主整改）：左右切版本、删除、
+ * 消息级操作：左右切版本、删除、
  * 编辑、思考档位直切。语义与搬入前逐行一致，差别只有两处：
  *  - 门卫从「全局 `uiState.generating`」改为 [ChatTimelineWriter.isGenerating]（**按显示会话判定**：
  *    别的会话在生成不再拦本会话的编辑操作）；
@@ -31,7 +31,7 @@ internal class ChatMessageOps(
     private val assistantRepo: AssistantRepository,
     private val messageRepo: MessageRepository,
     private val sessionRepo: SessionRepository,
-    /** 「思考」档位直切要解析当前协议（模型 → 提供商）：思考配置按协议各存一份（2026-10-13）。 */
+    /** 「思考」档位直切要解析当前协议（模型 → 提供商）：思考配置按协议各存一份。 */
     private val modelRepo: ModelRepository,
     private val providerRepo: Lazy<ProviderRepository>,
     private val greetings: ChatGreetingSeeder,
@@ -83,7 +83,7 @@ internal class ChatMessageOps(
     }
 
     /**
-     * 配置栏 / 顶栏「模型」选择（**会话级权威**，2026-10-26 用户拍板「session model ID 也做到会话级别」）：
+     * 配置栏 / 顶栏「模型」选择：
      * 已建会话 = 写 `session.model_id`（本会话自己的模型，子代理与主会话同一机制：生成都读它）；
      * 新聊天态 = 直写助手出厂值（会话行还没有，出厂值就是当前生效配置）。
      * 无论哪支都同步一次选中态（`selection.selectModel`）：它是**显示/解析用的当前值**，不是真相源。
@@ -108,7 +108,7 @@ internal class ChatMessageOps(
      * 不回溯其他会话）；**新聊天态（懒播种无行）= 直写助手**（出厂值，首落库定型带上）。
      * 只动当前模型所属协议那一份（思考配置按协议各一份，见 [ThinkingConfig]）。
      *
-     * ⚠ **两个分支的数据面必须各归各的**（2026-10-26 事故修）：会话分支的**同值判据、clamp 档位表、
+     * ⚠ **两个分支的数据面必须各归各的**：会话分支的**同值判据、clamp 档位表、
      * 写回基座**全部取会话快照（`c ?: SessionConfig.of(a)` 只是快照缺失时的整包回退）；
      * 助手那份配置在会话存在时一次都不许读——曾因两处都取助手 cfg，导致「助手停在哪一档、
      * 哪一档在会话里就点不动」（默认助手停「中」⇒ 只能 关闭/低/高），且切档会把助手
@@ -162,7 +162,7 @@ internal class ChatMessageOps(
     }
 
     /**
-     * 配置栏「采样」双值（温度 / Top-p，2026-10-26 进会话私有配置层）——**分流写**同思考/压缩：
+     * 配置栏「采样」双值——**分流写**同思考/压缩：
      * 已建会话 = 写本会话 config 快照（助手页改采样不回溯本会话）；新聊天态 = 直写助手出厂值。
      * `null` = 关闭（该键不进请求体）是**显式值**，不是「未配置」，故判据一律 `==` 比的是快照自身。
      * 一次 `copy` 同写两值 = 一次落库（分两次写会露中间态）。
@@ -186,27 +186,27 @@ internal class ChatMessageOps(
      * （快照后本会话压缩自成一体，助手页改出厂值不回溯）；新聊天态 = 直写助手。
      * 一次 `copy` 同写两值 = 一次落库：分两次写会中间态落库（只改了一项的行被别的读方看到）。
      *
-     * ⚠ 同值判据同样**只比会话快照**（2026-10-26 一并修）：曾比助手出厂值 ⇒ 会话里把两值改走后，
+     * ⚠ 同值判据同样**只比会话快照**：曾比助手出厂值 ⇒ 会话里把两值改走后，
      * 再想改回「与助手相同的值」会被静默吞掉（第二个死值实例）。尺子见 [withCompressParams]。
      */
-    fun onCompressParamsChange(targetTokens: Int, keepPercent: Int) {
+    fun onCompressParamsChange(ratio: Int, keepPercent: Int) {
         scope.launch {
             val a = assistantRepo.getById(selection.currentAssistantId.value) ?: return@launch
             val sid = uiState.value.sessionId
             if (sid.isNullOrBlank()) {
-                if (targetTokens != a.compressTargetTokens || keepPercent != a.compressKeepPercent) {
-                    assistantRepo.upsert(a.copy(compressTargetTokens = targetTokens, compressKeepPercent = keepPercent))
+                if (ratio != a.compressRatio || keepPercent != a.compressKeepPercent) {
+                    assistantRepo.upsert(a.copy(compressRatio = ratio, compressKeepPercent = keepPercent))
                 }
             } else {
                 sessionRepo.updateConfig(sid) { c ->
-                    (c ?: SessionConfig.of(a)).withCompressParams(targetTokens, keepPercent)
+                    (c ?: SessionConfig.of(a)).withCompressParams(ratio, keepPercent)
                 }
             }
         }
     }
 
     /**
-     * 配置栏「压缩模型」（2026-10-27 用户令接入会话入口——数据面本就是会话字段、此前会话层无入口）。
+     * 配置栏「压缩模型」。
      * 分流写同采样/压缩双值：已建会话 = 写 config 快照；新聊天态 = 直写助手出厂值。
      * 空串 = 解绑（运行期回落聊天模型）；同值判据只比快照自身，尺子见 [withCompressModel]。
      */

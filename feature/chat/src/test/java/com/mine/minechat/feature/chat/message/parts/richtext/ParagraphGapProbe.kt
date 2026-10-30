@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test
 import java.io.File
 
 /**
- * 取证探针：**段间空行为什么变多**（用户 2026-10-09 提问）。用线上真 flavour（含段内 EOL→br 覆写）
+ * 取证探针：**段间空行为什么变多**。用线上真 flavour（含段内 EOL→br 覆写）
  * 跑「GFM → 字符串阶段摘 style → jsoup → 清洗」，打印每个输入的 HTML 与最终 DOM 里 `<br>` 的位置。
  * 报告落 build/tmp/paragraph_gap.txt。
  */

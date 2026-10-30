@@ -32,7 +32,7 @@ class ScheduleMathTest {
 
     @Test
     fun `每周取最近匹配周几`() {
-        // 2026-10-22 是周四；下一个周一 = 10-26
+        //是周四；下一个周一 = 10-26
         val base = now(2026, 10, 22, 12, 0)
         assertEquals(
             now(2026, 10, 26, 9, 0),

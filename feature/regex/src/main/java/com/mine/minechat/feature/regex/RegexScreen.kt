@@ -75,9 +75,9 @@ fun RegexScreen(
 }
 
 /**
- * 脚本列表页无状态骨架（2026-09-26 ④ A批拆包）：主件只留 SettingsPage 挂载；
+ * 脚本列表页无状态骨架：主件只留 SettingsPage 挂载；
  * 脚本 LazyColumn 内聚为私有子件。
- * 2026-10-02 空态统一批：手搭 Scaffold 迁回 SettingsPage 骨架；`contentScrollable = false`——
+ * 空态统一批：手搭 Scaffold 迁回 SettingsPage 骨架；`contentScrollable = false`——
  * 内容区自持 LazyColumn（左滑删除卡），骨架关纵滚让高度有界，空态 EmptyStateHint 才能
  * fillMaxSize 双轴居中；折叠联动不受影响（LazyColumn 滚动照样经骨架 nestedScroll 冒泡收顶栏）。
  */

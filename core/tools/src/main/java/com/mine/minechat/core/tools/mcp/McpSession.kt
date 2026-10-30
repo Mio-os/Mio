@@ -30,7 +30,7 @@ private const val JSON_MEDIA = "application/json"
 /**
  * 把一次 OkHttp 调用挂到协程上（异步 `enqueue` + 取消即 `call.cancel()`）。
  *
- * **为什么不能用 `execute()`**（2026-09-26 性能债务 #1 的病根）：`execute()` 是**阻塞**调用、**不是挂起点**，
+ * **为什么不能用 `execute`**：`execute` 是**阻塞**调用、**不是挂起点**，
  * 而协程取消只在挂起点被观测 ⇒ 外层 `withTimeout` 定时器到点了，调用方仍被卡在 socket 读上，直到它自己
  * 返回；配上 `readTimeout(0)` 就是**永远返回不了**——超时形同虚设。改走 `enqueue` 后 `invokeOnCancellation`
  * 会真的 `cancel()` 掉这次调用，阻塞的读被立即打断，超时才真正生效。
@@ -68,7 +68,7 @@ internal interface McpSession {
 }
 
 /**
- * Streamable HTTP（2025-03-26）：单一 POST 端点，响应同帧返回 JSON 或内联 SSE；
+ * Streamable HTTP：单一 POST 端点，响应同帧返回 JSON 或内联 SSE；
  * 会话由响应的 Mcp-Session-Id 头维持，后续请求回传。
  */
 internal class HttpMcpSession(
@@ -130,7 +130,7 @@ internal class HttpMcpSession(
 }
 
 /**
- * SSE（2024-11-05，双端点）：先 GET 拉 SSE，首个 endpoint 事件给出 POST 地址；请求 POST 过去，
+ * SSE：先 GET 拉 SSE，首个 endpoint 事件给出 POST 地址；请求 POST 过去，
  * 响应经 GET 流以 message 事件返回、按 id 路由到挂起方。
  */
 internal class SseMcpSession(
@@ -191,12 +191,12 @@ internal class SseMcpSession(
     /**
      * POST 一条消息过去（响应体不含 result，结果走 GET 流）；按 [callTimeoutMs] 封这次调用。
      *
-     * 2026-09-26（#19，#1 的同源收尾）改 `execute()` 为 [awaitResponse]：改前 `call.timeout()` 已封住上限
+     * （#19，#1 的同源收尾）改 `execute` 为 [awaitResponse]：改前 `call.timeout` 已封住上限
      * （**不是 #1 那种无界挂起**），但 `execute()` 是**阻塞调用、不是挂起点** ⇒ 协程侧取消/超时打不断它，
      * IO 线程要一直占到 OkHttp 看门狗到点——最长档（长时开关 300s）白占 5 分钟。改后取消即 `call.cancel()`，
      * 与 `HttpMcpSession.send` 同款。`Dispatchers.IO` 保留，承接 close 的系统调用。
      *
-     * 2026-09-26（#20）补快速失败：改前 4xx/5xx 被**静默吞掉**（从不看响应码）⇒ 端点已死 / 会话 ID 失效时
+     * （#20）补快速失败：改前 4xx/5xx 被**静默吞掉**（从不看响应码）⇒ 端点已死 / 会话 ID 失效时
      * result 永远不会从 GET 流回来，挂起方干等 [callTimeoutMs] 满额（最长 300s）才报超时。改后 ≥400 就地抛
      * [McpException]（成功档是 202 Accepted、body 无内容；**仅错误档**才读 body 取诊断，与
      * `HttpMcpSession.send:114-117` 同款手法）——错误档读 body 期间取消打不断的那个小窗口由 `call.timeout()`

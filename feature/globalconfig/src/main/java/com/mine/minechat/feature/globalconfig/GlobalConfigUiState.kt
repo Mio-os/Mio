@@ -14,7 +14,7 @@ import com.mine.minechat.core.model.chatSelectable
  * 全局配置页状态：**全局种子**（`config_snapshot` 表 `scope = GLOBAL` 的那一行，`owner_id = ""`）
  * + 五类绑定候选清单（预设 / 全局世界书 / 全局正则 / 知识库 / 工作区 / 模型）。
  *
- * 种子语义（用户 2026-10-26 拍板）：新建助手时 `AssistantRepositoryImpl` 读它一次并物化，
+ * 种子语义：新建助手时 `AssistantRepositoryImpl` 读它一次并物化，
  * 此后各层互不回溯——本页改的是「以后新建的助手长什么样」，**不改已有助手与会话**。
  *
  * 名字解析一律**读时求值**：候选清单里查不到 ⇒ 显示「未绑定/未选择」（死引用不炸、也不静默换默认），

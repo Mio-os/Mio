@@ -44,7 +44,7 @@ class ChatDrawerViewModel internal constructor(
      * 若做成 State 则**每个滚动帧都触发 ChatDrawer 整棵重组**（纯为寄存而付渲染代价）。
      * 寄存方放在 VM 而非组件内 remember：Home 由 OverlayScene 改真换页后进 Home 会 dispose 整个 chat 场景。
      *
-     * **2026-09-25 Phase 3 落盘**：初值改为**构造期同步读 SP**（[ChatViewStateStore.readDrawerIndex]）——
+     * **Phase 3 落盘**：初值改为**构造期同步读 SP**（[ChatViewStateStore.readDrawerIndex]）——
      * 字段初值就是真值，`rememberLazyListState(初始 index, 初始 offset)` 天然拿到，无需「先默认值再纠偏」
      * 那一次可见跳动。写入统一走 [onDrawerScrolled]（`private set` 封死旁路：直接赋值会绕过落盘）。
      */

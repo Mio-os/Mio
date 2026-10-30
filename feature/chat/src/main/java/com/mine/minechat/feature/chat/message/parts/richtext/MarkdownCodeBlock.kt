@@ -36,11 +36,11 @@ private val CodeFontSize = 12.sp
 private val CodeLineHeight = 16.sp
 
 /**
- * Markdown 代码块（二十拍 2026-10-18：翻面退役，长按即复制）：
+ * Markdown 代码块：
  * 代码内容按 language 做语法着色（python / html+xml / json / kotlin / javascript 五个内建语法，
  * 其余语言与超长内容退化为纯文本）；无标题栏语言标识、无角落复制按钮。
  * **长按整块 = 复制全文**，屏幕顶部浮出绿条「已复制」（宿主 = app 根层 `AppSnackbarRoot` 的唯一一处，
- * 2026-10-26 全局单宿主化；本块只经 `rememberAppSnackbarState()` 发条）。
+ * 全局单宿主化；本块只经 `rememberAppSnackbarState` 发条）。
  *
  * 翻面（双击 Y 轴翻转 → 背面复制钮）连同翻面落位（[com.mine.minechat.feature.chat.message.ListAnchor]
  * / ShiftContent 整链）一并退役：它是最后一个「内容上滚」例外——方向语义随十八拍统一为全顶锚后，
@@ -60,7 +60,7 @@ fun MarkdownCodeBlock(
     copyText: String = code,
 ) {
     val context = LocalContext.current
-    // 提示条通道直取全局态（2026-10-26 全局单宿主化，宿主在 app 根层 AppSnackbarRoot）：
+    // 提示条通道直取全局态：
     // 没有根层提供的场合（@Preview）自动退化为本地态，照常静默/自渲染，调用点无需判空
     val snackbar = rememberAppSnackbarState()
     val copiedTip = stringResource(R.string.chat_copied)
@@ -91,7 +91,7 @@ fun MarkdownCodeBlock(
 @Composable
 private fun CodeBody(code: String, language: String) {
     val colors = MaterialTheme.codeHighlightColors
-    // 着色异步化（2026-10-05）：主线程零 tokenize——缓存命中/空串/超长 = 同步终值；未命中先纯文本
+    // 着色异步化：主线程零 tokenize——缓存命中/空串/超长 = 同步终值；未命中先纯文本
     // 占位（新代码即时可见）、Default 侧补色（流式着色滞后 1~2 帧，详见 [rememberHighlightedAsync]）
     val highlighted = rememberHighlightedAsync(code = code, language = language, colors = colors)
     Box(

@@ -10,7 +10,7 @@ import androidx.room.PrimaryKey
  * 模型实体，表 `model`。
  * 归属 provider（CASCADE：删服务商连其模型一起删）。
  * `type` / `inputModalities` / `outputModalities` 存枚举 name；`abilities` 逗号分隔 `ModelAbility.name`。
- * 身份（2026-09-18 档 A 手术）：`id` = 主键（新行随机 UUID；存量行 = 旧 wire 名，v17 迁移原样保留），
+ * 身份：`id` = 主键（新行随机 UUID；存量行 = 旧 wire 名，v17 迁移原样保留），
  * `wire_id` = 请求用模型名（"gpt-4o"，v17 加列并从旧 id 回填），domain `ModelInfo.providerId` 直对 `provider_id`（FK）。
  *
  * `context_tokens` = 模型级上下文窗口（token 数，用户手填，纯数字）；**0 = 未手填**

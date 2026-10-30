@@ -6,7 +6,7 @@ import com.mine.minechat.core.model.AssistantHeaderDisplay
 import com.mine.minechat.core.model.PreferenceSettings
 
 /**
- * 偏好开关十六键的 SharedPreferences 镜像（模式同 [ThemeMirror] / [ProfileMirror]；2026-10-14
+ * 偏好开关十六键的 SharedPreferences 镜像（模式同 [ThemeMirror] / [ProfileMirror]；
  * 双击往返重进「富路由两门首帧误判」根治）。
  *
  * **症状**（真机取证实证，RichRepro 路由日志）：双击输入栏进 Home 再返回聊天页——整页组合销毁重建，

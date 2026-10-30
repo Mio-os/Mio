@@ -10,7 +10,7 @@ import androidx.compose.runtime.compositionLocalOf
  * true；转场进行中（本页正在离场被覆盖 / push 了新页 / 已被 pop 出栈但退出动画未完）读值
  * 立即变 false —— 读点在组合内，栈一变就重组，零延迟窗口。
  *
- * **存在理由（2026-10-16 手势被吞事故）**：activity 1.13 起 androidx 的 BackHandler 与
+ * **存在理由**：activity 1.13 起 androidx 的 BackHandler 与
  * nav3 的返回手势 handler 汇入同一 NavigationEventDispatcher，同优先级**后注册者在队头**
  * ——页面内 enabled 的 BackHandler 会在 push 转场期间（旧页仍在组合中、handler 未注销）
  * 抢走返回手势，执行一个在正被覆盖页面上不可见的操作（用户感知：手势被吞、后续返回

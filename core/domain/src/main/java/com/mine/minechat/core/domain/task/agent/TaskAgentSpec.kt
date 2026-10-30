@@ -42,20 +42,20 @@ data class TaskAgentSpec(
     val onThinkingDelta: ((String) -> Unit)? = null,
     /** 协议 extraBody（与主聊天同源：助手思考配置渲染产物；null = 不注入）——思考档位继承。 */
     val extraBody: JsonObject? = null,
-    /** 统计收集器（统计栏对齐 2026-10-22）：非 null 时 runner 在轮始/首字/轮末/工具/usage 五点打点。 */
+    /** 统计收集器：非 null 时 runner 在轮始/首字/轮末/工具/usage 五点打点。 */
     val stats: GenerationStatsCollector? = null,
     /**
      * 工具执行协程上下文（通用名，不破 D1 薄约束——runner 只透传不解读）：
      * 消费者把「本回环的派发身份」（如 [com.mine.minechat.core.domain.tool.AgentSessionContext]）
      * 经此注入，工具在回环内 invoke 时即读到正确归属——子代理回环带 (childId, 终稿消息 id)，
-     * 孙代自然挂子代理名下（归属修正 2026-10-22）；null = 不包裹（单发/压缩等无工具回环照旧零开销）。
+     * 孙代自然挂子代理名下；null = 不包裹（单发/压缩等无工具回环照旧零开销）。
      */
     val toolContext: CoroutineContext? = null,
 )
 
 /**
  * D13 过程可见态：**三种事件**——步始（双 null）/ 工具起跑（名非空、结果 null：执行中即显行，
- * 子代理页 running 工具行 2026-10-22 补）/ 工具结果（双非空）。纯内存回调，零落盘；回环型才值得挂，单发秒级不挂。
+ * 子代理页 running 工具行）/ 工具结果（双非空）。纯内存回调，零落盘；回环型才值得挂，单发秒级不挂。
  * 热路径纪律：事件只有三字段，**不含文本增量**。
  */
 data class TaskAgentProgress(

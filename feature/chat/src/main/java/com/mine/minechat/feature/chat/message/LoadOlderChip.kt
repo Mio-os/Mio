@@ -30,7 +30,7 @@ private val chipCorner = 24.dp
 private val chipElevation = 3.dp
 
 /**
- * 「正在加载更早的消息」浮条（2026-09-27 阶段 5 分页）：叠在列表顶部、顶栏之下的一枚胶囊，
+ * 「正在加载更早的消息」浮条：叠在列表顶部、顶栏之下的一枚胶囊，
  * 只在 [ChatUiState]`.loadingOlder`（读回全链、拼接更早一页期间）出现。
  *
  * ⚠ **为什么是 overlay 而不是列表项**：往 `LazyColumn` 加 item（哪怕只加一个加载行）会**整体平移 item 下标**，

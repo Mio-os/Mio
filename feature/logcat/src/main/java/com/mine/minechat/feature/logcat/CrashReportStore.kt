@@ -114,7 +114,7 @@ class CrashReportStore(private val context: Context) {
 
     /**
      * 导出：把留档文件全量拷到 SAF 目标 Uri。写结果经 [onResult] 回吐
-     * （2026-10-02 回音统一——原 runCatching 成败双吞）；回调在 IO 协程上发，
+     * （回音统一——原 runCatching 成败双吞）；回调在 IO 协程上发，
      * 调用方只做非挂起的 snackbarState.show（快照状态，线程安全）。
      */
     fun exportTo(file: File, uri: Uri, onResult: (Boolean) -> Unit = {}) {

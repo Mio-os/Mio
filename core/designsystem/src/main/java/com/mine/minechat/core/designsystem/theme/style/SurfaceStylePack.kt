@@ -35,7 +35,7 @@ data class SurfaceStylePack(
     /** 全局提示条·报错（语义红；恒 MineSolid 配方） */
     val snackbarError: SurfaceStyle,
     /**
-     * 悬浮底栏（home 家族底部导航栏，2026-10-19 入族）：`surfaceContainer` **实底**（不做 lerp 调和，
+     * 悬浮底栏：`surfaceContainer` **实底**（不做 lerp 调和，
      * 保住「比页面深一档」的分层身份）+ softNoise 颗粒 + 发丝描边。
      * **恒 Grain 配方**——用户拍板：底栏与 + 圆**永不走 haze 玻璃线**（悬浮 = 布局全出血、内容从栏底
      * 滚过，不靠透光采样），两包同配不随 useGlass 翻面。

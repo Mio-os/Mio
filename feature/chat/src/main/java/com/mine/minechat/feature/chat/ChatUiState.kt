@@ -32,6 +32,6 @@ data class ChatUiState(
     // 当前会话 id（null = 未选中会话；作为会话维度滚动/草稿记忆的 key）
     val sessionId: String? = null,
     // 本会话时间线装载中（切壳无缓存占位时置 true，DB 读回/乐观收养即 false）：消息区骨架屏判据
-    // （2026-10-16 方案 A：无缓存首切空窗给「形状骨架」而非空白，内容到达 crossfade 浮现）
+    // 无缓存首切空窗给「形状骨架」而非空白，内容到达再 crossfade 浮现
     val sessionLoading: Boolean = false,
 )

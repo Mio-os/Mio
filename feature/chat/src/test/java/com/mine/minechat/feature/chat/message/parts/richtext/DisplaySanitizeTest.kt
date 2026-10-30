@@ -12,14 +12,14 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * 显示端清洗验收（台账 #33 问题二；2026-10-16 全局 #39 原样渲染回归后重校）：把「AI 原生输出 /
+ * 显示端清洗验收：把「AI 原生输出 /
  * 正则替换产物」的各种形态逐个喂进 **真链路**（GFM → jsoup → [HtmlDisplaySanitizer]），断言
  * **文本守恒**（可见文本 ≥ 应可见文本一半）、**噪声不当正文**（CSS/JS 源码不显示）、
  * **不配平不作为**（未闭合 `title`/`style` 吞掉的正文必须保住）、**空白原样**（#39：清洗器
  * 不再碰 \n/空格/br——块界门票在渲染层结算，见 [VerbatimRenderSemanticsTest]）。
  *
  * flavour/parser 直接用**线上真件**（`MarkdownMath.kt` 的 internal `flavour`/`parser`，含段内 EOL→br
- * 覆写）——2026-10-09 曾用裸 GFM，恰好看不见段内软换行这一格，才漏掉「空行被放大」。
+ * 覆写）——曾用裸 GFM，恰好看不见段内软换行这一格，才漏掉「空行被放大」。
  */
 class DisplaySanitizeTest {
 
@@ -181,7 +181,7 @@ class DisplaySanitizeTest {
 
     @Test
     fun `拆片形态不崩溃且 br 原位原数（闪退回归 × br 永生）`() {
-        // 2026-10-15 闪退形态的输入；#39 后拆片/折算机器不存在——同输入下：不崩溃、正文逐字、
+        // 闪退形态的输入；#39 后拆片/折算机器不存在——同输入下：不崩溃、正文逐字、
         // 源里的 br 元素**原位原数**（不删、不增、不搬——「只要有 BR 标签它就是换行」）
         val source = "<game>第一行\n第二行<br>\n\n</game>"
         val document = Jsoup.parse(source)

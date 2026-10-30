@@ -10,7 +10,7 @@ import com.mine.minechat.core.model.RegexScript
  *
  * - [scripts]/[scriptsStamp]：脚本表 + 其全值指纹（[DisplaySkinFingerprints.scriptsStamp]，
  *   ChatScreen `remember(scripts)` 一次算就整树复用）；指纹入 L2 键与磁盘条目；
- * - [sessionKey]：新聊天虚拟期用合成键 newchat（2026-10-14 治A——开场白皮也落盘可提升，
+ * - [sessionKey]：新聊天虚拟期用合成键 newchat（治A——开场白皮也落盘可提升，
  *   ChatScreen 装配处一票决定）；null = 预览 ⇒ 只现算不落盘；非 null = 快照落该会话文件；
  * - [recordSettled]：DisplaySkin 现算收尾的记账入口——把**可缓存**的 Text/Thinking 条目交
  *   [DisplaySkinSnapshotStore] 去抖落盘（非皮肤类 part 的恒等映射不落盘：其现算是零正则早退，

@@ -6,7 +6,7 @@ import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
 /**
- * 全应用 OkHttp 客户端的**唯一装配点**（2026-09-25，性能债务 #5）。
+ * 全应用 OkHttp 客户端的**唯一装配点**。
  *
  * 病根：此前 7 处各自 `OkHttpClient.Builder()` 从零建客户端 —— 每个都自带独立连接池与线程池，
  * keep-alive 连接无法跨站点复用（同一 provider「先取模型列表再聊天」要重新握手），线程数随站点数线性增长。

@@ -41,7 +41,7 @@ import java.io.File
  * → 扁平化产出报告（消息 role/slot/content + 采样 + 未替换宏 + 展开轨迹 +
  * messages JSON）。报告写 `<用例目录>/out/<用例名>.txt` 并打印 stdout。
  *
- * ⚠ **与本跑手的预设口径差异（2026-09-23 起）**：应用已按预设归属分叉——未绑定 → 简单路线
+ * ⚠ **与本跑手的预设口径差异**：应用已按预设归属分叉——未绑定 → 简单路线
  * （[PromptBuilder.buildSimple]，零注入，**在 ST 对拍面之外**）。本跑手是 **ST 对拍工具**，
  * 恒定走 [PromptBuilder.build] 十三步，故仍自留「无预设文件 → [DefaultPresetFactory]」兜底
  * （否则无预设材料的用例无处可比）；`useDefaultPreset=false` 显式走 build() 的裸卡回退分支。

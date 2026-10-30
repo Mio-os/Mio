@@ -11,7 +11,7 @@ interface MessagePartDao {
     suspend fun getByMessage(messageId: String): List<MessagePartEntity>
 
     /**
-     * 某会话**全部消息**的富内容分片（一次往返替代「逐消息 N+1」，2026-09-25 性能整改）。
+     * 某会话**全部消息**的富内容分片。
      *
      * ⚠ 形态锁定为 JOIN（照本文件 [loadUsageAggRows] 先例）：`message.id` 是主键 ⇒ 1:1 不放大行数，
      * 查询计划确定（`session_id` 索引驱动 + `message_id` 探针）。**不得改写成另外两种形态**：
@@ -46,7 +46,7 @@ interface MessagePartDao {
     suspend fun deleteByMessage(messageId: String)
 
     /**
-     * 数据详情占用·**聚合行**（2026-09-25 性能整改 Phase 5）：message_part 与 message/session/assistant
+     * 数据详情占用·**聚合行**：message_part 与 message/session/assistant
      * 联表后，**在 SQL 侧**按「type × 助手」归纳字节数/字符数/行数，替代原先「把整表每行的 content
      * 拉回内存再逐行归纳」（原实现每行一次 `toByteArray` 全量拷贝 + 在主线程跑，是真·主线程全表扫）。
      *

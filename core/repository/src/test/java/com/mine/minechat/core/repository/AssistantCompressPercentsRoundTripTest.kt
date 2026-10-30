@@ -45,7 +45,7 @@ class AssistantCompressPercentsRoundTripTest {
     fun `同批压缩键一并往返`() {
         val back = roundTrip(75, 35)
         assertEquals("m9", back.compressModelId)
-        assertEquals(1234, back.compressTargetTokens)
+        assertEquals(12, back.compressRatio)
         assertEquals("a1", back.id)
         assertEquals("m1", back.modelId, "身份列（v42 仍在 assistant 表）不许被配置投影挤错位")
     }
@@ -59,6 +59,6 @@ class AssistantCompressPercentsRoundTripTest {
         compressModelId = "m9",
         compressTriggerPercent = triggerPercent,
         compressKeepPercent = keepPercent,
-        compressTargetTokens = 1234,
+        compressRatio = 12,
     )
 }

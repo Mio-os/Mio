@@ -21,7 +21,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * 聊天消息链渲染冒烟（③-3b 收官批，2026-09-26）：给 ④ 拆包 B批里**假数据最便宜、
+ * 聊天消息链渲染冒烟：给 ④ 拆包 B批里**假数据最便宜、
  * 渲染链最深**的一截（MessageBubble → parts → richtext → renderengine）钉机器闸。
  *
  * 覆盖口径（用户裁定，防无限铺开）：只测「单 part 级数据类即可驱动」的组件；

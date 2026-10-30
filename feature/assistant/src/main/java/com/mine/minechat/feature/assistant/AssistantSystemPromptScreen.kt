@@ -20,7 +20,7 @@ import org.koin.androidx.compose.koinViewModel
  * 「助手级简单提示设计」——区别于角色卡路线（描述/开场白等角色字段），这里仅一份直填的系统提示词。
  * 即时 upsert，无保存按钮。
  *
- * **本页没有外层滚动**（2026-10-02 空态统一批迁回 SettingsPage 骨架，但 `contentScrollable = false`）：
+ * **本页没有外层滚动**：
  * 骨架 Column 只传约束（fillMaxSize + imePadding + 页边距），输入框限高 3~10 行（[CursorFollowTextField]，
  * 随内容生长、到顶后框内滚 + 光标跟随），「键盘上方剩余高度」作为约束传给框——键盘弹出时约束变小、
  * 框随之变矮，超出部分全在框内部滚。只有框内这一套滚动系统，就没有「外层滚不动/钳制」的问题——

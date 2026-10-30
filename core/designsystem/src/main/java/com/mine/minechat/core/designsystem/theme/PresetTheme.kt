@@ -18,7 +18,7 @@ data class PresetTheme(
     fun getColorScheme(dark: Boolean): ColorScheme = if (dark) standardDark else standardLight
 }
 
-/** 全部预设主题（顺序即设置页展示顺序，首个为品牌蓝默认主题；2026-09-19 用户拍板只留品牌蓝 + Claude 两套） */
+/** 全部预设主题 */
 val PresetThemes by lazy {
     listOf(
         BrandPreset,

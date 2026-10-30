@@ -24,7 +24,7 @@ import com.mine.minechat.feature.chat.message.MessageDisplayConfig
 import dev.chrisbanes.haze.HazeState
 
 /**
- * [ChatScreen] 薄壳的装配车间（2026-09-26 ④ B批拆包，守单 Composable 60 行闸）：
+ * [ChatScreen] 薄壳的装配车间：
  * 展示三合一（[rememberChatDisplayBundles]）、输入栏捆绑包（[buildComposerBindings]）、
  * 提示条（[rememberChatSnackbar]）三处装配整体迁出壳层；壳只留收集与接线。
  */
@@ -55,18 +55,18 @@ internal fun rememberChatDisplayBundles(
     currentModelId: String,
 ): ChatDisplayBundles {
     val preferenceSettings by settingsRepository.preferenceSettings.collectAsStateWithLifecycle(
-        // 首帧同步快照（2026-10-14）：重进首帧若以默认值起步，mermaid/richHtml 两门默认关 ⇒ 富路由
+        // 首帧同步快照：重进首帧若以默认值起步，mermaid/richHtml 两门默认关 ⇒ 富路由
         // 先判「开关关」把 html/mermaid 围栏闪成一帧源码卡、约 36ms 后 DataStore 真值到位才翻快照卡
         //（真机取证 RichRepro 路由双判 3/3 复现；见 core:datastore PreferenceMirror）
         initialValue = remember { settingsRepository.preferenceSettingsSnapshot() },
     )
     val userProfile by settingsRepository.userProfile.collectAsStateWithLifecycle(
-        // 首帧同步快照（2026-10-09）：用户消息头头像与共享元素两端同源，用默认值起步会在首帧闪
+        // 首帧同步快照：用户消息头头像与共享元素两端同源，用默认值起步会在首帧闪
         // 「Mine」的兜底首字母（见 core:datastore ProfileMirror）
         initialValue = remember { settingsRepository.userProfileSnapshot() },
     )
     val assistants by assistantRepo.assistants.collectAsStateWithLifecycle(
-        // 首帧同步快照（2026-10-15 夜十四）：冷启首组合宏指纹的助手名分量不闪空表（否则与皮快照
+        // 首帧同步快照：冷启首组合宏指纹的助手名分量不闪空表（否则与皮快照
         // 条目指纹错配 ⇒ L2 未命中 ⇒ 开场白原文先上屏一帧，真机 4 次冷启 1 次漏定罪）——对齐上方
         // preferenceSettings/userProfile 同病先例
         initialValue = remember { assistantRepo.assistantsSnapshot() },
@@ -81,7 +81,7 @@ internal fun rememberChatDisplayBundles(
         markdownEnabled = preferenceSettings.markdown,
         latexEnabled = preferenceSettings.latex,
         htmlEnabled = preferenceSettings.html,
-        // 富内容渲染两门（T8 接线；出厂双关 = 待裁 #6 裁定 2026-10-10「默认保守」，现网行为默认不变）
+        // 富内容渲染两门
         mermaidEnabled = preferenceSettings.mermaid,
         richHtmlEnabled = preferenceSettings.richHtml,
         avatarSurge = effectSettings.avatarSurge,
@@ -136,7 +136,7 @@ internal fun buildComposerBindings(
     sessionMemoryPage: @Composable (onBack: () -> Unit, onOpenFile: (String, String, MemoryCategory) -> Unit) -> Unit,
     /** 记忆文件编辑页内容（app 薄壳注入；参数 = 文件名 / 类别 / 会话 id / 返回）。 */
     sessionMemoryEditPage: @Composable (String, MemoryCategory, String, () -> Unit) -> Unit,
-    /** 压缩模型候选（CHAT 型；配置弹窗「模型」分区，2026-10-27 会话入口接入）。 */
+    /** 压缩模型候选。 */
     compressModels: List<ModelInfo>,
     onOpenSubagent: (String) -> Unit,
 ): ComposerBindings = ComposerBindings(
@@ -176,7 +176,7 @@ internal fun buildComposerBindings(
  * 提示条事件接线（宿主 = app 根层 `AppSnackbarRoot` 的唯一一处，本页只负责发条）：
  * 抢占式 AppSnackbar（新提示立即顶掉旧条，3s 计时），报错/轻提示两路事件分流语义——
  * errorEvents 走 [AppSnackbarType.Error]（红条），noticeEvents 走默认 [AppSnackbarType.Success]（绿条）。
- * 2026-09-26 ④ B批拆包自 [ChatScreen]；2026-10-26 全局单宿主化后本函数不再向下传状态。
+ * ④ B批拆包自 [ChatScreen]；全局单宿主化后本函数不再向下传状态。
  */
 @Composable
 internal fun rememberChatSnackbar(viewModel: ChatViewModel): AppSnackbarState {

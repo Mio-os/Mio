@@ -16,7 +16,7 @@ import java.time.ZonedDateTime
 import kotlin.random.Random
 
 /**
- * 宏门面 —— **阶段 6 已换芯**（2026-09-15）：内部委托新引擎 [MacroEngine]
+ * 宏门面 —— **阶段 6 已换芯**：内部委托新引擎 [MacroEngine]
  * （ST Macros 2.0 纯 Kotlin 移植，`engine/` 子包），单次 evaluate（§4 条 1，R-1：
  * 6 遍循环退役，嵌套/延迟求值由引擎 Walker 原生处理）。
  *
@@ -33,7 +33,7 @@ import kotlin.random.Random
  * 时间与随机源可注入以便单测：[nowProvider] 默认东八区当前时刻；[random] 供
  * `{{random}}/{{roll}}/{{pick}}`（pick 另按内容哈希+全局偏移确定性播种，R-12）。
  *
- * **旧引擎死代码候命簇**（2026-09-15 用户裁决：生产连接点全部移除、文件不删不动）：
+ * **旧引擎死代码候命簇**：
  * [evaluator]/[pass]/[lastOf]/[localVars]/[globalVars] 及 TRIM_MARK 保留原样——
  * 生产路径（[apply]）不可达、零引用；仅为 MacroEvaluator.kt / Strftime.kt 原样可编译
  * + 未来回退能力而存在，删除待用户阶段 7 明令。

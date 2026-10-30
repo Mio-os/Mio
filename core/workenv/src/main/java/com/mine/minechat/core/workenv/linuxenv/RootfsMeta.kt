@@ -8,15 +8,17 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
 /**
- * rootfs 镜像元数据（`workenv/rootfs/<imageId>/meta.json`，M2方案 §3.2 + M3 verified）。
+ * 容器元数据（`envs/<envId>/rootfs.meta.json`，M4 · 容器归工作区）——与 `rootfs/` **同级**，
  * 与镜像树同目录 ⇒ 目录 rename 换位即「树+meta」一次性原子提交；
  * 体例照 [com.mine.minechat.core.workenv.store.WorkEnvMeta]（ignoreUnknownKeys、损坏=null、原子写）。
- * [verified] = 安装时 sha256 硬验过：M2 存量 meta 无字段读 true（当时恒硬验）；M3 自定义未填 sha256 = false。
+ * [displayName] 随 meta 落盘（M4：全局登记表退役后，展示名只有这一处来源）。
+ * [verified] 2026-10-29 起恒 false（一律不校验 sha256），保留字段供 meta 向后兼容。
  */
 @Serializable
 data class RootfsMeta(
     val formatVersion: Int = 1,
     val imageId: String,
+    val displayName: String = "",
     val version: String,
     val abi: String,
     val sha256: String = "",
@@ -24,14 +26,13 @@ data class RootfsMeta(
     val installedAt: Long = 0L,
     /** 实际下载成功的源（failover 落点，排查用）。 */
     val sourceUrl: String = "",
-    val verified: Boolean = true,
+    val verified: Boolean = false,
 )
 
 /** meta.json 读写：损坏 = null 不抛（Doctor 据此判 Broken）；写 = 临时文件 + 原子替换。 */
 object RootfsMetaIo {
 
-    const val META_FILE_NAME = "meta.json"
-    const val ROOT_DIR_NAME = "root"
+    const val META_FILE_NAME = "rootfs.meta.json"
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -56,10 +57,10 @@ object RootfsMetaIo {
         }
     }
 
-    /** meta → domain 投影（displayName 归登记条目，meta 不冗余存）。 */
-    fun toImageInfo(meta: RootfsMeta, spec: RootfsImageSpec) = RootfsImageInfo(
+    /** meta → domain 投影（displayName 自 M4 起随 meta 落盘）。 */
+    fun toImageInfo(meta: RootfsMeta) = RootfsImageInfo(
         imageId = meta.imageId,
-        displayName = spec.displayName,
+        displayName = meta.displayName.ifBlank { meta.imageId },
         version = meta.version,
         abi = meta.abi,
         sha256 = meta.sha256,

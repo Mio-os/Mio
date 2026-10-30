@@ -46,7 +46,7 @@ class MermaidShellEndToEndTest {
                     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
                         assetLoader.shouldInterceptRequest(request.url)
 
-                    // 整队纪律（真机实证 2026-10-10）：裸 WebView 必须处理渲染进程亡——Chromium 契约
+                    // 整队纪律：裸 WebView 必须处理渲染进程亡——Chromium 契约
                     // 是「所有关联 WebView 都没处理 ⇒ 故意崩 App」；整队跑时泄漏实例会与后续测试
                     // （CrashRecovery 自杀载荷）共享渲染进程，缺此覆写即全队中断。
                     override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean = true

@@ -82,8 +82,6 @@ class AssistantLocalToolsViewModelTest {
         override suspend fun rename(id: String, name: String) {
             TODO()
         }
-        override suspend fun setRootfsId(id: String, rootfsId: String): Unit = TODO()
-        override suspend fun getRootfsId(id: String): String? = null
         override suspend fun delete(id: String) {
             TODO()
         }

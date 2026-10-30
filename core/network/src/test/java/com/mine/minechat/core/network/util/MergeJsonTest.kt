@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test
 
 /**
  * 请求体深度合并语义（三种 wire 格式共用）：
- * 嵌套对象递归合并、标量覆盖、**JsonNull 递归摘键**（2026-10-13 修正的核心行为——
+ * 嵌套对象递归合并、标量覆盖、**JsonNull 递归摘键**（修正的核心行为——
  * Gemini「默认」档的 `thinkingLevel: null` 必须整个不发，否则 proto-JSON 解析器 400）。
  */
 class MergeJsonTest {
@@ -105,7 +105,7 @@ class MergeJsonTest {
         assertFalse(merged.containsKey("b"))
     }
 
-    // ---- 保留键封口（2026-10-26）：extraBody 来自用户自由书写的思考模板，不得改写请求骨架 ----
+    // ---- 保留键封口：extraBody 来自用户自由书写的思考模板，不得改写请求骨架 ----
 
     @Test
     fun `封口剥掉顶层请求骨架键`() {

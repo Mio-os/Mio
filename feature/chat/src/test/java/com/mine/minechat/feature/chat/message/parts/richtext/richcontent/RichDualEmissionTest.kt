@@ -17,7 +17,7 @@ import java.util.Collections
 import java.util.concurrent.Executors
 
 /**
- * 门 v3 双发射通道验收（2026-10-11 施工，GPT 裁决「真 Flow + 真 collector，不拿虚拟时钟充数」）：
+ * 门 v3 双发射通道验收：
  * 真 [kotlinx.coroutines.flow.MutableStateFlow]（协调器实际类型）+ 真 dispatcher collector + 真 delay。
  * T1 双次可达 / T2 迟到订阅者仍收最终 / T3 同像素双写 equals 合并无害 / T4 旧代次中间帧弃 /
  * T5 中间发射不落盘。接线同生产：引擎回调**同线程直调**协调器（render 本就在 scope worker 上跑）。

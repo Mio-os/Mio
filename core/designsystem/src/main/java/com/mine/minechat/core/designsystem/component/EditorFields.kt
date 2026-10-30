@@ -47,7 +47,7 @@ private const val EditorFieldMaxLines = 12
 /** 输入框统一配色：透明容器 + 描边/聚焦 label/光标 = primary、失焦/失能描边 = outline
  *  （**真·对齐 M3 OutlinedTextField 出厂默认**——旧实现失焦描边误用 outlineVariant 浅一档，
  *  Claude 主题下 E5E1D6 与弹窗底 EDEAE0 明度差 ~3% 描边近乎隐形（暗色 3A372F vs 343230 同色），
- *  2026-10-21 修正归 `outline` 槽 = rikkahub 全线裸出厂同款；失焦 label/占位仍留编辑器灰系，
+ * 修正归 `outline` 槽 = rikkahub 全线裸出厂同款；失焦 label/占位仍留编辑器灰系，
  *  错误态槽位未覆写 = M3 默认 error 红）。 */
 @Composable
 fun editorFieldColors() = OutlinedTextFieldDefaults.colors(

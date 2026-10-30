@@ -4,7 +4,7 @@ import android.content.Context
 import com.mine.minechat.feature.chat.message.SavedScroll
 
 /**
- * 聊天页**视图状态**的落盘口（2026-09-25 Phase 3 滚动位置持久化）：抽屉列表位置 + 消息列表位置。
+ * 聊天页**视图状态**的落盘口：抽屉列表位置 + 消息列表位置。
  *
  * **为什么在 feature 自持 SP、不进 `core:datastore`**：`StartupMirror` / `ThemeMirror` 放在 core 是因为
  * 权威源（DataStore）在那儿、镜像必须同模块才能跟写；而这两个位置**没有 DataStore 权威源，SP 本身就是权威**
@@ -16,7 +16,7 @@ import com.mine.minechat.feature.chat.message.SavedScroll
  *    400ms 尾随去抖）；
  *  - 消息列表：`last_session_id` + `last_scroll_index` + `last_scroll_offset` —— **只记「最后所在会话」一条**
  *    （用户裁定 ③ 范围有界），写量恒定；三键**单次 edit 提交**（两次 apply 会崩在中间留下「新会话 + 旧位置」
- *    错配组合，同 `StartupMirror.writeAssistantAndSession` 那条 2026-09-25 教训）。
+ * 错配组合，同 `StartupMirror.writeAssistantAndSession` 那条教训）。
  *
  * **读全是同步的**（`getInt`/`getString` 直接读内存里的 SP 快照）：调用点都在「首帧组合之前」
  * （`ChatDrawerViewModel` 构造期 / `SavedScrollRegistry` 构造期），照 `ThemeMirror.snapshot` 的「先上屏」手法 ——

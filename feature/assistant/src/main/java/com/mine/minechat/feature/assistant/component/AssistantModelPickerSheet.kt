@@ -12,13 +12,13 @@ import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.feature.assistant.R
 
 /**
- * 聊天模型 / 压缩模型选择弹层宿主（2026-09-29 自 [AssistantModelConfigParts.kt] 拆出——
+ * 聊天模型 / 压缩模型选择弹层宿主（自 [AssistantModelConfigParts.kt] 拆出——
  * 加「长按取消选择 + 确认弹窗」后原文件贴近 300 行硬闸；拆法与同页两次拆包同例，只搬不改）。
  *
  * [show] 且 [currentModelId] 非空才弹——与拆前 `showModelPicker && a != null` 守卫语义逐字等价
  * （modelId 为非空 String，`a?.modelId == null` ⟺ `a == null`）。
  *
- * **长按取消选择**（2026-09-29 用户拍板）：「模型」这类选择题的取消一律走长按，先例 = 助手设定页背景图行。
+ * **长按取消选择**：「模型」这类选择题的取消一律走长按，先例 = 助手设定页背景图行。
  * 分工：[ModelSelectSheet] 只把长按转成一次 [onDeselect] 回调，**确认弹窗住在本件**——
  * 弹窗文案属本 feature，且本件是模型选择在本页的唯一入口（本页不需要为「哪个弹层挂着确认框」再加一枚状态）。
  * 确认后与「选中」同路：写库（空串 = 未配置）+ 关弹层，故取消一次的效果 = 回到「未选择」。

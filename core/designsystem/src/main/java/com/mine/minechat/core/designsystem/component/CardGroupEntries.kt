@@ -27,7 +27,7 @@ import androidx.compose.ui.draw.clip
 import com.mine.minechat.core.designsystem.theme.Dimens
 
 /**
- * CardGroup 的实现件（2026-09-26 ④ 拆包第一件，文件闸「单 .kt 有效 300 行」）：
+ * CardGroup 的实现件：
  * 条目模型 + DSL 收集器 + 三种条目渲染器，原样自 CardGroup.kt 平移——**公共 API
  * （[CardGroup] / [CardGroupScope]）留在原文件、调用点零改动**，本文件不含任何公共面。
  *

@@ -3,7 +3,7 @@ package com.mine.minechat.core.repository
 import com.mine.minechat.core.database.entity.MessageEntity
 
 /**
- * 会话消息树重组的两个纯函数（2026-09-25 性能整改自 [MessageRepositoryImpl] 拆出）。
+ * 会话消息树重组的两个纯函数。
  *
  * 语义（ChatGPT 式分叉树）：孩子的 `parent_id` 指向「具体版本行」（**不是**组代表）——
  * 遍历：从根出发 → 每轮取同 swipe 组里 `is_selected` 的版本 = 该轮代表 → 沿代表**自身 id** 找下一轮孩子。

@@ -113,7 +113,7 @@ private fun TagDispatch(
         // p / 及其它块元素：按段落渲染其行内子节点；htmlEnabled 时自身 style 的 text-align 生效。
         // 未知自定义包裹标签（catsay/character…）含块级子元素时改走容器分派——否则 details 等嵌套
         // 块级标签被整体行内化、剥壳成平文本（catsay>details 折叠卡失效的根因）；纯行内内容仍走
-        // Paragraph 且不加 fillMaxWidth，短消息窄右对齐气泡排版不受影响（MarkdownInline.kt 同款考量）
+        // Paragraph 且不加 fillMaxWidth，短消息窄气泡排版不受影响（用户右对齐 / 助手左对齐同款；MarkdownInline.kt 同款考量）
         else -> if (htmlEnabled && node.hasBlockChildren()) {
             HtmlBlockContainer(node, formulas, blur, hazeState)
         } else {
@@ -233,7 +233,7 @@ internal fun MarkdownList(
     }
 }
 
-// ---- 代码块提取 + 富内容路由 → MarkdownCodeBlocks.kt（2026-10-11 拆出守 300 硬门） ----
+// ---- 代码块提取 + 富内容路由 → MarkdownCodeBlocks.kt ----
 
 @Composable
 internal fun MarkdownBlockquote(

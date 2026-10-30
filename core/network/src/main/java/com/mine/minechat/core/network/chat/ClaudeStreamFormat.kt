@@ -178,7 +178,7 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
     }
 
     /**
-     * Claude **thinking 块**三段式累积（2026-10-13）：`content_block_start`(type=thinking) 起块 →
+     * Claude **thinking 块**三段式累积：`content_block_start`(type=thinking) 起块 →
      * `thinking_delta` 拼思考文本 → `signature_delta` 给加密签名 → 流尾由主干封成 [NativeBlock] 回传。
      *
      * 为什么要存签名：工具回环内 assistant 的 thinking 块必须**原样**回传，重建或丢弃即 400
@@ -202,7 +202,7 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
             }
             "content_block_delta" -> {
                 val delta = obj["delta"]?.jsonObjectOrNull ?: return
-                // ⚠ 先判类型再 getOrPut（2026-10-13 真机回放发现）：文本块的 text_delta 也会带 index，
+                // ⚠ 先判类型再 getOrPut：文本块的 text_delta 也会带 index，
                 // 若先 getOrPut 就会给每个正文块建一个 type=null 的空槽（虽被 claudeNativeBlockOf 过滤掉、
                 // 行为无害，但白建对象且污染索引表）。只在确实是思考类 delta 时才落槽。
                 val dt = delta["type"]?.jsonPrimitiveOrNull?.contentOrNull

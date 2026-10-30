@@ -198,7 +198,7 @@ class TaskAgentRunnerTest {
         assertEquals(
             listOf(
                 TaskAgentProgress(step = 1, toolName = null, resultText = null),
-                // 工具起跑（2026-10-22 修三）：执行中即显行——子代理页 running 工具行的驱动源
+                // 工具起跑：执行中即显行——子代理页 running 工具行的驱动源
                 TaskAgentProgress(step = 1, toolName = "tool_a", resultText = null),
                 TaskAgentProgress(step = 1, toolName = "tool_a", resultText = "已写入 背景（v1）"),
                 TaskAgentProgress(step = 2, toolName = null, resultText = null),

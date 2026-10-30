@@ -19,7 +19,7 @@ import org.koin.androidx.compose.koinViewModel
 
 /**
  * 世界书详情页：套 [SettingsTabsPage] 骨架（键盘 inset 由骨架统一消费），
- * 单页形态（2026-09-18 页签合并：铲「条目 / 设置」双页签，名称头上移进列表，与预设条目页签同构）。
+ * 单页形态。
  * 头部草稿（名称）无保存按钮——
  * 任何离开路径（系统返回 / 顶栏返回 / 进条目编辑 / 新建条目）前统一冲刷落库。
  */
@@ -42,7 +42,7 @@ fun WorldBookDetailScreen(
             onBack()
         }
     }
-    // 栈顶门（2026-10-16 手势被吞根治）：本页有 push 子页入口（进条目编辑 / 新建），
+    // 栈顶门：本页有 push 子页入口（进条目编辑 / 新建），
     // 转场期间手势被无条件 enabled 的 BackHandler 吞掉会误触发 saveAndBack（pop 刚
     // push 的子页）——以 [LocalNavForeground] 加门，非栈顶时禁用
     BackHandler(enabled = LocalNavForeground.current) { saveAndBack() }
