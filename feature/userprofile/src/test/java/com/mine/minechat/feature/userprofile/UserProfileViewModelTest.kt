@@ -1,4 +1,4 @@
-﻿package com.mine.minechat.feature.userprofile
+package com.mine.minechat.feature.userprofile
 
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.model.AssistantHeaderDisplay
@@ -72,6 +72,7 @@ class UserProfileViewModelTest {
         override suspend fun setGlassBlur(enabled: Boolean): Unit = TODO()
         override suspend fun setSidebarMode(mode: SidebarMode): Unit = TODO()
         override suspend fun setChatHeaderStyle(style: ChatHeaderStyle): Unit = TODO()
+        override suspend fun setScrollBounce(enabled: Boolean): Unit = TODO()
         override suspend fun setAvatarSurge(enabled: Boolean): Unit = TODO()
         override suspend fun setMarkdown(enabled: Boolean): Unit = TODO()
         override suspend fun setLatex(enabled: Boolean): Unit = TODO()

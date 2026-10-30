@@ -25,8 +25,22 @@ class WorldBookEntryViewModel(
     /** 进页加载：先重置再灌草稿（VM 为 activity 域，规避上一条目的残影）。 */
     fun load(bookId: String, entryId: String) = viewModelScope.launch {
         _uiState.value = WorldBookEntryUiState(bookId = bookId, entryId = entryId)
-        val book = worldBookRepo.getById(bookId) ?: return@launch
-        val entry = book.entries.firstOrNull { it.entryId == entryId } ?: return@launch
+
+        /**
+         * 书或条目不存在 ⇒ **必须置 `loaded = true, exists = false`** 再返回。
+         *
+         * 页面用 `uiState.loaded && !uiState.exists` 判「条目不存在」提示（见 `WorldBookEntryScreen`）。
+         * 原先这两条路径直接 `return@launch`，`loaded` 停在初值 false ⇒ 提示**永远不可达**，
+         * 用户看到的是**一张空表单**（而非「条目不存在」），还能在里面编辑并保存出脏数据。
+         *
+         * 对照 `PresetEntryViewModel.load()` 是正确写法（同样先置位再返回）。
+         */
+        val missing: () -> Unit = {
+            _uiState.update { it.copy(loaded = true, exists = false) }
+        }
+
+        val book = worldBookRepo.getById(bookId) ?: run { missing(); return@launch }
+        val entry = book.entries.firstOrNull { it.entryId == entryId } ?: run { missing(); return@launch }
         _uiState.value = WorldBookEntryUiState(
             loaded = true,
             exists = true,

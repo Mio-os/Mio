@@ -10,6 +10,80 @@ plugins {
 }
 
 /**
+ * **Compose 布局测试基建**（Robolectric / JVM，一次配置全模块生效）。
+ *
+ * ## 解决什么问题
+ *
+ * 布局期约束违反（双层竖向滚动 / 无限高度测量 / weight 用错 / `fillMaxSize` 落在无界容器）
+ * 的**状态机是对的**，纯 VM 单测永远绿，真机一进页就崩（2026-10-30 语音详情页实证）。
+ * 唯一替代是每页人肉走一遍——65 个骨架页走不完。
+ *
+ * 本块让**任何** Android library 模块都能直接写
+ * `@RunWith(RobolectricTestRunner::class) class XxxLayoutTest { @get:Rule val compose = createComposeRule() }`，
+ * 不需要各自配 build.gradle。
+ *
+ * ## 三处必配（缺一则整套失效或全红）
+ *
+ * 1. `isIncludeAndroidResources` —— Compose 布局要读 theme/dimen/strings；
+ * 2. `ui-test-manifest` 必须是 **testImplementation**（不是 debugImplementation）——
+ *    `createComposeRule()` 需要宿主 `ComponentActivity`，debugImplementation 只进
+ *    debug APK，JVM 单测的 classpath 拿不到；
+ * 3. **JVM 参数开模块口子**（Java 17+ 强封装）。缺了会全红：
+ *    `IllegalAccessException: ... cannot access class jdk.internal.access.SharedSecrets`
+ *    （Robolectric 要往 `FileDescriptor` 的私有 fd 字段塞值来伪造 Android 共享内存创建）。
+ *
+ * ## 为什么不是每个模块自己写
+ *
+ * 上面九项 JVM 参数抄 22 遍 = 抄错一处就有一个模块静默失效。统一在根上，
+ * 加新模块时零配置。
+ *
+ * ⚠ 这些依赖全是 `testImplementation` / `testRuntimeOnly` ⇒ **不进 APK**（release 已实测无测试类）。
+ */
+subprojects {
+    // 公共测试依赖 + JVM 参数（与 android 扩展类型无关的那一半）
+    val applyTestSetup: Project.() -> Unit = {
+        val libs = rootProject.extensions.getByType<VersionCatalogsExtension>().named("libs")
+        dependencies {
+            // BoM 必须在 test classpath 上：ui-test-junit4 / ui-test-manifest 的版本由它管。
+            // 没引 Compose 的模块（如 core:audio）靠这一行才能解析出测试依赖的版本。
+            add("testImplementation", platform(libs.findLibrary("androidx-compose-bom").get()))
+            add("testImplementation", libs.findLibrary("androidx-ui-test-junit4").get())
+            add("testImplementation", libs.findLibrary("androidx-ui-test-manifest").get())
+            add("testImplementation", libs.findLibrary("robolectric").get())
+            // Robolectric 的 runner 是 JUnit4 的，而全仓跑在 JUnit5 平台 ⇒ vintage 引擎桥接
+            add("testRuntimeOnly", libs.findLibrary("junit-vintage-engine").get())
+        }
+        tasks.withType<Test>().configureEach {
+            jvmArgs(
+                "--add-exports=java.base/jdk.internal.access=ALL-UNNAMED",
+                "--add-exports=java.base/jdk.internal.ref=ALL-UNNAMED",
+                "--add-opens=java.base/java.lang=ALL-UNNAMED",
+                "--add-opens=java.base/java.lang.reflect=ALL-UNNAMED",
+                "--add-opens=java.base/java.util=ALL-UNNAMED",
+                "--add-opens=java.base/java.io=ALL-UNNAMED",
+                "--add-opens=java.base/java.text=ALL-UNNAMED",
+                "--add-opens=java.base/java.nio=ALL-UNNAMED",
+                "--add-opens=java.desktop/java.awt.font=ALL-UNNAMED",
+            )
+        }
+    }
+
+    pluginManager.withPlugin("com.android.library") {
+        extensions.configure<com.android.build.api.dsl.LibraryExtension>("android") {
+            testOptions { unitTests { isIncludeAndroidResources = true } }
+        }
+        applyTestSetup()
+    }
+    // app 里也有套骨架的页（PromptInjectionScreen）
+    pluginManager.withPlugin("com.android.application") {
+        extensions.configure<com.android.build.api.dsl.ApplicationExtension>("android") {
+            testOptions { unitTests { isIncludeAndroidResources = true } }
+        }
+        applyTestSetup()
+    }
+}
+
+/**
  * 行数门**机械校验**（规则权威 = `design/claude/ui-rules.md` §3.3；豁免名册 = `design/claude/ops.md` §4.1）。
  *
  * 规则分两档，本任务如实分档处理：

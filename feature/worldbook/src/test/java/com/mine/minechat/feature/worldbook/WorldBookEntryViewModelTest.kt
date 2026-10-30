@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -62,6 +63,27 @@ class WorldBookEntryViewModelTest {
 
     private fun bookEntries(repo: FakeWorldBookRepository) = repo.books["b"]!!.entries
 
+    @Test
+    fun `书或条目不存在时置loaded且exists为假`() = runTest {
+        // 回归（2026-10-31 布局测试顺带发现）：这两条路径原先直接 return@launch，loaded 停在
+        // 初值 false ⇒ 页面的 `loaded && !exists` 提示分支永远不可达，用户看到的是**空表单**，
+        // 还能在里面编辑并保存出脏数据。
+        val repo = seeded(entry("e1"))
+
+        val missingBook = WorldBookEntryViewModel(repo)
+        missingBook.load("不存在的书", "e1")
+        with(missingBook.uiState.value) {
+            assertTrue(loaded, "必须置 loaded：否则页面无从判断「已加载但不存在」")
+            assertFalse(exists, "书不存在 ⇒ exists 必须为假")
+        }
+
+        val missingEntry = WorldBookEntryViewModel(repo)
+        missingEntry.load("b", "不存在的条目")
+        with(missingEntry.uiState.value) {
+            assertTrue(loaded, "条目不存在同样要置 loaded")
+            assertFalse(exists)
+        }
+    }
     @Test
     fun `load灌草稿多键按行拼接数字转文本`() = runTest {
         val repo = seeded(entry("e1", keys = listOf("a", "b"), depth = 4))

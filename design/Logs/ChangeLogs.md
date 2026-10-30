@@ -1,3 +1,36 @@
+## 2026-10-31 · 新：Compose 布局冒烟**全仓铺开**（18 模块 / 57 文件 / 129 条）+ 顺带修出 1 个真 bug
+
+- **用户令「全局都开始」**。上轮只在 `feature:voice` 验证路子，本轮铺到**所有套公共骨架的页面**。
+- **先做基建上提**（否则 22 个模块要各抄九项 JVM 参数，抄错一处就有一个模块静默失效）：
+  `build.gradle.kts` 新增 `subprojects { pluginManager.withPlugin(...) }`，**library 与 application 都覆盖**
+  （`app` 里也有套骨架的页：`PromptInjectionScreen`）。新增模块**零配置**即可写布局测试。
+  - 关键补充：**BoM 必须进 test classpath**。`core:audio` 这类不引 Compose 的模块，`ui-test-junit4`
+    版本由 BoM 管，缺了会报 `Could not find androidx.compose.ui:ui-test-junit4:.`（版本为空）。
+  - AGP 9 注意：`CommonExtension` 不再带泛型参数 ⇒ 用 `LibraryExtension` / `ApplicationExtension`
+    两个具体类型分别配，别想用一个 `CommonExtension<*,*,*,*,*,*>` 通吃。
+- **铺开结果**：**18 个模块 / 57 个测试文件 / 129 条布局冒烟**，全绿。
+  ```
+  app 1 · assistant 10 · settings 10 · tools 10 · preset 3 · regex 3 · worldbook 3
+  datadetails 2 · knowledge 2 · logcat 2 · memory 2 · provider 2 · workenv 2
+  datamanage 1 · globalconfig 1 · netcapture 1 · userprofile 1 · voice 1
+  ```
+  全仓测试总数 **1324 例 / 0 失败**。
+- **顺带修出一个真 bug**（布局测试扩展覆盖面时由子代理读代码发现，非布局问题）：
+  `WorldBookEntryViewModel.load()` 在「书不存在 / 条目不存在」两条路径上**直接 `return@launch`**，
+  `loaded` 停在初值 `false` ⇒ 页面的 `if (loaded && !exists)` **「条目不存在」提示永远不可达**。
+  实际后果：条目被删后进来看到的是一张**空表单**，用户还能在里面编辑并保存出脏数据。
+  对照 `PresetEntryViewModel.load()` 是正确写法（先 `update { loaded = true, exists = false }` 再返回）。
+  已修 + 加回归测试（`书或条目不存在时置loaded且exists为假`）。**变异验证**：还原旧写法 ⇒ 该条红。
+- **一条环境坑（写进测试类 KDoc）**：`app` 模块 Robolectric 下默认 `Application` 是 `MineChatApp`，
+  其 `onCreate` 里 `startKoin {}`，而 Koin `GlobalContext` 是进程级静态单例 ⇒ 同一测试类**从第二条用例起必炸**
+  `KoinApplicationAlreadyStartedException`。真机单进程只 start 一次故非生产问题；解法 = 该类加
+  `@Config(sdk = [36], application = Application::class)`。
+- **覆盖边界（诚实说明，不是遗漏）**：页签页的 `HorizontalPager` 逐页惰性组合、`tab` 是内部
+  `rememberSaveable` 且冒烟不点击 ⇒ 首帧只量到第 0/1 段；`LogcatScreen` 非空分支需 logcat 子进程产生数据、
+  `CrashFallback` 留档分支需磁盘异步装载 ⇒ 均只钉空态。要覆盖这些需给生产代码开测试注入点，本轮不做。
+- **验收**：全仓 1324 例 / 0 失败；`:app:compileDebugKotlin` 绿；`lineGate` 绿（14 个 *Screen.kt 软上限告警为既有）。
+  **未出包**。
+
 ## 2026-10-30 · 新：Compose 布局测试基建（Robolectric / JVM，不开设备）
 
 - **动机**：上一轮真机崩溃（双层竖向滚动 → `infinity maximum height constraints`）**纯 VM 单测永远抓不到**——状态机是对的，崩在测量阶段。唯一替代是每页人肉走一遍。用户批准补上官方工具链。
