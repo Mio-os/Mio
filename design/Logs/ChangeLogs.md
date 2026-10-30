@@ -1,3 +1,16 @@
+## 2026-10-30 · 新：ASR 云端 HTTP 链路补齐（此前只留字段 = 半成品）
+
+- **用户指出**：上一轮只加了 `asrProviderId/asrModel` 两个字段就说「整链落地」，实际 ASR 一行实现都没有——**填不了、也调不了**。本次补齐。
+- **新增 `AsrRepository`**（core:domain 接口）+ **`AsrRepositoryImpl`**（core:network）：OpenAI 兼容 `POST {base}/audio/transcriptions`（multipart），覆盖硅基流动 SenseVoice / Groq / Mistral / 自建 whisper.cpp。地址/鉴权/判错全走已有 transport 三件。
+- **新增 `codec/request/MultipartForm`**：ASR 是它的**第一个真实消费方**——传输层重构时刻意没提前建（当时只有 JSON 一种请求体，提前建 = 空壳），现在有真需求才建。
+- **编排接入**：`SpeechService.transcribe(audio, fileName, language, prompt)`，与 ��成侧对称（取配置 → 解析 Provider → 交给仓库），未配置/引用悬空给指向配置页的文案。
+- **四条关键决定**：① **不传 `response_format` 按内容嗅探**（五种格式各家默认值不同，传了要赌枚举值）；② 文件名必须带扩展名（服务端据此判格式，裸名部分服务 400），缺扩展名兜底补 `.wav`；③ 空值可选字段**不进** multipart（`language:""` 各家处理不一）；④ 静音返回空串而非 null（「没听到」不是错误）。
+- **测试**：新增 `AsrParseTest`(10) + `MultipartFormTest`(10) + `SpeechTranscribeTest`(4，含「两个方向配置互不干扰」)。**变异测试验证有效性**：JSON text 不 trim ⇒ 1/10 红；multipart 不跳过空字段 ⇒ 1/10 红（均已还原）。
+- **`SpeechServiceTest` 超 300 行硬门**（318 行）⇒ 拆出 `SpeechTranscribeTest`，`lineGate` 恢复绿。
+- **验收**：`:core:domain:test` **74 文件 / 563 例 / 0 失败**、`:core:network:testDebugUnitTest` **20 文件 / 134 例 / 0 失败**、`:app:compileDebugKotlin` 绿、`lineGate` 绿。**未出包**。
+- **仍未做**：录音（`AudioRecord` + `RECORD_AUDIO` + Android 14 前台服务类型）；`feature:voice` 页面接线（`VoiceUiState` 仍用遗留的 `asrEndpoint` 字段，与真实配置模型 `asrProviderId/asrModel` 对不上，是死字段）。
+- **文档**：语音服务方案 §11 全录。
+
 ## 2026-10-30 · 新：语音后端逻辑整链落地（分段 → 合成 → 缓存，UI 调用方不做）
 
 - **用户令**：先把整条逻辑路建起来，**点击录音/朗读的 UI 入口不做**（外部自有地方放）。

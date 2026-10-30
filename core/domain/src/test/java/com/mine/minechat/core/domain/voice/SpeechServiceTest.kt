@@ -1,5 +1,6 @@
 package com.mine.minechat.core.domain.voice
 
+import com.mine.minechat.core.domain.repository.AsrRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.TtsRepository
 import com.mine.minechat.core.domain.repository.VoiceSettingsRepository
@@ -43,6 +44,23 @@ class SpeechServiceTest {
         ): ByteArray {
             calls += text
             return respond(text)
+        }
+    }
+
+    private class FakeAsr(
+        private val reply: String = "识别结果",
+    ) : AsrRepository {
+        val calls = mutableListOf<String>()
+        override suspend fun transcribe(
+            provider: Provider,
+            modelName: String,
+            audio: ByteArray,
+            fileName: String,
+            language: String,
+            prompt: String,
+        ): String {
+            calls += fileName
+            return reply
         }
     }
 
@@ -100,7 +118,8 @@ class SpeechServiceTest {
         s: VoiceSettings = settings(),
         providers: Map<String, Provider> = mapOf("p1" to provider),
         cache: FakeCache? = null,
-    ) = SpeechService(tts, FakeSettings(s), FakeProviders(providers), cache)
+        asr: FakeAsr = FakeAsr(),
+    ) = SpeechService(tts, asr, FakeSettings(s), FakeProviders(providers), cache)
 
     // ---- 正常路径 ----
 

@@ -1,5 +1,6 @@
 package com.mine.minechat.core.domain.voice
 
+import com.mine.minechat.core.domain.repository.AsrRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.TtsRepository
 import com.mine.minechat.core.domain.repository.VoiceSettingsRepository
@@ -39,6 +40,7 @@ import kotlinx.coroutines.sync.withLock
  */
 class SpeechService(
     private val tts: TtsRepository,
+    private val asr: AsrRepository,
     private val settingsRepo: VoiceSettingsRepository,
     private val providers: ProviderRepository,
     /** 朗读缓存（同文本同配置直接复用字节）；null = 不缓存（测试或极端省空间场景）。 */
@@ -146,5 +148,43 @@ class SpeechService(
         }
         return providers.getById(settings.ttsProviderId)
             ?: error("语音合成引用的提供商已删除：请重新选择（原 id=${settings.ttsProviderId}）")
+    }
+
+    // ---- 语音识别（ASR） ----
+
+    /**
+     * 把一段音频转成文字（云端 HTTP，无本地模型）。
+     *
+     * 与合成相反的方向：合成是「文本 → 字节」，这里是「字节 → 文本」。
+     * 同样只负责**编排**（取配置 → 解析提供商 → 交给 [AsrRepository]），不做音频处理。
+     *
+     * @param audio 音频字节；容器格式由 [fileName] 的扩展名表达（wav 兼容面最广）。
+     * @param language 语种提示，空串 = 由服务端自动判定。中文场景建议传 `zh`——
+     *   不传时中英混杂的句子更容易被误判成英文并输出英文。
+     * @param prompt 可选提示（角色名、专有名词），能明显改善生僻词识别；
+     *   ⚠ 仅部分模型支持（`gpt-4o-transcribe-diarize` 不支持，传了 400）。
+     * @return 识别文本，可能为空串（静音/没听到 ≠ 失败）。
+     * @throws IllegalStateException 配置不完整或引用悬空（文案指向配置页）。
+     */
+    suspend fun transcribe(
+        audio: ByteArray,
+        fileName: String = "audio.wav",
+        language: String = "",
+        prompt: String = "",
+    ): String {
+        val settings = settingsRepo.settings.first()
+        if (!settings.asrReady) {
+            error("语音识别未配置：请先在「设置 › 功能配置 › 语音」选择提供商与模型")
+        }
+        val provider = providers.getById(settings.asrProviderId)
+            ?: error("语音识别引用的提供商已删除：请重新选择（原 id=${settings.asrProviderId}）")
+        return asr.transcribe(
+            provider = provider,
+            modelName = settings.asrModel,
+            audio = audio,
+            fileName = fileName,
+            language = language,
+            prompt = prompt,
+        )
     }
 }
