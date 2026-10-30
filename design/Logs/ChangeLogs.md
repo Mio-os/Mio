@@ -1,3 +1,19 @@
+## 2026-10-30 · 改：底部页签条**跟随手指实时滚动**（ColorOS 同款双通道）
+
+- **用户指出**：横滑页面时底部药丸纹丝不动，要等落定才「啪」地跳过去——内容跟手、指示器不跟，观感脱节。
+- **目标 = 两套驱动、一个组件**：手指拖页面 → 指示器**实时跟随**；点药丸 → 保持原有弹簧拉伸滚动。
+- **实现（加法，不动原机制）**：
+  1. `SwipeableTabsContent` 新增 `onProgress: ((Float?) -> Unit)?`，从内部把 `currentPage + currentPageOffsetFraction` 往外抛（**不上提 pagerState**——那会牵动 rememberPagerState 的重组生命周期/初值/saveable 语义，而消费方只要一个 Float）；
+  2. `SettingsTabsPage` 持一个 `var swipeProgress: Float?`，仅 `swipeable` 时传给底部栏；
+  3. `TabsBottomBar` → `SegmentTabRow` 新增 `progress: Float?`；
+  4. **抽出 `SegmentTabIndicator.kt`**（守 300 行硬门）：内部两通道——progress 非 null 走**直接插值（不走弹簧，否则每帧重置成滞后跟随）**，null 走原有弹簧（领先边/后沿相位差那套逐字保留）；
+  5. **抽出 `SegmentTabMath.kt`**：`indicatorLeft` / `emphasis` 两条公式。抽它的目的是让单测**调用生产实现**，不是在测试里重抄公式（重抄的测试改坏生产代码照样绿 = 假测试）。
+- **一个必须区分的坑**：点药丸走的 `animateScrollToPage` 同样让 `offsetFraction` 连续变化。若只按「有偏移」判断，点击也会被当成拖动 ⇒ 指示器退化成线性平移、弹簧观感全失。故用 `SwipeTabSync` 新增的 `dragging` 标志（`DragInteraction.Start` 置位 / Stop·Cancel 落回）区分，与既有落定判定同源。
+- **文字色也跟手**：`TabCell` 新增 `emphasis: Float?`，非 null 时按 `SegmentTabMath.emphasis` 线性插值（拖到 50% 两格各半亮），否则走原有 `animateColorAsState` 离散过渡。
+- **测试**：新增 `TabFollowProgressTest` 6 例（**调用 SegmentTabMath，非重抄公式**）。变异验证：emphasis 去 `abs` ⇒ 4/6 红；去 `coerceIn` ⇒ 3/6 红（均已还原）。
+- **验收**：`:core:designsystem:testDebugUnitTest` **23 例 / 0 失败**（含既有 SwipeTabSyncTest 5 + 新增 6）；`:feature:voice:testDebugUnitTest` 10 例 / 0 失败；`:app:compileDebugKotlin` 绿；`lineGate` 绿。**按用户令未出包**。
+- **回滚点**：`rollback-20261030-pre-swipe-follow`（4e275b27）。
+
 ## 2026-10-30 · 改：五个页签页开启横向翻页（用户要求「有这功能的页面都能左右滑」）
 
 - **用户实测**：语音页空态下无法左右滑动。查明**不是 bug**——`SettingsTabsPage` 的横拖由 `swipeable` 参数控制，默认 `false`（走 `AnimatedContent`，只有点药丸能切、无手势）。此前全项目**只有全局配置页**开了它。

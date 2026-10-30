@@ -14,7 +14,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import kotlin.math.abs
-
 /** 落定判定阈值：Pager 内部按整像素累积滚动量，落定后可能残留亚像素偏移；该量级不算「没归位」。 */
 private const val SettleOffsetEpsilon = 0.001f
 
@@ -44,6 +43,17 @@ internal class SwipeTabSync {
         dragEnds++
     }
 
+    /**
+     * **只读**查询：本次翻页是否由手势发起且尚未落定。
+     *
+     * 与 [consume] 的分工：本方法不改计数，供「拖动中要不要跟手」这类每帧判据用；
+     * [consume] 只在落定时调一次、带副作用。两者共用同一对计数 ⇒ 永远同源。
+     */
+    fun hasPendingDrag(): Boolean = dragEnds > consumed
+
+    /** 拖拽进行中标志（[DragInteraction.Start] 置位、[DragInteraction.Stop]/Cancel 落回）。 */
+    var dragging: Boolean = false
+
     /** 药丸被点击（或程序化翻页发起）：此前悬挂的手势标记作废，其落定不得再回写页签。 */
     fun invalidate() {
         consumed = dragEnds
@@ -71,12 +81,41 @@ internal fun SwipeableTabsContent(
     onTabSelect: (Int) -> Unit,
     pageSidePadding: Modifier,
     sync: SwipeTabSync,
+    /**
+     * 连续翻页进度（`currentPage + currentPageOffsetFraction`），供底部页签条实时跟随。
+     *
+     * **传 null = 当前不在翻页途中**（已停稳 / 点击程序化翻页完成），消费方应回退到离散通道。
+     *
+     * **为什么从内部往外抛而不是把 pagerState 提上去**：pagerState 一旦上提，
+     * `rememberPagerState` 的归属就变了（重组生命周期、初值语义、saveable 全部要重验）；
+     * 而消费方只要一个 Float。抛进度是**加法**，不动状态归属。
+     *
+     * ⚠ 它是**每帧**回调（拖动中随 offsetFraction 变化），实现方必须轻量——
+     * 只允许写进 `MutableState`，禁止在其中触发重组外的副作用。
+     */
+    onProgress: ((Float?) -> Unit)? = null,
     content: @Composable ColumnScope.(Int) -> Unit,
 ) {
     val pagerState = rememberPagerState(initialPage = selectedTab, pageCount = { tabs.size })
     // 回写发生在长命 effect 里，必须读最新值：直接闭包捕获会永远拿到首次组合那一份。
     val latestSelected by rememberUpdatedState(selectedTab)
     val latestOnSelect by rememberUpdatedState(onTabSelect)
+    val latestOnProgress by rememberUpdatedState(onProgress)
+
+    // ⓪ 连续进度外抛：拖动中 currentPage 仍是基线、offsetFraction 连续变化，
+    //    两者相加才是「真实位置」。
+    //
+    //    **只在手势拖动时外抛，其余时刻一律 null**：点击药丸走的也是
+    //    `animateScrollToPage`（同样让 offsetFraction 连续变化），若不加区分就会把
+    //    「点击的程序化动画」也当成拖动 → 指示器变成线性平移、弹簧观感全失。
+    //    判据用 `sync.hasPendingDrag()`（拖拽结束记一次、落定消费），与 ③ 的落定判定同源。
+    LaunchedEffect(pagerState, sync) {
+        snapshotFlow { pagerState.currentPage to pagerState.currentPageOffsetFraction }
+            .collect { (page, fraction) ->
+                val dragging = (sync.dragging || sync.hasPendingDrag()) && abs(fraction) >= SettleOffsetEpsilon
+                latestOnProgress?.invoke(if (dragging) page + fraction else null)
+            }
+    }
 
     // ① 药丸点击（selectedTab 先变）→ 作废悬挂手势 + 翻页。
     //    已在正位就别动：零距离动画会白翻一次 isScrollInProgress，正是旧版「点了像没动」的抖动源。
@@ -88,11 +127,17 @@ internal fun SwipeableTabsContent(
         if (!atRest) pagerState.animateScrollToPage(selectedTab)
     }
 
-    // ② 拖拽结束 → 记一次手势（甩动的落定要等物理动画跑完，故不在此刻回写）
+    // ② 拖拽起止 → 标记手势（甩动的落定要等物理动画跑完，故落定不在此刻回写）
+    //    `dragging` 供 ⓪ 判「这一帧的偏移是不是手指造成的」——它比 dragEnds 更早置位，
+    //    拖动一开始就能跟手，不必等抬手。
     LaunchedEffect(pagerState, sync) {
         pagerState.interactionSource.interactions.collect { interaction ->
             when (interaction) {
-                is DragInteraction.Stop, is DragInteraction.Cancel -> sync.onDragEnd()
+                is DragInteraction.Start -> sync.dragging = true
+                is DragInteraction.Stop, is DragInteraction.Cancel -> {
+                    sync.dragging = false
+                    sync.onDragEnd()
+                }
                 else -> Unit
             }
         }

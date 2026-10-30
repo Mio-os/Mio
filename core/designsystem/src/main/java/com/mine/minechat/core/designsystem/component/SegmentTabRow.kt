@@ -3,7 +3,6 @@ package com.mine.minechat.core.designsystem.component
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,8 +44,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 // 选中指示器动效参数（Material Motion 规范：同级内容切换 300ms / FastOutSlowIn）
@@ -54,14 +53,7 @@ private const val IndicatorSlideMillis = 300
 // 窗口平移时长（选到窗口外一格时整条标签滑过去；与指示器拉伸互斥，不叠加观感）
 private const val WindowSlideMillis = 260
 
-// ===== 拉伸跟随参数=====
-// 领先边：快出发（stiffness 高）、阻尼略降 ⇒ 落位有一点过冲再收住（有身体感，不是生硬刹停）。
-private const val LeadStiffness = 1400f
-private const val LeadDamping = 0.78f
 // 后沿：延迟出发（相位差）+ 低刚度（追得慢）⇒ 拉长窗口主要靠这两项。
-private const val TrailDelayMillis = 45
-private const val TrailStiffness = 620f
-private const val TrailDamping = 0.92f
 
 /**
  * 分段页签条（页签页唯一标准）：**动态撑开的悬浮药丸**——父给的宽度上限内 `fillMaxWidth` 撑满
@@ -89,6 +81,28 @@ fun SegmentTabRow(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     maxVisible: Int = 3,
+    /**
+     * **连续位置**（可选）：非 null 时指示器与文字色**按它实时插值**，不再由 [selected] 触发弹簧动画。
+     *
+     * ## 两套驱动、一个组件
+     *
+     * | 谁在动 | 传什么 | 指示器行为 |
+     * |---|---|---|
+     * | 手指拖页面 | 本参数 = `currentPage + offsetFraction`（如 0.37） | **实时跟随**，拖到 37% 就在 37% 处 |
+     * | 点底部气泡 | 本参数 = **null** | 走原有弹簧拉伸（领先边/后沿相位差） |
+     *
+     * 这样「拖动跟手」与「点击滚动」各走各的路径，弹簧那套观感一个字都不用改。
+     *
+     * ## 为什么不做成「一直跟 Float」
+     *
+     * 点击切换时若也喂连续值，指示器就只是线性平移过去——**失去拉伸再收住的身体感**。
+     * 那套弹簧是本组件在此之前唯一的动效资产（[LeadStiffness] 等四项），不能因为加拖拽就丢掉。
+     *
+     * ⚠ **窗口模式下的限制**：`maxVisible < tabs.size` 时窗口会平移，而本参数的插值只覆盖
+     * 「窗口内格位」。当前全仓最多 3 段（= [maxVisible] 默认值）⇒ 窗口恒为起点 0，
+     * 该限制不触发。若将来出现 4 段以上的页签页又开横滑，需同时驱动窗口平移，见 [stripShift] 注释。
+     */
+    progress: Float? = null,
 ) {
     val count = tabs.size
     if (count == 0) return
@@ -133,49 +147,14 @@ fun SegmentTabRow(
                 }
             }
 
-            // 指示器 = 窗口内 [local] 格；左右边各一条 spring（窗口平移时 local 不变 ⇒ 它原地不动）
-            val leftTarget = local * stridePx
-            val rightTarget = leftTarget + slotPx
-            val leftEdge = remember { Animatable(0f) }
-            val rightEdge = remember { Animatable(0f) }
-            var indicatorPlaced by remember { mutableStateOf(false) }
-            LaunchedEffect(leftTarget, rightTarget, stridePx) {
-                if (!indicatorPlaced) {
-                    leftEdge.snapTo(leftTarget)
-                    rightEdge.snapTo(rightTarget)
-                    indicatorPlaced = true
-                    return@LaunchedEffect
-                }
-                // 方向判定：目标格在指示器右侧 ⇒ 右沿领先；反向右沿落后。用「当前两条边」而非上次序号。
-                val movingRight = leftTarget > leftEdge.value
-                val lead = if (movingRight) rightEdge else leftEdge
-                val trail = if (movingRight) leftEdge else rightEdge
-                launch {
-                    lead.animateTo(
-                        targetValue = if (movingRight) rightTarget else leftTarget,
-                        animationSpec = spring(stiffness = LeadStiffness, dampingRatio = LeadDamping),
-                    )
-                }
-                launch {
-                    delay(TrailDelayMillis.toLong())
-                    trail.animateTo(
-                        targetValue = if (movingRight) leftTarget else rightTarget,
-                        animationSpec = spring(stiffness = TrailStiffness, dampingRatio = TrailDamping),
-                    )
-                }
-            }
-
-            // 指示器层（底）：格位不变 ⇒ 窗口平移时它不吃动画，观感 = 标签条从它下面滑过
-            if (indicatorPlaced) {
-                Box(
-                    modifier = Modifier
-                        .offset { IntOffset(x = leftEdge.value.roundToInt(), y = 0) }
-                        .width(with(density) { (rightEdge.value - leftEdge.value).coerceAtLeast(0f).toDp() })
-                        .height(Dimens.segmentTabHeight)
-                        .clip(RoundedCornerShape(Dimens.segmentTabButtonCorner))
-                        .background(MaterialTheme.colorScheme.surfaceBright),
-                )
-            }
+            // 指示器（含两条通道：拖动插值 / 点击弹簧）整块在 SegmentTabIndicator.kt
+            // progress 传窗口内坐标（已减窗口起点）
+            SegmentTabIndicator(
+                localSlot = local,
+                slotPx = slotPx,
+                stridePx = stridePx,
+                progressLocal = progress?.minus(start),
+            )
 
             // 标签层（滚动窗口）：整条按**无界宽度**测量、由本层裁切并自行摆放。
             // ⚠ 必须自持 Layout 测无界：① Row 只会把「剩余宽度」传给后面的子项，被父约束夹住时
@@ -197,6 +176,12 @@ fun SegmentTabRow(
                                 slotWidth = slotDp,
                                 enabled = index in start until start + visible,
                                 onClick = { onSelect(index) },
+                                // 文字色插值权重：progress 非 null 时按「离这一格有多近」连续算，
+                                // 否则交给 active 的离散过渡（点击路径）。
+                                // 权重 1 = 完全高亮（选中色）、0 = 完全暗（未选中色）。
+                                // 公式住 SegmentTabMath —— 与单测**同源**，避免测试里重抄一遍公式
+                                // （那种测试改坏生产代码照样绿 = 假测试）。
+                                emphasis = progress?.let { SegmentTabMath.emphasis(it, index) },
                             )
                         }
                     }
@@ -211,7 +196,12 @@ fun SegmentTabRow(
     }
 }
 
-/** 单段：等宽格 + 文字色随选中态过渡；窗口外的段不可点（防裁切区的幽灵命中）。 */
+/**
+ * 单段：等宽格 + 文字色随选中态过渡；窗口外的段不可点（防裁切区的隐藏命中）。
+ *
+ * [emphasis] 非 null 时**按连续权重算文字色**（拖动路径）：1 = 选中色、0 = 未选中色，
+ * 中间按进度线性插值。这样拖到 50% 时两段都是半亮，不会出现「指示器到了、颜色还卡在旧的一侧」。
+ */
 @Composable
 private fun TabCell(
     title: String,
@@ -219,12 +209,23 @@ private fun TabCell(
     slotWidth: androidx.compose.ui.unit.Dp,
     enabled: Boolean,
     onClick: () -> Unit,
+    emphasis: Float? = null,
 ) {
-    val contentColor by animateColorAsState(
-        targetValue = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = tween(IndicatorSlideMillis, easing = FastOutSlowInEasing),
-        label = "segmentTabContentColor",
-    )
+    val selectedColor = MaterialTheme.colorScheme.onSurface
+    val unselectedColor = MaterialTheme.colorScheme.onSurfaceVariant
+
+    val contentColor = if (emphasis != null) {
+        // 拖动路径：直接插值，不加动画（每帧都变，再加动画就成了滞后跟随）
+        androidx.compose.ui.graphics.lerp(unselectedColor, selectedColor, emphasis)
+    } else {
+        // 点击路径：原有离散过渡（300ms FastOutSlowIn），观感逐字不变
+        val animated by animateColorAsState(
+            targetValue = if (active) selectedColor else unselectedColor,
+            animationSpec = tween(IndicatorSlideMillis, easing = FastOutSlowInEasing),
+            label = "segmentTabContentColor",
+        )
+        animated
+    }
     Box(
         // ⚠ 必须 requiredWidth：Row 按剩余宽度逐个测量子项，整条标签（全部段）比药丸宽 ⇒
         // 普通 width 会被 incoming maxWidth 夹成 0，最后一段直接测量成 0 宽（预设页第 4 段

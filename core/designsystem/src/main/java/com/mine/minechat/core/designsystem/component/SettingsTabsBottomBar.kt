@@ -34,6 +34,11 @@ internal fun BoxScope.TabsBottomBar(
     onTabSelect: (Int) -> Unit,
     leading: (@Composable () -> Unit)?,
     trailing: (@Composable () -> Unit)?,
+    /**
+     * 连续翻页进度（手指拖动时非 null，其余时刻为 null）——透传给 [SegmentTabRow.progress]，
+     * 让它实时跟随内容；null 时药丸回到原有的点击弹簧动画。
+     */
+    progress: Float? = null,
 ) {
     val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     AnimatedVisibility(
@@ -55,6 +60,7 @@ internal fun BoxScope.TabsBottomBar(
                 tabs = tabs,
                 selected = selectedTab,
                 onSelect = onTabSelect,
+                progress = progress,
                 // 动态撑开（用户令「别写死」）：左右各留 pageSideInset 屏幕边距（与页面内容对齐），
                 // 药丸在该范围内撑满、分段等分；底边距 segmentTabBottomMargin（人因学：12dp 贴底
                 // 被用户判「太低」，28dp 脱离拇指遮挡区、悬浮感成立）；浮于手势条上方
@@ -72,6 +78,7 @@ internal fun BoxScope.TabsBottomBar(
                     tabs = tabs,
                     selected = selectedTab,
                     onSelect = onTabSelect,
+                    progress = progress,
                     modifier = Modifier.weight(1f),
                 )
                 trailing?.invoke()

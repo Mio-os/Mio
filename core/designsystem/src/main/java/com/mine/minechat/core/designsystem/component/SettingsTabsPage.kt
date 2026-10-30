@@ -16,8 +16,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -129,6 +131,13 @@ fun SettingsTabsPage(
     val topAppBarState = rememberSettingsTopAppBarState()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(topAppBarState)
 
+    // 手指拖动中的连续进度（`currentPage + offsetFraction`）；null = 未在拖动。
+    // 只在 swipeable 模式下由 SwipeableTabsContent 往里写，其余路径恒 null ⇒ 药丸走原有的点击弹簧动画。
+    //
+    // 为什么用 mutableStateOf 而不是直接读 pagerState：pagerState 归 SwipeableTabsContent 私有
+    // （见其 onProgress KDoc）。骨架只持这一个 Float，重组范围仅限于 TabsBottomBar 那一小块。
+    var swipeProgress by remember { mutableStateOf<Float?>(null) }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         topBar = {
@@ -178,6 +187,10 @@ fun SettingsTabsPage(
                         onTabSelect = onTabSelect,
                         pageSidePadding = pageSidePadding,
                         sync = sync,
+                        // 拖动进度外抛：内容动到哪、药丸就跟到哪（ColorOS 同款）。
+                        // 停稳后 offsetFraction 归 0，进度落在整页上；松手时归 null，
+                        // 让后续「点药丸」重新走弹簧路径。
+                        onProgress = { swipeProgress = it },
                         content = content,
                     )
                 } else {
@@ -209,6 +222,8 @@ fun SettingsTabsPage(
                     onTabSelect = onTabSelect,
                     leading = bottomBarLeading,
                     trailing = bottomBarTrailing,
+                    // 非 swipeable 路径恒为 null（无人写它）⇒ 药丸走原有点击弹簧，观感零变化。
+                    progress = if (swipeable) swipeProgress else null,
                 )
             }
         }
