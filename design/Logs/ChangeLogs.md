@@ -1,3 +1,20 @@
+## 2026-10-30 · 重构：ASR 协议改「声明式形态表」，去掉每厂商一个手写实现
+
+- **用户指出**：上一版给小米写了独立的 `XiaomiMiMoAsr` object，`AsrRepositoryImpl` 里 `when (protocol)` 多一支——**每加一家就多一个 object + 多一支分支**，只是把「一厂商一条 if」从 `provider.type` 挪到了 `protocol` 上，**绕过了抽象层**。
+- **重构为三层协作**：
+  1. **codec 积木**（补上之前缺的一半）：新增 `codec/request/JsonBody.kt`（JSON 请求体，与既有 `MultipartForm` 并列）。这两块是所有非流式请求的载体底座；
+  2. **声明式形态**：新增 `AsrRequestShape`（sealed interface）——协议只声明「音频放哪、语种放哪、用哪块积木」，拼装交给 codec；
+  3. **能力层**：`AsrRepositoryImpl` 退化为「查表 → 发一次 HTTP → 解响应」，**不认识任何具体厂商**。
+- **加一家的成本**：从「新写一个 ~140 行 object + 改 when」变成 **`AsrRequestShape.of()` 里加一行**。目前两种形态：
+  - `MultipartFile`：OpenAI / Groq / Mistral / 自建 whisper.cpp
+  - `MultimodalBase64`：小米 MiMo（含格式白名单 wav/mp3 + Base64 后 10MB 上限）
+- **诚实边界**：火山 WebSocket 流、阿里「上传拿 URL + 提交任务 + 轮询」——音频根本不在一次 HTTP 请求里，**仍要独立实现**。`of()` 对这类返回 null，调用侧给可读错误而不是静默发错报文。**这不是抽象失败，是真的不同。**
+- **语种折算收归协议层**（`normalizeLanguage`）：调用方只说「我要中文」，小米怎么表达（只认 auto/zh/en）是协议的事；OpenAI 兼容则原样透传（它接受更宽 ISO-639-1）。
+- **删掉** `XiaomiMiMoAsr.kt`（内容并入形态表）与 `XiaomiMiMoAsrTest.kt`（改为 `AsrRequestShapeTest`）。
+- **测试**：新增 `AsrRequestShapeTest` 18 例，其中一条是**反向钉住**——遍历 `VoiceProtocol.entries`，若某协议 `supports(ASR)` 为真却没在 `of()` 登记（或反之）即红，防「加协议忘了登记」。
+- **变异验证**：`of()` 漏登记小米 ⇒ 3/18 红；语种写到顶层 ⇒ 1/18 红（均已还原）。
+- **验收**：`:core:domain:test` 548 例、`:core:network:testDebugUnitTest` **152 例**、`:feature:voice:testDebugUnitTest` 11 例，全 0 失败；`:app:compileDebugKotlin` 绿；`lineGate` 绿。**未出包**。
+
 ## 2026-10-30 · 新：语音协议族轴 + 适配小米 MiMo ASR
 
 - **起因**：用户给出小米 MiMo ASR 文档要求适配。核对后发现它**不是 OpenAI 兼容协议**——端点、载体、语种位置全不同，只改 path 必 400。这印证了此前评估的结论：光有「可自定义路径」不够，**必须有协议轴**。

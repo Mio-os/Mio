@@ -4,7 +4,6 @@ import com.mine.minechat.core.domain.repository.AsrRepository
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.VoiceProtocol
-import com.mine.minechat.core.network.codec.request.MultipartForm
 import com.mine.minechat.core.network.http.HttpClients
 import com.mine.minechat.core.network.transport.Auth
 import com.mine.minechat.core.network.transport.Endpoint
@@ -12,38 +11,38 @@ import com.mine.minechat.core.network.transport.HttpFailure
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
- * 语音识别客户端：**按协议族分派**（见 [VoiceProtocol]）。
+ * 语音识别客户端：**按协议查表取形态 + 统一发请求**。
  *
- * | 协议 | 端点 | 载体 |
- * |---|---|---|
- * | [VoiceProtocol.OpenAICompat] | `/audio/transcriptions` | multipart 文件 |
- * | [VoiceProtocol.XiaomiMiMo] | `/chat/completions` | JSON + base64 data URL |
+ * ## 设计要点（这是抽象是否成立的关键）
  *
- * ## 为什么必须分派而不是只改路径
+ * 本类**不认识任何具体厂商**——它只做三件事：
+ * 1. `AsrRequestShape.of(protocol)` 查表拿「这个协议怎么装音频」；
+ * 2. 发一次 HTTP；
+ * 3. 按响应形态解出文本。
  *
- * 小米 MiMo 的 ASR 走 chat/completions（不是 transcriptions），音频是 base64 塞进
- * 多模态 content（不是 multipart），语种在 `asr_options.language`（不是顶层）。
- * **报文结构完全不同**——只换 path 必 400。故协议是配置里的一等字段。
+ * 报文差异（multipart / base64 JSON）住在 `AsrRequestShape` 的声明里，
+ * 载体拼装住在 `codec/request` 的积木里。**加一家新服务 = 在 `of()` 里加一行**，
+ * 不需要碰本文件。
  *
- * ## 响应解析也分派
+ * ## 为什么这次不再写 `when (protocol)` 分支体
  *
- * OpenAI 兼容回 `{text}`（或纯文本），小米回 chat 补全形状 `choices[0].message.content`。
- * 两者不通用，故各走各的解析器。
+ * 上一版是 `when (protocol) { ... -> transcribeXiaomi(...) }`——每加一家多一个
+ * 专属方法。那只是把「一厂商一条 if」从 `provider.type` 挪到了 `protocol` 上。
+ * 现在 `when` 只在 `AsrRequestShape.of` 里出现一次，且每支只**构造一个声明对象**。
  */
 class AsrRepositoryImpl(
     http: HttpClients,
 ) : AsrRepository {
 
-    // 共享连接池。读超时 120s：长音频转写可能几十秒；转写是「等一个结果」，不是交互中逐步输出。
+    // 共享连接池。读超时 120s：长音频转写可能几十秒；转写是「等一个结果」，不逐步输出。
     private val client = http.derived(readTimeoutSeconds = 120)
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -62,106 +61,67 @@ class AsrRepositoryImpl(
             error("语音识别目前仅支持 OpenAI 兼容类型的提供商（当前：${provider.type.name}）")
         }
 
-        when (protocol) {
-            VoiceProtocol.OpenAICompat -> transcribeOpenAiCompat(
-                provider = provider,
-                modelName = modelName,
-                audio = audio,
-                fileName = fileName,
-                language = language,
-                prompt = prompt,
-            )
-            VoiceProtocol.XiaomiMiMo -> transcribeXiaomi(
-                provider = provider,
-                modelName = modelName,
-                audio = audio,
-                fileName = fileName,
-                language = language,
-            )
-        }
-    }
+        // 查表：该协议不支持「一次性 HTTP 取结果」形态时给可读错误，而不是发一个必然失败的报文
+        val shape = AsrRequestShape.of(protocol)
+            ?: error("协议「${protocol.label}」暂不支持语音识别（该协议为流式/异步形态，尚未实现）")
 
-    // ---- OpenAI 兼容：multipart ----
-
-    private fun transcribeOpenAiCompat(
-        provider: Provider,
-        modelName: String,
-        audio: ByteArray,
-        fileName: String,
-        language: String,
-        prompt: String,
-    ): String {
-        // 分片顺序：file 在前（部分服务端边收边解码，先见到文件更顺）
-        val parts = buildList {
-            add(MultipartForm.file("file", audio, fileName.fixExtensionHint()))
-            add(MultipartForm.text("model", modelName))
-            // 可选字段一律「有值才放」：空串放进 multipart 时有的服务报 400、有的当没传
-            if (language.isNotBlank()) add(MultipartForm.text("language", language))
-            if (prompt.isNotBlank()) add(MultipartForm.text("prompt", prompt))
-        }
+        // 文件名兜底扩展名：部分服务端靠它判容器格式
+        val name = fileName.fixExtensionHint()
+        // 语种折算到该协议认的取值（小米只认 auto/zh/en；OpenAI 兼容接受更宽的 ISO-639-1）
+        val lang = normalizeLanguage(protocol, language)
 
         val request = Request.Builder()
             .url(Endpoint.baseUrl(provider) + Endpoint.path(provider))
             .apply { Auth.headers(provider).forEach { (k, v) -> addHeader(k, v) } }
-            .post(MultipartForm.build(parts))
+            .post(shape.body(modelName, audio, name, lang, prompt))
             .build()
 
-        return client.newCall(request).execute().use { response ->
+        client.newCall(request).execute().use { response ->
             val text = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
-                error("${HttpFailure.message(response.code)}｜语音识别：${text.take(400)}")
+                error("${HttpFailure.message(response.code)}｜语音识别（${protocol.label}）：${text.take(400)}")
             }
-            parseTranscription(text)
-        }
-    }
-
-    // ---- 小米 MiMo：JSON + base64 ----
-
-    private fun transcribeXiaomi(
-        provider: Provider,
-        modelName: String,
-        audio: ByteArray,
-        fileName: String,
-        language: String,
-    ): String {
-        // 语种在小米这里只认 auto/zh/en；其它值（如 zh-CN、yue）会让服务端报错，
-        // 故折算到它认的三档，而不是原样透传。
-        val lang = when (language.lowercase().take(2)) {
-            "zh" -> "zh"
-            "en" -> "en"
-            else -> "auto"
-        }
-        val body = XiaomiMiMoAsr.buildBody(modelName, audio, fileName, lang)
-
-        val request = Request.Builder()
-            .url(Endpoint.baseUrl(provider) + Endpoint.path(provider))
-            .apply { Auth.headers(provider).forEach { (k, v) -> addHeader(k, v) } }
-            .post(
-                json.encodeToString(JsonObject.serializer(), body)
-                    .toRequestBody("application/json".toMediaType()),
-            )
-            .build()
-
-        return client.newCall(request).execute().use { response ->
-            val text = response.body?.string().orEmpty()
-            if (!response.isSuccessful) {
-                error("${HttpFailure.message(response.code)}｜语音识别（小米 MiMo）：${text.take(400)}")
-            }
-            val obj = runCatching { json.parseToJsonElement(text).jsonObject }.getOrElse {
-                error("小米 MiMo 返回非 JSON：${text.take(200)}")
-            }
-            XiaomiMiMoAsr.parseText(obj)
+            parseAsrResponse(protocol, text)
         }
     }
 }
 
 /**
- * OpenAI 兼容响应 → 纯文字（纯函数，JVM 可测）。
+ * 语种折算（纯函数，可测）。
  *
- * 两条路径：JSON 且含 `text` → 取该字段；其余一律当纯文本返回。
- * 不做 SRT/VTT 解析（本层刻意不传 `response_format`，见类 KDoc）。
+ * - 小米 MiMo：只认 `auto` / `zh` / `en`，传 `zh-CN` / `yue` 会被服务端拒，故折算；
+ * - OpenAI 兼容：接受 ISO-639-1，原样透传（调用方更懂自己要什么）。
+ *
+ * 折算放在本层而不是让调用方按协议判断：调用方传「我想用中文」，
+ * **各协议怎么表达「中文」是协议层的事**。
  */
-internal fun parseTranscription(raw: String): String {
+internal fun normalizeLanguage(protocol: VoiceProtocol, language: String): String = when (protocol) {
+    VoiceProtocol.XiaomiMiMo -> when (language.lowercase().take(2)) {
+        "zh" -> "zh"
+        "en" -> "en"
+        else -> "auto"
+    }
+    VoiceProtocol.OpenAICompat -> language
+}
+
+/**
+ * 响应解析：**按协议选解析器**（纯函数，可测）。
+ *
+ * - OpenAI 兼容：`{text}` 或纯文本（本层刻意不传 `response_format`，故两种都收）；
+ * - 小米 MiMo：chat 补全形状 `choices[0].message.content`（字符串或内容块数组）。
+ */
+internal fun parseAsrResponse(protocol: VoiceProtocol, raw: String): String = when (protocol) {
+    VoiceProtocol.OpenAICompat -> parseOpenAiCompatTranscription(raw)
+    VoiceProtocol.XiaomiMiMo -> parseChatCompletionText(raw)
+}
+
+/**
+ * OpenAI 兼容响应 → 纯文字。
+ *
+ * JSON 且含 `text` → 取该字段；其余一律当纯文本返回。不做 SRT/VTT 解析
+ * （本层不传 `response_format`）。
+ */
+internal fun parseOpenAiCompatTranscription(raw: String): String {
     val trimmed = raw.trim()
     if (trimmed.isEmpty()) return ""
     val asObject = runCatching { jsonForParse.parseToJsonElement(trimmed).jsonObject }.getOrNull()
@@ -170,11 +130,37 @@ internal fun parseTranscription(raw: String): String {
     return trimmed
 }
 
+/**
+ * chat 补全响应 → 纯文字（小米 MiMo）。
+ *
+ * 支持两种形状：`content` 为**字符串**（标准）或**内容块数组**（多模态包装）。
+ * 取不到返回空串——「没识别出内容」不是错误。
+ */
+internal fun parseChatCompletionText(raw: String): String {
+    val obj = runCatching { jsonForParse.parseToJsonElement(raw.trim()).jsonObject }.getOrNull()
+        ?: return ""
+    val content = obj["choices"]
+        ?.jsonArray?.firstOrNull()
+        ?.jsonObject?.get("message")
+        ?.jsonObject?.get("content")
+        ?: return ""
+
+    (content as? JsonPrimitive)?.contentOrNull?.let { return it.trim() }
+
+    val blocks = runCatching { content.jsonArray }.getOrNull() ?: return ""
+    return blocks.mapNotNull { block ->
+        runCatching { block.jsonObject["text"]?.jsonPrimitive?.contentOrNull }.getOrNull()
+    }.joinToString("").trim()
+}
+
 private val jsonForParse = Json { ignoreUnknownKeys = true }
 
 /**
  * 补扩展名兜底：服务端可能靠文件名判格式，裸 `audio` 部分会 400。
- * 缺扩展名时补 `.wav`——兼容面最广的无损容器，猜它比猜 mp3 更不容易被按错误解码器解。
+ * 缺扩展名时补 `.wav`——兼容面最广的无损容器。
  */
 internal fun String.fixExtensionHint(): String =
     if (contains('.')) this else "$this.wav"
+
+/** 保留旧名以兼容既有测试与调用点（行为同 [parseOpenAiCompatTranscription]）。 */
+internal fun parseTranscription(raw: String): String = parseOpenAiCompatTranscription(raw)
