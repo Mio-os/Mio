@@ -1,4 +1,4 @@
-MineChat/  (D:\Mine\MineChat)
+﻿MineChat/  (D:\Mine\MineChat)
 │
 ├── app/                            · ① 前端模块 (presentation)：UI + 交互 + 导航 + DI + 资源
 │   ├── baselineprofile/            · Baseline Profile 生成模块（已 include 进 settings 并被 :app 以 baselineProfile 依赖 + 消费方插件接线，日常构建零产物、只参与配置；真机采集门槛 API 33+ 或 rooted 28+，跑 :app:generateReleaseBaselineProfile，产物自动并入 :app release 的 art profile 合并链）
@@ -836,15 +836,24 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── AndroidManifest.xml     · 模块清单（空壳；不申请任何权限——录音权限与前台服务类型随录音功能落地时才加）
 │       ├── src/main/
 │       │   ├── java/com/mine/minechat/feature/voice/
-│       │   │   ├── VoiceUiState.kt · 页面状态：ttsEndpoint / ttsVoice / asrEndpoint + 两个派生判据 ttsConfigured / asrConfigured（判据恒为「服务地址非空」，云端与日后本地模型同口径）
-│       │   │   ├── VoiceViewModel.kt · 页面状态持有（接口层接入后改为从设置仓库取流，页面与路由零改动）
-│       │   │   ├── VoiceScreen.kt · 页面薄壳（koinViewModel + collectAsStateWithLifecycle + 转交）
-│       │   │   ├── component/VoiceContent.kt · 页面内容（SettingsPage 骨架 + 两个服务分区〔语音合成 / 语音识别〕各一行「服务地址」+ 灰色「未接入」尾注；无状态只收 state + onBack；@Preview ×2）
-│       │   │   ├── navigation/VoiceRoute.kt · VoiceRoute（@Serializable data object NavKey，无参数）
-│       │   │   └── di/VoiceModule.kt · voiceModule：viewModelOf(VoiceViewModel)
-│       │   └── res/values/strings.xml · 语音文案（voice_*：标题/两分区/服务地址/未填写提示/已接入·未接入）
+│       │   │   ├── VoiceUiState.kt · 列表页 `VoiceUiState`（ttsProfiles/asrProfiles 两份独立列表〔页签切换两份内容同场，单投影会让离场页瞬间换数据〕+ 新建弹窗草稿〔**只有名称**〕+ 删除确认态；`canCreate` 只判名称非空）；详情页 `VoiceDetailUiState`（draft 编辑值 / savedName 顶栏标题 / loaded / notFound；`canSave`）
+│       │   │   ├── VoiceViewModel.kt · 列表页 VM：自持 MutableStateFlow + init 镜像仓库流（**不用 combine+stateIn(WhileSubscribed)**——那个形态无订阅时停在 initialValue，单测里 uiState.value 永远空表且 advanceUntilIdle 不启动上游）；新建 = 只落名称 + 该方向默认基址/路径，随即经 `pendingOpenId` 一次性事件推入详情（消费后必须清空，否则返回列表又被弹进详情）；删除按 id 过滤回写
+│       │   │   ├── VoiceDetailViewModel.kt · 详情页 VM：**编辑即落库、无保存按钮**（字段少且彼此独立，用户常「进来填一个就走」）；切协议时**清空 path 与 baseUrl**（两者都是按协议+方向算的默认值，留旧值会发到错误端点且用户看不出为何 400）；分段上限在写入点夹取（0 会让分段器直接抛）；id 不存在 ⇒ notFound，**不自动新建**
+│       │   │   ├── VoiceScreen.kt · 列表页薄壳（koinViewModel + 收集 + 挂新建/删除弹窗 + 消费 pendingOpenId 转 onOpenProfile）
+│       │   │   ├── VoiceDetailScreen.kt · 详情页薄壳（按 profileId 载入 + 转写口）
+│       │   │   ├── component/VoiceContent.kt · 列表页内容（`SettingsTabsPage` 双页签〔语音合成/语音识别〕+ 右上「+」按当前页签方向新建 + `EntityCard` 列表 + 三点删 + `EmptyStateHint` 空态；列表自持 `verticalScroll`——**页签骨架不提供滚动**；`swipeable = true`〔纯列表无框内滚输入框〕；`bottomBarLeading/Trailing` 传空 lambda 留两侧圆位）
+│       │   │   ├── component/VoiceDetailContent.kt · 详情页内容（`SettingsPage` 骨架；分区 = 基本〔类型/协议〕→ 名称/模型 → 连接〔生效地址/自定义地址/路径/密钥〕→ 输出〔仅 TTS：格式循环切换/音色/分段上限〕；**滚动归属二选一**：表单页交给骨架滚、空态页传 `contentScrollable=false` 换有界高度给 `fillMaxSize` 双轴居中——写错即真机进页崩）
+│       │   │   ├── component/VoiceCreateDialog.kt · 「新建云配置」弹窗（AlertDialog，**只填名称** + 方向标签 + 一句去向说明）+ `VoiceDeleteDialog`（复用公共 ConfirmDeleteDialog）
+│       │   │   ├── component/VoiceFormats.kt · 常见音频容器格式序列（mp3/wav/opus/aac/flac/pcm，顺序 = 推荐度；详情页「点一行循环切换」取它）
+│       │   │   ├── component/VoiceTargetForTab.kt · 页签字号 → `VoiceKind` 映射（内容按 `animatedTab` 取各自列表）
+│       │   │   ├── navigation/VoiceRoute.kt · `VoiceRoute`（列表·data object）+ `VoiceDetailRoute(profileId)`（单条配置页）
+│       │   │   └── di/VoiceModule.kt · voiceModule：viewModelOf(VoiceViewModel / VoiceDetailViewModel)
+│       │   ├── res/values/strings.xml · 语音文案（voice_*：列表/两页签/新建云配置/详情各字段/TTS 专属/删除确认）
+│       │   └── src/test/java/com/mine/minechat/feature/voice/
+│       │       ├── VoiceViewModelTest.kt · 11 例（两页签分流 / 只落名称 / 补默认基址与路径 / 新建后抛 id / 消费后清空 / 保留已有 / 方向不串 / 空名不建 / 删除定位 / 删除展示可读名 / 初始空态）
+│       │       └── component/VoiceScreenLayoutTest.kt · **Compose 布局冒烟 6 例**（Robolectric/JVM，详情页 TTS/ASR/空态/载入态 + 列表页有数据/空态）：只 `setContent`+`waitForIdle`，抓布局期约束违反（双层滚动/无限高度测量）；**不点不测外观**，与 UI 禁区不冲突。有效性已验证：注回双层滚动 ⇒ 2/6 红
 │
-├── core/                           · ④ 横向共享层（12 子模块：model / domain / database / datastore / network / tools / knowledge / workenv / renderengine / highlight / repository / designsystem）
+├── core/                           · ④ 横向共享层（15 子模块：model / domain / database / datastore / network / tools / knowledge / workenv / audio / memory / repository / backup / designsystem / renderengine / highlight）
 │   ├── model/                      · 领域模型（纯 Kotlin · java-library，零 Android 依赖）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── src/main/java/com/mine/minechat/core/model/

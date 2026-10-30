@@ -32,6 +32,10 @@ espressoCore = "3.7.0"
 uiautomator = "2.4.0"
 benchmarkMacroJunit4 = "1.5.0"
 baselineprofile = "1.5.0"
+# Robolectric：把 Compose **布局期**约束违反（双层滚动 / 无限高度测量 / weight 用错）
+# 拉到 JVM 上测。这类错误纯 VM 单测抓不到（状态机是对的，崩在测量阶段），
+# 唯一替代是真机进页——代价是每页都要人肉走一遍。4.17 起 android-all 提供 17-robolectric（=API 37）。
+robolectric = "4.17"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -84,6 +88,10 @@ androidx-test-runner = { group = "androidx.test", name = "runner", version.ref =
 androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }
 androidx-uiautomator = { group = "androidx.test.uiautomator", name = "uiautomator", version.ref = "uiautomator" }
 androidx-benchmark-macro-junit4 = { group = "androidx.benchmark", name = "benchmark-macro-junit4", version.ref = "benchmarkMacroJunit4" }
+robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+# JUnit5 平台要跑 JUnit4 测试（Robolectric 只有 JUnit4 runner）⇒ 必须挂 vintage 引擎；
+# 版本与 junitPlatform 同源，避免平台/引擎代际错配
+junit-vintage-engine = { group = "org.junit.vintage", name = "junit-vintage-engine", version.ref = "junitPlatform" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

@@ -1,3 +1,22 @@
+## 2026-10-30 · 新：Compose 布局测试基建（Robolectric / JVM，不开设备）
+
+- **动机**：上一轮真机崩溃（双层竖向滚动 → `infinity maximum height constraints`）**纯 VM 单测永远抓不到**——状态机是对的，崩在测量阶段。唯一替代是每页人肉走一遍。用户批准补上官方工具链。
+- **技术选型**：`Robolectric 4.17`（JVM 跑 Compose 测量）+ `ui-test-junit4` 的 `createComposeRule()`。**不需要真机/模拟器**，单模块 14 秒跑完。
+- **三处必配（缺一则整套失效或全红）**：
+  1. `testOptions.unitTests.isIncludeAndroidResources = true` —— Compose 布局要读 theme/dimen/strings；
+  2. `ui-test-manifest` 必须是 **`testImplementation`**（不是 `debugImplementation`）——`createComposeRule()` 需要宿主 `ComponentActivity`，debugImplementation 只进 debug APK，JVM 单测 classpath 拿不到；
+  3. **JVM 参数开模块口子**（Java 17+ 强封装）：
+     `--add-exports=java.base/jdk.internal.access=ALL-UNNAMED` 等九项。缺了会全红：
+     `IllegalAccessException: ... cannot access class jdk.internal.access.SharedSecrets`（Robolectric 要往 `FileDescriptor` 私有 fd 字段塞值伪造共享内存）。
+- **JUnit5 桥接**：Robolectric runner 是 JUnit4 的，而全仓跑在 JUnit5 平台 ⇒ 挂 `junit-vintage-engine`（版本与 `junitPlatform` 同源）。
+- **测试范围**：`VoiceScreenLayoutTest` 6 例——详情页 TTS / ASR / 空态 / 载入态 + 列表页有数据 / 空态。**只 `setContent` + `waitForIdle`，不点、不测外观**（与 UI 禁区不冲突：它判断的是「这棵树能不能被测量」，不是好不好看）。
+- **有效性验证（关键）**：把双层滚动**注回**详情页 ⇒ 2/6 红（正是两个走表单的用例；空态/载入态不红，因为它们根本不渲染 `DetailForm`，属精确命中）。
+- ⚠ **过程中的两个坑**（都记下来防复发）：
+  1. **首次跑 17 分钟**——Robolectric 要下载 `android-all-36` jar，之后缓存，二次仅 14 秒；
+  2. **变异注入静默失效**：我用 `\r\n` 拼替换串，但该文件是 **LF-only**（249 LF / 1 CRLF）⇒ 替换没匹配、bug 根本没注入、测试「绿」了，差点误判「这套测试没用」。**教训：变异注入后必须确认「注入生效」再读结论**；稳妥做法是用 `edit` 工具而非脚本拼字符串。
+- **验收**：`:feature:voice:testDebugUnitTest` **17 例**（6 布局 + 11 VM）全绿；`:core:designsystem` / `:core:network` / `:core:audio` 全绿；`:app:compileDebugKotlin` 绿；`lineGate` 绿。**未出包**。
+- **推广状态**：目前只覆盖语音两页（验证路子）。其他套骨架的页面按同一模式可加，**每页成本约 20 行**。
+
 ## 2026-10-30 · 修：语音配置详情页进页即崩（双层竖向滚动）
 
 - **用户真机实证**：新建 ASR 配置 → 自动进详情页 → **崩溃**。崩溃文案：
