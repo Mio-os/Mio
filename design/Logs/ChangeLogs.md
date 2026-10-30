@@ -1,3 +1,16 @@
+## 2026-10-30 · 新：语音配置页接线（此前是死页面，填什么都不生效）
+
+- **问题**：`feature:voice` 此前是**死页面**——`VoiceUiState` 用的还是遗留 `ttsEndpoint/asrEndpoint` 字符串字段，与真实配置模型（`ttsProviderId/asrProviderId/asrModel`）对不上；`VoiceViewModel` 是空类、不注入任何依赖。**用户填任何东西都写不进任何地方。**
+- **接线**：`VoiceSettingsRepository.settings` + `ProviderRepository.providers` + `ModelRepository.models` 三流 combine → `VoiceUiState`；`VoiceViewModel` 七个写口；`VoiceScreen` 托管弹层并转成 `VoiceActions`。
+- **新增/重写**：`VoiceUiState`（删死字段，加候选清单与读时求值名字）、`VoiceViewModel`（三流 + 七写口）、`VoiceScreen`（弹层托管）、`component/{VoiceContent, VoicePickers, VoiceActions}.kt`（新）。
+- **三条设计决定**：① **模型 = 输入框 + 候选弹层**（语音模型名常不在明文模型表，纯下拉没法接自定义部署）；② **`asrEndpoint` 死字段彻底删除**（假 UI 比没有更害人）；③ **分段上限非数字不写**（写 0 会被夹成 200，表现为「清空后自己跳数」）。
+- **复用**：`SingleOptionPickerDialog` / `EditorTextField` / `CardGroup` / `SettingsPage`，**未新造组件**。
+- **测试**：新增 `VoiceViewModelTest` 11 例。**变异测试验证有效性**：改音色顺手清模型 ⇒ 1/11 红；`asrReady` 误读 `ttsReady` ⇒ 1/11 红（均已还原）。
+- **测试写法教训**：`uiState.first()` 拿到的是 `stateIn(WhileSubscribed)` 的 `initialValue`（combine 未跑），会让「只配 TTS 应就绪」类断言全假红。正确姿势 = 先订阅 → `advanceUntilIdle()` → 读 `.value`，已封装 `evaluatedState()` 并写进 KDoc。
+- **已知不足（留待办）**：`voiceProviders` 只过滤 `enabled`，**未过滤 `ProviderType.OpenAI`**——选 Claude 提供商时页面看起来配置成功，到调用才报错。按「错误尽早暴露」应在选择弹层就过滤，但涉及产品判断（是否允许先配后接），未擅自加。
+- **验收**：`:feature:voice:testDebugUnitTest` 1 文件 / 11 例 / 0 失败；`:app:compileDebugKotlin` 绿；`lineGate` 绿。**未出包**。
+- **文档**：语音服务方案 §12 全录。
+
 ## 2026-10-30 · 新：ASR 云端 HTTP 链路补齐（此前只留字段 = 半成品）
 
 - **用户指出**：上一轮只加了 `asrProviderId/asrModel` 两个字段就说「整链落地」，实际 ASR 一行实现都没有——**填不了、也调不了**。本次补齐。
