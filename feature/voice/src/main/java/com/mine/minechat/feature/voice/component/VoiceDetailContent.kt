@@ -18,6 +18,7 @@ import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.model.VoiceKind
 import com.mine.minechat.core.model.VoiceProfile
+import com.mine.minechat.core.model.VoiceProtocol
 import com.mine.minechat.feature.voice.R
 import com.mine.minechat.feature.voice.VoiceDetailUiState
 
@@ -46,6 +47,7 @@ internal fun VoiceDetailContent(
     onPathChange: (String) -> Unit,
     onFormatChange: (String) -> Unit,
     onMaxCharsChange: (String) -> Unit,
+    onProtocolChange: (VoiceProtocol) -> Unit,
 ) {
     val draft = state.draft
 
@@ -66,6 +68,7 @@ internal fun VoiceDetailContent(
                 onPathChange = onPathChange,
                 onFormatChange = onFormatChange,
                 onMaxCharsChange = onMaxCharsChange,
+                onProtocolChange = onProtocolChange,
             )
         }
     }
@@ -83,6 +86,7 @@ private fun DetailForm(
     onPathChange: (String) -> Unit,
     onFormatChange: (String) -> Unit,
     onMaxCharsChange: (String) -> Unit,
+    onProtocolChange: (VoiceProtocol) -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -101,6 +105,23 @@ private fun DetailForm(
                             stringResource(R.string.voice_asr_section)
                         },
                     )
+                },
+            )
+            item(
+                headlineContent = { Text(stringResource(R.string.voice_detail_protocol)) },
+                supportingContent = { Text(draft.protocol.label) },
+                trailingContent = {
+                    Text(
+                        text = stringResource(R.string.voice_detail_tap_cycle),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                },
+                onClick = {
+                    // 只在**该方向可用**的协议间循环：小米没有 TTS，别让 TTS 配到它
+                    val usable = VoiceProtocol.entries.filter { it.supports(draft.kind) }
+                    val idx = usable.indexOf(draft.protocol)
+                    onProtocolChange(usable[(idx + 1).mod(usable.size)])
                 },
             )
         }

@@ -1,3 +1,19 @@
+## 2026-10-30 · 新：语音协议族轴 + 适配小米 MiMo ASR
+
+- **起因**：用户给出小米 MiMo ASR 文档要求适配。核对后发现它**不是 OpenAI 兼容协议**——端点、载体、语种位置全不同，只改 path 必 400。这印证了此前评估的结论：光有「可自定义路径」不够，**必须有协议轴**。
+- **新增 `VoiceProtocol` 模型**（core:model）：`OpenAICompat` / `XiaomiMiMo`，每项自带该协议下 TTS/ASR 的默认路径与基址 + `supports(kind)` 判据。划分依据 = **报文形态而非厂商名**（OpenAI/硅基流动/Groq/自建同属一族）。
+- **`VoiceProfile` 加 `protocol` 字段**：`effectivePath` / `effectiveBaseUrl` 改为「配置优先 → **协议默认**兜底」（原先是「按 kind 的固定默认」）。旧数据无该键 ⇒ 回落 `OpenAICompat`，老配置照旧能跑。
+- **新增 `XiaomiMiMoAsr`**（core:network）：
+  - `POST /chat/completions`，音频以 **base64 data URL** 塞进 `messages[0].content[].input_audio.data`（**非 multipart**）；
+  - 语种在 `asr_options.language`（`auto`/`zh`/`en`），**不是**顶层 `language`；
+  - 显式 `stream: false`（本层返回整段文本，拿到 SSE 会解析成半截）；
+  - **仅 wav/mp3**，且 Base64 后 ≤10MB —— 两条都在**本地就拒**（`IllegalArgumentException`），不让用户对着 400 猜；
+  - 响应兼容两种形状：`content` 为字符串 / 为内容块数组，取不到返回空串（「没听到」不是错误）。
+- **`AsrRepository` 接口加 `protocol` 参数**，`AsrRepositoryImpl` 按协议分派到 multipart 或 base64-JSON 两条路径。
+- **配置页**：详情页「基本」分区加「协议」行，点击在**该方向可用**的协议间循环（小米无 TTS ⇒ TTS 配置里不会出现它）。**切协议时清空 `path` 与 `baseUrl`**——两者都是按协议+方向算的默认值，留着旧值会发到错误端点且用户看不出为什么 400。
+- **测试**：新增 `XiaomiMiMoAsrTest` 12 例（报文结构 / 语种位置 / 格式白名单 / 体积上限 / 响应双形状）。**变异验证**：语种写到顶层 ⇒ 红；去掉格式白名单 ⇒ 红（均已还原）。
+- **验收**：`:core:domain:test` 548 例、`:core:network:testDebugUnitTest` **146 例**（含小米 12）、`:feature:voice:testDebugUnitTest` 11 例，全 0 失败；`:app:compileDebugKotlin` 绿；`lineGate` 绿。**按用户令未出包**。
+
 ## 2026-10-30 · 改：语音「新建云配置」只填名称 + 新增配置详情页
 
 - **用户令**：创建 TTS/ASR 时弹窗叫「新建云配置」，**与提供商一样只输入名称**；点进去才是配置页填其余字段。

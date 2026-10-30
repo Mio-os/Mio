@@ -91,6 +91,8 @@ class SpeechService(
             fileName = fileName,
             language = language,
             prompt = prompt,
+            // 协议族决定报文形态（multipart vs base64 JSON）与端点，必须透传
+            protocol = profile.protocol,
         )
     }
 

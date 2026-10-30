@@ -1,6 +1,7 @@
 package com.mine.minechat.core.domain.repository
 
 import com.mine.minechat.core.model.Provider
+import com.mine.minechat.core.model.VoiceProtocol
 
 /**
  * 语音识别客户端（ASR，实现在 core:network；`design/功能/语音服务/方案.md`）。
@@ -31,7 +32,10 @@ interface AsrRepository {
      * @param language 语种提示（ISO-639-1，如 `zh`）。空串 = 不传该字段（让服务端自动判定）。
      *   指定语种能在中文场景明显降低「中英混杂误判」。
      * @param prompt 可选提示文本，引导模型风格/术语（如角色名、专有名词）。
-     *   ⚠ `gpt-4o-transcribe-diarize` 不支持该字段，传了会 400。
+     *   ⚠ `gpt-4o-transcribe-diarize` 不支持该字段，传了会 400。**当前小米 MiMo 协议忽略此参数**
+     *   （它的报文里没有对应位置）。
+     * @param protocol 协议族：决定请求体形态与音频载体（multipart vs base64 JSON）。
+     *   见 [com.mine.minechat.core.model.VoiceProtocol]——只改 path 不改报文必 400。
      * @return 识别出的纯文本（已 trim；无语音时返回空串而非 null——"没听到"不是错误）。
      */
     suspend fun transcribe(
@@ -41,5 +45,6 @@ interface AsrRepository {
         fileName: String = "audio.wav",
         language: String = "",
         prompt: String = "",
+        protocol: VoiceProtocol = VoiceProtocol.OpenAICompat,
     ): String
 }

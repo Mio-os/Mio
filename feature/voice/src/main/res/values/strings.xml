@@ -26,6 +26,7 @@
     <string name="voice_detail_section_basic">基本</string>
     <string name="voice_detail_section_conn">连接</string>
     <string name="voice_detail_kind">类型</string>
+    <string name="voice_detail_protocol">协议</string>
     <string name="voice_detail_base_url">服务地址</string>
     <string name="voice_detail_base_url_edit">自定义服务地址</string>
     <string name="voice_detail_path">端点路径</string>

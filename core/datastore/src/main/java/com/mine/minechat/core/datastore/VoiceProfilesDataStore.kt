@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.mine.minechat.core.model.VoiceKind
 import com.mine.minechat.core.model.VoiceProfile
+import com.mine.minechat.core.model.VoiceProtocol
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
@@ -74,6 +75,7 @@ class VoiceProfilesDataStore(private val context: Context) {
                     put("id", p.id)
                     put("name", p.name)
                     put("kind", p.kind.name)
+                    put("protocol", p.protocol.name)
                     put("baseUrl", p.baseUrl)
                     put("apiKey", p.apiKey)
                     put("path", p.path)
@@ -98,6 +100,9 @@ class VoiceProfilesDataStore(private val context: Context) {
         id = str("id") ?: error("缺 id"),
         name = str("name").orEmpty(),
         kind = runCatching { VoiceKind.valueOf(str("kind").orEmpty()) }.getOrDefault(VoiceKind.TTS),
+        // 旧数据没有 protocol 键 ⇒ 回落默认（OpenAI 兼容），保证老配置照旧能跑
+        protocol = runCatching { VoiceProtocol.valueOf(str("protocol").orEmpty()) }
+            .getOrDefault(VoiceProtocol.DEFAULT),
         baseUrl = str("baseUrl").orEmpty(),
         apiKey = str("apiKey").orEmpty(),
         path = str("path").orEmpty(),

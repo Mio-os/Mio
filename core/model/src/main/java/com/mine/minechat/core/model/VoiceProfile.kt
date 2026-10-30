@@ -29,12 +29,19 @@ data class VoiceProfile(
     /** 展示名（用户自取，如「硅基流动-中文女声」）；空则由界面兜底为模型名 */
     val name: String = "",
     val kind: VoiceKind = VoiceKind.TTS,
-    /** 服务基址；空 = 该 kind 的默认地址（见 [defaultBaseUrl]） */
+    /**
+     * **协议族**（不是厂商）：决定请求体形态、音频载体与语种字段位置。
+     *
+     * 光有可改 path 不够——小米 MiMo 走 `/chat/completions` 且音频是 base64 而非 multipart，
+     * 只改路径不改报文必 400。故协议必须显式可选（见 [VoiceProtocol] KDoc）。
+     */
+    val protocol: VoiceProtocol = VoiceProtocol.DEFAULT,
+    /** 服务基址；空 = 该协议该方向的默认地址 */
     val baseUrl: String = "",
     val apiKey: String = "",
-    /** 端点路径；空 = 该 kind 的默认路径（见 [defaultPath]） */
+    /** 端点路径；空 = 该协议该方向的默认路径 */
     val path: String = "",
-    /** 模型 wire 名（如 `tts-1` / `FunAudioLLM/CosyVoice2-0.5B` / `whisper-1`） */
+    /** 模型 wire 名（如 `tts-1` / `FunAudioLLM/CosyVoice2-0.5B` / `mimo-v2.5-asr`） */
     val model: String = "",
     /** 音色（仅 TTS；空 = 服务端默认音色） */
     val voice: String = "",
@@ -43,14 +50,14 @@ data class VoiceProfile(
     /** 单段字符上限（仅 TTS；分段器输入） */
     val maxCharsPerSegment: Int = DEFAULT_MAX_CHARS_PER_SEGMENT,
 ) {
-    /** 实际使用的基址（配置优先、默认兜底、去尾斜杠）。 */
+    /** 实际使用的基址（配置优先 → 协议默认兜底 → 去尾斜杠）。 */
     val effectiveBaseUrl: String
-        get() = baseUrl.ifBlank { defaultBaseUrl(kind) }.trimEnd('/')
+        get() = baseUrl.ifBlank { protocol.defaultBaseUrl(kind) }.trimEnd('/')
 
-    /** 实际使用的端点路径（配置优先、默认兜底、规范前导斜杠）。 */
+    /** 实际使用的端点路径（配置优先 → 协议默认兜底 → 规范前导斜杠）。 */
     val effectivePath: String
         get() {
-            val p = path.ifBlank { defaultPath(kind) }.trimStart('/')
+            val p = path.ifBlank { protocol.defaultPath(kind) }.trimStart('/')
             return if (p.isEmpty()) "" else "/$p"
         }
 
@@ -75,15 +82,15 @@ data class VoiceProfile(
         const val MIN_CHARS_PER_SEGMENT = 200
         const val MAX_CHARS_PER_SEGMENT = 128_000
 
-        /** 各方向的默认基址（用户留空时用）。 */
-        fun defaultBaseUrl(kind: VoiceKind): String = when (kind) {
-            VoiceKind.TTS, VoiceKind.ASR -> "https://api.openai.com/v1"
-        }
+        /**
+         * 兼容旧的静态入口：默认协议的默认地址。
+         *
+         * ⚠ 新代码请用 `profile.protocol.defaultBaseUrl(kind)`——这里只服务
+         * 「还没选协议」的老数据与测试夹具。
+         */
+        fun defaultBaseUrl(kind: VoiceKind): String = VoiceProtocol.DEFAULT.defaultBaseUrl(kind)
 
-        /** 各方向的默认端点路径（用户留空时用）。 */
-        fun defaultPath(kind: VoiceKind): String = when (kind) {
-            VoiceKind.TTS -> "/audio/speech"
-            VoiceKind.ASR -> "/audio/transcriptions"
-        }
+        /** 同上，默认协议的默认路径。 */
+        fun defaultPath(kind: VoiceKind): String = VoiceProtocol.DEFAULT.defaultPath(kind)
     }
 }
