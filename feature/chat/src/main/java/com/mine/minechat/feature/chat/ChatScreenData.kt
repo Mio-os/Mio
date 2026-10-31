@@ -153,6 +153,8 @@ internal fun buildComposerBindings(
         notifyGate()
         viewModel.onSendClick()
     },
+    onSteerClick = viewModel::onSteerClick,
+    onQueueNextTurn = viewModel::onQueueNextTurn,
     onCancelGenerate = viewModel::onCancelGenerate,
     onPillDoubleClick = onHomeClick,
     // 长按 = 语音输入起（按满 500ms 即开录），松手 = 停录并识别（见 ShortDoubleTapGestureLayer.onLongPressEnd）

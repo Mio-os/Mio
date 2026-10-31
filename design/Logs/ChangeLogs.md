@@ -1,3 +1,14 @@
+## 2026-11-01 · 生成中「插话」两层入口（steer / followup）落地：循环语义 + 接线面 + 输入栏按钮
+
+- **改了什么**：
+  - **循环层**（`core:agent`）：`AgentInbox` 拆两条队列——`offerSteer`（进当前回合，步边界生效）+ `offerTurn`（回合后自动开新一轮）；`AgentLoop.run` 变**多回合**驱动（每回合各自 turn/start·turn/end），并补 **turn-stopping 重读**：模型想收口但期间来了插话 ⇒ 把这一答当上下文、同回合再跑一步（旧实现会直接关回合把插话丢掉）。
+  - **接线面**（feature:chat）：新 `AgentFeedHub`（按会话登记在飞循环的两个投递口）；`ChatGenerationRunner` 生成期 attach、`finally` detach；`ChatSendCoordinator` 增 `steer()` / `queueNextTurn()`——**生成中点发送不再静默丢弃，而是走插话**（programmatic 发送不受影响）。
+  - **UI**：输入栏在「生成中且草稿非空」时于停止键左侧显示插话按钮（`ComposerSteerButton`）：单击 = 插话，长按 = 排到下一条；`ComposerBindings` / `ChatScreenData` / `ChatViewModel` 三层透传。
+  - **拆文件（守 300 硬门）**：`ChatGenerationHost` 的动作面 19 个转发方法搬到 `ChatGenerationHostActions.kt`（同包 extension，依赖改 internal）；测试装具 `RecordingRecorder` 拆出 `RecordingRecorder.kt`。
+- **验收**：`:core:agent:test` **12 例**（新增「收口前 steer 同回合多一步」「followup 自动开下一回合」）✅ · `:feature:chat:compileDebugKotlin` ✅ · `:app:compileDebugKotlin` ✅ · `lineGate` 硬门 ✅。
+- **行为变更（知情项）**：① 生成中发送 = 插话（旧行为 = 静默忽略）；② 插话不落库成用户消息（刻意），followup 走正常发送链路落库；③ 插话按钮只在草稿非空时出现，位置在停止键左侧。
+- **待用户真机验收**：见本条附带的走查清单（按钮出没时机 / 单击插话是否影响当前轮 / 长按是否排到下一条 / 停止与普通发送未受影响）。
+
 ## 2026-11-01 · M1-T2 落地：`ChatGenerationRunner` 降为适配层，主循环搬到 `core:agent`（行为对齐旧实现）
 
 - **改了什么**：

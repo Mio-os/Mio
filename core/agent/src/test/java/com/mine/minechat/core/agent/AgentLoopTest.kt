@@ -72,7 +72,7 @@ class AgentLoopTest {
         val ports = FakePorts(
             listOf(step("", listOf(call("c1"))), step("收")),
             onRequest = { step ->
-                if (step == 1) loop.offer(PromptMessage("user", listOf("补充一句")))
+                if (step == 1) loop.steer(PromptMessage("user", listOf("补充一句")))
             },
         )
         loop = AgentLoop(ports, info, RecordingRecorder())
@@ -81,6 +81,47 @@ class AgentLoopTest {
 
         val second = ports.requestedMessages[1]
         assertTrue(second.any { it.texts.contains("补充一句") }, "steer 应进入第二步请求")
+    }
+
+    @Test
+    fun `steer 在收口前到达：同回合再跑一步而不是关回合`() = runTest {
+        lateinit var loop: AgentLoop<List<PromptMessage>>
+        val rec = RecordingRecorder()
+        val ports = FakePorts(
+            listOf(step("第一答"), step("第二答")),
+            onRequest = { step ->
+                if (step == 1) loop.steer(PromptMessage("user", listOf("等等，还有个条件")))
+            },
+        )
+        loop = AgentLoop(ports, info, rec)
+
+        val result = loop.run(userInput)
+
+        assertEquals(2, result.steps, "应多跑一步")
+        assertEquals(1, rec.count(SessionEventTypes.TURN_START), "不能新起回合")
+        assertEquals(1, ports.finished.size, "只在真正收口时落库一次")
+        // 第二答的请求里必须有第一答（作为上下文）+ 插话
+        val second = ports.requestedMessages[1]
+        assertTrue(second.any { it.role == "assistant" && it.texts.contains("第一答") })
+        assertTrue(second.any { it.texts.contains("等等，还有个条件") })
+    }
+
+    @Test
+    fun `followup：本回合收口后自动开下一回合`() = runTest {
+        lateinit var loop: AgentLoop<List<PromptMessage>>
+        val rec = RecordingRecorder()
+        val ports = FakePorts(listOf(step("答一"), step("答二")))
+        loop = AgentLoop(ports, info, rec)
+        loop.followUp(listOf(PromptMessage("user", listOf("第二问"))))
+
+        val result = loop.run(userInput)
+
+        assertEquals(2, rec.count(SessionEventTypes.TURN_START), "应有两个回合")
+        assertEquals(2, rec.count(SessionEventTypes.TURN_END))
+        assertEquals(2, ports.finished.size)
+        assertEquals(2, result.steps)
+        // 第二回合的首次请求应包含第二条输入
+        assertTrue(ports.requestedMessages[1].any { it.texts.contains("第二问") })
     }
 
     @Test
@@ -213,49 +254,6 @@ class AgentLoopTest {
 
         override suspend fun finish(result: AgentRunResult) {
             finished += result
-        }
-    }
-
-    private class RecordingRecorder : SessionRecorder {
-        val types = mutableListOf<String>()
-        var turnEndReason: String? = null
-
-        override fun turnStart(sessionId: String, assistantId: String, modelWireId: String) {
-            types += SessionEventTypes.TURN_START
-        }
-
-        override fun stepStart(sessionId: String, step: Int) {
-            types += SessionEventTypes.STEP_START
-        }
-
-        override fun promptAssembled(
-            sessionId: String,
-            step: Int,
-            modelWireId: String,
-            messages: List<PromptMessage>,
-        ) {
-            types += SessionEventTypes.PROMPT_ASSEMBLED
-        }
-
-        override fun assistantMessage(sessionId: String, step: Int, text: String, toolCallIds: List<String>) {
-            types += SessionEventTypes.ASSISTANT_MESSAGE
-        }
-
-        override fun toolCall(sessionId: String, step: Int, callId: String, name: String, arguments: String) {
-            types += SessionEventTypes.TOOL_CALL
-        }
-
-        override fun toolResult(sessionId: String, step: Int, callId: String, isError: Boolean, text: String) {
-            types += SessionEventTypes.TOOL_RESULT
-        }
-
-        override fun stepEnd(sessionId: String, step: Int, usage: TokenUsage?) {
-            types += SessionEventTypes.STEP_END
-        }
-
-        override fun turnEnd(sessionId: String, reason: String, messageId: String?) {
-            types += SessionEventTypes.TURN_END
-            turnEndReason = reason
         }
     }
 }

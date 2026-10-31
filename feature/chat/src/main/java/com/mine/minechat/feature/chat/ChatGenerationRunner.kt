@@ -3,6 +3,7 @@ package com.mine.minechat.feature.chat
 import com.mine.minechat.core.agent.AgentLoop
 import com.mine.minechat.core.agent.AgentSessionInfo
 import com.mine.minechat.core.domain.ChatSelection
+import com.mine.minechat.core.domain.prompt.pipeline.ChatInputMapper
 import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
@@ -17,6 +18,7 @@ import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.GenerationStats
 import com.mine.minechat.core.model.GenerationStatsCollector
+import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.session.SessionRecorder
@@ -49,6 +51,8 @@ internal class ChatGenerationRunner(
     private val compactor: ToolLoopCompactor,
     /** 会话事件日志（M0，默认空实现）：埋点绝不抛、绝不影响生成。 */
     private val recorder: SessionRecorder = SessionRecorder.Noop,
+    /** 生成中插话的两层投递口（见 [AgentFeedHub]）。 */
+    private val feed: AgentFeedHub = AgentFeedHub(),
 ) {
 
     suspend fun generate(
@@ -112,6 +116,18 @@ internal class ChatGenerationRunner(
             // 轮数不设界（方案 D1）；库层默认 64 只约束其他消费者
             maxSteps = Int.MAX_VALUE,
         )
+        // 生成中插话：两层入口登记到当前循环（没有登记 = UI 回退到普通发送）
+        val logSid = sid.orEmpty()
+        feed.attach(
+            sessionId = logSid,
+            steer = { parts ->
+                val (text, images) = ChatInputMapper.userInputOf(parts)
+                loop.steer(
+                    PromptMessage("user", listOfNotNull(text.takeIf { it.isNotBlank() }), images = images),
+                )
+            },
+            followUp = { parts -> loop.followUp(parts) },
+        )
         // 中断收尾（取消 / 失败共用）：NonCancellable——点停止的瞬间连接报错也不能打断落库
         suspend fun persistPartial(): Boolean = withContext(NonCancellable) {
             val final = finalParts(parts.toList())
@@ -126,6 +142,8 @@ internal class ChatGenerationRunner(
             throw e
         } catch (e: Throwable) {
             throw if (persistPartial()) InterruptedWithPersistedPartial(e) else e
+        } finally {
+            feed.detach(logSid)
         }
     }
 }

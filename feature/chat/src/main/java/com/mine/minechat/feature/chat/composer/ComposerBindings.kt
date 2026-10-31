@@ -32,6 +32,10 @@ data class ComposerBindings(
      */
     val contextRing: ContextRingData? = null,
     val onSendClick: () -> Unit = {},
+    /** 生成中「插话」（steer）：进当前回合，不落库成用户消息。 */
+    val onSteerClick: () -> Unit = {},
+    /** 生成中「排到下一条」（followup）：本回合收口后自动开新一轮，正常落库。 */
+    val onQueueNextTurn: () -> Unit = {},
     val onCancelGenerate: () -> Unit = {},
     val onPillDoubleClick: () -> Unit = {},
     val onPillLongClick: () -> Unit = {},

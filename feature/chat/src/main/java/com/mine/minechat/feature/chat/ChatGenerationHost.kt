@@ -53,7 +53,7 @@ internal class ChatGenerationHost(
     private val application: Application,
     foreground: AppForegroundTracker,
     private val viewState: ChatViewStateStore,
-    private val selection: ChatSelection,
+    internal val selection: ChatSelection,
     private val modelRepo: ModelRepository,
     private val assistantRepo: AssistantRepository,
     private val sessionRepo: SessionRepository,
@@ -71,7 +71,10 @@ internal class ChatGenerationHost(
     promptAssembler: Lazy<ChatPromptAssembler>,
     /** 记忆沉淀调度器（M1，Lazy 同六件套口径——避免冷启动首帧连 memory.db 一起拉起）。 */
     consolidationScheduler: Lazy<com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler>,
-    sessionRecorder: Lazy<com.mine.minechat.core.session.SessionRecorder>, // 会话事件日志（M0，Lazy 同口径）
+    /** 会话事件日志（M0，Lazy 同口径）。 */
+    sessionRecorder: Lazy<com.mine.minechat.core.session.SessionRecorder>,
+    /** 生成中插话的两层投递口（见 [AgentFeedHub]）。 */
+    private val feed: AgentFeedHub,
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -154,10 +157,11 @@ internal class ChatGenerationHost(
             // 工具循环轮间瘦身（design/功能/工具循环预算/方案.md）：独立压缩引擎，超时 120s（生成中用户在等，比会话级 60s 宽）
             compactor = ToolLoopCompactor(ContextCompressor(modelRepo, providerRepo.value, chatStreamRepo.value, timeoutMs = 120_000), settingsRepo),
             recorder = sessionRecorder.value,
+            feed = feed,
         )
     }
 
-    private val regenerator by lazy {
+    internal val regenerator by lazy {
         ChatRegenerator(
             uiState = _uiState,
             selection = selection,
@@ -173,7 +177,7 @@ internal class ChatGenerationHost(
         )
     }
 
-    private val sender by lazy {
+    internal val sender by lazy {
         ChatSendCoordinator(
             application = application,
             uiState = _uiState,
@@ -187,9 +191,10 @@ internal class ChatGenerationHost(
             runner = runner,
             compressor = compressor,
             errorEvents = _errorEvents,
+            feed = feed,
         )
     }
-    private val compressor by lazy {
+    internal val compressor by lazy {
         ChatCompressor(
             scope = scope,
             uiState = _uiState,
@@ -208,7 +213,7 @@ internal class ChatGenerationHost(
         )
     }
 
-    private val ops = ChatMessageOps(
+    internal val ops = ChatMessageOps(
         scope = scope,
         uiState = _uiState,
         selection = selection,
@@ -268,33 +273,8 @@ internal class ChatGenerationHost(
     internal val hostApplication: Application get() = application
     internal val attachmentsSnapshot: List<ChatMessagePart> get() = _uiState.value.attachments
 
-    /** 点发送：链路与顺序契约见 [ChatSendCoordinator]。 */
-    fun onSendClick() = sender.send()
-    fun sendProgrammatic(text: String) = sender.sendProgrammatic(text)
-    fun onRegenerate(messageId: String) = regenerator.regenerate(messageId)
-
-    fun onSwipeVersion(messageId: String, delta: Int) = ops.onSwipeVersion(messageId, delta)
-
-    fun onDeleteMessage(messageId: String) = ops.onDeleteMessage(messageId)
-    fun onEditMessage(messageId: String, newText: String) = ops.onEditMessage(messageId, newText)
-
     /** 拼接更早一页（阶段 5 分页）：顶部预取上升沿与「正在加载更早」浮条共用入口（语义见 [ChatSessionManager.loadOlder]）。 */
     fun onLoadOlder() { scope.launch { sessions.loadOlder() } }
-    fun onThinkingLevelSelect(index: Int) = ops.onThinkingLevelSelect(index)
-    /** 「思考」详情页整包编辑（模板 / 档位表 / 选中位）：分流写见 [ChatMessageOps.onThinkingConfigChange]。 */
-    fun onThinkingConfigChange(next: ThinkingConfig) = ops.onThinkingConfigChange(next)
-    fun onCompressParamsChange(ratio: Int, keepPercent: Int) = ops.onCompressParamsChange(ratio, keepPercent)
-    /** 压缩模型直切：分流写见 [ChatMessageOps.onCompressModelChange]。 */
-    fun onCompressModelChange(modelId: String) = ops.onCompressModelChange(modelId)
-    fun onSamplingChange(temperature: Float?, topP: Float?) = ops.onSamplingChange(temperature, topP)
-    fun onModelSelect(modelId: String) = ops.onModelSelect(modelId)
-    /** 「立即压缩」（配置窗按钮，§5.2）：手动档压当前显示会话，Skip / 失败一律有 Snackbar 回音。 */
-    fun onCompressNow() = compressor.compressNow()
-    fun onSessionSelect(id: String) { selection.selectSession(id) }
 
-    fun onNewChat() { selection.clearSession() }
-
-    /** 停止生成：只取消**当前显示会话**那条（其他会话的生成不受影响）。 */
-    fun onCancelGenerate() = launcher.cancelCurrent()
     fun onDevelopStub() { _noticeEvents.tryEmit("功能正在开发") }
 }

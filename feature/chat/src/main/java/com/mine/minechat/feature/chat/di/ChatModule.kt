@@ -16,6 +16,7 @@ import com.mine.minechat.feature.chat.ChatSessionNavigator
 import com.mine.minechat.feature.chat.HeadlessTurnRunner
 import com.mine.minechat.feature.chat.ChatViewModel
 import com.mine.minechat.feature.chat.AgentEventWiring
+import com.mine.minechat.feature.chat.AgentFeedHub
 import com.mine.minechat.feature.chat.ScheduleRuntime
 import com.mine.minechat.feature.chat.ScheduleWiring
 import com.mine.minechat.feature.chat.SessionDeletion
@@ -40,6 +41,8 @@ val chatModule = module {
     // ST 组装管线接线面（PresetRepository/WorldBookRepository/RegexRepository/SettingsRepository/ModelRepository → PromptBuilder；
     // SettingsRepository 供 {{user}}/{{persona}} 宏接线读用户档案，ModelRepository 供编辑落库烘焙解析 {{model}} 显示名；
     // MemoryRepository 供记忆注入六宏（{{memory_*}}/{{profile_*}}）在 suspend 侧查库拼池 → 经 dynamicMacros 注入宏引擎）
+    // 生成中插话两层入口的接线面（steer=步内 / followUp=回合后）：宿主与发送协调器共用同一份登记表
+    single { AgentFeedHub() }
     single { ChatPromptAssembler(get(), get(), get(), get(), get(), get()) }
     // 会话事件日志（M0，design/功能/Agent运行时/方案.md D3/D5）：写口 = filesDir/session-log，单写者顺序落盘；
     // prompt 快照内容寻址（>8KB gzip）。写失败在实现内吞掉，对生成零影响。
@@ -106,6 +109,7 @@ val chatModule = module {
             promptAssembler = lazy { koin.get() },
             consolidationScheduler = lazy { koin.get() },
             sessionRecorder = lazy { koin.get() },
+            feed = get(),
         )
     }
     // 子代理页的会话作用域宿主工厂（主聊天宿主仍是进程单例；只在子代理入口按会话建一份）

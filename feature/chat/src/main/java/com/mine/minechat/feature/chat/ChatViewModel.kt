@@ -1,4 +1,4 @@
-﻿package com.mine.minechat.feature.chat
+package com.mine.minechat.feature.chat
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -108,6 +108,12 @@ class ChatViewModel internal constructor(
 
     fun onRemoveAttachment(index: Int) = host.onRemoveAttachment(index)
     fun onSendClick() = host.onSendClick()
+
+    /** 生成中「插话」：进当前回合的下一个步边界（不落库成用户消息）。 */
+    fun onSteerClick() = host.onSteerClick()
+
+    /** 生成中「排到下一条」：本回合收口后自动开新一轮（正常落库）。 */
+    fun onQueueNextTurn() = host.onQueueNextTurn()
 
     fun onRegenerate(messageId: String) = host.onRegenerate(messageId)
 

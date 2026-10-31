@@ -9,34 +9,57 @@ import kotlinx.coroutines.CancellationException
  * Agent 主循环（M1）：**回合 → 步 → 工具 → 再决定**的状态机，纯 JVM、零 Android 依赖。
  *
  * 与旧「一次函数调用里的 while」的区别（`design/临时/Harness原语缺口与插件路线分析.md` §9）：
- * - 循环是**对象**，可以被 [inbox] 在步边界追加输入（steer / 后台回报 / 定时唤醒同一条路）；
+ * - 循环是**对象**，可被 [inbox] 在步边界追加输入（steer / 后台回报 / 定时唤醒同一条路）；
  * - 状态不靠局部变量传递到外部：每步都从 [AgentPorts.assemble] 重新取请求，事件统一落日志；
- * - 收口是**判定**（模型不再要工具 / 显式 concludesTurn），不是「函数走到末尾」。
+ * - 收口是**判定**，且**收口前会重读邮箱**（见 [runTurn] 的 turn-stopping 重读）。
  *
  * 本类只做时序与事件；prompt 组装、网络、工具实现、落库全在 [AgentPorts] 背后。
- * 因此它是可完整单测的（见 `AgentLoopTest`），也是 M2 真相换位的落点。
  */
 class AgentLoop<I>(
     private val ports: AgentPorts<I>,
     private val info: AgentSessionInfo,
     private val recorder: SessionRecorder = SessionRecorder.Noop,
-    private val inbox: AgentInbox = AgentInbox(),
-    /** 步数闸（防「模型永不收口」的病态链）；超限 = 失败收尾。 */
+    private val inbox: AgentInbox<I> = AgentInbox(),
+    /** 单回合步数闸（防「模型永不收口」的病态链）；超限 = 失败收尾。 */
     private val maxSteps: Int = DEFAULT_MAX_STEPS,
 ) {
 
-    /** 外部投递（中途插话 / 后台回报）：在下一个步边界被领取。 */
-    fun offer(message: PromptMessage) = inbox.offer(message)
+    /** 步内插入（steer）：当前回合的下一个步边界生效；已到收口点则重读后再跑一步。 */
+    fun steer(message: PromptMessage) = inbox.offerSteer(message)
 
+    /** 回合后插入（followup）：本回合收口后自动开下一回合。 */
+    fun followUp(input: I) = inbox.offerTurn(input)
+
+    /**
+     * 跑完当前回合；若期间排了 followup，则**接着跑下一回合**（每回合各自发 turn/start、turn/end）。
+     * 任一回合非 COMPLETED（取消/失败）即整体结束，不再消费后续 followup。
+     */
     suspend fun run(input: I): AgentRunResult {
+        var current = input
+        var turns = 0
+        var totalSteps = 0
+        while (true) {
+            val result = runTurn(current)
+            turns++
+            totalSteps += result.steps
+            if (result.status != AgentStatus.COMPLETED) {
+                return AgentRunResult(result.status, totalSteps, result.messageId)
+            }
+            current = inbox.drainTurn() ?: return AgentRunResult(AgentStatus.COMPLETED, totalSteps, result.messageId)
+        }
+    }
+
+    private suspend fun runTurn(input: I): AgentRunResult {
         recorder.turnStart(info.sessionId, info.assistantId, info.modelWireId)
         var step = 0
         try {
             var messages = ports.assemble(0, input)
+            // 上一回合尾部到达的 steer：回合开始时先领一次，别让它等到第一步请求之后
+            inbox.drainStep().takeIf { it.isNotEmpty() }?.let { messages = messages + it }
             while (true) {
                 step++
                 check(step <= maxSteps) { "步数超过上限 $maxSteps" }
-                val steer = inbox.drain()
+                val steer = inbox.drainStep()
                 if (steer.isNotEmpty()) messages = messages + steer
 
                 recorder.stepStart(info.sessionId, step)
@@ -47,7 +70,16 @@ class AgentLoop<I>(
 
                 recorder.assistantMessage(info.sessionId, step, result.text, result.toolCalls.map { it.id })
                 recorder.stepEnd(info.sessionId, step, result.usage)
+
                 if (result.toolCalls.isEmpty() || result.concludesTurn) {
+                    // turn-stopping 重读：模型想收口，但期间来了插话 ⇒ 把这一答当作上下文，同回合再跑一步
+                    if (!result.concludesTurn) {
+                        val late = inbox.drainStep()
+                        if (late.isNotEmpty()) {
+                            messages = messages + (result.assistant ?: assistantMessage(result)) + late
+                            continue
+                        }
+                    }
                     val done = AgentRunResult(AgentStatus.COMPLETED, step)
                     // 先落库再记终局：落库失败（如空响应）要让 catch 记 FAILED，不能先发 COMPLETED
                     ports.finish(done)

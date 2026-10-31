@@ -1,4 +1,4 @@
-﻿package com.mine.minechat.feature.chat.composer
+package com.mine.minechat.feature.chat.composer
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -7,7 +7,11 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -69,6 +73,10 @@ internal fun ComposerBottomRow(
     awaitingFirstToken: Boolean,
     onSendClick: () -> Unit,
     onCancelGenerate: () -> Unit,
+    /** 生成中且草稿非空 = 可插话（steer 按钮只在此时出现）。 */
+    canSteer: Boolean = false,
+    onSteerClick: () -> Unit = {},
+    onQueueNextTurn: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -87,12 +95,45 @@ internal fun ComposerBottomRow(
             messageAnimation = messageAnimation, generating = generating, awaitingFirstToken = awaitingFirstToken,
             modifier = Modifier.align(Alignment.Center),
         )
-        ComposerSendStopButton(
-            generating = generating,
-            onSendClick = onSendClick,
-            onCancelGenerate = onCancelGenerate,
+        Row(
             modifier = Modifier.align(Alignment.CenterEnd),
-        )
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (generating && canSteer) {
+                ComposerSteerButton(onSteer = onSteerClick, onQueueNextTurn = onQueueNextTurn)
+            }
+            ComposerSendStopButton(
+                generating = generating,
+                onSendClick = onSendClick,
+                onCancelGenerate = onCancelGenerate,
+            )
+        }
+    }
+}
+
+/**
+ * 生成中的「插话」按钮（steer）：只在 `generating && 草稿非空` 时出现在停止键左侧。
+ * 单击 = 进当前回合（下一步生效）；长按 = 排到下一条（本回合收口后自动开新一轮）。
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ComposerSteerButton(
+    onSteer: () -> Unit,
+    onQueueNextTurn: () -> Unit,
+) {
+    val label = stringResource(R.string.chat_steer)
+    Surface(
+        modifier = Modifier
+            .size(ComposerDimens.buttonSize)
+            .semantics { contentDescription = label }
+            .combinedClickable(onClick = onSteer, onLongClick = onQueueNextTurn),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primaryContainer,
+    ) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            SendStopIcon(generating = false)
+        }
     }
 }
 

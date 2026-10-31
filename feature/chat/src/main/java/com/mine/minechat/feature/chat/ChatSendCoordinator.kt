@@ -62,6 +62,8 @@ internal class ChatSendCoordinator(
     private val compressor: ChatCompressor,
     /** 界面级提示（不落通知）：仅「已切换助手，本次发送已取消」一处，语义与 Phase 1 逐字一致。 */
     private val errorEvents: MutableSharedFlow<String>,
+    /** 生成中插话的两层投递口（见 [AgentFeedHub]）；未在生成时返回 false，回退到普通发送。 */
+    private val feed: AgentFeedHub,
 ) {
 
     /** 常规发送（读草稿）。 */
@@ -76,8 +78,40 @@ internal class ChatSendCoordinator(
         sendText(text, emptyList(), programmatic = true)
     }
 
+    /**
+     * 生成中「插话」（steer）：进**当前回合**的下一个步边界；不落库成用户消息。
+     *
+     * @return true = 已投递（草稿/附件已清空）；false = 没有在飞循环，调用方应回退到普通发送
+     */
+    fun steer(): Boolean = deliverWhileGenerating { sid, parts -> feed.steer(sid, parts) }
+
+    /**
+     * 生成中「排到下一条」（followup）：本回合收口后自动开新一轮，**走正常发送链路落库**。
+     *
+     * @return true = 已投递；false = 没有在飞循环
+     */
+    fun queueNextTurn(): Boolean = deliverWhileGenerating { sid, parts -> feed.followUp(sid, parts) }
+
+    private fun deliverWhileGenerating(deliver: (String, List<ChatMessagePart>) -> Boolean): Boolean {
+        val s = uiState.value
+        val sid = s.sessionId ?: return false
+        val text = s.draft.trim()
+        val parts = buildList {
+            addAll(s.attachments)
+            if (text.isNotBlank()) add(ChatMessagePart.Text(text))
+        }
+        if (parts.isEmpty()) return false
+        if (!deliver(sid, parts)) return false
+        uiState.update { it.copy(draft = "", attachments = emptyList()) }
+        return true
+    }
+
     private fun sendText(rawText: String, attachments: List<ChatMessagePart>, programmatic: Boolean = false) {
         val s = uiState.value
+        // 生成中：把这次发送当作「插话」投进在飞循环（没有在飞循环才走下面的常规链路）
+        if (writer.isGenerating(s.sessionId) && !programmatic) {
+            if (steer()) return
+        }
         if (writer.isGenerating(s.sessionId)) return
         // 无助手门卫（同步）：无当前助手 = 发送前置条件不成立，原地拒绝——不上乐观气泡、不清草稿、
         // 不丢附件。旧路径在协程内才发现 null → 撤回气泡 + 草稿已清 + 附件已丢 + 零提示 = 输入凭空

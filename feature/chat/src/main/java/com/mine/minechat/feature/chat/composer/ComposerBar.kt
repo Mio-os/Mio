@@ -130,6 +130,10 @@ fun ComposerBar(
             generating = generating,
             awaitingFirstToken = awaitingFirstToken,
             onSendClick = { if (!readOnly) bindings.onSendClick() },
+            // 生成中插话（两层）：草稿非空才出现按钮；只读页不启用
+            canSteer = !readOnly && generating && draft.isNotBlank(),
+            onSteerClick = { if (!readOnly) bindings.onSteerClick() },
+            onQueueNextTurn = { if (!readOnly) bindings.onQueueNextTurn() },
             // readOnly 同吞停止点击：生成中按钮恒「停止图标」但纯指示
             onCancelGenerate = { if (!readOnly) bindings.onCancelGenerate() },
         )

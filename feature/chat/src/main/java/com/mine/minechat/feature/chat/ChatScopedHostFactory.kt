@@ -55,5 +55,6 @@ internal class ChatScopedHostFactory(private val koin: Koin) {
         promptAssembler = lazy { koin.get<ChatPromptAssembler>() },
         consolidationScheduler = lazy { koin.get<MemoryConsolidationScheduler>() },
         sessionRecorder = lazy { koin.get<com.mine.minechat.core.session.SessionRecorder>() },
+        feed = koin.get(),
     )
 }
