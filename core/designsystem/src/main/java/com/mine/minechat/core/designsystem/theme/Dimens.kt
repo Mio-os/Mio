@@ -141,4 +141,12 @@ object Dimens {
     val snackbarCloseIconSize = 12.dp
     val snackbarCloseTopPadding = 8.dp
     val snackbarCloseEndPadding = 8.dp
+    // ── 折叠 / 详情 / 固定（2026-10-31）──
+    // 展开态封顶 ≈10 行 bodyLarge 后内部滚动（再高会盖住半个屏幕）；footer 右对齐「详情 / 收起」，
+    // 与正文共用左右内边距（右侧让出叉号列），底边 10dp 呼吸；动作文字自带 8/6dp 内边距当点击热区
+    val snackbarExpandedMaxHeight = 240.dp
+    val snackbarFooterBottomPadding = 10.dp
+    val snackbarFooterGap = 8.dp
+    val snackbarFooterActionHPadding = 8.dp
+    val snackbarFooterActionVPadding = 6.dp
 }

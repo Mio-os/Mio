@@ -7,6 +7,12 @@
     <string name="common_cancel">取消</string>
     <string name="common_close">关闭</string>
 
+    <!-- 提示条（AppSnackbar）：折叠详情 + 固定态 -->
+    <string name="snackbar_detail">详情</string>
+    <string name="snackbar_collapse">收起</string>
+    <string name="snackbar_pinned">已固定</string>
+    <string name="snackbar_pin_action">固定在屏幕上</string>
+
     <!-- 预设主题名称 -->
     <string name="theme_name_brand">品牌蓝</string>
     <string name="theme_name_claude">Claude</string>

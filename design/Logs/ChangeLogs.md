@@ -6,6 +6,17 @@
 - **影响逻辑**：纯文档规约，零代码、零 schema、零装机。后续会话遇 `web_fetch` 非公网 IP 会先走 7897 代理抓一手文档，而不是当「抓不到」。
 - **验证**：经 7897 实抓 7 份文档全 `200`（Sonner API / notistack API / krumb README / WinUI InfoBar / Compose M3 Snackbar 指南 / SnackbarHostState 参考 / pub.dev `elegant_toast`）。
 
+## 2026-10-31 · 新：提示条升级为「红条常驻 + 3 行折叠 + 详情展开 + 点按固定」
+
+- **用户令**：错误弹窗 3 秒自动消失、用户读不完 ⇒ ① 内容要最大高度（或限行），超出折叠并在右下角出「详情」展开；② 弹窗一出现，点它就常驻，常驻后只有叉号能关。
+- **先做组件库对拍**（7 份一手文档经本机代理实抓）：业界无一家做「点击 toast 本体常驻」——常驻一律由调用方决定（Sonner `duration:Infinity` / notistack `persist` / M3 `SnackbarDuration.Indefinite` / WinUI InfoBar `IsClosable`）；唯一做「折叠 + Show more 展开」的是 Flutter `elegant_toast`，且是**显式按钮**而非整条可点。故：**折叠展开用显式按钮，常驻按语义给红条**。
+- **状态机**（`AppSnackbar.kt`）：`AppSnackbarEntry` 加 `pinned` / `expanded` 两态；`AppSnackbarState` 加 `queued` 槽 —— 固定条**不被新提示顶掉**（新条排队只留最新，关固定条后补显），这是对「抢占式」的唯一例外；新增 `shouldAutoDismiss()` 作为时长唯一判据（绿条计时 / 红条常驻 / 固定条常驻）。
+- **宿主**：`LaunchedEffect` 键改 `(entry, pinned, expanded)`，固定或展开时自动取消计时（不是加 flag 硬顶）。
+- **本体**（`AppSnackbarContent.kt`）：正文收起态 3 行 + ellipsis，`onTextLayout.hasVisualOverflow` **真截断**才出按钮；展开态限高 240dp + 内部竖滚、按钮变「收起」；点条身 = 固定（`onClickLabel`），固定态 footer 前置「已固定」；高度补间 = 条内 `Column.animateContentSize`（§3.9，动画住在圆角 Surface 内侧）。@Preview 拆至 `AppSnackbarPreviews.kt`（Content 曾 317 行撞硬门）。
+- **影响逻辑**：所有 `rememberAppSnackbarState().show(...)` 调用方零改动——绿条行为不变（3s），**红条从此不再自动消失**（这是行为变更，需真机确认观感）；固定条会延迟后续提示的显示（排队而非丢弃）。无 schema、不清库。
+- **规格**：`design/claude/ui-rules.md §3.13` 新增「存活 / 折叠 / 固定规格」七条；契约单测 `AppSnackbarStateTest` 6 例。
+- **验证**：`:core:designsystem:compileDebugKotlin` 绿、`testDebugUnitTest` 6/6 绿、`:app:compileDebugKotlin` 绿、`lineGate` 绿（Content 拆件后 253 行）。**未装机**：UI 观感（折叠行数、详情按钮位置、展开限高、固定态、红条常驻）归用户真机目验。
+
 ## 2026-10-31 · 新：Compose 布局冒烟**全仓铺开**（18 模块 / 57 文件 / 129 条）+ 顺带修出 1 个真 bug
 
 - **用户令「全局都开始」**。上轮只在 `feature:voice` 验证路子，本轮铺到**所有套公共骨架的页面**。

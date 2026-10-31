@@ -29,8 +29,12 @@ import androidx.compose.ui.Modifier
 import com.mine.minechat.core.designsystem.theme.Dimens
 import kotlinx.coroutines.delay
 
-// 自动消失计时：3 秒（产品定值；M3 SnackbarHost 只有 Short=4s / Long=10s 两档死值，不可传入任意时长）
+// 绿条自动消失计时：3 秒（产品定值；M3 SnackbarHost 只有 Short=4s / Long=10s 两档死值，不可传入任意时长）。
+// 红条不自动消失——报错是信息不是装饰，3 秒读不完（2026-10-31 用户拍板，见 shouldAutoDismiss）
 private const val snackbarDurationMillis = 3_000L
+
+// 收起态最多 3 行，超出才出「详情」；展开后限高 + 内部滚动（值见 Dimens.snackbarExpandedMaxHeight）
+internal const val SnackbarCollapsedMaxLines = 3
 
 // 进出场动画：短促淡入淡出 + 沿放置方向滑入滑出（Top 从顶滑下 / Bottom 从底滑上；
 // 替代原 0.92 缩放——原地缩放是 Toast 语言，方向滑动才是 Snackbar 语言）
@@ -51,19 +55,45 @@ enum class AppSnackbarPlacement { Top, Bottom }
 enum class AppSnackbarType { Success, Error }
 
 /**
- * 单条提示：消息 + 语义类型 + 自增 token。每次 [AppSnackbarState.show] 都产生新实例（引用即身份），
- * 连续两条相同文案也不会被结构化相等去重，照常顶掉旧条并重新计时。
+ * 单条提示：消息 + 语义类型 + 自增 token；再带两个**用户态**（固定 / 展开）。
+ *
+ * - [pinned]：用户点按条身 ⇒ 固定在屏上。固定条**不自动消失**、**不被后续提示顶掉**
+ *   （新提示进 [AppSnackbarState.queued] 排队，关掉固定条后补显），只有叉号能关。
+ * - [expanded]：内容超 [SnackbarCollapsedMaxLines] 行时的「详情」态；展开**同时自动固定**
+ *   （展开着读全文时被 3 秒计时带走 = 原痛点复现，故禁止）。
+ *
+ * 每次 [AppSnackbarState.show] 都产生新实例（引用即身份），连续两条相同文案不会被结构化相等去重，
+ * 新实例的两态恒为 false——固定/展开天然不跨条继承。
  */
 class AppSnackbarEntry internal constructor(
     val message: String,
     val type: AppSnackbarType,
     internal val token: Long,
-)
+) {
+    /** 已固定：只有叉号能关，且不被新提示顶掉。 */
+    var pinned: Boolean by mutableStateOf(false)
+        internal set
+
+    /** 已展开全文（收起态是折叠 3 行 + 「详情」）。 */
+    var expanded: Boolean by mutableStateOf(false)
+        internal set
+}
 
 /**
- * 提示条状态持有器：只保留「当前这一条」——抢占式。
- * 新 show() 直接覆盖旧值，上一条无论显示中还是退场动画中都立即被顶掉；
- * 不像 M3 SnackbarHostState 用 mutex 串行排队（5 条提示会逐条播完 = 20 秒）。
+ * 存活策略（唯一判据，宿主只问它要不要计时）：
+ * - 绿条（Success）3 秒自消；
+ * - 红条（Error）**不自消**——长报错读不完是原痛点，红条一律留到用户点叉；
+ * - 固定条（不论颜色）不自消。
+ */
+internal fun AppSnackbarEntry.shouldAutoDismiss(): Boolean =
+    type == AppSnackbarType.Success && !pinned && !expanded
+
+/**
+ * 提示条状态持有器：当前一条 + 一个待显示槽（[queued]）。
+ *
+ * **抢占式**（对齐 rikkahub/Sonner 的克制口径）：新 show() 默认直接顶掉上一条，不排队——
+ * 5 条提示逐条播完的 20 秒是最差体验。**唯一例外 = 已固定的条**：它是用户亲手钉住的信息资产，
+ * 不许被任何新提示静默顶掉；此时新提示进 [queued]（只留最新一条），关掉固定条后补显。
  */
 @Stable
 class AppSnackbarState {
@@ -72,16 +102,43 @@ class AppSnackbarState {
     var current: AppSnackbarEntry? by mutableStateOf(null)
         private set
 
+    /** 固定条占槽时排队的新提示（只留最新一条）；固定条关闭后自动补显。 */
+    var queued: AppSnackbarEntry? by mutableStateOf(null)
+        private set
+
     private var nextToken = 0L
 
-    /** 发一条提示：立即接管提示条并重新计时 3 秒；连发时只有最后一条生效。 */
+    /** 发一条提示：默认立即接管提示条；当前条已固定时改为排队。 */
     fun show(message: String, type: AppSnackbarType = AppSnackbarType.Success) {
-        current = AppSnackbarEntry(message, type, nextToken++)
+        val next = AppSnackbarEntry(message, type, nextToken++)
+        if (current?.pinned == true) {
+            queued = next
+        } else {
+            current = next
+            queued = null
+        }
     }
 
-    /** 收起当前提示（host 计时到点调用；外部也可手动收起）。 */
+    /** 点按条身：固定当前条（幂等）。固定后不自动消失、不被顶掉。 */
+    fun pin() {
+        current?.pinned = true
+    }
+
+    /** 详情 / 收起：切换展开态；展开即固定（展开着读全文时禁止被计时带走）。 */
+    fun toggleExpanded() {
+        val entry = current ?: return
+        entry.expanded = !entry.expanded
+        if (entry.expanded) entry.pinned = true
+    }
+
+    /** 收起当前提示（叉号 / 计时到点）；若有排队提示则立即补显。 */
     fun dismiss() {
         current = null
+        val next = queued
+        if (next != null) {
+            queued = null
+            current = next
+        }
     }
 }
 
@@ -110,16 +167,18 @@ fun rememberAppSnackbarState(): AppSnackbarState =
  * 独立窗口层（`ModalBottomSheet`/Dialog）内另有一种用法：本地 state + [AppSnackbarPlacement.Bottom]，
  * 参照系 = 弹层自己的盒子底边（屏幕级宿主会被窗口层盖住，见 netcapture 详情弹层）。
  * 与 M3 版的差异：
- * - 抢占式：新提示到达上一条立即消失（[AppSnackbarState] 只存当前一条，不排队）；
- * - 计时 3 秒：M3 只有 Short=4s / Long=10s / Indefinite 三档死值，任意时长必须自建计时器；
+ * - 抢占式：新提示到达上一条立即消失（唯一例外 = 用户已固定的条，见 [AppSnackbarState.queued]）；
+ * - 计时**按语义分档**（[shouldAutoDismiss]）：绿条 3 秒自消、红条留到点叉；M3 只有 Short/Long/Indefinite 死值；
  * - 形态是**满宽横条 + 文字左对齐**（外边距 [Dimens.snackbarOuterMargin]、总宽封顶 [Dimens.snackbarMaxWidth]），
  *   不是居中随内容撑宽的小气泡；[placement] 决定顶/底放置与滑入方向；
  * - **语义双色**：[AppSnackbarType.Success] 绿 /
  *   [AppSnackbarType.Error] 红——底 = ExtendColors 档1（浅=粉彩近纸 / 暗=语义染黑）作噪点宿主 + 档2 同系描边 +
  *   3dp 投影，字色 = 语义饱和档（浅深字 / 暗亮字，明暗镜像自动成对）；恒 MineSolid 语义槽（玻璃线退出 snackbar，
  *   语义色是信息不是装饰，不随玻璃闸变脸）；[glassBlur] 仅决定读哪个风格包（未来 styleId 化时随全局换）；
- * - **手动关闭**：右上角圆叉（20dp 圆 + 1dp 同系描边 + 语义色 X），
- *   文字左对齐右侧留白区恒显；点按即 [AppSnackbarState.dismiss]，走既有 150ms 退场动画（长报错文案 3 秒读不完的刚需）。
+ * - **手动关闭**：右上角圆叉（20dp 圆 + 1dp 同系描边 + 语义色 X），点按即 [AppSnackbarState.dismiss]；
+ * - **折叠 / 固定**（2026-10-31）：正文超 [SnackbarCollapsedMaxLines] 行折叠并出右下角「详情」，
+ *   展开限高可滚（[Dimens.snackbarExpandedMaxHeight]）；点条身即固定（[AppSnackbarState.pin]），
+ *   固定态只有叉号能关、且不被新提示顶掉。展开/收起的高度变化由条内 `animateContentSize` 补间（ui-rules §3.9）。
  */
 @Composable
 fun AppSnackbarHost(
@@ -133,11 +192,11 @@ fun AppSnackbarHost(
     var retained by remember { mutableStateOf(entry) }
     if (entry != null) retained = entry
 
-    LaunchedEffect(entry) {
-        if (entry != null) {
-            delay(snackbarDurationMillis)
-            state.dismiss()
-        }
+    LaunchedEffect(entry, entry?.pinned, entry?.expanded) {
+        val shown = entry ?: return@LaunchedEffect
+        if (!shown.shouldAutoDismiss()) return@LaunchedEffect
+        delay(snackbarDurationMillis)
+        state.dismiss()
     }
 
     val top = placement == AppSnackbarPlacement.Top
@@ -169,6 +228,10 @@ fun AppSnackbarHost(
                 message = retained?.message.orEmpty(),
                 type = retained?.type ?: AppSnackbarType.Success,
                 glassBlur = glassBlur,
+                pinned = retained?.pinned == true,
+                expanded = retained?.expanded == true,
+                onPin = state::pin,
+                onToggleExpanded = state::toggleExpanded,
                 onDismiss = state::dismiss,
                 modifier = Modifier
                     .padding(Dimens.snackbarOuterMargin)

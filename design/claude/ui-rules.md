@@ -320,7 +320,19 @@ object AppIcons {
 
 **禁止清单**：页面/Screen/Content 自挂 `AppSnackbarHost`、给公共骨架加 `snackbarHost` 槽、为让位提示条写「状态栏 + 顶栏高度」这类常量推算、以及在 `Scaffold(snackbarHost = ...)` 槽里放自家宿主——均为违规形态（2026-10-26 前的实现即此类：chat 顶部 overlay + 列表页 Scaffold 底槽 + 弹层内自挂，三种参照系并存）。
 
-**不变的部分**：语义只两色（Success 绿 / Error 红）；抢占式单条、3 秒计时、右上角圆叉手动关闭、满宽横条左对齐、`snackbarMaxWidth` 封顶——这些是外观与行为口径，与宿主位置无关。
+**不变的部分**：语义只两色（Success 绿 / Error 红）；满宽横条左对齐、`snackbarMaxWidth` 封顶、右上角圆叉手动关闭——这些是外观口径，与宿主位置无关。
+
+**存活 / 折叠 / 固定规格（2026-10-31 用户拍板；实现 = `AppSnackbar.kt` + `AppSnackbarContent.kt`，契约单测 `AppSnackbarStateTest` 6 例）**：
+
+1. **时长按语义分档**，不再一刀切 3 秒：绿条（`Success`）**3 秒自消**；红条（`Error`）**不自动消失**，留到用户点叉——「报错 3 秒读不完」是本次改版的原始痛点。判据唯一出口 = `AppSnackbarEntry.shouldAutoDismiss()`（`Success && !pinned && !expanded`），宿主只问它，不许在别处各写一套。
+2. **折叠**：正文收起态最多 **3 行** + `ellipsis`（`SnackbarCollapsedMaxLines`）。**只在 `onTextLayout.hasVisualOverflow` 真截断时**右下角出「详情」——没超行数不出按钮，避免用户点了看到一模一样的全文（按字数猜行数 = 违规）。
+3. **展开**：限高 `Dimens.snackbarExpandedMaxHeight`（240dp ≈ 10 行）+ 内部竖向滚动，按钮变「收起」；展开 / 收起的高度变化由**条内** `Column.animateContentSize` 补间——动画必须住在拥有圆角的 `Surface` 内侧（§3.9 第 1 条），禁止挂外层。
+4. **点条身 = 固定**（`AppSnackbarState.pin()`，幂等）：固定条**不自动消失**，且**不被任何新提示顶掉**——新提示进 `queued`（只留最新一条），固定条关掉后补显。这是「用户亲手钉住的信息资产」的语义，也是本组件唯一允许破坏抢占式的地方。固定态 footer 显示「已固定」。
+5. **展开即固定**：点「详情」= 展开 + 固定（展开着读全文时被计时带走 = 原痛点复现，禁止）；**收起不回退固定**（用户已享受常驻，不能因为收文字突然被计时）。
+6. **关闭口径**：只有右上角叉号能关（含固定态 / 展开态）；`dismiss()` 先清当前条、再补显 `queued`。退场仍走既有 150ms fade+slide。
+7. **换文案的高度**：新条到达同帧换字（抢占式口径不变），不做过场动画；`overflowed` 判定按 `message` 重置，固定 / 展开两态不跨条继承（新 `AppSnackbarEntry` 恒为 false）。
+
+**为什么不用「整条可点展开」**：整条可点的点击域会与「点条身 = 固定」打架，且展开入口不可发现。显式「详情 / 收起」按钮是 Flutter `elegant_toast` `Show more / Show less` 的同款形态（2026-10-31 组件库文档对拍结论：业界无一家做「点击 toast 本体常驻」，常驻一律由调用方决定；唯一做折叠展开的是显式按钮）。
 
 ---
 
