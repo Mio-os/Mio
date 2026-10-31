@@ -148,6 +148,8 @@ internal class ChatSendCoordinator(
                 messages = optimistic,
                 draft = if (programmatic) it.draft else "",
                 attachments = if (programmatic) it.attachments else emptyList(),
+                // 新一轮开始：上一轮的插话临时气泡清空（插话不落库）
+                pendingSteers = emptyList(),
             )
         }
 

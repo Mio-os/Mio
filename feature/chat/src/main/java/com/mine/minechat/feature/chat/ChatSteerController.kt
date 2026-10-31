@@ -1,6 +1,8 @@
 package com.mine.minechat.feature.chat
 
+import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.ChatRole
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -51,7 +53,11 @@ internal class ChatSteerController(
         val id = feed.steer(sid, parts) ?: return false
         lastSteer = id to parts
         _undoable.value = true
-        uiState.update { it.copy(draft = "", attachments = emptyList()) }
+        // 上屏：本轮内插一条临时用户气泡（回合收口即消失，见 ChatUiState.pendingSteers）
+        val bubble = ChatMessage(id = "steer-$id", role = ChatRole.User, parts = parts, swipeGroupId = "steer-$id")
+        uiState.update {
+            it.copy(pendingSteers = it.pendingSteers + bubble, draft = "", attachments = emptyList())
+        }
         return true
     }
 
@@ -64,7 +70,13 @@ internal class ChatSteerController(
         if (!removed) return false
         val text = pending.second.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
         val attachments = pending.second.filterNot { it is ChatMessagePart.Text }
-        uiState.update { it.copy(draft = text, attachments = attachments) }
+        uiState.update {
+            it.copy(
+                draft = text,
+                attachments = attachments,
+                pendingSteers = it.pendingSteers.filterNot { m -> m.id == "steer-${pending.first}" },
+            )
+        }
         return true
     }
 

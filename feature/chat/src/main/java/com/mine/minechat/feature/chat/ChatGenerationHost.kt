@@ -236,7 +236,9 @@ internal class ChatGenerationHost(
     val uiState: StateFlow<ChatUiState> = combine(_uiState, _live) { base, live ->
         val current = live.liveFor(base.sessionId)
         base.copy(
-            messages = base.messages.withLive(current),
+            // 插话临时气泡只在本轮在飞时显示（回合收口即消失——插话不落库）
+            messages = base.messages.withLive(current) +
+                if (current == null) emptyList() else base.pendingSteers,
             generating = current != null,
             awaitingFirstToken = current?.awaitingFirstToken == true,
             awaitingRound = current?.awaitingRound == true,

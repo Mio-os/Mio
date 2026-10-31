@@ -32,4 +32,9 @@ data class ChatUiState(
     // 本会话时间线装载中（切壳无缓存占位时置 true，DB 读回/乐观收养即 false）：消息区骨架屏判据
     // 无缓存首切空窗给「形状骨架」而非空白，内容到达再 crossfade 浮现
     val sessionLoading: Boolean = false,
+    /**
+     * 本轮插话的**临时气泡**（M1 上屏）：只在生成中出现，回合收口即消失（插话不落库）。
+     * 渲染位置 = 消息列表末尾（在流式回答之后），让用户看得到「我插了这句」。
+     */
+    val pendingSteers: List<ChatMessage> = emptyList(),
 )
