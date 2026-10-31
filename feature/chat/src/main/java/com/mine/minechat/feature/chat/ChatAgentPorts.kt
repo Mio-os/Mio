@@ -1,0 +1,221 @@
+package com.mine.minechat.feature.chat
+
+import android.util.Log
+import com.mine.minechat.core.agent.AgentPorts
+import com.mine.minechat.core.agent.AgentRunResult
+import com.mine.minechat.core.agent.AgentStepResult
+import com.mine.minechat.core.agent.AgentToolsResult
+import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
+import com.mine.minechat.core.domain.prompt.pipeline.SamplingParams
+import com.mine.minechat.core.domain.repository.ChatStreamRepository
+import com.mine.minechat.core.domain.task.TaskModelResolver
+import com.mine.minechat.core.domain.tool.ToolDispatcher
+import com.mine.minechat.core.domain.toolloop.ToolLoopBudget
+import com.mine.minechat.core.domain.toolloop.ToolLoopCompactor
+import com.mine.minechat.core.model.Assistant
+import com.mine.minechat.core.model.BlockKind
+import com.mine.minechat.core.model.ChatMessage
+import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.ChatStreamEvent
+import com.mine.minechat.core.model.ChatStreamRequest
+import com.mine.minechat.core.model.GenerationStats
+import com.mine.minechat.core.model.GenerationStatsCollector
+import com.mine.minechat.core.model.ModelInfo
+import com.mine.minechat.core.model.NativeBlock
+import com.mine.minechat.core.model.PromptMessage
+import com.mine.minechat.core.model.Provider
+import com.mine.minechat.core.model.SessionConfig
+import com.mine.minechat.core.model.TokenUsage
+import com.mine.minechat.core.model.ToolCall
+import com.mine.minechat.core.model.ToolDefinition
+import com.mine.minechat.core.model.forType
+import com.mine.minechat.core.model.log.ProbeGate
+import kotlinx.coroutines.CancellationException
+
+/**
+ * `AgentPorts` 的聊天实现（M1）：把「一次模型请求 / 一轮工具 / 轮间压缩 / 收尾落库」接进 `core:agent` 的循环。
+ *
+ * 保存的是**一次生成的上下文**（模型、工具声明、parts、统计、回调），因此是 per-generate 的临时对象而非单例。
+ * 行为逐条对齐旧 `ChatGenerationRunner` 的 while 循环；差异只有一处：**事件由循环发**，这里不再落事件。
+ */
+internal class ChatAgentPorts(
+    private val scope: GenerationScope?,
+    private val assistant: Assistant,
+    private val sessionConfig: SessionConfig?,
+    private val model: ModelInfo,
+    private val provider: Provider,
+    private val toolDefinitions: List<ToolDefinition>,
+    private val promptAssembler: ChatPromptAssembler,
+    private val chatStreamRepo: ChatStreamRepository,
+    private val toolDispatcher: ToolDispatcher,
+    private val compactor: ToolLoopCompactor,
+    private val history: List<ChatMessage>,
+    private val sid: String?,
+    private val parts: MutableList<ChatMessagePart>,
+    private val stats: GenerationStatsCollector,
+    private val onDelta: (List<ChatMessagePart>) -> Unit,
+    private val onFirstToken: () -> Unit,
+    private val onRoundAwaiting: () -> Unit,
+    private val persist: suspend (
+        List<ChatMessagePart>, String?, TokenUsage?, TokenUsage?, GenerationStats?, Long, Long,
+    ) -> Unit,
+    private val startedAt: Long,
+) : AgentPorts<List<ChatMessagePart>> {
+
+    private val windowTokens = TaskModelResolver.chatWindowTokens(model)
+    private val toolDefsChars =
+        toolDefinitions.sumOf { it.name.length + it.description.length + it.inputSchema.toString().length }
+
+    private var overflowRetried = false
+    /** 末轮真实 usage（`persist` 的 lastUsage 列与轮间预算共用）；由中断收尾读取。 */
+    internal var lastRoundUsage: TokenUsage? = null
+        private set
+    private var sampling: SamplingParams? = null
+    private var streamStarted = false
+    private var sawRoundContent = false
+    private var lastResultChars = 0
+
+    override suspend fun assemble(step: Int, input: List<ChatMessagePart>): List<PromptMessage> {
+        val assembled = promptAssembler.assemble(assistant, sessionConfig, model.wireId, history, input, sid)
+        sampling = assembled.sampling // 只组装一次：采样参数在此快照，供后续每步请求复用
+        return assembled.messages
+    }
+
+    override suspend fun request(step: Int, messages: List<PromptMessage>): AgentStepResult {
+        streamStarted = false
+        sawRoundContent = false
+        stats.onRoundStart(System.currentTimeMillis())
+        return try {
+            streamOnce(step, messages, rewritten = null)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            // 溢出恢复（方案 D6）：上下文超限且本轮零内容 → 清旧+压缩一次、原请求重试一次（每次生成只恢复一次）
+            if (overflowRetried || sawRoundContent || !ToolLoopBudget.isContextOverflow(e.message)) throw e
+            overflowRetried = true
+            if (ProbeGate.ON) Log.d("MineChat", "[工具循环预算] step=$step 上下文超限 → 清旧+压缩后重试一次")
+            val recovered = compactor.recoverFromOverflow(
+                messages.toMutableList(), assistant, sessionConfig ?: SessionConfig.of(assistant),
+                model.id, windowTokens,
+            )
+            streamOnce(step, recovered, rewritten = recovered)
+        }
+    }
+
+    private suspend fun streamOnce(
+        step: Int,
+        messages: List<PromptMessage>,
+        rewritten: List<PromptMessage>?,
+    ): AgentStepResult {
+        val toolCalls = mutableListOf<ToolCall>()
+        val nativeBlocks = mutableListOf<NativeBlock>()
+        val roundTexts = mutableListOf<String>()
+        var blockOrder: List<BlockKind> = emptyList()
+        var usage: TokenUsage? = null
+        chatStreamRepo.stream(
+            ChatStreamRequest(
+                messages = messages,
+                modelId = model.wireId,
+                provider = provider,
+                tools = toolDefinitions,
+                maxTokens = sampling?.maxTokens,
+                temperature = sampling?.temperature?.toFloat()
+                    ?: resolveSampling(sessionConfig, assistant).temperature,
+                topP = sampling?.topP?.toFloat() ?: resolveSampling(sessionConfig, assistant).topP,
+                extraBody = resolveThinking(scope, sessionConfig, assistant).forType(provider.type).buildExtraBody(),
+            ),
+        ).collect { event ->
+            when (event) {
+                is ChatStreamEvent.ThinkingDelta -> {
+                    markStreamStarted()
+                    sawRoundContent = true
+                    appendPart(parts, ChatMessagePart.Thinking(event.text, createdAt = System.currentTimeMillis()))
+                    onDelta(parts.toList())
+                }
+                is ChatStreamEvent.TextDelta -> {
+                    markStreamStarted()
+                    sawRoundContent = true
+                    roundTexts.add(event.text)
+                    appendPart(parts, ChatMessagePart.Text(event.text))
+                    onDelta(parts.toList())
+                }
+                is ChatStreamEvent.ToolCallStart -> {
+                    markStreamStarted()
+                    sawRoundContent = true
+                    closeOpenThinking(parts)
+                    parts.add(ChatMessagePart.Tool(event.name, running = true))
+                    onDelta(parts.toList())
+                }
+                is ChatStreamEvent.ToolCalls -> toolCalls.addAll(event.calls)
+                is ChatStreamEvent.NativeBlockReceived -> {
+                    nativeBlocks.add(event.block)
+                    attachThinkingSignature(parts, event.block)
+                }
+                is ChatStreamEvent.ContentOrder -> blockOrder = event.kinds
+                is ChatStreamEvent.Done -> {
+                    usage = event.usage
+                    event.usage?.let { stats.onUsage(it) }
+                }
+                is ChatStreamEvent.Failed -> error("生成失败：${event.message}")
+            }
+        }
+        stats.onRoundEnd(System.currentTimeMillis())
+        lastRoundUsage = usage
+        return AgentStepResult(
+            text = roundTexts.joinToString(""),
+            toolCalls = toolCalls,
+            usage = usage,
+            // 原样回传（Claude 工具回环要求块序与签名不得改写）
+            assistant = PromptMessage(
+                role = "assistant",
+                texts = roundTexts.joinToString("").takeIf { it.isNotBlank() }?.let { listOf(it) } ?: emptyList(),
+                toolCalls = toolCalls,
+                nativeBlocks = nativeBlocks,
+                blockOrder = blockOrder,
+            ),
+            rewritten = rewritten,
+        )
+    }
+
+    override suspend fun executeTools(step: Int, calls: List<ToolCall>): AgentToolsResult {
+        val output = runToolRound(
+            toolDispatcher = toolDispatcher,
+            toolCalls = calls,
+            parts = parts,
+            stats = stats,
+            round = step,
+            onDelta = onDelta,
+        )
+        lastResultChars = output.resultChars
+        // 轮间等待指示：工具跑完即亮转圈（覆盖压缩与下一轮首字前的空窗，下一轮首 delta 熄灭）
+        onRoundAwaiting()
+        return AgentToolsResult(output.messages, output.resultChars, output.outcomes)
+    }
+
+    override suspend fun beforeNextStep(step: Int, messages: List<PromptMessage>): List<PromptMessage> =
+        // 轮间预算（方案 D5）：工具结果回填后、下一轮请求前——两段式（清旧 → 仍越线则压缩）语义收口在 compactor 内
+        compactor.shrinkIfNeeded(
+            messages = messages.toMutableList(),
+            lastUsage = lastRoundUsage,
+            newResultChars = lastResultChars,
+            toolDefsChars = toolDefsChars,
+            windowTokens = windowTokens,
+            assistant = assistant,
+            sessionConfig = sessionConfig ?: SessionConfig.of(assistant),
+            chatModelId = model.id,
+            round = step,
+        )
+
+    override suspend fun finish(result: AgentRunResult) {
+        val final = finalParts(parts.toList())
+        if (final.isEmpty()) error("模型返回了空响应")
+        persist(final, model.id, stats.usage(), lastRoundUsage, stats.stats(), startedAt, System.currentTimeMillis())
+    }
+
+    private fun markStreamStarted() {
+        if (streamStarted) return
+        streamStarted = true
+        stats.onFirstToken(System.currentTimeMillis())
+        onFirstToken()
+    }
+}

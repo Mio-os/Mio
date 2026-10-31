@@ -68,7 +68,7 @@ class AgentLoopTest {
 
     @Test
     fun `steer：步边界追加的输入在下一步请求里生效`() = runTest {
-        lateinit var loop: AgentLoop
+        lateinit var loop: AgentLoop<List<PromptMessage>>
         val ports = FakePorts(
             listOf(step("", listOf(call("c1"))), step("收")),
             onRequest = { step ->
@@ -180,7 +180,7 @@ class AgentLoopTest {
         private val onBeforeNext: ((Int, List<PromptMessage>) -> List<PromptMessage>)? = null,
         private val rewriteAt: Int? = null,
         private val assistantOverride: PromptMessage? = null,
-    ) : AgentPorts {
+    ) : AgentPorts<List<PromptMessage>> {
 
         val requestedMessages = mutableListOf<List<PromptMessage>>()
         val finished = mutableListOf<AgentRunResult>()

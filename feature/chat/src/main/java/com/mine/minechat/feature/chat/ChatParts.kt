@@ -8,8 +8,8 @@ import com.mine.minechat.core.model.NativeBlock
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.ToolCall
+import com.mine.minechat.core.agent.AgentToolOutcome
 import com.mine.minechat.core.model.log.ProbeGate
-import com.mine.minechat.core.session.SessionRecorder
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -77,23 +77,21 @@ internal fun attachThinkingSignature(parts: MutableList<ChatMessagePart>, block:
  * 占位行匹配顺序是契约：先按名字找 running 占位，再退到首个 running 占位——非标准网关会分片流式发 name，
  * `ToolCallStart` 里的名字是局部名，流尾完整名匹配不上，只能按位置兜底，否则遗留永久高亮的孤儿行。
  *
- * @return 本轮新增工具结果的字符总量（轮间增量估算的加数，方案 §3 估算器）
+ * @return 本轮回填的 tool 消息、结果字符总量（轮间增量估算的加数）、逐调用结果（供循环落 `tool/result`）
  */
 internal suspend fun runToolRound(
     toolDispatcher: ToolDispatcher,
     toolCalls: List<ToolCall>,
     parts: MutableList<ChatMessagePart>,
-    messages: MutableList<PromptMessage>,
     stats: GenerationStatsCollector,
     round: Int,
-    sessionId: String,
-    recorder: SessionRecorder,
     onDelta: (List<ChatMessagePart>) -> Unit,
-): Int {
+): ToolRoundOutput {
     var roundResultChars = 0
+    val toolMessages = mutableListOf<PromptMessage>()
+    val outcomes = mutableListOf<AgentToolOutcome>()
     for ((call, result, elapsed) in runToolCalls(toolDispatcher, toolCalls)) {
-        recorder.toolCall(sessionId, round, call.id, call.name, call.arguments.toString())
-        recorder.toolResult(sessionId, round, call.id, result.isError, result.text)
+        outcomes += AgentToolOutcome(call.id, result.isError, result.text)
         stats.onToolRun(elapsed)
         roundResultChars += result.text.length
         // 工具执行留痕（取证面，接全局 ProbeGate；R8 不剥 android.util.Log——AGP 默认规则无剥离，此行必须自带闸）
@@ -123,13 +121,18 @@ internal suspend fun runToolRound(
         // 错误结果同样回填 tool 消息并继续下一轮：让模型看到错误文本自纠重试
         // （轮数不设界，方案 D1——边界 = 上下文预算 + 溢出恢复 + 用户停止）
         // toolName 单列：Gemini 的 functionResponse.name 要**函数名**而非调用 id（真机实证拿 id 即 400）
-        messages.add(
-            PromptMessage("tool", listOf(result.text), toolCallId = call.id, toolName = call.name),
-        )
+        toolMessages += PromptMessage("tool", listOf(result.text), toolCallId = call.id, toolName = call.name)
         onDelta(parts.toList())
     }
-    return roundResultChars
+    return ToolRoundOutput(toolMessages, roundResultChars, outcomes)
 }
+
+/** [runToolRound] 的产出（M1：回填消息不再由本函数直接写进循环持有的表，改由循环统一追加）。 */
+internal data class ToolRoundOutput(
+    val messages: List<PromptMessage>,
+    val resultChars: Int,
+    val outcomes: List<AgentToolOutcome>,
+)
 
 /** 收尾归一（顶层纯函数，JVM 可测）：滤纯空白正文、思考段补结束时间、工具行去「执行中」态。正文不做任何推断性改写。
  * 全空返回空列表——落库门槛收紧：空响应由收尾处（finishPersist）判错走底部 Snackbar，不再落「（空回复）」兜底。

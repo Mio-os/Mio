@@ -16,8 +16,8 @@ import kotlinx.coroutines.CancellationException
  * 本类只做时序与事件；prompt 组装、网络、工具实现、落库全在 [AgentPorts] 背后。
  * 因此它是可完整单测的（见 `AgentLoopTest`），也是 M2 真相换位的落点。
  */
-class AgentLoop(
-    private val ports: AgentPorts,
+class AgentLoop<I>(
+    private val ports: AgentPorts<I>,
     private val info: AgentSessionInfo,
     private val recorder: SessionRecorder = SessionRecorder.Noop,
     private val inbox: AgentInbox = AgentInbox(),
@@ -28,7 +28,7 @@ class AgentLoop(
     /** 外部投递（中途插话 / 后台回报）：在下一个步边界被领取。 */
     fun offer(message: PromptMessage) = inbox.offer(message)
 
-    suspend fun run(input: List<PromptMessage>): AgentRunResult {
+    suspend fun run(input: I): AgentRunResult {
         recorder.turnStart(info.sessionId, info.assistantId, info.modelWireId)
         var step = 0
         try {
@@ -49,8 +49,9 @@ class AgentLoop(
                 recorder.stepEnd(info.sessionId, step, result.usage)
                 if (result.toolCalls.isEmpty() || result.concludesTurn) {
                     val done = AgentRunResult(AgentStatus.COMPLETED, step)
-                    recorder.turnEnd(info.sessionId, TurnEndReason.COMPLETED, null)
+                    // 先落库再记终局：落库失败（如空响应）要让 catch 记 FAILED，不能先发 COMPLETED
                     ports.finish(done)
+                    recorder.turnEnd(info.sessionId, TurnEndReason.COMPLETED, null)
                     return done
                 }
                 result.toolCalls.forEach {

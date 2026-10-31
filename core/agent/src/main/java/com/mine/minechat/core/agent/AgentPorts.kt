@@ -61,10 +61,10 @@ data class AgentToolsResult(
  *
  * 纪律：实现方**不要**在 [request] 里自己发事件（事件由循环统一落），否则重放会出现重复步。
  */
-interface AgentPorts {
+interface AgentPorts<I> {
 
-    /** 组装本步请求（ST 管线 / 压缩都在这层；循环不关心 prompt 长什么样）。 */
-    suspend fun assemble(step: Int, input: List<PromptMessage>): List<PromptMessage>
+    /** 组装本步请求（ST 管线 / 压缩都在这层；循环不关心 prompt 长什么样，也不关心输入是什么形态）。 */
+    suspend fun assemble(step: Int, input: I): List<PromptMessage>
 
     /** 发一次模型请求并消费流；返回正文 + 工具调用 + 用量。 */
     suspend fun request(step: Int, messages: List<PromptMessage>): AgentStepResult

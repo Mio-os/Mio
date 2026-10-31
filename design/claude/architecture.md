@@ -413,5 +413,5 @@ core/workenv/src/main/java/com/mine/minechat/core/workenv/
 - **`AgentInbox`**：`ConcurrentLinkedQueue`，`offer` 任意线程可调、`drain` 在步边界领取 ⇒ 生成中插话 / 后台回报 / 定时唤醒走同一条路。
 - **`AgentPorts`**（五个方法）：`assemble`（ST 管线/压缩）、`request`（网络+流）、`executeTools`、`finish`（落库）。
   - **纪律**：实现方不得在 `request` 内自行落事件——事件统一由循环发，否则重放会重复步。
-- **迁移状态（2026-11-01）**：循环库已落地并单测（7 例）；`ChatGenerationRunner` **尚未**改为 adapter（M1-T2 待做）。**当前生产路径仍走旧循环**，本模块暂未被任何模块依赖。
+- **迁移状态（2026-11-01）**：循环库已落地并单测（10 例）；**生产路径已切换**——`ChatGenerationRunner` 降为适配层（`ChatAgentPorts` 实现五端口），`HeadlessTurnRunner` 经同一条 runner 自动走新循环。**steer 的 UI 入口尚未接**（`AgentLoop.offer` 已有，宿主/输入栏待接线）。
 

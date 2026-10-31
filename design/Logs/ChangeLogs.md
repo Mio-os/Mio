@@ -1,3 +1,16 @@
+## 2026-11-01 · M1-T2 落地：`ChatGenerationRunner` 降为适配层，主循环搬到 `core:agent`（行为对齐旧实现）
+
+- **改了什么**：
+  - 新 `ChatAgentPorts`（feature:chat）：旧 while 循环的全部行为搬进来——ST 组装（采样参数在此**一次**快照）、流式累积、溢出恢复（每次生成一次）、工具轮、轮间压缩、收尾落库。
+  - `ChatGenerationRunner` 300 行 → **~140 行适配层**：解析模型/工具 → 建 ports → `AgentLoop.run()`；中断收尾（`persistPartial`，NonCancellable）留在适配层。
+  - `ChatParts.runToolRound` 改为**返回** `ToolRoundOutput`（tool 消息 / 字符量 / 逐调用结果），不再改循环持有的表、不再发事件；事件统一由循环落。
+  - `core:agent` 补三件：`beforeNextStep`（整体改写钩子 = 压缩落点）、`AgentStepResult.assistant`（原样回传，保 Claude 块序/签名）、`AgentStepResult.rewritten`（溢出恢复后接管消息表）；`AgentLoop<I>` 加类型参数（输入形态由消费者定）。
+  - `feature:chat` 增依赖 `:core:agent`。
+- **三处知情差异**：① `step/end` 现在每步都发（旧实现只在工具轮发）；② `turn/end(COMPLETED)` 改为**落库成功后**才发（落库失败记 FAILED，不再「先完成后失败」）；③ 聊天侧传 `maxSteps = Int.MAX_VALUE` 保持「轮数不设界」（方案 D1），库默认 64 只约束其他消费者。
+- **验收**：`:core:agent:test` **10 例** ✅ · `:feature:chat:testDebugUnitTest` ✅ · `:app:compileDebugKotlin` ✅ · `lineGate` ✅。
+- **未做**：steer 的 UI 入口（`AgentLoop.offer` 已有，宿主/输入栏未接）。
+- **真机待验（用户侧）**：普通回复、工具轮、停止、断网四条路径与改造前一致（尤其「停止后保留半截内容」）。
+
 ## 2026-11-01 · 新建 `core:agent` 主循环库（M1-T1，7 例绿；生产路径未切换）
 
 - **改了什么**：新增 `:core:agent`（Kotlin JVM，依赖 core:model + core:domain + core:session，零 Android）：
