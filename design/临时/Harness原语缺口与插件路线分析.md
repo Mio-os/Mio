@@ -142,3 +142,81 @@
 - **M3（按需）**：prompt section 化（技能目录/环境信息/记忆摘要作为 section 提供方）+ 前缀缓存契约。
 
 > 一句话：**M0 让行为可重放，M1 让循环可替换，M2 让能力可自长，M3 让上下文可组合。** 四步走完，才叫「harness 为核心」而不只是「有工具的聊天」。
+
+---
+
+## §9 附录：两种「循环」到底差在哪（§3.1 的展开）
+
+「两套循环」这个说法太抽象。两边**都有 `while`**，区别不在写法，在「循环是什么东西」。
+
+### 9.1 我们的：一次函数调用里的 while
+
+```kotlin
+// feature/chat/ChatGenerationRunner.kt:135
+suspend fun generate(...) {                 // ← 一次调用 = 一个回合
+    var messages = assemblePrompt(...)      // 局部变量
+    while (true) {
+        val toolCalls = stream(messages)              // 请求 + 流式
+        if (toolCalls.isEmpty()) { persist(); break } // 模型不调工具 = 收口
+        messages += assistantMsg + runTools(toolCalls)
+        messages = compact(messages)                  // 轮间瘦身
+    }
+}   // 返回 → 循环没了、messages 没了、那一轮的 prompt 也没了
+```
+
+特征：循环**活在一次调用里**；发下一条消息 = 再调一次，从零拼一遍。`ChatGenerationHost` 让它跨页面保活，但**不跨回合**——它保的是"这一次调用别被导航打断"，不是"一个常驻的 agent"。
+
+### 9.2 Harness 的：常驻句柄 + 可替换的 driver
+
+```ts
+interface Agent {                    // 插件都对着它编程
+  readonly inbox: Inbox              // next-turn / next-step 两条队列（持久投影）
+  send(m, target, wakeup): void      // 投递 + 可选唤醒
+  steer(m); followup(m); inject(ctx) // 预设别名：下一步 / 下一轮 / 只注入不唤醒
+  whenIdle(): Promise<void>
+}
+
+agentLoop.run(agent) {               // 驱动它的服务（本身是插件，可整个换掉）
+  for (;;) {
+    const batch = agent.inbox.claim('next-step')  // ← 领消息，而不是「等上一次结束」
+    emit('agent/pre-step', batch)                 // 插件可 reject / 改写
+    openStep(); stream(model); appendToLog()
+    runTools()                                    // tools/pre-execute → execute → post-execute
+    if (!owesWork) emit('agent/turn-stopping')    // 数据决定收不收口
+  }
+}
+```
+
+⚠ **别把两个"循环"混为一谈**：Node 的 event loop 是**宿主调度**（在 `await` 处让出）；`agent-loop` 是**业务循环**（turn/step）。换成 Kotlin 协程，宿主那层是等价的，差的只是业务那层。
+
+### 9.3 差在哪
+
+| | MineChat | Harness |
+|---|---|---|
+| 循环是什么 | `suspend fun` 里的 `while` | 有 inbox 的 `Agent` + driver 服务 |
+| 谁拥有 | `feature/chat` 的类 | `core/agent-loop` 包（可替换） |
+| 活多久 | 一次调用 | 随会话常驻 |
+| 下一步由什么驱动 | 上一步的工具结果 | **inbox 里的新输入 / 唤醒**（可以是上一步，也可以是外部事件） |
+| 状态住哪 | 局部变量 `messages`/`parts` | 会话日志（每步从日志派生） |
+| 生成中插话 | 做不到（只能取消重来） | `steer()` → 下一步带上 |
+| 外挂扩展 | 改源码 | 四个事件点，插件挂上去 |
+
+### 9.4 这直接决定四件现在做不到的事
+
+1. **生成中插话**：`messages` 是局部变量，外面够不着 ⇒ 只能取消重发。
+2. **后台作业 / 定时唤醒**：现在是「伪造一条用户消息 → 新开一轮」；Harness 是 `send(..., wakeup: true)` 叫醒同一条循环。
+3. **换停止策略**（如「连续两轮没调工具就收」）：要改源码；Harness 挂 `agent/turn-stopping`。
+4. **回放这一轮**：那一轮的完整 prompt 只存在于内存，函数返回即蒸发。
+
+### 9.5 但已经走了一半
+
+`ChatGenerationHost` 是**进程级常驻宿主**，已经具备「常驻」的一半。缺的是三件：**inbox（可投递队列）+ 唤醒（wakeup）+ 每步边界事件**。
+
+所以 M1「循环抽核」不是重写，是**搬家**：
+
+```
+ChatGenerationRunner.generate()  →  薄壳：agent.send(msg); agent.whenIdle()
+真正的循环 → core:agent/AgentRuntime（inbox + step 边界 + 4 个 hook）
+```
+
+**UI 一行不用改**（回调签名保留），但上面四种能力一次性到手。
