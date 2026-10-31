@@ -26,6 +26,9 @@ class ScheduleToolsTest {
         override suspend fun add(schedule: Schedule) { rows[schedule.id] = schedule }
         override suspend fun update(schedule: Schedule) { rows[schedule.id] = schedule }
         override suspend fun delete(id: String) { rows.remove(id) }
+        override suspend fun deleteBySession(sessionId: String) {
+            rows.entries.removeAll { it.value.sessionId == sessionId }
+        }
     }
 
     private class Ctx {

@@ -29,8 +29,10 @@ import com.mine.minechat.feature.netcapture.NetworkCaptureScreen
 import com.mine.minechat.feature.netcapture.navigation.NetworkCaptureRoute
 import com.mine.minechat.feature.preset.navigation.PresetDetailRoute
 import com.mine.minechat.feature.preset.navigation.PresetRoute
+import com.mine.minechat.feature.provider.ModelEditScreen
 import com.mine.minechat.feature.provider.ProviderDetailScreen
 import com.mine.minechat.feature.provider.ProviderScreen
+import com.mine.minechat.feature.provider.navigation.ModelEditRoute
 import com.mine.minechat.feature.provider.navigation.ProviderDetailRoute
 import com.mine.minechat.feature.provider.navigation.ProviderRoute
 import com.mine.minechat.feature.regex.navigation.RegexGroupRoute
@@ -204,6 +206,19 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(backStack: NavBackStack<
     entry<ProviderDetailRoute> { key ->
         ProviderDetailScreen(
             providerId = key.providerId,
+            onBack = { backStack.removeLastOrNull() },
+            onModelClick = { modelId ->
+                backStack.add(ModelEditRoute(providerId = key.providerId, modelId = modelId))
+            },
+            onAddModelClick = {
+                backStack.add(ModelEditRoute(providerId = key.providerId))
+            },
+        )
+    }
+    entry<ModelEditRoute> { key ->
+        ModelEditScreen(
+            providerId = key.providerId,
+            modelId = key.modelId,
             onBack = { backStack.removeLastOrNull() },
         )
     }

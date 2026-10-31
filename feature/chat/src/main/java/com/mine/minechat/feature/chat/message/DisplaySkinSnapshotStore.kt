@@ -64,6 +64,8 @@ internal class DisplaySkinSnapshotStore(
     /** 待落盘缓冲（sessionId → messageId → 条目）与去抖任务表；[lock] 内访问。 */
     private val pending = LinkedHashMap<String, LinkedHashMap<String, List<Entry>>>()
     private val flushJobs = HashMap<String, Job>()
+    /** 已删会话墓碑：删除与在飞 flush 赛跑时，写完还要再删一次（见 [remove]/[flush]）。 */
+    private val removed = HashSet<String>()
     private val lock = Any()
 
     /**
@@ -73,6 +75,7 @@ internal class DisplaySkinSnapshotStore(
      */
     suspend fun promote(sessionId: String, messages: List<ChatMessage>) = withContext(Dispatchers.IO) {
         if (sessionId.isBlank() || messages.isEmpty()) return@withContext
+        if (synchronized(lock) { sessionId in removed }) return@withContext
         val file = fileOf(sessionId)
         if (!file.isFile) return@withContext
         val entries = read(file).entries
@@ -114,6 +117,7 @@ internal class DisplaySkinSnapshotStore(
     fun record(sessionId: String, messageId: String, entries: List<Entry>) {
         if (sessionId.isBlank() || messageId.isBlank() || entries.isEmpty()) return
         synchronized(lock) {
+            if (sessionId in removed) return
             val byMsg = pending.getOrPut(sessionId, ::LinkedHashMap)
             byMsg[messageId] = mergeEntries(byMsg[messageId].orEmpty(), entries)
             flushJobs.remove(sessionId)?.cancel()
@@ -139,9 +143,15 @@ internal class DisplaySkinSnapshotStore(
         batch.forEach { (mid, es) -> merged[mid] = mergeEntries(merged.remove(mid).orEmpty(), es) }
         capEntries(merged)
         write(file, SkinFile(entries = merged))
+        // 与 remove 赛跑：若写盘期间会话被删，删掉刚写的文件，终止本轮补写
+        val stillLive = synchronized(lock) { sessionId !in removed }
+        if (!stillLive) {
+            file.delete()
+            return@withContext
+        }
         // 写盘期间又有新条目到达（record 的取消没赶上 IO 段）→ 立刻补一轮
         synchronized(lock) {
-            if (sessionId in pending) {
+            if (sessionId in pending && sessionId !in removed) {
                 flushJobs[sessionId] = scope.launch { flush(sessionId) }
             }
         }
@@ -162,6 +172,20 @@ internal class DisplaySkinSnapshotStore(
                 .drop(MAX_SESSION_FILES)
                 .forEach { it.delete() }
         }
+    }
+
+    /**
+     * 会话删除联动：丢缓冲 + 撤在飞写 + 删该会话文件（可再生缓存，删失败也无害）。
+     * 删除用例调用；与 [record] 并发时以 [lock] 收口，不会删完又被尾随写补回。
+     */
+    suspend fun remove(sessionId: String): Unit = withContext(Dispatchers.IO) {
+        if (sessionId.isBlank()) return@withContext
+        synchronized(lock) {
+            removed += sessionId
+            pending.remove(sessionId)
+            flushJobs.remove(sessionId)?.cancel()
+        }
+        fileOf(sessionId).delete()
     }
 
     /** 条目身份合并（治C）：身份 = partIndex + thinking + 原文指纹——同身份最新烘焙胜、异指纹共存。 */

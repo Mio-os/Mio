@@ -7,6 +7,8 @@ import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.io.File
+import kotlin.io.path.createTempDirectory
 
 /** 任务清单内存态（T2）：整表替换 / 会话隔离 / 清空 / 流引用稳定。 */
 class TodoListStoreTest {
@@ -46,5 +48,17 @@ class TodoListStoreTest {
     @Test
     fun `同会话流引用稳定`() {
         assertTrue(store.list("s1") === store.list("s1"))
+    }
+
+    @Test
+    fun `删除会丢弃内存清单并删落盘文件`() = runBlocking {
+        val dir = createTempDirectory("todo-delete").toFile()
+        val persisted = TodoListStore(dir)
+        persisted.replace("s1", items("A" to TodoStatus.PENDING))
+        val file = File(dir, "s1.json")
+        assertTrue(file.isFile, "前提：写入会落盘")
+        persisted.delete("s1")
+        assertTrue(!file.exists(), "删除会话后 todo 文件不得残留")
+        assertEquals(emptyList<TodoItem>(), persisted.list("s1").first(), "内存清单也要丢弃")
     }
 }

@@ -20,6 +20,9 @@ interface SavedScrollStore {
 
     /** 记录该会话的当前位置（高频：每次布局变化都调，实现方自行去抖）。 */
     operator fun set(sessionId: String, value: SavedScroll)
+
+    /** 会话删除时丢弃其记忆位置（删除用例调用；内存/在飞写一并清掉）。 */
+    fun remove(sessionId: String)
 }
 
 /**
@@ -63,6 +66,15 @@ internal class SavedScrollRegistry(
     }
 
     override fun get(sessionId: String): SavedScroll? = memory[sessionId]
+
+    override fun remove(sessionId: String) {
+        memory.remove(sessionId)
+        if (sessionId == currentSessionId) {
+            pendingWrite?.cancel()
+            pendingWrite = null
+            currentSessionId = null
+        }
+    }
 
     override fun set(sessionId: String, value: SavedScroll) {
         // 同值早退：布局每帧都推同一个位置（含 seed 命中那次），不早退会让去抖被同值发射无限推迟、

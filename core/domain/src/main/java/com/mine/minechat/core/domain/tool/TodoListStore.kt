@@ -42,6 +42,18 @@ class TodoListStore(private val dir: File? = null) {
     /** 清空（工具收到空表 = 收工清单）。 */
     fun clear(sessionId: String) = replace(sessionId, emptyList())
 
+    /** 会话删除联动：丢弃内存清单 + 删落盘文件（含半写临时文件）。 */
+    fun delete(sessionId: String) {
+        synchronized(lists) {
+            lists.remove(sessionId)
+            loaded.remove(sessionId)
+        }
+        val d = dir ?: return
+        val name = sessionId.ifBlank { "default" }
+        File(d, "$name.json").delete()
+        File(d, "$name.json.tmp").delete()
+    }
+
     private fun ensureLoaded(sessionId: String) {
         val d = dir ?: return
         if (sessionId in loaded) return

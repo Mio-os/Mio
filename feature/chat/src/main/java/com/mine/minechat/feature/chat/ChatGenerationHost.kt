@@ -107,14 +107,14 @@ internal class ChatGenerationHost(
         scope = scope,
     )
 
-    private val sessions = ChatSessionManager(
+    internal val sessions = ChatSessionManager(
         _uiState, selection, sessionRepo, messageRepo, greetings, savedScrolls, skinSnapshots, markdownPreheat, richPreheat,
         // 记忆沉淀触发③（方案 D5）：切走 = 那边不会再有新消息，有 pending 立即整理
         onSessionLeft = { sid -> consolidationScheduler.value.onConversationLeft(sid) },
     )
 
-    private val headerWatcher = ChatHeaderWatcher(_uiState, selection, sessionRepo, assistantRepo, modelRepo)
-    private val writer = ChatTimelineWriter(
+    private val headerWatcher = ChatHeaderWatcher(_uiState, selection, sessionRepo)
+    internal val writer = ChatTimelineWriter(
         messageRepo = messageRepo,
         greetings = greetings,
         nextId = sessions::nextId,
@@ -130,7 +130,7 @@ internal class ChatGenerationHost(
         scheduleFlush = { block -> scope.launch { delay(STREAM_COALESCE_MS); block() } }, // 流式增量落屏合并（#10）：一窗口至多写一次 _live（见 StreamFrameCoalescer）
     )
 
-    private val launcher = ChatGenerationLauncher(
+    internal val launcher = ChatGenerationLauncher(
         scope = scope,
         writer = writer,
         uiState = _uiState,

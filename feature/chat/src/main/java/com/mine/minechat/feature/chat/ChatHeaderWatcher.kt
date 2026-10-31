@@ -1,8 +1,6 @@
 package com.mine.minechat.feature.chat
 
 import com.mine.minechat.core.domain.ChatSelection
-import com.mine.minechat.core.domain.repository.AssistantRepository
-import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,7 +13,8 @@ import kotlinx.coroutines.flow.update
  * 顶部标题栏订阅（重命名热更新修复；自 [ChatSessionManager].updateHeader +
  * [ChatGenerationHost] init 订阅块拆出，两处当时都已贴 300 行硬门）：
  * 切会话 / **会话行本身变化（重命名、置顶等）** / 模型 / 助手 → 刷新标题栏（不重载消息）。
- * 第一行 = 会话标题（空白回退「新聊天」由 UI 层做），第二行 =「助手名 / 模型名 (提供商)」（无模型时隐藏）。
+ * 标题栏**只显示会话标题一行**（空白回退「新聊天」由 UI 层做）——原第二行
+ * 「助手名 / 模型名 (提供商)」副标题已按用户令整条撤除（2026-11-01）。
  *
  * ⚠ 标题源必须订阅「当前会话行」本身（`SessionRepository.observeById`）：重命名只改会话行、
  * 不碰三个 selection 流，只 combine selection 则本会话改名时顶栏拿到的是旧标题快照（本次修复的 bug）。
@@ -25,13 +24,15 @@ internal class ChatHeaderWatcher(
     private val _uiState: MutableStateFlow<ChatUiState>,
     private val selection: ChatSelection,
     private val sessionRepo: SessionRepository,
-    private val assistantRepo: AssistantRepository,
-    private val modelRepo: ModelRepository,
 ) {
     /**
      * 常驻收集（挂点 = 宿主 init 的 `scope.launch`）：任一源变化即刷新标题栏。
      * [onChange] = 同源触发的附带动作（宿主挂新聊天态虚拟开场白重建，见 ChatGreetingSeeder）；
      * 会话行变化（如重命名）也会触发它——非强制刷新 + 代际令牌去重，冗余调用是 no-op。
+     *
+     * ⚠ `currentAssistantId` 仍在 combine 里**只当触发器**（第三参取 `_`、不参与标题）：
+     * 新聊天态下切助手要靠这条流兜底重建虚拟开场白（[ChatGreetingSeeder.refreshForNewChat]），
+     * 删掉它 = 切助手后开场白预览不换人。
      */
     suspend fun watch(onChange: suspend () -> Unit) {
         val currentSession = selection.selectedSessionId.flatMapLatest { sid ->
@@ -40,9 +41,9 @@ internal class ChatHeaderWatcher(
         combine(
             currentSession,
             selection.currentModelId,
-            selection.currentAssistantId,
-        ) { session, modelId, assistantId ->
-            HeaderRow(session?.title.orEmpty(), session?.modelId.orEmpty(), modelId, assistantId)
+            selection.currentAssistantId, // 仅作触发器，见上方 KDoc
+        ) { session, modelId, _ ->
+            HeaderRow(session?.title.orEmpty(), session?.modelId.orEmpty(), modelId)
         }
             .collect { row ->
                 // 会话级模型：会话自己的 modelId 优先，并把选中态**同步**成它——
@@ -50,29 +51,20 @@ internal class ChatHeaderWatcher(
                 // 同步会再触发一次本收集（modelId 变了），第二趟两者相等即不再写，天然收敛。
                 val effective = row.sessionModelId.ifBlank { row.selectedModelId }
                 if (effective.isNotBlank() && effective != row.selectedModelId) selection.selectModel(effective)
-                refresh(row.title, effective, row.assistantId)
+                refresh(row.title)
                 onChange()
             }
     }
 
-    /** 标题栏一眼所需的这四个值（combine 超过三元组就落成具名结构，免得按位置解构读错）。 */
+    /** 标题栏一眼所需的这三个值（combine 超过三元组就落成具名结构，免得按位置解构读错）。 */
     private data class HeaderRow(
         val title: String,
         val sessionModelId: String,
         val selectedModelId: String,
-        val assistantId: String,
     )
 
-    /** 刷新标题栏两行（标题由订阅流携来，不二次读库；副标题按需读助手/模型）。 */
-    private suspend fun refresh(title: String, modelId: String, assistantId: String) {
-        val assistantName = assistantRepo.getById(assistantId)?.name.orEmpty()
-        val model = modelId.takeIf { it.isNotBlank() }?.let { modelRepo.getById(it) }
-        val subtitle = model?.let { m ->
-            buildString {
-                if (assistantName.isNotBlank()) append(assistantName).append(" / ")
-                append(m.name).append(" (").append(m.providerName).append(")")
-            }
-        }
-        _uiState.update { it.copy(sessionTitle = title, headerSubtitle = subtitle) }
+    /** 刷新标题栏唯一一行（标题由订阅流携来，不二次读库）。 */
+    private fun refresh(title: String) {
+        _uiState.update { it.copy(sessionTitle = title) }
     }
 }

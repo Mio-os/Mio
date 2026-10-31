@@ -1,4 +1,4 @@
-﻿package com.mine.minechat.di
+package com.mine.minechat.di
 
 import com.mine.minechat.core.backup.di.dataBackupModule
 import com.mine.minechat.core.domain.ChatSelection
@@ -83,7 +83,7 @@ val appModule = module {
     // AgentRunTool = 子代理派发：
     // 子会话 = 主库真会话（parentSessionId 标记），turns = 统一生成服务（主聊天同一条管线）；
     // 当前过滤 agent 组、无嵌套/深度闸；续聊只由用户在子代理页手动发起。
-    // TodoWriteTool = 任务清单（todo 组，工具异步 T2）：清单本体 = TodoListStore 内存态（零持久化），UI 进度卡同源。
+    // TodoWriteTool = 任务清单（todo 组，工具异步 T2）：清单本体 = TodoListStore（内存态 + 可选落盘 filesDir/todo），UI 进度卡同源。
     single<ToolCatalog> {
         val localTools = mutableListOf<Tool>()
         val agentDeps = AgentToolDeps(

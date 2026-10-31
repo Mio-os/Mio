@@ -7,6 +7,7 @@ import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.GenerationStats
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.model.log.MineLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 
@@ -53,6 +54,25 @@ internal class ChatTimelineWriter(
 
     /** 增量落屏合并器（每个窗口每个在飞生成至多写一次；判据与语义见 [StreamFrameCoalescer]）。 */
     private val coalescer = StreamFrameCoalescer(scheduleFlush = scheduleFlush, onFlush = ::commitParts)
+
+    /**
+     * 已删除会话的墓碑：删除用例在**取消生成之前**登记，此后所有落库入口（用户消息 / 回复 / 重生成）
+     * 一律静默跳过。没有它，删除与落库的竞态会把 FK 异常抛到用户面前（甚至崩在发送链路上）。
+     * 进程内只增不减（会话 id 是 UUID，不会复用）；每项几十字节，可接受。
+     */
+    private val deletedSessions = mutableSetOf<String>()
+
+    /** 登记会话已删（删除用例调用；必须先于取消/删库，才能挡住已经越过挂起点的迟到写）。 */
+    fun markDeleted(sessionId: String) {
+        deletedSessions += sessionId
+    }
+
+    /** 该会话是否已被删除（落库入口的统一门卫）。 */
+    fun isDeleted(sessionId: String): Boolean = sessionId in deletedSessions
+
+    /** 指定会话的全部在飞生成令牌（删除时按会话取消用；正常至多一条）。 */
+    fun liveTokensFor(sessionId: String): List<String> =
+        _live.value.values.filter { it.sessionId == sessionId }.map { it.replyId }
 
     /** 指定会话的在飞生成态（UI 派生叠加用）。 */
     fun liveFor(sessionId: String?): LiveGeneration? = _live.value.liveFor(sessionId)
@@ -129,6 +149,10 @@ internal class ChatTimelineWriter(
         startedAt: Long,
         finishedAt: Long,
     ) {
+        if (isDeleted(sessionId)) {
+            remove(replyId)
+            throw SessionDeletedException(sessionId)
+        }
         messageRepo.appendAssistant(
             sessionId, replyId,
             parentId = parentId,
@@ -158,6 +182,10 @@ internal class ChatTimelineWriter(
         startedAt: Long,
         finishedAt: Long,
     ) {
+        if (isDeleted(sessionId)) {
+            remove(replyId)
+            throw SessionDeletedException(sessionId)
+        }
         messageRepo.regenerate(
             existingId, replyId,
             parts = parts,
@@ -184,6 +212,8 @@ internal class ChatTimelineWriter(
      *
      * ⚠ [history] 应是**完整链**（调用方经 `chainForPrompt` 回补）：锚取的是它的末条真消息，
      * 而分页窗口的末条与整链末条虽通常同一条，回补后的链才是 DB 真相（也免掉「窗口恰好没跟上」的推理）。
+     *
+     * @return false = 会话已在落库前被删除（墓碑命中），调用方不得再选中/触发生成。
      */
     suspend fun appendUser(
         sessionId: String,
@@ -191,7 +221,8 @@ internal class ChatTimelineWriter(
         parts: List<ChatMessagePart>,
         history: List<ChatMessage>,
         assistant: Assistant,
-    ) {
+    ): Boolean {
+        if (isDeleted(sessionId)) return false
         val greetingAnchorId = greetings.persistPending(sessionId, nextId(), assistant)
         messageRepo.appendUser(
             sessionId = sessionId,
@@ -199,5 +230,17 @@ internal class ChatTimelineWriter(
             parts = parts,
             parentId = greetingAnchorId ?: history.lastOrNull { !greetings.isVirtual(it.id) }?.id,
         )
+        return true
     }
 }
+
+/**
+ * 落库时目标会话已被删（墓碑命中）。
+ *
+ * 刻意继承 [CancellationException] 而不是普通异常：生成管线对取消是**静默**收尾
+ * （不弹失败通知、不包装「已保留」），这正是「用户删了会话」应有的语义。
+ * 抛普通异常会走 [com.mine.minechat.feature.chat.ChatGenerationLauncher] 的失败投递，
+ * 用户会在删除之后收到一条与已删会话相关的错误通知。
+ */
+internal class SessionDeletedException(sessionId: String) :
+    CancellationException("会话已删除，丢弃迟到落库：$sessionId")

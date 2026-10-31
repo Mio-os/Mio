@@ -27,29 +27,27 @@ private val ModelListSpacing = 8.dp
 
 /**
  * 模型页：模型行卡单列列表；底部「自动获取模型」悬浮工具泡已撤，
- * 获取/手动添加改由详情页底部动作圆驱动（[showPicker] / [showAdd] 由宿主持有）。
- * 新增/编辑用表单弹层，自动获取用挑选器弹层；长按删除仍走确认弹窗（[deleting] 态住本件）。
+ * 获取/手动添加改由详情页底部动作圆驱动（[showPicker] / 手动添加导航由宿主处理）。
+ * 新增/编辑统一进独立模型编辑子页（本件不再挂表单弹层）；自动获取用挑选器弹层；
+ * 长按删除仍走确认弹窗（[deleting] 态住本件）。
  */
 @Composable
 fun ProviderModelsContent(
     models: List<ModelInfo>,
     availableModels: List<ModelInfo>,
-    showAdd: Boolean,
-    onShowAddChange: (Boolean) -> Unit,
     showPicker: Boolean,
     onShowPickerChange: (Boolean) -> Unit,
     onDeleteModel: (String) -> Unit,
-    onEditModel: (ModelInfo) -> Unit,
+    onModelClick: (String) -> Unit,
     onAddModel: (ModelInfo) -> Unit,
     availableModelsLoading: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    var editing by remember { mutableStateOf<ModelInfo?>(null) }
     var deleting by remember { mutableStateOf<ModelInfo?>(null) }
 
     ModelList(
         models = models,
-        onModelClick = { editing = it },
+        onModelClick = { onModelClick(it.id) },
         onDeleteModel = { deleting = it },
         modifier = modifier,
     )
@@ -63,24 +61,6 @@ fun ProviderModelsContent(
                 onDeleteModel(model.id)
                 deleting = null
             },
-        )
-    }
-    if (showAdd) {
-        ModelFormSheet(
-            title = stringResource(R.string.provider_add_new_model),
-            initial = emptyModel(),
-            isEdit = false,
-            onConfirm = { onAddModel(it); onShowAddChange(false) },
-            onDismiss = { onShowAddChange(false) },
-        )
-    }
-    editing?.let { model ->
-        ModelFormSheet(
-            title = stringResource(R.string.provider_edit_model),
-            initial = model,
-            isEdit = true,
-            onConfirm = { onEditModel(it); editing = null },
-            onDismiss = { editing = null },
         )
     }
     if (showPicker) {
@@ -159,5 +139,3 @@ private fun ModelPickerMount(
         onDismiss = onDismiss,
     )
 }
-
-private fun emptyModel() = ModelInfo(id = "", wireId = "", name = "", providerId = "")

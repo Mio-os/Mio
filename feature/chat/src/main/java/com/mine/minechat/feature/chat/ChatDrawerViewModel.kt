@@ -31,6 +31,7 @@ class ChatDrawerViewModel internal constructor(
     private val selection: ChatSelection,
     private val sessionRepo: SessionRepository,
     private val viewState: ChatViewStateStore,
+    private val sessionDeletion: SessionDeletion,
 ) : ViewModel() {
 
     val items: StateFlow<List<SessionListItem>> = selection.currentAssistantId
@@ -80,6 +81,16 @@ class ChatDrawerViewModel internal constructor(
         flushJob?.cancel()
         viewState.writeDrawer(drawerScrollIndex, drawerScrollOffset)
         super.onCleared()
+    }
+
+    /** 单删：交给唯一用例（取消生成 + 事务删库 + 附属清理 + 选中回新聊天）。 */
+    fun deleteSession(id: String) {
+        sessionDeletion.delete(listOf(id))
+    }
+
+    /** 多选删：同一用例，一次传整批（子树/配置/附属存储逐个清）。 */
+    fun deleteSessions(ids: List<String>) {
+        sessionDeletion.delete(ids)
     }
 
     /** 入参已按 `pinned DESC, updated_at DESC` 排好：置顶块开头插置顶头；非置顶按 LocalDate 变化插日期头。 */

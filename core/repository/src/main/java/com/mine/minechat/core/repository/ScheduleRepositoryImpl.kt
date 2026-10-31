@@ -47,6 +47,12 @@ internal class ScheduleRepositoryImpl(context: Context) : ScheduleRepository {
         writeLocked(readLocked().filterNot { it.id == id })
     }
 
+    override suspend fun deleteBySession(sessionId: String) = mutex.withLock {
+        val list = readLocked()
+        val kept = list.filterNot { it.sessionId == sessionId }
+        if (kept.size != list.size) writeLocked(kept)
+    }
+
     private fun readLocked(): List<Schedule> {
         if (!file.exists()) return emptyList()
         return runCatching {

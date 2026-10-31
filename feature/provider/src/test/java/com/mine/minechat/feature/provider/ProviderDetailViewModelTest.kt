@@ -60,7 +60,9 @@ class ProviderDetailViewModelTest {
     }
 
     private class FakeModelRepository : ModelRepository {
-        override val models: Flow<List<ModelInfo>> = MutableStateFlow(emptyList())
+        // 冷流在订阅时回放当前库值：对齐真仓库「models 是归属模型的热流真相」，
+        // 但不在 upsert 里重发——本测试的写路径断言仍走 uiState 的即时重拉。
+        override val models: Flow<List<ModelInfo>> = flow { emit(stored.toList()) }
         val stored = mutableListOf<ModelInfo>()
         val upserts = mutableListOf<ModelInfo>()
         val deletes = mutableListOf<String>()

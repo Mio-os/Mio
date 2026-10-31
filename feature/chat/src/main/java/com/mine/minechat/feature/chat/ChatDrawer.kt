@@ -93,6 +93,8 @@ fun ChatDrawer(
                 onToggleSelect = { id -> selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id },
                 onEnterMultiSelect = { id -> multiSelectMode = true; selectedIds = setOf(id) },
                 onSessionClick = onSessionClick,
+                // 删除策略归 SessionDeletion 用例：UI 只触发，不直接调仓储
+                onDeleteRequest = drawerViewModel::deleteSession,
                 // 滚动位置寄存 + 落盘：组合期读一次普通字段作初值（初值来自 SP，见 ChatDrawerViewModel），
                 // 滚动经 onDrawerScrolled 回写（字段同步更新 + 400ms 尾随去抖落盘），不回灌重组
                 scrollIndex = drawerViewModel.drawerScrollIndex,
@@ -104,7 +106,7 @@ fun ChatDrawer(
                 DrawerMultiSelectFooter(
                     items = items,
                     selectedIds = selectedIds,
-                    selectedSessionId = selectedSessionId,
+                    onDeleteSessions = drawerViewModel::deleteSessions,
                     onExit = { multiSelectMode = false; selectedIds = emptySet() },
                 )
             } else {
@@ -155,19 +157,16 @@ private fun DrawerHeaderSlot(
  * 每次 items 发射（每次生成完成 / 删消息 touch）都跑 O(全部会话) 并分配新 List；
  * 而这两个值**只在多选态被消费** ⇒ 非多选态纯浪费，改为按需求值。
  *
- * 修「多选删不掉」：selectedIds 是可变快照态，launch 的协程体
- * 经 AndroidUiDispatcher 调度、**晚于**同步执行的 [onExit]（其内清空 selectedIds）
- * 才跑——协程里再读 selectedIds 恒为空集，delete(emptyList()) 被仓库静默
- * 早退吞掉。故必须在 launch 之前同步快照 ids/allPinned，协程只用快照。
+ * 删除：快照 ids 后交给 [com.mine.minechat.feature.chat.SessionDeletion] 用例（取消生成/事务删库/
+ * 附属清理/选中回落全在里面）；协程不再挂在会随 footer 离开组合而取消的 `rememberCoroutineScope` 上。
  */
 @Composable
 private fun DrawerMultiSelectFooter(
     items: List<SessionListItem>,
     selectedIds: Set<String>,
-    selectedSessionId: String?,
+    onDeleteSessions: (List<String>) -> Unit,
     onExit: () -> Unit,
 ) {
-    val selection = koinInject<ChatSelection>()
     val sessionRepo = koinInject<SessionRepository>()
     val scope = rememberCoroutineScope()
     val selectedSessions =
@@ -184,13 +183,8 @@ private fun DrawerMultiSelectFooter(
             onExit()
         },
         onDelete = {
-            val ids = selectedIds.toList()
-            val currentSid = selectedSessionId
-            scope.launch {
-                sessionRepo.delete(ids)
-                // 选中会话在被删之列 → 清选中回「新聊天」（FK 级联已带走其消息）
-                if (currentSid != null && currentSid in ids) selection.clearSession()
-            }
+            // 必须先同步快照：onExit 会立刻清空 selectedIds（历史 bug：协程读到空集）
+            onDeleteSessions(selectedIds.toList())
             onExit()
         },
     )

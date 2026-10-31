@@ -128,6 +128,7 @@ internal class ChatSendCoordinator(
         }
 
         launcher.launch(replyId) {
+            try {
             // 点击后被切助手 / 助手已删（悬空指针）：目标失效 → 撤回乐观气泡 + **恢复草稿与待发附件**
             // + Snackbar 告知（两态各有文案）。用户输入不丢：文本回输入栏、附件回待发列表（文件从未
             // promote 出待发目录，留在原地即回到发送前状态，无孤儿风险）。
@@ -198,15 +199,20 @@ internal class ChatSendCoordinator(
                 SendHistory(chain, compressed = false)
             }
             // ⑨⑩⑪ + 收尾：NonCancellable 保「发送已登记 ⇒ 本条必落库」（见类 KDoc 的取消语义）
+            var appended = false
             withContext(NonCancellable) {
-                // 落库用户消息：parent 锚取链末条**真消息**，压缩只在链中间插行、不动链尾 ⇒ 锚不受影响
-                writer.appendUser(session.id, userId, persistedParts, chain, assistant)
-                // 真压过 ⇒ 摘要行已在库而屏上还是压缩前那条链：重载一次把摘要卡带上屏（否则要等本轮落库收尾）
-                if (sent.compressed) sessions.reload(session.id)
-                selection.selectSession(session.id)
-                // 发消息 → 刷新「最后活跃时间」，会话列表落到最新日期并上浮
-                sessionRepo.touch(session.id)
+                // 落库用户消息：parent 锚取链末条**真消息**，压缩只在链中间插行、不动链尾 ⇒ 锚不受影响。
+                // false = 会话在链路中途被删（墓碑命中）：不选中、不 touch、不起生成，直接静默收尾。
+                appended = writer.appendUser(session.id, userId, persistedParts, chain, assistant)
+                if (appended) {
+                    // 真压过 ⇒ 摘要行已在库而屏上还是压缩前那条链：重载一次把摘要卡带上屏（否则要等本轮落库收尾）
+                    if (sent.compressed) sessions.reload(session.id)
+                    selection.selectSession(session.id)
+                    // 发消息 → 刷新「最后活跃时间」，会话列表落到最新日期并上浮
+                    sessionRepo.touch(session.id)
+                }
             }
+            if (!appended) return@launch
 
             // 已取消（本轮多半压在压缩上）⇒ 不起生成：上面那段落库已把本条消息钉进库里，屏上是真实气泡
             if (currentCoroutineContext().isActive) {
@@ -231,6 +237,14 @@ internal class ChatSendCoordinator(
                         )
                     }
                 }
+            }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                // 发送链路中途被删（会话行已不在 / 墓碑命中）等：撤回在飞态并按普通失败提示；
+                // 不能让未捕获异常穿透到进程（原先 appendUser 的 FK 异常会直接崩 App）。
+                writer.remove(replyId)
+                errorEvents.tryEmit(generationErrorText(e))
             }
         }
     }

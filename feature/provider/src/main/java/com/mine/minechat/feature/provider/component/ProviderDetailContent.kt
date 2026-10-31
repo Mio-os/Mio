@@ -22,7 +22,7 @@ import com.mine.minechat.feature.provider.R
  *
  * 底部 `[圆 · 药丸 · 圆]`（[ProviderTabAction]，圆与药丸同高同投影），动作随页签切换：
  *  - 配置页：左 = 测连接（最小请求），右 = 保存（顶栏右上的文字保存已撤）；
- *  - 模型页：左 = 获取模型（刷新 + 打开挑选器），右 = 手动添加。
+ *  - 模型页：左 = 获取模型（刷新 + 打开挑选器），右 = 手动添加（进模型编辑子页）。
  *
  * 顶栏沿用公共骨架：纯文字标题绑 `savedName`，
  * 打字草稿不跟随、保存成功才更新。imePadding/键盘沉降由骨架统一消费。
@@ -39,10 +39,9 @@ internal fun ProviderDetailContent(
     onPathChange: (String) -> Unit,
     onToggleEnabled: () -> Unit,
     onDeleteModel: (String) -> Unit,
-    onEditModel: (ModelInfo) -> Unit,
+    onModelClick: (String) -> Unit,
     onAddModel: (ModelInfo) -> Unit,
-    showAdd: Boolean,
-    onShowAddChange: (Boolean) -> Unit,
+    onAddModelClick: () -> Unit,
     showPicker: Boolean,
     onShowPickerChange: (Boolean) -> Unit,
     onSave: () -> Unit,
@@ -90,7 +89,7 @@ internal fun ProviderDetailContent(
                 SegmentTabAction(
                     icon = AppIcons.Add,
                     contentDescription = stringResource(R.string.provider_add_model),
-                    onClick = { onShowAddChange(true) },
+                    onClick = onAddModelClick,
                 )
             }
         },
@@ -111,12 +110,10 @@ internal fun ProviderDetailContent(
             else -> ProviderModelsContent(
                 models = uiState.models,
                 availableModels = uiState.availableModels,
-                showAdd = showAdd,
-                onShowAddChange = onShowAddChange,
                 showPicker = showPicker,
                 onShowPickerChange = onShowPickerChange,
                 onDeleteModel = onDeleteModel,
-                onEditModel = onEditModel,
+                onModelClick = onModelClick,
                 onAddModel = onAddModel,
                 availableModelsLoading = uiState.availableModelsLoading,
                 modifier = Modifier
@@ -149,10 +146,9 @@ private fun ProviderDetailConfigPreview() {
             onPathChange = {},
             onToggleEnabled = {},
             onDeleteModel = {},
-            onEditModel = {},
+            onModelClick = {},
             onAddModel = {},
-            showAdd = false,
-            onShowAddChange = {},
+            onAddModelClick = {},
             showPicker = false,
             onShowPickerChange = {},
             onSave = {},
@@ -189,10 +185,9 @@ private fun ProviderDetailModelsPreview() {
             onPathChange = {},
             onToggleEnabled = {},
             onDeleteModel = {},
-            onEditModel = {},
+            onModelClick = {},
             onAddModel = {},
-            showAdd = false,
-            onShowAddChange = {},
+            onAddModelClick = {},
             showPicker = false,
             onShowPickerChange = {},
             onSave = {},

@@ -3,7 +3,6 @@ package com.mine.minechat.feature.chat.component
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -12,7 +11,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
@@ -25,7 +23,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.style.SurfaceStyle
 import com.mine.minechat.core.designsystem.theme.style.surface
@@ -52,7 +49,7 @@ internal val chatTopBarFloatingHeight: Dp = topBarCircleSize + topBarCircleTopIn
 
 /**
  * 顶栏·普通形态：
- * `CenterAlignedTopAppBar`——左菜单 / 中会话标题（空回退「新聊天」）+ 副标题 / 右新建。
+ * `CenterAlignedTopAppBar`——左菜单 / 中会话标题（空回退「新聊天」，**单行居中、无第二行**）/ 右新建。
  * 占布局高度（由 Scaffold topBar 槽测量），**无底盘、无毛玻璃**。
  */
 @Composable
@@ -87,7 +84,7 @@ internal fun ChatTopBarNormal(
 
 /**
  * 顶栏·简洁形态：
- * **去掉标题与副标题**，只留左右两颗**带底盘**的圆按钮——底盘与底部输入框同配方
+ * **去掉标题**（普通形态的会话名也不画），只留左右两颗**带底盘**的圆按钮——底盘与底部输入框同配方
  * （`surfaceStylePack(...).composer` 槽：玻璃开 = 真毛玻璃采样 + 发丝描边；玻璃关 = 颗粒 + 发丝描边，
  * 两态都带描边，观感与输入栏一致），故本顶栏吃「外观·动效·毛玻璃效果」这一道闸。
  *
@@ -169,24 +166,16 @@ private fun ChatTopBarCircleButton(
     }
 }
 
-/** 标题列：第一行会话标题（空白回退「新聊天」）+ 第二行副标题（可空隐藏）。普通形态专用。 */
+/**
+ * 标题：**只有会话名字**（空白回退「新聊天」）——单行、居中、省略号收尾。
+ * 第二行（原「助手名 / 模型名 (提供商)」副标题）按用户令整条撤除，普通形态顶栏只留这一行。
+ */
 @Composable
 private fun TitleColumn(uiState: ChatUiState) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = uiState.sessionTitle.ifBlank { stringResource(R.string.chat_new_chat_title) },
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        uiState.headerSubtitle?.let { subtitle ->
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
-                color = LocalContentColor.current.copy(alpha = 0.65f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+    Text(
+        text = uiState.sessionTitle.ifBlank { stringResource(R.string.chat_new_chat_title) },
+        style = MaterialTheme.typography.bodyMedium,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }

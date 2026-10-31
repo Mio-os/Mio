@@ -12,4 +12,7 @@ interface ScheduleRepository {
     suspend fun add(schedule: Schedule)
     suspend fun update(schedule: Schedule)
     suspend fun delete(id: String)
+
+    /** 会话删除联动：清掉该会话名下的全部定时唤醒（否则条目永远不可能命中，白占表）。 */
+    suspend fun deleteBySession(sessionId: String)
 }

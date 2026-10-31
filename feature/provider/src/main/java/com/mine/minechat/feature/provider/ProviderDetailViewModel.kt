@@ -13,6 +13,7 @@ import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.RemoteModelRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,7 +31,7 @@ private const val ConnectionTestTimeoutMs = 15_000L
 /** 连接测试允许的最大输出 token（最小请求：不让模型长篇大论，只验通不通）。 */
 private const val ConnectionTestMaxTokens = 16
 
-/** 提供商详情 VM：load 回填该提供商 + 归属模型；保存写回连接配置，增删改模型写回仓库；启用切换自列表页收编至此（删除留在列表页三点弹层）。
+/** 提供商详情 VM：load 回填该提供商 + 归属模型；保存写回连接配置，模型增删写回仓库（手动新增/编辑走 ModelEditViewModel）；启用切换自列表页收编至此（删除留在列表页三点弹层）。
  *  格式（ProviderType）只读：创建即定型，本页无切换入口（见 `Provider` KDoc）。
  * 底部动作圆接管保存/测试/获取/添加；连接测试 = 用**未保存草稿**配置 + 该提供商第一个 CHAT 模型发一条最小请求。 */
 class ProviderDetailViewModel(
@@ -47,13 +48,25 @@ class ProviderDetailViewModel(
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val events: SharedFlow<String> = _events.asSharedFlow()
 
+    /** 归属模型热订阅：模型编辑子页保存/删除后本页列表立即跟上（不必重进详情）。 */
+    private var modelsJob: Job? = null
+
     private fun notify(text: String) {
         _events.tryEmit(text)
     }
 
     fun load(providerId: String) {
+        modelsJob?.cancel()
         viewModelScope.launch {
             val provider = providerRepo.getById(providerId) ?: return@launch
+            // 先挂热订阅再落初始值：fake/首帧的空表发射不会覆盖刚读出的归属列表。
+            modelsJob = viewModelScope.launch {
+                modelRepo.models.collect { all ->
+                    _uiState.update { state ->
+                        state.copy(models = all.filter { it.providerId == providerId })
+                    }
+                }
+            }
             _uiState.value = ProviderDetailUiState(
                 providerId = provider.id,
                 name = provider.name,
@@ -191,14 +204,6 @@ class ProviderDetailViewModel(
         viewModelScope.launch {
             val providerId = _uiState.value.providerId
             // id 空 = 新挂载（远端目录/表单）：仓库按 (providerId, wireId) 查重，已有则复用主键，否则铸 UUID
-            modelRepo.upsert(model.copy(providerId = providerId))
-            _uiState.update { it.copy(models = modelRepo.getByProvider(providerId)) }
-        }
-    }
-
-    fun onEditModel(model: ModelInfo) {
-        viewModelScope.launch {
-            val providerId = _uiState.value.providerId
             modelRepo.upsert(model.copy(providerId = providerId))
             _uiState.update { it.copy(models = modelRepo.getByProvider(providerId)) }
         }

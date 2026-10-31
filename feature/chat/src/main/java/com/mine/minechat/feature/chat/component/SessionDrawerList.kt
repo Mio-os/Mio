@@ -23,7 +23,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.component.TextInputDialog
 import com.mine.minechat.core.designsystem.theme.Dimens
-import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.feature.chat.ChatDimens
@@ -62,6 +61,7 @@ internal fun SessionDrawerList(
     onToggleSelect: (String) -> Unit,
     onEnterMultiSelect: (String) -> Unit,
     onSessionClick: (String) -> Unit,
+    onDeleteRequest: (String) -> Unit,
     scrollIndex: Int,
     scrollOffset: Int,
     onScrolled: (Int, Int) -> Unit,
@@ -108,6 +108,7 @@ internal fun SessionDrawerList(
                     onMenuDismiss = { menuSessionId = null },
                     onEnterMultiSelect = onEnterMultiSelect,
                     onRenameRequest = { id -> renameTargetId = id; menuSessionId = null },
+                    onDeleteRequest = onDeleteRequest,
                     modifier = Modifier.animateItem(),
                 )
             }
@@ -166,10 +167,10 @@ private fun DrawerSessionItemRow(
     onMenuDismiss: () -> Unit,
     onEnterMultiSelect: (String) -> Unit,
     onRenameRequest: (String) -> Unit,
+    onDeleteRequest: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val sessionRepo = koinInject<SessionRepository>()
-    val selection = koinInject<ChatSelection>()
     val scope = rememberCoroutineScope()
     DrawerSessionRow(
         session = session,
@@ -196,11 +197,8 @@ private fun DrawerSessionItemRow(
             onMenuDismiss()
         },
         onDelete = {
-            scope.launch {
-                sessionRepo.delete(session.id)
-                // 删的是当前会话 → 清空选中，让右侧回到空态（否则右侧残留已删会话的消息）
-                if (selection.selectedSessionId.value == session.id) selection.clearSession()
-            }
+            // 删除策略归 SessionDeletion 用例（取消生成/事务删库/附属清理/选中回落），UI 只触发
+            onDeleteRequest(session.id)
             onMenuDismiss()
         },
         // 列表项动画槽（Lazy 侧的 animateItem）：透传进 DrawerSessionRow 的整行根节点

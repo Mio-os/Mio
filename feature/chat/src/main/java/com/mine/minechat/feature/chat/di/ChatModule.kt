@@ -1,4 +1,4 @@
-﻿package com.mine.minechat.feature.chat.di
+package com.mine.minechat.feature.chat.di
 
 import android.content.Context
 import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
@@ -14,6 +14,7 @@ import com.mine.minechat.feature.chat.ChatViewModel
 import com.mine.minechat.feature.chat.AgentEventWiring
 import com.mine.minechat.feature.chat.ScheduleRuntime
 import com.mine.minechat.feature.chat.ScheduleWiring
+import com.mine.minechat.feature.chat.SessionDeletion
 import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.minechat.feature.chat.message.DisplayRegexSlowListStore
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentHost
@@ -90,6 +91,9 @@ val chatModule = module {
     }
     // 子代理页的会话作用域宿主工厂（主聊天宿主仍是进程单例；只在子代理入口按会话建一份）
     single { ChatScopedHostFactory(getKoin()) }
+    // 删除会话唯一用例：取消生成 → 事务删主库子树/config → 清附属存储（memory/todo/schedule/skin）
+    // → 内存清场。自带进程级 scope（删除必须比抽屉活得久）。单删/多选删都走这里。
+    single { SessionDeletion(get(), get(), get(), get(), get(), get(), get(), get()) }
     // 前后台判定（Phase 2 生成通知）：随宿主在首帧求值创建（可能晚于 MainActivity.onStart ⇒
     // 构造期用进程重要度补种初始值，见其 KDoc），之后全程由 Activity 生命周期回调纠正。
     single { AppForegroundTracker(get()) }

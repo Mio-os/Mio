@@ -74,6 +74,19 @@ class SavedScrollRegistryTest {
     }
 
     @Test
+    fun `删除会话会丢弃内存位置并取消在飞写`() {
+        runBlocking {
+            val r = registry(this)
+            r.switchTo("s1")
+            r["s1"] = SavedScroll(4, 40)
+            r.remove("s1")
+            assertNull(r["s1"])
+            delay(WAIT)
+            assertTrue(writes.isEmpty(), "删除后不得再把该会话位置写盘")
+        }
+    }
+
+    @Test
     fun `切走取消在飞写`() {
         runBlocking {
             val r = registry(this)

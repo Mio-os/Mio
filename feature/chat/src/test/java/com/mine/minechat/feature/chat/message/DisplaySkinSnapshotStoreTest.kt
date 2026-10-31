@@ -95,6 +95,22 @@ class DisplaySkinSnapshotStoreTest {
     }
 
     @Test
+    fun `remove deletes session snapshot file`() = runBlocking {
+        val s = store()
+        val handle = DisplaySkinHandle(scripts, stamp, "s1", s)
+        handle.recordSettled(
+            "m1", ChatRole.Assistant, 0, "",
+            listOf(ChatMessagePart.Text("aaa")),
+            listOf(FreshSkinPart(0, ChatMessagePart.Text("baa"), cacheable = true)),
+        )
+        s.flush("s1")
+        val file = tempDir.resolve("s1.skin.json").toFile()
+        assertTrue(file.isFile, "前提：flush 已落盘")
+        s.remove("s1")
+        assertFalse(file.exists(), "删除会话后换肤快照文件不得残留")
+    }
+
+    @Test
     fun `full pipeline records cacheable entries via handle`() {
         val s = store()
         val handle = DisplaySkinHandle(scripts, stamp, "s1", s)

@@ -24,10 +24,11 @@ fun ProviderDetailScreen(
     providerId: String,
     viewModel: ProviderDetailViewModel = koinViewModel(),
     onBack: () -> Unit = {},
+    onModelClick: (String) -> Unit = {},
+    onAddModelClick: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    var showAdd by rememberSaveable { mutableStateOf(false) }
     var showPicker by rememberSaveable { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val snackbarState = rememberAppSnackbarState()
@@ -52,10 +53,9 @@ fun ProviderDetailScreen(
         onPathChange = viewModel::onPathChange,
         onToggleEnabled = viewModel::onToggleEnabled,
         onDeleteModel = viewModel::onDeleteModel,
-        onEditModel = viewModel::onEditModel,
+        onModelClick = onModelClick,
         onAddModel = viewModel::onAddModel,
-        showAdd = showAdd,
-        onShowAddChange = { showAdd = it },
+        onAddModelClick = onAddModelClick,
         showPicker = showPicker,
         onShowPickerChange = { showPicker = it },
         onSave = { viewModel.onSave() },

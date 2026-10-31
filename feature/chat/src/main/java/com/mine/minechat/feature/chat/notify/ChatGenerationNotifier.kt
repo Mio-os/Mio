@@ -172,6 +172,11 @@ internal class ChatGenerationNotifier(
         manager.cancel(doneId(sessionId))
     }
 
+    /** 会话删除：撤掉它可能残留的完成/失败通知（进度通知随在飞 live 清空由 [watchProgress] 收口）。 */
+    fun cancelForSession(sessionId: String) {
+        cancelDone(sessionId)
+    }
+
     // —— 基建 ——
 
     private fun createChannels() {

@@ -49,9 +49,9 @@ internal class ChatSessionManager(
     /** 离开会话回调（记忆沉淀触发③：宿主注入 scheduler.onConversationLeft；缺省空操作保单测可用）。 */
     private val onSessionLeft: (String) -> Unit = {},
 ) {
-
-    // 会话维度草稿记忆：key = 会话 id，value = 草稿（内存态；切会话时保存旧值、恢复新值，不跨进程持久）
-    private val sessionDrafts = mutableMapOf<String, String>()
+    // 会话维度草稿记忆（key = 会话 id；切会话保存旧值/恢复新值，不跨进程持久）；deletedSessions = 已删会话墓碑
+    internal val sessionDrafts = mutableMapOf<String, String>()
+    internal val deletedSessions = mutableSetOf<String>()
 
     /**
      * 会话维度滚动位置记忆（像素级 index+offset 对，见 [SavedScrollStore]）：自
@@ -74,7 +74,7 @@ internal class ChatSessionManager(
      * 保持键集同步；分页要再挂第三份状态，纪律就成了「三张表都不能漏写」——故收成**一张表一个值**：
      * 「有 messages 无 versions」这种半缓存**从类型上就不存在了**，同帽同步不再是约定。
      */
-    private val cacheBySession = LruMap<String, SessionCache>(sessionCacheMax)
+    internal val cacheBySession = LruMap<String, SessionCache>(sessionCacheMax)
 
     /** 新行 id = 纯 UUID v4。 */
     fun nextId() = UUID.randomUUID().toString()
@@ -83,9 +83,10 @@ internal class ChatSessionManager(
     suspend fun switchSession(sid: String?) {
         // 切走前保存旧会话草稿；再恢复新会话草稿（「新聊天」sid 为 null → 草稿回空）
         val oldSid = _uiState.value.sessionId
-        if (!oldSid.isNullOrBlank()) sessionDrafts[oldSid] = _uiState.value.draft
-        // 记忆沉淀触发③（方案 D5）：真切换才通知（重复切同会话/回新聊天不算「离开」语义，静默不触发）
-        if (!oldSid.isNullOrBlank() && oldSid != sid) onSessionLeft(oldSid)
+        if (!oldSid.isNullOrBlank() && oldSid !in deletedSessions) sessionDrafts[oldSid] = _uiState.value.draft
+        // 记忆沉淀触发③（方案 D5）：真切换才通知（重复切同会话/回新聊天不算「离开」语义，静默不触发；
+        // 已删会话不再触发沉淀——否则删完还会为它写一轮记忆）
+        if (!oldSid.isNullOrBlank() && oldSid != sid && oldSid !in deletedSessions) onSessionLeft(oldSid)
         val draft = sid?.let { sessionDrafts[it] }.orEmpty()
         // 当前显示会话已变 → 通知滚动寄存体（落盘判据「最后所在会话」随之切换；在飞写被取消，见其 KDoc）
         savedScrolls.switchTo(sid)

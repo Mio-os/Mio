@@ -121,9 +121,10 @@ internal class ChatCompressor(
         trigger: Trigger,
         pendingInput: String,
     ): List<ChatMessage>? {
-        // #47 零引用：四件全读会话快照，缺快照才回退助手一次
-        val session = sessionRepo.getById(sessionId)
-        val sessionConfig = PromptRouteResolver.effectiveConfig(session?.config, assistant)
+        // #47 零引用：四件全读会话快照，缺快照才回退助手一次。
+        // 会话行不在 = 刚被删除（删除与发送赛跑）：不再压缩，直接原链返回，让发送链的墓碑门卫收尾。
+        val session = sessionRepo.getById(sessionId) ?: return null
+        val sessionConfig = PromptRouteResolver.effectiveConfig(session.config, assistant)
         // **分母取哪个模型行：走与发送链路同一个解析序**。
         // 旧写法是 `assistant.modelId`（助手出厂模型），而真正发请求的是
         // `resolveModelId(scope, session.modelId, 选中态, assistant)`（见 GenerationScope.kt）——
@@ -131,7 +132,7 @@ internal class ChatCompressor(
         // 与输入栏上下文环（读当前生效模型）对不上账。此处 scope = null（压缩无无头覆盖）。
         val chatModelId = resolveModelId(
             scope = null,
-            sessionModelId = session?.modelId,
+            sessionModelId = session.modelId,
             selectedModelId = selection.currentModelId.value,
             assistant = assistant,
         )

@@ -1,3 +1,73 @@
+## 2026-11-01 · 普通形态顶栏瘦身：标题只留会话名一行，副标题（助手/模型/提供商）整条撤除
+
+- **触发（用户令）**：「顶栏第一行只保留聊天会话名称；第二行什么都不放，中间只显示当前对话的名称；默认助手、模型名称以及括号里的提供商名称都不要了」——只改「普通」形态，简洁形态一字未动。指令附「编译验证不要出包」。
+- **UI**：`ChatTopBar.kt` 的 `TitleColumn` 从「标题 Column + 8sp 副标题」收成**单个 Text**（会话名，空回退「新聊天」，单行省略号）；`ChatTopBarNormal` 仍是 `CenterAlignedTopAppBar`（左菜单 / 中标题 / 右新建），高度语义不变 ⇒ 骨架那 5 个 `chatHeaderStyle ==` 分支零改动。
+- **状态与订阅瘦身**：`ChatUiState.headerSubtitle` 字段删除；`ChatHeaderWatcher` 不再读助手/模型表（构造器去掉 `assistantRepo`/`modelRepo`），`refresh` 只写 `sessionTitle`；`HeaderRow` 三字段（title / 会话 model_id / 选中 model_id）。
+- **保留的行为**：`currentAssistantId` 仍留在 combine 里**只当触发器**（第三参取 `_`）——新聊天态切助手靠这条流兜底重建虚拟开场白（`ChatGreetingSeeder.refreshForNewChat`），删掉会让开场白预览不换人；会话级 `model_id` → 选中态同步一字未动。
+- **文档**：FILETREE 三条（`ChatUiState` / `ChatHeaderWatcher` / `ChatTopBar`）改为「只显示会话名一行」口径。
+- **验证**：`:feature:chat:compileDebugKotlin` 与 `:app:compileDebugKotlin` 绿；`lineGate` 硬门绿（软上限告警为存量，`ChatScreen.kt` 235 行等不在本次范围内）。**未出包、未装机**——顶栏观感归用户真机验收。
+
+## 2026-10-31 · 页签骨架统一：页签形态恒为翻页器（删 `swipeable`/`contentTransition` 两开关），手势红线改运行时闸
+
+- **触发（用户拍板）**：「整个项目就应该同步……改一个公共组件应该全局生效，每个应用的地方都要接上；UI 不符合全局统一性」。原状态 = 5 页开横滑、9 页因多行输入框红线**逐页勾选**不开（2026-10-30 台账口径），用户判定为页面级分叉，要求**结构**保证统一。
+- **统一做法（公共层一次改完，15 个调用点零参数）**：
+  - `SettingsTabsPage` 删 `swipeable` / `contentTransition` 两个参数；**页签形态恒为 `HorizontalPager`**，`AnimatedContent` 分支整段退役 ⇒ 不可能再有「哪页漏开」。
+  - 手势红线从**页级开关**改为**运行时规则**：键盘在场（IME inset > 0）骨架自动 `userScrollEnabled = false`，药丸拖动同闸关掉——编辑态横滑让位给框内竖滚，收键盘即恢复；点药丸切页不受影响。判据是硬件状态而非页面身份，故**不再有「哪一页能滑」的台账**。
+  - 5 个原 `swipeable = true` 调用点（全局配置 / 记忆 / 工具集合 / 语音 / 聊天注入）删参数与论证注释；9 个原「不开」页自动获得横滑能力。
+- **影响逻辑**：全部 15 个 `SettingsTabsPage` 页面行为统一（横拖内容、点药丸、拖药丸、到站即停、速度形变）；原 `AnimatedContent` 的切页高度动画不复存在（视口恒定、各页独立竖滚）；键盘在场时不可横拖。
+- **文档**：`ui-rules.md` §4 与 `docs/全局配置页实现.md` 改为「恒为翻页器 + 运行时闸」；FILETREE 同步（骨架/全局配置/语音条目 + 删 `contentTransition` 描述）；3 个布局冒烟测试 KDoc 同步。
+- **验证**：`:app:compileDebugKotlin` 绿；`:core:designsystem` 与受影响 feature 单测绿；`lineGate` 绿。**未出包、未装机**（目标机 RMX3823 不在线）——横滑/编辑态让位/药丸拖动归用户真机验收。
+
+## 2026-10-31 · 重写底部页签条驱动：一个位置、两种写入（删双通道 / 删交接缝 / 药丸可横拖）
+
+- **触发（用户三连拍）**：①「动画重复了——到站没停，又滑了一遍／瞬间回去又回来」；②「语义分支太多，上下应该同构：点击=下任务、拖动=实时操控，一个快一个慢才有动态视觉」；③「不要再打补丁，一次性写对，该删的删」。
+- **病根**：同一件事被存了三份（`pagerState` 真相 / `swipeProgress` 镜像 / `leftEdge,rightEdge` 弹簧基线）、写了两套（A 连续插值**只算不写**、B 弹簧**从旧基线出发**）。落定那一刻 A 转 null，画面掉回**上一页**基线，B 再跑一遍全程 ⇒ 「到站后又瞬移回去、再滑一遍」是结构必然，不是参数问题。
+- **重写（净删一文件、四处收敛）**：位置唯一 = `pagerState` 的 `currentPage+offsetFraction`（骨架 `derivedStateOf` → `State<Float>` 下传，只有药丸读它 ⇒ 每帧只重组那一小块）；指示器 = 位置 + **速度形变**（`SegmentTabMath.indicatorLeft/Right/stretchPx`，前后缘对称外扩、方向无关）；速度 = `rememberTabSpeed`（页/帧指数平滑，低于 `MotionEpsilon` 归零 ⇒ 静置不再自我唤醒）；文字色单路连续插值（删 `animateColorAsState` 分岔）；无外部位置的宿主（记忆 sheet / 工具详情页脚）药丸自持同一位置弹簧。
+- **药丸可横拖（第二写入口）**：骨架给 `Modifier.scrollable(pagerState, flingBehavior = PagerDefaults.flingBehavior(pagerState))` + 自有 `MutableInteractionSource`（拖拽起止进 `SwipeTabSync`）⇒ 上下同一个位置、内容 1:1 跟随、吸附物理与内容横拖同一套。
+- **删除**：`SegmentTabIndicator.kt`（130 行：`placed` 门 / 45ms 后沿延迟 / 方向判定 / 双通道）、`SwipeTabSync.hasPendingDrag` + `dragging`、`SettingsTabsPager.onProgress` 与 ⓪ 进度外抛、旧 `indicatorLeft(progress,stride)` 签名。新增 `SegmentTabCell.kt`（TabCell + 速度）守 300 行门。
+- **影响逻辑**：全局配置页三页签——拖动/点击/拖药丸三种输入同一身体感；到站即停、无二次动画；慢拖几乎不形变、快甩被拉开；点击跨两格 = 位置连续跑两格。其余 `SettingsTabsPage` 消费页（预设详情/世界书/知识库/工作环境/助手思考/提供商/记忆）零调用点改动。
+- **文档**：`ui-rules.md` §4 `swipeable` 契约改写（唯一位置 + 双写入口 + 速度形变，删「唯一事实源双向对齐 / 点击守卫双检」旧口径）；`docs/全局配置页实现.md` §2 同步；FILETREE 五条。
+- **验证**：`:core:designsystem:compileDebugKotlin` / `:app:compileDebugKotlin` 绿；`TabFollowProgressTest` 8 例 + `SwipeTabSyncTest` 5 例 + `SegmentTabWindowTest` 5 例全绿；`lineGate` 绿。**未出包、未装机**——动画观感（到站是否即停 / 拖动是否有形变 / 拖药丸是否跟手）归用户真机验收。
+
+## 2026-10-31 · 会话删除收敛为功能层用例：删除即取消生成、墓碑挡迟到写、主库事务删子树、附属存储扇出
+
+- **触发**：用户暴力测试「生成中来删会话」——原实现只删库+清选中，不断 SSE、不取消 Job；收尾落库撞 FK，弹 `FOREIGN KEY constraint failed` 通知；memory/todo/schedule/skin 等会话级数据全残留。对照 rikkahub `ChatService.deleteConversation`（Service 用例 + 会话对象 cancel/join + 原地换空会话）后拍板照此收口。
+- **改动**：
+  - 新增 `SessionDeletion`（feature/chat，Koin single，自带进程级 scope）：单删/多选删唯一入口，顺序 = 墓碑 → 按会话 cancel + join → 事务删主库 → 附属存储扇出 → 内存清场 → 当前选中回新聊天。
+  - 新增 `SessionEviction`：删缓存/草稿/滚动位置；`ChatSessionManager` 加 `deletedSessions` 墓碑（切走不回存草稿、不触发沉淀）。
+  - `ChatTimelineWriter` 加墓碑与 `liveTokensFor`：`persistReply/persistRegenerate` 命中抛 `SessionDeletedException`（`CancellationException` 子类，静默收尾）；`appendUser` 返回 Boolean，命中即拒绝。
+  - `ChatGenerationLauncher.cancelForSession`：按会话取消全部在飞 Job 并返回供 join；`ChatGenerationHost` 的 writer/launcher/sessions 改 internal 供用例编排。
+  - `SessionRepositoryImpl.delete` 改**单事务**：`SessionDao.subtreeIds`（WITH RECURSIVE 根+全部后代）→ 删会话行（消息 FK 级联）→ 删各自 SESSION config；单删委托批量口。
+  - 附属清理：`MemoryRepository.deleteSessionMemory/clearRuns/deleteGlobalProgressByMessages`、`ScheduleRepository.deleteBySession`、`TodoListStore.delete`、`DisplaySkinSnapshotStore.remove`、`ChatGenerationNotifier.cancelForSession`、`SavedScrollStore.remove`。
+  - UI：抽屉单删改 `onDeleteRequest` 上抛、多选删改 `onDeleteSessions`，统一经 `ChatDrawerViewModel` 转发；不再用会随 footer 离开组合而取消的 `rememberCoroutineScope` 直调仓储。
+  - 发送链整链包 `Throwable` 兜底（appendUser 的迟到 FK 不再崩进程）；`ChatCompressor` 会话行不在时直接不压。
+- **影响逻辑**：删会话 = 主动取消 + 等收尾 + 删干净；不再出现删除后的 FK 失败通知/崩溃；会话级 memory/todo/schedule/skin/缓存/草稿/滚动/通知都有清理路径。无 schema、无数据迁移。已知边界：删助手仍走旧 FK 级联、附件受 5 分钟年龄闸门、headless 子代理任务不在 Job 表内（详见 `design/docs/会话删除实现.md` §6）。
+- **验证**：`:app:compileDebugKotlin` 绿；`:core:domain:test` / `:core:repository:testDebugUnitTest` / `:core:tools:testDebugUnitTest` / `:feature:chat:testDebugUnitTest` 全绿（新增 `TodoListStore.delete` / `SavedScrollRegistry.remove` / `DisplaySkinSnapshotStore.remove` 3 例）；`lineGate` 绿（`ChatSessionManager` 压回 300 行，新逻辑拆 `SessionEviction`）。**未出包、未装机**——删除时序与 UI 观感归用户真机验收。
+
+## 2026-10-31 · 模型编辑新增页：模型 ID → 显示名称联动，人工改名后脱钩
+
+- **触发**：用户补两条小逻辑——新增模型时上面（模型 ID）输入、下面（显示名称）应跟着变；单独改下面不影响上面；保存后 ID 只读、显示名仍可改。
+- **改动**：
+  - `ModelEditViewModel` 增 `onWireIdChange` / `onNameChange`：新增态下 ID 输入实时镜像到显示名称；`displayNameEdited` 标记一经人工改显示名即脱钩，之后 ID 再变不再覆盖。
+  - 编辑态 ID 在 VM 层再兜一道：任何路径都不允许改 `wireId`（UI 已 readOnly）。
+  - `ModelEditContent` 两框改用专用回调；新增 3 例 VM 单测（镜像 / 脱钩 / 编辑态结构只读）。
+- **影响逻辑**：只影响模型新增/编辑页输入联动；保存语义、类型可改、列表回写不变；无 schema、无数据迁移。
+- **验证**：`:feature:provider:testDebugUnitTest` **36 例全绿**、`:app:compileDebugKotlin` 绿。**按用户令本轮只编译验证，未出包、未装机**（已装的 `minechat-release-20261031-18-57.apk` 不含本联动改动）。
+
+## 2026-10-31 · 模型编辑从弹层拆成独立子页（新增/编辑同页，类型仍可改）
+
+- **触发**：用户指出模型编辑弹窗已经不够用，要求做独立子页；并纠正「模型类型不能创建即定型」——自动获取的类型只是 wire 名启发式，必须允许用户纠正。
+- **改动**：
+  - 新增 `ModelEditRoute(providerId, modelId?)` + `ModelEditScreen/ViewModel/UiState`：`modelId = null` 新增、非空编辑；公共 `SettingsPage` 单滚动；顶栏「保存」；返回脏确认；模型已被删置 `missing` 直接回退，不回落成新建。
+  - 基本区：模型 ID（编辑只读，wire 名）、显示名、**类型始终可改**；CHAT 区：上下文窗口 / 输入模态 / 能力。
+  - **输出模态选择器撤除**（当前无原生图像输出链路，保留只会误导；库字段与模型卡标签保留，本刀无 schema）。
+  - `ProviderModelsContent` 不再挂 `ModelFormSheet`：模型卡 / 行尾「设置」→ `onModelClick` 导航；模型页「手动添加」圆 → `onAddModelClick` 导航；远端挑选器 quick add 原样保留。
+  - `ProviderDetailScreen/Content` 去掉 `showAdd/showAddChange/onEditModel`，改两个导航回调；`ProviderDetailViewModel.onEditModel` 退役（`onAddModel` 保留给远端挑选器）。
+  - 删除 `component/ModelFormSheet.kt`；选择器迁 `component/ModelEditSections.kt`；新增 `component/ModelEditDiscardDialog.kt`。
+  - 接线：`SettingsNavEntries` 注册 `ModelEditRoute`；`ProviderModule` 注册 `ModelEditViewModel`；strings 增「基本信息 / 聊天参数 / 脏确认」，删输出模态与 `model_confirm`。
+- **影响逻辑**：手动新增/编辑模型改走独立子页；类型可改，改类型不自动修引用、也不拦保存（引用方失效由用户自行修正）；远端批量添加仍走挑选器；**无 schema、无清库、无数据迁移**。
+- **验证**：`:feature:provider:compileDebugKotlin` / `:app:compileDebugKotlin` / `:app:assembleDebug` / `:app:assembleRelease` 全绿；`:feature:provider:testDebugUnitTest` **33 例全绿**（新增 `ModelEditViewModelTest` 8 例 + `ModelEditContentLayoutTest` 3 例）；`lineGate` 硬门绿（新文件均 ≤300 行，`ModelEditScreen` 129 行）；release APK = `minechat-release-20261031-18-57.apk`。**已装机**：`ca772abf`（RMX3823 / Android 16 / SDK 36）`adb install -r` Success（同包覆盖，数据保留），启动 `MainActivity` pid 12517、无 FATAL；子页观感与返回/保存手感归用户真机验收。
+
 ## 2026-10-31 · 修：外网抓文档通道固化（class 代理端口 7890→7897 + 抓取器换 Python urllib），并补进路由
 
 - **触发**：查组件库文档时 `web_fetch` 报「非公网 IP」，我没有按 `ops.md §7` 自动改走本机 class 代理，直接回「抓不到」——用户斥「每次会话都记不住」。

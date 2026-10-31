@@ -25,6 +25,8 @@ class SessionRepositoryImpl(
     private val sessionDao: SessionDao,
     private val configDao: ConfigSnapshotDao,
     private val attachments: AttachmentRepository,
+    /** 事务边界：删会话 = 子树行 + config 行两件事，必须同生共死（`TransactionRunner` 同 MessageRepositoryImpl 先例）。 */
+    private val tx: TransactionRunner,
 ) : SessionRepository {
 
     override fun observeByAssistant(assistantId: String): Flow<List<ChatSession>> =
@@ -75,21 +77,34 @@ class SessionRepositoryImpl(
         configDao.upsert(next.toConfigRow(ConfigScope.SESSION, sessionId))
     }
 
-    override suspend fun delete(id: String) {
-        // 真会话化：删父会话级联删其子代理会话（消息随各自 FK 级联消失）
-        val children = sessionDao.childIds(id)
-        if (children.isNotEmpty()) sessionDao.deleteByIds(children)
-        sessionDao.deleteById(id)
-        configDao.deleteByIds(ConfigScope.SESSION.name, children + id)
-        // 整会话消息行随 FK 级联消失，其附件文件不随之消失（性能债务 #7）→ 差集清扫兜底
-        attachments.sweepOrphans()
-    }
+    /**
+     * 删会话（单条）：委托批量口，语义完全一致。
+     *
+     * @see delete
+     */
+    override suspend fun delete(id: String) = delete(listOf(id))
 
+    /**
+     * 删会话（单/多选共用）：**一个事务**里删完整棵会话子树 + 各自的 config 行。
+     *
+     * 子树 = 根 + 全部后代（`WITH RECURSIVE`）：`parent_session_id` 是软引用，没有 FK 可级联，
+     * 只删根会留下不可见的子代理/孙代会话与它们的消息。消息树由 `message.session_id` 的外键
+     * 递归级联带走，不需要逐条删。附件文件仍由差集清扫兜底（年龄闸门见 [AttachmentRepository]）。
+     */
     override suspend fun delete(ids: List<String>) {
         if (ids.isEmpty()) return
-        sessionDao.deleteByIds(ids)
-        configDao.deleteByIds(ConfigScope.SESSION.name, ids)
-        attachments.sweepOrphans()
+        val deleted = tx.run {
+            val subtree = ids.distinct()
+                .flatMap { sessionDao.subtreeIds(it) }
+                .distinct()
+            if (subtree.isEmpty()) return@run emptyList()
+            sessionDao.deleteByIds(subtree)
+            configDao.deleteByIds(ConfigScope.SESSION.name, subtree)
+            subtree
+        }
+        // 附件清扫是**删除后的尽力而为**：失败不能让「会话已删」这个事实回滚/报告失败
+        // （下一次启动还会再扫一次；差集判据本身可重入）。
+        if (deleted.isNotEmpty()) runCatching { attachments.sweepOrphans() }
     }
 
     override suspend fun setPinned(id: String, pinned: Boolean) {

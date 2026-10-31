@@ -21,6 +21,19 @@ interface SessionDao {
     suspend fun childIds(parentSessionId: String): List<String>
 
     /**
+     * 会话子树 id（含根）：删会话要连子代理会话、孙代一起删。
+     * `parent_session_id` 是软引用（无 FK），只删根会留下不可见的子会话行与它们的消息。
+     */
+    @Query(
+        "WITH RECURSIVE subtree(id) AS (" +
+            "SELECT id FROM session WHERE id = :rootId " +
+            "UNION " +
+            "SELECT s.id FROM session s JOIN subtree st ON s.parent_session_id = st.id" +
+            ") SELECT id FROM subtree",
+    )
+    suspend fun subtreeIds(rootId: String): List<String>
+
+    /**
      * 孤儿扫除（v36 行随消息存亡）：出生锚已指向不存在消息的子会话行整行删除
      * （消息随 FK 级联）。挂三个时机：删消息后 / resetAfter 后 / 启动对账。
      * 无锚行（origin_message_id IS NULL）不参与——直调面语义永生，同旧口径。

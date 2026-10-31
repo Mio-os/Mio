@@ -70,4 +70,14 @@ internal class ChatGenerationLauncher(
         val live = writer.liveFor(uiState.value.sessionId) ?: return
         jobs.remove(live.replyId)?.cancel()
     }
+
+    /**
+     * 删除会话用：取消该会话**全部**在飞生成并返回 Job 供调用方 join。
+     * 必须 join 后再删库——生成管线的取消分支会 `NonCancellable` 落半截内容，
+     * 不等它跑完就删行，迟到写会撞 FK（原 bug 的根因之一）。
+     */
+    fun cancelForSession(sessionId: String): List<Job> {
+        val tokens = writer.liveTokensFor(sessionId)
+        return tokens.mapNotNull { token -> jobs[token]?.also { it.cancel() } }
+    }
 }
