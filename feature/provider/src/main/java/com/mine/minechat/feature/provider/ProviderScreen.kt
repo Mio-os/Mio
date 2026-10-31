@@ -24,8 +24,9 @@ fun ProviderScreen(
         onDeleteConfirm = viewModel::onDeleteConfirm,
         onDismissDelete = viewModel::onDismissDelete,
         onAddClick = viewModel::onAddClick,
+        onFormatPick = viewModel::onFormatPick,
+        onDismissFormat = viewModel::onDismissFormat,
         onDismissCreate = viewModel::onDismissCreate,
-        onCreateTypeSelect = viewModel::onCreateTypeSelect,
         onCreateNameChange = viewModel::onCreateNameChange,
         onCreateConfirm = viewModel::onCreateConfirm,
     )

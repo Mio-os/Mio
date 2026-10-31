@@ -56,6 +56,8 @@ class RemoteModelRepositoryImpl(
         val models = withContext(Dispatchers.IO) {
             when (provider.type) {
                 ProviderType.OpenAI -> openAiModels(provider)
+                // 两种 OpenAI 端点共用同一个 /models 目录（Responses 只是另一个对话端点）
+                ProviderType.OpenAIResponses -> openAiModels(provider)
                 ProviderType.Claude -> claudeModels(provider)
                 ProviderType.Google -> geminiModels(provider)
             }

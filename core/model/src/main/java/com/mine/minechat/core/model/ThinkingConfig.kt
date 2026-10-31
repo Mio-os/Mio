@@ -21,6 +21,16 @@ import kotlinx.serialization.json.JsonPrimitive
 const val OPENAI_THINKING_TEMPLATE = "{\n  \"reasoning_effort\": \$think\n}"
 
 /**
+ * OpenAI **Responses** 默认模板：顶层 `reasoning.effort`（与 Chat Completions 的 `reasoning_effort` 不同键）。
+ *
+ * ⚠ 默认**不带** `summary`：`reasoning` 是 Responses 专属参数，非推理模型（如 gpt-4o）收到会 400。
+ * 「默认」档值为空 ⇒ effort 渲染成 null ⇒ 递归摘键 ⇒ 整个 `reasoning` 键不发送（deepMerge 会连空父对象一起摘）。
+ * 想要思考摘要的运动：自己在模板里加 `"summary": "auto"`（思考页支持自由编辑），
+ * 事件 `response.reasoning_summary_text.delta` 已接通。
+ */
+const val OPENAI_RESPONSES_THINKING_TEMPLATE = "{\n  \"reasoning\": {\n    \"effort\": \$think\n  }\n}"
+
+/**
  * Gemini 默认模板：嵌套 `generationConfig.thinkingConfig`（键位置由官方 `GenerationConfig` schema 定死）。
  *
  * `includeThoughts` 是**字面 true**（不随档位变）：思考链**始终**返回，档位只控强度。
@@ -56,6 +66,19 @@ const val CLAUDE_THINKING_TEMPLATE =
 /** OpenAI 兼容默认档位表：关闭（null）/ 低 / 中 / 高。 */
 val OPENAI_THINKING_LEVELS: List<ThinkingLevel> = listOf(
     ThinkingLevel("关闭", ""),
+    ThinkingLevel("低", "low"),
+    ThinkingLevel("中", "medium"),
+    ThinkingLevel("高", "high"),
+)
+
+/**
+ * OpenAI Responses 默认档位表：默认（null）/ 最小 / 低 / 中 / 高。
+ * 与 Chat Completions 的差别：首档叫「默认」而非「关闭」——`reasoning` 只能表达强度，
+ * 不发送即用模型自身默认（推理模型默认多为 medium）。
+ */
+val OPENAI_RESPONSES_THINKING_LEVELS: List<ThinkingLevel> = listOf(
+    ThinkingLevel("默认", ""),
+    ThinkingLevel("最小", "minimal"),
     ThinkingLevel("低", "low"),
     ThinkingLevel("中", "medium"),
     ThinkingLevel("高", "high"),
@@ -156,6 +179,8 @@ data class ThinkingConfig(
  */
 fun ProviderType.defaultThinking(): ThinkingConfig = when (this) {
     ProviderType.OpenAI -> ThinkingConfig(OPENAI_THINKING_TEMPLATE, OPENAI_THINKING_LEVELS, 0)
+    ProviderType.OpenAIResponses ->
+        ThinkingConfig(OPENAI_RESPONSES_THINKING_TEMPLATE, OPENAI_RESPONSES_THINKING_LEVELS, 0)
     ProviderType.Google -> ThinkingConfig(GOOGLE_THINKING_TEMPLATE, GOOGLE_THINKING_LEVELS, 0)
     ProviderType.Claude -> ThinkingConfig(CLAUDE_THINKING_TEMPLATE, CLAUDE_THINKING_LEVELS, 0)
 }

@@ -21,9 +21,12 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
 /**
  * 单选候选项行：
- * 行首首字圆头像（[AvatarCircle]）+ 名称 + 行尾 [RadioButton] 单选圆圈
+ * 行首首字圆头像（[AvatarCircle]）+ 名称（可选副标题）+ 行尾 [RadioButton] 单选圆圈
  * （选中 = 圆圈中心标记，非对勾）。整行可点，[onClick] 的提交语义由调用方
  * 自定义——点行暂选后「确定」提交（Tavern 绑定）或点选即生效（本地工具绑定）皆适用。
+ *
+ * [subtitle] 非空时名称下方补一行灰字（如协议名后面的端点说明）——用于「两个选项名字很像、
+ * 必须解释差异」的场合（OpenAI Chat Completions vs OpenAI Responses）。
  */
 @Composable
 fun EntityOptionRow(
@@ -31,6 +34,7 @@ fun EntityOptionRow(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
 ) {
     Row(
         modifier = modifier
@@ -45,13 +49,23 @@ fun EntityOptionRow(
             text = name.trim().take(1).ifBlank { "?" },
             size = Dimens.entityOptionRowAvatarSize,
         )
-        Text(
-            text = name,
-            style = MaterialTheme.typography.bodyLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = name,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         RadioButton(selected = selected, onClick = null)
     }
 }

@@ -35,8 +35,10 @@ import com.mine.minechat.feature.assistant.component.ThinkingTemplateSection
 import java.util.Locale
 import org.koin.androidx.compose.koinViewModel
 
-/** 三页签顺序（= 协议展示顺序，与提供商页类型下拉同序）。 */
-private val ThinkingTabs = listOf(ProviderType.OpenAI, ProviderType.Google, ProviderType.Claude)
+/** 四页签顺序（= 协议展示顺序，与提供商页类型顺序同序）。 */
+private val ThinkingTabs = listOf(
+    ProviderType.OpenAI, ProviderType.OpenAIResponses, ProviderType.Google, ProviderType.Claude,
+)
 
 /**
  * 思考子页（模型配置·参数设置入口）：**按 API 协议分三个页签**（OpenAI / Gemini / Claude），
@@ -159,6 +161,7 @@ private fun ColumnScope.ThinkingTabBody(
 /** 页签名 = 协议展示名（feature 间禁止互依赖，故此处本地映射，文案与提供商页一致）。 */
 private fun providerTabLabel(type: ProviderType): String = when (type) {
     ProviderType.OpenAI -> "OpenAI"
+    ProviderType.OpenAIResponses -> "OpenAI Responses"
     ProviderType.Google -> "Gemini"
     ProviderType.Claude -> "Claude"
 }

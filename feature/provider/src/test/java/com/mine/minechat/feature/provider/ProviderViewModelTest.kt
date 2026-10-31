@@ -107,17 +107,33 @@ class ProviderViewModelTest {
     }
 
     @Test
+    fun `点加号先出格式弹层，选完才进名称弹窗`() = runTest {
+        val repo = FakeProviderRepository()
+        val vm = ProviderViewModel(repo)
+        subscribe(vm)
+
+        vm.onAddClick()
+        assertTrue(vm.uiState.value.showFormatSheet, "第一步必须是底部格式弹层")
+        assertFalse(vm.uiState.value.showCreateDialog, "选格式之前不该出现名称弹窗")
+
+        vm.onFormatPick(ProviderType.OpenAIResponses)
+        assertFalse(vm.uiState.value.showFormatSheet)
+        assertTrue(vm.uiState.value.showCreateDialog)
+        assertEquals(ProviderType.OpenAIResponses, vm.uiState.value.createType)
+    }
+
+    @Test
     fun `创建空白名拦截合法名trim并回填格式默认连接`() = runTest {
         val repo = FakeProviderRepository()
         val vm = ProviderViewModel(repo)
         subscribe(vm)
         vm.onAddClick()
+        vm.onFormatPick(ProviderType.Google)
         vm.onCreateNameChange("   ")
         vm.onCreateConfirm()
         assertTrue(repo.upserts.isEmpty(), "空白名不落库")
         assertTrue(vm.uiState.value.showCreateDialog, "弹窗保持打开")
         vm.onCreateNameChange("  GPT  ")
-        vm.onCreateTypeSelect(ProviderType.Google)
         vm.onCreateConfirm()
         val saved = repo.upserts.single()
         assertEquals("GPT", saved.name)

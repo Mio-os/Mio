@@ -39,6 +39,7 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
     ) { providers, dialog ->
         ProviderUiState(
             providers = providers,
+            showFormatSheet = dialog.showFormatSheet,
             showCreateDialog = dialog.show,
             createType = dialog.type,
             createName = dialog.name,
@@ -89,18 +90,23 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
         dialogState.update { it.copy(showDelete = false) }
     }
 
-    /** 右上角 + ：打开新建弹窗。 */
-    fun onAddClick() = dialogState.update { it.copy(show = true) }
+    /** 右上角 + ：打开**底部格式弹层**（第一步）。 */
+    fun onAddClick() = dialogState.update { it.copy(showFormatSheet = true) }
 
-    /** 关闭新建弹窗并重置表单。 */
+    /** 底部弹层选定格式 → 转名称弹窗（格式已定型）。 */
+    fun onFormatPick(type: ProviderType) = dialogState.update {
+        it.copy(showFormatSheet = false, show = true, type = type)
+    }
+
+    /** 关掉格式弹层 = 放弃新建。 */
+    fun onDismissFormat() = dialogState.update { it.copy(showFormatSheet = false) }
+
+    /** 关闭名称弹窗并重置表单。 */
     fun onDismissCreate() {
         dialogState.value = DialogState()
     }
 
-    /** 弹窗内选类型。 */
-    fun onCreateTypeSelect(type: ProviderType) = dialogState.update { it.copy(type = type) }
-
-    /** 弹窗内改名称。 */
+    /** 名称弹窗内改名称。 */
     fun onCreateNameChange(name: String) = dialogState.update { it.copy(name = name) }
 
     /** 弹窗「创建」：写入 Room，再关闭弹窗。 */
@@ -125,6 +131,7 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
 }
 
 private data class DialogState(
+    val showFormatSheet: Boolean = false,
     val show: Boolean = false,
     val type: ProviderType = ProviderType.OpenAI,
     val name: String = "",

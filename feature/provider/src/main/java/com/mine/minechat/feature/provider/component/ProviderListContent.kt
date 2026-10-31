@@ -60,8 +60,9 @@ internal fun ProviderListContent(
     onDeleteConfirm: () -> Unit,
     onDismissDelete: () -> Unit,
     onAddClick: () -> Unit,
+    onFormatPick: (ProviderType) -> Unit,
+    onDismissFormat: () -> Unit,
     onDismissCreate: () -> Unit,
-    onCreateTypeSelect: (ProviderType) -> Unit,
     onCreateNameChange: (String) -> Unit,
     onCreateConfirm: () -> Unit,
 ) {
@@ -100,7 +101,8 @@ internal fun ProviderListContent(
         onDeleteConfirm = onDeleteConfirm,
         onDismissDelete = onDismissDelete,
         onDismissCreate = onDismissCreate,
-        onCreateTypeSelect = onCreateTypeSelect,
+        onFormatPick = onFormatPick,
+        onDismissFormat = onDismissFormat,
         onCreateNameChange = onCreateNameChange,
         onCreateConfirm = onCreateConfirm,
     )
@@ -179,23 +181,31 @@ private fun ProviderMenuSheet(
     )
 }
 
-/** 新建对话框 + 删除确认弹窗挂载（开关都在 uiState）。 */
+/** 新建两步（底部格式弹层 → 名称弹窗）+ 删除确认弹窗挂载（开关都在 uiState）。 */
 @Composable
 private fun ProviderListDialogs(
     uiState: ProviderUiState,
     onDeleteConfirm: () -> Unit,
     onDismissDelete: () -> Unit,
     onDismissCreate: () -> Unit,
-    onCreateTypeSelect: (ProviderType) -> Unit,
+    onFormatPick: (ProviderType) -> Unit,
+    onDismissFormat: () -> Unit,
     onCreateNameChange: (String) -> Unit,
     onCreateConfirm: () -> Unit,
 ) {
+    if (uiState.showFormatSheet) {
+        ProviderFormatSheet(
+            selected = uiState.createType,
+            onSelect = onFormatPick,
+            onDismiss = onDismissFormat,
+        )
+    }
+
     if (uiState.showCreateDialog) {
         ProviderCreateDialog(
             type = uiState.createType,
             name = uiState.createName,
             canSubmit = uiState.canCreate,
-            onTypeSelect = onCreateTypeSelect,
             onNameChange = onCreateNameChange,
             onDismiss = onDismissCreate,
             onConfirm = onCreateConfirm,
@@ -241,7 +251,8 @@ private fun ProviderListContentPreview() {
             onDismissDelete = {},
             onAddClick = {},
             onDismissCreate = {},
-            onCreateTypeSelect = {},
+            onFormatPick = {},
+            onDismissFormat = {},
             onCreateNameChange = {},
             onCreateConfirm = {},
         )

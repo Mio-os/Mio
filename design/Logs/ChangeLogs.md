@@ -6,6 +6,20 @@
 - **影响逻辑**：纯文档规约，零代码、零 schema、零装机。后续会话遇 `web_fetch` 非公网 IP 会先走 7897 代理抓一手文档，而不是当「抓不到」。
 - **验证**：经 7897 实抓 7 份文档全 `200`（Sonner API / notistack API / krumb README / WinUI InfoBar / Compose M3 Snackbar 指南 / SnackbarHostState 参考 / pub.dev `elegant_toast`）。
 
+## 2026-10-31 · 新：接入 OpenAI Responses API（第四种提供商格式）+ 提供商新建改「底部格式弹层 → 名称弹窗」
+
+- **用户令**：先把 Responses 接口做完（先用 Clash 抓官方格式），再让提供商点加号弹底部四档格式选择。
+- **抓文档**（走本机代理，ops.md §7）：`openai-openapi` 一手 schema（4.2MB）+ 官方流式指南，逐条核对语义事件、`input[]` 项类型、工具项、usage 字段。
+- **协议实现**（`core:network/chat/OpenAiResponsesStreamFormat.kt`，15 例契约单测）：
+  - 请求：`POST /responses`，`input[]`（system/user/assistant 消息项 + `function_call` 工具调用项 + `function_call_output` 工具结果项）、扁平 `tools`（name 与 type 同级）、`store:false` 无状态全量回放、`max_output_tokens`；
+  - 流式：`response.output_text.delta`→正文、`response.reasoning_summary_text.delta`/`reasoning_text.delta`→思考、`response.completed`/`incomplete`→Done（**无 `[DONE]` 哨兵**）、`error`/`response.failed`→Failed；
+  - 工具：`output_index` 归槽，`output_item.added` 起槽 → `function_call_arguments.delta` 拼参 → `done` 整串覆盖（分片丢失也能自愈）；
+  - usage：`response.usage.input_tokens/output_tokens/input_tokens_details.cached_tokens`。
+- **接线**：`ProviderType` 加 `OpenAIResponses`（默认 `https://api.openai.com/v1` + `/responses`）；`Auth`（Bearer）/ `ChatStreamRepositoryImpl.formatOf` / `RemoteModelRepositoryImpl`（复用 `/models`）/ `ThinkingConfig.defaultThinking`（`reasoning.effort`，默认档整键摘除——非推理模型收到 `reasoning` 会 400，故默认不带 `summary`）/ 思考页四页签 全部补齐。**加枚举值不清库**（库内存的是枚举名字符串，未知值回落 OpenAI）。
+- **提供商新建改两步**（用户令，与语音页同构）：点加号 → **底部格式弹层**（`ProviderFormatSheet`：四档 + 每档副标题说明端点与定位）→ 名称弹窗（回显只读格式行）。`EntityOptionRow` 增可选 `subtitle`（两次法则上提，语音/提供商两处共用）。
+- **影响逻辑**：新建提供商多一步选格式；原「分段三选一」从弹窗移到底部弹层；`ProviderUiState` 增 `showFormatSheet`；VM `onCreateTypeSelect` 退役，改 `onFormatPick` / `onDismissFormat`。已有提供商零影响（类型不变）。
+- **验证**：`:core:network:testDebugUnitTest` 绿（新增 15 例 + 存量全绿，`ExtraBodyReservedKeyTest`/`ThinkingWireBodyTest` 的分派表补齐四档）；`:feature:provider:testDebugUnitTest` **22 例**（+1 两步流程）；`:app:compileDebugKotlin` 绿；`lineGate` 绿（AssistantThinkingScreen 曾 203 行，压回 200 以内）。**未装机**：真机跑一轮 Responses 对话归用户验。
+
 ## 2026-10-31 · 修：语音新建改为「底部弹层选协议 → 名称弹窗」两步（不是中间弹窗）
 
 - **用户纠正**：点加号应该是**底部弹层**选协议（OpenAI 兼容 / 小米 MiMo），选完再输入名称——上一版做成了 AlertDialog 内嵌分段行。

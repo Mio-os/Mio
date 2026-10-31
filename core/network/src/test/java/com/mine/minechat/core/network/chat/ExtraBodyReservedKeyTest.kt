@@ -40,6 +40,7 @@ class ExtraBodyReservedKeyTest {
     private fun bodyOf(type: ProviderType, extraBody: JsonObject?): JsonObject {
         val format = when (type) {
             ProviderType.OpenAI -> OpenAiStreamFormat
+            ProviderType.OpenAIResponses -> OpenAiResponsesStreamFormat
             ProviderType.Google -> GeminiStreamFormat
             ProviderType.Claude -> ClaudeStreamFormat
         }

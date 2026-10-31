@@ -69,6 +69,7 @@ class ChatStreamRepositoryImpl(
     /** 按 provider 类型分派原生格式实现。 */
     private fun formatOf(type: ProviderType): ChatStreamFormat = when (type) {
         ProviderType.OpenAI -> OpenAiStreamFormat
+        ProviderType.OpenAIResponses -> OpenAiResponsesStreamFormat
         ProviderType.Claude -> ClaudeStreamFormat
         ProviderType.Google -> GeminiStreamFormat
     }

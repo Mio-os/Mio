@@ -35,7 +35,9 @@ internal object Auth {
      * 属历史踩坑（此前每处手写 trim 正因如此，现收口于此）。
      */
     fun headers(provider: Provider): Map<String, String> = when (provider.type) {
-        ProviderType.OpenAI -> mapOf("Authorization" to "Bearer ${provider.apiKey.trim()}")
+        ProviderType.OpenAI,
+        ProviderType.OpenAIResponses,
+        -> mapOf("Authorization" to "Bearer ${provider.apiKey.trim()}")
         ProviderType.Claude -> mapOf(
             "x-api-key" to provider.apiKey.trim(),
             "anthropic-version" to ANTHROPIC_VERSION,
