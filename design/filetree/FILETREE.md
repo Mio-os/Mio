@@ -871,10 +871,11 @@ MineChat/  (D:\Mine\MineChat)
 │       │       ├── VoiceViewModelTest.kt · 14 例（两页签分流 / 落名称与空模型 / 补默认基址与路径 / **点加号 ASR 先出协议弹层、选完才进名称弹窗** / **TTS 单协议直接进名称弹窗** / **选小米 MiMo 后按小米默认地址与路径落库** / 新建后抛 id / 消费后清空 / 保留已有 / 方向不串 / 空名不建 / 删除定位 / 删除展示可读名 / 初始空态）
 │       │       └── component/VoiceScreenLayoutTest.kt · **Compose 布局冒烟 6 例**（Robolectric/JVM，详情页 TTS/ASR/空态/载入态 + 列表页有数据/空态）：只 `setContent`+`waitForIdle`，抓布局期约束违反（双层滚动/无限高度测量）；**不点不测外观**，与 UI 禁区不冲突。有效性已验证：注回双层滚动 ⇒ 2/6 红
 │
-├── core/                           · ④ 横向共享层（15 子模块：model / domain / database / datastore / network / tools / knowledge / workenv / audio / memory / repository / backup / designsystem / renderengine / highlight）
+├── core/                           · ④ 横向共享层（16 子模块：model / domain / session / database / datastore / network / tools / knowledge / workenv / audio / memory / repository / backup / designsystem / renderengine / highlight）
 │   ├── model/                      · 领域模型（纯 Kotlin · java-library，零 Android 依赖）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── src/main/java/com/mine/minechat/core/model/
+│   │       ├── session/SessionEvent.kt · 会话事件信封（seq/ts/sessionId/type/payload + SessionEventDraft + SessionEventTypes 常量 + TurnEndReason 三态；信封式 = 跨版本可读，见 design/功能/Agent运行时/方案.md）
 │   │       ├── ColorMode.kt        · 颜色模式枚举（System/Light/Dark）
 │   │       ├── CustomTheme.kt      · 自定义主题（id/名称/色数模式 ThemeColorMode/规范 ThemeSpec/风格 ThemeVariant（仅一色）/种子色列表/对比度 contrastLevel + 明暗两套 48 槽冻结色板，@Serializable；含创建模板工厂）
 │   │       ├── CustomFontGroup.kt · 自定义字体组（id/名称/latinPath 英文槽/cjkPath 中文槽，@Serializable）
@@ -1004,7 +1005,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── session/             · 任意会话生成与结算（包 com.mine.minechat.core.domain.session；子代理 = 隐藏普通会话）
 │   │   │   │   ├── SessionTurnService.kt · 按会话 id 启动/取消一轮的抽象：SessionTurnRequest（input parts、可选 modelId、首响/轮间/delta/终局回调）+ SessionTurnResult（messageId/parts/usage/COMPLETED·ABORTED·FAILED/error；text 只取 Text 块）
 │   │   │   │   ├── SessionRuntime.kt · 工具执行时的会话事实（resolveSessionRuntime）：优先 AgentSessionContext.sessionId，回退 ChatSelection.selectedSessionId；按 session.assistantId 取助手，config 缺快照才 SessionConfig.of(assistant)；供 KnowledgeTool / WorkEnvToolContext / ImageGenTool 统一读会话配置，不读全局选中
-│   │   │   │   └── SubagentSettlement.kt · 子代理终局 → 直接父级 AgentEvent：完成/停止/失败都投；完成与停止带报告帧，空停止/空完成转 FAILED；只带最终正文，思考与工具过程不跨层
+│   │   │   │   ├── SubagentSettlement.kt · 子代理终局 → 直接父级 AgentEvent：完成/停止/失败都投；完成与停止带报告帧，空停止/空完成转 FAILED；只带最终正文，思考与工具过程不跨层
+│   │   │   │   └── SessionLog.kt · 事件日志读写口（SessionLogSink 写「绝不抛/非阻塞/允许丢」+ SessionLogSource 读 + NoopSessionLogSink；M0 = design/功能/Agent运行时/方案.md）
 │   │   │   ├── toolloop/            · 工具循环预算（包 com.mine.minechat.core.domain.toolloop；自 feature:chat 下沉，消费 task 压缩引擎 + 仓库设置接口 → design/功能/工具循环预算/方案.md）
 │   │   │   │   ├── ToolLoopBudget.kt · 轮间预算纯函数（object）：估算器（增量优先 = 上轮真实 prompt+completion + 新增结果折算；chars/3 兜底）+ 触发线（窗口×0.8）+ **纯 token 量纲（2026-10-28：KEEP_PAIRS=3 / TAIL_MESSAGES=8 两条「按条数」闸已退役）——RETAIN_RATIO=0.16（尾部逐字保留 = 窗口 16%，对齐 DSH compaction-basic）+ KEEP_LAST_TOOL_RESULT=1（协议安全底线，非内容预算）+ retainTokens / messageTokens** + 上下文超限错误关键词判别（三家文案并集）；动作编排在 feature:chat ChatGenerationRunner
 │   │   │   │   └── ToolLoopCompactor.kt · 轮间瘦身（宿主 runner lazy 内联装配 ContextCompressor 超时 120s）：shrinkIfNeeded 两段式编排（清旧 → 仍越线 → 前缀摘要压缩，失败降级只清不压绝不阻塞生成）+ **清旧改为按 token 预算逐级放开**（2026-10-28：先留最后一条结果，仍越线就再放掉一条，清到线下或无可清；守 MAX_CLEAR_ROUNDS=8 防病态链死循环）+ recoverFromOverflow（溢出恢复不判线直接清+压，需 windowTokens）+ 纯函数组 clearOldToolResults（只换 tool 结果文本为占位符，配对/nativeBlocks 一概不碰）/ splitForCompact（internal，**自链尾按 token 累加选边界**〔原按条数〕+ 保尾整对不切 + system 永不动）/ assembleCompacted；摘要模型 = 会话 config 快照（runner 显式传入）优先，否则聊天模型，**摘要目标经 CompressionPlanner.targetTokensFor(折叠区÷压缩比) 与会话级同源**（原自写 `?: 800` 缺省值已铲除）；in-loop 纯内存不动 DB；探针线经 MineLog（随迁移自直连 android.Log 换芯）
@@ -1216,6 +1218,17 @@ MineChat/  (D:\Mine\MineChat)
 │   │           └── card/
 │   │               ├── gen_card_golden.py · golden 基准生成器：合成真实 PNG（tEXt/zTXt/iTXt × ccv3 优先/坏块回落/IEND 后诱饵忽略）与 JSON（BOM/V1/V2/V3/dict 形 entries/position 怪癖）卡文件，调 st_pipeline/loader.load_card() 全链解析 + norm_card_entry + regex norm 产出期望（存储强转规则 = CharacterCardAssetMapper 镜像）（重新生成 = python 本文件）
 │   │               └── card_golden.json · golden 基准数据（Python 产出，含合成文件字节 base64，Kotlin 测试经 classpath 资源读取）
+│   ├── session/                    · 会话事件日志（M0；Kotlin JVM · java-library，依赖 core:model + core:domain，零 Room/Android）
+│   │   ├── build.gradle.kts        · [构建配置·不展开]
+│   │   ├── src/main/java/com/mine/minechat/core/session/
+│   │   │   ├── JsonlSessionLog.kt  · 写入实现：单写者（UNLIMITED Channel + 单消费者）+ seq 分配 + 行序=事实序 + 16MB 分段滚动（`<sid>.<n>.jsonl`，seq 不重置）+ 失败吞掉只记 W
+│   │   │   ├── FileSessionLogSource.kt · 读取实现：多段归并按 seq 排序 + 坏行跳过（绝不抛）+ 快照读
+│   │   │   ├── PromptSnapshotStore.kt · prompt 快照内容寻址（sha256；>8KB 走 gzip；同内容幂等去重；读失败 null）
+│   │   │   ├── PromptCodec.kt      · List<PromptMessage> → 稳定 JSON（只抽协议无关列；编码稳定是 M0 重放等价判据）
+│   │   │   └── SessionRecorder.kt  · 事件表唯一入口（turn/step/prompt/tool/assistant 八法）+ Noop 空实现
+│   │   └── src/test/java/com/mine/minechat/core/session/
+│   │       ├── SessionLogTest.kt   · 11 例（顺序/多会话/坏行/滚动/续号/关闭后丢弃/快照往返/gzip/去重/缺快照/重放等价）
+│   │       └── RecorderTest.kt     · 4 例（编码稳定/事件序列/大结果不内联/Noop 零副作用）
 │   ├── database/                   · Room 持久化（Android library · 依赖 Room + ksp）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（**无 androidTest / 不导出 schema**；无迁移链与 `schemas/`，清库重建是唯一升级路径）
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）

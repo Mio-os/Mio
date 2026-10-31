@@ -1,3 +1,18 @@
+## 2026-11-01 · 新建 `core:session` 事件日志（M0 数据层落地，15 例绿）
+
+- **触发**：用户令「创建任务开始吧」；目标 = Agent 运行时骨架 M0（先让行为可重放），权威源 = `design/功能/Agent运行时/方案.md`（D1–D9）。
+- **新增模块** `:core:session`（Kotlin JVM `java-library`，依赖 core:model + core:domain，**零 Room / 零 Android**，JVM 全链路可测）：
+  - `JsonlSessionLog` — 写实现：UNLIMITED Channel + **单消费者**（行序 = 事实序）+ seq 由写者分配 + 16MB 分段滚动（`<sid>.<n>.jsonl`，seq 不重置）+ 失败吞掉只记 W（日志是旁路，不得拖垮生成）。
+  - `FileSessionLogSource` — 读实现：多段归并按 seq 排序 + **坏行跳过绝不抛** + 快照读。
+  - `PromptSnapshotStore` — prompt 快照内容寻址（sha256、>8KB gzip、同内容幂等去重、读失败 null）。
+  - `PromptCodec` — `List<PromptMessage>` → **稳定 JSON**（只抽协议无关列；编码稳定 = M0 重放等价判据）。
+  - `SessionRecorder` — 事件表唯一入口（turn/step/prompt/tool/assistant 八法）+ `Noop`（未装配 = 零开销）。
+- **数据层新增**：`core:model/session/SessionEvent.kt`（信封式事件 + Draft + 类型常量 + 终局原因三态）、`core:domain/session/SessionLog.kt`（`SessionLogSink` 写口 / `SessionLogSource` 读口 / Noop）。
+- **台账/文档**：`settings.gradle.kts` include；`architecture.md` 新增 **§12** + 子模块数 14→15 + 依赖图一行；`CLAUDE.md` 模块数同步；FILETREE 新增模块区 + 两处新文件；待办 **#61** 立案（M0 开工）。
+- **验收**：`:core:session:test` **15 例 0 失败**（SessionLogTest 11 + RecorderTest 4）；`lineGate` 硬门绿。
+- **未做（M0 剩余）**：Runner 埋点 + DI 接入 —— 当前 `SessionLogSink` **未被任何生产路径装配** ⇒ 生成链路零行为变化，`filesDir/session-log/` 尚未写入。
+- **影响什么逻辑**：新增独立模块；现有生成/落库/渲染零改动。
+
 ## 2026-11-01 · 清除装机包历史 APK 存档（88 个 / 833.6 MB，纯产物清理）
 
 - **触发（用户令）**：`装机包/` 三周堆积 88 个历史 release APK 共 833.6 MB，要求「全部清除」。
