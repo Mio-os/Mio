@@ -8,12 +8,13 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ime
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -25,7 +26,8 @@ import com.mine.minechat.core.designsystem.theme.Dimens
  * 重组——ComposerBar 同款口径），键盘弹出即沉降隐藏（编辑时键盘独占底部），收起浮回。
  * 内容避让不在此层——宿主滚动容器自持 `Dimens.segmentTabClearance` 底距（见骨架 KDoc 规约）。
  *
- * 自 [SettingsTabsPage.kt] 拆出独立成件（守单文件 300 行硬门），行为逐字不变。
+ * 只做排布与透传：**位置**（[position]）与**位置的第二写入口**（[pillDragModifier]）都由骨架给，
+ * 本件不产生任何状态。
  */
 @Composable
 internal fun BoxScope.TabsBottomBar(
@@ -34,11 +36,10 @@ internal fun BoxScope.TabsBottomBar(
     onTabSelect: (Int) -> Unit,
     leading: (@Composable () -> Unit)?,
     trailing: (@Composable () -> Unit)?,
-    /**
-     * 连续翻页进度（手指拖动时非 null，其余时刻为 null）——透传给 [SegmentTabRow.progress]，
-     * 让它实时跟随内容；null 时药丸回到原有的点击弹簧动画。
-     */
-    progress: Float? = null,
+    /** 唯一位置（翻页器宿主给；null = 药丸自己按 [selectedTab] 跟随）。 */
+    position: State<Float>? = null,
+    /** 气泡横拖（翻页器宿主给 `scrollable`）；空 = 不接手势。 */
+    pillDragModifier: Modifier = Modifier,
 ) {
     val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     AnimatedVisibility(
@@ -60,7 +61,8 @@ internal fun BoxScope.TabsBottomBar(
                 tabs = tabs,
                 selected = selectedTab,
                 onSelect = onTabSelect,
-                progress = progress,
+                position = position,
+                dragModifier = pillDragModifier,
                 // 动态撑开（用户令「别写死」）：左右各留 pageSideInset 屏幕边距（与页面内容对齐），
                 // 药丸在该范围内撑满、分段等分；底边距 segmentTabBottomMargin（人因学：12dp 贴底
                 // 被用户判「太低」，28dp 脱离拇指遮挡区、悬浮感成立）；浮于手势条上方
@@ -78,7 +80,8 @@ internal fun BoxScope.TabsBottomBar(
                     tabs = tabs,
                     selected = selectedTab,
                     onSelect = onTabSelect,
-                    progress = progress,
+                    position = position,
+                    dragModifier = pillDragModifier,
                     modifier = Modifier.weight(1f),
                 )
                 trailing?.invoke()

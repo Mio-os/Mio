@@ -1,6 +1,10 @@
 package com.mine.minechat.core.designsystem.component
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,16 +14,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -33,10 +38,16 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
  * 与 [SettingsPage]（整页单滚动）同族互补：需要「页签固定，各页签独立滚动」时用本骨架
  * （预设详情 / 预设条目编辑 / 世界书条目编辑 / 知识库详情 / 工作环境详情五页共用，两次法则上提）。
  *
- * **真·左右翻页器模式（2026-10-27 用户令）**：[swipeable] = true 时页签分发换 HorizontalPager
- * （横拖跟手 / 药丸动画翻页 / 视口恒定），首个消费者 = 全局配置页；手势红线见本参数 KDoc，
- * 同步协议（快速连点不反转点击意图）见 [SwipeTabSync]。
- * 底部页签条实现体 [TabsBottomBar] 同日拆至独立文件（守单文件 300 行硬门），行为逐字不变。
+ * **一个位置，两种写入（2026-10-30 重写，旧「拖动一套 / 点击一套」作废）**：
+ * 翻页器模式下 **`pagerState` 就是唯一位置**（`currentPage + currentPageOffsetFraction`）——
+ * 内容按它排布，底部药丸也读它；点击药丸 = 给同一位置下达「移动到该页」的任务
+ * （`animateScrollToPage`），横拖页面或横拖药丸 = 直接写位置（1:1 跟手）。
+ * 因此**不存在「等落定才动」**，也不存在两段动画交接；药丸的拉伸形变由位置速度派生，
+ * 三种输入得到同一种身体感（公式见 [SegmentTabMath]）。
+ *
+ * **快速连点契约**（2026-10-27 修「卡手」）：`selectedTab` 仍是语义事实源，回写**只认手势造成的
+ * 落定**——判定归 [SwipeTabSync]（药丸点击作废悬挂手势，程序化翻页的过路落定静默）。
+ * 该闸只管语义态，不参与视觉：指示器早就直接读位置了。
  *
  * **2026-10-07 批一（用户拍板底部化）**：页签条自「调用方 content 首行自放」迁至底部。
  * **同日批二修正（用户反馈「覆盖型不对」）**：Scaffold bottomBar 槽位型（压矮内容区，
@@ -92,14 +103,16 @@ fun SettingsTabsPage(
      * 当前屏整幅移出、新屏贴边整幅跟进，两屏同速同向、无淡化）；可显式改
      * [TabContentTransition.SharedAxisX]（含蓄版）/ [TabContentTransition.FadeThrough]（穿透）/
      * [TabContentTransition.Fade] / [TabContentTransition.None]。
+     * 翻页器模式（[swipeable]）下本参数不参与（无 AnimatedContent 层）。
      */
     contentTransition: TabContentTransition = TabContentTransition.Slide,
     /**
      * **真·左右翻页器模式（2026-10-27 用户令「我也要左右翻页器」）**：true 且页签形态
      * （`tabs != null`）时，页签内容分发由 `AnimatedContent` 换成 `HorizontalPager`——
-     * 手指横拖跟手、松手按物理回弹/吸附，点底部药丸 = 动画翻页；**视口高度恒定**
+     * 横拖跟手、松手按物理回弹吸附，点底部药丸 = 同一位置被动画送过去；**视口高度恒定**
      * （页签高度差再大也不产生任何收放动画），每页各自独立竖滚（本骨架「页签内滚」语义）。
-     * 此时 [contentTransition] 不参与（无 AnimatedContent 层）；单页形态下本参数无意义。
+     * **气泡本体也可横拖**：骨架把 `Modifier.scrollable(pagerState)` 交给药丸，
+     * 于是上下两处是**同一个位置的两个写入口**，一一对应。
      *
      * **手势仲裁红线**：Pager 参与横向拖动仲裁——**含多行输入框（CursorFollowTextField
      * 框内竖滚）的页面禁用本模式**，否则框内垂直拖动被抢走（2026-10-25 McpServerDetail
@@ -108,11 +121,6 @@ fun SettingsTabsPage(
      *
      * 内容仍须「按页签可寻址」：[content] 回调入参 = 该页自己的字号——Pager 逐页惰性组合，
      * 两页天然各自渲染自己的数据，无 AnimatedContent 双副本问题。
-     *
-     * **快速连点契约（2026-10-27 修）**：`animateScrollToPage` 被后一击取消时会短暂
-     * `isScrollInProgress=false` 且 `settledPage` 抖动，**该过路落定不得被当成用户意图回写页签**
-     * （旧版即在此反转点击意图 ⇒ 药丸反向弹、页面被拽回 = 用户报的「卡手」）。判定归 [SwipeTabSync]：
-     * 只认手势造成的落定，药丸点击作废悬挂的手势标记。
      */
     swipeable: Boolean = false,
     /**
@@ -131,12 +139,41 @@ fun SettingsTabsPage(
     val topAppBarState = rememberSettingsTopAppBarState()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(topAppBarState)
 
-    // 手指拖动中的连续进度（`currentPage + offsetFraction`）；null = 未在拖动。
-    // 只在 swipeable 模式下由 SwipeableTabsContent 往里写，其余路径恒 null ⇒ 药丸走原有的点击弹簧动画。
-    //
-    // 为什么用 mutableStateOf 而不是直接读 pagerState：pagerState 归 SwipeableTabsContent 私有
-    // （见其 onProgress KDoc）。骨架只持这一个 Float，重组范围仅限于 TabsBottomBar 那一小块。
-    var swipeProgress by remember { mutableStateOf<Float?>(null) }
+    // ── 唯一位置源 ──
+    // 翻页器模式：位置 = pagerState 的连续坐标。内容按它排布，底部药丸也读它（同源，无先后）。
+    // 非翻页器模式：null ⇒ 药丸自己把 selectedTab 送过去（还是同一个量，只是组件自持）；
+    // 纯点击页面的差分动画因此也只有一个来源。
+    val pagerState = if (swipeable && tabs != null) {
+        rememberPagerState(initialPage = selectedTab, pageCount = { tabs.size })
+    } else {
+        null
+    }
+    val tabPosition = pagerState?.let { state ->
+        remember(state) { derivedStateOf { state.currentPage + state.currentPageOffsetFraction } }
+    }
+    val sync = remember { SwipeTabSync() }
+    // 气泡横拖 = 位置的第二个写入口：同一个 ScrollableState（内容 1:1 跟着走）+ Pager 自己的吸附物理。
+    // 拖拽起止用自有 interactionSource 记进同步闸，落定照常回写页签（与内容横拖同一条路）。
+    val pillDragModifier = if (pagerState != null) {
+        val flingBehavior = PagerDefaults.flingBehavior(pagerState)
+        val pillInteractions = remember { MutableInteractionSource() }
+        LaunchedEffect(pillInteractions, sync) {
+            pillInteractions.interactions.collect { interaction ->
+                when (interaction) {
+                    is DragInteraction.Stop, is DragInteraction.Cancel -> sync.onDragEnd()
+                    else -> Unit
+                }
+            }
+        }
+        Modifier.scrollable(
+            state = pagerState,
+            orientation = Orientation.Horizontal,
+            flingBehavior = flingBehavior,
+            interactionSource = pillInteractions,
+        )
+    } else {
+        Modifier
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -177,20 +214,15 @@ fun SettingsTabsPage(
                 if (tabs == null) {
                     // 单页形态：逐字保持旧行为（无动画、无额外容器）
                     content(selectedTab)
-                } else if (swipeable) {
-                    // 真·左右翻页器：视口恒定、页间物理横滑（手势红线见 [swipeable] KDoc）
-                    // 同步闸随骨架持有：跨重组存活，药丸点击才能作废悬挂的手势标记
-                    val sync = remember { SwipeTabSync() }
+                } else if (pagerState != null) {
+                    // 真·左右翻页器：位置由 pagerState 持有，视口恒定、页间物理横滑
                     SwipeableTabsContent(
+                        pagerState = pagerState,
                         tabs = tabs,
                         selectedTab = selectedTab,
                         onTabSelect = onTabSelect,
                         pageSidePadding = pageSidePadding,
                         sync = sync,
-                        // 拖动进度外抛：内容动到哪、药丸就跟到哪（ColorOS 同款）。
-                        // 停稳后 offsetFraction 归 0，进度落在整页上；松手时归 null，
-                        // 让后续「点药丸」重新走弹簧路径。
-                        onProgress = { swipeProgress = it },
                         content = content,
                     )
                 } else {
@@ -222,8 +254,9 @@ fun SettingsTabsPage(
                     onTabSelect = onTabSelect,
                     leading = bottomBarLeading,
                     trailing = bottomBarTrailing,
-                    // 非 swipeable 路径恒为 null（无人写它）⇒ 药丸走原有点击弹簧，观感零变化。
-                    progress = if (swipeable) swipeProgress else null,
+                    // 非翻页器路径为 null ⇒ 药丸自持位置（仍是同一个量的唯一写入者）
+                    position = tabPosition,
+                    pillDragModifier = pillDragModifier,
                 )
             }
         }
