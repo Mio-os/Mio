@@ -836,21 +836,22 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── AndroidManifest.xml     · 模块清单（空壳；不申请任何权限——录音权限与前台服务类型随录音功能落地时才加）
 │       ├── src/main/
 │       │   ├── java/com/mine/minechat/feature/voice/
-│       │   │   ├── VoiceUiState.kt · 列表页 `VoiceUiState`（ttsProfiles/asrProfiles 两份独立列表〔页签切换两份内容同场，单投影会让离场页瞬间换数据〕+ 新建弹窗草稿〔**协议 + 名称**，`createProtocols` = 该方向可用协议：ASR 两项 / TTS 一项〕+ 删除确认态；`canCreate` 只判名称非空）；详情页 `VoiceDetailUiState`（draft 编辑值 / savedName 顶栏标题 / loaded / notFound；`canSave`）
-│       │   │   ├── VoiceViewModel.kt · 列表页 VM：自持 MutableStateFlow + init 镜像仓库流（**不用 combine+stateIn(WhileSubscribed)**——那个形态无订阅时停在 initialValue，单测里 uiState.value 永远空表且 advanceUntilIdle 不启动上游）；新建 = **先选协议**（默认该方向第一个可用）再取名，落库时按所选协议**自动填服务地址/路径**，随即经 `pendingOpenId` 一次性事件推入详情（消费后必须清空，否则返回列表又被弹进详情）；删除按 id 过滤回写
+│       │   │   ├── VoiceUiState.kt · 列表页 `VoiceUiState`（ttsProfiles/asrProfiles 两份独立列表〔页签切换两份内容同场，单投影会让离场页瞬间换数据〕+ **`VoiceCreateStage` 两步流程态**〔None/Protocol/Name〕+ 新建草稿〔协议 + 名称，`createProtocols` = 该方向可用协议：ASR 两项 / TTS 一项〕+ 删除确认态；`canCreate` 只判名称非空）；详情页 `VoiceDetailUiState`（draft 编辑值 / savedName 顶栏标题 / loaded / notFound；`canSave`）
+│       │   │   ├── VoiceViewModel.kt · 列表页 VM：自持 MutableStateFlow + init 镜像仓库流（**不用 combine+stateIn(WhileSubscribed)**——那个形态无订阅时停在 initialValue，单测里 uiState.value 永远空表且 advanceUntilIdle 不启动上游）；新建 = **点加号先出底部协议弹层**（该方向仅一个协议时直接进名称弹窗）→ 选完再取名，落库时按所选协议**自动填服务地址/路径**，随即经 `pendingOpenId` 一次性事件推入详情（消费后必须清空，否则返回列表又被弹进详情）；删除按 id 过滤回写
 │       │   │   ├── VoiceDetailViewModel.kt · 详情页 VM：**编辑即落库、无保存按钮**（字段少且彼此独立，用户常「进来填一个就走」）；切协议时**清空 path 与 baseUrl**（两者都是按协议+方向算的默认值，留旧值会发到错误端点且用户看不出为何 400）；分段上限在写入点夹取（0 会让分段器直接抛）；id 不存在 ⇒ notFound，**不自动新建**
-│       │   │   ├── VoiceScreen.kt · 列表页薄壳（koinViewModel + 收集 + 挂新建/删除弹窗 + 消费 pendingOpenId 转 onOpenProfile）
+│       │   │   ├── VoiceScreen.kt · 列表页薄壳（koinViewModel + 收集 + 按 `createStage` 挂**底部协议弹层 / 名称弹窗** + 删除弹窗 + 消费 pendingOpenId 转 onOpenProfile）
 │       │   │   ├── VoiceDetailScreen.kt · 详情页薄壳（按 profileId 载入 + 转写口）
 │       │   │   ├── component/VoiceContent.kt · 列表页内容（`SettingsTabsPage` 双页签〔语音合成/语音识别〕+ 右上「+」按当前页签方向新建 + `EntityCard` 列表 + 三点删 + `EmptyStateHint` 空态；列表自持 `verticalScroll`——**页签骨架不提供滚动**；`swipeable = true`〔纯列表无框内滚输入框〕；`bottomBarLeading/Trailing` 传空 lambda 留两侧圆位）
 │       │   │   ├── component/VoiceDetailContent.kt · 详情页内容（`SettingsPage` 骨架，**与提供商配置页同构**）：协议只读行（公共 `ReadOnlyFieldRow`，创建即定型、无切换入口）→ 名称 / 模型 → **服务地址（唯一一个输入框，创建时按协议自动填好）** / 端点路径 / API 密钥 → TTS 专属（音色 / 音频格式=只读值行点开公共 `SingleOptionPickerDialog` / 分段上限）；**已删除**：类型行、只读「服务地址」卡与「自定义服务地址」输入框的双份、点按循环切换伪交互；**滚动归属二选一**：表单页交给骨架滚、空态页传 `contentScrollable=false` 换有界高度给 `fillMaxSize` 双轴居中——写错即真机进页崩
-│       │   │   ├── component/VoiceCreateDialog.kt · 「新建云配置」弹窗（AlertDialog，**先选协议再取名**：`SegmentedChoiceRow` 只在协议多于一个时出现〔ASR = OpenAI 兼容/小米 MiMo；TTS 只有一项不摆选择行〕+ 定型提示 + 名称框 + 去向说明）+ `VoiceDeleteDialog`（复用公共 ConfirmDeleteDialog）
+│       │   │   ├── component/VoiceCreateDialog.kt · 新建**第二步**名称弹窗（AlertDialog，名称框 + 去向说明；协议已在底部弹层选定，这里不再出现协议选择）+ `VoiceDeleteDialog`（复用公共 ConfirmDeleteDialog）
+│       │   │   ├── component/VoiceProtocolSheet.kt · 新建**第一步**底部协议弹层（ModalBottomSheet，头「选择协议」+ 分割线 + 公共 `EntityOptionRow` 单选行 + 定型提示；点行即选、选完由 VM 转入名称弹窗；仅该方向协议多于一个时出现——ASR 两项 / TTS 跳过）
 │       │   │   ├── component/VoiceFormats.kt · 常见音频容器格式序列（mp3/wav/opus/aac/flac/pcm，顺序 = 推荐度；详情页「点一行循环切换」取它）
 │       │   │   ├── component/VoiceTargetForTab.kt · 页签字号 → `VoiceKind` 映射（内容按 `animatedTab` 取各自列表）
 │       │   │   ├── navigation/VoiceRoute.kt · `VoiceRoute`（列表·data object）+ `VoiceDetailRoute(profileId)`（单条配置页）
 │       │   │   └── di/VoiceModule.kt · voiceModule：viewModelOf(VoiceViewModel / VoiceDetailViewModel)
 │       │   ├── res/values/strings.xml · 语音文案（voice_*：列表/两页签/新建云配置/详情各字段/TTS 专属/删除确认）
 │       │   └── src/test/java/com/mine/minechat/feature/voice/
-│       │       ├── VoiceViewModelTest.kt · 13 例（两页签分流 / 落名称与空模型 / 补默认基址与路径 / **ASR 可选协议两项、TTS 仅一项** / **选小米 MiMo 后按小米默认地址与路径落库** / 新建后抛 id / 消费后清空 / 保留已有 / 方向不串 / 空名不建 / 删除定位 / 删除展示可读名 / 初始空态）
+│       │       ├── VoiceViewModelTest.kt · 14 例（两页签分流 / 落名称与空模型 / 补默认基址与路径 / **点加号 ASR 先出协议弹层、选完才进名称弹窗** / **TTS 单协议直接进名称弹窗** / **选小米 MiMo 后按小米默认地址与路径落库** / 新建后抛 id / 消费后清空 / 保留已有 / 方向不串 / 空名不建 / 删除定位 / 删除展示可读名 / 初始空态）
 │       │       └── component/VoiceScreenLayoutTest.kt · **Compose 布局冒烟 6 例**（Robolectric/JVM，详情页 TTS/ASR/空态/载入态 + 列表页有数据/空态）：只 `setContent`+`waitForIdle`，抓布局期约束违反（双层滚动/无限高度测量）；**不点不测外观**，与 UI 禁区不冲突。有效性已验证：注回双层滚动 ⇒ 2/6 红
 │
 ├── core/                           · ④ 横向共享层（15 子模块：model / domain / database / datastore / network / tools / knowledge / workenv / audio / memory / repository / backup / designsystem / renderengine / highlight）

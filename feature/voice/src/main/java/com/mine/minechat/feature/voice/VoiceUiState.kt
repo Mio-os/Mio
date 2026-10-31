@@ -5,14 +5,23 @@ import com.mine.minechat.core.model.VoiceProfile
 import com.mine.minechat.core.model.VoiceProtocol
 
 /**
+ * 新建流程的两步状态（用户令 2026-10-31：**点加号 = 先出底部弹层选协议，选完再输名称**）。
+ *
+ * - [Protocol]：底部协议选择弹层（仅该方向协议多于一个时出现——ASR 两项、TTS 一项直接跳过）；
+ * - [Name]：名称输入弹窗（此时协议已定，创建即定型）。
+ */
+enum class VoiceCreateStage { None, Protocol, Name }
+
+/**
  * 语音配置**列表页**状态（与提供商列表页同构）。
  *
  * 每个页签（合成 / 识别）各自一份列表；新建/删除都作用于「当前页签的方向」。
  *
- * ## 新建只填名称
+ * ## 新建两步：先协议、后名称
  *
- * 用户令：「新建云配置」弹窗只要求输入名称（与提供商一致）；**其余字段进详情页再配**。
- * 故草稿态只有一个 [createName]，不再有模型/地址/密钥。
+ * 点加号 → 底部弹层选协议（[createStage] = [VoiceCreateStage.Protocol]）→ 名称弹窗
+ * （[VoiceCreateStage.Name]）。定向单协议（TTS）时跳过第一步直接问名称。
+ * 其余字段（模型/服务地址/密钥）全部进详情页再配。
  *
  * ## 为什么两份列表
  *
@@ -23,8 +32,8 @@ import com.mine.minechat.core.model.VoiceProtocol
 data class VoiceUiState(
     val ttsProfiles: List<VoiceProfile> = emptyList(),
     val asrProfiles: List<VoiceProfile> = emptyList(),
-    // ---- 新建弹窗（先选协议、再取名）----
-    val showCreateDialog: Boolean = false,
+    // ---- 新建流程（先选协议、再取名）----
+    val createStage: VoiceCreateStage = VoiceCreateStage.None,
     /** 新建方向（点加号时所在页签决定）。 */
     val createKind: VoiceKind = VoiceKind.TTS,
     /** 新建时选中的协议（创建即定型）。 */
@@ -41,11 +50,11 @@ data class VoiceUiState(
         VoiceKind.ASR -> asrProfiles
     }
 
-    /** 新建弹窗里可选的协议 = 该方向支持的那些（TTS 只有 OpenAI 兼容 ⇒ 不显示单选行）。 */
+    /** 新建时可选的协议 = 该方向支持的那些（TTS 只有 OpenAI 兼容 ⇒ 跳过选择弹层）。 */
     val createProtocols: List<VoiceProtocol>
         get() = VoiceProtocol.entries.filter { it.supports(createKind) }
 
-    /** 新建是否可提交：只要名称（其余进详情页配）。 */
+    /** 名称弹窗是否可提交：只要名称（其余进详情页配）。 */
     val canCreate: Boolean get() = createName.isNotBlank()
 }
 

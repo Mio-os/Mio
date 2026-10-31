@@ -6,6 +6,13 @@
 - **影响逻辑**：纯文档规约，零代码、零 schema、零装机。后续会话遇 `web_fetch` 非公网 IP 会先走 7897 代理抓一手文档，而不是当「抓不到」。
 - **验证**：经 7897 实抓 7 份文档全 `200`（Sonner API / notistack API / krumb README / WinUI InfoBar / Compose M3 Snackbar 指南 / SnackbarHostState 参考 / pub.dev `elegant_toast`）。
 
+## 2026-10-31 · 修：语音新建改为「底部弹层选协议 → 名称弹窗」两步（不是中间弹窗）
+
+- **用户纠正**：点加号应该是**底部弹层**选协议（OpenAI 兼容 / 小米 MiMo），选完再输入名称——上一版做成了 AlertDialog 内嵌分段行。
+- **改动**：新增 `VoiceProtocolSheet.kt`（`ModalBottomSheet` + 公共 `EntityOptionRow` 单选行 + 定型提示）；`VoiceCreateDialog` 退回**纯名称弹窗**（第二步）；`VoiceUiState` 增 `VoiceCreateStage { None, Protocol, Name }`；VM 加 `onCreateProtocolPick` / `onCreateProtocolDismiss` / `onCreateNameDismiss`，`onCreateClick` 按「该方向协议数 > 1 ? Protocol : Name」决定首步（TTS 只有 OpenAI 兼容 ⇒ 跳过弹层）；`VoiceScreen` 按 stage 挂对应层。
+- **影响逻辑**：ASR 新建 = 两次交互（选协议 → 取名），TTS = 一次（直接取名）；协议选择阶段的草稿被关掉即丢弃（不保留半成品）；其余（自动填地址、详情页同构）沿用上一版。无 schema。
+- **验证**：`:feature:voice:compileDebugKotlin` / `:app:compileDebugKotlin` 绿；`VoiceViewModelTest` **14/14**（原 1 例拆 2：ASR 先出协议弹层再进名称 / TTS 单协议直接进名称）；`VoiceScreenLayoutTest` **6/6**；`lineGate` 绿。**未装机**——弹层观感与两步节奏归用户真机目验。
+
 ## 2026-10-31 · 修：语音配置页回归「提供商同构」（新建先选协议 + 服务地址单框自动填充 + 去自创组件）
 
 - **用户斥**：语音页自创组件、进页还让人再选一次类型、服务地址与自定义服务地址两个框、ASR 点加号应先弹协议选择（OpenAI 兼容 / 小米 MiMo）、配置页要照提供商抄。

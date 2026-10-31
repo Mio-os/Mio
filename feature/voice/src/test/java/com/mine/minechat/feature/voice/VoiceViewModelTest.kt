@@ -95,6 +95,7 @@ class VoiceViewModelTest {
         val vm = VoiceViewModel(repo)
 
         vm.onCreateClick(VoiceKind.ASR)
+        vm.onCreateProtocolPick(VoiceProtocol.OpenAICompat)
         vm.onCreateNameChange("识别")
         vm.onCreateConfirm()
         advanceUntilIdle()
@@ -105,19 +106,31 @@ class VoiceViewModelTest {
     }
 
     @Test
-    fun `ASR 新建可选协议两个，TTS 只有一个`() = runTest(dispatcher) {
+    fun `点加号 ASR 先出协议弹层，选完才进名称弹窗`() = runTest(dispatcher) {
         val repo = FakeRepo()
         val vm = VoiceViewModel(repo)
 
         vm.onCreateClick(VoiceKind.ASR)
+        assertEquals(VoiceCreateStage.Protocol, state(vm).createStage, "第一步必须是底部协议弹层")
         assertEquals(
             listOf(VoiceProtocol.OpenAICompat, VoiceProtocol.XiaomiMiMo),
             state(vm).createProtocols,
         )
 
-        vm.onCreateDismiss()
+        vm.onCreateProtocolPick(VoiceProtocol.XiaomiMiMo)
+        val s = state(vm)
+        assertEquals(VoiceCreateStage.Name, s.createStage, "选完协议才进名称弹窗")
+        assertEquals(VoiceProtocol.XiaomiMiMo, s.createProtocol)
+    }
+
+    @Test
+    fun `TTS 单一协议直接进名称弹窗，不弹选择层`() = runTest(dispatcher) {
+        val vm = VoiceViewModel(FakeRepo())
+
         vm.onCreateClick(VoiceKind.TTS)
-        assertEquals(listOf(VoiceProtocol.OpenAICompat), state(vm).createProtocols)
+        val s = state(vm)
+        assertEquals(VoiceCreateStage.Name, s.createStage, "只有一个协议就没有可选的")
+        assertEquals(listOf(VoiceProtocol.OpenAICompat), s.createProtocols)
     }
 
     @Test
@@ -126,7 +139,7 @@ class VoiceViewModelTest {
         val vm = VoiceViewModel(repo)
 
         vm.onCreateClick(VoiceKind.ASR)
-        vm.onCreateProtocolSelect(VoiceProtocol.XiaomiMiMo)
+        vm.onCreateProtocolPick(VoiceProtocol.XiaomiMiMo)
         vm.onCreateNameChange("小米识别")
         vm.onCreateConfirm()
         advanceUntilIdle()
@@ -240,7 +253,7 @@ class VoiceViewModelTest {
         val s = state(VoiceViewModel(FakeRepo()))
         assertTrue(s.ttsProfiles.isEmpty())
         assertTrue(s.asrProfiles.isEmpty())
-        assertFalse(s.showCreateDialog)
+        assertEquals(VoiceCreateStage.None, s.createStage)
         assertFalse(s.showDeleteDialog)
     }
 }

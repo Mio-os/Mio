@@ -24,8 +24,8 @@ import java.util.UUID
  *
  * ## 新建 = 选协议 + 填名称 + 立刻跳详情
  *
- * 用户令（2026-10-31）：**点加号先选协议**（识别：OpenAI 兼容 / 小米 MiMo；合成只有 OpenAI 兼容
- * ⇒ 不显示选择行），再填名称。协议**创建即定型**，与提供商 API 格式同口径。
+ * 用户令（2026-10-31）：**点加号先弹底部协议弹层**（识别：OpenAI 兼容 / 小米 MiMo；合成只有 OpenAI 兼容
+ * ⇒ 跳过该步），选完再进名称弹窗。协议**创建即定型**，与提供商 API 格式同口径。
  * 服务地址 / 路径按所选协议**当场填好**（不再有「服务地址 / 自定义服务地址」两处），
  * 其余字段进详情页配。
  *
@@ -67,7 +67,7 @@ class VoiceViewModel(
         _uiState.value = VoiceUiState(
             ttsProfiles = profileCache.filter { it.kind == VoiceKind.TTS },
             asrProfiles = profileCache.filter { it.kind == VoiceKind.ASR },
-            showCreateDialog = page.showCreateDialog,
+            createStage = page.createStage,
             createKind = page.createKind,
             createProtocol = page.createProtocol,
             createName = page.createName,
@@ -78,7 +78,7 @@ class VoiceViewModel(
     }
 
     private data class PageState(
-        val showCreateDialog: Boolean = false,
+        val createStage: VoiceCreateStage = VoiceCreateStage.None,
         val createKind: VoiceKind = VoiceKind.TTS,
         val createProtocol: VoiceProtocol = VoiceProtocol.DEFAULT,
         val createName: String = "",
@@ -92,21 +92,31 @@ class VoiceViewModel(
         publish()
     }
 
-    // ---- 新建（先选协议、再取名）----
+    // ---- 新建（第一步：底部弹层选协议；第二步：输名称）----
 
     fun onCreateClick(kind: VoiceKind) {
-        // 默认选中该方向第一个可用协议（OpenAI 兼容）；ASR 还能切到小米 MiMo
-        val default = VoiceProtocol.entries.first { it.supports(kind) }
-        page = PageState(showCreateDialog = true, createKind = kind, createProtocol = default)
+        val usable = VoiceProtocol.entries.filter { it.supports(kind) }
+        // 只有一个协议（TTS）就没有可选的，直接进名称弹窗——摆一条单选弹层只会空转一次点击
+        page = PageState(
+            createStage = if (usable.size > 1) VoiceCreateStage.Protocol else VoiceCreateStage.Name,
+            createKind = kind,
+            createProtocol = usable.first(),
+        )
         publish()
     }
 
-    fun onCreateProtocolSelect(protocol: VoiceProtocol) =
-        updatePage { it.copy(createProtocol = protocol) }
+    /** 底部弹层选定协议 → 转入名称弹窗（协议已定型）。 */
+    fun onCreateProtocolPick(protocol: VoiceProtocol) = updatePage {
+        it.copy(createStage = VoiceCreateStage.Name, createProtocol = protocol)
+    }
+
+    /** 关掉协议弹层 = 放弃新建。 */
+    fun onCreateProtocolDismiss() = updatePage { it.copy(createStage = VoiceCreateStage.None) }
 
     fun onCreateNameChange(name: String) = updatePage { it.copy(createName = name) }
 
-    fun onCreateDismiss() = updatePage { it.copy(showCreateDialog = false) }
+    /** 关掉名称弹窗 = 放弃新建（协议也已选，不保留草稿）。 */
+    fun onCreateNameDismiss() = updatePage { it.copy(createStage = VoiceCreateStage.None) }
 
     /**
      * 确认新建：按**所选协议**填好服务地址 / 路径（自动填充，不再有第二个自定义地址框），
@@ -115,6 +125,7 @@ class VoiceViewModel(
      */
     fun onCreateConfirm() {
         val p = page
+        if (p.createStage != VoiceCreateStage.Name) return
         if (p.createName.isBlank()) return
         val id = UUID.randomUUID().toString()
         val profile = VoiceProfile(
