@@ -44,10 +44,10 @@ MineChat/
 | `app` | 应用级 DI 装配（Koin `includes` 汇聚 feature module）、导航 entryProvider、Application/Activity、应用级资源（res/） | 写业务规则、直接碰 DB/网络实现、持有 feature 页面 |
 | `feature/*` | 每个页面一个模块：Compose 界面 + ViewModel + 自持路由（`navigation/<Name>Route.kt`）+ 自持 DI（`di/<Name>Module.kt`）+ 私有组件 + 本模块 strings.xml | 依赖 app、依赖 data 系实现、写业务规则、feature 间互依赖 |
 | `core:model` | 领域模型（ChatMessage / Provider / ModelInfo / ChatStream …） | 依赖任何模块、碰 Context/Android/Room/网络 |
-| `core:domain` | 仓库「接口」、助手生命周期用例（assistant/）、工具循环预算（toolloop/）、开场白播种域规则（greeting/）、提示词组装（prompt/pipeline/PromptBuilder） | 碰 Context/Room/网络/UI、依赖 data 系实现 |
+| `core:domain` | 仓库「接口」、助手生命周期用例（assistant/）、工具循环预算（toolloop/）、开场白播种域规则（greeting/）、提示词组装（prompt/pipeline/PromptBuilder）、调试开关同步闸（debug/HttpCaptureGate——拦截器同步栈读不了 suspend/Flow 设置，故做内存快照） | 碰 Context/Room/网络/UI、依赖 data 系实现 |
 | `core:database` | Room 数据库/实体/DAO（实体为纯 Room + String） | 依赖 core:model、放 UI |
 | `core:datastore` | DataStore 设置底层读写（Settings/Selection） | 依赖 database/network、放 UI |
-| `core:network` | 网络请求：SSE 流式 + 远端模型目录 + 嵌入/精排客户端（四种 impl） | 依赖 repository、放 UI |
+| `core:network` | 网络请求：SSE 流式 + 远端模型目录 + 嵌入/精排客户端（四种 impl）+ 抓包采集（debug/：拦截器 + 响应体三通管 + 环形缓冲） | 依赖 repository、放 UI |
 | `core:tools` | 工具引擎：MCP 客户端（JSON-RPC/会话）+ moegirl 本地工具组 + ToolCatalog/ToolDispatcher 实现 | 依赖 app/feature、放 UI |
 | `core:knowledge` | 知识库引擎（RAG 形态 A）：knowledge.db 三表 Room + 切块/嵌入/余弦检索/精排 + search_knowledge 工具 + 知识库两仓库实现 | 依赖 app/feature、放 UI、碰主库 |
 | `core:workenv` | AI 工作环境引擎（文件面 M1 + Linux 面 M2）：L0 文件沙箱（PathGuard/限额/原子写）+ L1 静态二进制（ripgrep 搜索 / busybox·jq 容器内农场，jniLibs 伪装 `lib*.so`，ops.md §1.5）+ L2 proot LinuxEnv（rootfs 安装链 + 常驻会话 shell + 审批闸门）+ envs 目录树即真相存储 + 工作环境三仓库实现 + workenv_* 九件套工具（文件八件 + shell） | 依赖 app/feature、放 UI、碰主库、**shell 裸跑宿主**（shell 只走 proot 容器，proot 缺席即回可读错误，绝无旁路） |

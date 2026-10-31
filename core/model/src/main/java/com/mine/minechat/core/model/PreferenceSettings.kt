@@ -11,7 +11,9 @@ package com.mine.minechat.core.model
  * dateTime / tokenStats / foldThinking）由 chat 消息头部 / 气泡 / 统计行 / 思考折叠消费；
  * restoreLastSession由 app 启动恢复链消费（BootstrapService：开 = 回到退出前
  * 会话，关 = 懒播种新聊天态，两态都不建空会话）；
- * 其余各项（autoScroll / haptic / navButton / httpBody）仍仅「落盘、未接入」。
+ * httpBody 由 app 启动时订阅、写入同步闸（HttpCaptureGate）供 OkHttp 拦截器同步读，
+ * 决定抓包页是否采集响应体（含流式逐 chunk）；
+ * 其余各项（autoScroll / haptic / navButton）仍仅「落盘、未接入」。
  */
 data class PreferenceSettings(
     // 渲染

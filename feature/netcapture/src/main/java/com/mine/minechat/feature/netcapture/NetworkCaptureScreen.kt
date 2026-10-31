@@ -25,8 +25,9 @@ import com.mine.minechat.feature.netcapture.component.NetworkLogDetailSheet
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * 网络请求抓包页：设置骨架（折叠顶栏 + 右上清空）+ 请求气泡列表，点气泡弹详情（概览/请求头/请求体）。
- * 常开采集：拦截器全程记录（缓冲上限 50 条），本页只是只读窗口。
+ * 网络请求抓包页：设置骨架（折叠顶栏 + 右上清空）+ 请求气泡列表，点气泡弹详情
+ *（概览 / 请求头 / 请求体 / 响应体）。常开采集：拦截器全程记录（缓冲上限 50 条），本页只是只读窗口；
+ * 响应体只在设置 → 偏好 → 调试 →「记录 HTTP 响应体」开启后才采集（流式 SSE 可逐 chunk 查看）。
  */
 @Composable
 fun NetworkCaptureScreen(

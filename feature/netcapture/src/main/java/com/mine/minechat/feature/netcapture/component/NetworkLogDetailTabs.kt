@@ -34,8 +34,8 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 详情弹层三个页签的内容与行级排版子件（概览 / 请求头+响应头 / 请求体），
- * 由 NetworkLogDetailSheet 的 pager 按页分发。
+ * 详情弹层里概览 / 请求头+响应头 / 请求体三页的内容与行级排版子件（**响应体页在
+ * NetworkLogResponseTab.kt**），由 NetworkLogDetailSheet 的 pager 按页分发。
  */
 
 // ── 页签内容私有尺寸（对齐 MR LogPage 详情区）──
@@ -202,7 +202,7 @@ private fun RawBodyText(body: String) {
 
 /** 弹层空态：居中一句 outline 色提示（对齐 MR EmptyPage）。 */
 @Composable
-private fun SheetEmptyHint(hint: String) {
+internal fun SheetEmptyHint(hint: String) {
     Box(
         modifier = Modifier
             .fillMaxWidth()

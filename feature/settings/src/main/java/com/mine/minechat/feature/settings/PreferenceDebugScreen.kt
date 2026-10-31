@@ -12,7 +12,10 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.settings.component.preferenceSwitch
 import org.koin.androidx.compose.koinViewModel
 
-/** 偏好·调试子页：网络（记录 HTTP 响应体——仅落盘、未接入功能逻辑，接线前拨动无效果）。 */
+/**
+ * 偏好·调试子页：网络（记录 HTTP 响应体——已接线：开关写入即同步到拦截器，抓包页详情多出「响应体」页签；
+ * 关 = 拦截器连三通管都不包，零采集开销）。
+ */
 @Composable
 fun PreferenceDebugScreen(
     viewModel: SettingsViewModel = koinViewModel(),

@@ -18,6 +18,7 @@ import coil3.svg.SvgDecoder
 import com.mine.minechat.core.backup.BackupPaths
 import com.mine.minechat.core.backup.RestoreReconciler
 import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
+import com.mine.minechat.core.domain.debug.HttpCaptureGate
 import com.mine.minechat.core.domain.repository.AttachmentRepository
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.model.log.MineLog
@@ -31,6 +32,7 @@ import com.mine.minechat.infra.CrashGuard
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
@@ -123,7 +125,8 @@ class MineChatApp : Application() {
                     // 共享 OkHttp：此前这里是 `OkHttpNetworkFetcherFactory`，
                     // 让 Coil 自建**第 8 个** OkHttpClient（自带独立连接池与线程池，且图片请求在抓包页看不到）。
                     // OkHttpClient 本身即 Call.Factory，这个重载直接收下共享实例。无内存代价：抓包拦截器只抄
-                    // **请求体**（图片是 GET，无体），响应体从不入缓冲。
+                    // **请求体**（图片是 GET，无体）；响应体开关虽已接线，但图片是 image/* 二进制、命中
+                    // 「非文本不采集」，连 tee 都不包（零拷贝，见 NetworkDebugInterceptor）。
                     add(OkHttpNetworkFetcherFactory(sharedHttp))
                 }
                 // 缓存**显式化**（性能债务 #6）：Coil 3 默认本来就有两级缓存，此处显式写出目录与上限，
@@ -148,6 +151,13 @@ class MineChatApp : Application() {
             if (koin.get<SettingsRepository>().crashAutoLogEnabled.first()) {
                 koin.get<LogcatRecorder>().start()
             }
+        }
+        // 抓包闸同步：设置页「记录 HTTP 响应体」是 suspend + Flow，而拦截器跑在 OkHttp 线程的同步栈上
+        // ⇒ 这里订阅一次偏好流把值灌进同步快照（冷启动回填、此后每次拨动即时生效，下一条请求起）。
+        appScope.launch {
+            val koin = GlobalContext.get()
+            val gate = koin.get<HttpCaptureGate>()
+            koin.get<SettingsRepository>().preferenceSettings.collect { gate.set(it.httpBody) }
         }
         // 附件垃圾回收（性能债务 #7）：待发目录整目录清空 + 已发目录按引用差集清扫。
         // 之所以落在启动而不是各删除路径「逐条打补丁」：进程被杀 / 强停这类漏路径根本没有代码可打补丁，

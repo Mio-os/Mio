@@ -1,5 +1,6 @@
 package com.mine.minechat.core.network.di
 
+import com.mine.minechat.core.domain.debug.HttpCaptureGate
 import com.mine.minechat.core.domain.repository.AsrRepository
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
 import com.mine.minechat.core.domain.repository.EmbeddingRepository
@@ -27,7 +28,9 @@ import org.koin.dsl.module
 val networkModule = module {
     single { NetworkLogStore() }
     single<NetworkLogRepository> { get<NetworkLogStore>() }
-    single { NetworkDebugInterceptor(get()) }
+    // 「记录 HTTP 响应体」的同步闸：app 启动时订阅偏好流写入，拦截器同步读（详见 HttpCaptureGate KDoc）
+    single { HttpCaptureGate() }
+    single { NetworkDebugInterceptor(get(), get()) }
     // 共享 OkHttp：本模块内各站点注入 HttpClients 派生自己的读超时；
     // core:tools（爬页面 / MCP，与本模块**无编译期依赖**）与 Coil 按 `OkHttpClient` 类型取 [HttpClients.base]，
     // 目的只是共享那一个连接池——不要在这里再注册第二个 OkHttpClient。

@@ -118,6 +118,19 @@ private fun LogMetaRow(entry: NetworkLogEntry) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        // 响应体体积（开关开时才非 0）：接收中显示「接收中」，收口后定稿——不点进详情也能看出响应多大
+        if (entry.responseBodyBytes > 0) {
+            val size = formatByteSize(entry.responseBodyBytes)
+            Text(
+                text = if (entry.responseBodyDone) {
+                    stringResource(R.string.netcapture_card_response_size, size)
+                } else {
+                    stringResource(R.string.netcapture_card_response_live, size)
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

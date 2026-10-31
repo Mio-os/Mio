@@ -45,4 +45,23 @@ class NetworkLogRetentionTest {
         val trimmed = trimNetworkLogs(listOf(huge))
         assertEquals(listOf(huge), trimmed)
     }
+
+    @Test
+    fun `响应体与请求体共用同一本正文预算`() {
+        // 每条 100 万请求体 + 50 万响应体 = 150 万 ⇒ 800 万预算只留 5 条（响应体不进账就会多留一倍）
+        val list = (0 until 10).map { i ->
+            NetworkLogEntry(
+                id = i.toString(),
+                timestamp = i.toLong(),
+                method = "POST",
+                url = "https://api.example.com/chat",
+                requestBody = "x".repeat(NetworkLogEntry.REQUEST_BODY_MAX_CHARS),
+                responseBody = "y".repeat(NetworkLogEntry.RESPONSE_BODY_MAX_CHARS),
+            )
+        }
+        val trimmed = trimNetworkLogs(list)
+        assertEquals(5, trimmed.size)
+        assertEquals("0", trimmed.first().id, "最新那条必须保留")
+        assertTrue(trimmed.sumOf { bodyCharsOf(it) } <= MaxTotalBodyChars)
+    }
 }

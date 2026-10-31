@@ -38,8 +38,9 @@ import kotlinx.coroutines.launch
 private val SheetExportRowEndInset = 4.dp
 
 /**
- * 请求详情弹层：右上角导出请求体 + 概览 / 请求头 / 请求体 三个 tab（本期不展示响应体——拦截器不触碰响应体，SSE 流式消费不得）。
- * 「请求头」tab 内含请求头 + 响应头两个分区（对齐 MR CombinedHeaderContent）。
+ * 请求详情弹层：右上角导出请求体 + 概览 / 请求头 / 请求体 / 响应体 四个 tab。
+ * 「请求头」tab 内含请求头 + 响应头两个分区（对齐 MR CombinedHeaderContent）；
+ * 「响应体」tab 由调试开关「记录 HTTP 响应体」决定有无内容（流式 SSE 可逐 chunk 查看，见 ResponseContent）。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,6 +69,7 @@ private fun NetworkLogDetail(entry: NetworkLogEntry, snackbarState: AppSnackbarS
         stringResource(R.string.netcapture_tab_overview),
         stringResource(R.string.netcapture_tab_headers),
         stringResource(R.string.netcapture_tab_body),
+        stringResource(R.string.netcapture_tab_response),
     )
     val pagerState = rememberPagerState(pageCount = { tabs.size })
     val scope = rememberCoroutineScope()
@@ -104,11 +106,12 @@ private fun NetworkLogDetail(entry: NetworkLogEntry, snackbarState: AppSnackbarS
                     requestHeaders = entry.requestHeaders,
                     responseHeaders = entry.responseHeaders,
                 )
-                else -> BodyContent(
+                2 -> BodyContent(
                     body = entry.requestBody,
                     emptyHint = stringResource(R.string.netcapture_empty_body),
                     truncated = entry.requestBodyTruncated,
                 )
+                else -> ResponseContent(entry = entry, snackbarState = snackbarState)
             }
         }
     }

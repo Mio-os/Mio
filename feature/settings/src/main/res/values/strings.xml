@@ -224,7 +224,7 @@
     <string name="settings_item_datetime_desc">显示消息发送的日期和时间</string>
     <string name="settings_item_token_stats_desc">显示消息的 Token 用量统计</string>
     <string name="settings_item_fold_thinking_desc">默认折叠助手的思考内容</string>
-    <string name="settings_item_http_body_desc">记录请求的 HTTP 响应体</string>
+    <string name="settings_item_http_body_desc">抓包页记录响应体（含流式每个 chunk），二进制响应不采集</string>
 
     <!-- 布局子页（2026-10-24）：分区「主页面」内的顶栏布局两档 -->
     <string name="settings_sub_home_page">主页面</string>

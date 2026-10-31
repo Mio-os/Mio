@@ -1,3 +1,14 @@
+## 2026-11-01 · 「记录 HTTP 响应体」接线：响应体三通管（流式逐 chunk）+ 抓包页第四个页签
+
+- **触发（用户令）**：偏好·调试里的「记录 HTTP 响应体」一直是**死开关**（只落 DataStore/回显/镜像，`core:network` 零读取），响应体从未被采集；要求「捕获响应体，包括流式响应中的每一个 chunk」。
+- **开关接线**：新增 `core/domain/debug/HttpCaptureGate`（`@Volatile` 同步快照）——拦截器跑在 OkHttp 线程的同步栈上，读不了 suspend/Flow 设置；`MineChatApp` 启动订阅 `preferenceSettings` 写闸（冷启回填 + 拨动即时生效，下一条请求起）。关闸零开销：不建缓冲、不复制字节、不包 tee。
+- **采集（核心）**：新增 `core/network/debug/ResponseCapture.kt` 的 `CapturingResponseBody`（tee）——**不用 `peekBody`**（对流式会阻塞并把流读光）；下游读多少字节就抄多少，UTF-8 安全切片（中文/emoji 被 TCP 包边界切断不花），250ms 合并回写、EOF/close/取消/异常四条路径定稿；上限 50 万字符（截断但**字节继续计数**）；文本白名单（`text/`·JSON·ndjson·form·XML，缺 Content-Type 按文本采），二进制（图片/音频）连 tee 都不包。
+- **非 2xx**：下游多半只看状态码就走（chat 流连 body 都不读）⇒ 拦截器在 `Content-Length` 已知且 ≤64KB 时用 `Response.peekBody` 主动抄一份（peek 源不消耗原 body，下游照常可读）。`ChatStreamRepositoryImpl` / `HttpFailure` 里「原始响应体细节归抓包页」的注释至此才成立。
+- **模型 / 存储**：`NetworkLogEntry` 加 `responseBody`（null=未采集 / ""=已采集但空）、`responseBodyTruncated`、`responseBodyBytes`（实际到达字节）、`responseBodyDone`（接收中 vs 定稿）+ `RESPONSE_BODY_MAX_CHARS = 500_000`；`NetworkLogStore` 算出 `bodyCharsOf`（**请求体 + 响应体同一本账**），800 万总预算不放开——响应体只是把更旧的条目挤出去。
+- **UI（feature:netcapture）**：详情弹层加第四个页签「响应体」= 摘要行（类型 · 体积 · N 块 · 接收中）+ 导出 `.txt` + 「分块 / 原文」两档；分块用 `splitSseChunks` 按空行分帧（多行 data 用 `\n` 连接 / `event:` 名 / **末尾半帧照样成块** / 非 SSE 不分块），LazyColumn 逐块列出、点开看整块全文；原文等宽可选中（超 20 万字符只铺头部）。列表卡加「响应 12.3 KB」（接收中带后缀）。导出机抽成两路共用（请求体 `.json` 美化 / 响应体 `.txt` 原文不美化）。新增 `NetcaptureFormat.kt`（体积格式化 / Content-Type 取值 / 二进制文案判断）。
+- **文档**：新增 `design/docs/网络抓包实现.md`（成品实现：采集链 / 开关为何必须快照 / tee 与「为何不是 peekBody」/ 四条收口 + 非 2xx 主动抄 / 上限与预算 / 分块规则 / 边界「拿不到 TCP 包级分片、不落盘」）；`性能技术实现.md` §3.6 表与 §7.4 口径更新（原写 200_000 字符、不碰响应体）；FILETREE 同步（core/domain、core/model、core/network 四件 + 测试、netcapture 六文件 + 两测试、settings 调试页、app 入口、新文档）；代码内 KDoc 一并改口（`PreferenceSettings`、`PreferenceDebugScreen`、`NetworkCaptureScreen`、`MineChatApp` Coil 注释）。
+- **验证**：`ResponseCaptureTest` 8 例（真 TCP 假服务端，含中文跨包、提前 close 半截、非 2xx 不读也抄、二进制跳过、超限截断、UTF-8 前缀）+ `SseChunksTest` 8 例 + `NetworkLogRetentionTest` 4 例全绿；`:core:network` / `:feature:netcapture` 既有用例零回归；`:app:assembleRelease` 绿（`minechat-release-20261101-00-35.apk`）；`lineGate` 硬门绿。**未装机**——目标机 RMX3823 不在线，唯一在线的 PEFM00（Android 10）属禁装机型；响应体页签/分块视图/实时接收中三处观感归用户真机验收。
+
 ## 2026-11-01 · 普通形态顶栏瘦身：标题只留会话名一行，副标题（助手/模型/提供商）整条撤除
 
 - **触发（用户令）**：「顶栏第一行只保留聊天会话名称；第二行什么都不放，中间只显示当前对话的名称；默认助手、模型名称以及括号里的提供商名称都不要了」——只改「普通」形态，简洁形态一字未动。指令附「编译验证不要出包」。
