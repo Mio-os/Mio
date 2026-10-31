@@ -3,7 +3,7 @@ package com.mine.minechat.feature.netcapture.component
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -20,12 +20,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import com.mine.minechat.core.designsystem.component.AppSnackbarState
+import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.model.NetworkLogEntry
 import com.mine.minechat.feature.netcapture.R
 import kotlinx.coroutines.Dispatchers
@@ -34,7 +33,6 @@ import kotlinx.coroutines.withContext
 // ── 响应体页签私有尺寸 ──
 private val ResponseSideInset = 16.dp
 private val ResponseTopInset = 8.dp
-private val ResponseBottomInset = 8.dp
 private val ResponseSummarySpacing = 2.dp
 private val ResponseSwitchVertical = 4.dp
 
@@ -51,7 +49,7 @@ private enum class ResponseView { Chunks, Raw }
  * 上做，换内容不闪空（[rememberSseChunks] 保留上一份结果直到新结果就绪）。
  */
 @Composable
-internal fun ResponseContent(entry: NetworkLogEntry, snackbarState: AppSnackbarState) {
+internal fun ResponseContent(entry: NetworkLogEntry) {
     val body = entry.responseBody
     if (body == null) {
         SheetEmptyHint(hint = responseEmptyHint(entry))
@@ -59,8 +57,8 @@ internal fun ResponseContent(entry: NetworkLogEntry, snackbarState: AppSnackbarS
     }
     val chunks = rememberSseChunks(body).value
     var view by rememberSaveable(entry.id) { mutableStateOf(ResponseView.Chunks) }
-    Column(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
-        ResponseSummary(entry = entry, chunkCount = chunks.size, snackbarState = snackbarState)
+    Column(modifier = Modifier.fillMaxSize()) {
+        ResponseSummary(entry = entry, chunkCount = chunks.size)
         if (chunks.isNotEmpty()) {
             ResponseViewSwitch(current = view, onSelect = { view = it })
         }
@@ -90,7 +88,7 @@ private fun responseEmptyHint(entry: NetworkLogEntry): String {
  * 体积是**实际到达字节数**（截断后继续计数），所以截断条目也能看出真实大小。
  */
 @Composable
-private fun ResponseSummary(entry: NetworkLogEntry, chunkCount: Int, snackbarState: AppSnackbarState) {
+private fun ResponseSummary(entry: NetworkLogEntry, chunkCount: Int) {
     val type = responseContentType(entry)?.substringBefore(';')?.trim()
     val chunkLabel = stringResource(R.string.netcapture_response_chunk_count, chunkCount)
     val liveLabel = stringResource(R.string.netcapture_response_live)
@@ -100,34 +98,28 @@ private fun ResponseSummary(entry: NetworkLogEntry, chunkCount: Int, snackbarSta
         if (chunkCount > 0) add(chunkLabel)
         if (!entry.responseBodyDone) add(liveLabel)
     }.joinToString(" · ")
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = ResponseSideInset, end = ResponseBottomInset, top = ResponseTopInset),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(start = ResponseSideInset, end = ResponseSideInset, top = ResponseTopInset),
+        verticalArrangement = Arrangement.spacedBy(ResponseSummarySpacing),
     ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(ResponseSummarySpacing),
-        ) {
+        Text(
+            text = meta,
+            style = MaterialTheme.typography.labelSmall,
+            fontFamily = FontFamily.Monospace,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (entry.responseBodyTruncated) {
             Text(
-                text = meta,
+                text = stringResource(
+                    R.string.netcapture_response_truncated,
+                    NetworkLogEntry.RESPONSE_BODY_MAX_CHARS / 10_000,
+                ),
                 style = MaterialTheme.typography.labelSmall,
-                fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.error,
             )
-            if (entry.responseBodyTruncated) {
-                Text(
-                    text = stringResource(
-                        R.string.netcapture_response_truncated,
-                        NetworkLogEntry.RESPONSE_BODY_MAX_CHARS / 10_000,
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
         }
-        NetworkLogResponseExportButton(entry = entry, snackbarState = snackbarState)
     }
 }
 
@@ -158,13 +150,14 @@ private fun ResponseRawText(entry: NetworkLogEntry, body: String) {
     SelectionContainer {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(
                     start = ResponseSideInset,
                     end = ResponseSideInset,
                     top = ResponseTopInset,
-                    bottom = ResponseBottomInset,
+                    // 悬浮页签条避让：最后一个字符静止时露在条上方
+                    bottom = Dimens.segmentTabClearance,
                 ),
         ) {
             Text(text = shown, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)

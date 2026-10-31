@@ -28,7 +28,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── HomeZoom.kt        · **Container Transform 同款**（2026-10-23 拍板，参照 AOSP TransitionAnimator/MDC MaterialContainerTransform，库拉于 D:\Mine）：pageVisibility（nav3 子转场，预测返回 seek 跟手）→ homeVisibility(zoomPair) + chatVisibility（时长反向）；**HomeZoomPane = morph 形状层**（bounds 自胶囊矩形〔含全圆角〕逐帧 lerp 至全屏、圆角归零——点的胶囊即动画第一帧；视窗式 clipPath 内容 + 形状内铺 surfaceContainerLow 底；Path 成员 rewind 复用）+ **ChatZoomPane = 交叉淡化旧侧**（跌破 0.4 全透明，纯 alpha RenderThread）+ TransitionInputBlocker；⚠ zoomPair 只能外部入参（nav3 拿不到转场目标态）
 │           │   ├── NavForegroundDecorator.kt · 栈顶门控 entry decorator（手势被吞根治层，2026-10-16）：逐 entry（含转场期间的旧页）provide LocalNavForeground（本页 key == 回退栈顶）；判定读 entries 发生在组合内 → 栈一变同帧重组、门控即时切换；实现模式对齐 nav3 官方 BackStackAwareLifecycleNavEntryDecorator（那件降 lifecycle，本件只发信号不动 lifecycle，影响面收窄到返回手势）
 │           │   ├── NavTransitions.kt  · 页面切换转场（Fade/Push/Pop + HomePush(240)/HomePop(200)，Navigation 3 全局共用）：HomePush/HomePop = chat↔home 专项零视觉时长载体——scaleIn/scaleOut 目标恒 1f（零像素变化，只为撑满转场时钟：nav3 不设 KeepUntilTransitionsFinished，载体为 0 会把出场页立刻拆掉、缩放中断；载体时长＝两页 tween 时长 ⇒ 进度与 fraction 同轴）
-│           │   ├── SettingsNavEntries.kt · EntryProviderScope<NavKey> 扩展：设置家族 entry 装配 + HomeSettingsSlot——设置主页不是 entry（是 home 页签），内容经 slot 注入 home 容器；slot 刻意只收 pushSubPage 单入参不收 backStack：子页推栈属非缩放对，收成单入参则缩放对闸门只写一次（2026-10-19 ③起另收 bottomOverlayInset: Dp——悬浮栏总高穿给设置页签垫滚动末端内衬）；其余装配 = 个性化枢纽与**五**子页走 delegate preferenceEntries(backStack)（偏好域 2026-10-24 拆 SettingsPreferenceNavEntries.kt 守 300 行硬门：外观/聊天/**布局**/通用/调试 + 主题/字体配置与创建×4） + 本地工具×3 + MCP×2 + 知识库×2 + 记忆×2（总览/文件编辑，2026-10-19 M1） + 工作环境×4（列表/详情/容器列表/容器信息页，M3） + 数据详情×2 + 数据管理×1 + 全局配置×1 + 语音×1 + 提供商×2 + 抓包/日志×2
+│           │   ├── SettingsNavEntries.kt · EntryProviderScope<NavKey> 扩展：设置家族 entry 装配 + HomeSettingsSlot——设置主页不是 entry（是 home 页签），内容经 slot 注入 home 容器；slot 刻意只收 pushSubPage 单入参不收 backStack：子页推栈属非缩放对，收成单入参则缩放对闸门只写一次（2026-10-19 ③起另收 bottomOverlayInset: Dp——悬浮栏总高穿给设置页签垫滚动末端内衬）；其余装配 = 个性化枢纽与**五**子页走 delegate preferenceEntries(backStack)（偏好域 2026-10-24 拆 SettingsPreferenceNavEntries.kt 守 300 行硬门：外观/聊天/**布局**/通用/调试 + 主题/字体配置与创建×4） + 本地工具×3 + MCP×2 + 知识库×2 + 记忆×2（总览/文件编辑，2026-10-19 M1） + 工作环境×4（列表/详情/容器列表/容器信息页，M3） + 数据详情×2 + 数据管理×1 + 全局配置×1 + 语音×1 + 提供商×2 + 抓包×3（列表 + 详情子页）/ 日志×1
 │   │   ├── PromptInjectionScreen.kt · **提示注入**页（app 壳）：`SettingsTabsPage` 底部药丸三段 = 预设（默认第一）/ 世界书 / 正则表达式；内容体复用 PresetBody / WorldBookBody / RegexGroupBody（**住 app 是因为三页分属三个 feature，禁止 feature 互依赖**）
 │   │   ├── PromptInjectionRoute.kt · 提示注入路由（app 壳内定义 NavKey）
 │           │   ├── SettingsPreferenceNavEntries.kt · 偏好域 entry 装配（2026-10-24 自 SettingsNavEntries 拆出守 300 行硬门）：preferenceEntries(backStack) = 偏好首页 + 五子页（外观/聊天/**布局**/通用/调试）+ 主题配置与创建×2 + 字体配置与创建×2
@@ -563,22 +563,25 @@ MineChat/  (D:\Mine\MineChat)
 │   │   └── src/main/
 │   │       ├── java/com/mine/minechat/feature/netcapture/
 │   │       │   ├── NetworkCaptureViewModel.kt · 抓包页 VM（NetworkLogRepository.entries 流 + onClearClick 清空）
-│   │       │   ├── NetworkCaptureScreen.kt · 抓包页（SettingsPage 骨架 + 右上清空 + 请求气泡 forEach 列表 + 点气泡弹详情）
+│   │       │   ├── NetworkCaptureScreen.kt · 抓包页（SettingsPage 骨架 + 右上清空 + 请求气泡 forEach 列表 + **点气泡进详情子页**〔onEntryClick(id) → 路由〕）
+│   │       │   ├── NetworkLogDetailScreen.kt · 请求详情子页薄壳（**原底部弹层已整件删除**）：koinViewModel + LaunchedEffect(entryId) load + 内容全在 component/NetworkLogDetailContent.kt
+│   │       │   ├── NetworkLogDetailViewModel.kt · 详情 VM：按 id **订阅** entries 流（combine + filterNotNull，非快照）⇒ 流式接收中该条持续刷新、被挤掉/清空自然映射成 entry=null
+│   │       │   ├── NetworkLogDetailUiState.kt · 详情页状态（entry=null = 缓冲里已没有这一条，页面给空态而非白屏/崩溃）
 │   │       │   ├── NetcaptureDimens.kt · feature 级共享尺寸（JSON 树缩进步长/箭头尺寸/节点行内边距，JsonTree + JsonLeafNodes 跨文件共用）
 │   │       │   ├── component/      · 抓包页私有子组件
 │   │       │   │   ├── JsonTree.kt · JSON 折叠树（递归 Composable：箭头展开收起 + depth 缩进 + 收起计数摘要 + 字符串全文弹层〔按 8K 字符分段铺，防整串进一个 Text〕；**容器子项分页装载**——每容器批游标 rememberSaveable(path) 按节点路径隔离、默认 1 页；末尾「还有 N 项」行点击装载 + 出现在视口下方一屏半内自动预取〔只追加不重建〕；stateKey = body 指纹 ⇒ 换条目重置批与展开态）
 │   │       │   │   ├── JsonPaging.kt · 请求体树分页策略（纯函数 JVM 可测，口径照抄消息分页 ChainPager）：页 = 50 子项或 10 万渲染字符取先到 / 单节点永不拆页（超预算自成一批）/ 行内值截断 200 字符（`renderChars` 只按可见量计价）；`pageEnd` / `visibleEnd` / `inlineValueText`
 │   │       │   │   ├── JsonLeafNodes.kt · JSON 树叶子节点与类型着色（key=primary / 字符串=green7 下划线可点 / 布尔=orange7 / 数字=blue7 / null=outline，色档随明暗主题；**行内值只显示前 200 字符**加省略号、转义只对切片做——完整内容归点击后的全文弹层）
 │   │       │   │   ├── NetworkLogCard.kt · 请求气泡卡（方法+时间/URL 等宽两行/状态码+耗时/**响应体积**〔`响应 12.3 KB`，接收中后缀「· 接收中」〕/错误行；方法+时间行与状态码+耗时行为两私有子件，timeFormat 留主件传下）
-│   │       │   │   ├── NetworkLogDetailSheet.kt · 详情底部弹层（右上角导出请求体 + 概览/请求头/请求体/**响应体** 四 tab；请求体 JSON 折叠树、非 JSON/超体积回退纯文本；头部 tab 含请求头+响应头分区；sheet 内自持**本地** AppSnackbarState + Bottom AppSnackbarHost〔独立窗口层：屏幕级唯一宿主 AppSnackbarRoot 会被盖住，故层内自挂；刻意不用 rememberAppSnackbarState() 以免与根层重复渲染，2026-10-26〕；页签内容分包：前三页 NetworkLogDetailTabs.kt、响应体页 NetworkLogResponseTab.kt，本件只留外壳：ModalBottomSheet + 导出行 + 页签条 + pager）
-│   │       │   │   ├── NetworkLogDetailTabs.kt · 概览 / 请求头+响应头 / 请求体三页内容 + 行级排版子件（SheetEmptyHint〔internal，响应体页复用〕/DetailSection/HeaderItem）+ 私有尺寸；请求体 = **后台解析**（`produceState` + `Dispatchers.Default`，解析期占位）→ 分页树；解析失败或采集端截断 = 等宽原文（超 20 万字符只铺头部并提示导出）+ 截断条目顶部红字明示；@Preview
-│   │       │   │   ├── NetworkLogResponseTab.kt · 响应体页（调试开关「记录 HTTP 响应体」开时才有内容）：摘要行 `Content-Type · 体积 · N 块 · 接收中`（截断红字）+ 导出响应体 + 「分块/原文」两档 + 原文视图（等宽可选中，超 20 万字符只铺头部）+ 未采集原因文案（接收中 / 非文本带 MIME / 开关未开）；分块解析走 `produceState` 后台线程且**保留上一份结果**（流式增量刷新不闪空）
-│   │       │   │   ├── NetworkLogSseChunkList.kt · 分块列表（LazyColumn：`#序号 · event/字符数 · 载荷预览〔8 行截断〕`；点行进整块全文弹层，按 8K 字符分段铺——一次回复 chunk 可达数千，全量铺进 Column 是白付布局成本）
+│   │       │   │   ├── NetworkLogDetailContent.kt · 详情页内容：`SettingsTabsPage` 四页签（概览/请求头/请求体/响应体）+ **顶栏右上角唯一导出按钮**（目标跟页签走：响应体页导响应体 .txt、其余页导请求体 .json）+ 条目被挤掉时的空态页；@Preview
+│   │       │   │   ├── NetworkLogDetailTabs.kt · 概览 / 请求头+响应头 / 请求体三页内容 + 行级排版子件（SheetEmptyHint〔internal，响应体页复用〕/DetailSection/HeaderItem）+ 私有尺寸；三页各自 `fillMaxSize` 滚动、底部留 `segmentTabClearance` 避让悬浮页签条；请求体 = **后台解析**（`produceState` + `Dispatchers.Default`，解析期占位）→ 分页树；解析失败或采集端截断 = 等宽原文（超 20 万字符只铺头部并提示导出）+ 截断条目顶部红字明示；@Preview
+│   │       │   │   ├── NetworkLogResponseTab.kt · 响应体页（调试开关「记录 HTTP 响应体」开时才有内容）：摘要行 `Content-Type · 体积 · N 块 · 接收中`（截断红字）+「分块/原文」两档 + 原文视图（等宽可选中，超 20 万字符只铺头部，底部留页签条避让）+ 未采集原因文案（接收中 / 非文本带 MIME / 开关未开）；分块解析走 `produceState` 后台线程且**保留上一份结果**（流式增量刷新不闪空）
+│   │       │   │   ├── NetworkLogSseChunkList.kt · 分块列表（LazyColumn：`#序号 · event/字符数 · 载荷预览〔8 行截断〕`，bottom contentPadding 避让页签条；点行进整块全文弹层〔单层〕，按 8K 字符分段铺——一次回复 chunk 可达数千，全量铺进 Column 是白付布局成本）
 │   │       │   │   ├── SseChunks.kt · SSE 分帧纯函数 `splitSseChunks`（空行分帧 / 多行 data 用 `\n` 连接 / `event:` 名 / id·retry·注释行不展示但计入块大小 / **末尾被截断的半帧照样成块** / 非 SSE 正文返回空表隐掉分块视图）+ `SseChunk`
 │   │       │   │   ├── NetcaptureFormat.kt · 展示格式化（`formatByteSize` B/KB/MB 递进、`responseContentType` 大小写不敏感、`looksBinaryType` **只用于「非文本未采集」文案**——采集侧是否跳过由 core:network 白名单决定）
-│   │       │   │   └── NetworkLogExportButton.kt · 导出按钮两路（请求体 = 右上角图标按钮 `.json` + JSON 美化缩进〔**美化在 IO 线程**，1M 字符不在主线程 parse〕；响应体 = 响应体页文字钮 `.txt` 原文不美化——原文才是证据；共用 SAF CreateDocument + IO 写入 + 截断/失败/完成三态 snackbar 回执；无体禁用）
-│   │       │   ├── navigation/NetworkCaptureRoute.kt · NetworkCaptureRoute（data object）
-│   │       │   └── di/NetworkCaptureModule.kt · netcaptureModule：viewModelOf(NetworkCaptureViewModel)
+│   │       │   │   └── NetworkLogExportAction.kt · 顶栏导出动作（唯一一个下载按钮：`ExportTarget.Request` = `.json` 美化 / `Response` = `.txt` 原文不美化；共用 SAF CreateDocument + IO 写入 + 截断/失败/完成三态 snackbar 回执；无体禁用；@Preview）
+│   │       │   ├── navigation/NetworkCaptureRoute.kt · NetworkCaptureRoute（列表页 data object）+ **NetworkLogDetailRoute(entryId)**（详情子页，id 定位内存缓冲那一条）
+│   │       │   └── di/NetworkCaptureModule.kt · netcaptureModule：viewModelOf(NetworkCaptureViewModel + NetworkLogDetailViewModel)
 │   │       ├── res/values/strings.xml · 网络请求文案（netcapture_*，含请求体解析中/还有 N 项/截断明示/原文超限提示/响应体摘要·分块·导出·未采集原因）
 │   │       └── test/ · JVM 单测源集（jupiter 三件套 + useJUnitPlatform）
 │   │           ├── java/com/mine/minechat/feature/netcapture/component/JsonPagingTest.kt · 请求体树分页策略 6 例：条数先到 50 项 / 字符预算先到（长键撑满）/ 超预算单节点自成一批不拆页 / 多页累加无重叠 / 行内截断只按可见量计价 / 页数超总量夹到末尾

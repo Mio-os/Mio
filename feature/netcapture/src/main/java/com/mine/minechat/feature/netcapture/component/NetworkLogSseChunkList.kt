@@ -3,6 +3,7 @@ package com.mine.minechat.feature.netcapture.component
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.feature.netcapture.R
 
 // ── 分块列表 / 整块弹层私有尺寸 ──
@@ -48,7 +50,11 @@ private const val ChunkFullTextChars = 8_000
 @Composable
 internal fun SseChunkList(chunks: List<SseChunk>) {
     var opened by remember { mutableStateOf<SseChunk?>(null) }
-    LazyColumn(modifier = Modifier.fillMaxSize()) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        // 悬浮页签条避让：滚到底时最后一块不被药丸压住
+        contentPadding = PaddingValues(bottom = Dimens.segmentTabClearance),
+    ) {
         items(chunks, key = { it.index }) { chunk ->
             SseChunkRow(chunk = chunk, onClick = { opened = chunk })
             HorizontalDivider(

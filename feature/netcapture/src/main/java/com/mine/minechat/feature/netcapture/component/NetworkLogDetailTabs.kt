@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -22,6 +23,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.NetworkLogEntry
 import com.mine.minechat.feature.netcapture.R
@@ -34,14 +36,15 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 详情弹层里概览 / 请求头+响应头 / 请求体三页的内容与行级排版子件（**响应体页在
- * NetworkLogResponseTab.kt**），由 NetworkLogDetailSheet 的 pager 按页分发。
+ * 请求详情子页里概览 / 请求头+响应头 / 请求体三页的内容与行级排版子件（**响应体页在
+ * NetworkLogResponseTab.kt**），由 NetworkLogDetailContent 的页签分发按页渲染。
+ *
+ * 三页各自滚动、底部留 `segmentTabClearance` 避让悬浮页签条（原弹层形态已删除）。
  */
 
 // ── 页签内容私有尺寸（对齐 MR LogPage 详情区）──
 private val SheetContentSideInset = 16.dp
 private val SheetContentTopInset = 0.dp
-private val SheetContentBottomInset = 8.dp
 private val SheetOverviewSpacing = 12.dp
 private val SheetHeaderSpacing = 8.dp
 private val SheetHeaderItemVertical = 2.dp
@@ -60,13 +63,13 @@ internal fun OverviewContent(entry: NetworkLogEntry) {
     SelectionContainer {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(
                     start = SheetContentSideInset,
                     end = SheetContentSideInset,
                     top = SheetContentTopInset,
-                    bottom = SheetContentBottomInset,
+                    bottom = Dimens.segmentTabClearance,
                 ),
             verticalArrangement = Arrangement.spacedBy(SheetOverviewSpacing),
         ) {
@@ -96,13 +99,13 @@ internal fun HeadersContent(requestHeaders: Map<String, String>, responseHeaders
     SelectionContainer {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(
                     start = SheetContentSideInset,
                     end = SheetContentSideInset,
                     top = SheetContentTopInset,
-                    bottom = SheetContentBottomInset,
+                    bottom = Dimens.segmentTabClearance,
                 ),
             verticalArrangement = Arrangement.spacedBy(SheetHeaderSpacing),
         ) {
@@ -148,13 +151,13 @@ internal fun BodyContent(body: String?, emptyHint: String, truncated: Boolean = 
     SelectionContainer {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(
                     start = SheetContentSideInset,
                     end = SheetContentSideInset,
                     top = SheetContentTopInset,
-                    bottom = SheetContentBottomInset,
+                    bottom = Dimens.segmentTabClearance,
                 ),
         ) {
             if (truncated) {

@@ -1,3 +1,17 @@
+## 2026-11-01 · 抓包详情由底部弹层改整页子页（弹层整件删除），导出收进顶栏右上角
+
+- **触发（用户令）**：「把旧的弹窗彻底删掉，那个下载按钮放在子页面的标题栏右上角」。
+- **为什么必须删（不是换皮）**：① 响应体分块列表是 `LazyColumn`，直接违反 ui-rules §1.5 第 4 条「自滚容器禁入弹层内容区（只有固定视口宿主/整页不受此限）」；② 点 chunk 再开一个 `ModalBottomSheet` = **弹层套弹层**，返回/下拉关闭/滚动/长按选中互相抢手势；③ 内容形态是「停留阅读 + 复制 + 多页签 + 导出」，属详情节而非一瞥；④ 弹层没有真实返回栈与 SavedState。
+- **改动**：
+  - **删除** `component/NetworkLogDetailSheet.kt`（ModalBottomSheet 外壳、导出行、页签条、pager）。
+  - **新增路由** `NetworkLogDetailRoute(entryId)`（`navigation/NetworkCaptureRoute.kt` 内）+ app `SettingsNavEntries` 一条 `entry`（照 `ProviderDetailRoute` 写法）。
+  - **新增页面四件套**：`NetworkLogDetailScreen.kt`（薄壳）、`NetworkLogDetailViewModel.kt`（按 id **订阅** `entries` 流而非快照：流式增长实时可见，条目被环形缓冲挤掉/被清空 → `entry == null`）、`NetworkLogDetailUiState.kt`、`component/NetworkLogDetailContent.kt`（`SettingsTabsPage` 四页签 + 顶栏导出 + 条目消失空态）。
+  - **内容原样迁入**：概览/请求头/请求体（`NetworkLogDetailTabs.kt`）+ 响应体（`NetworkLogResponseTab.kt`）；三处滚动容器改 `fillMaxSize` 且底部留 `Dimens.segmentTabClearance`（悬浮页签条避让），分块 `LazyColumn` 加 bottom `contentPadding`。
+  - **导出合并为一个按钮**：原「请求体图标钮」+「响应体页文字钮」→ 顶栏右上角**唯一一个下载按钮**（`NetworkLogExportAction.kt`），目标跟当前页签走：响应体页导响应体 `.txt`（原文不美化），其余页导请求体 `.json`（IO 线程美化）；无对应正文禁用。`NetworkLogExportButton.kt` 整件重写改名。
+  - 列表页删 `selectedId` 与 sheet 调用，改 `onEntryClick(id)` 推路由；分块全文弹层保留为**单层**（不再叠层）。
+- **文档**：`docs/网络抓包实现.md` §2 文件地图 + §3 链路图 + §8 整节改写（「列表 → 详情子页」+ 顶栏导出口径 + 条目消失空态）；FILETREE netcapture 区重写（删 Sheet 条目、新增 Screen/VM/UiState/Content/ExportAction、路由两枚、nav 装配计数改「抓包×3」）；代码 KDoc 同步（`NetworkCaptureScreen`、`NetworkLogDetailTabs`）。
+- **验证**：`:feature:netcapture:compileDebugKotlin` 与 `:app:compileDebugKotlin` 绿；`lineGate` 硬门绿；`:app:assembleRelease` 绿。**未装机**——目标机 RMX3823 不在线，唯一在线的 PEFM00（Android 10）属禁装机型；返回栈、四页签、顶栏导出（两种目标）、条目被挤出后的空态归用户真机验收。
+
 ## 2026-11-01 · 「记录 HTTP 响应体」接线：响应体三通管（流式逐 chunk）+ 抓包页第四个页签
 
 - **触发（用户令）**：偏好·调试里的「记录 HTTP 响应体」一直是**死开关**（只落 DataStore/回显/镜像，`core:network` 零读取），响应体从未被采集；要求「捕获响应体，包括流式响应中的每一个 chunk」。

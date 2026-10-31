@@ -26,7 +26,9 @@ import com.mine.minechat.feature.memory.MemoryScreen
 import com.mine.minechat.feature.memory.navigation.MemoryFileEditRoute
 import com.mine.minechat.feature.memory.navigation.MemoryRoute
 import com.mine.minechat.feature.netcapture.NetworkCaptureScreen
+import com.mine.minechat.feature.netcapture.NetworkLogDetailScreen
 import com.mine.minechat.feature.netcapture.navigation.NetworkCaptureRoute
+import com.mine.minechat.feature.netcapture.navigation.NetworkLogDetailRoute
 import com.mine.minechat.feature.preset.navigation.PresetDetailRoute
 import com.mine.minechat.feature.preset.navigation.PresetRoute
 import com.mine.minechat.feature.provider.ModelEditScreen
@@ -191,7 +193,16 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(backStack: NavBackStack<
         )
     }
     entry<NetworkCaptureRoute> {
-        NetworkCaptureScreen(onBack = { backStack.removeLastOrNull() })
+        NetworkCaptureScreen(
+            onBack = { backStack.removeLastOrNull() },
+            onEntryClick = { entryId -> backStack.add(NetworkLogDetailRoute(entryId = entryId)) },
+        )
+    }
+    entry<NetworkLogDetailRoute> { key ->
+        NetworkLogDetailScreen(
+            entryId = key.entryId,
+            onBack = { backStack.removeLastOrNull() },
+        )
     }
     entry<LogcatRoute> {
         LogcatScreen(onBack = { backStack.removeLastOrNull() })
