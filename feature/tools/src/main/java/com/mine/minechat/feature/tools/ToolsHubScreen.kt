@@ -59,10 +59,6 @@ fun ToolsHubScreen(
         selectedTab = tab,
         onTabSelect = { tab = it },
         horizontalPadding = true,
-        // 横拖翻页：本地工具与 MCP 都是纯列表（新建/编辑是独立弹窗，不在 Pager 里），
-        // 满足手势仲裁红线。横滑落定会回写 selectedTab（SwipeableTabsContent 契约），
-        // 故「+ 只在 MCP 段显示」的顶栏逻辑照常正确。
-        swipeable = true,
         topBarActions = {
             // MCP 段才显示「+ 添加服务」（本地工具没有用户可新建的东西）
             if (tab == 1) {

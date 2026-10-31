@@ -34,8 +34,7 @@ private val GlobalConfigTabs = listOf(
  * **真·左右翻页器**——
  * 三页签 = HorizontalPager：手指横拖跟手、松手按物理回弹/吸附，点底部药丸 = 动画翻页；
  * **视口高度恒定**（模型配置页高 / 注入绑定页矮不再产生任何收放动画），每页签各自独立竖滚。
- * ⚠ 本页全为行卡 + 弹层选值、**无多行输入框**——Pager 横向仲裁不与任何框内竖滚相争
- * （含 CursorFollowTextField 的页面禁用 swipeable，见骨架 KDoc / McpServerDetail 收编史）。
+ * 横拖的手势闸 = 骨架的**运行时规则**（键盘在场即关横拖，见骨架 KDoc），本页零特判。
  * 说明行随页滚动（属页内容，与页签体一起横滑——「纸」语义）。
  *
  * 顶栏右上**无动作**：全局种子就是出厂默认本身，
@@ -55,7 +54,6 @@ internal fun GlobalConfigContent(
         selectedTab = tab,
         onTabSelect = { tab = it },
         horizontalPadding = true,
-        swipeable = true,
     ) { page ->
         GlobalConfigTabPage(page = page, state = state, actions = actions)
     }

@@ -76,10 +76,6 @@ internal fun VoiceContent(
         selectedTab = tab,
         onTabSelect = { tab = it },
         horizontalPadding = true,
-        // 横拖翻页：本页只有列表卡片 + 独立弹窗，**无框内可滚输入框**，
-        // 满足 `swipeable` 的手势仲裁红线（见 SettingsTabsPage KDoc）。
-        // 将来若在本页 content 里加 CursorFollowTextField / 多行 EditorTextField，必须关掉它。
-        swipeable = true,
         topBarActions = {
             IconButton(onClick = { onAddClick(kind) }) {
                 Icon(

@@ -14,7 +14,7 @@ import org.robolectric.annotation.Config
 /**
  * 全局配置页 **Compose 布局冒烟**（Robolectric / JVM）。
  *
- * 骨架归属：[GlobalConfigContent] 里套的是 `SettingsTabsPage`（`swipeable = true` ⇒ 底部三药丸 +
+ * 骨架归属：[GlobalConfigContent] 里套的是 `SettingsTabsPage`（页签形态恒为 Pager ⇒ 底部三药丸 +
  * `HorizontalPager`，**每个页签体各自一条 `weight(1f)` 竖滚列**）——正是「骨架自滚里再套滚动」
  * 那一类崩溃的高危形状，必须真测量一遍。
  *

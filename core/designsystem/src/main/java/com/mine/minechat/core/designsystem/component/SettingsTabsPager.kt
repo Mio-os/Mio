@@ -60,7 +60,7 @@ internal class SwipeTabSync {
 }
 
 /**
- * 翻页器形态的页签内容分发（[SettingsTabsPage.swipeable] = true 的实现体）。
+ * 翻页器形态的页签内容分发（[SettingsTabsPage] 页签形态的**唯一**实现体，无开关、无第二分支）。
  *
  * `HorizontalPager` 的 `pagerState` **由骨架持有**——它就是「唯一位置」的存储
  * （`currentPage + currentPageOffsetFraction`）：内容按它排布、底部药丸也读它，
@@ -81,6 +81,11 @@ internal fun SwipeableTabsContent(
     onTabSelect: (Int) -> Unit,
     pageSidePadding: Modifier,
     sync: SwipeTabSync,
+    /**
+     * 手指横拖开关（骨架按「键盘是否在场」给）：编辑态关掉横拖，把框内竖滚让给输入框。
+     * **点药丸不受影响**——编辑中仍可点着换页（程序化翻页与手势闸无关）。
+     */
+    userScrollEnabled: Boolean = true,
     content: @Composable ColumnScope.(Int) -> Unit,
 ) {
     // 回写发生在长命 effect 里，必须读最新值：直接闭包捕获会永远拿到首次组合那一份。
@@ -121,6 +126,7 @@ internal fun SwipeableTabsContent(
         state = pagerState,
         modifier = Modifier.fillMaxSize(),
         beyondViewportPageCount = 1,
+        userScrollEnabled = userScrollEnabled,
     ) { page ->
         // 每页同款内层 Column：页边距随页滑（纸语义）+ 给 content 提供 ColumnScope（weight 照旧求值）
         Column(

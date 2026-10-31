@@ -20,7 +20,7 @@ import org.robolectric.annotation.Config
  *
  * 只 `setContent` + `waitForIdle`：不点、不测外观——判断的是「这棵树能不能被测量」。
  *
- * 骨架归属：[PromptInjectionScreen] → `SettingsTabsPage`（三页签，`swipeable = true`
+ * 骨架归属：[PromptInjectionScreen] → `SettingsTabsPage`（三页签，页签形态恒为 Pager
  * ⇒ `HorizontalPager` 视口恒定、页内竖滚，且 `beyondViewportPageCount = 1` 会预组合相邻页）。
  * 三个页签体是 feature 模块的 `XxxListHost`（`embedded = true`，不再套各自的骨架）——
  * 三个模块互不依赖，只有 `app` 能聚合，故本文件的冒烟同时是这条聚合链的测量回归。

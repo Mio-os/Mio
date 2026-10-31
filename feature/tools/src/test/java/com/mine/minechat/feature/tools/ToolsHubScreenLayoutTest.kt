@@ -12,7 +12,7 @@ import org.robolectric.annotation.Config
 /**
  * 「工具集合」页 **Compose 布局冒烟**（Robolectric / JVM）。
  *
- * 骨架归属：[ToolsHubScreen] → `SettingsTabsPage`（底部药丸「本地工具 / MCP」），且 `swipeable = true`
+ * 骨架归属：[ToolsHubScreen] → `SettingsTabsPage`（底部药丸「本地工具 / MCP」），页签形态恒为 Pager
  * ⇒ 页签内容走 `HorizontalPager`（视口恒定 + 页内竖滚）。这条同时是「Pager 骨架 + 两种列表体」
  * 的测量回归：本地工具段 = 自滚 `Column`，MCP 段 = `LazyColumn`（显式 `embedded = true` 不套骨架）。
  */
