@@ -1,9 +1,6 @@
 package com.mine.minechat.core.designsystem.component
 
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.scrollable
-import androidx.compose.foundation.interaction.DragInteraction
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -25,13 +21,20 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
 
 /**
  * 页签式设置/编辑页统一骨架：折叠顶栏 + **悬浮底部页签条** + 页签内滚内容区。
@@ -122,28 +125,39 @@ fun SettingsTabsPage(
         remember(state) { derivedStateOf { state.currentPage + state.currentPageOffsetFraction } }
     }
     val sync = remember { SwipeTabSync() }
-    // 气泡横拖 = 位置的第二个写入口：同一个 ScrollableState（内容 1:1 跟着走）+ Pager 自己的吸附物理。
-    // 拖拽起止用自有 interactionSource 记进同步闸，落定照常回写页签（与内容横拖同一条路）。
-    val pillDragModifier = if (pagerState != null) {
-        val flingBehavior = PagerDefaults.flingBehavior(pagerState)
-        val pillInteractions = remember { MutableInteractionSource() }
-        LaunchedEffect(pillInteractions, sync) {
-            pillInteractions.interactions.collect { interaction ->
-                when (interaction) {
-                    is DragInteraction.Stop, is DragInteraction.Cancel -> sync.onDragEnd()
-                    else -> Unit
-                }
+
+    // ── 气泡横拖 = 位置的第二个写入口（2026-11-01 改「拖滑块」语义）──
+    // 手指走一格 = 一页（药丸自己按格距换算），方向与胶囊一致；拖动中把增量写进 pager
+    // （内容 1:1 跟随），松手按「就近 + 甩动」吸附。不再复用 scrollable——那是「拖内容」语义，
+    // 方向相反、尺度差约 3 倍（一格 ≈ 0.32 页），表现为「手指到了、气泡没到，松手还弹回去」。
+    var pageWidthPx by remember { mutableFloatStateOf(0f) }
+    val dragScope = rememberCoroutineScope()
+    val dragDeltas = remember { Channel<Float>(Channel.UNLIMITED) }
+    // 单消费者串行写入：并发 scroll 会互相取消（MutatePriority 一样高）
+    LaunchedEffect(pagerState, dragDeltas) {
+        val state = pagerState ?: return@LaunchedEffect
+        for (pixels in dragDeltas) state.scroll { scrollBy(pixels) }
+    }
+    val dragEnabled = pagerState != null && !keyboardVisible
+    val onPositionDrag: ((Float) -> Unit)? = if (dragEnabled) {
+        { deltaPages ->
+            val width = pageWidthPx
+            if (width > 0f) dragDeltas.trySend(deltaPages * width)
+        }
+    } else {
+        null
+    }
+    val onPositionDragEnd: ((Int) -> Unit)? = if (dragEnabled) {
+        { targetPage ->
+            sync.onDragEnd()
+            val state = pagerState
+            val last = (tabs?.lastIndex ?: 0).coerceAtLeast(0)
+            if (state != null) {
+                dragScope.launch { state.animateScrollToPage(targetPage.coerceIn(0, last)) }
             }
         }
-        Modifier.scrollable(
-            state = pagerState,
-            orientation = Orientation.Horizontal,
-            enabled = !keyboardVisible,
-            flingBehavior = flingBehavior,
-            interactionSource = pillInteractions,
-        )
     } else {
-        Modifier
+        null
     }
 
     Scaffold(
@@ -162,6 +176,8 @@ fun SettingsTabsPage(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .imePadding()
+                // 页宽 = 内容视口宽（每页 fillMaxSize）：气泡拖动按它把「页」换成 pager 像素
+                .onSizeChanged { pageWidthPx = it.width.toFloat() }
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
         ) {
             // 水平页边距只加在内容上——底栏自己只吃一份 pageSideInset，否则两层叠加会把药丸挤窄
@@ -203,7 +219,8 @@ fun SettingsTabsPage(
                     leading = bottomBarLeading,
                     trailing = bottomBarTrailing,
                     position = tabPosition,
-                    pillDragModifier = pillDragModifier,
+                    onPositionDrag = onPositionDrag,
+                    onPositionDragEnd = onPositionDragEnd,
                 )
             }
         }

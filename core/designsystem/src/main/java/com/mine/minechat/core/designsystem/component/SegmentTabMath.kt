@@ -2,8 +2,10 @@ package com.mine.minechat.core.designsystem.component
 
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.round
 import kotlin.math.sin
 
 /** 指示器的一段跨度（窗口内坐标，px）。 */
@@ -40,6 +42,35 @@ internal object SegmentTabMath {
 
     /** 相对线性位置的最大扩张系数（格距的 20.7%，两侧合计 41.4%）。 */
     const val MaxStretchFactor = 0.2071f
+
+    /** 松手吸附的甩动阈值（px/s）：超过就按方向多走一格。 */
+    const val SettleFlingVelocity = 600f
+
+    /**
+     * 气泡横拖：手指位移（px）→ 位置增量（页）。
+     *
+     * **拖滑块语义**：手指走一格 = 一页（除以格距），向右为前进。
+     * 旧实现复用「拖内容」的 `scrollable`，方向相反、尺度差约 3 倍（一格 ≈ 0.32 页），
+     * 表现为「手指到了、气泡没到，松手还弹回去」。
+     */
+    fun dragDeltaPages(deltaPx: Float, stridePx: Float): Float =
+        if (stridePx <= 0f) 0f else deltaPx / stridePx
+
+    /**
+     * 松手吸附目标页：甩动（|速度| > [SettleFlingVelocity]）按方向多走一格，否则就近取整。
+     * 越界由调用方（Pager 自己会夹）兜底。
+     */
+    fun settlePage(position: Float, velocityPxPerSec: Float, stridePx: Float): Int {
+        if (stridePx <= 0f) return position.roundToIntSafe()
+        val target = when {
+            velocityPxPerSec > SettleFlingVelocity -> floor(position) + 1f
+            velocityPxPerSec < -SettleFlingVelocity -> ceil(position) - 1f
+            else -> round(position)
+        }
+        return target.roundToIntSafe()
+    }
+
+    private fun Float.roundToIntSafe(): Int = round(this).toInt()
 
     /** 某格的文字高亮权重：0 = 未选中色、1 = 选中色，中间连续插值。 */
     fun emphasis(position: Float, index: Int): Float =

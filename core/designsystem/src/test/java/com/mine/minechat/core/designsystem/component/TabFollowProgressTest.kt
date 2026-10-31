@@ -99,6 +99,29 @@ class TabFollowProgressTest {
     }
 
     @Test
+    fun `气泡拖动是拖滑块语义——手指走一格就是一页`() {
+        // 手指右移 380px、格距 380px ⇒ 位置 +1 页（旧实现按 pager 像素算，只走 ~0.3 页）
+        assertEquals(1f, SegmentTabMath.dragDeltaPages(380f, 380f), 1e-4f)
+        assertEquals(-1f, SegmentTabMath.dragDeltaPages(-380f, 380f), 1e-4f)
+        assertEquals(0.5f, SegmentTabMath.dragDeltaPages(190f, 380f), 1e-4f)
+        // 格距未测出时不产生位移（防除零/雪崩）
+        assertEquals(0f, SegmentTabMath.dragDeltaPages(120f, 0f), 1e-4f)
+    }
+
+    @Test
+    fun `气泡松手吸附：慢放就近、快甩按方向多走一格`() {
+        val stride = 380f
+        // 慢：就近取整
+        assertEquals(1, SegmentTabMath.settlePage(1.2f, 0f, stride))
+        assertEquals(2, SegmentTabMath.settlePage(1.8f, 0f, stride))
+        // 快：向右甩 → 从出发格前进一格（1.2 → 2），向左甩 → 退一格（1.8 → 1）
+        assertEquals(2, SegmentTabMath.settlePage(1.2f, 2000f, stride))
+        assertEquals(1, SegmentTabMath.settlePage(1.8f, -2000f, stride))
+        // 阈值边界：恰好等于阈值不算甩动
+        assertEquals(1, SegmentTabMath.settlePage(1.2f, SegmentTabMath.SettleFlingVelocity, stride))
+    }
+
+    @Test
     fun `连续窗口：线性、夹在两端、与整数版在两端一致`() {
         // count = 4, visible = 3 ⇒ 窗口起点 ∈ [0, 1]
         assertEquals(0f, segmentWindowStartContinuous(0f, 4, 3), 1e-4f)

@@ -3,6 +3,9 @@ package com.mine.minechat.core.designsystem.component
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -49,30 +52,28 @@ private const val SelfFollowStiffness = 900f
  * 段高 36 / 容器 44dp（iOS HIG 触控甜区）+ 关闭 M3 最小触达强制（48dp 布局虚胖）。
  * 尺寸统一取 `Dimens.segmentTab*`。
  *
- * ## 一个位置、两种写入、一种形态（2026-10-31 elastic 定稿）
+ * ## 一个位置、三种写入、一种形态
  *
- * 指示器**不持有自己的位置**：左右沿 = [SegmentTabMath.indicatorSpan]（位置 + 方向）算出来的
- * **拉伸区间**——领先边 ease-out 先冲出去、后随边 ease-in 后追上来，中段被拉长、到站收成一整格
- * （同 Material Components `ElasticTabIndicatorInterpolator` / Flutter `TabIndicatorAnimation.elastic`）。
- *
- * 三种输入得到同一种身体感：
+ * 指示器**不持有自己的位置**：左右沿 = [SegmentTabMath.indicatorSpan] 算出的**拉伸区间**——
+ * 以线性位置为中心对称张开，中途最宽 一格 + 41.4% 格距、到站收回一整格
+ * （同 Material `ElasticTabIndicatorInterpolator` / Flutter `TabIndicatorAnimation.elastic`）。
  *
  * | 输入 | 位置怎么变 |
  * |---|---|
  * | 手指横拖页面 | 翻页器直接改位置（1:1 跟手） |
  * | 点某个页签 | 给同一位置下达「移动到该页」的任务（弹簧跑到位） |
- * | 横拖气泡本体 | [dragModifier]（宿主给的 `scrollable`）直接改位置 |
+ * | 横拖气泡本体（[onPositionDrag]） | 手指位移 ÷ 格距 = 位置增量（**手指走一格 = 一页**），松手吸附 |
  *
  * **窗口也由同一个位置连续推导**（[segmentWindowStartContinuous]）：标签条与指示器同一时钟，
- * 跨窗口边界零跳变——旧实现「整数窗口 + 260ms 补间」会让指示器瞬间闪一格，已删。
+ * 跨窗口边界零跳变——旧「整数窗口 + 260ms 补间」会让指示器瞬间闪一格，已删。
  *
  * ## 参数
  *
  * [position] = 外部唯一位置（翻页器宿主提供，读它才会每帧重组）；**传 null 时组件自己**
  * 用 [selected] 弹簧跟随，供「纯点击切换」的宿主直接用。
  *
- * [dragModifier] = 位置的第二个写入口（宿主给 `Modifier.scrollable(pagerState, …)`）；
- * 未提供位置的宿主没有可写的量，故默认为 [Modifier]（不接手势）。
+ * [onPositionDrag] / [onPositionDragEnd] = 位置的第二写入口（宿主给 `null` = 不接手势）。
+ * 注意语义是**拖滑块**：手指向右 = 位置增加（不是「拖内容」的反向）。
  */
 @Composable
 fun SegmentTabRow(
@@ -82,7 +83,10 @@ fun SegmentTabRow(
     modifier: Modifier = Modifier,
     maxVisible: Int = 3,
     position: State<Float>? = null,
-    dragModifier: Modifier = Modifier,
+    /** 气泡横拖：手指位移换算成「页」（正 = 向右 = 前进）。null = 不接手势。 */
+    onPositionDrag: ((deltaPages: Float) -> Unit)? = null,
+    /** 气泡松手：吸附目标页（就近，甩动则按方向多走一格）。 */
+    onPositionDragEnd: ((targetPage: Int) -> Unit)? = null,
 ) {
     val count = tabs.size
     if (count == 0) return
@@ -111,8 +115,6 @@ fun SegmentTabRow(
         BoxWithConstraints(
             modifier = modifier
                 .fillMaxWidth()
-                // 气泡横拖（宿主给 position 时才接）：手势区 = 整条药丸
-                .then(dragModifier)
                 .shadow(
                     elevation = Dimens.segmentTabElevation,
                     shape = RoundedCornerShape(Dimens.segmentTabCorner),
@@ -127,54 +129,80 @@ fun SegmentTabRow(
             val stridePx = slotPx + gapPx
             val slotDp = with(density) { slotPx.toDp() }
 
-            // 窗口起点 = 同一位置的连续推导（非整数、无补间）：字条与指示器同一时钟
-            val windowStart = segmentWindowStartContinuous(pos, count, visible)
-            val stripOffset = windowStart * stridePx
-            val localPos = pos - windowStart
+            // 气泡横拖：手指走一格 = 一页（除以格距），松手按「就近 + 甩动」吸附
+            val dragState = rememberDraggableState { deltaPx ->
+                if (stridePx > 0f) onPositionDrag?.invoke(deltaPx / stridePx)
+            }
 
-            // 指示器：elastic 拉伸区间（领先边/后随边不同缓动），只有这一处决定它在哪、多宽
-            val span = SegmentTabMath.indicatorSpan(localPos, stridePx, slotPx, direction)
+            // 手势节点要在**知道格距之后**才能建（格距依赖实测宽度），故手势挂在内容根上
             Box(
                 modifier = Modifier
-                    .offset { IntOffset(x = span.left.roundToInt(), y = 0) }
-                    .width(with(density) { span.width.coerceAtLeast(0f).toDp() })
-                    .height(Dimens.segmentTabHeight)
-                    .clip(RoundedCornerShape(Dimens.segmentTabButtonCorner))
-                    .background(MaterialTheme.colorScheme.surfaceBright),
-            )
-
-            // 可点范围 = 当前窗口内的段（窗口连续滚动时用四舍五入决定命中归属）
-            val hitStart = windowStart.roundToInt().coerceIn(0, count - visible)
-
-            // 标签层（滚动窗口）：整条按**无界宽度**测量、由本层裁切并自行摆放。
-            // ⚠ 必须自持 Layout 测无界：① Row 只会把「剩余宽度」传给后面的子项，被父约束夹住时
-            //   后面几段会被逐段压窄甚至错位（第 4 段看不见）；② 超宽子项交给 Box 摆会**居中**，
-            //   于是整条永远左侧多半个格距、三段挤在一起。
-            Layout(
-                modifier = Modifier.fillMaxWidth().clipToBounds(),
-                content = {
-                    Row(
-                        modifier = Modifier
-                            .offset { IntOffset(x = -stripOffset.roundToInt(), y = 0) }
-                            .height(Dimens.segmentTabHeight),
-                        horizontalArrangement = Arrangement.spacedBy(Dimens.segmentTabGap),
-                    ) {
-                        tabs.forEachIndexed { index, title ->
-                            TabCell(
-                                title = title,
-                                emphasis = SegmentTabMath.emphasis(pos, index),
-                                slotWidth = slotDp,
-                                enabled = index in hitStart until hitStart + visible,
-                                onClick = { onSelect(index) },
+                    .fillMaxWidth()
+                    .then(
+                        if (onPositionDrag != null) {
+                            Modifier.draggable(
+                                state = dragState,
+                                orientation = Orientation.Horizontal,
+                                onDragStopped = { velocityPxPerSec ->
+                                    onPositionDragEnd?.invoke(
+                                        SegmentTabMath.settlePage(pos, velocityPxPerSec, stridePx),
+                                    )
+                                },
                             )
-                        }
-                    }
-                },
-            ) { measurables, constraints ->
-                val row = measurables.first().measure(
-                    constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity),
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {
+                // 窗口起点 = 同一位置的连续推导（非整数、无补间）：字条与指示器同一时钟
+                val windowStart = segmentWindowStartContinuous(pos, count, visible)
+                val stripOffset = windowStart * stridePx
+                val localPos = pos - windowStart
+
+                // 指示器：elastic 拉伸区间（领先边/后随边不同缓动），只有这一处决定它在哪、多宽
+                val span = SegmentTabMath.indicatorSpan(localPos, stridePx, slotPx, direction)
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(x = span.left.roundToInt(), y = 0) }
+                        .width(with(density) { span.width.coerceAtLeast(0f).toDp() })
+                        .height(Dimens.segmentTabHeight)
+                        .clip(RoundedCornerShape(Dimens.segmentTabButtonCorner))
+                        .background(MaterialTheme.colorScheme.surfaceBright),
                 )
-                layout(constraints.maxWidth, row.height) { row.place(x = 0, y = 0) }
+
+                // 可点范围 = 当前窗口内的段（窗口连续滚动时用四舍五入决定命中归属）
+                val hitStart = windowStart.roundToInt().coerceIn(0, count - visible)
+
+                // 标签层（滚动窗口）：整条按**无界宽度**测量、由本层裁切并自行摆放。
+                // ⚠ 必须自持 Layout 测无界：① Row 只会把「剩余宽度」传给后面的子项，被父约束夹住时
+                //   后面几段会被逐段压窄甚至错位（第 4 段看不见）；② 超宽子项交给 Box 摆会**居中**，
+                //   于是整条永远左侧多半个格距、三段挤在一起。
+                Layout(
+                    modifier = Modifier.fillMaxWidth().clipToBounds(),
+                    content = {
+                        Row(
+                            modifier = Modifier
+                                .offset { IntOffset(x = -stripOffset.roundToInt(), y = 0) }
+                                .height(Dimens.segmentTabHeight),
+                            horizontalArrangement = Arrangement.spacedBy(Dimens.segmentTabGap),
+                        ) {
+                            tabs.forEachIndexed { index, title ->
+                                TabCell(
+                                    title = title,
+                                    emphasis = SegmentTabMath.emphasis(pos, index),
+                                    slotWidth = slotDp,
+                                    enabled = index in hitStart until hitStart + visible,
+                                    onClick = { onSelect(index) },
+                                )
+                            }
+                        }
+                    },
+                ) { measurables, constraints ->
+                    val row = measurables.first().measure(
+                        constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity),
+                    )
+                    layout(constraints.maxWidth, row.height) { row.place(x = 0, y = 0) }
+                }
             }
         }
     }
