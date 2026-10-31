@@ -57,8 +57,9 @@
 
 ## 2. 项目
 
-**MineChat = SillyTavern 兼容的 AI 角色扮演聊天客户端**（Android / Kotlin / Jetpack Compose）。
-核心链路：用户输入 → 提示词管线拼 prompt → SSE 流式 → 逐字累积渲染 → 消息树落库 / 可重生成。
+**MineChat = Android 上的 Agent Harness（以 Agent 运行器为核心）**（Android / Kotlin / Jetpack Compose）。
+SillyTavern 四件套只是**提示词注入层的参照实现**（借它的可编辑注入 DSL，解决主流 harness 改不了提示词的问题）；**角色扮演是这套架构的产出场景之一，不是产品目的**。详版 → `design/claude/architecture.md` §1。
+核心链路（chat 面）：用户输入 → 提示词管线拼 prompt → SSE 流式 → 逐字累积渲染 → 消息树落库 / 可重生成。
 
 ## 3. 铁律速览（只留结论；详版按指针读）
 

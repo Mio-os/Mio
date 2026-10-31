@@ -1,3 +1,48 @@
+## 2026-11-01 · 产品定位口径纠正：从「ST 兼容的 RP 聊天客户端」改为「以 Agent 运行器为核心的 Harness」
+
+- **触发（用户口径纠正）**：RP 是这套架构的**产出场景**，不是产品目的；提示词注入层借鉴酒馆（主流 harness 的提示词写死、改不了），**借的是可编辑注入 DSL，不是酒馆的玩法**。
+- **改了什么（12 处：定义句 3 + 引用 3 + 论证 5 + 评估文档 1）**：
+  1. **定义句**：`CLAUDE.md` §2、`architecture.md` §1（改为四段式：核心 = Agent 运行器 / 注入层 = 借鉴酒馆 / 角色扮演 = 产出场景 / ST 边界 ≠ 产品边界）。
+  2. **引用**：`Agent形态/方案.md` D7 标题与首条改写（并追加 2026-11-01 修订块）、`FILETREE.md` Agent形态条、`docs/待办清单.md` #50、`工具异步/方案.md` 头部依据。
+  3. **论证前提**：`workenv/方案.md`（执行环境，不是「角色日记」）、`块装箱/方案.md` 两处（图片/文件不只来自 RP）、`上下文压缩实现.md`（叙事类内容更隐蔽，与是否 RP 无关）、`记忆/方案.md`（ASSISTANT = 归属层，非 RP 特有）、`ST组装管线/方案.md`（删「主业是生成聊天」）。
+  4. **对冲句**：`st-boundary.md` 顶部补「定位前提」——ST = 注入层的参照实现，不是产品核心。
+  5. **评估文档**：`design/临时/MineChat与Harness架构对照与方向评估.md` 去掉「只想做 RP 就不值得」的伪二选一。
+- **影响什么逻辑**：**零代码改动**。定位口径变更 ⇒ 后续能力取舍的判断尺改为「harness 需要什么」，不再以「RP 够不够用」为准；ST 四件套铁律本身不变（只约束注入层怎么接）。
+
+## 2026-11-01 · 新增评估文档：MineChat × DeepSeek Harness 架构对照与方向评估
+
+- **产出**：`design/临时/MineChat与Harness架构对照与方向评估.md`（调研 + 评估，**零代码改动**）。
+- **内容**：① Harness 五根承重（一切皆插件 / 日志即真相 / turn·step 主循环 / 能力 seam / profile·patch，全部出自官方 `docs/architecture.zh.md@47f9438`）；② 与 MineChat 的 12 轴逐项对照，判出三处根本出入（真相源 = 消息树 vs 事件日志、主循环住 feature 层、扩展 = 编译期 vs 运行期）；③ 「以 harness 为核心」的判断（不是移植而是内核换位，chat 降为第一界面）与 P0–P4 落地路线（P0 = 影子日志 + prompt 快照，零行为变化）。
+- **影响什么逻辑**：无。纯分析文档，不改任何代码 / 数据 / 管线；对后续方向取舍提供判断尺，与既有 `Agent形态/方案.md`（D7/D8）和 `工具异步/方案.md` 相容。
+
+## 2026-11-01 · 气泡拖动改「拖滑块」语义（删 scrollable：方向反 + 尺度差 3 倍）
+
+- **触发（用户逐帧报告）**：按住药丸本体往右拖，手指到了下一个选项、胶囊没到，松手也不切；向左拖却「看起来正常」。
+- **根因（两处，独立）**：
+  1. **方向反**：药丸拖的是 `Modifier.scrollable(pagerState)`——那是「拖内容」语义（手指向左 = 下一页），而拖药丸是「拖滑块」（手指向右 = 下一页）⇒ 胶囊永远与手指反向。
+  2. **尺度差 3 倍**：一格 ≈ 0.32 屏宽，而 pager 一页 = 1 屏宽 ⇒ 横穿一整格只推进 0.32 页，越过 50% 阈值要拖 ≈1.6 格（超出药丸范围）⇒ 松手一律回弹。
+- **改法（公共层，15 个页签页同时生效）**：
+  - `SegmentTabRow` 新增 `onPositionDrag(deltaPages)` / `onPositionDragEnd(targetPage)`：`Modifier.draggable` 里 `Δpages = Δpx ÷ 格距`（**拖滑块**：向右 = 前进），松手用 `SegmentTabMath.settlePage(pos, velocity, stride)` 吸附（就近 / 甩动多走一格，阈值 `SettleFlingVelocity = 600px/s`）。
+  - 骨架侧：`onSizeChanged` 量出**页宽**，把「页增量」换算成 pager 像素，经**单消费者 Channel 串行** `pagerState.scroll { scrollBy(...) }`（并发 scroll 会互相取消）；松手 `animateScrollToPage(target)` 并 `sync.onDragEnd()` 走既有落定回写。
+  - 删除：`Modifier.scrollable` + `PagerDefaults.flingBehavior` + 自有 `MutableInteractionSource`/`DragInteraction` 收集（`SettingsTabsBottomBar` 只剩透传）。
+- **新增纯函数与单测**：`dragDeltaPages`（一格=一页、防除零）、`settlePage`（就近/甩动/阈值边界）——`TabFollowProgressTest` 增至 **13 例**。
+- **文档**：`ui-rules.md` §4、`docs/全局配置页实现.md` §2 改「拖滑块」口径；FILETREE 3 条（Row / BottomBar / SettingsTabsPage）同步。
+- **验证**：`:core:designsystem:testDebugUnitTest` 13 例绿；`lineGate` 绿；`:app:compileDebugKotlin` + 6 模块单测绿；release 包已出并装机（RMX3823 / ca772abf，覆盖安装、数据保留）。观感（手指到哪气泡到哪 / 松手切换）归用户真机。
+
+## 2026-11-01 · 页签指示器形态改 elastic 拉伸（删速度形变 / 删 260ms 窗口补间），窗口与指示器同源
+
+- **触发（用户判定形态错了）**：「不应该是一条 260ms 的补间在跑，应该是被拉长的那种状态」，并要求先查业界做法。
+- **调研结论（源码级，非博客）**：① Material Components `ElasticTabIndicatorInterpolator` 把指示器左右两侧**各自**插值，"make the indicator grow and shrink between destinations"（输入 = 连续 offset，无独立计时器）；② Flutter `TabIndicatorAnimation.elastic` 同款 sine 双曲线，且 `tabChangeProgress == 1` 时不拉伸；③ iOS 式分段控件（Flutter `CupertinoSlidingSegmentedControl`，按 iOS 13.1 逆向）是**单个 Rect + 一条 spring**（mass 1 / stiffness 503.551 / damping 44.8799），「每次新动画直接取代旧动画」；④ Material 3 Compose `TabRow` 走 `MotionSchemeKeyTokens.DefaultSpatial`（空间弹簧），也不是固定时长。
+- **实现（全在公共层，15 个页签页同时生效）**：
+  1. `SegmentTabMath` 重写为 elastic：`decelerate(u) = sin(πu/2)`、`stretchFactor(u) = decelerate(u) − u`（0..0.2071）、`indicatorSpan` 以线性位置为中心**对称张开** `[center − 半格 − δ, center + 半格 + δ]`——与上述两家公式等价（中途宽度 = 一格 + 41.4% 格距，到站收回整格）。
+  2. **方向连续化**：`rememberTabDirection` 把位置差分归一化到 `[-1,1]` 再平滑；换向经过「张开量回落」而非硬切 ±1（硬切 = 两条边缓动互换 = 横跳半格）。
+  3. **窗口连续化**：新增 `segmentWindowStartContinuous(position, count, visible)`；`SegmentTabRow` 用它算字条位移与胶囊局部位置——删掉 `round(pos)` + 260ms tween + `stripShift`（这就是 4 页签页「二次转页闪一下」的根因）。
+  4. **删除**：`SegmentTabMath.stretchPx` / `indicatorLeft` / `indicatorRight`（速度形变）、`rememberTabSpeed`、`WindowSlideMillis` / `stripPlaced`。
+- **影响**：拖动 / 点击 / 拖药丸三种输入共用一条位置、一种形态；跨窗口边界零跳变；预设详情（4 页签）第 2↔3 页那一跨不再闪。
+- **未做（明写）**：气泡本体拖动仍复用 `scrollable(pagerState)`——方向（拖内容语义）与尺度（一格≈0.32 页）两处仍与「拖滑块」不符，属下一刀。
+- **文档**：`ui-rules.md` §4、`docs/全局配置页实现.md` §2 改 elastic 口径；FILETREE 4 条（Row / Math / Window / Cell）同步。
+- **验证**：`:core:designsystem:testDebugUnitTest` 全绿（`TabFollowProgressTest` 11 例：整格对齐 / 中途拉长 41.4% / 右缘领先 / 左右镜像 / 换向连续 / 连续窗口 / 跨边界不跳）；`lineGate` 绿；`:app:compileDebugKotlin` 与 11 模块单测绿。**未装机**（目标机 RMX3823 不在线）——观感归用户真机。
+
 ## 2026-11-01 · 抓包详情页美化：概览改「一区一卡」、请求头条目缩进、响应体空态只留一句提示
 
 - **触发（用户令）**：「概览里面直接写成分区：时间/URL/方法/状态码/耗时，内容就是对应的值」「请求头分区里每一个头都缩进一下，前面空几格，值和头一样」「响应体页面如果没有开关，不要写这么多，就提示『请先打开记录 HTTP 响应』」；并明确 **做完编译不要出包**。
