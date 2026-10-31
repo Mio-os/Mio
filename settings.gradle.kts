@@ -21,6 +21,7 @@ include(":app:baselineprofile") // Baseline Profile 生成模块（2026-10-05 �
 include(":core:model")
 include(":core:domain")
 include(":core:session")
+include(":core:agent")
 include(":core:database")
 include(":core:datastore")
 include(":core:network")

@@ -1,0 +1,81 @@
+package com.mine.minechat.core.agent
+
+import com.mine.minechat.core.model.PromptMessage
+import com.mine.minechat.core.model.session.TurnEndReason
+import com.mine.minechat.core.session.SessionRecorder
+import kotlinx.coroutines.CancellationException
+
+/**
+ * Agent 主循环（M1）：**回合 → 步 → 工具 → 再决定**的状态机，纯 JVM、零 Android 依赖。
+ *
+ * 与旧「一次函数调用里的 while」的区别（`design/临时/Harness原语缺口与插件路线分析.md` §9）：
+ * - 循环是**对象**，可以被 [inbox] 在步边界追加输入（steer / 后台回报 / 定时唤醒同一条路）；
+ * - 状态不靠局部变量传递到外部：每步都从 [AgentPorts.assemble] 重新取请求，事件统一落日志；
+ * - 收口是**判定**（模型不再要工具 / 显式 concludesTurn），不是「函数走到末尾」。
+ *
+ * 本类只做时序与事件；prompt 组装、网络、工具实现、落库全在 [AgentPorts] 背后。
+ * 因此它是可完整单测的（见 `AgentLoopTest`），也是 M2 真相换位的落点。
+ */
+class AgentLoop(
+    private val ports: AgentPorts,
+    private val info: AgentSessionInfo,
+    private val recorder: SessionRecorder = SessionRecorder.Noop,
+    private val inbox: AgentInbox = AgentInbox(),
+    /** 步数闸（防「模型永不收口」的病态链）；超限 = 失败收尾。 */
+    private val maxSteps: Int = DEFAULT_MAX_STEPS,
+) {
+
+    /** 外部投递（中途插话 / 后台回报）：在下一个步边界被领取。 */
+    fun offer(message: PromptMessage) = inbox.offer(message)
+
+    suspend fun run(input: List<PromptMessage>): AgentRunResult {
+        recorder.turnStart(info.sessionId, info.assistantId, info.modelWireId)
+        var step = 0
+        try {
+            var messages = ports.assemble(0, input)
+            while (true) {
+                step++
+                check(step <= maxSteps) { "步数超过上限 $maxSteps" }
+                val steer = inbox.drain()
+                if (steer.isNotEmpty()) messages = messages + steer
+
+                recorder.stepStart(info.sessionId, step)
+                recorder.promptAssembled(info.sessionId, step, info.modelWireId, messages)
+                val result = ports.request(step, messages)
+
+                recorder.assistantMessage(info.sessionId, step, result.text, result.toolCalls.map { it.id })
+                recorder.stepEnd(info.sessionId, step, result.usage)
+                if (result.toolCalls.isEmpty() || result.concludesTurn) {
+                    val done = AgentRunResult(AgentStatus.COMPLETED, step)
+                    recorder.turnEnd(info.sessionId, TurnEndReason.COMPLETED, null)
+                    ports.finish(done)
+                    return done
+                }
+                result.toolCalls.forEach {
+                    recorder.toolCall(info.sessionId, step, it.id, it.name, it.arguments.toString())
+                }
+                val tools = ports.executeTools(step, result.toolCalls)
+                tools.outcomes.forEach {
+                    recorder.toolResult(info.sessionId, step, it.callId, it.isError, it.text)
+                }
+                messages = messages + assistantMessage(result) + tools.messages
+            }
+        } catch (e: CancellationException) {
+            recorder.turnEnd(info.sessionId, TurnEndReason.ABORTED, null)
+            throw e
+        } catch (t: Throwable) {
+            recorder.turnEnd(info.sessionId, TurnEndReason.FAILED, null)
+            throw t
+        }
+    }
+
+    private fun assistantMessage(result: AgentStepResult): PromptMessage = PromptMessage(
+        role = "assistant",
+        texts = listOfNotNull(result.text.takeIf { it.isNotBlank() }),
+        toolCalls = result.toolCalls,
+    )
+
+    companion object {
+        const val DEFAULT_MAX_STEPS = 64
+    }
+}

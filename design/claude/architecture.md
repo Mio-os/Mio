@@ -30,6 +30,7 @@ MineChat/
     ├── model/          #   领域模型（纯 Kotlin · java-library，零 Android 依赖）
     ├── domain/         #   业务：仓库接口 + 提示词管线 + ChatSelection（宏引擎已纯 Kotlin 落地 prompt/macro）
     ├── session/        #   会话事件日志（M0）：append-only JSONL + prompt 快照（内容寻址）+ 读口/写口/记录器，零 Room/Android（见 §12）
+    ├── agent/          #   Agent 主循环（M1）：回合/步/工具状态机 + inbox + 四个端口，纯 JVM 零 Android（见 §13）
     ├── database/       #   数据：Room 持久化（db/entity/dao，独立不依赖 model）
     ├── datastore/      #   数据：DataStore 设置（依赖 model）
     ├── network/        #   数据：网络（SSE / 远端模型目录 / 嵌入·精排客户端，依赖 domain+model）
@@ -81,6 +82,7 @@ core:repository ──→ core:domain            （实现接口）
                ──→ core:database/datastore/network （可用的数据叶子）
 core:network ──→ core:model + core:domain  （实现接口 + 用模型）
 core:session ──→ core:model + core:domain  （实现会话日志：写口/读口；Kotlin JVM 零 Android，见 §12）
+core:agent ──→ core:model + core:domain + core:session （主循环状态机 + 端口；纯 JVM，见 §13）
 core:tools ──→ core:model + core:domain    （实现接口 + 用模型：MCP/本地工具引擎）
 core:knowledge ──→ core:model + core:domain （实现知识库两接口；Room 独立桶 knowledge.db 自持，不碰主库）
 core:workenv ──→ core:model + core:domain （实现工作环境接口：WorkEnv/WorkEnvFile 已落地 + LinuxEnv M2 T14 落地；存储 = filesDir/workenv 目录树即真相，无 Room、不碰主库）
@@ -274,7 +276,7 @@ core/repository/src/main/java/com/mine/minechat/core/repository/
 
 ## 6. 包结构：横向共享（`core:model` / `core:designsystem`）
 
-> `core` 拆 **15 个子模块**（数量以 `settings.gradle.kts` 为准，防漂移）：`model`（领域模型）、`domain`（业务 + 接口，见 §4）、`session`（会话事件日志，M0，见 §12）、`database` / `datastore` / `network`（数据叶子，见 §5）、`tools`（工具引擎：MCP + 本地工具）、`knowledge`（知识库引擎，见 §7）、`workenv`（AI 工作环境引擎，见 §9）、`memory`（记忆引擎）、`backup`（数据备份引擎，消费面 = feature:datamanage）、`renderengine`（渲染引擎，见 §8）、`highlight`（代码语法高亮，自研轻量引擎，历史溯源见其 NOTICE.md）、`repository`（实现汇聚，见 §5.4）、`designsystem`（设计系统）。
+> `core` 拆 **16 个子模块**（数量以 `settings.gradle.kts` 为准，防漂移）：`model`（领域模型）、`domain`（业务 + 接口，见 §4）、`session`（会话事件日志，M0，见 §12）、`agent`（Agent 主循环，M1，见 §13）、`database` / `datastore` / `network`（数据叶子，见 §5）、`tools`（工具引擎：MCP + 本地工具）、`knowledge`（知识库引擎，见 §7）、`workenv`（AI 工作环境引擎，见 §9）、`memory`（记忆引擎）、`backup`（数据备份引擎，消费面 = feature:datamanage）、`renderengine`（渲染引擎，见 §8）、`highlight`（代码语法高亮，自研轻量引擎，历史溯源见其 NOTICE.md）、`repository`（实现汇聚，见 §5.4）、`designsystem`（设计系统）。
 
 ### 6.1 `core:model` — 领域模型（纯 Kotlin · java-library，零 Android 依赖）
 
@@ -375,7 +377,7 @@ core/workenv/src/main/java/com/mine/minechat/core/workenv/
 
 ## 10. 一句话总结
 
-**壳 `app` + 功能层 `feature`（chat / settings / provider / assistant / datadetails / tools / netcapture / logcat / preset / worldbook / regex / userprofile / knowledge / workenv / memory / home / datamanage 十七模块）+ 核心 `core`（model / domain / session / database / datastore / network / tools / knowledge / workenv / memory / backup / renderengine / highlight / repository / designsystem 十五子模块）——模块数以 `settings.gradle.kts` 为准（防漂移）；依赖单向 `app → feature/* → core:domain → core:model`（`core:database` 独立零依赖，`core:renderengine` 无内部模块依赖（markdown vendored + 公式外部坐标），`core:highlight` 无内部模块依赖（自研轻量引擎），`app → core:repository / core:designsystem / core:tools / core:knowledge / core:workenv / core:memory`）；每 feature 自持路由与 `strings.xml`；资源进 `res/` 且带前缀；组件按"两次法则"决定归属。**
+**壳 `app` + 功能层 `feature`（chat / settings / provider / assistant / datadetails / tools / netcapture / logcat / preset / worldbook / regex / userprofile / knowledge / workenv / memory / home / datamanage 十七模块）+ 核心 `core`（model / domain / session / agent / database / datastore / network / tools / knowledge / workenv / memory / backup / renderengine / highlight / repository / designsystem 十六子模块）——模块数以 `settings.gradle.kts` 为准（防漂移）；依赖单向 `app → feature/* → core:domain → core:model`（`core:database` 独立零依赖，`core:renderengine` 无内部模块依赖（markdown vendored + 公式外部坐标），`core:highlight` 无内部模块依赖（自研轻量引擎），`app → core:repository / core:designsystem / core:tools / core:knowledge / core:workenv / core:memory`）；每 feature 自持路由与 `strings.xml`；资源进 `res/` 且带前缀；组件按"两次法则"决定归属。**
 
 ---
 
@@ -396,4 +398,20 @@ core/workenv/src/main/java/com/mine/minechat/core/workenv/
 - **事件表**（`SessionEventTypes`，信封式 `type + JsonObject`，跨版本可读）：`turn/start` `step/start` `prompt/assembled` `assistant/message` `tool/call` `tool/result` `step/end` `turn/end`。
 - **唯一业务入口**：`SessionRecorder`（八法，与事件表一一对应）+ `Noop` 空实现（默认，未装配 = 零开销）。
 - **M0 边界**：**只写不读**，不构成第二真相；不做 token 级 chunk、不做压缩、不动消息树。真机零 UI 影响。
+
+---
+
+## 13. `core:agent`（Agent 主循环 · M1）
+
+> 2026-11-01 新建。目的 = 把「下一步做什么」从展示层搬进核心，并让循环成为**可被外部投递、可被替换**的对象（旧形态是 `feature:chat` 里的一次函数调用，见 `design/临时/Harness原语缺口与插件路线分析.md` §9）。权威方案 = `design/功能/Agent运行时/方案.md` §7。
+
+- **形态**：Kotlin JVM `java-library`，依赖 `core:model` + `core:domain` + `core:session`，**零 Room / 零 Android**（纯 JVM 可完整单测）。
+- **`AgentLoop`**：回合 → 步 → 工具 → 再判定的状态机。职责只有时序与事件；prompt 组装、网络、工具执行、落库全部在 `AgentPorts` 背后。
+  - 每步顺序：`inbox.drain()`（steer）→ `step/start` → `prompt/assembled` → `ports.request` → `assistant/message` → `step/end` → 有工具则 `tool/call` + `tool/result` → 回填消息进入下一步。
+  - 收口：模型不再要工具，或该步 `concludesTurn`；步数闸 `maxSteps`（默认 64）超限 = 失败收尾。
+  - 终局：三条出口一律发 `turn/end`（completed / aborted / failed），**中断也发**。
+- **`AgentInbox`**：`ConcurrentLinkedQueue`，`offer` 任意线程可调、`drain` 在步边界领取 ⇒ 生成中插话 / 后台回报 / 定时唤醒走同一条路。
+- **`AgentPorts`**（五个方法）：`assemble`（ST 管线/压缩）、`request`（网络+流）、`executeTools`、`finish`（落库）。
+  - **纪律**：实现方不得在 `request` 内自行落事件——事件统一由循环发，否则重放会重复步。
+- **迁移状态（2026-11-01）**：循环库已落地并单测（7 例）；`ChatGenerationRunner` **尚未**改为 adapter（M1-T2 待做）。**当前生产路径仍走旧循环**，本模块暂未被任何模块依赖。
 

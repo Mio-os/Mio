@@ -1,3 +1,14 @@
+## 2026-11-01 · 新建 `core:agent` 主循环库（M1-T1，7 例绿；生产路径未切换）
+
+- **改了什么**：新增 `:core:agent`（Kotlin JVM，依赖 core:model + core:domain + core:session，零 Android）：
+  - `AgentLoop` — 回合/步/工具状态机：步边界 `inbox.drain()` 领取 steer → `step/start` + `prompt/assembled` → `ports.request` → `assistant/message` + `step/end` → 有工具则 `tool/call` + `tool/result` 并回填 → 再判定；收口 = 模型不再要工具或 `concludesTurn`；步数闸 64；**三条出口一律发 `turn/end`**。
+  - `AgentInbox` — `ConcurrentLinkedQueue`（任意线程 offer、步边界 drain），生成中插话 / 后台回报 / 定时唤醒共用一条路。
+  - `AgentPorts` — 五个端口（assemble/request/executeTools/finish）+ `AgentSessionInfo` / `AgentStepResult` / `AgentToolsResult` / `AgentToolOutcome` / `AgentRunResult`。
+  - **纪律**：8 类事件统一由循环发，端口实现不得自行落事件（否则重放重复步）。
+- **验收**：`:core:agent:test` **7 例 0 失败**（单步收口 / 工具回填 / steer / 显式收口 / 取消 / 失败 / 步数闸）；`lineGate` 硬门绿。
+- **文档**：architecture 新增 **§13** + 子模块数 15→16 + 依赖图一行；CLAUDE.md 模块数同步；FILETREE 新增模块区；待办 #61 状态、方案 §9 实施记录。
+- **影响什么逻辑**：**零**。生产路径仍走旧循环，`ChatGenerationRunner` 未改；本模块尚无任何模块依赖（纯新增）。
+
 ## 2026-11-01 · M0 接入完成：`ChatGenerationRunner` 九处埋点 + DI 装配（零行为变化）
 
 - **改了什么**：

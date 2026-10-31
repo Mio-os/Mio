@@ -871,7 +871,7 @@ MineChat/  (D:\Mine\MineChat)
 │       │       ├── VoiceViewModelTest.kt · 14 例（两页签分流 / 落名称与空模型 / 补默认基址与路径 / **点加号 ASR 先出协议弹层、选完才进名称弹窗** / **TTS 单协议直接进名称弹窗** / **选小米 MiMo 后按小米默认地址与路径落库** / 新建后抛 id / 消费后清空 / 保留已有 / 方向不串 / 空名不建 / 删除定位 / 删除展示可读名 / 初始空态）
 │       │       └── component/VoiceScreenLayoutTest.kt · **Compose 布局冒烟 6 例**（Robolectric/JVM，详情页 TTS/ASR/空态/载入态 + 列表页有数据/空态）：只 `setContent`+`waitForIdle`，抓布局期约束违反（双层滚动/无限高度测量）；**不点不测外观**，与 UI 禁区不冲突。有效性已验证：注回双层滚动 ⇒ 2/6 红
 │
-├── core/                           · ④ 横向共享层（16 子模块：model / domain / session / database / datastore / network / tools / knowledge / workenv / audio / memory / repository / backup / designsystem / renderengine / highlight）
+├── core/                           · ④ 横向共享层（16 子模块：model / domain / session / agent / database / datastore / network / tools / knowledge / workenv / audio / memory / repository / backup / designsystem / renderengine / highlight）
 │   ├── model/                      · 领域模型（纯 Kotlin · java-library，零 Android 依赖）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── src/main/java/com/mine/minechat/core/model/
@@ -1229,6 +1229,14 @@ MineChat/  (D:\Mine\MineChat)
 │   │   └── src/test/java/com/mine/minechat/core/session/
 │   │       ├── SessionLogTest.kt   · 11 例（顺序/多会话/坏行/滚动/续号/关闭后丢弃/快照往返/gzip/去重/缺快照/重放等价）
 │   │       └── RecorderTest.kt     · 4 例（编码稳定/事件序列/大结果不内联/Noop 零副作用）
+│   ├── agent/                      · Agent 主循环（M1；Kotlin JVM · java-library，依赖 core:model + core:domain + core:session，零 Android）
+│   │   ├── build.gradle.kts        · [构建配置·不展开]
+│   │   ├── src/main/java/com/mine/minechat/core/agent/
+│   │   │   ├── AgentLoop.kt        · 主循环状态机：回合→步→工具→再判定；inbox 步边界领取（steer）、每步 8 类事件、三条出口 turn/end、步数闸 64
+│   │   │   ├── AgentInbox.kt       · 输入邮箱（ConcurrentLinkedQueue）：任意线程 offer、步边界 drain
+│   │   │   └── AgentPorts.kt       · 循环对外五个端口（assemble/request/executeTools/finish）+ AgentSessionInfo/StepResult/ToolsResult/ToolOutcome/RunResult
+│   │   └── src/test/java/com/mine/minechat/core/agent/
+│   │       └── AgentLoopTest.kt    · 7 例（单步收口/工具回填/steer/显式收口/取消/失败/步数闸）
 │   ├── database/                   · Room 持久化（Android library · 依赖 Room + ksp）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（**无 androidTest / 不导出 schema**；无迁移链与 `schemas/`，清库重建是唯一升级路径）
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
