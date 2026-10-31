@@ -50,6 +50,7 @@
 | `core/renderengine`（markdown / 公式） | 该目录自带 `CLAUDE.md`（自动加载）+ `core/renderengine/NOTICE.md` |
 | `core/highlight`（语法高亮 / 加语言 / 配色） | 该目录自带 `CLAUDE.md`（自动加载）+ `core/highlight/NOTICE.md` |
 | `core/knowledge`（RAG） | 该目录自带 `CLAUDE.md`（自动加载）+ `design/功能/RAG检索/方案.md` |
+| **外网抓文档 / `web_fetch` 报「非公网 IP」/ 查第三方组件库文档** | `design/claude/ops.md` §7（走本机 Clash 代理，端口读系统代理设置；`curl` 在本沙箱必挂，用 Python urllib） |
 | `core/workenv`（AI 工作环境 / 文件工具 / Linux 面） | 该目录自带 `CLAUDE.md`（自动加载）+ `design/功能/workenv/方案.md`（M1 冻结）+ `M2方案.md`（M2）+ `M3方案.md`（M3 多容器）+ `design/docs/工作环境实现.md`（成品实现）+ `core/workenv/NOTICE.md`（二进制溯源） |
 
 每个任务完成后 → `design/Logs/ChangeLogs.md` **顶部追加**一条记录（改了什么、影响什么逻辑，抓要点）；纯问答/分析未改文件可不记。

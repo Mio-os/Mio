@@ -183,13 +183,25 @@ core/designsystem/src/main/res/     # 模块自有资源（designsystem 内聚�
 3. 修法是否属于「**挪伪影**」（把闪挪到下一帧/另一个方向）而非「让多个高度源**同帧落位**」？层叠挪移类 = 天生补丁机，直接重构。
 4. 复盘定罪是否**已拉曲线/帧序**？纯推理定罪 = 不得开工（真机取证文化）。
 
-## 7. 外网访问通道：web 被沙箱 DNS 拦时走本机 class 代理（2026-10-16 用户立规）
+## 7. 外网访问通道：web 被沙箱 DNS 拦时走本机 class 代理（2026-10-16 用户立规；2026-10-31 修订端口与抓取器）
 
-- **现象**：`web_fetch` 报 `URL hostname "..." resolves to a non-public IP address`（github.com / javadoc.io 等被劫到内网解析）——`web_search` 不受影响，只有定点抓取受影响。
-- **通道**：本机 Clash 混合口 **`http://127.0.0.1:7890`**（用户口称「class 代理」）。抓取用：
-  `curl.exe -x http://127.0.0.1:7890 -s -A "<UA>" --connect-timeout 10 "<url>"`
+- **现象**：`web_fetch` 报 `URL hostname "..." resolves to a non-public IP address`（github.com / learn.microsoft.com / developer.android.com / pub.dev…被 Clash **fake-ip** 劫成内网解析）——`web_search` 不受影响，只有定点抓取受影响。
+- **通道**：本机 Clash 混合口，**端口以系统代理设置为准**，不要背死值：
+  读 `HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings` 的 `ProxyServer`
+  （2026-10-31 实测 = **`127.0.0.1:7897`**，Clash Verge 默认；本文件旧文写的 `7890` 是 Clash for Windows 时代默认口，已过期）。
+- **抓取器（2026-10-31 实测，关键）**：本沙箱里 `curl.exe` 打 https 必失败
+  `schannel: AcquireCredentialsHandle failed: SEC_E_NO_CREDENTIALS`（沙箱拿不到 CAPI 凭证），
+  `Invoke-WebRequest` 同款断连 ⇒ **不要在这上面反复试**。**可用路径 = 随附 Python 的 urllib**：
+  ```python
+  px = 'http://127.0.0.1:7897'
+  op = urllib.request.build_opener(urllib.request.ProxyHandler({'http': px, 'https': px}))
+  op.open(urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 ...'}), timeout=25)
+  ```
+  拿到字节落 `%TEMP%\dshweb\`，再本地去标签（`<script|style>` 整段剔除 + `<[^>]+>` 换空格）+ 正则取关键词上下文
+  —— 比 curl 稳，HTML 大页（developer.android.com 单页可达 4MB）也只取需要的段落。
 - **纪律（用户原话「记住」）**：被拦**先自动改走此代理**，不必询问；代理也不通（端口没开/进程没起/目标仍拒）⇒ **停下报告用户**，不得换口盲扫或反复重试。
-- **实测边界（2026-10-16）**：`github.com` HTML 200 可达；`api.github.com` 403（共享出口 IP 限额穷尽，非代理故障）；仓库 HTML 是客户端渲染壳，星数等嵌入数据抠不到——API 类需求走「搜索快照」或换时段再说。
+- **实测边界**：`github.com` HTML 200；`raw.githubusercontent.com` 的 README/API.md 可取；`api.github.com` 403（共享出口 IP 限额，非代理故障）；GitHub 仓库 HTML 是客户端渲染壳，星数等嵌入数据抠不到。
+- **路由**：本规则已进 `CLAUDE.md §1` 路由表（「外网抓文档」行）——**新会话遇到 `web_fetch` 报非公网 IP，第一反应是本节，不是「抓不到」**。
 
 ## 8. 一次到位铁律：禁止拖拉（2026-10-26 用户立为最高命令；速览见 CLAUDE.md §0.0②）
 

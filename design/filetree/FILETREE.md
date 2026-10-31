@@ -1,4 +1,4 @@
-﻿MineChat/  (D:\Mine\MineChat)
+MineChat/  (D:\Mine\MineChat)
 │
 ├── app/                            · ① 前端模块 (presentation)：UI + 交互 + 导航 + DI + 资源
 │   ├── baselineprofile/            · Baseline Profile 生成模块（已 include 进 settings 并被 :app 以 baselineProfile 依赖 + 消费方插件接线，日常构建零产物、只参与配置；真机采集门槛 API 33+ 或 rooted 28+，跑 :app:generateReleaseBaselineProfile，产物自动并入 :app release 的 art profile 合并链）
@@ -1789,7 +1789,7 @@
 │   │   ├── architecture.md         · ★ 架构权威详版（分层 / 依赖方向 / app+feature+core 模块包结构 / DB 预览期破坏性口径 / 包前缀速查）
 │   │   ├── st-boundary.md          · ★ ST 接入边界铁律全文（四件套 / 永不适配清单 / 裁定护栏表 / ST 兼容实现基准）
 │   │   ├── ui-rules.md             · ★ UI 开发规范权威详版（两次法则 / 页面四件套 / 公共骨架 / 图标系统 / 尺寸规范 / 毛玻璃适用范围 / MR 参考边界 + IME inset 硬约束）
-│   │   ├── ops.md                  · ★ 资源/构建/运维权威详版（res 前缀 / 品牌 logo SVG assets 例外 / 签名 + Baseline / §3 文档同步触发纪律 / §4 外来源码行数门豁免名册 + §4.3 行数门机械校验 `gradlew lineGate` / §5 真机操作：§5.1 人机分工、§5.2 装机一律 `adb install -r` / §7 外网通道：web_fetch 被 DNS 拦时自动走本机 class 代理 `127.0.0.1:7890`，代理也不通则停下报告用户）
+│   │   ├── ops.md                  · ★ 资源/构建/运维权威详版（res 前缀 / 品牌 logo SVG assets 例外 / 签名 + Baseline / §3 文档同步触发纪律 / §4 外来源码行数门豁免名册 + §4.3 行数门机械校验 `gradlew lineGate` / §5 真机操作：§5.1 人机分工、§5.2 装机一律 `adb install -r` / §7 外网通道：web_fetch 被 DNS 拦时自动走本机 class 代理（端口读系统代理设置，实测 `127.0.0.1:7897`；`curl` 在沙箱内 `SEC_E_NO_CREDENTIALS`，抓取改 Python urllib），代理也不通则停下报告用户）
 │   │   └── docs-rules.md           · ★ 文档框架权威详版（六文体 / 目录归属硬规则 / FILETREE 范围·档位·写体 / 写作模板 / §5.4 台账维护四纪律〔当轮更新·过期即改带实测依据·无测试集必标明·未做原因禁含糊〕 / 功能生命周期 / 同步纪律总表）
 │   ├── docs/                       · 成品实现文档区（现在时；触碰成品逻辑同任务修订）
 │   │   ├── 待办清单.md              · 全局唯一待办台账（编号只增不删；功能分家台账留一行链接；#25 = 测试源集地图〔10 模块有单测 / 3 模块有真机测试 / 18 模块两者皆无〕）

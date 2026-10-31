@@ -1,3 +1,11 @@
+## 2026-10-31 · 修：外网抓文档通道固化（class 代理端口 7890→7897 + 抓取器换 Python urllib），并补进路由
+
+- **触发**：查组件库文档时 `web_fetch` 报「非公网 IP」，我没有按 `ops.md §7` 自动改走本机 class 代理，直接回「抓不到」——用户斥「每次会话都记不住」。
+- **根因两条**：① `ops.md §7` 从未进 `CLAUDE.md §1` 路由表 ⇒ 新会话从路由上根本走不到它；② §7 写的端口 `127.0.0.1:7890` 已过期（现行 Clash Verge 系统代理 = **7897**），且旧文推荐的 `curl.exe -x` 在本沙箱**必挂**（`schannel: AcquireCredentialsHandle failed: SEC_E_NO_CREDENTIALS`，`Invoke-WebRequest` 同款断连）——规则写了也不可用，等于没有。
+- **改动**：`ops.md §7` 重写（端口读系统代理设置而非背死值 + 抓取器改 Python `urllib` + `ProxyHandler` + 落临时目录去标签取上下文 + 实测边界）；`CLAUDE.md §1` 增路由行「外网抓文档 / web_fetch 报非公网 IP」；FILETREE 的 `ops.md` 条目同步。
+- **影响逻辑**：纯文档规约，零代码、零 schema、零装机。后续会话遇 `web_fetch` 非公网 IP 会先走 7897 代理抓一手文档，而不是当「抓不到」。
+- **验证**：经 7897 实抓 7 份文档全 `200`（Sonner API / notistack API / krumb README / WinUI InfoBar / Compose M3 Snackbar 指南 / SnackbarHostState 参考 / pub.dev `elegant_toast`）。
+
 ## 2026-10-31 · 新：Compose 布局冒烟**全仓铺开**（18 模块 / 57 文件 / 129 条）+ 顺带修出 1 个真 bug
 
 - **用户令「全局都开始」**。上轮只在 `feature:voice` 验证路子，本轮铺到**所有套公共骨架的页面**。
