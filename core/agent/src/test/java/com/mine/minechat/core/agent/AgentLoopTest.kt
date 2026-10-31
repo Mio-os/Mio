@@ -126,6 +126,46 @@ class AgentLoopTest {
         assertEquals(3, ports.requestedMessages.size)
     }
 
+    @Test
+    fun `beforeNextStep：整体改写（压缩）在下一步请求前生效`() = runTest {
+        val ports = FakePorts(
+            listOf(step("", listOf(call("c1"))), step("收")),
+            onBeforeNext = { _, msgs -> msgs.take(2) }, // 模拟清旧/压缩后的表
+        )
+
+        AgentLoop(ports, info, RecordingRecorder()).run(userInput)
+
+        assertEquals(2, ports.requestedMessages[1].size)
+    }
+
+    @Test
+    fun `rewritten：端口改写后的消息表接管后续步骤`() = runTest {
+        val ports = FakePorts(
+            listOf(step("", listOf(call("c1"))), step("收")),
+            rewriteAt = 1,
+        )
+
+        AgentLoop(ports, info, RecordingRecorder()).run(userInput)
+
+        // 第 1 步被改写为「只剩 user」；第 2 步请求应看到该表 + assistant + tool
+        val second = ports.requestedMessages[1]
+        assertEquals("user", second.first().role)
+        assertEquals(3, second.size)
+    }
+
+    @Test
+    fun `assistant：端口提供的原样消息优先于循环合成`() = runTest {
+        val ports = FakePorts(
+            listOf(step("", listOf(call("c1"))), step("收")),
+            assistantOverride = PromptMessage("assistant", listOf("原文带签名"), toolCalls = listOf(call("c1"))),
+        )
+
+        AgentLoop(ports, info, RecordingRecorder()).run(userInput)
+
+        val second = ports.requestedMessages[1]
+        assertTrue(second.any { it.texts.contains("原文带签名") }, "应原样回传端口给的 assistant 消息")
+    }
+
     // ---- 夹具 ----
 
     private fun step(
@@ -137,6 +177,9 @@ class AgentLoopTest {
     private class FakePorts(
         private val script: List<AgentStepResult>,
         private val onRequest: ((Int) -> Unit)? = null,
+        private val onBeforeNext: ((Int, List<PromptMessage>) -> List<PromptMessage>)? = null,
+        private val rewriteAt: Int? = null,
+        private val assistantOverride: PromptMessage? = null,
     ) : AgentPorts {
 
         val requestedMessages = mutableListOf<List<PromptMessage>>()
@@ -148,7 +191,12 @@ class AgentLoopTest {
         override suspend fun request(step: Int, messages: List<PromptMessage>): AgentStepResult {
             requestedMessages += messages
             onRequest?.invoke(step)
-            return script.getOrElse(step - 1) { script.last() }
+            val base = script.getOrElse(step - 1) { script.last() }
+            if (step != rewriteAt) return base.copy(assistant = assistantOverride)
+            // 模拟溢出恢复：本步改用裁短后的消息表，并把新表交回循环
+            val shrunk = messages.filter { it.role == "user" }
+            requestedMessages[requestedMessages.lastIndex] = shrunk
+            return base.copy(assistant = assistantOverride, rewritten = shrunk)
         }
 
         override suspend fun executeTools(step: Int, calls: List<ToolCall>): AgentToolsResult {
@@ -159,6 +207,9 @@ class AgentLoopTest {
                 outcomes = calls.map { AgentToolOutcome(it.id, false, "ok") },
             )
         }
+
+        override suspend fun beforeNextStep(step: Int, messages: List<PromptMessage>): List<PromptMessage> =
+            onBeforeNext?.invoke(step, messages) ?: messages
 
         override suspend fun finish(result: AgentRunResult) {
             finished += result

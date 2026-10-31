@@ -42,6 +42,8 @@ class AgentLoop(
                 recorder.stepStart(info.sessionId, step)
                 recorder.promptAssembled(info.sessionId, step, info.modelWireId, messages)
                 val result = ports.request(step, messages)
+                // 溢出恢复等改写：端口回传的新表立刻接管，下一步看到的就是它
+                result.rewritten?.let { messages = it }
 
                 recorder.assistantMessage(info.sessionId, step, result.text, result.toolCalls.map { it.id })
                 recorder.stepEnd(info.sessionId, step, result.usage)
@@ -58,7 +60,8 @@ class AgentLoop(
                 tools.outcomes.forEach {
                     recorder.toolResult(info.sessionId, step, it.callId, it.isError, it.text)
                 }
-                messages = messages + assistantMessage(result) + tools.messages
+                messages = messages + (result.assistant ?: assistantMessage(result)) + tools.messages
+                messages = ports.beforeNextStep(step, messages)
             }
         } catch (e: CancellationException) {
             recorder.turnEnd(info.sessionId, TurnEndReason.ABORTED, null)
