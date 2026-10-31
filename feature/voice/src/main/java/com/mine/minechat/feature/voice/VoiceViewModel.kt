@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.VoiceProfilesRepository
 import com.mine.minechat.core.model.VoiceKind
 import com.mine.minechat.core.model.VoiceProfile
+import com.mine.minechat.core.model.VoiceProtocol
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,11 +22,12 @@ import java.util.UUID
  * 单测里 `uiState.value` 永远是空表（`advanceUntilIdle` 也不会启动上游，启动前提是「有真实订阅」）。
  * 自持 StateFlow 后 `uiState.value` 恒为真值，读写都直白。
  *
- * ## 新建 = 只落名称 + 立刻跳详情
+ * ## 新建 = 选协议 + 填名称 + 立刻跳详情
  *
- * 用户令：「新建云配置」弹窗只填名称，其余字段进详情页配。
- * 故 [onCreateConfirm] 用「名称 + 该方向默认基址/路径」建一条最小可用记录，
- * 并**通过 [pendingOpenId] 告诉页面「建好了，推这个 id 的详情页」**。
+ * 用户令（2026-10-31）：**点加号先选协议**（识别：OpenAI 兼容 / 小米 MiMo；合成只有 OpenAI 兼容
+ * ⇒ 不显示选择行），再填名称。协议**创建即定型**，与提供商 API 格式同口径。
+ * 服务地址 / 路径按所选协议**当场填好**（不再有「服务地址 / 自定义服务地址」两处），
+ * 其余字段进详情页配。
  *
  * 为什么先落库再跳、而不是「草稿态一路带到详情页」：前者 id 立即稳定（详情页按 id 读，
  * 用户返回再进不丢），后者要维护跨页面草稿通道，且中途杀进程就全丢。
@@ -67,6 +69,7 @@ class VoiceViewModel(
             asrProfiles = profileCache.filter { it.kind == VoiceKind.ASR },
             showCreateDialog = page.showCreateDialog,
             createKind = page.createKind,
+            createProtocol = page.createProtocol,
             createName = page.createName,
             showDeleteDialog = page.showDeleteDialog,
             deleteTargetId = page.deleteTargetId,
@@ -77,6 +80,7 @@ class VoiceViewModel(
     private data class PageState(
         val showCreateDialog: Boolean = false,
         val createKind: VoiceKind = VoiceKind.TTS,
+        val createProtocol: VoiceProtocol = VoiceProtocol.DEFAULT,
         val createName: String = "",
         val showDeleteDialog: Boolean = false,
         val deleteTargetId: String = "",
@@ -88,20 +92,24 @@ class VoiceViewModel(
         publish()
     }
 
-    // ---- 新建（只填名称）----
+    // ---- 新建（先选协议、再取名）----
 
     fun onCreateClick(kind: VoiceKind) {
-        page = PageState(showCreateDialog = true, createKind = kind)
+        // 默认选中该方向第一个可用协议（OpenAI 兼容）；ASR 还能切到小米 MiMo
+        val default = VoiceProtocol.entries.first { it.supports(kind) }
+        page = PageState(showCreateDialog = true, createKind = kind, createProtocol = default)
         publish()
     }
+
+    fun onCreateProtocolSelect(protocol: VoiceProtocol) =
+        updatePage { it.copy(createProtocol = protocol) }
 
     fun onCreateNameChange(name: String) = updatePage { it.copy(createName = name) }
 
     fun onCreateDismiss() = updatePage { it.copy(showCreateDialog = false) }
 
     /**
-     * 确认新建：只落名称 + 该方向默认基址/路径，随即把详情页 id 抛给页面。
-     *
+     * 确认新建：按**所选协议**填好服务地址 / 路径（自动填充，不再有第二个自定义地址框），
      * 模型留空——详情页第一件事就是让人填模型（[VoiceProfile.ready] 在模型为空时为 false，
      * 列表副标题会显示空模型，用户一眼看得出「这条还没配完」）。
      */
@@ -113,8 +121,9 @@ class VoiceViewModel(
             id = id,
             name = p.createName.trim(),
             kind = p.createKind,
-            baseUrl = VoiceProfile.defaultBaseUrl(p.createKind),
-            path = VoiceProfile.defaultPath(p.createKind),
+            protocol = p.createProtocol,
+            baseUrl = p.createProtocol.defaultBaseUrl(p.createKind),
+            path = p.createProtocol.defaultPath(p.createKind),
             model = "",
         )
         page = PageState()

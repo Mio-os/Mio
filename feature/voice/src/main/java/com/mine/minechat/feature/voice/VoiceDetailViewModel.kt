@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.VoiceProfilesRepository
 import com.mine.minechat.core.model.VoiceProfile
-import com.mine.minechat.core.model.VoiceProtocol
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,10 +41,19 @@ class VoiceDetailViewModel(
         loadedId = profileId
         viewModelScope.launch {
             val found = repo.profiles.first().firstOrNull { it.id == profileId }
-            _uiState.value = if (found == null) {
-                VoiceDetailUiState(loaded = true, notFound = true)
-            } else {
-                VoiceDetailUiState(draft = found, savedName = found.name, loaded = true)
+            if (found == null) {
+                _uiState.value = VoiceDetailUiState(loaded = true, notFound = true)
+                return@launch
+            }
+            // 老数据（服务地址 / 路径留空）在这里一次性补成协议默认值：
+            // 配置页只有一个「服务地址」输入框，空值会让人以为没配（自动填充口径，2026-10-31）
+            val filled = found.copy(
+                baseUrl = found.baseUrl.ifBlank { found.protocol.defaultBaseUrl(found.kind) },
+                path = found.path.ifBlank { found.protocol.defaultPath(found.kind) },
+            )
+            _uiState.value = VoiceDetailUiState(draft = filled, savedName = filled.name, loaded = true)
+            if (filled != found) {
+                repo.save(repo.profiles.first().map { if (it.id == filled.id) filled else it })
             }
         }
     }
@@ -63,18 +71,6 @@ class VoiceDetailViewModel(
     fun onApiKeyChange(key: String) = edit { it.copy(apiKey = key) }
 
     fun onPathChange(path: String) = edit { it.copy(path = path) }
-
-    /**
-     * 切换协议族。
-     *
-     * **同时清空 path 与 baseUrl**：两者都是「按协议 + 按方向」的默认值，
-     * 换协议后旧值几乎必然不适用（比如从 OpenAI 的 `/audio/transcriptions` 换到
-     * 小米的 `/chat/completions`）。留着旧值 = 发到错误端点，且用户看不出为什么 400。
-     * 清空后 `effectivePath` / `effectiveBaseUrl` 自动回落到新协议的默认值。
-     */
-    fun onProtocolSelect(protocol: VoiceProtocol) = edit {
-        it.copy(protocol = protocol, path = "", baseUrl = "")
-    }
 
     fun onFormatSelect(format: String) = edit { it.copy(format = format) }
 

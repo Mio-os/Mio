@@ -45,9 +45,11 @@ fun VoiceScreen(
 
     if (state.showCreateDialog) {
         VoiceCreateDialog(
-            kind = state.createKind,
+            protocols = state.createProtocols,
+            protocol = state.createProtocol,
             name = state.createName,
             canSubmit = state.canCreate,
+            onProtocolSelect = viewModel::onCreateProtocolSelect,
             onNameChange = viewModel::onCreateNameChange,
             onDismiss = viewModel::onCreateDismiss,
             onConfirm = viewModel::onCreateConfirm,

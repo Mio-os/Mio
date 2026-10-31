@@ -2,6 +2,7 @@ package com.mine.minechat.feature.voice
 
 import com.mine.minechat.core.model.VoiceKind
 import com.mine.minechat.core.model.VoiceProfile
+import com.mine.minechat.core.model.VoiceProtocol
 
 /**
  * 语音配置**列表页**状态（与提供商列表页同构）。
@@ -22,10 +23,12 @@ import com.mine.minechat.core.model.VoiceProfile
 data class VoiceUiState(
     val ttsProfiles: List<VoiceProfile> = emptyList(),
     val asrProfiles: List<VoiceProfile> = emptyList(),
-    // ---- 新建弹窗（只填名称）----
+    // ---- 新建弹窗（先选协议、再取名）----
     val showCreateDialog: Boolean = false,
     /** 新建方向（点加号时所在页签决定）。 */
     val createKind: VoiceKind = VoiceKind.TTS,
+    /** 新建时选中的协议（创建即定型）。 */
+    val createProtocol: VoiceProtocol = VoiceProtocol.DEFAULT,
     val createName: String = "",
     // ---- 删除确认 ----
     val showDeleteDialog: Boolean = false,
@@ -37,6 +40,10 @@ data class VoiceUiState(
         VoiceKind.TTS -> ttsProfiles
         VoiceKind.ASR -> asrProfiles
     }
+
+    /** 新建弹窗里可选的协议 = 该方向支持的那些（TTS 只有 OpenAI 兼容 ⇒ 不显示单选行）。 */
+    val createProtocols: List<VoiceProtocol>
+        get() = VoiceProtocol.entries.filter { it.supports(createKind) }
 
     /** 新建是否可提交：只要名称（其余进详情页配）。 */
     val canCreate: Boolean get() = createName.isNotBlank()

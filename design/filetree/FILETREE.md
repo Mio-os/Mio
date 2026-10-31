@@ -423,7 +423,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ProviderListContent.kt · 列表页无状态骨架（SettingsPage 骨架 contentScrollable=false——列表体自持 LazyColumn fillMaxSize，页边距/底距归骨架；右上新建 / 公共 EntityCard 纵列表 + 整卡长按拖拽排序（reorderable + 拖拽缩放 0.95）+ 行尾三点弹层入口 / 三点动作弹层·新建·公共 ConfirmDeleteDialog 挂载；副标题=格式名·已禁用文字表达，禁用不整卡着色）；主件只留菜单目标态，拖拽机器整台下沉 ProviderReorderableList
 │   │       │   │   ├── ProviderDetailContent.kt · 详情页无状态骨架（2026-10-22 底栏改版）：套公共 SettingsTabsPage（折叠顶栏纯文字标题 = savedName + 悬浮药丸两页 配置/模型，**瞬切无横滑**）+ 底部 `[圆 · 药丸 · 圆]` 两动作圆（公共 SegmentTabAction）；配置页圆 = 测连接/保存、模型页圆 = 获取模型/手动添加；获取圆图标 = Ic_Model_Get 带缺口对号圆，右上角 M3 数字角标 = 远端目录获取数（availableModels.size，沿旧工具泡口径「获取数非已挂载数」，0 不显示；2026-10-27）；键盘沉降与 imePadding 由骨架统一消费
 │   │       │   │   ├── ProviderDialogs.kt · 弹窗：新建=类型三分段 SegmentedChoiceRow（**唯一一次格式选择**）+ 定型提示文案 `provider_format_fixed_hint` + 名称输入走公共 EditorTextField；三点动作弹层 ProviderActionSheet=公共 EntityActionSheet 薄委托（仅删除，关弹层后进公共 ConfirmDeleteDialog）；providerTypeName 类型显示名与配置页只读行/列表副标题共用
-│   │       │   │   ├── ProviderConfigContent.kt · 提供商配置内容（**首行 API 格式只读行** ProviderFormatRow——创建即定型、无切换入口；四输入框走公共 EditorTextField：名称/APIKey/API 地址/路径，地址·路径带 isError+supportingText 错误态；启用开关=路径下方私有 PlainToggleRow 裸行无气泡即时落库，Switch 配色走公共 editorSwitchColors；保存入口 = 详情页底部右圆（2026-10-22；顶栏文字保存已撤）；连接三字段内聚 ProviderConnectionFields）
+│   │       │   │   ├── ProviderConfigContent.kt · 提供商配置内容（**首行 API 格式只读行 = 公共 `ReadOnlyFieldRow`**——创建即定型、无切换入口；四输入框走公共 EditorTextField：名称/APIKey/API 地址/路径，地址·路径带 isError+supportingText 错误态；启用开关=路径下方私有 PlainToggleRow 裸行无气泡即时落库，Switch 配色走公共 editorSwitchColors；保存入口 = 详情页底部右圆（2026-10-22；顶栏文字保存已撤）；连接三字段内聚 ProviderConnectionFields）
 │   │       │   │   ├── ProviderModelsContent.kt · 归属模型内容（2026-10-22 撤底部悬浮工具泡；主件只留弹层挂载：单列模型行卡列表〔每行卡尾部「设置」= 编辑入口，与整卡点击同路〕；挑选器/新建弹层由详情页底部圆经上提的 showPicker/showAdd 状态驱动；卡片长按 = 删除确认，挑选器**取消勾选**卸载走静默路径；列表底部避让 = segmentTabClearance）
 │   │       │   │   ├── ModelFormSheet.kt   · 模型表单弹层（模型 ID/显示名走公共 EditorTextField，编辑时 ID readOnly 锁定；CHAT 条件四件 = ChatModelSelectors：上下文窗口（纯数字键盘·只收数字·空串=0=未手填〔占位显示默认 262000〕）/输入模态/输出模态/能力）
 │   │       │   │   └── ModelPickerSheet.kt · 模型挑选弹层（单列模型行卡列表，点行卡**抬手即切换挂载**〔M3 标准点击 + 涟漪〕；同行连点窗口 300ms 把第二击并入上一次意图、目标态按「设为该态」幂等执行；搜索框无 label 裸框穿公共皮肤 editorFieldColors+12dp 圆角）；主件只留查询态+全选判定+弹层骨架，搜索框/全选行/结果列表（含过滤）各自私有子件
@@ -836,21 +836,21 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── AndroidManifest.xml     · 模块清单（空壳；不申请任何权限——录音权限与前台服务类型随录音功能落地时才加）
 │       ├── src/main/
 │       │   ├── java/com/mine/minechat/feature/voice/
-│       │   │   ├── VoiceUiState.kt · 列表页 `VoiceUiState`（ttsProfiles/asrProfiles 两份独立列表〔页签切换两份内容同场，单投影会让离场页瞬间换数据〕+ 新建弹窗草稿〔**只有名称**〕+ 删除确认态；`canCreate` 只判名称非空）；详情页 `VoiceDetailUiState`（draft 编辑值 / savedName 顶栏标题 / loaded / notFound；`canSave`）
-│       │   │   ├── VoiceViewModel.kt · 列表页 VM：自持 MutableStateFlow + init 镜像仓库流（**不用 combine+stateIn(WhileSubscribed)**——那个形态无订阅时停在 initialValue，单测里 uiState.value 永远空表且 advanceUntilIdle 不启动上游）；新建 = 只落名称 + 该方向默认基址/路径，随即经 `pendingOpenId` 一次性事件推入详情（消费后必须清空，否则返回列表又被弹进详情）；删除按 id 过滤回写
+│       │   │   ├── VoiceUiState.kt · 列表页 `VoiceUiState`（ttsProfiles/asrProfiles 两份独立列表〔页签切换两份内容同场，单投影会让离场页瞬间换数据〕+ 新建弹窗草稿〔**协议 + 名称**，`createProtocols` = 该方向可用协议：ASR 两项 / TTS 一项〕+ 删除确认态；`canCreate` 只判名称非空）；详情页 `VoiceDetailUiState`（draft 编辑值 / savedName 顶栏标题 / loaded / notFound；`canSave`）
+│       │   │   ├── VoiceViewModel.kt · 列表页 VM：自持 MutableStateFlow + init 镜像仓库流（**不用 combine+stateIn(WhileSubscribed)**——那个形态无订阅时停在 initialValue，单测里 uiState.value 永远空表且 advanceUntilIdle 不启动上游）；新建 = **先选协议**（默认该方向第一个可用）再取名，落库时按所选协议**自动填服务地址/路径**，随即经 `pendingOpenId` 一次性事件推入详情（消费后必须清空，否则返回列表又被弹进详情）；删除按 id 过滤回写
 │       │   │   ├── VoiceDetailViewModel.kt · 详情页 VM：**编辑即落库、无保存按钮**（字段少且彼此独立，用户常「进来填一个就走」）；切协议时**清空 path 与 baseUrl**（两者都是按协议+方向算的默认值，留旧值会发到错误端点且用户看不出为何 400）；分段上限在写入点夹取（0 会让分段器直接抛）；id 不存在 ⇒ notFound，**不自动新建**
 │       │   │   ├── VoiceScreen.kt · 列表页薄壳（koinViewModel + 收集 + 挂新建/删除弹窗 + 消费 pendingOpenId 转 onOpenProfile）
 │       │   │   ├── VoiceDetailScreen.kt · 详情页薄壳（按 profileId 载入 + 转写口）
 │       │   │   ├── component/VoiceContent.kt · 列表页内容（`SettingsTabsPage` 双页签〔语音合成/语音识别〕+ 右上「+」按当前页签方向新建 + `EntityCard` 列表 + 三点删 + `EmptyStateHint` 空态；列表自持 `verticalScroll`——**页签骨架不提供滚动**；`swipeable = true`〔纯列表无框内滚输入框〕；`bottomBarLeading/Trailing` 传空 lambda 留两侧圆位）
-│       │   │   ├── component/VoiceDetailContent.kt · 详情页内容（`SettingsPage` 骨架；分区 = 基本〔类型/协议〕→ 名称/模型 → 连接〔生效地址/自定义地址/路径/密钥〕→ 输出〔仅 TTS：格式循环切换/音色/分段上限〕；**滚动归属二选一**：表单页交给骨架滚、空态页传 `contentScrollable=false` 换有界高度给 `fillMaxSize` 双轴居中——写错即真机进页崩）
-│       │   │   ├── component/VoiceCreateDialog.kt · 「新建云配置」弹窗（AlertDialog，**只填名称** + 方向标签 + 一句去向说明）+ `VoiceDeleteDialog`（复用公共 ConfirmDeleteDialog）
+│       │   │   ├── component/VoiceDetailContent.kt · 详情页内容（`SettingsPage` 骨架，**与提供商配置页同构**）：协议只读行（公共 `ReadOnlyFieldRow`，创建即定型、无切换入口）→ 名称 / 模型 → **服务地址（唯一一个输入框，创建时按协议自动填好）** / 端点路径 / API 密钥 → TTS 专属（音色 / 音频格式=只读值行点开公共 `SingleOptionPickerDialog` / 分段上限）；**已删除**：类型行、只读「服务地址」卡与「自定义服务地址」输入框的双份、点按循环切换伪交互；**滚动归属二选一**：表单页交给骨架滚、空态页传 `contentScrollable=false` 换有界高度给 `fillMaxSize` 双轴居中——写错即真机进页崩
+│       │   │   ├── component/VoiceCreateDialog.kt · 「新建云配置」弹窗（AlertDialog，**先选协议再取名**：`SegmentedChoiceRow` 只在协议多于一个时出现〔ASR = OpenAI 兼容/小米 MiMo；TTS 只有一项不摆选择行〕+ 定型提示 + 名称框 + 去向说明）+ `VoiceDeleteDialog`（复用公共 ConfirmDeleteDialog）
 │       │   │   ├── component/VoiceFormats.kt · 常见音频容器格式序列（mp3/wav/opus/aac/flac/pcm，顺序 = 推荐度；详情页「点一行循环切换」取它）
 │       │   │   ├── component/VoiceTargetForTab.kt · 页签字号 → `VoiceKind` 映射（内容按 `animatedTab` 取各自列表）
 │       │   │   ├── navigation/VoiceRoute.kt · `VoiceRoute`（列表·data object）+ `VoiceDetailRoute(profileId)`（单条配置页）
 │       │   │   └── di/VoiceModule.kt · voiceModule：viewModelOf(VoiceViewModel / VoiceDetailViewModel)
 │       │   ├── res/values/strings.xml · 语音文案（voice_*：列表/两页签/新建云配置/详情各字段/TTS 专属/删除确认）
 │       │   └── src/test/java/com/mine/minechat/feature/voice/
-│       │       ├── VoiceViewModelTest.kt · 11 例（两页签分流 / 只落名称 / 补默认基址与路径 / 新建后抛 id / 消费后清空 / 保留已有 / 方向不串 / 空名不建 / 删除定位 / 删除展示可读名 / 初始空态）
+│       │       ├── VoiceViewModelTest.kt · 13 例（两页签分流 / 落名称与空模型 / 补默认基址与路径 / **ASR 可选协议两项、TTS 仅一项** / **选小米 MiMo 后按小米默认地址与路径落库** / 新建后抛 id / 消费后清空 / 保留已有 / 方向不串 / 空名不建 / 删除定位 / 删除展示可读名 / 初始空态）
 │       │       └── component/VoiceScreenLayoutTest.kt · **Compose 布局冒烟 6 例**（Robolectric/JVM，详情页 TTS/ASR/空态/载入态 + 列表页有数据/空态）：只 `setContent`+`waitForIdle`，抓布局期约束违反（双层滚动/无限高度测量）；**不点不测外观**，与 UI 禁区不冲突。有效性已验证：注回双层滚动 ⇒ 2/6 红
 │
 ├── core/                           · ④ 横向共享层（15 子模块：model / domain / database / datastore / network / tools / knowledge / workenv / audio / memory / repository / backup / designsystem / renderengine / highlight）
@@ -1640,6 +1640,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── EntityCard.kt       · 实体卡片（全项目列表气泡唯一标准：行首图标内置（默认渲染 EntityIcon，iconType/iconImage/iconModifier 逃生参数，leading 槽位可整体覆盖）/ subtitle 第二行小字 / badge 徽标 / trailing 尾部控件槽位；titleModifier = 名称 Text 的共享元素槽位；覆盖 助手/提供商/预设/世界书/正则/知识库）
 │           │   │   ├── EntityIcon.kt       · 实体图标（全项目列表行首统一分发器：32 圆底盘 + 24 图标三级分发——image 真实头像 Crop 圆铺满（走 EntityImage）/ BrandIconType 品牌 SVG 命中走透明底盘 + Fit logo / 兜底透明底盘 + 首字符自然字号 onSecondaryContainer；ModelCard 直接调用）
 │           │   │   ├── EntityImage.kt      · 头像 / 实体图标图片共用底座（EntityImage + EntityImageCache，两次法则上提）：① 固定解码尺寸 EntityImageDecodeSize = Size(320,320)（覆盖最大档 88dp×3.5=308px）⇒ 共享元素两端 Coil 记忆缓存键（含 coil#size）**同键**，源端已解码那份目标端直接命中，12MP 原图解码不再落在转场窗口内；② 进程内 SynchronizedLruCache<String, ImageBitmap>（8 条 ≈3.3MB 上界，键 = 图片引用字符串、文件名带时间戳故天然不失效）组合期同步命中即 Image(bitmap) 首帧直画，未命中才回落 AsyncImage 并在 onSuccess 写回（只取 BitmapImage.bitmap 原样引用 + asImageBitmap 包装，不拷贝）
+│           │   │   ├── ReadOnlyFieldRow.kt · 只读「标签—值」行（左灰标签 + 右值；`onClick` 非空 = 可点并补行尾尖角，暗示进下一层选）——创建即定型字段的公共行：提供商 API 格式行、语音协议行、TTS 音频格式行共用（两次法则）
 │           │   │   ├── EntityOptionRow.kt  · 单选候选项行（绑定类弹窗统一行：行首 AvatarCircle 首字头像 + 名称 + 行尾 RadioButton 圆圈选中标记〔非对勾〕，整行可点、提交语义归调用方——点行暂选后「确定」或点选即生效皆适用；Tavern 绑定 + 知识库/工作环境/生图模型绑定四处共用）
 │           │   │   ├── EntityActionSheet.kt · 实体三点动作弹层（全项目唯一标准：提供商/预设/正则组/世界书/助手五处共用）：SheetAction 动作模型（destructive = error 红图标文字 / 默认 primary 图标），头部 avatarText 可选首字头像（avatarImage 图片引用），动作行不自动关弹层——收起时机归调用方（预设导出需保持到文件回调）
 │           │   │   ├── ConfirmDialog.kt    · 公共中性确认弹窗（title/message/confirmLabel/onDismiss/onConfirm + confirmColor 默认 primary；「删除」红按钮的语义由调用方给，不写死成删除——非删除类确认〔取消选择等〕借它避免按钮读成「删掉这个」）

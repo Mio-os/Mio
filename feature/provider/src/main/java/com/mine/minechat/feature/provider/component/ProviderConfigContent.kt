@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.mine.minechat.core.designsystem.component.EditorTextField
+import com.mine.minechat.core.designsystem.component.ReadOnlyFieldRow
 import com.mine.minechat.core.designsystem.component.editorSwitchColors
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.model.ProviderType
@@ -42,7 +43,11 @@ fun ProviderConfigContent(
             .padding(horizontal = Dimens.pageSideInset, vertical = Dimens.spacingL),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
     ) {
-        ProviderFormatRow(type = uiState.type)
+        // API 格式只读行（创建时选定后不可更改；与语音协议行共用 ReadOnlyFieldRow）
+        ReadOnlyFieldRow(
+            label = stringResource(R.string.provider_format_label),
+            value = providerTypeName(uiState.type),
+        )
         // 四框统一走公共 EditorTextField（透明底 + 聚焦 primary 描边 + 12dp 圆角，全 App 编辑器同款）
         EditorTextField(
             label = stringResource(R.string.provider_name_label),
@@ -60,29 +65,6 @@ fun ProviderConfigContent(
             label = stringResource(R.string.provider_enabled_label),
             checked = uiState.enabled,
             onCheckedChange = { onToggleEnabled() },
-        )
-    }
-}
-
-/**
- * API 格式只读行：创建时选定后不可更改，此处只告诉用户「这是哪种协议」——
- * 切换 = 换端点/换报文/换模型目录，属新建另一个提供商，入口只留「删除重建」。
- */
-@Composable
-private fun ProviderFormatRow(type: ProviderType) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(R.string.provider_format_label),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = providerTypeName(type),
-            style = MaterialTheme.typography.bodyMedium,
         )
     }
 }

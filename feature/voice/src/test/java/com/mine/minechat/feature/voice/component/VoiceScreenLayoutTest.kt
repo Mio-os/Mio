@@ -76,7 +76,6 @@ class VoiceScreenLayoutTest {
                     onPathChange = {},
                     onFormatChange = {},
                     onMaxCharsChange = {},
-                    onProtocolChange = {},
                 )
             }
         }
@@ -103,7 +102,6 @@ class VoiceScreenLayoutTest {
                     onPathChange = {},
                     onFormatChange = {},
                     onMaxCharsChange = {},
-                    onProtocolChange = {},
                 )
             }
         }
@@ -131,7 +129,6 @@ class VoiceScreenLayoutTest {
                     onPathChange = {},
                     onFormatChange = {},
                     onMaxCharsChange = {},
-                    onProtocolChange = {},
                 )
             }
         }
@@ -154,7 +151,6 @@ class VoiceScreenLayoutTest {
                     onPathChange = {},
                     onFormatChange = {},
                     onMaxCharsChange = {},
-                    onProtocolChange = {},
                 )
             }
         }

@@ -3,6 +3,7 @@ package com.mine.minechat.feature.voice
 import com.mine.minechat.core.domain.repository.VoiceProfilesRepository
 import com.mine.minechat.core.model.VoiceKind
 import com.mine.minechat.core.model.VoiceProfile
+import com.mine.minechat.core.model.VoiceProtocol
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -101,6 +102,39 @@ class VoiceViewModelTest {
         val created = repo.state.value.single()
         assertEquals(VoiceProfile.defaultBaseUrl(VoiceKind.ASR), created.baseUrl)
         assertEquals("/audio/transcriptions", created.path, "路径不补的话会打到错误端点")
+    }
+
+    @Test
+    fun `ASR 新建可选协议两个，TTS 只有一个`() = runTest(dispatcher) {
+        val repo = FakeRepo()
+        val vm = VoiceViewModel(repo)
+
+        vm.onCreateClick(VoiceKind.ASR)
+        assertEquals(
+            listOf(VoiceProtocol.OpenAICompat, VoiceProtocol.XiaomiMiMo),
+            state(vm).createProtocols,
+        )
+
+        vm.onCreateDismiss()
+        vm.onCreateClick(VoiceKind.TTS)
+        assertEquals(listOf(VoiceProtocol.OpenAICompat), state(vm).createProtocols)
+    }
+
+    @Test
+    fun `选中小米 MiMo 后按小米默认地址与路径落库`() = runTest(dispatcher) {
+        val repo = FakeRepo()
+        val vm = VoiceViewModel(repo)
+
+        vm.onCreateClick(VoiceKind.ASR)
+        vm.onCreateProtocolSelect(VoiceProtocol.XiaomiMiMo)
+        vm.onCreateNameChange("小米识别")
+        vm.onCreateConfirm()
+        advanceUntilIdle()
+
+        val created = repo.state.value.single()
+        assertEquals(VoiceProtocol.XiaomiMiMo, created.protocol)
+        assertEquals("https://api.xiaomimimo.com/v1", created.baseUrl, "服务地址要按所选协议自动填")
+        assertEquals("/chat/completions", created.path, "小米走 chat/completions，不能沿用 OpenAI 的路径")
     }
 
     @Test

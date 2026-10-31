@@ -34,6 +34,5 @@ fun VoiceDetailScreen(
         onPathChange = viewModel::onPathChange,
         onFormatChange = viewModel::onFormatSelect,
         onMaxCharsChange = { raw -> raw.toIntOrNull()?.let(viewModel::onMaxCharsChange) },
-        onProtocolChange = viewModel::onProtocolSelect,
     )
 }

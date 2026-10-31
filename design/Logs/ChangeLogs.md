@@ -6,6 +6,19 @@
 - **影响逻辑**：纯文档规约，零代码、零 schema、零装机。后续会话遇 `web_fetch` 非公网 IP 会先走 7897 代理抓一手文档，而不是当「抓不到」。
 - **验证**：经 7897 实抓 7 份文档全 `200`（Sonner API / notistack API / krumb README / WinUI InfoBar / Compose M3 Snackbar 指南 / SnackbarHostState 参考 / pub.dev `elegant_toast`）。
 
+## 2026-10-31 · 修：语音配置页回归「提供商同构」（新建先选协议 + 服务地址单框自动填充 + 去自创组件）
+
+- **用户斥**：语音页自创组件、进页还让人再选一次类型、服务地址与自定义服务地址两个框、ASR 点加号应先弹协议选择（OpenAI 兼容 / 小米 MiMo）、配置页要照提供商抄。
+- **根因三条**：① 新建弹窗只填名称，协议默认 OpenAI 兼容、靠配置页「点按循环切换」改——等于进了页面才知道要选类型，且切换控件不可发现；② 配置页同时摆 `CardGroup` 只读「服务地址」和「自定义服务地址」输入框，同一事实两处显示；③ 「类型」行与页签重复（页签已经决定 TTS/ASR）。
+- **改动**：
+  - **新建弹窗 = 提供商同构**：`SegmentedChoiceRow` 先选协议（ASR = OpenAI 兼容 / 小米 MiMo；TTS 只有 OpenAI 兼容 ⇒ 不摆选择行）+ 定型提示 + 名称框；方向标签删除（页签已表明）。
+  - **创建即自动填充**：按所选协议写 `baseUrl` / `path`（小米 → `https://api.xiaomimimo.com/v1` + `/chat/completions`），不再有第二个地址框。
+  - **配置页重写**：协议只读行 → 名称 / 模型 / 服务地址 / 端点路径 / API 密钥 → TTS 专属（音色 / 音频格式=只读值行点开公共 `SingleOptionPickerDialog` / 分段上限）。删类型行、删双地址框、删循环切换。
+  - **新增公共 `ReadOnlyFieldRow`**（两次法则：提供商 API 格式行 + 语音协议行 + 音频格式行），提供商私有 `ProviderFormatRow` 随之退役。
+  - **老数据补齐**：`VoiceDetailViewModel.load()` 把空的 baseUrl/path 一次性补成协议默认值（只补空，不覆盖用户填的）。
+- **影响逻辑**：新建多一步协议选择；协议不可在页内更改（换协议 = 删除重建，与提供商 API 格式同口径）；TTS 音频格式改弹层单选；老配置首次打开地址会被补齐（原本就是空 = 用默认值，属自动填充口径）。无 schema、不清库。
+- **验证**：`:feature:voice:compileDebugKotlin` / `:feature:provider:compileDebugKotlin` 绿；`VoiceViewModelTest` **13/13**（+2：ASR 协议两项/TTS 一项、选小米后地址路径按小米落库）；`VoiceScreenLayoutTest` **6/6**（Robolectric 布局冒烟）；`:feature:provider` 四册 **21 例**全绿；`:app:compileDebugKotlin` 绿；`lineGate` 绿。**未装机**——页面观感归用户真机目验。
+
 ## 2026-10-31 · 新：提示条升级为「红条常驻 + 3 行折叠 + 详情展开 + 点按固定」
 
 - **用户令**：错误弹窗 3 秒自动消失、用户读不完 ⇒ ① 内容要最大高度（或限行），超出折叠并在右下角出「详情」展开；② 弹窗一出现，点它就常驻，常驻后只有叉号能关。
