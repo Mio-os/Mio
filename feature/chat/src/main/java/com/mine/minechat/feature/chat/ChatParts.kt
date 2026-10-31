@@ -9,6 +9,7 @@ import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.ToolCall
 import com.mine.minechat.core.model.log.ProbeGate
+import com.mine.minechat.core.session.SessionRecorder
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -85,10 +86,14 @@ internal suspend fun runToolRound(
     messages: MutableList<PromptMessage>,
     stats: GenerationStatsCollector,
     round: Int,
+    sessionId: String,
+    recorder: SessionRecorder,
     onDelta: (List<ChatMessagePart>) -> Unit,
 ): Int {
     var roundResultChars = 0
     for ((call, result, elapsed) in runToolCalls(toolDispatcher, toolCalls)) {
+        recorder.toolCall(sessionId, round, call.id, call.name, call.arguments.toString())
+        recorder.toolResult(sessionId, round, call.id, result.isError, result.text)
         stats.onToolRun(elapsed)
         roundResultChars += result.text.length
         // 工具执行留痕（取证面，接全局 ProbeGate；R8 不剥 android.util.Log——AGP 默认规则无剥离，此行必须自带闸）

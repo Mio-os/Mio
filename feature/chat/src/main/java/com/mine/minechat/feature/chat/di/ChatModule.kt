@@ -4,6 +4,10 @@ import android.content.Context
 import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
 import com.mine.minechat.core.domain.prompt.regex.DisplayRegexTransformer
 import com.mine.minechat.core.domain.session.SessionTurnService
+import com.mine.minechat.core.session.JsonlSessionLog
+import com.mine.minechat.core.session.JsonlSessionRecorder
+import com.mine.minechat.core.session.PromptSnapshotStore
+import com.mine.minechat.core.session.SessionRecorder
 import com.mine.minechat.feature.chat.ChatDisplayScripts
 import com.mine.minechat.feature.chat.ChatDrawerViewModel
 import com.mine.minechat.feature.chat.ChatGenerationHost
@@ -28,12 +32,25 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 val chatModule = module {
     // ST 组装管线接线面（PresetRepository/WorldBookRepository/RegexRepository/SettingsRepository/ModelRepository → PromptBuilder；
     // SettingsRepository 供 {{user}}/{{persona}} 宏接线读用户档案，ModelRepository 供编辑落库烘焙解析 {{model}} 显示名；
     // MemoryRepository 供记忆注入六宏（{{memory_*}}/{{profile_*}}）在 suspend 侧查库拼池 → 经 dynamicMacros 注入宏引擎）
     single { ChatPromptAssembler(get(), get(), get(), get(), get(), get()) }
+    // 会话事件日志（M0，design/功能/Agent运行时/方案.md D3/D5）：写口 = filesDir/session-log，单写者顺序落盘；
+    // prompt 快照内容寻址（>8KB gzip）。写失败在实现内吞掉，对生成零影响。
+    single<SessionRecorder> {
+        val context: Context = get()
+        val root = File(context.filesDir, "session-log")
+        JsonlSessionRecorder(
+            sink = JsonlSessionLog(root, CoroutineScope(SupervisorJob() + Dispatchers.IO)),
+            snapshots = PromptSnapshotStore(root),
+        )
+    }
     // 任意会话一轮生成（子代理真会话化 A）：实现住本模块，消费方 core:tools 只认 domain 接口。
     // ToolCatalog/ToolDispatcher 用 lazy（ToolCatalog 装配期会取 AgentToolDeps → 本服务，构造环在此断开）。
     single<SessionTurnService> {
@@ -52,6 +69,7 @@ val chatModule = module {
             assistantRepo = get(),
             settingsRepo = get(),
             events = get(),
+            recorder = get(),
         )
     }
     // 显示端正则脚本流（方案 B 显示通道收集面：四路 Room Flow → 渲染端换肤；sessionRepo 供会话级
@@ -87,6 +105,7 @@ val chatModule = module {
             toolDescriptionRepo = lazy { koin.get() },
             promptAssembler = lazy { koin.get() },
             consolidationScheduler = lazy { koin.get() },
+            sessionRecorder = lazy { koin.get() },
         )
     }
     // 子代理页的会话作用域宿主工厂（主聊天宿主仍是进程单例；只在子代理入口按会话建一份）

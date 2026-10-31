@@ -1,4 +1,4 @@
-﻿package com.mine.minechat.feature.chat
+package com.mine.minechat.feature.chat
 
 import android.app.Application
 import com.mine.minechat.core.domain.ChatSelection
@@ -54,5 +54,6 @@ internal class ChatScopedHostFactory(private val koin: Koin) {
         toolDescriptionRepo = lazy { koin.get<ToolDescriptionRepository>() },
         promptAssembler = lazy { koin.get<ChatPromptAssembler>() },
         consolidationScheduler = lazy { koin.get<MemoryConsolidationScheduler>() },
+        sessionRecorder = lazy { koin.get<com.mine.minechat.core.session.SessionRecorder>() },
     )
 }

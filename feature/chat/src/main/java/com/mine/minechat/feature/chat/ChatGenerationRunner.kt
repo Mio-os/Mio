@@ -13,6 +13,8 @@ import com.mine.minechat.core.domain.tool.ToolDispatcher
 import com.mine.minechat.core.domain.tool.bindingTools
 import com.mine.minechat.core.domain.toolloop.ToolLoopBudget
 import com.mine.minechat.core.domain.toolloop.ToolLoopCompactor
+import com.mine.minechat.core.model.session.TurnEndReason
+import com.mine.minechat.core.session.SessionRecorder
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.BlockKind
 import com.mine.minechat.core.model.ChatMessage
@@ -59,6 +61,8 @@ internal class ChatGenerationRunner(
     private val promptAssembler: ChatPromptAssembler,
     /** 工具循环的轮间瘦身（清旧/压缩/溢出恢复，`design/功能/工具循环预算/方案.md`）。 */
     private val compactor: ToolLoopCompactor,
+    /** 会话事件日志（M0，默认空实现）：埋点绝不抛、绝不影响生成，见 `design/功能/Agent运行时/方案.md`。 */
+    private val recorder: SessionRecorder = SessionRecorder.Noop,
 ) {
 
     /** 共用生成管线：解析模型/服务商 → 拼 prompt → 流式累积 → 回调增量 / 收尾。 */
@@ -96,6 +100,8 @@ internal class ChatGenerationRunner(
         // ST 组装管线全链（#47 快照制：模式路由/载荷/开关经会话 config，语义见 ChatPromptAssembler KDoc）；{{model}} 宏取 wire 名
         // sessionId 供记忆注入六宏的会话级池（{{memory_session}}/{{profile_session}}）
         val sid = scope?.sessionId ?: selection.selectedSessionId.value
+        val logSid = sid.orEmpty() // 日志不区分「未选会话」，统一用非空 id
+        recorder.turnStart(logSid, assistant.id.orEmpty(), model.wireId)
         val assembled = promptAssembler.assemble(assistant, sessionConfig, model.wireId, history, userInput, sid)
         var messages = assembled.messages.toMutableList()
         var round = 0
@@ -149,6 +155,8 @@ internal class ChatGenerationRunner(
                 var usage: TokenUsage? = null
                 // 本轮是否已流出内容（思考/正文/工具行任一）——溢出恢复只受理「请求被当场拒、零内容」的失败
                 var sawRoundContent = false
+                recorder.stepStart(logSid, round)
+                recorder.promptAssembled(logSid, round, model.wireId, messages)
                 try {
                     chatStreamRepo.stream(
                         ChatStreamRequest(
@@ -191,8 +199,7 @@ internal class ChatGenerationRunner(
                                 onDelta(parts.toList())
                             }
                             is ChatStreamEvent.ToolCalls -> toolCalls.addAll(event.calls)
-                            // 协议专有块（Claude thinking+signature）：既要驱动下一轮请求的保真（nativeBlocks），
-                            // 也要把**签名落进思考 part**——跨任务回传时历史 thinking 必须带签名。
+                            // 协议专有块（Claude thinking+signature）：驱动下一轮保真（nativeBlocks）+ 签名落进思考 part
                             is ChatStreamEvent.NativeBlockReceived -> {
                                 nativeBlocks.add(event.block)
                                 attachThinkingSignature(parts, event.block)
@@ -221,12 +228,14 @@ internal class ChatGenerationRunner(
                     throw e
                 }
                 // 本轮流正常收完：模型用时累加（失败/取消轮不进——异常路径另有处置）
+                recorder.assistantMessage(logSid, round, roundTexts.joinToString(""), toolCalls.map { it.id })
                 stats.onRoundEnd(System.currentTimeMillis())
                 lastRoundUsage = usage // 末轮真实 usage：下一轮上下文 = 本次输入 + 本次输出
 
                 if (toolCalls.isEmpty()) {
                     // 本轮未发起工具调用 = 最终回答，落库收尾（轮数不设界——模型自己收口是唯一正常出口，方案 D1）
                     finishPersist()
+                    recorder.turnEnd(logSid, TurnEndReason.COMPLETED, null)
                     break
                 }
                 // 执行每步工具：回填 assistant(tool_calls) + tool(结果) 消息供下一轮，同时落一个 Tool part 供展示。
@@ -243,8 +252,7 @@ internal class ChatGenerationRunner(
                         blockOrder = blockOrder,
                     ),
                 )
-                // 执行每步工具（回填 assistant(tool_calls) + tool(结果)，落 Tool part 供展示）——
-                // 循环体已抽到 [runToolRound]
+                // 执行每步工具（回填 assistant(tool_calls) + tool(结果)，落 Tool part 供展示）；循环体在 [runToolRound]
                 val roundResultChars = runToolRound(
                     toolDispatcher = toolDispatcher,
                     toolCalls = toolCalls,
@@ -252,11 +260,14 @@ internal class ChatGenerationRunner(
                     messages = messages,
                     stats = stats,
                     round = round,
+                    sessionId = logSid,
+                    recorder = recorder,
                     onDelta = onDelta,
                 )
                 // 轮间等待指示：工具跑完即亮转圈，
                 // 覆盖下面的轮间预算（压缩可能耗时数十秒）+ 下一轮请求首字前的整段空窗；下一轮首 delta 熄灭
                 onRoundAwaiting()
+                recorder.stepEnd(logSid, round, usage)
                 // 轮间预算（方案 D5）：工具结果回填后、下一轮请求发出前——业界统一时机（pi prepareNextTurn 同款）。
                 // 两段式（清旧 → 仍越线则压缩）+ 全部失败降级语义收口在 compactor 内；纯内存不影响 DB 历史（D8）
                 messages = compactor.shrinkIfNeeded(
@@ -274,13 +285,16 @@ internal class ChatGenerationRunner(
         } catch (e: CancellationException) {
             // 中途停止：已生成内容落库（生成多少看多少）；归一后全空（含纯空白）不落空气泡、静默不报错；随后照常抛出取消收尾
             persistPartial()
+            recorder.turnEnd(logSid, TurnEndReason.ABORTED, null)
             throw e
         } catch (e: Throwable) {
             // 非取消中断（断网 / IO 失败 / 服务端断流 / 工具执行抛错）：与「停止」同构收尾——半截内容一样落库、计时器一样停，
             // 差别只在要出声：随后抛出交 runGenerate 复位生成态 + Snackbar；已落库时包装成 InterruptedWithPersistedPartial，
             // 文案层补「已保留已生成的内容」，免得用户以为内容丢了去做重载/重生成白折腾。
             // ⚠ 顺序敏感：本分支必须排在 CancellationException 之后，协程取消语义不得被吞。
-            throw if (persistPartial()) InterruptedWithPersistedPartial(e) else e
+            val persisted = persistPartial()
+            recorder.turnEnd(logSid, TurnEndReason.FAILED, null)
+            throw if (persisted) InterruptedWithPersistedPartial(e) else e
         }
     }
 }

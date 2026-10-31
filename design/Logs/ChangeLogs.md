@@ -1,3 +1,14 @@
+## 2026-11-01 · M0 接入完成：`ChatGenerationRunner` 九处埋点 + DI 装配（零行为变化）
+
+- **改了什么**：
+  - `ChatGenerationRunner` 注入 `recorder: SessionRecorder = Noop`，九处埋点：`turn/start`（含 assistantId + wire 模型）→ 每步 `step/start` + `prompt/assembled`（**当次实际发送的 messages 快照**）→ `assistant/message` → `tool/call`/`tool/result`（经 `ChatParts.runToolRound`）→ `step/end` → 三条出口 `turn/end`（completed / aborted / failed）。
+  - `ChatGenerationHost`（Lazy 参数，不进冷启动首帧）/ `HeadlessTurnRunner`（子代理同留痕）/ `ChatScopedHostFactory` / `ChatModule`（`single<SessionRecorder>`，目录 `filesDir/session-log`，单写者 + 内容寻址快照）四处装配。
+  - `feature:chat` 增依赖 `:core:session`。
+- **实施期纠偏（已回改方案 §3/§9）**：① 分段滚动由「单段 `.1` 覆盖」改**多段 `.jsonl(n)` 全留**——单段会吃掉历史，与「日志是真相」冲突；② 续号改「回退找最后一条可解析事件」，坏行不再把 seq 打回 0；③ 日志用 `logSid = sid.orEmpty()`，不改管线签名。
+- **压行**：`ChatGenerationHost` 303→300 以内、`ChatGenerationRunner` 302→300 以内（合并冗余注释，语义零变化），`lineGate` 硬门绿。
+- **验收**：`:app:compileDebugKotlin` ✅ · `:core:session:test` 15 例 ✅ · `:feature:chat:testDebugUnitTest` ✅ · `:core:domain:test` ✅ · `lineGate` ✅。
+- **影响什么逻辑**：生成链路**行为零变化**（日志写失败吞掉、`append` 非阻塞）；新增 `filesDir/session-log/` 写入。**真机待验**：发一条消息后应出现 `<sid>.jsonl` + `blobs/`（未见则 M0 只算编译级通过）。
+
 ## 2026-11-01 · 新建 `core:session` 事件日志（M0 数据层落地，15 例绿）
 
 - **触发**：用户令「创建任务开始吧」；目标 = Agent 运行时骨架 M0（先让行为可重放），权威源 = `design/功能/Agent运行时/方案.md`（D1–D9）。

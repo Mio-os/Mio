@@ -24,6 +24,7 @@ import com.mine.minechat.core.domain.toolloop.ToolLoopCompactor
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.TokenUsage
+import com.mine.minechat.core.session.SessionRecorder
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
@@ -59,6 +60,8 @@ internal class HeadlessTurnRunner(
     private val assistantRepo: AssistantRepository,
     settingsRepo: SettingsRepository,
     private val events: AgentEventBus?,
+    /** 会话事件日志（M0）：子代理回合同样留痕，与主聊天共用同一份记录器。 */
+    private val recorder: SessionRecorder = SessionRecorder.Noop,
 ) : SessionTurnService {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -79,6 +82,7 @@ internal class HeadlessTurnRunner(
                 engine = ContextCompressor(modelRepo, providerRepo, chatStreamRepo),
                 settingsRepo = settingsRepo,
             ),
+            recorder = recorder,
         )
     }
 
