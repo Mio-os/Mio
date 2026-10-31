@@ -5,105 +5,123 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * 页签「位置 → 形状」的**公式契约**（[SegmentTabMath]）。
+ * 页签「位置 → 形状」的**公式契约**（[SegmentTabMath] + [segmentWindowStartContinuous]）。
  *
  * ⚠ 调用的是**生产实现**，不是在测试里重抄公式——后者是假测试：改坏生产代码它照样绿。
  *
- * 这一组钉的是 2026-10-30 重写的核心不变式：
- * **指示器只由「唯一位置 + 速度」决定**，没有第二套状态，也就不存在交接缝
- * （旧双通道写法在落定那刻掉回上一页基线 ⇒ 同一段路走两遍）。
+ * 守的是 2026-10-31 elastic 定稿的三条不变式：
+ * 1. 停在整页时正好一格（静止精确对齐，不需要「到站再修」）；
+ * 2. 两格之间被**拉长**（定格 + ≈41.4% 格距），到站收回；
+ * 3. 窗口起点是**连续量**：跨窗口边界那一帧指示器局部位置不跳（旧「整数 + 260ms 补间」的病根）。
  */
 class TabFollowProgressTest {
 
-    private fun emphasis(progress: Float, index: Int) = SegmentTabMath.emphasis(progress, index)
-
-    private fun left(progress: Float, stride: Float, stretch: Float = 0f) =
-        SegmentTabMath.indicatorLeft(progress, stride, stretch)
-
-    private fun right(progress: Float, stride: Float, slot: Float, stretch: Float = 0f) =
-        SegmentTabMath.indicatorRight(progress, stride, slot, stretch)
+    private fun span(pos: Float, stride: Float = 100f, slot: Float = 90f, dir: Float = 1f) =
+        SegmentTabMath.indicatorSpan(pos, stride, slot, dir)
 
     @Test
     fun `停在整页时只有该页高亮，其余全暗`() {
-        assertEquals(1f, emphasis(0f, 0))
-        assertEquals(0f, emphasis(0f, 1))
-        assertEquals(0f, emphasis(0f, 2))
-
-        assertEquals(1f, emphasis(1f, 1))
-        assertEquals(0f, emphasis(1f, 0))
-        assertEquals(0f, emphasis(1f, 2))
+        assertEquals(1f, SegmentTabMath.emphasis(0f, 0))
+        assertEquals(0f, SegmentTabMath.emphasis(0f, 1))
+        assertEquals(1f, SegmentTabMath.emphasis(1f, 1))
+        assertEquals(0f, SegmentTabMath.emphasis(1f, 0))
+        assertEquals(0f, SegmentTabMath.emphasis(1f, 2))
     }
 
     @Test
     fun `拖到两页正中间时两格各半亮`() {
-        assertEquals(0.5f, emphasis(0.5f, 0))
-        assertEquals(0.5f, emphasis(0.5f, 1))
-        // 第三格在中间位置距离 1.5 > 1，夹到 0
-        assertEquals(0f, emphasis(0.5f, 2))
+        assertEquals(0.5f, SegmentTabMath.emphasis(0.5f, 0))
+        assertEquals(0.5f, SegmentTabMath.emphasis(0.5f, 1))
+        assertEquals(0f, SegmentTabMath.emphasis(0.5f, 2))
     }
 
     @Test
-    fun `权重永远夹在 0 到 1，不会因超出范围变负或溢出`() {
-        assertEquals(0f, emphasis(2f, 0))
-        assertEquals(0f, emphasis(2f, 1))
-        assertEquals(1f, emphasis(2f, 2))
-        assertEquals(0f, emphasis(-1f, 2))
+    fun `拉伸量：两端归零、中途最大、永远非负`() {
+        assertEquals(0f, SegmentTabMath.stretchFactor(0f), 1e-4f)
+        assertEquals(0f, SegmentTabMath.stretchFactor(1f), 1e-4f)
+        assertEquals(SegmentTabMath.MaxStretchFactor, SegmentTabMath.stretchFactor(0.5f), 0.002f)
+        listOf(0f, 0.1f, 0.25f, 0.5f, 0.75f, 0.9f, 1f).forEach { u ->
+            assertTrue(SegmentTabMath.stretchFactor(u) >= 0f) { "u=$u 处拉伸量不得为负" }
+        }
     }
 
     @Test
-    fun `静止时指示器正好覆盖当前格`() {
-        val stride = 100f
-        val slot = 90f
-        // 第 2 格：左沿 = 位置×格距，右沿 = 左沿 + 一格宽
-        assertEquals(200f, left(2f, stride))
-        assertEquals(290f, right(2f, stride, slot))
-        // 格与格之间没有空档/重叠：宽度恒等于一格
-        assertEquals(slot, right(2f, stride, slot) - left(2f, stride))
+    fun `停在整页时指示器正好覆盖当前格（与方向无关）`() {
+        listOf(-1f, -0.3f, 0f, 0.7f, 1f).forEach { dir ->
+            val s = span(pos = 2f, dir = dir)
+            assertEquals(200f, s.left, 1e-2f)
+            assertEquals(290f, s.right, 1e-2f)
+            assertEquals(90f, s.width, 1e-2f)
+        }
     }
 
     @Test
-    fun `位置在两格之间时指示器也停在两格之间`() {
-        val stride = 100f
-        val slot = 90f
-        val p = 0.5f
-        assertEquals(50f, left(p, stride))
-        assertEquals(140f, right(p, stride, slot))
+    fun `到达下一整页时也正好是整格`() {
+        val s = span(pos = 1f, dir = 1f)
+        assertEquals(100f, s.left, 1e-2f)
+        assertEquals(190f, s.right, 1e-2f)
     }
 
     @Test
-    fun `速度为零时不形变，速度越大形变越大`() {
-        val stride = 100f
-        val slot = 90f
-        assertEquals(0f, SegmentTabMath.stretchPx(0f, stride, slot))
-
-        val slow = SegmentTabMath.stretchPx(0.01f, stride, slot)
-        val fast = SegmentTabMath.stretchPx(0.05f, stride, slot)
-        assertTrue(slow > 0f) { "慢速拖动也应该有一点点形变，实际 $slow" }
-        assertTrue(fast > slow) { "速度越大形变必须越大：slow=$slow fast=$fast" }
+    fun `两格之间被拉长——宽度等于一格加四成一格距`() {
+        val s = span(pos = 0.5f, dir = 1f)
+        assertTrue(s.width > 90f) { "中途必须比一格宽，实际 ${s.width}" }
+        assertEquals(90f + 2f * SegmentTabMath.MaxStretchFactor * 100f, s.width, 1f)
     }
 
     @Test
-    fun `形变有上限，不会把胶囊拉成条状`() {
-        val slot = 90f
-        val max = slot * SegmentTabMath.StretchMaxSlotRatio
-        // 极端速度（10 页/帧）也只到上限
-        assertEquals(max, SegmentTabMath.stretchPx(10f, 100f, slot))
+    fun `向右行进时右缘领先、左缘滞后（弹性桥接）`() {
+        val s = span(pos = 0.5f, dir = 1f)
+        assertTrue(s.left < 50f) { "左缘应拖在线性位置后面，实际 ${s.left}" }
+        assertTrue(s.right > 140f) { "右缘应冲在线性位置前面，实际 ${s.right}" }
     }
 
     @Test
-    fun `形变双向对称外扩——向左向右同一套公式`() {
-        val stride = 100f
-        val slot = 90f
-        val stretch = 12f
-        // 向左拖（位置 1 → 0.5）
-        assertEquals(50f - stretch, left(0.5f, stride, stretch))
-        assertEquals(140f + stretch, right(0.5f, stride, slot, stretch))
-        // 向右拖（位置 1 → 1.5）：同一组公式，只是位置值不同
-        assertEquals(150f - stretch, left(1.5f, stride, stretch))
-        assertEquals(240f + stretch, right(1.5f, stride, slot, stretch))
+    fun `向左行进与向右镜像——同一物理进度、同一拉长量`() {
+        // 都是「从第 1 格出发走了 25%」：向右是 1.25、向左是 0.75
+        val rightward = span(pos = 1.25f, dir = 1f)
+        val leftward = span(pos = 0.75f, dir = -1f)
+        assertEquals(rightward.width, leftward.width, 1e-2f)
+        // 各自以线性位置为中心
+        assertEquals(1.25f * 100f + 45f, (rightward.left + rightward.right) / 2f, 1e-2f)
+        assertEquals(0.75f * 100f + 45f, (leftward.left + leftward.right) / 2f, 1e-2f)
+    }
 
-        // 宽度 = 一格 + 两侧各一份形变（前后缘同时被拉开，不是单侧拖尾巴）
-        val width = right(1.5f, stride, slot, stretch) - left(1.5f, stride, stretch)
-        assertEquals(slot + 2 * stretch, width)
+    @Test
+    fun `换向中途方向权重连续——不会横向跳半格`() {
+        val p = 0.25f
+        val right = span(pos = p, dir = 1f)
+        val left = span(pos = p, dir = -1f)
+        val mid = span(pos = p, dir = 0f)
+        // 权重 0（中间态）正好是两侧的插值中点 ⇒ 换向是连续过渡，不是硬切
+        assertEquals((right.width + left.width) / 2f, mid.width, 1e-2f)
+        assertEquals((right.left + left.left) / 2f, mid.left, 1e-2f)
+    }
+
+    @Test
+    fun `连续窗口：线性、夹在两端、与整数版在两端一致`() {
+        // count = 4, visible = 3 ⇒ 窗口起点 ∈ [0, 1]
+        assertEquals(0f, segmentWindowStartContinuous(0f, 4, 3), 1e-4f)
+        assertEquals(0f, segmentWindowStartContinuous(1f, 4, 3), 1e-4f)
+        assertEquals(0.5f, segmentWindowStartContinuous(1.5f, 4, 3), 1e-4f)
+        assertEquals(1f, segmentWindowStartContinuous(2f, 4, 3), 1e-4f)
+        assertEquals(1f, segmentWindowStartContinuous(3f, 4, 3), 1e-4f)
+        // 段数不足一窗时恒为 0（与「全部铺开」一致）
+        assertEquals(0f, segmentWindowStartContinuous(2f, 3, 3), 1e-4f)
+    }
+
+    @Test
+    fun `跨窗口边界的那一帧，指示器局部位置不跳（旧实现闪一格的根因）`() {
+        // 位置 1.49 → 1.51：旧实现此处 start 从 0 跳到 1，胶囊一帧内左移一格
+        val before = 1.49f
+        val after = 1.51f
+        val localBefore = before - segmentWindowStartContinuous(before, 4, 3)
+        val localAfter = after - segmentWindowStartContinuous(after, 4, 3)
+        assertEquals(1.0f, localBefore, 1e-3f)
+        assertEquals(1.0f, localAfter, 1e-3f)
+        val sBefore = span(localBefore, dir = 1f)
+        val sAfter = span(localAfter, dir = 1f)
+        assertEquals(sBefore.left, sAfter.left, 1e-2f)
+        assertEquals(sBefore.width, sAfter.width, 1e-2f)
     }
 }

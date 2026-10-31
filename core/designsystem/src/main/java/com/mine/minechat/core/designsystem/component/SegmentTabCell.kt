@@ -22,10 +22,35 @@ import androidx.compose.ui.unit.Dp
 import com.mine.minechat.core.designsystem.theme.Dimens
 import kotlin.math.abs
 
-// 速度平滑系数（0..1）：越大越跟手、越小越稳；每帧按此逼近瞬时速度
-private const val MotionSmoothing = 0.55f
-// 速度收敛阈值（页/帧）：低于它直接归零——否则残差会一帧帧请求下一帧（静置时白烧动画）
-private const val MotionEpsilon = 0.0006f
+// 方向平滑系数（0..1）：越大越跟手、越小越稳；每帧按此逼近瞬时方向
+private const val DirectionSmoothing = 0.35f
+// 方向饱和尺度（页/帧）：瞬时方向先按它归一化到 -1..1，再平滑
+private const val DirectionFullScale = 0.06f
+// 方向收敛阈值：低于它不再写状态——否则残差会一帧帧请求下一帧（静置时白烧动画）
+private const val DirectionEpsilon = 0.002f
+
+/**
+ * 行进方向（`[-1, 1]`，指数平滑）：拉伸形态的**方向来源**。
+ *
+ * 为什么是连续权重而不是 ±1：手指拖到一半反向时，两条边（领先/后随）的缓动会瞬间互换 =
+ * 指示器横向跳半格。经过 `0` 附近（两条边同步、宽度退回一格）再往另一边拉开，换向无跳。
+ *
+ * 只在位置变化时才有非零值；收敛到 [DirectionEpsilon] 以下不再写状态，静置不自我唤醒。
+ */
+@Composable
+internal fun rememberTabDirection(position: Float): Float {
+    var last by remember { mutableFloatStateOf(position) }
+    val direction = remember { mutableFloatStateOf(1f) }
+    SideEffect {
+        val delta = position - last
+        last = position
+        val instant = (delta / DirectionFullScale).coerceIn(-1f, 1f)
+        val next = direction.floatValue + (instant - direction.floatValue) * DirectionSmoothing
+        val settled = if (abs(next) < DirectionEpsilon) 0f else next
+        if (abs(settled - direction.floatValue) > DirectionEpsilon) direction.floatValue = settled
+    }
+    return direction.floatValue
+}
 
 /**
  * 单段：等宽格 + 文字色**按位置连续插值**（[SegmentTabMath.emphasis]）。
@@ -70,24 +95,4 @@ internal fun TabCell(
             modifier = Modifier.padding(horizontal = Dimens.segmentTabTextPaddingH),
         )
     }
-}
-
-/**
- * 位置速度（页/帧，指数平滑）：指示器形变的**唯一来源**。
- *
- * 只在位置变化时才有非零值；收敛到 [MotionEpsilon] 以下直接归零——归零后不再写状态，
- * 静置时不会一帧帧自我唤醒（写状态会请求下一帧，残差不清就会白烧动画框架）。
- */
-@Composable
-internal fun rememberTabSpeed(position: Float): Float {
-    var last by remember { mutableFloatStateOf(position) }
-    val speed = remember { mutableFloatStateOf(0f) }
-    SideEffect {
-        val instant = abs(position - last)
-        last = position
-        val next = speed.floatValue + (instant - speed.floatValue) * MotionSmoothing
-        val settled = if (next < MotionEpsilon) 0f else next
-        if (abs(settled - speed.floatValue) > MotionEpsilon) speed.floatValue = settled
-    }
-    return speed.floatValue
 }

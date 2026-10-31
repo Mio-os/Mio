@@ -43,7 +43,8 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
  * 位置唯一 = `pagerState` 的 `currentPage + currentPageOffsetFraction`——
  * 内容按它排布，底部药丸也读它；点击药丸 = 给同一位置下达移动任务（`animateScrollToPage`），
  * 横拖内容或横拖药丸本体（骨架把 `Modifier.scrollable(pagerState)` 交给药丸）= 直接写位置。
- * 药丸的拉伸形变由**位置速度**派生（[SegmentTabMath]），三种输入同一种身体感。
+ * 药丸的**拉伸形变**（elastic：领先边 ease-out、后随边 ease-in，中途拉长约 41% 格距、到站收回整格）
+ * 由同一个位置推导（[SegmentTabMath] + [segmentWindowStartContinuous]），三种输入同一种身体感。
  * 统一性由**结构**保证：参数里没有开关，任何页签页都不可能漏接。
  *
  * **手势红线改运行时规则（2026-10-31）**：曾经靠「页级开关」避开多行输入框——
