@@ -6,6 +6,13 @@
 - **影响逻辑**：纯文档规约，零代码、零 schema、零装机。后续会话遇 `web_fetch` 非公网 IP 会先走 7897 代理抓一手文档，而不是当「抓不到」。
 - **验证**：经 7897 实抓 7 份文档全 `200`（Sonner API / notistack API / krumb README / WinUI InfoBar / Compose M3 Snackbar 指南 / SnackbarHostState 参考 / pub.dev `elegant_toast`）。
 
+## 2026-10-31 · 装到 Android 16 目标机（RMX3823 / ca772abf），并立「装机必须点名设备」规矩
+
+- **用户令**：只许装 Android 16 那台；Android 10（PEFM00）是专用调试机，**禁止安装**。
+- **事实**：上一次 `adb install -r` 装到了 PEFM00（Android 10）——当时 `adb devices` 只列出这一台，未点名序列号、也没核对系统版本。**已停手不再动它**（卸载会清数据，未获明令不执行）。
+- **本次**：`ca772abf`（RMX3823 / Android 16 / SDK 36）`adb install -r minechat-release-20261031-17-23.apk` = Success，数据保留；启动 `MainActivity` 进程存活（pid 30301）、无 FATAL。
+- **规矩落地**：`ops.md §5.2` 增「装机必须点名设备序列号 + 目标机/调试机白名单」；后续装包前先 `adb devices -l` 核对，命令一律带 `-s <serial>`，回报写明序列号与 Android 版本。**本会话内持续遵守**。
+
 ## 2026-10-31 · 新：接入 OpenAI Responses API（第四种提供商格式）+ 提供商新建改「底部格式弹层 → 名称弹窗」
 
 - **用户令**：先把 Responses 接口做完（先用 Clash 抓官方格式），再让提供商点加号弹底部四档格式选择。
