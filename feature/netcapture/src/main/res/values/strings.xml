@@ -36,7 +36,7 @@
     <string name="netcapture_pending">进行中…</string>
     <string name="netcapture_error_prefix">Error: %1$s</string>
     <!-- 响应体（调试开关「记录 HTTP 响应体」开启后才采集；流式逐 chunk 可见） -->
-    <string name="netcapture_response_not_captured">未采集响应体（设置 → 偏好 → 调试 → 「记录 HTTP 响应体」未开启）</string>
+    <string name="netcapture_response_not_captured">请先打开记录 HTTP 响应</string>
     <string name="netcapture_response_binary">非文本响应（%1$s），未采集正文</string>
     <string name="netcapture_response_truncated">响应体超过 %1$d 万字符，采集端已截断：只保留前段（体积按实际到达计）</string>
     <string name="netcapture_response_chunk_count">%1$d 块</string>

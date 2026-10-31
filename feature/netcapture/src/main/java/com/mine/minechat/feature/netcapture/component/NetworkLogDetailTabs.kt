@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,6 +22,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.designsystem.component.SheetDetailSection
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.NetworkLogEntry
@@ -45,10 +45,13 @@ import java.util.Locale
 // ── 页签内容私有尺寸（对齐 MR LogPage 详情区）──
 private val SheetContentSideInset = 16.dp
 private val SheetContentTopInset = 0.dp
-private val SheetOverviewSpacing = 12.dp
-private val SheetHeaderSpacing = 8.dp
+
+/** 分区卡之间的呼吸：与设置页分区节奏同档。 */
+private val SheetSectionSpacing = Dimens.spacingL
+
+/** 头部条目缩进（「请求头 / 响应头」卡内每条前面空几格，key 与 value 左缘对齐）。 */
+private val SheetHeaderItemIndent = Dimens.spacingM
 private val SheetHeaderItemVertical = 2.dp
-private val SheetHeaderDividerVertical = 4.dp
 
 /** 请求体提示条（截断 / 原文超限）与正文之间的间距。 */
 private val BodyNoticeSpacing = 8.dp
@@ -56,7 +59,10 @@ private val BodyNoticeSpacing = 8.dp
 /** 解析失败时原文最多铺多少字符（超长只铺头部并提示导出——拒「百万字符进一个 Text」）。 */
 private const val RawBodyDisplayMaxChars = 200_000
 
-/** 概览：时间 / URL / 方法 / 状态码 / 耗时 / 错误（可选中复制，等宽字体）。 */
+/**
+ * 概览：时间 / URL / 方法 / 状态码 / 耗时 / 错误——**一区一卡**（小标题 + surfaceBright 圆角卡），
+ * 卡内就是该字段的值（可选中复制，等宽字体）。
+ */
 @Composable
 internal fun OverviewContent(entry: NetworkLogEntry) {
     val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.getDefault()) }
@@ -71,23 +77,38 @@ internal fun OverviewContent(entry: NetworkLogEntry) {
                     top = SheetContentTopInset,
                     bottom = Dimens.segmentTabClearance,
                 ),
-            verticalArrangement = Arrangement.spacedBy(SheetOverviewSpacing),
+            verticalArrangement = Arrangement.spacedBy(SheetSectionSpacing),
         ) {
-            DetailSection(stringResource(R.string.netcapture_label_time), dateFormat.format(Date(entry.timestamp)))
-            DetailSection(stringResource(R.string.netcapture_label_url), entry.url)
-            DetailSection(stringResource(R.string.netcapture_label_method), entry.method)
+            OverviewSection(stringResource(R.string.netcapture_label_time), dateFormat.format(Date(entry.timestamp)))
+            OverviewSection(stringResource(R.string.netcapture_label_url), entry.url)
+            OverviewSection(stringResource(R.string.netcapture_label_method), entry.method)
             entry.responseCode?.let {
-                DetailSection(stringResource(R.string.netcapture_label_status), it.toString())
+                OverviewSection(stringResource(R.string.netcapture_label_status), it.toString())
             }
             entry.durationMs?.let {
-                DetailSection(stringResource(R.string.netcapture_label_duration), stringResource(R.string.netcapture_duration, it))
+                OverviewSection(stringResource(R.string.netcapture_label_duration), stringResource(R.string.netcapture_duration, it))
             }
-            entry.error?.let { DetailSection(stringResource(R.string.netcapture_label_error), it) }
+            entry.error?.let { OverviewSection(stringResource(R.string.netcapture_label_error), it) }
         }
     }
 }
 
-/** 请求头 + 响应头两分区（敏感头已在采集端打码）；两侧都空时显示占位提示。 */
+/** 概览一区：分区标题 + 卡内一行值。 */
+@Composable
+private fun OverviewSection(title: String, value: String) {
+    SheetDetailSection(title = title) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontFamily = FontFamily.Monospace,
+        )
+    }
+}
+
+/**
+ * 请求头 / 响应头两分区（各一张卡，条目在卡内缩进、key 与 value 左缘对齐）；
+ * 敏感头已在采集端打码；两侧都空时显示占位提示。
+ */
 @Composable
 internal fun HeadersContent(requestHeaders: Map<String, String>, responseHeaders: Map<String, String>) {
     val hasRequest = requestHeaders.isNotEmpty()
@@ -107,26 +128,17 @@ internal fun HeadersContent(requestHeaders: Map<String, String>, responseHeaders
                     top = SheetContentTopInset,
                     bottom = Dimens.segmentTabClearance,
                 ),
-            verticalArrangement = Arrangement.spacedBy(SheetHeaderSpacing),
+            verticalArrangement = Arrangement.spacedBy(SheetSectionSpacing),
         ) {
             if (hasRequest) {
-                Text(
-                    text = stringResource(R.string.netcapture_request_headers),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                requestHeaders.forEach { (key, value) -> HeaderItem(key = key, value = value) }
+                SheetDetailSection(title = stringResource(R.string.netcapture_request_headers)) {
+                    requestHeaders.forEach { (key, value) -> HeaderItem(key = key, value = value) }
+                }
             }
             if (hasResponse) {
-                if (hasRequest) {
-                    HorizontalDivider(modifier = Modifier.padding(vertical = SheetHeaderDividerVertical))
+                SheetDetailSection(title = stringResource(R.string.netcapture_response_headers)) {
+                    responseHeaders.forEach { (key, value) -> HeaderItem(key = key, value = value) }
                 }
-                Text(
-                    text = stringResource(R.string.netcapture_response_headers),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                responseHeaders.forEach { (key, value) -> HeaderItem(key = key, value = value) }
             }
         }
     }
@@ -220,27 +232,16 @@ internal fun SheetEmptyHint(hint: String) {
     }
 }
 
-/** 概览一行：labelSmall 次级标签 + 等宽正文。 */
-@Composable
-private fun DetailSection(label: String, value: String) {
-    Column {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            fontFamily = FontFamily.Monospace,
-        )
-    }
-}
-
-/** 头部一条：primary 色 key + 等宽 value。 */
+/** 头部一条：缩进的 primary 色 key + 等宽 value（两条左缘同一条线，值不额外缩进）。 */
 @Composable
 private fun HeaderItem(key: String, value: String) {
-    Column(modifier = Modifier.padding(vertical = SheetHeaderItemVertical)) {
+    Column(
+        modifier = Modifier.padding(
+            start = SheetHeaderItemIndent,
+            top = SheetHeaderItemVertical,
+            bottom = SheetHeaderItemVertical,
+        ),
+    ) {
         Text(
             text = key,
             style = MaterialTheme.typography.labelSmall,
