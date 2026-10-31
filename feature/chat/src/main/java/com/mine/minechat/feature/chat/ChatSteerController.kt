@@ -1,0 +1,86 @@
+package com.mine.minechat.feature.chat
+
+import com.mine.minechat.core.model.ChatMessagePart
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+
+/**
+ * 生成中「插话 / 排队」的输入侧控制（自 `ChatSendCoordinator` 拆出，守单 .kt 300 硬门）。
+ *
+ * 状态机（用户拍板）：
+ * - 空闲：输入区按钮 = ↑ 普通发送；
+ * - 生成中 + 草稿有字：↑ = **插话**（进当前回合，草稿清空）；
+ * - 投递成功后：按钮变 ↓ = **取消插话**（撤回该条，草稿/附件原样还回输入框）；
+ * - 该条被下一步消费后：↓ 自动失效（`undoable` 回 false，按钮回 ↑）。
+ *
+ * 「排队」（followup）是另一条路：本回合收口后自动开新一轮，与插话互不覆盖。
+ */
+internal class ChatSteerController(
+    private val uiState: MutableStateFlow<ChatUiState>,
+    private val feed: AgentFeedHub,
+) {
+
+    /** 刚插入的插话（id + 原始 parts）：撤回时把文本/附件原样还给输入框。 */
+    private var lastSteer: Pair<String, List<ChatMessagePart>>? = null
+    private val _undoable = MutableStateFlow(false)
+
+    /** true = 有可撤回的插话 ⇒ 输入区按钮显示「↓ 取消插话」。 */
+    val undoable: StateFlow<Boolean> = _undoable
+
+    /**
+     * 供 UI 在重组时现取（不用流）：该条是否还「未被消费」。
+     * 生成期 uiState 每个 delta 都在变 ⇒ 重组足够频繁，消费后按钮会及时回到 ↑。
+     */
+    fun canUndo(): Boolean {
+        val pending = lastSteer ?: return false
+        val sid = uiState.value.sessionId ?: return false
+        val alive = feed.hasSteer(sid, pending.first)
+        if (!alive) {
+            lastSteer = null
+            _undoable.value = false
+        }
+        return alive
+    }
+
+    fun steer(): Boolean {
+        val s = uiState.value
+        val sid = s.sessionId ?: return false
+        val parts = partsOf(s)
+        if (parts.isEmpty()) return false
+        val id = feed.steer(sid, parts) ?: return false
+        lastSteer = id to parts
+        _undoable.value = true
+        uiState.update { it.copy(draft = "", attachments = emptyList()) }
+        return true
+    }
+
+    fun undo(): Boolean {
+        val pending = lastSteer ?: return false
+        val sid = uiState.value.sessionId ?: return false
+        val removed = feed.removeSteer(sid, pending.first)
+        lastSteer = null
+        _undoable.value = false
+        if (!removed) return false
+        val text = pending.second.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
+        val attachments = pending.second.filterNot { it is ChatMessagePart.Text }
+        uiState.update { it.copy(draft = text, attachments = attachments) }
+        return true
+    }
+
+    fun queueNextTurn(): Boolean {
+        val s = uiState.value
+        val sid = s.sessionId ?: return false
+        val parts = partsOf(s)
+        if (parts.isEmpty()) return false
+        if (!feed.followUp(sid, parts)) return false
+        uiState.update { it.copy(draft = "", attachments = emptyList()) }
+        return true
+    }
+
+    private fun partsOf(s: ChatUiState): List<ChatMessagePart> = buildList {
+        addAll(s.attachments)
+        val text = s.draft.trim()
+        if (text.isNotBlank()) add(ChatMessagePart.Text(text))
+    }
+}

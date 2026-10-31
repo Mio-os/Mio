@@ -53,7 +53,7 @@ class AgentInboxTest {
     @Test
     fun `steer 与 turn 两条队列互不干扰`() {
         val inbox = AgentInbox<List<PromptMessage>>()
-        inbox.offerSteer(msg("插话"))
+        inbox.offerSteer(msg("插话"), "插话")
         inbox.offerTurn(listOf(msg("排队")), "排队")
 
         assertTrue(inbox.hasSteer())

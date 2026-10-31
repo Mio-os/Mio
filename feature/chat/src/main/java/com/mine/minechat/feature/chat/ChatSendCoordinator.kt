@@ -66,6 +66,12 @@ internal class ChatSendCoordinator(
     private val feed: AgentFeedHub,
 ) {
 
+    /** 刚插入的插话（id + 原始 parts）：撤回时把文本/附件原样还给输入框。 */
+    private val steerCtl = ChatSteerController(uiState, feed)
+
+    /** 有可撤回的插话 = 输入区按钮显示「↓ 取消插话」（现取，见 [ChatSteerController.canUndo]）。 */
+    fun canUndoSteer(): Boolean = steerCtl.canUndo()
+
     /** 常规发送（读草稿）。 */
     fun send() {
         val s = uiState.value
@@ -80,31 +86,15 @@ internal class ChatSendCoordinator(
 
     /**
      * 生成中「插话」（steer）：进**当前回合**的下一个步边界；不落库成用户消息。
-     *
-     * @return true = 已投递（草稿/附件已清空）；false = 没有在飞循环，调用方应回退到普通发送
+     * 投递成功后按钮转为「↓ 取消插话」，直到该条被下一步消费（状态机见 [ChatSteerController]）。
      */
-    fun steer(): Boolean = deliverWhileGenerating { sid, parts -> feed.steer(sid, parts) }
+    fun steer(): Boolean = steerCtl.steer()
 
-    /**
-     * 生成中「排到下一条」（followup）：本回合收口后自动开新一轮，**走正常发送链路落库**。
-     *
-     * @return true = 已投递；false = 没有在飞循环
-     */
-    fun queueNextTurn(): Boolean = deliverWhileGenerating { sid, parts -> feed.followUp(sid, parts) }
+    /** 撤回刚插入且尚未被消费的插话：草稿与附件原样回到输入框。 */
+    fun undoSteer(): Boolean = steerCtl.undo()
 
-    private fun deliverWhileGenerating(deliver: (String, List<ChatMessagePart>) -> Boolean): Boolean {
-        val s = uiState.value
-        val sid = s.sessionId ?: return false
-        val text = s.draft.trim()
-        val parts = buildList {
-            addAll(s.attachments)
-            if (text.isNotBlank()) add(ChatMessagePart.Text(text))
-        }
-        if (parts.isEmpty()) return false
-        if (!deliver(sid, parts)) return false
-        uiState.update { it.copy(draft = "", attachments = emptyList()) }
-        return true
-    }
+    /** 生成中「排到下一条」（followup）：本回合收口后自动开新一轮，**走正常发送链路落库**。 */
+    fun queueNextTurn(): Boolean = steerCtl.queueNextTurn()
 
     private fun sendText(rawText: String, attachments: List<ChatMessagePart>, programmatic: Boolean = false) {
         val s = uiState.value

@@ -1,3 +1,15 @@
+## 2026-11-01 · 插话按钮改「↑ 插话 / ↓ 取消插话」状态机（用户拍板），排队入口保留长按
+
+- **用户拍板的状态机**：空闲 = ↑ 普通发送；生成中且有草稿 = ↑ **插话**（点一下进当前回合，草稿清空）；投递成功后 = **↓ 取消插话**（撤回该条，草稿/附件原样回输入框）；该条被下一步消费后 ↓ 自动收回成 ↑（不出现「点了没反应」）。
+- **改了什么**：
+  - `core:agent/AgentInbox`：steer 队列升级为「id + 预览」，`offerSteer(msg, preview): String` / `removeSteer(id)` / `steers: StateFlow<List<InboxSteer>>`；`drainStep()` 出队时同步清快照（消费即失效）。
+  - `AgentLoop`：`steer(msg, preview): String`、`steers`、`removeSteer(id)`；`AgentFeedHub` 增 `hasSteer` / `removeSteer` / `steersOf`。
+  - 新 `ChatSteerController`（自 `ChatSendCoordinator` 拆出守硬门）：插话/撤回/排队三件事 + `canUndo()` 现取（消费后自动收回）；`ChatSendCoordinator` 只留四行转发。
+  - 新 `ComposerSteerButton`（自 `ComposerBottomRow` 拆出守硬门）：同一个箭头图标 `rotate(180°)` 表示 ↓，颜色随状态切换；单击 = 插话或撤回，长按 = 排到下一条。
+  - `ComposerBindings` / `ChatScreenData` / `ChatScreen` / `ChatViewModel` 透传 `onUndoSteer` 与 `steerUndoable`。
+- **验收**：`:core:agent:test` **16 例** · `:feature:chat:testDebugUnitTest` · `:app:compileDebugKotlin` · `lineGate` 全绿。
+- **待用户真机验收**：① 生成中打字 → 出现 ↑；点一下 → 变 ↓、草稿清空；② 点 ↓ → 草稿回来、按钮回 ↑；③ 不撤 → 模型下一步消费后 ↓ 自动回 ↑；④ 长按仍能排队（输入框上方出现排队条）。
+
 ## 2026-11-01 · 排队条（输入框上方）：排队快照 + 逐条撤回 + 「N 条排队消息」卡片
 
 - **背景（对齐 DSH 实证）**：DSH 的排队消息**不进 Chat**，只活在输入区（i18n：`queue.count` / `queue.edit` / `queue.remove` / `queue.steer`）；立刻出现在消息流里的是**插话**。故排队提示放输入框上方，与 `TodoCard` 同槽同视觉语言。

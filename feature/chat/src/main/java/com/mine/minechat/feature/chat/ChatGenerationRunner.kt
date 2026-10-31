@@ -124,11 +124,14 @@ internal class ChatGenerationRunner(
                 val (text, images) = ChatInputMapper.userInputOf(parts)
                 loop.steer(
                     PromptMessage("user", listOfNotNull(text.takeIf { it.isNotBlank() }), images = images),
+                    previewOf(parts),
                 )
             },
             followUp = { parts -> loop.followUp(parts, previewOf(parts)) },
             queued = loop.queued,
             removeQueued = { id -> loop.removeQueued(id) },
+            steers_ = loop.steers,
+            removeSteer = { id -> loop.removeSteer(id) },
         )
         // 中断收尾（取消 / 失败共用）：NonCancellable——点停止的瞬间连接报错也不能打断落库
         suspend fun persistPartial(): Boolean = withContext(NonCancellable) {

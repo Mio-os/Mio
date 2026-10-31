@@ -34,6 +34,10 @@ data class ComposerBindings(
     val onSendClick: () -> Unit = {},
     /** 生成中「插话」（steer）：进当前回合，不落库成用户消息。 */
     val onSteerClick: () -> Unit = {},
+    /** 撤回刚插入、尚未被消费的插话（草稿/附件回到输入框）。 */
+    val onUndoSteer: () -> Unit = {},
+    /** true = 有可撤回的插话 ⇒ 按钮显示「↓ 取消插话」。 */
+    val steerUndoable: Boolean = false,
     /** 生成中「排到下一条」（followup）：本回合收口后自动开新一轮，正常落库。 */
     val onQueueNextTurn: () -> Unit = {},
     val onCancelGenerate: () -> Unit = {},

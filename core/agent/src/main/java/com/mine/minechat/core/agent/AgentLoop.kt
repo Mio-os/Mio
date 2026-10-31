@@ -24,8 +24,14 @@ class AgentLoop<I>(
     private val maxSteps: Int = DEFAULT_MAX_STEPS,
 ) {
 
-    /** 步内插入（steer）：当前回合的下一个步边界生效；已到收口点则重读后再跑一步。 */
-    fun steer(message: PromptMessage) = inbox.offerSteer(message)
+    /** 步内插入（steer）：当前回合的下一个步边界生效；已到收口点则重读后再跑一步。返回 id 供撤回。 */
+    fun steer(message: PromptMessage, preview: String = ""): String = inbox.offerSteer(message, preview)
+
+    /** 尚未被消费的插话快照（输入区据此在「↑ 插话」与「↓ 取消插话」间切换）。 */
+    val steers: kotlinx.coroutines.flow.StateFlow<List<InboxSteer>> get() = inbox.steers
+
+    /** 撤回一条尚未被消费的插话；已被消费的返回 false。 */
+    fun removeSteer(id: String): Boolean = inbox.removeSteer(id)
 
     /** 回合后插入（followup）：本回合收口后自动开下一回合；返回排队条目 id（供 UI 撤回）。 */
     fun followUp(input: I, preview: String = ""): String = inbox.offerTurn(input, preview)

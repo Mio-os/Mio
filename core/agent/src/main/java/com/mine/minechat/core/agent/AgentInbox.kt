@@ -14,6 +14,12 @@ data class InboxTurn(
     val preview: String,
 )
 
+/** 待发插话的对外快照（id + 预览）：生成中输入区据此在「↑ 插话」与「↓ 取消插话」间切换。 */
+data class InboxSteer(
+    val id: String,
+    val preview: String,
+)
+
 /**
  * Agent 的**输入邮箱**（M1）：两条队列 = 两种插入语义。
  *
@@ -31,18 +37,32 @@ data class InboxTurn(
  */
 class AgentInbox<I> {
 
-    private val stepQueue = ConcurrentLinkedQueue<PromptMessage>()
+    private val stepQueue = ConcurrentLinkedQueue<Pair<String, PromptMessage>>()
     private val turnInputs = ConcurrentHashMap<String, I>()
     private val turnItems = ConcurrentLinkedQueue<InboxTurn>()
     private val _turns = MutableStateFlow<List<InboxTurn>>(emptyList())
+    private val _steers = MutableStateFlow<List<InboxSteer>>(emptyList())
     private val seq = AtomicLong(0)
 
     /** 排队中（turn 后生效）的快照，供 UI 渲染与撤回。 */
     val turns: StateFlow<List<InboxTurn>> = _turns.asStateFlow()
 
-    /** 步内插入（steer）：进当前回合，不落库、不新起回合。 */
-    fun offerSteer(message: PromptMessage) {
-        stepQueue.add(message)
+    /** 已插入但**尚未被下一步消费**的插话快照（消费即消失 ⇒ 按钮自动回到「↑」）。 */
+    val steers: StateFlow<List<InboxSteer>> = _steers.asStateFlow()
+
+    /** 步内插入（steer）：进当前回合，不落库、不新起回合；返回 id 供撤回。 */
+    fun offerSteer(message: PromptMessage, preview: String): String {
+        val id = "s" + seq.incrementAndGet()
+        stepQueue.add(id to message)
+        _steers.value = _steers.value + InboxSteer(id, preview)
+        return id
+    }
+
+    /** 撤回一条尚未被消费的插话；true = 撤掉了（已被消费的返回 false）。 */
+    fun removeSteer(id: String): Boolean {
+        val removed = stepQueue.removeIf { it.first == id }
+        if (removed) _steers.value = _steers.value.filterNot { it.id == id }
+        return removed
     }
 
     /** 回合后插入（followup）：本回合收口后自动开新一轮。 */
@@ -63,8 +83,13 @@ class AgentInbox<I> {
         return true
     }
 
-    fun drainStep(): List<PromptMessage> = buildList {
-        while (true) add(stepQueue.poll() ?: break)
+    fun drainStep(): List<PromptMessage> {
+        val drained = mutableListOf<Pair<String, PromptMessage>>()
+        while (true) drained.add(stepQueue.poll() ?: break)
+        if (drained.isEmpty()) return emptyList()
+        val ids = drained.map { it.first }.toSet()
+        _steers.value = _steers.value.filterNot { it.id in ids }
+        return drained.map { it.second }
     }
 
     /** 取队首一条排队输入（同时从快照移除）；无 = null。 */

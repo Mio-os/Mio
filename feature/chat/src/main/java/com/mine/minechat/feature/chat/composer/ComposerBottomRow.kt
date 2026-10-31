@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -75,7 +76,10 @@ internal fun ComposerBottomRow(
     onCancelGenerate: () -> Unit,
     /** 生成中且草稿非空 = 可插话（steer 按钮只在此时出现）。 */
     canSteer: Boolean = false,
+    /** true = 有可撤回的插话 ⇒ 按钮显示「↓ 取消插话」。 */
+    steerUndoable: Boolean = false,
     onSteerClick: () -> Unit = {},
+    onUndoSteer: () -> Unit = {},
     onQueueNextTurn: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -101,7 +105,12 @@ internal fun ComposerBottomRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (generating && canSteer) {
-                ComposerSteerButton(onSteer = onSteerClick, onQueueNextTurn = onQueueNextTurn)
+                ComposerSteerButton(
+                    undoable = steerUndoable,
+                    onSteer = onSteerClick,
+                    onUndoSteer = onUndoSteer,
+                    onQueueNextTurn = onQueueNextTurn,
+                )
             }
             ComposerSendStopButton(
                 generating = generating,
@@ -114,28 +123,8 @@ internal fun ComposerBottomRow(
 
 /**
  * 生成中的「插话」按钮（steer）：只在 `generating && 草稿非空` 时出现在停止键左侧。
- * 单击 = 进当前回合（下一步生效）；长按 = 排到下一条（本回合收口后自动开新一轮）。
+ * 实现见 [ComposerSteerButton]（已拆出本文件守 300 硬门）。
  */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun ComposerSteerButton(
-    onSteer: () -> Unit,
-    onQueueNextTurn: () -> Unit,
-) {
-    val label = stringResource(R.string.chat_steer)
-    Surface(
-        modifier = Modifier
-            .size(ComposerDimens.buttonSize)
-            .semantics { contentDescription = label }
-            .combinedClickable(onClick = onSteer, onLongClick = onQueueNextTurn),
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.primaryContainer,
-    ) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            SendStopIcon(generating = false)
-        }
-    }
-}
 
 /**
  * 模型图标按钮：左下（点击切换模型；无模型时回退通用模型图标）。

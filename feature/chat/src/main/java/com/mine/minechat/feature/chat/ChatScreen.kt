@@ -87,6 +87,8 @@ fun ChatScreen(
     queueCard: @Composable () -> Unit = { QueueCard() },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    // 有可撤回的插话 ⇒ 输入区按钮显示「↓ 取消插话」（现取：生成期重组频繁，消费后自动收回）
+    val steerUndoable = viewModel.canUndoSteer()
     // 首帧同步快照（夜十四）：冷启宏指纹的模型名分量不闪空（见 ChatScreenData 同病注记）
     val models by modelRepo.models.collectAsStateWithLifecycle(initialValue = remember { modelRepo.modelsSnapshot() })
     val providers by providerRepo.providers.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -153,7 +155,8 @@ fun ChatScreen(
         // 压缩模型候选
         models.chatSelectable(),
         onOpenSubagent,
-        voiceWiring)
+        voiceWiring,
+        steerUndoable = steerUndoable)
 
     // 侧边栏打开时返回键优先关抽屉，避免落到返回栈把根页 Chat pop 掉退出 App（对齐 MR）。
     // 栈顶门：push 配置子页的转场期间若抽屉开着，手势会抢给

@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.chat
 
+import com.mine.minechat.core.agent.InboxSteer
 import com.mine.minechat.core.agent.InboxTurn
 import com.mine.minechat.core.model.ChatMessagePart
 import java.util.concurrent.ConcurrentHashMap
@@ -20,22 +21,28 @@ import kotlinx.coroutines.flow.StateFlow
  */
 internal class AgentFeedHub {
 
-    private val steerSinks = ConcurrentHashMap<String, (List<ChatMessagePart>) -> Unit>()
+    private val steerSinks = ConcurrentHashMap<String, (List<ChatMessagePart>) -> String?>()
     private val followSinks = ConcurrentHashMap<String, (List<ChatMessagePart>) -> String>()
     private val queues = ConcurrentHashMap<String, StateFlow<List<InboxTurn>>>()
     private val removers = ConcurrentHashMap<String, (String) -> Boolean>()
+    private val steers = ConcurrentHashMap<String, StateFlow<List<InboxSteer>>>()
+    private val steerRemovers = ConcurrentHashMap<String, (String) -> Boolean>()
 
     fun attach(
         sessionId: String,
-        steer: (List<ChatMessagePart>) -> Unit,
+        steer: (List<ChatMessagePart>) -> String?,
         followUp: (List<ChatMessagePart>) -> String,
         queued: StateFlow<List<InboxTurn>>,
         removeQueued: (String) -> Boolean,
+        steers_: StateFlow<List<InboxSteer>>,
+        removeSteer: (String) -> Boolean,
     ) {
         steerSinks[sessionId] = steer
         followSinks[sessionId] = followUp
         queues[sessionId] = queued
         removers[sessionId] = removeQueued
+        steers[sessionId] = steers_
+        steerRemovers[sessionId] = removeSteer
     }
 
     fun detach(sessionId: String) {
@@ -43,15 +50,26 @@ internal class AgentFeedHub {
         followSinks.remove(sessionId)
         queues.remove(sessionId)
         removers.remove(sessionId)
+        steers.remove(sessionId)
+        steerRemovers.remove(sessionId)
     }
 
     fun canSteer(sessionId: String?): Boolean = sessionId != null && steerSinks.containsKey(sessionId)
 
-    fun steer(sessionId: String?, parts: List<ChatMessagePart>): Boolean {
-        val sink = sessionId?.let { steerSinks[it] } ?: return false
-        sink(parts)
-        return true
-    }
+    /** 插话；返回条目 id（供撤回），没有在飞循环 = null。 */
+    fun steer(sessionId: String?, parts: List<ChatMessagePart>): String? =
+        sessionId?.let { steerSinks[it] }?.invoke(parts)
+
+    /** 撤回一条尚未被消费的插话。 */
+    fun removeSteer(sessionId: String?, id: String): Boolean =
+        sessionId?.let { steerRemovers[it] }?.invoke(id) ?: false
+
+    /** 尚未消费的插话快照；null = 没有在生成。 */
+    fun steersOf(sessionId: String?): StateFlow<List<InboxSteer>>? = sessionId?.let { steers[it] }
+
+    /** 该条插话是否仍在队列里（未被下一步消费）。 */
+    fun hasSteer(sessionId: String?, id: String): Boolean =
+        sessionId?.let { steers[it]?.value?.any { s -> s.id == id } } ?: false
 
     fun followUp(sessionId: String?, parts: List<ChatMessagePart>): Boolean {
         val sink = sessionId?.let { followSinks[it] } ?: return false

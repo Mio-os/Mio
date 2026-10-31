@@ -130,9 +130,11 @@ fun ComposerBar(
             generating = generating,
             awaitingFirstToken = awaitingFirstToken,
             onSendClick = { if (!readOnly) bindings.onSendClick() },
-            // 生成中插话（两层）：草稿非空才出现按钮；只读页不启用
-            canSteer = !readOnly && generating && draft.isNotBlank(),
+            // 生成中插话（↑ 插话 / ↓ 取消插话）：有可撤回的插话时常驻；只读页不启用
+            canSteer = !readOnly && (bindings.steerUndoable || (generating && draft.isNotBlank())),
+            steerUndoable = !readOnly && bindings.steerUndoable,
             onSteerClick = { if (!readOnly) bindings.onSteerClick() },
+            onUndoSteer = { if (!readOnly) bindings.onUndoSteer() },
             onQueueNextTurn = { if (!readOnly) bindings.onQueueNextTurn() },
             // readOnly 同吞停止点击：生成中按钮恒「停止图标」但纯指示
             onCancelGenerate = { if (!readOnly) bindings.onCancelGenerate() },

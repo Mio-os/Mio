@@ -68,6 +68,10 @@ class ChatViewModel internal constructor(
     /** 当前显示会话的 UI 状态（= 基底 ⊕ 该会话在飞生成叠加，派生处见 [ChatGenerationHost.uiState]）。 */
     val uiState: StateFlow<ChatUiState> = host.uiState
 
+    /** 有可撤回的插话 = 输入区按钮显示「↓ 取消插话」。 */
+    /** 有可撤回的插话 = 按钮显示「↓ 取消插话」（现取，消费后自动收回）。 */
+    fun canUndoSteer(): Boolean = host.canUndoSteer()
+
     /** 错误事件总线：生成失败 / 缺模型 / 缺服务商等 → 底部 Snackbar（不进消息气泡，对齐 MR）。 */
     val errorEvents: SharedFlow<String> = host.errorEvents
 
@@ -111,6 +115,9 @@ class ChatViewModel internal constructor(
 
     /** 生成中「插话」：进当前回合的下一个步边界（不落库成用户消息）。 */
     fun onSteerClick() = host.onSteerClick()
+
+    /** 撤回刚插入、尚未被消费的插话。 */
+    fun onUndoSteer() = host.onUndoSteer()
 
     /** 生成中「排到下一条」：本回合收口后自动开新一轮（正常落库）。 */
     fun onQueueNextTurn() = host.onQueueNextTurn()

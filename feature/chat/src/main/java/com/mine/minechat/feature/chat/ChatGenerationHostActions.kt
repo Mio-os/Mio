@@ -19,6 +19,12 @@ internal fun ChatGenerationHost.onSteerClick() = sender.steer()
 /** 生成中排到下一条（followup）：本回合收口后自动开新一轮（正常落库）。 */
 internal fun ChatGenerationHost.onQueueNextTurn() = sender.queueNextTurn()
 
+/** 撤回刚插入、尚未被消费的插话（草稿/附件回到输入框）。 */
+internal fun ChatGenerationHost.onUndoSteer() = sender.undoSteer()
+
+/** 有可撤回的插话 = 输入区按钮显示「↓ 取消插话」（现取，随动仍自动收回）。 */
+internal fun ChatGenerationHost.canUndoSteer(): Boolean = sender.canUndoSteer()
+
 /** 排队快照（输入区「N 条排队消息」）；null/空 = 当前没有在飞循环或没排队。 */
 internal fun ChatGenerationHost.queuedOf(sessionId: String?): kotlinx.coroutines.flow.StateFlow<List<com.mine.minechat.core.agent.InboxTurn>>? =
     feed.queuedOf(sessionId)
