@@ -27,8 +27,14 @@ class AgentLoop<I>(
     /** 步内插入（steer）：当前回合的下一个步边界生效；已到收口点则重读后再跑一步。 */
     fun steer(message: PromptMessage) = inbox.offerSteer(message)
 
-    /** 回合后插入（followup）：本回合收口后自动开下一回合。 */
-    fun followUp(input: I) = inbox.offerTurn(input)
+    /** 回合后插入（followup）：本回合收口后自动开下一回合；返回排队条目 id（供 UI 撤回）。 */
+    fun followUp(input: I, preview: String = ""): String = inbox.offerTurn(input, preview)
+
+    /** 排队中快照（输入区「N 条排队消息」数据源）。 */
+    val queued: kotlinx.coroutines.flow.StateFlow<List<InboxTurn>> get() = inbox.turns
+
+    /** 撤回一条排队消息。 */
+    fun removeQueued(id: String): Boolean = inbox.removeTurn(id)
 
     /**
      * 跑完当前回合；若期间排了 followup，则**接着跑下一回合**（每回合各自发 turn/start、turn/end）。
@@ -45,7 +51,8 @@ class AgentLoop<I>(
             if (result.status != AgentStatus.COMPLETED) {
                 return AgentRunResult(result.status, totalSteps, result.messageId)
             }
-            current = inbox.drainTurn() ?: return AgentRunResult(AgentStatus.COMPLETED, totalSteps, result.messageId)
+            current = inbox.drainTurn()?.second
+                ?: return AgentRunResult(AgentStatus.COMPLETED, totalSteps, result.messageId)
         }
     }
 

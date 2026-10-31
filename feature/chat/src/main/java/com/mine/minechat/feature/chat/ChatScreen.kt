@@ -34,6 +34,7 @@ import com.mine.minechat.feature.chat.component.ChatScaffoldContent
 import com.mine.minechat.feature.chat.component.ChatScreenFrame
 import com.mine.minechat.feature.chat.component.ShellApprovalDialog
 import com.mine.minechat.feature.chat.composer.ContextRingData
+import com.mine.minechat.feature.chat.composer.QueueCard
 import com.mine.minechat.feature.chat.composer.TodoCard
 import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.minechat.feature.chat.message.displaySkinHandle
@@ -83,6 +84,7 @@ fun ChatScreen(
     onNewChatClick: (() -> Unit)? = null,
     onModelSelect: ((String) -> Unit)? = null,
     todoCard: @Composable () -> Unit = { TodoCard() },
+    queueCard: @Composable () -> Unit = { QueueCard() },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     // 首帧同步快照（夜十四）：冷启宏指纹的模型名分量不闪空（见 ChatScreenData 同病注记）
@@ -194,6 +196,7 @@ fun ChatScreen(
                 // 顶栏布局（设置·布局·主页面）：简洁 = 悬浮圆按钮 / 普通 = 标题顶栏
                 chatHeaderStyle = effectSettings.chatHeaderStyle,
                 todoCard = todoCard,
+                queueCard = queueCard,
             )
         }
     }

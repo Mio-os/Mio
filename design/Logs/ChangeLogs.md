@@ -1,3 +1,15 @@
+## 2026-11-01 · 排队条（输入框上方）：排队快照 + 逐条撤回 + 「N 条排队消息」卡片
+
+- **背景（对齐 DSH 实证）**：DSH 的排队消息**不进 Chat**，只活在输入区（i18n：`queue.count` / `queue.edit` / `queue.remove` / `queue.steer`）；立刻出现在消息流里的是**插话**。故排队提示放输入框上方，与 `TodoCard` 同槽同视觉语言。
+- **改了什么**：
+  - `core:agent/AgentInbox`：排队队列升级为「id + 预览 + 输入」三件，新增 `offerTurn(input, preview): String`、`removeTurn(id)`、`drainTurn(): Pair<String, I>?`、`turns: StateFlow<List<InboxTurn>>`；steer 与 turn 两条队列互不干扰。
+  - `AgentLoop`：`followUp(input, preview): String`、`queued`、`removeQueued(id)`。
+  - `AgentFeedHub`：登记排队快照与撤回口（`queuedOf` / `removeQueued`）；`ChatGenerationHostActions` 暴露 `queuedOf` / `onRemoveQueued`；`ChatViewModel` 透传。
+  - 新增 `QueueCard`（composer）：与 TodoCard 同槽（`ChatScaffoldContent` bottomBar 顶部），显示「N 条排队消息」+ 每条预览 + ✕ 撤回；高度动画住卡内侧。
+  - `ChatScreen` / `ChatScaffoldContent` 增 `queueCard` 槽（子代理页默认空实现，不显示）。
+- **验收**：`:core:agent:test` **16 例**（新增 AgentInboxTest 4 例：快照/撤回/先进先出/两队列互不干扰）✅ · `:feature:chat:testDebugUnitTest` ✅ · `:app:compileDebugKotlin` ✅ · `lineGate` ✅。
+- **待用户真机验收**：① 长按排到下一条后，输入框上方出现「1 条排队消息」卡；② ✕ 能撤回（撤回后本轮结束不会再发）；③ 本条结束自动发出后卡片消失；④ 不排队时不占位置。
+
 ## 2026-11-01 · 生成中「插话」两层入口（steer / followup）落地：循环语义 + 接线面 + 输入栏按钮
 
 - **改了什么**：

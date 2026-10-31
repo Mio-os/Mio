@@ -74,7 +74,7 @@ internal class ChatGenerationHost(
     /** 会话事件日志（M0，Lazy 同口径）。 */
     sessionRecorder: Lazy<com.mine.minechat.core.session.SessionRecorder>,
     /** 生成中插话的两层投递口（见 [AgentFeedHub]）。 */
-    private val feed: AgentFeedHub,
+    internal val feed: AgentFeedHub,
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)

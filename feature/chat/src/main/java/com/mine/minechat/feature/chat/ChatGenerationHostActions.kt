@@ -19,6 +19,13 @@ internal fun ChatGenerationHost.onSteerClick() = sender.steer()
 /** 生成中排到下一条（followup）：本回合收口后自动开新一轮（正常落库）。 */
 internal fun ChatGenerationHost.onQueueNextTurn() = sender.queueNextTurn()
 
+/** 排队快照（输入区「N 条排队消息」）；null/空 = 当前没有在飞循环或没排队。 */
+internal fun ChatGenerationHost.queuedOf(sessionId: String?): kotlinx.coroutines.flow.StateFlow<List<com.mine.minechat.core.agent.InboxTurn>>? =
+    feed.queuedOf(sessionId)
+
+/** 撤回一条排队消息。 */
+internal fun ChatGenerationHost.onRemoveQueued(sessionId: String?, id: String) = feed.removeQueued(sessionId, id)
+
 internal fun ChatGenerationHost.sendProgrammatic(text: String) = sender.sendProgrammatic(text)
 
 internal fun ChatGenerationHost.onRegenerate(messageId: String) = regenerator.regenerate(messageId)

@@ -126,7 +126,9 @@ internal class ChatGenerationRunner(
                     PromptMessage("user", listOfNotNull(text.takeIf { it.isNotBlank() }), images = images),
                 )
             },
-            followUp = { parts -> loop.followUp(parts) },
+            followUp = { parts -> loop.followUp(parts, previewOf(parts)) },
+            queued = loop.queued,
+            removeQueued = { id -> loop.removeQueued(id) },
         )
         // 中断收尾（取消 / 失败共用）：NonCancellable——点停止的瞬间连接报错也不能打断落库
         suspend fun persistPartial(): Boolean = withContext(NonCancellable) {
@@ -144,6 +146,16 @@ internal class ChatGenerationRunner(
             throw if (persistPartial()) InterruptedWithPersistedPartial(e) else e
         } finally {
             feed.detach(logSid)
+        }
+    }
+
+    /** 排队条目的预览文本（输入区显示用；纯图/纯附件给占位词）。 */
+    private fun previewOf(parts: List<ChatMessagePart>): String {
+        val text = ChatInputMapper.userInputOf(parts).first.trim()
+        return when {
+            text.isNotEmpty() -> text.take(60)
+            parts.any { it is ChatMessagePart.Image } -> "[图片]"
+            else -> "[附件]"
         }
     }
 }

@@ -115,6 +115,13 @@ class ChatViewModel internal constructor(
     /** 生成中「排到下一条」：本回合收口后自动开新一轮（正常落库）。 */
     fun onQueueNextTurn() = host.onQueueNextTurn()
 
+    /** 排队快照（输入框上方「N 条排队消息」）；null = 没有在飞循环。 */
+    fun queuedOf(sessionId: String?): kotlinx.coroutines.flow.StateFlow<List<com.mine.minechat.core.agent.InboxTurn>>? =
+        host.queuedOf(sessionId)
+
+    /** 撤回一条排队消息。 */
+    fun onRemoveQueued(id: String) = host.onRemoveQueued(uiState.value.sessionId, id)
+
     fun onRegenerate(messageId: String) = host.onRegenerate(messageId)
 
     fun onSwipeVersion(messageId: String, delta: Int) = host.onSwipeVersion(messageId, delta)
