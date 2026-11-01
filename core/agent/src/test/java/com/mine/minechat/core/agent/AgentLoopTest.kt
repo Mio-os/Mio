@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** 主循环 9 例：单步收口 / 工具回填 / steer（步边界） / 收口前重读 steer / 开局预领 steer / followup / 显式收口 / 取消 / 失败 / 步数闸 / beforeNextStep / rewritten / assistant 原样回传。 */
+/** 主循环：单步收口 / 工具回填 / steer（next-turn：不入轮、队列保留）/ followup / 显式收口 / 取消 / 失败 / 步数闸 / beforeNextStep / rewritten / assistant 原样回传。 */
 class AgentLoopTest {
 
     private val info = AgentSessionInfo("s1", "a1", "gpt-4o")
@@ -67,7 +67,7 @@ class AgentLoopTest {
     }
 
     @Test
-    fun `steer：步边界追加的输入在下一步请求里生效`() = runTest {
+    fun `steer 不入当前轮：请求里没有它，队列保留到收口`() = runTest {
         lateinit var loop: AgentLoop<List<PromptMessage>>
         val ports = FakePorts(
             listOf(step("", listOf(call("c1"))), step("收")),
@@ -79,18 +79,18 @@ class AgentLoopTest {
 
         loop.run(userInput)
 
-        val second = ports.requestedMessages[1]
-        assertTrue(second.any { it.texts.contains("补充一句") }, "steer 应进入第二步请求")
-        assertEquals(1, ports.claimed.size, "领取应恰好上报一次")
-        assertTrue(ports.claimed.single().any { it.texts.contains("补充一句") }, "上报的应是本批插话")
+        // next-turn 语义（用户拍板 2026-11-02）：插话**绝不**进入本轮任何一步的请求
+        assertTrue(ports.requestedMessages.none { it.any { m -> m.texts.contains("补充一句") } }, "插话不得注入本轮")
+        // 队列保留（宿主在 run 结束后 drain 并发出去），撤回仍可用
+        assertEquals(1, loop.steers.value.size, "插话应留在队列里等收口后送达")
     }
 
     @Test
-    fun `steer 在收口前到达：同回合再跑一步而不是关回合`() = runTest {
+    fun `steer 在收口前到达：照常收口，不重读不补步`() = runTest {
         lateinit var loop: AgentLoop<List<PromptMessage>>
         val rec = RecordingRecorder()
         val ports = FakePorts(
-            listOf(step("第一答"), step("第二答")),
+            listOf(step("第一答")),
             onRequest = { step ->
                 if (step == 1) loop.steer(PromptMessage("user", listOf("等等，还有个条件")))
             },
@@ -99,30 +99,10 @@ class AgentLoopTest {
 
         val result = loop.run(userInput)
 
-        assertEquals(2, result.steps, "应多跑一步")
-        assertEquals(1, rec.count(SessionEventTypes.TURN_START), "不能新起回合")
+        assertEquals(1, result.steps, "收口前到达的插话不得触发重读补步")
+        assertEquals(1, rec.count(SessionEventTypes.TURN_START))
         assertEquals(1, ports.finished.size, "只在真正收口时落库一次")
-        // 第二答的请求里必须有第一答（作为上下文）+ 插话
-        val second = ports.requestedMessages[1]
-        assertTrue(second.any { it.role == "assistant" && it.texts.contains("第一答") })
-        assertTrue(second.any { it.texts.contains("等等，还有个条件") })
-        // 收口前重读领取的插话同样要上报（它也是「成为历史」的那一刻）
-        assertEquals(1, ports.claimed.size, "重读领取只上报一次")
-        assertTrue(ports.claimed.single().any { it.texts.contains("等等，还有个条件") })
-    }
-
-    @Test
-    fun `回合开局预领：尾部到达的 steer 先上报再进首步请求`() = runTest {
-        lateinit var loop: AgentLoop<List<PromptMessage>>
-        val ports = FakePorts(listOf(step("答")))
-        loop = AgentLoop(ports, info, RecordingRecorder())
-        loop.steer(PromptMessage("user", listOf("上一轮尾巴插话")))
-
-        loop.run(userInput)
-
-        assertTrue(ports.requestedMessages[0].any { it.texts.contains("上一轮尾巴插话") })
-        assertEquals(1, ports.claimed.size, "开局预领应上报")
-        assertTrue(ports.claimed.single().any { it.texts.contains("上一轮尾巴插话") })
+        assertEquals(1, loop.steers.value.size, "插话留在队列，等收口后由宿主作为新用户消息送达")
     }
 
     @Test
@@ -244,12 +224,7 @@ class AgentLoopTest {
 
         val requestedMessages = mutableListOf<List<PromptMessage>>()
         val finished = mutableListOf<AgentRunResult>()
-        val claimed = mutableListOf<List<PromptMessage>>()
         var toolsExecuted = 0
-
-        override suspend fun onSteerClaimed(steers: List<PromptMessage>) {
-            claimed += steers
-        }
 
         override suspend fun assemble(step: Int, input: List<PromptMessage>): List<PromptMessage> = input
 

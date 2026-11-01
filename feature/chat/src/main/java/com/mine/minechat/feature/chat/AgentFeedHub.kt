@@ -13,7 +13,8 @@ import kotlinx.coroutines.flow.StateFlow
  * 没有登记表，输入栏就够不着「正在跑的那一轮」。
  *
  * 两层语义（与 `core:agent` 的 [com.mine.minechat.core.agent.AgentInbox] 一一对应）：
- * - [steer] = **步内**插入：当前回合的下一个步边界生效；已到收口点则循环重读后再跑一步。
+ * - [steer] = **next-turn 插话**：只入队、不注入当前回合；本轮完整收口后由宿主取出，
+ *   作为**新的用户消息**发出（新开一轮）。
  * - [followUp] = **回合后**插入：本回合收口后自动开新一轮（正常落库）；[queuedOf] 给出排队快照，
  *   UI 在输入框上方显示「N 条排队消息」并可逐条 [removeQueued]——排队消息**不进 Chat**（对齐 DSH）。
  *

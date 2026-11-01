@@ -33,29 +33,29 @@ internal fun ChatGenerationHost.onRemoveQueued(sessionId: String?, id: String) =
 internal fun ChatGenerationHost.sendProgrammatic(text: String) = sender.sendProgrammatic(text)
 
 /**
- * 插话被步边界**领取**时落库（DSH 同构：插话 = 一条真 user/message，从此是历史的一部分）。
+ * 插话**送达**（next-turn 语义，用户拍板 2026-11-02）：本 run 已完整收口，把队列里的插话作为
+ * **新的用户消息**发出去（= 消息 2 新开一轮）；本轮的全部中间态原封不动留在消息 1 名下。
  *
- * 挂链锚 = 领取时刻的**链尾**：在飞回复行此刻还不在库里 ⇒ 尾 = 本轮起始用户消息或上一条插话
- * ——插话因此在主链上排成 `U → S1 → S2`，收口回复经 [ChatTimelineWriter.replyAnchor] 挂最后一个 S 之下。
- * **为什么是领取时刻**：早于此写 = 撤回会留幽灵行；晚于此 = 请求已发、只能回头补。
- * 落库后 reload（真行原位顶掉临时气泡，[ChatSteerController.onSteersClaimed] 同拍清气泡）。
- * 落库失败一律吞掉（不能阻断生成）——临时气泡随之保留，用户至少看得见自己说了什么。
- * ⚠ **sid 由 runner 传入**（后台会话领取时屏上看的是别的会话），不读显示态。
+ * - 该会话**正显示** → 走完整发送链路（`sender.sendRedirect`：落用户行 + 起新生成 + 清临时气泡）；
+ * - 该会话**不在屏上**（生成期间切走）→ 只落用户行（`appendUser`，锚 = 链尾）+ reload 缓存：
+ *   不抢屏、不跨会话起生成；用户回到该会话即见，下一次发送自然续链。
+ *
+ * 为什么送达必须由宿主编排、不能塞回循环：循环内的 drainTurn 续跑 = 同一 run / 同一 replyId，
+ * 第二轮 persist 会 upsert **覆盖**第一轮的回复行（结构缺陷），插话必须走独立一轮。
  */
-internal suspend fun ChatGenerationHost.persistSteerClaimed(sessionId: String, messages: List<com.mine.minechat.core.model.PromptMessage>) {
-    if (sessionId.isBlank()) return
-    val parts = messages.flatMap { m ->
-        m.texts.map { com.mine.minechat.core.model.ChatMessagePart.Text(it) } +
-            m.images.map { com.mine.minechat.core.model.ChatMessagePart.Image(it.url) }
-    }
+internal fun ChatGenerationHost.redirectSteer(sessionId: String, parts: List<com.mine.minechat.core.model.ChatMessagePart>) {
     if (parts.isEmpty()) return
-    val persisted = runCatching {
-        val tail = messageRepo.getTimeline(sessionId).messages.lastOrNull()?.id
-        messageRepo.appendUser(sessionId, java.util.UUID.randomUUID().toString(), parts, tail)
-    }.isSuccess
-    if (!persisted) return
-    runCatching { sessions.reload(sessionId) }
-    steerCtl.onSteersClaimed()
+    if (sessionId == uiState.value.sessionId) {
+        sender.sendRedirect(parts)
+        return
+    }
+    launchInternal {
+        runCatching {
+            val tail = messageRepo.getTimeline(sessionId).messages.lastOrNull()?.id
+            messageRepo.appendUser(sessionId, sessions.nextId(), parts, tail)
+            sessions.reload(sessionId)
+        }
+    }
 }
 
 internal fun ChatGenerationHost.onRegenerate(messageId: String) = regenerator.regenerate(messageId)

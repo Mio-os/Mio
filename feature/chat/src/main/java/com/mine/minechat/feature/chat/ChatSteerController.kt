@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.update
  * - 空闲：输入区按钮 = ↑ 普通发送；
  * - 生成中 + 草稿有字：↑ = **插话**（进当前回合，草稿清空）；
  * - 投递成功后：按钮变 ↓ = **取消插话**（撤回该条，草稿/附件原样还回输入框）；
- * - 该条被下一步消费后：↓ 自动失效（`undoable` 回 false，按钮回 ↑）。
+ * - 该条被**送达**后（本轮收口 → 作为新用户消息发出）：↓ 自动失效（`undoable` 回 false，按钮回 ↑）。
  *
  * 「排队」（followup）是另一条路：本回合收口后自动开新一轮，与插话互不覆盖。
  */
@@ -56,20 +56,12 @@ internal class ChatSteerController(
         val id = feed.steer(sid, parts) ?: return false
         lastSteer = id to parts
         _undoable.value = true
-        // 上屏：领取前先给一条临时用户气泡（立即反馈 + 可撤回）；领取落库后被真行顶掉（onSteersClaimed）
+        // 上屏：本轮内先给一条临时用户气泡（立即反馈 + 可撤回）；本轮收口后插话被送达为真用户消息
         val bubble = ChatMessage(id = "steer-$id", role = ChatRole.User, parts = parts, swipeGroupId = "steer-$id")
         uiState.update {
             it.copy(pendingSteers = it.pendingSteers + bubble, draft = "", attachments = emptyList())
         }
         return true
-    }
-
-    /**
-     * 插话被步边界领取（已落库成真行、reload 已把真行带上屏）：临时气泡让位给真行。
-     * 领取是整批 drain ⇒ 一次清空就是精确替换，没有「清错别人」的问题。
-     */
-    fun onSteersClaimed() {
-        uiState.update { it.copy(pendingSteers = emptyList()) }
     }
 
     fun undo(): SteerUndoResult {

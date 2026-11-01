@@ -16,12 +16,11 @@ import kotlinx.coroutines.flow.asStateFlow
  *
  * | 队列 | 语义 | 何时生效 |
  * |---|---|---|
- * | **步内**（steer） | 插进**当前回合** | 下一个步边界；若已到收口点，循环会**重读后再跑一步**（不关回合） |
- * | **回合后**（followup） | 排成**下一回合** | 本回合收口后自动开新一轮（等同用户发了下一条） |
+ * | **插话**（steer） | 本轮跑完后，作为**新用户消息**发出（next-turn，不注入本轮） | 宿主在 run 结束后 drain → 正常发送链路 |
+ * | **回合后**（followup） | 排成**下一回合** | 本回合收口后自动开新一轮（循环内续跑） |
  *
- * 为什么要有两条：一句话在「agent 正在干活」时和「agent 已经答完」时，用户期待的是两件事——
- * 前者是纠偏/补条件（要立刻影响这轮），后者是下一条消息（该新起一轮，并落库成用户消息）。
- * 合成一条队列就只能二选一。
+ * 为什么要有两条：插话是「我先说一句，等你这一轮答完再处理」——它必须落成一条真用户消息、
+ * 独占新一轮（消息 2），本轮的全部中间态原样归在消息 1 名下；followup 则是循环级续跑，不落用户行。
  *
  * 排队队列额外维护 [turns]（id + 预览）：输入区要显示「排队中」并能逐条撤回——
  * 这是 DSH 的做法（排队消息**不进 Chat**，只活在输入区）。
@@ -50,7 +49,7 @@ class AgentInbox<I>(
     /** 已插入但**尚未被下一步消费**的插话快照（消费即消失 ⇒ 按钮自动回到「↑」）。 */
     val steers: StateFlow<List<InboxSteer>> = sharedSteers?.steers ?: _steers.asStateFlow()
 
-    /** 步内插入（steer）：进当前回合，不落库、不新起回合；返回 id 供撤回。 */
+    /** 步内插入（steer）：**只入队，不注入当前回合**；宿主在 run 结束后 drain 并作为新用户消息发出。 */
     fun offerSteer(message: PromptMessage, preview: String): String {
         sharedSteers?.let { return it.offerSteer(message, preview) }
         val id = "s" + seq.incrementAndGet()

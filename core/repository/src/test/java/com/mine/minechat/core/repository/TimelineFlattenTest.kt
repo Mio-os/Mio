@@ -51,32 +51,6 @@ class TimelineFlattenTest {
     }
 
     @Test
-    fun `插话链_回复挂在最后一个插话下_即便回复先开跑`() {
-        // 2026-11-02 根因锁定（生成中插话）：回复 createdAt = 轮起时刻（早于插话领取时刻）。
-        // 旧写法（回复挂 U）= 兄弟 ⇒ 取最早孩子时回复把插话挤出主链「写进去了却看不见」；
-        // 正确形状 = U → S1 → S2 → A（A 挂 S2），flatten 不看 createdAt 也能保序走完整链。
-        val rows = listOf(
-            msg("u1", createdAt = 1),
-            msg("s1", parent = "u1", createdAt = 5),
-            msg("s2", parent = "s1", createdAt = 6),
-            msg("a1", parent = "s2", createdAt = 2),
-        )
-        assertEquals(listOf("u1", "s1", "s2", "a1"), ids(rows))
-    }
-
-    @Test
-    fun `反例_兄弟挂法_取最早孩子时插话被挤出主链`() {
-        // 锚定罪证：a1 挂 u1（与 s1 同父）且 createdAt 更早 ⇒ s1 不在选中路径上。
-        // 本例固定「不得这样挂」的形状：任何「回复锚 ≠ 链尾」的改法都会被此测试打回原形。
-        val rows = listOf(
-            msg("u1", createdAt = 1),
-            msg("a1", parent = "u1", createdAt = 2),
-            msg("s1", parent = "u1", createdAt = 5),
-        )
-        assertEquals(listOf("u1", "a1"), ids(rows))
-    }
-
-    @Test
     fun `编辑开新分支_新版本无孩子_旧下游隐藏`() {
         // 用户消息编辑后：v0 失选、v1（u_edit）选中；旧回复 a1 仍挂 v0 行下
         val rows = listOf(

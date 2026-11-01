@@ -84,9 +84,9 @@ internal class ChatSendCoordinator(
     }
 
     /**
-     * 生成中「插话」（steer）：进**当前回合**的下一个步边界；**被领取时落库成真用户消息**
-     * （见 ChatGenerationHostActions.persistSteerClaimed，DSH 同构——历史可回溯）。
-     * 投递成功后按钮转为「↓ 取消插话」，直到该条被下一步消费（状态机见 [ChatSteerController]）。
+     * 生成中「插话」（steer）：**next-turn 语义**（用户拍板 2026-11-02）——只入队，**不注入当前回合**；
+     * 本 run 完整收口后由宿主把它作为**新的用户消息**发出（新开一轮，见 ChatGenerationHostActions.redirectSteer）。
+     * 投递成功后按钮转为「↓ 取消插话」，直到该条被送达（状态机见 [ChatSteerController]）。
      */
     fun steer(): Boolean = steerCtl.steer()
 
@@ -106,10 +106,13 @@ internal class ChatSendCoordinator(
     /** 生成中「排到下一条」（followup）：本回合收口后自动开新一轮，**走正常发送链路落库**。 */
     fun queueNextTurn(): Boolean = steerCtl.queueNextTurn()
 
-    /** 打断式转向：把插话文本当作新一轮的普通用户消息发出（走完整发送链路：建会话/落库/生成）。 */
-    fun sendRedirect(text: String) {
-        if (text.isBlank()) return
-        sendText(text, emptyList())
+    /**
+     * 插话送达（next-turn 语义）：本轮已收口，把插话当作**新的用户消息**走完整发送链路
+     * （建会话 / 落库 / 起新生成）；文本与图片原样带上。
+     */
+    fun sendRedirect(parts: List<ChatMessagePart>) {
+        val text = parts.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
+        sendText(text, parts.filterNot { it is ChatMessagePart.Text })
     }
 
     private fun sendText(rawText: String, attachments: List<ChatMessagePart>, programmatic: Boolean = false) {
@@ -274,8 +277,7 @@ internal class ChatSendCoordinator(
                             onFirstToken = { writer.markFirstToken(replyId) },
                             onRoundAwaiting = { writer.markRoundAwaiting(replyId) },
                             persist = { p, modelId, usage, lastUsage, stats, startedAt, finishedAt ->
-                                // 锚 = 落库时刻链尾（插话领取后已长在链上）；无插话时链尾即起始用户行，与旧行为等价
-                                writer.persistReply(replyId, session.id, writer.replyAnchor(session.id, userId), p, modelId, usage, lastUsage, stats, startedAt, finishedAt)
+                                writer.persistReply(replyId, session.id, userId, p, modelId, usage, lastUsage, stats, startedAt, finishedAt)
                             },
                             onDelta = { p -> writer.updateParts(replyId, p) },
                         )

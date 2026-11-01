@@ -57,6 +57,7 @@ internal class ChatGenerationHost(
     private val modelRepo: ModelRepository,
     private val assistantRepo: AssistantRepository,
     private val sessionRepo: SessionRepository,
+    /** 插话后台落行（redirectSteer）用；扩展动作面在 ChatGenerationHostActions.kt。 */
     internal val messageRepo: MessageRepository,
     private val settingsRepo: SettingsRepository,
     private val agentEvents: AgentEventBus,
@@ -144,7 +145,7 @@ internal class ChatGenerationHost(
         onFailure = { sid, text ->
             if (notifier.isViewing(sid)) _errorEvents.tryEmit(text) else notifier.notifyFailure(sid, text)
         },
-        kernel = turnKernel, onRedirect = { text -> sender.sendRedirect(text) }, // 打断式转向
+        kernel = turnKernel, onRedirect = { sid, parts -> redirectSteer(sid, parts) }, // 插话送达（next-turn）
     )
 
     private val runner by lazy {
@@ -165,7 +166,6 @@ internal class ChatGenerationHost(
             inboxFor = { sid ->
                 com.mine.minechat.core.agent.AgentInbox(sharedSteers = turnKernel.inboxFor(sid))
             },
-            onSteerClaimed = { sid, msgs -> persistSteerClaimed(sid, msgs) },
         )
     }
 
@@ -254,7 +254,7 @@ internal class ChatGenerationHost(
     val uiState: StateFlow<ChatUiState> = combine(_uiState, _live) { base, live ->
         val current = live.liveFor(base.sessionId)
         base.copy(
-            // 插话临时气泡 = 领取**前**的预览（只在生成期显示；领取落库后被真行顶掉——persistSteerClaimed）
+            // 插话临时气泡 = 送达前的预览（本轮收口后作为新用户消息发出、真行顶掉）
             messages = base.messages.withLive(current) +
                 if (current == null) emptyList() else base.pendingSteers,
             generating = current != null,

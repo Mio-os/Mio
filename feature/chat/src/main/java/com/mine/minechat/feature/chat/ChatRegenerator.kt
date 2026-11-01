@@ -137,8 +137,7 @@ internal class ChatRegenerator(
                         onFirstToken = { writer.markFirstToken(replyId) },
                         onRoundAwaiting = { writer.markRoundAwaiting(replyId) },
                         persist = { p, modelId, usage, lastUsage, stats, startedAt, finishedAt ->
-                            // 锚 = 落库时刻链尾：重生成中领取的插话已在 target 之下长成链，回复须挂链尾
-                            writer.persistReply(replyId, sessionId, writer.replyAnchor(sessionId, target.id), p, modelId, usage, lastUsage, stats, startedAt, finishedAt)
+                            writer.persistReply(replyId, sessionId, target.id, p, modelId, usage, lastUsage, stats, startedAt, finishedAt)
                         },
                         onDelta = { p -> writer.updateParts(replyId, p) },
                     )

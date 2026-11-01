@@ -1,3 +1,17 @@
+## 2026-11-02 · 改正（用户裁定）：插话 = **next-turn**——本轮完整收口后作为新用户消息开新一轮，绝不注入本轮
+
+- **裁定语义（用户原话归纳）**：用户发消息 1 → 生成（工具多少轮都算**本轮**）→ 期间插话 = 「等这轮**完整跑完**，再发我的」→ 消息 1 的**全部中间态**原样归在消息 1 名下 → 插话成为**消息 2**（真用户消息）→ 对消息 2 生成。即：`用户1 → 消息1全中间态 → 用户2 → 消息2生成`。
+- **上一版错在哪（8cb1b627，本日互相否定）**：做成了「步边界领取 → 注入当前轮 → 收口重读再跑一步 → 回复挂插话下」——落库/链形抄 DSH 运行时、注入当前轮是旧语义，杂交体；真机观感 = 插话夹在中间、回答在最后、全挤一轮。**整条「领取落库」链路作废拆除**（`AgentPorts.onSteerClaimed` / `ChatAgentPorts.steerClaimed` / `Runner.onSteerClaimed` / `persistSteerClaimed` / `onSteersClaimed` / `replyAnchor` 与其单测）。
+- **改了什么**：
+  - `AgentLoop`：删三处步内 drain（开局预领 / 步边界 / 收口重读）——**收口即收口**；steer 队列只入不出，等宿主送达。
+  - `ChatGenerationLauncher`：`launch` 收尾处（摘在飞态前取 `writer.live(token).sessionId` → **按本轮所属会话**、不读显示态）另起协程 `kernel.await`（等取消时的 NonCancellable 半截落库真正跑完）→ `drainStep` → `onRedirect(sid, parts)`；`cancelCurrent` 不再自带 drain，**单一送达者**防双发。
+  - `ChatGenerationHost.redirectSteer`：会话正显示 → `sender.sendRedirect(parts)`（完整发送链路：落用户行 + 起新生成 + 清临时气泡）；不在屏上 → 只 `appendUser`（锚=链尾）+`reload`，不抢屏不起生成。
+  - `ChatSendCoordinator.sendRedirect(parts)`：文本 + 图片原样进新消息（旧版只传文本会丢图）。
+  - `ChatAgentPorts` / `ChatInbox` / `AgentFeedHub` KDoc 同步为 next-turn 语义。
+- **为什么不能塞回循环续跑**：`AgentLoop.run` 的 `drainTurn()` 续跑 = 同一 run / 同一 replyId，第二轮 persist 会 upsert **覆盖**第一轮回复行——插话必须走独立一轮（launcher 层送达）。
+- **验收**：`:core:agent`（steer 两例改写为「不入轮、队列保留」）· `:core:repository` · `:feature:chat` 单测 · `:app:compileDebugKotlin` · `lineGate` 全绿；装机（数据保留）。
+- **真机待验**：① 生成中插话 → 本轮照常跑完（中间态一个不丢），随后**自动**出现消息 2 并开始新一轮生成；② 工具多轮中插话同样只等收口；③ 撤回：收口前 ↓ 有效（草稿回输入框），收口后按钮自动回 ↑；④ 停止键：取消本轮，插话在本轮收尾后作为消息 2 发出；⑤ 生成中切走会话再插话 → 回到该会话能看到消息 2 已落库（未自动生成，下次发送续链）。
+
 ## 2026-11-02 · 插话入史（重构，换逻辑）：领取即落库 + 回复锚改链尾——根治「插话被吞」
 
 - **背景（止损依据）**：插话这块连打 6 个补丁后 `reset` 全弃，随后「next-turn 语义」commit 又被自身 revert——净效果退回「插话只活 inbox + 临时气泡，收口即消失」，真机症状 = **插话被吞、跟没说过一样**（库里无行、历史无痕）。按 §0.5 三补丁线直接换逻辑：对齐 DSH「插话 = 领取时刻成为 user/message」，一次定形，不再打补丁。

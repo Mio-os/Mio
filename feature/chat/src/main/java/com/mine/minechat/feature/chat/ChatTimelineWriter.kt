@@ -77,6 +77,9 @@ internal class ChatTimelineWriter(
     /** 指定会话的在飞生成态（UI 派生叠加用）。 */
     fun liveFor(sessionId: String?): LiveGeneration? = _live.value.liveFor(sessionId)
 
+    /** 令牌维度的在飞态：收尾方（launcher）要在摘除前取「本轮所属会话」——插话送达按它走，不读显示态。 */
+    fun live(token: String): LiveGeneration? = _live.value[token]
+
     /** 指定会话是否有生成在飞（门卫与「停止」按钮唯一判据）。 */
     fun isGenerating(sessionId: String?): Boolean = _live.value.isGeneratingFor(sessionId)
 
@@ -168,18 +171,6 @@ internal class ChatTimelineWriter(
         remove(replyId)
         onPersisted(sessionId, parts)
     }
-
-    /**
-     * 回复的挂链锚 = **收口落库时刻的链尾**（空链回退调用方原锚）。
-     *
-     * 为什么不能固定用本轮起始用户消息：生成中领取的插话已在链上长成 `U → S1 → S2`
-     * （见 ChatGenerationHostActions.persistSteerClaimed）——回复是这整段的回答，必须挂最后一个 S 之下。
-     * 挂 U 会变**兄弟**：flattenTimeline 按 createdAt 取最早孩子，回复（createdAt = 轮起时刻，早于插话）
-     * 会把插话挤出主链 ⇒「写进去了却看不见」（2026-11-02 根因定罪）。
-     * 无插话时链尾就是起始用户消息 ⇒ 与旧行为逐字节等价（零插话路径零变化）。
-     */
-    suspend fun replyAnchor(sessionId: String, fallback: String): String =
-        messageRepo.getTimeline(sessionId).messages.lastOrNull()?.id ?: fallback
 
     /** 重生成收尾：落库新版本（parts 全量）→ 刷新目标会话时间线（顺序契约同 [persistReply]）。 */
     suspend fun persistRegenerate(
