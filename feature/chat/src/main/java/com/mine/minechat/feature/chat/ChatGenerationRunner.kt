@@ -59,6 +59,12 @@ internal class ChatGenerationRunner(
     private val recorder: SessionRecorder = SessionRecorder.Noop,
     /** 生成中插话的两层投递口（见 [AgentFeedHub]）。 */
     private val feed: AgentFeedHub = AgentFeedHub(),
+    /**
+     * 会话级 inbox（甲-1）：插话队列由内核持有，**跨 run 存活**。
+     * 默认给一份独立的（测试/旧装配用）。
+     */
+    private val inboxFor: (String) -> com.mine.minechat.core.agent.AgentInbox<List<ChatMessagePart>> =
+        { com.mine.minechat.core.agent.AgentInbox() },
 ) {
 
     suspend fun generate(
@@ -121,6 +127,8 @@ internal class ChatGenerationRunner(
             ports = ports,
             info = AgentSessionInfo(sid.orEmpty(), assistant.id.orEmpty(), model.wireId),
             recorder = recorder,
+            // 插话队列 = 内核持有的会话级队列（跨 run 存活，撤回有权威状态）
+            inbox = inboxFor(sid.orEmpty()),
             // 轮数不设界（方案 D1）；库层默认 64 只约束其他消费者
             maxSteps = Int.MAX_VALUE,
         )

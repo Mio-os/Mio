@@ -134,6 +134,8 @@ internal class ChatGenerationHost(
         scheduleFlush = { block -> scope.launch { delay(STREAM_COALESCE_MS); block() } }, // 流式增量落屏合并（#10）：一窗口至多写一次 _live（见 StreamFrameCoalescer）
     )
 
+    private val turnKernel = turnJobKernel(scope) // 甲-1：run + 会话级 inbox 的持有者
+
     internal val launcher = ChatGenerationLauncher(
         scope = scope,
         writer = writer,
@@ -142,6 +144,7 @@ internal class ChatGenerationHost(
         onFailure = { sid, text ->
             if (notifier.isViewing(sid)) _errorEvents.tryEmit(text) else notifier.notifyFailure(sid, text)
         },
+        kernel = turnKernel,
     )
 
     private val runner by lazy {
@@ -158,6 +161,10 @@ internal class ChatGenerationHost(
             compactor = ToolLoopCompactor(ContextCompressor(modelRepo, providerRepo.value, chatStreamRepo.value, timeoutMs = 120_000), settingsRepo),
             recorder = sessionRecorder.value,
             feed = feed,
+            // 插话队列取自内核（会话级、跨 run 存活）——撤回因此有权威状态
+            inboxFor = { sid ->
+                com.mine.minechat.core.agent.AgentInbox(sharedSteers = turnKernel.inboxFor(sid))
+            },
         )
     }
 

@@ -1,3 +1,16 @@
+## 2026-11-02 · 甲-1 接线：插话队列迁到内核（会话级，跨 run 存活）——DSH 同构
+
+- **取证（先查再改）**：解包 `dsh` 源码确认其 Inbox 挂在 **Agent** 上、每次变更提交 `agent/inbox/spliced` 并同步折叠投影；`remove/replace` 是**一等操作**。我们此前把队列放在 per-run 循环里、UI 隔着 hub 用 lambda 读，才会有"假撤回"。
+- **改了什么**：
+  - `SessionInbox` + `SessionInboxRegistry`（core:agent）：会话级队列，非泛型（steer = PromptMessage；turn = 闭包 `PendingTurn`）。
+  - `AgentKernel`：持 `SessionInbox` 表（`inboxFor/steer/undoSteer/followUp`），**`LoopFactory` 签名保持不变**（上一版改签名导致 headless 测试崩，已回退该方向）。
+  - `AgentInbox<I>`：新增可选 `sharedSteers: SessionInbox?`，插话路径（offer/remove/drain/has）优先走共享队列；turn 队列仍本轮局部（泛型输入尚未迁）。
+  - `ChatGenerationRunner`：新增 `inboxFor` 注入，循环的 inbox = `AgentInbox(sharedSteers = kernel.inboxFor(sid))`。
+  - `ChatGenerationHost`：持单个 `turnKernel`，同时给 launcher（run 所有权）与 runner（inbox）——**一份内核、两个面**。
+- **效果**：插话队列现在**跨 run 存活**；撤回查的是内核持有的那份，不再依赖"正在跑的循环还活着"。
+- **验收**：`:core:agent:test` 34 例 · `:core:kernel:test` 10 例 · `:feature:chat:testDebugUnitTest` · `:app:compileDebugKotlin` · `lineGate` 全绿。
+- **真机待验**：插话 → 撤回（应还原草稿）→ 再插话；停止后立即插话（队列仍在）；删除会话。
+
 ## 2026-11-02 · 甲-1 半步：内核持有会话级消息队列（API + 工厂注入，聊天路径待接）
 
 - **改了什么**：

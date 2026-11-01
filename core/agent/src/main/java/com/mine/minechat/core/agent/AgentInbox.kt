@@ -26,7 +26,16 @@ import kotlinx.coroutines.flow.asStateFlow
  * 排队队列额外维护 [turns]（id + 预览）：输入区要显示「排队中」并能逐条撤回——
  * 这是 DSH 的做法（排队消息**不进 Chat**，只活在输入区）。
  */
-class AgentInbox<I> {
+class AgentInbox<I>(
+    /**
+     * 会话级共享队列（甲-1，DSH 同构）：**插话走它，从而跨 run 存活**。
+     *
+     * 为什么不是"全交给它"：turn 队列装的是泛型输入 `I`，而会话级队列按设计存闭包；
+     * 本轮先把**插话**（唯一需要"撤回"语义的那条）迁过去，turn 队列仍是本轮局部。
+     * null = 测试/独立使用，行为与旧版一致。
+     */
+    private val sharedSteers: SessionInbox? = null,
+) {
 
     private val stepQueue = ConcurrentLinkedQueue<Pair<String, PromptMessage>>()
     private val turnInputs = ConcurrentHashMap<String, I>()
@@ -39,10 +48,11 @@ class AgentInbox<I> {
     val turns: StateFlow<List<InboxTurn>> = _turns.asStateFlow()
 
     /** 已插入但**尚未被下一步消费**的插话快照（消费即消失 ⇒ 按钮自动回到「↑」）。 */
-    val steers: StateFlow<List<InboxSteer>> = _steers.asStateFlow()
+    val steers: StateFlow<List<InboxSteer>> = sharedSteers?.steers ?: _steers.asStateFlow()
 
     /** 步内插入（steer）：进当前回合，不落库、不新起回合；返回 id 供撤回。 */
     fun offerSteer(message: PromptMessage, preview: String): String {
+        sharedSteers?.let { return it.offerSteer(message, preview) }
         val id = "s" + seq.incrementAndGet()
         stepQueue.add(id to message)
         _steers.value = _steers.value + InboxSteer(id, preview)
@@ -51,6 +61,7 @@ class AgentInbox<I> {
 
     /** 撤回一条尚未被消费的插话；true = 撤掉了（已被消费的返回 false）。 */
     fun removeSteer(id: String): Boolean {
+        sharedSteers?.let { return it.removeSteer(id) }
         val removed = stepQueue.removeIf { it.first == id }
         if (removed) _steers.value = _steers.value.filterNot { it.id == id }
         return removed
@@ -75,6 +86,7 @@ class AgentInbox<I> {
     }
 
     fun drainStep(): List<PromptMessage> {
+        sharedSteers?.let { return it.drainStep() }
         val drained = mutableListOf<Pair<String, PromptMessage>>()
         while (true) drained.add(stepQueue.poll() ?: break)
         if (drained.isEmpty()) return emptyList()
@@ -91,7 +103,7 @@ class AgentInbox<I> {
         return head.id to input
     }
 
-    fun hasSteer(): Boolean = stepQueue.isNotEmpty()
+    fun hasSteer(): Boolean = sharedSteers?.hasSteer() ?: stepQueue.isNotEmpty()
 
     fun hasTurn(): Boolean = turnItems.isNotEmpty()
 }
