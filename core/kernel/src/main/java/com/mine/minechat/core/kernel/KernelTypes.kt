@@ -1,0 +1,47 @@
+package com.mine.minechat.core.kernel
+
+/**
+ * 内核公开类型（M1/P1·T1.2）。
+ *
+ * 设计口径见 `design/功能/Agent内核/方案.md` §7：
+ * - [RunId] 是 `submit` 的唯一返回值语义（**不是 Future/句柄**），P2 落盘时原样复用；
+ * - [RunSource] 让「谁叫醒的」成为一等事实（UI / 定时 / 作业 / 子代理 / 外部）；
+ * - [SessionView] 是 UI 唯一的读口（conflate 后的状态，不是事件流）。
+ */
+
+/** 一次运行的稳定标识（UUID 字符串；P2 落盘后跨进程仍然有效）。 */
+@JvmInline
+value class RunId(val value: String)
+
+/** 唤醒源：同一条 run 链路上「谁让它跑的」。 */
+enum class RunSource { USER, SCHEDULE, JOB, SUBAGENT, EXTERNAL }
+
+/** 会话级状态（内核视角；`QUEUED` = 有活但前面还有一轮在跑）。 */
+enum class SessionState { IDLE, RUNNING, QUEUED }
+
+/** 运行级状态。 */
+enum class RunState { RUNNING, COMPLETED, FAILED, CANCELLED, QUEUED }
+
+/** `submit` 的入参。 */
+data class RunRequest<I>(
+    val sessionId: String,
+    val input: I,
+    val source: RunSource = RunSource.USER,
+)
+
+/** UI 读口：某会话此刻的状态快照（同一会话串行 ⇒ 最多一个在飞）。 */
+data class SessionView(
+    val sessionId: String,
+    val state: SessionState = SessionState.IDLE,
+    val activeRunId: RunId? = null,
+    val queued: Int = 0,
+)
+
+/** 单次运行的记录（进程内；P2 落盘）。 */
+data class RunRecord(
+    val runId: RunId,
+    val sessionId: String,
+    val source: RunSource,
+    val state: RunState,
+    val startedAt: Long,
+)

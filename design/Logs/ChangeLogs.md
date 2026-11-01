@@ -1,3 +1,14 @@
+## 2026-11-02 · T1.2 落地：`core:kernel` 调度骨架（submit/cancel/observe，7 例绿）
+
+- **新增模块** `:core:kernel`（Kotlin JVM，依赖 model+domain+session+agent，零 Android）：
+  - `KernelApi<I>`——**三动词 + 一读口**：`submit` 返回 `RunId`（不是 Future）、`cancel(runId)` / `cancelSession(sid)` 一级动词、`observe(sid): StateFlow<SessionView>`、`runs()` 排障。
+  - `AgentKernel<I>`——**会话级串行 + 跨会话并行**：同会话 FIFO 排队（不合并、不拒绝），前一轮结束自动开下一轮；取消覆盖「在飞（cancel job）」与「排队（摘除）」两态；状态迁移走 `synchronized`，执行跑注入 scope。
+  - `LoopFactory<I>`——循环由消费者注入（内核**不认识**任何业务端口），测试可注入假端口。
+  - `KernelTypes`——`RunId`（value class）/ `RunSource`（USER/SCHEDULE/JOB/SUBAGENT/EXTERNAL）/ `SessionState` / `RunState` / `RunRecord` / `SessionView`。
+- **口径修正**：`SessionView.state` 只在「无在飞但有排队」时为 `QUEUED`；有在飞时恒 `RUNNING`，排队条数用独立 `queued` 字段表达。
+- **验收**：`:core:kernel:test` **7 例** ✅ · `:app:compileDebugKotlin` ✅ · `lineGate` ✅。
+- **台账**：`settings.gradle.kts` include；architecture/CLAUDE 模块数 16→17；FILETREE 新增 kernel 模块区；施工计划 §3 与分家台账 T1.2 勾选。
+
 ## 2026-11-02 · T1.1 落地：运行时实现搬进 `core:agent`（内核不再依赖 feature）
 
 - **改了什么**（`git mv` 四件 + 随迁测试）：

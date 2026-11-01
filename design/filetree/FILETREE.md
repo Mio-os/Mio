@@ -1249,6 +1249,14 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── AgentInboxTest.kt   · 4 例（快照/撤回/先进先出/两队列互不干扰）
 │   │       ├── RecordingRecorder.kt · 测试装具：只记事件类型序列与终局原因（自 AgentLoopTest 拆出守硬门）
 │   │       └── runtime/            · 运行时测试（自 feature:chat 随迁）：RealPortsTest 3 例（真端口单步/工具轮/失败不落库）+ FinalParts/AppendToolImages/ToolBatch/ToolSelection 共 15 例
+│   ├── kernel/                     · Agent 内核调度（P1·T1.2；Kotlin JVM · 依赖 model+domain+session+agent，零 Android）
+│   │   ├── build.gradle.kts        · [构建配置·不展开]
+│   │   ├── src/main/java/com/mine/minechat/core/kernel/
+│   │   │   ├── KernelApi.kt        · 内核三动词（submit 返回 RunId / cancel+cancelSession / observe StateFlow）+ runs() 排障 + `LoopFactory`（循环由消费者注入，内核不认识业务端口）
+│   │   │   ├── AgentKernel.kt      · 调度壳：会话级串行（FIFO 排队，不合并不拒绝）+ 跨会话并行 + 取消两态（在飞 cancel job / 排队摘除）+ SessionView 快照；状态迁移 synchronized、执行跑注入 scope
+│   │   │   └── KernelTypes.kt      · RunId / RunSource / SessionState / RunState / RunRequest / SessionView / RunRecord
+│   │   └── src/test/java/com/mine/minechat/core/kernel/
+│   │       └── KernelApiTest.kt    · 7 例（runId+RUNNING / 同会话排队 / 排队项自动续跑 / 取消在飞 / 取消排队 / 未知 id / 跨会话并行）
 │   ├── database/                   · Room 持久化（Android library · 依赖 Room + ksp）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（**无 androidTest / 不导出 schema**；无迁移链与 `schemas/`，清库重建是唯一升级路径）
 │   │   ├── src/test/java/com/mine/minechat/core/database/DaoBehaviorTest.kt · 消息树真库测试（7 例：pinned/updatedAt 排序、删会话级联、父删级联子树、版本选中切换、时间序、part_index 序、改名置顶）
