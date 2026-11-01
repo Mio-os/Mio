@@ -64,6 +64,18 @@ internal class ChatSteerController(
         return true
     }
 
+    /**
+     * 该条插话已被送达（队列取走 → 宿主发出）：精确摘掉它的临时气泡让位真行；
+     * 若正是 lastSteer，撤回状态一并作废（此时 feed.hasSteer 已为 false）。
+     */
+    fun onDelivered(id: String) {
+        if (lastSteer?.first == id) {
+            lastSteer = null
+            _undoable.value = false
+        }
+        uiState.update { it.copy(pendingSteers = it.pendingSteers.filterNot { m -> m.id == "steer-$id" }) }
+    }
+
     fun undo(): SteerUndoResult {
         val pending = lastSteer ?: return SteerUndoResult.NONE
         val sid = uiState.value.sessionId ?: return SteerUndoResult.NONE

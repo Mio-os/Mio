@@ -106,21 +106,24 @@ class AgentLoopTest {
     }
 
     @Test
-    fun `followup：本回合收口后自动开下一回合`() = runTest {
+    fun `followup 只入队：本 run 不续跑，等宿主逐条送达`() = runTest {
         lateinit var loop: AgentLoop<List<PromptMessage>>
         val rec = RecordingRecorder()
-        val ports = FakePorts(listOf(step("答一"), step("答二")))
+        val ports = FakePorts(listOf(step("答一")))
         loop = AgentLoop(ports, info, rec)
-        loop.followUp(listOf(PromptMessage("user", listOf("第二问"))))
+        loop.followUp(PromptMessage("user", listOf("第二问")))
 
         val result = loop.run(userInput)
 
-        assertEquals(2, rec.count(SessionEventTypes.TURN_START), "应有两个回合")
-        assertEquals(2, rec.count(SessionEventTypes.TURN_END))
-        assertEquals(2, ports.finished.size)
-        assertEquals(2, result.steps)
-        // 第二回合的首次请求应包含第二条输入
-        assertTrue(ports.requestedMessages[1].any { it.texts.contains("第二问") })
+        assertEquals(1, rec.count(SessionEventTypes.TURN_START), "排队不得在本 run 内续跑")
+        assertEquals(1, rec.count(SessionEventTypes.TURN_END))
+        assertEquals(1, ports.finished.size)
+        assertEquals(1, result.steps)
+        assertEquals(1, loop.queued.value.size, "排队应留在队列等送达")
+        val next = loop.takeNextPending()!!
+        assertEquals(PendingKind.TURN, next.kind, "送达口按序取一条")
+        assertTrue(next.message.texts.contains("第二问"), "取到的应是排队那条")
+        assertTrue(loop.queued.value.isEmpty(), "取走后队列为空")
     }
 
     @Test

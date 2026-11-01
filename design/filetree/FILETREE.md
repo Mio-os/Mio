@@ -73,7 +73,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── ChatSteerController.kt · 插话输入侧控制（internal，2026-11-01 自 ChatSendCoordinator 拆出守硬门）：↑ 插话（只入队 + 记 lastSteer + 清草稿 + 临时气泡预览，**不注入本轮**）/ ↓ 撤回（原样还回草稿与附件）/ 长按排队 / canUndo 现取（该条被送达后自动收回）
 │   │       │   ├── composer/ComposerSteerButton.kt · 插话按钮（internal，2026-11-01 自 ComposerBottomRow 拆出守硬门）：同一箭头图标 rotate 180° 表 ↓；单击=插话/撤回，长按=排到下一条；无内容无插话时不出现
 │   │       │   ├── composer/QueueCard.kt · 排队条（internal，输入框上方，与 TodoCard 同槽同视觉语言）：显示「N 条排队消息」+ 每条预览 + ✕ 撤回；空态不占位；排队消息不进 Chat（对齐 DSH）
-│   │       │   ├── ChatGenerationLauncher.kt · 生成协程生命周期半（internal）：jobs Job 表（键=令牌，跨会话并发）+ launch（登记 Job 供「停止」取消、终局幂等摘在飞态、Main.immediate 无挂起时补一次收尾）+ runFor（错误兜底：CancellationException 原样上抛，其余经 generationErrorText 分类——onFailure 回调由宿主分流：正看该会话→Snackbar，否则失败通知）+ cancelCurrent（只取消当前显示会话）+ **cancelForSession（删会话用：按会话取全部令牌 cancel 并返回 Job 供 join，2026-10-31）** + **launchSteerDelivery（插话送达：kernel.await 真正收尾 → drainStep → onRedirect；会话 id 由调用方 `steerSession` 取值口给〔不能读已摘的在飞态〕；cancelCurrent 不再自带送达防双发，2026-11-02）**
+│   │       │   ├── ChatGenerationLauncher.kt · 生成协程生命周期半（internal）：jobs Job 表（键=令牌，跨会话并发）+ launch（登记 Job 供「停止」取消、终局幂等摘在飞态、Main.immediate 无挂起时补一次收尾）+ runFor（错误兜底：CancellationException 原样上抛，其余经 generationErrorText 分类——onFailure 回调由宿主分流：正看该会话→Snackbar，否则失败通知）+ cancelCurrent（只取消当前显示会话）+ **cancelForSession（删会话用：按会话取全部令牌 cancel 并返回 Job 供 join，2026-10-31）** + **launchPendingDelivery（待送达输送：kernel.await 真正收尾 → 会话队列 takeNext 一条 → onRedirect(带 pendingId)；下一条由下一轮收口再取，天然串行；会话 id 由调用方 `steerSession` 取值口给〔不能读已摘的在飞态〕；cancelCurrent 不再自带送达防双发，2026-11-02）**
 │   │       │   ├── ChatLiveGeneration.kt · 在飞生成态 + 叠加（internal 纯函数，JVM 可测）：LiveGeneration（replyId/sessionId/swipeGroupId/parts/awaitingFirstToken/awaitingRound〔轮间等待：工具回填完→下一轮首 delta，与首响分立防滚动意图③误触发〕/assistantId）+ withLive 幂等叠加三分支（含 replyId 替该条/replacedId 原位替/否则追加；**空占位**——新轮从 register 起叠加空 parts 占位、首 delta 原地长出、列表结构零变化（§3.9 首现语义 2026-10-14；重生成等待期豁免：原位替换遇空占位会塌方）；live 空或重生成等待期原样返回同一实例，靠引用比对）+ liveFor/isGeneratingFor 按会话判
 │   │       │   ├── ChatTimelineWriter.kt · 在飞注册表唯一写者 + 落库收尾（internal）：register/attachSession/markFirstToken（每轮首 delta 各熄一次：清 awaitingFirstToken + awaitingRound）/markRoundAwaiting（工具轮收尾亮轮间转圈，2026-10-17）/updateParts（经 StreamFrameCoalescer 合并窗）/remove（幂等，clear 防幽灵补写）；persist 两入口收尾三步序即契约（带 stats 任务级统计 + lastUsage 末轮真实 usage，2026-10-22 上下文环）：①落库→→②reload(sessionId)→③摘在飞态（②先于③防空洞帧）；onPersisted = 完成通知唯一判据；scheduleFlush 宿主注入；**deletedSessions 墓碑（markDeleted/isDeleted 落库统一门卫；命中抛 SessionDeletedException〔CancellationException 子类，静默〕）+ liveTokensFor 供删除按会话取消（2026-10-31）** + **live(token)（令牌维度在飞态：插话送达要在摘除前取本轮所属会话，2026-11-02）**
 │   │       │   ├── StreamFrameCoalescer.kt · 流式增量落屏合并窗口（internal）：窗口内同 key 多次 delta 只留最后一份 parts、到期尾随补发一次 ⇒ 下游链（withLive 叠加/气泡重组/换肤变换/Markdown 重解析）每帧至多一遍；parts 是全量快照，合并只改「何时写」不改「写什么」，不丢字；⚠ 只在主线程用（HashMap 不加锁）；STREAM_COALESCE_MS = 16L；承重论证详版在类 KDoc
@@ -1236,8 +1236,9 @@ MineChat/  (D:\Mine\MineChat)
 │   ├── agent/                      · Agent 主循环（M1；Kotlin JVM · java-library，依赖 core:model + core:domain + core:session，零 Android）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── src/main/java/com/mine/minechat/core/agent/
-│   │   │   ├── AgentLoop.kt        · 主循环状态机（`AgentLoop<I>`）：回合→步→工具→再判定；inbox 投递（**steer 只入队、绝不注入本轮——next-turn 语义；收口不重读不补步，宿主在 run 结束后送达**，2026-11-02）、每步 8 类事件、三条出口 turn/end、步数闸（默认 64，聊天侧传 Int.MAX_VALUE 保「轮数不设界」）；先落库再记 COMPLETED
-│   │   │   ├── AgentInbox.kt       · 输入邮箱（`AgentInbox<I>`）：stepQueue（steer：id+预览，`steers` 快照随出队清理）+ turnQueue（followup：id+预览+输入，`turns` 快照支持逐条撤回）；任意线程 offer
+│   │   │   ├── AgentLoop.kt        · 主循环状态机（`AgentLoop<I>`）：回合→步→工具→再判定；**run = 单回合**（不续跑）；插话/排队只入一条待送达队列、绝不注入本轮（next-turn 语义，宿主在 run 结束后逐条送达，2026-11-02 C 刀）；每步 8 类事件、三条出口 turn/end、步数闸（默认 64，聊天侧传 Int.MAX_VALUE 保「轮数不设界」）；先落库再记 COMPLETED
+│   │   │   ├── AgentInbox.kt       · 输入邮箱（`AgentInbox<I>`）：**一条待送达队列**（插话/排队同序，`SessionInbox` 按会话共享；无共享时自带一条）；`steers`/`turns` 快照由同队列按 kind 派生；`takeNext` 一次取一条；任意线程 offer
+│   │   │   ├── SessionInbox.kt     · 会话级待送达队列（内核持有、跨 run 存活）：`PendingInput(id/kind/preview/message)`、`takeNext` 单条 FIFO、`removeSteer/removeTurn` 撤回（还在队列 = 可撤）；插话与排队**合一**（2026-11-02 C 刀）
 │   │   │   └── AgentPorts.kt       · 循环对外五端口（assemble/request/executeTools/finish + beforeNextStep 整体改写钩子）+ AgentSessionInfo/StepResult/ToolsResult/ToolOutcome/RunResult（StepResult 可带 assistant 原样消息与 rewritten 消息表）
 │   │   │   └── runtime/            · 运行时实现（T1.1 自 feature:chat 搬入，2026-11-02；纯 JVM 零 Android/Compose）
 │   │   │       ├── ChatAgentPorts.kt · 真端口实现：assembler 走**注入 lambda**（不认识 ChatPromptAssembler）、request 流式累积+溢出恢复、executeTools、beforeNextStep（compactor 可空）、finish 落库；`lastRoundUsage` 供中断收尾
@@ -1245,8 +1246,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       ├── ToolBatch.kt    · 工具批派发（T5 并行）：只读白名单并发（上限 3）、写独占串行、结果按原序回填
 │   │   │       └── GenerationScope.kt · 无头作用域 + resolveLocalTools/resolveMcpTools/resolveSampling/resolveModelId
 │   │   └── src/test/java/com/mine/minechat/core/agent/
-│   │       ├── AgentLoopTest.kt    · 12 例（单步收口/工具回填/steer/beforeNextStep/rewritten/assistant 原样/收口前 steer 同回合多一步/followup 自动开下一回合/显式收口/取消/失败/步数闸）
-│   │       ├── AgentInboxTest.kt   · 4 例（快照/撤回/先进先出/两队列互不干扰）
+│   │       ├── AgentLoopTest.kt    · 12 例（单步收口/工具回填/steer 不入轮/followup 只入队不续跑/beforeNextStep/rewritten/assistant 原样/显式收口/取消/失败/步数闸 等）
+│   │       ├── AgentInboxTest.kt   · 4 例（快照/撤回/FIFO 单条出队/插话与排队同队列按序互不插队）
 │   │       ├── RecordingRecorder.kt · 测试装具：只记事件类型序列与终局原因（自 AgentLoopTest 拆出守硬门）
 │   │       └── runtime/            · 运行时测试（自 feature:chat 随迁）：RealPortsTest 3 例（真端口单步/工具轮/失败不落库）+ FinalParts/AppendToolImages/ToolBatch/ToolSelection 共 15 例
 │   ├── kernel/                     · Agent 内核调度（P1·T1.2；Kotlin JVM · 依赖 model+domain+session+agent，零 Android）

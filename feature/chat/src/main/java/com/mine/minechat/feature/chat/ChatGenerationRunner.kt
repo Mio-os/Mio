@@ -134,16 +134,15 @@ internal class ChatGenerationRunner(
         )
         // 生成中插话：两层入口登记到当前循环（没有登记 = UI 回退到普通发送）
         val logSid = sid.orEmpty()
+        // 插话 / 排队共用一条待送达队列：只入队，绝不注入当前回合（next-turn 语义）
+        fun promptOf(parts: List<ChatMessagePart>): PromptMessage {
+            val (text, images) = ChatInputMapper.userInputOf(parts)
+            return PromptMessage("user", listOfNotNull(text.takeIf { it.isNotBlank() }), images = images)
+        }
         feed.attach(
             sessionId = logSid,
-            steer = { parts ->
-                val (text, images) = ChatInputMapper.userInputOf(parts)
-                loop.steer(
-                    PromptMessage("user", listOfNotNull(text.takeIf { it.isNotBlank() }), images = images),
-                    previewOf(parts),
-                )
-            },
-            followUp = { parts -> loop.followUp(parts, previewOf(parts)) },
+            steer = { parts -> loop.steer(promptOf(parts), previewOf(parts)) },
+            followUp = { parts -> loop.followUp(promptOf(parts), previewOf(parts)) },
             queued = loop.queued,
             removeQueued = { id -> loop.removeQueued(id) },
             steers_ = loop.steers,

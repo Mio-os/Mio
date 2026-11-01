@@ -13,87 +13,75 @@ data class InboxTurn(val id: String, val preview: String)
 /** 待发插话（对外快照）：生成中输入区据此在「↑ 插话」与「↓ 取消插话」间切换。 */
 data class InboxSteer(val id: String, val preview: String)
 
-/**
- * 一条待跑的「下一轮」（甲-1：**存闭包而不是泛型输入**）。
- *
- * 为什么是闭包：队列要跨 run 存活，而 run 的输入类型是消费方定义的（聊天 = TurnJob）。
- * 把"怎么跑这一轮"封在闭包里，队列就不必泛型化，内核也就不耦合业务输入类型。
- * 代价：内核只知道"要跑一个动作"——这正是甲-3（内核知道 turn/step）以后要补的。
- */
-data class PendingTurn(
+/** 待送达输入的类别：插话（↑）/ 排队（长按）。两者**同一条队列**，按入队顺序逐条送达。 */
+enum class PendingKind { STEER, TURN }
+
+/** 待送达的一条输入（消息 2 的原料）：同一条队列、同一个消费者（宿主送达口）。 */
+data class PendingInput(
     val id: String,
+    val kind: PendingKind,
     val preview: String,
-    val run: suspend () -> Unit,
+    val message: PromptMessage,
 )
 
 /**
- * 会话级**消息队列**（甲-1，非泛型）：
+ * 会话级**待送达队列**（next-turn 语义，用户拍板 2026-11-02 二拍）：
  *
- * | 队列 | 装什么 | 何时生效 |
- * |---|---|---|
- * | steer | [PromptMessage] | 当前回合的下一个步边界（收口前到达则再跑一步） |
- * | turn | [PendingTurn]（闭包） | 本回合收口后自动开下一轮 |
- *
- * 由内核持有、按会话常驻 —— **不随单轮循环死亡**，所以撤回有权威状态：
- * 还在 [steers] 里 = 可撤；已被 [drainStep] 取走 = 已发出、收不回来。
+ * - 插话（[offerSteer]）与排队（[offerTurn]）**同一条队列**：入队顺序 = 送达顺序；
+ * - 循环**只入不出**（绝不注入当前回合）；宿主在本轮完整收口后 [takeNext] **一条**，
+ *   走正常发送链路变成新用户消息（＝消息 2 新开一轮）；
+ * - 由内核持有、按会话常驻 —— 不随单轮循环死亡，撤回有权威状态：
+ *   还在 [steers]/[turns] 里 = 可撤；已被 [takeNext] 取走 = 已送达、收不回来。
  */
 class SessionInbox {
 
-    private val stepQueue = ConcurrentLinkedQueue<Pair<String, PromptMessage>>()
-    private val turnQueue = ConcurrentLinkedQueue<PendingTurn>()
+    private val queue = ConcurrentLinkedQueue<PendingInput>()
     private val seq = AtomicLong(0)
     private val _steers = MutableStateFlow<List<InboxSteer>>(emptyList())
     private val _turns = MutableStateFlow<List<InboxTurn>>(emptyList())
 
-    /** 尚未被消费的插话快照。 */
+    /** 尚未送达的插话快照（输入区「↑/↓」状态机数据源）。 */
     val steers: StateFlow<List<InboxSteer>> = _steers.asStateFlow()
 
-    /** 排队中的下一轮快照。 */
+    /** 排队中的快照（输入框上方「N 条排队消息」数据源）。 */
     val turns: StateFlow<List<InboxTurn>> = _turns.asStateFlow()
 
-    fun offerSteer(message: PromptMessage, preview: String): String {
-        val id = "s" + seq.incrementAndGet()
-        stepQueue.add(id to message)
-        _steers.value = _steers.value + InboxSteer(id, preview)
+    fun offerSteer(message: PromptMessage, preview: String): String = offer(PendingKind.STEER, message, preview)
+
+    fun offerTurn(message: PromptMessage, preview: String): String = offer(PendingKind.TURN, message, preview)
+
+    private fun offer(kind: PendingKind, message: PromptMessage, preview: String): String {
+        val id = (if (kind == PendingKind.STEER) "s" else "t") + seq.incrementAndGet()
+        queue.add(PendingInput(id, kind, preview, message))
+        publish()
         return id
     }
 
-    /** 撤回；false = 已被取走（收不回来）。 */
-    fun removeSteer(id: String): Boolean {
-        val removed = stepQueue.removeIf { it.first == id }
-        if (removed) _steers.value = _steers.value.filterNot { it.id == id }
+    /** 撤回；false = 已被送达（收不回来）。 */
+    fun removeSteer(id: String): Boolean = remove(id)
+
+    fun removeTurn(id: String): Boolean = remove(id)
+
+    private fun remove(id: String): Boolean {
+        val removed = queue.removeIf { it.id == id }
+        if (removed) publish()
         return removed
     }
 
-    fun drainStep(): List<PromptMessage> {
-        val drained = mutableListOf<Pair<String, PromptMessage>>()
-        while (true) drained.add(stepQueue.poll() ?: break)
-        if (drained.isEmpty()) return emptyList()
-        val ids = drained.map { it.first }.toSet()
-        _steers.value = _steers.value.filterNot { it.id in ids }
-        return drained.map { it.second }
+    /** 取**一条**待送达输入（FIFO；插话与排队同一顺序）；null = 空。 */
+    fun takeNext(): PendingInput? {
+        val next = queue.poll() ?: return null
+        publish()
+        return next
     }
 
-    fun offerTurn(preview: String, run: suspend () -> Unit): String {
-        val id = "t" + seq.incrementAndGet()
-        turnQueue.add(PendingTurn(id, preview, run))
-        _turns.value = turnQueue.map { InboxTurn(it.id, it.preview) }
-        return id
+    fun hasSteer(): Boolean = queue.any { it.kind == PendingKind.STEER }
+
+    fun hasTurn(): Boolean = queue.any { it.kind == PendingKind.TURN }
+
+    private fun publish() {
+        val snapshot = queue.toList()
+        _steers.value = snapshot.filter { it.kind == PendingKind.STEER }.map { InboxSteer(it.id, it.preview) }
+        _turns.value = snapshot.filter { it.kind == PendingKind.TURN }.map { InboxTurn(it.id, it.preview) }
     }
-
-    fun removeTurn(id: String): Boolean {
-        val removed = turnQueue.removeIf { it.id == id }
-        if (removed) _turns.value = turnQueue.map { InboxTurn(it.id, it.preview) }
-        return removed
-    }
-
-    fun drainTurn(): PendingTurn? {
-        val head = turnQueue.poll() ?: return null
-        _turns.value = turnQueue.map { InboxTurn(it.id, it.preview) }
-        return head
-    }
-
-    fun hasSteer(): Boolean = stepQueue.isNotEmpty()
-
-    fun hasTurn(): Boolean = turnQueue.isNotEmpty()
 }

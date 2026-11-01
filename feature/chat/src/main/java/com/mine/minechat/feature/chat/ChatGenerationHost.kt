@@ -145,7 +145,7 @@ internal class ChatGenerationHost(
         onFailure = { sid, text ->
             if (notifier.isViewing(sid)) _errorEvents.tryEmit(text) else notifier.notifyFailure(sid, text)
         },
-        kernel = turnKernel, onRedirect = { sid, parts -> redirectSteer(sid, parts) }, // 插话送达（next-turn）
+        kernel = turnKernel, onRedirect = { sid, id, parts -> redirectSteer(sid, id, parts) }, // 待送达输送
     )
 
     private val runner by lazy {

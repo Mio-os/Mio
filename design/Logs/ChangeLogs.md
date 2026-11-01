@@ -1,3 +1,18 @@
+## 2026-11-02 · C 刀：插话/排队**合一为一条待送达队列**（单消费者、逐条送达）——followup 不再循环内续跑
+
+- **动因**（评估实锤）：followup 仍走 `AgentLoop.run` 的 `drainTurn()` 循环内续跑 = 同一 run / 同一 replyId，第二轮 persist 会 **upsert 覆盖**第一轮回合并触发两次完成通知；且插话/排队两条队列 = 两个消费者 = 两套顺序，交错时无法排序。按 §0.5 直接换逻辑。
+- **改了什么**：
+  - `SessionInbox`：两条队列（steer/turn）**合成一条** `PendingInput(id, kind, preview, message)`，入队顺序即送达顺序；`steers`/`turns` 两个快照由同一条队列按 kind 派生；新增 `takeNext()`（一次一条）。删除闭包式 `PendingTurn` 与 `drainStep/drainTurn`。
+  - `AgentLoop`：`run` = **单回合**（删 `drainTurn` 续跑）；`followUp(message)` 与 `steer(message)` 同入一条队列；新增 `takeNextPending()` 供宿主取。
+  - `KernelApi`/`AgentKernel`：删死 API `steer/undoSteer/followUp`（无调用方，闭包队列随 `PendingTurn` 一起退役）。
+  - `ChatGenerationLauncher`：`launchSteerDelivery` → `launchPendingDelivery`——收尾后 **只取一条** `kernel.inboxFor(sid).takeNext()`，映射成 parts 交宿主送达；下一条由下一轮收口后的同一口子再取（天然串行、顺序不丢）。
+  - `ChatGenerationHostActions.redirectSteer(sid, pendingId, parts)`：正显示 → 先 `steerCtl.onDelivered(id)` 精确摘气泡，再 `sendRedirect`；后台 → 摘气泡 + 只落用户行（不抢屏）。
+  - `ChatSteerController.onDelivered(id)` 新增（精确摘 `steer-<id>` 气泡并作废 lastSteer）；`ChatSendCoordinator.sendText` 删掉「清空全部 pendingSteers」（逐条送达后清全部会误删仍在排队的）。
+  - `AgentFeedHub`：followUp/steer 投递同上一条队列；KDoc 同步。
+- **行为变更（知情项）**：① 排队消息与插话**不再合并**：每条各自成为一条用户消息、各开一轮；② followup 不再在同一个 run 里续跑，"两轮回答合并/覆盖"的结构病根除；③ 一次收口只送一条，多条待发按入队顺序串行送达。
+- **验收**：`:core:agent`（`AgentInboxTest` 4 例重写为单队列/FIFO/一次一条；`AgentLoopTest` followup 改为"只入队不续跑"）· `:core:kernel` · `:core:repository` · `:feature:chat` 单测 · `:app:compileDebugKotlin` · `lineGate` 全绿；装机（release，数据保留）。
+- **真机待验**：① 生成中插话 → 收口后出消息 2、新一轮生成；② 长按排队两条 → 收口后**逐条**出消息 2、消息 3（各自一轮、各自回答行）；③ 插话与排队混投 → 严格按入队顺序；④ 排队条逐条撤回；⑤ 停止后待发消息仍按序送出。
+
 ## 2026-11-02 · fix：插话送达「取会话」时机错——在飞态落库即摘，收尾读恒为 null ⇒ 第二轮不起
 
 - **真机症状**：第一轮完整收口后，插话（消息 2）**不再出现**，队列里的插话静默消失。

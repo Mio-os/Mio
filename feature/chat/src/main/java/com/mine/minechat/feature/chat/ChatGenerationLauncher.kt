@@ -23,8 +23,8 @@ internal class ChatGenerationLauncher(
     private val uiState: MutableStateFlow<ChatUiState>,
     /** 生成失败且用户看不见该会话时的投递口（宿主注入：失败通知）。 */
     private val onFailure: (sessionId: String, text: String) -> Unit,
-    /** 插话送达口：本轮完整收口后把队列里的插话作为**新用户消息**发出（宿主注入 → 正常发送链路）。 */
-    private val onRedirect: suspend (sessionId: String, parts: List<com.mine.minechat.core.model.ChatMessagePart>) -> Unit = { _, _ -> },
+    /** 待送达输送口：本轮完整收口后把队首那条作为**新用户消息**发出（宿主注入 → 正常发送链路）。 */
+    private val onRedirect: suspend (sessionId: String, pendingId: String, parts: List<com.mine.minechat.core.model.ChatMessagePart>) -> Unit = { _, _, _ -> },
     /** 执行权归属（T1.4a）：一轮生成的 job 由内核持有，本类只做等待与终态清理。 */
     private val kernel: com.mine.minechat.core.kernel.AgentKernel<TurnJob> = turnJobKernel(scope),
 ) {
@@ -67,7 +67,7 @@ internal class ChatGenerationLauncher(
                 // 令牌（replyId）进程内唯一 ⇒ 只会摘掉自己那条，无须比对身份
                 jobs.remove(token)
                 runs.remove(token)
-                if (clearSession != null) launchSteerDelivery(runId, clearSession)
+                if (clearSession != null) launchPendingDelivery(runId, clearSession)
             }
         }
         jobs[token] = job
@@ -89,31 +89,29 @@ internal class ChatGenerationLauncher(
     }
 
     /**
-     * 插话**送达**（next-turn 语义，用户拍板 2026-11-02）：等内核**真正收尾**后 drain 该会话的插话队列，
-     * 交宿主按「新用户消息」发出（＝消息 2 新开一轮）。
+     * **待送达输送**（next-turn 语义，用户拍板 2026-11-02）：等内核**真正收尾**后，从会话队列取**一条**
+     * （插话与排队同一条队列、按入队顺序），交宿主按「新用户消息」发出（＝消息 2 新开一轮）。
+     * 下一条由那一轮收口后的同一个口子再取——天然串行、顺序不丢。
      *
      * 为什么另起协程再 await：本 Job 可能被 [cancelCurrent] 取消——在它的 finally 里直接送，会赶在
      * 取消收尾的 NonCancellable 半截落库之前，紧接的新一轮锚会落到旧链上。等内核真正结束才是安全点。
-     * 送达异常静默（不让收尾协程炸掉）；队列已被 drain，该条不再重试——失败路径按「丢一条插话」处理。
+     * 送达异常静默（不让收尾协程炸掉）；队列已被取走，该条不再重试——失败路径按「丢一条待发」处理。
      */
-    private fun launchSteerDelivery(runId: com.mine.minechat.core.kernel.RunId?, sessionId: String) {
+    private fun launchPendingDelivery(runId: com.mine.minechat.core.kernel.RunId?, sessionId: String) {
         scope.launch {
             runId?.let { runCatching { kernel.await(it) } }
-            val pending = kernel.inboxFor(sessionId).drainStep()
-            if (pending.isEmpty()) return@launch
-            val parts = pending.flatMap { m ->
-                m.texts.map { com.mine.minechat.core.model.ChatMessagePart.Text(it) } +
-                    m.images.map { com.mine.minechat.core.model.ChatMessagePart.Image(it.url) }
-            }
-            runCatching { onRedirect(sessionId, parts) }
+            val next = kernel.inboxFor(sessionId).takeNext() ?: return@launch
+            val parts = next.message.texts.map { com.mine.minechat.core.model.ChatMessagePart.Text(it) } +
+                next.message.images.map { com.mine.minechat.core.model.ChatMessagePart.Image(it.url) }
+            runCatching { onRedirect(sessionId, next.id, parts) }
         }
     }
 
     /**
      * 停止生成：只取消**当前显示会话**那条（其他会话的生成不受影响）。
      *
-     * **打断式转向**（用户语义）：停止 = 取消当前轮；若此刻有「待发插话」，本轮真正收尾后由
-     * [launchSteerDelivery] 把它作为新用户消息发出（无需在这里另起一条路径，避免双份送达）。
+     * **打断式转向**（用户语义）：停止 = 取消当前轮；若此刻队列有「待发消息」，本轮真正收尾后由
+     * [launchPendingDelivery] 把队首那条作为新用户消息发出（无需在这里另起一条路径，避免双份送达）。
      */
     fun cancelCurrent() {
         val sid = uiState.value.sessionId

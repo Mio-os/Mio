@@ -1,4 +1,4 @@
-﻿package com.mine.minechat.core.kernel
+package com.mine.minechat.core.kernel
 
 import java.util.ArrayDeque
 import java.util.UUID
@@ -41,17 +41,6 @@ class AgentKernel<I>(
 
     override fun inboxFor(sessionId: String): com.mine.minechat.core.agent.SessionInbox =
         inboxes.getOrPut(sessionId) { com.mine.minechat.core.agent.SessionInbox() }
-
-    override fun steer(
-        sessionId: String,
-        message: com.mine.minechat.core.model.PromptMessage,
-        preview: String,
-    ): String = inboxFor(sessionId).offerSteer(message, preview)
-
-    override fun undoSteer(sessionId: String, id: String): Boolean = inboxFor(sessionId).removeSteer(id)
-
-    override fun followUp(sessionId: String, preview: String, run: suspend () -> Unit): String =
-        inboxFor(sessionId).offerTurn(preview, run)
 
     override fun submit(request: RunRequest<I>): RunId {
         val runId = RunId(UUID.randomUUID().toString())

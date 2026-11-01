@@ -34,11 +34,14 @@ class AgentLoop<I>(
     /** 尚未被发出的插话快照（输入区据此在「↑ 插话」与「↓ 取消插话」间切换）。 */
     val steers: kotlinx.coroutines.flow.StateFlow<List<InboxSteer>> get() = inbox.steers
 
-    /** 撤回一条尚未被发出的插话；已被发出的返回 false。 */
+    /** 撤回一条尚未送达的插话；已被送达的返回 false。 */
     fun removeSteer(id: String): Boolean = inbox.removeSteer(id)
 
-    /** 回合后插入（followup）：本回合收口后自动开下一回合；返回排队条目 id（供 UI 撤回）。 */
-    fun followUp(input: I, preview: String = ""): String = inbox.offerTurn(input, preview)
+    /**
+     * 投一条**排队**（长按「排到下一条」）：与插话**同一条队列**，本轮收口后逐条送达；
+     * 返回 id 供 UI 撤回。
+     */
+    fun followUp(message: PromptMessage, preview: String = ""): String = inbox.offerTurn(message, preview)
 
     /** 排队中快照（输入区「N 条排队消息」数据源）。 */
     val queued: kotlinx.coroutines.flow.StateFlow<List<InboxTurn>> get() = inbox.turns
@@ -46,25 +49,14 @@ class AgentLoop<I>(
     /** 撤回一条排队消息。 */
     fun removeQueued(id: String): Boolean = inbox.removeTurn(id)
 
+    /** 取一条待送达输入（宿主在本轮收口后调用；插话与排队同序）。 */
+    fun takeNextPending(): PendingInput? = inbox.takeNext()
+
     /**
-     * 跑完当前回合；若期间排了 followup，则**接着跑下一回合**（每回合各自发 turn/start、turn/end）。
-     * 任一回合非 COMPLETED（取消/失败）即整体结束，不再消费后续 followup。
+     * 跑**一个回合**（next-turn 语义：本轮绝不因排队/插话续跑）。
+     * 收到的新输入留在队列里，由宿主在本 run 结束后逐条作为新用户消息送出——每条各开一轮。
      */
-    suspend fun run(input: I): AgentRunResult {
-        var current = input
-        var turns = 0
-        var totalSteps = 0
-        while (true) {
-            val result = runTurn(current)
-            turns++
-            totalSteps += result.steps
-            if (result.status != AgentStatus.COMPLETED) {
-                return AgentRunResult(result.status, totalSteps, result.messageId)
-            }
-            current = inbox.drainTurn()?.second
-                ?: return AgentRunResult(AgentStatus.COMPLETED, totalSteps, result.messageId)
-        }
-    }
+    suspend fun run(input: I): AgentRunResult = runTurn(input)
 
     private suspend fun runTurn(input: I): AgentRunResult {
         recorder.turnStart(info.sessionId, info.assistantId, info.modelWireId)

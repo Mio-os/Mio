@@ -33,22 +33,30 @@ internal fun ChatGenerationHost.onRemoveQueued(sessionId: String?, id: String) =
 internal fun ChatGenerationHost.sendProgrammatic(text: String) = sender.sendProgrammatic(text)
 
 /**
- * 插话**送达**（next-turn 语义，用户拍板 2026-11-02）：本 run 已完整收口，把队列里的插话作为
+ * 待送达**输送**（next-turn 语义，用户拍板 2026-11-02）：本 run 已完整收口，把队首那条作为
  * **新的用户消息**发出去（= 消息 2 新开一轮）；本轮的全部中间态原封不动留在消息 1 名下。
  *
- * - 该会话**正显示** → 走完整发送链路（`sender.sendRedirect`：落用户行 + 起新生成 + 清临时气泡）；
+ * - 该会话**正显示** → 走完整发送链路（`sender.sendRedirect`：落用户行 + 起新生成），
+ *   并精确摘掉这条插话的临时气泡（[ChatSteerController.onDelivered]）；
  * - 该会话**不在屏上**（生成期间切走）→ 只落用户行（`appendUser`，锚 = 链尾）+ reload 缓存：
  *   不抢屏、不跨会话起生成；用户回到该会话即见，下一次发送自然续链。
  *
- * 为什么送达必须由宿主编排、不能塞回循环：循环内的 drainTurn 续跑 = 同一 run / 同一 replyId，
- * 第二轮 persist 会 upsert **覆盖**第一轮的回复行（结构缺陷），插话必须走独立一轮。
+ * 为什么送达必须由宿主编排、不能塞回循环：循环内续跑 = 同一 run / 同一 replyId，
+ * 第二轮 persist 会 upsert **覆盖**第一轮的回复行（结构缺陷），待发消息必须走独立一轮。
  */
-internal fun ChatGenerationHost.redirectSteer(sessionId: String, parts: List<com.mine.minechat.core.model.ChatMessagePart>) {
+internal fun ChatGenerationHost.redirectSteer(
+    sessionId: String,
+    pendingId: String,
+    parts: List<com.mine.minechat.core.model.ChatMessagePart>,
+) {
     if (parts.isEmpty()) return
     if (sessionId == uiState.value.sessionId) {
+        steerCtl.onDelivered(pendingId)
         sender.sendRedirect(parts)
         return
     }
+    // 后台会话：气泡按 id 摘除与会话无关（本就不显示），顺手清掉残留态
+    steerCtl.onDelivered(pendingId)
     launchInternal {
         runCatching {
             val tail = messageRepo.getTimeline(sessionId).messages.lastOrNull()?.id
