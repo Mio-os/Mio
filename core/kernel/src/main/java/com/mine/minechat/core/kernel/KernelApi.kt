@@ -1,4 +1,4 @@
-package com.mine.minechat.core.kernel
+﻿package com.mine.minechat.core.kernel
 
 import com.mine.minechat.core.agent.AgentLoop
 import kotlinx.coroutines.flow.StateFlow
@@ -40,7 +40,7 @@ interface KernelApi<I> {
      * 与 run 队列的区别：run 队列管「一次运行」，这里管「一轮之内的插话 / 回合后的排队」。
      * 队列按会话常驻——**不随单轮循环死亡**，因此撤回有权威状态（QUEUED 可撤 / 已消费即不可撤）。
      */
-    fun inboxFor(sessionId: String): com.mine.minechat.core.agent.AgentInbox<I>
+    fun inboxFor(sessionId: String): com.mine.minechat.core.agent.SessionInbox
 
     /** 插话；返回条目 id（供撤回）。没有在飞 run 时仍入队，下一轮开始时被领取。 */
     fun steer(sessionId: String, message: com.mine.minechat.core.model.PromptMessage, preview: String): String
@@ -49,7 +49,7 @@ interface KernelApi<I> {
     fun undoSteer(sessionId: String, id: String): Boolean
 
     /** 回合后排队：本轮收口后自动开新一轮。 */
-    fun followUp(sessionId: String, input: I, preview: String): String
+    fun followUp(sessionId: String, preview: String, run: suspend () -> Unit): String
 
     /** 进程内全部在飞/排队的 run（排障与 P2 落盘用）。 */
     fun runs(): List<RunRecord>
@@ -61,5 +61,5 @@ interface KernelApi<I> {
  * 放在这里而不是让内核自己 new，是为了让 `core:kernel` **不认识任何业务端口实现**。
  */
 fun interface LoopFactory<I> {
-    fun create(request: RunRequest<I>, inbox: com.mine.minechat.core.agent.AgentInbox<I>): AgentLoop<I>
+    fun create(request: RunRequest<I>): AgentLoop<I>
 }

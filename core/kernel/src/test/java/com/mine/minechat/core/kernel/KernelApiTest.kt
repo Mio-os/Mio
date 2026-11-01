@@ -35,7 +35,7 @@ class KernelApiTest {
         override suspend fun finish(result: AgentRunResult) = Unit
     }
 
-    private fun factory(ports: GatePorts) = LoopFactory<String> { request, _ ->
+    private fun factory(ports: GatePorts) = LoopFactory<String> { request ->
         AgentLoop(ports, AgentSessionInfo(request.sessionId, "a1", "m"))
     }
 

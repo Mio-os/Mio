@@ -1,4 +1,4 @@
-package com.mine.minechat.core.kernel
+﻿package com.mine.minechat.core.kernel
 
 import java.util.ArrayDeque
 import java.util.UUID
@@ -37,10 +37,10 @@ class AgentKernel<I>(
     private val jobs = ConcurrentHashMap<RunId, Job>()
     private val done = ConcurrentHashMap<RunId, CompletableDeferred<Unit>>()
     /** 甲-1：会话级消息队列（按会话常驻，跨 run 存活）。 */
-    private val inboxes = ConcurrentHashMap<String, com.mine.minechat.core.agent.AgentInbox<I>>()
+    private val inboxes = ConcurrentHashMap<String, com.mine.minechat.core.agent.SessionInbox>()
 
-    override fun inboxFor(sessionId: String): com.mine.minechat.core.agent.AgentInbox<I> =
-        inboxes.getOrPut(sessionId) { com.mine.minechat.core.agent.AgentInbox() }
+    override fun inboxFor(sessionId: String): com.mine.minechat.core.agent.SessionInbox =
+        inboxes.getOrPut(sessionId) { com.mine.minechat.core.agent.SessionInbox() }
 
     override fun steer(
         sessionId: String,
@@ -50,8 +50,8 @@ class AgentKernel<I>(
 
     override fun undoSteer(sessionId: String, id: String): Boolean = inboxFor(sessionId).removeSteer(id)
 
-    override fun followUp(sessionId: String, input: I, preview: String): String =
-        inboxFor(sessionId).offerTurn(input, preview)
+    override fun followUp(sessionId: String, preview: String, run: suspend () -> Unit): String =
+        inboxFor(sessionId).offerTurn(preview, run)
 
     override fun submit(request: RunRequest<I>): RunId {
         val runId = RunId(UUID.randomUUID().toString())
@@ -112,7 +112,7 @@ class AgentKernel<I>(
         val job = scope.launch {
             var state = RunState.COMPLETED
             try {
-                loops.create(request, inboxFor(request.sessionId)).run(request.input)
+                loops.create(request).run(request.input)
             } catch (e: CancellationException) {
                 state = RunState.CANCELLED
                 throw e

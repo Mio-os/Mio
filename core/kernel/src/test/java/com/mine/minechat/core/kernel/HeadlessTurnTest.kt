@@ -80,7 +80,7 @@ class HeadlessTurnTest {
         val recorder = JsonlSessionRecorder(log, PromptSnapshotStore(logDir))
         return AgentKernel(
             scope = scope,
-            loops = LoopFactory { request, _ ->
+            loops = LoopFactory { request ->
                 val parts = mutableListOf<ChatMessagePart>()
                 AgentLoop(
                     ports = ChatAgentPorts(
