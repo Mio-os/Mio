@@ -18,6 +18,9 @@ import kotlinx.coroutines.flow.update
  *
  * 「排队」（followup）是另一条路：本回合收口后自动开新一轮，与插话互不覆盖。
  */
+/** 撤回结果：三态必须分清——「已发出」和「撤回成功」在 UI 上是完全不同的事实。 */
+internal enum class SteerUndoResult { NONE, REMOVED, TOO_LATE }
+
 internal class ChatSteerController(
     private val uiState: MutableStateFlow<ChatUiState>,
     private val feed: AgentFeedHub,
@@ -61,13 +64,14 @@ internal class ChatSteerController(
         return true
     }
 
-    fun undo(): Boolean {
-        val pending = lastSteer ?: return false
-        val sid = uiState.value.sessionId ?: return false
+    fun undo(): SteerUndoResult {
+        val pending = lastSteer ?: return SteerUndoResult.NONE
+        val sid = uiState.value.sessionId ?: return SteerUndoResult.NONE
         val removed = feed.removeSteer(sid, pending.first)
         lastSteer = null
         _undoable.value = false
-        if (!removed) return false
+        // 已发出（被下一步消费）：事实是「收不回来了」——不能静默装作撤消成功
+        if (!removed) return SteerUndoResult.TOO_LATE
         val text = pending.second.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
         val attachments = pending.second.filterNot { it is ChatMessagePart.Text }
         uiState.update {
@@ -77,7 +81,7 @@ internal class ChatSteerController(
                 pendingSteers = it.pendingSteers.filterNot { m -> m.id == "steer-${pending.first}" },
             )
         }
-        return true
+        return SteerUndoResult.REMOVED
     }
 
     fun queueNextTurn(): Boolean {

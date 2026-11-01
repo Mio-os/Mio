@@ -90,7 +90,17 @@ internal class ChatSendCoordinator(
     fun steer(): Boolean = steerCtl.steer()
 
     /** 撤回刚插入且尚未被消费的插话：草稿与附件原样回到输入框。 */
-    fun undoSteer(): Boolean = steerCtl.undo()
+    fun undoSteer(): Boolean {
+        return when (steerCtl.undo()) {
+            SteerUndoResult.REMOVED -> true
+            // 已被下一步消费：收不回来了，必须出声（静默失败会让用户以为撤回成功）
+            SteerUndoResult.TOO_LATE -> {
+                errorEvents.tryEmit("插话已随上一轮发出，无法撤回")
+                false
+            }
+            SteerUndoResult.NONE -> false
+        }
+    }
 
     /** 生成中「排到下一条」（followup）：本回合收口后自动开新一轮，**走正常发送链路落库**。 */
     fun queueNextTurn(): Boolean = steerCtl.queueNextTurn()
