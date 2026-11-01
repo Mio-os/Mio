@@ -52,7 +52,6 @@ dependencies {
     implementation(libs.androidx.activity.compose)
 
     debugImplementation(libs.androidx.ui.tooling)
-    debugImplementation(libs.androidx.ui.test.manifest)
 
     // 纯 JVM 单测（VM 契约：快照预填首帧/loaded 两态分流/草稿脏冲刷——仓库 fake）
     testImplementation(libs.junit.jupiter.api)

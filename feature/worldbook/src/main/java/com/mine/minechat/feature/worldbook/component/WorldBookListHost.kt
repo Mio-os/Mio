@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.AppSnackbarType
 import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
@@ -31,6 +32,11 @@ fun WorldBookListHost(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    // 回调里不能用 context.getString（配置变更后拿旧值，lint LocalContextGetResourceValueCall）；组合期取好文案。
+    val exportSuccessText = stringResource(R.string.worldbook_export_success)
+    val exportFailedText = stringResource(R.string.worldbook_export_failed)
+    val importSuccessText = stringResource(R.string.worldbook_import_success)
+    val importFailedText = stringResource(R.string.worldbook_import_failed)
     val snackbarState = rememberAppSnackbarState()
 
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -48,9 +54,9 @@ fun WorldBookListHost(
             val ok = runCatching { viewModel.writePendingExport(context.contentResolver, uri) }
                 .getOrDefault(false)
             if (ok) {
-                snackbarState.show(context.getString(R.string.worldbook_export_success))
+                snackbarState.show(exportSuccessText)
             } else {
-                snackbarState.show(context.getString(R.string.worldbook_export_failed), AppSnackbarType.Error)
+                snackbarState.show(exportFailedText, AppSnackbarType.Error)
             }
         }
     }
@@ -74,15 +80,13 @@ fun WorldBookListHost(
         onImport = { root, fallbackName ->
             viewModel.onImport(root, fallbackName) { ok ->
                 snackbarState.show(
-                    context.getString(
-                        if (ok) R.string.worldbook_import_success else R.string.worldbook_import_failed,
-                    ),
+                    if (ok) importSuccessText else importFailedText,
                     if (ok) AppSnackbarType.Success else AppSnackbarType.Error,
                 )
             }
         },
         onImportFailed = {
-            snackbarState.show(context.getString(R.string.worldbook_import_failed), AppSnackbarType.Error)
+            snackbarState.show(importFailedText, AppSnackbarType.Error)
         },
     )
 }

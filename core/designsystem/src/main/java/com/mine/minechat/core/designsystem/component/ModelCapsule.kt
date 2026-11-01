@@ -62,9 +62,13 @@ fun ModelCapsule(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
-                BrandIcon(
+                EntityIcon(
                     name = modelName,
-                    modifier = Modifier.size(ModelCapsuleIconSize),
+                    type = BrandIconType.Model,
+                    style = EntityIconStyle(
+                        size = ModelCapsuleIconSize,
+                        contentSize = ModelCapsuleIconSize,
+                    ),
                 )
                 Text(
                     text = modelName,

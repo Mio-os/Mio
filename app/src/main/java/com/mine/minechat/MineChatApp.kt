@@ -3,8 +3,10 @@ package com.mine.minechat
 import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.os.Bundle
+import android.os.StrictMode
 import android.util.Log
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
@@ -16,11 +18,13 @@ import coil3.gif.GifDecoder
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.svg.SvgDecoder
 import com.mine.minechat.core.backup.BackupPaths
+import com.mine.minechat.core.backup.RestoreFiles
 import com.mine.minechat.core.backup.RestoreReconciler
 import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
 import com.mine.minechat.core.domain.debug.HttpCaptureGate
 import com.mine.minechat.core.domain.repository.AttachmentRepository
 import com.mine.minechat.core.domain.repository.SettingsRepository
+import com.mine.minechat.core.model.RestorePhase
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.core.model.log.ProbeGate
 import com.mine.minechat.core.repository.di.repositoryModule
@@ -61,6 +65,24 @@ class MineChatApp : Application() {
     override fun onCreate() {
         super.onCreate()
         if (!isMainProcess()) return
+        // P1-1 取证：只在 debuggable 构建（debug / strict 诊断型）装 StrictMode，release 零开销。
+        // 目的 = 把「主线程偷偷做磁盘 IO / 网络」的调用点连栈打出来（logcat tag = StrictMode）。
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            StrictMode.setThreadPolicy(
+                StrictMode.ThreadPolicy.Builder()
+                    .detectDiskReads()
+                    .detectDiskWrites()
+                    .detectNetwork()
+                    .penaltyLog()
+                    .build(),
+            )
+            StrictMode.setVmPolicy(
+                StrictMode.VmPolicy.Builder()
+                    .detectLeakedClosableObjects()
+                    .penaltyLog()
+                    .build(),
+            )
+        }
         // 日志汇点最先装配：此后全仓 MineLog 的预期内失败都落 android.util.Log。
         // 位置必须在 startKoin 之前——启动装配自身也属「可能打日志的动作」。
         // 缺省 sink 是空实现，未装配时日志静默丢弃（JVM 单测零副作用）。
@@ -86,18 +108,27 @@ class MineChatApp : Application() {
                 "RichPerf",   // 正文构建/富内容测量（BodyBuildProbe 汇总行）
             ).forEach(MineLog::silence)
         }
-        // 数据恢复对账：必须在 Koin / Room / DataStore 之前，只做文件 rename/delete；
-        // 上次恢复若在 APPLYING 中断，这里逆序回滚到完整旧态。
-        runCatching {
-            RestoreReconciler(
-                BackupPaths(
-                    filesDir = filesDir,
-                    databasesDir = getDatabasePath(BackupPaths.MAIN_DB).parentFile
-                        ?: File(filesDir.parentFile, "databases"),
-                    sharedPrefsDir = File(filesDir.parentFile, "shared_prefs"),
-                ),
-            ).reconcile()
-        }.onFailure { MineLog.e("RestoreReconciler", "启动对账失败", it) }
+        // 数据恢复对账：APPLYING / ROLLBACK_READY 动的是活库，必须在 Room 开库之前完成；
+        // 但「删副本」这类重活不能占着主线程——恢复完整量数据后首启会同步 deleteRecursively
+        // 整棵 .restore/.rollback 树（三库副本 + 全量附件），千级文件可达数秒，直接顶 ANR 线。
+        // 分流：APPLYING / ROLLBACK_READY = 活库半换状态 ⇒ 同步（罕见：仅恢复中途崩溃）；
+        //       其余（null / PREPARED / COMMITTED）= 只动副本、不碰活库 ⇒ 丢 IO，主线程立刻画首帧。
+        val restorePaths = BackupPaths(
+            filesDir = filesDir,
+            databasesDir = getDatabasePath(BackupPaths.MAIN_DB).parentFile
+                ?: File(filesDir.parentFile, "databases"),
+            sharedPrefsDir = File(filesDir.parentFile, "shared_prefs"),
+        )
+        val reconciler = RestoreReconciler(restorePaths)
+        when (RestoreFiles.readState(restorePaths)?.phase) {
+            RestorePhase.APPLYING, RestorePhase.ROLLBACK_READY ->
+                runCatching { reconciler.reconcile() }
+                    .onFailure { MineLog.e("RestoreReconciler", "启动对账失败（同步回滚）", it) }
+            else -> appScope.launch {
+                runCatching { reconciler.reconcile() }
+                    .onFailure { MineLog.e("RestoreReconciler", "启动对账失败（后台清理）", it) }
+            }
+        }
         // Koin 先起：下面的 Coil 装配要按类型取共享 OkHttp 客户端（取不到就该在启动时炸，而不是首次加载图片时才炸）
         startKoin {
             androidContext(this@MineChatApp)

@@ -4,8 +4,12 @@ import com.mine.minechat.core.database.dao.AssistantDao
 import com.mine.minechat.core.database.dao.ProviderDao
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.domain.repository.ProviderRepository
+import com.mine.minechat.core.repository.security.ApiKeyCipher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 class ProviderRepositoryImpl(
     private val providerDao: ProviderDao,
@@ -13,21 +17,27 @@ class ProviderRepositoryImpl(
     private val assistantDao: AssistantDao,
     /** 事务边界（生产装配点传 [RoomTransactionRunner]）：级联删除与清扫不可分离，见 [delete]。 */
     private val tx: TransactionRunner,
+    /** api_key 落盘编解码（Keystore AES-GCM）；域模型始终是明文。 */
+    private val cipher: ApiKeyCipher,
 ) : ProviderRepository {
 
     override val providers: Flow<List<Provider>> =
-        providerDao.observeAll().map { list -> list.map { it.toDomain() } }
+        providerDao.observeAll()
+            .map { list -> list.map { it.toDomain(cipher) } }
+            // Keystore 解密是 binder 调用，不能落在主线程（UI/VM 直接 collect 这条流）
+            .flowOn(Dispatchers.IO)
 
-    override suspend fun getById(id: String): Provider? =
-        providerDao.getById(id)?.toDomain()
+    override suspend fun getById(id: String): Provider? = withContext(Dispatchers.IO) {
+        providerDao.getById(id)?.toDomain(cipher)
+    }
 
-    override suspend fun upsert(provider: Provider) {
+    override suspend fun upsert(provider: Provider) = withContext(Dispatchers.IO) {
         // 位置（sort_order）是存储侧概念：upsert 绝不改动已有行的位置（否则 toggle/编辑把 sort_order 抹成 0
         // 会触发「禁用后自己换位置」）；改位置只走 reorder。
         // 已有行 → 保留原 sort_order；新行 → 追加到末尾（max+1，空表给 0）。
         val sortOrder = providerDao.getById(provider.id)?.sortOrder
             ?: ((providerDao.maxSortOrder() ?: -1) + 1)
-        providerDao.upsert(provider.toEntity().copy(sortOrder = sortOrder))
+        providerDao.upsert(provider.toEntity(cipher).copy(sortOrder = sortOrder))
     }
 
     /**

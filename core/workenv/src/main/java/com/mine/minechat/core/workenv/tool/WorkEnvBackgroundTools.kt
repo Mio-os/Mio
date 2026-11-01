@@ -78,7 +78,11 @@ class WorkEnvBgRunTool(
                 val job = ctx.engine.bgJobs.start(
                     envId = root.envId,
                     command = command,
-                    outputFile = { id -> File(root.dir, "bg/$id.log") },
+                    outputFile = { id ->
+                        // 后台日志永远落工作区私有目录（外部工作根可能是 /sdcard，不该往用户存储写日志）
+                        val logRoot = ctx.engine.store.filesDirFor(root.envId) ?: root.dir
+                        File(logRoot, "bg/$id.log")
+                    },
                 ) {
                     // 独立通道（v1.1 硬约束）：不占会话锁、不建常驻会话 ⇒ 天然不被 TTL 收割
                     ctx.engine.shell.executeDetached(

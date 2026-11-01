@@ -1,7 +1,12 @@
 package com.mine.minechat.core.model
 
-/** 模型类型（对齐 MR ModelType）。 */
-enum class ModelType { CHAT, EMBEDDING, IMAGE, RERANK }
+/**
+ * 模型类型（对齐 MR ModelType，M5 起扩语音两档）。
+ *
+ * 类型是「能力」而不是「服务」：同一个 provider（连接+密钥）下可以并存 CHAT / EMBEDDING /
+ * RERANK / IMAGE / TTS / ASR 多行；`provider` 表不再按能力分家。
+ */
+enum class ModelType { CHAT, EMBEDDING, IMAGE, RERANK, TTS, ASR }
 
 /**
  * 模型**未手填**上下文窗口（[ModelInfo.contextTokens] == 0）时的生效默认值（用户令：
@@ -12,8 +17,8 @@ enum class ModelType { CHAT, EMBEDDING, IMAGE, RERANK }
  */
 const val DEFAULT_CONTEXT_TOKENS = 262_000
 
-/** 输入 / 输出模态。 */
-enum class Modality { TEXT, IMAGE }
+/** 输入 / 输出模态。AUDIO = 语音（TTS 输出 / ASR 输入）。 */
+enum class Modality { TEXT, IMAGE, AUDIO }
 
 /** 模型能力。 */
 enum class ModelAbility { TOOL, REASONING }
@@ -50,6 +55,22 @@ data class ModelInfo(
      * 见 `design/docs/上下文压缩实现.md`。
      */
     val contextTokens: Int = 0,
+    /**
+     * 模型级思考配置（请求体模板 / 档位表 / 选中档）；**null = 跟随该模型所属提供商类型的默认**
+     * （[ProviderType.defaultThinking]）。协议由模型归属的提供商决定，故一个模型只需一份。
+     *
+     * 消费点 = 请求体 `extraBody`（见 `ChatGenerationRunner`）；改动对使用该模型的所有会话**实时生效**，
+     * 不进入会话快照。非 CHAT 模型不使用本字段。
+     */
+    val thinking: ThinkingConfig? = null,
+    /**
+     * 能力私有参数 JSON（非 CHAT 用；空串 = 无）。
+     *
+     * 形状由 [type] 决定：TTS = `{protocol,path,voice,format,maxCharsPerSegment}`；
+     * ASR = `{protocol,path,language,prompt}`；未来 IMAGE/VIDEO 各放各的（size/steps/duration…）。
+     * **禁止放任何密钥/token**——秘密只准住 `provider.api_key`。
+     */
+    val capabilityConfig: String = "",
 ) {
     /**
      * 显示名唯一口径：[name] 空白回落 [wireId]。全项目模型名解析只准用本属性（消费点不得再各写回退链）；

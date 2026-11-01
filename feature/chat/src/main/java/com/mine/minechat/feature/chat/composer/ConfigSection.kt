@@ -20,14 +20,13 @@ import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.core.model.defaultThinking
-import com.mine.minechat.core.model.forTypeOrDefault
 import com.mine.minechat.feature.chat.R
 
 /**
- * 输入胶囊弹窗的配置区（附件区下方；**以后所有新配置项一律追加到这一区**；#47 快照制——
- * 全部值读**会话 config 生效快照**，写经分流〔会话快照 / 新聊天态直写助手〕）：
- *  - 思考：值显当前协议档名（快照 thinking）。**单击 = 档位弹窗直切**（即时写库不关弹窗）；
- *    **长按 = 右滑进「思考」详情页**（模板 / 档位表 / 选中位整包编辑本会话，见 [ThinkingDetailPage]）。
+ * 输入胶囊弹窗的配置区（附件区下方；**以后所有新配置项一律追加到这一区**）：
+ * 会话级值读**会话 config 生效快照**，写经分流〔会话快照 / 新聊天态直写助手〕；
+ * 思考是**模型级**例外：值读当前模型，点档位写回模型。
+ *  - 思考：值显当前**模型**的档名；单击弹档位窗，选中即写模型的 `thinking_config`。
  *  - 参数（原「采样」）：值显「温度 x · Top-p y」（null 显「关闭」），**单击直接右滑进详情页**
  *    （[ParamsDetailPage]，两个数字框，留空 = 关闭）。
  *  - 绑定：值 = **注入模式优先**（SIMPLE 显「绑定不生效」/ PRESET 显绑定来源短值），
@@ -43,11 +42,10 @@ import com.mine.minechat.feature.chat.R
 internal fun ConfigSection(
     /** 生效配置快照（#47：会话 config 优先，新聊天态回退助手当前值；null = 兜底展示）。 */
     config: SessionConfig?,
-    /** 当前生效协议；null = 协议未知 ⇒ 按 OpenAI 口径兜底。 */
-    providerType: ProviderType? = null,
-    onThinkingSelect: (Int) -> Unit,
-    /** 「思考」长按 → 右滑进详情页（模板 / 档位表 / 选中位整包编辑）。 */
-    onThinkingLongClick: () -> Unit = {},
+    /** 当前模型级思考配置（模型页拥有；聊天面板只读展示 + 快捷切档）。 */
+    thinking: ThinkingConfig,
+    /** 思考档位点选：写回当前模型（不是会话快照）。 */
+    onThinkingLevelSelect: (Int) -> Unit = {},
     /** 「参数」单击 → 右滑进温度 / Top-p 详情页。 */
     onParamsClick: () -> Unit = {},
     onBindingClick: () -> Unit,
@@ -65,9 +63,6 @@ internal fun ConfigSection(
     subagentCount: Int = 0,
     modifier: Modifier = Modifier,
 ) {
-    // 思考 = 快照里**当前协议那一份**（缺配置回退该协议默认；协议未知按 OpenAI 口径，与请求侧兜底同源）
-    val type = providerType ?: ProviderType.OpenAI
-    val thinking = config?.thinking?.forTypeOrDefault(type) ?: type.defaultThinking()
     var showThinkingDialog by rememberSaveable { mutableStateOf(false) }
     var showCompressDialog by rememberSaveable { mutableStateOf(false) }
 
@@ -77,7 +72,6 @@ internal fun ConfigSection(
         topP = config?.topP,
         config = config,
         onThinkingClick = { showThinkingDialog = true },
-        onThinkingLongClick = onThinkingLongClick,
         onSamplingClick = onParamsClick,
         onToolsClick = onToolsClick,
         onBindingClick = onBindingClick,
@@ -92,7 +86,7 @@ internal fun ConfigSection(
         ThinkingLevelDialog(
             labels = thinking.levels.map { it.label },
             selectedIndex = thinking.selectedIndex,
-            onSelect = onThinkingSelect,
+            onSelect = onThinkingLevelSelect,
             onDismiss = { showThinkingDialog = false },
         )
     }
@@ -119,8 +113,6 @@ private fun ConfigSectionPreview() {
         ) {
             ConfigSection(
                 config = SessionConfig(
-                    // 思考按协议各一份：这里给 OpenAI 那份，选中「高」档
-                    thinking = mapOf(ProviderType.OpenAI to ThinkingConfig(selectedIndex = 3)),
                     temperature = 0.7f,
                     topP = null,
                     presetId = "p1",
@@ -130,15 +122,13 @@ private fun ConfigSectionPreview() {
                     compressTriggerPercent = 75,
                     compressKeepPercent = 30,
                 ),
-                providerType = ProviderType.OpenAI,
-                onThinkingSelect = {},
+                thinking = ProviderType.OpenAI.defaultThinking().copy(selectedIndex = 3),
                 onBindingClick = {},
                 onToolsClick = {},
             )
             ConfigSection(
                 config = null,
-                providerType = ProviderType.Google,
-                onThinkingSelect = {},
+                thinking = ProviderType.Google.defaultThinking(),
                 onBindingClick = {},
                 onToolsClick = {},
             )

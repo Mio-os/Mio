@@ -40,5 +40,13 @@ data class ModelEntity(
     @ColumnInfo(name = "output_modalities") val outputModalities: String = "TEXT",
     val abilities: String = "",
     @ColumnInfo(name = "context_tokens", defaultValue = "0") val contextTokens: Int = 0,
+    /** 模型级思考配置 JSON（空串 = 跟随所属提供商类型默认）；非 CHAT 模型不写。 */
+    @ColumnInfo(name = "thinking_config", defaultValue = "") val thinkingConfig: String = "",
+    /**
+     * 能力私有参数 JSON（非 CHAT 用；空串 = 无）。形状由 [type] 决定：
+     * TTS/ASR 放 protocol/path/voice/format/language 等；未来 IMAGE/VIDEO 放各自参数。
+     * **禁止放密钥/token**——秘密只住 `provider.api_key`。
+     */
+    @ColumnInfo(name = "capability_config", defaultValue = "") val capabilityConfig: String = "",
     val enabled: Boolean = true,
 )

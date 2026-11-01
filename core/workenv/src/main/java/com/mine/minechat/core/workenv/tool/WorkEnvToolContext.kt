@@ -5,7 +5,9 @@ import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.session.resolveSessionRuntime
 import com.mine.minechat.core.model.ToolResultContent
+import com.mine.minechat.core.model.WorkEnvExtension
 import com.mine.minechat.core.workenv.WorkEnvEngine
+import com.mine.minechat.core.workenv.filecore.RootResolver
 import com.mine.minechat.core.workenv.filecore.WorkEnvFileException
 import com.mine.minechat.core.workenv.linuxenv.WorkEnvShellException
 import kotlinx.coroutines.CancellationException
@@ -32,8 +34,16 @@ class WorkEnvToolContext(
 
     /** 解析结果：Ok = 工作区文件根（meta.json 在根外，天然不可达，方案 D8）；Err = 现成可读错误。 */
     sealed interface Root {
-        /** [envId] 供 shell 工具执行与审批放行键消费（M2方案 §3.6），文件八件套不碰。 */
-        data class Ok(val envId: String, val dir: File, val envName: String) : Root
+        /** [envId] 供 shell 工具执行与审批放行键消费（M2方案 §3.6），文件八件套不碰。
+         * [dir] = workspace 根（M7 恒 files/）；[external] = 外部根（未开启/不可用 = null）。 */
+        data class Ok(
+            val envId: String,
+            val dir: File,
+            val envName: String,
+            val external: File? = null,
+            val externalError: String? = null,
+        ) : Root
+
         data class Err(val content: ToolResultContent) : Root
     }
 
@@ -45,12 +55,22 @@ class WorkEnvToolContext(
             return Root.Err(err("当前会话未绑定工作环境，请在会话工具设置的「本地工具」中绑定。"))
         }
         val env = engine.store.getById(workenvId)
-        val dir = engine.rootFor(workenvId)
-        if (env == null || dir == null) {
-            return Root.Err(err("绑定的工作环境已删除，请在会话工具设置中重新绑定。"))
-        }
-        return Root.Ok(workenvId, dir, env.name)
+            ?: return Root.Err(err("绑定的工作环境已删除，请在会话工具设置中重新绑定。"))
+        val roots = engine.roots(workenvId)
+            ?: return Root.Err(err("绑定的工作环境已删除，请在会话工具设置中重新绑定。"))
+        return Root.Ok(workenvId, roots.workspace, env.name, roots.external, roots.externalError)
     }
+
+    /** M7 双根路径解析：默认 workspace，`ext/...` 走外部；外部不可用 = 可读错误。 */
+    fun resolvePath(root: Root.Ok, raw: String): RootResolver.Resolved {
+        if (RootResolver.isExternal(raw) && root.external == null) {
+            throw WorkEnvFileException(root.externalError ?: "未开启外部目录（工作区详情 → 配置 → 工作区拓展）")
+        }
+        return RootResolver.resolve(root.dir, root.external, raw)
+    }
+
+    /** M6：读本区拓展配置（原生 shell 用；工作区不存在 = null）。 */
+    suspend fun extension(envId: String): WorkEnvExtension? = engine.store.extensionFor(envId)
 
     /** 失败态统一收敛。CancellationException 必须先重抛（catch 顺序契约对齐 ToolDispatcherImpl）。 */
     suspend fun run(block: suspend () -> ToolResultContent): ToolResultContent = try {

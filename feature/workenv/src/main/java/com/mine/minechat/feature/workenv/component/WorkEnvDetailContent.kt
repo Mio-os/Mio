@@ -47,6 +47,7 @@ internal fun WorkEnvDetailContent(
     onReinstallClick: () -> Unit,
     onInstallUrlChange: (String) -> Unit,
     onInstallConfirm: () -> Unit,
+    extensionActions: WorkEnvExtensionActions = WorkEnvExtensionActions(),
 ) {
     // 条目三点动作弹层的目标（页面内 UI 局部态：只在「文件页签点三点」与「弹层自身」之间流转）
     var fileMenuFor by remember { mutableStateOf<WorkEnvFileEntry?>(null) }
@@ -78,6 +79,7 @@ internal fun WorkEnvDetailContent(
             onReinstallClick = onReinstallClick,
                 onExportClick = onExportClick,
             onDeleteEnvRequest = onDeleteEnvRequest,
+            extensionActions = extensionActions,
         )
     }
     WorkEnvDetailOverlays(
@@ -118,6 +120,7 @@ private fun WorkEnvDetailTabBody(
     onReinstallClick: () -> Unit,
     onExportClick: () -> Unit,
     onDeleteEnvRequest: () -> Unit,
+    extensionActions: WorkEnvExtensionActions = WorkEnvExtensionActions(),
 ) {
     when (tab) {
         0 -> WorkEnvConfigTab(
@@ -125,6 +128,7 @@ private fun WorkEnvDetailTabBody(
             onInstallClick = onInstallClick,
             onReinstallClick = onReinstallClick,
             modifier = tabModifier,
+            extensionActions = extensionActions,
         )
         1 -> WorkEnvFilesTab(
             breadcrumb = uiState.breadcrumb,

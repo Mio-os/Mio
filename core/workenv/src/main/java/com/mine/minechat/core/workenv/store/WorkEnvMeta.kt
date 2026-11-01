@@ -1,6 +1,7 @@
 package com.mine.minechat.core.workenv.store
 
 import com.mine.minechat.core.model.WorkEnv
+import com.mine.minechat.core.model.WorkEnvExtension
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -22,7 +23,24 @@ data class WorkEnvMeta(
     val name: String,
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
-)
+    /** M6 工作区拓展：全文件访问开关（真实授权另查系统）。 */
+    val extGlobal: Boolean = false,
+    /** M6：原生 Android shell（危险模式；仅全局、无子集时有效）。 */
+    val extNativeShell: Boolean = false,
+    /** M6：SAF 目录授权 URI（`content://...`）。 */
+    val extTreeUri: String = "",
+    /** M6：子集真实路径；空 = 不限定。 */
+    val extPath: String = "",
+) {
+    /** 领域视图。 */
+    val extension: WorkEnvExtension
+        get() = WorkEnvExtension(
+            global = extGlobal,
+            nativeShell = extNativeShell,
+            treeUri = extTreeUri,
+            path = extPath,
+        )
+}
 
 /** meta.json 读写：损坏 = null 不抛（列表跳过、详情报「已损坏」）；写 = 临时文件 + 原子替换。 */
 object WorkEnvMetaIo {

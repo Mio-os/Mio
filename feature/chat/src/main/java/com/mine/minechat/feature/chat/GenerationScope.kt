@@ -1,9 +1,7 @@
 package com.mine.minechat.feature.chat
 
 import com.mine.minechat.core.model.Assistant
-import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.SessionConfig
-import com.mine.minechat.core.model.ThinkingConfig
 
 /**
  * 无头生成的作用域覆盖：
@@ -17,7 +15,6 @@ internal data class GenerationScope(
     val modelId: String? = null,
     val localTools: List<String>? = null,
     val enabledMcpTools: List<String>? = null,
-    val thinking: Map<ProviderType, ThinkingConfig>? = null,
 )
 
 /**
@@ -36,13 +33,6 @@ internal fun resolveMcpTools(
     sessionConfig: SessionConfig?,
     assistant: Assistant,
 ): List<String> = scope?.enabledMcpTools ?: sessionConfig?.enabledMcpTools ?: assistant.enabledMcpTools
-
-/** 思考档位同口径：无头 scope > 会话快照 > 助手当前值（空 Map = 会话显式关闭）。 */
-internal fun resolveThinking(
-    scope: GenerationScope?,
-    sessionConfig: SessionConfig?,
-    assistant: Assistant,
-): Map<ProviderType, ThinkingConfig> = scope?.thinking ?: sessionConfig?.thinking ?: assistant.thinking
 
 /**
  * 采样垫底那份：快照在场 = **快照说了算**——`temperature`/`topP`

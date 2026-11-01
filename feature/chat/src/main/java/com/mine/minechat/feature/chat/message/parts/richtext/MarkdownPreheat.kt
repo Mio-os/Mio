@@ -98,6 +98,39 @@ internal class MarkdownPreheat(
             }
         }
     }
+
+    /**
+     * 冷组合前的**可等待首帧窗**预热：只等首帧会组合的那一窗（[preheatWindowIndices]），
+     * 其余仍交 [preheat] 后台补——不阻写屏，但保证首帧是缓存命中，而不是主线程同步解析。
+     *
+     * 与 [preheatNow] 的区别：后者等整表（新聊天开场白，条数少）；本口只等视口窗（10 条量级：
+     * 冷缓存 10–50 ms、热缓存微秒级），供 [ChatSessionManager] 在写 uiState 前挂起等。
+     */
+    suspend fun preheatWindow(messages: List<ChatMessage>, anchor: Int?) {
+        if (messages.isEmpty()) return
+        val prefs = settingsRepo.preferenceSettings.first()
+        if (!prefs.markdown) return
+        val latex = prefs.latex
+        withContext(Dispatchers.Default) {
+            coroutineScope {
+                for (index in preheatWindowIndices(messages.size, anchor)) {
+                    ensureActive()
+                    launch {
+                        messages[index].parts.forEach { part ->
+                            when (part) {
+                                is ChatMessagePart.Text ->
+                                    if (part.content.isNotBlank()) parseToArtifactCached(part.content, latex)
+                                is ChatMessagePart.Summary -> parseToArtifactCached(part.content, latex)
+                                else -> Unit
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // 窗外其余消息仍后台补：窗内已入缓存，重复调用 = 命中直返。
+        preheat(messages, anchor)
+    }
 }
 
 /** 视口窗跨度：[anchor] 是 firstVisibleItemIndex（视口顶），可见体在其下方，留 [HEADROOM] 给向上露出。 */
@@ -119,4 +152,20 @@ internal fun preheatIndices(size: Int, anchor: Int?): List<Int> {
     val bottom = (anchor + VISIBLE_SPAN).coerceAtMost(size - 1)
     val top = (anchor - HEADROOM).coerceAtLeast(0)
     return (bottom downTo top).toList() + (size - 1 downTo 0).filter { it < top || it > bottom }
+}
+
+/**
+ * 首帧覆盖窗（[preheatWindow] 用，纯函数，JVM 单测见 MarkdownPreheatTest）：
+ *  - 有效锚 ⇒ 视口窗 `anchor + [VISIBLE_SPAN]` 往下到 `anchor - [HEADROOM]` 往上（与 [preheatIndices] 前缀同集）；
+ *  - 无效锚（null / 负数〔含 Bottom 哨兵〕/ 越界）⇒ 链尾一窗（初始视口在链尾）。
+ */
+internal fun preheatWindowIndices(size: Int, anchor: Int?): List<Int> {
+    if (size <= 0) return emptyList()
+    if (anchor == null || anchor < 0 || anchor >= size) {
+        val top = (size - VISIBLE_SPAN - HEADROOM).coerceAtLeast(0)
+        return (size - 1 downTo top).toList()
+    }
+    val bottom = (anchor + VISIBLE_SPAN).coerceAtMost(size - 1)
+    val top = (anchor - HEADROOM).coerceAtLeast(0)
+    return (bottom downTo top).toList()
 }

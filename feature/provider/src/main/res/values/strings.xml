@@ -9,19 +9,18 @@
     <string name="provider_create_cancel">取消</string>
     <string name="provider_state_disabled">已禁用</string>
     <string name="provider_enabled_label">启用提供商</string>
-    <string name="provider_type_openai">OpenAI Chat Completions</string>
-    <string name="provider_type_openai_responses">OpenAI Responses</string>
-    <string name="provider_type_google">Google Gemini</string>
+    <string name="provider_type_openai">OpenAI chat completions</string>
+    <string name="provider_type_openai_responses">OpenAI response</string>
+    <string name="provider_type_google">谷歌 Gemini</string>
     <string name="provider_type_claude">Anthropic Claude</string>
     <!-- 格式定型（2026-10-20）：创建即定型、配置页只读展示 -->
     <string name="provider_format_label">API 格式</string>
-    <string name="provider_format_fixed_hint">格式创建后不可更改（改格式 = 删除重建）</string>
-    <!-- 新建第一步：底部格式弹层（2026-10-31） -->
+    <!-- 新建第一步：底部格式弹层（2026-10-31）：只留名称 + 接口路径 -->
     <string name="provider_format_sheet_title">选择格式</string>
-    <string name="provider_format_subtitle_openai">/chat/completions · 通用兼容（硅基流动 / DeepSeek / Groq / 自建）</string>
-    <string name="provider_format_subtitle_responses">/responses · OpenAI 新接口（语义事件流）</string>
-    <string name="provider_format_subtitle_gemini">generativelanguage.googleapis.com · Gemini 原生协议</string>
-    <string name="provider_format_subtitle_claude">api.anthropic.com · Messages API</string>
+    <string name="provider_format_subtitle_openai">/chat/completions</string>
+    <string name="provider_format_subtitle_responses">/responses</string>
+    <string name="provider_format_subtitle_gemini">generativelanguage.googleapis.com</string>
+    <string name="provider_format_subtitle_claude">api.anthropic.com</string>
     <string name="provider_tab_config">配置</string>
     <string name="provider_tab_models">模型</string>
     <string name="provider_base_url_label">API 地址</string>
@@ -58,6 +57,25 @@
     <string name="model_discard_title">放弃修改？</string>
     <string name="model_discard_message">当前修改尚未保存，返回将丢弃。</string>
     <string name="model_discard_confirm">放弃</string>
+    <!-- 模型编辑页页签 / 思考字段（模型级） -->
+    <string name="model_tab_basic">基本配置</string>
+    <string name="model_tab_thinking">思考字段</string>
+    <string name="model_thinking_protocol">协议：%1$s（由提供商决定，只读）</string>
+    <string name="model_thinking_live_hint">保存后对使用此模型的所有会话立即生效</string>
+    <string name="model_thinking_non_chat">当前模型类型不是聊天模型，思考字段不参与请求；切回「聊天」后可编辑。</string>
+    <string name="model_thinking_template_section">请求体模板</string>
+    <string name="model_thinking_template_reset">重置模板</string>
+    <string name="model_thinking_template_hint">$think 占位符会替换为当前档位的值</string>
+    <string name="model_thinking_levels_section">档位映射</string>
+    <string name="model_thinking_levels_reset">重置默认</string>
+    <string name="model_thinking_level_add">+ 添加档位</string>
+    <string name="model_thinking_level_default_name">档位%1$d</string>
+    <string name="model_thinking_level_label_hint">名称</string>
+    <string name="model_thinking_level_value_hint">null</string>
+    <string name="model_thinking_level_delete">删除该档位</string>
+    <string name="model_thinking_select_section">当前档位</string>
+    <string name="model_thinking_preview_section">生成的请求体片段</string>
+    <string name="model_thinking_preview_hint">发送时合并进请求体；值为 null 的键不发送</string>
     <string name="model_picker_title">可用模型</string>
     <string name="model_picker_search_hint">搜索模型</string>
     <string name="model_picker_select_all">全选</string>

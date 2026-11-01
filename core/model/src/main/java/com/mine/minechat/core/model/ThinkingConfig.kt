@@ -6,15 +6,15 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /*
- * 思考（推理强度）配置：**按 API 协议各存一份**。
+ * 思考（推理强度）配置：**模型级一份**。
  *
- * 为什么按协议分家：三家「思考强度」的 wire 表示互不兼容——OpenAI 系顶层 `reasoning_effort`、
- * Gemini 是 `generationConfig.thinkingConfig.thinkingLevel`、Claude 是 `thinking.budget_tokens`。
- * 一份模板喂三家必然有一家 400（真机 400 实证：Gemini 收到顶层 `reasoning_effort`
- * 被 proto-JSON 解析器硬拒）。故默认模板 / 档位表 / 选中位三者一律按 [ProviderType] 各一份。
+ * 为什么只存一份：模型归属某个提供商，而提供商的 API 格式创建即定型 ⇒ 一个模型只可能走一种协议。
+ * 协议差异（OpenAI 顶层 `reasoning_effort` / Gemini `generationConfig.thinkingConfig` /
+ * Claude `thinking.*`）由 [ProviderType.defaultThinking] 的代码默认承担，不落成“一个模型存三份”。
  *
- * 存储口径：`assistant` 三列各存一份 JSON，**空串 = 未配置 = 跟随该协议默认**（不把默认烧进库，
- * 将来修正默认模板时存量助手自动跟随；先例 = `Provider.baseUrl` 的「缺省返回空串，运行时兜底」）。
+ * 存储口径：`model.thinking_config` 存 JSON，**空串/null = 未配置 = 跟随该协议默认**（不把默认烧进库，
+ * 将来修正默认模板时存量模型自动跟随；先例 = `Provider.baseUrl` 的「缺省返回空串，运行时兜底」）。
+ * 非 CHAT 模型不消费本配置。
  */
 
 /** OpenAI 兼容默认模板（对齐 design/demo/think_bodyreq.html 原型：顶层 `reasoning_effort` 键）。 */
@@ -184,22 +184,6 @@ fun ProviderType.defaultThinking(): ThinkingConfig = when (this) {
     ProviderType.Google -> ThinkingConfig(GOOGLE_THINKING_TEMPLATE, GOOGLE_THINKING_LEVELS, 0)
     ProviderType.Claude -> ThinkingConfig(CLAUDE_THINKING_TEMPLATE, CLAUDE_THINKING_LEVELS, 0)
 }
-
-/**
- * 取某协议的思考配置（**唯一读取入口**）：有配置用配置，缺键回退该协议默认。
- * 请求侧（注入 extraBody）与页面侧（显示模板/档位）都必须走这里——两处各自造默认必然不一致。
- */
-fun Map<ProviderType, ThinkingConfig>.forType(type: ProviderType): ThinkingConfig =
-    this[type] ?: type.defaultThinking()
-
-/**
- * 同上，但允许「协议未知」（未选模型 / 模型已删 / 提供商已删）：此时按 [ProviderType.OpenAI] 口径兜底。
- * 兜底只影响**页面展示与快捷写入**——请求侧协议未知时早在上游报「未选择模型」，走不到注入。
- *
- * ⚠ 独立函数名而非 [forType] 的可空重载：`ProviderType?` 擦除后与 `ProviderType` 同 JVM 签名，会编译失败。
- */
-fun Map<ProviderType, ThinkingConfig>.forTypeOrDefault(type: ProviderType?): ThinkingConfig =
-    forType(type ?: ProviderType.OpenAI)
 
 /**
  * 档位值 → JSON 字面量文本：trim 后为空 = `null`；非空 = 带引号字符串。

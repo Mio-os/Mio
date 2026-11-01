@@ -46,7 +46,6 @@ class AssistantModelConfigScreenLayoutTest {
                     assistantId = "a1",
                     viewModel = viewModel,
                     onBack = {},
-                    onThinkingClick = {},
                 )
             }
         }

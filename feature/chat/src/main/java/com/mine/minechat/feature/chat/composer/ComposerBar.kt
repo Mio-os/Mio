@@ -147,9 +147,8 @@ fun ComposerBar(
         show = showAttachSheet,
         onPicked = bindings.onAddAttachments,
         onDismiss = { showAttachSheet = false },
-        providerType = bindings.providerType,
-        onThinkingSelect = bindings.onThinkingSelect,
-        onThinkingConfigChange = bindings.onThinkingConfigChange,
+        thinking = bindings.thinking,
+        onThinkingLevelSelect = bindings.onThinkingLevelSelect,
         onCompressParamsChange = bindings.onCompressParamsChange,
         // 压缩模型：配置弹窗「模型」分区接入会话级入口
         compressModels = bindings.compressModels,

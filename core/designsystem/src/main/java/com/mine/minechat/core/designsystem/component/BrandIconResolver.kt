@@ -5,7 +5,8 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 品牌图标类别：决定到 assets/icons 的哪个子目录匹配、用哪套匹配规则。
- *  - [Provider] 提供商：按提供商名称匹配（正则 → 精确 → 别名 → 模糊子串容错，名称是用户自由起的多词文本）；
+ *  - [Provider] 提供商：按提供商名称做 **精确 slug + 人工别名** 匹配；名称是用户自由文本，**不做正则、不做模糊子串**，
+ *    未知一律回退首字母（`N` 不会再误中 `tencentcloud`）；
  *  - [Model] 模型：按模型 id **剔除最后一个 `/` 之前的内容**后的真实模型名匹配（`ms/deepseek-r1` → `deepseek-r1`；
  *    `/` 前是网关的溯源标签，不是模型本体），品牌正则 + 精确 + 别名，**不做模糊子串**（防 `phi` 误中 `pi`）；
  *  - [Tool] 工具：按工具注册名精确匹配（预留，搜索等工具图标）。
@@ -22,27 +23,75 @@ enum class BrandIconType(val dir: String) {
  */
 data class BrandAsset(val fileName: String, val silhouette: Boolean)
 
+/** 资产主题变体：`-on-light` / `-on-dark`（也兼容 `-light` / `-dark`）；base = 无后缀、两边通用的那份。 */
+internal enum class AssetTheme { Base, Light, Dark }
+
+internal data class AssetVariants(
+    val base: String? = null,
+    val light: String? = null,
+    val dark: String? = null,
+) {
+    fun forTheme(darkTheme: Boolean): String? =
+        if (darkTheme) dark ?: base else light ?: base
+}
+
+private class VariantBuilder {
+    var base: String? = null
+    var light: String? = null
+    var dark: String? = null
+
+    fun put(theme: AssetTheme, fileName: String) {
+        when (theme) {
+            AssetTheme.Base -> base = fileName
+            AssetTheme.Light -> light = fileName
+            AssetTheme.Dark -> dark = fileName
+        }
+    }
+
+    fun build() = AssetVariants(base, light, dark)
+}
+
+internal data class ParsedAssetName(val key: String, val theme: AssetTheme)
+
 /**
  * 品牌名 → 资产文件解析：按类别分别缓存 model / provider / tools 三个子目录的文件清单，
  * 各类别各走各的匹配链（见 [BrandIconType]），命中返回 [BrandAsset]，未命中返回 null（由上层兜底字母）。
- * 模型正则层对齐 MR `computeAIIconByName`：真实模型名（如 "gpt-4o"、"qwen-max"）命中各厂商关键词，
- * 让同一提供商下不同厂商的模型各显示各的品牌图标。
+ * Provider 只认精确 slug/别名；Model 才走有序品牌正则（对齐 MR `computeAIIconByName`：真实模型名
+ * "gpt-4o"、"qwen-max" 命中各厂商关键词），两者不共用模糊匹配。
  */
 object BrandIconResolver {
     @Volatile
-    private var cached: Map<BrandIconType, Map<String, String>>? = null
+    private var cached: Map<BrandIconType, Map<String, AssetVariants>>? = null
 
     /** 剪影判定缓存：assets 路径 → 是否剪影稿（每文件只读一次文本，之后零 IO）。 */
     private val silhouetteCache = ConcurrentHashMap<String, Boolean>()
 
-    private val aliases = mapOf(
-        "anthropic" to "claude",
+    /**
+     * 提供商/模型别名：只做**确定性**映射，不做子串。键/值都是 [normalize] 后的 slug；
+     * 资产不存在时视为未命中，继续走字母兜底。
+     */
+    internal val aliases = mapOf(
+        "claude" to "anthropic",
+        "anthropicclaude" to "anthropic",
         "googlegemini" to "gemini",
-        "google" to "gemini",
+        "tencent" to "tencentcloud",
+        "tencenthunyuan" to "hunyuan",
+        "openaicompatible" to "openai",
+        "aliyun" to "alibabacloud",
+        "阿里云" to "alibabacloud",
+        "腾讯云" to "tencentcloud",
+        "腾讯" to "tencentcloud",
+        "混元" to "hunyuan",
+        "baidu" to "baiducloud",
+        "百度" to "baiducloud",
+        "wenxin" to "baiducloud",
+        "ernie" to "baiducloud",
+        "huawei" to "huaweicloud",
+        "华为云" to "huaweicloud",
     )
 
-    fun resolve(context: Context, type: BrandIconType, name: String): BrandAsset? {
-        val fileName = resolveFileName(context, type, name) ?: return null
+    fun resolve(context: Context, type: BrandIconType, name: String, darkTheme: Boolean = false): BrandAsset? {
+        val fileName = resolveFileName(context, type, name, darkTheme) ?: return null
         return BrandAsset(fileName, silhouetteOf(context, type, fileName))
     }
 
@@ -53,18 +102,17 @@ object BrandIconResolver {
     }
 
     /** 命中即返回目录内文件名（不判剪影），未命中 null。 */
-    private fun resolveFileName(context: Context, type: BrandIconType, name: String): String? {
+    private fun resolveFileName(context: Context, type: BrandIconType, name: String, darkTheme: Boolean): String? {
         val map = cacheFor(context)[type].orEmpty()
         val key = normalize(name)
         if (key.isEmpty()) return null
+        fun fileFor(assetKey: String?): String? =
+            assetKey?.let { map[it]?.forTheme(darkTheme) }
 
         when (type) {
             BrandIconType.Provider -> {
-                // 提供商名是用户自由起的多词文本（如 "OpenAI Compatible"）：正则 → 精确 → 别名 → 模糊子串
-                matchBrand(name.lowercase())?.let { brand -> map[normalize(brand)]?.let { return it } }
-                map[key]?.let { return it }
-                aliases[key]?.let { alias -> map[alias]?.let { return it } }
-                return fuzzyContains(key, map)
+                // 提供商名是用户自由文本：只认精确 slug + 人工别名；未命中回退字母，绝不模糊猜测
+                return fileFor(providerIconKeyFor(key, map.keys))
             }
             BrandIconType.Model -> {
                 // 剔除最后一个 '/' 之前的内容：`ms/deepseek-r1` → `deepseek-r1`（'/ 前是网关溯源标签，非模型本体）
@@ -72,18 +120,28 @@ object BrandIconResolver {
                 val realKey = normalize(realName)
                 if (realKey.isEmpty()) return null
                 // 只做 正则 → 精确 → 别名；不做模糊子串（短品牌名会误伤，如 phi → pi）
-                matchBrand(realName.lowercase())?.let { brand -> map[normalize(brand)]?.let { return it } }
-                map[realKey]?.let { return it }
-                aliases[realKey]?.let { alias -> map[alias]?.let { return it } }
+                matchBrand(realName.lowercase())?.let { brand -> fileFor(normalize(brand))?.let { return it } }
+                fileFor(realKey)?.let { return it }
+                fileFor(aliases[realKey])?.let { return it }
                 return null
             }
             BrandIconType.Tool -> {
                 // 工具名是代码注册的固定标识：精确 + 别名即够
-                map[key]?.let { return it }
-                aliases[key]?.let { alias -> map[alias]?.let { return it } }
+                fileFor(key)?.let { return it }
+                fileFor(aliases[key])?.let { return it }
                 return null
             }
         }
+    }
+
+    /**
+     * 提供商图标键：精确 slug 优先，其次人工别名；两者都不在资产清单 = 未命中（回退首字母）。
+     * 纯函数，JVM 可测；禁止在这里加任何模糊/子串/最长匹配。
+     */
+    internal fun providerIconKeyFor(key: String, availableKeys: Set<String>): String? {
+        if (key in availableKeys) return key
+        aliases[key]?.takeIf { it in availableKeys }?.let { return it }
+        return null
     }
 
     /**
@@ -98,18 +156,6 @@ object BrandIconResolver {
         }.getOrDefault(false)
         silhouetteCache[path] = value
         return value
-    }
-
-    /** 模糊：文件名与查询名相互包含，取最长者（提供商名容错用，如 "OpenAI Compatible" → openai）。 */
-    private fun fuzzyContains(key: String, map: Map<String, String>): String? {
-        var best: Map.Entry<String, String>? = null
-        for (entry in map.entries) {
-            val k = entry.key
-            if (k.isNotEmpty() && (k in key || key in k)) {
-                if (best == null || k.length > best.key.length) best = entry
-            }
-        }
-        return best?.value
     }
 
     /** 返回品牌对应的资产文件名基名（如 "claude" / "openai"），未命中返回 null；按 MR 顺序，靠前者更具体。 */
@@ -189,27 +235,41 @@ object BrandIconResolver {
     private val BRAND_CLOUDFLARE = Regex("cloudflare")
     private val BRAND_AGNES = Regex("agnes")
 
-    private fun cacheFor(context: Context): Map<BrandIconType, Map<String, String>> =
+    private fun cacheFor(context: Context): Map<BrandIconType, Map<String, AssetVariants>> =
         cached ?: load(context).also { cached = it }
 
-    private fun load(context: Context): Map<BrandIconType, Map<String, String>> =
+    private fun load(context: Context): Map<BrandIconType, Map<String, AssetVariants>> =
         BrandIconType.entries.associateWith { type -> scanDir(context, "icons/${type.dir}") }
 
     /**
-     * 扫描单个子目录：文件名（去 `.svg`、去历史遗留 `-color` 后缀）归一化为 key → 完整文件名。
-     * 兼容说明：`-color` 后缀**不参与任何渲染决策**（着色由文件内容判定，见 [isSilhouetteSvg]），
-     * 这里剥掉只是让 `x.svg` 与 `x-color.svg` 归一成同一个 key；现存文件里没有这种重名对，此剥离为空转。
+     * 扫描单个子目录：`slug[-color][-on-light|-on-dark|-light|-dark].svg` 归并为 key → 主题变体。
+     * - 无主题后缀 = base（两边通用的单色/彩色图）；
+     * - 主题后缀 = 只给对应背景用，**不参与动态注入**（内容若仍是 currentColor，仍按剪影着色）；
+     * - `-color` 只是历史命名后缀，不参与决策。
      */
-    private fun scanDir(context: Context, dir: String): Map<String, String> {
+    private fun scanDir(context: Context, dir: String): Map<String, AssetVariants> {
         val files = runCatching { context.assets.list(dir)?.toList() }.getOrNull().orEmpty()
-        val map = HashMap<String, String>()
+        val map = HashMap<String, VariantBuilder>()
         for (file in files) {
             if (!file.endsWith(".svg")) continue
-            val key = normalize(file.removeSuffix(".svg").removeSuffix("-color"))
-            if (key.isEmpty()) continue
-            map[key] = file
+            val parsed = parseAssetName(file) ?: continue
+            map.getOrPut(parsed.key) { VariantBuilder() }.put(parsed.theme, file)
         }
-        return map
+        return map.mapValues { (_, builder) -> builder.build() }
+    }
+
+    internal fun parseAssetName(file: String): ParsedAssetName? {
+        var stem = file.removeSuffix(".svg")
+        val theme = when {
+            stem.endsWith("-on-light") -> AssetTheme.Light.also { stem = stem.removeSuffix("-on-light") }
+            stem.endsWith("-on-dark") -> AssetTheme.Dark.also { stem = stem.removeSuffix("-on-dark") }
+            stem.endsWith("-light") -> AssetTheme.Light.also { stem = stem.removeSuffix("-light") }
+            stem.endsWith("-dark") -> AssetTheme.Dark.also { stem = stem.removeSuffix("-dark") }
+            else -> AssetTheme.Base
+        }
+        stem = stem.removeSuffix("-color")
+        val key = normalize(stem)
+        return if (key.isEmpty()) null else ParsedAssetName(key, theme)
     }
 
     private fun normalize(raw: String): String = raw.lowercase().filter { it.isLetterOrDigit() }

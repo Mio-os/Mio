@@ -52,7 +52,8 @@ class WorkEnvDeleteFileTool(
                 is WorkEnvToolContext.Root.Err -> root.content
                 is WorkEnvToolContext.Root.Ok -> {
                     val path = str(arguments, "path") ?: return@run err("缺少路径参数 path。")
-                    val count = FileOps.delete(root.dir, path)
+                    val resolved = ctx.resolvePath(root, path)
+                    val count = FileOps.delete(resolved.root, resolved.rel)
                     ok(if (count > 1) "已删除 $path（含 $count 个条目）" else "已删除 $path")
                 }
             }
@@ -108,7 +109,12 @@ class WorkEnvMoveFileTool(
                     val source = str(arguments, "source") ?: return@run err("缺少源路径参数 source。")
                     val destination = str(arguments, "destination")
                         ?: return@run err("缺少目标路径参数 destination。")
-                    FileOps.move(root.dir, source, destination)
+                    val src = ctx.resolvePath(root, source)
+                    val dst = ctx.resolvePath(root, destination)
+                    if (src.external != dst.external) {
+                        return@run err("暂不支持跨根移动（workspace ↔ ext）；请先复制到目标根再删除源文件。")
+                    }
+                    FileOps.move(src.root, src.rel, dst.rel)
                     ok("已移动：$source → $destination")
                 }
             }

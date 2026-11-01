@@ -21,12 +21,13 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
 /**
  * 单选候选项行：
- * 行首首字圆头像（[AvatarCircle]）+ 名称（可选副标题）+ 行尾 [RadioButton] 单选圆圈
+ * 行首统一 [EntityIcon] + 名称（可选副标题）+ 行尾 [RadioButton] 单选圆圈
  * （选中 = 圆圈中心标记，非对勾）。整行可点，[onClick] 的提交语义由调用方
  * 自定义——点行暂选后「确定」提交（Tavern 绑定）或点选即生效（本地工具绑定）皆适用。
  *
  * [subtitle] 非空时名称下方补一行灰字（如协议名后面的端点说明）——用于「两个选项名字很像、
- * 必须解释差异」的场合（OpenAI Chat Completions vs OpenAI Responses）。
+ * 必须解释差异」的场合（OpenAI chat completions vs OpenAI response）。
+ * [icon] 可选图标配置；不传 = 名称首字 + SurfaceBright 头像底（保持原 AvatarCircle 观感）。
  */
 @Composable
 fun EntityOptionRow(
@@ -35,6 +36,8 @@ fun EntityOptionRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    /** 可选图标配置；不传 = 名称首字 + SurfaceBright 头像底。 */
+    icon: EntityIconSpec? = null,
 ) {
     Row(
         modifier = modifier
@@ -45,10 +48,19 @@ fun EntityOptionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Dimens.spacingM),
     ) {
-        AvatarCircle(
-            text = name.trim().take(1).ifBlank { "?" },
-            size = Dimens.entityOptionRowAvatarSize,
-        )
+        if (icon != null) {
+            EntityIcon(
+                name = icon.name,
+                image = icon.image,
+                type = icon.type,
+                style = icon.style,
+            )
+        } else {
+            EntityIcon(
+                name = name,
+                style = entityAvatarStyle(Dimens.entityOptionRowAvatarSize),
+            )
+        }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = name,

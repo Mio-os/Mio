@@ -12,12 +12,6 @@ import com.mine.minechat.core.model.COMPRESS_TRIGGER_PERCENT_OFF
 import com.mine.minechat.core.model.DEFAULT_COMPRESS_TRIGGER_PERCENT
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.Provider
-import com.mine.minechat.core.model.ProviderType
-import com.mine.minechat.core.model.ThinkingConfig
-import com.mine.minechat.core.model.ThinkingLevel
-import com.mine.minechat.core.model.defaultThinking
-import com.mine.minechat.core.model.forType
-import com.mine.minechat.core.model.providerTypeOf
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -33,7 +27,7 @@ import kotlinx.coroutines.launch
 class AssistantEditViewModel(
     private val assistantRepo: AssistantRepository,
     private val modelRepo: ModelRepository,
-    /** 思考子页要按「助手绑定模型所属协议」取那一份配置（协议解析走 providerRepo）。 */
+    /** 提供商只读清单（页面级展示保留；思考已下沉到模型页，不再参与写路径）。 */
     private val providerRepo: ProviderRepository,
 ) : ViewModel() {
 
@@ -150,70 +144,4 @@ class AssistantEditViewModel(
     fun onBackgroundOpacityChange(value: Float) = update { it.copy(backgroundOpacity = value) }
     fun onAvatarChange(value: String) = update { it.copy(avatar = value) }
 
-    // ---- 思考 ----
-    // 三家「思考强度」的 wire 表示互不兼容（OpenAI 顶层 reasoning_effort / Gemini generationConfig.thinkingConfig /
-    // Claude thinking.*），故模板、档位表、选中位三者一律按协议分家；三页签各编各的，请求时按当前模型协议取。
-
-    /**
-     * 改某协议的思考配置；**只在该份内容与协议默认不同时才落库**（相等 ⇒ 从 Map 摘掉该键 = 存空列）。
-     * 这条「等于默认就删键」是**存量助手自动跟随默认演进**的唯一保证（先例 = Provider.baseUrl 的空串口径）；
-     * 若改成无条件写回，用户点一下「重置模板」就会把该协议默认冻结进库，日后修默认不再生效。
-     */
-    private fun updateThinking(type: ProviderType, transform: (ThinkingConfig) -> ThinkingConfig) =
-        update { assistant ->
-            val updated = transform(assistant.thinking.forType(type))
-            val map = assistant.thinking.toMutableMap()
-            if (updated == type.defaultThinking()) map.remove(type) else map[type] = updated
-            assistant.copy(thinking = map)
-        }
-
-    fun onThinkingTemplateChange(type: ProviderType, value: String) =
-        updateThinking(type) { it.copy(template = value) }
-
-    /** 重置模板 = 回到**该协议**默认模板（不是 OpenAI 那份，见 [ProviderType.defaultThinking]）。 */
-    fun onThinkingTemplateReset(type: ProviderType) =
-        updateThinking(type) { it.copy(template = type.defaultThinking().template) }
-
-    fun onThinkingLevelLabelChange(type: ProviderType, index: Int, value: String) =
-        updateThinking(type) { it.withLevel(index) { level -> level.copy(label = value) } }
-
-    fun onThinkingLevelValueChange(type: ProviderType, index: Int, value: String) =
-        updateThinking(type) { it.withLevel(index) { level -> level.copy(value = value) } }
-
-    /** 添加档位：追加一个空值档（= null）并选中它；[label] 由 UI 传本地化默认名（「档位N」）。 */
-    fun onThinkingAddLevel(type: ProviderType, label: String) = updateThinking(type) { cfg ->
-        val levels = cfg.levels + ThinkingLevel(label, "")
-        cfg.copy(levels = levels, selectedIndex = levels.lastIndex)
-    }
-
-    /** 删除档位：仅剩 1 档时不动（UI 层负责 shake 拒绝提示）；删除后修正选中下标（对齐原型 removeItem）。 */
-    fun onThinkingDeleteLevel(type: ProviderType, index: Int) = updateThinking(type) { cfg ->
-        if (cfg.levels.size <= 1 || index !in cfg.levels.indices) return@updateThinking cfg
-        val levels = cfg.levels.filterIndexed { i, _ -> i != index }
-        val selected = when {
-            cfg.selectedIndex >= levels.size -> levels.lastIndex
-            index < cfg.selectedIndex -> cfg.selectedIndex - 1
-            else -> cfg.selectedIndex
-        }
-        cfg.copy(levels = levels, selectedIndex = selected)
-    }
-
-    /** 档位重置为**该协议**默认档位表（模板不动）；选中回 0（各协议默认档 = 不发送强度键）。 */
-    fun onThinkingLevelsReset(type: ProviderType) = updateThinking(type) {
-        it.copy(levels = type.defaultThinking().levels, selectedIndex = 0)
-    }
-
-    /** 切换当前档位（滑条拖动会高频回调，同值早退避免重复落库）。 */
-    fun onThinkingSelect(type: ProviderType, index: Int) = updateThinking(type) { cfg ->
-        val clamped = index.coerceIn(0, cfg.levels.lastIndex)
-        if (clamped == cfg.selectedIndex) cfg else cfg.copy(selectedIndex = clamped)
-    }
-
-    /** 改指定下标的档位（越界不动）。 */
-    private fun ThinkingConfig.withLevel(
-        index: Int,
-        transform: (ThinkingLevel) -> ThinkingLevel,
-    ): ThinkingConfig =
-        if (index !in levels.indices) this
-        else copy(levels = levels.toMutableList().also { it[index] = transform(it[index]) })
 }

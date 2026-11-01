@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -38,6 +39,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.model.log.MineLog
+import com.mine.minechat.core.model.log.ProbeGate
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.message.parts.LocalMessageSurfaceVisible
 import com.mine.minechat.feature.chat.message.parts.richtext.MarkdownCodeBlock
@@ -45,20 +47,13 @@ import dev.chrisbanes.haze.HazeState
 
 /**
  * 富内容**快照卡容器**（方案 §3.4 双层结构之列表层——零活 WebView）：
- * 状态机 = Ready ⇒ 快照面（[SnapshotFace]）；**Pending/Rendering ⇒ 粘性上一版快照**（流式期新代次
- * 不闪回代码文本，）；**首次无快照 ⇒ 中性占位面（[RichPendingFace]，台账 #36 落地）**；
- * Failed ⇒ 源码卡（[MarkdownCodeBlock]，失败定格 = 源码正面 + 翻面复制，D18 降级链一字不差）；
- * 流式挂起期 ⇒ 源码卡（直播模型正在敲的代码）。换卡（占位/源码→快照）= 一次性结构替换，
- * 高度突变由气泡层 animateContentSize + 落位补偿兜（坑点 #9，验收专项归 T6/T8）。
+ * Ready ⇒ 快照面；Pending/Rendering ⇒ 粘性上一版快照；首次无快照 ⇒ 中性占位面；
+ * Failed ⇒ 源码卡（D18 降级链）；流式挂起 ⇒ 源码卡。换卡高度突变由气泡层 animateContentSize 兜。
  *
- * 请求纪律：卡组合即 `request`（幂等——settle 去抖在协调器，内容不稳定永不入队）；spec 键 =
- * 块 + 内容 + 宽（[BoxWithConstraints] 实测）+ 主题暗（M1 themeStamp = dark/light）。
- * **离屏不取消**（方案 §3.3：取消触发 = 删消息/重生成/切会话，归宿主 T6；滚动回位走缓存命中）。
- * 激活双入口（长按快照面 + 右上展开钮）读 [LocalRichContentActivator]（宿主 T6 装配；
- * null = 未装配 ⇒ 不露出）。
+ * 请求纪律：卡组合即 `request`（幂等，去抖在协调器）；spec 键 = 块 + 内容 + 宽（[BoxWithConstraints] 实测）+ 主题暗。
+ * 离屏不取消（取消归宿主 T6，滚动回位走缓存命中）；激活双入口读 [LocalRichContentActivator]。
  *
- * 卡顿取证埋点触发 300 行硬门 ⇒ **面**（[RasterSnapshot]/[SvgSnapshot]）
- * 平移至 `RichSnapshotFaces.kt`；本文件只留「请求纪律 + 粘性面 + 分派 + [SnapshotFace] 壳」。
+ * 卡顿取证埋点触发 300 行硬门 ⇒ **面**（[RasterSnapshot]/[SvgSnapshot]）平移至 `RichSnapshotFaces.kt`。
  */
 @Composable
 internal fun RichContentBlockCard(
@@ -84,18 +79,19 @@ internal fun RichContentBlockCard(
         val state by coordinator.stateFor(blockId).collectAsState()
         // TODO(debug) 复现诊断（结案后移除）：入队一行（per spec 一次）+ 状态转移一行（Failed 带原因——三条症状归因主证）
         LaunchedEffect(blockId) {
+            if (!ProbeGate.ON) return@LaunchedEffect
             coordinator.stateFor(blockId).collect { st ->
                 val detail = (st as? RichBlockState.Failed)?.let { "(${it.reason})" } ?: ""
                 MineLog.w("RichRepro", "状态: ${blockId.key} → ${st::class.simpleName}$detail")
             }
         }
-        // 首渲成型信号：本块属流式生成中的消息 ⇒ 挂起首渲——settle 去抖是弱代理
-        // （模型块间停顿 > 窗口即泄半成品渲染，真机实证 3 秒渲 6 版），流结束（Done → generating
-        // 翻 false → 本键变更）才一次性渲完整块。挂起期源码卡照常显示（粘性面同理兜旧快照）。
+        // 首渲成型信号：流式消息挂起首渲，流结束才一次性渲完整块（去抖是弱代理）；挂起期照常显示源码卡。
         val streaming = LocalRichStreamingMessageId.current == blockId.messageId
         LaunchedEffect(spec, streaming) {
             if (streaming) return@LaunchedEffect
-            MineLog.w("RichRepro", "入队: ${blockId.key} lang=$language len=${code.length} w=$widthPx rev=${spec.revision.hashCode()}")
+            if (ProbeGate.ON) {
+                MineLog.w("RichRepro", "入队: ${blockId.key} lang=$language len=${code.length} w=$widthPx rev=${spec.revision.hashCode()}")
+            }
             coordinator.request(spec)
         }
         // 粘性快照面：同 blockId 新代次到访（Pending/Rendering）不回落源码卡——
@@ -113,17 +109,20 @@ internal fun RichContentBlockCard(
             else -> Unit
         }
         val facePayload = livePayload ?: sticky.payload
-        // TODO(debug) 取证网（结案后删）：每帧卡面分支 + 三态真值。
-        run {
-            val face = when {
-                facePayload != null -> "快照"
-                state is RichBlockState.Failed || streaming -> "源码"
-                else -> "挂起"
+        // TODO(debug) 取证网（结案后删）：每帧卡面分支 + 三态真值。——**只在探针开启时打**，
+        // 否则每次重组都要拼字符串（滚动热路径分配）；组合期副作用也挪到 SideEffect。
+        SideEffect {
+            if (ProbeGate.ON) {
+                val face = when {
+                    facePayload != null -> "快照"
+                    state is RichBlockState.Failed || streaming -> "源码"
+                    else -> "挂起"
+                }
+                MineLog.w(
+                    "RichRepro",
+                    "卡面: $face live=${livePayload != null} 粘=${sticky.payload != null} 态=${state::class.simpleName}",
+                )
             }
-            MineLog.w(
-                "RichRepro",
-                "卡面: $face live=${livePayload != null} 粘=${sticky.payload != null} 态=${state::class.simpleName}",
-            )
         }
         // 左上复制钮：快照面 = 图像，块源码在面内零可达——复制的 code 取自
         // 显示层变换后的 parts（渲染管线同源；皮不落库但块源码在卡即所得），静默复制对齐房规
@@ -232,17 +231,22 @@ private fun SnapshotFace(
     // 就绪过（无旧比值）才用 4:3 中性（夜四「全屏空盒」防线仍守：盒里无图不高张）。
     var heldRatio by remember { mutableFloatStateOf(-1f) } // -1 = 本卡从未就绪过
     val readyRatio = payload.aspectRatio.takeIf { it > 0f } ?: (4f / 3f)
-    if (bitmapReady) heldRatio = readyRatio // 就绪即记（值收敛，写同值无环）
+    // 组合期不写状态（P1-6）：就绪比值记到 SideEffect；当帧 target 直接取 readyRatio，视觉不变。
+    SideEffect { if (bitmapReady) heldRatio = readyRatio }
     val targetRatio = when {
         bitmapReady -> readyRatio
         heldRatio > 0f -> heldRatio
         else -> 4f / 3f
     }
-    // TODO(debug) 取证网（结案后删）：快照面每帧三态，钉 +2964 爬回的真起点。
-    MineLog.w(
-        "RichRepro",
-        "快照面: r=${raster?.size ?: -1} 就绪=$bitmapReady 持比=$heldRatio 目比=$targetRatio",
-    )
+    // TODO(debug) 取证网（结案后删）：快照面三态（仅探针开启时打，且不占组合期）。
+    SideEffect {
+        if (ProbeGate.ON) {
+            MineLog.w(
+                "RichRepro",
+                "快照面: r=${raster?.size ?: -1} 就绪=$bitmapReady 持比=$heldRatio 目比=$targetRatio",
+            )
+        }
+    }
     val ratio by animateFloatAsState(targetValue = targetRatio, animationSpec = tween(RichRatioSwapMillis), label = "richRatio")
     // 富内容面不走 surfaceStylePack 收口（裸 border/background），故在此单独读「显示消息气泡」门
     val surfaceVisible = LocalMessageSurfaceVisible.current
@@ -254,7 +258,7 @@ private fun SnapshotFace(
             .onGloballyPositioned {
                 if (it.size.height != cardH) {
                     cardH = it.size.height
-                    MineLog.w("RichRepro", "卡高: ${it.size.height} 比值=$ratio")
+                    if (ProbeGate.ON) MineLog.w("RichRepro", "卡高: ${it.size.height} 比值=$ratio")
                 }
             }
             .then(if (surfaceVisible) Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, contour) else Modifier)

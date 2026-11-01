@@ -60,7 +60,11 @@ class ModelRepositoryImpl(
         val id = model.id.ifBlank {
             modelDao.findIdByWire(model.providerId, model.wireId) ?: UUID.randomUUID().toString()
         }
-        modelDao.upsert(model.copy(id = id).toEntity())
+        // capability_config 暂无编辑入口（语音/生图参数由各自页面写）：编辑既有行时 incoming 为空
+        // 一律保留旧值，避免「在提供商页改个名字把音色/格式清空」。
+        val existing = modelDao.getById(id)
+        val capabilityConfig = model.capabilityConfig.ifBlank { existing?.capabilityConfig.orEmpty() }
+        modelDao.upsert(model.copy(id = id, capabilityConfig = capabilityConfig).toEntity())
     }
 
     /**

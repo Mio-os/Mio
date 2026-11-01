@@ -20,10 +20,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import com.mine.minechat.core.designsystem.component.AvatarCircle
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.ConfirmDeleteDialog
+import com.mine.minechat.core.designsystem.component.EntityIcon
 import com.mine.minechat.core.designsystem.component.HollowThumbSlider
+import com.mine.minechat.core.designsystem.component.entityAvatarStyle
 import com.mine.minechat.core.designsystem.component.sharedElementTransition
 import com.mine.minechat.core.designsystem.component.WideCapsule
 import com.mine.minechat.core.designsystem.theme.Dimens
@@ -50,10 +51,10 @@ internal fun SettingsAvatarHeader(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        AvatarCircle(
-            text = name.trim().take(1).ifBlank { "A" },
+        EntityIcon(
+            name = name.trim().take(1).ifBlank { "A" },
             image = avatar.takeIf { it.isNotBlank() },
-            size = SettingsAvatarSize,
+            style = entityAvatarStyle(SettingsAvatarSize),
             // 头像三页飞行（详情页 → 本页）：shared 在 clickable 之前，飞行边界 = 整圆
             modifier = Modifier
                 .sharedElementTransition(assistantAvatarSharedKey(avatarId))

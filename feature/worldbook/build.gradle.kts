@@ -50,7 +50,6 @@ dependencies {
     implementation(libs.reorderable)
 
     debugImplementation(libs.androidx.ui.tooling)
-    debugImplementation(libs.androidx.ui.test.manifest)
 
     // 纯 JVM 单测（VM 契约：列表页新建/导入失败兜底/导出文件名、详情页拖拽排序与全聚合读写、条目编辑草稿清洗——仓库全 fake）
     testImplementation(libs.junit.jupiter.api)

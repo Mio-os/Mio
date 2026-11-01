@@ -21,6 +21,13 @@ interface ModelDao {
     @Query("SELECT * FROM model WHERE provider_id = :providerId ORDER BY display_name ASC")
     suspend fun getByProvider(providerId: String): List<ModelEntity>
 
+    /** 按类型取全量（语音仓库同步 TTS/ASR 用）。 */
+    @Query("SELECT * FROM model WHERE model_type IN (:types)")
+    suspend fun getByTypes(types: List<String>): List<ModelEntity>
+
+    @Query("SELECT COUNT(*) FROM model WHERE provider_id = :providerId")
+    suspend fun countByProvider(providerId: String): Int
+
     @Query("SELECT * FROM model WHERE id = :id")
     suspend fun getById(id: String): ModelEntity?
 

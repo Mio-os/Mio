@@ -2,6 +2,9 @@ package com.mine.minechat.feature.provider.component
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,7 +45,9 @@ internal fun ModelEditContent(
 ) {
     val model = state.draft
     Column(
-        modifier = modifier,
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = Dimens.segmentTabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
     ) {
         SectionLabel(stringResource(R.string.model_section_basic))
@@ -133,7 +138,8 @@ private fun ModalitySelector(
 ) {
     SectionLabel(title)
     SegmentedMultiChoiceRow(
-        options = Modality.entries,
+        // AUDIO 仅 TTS/ASR 行使用（语音页写），聊天模型编辑不暴露音频开关。
+        options = listOf(Modality.TEXT, Modality.IMAGE),
         selected = selected,
         onToggle = onToggle,
         label = { modalityLabel(it) },

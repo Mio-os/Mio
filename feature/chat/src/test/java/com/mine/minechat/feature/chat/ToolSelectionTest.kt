@@ -1,9 +1,7 @@
 package com.mine.minechat.feature.chat
 
 import com.mine.minechat.core.model.Assistant
-import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.SessionConfig
-import com.mine.minechat.core.model.ThinkingConfig
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
@@ -55,15 +53,6 @@ class ToolSelectionTest {
 
         assertEquals(emptyList<String>(), resolveLocalTools(null, config, assistant))
         assertEquals(emptyList<String>(), resolveMcpTools(null, config, assistant))
-    }
-
-    @Test
-    fun `思考档位也按会话快照优先`() {
-        val config = SessionConfig(thinking = mapOf(ProviderType.OpenAI to ThinkingConfig(selectedIndex = 1)))
-        val assistantThinking = mapOf(ProviderType.OpenAI to ThinkingConfig(selectedIndex = 0))
-
-        assertEquals(config.thinking, resolveThinking(null, config, assistant.copy(thinking = assistantThinking)))
-        assertEquals(assistantThinking, resolveThinking(null, null, assistant.copy(thinking = assistantThinking)))
     }
 
     // ---- 模型解析序 ----

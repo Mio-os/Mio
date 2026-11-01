@@ -10,18 +10,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
 import com.mine.minechat.core.model.log.MineLog
+import com.mine.minechat.core.model.log.ProbeGate
 import com.mine.minechat.feature.chat.message.parts.TextPart
 import com.mine.minechat.feature.chat.message.parts.respectMessageSurface
 
@@ -58,22 +57,16 @@ internal fun AssistantBodyBubble(
     // 收口一致，后续新增表面槽位不会再漏（见 MessageSurfaceLocal.kt）
     val style = packed.respectMessageSurface()
     val shape = RoundedCornerShape(16.dp)
-    // TODO(debug) 复现诊断（结案后移除）：换版本期气泡高度逐帧轨迹（外层 Surface 按动画中高度测量 = 用户所见）
-    var geoH by remember { mutableIntStateOf(-1) }
     Surface(
         shape = shape,
         // 填充/描边全由 Modifier.surface 收口，Surface 只做壳
         color = Color.Transparent,
         // 显式 contentColor：透明壳时 contentColorFor 推导不出 onSurface，正文会变黑
         contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier = modifier
-            .onGloballyPositioned {
-                if (it.size.height != geoH) {
-                    geoH = it.size.height
-                    MineLog.w("RichRepro", "气泡高: ${it.size.height}")
-                }
-            }
-            .surface(style, shape, haze),
+        // 2026-11-01 拆除「气泡高」取证探针：`onGloballyPositioned` 里读 geoH 再写 geoH =
+        // layout → composition 的**反向后写**（Compose 官方明令禁止）⇒ 每次高度变化都失效自己的
+        // 组合作用域、多跑一整轮气泡重组；且回调本身在滚动期逐帧触发。属纯取证件，删之零行为影响。
+        modifier = modifier.surface(style, shape, haze),
     ) {
         // 圆角 Surface 内侧的增长平滑：气泡按动画中的高度测量，圆角贴近底边（见文件头 ⚠）。
         // 治C 收尾：换版本 = 整串替换 ⇒ key 换代 ⇒
@@ -88,12 +81,16 @@ internal fun AssistantBodyBubble(
             !content.startsWith(prev) && !prev.startsWith(content)
         // TODO(debug) 取证网（结案后删）：每帧组合内容身份（长度+哈希前 8 位）——钉死「原文→皮」
         // 双跳是否真实发生、发生几次；key 换代单独一行。
-        MineLog.w(
-            "RichRepro",
-            "气泡组合: len=${content.length} h=${(content.hashCode().toLong() and 0xffffffffL).toString(16).take(8)} 前len=${prev?.length ?: -1} 键换=$swapped",
-        )
+        // ⚠ 必须整段包在闸内（2026-11-01）：MineLog.silence 只挡**汇点输出**，不挡**实参拼接**——
+        // 裸写在组合体里 = 每个可见助手气泡每次重组都拼一次字符串 + 一次 hashCode。
+        if (ProbeGate.ON) {
+            MineLog.w(
+                "RichRepro",
+                "气泡组合: len=${content.length} h=${(content.hashCode().toLong() and 0xffffffffL).toString(16).take(8)} 前len=${prev?.length ?: -1} 键换=$swapped",
+            )
+        }
         SideEffect { lastContent.value = content }
-        if (swapped) MineLog.w("RichRepro", "键换代: len=${content.length}")
+        if (swapped && ProbeGate.ON) MineLog.w("RichRepro", "键换代: len=${content.length}")
         // 夜十六（「→闪←不闪」定罪 + 夜十五复盘）：动画路线在变矮向产生**空气泡尾巴**——盒高是动画
         // 滞后值、内容顶锚 ⇒ 底边被拉在文本终点下方（用户原话「底部被拉伸往下，仿佛内容在下面再被
         // 顶上去」）；变高向被 Surface 裁剪看不见 ⇒ 方向不对称。版本切换 = 结构突变类，正解 = 瞬时档

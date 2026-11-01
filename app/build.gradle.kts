@@ -64,6 +64,16 @@ android {
             isProfileable = true
             signingConfig = signingConfigs.getByName("debug")
         }
+        // P1-1 诊断期（2026-11-01）：debug 与 release 共用同一签名，才能 `adb install -r` 覆盖保数据
+        // （debug 原本用 debug key，与 release 签名不一致会被拒装；卸载重装 = 清数据）。
+        // 只影响本机构建；StrictMode 由 FLAG_DEBUGGABLE 门控，release 零开销。
+        debug {
+            signingConfig = if (releaseKeystoreProperties.isNotEmpty()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
+        }
     }
 
     compileOptions {
@@ -82,6 +92,14 @@ android {
         jniLibs {
             useLegacyPackaging = true
         }
+    }
+    // P1-3：全量 lint 进门禁。存量 warning 冻结在 lint-baseline.xml，只拦**新增**；
+    // 版本更新类提示不进基线（每天在变、不影响正确性）。
+    lint {
+        baseline = file("lint-baseline.xml")
+        warningsAsErrors = true
+        abortOnError = true
+        disable += setOf("AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable")
     }
     tasks.withType<KotlinCompile>().configureEach {
         compilerOptions.optIn.add("androidx.compose.material3.ExperimentalMaterial3Api")
@@ -165,5 +183,11 @@ dependencies {
     implementation(libs.koin.compose)
 
     debugImplementation(libs.androidx.ui.tooling)
-    debugImplementation(libs.androidx.ui.test.manifest)
+    testImplementation(libs.junit.jupiter.api)
+    testRuntimeOnly(libs.junit.jupiter.engine)
+    testRuntimeOnly(libs.junit.platform.launcher)
+}
+
+tasks.withType<Test>().configureEach {
+    useJUnitPlatform()
 }

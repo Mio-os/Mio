@@ -20,7 +20,8 @@ import org.koin.dsl.module
  */
 val workenvModule = module {
     single { WorkEnvEngine(androidContext()) }
-    single<WorkEnvRepository> { WorkEnvRepositoryImpl(get()) }
+    // 引擎惰性（P1-1）：仓库构造不再拉引擎——聊天页组合创建工具 VM 时不付 engine 的 mkdirs/stat。
+    single<WorkEnvRepository> { WorkEnvRepositoryImpl { get() } }
     single<WorkEnvFileRepository> { WorkEnvFileRepositoryImpl(get()) }
     single<LinuxEnvRepository> { get<WorkEnvEngine>().linuxEnv }
     single<ToolApprovalGate> { WorkEnvApprovalGate() }

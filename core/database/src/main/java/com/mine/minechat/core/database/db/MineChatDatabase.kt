@@ -44,7 +44,12 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
  * `assistant_world_book / assistant_regex_script`（助手↔全局项 多对多引用连接表）；
  * `regex_groups`（全局正则组，成员关系走 regex_scripts.group_id 列，删组仓库层事务级联）。
  *
- * 当前版本 **42**（版本唯一权威 = 下方 `version` 参数；预览期破坏性口径 ⇒ 老库首启清空重建）。
+ * 当前版本 **45**（版本唯一权威 = 下方 `version` 参数；预览期破坏性口径 ⇒ 老库首启清空重建）。
+ * v45：`model` 加 `capability_config`（TTS/ASR/未来 IMAGE·VIDEO 的能力参数 JSON）；TTS/ASR 从
+ * voice_profiles DataStore 迁入 `provider` + `model`，`provider.api_key` 起 Keystore 加密 ⇒ 清库重建。
+ * v44：`model` 加 `thinking_config`（模型级思考配置 JSON；空串 = 跟随所属提供商类型默认）——
+ * 思考从“助手/会话三协议配置”下沉为模型资源属性，一个模型只属一个 provider type ⇒ 一份配置即可，
+ * 请求侧改读模型；`assistant.thinking` / `session.config.thinking` 随之退役 ⇒ 清库重建。
  * v42：`assistant` 删 18 个配置列（temperature / top_p /
  * thinking_config_* / local_tools / enabled_mcp_tools / knowledge_base_id / workenv_id / image_model_id /
  * compress_* ×4 / prompt_mode / preset_id / world_book_enabled / regex_enabled），改住
@@ -113,7 +118,9 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
     // session 加 prompt_mode（可空 = 会话级覆盖，null = 继承助手）⇒ 清库重建（预览期口径；
     // 破坏性已事前预告——用户开工令「开始工作」，上下文已预告清库范围与 .mcb 备份途径）。
     // ⚠ destructive：清库重建（预览期口径，历史两连清均获用户批准）。
-    version = 43,
+    // v45（M5）：model 加 capability_config（TTS/ASR/未来 IMAGE·VIDEO 的能力私有参数 JSON）⇒ 清库重建。
+    // TTS/ASR 从 voice_profiles DataStore 迁入 provider+model；provider.api_key 起落盘加密。
+    version = 45,
     // Room 的 exportSchema 缺省为 true ⇒ 必须显式关：无迁移链 = 无 MigrationTestHelper 消费方，
     // 开着只会每 bump 一次多落一个零消费方 JSON。
     exportSchema = false,

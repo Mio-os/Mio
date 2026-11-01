@@ -16,8 +16,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.AvatarCircle
+import com.mine.minechat.core.designsystem.component.EntityIcon
 import com.mine.minechat.core.designsystem.component.SettingsPage
+import com.mine.minechat.core.designsystem.component.entityAvatarStyle
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.assistant.component.BackgroundGradientGroup
@@ -100,7 +101,7 @@ fun AssistantSettingsScreen(
 private fun AssistantSettingsPreview() {
     MineChatTheme {
         Box(modifier = Modifier.padding(Dimens.spacingL)) {
-            AvatarCircle(text = "默", image = null, size = SettingsAvatarSize)
+            EntityIcon(name = "默", style = entityAvatarStyle(SettingsAvatarSize))
         }
     }
 }

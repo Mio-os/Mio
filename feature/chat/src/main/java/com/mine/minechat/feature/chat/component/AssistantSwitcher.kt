@@ -25,7 +25,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.mine.minechat.core.designsystem.component.AvatarCircle
+import com.mine.minechat.core.designsystem.component.EntityIcon
+import com.mine.minechat.core.designsystem.component.entityAvatarStyle
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.model.Assistant
@@ -80,10 +81,10 @@ internal fun AssistantSwitcher(
                         ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AvatarCircle(
-                        text = a.name.trim().take(1).ifEmpty { "A" },
+                    EntityIcon(
+                        name = a.name.trim().take(1).ifEmpty { "A" },
                         image = a.avatar.takeIf { it.isNotBlank() },
-                        size = drawerMenuAvatarSize,
+                        style = entityAvatarStyle(drawerMenuAvatarSize),
                     )
                     Spacer(modifier = Modifier.width(drawerMenuItemGap))
                     Text(
@@ -116,10 +117,10 @@ private fun AssistantSwitcherTrigger(
             .padding(ChatDimens.drawerItemPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AvatarCircle(
-            text = current?.name?.trim()?.take(1)?.ifEmpty { "A" } ?: "A",
+        EntityIcon(
+            name = current?.name?.trim()?.take(1)?.ifEmpty { "A" } ?: "A",
             image = current?.avatar?.takeIf { it.isNotBlank() },
-            size = ChatDimens.drawerAssistantAvatarSize,
+            style = entityAvatarStyle(ChatDimens.drawerAssistantAvatarSize),
         )
         Column(
             modifier = Modifier

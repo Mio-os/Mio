@@ -20,9 +20,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.AvatarCircle
 import com.mine.minechat.core.designsystem.component.EditorTextField
+import com.mine.minechat.core.designsystem.component.EntityIcon
 import com.mine.minechat.core.designsystem.component.LocalNavForeground
+import com.mine.minechat.core.designsystem.component.entityAvatarStyle
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.component.UserProfileSharedKeys
 import com.mine.minechat.core.designsystem.component.sharedElementTransition
@@ -94,10 +95,10 @@ private fun UserProfileContent(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            AvatarCircle(
-                text = uiState.name.trim().take(1).ifEmpty { "M" },
+            EntityIcon(
+                name = uiState.name.trim().take(1).ifEmpty { "M" },
                 image = uiState.avatar.takeIf { it.isNotBlank() },
-                size = profileAvatarSize,
+                style = entityAvatarStyle(profileAvatarSize),
                 // 与设置页签用户头小头像同 key 配对飞行；shared 在 clickable 之前，飞行边界 = 整圆
                 modifier = Modifier
                     .sharedElementTransition(UserProfileSharedKeys.avatar)

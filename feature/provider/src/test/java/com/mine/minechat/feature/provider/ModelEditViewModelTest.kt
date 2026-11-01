@@ -1,8 +1,12 @@
 package com.mine.minechat.feature.provider
 
 import com.mine.minechat.core.domain.repository.ModelRepository
+import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.ModelType
+import com.mine.minechat.core.model.Provider
+import com.mine.minechat.core.model.ProviderType
+import com.mine.minechat.core.model.defaultThinking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -59,12 +63,36 @@ class ModelEditViewModelTest {
         }
     }
 
+    private class FakeProviderRepository : ProviderRepository {
+        override val providers: Flow<List<Provider>> = MutableStateFlow(emptyList())
+        val stored = mutableMapOf<String, Provider>()
+
+        override suspend fun getById(id: String): Provider? = stored[id]
+        override suspend fun upsert(provider: Provider) {
+            stored[provider.id] = provider
+        }
+
+        override suspend fun delete(id: String) {
+            stored.remove(id)
+        }
+
+        override suspend fun reorder(orderedIds: List<String>) = Unit
+    }
+
+    private fun newVm(modelRepo: ModelRepository = FakeModelRepository()): ModelEditViewModel =
+        ModelEditViewModel(
+            modelRepo = modelRepo,
+            providerRepo = FakeProviderRepository().apply {
+                stored["p1"] = Provider(id = "p1", name = "OpenAI", type = ProviderType.OpenAI)
+            },
+        )
+
     private fun model(id: String = "m1", providerId: String = "p1") =
         ModelInfo(id = id, wireId = "gpt-5.1", name = "GPT-5.1", providerId = providerId)
 
     @Test
     fun `新增 load 为空草稿且戳定 providerId`() = runTest {
-        val vm = ModelEditViewModel(FakeModelRepository())
+        val vm = newVm()
         vm.load("p1", null)
         val state = vm.uiState.value
         assertTrue(state.loaded)
@@ -78,7 +106,7 @@ class ModelEditViewModelTest {
 
     @Test
     fun `新增时模型 ID 自动镜像到显示名称`() = runTest {
-        val vm = ModelEditViewModel(FakeModelRepository())
+        val vm = newVm()
         vm.load("p1", null)
         vm.onWireIdChange("kolors")
         assertEquals("kolors", vm.uiState.value.draft.wireId)
@@ -89,7 +117,7 @@ class ModelEditViewModelTest {
 
     @Test
     fun `人工改显示名后与模型 ID 脱钩`() = runTest {
-        val vm = ModelEditViewModel(FakeModelRepository())
+        val vm = newVm()
         vm.load("p1", null)
         vm.onWireIdChange("kolors")
         vm.onNameChange("可图")
@@ -101,7 +129,7 @@ class ModelEditViewModelTest {
     @Test
     fun `编辑态模型 ID 不可改且不联动`() = runTest {
         val repo = FakeModelRepository().apply { stored += model() }
-        val vm = ModelEditViewModel(repo)
+        val vm = newVm(repo)
         vm.load("p1", "m1")
         vm.onWireIdChange("hacked")
         vm.onDraftChange { it.copy(wireId = "hacked-2") }
@@ -112,7 +140,7 @@ class ModelEditViewModelTest {
     @Test
     fun `编辑 load 回填草稿且不脏`() = runTest {
         val repo = FakeModelRepository().apply { stored += model() }
-        val vm = ModelEditViewModel(repo)
+        val vm = newVm(repo)
         vm.load("p1", "m1")
         val state = vm.uiState.value
         assertTrue(state.isEdit)
@@ -123,7 +151,7 @@ class ModelEditViewModelTest {
 
     @Test
     fun `模型已被删置 missing 不回落新建`() = runTest {
-        val vm = ModelEditViewModel(FakeModelRepository())
+        val vm = newVm()
         vm.load("p1", "ghost")
         val state = vm.uiState.value
         assertTrue(state.missing)
@@ -133,7 +161,7 @@ class ModelEditViewModelTest {
 
     @Test
     fun `类型始终可改且不触发任何拦截`() = runTest {
-        val vm = ModelEditViewModel(FakeModelRepository())
+        val vm = newVm()
         vm.load("p1", null)
         vm.onDraftChange { it.copy(wireId = "kolors", name = "Kolors", type = ModelType.IMAGE) }
         assertEquals(ModelType.IMAGE, vm.uiState.value.draft.type)
@@ -141,9 +169,34 @@ class ModelEditViewModelTest {
     }
 
     @Test
+    fun `思考默认跟随提供商协议_非默认落库_重置回默认存 null`() = runTest {
+        val vm = newVm()
+        vm.load("p1", null)
+        val openAi = vm.uiState.value.providerType
+        assertEquals(ProviderType.OpenAI, openAi)
+        assertTrue(vm.uiState.value.draft.thinking == null, "未配置 = 跟随协议默认")
+
+        val custom = ProviderType.OpenAI.defaultThinking().copy(selectedIndex = 3)
+        vm.onThinkingChange(custom)
+        assertEquals(custom, vm.uiState.value.draft.thinking)
+
+        vm.onThinkingChange(ProviderType.OpenAI.defaultThinking())
+        assertTrue(vm.uiState.value.draft.thinking == null, "等于协议默认 ⇒ 存 null，不烧默认")
+    }
+
+    @Test
+    fun `非聊天模型忽略思考变更`() = runTest {
+        val vm = newVm()
+        vm.load("p1", null)
+        vm.onDraftChange { it.copy(type = ModelType.IMAGE) }
+        vm.onThinkingChange(ProviderType.OpenAI.defaultThinking().copy(selectedIndex = 2))
+        assertTrue(vm.uiState.value.draft.thinking == null)
+    }
+
+    @Test
     fun `ID 或显示名为空不可保存且零落库`() = runTest {
         val repo = FakeModelRepository()
-        val vm = ModelEditViewModel(repo)
+        val vm = newVm(repo)
         vm.load("p1", null)
         var saved = false
         vm.save { saved = true }
@@ -158,7 +211,7 @@ class ModelEditViewModelTest {
     @Test
     fun `新增保存戳 providerId 并回调`() = runTest {
         val repo = FakeModelRepository()
-        val vm = ModelEditViewModel(repo)
+        val vm = newVm(repo)
         vm.load("p1", null)
         vm.onDraftChange { it.copy(wireId = "kolors", name = "Kolors", type = ModelType.IMAGE) }
         var saved = false
@@ -174,7 +227,7 @@ class ModelEditViewModelTest {
     @Test
     fun `编辑保存保留主键`() = runTest {
         val repo = FakeModelRepository().apply { stored += model() }
-        val vm = ModelEditViewModel(repo)
+        val vm = newVm(repo)
         vm.load("p1", "m1")
         vm.onDraftChange { it.copy(name = "改名") }
         var saved = false
@@ -189,7 +242,7 @@ class ModelEditViewModelTest {
     @Test
     fun `脏判定覆盖新增与编辑`() = runTest {
         val repo = FakeModelRepository().apply { stored += model() }
-        val vm = ModelEditViewModel(repo)
+        val vm = newVm(repo)
         vm.load("p1", null)
         vm.onDraftChange { it.copy(wireId = "x") }
         assertTrue(vm.isDirty())

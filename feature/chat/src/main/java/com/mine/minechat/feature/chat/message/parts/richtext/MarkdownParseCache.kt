@@ -12,11 +12,16 @@ import org.jsoup.nodes.Document
  * 单条消息的完整渲染前置产物：markdown 解析结果（html + 公式表）+ jsoup DOM（已过 [HtmlDisplaySanitizer]
  * 清洗；守恒失配时 document 已是纯文本文档）+ 清洗报告（CSS 提取量 / 可见文本计数 / 异常记录）。
  * DOM 下游全程只读（渲染管线只做 tagName/attr/childNodes/text 读取），可安全跨 composition 共享。
+ *
+ * [nodeIndex] = 本产物的节点身份序号表（2026-11-01）：段落记忆化键的"产物世代"来源。**必须住在产物里**
+ * ——它随产物一起被 LRU 逐出，且同一产物跨组合/跨 item 回收（滚回）保持同一 generation ⇒
+ * 滚回时 `RichInlineCache` 才能命中；若放在组合里（remember），滚回即换代、缓存永miss。
  */
 internal class MarkdownArtifact(
     val parsed: Parsed,
     val document: Document,
     val display: SanitizedDisplay,
+    val nodeIndex: RichNodeIndex = RichNodeIndex(),
 )
 
 /**

@@ -2,7 +2,6 @@ package com.mine.minechat.feature.chat.composer
 
 import androidx.compose.runtime.Composable
 import com.mine.minechat.core.model.ChatMessagePart
-import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.ThinkingConfig
 import dev.chrisbanes.haze.HazeState
@@ -19,12 +18,8 @@ data class ComposerBindings(
     /** 毛玻璃效果（全局一闸，与消息侧玻璃同开关；原输入框独立开关已归一） */
     val glassBlur: Boolean = false,
     val messageAnimation: Boolean = false,
-    /**
-     * 当前生效协议（`currentModelId.ifBlank { assistant.modelId }` → 模型 → 提供商 → 类型，见
-     * `core:model` 的 `providerTypeOf`）。配置区「思考」按协议取那一份配置（思考按协议各存一份，
-     *）；null = 协议未知（未选模型 / 模型或提供商已删）⇒ 页面按 OpenAI 口径兜底。
-     */
-    val providerType: ProviderType? = null,
+    /** 当前模型级思考配置（模型页拥有；聊天面板只读展示）。 */
+    val thinking: ThinkingConfig = ThinkingConfig(),
     /**
      * 输入栏胶囊外沿上下文环的数据（最后一轮真实 usage + 生效窗口；见 [ContextRingData]）。
      * 自发送按钮迁到胶囊那条 1dp 缝上（无轨道、顺时针、只填已用比例）。
@@ -59,9 +54,8 @@ data class ComposerBindings(
     val onLargePaste: ((String) -> Unit)? = null,
     val onRemoveAttachment: (Int) -> Unit = {},
     val onModelClick: () -> Unit = {},
-    val onThinkingSelect: (Int) -> Unit = {},
-    /** 「思考」详情页（tile 长按进）整包回传：模板 / 档位表 / 选中位一次性写本会话快照。 */
-    val onThinkingConfigChange: (ThinkingConfig) -> Unit = {},
+    /** 思考档位点选：写回当前模型（模型页「思考字段」与这里同一份配置）。 */
+    val onThinkingLevelSelect: (Int) -> Unit = {},
     /** 自动压缩·摘要目标与保留比例（助手级参数，弹窗两个必填输入框即时写库；见 ConfigSection）。 */
     val onCompressParamsChange: (ratio: Int, keepPercent: Int) -> Unit = { _, _ -> },
     /** 压缩模型候选。 */

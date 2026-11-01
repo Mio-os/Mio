@@ -19,6 +19,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
     // 纯 JVM 单测（golden test 对照 st_pipeline/ Python 复刻语义，见方案 §8）
+    testImplementation(libs.junit.jupiter.api) // 显式压掉 kotlin-test-junit5 传递的 5.10.1（与 engine 6.1.3 对齐）
     testImplementation(kotlin("test"))
     // 虚拟时钟测挂起编排（语音合成：分段/缓存/失败语义，runTest 不依赖真实时间）
     testImplementation(libs.kotlinx.coroutines.test)

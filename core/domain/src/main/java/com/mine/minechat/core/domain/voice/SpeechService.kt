@@ -14,16 +14,16 @@ import kotlinx.coroutines.sync.withLock
  *
  * ## 入参是 VoiceProfile，不是「全局配置」
  *
- * 语音配置是多条的（同提供商模型），每条自带 baseUrl/apiKey/model。调用方
- * **必须显式传一条进来**——不提供「读全局当前配置」的便捷口，因为那会让
+ * 语音配置是多条的（同提供商模型），每条在领域层仍带 baseUrl/apiKey/model（由 provider 表现拼）。
+ * 调用方**必须显式传一条进来**——不提供「读全局当前配置」的便捷口，因为那会让
  * 「用哪一条」变成隐式，将来挂载到助手/会话时反而要拆掉。
  *
  * ## 下层只认 Provider，故这里做一次投影
  *
  * [TtsRepository] / [AsrRepository] 的签名取 `Provider`（那是 core:network 的既有形状）。
  * 这里把 [VoiceProfile] 投影成一个**临时** [Provider] 传下去——它的 type 恒 OpenAI
- * （语音只走 OpenAI 兼容协议），baseUrl/apiKey 来自配置本身。
- * 这样既复用了既有网络层，又不让语音配置与聊天提供商表产生任何关系。
+ * （语音只走 OpenAI 兼容协议），baseUrl/apiKey 来自配置（持久层就是 provider 行）。
+ * 投影对象本身不落库、不注册；配置实体已持久化在 `provider` + `model` 两张表里。
  */
 class SpeechService(
     private val tts: TtsRepository,

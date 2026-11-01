@@ -15,10 +15,6 @@ data class AssistantDetailRoute(val assistantId: String? = null) : NavKey
 @Serializable
 data class AssistantModelConfigRoute(val assistantId: String) : NavKey
 
-/** 思考子页：请求体模板 + 推理强度档位映射 + 档位滑条 + 片段预览（每助手一份，即时落库） */
-@Serializable
-data class AssistantThinkingRoute(val assistantId: String) : NavKey
-
 /** 助手设定子页：头像（真实图片）/ 背景（渐变 / 背景图 / 遮罩透明度） */
 @Serializable
 data class AssistantSettingsRoute(val assistantId: String) : NavKey

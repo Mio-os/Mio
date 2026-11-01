@@ -50,7 +50,7 @@ class ProviderDetailContentLayoutTest {
                     onShowPickerChange = {},
                     onSave = {},
                     onTestConnection = {},
-                    onFetchModels = {},
+                    onOpenModelPicker = {},
                 )
             }
         }

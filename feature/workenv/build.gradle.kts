@@ -49,7 +49,6 @@ dependencies {
     implementation(libs.koin.compose)
 
     debugImplementation(libs.androidx.ui.tooling)
-    debugImplementation(libs.androidx.ui.test.manifest)
 
     // 纯 JVM 单测（VM 契约：列表合并/创建校验/防抖改名/预览与导入导出计数/Linux 防重入——仓库全 fake）
     testImplementation(libs.junit.jupiter.api)

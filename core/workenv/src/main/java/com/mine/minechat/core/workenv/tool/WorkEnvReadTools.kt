@@ -6,6 +6,7 @@ import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.ToolSource
 import com.mine.minechat.core.workenv.filecore.FileOps
+import com.mine.minechat.core.workenv.filecore.RootResolver
 import com.mine.minechat.core.workenv.filecore.WorkEnvLimits
 import com.mine.minechat.core.workenv.tool.WorkEnvToolContext.Companion.err
 import com.mine.minechat.core.workenv.tool.WorkEnvToolContext.Companion.fmtBytes
@@ -53,7 +54,9 @@ class WorkEnvListFilesTool(
                 is WorkEnvToolContext.Root.Err -> root.content
                 is WorkEnvToolContext.Root.Ok -> {
                     val relPath = str(arguments, "path").orEmpty()
-                    val entries = FileOps.list(root.dir, relPath)
+                    val resolved = ctx.resolvePath(root, relPath)
+                    val entries = FileOps.list(resolved.root, resolved.rel)
+                        .map { RootResolver.prefix(it, resolved.external) }
                     if (entries.isEmpty()) return@run plain("（目录为空：${relPath.ifBlank { "/" }}）")
                     val lines = entries.map { entry ->
                         if (entry.isDirectory) {
@@ -111,7 +114,8 @@ class WorkEnvReadFileTool(
                 is WorkEnvToolContext.Root.Err -> root.content
                 is WorkEnvToolContext.Root.Ok -> {
                     val path = str(arguments, "path") ?: return@run err("缺少路径参数 path。")
-                    val text = FileOps.readText(root.dir, path)
+                    val resolved = ctx.resolvePath(root, path)
+                    val text = FileOps.readText(resolved.root, resolved.rel)
                     if (!text.truncated) return@run plain(text.text)
                     val remaining = text.totalBytes - text.text.toByteArray(Charsets.UTF_8).size
                     plain(

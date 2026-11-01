@@ -36,6 +36,9 @@ class ShellExecutor(
     private val locator: BinaryLocator,
     private val store: WorkEnvStore,
     private val abiProvider: () -> String,
+    /** M7：`/workspace` 恒工作区 files/；外部根挂 `/ext`（未开启 = null）。 */
+    private val workspaceRoot: (String) -> File? = { store.filesDirFor(it) },
+    private val externalRoot: (String) -> File? = { null },
 ) {
 
     private val farmDir = File(baseDir, BIN_DIR_NAME)
@@ -90,12 +93,13 @@ class ShellExecutor(
         val prootLoader: File,
         val tmpDir: File,
         val cwd: String,
+        val externalDir: File?,
     )
 
     private fun prepare(envId: String, rawCwd: String): Prep {
-        val workspace = store.filesDirFor(envId)
+        val workspace = workspaceRoot(envId)
         if (workspace == null || !workspace.isDirectory) {
-            throw WorkEnvShellException("工作环境不存在或已删除，请重新绑定")
+            throw WorkEnvShellException("工作环境不存在或已删除、扩展目录不可访问，或全文件权限已撤销，请检查工作区配置")
         }
         val envDir = store.envDirFor(envId)
             ?: throw WorkEnvShellException("工作环境不存在或已删除，请重新绑定")
@@ -113,11 +117,12 @@ class ShellExecutor(
         val prootLoader = locator.locate(PROOT_LOADER_TOOL)
             ?: throw WorkEnvShellException("proot 不可用（本机限制）")
         val rootDir = RootfsDoctor.envRootTree(envDir)
-        val envTmpDir = File(workspace.parentFile, ENV_TMP_NAME).apply { mkdirs() }
+        // tmp 永远住工作区自己的 env 目录（外部工作根不改变容器私有 tmp 的落点）
+        val envTmpDir = File(envDir, ENV_TMP_NAME).apply { mkdirs() }
         val tmpDir = File(baseDir, TMP_DIR_NAME).apply { mkdirs() }
         farm.ensure()
         RootfsPatcher.patch(rootDir)
-        return Prep(envId, imageId, rootDir, workspace, envTmpDir, prootExec, prootLoader, tmpDir, ProotCommand.containerCwd(rawCwd))
+        return Prep(envId, imageId, rootDir, workspace, envTmpDir, prootExec, prootLoader, tmpDir, ProotCommand.containerCwd(rawCwd), externalRoot(envId))
     }
 
     // ---- 两形态执行 ----
@@ -154,6 +159,7 @@ class ShellExecutor(
         binFarmDir = farmDir,
         nativeLibraryDir = locator.nativeLibraryDir,
         tail = tail,
+        externalDir = prep.externalDir,
     )
 
     private fun env(prep: Prep): Map<String, String> = ProotCommand.env(prep.prootLoader, prep.tmpDir)

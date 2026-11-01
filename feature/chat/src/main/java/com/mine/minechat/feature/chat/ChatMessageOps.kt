@@ -4,21 +4,15 @@ import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
-import com.mine.minechat.core.domain.repository.ModelRepository
-import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
-import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatRole
-import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.SessionConfig
-import com.mine.minechat.core.model.ThinkingConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 /**
- * 消息级操作：左右切版本、删除、
- * 编辑、思考档位直切。语义与搬入前逐行一致，差别只有两处：
+ * 消息级操作：左右切版本、删除、编辑。语义与搬入前逐行一致，差别只有两处：
  *  - 门卫从「全局 `uiState.generating`」改为 [ChatTimelineWriter.isGenerating]（**按显示会话判定**：
  *    别的会话在生成不再拦本会话的编辑操作）；
  *  - 协程从 `viewModelScope` 改为宿主 scope（进 Home 真换页不再中断一次删除/编辑的落库与刷新），
@@ -31,9 +25,6 @@ internal class ChatMessageOps(
     private val assistantRepo: AssistantRepository,
     private val messageRepo: MessageRepository,
     private val sessionRepo: SessionRepository,
-    /** 「思考」档位直切要解析当前协议（模型 → 提供商）：思考配置按协议各存一份。 */
-    private val modelRepo: ModelRepository,
-    private val providerRepo: Lazy<ProviderRepository>,
     private val greetings: ChatGreetingSeeder,
     private val sessions: ChatSessionManager,
     private val promptAssembler: Lazy<ChatPromptAssembler>,
@@ -101,64 +92,6 @@ internal class ChatMessageOps(
                 if (session.modelId != modelId) sessionRepo.upsert(session.copy(modelId = modelId))
             }
         }
-    }
-
-    /**
-     * 配置栏「思考」档位直切（#47 分流写）：**已建会话 = 写本会话 config 快照**（助手行不动，
-     * 不回溯其他会话）；**新聊天态（懒播种无行）= 直写助手**（出厂值，首落库定型带上）。
-     * 只动当前模型所属协议那一份（思考配置按协议各一份，见 [ThinkingConfig]）。
-     *
-     * ⚠ **两个分支的数据面必须各归各的**：会话分支的**同值判据、clamp 档位表、
-     * 写回基座**全部取会话快照（`c ?: SessionConfig.of(a)` 只是快照缺失时的整包回退）；
-     * 助手那份配置在会话存在时一次都不许读——曾因两处都取助手 cfg，导致「助手停在哪一档、
-     * 哪一档在会话里就点不动」（默认助手停「中」⇒ 只能 关闭/低/高），且切档会把助手
-     * template/levels 反向烧回快照。尺子统一在 [withThinkingLevel]。
-     */
-    fun onThinkingLevelSelect(index: Int) {
-        scope.launch {
-            val a = assistantRepo.getById(selection.currentAssistantId.value) ?: return@launch
-            val type = currentProviderType(a)
-            val sid = uiState.value.sessionId
-            if (sid.isNullOrBlank()) {
-                // 新聊天态：会话行还不存在，出厂值就是当前生效配置
-                val next = a.thinking.withThinkingLevel(type, index)
-                if (next != a.thinking) assistantRepo.upsert(a.copy(thinking = next))
-            } else {
-                // 已建会话：基座 = 会话快照（判据与 clamp 全在快照上）
-                sessionRepo.updateConfig(sid) { c -> (c ?: SessionConfig.of(a)).withThinkingLevel(type, index) }
-            }
-        }
-    }
-
-    /**
-     * 配置弹窗「思考」详情页的**整包**编辑（模板 / 档位表 / 选中位）：分流写与档位直切同款——
-     * 已建会话 = 写本会话 config 快照（助手行不动、不回溯他人会话）；新聊天态 = 直写助手出厂值。
-     * 只动当前模型所属协议那一份；整包一次 `copy` 落库（拆三路写会露「模板已换、档位表未换」中间态）。
-     */
-    fun onThinkingConfigChange(next: ThinkingConfig) {
-        scope.launch {
-            val a = assistantRepo.getById(selection.currentAssistantId.value) ?: return@launch
-            val type = currentProviderType(a)
-            val sid = uiState.value.sessionId
-            if (sid.isNullOrBlank()) {
-                val merged = a.thinking.withThinkingConfig(type, next)
-                if (merged != a.thinking) assistantRepo.upsert(a.copy(thinking = merged))
-            } else {
-                sessionRepo.updateConfig(sid) { c -> (c ?: SessionConfig.of(a)).withThinkingConfig(type, next) }
-            }
-        }
-    }
-
-    /**
-     * 当前生效协议：`selection.currentModelId.ifBlank { assistant.modelId }` → 模型 → 提供商 → 类型。
-     * 与请求侧（[ChatGenerationRunner]）逐字同款解析，且与页面侧（[com.mine.minechat.core.model.providerTypeOf]）
-     * 同一函数 ⇒ 三处不可能各说各话。未知（未选模型 / 已删）回落 OpenAI 口径。
-     */
-    private suspend fun currentProviderType(assistant: Assistant): ProviderType {
-        val modelId = selection.currentModelId.value.ifBlank { assistant.modelId }
-        if (modelId.isBlank()) return ProviderType.OpenAI
-        val model = modelRepo.getById(modelId) ?: return ProviderType.OpenAI
-        return providerRepo.value.getById(model.providerId)?.type ?: ProviderType.OpenAI
     }
 
     /**

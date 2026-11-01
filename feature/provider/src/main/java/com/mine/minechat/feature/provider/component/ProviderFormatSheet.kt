@@ -11,6 +11,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import com.mine.minechat.core.designsystem.component.BrandIconType
+import com.mine.minechat.core.designsystem.component.EntityIconBackground
+import com.mine.minechat.core.designsystem.component.EntityIconSpec
+import com.mine.minechat.core.designsystem.component.EntityIconStyle
 import com.mine.minechat.core.designsystem.component.EntityOptionRow
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -20,11 +24,12 @@ import com.mine.minechat.feature.provider.R
 /**
  * 新建第一步：**底部 API 格式选择弹层**（用户令 2026-10-31）。
  *
- * 四档：OpenAI Chat Completions / OpenAI Responses / Google Gemini / Anthropic Claude。
- * 两个 OpenAI 名字只差一个词，**必须带副标题说明差异**（端点 + 适用场景），否则用户只能瞎点。
+ * 四档：OpenAI chat completions / OpenAI response / 谷歌 Gemini / Anthropic Claude。
+ * 两个 OpenAI 名字只差一个词，**必须带副标题显接口路径**，否则用户只能瞎点。
  *
- * 形态对齐语音页的协议弹层与公共实体弹层：标题 + 分割线 + 单选行 + 定型提示；
- * 点行即选、选完由调用方转入名称弹窗。格式**创建即定型**（换格式 = 删除重建）。
+ * 形态对齐语音页的协议弹层与公共实体弹层：标题 + 分割线 + 单选行；
+ * 点行即选、选完由调用方转入名称弹窗。格式**创建即定型**（换格式 = 删除重建），
+ * 页面不再额外提示这一句。
  */
 @Composable
 internal fun ProviderFormatSheet(
@@ -51,17 +56,28 @@ internal fun ProviderFormatSheet(
                         subtitle = stringResource(providerFormatSubtitle(type)),
                         selected = type == selected,
                         onClick = { onSelect(type) },
+                        icon = EntityIconSpec(
+                            name = providerFormatIconName(type),
+                            type = BrandIconType.Provider,
+                            style = EntityIconStyle(
+                                size = Dimens.entityOptionRowAvatarSize,
+                                contentSize = Dimens.entityOptionRowAvatarSize,
+                                background = EntityIconBackground.None,
+                            ),
+                        ),
                     )
                 }
-                Text(
-                    text = stringResource(R.string.provider_format_fixed_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = Dimens.spacingS),
-                )
             }
         }
     }
+}
+
+/** 格式行的品牌图标名（与 Provider 图标同一套 assets/BrandIconResolver）。 */
+internal fun providerFormatIconName(type: ProviderType): String = when (type) {
+    ProviderType.OpenAI -> "openai"
+    ProviderType.OpenAIResponses -> "openai"
+    ProviderType.Google -> "gemini"
+    ProviderType.Claude -> "claude"
 }
 
 /** 每档的一行说明（端点 + 一句话定位），见 [ProviderFormatSheet] 注释。 */

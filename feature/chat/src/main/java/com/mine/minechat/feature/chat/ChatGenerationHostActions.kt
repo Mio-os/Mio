@@ -1,6 +1,5 @@
 package com.mine.minechat.feature.chat
 
-import com.mine.minechat.core.model.ThinkingConfig
 
 /**
  * `ChatGenerationHost` 的**动作面**（自 300 行硬门拆出，2026-11-01）：全是「转发一行」的入口，
@@ -23,7 +22,6 @@ internal fun ChatGenerationHost.onQueueNextTurn() = sender.queueNextTurn()
 internal fun ChatGenerationHost.onUndoSteer() = sender.undoSteer()
 
 /** 有可撤回的插话 = 输入区按钮显示「↓ 取消插话」（现取，随动仍自动收回）。 */
-internal fun ChatGenerationHost.canUndoSteer(): Boolean = sender.canUndoSteer()
 
 /** 排队快照（输入区「N 条排队消息」）；null/空 = 当前没有在飞循环或没排队。 */
 internal fun ChatGenerationHost.queuedOf(sessionId: String?): kotlinx.coroutines.flow.StateFlow<List<com.mine.minechat.core.agent.InboxTurn>>? =
@@ -42,11 +40,6 @@ internal fun ChatGenerationHost.onDeleteMessage(messageId: String) = ops.onDelet
 
 internal fun ChatGenerationHost.onEditMessage(messageId: String, newText: String) = ops.onEditMessage(messageId, newText)
 
-internal fun ChatGenerationHost.onThinkingLevelSelect(index: Int) = ops.onThinkingLevelSelect(index)
-
-/** 「思考」详情页整包编辑（模板 / 档位表 / 选中位）：分流写见 [ChatMessageOps.onThinkingConfigChange]。 */
-internal fun ChatGenerationHost.onThinkingConfigChange(next: ThinkingConfig) = ops.onThinkingConfigChange(next)
-
 internal fun ChatGenerationHost.onCompressParamsChange(ratio: Int, keepPercent: Int) =
     ops.onCompressParamsChange(ratio, keepPercent)
 
@@ -57,6 +50,9 @@ internal fun ChatGenerationHost.onSamplingChange(temperature: Float?, topP: Floa
     ops.onSamplingChange(temperature, topP)
 
 internal fun ChatGenerationHost.onModelSelect(modelId: String) = ops.onModelSelect(modelId)
+
+/** 思考档位切换：写当前模型（见 [ChatModelThinkingOps]）。 */
+internal fun ChatGenerationHost.onThinkingLevelSelect(index: Int) = modelThinkingOps.select(index)
 
 /** 「立即压缩」（配置窗按钮，§5.2）：手动档压当前显示会话，Skip / 失败一律有 Snackbar 回音。 */
 internal fun ChatGenerationHost.onCompressNow() = compressor.compressNow()

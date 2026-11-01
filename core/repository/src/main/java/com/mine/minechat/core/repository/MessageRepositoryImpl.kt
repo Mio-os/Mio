@@ -11,6 +11,8 @@ import com.mine.minechat.core.model.SessionTimeline
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.domain.repository.AttachmentRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 /**
@@ -50,14 +52,18 @@ class MessageRepositoryImpl(
             messageDao.getBySession(sessionId) to messagePartDao.getBySession(sessionId)
         }
         if (rows.isEmpty()) return SessionTimeline(emptyList(), emptyMap())
-        val partsByMessage = groupPartsByMessage(parts, rows.size)
-        // distinctBy：脏数据（同组自环）下 flattenTimeline 的 visited 语义可能产出重复行，
-        // 而重复 id = LazyColumn key 冲突直接崩溃；合法数据下 parent 链严格递减 ⇒ 恒等变换
-        val timeline = flattenTimeline(rows).distinctBy { it.id }
-        return SessionTimeline(
-            messages = timeline.map { it.toDomain(partsByMessage[it.id].orEmpty()) },
-            versions = buildVersions(rows),
-        )
+        // Room 的 suspend DAO 只把 SQL 挪去查询线程；返回后这段重组/映射还跑在调用方上下文
+        //（聊天链路 = Main.immediate）⇒ 大会话 O(消息数+分片数) 直接变成掉帧。纯 CPU 活显式下沉 Default。
+        return withContext(Dispatchers.Default) {
+            val partsByMessage = groupPartsByMessage(parts, rows.size)
+            // distinctBy：脏数据（同组自环）下 flattenTimeline 的 visited 语义可能产出重复行，
+            // 而重复 id = LazyColumn key 冲突直接崩溃；合法数据下 parent 链严格递减 ⇒ 恒等变换
+            val timeline = flattenTimeline(rows).distinctBy { it.id }
+            SessionTimeline(
+                messages = timeline.map { it.toDomain(partsByMessage[it.id].orEmpty()) },
+                versions = buildVersions(rows),
+            )
+        }
     }
 
     override suspend fun hasAnyMessage(sessionId: String): Boolean = messageDao.hasAnyInSession(sessionId)

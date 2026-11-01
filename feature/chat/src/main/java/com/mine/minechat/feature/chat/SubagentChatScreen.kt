@@ -1,4 +1,4 @@
-﻿package com.mine.minechat.feature.chat
+package com.mine.minechat.feature.chat
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -81,7 +81,7 @@ fun SubagentChatScreen(
     val host = scopedHost.host
     val activeSelection = scopedHost.selection
     val viewModel = remember(host, speech, voiceProfiles) {
-        ChatViewModel(host, speech = speech, profiles = voiceProfiles)
+        ChatViewModel(host, speech = lazyOf(speech), profiles = voiceProfiles)
     }
     val displayScripts = remember(activeSelection) {
         ChatDisplayScripts(activeSelection, assistantRepo, presetRepo, regexRepo, sessions)

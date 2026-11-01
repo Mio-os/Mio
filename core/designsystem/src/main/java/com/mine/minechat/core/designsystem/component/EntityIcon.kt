@@ -1,101 +1,150 @@
 package com.mine.minechat.core.designsystem.component
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.LocalDarkMode
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
+/** 图标容器底色：语义化，具体颜色由派发器从主题取。 */
+@Immutable
+sealed interface EntityIconBackground {
+    data object None : EntityIconBackground
+    data object SurfaceBright : EntityIconBackground
+    data class Custom(val color: Color) : EntityIconBackground
+}
+
 /**
- * 实体图标（全项目列表行首统一分发器）：[Dimens.entityIconBase] 圆底盘 + [Dimens.entityIconSize] 图标，三级分发——
- *  1. [image] 非空且像图片引用 → 真实头像（Crop 圆形铺满底盘，助手列表）；
- * 2. [type] 非空且品牌 SVG 命中（[BrandIconResolver]）→ **透明底盘** + 等比 Fit 品牌 logo；
- *  3. 其余 → **透明底盘** + 名称首字符自然字号居中（预设/世界书/正则/知识库/工具等），字色 onSecondaryContainer。
- * [EntityCard] 的内置默认行首即本组件（以 title 作名称）；非 EntityCard 场景（如 [ModelCard]）直接调用。
+ * 图标外观规格：尺寸 / 内容尺寸 / 形状 / 容器底色 / 首字样式。
+ * 调用方只选语义，不直接画背景；背景与内容统一由 [EntityIcon] 渲染。
+ */
+@Immutable
+data class EntityIconStyle(
+    val size: Dp = Dimens.entityIconBase,
+    val contentSize: Dp = Dimens.entityIconSize,
+    val shape: Shape = CircleShape,
+    val background: EntityIconBackground = EntityIconBackground.None,
+    /** 首字兜底样式；null = 按 [size] 的 62% 自然字号（列表/品牌兜底默认）。 */
+    val fallbackTextStyle: TextStyle? = null,
+    /** 首字兜底颜色；null = onSecondaryContainer。 */
+    val fallbackColor: Color? = null,
+)
+
+/** 行内图标配置：来源 + 外观。 */
+@Immutable
+data class EntityIconSpec(
+    val name: String,
+    val image: String? = null,
+    val type: BrandIconType? = null,
+    val style: EntityIconStyle = EntityIconStyle(),
+)
+
+/** 头像样式：SurfaceBright 圆底 + titleMedium 首字（原 AvatarCircle 语义）。 */
+@Composable
+fun entityAvatarStyle(size: Dp, shape: Shape = CircleShape): EntityIconStyle = EntityIconStyle(
+    size = size,
+    contentSize = size,
+    shape = shape,
+    background = EntityIconBackground.SurfaceBright,
+    fallbackTextStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+    fallbackColor = MaterialTheme.colorScheme.onSurface,
+)
+
+/**
+ * 全局唯一实体图标派发器：图片 → 品牌 SVG → 首字兜底。
+ *
+ * 背景、尺寸、形状、着色全部由本件负责；调用方只用 [style] 表达语义，
+ * 不再自己包 `Box.background` 或另选 AvatarCircle/BrandIcon。
  */
 @Composable
 fun EntityIcon(
     name: String,
     modifier: Modifier = Modifier,
-    type: BrandIconType? = null,
     image: String? = null,
-    baseSize: Dp = Dimens.entityIconBase,
-    iconSize: Dp = Dimens.entityIconSize,
+    type: BrandIconType? = null,
+    style: EntityIconStyle = EntityIconStyle(),
     contentDescription: String? = null,
 ) {
     val context = LocalContext.current
-    // 只问"命中了没有"（命中即交给 BrandIcon 渲染，它自己再解析一次拿到文件名与着色方式）
-    val brandType = remember(type, name) {
-        type?.takeIf { t -> BrandIconResolver.resolve(context, t, name) != null }
+    val darkTheme = LocalDarkMode.current
+    val imageRef = image?.takeIf { it.looksLikeImageRef() }
+    val brandType = remember(type, name, imageRef, darkTheme) {
+        if (imageRef != null) {
+            null
+        } else {
+            type?.takeIf { t -> BrandIconResolver.resolve(context, t, name, darkTheme) != null }
+        }
+    }
+    val backgroundModifier = when (val background = style.background) {
+        EntityIconBackground.None -> Modifier
+        EntityIconBackground.SurfaceBright -> Modifier.background(MaterialTheme.colorScheme.surfaceBright)
+        is EntityIconBackground.Custom -> Modifier.background(background.color)
     }
 
-    Box(modifier = modifier.size(baseSize), contentAlignment = Alignment.Center) {
+    Box(
+        modifier = modifier
+            .size(style.size)
+            .clip(style.shape)
+            .then(backgroundModifier),
+        contentAlignment = Alignment.Center,
+    ) {
         when {
-            image != null && image.looksLikeImageRef() -> EntityImage(
-                model = image,
+            imageRef != null -> EntityImage(
+                model = imageRef,
                 contentDescription = contentDescription,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(CircleShape),
+                modifier = Modifier.fillMaxSize(),
             )
             brandType != null -> BrandIcon(
                 name = name,
                 type = brandType,
                 contentDescription = contentDescription,
-                modifier = Modifier.size(iconSize),
+                modifier = Modifier.size(style.contentSize),
             )
-            // 兜底：透明底盘 + 首字符自然字号（去行高/字体 padding 让单字在行盒内真正居中）
             else -> Text(
-                text = entityFallbackLetter(type, name),
-                style = MaterialTheme.typography.titleMedium.copy(
+                text = type?.let { BrandIconResolver.fallbackLetter(it, name) }
+                    ?: name.trim().firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString().orEmpty(),
+                style = style.fallbackTextStyle ?: MaterialTheme.typography.titleMedium.copy(
+                    fontSize = with(LocalDensity.current) { (style.size * 0.62f).toSp() },
                     lineHeight = TextUnit.Unspecified,
                     fontWeight = FontWeight.SemiBold,
                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                 ),
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                color = style.fallbackColor ?: MaterialTheme.colorScheme.onSecondaryContainer,
             )
         }
     }
 }
 
-/** 兜底首字符：品牌类别沿用 [BrandIconResolver.fallbackLetter]（模型剔 `/` 前缀），纯文字取名称首个字母/数字字符。 */
-private fun entityFallbackLetter(type: BrandIconType?, name: String): String =
-    if (type != null) {
-        BrandIconResolver.fallbackLetter(type, name)
-    } else {
-        name.trim().firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString().orEmpty()
-    }
-
 @Preview(showBackground = true)
 @Composable
 private fun EntityIconPreview() {
     MineChatTheme {
-        Row(
-            modifier = Modifier.padding(Dimens.spacingL),
-            horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            EntityIcon(name = "默认预设")
-            EntityIcon(name = "DeepSeek", type = BrandIconType.Provider)
-            EntityIcon(name = "gpt-4o", type = BrandIconType.Model)
-            EntityIcon(name = "无品牌匹配XYZ", type = BrandIconType.Provider)
-        }
+        EntityIcon(name = "默认预设")
+        EntityIcon(name = "DeepSeek", type = BrandIconType.Provider)
+        EntityIcon(name = "gpt-4o", type = BrandIconType.Model)
+        EntityIcon(name = "无品牌匹配XYZ", type = BrandIconType.Provider)
+        EntityIcon(name = "A", style = entityAvatarStyle(40.dp))
     }
 }

@@ -11,6 +11,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.AppSnackbarType
 import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
 import com.mine.minechat.feature.workenv.component.WorkEnvDetailContent
+import com.mine.minechat.feature.workenv.component.WorkEnvExtensionActions
 import com.mine.minechat.feature.workenv.component.rememberWorkEnvSafActions
 import org.koin.androidx.compose.koinViewModel
 
@@ -104,5 +105,12 @@ fun WorkEnvDetailScreen(
         onReinstallClick = viewModel::onReinstallClick,
         onInstallUrlChange = viewModel::onInstallUrlChange,
         onInstallConfirm = viewModel::onInstallConfirm,
+        extensionActions = WorkEnvExtensionActions(
+            onGlobalChange = viewModel::onExtensionGlobalChange,
+            onNativeShellChange = viewModel::onExtensionNativeShellChange,
+            onPermissionState = viewModel::onAllFilesPermissionState,
+            onDirectoryPicked = viewModel::onExtensionDirectoryPicked,
+            onDirectoryClear = viewModel::onExtensionDirectoryClear,
+        ),
     )
 }

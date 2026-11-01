@@ -42,12 +42,17 @@ import com.mine.minechat.core.repository.ToolSettingsRepositoryImpl
 import com.mine.minechat.core.repository.UsageStatsRepositoryImpl
 import com.mine.minechat.core.repository.VoiceProfilesRepositoryImpl
 import com.mine.minechat.core.repository.WorldBookRepositoryImpl
+import com.mine.minechat.core.repository.security.ApiKeyCipher
+import com.mine.minechat.core.repository.security.KeystoreApiKeyCipher
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 
 // 实现层唯一装配点：绑定 core/domain 接口 → 本层实现，并聚合 database / datastore / network 三子模块
 val repositoryModule = module {
     includes(databaseModule, dataStoreModule, networkModule)
+
+    // 提供商 api_key 落盘编解码（Android Keystore AES-256-GCM，密钥不可导出）
+    single<ApiKeyCipher> { KeystoreApiKeyCipher() }
 
     // 附件文件仓库（性能债务 #7 差扫半边）：唯一的 Context 依赖 = 私有目录根（filesDir/cacheDir）
     single<AttachmentRepository> { AttachmentRepositoryImpl(androidContext(), get()) }
@@ -58,7 +63,7 @@ val repositoryModule = module {
     single<SelectionStore> { SelectionStoreImpl(get()) }
     single<SettingsRepository> { SettingsRepositoryImpl(get(), get()) }
     // 删提供商 / 删模型都要连助手侧悬空软引用一起清（见两个 Impl 的 delete）⇒ 都吃 assistantDao + 事务边界
-    single<ProviderRepository> { ProviderRepositoryImpl(get(), get(), RoomTransactionRunner(get())) }
+    single<ProviderRepository> { ProviderRepositoryImpl(get(), get(), RoomTransactionRunner(get()), get()) }
     single<ModelRepository> { ModelRepositoryImpl(get(), get(), get(), RoomTransactionRunner(get())) }
     single<AssistantRepository> { AssistantRepositoryImpl(get(), get(), get(), get(), get(), get()) }
     single<ConfigRepository> { ConfigRepositoryImpl(configDao = get()) }
@@ -74,6 +79,8 @@ val repositoryModule = module {
     single<WorldBookRepository> { WorldBookRepositoryImpl(get(), get()) }
     single<RegexRepository> { RegexRepositoryImpl(get(), get()) }
     single<RegexGroupRepository> { RegexGroupRepositoryImpl(get(), get(), get()) }
-    // 语音配置列表（TTS/ASR 各自的独立配置，每条自带 baseUrl/apiKey/model；DataStore JSON 数组）
-    single<VoiceProfilesRepository> { VoiceProfilesRepositoryImpl(get()) }
+    // 语音配置列表（TTS/ASR 分流到两个页签；存储 = provider + model，密钥只在 provider.api_key）
+    single<VoiceProfilesRepository> {
+        VoiceProfilesRepositoryImpl(get(), get(), get(), RoomTransactionRunner(get()))
+    }
 }

@@ -12,6 +12,10 @@ interface ProviderDao {
     @Query("SELECT * FROM provider ORDER BY sort_order ASC")
     fun observeAll(): Flow<List<ProviderEntity>>
 
+    /** 非响应式全量快照：语音配置整体回写时做连接匹配（baseUrl+apiKey）用。 */
+    @Query("SELECT * FROM provider ORDER BY sort_order ASC")
+    suspend fun getAll(): List<ProviderEntity>
+
     @Query("SELECT * FROM provider WHERE id = :id")
     suspend fun getById(id: String): ProviderEntity?
 
@@ -20,6 +24,9 @@ interface ProviderDao {
 
     @Delete
     suspend fun delete(provider: ProviderEntity)
+
+    @Query("DELETE FROM provider WHERE id = :id")
+    suspend fun deleteById(id: String)
 
     /** 拖拽排序：写入单个服务的顺序位 */
     @Query("UPDATE provider SET sort_order = :sortOrder WHERE id = :id")

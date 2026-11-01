@@ -58,7 +58,7 @@ MineChat/
 | `core:network` | 网络请求：SSE 流式 + 远端模型目录 + 嵌入/精排客户端（四种 impl）+ 抓包采集（debug/：拦截器 + 响应体三通管 + 环形缓冲） | 依赖 repository、放 UI |
 | `core:tools` | 工具引擎：MCP 客户端（JSON-RPC/会话）+ moegirl 本地工具组 + ToolCatalog/ToolDispatcher 实现 | 依赖 app/feature、放 UI |
 | `core:knowledge` | 知识库引擎（RAG 形态 A）：knowledge.db 三表 Room + 切块/嵌入/余弦检索/精排 + search_knowledge 工具 + 知识库两仓库实现 | 依赖 app/feature、放 UI、碰主库 |
-| `core:workenv` | AI 工作环境引擎（文件面 M1 + Linux 面 M2）：L0 文件沙箱（PathGuard/限额/原子写）+ L1 静态二进制（ripgrep 搜索 / busybox·jq 容器内农场，jniLibs 伪装 `lib*.so`，ops.md §1.5）+ L2 proot LinuxEnv（rootfs 安装链 + 常驻会话 shell + 审批闸门）+ envs 目录树即真相存储 + 工作环境三仓库实现 + workenv_* 九件套工具（文件八件 + shell） | 依赖 app/feature、放 UI、碰主库、**shell 裸跑宿主**（shell 只走 proot 容器，proot 缺席即回可读错误，绝无旁路） |
+| `core:workenv` | AI 工作环境引擎（文件面 M1 + Linux 面 M2 + M6 拓展）：L0 文件沙箱（PathGuard/限额/原子写）+ L1 静态二进制（ripgrep / busybox·jq 容器农场）+ L2 proot LinuxEnv（rootfs 安装链 + 常驻会话 shell + 审批闸门）+ **M6 工作区拓展（全局全文件权限 / 子集目录 / 原生 shell 危险模式；activeRoot 统一工具与 /workspace）** + envs 目录树即真相 + 三仓库实现 + `workenv_*` 十四件套 | 依赖 app/feature、放 UI、碰主库、**默认 shell 裸跑宿主**（默认只走 proot；原生 shell 仅显式危险模式、全局且无子集） |
 | `core:renderengine` | 渲染引擎：vendored 第三方源码（原包名 `org.intellij.markdown`，可对上游 rebase）+ 自研渲染适配层（`com.mine.minechat.core.renderengine` 包；latex/ 公式适配层 = `com.hrm.*` 唯一接触点） | 依赖 app/feature、放 UI、改 vendored 代码原包名、把自研代码混进原包名树、feature 层直接 import `com.hrm.*` |
 | `core:highlight` | 代码语法高亮引擎：**自研轻量词法扫描器**（无状态线性扫描 + 每语言一文件 + 注册表；2026-10-05 整棵删除 vendored highlight.js 移植树并替换为本引擎，历史链路与退役登记 = `core/highlight/NOTICE.md` ②），**包名统一 `com.mine.minechat.core.highlight`**，5 门语言（python / xml / json / kotlin / javascript），加语言 = 加文件 + 注册一行（配方见其 CLAUDE.md 第 5 条） | 依赖 app/feature、放 UI、碰 Android/Compose/Koin（纯 Kotlin JVM · java-library）、**引擎/语法引入跨调用共享可变状态**（并发安全靠无状态构造，守卫 = 其并发测试）、**在该模块放配色或渲染功能**（配色归 `core:designsystem/theme/CodeHighlightColors.kt`，token→AnnotatedString 归 `feature:chat`） |
 | `core:repository` | 仓库「实现」（impl 数随 domain 接口面增长、以目录为准 + Mappers，汇聚 database/datastore/network） | 依赖 app、放 UI |
@@ -211,7 +211,7 @@ core/datastore/src/main/java/com/mine/minechat/core/datastore/
 ├── ThemeMirror.kt          # 主题四键 SharedPreferences 镜像（internal；首帧同步读出做 MainActivity initialValue，根治启动主题闪变；DataStore 仍为唯一权威源，镜像失效最坏 = 闪一帧等同旧行为）
 ├── ProfileMirror.kt        # 用户档案三键 SharedPreferences 镜像（internal；首帧同步读出做共享元素两端与聊天页用户头的 initialValue，根治头像转场首帧飞兜底字母；数据源 userProfile 是异步 DataStore 流，而飞行体画的是目标端冷组合首帧，见该类 KDoc）
 ├── SelectionDataStore.kt   # 选中态底层读写（当前模型/助手/会话指针 3 键，重启恢复）
-└── di/DataStoreModule.kt   # dataStoreModule：两个 DataStore 实例单例
+└── di/DataStoreModule.kt   # dataStoreModule：五个 DataStore 实例单例（语音配置已迁入主库，不再有 voice DataStore）
 ```
 
 ### 5.3 `core:network`（网络，包名 `com.mine.minechat.core.network`）
@@ -233,8 +233,10 @@ core/repository/src/main/java/com/mine/minechat/core/repository/
 ├── MappersModel.kt              # Model↔ModelEntity 映射（含 wireId 回退防御与 contextTokens 直通）
 ├── SelectionStoreImpl.kt        # 选中态实现（委托 SelectionDataStore）
 ├── SettingsRepositoryImpl.kt    # 个性化设置实现（委托 SettingsDataStore；themeSettingsSnapshot / userProfileSnapshot 直透镜像快照）
-├── ProviderRepositoryImpl.kt    # 提供商 Room 实现
-├── ModelRepositoryImpl.kt       # 模型 Room 实现（UUID 主键铸造 + (providerId, wireId) 查重；providerName 仅 join 填充展示）
+├── ProviderRepositoryImpl.kt    # 提供商 Room 实现（api_key 经 ApiKeyCipher 编解码，落盘密文）
+├── ModelRepositoryImpl.kt       # 模型 Room 实现（UUID 主键铸造 + (providerId, wireId) 查重；providerName 仅 join 填充展示；capability_config 编辑保留）
+├── VoiceProfilesRepositoryImpl.kt # 语音配置实现（存储 = provider + model：按连接复用 provider、参数写 model.capability_config、删配置回收无主 provider；密钥只在 provider.api_key）
+├── security/ApiKeyCipher.kt     # api_key 编解码（接口 + Android Keystore AES-256-GCM；enc:v1 密文、旧明文兼容读）
 ├── AssistantRepositoryImpl.kt   # 助手 Room 实现
 ├── SessionRepositoryImpl.kt     # 会话 Room 实现
 ├── MessageRepositoryImpl.kt     # 消息树 Room 实现（ChatGPT 式分叉树：孩子挂「当前选中版本行」id、切版本=切整棵下游子树、is_selected 即落库分支指针；扁平行→选中路径时间线 + 事务保证 is_selected 唯一；分片互转见 MessagePartMapping.kt、摘要增删事务见 MessageSummaryOps.kt）
@@ -306,7 +308,7 @@ core/designsystem/src/main/
 ├── assets/icons/                      # 品牌 logo SVG（536 个，见 ops.md §1.4）
 ├── java/com/mine/minechat/core/designsystem/
 │   ├── theme/                         # 颜色/字体/尺寸/形状/主题（PresetTheme · CustomThemeScheme · Type · Shape · Dimens · ExtendColors · Theme + color/ HCT + preset/ 2 套预设（品牌蓝 + Claude；光谱/马卡龙/莫兰迪/千禧风已删 2026-09-19））
-│   ├── component/                     # 公共组件（Vibration · CardGroup · AvatarCircle · ModelMetaLabel · ModelMetaTags · BrandIcon · Tag · EntityCard（全项目列表气泡唯一标准：subtitle/badge/trailing 槽位，禁止私有列表卡变体） · SwipeDeleteCard · SegmentedChoiceRow/SegmentedMultiChoiceRow（M3 分段单/多选，无打勾仅高亮）· SegmentTabRow（页内胶囊页签）· SectionLabel（列表分区主色小标题，预设条目+世界书详情共用）+ 页面骨架 SettingsPage（整页单滚动）/SettingsTabsPage（固定页签+页签内滚，IME inset 骨架统一消费）· SettingsLayout/SettingsCollapsingTopBar/rememberSettingsTopAppBarState + 编辑器 CursorFollowTextField/EditorFields 家族）
+│   ├── component/                     # 公共组件（Vibration · CardGroup · EntityIcon（全局唯一图标派发器：图片/品牌 SVG/首字 + 背景/尺寸/形状 style）· ModelMetaLabel · ModelMetaTags · Tag · EntityCard（全项目列表气泡唯一标准：subtitle/badge/trailing 槽位，禁止私有列表卡变体） · SwipeDeleteCard · SegmentedChoiceRow/SegmentedMultiChoiceRow（M3 分段单/多选，无打勾仅高亮）· SegmentTabRow（页内胶囊页签）· SectionLabel（列表分区主色小标题，预设条目+世界书详情共用）+ 页面骨架 SettingsPage（整页单滚动）/SettingsTabsPage（固定页签+页签内滚，IME inset 骨架统一消费）· SettingsLayout/SettingsCollapsingTopBar/rememberSettingsTopAppBarState + 编辑器 CursorFollowTextField/EditorFields 家族）
 │   └── icon/                          # 自绘图标（AppIcons 统一入口 + imagevector/ 原料库）
 └── res/values/strings.xml             # 组件字符串（预设主题名×2 / 预设字体名×3 / 模型元数据×8 / 滑动操作×2 / 模型选择×2 / 通用 more / settings_back）
 ```
@@ -356,7 +358,7 @@ core/knowledge/src/main/java/com/mine/minechat/core/knowledge/
 
 ## 9. `core:workenv`（AI 工作环境引擎 · 文件面 + Linux 面）
 
-> 独立模块 + **文件系统即真相**存储（`filesDir/workenv/envs/<id>/{meta.json, files/}`，无 Room 桶、不碰主库——主库侧只有 assistant.workenv_id 软引用列（''=未绑定，删工作区不回清）；meta 损坏 = null 不抛；M2 全程主库零迁移）。能力分层：L0 纯 Kotlin 文件沙箱（PathGuard + 限额 + 原子写）/ L1 静态二进制伪装 `lib*.so` 进 jniLibs（ripgrep = grep 引擎，缺席自动回落 Kotlin；busybox+jq = 容器内 /opt/mcbin 农场消费；封装条款 ops.md §1.5）/ L2 proot LinuxEnv（**M2 已落地**：rootfs 全局共享单镜像〔Alpine 注册表代码写死 + sha256 硬验 + failover 四源〕、常驻会话 shell〔坏则降级单发〕、审批闸门〔挂起点内嵌工具 invoke，零管线改动〕；**shell 只走 proot 容器，绝无裸跑宿主旁路**）。唯一暴露面 = 显式工具 `workenv_*` 九件套（文件八件 + shell；结果只走 Tool.invoke 文本通道回炉，**零隐式注入 prompt 管线、与 ST 四件套零接触**，纪律对齐 core:knowledge）。UI 消费面：feature/workenv 三页 + feature/chat 审批弹窗（ShellApprovalDialog + ChatScreen ShellApprovalMount 接线）。权威方案档案：`design/功能/workenv/方案.md`（M1，冻结）+ `M2方案.md`；成品实现文档：`design/docs/工作环境实现.md`；二进制溯源登记：`core/workenv/NOTICE.md`；局部铁律另见 `core/workenv/CLAUDE.md`。
+> 独立模块 + **文件系统即真相**存储（`filesDir/workenv/envs/<id>/{meta.json, files/}`，无 Room 桶、不碰主库——主库侧只有 assistant.workenv_id 软引用列（''=未绑定，删工作区不回清）；meta 损坏 = null 不抛；M2 全程主库零迁移）。能力分层：L0 纯 Kotlin 文件沙箱（PathGuard + 限额 + 原子写）/ L1 静态二进制伪装 `lib*.so` 进 jniLibs（ripgrep = grep 引擎，缺席自动回落 Kotlin；busybox+jq = 容器内 /opt/mcbin 农场消费；封装条款 ops.md §1.5）/ L2 proot LinuxEnv（**M2 已落地**：rootfs 全局共享单镜像〔Alpine 注册表代码写死 + sha256 硬验 + failover 四源〕、常驻会话 shell〔坏则降级单发〕、审批闸门〔挂起点内嵌工具 invoke，零管线改动〕；**默认 shell 只走 proot 容器**；**M6 原生 shell = 显式危险模式**：仅全文件授权 + 全局 + 无子集、独立审批键）。唯一暴露面 = 显式工具 `workenv_*` 十四件套（文件八件 + proot shell + 原生 shell + bg 四；结果只走 Tool.invoke 文本通道回炉，**零隐式注入 prompt 管线、与 ST 四件套零接触**，纪律对齐 core:knowledge）。UI 消费面：feature/workenv 三页 + feature/chat 审批弹窗（ShellApprovalDialog + ChatScreen ShellApprovalMount 接线）。权威方案档案：`design/功能/workenv/方案.md`（M1，冻结）+ `M2方案.md`；成品实现文档：`design/docs/工作环境实现.md`；二进制溯源登记：`core/workenv/NOTICE.md`；局部铁律另见 `core/workenv/CLAUDE.md`。
 
 ```
 core/workenv/src/main/java/com/mine/minechat/core/workenv/

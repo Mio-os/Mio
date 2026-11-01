@@ -3,8 +3,10 @@ package com.mine.minechat.core.domain.tool
 import com.mine.minechat.core.model.TodoItem
 import com.mine.minechat.core.model.TodoStatus
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
@@ -29,6 +31,14 @@ class TodoListStore(private val dir: File? = null) {
     fun list(sessionId: String): StateFlow<List<TodoItem>> = synchronized(lists) {
         ensureLoaded(sessionId)
         lists.getOrPut(sessionId) { MutableStateFlow(emptyList()) }
+    }
+
+    /**
+     * IO 预加载（P1-1）：切会话时先把该会话清单读进内存，UI 侧 [list] 命中 `loaded` 不再主线程读盘。
+     * 幂等；无 [dir] / 已加载即直接返回。调用方负责在后台上下文里调（内部也 withContext(IO) 兜底）。
+     */
+    suspend fun preload(sessionId: String) = withContext(Dispatchers.IO) {
+        synchronized(lists) { ensureLoaded(sessionId) }
     }
 
     /** 整表替换（工具语义：新表即真相；有 [dir] 时立即落盘）。 */

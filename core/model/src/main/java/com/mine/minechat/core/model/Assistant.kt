@@ -96,14 +96,6 @@ data class Assistant(
     val backgroundOpacity: Float = 1.0f,
     val temperature: Float? = null,
     val topP: Float? = null,
-    /**
-     * 助手级「思考」配置，按 API 协议各一份（键 = [ProviderType]）。空 Map = 三家全未配置。
-     *
-     * 读取口径（唯一）：`thinking[provider.type] ?: provider.type.defaultThinking()`，
-     * 请求侧与页面侧都必须经此回退。**不要把默认写进这里**——存了默认值会让后续修正架构对存量助手失效。
-     * 页面「当前协议」由 `assistant.modelId → model.providerId → provider.type` 解析。
-     */
-    val thinking: Map<ProviderType, ThinkingConfig> = emptyMap(),
     val localTools: List<String> = emptyList(),
     val enabledMcpTools: List<String> = emptyList(),
     /** 绑定的知识库 id（软引用，"" = 未绑定；删库不动此列，search_knowledge 查不到即报未绑定，对齐 [presetId] 先例）。 */

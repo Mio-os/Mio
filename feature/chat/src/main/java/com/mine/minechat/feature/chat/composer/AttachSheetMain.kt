@@ -26,8 +26,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
-import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.SessionConfig
+import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.feature.chat.R
 
 // 附件区私有尺寸（集中声明，design/claude/ui-rules.md §3.7）
@@ -44,19 +44,18 @@ private val attachSheetBottomSpace = 12.dp
  * 输入胶囊弹窗的**主格栅页**（配置弹窗 [ConfigSheetPage.Main]）：附件区 + 配置区。
  *
  * 附件区（常用，恒在最上）：「拍照 / 图库 / 文件」三按钮，选取逻辑见 [rememberAttachPickers]；
- * 配置区（[ConfigSection]）：七块（思考 / 参数 / 工具 / 记忆 / 子代理 / 绑定 / 压缩），
- * 「思考」长按与「参数」单击会由宿主切到右滑详情页（[ConfigSheetPager]），本件只上抛意图。
+ * 配置区（[ConfigSection]）：七块（思考 / 参数 / 工具 / 记忆 / 子代理 / 绑定 / 压缩）；
+ * 思考块只读展示当前模型配置，「参数」单击会由宿主切到右滑详情页（[ConfigSheetPager]）。
  */
 @Composable
 internal fun AttachSheetMain(
     onCamera: () -> Unit,
     onGallery: () -> Unit,
     onFile: () -> Unit,
-    providerType: ProviderType?,
+    thinking: ThinkingConfig,
+    onThinkingLevelSelect: (Int) -> Unit = {},
     effectiveConfig: SessionConfig?,
     subagentCount: Int,
-    onThinkingSelect: (Int) -> Unit,
-    onThinkingLongClick: () -> Unit,
     onParamsClick: () -> Unit,
     onCompressParamsChange: (targetTokens: Int, keepPercent: Int) -> Unit,
     onCompressNow: () -> Unit,
@@ -92,9 +91,8 @@ internal fun AttachSheetMain(
         // 配置区：附件区下方，新配置项一律往这里追加
         ConfigSection(
             config = effectiveConfig,
-            providerType = providerType,
-            onThinkingSelect = onThinkingSelect,
-            onThinkingLongClick = onThinkingLongClick,
+            thinking = thinking,
+            onThinkingLevelSelect = onThinkingLevelSelect,
             onParamsClick = onParamsClick,
             onCompressParamsChange = onCompressParamsChange,
             onCompressNow = onCompressNow,

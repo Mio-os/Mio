@@ -64,10 +64,9 @@ internal class ChatSendCoordinator(
     private val errorEvents: MutableSharedFlow<String>,
     /** 生成中插话的两层投递口（见 [AgentFeedHub]）；未在生成时返回 false，回退到普通发送。 */
     private val feed: AgentFeedHub,
+    /** 插话状态机（P1-1 由宿主持有：ChatScreen 每帧读 canUndoSteer，不能为此构造整个 sender）。 */
+    private val steerCtl: ChatSteerController,
 ) {
-
-    /** 刚插入的插话（id + 原始 parts）：撤回时把文本/附件原样还给输入框。 */
-    private val steerCtl = ChatSteerController(uiState, feed)
 
     /** 有可撤回的插话 = 输入区按钮显示「↓ 取消插话」（现取，见 [ChatSteerController.canUndo]）。 */
     fun canUndoSteer(): Boolean = steerCtl.canUndo()

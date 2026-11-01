@@ -46,17 +46,18 @@ core/designsystem/src/main/res/     # 模块自有资源（designsystem 内聚�
 
 > 品牌 logo（DeepSeek / OpenAI / Claude / Qwen …）与模型图标，是**运行时按 `file:///android_asset` 加载的成品 SVG 文件**，走 `core/designsystem/src/main/assets/icons/`，**不进 res/、不做成 ImageVector/drawable**。
 
-- **目录**：`core/designsystem/src/main/assets/icons/{provider,model,tools}/`（按类别分子目录，解析只扫这三个；**根目录 `icons/` 下的历史遗留扁平文件不参与解析**）。**一个品牌一个文件**，模型与提供商各存自己的那份。
-- **加载**：Coil 3（`MineChatApp` 装 `SvgDecoder.Factory()`，`AsyncImage` 解码），按 `提供商名/模型名 → 文件名` 走 `BrandIconResolver` 的匹配链（提供商：正则→精确→别名→模糊子串；模型：正则→精确→别名，剔 `/` 前缀真实名）。
+- **目录**：`core/designsystem/src/main/assets/icons/{provider,model,tools}/`（按类别分子目录，解析只扫这三个；**根目录 `icons/` 下的历史遗留扁平文件不参与解析**）。一个品牌一个 base 文件；需要明暗两版时用 `slug-on-light.svg` / `slug-on-dark.svg`（也兼容 `-light` / `-dark`），**不是把同一张图复制到黑白两个目录**。
+- **加载**：Coil 3（`MineChatApp` 装 `SvgDecoder.Factory()`，`AsyncImage` 解码），按 `提供商名/模型名 → 文件名` 走 `BrandIconResolver` 的匹配链（提供商：精确→别名，**无正则/无模糊**；模型：有序正则→精确→别名，剔 `/` 前缀真实名）。
 - **着色（2026-09-24 落地，按\*\*文件内容\*\*自动分流，非文件名）**：
   - **剪影稿**（文件里只写 `currentColor`，或压根不写颜色 = 黑白灰单色）→ 运行时按**主题前景色 `onSurface`**着色（`ColorFilter` SrcIn，绘制期参数、不进 Coil 缓存键 → 明暗两态共用一份解码）。现存 18 个（`anthropic.svg` / `openai.svg` / `grok.svg` / `xai.svg` / `moonshot.svg` …）走这条，**暗色主题下不再黑成一团**。
   - **真彩稿**（文件里写死了品牌色）→ **原样固色**，一个像素不涂改。
   - 判据 = **文件自己的声明**（`SvgSilhouette.kt` 的 `isSilhouetteSvg`）：`-color` 后缀**已不参与任何渲染决策**（留存仅为可读性，新图标可留可去），`scanDir` 剥它只为归一 key。
+  - **主题变体**：`slug-on-light.svg` / `slug-on-dark.svg`（也兼容 `-light`/`-dark`）表示“只给该背景用”；`BrandIcon` 按 `LocalDarkMode.current`（App 自身颜色模式，非系统 uiMode）选，变体优先、无变体回退 base。**无后缀 = 一份图两边通用**，不是“随便注入”：单色才按 `onSurface` 注入，真彩原样。典型：Kimi 两份都是“蓝点 + K”，只改 K 的明暗；DeepSeek 只有一份蓝色原图。
   - 判错方向不对称（漏着色 = 暗色看不见，错着色 = 品牌色不可逆抹掉），故边界一律保守：黑白双色画稿、渐变、认不出的颜色名全判真彩原样渲染；**写死品牌色的单色稿（如 `provider/ai21.svg` 的 `#F0529C`）绝不着色**。
   - 非品牌 logo 的「跟随主题」功能图标仍走自绘 ImageVector（`Color.Black` + `tint`，见 `design/claude/ui-rules.md` §3.6），两条线不混用。
-- **新增图标须知**：丢进对应子目录即可，**无需登记任何表**；剪影稿一律写 `fill="currentColor"`（写死 `#000`/`#fff` 也能识别，但 `currentColor` 是作者本意）；画稿要**铺满 `viewBox`**（尺寸由调用方 `Modifier.size` + `ContentScale.Fit` 定，文件自带 `width/height` 不生效）；**同品牌 `x.svg` 与 `x-color.svg` 不可并存**（归一后同 key，谁赢取决于 `assets.list()` 顺序）。
+- **新增图标须知**：丢进对应子目录即可，**无需登记任何表**；剪影稿一律写 `fill="currentColor"`（写死 `#000`/`#fff` 也能识别，但 `currentColor` 是作者本意）；画稿要**铺满 `viewBox`**（尺寸由调用方 `Modifier.size` + `ContentScale.Fit` 定，文件自带 `width/height` 不生效）；**同品牌 `x.svg` 与 `x-color.svg` 不可并存**（归一后同 key）；但 `x-on-light.svg` / `x-on-dark.svg` **可以且应该并存**，表示明暗变体；同一主题变体不要重复（后者覆盖前者，顺序不可依赖）。
 - **与 res/、design/ 的分界**：res/ 收编译期资源；`design/` 收**未被代码引用的外来素材/草稿**；品牌 logo 的**成品 SVG**（被运行时引用）→ `assets/icons/`。
-- **文件树例外**：`assets/icons/` 下品牌 logo 存量 **71 个**（官方全彩/黑白 SVG），文件名自描述，**不逐一写进 `FILETREE.md`**；查某品牌有无 / 叫什么文件名，**直接看 `assets/icons/` 目录本身**。⚠ **只准住 `provider` / `model` / `tools` 三个子目录**——`BrandIconResolver` 只扫这三目录（`BrandIconType.dir`）、只从这三目录开文件，根目录散件永不被读 = 纯 APK 死重量（2026-10-07 已清 477 个）。
+- **文件树例外**：`assets/icons/` 下品牌 logo 存量 **72 个**（官方全彩/黑白 SVG；含 Kimi 明暗两版），文件名自描述，**不逐一写进 `FILETREE.md`**；查某品牌有无 / 叫什么文件名，**直接看 `assets/icons/` 目录本身**。⚠ **只准住 `provider` / `model` / `tools` 三个子目录**——`BrandIconResolver` 只扫这三目录（`BrandIconType.dir`）、只从这三目录开文件，根目录散件永不被读 = 纯 APK 死重量（2026-10-07 已清 477 个）。
 
 ### 1.5 原生可执行二进制（jniLibs 伪装封装，2026-10-04 WorkEnv M1 立规）
 

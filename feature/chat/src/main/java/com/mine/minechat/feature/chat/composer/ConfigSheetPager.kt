@@ -19,7 +19,7 @@ private const val PageSlideMillis = 260
  * 配置弹窗的页枚举：**声明顺序即层级**（`Main` 是母页；`MemoryEdit` 是唯一第三级——记忆页点文件左滑进）。
  * 与 rikkahub 的 `FilesPickerPage` 同构——顺序决定滑动方向，新增详情页只往后追加。
  */
-internal enum class ConfigSheetPage { Main, Thinking, Params, Tools, Subagents, Inject, Memory, MemoryEdit }
+internal enum class ConfigSheetPage { Main, Params, Tools, Subagents, Inject, Memory, MemoryEdit }
 
 /** 页返回目标：第二级一律回主格栅；`MemoryEdit`（第三级）回记忆页。 */
 internal val ConfigSheetPage.parent: ConfigSheetPage
@@ -42,7 +42,6 @@ internal fun ConfigSheetPager(
     page: ConfigSheetPage,
     onPageChange: (ConfigSheetPage) -> Unit,
     main: @Composable () -> Unit,
-    thinking: @Composable () -> Unit,
     params: @Composable () -> Unit,
     tools: @Composable () -> Unit,
     subagents: @Composable () -> Unit,
@@ -70,7 +69,6 @@ internal fun ConfigSheetPager(
     ) { current ->
         when (current) {
             ConfigSheetPage.Main -> main()
-            ConfigSheetPage.Thinking -> thinking()
             ConfigSheetPage.Params -> params()
             ConfigSheetPage.Tools -> tools()
             ConfigSheetPage.Subagents -> subagents()

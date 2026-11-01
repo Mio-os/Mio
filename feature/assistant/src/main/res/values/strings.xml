@@ -63,25 +63,6 @@
     <string name="assistant_compress_mode_manual">手动</string>
     <string name="assistant_compress_mode_auto">自动</string>
 
-    <!-- 助手·思考（推理强度） -->
-    <string name="assistant_thinking">思考</string>
-    <string name="assistant_thinking_desc">推理强度档位，随请求体发送</string>
-    <string name="assistant_thinking_template_section">请求体模板</string>
-    <string name="assistant_thinking_template_reset">重置模板</string>
-    <string name="assistant_thinking_template_hint">$think 占位符会替换为当前档位的值</string>
-    <string name="assistant_thinking_levels_section">档位映射</string>
-    <string name="assistant_thinking_levels_reset">重置默认</string>
-    <string name="assistant_thinking_level_add">+ 添加档位</string>
-    <string name="assistant_thinking_level_default_name">档位%1$d</string>
-    <string name="assistant_thinking_level_label_hint">名称</string>
-    <string name="assistant_thinking_level_value_hint">null</string>
-    <string name="assistant_thinking_level_delete">删除该档位</string>
-    <string name="assistant_thinking_select_section">当前档位</string>
-    <string name="assistant_thinking_preview_section">生成的请求体片段</string>
-    <string name="assistant_thinking_preview_hint">发送时合并进请求体；值为 null 的键不发送</string>
-    <string name="assistant_thinking_tab_active">当前模型走本协议，本页配置会随请求发送</string>
-    <string name="assistant_thinking_tab_inactive">当前模型走 %1$s，本页配置暂不生效（换模型后自动启用）</string>
-    <string name="assistant_thinking_tab_no_model">尚未绑定模型，无法判定生效协议；三页配置都会保存</string>
     <string name="assistant_feature_section">功能配置</string>
     <string name="assistant_local_tools">本地工具</string>
     <string name="assistant_local_tools_desc">调用本地内置工具</string>

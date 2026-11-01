@@ -26,7 +26,8 @@ enum class ProviderType(val defaultBaseUrl: String, val defaultPath: String) {
  * 连接配置只有一份（[baseUrl] / [path] / [apiKey]）：[type] 在创建时选定后不再切换，
  * 旧设计里「按三种格式各存一份地址/路径、详情页切换」的三份缓存已随格式定型一并铲除。
  * 改格式的唯一路径 = 删除该提供商后重建。
- * [name] 只是展示与品牌图标匹配键；身份定位一律走 [id]（模型归属 = `ModelInfo.providerId`，不按名查找）。
+ * [name] 只用于展示与**精确 slug/别名**图标匹配（不做模糊）；身份定位一律走 [id]
+ * （模型归属 = `ModelInfo.providerId`，不按名查找）。
  */
 data class Provider(
     val id: String,

@@ -67,7 +67,8 @@ class WorkEnvWriteFileTool(
                     // content 允许空串（清空文件），不走 str() 的 trim 语义
                     val content = arguments["content"]?.jsonPrimitive?.contentOrNull
                         ?: return@run err("缺少内容参数 content。")
-                    FileOps.write(root.dir, path, content)
+                    val resolved = ctx.resolvePath(root, path)
+                    FileOps.write(resolved.root, resolved.rel, content)
                     ok("已写入 $path（${fmtBytes(content.toByteArray(Charsets.UTF_8).size.toLong())}）")
                 }
             }
@@ -141,9 +142,10 @@ class WorkEnvEditFileTool(
                     val newText = arguments["new_text"]?.jsonPrimitive?.contentOrNull
                         ?: return@run err("缺少 new_text 参数。")
                     val replaceAll = WorkEnvToolContext.bool(arguments, "replace_all")
+                    val resolved = ctx.resolvePath(root, path)
                     val current = FileOps.readText(
-                        root.dir,
-                        path,
+                        resolved.root,
+                        resolved.rel,
                         maxBytes = WorkEnvLimits.WRITE_MAX_BYTES.toInt(),
                     )
                     if (current.truncated) {
@@ -153,7 +155,7 @@ class WorkEnvEditFileTool(
                         )
                     }
                     val patched = EditPatcher.apply(current.text, oldText, newText, replaceAll)
-                    FileOps.write(root.dir, path, patched)
+                    FileOps.write(resolved.root, resolved.rel, patched)
                     val count = if (replaceAll) EditPatcher.countMatches(current.text, oldText) else 1
                     ok("已编辑 $path（替换 $count 处）")
                 }

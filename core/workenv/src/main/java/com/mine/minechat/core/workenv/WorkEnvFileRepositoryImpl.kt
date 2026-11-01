@@ -63,9 +63,11 @@ class WorkEnvFileRepositoryImpl(private val engine: WorkEnvEngine) : WorkEnvFile
     override suspend fun capabilities(): WorkEnvCapability =
         withContext(Dispatchers.IO) { engine.probe.get() }
 
-    /** 本区的容器根视图（工作区目录不存在 = null）。 */
-    private fun viewFor(envId: String): ContainerRootView? =
-        engine.envDirFor(envId)?.let { ContainerRootView(it) }
+    /** 本区的容器根视图（工作区目录不存在 = null）；M7 外部根挂到虚拟 `ext`。 */
+    private fun viewFor(envId: String): ContainerRootView? {
+        val envDir = engine.envDirFor(envId) ?: return null
+        return ContainerRootView(envDir, externalDir = engine.roots(envId)?.external)
+    }
 
     /**
      * IO 调度 + 异常收敛（[WorkEnvFileRepository] 的 null/false 契约唯一落点）。

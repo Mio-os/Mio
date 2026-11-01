@@ -20,6 +20,7 @@ import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.SessionType
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.model.log.MineLog
+import com.mine.minechat.core.repository.security.ApiKeyCipher
 
 /*
  * 实体（data/local/entity）↔ 领域模型（domain/model）映射。
@@ -32,22 +33,22 @@ import com.mine.minechat.core.model.log.MineLog
 
 // ---- Provider ----
 
-internal fun ProviderEntity.toDomain() = Provider(
+internal fun ProviderEntity.toDomain(cipher: ApiKeyCipher) = Provider(
     id = id,
     name = name,
     type = runCatching { ProviderType.valueOf(type) }.getOrDefault(ProviderType.OpenAI),
     baseUrl = baseUrl,
-    apiKey = apiKey,
+    apiKey = cipher.decrypt(apiKey),
     path = path,
     enabled = enabled,
 )
 
-internal fun Provider.toEntity() = ProviderEntity(
+internal fun Provider.toEntity(cipher: ApiKeyCipher) = ProviderEntity(
     id = id,
     name = name,
     type = type.name,
     baseUrl = baseUrl,
-    apiKey = apiKey,
+    apiKey = cipher.encrypt(apiKey),
     path = path,
     enabled = enabled,
 )
@@ -126,7 +127,6 @@ internal fun AssistantEntity.toDomain(
         backgroundOpacity = backgroundOpacity,
         temperature = c.temperature,
         topP = c.topP,
-        thinking = c.thinking,
         localTools = c.localTools,
         enabledMcpTools = c.enabledMcpTools,
         knowledgeBaseId = c.knowledgeBaseId,

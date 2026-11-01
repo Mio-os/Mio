@@ -143,7 +143,8 @@ val chatModule = module {
     // 富内容装载期预恢复：磁盘快照态先于组合回填协调器 + 视口位图
     // 预解码；构造零成本（scope 而已），首调在切会话三装载点之一——现网开关全关时读一次偏好即退出。
     single { RichContentPreheat(get(), get()) }
-    viewModel { ChatViewModel(get(), speech = get(), profiles = get()) }
+    // speech 传 Lazy：VM 构造不再解析 SpeechService（它摸 cacheDir + DataStore，聊天页进场即付）
+    viewModel { ChatViewModel(get(), speech = lazy { get() }, profiles = get()) }
     viewModelOf(::ChatDrawerViewModel)
     // 子代理会话 sheet VM（T4 真会话化）：只看当前会话名下的子代理（observeByParent + 过程回放）
     viewModelOf(::SubagentViewModel)
@@ -151,9 +152,12 @@ val chatModule = module {
     viewModelOf(::PromptModeViewModel)
     // 任务清单进度卡 VM（T2）：会话级内存清单流（零持久化）
     viewModelOf(::TodoViewModel)
-    // 定时唤醒（T3）：运行器自持 scope 30s 扫到期；投递接线只在目标会话可见时拉起一轮（进程级单例，createdAtStart 即启动）
-    single<ScheduleRuntime>(createdAtStart = true) { ScheduleRuntime(get()) }
-    single<ScheduleWiring>(createdAtStart = true) { ScheduleWiring(get(), get()) }
+    // 定时唤醒（T3）：运行器自持 scope 30s 扫到期；投递接线只在目标会话可见时拉起一轮。
+    // **不 createdAtStart**：三件由 ChatWiring 在首个聊天页进场时求值——否则 startKoin 期就把
+    // ChatGenerationHost 整张图（ToolCatalog/WorkEnvEngine/SessionRecorder/主题镜像 SP）拉上主线程，
+    // 冷启动白付一截（P1-1 StrictMode 实测）。
+    single<ScheduleRuntime> { ScheduleRuntime(get()) }
+    single<ScheduleWiring> { ScheduleWiring(get(), get()) }
     // 事件喂回 v2（T6）：收 AgentEventBus → 可见空闲拉一轮 / 否则落 user 消息排队
-    single<AgentEventWiring>(createdAtStart = true) { AgentEventWiring(get(), get(), get()) }
+    single<AgentEventWiring> { AgentEventWiring(get(), get(), get()) }
 }

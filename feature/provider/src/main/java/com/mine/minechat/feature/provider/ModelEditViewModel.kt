@@ -3,7 +3,12 @@ package com.mine.minechat.feature.provider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.ModelRepository
+import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.model.ModelInfo
+import com.mine.minechat.core.model.ModelType
+import com.mine.minechat.core.model.ProviderType
+import com.mine.minechat.core.model.ThinkingConfig
+import com.mine.minechat.core.model.defaultThinking
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -22,6 +27,7 @@ import kotlinx.coroutines.launch
  */
 class ModelEditViewModel(
     private val modelRepo: ModelRepository,
+    private val providerRepo: ProviderRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ModelEditUiState())
@@ -40,11 +46,13 @@ class ModelEditViewModel(
     fun load(providerId: String, modelId: String?) {
         viewModelScope.launch {
             displayNameEdited = false
+            val providerType = providerRepo.getById(providerId)?.type
             if (modelId.isNullOrBlank()) {
                 original = null
                 _uiState.value = ModelEditUiState(
                     providerId = providerId,
                     draft = emptyDraft(providerId),
+                    providerType = providerType,
                     isEdit = false,
                     loaded = true,
                 )
@@ -56,6 +64,7 @@ class ModelEditViewModel(
                 _uiState.value = ModelEditUiState(
                     providerId = providerId,
                     modelId = modelId,
+                    providerType = providerType,
                     isEdit = true,
                     loaded = true,
                     missing = true,
@@ -67,6 +76,7 @@ class ModelEditViewModel(
                 providerId = providerId,
                 modelId = modelId,
                 draft = model,
+                providerType = providerType,
                 isEdit = true,
                 loaded = true,
             )
@@ -95,6 +105,21 @@ class ModelEditViewModel(
         _uiState.update { state ->
             if (!state.loaded || state.missing) state
             else state.copy(draft = state.draft.copy(name = value))
+        }
+    }
+
+    /**
+     * 思考字段整体编辑：与所属协议默认相等 ⇒ 存 null（跟随默认，不把默认烧进库）；
+     * 否则整包替换。非 CHAT 模型不改（页面也不露出编辑器）。
+     */
+    fun onThinkingChange(next: ThinkingConfig) {
+        _uiState.update { state ->
+            if (!state.loaded || state.missing || state.draft.type != ModelType.CHAT) {
+                state
+            } else {
+                val normalized = if (state.providerType?.let { next == it.defaultThinking() } == true) null else next
+                state.copy(draft = state.draft.copy(thinking = normalized))
+            }
         }
     }
 

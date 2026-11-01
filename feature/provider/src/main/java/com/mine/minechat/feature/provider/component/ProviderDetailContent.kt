@@ -22,7 +22,8 @@ import com.mine.minechat.feature.provider.R
  *
  * 底部 `[圆 · 药丸 · 圆]`（[ProviderTabAction]，圆与药丸同高同投影），动作随页签切换：
  *  - 配置页：左 = 测连接（最小请求），右 = 保存（顶栏右上的文字保存已撤）；
- *  - 模型页：左 = 获取模型（刷新 + 打开挑选器），右 = 手动添加（进模型编辑子页）。
+ *  - 模型页：左 = 打开获取挑选器（只读已自动获取的缓存/加载态，不重复发请求），
+ *    右 = 手动添加（进模型编辑子页）。
  *
  * 顶栏沿用公共骨架：纯文字标题绑 `savedName`，
  * 打字草稿不跟随、保存成功才更新。imePadding/键盘沉降由骨架统一消费。
@@ -46,7 +47,8 @@ internal fun ProviderDetailContent(
     onShowPickerChange: (Boolean) -> Unit,
     onSave: () -> Unit,
     onTestConnection: () -> Unit,
-    onFetchModels: () -> Unit,
+    /** 只打开挑选器；获取在进入模型页时已自动发起。 */
+    onOpenModelPicker: () -> Unit,
 ) {
     SettingsTabsPage(
         title = uiState.savedName.ifBlank { stringResource(R.string.provider_title) },
@@ -71,7 +73,7 @@ internal fun ProviderDetailContent(
                     // 带缺口对号圆：右上角缺口给数字角标让位
                     icon = AppIcons.Model_Get,
                     contentDescription = stringResource(R.string.provider_fetch_models),
-                    onClick = onFetchModels,
+                    onClick = onOpenModelPicker,
                     loading = uiState.availableModelsLoading,
                     // 角标 = 远端目录获取数（沿旧工具泡口径：获取数，非已挂载数）；0 不显示
                     badgeCount = uiState.availableModels.size,
@@ -153,7 +155,7 @@ private fun ProviderDetailConfigPreview() {
             onShowPickerChange = {},
             onSave = {},
             onTestConnection = {},
-            onFetchModels = {},
+            onOpenModelPicker = {},
         )
     }
 }
@@ -192,7 +194,7 @@ private fun ProviderDetailModelsPreview() {
             onShowPickerChange = {},
             onSave = {},
             onTestConnection = {},
-            onFetchModels = {},
+            onOpenModelPicker = {},
         )
     }
 }

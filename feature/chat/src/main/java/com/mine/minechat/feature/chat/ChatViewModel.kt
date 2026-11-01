@@ -3,7 +3,6 @@ package com.mine.minechat.feature.chat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.model.ChatMessagePart
-import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.feature.chat.composer.onAddPastedText
 import com.mine.minechat.feature.chat.composer.onRemoveAttachment
 import com.mine.minechat.feature.chat.message.SavedScrollStore
@@ -37,7 +36,11 @@ class ChatViewModel internal constructor(
      * 为什么不放宿主：`ChatGenerationHost` 已顶到 300 行硬门，且语音输入是**页面级交互**
      * （依赖权限与页面生命周期）——放进程级宿主会让「页面已销毁但仍在录音」成为可能。
      */
-    speech: com.mine.minechat.core.domain.voice.SpeechService,
+    /**
+     * 语音服务（**Lazy**，P1-1）：构造它要摸 cacheDir/tts 并拉起语音配置 DataStore——
+     * 若按值注入，Koin 在 VM 构造时就会解析（聊天页进场即付）。首次长按才 `.value` 取。
+     */
+    speech: Lazy<com.mine.minechat.core.domain.voice.SpeechService>,
     profiles: com.mine.minechat.core.domain.repository.VoiceProfilesRepository,
 ) : ViewModel() {
 
@@ -56,7 +59,7 @@ class ChatViewModel internal constructor(
                     audio: ByteArray,
                     fileName: String,
                     language: String,
-                ): String = speech.transcribe(
+                ): String = speech.value.transcribe(
                     profile = profile, audio = audio, fileName = fileName, language = language,
                 )
             },
@@ -140,13 +143,11 @@ class ChatViewModel internal constructor(
     /** 拼接更早一页（阶段 5 分页）：顶部预取上升沿 / 「正在加载更早」浮条共用入口，语义见 [ChatSessionManager.loadOlder]。 */
     fun onLoadOlder() = host.onLoadOlder()
 
-    fun onThinkingLevelSelect(index: Int) = host.onThinkingLevelSelect(index)
-
-    /** 「思考」详情页整包编辑（模板 / 档位表 / 选中位）：分流写同档位直切，见宿主。 */
-    fun onThinkingConfigChange(next: ThinkingConfig) = host.onThinkingConfigChange(next)
-
     /** 选择模型：会话级权威（已建会话写 `session.model_id`，新聊天态写助手出厂值）。 */
     fun onModelSelect(modelId: String) = host.onModelSelect(modelId)
+
+    /** 思考档位切换：写当前模型的 `thinking_config`（会话/助手不持有副本）。 */
+    fun onThinkingLevelSelect(index: Int) = host.onThinkingLevelSelect(index)
 
     fun onCompressParamsChange(ratio: Int, keepPercent: Int) =
         host.onCompressParamsChange(ratio, keepPercent)

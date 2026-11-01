@@ -177,6 +177,15 @@ internal class ChatGenerationHost(
         )
     }
 
+    /**
+     * 插话状态机（P1-1）：**提到宿主上**——`ChatScreen` 每帧读 `canUndoSteer()`，
+     * 若走 sender 会连带构造 sender → runner → ToolCatalog → WorkEnvEngine 整条链（聊天页进场即建）。
+     * 这里只依赖 `_uiState + feed`，零重依赖。
+     */
+    internal val steerCtl = ChatSteerController(_uiState, feed)
+
+    internal fun canUndoSteer(): Boolean = steerCtl.canUndo()
+
     internal val sender by lazy {
         ChatSendCoordinator(
             application = application,
@@ -192,6 +201,7 @@ internal class ChatGenerationHost(
             compressor = compressor,
             errorEvents = _errorEvents,
             feed = feed,
+            steerCtl = steerCtl,
         )
     }
     internal val compressor by lazy {
@@ -213,6 +223,9 @@ internal class ChatGenerationHost(
         )
     }
 
+    /** 聊天面板「思考」档位切换：只写当前模型行（模型页与请求侧同源）。 */
+    internal val modelThinkingOps = ChatModelThinkingOps(scope, selection, modelRepo, providerRepo)
+
     internal val ops = ChatMessageOps(
         scope = scope,
         uiState = _uiState,
@@ -220,8 +233,6 @@ internal class ChatGenerationHost(
         assistantRepo = assistantRepo,
         messageRepo = messageRepo,
         sessionRepo = sessionRepo,
-        modelRepo = modelRepo,
-        providerRepo = providerRepo,
         greetings = greetings,
         sessions = sessions,
         promptAssembler = promptAssembler,

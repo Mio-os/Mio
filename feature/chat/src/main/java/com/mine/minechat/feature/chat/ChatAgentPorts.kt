@@ -26,9 +26,9 @@ import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.TokenUsage
+import com.mine.minechat.core.model.defaultThinking
 import com.mine.minechat.core.model.ToolCall
 import com.mine.minechat.core.model.ToolDefinition
-import com.mine.minechat.core.model.forType
 import com.mine.minechat.core.model.log.ProbeGate
 import kotlinx.coroutines.CancellationException
 
@@ -122,7 +122,7 @@ internal class ChatAgentPorts(
                 temperature = sampling?.temperature?.toFloat()
                     ?: resolveSampling(sessionConfig, assistant).temperature,
                 topP = sampling?.topP?.toFloat() ?: resolveSampling(sessionConfig, assistant).topP,
-                extraBody = resolveThinking(scope, sessionConfig, assistant).forType(provider.type).buildExtraBody(),
+                extraBody = (model.thinking ?: provider.type.defaultThinking()).buildExtraBody(),
             ),
         ).collect { event ->
             when (event) {

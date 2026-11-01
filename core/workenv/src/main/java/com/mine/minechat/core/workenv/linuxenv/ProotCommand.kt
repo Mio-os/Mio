@@ -12,6 +12,9 @@ object ProotCommand {
     /** 容器内工作区挂载点（= 宿主 `envs/<id>/files/`）。 */
     const val WORKSPACE_DIR = "/workspace"
 
+    /** 容器内外部根挂载点（M7：公共存储根 / 子集目录；未开启 = 不存在）。 */
+    const val EXT_DIR = "/ext"
+
     /** 容器内宿主工具 farm 挂载点（bin/ 身份 bind，进 PATH 尾段）。 */
     const val FARM_DIR = "/opt/mcbin"
 
@@ -54,6 +57,8 @@ object ProotCommand {
         nativeLibraryDir: File,
         tail: List<String>,
         hostDirExists: (String) -> Boolean = { File(it).exists() },
+        /** M7：外部根；非空时追加 `-b external:/ext`（/workspace 恒 files/）。 */
+        externalDir: File? = null,
     ): List<String> {
         val command = mutableListOf(
             prootExec.absolutePath,
@@ -65,6 +70,7 @@ object ProotCommand {
             "-b", "${binFarmDir.absolutePath}:$FARM_DIR",
             "-b", "${nativeLibraryDir.absolutePath}:${nativeLibraryDir.absolutePath}",
         )
+        externalDir?.let { command += listOf("-b", "${it.absolutePath}:$EXT_DIR") }
         SYSTEM_BINDS.filter(hostDirExists).forEach { path ->
             command += "-b"
             command += path

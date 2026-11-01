@@ -23,7 +23,6 @@ import com.mine.minechat.feature.assistant.AssistantScreen
 import com.mine.minechat.feature.assistant.AssistantSettingsScreen
 import com.mine.minechat.feature.assistant.AssistantSystemPromptScreen
 import com.mine.minechat.feature.assistant.AssistantTavernBindingScreen
-import com.mine.minechat.feature.assistant.AssistantThinkingScreen
 import com.mine.minechat.feature.assistant.navigation.AssistantAltGreetingsRoute
 import com.mine.minechat.feature.assistant.navigation.AssistantCardExtensionsRoute
 import com.mine.minechat.feature.assistant.navigation.AssistantCardMetaRoute
@@ -35,7 +34,6 @@ import com.mine.minechat.feature.assistant.navigation.AssistantRoute
 import com.mine.minechat.feature.assistant.navigation.AssistantSettingsRoute
 import com.mine.minechat.feature.assistant.navigation.AssistantSystemPromptRoute
 import com.mine.minechat.feature.assistant.navigation.AssistantTavernBindingRoute
-import com.mine.minechat.feature.assistant.navigation.AssistantThinkingRoute
 import com.mine.minechat.feature.regex.navigation.RegexRoute
 import com.mine.minechat.feature.tools.AssistantLocalToolsScreen
 import com.mine.minechat.feature.tools.AssistantMcpToolsScreen
@@ -121,13 +119,6 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(backStack: NavBackStack
     // 见 AppNavHost 的 `sessionToolsContent`。
     entry<AssistantModelConfigRoute> { key ->
         AssistantModelConfigScreen(
-            assistantId = key.assistantId,
-            onBack = { backStack.removeLastOrNull() },
-            onThinkingClick = { id -> backStack.add(AssistantThinkingRoute(id)) },
-        )
-    }
-    entry<AssistantThinkingRoute> { key ->
-        AssistantThinkingScreen(
             assistantId = key.assistantId,
             onBack = { backStack.removeLastOrNull() },
         )

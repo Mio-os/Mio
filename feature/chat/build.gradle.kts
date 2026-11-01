@@ -35,6 +35,15 @@ android {
         compilerOptions.optIn.add("androidx.compose.material3.ExperimentalMaterial3ExpressiveApi")
     }
 
+    // 稳定性契约（2026-11-01，官方 stabilityConfigurationFiles 机制）：
+    // core:model 是纯 Kotlin java-library、ChatMessage 又带 List 字段 ⇒ 编译器无法跨模块判稳定，
+    // 强跳过退化为 === ⇒ 列表级任何一次重组（流式 delta / 跟随态翻转 / 换肤）都把可见气泡全穿透。
+    // 声明后按 equals 判等：未变项直接跳过，同值新实例（每帧新建的 MessageDisplayConfig）也能跳过。
+    // 规则与登记纪律见根目录 compose_stability.conf 文件头。
+    composeCompiler {
+        stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("compose_stability.conf"))
+    }
+
     testOptions {
         // JVM 单测会踏进 debug 日志路径（groupMessageParts → logPartBlocks → android.util.Log）：
         // 桩返回默认值而非抛「not mocked」——只影响单测进程，release/真机行为零变化

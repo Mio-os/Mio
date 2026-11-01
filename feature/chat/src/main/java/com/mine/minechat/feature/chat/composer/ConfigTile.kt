@@ -58,26 +58,33 @@ internal fun ConfigTile(
     icon: ImageVector,
     title: String,
     value: String,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(tileCorner)
-    if (onLongClick == null) {
-        Surface(
-            onClick = onClick,
+    when {
+        // 资源属性只读块（思考）：无点击/长按，不挂手势也不出水波。
+        onClick == null && onLongClick == null -> Surface(
             modifier = modifier,
             shape = shape,
             color = MaterialTheme.colorScheme.surfaceBright,
         ) {
             ConfigTileContent(icon = icon, title = title, value = value)
         }
-    } else {
-        Box(
+        onLongClick == null -> Surface(
+            onClick = onClick!!,
+            modifier = modifier,
+            shape = shape,
+            color = MaterialTheme.colorScheme.surfaceBright,
+        ) {
+            ConfigTileContent(icon = icon, title = title, value = value)
+        }
+        else -> Box(
             modifier = modifier
                 .clip(shape)
                 .background(MaterialTheme.colorScheme.surfaceBright)
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+                .combinedClickable(onClick = { onClick?.invoke() }, onLongClick = onLongClick),
         ) {
             ConfigTileContent(icon = icon, title = title, value = value)
         }

@@ -178,25 +178,4 @@ class ThinkingConfigTest {
         )
     }
 
-    // ---- 读取回退（唯一入口 forType） ----
-
-    @Test
-    fun `缺键时回退该协议默认`() {
-        val map = emptyMap<ProviderType, ThinkingConfig>()
-        assertEquals(ProviderType.Google.defaultThinking(), map.forType(ProviderType.Google))
-        assertEquals(ProviderType.Claude.defaultThinking(), map.forType(ProviderType.Claude))
-    }
-
-    @Test
-    fun `有配置时用配置不回落`() {
-        val custom = ProviderType.OpenAI.defaultThinking().copy(selectedIndex = 3)
-        val map = mapOf(ProviderType.OpenAI to custom)
-        assertEquals(custom, map.forType(ProviderType.OpenAI))
-    }
-
-    @Test
-    fun `协议未知按 OpenAI 口径兜底`() {
-        val map = emptyMap<ProviderType, ThinkingConfig>()
-        assertEquals(map.forType(ProviderType.OpenAI), map.forTypeOrDefault(null))
-    }
 }

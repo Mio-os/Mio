@@ -50,7 +50,6 @@ dependencies {
     implementation(libs.koin.compose)
 
     debugImplementation(libs.androidx.ui.tooling)
-    debugImplementation(libs.androidx.ui.test.manifest)
 
     // 纯 JVM 单测（日志尾部裁剪 LogFileTrimmer：反向块扫 + 字符边界，纯 java.io 逻辑不触 android.*）
     testImplementation(libs.junit.jupiter.api)

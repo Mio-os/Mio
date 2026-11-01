@@ -211,7 +211,6 @@ internal class HeadlessTurnRunner(
                         // 子代理暂不递归派发（方案 A 第一刀；深度/树预算后续单独接）。
                         localTools = config.localTools.filter { it != AGENT_TOOL_ID },
                         enabledMcpTools = config.enabledMcpTools,
-                        thinking = config.thinking,
                     ),
                 )
             }

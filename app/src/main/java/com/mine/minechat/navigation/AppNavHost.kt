@@ -32,7 +32,6 @@ import com.mine.minechat.core.designsystem.component.HomeZoomAnchor
 import com.mine.minechat.core.designsystem.component.LocalHomeZoomAnchor
 import com.mine.minechat.core.designsystem.component.LocalSharedTransitionScope
 import com.mine.minechat.core.model.log.MineLog
-import com.mine.minechat.feature.assistant.navigation.AssistantThinkingRoute
 import com.mine.minechat.feature.assistant.navigation.AssistantTavernBindingRoute
 import com.mine.minechat.feature.chat.ChatScreen
 import com.mine.minechat.feature.chat.SubagentChatScreen

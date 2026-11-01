@@ -106,7 +106,11 @@ private fun SheetHeader(title: String, avatarText: String?, avatarImage: String?
         horizontalArrangement = Arrangement.spacedBy(Dimens.spacingM),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AvatarCircle(text = avatarText, image = avatarImage, size = SheetAvatarSize)
+        EntityIcon(
+            name = avatarText,
+            image = avatarImage,
+            style = entityAvatarStyle(SheetAvatarSize),
+        )
         Text(text = title, style = MaterialTheme.typography.titleMedium)
     }
 }

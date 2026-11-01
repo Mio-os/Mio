@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
+import com.mine.minechat.core.designsystem.theme.LocalDarkMode
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import kotlin.math.roundToInt
@@ -24,7 +25,8 @@ import kotlin.math.roundToInt
  * 按 [name]（提供商名 或 模型名/模型 id）在 [type] 对应的 assets/icons 子目录匹配成品 SVG，
  * 经 Coil + SvgDecoder 解码渲染。
  *
- * **着色分两路，由文件内容自己决定**（[BrandIconResolver] 判一次并进程内缓存，见 [isSilhouetteSvg]）：
+ * **先按主题选文件，再按文件内容决定着色**（[BrandIconResolver] 判一次并进程内缓存，见 [isSilhouetteSvg]）：
+ *  - `name-on-light` / `name-on-dark` 变体存在 → 按 `LocalDarkMode.current` 选对应文件（变体优先，缺失回退 base）；
  *  - 剪影稿（只写 `currentColor`／黑白灰，即"颜色由外部给"）→ 取主题前景色 `onSurface` 着色：暗色主题下
  * 不会黑成一团；
  *  - 真彩稿（文件里写死了品牌色）→ 原样固色，一个像素都不涂改（涂改 = 品牌色不可逆丢失）。
@@ -34,14 +36,17 @@ import kotlin.math.roundToInt
  * `/` 前缀后真实名的首字符；用户拍板去 secondaryContainer 自带圆盘，与 EntityIcon 兜底形态对齐）。
  */
 @Composable
-fun BrandIcon(
+internal fun BrandIcon(
     name: String,
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
     type: BrandIconType = BrandIconType.Model,
 ) {
     val context = LocalContext.current
-    val asset = remember(type, name) { BrandIconResolver.resolve(context, type, name) }
+    // 跟随 MineChat 自身颜色模式（App 内 Light/Dark/System），不能用系统 uiMode 判：
+    // App 浅色 + 系统深色时，系统值会让 Kimi 选到白 K 的 dark 变体。
+    val darkTheme = LocalDarkMode.current
+    val asset = remember(type, name, darkTheme) { BrandIconResolver.resolve(context, type, name, darkTheme) }
 
     if (asset != null) {
         val model = remember(asset.fileName, context) {

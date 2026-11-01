@@ -71,6 +71,8 @@ subprojects {
     pluginManager.withPlugin("com.android.library") {
         extensions.configure<com.android.build.api.dsl.LibraryExtension>("android") {
             testOptions { unitTests { isIncludeAndroidResources = true } }
+            // 全仓统一 lint 配置（测试源集豁免见根 lint.xml）
+            lint { lintConfig = rootProject.file("lint.xml") }
         }
         applyTestSetup()
     }
@@ -78,6 +80,7 @@ subprojects {
     pluginManager.withPlugin("com.android.application") {
         extensions.configure<com.android.build.api.dsl.ApplicationExtension>("android") {
             testOptions { unitTests { isIncludeAndroidResources = true } }
+            lint { lintConfig = rootProject.file("lint.xml") }
         }
         applyTestSetup()
     }
@@ -144,5 +147,33 @@ tasks.register("lineGate") {
                     "另 ${soft.size} 个 *Screen.kt 超软上限 $screenLimit 行（超出即重构，见 warn 清单）"
             )
         }
+    }
+}
+
+/**
+ * 质量门（P1-3）：一条命令跑完 `lineGate` + **全模块 lint** + **全模块单测**。
+ *
+ * 为什么不是 `check`：`check` 不聚合子项目、也不含 lineGate；本地 git 无 CI，这就是本机的 CI。
+ * 跑法：`./gradlew qualityCheck`。pre-commit 建议只挂 `lineGate lint`（单测留给提交前手动）。
+ */
+tasks.register("qualityCheck") {
+    group = "verification"
+    description = "本机质量门：lineGate + 全模块 lint + 全模块单测"
+}
+
+gradle.projectsEvaluated {
+    val lintTasks = subprojects.mapNotNull { it.tasks.findByName("lint")?.path }
+    val testTasks = subprojects.mapNotNull { p ->
+        when {
+            p.plugins.hasPlugin("com.android.library") || p.plugins.hasPlugin("com.android.application") ->
+                "${p.path}:testDebugUnitTest"
+            p.plugins.hasPlugin("org.jetbrains.kotlin.jvm") -> "${p.path}:test"
+            else -> null
+        }
+    }
+    tasks.named("qualityCheck") {
+        dependsOn("lineGate")
+        dependsOn(lintTasks)
+        dependsOn(testTasks)
     }
 }

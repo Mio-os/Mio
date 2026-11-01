@@ -42,9 +42,10 @@ fun ProviderDetailScreen(
         onTabSelect = { next ->
             // 换页清焦点（堵键盘状态泄漏）：配置页输入后切到模型页，残留焦点会让 IME 回前台时重弹
             focusManager.clearFocus()
+            val enteringModels = next == 1 && tab != 1
             tab = next
-            // 切到模型页时用最新配置重新拉取模型目录（与旧版懒加载一致）
-            if (next == 1) viewModel.onRefreshModels()
+            // 只有「进入模型页」自动获取一次；点获取图标不再获取
+            if (enteringModels) viewModel.onRefreshModels()
         },
         onBack = onBack,
         onNameChange = viewModel::onNameChange,
@@ -60,9 +61,6 @@ fun ProviderDetailScreen(
         onShowPickerChange = { showPicker = it },
         onSave = { viewModel.onSave() },
         onTestConnection = viewModel::onTestConnection,
-        onFetchModels = {
-            viewModel.onRefreshModels()
-            showPicker = true
-        },
+        onOpenModelPicker = { showPicker = true },
     )
 }

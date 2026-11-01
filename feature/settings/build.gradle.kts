@@ -50,7 +50,6 @@ dependencies {
     implementation(libs.koin.compose)
 
     debugImplementation(libs.androidx.ui.tooling)
-    debugImplementation(libs.androidx.ui.test.manifest)
 
     // 纯 JVM 单测（VM 契约：自定义主题/字体组 CRUD 的替换-追加-回退三分支——仓库 fake）
     testImplementation(libs.junit.jupiter.api)

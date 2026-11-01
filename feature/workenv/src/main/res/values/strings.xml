@@ -20,7 +20,7 @@
     <string name="workenv_tab_settings">设置</string>
     <string name="workenv_config_section">容器配置</string>
     <string name="workenv_config_container_status">容器状态</string>
-    <string name="workenv_config_container_info">容器信息</string>
+    <string name="workenv_config_container_info">容器镜像</string>
     <string name="workenv_config_none">暂无</string>
     <string name="workenv_config_reinstall_title">重装容器</string>
     <string name="workenv_config_container_present">有</string>
@@ -40,6 +40,21 @@
     <string name="workenv_config_downloading_indeterminate">下载中…</string>
     <string name="workenv_config_extracting">解压中（%1$d 条目）</string>
     <string name="workenv_config_broken">容器损坏：%1$s</string>
+
+    <!-- M6 工作区拓展 -->
+    <string name="workenv_extension_section">工作区拓展</string>
+    <string name="workenv_extension_global">启用全文件访问</string>
+    <string name="workenv_extension_global_on">已授权：可访问共享存储全部目录（AI 默认仍在工作区，外部走 ext/）</string>
+    <string name="workenv_extension_global_off">未授权：开启后去系统设置授予「所有文件访问」</string>
+    <string name="workenv_extension_native">启用原生 Android Shell</string>
+    <string name="workenv_extension_native_on">危险：以应用身份直接执行系统 shell</string>
+    <string name="workenv_extension_native_blocked">不可用：需先开启全文件访问，且不能限定子集</string>
+    <string name="workenv_extension_directory">限定外部目录（ext）</string>
+    <string name="workenv_extension_directory_hint">点击选择子目录，只收窄 ext/ 的范围；工作区 workspace 不受影响。长按清除</string>
+    <string name="workenv_extension_directory_all">全部共享存储（ext/）</string>
+    <string name="workenv_extension_directory_none">未选择（仅工作区）</string>
+    <string name="workenv_extension_need_global">请先开启并授权「全文件访问」</string>
+    <string name="workenv_extension_path_failed">该目录无法解析为真实路径（请换一个目录或先授予全文件访问）</string>
     <string name="workenv_container_op_failed">容器操作失败，请重试</string>
     <string name="workenv_import_files">导入文件</string>
     <string name="workenv_files_empty">暂无文件，点击右上角 + 导入，或让 AI 通过工具写入</string>

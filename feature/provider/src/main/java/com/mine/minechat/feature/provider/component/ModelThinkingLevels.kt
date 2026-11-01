@@ -1,4 +1,4 @@
-package com.mine.minechat.feature.assistant.component
+package com.mine.minechat.feature.provider.component
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -29,32 +29,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.component.CompactTextField
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
-import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.ThinkingLevel
-import com.mine.minechat.feature.assistant.R
+import com.mine.minechat.feature.provider.R
 import kotlinx.coroutines.launch
 
-// 档位行私有尺寸（集中声明，design/claude/ui-rules.md §3.7；输入框已上提 designsystem `CompactTextField`，尺寸见 theme/Dimens.compactField*）
+// 档位行私有尺寸（集中声明）
 private val LevelRowCorner = 12.dp
 private val LevelIndexWidth = 16.dp
 private val LevelDeleteButtonSize = 32.dp
 private val LevelDeleteIconSize = 16.dp
+private val LevelSelectedBorderWidth = 1.dp
 
-// 选中描边宽：本文件行选中用（持焦描边已随输入框迁 designsystem `CompactTextField` 自持）
-internal val LevelSelectedBorderWidth = 1.dp
-
-// 拒绝删除的 shake 动画参数（对齐原型：±位移衰减回零）
+// 拒绝删除的 shake 动画参数
 private val ShakeOffsets = listOf(-14f, 14f, -9f, 9f, -4f, 4f, 0f)
 private const val ShakeStepMillis = 45
 
 /**
  * ② 档位映射分区：档位行列表（选中高亮 + 点行/聚焦即选中）+ 添加按钮。
- * 仅剩 1 档时删除被拒绝并 shake 提示（对齐原型 removeItem 保护）；其余交互全部回调上抛，组件无状态。
+ * 仅剩 1 档时删除被拒绝并 shake 提示；交互全部回调上抛，组件无状态。
  */
 @Composable
 internal fun ThinkingLevelsSection(
@@ -73,8 +69,8 @@ internal fun ThinkingLevelsSection(
 
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
         ThinkingSectionTitle(
-            title = stringResource(R.string.assistant_thinking_levels_section),
-            actionLabel = stringResource(R.string.assistant_thinking_levels_reset),
+            title = stringResource(R.string.model_thinking_levels_section),
+            actionLabel = stringResource(R.string.model_thinking_levels_reset),
             onAction = onReset,
         )
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
@@ -106,16 +102,12 @@ internal fun ThinkingLevelsSection(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(LevelRowCorner),
         ) {
-            Text(stringResource(R.string.assistant_thinking_level_add))
+            Text(stringResource(R.string.model_thinking_level_add))
         }
     }
 }
 
-/**
- * 单条档位行：序号 + 名称框 + 值框（等宽，空值显灰色斜体 null 占位）+ 删除钮；整行可点选。
- * ④ A批拆包：主件只留 Surface/Row 骨架；序号标 / 双输入框 / 删除钮各自内聚为私有子件
- * （等分 weight(1f) 属 RowScope 依赖，在骨架内一次求值后作 fieldModifier 下传）。
- */
+/** 单条档位行：序号 + 名称框 + 值框 + 删除钮；整行可点选。 */
 @Composable
 private fun ThinkingLevelRow(
     index: Int,
@@ -167,7 +159,6 @@ private fun ThinkingLevelRow(
     }
 }
 
-/** 行序号标：选中 primary 色，居中定宽。 */
 @Composable
 private fun LevelIndexLabel(index: Int, selected: Boolean) {
     Text(
@@ -183,7 +174,6 @@ private fun LevelIndexLabel(index: Int, selected: Boolean) {
     )
 }
 
-/** 名称框 + 值框（值框等宽字体）；等分 weight 由行骨架经 [fieldModifier] 下传。 */
 @Composable
 private fun LevelFields(
     level: ThinkingLevel,
@@ -195,53 +185,28 @@ private fun LevelFields(
     CompactTextField(
         value = level.label,
         onValueChange = onLabelChange,
-        placeholder = stringResource(R.string.assistant_thinking_level_label_hint),
+        placeholder = stringResource(R.string.model_thinking_level_label_hint),
         onFocus = onSelect,
         modifier = fieldModifier,
     )
     CompactTextField(
         value = level.value,
         onValueChange = onValueChange,
-        placeholder = stringResource(R.string.assistant_thinking_level_value_hint),
+        placeholder = stringResource(R.string.model_thinking_level_value_hint),
         monospace = true,
         onFocus = onSelect,
         modifier = fieldModifier,
     )
 }
 
-/** 行尾删除钮。 */
 @Composable
 private fun LevelDeleteButton(onDelete: () -> Unit) {
     IconButton(onClick = onDelete, modifier = Modifier.size(LevelDeleteButtonSize)) {
         Icon(
             imageVector = AppIcons.Close,
-            contentDescription = stringResource(R.string.assistant_thinking_level_delete),
+            contentDescription = stringResource(R.string.model_thinking_level_delete),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(LevelDeleteIconSize),
         )
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun ThinkingLevelsSectionPreview() {
-    MineChatTheme {
-        Column(modifier = Modifier.padding(Dimens.spacingL)) {
-            ThinkingLevelsSection(
-                levels = listOf(
-                    ThinkingLevel("关闭", ""),
-                    ThinkingLevel("低", "low"),
-                    ThinkingLevel("中", "medium"),
-                    ThinkingLevel("高", "high"),
-                ),
-                selectedIndex = 1,
-                onLabelChange = { _, _ -> },
-                onValueChange = { _, _ -> },
-                onSelect = {},
-                onAdd = {},
-                onDelete = {},
-                onReset = {},
-            )
-        }
     }
 }

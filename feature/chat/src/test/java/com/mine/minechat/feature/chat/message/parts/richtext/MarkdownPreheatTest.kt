@@ -67,4 +67,32 @@ class MarkdownPreheatTest {
             }
         }
     }
+
+    @Test
+    fun `首帧窗_有效锚只含视口段`() {
+        // anchor=10、size=19：窗口 = 18 往下到 8（下 8 + 上 2）
+        assertEquals((18 downTo 8).toList(), preheatWindowIndices(19, 10))
+    }
+
+    @Test
+    fun `首帧窗_无效锚取链尾一窗`() {
+        // 初始视口在链尾：49 往下 10 条（视口跨度 8 + 上方余量 2）
+        assertEquals((49 downTo 40).toList(), preheatWindowIndices(50, null))
+        assertEquals(preheatWindowIndices(50, null), preheatWindowIndices(50, -1))
+        assertEquals(preheatWindowIndices(50, null), preheatWindowIndices(50, 99))
+    }
+
+    @Test
+    fun `首帧窗是预热顺序的前缀子集且不超窗宽`() {
+        for (size in 0..40) {
+            for (anchor in -2..size + 1) {
+                val window = preheatWindowIndices(size, anchor)
+                assertTrue(
+                    preheatIndices(size, anchor).toSet().containsAll(window),
+                    "size=$size anchor=$anchor",
+                )
+                assertTrue(window.size <= 11, "size=$size anchor=$anchor window=$window")
+            }
+        }
+    }
 }

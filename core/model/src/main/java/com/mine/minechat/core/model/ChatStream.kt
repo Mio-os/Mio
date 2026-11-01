@@ -94,8 +94,8 @@ data class ChatStreamRequest(
     /**
      * 附加请求体片段（三种 wire 格式统一深度合并顶层键；片段内 JsonNull 键 = **从请求体摘除该键**，
      * 嵌套对象里的 null 同样递归摘除；null 片段 = 不注入）。
-     * 现唯一来源：当前模型所属协议的**会话思考快照**（无会话才回退助手）
-     * （`resolveThinking(...).forType(provider.type).buildExtraBody()`，见 [ThinkingConfig]）。
+     * 现唯一来源：**模型级思考配置**（`model.thinking ?: provider.type.defaultThinking()`），
+     * 见 [ThinkingConfig]；改动对使用该模型的所有会话实时生效。
      */
     val extraBody: JsonObject? = null,
 )

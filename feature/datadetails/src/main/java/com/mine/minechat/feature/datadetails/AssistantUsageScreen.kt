@@ -6,9 +6,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.AvatarCircle
 import com.mine.minechat.core.designsystem.component.CardGroup
+import com.mine.minechat.core.designsystem.component.EntityIcon
 import com.mine.minechat.core.designsystem.component.SettingsPage
+import com.mine.minechat.core.designsystem.component.entityAvatarStyle
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.AssistantUsage
@@ -37,10 +38,10 @@ private fun AssistantUsageScreenContent(
                 usages.forEach { usage ->
                     item(
                         leadingContent = {
-                            AvatarCircle(
-                                text = usage.assistantName.take(1).ifBlank { "?" },
+                            EntityIcon(
+                                name = usage.assistantName.take(1).ifBlank { "?" },
                                 image = usage.assistantAvatar.ifBlank { null },
-                                size = Dimens.avatarSize,
+                                style = entityAvatarStyle(Dimens.avatarSize),
                             )
                         },
                         headlineContent = { Text(usage.assistantName) },

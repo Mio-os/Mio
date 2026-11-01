@@ -1,12 +1,9 @@
 package com.mine.minechat.feature.chat.message
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -14,11 +11,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.mine.minechat.core.designsystem.component.AvatarCircle
-import com.mine.minechat.core.designsystem.component.BrandIcon
+import com.mine.minechat.core.designsystem.component.BrandIconType
+import com.mine.minechat.core.designsystem.component.EntityIcon
+import com.mine.minechat.core.designsystem.component.EntityIconBackground
+import com.mine.minechat.core.designsystem.component.EntityIconStyle
+import com.mine.minechat.core.designsystem.component.entityAvatarStyle
 import com.mine.minechat.core.model.AssistantHeaderDisplay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -75,10 +74,10 @@ internal fun MessageHeader(
                 modifier = Modifier,
             )
             Spacer(Modifier.width(HeaderAvatarGap))
-            AvatarCircle(
-                text = config.userName.trim().take(1).ifEmpty { "M" },
+            EntityIcon(
+                name = config.userName.trim().take(1).ifEmpty { "M" },
                 image = config.userAvatarImage.takeIf { it.isNotBlank() },
-                size = HeaderAvatarSize,
+                style = entityAvatarStyle(HeaderAvatarSize),
             )
         }
     }
@@ -112,7 +111,7 @@ private fun HeaderTextColumn(
 }
 
 /**
- * 助手消息头部头像：二选一 —— 助手头像（AvatarCircle，支持真实图 + 首字回落）或 模型品牌 logo（圆底内缩）；[surging] 时轮廓随花边旋转涌动。
+ * 助手消息头部头像：二选一 —— 助手头像（EntityIcon 头像样式，支持真实图 + 首字回落）或 模型品牌 logo（SurfaceBright 圆底内缩）；[surging] 时轮廓随花边旋转涌动。
  *
  * ⚠ 重点教训：[surging] 翻转用 [key] **整体重建头像节点**。
  * 真根因不在重组链（埋点实证：完成瞬间 list→item→header→shape 四层全重组到 circle=true），
@@ -126,24 +125,21 @@ private fun AssistantHeaderAvatar(config: MessageDisplayConfig, surging: Boolean
     val shape = rememberAvatarSurgeShape(surging)
     key(surging) {
         when (config.assistantHeader) {
-            AssistantHeaderDisplay.Assistant -> AvatarCircle(
-                text = config.assistantName.trim().take(1).ifEmpty { "A" },
+            AssistantHeaderDisplay.Assistant -> EntityIcon(
+                name = config.assistantName.trim().take(1).ifEmpty { "A" },
                 image = config.assistantAvatarImage.takeIf { it.isNotBlank() },
-                size = HeaderAvatarSize,
-                shape = shape,
+                style = entityAvatarStyle(HeaderAvatarSize, shape),
             )
-            AssistantHeaderDisplay.Model -> Box(
-                modifier = Modifier
-                    .size(HeaderAvatarSize)
-                    .clip(shape)
-                    .background(MaterialTheme.colorScheme.surfaceBright),
-                contentAlignment = Alignment.Center,
-            ) {
-                BrandIcon(
-                    name = config.modelName,
-                    modifier = Modifier.size(HeaderAvatarSize - ModelLogoInset),
-                )
-            }
+            AssistantHeaderDisplay.Model -> EntityIcon(
+                name = config.modelName,
+                type = BrandIconType.Model,
+                style = EntityIconStyle(
+                    size = HeaderAvatarSize,
+                    contentSize = HeaderAvatarSize - ModelLogoInset,
+                    shape = shape,
+                    background = EntityIconBackground.SurfaceBright,
+                ),
+            )
         }
     }
 }

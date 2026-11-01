@@ -14,8 +14,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.AvatarCircle
+import com.mine.minechat.core.designsystem.component.EntityIcon
 import com.mine.minechat.core.designsystem.component.UserProfileSharedKeys
+import com.mine.minechat.core.designsystem.component.entityAvatarStyle
 import com.mine.minechat.core.designsystem.component.sharedElementTransition
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -70,10 +71,10 @@ private fun SettingsUserHeaderRow(
             .padding(vertical = UserRowVerticalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AvatarCircle(
-            text = profile.name.trim().take(1).ifEmpty { "M" },
+        EntityIcon(
+            name = profile.name.trim().take(1).ifEmpty { "M" },
             image = profile.avatar.takeIf { it.isNotBlank() },
-            size = UserAvatarSize,
+            style = entityAvatarStyle(UserAvatarSize),
             modifier = Modifier.sharedElementTransition(UserProfileSharedKeys.avatar),
         )
         Text(

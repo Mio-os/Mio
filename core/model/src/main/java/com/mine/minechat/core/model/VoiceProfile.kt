@@ -4,16 +4,20 @@ package com.mine.minechat.core.model
 enum class VoiceKind { TTS, ASR }
 
 /**
- * 一条语音配置（**独立实体，不引用聊天的 [Provider]**）。
+ * 一条语音配置的**领域视图**（M5 起存储 = `provider` + `model`，本类不再直接落盘）。
  *
- * ## 为什么不复用 Provider
+ * ## 与 Provider 的关系
+ *
+ * 持久层里它就是「一个 provider（连接+密钥）+ 一个 type=TTS/ASR 的 model（能力参数）」；
+ * 本类由仓库现拼，保留 `baseUrl` / `apiKey` 字段只是为了让 TTS/ASR 网络层与 UI 的入参形状不变。
+ * **不要**把本类再存回独立表/DataStore——秘密只准住 `provider.api_key`。
+ *
+ * ## 为什么语音不复用聊天模型
  *
  * 语音服务商与聊天服务商虽然都叫「OpenAI 兼容」，但**不是同一批东西**：
  * 聊天提供商指向 `/chat/completions`，语音提供商指向 `/audio/speech`；
  * 用户很可能「聊天用 A 家的 key，语音用 B 家的 key」，甚至语音用的是自建 CosyVoice。
- * 强行共用一个 Provider 表会让两边互相污染（改语音的 baseUrl 把聊天打瘫）。
- *
- * 故这里自带 [baseUrl] / [apiKey]，与聊天提供商完全独立。
+ * 持久层按连接复用 provider；语音的端点/音色/格式属于 model 能力参数，不污染聊天模型。
  *
  * ## 为什么是「列表里多条」
  *

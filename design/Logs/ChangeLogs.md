@@ -1,3 +1,336 @@
+## 2026-11-02 · 新增「Agent 内核」施工总纲（用户拍板：内核驱动、UI 只做投影与配置）
+
+- **触发**：用户拍板「完整做一个符合行业标准的 Agent 内核；UI 只是表现与配置载体，一切由 Agent 驱动」。
+- **产出**：`design/功能/Agent内核/方案.md`——定义「内核 = 不依赖 Compose 的运行时」五条能力；三条硬验收（A headless 跑通 / B 删 UI 不退化 / C 加能力不改 feature）；目标分层（新增 `core:kernel`：SessionRuntime / GoalRuntime / TurnScheduler / KernelApi）；六阶段 P1–P6 与各阶段验收；「谁搬谁留」映射表；四条风险纪律（禁双宿主、进程边界写死、UI 归用户走查、不做事件溯源投影与运行期插件）。
+- **台账**：全局待办 **#64** 立案（方案成稿待批，未开工）。
+- **影响什么逻辑**：零代码改动；确立后续路线为「内核对齐」而非「按 dsh 追平」。
+
+## 2026-11-01 · Harness 运行时深度对比调研（对照 dsh 0.2.1 全量文档，零代码改动）
+
+- **做了什么**：新增 `design/临时/Harness运行时深度对比.md`（495 行）——把 DeepSeek Harness 的运行时拆成「装配 / 内核 / 循环 / 真相 / 能力 / 观察」六层，与 MineChat 的 `core:session` + `core:agent`（M0/M1）逐轴对照；含 16 轴差异表、dsh **68 工具 ↔ MineChat 32 工具**逐项矩阵、**35 个** dsh 子系统 → MineChat 状态总表、缺口 P0/P1/P2/不追 四级定级。
+- **取证方式**：① 抓官方文档站 **91 篇** `.md`（走本机代理，含四份生成目录：tool-catalog 111KB / config-catalog 252KB / capability-seams 84KB / persistence-catalog 381KB）；② 解包本机 `app.asar` → `dsh/package.json` 得**实际装机 305 个依赖**（297 个 `dsh-*`）；③ 读 MineChat 源码核对（`core:agent` 130/106/85 行、`ChatGenerationRunner` 164 行、32 个本地工具名、`SessionEventTypes` 8 类）。语料与解包产物为一次性取证，**已清理不入库**。
+- **核心结论**：不是缺运行时，是「装配 / 接缝 / 真相」三根承重只立了一根半——日志已写（M0）但**无读口**（`deriveMessages` 不存在、`SessionLogSource` 零消费），扩展面 **24 个事件 vs 5 个端口方法**，工具流水 **四段闸 vs 一个 `dispatch`**，压缩/溢出/计量仍是「截断 + 字符估算」。差距的最大项是「日志只写不读 = 有成本无收益」。
+- **连带更新**：`design/docs/待办清单.md` 新增 **#63**（P0 三件：日志读口 / 事件面 / 工具作用域），指向本文；`FILETREE.md` 无变化（`design/临时/` 不在镜像档位）。与 `design/功能/Agent运行时/方案.md` 不冲突：本文 P0-1/P0-2 即那份方案 M2 的前置。
+- **2026-11-02 修订（用户指出「不是所有 harness 都这样」）**：原文把「与 dsh 的差距大小」直接当成「我们的优先级」，是混淆。新增 §7.0「P0 是什么意思」——先立**与 dsh 无关的三条判据**（兑现已投入 / 解锁后续 / 用户可感），并承认 dsh 的事件溯源/投影/profile-patch 只是它的路线选择（Claude Code、aider、Cline、Codex 都没有也长期在跑），跨 harness 必做的只有六件。按判据重排：**路线 A（harness 当内核）P0 = 日志读口 / 事件面 / 作用域；路线 B（产品优先）P0 只有 spill**（24K 截断 = 静默丢信息），日志与事件面降 P2；路线 C（最小维护）只做排障与安全面。§0 第 9 条、§7.1–§7.5 与台账 #63 同步改写。
+
+## 2026-11-01 · 滚动体感对齐：Compose 稳定性契约 + 段落记忆化 + 表格单槽位（对照 RikkaHub 取证）
+
+- **起因（用户）**：同机型上 RikkaHub 列表滚动/正文渲染体感更顺；原始症状「页面上方一张 Markdown 表格，上下滑动再回来会顿一下」。用户裁定两条优势保持不动——**跟随/取消处理**（我们强）、**缓存**（我们强）——其余按谷歌官方口径对齐。
+- **取证（读两家源码对拍，未动 UI）**：差异收敛到三条**结构性单价**，都不是"技巧多少"，而是同一动作的代价：
+  ① **可跳过性**：RikkaHub 用官方 `stabilityConfigurationFiles`（其 `app/compose_compiler_config.conf`）把 `Conversation`/`MessageNode`/`UIMessage` 登记稳定 ⇒ 未变气泡按 `equals` 跳过；我们 `core:model` 是纯 Kotlin java-library（编译器无法跨模块推断）+ `List` 字段 ⇒ `ChatMessage` 判**不稳定**，强跳过退化 `===`，而 `MessageDisplayConfig` 又**每帧新建** ⇒ 列表级任何一次重组（流式 delta / 跟随态翻转 / 换肤）都把可见气泡全部穿透。
+  ② **文本单价**：它 `InlineText` 用 `remember(content, context, style, density, color)`；我们 `InlineParagraphText` **无 remember**（仓库自有实测：一窗 473 次重组 = 473 次重建）。
+  ③ **表格**：它 `DataTable` 同为两阶段 SubcomposeLayout，但**我们**用 `m1_*`/`m2_*` 两套 slotId ⇒ 每格**组合两遍**（SubcomposeLayout 的组合发生在 measure 相位内，全压进"表格滚回视口"那一帧）。
+- **改动（6 件）**：
+  1. 新增根 `compose_stability.conf` + `feature/chat/build.gradle.kts` 的 `composeCompiler { stabilityConfigurationFiles }`（登记 `ChatMessage`/`ChatMessagePart`/`TokenUsage`/`GenerationStats`/`MessageDisplayConfig`）。
+  2. `MarkdownInline.kt` 拆分：文本构建 + 记忆化移入新件 `MarkdownParagraphText.kt`；记忆化**放在组合外**（`remember` 覆盖不到两个场景：表格两槽位是两个 Composition、LazyColumn 回收后滚回是新组合）——新增 `RichNodeIndex`（产物内节点身份序号表 + 单调世代，随 artifact 共存亡）与 `RichInlineCache`（`SynchronizedLruCache(256)`；键 = 世代 / 序号折叠 / 公式表 / htmlEnabled / TextStyle / 字色 / 3 个结构色 / 背景明度 / 测量器）⇒ 同产物同节点恒命中、重解析即换代失效；行内公式占位表与 AnnotatedString 同代一起入缓存。原文件只留 `Paragraph` 分段与分派（291 → 97 行）。
+  3. `MarkdownTable.kt`：`buildTableModel` 走 `remember(element)`（`select("tr")/("td")` 是 jsoup CSS 查询）。两阶段**仍是两个槽位**——原计划的「合成一个槽位、同一 `Measurable` 量两次」被 Compose 明令禁止（`measure() may not be called multiple times on the same Measurable`，新增的 `MarkdownTableLayoutTest` 第一时间抓到），第二遍的文本构建成本改由 `RichInlineCache` 吸收。
+  4. `ChatScreenData.kt`：`MessageDisplayConfig` 由每帧新建改 `remember(19 个原子量)`。
+  5. `MessageBodyBubble.kt`：拆掉 `onGloballyPositioned` 读 `geoH` 再写 `geoH` 的**反向后写**探针（layout→composition，每次高度变化多跑一轮整气泡重组）；两处 RichRepro 组合期日志串整段包 `ProbeGate.ON`（silence 只挡输出、不挡实参拼接）。
+  6. `MarkdownText.kt`：artifact 落地处的 `document.select("pre")` 诊断段整段包 `ProbeGate.ON`（CSS 查询 + 分配原先每 delta 在账外跑）。
+- **实证**：Compose 编译器报告（临时开 `reportsDestination` 后已摘除）`MessageBubble` 由 `restartable` 变 **`restartable skippable`**，参数 `stable message: ChatMessage` / `stable config: MessageDisplayConfig`，`stable class MessageDisplayConfig`；新增 `MarkdownTableLayoutTest` **2 例**（两阶段完成布局 + 表格/单元格真实高度 + 单元格文本入组合；并钉住「同一 Measurable 量两次会抛」这条硬约束）；`lineGate` 硬门绿；`:feature:chat:testDebugUnitTest` **356 例 0 失败**；`:app:assembleDebug` 绿；debug 包已装机（数据保留）。
+- **如实记账**：`design/功能/正文渲染性能/方案.md`（2026-10-13 结案）在**流式窗口**测过「正文构建 0.030–0.504ms / 块分派 0.235–1.228ms / 掉帧 0.10% ⇒ 不优化」——本轮目标是**滚动与列表级重组、表格进视口那一帧**（该窗口未覆盖），不与旧结论冲突；体感收益以真机滚动复测为准，不用旧窗口数据反推。
+- **未做（有依据）**：① 表格阶段一**未**加宽度上界——单元格挂 `fillMaxWidth()`，一旦 maxWidth 有界，`fillMaxWidth` 立即生效 ⇒ 每列被量成视口宽、列宽算法失效（要上界须先改对齐方式，是单独一步）；② `contentType` 仍不加（性能文档既有裁定：消息列表全同形态，分档反而缩小复用池）；③ `reverseLayout` 不动（等于重写跟随/IME/位置记忆整套语义）。
+- **文档同步**：`design/docs/性能/性能技术实现.md`（§3.3 第 4 层 / §3.4 三行 / §5.5 表格行 / §11.1 新增一行）、`design/docs/渲染/渲染管线与流式时序.md`（§6.1 记忆化语义 + §11 第 5 条落地）、`design/filetree/FILETREE.md`（新件 + 表格行 + 根文件）。
+
+## 2026-11-01 · P1-6 ①：主题切换改单进度 lerp（旧机「一帧一帧」修复）
+
+- **现象**：老真机切主题肉眼可见逐帧跳（2026-11-01 用户实测；此前判定「先不动」，实测后推翻了）。
+- **根因**：`animatedColorScheme` 用 **48 个独立 `animateColorAsState`**——每帧 48 条动画协程 + 48 个 State 读取，且每帧新建 ColorScheme 触发整树重组；旧机上这 360ms 直接掉帧成阶梯。
+- **改法**：单个 `Animatable(1f)` 进度 + `lerpScheme(a,b,t)` 逐槽 lerp（t=1 直接返回目标，省一次构造）；连点切换时从「当前正在显示的颜色」起步、不跳回上一轮起点。**视觉不变**：同样 360ms + FastOutSlowIn 缓动。
+- **验证**：`:core:designsystem:testDebugUnitTest` 绿、`:app:assembleDebug` 绿、`lineGate` 绿；debug 包已装机（保数据），待真机复测切主题是否还阶梯。
+- **备注**：若 debug 下仍有轻微阶梯属正常（debuggable 无 R8），以 release 复测为准。
+
+## 2026-11-01 · P1-6（部分）：富内容卡组合期副作用治理
+
+- **证据**：`RichContentBlockCard` 组合期在做三件事——per-composition `MineLog.w`（RichRepro 卡面/快照面/状态）、`heldRatio` 状态回写、`StickyFace` 持有器写；日志在滚动热路径每次重组都拼字符串。
+- **改动**：所有 RichRepro 组合期/收集期日志加 `ProbeGate.ON` 门（默认关 ⇒ 零字符串拼接、零日志）；三处组合期日志挪 `SideEffect`；`heldRatio` 回写挪 `SideEffect`（当帧 target 直接取 `readyRatio`，视觉不变）；`onGloballyPositioned` 卡高日志同样加门。文件压回 299 行（硬门 300）。
+- **未做（记录依据，用户令先不动主题）**：
+  ① 48 色主题动画整树重组——留待真机帧数据；
+  ③ `BoxWithConstraints` in Lazy item——SubcomposeLayout 只在约束变化时重新子组合（不是每帧），跨 Markdown 渲染 4 层传宽收益小、且宽算错会让快照糊，暂不动；
+  ④ `ChatScaffoldContent` 的 `contentCache` 组合期写有身份守卫且同帧被消费，移出会破坏切会话占位。
+- **验证**：`:feature:chat:testDebugUnitTest` 354 例 0 失败、`:app:assembleDebug` 绿、`lineGate` 绿；debug 包已装机（保数据），待真机看富内容卡显示/换版与滚动。
+
+## 2026-11-01 · P1-5：测试卫生四件套（假绿清零）
+
+- **`debugImplementation(ui-test-manifest)`**：21 → 2（只留 `core:designsystem` / `feature:chat` 这两个有 instrumented Compose 冒烟的模块；其余 19 个删掉，Robolectric 走根注入的 `testImplementation`）。
+- **`useJUnitPlatform`**：补 `app` + `feature:datadetails`（同时补 jupiter-api / engine / platform-launcher，否则报 `Failed to load JUnit Platform`）；两模块单测恢复可跑（app 2 例、datadetails 5 例）。
+- **JUnit 版本对齐**：`core:model/domain/agent/session/highlight` 显式 `testImplementation(libs.junit.jupiter.api)` 6.1.3，压掉 `kotlin-test-junit5` 传递的 5.10.1；补回缩进。
+- **探针归档**：7 个零断言 / 读 `D:\Mine\_dsh_repro` 的探针移出 test 源集 → `design/testcases/probes/`（含 README）；保留 `HtmlPassthroughProbeTest`（renderengine 回归门）与 `DisplaySkinFlipProbe`（有断言）。feature:chat 测试 363 → **354**（去掉的全是假绿）。
+- **验证**：`:app:assembleDebug` 绿；`:feature:chat:testDebugUnitTest` 354 例 0 失败；`:core:domain:test` 绿；`:feature:datadetails` 5 例、`:app` 2 例；`lineGate` 绿。
+- **事故与纠正**：批量删依赖时用 PowerShell `Get-Content/Set-Content` 处理 19 个含中文注释的 `build.gradle.kts`，造成乱码 + 吞换行（脚本解析 661 错）；已从快照 `6e0a95f0` 恢复全部构建文件，改用 .NET `ReadAllText/WriteAllText(UTF8)` 重做。**教训：改含中文的文件只用 edit 工具或 .NET UTF-8 IO。**
+
+## 2026-11-01 · P1-4：`core:database` 真实 SQL 测试（16 例，Robolectric + in-memory Room）
+
+- **背景**：仓储单测用手写 Fake DAO，只验「仓储怎么编排」；SQL 本身（排序 / 级联删 / 选中标记 / 整包替换 / 按 scope 查）从未执行——13 个 DAO 零护栏。
+- **新增** `core/database/src/test/java/com/mine/minechat/core/database/DaoBehaviorTest.kt`：`Room.inMemoryDatabaseBuilder` + Robolectric `@Config(sdk=[36])`，16 例覆盖：
+  session（pinned+updatedAt 排序 / 删除级联清消息与分片 / 改名置顶）、message（父删级联删子树 / 版本组唯一选中与切换 / created_at 序）、
+  message_part（part_index 序）、provider（sort 序 / maxSortOrder / updateSortOrder / 删除）、model（按 provider 查 / wire 反查 / 计数）,
+  assistant（sort 序与删除）、preset 与 worldbook 的整包替换（旧条目清空）、regex 组计数与按组删脚本、assistant→世界书引用替换保序、
+  config_snapshot 按 scope 读写删、mcp_server CRUD。
+- **验证**：`:core:database:testDebugUnitTest` **16 例 0 失败**（此前该模块零测试）。
+
+## 2026-11-01 · P1-3：全量 Lint 进门禁（存量基线 + `qualityCheck`）
+
+- **首次全量 lint**（33 个 Android 模块）：78 条唯一问题 = 70 warning + 8 error。**error 全修**：
+  `local.properties` PropertyEscape（`D\:/...`）；`DocParser` 字面 BOM → `\uFEFF` 转义；
+  `Vibration` 在实现处 `@SuppressLint("MissingPermission")`（VIBRATE 已在 app 清单声明，避免把 3 个调用点全标红）；
+  `ChatGenerationNotifier` 两处 notify（`canNotify()` 守卫 + 定点抑制）；`WorldBookListHost` 4 处 `context.getString`
+  → 组合期 `stringResource`（修 `LocalContextGetResourceValueCall`）；**vendored `GeneratedLexer.removeLast()` → `removeAt(size-1)`**
+  （`removeLast` 在 API 35 才是平台方法，minSdk 26 会 `NoSuchMethodError`——真实崩溃隐患，带 `[MineChat patch]`）；
+  `TopLevelBuilder` 文件级抑制 `SuspiciousIndentation`（上游缩进风格）。
+- **门禁**：新增根 `lint.xml`（测试源集豁免 VM 构造；`LocalContextGetResourceValueCall` 暂关并记债）；根 build 给所有
+  Android 模块注入 `lintConfig`；app 配 `baseline + warningsAsErrors`、版本更新类检查关闭；存量 13 条进 `app/lint-baseline.xml`；
+  新增 `qualityCheck` = `lineGate` + 全模块 lint + 全模块单测。
+- **验证**：`gradlew lint --continue` 全绿；`:app:assembleDebug` 绿；`:core:knowledge` / `:feature:chat` /
+  `:feature:worldbook` 单测绿；`qualityCheck --dry-run` 任务图含 lint+全部单测。
+- **剩余债务**：70 warning（`UseKtx` 23 / `RequiresFeature` 7 / `DefaultLocale` 4 / `VectorPath` 4 / 其他），
+  已冻结在 baseline，后续按类型分批清。
+
+## 2026-11-01 · P1-2 基线（release）：冷启动中位 264ms、帧 P90 7ms；Macrobenchmark 失败并误删目标包
+
+- **基线（release，9.74 MB）**：`am start -W` 冷启动（有数据、profile 已热）5 次 = 325/274/264/256/252 ms，**中位 264 ms**；重装后空数据 3 次 = 474/345/376 ms（首启播种 + 冷 profile）。
+- **帧**：`dumpsys gfxinfo` + 自动 swipe 9 次（空首页）：**720 帧，Janky 0（0.00%）**，legacy 0.83%，P50 6 ms / P90 7 ms / P99 8 ms，GPU 2–3 ms。
+- **事故（须记）**：`:app:baselineprofile:connectedBenchmarkReleaseAndroidTest` 在装 benchmark APK 时 `adb -99` 失败，**此前已把目标包 `com.mine.minechat` 卸载** ⇒ **应用数据被清**（聊天/设置/API Key）；已重装 release APK。外部存储不受影响（Downloads 里的 `.mcb` 备份仍在）。**今后跑该任务前必须先导出备份**。
+- **结论**：Macrobenchmark 在该 ColorOS 真机上不可用（install -99 / uninstall DELETE_FAILED_INTERNAL_ERROR），常规基线改用 **`am start -W` + `dumpsys gfxinfo`**（不需要 Macrobenchmark 的自动化基建）。
+
+## 2026-11-01 · P1-1 复测（第五轮）：真问题 15 条，发送链快照写盘归零
+
+- **结果**（过滤 ColorOS `com.oplus.*` 厂商噪声 43 条后）：**15 条真违规**，全部是一次性构造成本 —— 启动 0；聊天页进场 7（`ChatViewStateStore`/`DisplayRegexSlowListStore` 两个刻意 SP 首读 + `RichContentHost`/`ScheduleRepositoryImpl`/`TodoListStore` 的 `filesDir` 首调）；**首次发送 8**（`SessionRecorder`/`JsonlSessionLog`/`PromptSnapshotStore` 构造 + `WorkEnvEngine`/`BinaryLocator` 的 nativeLibraryDir stat——图在首次真正需要时才建，正是懒启动预期）。
+- **关键验证**：`PromptSnapshotStore.put` 在主线程的 6 条**已归零**（`prepare/writeAsync` 生效），发送链路不再有盘 IO。
+- **收口口径**：剩余 15 条均为「首次拿私有目录 + 两个刻意主题/正则 SP 首读」，不再属于可清泄漏；真实启动/首帧耗时交 P1-2（release Macrobenchmark）量化。
+- **对比**：首轮 23 条（含 141ms 级 startup 构造）→ 15 条（全部 ≤ 一次构造，且不再阻塞启动）。
+
+## 2026-11-01 · P1-1 收尾：语音服务 / 插话态 / 快照写盘 三处去主线程
+
+- **第三轮复测**：54 条里 **40 条是 ColorOS `com.oplus.uifirst` 厂商噪声**（输入法弹出写 /proc，0–1ms，非本项目代码，统计须过滤）；真问题 14 条，全在主线程。
+- **三处根因与修法**：
+  1) **`SpeechService` 急切构造**：`ChatModule` 的 `viewModel { ChatViewModel(get(), speech = get(), …) }` 让 Koin 在 VM 构造期解析它（摸 `cacheDir/tts` + DataStore）⇒ 改 `speech: Lazy<SpeechService>`，模块传 `lazy { get() }`，`SubagentChatScreen` 传 `lazyOf(speech)`，首次长按才 `.value`。
+  2) **`canUndoSteer()` 每帧拉 `sender`**：`ChatScreen` 组合期调用 → `sender` → `runner` → `ToolCatalog` → `WorkEnvEngine`（绕过上轮引擎惰性）⇒ `ChatSteerController` 提到 `ChatGenerationHost`，`canUndoSteer()` 变宿主成员（只依赖 `_uiState + feed`），`ChatSendCoordinator` 改收注入。
+  3) **发送时主线程写快照**：`AgentLoop.runTurn → JsonlSessionRecorder.promptAssembled → PromptSnapshotStore.put`（sha256 + 写文件 + 可能 gzip，6×3–5ms）⇒ 新增 `prepare()`（纯 CPU 算 hash）+ `writeAsync()`（专用 IO 作用域 fire-and-forget，tmp 名带随机后缀防并发）；`put()` 保留给单测同步语义，事件顺序不变。
+- **验证**：`:core:session:test`、`:feature:chat:testDebugUnitTest`、`:app:assembleDebug`、`lineGate` 全绿；已装机（保数据），待复测。
+- **栈行号教训**：`ChatScreen.kt:258` / `ChatModule.kt:392` 不是旧包，是 Kotlin **内联代码把别的文件行号记在调用方 SourceFile** 上；看栈只信类名+方法名。
+
+## 2026-11-01 · P1-1 续：工作环境引擎惰性化（聊天页组合不再建 WorkEnvEngine）
+
+- **定位**：第二轮日志里聊天页进场 11 条中有 4 条来自 `SessionToolsSlot` 组合期创建工具 VM → `WorkEnvRepository` → `WorkEnvEngine`（mkdirs + 伪装二进制 stat）。
+- **改动**：`WorkEnvRepositoryImpl` 构造改收 `() -> WorkEnvEngine` + 引擎 `by lazy`（保留直收引擎的次构造给单测）；`workenvModule` 改 `WorkEnvRepositoryImpl { get() }`；`SessionLocalToolsViewModel.workEnvs` 改 `by lazy`——**工具页打开才拉引擎**。
+- **验证**：`:core:workenv:testDebugUnitTest`、`:feature:tools:testDebugUnitTest`、`:app:assembleDebug`、`lineGate` 全绿；已装机，待第三次复测。
+- **并发**：另一会话已收口（workenv 容器/文件访问侧，最后写 20:31）；本轮改动是在其收口后的稳定窗口里做的。
+
+## 2026-11-01 · P1-1 复测：23 → 19 条，启动期 12 → 8 条（单条 141ms → 35ms）
+
+- **复测**（20:46，第二次冷启+切会话）：启动期只剩 8 条一次性盘读（`getFilesDir/getCacheDir` 首调 5 + `RestoreFiles.readState` + `CrashReportStore.hasCrashMarker` 2），单条 ~35ms；**原 141ms 级已消失**。剩余 11 条全部落在「聊天页进场」那一帧：`SessionToolsSlot` 的 VM → `WorkEnvEngine`、宿主图（`ChatViewStateStore` / `DisplayRegexSlowListStore` / `RichContentHost`）、以及旧包里的一条 `BootstrapService`（当前源码已无该调用点，属 20:44 旧包）。
+- **本轮改动**：`TodoListStore.preload(sid)`（IO）+ `TodoViewModel` 先预加载再取流——切会话那 11ms 主线程读盘消掉。
+- **判断**：剩余条目里，`ChatViewStateStore`/`DisplayRegexSlowListStore` 是**刻意**的首帧真主题/正则慢名单同步读；`WorkEnvEngine` 构造只做一次 mkdirs + 两次 stat（StrictMode 的 470ms 是 debug 放大值，不是真实耗时）。**不再为清零计数去改 core:workenv 的构造契约**——真实收益应交给 P1-2 的 release Macrobenchmark 量化。
+- **验证**：`:core:domain:test`、`:feature:chat:testDebugUnitTest`、`:app:assembleDebug`、`lineGate` 全绿；已装机（保数据）。
+
+## 2026-11-01 · Android 工程质量 P1-1：StrictMode 取证 + 启动期 Koin 图改懒启动
+
+- **取证**：debug 装 StrictMode（`FLAG_DEBUGGABLE` 门控，release 零开销）跑冷启+切会话，抓到 **23 条 DiskReadViolation**：绝大多数落在 Koin 构造栈（`getFilesDir/getCacheDir` 首调、主题镜像 SP、SessionRecorder/PromptSnapshotStore/ScheduleRepository 构造），另有 `TodoListStore` 切会话同步读 8ms、`RestoreFiles.readState` 139ms（P0-1 的 phase 判定）。
+- **改动**：`ScheduleRuntime/ScheduleWiring/AgentEventWiring` 去掉 `createdAtStart`，新增 `ChatWiring.ensureStarted()` 由 [ChatScreen] 首帧触发——宿主整张图改在**首个聊天页进场**时构造，冷启动不再付（与 ChatModule「六件套必须 Lazy」注释一致；语义不变：非当前会话的唤醒本就丢弃重试，事件喂回只在会话空闲时 drain）。
+- **构建期**：`debug` 与 `release` 改同签名，`adb install -r` 覆盖保数据（避免卸载清库）。
+- **验证**：`:app:assembleDebug` 绿、`:feature:chat:testDebugUnitTest` 绿、`lineGate` 绿；已装机，待二次冷启复测违规数。
+- **知情项（保留）**：主题/启动镜像的 SP 同步首读（首帧真主题的设计取舍）、`CrashReportStore` 崩溃标记检查、`RestoreFiles.readState` 一次小读（P0-1 分流判据）。
+
+## 2026-11-01 · 修：`ext` 虚拟入口去重（只在根级，不在 workspace 列表里再造一个）
+
+- **问题**：`ContainerRootView` 在根 `/` 注入 `ext`，又在 `workspace` 列表注入「外部目录」快捷行，两条路径指向同一个 external 根；`parentOf("ext")` 还返回 `workspace`，视觉上像“workspace 下挂了一个 ext”，与真实平级挂载不符。
+- **修复**：只保留根级 `/` 的 `workspace` / `tmp` / `ext` 三个平级入口；`workspace` 列表不再注入；`parentOf("ext")` 恢复为根 `""`。挂载本身未动（仍只有一条 `-b external:/ext`）。
+- **验证**：`:core:workenv:testDebugUnitTest` ✅ · `:feature:workenv:testDebugUnitTest` ✅ · `:app:compileDebugKotlin` ✅ · `lineGate` ✅。**未出包**（按要求）。
+
+## 2026-11-01 · M7：工作区双根 VFS（/workspace 恒 files + /ext 外部根）
+
+- **用户裁决**：M6 的“activeRoot 单根替换”错误；工作区必须累加，文件页签必须与 AI 看到同一份数据，且不依赖 proot。
+- **核心**：`WorkEnvEngine.roots(envId)` = `workspace`（恒 `files/`）+ `external`（全局公共存储根 / 子集目录，未开启或权限撤销 = null+error）；新增 `RootResolver`（`ext/` 前缀 + `workspace/` 默认根，逐根 PathGuard，跨根 move 拒绝）。
+- **工具**：八件 L0 全部改走 `RootResolver`，列表/glob/grep 结果回填 `ext/` 前缀；`workenv_shell` 描述补 `/ext`；原生 shell 要求外部根实际可用。
+- **容器**：`ProotCommand` 固定 `-b files:/workspace`，可选 `-b external:/ext`；`ShellExecutor` 两 bind；改拓展仍 shutdown 旧会话。
+- **UI**：`ContainerRootView` 新增虚拟 `ext`（工作区列表注入「外部目录」入口，`parentOf("ext")=workspace`）；`WorkEnvFileRepositoryImpl` 注入 external；切文件页签强制重列。
+- **安全**：`ContainerRootView.delete` 拒绝 `workspace/tmp/ext` 挂载根，避免误删外部根。
+- **验证**：`:core:workenv:testDebugUnitTest` ✅ · `:feature:workenv:testDebugUnitTest` ✅ · `:app:assembleRelease` ✅ · `lineGate` ✅。
+- **装机**：`ca772abf`（Android 16）`adb install -r` **Success**（`minechat-release-20261101-20-20.apk`）。
+
+## 2026-11-01 · Android 工程质量 P0-②：正文解析首帧窗可等待预热
+
+- **背景**：`MarkdownText` 冷组合 `remember { parseToArtifactCached(...) }` 未命中即在主线程同步跑「公式抽取 + markdown + jsoup + 清洗」（2–12 ms/条）。本层刻意无「等高占位」通道（产物决定布局，异步 = 裸替换闪一帧），故不能把 UI 改异步——正解是让首帧**不 miss**。
+- **改动**：`MarkdownPreheat.preheatWindow(messages, anchor)` 只 await 首帧视口窗（下 8 + 上 2；锚无效取链尾 10 条）的解析，其余交 `preheat()` 后台补；`ChatSessionManager` 三装载点（切会话/重载/翻页）由 fire-and-forget 改 `preheatWindow`，在写 uiState 之前完成 ⇒ 首帧组合即缓存命中。新增纯函数 `preheatWindowIndices`。
+- **验证**：`:feature:chat:testDebugUnitTest` 61 套 363 例 0 失败（`MarkdownPreheatTest` 7→11 例）；`:app:compileDebugKotlin` 绿；`lineGate` 硬门绿。
+- **未装机**：冷启动/切大会话的首帧与滚动观感需真机验收（重点：无空白、无闪、无高度跳）。
+
+## 2026-11-01 · Android 工程质量 P0-③：消息树映射移出主线程
+
+- **回滚点**：tag `rollback-20261101-pre-android-quality`（HEAD `edd900f0`）+ 工作树快照 `git stash create` = `1a4085d1`（仅跟踪文件；另一会话并行改动未提交，本轮不代提）。
+- **改动**：`MessageRepositoryImpl.getTimeline` 的 `groupPartsByMessage` / `flattenTimeline` / `toDomain` / `buildVersions` 包进 `withContext(Dispatchers.Default)`——Room 的 suspend DAO 只把 SQL 挪去查询线程，返回后这段纯 CPU 活仍跑在调用方上下文（聊天链路 = `Main.immediate`），2k 条会话约 10–50 ms/次。
+- **验证**：`:core:repository:testDebugUnitTest` 20 套 93 例 0 失败；`:app:compileDebugKotlin` 绿；`lineGate` 硬门绿（14 个 Screen 软超，含另一会话新增文件）。**未装机**（切会话/流式收尾的帧时间需真机验收）。
+
+## 2026-11-01 · 修：工作区拓展「全文件访问」设置页闪退（ActivityNotFoundException）
+
+- **真机崩溃堆栈**：`android.settings.MANAGE_ALL_FILES_ACCESS_PERMISSION` + `dat=package:` → `ActivityNotFoundException`（Android 16 / 20261101-184718，main 线程）。
+- **根因**：`MANAGE_ALL_FILES_ACCESS_PERMISSION` 是「所有文件访问列表页」，**不接受 package data**；应用级页面是 `MANAGE_APP_ALL_FILES_ACCESS_PERMISSION`。动作/数据配错 + 未 `resolveActivity` + 未 try-catch ⇒ `StartActivityForResult` 直接抛异常杀进程。Android 11+ 本来就没有该权限的运行时弹窗，只有特殊应用权限设置页；26–29 才是运行时权限弹窗。
+- **修复**：`ExtensionStorage.managementIntent` 改为候选链 `MANAGE_APP_ALL_FILES_ACCESS_PERMISSION(package:)` → `MANAGE_ALL_FILES_ACCESS_PERMISSION()` → `APPLICATION_DETAILS_SETTINGS(package:)`，`resolveActivity` 取首个可达；UI 侧 `runCatching` 双兜底（launcher 与 `startActivity`），失败只回报授权状态，绝不崩。core 侧同名 Intent 同步纠正。
+- **验证**：`:feature:workenv:compileDebugKotlin` ✅ · `:core:workenv:compileDebugKotlin` ✅ · `lineGate` ✅ · `:app:assembleRelease` ✅（`minechat-release-20261101-18-49.apk`）。**未装机**：目标机 `ca772abf` 已从 adb 掉线。
+
+## 2026-11-01 · Android 工程质量 P0：恢复对账移出主线程（+ 状态机两例）
+
+- **背景**：全项目 Android 标准评估（10 技能并行审计）把「恢复数据后首启在 `Application.onCreate` 同步 `deleteRecursively` 整棵 `.restore/.rollback`」定为高（千级文件可达数秒，顶 ANR 线）。
+- **改动**：`MineChatApp.onCreate` 对账按 phase 分流——`APPLYING/ROLLBACK_READY`（活库半换状态）仍同步且先于 Room；`null/PREPARED/COMMITTED`（只删副本、不碰活库）丢 `appScope(IO)`，主线程只 `readState` 一次做判定。
+- **测试**：`RestoreReconcilerTest` 3→5 例——`applyingStateRollsBackThroughReconciler`（模拟写 COMMITTED 前被杀，经 reconciler 逆序回滚到旧态）、`preparedStateCleansStagingThroughReconciler`（只清暂存、数据原样）。
+- **验证**：`:core:backup:testDebugUnitTest` 5 例 0 失败；`:app:compileDebugKotlin` 绿；`lineGate` 绿。**未装机**（需真机冷启 + 恢复一次确认首帧）。
+- **台账**：`design/docs/待办清单.md` #62 立项（P0–P3 20 项）。
+
+## 2026-11-01 · M6：工作区拓展（全局/子集 + 原生 shell 危险模式）
+
+- **用户口径**：工作区配置新增「工作区拓展」——两个开关（启用全文件访问 / 启用原生 Android Shell）+ 一个子集气泡；全局 = 权限（所有目录），子集 = 范围（只能在这一棵树）；原生 shell 与子集互斥。
+- **存储**：`meta.json` 加 `extGlobal/extNativeShell/extTreeUri/extPath` 四字段（不碰主库）；`WorkEnvExtension` 领域视图 + `WorkEnvRepository.extension/setExtension`（默认空实现，测试假件零改动）。
+- **生效**：`WorkEnvEngine.activeRoot(envId)` 唯一解析——未拓展 `files/`；全局 = `/storage/emulated/0`；子集 = 选定真实路径；权限每次现查、撤销即清配置并回可读错误。L0/L1 工具与 proot `/workspace` 共用该根；改配置 `shell.shutdown()` 重建会话；bg 日志仍落工作区私有 `files/bg`。
+- **原生 shell**：`workenv_native_shell`（`/system/bin/sh -c`，应用 UID）仅「已授权 + 全局 + 无子集 + 开关开」；独立审批键 `envId:workenv_native_shell`；超时 5..300、128KB 排水帽、`mode=native`。工具总数 13→14。
+- **权限**：manifest +`MANAGE_EXTERNAL_STORAGE`、26–29 `READ/WRITE_EXTERNAL_STORAGE`（maxSdk 29，与 feature:chat 的 28 用 `tools:replace` 合并）+ `requestLegacyExternalStorage`。
+- **UI**：`WorkEnvExtensionSection`（配置页签底部，CardGroup + Switch + WideCapsule）；`WorkEnvExtensionController`/`WorkEnvNameController` 从 VM 拆出守 300 行门；SAF `OpenDocumentTree` + `takePersistableUriPermission` + `DocumentsContract` 真实路径解析。
+- **文档**：新增 `design/功能/workenv/M6方案.md`；`design/docs/工作环境实现.md` §10/§11 + 十四件套；根 `CLAUDE.md`、`core/workenv/CLAUDE.md`、`architecture.md`、`FILETREE.md` 同步。
+- **验证**：`:core:workenv:testDebugUnitTest` ✅ 148 例（6 环境性跳过）· `:feature:workenv:testDebugUnitTest` ✅ · `:app:assembleDebug` ✅ · `lineGate` ✅。**未装机**（权限/SAF/原生 shell 均需真机 UI 自测，清单见 M6方案 §4）。
+
+## 2026-11-01 · M5：语音配置并入 provider + model，API Key 起 Keystore 加密（v45 清库）
+
+- **用户令**：TTS/ASR 跟提供商放一起（一个 provider 连接 + 一个 model 能力），标识走 `model_type`；
+  旧语音数据不要了，直接写正确逻辑；同时把 API Key 加密。
+- **存储**：删除 `voice_profiles.preferences_pb` 读取链（`VoiceProfilesDataStore` 退役）。
+  一条语音配置 = `provider`（baseUrl/apiKey/type=OpenAI）+ `model`（type=TTS|ASR，wire_id/模态/
+  `capability_config` JSON）。provider 按 `(baseUrl, 解密后 apiKey)` 复用，同服务多条音色只存一份 key；
+  删配置回收无主 provider。`VoiceProfile` 保留为领域视图，TTS/ASR 网络层与 UI 入参零变化。
+- **schema**：`model` 加 `capability_config`（默认 ""），`ModelType` 加 TTS/ASR、`Modality` 加 AUDIO；
+  主库 **v44 → v45**，按预览期铁律 bump + 清库（**旧主库聊天/提供商/语音全部清空**，`knowledge.db`/
+  `workenv/` 不受影响；旧 `.mcb` 因 dbVersion 不等会被拒）。
+- **加密**：新增 `core:repository/security/ApiKeyCipher`（Android Keystore AES-256-GCM，密钥不可导出），
+  `provider.api_key` 落盘 `enc:v1:<base64(iv||ct)>`；无前缀旧明文兼容读；解密失败回空串 + 日志
+  （换机恢复备份需重输 key）。只有 `provider.api_key` 走加密，`model.capability_config` 禁放密钥。
+- **UI**：designsystem 加 TTS/ASR 类型标签与 AUDIO 模态文案；聊天选择器仍只取 CHAT；语音页外观不变。
+- **文档**：新增 `design/docs/语音配置实现.md`；`design/docs/提供商页面.md` 补 TTS/ASR 与加密段；
+  `design/claude/architecture.md` §5.2/§5.4 同步；`design/filetree/FILETREE.md` 相关节点重写。
+- **验证**：`:core:repository:testDebugUnitTest` ✅（新增 VoiceProfilesRepositoryImpl 5 例 +
+  ModelCapabilityConfig 2 例；总计 93 例 0 失败）· `:feature:voice:testDebugUnitTest` ✅ ·
+  `:feature:provider:testDebugUnitTest` ✅ · `:app:compileDebugKotlin` ✅ · **未出包**（UI 真机自测归用户）。
+
+## 2026-11-01 · 工作区配置「容器信息」精简为「容器镜像」：只显 displayName，不再拼 ABI
+
+- **用户口径**：容器状态下的「容器信息」只展示容器镜像，不需要再拼接别的内容。
+- **改后**：副标题改为「容器镜像」；已装胶囊直接取 `image.displayName`（`Alpine Linux 3.24.2（aarch64）`），
+  删除原来的 `displayName + image.abi` 二次拼接（旧输出 = ABI 重复两遍，胶囊被撑长截断）。
+  未装/损坏仍「暂无」、装中仍走进度条、损坏原因仍单独一行，行为不变。
+- **文档**：`design/docs/工作环境实现.md` §8 与 `design/filetree/FILETREE.md` 的 `WorkEnvConfigTab`
+  条目同步为现结构（顺带修正旧文「有/没有」「已装后另挂 CardGroup」与现状不符）。
+- **验证**：`:feature:workenv:testDebugUnitTest` ✅ 5 套 22 例 0 失败 · `:app:compileDebugKotlin` ✅ ·
+  `lineGate` ✅ 硬门通过（仅既有 14 个 Screen 软上限告警）；**未出包**。
+
+## 2026-11-01 · 图标派发统一：EntityIcon 唯一公共入口（AvatarCircle/BrandIcon 收内部）
+
+- **问题**：`AvatarCircle` 自带背景、`BrandIcon` 透明、`EntityIcon` 无色、`MessageHeader` 又手包背景，同一图标位背景由不同层决定。
+- **统一**：`EntityIcon` 成为唯一公共派发器；新增 `EntityIconStyle`（size/contentSize/shape/background/fallbackTextStyle/fallbackColor）、
+  `EntityIconBackground`（None/SurfaceBright/Custom）、`EntityIconSpec`（行内来源+样式）、`entityAvatarStyle(size)`。
+  背景、圆角、尺寸、内缩、着色全部由 `EntityIcon` 画；调用方只选语义。
+- **收内部**：`BrandIcon` 改 internal（只由 EntityIcon 调用）；`AvatarCircle` 删除；`EntityImage` 保留内部图片底座。
+- **迁移**：EntityCard/ModelCard/EntityOptionRow/EntityActionSheet、MessageHeader、AssistantSwitcher、助手详情/设定/用量、
+  设置用户头、资料页、ModelCapsule、ModelSelectSheetParts、ComposerBottomRow、ProviderFormatSheet 全部走 EntityIcon；
+  `EntityOptionRow` 的任意 `leading` 槽换成 `icon: EntityIconSpec?`，格式行传 openai/gemini/claude + `background=None`。
+- **验证**：`:core:designsystem:testDebugUnitTest` ✅ · `:feature:provider:testDebugUnitTest` ✅ 40 例 ·
+  `:feature:chat:testDebugUnitTest` ✅ · `:feature:assistant:testDebugUnitTest` ✅ · `:app:compileDebugKotlin --rerun-tasks` ✅ · `lineGate` ✅；**未出包**。
+
+## 2026-11-01 · 提供商格式弹层四行改用品牌 SVG
+
+- **用户口径**：四个格式行前图标换成品牌图，前两个都是 GPT；Gemini 保持多彩原样，不另做 mono。
+- **公共件**：`EntityOptionRow` 新增可选 `leading` 槽；不传仍走 `AvatarCircle` 首字兜底，其他所有选择器零变化。
+- **格式弹窗**：`ProviderFormatSheet` 传 `BrandIcon`（`providerFormatIconName`）：
+  `OpenAI`/`OpenAIResponses` → `openai`、`Google` → `gemini`、`Claude` → `claude`（resolver 别名到 `anthropic`）；
+  大小 = `Dimens.entityOptionRowAvatarSize`。
+- **主题**：`BrandIcon` 已读 `LocalDarkMode`；OpenAI/Claude 剪影随 App 明暗，Gemini 全彩原样。
+- **验证**：`:feature:provider:testDebugUnitTest` ✅ 40 例 · `:app:compileDebugKotlin` ✅ · `lineGate` ✅；**未出包**。
+
+## 2026-11-01 · 图标主题变体改跟 App 颜色模式（Kimi 白 K 真正修复）
+
+- **现象**：已装新包、Kimi 仍在浅色界面显示白 K；不是资产缺失，APK 内两份 `kimi-on-*` 均在。
+- **根因**：`BrandIcon` / `EntityIcon` 用 `isSystemInDarkTheme()` 选变体，而 App 颜色模式可独立设为 Light/Dark；
+  系统深色 + App 浅色时选了 `kimi-on-dark.svg`（白 K）。
+- **修复**：两处改读 `LocalDarkMode.current`（`MineChatTheme` 已按 App `darkTheme` 提供），图标与页面实际主题一致。
+- **验证**：`:core:designsystem:testDebugUnitTest` ✅ · `:app:compileDebugKotlin --rerun-tasks` ✅ · `lineGate` ✅；**未出包**。
+
+## 2026-11-01 · 模型页获取去重：进入页唯一自动获取，获取圆只开挑选器
+
+- **现状**：切到模型页 `onRefreshModels()` 打一次网络；点获取圆 `onFetchModels` 又调用一次 `onRefreshModels()` 再开挑选器 ⇒ 两次强刷。
+- **改后**：
+  - `ProviderDetailScreen` 只在 `next == 1 && tab != 1`（真正进入模型页）调用一次自动获取；
+  - 获取圆改为 `onOpenModelPicker = { showPicker = true }`，只打开挑选器，不发请求；
+  - 挑选器继续读 `availableModels` / `availableModelsLoading`：已加载看缓存，首次还在飞看同一个转圈；
+  - `onRefreshModels()` 加在飞守卫，重复进入/快速点击不会并发出第二个请求；
+  - 首次失败仍静默空列表，打开挑选器不自动重试；重新进入模型页才会再次自动获取。
+- **验证**：`:feature:provider:testDebugUnitTest` ✅ 40 例 · `:app:compileDebugKotlin` ✅ · `lineGate` ✅。
+- **出包/装机**：`minechat-release-20261101-14-39.apk` 已 `adb install -r` 到 `ca772abf`；安装保数据，未启动 App。
+
+## 2026-11-01 · 品牌图标主题变体：Kimi 浅色版 + `-on-light/-on-dark` 文件名
+
+- **问题**：Kimi 是蓝点 `#1783FF` + 白 K `#fff`；`isSilhouetteSvg` 判真彩后原样渲染，浅色模式白 K 不可见。
+- **资产**：`kimi-color.svg` 改名 `kimi-on-dark.svg`（白 K），新增 `kimi-on-light.svg`（同路径 K 改 `#1A1A1A`）；
+  两份 SVG 除 K 的 fill 外路径完全一致。
+- **机制**：`BrandIconResolver` 文件名解析 `slug[-color][-on-light|-on-dark|-light|-dark]`，同 slug 归并为
+  `base/light/dark` 变体；`BrandIcon`/`EntityIcon` 通过 `isSystemInDarkTheme()` 选当前主题，变体优先、无变体回退 base，
+  仍无则字母兜底。没有后缀的彩色图仍两边通用（如 DeepSeek 单份），单色剪影仍动态注入。
+- **验证**：`:core:designsystem:testDebugUnitTest` ✅（`BrandIconResolverTest` 8 例）· `:app:compileDebugKotlin` ✅ · `lineGate` ✅；**未出包**。
+
+## 2026-11-01 · 提供商图标匹配重构：删除模糊子串，改精确 slug + 人工别名
+
+- **事故**：提供商名 `N` → `normalize("n")` → `fuzzyContains` 双向子串 → 取最长文件名 → 命中 `tencentcloud`；
+  根因是 Provider 自由文本做模糊匹配 + 取最长键，且 `tencent` 正则指向 `hunyuan`、`tencentcloud` 无正式映射。
+- **删除**：Provider 分支的 `matchBrand` 大正则、`fuzzyContains`、最长键逻辑；`Provider.name` 不再当模糊键。
+- **新规则**：Provider 只走 `精确 slug → 人工别名 → 未命中字母兜底`；别名表含
+  `tencent→tencentcloud`、`tencenthunyuan→hunyuan`、`openaicompatible→openai`、`claude→anthropic`、
+  `googlegemini→gemini`、`阿里云→alibabacloud`、`腾讯云/腾讯→tencentcloud`、`百度/baidu→baiducloud` 等。
+- **Model**：保留有序关键词/正则（模型 id 才有 `gpt-4o`/`qwen-max` 这类 token），不做双向子串。
+- **验证**：`:core:designsystem:testDebugUnitTest` ✅（新增 `BrandIconResolverTest` 6 例）·
+  `:feature:provider:testDebugUnitTest` ✅ 40 例 · `:app:compileDebugKotlin` ✅ · `lineGate` ✅；**未出包**。
+
+## 2026-11-01 · 提供商新建格式弹层精简：只留名称 + 接口路径
+
+- **用户口径**：保留行首字头像/单选，删掉名称后的适用场景说明与底部定型提示；四行只留主标题 + 对应路径。
+- **文案**：`OpenAI chat completions`〔`/chat/completions`〕/ `OpenAI response`〔`/responses`〕/
+  `谷歌 Gemini`〔`generativelanguage.googleapis.com`〕/ `Anthropic Claude`〔`api.anthropic.com`〕。
+- **组件**：`ProviderFormatSheet` 继续用公共 `EntityOptionRow`（图标/单选不变），删掉 `provider_format_fixed_hint` 与四段说明后缀；
+  全局 `provider_type_*` 同步为上述主标题，配置页只读行与弹层一致。
+- **验证**：`:feature:provider:compileDebugKotlin` ✅ · `:feature:provider:testDebugUnitTest` ✅（40 例）· `:app:compileDebugKotlin` ✅ · `lineGate` ✅；未出包。
+
+## 2026-11-01 · 聊天「思考」块接回档位弹窗（单击读模型 / 写模型）
+
+- **用户口径**：单击「思考」弹窗列出当前模型有哪些档位，点档实时切换；切到「高」后提供商模型配置页也必须是「高」；
+  换会话再切回同一模型，档位保持。**模型是唯一真相源**，面板不持有会话副本。
+- **交互**：`ConfigTile` 思考块恢复 `onClick`；新增 `ConfigThinkingDialog`（AlertDialog + 公共 `ThinkingLevelSlider`，
+  窗口不关可连续切，「完成」收起）；长按仍无字段。
+- **写口**：新增 `ChatModelThinkingOps`——按 `selection.currentModelId` 取模型，基座 = `model.thinking ?: type.defaultThinking()`，
+  改 selectedIndex 后 `modelRepo.upsert(model.copy(thinking=...))`；等于协议默认归一 `null`；不写会话快照/助手。
+- **链路**：`ChatViewModel.onThinkingLevelSelect` → `ChatGenerationHostActions` → `ChatModelThinkingOps`；
+  `ComposerBindings.onThinkingLevelSelect` → `AttachSheet` → `AttachSheetMain` → `ConfigSection` → `ConfigTiles`。
+- **一致性**：提供商模型编辑页读同一 `ModelInfo.thinking`，因此面板与模型页一一对应；配置在模型行，跨会话保持。
+- **验证**：`:feature:chat:testDebugUnitTest` ✅（新增 `ChatModelThinkingOpsTest` 5 例）· `:app:compileDebugKotlin` ✅ · `lineGate` ✅；
+  **未出包、未装机**。
+
+## 2026-11-01 · 思考下沉为模型级 + 模型编辑页两页签（基本配置 / 思考字段）
+
+- **用户口径**：思考是模型/提供商资源属性；助手与会话只读展示，不得再配置。模型编辑页必须是独立子页；
+  第一个默认页 =「基本配置」，第二个页 =「思考字段」，底部导航用记忆页同款公共 `SettingsTabsPage`。
+- **数据面**：`ModelInfo` 新增 `thinking: ThinkingConfig?`；`ModelEntity` 新增 `thinking_config` JSON 列
+  （空串/null = 跟随该 `ProviderType` 默认）；`ModelEditViewModel.onThinkingChange` 归一（等于协议默认存 null）；
+  请求侧 `ChatAgentPorts` 改读 `model.thinking ?: provider.type.defaultThinking()`。
+- **整链退役**：`Assistant.thinking` / `SessionConfig.thinking` 字段、`GenerationScope.thinking`、`resolveThinking`、
+  `SessionConfigWrites` 思考尺子、`ChatMessageOps` 两处思考写、聊天配置区思考弹窗/详情页、助手思考子页
+  （Screen/组件/路由/文案/测试）全部删除；聊天面板「思考」块改为只读展示当前模型档名。
+- **模型编辑页**：`ModelEditScreen` 从 `SettingsPage` 换 `SettingsTabsPage`（默认 tab 0 = 基本配置，
+  tab 1 = 思考字段）；新增 `ModelThinkingContent/ModelThinkingSections/ModelThinkingLevels`；
+  基本配置仍保留类型可改、ID 只读、新增 ID→显示名镜像等既有语义。
+- **破坏性变更**：主库 version → **44**，首次启动清库重建；`assistant`/`session.config` 的旧 thinking 列/键不再读。
+  memory.db / knowledge.db 不受影响。
+- **验证**：`:core:model:test` ✅ · `:core:repository:testDebugUnitTest` ✅ · `:core:network:testDebugUnitTest` ✅ ·
+  `:feature:provider:testDebugUnitTest` 40 例 ✅ · `:feature:chat:testDebugUnitTest` ✅ ·
+  `:feature:assistant:testDebugUnitTest` ✅ · `:app:compileDebugKotlin` ✅ · `lineGate` ✅（硬门通过；ChatScreen 等 14 个 Screen 软上限告警为存量）。
+- **待用户真机验收**：① 模型编辑页底部两页签、默认基本配置；②「思考字段」读/写的是模型，切协议默认能回退；
+  ③ 聊天面板思考块只读、改模型后该会话即时生效；④ 非 CHAT 模型「思考字段」只出提示。
+- **出包与装机**：`minechat-release-20261101-04-54.apk` 已 `adb install -r` 覆盖安装到 `ca772abf`（RMX3823）；
+  同包保数据安装成功，versionName 仍为 `0.1`。**首次启动会因主库 v44 清库重建**（旧 APK 不触发；本次新包首次打开触发）。
+
 ## 2026-11-01 · 调研修正：M2「真相换位」降级为可选项（消息为真相才是主流）
 
 - **触发**：用户质疑「并不是所有 harness 都要做消息树投影」。

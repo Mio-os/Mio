@@ -66,9 +66,10 @@ class SessionLocalToolsViewModel(
     val knowledgeBases: StateFlow<List<KnowledgeBase>> = knowledgeBaseRepo.knowledgeBases
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** 工作环境清单（绑定弹窗选项）。 */
-    val workEnvs: StateFlow<List<WorkEnv>> = workEnvRepo.workEnvs
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    /** 工作环境清单（绑定弹窗选项）。**惰性**（P1-1）：首次读取（工具页打开）才拉 WorkEnvEngine，聊天页组合期不建。 */
+    val workEnvs: StateFlow<List<WorkEnv>> by lazy {
+        workEnvRepo.workEnvs.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }
 
     /** 生图模型清单（绑定弹窗选项，只列 IMAGE 类型）。 */
     val imageModels: StateFlow<List<ModelInfo>> = modelRepo.models

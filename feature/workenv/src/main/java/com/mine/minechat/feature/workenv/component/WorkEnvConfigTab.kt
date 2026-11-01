@@ -3,6 +3,9 @@ package com.mine.minechat.feature.workenv.component
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,8 +27,8 @@ import com.mine.minechat.feature.workenv.WorkEnvDetailUiState
  * `CardGroup` 分区 + `CardGroup.item`（标题 + 副标题 + 气泡），气泡一律用公共件 [WideCapsule]。
  *
  * 两个气泡（2026-10-29 用户口述定稿）：
- * 1. **容器状态**（主标题）+ **容器信息**（副标题）+ 胶囊 = **容器型号**（如
- *    `Alpine Linux 3.24.2（aarch64）`，型号取镜像 displayName、ABI 取 image.abi）；
+ * 1. **容器状态**（主标题）+ **容器镜像**（副标题）+ 胶囊 = **镜像自身展示名**
+ *    （`image.displayName`，如 `Alpine Linux 3.24.2（aarch64）`；不再额外拼接 ABI）；
  *    未创建 ⇒ 胶囊显示「暂无」；装中 ⇒ 胶囊位显示加载条。
  * 2. **绑定容器** + 「容器路径」副标题 + 胶囊 = 容器落盘路径；未创建 =「未创建」。
  *
@@ -40,13 +43,19 @@ internal fun WorkEnvConfigTab(
     onInstallClick: () -> Unit,
     onReinstallClick: () -> Unit,
     modifier: Modifier = Modifier,
+    extensionActions: WorkEnvExtensionActions = WorkEnvExtensionActions(),
 ) {
     Column(
-        modifier = modifier,
+        modifier = modifier
+            .fillMaxWidth()
+            // 与设置/文件页签同款：滚动归各 tab 自持（SettingsTabsPage 骨架不提供内容滚动），
+            // 底部留出悬浮药丸避让，否则最后一段会被 tab 条压住。
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = Dimens.segmentTabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
     ) {
         CardGroup(title = { Text(stringResource(R.string.workenv_config_section)) }) {
-            // ① 容器状态（主标题）/ 容器信息（副标题）/ 胶囊 = 型号
+            // ① 容器状态（主标题）/ 容器镜像（副标题）/ 胶囊 = 镜像展示名
             item(
                 headlineContent = { Text(stringResource(R.string.workenv_config_container_status)) },
                 supportingContent = {
@@ -59,9 +68,9 @@ internal fun WorkEnvConfigTab(
                         when {
                             // 装中：胶囊位让给进度条（进度比占位文案有用）
                             uiState.containerInstalling -> ProgressBody(uiState.containerStatus)
-                            // 已装：胶囊 = 型号 + ABI
+                            // 已装：胶囊 = 镜像自身展示名（不再拼 ABI）
                             uiState.containerReady -> WideCapsule(
-                                text = containerModel(uiState.containerStatus),
+                                text = containerImage(uiState.containerStatus),
                                 noneText = stringResource(R.string.workenv_config_none),
                             )
                             // 未创建 / 损坏：按钮占位
@@ -70,7 +79,7 @@ internal fun WorkEnvConfigTab(
                                 noneText = stringResource(R.string.workenv_config_none),
                             )
                         }
-                        // 损坏原因单独一行（胶囊装的是型号，不塞错误）
+                        // 损坏原因单独一行（胶囊装的是镜像，不塞错误）
                         (uiState.containerStatus as? LinuxEnvStatus.Broken)?.let { broken ->
                             Text(
                                 text = stringResource(R.string.workenv_config_broken, broken.reason),
@@ -109,13 +118,17 @@ internal fun WorkEnvConfigTab(
                 color = MaterialTheme.colorScheme.error,
             )
         }
+        WorkEnvExtensionSection(
+            uiState = uiState,
+            actions = extensionActions,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
-/** 容器型号串：`displayName` 已含发行版与版本，ABI 另加括号（用户要「型号 + aarch64」）。 */
-private fun containerModel(status: LinuxEnvStatus): String? {
-    val image = (status as? LinuxEnvStatus.Installed)?.image ?: return null
-    return "${image.displayName}（${image.abi}）"
+/** 容器镜像展示名：直接用 `displayName`（已含发行版、版本与 ABI），不再额外拼接。 */
+private fun containerImage(status: LinuxEnvStatus): String? {
+    return (status as? LinuxEnvStatus.Installed)?.image?.displayName
 }
 
 /** 装中进度（下载定量 / 解压不定量）。 */
@@ -178,7 +191,7 @@ private fun WorkEnvConfigTabInstalledPreview() {
                 containerStatus = LinuxEnvStatus.Installed(
                     image = RootfsImageInfo(
                         imageId = "alpine-3.24.2-aarch64",
-                        displayName = "Alpine Linux 3.24.2",
+                        displayName = "Alpine Linux 3.24.2（aarch64）",
                         version = "3.24.2",
                         abi = "aarch64",
                     ),

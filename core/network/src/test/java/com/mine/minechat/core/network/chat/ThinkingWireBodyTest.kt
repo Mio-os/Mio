@@ -4,9 +4,7 @@ import com.mine.minechat.core.model.ChatStreamRequest
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.PromptMessage
-import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.core.model.defaultThinking
-import com.mine.minechat.core.model.forType
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonObject
@@ -58,17 +56,12 @@ class ThinkingWireBodyTest {
     }
 
     @Test
-    fun `助手只配了 OpenAI 档位时 Gemini 请求体不出现 reasoning_effort`() {
-        // 原事故现场：助手 thinking 里那份**OpenAI** 配置档位选到「高」。
-        // 真实防线在请求侧——按当前模型协议取那一份（`forType(Google)` 拿到的是 Gemini 配置，不是 OpenAI 那份）；
-        // 若哪天有人退回「直接 buildExtraBody()」，下面第一行断言就会当场炸。
-        val assistantThinking = mapOf(
-            ProviderType.OpenAI to ProviderType.OpenAI.defaultThinking().copy(selectedIndex = 3),
-        )
-        val fragment = assistantThinking.forType(ProviderType.Google).buildExtraBody()
+    fun `模型级思考只给当前协议一份 Gemini 请求体不出现 reasoning_effort`() {
+        // 思考已下沉为模型资源属性：模型只属于一个 provider type ⇒ 直接取该协议默认/模型配置，
+        // 不再有「助手 Map 里误取 OpenAI 那份」的跨协议可能。
+        val fragment = ProviderType.Google.defaultThinking().buildExtraBody()
         val body = bodyOf(ProviderType.Google, fragment)
         assertFalse(body.containsKey("reasoning_effort"), "Gemini 请求体顶层不得出现 reasoning_effort")
-        // 且 Gemini 那份仍按自己的模板注入（证明确实取到了 Gemini 配置而非空片段）
         assertTrue(body["generationConfig"]!!.jsonObject.containsKey("thinkingConfig"))
     }
 
@@ -131,10 +124,9 @@ class ThinkingWireBodyTest {
     }
 
     @Test
-    fun `缺配置时按协议默认取片段`() {
-        val map = emptyMap<ProviderType, ThinkingConfig>()
-        // 空 Map（未配置）⇒ forType 回退协议默认 ⇒ Gemini 仍只发 includeThoughts，不发强度键
-        val body = bodyOf(ProviderType.Google, map.forType(ProviderType.Google).buildExtraBody())
+    fun `模型未配置时按协议默认取片段`() {
+        // 模型 thinking = null ⇒ 请求侧回退 provider.type.defaultThinking()
+        val body = bodyOf(ProviderType.Google, ProviderType.Google.defaultThinking().buildExtraBody())
         val thinking = body["generationConfig"]!!.jsonObject["thinkingConfig"]!!.jsonObject
         assertFalse(thinking.containsKey("thinkingLevel"))
         assertTrue(thinking["includeThoughts"]!!.jsonPrimitive.boolean)

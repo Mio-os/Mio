@@ -16,7 +16,6 @@ import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.EffectSettings
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.MemoryCategory
-import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.chat.composer.ComposerBindings
 import com.mine.minechat.feature.chat.voice.VoiceInputWiring
@@ -75,29 +74,54 @@ internal fun rememberChatDisplayBundles(
     val currentAssistantId by selection.currentAssistantId.collectAsStateWithLifecycle()
     val currentAssistant = assistants.firstOrNull { it.id == currentAssistantId }
     val currentModel = models.firstOrNull { it.id == currentModelId }
-    // 消息列表渲染配置：把渲染 / 展示开关 + 身份（用户 / 助手 / 模型）一次性打包，替代逐项透传
-    val displayConfig = MessageDisplayConfig(
-        glassBlur = effectSettings.glassBlur,
-        hazeState = hazeState,
-        markdownEnabled = preferenceSettings.markdown,
-        latexEnabled = preferenceSettings.latex,
-        htmlEnabled = preferenceSettings.html,
-        // 富内容渲染两门
-        mermaidEnabled = preferenceSettings.mermaid,
-        richHtmlEnabled = preferenceSettings.richHtml,
-        avatarSurge = effectSettings.avatarSurge,
-        userAvatar = preferenceSettings.userAvatar,
-        messageBubble = preferenceSettings.messageBubble,
-        assistantHeader = preferenceSettings.assistantHeader,
-        dateTime = preferenceSettings.dateTime,
-        tokenStats = preferenceSettings.tokenStats,
-        autoCollapseThinking = preferenceSettings.foldThinking,
-        userName = userProfile.name,
-        userAvatarImage = userProfile.avatar,
-        assistantName = currentAssistant?.name.orEmpty(),
-        assistantAvatarImage = currentAssistant?.avatar.orEmpty(),
-        modelName = currentModel?.displayName.orEmpty(),
-    )
+    // 消息列表渲染配置：把渲染 / 展示开关 + 身份（用户 / 助手 / 模型）一次性打包，替代逐项透传。
+    // ⚠ 必须 remember（2026-11-01）：本函数跟着流式 delta 每帧重组，而 config 是列表/气泡的入参——
+    // 每次新建实例会让跳过失效（未登记稳定前 `===` 必不等；即便登记了稳定，也白白多付一次 equals）。
+    // 键 = 全部取值来源的原子量（primitive/String/枚举）；不含整个 Settings 对象（避免每帧深比较）。
+    val displayConfig = remember(
+        effectSettings.glassBlur,
+        hazeState,
+        preferenceSettings.markdown,
+        preferenceSettings.latex,
+        preferenceSettings.html,
+        preferenceSettings.mermaid,
+        preferenceSettings.richHtml,
+        effectSettings.avatarSurge,
+        preferenceSettings.userAvatar,
+        preferenceSettings.messageBubble,
+        preferenceSettings.assistantHeader,
+        preferenceSettings.dateTime,
+        preferenceSettings.tokenStats,
+        preferenceSettings.foldThinking,
+        userProfile.name,
+        userProfile.avatar,
+        currentAssistant?.name,
+        currentAssistant?.avatar,
+        currentModel?.displayName,
+    ) {
+        MessageDisplayConfig(
+            glassBlur = effectSettings.glassBlur,
+            hazeState = hazeState,
+            markdownEnabled = preferenceSettings.markdown,
+            latexEnabled = preferenceSettings.latex,
+            htmlEnabled = preferenceSettings.html,
+            // 富内容渲染两门
+            mermaidEnabled = preferenceSettings.mermaid,
+            richHtmlEnabled = preferenceSettings.richHtml,
+            avatarSurge = effectSettings.avatarSurge,
+            userAvatar = preferenceSettings.userAvatar,
+            messageBubble = preferenceSettings.messageBubble,
+            assistantHeader = preferenceSettings.assistantHeader,
+            dateTime = preferenceSettings.dateTime,
+            tokenStats = preferenceSettings.tokenStats,
+            autoCollapseThinking = preferenceSettings.foldThinking,
+            userName = userProfile.name,
+            userAvatarImage = userProfile.avatar,
+            assistantName = currentAssistant?.name.orEmpty(),
+            assistantAvatarImage = currentAssistant?.avatar.orEmpty(),
+            modelName = currentModel?.displayName.orEmpty(),
+        )
+    }
     // 显示端正则的宏上下文（ST engine.js:444/:460 substituteParams 等价）：身份稳定的单实例
     // 作气泡换肤 remember 键；每次重组刷新上下文（身份不变 → 不扰动全列，见 DisplayMacroEvaluator KDoc）
     val macroEvaluator = remember { DisplayMacroEvaluator() }
@@ -121,8 +145,8 @@ internal fun buildComposerBindings(
     viewModel: ChatViewModel,
     notifyGate: () -> Unit,
     modelName: String,
-    /** 当前生效协议（思考配置按协议各存一份；见 [ComposerBindings.providerType]）。 */
-    providerType: ProviderType?,
+    /** 当前模型的思考配置（模型页拥有；聊天面板只读展示）。 */
+    thinking: com.mine.minechat.core.model.ThinkingConfig,
     /** 发送按钮上下文环（最后一轮 usage + 生效窗口；null = 不画）。 */
     contextRing: ContextRingData?,
     hazeState: HazeState,
@@ -149,7 +173,7 @@ internal fun buildComposerBindings(
     hazeState = hazeState,
     glassBlur = effectSettings.glassBlur,
     messageAnimation = effectSettings.messageAnimation,
-    providerType = providerType,
+    thinking = thinking,
     contextRing = contextRing,
     onSendClick = {
         notifyGate()
@@ -169,8 +193,7 @@ internal fun buildComposerBindings(
     onLargePaste = viewModel::onAddPastedText,
     onRemoveAttachment = viewModel::onRemoveAttachment,
     onModelClick = onModelClick,
-    onThinkingSelect = viewModel::onThinkingLevelSelect,
-    onThinkingConfigChange = viewModel::onThinkingConfigChange,
+    onThinkingLevelSelect = viewModel::onThinkingLevelSelect,
     onCompressParamsChange = viewModel::onCompressParamsChange,
     onSamplingChange = viewModel::onSamplingChange,
     onCompressModelChange = viewModel::onCompressModelChange,

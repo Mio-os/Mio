@@ -28,12 +28,16 @@ internal class ContainerRootView(
     private val rootfsDir: File = File(envDir, "rootfs"),
     private val filesDir: File = File(envDir, "files"),
     private val tmpDir: File = File(envDir, "tmp"),
+    /** M7：外部根（全局公共存储 / 子集）；null = 未开启。 */
+    private val externalDir: File? = null,
 ) {
 
     companion object {
         /** 容器内挂载点（与 ProotCommand.WORKSPACE_DIR / TMP_DIR 保持一致）。 */
         const val WORKSPACE = "workspace"
         const val TMP = "tmp"
+        /** M7 外部根虚拟挂载点（UI 与 AI 的 ext/ 前缀一致）。 */
+        const val EXT = "ext"
     }
 
     /**
@@ -52,12 +56,13 @@ internal class ContainerRootView(
         val (base, rest) = when (head) {
             WORKSPACE -> filesDir to stack.drop(1)
             TMP -> tmpDir to stack.drop(1)
+            EXT -> (externalDir ?: File(rootfsDir, EXT)) to stack.drop(1)
             else -> rootfsDir to stack.toList()
         }
         return rest.fold(base) { acc, seg -> File(acc, seg) }
     }
 
-    /** 视图相对路径的父路径（根 = ""，根的父 = null）。 */
+    /** 视图相对路径的父路径（根 = ""，根的父 = null；ext 与 workspace 平级，父 = 根）。 */
     fun parentOf(relPath: String): String? {
         val norm = relPath.replace('\\', '/').trim('/')
         if (norm.isEmpty()) return null
@@ -78,22 +83,24 @@ internal class ContainerRootView(
         }
         // 视图根注入两个挂载点（真实磁盘上不存在）；注入项恒排最前，其余目录优先 + 名称序
         val atRoot = relPath.trim('/').isEmpty()
-        val injected = if (atRoot) {
-            listOf(
-                WorkEnvFileEntry(name = WORKSPACE, relPath = WORKSPACE, isDirectory = true),
-                WorkEnvFileEntry(name = TMP, relPath = TMP, isDirectory = true),
-            ).filter { e -> entries.none { it.name == e.name } }
-        } else {
-            emptyList()
+        val injected = when {
+            atRoot -> buildList {
+                add(WorkEnvFileEntry(name = WORKSPACE, relPath = WORKSPACE, isDirectory = true))
+                add(WorkEnvFileEntry(name = TMP, relPath = TMP, isDirectory = true))
+                if (externalDir != null) {
+                    add(WorkEnvFileEntry(name = "外部目录", relPath = EXT, isDirectory = true))
+                }
+            }.filter { e -> entries.none { it.relPath == e.relPath } }
+            else -> emptyList()
         }
         val sorted = entries
             .sortedWith(compareByDescending<WorkEnvFileEntry> { it.isDirectory }.thenBy { it.name.lowercase() })
         return (injected + sorted).take(maxEntries)
     }
 
-    /** 该路径是否是「转发挂载点」的根（workspace / tmp 本身）——禁止删除以免误删数据根。 */
+    /** 该路径是否是「转发挂载点」的根（workspace / tmp / ext 本身）——禁止删除以免误删数据根。 */
     fun isMountRoot(relPath: String): Boolean =
-        relPath.trim('/') in setOf(WORKSPACE, TMP)
+        relPath.trim('/') in setOf(WORKSPACE, TMP, EXT)
 
     /** 读文本（超 [maxBytes] 头部截断）——直接读真实文件，不经 FileOps 的相对路径解析。 */
     fun readText(relPath: String, maxBytes: Int): com.mine.minechat.core.model.WorkEnvFileText {
@@ -156,9 +163,9 @@ internal class ContainerRootView(
         return if (relDir.trim('/').isEmpty()) target.name else "${relDir.trim('/')}/${target.name}"
     }
 
-    /** 删除（文件或目录递归）；返回删除条目数。 */
+    /** 删除（文件或目录递归）；挂载点根（workspace/tmp/ext）一律拒绝，返回 0。 */
     fun delete(relPath: String): Int {
-        if (relPath.trim('/').isEmpty()) return 0
+        if (relPath.trim('/').isEmpty() || isMountRoot(relPath)) return 0
         val target = resolve(relPath)
         if (!target.exists()) return 0
         val count = walkCount(target)

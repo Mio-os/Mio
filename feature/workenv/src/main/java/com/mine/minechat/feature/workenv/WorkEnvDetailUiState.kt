@@ -66,6 +66,16 @@ data class WorkEnvDetailUiState(
     val installIsReinstall: Boolean = false,
     /** 一次性失败提示的文案资源（Screen 弹一次后 [WorkEnvDetailViewModel.onErrorShown] 清位；null = 无提示）。 */
     @StringRes val errorText: Int? = null,
+    /** M6 工作区拓展：全文件访问开关（用户意图；真实授权看 [allFilesGranted]）。 */
+    val extensionGlobal: Boolean = false,
+    /** M6：原生 Android shell（危险模式；仅全局 + 无子集时有效）。 */
+    val extensionNativeShell: Boolean = false,
+    /** M6：子集真实路径（空 = 不限定）。 */
+    val extensionPath: String = "",
+    /** M6：SAF 授权 URI。 */
+    val extensionTreeUri: String = "",
+    /** M6：系统全文件权限当前是否真的授予（每次回页/回前台要复核）。 */
+    val allFilesGranted: Boolean = false,
     /**
      * 待外部打开的文件（二进制）：VM 已把它原样导出到缓存，等 UI 层拉 `ACTION_VIEW`。
      * 一次性：UI 消费后清空（[WorkEnvDetailViewModel.onOpenExternallyConsumed]）。
@@ -80,11 +90,19 @@ data class WorkEnvDetailUiState(
     val atContainerRoot: Boolean
         get() = currentPath.isEmpty()
 
-    /** 容器已就位 =「有」；未装/装中/损坏一律「没有」（用户裁定二值口径）。 */
+    /** 容器已就位 = [LinuxEnvStatus.Installed]；未装/装中/损坏一律 false。 */
     val containerReady: Boolean
         get() = containerStatus is LinuxEnvStatus.Installed
 
     /** 安装进行中（下载/解压），UI 显示进度而非「安装容器」按钮。 */
     val containerInstalling: Boolean
         get() = containerStatus is LinuxEnvStatus.Downloading || containerStatus is LinuxEnvStatus.Extracting
+
+    /** 拓展是否处于生效态（有全局或子集）。 */
+    val extensionActive: Boolean
+        get() = extensionGlobal || extensionPath.isNotBlank()
+
+    /** 原生 shell 是否可用：全文件已授权 + 全局 + 未限定子集。 */
+    val extensionNativeUsable: Boolean
+        get() = allFilesGranted && extensionGlobal && extensionPath.isBlank()
 }

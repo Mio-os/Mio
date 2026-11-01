@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.chat.notify
 
+import android.annotation.SuppressLint
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -132,6 +133,8 @@ internal class ChatGenerationNotifier(
             }
     }
 
+    // canNotify() 已做 POST_NOTIFICATIONS 运行时检查（未授权静默跳过）；lint 数据流看不到该守卫。
+    @SuppressLint("MissingPermission")
     private fun postProgress(sessionId: String?) {
         if (!canNotify()) return
         val notification = NotificationCompat.Builder(app, CHANNEL_PROGRESS)
@@ -152,6 +155,8 @@ internal class ChatGenerationNotifier(
 
     // —— 完成 / 失败（按会话一条）——
 
+    // 同上：canNotify() 守卫。
+    @SuppressLint("MissingPermission")
     private fun postDone(sessionId: String?, title: String, text: String) {
         if (!canNotify()) return
         val notification = NotificationCompat.Builder(app, CHANNEL_DONE)

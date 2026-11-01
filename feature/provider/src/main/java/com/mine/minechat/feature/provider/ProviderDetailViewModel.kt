@@ -84,8 +84,8 @@ class ProviderDetailViewModel(
     }
 
     /**
-     * 「自动获取模型」：按当前表单地址/密钥拉取远端模型目录（进入模型页时自动调用，用最新已保存配置；失败静默）。
-     * [force] = true 跳过仓储层的模型目录缓存（用户点「刷新」时必须真的打网络）。
+     * 「自动获取模型」：按当前表单地址/密钥拉取远端模型目录（进入模型页时自动调用一次，用最新已保存配置；失败静默）。
+     * [force] = true 跳过仓储层的模型目录缓存（进入模型页时必须真的打网络；打开获取挑选器不再调用）。
      */
     private suspend fun fetchAvailableModels(force: Boolean = false) {
         val s = _uiState.value
@@ -105,7 +105,9 @@ class ProviderDetailViewModel(
             }
     }
 
+    /** 进入模型页时唯一自动获取入口；已有请求在飞时直接复用，不并发打第二次。 */
     fun onRefreshModels() {
+        if (_uiState.value.availableModelsLoading) return
         viewModelScope.launch {
             _uiState.update { it.copy(availableModelsLoading = true) }
             fetchAvailableModels(force = true)

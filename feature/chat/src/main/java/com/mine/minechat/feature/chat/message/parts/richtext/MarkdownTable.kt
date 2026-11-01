@@ -11,6 +11,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.Placeable
@@ -35,6 +36,9 @@ private val MinCellWidth = 56.dp
 /** 表格单元格：是否表头 + 行内节点（复用 [Paragraph] 的行内渲染）+ 对齐。 */
 private data class Cell(val isHeader: Boolean, val nodes: List<Node>, val align: TextAlign)
 
+/** 表格模型：DOM 只读展平一次（`cells` 按「每行固定 columnCount 格」扁平化）。 */
+private class TableModel(val cells: List<Cell>, val columnCount: Int)
+
 /** 从 `<th>/<td>` 的 `align` 属性（intellij-markdown 输出 left/center/right）映射到 [TextAlign]，默认左对齐。 */
 private fun alignOf(cell: Element?): TextAlign = when (cell?.attr("align")?.lowercase()) {
     "center" -> TextAlign.Center
@@ -43,21 +47,18 @@ private fun alignOf(cell: Element?): TextAlign = when (cell?.attr("align")?.lowe
 }
 
 /**
- * Markdown 表格（GFM pipe table）：外框对齐 MR DataTable（shapes.small 圆角 + outlineVariant 边框，
- * 无内部网格线 / 无表头底色 / 无斑马纹）。两阶段测量（SubcomposeLayout）：先按内容量自然列宽 →
- * 窄表均分填满视口、宽表横向滚动 → 固定列宽重测拉齐行高。单元格文本走 [Paragraph]，支持粗体 / 行内代码 / 链接 / 公式。
+ * 展平 DOM → [TableModel]：`select("tr")`/`select("td")` 是 jsoup CSS 查询（含分配），
+ * 只在元素换身份时跑一次（见 [MarkdownTable] 的 remember 键 = `element`）。纯函数，可单测。
  */
-@Composable
-internal fun MarkdownTable(element: Element, formulas: List<String>, modifier: Modifier = Modifier) {
+private fun buildTableModel(element: Element): TableModel? {
     val trs = element.select("tr").toList()
-    if (trs.isEmpty()) return
+    if (trs.isEmpty()) return null
     val headerCells = trs.first().select("th").toList()
     val hasHeader = headerCells.isNotEmpty()
     val dataTrs = if (hasHeader) trs.drop(1) else trs
     val columnCount = if (hasHeader) headerCells.size else dataTrs.firstOrNull()?.select("td")?.size ?: 0
-    if (columnCount == 0) return
+    if (columnCount == 0) return null
 
-    // 展平成「每行固定 columnCount 格」的扁平列表，缺失格补空节点（占位）
     val cells = buildList {
         if (hasHeader) {
             repeat(columnCount) { c ->
@@ -73,7 +74,32 @@ internal fun MarkdownTable(element: Element, formulas: List<String>, modifier: M
             }
         }
     }
+    return TableModel(cells, columnCount)
+}
 
+/**
+ * Markdown 表格（GFM pipe table）：外框对齐 MR DataTable（shapes.small 圆角 + outlineVariant 边框，
+ * 无内部网格线 / 无表头底色 / 无斑马纹）。两阶段测量（SubcomposeLayout）：先按内容量自然列宽 →
+ * 窄表均分填满视口、宽表横向滚动 → 固定列宽重测拉齐行高。单元格文本走 [Paragraph]，支持粗体 / 行内代码 / 链接 / 公式。
+ *
+ * ## 2026-11-01 滚动卡顿治理（第 4 层，对照 RikkaHub `DataTable` 取证）
+ * 1. **第二遍组合的成本被移出组合**：阶段一 `m1_*` 与阶段二 `m2_*` 是两个 slotId ⇒ 同一格被组合两遍
+ *    （连同 AnnotatedString 构建），而 SubcomposeLayout 的组合发生在 **measure 相位**内 ⇒ 单帧付两份。
+ *    「合成一个槽位、同一个 Measurable 量两次」这条路**走不通**——Compose 直接抛
+ *    `measure() may not be called multiple times on the same Measurable`（新增 `MarkdownTableLayoutTest`
+ *    钉住）。故保留两槽位，改由组合外的 `RichInlineCache` 吸收：同产物同节点 ⇒ 同键 ⇒ 第二遍与
+ *    「滚回视口」都命中缓存，不再重建文本。
+ * 2. **DOM 展平记忆化**：`select("tr")/("td")/childNodes()` 每次组合都是新分配，改 `remember(element)`
+ *    （同一份解析产物内 element 身份恒定；流式重解析 = 新 DOM = 新 element ⇒ 必重算，键天然正确）。
+ *    副产：`Cell` 实例跨重组恒定 ⇒ `MarkdownTableCell` 可跳过。
+ *
+ * ⚠ 阶段一仍按**无界**宽度量自然列宽：单元格内容挂了 `fillMaxWidth()`（对齐要占满列宽），
+ * 一旦把 maxWidth 改成有界，`fillMaxWidth` 立即生效 ⇒ 每列都被量成视口宽、列宽算法失效。
+ * 想给阶段一加宽度上界，必须先改掉"单元格 fillMaxWidth"这套对齐方式（单独一步，勿顺手）。
+ */
+@Composable
+internal fun MarkdownTable(element: Element, formulas: List<String>, modifier: Modifier = Modifier) {
+    val model = remember(element) { buildTableModel(element) } ?: return
     val shape = MaterialTheme.shapes.small
     BoxWithConstraints(
         modifier = modifier
@@ -83,25 +109,30 @@ internal fun MarkdownTable(element: Element, formulas: List<String>, modifier: M
     ) {
         val viewport = if (maxWidth == Dp.Infinity) null else maxWidth
         Box(modifier = Modifier.horizontalScroll(rememberScrollState())) {
-            TableLayout(cells = cells, formulas = formulas, columnCount = columnCount, viewport = viewport)
+            TableLayout(model = model, formulas = formulas, viewport = viewport)
         }
     }
 }
 
 @Composable
 private fun TableLayout(
-    cells: List<Cell>,
+    model: TableModel,
     formulas: List<String>,
-    columnCount: Int,
     viewport: Dp?,
 ) {
+    val cells = model.cells
+    val columnCount = model.columnCount
     SubcomposeLayout { constraints ->
         val infinity = Constraints.Infinity
         val unbounded = Constraints(0, infinity, 0, infinity)
         val minW = MinCellWidth.roundToPx()
         val rowCount = cells.size / columnCount
 
-        // 阶段1：按内容量自然列宽（取每列各格最大宽，clamp 最小宽）
+        // 阶段1：按内容量自然列宽（取每列各格最大宽，clamp 最小宽）。
+        // ⚠ 阶段一/二**必须是两个槽位**：Compose 明令同一个 Measurable 不得 measure 两次
+        // （真机/单测实证：`IllegalStateException: measure() may not be called multiple times on the
+        // same Measurable`），因此"同 measurable 量两遍"这条路不通。第二遍的组合成本改由**组合外**
+        // 的 RichInlineCache 吸收：同一产物、同一批节点 ⇒ 同键 ⇒ 命中，不再重建 AnnotatedString。
         val natural = IntArray(columnCount) { 0 }
         for (i in cells.indices) {
             val p = subcompose("m1_$i") { MarkdownTableCell(cells[i], formulas) }.first().measure(unbounded)
@@ -120,7 +151,7 @@ private fun TableLayout(
             tableW = vp
         }
 
-        // 阶段2：固定列宽重测，得每格高 → 行高取同行最大，拉齐等高
+        // 阶段2：固定列宽重测（另一槽位），得每格高 → 行高取同行最大，拉齐等高
         val placeables = ArrayList<Placeable>(cells.size)
         for (i in cells.indices) {
             val cw = colW[i % columnCount]

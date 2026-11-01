@@ -4,18 +4,18 @@ import com.mine.minechat.core.model.VoiceProfile
 import kotlinx.coroutines.flow.Flow
 
 /**
- * 语音配置列表仓库（TTS / ASR 各自多条配置，实现在 core:repository 委托 core:datastore）。
+ * 语音配置列表仓库（TTS / ASR 各自多条配置）。
  *
- * ## 模型：列表里的每一条 = 一套可用的语音服务
+ * ## 模型：列表里的每一条 = 一个 provider（连接+密钥）+ 一个 model（TTS/ASR）
  *
- * 与「提供商」同构：每条自带 baseUrl / apiKey / model，互不干扰。用户可以同时配
- * 「便宜的中文 TTS」和「高质量情感 TTS」，分别挂到不同助手/会话。
+ * M5 起不再单独落 DataStore：`VoiceProfile` 只是**领域视图**，由 `provider` 表（baseUrl/apiKey）
+ * 与 `model` 表（type=TTS/ASR + capability_config）现拼。同一服务下多条音色/模型共用一份 key。
  *
  * ## 只暴露两个口
  *
  * [profiles] 读、[save] 整体写。不做单条 upsert/delete——条数是个位数量级，
  * 整体写更简单、也不会出现「删除时漏清某个索引」这类问题。
- * 排序即列表顺序（用户拖拽后整体回写）。
+ * 排序即列表顺序（按 provider 的 sort_order，再按显示名）。
  */
 interface VoiceProfilesRepository {
 

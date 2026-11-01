@@ -1,4 +1,4 @@
-package com.mine.minechat.feature.assistant.component
+package com.mine.minechat.feature.provider.component
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,23 +17,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mine.minechat.core.designsystem.component.CursorFollowTextField
+import com.mine.minechat.core.designsystem.component.ThinkingLevelSlider
 import com.mine.minechat.core.designsystem.component.editorFieldColors
 import com.mine.minechat.core.designsystem.theme.Dimens
-import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.feature.assistant.R
+import com.mine.minechat.feature.provider.R
 
-// 思考子页私有尺寸（集中声明，design/claude/ui-rules.md §3.7）
+// 思考字段私有尺寸（集中声明）
 private val MonoFontSize = 13.sp
 private val ResetButtonContentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
 
-/**
- * 分区标题行：对齐 CardGroup 标题样式（primary titleSmall + 右侧动作按钮同色继承），
- * 思考页四分区共用；[actionLabel] 为 null 时纯标题。
- */
+/** 分区标题行：对齐 CardGroup 标题样式（primary titleSmall + 右侧动作按钮同色继承）。 */
 @Composable
 internal fun ThinkingSectionTitle(
     title: String,
@@ -80,7 +76,7 @@ internal fun ThinkingSectionCard(content: @Composable ColumnScope.() -> Unit) {
     }
 }
 
-/** 分区外壳：标题 + 卡片竖排（对外是 SettingsPage 滚动列里的一个分区单元）。 */
+/** 分区外壳：标题 + 卡片竖排。 */
 @Composable
 internal fun ThinkingSection(
     title: String,
@@ -94,10 +90,7 @@ internal fun ThinkingSection(
     }
 }
 
-/**
- * ① 请求体模板分区：等宽多行编辑（光标跟随标准框 + 编辑器配色）+ 占位符提示。
- * 模板自由编辑，`$think`（任意 `$名称`）在发送时被替换为当前档位的值。
- */
+/** ① 请求体模板分区：等宽多行编辑 + 占位符提示。 */
 @Composable
 internal fun ThinkingTemplateSection(
     template: String,
@@ -105,8 +98,8 @@ internal fun ThinkingTemplateSection(
     onReset: () -> Unit,
 ) {
     ThinkingSection(
-        title = stringResource(R.string.assistant_thinking_template_section),
-        actionLabel = stringResource(R.string.assistant_thinking_template_reset),
+        title = stringResource(R.string.model_thinking_template_section),
+        actionLabel = stringResource(R.string.model_thinking_template_reset),
         onAction = onReset,
     ) {
         CursorFollowTextField(
@@ -121,17 +114,17 @@ internal fun ThinkingTemplateSection(
             colors = editorFieldColors(),
         )
         Text(
-            text = stringResource(R.string.assistant_thinking_template_hint),
+            text = stringResource(R.string.model_thinking_template_hint),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
 
-/** ④ 预览分区：只读等宽文本实时显示占位符替换结果（发送时自动合并进请求体，无复制）。 */
+/** ④ 预览分区：只读等宽文本实时显示占位符替换结果。 */
 @Composable
 internal fun ThinkingPreviewSection(body: String) {
-    ThinkingSection(title = stringResource(R.string.assistant_thinking_preview_section)) {
+    ThinkingSection(title = stringResource(R.string.model_thinking_preview_section)) {
         Text(
             text = body,
             style = MaterialTheme.typography.bodyMedium.copy(
@@ -141,23 +134,28 @@ internal fun ThinkingPreviewSection(body: String) {
             color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
-            text = stringResource(R.string.assistant_thinking_preview_hint),
+            text = stringResource(R.string.model_thinking_preview_hint),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
 
-@Preview(showBackground = true)
+/** ③ 当前档位分区：标题 + 卡片外观，滑条本体走 designsystem 公共件。 */
 @Composable
-private fun ThinkingSectionsPreview() {
-    MineChatTheme {
-        Column(
-            modifier = Modifier.padding(Dimens.spacingL),
-            verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
-        ) {
-            ThinkingTemplateSection(template = "{\n  \"reasoning_effort\": \$think\n}", onTemplateChange = {}, onReset = {})
-            ThinkingPreviewSection(body = "{\n  \"reasoning_effort\": \"low\"\n}")
+internal fun ThinkingSelectSection(
+    labels: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
+        ThinkingSectionTitle(title = stringResource(R.string.model_thinking_select_section))
+        ThinkingSectionCard {
+            ThinkingLevelSlider(
+                labels = labels,
+                selectedIndex = selectedIndex,
+                onSelect = onSelect,
+            )
         }
     }
 }

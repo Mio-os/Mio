@@ -50,7 +50,6 @@ dependencies {
     implementation(libs.koin.compose)
 
     debugImplementation(libs.androidx.ui.tooling)
-    debugImplementation(libs.androidx.ui.test.manifest)
 
     // 纯 JVM 单测（VM 契约：refresh 过滤与回退/弹窗守卫/取消与一次性消费——仓库全 fake）
     testImplementation(libs.junit.jupiter.api)

@@ -36,7 +36,6 @@ internal fun ConfigSnapshotEntity.toSessionConfig(): SessionConfig? = payload.co
  */
 internal fun Assistant.toConfigPayload(): SessionConfig = SessionConfig(
     promptMode = promptMode,
-    thinking = thinking,
     temperature = temperature,
     topP = topP,
     localTools = localTools,

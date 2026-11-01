@@ -1,7 +1,7 @@
 package com.mine.minechat.core.designsystem.theme
 
 import android.os.Build
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -12,11 +12,15 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import com.mine.minechat.core.model.CustomTheme
 import com.mine.minechat.core.model.ThemeSettings
@@ -29,129 +33,84 @@ val LocalExtendColors = compositionLocalOf { lightExtendColors() }
 
 // 明暗/主题切换时整屏配色的渐变时长（毫秒），与颜色模式图标的旋转动画时长保持一致
 private const val ThemeAnimMs = 360
-private val ThemeColorSpec = tween<Color>(durationMillis = ThemeAnimMs, easing = FastOutSlowInEasing)
-
 /**
- * 取目标 [ColorScheme] 里同一色槽的颜色，并对其做渐变动画。
- * 目标切换时，该色槽会从旧值平滑过渡到新值，而不是一帧跳变。
- */
-@Composable
-private fun animateSchemeColor(
-    target: ColorScheme,
-    selector: (ColorScheme) -> Color,
-): State<Color> = animateColorAsState(
-    targetValue = selector(target),
-    animationSpec = ThemeColorSpec,
-    label = "schemeColor",
-)
-
-/**
- * 把目标 [ColorScheme] 逐槽做渐变动画，返回一整套「正在过渡中」的色板。
- * 覆盖 Material3 全部色槽，这样深色↔浅色、主题↔主题切换时背景、文字、卡片、气泡都平滑渐变。
+ * 把目标 [ColorScheme] 做**单进度**渐变：一个 Animatable 0→1，逐帧 lerp 出整套色板。
+ *
+ * 取代 48 个独立 `animateColorAsState`——旧机上后者每帧要跑 48 条动画协程、读 48 个 State，
+ * 切主题肉眼可见「一帧一帧」地跳（2026-11-01 老真机取证）。视觉结果不变：同样 360ms 与缓动。
  */
 @Composable
 private fun animatedColorScheme(target: ColorScheme): ColorScheme {
-    val primary by animateSchemeColor(target) { it.primary }
-    val onPrimary by animateSchemeColor(target) { it.onPrimary }
-    val primaryContainer by animateSchemeColor(target) { it.primaryContainer }
-    val onPrimaryContainer by animateSchemeColor(target) { it.onPrimaryContainer }
-    val inversePrimary by animateSchemeColor(target) { it.inversePrimary }
-    val secondary by animateSchemeColor(target) { it.secondary }
-    val onSecondary by animateSchemeColor(target) { it.onSecondary }
-    val secondaryContainer by animateSchemeColor(target) { it.secondaryContainer }
-    val onSecondaryContainer by animateSchemeColor(target) { it.onSecondaryContainer }
-    val tertiary by animateSchemeColor(target) { it.tertiary }
-    val onTertiary by animateSchemeColor(target) { it.onTertiary }
-    val tertiaryContainer by animateSchemeColor(target) { it.tertiaryContainer }
-    val onTertiaryContainer by animateSchemeColor(target) { it.onTertiaryContainer }
-    val background by animateSchemeColor(target) { it.background }
-    val onBackground by animateSchemeColor(target) { it.onBackground }
-    val surface by animateSchemeColor(target) { it.surface }
-    val onSurface by animateSchemeColor(target) { it.onSurface }
-    val surfaceVariant by animateSchemeColor(target) { it.surfaceVariant }
-    val onSurfaceVariant by animateSchemeColor(target) { it.onSurfaceVariant }
-    val surfaceTint by animateSchemeColor(target) { it.surfaceTint }
-    val inverseSurface by animateSchemeColor(target) { it.inverseSurface }
-    val inverseOnSurface by animateSchemeColor(target) { it.inverseOnSurface }
-    val error by animateSchemeColor(target) { it.error }
-    val onError by animateSchemeColor(target) { it.onError }
-    val errorContainer by animateSchemeColor(target) { it.errorContainer }
-    val onErrorContainer by animateSchemeColor(target) { it.onErrorContainer }
-    val outline by animateSchemeColor(target) { it.outline }
-    val outlineVariant by animateSchemeColor(target) { it.outlineVariant }
-    val scrim by animateSchemeColor(target) { it.scrim }
-    val surfaceBright by animateSchemeColor(target) { it.surfaceBright }
-    val surfaceDim by animateSchemeColor(target) { it.surfaceDim }
-    val surfaceContainer by animateSchemeColor(target) { it.surfaceContainer }
-    val surfaceContainerHigh by animateSchemeColor(target) { it.surfaceContainerHigh }
-    val surfaceContainerHighest by animateSchemeColor(target) { it.surfaceContainerHighest }
-    val surfaceContainerLow by animateSchemeColor(target) { it.surfaceContainerLow }
-    val surfaceContainerLowest by animateSchemeColor(target) { it.surfaceContainerLowest }
-    val primaryFixed by animateSchemeColor(target) { it.primaryFixed }
-    val primaryFixedDim by animateSchemeColor(target) { it.primaryFixedDim }
-    val onPrimaryFixed by animateSchemeColor(target) { it.onPrimaryFixed }
-    val onPrimaryFixedVariant by animateSchemeColor(target) { it.onPrimaryFixedVariant }
-    val secondaryFixed by animateSchemeColor(target) { it.secondaryFixed }
-    val secondaryFixedDim by animateSchemeColor(target) { it.secondaryFixedDim }
-    val onSecondaryFixed by animateSchemeColor(target) { it.onSecondaryFixed }
-    val onSecondaryFixedVariant by animateSchemeColor(target) { it.onSecondaryFixedVariant }
-    val tertiaryFixed by animateSchemeColor(target) { it.tertiaryFixed }
-    val tertiaryFixedDim by animateSchemeColor(target) { it.tertiaryFixedDim }
-    val onTertiaryFixed by animateSchemeColor(target) { it.onTertiaryFixed }
-    val onTertiaryFixedVariant by animateSchemeColor(target) { it.onTertiaryFixedVariant }
-
-    return ColorScheme(
-        primary = primary,
-        onPrimary = onPrimary,
-        primaryContainer = primaryContainer,
-        onPrimaryContainer = onPrimaryContainer,
-        inversePrimary = inversePrimary,
-        secondary = secondary,
-        onSecondary = onSecondary,
-        secondaryContainer = secondaryContainer,
-        onSecondaryContainer = onSecondaryContainer,
-        tertiary = tertiary,
-        onTertiary = onTertiary,
-        tertiaryContainer = tertiaryContainer,
-        onTertiaryContainer = onTertiaryContainer,
-        background = background,
-        onBackground = onBackground,
-        surface = surface,
-        onSurface = onSurface,
-        surfaceVariant = surfaceVariant,
-        onSurfaceVariant = onSurfaceVariant,
-        surfaceTint = surfaceTint,
-        inverseSurface = inverseSurface,
-        inverseOnSurface = inverseOnSurface,
-        error = error,
-        onError = onError,
-        errorContainer = errorContainer,
-        onErrorContainer = onErrorContainer,
-        outline = outline,
-        outlineVariant = outlineVariant,
-        scrim = scrim,
-        surfaceBright = surfaceBright,
-        surfaceDim = surfaceDim,
-        surfaceContainer = surfaceContainer,
-        surfaceContainerHigh = surfaceContainerHigh,
-        surfaceContainerHighest = surfaceContainerHighest,
-        surfaceContainerLow = surfaceContainerLow,
-        surfaceContainerLowest = surfaceContainerLowest,
-        primaryFixed = primaryFixed,
-        primaryFixedDim = primaryFixedDim,
-        onPrimaryFixed = onPrimaryFixed,
-        onPrimaryFixedVariant = onPrimaryFixedVariant,
-        secondaryFixed = secondaryFixed,
-        secondaryFixedDim = secondaryFixedDim,
-        onSecondaryFixed = onSecondaryFixed,
-        onSecondaryFixedVariant = onSecondaryFixedVariant,
-        tertiaryFixed = tertiaryFixed,
-        tertiaryFixedDim = tertiaryFixedDim,
-        onTertiaryFixed = onTertiaryFixed,
-        onTertiaryFixedVariant = onTertiaryFixedVariant,
-    )
+    val progress = remember { Animatable(1f) }
+    var from by remember { mutableStateOf(target) }
+    var to by remember { mutableStateOf(target) }
+    LaunchedEffect(target) {
+        if (to != target) {
+            // 从「当前正在显示的颜色」起步：快速连点切换时不会跳回上一轮起点
+            from = lerpScheme(from, to, progress.value)
+            to = target
+            progress.snapTo(0f)
+            progress.animateTo(1f, tween(ThemeAnimMs, easing = FastOutSlowInEasing))
+        }
+    }
+    return lerpScheme(from, to, progress.value)
 }
 
+/** 整套色板逐槽 lerp（t=1 直接返回目标，省一次构造）。 */
+private fun lerpScheme(a: ColorScheme, b: ColorScheme, t: Float): ColorScheme {
+    if (t >= 1f) return b
+    if (t <= 0f) return a
+    return ColorScheme(
+        primary = lerp(a.primary, b.primary, t),
+        onPrimary = lerp(a.onPrimary, b.onPrimary, t),
+        primaryContainer = lerp(a.primaryContainer, b.primaryContainer, t),
+        onPrimaryContainer = lerp(a.onPrimaryContainer, b.onPrimaryContainer, t),
+        inversePrimary = lerp(a.inversePrimary, b.inversePrimary, t),
+        secondary = lerp(a.secondary, b.secondary, t),
+        onSecondary = lerp(a.onSecondary, b.onSecondary, t),
+        secondaryContainer = lerp(a.secondaryContainer, b.secondaryContainer, t),
+        onSecondaryContainer = lerp(a.onSecondaryContainer, b.onSecondaryContainer, t),
+        tertiary = lerp(a.tertiary, b.tertiary, t),
+        onTertiary = lerp(a.onTertiary, b.onTertiary, t),
+        tertiaryContainer = lerp(a.tertiaryContainer, b.tertiaryContainer, t),
+        onTertiaryContainer = lerp(a.onTertiaryContainer, b.onTertiaryContainer, t),
+        background = lerp(a.background, b.background, t),
+        onBackground = lerp(a.onBackground, b.onBackground, t),
+        surface = lerp(a.surface, b.surface, t),
+        onSurface = lerp(a.onSurface, b.onSurface, t),
+        surfaceVariant = lerp(a.surfaceVariant, b.surfaceVariant, t),
+        onSurfaceVariant = lerp(a.onSurfaceVariant, b.onSurfaceVariant, t),
+        surfaceTint = lerp(a.surfaceTint, b.surfaceTint, t),
+        inverseSurface = lerp(a.inverseSurface, b.inverseSurface, t),
+        inverseOnSurface = lerp(a.inverseOnSurface, b.inverseOnSurface, t),
+        error = lerp(a.error, b.error, t),
+        onError = lerp(a.onError, b.onError, t),
+        errorContainer = lerp(a.errorContainer, b.errorContainer, t),
+        onErrorContainer = lerp(a.onErrorContainer, b.onErrorContainer, t),
+        outline = lerp(a.outline, b.outline, t),
+        outlineVariant = lerp(a.outlineVariant, b.outlineVariant, t),
+        scrim = lerp(a.scrim, b.scrim, t),
+        surfaceBright = lerp(a.surfaceBright, b.surfaceBright, t),
+        surfaceDim = lerp(a.surfaceDim, b.surfaceDim, t),
+        surfaceContainer = lerp(a.surfaceContainer, b.surfaceContainer, t),
+        surfaceContainerHigh = lerp(a.surfaceContainerHigh, b.surfaceContainerHigh, t),
+        surfaceContainerHighest = lerp(a.surfaceContainerHighest, b.surfaceContainerHighest, t),
+        surfaceContainerLow = lerp(a.surfaceContainerLow, b.surfaceContainerLow, t),
+        surfaceContainerLowest = lerp(a.surfaceContainerLowest, b.surfaceContainerLowest, t),
+        primaryFixed = lerp(a.primaryFixed, b.primaryFixed, t),
+        primaryFixedDim = lerp(a.primaryFixedDim, b.primaryFixedDim, t),
+        onPrimaryFixed = lerp(a.onPrimaryFixed, b.onPrimaryFixed, t),
+        onPrimaryFixedVariant = lerp(a.onPrimaryFixedVariant, b.onPrimaryFixedVariant, t),
+        secondaryFixed = lerp(a.secondaryFixed, b.secondaryFixed, t),
+        secondaryFixedDim = lerp(a.secondaryFixedDim, b.secondaryFixedDim, t),
+        onSecondaryFixed = lerp(a.onSecondaryFixed, b.onSecondaryFixed, t),
+        onSecondaryFixedVariant = lerp(a.onSecondaryFixedVariant, b.onSecondaryFixedVariant, t),
+        tertiaryFixed = lerp(a.tertiaryFixed, b.tertiaryFixed, t),
+        tertiaryFixedDim = lerp(a.tertiaryFixedDim, b.tertiaryFixedDim, t),
+        onTertiaryFixed = lerp(a.onTertiaryFixed, b.onTertiaryFixed, t),
+        onTertiaryFixedVariant = lerp(a.onTertiaryFixedVariant, b.onTertiaryFixedVariant, t),
+    )
+}
 /**
  * 按 themeId 解析目标色板：先查预设主题，再读自定义主题的**冻结产物**，均未命中回退默认品牌蓝。
  * 自定义主题不在渲染期重算——色板在创建/编辑保存时一次性生成并冻结（见 withBakedSchemes）。

@@ -68,9 +68,9 @@ internal fun ModelSettingSection(
 
 /**
  * 「参数设置」分区（④ B批拆包自 AssistantModelConfigScreen 主件；压缩三项
- * 拆出独立分区 [CompressSection] 后只留参数三行）：
- * 温度 / Top-p（值胶囊 + 密码锁滚轮，最上方「关闭」= 不传参）/ 思考（跳思考子页，值胶囊显当前档位，
- * 空档位显「关闭」）；offLabel 自取 stringResource。
+ * 拆出独立分区 [CompressSection] 后只留参数两行）：
+ * 温度 / Top-p（值胶囊 + 密码锁滚轮，最上方「关闭」= 不传参）；offLabel 自取 stringResource。
+ * 思考已下沉到模型页「思考字段」页签，助手页不再提供编辑入口。
  * 「流式输出」整项已拔除——它从没接到请求或渲染上（三协议请求体恒写死 stream:true，
  * 也没有非流式解析路径），是死开关（见 ChangeLogs 同日条）。
  */
@@ -78,10 +78,8 @@ internal fun ModelSettingSection(
 internal fun ParamSettingSection(
     temperature: Float?,
     topP: Float?,
-    thinkingLabel: String,
     onTemperatureClick: () -> Unit,
     onTopPClick: () -> Unit,
-    onThinkingClick: () -> Unit,
 ) {
     val offLabel = stringResource(R.string.assistant_param_off)
     CardGroup(title = { Text(stringResource(R.string.assistant_parameter_section)) }) {
@@ -96,14 +94,6 @@ internal fun ParamSettingSection(
             headlineContent = { Text(stringResource(R.string.assistant_top_p)) },
             supportingContent = { Text(stringResource(R.string.assistant_top_p_desc)) },
             trailingContent = { ValuePill(text = paramDisplay(topP, offLabel)) },
-        )
-        item(
-            onClick = onThinkingClick,
-            headlineContent = { Text(stringResource(R.string.assistant_thinking)) },
-            supportingContent = { Text(stringResource(R.string.assistant_thinking_desc)) },
-            trailingContent = {
-                ValuePill(text = thinkingLabel.ifEmpty { offLabel })
-            },
         )
     }
 }

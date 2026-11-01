@@ -1,6 +1,7 @@
 package com.mine.minechat.core.domain.repository
 
 import com.mine.minechat.core.model.WorkEnv
+import com.mine.minechat.core.model.WorkEnvExtension
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -22,4 +23,10 @@ interface WorkEnvRepository {
 
     /** 递归删 `envs/<id>/` 整目录（**含该区容器 rootfs**，M4 同生共死）；不回清任何助手的绑定列。 */
     suspend fun delete(id: String)
+
+    /** M6：读工作区拓展配置（工作区不存在 = null）。 */
+    suspend fun extension(id: String): WorkEnvExtension? = null
+
+    /** M6：写工作区拓展配置（只动 ext 四字段；测试假件可沿用默认空实现）。 */
+    suspend fun setExtension(id: String, extension: WorkEnvExtension) = Unit
 }

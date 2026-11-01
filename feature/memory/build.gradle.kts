@@ -51,7 +51,6 @@ dependencies {
     implementation(libs.reorderable)
 
     debugImplementation(libs.androidx.ui.tooling)
-    debugImplementation(libs.androidx.ui.test.manifest)
 
     // 纯 JVM 单测（VM 契约：新建清洗与重名/页签定栏/切流订阅/编辑页守卫——仓库全 fake）
     testImplementation(libs.junit.jupiter.api)

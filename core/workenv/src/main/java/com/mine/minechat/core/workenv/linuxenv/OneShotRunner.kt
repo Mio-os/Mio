@@ -1,5 +1,6 @@
 package com.mine.minechat.core.workenv.linuxenv
 
+import java.io.File
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
 
@@ -26,10 +27,19 @@ internal object OneShotRunner {
 
     private const val GRACE_JOIN_MS = 1_000L
 
-    fun run(argv: List<String>, env: Map<String, String>, timeoutMs: Long): OneShotOutcome {
+    fun run(
+        argv: List<String>,
+        env: Map<String, String>,
+        timeoutMs: Long,
+        /** M6 原生 shell 的宿主 cwd；null = 继承进程 cwd。 */
+        workingDirectory: File? = null,
+    ): OneShotOutcome {
         val process = ProcessBuilder(argv)
             .redirectErrorStream(true)
-            .apply { environment().putAll(env) }
+            .apply {
+                workingDirectory?.let { directory(it) }
+                environment().putAll(env)
+            }
             .start()
         val collector = CappedCollector(process.inputStream, ShellLimits.OUTPUT_MAX_CHARS)
         return try {

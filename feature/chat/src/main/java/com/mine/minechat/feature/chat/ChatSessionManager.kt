@@ -115,13 +115,13 @@ internal class ChatSessionManager(
         }
         // 换肤快照同程预取（快照层）：条目提升进 L2 后首个组合帧即命中（皮瞬间在屏、零正则）；
         // 写 uiState 之前完成 ⇒ 首帧不闪原文（提升幂等，热进程重复调 = 同键重 put）。
-        // 正文解析装载期预热（解析层，滚动卡顿治理第 2 层）：后台**先于组合**解析入缓存，冷组合从
-        // 主线程同步解析转命中；异步不阻写屏，未覆盖的少数回落同步解析兜底（顺序以记忆滚动位为中心）
+        // 正文解析装载期预热（解析层，滚动卡顿治理第 2 层）：**可等待首帧窗**先于写屏解析入缓存
+                // （其余后台补）——冷组合从主线程同步解析转命中；窗外少数回落同步解析兜底（顺序以记忆滚动位为中心）
         // 富内容装载期预恢复（快照层，治理续）：磁盘快照态先于组合直填协调器 Ready + 位图预解码，
         // 冷组合首帧即快照面；无快照/竞速输的照旧走正常渲染链（见 RichContentPreheat）
         if (cache != null && !sid.isNullOrBlank()) {
             skinSnapshots.promote(sid, cache.messages)
-            markdownPreheat.preheat(cache.messages, savedScrolls[sid]?.index)
+            markdownPreheat.preheatWindow(cache.messages, savedScrolls[sid]?.index)
             richPreheat.preheat(cache.messages, savedScrolls[sid]?.index)
         }
         if (_uiState.value.sessionId == sid) {
@@ -157,8 +157,8 @@ internal class ChatSessionManager(
         cacheBySession[sessionId] = cache
         // 换肤快照同程预取（同 switchSession：写屏前提升，生成收尾/消息操作后的首帧命中）
         skinSnapshots.promote(sessionId, cache.messages)
-        // 正文解析装载期预热（同 switchSession）：重载后的新内容先于组合入缓存；富快照态同程预恢复
-        markdownPreheat.preheat(cache.messages, savedScrolls[sessionId]?.index)
+        // 正文解析装载期预热（同 switchSession）：新内容的首帧窗先于写屏入缓存；富快照态同程预恢复
+        markdownPreheat.preheatWindow(cache.messages, savedScrolls[sessionId]?.index)
         richPreheat.preheat(cache.messages, savedScrolls[sessionId]?.index)
         if (_uiState.value.sessionId == sessionId) {
             _uiState.update {
@@ -198,7 +198,7 @@ internal class ChatSessionManager(
             val cache = SessionCache.at(timeline, next)
             cacheBySession[sid] = cache
             // 新页先于滚到即解析（解析层预热）：记忆位此刻仍指旧窗口顶 ⇒ 经页前移偏移恰指新页前缘；富快照同程预恢复
-            markdownPreheat.preheat(cache.messages, savedScrolls[sid]?.index)
+            markdownPreheat.preheatWindow(cache.messages, savedScrolls[sid]?.index)
             richPreheat.preheat(cache.messages, savedScrolls[sid]?.index)
             if (_uiState.value.sessionId == sid) {
                 _uiState.update {

@@ -10,16 +10,11 @@ import com.mine.minechat.core.domain.repository.WorkEnvRepository
 import com.mine.minechat.core.model.WorkEnvFileEntry
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.feature.workenv.component.WorkEnvImportFile
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-
-// 名称落库防抖（照 KnowledgeDetailViewModel 先例）
-private const val SAVE_DEBOUNCE_MS = 300L
 
 // 导出建议文件名的兜底（名称空白时用）
 private const val EXPORT_FALLBACK_NAME = "workenv"
@@ -37,11 +32,15 @@ class WorkEnvDetailViewModel(
     private val fileRepo: WorkEnvFileRepository,
     private val linuxEnvRepo: LinuxEnvRepository,
 ) : ViewModel() {
-
     private val _uiState = MutableStateFlow(WorkEnvDetailUiState())
     val uiState: StateFlow<WorkEnvDetailUiState> = _uiState.asStateFlow()
 
-    private var saveJob: Job? = null
+    private val nameController = WorkEnvNameController(
+        envId = { _uiState.value.envId },
+        name = { _uiState.value.name },
+        repo = workEnvRepo,
+        scope = viewModelScope,
+    )
 
     /** 导出字节暂存 VM 字段（不进 Screen remember）：SAF 是独立 Activity，宿主可能销毁重建（照 WorldBook 先例）。 */
     private var pendingExportBytes: ByteArray? = null
@@ -55,6 +54,8 @@ class WorkEnvDetailViewModel(
             refreshDir()
             refreshStats()
         }
+        // M6 工作区拓展：meta 只有四个 ext 字段；系统授权状态由页面回填（VM 不持有 Context）
+        extensionController.load(envId)
         // 容器面（M4 1:1）：本区容器状态流 + 落盘路径（无绑定/无选择——一区一容器）
         viewModelScope.launch {
             _uiState.update { it.copy(containerPath = linuxEnvRepo.containerPath(envId)) }
@@ -85,13 +86,15 @@ class WorkEnvDetailViewModel(
     }
 
     fun onTabSelect(tab: Int) {
-        saveNow()
+        nameController.saveNow()
         _uiState.update { it.copy(tab = tab) }
+        // 切到文件页签时重列一次：AI/容器可能刚写过文件，不能拿旧列表冒充实时
+        if (tab == 1) viewModelScope.launch { refreshDir() }
     }
 
     fun onNameChange(name: String) {
         _uiState.update { it.copy(name = name) }
-        scheduleSave()
+        nameController.schedule()
     }
 
     /**
@@ -139,7 +142,6 @@ class WorkEnvDetailViewModel(
             }
         }
     }
-
 
     /** 面包屑点击：index = -1 回根，否则回到第 index 段对应目录。 */
     fun onBreadcrumbClick(index: Int) {
@@ -257,28 +259,6 @@ class WorkEnvDetailViewModel(
         }
     }
 
-    private fun scheduleSave() {
-        saveJob?.cancel()
-        saveJob = viewModelScope.launch {
-            delay(SAVE_DEBOUNCE_MS)
-            persistName()
-        }
-    }
-
-    private fun saveNow() {
-        saveJob?.cancel()
-        saveJob = null
-        viewModelScope.launch { persistName() }
-    }
-
-    private suspend fun persistName() {
-        val state = _uiState.value
-        if (state.envId.isEmpty()) return
-        val env = workEnvRepo.getById(state.envId) ?: return
-        val newName = state.name.trim().ifBlank { env.name }
-        if (newName != env.name) workEnvRepo.rename(env.id, newName)
-    }
-
     /** 刷新当前目录：失败（工作区不存在/IO 错）落空列表 + 一次性提示，不伪装成「空目录」。 */
     private suspend fun refreshDir() {
         val state = _uiState.value
@@ -296,4 +276,25 @@ class WorkEnvDetailViewModel(
         val stats = fileRepo.stats(_uiState.value.envId)
         _uiState.update { it.copy(stats = stats) }
     }
+
+    private val extensionController = WorkEnvExtensionController(
+        envId = { _uiState.value.envId },
+        state = { _uiState.value },
+        update = { block -> _uiState.update(block) },
+        repo = workEnvRepo,
+        scope = viewModelScope,
+    )
+
+    // ---- M6 工作区拓展（逻辑在 controller，VM 只转发）----
+
+    fun onAllFilesPermissionState(granted: Boolean) = extensionController.onPermissionState(granted)
+
+    fun onExtensionGlobalChange(enabled: Boolean) = extensionController.onGlobalChange(enabled)
+
+    fun onExtensionNativeShellChange(enabled: Boolean) = extensionController.onNativeShellChange(enabled)
+
+    fun onExtensionDirectoryPicked(treeUri: String, path: String?) =
+        extensionController.onDirectoryPicked(treeUri, path)
+
+    fun onExtensionDirectoryClear() = extensionController.onDirectoryClear()
 }

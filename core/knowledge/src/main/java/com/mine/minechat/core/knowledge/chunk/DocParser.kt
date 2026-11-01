@@ -7,7 +7,7 @@ package com.mine.minechat.core.knowledge.chunk
  */
 object DocParser {
 
-    private const val UTF8_BOM = '﻿'
+    private const val UTF8_BOM = '\uFEFF'
 
     /** 抽取纯文本；内容为空/全空白抛可读异常（不静默产零块文档）。 */
     fun parse(mime: String, bytes: ByteArray): String {

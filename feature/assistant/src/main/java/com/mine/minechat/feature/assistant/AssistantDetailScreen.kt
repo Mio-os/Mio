@@ -18,9 +18,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.AvatarCircle
 import com.mine.minechat.core.designsystem.component.CardGroup
+import com.mine.minechat.core.designsystem.component.EntityIcon
 import com.mine.minechat.core.designsystem.component.SettingsPage
+import com.mine.minechat.core.designsystem.component.entityAvatarStyle
 import com.mine.minechat.core.designsystem.component.sharedBoundsTransition
 import com.mine.minechat.core.designsystem.component.sharedElementTransition
 import com.mine.minechat.core.designsystem.icon.AppIcons
@@ -141,10 +142,10 @@ private fun DetailHeader(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        AvatarCircle(
-            text = uiState.name.trim().take(1).ifBlank { "A" },
+        EntityIcon(
+            name = uiState.name.trim().take(1).ifBlank { "A" },
             image = uiState.avatar.takeIf { it.isNotBlank() },
-            size = DetailAvatarSize,
+            style = entityAvatarStyle(DetailAvatarSize),
             modifier = avatarShared,
         )
         if (uiState.name.isNotBlank()) {

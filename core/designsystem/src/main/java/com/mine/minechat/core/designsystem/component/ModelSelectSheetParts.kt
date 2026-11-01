@@ -170,7 +170,14 @@ internal fun ModelSelectProviderHeader(providerName: String) {
                 bottom = Dimens.spacingXs,
             ),
     ) {
-        BrandIcon(name = providerName, modifier = Modifier.size(ModelSelectHeaderBrandSize), type = BrandIconType.Provider)
+        EntityIcon(
+            name = providerName,
+            type = BrandIconType.Provider,
+            style = EntityIconStyle(
+                size = ModelSelectHeaderBrandSize,
+                contentSize = ModelSelectHeaderBrandSize,
+            ),
+        )
         Text(
             text = providerName,
             style = MaterialTheme.typography.titleSmall,
@@ -223,7 +230,14 @@ internal fun ModelSelectProviderRail(
                 onClick = { scope.launch { listState.animateScrollToItem(positions[providerId] ?: 0) } },
                 label = { Text(displayName) },
                 leadingIcon = {
-                    BrandIcon(name = displayName, modifier = Modifier.size(ModelSelectRailIconSize), type = BrandIconType.Provider)
+                    EntityIcon(
+                        name = displayName,
+                        type = BrandIconType.Provider,
+                        style = EntityIconStyle(
+                            size = ModelSelectRailIconSize,
+                            contentSize = ModelSelectRailIconSize,
+                        ),
+                    )
                 },
             )
         }

@@ -28,6 +28,7 @@ import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.SidebarMode
 import com.mine.minechat.core.model.chatSelectable
+import com.mine.minechat.core.model.defaultThinking
 import com.mine.minechat.core.model.providerTypeOf
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.chat.component.ChatScaffoldContent
@@ -87,6 +88,8 @@ fun ChatScreen(
     queueCard: @Composable () -> Unit = { QueueCard() },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    // 进程级接线（定时唤醒/事件喂回）懒启动：首个聊天页进场才构造宿主整张图，冷启动不再付。
+    LaunchedEffect(Unit) { ChatWiring.ensureStarted() }
     // 有可撤回的插话 ⇒ 输入区按钮显示「↓ 取消插话」（现取：生成期重组频繁，消费后自动收回）
     val steerUndoable = viewModel.canUndoSteer()
     // 首帧同步快照（夜十四）：冷启宏指纹的模型名分量不闪空（见 ChatScreenData 同病注记）
@@ -120,6 +123,10 @@ fun ChatScreen(
     // 当前生效协议：`currentModelId → 模型 → 提供商 → 类型`，
     // 与请求侧（ChatGenerationRunner）/ 助手思考子页同一解析口径；null = 未选或已删 ⇒ 配置区按 OpenAI 兜底
     val providerType = providerTypeOf(currentModelId, models, providers)
+    // 思考是模型资源属性：当前模型没配 = 跟随协议默认；面板显示并可弹窗快捷切档（写回模型）。
+    val thinking = models.firstOrNull { it.id == currentModelId }?.thinking
+        ?: providerType?.defaultThinking()
+        ?: com.mine.minechat.core.model.ThinkingConfig()
     // 展示三合一（渲染配置/宏上下文/当前助手）+ 提示条 + 输入栏捆绑包：装配细节见各自 KDoc
     val bundles = rememberChatDisplayBundles(settingsRepository, assistantRepo, selection, hazeState,
         effectSettings, uiState, models, currentModelId)
@@ -149,7 +156,7 @@ fun ChatScreen(
         onResult = viewModel::onVoiceResult,
     )
 
-    val composer = buildComposerBindings(viewModel, notifyGate, modelName, providerType, contextRing, hazeState,
+    val composer = buildComposerBindings(viewModel, notifyGate, modelName, thinking, contextRing, hazeState,
         effectSettings, bundles.currentAssistantId, { showModelPicker = true },
         onHomeClick, onTavernBindingClick, sessionToolsContent, sessionMemoryPage, sessionMemoryEditPage,
         // 压缩模型候选

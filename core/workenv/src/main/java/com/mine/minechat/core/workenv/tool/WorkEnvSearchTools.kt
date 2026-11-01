@@ -7,6 +7,7 @@ import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.ToolSource
 import com.mine.minechat.core.workenv.filecore.FileOps
 import com.mine.minechat.core.workenv.filecore.PathGuard
+import com.mine.minechat.core.workenv.filecore.RootResolver
 import com.mine.minechat.core.workenv.filecore.WorkEnvFileException
 import com.mine.minechat.core.workenv.filecore.WorkEnvLimits
 import com.mine.minechat.core.workenv.tool.WorkEnvToolContext.Companion.err
@@ -20,7 +21,6 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import java.io.File
 
 /** `workenv_glob`：按 glob 模式找文件（双轨引擎，尾注 engine）。 */
 class WorkEnvGlobTool(
@@ -53,10 +53,12 @@ class WorkEnvGlobTool(
                 is WorkEnvToolContext.Root.Err -> root.content
                 is WorkEnvToolContext.Root.Ok -> {
                     val pattern = str(arguments, "pattern") ?: return@run err("缺少模式参数 pattern。")
-                    val startRel = normalizedStart(root.dir, str(arguments, "path"))
-                    val outcome = ctx.engine.search.glob(root.dir, startRel, pattern)
+                    val resolved = ctx.resolvePath(root, str(arguments, "path").orEmpty())
+                    val startRel = normalizedStart(resolved)
+                    val outcome = ctx.engine.search.glob(resolved.root, startRel, pattern)
                     if (outcome.entries.isEmpty()) return@run plain("没有匹配的文件（engine=${outcome.engine}）")
-                    val lines = outcome.entries.map { entry ->
+                    val entries = outcome.entries.map { RootResolver.prefix(it, resolved.external) }
+                    val lines = entries.map { entry ->
                         if (entry.isDirectory) {
                             "${entry.relPath}/"
                         } else {
@@ -111,9 +113,10 @@ class WorkEnvGrepTool(
                 is WorkEnvToolContext.Root.Err -> root.content
                 is WorkEnvToolContext.Root.Ok -> {
                     val pattern = str(arguments, "pattern") ?: return@run err("缺少模式参数 pattern。")
-                    val startRel = normalizedStart(root.dir, str(arguments, "path"))
+                    val resolved = ctx.resolvePath(root, str(arguments, "path").orEmpty())
+                    val startRel = normalizedStart(resolved)
                     val outcome = ctx.engine.search.grep(
-                        root = root.dir,
+                        root = resolved.root,
                         startRel = startRel,
                         pattern = pattern,
                         ignoreCase = WorkEnvToolContext.bool(arguments, "ignore_case"),
@@ -121,7 +124,8 @@ class WorkEnvGrepTool(
                         maxResults = WorkEnvLimits.SEARCH_MAX_RESULTS,
                     )
                     if (outcome.hits.isEmpty()) return@run plain("没有匹配（engine=${outcome.engine}）")
-                    val lines = outcome.hits.map { "${it.relPath}:${it.lineNumber}: ${it.text}" }
+                    val lines = outcome.hits.map { RootResolver.prefix(it, resolved.external) }
+                        .map { "${it.relPath}:${it.lineNumber}: ${it.text}" }
                     val head = "命中 ${outcome.hits.size} 条（engine=${outcome.engine}）" +
                         if (outcome.truncated) "，已达上限 ${WorkEnvLimits.SEARCH_MAX_RESULTS} 截断" else ""
                     plain(head + "\n" + lines.joinToString("\n"))
@@ -142,10 +146,10 @@ private fun prop(description: String, type: String = "string") = buildJsonObject
 }
 
 /** 起始目录参数归一：空 = null（根）；存在性/目录性校验后转根内相对路径（PathGuard 已过）。 */
-private fun normalizedStart(rootDir: File, path: String?): String? {
-    if (path.isNullOrBlank()) return null
-    val dir = FileOps.resolveOrThrow(rootDir, path)
-    if (!dir.exists()) throw WorkEnvFileException("路径不存在: $path")
-    if (!dir.isDirectory) throw WorkEnvFileException("不是目录: $path")
-    return PathGuard.relativeTo(rootDir, dir).takeIf { it.isNotEmpty() }
+private fun normalizedStart(resolved: RootResolver.Resolved): String? {
+    if (resolved.rel.isBlank()) return null
+    val dir = FileOps.resolveOrThrow(resolved.root, resolved.rel)
+    if (!dir.exists()) throw WorkEnvFileException("路径不存在: ${resolved.rel}")
+    if (!dir.isDirectory) throw WorkEnvFileException("不是目录: ${resolved.rel}")
+    return PathGuard.relativeTo(resolved.root, dir).takeIf { it.isNotEmpty() }
 }

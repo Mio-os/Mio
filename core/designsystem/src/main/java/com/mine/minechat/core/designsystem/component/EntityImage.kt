@@ -14,13 +14,17 @@ import coil3.request.ImageRequest
 import coil3.size.Size
 import com.mine.minechat.core.model.cache.SynchronizedLruCache
 
+/** 图片引用判定：绝对路径（相册复制到私有目录）或 http(s)/file URL；单字符头像值不命中。 */
+internal fun String.looksLikeImageRef(): Boolean =
+    startsWith("/") || startsWith("http://") || startsWith("https://") || startsWith("file:")
+
 /**
- * 头像 / 实体图标图片（[AvatarCircle] 与 [EntityIcon] 的真实图片分支共用底座）。
+ * 头像 / 实体图标图片（[EntityIcon] 真实图片分支的底座）。
  *
  * **要解决什么**：
  * 这两处此前直接 `AsyncImage(model = path)`，于是转场两端各解各的码——
  *  1. **两端解码键不同**：`AsyncImage` 按布局约束取尺寸 ⇒ 设置页头 52dp / 资料页 88dp（助手系是
- *     列表 [EntityIcon] 32dp ↔ 详情 [AvatarCircle]）请求不同尺寸，而 Coil 记忆缓存键含 `coil#size`
+ *     列表 [EntityIcon] 32dp ↔ 详情 [EntityIcon] 96dp）请求不同尺寸，而 Coil 记忆缓存键含 `coil#size`
  *     ⇒ 源端已解码那份对目标端**不命中**，12MP 相册原图（落盘无下采样）的解码 + 数 MB 分配正好
  *     砸在转场开头几帧 = 那一下卡。**本件的固定解码尺寸**（两端同键）把解码挪回源端显示时机。
  *  2. **`AsyncImage` 天生异步**：目标端「先组合 → 拿到结果 → 下一帧才有图」⇒ 共享元素 overlay 画的

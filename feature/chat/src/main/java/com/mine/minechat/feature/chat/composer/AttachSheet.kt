@@ -16,13 +16,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.mine.minechat.core.model.ChatMessagePart
-import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.ThinkingConfig
-import com.mine.minechat.core.model.defaultThinking
-import com.mine.minechat.core.model.forTypeOrDefault
 import com.mine.minechat.feature.chat.attachments.cameraPart
 import com.mine.minechat.feature.chat.attachments.discardPendingFile
 import com.mine.minechat.feature.chat.attachments.importContentUris
@@ -32,8 +29,7 @@ import java.io.File
 
 /**
  * 输入胶囊弹窗 = **配置弹窗**，内含两级页（见 [ConfigSheetPager]）：
- *  - 主格栅页（[AttachSheetMain]）：附件三按钮 + 配置区七块；
- *  - 「思考」详情页：**长按**思考块右滑进入——模板 / 档位表 / 选中位整包编辑本会话快照；
+ *  - 主格栅页（[AttachSheetMain]）：附件三按钮 + 配置区七块（思考块只读展示当前模型配置）；
  *  - 「参数」详情页：**单击**参数块右滑进入——温度 / Top-p（原「采样」弹窗的形态替换）。
  *
  * 跳转型点击（绑定页已内化；工具去向选定 / 子代理 / 立即压缩）仍由主格栅先收弹窗再导航；
@@ -45,11 +41,10 @@ internal fun AttachSheet(
     show: Boolean,
     onPicked: (List<ChatMessagePart>) -> Unit,
     onDismiss: () -> Unit,
-    /** 当前生效协议（思考配置按协议各存一份，见 [ConfigSection]）；null = 协议未知 ⇒ 页面按 OpenAI 兜底。 */
-    providerType: ProviderType? = null,
-    onThinkingSelect: (Int) -> Unit = {},
-    /** 「思考」详情页整包回传（模板 / 档位表 / 选中位）：分流写见宿主。 */
-    onThinkingConfigChange: (ThinkingConfig) -> Unit = {},
+    /** 当前模型级思考配置（模型页拥有；聊天面板只读展示 + 快捷切档）。 */
+    thinking: ThinkingConfig,
+    /** 思考档位点选：写回当前模型（不是会话快照）。 */
+    onThinkingLevelSelect: (Int) -> Unit = {},
     onCompressParamsChange: (targetTokens: Int, keepPercent: Int) -> Unit = { _, _ -> },
     /** 压缩模型候选。 */
     compressModels: List<ModelInfo> = emptyList(),
@@ -88,8 +83,6 @@ internal fun AttachSheet(
         var page by remember { mutableStateOf(ConfigSheetPage.Main) }
         // 记忆编辑目标（MemoryEdit 页内容源）：点文件置位、返回记忆页清位
         var memoryEditTarget by remember { mutableStateOf<MemoryEditTarget?>(null) }
-        val type = providerType ?: ProviderType.OpenAI
-        val thinking = effectiveConfig?.thinking?.forTypeOrDefault(type) ?: type.defaultThinking()
 
         ModalBottomSheet(onDismissRequest = onDismiss) {
             ConfigSheetPager(
@@ -100,11 +93,10 @@ internal fun AttachSheet(
                         onCamera = pickers.onCamera,
                         onGallery = pickers.onGallery,
                         onFile = pickers.onFile,
-                        providerType = providerType,
+                        thinking = thinking,
+                        onThinkingLevelSelect = onThinkingLevelSelect,
                         effectiveConfig = effectiveConfig,
                         subagentCount = subagentCount,
-                        onThinkingSelect = onThinkingSelect,
-                        onThinkingLongClick = { page = ConfigSheetPage.Thinking },
                         onParamsClick = { page = ConfigSheetPage.Params },
                         onCompressParamsChange = onCompressParamsChange,
                         // 与跳转型点击同款先收弹窗：压缩结果只有底部 Snackbar 一条回音，弹窗不关就挡着看不见
@@ -117,14 +109,6 @@ internal fun AttachSheet(
                         onMemoryClick = { page = ConfigSheetPage.Memory },
                         // 子代理 = 页内左滑进详情页（不再叠一层独立弹窗）
                         onSubagentClick = { page = ConfigSheetPage.Subagents },
-                    )
-                },
-                thinking = {
-                    ThinkingDetailPage(
-                        thinking = thinking,
-                        type = type,
-                        onChange = onThinkingConfigChange,
-                        onBack = { page = ConfigSheetPage.Main },
                     )
                 },
                 params = {

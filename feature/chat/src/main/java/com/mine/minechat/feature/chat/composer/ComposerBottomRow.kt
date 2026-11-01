@@ -35,7 +35,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.mine.minechat.core.designsystem.component.BrandIcon
+import com.mine.minechat.core.designsystem.component.BrandIconType
+import com.mine.minechat.core.designsystem.component.EntityIcon
+import com.mine.minechat.core.designsystem.component.EntityIconStyle
 import com.mine.minechat.core.designsystem.component.LocalHomeZoomAnchor
 import com.mine.minechat.core.designsystem.component.ShortDoubleTapGestureLayer
 import com.mine.minechat.core.designsystem.component.rememberVibrator
@@ -154,10 +156,14 @@ private fun ComposerModelIconButton(
                     modifier = Modifier.size(modelBrandIconSize),
                 )
             } else {
-                BrandIcon(
+                EntityIcon(
                     name = modelName,
+                    type = BrandIconType.Model,
                     contentDescription = stringResource(R.string.chat_select_model),
-                    modifier = Modifier.size(modelBrandIconSize),
+                    style = EntityIconStyle(
+                        size = modelBrandIconSize,
+                        contentSize = modelBrandIconSize,
+                    ),
                 )
             }
         }

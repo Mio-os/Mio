@@ -85,7 +85,10 @@ class JsonlSessionRecorder(
         messages: List<PromptMessage>,
     ) {
         val text = runCatching { PromptCodec.encode(messages) }.getOrNull() ?: return
-        val snap = snapshots.put(text)
+        // P1-1：只算 hash（CPU），文件写丢后台——这条回调跑在 AgentLoop 的主线程上，
+        // 快照是纯附加物（读不到 = 当无快照），不该拿磁盘 IO 卡发送那一帧。
+        val snap = snapshots.prepare(text)
+        snapshots.writeAsync(text, snap)
         emit(
             sessionId,
             SessionEventTypes.PROMPT_ASSEMBLED,

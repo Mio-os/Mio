@@ -2,10 +2,8 @@ package com.mine.minechat.core.repository
 
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatSession
-import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.core.model.SessionConfig
-import com.mine.minechat.core.model.ThinkingConfig
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -33,7 +31,6 @@ class SessionConfigRoundTripTest {
         // v41 起配置行住 config_snapshot 表（payload = 整包 JSON），往返口径仍是这套 codec
         val c = fullConfig().toColumnString().configFromColumn("s1")!!
         assertEquals(PromptMode.PRESET, c.promptMode)
-        assertEquals("tpl-google", c.thinking[ProviderType.Google]?.template)
         assertEquals(listOf("moegirl", "workenv"), c.localTools)
         assertEquals(listOf("mcp1"), c.enabledMcpTools)
         assertEquals("p1", c.presetId)
@@ -72,7 +69,6 @@ class SessionConfigRoundTripTest {
     fun `of 把助手配置全键拷入定型`() {
         val config = SessionConfig.of(fullAssistant())
         assertEquals(PromptMode.PRESET, config.promptMode)
-        assertEquals("tpl-claude", config.thinking[ProviderType.Claude]?.template)
         assertEquals(listOf("moegirl"), config.localTools)
         assertEquals(listOf("mcp1"), config.enabledMcpTools)
         assertEquals("p1", config.presetId)
@@ -107,7 +103,6 @@ class SessionConfigRoundTripTest {
 
     private fun fullConfig() = SessionConfig(
         promptMode = PromptMode.PRESET,
-        thinking = mapOf(ProviderType.Google to ThinkingConfig(template = "tpl-google", selectedIndex = 1)),
         localTools = listOf("moegirl", "workenv"),
         enabledMcpTools = listOf("mcp1"),
         presetId = "p1",
@@ -132,7 +127,6 @@ class SessionConfigRoundTripTest {
         avatar = "av.png",
         systemPrompt = "你是甲",
         modelId = "m1",
-        thinking = mapOf(ProviderType.Claude to ThinkingConfig(template = "tpl-claude", selectedIndex = 2)),
         localTools = listOf("moegirl"),
         enabledMcpTools = listOf("mcp1"),
         presetId = "p1",

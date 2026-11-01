@@ -1,6 +1,7 @@
 package com.mine.minechat.core.workenv.store
 
 import com.mine.minechat.core.model.WorkEnv
+import com.mine.minechat.core.model.WorkEnvExtension
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
@@ -46,6 +47,28 @@ class WorkEnvStore(private val baseDir: File) {
     /** 读工作区 meta 原件。工作区不存在 = null。 */
     fun metaFor(id: String): WorkEnvMeta? =
         envDirFor(id)?.let { WorkEnvMetaIo.read(File(it, WorkEnvMetaIo.META_FILE_NAME)) }
+
+    /** 读工作区拓展配置；工作区不存在 = null。 */
+    fun extensionFor(id: String): WorkEnvExtension? = metaFor(id)?.extension
+
+    /** 写工作区拓展配置（只动四个 ext 字段；meta 不存在 = 静默忽略）。 */
+    @Synchronized
+    fun setExtension(id: String, extension: WorkEnvExtension) {
+        val envDir = envDirFor(id) ?: return
+        val metaFile = File(envDir, WorkEnvMetaIo.META_FILE_NAME)
+        val meta = WorkEnvMetaIo.read(metaFile) ?: return
+        WorkEnvMetaIo.writeAtomic(
+            metaFile,
+            meta.copy(
+                extGlobal = extension.global,
+                extNativeShell = extension.nativeShell,
+                extTreeUri = extension.treeUri,
+                extPath = extension.path,
+                updatedAt = System.currentTimeMillis(),
+            ),
+        )
+        bump()
+    }
 
     @Synchronized
     fun create(name: String): WorkEnv {
