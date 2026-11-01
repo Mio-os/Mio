@@ -9,16 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** 排队条目的对外快照（id + 预览文本），供输入区渲染「N 条排队消息」。 */
-data class InboxTurn(
-    val id: String,
-    val preview: String,
-)
-
 /** 待发插话的对外快照（id + 预览）：生成中输入区据此在「↑ 插话」与「↓ 取消插话」间切换。 */
-data class InboxSteer(
-    val id: String,
-    val preview: String,
-)
 
 /**
  * Agent 的**输入邮箱**（M1）：两条队列 = 两种插入语义。
