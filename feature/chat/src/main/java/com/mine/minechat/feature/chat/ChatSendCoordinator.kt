@@ -173,7 +173,9 @@ internal class ChatSendCoordinator(
         }
 
         // 执行权交给内核（T1.4a）：job 由内核持有/排队/取消；新聊天尚无会话 id 时用令牌当键
-        launcher.launch(replyId, s.sessionId ?: replyId) {
+        // 本轮真实会话 id：收尾时插话送达要用（新聊天首发要等 ensureSession 落库后才有）
+        var runSessionId: String? = previousSessionId
+        launcher.launch(replyId, s.sessionId ?: replyId, steerSession = { runSessionId }) {
             try {
             // 点击后被切助手 / 助手已删（悬空指针）：目标失效 → 撤回乐观气泡 + **恢复草稿与待发附件**
             // + Snackbar 告知（两态各有文案）。用户输入不丢：文本回输入栏、附件回待发列表（文件从未
@@ -202,6 +204,7 @@ internal class ChatSendCoordinator(
             // 无会话则新建；先收养（同步写 uiState.sessionId + 乐观现场缓存，掐死在飞 switchSession(null) 的迟到清屏），
             // 再落库用户消息（新会话首发时其内先播种开场白）、最后选中会话（触发重载，读到已落库的消息）
             val session = sessions.ensureSession(assistant)
+            runSessionId = session.id
             // 附件「待发 → 已发」改名：就在落库前这一步。上屏的乐观气泡、落库、提示词三处必须用同一份改写后的
             // parts——气泡若还指着已改名的旧路径就会图裂。无附件时 parts 恒等，连列表都不重建（免无谓重组）。
             val persistedParts = if (attachments.isEmpty()) parts else promoteToUpload(application, parts)

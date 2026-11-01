@@ -38,8 +38,17 @@ internal class ChatGenerationLauncher(
      * 启动一次会话内生成：**交给内核排队与调度**，本地只保留一个「等待终局」的 Job 供 join。
      *
      * @param sessionKey 内核排队用的会话键（新聊天尚无 sessionId 时退化为令牌本身）
+     * @param steerSession 本轮**真实会话 id** 的取值口：收尾时用它 drain 插话队列。
+     *   ⚠ 不能收尾时读 `writer.live(token)`——落库路径 `persist` 的第③步就是摘在飞态，
+     *   收尾时它**必然已为 null**（2026-11-02 真机「插话被吞、第二轮不起」的根因）。
+     *   新聊天首发场景发起时还没有会话 id，故用取值口延迟到收尾再读。
      */
-    fun launch(token: String, sessionKey: String, block: suspend () -> Unit): Job {
+    fun launch(
+        token: String,
+        sessionKey: String,
+        steerSession: () -> String? = { null },
+        block: suspend () -> Unit,
+    ): Job {
         val runId = kernel.submit(
             com.mine.minechat.core.kernel.RunRequest(
                 sessionId = sessionKey,
@@ -52,13 +61,13 @@ internal class ChatGenerationLauncher(
             try {
                 kernel.await(runId)
             } finally {
-                // 先取会话（writer.remove 会摘掉在飞态）：插话送达按**本轮所属会话**走，绝不读显示态
-                val steerSession = writer.live(token)?.sessionId
+                // 会话 id 必须在摘在飞态**之后**也能拿到 ⇒ 走调用方取值口（不是 writer.live）
+                val clearSession = steerSession() ?: sessionKey.takeIf { it != token }
                 writer.remove(token)
                 // 令牌（replyId）进程内唯一 ⇒ 只会摘掉自己那条，无须比对身份
                 jobs.remove(token)
                 runs.remove(token)
-                if (steerSession != null) launchSteerDelivery(runId, steerSession)
+                if (clearSession != null) launchSteerDelivery(runId, clearSession)
             }
         }
         jobs[token] = job
