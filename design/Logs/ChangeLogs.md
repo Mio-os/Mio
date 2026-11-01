@@ -1,3 +1,13 @@
+## 2026-11-02 · T1.3 落地：headless 跑通一轮（**验收 A 达成**）
+
+- **新增测试** `core/kernel/HeadlessTurnTest`（3 例，**不 import 任何 feature 包**）——内核 + 真 `ChatAgentPorts` + 真 `JsonlSessionLog`/`JsonlSessionRecorder` + 假网络，不开 Compose、不建 Activity：
+  1. **正常回合**：事件序列逐段比对（turn/start → step/start → prompt/assembled → assistant/message → step/end → turn/end）+ 快照按 hash 读回且含 system + 落库非空；
+  2. **取消**：`turn/end` = `aborted`，不落库；
+  3. **失败**：`turn/end` = `failed`，不落库。
+- **依赖补充**：`:core:kernel` 加 `kotlinx-serialization-json`（ToolDispatcher 契约用到 `JsonObject`）。
+- **验收**：`:core:kernel:test` **10 例**（7 调度 + 3 headless）✅ · `:app:compileDebugKotlin` ✅ · `lineGate` ✅。
+- **意义**：这是「内核拥有独立执行入口」的硬证据——**删掉 UI 也不影响这条链路**。
+
 ## 2026-11-02 · T1.2 落地：`core:kernel` 调度骨架（submit/cancel/observe，7 例绿）
 
 - **新增模块** `:core:kernel`（Kotlin JVM，依赖 model+domain+session+agent，零 Android）：

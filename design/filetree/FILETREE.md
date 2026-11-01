@@ -1257,6 +1257,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   └── KernelTypes.kt      · RunId / RunSource / SessionState / RunState / RunRequest / SessionView / RunRecord
 │   │   └── src/test/java/com/mine/minechat/core/kernel/
 │   │       └── KernelApiTest.kt    · 7 例（runId+RUNNING / 同会话排队 / 排队项自动续跑 / 取消在飞 / 取消排队 / 未知 id / 跨会话并行）
+│   │       └── HeadlessTurnTest.kt · 3 例（验收 A：真端口+真日志+假网络；正常回合事件序列与快照对齐 / 取消 aborted / 失败 failed；不 import feature）
 │   ├── database/                   · Room 持久化（Android library · 依赖 Room + ksp）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（**无 androidTest / 不导出 schema**；无迁移链与 `schemas/`，清库重建是唯一升级路径）
 │   │   ├── src/test/java/com/mine/minechat/core/database/DaoBehaviorTest.kt · 消息树真库测试（7 例：pinned/updatedAt 排序、删会话级联、父删级联子树、版本选中切换、时间序、part_index 序、改名置顶）

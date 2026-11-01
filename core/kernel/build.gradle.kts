@@ -20,6 +20,8 @@ dependencies {
     api(project(":core:session"))
     api(project(":core:agent"))
     implementation(libs.kotlinx.coroutines.core)
+    // 事件 payload / 工具参数都是 JsonObject（ToolDispatcher 契约需要）
+    implementation(libs.kotlinx.serialization.json)
     // 纯 JVM 单测：调度/排队/取消/并发（不碰 Android）
     testImplementation(kotlin("test"))
     testImplementation(libs.kotlinx.coroutines.test)
