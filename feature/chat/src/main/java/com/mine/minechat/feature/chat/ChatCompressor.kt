@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.chat
 
+import com.mine.minechat.core.agent.runtime.resolveModelId
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
 import com.mine.minechat.core.domain.prompt.macro.MacroContext

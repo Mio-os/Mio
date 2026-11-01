@@ -1,4 +1,4 @@
-package com.mine.minechat.feature.chat
+package com.mine.minechat.core.agent.runtime
 
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.SessionConfig
@@ -6,11 +6,11 @@ import com.mine.minechat.core.model.SessionConfig
 /**
  * 无头生成的作用域覆盖：
  * 主聊天传 null（会话 id 读 `ChatSelection`；工具读会话 config 快照，缺失才回退助手当前值）；子代理传自己的会话 id / 模型 / 会话配置，
- * 从而复用同一个 [ChatGenerationRunner] 而不污染当前选中会话。
+ * 从而复用同一个生成适配器而不污染当前选中会话。
  *
  * 字段 nullable = 「不覆盖，沿用主聊天原口径」；子代理侧由会话快照显式填满。
  */
-internal data class GenerationScope(
+data class GenerationScope(
     val sessionId: String? = null,
     val modelId: String? = null,
     val localTools: List<String>? = null,
@@ -21,14 +21,14 @@ internal data class GenerationScope(
  * 工具组解析优先级：无头 scope > 会话 config 快照 > 助手当前值。
  * 主聊天 scope=null，必须读会话快照（#47 会话级开关），否则会话工具页的勾选不会进请求。
  */
-internal fun resolveLocalTools(
+fun resolveLocalTools(
     scope: GenerationScope?,
     sessionConfig: SessionConfig?,
     assistant: Assistant,
 ): List<String> = scope?.localTools ?: sessionConfig?.localTools ?: assistant.localTools
 
 /** MCP 工具组解析口径同 [resolveLocalTools]。 */
-internal fun resolveMcpTools(
+fun resolveMcpTools(
     scope: GenerationScope?,
     sessionConfig: SessionConfig?,
     assistant: Assistant,
@@ -40,7 +40,7 @@ internal fun resolveMcpTools(
  * config 坏 JSON 哨兵）才整包回退助手一次，与 `PromptRouteResolver.effectiveConfig` 同口径。
  * 预设自带采样仍优先（ST 语义不变），本函数只提供「预设没给时的那一层」。
  */
-internal fun resolveSampling(sessionConfig: SessionConfig?, assistant: Assistant): SessionConfig =
+fun resolveSampling(sessionConfig: SessionConfig?, assistant: Assistant): SessionConfig =
     sessionConfig ?: SessionConfig.of(assistant)
 
 /**
@@ -49,7 +49,7 @@ internal fun resolveSampling(sessionConfig: SessionConfig?, assistant: Assistant
  * 会话级排在选中态之前 = 生成读的是「这条会话的模型」，切会话/跨会话并发不会被别人的选中态串改；
  * 选中态退回「显示与协议解析用的当前值」，真相源是会话行（子代理与主会话同一机制）。
  */
-internal fun resolveModelId(
+fun resolveModelId(
     scope: GenerationScope?,
     sessionModelId: String?,
     selectedModelId: String,

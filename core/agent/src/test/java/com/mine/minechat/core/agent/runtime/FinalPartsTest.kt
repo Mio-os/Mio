@@ -1,4 +1,4 @@
-package com.mine.minechat.feature.chat
+package com.mine.minechat.core.agent.runtime
 
 import com.mine.minechat.core.model.ChatMessagePart
 import org.junit.jupiter.api.Assertions.assertEquals

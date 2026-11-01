@@ -1,4 +1,4 @@
-package com.mine.minechat.feature.chat
+package com.mine.minechat.core.agent.runtime
 
 import com.mine.minechat.core.domain.tool.ToolDispatcher
 import com.mine.minechat.core.model.ToolCall
@@ -10,7 +10,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
 /** 一次工具调用的完成体（T5 并行派发）：结果按原调用顺序回填，用时各自计量。 */
-internal data class ToolOutcome(
+data class ToolOutcome(
     val call: ToolCall,
     val result: ToolResultContent,
     val elapsedMs: Long,
@@ -42,7 +42,7 @@ private val READ_ONLY_TOOLS = setOf(
  *  - **批内混有写/未知工具** → 整批**串行按提交顺序**执行（写独占；避免并发写竞态与审批卡互相插队）。
  * 单调用失败沿 awaitAll 上抛（由分发层兜底）；顺序永远保持。
  */
-internal suspend fun runToolCalls(
+suspend fun runToolCalls(
     dispatcher: ToolDispatcher,
     calls: List<ToolCall>,
     concurrency: Int = 3,

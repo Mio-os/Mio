@@ -2,6 +2,12 @@ package com.mine.minechat.feature.chat
 
 import com.mine.minechat.core.agent.AgentLoop
 import com.mine.minechat.core.agent.AgentSessionInfo
+import com.mine.minechat.core.agent.runtime.ChatAgentPorts
+import com.mine.minechat.core.agent.runtime.GenerationScope
+import com.mine.minechat.core.agent.runtime.finalParts
+import com.mine.minechat.core.agent.runtime.resolveLocalTools
+import com.mine.minechat.core.agent.runtime.resolveMcpTools
+import com.mine.minechat.core.agent.runtime.resolveModelId
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.prompt.pipeline.ChatInputMapper
 import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
@@ -95,12 +101,14 @@ internal class ChatGenerationRunner(
             model = model,
             provider = provider,
             toolDefinitions = toolDefinitions,
-            promptAssembler = promptAssembler,
+            // ST 组装留在这里（消费者侧）：运行时只收「采样快照 + 扁平消息表」
+            assembler = { input ->
+                val assembled = promptAssembler.assemble(assistant, sessionConfig, model.wireId, history, input, sid)
+                ChatAgentPorts.AssembledPrompt(assembled.sampling, assembled.messages)
+            },
             chatStreamRepo = chatStreamRepo,
             toolDispatcher = toolDispatcher,
             compactor = compactor,
-            history = history,
-            sid = sid,
             parts = parts,
             stats = stats,
             onDelta = onDelta,

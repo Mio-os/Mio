@@ -1,6 +1,5 @@
-package com.mine.minechat.feature.chat
+package com.mine.minechat.core.agent.runtime
 
-import android.util.Log
 import com.mine.minechat.core.agent.AgentPorts
 import com.mine.minechat.core.agent.AgentRunResult
 import com.mine.minechat.core.agent.AgentStepResult
@@ -29,6 +28,7 @@ import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.model.defaultThinking
 import com.mine.minechat.core.model.ToolCall
 import com.mine.minechat.core.model.ToolDefinition
+import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.core.model.log.ProbeGate
 import kotlinx.coroutines.CancellationException
 
@@ -38,19 +38,22 @@ import kotlinx.coroutines.CancellationException
  * 保存的是**一次生成的上下文**（模型、工具声明、parts、统计、回调），因此是 per-generate 的临时对象而非单例。
  * 行为逐条对齐旧 `ChatGenerationRunner` 的 while 循环；差异只有一处：**事件由循环发**，这里不再落事件。
  */
-internal class ChatAgentPorts(
+class ChatAgentPorts(
     private val scope: GenerationScope?,
     private val assistant: Assistant,
     private val sessionConfig: SessionConfig?,
     private val model: ModelInfo,
     private val provider: Provider,
     private val toolDefinitions: List<ToolDefinition>,
-    private val promptAssembler: ChatPromptAssembler,
+    /**
+     * 组装一步的请求（ST 管线在**消费者**侧：这里只收结果，不认识 `ChatPromptAssembler`）。
+     *
+     * 这样切分的理由：运行时层不该耦合「6 个仓库」的组装器；测试可以给一个假 lambda 跑真路径。
+     */
+    private val assembler: suspend (List<ChatMessagePart>) -> AssembledPrompt,
     private val chatStreamRepo: ChatStreamRepository,
     private val toolDispatcher: ToolDispatcher,
-    private val compactor: ToolLoopCompactor,
-    private val history: List<ChatMessage>,
-    private val sid: String?,
+    private val compactor: ToolLoopCompactor?,
     private val parts: MutableList<ChatMessagePart>,
     private val stats: GenerationStatsCollector,
     private val onDelta: (List<ChatMessagePart>) -> Unit,
@@ -62,13 +65,19 @@ internal class ChatAgentPorts(
     private val startedAt: Long,
 ) : AgentPorts<List<ChatMessagePart>> {
 
+    /** 组装产物：采样快照 + 扁平消息表（运行时只用这两个）。 */
+    data class AssembledPrompt(
+        val sampling: SamplingParams?,
+        val messages: List<PromptMessage>,
+    )
+
     private val windowTokens = TaskModelResolver.chatWindowTokens(model)
     private val toolDefsChars =
         toolDefinitions.sumOf { it.name.length + it.description.length + it.inputSchema.toString().length }
 
     private var overflowRetried = false
     /** 末轮真实 usage（`persist` 的 lastUsage 列与轮间预算共用）；由中断收尾读取。 */
-    internal var lastRoundUsage: TokenUsage? = null
+    var lastRoundUsage: TokenUsage? = null
         private set
     private var sampling: SamplingParams? = null
     private var streamStarted = false
@@ -76,7 +85,7 @@ internal class ChatAgentPorts(
     private var lastResultChars = 0
 
     override suspend fun assemble(step: Int, input: List<ChatMessagePart>): List<PromptMessage> {
-        val assembled = promptAssembler.assemble(assistant, sessionConfig, model.wireId, history, input, sid)
+        val assembled = assembler(input)
         sampling = assembled.sampling // 只组装一次：采样参数在此快照，供后续每步请求复用
         return assembled.messages
     }
@@ -93,8 +102,10 @@ internal class ChatAgentPorts(
             // 溢出恢复（方案 D6）：上下文超限且本轮零内容 → 清旧+压缩一次、原请求重试一次（每次生成只恢复一次）
             if (overflowRetried || sawRoundContent || !ToolLoopBudget.isContextOverflow(e.message)) throw e
             overflowRetried = true
-            if (ProbeGate.ON) Log.d("MineChat", "[工具循环预算] step=$step 上下文超限 → 清旧+压缩后重试一次")
-            val recovered = compactor.recoverFromOverflow(
+            if (ProbeGate.ON) MineLog.w("MineChat", "[工具循环预算] step=$step 上下文超限 → 清旧+压缩后重试一次")
+            // 无 compactor（测试/极简装配）= 不做压缩，直接把超限错误抛给上层
+            val engine = compactor ?: throw e
+            val recovered = engine.recoverFromOverflow(
                 messages.toMutableList(), assistant, sessionConfig ?: SessionConfig.of(assistant),
                 model.id, windowTokens,
             )
@@ -192,9 +203,10 @@ internal class ChatAgentPorts(
         return AgentToolsResult(output.messages, output.resultChars, output.outcomes)
     }
 
-    override suspend fun beforeNextStep(step: Int, messages: List<PromptMessage>): List<PromptMessage> =
+    override suspend fun beforeNextStep(step: Int, messages: List<PromptMessage>): List<PromptMessage> {
         // 轮间预算（方案 D5）：工具结果回填后、下一轮请求前——两段式（清旧 → 仍越线则压缩）语义收口在 compactor 内
-        compactor.shrinkIfNeeded(
+        val engine = compactor ?: return messages
+        return engine.shrinkIfNeeded(
             messages = messages.toMutableList(),
             lastUsage = lastRoundUsage,
             newResultChars = lastResultChars,
@@ -205,6 +217,7 @@ internal class ChatAgentPorts(
             chatModelId = model.id,
             round = step,
         )
+    }
 
     override suspend fun finish(result: AgentRunResult) {
         val final = finalParts(parts.toList())

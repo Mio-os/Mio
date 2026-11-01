@@ -1,4 +1,4 @@
-package com.mine.minechat.feature.chat
+package com.mine.minechat.core.agent.runtime
 
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.SessionConfig

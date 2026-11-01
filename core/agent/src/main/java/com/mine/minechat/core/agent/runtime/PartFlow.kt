@@ -1,6 +1,5 @@
-package com.mine.minechat.feature.chat
+package com.mine.minechat.core.agent.runtime
 
-import android.util.Log
 import com.mine.minechat.core.domain.tool.ToolDispatcher
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.GenerationStatsCollector
@@ -9,6 +8,7 @@ import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.ToolCall
 import com.mine.minechat.core.agent.AgentToolOutcome
+import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.core.model.log.ProbeGate
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -19,7 +19,7 @@ import kotlinx.serialization.json.jsonPrimitive
  */
 
 /** 关闭末尾未结束的思考段：思考后紧接正文由 [appendPart] 的 Text 分支关；工具插队走这里手动关，否则 UI「分析中」永不落地。 */
-internal fun closeOpenThinking(parts: MutableList<ChatMessagePart>) {
+fun closeOpenThinking(parts: MutableList<ChatMessagePart>) {
     val last = parts.lastOrNull()
     if (last is ChatMessagePart.Thinking && last.finishedAt == null) {
         parts[parts.lastIndex] = last.copy(finishedAt = System.currentTimeMillis())
@@ -27,7 +27,7 @@ internal fun closeOpenThinking(parts: MutableList<ChatMessagePart>) {
 }
 
 /** 追加 part：同类型连续段合并（对齐 MR 逐 chunk 累积），思考/正文穿插保持原始顺序；离开思考态时结算上一段思考的结束时间。 */
-internal fun appendPart(parts: MutableList<ChatMessagePart>, next: ChatMessagePart) {
+fun appendPart(parts: MutableList<ChatMessagePart>, next: ChatMessagePart) {
     val last = parts.lastOrNull()
     when {
         next is ChatMessagePart.Thinking && last is ChatMessagePart.Thinking -> {
@@ -49,7 +49,7 @@ internal fun appendPart(parts: MutableList<ChatMessagePart>, next: ChatMessagePa
  * tool 消息回填之前；空列表零变化（JVM 可测）。Image part = 展示/落库通道（粘性块不进任务盒，
  * 与用户发图同款渲染），**不进任何 prompt**（`ChatInputMapper` 历史映射忽略 Image，模型可见面只有工具文本）。
  */
-internal fun appendToolImages(parts: MutableList<ChatMessagePart>, images: List<String>) {
+fun appendToolImages(parts: MutableList<ChatMessagePart>, images: List<String>) {
     images.forEach { parts.add(ChatMessagePart.Image(it)) }
 }
 
@@ -61,7 +61,7 @@ internal fun appendToolImages(parts: MutableList<ChatMessagePart>, images: List<
  *
  * 找不到思考 part（该块不是思考块 / 已被关掉）时静默跳过——签名落不了库不阻塞生成。
  */
-internal fun attachThinkingSignature(parts: MutableList<ChatMessagePart>, block: NativeBlock) {
+fun attachThinkingSignature(parts: MutableList<ChatMessagePart>, block: NativeBlock) {
     if (block.protocol != ProviderType.Claude) return
     val sig = block.payload["signature"]?.jsonPrimitive?.contentOrNull ?: return
     if (sig.isBlank()) return
@@ -79,7 +79,7 @@ internal fun attachThinkingSignature(parts: MutableList<ChatMessagePart>, block:
  *
  * @return 本轮回填的 tool 消息、结果字符总量（轮间增量估算的加数）、逐调用结果（供循环落 `tool/result`）
  */
-internal suspend fun runToolRound(
+suspend fun runToolRound(
     toolDispatcher: ToolDispatcher,
     toolCalls: List<ToolCall>,
     parts: MutableList<ChatMessagePart>,
@@ -94,9 +94,9 @@ internal suspend fun runToolRound(
         outcomes += AgentToolOutcome(call.id, result.isError, result.text)
         stats.onToolRun(elapsed)
         roundResultChars += result.text.length
-        // 工具执行留痕（取证面，接全局 ProbeGate；R8 不剥 android.util.Log——AGP 默认规则无剥离，此行必须自带闸）
+        // 工具执行留痕（取证面，接全局 ProbeGate；走 MineLog 汇点——core 层不依赖 android.util.Log）
         if (ProbeGate.ON) {
-            Log.d("MineChat", "[工具执行] round=$round name=${call.name} args=${call.arguments} result.len=${result.text.length} isError=${result.isError}")
+            MineLog.w("MineChat", "[工具执行] round=$round name=${call.name} args=${call.arguments} result.len=${result.text.length} isError=${result.isError}")
         }
         val donePart = ChatMessagePart.Tool(
             call.name,
@@ -128,7 +128,7 @@ internal suspend fun runToolRound(
 }
 
 /** [runToolRound] 的产出（M1：回填消息不再由本函数直接写进循环持有的表，改由循环统一追加）。 */
-internal data class ToolRoundOutput(
+data class ToolRoundOutput(
     val messages: List<PromptMessage>,
     val resultChars: Int,
     val outcomes: List<AgentToolOutcome>,
@@ -137,7 +137,7 @@ internal data class ToolRoundOutput(
 /** 收尾归一（顶层纯函数，JVM 可测）：滤纯空白正文、思考段补结束时间、工具行去「执行中」态。正文不做任何推断性改写。
  * 全空返回空列表——落库门槛收紧：空响应由收尾处（finishPersist）判错走底部 Snackbar，不再落「（空回复）」兜底。
  */
-internal fun finalParts(parts: List<ChatMessagePart>): List<ChatMessagePart> {
+fun finalParts(parts: List<ChatMessagePart>): List<ChatMessagePart> {
     val finished = parts
         // 纯空白正文（工具调用前模型流的空行）不落库，保持 message_part 干净
         .filterNot { it is ChatMessagePart.Text && it.content.isBlank() }

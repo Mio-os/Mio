@@ -1,4 +1,4 @@
-package com.mine.minechat.feature.chat
+package com.mine.minechat.core.agent.runtime
 
 import com.mine.minechat.core.domain.tool.ToolDispatcher
 import com.mine.minechat.core.model.ToolCall
