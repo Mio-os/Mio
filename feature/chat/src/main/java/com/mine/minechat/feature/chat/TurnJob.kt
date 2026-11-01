@@ -38,7 +38,7 @@ private class DirectTurnPorts(private val job: TurnJob) : AgentPorts<TurnJob> {
 }
 
 /** 把 [TurnJob] 装配成内核可用的循环工厂。 */
-internal fun turnJobLoopFactory(): LoopFactory<TurnJob> = LoopFactory { request ->
+internal fun turnJobLoopFactory(): LoopFactory<TurnJob> = LoopFactory { request, _ ->
     AgentLoop(
         ports = DirectTurnPorts(request.input),
         info = AgentSessionInfo(request.sessionId, "", ""),

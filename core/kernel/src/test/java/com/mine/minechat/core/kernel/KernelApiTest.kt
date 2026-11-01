@@ -1,4 +1,4 @@
-package com.mine.minechat.core.kernel
+﻿package com.mine.minechat.core.kernel
 
 import com.mine.minechat.core.agent.AgentLoop
 import com.mine.minechat.core.agent.AgentPorts
@@ -35,7 +35,7 @@ class KernelApiTest {
         override suspend fun finish(result: AgentRunResult) = Unit
     }
 
-    private fun factory(ports: GatePorts) = LoopFactory<String> { request ->
+    private fun factory(ports: GatePorts) = LoopFactory<String> { request, _ ->
         AgentLoop(ports, AgentSessionInfo(request.sessionId, "a1", "m"))
     }
 

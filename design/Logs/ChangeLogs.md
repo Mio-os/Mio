@@ -1,3 +1,13 @@
+## 2026-11-02 · 甲-1 半步：内核持有会话级消息队列（API + 工厂注入，聊天路径待接）
+
+- **改了什么**：
+  - `KernelApi` 新增消息权四件：`inboxFor(sid)` / `steer(sid, msg, preview)` / `undoSteer(sid, id)` / `followUp(sid, input, preview)`；
+  - `AgentKernel` 持 `inboxes: Map<sid, AgentInbox<I>>`（**按会话常驻，跨 run 存活**）；
+  - `LoopFactory.create(request, inbox)`——把队列实例注入循环，循环不再自己造 inbox。
+- **未接完（诚实边界）**：聊天侧 `ChatGenerationRunner` 目前仍用循环内自建 inbox。原因是**类型**：内核按 `I`（run 输入 = `TurnJob`）泛型，而消息队列要装 `PromptMessage`/`ChatMessagePart`，两者不是同一个 I。
+- **下一步（甲-1 收尾）**：把队列做成**非泛型** `SessionInbox`（steer = PromptMessage；followup 存 `suspend () -> Unit` 闭包而非泛型输入），内核与聊天侧共用一份；随后 `ChatSteerController` 直连内核，`AgentFeedHub` 退役。
+- **验收**：`:core:kernel:test` 10 例 ✅ · `:feature:chat:testDebugUnitTest` ✅ · `:app:compileDebugKotlin` ✅ · `lineGate` ✅（**行为未变**）。
+
 ## 2026-11-02 · 修：插话撤回「静默失败」——已发出的插话必须出声告知
 
 - **用户实报**：生成中插话 → 点 ↓ 撤回 → 看起来撤了，但模型仍然收到了这条插话。

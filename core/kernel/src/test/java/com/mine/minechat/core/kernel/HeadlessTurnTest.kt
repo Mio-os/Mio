@@ -1,4 +1,4 @@
-package com.mine.minechat.core.kernel
+﻿package com.mine.minechat.core.kernel
 
 import com.mine.minechat.core.agent.AgentLoop
 import com.mine.minechat.core.agent.runtime.ChatAgentPorts
@@ -80,7 +80,7 @@ class HeadlessTurnTest {
         val recorder = JsonlSessionRecorder(log, PromptSnapshotStore(logDir))
         return AgentKernel(
             scope = scope,
-            loops = LoopFactory { request ->
+            loops = LoopFactory { request, _ ->
                 val parts = mutableListOf<ChatMessagePart>()
                 AgentLoop(
                     ports = ChatAgentPorts(
