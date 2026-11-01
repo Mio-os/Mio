@@ -67,7 +67,7 @@ class AgentLoopTest {
     }
 
     @Test
-    fun `steer：不再注入本轮，留在队列里等下一轮`() = runTest {
+    fun `steer：步边界追加的输入在下一步请求里生效`() = runTest {
         lateinit var loop: AgentLoop<List<PromptMessage>>
         val ports = FakePorts(
             listOf(step("", listOf(call("c1"))), step("收")),
@@ -79,14 +79,12 @@ class AgentLoopTest {
 
         loop.run(userInput)
 
-        // DSH 的 next-turn 语义：插话 = 用户又发了一条消息，本轮不注入
         val second = ports.requestedMessages[1]
-        assertTrue(second.none { it.texts.contains("补充一句") }, "steer 不得进入本轮请求")
-        assertTrue(loop.hasQueuedSteer(), "应留在队列里，由外层开新一轮")
+        assertTrue(second.any { it.texts.contains("补充一句") }, "steer 应进入第二步请求")
     }
 
     @Test
-    fun `steer 在收口前到达：不会让本轮多跑一步`() = runTest {
+    fun `steer 在收口前到达：同回合再跑一步而不是关回合`() = runTest {
         lateinit var loop: AgentLoop<List<PromptMessage>>
         val rec = RecordingRecorder()
         val ports = FakePorts(
@@ -99,9 +97,13 @@ class AgentLoopTest {
 
         val result = loop.run(userInput)
 
-        assertEquals(1, result.steps, "本轮按原样收口")
+        assertEquals(2, result.steps, "应多跑一步")
         assertEquals(1, rec.count(SessionEventTypes.TURN_START), "不能新起回合")
-        assertTrue(loop.hasQueuedSteer(), "插话留给下一轮")
+        assertEquals(1, ports.finished.size, "只在真正收口时落库一次")
+        // 第二答的请求里必须有第一答（作为上下文）+ 插话
+        val second = ports.requestedMessages[1]
+        assertTrue(second.any { it.role == "assistant" && it.texts.contains("第一答") })
+        assertTrue(second.any { it.texts.contains("等等，还有个条件") })
     }
 
     @Test
