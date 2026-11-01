@@ -1,3 +1,15 @@
+## 2026-11-02 · T1.1 落地：运行时实现搬进 `core:agent`（内核不再依赖 feature）
+
+- **改了什么**（`git mv` 四件 + 随迁测试）：
+  - `ChatAgentPorts.kt` → `core/agent/.../runtime/ChatAgentPorts.kt`：组装改为**注入 lambda**（`AssembledPrompt(sampling, messages)`）——运行时不再认识 `ChatPromptAssembler`（6 仓库耦合留在消费者侧）；`compactor` 改**可空**（测试/极简装配不压缩）；`lastRoundUsage` 开读口供中断收尾。
+  - `ChatParts.kt` → `runtime/PartFlow.kt`：`appendPart` / `closeOpenThinking` / `attachThinkingSignature` / `appendToolImages` / `finalParts` / `runToolRound`；`android.util.Log` 换 `MineLog`（core 层零 Android）。
+  - `ChatToolBatch.kt` → `runtime/ToolBatch.kt`（T5 并行派发，runToolRound 依赖）。
+  - `GenerationScope.kt` → `runtime/GenerationScope.kt`（作用域 + 四个解析器）。
+  - 随迁测试 4 个：FinalParts / AppendToolImages / ToolBatch / ToolSelection；新增 **`RealPortsTest` 3 例**（真 ports + 假网络：单步 / 工具轮 / 失败不落库），**不 import 任何 feature 包**（编译期反证内核不依赖 UI）。
+- **验收**：`:core:agent:test` **34 例**（7 文件）✅ · `:feature:chat:testDebugUnitTest` ✅ · `:app:compileDebugKotlin` ✅ · `lineGate` ✅。
+- **台账**：FILETREE 删 4 条 feature 条目 + 增 `runtime/` 子树；施工计划 §2 与分家台账 T1.1 勾选。
+- **影响什么逻辑**：行为不变（纯搬家 + 可见性放宽）；`feature:chat` 少了 4 个文件、多了 2 个 import。
+
 ## 2026-11-02 · 新增「Agent 内核」施工计划与分家台账（P1 拆解到任务级，待开工）
 
 - **产出**：
