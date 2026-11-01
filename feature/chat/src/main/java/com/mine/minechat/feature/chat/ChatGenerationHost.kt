@@ -144,7 +144,7 @@ internal class ChatGenerationHost(
         onFailure = { sid, text ->
             if (notifier.isViewing(sid)) _errorEvents.tryEmit(text) else notifier.notifyFailure(sid, text)
         },
-        kernel = turnKernel,
+        kernel = turnKernel, onRedirect = { text -> sender.sendRedirect(text) }, // 打断式转向
     )
 
     private val runner by lazy {
@@ -193,7 +193,7 @@ internal class ChatGenerationHost(
 
     internal fun canUndoSteer(): Boolean = steerCtl.canUndo()
 
-    internal val sender by lazy {
+    internal val sender: ChatSendCoordinator by lazy {
         ChatSendCoordinator(
             application = application,
             uiState = _uiState,

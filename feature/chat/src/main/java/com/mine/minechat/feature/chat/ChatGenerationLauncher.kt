@@ -23,6 +23,8 @@ internal class ChatGenerationLauncher(
     private val uiState: MutableStateFlow<ChatUiState>,
     /** 生成失败且用户看不见该会话时的投递口（宿主注入：失败通知）。 */
     private val onFailure: (sessionId: String, text: String) -> Unit,
+    /** 打断式转向：把待发插话当作新一轮的用户输入发出去（宿主接发送链路）。 */
+    private val onRedirect: (text: String) -> Unit = {},
     /** 执行权归属（T1.4a）：一轮生成的 job 由内核持有，本类只做等待与终态清理。 */
     private val kernel: com.mine.minechat.core.kernel.AgentKernel<TurnJob> = turnJobKernel(scope),
 ) {
@@ -76,14 +78,25 @@ internal class ChatGenerationLauncher(
 
     /**
      * 停止生成：只取消**当前显示会话**那条（其他会话的生成不受影响）。
-     * 在飞态不在这里摘除——取消后生成管线的 `NonCancellable` 半截落库要先跑完，摘除交 [launch] 的
-     * `finally`（幂等），此后 `generating` 由宿主派生流自动熄灭。
+     *
+     * **打断式转向**（用户语义）：若此刻有「待发插话」，停止 = 取消当前这轮 + 立刻用插话开新一轮；
+     * 没有插话 = 普通停止。等到内核真的收尾（半截落库跑完）再发，避免与迟到写撞车。
      */
     fun cancelCurrent() {
-        val live = writer.liveFor(uiState.value.sessionId) ?: return
+        val sid = uiState.value.sessionId
+        val live = writer.liveFor(sid) ?: return
+        val runId = runs[live.replyId]
+        val pendingSteers = kernel.inboxFor(sid ?: "").steers.value.isNotEmpty()
         // 先让内核停作业（触发管线内 NonCancellable 半截落库），等待协程随后自然结束
-        runs[live.replyId]?.let { kernel.cancel(it) }
+        runId?.let { kernel.cancel(it) }
         jobs[live.replyId]?.cancel()
+        if (!pendingSteers || sid == null) return
+        scope.launch {
+            runId?.let { kernel.await(it) }
+            val redirected = kernel.inboxFor(sid).drainStep()
+                .joinToString("\n") { it.texts.joinToString("") }
+            if (redirected.isNotBlank()) onRedirect(redirected)
+        }
     }
 
     /**

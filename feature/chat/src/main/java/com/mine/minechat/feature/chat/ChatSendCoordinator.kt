@@ -105,6 +105,12 @@ internal class ChatSendCoordinator(
     /** 生成中「排到下一条」（followup）：本回合收口后自动开新一轮，**走正常发送链路落库**。 */
     fun queueNextTurn(): Boolean = steerCtl.queueNextTurn()
 
+    /** 打断式转向：把插话文本当作新一轮的普通用户消息发出（走完整发送链路：建会话/落库/生成）。 */
+    fun sendRedirect(text: String) {
+        if (text.isBlank()) return
+        sendText(text, emptyList())
+    }
+
     private fun sendText(rawText: String, attachments: List<ChatMessagePart>, programmatic: Boolean = false) {
         val s = uiState.value
         // 生成中：把这次发送当作「插话」投进在飞循环（没有在飞循环才走下面的常规链路）

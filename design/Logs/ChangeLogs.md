@@ -1,3 +1,14 @@
+## 2026-11-02 · 停止 = 打断并转向（用户语义）：有待发插话时，停止即取消当前轮并立刻用插话开新一轮
+
+- **用户拍板语义**：本来插话是"等它答完再插"；若此刻点停止，应**立即停止当前**（等同取消），**马上用这条插话开新一轮**。
+- **改了什么**：
+  - `ChatGenerationLauncher.cancelCurrent()`：检测当前会话 inbox 是否有待发插话；有则 `kernel.cancel(runId)` → `kernel.await(runId)`（等半截落库跑完，避免与迟到写撞车）→ `inbox.drainStep()` 取出插话文本 → 走 `onRedirect` 回调；无插话 = 原样停止。
+  - `ChatSendCoordinator.sendRedirect(text)`：把插话文本当**普通用户消息**发（建会话/落库/生成全走原链路）。
+  - `ChatGenerationHost`：`onRedirect = { sender.sendRedirect(it) }`；`sender` 显式声明类型以断开 launcher↔sender 的推断环。
+- **顺带堵住的隐患**：插话不再"埋伏到下一轮"——停止时要么被消费成新一轮，要么（无插话时）队列为空。
+- **验收**：`:core:agent:test` 34 · `:core:kernel:test` 10 · `:feature:chat:testDebugUnitTest` · `:app:compileDebugKotlin` · `lineGate` 全绿。
+- **真机待验**：生成中插话 → 按停止 → 应看到半截回答保留、随后立刻以插话为新消息开新一轮；无插话时停止行为不变。
+
 ## 2026-11-02 · 甲-1 接线：插话队列迁到内核（会话级，跨 run 存活）——DSH 同构
 
 - **取证（先查再改）**：解包 `dsh` 源码确认其 Inbox 挂在 **Agent** 上、每次变更提交 `agent/inbox/spliced` 并同步折叠投影；`remove/replace` 是**一等操作**。我们此前把队列放在 per-run 循环里、UI 隔着 hub 用 lambda 读，才会有"假撤回"。
