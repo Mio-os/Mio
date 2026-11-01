@@ -152,7 +152,8 @@ internal class ChatSendCoordinator(
             )
         }
 
-        launcher.launch(replyId) {
+        // 执行权交给内核（T1.4a）：job 由内核持有/排队/取消；新聊天尚无会话 id 时用令牌当键
+        launcher.launch(replyId, s.sessionId ?: replyId) {
             try {
             // 点击后被切助手 / 助手已删（悬空指针）：目标失效 → 撤回乐观气泡 + **恢复草稿与待发附件**
             // + Snackbar 告知（两态各有文案）。用户输入不丢：文本回输入栏、附件回待发列表（文件从未

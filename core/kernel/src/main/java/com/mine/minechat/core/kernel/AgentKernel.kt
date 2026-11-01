@@ -4,6 +4,7 @@ import java.util.ArrayDeque
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,11 +35,13 @@ class AgentKernel<I>(
     private val queues = ConcurrentHashMap<String, ArrayDeque<Pair<RunId, RunRequest<I>>>>()
     private val active = ConcurrentHashMap<String, RunId>()
     private val jobs = ConcurrentHashMap<RunId, Job>()
+    private val done = ConcurrentHashMap<RunId, CompletableDeferred<Unit>>()
 
     override fun submit(request: RunRequest<I>): RunId {
         val runId = RunId(UUID.randomUUID().toString())
         synchronized(lock) {
             records[runId] = RunRecord(runId, request.sessionId, request.source, RunState.QUEUED, now())
+            done[runId] = CompletableDeferred()
             val running = active[request.sessionId]
             if (running != null) {
                 queues.getOrPut(request.sessionId) { ArrayDeque() }.add(runId to request)
@@ -62,6 +65,7 @@ class AgentKernel<I>(
             val removed = queue.removeIf { it.first == runId }
             if (removed) {
                 records[runId] = records.getValue(runId).copy(state = RunState.CANCELLED)
+                done.remove(runId)?.complete(Unit)
                 publish(sid)
             }
             return removed
@@ -75,6 +79,10 @@ class AgentKernel<I>(
 
     override fun observe(sessionId: String): StateFlow<SessionView> =
         views.getOrPut(sessionId) { MutableStateFlow(sessionIdView(sessionId)) }.asStateFlow()
+
+    override suspend fun await(runId: RunId) {
+        done[runId]?.await()
+    }
 
     override fun runs(): List<RunRecord> = records.values.toList()
 
@@ -104,6 +112,7 @@ class AgentKernel<I>(
     private fun finish(sessionId: String, runId: RunId, state: RunState) {
         synchronized(lock) {
             jobs.remove(runId)
+            done.remove(runId)?.complete(Unit)
             if (active[sessionId] == runId) active.remove(sessionId)
             records[runId]?.let { rec ->
                 // 取消时 finally 可能晚于 cancel() 的记录更新，保留 CANCELLED

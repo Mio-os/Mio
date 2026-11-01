@@ -172,7 +172,7 @@ internal class ChatGenerationHost(
             greetings = greetings,
             runner = runner,
             writer = writer,
-            launch = launcher::launch,
+            launch = { token, block -> launcher.launch(token, _uiState.value.sessionId ?: token, block) },
             runGenerate = launcher::runFor,
         )
     }

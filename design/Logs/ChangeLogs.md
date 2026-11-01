@@ -1,3 +1,15 @@
+## 2026-11-02 · T1.4 落地：执行权交给内核（乙'）——一轮生成由 `core:kernel` 持有 job
+
+- **口径**：用户拍板「乙：先统一执行权，再统一模型」。内核拿到 **job 所有权**（排队/取消/状态真实），作业内部仍是既有生成管线（甲=内核知道 turn/step 留到下一阶段）。
+- **改了什么**：
+  - `core:kernel`：新增 `suspend await(runId)`（会话删除要 join；只 cancel 不够），内部 `CompletableDeferred` 在 finish/取消排队时 complete。
+  - 新 `feature/chat/TurnJob.kt`：`TurnJob(block)` + 单步直通端口（把整个作业当一步跑）+ `turnJobLoopFactory()`；内核不认识业务端口的口径不变。
+  - `ChatGenerationLauncher`：`launch(token, sessionKey, block)` 改为 **`kernel.submit` + `await`**，本地 Job 只用于 join；取消走 `kernel.cancel(runId)`；`cancelForSession` **不 cancel 等待协程**（半截落库还在内核协程里跑），只取消内核 run 并返回等待 Job。
+  - `ChatGenerationHost`：`launch = { token, block -> launcher.launch(token, 当前会话 ?: token, block) }`；新聊天无 sessionId 时用令牌当内核会话键。
+  - `feature:chat` 增依赖 `:core:kernel`。
+- **验收**：`:feature:chat:testDebugUnitTest` ✅ · `:core:kernel:test` 10 例 ✅ · `:app:compileDebugKotlin` ✅ · `lineGate` ✅。
+- **真机待验（必须）**：普通回复 / 工具轮 / **停止（半截内容保留）** / 断网失败 / 插话 / 排队条；另加**删除会话**（走 `cancelForSession` join 的那条，历史上有过 FK 崩溃）。
+
 ## 2026-11-02 · T1.3 落地：headless 跑通一轮（**验收 A 达成**）
 
 - **新增测试** `core/kernel/HeadlessTurnTest`（3 例，**不 import 任何 feature 包**）——内核 + 真 `ChatAgentPorts` + 真 `JsonlSessionLog`/`JsonlSessionRecorder` + 假网络，不开 Compose、不建 Activity：

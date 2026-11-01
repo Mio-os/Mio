@@ -56,6 +56,7 @@ dependencies {
     implementation(project(":core:domain"))
     implementation(project(":core:session"))
     implementation(project(":core:agent"))
+    implementation(project(":core:kernel"))
     implementation(project(":core:audio"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:renderengine"))

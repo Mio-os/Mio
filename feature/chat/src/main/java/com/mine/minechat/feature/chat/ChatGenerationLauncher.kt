@@ -23,28 +23,41 @@ internal class ChatGenerationLauncher(
     private val uiState: MutableStateFlow<ChatUiState>,
     /** 生成失败且用户看不见该会话时的投递口（宿主注入：失败通知）。 */
     private val onFailure: (sessionId: String, text: String) -> Unit,
+    /** 执行权归属（T1.4a）：一轮生成的 job 由内核持有，本类只做等待与终态清理。 */
+    private val kernel: com.mine.minechat.core.kernel.AgentKernel<TurnJob> = turnJobKernel(scope),
 ) {
 
     /** 生成 Job 表（键 = 令牌）：**支持跨会话并发**（对齐 MR，多个会话可同时生成）；「停止」只取消当前显示会话那条。 */
     private val jobs = mutableMapOf<String, Job>()
+    /** 令牌 → 内核 runId（取消要走内核，不能只 cancel 等待协程）。 */
+    private val runs = mutableMapOf<String, com.mine.minechat.core.kernel.RunId>()
 
     /**
-     * 启动一次会话内生成：登记 Job（供「停止」取消）并保证**所有**终局（成功/失败/取消/早退）都
-     * 摘掉在飞态与 Job（幂等：落库路径已摘过，这里只兜取消与全空不落库的路径）。
+     * 启动一次会话内生成：**交给内核排队与调度**，本地只保留一个「等待终局」的 Job 供 join。
+     *
+     * @param sessionKey 内核排队用的会话键（新聊天尚无 sessionId 时退化为令牌本身）
      */
-    fun launch(token: String, block: suspend () -> Unit): Job {
+    fun launch(token: String, sessionKey: String, block: suspend () -> Unit): Job {
+        val runId = kernel.submit(
+            com.mine.minechat.core.kernel.RunRequest(
+                sessionId = sessionKey,
+                input = TurnJob(block),
+                source = com.mine.minechat.core.kernel.RunSource.USER,
+            ),
+        )
+        runs[token] = runId
         val job = scope.launch {
             try {
-                block()
+                kernel.await(runId)
             } finally {
                 writer.remove(token)
                 // 令牌（replyId）进程内唯一 ⇒ 只会摘掉自己那条，无须比对身份
                 jobs.remove(token)
+                runs.remove(token)
             }
         }
         jobs[token] = job
-        // Main.immediate：block 若全程无挂起，会在上面 launch 内同步跑完（其 finally 早于下面这行登记）
-        // ⇒ 补一次收尾，避免表里残留一个已完成的 Job
+        // Main.immediate：若作业已结束，await 会立即返回 ⇒ 补一次收尾，避免表里残留已完成 Job
         if (job.isCompleted) jobs.remove(token)
         return job
     }
@@ -68,7 +81,9 @@ internal class ChatGenerationLauncher(
      */
     fun cancelCurrent() {
         val live = writer.liveFor(uiState.value.sessionId) ?: return
-        jobs.remove(live.replyId)?.cancel()
+        // 先让内核停作业（触发管线内 NonCancellable 半截落库），等待协程随后自然结束
+        runs[live.replyId]?.let { kernel.cancel(it) }
+        jobs[live.replyId]?.cancel()
     }
 
     /**
@@ -78,6 +93,8 @@ internal class ChatGenerationLauncher(
      */
     fun cancelForSession(sessionId: String): List<Job> {
         val tokens = writer.liveTokensFor(sessionId)
-        return tokens.mapNotNull { token -> jobs[token]?.also { it.cancel() } }
+        // 取消内核作业（不 cancel 等待协程——半截落库还在内核协程里跑，cancel 等待会提前 join 返回）
+        tokens.forEach { token -> runs[token]?.let { kernel.cancel(it) } }
+        return tokens.mapNotNull { token -> jobs[token] }
     }
 }

@@ -26,6 +26,14 @@ interface KernelApi<I> {
 
     fun observe(sessionId: String): StateFlow<SessionView>
 
+    /**
+     * 等某次运行走到终局（完成 / 失败 / 取消）。
+     *
+     * 为什么需要它：会话删除必须**等生成真的收尾**再删行（取消分支要走 `NonCancellable` 半截落库，
+     * 不等就跑完会撞 FK）。内核拥有 job 之后，这个等待口必须由内核提供，否则调用方只能拿 Job。
+     */
+    suspend fun await(runId: RunId)
+
     /** 进程内全部在飞/排队的 run（排障与 P2 落盘用）。 */
     fun runs(): List<RunRecord>
 }
