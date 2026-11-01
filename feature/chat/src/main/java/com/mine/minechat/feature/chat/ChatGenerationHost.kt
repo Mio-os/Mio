@@ -57,7 +57,7 @@ internal class ChatGenerationHost(
     private val modelRepo: ModelRepository,
     private val assistantRepo: AssistantRepository,
     private val sessionRepo: SessionRepository,
-    private val messageRepo: MessageRepository,
+    internal val messageRepo: MessageRepository,
     private val settingsRepo: SettingsRepository,
     private val agentEvents: AgentEventBus,
     private val skinSnapshots: DisplaySkinSnapshotStore,
@@ -165,6 +165,7 @@ internal class ChatGenerationHost(
             inboxFor = { sid ->
                 com.mine.minechat.core.agent.AgentInbox(sharedSteers = turnKernel.inboxFor(sid))
             },
+            onSteerClaimed = { sid, msgs -> persistSteerClaimed(sid, msgs) },
         )
     }
 
@@ -185,9 +186,8 @@ internal class ChatGenerationHost(
     }
 
     /**
-     * 插话状态机（P1-1）：**提到宿主上**——`ChatScreen` 每帧读 `canUndoSteer()`，
-     * 若走 sender 会连带构造 sender → runner → ToolCatalog → WorkEnvEngine 整条链（聊天页进场即建）。
-     * 这里只依赖 `_uiState + feed`，零重依赖。
+     * 插话状态机（P1-1）：**提到宿主上**——`ChatScreen` 每帧读 `canUndoSteer()`，若走 sender
+     * 会连带构造 sender → runner → ToolCatalog → WorkEnvEngine 整条链（聊天页进场即建）；这里只依赖 `_uiState + feed`。
      */
     internal val steerCtl = ChatSteerController(_uiState, feed)
 
@@ -249,12 +249,12 @@ internal class ChatGenerationHost(
 
     /**
      * 对外 UI 状态 = 基底 ⊕ 当前显示会话的在飞生成（[ChatLiveGeneration.withLive]；无 live 时保持列表引用
-     * 同一性）。`generating` / `awaitingFirstToken` 只在此派生 —— 唯一实现处，**任何地方不得直写**。
+     * 同一性）。`generating` / `awaitingFirstToken` 只在此派生，**任何地方不得直写**。
      */
     val uiState: StateFlow<ChatUiState> = combine(_uiState, _live) { base, live ->
         val current = live.liveFor(base.sessionId)
         base.copy(
-            // 插话临时气泡只在本轮在飞时显示（回合收口即消失——插话不落库）
+            // 插话临时气泡 = 领取**前**的预览（只在生成期显示；领取落库后被真行顶掉——persistSteerClaimed）
             messages = base.messages.withLive(current) +
                 if (current == null) emptyList() else base.pendingSteers,
             generating = current != null,

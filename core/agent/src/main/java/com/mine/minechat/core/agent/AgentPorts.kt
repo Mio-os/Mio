@@ -80,6 +80,15 @@ interface AgentPorts<I> {
      */
     suspend fun beforeNextStep(step: Int, messages: List<PromptMessage>): List<PromptMessage> = messages
 
+    /**
+     * 步边界**领取**到插话（steer）时上报本批（三处领取点：回合开局预领 / 每步步边界 / 收口前重读）。
+     *
+     * 为什么挂在领取时刻（DSH 同构：steer 在此成为 user/message、历史的一部分）：
+     * 早于此写 = 撤回会留幽灵行；晚于此 = 请求已发、只能回头补。实现方落库失败自行吞掉，
+     * **不得**让插话落库失败打断生成。默认空实现 = 不关心的实现方零改动。
+     */
+    suspend fun onSteerClaimed(steers: List<PromptMessage>) {}
+
     /** 回合收口（落库/通知由实现方做）；只对 COMPLETED 调用，失败/中断由实现方自行收尾。 */
     suspend fun finish(result: AgentRunResult)
 }

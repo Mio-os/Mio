@@ -32,6 +32,32 @@ internal fun ChatGenerationHost.onRemoveQueued(sessionId: String?, id: String) =
 
 internal fun ChatGenerationHost.sendProgrammatic(text: String) = sender.sendProgrammatic(text)
 
+/**
+ * 插话被步边界**领取**时落库（DSH 同构：插话 = 一条真 user/message，从此是历史的一部分）。
+ *
+ * 挂链锚 = 领取时刻的**链尾**：在飞回复行此刻还不在库里 ⇒ 尾 = 本轮起始用户消息或上一条插话
+ * ——插话因此在主链上排成 `U → S1 → S2`，收口回复经 [ChatTimelineWriter.replyAnchor] 挂最后一个 S 之下。
+ * **为什么是领取时刻**：早于此写 = 撤回会留幽灵行；晚于此 = 请求已发、只能回头补。
+ * 落库后 reload（真行原位顶掉临时气泡，[ChatSteerController.onSteersClaimed] 同拍清气泡）。
+ * 落库失败一律吞掉（不能阻断生成）——临时气泡随之保留，用户至少看得见自己说了什么。
+ * ⚠ **sid 由 runner 传入**（后台会话领取时屏上看的是别的会话），不读显示态。
+ */
+internal suspend fun ChatGenerationHost.persistSteerClaimed(sessionId: String, messages: List<com.mine.minechat.core.model.PromptMessage>) {
+    if (sessionId.isBlank()) return
+    val parts = messages.flatMap { m ->
+        m.texts.map { com.mine.minechat.core.model.ChatMessagePart.Text(it) } +
+            m.images.map { com.mine.minechat.core.model.ChatMessagePart.Image(it.url) }
+    }
+    if (parts.isEmpty()) return
+    val persisted = runCatching {
+        val tail = messageRepo.getTimeline(sessionId).messages.lastOrNull()?.id
+        messageRepo.appendUser(sessionId, java.util.UUID.randomUUID().toString(), parts, tail)
+    }.isSuccess
+    if (!persisted) return
+    runCatching { sessions.reload(sessionId) }
+    steerCtl.onSteersClaimed()
+}
+
 internal fun ChatGenerationHost.onRegenerate(messageId: String) = regenerator.regenerate(messageId)
 
 internal fun ChatGenerationHost.onSwipeVersion(messageId: String, delta: Int) = ops.onSwipeVersion(messageId, delta)

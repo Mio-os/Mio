@@ -68,12 +68,18 @@ class AgentLoop<I>(
         try {
             var messages = ports.assemble(0, input)
             // 上一回合尾部到达的 steer：回合开始时先领一次，别让它等到第一步请求之后
-            inbox.drainStep().takeIf { it.isNotEmpty() }?.let { messages = messages + it }
+            inbox.drainStep().takeIf { it.isNotEmpty() }?.let {
+                ports.onSteerClaimed(it)
+                messages = messages + it
+            }
             while (true) {
                 step++
                 check(step <= maxSteps) { "步数超过上限 $maxSteps" }
                 val steer = inbox.drainStep()
-                if (steer.isNotEmpty()) messages = messages + steer
+                if (steer.isNotEmpty()) {
+                    ports.onSteerClaimed(steer)
+                    messages = messages + steer
+                }
 
                 recorder.stepStart(info.sessionId, step)
                 recorder.promptAssembled(info.sessionId, step, info.modelWireId, messages)
@@ -89,6 +95,7 @@ class AgentLoop<I>(
                     if (!result.concludesTurn) {
                         val late = inbox.drainStep()
                         if (late.isNotEmpty()) {
+                            ports.onSteerClaimed(late)
                             messages = messages + (result.assistant ?: assistantMessage(result)) + late
                             continue
                         }

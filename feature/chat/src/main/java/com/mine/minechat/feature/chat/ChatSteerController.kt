@@ -56,12 +56,20 @@ internal class ChatSteerController(
         val id = feed.steer(sid, parts) ?: return false
         lastSteer = id to parts
         _undoable.value = true
-        // 上屏：本轮内插一条临时用户气泡（回合收口即消失，见 ChatUiState.pendingSteers）
+        // 上屏：领取前先给一条临时用户气泡（立即反馈 + 可撤回）；领取落库后被真行顶掉（onSteersClaimed）
         val bubble = ChatMessage(id = "steer-$id", role = ChatRole.User, parts = parts, swipeGroupId = "steer-$id")
         uiState.update {
             it.copy(pendingSteers = it.pendingSteers + bubble, draft = "", attachments = emptyList())
         }
         return true
+    }
+
+    /**
+     * 插话被步边界领取（已落库成真行、reload 已把真行带上屏）：临时气泡让位给真行。
+     * 领取是整批 drain ⇒ 一次清空就是精确替换，没有「清错别人」的问题。
+     */
+    fun onSteersClaimed() {
+        uiState.update { it.copy(pendingSteers = emptyList()) }
     }
 
     fun undo(): SteerUndoResult {

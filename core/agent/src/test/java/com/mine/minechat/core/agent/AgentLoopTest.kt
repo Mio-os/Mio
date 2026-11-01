@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** 主循环 7 例：单步收口 / 工具回填 / steer / 显式收口 / 取消 / 失败 / 步数闸。 */
+/** 主循环 9 例：单步收口 / 工具回填 / steer（步边界） / 收口前重读 steer / 开局预领 steer / followup / 显式收口 / 取消 / 失败 / 步数闸 / beforeNextStep / rewritten / assistant 原样回传。 */
 class AgentLoopTest {
 
     private val info = AgentSessionInfo("s1", "a1", "gpt-4o")
@@ -81,6 +81,8 @@ class AgentLoopTest {
 
         val second = ports.requestedMessages[1]
         assertTrue(second.any { it.texts.contains("补充一句") }, "steer 应进入第二步请求")
+        assertEquals(1, ports.claimed.size, "领取应恰好上报一次")
+        assertTrue(ports.claimed.single().any { it.texts.contains("补充一句") }, "上报的应是本批插话")
     }
 
     @Test
@@ -104,6 +106,23 @@ class AgentLoopTest {
         val second = ports.requestedMessages[1]
         assertTrue(second.any { it.role == "assistant" && it.texts.contains("第一答") })
         assertTrue(second.any { it.texts.contains("等等，还有个条件") })
+        // 收口前重读领取的插话同样要上报（它也是「成为历史」的那一刻）
+        assertEquals(1, ports.claimed.size, "重读领取只上报一次")
+        assertTrue(ports.claimed.single().any { it.texts.contains("等等，还有个条件") })
+    }
+
+    @Test
+    fun `回合开局预领：尾部到达的 steer 先上报再进首步请求`() = runTest {
+        lateinit var loop: AgentLoop<List<PromptMessage>>
+        val ports = FakePorts(listOf(step("答")))
+        loop = AgentLoop(ports, info, RecordingRecorder())
+        loop.steer(PromptMessage("user", listOf("上一轮尾巴插话")))
+
+        loop.run(userInput)
+
+        assertTrue(ports.requestedMessages[0].any { it.texts.contains("上一轮尾巴插话") })
+        assertEquals(1, ports.claimed.size, "开局预领应上报")
+        assertTrue(ports.claimed.single().any { it.texts.contains("上一轮尾巴插话") })
     }
 
     @Test
@@ -225,7 +244,12 @@ class AgentLoopTest {
 
         val requestedMessages = mutableListOf<List<PromptMessage>>()
         val finished = mutableListOf<AgentRunResult>()
+        val claimed = mutableListOf<List<PromptMessage>>()
         var toolsExecuted = 0
+
+        override suspend fun onSteerClaimed(steers: List<PromptMessage>) {
+            claimed += steers
+        }
 
         override suspend fun assemble(step: Int, input: List<PromptMessage>): List<PromptMessage> = input
 

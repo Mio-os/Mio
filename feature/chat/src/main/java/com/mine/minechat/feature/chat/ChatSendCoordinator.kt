@@ -84,7 +84,8 @@ internal class ChatSendCoordinator(
     }
 
     /**
-     * 生成中「插话」（steer）：进**当前回合**的下一个步边界；不落库成用户消息。
+     * 生成中「插话」（steer）：进**当前回合**的下一个步边界；**被领取时落库成真用户消息**
+     * （见 ChatGenerationHostActions.persistSteerClaimed，DSH 同构——历史可回溯）。
      * 投递成功后按钮转为「↓ 取消插话」，直到该条被下一步消费（状态机见 [ChatSteerController]）。
      */
     fun steer(): Boolean = steerCtl.steer()
@@ -163,7 +164,7 @@ internal class ChatSendCoordinator(
                 messages = optimistic,
                 draft = if (programmatic) it.draft else "",
                 attachments = if (programmatic) it.attachments else emptyList(),
-                // 新一轮开始：上一轮的插话临时气泡清空（插话不落库）
+                // 新一轮开始：清上一轮残留的临时气泡（已领取的早已被真行顶掉）
                 pendingSteers = emptyList(),
             )
         }
@@ -273,7 +274,8 @@ internal class ChatSendCoordinator(
                             onFirstToken = { writer.markFirstToken(replyId) },
                             onRoundAwaiting = { writer.markRoundAwaiting(replyId) },
                             persist = { p, modelId, usage, lastUsage, stats, startedAt, finishedAt ->
-                                writer.persistReply(replyId, session.id, userId, p, modelId, usage, lastUsage, stats, startedAt, finishedAt)
+                                // 锚 = 落库时刻链尾（插话领取后已长在链上）；无插话时链尾即起始用户行，与旧行为等价
+                                writer.persistReply(replyId, session.id, writer.replyAnchor(session.id, userId), p, modelId, usage, lastUsage, stats, startedAt, finishedAt)
                             },
                             onDelta = { p -> writer.updateParts(replyId, p) },
                         )

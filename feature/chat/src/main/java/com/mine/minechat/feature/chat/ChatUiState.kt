@@ -33,8 +33,8 @@ data class ChatUiState(
     // 无缓存首切空窗给「形状骨架」而非空白，内容到达再 crossfade 浮现
     val sessionLoading: Boolean = false,
     /**
-     * 本轮插话的**临时气泡**（M1 上屏）：只在生成中出现，回合收口即消失（插话不落库）。
-     * 渲染位置 = 消息列表末尾（在流式回答之后），让用户看得到「我插了这句」。
+     * 插话**领取前**的临时气泡：只在生成中出现（渲染位置 = 列表末尾，用户看得到「我插了这句」）。
+     * 被步边界**领取**时落库成真用户消息，reload 后由真行原位顶掉（persistSteerClaimed）。
      */
     val pendingSteers: List<ChatMessage> = emptyList(),
 )

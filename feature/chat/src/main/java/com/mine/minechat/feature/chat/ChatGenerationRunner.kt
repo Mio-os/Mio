@@ -65,6 +65,11 @@ internal class ChatGenerationRunner(
      */
     private val inboxFor: (String) -> com.mine.minechat.core.agent.AgentInbox<List<ChatMessagePart>> =
         { com.mine.minechat.core.agent.AgentInbox() },
+    /**
+     * 插话领取上报（DSH 同构的落库口）：**sid 由本层给**（scope > 选中态快照），
+     * 实现方不许读「当前显示会话」——后台会话领取时屏上正在看别的会话。
+     */
+    private val onSteerClaimed: suspend (String, List<PromptMessage>) -> Unit = { _, _ -> },
 ) {
 
     suspend fun generate(
@@ -122,6 +127,7 @@ internal class ChatGenerationRunner(
             onRoundAwaiting = onRoundAwaiting,
             persist = persist,
             startedAt = startedAt,
+            steerClaimed = { steers -> onSteerClaimed(sid.orEmpty(), steers) },
         )
         val loop = AgentLoop(
             ports = ports,

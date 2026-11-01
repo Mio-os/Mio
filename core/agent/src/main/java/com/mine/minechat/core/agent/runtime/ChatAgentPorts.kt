@@ -63,6 +63,8 @@ class ChatAgentPorts(
         List<ChatMessagePart>, String?, TokenUsage?, TokenUsage?, GenerationStats?, Long, Long,
     ) -> Unit,
     private val startedAt: Long,
+    /** 插话领取上报的透传口（见 [AgentPorts.onSteerClaimed]；宿主在此做落库）。命名避开接口方法，防自指解析。 */
+    private val steerClaimed: suspend (List<PromptMessage>) -> Unit = {},
 ) : AgentPorts<List<ChatMessagePart>> {
 
     /** 组装产物：采样快照 + 扁平消息表（运行时只用这两个）。 */
@@ -218,6 +220,8 @@ class ChatAgentPorts(
             round = step,
         )
     }
+
+    override suspend fun onSteerClaimed(steers: List<PromptMessage>) = steerClaimed(steers)
 
     override suspend fun finish(result: AgentRunResult) {
         val final = finalParts(parts.toList())
