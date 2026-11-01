@@ -27,6 +27,9 @@ class AgentLoop<I>(
     /** 步内插入（steer）：当前回合的下一个步边界生效；已到收口点则重读后再跑一步。返回 id 供撤回。 */
     fun steer(message: PromptMessage, preview: String = ""): String = inbox.offerSteer(message, preview)
 
+    /** 队列里还有未处理的插话（DSH 的 next-turn 目标：由外层在本轮结束后开新一轮）。 */
+    fun hasQueuedSteer(): Boolean = inbox.hasSteer()
+
     /** 尚未被消费的插话快照（输入区据此在「↑ 插话」与「↓ 取消插话」间切换）。 */
     val steers: kotlinx.coroutines.flow.StateFlow<List<InboxSteer>> get() = inbox.steers
 
@@ -67,13 +70,11 @@ class AgentLoop<I>(
         var step = 0
         try {
             var messages = ports.assemble(0, input)
-            // 上一回合尾部到达的 steer：回合开始时先领一次，别让它等到第一步请求之后
-            inbox.drainStep().takeIf { it.isNotEmpty() }?.let { messages = messages + it }
+            // 插话（DSH 的 next-turn 目标）：**不在本轮注入**——它就是"用户又发了一条消息"，
+            // 由外层在本轮结束后开新一轮（消息树因此保持链式，重试不会带走两条用户消息）。
             while (true) {
                 step++
                 check(step <= maxSteps) { "步数超过上限 $maxSteps" }
-                val steer = inbox.drainStep()
-                if (steer.isNotEmpty()) messages = messages + steer
 
                 recorder.stepStart(info.sessionId, step)
                 recorder.promptAssembled(info.sessionId, step, info.modelWireId, messages)
@@ -85,14 +86,6 @@ class AgentLoop<I>(
                 recorder.stepEnd(info.sessionId, step, result.usage)
 
                 if (result.toolCalls.isEmpty() || result.concludesTurn) {
-                    // turn-stopping 重读：模型想收口，但期间来了插话 ⇒ 把这一答当作上下文，同回合再跑一步
-                    if (!result.concludesTurn) {
-                        val late = inbox.drainStep()
-                        if (late.isNotEmpty()) {
-                            messages = messages + (result.assistant ?: assistantMessage(result)) + late
-                            continue
-                        }
-                    }
                     val done = AgentRunResult(AgentStatus.COMPLETED, step)
                     // 先落库再记终局：落库失败（如空响应）要让 catch 记 FAILED，不能先发 COMPLETED
                     ports.finish(done)

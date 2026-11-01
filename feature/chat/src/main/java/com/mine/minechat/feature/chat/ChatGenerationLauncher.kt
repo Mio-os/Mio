@@ -57,6 +57,11 @@ internal class ChatGenerationLauncher(
                 jobs.remove(token)
                 runs.remove(token)
             }
+            // 插话 = 用户又发了一条消息：本轮已收口 ⇒ 把它作为**新一轮的真实用户消息**发出去
+            if (kernel.inboxFor(sessionKey).steers.value.isNotEmpty()) {
+                val redirected = kernel.inboxFor(sessionKey).drainStep().joinToString("\n") { it.texts.joinToString("") }
+                if (redirected.isNotBlank()) onRedirect(redirected)
+            }
         }
         jobs[token] = job
         // Main.immediate：若作业已结束，await 会立即返回 ⇒ 补一次收尾，避免表里残留已完成 Job
