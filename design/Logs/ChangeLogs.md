@@ -1,4 +1,13 @@
+## 2026-11-02 · P8-4：LLM 请求梯度重试（重试住 Agent 请求层，内核零感知）
+
+- **`ee580464` 附近**：用户拍板「401/402 直接停；429/502/503 梯度重试」。新增 `LlmRetryPolicy`（core:agent 纯决策函数）：认证/配额/请求体错直接停；限流/网关/网络瞬断指数退避（1s×2^n + 70%~130% 抖动，最多 3 次；429 Retry-After 头优先）。
+- **链路**：`ChatStreamEvent.Failed` 增 `statusCode`/`retryAfterMs`（网络层透传 `response.code` + Retry-After 头）→ `streamOnce` 抛 `LlmRequestFailed`（携带状态码）→ `request()` 重试循环（与溢出恢复 D6 并存）。
+- **安全边界**：已发出任何内容（思考/文本 delta）一律不重试——重试会从零开始与已渲染的半截内容重复（sawRoundContent 守卫）。
+- **分层**：重试住 ChatAgentPorts.request()（Agent 请求层 = DSH/Claude Code 的 LLM client 层），内核不感知（只觉得这一步慢了）；Run 级重排（后台任务容错）是另一个功能未做。
+- **验收**：13 条 LlmRetryPolicyTest（分类/边界/梯度/Retry-After 优先）+ full gate 全绿 + 已装机。真机限流场景待自然触发验证（ProbeGate 开时可看 `[重试]` 日志）。
+
 ## 2026-11-02 · P8-3 失败事件流：错误展示权收归消费者
+
 
 - **`0d3f3814`**：用户发现「UI 发送失败弹 Snackbar，ADB 发送失败静默吞掉」——错误展示还是发起者特权。修法：失败也是内核事实。`KernelEvent.TurnFailed(sessionId, message)` + `AgentLoopListener.onTurnFailed` + RunProgress 转发；两路 catch（ChatProgrammaticTurns / ChatSendCoordinator）均上报事件；coordinator 退役直接弹提示（投影层 KernelEventProjection 订阅 TurnFailed → errorEvents → Snackbar）——不管谁发起，失败都有回音。
 
