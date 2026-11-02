@@ -1,4 +1,11 @@
+## 2026-11-02 · P9-2 附件单段式：选择即落真相目录（promote/pending 概念退役）
+
+- **`7620d2c7`**：用户比对 rikkahub（本地源码 D:\Mine\rikkahub）+ Google 官方文档后拍板单段式。选择/粘贴/相机一律直接落 `filesDir/upload`——没有暂存段、没有发送转正步骤：任何发送路径（UI/ADB/程序化）拿到的都是真路径，发送链路零特判（`promoteToUpload` 删除，−82 行）。
+- **决策依据**：Google 官方口径「cache 是一次性的——系统空间紧张随时清、读前要检查存在性、不应依赖系统清理」；待发附件是用户草稿内容不该住 cacheDir；rikkahub 同款单段式（选择即进 upload + 移除即删 + 受管孤儿清扫）。
+- **退役清单**：`promoteToUpload`（发送闭包删调用）、`clearPending()`/`PendingDirName`（接口退役）、`cacheDir/pending` 概念；**保留**：移除即删（守卫改认 upload 目录，文件名毫秒+盐唯一不误伤）、`sweepOrphans` 差集清扫（启动 + 删消息/会话/助手，5 分钟年龄闸门保住编辑中的附件）。
+
 ## 2026-11-02 · P8-4：LLM 请求梯度重试（重试住 Agent 请求层，内核零感知）
+
 
 - **`ee580464` 附近**：用户拍板「401/402 直接停；429/502/503 梯度重试」。新增 `LlmRetryPolicy`（core:agent 纯决策函数）：认证/配额/请求体错直接停；限流/网关/网络瞬断指数退避（1s×2^n + 70%~130% 抖动，最多 3 次；429 Retry-After 头优先）。
 - **链路**：`ChatStreamEvent.Failed` 增 `statusCode`/`retryAfterMs`（网络层透传 `response.code` + Retry-After 头）→ `streamOnce` 抛 `LlmRequestFailed`（携带状态码）→ `request()` 重试循环（与溢出恢复 D6 并存）。
