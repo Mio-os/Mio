@@ -1,3 +1,13 @@
+## 2026-11-02 · 甲案落地：流式 chrome「高度恒定律」——操作行/统计行同构占位 + 同帧换装（收尾底边零位移，根治 B<A 偏差）
+
+- **触发（用户报 + 拍板「甲」）**：主聊天页流式生成结束后，底部统计栏落点 B 有时比发送前手动拉底的 A 低。病根链：`AnimatedVisibility(visible=!streaming)` 把操作行+统计行流式期摘成 0 高 → 生成结束才长出 ~50dp（32 操作行 + 2 间距 + ~16 统计行），而 Pin 三源全被 `generating` 门关死 → 增量落在跟随停火之后 → 列表停旧 max、底边被推低（残差 >5dp 还亮回底 FAB）。「有时候」= 增量带变量（CollapseSlack 残余释放 + 200ms expand 逐帧展开时序 + 最终排版收口），两个空闲态之间抵消不掉。
+- **调研（三败上网线纪律，Clash 代理 + stackprinter/googlesource 通道）**：① androidx 源码实锤 `requestScrollToItem` 一次性语义（KDoc "only for the next remeasure"）+ 测量后锚点交还首可见项 key（LazyListScrollPosition）——「贴底」是滚动指令落地瞬的快照不是持续状态；② 谷歌官方 lists 文档最佳实践原文：「异步数据落地前后保持 item 尺寸一致 + 占位——有助维持滚动位置」（正中病灶）；③ 官方聊天样例 JetChat = reverseLayout 构造性贴底 + scrollToItem(0) + 56dp 阈值 FAB（结构级路线，既有否决记录维持，未采纳）；④ rikkahub「没有此问题」精确化：其动作行一帧插 ~36dp 同样落在停火后，但恒量在空闲态间互相抵消 + 其统计行在 loading 期就存在（usage 随末 chunk 落地）被跟随窗吸收；我方增量带变量抵消不掉 = 症状源。
+- **改了什么（甲-1 全量）**：`MessageBubble` 流式 chrome 段——`AnimatedVisibility(expand/shrink)` 整组离场 → **同构占位 + 同帧换装**：流式期 `MessageActionsPlaceholder`（新，MessageActions.kt：padding 8×2 + 图标槽 16 = 32dp，全 dp 不受字体缩放）+ `MessageStatsLinePlaceholder`（新，MessageStatsLine.kt：16dp 图标槽 + labelSmall **空文本**——同构禁写死 dp，行高随字体缩放同源）撑住终态行高；生成结束同帧换装真行，高度零增量。占位零内容零交互（空文本非假数据、无 clickable）。`ActionsRevealMillis` 与 expand 缓入退役（旧 enter 恰踩 §3.9-②「幕布式揭示」禁令的边——换装无高度动画反而更合规）。数据时序安全：generating 真相源 = kernel IDLE 晚于 persistReply 落库 ⇒ 换装时 usage/stats 必已到（落库不变量）。
+- **影响逻辑**：① 收尾底边零位移（footer 增量从源头归零）——B==A；② 回底 FAB 生成结束不再自现；③ B1（2026-10-14「首 chunk 不带 chrome ~70px」）**知情回退**——流式期气泡恒带 ~50dp 占位底座（恒定非跳变，观感代价 = 正文底边离输入框常态多 ~50dp）；④ CollapseSlack 残余释放（保顶/保底切换的物理必然，非本刀病灶）**不治**，留验收观察项——残量显著再立二期；⑤ 换装无高度动画，0px/帧天然满足 §3.9-③ 预算。
+- **验证**：`:feature:chat:compileDebugKotlin` + `:feature:chat:testDebugUnitTest` + `lineGate` 全绿（改动文件行数 242/213/230/272，均 300 硬限内）。**真机验收清单交用户**（见交付汇报）。
+- **连带**：`ui-rules.md` §3.9 新增第 5 条「生命周期行组高度恒定」（第 4 条「在源头摊平」在生命周期 chrome 上的具体化 + 官方依据入档）；`MessageList.kt` streaming 门注释措辞同步；FILETREE 四条目注解更新。
+
+
 ## 2026-11-02 · 调研：拉取 google/adk-kotlin 源码，ADK × MineChat 完成度对比落档
 
 - **`design/临时/ADK完成度对比.md`（新档）**：浅克隆 main（= 1.5.0 发布态，2026-10-28）+ Maven metadata + sources jar 三源取证。核心结论：ADK = 广而齐框架（18 模块 / core 生产 456 + 测试 322 文件 / 5 个月 19 版），图编排、Live、AppFunctions 消费端仍 experimental；我们领先面 = Run 调度 / 恢复对账 / inbox / goal / 审批四闸 / proot 沙盒 / ST 管线，落后面 = 图编排 / 结构化 Agent / A2A / AppFunctions 消费端 / 端侧模型；重叠存储区（Room/AppSearch/File artifact）判定双真相不接。参考价值排序：RequestInput 归一化 > AppFunctionsToolset > SkillToolset > TokenThresholdEventCompactor。纯调研，零代码改动。

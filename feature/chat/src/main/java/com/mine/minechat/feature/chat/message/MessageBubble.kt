@@ -1,11 +1,5 @@
 package com.mine.minechat.feature.chat.message
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -52,8 +46,6 @@ private val AvatarBubbleGap = 8.dp
 private val ActionRowGap = 2.dp
 // 思考容器与正文容器之间的行距（对齐 MR ChatMessage 外层 spacedBy(4.dp)，两容器不再被大气泡包裹）
 private val BlockSpacing = 4.dp
-// 操作行/统计行收放时长（ui-rules.md §3.9）：流式期整组离场、生成结束缓入——~70px 摊平成 ~3.5px/帧
-private const val ActionsRevealMillis = 200
 // 块装箱 grace 离场两段时长：先原位照渲染（吸收窗），再等收缩动画收完才摘节点
 private const val GraceMillis = 350L
 private const val GraceExitMillis = 400L
@@ -65,8 +57,8 @@ private const val GraceExitMillis = 400L
  * 关闭时若「气泡毛玻璃」开启则仍糊玻璃但不叠加气泡色（tint=Transparent），否则完全透明。
  * 底部 Token 统计随「显示 Token 统计」开关显隐；思考折叠随「自动折叠思考」开关。
  * 等待首响应期的生成动效请用 [GeneratingIndicator]；[surging]=true（流式生成中的末尾助手消息且涌动开关开）时头部头像花边旋转涌动。
- * [streaming]=true（流式生成中的末条消息）时操作行 + 统计行整组缓收离场——首内容不带 chrome
- * （rikkahub showActions = lastMessage && !loading 同款），生成结束 expand+fade 缓入回归。
+ * [streaming]=true（流式生成中的末条消息）时操作行 + 统计行换装为**同构占位**（高度恒定 ⇒ 收尾
+ * 底边零位移，甲案 2026-11-02，机制见行组注释；rikkahub showActions 门控同款门，占位形态不同）。
  * [skin] + [depth]（显示深度，最新 = 0）= 显示端正则临时换肤（方案 B，库储原文只渲染变换；
  * 编辑取原文 [message]——变换文回填库会二次变换；复制双路 = 默认原文 + 显示层≠原文时更多面板
  * 露「复制显示文本」〔重算皮即屏上所见〕，自洽性见 [DisplayRegexTransformer] KDoc）；
@@ -171,17 +163,19 @@ fun MessageBubble(
             }
             val rawText = remember(message.parts) { message.parts.copyableText() }
             val displayText = remember(renderParts) { renderParts.copyableText() }
-            // 操作行 + 统计行：流式期整组离场，首 chunk
-            // 只带内容本体（首帧落地 354→~250）；生成结束缓入（~70px/200ms ≈ 3.5px/帧，§3.9-③ 预算内）。
-            // 行组无圆角 = 非形状拥有者，显隐走 AnimatedVisibility 直裁（§3.9-① 层位规则不适用）。
-            AnimatedVisibility(
-                visible = !streaming,
-                enter = expandVertically(tween(ActionsRevealMillis)) +
-                    fadeIn(tween(ActionsRevealMillis)),
-                exit = shrinkVertically(tween(ActionsRevealMillis)) +
-                    fadeOut(tween(ActionsRevealMillis)),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(ActionRowGap)) {
+            // 操作行 + 统计行（甲案 2026-11-02「高度恒定律」）：行组高度流式期即由**同构占位**撑住
+            // （§3.9-②「占位已在」+ 官方 lists 文档「异步落地前后保持尺寸一致」），生成结束**同帧
+            // 换装**真行——高度零增量 ⇒ 收尾底边零位移。病根（用户报「B 有时比 A 低」）：旧形态
+            // AnimatedVisibility(expand/shrink) 把整组流式期摘成 0 高、结束才长出 ~50dp，而 Pin 三源
+            // 被 generating 门关死 ⇒ 增量落在跟随停火之后 ⇒ 列表停旧 max、底边被推低（残差 >5dp
+            // 还会亮回底 FAB）。换装无高度动画不违 §3.9（治的是高度突变；等高换装增量 0px）；
+            // 旧 expandVertically 缓入恰踩 §3.9-②「幕布式揭示」禁令。数据时序：generating 真相源
+            // = kernel IDLE，晚于 persistReply 落库 ⇒ 换装时 usage/stats 必已到（落库不变量：
+            // 生成回复 usage/stats 必写，MessageStatsLine 双 null 早退只在异常消息触发）。
+            Column(verticalArrangement = Arrangement.spacedBy(ActionRowGap)) {
+                if (streaming) {
+                    MessageActionsPlaceholder()
+                } else {
                     MessageActions(
                         messageId = message.id,
                         versions = versions,
@@ -198,7 +192,11 @@ fun MessageBubble(
                         onDelete = onDelete,
                         onEdit = onEdit,
                     )
-                    if (config.tokenStats) {
+                }
+                if (config.tokenStats) {
+                    if (streaming) {
+                        MessageStatsLinePlaceholder()
+                    } else {
                         MessageStatsLine(message)
                     }
                 }

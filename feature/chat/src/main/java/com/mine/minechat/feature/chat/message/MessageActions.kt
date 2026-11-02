@@ -178,6 +178,24 @@ private fun MessageActionIcon(
     )
 }
 
+/**
+ * 操作行占位（甲案 2026-11-02「高度恒定律」）：与 [MessageActions] 行**同构**的空骨架——
+ * 上下 8dp padding + 16dp 图标槽 = 行高 32dp，与真行逐字节一致（图标/内边距均为 dp，不受字体
+ * 缩放影响）。流式期撑住终态行高，生成结束同帧换装真行——高度零增量 ⇒ 收尾底边零位移
+ * （官方依据 = Compose lists 文档「异步落地前后保持尺寸一致 + 占位」）。零交互：Spacer 无
+ * clickable（流式期按钮不可点），空骨架非假数据。
+ */
+@Composable
+internal fun MessageActionsPlaceholder() {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Spacer(
+            Modifier
+                .padding(vertical = ActionButtonPaddingV)
+                .size(ActionIconSize),
+        )
+    }
+}
+
 /** 提取可复制纯文本（Text + 压缩摘要正文，跳过思考/工具）；原文/显示层两路复制共用同一提取。 */
 internal fun List<ChatMessagePart>.copyableText(): String =
     mapNotNull { part ->

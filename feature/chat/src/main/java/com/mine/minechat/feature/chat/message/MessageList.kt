@@ -210,7 +210,8 @@ private fun LazyListScope.messageItems(
             surging = generating && config.avatarSurge &&
                 message.role == ChatRole.Assistant && message.id == lastMessageId,
             // 流式中的末条（不限角色：用户消息短暂成末条的窗口被发送期发射粒度天然避开——占位与
-            // generating 同拍落屏）：操作行+统计行整组离场，生成结束缓入
+            // generating 同拍落屏）：操作行+统计行换装同构占位（甲案 2026-11-02 高度恒定），生成
+            // 结束同帧换回真行——收尾底边零位移，机制见 MessageBubble 行组注释
             streaming = generating && message.id == lastMessageId,
             // 末条气泡：实测高上报（保底器的取样源）+ 高度保底（顶边钉死的物理承载）
             onMeasuredHeight = if (message.id == lastMessageId) {

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -192,6 +193,22 @@ private fun StatsPeekPopup(edgeAligned: Boolean, blockHeightPx: Int, content: @C
                 content()
             }
         }
+    }
+}
+
+/**
+ * 统计行占位（甲案 2026-11-02「高度恒定律」）：与 [MessageStatsLine] 块行**同构**的空骨架——
+ * 16dp 图标槽 + 同字号空文本，行高逐字节一致（labelSmall 行高随字体缩放变 ⇒ 占位**必须同构、
+ * 禁写死 dp**）。流式期撑住终态行高，生成结束同帧换装真行——高度零增量 ⇒ 收尾底边零位移
+ * （病根：行组在跟随停火后长出 ~50dp，列表停旧 max、底边被推低；官方依据 = Compose lists 文档
+ * 「异步落地前后保持尺寸一致 + 占位」）。零内容零交互：空文本非编造数据，无 clickable。
+ */
+@Composable
+internal fun MessageStatsLinePlaceholder() {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Spacer(Modifier.size(StatsIconSize))
+        Spacer(Modifier.width(StatsItemGap))
+        Text(text = "", style = MaterialTheme.typography.labelSmall)
     }
 }
 
