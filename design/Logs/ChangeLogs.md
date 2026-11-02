@@ -1,3 +1,8 @@
+## 2026-11-02 · 调研：拉取 google/adk-kotlin 源码，ADK × MineChat 完成度对比落档
+
+- **`design/临时/ADK完成度对比.md`（新档）**：浅克隆 main（= 1.5.0 发布态，2026-10-28）+ Maven metadata + sources jar 三源取证。核心结论：ADK = 广而齐框架（18 模块 / core 生产 456 + 测试 322 文件 / 5 个月 19 版），图编排、Live、AppFunctions 消费端仍 experimental；我们领先面 = Run 调度 / 恢复对账 / inbox / goal / 审批四闸 / proot 沙盒 / ST 管线，落后面 = 图编排 / 结构化 Agent / A2A / AppFunctions 消费端 / 端侧模型；重叠存储区（Room/AppSearch/File artifact）判定双真相不接。参考价值排序：RequestInput 归一化 > AppFunctionsToolset > SkillToolset > TokenThresholdEventCompactor。纯调研，零代码改动。
+- **取证坑补记**：本机 git 克隆 GitHub 须 `-c http.sslBackend=openssl`（schannel `SEC_E_NO_CREDENTIALS`，与 curl 同源坑，ops.md §7 的 git 补充）。
+
 ## 2026-11-02 · P9-2 附件单段式：选择即落真相目录（promote/pending 概念退役）
 
 - **`7620d2c7`**：用户比对 rikkahub（本地源码 D:\Mine\rikkahub）+ Google 官方文档后拍板单段式。选择/粘贴/相机一律直接落 `filesDir/upload`——没有暂存段、没有发送转正步骤：任何发送路径（UI/ADB/程序化）拿到的都是真路径，发送链路零特判（`promoteToUpload` 删除，−82 行）。
