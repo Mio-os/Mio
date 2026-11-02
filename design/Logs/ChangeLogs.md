@@ -1,3 +1,9 @@
+## 2026-11-02 · 修（M4 真机漂移）：画布拖卡陈旧捕获——pointerInput 手势块按创建刻的旧 node 计算落点
+
+- **真机实证（用户三步复现）**：创建在 A → 首拖到 B 正确 → 再从 B 拖到 C 后**漂移到错误位置**。病根 = **陈旧捕获**：`pointerInput(node.id)` 的 key 永不变 ⇒ 手势块从创建那刻捕获旧 node 对象；第二次 `onDragEnd` 按「A + (B→C 位移)」计算落点即漂移。同类隐患：连接锚/落点判定捕获旧 graph（节点移动后连线起点与落点判定会偏）。
+- **修**：`rememberUpdatedState` 三处（currentGraph / 节点块 key(node.id) 内 currentNode——手势 lambda 改读 State 永远取最新）+ 节点块包 `key(node.id)`（增删节点不串槽位）；点节点开配置弹窗的 initial 也改读 currentNode（旧捕获会带旧名进弹窗）。
+- 编译级验证 ✅（`:feature:flow:compileDebugKotlin`）。
+
 ## 2026-11-02 · #65 M4 提前落地：画布主编辑器（用户拍板推翻 D2 表单裁决）+ 两页签结构
 
 - **用户拍板**：编辑页 = 画布 + 底部公共页签（语音页同款 `SettingsTabsPage`）：**流程图**（画布）/ **设置**（名称+描述）；表单节点列表退役（D2 原裁决推翻入档，节点/连线配置弹窗保留）。

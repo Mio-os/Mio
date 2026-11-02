@@ -59,6 +59,11 @@ internal fun FlowCanvas(
     var draggingId by remember { mutableStateOf<String?>(null) }
     var dragDelta by remember { mutableStateOf(Offset.Zero) } // 画布 dp
 
+    // ★ 手势块的捕获防陈旧（真机实证 2026-11-02：pointerInput(node.id) 的 key 永不变 ⇒ 块从创建刻
+    // 起捕获旧 node/旧 graph——第二次拖卡 onDragEnd 按「A + 新位移」计算直接漂移；连接锚同理）。
+    // rememberUpdatedState 让手势 lambda 读 State 而非捕获值，永远取最新。
+    val currentGraph by androidx.compose.runtime.rememberUpdatedState(graph)
+
     fun toCanvasDp(screenPx: Offset): Offset = Offset(
         (screenPx.x - pan.x) / scale / density.density,
         (screenPx.y - pan.y) / scale / density.density,
@@ -67,7 +72,7 @@ internal fun FlowCanvas(
     fun sourceAnchor(id: String): Offset = if (id == FLOW_START) {
         Offset(FlowStartPos.first + FlowStartW.value / 2, FlowStartPos.second + FlowStartH.value)
     } else {
-        graph.nodes.firstOrNull { it.id == id }?.let { Offset(it.x + FlowNodeW.value / 2, it.y + FlowNodeH.value) } ?: Offset.Zero
+        currentGraph.nodes.firstOrNull { it.id == id }?.let { Offset(it.x + FlowNodeW.value / 2, it.y + FlowNodeH.value) } ?: Offset.Zero
     }
     fun targetAnchor(node: FlowNode): Offset = Offset(node.x + FlowNodeW.value / 2, node.y)
 
@@ -113,7 +118,7 @@ internal fun FlowCanvas(
                             change.consume(); connectCursor += Offset(dpOf(amount.x), dpOf(amount.y))
                         },
                         onDragEnd = {
-                            dropConnect(graph, connectFrom, connectCursor, onConnect)
+                            dropConnect(currentGraph, connectFrom, connectCursor, onConnect)
                             connectFrom = null
                         },
                         onDragCancel = { connectFrom = null },
@@ -123,18 +128,20 @@ internal fun FlowCanvas(
                 modifier = Modifier.offset(FlowStartPos.first.dp, FlowStartPos.second.dp),
             )
             graph.nodes.forEach { node ->
-                val isDragging = draggingId == node.id
-                FlowNodeCard(
-                    node = node,
-                    subtitle = nodeSubtitle(node, tools),
-                    portModifier = Modifier.pointerInput(node.id) {
-                        detectDragGestures(
-                            onDragStart = { connectFrom = node.id; connectCursor = sourceAnchor(node.id) },
-                            onDrag = { change, amount ->
-                                change.consume(); connectCursor += Offset(dpOf(amount.x), dpOf(amount.y))
-                            },
+                androidx.compose.runtime.key(node.id) {
+                    val currentNode by androidx.compose.runtime.rememberUpdatedState(node)
+                    val isDragging = draggingId == node.id
+                    FlowNodeCard(
+                        node = node,
+                        subtitle = nodeSubtitle(node, tools),
+                        portModifier = Modifier.pointerInput(node.id) {
+                            detectDragGestures(
+                                onDragStart = { connectFrom = currentNode.id; connectCursor = sourceAnchor(currentNode.id) },
+                                onDrag = { change, amount ->
+                                    change.consume(); connectCursor += Offset(dpOf(amount.x), dpOf(amount.y))
+                                },
                             onDragEnd = {
-                                dropConnect(graph, connectFrom, connectCursor, onConnect)
+                                dropConnect(currentGraph, connectFrom, connectCursor, onConnect)
                                 connectFrom = null
                             },
                             onDragCancel = { connectFrom = null },
@@ -144,12 +151,13 @@ internal fun FlowCanvas(
                         .offset((node.x + if (isDragging) dragDelta.x else 0f).dp, (node.y + if (isDragging) dragDelta.y else 0f).dp)
                         .pointerInput(node.id) {
                             detectDragGestures(
-                                onDragStart = { draggingId = node.id; dragDelta = Offset.Zero },
+                                onDragStart = { draggingId = currentNode.id; dragDelta = Offset.Zero },
                                 onDrag = { change, amount ->
                                     change.consume(); dragDelta += Offset(dpOf(amount.x), dpOf(amount.y))
                                 },
                                 onDragEnd = {
-                                    onMoveNode(node.id, node.x + dragDelta.x, node.y + dragDelta.y)
+                                    // currentNode = 最新节点（防陈旧：旧捕获的 node 还停在创建点 ⇒ 漂移）
+                                    onMoveNode(currentNode.id, currentNode.x + dragDelta.x, currentNode.y + dragDelta.y)
                                     draggingId = null; dragDelta = Offset.Zero
                                 },
                                 onDragCancel = { draggingId = null; dragDelta = Offset.Zero },
@@ -157,11 +165,12 @@ internal fun FlowCanvas(
                         }
                         .pointerInput(node.id) {
                             detectTapGestures(
-                                onTap = { onNodeTap(node) },
-                                onLongPress = { onNodeLongPress(node) },
+                                onTap = { onNodeTap(currentNode) },
+                                onLongPress = { onNodeLongPress(currentNode) },
                             )
                         },
                 )
+                }
             }
             graph.edges.forEach { edge ->
                 val from = sourceAnchor(edge.from)
