@@ -67,6 +67,7 @@ val chatModule = module {
     single<SessionTurnService> {
         val koin = getKoin()
         HeadlessTurnRunner(
+            kernel = get<ChatGenerationHost>().turnKernel,
             selection = get(),
             modelRepo = get(),
             providerRepo = get(),

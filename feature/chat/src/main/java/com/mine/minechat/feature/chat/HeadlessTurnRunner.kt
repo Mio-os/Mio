@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.chat
 
+import com.mine.minechat.core.agent.AgentLoopListener
 import com.mine.minechat.core.agent.runtime.GenerationScope
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
@@ -22,32 +23,29 @@ import com.mine.minechat.core.domain.tool.AgentSessionContext
 import com.mine.minechat.core.domain.tool.ToolCatalog
 import com.mine.minechat.core.domain.tool.ToolDispatcher
 import com.mine.minechat.core.domain.toolloop.ToolLoopCompactor
+import com.mine.minechat.core.kernel.AgentKernel
+import com.mine.minechat.core.kernel.RunRequest
+import com.mine.minechat.core.kernel.RunSource
+import com.mine.minechat.core.kernel.SessionState
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.session.SessionRecorder
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 任意会话一轮生成的无头实现。
+ * 任意会话一轮生成的无头实现（重构第一刀：**走内核**）。
  *
- * 与主聊天**共用同一个** [ChatGenerationRunner]：ST/简单路线、会话配置快照、工具回环、
- * usage/统计、落库与中断语义全部继承；只把「目标会话 / 模型 / 工具组 / 思考档」换成入参
- * [GenerationScope]，不读 `ChatSelection` 的当前选中，也不碰 `ChatUiState`。
+ * 与旧版的差别：不再自带 scope/jobs——执行权、排队、取消、observe、恢复全部归内核。
+ * 本类只剩两件事：①组装 TurnJob（resolve→generate→persist 的管线本体）；②子代理结算。
  *
- * 生命周期：进程级 scope（同 ChatGenerationHost 先例），[start] 立即返回；[cancel] 取消在飞 Job，
- * 生成引擎的中断分支照常落半截内容，终局以 `ABORTED` 回调。零持久化运行态（消息本体照常进主库）。
+ * 「不排队」语义保留：`start()` 检查内核状态非 IDLE 即返回 false（与 [SessionTurnService] 契约一致）。
+ * `cancel()` 走 `kernel.cancelSession`（取消在飞 + 清排队，比旧版只 cancel 单个 Job 更完整）。
  */
 internal class HeadlessTurnRunner(
+    private val kernel: AgentKernel<TurnJob>,
     private val selection: ChatSelection,
     private val modelRepo: ModelRepository,
     private val providerRepo: ProviderRepository,
@@ -64,9 +62,6 @@ internal class HeadlessTurnRunner(
     /** 会话事件日志（M0）：子代理回合同样留痕，与主聊天共用同一份记录器。 */
     private val recorder: SessionRecorder = SessionRecorder.Noop,
 ) : SessionTurnService {
-
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val jobs = ConcurrentHashMap<String, Job>()
 
     /** 首次真正派发才建 runner（ToolCatalog 在 ToolCatalog 单例装配完成前不可取，破构造环）。 */
     private val runner: ChatGenerationRunner by lazy {
@@ -89,63 +84,27 @@ internal class HeadlessTurnRunner(
 
     override fun start(request: SessionTurnRequest): Boolean {
         if (request.input.isEmpty()) return false
-        if (jobs.containsKey(request.sessionId)) return false
-        val settled = java.util.concurrent.atomic.AtomicBoolean(false)
-        lateinit var job: Job
-        job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
-            val result = try {
-                runTurn(request)
-            } catch (e: CancellationException) {
-                SessionTurnResult(null, emptyList(), null, SessionTurnResult.Status.ABORTED)
-            } catch (e: Throwable) {
-                SessionTurnResult(
-                    messageId = null,
-                    parts = emptyList(),
-                    usage = null,
-                    status = SessionTurnResult.Status.FAILED,
-                    error = e.message ?: e.javaClass.simpleName,
-                )
-            }
-            if (settled.compareAndSet(false, true)) {
-                // 取消后 Job 仍处 cancelled：结算与回调必须 NonCancellable，否则 getById/emit
-                // 会立刻再抛 CancellationException，live 运行态与容量都清不掉。
-                withContext(NonCancellable) {
-                    // 结算失败（父行被删/DB 异常）不能拖累运行态与容量释放。
-                    runCatching { settle(request.sessionId, result) }
-                    request.onFinished(result)
-                }
-            }
-        }
-        // job 体启动前被 cancel（或异常早退）时 body 不会执行：在完成回调补一次 ABORTED，
-        // 保证 live 运行态、容量与父级通知都不会漏。
-        job.invokeOnCompletion {
-            if (jobs[request.sessionId] === job) jobs.remove(request.sessionId)
-            if (settled.compareAndSet(false, true)) {
-                scope.launch {
+        // 不排队：同会话已有在飞 = false（内核状态检查；极小竞窗可接受）
+        if (kernel.observe(request.sessionId).value.state != SessionState.IDLE) return false
+        kernel.submit(
+            RunRequest(
+                sessionId = request.sessionId,
+                input = TurnJob { listener ->
+                    val result = runTurn(request, listener)
+                    // 结算 + 回调：NonCancellable（取消后仍要通知父级与容量释放）
                     withContext(NonCancellable) {
-                        runCatching {
-                            settle(
-                                request.sessionId,
-                                SessionTurnResult(null, emptyList(), null, SessionTurnResult.Status.ABORTED),
-                            )
-                        }
-                        request.onFinished(SessionTurnResult(null, emptyList(), null, SessionTurnResult.Status.ABORTED))
+                        runCatching { settle(request.sessionId, result) }
+                        request.onFinished(result)
                     }
-                }
-            }
-        }
-        val previous = jobs.putIfAbsent(request.sessionId, job)
-        if (previous != null) {
-            settled.set(true) // 被拒的重复启动不是一轮真实终局，不能回父级
-            job.cancel()
-            return false
-        }
-        job.start()
+                },
+                source = RunSource.SUBAGENT,
+            ),
+        )
         return true
     }
 
     override fun cancel(sessionId: String) {
-        jobs[sessionId]?.cancel()
+        kernel.cancelSession(sessionId)
     }
 
     /** 子代理会话的每轮终局都回直接父级（普通会话无 parentSessionId = 不投事件）。 */
@@ -154,7 +113,7 @@ internal class HeadlessTurnRunner(
         events?.emit(SubagentSettlement.event(sessionId, parent, result))
     }
 
-    private suspend fun runTurn(request: SessionTurnRequest): SessionTurnResult {
+    private suspend fun runTurn(request: SessionTurnRequest, listener: AgentLoopListener): SessionTurnResult {
         val session = sessionRepo.getById(request.sessionId)
             ?: return failed("子代理会话已不存在（${request.sessionId}）。")
         val assistant = assistantRepo.getById(session.assistantId)
@@ -206,16 +165,16 @@ internal class HeadlessTurnRunner(
                         }
                     },
                     onDelta = request.onDelta,
+                    listener = listener,
                     scope = GenerationScope(
                         sessionId = session.id,
                         modelId = modelId,
-                        // 子代理暂不递归派发（方案 A 第一刀；深度/树预算后续单独接）。
                         localTools = config.localTools.filter { it != AGENT_TOOL_ID },
                         enabledMcpTools = config.enabledMcpTools,
                     ),
                 )
             }
-        } catch (e: CancellationException) {
+        } catch (e: kotlinx.coroutines.CancellationException) {
             return result(persisted, SessionTurnResult.Status.ABORTED)
         } catch (e: Throwable) {
             return result(persisted, SessionTurnResult.Status.FAILED, e.message ?: e.javaClass.simpleName)
