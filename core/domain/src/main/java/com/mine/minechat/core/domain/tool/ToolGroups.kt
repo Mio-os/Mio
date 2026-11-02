@@ -36,6 +36,9 @@ const val MEMORY_TOOL_ID = "memory"
  */
 const val AGENT_TOOL_ID = "agent"
 
+/** 目标工具组 id（`goal_set` + `goal_complete`；P5 自主推进——收口后自动续跑直到目标完成或预算耗尽）。 */
+const val GOAL_TOOL_ID = "goal"
+
 /**
  * 任务清单工具组 id（单件 `todo_write`；实现在 core:tools，`design/功能/工具异步/方案.md` D7/T2）。
  * 常量放 core:domain 同理：feature:tools（分区/开关页）不能依赖 core:tools。

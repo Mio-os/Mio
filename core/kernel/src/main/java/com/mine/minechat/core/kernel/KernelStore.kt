@@ -1,6 +1,7 @@
 package com.mine.minechat.core.kernel
 
 import com.mine.minechat.core.agent.PendingInput
+import com.mine.minechat.core.model.Goal
 
 /**
  * 内核持久化契约（P2·T2.1）：**run 记录**与**会话 inbox 快照**。
@@ -26,18 +27,22 @@ interface KernelStore {
     /** 会话删除：清掉它的 run 记录与 inbox（可选能力，默认 no-op）。 */
     fun forgetSession(sessionId: String) = Unit
 
+    /** P5：goal 覆盖写（null = 清除）。 */
+    fun saveGoal(sessionId: String, goal: Goal?) = Unit
+
     companion object {
         /** 默认空实现（测试 / 无持久化装配）。 */
         val Noop: KernelStore = object : KernelStore {
-            override suspend fun load(): KernelSnapshot = KernelSnapshot(emptyList(), emptyMap())
+            override suspend fun load(): KernelSnapshot = KernelSnapshot(emptyList(), emptyMap(), emptyMap())
             override fun saveRun(record: RunRecord) = Unit
             override fun saveInbox(sessionId: String, items: List<PendingInput>) = Unit
         }
     }
 }
 
-/** 启动快照：全部历史 run 记录 + 各会话待送达队列。 */
+/** 启动快照：全部历史 run 记录 + 各会话待送达队列 + 各会话 goal。 */
 data class KernelSnapshot(
     val runs: List<RunRecord>,
     val inboxes: Map<String, List<PendingInput>>,
+    val goals: Map<String, Goal> = emptyMap(),
 )

@@ -53,6 +53,8 @@ class FileKernelStore(
     private val inboxDir = File(root, "inbox")
     private val records = ConcurrentHashMap<RunId, RunRecord>()
     private val inboxes = ConcurrentHashMap<String, List<PendingInput>>()
+    private val goals = ConcurrentHashMap<String, com.mine.minechat.core.model.Goal?>()
+    private val goalDir = File(root, "goals")
     private val writes = Channel<Write>(Channel.UNLIMITED)
 
     /** 已写入 runs.jsonl 的行数（压紧判据；单消费者写，@Volatile 防 load 侧读到旧值）。 */
@@ -63,6 +65,7 @@ class FileKernelStore(
         runCatching {
             root.mkdirs()
             inboxDir.mkdirs()
+            goalDir.mkdirs()
         }
         scope.launch(io) { drain() }
     }
@@ -70,7 +73,8 @@ class FileKernelStore(
     override suspend fun load(): KernelSnapshot = withContext(io) {
         loadRuns()
         loadInboxes()
-        KernelSnapshot(records.values.toList(), inboxes.toMap())
+        loadGoals()
+        KernelSnapshot(records.values.toList(), inboxes.toMap(), goals.filterValues { it != null }.mapValues { it.value!! })
     }
 
     override fun saveRun(record: RunRecord) {
@@ -83,9 +87,15 @@ class FileKernelStore(
         writes.trySend(Write.Inbox(sessionId, items))
     }
 
+    override fun saveGoal(sessionId: String, goal: com.mine.minechat.core.model.Goal?) {
+        if (goal == null) goals.remove(sessionId) else goals[sessionId] = goal
+        writes.trySend(Write.Goal(sessionId, goal))
+    }
+
     override fun forgetSession(sessionId: String) {
         records.values.removeIf { it.sessionId == sessionId }
         inboxes.remove(sessionId)
+        goals.remove(sessionId)
         writes.trySend(Write.Forget(sessionId))
     }
 
@@ -140,6 +150,27 @@ class FileKernelStore(
         )
     }.getOrNull()
 
+    private fun loadGoals() {
+        goalDir.listFiles { f -> f.isFile && f.name.endsWith(".goal.json") }
+            ?.forEach { file ->
+                runCatching {
+                    val o = Json.parseToJsonElement(file.readText()).jsonObject
+                    val sid = o.str("sessionId")
+                    val goal = parseGoal(o) ?: return@runCatching
+                    if (sid.isNotBlank()) goals[sid] = goal
+                }
+            }
+    }
+
+    private fun parseGoal(o: JsonObject): com.mine.minechat.core.model.Goal? = runCatching {
+        com.mine.minechat.core.model.Goal(
+            text = o.str("text"),
+            status = enumValueOf(o.str("status")),
+            turnCount = o.long("turnCount").toInt(),
+            maxTurns = o.long("maxTurns").toInt(),
+        )
+    }.getOrNull()
+
     // ---- 写 ----
 
     private suspend fun drain() {
@@ -158,9 +189,15 @@ class FileKernelStore(
                 if (lines > 512 && lines > records.size * 4) rewriteRuns()
             }
             is Write.Inbox -> atomicWrite(inboxFile(write.sessionId), inboxToJson(write.sessionId, write.items))
+            is Write.Goal -> {
+                val file = goalFile(write.sessionId)
+                if (write.goal == null) runCatching { file.delete() }
+                else atomicWrite(file, goalToJson(write.sessionId, write.goal))
+            }
             is Write.Forget -> {
                 rewriteRuns()
                 runCatching { inboxFile(write.sessionId).delete() }
+                runCatching { goalFile(write.sessionId).delete() }
             }
         }
     }
@@ -188,6 +225,11 @@ class FileKernelStore(
     private fun inboxFile(sessionId: String): File {
         val safe = sessionId.replace(Regex("[^A-Za-z0-9._-]"), "_").take(80)
         return File(inboxDir, "$safe.inbox.json")
+    }
+
+    private fun goalFile(sessionId: String): File {
+        val safe = sessionId.replace(Regex("[^A-Za-z0-9._-]"), "_").take(80)
+        return File(goalDir, "$safe.goal.json")
     }
 
     // ---- JSON ----
@@ -218,6 +260,14 @@ class FileKernelStore(
         })
     }.toString()
 
+    private fun goalToJson(sessionId: String, goal: com.mine.minechat.core.model.Goal): String = buildJsonObject {
+        put("sessionId", JsonPrimitive(sessionId))
+        put("text", JsonPrimitive(goal.text))
+        put("status", JsonPrimitive(goal.status.name))
+        put("turnCount", JsonPrimitive(goal.turnCount))
+        put("maxTurns", JsonPrimitive(goal.maxTurns))
+    }.toString()
+
     private fun JsonObject.str(key: String): String = getValue(key).jsonPrimitive.content
 
     private fun JsonObject.long(key: String): Long = getValue(key).jsonPrimitive.longOrNull ?: 0L
@@ -225,6 +275,7 @@ class FileKernelStore(
     private sealed interface Write {
         data class Run(val record: RunRecord) : Write
         data class Inbox(val sessionId: String, val items: List<PendingInput>) : Write
+        data class Goal(val sessionId: String, val goal: com.mine.minechat.core.model.Goal?) : Write
         data class Forget(val sessionId: String) : Write
     }
 

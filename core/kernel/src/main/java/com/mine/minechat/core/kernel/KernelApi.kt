@@ -52,6 +52,9 @@ interface KernelApi<I> {
      * 在飞 run 不在这里取消——删除用例必须先 `cancelForSession` 并 join。
      */
     fun forget(sessionId: String)
+
+    /** P5：该会话的 goal 读写口（goal_set/goal_complete 工具与收口续跑共用）。 */
+    fun goalFor(sessionId: String): com.mine.minechat.core.domain.tool.GoalAccess
 }
 
 /**

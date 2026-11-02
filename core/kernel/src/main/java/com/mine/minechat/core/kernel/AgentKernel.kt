@@ -42,6 +42,8 @@ class AgentKernel<I>(
     private val inboxes = ConcurrentHashMap<String, com.mine.minechat.core.agent.SessionInbox>()
     /** P2：启动对账发现的「上一轮中断」标记（submit 即清）。 */
     private val interrupted = ConcurrentHashMap<String, RunId>()
+    /** P5：会话级目标（per-session，跨 run 存活）。 */
+    private val goals = ConcurrentHashMap<String, com.mine.minechat.core.model.Goal>()
     private var recovered = false
 
     override fun inboxFor(sessionId: String): com.mine.minechat.core.agent.SessionInbox =
@@ -49,6 +51,17 @@ class AgentKernel<I>(
             com.mine.minechat.core.agent.SessionInbox(
                 onMutated = { items -> store.saveInbox(sessionId, items) },
             )
+        }
+
+    /** P5：该会话的 goal 读写口（工具与续跑共用）。 */
+    override fun goalFor(sessionId: String): com.mine.minechat.core.domain.tool.GoalAccess =
+        object : com.mine.minechat.core.domain.tool.GoalAccess {
+            override fun get(sid: String): com.mine.minechat.core.model.Goal? = goals[sessionId]
+
+            override fun set(sid: String, goal: com.mine.minechat.core.model.Goal?) {
+                if (goal == null) goals.remove(sessionId) else goals[sessionId] = goal
+                store.saveGoal(sessionId, goal)
+            }
         }
 
     override fun submit(request: RunRequest<I>): RunId {
@@ -129,17 +142,19 @@ class AgentKernel<I>(
                 }
             }
             snapshot.inboxes.forEach { (sid, items) -> inboxFor(sid).restore(items) }
+            snapshot.goals.forEach { (sid, goal) -> goals[sid] = goal }
             snapshot.runs.map { it.sessionId }.distinct().forEach { publish(it) }
         }
         fixed.forEach { store.saveRun(it) }
     }
 
-    /** 会话删除：清掉它的运行记录与待送达队列（P2）。 */
+    /** 会话删除：清掉它的运行记录与待送达队列（P2）及 goal（P5）。 */
     override fun forget(sessionId: String) {
         synchronized(lock) {
             records.values.removeIf { it.sessionId == sessionId }
             queues.remove(sessionId)
             interrupted.remove(sessionId)
+            goals.remove(sessionId)
         }
         inboxes.remove(sessionId)?.let { /* 队列随会话删除，无需再落 */ }
         store.forgetSession(sessionId)

@@ -27,6 +27,8 @@ internal class ChatGenerationLauncher(
     private val onRedirect: suspend (sessionId: String, pendingId: String, parts: List<com.mine.minechat.core.model.ChatMessagePart>) -> Unit = { _, _, _ -> },
     /** 执行权归属（T1.4a）：一轮生成的 job 由内核持有，本类只做等待与终态清理。 */
     private val kernel: com.mine.minechat.core.kernel.AgentKernel<TurnJob> = turnJobKernel(scope),
+    /** P5：收口后 goal 续跑检查（宿主注入；null = 不检查）。 */
+    private val onGoalCheck: ((String) -> Unit)? = null,
 ) {
 
     /** 生成 Job 表（键 = 令牌）：**支持跨会话并发**（对齐 MR，多个会话可同时生成）；「停止」只取消当前显示会话那条。 */
@@ -69,7 +71,11 @@ internal class ChatGenerationLauncher(
                 // 令牌（replyId）进程内唯一 ⇒ 只会摘掉自己那条，无须比对身份
                 jobs.remove(token)
                 runs.remove(token)
-                if (clearSession != null) launchPendingDelivery(runId, clearSession)
+                if (clearSession != null) {
+                    launchPendingDelivery(runId, clearSession)
+                    // P5：收口后 goal 续跑检查
+                    onGoalCheck?.invoke(clearSession)
+                }
             }
         }
         jobs[token] = job

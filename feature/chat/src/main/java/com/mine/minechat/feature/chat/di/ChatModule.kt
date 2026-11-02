@@ -54,6 +54,14 @@ val chatModule = module {
             snapshots = PromptSnapshotStore(root),
         )
     }
+    // P5：GoalAccess（工具 goal_set/goal_complete 与收口续跑共用；实现走内核 goalFor）。
+    single<com.mine.minechat.core.domain.tool.GoalAccess> {
+        object : com.mine.minechat.core.domain.tool.GoalAccess {
+            private fun access(sessionId: String) = get<ChatGenerationHost>().turnKernel.goalFor(sessionId)
+            override fun get(sessionId: String) = access(sessionId).get(sessionId)
+            override fun set(sessionId: String, goal: com.mine.minechat.core.model.Goal?) = access(sessionId).set(sessionId, goal)
+        }
+    }
     // 任意会话一轮生成（子代理真会话化 A）：实现住本模块，消费方 core:tools 只认 domain 接口。
     // ToolCatalog/ToolDispatcher 用 lazy（ToolCatalog 装配期会取 AgentToolDeps → 本服务，构造环在此断开）。
     single<SessionTurnService> {

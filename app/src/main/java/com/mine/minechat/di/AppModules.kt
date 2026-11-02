@@ -13,6 +13,7 @@ import com.mine.minechat.core.memory.tool.memoryTools
 import com.mine.minechat.core.tools.ToolCatalogImpl
 import com.mine.minechat.core.tools.di.toolModule
 import com.mine.minechat.core.tools.local.AgentRunTool
+import com.mine.minechat.core.tools.local.goalTools
 import com.mine.minechat.core.tools.local.AgentToolDeps
 import com.mine.minechat.core.tools.local.TodoWriteTool
 import com.mine.minechat.core.tools.local.ScheduleCreateTool
@@ -104,6 +105,7 @@ val appModule = module {
             imageTools(get(), get(), get(), get(), get(), get(), File(androidContext().filesDir, AttachmentRepository.UploadDirName)) +
             memoryTools(get(), get()) +
             AgentRunTool(agentDeps) +
+            goalTools(get()) +
             TodoWriteTool(get(), get()) +
             ScheduleCreateTool(get(), get()) + ScheduleListTool(get(), get()) +
             ScheduleUpdateTool(get(), get()) + ScheduleDeleteTool(get(), get())

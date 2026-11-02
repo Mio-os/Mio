@@ -44,6 +44,8 @@ internal class ChatProgrammaticTurns(
     private val writer: ChatTimelineWriter,
     /** 宿主 lazy runner 的取值口（避免构造期拉起工具链）。 */
     private val runner: () -> ChatGenerationRunner,
+    /** P5：收口后 goal 续跑检查（宿主注入；null = 不检查）。 */
+    private val onGoalCheck: ((String) -> Unit)? = null,
 ) {
 
     /**
@@ -140,6 +142,8 @@ internal class ChatProgrammaticTurns(
             // 取消/失败时清掉可能残留的在飞态（成功路径已由 persistReply 摘除，幂等）
             if (live && !persisted) writer.remove(replyId)
         }
+        // P5：收口后 goal 续跑检查（取消/失败也查——goal 可能还在，下轮继续）
+        onGoalCheck?.invoke(sessionId)
     }
 
     private companion object {

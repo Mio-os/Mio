@@ -103,7 +103,6 @@ internal class ChatGenerationHost(
 
     /** 正文解析装载期预热（解析层，滚动卡顿治理第 2 层）：装配点，语义与取舍见 [MarkdownPreheat]。 */
     private val markdownPreheat = MarkdownPreheat(settingsRepo)
-
     private val greetings = ChatGreetingSeeder(_uiState, selection, GreetingSeeder(settingsRepo, messageRepo), assistantRepo, modelRepo, markdownPreheat, richPreheat, skinSnapshots) // 两条预热线 = 第四装载点（2026-10-14）；皮快照提升 = 治A；modelRepo = 夜十四宏指纹等待链；域规则半段（候选/宏解析/守卫落库）在 core:domain GreetingSeeder
 
     /** 滚动位置寄存（Phase 3）：内存全量 + 磁盘只记「最后所在会话」（写盘去抖）；落盘口 [viewState] 构造期同步读完 ⇒ `Position` 校验首帧命中。取舍见 [SavedScrollRegistry] / [ChatViewStateStore]。 */
@@ -136,6 +135,7 @@ internal class ChatGenerationHost(
         scheduleFlush = { block -> scope.launch { delay(STREAM_COALESCE_MS); block() } }, // 流式增量落屏合并（#10）：一窗口至多写一次 _live（见 StreamFrameCoalescer）
     )
     internal val turnKernel = createTurnKernel(scope, application.filesDir) // P2：run + inbox 落盘 + 启动对账
+    internal val goalContinuation = GoalContinuation(turnKernel) // P5：收口自检
     internal val launcher = ChatGenerationLauncher(
         scope = scope,
         writer = writer,
@@ -144,6 +144,7 @@ internal class ChatGenerationHost(
             if (notifier.isViewing(sid)) _errorEvents.tryEmit(text) else notifier.notifyFailure(sid, text)
         },
         kernel = turnKernel, onRedirect = { sid, id, parts -> redirectSteer(sid, id, parts) }, // 待送达输送
+        onGoalCheck = goalContinuation::check, // P5
     )
     private val runner by lazy {
         ChatGenerationRunner(
@@ -167,7 +168,7 @@ internal class ChatGenerationHost(
         )
     }
     // T1.6：程序化一轮（定时 / 作业 / 子代理）——统一走内核，不再伪造用户发送
-    internal val programmaticTurns by lazy { ChatProgrammaticTurns(turnKernel, sessionRepo, assistantRepo, modelRepo, messageRepo, sessions, _uiState, writer) { runner } }
+    internal val programmaticTurns by lazy { ChatProgrammaticTurns(turnKernel, sessionRepo, assistantRepo, modelRepo, messageRepo, sessions, _uiState, writer, { runner }, goalContinuation::check) }
     internal val regenerator by lazy {
         ChatRegenerator(
             uiState = _uiState,
@@ -266,8 +267,7 @@ internal class ChatGenerationHost(
     val sessionScrolls: SavedScrollStore get() = sessions.sessionScrolls
 
     init {
-        // 切会话 → 立即切壳 + 异步重载时间线（旧「走开即停」已按用户裁定删除）；
-        // 曾试 collectLatest 治「冷却感」被真机证伪（切换 20~60ms、无排队），按用户令回退 collect。
+        // 切会话 → 立即切壳 + 异步重载时间线（旧「走开即停」已按用户裁定删除；collectLatest 被真机证伪，按用户令回退 collect）
         scope.launch {
             selection.selectedSessionId.collect { sid -> sessions.switchSession(sid) }
         }
@@ -275,6 +275,8 @@ internal class ChatGenerationHost(
         scope.launch { skinSnapshots.sweep() }
         // 切会话 / 会话行变化（重命名等）/ 模型 / 助手 → 刷新顶栏（[ChatHeaderWatcher]）并重建新聊天虚拟开场白（见 ChatGreetingSeeder）
         scope.launch { headerWatcher.watch(greetings::refreshForNewChat) }
+        // P5：goal 续跑的 submit 接线（programmaticTurns 是 lazy，这里只挂引用不触发求值）
+        goalContinuation.submitFn = { sid, parts, src -> programmaticTurns.submit(sid, parts, src) }
     }
 
     fun onDraftChange(value: String) = updateUiInternal { it.copy(draft = value) }
@@ -284,8 +286,7 @@ internal class ChatGenerationHost(
         updateUiInternal { it.copy(attachments = it.attachments + parts) }
     }
 
-    // ---- 两个写入口超长粘贴 / 移除附件的实现住在 composer/ChatAttachmentEntries.kt（守 300 硬门），
-    // 这里只暴露它们所需的最小内部门面 ----
+    // ---- 两个写入口的实现住 composer/ChatAttachmentEntries.kt（守 300 硬门）----
     internal fun updateUiInternal(transform: (ChatUiState) -> ChatUiState) = _uiState.update(transform)
     internal fun postErrorInternal(message: String) { _errorEvents.tryEmit(message) }
     internal fun launchInternal(block: suspend CoroutineScope.() -> Unit) { scope.launch(block = block) }

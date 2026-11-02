@@ -1,3 +1,18 @@
+## 2026-11-02 · P5 落地：goal 实体 + 自主续跑（T5.1/T5.2）
+
+- **动因**：一轮结束就停，长任务要用户手动"继续"；方案要求"不给新输入，agent 能连续跑多轮直到目标完成或预算耗尽"。
+- **T5.1（goal 实体）**：
+  - `core/model/Goal.kt`：`Goal(text, status, turnCount, maxTurns)`，`shouldContinue = ACTIVE && turnCount < maxTurns`。
+  - `core/domain/tool/GoalAccess.kt`：接口（get/set per session）。
+  - `AgentKernel.goalFor(sessionId)` 返回 GoalAccess；`FileKernelStore` 落盘 `goals/<sid>.goal.json`（原子写）；`recover()` 恢复；`forget()` 清除。
+  - `core/tools/local/GoalTools.kt`：`goal_set(text, max_turns)` / `goal_complete()`；组 id = `goal`（`ToolGroups.kt` 新增 `GOAL_TOOL_ID`）。
+  - `RunSource` 增 `GOAL`。
+- **T5.2（自主续跑）**：
+  - `GoalContinuation.check(sessionId)`：收口后读 goal → ACTIVE 且未超预算 → `turnCount+1` → `programmaticTurns.submit(source=GOAL, [目标继续 N/M: text])`。
+  - 挂点两处：`ChatGenerationLauncher.launch()` finally（用户轮）+ `ChatProgrammaticTurns.runTurn()` 末尾（程序化轮 + goal 续跑自身 → 自然循环直到 EXHAUSTED/COMPLETED/用户停止）。
+  - `submitFn` 由宿主 init 接线（破 launcher ↔ programmatic 构造环）。
+- **验收**：`KernelGoalTest` 5 例（读写/forget/持久化往返/null 清除/shouldContinue 判定）+ 既有全量测试 + `:app:compileDebugKotlin` + `lineGate` 全绿；**真机待验**（goal_set 后不给新输入 → 自动多轮 → goal_complete 收口 / 预算耗尽停 / 停止键有效）。
+
 ## 2026-11-02 · P3 落地：四闸 + 审批上移 fail-closed（T3.1/T3.2）
 
 - **动因**：审批内嵌在 workenv 工具实现里（只 3 个工具、进程级放行、无审计），`ToolDispatcherImpl` 是唯一执行入口却没有闸——新工具要自己写审批、绕不过去也扩不出来。
