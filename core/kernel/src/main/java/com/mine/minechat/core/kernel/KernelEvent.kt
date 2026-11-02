@@ -15,6 +15,8 @@ sealed class KernelEvent {
     data class ThinkingDelta(override val sessionId: String, val text: String) : KernelEvent()
     data class ToolCallStarted(override val sessionId: String, val name: String, val arguments: String) : KernelEvent()
     data class ToolCallResult(override val sessionId: String, val name: String, val isError: Boolean, val result: String) : KernelEvent()
+    /** P6：完整 parts 快照（投影层据此渲染流式内容；与 ChatAgentPorts.onDelta 参数同款）。 */
+    data class PartsSnapshot(override val sessionId: String, val parts: List<com.mine.minechat.core.model.ChatMessagePart>) : KernelEvent()
     data class StepEnded(override val sessionId: String, val step: Int) : KernelEvent()
     data class TurnEnded(override val sessionId: String, val runId: RunId, val reason: String, val messageId: String?) : KernelEvent()
 }

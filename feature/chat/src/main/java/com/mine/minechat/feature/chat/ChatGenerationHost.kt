@@ -79,7 +79,7 @@ internal class ChatGenerationHost(
     private val hooks: com.mine.minechat.core.domain.tool.AgentHookBus = com.mine.minechat.core.domain.tool.AgentHookBus.EMPTY, // P3 四闸（pre-step/request + 工具闸）
 ) {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     /** UI 状态**基底**（不含在飞生成的叠加，叠加在 [uiState] 派生）。 */
     private val _uiState = MutableStateFlow(ChatUiState())
 
@@ -166,7 +166,7 @@ internal class ChatGenerationHost(
         )
     }
     // T1.6：程序化一轮（定时 / 作业 / 子代理）——统一走内核，不再伪造用户发送
-    internal val programmaticTurns by lazy { ChatProgrammaticTurns(turnKernel, sessionRepo, assistantRepo, modelRepo, messageRepo, sessions, _uiState, writer, { runner }, goalContinuation::check) }
+    internal val programmaticTurns by lazy { ChatProgrammaticTurns(turnKernel, sessionRepo, assistantRepo, modelRepo, messageRepo, sessions, _uiState, writer, { runner }, goalContinuation::check, compressor) }
     internal val regenerator by lazy {
         ChatRegenerator(
             uiState = _uiState,

@@ -256,7 +256,6 @@ class AgentKernel<I>(
             interrupted = running == null && interrupted.containsKey(sessionId),
         )
     }
-
     /**
      * 单 run 的回合/步上报口（T1.5）：由内核交给 `LoopFactory` → 工厂接到 `AgentLoop.listener`；
      * 状态迁移与 `SessionView` 发布共用同一把锁，保证「观察到的 turn/step 永远属于当前在飞 run」。
@@ -284,6 +283,7 @@ class AgentKernel<I>(
         override fun onThinkingDelta(text: String) { _events.tryEmit(KernelEvent.ThinkingDelta(sessionId, text)) }
         override fun onToolCallStart(name: String, arguments: String) { _events.tryEmit(KernelEvent.ToolCallStarted(sessionId, name, arguments)) }
         override fun onToolCallResult(name: String, isError: Boolean, result: String) { _events.tryEmit(KernelEvent.ToolCallResult(sessionId, name, isError, result)) }
+        override fun onPartsSnapshot(parts: List<com.mine.minechat.core.model.ChatMessagePart>) { _events.tryEmit(KernelEvent.PartsSnapshot(sessionId, parts)) }
 
         private fun report(turn: Int, step: Int) {
             synchronized(lock) {

@@ -48,6 +48,8 @@ internal class ChatProgrammaticTurns(
     private val runner: () -> ChatGenerationRunner,
     /** P5：收口后 goal 续跑检查（宿主注入；null = 不检查）。 */
     private val onGoalCheck: ((String) -> Unit)? = null,
+    /** P6：压缩决策（内核管线内自动判断；null = 不压缩）。 */
+    private val compressor: ChatCompressor? = null,
 ) {
 
     /**
@@ -89,6 +91,10 @@ internal class ChatProgrammaticTurns(
         if (modelId != null && modelRepo.getById(modelId) == null) return
 
         val history = messageRepo.getTimeline(sessionId).messages
+        // P6 压缩下沉：内核管线自动判断（与 UI 发送路径同一决策）；折叠链进 prompt，原链做锚
+        val newText = parts.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
+        val sent = compressor?.forSend(assistant, sessionId, history, newText)
+        val promptChain = sent?.chain ?: history
         val config = session.config ?: SessionConfig.of(assistant)
         val userId = sessions.nextId()
         val replyId = sessions.nextId()
@@ -107,7 +113,7 @@ internal class ChatProgrammaticTurns(
                 userId = userId,
                 assistant = assistant,
                 sessionConfig = session.config,
-                history = history,
+                history = promptChain,
                 userInput = parts,
                 modelId = modelId,
                 listener = listener,

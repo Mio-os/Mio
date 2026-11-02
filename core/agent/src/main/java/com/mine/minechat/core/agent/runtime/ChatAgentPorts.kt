@@ -146,6 +146,7 @@ class ChatAgentPorts(
                     appendPart(parts, ChatMessagePart.Thinking(event.text, createdAt = System.currentTimeMillis()))
                     onDelta(parts.toList())
                     streamListener.onThinkingDelta(event.text)
+                    streamListener.onPartsSnapshot(parts.toList())
                 }
                 is ChatStreamEvent.TextDelta -> {
                     markStreamStarted()
@@ -154,6 +155,7 @@ class ChatAgentPorts(
                     appendPart(parts, ChatMessagePart.Text(event.text))
                     onDelta(parts.toList())
                     streamListener.onTextDelta(event.text)
+                    streamListener.onPartsSnapshot(parts.toList())
                 }
                 is ChatStreamEvent.ToolCallStart -> {
                     markStreamStarted()

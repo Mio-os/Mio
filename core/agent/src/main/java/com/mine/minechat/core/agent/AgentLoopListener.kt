@@ -46,6 +46,9 @@ interface AgentLoopListener {
     /** 工具调用返回。 */
     fun onToolCallResult(name: String, isError: Boolean, result: String) {}
 
+    /** P6：完整 parts 快照（与 onDelta 参数同款；投影层据此渲染流式内容）。 */
+    fun onPartsSnapshot(parts: List<com.mine.minechat.core.model.ChatMessagePart>) {}
+
     companion object {
         /** 无监听（默认）。 */
         val None: AgentLoopListener = object : AgentLoopListener {}
