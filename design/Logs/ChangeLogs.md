@@ -1,4 +1,14 @@
+## 2026-11-02 · P8 模型订阅化：session.modelId 唯一真相 + 逐请求解析（中途热切换）
+
+- **`31905a76`**：用户拍板「UI 只是显示 session.modelId，请求只读 session.modelId，当 session.modelId 变化时如果处于请求中，下一次请求被实时更新」。
+- **resolveModelId 去选中态**：回退链从 `scope > session > UI 选中态 > assistant` 收为 `scope > session > assistant`——ChatSelection 退役出生成链，内核零 UI 依赖，UI/ADB/程序化三条路径天然一致。
+- **ChatAgentPorts 逐请求解析**：冻结 `model/provider` → `resolveModel: suspend () -> ResolvedModel`；每步 streamOnce/beforeNextStep/finish 现取（模型+服务商+窗口预算 windowTokens 一并派生）——工具循环步5后用户改模型，步6的请求体里就是新模型+新思考配置+新窗口分母。
+- **last-good 缓存**：模型中途被删 → 沿用上一份（graceful），不炸轮。
+- **ensureSession 物化边界**：新聊天选模型暂存 ChatSelection，建行瞬间一次性物化 session.modelId（选中态只在创建边界存活）。
+- **验收**：真机 ADB 发送正常流式；full gate（lineGate + 全测试 + app 编译）全绿。
+
 ## 2026-11-02 · P6 投影第四刀：onDelta 回调退役（流式渲染完全事件流驱动）
+
 
 - **`a11d825b`**：`generateWithWriter` 的 onDelta 置空——流式 parts 更新走 `KernelEventProjection`（订阅 kernel.events 的 PartsSnapshot → writer.updateParts），不依赖 caller 设置回调。onFirstToken/onRoundAwaiting 保留（低频生命周期事件，spinner 精确开关）。
 - **验收**：真机（Android 16）ADB 发送 + UI 发送观感一致（用户确认），投影层独立驱动流式正常。
