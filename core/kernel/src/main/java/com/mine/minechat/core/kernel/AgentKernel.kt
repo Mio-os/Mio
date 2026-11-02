@@ -89,6 +89,12 @@ class AgentKernel<I>(
         )
     }
 
+    /** P7 Phase C：会话生命周期（宿主接线；null = 不可用）。 */
+    var createSessionFn: (suspend (String) -> String?)? = null
+    var deleteSessionFn: (suspend (String) -> Unit)? = null
+    suspend fun createSession(assistantId: String): String? = createSessionFn?.invoke(assistantId)
+    suspend fun deleteSession(sessionId: String) { cancelSession(sessionId); forget(sessionId); deleteSessionFn?.invoke(sessionId) }
+
     override fun submit(request: RunRequest<I>): RunId {
         val runId = RunId(UUID.randomUUID().toString())
         synchronized(lock) {

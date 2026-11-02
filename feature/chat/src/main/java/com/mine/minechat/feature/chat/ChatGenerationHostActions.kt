@@ -107,3 +107,29 @@ internal fun ChatGenerationHost.onNewChat() {
 
 /** 停止生成：只取消**当前显示会话**那条（其他会话的生成不受影响）。 */
 internal fun ChatGenerationHost.onCancelGenerate() = launcher.cancelCurrent()
+
+/**
+ * P7 引擎化接线：TurnExecutor（TurnRequest→生成管线）+ 会话生命周期（纯 DB，不经 ChatSessionManager）。
+ * 外部调用方（其他 app / AppFunctions / 系统代理）经内核的这些口完成一切，不需要 feature:chat。
+ */
+internal fun ChatGenerationHost.wireKernelFacade() {
+    turnKernel.turnExecutor = com.mine.minechat.core.kernel.TurnExecutor { request, listener ->
+        programmaticTurns.executeTurn(request, listener)
+    }
+    turnKernel.createSessionFn = { aid ->
+        val a = assistantRepo.getById(aid)
+        if (a == null) {
+            null
+        } else {
+            val s = com.mine.minechat.core.model.ChatSession(
+                id = java.util.UUID.randomUUID().toString(),
+                title = a.name.take(24), assistantId = aid, modelId = a.modelId,
+                createdAt = System.currentTimeMillis(), updatedAt = System.currentTimeMillis(),
+                config = com.mine.minechat.core.model.SessionConfig.of(a),
+            )
+            sessionRepo.upsert(s)
+            s.id
+        }
+    }
+    turnKernel.deleteSessionFn = { sid -> sessionRepo.delete(listOf(sid)) }
+}

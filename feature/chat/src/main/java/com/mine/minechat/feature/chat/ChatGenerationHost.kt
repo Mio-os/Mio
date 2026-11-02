@@ -54,9 +54,9 @@ internal class ChatGenerationHost(
     foreground: AppForegroundTracker,
     private val viewState: ChatViewStateStore,
     internal val selection: ChatSelection,
-    private val modelRepo: ModelRepository,
-    private val assistantRepo: AssistantRepository,
-    private val sessionRepo: SessionRepository,
+    internal val modelRepo: ModelRepository,
+    internal val assistantRepo: AssistantRepository,
+    internal val sessionRepo: SessionRepository,
     /** 插话后台落行（redirectSteer）用；扩展动作面在 ChatGenerationHostActions.kt。 */
     internal val messageRepo: MessageRepository,
     private val settingsRepo: SettingsRepository,
@@ -274,10 +274,7 @@ internal class ChatGenerationHost(
         scope.launch { headerWatcher.watch(greetings::refreshForNewChat) }
         // P5：goal 续跑的 submit 接线（programmaticTurns 是 lazy，这里只挂引用不触发求值）
         goalContinuation.submitFn = { sid, parts, src -> programmaticTurns.submit(sid, parts, src) }
-        // P7：TurnRequest 执行管道接线（外部调 kernel.submit(TurnRequest) 时经此执行）
-        turnKernel.turnExecutor = com.mine.minechat.core.kernel.TurnExecutor { request, listener ->
-            programmaticTurns.executeTurn(request, listener)
-        }
+        wireKernelFacade() // P7：TurnExecutor + 会话生命周期接线（实现在 HostActions）
     }
 
     fun onDraftChange(value: String) = updateUiInternal { it.copy(draft = value) }
