@@ -53,12 +53,14 @@ class ContainerRootViewTest {
     }
 
     @Test
-    fun `根列表注入 workspace 与 tmp 且排在前面`() {
+    fun `根列表注入 workspace 与 tmp 且参与统一排序`() {
         val v = view()
         val names = v.list("", 100).map { it.name }
         assertTrue("workspace" in names, "根必须能看到 workspace（挂载点）")
         assertTrue("tmp" in names, "根必须能看到 tmp")
-        assertTrue(names.indexOf("workspace") < names.indexOf("bin"), "目录优先且注入项在最前")
+        // 用户裁定 2026-11-02：挂载点不置顶——融入统一排序（文件夹优先 → 名称小写升序）
+        assertTrue(names.indexOf("bin") < names.indexOf("tmp"), "统一排序：bin 在 tmp 前")
+        assertTrue(names.indexOf("tmp") < names.indexOf("workspace"), "统一排序：tmp 在 workspace 前")
     }
 
     @Test

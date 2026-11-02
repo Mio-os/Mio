@@ -105,7 +105,8 @@ class WorkEnvStore(private val baseDir: File) {
         val dirs = envsDir().listFiles { f -> f.isDirectory } ?: return emptyList()
         return dirs.mapNotNull { dir ->
             WorkEnvMetaIo.read(File(dir, WorkEnvMetaIo.META_FILE_NAME))?.let(WorkEnvMetaIo::toDomain)
-        }.sortedByDescending { it.createdAt }
+        // 创建顺序（旧在上、新建排下面——用户裁定 2026-11-02，替换原“新的置顶”降序）
+        }.sortedBy { it.createdAt }
     }
 
     private fun validateId(id: String): Boolean =

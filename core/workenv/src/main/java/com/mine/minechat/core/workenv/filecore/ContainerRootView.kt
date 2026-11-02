@@ -85,20 +85,21 @@ internal class ContainerRootView(
         // resolve() 早已把 ext/ 转发到外部根，真实目录永远走不到；留着只会挤掉注入的「外部目录」名。
         val atRoot = relPath.trim('/').isEmpty()
         val entries = if (atRoot && externalDir != null) rawEntries.filter { it.relPath != EXT } else rawEntries
-        // 视图根注入两个挂载点（真实磁盘上不存在）；注入项恒排最前，其余目录优先 + 名称序
+        // 视图根注入两个挂载点（真实磁盘上不存在）；注入后与真实条目统一排序（用户裁定 2026-11-02：
+        // 不置顶——文件夹优先 → 名称小写升序，英文天然在前、中文殿后；显示名 = 路径段，不另起名）
         val injected = when {
             atRoot -> buildList {
                 add(WorkEnvFileEntry(name = WORKSPACE, relPath = WORKSPACE, isDirectory = true))
                 add(WorkEnvFileEntry(name = TMP, relPath = TMP, isDirectory = true))
                 if (externalDir != null) {
-                    add(WorkEnvFileEntry(name = "外部目录", relPath = EXT, isDirectory = true))
+                    add(WorkEnvFileEntry(name = EXT, relPath = EXT, isDirectory = true))
                 }
             }.filter { e -> entries.none { it.relPath == e.relPath } }
             else -> emptyList()
         }
-        val sorted = entries
+        return (injected + entries)
             .sortedWith(compareByDescending<WorkEnvFileEntry> { it.isDirectory }.thenBy { it.name.lowercase() })
-        return (injected + sorted).take(maxEntries)
+            .take(maxEntries)
     }
 
     /** 该路径是否是「转发挂载点」的根（workspace / tmp / ext 本身）——禁止删除以免误删数据根。 */
