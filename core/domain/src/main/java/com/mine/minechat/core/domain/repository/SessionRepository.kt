@@ -55,4 +55,10 @@ interface SessionRepository {
      * 三个时机统一走这里：删消息后 / resetAfter 后（消息仓储触发）、启动对账（Bootstrap）。
      */
     suspend fun sweepOrphanChildren()
+
+    /**
+     * P9 空行扫除：零消息的 MAIN 会话行整行删除（急建「新聊天」被放弃的尸体；启动时清一次）。
+     * [keep] = 保活 id（当前选中）；[graceMs] = 宽限线（创建早于 now-grace 才扫，防误伤刚建的行）。
+     */
+    suspend fun sweepEmptySessions(keep: Collection<String> = emptyList(), graceMs: Long = 60_000)
 }

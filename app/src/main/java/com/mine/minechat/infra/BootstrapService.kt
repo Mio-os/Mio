@@ -125,6 +125,12 @@ class BootstrapService(
             runCatching { sessionRepo.sweepOrphanChildren() }
                 .onFailure { MineLog.w("Subagent", "启动孤儿扫除失败", it as? Exception) }
         }
+        // P9 空行扫除：急建「新聊天」被放弃的尸体（零消息 MAIN 行）开机清一次；
+        // 保留当前选中（此时已恢复/撤销完毕）+ 60s 宽限线（刚急建的行不误伤）。
+        launch {
+            runCatching { sessionRepo.sweepEmptySessions(listOfNotNull(selection.selectedSessionId.value)) }
+                .onFailure { MineLog.w("P9", "空会话扫除失败", it as? Exception) }
+        }
     }
 
     /** 首次播种内置服务商（幂等：已有数据即跳过）。 */

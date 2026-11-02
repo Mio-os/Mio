@@ -44,6 +44,16 @@ interface SessionDao {
     )
     suspend fun sweepOrphanChildren()
 
+    /**
+     * P9 空行扫除：零消息的 MAIN 会话行整行删除（急建「新聊天」被放弃的尸体）。
+     * [keep] = 当前选中（保活）；[cutoff] = 宽限线（创建早于它才扫——刚急建的行不误伤竞态）。
+     */
+    @Query(
+        "DELETE FROM session WHERE session_type = 'MAIN' AND id NOT IN (:keep) AND created_at < :cutoff " +
+            "AND id NOT IN (SELECT session_id FROM message)",
+    )
+    suspend fun sweepEmptySessions(keep: List<String>, cutoff: Long)
+
     @Query("SELECT * FROM session WHERE id = :id")
     suspend fun getById(id: String): SessionEntity?
 

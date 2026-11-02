@@ -68,12 +68,19 @@ internal class ChatGreetingSeeder(
     /** 消息 id 是否为虚拟开场白（未落库的预览态；DB 操作对其一律不适用）。 */
     fun isVirtual(messageId: String) = messageId.startsWith(VIRTUAL_ID_PREFIX)
 
+    /** P9 急建：当前屏上是否有**真实**（非虚拟）消息——空会话（急建行）与 null 态同为开场白预览资格。 */
+    private fun hasRealMessages() = _uiState.value.messages.any { !isVirtual(it.id) }
+
     /** 当前待发虚拟开场白是否属于指定助手（发送路径据此剔除陈旧虚拟消息，防旧助手开场白混进 history）。 */
     fun isPendingFor(assistantId: String) = builtForAssistantId == assistantId
 
-    /** 会话选中变化（switchSession 收尾调用）：null = 新聊天态（强制重建预览）；非 null = 清空待发态。 */
-    suspend fun onSessionChanged(sessionId: String?) {
-        if (!sessionId.isNullOrBlank()) {
+    /**
+     * 会话选中变化（switchSession 收尾调用）：P9 急建后「空会话 = 新聊天同款」——
+     * [empty]（零真实消息）→ 强制重建预览（虚拟开场白两段式不变：预览在内存、首发才落库）；
+     * 有真实消息 → 清空待发态（铁律「旧会话不动」，域内落库还有二次防线）。
+     */
+    suspend fun onSessionChanged(sessionId: String?, empty: Boolean) {
+        if (!sessionId.isNullOrBlank() && !empty) {
             clearPending()
             return
         }
@@ -83,11 +90,12 @@ internal class ChatGreetingSeeder(
 
     /**
      * 新聊天态刷新（切助手无寄存会话可恢复时由 VM 三流 combine 兜底触发；命中寄存则 switchSession 收尾）：
-     * 已有会话 / 已删除预览 / 同助手且预览在场 → 不动；否则按当前助手重建虚拟开场白。
+     * P9 急建后判据从「选中会话非空 id」改为「**有真实消息**」——空会话（急建行）与 null 态同为预览资格；
+     * 已有真实消息 / 已删除预览 → 不动；否则按当前助手重建虚拟开场白。
      * [force] = 强制重建；宏解析（域内 Default 线程纯 CPU：长开场白 × 多备用）。
      */
     suspend fun refreshForNewChat(force: Boolean = false) {
-        if (!selection.selectedSessionId.value.isNullOrBlank() || dismissed) return
+        if (hasRealMessages() || dismissed) return
         val assistantId = selection.currentAssistantId.value
         if (assistantId.isBlank()) {
             clearPending()
@@ -104,9 +112,9 @@ internal class ChatGreetingSeeder(
             val assistant = assistantRepo.getById(assistantId)
             val resolved = seeder.resolveGreetings(assistant)
             // 跨挂起点校验：令牌被更新的重建接管 / clearPending 已作废本次 → 结果直接丢弃；
-            // 期间已切入会话（发送收养等）→ 虚拟预览不再适用，同样丢弃
+            // 期间已切入**有真实消息**的会话（发送收养等）→ 虚拟预览不再适用，同样丢弃
             if (token != rebuildToken) return
-            if (!selection.selectedSessionId.value.isNullOrBlank()) return
+            if (hasRealMessages()) return
             builtForAssistantId = assistantId
             builtAt = System.currentTimeMillis()
             preview = GreetingPreview(resolved)

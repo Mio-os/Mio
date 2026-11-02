@@ -128,6 +128,11 @@ class SessionRepositoryImpl(
         sessionDao.sweepOrphanChildren()
     }
 
+    /** P9 空行扫除：零消息的 MAIN 会话行删除（急建被放弃的尸体）；宽限线防误伤刚建的行。 */
+    override suspend fun sweepEmptySessions(keep: Collection<String>, graceMs: Long) {
+        sessionDao.sweepEmptySessions(keep.toList(), System.currentTimeMillis() - graceMs)
+    }
+
     /** 单会话配置投影（无行 = null = 新聊天未落库态哨兵）。 */
     private suspend fun configOf(sessionId: String): SessionConfig? =
         configDao.get(ConfigScope.SESSION.name, sessionId)?.toSessionConfig()

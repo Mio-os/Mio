@@ -111,7 +111,7 @@ internal class ChatGenerationHost(
     )
 
     internal val sessions = ChatSessionManager(
-        _uiState, selection, sessionRepo, messageRepo, greetings, savedScrolls, skinSnapshots, markdownPreheat, richPreheat,
+        _uiState, selection, assistantRepo, sessionRepo, messageRepo, greetings, savedScrolls, skinSnapshots, markdownPreheat, richPreheat,
         // 记忆沉淀触发③（方案 D5）：切走 = 那边不会再有新消息，有 pending 立即整理
         onSessionLeft = { sid -> consolidationScheduler.value.onConversationLeft(sid) },
     )

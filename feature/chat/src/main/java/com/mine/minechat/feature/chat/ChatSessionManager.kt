@@ -39,6 +39,7 @@ import java.util.UUID
 internal class ChatSessionManager(
     private val _uiState: MutableStateFlow<ChatUiState>,
     private val selection: ChatSelection,
+    private val assistantRepo: com.mine.minechat.core.domain.repository.AssistantRepository,
     private val sessionRepo: SessionRepository,
     private val messageRepo: MessageRepository,
     private val greetings: ChatGreetingSeeder,
@@ -52,7 +53,6 @@ internal class ChatSessionManager(
     // 会话维度草稿记忆（key = 会话 id；切会话保存旧值/恢复新值，不跨进程持久）；deletedSessions = 已删会话墓碑
     internal val sessionDrafts = mutableMapOf<String, String>()
     internal val deletedSessions = mutableSetOf<String>()
-
     /**
      * 会话维度滚动位置记忆（像素级 index+offset 对，见 [SavedScrollStore]）：自
      * `ChatScaffoldContent` 的纯 remember 上提到 VM 域（Home 真换页会 dispose 整个 chat 场景，纯 remember 会丢
@@ -62,7 +62,6 @@ internal class ChatSessionManager(
      * 读写面仍全在 `MessageList`（只读观察记录 + `ScrollCommand.Position` 恢复），此处只做按会话寄存。
      */
     val sessionScrolls: SavedScrollStore get() = savedScrolls
-
     /**
      * 会话维度驻留快照（一个键一个值：窗口 + 版本图 + 分页锚，见 [SessionCache]）：切换时用缓存占位立刻切壳
      * （转场不等 DB 读），再异步加载最新覆盖。
@@ -75,12 +74,31 @@ internal class ChatSessionManager(
      * 「有 messages 无 versions」这种半缓存**从类型上就不存在了**，同帽同步不再是约定。
      */
     internal val cacheBySession = LruMap<String, SessionCache>(sessionCacheMax)
-
     /** 新行 id = 纯 UUID v4。 */
     fun nextId() = UUID.randomUUID().toString()
-
+    /**
+     * P9 急建：无条件新建主会话行（与 [ensureSession] 创建分支同款：modelId 物化选中值、
+     * config 读助手当时值整包冻结）。选中流落 null（点新聊天/重启开关关/恢复选中被撤销）即建行选中——
+     * session.modelId 从打开那一刻就存在，选模型/改配置直接写行（不再直写助手出厂值）。
+     */
+    suspend fun createNewSession(assistant: Assistant): ChatSession {
+        val session = ChatSession(
+            id = nextId(), title = "", assistantId = assistant.id,
+            modelId = selection.currentModelId.value.ifBlank { assistant.modelId }.ifBlank { null },
+            config = SessionConfig.of(assistant), // #47 创建定型：读助手当时值整包冻结，助手后改不回溯
+            sessionType = SessionType.MAIN, depth = 0,
+        )
+        sessionRepo.upsert(session)
+        return session
+    }
     /** 切换会话：立即切壳（sessionId + 用缓存占位），转场不等 DB 读；再异步读最新消息/版本覆盖。 */
     suspend fun switchSession(sid: String?) {
+        // P9 急建：null 态 = 立即建行选中（新聊天从此是真会话）；助手未定（首启边角）= 旧懒建口径兜底。
+        if (sid.isNullOrBlank()) {
+            val aid = selection.currentAssistantId.value
+            if (aid.isNotBlank()) assistantRepo.getById(aid)?.let { a -> selection.selectSession(createNewSession(a).id) }
+            return
+        }
         // 切走前保存旧会话草稿；再恢复新会话草稿（「新聊天」sid 为 null → 草稿回空）
         val oldSid = _uiState.value.sessionId
         if (!oldSid.isNullOrBlank() && oldSid !in deletedSessions) sessionDrafts[oldSid] = _uiState.value.draft
@@ -134,11 +152,10 @@ internal class ChatSessionManager(
                     sessionLoading = false,
                 )
             }
-            // 收尾同步开场白待发态：null = 重建虚拟预览；非 null = 清空（已有会话永不写入）
-            greetings.onSessionChanged(sid)
+            // 收尾同步开场白待发态：P9 急建后空会话（零真实消息）= 新聊天同款（重建虚拟预览）；有真实消息 = 清空
+            greetings.onSessionChanged(sid, empty = sid.isNullOrBlank() || cache?.messages.isNullOrEmpty())
         }
     }
-
     /**
      * 重载**指定**会话的消息/版本（不切换会话、不动草稿）：生成收尾 / 消息级操作落库后刷新时间线。
      *
@@ -170,14 +187,12 @@ internal class ChatSessionManager(
             }
         }
     }
-
     /** 重载当前显示会话（消息级操作落库后刷新；新聊天态无会话可刷 → 直接返回，不清虚拟开场白）。 */
     suspend fun reloadCurrent() {
         val sid = _uiState.value.sessionId
         if (sid.isNullOrBlank()) return
         reload(sid)
     }
-
     /**
      * 更早一页（阶段 5；顶部预取与「加载更早」共用入口）：读回全链 → 窗口锚上移一页 → **只换驻留窗口**。
      * 链上一条不动、prompt 侧零影响（prompt 侧走 [chainForPrompt] 回补）。
@@ -209,7 +224,6 @@ internal class ChatSessionManager(
             if (_uiState.value.sessionId == sid) _uiState.update { it.copy(loadingOlder = false) }
         }
     }
-
     /**
      * prompt 侧**唯一出口**（阶段 5 · AT_DEPTH 收口）：交出去的永远是**完整链**。
      *
@@ -229,26 +243,14 @@ internal class ChatSessionManager(
         if (cache != null && !cache.paged) return snapshot
         return messageRepo.getTimeline(sessionId).messages
     }
-
     /** 确保当前有会话；无则按助手默认模型新建（不在这里选中，选中时机在消息落库后）。标题留空，顶部栏回退显示「新聊天」。 */
     suspend fun ensureSession(assistant: Assistant): ChatSession {
         val existingId = selection.selectedSessionId.value
         if (!existingId.isNullOrBlank()) {
             sessionRepo.getById(existingId)?.let { return it }
         }
-        val session = ChatSession(
-            id = nextId(),
-            title = "",
-            assistantId = assistant.id,
-            modelId = selection.currentModelId.value.ifBlank { assistant.modelId }.ifBlank { null },
-            config = SessionConfig.of(assistant), // #47 创建定型：读助手当时值整包冻结，助手后改不回溯
-            sessionType = SessionType.MAIN,
-            depth = 0,
-        )
-        sessionRepo.upsert(session)
-        return session
+        return createNewSession(assistant) // P9：创建分支与急建共用一份（急建后正常流走首分支直接返回已有行）
     }
-
     /**
      * 首发收养新会话：
      * 立即把 uiState.sessionId 置为新会话 + 用消毒过的乐观现场（[optimistic]：净化 history + 本条用户消息）
@@ -277,7 +279,6 @@ internal class ChatSessionManager(
             )
         }
     }
-
     /**
      * 用户消息落库已迁 [ChatTimelineWriter.appendUser]（：本文件撞 300 行硬门，且该方法
      * 属「落库域」与 persistReply/persistRegenerate 同族）；开场白播种衔接 + ChatGPT 式分叉树挂链
@@ -286,7 +287,6 @@ internal class ChatSessionManager(
     private companion object {
         /** 「无会话」空时间线（共享不可变实例，避免每次切到空会话都新建两个空容器）。 */
         val emptyTimeline = SessionTimeline(emptyList(), emptyMap())
-
         /**
          * 驻留快照缓存容量。取 8 而非更大：缓存的意义只是「切壳瞬间有内容可占位」
          * （转场不等 DB 读），而切回任意会话都会异步读最新覆盖 ⇒ 命中率只需覆盖「来回切几个会话」的深度，
