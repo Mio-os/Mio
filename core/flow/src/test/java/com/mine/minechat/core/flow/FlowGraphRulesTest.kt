@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test
  * #65 装配期验证（M2 分支规则 + M3「最终输出」结构规则）+ 旧图归一化。
  * 引擎执行链的行为测试住 FlowEngineTest——本文件只管「装配期该拒什么」。
  */
-class FlowGraphValidatorTest {
+class FlowGraphRulesTest {
 
     private fun node(id: String, name: String = id) = FlowNode(id = id, name = name)
 
@@ -128,18 +128,22 @@ class FlowGraphValidatorTest {
     }
 
     @Test
-    fun `终局卡位置——定过之后不随节点移动`() {
-        val g = FlowGraph(
+    fun `特殊节点位置——定过之后不随节点移动`() {
+        val graph = FlowGraph(
             id = "f", name = "t",
             nodes = listOf(node("a").copy(y = 100f), node("b").copy(y = 300f)),
             edges = listOf(FlowEdge(FLOW_START, "a"), FlowEdge("a", "b"), FlowEdge("b", FLOW_END)),
         )
-        val fixed = FlowGraphNormalizer.ensureEndPosition(g)
-        assertTrue(fixed.endX != null && fixed.endY != null, "首次归一化应定死终局卡位置")
-        // 模拟用户把节点拖到别处：位置已定死，再归一化不得变化（用户裁定：特殊节点不许自己动）
+        val fixed = FlowGraphNormalizer.ensureSpecialPositions(graph)
+        assertTrue(fixed.startX != null && fixed.startY != null, "首次归一化应填起点卡坐标")
+        assertTrue(fixed.endX != null && fixed.endY != null, "首次归一化应定终局卡坐标")
+        // 模拟用户把节点拖到别处：特殊节点坐标已定死，再归一化不得变化
         val moved = fixed.copy(nodes = fixed.nodes.map { it.copy(y = it.y + 600f) })
-        assertEquals(fixed.endX, FlowGraphNormalizer.ensureEndPosition(moved).endX)
-        assertEquals(fixed.endY, FlowGraphNormalizer.ensureEndPosition(moved).endY)
+        val again = FlowGraphNormalizer.ensureSpecialPositions(moved)
+        assertEquals(fixed.startX, again.startX)
+        assertEquals(fixed.startY, again.startY)
+        assertEquals(fixed.endX, again.endX)
+        assertEquals(fixed.endY, again.endY)
     }
 
     @Test

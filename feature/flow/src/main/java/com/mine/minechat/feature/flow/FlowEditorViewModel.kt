@@ -64,6 +64,12 @@ class FlowEditorViewModel(
         g.copy(nodes = g.nodes.map { if (it.id == id) it.copy(x = x, y = y) else it })
     }
 
+    /** 拖动「用户输入」卡（特殊节点：系统永不自动改坐标，只有用户拖才动）。 */
+    fun moveStart(x: Float, y: Float) = mutate { it.copy(startX = x, startY = y) }
+
+    /** 拖动「最终输出」卡（同上）。 */
+    fun moveEnd(x: Float, y: Float) = mutate { it.copy(endX = x, endY = y) }
+
     /**
      * 端口拖线成边（无条件边为默认；标签/兜底由点边标签编辑）。自环与重复边拒收。
      * 终局语义（M3）：连到「最终输出」= 该节点唯一出口（旧的其它出边让位）；反向亦然——
@@ -111,8 +117,8 @@ class FlowEditorViewModel(
     fun removeEdge(edge: FlowEdge) = mutate { g -> g.copy(edges = g.edges.filterNot { it == edge }) }
 
     private fun mutate(block: (FlowGraph) -> FlowGraph) {
-        // 终局卡位置只「补一次」：定过即不变——用户删终局边也不自动补回（边只在载入时归一化）
-        _uiState.update { s -> s.copy(graph = FlowGraphNormalizer.ensureEndPosition(block(s.graph))) }
+        // 特殊节点位置只「补一次」：定过即不变——用户删终局边也不自动补回（边只在载入时归一化）
+        _uiState.update { s -> s.copy(graph = FlowGraphNormalizer.ensureSpecialPositions(block(s.graph))) }
         val graph = _uiState.value.graph
         if (graph.id.isNotBlank()) {
             viewModelScope.launch { flowRepo.save(graph) }

@@ -43,8 +43,18 @@ internal fun nodeBounds(node: FlowNode): Rect =
     Rect(node.x, node.y, node.x + FlowNodeW.value, node.y + FlowNodeH.value)
 
 /**
- * 「最终输出」卡位置（canvas dp）：归一化时定死在 payload（[FlowGraph.endX]/[FlowGraph.endY]），
- * **之后拖动任何节点都不会移动它**（用户裁定：特殊节点位置不许自己动）。未定过 = 兜底坐标。
+ * 「用户输入」卡位置（canvas dp）：存 payload（[FlowGraph.startX]/[FlowGraph.startY]），
+ * 系统永不自动改——只有用户拖它才变。未定过 = 兜底坐标。
+ */
+internal fun flowStartPos(graph: FlowGraph): Pair<Float, Float> {
+    val x = graph.startX
+    val y = graph.startY
+    return if (x != null && y != null) x to y else FlowStartPos
+}
+
+/**
+ * 「最终输出」卡位置（canvas dp）：存 payload（[FlowGraph.endX]/[FlowGraph.endY]），
+ * 首次按内容底部定一次，之后系统永不自动改——只有用户拖它才变。未定过 = 兜底坐标。
  */
 internal fun flowEndPos(graph: FlowGraph): Pair<Float, Float> {
     val x = graph.endX

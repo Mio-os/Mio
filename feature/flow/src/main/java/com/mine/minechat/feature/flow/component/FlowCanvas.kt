@@ -44,6 +44,8 @@ import com.mine.minechat.feature.flow.R
  * 坐标口径：[FlowNode.x]/[FlowNode.y] 为画布 dp；缩放/平移经 `graphicsLayer` 作用于整个内容层。
  * **在飞拖拽**：卡片按 [livePos]（落库坐标 + 拖拽增量）位移，连线锚点/标签胶囊共用同一函数——
  * 三处同口径，拖动时线随卡实时移动（此前锚点只读落库坐标 ⇒ 松手才对齐）。
+ * **特殊卡**（用户输入 / 最终输出）同样可拖：拖动中走 [specialDragDelta]，松手落库；
+ * 系统永不自动改它们的坐标（只有用户拖才动）。
  */
 @Composable
 internal fun FlowCanvas(
@@ -53,6 +55,8 @@ internal fun FlowCanvas(
     onEdgeTap: (FlowEdge) -> Unit,
     onAddNodeAt: (Float, Float) -> Unit,
     onMoveNode: (String, Float, Float) -> Unit,
+    onMoveStart: (Float, Float) -> Unit,
+    onMoveEnd: (Float, Float) -> Unit,
     onConnect: (String, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -63,6 +67,9 @@ internal fun FlowCanvas(
     var connectCursor by remember { mutableStateOf(Offset.Zero) } // 画布 dp
     var draggingId by remember { mutableStateOf<String?>(null) }
     var dragDelta by remember { mutableStateOf(Offset.Zero) } // 画布 dp
+    // 特殊卡拖拽（用户拖「用户输入」/「最终输出」——系统永不自动移动，只有用户拖才变）
+    var specialDragId by remember { mutableStateOf<String?>(null) }
+    var specialDragDelta by remember { mutableStateOf(Offset.Zero) }
 
     // ★ 手势块防陈旧（真机实证 2026-11-02）：pointerInput(node.id) 的 key 永不变 ⇒ 块捕获旧值；
     // rememberUpdatedState 让手势 lambda 永远取最新节点 / 最新图。
@@ -78,19 +85,28 @@ internal fun FlowCanvas(
     fun livePos(id: String): Offset? = currentGraph.nodes.firstOrNull { it.id == id }?.let { n ->
         if (draggingId == id) Offset(n.x + dragDelta.x, n.y + dragDelta.y) else Offset(n.x, n.y)
     }
+    /** 起点卡在飞位置（存 payload + 拖拽增量）。 */
+    fun startPos(): Offset = flowStartPos(currentGraph).let {
+        Offset(it.first, it.second).let { base -> if (specialDragId == FLOW_START) base + specialDragDelta else base }
+    }
+
+    /** 终点卡在飞位置。 */
+    fun endPos(): Offset = flowEndPos(currentGraph).let {
+        Offset(it.first, it.second).let { base -> if (specialDragId == FLOW_END) base + specialDragDelta else base }
+    }
     fun sourceAnchor(id: String): Offset = if (id == FLOW_START) {
-        Offset(FlowStartPos.first + FlowStartW.value / 2, FlowStartPos.second + FlowStartH.value)
+        startPos().let { Offset(it.x + FlowStartW.value / 2, it.y + FlowStartH.value) }
     } else {
         livePos(id)?.let { Offset(it.x + FlowNodeW.value / 2, it.y + FlowNodeH.value) } ?: Offset.Zero
     }
     fun targetAnchor(id: String): Offset = if (id == FLOW_END) {
-        flowEndPos(currentGraph).let { Offset(it.first + FlowEndW.value / 2, it.second) }
+        endPos().let { Offset(it.x + FlowEndW.value / 2, it.y) }
     } else {
         livePos(id)?.let { Offset(it.x + FlowNodeW.value / 2, it.y) } ?: Offset.Zero
     }
     fun finishConnect() {
         val from = connectFrom ?: return
-        dropTarget(currentGraph, from, connectCursor)?.let { onConnect(from, it) }
+        dropTarget(currentGraph, from, connectCursor, endPos())?.let { onConnect(from, it) }
         connectFrom = null
     }
 
@@ -102,7 +118,7 @@ internal fun FlowCanvas(
             .clipToBounds()
             .pointerInput(Unit) {
                 detectTransformGestures { _, panChange, zoom, _ ->
-                    if (connectFrom == null && draggingId == null) {
+                    if (connectFrom == null && draggingId == null && specialDragId == null) {
                         scale = (scale * zoom).coerceIn(0.5f, 2.5f)
                         pan += panChange
                     }
@@ -145,10 +161,23 @@ internal fun FlowCanvas(
                     )
                 },
                 label = stringResource(R.string.flow_start_label),
-                // 起终点卡：吞点击（不在卡底加节点）+ 吞拖拽（拖它们不许平移画布——位置恒定）
+                // 起点卡：可拖（只有用户拖才动，松手落库）；吞点击（不在卡底加节点）
                 modifier = Modifier
-                    .offset(FlowStartPos.first.dp, FlowStartPos.second.dp)
-                    .pointerInput(Unit) { detectDragGestures { change, _ -> change.consume() } }
+                    .offset(startPos().x.dp, startPos().y.dp)
+                    .pointerInput(Unit) {
+                        detectDragGestures(
+                            onDragStart = { specialDragId = FLOW_START; specialDragDelta = Offset.Zero },
+                            onDrag = { change, amount ->
+                                change.consume(); specialDragDelta += Offset(dpOf(amount.x), dpOf(amount.y))
+                            },
+                            onDragEnd = {
+                                val base = flowStartPos(currentGraph)
+                                onMoveStart(base.first + specialDragDelta.x, base.second + specialDragDelta.y)
+                                specialDragId = null; specialDragDelta = Offset.Zero
+                            },
+                            onDragCancel = { specialDragId = null; specialDragDelta = Offset.Zero },
+                        )
+                    }
                     .pointerInput(Unit) { detectTapGestures { } },
             )
             graph.nodes.forEach { node ->
@@ -194,12 +223,25 @@ internal fun FlowCanvas(
                     )
                 }
             }
-            val endPos = flowEndPos(currentGraph)
             FlowEndCard(
                 label = stringResource(R.string.flow_end_label),
+                // 终点卡：可拖（同上——系统永不自动移动，只有用户拖才变）
                 modifier = Modifier
-                    .offset(endPos.first.dp, endPos.second.dp)
-                    .pointerInput(Unit) { detectDragGestures { change, _ -> change.consume() } }
+                    .offset(endPos().x.dp, endPos().y.dp)
+                    .pointerInput(Unit) {
+                        detectDragGestures(
+                            onDragStart = { specialDragId = FLOW_END; specialDragDelta = Offset.Zero },
+                            onDrag = { change, amount ->
+                                change.consume(); specialDragDelta += Offset(dpOf(amount.x), dpOf(amount.y))
+                            },
+                            onDragEnd = {
+                                val base = flowEndPos(currentGraph)
+                                onMoveEnd(base.first + specialDragDelta.x, base.second + specialDragDelta.y)
+                                specialDragId = null; specialDragDelta = Offset.Zero
+                            },
+                            onDragCancel = { specialDragId = null; specialDragDelta = Offset.Zero },
+                        )
+                    }
                     .pointerInput(Unit) { detectTapGestures { } },
             )
             graph.edges.forEach { edge ->
@@ -221,13 +263,12 @@ internal fun FlowCanvas(
  * 拖线落点：入点热区优先（按「点」连线的直觉），节点卡体 / 终点卡体兜底（手指粗）。
  * 返回目标 id（节点 id 或 [FLOW_END]）；落空 = null。
  */
-private fun dropTarget(graph: FlowGraph, from: String, cursor: Offset): String? {
+private fun dropTarget(graph: FlowGraph, from: String, cursor: Offset, endPos: Offset): String? {
     val candidates = graph.nodes.filter { it.id != from }
     candidates.firstOrNull { portHit(it.x + FlowNodeW.value / 2, it.y, cursor) }?.let { return it.id }
-    val end = flowEndPos(graph)
-    if (portHit(end.first + FlowEndW.value / 2, end.second, cursor)) return FLOW_END
+    if (portHit(endPos.x + FlowEndW.value / 2, endPos.y, cursor)) return FLOW_END
     candidates.firstOrNull { nodeBounds(it).inflate(8f).contains(cursor) }?.let { return it.id }
-    val endRect = Rect(end.first, end.second, end.first + FlowEndW.value, end.second + FlowEndH.value).inflate(8f)
+    val endRect = Rect(endPos.x, endPos.y, endPos.x + FlowEndW.value, endPos.y + FlowEndH.value).inflate(8f)
     return if (endRect.contains(cursor)) FLOW_END else null
 }
 

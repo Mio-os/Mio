@@ -70,6 +70,8 @@ fun FlowEditorScreen(
                 onEdgeTap = { edgeTarget = it },
                 onAddNodeAt = { x, y -> nodeTarget = viewModel.addNodeAt(x, y) },
                 onMoveNode = viewModel::moveNode,
+                onMoveStart = viewModel::moveStart,
+                onMoveEnd = viewModel::moveEnd,
                 onConnect = viewModel::connect,
             )
             else -> FlowSettingsBody(
@@ -164,6 +166,8 @@ private fun FlowEditorScreenPreview() {
             onEdgeTap = {},
             onAddNodeAt = { _, _ -> },
             onMoveNode = { _, _, _ -> },
+            onMoveStart = { _, _ -> },
+            onMoveEnd = { _, _ -> },
             onConnect = { _, _ -> },
         )
     }
