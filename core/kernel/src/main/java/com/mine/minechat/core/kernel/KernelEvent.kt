@@ -15,6 +15,8 @@ sealed class KernelEvent {
     data class ThinkingDelta(override val sessionId: String, val text: String) : KernelEvent()
     data class ToolCallStarted(override val sessionId: String, val name: String, val arguments: String) : KernelEvent()
     data class ToolCallResult(override val sessionId: String, val name: String, val isError: Boolean, val result: String) : KernelEvent()
+    /** P8-3：失败也是内核事实——不管谁发起（UI/ADB/定时/goal），失败从事件流出去，消费者自主决定怎么展示。 */
+    data class TurnFailed(override val sessionId: String, val message: String) : KernelEvent()
     /** P6：完整 parts 快照（投影层据此渲染流式内容；与 ChatAgentPorts.onDelta 参数同款）。 */
     data class PartsSnapshot(override val sessionId: String, val parts: List<com.mine.minechat.core.model.ChatMessagePart>) : KernelEvent()
     data class StepEnded(override val sessionId: String, val step: Int) : KernelEvent()

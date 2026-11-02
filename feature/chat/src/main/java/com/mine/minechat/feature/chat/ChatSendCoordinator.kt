@@ -276,10 +276,11 @@ internal class ChatSendCoordinator(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                // 发送链路中途被删（会话行已不在 / 墓碑命中）等：撤回在飞态并按普通失败提示；
+                // 发送链路中途被删（会话行已不在 / 墓碑命中）等：撤回在飞态并上报失败事件；
                 // 不能让未捕获异常穿透到进程（原先 appendUser 的 FK 异常会直接崩 App）。
                 writer.remove(replyId)
-                errorEvents.tryEmit(generationErrorText(e))
+                // P8-3：错误走事件流（投影层订阅 → Snackbar）；coordinator 不再直接弹提示
+                progress.onTurnFailed(generationErrorText(e))
             }
         }
     }

@@ -271,7 +271,6 @@ class AgentKernel<I>(
         override fun onTurnStart(turn: Int) = report(turn, 0)
 
         override fun onStepStart(turn: Int, step: Int) = report(turn, step)
-
         override fun onStepEnd(turn: Int, step: Int) = report(turn, step)
         override fun onTools(turn: Int, step: Int, count: Int) = report(turn, step)
         override fun onResult(messageId: String?) {
@@ -285,6 +284,7 @@ class AgentKernel<I>(
         override fun onToolCallStart(name: String, arguments: String) { _events.tryEmit(KernelEvent.ToolCallStarted(sessionId, name, arguments)) }
         override fun onToolCallResult(name: String, isError: Boolean, result: String) { _events.tryEmit(KernelEvent.ToolCallResult(sessionId, name, isError, result)) }
         override fun onPartsSnapshot(parts: List<com.mine.minechat.core.model.ChatMessagePart>) { _events.tryEmit(KernelEvent.PartsSnapshot(sessionId, parts)) }
+        override fun onTurnFailed(message: String) { _events.tryEmit(KernelEvent.TurnFailed(sessionId, message)) }
         private fun report(turn: Int, step: Int) {
             synchronized(lock) {
                 val rec = records[runId] ?: return

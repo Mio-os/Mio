@@ -86,7 +86,7 @@ internal class ChatGenerationHost(
     /** 在飞生成注册表（键 = [LiveGeneration.replyId] 令牌）；唯一写者是 [writer]。 */
     private val _live = MutableStateFlow<Map<String, LiveGeneration>>(emptyMap())
 
-    private val _errorEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    internal val _errorEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val errorEvents: SharedFlow<String> = _errorEvents.asSharedFlow()
 
     private val _noticeEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)

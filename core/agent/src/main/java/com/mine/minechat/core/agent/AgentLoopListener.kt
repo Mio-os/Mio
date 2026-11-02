@@ -49,6 +49,9 @@ interface AgentLoopListener {
     /** P6：完整 parts 快照（与 onDelta 参数同款；投影层据此渲染流式内容）。 */
     fun onPartsSnapshot(parts: List<com.mine.minechat.core.model.ChatMessagePart>) {}
 
+    /** P8-3：失败上报（caller 的 catch 调这里；内核转发 TurnFailed 事件——消费者自主展示）。 */
+    fun onTurnFailed(message: String) {}
+
     companion object {
         /** 无监听（默认）。 */
         val None: AgentLoopListener = object : AgentLoopListener {}

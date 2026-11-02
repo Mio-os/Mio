@@ -145,6 +145,6 @@ internal fun ChatGenerationHost.wireKernelFacade() {
     }
     turnKernel.getTimelineFn = { sid -> messageRepo.getTimeline(sid).messages }
     turnKernel.updateSessionConfigFn = { sid, t -> sessionRepo.updateConfig(sid, t) }
-    // P6 投影层：订阅内核事件 → 更新 writer 在飞态（所有来源的流式渲染都经过这里）
-    KernelEventProjection(turnKernel, writer, scope)
+    // P6 投影层：订阅内核事件 → 更新 writer 在飞态 + 展示失败（所有来源的流式渲染/错误回音都经过这里）
+    KernelEventProjection(turnKernel, writer, _errorEvents, scope)
 }

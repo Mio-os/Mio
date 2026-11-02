@@ -125,8 +125,10 @@ internal class ChatProgrammaticTurns(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            // 程序化轮没有可回的页面：失败只留日志（子代理/定时器各自的终局语义在别处）
+            // P8-3：程序化轮失败也走事件流（投影层订阅 → Snackbar）——不再静默吞掉；
+            // 子代理/定时器各自的终局语义不受影响（它们各自还监听 run 终态）。
             MineLog.w(TAG, "[programmatic] $sessionId 生成失败：${e.message}")
+            listener.onTurnFailed(generationErrorText(e))
         } finally {
             // 取消/失败时清掉可能残留的在飞态（成功路径已由 persistReply 摘除，幂等）
             if (!persisted) writer.remove(replyId)

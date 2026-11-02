@@ -73,6 +73,7 @@ class KernelDebugReceiver : BroadcastReceiver() {
                 is KernelEvent.ToolCallResult -> Log.i(TAG, "  🔧 [$sid] RESULT: ${event.name} err=${event.isError} ${event.result.take(80)}")
                 is KernelEvent.StepEnded -> Log.i(TAG, "  ⬆️ [$sid] STEP_${event.step}_END")
                 is KernelEvent.TurnEnded -> Log.i(TAG, "🏁 [$sid] TURN_END messageId=${event.messageId}")
+                is KernelEvent.TurnFailed -> Log.i(TAG, "❌ [$sid] TURN_FAILED ${event.message.take(60)}")
                 is KernelEvent.PartsSnapshot -> {} // 高频快照（每 delta 一次），不打日志防刷屏
             }
         }
