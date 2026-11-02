@@ -32,6 +32,20 @@ interface AgentLoopListener {
     /** 终局产物：助手消息的 DB id（外部调用方据此查库取内容；内核把它写进 RunRecord）。 */
     fun onResult(messageId: String?) {}
 
+    // ---- P7 Phase B：流式事件（内核转发到 Flow<KernelEvent>） ----
+
+    /** 流式文本增量。 */
+    fun onTextDelta(text: String) {}
+
+    /** 流式思考增量。 */
+    fun onThinkingDelta(text: String) {}
+
+    /** 工具调用开始。 */
+    fun onToolCallStart(name: String, arguments: String) {}
+
+    /** 工具调用返回。 */
+    fun onToolCallResult(name: String, isError: Boolean, result: String) {}
+
     companion object {
         /** 无监听（默认）。 */
         val None: AgentLoopListener = object : AgentLoopListener {}

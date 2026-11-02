@@ -1,0 +1,20 @@
+package com.mine.minechat.core.kernel
+
+/**
+ * P7 Phase B：内核事件流——外部消费方订阅 `kernel.events()` 拿到的流式事件。
+ *
+ * 与 UI 的 onDelta 回调**并存不干扰**：UI 走 ChatTimelineWriter（合并/在飞态/落屏），
+ * 外部走本事件流（纯转发，无 UI 耦合）。同一份数据，两条消费路径。
+ */
+sealed class KernelEvent {
+    abstract val sessionId: String
+
+    data class TurnStarted(override val sessionId: String, val runId: RunId) : KernelEvent()
+    data class StepStarted(override val sessionId: String, val step: Int) : KernelEvent()
+    data class TextDelta(override val sessionId: String, val text: String) : KernelEvent()
+    data class ThinkingDelta(override val sessionId: String, val text: String) : KernelEvent()
+    data class ToolCallStarted(override val sessionId: String, val name: String, val arguments: String) : KernelEvent()
+    data class ToolCallResult(override val sessionId: String, val name: String, val isError: Boolean, val result: String) : KernelEvent()
+    data class StepEnded(override val sessionId: String, val step: Int) : KernelEvent()
+    data class TurnEnded(override val sessionId: String, val runId: RunId, val reason: String, val messageId: String?) : KernelEvent()
+}

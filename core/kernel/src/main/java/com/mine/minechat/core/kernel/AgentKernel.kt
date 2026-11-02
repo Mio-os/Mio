@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
@@ -45,6 +46,10 @@ class AgentKernel<I>(
     /** P5：会话级目标（per-session，跨 run 存活）。 */
     private val goals = ConcurrentHashMap<String, com.mine.minechat.core.model.Goal>()
     private var recovered = false
+
+    /** P7 Phase B：内核事件流（无订阅者时静默丢弃——外部消费方可选订阅）。 */
+    private val _events = kotlinx.coroutines.flow.MutableSharedFlow<KernelEvent>(extraBufferCapacity = 128)
+    val events: kotlinx.coroutines.flow.SharedFlow<KernelEvent> = _events.asSharedFlow()
 
     override fun inboxFor(sessionId: String): com.mine.minechat.core.agent.SessionInbox =
         inboxes.getOrPut(sessionId) {
@@ -267,6 +272,11 @@ class AgentKernel<I>(
                 records[runId]?.let { records[runId] = it.copy(resultMessageId = messageId) }
             }
         }
+        // P7 Phase B：流式事件 → SharedFlow
+        override fun onTextDelta(text: String) { _events.tryEmit(KernelEvent.TextDelta(sessionId, text)) }
+        override fun onThinkingDelta(text: String) { _events.tryEmit(KernelEvent.ThinkingDelta(sessionId, text)) }
+        override fun onToolCallStart(name: String, arguments: String) { _events.tryEmit(KernelEvent.ToolCallStarted(sessionId, name, arguments)) }
+        override fun onToolCallResult(name: String, isError: Boolean, result: String) { _events.tryEmit(KernelEvent.ToolCallResult(sessionId, name, isError, result)) }
 
         private fun report(turn: Int, step: Int) {
             synchronized(lock) {

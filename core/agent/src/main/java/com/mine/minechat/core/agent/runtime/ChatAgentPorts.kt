@@ -63,6 +63,9 @@ class ChatAgentPorts(
         List<ChatMessagePart>, String?, TokenUsage?, TokenUsage?, GenerationStats?, Long, Long,
     ) -> Unit,
     private val startedAt: Long,
+    /** P7 Phase B：流式事件上报口（内核转发到 Flow<KernelEvent>）；默认零成本。 */
+    private val streamListener: com.mine.minechat.core.agent.AgentLoopListener =
+        com.mine.minechat.core.agent.AgentLoopListener.None,
 ) : AgentPorts<List<ChatMessagePart>> {
 
     /** 组装产物：采样快照 + 扁平消息表（运行时只用这两个）。 */
@@ -142,6 +145,7 @@ class ChatAgentPorts(
                     sawRoundContent = true
                     appendPart(parts, ChatMessagePart.Thinking(event.text, createdAt = System.currentTimeMillis()))
                     onDelta(parts.toList())
+                    streamListener.onThinkingDelta(event.text)
                 }
                 is ChatStreamEvent.TextDelta -> {
                     markStreamStarted()
@@ -149,6 +153,7 @@ class ChatAgentPorts(
                     roundTexts.add(event.text)
                     appendPart(parts, ChatMessagePart.Text(event.text))
                     onDelta(parts.toList())
+                    streamListener.onTextDelta(event.text)
                 }
                 is ChatStreamEvent.ToolCallStart -> {
                     markStreamStarted()
@@ -156,6 +161,7 @@ class ChatAgentPorts(
                     closeOpenThinking(parts)
                     parts.add(ChatMessagePart.Tool(event.name, running = true))
                     onDelta(parts.toList())
+                    streamListener.onToolCallStart(event.name, "")
                 }
                 is ChatStreamEvent.ToolCalls -> toolCalls.addAll(event.calls)
                 is ChatStreamEvent.NativeBlockReceived -> {

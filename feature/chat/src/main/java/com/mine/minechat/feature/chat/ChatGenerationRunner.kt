@@ -127,6 +127,7 @@ internal class ChatGenerationRunner(
             onRoundAwaiting = onRoundAwaiting,
             persist = persist,
             startedAt = startedAt,
+            streamListener = listener, // P7 Phase B：流式事件转发给内核
         )
         val loop = AgentLoop(
             ports = ports,
