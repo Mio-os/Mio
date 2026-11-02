@@ -1,3 +1,9 @@
+## 2026-11-02 · D15 节点上下文配方（#65，用户扩展 + 业界对拍 Dify/n8n/LangGraph）
+
+- **用户提案四要素**：历史来源（原会话 / 某节点协作之后——含工具与输出）、历史范围（最近K / 全量）、提示词档（系统提示词 / 预设注入）、节点输入（自定义 / 引用宏）；每节点跑完注册宏（`node.名称.fullhistory` / `node.名称.output`）。
+- **业界对拍（docs.dify.ai 实抓）**：用户直觉全在主流——Dify LLM 节点四槽配方（SYSTEM 提示词 + CONTEXT 上下文变量 + MEMORY 记忆窗口 + QUERY 输入，`{{variable}}` 双花括号引用工作流变量）；n8n AI Agent（Memory 窗口 + 表达式引用节点产出）；LangGraph（共享 message state 累加）。
+- **落定 D15 五槽**：提示词档（SYSTEM/PRESET）+ 历史来源（NONE/SESSION/**NODE:X 协作转录**——Dify 没有的原创扩展，Agent 协作事件流文本化）+ 历史范围（RECENT(K)/FULL，仅 SESSION）+ 输入消息（UPSTREAM 默认/CUSTOM 自定义+宏）；**宏三件** = `{{node.<名>.output}}` / `{{node.<名>.fullhistory}}` / `{{flow.input}}`（无历史节点引用户问题）。组装序 = 提示词宏展开 → 历史段 → 输入消息。纯设计钉死，零代码改动。
+
 ## 2026-11-02 · D14 产出登记簿 + 宏引用（#65，用户拍板「递归传递」）：任意节点可引用任何已执行节点的产出
 
 - **用户提案**：第一个节点运行后，后续节点都能调用其输出——数据流从边上解耦（边管执行顺序，数据按名可取）。对齐 ADK 2.0 状态模型（节点产出写 session state、下游按键取用，`Context.setOutput`/stateSchema）。
