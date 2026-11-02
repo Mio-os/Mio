@@ -2,6 +2,8 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+    // P7 Phase D：AppFunctions KSP 编译器（跨 app 发现与调用内核）
+    alias(libs.plugins.kotlin.ksp)
     // Baseline Profile 消费方插件（2026-10-05 激活）：注册 baselineProfile 依赖配置 + 把生成模块
     // 产物并进 release 的 art profile 合并链（与 src/main/baseline-prof.txt 种子取并集）
     alias(libs.plugins.baselineprofile)
@@ -121,6 +123,8 @@ androidComponents {
 dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:domain"))
+    implementation(project(":core:kernel"))
+    implementation(project(":core:agent"))
     implementation(project(":core:repository"))
     implementation(project(":core:tools"))
     implementation(project(":core:knowledge"))
@@ -181,6 +185,9 @@ dependencies {
     implementation(libs.koin.core)
     implementation(libs.koin.android)
     implementation(libs.koin.compose)
+    // P7 Phase D：AppFunctions（跨 app 发现与调用内核）
+    implementation(libs.androidx.appfunctions)
+    ksp(libs.androidx.appfunctions.compiler)
 
     debugImplementation(libs.androidx.ui.tooling)
     testImplementation(libs.junit.jupiter.api)

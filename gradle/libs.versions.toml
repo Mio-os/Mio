@@ -92,6 +92,8 @@ robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "
 # JUnit5 平台要跑 JUnit4 测试（Robolectric 只有 JUnit4 runner）⇒ 必须挂 vintage 引擎；
 # 版本与 junitPlatform 同源，避免平台/引擎代际错配
 junit-vintage-engine = { group = "org.junit.vintage", name = "junit-vintage-engine", version.ref = "junitPlatform" }
+androidx-appfunctions = { group = "androidx.appfunctions", name = "appfunctions", version = "1.0.0-beta01" }
+androidx-appfunctions-compiler = { group = "androidx.appfunctions", name = "appfunctions-compiler", version = "1.0.0-beta01" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

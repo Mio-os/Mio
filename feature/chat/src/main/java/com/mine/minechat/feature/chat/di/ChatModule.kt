@@ -62,6 +62,10 @@ val chatModule = module {
             override fun set(sessionId: String, goal: com.mine.minechat.core.model.Goal?) = access(sessionId).set(sessionId, goal)
         }
     }
+    // P7 Phase D：内核单例注册（AppFunctions 经 Koin 取内核，不需要 import feature:chat）
+    single<com.mine.minechat.core.kernel.AgentKernel<com.mine.minechat.core.kernel.TurnJob>> {
+        get<ChatGenerationHost>().turnKernel
+    }
     // 任意会话一轮生成（子代理真会话化 A）：实现住本模块，消费方 core:tools 只认 domain 接口。
     // ToolCatalog/ToolDispatcher 用 lazy（ToolCatalog 装配期会取 AgentToolDeps → 本服务，构造环在此断开）。
     single<SessionTurnService> {
