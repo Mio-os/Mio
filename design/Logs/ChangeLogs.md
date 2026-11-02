@@ -1,4 +1,11 @@
+## 2026-11-02 · P6 投影第四刀：onDelta 回调退役（流式渲染完全事件流驱动）
+
+- **`a11d825b`**：`generateWithWriter` 的 onDelta 置空——流式 parts 更新走 `KernelEventProjection`（订阅 kernel.events 的 PartsSnapshot → writer.updateParts），不依赖 caller 设置回调。onFirstToken/onRoundAwaiting 保留（低频生命周期事件，spinner 精确开关）。
+- **验收**：真机（Android 16）ADB 发送 + UI 发送观感一致（用户确认），投影层独立驱动流式正常。
+- **P6 当前完成度**：四刀落定（可见性守卫去除 / generateWithWriter 统一 / 事件流补全+投影层+压缩下沉 / onDelta 退役）；遗留 = 步骤 E（ChatSendCoordinator 改 TurnRequest）+ ChatUiState 完全派生。
+
 ## 2026-11-02 · P7 引擎化四相 + P6 投影三刀 + 内核查询口 + Debug 广播
+
 
 - **P7 Phase A（输入变数据）**：`TurnRequest(sessionId, input, source, modelOverride)` 纯数据 + `TurnExecutor`；内核 `submit(TurnRequest)` 走 turnExecutor → ChatProgrammaticTurns（不传闭包）。
 - **P7 Phase B（输出变事件流）**：`KernelEvent` 8 种（TurnStarted/StepStarted/TextDelta/ThinkingDelta/ToolCallStarted/ToolCallResult/StepEnded/TurnEnded）+ `kernel.events: SharedFlow`；ChatAgentPorts 每 SSE delta 转发到 streamListener → RunProgress → SharedFlow。
