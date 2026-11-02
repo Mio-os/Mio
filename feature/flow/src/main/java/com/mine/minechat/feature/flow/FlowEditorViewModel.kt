@@ -111,7 +111,8 @@ class FlowEditorViewModel(
     fun removeEdge(edge: FlowEdge) = mutate { g -> g.copy(edges = g.edges.filterNot { it == edge }) }
 
     private fun mutate(block: (FlowGraph) -> FlowGraph) {
-        _uiState.update { s -> s.copy(graph = block(s.graph)) }
+        // 终局卡位置只「补一次」：定过即不变——用户删终局边也不自动补回（边只在载入时归一化）
+        _uiState.update { s -> s.copy(graph = FlowGraphNormalizer.ensureEndPosition(block(s.graph))) }
         val graph = _uiState.value.graph
         if (graph.id.isNotBlank()) {
             viewModelScope.launch { flowRepo.save(graph) }

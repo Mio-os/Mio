@@ -64,4 +64,11 @@ data class FlowGraph(
     val description: String = "",
     val nodes: List<FlowNode> = emptyList(),
     val edges: List<FlowEdge> = emptyList(),
+    /**
+     * 「最终输出」伪节点位置（画布 dp）：首次归一化时按内容底部算一次并**定死**
+     * （2026-11-03 用户裁定：特殊节点位置永不自己动——拖动任何节点都不许让它跟着跳）。
+     * null = 尚未定过（空图/老图），画布用兜底坐标。
+     */
+    val endX: Float? = null,
+    val endY: Float? = null,
 )

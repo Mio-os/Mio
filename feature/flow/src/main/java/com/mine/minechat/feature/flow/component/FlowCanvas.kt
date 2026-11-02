@@ -1,6 +1,5 @@
 package com.mine.minechat.feature.flow.component
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -18,10 +17,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -99,6 +97,9 @@ internal fun FlowCanvas(
     Box(
         modifier = modifier
             .fillMaxSize()
+            // 画布视口自裁（2026-11-03 真机：内容出屏后从透明的设置页底下透出来——
+            // 翻页器只裁视口不裁单页，靠它兜不住）
+            .clipToBounds()
             .pointerInput(Unit) {
                 detectTransformGestures { _, panChange, zoom, _ ->
                     if (connectFrom == null && draggingId == null) {
@@ -127,7 +128,8 @@ internal fun FlowCanvas(
         Box(
             Modifier
                 .fillMaxSize()
-                .graphicsLayer(scaleX = scale, scaleY = scale, translationX = pan.x, translationY = pan.y),
+                // clip = true：缩放/平移后的内容层也按视口裁（与 clipToBounds 双保险）
+                .graphicsLayer(scaleX = scale, scaleY = scale, translationX = pan.x, translationY = pan.y, clip = true),
         ) {
             EdgeLayer(currentGraph, connectFrom, connectCursor, ::sourceAnchor, ::targetAnchor)
             FlowStartCard(
@@ -142,9 +144,10 @@ internal fun FlowCanvas(
                     )
                 },
                 label = stringResource(R.string.flow_start_label),
-                // 空点击吞掉：点卡体不应在卡片底下加节点
+                // 起终点卡：吞点击（不在卡底加节点）+ 吞拖拽（拖它们不许平移画布——位置恒定）
                 modifier = Modifier
                     .offset(FlowStartPos.first.dp, FlowStartPos.second.dp)
+                    .pointerInput(Unit) { detectDragGestures { change, _ -> change.consume() } }
                     .pointerInput(Unit) { detectTapGestures { } },
             )
             graph.nodes.forEach { node ->
@@ -195,6 +198,7 @@ internal fun FlowCanvas(
                 label = stringResource(R.string.flow_end_label),
                 modifier = Modifier
                     .offset(endPos.first.dp, endPos.second.dp)
+                    .pointerInput(Unit) { detectDragGestures { change, _ -> change.consume() } }
                     .pointerInput(Unit) { detectTapGestures { } },
             )
             graph.edges.forEach { edge ->
@@ -230,59 +234,3 @@ private fun dropTarget(graph: FlowGraph, from: String, cursor: Offset): String? 
 private fun portHit(cx: Float, cy: Float, point: Offset): Boolean =
     (point - Offset(cx, cy)).getDistance() <= PortHitRadius
 
-/** 边绘制层：底出点 → 顶入点三次贝塞尔 + 箭头；连接预览 = 虚线跟手。 */
-@Composable
-private fun EdgeLayer(
-    graph: FlowGraph,
-    connectFrom: String?,
-    connectCursor: Offset,
-    sourceAnchor: (String) -> Offset,
-    targetAnchor: (String) -> Offset,
-) {
-    val lineColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val activeColor = MaterialTheme.colorScheme.primary
-    Canvas(Modifier.fillMaxSize()) {
-        val d = density
-        fun px(v: Float) = v * d
-        graph.edges.forEach { edge ->
-            if (edge.to != FLOW_END && graph.nodes.none { it.id == edge.to }) return@forEach
-            val from = sourceAnchor(edge.from)
-            val to = targetAnchor(edge.to)
-            val color = if (edge.route.isNotBlank()) activeColor else lineColor
-            drawPath(
-                color = color,
-                path = androidx.compose.ui.graphics.Path().apply {
-                    moveTo(px(from.x), px(from.y))
-                    cubicTo(
-                        px(from.x), px(from.y + 40), px(to.x), px(to.y - 40),
-                        px(to.x), px(to.y),
-                    )
-                },
-                style = Stroke(width = 2f * d),
-            )
-            drawPath(
-                color = color,
-                path = androidx.compose.ui.graphics.Path().apply {
-                    moveTo(px(to.x), px(to.y))
-                    lineTo(px(to.x - 5f), px(to.y - 9f))
-                    lineTo(px(to.x + 5f), px(to.y - 9f))
-                    close()
-                },
-            )
-        }
-        if (connectFrom != null) {
-            val from = sourceAnchor(connectFrom!!)
-            drawPath(
-                color = activeColor,
-                path = androidx.compose.ui.graphics.Path().apply {
-                    moveTo(px(from.x), px(from.y))
-                    cubicTo(
-                        px(from.x), px(from.y + 40), px(connectCursor.x), px(connectCursor.y - 40),
-                        px(connectCursor.x), px(connectCursor.y),
-                    )
-                },
-                style = Stroke(width = 2f * d, pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f))),
-            )
-        }
-    }
-}

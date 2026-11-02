@@ -128,6 +128,21 @@ class FlowGraphValidatorTest {
     }
 
     @Test
+    fun `终局卡位置——定过之后不随节点移动`() {
+        val g = FlowGraph(
+            id = "f", name = "t",
+            nodes = listOf(node("a").copy(y = 100f), node("b").copy(y = 300f)),
+            edges = listOf(FlowEdge(FLOW_START, "a"), FlowEdge("a", "b"), FlowEdge("b", FLOW_END)),
+        )
+        val fixed = FlowGraphNormalizer.ensureEndPosition(g)
+        assertTrue(fixed.endX != null && fixed.endY != null, "首次归一化应定死终局卡位置")
+        // 模拟用户把节点拖到别处：位置已定死，再归一化不得变化（用户裁定：特殊节点不许自己动）
+        val moved = fixed.copy(nodes = fixed.nodes.map { it.copy(y = it.y + 600f) })
+        assertEquals(fixed.endX, FlowGraphNormalizer.ensureEndPosition(moved).endX)
+        assertEquals(fixed.endY, FlowGraphNormalizer.ensureEndPosition(moved).endY)
+    }
+
+    @Test
     fun `旧图归一化——补终局边后通过验证且幂等`() {
         val legacy = FlowGraph(
             id = "f", name = "旧图",

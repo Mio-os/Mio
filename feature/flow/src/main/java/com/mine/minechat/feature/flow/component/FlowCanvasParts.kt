@@ -43,13 +43,13 @@ internal fun nodeBounds(node: FlowNode): Rect =
     Rect(node.x, node.y, node.x + FlowNodeW.value, node.y + FlowNodeH.value)
 
 /**
- * 「最终输出」伪节点位置（canvas dp）：恒在起点列、内容最下方 + 96dp。
- * 拖动中用已落库坐标（不跳），松手后卡片贴底重排——不用用户手动摆终局卡。
+ * 「最终输出」卡位置（canvas dp）：归一化时定死在 payload（[FlowGraph.endX]/[FlowGraph.endY]），
+ * **之后拖动任何节点都不会移动它**（用户裁定：特殊节点位置不许自己动）。未定过 = 兜底坐标。
  */
 internal fun flowEndPos(graph: FlowGraph): Pair<Float, Float> {
-    val contentBottom = graph.nodes.maxOfOrNull { it.y + FlowNodeH.value }
-        ?: (FlowStartPos.second + FlowStartH.value)
-    return FlowStartPos.first to maxOf(contentBottom, FlowStartPos.second + FlowStartH.value) + 96f
+    val x = graph.endX
+    val y = graph.endY
+    return if (x != null && y != null) x to y else FlowStartPos.first to (FlowStartPos.second + 320f)
 }
 
 /**
