@@ -26,7 +26,6 @@ import com.mine.minechat.core.model.FLOW_START
 import com.mine.minechat.core.model.FlowEdge
 import com.mine.minechat.core.model.FlowGraph
 import com.mine.minechat.core.model.FlowNode
-import com.mine.minechat.core.model.FlowNodeType
 import com.mine.minechat.feature.flow.component.FlowCanvas
 import com.mine.minechat.feature.flow.component.FlowEdgeDialog
 import com.mine.minechat.feature.flow.component.FlowNodeDialog
@@ -66,7 +65,6 @@ fun FlowEditorScreen(
         when (page) {
             0 -> FlowCanvas(
                 graph = uiState.graph,
-                tools = uiState.availableTools,
                 onNodeTap = { nodeTarget = it },
                 onNodeLongPress = { deleteNode = it },
                 onEdgeTap = { edgeTarget = it },
@@ -86,7 +84,6 @@ fun FlowEditorScreen(
     nodeTarget?.let { target ->
         FlowNodeDialog(
             initial = target,
-            tools = uiState.availableTools,
             onDismiss = { nodeTarget = null },
             onConfirm = { viewModel.upsertNode(it); nodeTarget = null },
         )
@@ -154,15 +151,14 @@ private fun FlowEditorScreenPreview() {
             graph = FlowGraph(
                 id = "f1", name = "资料整理",
                 nodes = listOf(
-                    FlowNode(id = "n1", name = "抽取要点", x = 80f, y = 180f),
-                    FlowNode(id = "n2", name = "写入记忆", type = FlowNodeType.TOOL, toolName = "memory_write", x = 80f, y = 360f),
+                    FlowNode(id = "n1", name = "抽取要点", x = 80f, y = 180f, prompt = "提炼成事实"),
+                    FlowNode(id = "n2", name = "终答", x = 80f, y = 360f, history = com.mine.minechat.core.model.FlowHistory.FULL),
                 ),
                 edges = listOf(
                     FlowEdge(from = FLOW_START, to = "n1"),
-                    FlowEdge(from = "n1", to = "n2", kind = com.mine.minechat.core.model.FlowEdgeKind.TAG, tag = "够了"),
+                    FlowEdge(from = "n1", to = "n2"),
                 ),
             ),
-            tools = emptyList(),
             onNodeTap = {},
             onNodeLongPress = {},
             onEdgeTap = {},

@@ -51,6 +51,11 @@ object SessionEventTypes {
     const val ASSISTANT_MESSAGE = "assistant/message"
     const val TOOL_CALL = "tool/call"
     const val TOOL_RESULT = "tool/result"
+
+    // #65 流程编排 M1：节点级事件（信封式加 type，旧日志读端忽略未知——重放/审计通道）
+    const val NODE_START = "node/start"
+    const val NODE_END = "node/end"
+    const val NODE_OUTPUT = "node/output"
 }
 
 /** `turn/end` 的终局原因：三条出口都要发，漏一条就会在重放里出现「无终局的回合」。 */

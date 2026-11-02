@@ -20,5 +20,9 @@ sealed class KernelEvent {
     /** P6：完整 parts 快照（投影层据此渲染流式内容；与 ChatAgentPorts.onDelta 参数同款）。 */
     data class PartsSnapshot(override val sessionId: String, val parts: List<com.mine.minechat.core.model.ChatMessagePart>) : KernelEvent()
     data class StepEnded(override val sessionId: String, val step: Int) : KernelEvent()
+    /** #65 M1：流程节点开始（名称 = 节点名；进度投影消费）。 */
+    data class NodeStarted(override val sessionId: String, val name: String) : KernelEvent()
+    /** #65 M1：流程节点收口（产出已登记，沿链传给下游）。 */
+    data class NodeEnded(override val sessionId: String, val name: String) : KernelEvent()
     data class TurnEnded(override val sessionId: String, val runId: RunId, val reason: String, val messageId: String?) : KernelEvent()
 }

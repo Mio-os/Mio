@@ -90,10 +90,10 @@ internal class ChatGenerationRunner(
         /** P8 订阅：每步现读整个会话行的取值口——中途改模型/注入模式/采样/工具下一步立刻生效；null = 冻结模式（测试/headless）。 */
         sessionRefresher: (suspend () -> ChatSession?)? = null,
     ) {
-        // #65 M0 守卫：FLOW 可选可存但引擎未接（M1）——可读错误回绝，绝不静默跑自由模式。
-        // 错误沿两路 catch 上报 TurnFailed 事件（谁发起都有回音）；P8 逐请求刷新在 M1 接引擎时一并覆盖。
+        // #65 M1：FLOW 引擎已接（外部/AppFunctions/headless 经 kernel directExecutor 分派 FlowTurnService）；
+        // UI 主路径（本闭包链）分派 = M2——此处守卫防 UI 发送静默跑成自由模式，文案给准确出路。
         if ((sessionConfig ?: SessionConfig()).runMode == com.mine.minechat.core.model.RunMode.FLOW) {
-            error("流程模式引擎未接入（M1 施工中）；请在配置区「执行模式」切回自由模式。")
+            error("流程模式暂不支持从聊天页直接发送（M2 接入）；可经 AppFunctions/ADB 触发，或先在配置区切回自由模式。")
         }
         val modelId = resolveModelId(scope, sessionModelId, assistant)
         if (modelId.isBlank()) error("尚未选择模型，请先在输入栏或「模型」页选一个模型。")

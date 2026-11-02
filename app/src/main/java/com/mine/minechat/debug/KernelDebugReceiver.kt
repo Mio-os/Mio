@@ -74,6 +74,8 @@ class KernelDebugReceiver : BroadcastReceiver() {
                 is KernelEvent.StepEnded -> Log.i(TAG, "  ⬆️ [$sid] STEP_${event.step}_END")
                 is KernelEvent.TurnEnded -> Log.i(TAG, "🏁 [$sid] TURN_END messageId=${event.messageId}")
                 is KernelEvent.TurnFailed -> Log.i(TAG, "❌ [$sid] TURN_FAILED ${event.message.take(60)}")
+                is KernelEvent.NodeStarted -> Log.i(TAG, "  🔷 [$sid] NODE_START ${event.name}")
+                is KernelEvent.NodeEnded -> Log.i(TAG, "  🔶 [$sid] NODE_END ${event.name}")
                 is KernelEvent.PartsSnapshot -> {} // 高频快照（每 delta 一次），不打日志防刷屏
             }
         }

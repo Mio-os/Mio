@@ -1,3 +1,13 @@
+## 2026-11-02 · #65 M1 落地：流程引擎最小闭环（core:flow + 直执行分派 + 模型瘦身）——全量门禁绿
+
+- **新模块 `core:flow`**（纯 JVM，依赖 model+agent）：`FlowGraphValidator`（空图/端点/环/孤岛/出度≤1/START 唯一入口，fail-closed 可读）+ `FlowEngine`（链调度 + **传递统一律**〔上游收口=下游信物，START 传用户输入〕+ **登记簿**〔D14：节点名→产出〕+ **flow 宏** `{{node.X.output}}`/`{{flow.input}}`〔未命中原样保留〕+ 节点事件 + isFinal 判定；协作执行/历史取段 = 注入接口，引擎只管图）。
+- **kernel 直执行口**：`AgentKernel.directExecutor`（submit(TurnRequest) 优先直调）；`wireKernelFacade` 按会话 `runMode` 分派 **FLOW→FlowTurnService / FREE→programmaticTurns**（D5：只认显式 runMode）。⚠ DirectTurnPorts 形式壳仍在（TurnJob 包装未拆）——彻底拆壳 = P7 收尾另账，如实记档。
+- **FlowTurnService（feature:chat）**：resolve 会话/助手/图（未绑定/死引用/模型缺失 = 可读失败 onTurnFailed）→ **用户输入 run 开始即落库**（D13）→ 引擎链跑 → **终节点 appendAssistant 一条**（中间节点 persist no-op 不进树，D11/D13 落库模型兑现）；节点协作 = **伪 assistant**（systemPrompt = 节点提示词，SIMPLE 语义）复用 ChatGenerationRunner 全套管线（多步工具循环/四闸/流式/梯度重试——工具由模型自主调用、会话勾组门控 D13）；历史按策略取（NONE 空 / RECENT(k)=链尾 2k 条 / FULL）；节点协作冻结配置（sessionRefresher=null，热切换 M2）。
+- **模型瘦身（D13/D15）**：FlowNode 删 type/modelOverride/toolName/routes → 五槽（prompt/history 三档/recentTurns/input 输入槽）；FlowEdge 删 kind/tag 纯顺序边；x/y 画布坐标（M4）。UI 全适配：节点弹窗五槽化、边弹窗 from/to 双选、画布副题/边标签简化、VM 删工具目录注入。
+- **事件链**：AgentLoopListener +onNodeStarted/onNodeEnded（默认方法零破坏）→ RunProgress 转发 → KernelEvent.NodeStarted/NodeEnded（KernelDebugReceiver 日志同步）；SessionEventTypes +node/start·end·output 三 type（常量先立，引擎发送 M2 接）。
+- **UI 主路径**：FLOW 会话从聊天页发送 = 守卫可读错误（文案给出路：AppFunctions/ADB 触发或切回自由）——**UI 分派 = M2 第一项（T1.7）**。
+- **验收**：FlowEngineTest 6 例（headless 验收 A：顺序链传递/宏展开/输入槽/历史策略/验证器/空图）+ FlowGraphJsonTest 4 例（瘦身模型+旧 payload 容忍）全绿；`lineGate` ✅（AgentKernel/ChatGenerationHost 两处超硬门当场瘦身：submit 双分支合并、FlowTurnService 装配挪 Actions 守 host 300 行）；`:app:compileDebugKotlin` + 全模块 `test` ✅（5m10s）。**未出包**（等用户令）。
+
 ## 2026-11-02 · D15 节点上下文配方（#65，用户扩展 + 业界对拍 Dify/n8n/LangGraph）
 
 - **用户提案四要素**：历史来源（原会话 / 某节点协作之后——含工具与输出）、历史范围（最近K / 全量）、提示词档（系统提示词 / 预设注入）、节点输入（自定义 / 引用宏）；每节点跑完注册宏（`node.名称.fullhistory` / `node.名称.output`）。

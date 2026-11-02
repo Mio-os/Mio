@@ -118,6 +118,22 @@ internal fun ChatGenerationHost.wireKernelFacade() {
     turnKernel.turnExecutor = com.mine.minechat.core.kernel.TurnExecutor { request, listener ->
         programmaticTurns.executeTurn(request, listener)
     }
+    // #65 M1：直执行器口 + runMode 分派（D5 铁律：只认显式 runMode，永不从 flowId 推导）——
+    // FLOW = FlowEngine 链（节点协作复用同一 runner）；FREE = 现行程序化轮。外部/AppFunctions/headless 全走此口。
+    // flowRepo 经 GlobalContext 取（host 构造零增行守 300 硬门；同 BaseMineChatKernelService 先例）。
+    val flowService = FlowTurnService(
+        { runner }, sessionRepo, assistantRepo, modelRepo, messageRepo,
+        org.koin.core.context.GlobalContext.get().get(), sessions,
+    )
+    turnKernel.directExecutor = { request, listener ->
+        val mode = sessionRepo.getById(request.sessionId)?.config?.runMode
+            ?: com.mine.minechat.core.model.RunMode.DEFAULT
+        if (mode == com.mine.minechat.core.model.RunMode.FLOW) {
+            flowService.execute(request, listener)
+        } else {
+            programmaticTurns.executeTurn(request, listener)
+        }
+    }
     turnKernel.createSessionFn = { aid ->
         val a = assistantRepo.getById(aid)
         if (a == null) {

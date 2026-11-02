@@ -16,18 +16,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.FLOW_START
 import com.mine.minechat.core.model.FlowEdge
-import com.mine.minechat.core.model.FlowEdgeKind
 import com.mine.minechat.core.model.FlowNode
 import com.mine.minechat.feature.flow.R
 
 /**
- * 连线编辑弹窗（新建传 [initial] = null）：起点（START 或节点）/ 终点（节点）/
- * 边类型（无条件 / 按标签 / 默认兜底）+ 匹配标签。M0 表单式；环与路由完备性验证住 M1 执行器。
+ * 连线编辑弹窗（D13 后纯顺序边——起点/终点双选；路由标签/边类型已删，防自环守卫保留）。
  */
 @Composable
 fun FlowEdgeDialog(
@@ -38,8 +35,6 @@ fun FlowEdgeDialog(
 ) {
     var from by remember { mutableStateOf(initial?.from ?: FLOW_START) }
     var to by remember { mutableStateOf(initial?.to ?: nodes.firstOrNull()?.id.orEmpty()) }
-    var kind by remember { mutableStateOf(initial?.kind ?: FlowEdgeKind.UNCONDITIONAL) }
-    var tag by remember { mutableStateOf(initial?.tag.orEmpty()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -64,33 +59,12 @@ fun FlowEdgeDialog(
                     selected = to,
                     onSelect = { to = it },
                 )
-                ChipRow(
-                    options = FlowEdgeKind.entries.map { it to kindLabel(it) },
-                    selected = kind,
-                    onSelect = { kind = it },
-                )
-                if (kind == FlowEdgeKind.TAG) {
-                    EditorTextField(
-                        label = stringResource(R.string.flow_edge_field_tag),
-                        value = tag,
-                        onValueChange = { tag = it },
-                    )
-                }
             }
         },
         confirmButton = {
             TextButton(
-                enabled = to.isNotBlank() && from != to && (kind != FlowEdgeKind.TAG || tag.isNotBlank()),
-                onClick = {
-                    onConfirm(
-                        FlowEdge(
-                            from = from,
-                            to = to,
-                            kind = kind,
-                            tag = if (kind == FlowEdgeKind.TAG) tag.trim() else "",
-                        )
-                    )
-                },
+                enabled = to.isNotBlank() && from != to,
+                onClick = { onConfirm(FlowEdge(from = from, to = to)) },
             ) { Text(stringResource(R.string.flow_save)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.flow_cancel)) } },
@@ -100,13 +74,6 @@ fun FlowEdgeDialog(
 @Composable
 private fun Section(text: String) {
     Text(text = text, style = androidx.compose.material3.MaterialTheme.typography.labelMedium)
-}
-
-@Composable
-private fun kindLabel(kind: FlowEdgeKind): String = when (kind) {
-    FlowEdgeKind.UNCONDITIONAL -> stringResource(R.string.flow_edge_kind_unconditional)
-    FlowEdgeKind.TAG -> stringResource(R.string.flow_edge_kind_tag)
-    FlowEdgeKind.DEFAULT -> stringResource(R.string.flow_edge_kind_default)
 }
 
 @Preview(showBackground = true)

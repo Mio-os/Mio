@@ -147,7 +147,7 @@ internal class ChatGenerationHost(
         kernel = turnKernel, onRedirect = { sid, id, parts -> redirectSteer(sid, id, parts) }, // 待送达输送
         onGoalCheck = goalContinuation::check, // P5
     )
-    private val runner by lazy {
+    internal val runner by lazy {
         ChatGenerationRunner(
             selection = selection,
             modelRepo = modelRepo,

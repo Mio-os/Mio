@@ -5,61 +5,45 @@ import kotlinx.serialization.Serializable
 /** 图的入口伪节点 id（[FlowEdge.from] 可取本值；不允许任何边指向它）。 */
 const val FLOW_START = "START"
 
-/** 流程节点类型：LLM = 模型请求步；TOOL = 工具直调步（0 次模型请求）。 */
-@Serializable
-enum class FlowNodeType { LLM, TOOL }
-
 /**
- * 节点历史策略（方案 §3 / D3）：挂的是**会话树历史**，与边传的中间产出是两条通道。
- * NONE（默认）= 隔离——只看自己的提示词 + 上游产出（ADK 1.5.0 同款默认，防多节点共享历史互污）。
+ * 节点历史策略（D15 槽2/3，M1 实现会话来源；NODE:X 协作转录来源 = 二期）：
+ * NONE（默认）= 纯管道（只看提示词+上游信物）；RECENT(k) = 会话链尾 k 轮（含用户输入）；FULL = 全量会话。
  */
 @Serializable
-enum class FlowHistoryStrategy { NONE, RECENT, FULL }
-
-/** 边语义：UNCONDITIONAL = 前驱完成即走；TAG = 前驱吐出 [FlowEdge.tag] 才走；DEFAULT = 兜底边。 */
-@Serializable
-enum class FlowEdgeKind { UNCONDITIONAL, TAG, DEFAULT }
+enum class FlowHistory { NONE, RECENT, FULL }
 
 /**
- * 流程节点（纯数据）。LLM 节点的提示词 = SIMPLE 语义 + 宏（{{user}}/{{persona}} 照常；
- * PREST 不进图——D4：ST 注入位按线性历史定义，与图上下文不兼容）。
+ * 流程节点（#65 D13/D15 节点语义 v2）：**一次完整 Agent 协作**（SIMPLE 提示词管线 + 多步工具循环 + 收口），
+ * 模型恒用会话 modelId；工具由模型在协作内自主调用（会话勾组门控）。
+ *
+ * 上下文五槽的 M1 子集：[prompt]（槽1 SYSTEM 档，宏就地展开——`{{node.<名>.output}}`/`{{flow.input}}`/`{{user}}` 等）
+ * + [history]/[recentTurns]（槽2/3 会话来源）+ [input]（槽4：null = 上游信物，非 null = 自定义文本含宏）。
  */
 @Serializable
 data class FlowNode(
     val id: String,
     val name: String,
-    val type: FlowNodeType = FlowNodeType.LLM,
-    /** 画布坐标（dp 单位，画布空间；0/0 = 未布局——加载时走自动分层布局兜底，M4 起用户可拖改）。 */
     val x: Float = 0f,
     val y: Float = 0f,
-    /** LLM 节点提示词模板（空 = 无系统提示，仅历史策略 + 上游产出）。 */
-    val promptTemplate: String = "",
-    /** 会话历史策略（RECENT 配 [recentTurns]）。 */
-    val historyStrategy: FlowHistoryStrategy = FlowHistoryStrategy.NONE,
-    /** RECENT 策略携带的最近轮数；非 RECENT 忽略。 */
+    /** 系统提示词（SIMPLE 语义；PRESET 档 = 二期）。 */
+    val prompt: String = "",
+    /** 历史策略（RECENT 配 [recentTurns]）。 */
+    val history: FlowHistory = FlowHistory.NONE,
     val recentTurns: Int = 0,
-    /** LLM 节点模型覆盖（空串 = 用会话自己的模型）。 */
-    val modelOverride: String = "",
-    /** TOOL 节点绑定的工具名（M0 自由填写；M1 引擎按注册表 fail-closed 校验，未知工具拒跑）。 */
-    val toolName: String = "",
-    /** 声明本节点可吐的路由标签集（边按标签匹配；空 = 无出边路由语义）。 */
-    val routes: List<String> = emptyList(),
+    /** 输入消息：null = 上游收口产出（默认信物）；非 null = 自定义文本（可含 flow 宏）。 */
+    val input: String? = null,
 )
 
-/** 流程边（[from] 可为 [FLOW_START]；无条件环由 M1 装配期验证拒收）。 */
+/** 流程边（D13 后纯顺序边——路由标签/边类型已删；from 可为 [FLOW_START]）。 */
 @Serializable
 data class FlowEdge(
     val from: String,
     val to: String,
-    val kind: FlowEdgeKind = FlowEdgeKind.UNCONDITIONAL,
-    /** [FlowEdgeKind.TAG] 的匹配标签；其余 kind 忽略本字段。 */
-    val tag: String = "",
 )
 
 /**
- * 流程图（用户资产，#65 M0）：节点 + 边 + 条件路由的纯数据模型，整包 JSON 序列化
- * （主库 `flow` 表 payload 列单列存取，**单一真相**：id/名称/描述都住 payload，表列只存投影时间戳）。
- * 装配期验证（连通性 / 无条件环 / 路由完备）住执行器（M1），本模型只承载数据。
+ * 流程图（用户资产，#65）：节点 + 边的纯数据模型，整包 JSON 序列化（主库 `flow` 表 payload 单列单一真相）。
+ * 装配期验证（连通 / 无环 / 出度≤1 / 端点存在）住 `core:flow` 验证器。
  */
 @Serializable
 data class FlowGraph(

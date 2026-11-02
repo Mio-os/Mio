@@ -52,6 +52,12 @@ interface AgentLoopListener {
     /** P8-3：失败上报（caller 的 catch 调这里；内核转发 TurnFailed 事件——消费者自主展示）。 */
     fun onTurnFailed(message: String) {}
 
+    /** #65 M1：流程节点开始（引擎在每场节点协作前发；内核转发 NodeStarted——进度投影消费）。 */
+    fun onNodeStarted(name: String) {}
+
+    /** #65 M1：流程节点收口（引擎在节点产出登记后发；内核转发 NodeEnded）。 */
+    fun onNodeEnded(name: String) {}
+
     companion object {
         /** 无监听（默认）。 */
         val None: AgentLoopListener = object : AgentLoopListener {}

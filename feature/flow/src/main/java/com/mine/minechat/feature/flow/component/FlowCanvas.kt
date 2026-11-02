@@ -28,7 +28,6 @@ import com.mine.minechat.core.model.FLOW_START
 import com.mine.minechat.core.model.FlowEdge
 import com.mine.minechat.core.model.FlowGraph
 import com.mine.minechat.core.model.FlowNode
-import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.feature.flow.FlowStartPos
 import com.mine.minechat.feature.flow.R
 /**
@@ -42,7 +41,6 @@ import com.mine.minechat.feature.flow.R
 @Composable
 internal fun FlowCanvas(
     graph: FlowGraph,
-    tools: List<ToolDefinition>,
     onNodeTap: (FlowNode) -> Unit,
     onNodeLongPress: (FlowNode) -> Unit,
     onEdgeTap: (FlowEdge) -> Unit,
@@ -133,7 +131,7 @@ internal fun FlowCanvas(
                     val isDragging = draggingId == node.id
                     FlowNodeCard(
                         node = node,
-                        subtitle = nodeSubtitle(node, tools),
+                        subtitle = nodeSubtitle(node),
                         portModifier = Modifier.pointerInput(node.id) {
                             detectDragGestures(
                                 onDragStart = { connectFrom = currentNode.id; connectCursor = sourceAnchor(currentNode.id) },
@@ -176,7 +174,7 @@ internal fun FlowCanvas(
                 val from = sourceAnchor(edge.from)
                 val to = graph.nodes.firstOrNull { it.id == edge.to }?.let { targetAnchor(it) } ?: return@forEach
                 FlowEdgeChip(
-                    text = edgeChipLabel(edge),
+                    text = stringResource(com.mine.minechat.feature.flow.R.string.flow_edge_edit),
                     onClick = { onEdgeTap(edge) },
                     modifier = Modifier
                         .offset(((from.x + to.x) / 2 - 30).dp, ((from.y + to.y) / 2 - 10).dp),
@@ -192,13 +190,6 @@ private fun dropConnect(graph: FlowGraph, from: String?, cursor: Offset, onConne
     graph.nodes
         .firstOrNull { n -> nodeBounds(n).inflate(8f).contains(cursor) && n.id != from }
         ?.let { onConnect(from, it.id) }
-}
-
-@Composable
-private fun edgeChipLabel(edge: FlowEdge): String = when (edge.kind) {
-    com.mine.minechat.core.model.FlowEdgeKind.TAG -> stringResource(R.string.flow_edge_kind_tag) + "「" + edge.tag + "」"
-    com.mine.minechat.core.model.FlowEdgeKind.DEFAULT -> stringResource(R.string.flow_edge_kind_default)
-    else -> stringResource(R.string.flow_edge_kind_unconditional)
 }
 
 /** 边绘制层：底→顶三次贝塞尔 + 箭头；连接预览 = 虚线跟手。 */
@@ -219,7 +210,7 @@ private fun EdgeLayer(
             val toNode = graph.nodes.firstOrNull { it.id == edge.to } ?: return@forEach
             val from = sourceAnchor(edge.from)
             val to = targetAnchor(toNode)
-            val color = if (edge.kind == com.mine.minechat.core.model.FlowEdgeKind.TAG) activeColor else lineColor
+            val color = lineColor
             drawPath(
                 color = color,
                 path = androidx.compose.ui.graphics.Path().apply {

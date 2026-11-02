@@ -3,12 +3,10 @@ package com.mine.minechat.feature.flow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.FlowRepository
-import com.mine.minechat.core.domain.tool.ToolCatalog
 import com.mine.minechat.core.model.FlowEdge
 import com.mine.minechat.core.model.FLOW_START
 import com.mine.minechat.core.model.FlowGraph
 import com.mine.minechat.core.model.FlowNode
-import com.mine.minechat.core.model.ToolDefinition
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,32 +18,21 @@ import kotlinx.coroutines.launch
 data class FlowEditorUiState(
     val graph: FlowGraph = FlowGraph(),
     val loaded: Boolean = false,
-    /** 当前目录里可绑定的工具（本地全集 + 已发现的 MCP；TOOL 节点选择器数据源，D12 裁决）。 */
-    val availableTools: List<ToolDefinition> = emptyList(),
 )
 
 /**
- * 流程图编辑页 ViewModel（#65 M0 表单编辑器）。
+ * 流程图编辑页 ViewModel（#65 画布主编辑器）。
  *
  * **变更即存**：任何 upsert/remove/改名都同步 `save`（小资产整包写，无中间态丢失）；
- * 删除节点连带删其关联边（防悬空边——验证器是 M1 的事，编辑器先把明显脏数据挡在源头）。
- * **工具枚举（D12 裁决，对齐 ADK asNode 语义）**：TOOL 节点从 [ToolCatalog] 全目录挑选，
- * 不受会话工具勾组门控（勾组管的是 LLM 能看见什么；TOOL 节点是作者点名的确定性步骤）；
- * 手打名字不可达 ⇒ 编辑器标红 + M1 运行期 fail-closed。
+ * 删除节点连带删其关联边（防悬空边——验证器是引擎的事，编辑器先把明显脏数据挡在源头）。
+ * D13 后节点 = Agent 协作块（工具由模型在协作内自主调用）——工具目录注入已随 TOOL 节点退役。
  */
 class FlowEditorViewModel(
     private val flowRepo: FlowRepository,
-    toolCatalog: ToolCatalog,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(FlowEditorUiState())
     val uiState: StateFlow<FlowEditorUiState> = _uiState.asStateFlow()
-
-    init {
-        // 同步快照（本地全集 + 已发现的 MCP）；不主动 refreshMCP——发现语义跟 server 启用集走，
-        // 编辑器不掺和会话勾选，只列"现在目录里有什么"。
-        _uiState.update { it.copy(availableTools = toolCatalog.all().map { t -> t.definition }) }
-    }
 
     fun load(flowId: String) {
         viewModelScope.launch {

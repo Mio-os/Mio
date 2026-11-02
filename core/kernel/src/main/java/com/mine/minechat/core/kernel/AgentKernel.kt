@@ -68,21 +68,17 @@ class AgentKernel<I>(
 
     /** P7：TurnRequest 执行管道（宿主装配期注入；null = submit(TurnRequest) 不可用）。 */
     var turnExecutor: TurnExecutor? = null
-    /**
-     * P7：纯数据提交——外部调用方只传 [TurnRequest]（可序列化），不传闭包。
-     * 内部转成 [TurnJob] 闭包（调注入的 [TurnExecutor]），走同一份调度。
-     */
+    /** #65 M1：直执行器口（闭包退役第一步）——非空时 submit(TurnRequest) 直调它（FREE/FLOW 分派住执行体），一个 Run = 一场完整执行。 */
+    var directExecutor: (suspend (TurnRequest, com.mine.minechat.core.agent.AgentLoopListener) -> Unit)? = null
+
+    /** P7：纯数据提交——外部只传 [TurnRequest]（可序列化），内部转 [TurnJob] 走同一份调度。 */
     @Suppress("UNCHECKED_CAST")
     fun submit(request: TurnRequest): RunId {
-        val executor = turnExecutor
-            ?: error("TurnExecutor not configured — submit(TurnRequest) requires host wiring")
-        return submit(
-            RunRequest(
-                sessionId = request.sessionId,
-                input = TurnJob { listener -> executor.execute(request, listener) } as I,
-                source = request.source,
-            ) as RunRequest<I>,
-        )
+        val body: suspend (com.mine.minechat.core.agent.AgentLoopListener) -> Unit =
+            directExecutor?.let { d -> { l -> d(request, l) } }
+                ?: turnExecutor?.let { e -> { l -> e.execute(request, l) } }
+                ?: error("TurnExecutor not configured — submit(TurnRequest) requires host wiring")
+        return submit(RunRequest(request.sessionId, TurnJob(body) as I, request.source) as RunRequest<I>)
     }
 
     /** P7 Phase C：会话生命周期（宿主接线；null = 不可用）。 */
@@ -285,6 +281,8 @@ class AgentKernel<I>(
         override fun onToolCallResult(name: String, isError: Boolean, result: String) { _events.tryEmit(KernelEvent.ToolCallResult(sessionId, name, isError, result)) }
         override fun onPartsSnapshot(parts: List<com.mine.minechat.core.model.ChatMessagePart>) { _events.tryEmit(KernelEvent.PartsSnapshot(sessionId, parts)) }
         override fun onTurnFailed(message: String) { _events.tryEmit(KernelEvent.TurnFailed(sessionId, message)) }
+        override fun onNodeStarted(name: String) { _events.tryEmit(KernelEvent.NodeStarted(sessionId, name)) } // #65 M1
+        override fun onNodeEnded(name: String) { _events.tryEmit(KernelEvent.NodeEnded(sessionId, name)) }
         private fun report(turn: Int, step: Int) {
             synchronized(lock) {
                 val rec = records[runId] ?: return

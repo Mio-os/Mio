@@ -23,7 +23,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.geometry.Rect
 import com.mine.minechat.core.model.FlowNode
-import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.feature.flow.R
 
 /** 画布节点卡与起点卡尺寸（画布 dp 空间，定尺寸便于连接落点判定与端口锚定）。 */
@@ -129,21 +128,16 @@ internal fun FlowEdgeChip(text: String, onClick: () -> Unit, modifier: Modifier 
 /** 图例行数据（画布空态提示用，图标可空）。 */
 internal data class FlowLegend(val icon: ImageVector?, val text: String)
 
-/** 节点卡副题：类型 + 历史策略 / 工具名（工具不可达加 ⚠ 标记——死引用可见即诊断）。 */
+/** 节点卡副题（D13 后无节点类型——副题 = 历史策略；自定义输入再补一行标记）。 */
 @Composable
-internal fun nodeSubtitle(node: FlowNode, tools: List<ToolDefinition>): String = when (node.type) {
-    com.mine.minechat.core.model.FlowNodeType.LLM ->
-        stringResource(R.string.flow_node_llm) + " · " + when (node.historyStrategy) {
-            com.mine.minechat.core.model.FlowHistoryStrategy.RECENT ->
+internal fun nodeSubtitle(node: FlowNode): String = buildString {
+    append(
+        when (node.history) {
+            com.mine.minechat.core.model.FlowHistory.RECENT ->
                 stringResource(R.string.flow_history_recent, node.recentTurns)
-            com.mine.minechat.core.model.FlowHistoryStrategy.FULL ->
-                stringResource(R.string.flow_history_full)
+            com.mine.minechat.core.model.FlowHistory.FULL -> stringResource(R.string.flow_history_full)
             else -> stringResource(R.string.flow_history_none)
         }
-    com.mine.minechat.core.model.FlowNodeType.TOOL -> {
-        val missing = node.toolName.isNotBlank() && tools.none { it.name == node.toolName }
-        val name = node.toolName.ifBlank { stringResource(R.string.flow_tool_pick_hint) }
-        stringResource(R.string.flow_node_tool) + " · " + name +
-            if (missing) stringResource(R.string.flow_tool_missing_tag) else ""
-    }
+    )
+    if (node.input != null) append(" · " + stringResource(R.string.flow_input_custom_tag))
 }
