@@ -97,6 +97,9 @@ class AgentKernel<I>(
     suspend fun listAssistants() = listAssistantsFn?.invoke() ?: emptyList()
     suspend fun listSessions(assistantId: String? = null) = listSessionsFn?.invoke(assistantId) ?: emptyList()
     suspend fun getTimeline(sessionId: String) = getTimelineFn?.invoke(sessionId) ?: emptyList()
+    // P8 全订阅：会话配置修改口（宿主接线；transform 收原 config，null = 未落库哨兵）——改完正在跑的循环下一步立刻生效
+    var updateSessionConfigFn: (suspend (String, (com.mine.minechat.core.model.SessionConfig?) -> com.mine.minechat.core.model.SessionConfig) -> Unit)? = null
+    suspend fun updateSessionConfig(sessionId: String, transform: (com.mine.minechat.core.model.SessionConfig?) -> com.mine.minechat.core.model.SessionConfig) { updateSessionConfigFn?.invoke(sessionId, transform) }
 
     override fun submit(request: RunRequest<I>): RunId {
         val runId = RunId(UUID.randomUUID().toString())
@@ -270,9 +273,7 @@ class AgentKernel<I>(
         override fun onStepStart(turn: Int, step: Int) = report(turn, step)
 
         override fun onStepEnd(turn: Int, step: Int) = report(turn, step)
-
         override fun onTools(turn: Int, step: Int, count: Int) = report(turn, step)
-
         override fun onResult(messageId: String?) {
             synchronized(lock) {
                 records[runId]?.let { records[runId] = it.copy(resultMessageId = messageId) }
@@ -284,7 +285,6 @@ class AgentKernel<I>(
         override fun onToolCallStart(name: String, arguments: String) { _events.tryEmit(KernelEvent.ToolCallStarted(sessionId, name, arguments)) }
         override fun onToolCallResult(name: String, isError: Boolean, result: String) { _events.tryEmit(KernelEvent.ToolCallResult(sessionId, name, isError, result)) }
         override fun onPartsSnapshot(parts: List<com.mine.minechat.core.model.ChatMessagePart>) { _events.tryEmit(KernelEvent.PartsSnapshot(sessionId, parts)) }
-
         private fun report(turn: Int, step: Int) {
             synchronized(lock) {
                 val rec = records[runId] ?: return

@@ -10,6 +10,7 @@ import com.mine.minechat.core.agent.runtime.resolveMcpTools
 import com.mine.minechat.core.agent.runtime.resolveModelId
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.prompt.pipeline.ChatInputMapper
+import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
@@ -86,49 +87,50 @@ internal class ChatGenerationRunner(
         listener: com.mine.minechat.core.agent.AgentLoopListener = com.mine.minechat.core.agent.AgentLoopListener.None,
         scope: GenerationScope? = null, // 无头生成覆盖（子代理）；null = 主聊天当前选中 + 助手当前值
         sessionModelId: String? = null, // 本会话的模型（会话级权威，见 [resolveModelId]）
-        /** P8 订阅：每步现读 session.modelId 的取值口——中途改模型下一步立刻生效；null = 冻结模式（测试/headless）。 */
-        modelRefresher: (suspend () -> String?)? = null,
+        /** P8 订阅：每步现读整个会话行的取值口——中途改模型/注入模式/采样/工具下一步立刻生效；null = 冻结模式（测试/headless）。 */
+        sessionRefresher: (suspend () -> ChatSession?)? = null,
     ) {
         val modelId = resolveModelId(scope, sessionModelId, assistant)
         if (modelId.isBlank()) error("尚未选择模型，请先在输入栏或「模型」页选一个模型。")
         val model = modelRepo.getById(modelId) ?: error("未找到模型「$modelId」，可能已被删除。")
         // 身份链按 id 直取（FK 同源），不再按名换算——重名提供商互不干扰
         val provider = providerRepo.getById(model.providerId) ?: error("未找到服务商「${model.providerName}」，可能已被删除。")
-        // P8 订阅：模型逐请求解析器——每步 streamOnce/beforeNextStep 现取；刷新失败沿用上一份（模型被删不炸轮）
+        // P8 全订阅解析器：每步现取整包（模型+服务商+会话配置+工具表）——中途改 session 行任何字段下一步立刻生效；
+        // 模型/服务商解析失败沿用上一份（被删不炸轮）；配置/工具刷新失败沿用提交时冻结值。
         var lastGoodModel = model
         var lastGoodProvider = provider
-        val resolveModel: suspend () -> ChatAgentPorts.ResolvedModel = {
-            val mid = modelRefresher?.invoke()?.takeIf { it.isNotBlank() } ?: lastGoodModel.id
-            if (mid != lastGoodModel.id || modelRefresher != null) {
+        val resolveTurn: suspend () -> ChatAgentPorts.ResolvedTurn = {
+            val session = sessionRefresher?.invoke()
+            val config = session?.config ?: sessionConfig
+            val mid = session?.modelId?.takeIf { it.isNotBlank() } ?: lastGoodModel.id
+            if (mid != lastGoodModel.id || sessionRefresher != null) {
                 modelRepo.getById(mid)?.let { m ->
                     providerRepo.getById(m.providerId)?.let { p -> lastGoodModel = m; lastGoodProvider = p }
                 }
             }
-            ChatAgentPorts.ResolvedModel(lastGoodModel, lastGoodProvider)
-        }
-        // 工具组（会话快照优先，缺失回退助手；如 "agent"）→ 解析成要写进请求体的工具清单，再套用用户覆盖描述
-        val overrides = toolDescriptionRepo.overrides.first()
-        val localTools = resolveLocalTools(scope, sessionConfig, assistant)
-        val enabledMcpTools = resolveMcpTools(scope, sessionConfig, assistant)
-        val toolDefinitions = toolCatalog.bindingTools(localTools, enabledMcpTools).map { tool ->
-            val override = overrides[tool.definition.name]
-            if (override == null) tool.definition else tool.definition.copy(description = override)
+            // 工具组每步重新解析（会话快照优先，缺失回退助手；如 "agent"）→ 套用用户覆盖描述
+            val overrides = toolDescriptionRepo.overrides.first()
+            val localTools = resolveLocalTools(scope, config, assistant)
+            val enabledMcpTools = resolveMcpTools(scope, config, assistant)
+            val tools = toolCatalog.bindingTools(localTools, enabledMcpTools).map { tool ->
+                val override = overrides[tool.definition.name]
+                if (override == null) tool.definition else tool.definition.copy(description = override)
+            }
+            ChatAgentPorts.ResolvedTurn(lastGoodModel, lastGoodProvider, config, tools)
         }
         val parts = mutableListOf<ChatMessagePart>()
         val startedAt = System.currentTimeMillis()
-        // sessionId 供记忆注入六宏的会话级池（{{memory_session}}/{{profile_session}}）
+        // sessionId 供记忆注入六宏的会话级池（{{memory_session}}/{{profile_session}})
         val sid = scope?.sessionId ?: selection.selectedSessionId.value
         val stats = GenerationStatsCollector()
         val ports = ChatAgentPorts(
             scope = scope,
             assistant = assistant,
-            sessionConfig = sessionConfig,
-            resolveModel = resolveModel,
-            toolDefinitions = toolDefinitions,
+            resolveTurn = resolveTurn,
             // ST 组装留在这里（消费者侧）：运行时只收「采样快照 + 扁平消息表」
             assembler = { input ->
-                val cur = resolveModel()
-                val assembled = promptAssembler.assemble(assistant, sessionConfig, cur.model.wireId, history, input, sid)
+                val cur = resolveTurn()
+                val assembled = promptAssembler.assemble(assistant, cur.sessionConfig, cur.model.wireId, history, input, sid)
                 ChatAgentPorts.AssembledPrompt(assembled.sampling, assembled.messages)
             },
             chatStreamRepo = chatStreamRepo,

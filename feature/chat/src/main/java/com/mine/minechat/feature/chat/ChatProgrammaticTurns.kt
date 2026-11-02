@@ -117,14 +117,10 @@ internal class ChatProgrammaticTurns(
                 userInput = parts,
                 modelId = modelId,
                 listener = listener,
-                scope = GenerationScope(
-                    sessionId = sessionId,
-                    modelId = modelId,
-                    localTools = config.localTools,
-                    enabledMcpTools = config.enabledMcpTools,
-                ),
-                // P8 订阅：每步现读 session.modelId——中途改模型（UI/外部）下一步立刻生效
-                modelRefresher = { sessionRepo.getById(sessionId)?.modelId },
+                // scope 只带 sessionId（会话行是模型/工具的唯一权威——带快照会遮蔽逐请求刷新）
+                scope = GenerationScope(sessionId = sessionId),
+                // P8 全订阅：每步现读整个会话行——中途改模型/配置/工具（UI/ADB/内核 API）下一步立刻生效
+                sessionRefresher = { sessionRepo.getById(sessionId) },
             )
         } catch (e: CancellationException) {
             throw e

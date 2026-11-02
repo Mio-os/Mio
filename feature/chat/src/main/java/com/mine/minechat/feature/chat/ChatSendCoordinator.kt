@@ -267,8 +267,8 @@ internal class ChatSendCoordinator(
                             userInput = persistedParts,
                             modelId = session.modelId,
                             listener = progress,
-                            // P8 订阅：每步现读 session.modelId——中途改模型下一步立刻生效
-                            modelRefresher = { sessionRepo.getById(session.id)?.modelId },
+                            // P8 订阅：每步现读整个会话行——中途改模型/配置/工具下一步立刻生效
+                            sessionRefresher = { sessionRepo.getById(session.id) },
                         )
                     }
                 }

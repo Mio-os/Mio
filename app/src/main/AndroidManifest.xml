@@ -82,6 +82,7 @@
                 <action android:name="com.mine.minechat.DEBUG_RUNS" />
                 <action android:name="com.mine.minechat.DEBUG_DELETE_SESSION" />
                 <action android:name="com.mine.minechat.DEBUG_SET_GOAL" />
+                <action android:name="com.mine.minechat.DEBUG_SET_TEMPERATURE" />
             </intent-filter>
         </receiver>
         <property

@@ -33,8 +33,8 @@ internal suspend fun ChatGenerationRunner.generateWithWriter(
     modelId: String?,
     listener: AgentLoopListener,
     scope: GenerationScope? = null,
-    /** P8 订阅：每步现读 session.modelId——中途改模型下一步立刻生效；null = 冻结模式。 */
-    modelRefresher: (suspend () -> String?)? = null,
+    /** P8 订阅：每步现读整个会话行——中途改模型/注入模式/采样/工具下一步立刻生效；null = 冻结模式。 */
+    sessionRefresher: (suspend () -> com.mine.minechat.core.model.ChatSession?)? = null,
 ) {
     var persisted = false
     withContext(AgentSessionContext(sessionId, replyId)) {
@@ -56,7 +56,7 @@ internal suspend fun ChatGenerationRunner.generateWithWriter(
             listener = listener,
             scope = scope,
             sessionModelId = modelId,
-            modelRefresher = modelRefresher,
+            sessionRefresher = sessionRefresher,
         )
     }
     listener.onResult(replyId)

@@ -99,6 +99,8 @@ internal class ChatRegenerator(
                         },
                         onDelta = { p -> writer.updateParts(replyId, p) },
                         listener = listener,
+                        // P8 全订阅：重生成轮同样每步现读会话行（与发送/程序化路径一致）
+                        sessionRefresher = { sessionRepo.getById(sessionId) },
                     )
                 }
             }
@@ -143,6 +145,8 @@ internal class ChatRegenerator(
                         },
                         onDelta = { p -> writer.updateParts(replyId, p) },
                         listener = listener,
+                        // P8 全订阅：重生成轮同样每步现读会话行（与发送/程序化路径一致）
+                        sessionRefresher = { sessionRepo.getById(sessionId) },
                     )
                 }
             }

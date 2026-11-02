@@ -64,9 +64,7 @@ class RealPortsTest {
     ) = ChatAgentPorts(
         scope = null,
         assistant = assistant,
-        sessionConfig = null,
-        resolveModel = { ChatAgentPorts.ResolvedModel(model, provider) },
-        toolDefinitions = emptyList(),
+        resolveTurn = { ChatAgentPorts.ResolvedTurn(model, provider, null, emptyList()) },
         assembler = { input ->
             ChatAgentPorts.AssembledPrompt(
                 sampling = null,

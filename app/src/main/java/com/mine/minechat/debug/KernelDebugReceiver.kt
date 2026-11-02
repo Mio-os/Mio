@@ -182,6 +182,17 @@ class KernelDebugReceiver : BroadcastReceiver() {
                 Log.i(TAG, "✅ SET_GOAL text=$text maxTurns=$maxTurns")
             }
 
+            // P8 全订阅验证口：中途改采样——正在跑的循环下一步立刻用新温度
+            "com.mine.minechat.DEBUG_SET_TEMPERATURE" -> {
+                val sessionId = intent.getStringExtra("sessionId") ?: ""
+                val temp = intent.getFloatExtra("temperature", -1f)
+                if (sessionId.isBlank() || temp < 0) { Log.e(TAG, "❌ 缺少 sessionId 或 temperature"); return }
+                kernel.updateSessionConfig(sessionId) { c ->
+                    (c ?: com.mine.minechat.core.model.SessionConfig()).copy(temperature = temp)
+                }
+                Log.i(TAG, "✅ SET_TEMPERATURE $temp（下一步生效——订阅式）")
+            }
+
             else -> Log.w(TAG, "⚠️ 未知 action: $action")
         }
     }

@@ -41,10 +41,8 @@ import kotlinx.coroutines.CancellationException
 class ChatAgentPorts(
     private val scope: GenerationScope?,
     private val assistant: Assistant,
-    private val sessionConfig: SessionConfig?,
-    /** P8 订阅：模型逐请求解析——每步现取，中途改 session.modelId 下一步立刻生效。 */
-    private val resolveModel: suspend () -> ResolvedModel,
-    private val toolDefinitions: List<ToolDefinition>,
+    /** P8 订阅：逐请求解析——每步现取（模型+服务商+会话配置+工具表），中途改 session 行下一步立刻生效。 */
+    private val resolveTurn: suspend () -> ResolvedTurn,
     /**
      * 组装一步的请求（ST 管线在**消费者**侧：这里只收结果，不认识 `ChatPromptAssembler`）。
      *
@@ -74,13 +72,18 @@ class ChatAgentPorts(
         val messages: List<PromptMessage>,
     )
 
-    /** P8 订阅：逐请求解析产物——模型 + 服务商 + 窗口预算（一并派生，不冻结）。 */
-    data class ResolvedModel(val model: ModelInfo, val provider: Provider) {
+    /** P8 订阅：逐请求解析产物——模型 + 服务商 + 会话配置 + 工具表 + 窗口预算（一并派生，不冻结）。 */
+    data class ResolvedTurn(
+        val model: ModelInfo,
+        val provider: Provider,
+        val sessionConfig: SessionConfig?,
+        val toolDefinitions: List<ToolDefinition>,
+    ) {
         val windowTokens: Int = TaskModelResolver.chatWindowTokens(model)
+        /** 工具定义字符量（轮间预算分量，随工具表走）。 */
+        val toolDefsChars: Int
+            get() = toolDefinitions.sumOf { it.name.length + it.description.length + it.inputSchema.toString().length }
     }
-
-    private val toolDefsChars =
-        toolDefinitions.sumOf { it.name.length + it.description.length + it.inputSchema.toString().length }
 
     private var overflowRetried = false
     /** 末轮真实 usage（`persist` 的 lastUsage 列与轮间预算共用）；由中断收尾读取。 */
@@ -112,9 +115,9 @@ class ChatAgentPorts(
             if (ProbeGate.ON) MineLog.w("MineChat", "[工具循环预算] step=$step 上下文超限 → 清旧+压缩后重试一次")
             // 无 compactor（测试/极简装配）= 不做压缩，直接把超限错误抛给上层
             val engine = compactor ?: throw e
-            val cur = resolveModel()
+            val cur = resolveTurn()
             val recovered = engine.recoverFromOverflow(
-                messages.toMutableList(), assistant, sessionConfig ?: SessionConfig.of(assistant),
+                messages.toMutableList(), assistant, cur.sessionConfig ?: SessionConfig.of(assistant),
                 cur.model.id, cur.windowTokens,
             )
             streamOnce(step, recovered, rewritten = recovered)
@@ -126,7 +129,7 @@ class ChatAgentPorts(
         messages: List<PromptMessage>,
         rewritten: List<PromptMessage>?,
     ): AgentStepResult {
-        val cur = resolveModel() // P8 订阅：每步现取——中途改模型这一步就生效
+        val cur = resolveTurn() // P8 订阅：每步现取——中途改模型/配置/工具这一步就生效
         val toolCalls = mutableListOf<ToolCall>()
         val nativeBlocks = mutableListOf<NativeBlock>()
         val roundTexts = mutableListOf<String>()
@@ -137,11 +140,11 @@ class ChatAgentPorts(
                 messages = messages,
                 modelId = cur.model.wireId,
                 provider = cur.provider,
-                tools = toolDefinitions,
+                tools = cur.toolDefinitions,
                 maxTokens = sampling?.maxTokens,
                 temperature = sampling?.temperature?.toFloat()
-                    ?: resolveSampling(sessionConfig, assistant).temperature,
-                topP = sampling?.topP?.toFloat() ?: resolveSampling(sessionConfig, assistant).topP,
+                    ?: resolveSampling(cur.sessionConfig, assistant).temperature,
+                topP = sampling?.topP?.toFloat() ?: resolveSampling(cur.sessionConfig, assistant).topP,
                 extraBody = (cur.model.thinking ?: cur.provider.type.defaultThinking()).buildExtraBody(),
             ),
         ).collect { event ->
@@ -220,15 +223,15 @@ class ChatAgentPorts(
     override suspend fun beforeNextStep(step: Int, messages: List<PromptMessage>): List<PromptMessage> {
         // 轮间预算（方案 D5）：工具结果回填后、下一轮请求前——两段式（清旧 → 仍越线则压缩）语义收口在 compactor 内
         val engine = compactor ?: return messages
-        val cur = resolveModel() // P8 订阅：预算窗口随当前模型走（模型换了窗口分母跟着换）
+        val cur = resolveTurn() // P8 订阅：预算窗口随当前模型走（模型换了窗口分母跟着换）
         return engine.shrinkIfNeeded(
             messages = messages.toMutableList(),
             lastUsage = lastRoundUsage,
             newResultChars = lastResultChars,
-            toolDefsChars = toolDefsChars,
+            toolDefsChars = cur.toolDefsChars,
             windowTokens = cur.windowTokens,
             assistant = assistant,
-            sessionConfig = sessionConfig ?: SessionConfig.of(assistant),
+            sessionConfig = cur.sessionConfig ?: SessionConfig.of(assistant),
             chatModelId = cur.model.id,
             round = step,
         )
@@ -237,7 +240,7 @@ class ChatAgentPorts(
     override suspend fun finish(result: AgentRunResult) {
         val final = finalParts(parts.toList())
         if (final.isEmpty()) error("模型返回了空响应")
-        val cur = resolveModel() // 终局上报用的是实际收尾时的模型
+        val cur = resolveTurn() // 终局上报用的是实际收尾时的模型
         persist(final, cur.model.id, stats.usage(), lastRoundUsage, stats.stats(), startedAt, System.currentTimeMillis())
     }
 
