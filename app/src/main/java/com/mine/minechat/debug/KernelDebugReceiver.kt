@@ -144,6 +144,30 @@ class KernelDebugReceiver : BroadcastReceiver() {
                 }
             }
 
+            "com.mine.minechat.DEBUG_LIST_ASSISTANTS" -> {
+                val assistants = kernel.listAssistants()
+                if (assistants.isEmpty()) { Log.i(TAG, "📋 没有助手"); return }
+                assistants.forEach { a -> Log.i(TAG, "👤 助手 id=${a.id} name=${a.name} model=${a.modelId?.take(8)}") }
+            }
+
+            "com.mine.minechat.DEBUG_LIST_SESSIONS" -> {
+                val assistantId = intent.getStringExtra("assistantId")
+                val sessions = kernel.listSessions(assistantId)
+                if (sessions.isEmpty()) { Log.i(TAG, "📋 没有会话"); return }
+                sessions.forEach { s -> Log.i(TAG, "💬 会话 id=${s.id} title=${s.title.take(20)} type=${s.sessionType} depth=${s.depth}") }
+            }
+
+            "com.mine.minechat.DEBUG_GET_TIMELINE" -> {
+                val sessionId = intent.getStringExtra("sessionId") ?: ""
+                if (sessionId.isBlank()) { Log.e(TAG, "❌ 缺少 sessionId"); return }
+                val messages = kernel.getTimeline(sessionId)
+                if (messages.isEmpty()) { Log.i(TAG, "📋 会话没有消息"); return }
+                messages.takeLast(5).forEach { m ->
+                    val text = m.parts.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }.take(60)
+                    Log.i(TAG, "  ${m.role} id=${m.id.take(8)}: $text")
+                }
+            }
+
             "com.mine.minechat.DEBUG_DELETE_SESSION" -> {
                 val sessionId = intent.getStringExtra("sessionId") ?: ""
                 if (sessionId.isBlank()) { Log.e(TAG, "❌ 缺少 sessionId"); return }

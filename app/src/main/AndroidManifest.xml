@@ -73,6 +73,8 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="com.mine.minechat.DEBUG_LIST_ASSISTANTS" />
+                <action android:name="com.mine.minechat.DEBUG_LIST_SESSIONS" />
+                <action android:name="com.mine.minechat.DEBUG_GET_TIMELINE" />
                 <action android:name="com.mine.minechat.DEBUG_CREATE_SESSION" />
                 <action android:name="com.mine.minechat.DEBUG_SEND_MESSAGE" />
                 <action android:name="com.mine.minechat.DEBUG_CANCEL" />

@@ -1,5 +1,4 @@
 package com.mine.minechat.core.kernel
-
 import java.util.ArrayDeque
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -12,7 +11,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-
 /**
  * 内核实现（P1·T1.2）：**会话级串行 + 跨会话并行**的调度壳。
  *
@@ -46,7 +44,6 @@ class AgentKernel<I>(
     /** P5：会话级目标（per-session，跨 run 存活）。 */
     private val goals = ConcurrentHashMap<String, com.mine.minechat.core.model.Goal>()
     private var recovered = false
-
     /** P7 Phase B：内核事件流（无订阅者时静默丢弃——外部消费方可选订阅）。 */
     private val _events = kotlinx.coroutines.flow.MutableSharedFlow<KernelEvent>(extraBufferCapacity = 128)
     val events: kotlinx.coroutines.flow.SharedFlow<KernelEvent> = _events.asSharedFlow()
@@ -71,7 +68,6 @@ class AgentKernel<I>(
 
     /** P7：TurnRequest 执行管道（宿主装配期注入；null = submit(TurnRequest) 不可用）。 */
     var turnExecutor: TurnExecutor? = null
-
     /**
      * P7：纯数据提交——外部调用方只传 [TurnRequest]（可序列化），不传闭包。
      * 内部转成 [TurnJob] 闭包（调注入的 [TurnExecutor]），走同一份调度。
@@ -94,6 +90,13 @@ class AgentKernel<I>(
     var deleteSessionFn: (suspend (String) -> Unit)? = null
     suspend fun createSession(assistantId: String): String? = createSessionFn?.invoke(assistantId)
     suspend fun deleteSession(sessionId: String) { cancelSession(sessionId); forget(sessionId); deleteSessionFn?.invoke(sessionId) }
+    // P7+: 数据查询（宿主接线）
+    var listAssistantsFn: (suspend () -> List<com.mine.minechat.core.model.Assistant>)? = null
+    var listSessionsFn: (suspend (String?) -> List<com.mine.minechat.core.model.ChatSession>)? = null
+    var getTimelineFn: (suspend (String) -> List<com.mine.minechat.core.model.ChatMessage>)? = null
+    suspend fun listAssistants() = listAssistantsFn?.invoke() ?: emptyList()
+    suspend fun listSessions(assistantId: String? = null) = listSessionsFn?.invoke(assistantId) ?: emptyList()
+    suspend fun getTimeline(sessionId: String) = getTimelineFn?.invoke(sessionId) ?: emptyList()
 
     override fun submit(request: RunRequest<I>): RunId {
         val runId = RunId(UUID.randomUUID().toString())
@@ -146,7 +149,6 @@ class AgentKernel<I>(
     }
 
     override fun runs(): List<RunRecord> = records.values.toList()
-
     /**
      * P2·T2.2：启动对账——把落盘的 run 读回来，**未收尾的一律标 [RunState.INTERRUPTED]**，
      * 不自动续跑（方案 §7 / 施工计划 §8：续跑须用户显式点）。
@@ -193,7 +195,6 @@ class AgentKernel<I>(
     }
 
     // ---- 内部 ----
-
     /** 必须在 lock 内调用；负责登记在飞 + 起协程。 */
     private fun startLocked(runId: RunId, request: RunRequest<I>) {
         active[request.sessionId] = runId
@@ -295,6 +296,5 @@ class AgentKernel<I>(
             }
         }
     }
-
     private fun now(): Long = System.currentTimeMillis()
 }

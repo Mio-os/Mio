@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.chat
 
+import kotlinx.coroutines.flow.first
+
 
 /**
  * `ChatGenerationHost` 的**动作面**（自 300 行硬门拆出，2026-11-01）：全是「转发一行」的入口，
@@ -132,4 +134,14 @@ internal fun ChatGenerationHost.wireKernelFacade() {
         }
     }
     turnKernel.deleteSessionFn = { sid -> sessionRepo.delete(listOf(sid)) }
+    // P7+: 数据查询（包一层已有 Repository 接口）
+    turnKernel.listAssistantsFn = { assistantRepo.assistantsNow() }
+    turnKernel.listSessionsFn = { aid ->
+        if (aid == null) {
+            assistantRepo.assistantsNow().flatMap { a -> sessionRepo.observeByAssistant(a.id.orEmpty()).first() }
+        } else {
+            sessionRepo.observeByAssistant(aid).first()
+        }
+    }
+    turnKernel.getTimelineFn = { sid -> messageRepo.getTimeline(sid).messages }
 }
