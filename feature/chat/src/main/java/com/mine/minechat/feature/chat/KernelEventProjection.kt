@@ -34,6 +34,11 @@ internal class KernelEventProjection(
                         // 内核说"这一轮失败了" → UI 自主决定：弹 Snackbar（P8-3：程序化轮失败不再静默）
                         errorEvents.tryEmit(event.message)
                     }
+                    // #65 M2：流程节点进度 → 在飞态（列表底部转圈旁显示当前节点名；收口由 remove 整条清理）
+                    is KernelEvent.NodeStarted -> {
+                        val live = writer.liveFor(event.sessionId) ?: return@collect
+                        writer.updateFlowNode(live.replyId, event.name)
+                    }
                     // TurnStarted/TurnEnded 由 caller 的 register/persistReply 处理（生命周期归 caller）
                     else -> {}
                 }

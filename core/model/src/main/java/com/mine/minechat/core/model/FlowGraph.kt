@@ -34,11 +34,16 @@ data class FlowNode(
     val input: String? = null,
 )
 
-/** 流程边（D13 后纯顺序边——路由标签/边类型已删；from 可为 [FLOW_START]）。 */
+/**
+ * 流程边（D13 后顺序边 + M2 分支回归）：`from` 可为 [FLOW_START]；
+ * [route] = 分支标签（空 = 无条件/默认边）——节点出度 >1 时引擎按收口产出里的
+ * `[ROUTE:标签]` 选择走哪条，未命中回落默认边（详 core:flow FlowEngine）。
+ */
 @Serializable
 data class FlowEdge(
     val from: String,
     val to: String,
+    val route: String = "",
 )
 
 /**

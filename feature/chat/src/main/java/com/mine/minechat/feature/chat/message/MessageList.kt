@@ -71,6 +71,8 @@ fun MessageList(
     awaitingFirstToken: Boolean = false,
     // 轮间等待（工具循环）：与首响等待同款转圈；分开传是因为滚动意图③只认首响等待的上升沿
     awaitingRound: Boolean = false,
+    // #65 M2：流程 Run 当前节点名（转圈旁显示；null = 非流程）
+    flowNode: String? = null,
     // 阶段 5 分页：更早的页还没驻留（顶部预取该继续往上翻）；onLoadOlder = 拼接更早一页（上层读回全链后只换窗口）
     hasOlder: Boolean = false,
     onLoadOlder: () -> Unit = {},
@@ -163,6 +165,7 @@ fun MessageList(
         messageItems(
             messages = messages, versions = versions,
             generating = generating, awaitingFirstToken = awaitingFirstToken, awaitingRound = awaitingRound,
+            flowNode = flowNode,
             config = config, skin = skin, macroEvaluator = macroEvaluator,
             onRegenerate = onRegenerate, onSwipeVersion = onSwipeVersion,
             onDelete = onDelete, onEdit = onEdit,
@@ -182,6 +185,7 @@ private fun LazyListScope.messageItems(
     generating: Boolean,
     awaitingFirstToken: Boolean,
     awaitingRound: Boolean,
+    flowNode: String?,
     config: MessageDisplayConfig,
     skin: DisplaySkinHandle?,
     macroEvaluator: DisplayMacroEvaluator?,
@@ -237,7 +241,7 @@ private fun LazyListScope.messageItems(
                 exit = shrinkVertically(tween(GeneratingIndicatorExitMillis)) +
                     fadeOut(tween(GeneratingIndicatorExitMillis)),
             ) {
-                GeneratingIndicator()
+                GeneratingIndicator(flowNode)
             }
             // 末尾锚点（5dp 占位项）保证「滚到底」有稳定末项落点。
             Spacer(Modifier.height(scrollBottomAnchorSize))

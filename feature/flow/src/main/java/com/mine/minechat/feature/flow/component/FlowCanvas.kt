@@ -174,7 +174,7 @@ internal fun FlowCanvas(
                 val from = sourceAnchor(edge.from)
                 val to = graph.nodes.firstOrNull { it.id == edge.to }?.let { targetAnchor(it) } ?: return@forEach
                 FlowEdgeChip(
-                    text = stringResource(com.mine.minechat.feature.flow.R.string.flow_edge_edit),
+                    text = edge.route.ifBlank { stringResource(com.mine.minechat.feature.flow.R.string.flow_edge_edit) },
                     onClick = { onEdgeTap(edge) },
                     modifier = Modifier
                         .offset(((from.x + to.x) / 2 - 30).dp, ((from.y + to.y) / 2 - 10).dp),
@@ -210,7 +210,7 @@ private fun EdgeLayer(
             val toNode = graph.nodes.firstOrNull { it.id == edge.to } ?: return@forEach
             val from = sourceAnchor(edge.from)
             val to = targetAnchor(toNode)
-            val color = lineColor
+            val color = if (edge.route.isNotBlank()) activeColor else lineColor
             drawPath(
                 color = color,
                 path = androidx.compose.ui.graphics.Path().apply {

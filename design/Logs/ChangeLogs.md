@@ -1,3 +1,9 @@
+## 2026-11-03 · #65 M2 收官（T2.1 分支路由 + T2.3 节点进度投影）——M2 全绿
+
+- **T2.1 分支路由（[ROUTE:标签] 文本约定）**：`FlowEdge.route` 回归（payload 加键零清库）；分支节点（出度>1）引擎自动在提示词尾注入【分支路由】指令（列出可选标签），收口产出解析**最后一个** `[ROUTE:标签]`（全角冒号/空格容忍），**剥离标记后**才进登记簿/下传（下游拿到的产出干净）；未命中回落**默认边**（route 空），皆无 = `FlowExecutionException` 可读失败；验证器升级：分支标签唯一 + 至多一条默认边 + **DFS 三色环检测**（替代单游标走链）+ 重复节点 id 拒收；引擎加**步数保险丝**（链长>节点数即中止，防验证器漏网）。**机制改判入档**：D15 建议的 route() 工具方案未采用——工具注入要动 ToolCatalog 组面（勾选器露出）+ 每分支多一轮模型请求 + 收口被工具后 chatter 污染；文本标记零侵入零额外轮次、默认边 fail-safe，可靠性不足再升级（M3 议题）。UI：边弹窗加「路由标签」字段、画布边 chip 显示标签（有标签边线转 primary 色）。
+- **T2.3 节点进度投影**：`LiveGeneration`/`ChatUiState` + `flowNode` → `KernelEventProjection` 消费 NodeStarted → `writer.updateFlowNode` → 宿主派生流 → `MessageList` → `GeneratingIndicator(flowNode)` 转圈旁**同排**显示当前节点名（Row 定高 28dp——不改容器高度守 §3.9；节点切换即覆盖，收口随 live 整条清理；ChatSessionSwitcher 会话闸同款——旧槽不吃当前会话节点态）。
+- **验收**：FlowEngineTest 扩至 **10 例**（+分支四例：标记剥离进登记簿/全角冒号命中/无标记回落默认边/无默认边可读失败；验证器测试更新分支规则）全绿；lineGate（Host 301→300 并行为瘦身）+ :app:compileDebugKotlin + 全模块 test ✅。**未出包**。
+
 ## 2026-11-03 · #65 M2 首批（T2.4+T2.5）：UI 主路径 FLOW 分派 + session-log node 审计接线——全量门禁绿
 
 - **汇总点**：`ckpt-65-M1` 附注标签已打（M0+M4+M1 完成态快照，含已知债与 M2 清单）。

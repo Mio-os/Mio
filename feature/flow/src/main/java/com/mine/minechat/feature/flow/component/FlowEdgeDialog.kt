@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.FLOW_START
@@ -35,6 +36,7 @@ fun FlowEdgeDialog(
 ) {
     var from by remember { mutableStateOf(initial?.from ?: FLOW_START) }
     var to by remember { mutableStateOf(initial?.to ?: nodes.firstOrNull()?.id.orEmpty()) }
+    var route by remember { mutableStateOf(initial?.route.orEmpty()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -59,12 +61,17 @@ fun FlowEdgeDialog(
                     selected = to,
                     onSelect = { to = it },
                 )
+                EditorTextField(
+                    label = stringResource(R.string.flow_edge_field_route),
+                    value = route,
+                    onValueChange = { route = it },
+                )
             }
         },
         confirmButton = {
             TextButton(
                 enabled = to.isNotBlank() && from != to,
-                onClick = { onConfirm(FlowEdge(from = from, to = to)) },
+                onClick = { onConfirm(FlowEdge(from = from, to = to, route = route.trim())) },
             ) { Text(stringResource(R.string.flow_save)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.flow_cancel)) } },

@@ -109,6 +109,11 @@ internal class ChatTimelineWriter(
         _live.update { m -> m[replyId]?.let { m + (replyId to it.copy(awaitingRound = true)) } ?: m }
     }
 
+    /** #65 M2：流程节点进度（NodeStarted 投影写入；显示在列表底部转圈旁，节点切换即覆盖）。 */
+    fun updateFlowNode(replyId: String, name: String?) {
+        _live.update { m -> m[replyId]?.let { m + (replyId to it.copy(flowNode = name)) } ?: m }
+    }
+
     /**
      * 流式增量：交给合并窗口（性能债务 #10）——窗口尾随补发，**每个窗口至多落屏一次**。
      * 传进来的 [parts] 是**全量快照**，故合并只影响「什么时候写」不影响「写什么」。

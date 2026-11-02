@@ -88,6 +88,8 @@ internal fun ChatSessionSwitcher(
                     awaitingFirstToken = if (sid == uiState.sessionId) uiState.awaitingFirstToken else false,
                     // 轮间等待转圈同款会话闸：旧槽（淡出中）不吃当前会话的轮间态
                     awaitingRound = if (sid == uiState.sessionId) uiState.awaitingRound else false,
+                    // #65 M2 节点进度同款会话闸
+                    flowNode = if (sid == uiState.sessionId) uiState.flowNode else null,
                     versions = cached.versions,
                     skin = skin,
                     macroEvaluator = macroEvaluator,

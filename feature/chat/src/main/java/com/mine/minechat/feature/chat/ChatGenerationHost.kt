@@ -265,7 +265,7 @@ internal class ChatGenerationHost(
             // P10-1：generating 从 kernel.observe 派生（唯一真相）；不再读 _live 非空
             generating = generating,
             awaitingFirstToken = current?.awaitingFirstToken == true,
-            awaitingRound = current?.awaitingRound == true,
+            awaitingRound = current?.awaitingRound == true, flowNode = current?.flowNode, // #65 M2 节点进度（只在飞时非空）
         )
     }.stateIn(scope, SharingStarted.Eagerly, _uiState.value)
     /** 会话维度滚动位置记忆（与 sessionDrafts 同域）：跨 Home 真换页存活，**且落盘跨进程存活**（Phase 3）。 */

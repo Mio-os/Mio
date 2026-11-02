@@ -21,6 +21,8 @@ data class ChatUiState(
     val awaitingFirstToken: Boolean = false,
     // 轮间等待（工具循环：工具结果回填完 → 下一轮首 delta 前）：列表底部转圈重新亮起；与上者分立（滚动意图③只认上者的上升沿）
     val awaitingRound: Boolean = false,
+    // #65 M2：流程 Run 当前节点名（null = 非流程/未在飞）——列表底部转圈旁显示「节点 · 名称」
+    val flowNode: String? = null,
     // 输入框草稿文本
     val draft: String = "",
     // 待发送附件（图片 / 文件，按添加顺序；发送时与草稿文本合一进用户消息 parts）

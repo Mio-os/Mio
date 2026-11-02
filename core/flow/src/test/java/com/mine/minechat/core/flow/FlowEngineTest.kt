@@ -137,7 +137,7 @@ class FlowEngineTest {
     }
 
     @Test
-    fun `验证器——环与孤岛拒收`() {
+    fun `验证器——环与孤岛与分支规则`() {
         assertThrows(FlowValidationException::class.java) {
             FlowGraphValidator.validate(graph(node("a"), edges = listOf("a" to "a"), chain = false))
         }
@@ -147,12 +147,117 @@ class FlowEngineTest {
         assertThrows(FlowValidationException::class.java) {
             FlowGraphValidator.validate(graph(node("a"), node("b"), edges = listOf(FLOW_START to "a", "a" to "b", "b" to "a"), chain = false))
         }
+        // M2 分支回归：多条**无标签**出边 = 多条默认边，拒收
         assertThrows(FlowValidationException::class.java) {
-            // 多出边：M1 纯链拒收（无路由语义无法选择）
             FlowGraphValidator.validate(
                 graph(node("a"), node("b"), node("c"), edges = listOf(FLOW_START to "a", "a" to "b", "a" to "c"), chain = false),
             )
         }
+        // 标签重复拒收
+        assertThrows(FlowValidationException::class.java) {
+            FlowGraphValidator.validate(
+                FlowGraph(
+                    id = "f", name = "t",
+                    nodes = listOf(node("a"), node("b"), node("c")),
+                    edges = listOf(
+                        com.mine.minechat.core.model.FlowEdge(FLOW_START, "a"),
+                        com.mine.minechat.core.model.FlowEdge("a", "b", route = "同"),
+                        com.mine.minechat.core.model.FlowEdge("a", "c", route = "同"),
+                    ),
+                ),
+            )
+        }
+        // 带标签分支 + 默认边 = 合法
+        FlowGraphValidator.validate(
+            FlowGraph(
+                id = "f", name = "t",
+                nodes = listOf(node("a"), node("b"), node("c")),
+                edges = listOf(
+                    com.mine.minechat.core.model.FlowEdge(FLOW_START, "a"),
+                    com.mine.minechat.core.model.FlowEdge("a", "b", route = "走b"),
+                    com.mine.minechat.core.model.FlowEdge("a", "c"),
+                ),
+            ),
+        )
+    }
+
+    /** 分支执行：fake 协作按节点名给产出（含/不含 ROUTE 标记）。 */
+    private fun branchEngine(outputs: Map<String, String>, visited: MutableList<String>) = FlowEngine(
+        collab = FlowCollabRunner { node, _, _, _, _ ->
+            visited.add(node.name)
+            outputs.getValue(node.name)
+        },
+        historySource = historyStub(0),
+    )
+
+    private fun branchGraph() = FlowGraph(
+        id = "f", name = "分支图",
+        nodes = listOf(node("a", name = "甲"), node("b", name = "乙"), node("c", name = "丙")),
+        edges = listOf(
+            com.mine.minechat.core.model.FlowEdge(FLOW_START, "a"),
+            com.mine.minechat.core.model.FlowEdge("a", "b", route = "走乙"),
+            com.mine.minechat.core.model.FlowEdge("a", "c"),
+        ),
+    )
+
+    @Test
+    fun `分支——ROUTE 标记剥离后进登记簿`() = runTest {
+        // 单出边（带标签也一样无条件跟随）；验证登记簿存的是剥离 ROUTE 后的产出
+        val prompts = mutableListOf<String>()
+        val engine = FlowEngine(
+            collab = FlowCollabRunner { node, _, _, _, _ ->
+                prompts.add(node.prompt)
+                if (node.name == "甲") "答案甲\n[ROUTE:走乙]" else "答案乙"
+            },
+            historySource = historyStub(0),
+        )
+        val g = FlowGraph(
+            id = "f", name = "t",
+            nodes = listOf(node("a", name = "甲"), node("b", name = "乙", prompt = "引用：{{node.甲.output}}")),
+            edges = listOf(
+                com.mine.minechat.core.model.FlowEdge(FLOW_START, "a"),
+                com.mine.minechat.core.model.FlowEdge("a", "b", route = "走乙"),
+            ),
+        )
+        engine.execute(g, "s1", "问", RecordingListener())
+        assertTrue(prompts[1].contains("引用：答案甲"), "登记簿/宏应拿到剥离 ROUTE 后的产出：${prompts[1]}")
+        assertTrue(!prompts[1].contains("ROUTE"), "ROUTE 标记不得泄漏进下游提示词：${prompts[1]}")
+    }
+
+    @Test
+    fun `分支——标记命中走标签边（全角冒号容忍）`() = runTest {
+        val visited = mutableListOf<String>()
+        val engine = branchEngine(mapOf("甲" to "答案甲 [ROUTE：走乙]", "乙" to "答案乙", "丙" to "答案丙"), visited)
+        val out = engine.execute(branchGraph(), "s1", "问", RecordingListener())
+        assertEquals(listOf("甲", "乙"), visited, "全角冒号标记应命中「走乙」边")
+        assertEquals("答案乙", out)
+    }
+
+    @Test
+    fun `分支——无标记回落默认边`() = runTest {
+        val visited = mutableListOf<String>()
+        val engine = branchEngine(mapOf("甲" to "答案甲没给标记", "乙" to "答案乙", "丙" to "答案丙"), visited)
+        val out = engine.execute(branchGraph(), "s1", "问", RecordingListener())
+        assertEquals(listOf("甲", "丙"), visited, "无标记产出应回落默认边（a→c 空标签）")
+        assertEquals("答案丙", out)
+    }
+
+    @Test
+    fun `分支——无标记且无默认边即可读失败`() {
+        val g = FlowGraph(
+            id = "f", name = "t",
+            nodes = listOf(node("a", name = "甲"), node("b", name = "乙"), node("c", name = "丙")),
+            edges = listOf(
+                com.mine.minechat.core.model.FlowEdge(FLOW_START, "a"),
+                com.mine.minechat.core.model.FlowEdge("a", "b", route = "走乙"),
+                com.mine.minechat.core.model.FlowEdge("a", "c", route = "走丙"),
+            ),
+        )
+        val engine = branchEngine(mapOf("甲" to "没给标记"), visited = mutableListOf())
+        val e = assertThrows(FlowExecutionException::class.java) {
+            kotlinx.coroutines.runBlocking { engine.execute(g, "s1", "问", RecordingListener()) }
+        }
+        assertTrue(e.message!!.contains("分支"), "失败文案应点名分支路由：${e.message}")
     }
 
     @Test

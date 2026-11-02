@@ -36,6 +36,8 @@ internal data class LiveGeneration(
     val awaitingRound: Boolean = false,
     /** 本次生成的目标助手 id（Phase 2 通知标题 / 归属校验用）。 */
     val assistantId: String = "",
+    /** #65 M2：流程 Run 当前所在节点名（NodeStarted 投影写入；null = 非流程/未开始——列表底部转圈旁显示）。 */
+    val flowNode: String? = null,
 )
 
 /**
