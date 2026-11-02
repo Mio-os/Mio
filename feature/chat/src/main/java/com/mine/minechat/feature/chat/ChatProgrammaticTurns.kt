@@ -83,8 +83,10 @@ internal class ChatProgrammaticTurns(
     ) {
         val session = sessionRepo.getById(sessionId) ?: return
         val assistant = assistantRepo.getById(session.assistantId) ?: return
-        val modelId = session.modelId?.takeIf { it.isNotBlank() } ?: assistant.modelId
-        if (modelId.isBlank() || modelRepo.getById(modelId) == null) return
+        // 模型解析与 UI 路径对齐：不提前兜底 assistant，让 resolveModelId 的完整回退链自己处理
+        // （session.modelId → UI 选中态 → assistant.modelId），保证两条路径用同一个模型（含思考配置）
+        val modelId = session.modelId?.takeIf { it.isNotBlank() }
+        if (modelId != null && modelRepo.getById(modelId) == null) return
 
         val history = messageRepo.getTimeline(sessionId).messages
         val config = session.config ?: SessionConfig.of(assistant)

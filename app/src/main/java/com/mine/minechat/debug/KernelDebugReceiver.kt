@@ -89,14 +89,11 @@ class KernelDebugReceiver : BroadcastReceiver() {
         }
 
         ensureEventCollector(kernel)
-        val pending = goAsync()
         scope.launch {
             try {
                 handle(intent.action ?: "", intent, kernel)
             } catch (e: Exception) {
                 Log.e(TAG, "❌ ${e.message}")
-            } finally {
-                pending.finish()
             }
         }
     }
