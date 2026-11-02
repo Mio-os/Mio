@@ -61,6 +61,7 @@ fun SettingsScreen(
     onMemoryClick: () -> Unit = {},
     onWorkEnvClick: () -> Unit = {},
     onVoiceClick: () -> Unit = {},
+    onFlowClick: () -> Unit = {},
     onNetcaptureClick: () -> Unit = {},
     onLogcatClick: () -> Unit = {},
 ) {
@@ -83,6 +84,7 @@ fun SettingsScreen(
         onMemoryClick = onMemoryClick,
         onWorkEnvClick = onWorkEnvClick,
         onVoiceClick = onVoiceClick,
+        onFlowClick = onFlowClick,
         onNetcaptureClick = onNetcaptureClick,
         onLogcatClick = onLogcatClick,
     )
@@ -111,6 +113,7 @@ private fun SettingsScreenContent(
     onMemoryClick: () -> Unit,
     onWorkEnvClick: () -> Unit,
     onVoiceClick: () -> Unit,
+    onFlowClick: () -> Unit,
     onNetcaptureClick: () -> Unit,
     onLogcatClick: () -> Unit,
 ) {
@@ -147,6 +150,7 @@ private fun SettingsScreenContent(
                 onMemoryClick = onMemoryClick,
                 onWorkEnvClick = onWorkEnvClick,
                 onVoiceClick = onVoiceClick,
+                onFlowClick = onFlowClick,
             )
             SettingsDataGroup(
                 onDataUsageClick = onDataUsageClick,
@@ -181,6 +185,7 @@ private fun SettingsScreenPreview() {
             onMemoryClick = {},
             onWorkEnvClick = {},
             onVoiceClick = {},
+            onFlowClick = {},
             onNetcaptureClick = {},
             onLogcatClick = {},
         )

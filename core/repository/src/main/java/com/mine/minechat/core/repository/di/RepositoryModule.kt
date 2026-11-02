@@ -5,6 +5,7 @@ import com.mine.minechat.core.datastore.di.dataStoreModule
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.AttachmentRepository
 import com.mine.minechat.core.domain.repository.ConfigRepository
+import com.mine.minechat.core.domain.repository.FlowRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.McpServerRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
@@ -35,6 +36,7 @@ import com.mine.minechat.core.repository.RegexRepositoryImpl
 import com.mine.minechat.core.repository.SelectionStoreImpl
 import com.mine.minechat.core.repository.SessionRepositoryImpl
 import com.mine.minechat.core.repository.ConfigRepositoryImpl
+import com.mine.minechat.core.repository.FlowRepositoryImpl
 import com.mine.minechat.core.repository.SettingsRepositoryImpl
 import com.mine.minechat.core.repository.StorageStatsRepositoryImpl
 import com.mine.minechat.core.repository.ToolDescriptionRepositoryImpl
@@ -83,4 +85,6 @@ val repositoryModule = module {
     single<VoiceProfilesRepository> {
         VoiceProfilesRepositoryImpl(get(), get(), get(), RoomTransactionRunner(get()))
     }
+    // 流程图资产（#65 M0）：Room flow 表，payload 整包 JSON；死引用读侧过滤，不回清
+    single<FlowRepository> { FlowRepositoryImpl(get()) }
 }

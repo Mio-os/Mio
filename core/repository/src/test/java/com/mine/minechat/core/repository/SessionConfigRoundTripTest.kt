@@ -3,6 +3,7 @@ package com.mine.minechat.core.repository
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.PromptMode
+import com.mine.minechat.core.model.RunMode
 import com.mine.minechat.core.model.SessionConfig
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -45,6 +46,8 @@ class SessionConfigRoundTripTest {
         assertEquals("kb1", c.knowledgeBaseId)
         assertEquals("we1", c.workenvId)
         assertEquals("im1", c.imageModelId)
+        assertEquals(RunMode.FLOW, c.runMode, "#65：执行模式必须进快照列")
+        assertEquals("flow1", c.flowId, "#65：流程图软引用必须进快照列")
         assertEquals(0.7f, c.temperature, "采样（温度）也必须进快照列")
         assertEquals(0.9f, c.topP, "采样（Top-p）也必须进快照列")
     }
@@ -83,6 +86,8 @@ class SessionConfigRoundTripTest {
         assertEquals("kb1", config.knowledgeBaseId)
         assertEquals("we1", config.workenvId)
         assertEquals("im1", config.imageModelId)
+        assertEquals(RunMode.FLOW, config.runMode, "of() 漏执行模式 = 快照制被打穿（D5 铁律键）")
+        assertEquals("flow1", config.flowId, "of() 漏流程图引用 = 绑定静默丢失")
         assertEquals(0.6f, config.temperature, "of() 漏采样 = 会话跟着助手改，快照制被打穿")
         assertEquals(0.95f, config.topP, "of() 漏采样 = 会话跟着助手改，快照制被打穿")
     }
@@ -117,6 +122,8 @@ class SessionConfigRoundTripTest {
         knowledgeBaseId = "kb1",
         workenvId = "we1",
         imageModelId = "im1",
+        runMode = RunMode.FLOW,
+        flowId = "flow1",
         temperature = 0.7f,
         topP = 0.9f,
     )
@@ -142,6 +149,8 @@ class SessionConfigRoundTripTest {
         workenvId = "we1",
         imageModelId = "im1",
         promptMode = PromptMode.PRESET,
+        runMode = RunMode.FLOW,
+        flowId = "flow1",
         temperature = 0.6f,
         topP = 0.95f,
     )

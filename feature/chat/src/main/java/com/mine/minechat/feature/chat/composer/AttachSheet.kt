@@ -55,6 +55,8 @@ internal fun AttachSheet(
     onCompressNow: () -> Unit = {},
     /** 注入页 VM。 */
     promptModeViewModel: PromptModeViewModel? = null,
+    /** 执行模式页 VM（#65 M0：读·写 runMode/flowId，分流同注入页）。 */
+    runModeViewModel: RunModeViewModel? = null,
     /**
      * 「工具」详情页内容（0 = 本地工具 / 1 = MCP）。
      * 工具内容住 `feature:tools`、本弹窗住 `feature:chat`，架构禁止 feature 互依赖 ⇒ 由 **app 薄壳注入**。
@@ -109,6 +111,8 @@ internal fun AttachSheet(
                         onMemoryClick = { page = ConfigSheetPage.Memory },
                         // 子代理 = 页内左滑进详情页（不再叠一层独立弹窗）
                         onSubagentClick = { page = ConfigSheetPage.Subagents },
+                        // 执行模式 = 页内左滑进详情页（#65 M0）
+                        onRunModeClick = { page = ConfigSheetPage.Flow },
                     )
                 },
                 params = {
@@ -146,6 +150,20 @@ internal fun AttachSheet(
                             onClearWorldBook = vm::clearWorldBook,
                             onSelectRegex = vm::selectRegex,
                             onClearRegex = vm::clearRegex,
+                            onBack = { page = ConfigSheetPage.Main },
+                        )
+                    }
+                },
+                flow = {
+                    runModeViewModel?.let { vm ->
+                        val cfg by vm.effectiveConfig.collectAsStateWithLifecycle()
+                        val flowList by vm.flows.collectAsStateWithLifecycle()
+                        RunModeDetailPage(
+                            config = cfg,
+                            flows = flowList,
+                            onSelectMode = vm::select,
+                            onSelectFlow = vm::selectFlow,
+                            onClearFlow = vm::clearFlow,
                             onBack = { page = ConfigSheetPage.Main },
                         )
                     }

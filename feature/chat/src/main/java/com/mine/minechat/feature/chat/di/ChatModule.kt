@@ -25,6 +25,7 @@ import com.mine.minechat.feature.chat.message.DisplayRegexSlowListStore
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentHost
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
 import com.mine.minechat.feature.chat.composer.PromptModeViewModel
+import com.mine.minechat.feature.chat.composer.RunModeViewModel
 import com.mine.minechat.feature.chat.composer.SubagentViewModel
 import com.mine.minechat.feature.chat.composer.TodoViewModel
 import com.mine.minechat.feature.chat.notify.AppForegroundTracker
@@ -164,6 +165,8 @@ val chatModule = module {
     viewModelOf(::SubagentViewModel)
     // 提示词注入模式 sheet VM（B5）：当前会话的覆盖值流 + 就地写库；tile 值与 sheet 共用同一实例
     viewModelOf(::PromptModeViewModel)
+    // 执行模式页 VM（#65 M0）：runMode/flowId 读·写分流（同注入页口径）
+    viewModelOf(::RunModeViewModel)
     // 任务清单进度卡 VM（T2）：会话级内存清单流（零持久化）
     viewModelOf(::TodoViewModel)
     // 定时唤醒（T3 / T1.6）：运行器自持 scope 30s 扫到期；投递统一走内核（source=SCHEDULE），

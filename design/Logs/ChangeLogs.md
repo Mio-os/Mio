@@ -1,3 +1,12 @@
+## 2026-11-02 · #65 流程编排 M0 落地：资产与路由（flow 表 + RunMode 路由 + 设置两页 + 配置区切档 + 发送守卫）
+
+- **模型层**：`core:model` 新增 `RunMode`（FREE/FLOW 执行器路由，D5 铁律 = 永不从 flowId 推导，ofColumn 未知回退 FREE 保险丝）+ `FlowGraph`（FlowNode LLM/TOOL 双型 + 历史策略 NONE/RECENT(k)/FULL〔D3 默认隔离〕+ FlowEdge 无条件/标签/默认三型，全 @Serializable 整包 JSON）；`SessionConfig`/`Assistant` 增 runMode/flowId 两键（applyTo/of 全键拷入；toConfigPayload/Mappers 投影同步）。
+- **存储层**：主库 **v45→v46 bump 清库重建**（新增 `flow` 表：payload 整包 JSON 单列单一真相，表列只存时间戳投影）；`runMode/flowId` 走 config_snapshot payload 加键**零列变更**；`FlowRepository`（domain 接口）+ `FlowRepositoryImpl`（坏 JSON 回 null 记 W 绝不静默换默认；死引用读侧过滤不回清）。
+- **UI 两页**：新模块 `feature:flow`——设置›功能配置›流程图（列表页 EntityCard + 新建弹窗 + 删除确认；编辑页表单式〔名称/描述/节点卡/连线卡 + FlowNodeDialog/FlowEdgeDialog〕，**变更即存**无保存按钮，删节点连带删边防悬空）；新自绘图标 `Ic_Settings_Flow`。
+- **绑定与守卫**：聊天配置区新「执行模式」tile（短值，图名/死引用详情在二级页）→ 左滑详情页（模式双档 + 流程图选择 + 死引用标红可见 + 长按解绑 + M0 引擎未接说明行）；`RunModeViewModel` 分流写同注入页先例；`SessionConfigWrites` 增 withRunMode/withFlowId；`ChatGenerationRunner` 入口守卫——FLOW 以可读错误回绝（沿 TurnFailed 事件有回音），**绝不静默跑自由模式**。
+- **顺修既有破损（HEAD 上编译不过，P9 遗留）**：6 处测试 fake 缺 `sweepEmptySessions` 覆写（domain×2 + tools×2 + assistant×2 + feature:tools×1），全部补 no-op。
+- **验收**：`:app:compileDebugKotlin` ✅、`lineGate` ✅、**全模块 `test` 全绿** ✅（含 FlowGraphJsonTest 4 例 + SessionConfigRoundTrip 扩 runMode/flowId 键）；真机验收清单交用户（装机将清主库，装机前须导出备份——破坏性预告）。
+
 ## 2026-11-02 · 调研二：ADK Android 工作环境缺失证实 + 生态组件四类接缝（ADK对比档 §7 增补）
 
 - **多轮证实**：ADK 非单轮——Runner 同 session 逐轮复用 + `includeContents` 历史策略；`CHAT/TASK/SINGLE_TURN` 只是 workflow 节点/子代理模式（experimental）。ML Kit 端侧示例自带多轮注释。

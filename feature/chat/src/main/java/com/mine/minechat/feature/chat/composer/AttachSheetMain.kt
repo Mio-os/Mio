@@ -63,6 +63,7 @@ internal fun AttachSheetMain(
     onToolsClick: () -> Unit,
     onMemoryClick: () -> Unit,
     onSubagentClick: () -> Unit,
+    onRunModeClick: () -> Unit = {},
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         // 附件区：常用操作，恒在最上方
@@ -100,6 +101,7 @@ internal fun AttachSheetMain(
             onToolsClick = onToolsClick,
             onMemoryClick = onMemoryClick,
             onSubagentClick = onSubagentClick,
+            onRunModeClick = onRunModeClick,
             subagentCount = subagentCount,
             modifier = Modifier
                 .fillMaxWidth()

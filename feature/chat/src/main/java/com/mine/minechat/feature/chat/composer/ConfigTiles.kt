@@ -38,6 +38,7 @@ internal fun ConfigTiles(
     onCompressClick: () -> Unit,
     onMemoryClick: () -> Unit,
     onSubagentClick: () -> Unit,
+    onRunModeClick: () -> Unit = {},
     subagentCount: Int,
     modifier: Modifier = Modifier,
 ) {
@@ -116,7 +117,26 @@ internal fun ConfigTiles(
             ),
             onClick = onCompressClick,
         )
+        ConfigTile(
+            icon = AppIcons.Settings_Flow,
+            title = stringResource(R.string.chat_config_runmode),
+            value = runModeValue(config),
+            onClick = onRunModeClick,
+        )
     }
+}
+
+/**
+ * 执行模式 tile 值（#65 M0）：只保短值——FREE =「自由模式」/ FLOW =「流程模式」；
+ * 图名与死引用详情在执行模式详情页（同绑定 tile 先例：tile 不加载候选列表，拿不到名字）。
+ */
+@Composable
+private fun runModeValue(config: SessionConfig?): String {
+    val mode = config?.runMode ?: com.mine.minechat.core.model.RunMode.DEFAULT
+    return stringResource(
+        if (mode == com.mine.minechat.core.model.RunMode.FLOW) R.string.chat_runmode_flow
+        else R.string.chat_runmode_free,
+    )
 }
 
 /**

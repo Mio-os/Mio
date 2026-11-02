@@ -14,10 +14,12 @@ import com.mine.minechat.core.database.dao.RegexGroupDao
 import com.mine.minechat.core.database.dao.RegexScriptDao
 import com.mine.minechat.core.database.dao.SessionDao
 import com.mine.minechat.core.database.dao.ConfigSnapshotDao
+import com.mine.minechat.core.database.dao.FlowDao
 import com.mine.minechat.core.database.dao.WorldBookDao
 import com.mine.minechat.core.database.entity.AssistantEntity
 import com.mine.minechat.core.database.entity.AssistantRegexScriptEntity
 import com.mine.minechat.core.database.entity.AssistantWorldBookEntity
+import com.mine.minechat.core.database.entity.FlowEntity
 import com.mine.minechat.core.database.entity.McpServerEntity
 import com.mine.minechat.core.database.entity.MessageEntity
 import com.mine.minechat.core.database.entity.MessagePartEntity
@@ -95,6 +97,7 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
         RegexGroupEntity::class,
         AssistantWorldBookEntity::class,
         AssistantRegexScriptEntity::class,
+        FlowEntity::class,
     ],
     // v39：session 加 session_type/depth 两列（MAIN/SUBAGENT；主 0、子 1）
     // ⇒ 清库重建（用户事前拍板接受；子代理 id 改完整 UUID v4、去 sub- 前缀）。
@@ -120,7 +123,9 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
     // ⚠ destructive：清库重建（预览期口径，历史两连清均获用户批准）。
     // v45（M5）：model 加 capability_config（TTS/ASR/未来 IMAGE·VIDEO 的能力私有参数 JSON）⇒ 清库重建。
     // TTS/ASR 从 voice_profiles DataStore 迁入 provider+model；provider.api_key 起落盘加密。
-    version = 45,
+    // v46（#65 M0）：新增 `flow` 表（流程图资产，payload 整包 JSON 单列存取；runMode/flowId 走
+    // config_snapshot payload 加键，无列变更）⇒ 清库重建（预览期口径，装机前已预告备份）。
+    version = 46,
     // Room 的 exportSchema 缺省为 true ⇒ 必须显式关：无迁移链 = 无 MigrationTestHelper 消费方，
     // 开着只会每 bump 一次多落一个零消费方 JSON。
     exportSchema = false,
@@ -131,6 +136,7 @@ abstract class MineChatDatabase : RoomDatabase() {
     abstract fun modelDao(): ModelDao
     abstract fun sessionDao(): SessionDao
     abstract fun configSnapshotDao(): ConfigSnapshotDao
+    abstract fun flowDao(): FlowDao
     abstract fun messageDao(): MessageDao
     abstract fun messagePartDao(): MessagePartDao
     abstract fun mcpServerDao(): McpServerDao

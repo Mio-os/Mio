@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="flow_title">流程图</string>
+    <string name="flow_create_title">新建流程图</string>
+    <string name="flow_create_confirm">创建</string>
+    <string name="flow_cancel">取消</string>
+    <string name="flow_save">保存</string>
+    <string name="flow_delete">删除</string>
+    <string name="flow_empty">还没有流程图——点右上角加号新建一张，再到会话配置区绑定</string>
+    <string name="flow_row_subtitle">%1$d 节点 · %2$d 连线</string>
+    <string name="flow_delete_title">删除流程图</string>
+    <string name="flow_delete_message">确定删除「%1$s」？绑定了它的会话会显示为「流程图已被删除」，不影响会话数据。</string>
+    <string name="flow_delete_node_title">删除节点</string>
+    <string name="flow_delete_node_message">确定删除节点「%1$s」？它的连线会一并删除。</string>
+    <string name="flow_delete_edge_title">删除连线</string>
+    <string name="flow_editor_title">编辑流程图</string>
+    <string name="flow_field_name">名称</string>
+    <string name="flow_field_description">描述</string>
+    <string name="flow_section_nodes">节点</string>
+    <string name="flow_section_edges">连线</string>
+    <string name="flow_add_node">添加节点</string>
+    <string name="flow_add_edge">添加连线</string>
+    <string name="flow_node_dialog_title">节点</string>
+    <string name="flow_edge_dialog_title">连线</string>
+    <string name="flow_node_llm">模型节点</string>
+    <string name="flow_node_tool">工具节点</string>
+    <string name="flow_history_none">无历史</string>
+    <string name="flow_history_recent_short">最近 K 轮</string>
+    <string name="flow_history_recent">最近 %1$d 轮</string>
+    <string name="flow_history_full">全量历史</string>
+    <string name="flow_field_prompt">提示词（SIMPLE 语义，支持 {{user}}/{{persona}} 宏）</string>
+    <string name="flow_field_recent_turns">最近轮数 K</string>
+    <string name="flow_field_model_override">模型覆盖（可选，留空用会话模型）</string>
+    <string name="flow_field_tool_name">工具名（如 search_knowledge）</string>
+    <string name="flow_field_routes">可吐路由标签（逗号分隔，可选）</string>
+    <string name="flow_edge_kind_unconditional">无条件</string>
+    <string name="flow_edge_kind_tag">按标签</string>
+    <string name="flow_edge_kind_default">默认兜底</string>
+    <string name="flow_edge_field_tag">匹配标签</string>
+    <string name="flow_edge_from">起点</string>
+    <string name="flow_edge_to">终点</string>
+    <string name="flow_start_label">用户输入</string>
+</resources>

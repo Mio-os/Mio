@@ -58,6 +58,7 @@ import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Mcp
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Mcp_Outline
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Knowledge
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_WorkEnv
+import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Flow
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Memory
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Netcapture
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Clean
@@ -147,6 +148,7 @@ object AppIcons {
     val Settings_Mcp_Outline: ImageVector get() = Ic_Settings_Mcp_Outline
     val Settings_Knowledge: ImageVector get() = Ic_Settings_Knowledge
     val Settings_WorkEnv: ImageVector get() = Ic_Settings_WorkEnv
+    val Settings_Flow: ImageVector get() = Ic_Settings_Flow
     val Settings_Memory: ImageVector get() = Ic_Settings_Memory
     val Settings_Voice: ImageVector get() = Ic_Settings_Voice
     val Settings_Netcapture: ImageVector get() = Ic_Settings_Netcapture

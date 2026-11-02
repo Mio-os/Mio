@@ -88,6 +88,8 @@ fun ComposerBar(
     // 注入页 VM：本层创建，弹窗只显示（无独立 sheet）
     val promptModeViewModel: PromptModeViewModel = koinViewModel()
     val effectiveConfig by promptModeViewModel.effectiveConfig.collectAsStateWithLifecycle()
+    // 执行模式页 VM（#65 M0）：同注入页口径本层创建
+    val runModeViewModel: RunModeViewModel = koinViewModel()
     // 子代理 tile 数量：与 SubagentSheet 共用同一 VM（同 nav entry 作用域）
     val subagentViewModel: SubagentViewModel = koinViewModel()
     val subagentChildren by subagentViewModel.children.collectAsStateWithLifecycle()
@@ -157,6 +159,8 @@ fun ComposerBar(
         onCompressNow = bindings.onCompressNow,
         // 绑定 tile：页内左滑进「注入」详情页（直接显示当前绑定）
         promptModeViewModel = promptModeViewModel,
+        // 执行模式 tile：页内左滑进「执行模式」详情页（#65 M0）
+        runModeViewModel = runModeViewModel,
         // 工具 tile：页内左滑进工具详情页（本地工具 / MCP 两页签），内容由 app 层注入
         toolsPage = bindings.sessionToolsContent,
         // 记忆页：页内左滑进会话记忆详情页（内容由 app 薄壳注入）

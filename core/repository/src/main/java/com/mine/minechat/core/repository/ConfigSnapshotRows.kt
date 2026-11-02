@@ -52,4 +52,6 @@ internal fun Assistant.toConfigPayload(): SessionConfig = SessionConfig(
     knowledgeBaseId = knowledgeBaseId,
     workenvId = workenvId,
     imageModelId = imageModelId,
+    runMode = runMode,
+    flowId = flowId,
 )

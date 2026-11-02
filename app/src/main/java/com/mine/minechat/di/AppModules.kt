@@ -32,6 +32,7 @@ import com.mine.minechat.feature.datadetails.di.dataDetailsModule
 import com.mine.minechat.feature.datamanage.di.dataManageModule
 import com.mine.minechat.feature.home.di.homeModule
 import com.mine.minechat.feature.globalconfig.di.globalConfigModule
+import com.mine.minechat.feature.flow.di.flowFeatureModule
 import com.mine.minechat.feature.knowledge.di.knowledgeFeatureModule
 import com.mine.minechat.feature.logcat.di.logcatModule
 import com.mine.minechat.feature.memory.di.memoryFeatureModule
@@ -119,5 +120,6 @@ val appModule = module {
         workenvFeatureModule, memoryFeatureModule, homeModule, dataBackupModule,
         globalConfigModule,
         voiceModule,
+        flowFeatureModule,
     )
 }

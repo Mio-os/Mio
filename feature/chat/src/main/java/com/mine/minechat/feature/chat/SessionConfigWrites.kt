@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.chat
 
+import com.mine.minechat.core.model.RunMode
 import com.mine.minechat.core.model.SessionConfig
 
 /*
@@ -32,3 +33,17 @@ internal fun SessionConfig.withCompressModel(modelId: String): SessionConfig =
 internal fun SessionConfig.withSampling(temperature: Float?, topP: Float?): SessionConfig =
     if (temperature == this.temperature && topP == this.topP) this
     else copy(temperature = temperature, topP = topP)
+
+/**
+ * 执行模式直切（#65 M0 / D5 铁律）：同值 = 原实例返回。
+ * [RunMode] 只由显式切换写入，**永不从 flowId 推导**（绑了流程图 ≠ 切流程模式）。
+ */
+internal fun SessionConfig.withRunMode(mode: RunMode): SessionConfig =
+    if (mode == runMode) this else copy(runMode = mode)
+
+/**
+ * 流程图软引用直切（#65 M0）：同值 = 原实例返回；空串 = 解绑。
+ * 死引用不在此清（读侧过滤 + 界面标红，对齐 workenvId 先例——删除动作只影响被指向方）。
+ */
+internal fun SessionConfig.withFlowId(flowId: String): SessionConfig =
+    if (flowId == this.flowId) this else copy(flowId = flowId)

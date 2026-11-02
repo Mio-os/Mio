@@ -59,6 +59,8 @@ internal fun ConfigSection(
     onMemoryClick: () -> Unit = {},
     /** 子代理：点开本会话的子代理会话 sheet（真会话回放）。 */
     onSubagentClick: () -> Unit = {},
+    /** 执行模式：页内左滑进「执行模式」详情页（#65 M0）。 */
+    onRunModeClick: () -> Unit = {},
     /** 当前父会话名下的直接子会话数；0 = 尚未有子代理。 */
     subagentCount: Int = 0,
     modifier: Modifier = Modifier,
@@ -78,6 +80,7 @@ internal fun ConfigSection(
         onCompressClick = { showCompressDialog = true },
         onMemoryClick = onMemoryClick,
         onSubagentClick = onSubagentClick,
+        onRunModeClick = onRunModeClick,
         subagentCount = subagentCount,
         modifier = modifier,
     )

@@ -13,6 +13,10 @@ import com.mine.minechat.feature.datadetails.navigation.AssistantUsageRoute
 import com.mine.minechat.feature.datadetails.navigation.DataDetailsRoute
 import com.mine.minechat.feature.datamanage.DataManageScreen
 import com.mine.minechat.feature.datamanage.navigation.DataManageRoute
+import com.mine.minechat.feature.flow.FlowEditorScreen
+import com.mine.minechat.feature.flow.FlowListScreen
+import com.mine.minechat.feature.flow.navigation.FlowDetailRoute
+import com.mine.minechat.feature.flow.navigation.FlowRoute
 import com.mine.minechat.feature.globalconfig.GlobalConfigScreen
 import com.mine.minechat.feature.globalconfig.navigation.GlobalConfigRoute
 import com.mine.minechat.feature.knowledge.KnowledgeBaseScreen
@@ -164,6 +168,18 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(backStack: NavBackStack<
             onBack = { backStack.removeLastOrNull() },
         )
     }
+    entry<FlowRoute> {
+        FlowListScreen(
+            onBack = { backStack.removeLastOrNull() },
+            onFlowClick = { id -> backStack.add(FlowDetailRoute(flowId = id)) },
+        )
+    }
+    entry<FlowDetailRoute> { key ->
+        FlowEditorScreen(
+            flowId = key.flowId,
+            onBack = { backStack.removeLastOrNull() },
+        )
+    }
 
     entry<DataDetailsRoute> {
         DataDetailsScreen(
@@ -273,6 +289,7 @@ internal fun HomeSettingsSlot(
         onMemoryClick = { pushSubPage(MemoryRoute) },
         onWorkEnvClick = { pushSubPage(WorkEnvRoute) },
         onVoiceClick = { pushSubPage(VoiceRoute) },
+        onFlowClick = { pushSubPage(FlowRoute) },
         onNetcaptureClick = { pushSubPage(NetworkCaptureRoute) },
         onLogcatClick = { pushSubPage(LogcatRoute) },
     )

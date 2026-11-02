@@ -54,7 +54,7 @@ internal fun SettingsGeneralGroup(
     }
 }
 
-/** 功能配置气泡：本地工具（纯介绍）+ MCP（服务器管理）+ 知识库（RAG 检索资料库）+ 记忆（跨对话长期记忆）+ 工作环境（AI 工作区文件）+ 语音（云端 TTS/ASR 接入）。 */
+/** 功能配置气泡：本地工具（纯介绍）+ MCP（服务器管理）+ 知识库（RAG 检索资料库）+ 记忆（跨对话长期记忆）+ 工作环境（AI 工作区文件）+ 语音（云端 TTS/ASR 接入）+ 流程图（节点编排资产）。 */
 @Composable
 internal fun SettingsFeatureGroup(
     /** 「工具集合」聚合页（本地工具 + MCP）。 */
@@ -63,6 +63,7 @@ internal fun SettingsFeatureGroup(
     onMemoryClick: () -> Unit,
     onWorkEnvClick: () -> Unit,
     onVoiceClick: () -> Unit,
+    onFlowClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     CardGroup(modifier = modifier, title = { Text(stringResource(R.string.settings_section_feature)) }) {
@@ -96,6 +97,12 @@ internal fun SettingsFeatureGroup(
             icon = AppIcons.Settings_Voice,
             headlineRes = R.string.settings_voice,
             supportingRes = R.string.settings_voice_desc,
+        )
+        settingsEntryItem(
+            onClick = onFlowClick,
+            icon = AppIcons.Settings_Flow,
+            headlineRes = R.string.settings_flow,
+            supportingRes = R.string.settings_flow_desc,
         )
     }
 }

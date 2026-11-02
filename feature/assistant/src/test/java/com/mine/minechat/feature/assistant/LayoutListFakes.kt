@@ -100,6 +100,7 @@ internal class LayoutSessionRepository : SessionRepository {
     override suspend fun rename(id: String, title: String) = Unit
     override suspend fun touch(id: String) = Unit
     override suspend fun sweepOrphanChildren() = Unit
+    override suspend fun sweepEmptySessions(keep: Collection<String>, graceMs: Long) = Unit
 }
 
 /** 选中态持久化：恒空镜像（`ChatSelection` 构造期只读 [startupSnapshot]，不落盘）。 */

@@ -145,4 +145,9 @@ data class Assistant(
     val referencedWorldBookIds: List<String> = emptyList(),
     /** 引用的全局正则脚本 id（连接表 assistant_regex_script，按 sort_order 升序）。 */
     val referencedRegexScriptIds: List<String> = emptyList(),
+    // ---- 流程编排绑定（#65 M0；D5 铁律 = runMode 永不从 flowId 推导，绑了图 ≠ 切流程模式） ----
+    /** 助手级执行模式出厂值（FREE = 保险丝默认；生效值 = 会话快照 → 本值 → [RunMode.DEFAULT]）。 */
+    val runMode: RunMode = RunMode.DEFAULT,
+    /** 绑定的流程图 id（软引用，"" = 未绑定；删图不动本字段，配置区死引用标红可见，对齐 [knowledgeBaseId] 先例）。 */
+    val flowId: String = "",
 )

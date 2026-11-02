@@ -45,6 +45,11 @@ data class SessionConfig(
      * 助手 / 会话快照不消费本键（不入 applyTo / of）。空串 = 未设。
      */
     val chatModelId: String = "",
+    // ---- 流程编排（#65 M0：执行模式路由 + 流程图软引用；D5 铁律 = runMode 永不从 flowId 推导） ----
+    /** 执行模式（Run 的执行器路由；本会话冻结值，FREE 默认 = 保险丝）。 */
+    val runMode: RunMode = RunMode.DEFAULT,
+    /** 绑定的流程图 id（软引用，"" = 未绑定；死引用读时过滤 + 界面可见，对齐 [workenvId] 先例）。 */
+    val flowId: String = "",
 ) {
     companion object {
         /**
@@ -69,6 +74,8 @@ data class SessionConfig(
             knowledgeBaseId = config.knowledgeBaseId,
             workenvId = config.workenvId,
             imageModelId = config.imageModelId,
+            runMode = config.runMode,
+            flowId = config.flowId,
         )
 
         /** **创建定型唯一入口**：读助手当时值整包合成，只在会话建行时调用一次，此后与本助手再无关联。 */
@@ -90,6 +97,8 @@ data class SessionConfig(
             knowledgeBaseId = a.knowledgeBaseId,
             workenvId = a.workenvId,
             imageModelId = a.imageModelId,
+            runMode = a.runMode,
+            flowId = a.flowId,
         )
     }
 }

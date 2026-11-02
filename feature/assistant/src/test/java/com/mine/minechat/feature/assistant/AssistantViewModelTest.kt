@@ -178,6 +178,7 @@ class AssistantViewModelTest {
         override suspend fun rename(id: String, title: String) { TODO() }
         override suspend fun touch(id: String) { TODO() }
         override suspend fun sweepOrphanChildren() { TODO() }
+        override suspend fun sweepEmptySessions(keep: Collection<String>, graceMs: Long) { TODO() }
     }
 
     /** 打开 WhileSubscribed 订阅（stateIn 无订阅者时 uiState.value 停在初值）。 */
