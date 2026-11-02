@@ -76,13 +76,16 @@ internal class ContainerRootView(
      */
     fun list(relPath: String, maxEntries: Int): List<WorkEnvFileEntry> {
         val real = resolve(relPath)
-        val entries = if (real.isDirectory) {
+        val rawEntries = if (real.isDirectory) {
             real.listFiles()?.map { it.toViewEntry(relPath) }.orEmpty()
         } else {
             emptyList()
         }
-        // 视图根注入两个挂载点（真实磁盘上不存在）；注入项恒排最前，其余目录优先 + 名称序
+        // M7：ext 虚拟挂载点在场时，rootfs 里真实同名残留目录一律让位——
+        // resolve() 早已把 ext/ 转发到外部根，真实目录永远走不到；留着只会挤掉注入的「外部目录」名。
         val atRoot = relPath.trim('/').isEmpty()
+        val entries = if (atRoot && externalDir != null) rawEntries.filter { it.relPath != EXT } else rawEntries
+        // 视图根注入两个挂载点（真实磁盘上不存在）；注入项恒排最前，其余目录优先 + 名称序
         val injected = when {
             atRoot -> buildList {
                 add(WorkEnvFileEntry(name = WORKSPACE, relPath = WORKSPACE, isDirectory = true))
