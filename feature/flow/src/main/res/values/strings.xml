@@ -16,7 +16,7 @@
     <string name="flow_editor_title">编辑流程图</string>
     <string name="flow_tab_canvas">流程图</string>
     <string name="flow_tab_settings">设置</string>
-    <string name="flow_canvas_empty_hint">点空白处添加第一个节点；拖节点摆位，从节点底部圆点拖线连接</string>
+    <string name="flow_canvas_empty_hint">点击添加，长按删除</string>
     <string name="flow_edge_delete_message">确定删除这条连线？</string>
     <string name="flow_field_name">名称</string>
     <string name="flow_field_description">描述</string>
