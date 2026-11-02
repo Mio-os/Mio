@@ -104,23 +104,35 @@ class ChatAgentPorts(
         streamStarted = false
         sawRoundContent = false
         stats.onRoundStart(System.currentTimeMillis())
-        return try {
-            streamOnce(step, messages, rewritten = null)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            // 溢出恢复（方案 D6）：上下文超限且本轮零内容 → 清旧+压缩一次、原请求重试一次（每次生成只恢复一次）
-            if (overflowRetried || sawRoundContent || !ToolLoopBudget.isContextOverflow(e.message)) throw e
-            overflowRetried = true
-            if (ProbeGate.ON) MineLog.w("MineChat", "[工具循环预算] step=$step 上下文超限 → 清旧+压缩后重试一次")
-            // 无 compactor（测试/极简装配）= 不做压缩，直接把超限错误抛给上层
-            val engine = compactor ?: throw e
-            val cur = resolveTurn()
-            val recovered = engine.recoverFromOverflow(
-                messages.toMutableList(), assistant, cur.sessionConfig ?: SessionConfig.of(assistant),
-                cur.model.id, cur.windowTokens,
-            )
-            streamOnce(step, recovered, rewritten = recovered)
+        var retries = 0
+        while (true) {
+            try {
+                return streamOnce(step, messages, rewritten = null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                // 溢出恢复（方案 D6）：上下文超限且本轮零内容 → 清旧+压缩一次、原请求重试一次（每次生成只恢复一次）
+                if (!overflowRetried && !sawRoundContent && ToolLoopBudget.isContextOverflow(e.message) && compactor != null) {
+                    overflowRetried = true
+                    if (ProbeGate.ON) MineLog.w("MineChat", "[工具循环预算] step=$step 上下文超限 → 清旧+压缩后重试一次")
+                    val cur = resolveTurn()
+                    val recovered = compactor.recoverFromOverflow(
+                        messages.toMutableList(), assistant, cur.sessionConfig ?: SessionConfig.of(assistant),
+                        cur.model.id, cur.windowTokens,
+                    )
+                    return streamOnce(step, recovered, rewritten = recovered)
+                }
+                // P8-4 瞬态梯度重试：429/5xx/网络瞬断按指数退避再来（最多 3 次）；
+                // 已发出任何内容（思考/文本）一律不重试——半截内容与重试重复守卫。
+                val decision = LlmRetryPolicy.classify(e, sawRoundContent, retries)
+                if (decision is LlmRetryPolicy.Decision.Retry) {
+                    retries++
+                    if (ProbeGate.ON) MineLog.w("MineChat", "[重试] step=$step 第 $retries/${LlmRetryPolicy.MAX_RETRIES} 次（${e.message?.take(40)}），${decision.delayMs}ms 后重试")
+                    kotlinx.coroutines.delay(decision.delayMs)
+                    continue
+                }
+                throw e
+            }
         }
     }
 
@@ -184,7 +196,10 @@ class ChatAgentPorts(
                     usage = event.usage
                     event.usage?.let { stats.onUsage(it) }
                 }
-                is ChatStreamEvent.Failed -> error("生成失败：${event.message}")
+                // P8-4：带状态码抛出（LlmRetryPolicy 据此分类重试；文案保持原口径）
+                is ChatStreamEvent.Failed -> throw LlmRetryPolicy.LlmRequestFailed(
+                    event.statusCode, event.retryAfterMs, "生成失败：${event.message}",
+                )
             }
         }
         stats.onRoundEnd(System.currentTimeMillis())

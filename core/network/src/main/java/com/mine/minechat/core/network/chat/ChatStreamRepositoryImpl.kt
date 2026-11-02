@@ -101,7 +101,8 @@ class ChatStreamRepositoryImpl(
                         // 非 2xx 只抛人话（httpFailureMessage 分类映射）；原始响应体细节归抓包调试页（NetworkDebugInterceptor 已全量记录）
                         // ⚠ return@use 而非 return@flow：非局部返回穿不出 coroutineScope（编译器禁止），
                         // 退出 use 块后走同一条 finally 收尾，语义不变
-                        emit(ChatStreamEvent.Failed(httpFailureMessage(response.code)))
+                        // P8-4：透传状态码 + Retry-After（429 限流的重试调度依据）
+                        emit(ChatStreamEvent.Failed(httpFailureMessage(response.code), response.code, response.header("Retry-After")?.toLongOrNull()?.times(1000)))
                         return@use
                     }
                     val source = response.body!!.source()

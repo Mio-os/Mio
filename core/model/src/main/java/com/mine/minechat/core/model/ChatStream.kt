@@ -128,7 +128,8 @@ sealed interface ChatStreamEvent {
      */
     data class NativeBlockReceived(val block: NativeBlock) : ChatStreamEvent
 
-    data class Failed(val message: String) : ChatStreamEvent
+    /** P8-4：statusCode = HTTP 非 2xx 的状态码（网络/协议层失败无码 = null）；retryAfterMs = 429 Retry-After 头。 */
+    data class Failed(val message: String, val statusCode: Int? = null, val retryAfterMs: Long? = null) : ChatStreamEvent
 }
 
 /** [PromptMessage.blockOrder] 的槽位类型（协议无关的粗分类；具体块由各 wire 格式还原）。 */
