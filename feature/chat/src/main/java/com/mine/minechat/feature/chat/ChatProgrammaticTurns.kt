@@ -92,10 +92,10 @@ internal class ChatProgrammaticTurns(
         val config = session.config ?: SessionConfig.of(assistant)
         val userId = sessions.nextId()
         val replyId = sessions.nextId()
-        // 目标会话正被显示 ⇒ 走 live 叠加（与用户发送同一条落屏路径）；否则纯后台落库
-        val live = uiState.value.sessionId == sessionId
+        // P6 投影：去掉可见性守卫——永远走 live 叠加，withLive 按会话过滤渲染。
+        // 无论谁发起（UI / ADB / 定时 / 子代理），UI 都实时看到流式输出。
         var persisted = false
-        if (live) writer.register(LiveGeneration(replyId = replyId, sessionId = sessionId, assistantId = assistant.id))
+        writer.register(LiveGeneration(replyId = replyId, sessionId = sessionId, assistantId = assistant.id))
         try {
             messageRepo.appendUser(sessionId, userId, parts, history.lastOrNull()?.id)
             sessionRepo.touch(sessionId)
@@ -105,34 +105,18 @@ internal class ChatProgrammaticTurns(
                     sessionConfig = session.config,
                     history = history,
                     userInput = parts,
-                    onFirstToken = { if (live) writer.markFirstToken(replyId) },
-                    onRoundAwaiting = { if (live) writer.markRoundAwaiting(replyId) },
+                    onFirstToken = { writer.markFirstToken(replyId) },
+                    onRoundAwaiting = { writer.markRoundAwaiting(replyId) },
                     persist = { p, usedModelId, usage, lastUsage, stats, startedAt, finishedAt ->
                         if (!persisted) {
                             persisted = true
-                            if (live) {
-                                writer.persistReply(
-                                    replyId, sessionId, userId, p, usedModelId, usage, lastUsage, stats,
-                                    startedAt, finishedAt,
-                                )
-                            } else {
-                                messageRepo.appendAssistant(
-                                    sessionId = sessionId,
-                                    id = replyId,
-                                    parentId = userId,
-                                    parts = p,
-                                    modelId = usedModelId,
-                                    usage = usage,
-                                    lastUsage = lastUsage,
-                                    stats = stats,
-                                    createdAt = startedAt,
-                                    finishedAt = finishedAt,
-                                )
-                                sessionRepo.touch(sessionId)
-                            }
+                            writer.persistReply(
+                                replyId, sessionId, userId, p, usedModelId, usage, lastUsage, stats,
+                                startedAt, finishedAt,
+                            )
                         }
                     },
-                    onDelta = { p -> if (live) writer.updateParts(replyId, p) },
+                    onDelta = { p -> writer.updateParts(replyId, p) },
                     listener = listener,
                     scope = GenerationScope(
                         sessionId = sessionId,
@@ -143,8 +127,6 @@ internal class ChatProgrammaticTurns(
                     sessionModelId = modelId,
                 )
             }
-            // 不在屏时的落库结果：只刷新目标会话缓存（正显示时由 persistReply 的 reload 负责）
-            if (!live) sessions.reload(sessionId)
             // 输出面（P4）：把终局 messageId 报给内核（外部调用方据此查 DB）
             listener.onResult(replyId)
         } catch (e: CancellationException) {
@@ -154,7 +136,7 @@ internal class ChatProgrammaticTurns(
             MineLog.w(TAG, "[programmatic] $sessionId 生成失败：${e.message}")
         } finally {
             // 取消/失败时清掉可能残留的在飞态（成功路径已由 persistReply 摘除，幂等）
-            if (live && !persisted) writer.remove(replyId)
+            if (!persisted) writer.remove(replyId)
         }
         // P5：收口后 goal 续跑检查（取消/失败也查——goal 可能还在，下轮继续）
         onGoalCheck?.invoke(sessionId)
