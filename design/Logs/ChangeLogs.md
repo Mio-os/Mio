@@ -1,3 +1,9 @@
+## 2026-11-02 · 修（M0 空洞，D12 裁决）：TOOL 节点工具绑定从手打名字改为目录选择器
+
+- **用户问证「工具没法获取、跟会话勾组冲突」+ ADK 对拍**：ADK 的工具节点 = `BaseTool.asNode()` 装配期持**工具对象引用**（节点名/描述自动继承），不存在手打名字；Visual Builder 也只对无法枚举的自定义函数妥协成手填。**D12 裁决**：① TOOL 节点 = 图作者点名的确定性步骤，**不受会话工具勾组门控**（勾组语义 = LLM 能看见什么；作者显式指定静默失效 = 静默丢失温床）；② LLM 节点沿用会话勾组（与自由模式同语义零新概念）；③ 审批四闸照常适用（安全边界与勾选无关）；④ 边的参数语义照 ADK 抄进 M1：上游产出 = TOOL 节点入参，工具自校验。
+- **修**：`FlowEditorViewModel` 注入 `ToolCatalog`（availableTools = all() 快照，不掺 refreshMCP——发现语义归会话勾选）；`FlowNodeDialog` TOOL 分支手填框 → **目录选择弹窗**（名字 + 描述行，全目录本地 + 已发现的 MCP）；死引用标红两处（节点卡 ⚠ 标记 + 弹窗红字「运行将被拒绝」）；TOOL 节点未选工具禁保存。
+- 编译级验证 ✅（`:feature:flow:compileDebugKotlin`）。
+
 ## 2026-11-02 · 修（M0 UI 合规）：流程图列表页对齐公共标准——空态双轴居中 + 三点走 EntityActionSheet
 
 - **用户验收报两处**：① 空列表时「暂无」钉在顶栏下方不居中——缺 `Modifier.fillMaxSize()`（EmptyStateHint 两档规范：整页列表空态 = fillMaxSize 双轴居中，ui-rules §3.8）；② 三点直连删除确认弹窗，跳过了动作弹层——**没用公共逻辑**（EntityActionSheet 全项目唯一标准：三点 → 弹层〔删除 destructive + 首字头像〕→ 确认弹窗，知识库同款三段式）。

@@ -73,11 +73,13 @@ fun FlowEditorScreen(
     when {
         nodeTarget != null -> FlowNodeDialog(
             initial = nodeTarget!!,
+            tools = uiState.availableTools,
             onDismiss = { nodeTarget = null },
             onConfirm = { viewModel.upsertNode(it); nodeTarget = null },
         )
         showAddNode -> FlowNodeDialog(
             initial = null,
+            tools = uiState.availableTools,
             onDismiss = { showAddNode = false },
             onConfirm = { viewModel.upsertNode(it); showAddNode = false },
         )
@@ -144,7 +146,7 @@ internal fun FlowEditorContent(
             uiState.graph.nodes.forEach { node ->
                 EntityCard(
                     title = node.name.ifBlank { node.id },
-                    subtitle = nodeSubtitle(node),
+                    subtitle = nodeSubtitle(node, uiState.availableTools),
                     onClick = { onNodeClick(node) },
                     trailing = { DeleteIconButton { onNodeDelete(node) } },
                 )
@@ -190,16 +192,22 @@ private fun AddRow(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun nodeSubtitle(node: FlowNode): String = when (node.type) {
-    com.mine.minechat.core.model.FlowNodeType.LLM -> stringResource(R.string.flow_node_llm) + " · " +
-        when (node.historyStrategy) {
-            com.mine.minechat.core.model.FlowHistoryStrategy.RECENT ->
-                stringResource(R.string.flow_history_recent, node.recentTurns)
-            com.mine.minechat.core.model.FlowHistoryStrategy.FULL -> stringResource(R.string.flow_history_full)
-            else -> stringResource(R.string.flow_history_none)
+internal fun nodeSubtitle(node: FlowNode, tools: List<com.mine.minechat.core.model.ToolDefinition>): String {
+    val base = when (node.type) {
+        com.mine.minechat.core.model.FlowNodeType.LLM -> stringResource(R.string.flow_node_llm) + " · " +
+            when (node.historyStrategy) {
+                com.mine.minechat.core.model.FlowHistoryStrategy.RECENT ->
+                    stringResource(R.string.flow_history_recent, node.recentTurns)
+                com.mine.minechat.core.model.FlowHistoryStrategy.FULL -> stringResource(R.string.flow_history_full)
+                else -> stringResource(R.string.flow_history_none)
+            }
+        com.mine.minechat.core.model.FlowNodeType.TOOL -> {
+            val missing = node.toolName.isNotBlank() && tools.none { it.name == node.toolName }
+            stringResource(R.string.flow_node_tool) + node.toolName.toSub() +
+                if (missing) stringResource(R.string.flow_tool_missing_tag) else ""
         }
-    com.mine.minechat.core.model.FlowNodeType.TOOL -> stringResource(R.string.flow_node_tool) +
-        node.toolName.toSub()
+    }
+    return base
 }
 
 /** 边标签：`起点（用户输入） → 节点名`；坏 id 原样回显（可见即诊断）。 */

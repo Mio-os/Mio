@@ -31,7 +31,12 @@
     <string name="flow_field_prompt">提示词（SIMPLE 语义，支持 {{user}}/{{persona}} 宏）</string>
     <string name="flow_field_recent_turns">最近轮数 K</string>
     <string name="flow_field_model_override">模型覆盖（可选，留空用会话模型）</string>
-    <string name="flow_field_tool_name">工具名（如 search_knowledge）</string>
+    <string name="flow_field_tool_name">工具</string>
+    <string name="flow_tool_pick_hint">点击选择</string>
+    <string name="flow_tool_pick_title">选择工具</string>
+    <string name="flow_tool_empty">目录里还没有工具（本地工具组 + 已发现的 MCP）</string>
+    <string name="flow_tool_unavailable">该工具当前不可用（已删除或未注册）——运行将被拒绝</string>
+    <string name="flow_tool_missing_tag"> · ⚠ 工具不可用</string>
     <string name="flow_field_routes">可吐路由标签（逗号分隔，可选）</string>
     <string name="flow_edge_kind_unconditional">无条件</string>
     <string name="flow_edge_kind_tag">按标签</string>

@@ -738,7 +738,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── component/
 │           │   │   ├── FlowActionSheet.kt · 三点动作弹层（委托公共 EntityActionSheet：删除 destructive + 首字头像——全项目唯一标准，知识库同款）
 │           │   │   ├── FlowCreateDialog.kt · 新建弹窗（单字段名称，空名禁确认）
-│           │   │   ├── FlowNodeDialog.kt · 节点编辑弹窗（名称/类型双档 chip；LLM：提示词多行 + 历史策略 chip + K 轮数字框 + 模型覆盖 + 路由标签逗号串；TOOL：工具名；ChipRow 通用件）
+│           │   │   ├── FlowNodeDialog.kt · 节点编辑弹窗（名称/类型双档 chip；LLM：提示词多行 + 历史策略 chip + K 轮数字框 + 模型覆盖 + 路由标签逗号串；TOOL：**目录选择弹窗**〔D12 裁决对齐 ADK asNode：全目录 name+描述行，死引用红字「运行将被拒绝」，未选禁保存〕；ChipRow/PickerRow 通用件）
 │           │   │   └── FlowEdgeDialog.kt · 连线编辑弹窗（起点 chip〔FLOW_START + 节点〕/终点 chip/边类型三档 + 匹配标签；防自环守卫）
 │           │   ├── di/
 │           │   │   └── FlowModule.kt · feature 装配（两 VM viewModelOf；app 壳 includes 汇聚）
