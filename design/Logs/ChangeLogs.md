@@ -1,4 +1,13 @@
+## 2026-11-02 · P8 全订阅化：会话行逐请求解析（注入模式/采样/工具/预设世界书全部热切换）
+
+- **`2019f714`**：ResolvedModel 升级为 **ResolvedTurn**——模型+服务商+会话配置+工具表+窗口预算+工具字符量全部逐请求派生；sessionRefresher 每步现读整个 ChatSession 行；工具组每步重新解析（含描述覆盖）；assembler 每步用新鲜 sessionConfig 拼提示词（注入模式/预设/世界书中途切换生效）。
+- **scope 瘦身**：ChatProgrammaticTurns 的 GenerationScope 只带 sessionId——快照进 scope 会遮蔽逐请求刷新，会话行是唯一权威。
+- **内核 API**：`kernel.updateSessionConfig(sessionId, transform)`——外部/ADB 可改配置；DEBUG_SET_TEMPERATURE 验证口（真机：ADB 改温度 1.5 落库成功）。
+- **语义**：多步工具循环中间改任何配置（模型/温度/工具组/注入模式/预设），下一步请求体立刻用新值——与 DSH 的逐请求装配同款。
+- **验收**：full gate 全绿 + 真机 ADB 发送正常流式 + updateSessionConfig 落库成功。多步工具循环中途切换的实测待用户 UI 操作验证。
+
 ## 2026-11-02 · P8 模型订阅化：session.modelId 唯一真相 + 逐请求解析（中途热切换）
+
 
 - **`31905a76`**：用户拍板「UI 只是显示 session.modelId，请求只读 session.modelId，当 session.modelId 变化时如果处于请求中，下一次请求被实时更新」。
 - **resolveModelId 去选中态**：回退链从 `scope > session > UI 选中态 > assistant` 收为 `scope > session > assistant`——ChatSelection 退役出生成链，内核零 UI 依赖，UI/ADB/程序化三条路径天然一致。
