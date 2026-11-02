@@ -1,3 +1,11 @@
+## 2026-11-03 · #65 M2 首批（T2.4+T2.5）：UI 主路径 FLOW 分派 + session-log node 审计接线——全量门禁绿
+
+- **汇总点**：`ckpt-65-M1` 附注标签已打（M0+M4+M1 完成态快照，含已知债与 M2 清单）。
+- **T2.4 UI 主路径 FLOW 分派**：`ChatSendCoordinator` 第⑪步按 `session.config.runMode` 分派——FLOW → `FlowTurnService.execute(persistedUserId=userId)`（**复用第⑨步已落库的乐观 id 当终局父锚，不重复落用户行**；流式经 listener→RunProgress→KernelEvent→投影照常上屏，每节点覆盖式刷新）；FREE → `generateWithWriter` 原路。`FlowTurnService` 增 `persistedUserId` 参数（null = 自落，外部/AppFunctions 路径）；`ChatGenerationRunner` FLOW 守卫降级为**程序化旧路兜底**（goal 续跑/插话送达误入 FLOW 会话 = 可读回绝，D8 一致性：FlowTurnService 不触发 goal 检查）。装配工厂函数住 FlowTurnService.kt（GlobalContext 取 model/message/flow/recorder 四仓，coordinator 收一行守 300 硬门）。
+- **T2.5 session-log node 审计**：`SessionRecorder` 接口增 **`custom(sessionId, type, payload)` 通用事件口**（默认 no-op——既有实现与测试零改动；`JsonlSessionRecorder` 覆写走同一 emit 通道）；`FlowTurnService` 节点事件**双写**（listener→KernelEvent 投影 + `node/start`/`node/end`/`node/output` 落日志，output 含全文——审计/重放/未来登记簿重建的数据源齐了）。
+- **踩坑记（Kotlin 嵌套块注释）**：KDoc 里写 `node/*` 的 `/*` 会开启嵌套块注释吞掉后文声明（core:session 整类 emit 失踪之谜）——注释里禁写 `/*` 字面量，已改 `node/start·end·output` 写法。
+- **验收**：`lineGate`（ChatSendCoordinator 306→299 瘦身）+ `:app:compileDebugKotlin` + 全模块 `test` 全绿。**未出包**。
+
 ## 2026-11-02 · #65 M1 落地：流程引擎最小闭环（core:flow + 直执行分派 + 模型瘦身）——全量门禁绿
 
 - **新模块 `core:flow`**（纯 JVM，依赖 model+agent）：`FlowGraphValidator`（空图/端点/环/孤岛/出度≤1/START 唯一入口，fail-closed 可读）+ `FlowEngine`（链调度 + **传递统一律**〔上游收口=下游信物，START 传用户输入〕+ **登记簿**〔D14：节点名→产出〕+ **flow 宏** `{{node.X.output}}`/`{{flow.input}}`〔未命中原样保留〕+ 节点事件 + isFinal 判定；协作执行/历史取段 = 注入接口，引擎只管图）。

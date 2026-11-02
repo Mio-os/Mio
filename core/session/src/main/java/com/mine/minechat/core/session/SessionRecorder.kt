@@ -39,6 +39,12 @@ interface SessionRecorder {
     /** 三条出口（完成 / 中断 / 失败）都必须调——漏一条就会在重放里出现「无终局的回合」。 */
     fun turnEnd(sessionId: String, reason: String, messageId: String?)
 
+    /**
+     * 通用事件口（#65 M2）：信封 type 自由（如 `node/start` / `node/end` / `node/output`），
+     * 默认 no-op——既有实现与测试零改动；[JsonlSessionRecorder] 覆写走同一 emit 通道。
+     */
+    fun custom(sessionId: String, type: String, payload: kotlinx.serialization.json.JsonObject) {}
+
     /** 未装配日志时的空实现（默认；测试与旧装配零改动）。 */
     object Noop : SessionRecorder {
         override fun turnStart(sessionId: String, assistantId: String, modelWireId: String) = Unit
@@ -173,6 +179,9 @@ class JsonlSessionRecorder(
             put("messageId", messageId)
         },
     )
+
+    /** #65 M2：通用事件口（node/start·end·output 等）——走同一 emit 通道，信封语义不变。 */
+    override fun custom(sessionId: String, type: String, payload: JsonObject) = emit(sessionId, type, payload)
 
     private fun emit(sessionId: String, type: String, payload: JsonObject) {
         runCatching { sink.append(SessionEventDraft(sessionId, type, payload)) }

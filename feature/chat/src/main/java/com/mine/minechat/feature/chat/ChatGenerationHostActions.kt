@@ -124,6 +124,7 @@ internal fun ChatGenerationHost.wireKernelFacade() {
     val flowService = FlowTurnService(
         { runner }, sessionRepo, assistantRepo, modelRepo, messageRepo,
         org.koin.core.context.GlobalContext.get().get(), sessions,
+        recorder = org.koin.core.context.GlobalContext.get().get(),
     )
     turnKernel.directExecutor = { request, listener ->
         val mode = sessionRepo.getById(request.sessionId)?.config?.runMode

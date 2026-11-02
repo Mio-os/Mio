@@ -70,6 +70,9 @@ internal class ChatSendCoordinator(
     /** 有可撤回的插话 = 输入区按钮显示「↓ 取消插话」（现取，见 [ChatSteerController.canUndo]）。 */
     fun canUndoSteer(): Boolean = steerCtl.canUndo()
 
+    /** 流程模式执行体（#65 M2 T1.7：UI 主路径 FLOW 分派；装配工厂在 FlowTurnService.kt 守 300 硬门）。 */
+    private val flowService by lazy { FlowTurnService({ runner }, sessionRepo, assistantRepo, sessions) }
+
     /** 常规发送（读草稿）。 */
     fun send() {
         val s = uiState.value
@@ -246,21 +249,36 @@ internal class ChatSendCoordinator(
                 // agent_run 从这里读归属与出生锚——切会话不串台、孙代不冒充兄弟。
                 withContext(AgentSessionContext(session.id, replyId)) {
                     launcher.runFor(session.id) {
-                        // P6 投影：与程序化路径共用同一份生成+落库调用
-                        runner.generateWithWriter(
-                            writer = writer,
-                            replyId = replyId,
-                            sessionId = session.id,
-                            userId = userId,
-                            assistant = assistant,
-                            sessionConfig = session.config,
-                            history = sent.chain,
-                            userInput = persistedParts,
-                            modelId = session.modelId,
-                            listener = progress,
-                            // P8 订阅：每步现读整个会话行——中途改模型/配置/工具下一步立刻生效
-                            sessionRefresher = { sessionRepo.getById(session.id) },
-                        )
+                        if (session.config?.runMode == com.mine.minechat.core.model.RunMode.FLOW) {
+                            // #65 M2 T1.7：UI 主路径 FLOW 分派——用户行已在 ⑨ 落库（乐观气泡同 id），
+                            // FlowTurnService 跳过 appendUser、userId 直接当终局父锚；流式经
+                            // listener→RunProgress→KernelEvent→投影照常上屏（每节点覆盖式刷新）。
+                            flowService.execute(
+                                com.mine.minechat.core.kernel.TurnRequest(
+                                    sessionId = session.id,
+                                    input = persistedParts,
+                                    source = com.mine.minechat.core.kernel.RunSource.USER,
+                                ),
+                                progress,
+                                persistedUserId = userId,
+                            )
+                        } else {
+                            // P6 投影：与程序化路径共用同一份生成+落库调用
+                            runner.generateWithWriter(
+                                writer = writer,
+                                replyId = replyId,
+                                sessionId = session.id,
+                                userId = userId,
+                                assistant = assistant,
+                                sessionConfig = session.config,
+                                history = sent.chain,
+                                userInput = persistedParts,
+                                modelId = session.modelId,
+                                listener = progress,
+                                // P8 订阅：每步现读整个会话行——中途改模型/配置/工具下一步立刻生效
+                                sessionRefresher = { sessionRepo.getById(session.id) },
+                            )
+                        }
                     }
                 }
             }
