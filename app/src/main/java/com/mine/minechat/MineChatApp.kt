@@ -190,12 +190,11 @@ class MineChatApp : Application() {
             val gate = koin.get<HttpCaptureGate>()
             koin.get<SettingsRepository>().preferenceSettings.collect { gate.set(it.httpBody) }
         }
-        // 附件垃圾回收（性能债务 #7）：待发目录整目录清空 + 已发目录按引用差集清扫。
-        // 之所以落在启动而不是各删除路径「逐条打补丁」：进程被杀 / 强停这类漏路径根本没有代码可打补丁，
-        // 而这两个动作都是「按定义/按引用集合」全量判定，天然覆盖所有漏路径。异步、不阻塞首帧。
+        // 附件垃圾回收（P9-2 单段式）：upload 真相目录按引用差集清扫（选择即落 upload，无暂存段）。
+        // 「选完没发就退走 / 进程被杀」的漏路径根本没有代码可打补丁，而差集是「按引用集合」全量判定，
+        // 天然覆盖所有漏路径。异步、不阻塞首帧；年龄闸门（5 分钟）保住正在编辑中的附件。
         appScope.launch {
             val attachments = GlobalContext.get().get<AttachmentRepository>()
-            attachments.clearPending()
             attachments.sweepOrphans()
         }
         // 记忆沉淀触发④（M1，方案 D5）：应用切后台 = 闲置计时未必能走完，有 pending 的现在开跑。

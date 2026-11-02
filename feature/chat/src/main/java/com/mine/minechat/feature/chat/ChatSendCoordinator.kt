@@ -8,7 +8,6 @@ import com.mine.minechat.core.domain.tool.AgentSessionContext
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
-import com.mine.minechat.feature.chat.attachments.promoteToUpload
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -191,18 +190,10 @@ internal class ChatSendCoordinator(
             // 再落库用户消息（新会话首发时其内先播种开场白）、最后选中会话（触发重载，读到已落库的消息）
             val session = sessions.ensureSession(assistant)
             runSessionId = session.id
-            // 附件「待发 → 已发」改名：就在落库前这一步。上屏的乐观气泡、落库、提示词三处必须用同一份改写后的
-            // parts——气泡若还指着已改名的旧路径就会图裂。无附件时 parts 恒等，连列表都不重建（免无谓重组）。
-            val persistedParts = if (attachments.isEmpty()) parts else promoteToUpload(application, parts)
-            val persistedOptimistic = if (persistedParts === parts) {
-                optimistic
-            } else {
-                val rewritten = userMessage.copy(parts = persistedParts)
-                uiState.update { st ->
-                    st.copy(messages = st.messages.map { m -> if (m.id == userId) rewritten else m })
-                }
-                history + rewritten
-            }
+            // P9-2 单段式：附件选择时已落真相目录（upload），无「待发→已发」改名步骤；
+            // 上屏乐观气泡、落库、提示词三处天然用同一份 parts（零改写零重建）。
+            val persistedParts = parts
+            val persistedOptimistic = optimistic
             sessions.adoptSession(session.id, persistedOptimistic)
             // 紧邻上一行且同为同步调用：新聊天槽位（live.sessionId=null）到真实会话的重绑只在这两行之间
             // 短暂不一致，UI 收集器（AndroidUiDispatcher，下一帧才跑）看不到这一瞬，不会有「转圈闪一下」。

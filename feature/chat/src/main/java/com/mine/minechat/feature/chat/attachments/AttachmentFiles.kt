@@ -11,36 +11,36 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * 附件落盘 helper。
+ * 附件落盘 helper（P9-2 单段式，2026-11-02 对齐 rikkahub / Google 官方口径）。
  *
- *  - **待发段** `cacheDir/pending/`：素材一选完立刻复制进来。必须**选完即读**——图库走
- *    `ACTION_GET_CONTENT`，授权是临时的且**不可持久化**（`takePersistableUriPermission` 只对
- *    `ACTION_OPEN_DOCUMENT` 有效），「只留 URI 在内存、发送时才读」会在「选完放一会儿再发」时直接读失败。
- *    相机例外：`TakePicture` 本来就往我们自己的 cacheDir 写文件，[newCameraFile] 直接把它生进 pending，
+ *  - **选择即落真相目录** `filesDir/upload/`——没有暂存段、没有发送时的转正步骤；
+ *    任何发送路径（UI / ADB / 程序化）拿到的都是真路径，发送链路零特判。
+ *  - 必须选完即读（不变）：图库走 `ACTION_GET_CONTENT`，授权临时且不可持久化
+ *    （`takePersistableUriPermission` 只对 `ACTION_OPEN_DOCUMENT` 有效），
+ *    「只留 URI 在内存、发送时才读」会在「选完放一会儿再发」时直接读失败。
+ *  - 相机例外：`TakePicture` 本来就往我们指定的路径写文件，[newCameraFile] 直接生进 upload，
  *    连复制都省了。
- *  - **已发段** `filesDir/upload/`：点发送、消息真要落库之前由 [promoteToUpload] 用 `renameTo` 原地改名
- *    （同一分区 ⇒ 原子、零拷贝、此后不再依赖任何授权）。
- *
- * 关键收益：**没发出去的文件永远停在待发段**（长按删掉 / 切会话 / 进程被杀），由
- * [AttachmentRepository.clearPending] 整目录无条件清扫——待发段不跨进程，进去就是垃圾，不必给每条漏
- * 路径打补丁；只有已发段被 `message_part.content` 以 `file://` 引用，才需要按引用差集清扫。
- * 附带一条：**待发文件天然不共享**（每次挑选都落新文件名：毫秒 + 盐），故 [discardPending] 不需要做
- * 「别的 chip 是否还引用它」的交叉检查——这也是两段式砍掉的一个分支。
+ *  - **移除即删**：文件名每次挑选都带毫秒 + 盐天然唯一（不同 chip / 消息不可能共享同一文件），
+ *    故 [discardPending] 删除时不需要交叉引用检查；守卫只认 upload 目录（双保险）。
+ *  - **孤儿**（选完没发就退走 / 进程死亡）：upload 里无 `message_part.content` 引用且过龄 →
+ *    [AttachmentRepository.sweepOrphans] 差集清扫兜底（启动 + 删消息/会话/助手时触发）。
+ *    Google 官方口径：cache 是一次性的（系统空间紧张随时清、读前要检查存在性）——
+ *    待发附件是用户输入的草稿内容，不该住在这种目录里，故暂存段整体退役。
  */
 
-/** 批量导入选择器返回的 content:// URI（图库 / 文件共用同一套 copy + mime 甄别），落到待发目录。 */
+/** 批量导入选择器返回的 content:// URI（图库 / 文件共用同一套 copy + mime 甄别），落进真相目录。 */
 internal suspend fun importContentUris(context: Context, uris: List<Uri>): List<ChatMessagePart> =
     uris.mapNotNull { importContentUri(context, it) }
 
 /**
- * 超长粘贴 → 待发文件附件：与「选文件」同族产物（`pending/` 里一个 `.txt` + Document part），
- * 于是后续 promote / 清扫 / 发送链路**零特判**。写盘失败返回 null（调用方给可读回音，不静默丢文本）。
+ * 超长粘贴 → 文件附件：与「选文件」同族产物（upload 里一个 `.txt` + Document part），
+ * 后续清扫 / 发送链路零特判。写盘失败返回 null（调用方给可读回音，不静默丢文本）。
  */
 internal suspend fun savePastedText(context: Context, text: String): ChatMessagePart.Document? =
     withContext(Dispatchers.IO) {
         runCatching {
             val fileName = "pasted_${System.currentTimeMillis()}.txt"
-            val target = File(pendingDir(context), fileName)
+            val target = File(uploadDir(context), fileName)
             target.writeText(text, Charsets.UTF_8)
             ChatMessagePart.Document(Uri.fromFile(target).toString(), fileName)
         }.getOrNull()
@@ -51,14 +51,14 @@ internal suspend fun importContentUri(context: Context, uri: Uri): ChatMessagePa
         runCatching {
             val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
             val fileName = queryDisplayName(context, uri) ?: "file"
-            val target = copyIntoPending(context, uri, mime, fileName) ?: return@runCatching null
+            val target = copyIntoUpload(context, uri, mime, fileName) ?: return@runCatching null
             partOf(mime, target, fileName)
         }.getOrNull()
     }
 
-/** 相机待拍文件：系统相机往这里写，拍成即是待发文件（[TakePicture] 的落点，无需再复制）。 */
+/** 相机待拍文件：系统相机往这里写，拍成即是真相文件（[TakePicture] 的落点，无需再复制）。 */
 internal fun newCameraFile(context: Context): File =
-    File(pendingDir(context), "camera_${System.currentTimeMillis()}.jpg")
+    File(uploadDir(context), "camera_${System.currentTimeMillis()}.jpg")
 
 /** 拍照回调：待拍文件校验通过即成为附件；空文件（用户取消/拍摄失败）返回 null，由调用方丢弃。 */
 internal suspend fun cameraPart(file: File): ChatMessagePart? = withContext(Dispatchers.IO) {
@@ -66,72 +66,32 @@ internal suspend fun cameraPart(file: File): ChatMessagePart? = withContext(Disp
 }
 
 /**
- * 发送落库**前**把待发文件改名进已发目录，返回改写 url 后的 parts（调用方须用返回值落库与上屏）。
+ * 移除附件（长按删 chip / 拍完照又取消 / 超长粘贴又删掉）：**只删真相目录里的文件**。
  *
- * ⚠ `renameTo` 保留原 mtime（= 挑选那一刻，可能已过去几十分钟），会让差集清扫的年龄闸门失效（刚改完就被
- * 当成年迈孤儿），故改完显式刷新 mtime。
- * ⚠ 单个文件失败（跨分区 / 目标同名删不掉）先退回复制，复制也失败则**原样返回该 part**——宁可留一个显示
- * 不出来的图标，也不让整条发送失败（提示词侧另走「文件读不到」的既有降级）。
+ * 安全性：文件名每次挑选都带毫秒 + 盐，天然唯一——chip 里这个文件不可能被其他 chip 或
+ * 已落库消息共享；守卫只认 upload 目录（双保险，防路径拼错误删用户数据）。
  */
-internal suspend fun promoteToUpload(context: Context, parts: List<ChatMessagePart>): List<ChatMessagePart> =
-    withContext(Dispatchers.IO) {
-        parts.map { part ->
-            val url = part.fileUrlOrNull() ?: return@map part
-            // ⚠ 必须经 localPathOf **解码**（落库 url 是 Uri.fromFile 的百分号转义形态，扩展名可为中文/带空格）：
-            // 裸剥前缀会把这些文件误判成「读不到」⇒ part 原样停留在待发区 ⇒ 下次启动 clearPending
-            // 整目录盲删 ⇒ 消息引用的附件真丢
-            val path = AttachmentPaths.localPathOf(url) ?: return@map part
-            val target = promoteOne(context, File(path)) ?: return@map part
-            part.withFileUrl(Uri.fromFile(target).toString())
-        }
-    }
-
-/** 丢弃待发附件（长按移除 / 拍完照又取消）：**只删待发目录里的文件**，已发目录一律不碰。 */
 internal suspend fun discardPending(context: Context, parts: List<ChatMessagePart>): Unit =
     withContext(Dispatchers.IO) {
-        val pending = pendingDir(context)
+        val upload = uploadDir(context)
         parts.forEach { part ->
             val path = part.fileUrlOrNull()?.let { AttachmentPaths.localPathOf(it) } ?: return@forEach
             val file = File(path)
-            // 双保险：只认待发目录下的文件（已发目录里的文件可能有消息行引用，删掉就是丢用户数据）
-            if (file.parentFile == pending) runCatching { file.delete() }
+            if (file.parentFile == upload) runCatching { file.delete() }
         }
     }
 
-/** 丢弃单个待发文件（相机取消 / 拍摄失败：文件可能已被写出来，但没人要它）。 */
+/** 丢弃单个真相文件（相机取消 / 拍摄失败：文件可能已被写出来，但没人要它）。 */
 internal suspend fun discardPendingFile(context: Context, file: File) {
     discardPending(context, listOf(ChatMessagePart.Image(Uri.fromFile(file).toString())))
 }
 
-/** 改名进已发目录；不足则退回复制；再失败返回 null（调用方保留原 part）。 */
-private fun promoteOne(context: Context, src: File): File? {
-    if (!src.isFile) return null
-    val target = File(uploadDir(context), src.name)
-    if (src.absolutePath == target.absolutePath) return target
-    val renamed = runCatching {
-        // 同名冲突理论上不存在（名字带毫秒 + 盐），防御性清掉再改名
-        if (target.exists()) target.delete()
-        src.renameTo(target)
-    }.getOrDefault(false)
-    if (!renamed) {
-        runCatching {
-            src.copyTo(target, overwrite = true)
-            src.delete()
-        }.getOrElse { return null }
-    }
-    target.setLastModified(System.currentTimeMillis())
-    return target
-}
+/** 真相目录（[AttachmentRepository.UploadDirName] 是目录名的唯一出处）。 */
+private fun uploadDir(context: Context): File =
+    File(context.filesDir, AttachmentRepository.UploadDirName).apply { if (!exists()) mkdirs() }
 
-/** 已发目录里的文件（不落盘，只算路径；[AttachmentRepository.UploadDirName] 是目录名的唯一出处）。 */
-private fun uploadDir(context: Context): File = File(context.filesDir, AttachmentRepository.UploadDirName)
-
-/** 待发目录（cacheDir 下；cacheDir 由系统在空间紧张时回收，正是待发文件该有的待遇）。 */
-private fun pendingDir(context: Context): File =
-    File(context.cacheDir, AttachmentRepository.PendingDirName).apply { if (!exists()) mkdirs() }
-
-private fun copyIntoPending(context: Context, uri: Uri, mime: String, fileName: String): File? {
-    val target = File(pendingDir(context), newName(mime, fileName, uri.hashCode()))
+private fun copyIntoUpload(context: Context, uri: Uri, mime: String, fileName: String): File? {
+    val target = File(uploadDir(context), newName(mime, fileName, uri.hashCode()))
     context.contentResolver.openInputStream(uri)?.use { input ->
         target.outputStream().use { output -> input.copyTo(output) }
     } ?: return null
@@ -176,10 +136,4 @@ private fun ChatMessagePart.fileUrlOrNull(): String? = when (this) {
     is ChatMessagePart.Image -> url
     is ChatMessagePart.Document -> url
     else -> null
-}
-
-private fun ChatMessagePart.withFileUrl(newUrl: String): ChatMessagePart = when (this) {
-    is ChatMessagePart.Image -> copy(url = newUrl)
-    is ChatMessagePart.Document -> copy(url = newUrl)
-    else -> this
 }

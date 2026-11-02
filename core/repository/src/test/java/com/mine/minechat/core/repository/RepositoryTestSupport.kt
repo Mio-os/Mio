@@ -125,6 +125,5 @@ internal class FakeMessagePartDao(private val messages: FakeMessageDao) : Messag
  * 真实现要 `androidContext()`，纯 JVM 单测里本就构造不出来 —— 这也正是它必须是个接口的原因。
  */
 internal class StubAttachmentRepository : AttachmentRepository {
-    override suspend fun clearPending(): Int = 0
     override suspend fun sweepOrphans(keepYoungerThanMs: Long): Int = 0
 }
