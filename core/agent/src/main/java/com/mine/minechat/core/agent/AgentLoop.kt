@@ -24,6 +24,9 @@ class AgentLoop<I>(
     private val maxSteps: Int = DEFAULT_MAX_STEPS,
     /** 回合/步边界上报口（T1.5）：生产 = 内核的 RunProgress；默认零成本。 */
     private val listener: AgentLoopListener = AgentLoopListener.None,
+    /** 四闸（P3）：pre-step / request 两道在循环里执行；默认空 = 全放行。 */
+    private val hooks: com.mine.minechat.core.domain.tool.AgentHookBus =
+        com.mine.minechat.core.domain.tool.AgentHookBus.EMPTY,
 ) {
 
     /**
@@ -69,10 +72,20 @@ class AgentLoop<I>(
             while (true) {
                 step++
                 check(step <= maxSteps) { "步数超过上限 $maxSteps" }
+                when (val decision = hooks.preStep(step, messages)) {
+                    is com.mine.minechat.core.domain.tool.PreStepDecision.Reject ->
+                        error("pre-step 被拒绝：${decision.reason}")
+                    else -> Unit
+                }
                 listener.onStepStart(TURN, step)
 
                 recorder.stepStart(info.sessionId, step)
                 recorder.promptAssembled(info.sessionId, step, info.modelWireId, messages)
+                when (val gate = hooks.request(step, info.modelWireId)) {
+                    is com.mine.minechat.core.domain.tool.RequestDecision.Block ->
+                        error("request 被阻断：${gate.reason}")
+                    else -> Unit
+                }
                 val result = ports.request(step, messages)
                 // 溢出恢复等改写：端口回传的新表立刻接管，下一步看到的就是它
                 result.rewritten?.let { messages = it }

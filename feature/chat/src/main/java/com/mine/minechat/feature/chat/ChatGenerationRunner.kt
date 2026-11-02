@@ -65,6 +65,9 @@ internal class ChatGenerationRunner(
      */
     private val inboxFor: (String) -> com.mine.minechat.core.agent.AgentInbox<List<ChatMessagePart>> =
         { com.mine.minechat.core.agent.AgentInbox() },
+    /** 四闸（P3）：pre-step / request 在循环里执行；默认空 = 全放行。 */
+    private val hooks: com.mine.minechat.core.domain.tool.AgentHookBus =
+        com.mine.minechat.core.domain.tool.AgentHookBus.EMPTY,
 ) {
 
     suspend fun generate(
@@ -135,6 +138,8 @@ internal class ChatGenerationRunner(
             maxSteps = Int.MAX_VALUE,
             // T1.5：真实 turn/step 上报给内核（外层 TurnJob 的单步上报会被这里的细粒度覆盖）
             listener = listener,
+            // P3：pre-step / request 四闸
+            hooks = hooks,
         )
         // 生成中插话：两层入口登记到当前循环（没有登记 = UI 回退到普通发送）
         val logSid = sid.orEmpty()

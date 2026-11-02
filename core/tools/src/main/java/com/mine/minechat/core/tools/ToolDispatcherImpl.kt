@@ -1,18 +1,51 @@
 package com.mine.minechat.core.tools
 
+import com.mine.minechat.core.domain.tool.AgentHookBus
+import com.mine.minechat.core.domain.tool.AgentSessionContext
+import com.mine.minechat.core.domain.tool.ToolCallContext
 import com.mine.minechat.core.domain.tool.ToolCatalog
 import com.mine.minechat.core.domain.tool.ToolDispatcher
+import com.mine.minechat.core.domain.tool.ToolGateDecision
+import com.mine.minechat.core.model.ToolApprovalPolicy
 import com.mine.minechat.core.model.ToolResultContent
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.json.JsonObject
 
-/** 工具分发实现：name → 查目录 → invoke → 结果（未注册/执行异常兜底为 isError 结果，不向上抛）。 */
-class ToolDispatcherImpl(private val catalog: ToolCatalog) : ToolDispatcher {
+/**
+ * 工具分发实现（P3·T3.2）：**唯一执行入口 = 固定管道**
+ * `查目录 → 策略（DENY）→ tools/pre-execute → invoke → tools/post-execute → 出口截断`。
+ *
+ * Fail-closed 三律：
+ * 1. 未注册工具 = 拒绝（不再是"未找到"的普通错误，而是策略拒绝）；
+ * 2. 策略 `DENY` = 拒绝；
+ * 3. 策略 `ASK` 且管道没有任何裁决 = 拒绝（审批通道缺失也不放行）。
+ *
+ * 审批/脱敏/审计都挂在管道上；工具实现不得自行弹卡（P3 起 workenv 三件已迁走）。
+ */
+class ToolDispatcherImpl(
+    private val catalog: ToolCatalog,
+    private val hooks: AgentHookBus = AgentHookBus.EMPTY,
+) : ToolDispatcher {
 
     override suspend fun dispatch(name: String, arguments: JsonObject): ToolResultContent {
-        if (name.isBlank()) return ToolResultContent("failed，本次 tool_call 未返回工具名 name", isError = true)
-        val tool = catalog.findByName(name)
-            ?: return ToolResultContent("failed，未找到名为 '$name' 的工具", isError = true)
+        if (name.isBlank()) return denied("本次 tool_call 未返回工具名 name")
+        val tool = catalog.findByName(name) ?: return denied("未注册工具 '$name'（fail-closed 拒绝）")
+        if (tool.definition.approval == ToolApprovalPolicy.DENY) return denied("策略禁止工具 '$name'")
+
+        val context = ToolCallContext(
+            tool = tool,
+            name = name,
+            arguments = arguments,
+            sessionId = currentCoroutineContext()[AgentSessionContext]?.sessionId,
+        )
+        val decision = hooks.toolPreExecute(context)
+        if (decision is ToolGateDecision.Deny) return denied(decision.reason)
+        // ASK 而管道无人裁决 ⇒ 闸缺失/监听器缺失：一律拒绝，绝不静默放行
+        if (tool.definition.approval == ToolApprovalPolicy.ASK && decision == null) {
+            return denied("工具 '$name' 需要审批，但没有可用的审批决策（fail-closed 拒绝）")
+        }
+
         // ⚠ 不能用 runCatching：它连 CancellationException 一起吞。
         // 工具实现里有挂起点，用户点「停止」时取消就是从这里过；吞掉会把它改写成一条工具错误结果、
         // 让本次生成"正常"跑完。顺序敏感：本分支必须排在 Throwable 之前。
@@ -23,8 +56,11 @@ class ToolDispatcherImpl(private val catalog: ToolCatalog) : ToolDispatcher {
         } catch (e: Throwable) {
             ToolResultContent("工具执行失败：${e.message}", isError = true)
         }
-        return result.copy(text = capOutput(result.text))
+        val finalResult = hooks.toolPostExecute(context, result)
+        return finalResult.copy(text = capOutput(finalResult.text))
     }
+
+    private fun denied(reason: String): ToolResultContent = ToolResultContent("❌ $reason", isError = true)
 
     private companion object {
         /**

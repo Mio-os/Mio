@@ -76,6 +76,7 @@ internal class ChatGenerationHost(
     sessionRecorder: Lazy<com.mine.minechat.core.session.SessionRecorder>,
     /** 生成中插话的两层投递口（见 [AgentFeedHub]）。 */
     internal val feed: AgentFeedHub,
+    private val hooks: com.mine.minechat.core.domain.tool.AgentHookBus = com.mine.minechat.core.domain.tool.AgentHookBus.EMPTY, // P3 四闸（pre-step/request + 工具闸）
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -144,7 +145,6 @@ internal class ChatGenerationHost(
         },
         kernel = turnKernel, onRedirect = { sid, id, parts -> redirectSteer(sid, id, parts) }, // 待送达输送
     )
-
     private val runner by lazy {
         ChatGenerationRunner(
             selection = selection,
@@ -163,12 +163,11 @@ internal class ChatGenerationHost(
             inboxFor = { sid ->
                 com.mine.minechat.core.agent.AgentInbox(sharedSteers = turnKernel.inboxFor(sid))
             },
+            hooks = hooks,
         )
     }
-
     // T1.6：程序化一轮（定时 / 作业 / 子代理）——统一走内核，不再伪造用户发送
     internal val programmaticTurns by lazy { ChatProgrammaticTurns(turnKernel, sessionRepo, assistantRepo, modelRepo, messageRepo, sessions, _uiState, writer) { runner } }
-
     internal val regenerator by lazy {
         ChatRegenerator(
             uiState = _uiState,

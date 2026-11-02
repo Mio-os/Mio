@@ -9,4 +9,12 @@ interface Tool {
     val definition: ToolDefinition
 
     suspend fun invoke(arguments: JsonObject): ToolResultContent
+
+    /**
+     * P3：审批卡上展示的人读原文（默认 = 工具名 + 入参 JSON）。
+     * 危险工具覆写为命令原文/等价表述——审批卡内容由工具声明，**闸门位置由管道统一**。
+     */
+    fun approvalDisplay(arguments: JsonObject): String = "${
+        definition.name
+    } ${arguments}"
 }

@@ -1,3 +1,15 @@
+## 2026-11-02 · P3 落地：四闸 + 审批上移 fail-closed（T3.1/T3.2）
+
+- **动因**：审批内嵌在 workenv 工具实现里（只 3 个工具、进程级放行、无审计），`ToolDispatcherImpl` 是唯一执行入口却没有闸——新工具要自己写审批、绕不过去也扩不出来。
+- **T3.1 四闸**：新增 `core/domain/tool/AgentHook.kt`（`AgentHook` + `AgentHookBus`，同步链/先拒绝者赢/`EMPTY` 放行）；`AgentLoop` 消费 `pre-step`/`request`（拒绝 = 本轮失败）；`ToolDispatcherImpl` 消费 `tool-before`/`tool-after`。
+- **T3.2 审批上移**：
+  - `ToolDefinition` 增 `approval: ALLOW|ASK|DENY`（默认 ALLOW）；`Tool.approvalDisplay(args)` 声明卡面文案。
+  - 新增 `core/tools/ToolApprovalHook.kt`：ASK 统一挂审批；无闸/无裁决 = Deny；键 `sessionId:toolName`。
+  - `ToolDispatcherImpl` 固定管道：未注册 = 拒绝 → DENY 策略 → pre → invoke → post → 24K 截断。
+  - workenv `shell/native_shell/bg_run` 删内嵌 gate 调用、改声明 ASK；`workenvTools` 不再持闸；`ToolModule` 装配 `AgentHookBus`（gate 缺失时 ASK fail-closed）。
+- **验收**：`AgentLoopHookTest` 3 例 + `ToolDispatcherPolicyTest` 6 例 + 既有 core/feature 测试、`:app:compileDebugKotlin`、`lineGate` 绿。**真机待验**：shell 审批卡仍弹（现在由管道挂起）、拒绝可读、`ALLOW_PROCESS` 仍生效、非 workenv 工具零回归。
+- **知情项**：审批键从 `envId:tool` 改为 `sessionId:tool`（跨会话不再共享放行；同会话仍可进程级放行）；UI 弹窗数据源不变。
+
 ## 2026-11-02 · P2 落地：运行态持久化 + 重启标中断（T2.1/T2.2）
 
 - **动因**：进程一死，内核的 run/队列/中断态全丢——重启后既可能残留"幽灵生成中"（现在靠 `_live` 为空侥幸不显示，但内核无权威状态），待发插话/排队也一并消失。

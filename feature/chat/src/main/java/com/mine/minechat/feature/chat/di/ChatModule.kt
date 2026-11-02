@@ -110,6 +110,7 @@ val chatModule = module {
             consolidationScheduler = lazy { koin.get() },
             sessionRecorder = lazy { koin.get() },
             feed = get(),
+            hooks = get(),
         )
     }
     // 子代理页的会话作用域宿主工厂（主聊天宿主仍是进程单例；只在子代理入口按会话建一份）

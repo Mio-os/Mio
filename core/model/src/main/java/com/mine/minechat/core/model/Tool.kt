@@ -6,6 +6,14 @@ import kotlinx.serialization.json.JsonObject
 enum class ToolSource { LOCAL, MCP }
 
 /**
+ * 审批策略（P3）：工具声明自己属于哪一档，**由分发管道统一执行**（不再由工具实现自己弹卡）。
+ * - [ALLOW]：默认放行（注册即信任）；
+ * - [ASK]：必须经过审批闸（无闸/无决策 = fail-closed 拒绝）；
+ * - [DENY]：一律拒绝（保留给策略禁用，不是常规形态）。
+ */
+enum class ToolApprovalPolicy { ALLOW, ASK, DENY }
+
+/**
  * 工具声明：给 LLM 看的 name / description / JSON Schema。
  * 本地与 MCP 统一成这一份声明，仅 [source] 与执行落点（进程内函数 vs 远程 server）不同。
  */
@@ -17,6 +25,8 @@ data class ToolDefinition(
     val source: ToolSource,
     /** 工具分组 id（本地工具填 "moegirl"，MCP 工具填 server id）；用于把 [Assistant.localTools] 的组 id 解析成具体工具清单。 */
     val group: String = "",
+    /** P3：审批策略（默认放行；危险工具声明 ASK，由分发管道统一拦截）。 */
+    val approval: ToolApprovalPolicy = ToolApprovalPolicy.ALLOW,
 )
 
 /**

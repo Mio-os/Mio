@@ -1,10 +1,8 @@
 package com.mine.minechat.core.workenv.tool
 
 import com.mine.minechat.core.domain.tool.Tool
-import com.mine.minechat.core.domain.tool.ToolApprovalDecision
-import com.mine.minechat.core.domain.tool.ToolApprovalGate
-import com.mine.minechat.core.domain.tool.ToolApprovalRequest
 import com.mine.minechat.core.domain.tool.WORKENV_TOOL_ID
+import com.mine.minechat.core.model.ToolApprovalPolicy
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.ToolSource
@@ -20,17 +18,16 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import java.util.UUID
 
 /**
  * `workenv_shell`（第九件，M2方案 §3.6）：proot 容器内执行 shell 命令。
- * **审批闸门内嵌 invoke**（M2-D10：挂起点在两轮 SSE 空档，dispatch/Runner 零管线改动）；
+ * **P3 起审批不再内嵌**：工具声明 `approval = ASK`，由分发管道 `tools/pre-execute`
+ * （ToolApprovalHook）统一挂起/拒绝——工具实现无法绕过，也不再有第二处弹卡。
  * 基建失败（未安装/损坏/proot 缺席）由 ShellExecutor 抛 WorkEnvShellException，[WorkEnvToolContext.run] 收敛为 ❌ 可读文本；
  * 非零退出码**不是失败**——原样回填 exit=N 供模型自纠；超时 = err 文本 + 已产出部分输出。
  */
 class WorkEnvShellTool(
     private val ctx: WorkEnvToolContext,
-    private val gate: ToolApprovalGate,
 ) : Tool {
 
     override val definition = ToolDefinition(
@@ -55,33 +52,27 @@ class WorkEnvShellTool(
         },
         source = ToolSource.LOCAL,
         group = WORKENV_TOOL_ID,
+        approval = ToolApprovalPolicy.ASK,
     )
+
+    override fun approvalDisplay(arguments: JsonObject): String =
+        str(arguments, "command") ?: TOOL_NAME
 
     override suspend fun invoke(arguments: JsonObject): ToolResultContent = ctx.run {
         when (val root = ctx.resolveRoot()) {
             is WorkEnvToolContext.Root.Err -> root.content
-            is WorkEnvToolContext.Root.Ok -> approvedExecute(root, arguments)
+            is WorkEnvToolContext.Root.Ok -> execute(root, arguments)
         }
     }
 
-    /** 审批三选 → 执行 → 结果文本（shell 执行自带 IO 调度，此处不再包 withContext）。 */
-    private suspend fun approvedExecute(
+    /** 执行 → 结果文本（shell 执行自带 IO 调度，此处不再包 withContext）。审批已由管道前置。 */
+    private suspend fun execute(
         root: WorkEnvToolContext.Root.Ok,
         arguments: JsonObject,
     ): ToolResultContent {
         val command = str(arguments, "command") ?: return err("缺少命令参数 command。")
         val timeout = intArg(arguments)?.coerceIn(TIMEOUT_MIN_SECONDS, TIMEOUT_MAX_SECONDS)
             ?: DEFAULT_TIMEOUT_SECONDS
-        val decision = gate.awaitApproval(
-            ToolApprovalRequest(
-                id = UUID.randomUUID().toString(),
-                envId = root.envId,
-                toolName = TOOL_NAME,
-                displayText = command,
-                createdAt = System.currentTimeMillis(),
-            ),
-        )
-        if (decision == ToolApprovalDecision.DENY) return err(ShellResultText.DENIED)
         val result = ctx.engine.shell.execute(
             envId = root.envId,
             command = command,

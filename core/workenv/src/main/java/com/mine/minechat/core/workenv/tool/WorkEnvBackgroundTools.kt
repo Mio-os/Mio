@@ -1,10 +1,8 @@
 package com.mine.minechat.core.workenv.tool
 
 import com.mine.minechat.core.domain.tool.Tool
-import com.mine.minechat.core.domain.tool.ToolApprovalDecision
-import com.mine.minechat.core.domain.tool.ToolApprovalGate
-import com.mine.minechat.core.domain.tool.ToolApprovalRequest
 import com.mine.minechat.core.domain.tool.WORKENV_TOOL_ID
+import com.mine.minechat.core.model.ToolApprovalPolicy
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.ToolSource
@@ -21,17 +19,15 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.File
-import java.util.UUID
 
 /**
  * 后台作业三件套（工具异步 T1，方案 §1 D3）：
  * `workenv_bg_run`（审批后启动即回 jobId）→ `workenv_bg_status`（查态）→ `workenv_bg_output`（读输出，offset 增量）。
- * 审批 = 同一 [ToolApprovalGate]（与 workenv_shell 同口径：挂起点内嵌 invoke，拒绝 = 不启动）；
+ * 审批 = P3 起由分发管道统一（`approval = ASK`，键 `sessionId:workenv_bg_run`；工具实现不再自弹卡）；
  * 执行 = ShellExecutor（proot 容器、128KB 输出帽、会话优先）；输出完成时落 `files/bg/<id>.log`（v1）。
  */
 class WorkEnvBgRunTool(
     private val ctx: WorkEnvToolContext,
-    private val gate: ToolApprovalGate,
 ) : Tool {
 
     override val definition = ToolDefinition(
@@ -56,7 +52,11 @@ class WorkEnvBgRunTool(
         },
         source = ToolSource.LOCAL,
         group = WORKENV_TOOL_ID,
+        approval = ToolApprovalPolicy.ASK,
     )
+
+    override fun approvalDisplay(arguments: JsonObject): String =
+        "后台执行：${str(arguments, "command") ?: TOOL_NAME}"
 
     override suspend fun invoke(arguments: JsonObject): ToolResultContent = ctx.run {
         when (val root = ctx.resolveRoot()) {
@@ -65,16 +65,6 @@ class WorkEnvBgRunTool(
                 val command = str(arguments, "command") ?: return@run err("缺少命令参数 command。")
                 val timeout = arguments["timeout_seconds"]?.jsonPrimitive?.intOrNull
                     ?.coerceIn(TIMEOUT_MIN_SECONDS, TIMEOUT_MAX_SECONDS) ?: DEFAULT_TIMEOUT_SECONDS
-                val decision = gate.awaitApproval(
-                    ToolApprovalRequest(
-                        id = UUID.randomUUID().toString(),
-                        envId = root.envId,
-                        toolName = TOOL_NAME,
-                        displayText = "后台执行：$command",
-                        createdAt = System.currentTimeMillis(),
-                    ),
-                )
-                if (decision == ToolApprovalDecision.DENY) return@run err(ShellResultText.DENIED)
                 val job = ctx.engine.bgJobs.start(
                     envId = root.envId,
                     command = command,

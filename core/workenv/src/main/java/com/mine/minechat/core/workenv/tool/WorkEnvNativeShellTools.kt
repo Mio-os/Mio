@@ -1,10 +1,8 @@
 package com.mine.minechat.core.workenv.tool
 
 import com.mine.minechat.core.domain.tool.Tool
-import com.mine.minechat.core.domain.tool.ToolApprovalDecision
-import com.mine.minechat.core.domain.tool.ToolApprovalGate
-import com.mine.minechat.core.domain.tool.ToolApprovalRequest
 import com.mine.minechat.core.domain.tool.WORKENV_TOOL_ID
+import com.mine.minechat.core.model.ToolApprovalPolicy
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.ToolSource
@@ -20,7 +18,6 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.File
-import java.util.UUID
 
 /**
  * `workenv_native_shell`（M6，**危险直通模式**）：宿主 Android `/system/bin/sh -c`。
@@ -32,11 +29,11 @@ import java.util.UUID
  *   子集模式下必须禁用，否则「只能在这一个目录」是假话；
  * - 权限撤销后 [WorkEnvToolContext.resolveRoot] 会先给可读错误，本条不再执行。
  *
- * 审批：同 [ToolApprovalGate]；`ALLOW_PROCESS` 的键 = `envId:workenv_native_shell`。
+ * 审批：P3 起由分发管道统一（`approval = ASK`），键 = `sessionId:workenv_native_shell`；
+ * 工具实现不再自弹卡，`ALLOW_PROCESS` 记忆仍住审批闸（进程内、杀进程复位）。
  */
 class WorkEnvNativeShellTool(
     private val ctx: WorkEnvToolContext,
-    private val gate: ToolApprovalGate,
 ) : Tool {
 
     override val definition = ToolDefinition(
@@ -59,16 +56,20 @@ class WorkEnvNativeShellTool(
         },
         source = ToolSource.LOCAL,
         group = WORKENV_TOOL_ID,
+        approval = ToolApprovalPolicy.ASK,
     )
+
+    override fun approvalDisplay(arguments: JsonObject): String =
+        "原生 Shell（应用身份，可读应用数据）\n${str(arguments, "command") ?: TOOL_NAME}"
 
     override suspend fun invoke(arguments: JsonObject): ToolResultContent = ctx.run {
         when (val root = ctx.resolveRoot()) {
             is WorkEnvToolContext.Root.Err -> root.content
-            is WorkEnvToolContext.Root.Ok -> approvedExecute(root, arguments)
+            is WorkEnvToolContext.Root.Ok -> execute(root, arguments)
         }
     }
 
-    private suspend fun approvedExecute(
+    private suspend fun execute(
         root: WorkEnvToolContext.Root.Ok,
         arguments: JsonObject,
     ): ToolResultContent {
@@ -88,17 +89,6 @@ class WorkEnvNativeShellTool(
             ?.coerceIn(TIMEOUT_MIN_SECONDS, TIMEOUT_MAX_SECONDS) ?: DEFAULT_TIMEOUT_SECONDS
         val cwd = resolveCwd(root.dir, str(arguments, "cwd"))
             ?: return err("工作目录不存在：${str(arguments, "cwd")}")
-
-        val decision = gate.awaitApproval(
-            ToolApprovalRequest(
-                id = UUID.randomUUID().toString(),
-                envId = root.envId,
-                toolName = TOOL_NAME,
-                displayText = "原生 Shell（应用身份，可读应用数据）\n$command",
-                createdAt = System.currentTimeMillis(),
-            ),
-        )
-        if (decision == ToolApprovalDecision.DENY) return err("用户拒绝了该命令")
 
         val started = System.currentTimeMillis()
         val outcome = runCatching {

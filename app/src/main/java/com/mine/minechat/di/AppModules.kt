@@ -100,7 +100,7 @@ val appModule = module {
         )
         localTools += moegirlTools(get()) + hanimeTools(get(), get()) + webGrabTools(androidContext()) +
             knowledgeTools(get(), get(), get(), get(), get()) +
-            workenvTools(get(), get(), get(), get(), get()) +
+            workenvTools(get(), get(), get(), get()) +
             imageTools(get(), get(), get(), get(), get(), get(), File(androidContext().filesDir, AttachmentRepository.UploadDirName)) +
             memoryTools(get(), get()) +
             AgentRunTool(agentDeps) +
