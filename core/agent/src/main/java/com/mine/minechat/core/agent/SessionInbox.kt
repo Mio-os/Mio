@@ -33,7 +33,10 @@ data class PendingInput(
  * - 由内核持有、按会话常驻 —— 不随单轮循环死亡，撤回有权威状态：
  *   还在 [steers]/[turns] 里 = 可撤；已被 [takeNext] 取走 = 已送达、收不回来。
  */
-class SessionInbox {
+class SessionInbox(
+    /** P2：每次队列变更后的全量快照回调（内核用于落盘）；null = 不持久化。 */
+    private val onMutated: ((List<PendingInput>) -> Unit)? = null,
+) {
 
     private val queue = ConcurrentLinkedQueue<PendingInput>()
     private val seq = AtomicLong(0)
@@ -75,6 +78,20 @@ class SessionInbox {
         return next
     }
 
+    /**
+     * P2：启动恢复——把落盘的待送达项按原序放回队列。
+     * 同时把 [seq] 抬到已恢复 id 之后，避免新入队 id 撞车（否则撤回会命中错条目）。
+     */
+    fun restore(items: List<PendingInput>) {
+        if (items.isEmpty()) return
+        items.forEach { item ->
+            queue.add(item)
+            val n = item.id.drop(1).toLongOrNull()
+            if (n != null) seq.updateAndGet { current -> maxOf(current, n) }
+        }
+        publish()
+    }
+
     fun hasSteer(): Boolean = queue.any { it.kind == PendingKind.STEER }
 
     fun hasTurn(): Boolean = queue.any { it.kind == PendingKind.TURN }
@@ -83,5 +100,6 @@ class SessionInbox {
         val snapshot = queue.toList()
         _steers.value = snapshot.filter { it.kind == PendingKind.STEER }.map { InboxSteer(it.id, it.preview) }
         _turns.value = snapshot.filter { it.kind == PendingKind.TURN }.map { InboxTurn(it.id, it.preview) }
+        onMutated?.invoke(snapshot)
     }
 }

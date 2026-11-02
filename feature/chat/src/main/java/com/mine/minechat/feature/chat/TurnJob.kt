@@ -12,6 +12,7 @@ import com.mine.minechat.core.kernel.LoopFactory
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.ToolCall
 import com.mine.minechat.core.session.SessionRecorder
+import kotlinx.coroutines.launch
 
 /**
  * 「一轮生成」作为内核可调度的作业（T1.4a）。
@@ -56,3 +57,19 @@ internal fun turnJobLoopFactory(): LoopFactory<TurnJob> = LoopFactory { request,
 /** 便捷构造：内核 + 工厂（宿主与测试共用同一份装配）。 */
 internal fun turnJobKernel(scope: kotlinx.coroutines.CoroutineScope): AgentKernel<TurnJob> =
     AgentKernel(scope, turnJobLoopFactory())
+
+/**
+ * P2 生产装配：内核 + 文件 store（与事件日志同源目录）+ 启动对账。
+ *
+ * 对账在返回前只**发起**、不阻塞（读盘在 `Dispatchers.IO`）：UI 可以先看到空视图，
+ * 恢复完成后 `observe` 的 conflate 流自然更新；`interrupted` 标记随之上屏（P6 前 UI 暂未消费）。
+ */
+internal fun createTurnKernel(
+    scope: kotlinx.coroutines.CoroutineScope,
+    filesDir: java.io.File,
+): AgentKernel<TurnJob> {
+    val store = com.mine.minechat.core.kernel.FileKernelStore(java.io.File(filesDir, "session-log"), scope)
+    return AgentKernel(scope, turnJobLoopFactory(), store).also { kernel ->
+        scope.launch { kernel.recover() }
+    }
+}

@@ -23,12 +23,20 @@ internal fun ChatGenerationHost.onUndoSteer() = sender.undoSteer()
 
 /** 有可撤回的插话 = 输入区按钮显示「↓ 取消插话」（现取，随动仍自动收回）。 */
 
-/** 排队快照（输入区「N 条排队消息」）；null/空 = 当前没有在飞循环或没排队。 */
+/**
+ * 排队快照（输入区「N 条排队消息」）：直接读**内核会话 inbox**（P2 起权威）。
+ * 以前读 `feed`（随循环 attach/detach）⇒ 进程重启/未在生成时看不到已恢复的队列；现在常驻可读。
+ * 空列表 = 没有排队（UI 自行不显示）。
+ */
 internal fun ChatGenerationHost.queuedOf(sessionId: String?): kotlinx.coroutines.flow.StateFlow<List<com.mine.minechat.core.agent.InboxTurn>>? =
-    feed.queuedOf(sessionId)
+    sessionId?.takeIf { it.isNotBlank() }?.let { turnKernel.inboxFor(it).turns }
 
-/** 撤回一条排队消息。 */
-internal fun ChatGenerationHost.onRemoveQueued(sessionId: String?, id: String) = feed.removeQueued(sessionId, id)
+/** 撤回一条排队消息（内核队列权威，无需在飞循环）。 */
+internal fun ChatGenerationHost.onRemoveQueued(sessionId: String?, id: String): Boolean =
+    sessionId?.takeIf { it.isNotBlank() }?.let { turnKernel.inboxFor(it).removeTurn(id) } ?: false
+
+/** P2：会话删除时清内核侧的 run 记录与 inbox 快照（在飞 run 由删除用例先 cancel+join）。 */
+internal fun ChatGenerationHost.forgetSession(sessionId: String) = turnKernel.forget(sessionId)
 
 /**
  * 待送达**输送**（next-turn 语义，用户拍板 2026-11-02）：本 run 已完整收口，把队首那条作为

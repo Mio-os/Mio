@@ -46,6 +46,12 @@ interface KernelApi<I> {
 
     /** 进程内全部在飞/排队的 run（排障与 P2 落盘用）。 */
     fun runs(): List<RunRecord>
+
+    /**
+     * 会话删除：清掉该会话的运行记录与待送达队列（P2）。
+     * 在飞 run 不在这里取消——删除用例必须先 `cancelForSession` 并 join。
+     */
+    fun forget(sessionId: String)
 }
 
 /**

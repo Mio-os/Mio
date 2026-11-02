@@ -84,6 +84,7 @@ internal class SessionDeletion(
                 runCatching { schedules.deleteBySession(sid) }
                 runCatching { todos.delete(sid) }
                 runCatching { skinSnapshots.remove(sid) }
+                runCatching { host.forgetSession(sid) }
             }
             if (messageIds.isNotEmpty()) {
                 runCatching { memory.deleteGlobalProgressByMessages(messageIds) }

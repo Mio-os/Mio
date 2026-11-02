@@ -425,9 +425,10 @@ core/workenv/src/main/java/com/mine/minechat/core/workenv/
 > 2026-11-02 新建（T1.2）。目的 = 把「谁拥有时间轴」从 feature 收归内核：一次运行的**提交 / 排队 / 取消 / 状态**由内核持有，循环由消费者经 `LoopFactory` 注入（内核不认识任何业务端口）。权威方案 = `design/功能/Agent内核/方案.md` §7。
 
 - **形态**：Kotlin JVM `java-library`，依赖 `core:model` + `core:domain` + `core:session` + `core:agent`，零 Android / 零 Room。
-- **`KernelApi<I>`**：`submit(RunRequest)→RunId`（**不返回 Future/句柄**）、`cancel(runId)`、`cancelSession(sid)`、`observe(sid): StateFlow<SessionView>`、`await(runId)`、`inboxFor(sid)`、`runs()`。
+- **`KernelApi<I>`**：`submit(RunRequest)→RunId`（**不返回 Future/句柄**）、`cancel(runId)`、`cancelSession(sid)`、`observe(sid): StateFlow<SessionView>`、`await(runId)`、`inboxFor(sid)`、`runs()`、`forget(sid)`（会话删除清账）。
 - **`AgentKernel<I>`**：同会话 FIFO 串行（不合并、不拒绝）、跨会话并行；取消两态（在飞 cancel job / 排队摘除）；状态迁移 `synchronized`，执行跑注入 `scope`；`SessionView` 是 UI/排障唯一读口（conflate）。
 - **`RunSource`**：`USER / SCHEDULE / JOB / SUBAGENT / EXTERNAL` —— 「谁叫醒的」是一等事实，唤醒源统一后不再伪造用户消息。
 - **turn/step 可见（T1.5，2026-11-02）**：`AgentLoop` 经 `AgentLoopListener` 在回合/步边界上报，内核把 `activeTurn/activeStep` 写进 `SessionView` 与 `RunRecord`；这是 P2 落盘 in-flight 轮次的唯一数据源。
-- **已知边界**：运行态未落盘（P2）、四闸未开（P3）、per-agent 工具作用域未开（P4）、UI 尚未消费 `observe`（P6）。
+- **运行态持久化（P2，2026-11-02）**：`KernelStore` 契约 + `FileKernelStore`（`session-log/runs.jsonl` last-wins + `session-log/inbox/<sid>.inbox.json` 原子写；单消费者 `trySend`、512 行压紧）；`recover()` 把 `RUNNING/QUEUED` 标 `INTERRUPTED` 并置 `SessionView.interrupted`，**不自动续跑**。
+- **已知边界**：四闸未开（P3）、per-agent 工具作用域未开（P4）、UI 尚未消费 `observe`/`interrupted`（P6）。
 

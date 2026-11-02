@@ -19,8 +19,8 @@ enum class RunSource { USER, SCHEDULE, JOB, SUBAGENT, EXTERNAL }
 /** 会话级状态（内核视角；`QUEUED` = 有活但前面还有一轮在跑）。 */
 enum class SessionState { IDLE, RUNNING, QUEUED }
 
-/** 运行级状态。 */
-enum class RunState { RUNNING, COMPLETED, FAILED, CANCELLED, QUEUED }
+/** 运行级状态（`INTERRUPTED` = 进程死时未收尾，启动对账补记；P2）。 */
+enum class RunState { RUNNING, COMPLETED, FAILED, CANCELLED, QUEUED, INTERRUPTED }
 
 /** `submit` 的入参。 */
 data class RunRequest<I>(
@@ -41,6 +41,11 @@ data class SessionView(
     val activeStep: Int = 0,
     /** 在飞 run 的唤醒源（IDLE 时为 null）。 */
     val activeSource: RunSource? = null,
+    /**
+     * P2：该会话上一轮是否**进程中断**（启动对账补记）。新一轮 submit 即清除。
+     * UI 用它决定是否显示「上一轮已中断」；不出现"幽灵生成中"。
+     */
+    val interrupted: Boolean = false,
 )
 
 /** 单次运行的记录（进程内；P2 落盘）。 */

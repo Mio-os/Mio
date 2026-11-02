@@ -1,3 +1,18 @@
+## 2026-11-02 · P2 落地：运行态持久化 + 重启标中断（T2.1/T2.2）
+
+- **动因**：进程一死，内核的 run/队列/中断态全丢——重启后既可能残留"幽灵生成中"（现在靠 `_live` 为空侥幸不显示，但内核无权威状态），待发插话/排队也一并消失。
+- **T2.1（落盘）**：
+  - 新增 `core/kernel/KernelStore.kt`（契约：`load()`→`KernelSnapshot` / `saveRun` / `saveInbox` / `forgetSession`；Noop 默认）+ `FileKernelStore.kt`：`session-log/runs.jsonl`（RunRecord 追加、按 runId **last-wins** 折叠、坏行跳过、512 行压紧）+ `session-log/inbox/<sid>.inbox.json`（全量快照、tmp+move 原子写）。
+  - 写纪律：单消费者协程 + `Channel.UNLIMITED` + `trySend`（调用方零挂起）；写失败只记 W，绝不打断生成。
+  - `SessionInbox` 增 `onMutated`（队列变更全量快照回调）与 `restore(items)`（启动恢复；seq 抬到已恢复 id 之后防撤回撞车）。
+  - `AgentKernel` 在 submit/start/每步 progress/finish/cancel 排队全段落盘；`KernelApi.forget(sid)` 供删除会话清账（`SessionDeletion` 已接）。
+- **T2.2（对账）**：
+  - `AgentKernel.recover()`：`RUNNING/QUEUED → INTERRUPTED` 并回写 store；`SessionView.interrupted` 暴露；**不自动续跑**（方案 §7）；幂等；与并发 submit 安全（已存在 runId 不覆盖、在飞会话不打标）。
+  - 装配：`createTurnKernel(scope, filesDir)` 建 store 并异步 `recover()`（读盘在 IO，不阻塞首帧）。
+  - `queuedOf` / `onRemoveQueued` 改读**内核会话 inbox**（P2 起权威）：重启后恢复的排队仍可见、可撤；不再依赖在飞循环 attach。
+- **语义/边界（知情项）**：① 只承诺「重启后状态确定（标中断）」，不承诺续跑；② 只落 run 记录与待发输入，不落模型输入（闭包不可序列化）与半截流内容；③ UI 的 `interrupted` 呈现留给 P6（数据已备）。
+- **验收**：`FileKernelStoreTest` 4 例 + `KernelRecoveryTest` 3 例 + 既有 `KernelApiTest` 9 例 / `HeadlessTurnTest` 3 例全绿；`:core:agent:test`、`:feature:chat:testDebugUnitTest`、`:app:compileDebugKotlin`、`lineGate` 绿。**真机待验**：生成中 force-stop → 重启（无幽灵生成中 / 队列仍在 / 状态确定）。
+
 ## 2026-11-02 · P1 收口（二）：内核可见 turn/step + 唤醒源统一（T1.5/T1.6）+ 台账漂移修复
 
 - **动因**：T1.4 只交了「执行权」——内核仍看不到 turn/step（P2 落盘无数据源）；三条唤醒源仍走 `sendProgrammatic` 伪造用户发送，非当前会话只落一条永不生成的 dangling user 行。另：全局待办 #64 状态行仍写「待开工」（台账漂移），architecture.md 模块表/依赖图漏 `core:kernel`。

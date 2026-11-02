@@ -27,6 +27,8 @@ import kotlinx.coroutines.launch
 class AgentKernel<I>(
     private val scope: CoroutineScope,
     private val loops: LoopFactory<I>,
+    /** P2：运行记录 + inbox 落盘；默认 no-op（测试 / 无持久化装配）。 */
+    private val store: KernelStore = KernelStore.Noop,
 ) : KernelApi<I> {
 
     private val lock = Any()
@@ -38,14 +40,23 @@ class AgentKernel<I>(
     private val done = ConcurrentHashMap<RunId, CompletableDeferred<Unit>>()
     /** 甲-1：会话级消息队列（按会话常驻，跨 run 存活）。 */
     private val inboxes = ConcurrentHashMap<String, com.mine.minechat.core.agent.SessionInbox>()
+    /** P2：启动对账发现的「上一轮中断」标记（submit 即清）。 */
+    private val interrupted = ConcurrentHashMap<String, RunId>()
+    private var recovered = false
 
     override fun inboxFor(sessionId: String): com.mine.minechat.core.agent.SessionInbox =
-        inboxes.getOrPut(sessionId) { com.mine.minechat.core.agent.SessionInbox() }
+        inboxes.getOrPut(sessionId) {
+            com.mine.minechat.core.agent.SessionInbox(
+                onMutated = { items -> store.saveInbox(sessionId, items) },
+            )
+        }
 
     override fun submit(request: RunRequest<I>): RunId {
         val runId = RunId(UUID.randomUUID().toString())
         synchronized(lock) {
+            interrupted.remove(request.sessionId)
             records[runId] = RunRecord(runId, request.sessionId, request.source, RunState.QUEUED, now())
+            store.saveRun(records.getValue(runId))
             done[runId] = CompletableDeferred()
             val running = active[request.sessionId]
             if (running != null) {
@@ -70,6 +81,7 @@ class AgentKernel<I>(
             val removed = queue.removeIf { it.first == runId }
             if (removed) {
                 records[runId] = records.getValue(runId).copy(state = RunState.CANCELLED)
+                store.saveRun(records.getValue(runId))
                 done.remove(runId)?.complete(Unit)
                 publish(sid)
             }
@@ -91,12 +103,57 @@ class AgentKernel<I>(
 
     override fun runs(): List<RunRecord> = records.values.toList()
 
+    /**
+     * P2·T2.2：启动对账——把落盘的 run 读回来，**未收尾的一律标 [RunState.INTERRUPTED]**，
+     * 不自动续跑（方案 §7 / 施工计划 §8：续跑须用户显式点）。
+     *
+     * 幂等；与 [submit] 并发时以内存为准（不覆盖已存在记录、不给在飞会话打中断标记）。
+     */
+    suspend fun recover() {
+        if (recovered) return
+        val snapshot = store.load()
+        recovered = true
+        val fixed = mutableListOf<RunRecord>()
+        synchronized(lock) {
+            snapshot.runs.forEach { rec ->
+                if (records.containsKey(rec.runId)) return@forEach
+                val state = when (rec.state) {
+                    RunState.RUNNING, RunState.QUEUED -> RunState.INTERRUPTED
+                    else -> rec.state
+                }
+                val restored = rec.copy(state = state)
+                records[rec.runId] = restored
+                if (state == RunState.INTERRUPTED) {
+                    fixed += restored
+                    if (active[rec.sessionId] == null) interrupted[rec.sessionId] = rec.runId
+                }
+            }
+            snapshot.inboxes.forEach { (sid, items) -> inboxFor(sid).restore(items) }
+            snapshot.runs.map { it.sessionId }.distinct().forEach { publish(it) }
+        }
+        fixed.forEach { store.saveRun(it) }
+    }
+
+    /** 会话删除：清掉它的运行记录与待送达队列（P2）。 */
+    override fun forget(sessionId: String) {
+        synchronized(lock) {
+            records.values.removeIf { it.sessionId == sessionId }
+            queues.remove(sessionId)
+            interrupted.remove(sessionId)
+        }
+        inboxes.remove(sessionId)?.let { /* 队列随会话删除，无需再落 */ }
+        store.forgetSession(sessionId)
+        publish(sessionId)
+    }
+
     // ---- 内部 ----
 
     /** 必须在 lock 内调用；负责登记在飞 + 起协程。 */
     private fun startLocked(runId: RunId, request: RunRequest<I>) {
         active[request.sessionId] = runId
+        interrupted.remove(request.sessionId)
         records[runId] = records.getValue(runId).copy(state = RunState.RUNNING, startedAt = now())
+        store.saveRun(records.getValue(runId))
         publish(request.sessionId)
         val job = scope.launch {
             var state = RunState.COMPLETED
@@ -123,6 +180,7 @@ class AgentKernel<I>(
                 // 取消时 finally 可能晚于 cancel() 的记录更新，保留 CANCELLED
                 if (rec.state != RunState.CANCELLED) records[runId] = rec.copy(state = state)
             }
+            records[runId]?.let { store.saveRun(it) }
             val next = queues[sessionId]?.pollFirst()
             if (next != null) startLocked(next.first, next.second) else publish(sessionId)
         }
@@ -148,6 +206,7 @@ class AgentKernel<I>(
             activeTurn = rec?.turn ?: 0,
             activeStep = rec?.step ?: 0,
             activeSource = rec?.source,
+            interrupted = running == null && interrupted.containsKey(sessionId),
         )
     }
 
@@ -174,6 +233,7 @@ class AgentKernel<I>(
                 // 已取消/已结束的迟到上报不得覆盖新状态
                 if (rec.state != RunState.RUNNING) return
                 records[runId] = rec.copy(turn = turn, step = step)
+                store.saveRun(records.getValue(runId))
                 publish(sessionId)
             }
         }
