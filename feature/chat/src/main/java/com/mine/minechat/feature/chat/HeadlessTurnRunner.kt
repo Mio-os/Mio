@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.chat
 
+import com.mine.minechat.core.kernel.TurnJob
+
 import com.mine.minechat.core.agent.AgentLoopListener
 import com.mine.minechat.core.agent.runtime.GenerationScope
 import com.mine.minechat.core.domain.ChatSelection

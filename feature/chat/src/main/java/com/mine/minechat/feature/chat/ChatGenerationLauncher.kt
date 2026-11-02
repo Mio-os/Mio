@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.chat
 
+import com.mine.minechat.core.kernel.TurnJob
+
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job

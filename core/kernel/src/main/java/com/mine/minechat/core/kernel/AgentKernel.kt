@@ -64,6 +64,26 @@ class AgentKernel<I>(
             }
         }
 
+    /** P7：TurnRequest 执行管道（宿主装配期注入；null = submit(TurnRequest) 不可用）。 */
+    var turnExecutor: TurnExecutor? = null
+
+    /**
+     * P7：纯数据提交——外部调用方只传 [TurnRequest]（可序列化），不传闭包。
+     * 内部转成 [TurnJob] 闭包（调注入的 [TurnExecutor]），走同一份调度。
+     */
+    @Suppress("UNCHECKED_CAST")
+    fun submit(request: TurnRequest): RunId {
+        val executor = turnExecutor
+            ?: error("TurnExecutor not configured — submit(TurnRequest) requires host wiring")
+        return submit(
+            RunRequest(
+                sessionId = request.sessionId,
+                input = TurnJob { listener -> executor.execute(request, listener) } as I,
+                source = request.source,
+            ) as RunRequest<I>,
+        )
+    }
+
     override fun submit(request: RunRequest<I>): RunId {
         val runId = RunId(UUID.randomUUID().toString())
         synchronized(lock) {

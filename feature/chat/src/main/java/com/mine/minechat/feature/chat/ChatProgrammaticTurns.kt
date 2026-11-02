@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.chat
 
+import com.mine.minechat.core.kernel.TurnJob
+
 import com.mine.minechat.core.agent.AgentLoopListener
 import com.mine.minechat.core.agent.runtime.GenerationScope
 import com.mine.minechat.core.domain.repository.AssistantRepository
@@ -64,6 +66,14 @@ internal class ChatProgrammaticTurns(
             ),
         )
         return true
+    }
+
+    /**
+     * P7：TurnRequest 的执行体（内核 turnExecutor 调这里——外部只传纯数据，不传闭包）。
+     * 与 [submit] 的区别：不走 kernel.submit（由内核侧发起），本方法只做"解析→生成→落库"。
+     */
+    suspend fun executeTurn(request: com.mine.minechat.core.kernel.TurnRequest, listener: AgentLoopListener) {
+        runTurn(request.sessionId, request.input, listener)
     }
 
     private suspend fun runTurn(

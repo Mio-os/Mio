@@ -9,22 +9,19 @@ import com.mine.minechat.core.agent.AgentStepResult
 import com.mine.minechat.core.agent.AgentToolsResult
 import com.mine.minechat.core.kernel.AgentKernel
 import com.mine.minechat.core.kernel.LoopFactory
+import com.mine.minechat.core.kernel.TurnJob
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.ToolCall
 import com.mine.minechat.core.session.SessionRecorder
 import kotlinx.coroutines.launch
 
 /**
- * 「一轮生成」作为内核可调度的作业（T1.4a）。
+ * 「一轮生成」的装配面（T1.4a→P7）。
  *
- * 仍是**过渡形态**：内核拿到 job 所有权（排队/取消/状态真实），作业内部跑既有生成管线。
- * T1.5 起 block 收到内核的 [AgentLoopListener]——聊天侧把它转交给 `ChatGenerationRunner` 的
- * `AgentLoop`，因此**内核能看见真实的 step**（不是只看「作业跑完」）。
- *
- * 为什么需要这一层：三条非用户唤醒源（定时 / 作业 / 子代理）与 UI 发送都必须经由同一份
- * 执行权（P1 验收），而循环本体由消费者注入（内核不认识业务端口）。
+ * [TurnJob] 已上提到 `core:kernel`（P7 引擎化：外部可构造纯数据 [com.mine.minechat.core.kernel.TurnRequest]，
+ * 内核经注入的 TurnExecutor 转成 TurnJob）。本文件只剩装配：
+ * 工厂（DirectTurnPorts）+ 生产内核构建（createTurnKernel）。
  */
-internal data class TurnJob(val block: suspend (AgentLoopListener) -> Unit)
 
 /** 单步直通端口：把整个作业当作"一步"跑完（内核只负责 start/finish 与事件框架）。 */
 private class DirectTurnPorts(

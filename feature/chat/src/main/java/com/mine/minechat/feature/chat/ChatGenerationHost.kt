@@ -100,11 +100,9 @@ internal class ChatGenerationHost(
         uiState = _uiState,
         scope = scope,
     )
-
     /** 正文解析装载期预热（解析层，滚动卡顿治理第 2 层）：装配点，语义与取舍见 [MarkdownPreheat]。 */
     private val markdownPreheat = MarkdownPreheat(settingsRepo)
     private val greetings = ChatGreetingSeeder(_uiState, selection, GreetingSeeder(settingsRepo, messageRepo), assistantRepo, modelRepo, markdownPreheat, richPreheat, skinSnapshots) // 两条预热线 = 第四装载点（2026-10-14）；皮快照提升 = 治A；modelRepo = 夜十四宏指纹等待链；域规则半段（候选/宏解析/守卫落库）在 core:domain GreetingSeeder
-
     /** 滚动位置寄存（Phase 3）：内存全量 + 磁盘只记「最后所在会话」（写盘去抖）；落盘口 [viewState] 构造期同步读完 ⇒ `Position` 校验首帧命中。取舍见 [SavedScrollRegistry] / [ChatViewStateStore]。 */
     private val savedScrolls = SavedScrollRegistry(
         readLastScroll = viewState::readLastScroll,
@@ -246,7 +244,6 @@ internal class ChatGenerationHost(
         writer = writer,
         regenerate = ::onRegenerate,
     )
-
     /**
      * 对外 UI 状态 = 基底 ⊕ 当前显示会话的在飞生成（[ChatLiveGeneration.withLive]；无 live 时保持列表引用
      * 同一性）。`generating` / `awaitingFirstToken` 只在此派生，**任何地方不得直写**。
@@ -277,6 +274,10 @@ internal class ChatGenerationHost(
         scope.launch { headerWatcher.watch(greetings::refreshForNewChat) }
         // P5：goal 续跑的 submit 接线（programmaticTurns 是 lazy，这里只挂引用不触发求值）
         goalContinuation.submitFn = { sid, parts, src -> programmaticTurns.submit(sid, parts, src) }
+        // P7：TurnRequest 执行管道接线（外部调 kernel.submit(TurnRequest) 时经此执行）
+        turnKernel.turnExecutor = com.mine.minechat.core.kernel.TurnExecutor { request, listener ->
+            programmaticTurns.executeTurn(request, listener)
+        }
     }
 
     fun onDraftChange(value: String) = updateUiInternal { it.copy(draft = value) }
@@ -292,7 +293,6 @@ internal class ChatGenerationHost(
     internal fun launchInternal(block: suspend CoroutineScope.() -> Unit) { scope.launch(block = block) }
     internal val hostApplication: Application get() = application
     internal val attachmentsSnapshot: List<ChatMessagePart> get() = _uiState.value.attachments
-
     /** 拼接更早一页（阶段 5 分页）：顶部预取上升沿与「正在加载更早」浮条共用入口（语义见 [ChatSessionManager.loadOlder]）。 */
     fun onLoadOlder() { scope.launch { sessions.loadOlder() } }
 
