@@ -91,7 +91,7 @@ internal class HeadlessTurnRunner(
                 sessionId = request.sessionId,
                 input = TurnJob { listener ->
                     val result = runTurn(request, listener)
-                    // 结算 + 回调：NonCancellable（取消后仍要通知父级与容量释放）
+                    listener.onResult(result.messageId) // 输出面：终局 messageId 报内核
                     withContext(NonCancellable) {
                         runCatching { settle(request.sessionId, result) }
                         request.onFinished(result)

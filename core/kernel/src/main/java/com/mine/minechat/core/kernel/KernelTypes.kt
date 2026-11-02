@@ -58,4 +58,6 @@ data class RunRecord(
     /** 最近一次上报的回合/步（T1.5；结束保留，供排障与 P2 恢复）。 */
     val turn: Int = 0,
     val step: Int = 0,
+    /** 终局产物：助手消息的 DB id（内存 only 不落盘；外部调用方据此查 DB 取内容）。null = 未收口。 */
+    val resultMessageId: String? = null,
 )

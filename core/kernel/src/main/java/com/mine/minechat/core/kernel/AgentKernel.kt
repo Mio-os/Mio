@@ -242,6 +242,12 @@ class AgentKernel<I>(
 
         override fun onTools(turn: Int, step: Int, count: Int) = report(turn, step)
 
+        override fun onResult(messageId: String?) {
+            synchronized(lock) {
+                records[runId]?.let { records[runId] = it.copy(resultMessageId = messageId) }
+            }
+        }
+
         private fun report(turn: Int, step: Int) {
             synchronized(lock) {
                 val rec = records[runId] ?: return

@@ -29,6 +29,9 @@ interface AgentLoopListener {
     /** 回合正常收口（取消/失败不进这里：内核在 finish 里统一收尾）。 */
     fun onCompleted(result: AgentRunResult) {}
 
+    /** 终局产物：助手消息的 DB id（外部调用方据此查库取内容；内核把它写进 RunRecord）。 */
+    fun onResult(messageId: String?) {}
+
     companion object {
         /** 无监听（默认）。 */
         val None: AgentLoopListener = object : AgentLoopListener {}

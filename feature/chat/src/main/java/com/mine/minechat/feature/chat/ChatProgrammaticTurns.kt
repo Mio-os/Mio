@@ -133,6 +133,8 @@ internal class ChatProgrammaticTurns(
             }
             // 不在屏时的落库结果：只刷新目标会话缓存（正显示时由 persistReply 的 reload 负责）
             if (!live) sessions.reload(sessionId)
+            // 输出面（P4）：把终局 messageId 报给内核（外部调用方据此查 DB）
+            listener.onResult(replyId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {

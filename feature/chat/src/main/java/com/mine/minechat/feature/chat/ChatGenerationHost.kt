@@ -134,7 +134,7 @@ internal class ChatGenerationHost(
         },
         scheduleFlush = { block -> scope.launch { delay(STREAM_COALESCE_MS); block() } }, // 流式增量落屏合并（#10）：一窗口至多写一次 _live（见 StreamFrameCoalescer）
     )
-    internal val turnKernel = createTurnKernel(scope, application.filesDir) // P2：run + inbox 落盘 + 启动对账
+    val turnKernel = createTurnKernel(scope, application.filesDir) // P2：run + inbox 落盘 + 启动对账（public：app 级可访问）
     internal val goalContinuation = GoalContinuation(turnKernel) // P5：收口自检
     internal val launcher = ChatGenerationLauncher(
         scope = scope,
