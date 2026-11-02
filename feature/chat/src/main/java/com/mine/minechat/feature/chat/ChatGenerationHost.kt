@@ -38,6 +38,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -230,7 +233,6 @@ internal class ChatGenerationHost(
 
     /** 聊天面板「思考」档位切换：只写当前模型行（模型页与请求侧同源）。 */
     internal val modelThinkingOps = ChatModelThinkingOps(scope, selection, modelRepo, providerRepo)
-
     internal val ops = ChatMessageOps(
         scope = scope,
         uiState = _uiState,
@@ -248,21 +250,26 @@ internal class ChatGenerationHost(
      * 对外 UI 状态 = 基底 ⊕ 当前显示会话的在飞生成（[ChatLiveGeneration.withLive]；无 live 时保持列表引用
      * 同一性）。`generating` / `awaitingFirstToken` 只在此派生，**任何地方不得直写**。
      */
-    val uiState: StateFlow<ChatUiState> = combine(_uiState, _live) { base, live ->
+    /** P10-1：generating 真相源 = 内核会话态（RUNNING）——随当前显示会话 flatMapLatest；_live 只管流式渲染。 */
+    private val kernelGenerating: kotlinx.coroutines.flow.StateFlow<Boolean> =
+        _uiState.map { it.sessionId }.distinctUntilChanged().flatMapLatest { sid ->
+            if (sid.isNullOrBlank()) kotlinx.coroutines.flow.flowOf(false)
+            else turnKernel.observe(sid).map { it.state == com.mine.minechat.core.kernel.SessionState.RUNNING }
+        }.stateIn(scope, SharingStarted.Eagerly, false)
+    val uiState: StateFlow<ChatUiState> = combine(_uiState, _live, kernelGenerating) { base, live, generating ->
         val current = live.liveFor(base.sessionId)
         base.copy(
             // 插话临时气泡 = 送达前的预览（本轮收口后作为新用户消息发出、真行顶掉）
             messages = base.messages.withLive(current) +
                 if (current == null) emptyList() else base.pendingSteers,
-            generating = current != null,
+            // P10-1：generating 从 kernel.observe 派生（唯一真相）；不再读 _live 非空
+            generating = generating,
             awaitingFirstToken = current?.awaitingFirstToken == true,
             awaitingRound = current?.awaitingRound == true,
         )
     }.stateIn(scope, SharingStarted.Eagerly, _uiState.value)
-
     /** 会话维度滚动位置记忆（与 sessionDrafts 同域）：跨 Home 真换页存活，**且落盘跨进程存活**（Phase 3）。 */
     val sessionScrolls: SavedScrollStore get() = sessions.sessionScrolls
-
     init {
         // 切会话 → 立即切壳 + 异步重载时间线（旧「走开即停」已按用户裁定删除；collectLatest 被真机证伪，按用户令回退 collect）
         scope.launch {
@@ -276,14 +283,11 @@ internal class ChatGenerationHost(
         goalContinuation.submitFn = { sid, parts, src -> programmaticTurns.submit(sid, parts, src) }
         wireKernelFacade() // P7：TurnExecutor + 会话生命周期接线（实现在 HostActions）
     }
-
     fun onDraftChange(value: String) = updateUiInternal { it.copy(draft = value) }
-
     fun onAddAttachments(parts: List<ChatMessagePart>) {
         if (parts.isEmpty()) return
         updateUiInternal { it.copy(attachments = it.attachments + parts) }
     }
-
     // ---- 两个写入口的实现住 composer/ChatAttachmentEntries.kt（守 300 硬门）----
     internal fun updateUiInternal(transform: (ChatUiState) -> ChatUiState) = _uiState.update(transform)
     internal fun postErrorInternal(message: String) { _errorEvents.tryEmit(message) }
@@ -292,6 +296,5 @@ internal class ChatGenerationHost(
     internal val attachmentsSnapshot: List<ChatMessagePart> get() = _uiState.value.attachments
     /** 拼接更早一页（阶段 5 分页）：顶部预取上升沿与「正在加载更早」浮条共用入口（语义见 [ChatSessionManager.loadOlder]）。 */
     fun onLoadOlder() { scope.launch { sessions.loadOlder() } }
-
     fun onDevelopStub() { _noticeEvents.tryEmit("功能正在开发") }
 }

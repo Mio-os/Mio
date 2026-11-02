@@ -97,7 +97,8 @@ internal class ChatRegenerator(
                         persist = { p, modelId, usage, lastUsage, stats, startedAt, finishedAt ->
                             writer.persistRegenerate(replyId, sessionId, target.id, p, modelId, usage, lastUsage, stats, startedAt, finishedAt)
                         },
-                        onDelta = { p -> writer.updateParts(replyId, p) },
+                        // P10-2：流式渲染走投影层（kernel.events → KernelEventProjection → writer），回调退役
+                        onDelta = { },
                         listener = listener,
                         // P8 全订阅：重生成轮同样每步现读会话行（与发送/程序化路径一致）
                         sessionRefresher = { sessionRepo.getById(sessionId) },
@@ -143,7 +144,8 @@ internal class ChatRegenerator(
                         persist = { p, modelId, usage, lastUsage, stats, startedAt, finishedAt ->
                             writer.persistReply(replyId, sessionId, target.id, p, modelId, usage, lastUsage, stats, startedAt, finishedAt)
                         },
-                        onDelta = { p -> writer.updateParts(replyId, p) },
+                        // P10-2：流式渲染走投影层（kernel.events → KernelEventProjection → writer），回调退役
+                        onDelta = { },
                         listener = listener,
                         // P8 全订阅：重生成轮同样每步现读会话行（与发送/程序化路径一致）
                         sessionRefresher = { sessionRepo.getById(sessionId) },
