@@ -255,20 +255,17 @@ internal class ChatSendCoordinator(
                 // agent_run 从这里读归属与出生锚——切会话不串台、孙代不冒充兄弟。
                 withContext(AgentSessionContext(session.id, replyId)) {
                     launcher.runFor(session.id) {
-                        runner.generate(
+                        // P6 投影：与程序化路径共用同一份生成+落库调用
+                        runner.generateWithWriter(
+                            writer = writer,
+                            replyId = replyId,
+                            sessionId = session.id,
+                            userId = userId,
                             assistant = assistant,
-                            // 会话 config 快照（#47：生成零引用；null = 哨兵，effectiveConfig 内回退一次）
                             sessionConfig = session.config,
-                            // 会话自己的模型（会话级权威；null/空 = 回退全局选中态与助手）
-                            sessionModelId = session.modelId,
                             history = sent.chain,
                             userInput = persistedParts,
-                            onFirstToken = { writer.markFirstToken(replyId) },
-                            onRoundAwaiting = { writer.markRoundAwaiting(replyId) },
-                            persist = { p, modelId, usage, lastUsage, stats, startedAt, finishedAt ->
-                                writer.persistReply(replyId, session.id, userId, p, modelId, usage, lastUsage, stats, startedAt, finishedAt)
-                            },
-                            onDelta = { p -> writer.updateParts(replyId, p) },
+                            modelId = session.modelId,
                             listener = progress,
                         )
                     }

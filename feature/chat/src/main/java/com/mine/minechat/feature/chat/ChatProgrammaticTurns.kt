@@ -99,38 +99,25 @@ internal class ChatProgrammaticTurns(
         try {
             messageRepo.appendUser(sessionId, userId, parts, history.lastOrNull()?.id)
             sessionRepo.touch(sessionId)
-            // P6：用户消息立即上屏——不等 AI 响应，先 reload 让 UI 看到这条消息
             sessions.reload(sessionId)
-            withContext(AgentSessionContext(sessionId, replyId)) {
-                runner().generate(
-                    assistant = assistant,
-                    sessionConfig = session.config,
-                    history = history,
-                    userInput = parts,
-                    onFirstToken = { writer.markFirstToken(replyId) },
-                    onRoundAwaiting = { writer.markRoundAwaiting(replyId) },
-                    persist = { p, usedModelId, usage, lastUsage, stats, startedAt, finishedAt ->
-                        if (!persisted) {
-                            persisted = true
-                            writer.persistReply(
-                                replyId, sessionId, userId, p, usedModelId, usage, lastUsage, stats,
-                                startedAt, finishedAt,
-                            )
-                        }
-                    },
-                    onDelta = { p -> writer.updateParts(replyId, p) },
-                    listener = listener,
-                    scope = GenerationScope(
-                        sessionId = sessionId,
-                        modelId = modelId,
-                        localTools = config.localTools,
-                        enabledMcpTools = config.enabledMcpTools,
-                    ),
-                    sessionModelId = modelId,
-                )
-            }
-            // 输出面（P4）：把终局 messageId 报给内核（外部调用方据此查 DB）
-            listener.onResult(replyId)
+            runner().generateWithWriter(
+                writer = writer,
+                replyId = replyId,
+                sessionId = sessionId,
+                userId = userId,
+                assistant = assistant,
+                sessionConfig = session.config,
+                history = history,
+                userInput = parts,
+                modelId = modelId,
+                listener = listener,
+                scope = GenerationScope(
+                    sessionId = sessionId,
+                    modelId = modelId,
+                    localTools = config.localTools,
+                    enabledMcpTools = config.enabledMcpTools,
+                ),
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
