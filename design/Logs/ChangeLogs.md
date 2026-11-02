@@ -1,3 +1,8 @@
+## 2026-11-02 · 修（M0 UI 合规）：流程图列表页对齐公共标准——空态双轴居中 + 三点走 EntityActionSheet
+
+- **用户验收报两处**：① 空列表时「暂无」钉在顶栏下方不居中——缺 `Modifier.fillMaxSize()`（EmptyStateHint 两档规范：整页列表空态 = fillMaxSize 双轴居中，ui-rules §3.8）；② 三点直连删除确认弹窗，跳过了动作弹层——**没用公共逻辑**（EntityActionSheet 全项目唯一标准：三点 → 弹层〔删除 destructive + 首字头像〕→ 确认弹窗，知识库同款三段式）。
+- **修**：`FlowListBody` 空态补 fillMaxSize；新增 `FlowActionSheet`（委托公共 EntityActionSheet）；列表页拆列表体私有件 + 补空态 Preview。编译级验证 ✅（`:feature:flow:compileDebugKotlin`），**按用户令未出包**。
+
 ## 2026-11-02 · 修（M0 真机崩溃）：FlowDao 漏注册 Koin——databaseModule 补第 14 个 DAO 单例
 
 - **真机实证（用户装机即崩，crash-20261102-200728）**：`RunModeViewModel → FlowRepository → NoDefinitionFoundException: FlowDao 无定义`——`MineChatDatabase` 加了 `flowDao()` 但 `databaseModule` 漏注册；Koin 运行时图不编译期校验，编译/单测/lineGate 三道门全拦不住，首次取用（聊天页 ComposerBar 组合）即崩。

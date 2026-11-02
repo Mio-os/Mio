@@ -2,10 +2,14 @@ package com.mine.minechat.feature.flow
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -19,11 +23,13 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.FlowGraph
 import com.mine.minechat.core.model.FlowNode
+import com.mine.minechat.feature.flow.component.FlowActionSheet
 import com.mine.minechat.feature.flow.component.FlowCreateDialog
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * 流程图列表页（薄壳）：设置›功能配置›流程图。右上加号 → 起名新建；卡片三点 → 删除确认。
+ * 流程图列表页（薄壳）：设置›功能配置›流程图。右上加号 → 起名新建；
+ * 卡片三点 → 动作弹层（公共 EntityActionSheet）→ 删除 → 确认弹窗（知识库同款三段式）。
  * UI 在 [FlowListScreenContent]（纯渲染可 Preview）。
  */
 @Composable
@@ -58,6 +64,9 @@ internal fun FlowListScreenContent(
     onDeleteRequest: (FlowGraph) -> Unit,
     onDeleteConfirm: () -> Unit,
 ) {
+    // 三点动作弹层目标（知识库同款：三点 → 弹层 → 删除才进确认）
+    var menuFor by remember { mutableStateOf<FlowGraph?>(null) }
+
     SettingsPage(
         title = stringResource(R.string.flow_title),
         onBack = onBack,
@@ -68,17 +77,20 @@ internal fun FlowListScreenContent(
         },
         contentScrollable = uiState.flows.isNotEmpty(),
     ) {
-        if (uiState.flows.isEmpty()) {
-            EmptyStateHint(text = stringResource(R.string.flow_empty))
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingM)) {
-                uiState.flows.forEach { flow ->
-                    FlowRow(flow = flow, onClick = { onFlowClick(flow.id) }, onDelete = { onDeleteRequest(flow) })
-                }
-            }
-        }
+        FlowListBody(
+            flows = uiState.flows,
+            onFlowClick = onFlowClick,
+            onMoreClick = { menuFor = it },
+        )
     }
 
+    menuFor?.let { target ->
+        FlowActionSheet(
+            flow = target,
+            onDelete = { onDeleteRequest(target); menuFor = null },
+            onDismiss = { menuFor = null },
+        )
+    }
     if (uiState.showCreateDialog) {
         FlowCreateDialog(
             name = uiState.createName,
@@ -98,18 +110,31 @@ internal fun FlowListScreenContent(
     }
 }
 
+/** 列表体：空态 EmptyStateHint 双轴居中（骨架 contentScrollable 已随空态关滚动）/ 流程图卡片列。 */
 @Composable
-private fun FlowRow(flow: FlowGraph, onClick: () -> Unit, onDelete: () -> Unit) {
-    EntityCard(
-        title = flow.name.ifBlank { flow.id },
-        subtitle = stringResource(
-            R.string.flow_row_subtitle,
-            flow.nodes.size,
-            flow.edges.size,
-        ) + flow.description.toSub(),
-        onMore = onDelete,
-        onClick = onClick,
-    )
+private fun FlowListBody(
+    flows: List<FlowGraph>,
+    onFlowClick: (String) -> Unit,
+    onMoreClick: (FlowGraph) -> Unit,
+) {
+    if (flows.isEmpty()) {
+        EmptyStateHint(
+            text = stringResource(R.string.flow_empty),
+            modifier = Modifier.fillMaxSize(),
+        )
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+            flows.forEach { flow ->
+                EntityCard(
+                    title = flow.name.ifBlank { flow.id },
+                    subtitle = stringResource(R.string.flow_row_subtitle, flow.nodes.size, flow.edges.size) +
+                        flow.description.toSub(),
+                    onClick = { onFlowClick(flow.id) },
+                    onMore = { onMoreClick(flow) },
+                )
+            }
+        }
+    }
 }
 
 private fun String.toSub(): String = if (isBlank()) "" else " · $this"
@@ -123,8 +148,25 @@ private fun FlowListScreenPreview() {
                 flows = listOf(
                     FlowGraph(id = "f1", name = "资料整理", nodes = List(3) { FlowNode(id = "n$it", name = "节点$it") }),
                 ),
-                deleteTarget = null,
             ),
+            onBack = {},
+            onFlowClick = {},
+            onCreateClick = {},
+            onCreateNameChange = {},
+            onDialogDismiss = {},
+            onCreateConfirm = {},
+            onDeleteRequest = {},
+            onDeleteConfirm = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 400)
+@Composable
+private fun FlowListScreenEmptyPreview() {
+    MineChatTheme {
+        FlowListScreenContent(
+            uiState = FlowListUiState(),
             onBack = {},
             onFlowClick = {},
             onCreateClick = {},

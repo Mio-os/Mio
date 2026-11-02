@@ -732,10 +732,11 @@ MineChat/  (D:\Mine\MineChat)
 │           ├── java/com/mine/minechat/feature/flow/
 │           │   ├── FlowListUiState.kt · 列表页状态（flows + 创建弹窗草稿 canCreate + 删除目标）
 │           │   ├── FlowListViewModel.kt · 列表 VM（repo.flows 流；onCreateConfirm 建空图 id = UUID v4；删除经确认弹窗〔死引用由消费方读侧过滤〕）
-│           │   ├── FlowListScreen.kt · 列表页（薄壳：SettingsPage + EntityCard 行〔三点删除〕+ 空态；新建弹窗/删除确认；Preview 真实数据）
+│           │   ├── FlowListScreen.kt · 列表页（薄壳：SettingsPage + 列表体〔空态 EmptyStateHint **fillMaxSize 双轴居中**、骨架 contentScrollable 随空态关滚动 / EntityCard 三点转动作弹层〕+ 新建弹窗 + 删除确认；**三点 → FlowActionSheet → 确认弹窗三段式**〔知识库同款公共逻辑〕；双 Preview：有数据/空态）
 │           │   ├── FlowEditorViewModel.kt · 编辑 VM（LaunchedEffect load(flowId)；**变更即存**——每次 mutate 落库无保存按钮；删节点连带删关联边防悬空）
 │           │   ├── FlowEditorScreen.kt · 编辑页（名称/描述 EditorTextField + 节点/连线两分区 EntityCard 行 + 添加行；节点/连线编辑弹窗 + 删除确认；edgeLabel 节点名解析收口〔坏 id 原样回显〕；Preview 真实图）
 │           │   ├── component/
+│           │   │   ├── FlowActionSheet.kt · 三点动作弹层（委托公共 EntityActionSheet：删除 destructive + 首字头像——全项目唯一标准，知识库同款）
 │           │   │   ├── FlowCreateDialog.kt · 新建弹窗（单字段名称，空名禁确认）
 │           │   │   ├── FlowNodeDialog.kt · 节点编辑弹窗（名称/类型双档 chip；LLM：提示词多行 + 历史策略 chip + K 轮数字框 + 模型覆盖 + 路由标签逗号串；TOOL：工具名；ChipRow 通用件）
 │           │   │   └── FlowEdgeDialog.kt · 连线编辑弹窗（起点 chip〔FLOW_START + 节点〕/终点 chip/边类型三档 + 匹配标签；防自环守卫）
