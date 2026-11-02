@@ -99,6 +99,8 @@ internal class ChatProgrammaticTurns(
         try {
             messageRepo.appendUser(sessionId, userId, parts, history.lastOrNull()?.id)
             sessionRepo.touch(sessionId)
+            // P6：用户消息立即上屏——不等 AI 响应，先 reload 让 UI 看到这条消息
+            sessions.reload(sessionId)
             withContext(AgentSessionContext(sessionId, replyId)) {
                 runner().generate(
                     assistant = assistant,
