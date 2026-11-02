@@ -128,8 +128,9 @@ internal fun FlowCanvas(
         Box(
             Modifier
                 .fillMaxSize()
-                // clip = true：缩放/平移后的内容层也按视口裁（与 clipToBounds 双保险）
-                .graphicsLayer(scaleX = scale, scaleY = scale, translationX = pan.x, translationY = pan.y, clip = true),
+                // 内容层**不裁**（2026-11-03 教训：graphicsLayer(clip = true) 裁的是「层自己的盒子」
+                // = 视口大小，缩小时画面外的内容被切掉一半。裁切只交给最外层 clipToBounds = 屏幕边界）
+                .graphicsLayer(scaleX = scale, scaleY = scale, translationX = pan.x, translationY = pan.y),
         ) {
             EdgeLayer(currentGraph, connectFrom, connectCursor, ::sourceAnchor, ::targetAnchor)
             FlowStartCard(
