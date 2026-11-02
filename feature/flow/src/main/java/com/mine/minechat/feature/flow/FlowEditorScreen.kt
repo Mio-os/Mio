@@ -61,6 +61,7 @@ fun FlowEditorScreen(
         ),
         selectedTab = tab,
         onTabSelect = { tab = it },
+        horizontalPadding = true,
     ) { page ->
         when (page) {
             0 -> FlowCanvas(
@@ -120,7 +121,7 @@ fun FlowEditorScreen(
     }
 }
 
-/** 设置页签：名称 + 描述（滚动体，bottom 让位页签条 = segmentTabClearance 骨架规约）。 */
+/** 设置页签：名称 + 描述（标准页签体——verticalScroll + bottom 让位页签条；边距由骨架 horizontalPadding 提供）。 */
 @Composable
 private fun FlowSettingsBody(
     name: String,
@@ -132,8 +133,8 @@ private fun FlowSettingsBody(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(top = Dimens.spacingL, bottom = Dimens.segmentTabClearance),
-        verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
+            .padding(bottom = Dimens.segmentTabClearance),
+        verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
     ) {
         EditorTextField(label = stringResource(R.string.flow_field_name), value = name, onValueChange = onNameChange)
         EditorTextField(
