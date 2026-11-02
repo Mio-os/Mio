@@ -1,4 +1,9 @@
+## 2026-11-02 · P8-3 失败事件流：错误展示权收归消费者
+
+- **`0d3f3814`**：用户发现「UI 发送失败弹 Snackbar，ADB 发送失败静默吞掉」——错误展示还是发起者特权。修法：失败也是内核事实。`KernelEvent.TurnFailed(sessionId, message)` + `AgentLoopListener.onTurnFailed` + RunProgress 转发；两路 catch（ChatProgrammaticTurns / ChatSendCoordinator）均上报事件；coordinator 退役直接弹提示（投影层 KernelEventProjection 订阅 TurnFailed → errorEvents → Snackbar）——不管谁发起，失败都有回音。
+
 ## 2026-11-02 · P8 全订阅化：会话行逐请求解析（注入模式/采样/工具/预设世界书全部热切换）
+
 
 - **`2019f714`**：ResolvedModel 升级为 **ResolvedTurn**——模型+服务商+会话配置+工具表+窗口预算+工具字符量全部逐请求派生；sessionRefresher 每步现读整个 ChatSession 行；工具组每步重新解析（含描述覆盖）；assembler 每步用新鲜 sessionConfig 拼提示词（注入模式/预设/世界书中途切换生效）。
 - **scope 瘦身**：ChatProgrammaticTurns 的 GenerationScope 只带 sessionId——快照进 scope 会遮蔽逐请求刷新，会话行是唯一权威。
