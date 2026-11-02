@@ -1,3 +1,10 @@
+## 2026-11-02 · 调研二：ADK Android 工作环境缺失证实 + 生态组件四类接缝（ADK对比档 §7 增补）
+
+- **多轮证实**：ADK 非单轮——Runner 同 session 逐轮复用 + `includeContents` 历史策略；`CHAT/TASK/SINGLE_TURN` 只是 workflow 节点/子代理模式（experimental）。ML Kit 端侧示例自带多轮注释。
+- **Android 工作环境证实缺失**：`Environment` 唯一实现 `LocalEnvironment` 住 jvmMain；androidMain 19 文件无 environment 包；`SkillToolset` 脚本执行依赖 Environment ⇒ Android 上技能只能经 `AssetSkillSource` 读 APK assets 定义、**不可跑脚本**；原生触达仅 AppFunctionsToolset + AndroidMcpToolset + Room/AppSearch。与 workenv L0–L2 零对应物（Android 禁 exec 是物理原因，proot 是我们独有的深水区）。
+- **组件关联雏形 = 四类接缝**：App 容器（rootAgent 或 rootNode 经 NodeViewAgent 统一 agent 树与图）/ A2A（BaseRemoteA2AAgent 继承 BaseAgent 进树，Android 只能消费侧、暴露侧 jvmMain only）/ Toolset 面 / Plugin 面。**A2UI 不在 adk-kotlin**（仓库零引用）——独立 Jetpack 库（androidx a2ui），ADK-Kotlin 绑定尚非一等（a2ui-project 社区 issue 在向官方要）。
+- 落点：`design/临时/ADK完成度对比.md` §7；纯调研零代码改动。
+
 ## 2026-11-02 · D10 依据补强（#65）：ADK workflow 包耦合实测——确认「不引、自研引擎核心」
 
 - 用户问证「flow 不直接引用 ADK 源码吗？」——实测 adk-kotlin `workflow/` 包：**29 文件 / 6060 行，import 13 个 ADK 内部包**（agents/events/types/serialization/tools/retry/SchemaUtils/ValueCoercer…）——**非自包含**，整包 vendor ≈ 拖半个 core；其中 FunctionNode(930)/ResumeScan(517)/EdgesDsl(621) 等约 3000 行我们用不上（图 = JSON 用户资产 + 表单编辑器，不需要代码 DSL；恢复走自家 KernelStore/session-log）。Maven 路线 = experimental + POM 拖 Room/AppSearch/genai/OTel + 双真相接线。结论维持 D10：自研引擎核心（千行级、绑自家端口），抄语义清单（GraphValidation 四规则 / Route 类型 / 条件环 / Join / RequestInput 归一化）。方案.md §7 D10 行已补实测数字。零代码改动。

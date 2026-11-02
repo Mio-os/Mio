@@ -130,3 +130,34 @@ git -c http.sslBackend=openssl -c http.proxy=http://127.0.0.1:7897 -c https.prox
 ```
 
 优先读：`core/src/commonMain/kotlin/com/google/adk/kt/{workflow,agents,tools,summarizer,skills,plugins}/`
+
+---
+
+## §7 Android 工作环境与生态组件关联（2026-11-02 二次核实）
+
+### 7.1 多轮会话：成立（不是单轮）
+
+Runner 按 session 逐轮追加（同 userId/sessionId 复用），`LlmAgent.includeContents` 控制历史可见性；`CHAT/TASK/SINGLE_TURN` 只是"作为 workflow 节点 / 子代理"时的会话模式（experimental），默认无模式 = 经典多轮 Agent。ML Kit 端侧示例自带多轮文档注释（同 session 复用 + 单轮输入锁）。
+
+### 7.2 Android 工作环境：没有（用户猜测证实）
+
+- `Environment` 接口 + `EnvironmentToolset`（read/write/edit_file + exec）住 commonMain；**唯一实现 `LocalEnvironment` 住 jvmMain（JVM only）**；androidMain 全文件列表（19 文件）**无 environment 包**——无 shell、无 exec、无文件沙盒。
+- `SkillToolset` 标 `@ExperimentalEnvironmentApi`，**脚本执行依赖 Environment**；Android 技能示例（WizardApprenticeAgent）只用 `AssetSkillSource` 读 APK assets 里的技能 frontmatter/资源——**定义可读、脚本不可跑**。
+- Android 的"原生触达"只有三条：AppFunctionsToolset（调他 App 函数）+ AndroidMcpToolset（MCP 客户端已接 Android）+ Room/AppSearch/AssetSkills。
+- 与我们 workenv L0–L2 **零对应物**。物理原因注记：Android 应用沙箱禁 exec（W^X），ADK 的 Environment 模型在 Android 本就难以直接落地；proot 是绕过该限制的深水区工程，ADK 没做。
+
+### 7.3 组件关联雏形：四类接缝（雏形存在，形态清晰）
+
+| 接缝 | 机制 | 对我们的含义 |
+|---|---|---|
+| **App 容器** | `apps/App.kt`：appName + rootAgent **或 rootNode**（`NodeViewAgent` 包裹图）+ plugins + resumability + compaction + contextCache | **agent 树与图编排在 App 层统一**——这就是"执行器接口"的 Google 形状参照 |
+| **A2A** | `BaseRemoteA2AAgent` **继承 BaseAgent**——远端 Agent 是本地 Agent 树一等成员（可当 subAgent / 可 transfer）；AgentCardResolver 发现；消费侧 commonJvmAndroidMain（Android 可用），**暴露侧 jvmMain only** | Android 只能当 A2A 客户端；接缝 = BaseAgent 继承点 |
+| **Toolset 面** | AppFunctions（androidMain）/ MCP（AndroidMcpToolset 已接）/ Skills（AssetSkillSource）/ Environment（JVM only） | 能力接入的统一形状 = Toolset |
+| **Plugin 面** | GlobalInstruction / Logging / ReflectAndRetry / SaveFilesAsArtifacts 挂 App 级 | 横切关注点的统一形状 = Plugin |
+
+**A2UI 例外**：adk-kotlin 仓库**零 a2ui 引用**——A2UI 是独立 Jetpack 库（androidx a2ui / a2ui-compose），消费 A2UI 协议载荷做 Compose 原生渲染；**ADK-Kotlin 侧绑定（a2ui_core / a2ui_agent）尚非一等公民**（a2ui-project 有社区 issue 在向官方要，samples 是社区形态）。A2UI 与 ADK 的耦合在协议层与文档层，不在 adk-kotlin 代码层。
+
+### 7.4 对 P7/执行器接口的映射收益
+
+- ADK 的 `App`（rootAgent 或 rootNode + 事件/恢复/压缩/缓存配置）就是"执行器 + 运行配置"的容器形态——我们 RunExecutor 注册表设计时可对齐这个心智模型（形状自主，语义对齐）；
+- A2A 的 BaseAgent 继承接缝印证：**互操作组件进核心的方式 = 实现核心接缝接口**，与我们"适配器实现 RunExecutor"同构。
