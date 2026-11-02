@@ -1,3 +1,24 @@
+## 2026-11-02 · P7 引擎化四相 + P6 投影三刀 + 内核查询口 + Debug 广播
+
+- **P7 Phase A（输入变数据）**：`TurnRequest(sessionId, input, source, modelOverride)` 纯数据 + `TurnExecutor`；内核 `submit(TurnRequest)` 走 turnExecutor → ChatProgrammaticTurns（不传闭包）。
+- **P7 Phase B（输出变事件流）**：`KernelEvent` 8 种（TurnStarted/StepStarted/TextDelta/ThinkingDelta/ToolCallStarted/ToolCallResult/StepEnded/TurnEnded）+ `kernel.events: SharedFlow`；ChatAgentPorts 每 SSE delta 转发到 streamListener → RunProgress → SharedFlow。
+- **P7 Phase C（会话生命周期）**：`kernel.createSession(assistantId)` / `deleteSession(sessionId)`（宿主接线 createSessionFn/deleteSessionFn）。
+- **P7 Phase D（跨 app 暴露）**：`BaseMineChatKernelService`（@AppFunctionServiceEntryPoint）：create_chat_session / send_message / cancel_generation；appfunctions 1.0.0-beta01 + KSP；manifest 注册 + app_metadata.xml。
+- **内核查询口**：`listAssistants()` / `listSessions(assistantId?)` / `getTimeline(sessionId)`（宿主接线）。
+- **Debug 广播（`KernelDebugReceiver`）**：8 个 ADB action（LIST_ASSISTANTS/LIST_SESSIONS/GET_TIMELINE/CREATE_SESSION/SEND_MESSAGE/CANCEL/STATUS/RUNS/DELETE_SESSION/SET_GOAL）；`adb logcat -s KernelDebug` 实时看流式输出；FLAG_DEBUGGABLE 判定（release 静默）。**goAsync() 在真机上阻塞后续广播 → 改 scope.launch。**
+- **P6 投影第一刀**（`bafba421`）：ChatProgrammaticTurns 去掉 `live` 可见性守卫——永远走 live 叠加，withLive 按会话过滤。
+- **P6 用户消息立即上屏**（`e9c2ed6c`）：appendUser 后立即 `sessions.reload()`（与 UI 发送的 selectSession→reload 时序对齐）。
+- **P6 第二刀**（`58f674d7`）：`generateWithWriter` 统一生成+落库（ChatSendCoordinator 与 ChatProgrammaticTurns 共用一份回调接线；ChatRegenerator 保留 persistRegenerate 原样）。
+- **模型解析对齐**（`ccbf3014`）：ChatProgrammaticTurns 去掉提前兜底 assistant.modelId → resolveModelId 完整回退链（session.modelId → UI 选中态 → assistant）两条路径同一模型（含思考配置）。
+- **P6 第三刀**（`d4507445`）：
+  - 步骤 A：`AgentLoopListener.onPartsSnapshot(parts)` + `KernelEvent.PartsSnapshot(sessionId, parts)`；ChatAgentPorts 每 SSE delta 发快照；RunProgress 转发 SharedFlow。
+  - 步骤 B：`KernelEventProjection`——订阅 kernel.events，PartsSnapshot → writer.liveFor(sessionId) → updateParts（所有来源的流式渲染都经过这里，与 caller 的 onDelta 回调并存，16ms 合帧去重）。
+  - 步骤 D：ChatProgrammaticTurns 注入 compressor，runTurn 内 `forSend` 自动判断上下文预算（与 UI 同一决策），折叠链进 prompt、原链做锚。
+- **真机验证**：Android 16（RMX3823）：ADB 发消息 → UI 实时逐字流式（思考+文本）→ 落库 → DB 版本无缝替换；观感与 UI 点发送完全一致（用户确认）。
+- **遗留**：步骤 C（generateWithWriter 去 onDelta 回调，投影层跑稳后退役）；步骤 E（ChatSendCoordinator 改 TurnRequest）；ChatUiState 完全派生（generating 标志从 kernel.observe() 读）。
+- **回滚点**：`rollback-P7引擎化后-P6投影前` = `58f674d7`。
+
+
 ## 2026-11-02 · P5 落地：goal 实体 + 自主续跑（T5.1/T5.2）
 
 - **动因**：一轮结束就停，长任务要用户手动"继续"；方案要求"不给新输入，agent 能连续跑多轮直到目标完成或预算耗尽"。
