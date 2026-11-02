@@ -51,6 +51,8 @@
     <string name="flow_start_label">用户输入</string>
     <string name="flow_edge_edit">编辑</string>
     <string name="flow_edge_field_route">路由标签（分支节点用；留空 = 默认边）</string>
+    <string name="flow_end_label">最终输出</string>
+    <string name="flow_edge_end_hint">连到「最终输出」= 终局边：该节点产出直接作为回复，不能再有其它出口</string>
     <string name="flow_history_label">历史</string>
     <string name="flow_field_input">输入消息（可选）</string>
     <string name="flow_field_input_hint">留空 = 上游产出作为输入；支持 {{node.名称.output}}/{{flow.input}} 宏</string>

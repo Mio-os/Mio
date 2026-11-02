@@ -2,6 +2,7 @@ package com.mine.minechat.core.flow
 
 import com.mine.minechat.core.agent.AgentLoopListener
 import com.mine.minechat.core.model.ChatMessage
+import com.mine.minechat.core.model.FLOW_END
 import com.mine.minechat.core.model.FLOW_START
 import com.mine.minechat.core.model.FlowGraph
 import com.mine.minechat.core.model.FlowHistory
@@ -55,10 +56,12 @@ class FlowEngine(
         var finalOutput: String = ""
         // 步数保险丝：DAG 里链长 ≤ 节点数；超出 = 验证器漏网的异常图，fail-closed 不裸奔
         var steps = 0
-        while (currentId != null) {
+        while (currentId != null && currentId != FLOW_END) {
             if (steps++ > graph.nodes.size) throw FlowExecutionException("执行步数超过节点数，疑似存在环——已中止")
             val node = nodeOf.getValue(currentId)
             val outEdges = graph.edges.filter { it.from == node.id }
+            // 终局边（→最终输出）= 本节点产出即最终答案（验证器保证它是唯一出口）
+            val endEdge = outEdges.firstOrNull { it.to == FLOW_END }
             listener.onNodeStarted(node.name)
             val history = historySource.history(sessionId, node.history, node.recentTurns)
             val input = node.input?.let { expandFlowMacros(it, ledger, userInput) } ?: token
@@ -74,7 +77,7 @@ class FlowEngine(
                 node = node.copy(prompt = prompt),
                 history = history,
                 input = input,
-                isFinal = outEdges.isEmpty(),
+                isFinal = endEdge != null,
                 listener = listener,
             )
             val output = ROUTE_MARK.replace(raw, "").trim()
@@ -83,6 +86,7 @@ class FlowEngine(
             finalOutput = output
             token = output
             currentId = when {
+                endEdge != null -> FLOW_END
                 outEdges.isEmpty() -> null
                 outEdges.size == 1 -> outEdges.single().to
                 else -> {

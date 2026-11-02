@@ -3,7 +3,9 @@ package com.mine.minechat.feature.flow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.FlowRepository
+import com.mine.minechat.core.flow.FlowGraphNormalizer
 import com.mine.minechat.core.model.FlowEdge
+import com.mine.minechat.core.model.FLOW_END
 import com.mine.minechat.core.model.FLOW_START
 import com.mine.minechat.core.model.FlowGraph
 import com.mine.minechat.core.model.FlowNode
@@ -37,8 +39,9 @@ class FlowEditorViewModel(
     fun load(flowId: String) {
         viewModelScope.launch {
             flowRepo.getById(flowId)?.let { raw ->
-                val g = autoLayout(raw)
-                if (g !== raw) flowRepo.save(g) // 旧图无坐标：布局一次即固化（此后以用户拖的为准）
+                // 旧图兼容两件：无坐标 → 自动布局；无终局边 → 补「最终输出」边（均已存在则引用不变）
+                val g = FlowGraphNormalizer.ensureEnd(autoLayout(raw))
+                if (g !== raw) flowRepo.save(g)
                 _uiState.update { it.copy(graph = g, loaded = true) }
             }
         }
@@ -61,12 +64,19 @@ class FlowEditorViewModel(
         g.copy(nodes = g.nodes.map { if (it.id == id) it.copy(x = x, y = y) else it })
     }
 
-    /** 端口拖线成边（无条件边为默认；标签/兜底由点边标签编辑）。自环与重复边拒收。 */
+    /**
+     * 端口拖线成边（无条件边为默认；标签/兜底由点边标签编辑）。自环与重复边拒收。
+     * 终局语义（M3）：连到「最终输出」= 该节点唯一出口（旧的其它出边让位）；反向亦然——
+     * 已是终局节点的又连出普通边，则终局边让位（最后一次连线为准，避免留下双出口脏图）。
+     */
     fun connect(from: String, to: String) {
-        if (from == to) return
+        if (from == to || from == FLOW_END) return
+        if (from == FLOW_START && to == FLOW_END) return // 空图直达终局无意义
         mutate { g ->
-            if (g.edges.any { it.from == from && it.to == to }) g
-            else g.copy(edges = g.edges + FlowEdge(from = from, to = to))
+            val base = g.edges.filterNot { e ->
+                e.from == from && (e.to == to || (to == FLOW_END || e.to == FLOW_END))
+            }
+            g.copy(edges = base + FlowEdge(from = from, to = to))
         }
     }
 
@@ -89,7 +99,14 @@ class FlowEditorViewModel(
         )
     }
 
-    fun upsertEdge(edge: FlowEdge) = mutate { g -> g.copy(edges = g.edges + edge) }
+    fun upsertEdge(edge: FlowEdge) = mutate { g ->
+        // 与 connect 同款终局语义 + 同 (from,to) 去重（编辑既有边 = 替换而非新增）
+        val base = g.edges.filterNot { e ->
+            (e.from == edge.from && e.to == edge.to) ||
+                (if (edge.to == FLOW_END) e.from == edge.from else e.from == edge.from && e.to == FLOW_END)
+        }
+        g.copy(edges = base + edge)
+    }
 
     fun removeEdge(edge: FlowEdge) = mutate { g -> g.copy(edges = g.edges.filterNot { it == edge }) }
 

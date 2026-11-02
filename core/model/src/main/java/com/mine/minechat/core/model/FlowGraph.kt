@@ -6,6 +6,13 @@ import kotlinx.serialization.Serializable
 const val FLOW_START = "START"
 
 /**
+ * 图的出口伪节点 id（2026-11-03 用户裁定：画布显式「最终输出」卡）：
+ * 节点连到它的边 = 终局边（该节点产出即最终答案，落库为唯一 assistant 消息）；
+ * 它只有入口没有出口，不允许任何边从它出发；它本身不入 [FlowGraph.nodes]（伪节点，零存储）。
+ */
+const val FLOW_END = "END"
+
+/**
  * 节点历史策略（D15 槽2/3，M1 实现会话来源；NODE:X 协作转录来源 = 二期）：
  * NONE（默认）= 纯管道（只看提示词+上游信物）；RECENT(k) = 会话链尾 k 轮（含用户输入）；FULL = 全量会话。
  */

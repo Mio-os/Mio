@@ -19,13 +19,15 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.model.FLOW_END
 import com.mine.minechat.core.model.FLOW_START
 import com.mine.minechat.core.model.FlowEdge
 import com.mine.minechat.core.model.FlowNode
 import com.mine.minechat.feature.flow.R
 
 /**
- * 连线编辑弹窗（D13 后纯顺序边——起点/终点双选；路由标签/边类型已删，防自环守卫保留）。
+ * 连线编辑弹窗：起点（START + 节点，终点伪节点不可作出点）/ 终点（节点 + 「最终输出」）双选，
+ * 路由标签仅普通边可填——连到最终输出的边恒为无标签终局边（验证器同规则）。
  */
 @Composable
 fun FlowEdgeDialog(
@@ -57,21 +59,36 @@ fun FlowEdgeDialog(
                 )
                 Section(stringResource(R.string.flow_edge_to))
                 ChipRow(
-                    options = nodes.map { it.id to it.name.ifBlank { it.id } },
+                    options = buildList {
+                        nodes.forEach { add(it.id to it.name.ifBlank { it.id }) }
+                        add(FLOW_END to stringResource(R.string.flow_end_label))
+                    },
                     selected = to,
                     onSelect = { to = it },
                 )
-                EditorTextField(
-                    label = stringResource(R.string.flow_edge_field_route),
-                    value = route,
-                    onValueChange = { route = it },
-                )
+                if (to == FLOW_END) {
+                    Section(stringResource(R.string.flow_edge_end_hint))
+                } else {
+                    EditorTextField(
+                        label = stringResource(R.string.flow_edge_field_route),
+                        value = route,
+                        onValueChange = { route = it },
+                    )
+                }
             }
         },
         confirmButton = {
             TextButton(
-                enabled = to.isNotBlank() && from != to,
-                onClick = { onConfirm(FlowEdge(from = from, to = to, route = route.trim())) },
+                enabled = to.isNotBlank() && from != to && !(from == FLOW_START && to == FLOW_END),
+                onClick = {
+                    onConfirm(
+                        FlowEdge(
+                            from = from,
+                            to = to,
+                            route = if (to == FLOW_END) "" else route.trim(),
+                        ),
+                    )
+                },
             ) { Text(stringResource(R.string.flow_save)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.flow_cancel)) } },

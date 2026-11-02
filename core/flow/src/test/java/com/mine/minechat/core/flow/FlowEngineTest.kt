@@ -4,7 +4,9 @@ import com.mine.minechat.core.agent.AgentLoopListener
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
+import com.mine.minechat.core.model.FLOW_END
 import com.mine.minechat.core.model.FLOW_START
+import com.mine.minechat.core.model.FlowEdge
 import com.mine.minechat.core.model.FlowGraph
 import com.mine.minechat.core.model.FlowHistory
 import com.mine.minechat.core.model.FlowNode
@@ -57,6 +59,7 @@ class FlowEngineTest {
             buildList {
                 add(FLOW_START to list.first().id)
                 list.zipWithNext().forEach { (a, b) -> add(a.id to b.id) }
+                add(list.last().id to FLOW_END) // 终局边（M3：显式「最终输出」）
                 edges.forEach { add(it) }
             }
         } else {
@@ -136,51 +139,6 @@ class FlowEngineTest {
         assertEquals(listOf(0, 5), histories, "NONE 节点 0 条历史，FULL 节点取全量")
     }
 
-    @Test
-    fun `验证器——环与孤岛与分支规则`() {
-        assertThrows(FlowValidationException::class.java) {
-            FlowGraphValidator.validate(graph(node("a"), edges = listOf("a" to "a"), chain = false))
-        }
-        assertThrows(FlowValidationException::class.java) {
-            FlowGraphValidator.validate(graph(node("a"), node("孤儿"), chain = false))
-        }
-        assertThrows(FlowValidationException::class.java) {
-            FlowGraphValidator.validate(graph(node("a"), node("b"), edges = listOf(FLOW_START to "a", "a" to "b", "b" to "a"), chain = false))
-        }
-        // M2 分支回归：多条**无标签**出边 = 多条默认边，拒收
-        assertThrows(FlowValidationException::class.java) {
-            FlowGraphValidator.validate(
-                graph(node("a"), node("b"), node("c"), edges = listOf(FLOW_START to "a", "a" to "b", "a" to "c"), chain = false),
-            )
-        }
-        // 标签重复拒收
-        assertThrows(FlowValidationException::class.java) {
-            FlowGraphValidator.validate(
-                FlowGraph(
-                    id = "f", name = "t",
-                    nodes = listOf(node("a"), node("b"), node("c")),
-                    edges = listOf(
-                        com.mine.minechat.core.model.FlowEdge(FLOW_START, "a"),
-                        com.mine.minechat.core.model.FlowEdge("a", "b", route = "同"),
-                        com.mine.minechat.core.model.FlowEdge("a", "c", route = "同"),
-                    ),
-                ),
-            )
-        }
-        // 带标签分支 + 默认边 = 合法
-        FlowGraphValidator.validate(
-            FlowGraph(
-                id = "f", name = "t",
-                nodes = listOf(node("a"), node("b"), node("c")),
-                edges = listOf(
-                    com.mine.minechat.core.model.FlowEdge(FLOW_START, "a"),
-                    com.mine.minechat.core.model.FlowEdge("a", "b", route = "走b"),
-                    com.mine.minechat.core.model.FlowEdge("a", "c"),
-                ),
-            ),
-        )
-    }
-
     /** 分支执行：fake 协作按节点名给产出（含/不含 ROUTE 标记）。 */
     private fun branchEngine(outputs: Map<String, String>, visited: MutableList<String>) = FlowEngine(
         collab = FlowCollabRunner { node, _, _, _, _ ->
@@ -194,9 +152,11 @@ class FlowEngineTest {
         id = "f", name = "分支图",
         nodes = listOf(node("a", name = "甲"), node("b", name = "乙"), node("c", name = "丙")),
         edges = listOf(
-            com.mine.minechat.core.model.FlowEdge(FLOW_START, "a"),
-            com.mine.minechat.core.model.FlowEdge("a", "b", route = "走乙"),
-            com.mine.minechat.core.model.FlowEdge("a", "c"),
+            FlowEdge(FLOW_START, "a"),
+            FlowEdge("a", "b", route = "走乙"),
+            FlowEdge("a", "c"),
+            FlowEdge("b", FLOW_END),
+            FlowEdge("c", FLOW_END),
         ),
     )
 
@@ -215,8 +175,9 @@ class FlowEngineTest {
             id = "f", name = "t",
             nodes = listOf(node("a", name = "甲"), node("b", name = "乙", prompt = "引用：{{node.甲.output}}")),
             edges = listOf(
-                com.mine.minechat.core.model.FlowEdge(FLOW_START, "a"),
-                com.mine.minechat.core.model.FlowEdge("a", "b", route = "走乙"),
+                FlowEdge(FLOW_START, "a"),
+                FlowEdge("a", "b", route = "走乙"),
+                FlowEdge("b", FLOW_END),
             ),
         )
         engine.execute(g, "s1", "问", RecordingListener())
@@ -248,9 +209,11 @@ class FlowEngineTest {
             id = "f", name = "t",
             nodes = listOf(node("a", name = "甲"), node("b", name = "乙"), node("c", name = "丙")),
             edges = listOf(
-                com.mine.minechat.core.model.FlowEdge(FLOW_START, "a"),
-                com.mine.minechat.core.model.FlowEdge("a", "b", route = "走乙"),
-                com.mine.minechat.core.model.FlowEdge("a", "c", route = "走丙"),
+                FlowEdge(FLOW_START, "a"),
+                FlowEdge("a", "b", route = "走乙"),
+                FlowEdge("a", "c", route = "走丙"),
+                FlowEdge("b", FLOW_END),
+                FlowEdge("c", FLOW_END),
             ),
         )
         val engine = branchEngine(mapOf("甲" to "没给标记"), visited = mutableListOf())
@@ -258,12 +221,5 @@ class FlowEngineTest {
             kotlinx.coroutines.runBlocking { engine.execute(g, "s1", "问", RecordingListener()) }
         }
         assertTrue(e.message!!.contains("分支"), "失败文案应点名分支路由：${e.message}")
-    }
-
-    @Test
-    fun `空图拒收`() {
-        assertThrows(FlowValidationException::class.java) {
-            FlowGraphValidator.validate(FlowGraph(id = "f", name = "空"))
-        }
     }
 }

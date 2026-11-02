@@ -32,6 +32,8 @@ android {
 dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:domain"))
+    // 图归一化/验证口径的唯一实现（旧图补终局边）；feature:flow 与 feature:chat 同款消费
+    implementation(project(":core:flow"))
     implementation(project(":core:designsystem"))
 
     implementation(platform(libs.androidx.compose.bom))

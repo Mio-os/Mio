@@ -16,26 +16,46 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.ui.geometry.Rect
+import com.mine.minechat.core.model.FlowGraph
 import com.mine.minechat.core.model.FlowNode
+import com.mine.minechat.feature.flow.FlowStartPos
 import com.mine.minechat.feature.flow.R
 
-/** 画布节点卡与起点卡尺寸（画布 dp 空间，定尺寸便于连接落点判定与端口锚定）。 */
+/** 画布节点卡与起终点卡尺寸（画布 dp 空间，定尺寸便于连接落点判定与端口锚定）。 */
 internal val FlowNodeW = 148.dp
 internal val FlowNodeH = 64.dp
 internal val FlowStartW = 120.dp
 internal val FlowStartH = 44.dp
+internal val FlowEndW = 120.dp
+internal val FlowEndH = 44.dp
+
+/** 端口命中热区半径（canvas dp）——比 14dp 的视觉点大，手指容错。 */
+internal const val PortHitRadius = 20f
 
 /** 节点包围盒（canvas dp 单位）——连线拖放落点判定用。 */
 internal fun nodeBounds(node: FlowNode): Rect =
     Rect(node.x, node.y, node.x + FlowNodeW.value, node.y + FlowNodeH.value)
 
-/** 节点卡：名称 + 类型/状态副题 + 底部中央连接端口（端口手势由画布层注入 [portModifier]）。 */
+/**
+ * 「最终输出」伪节点位置（canvas dp）：恒在起点列、内容最下方 + 96dp。
+ * 拖动中用已落库坐标（不跳），松手后卡片贴底重排——不用用户手动摆终局卡。
+ */
+internal fun flowEndPos(graph: FlowGraph): Pair<Float, Float> {
+    val contentBottom = graph.nodes.maxOfOrNull { it.y + FlowNodeH.value }
+        ?: (FlowStartPos.second + FlowStartH.value)
+    return FlowStartPos.first to maxOf(contentBottom, FlowStartPos.second + FlowStartH.value) + 96f
+}
+
+/**
+ * 节点卡：名称 + 策略副题 + **顶入点 / 底出点**（2026-11-03 用户裁定端口语义）：
+ * 顶点只接收（不可拖出），底点只拖出（拖不到它上面落线）。出点手势由画布层注入 [portModifier]。
+ */
 @Composable
 internal fun FlowNodeCard(
     node: FlowNode,
@@ -68,11 +88,12 @@ internal fun FlowNodeCard(
                 )
             }
         }
-        PortDot(portModifier.align(Alignment.BottomCenter).offset(y = 7.dp))
+        PortDot(Modifier.align(Alignment.TopCenter).offset(y = (-7).dp), filled = false) // 入点
+        PortDot(portModifier.align(Alignment.BottomCenter).offset(y = 7.dp), filled = true) // 出点
     }
 }
 
-/** 起点卡（START 伪节点：用户输入；不可删不可配，端口可拖出首边）。 */
+/** 起点卡（START 伪节点：用户输入；只有底出点，不可删不可配）。 */
 @Composable
 internal fun FlowStartCard(portModifier: Modifier, label: String, modifier: Modifier = Modifier) {
     Box(modifier = modifier.size(FlowStartW, FlowStartH)) {
@@ -91,22 +112,46 @@ internal fun FlowStartCard(portModifier: Modifier, label: String, modifier: Modi
                 )
             }
         }
-        PortDot(portModifier.align(Alignment.BottomCenter).offset(y = 7.dp))
+        PortDot(portModifier.align(Alignment.BottomCenter).offset(y = 7.dp), filled = true)
     }
 }
 
-/** 连接端口：外圈描边圆点（拖出连线的手势挂载点）。 */
+/** 终点卡（终局伪节点：最终输出；只有顶入点，连到它的节点产出即最终答案）。配色区别于起点卡。 */
 @Composable
-private fun PortDot(modifier: Modifier) {
+internal fun FlowEndCard(label: String, modifier: Modifier = Modifier) {
+    Box(modifier = modifier.size(FlowEndW, FlowEndH)) {
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.tertiaryContainer,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        PortDot(Modifier.align(Alignment.TopCenter).offset(y = (-7).dp), filled = false)
+    }
+}
+
+/** 连接端口：[filled] = 出点（实心，可拖线）；空心 = 入点（接收落线）。 */
+@Composable
+private fun PortDot(modifier: Modifier, filled: Boolean) {
+    val fill = if (filled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
     Box(
         modifier = modifier
             .size(14.dp)
             .border(BorderStroke(2.dp, MaterialTheme.colorScheme.primary), CircleShape)
-            .background(MaterialTheme.colorScheme.surface, CircleShape),
+            .background(fill, CircleShape),
     )
 }
 
-/** 边标签胶囊（点击编辑边）：显示边类型，拖线时不可见。 */
+/** 边标签胶囊（点击编辑边）：显示路由标签，无条件边显示「编辑」。 */
 @Composable
 internal fun FlowEdgeChip(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
