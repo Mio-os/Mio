@@ -10,7 +10,8 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface KnowledgeBaseDao {
 
-    @Query("SELECT * FROM knowledge_base ORDER BY created_at DESC")
+    // 创建顺序（旧在上、新建排下面——用户裁定 2026-11-02，与其他实体列表统一口径）
+    @Query("SELECT * FROM knowledge_base ORDER BY created_at ASC")
     fun observeAll(): Flow<List<KnowledgeBaseEntity>>
 
     @Query("SELECT * FROM knowledge_base WHERE id = :id")

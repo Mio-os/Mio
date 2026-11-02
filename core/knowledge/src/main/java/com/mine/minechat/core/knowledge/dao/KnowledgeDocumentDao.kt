@@ -10,7 +10,8 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface KnowledgeDocumentDao {
 
-    @Query("SELECT * FROM knowledge_document WHERE kb_id = :kbId ORDER BY created_at DESC")
+    // 创建顺序（旧在上、新建排下面——用户裁定 2026-11-02，与 getByKb 内部口径统一）
+    @Query("SELECT * FROM knowledge_document WHERE kb_id = :kbId ORDER BY created_at ASC")
     fun observeByKb(kbId: String): Flow<List<KnowledgeDocumentEntity>>
 
     @Query("SELECT * FROM knowledge_document WHERE kb_id = :kbId ORDER BY created_at")
