@@ -67,6 +67,21 @@
                 <action android:name="android.app.appfunctions.AppFunctionService" />
             </intent-filter>
         </service>
+        <!-- Debug 广播：ADB 直接调内核（debug 构建才生效，release 静默 return） -->
+        <receiver
+            android:name=".debug.KernelDebugReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.mine.minechat.DEBUG_LIST_ASSISTANTS" />
+                <action android:name="com.mine.minechat.DEBUG_CREATE_SESSION" />
+                <action android:name="com.mine.minechat.DEBUG_SEND_MESSAGE" />
+                <action android:name="com.mine.minechat.DEBUG_CANCEL" />
+                <action android:name="com.mine.minechat.DEBUG_STATUS" />
+                <action android:name="com.mine.minechat.DEBUG_RUNS" />
+                <action android:name="com.mine.minechat.DEBUG_DELETE_SESSION" />
+                <action android:name="com.mine.minechat.DEBUG_SET_GOAL" />
+            </intent-filter>
+        </receiver>
         <property
             android:name="android.app.appfunctions.app_metadata"
             android:resource="@xml/app_metadata" />
