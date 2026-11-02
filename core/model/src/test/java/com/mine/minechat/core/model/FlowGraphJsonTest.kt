@@ -24,13 +24,15 @@ class FlowGraphJsonTest {
                 FlowNode(
                     id = "n1",
                     name = "抽取要点",
+                    x = 120f,
+                    y = 240f,
                     promptTemplate = "把 {{user}} 的对话提炼成事实",
                     historyStrategy = FlowHistoryStrategy.RECENT,
                     recentTurns = 3,
                     modelOverride = "m-fast",
                     routes = listOf("够了", "不够"),
                 ),
-                FlowNode(id = "n2", name = "写入", type = FlowNodeType.TOOL, toolName = "memory_write"),
+                FlowNode(id = "n2", name = "写入", type = FlowNodeType.TOOL, x = 40f, y = 400f, toolName = "memory_write"),
             ),
             edges = listOf(
                 FlowEdge(from = FLOW_START, to = "n1"),
@@ -40,6 +42,7 @@ class FlowGraphJsonTest {
         )
         val back = json.decodeFromString(FlowGraph.serializer(), json.encodeToString(FlowGraph.serializer(), g))
         assertEquals(g, back)
+        assertEquals(120f, back.nodes.first().x, "画布坐标（M4）必须往返不丢")
     }
 
     @Test

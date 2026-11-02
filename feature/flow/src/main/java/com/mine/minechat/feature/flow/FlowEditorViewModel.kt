@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.FlowRepository
 import com.mine.minechat.core.domain.tool.ToolCatalog
 import com.mine.minechat.core.model.FlowEdge
+import com.mine.minechat.core.model.FLOW_START
 import com.mine.minechat.core.model.FlowGraph
 import com.mine.minechat.core.model.FlowNode
 import com.mine.minechat.core.model.ToolDefinition
@@ -48,9 +49,37 @@ class FlowEditorViewModel(
 
     fun load(flowId: String) {
         viewModelScope.launch {
-            flowRepo.getById(flowId)?.let { g ->
+            flowRepo.getById(flowId)?.let { raw ->
+                val g = autoLayout(raw)
+                if (g !== raw) flowRepo.save(g) // 旧图无坐标：布局一次即固化（此后以用户拖的为准）
                 _uiState.update { it.copy(graph = g, loaded = true) }
             }
+        }
+    }
+
+    /** 画布点击空白加节点（M4）：默认名 + 坐标即位，落库后返回节点给页面开配置弹窗。 */
+    fun addNodeAt(x: Float, y: Float): FlowNode {
+        val node = FlowNode(
+            id = UUID.randomUUID().toString(),
+            name = "节点 ${_uiState.value.graph.nodes.size + 1}",
+            x = x,
+            y = y,
+        )
+        mutate { it.copy(nodes = it.nodes + node) }
+        return node
+    }
+
+    /** 拖卡摆位（拖结束才落库——拖动中是画布本地态，不刷库）。 */
+    fun moveNode(id: String, x: Float, y: Float) = mutate { g ->
+        g.copy(nodes = g.nodes.map { if (it.id == id) it.copy(x = x, y = y) else it })
+    }
+
+    /** 端口拖线成边（无条件边为默认；标签/兜底由点边标签编辑）。自环与重复边拒收。 */
+    fun connect(from: String, to: String) {
+        if (from == to) return
+        mutate { g ->
+            if (g.edges.any { it.from == from && it.to == to }) g
+            else g.copy(edges = g.edges + FlowEdge(from = from, to = to))
         }
     }
 
@@ -84,4 +113,37 @@ class FlowEditorViewModel(
             viewModelScope.launch { flowRepo.save(graph) }
         }
     }
+}
+
+/** 画布起点伪节点坐标（固定，不可拖；所有 START 出边从此出发）。 */
+internal val FlowStartPos = 40f to 16f
+
+/**
+ * 旧图无坐标（全部 0/0）⇒ BFS 分层自动布局：深度 = 离 START 的边距；同层横排。
+ * 任一节点已有坐标（用户拖过）= 整图以用户布局为准，不再自动重排。
+ */
+internal fun autoLayout(g: FlowGraph): FlowGraph {
+    if (g.nodes.isEmpty() || g.nodes.any { it.x != 0f || it.y != 0f }) return g
+    val depth = mutableMapOf<String, Int>()
+    val queue = ArrayDeque<Pair<String, Int>>()
+    queue.add(FLOW_START to 0)
+    while (queue.isNotEmpty()) {
+        val (id, d) = queue.removeFirst()
+        g.edges.filter { it.from == id }.forEach { edge ->
+            if (edge.to != FLOW_START && edge.to !in depth && g.nodes.any { it.id == edge.to }) {
+                depth[edge.to] = d + 1
+                queue.add(edge.to to d + 1)
+            }
+        }
+    }
+    val byDepth = g.nodes.groupBy { depth[it.id] ?: (depth.values.maxOrNull()?.plus(1) ?: 1) }
+    val laid = g.nodes.map { node ->
+        val d = depth[node.id] ?: (depth.values.maxOrNull()?.plus(1) ?: 1)
+        val index = byDepth[d].orEmpty().indexOfFirst { it.id == node.id }
+        node.copy(
+            x = FlowStartPos.first + index * 200f,
+            y = FlowStartPos.second + 160f + d * 180f,
+        )
+    }
+    return g.copy(nodes = laid)
 }

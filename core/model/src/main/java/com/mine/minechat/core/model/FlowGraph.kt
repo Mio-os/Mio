@@ -29,6 +29,9 @@ data class FlowNode(
     val id: String,
     val name: String,
     val type: FlowNodeType = FlowNodeType.LLM,
+    /** 画布坐标（dp 单位，画布空间；0/0 = 未布局——加载时走自动分层布局兜底，M4 起用户可拖改）。 */
+    val x: Float = 0f,
+    val y: Float = 0f,
     /** LLM 节点提示词模板（空 = 无系统提示，仅历史策略 + 上游产出）。 */
     val promptTemplate: String = "",
     /** 会话历史策略（RECENT 配 [recentTurns]）。 */

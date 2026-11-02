@@ -725,7 +725,7 @@ MineChat/  (D:\Mine\MineChat)
 │           └── java/com/mine/minechat/feature/userprofile/
 │               └── UserProfileViewModelTest.kt · 资料页 VM 单测 6 例：快照同步镜像预填首帧（loaded=false 首帧窗口经冷 SharedFlow 模拟 DataStore 首读延迟）/ 首个权威发射灌满纠偏 / loaded 后回流只刷头像不冲草稿 / saveIfDirty 未脏零写 / 空名回退「Mine」/ trim 落盘
 │   ├── knowledge/                   · 知识库（RAG 形态 A 管理两页：多库 CRUD + txt/md 导入索引 + 检索配置五项；入口 = 设置页「功能配置」MCP 下方，namespace com.mine.minechat.feature.knowledge）
-│   ├── flow/                        · 流程图（#65 M0 资产管理两页：列表 + 表单编辑器〔画布 = M4 可选〕；入口 = 设置页「功能配置」语音下方；执行引擎 = M1 不在本模块；namespace com.mine.minechat.feature.flow）
+│   ├── flow/                        · 流程图（#65 资产管理：**画布主编辑器**〔M4 提前转正〕+ 列表页；入口 = 设置页「功能配置」语音下方；执行引擎 = M1 不在本模块；namespace com.mine.minechat.feature.flow）
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem；knowledge 同款模板）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
 │       ├── src/main/
@@ -733,9 +733,11 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── FlowListUiState.kt · 列表页状态（flows + 创建弹窗草稿 canCreate + 删除目标）
 │           │   ├── FlowListViewModel.kt · 列表 VM（repo.flows 流；onCreateConfirm 建空图 id = UUID v4；删除经确认弹窗〔死引用由消费方读侧过滤〕）
 │           │   ├── FlowListScreen.kt · 列表页（薄壳：SettingsPage + 列表体〔空态 EmptyStateHint **fillMaxSize 双轴居中**、骨架 contentScrollable 随空态关滚动 / EntityCard 三点转动作弹层〕+ 新建弹窗 + 删除确认；**三点 → FlowActionSheet → 确认弹窗三段式**〔知识库同款公共逻辑〕；双 Preview：有数据/空态）
-│           │   ├── FlowEditorViewModel.kt · 编辑 VM（LaunchedEffect load(flowId)；**变更即存**——每次 mutate 落库无保存按钮；删节点连带删关联边防悬空）
-│           │   ├── FlowEditorScreen.kt · 编辑页（名称/描述 EditorTextField + 节点/连线两分区 EntityCard 行 + 添加行；节点/连线编辑弹窗 + 删除确认；edgeLabel 节点名解析收口〔坏 id 原样回显〕；Preview 真实图）
+│           │   ├── FlowEditorViewModel.kt · 编辑 VM（LaunchedEffect load(flowId)；**变更即存**——每次 mutate 落库无保存按钮；删节点连带删关联边防悬空；**画布三口**：addNodeAt/moveNode〔拖结束落库〕/connect〔自环重复拒〕；availableTools = ToolCatalog 全目录快照；**autoLayout** = 旧图无坐标 BFS 分层布局一次固化 + FlowStartPos 起点常量）
+│           │   ├── FlowEditorScreen.kt · 编辑页（SettingsTabsPage 双页签〔语音页同款底部公共骨架〕：**流程图 = 画布** + **设置 = 名称/描述**〔滚动体 bottom 让位 segmentTabClearance〕；画布回调接配置/删除/连线弹窗；Preview 带画布样图）
 │           │   ├── component/
+│           │   │   ├── FlowCanvas.kt · **画布主编辑器**（空白拖平移 + 双指缩放〔graphicsLayer 内容层整体变换，子件手势天然画布本地坐标〕；点空白 = 该处加节点并开配置；拖卡摆位〔拖结束落库〕；**端口拖线连接**〔虚线跟手预览 + 包围盒 inflate 落点判定，自环/落空静默取消〕；点节点配置 / 长按删除；点边标签编辑；边 = 底→顶三次贝塞尔 + 箭头〔TAG 边 primary 色〕）
+│           │   │   ├── FlowCanvasParts.kt · 画布件（FlowNodeCard 定尺寸卡 + 底部中央端口圆 / FlowStartCard 起点卡 / FlowEdgeChip 边标签胶囊 / nodeSubtitle 卡副题〔工具死引用 ⚠〕+ nodeBounds 包围盒 + 尺寸常量）
 │           │   │   ├── FlowActionSheet.kt · 三点动作弹层（委托公共 EntityActionSheet：删除 destructive + 首字头像——全项目唯一标准，知识库同款）
 │           │   │   ├── FlowCreateDialog.kt · 新建弹窗（单字段名称，空名禁确认）
 │           │   │   ├── FlowNodeDialog.kt · 节点编辑弹窗（名称/类型双档 chip；LLM：提示词多行 + 历史策略 chip + K 轮数字框 + 模型覆盖 + 路由标签逗号串；TOOL：**目录选择弹窗**〔D12 裁决对齐 ADK asNode：全目录 name+描述行，死引用红字「运行将被拒绝」，未选禁保存〕；ChipRow/PickerRow 通用件）
