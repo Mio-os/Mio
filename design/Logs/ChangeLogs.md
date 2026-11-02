@@ -1,3 +1,7 @@
+## 2026-11-02 · D10 依据补强（#65）：ADK workflow 包耦合实测——确认「不引、自研引擎核心」
+
+- 用户问证「flow 不直接引用 ADK 源码吗？」——实测 adk-kotlin `workflow/` 包：**29 文件 / 6060 行，import 13 个 ADK 内部包**（agents/events/types/serialization/tools/retry/SchemaUtils/ValueCoercer…）——**非自包含**，整包 vendor ≈ 拖半个 core；其中 FunctionNode(930)/ResumeScan(517)/EdgesDsl(621) 等约 3000 行我们用不上（图 = JSON 用户资产 + 表单编辑器，不需要代码 DSL；恢复走自家 KernelStore/session-log）。Maven 路线 = experimental + POM 拖 Room/AppSearch/genai/OTel + 双真相接线。结论维持 D10：自研引擎核心（千行级、绑自家端口），抄语义清单（GraphValidation 四规则 / Route 类型 / 条件环 / Join / RequestInput 归一化）。方案.md §7 D10 行已补实测数字。零代码改动。
+
 ## 2026-11-02 · 方案钉死（#65 流程编排）：节点事件链路统一（用户拍板「维持统一」）
 
 - 用户确认：请求/节点进度也要显示，且**事件必须经内核颁发、UI 只订阅**——沿用 P10 纪律（generating 真相源 = kernel.observe）。方案.md §4 补「事件链路统一」段：节点事件不旁路，走 `AgentLoopListener` 扩展回调 → kernel `RunProgress` → `KernelEvent` 同一条转发中枢，`SessionView.activeStep` 复用为节点序；§5 投影消费方钉为 `KernelEventProjection` → `ChatUiState` 流程进度字段，在飞态节点链进度卡、收口缓收。零代码改动。
