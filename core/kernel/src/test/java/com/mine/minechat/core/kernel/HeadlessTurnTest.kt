@@ -87,8 +87,7 @@ class HeadlessTurnTest {
                         scope = null,
                         assistant = assistant,
                         sessionConfig = null,
-                        model = model,
-                        provider = provider,
+                        resolveModel = { ChatAgentPorts.ResolvedModel(model, provider) },
                         toolDefinitions = emptyList(),
                         assembler = { input ->
                             ChatAgentPorts.AssembledPrompt(

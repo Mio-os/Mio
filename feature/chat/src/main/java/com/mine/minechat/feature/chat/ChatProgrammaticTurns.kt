@@ -123,6 +123,8 @@ internal class ChatProgrammaticTurns(
                     localTools = config.localTools,
                     enabledMcpTools = config.enabledMcpTools,
                 ),
+                // P8 订阅：每步现读 session.modelId——中途改模型（UI/外部）下一步立刻生效
+                modelRefresher = { sessionRepo.getById(sessionId)?.modelId },
             )
         } catch (e: CancellationException) {
             throw e

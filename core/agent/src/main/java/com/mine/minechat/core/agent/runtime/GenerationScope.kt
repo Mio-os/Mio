@@ -44,16 +44,14 @@ fun resolveSampling(sessionConfig: SessionConfig?, assistant: Assistant): Sessio
     sessionConfig ?: SessionConfig.of(assistant)
 
 /**
- * 模型解析序：
- * **无头覆盖（子代理显式传）> 会话自己的 `session.model_id` > 全局选中态 > 助手出厂值**。
- * 会话级排在选中态之前 = 生成读的是「这条会话的模型」，切会话/跨会话并发不会被别人的选中态串改；
- * 选中态退回「显示与协议解析用的当前值」，真相源是会话行（子代理与主会话同一机制）。
+ * 模型解析序（P8 订阅化，2026-11-02 用户拍板）：
+ * **无头覆盖（子代理显式传）> 会话自己的 `session.model_id` > 助手出厂值**。
+ * session.modelId = 唯一真相——UI 只显示它、请求只读它；UI 选中态（ChatSelection）退役出生成链，
+ * 两条路径（UI/ADB/程序化）天然一致，内核零 UI 依赖。
  */
 fun resolveModelId(
     scope: GenerationScope?,
     sessionModelId: String?,
-    selectedModelId: String,
     assistant: Assistant,
 ): String = (scope?.modelId ?: sessionModelId).orEmpty()
-    .ifBlank { selectedModelId }
     .ifBlank { assistant.modelId }

@@ -55,23 +55,22 @@ class ToolSelectionTest {
         assertEquals(emptyList<String>(), resolveMcpTools(null, config, assistant))
     }
 
-    // ---- 模型解析序 ----
+    // ---- 模型解析序（P8 订阅化：session.modelId 唯一真相，UI 选中态退役） ----
 
     @Test
-    fun `会话自己的模型优先于全局选中态`() {
-        // 用户在多会话间切来切去时，生成读的必须是本会话的 model_id，不是别人的选中态
-        assertEquals("m-session", resolveModelId(null, "m-session", "m-selected", assistant))
+    fun `会话自己的模型是唯一真相`() {
+        // 生成读的必须是本会话的 model_id；UI 选中态不再参与解析
+        assertEquals("m-session", resolveModelId(null, "m-session", assistant))
     }
 
     @Test
     fun `无头覆盖优先于会话模型`() {
-        assertEquals("m-scope", resolveModelId(GenerationScope(modelId = "m-scope"), "m-session", "m-selected", assistant))
+        assertEquals("m-scope", resolveModelId(GenerationScope(modelId = "m-scope"), "m-session", assistant))
     }
 
     @Test
-    fun `会话与选中态都空时回落助手出厂值`() {
-        assertEquals("m1", resolveModelId(null, null, "", assistant))
-        assertEquals("m1", resolveModelId(null, "", "", assistant))
-        assertEquals("m-selected", resolveModelId(null, null, "m-selected", assistant))
+    fun `会话空时回落助手出厂值`() {
+        assertEquals("m1", resolveModelId(null, null, assistant))
+        assertEquals("m1", resolveModelId(null, "", assistant))
     }
 }

@@ -128,13 +128,12 @@ internal class ChatCompressor(
         val sessionConfig = PromptRouteResolver.effectiveConfig(session.config, assistant)
         // **分母取哪个模型行：走与发送链路同一个解析序**。
         // 旧写法是 `assistant.modelId`（助手出厂模型），而真正发请求的是
-        // `resolveModelId(scope, session.modelId, 选中态, assistant)`（见 GenerationScope.kt）——
+        // `resolveModelId(scope, session.modelId, assistant)`（见 GenerationScope.kt）——
         // 用户在会话里切了模型/只给该模型填了窗口时，压缩会按**另一个模型**的窗口算分母，
         // 与输入栏上下文环（读当前生效模型）对不上账。此处 scope = null（压缩无无头覆盖）。
         val chatModelId = resolveModelId(
             scope = null,
             sessionModelId = session.modelId,
-            selectedModelId = selection.currentModelId.value,
             assistant = assistant,
         )
         val config = CompressConfig(

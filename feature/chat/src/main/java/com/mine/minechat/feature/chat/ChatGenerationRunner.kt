@@ -86,12 +86,26 @@ internal class ChatGenerationRunner(
         listener: com.mine.minechat.core.agent.AgentLoopListener = com.mine.minechat.core.agent.AgentLoopListener.None,
         scope: GenerationScope? = null, // 无头生成覆盖（子代理）；null = 主聊天当前选中 + 助手当前值
         sessionModelId: String? = null, // 本会话的模型（会话级权威，见 [resolveModelId]）
+        /** P8 订阅：每步现读 session.modelId 的取值口——中途改模型下一步立刻生效；null = 冻结模式（测试/headless）。 */
+        modelRefresher: (suspend () -> String?)? = null,
     ) {
-        val modelId = resolveModelId(scope, sessionModelId, selection.currentModelId.value, assistant)
+        val modelId = resolveModelId(scope, sessionModelId, assistant)
         if (modelId.isBlank()) error("尚未选择模型，请先在输入栏或「模型」页选一个模型。")
         val model = modelRepo.getById(modelId) ?: error("未找到模型「$modelId」，可能已被删除。")
         // 身份链按 id 直取（FK 同源），不再按名换算——重名提供商互不干扰
         val provider = providerRepo.getById(model.providerId) ?: error("未找到服务商「${model.providerName}」，可能已被删除。")
+        // P8 订阅：模型逐请求解析器——每步 streamOnce/beforeNextStep 现取；刷新失败沿用上一份（模型被删不炸轮）
+        var lastGoodModel = model
+        var lastGoodProvider = provider
+        val resolveModel: suspend () -> ChatAgentPorts.ResolvedModel = {
+            val mid = modelRefresher?.invoke()?.takeIf { it.isNotBlank() } ?: lastGoodModel.id
+            if (mid != lastGoodModel.id || modelRefresher != null) {
+                modelRepo.getById(mid)?.let { m ->
+                    providerRepo.getById(m.providerId)?.let { p -> lastGoodModel = m; lastGoodProvider = p }
+                }
+            }
+            ChatAgentPorts.ResolvedModel(lastGoodModel, lastGoodProvider)
+        }
         // 工具组（会话快照优先，缺失回退助手；如 "agent"）→ 解析成要写进请求体的工具清单，再套用用户覆盖描述
         val overrides = toolDescriptionRepo.overrides.first()
         val localTools = resolveLocalTools(scope, sessionConfig, assistant)
@@ -109,12 +123,12 @@ internal class ChatGenerationRunner(
             scope = scope,
             assistant = assistant,
             sessionConfig = sessionConfig,
-            model = model,
-            provider = provider,
+            resolveModel = resolveModel,
             toolDefinitions = toolDefinitions,
             // ST 组装留在这里（消费者侧）：运行时只收「采样快照 + 扁平消息表」
             assembler = { input ->
-                val assembled = promptAssembler.assemble(assistant, sessionConfig, model.wireId, history, input, sid)
+                val cur = resolveModel()
+                val assembled = promptAssembler.assemble(assistant, sessionConfig, cur.model.wireId, history, input, sid)
                 ChatAgentPorts.AssembledPrompt(assembled.sampling, assembled.messages)
             },
             chatStreamRepo = chatStreamRepo,
