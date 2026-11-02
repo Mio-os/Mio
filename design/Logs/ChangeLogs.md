@@ -1,3 +1,9 @@
+## 2026-11-02 · 修（M0 真机崩溃）：FlowDao 漏注册 Koin——databaseModule 补第 14 个 DAO 单例
+
+- **真机实证（用户装机即崩，crash-20261102-200728）**：`RunModeViewModel → FlowRepository → NoDefinitionFoundException: FlowDao 无定义`——`MineChatDatabase` 加了 `flowDao()` 但 `databaseModule` 漏注册；Koin 运行时图不编译期校验，编译/单测/lineGate 三道门全拦不住，首次取用（聊天页 ComposerBar 组合）即崩。
+- **修**：`databaseModule` 补 `single { get<MineChatDatabase>().flowDao() }`；FILETREE DatabaseModule 条目更新（14 DAO + ⚠「新 DAO 必须在此注册」的结论级契约入树）。
+- 已重新出包装机（Success）；主库 v46 清库已在此前装机时发生（预告过）。
+
 ## 2026-11-02 · #65 流程编排 M0 落地：资产与路由（flow 表 + RunMode 路由 + 设置两页 + 配置区切档 + 发送守卫）
 
 - **模型层**：`core:model` 新增 `RunMode`（FREE/FLOW 执行器路由，D5 铁律 = 永不从 flowId 推导，ofColumn 未知回退 FREE 保险丝）+ `FlowGraph`（FlowNode LLM/TOOL 双型 + 历史策略 NONE/RECENT(k)/FULL〔D3 默认隔离〕+ FlowEdge 无条件/标签/默认三型，全 @Serializable 整包 JSON）；`SessionConfig`/`Assistant` 增 runMode/flowId 两键（applyTo/of 全键拷入；toConfigPayload/Mappers 投影同步）。

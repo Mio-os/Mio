@@ -1338,7 +1338,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── RegexScriptDao.kt · 正则 DAO（observeGlobal/observeByOwner/observeByPreset/observeByGroup（管理 UI 反应式）/getByPreset（组装·导出一次性取）/getById/getByIds/getByOwner/upsert/deleteById/deleteByGroupId（删组级联））
 │   │       │   ├── RegexGroupDao.kt · 全局正则组 DAO（observeAll + observeGroupCounts（GROUP BY 聚合流）双流星库层 combine / countScripts / getById / upsert / deleteById + GroupScriptCount 投影）
 │   │       │   └── AssistantRefDao.kt · 助手全局引用 DAO（两张连接表 assistant_world_book/assistant_regex_script：get/replace WorldBookRefs + RegexScriptRefs 事务）
-│   │       └── di/DatabaseModule.kt · databaseModule：Room 实例（当前 version=30；★ 清库兜底 `fallbackToDestructiveMigration`、无迁移链——口径详版 design/claude/architecture.md §5.1 末）+ 12 DAO 单例
+│   │       └── di/DatabaseModule.kt · databaseModule：Room 实例 + **14 DAO 单例（provider/model/assistant/session/configSnapshot/flow/message/messagePart/mcpServer/preset/worldBook/regexScript/regexGroup/assistantRef）**；★ 清库兜底 `fallbackToDestructiveMigration(dropAllTables=true)`、无迁移链——口径详版 design/claude/architecture.md §5.1 末；⚠ **新 DAO 必须在此注册**——Koin 运行时图不编译期校验，漏注册 = 首次取用即崩（flowDao 漏注册真机实证 2026-11-02：RunModeViewModel → FlowRepository → NoDefinitionFound）
 │   ├── datastore/                  · DataStore 设置（Android library · 依赖 core:model）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
