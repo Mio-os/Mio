@@ -1,6 +1,7 @@
 package com.mine.minechat.core.kernel
 
 import com.mine.minechat.core.agent.AgentLoop
+import com.mine.minechat.core.agent.AgentLoopListener
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -51,7 +52,9 @@ interface KernelApi<I> {
  * 内核如何造出一条循环：由消费者注入（聊天侧注入真端口，测试注入假端口）。
  *
  * 放在这里而不是让内核自己 new，是为了让 `core:kernel` **不认识任何业务端口实现**。
+ * T1.5 起额外传入 [AgentLoopListener]：内核把每个 run 的 listener 交给工厂，
+ * 工厂必须把它接到 [AgentLoop] 的构造参数上（否则内核看不到 turn/step）。
  */
 fun interface LoopFactory<I> {
-    fun create(request: RunRequest<I>): AgentLoop<I>
+    fun create(request: RunRequest<I>, listener: AgentLoopListener): AgentLoop<I>
 }

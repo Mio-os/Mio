@@ -152,12 +152,13 @@ val chatModule = module {
     viewModelOf(::PromptModeViewModel)
     // 任务清单进度卡 VM（T2）：会话级内存清单流（零持久化）
     viewModelOf(::TodoViewModel)
-    // 定时唤醒（T3）：运行器自持 scope 30s 扫到期；投递接线只在目标会话可见时拉起一轮。
+    // 定时唤醒（T3 / T1.6）：运行器自持 scope 30s 扫到期；投递统一走内核（source=SCHEDULE），
+    // 不再按「会话是否在屏」丢弃，也不再伪造用户发送。
     // **不 createdAtStart**：三件由 ChatWiring 在首个聊天页进场时求值——否则 startKoin 期就把
     // ChatGenerationHost 整张图（ToolCatalog/WorkEnvEngine/SessionRecorder/主题镜像 SP）拉上主线程，
     // 冷启动白付一截（P1-1 StrictMode 实测）。
     single<ScheduleRuntime> { ScheduleRuntime(get()) }
-    single<ScheduleWiring> { ScheduleWiring(get(), get()) }
-    // 事件喂回 v2（T6）：收 AgentEventBus → 可见空闲拉一轮 / 否则落 user 消息排队
-    single<AgentEventWiring> { AgentEventWiring(get(), get(), get()) }
+    single<ScheduleWiring> { ScheduleWiring(get(), get<ChatGenerationHost>().programmaticTurns) }
+    // 事件喂回 v2（T6 / T1.6）：收 AgentEventBus → 2s 合并 → 内核 submit(source=JOB|SUBAGENT)
+    single<AgentEventWiring> { AgentEventWiring(get(), get<ChatGenerationHost>().programmaticTurns) }
 }

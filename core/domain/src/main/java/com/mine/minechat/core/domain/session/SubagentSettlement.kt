@@ -26,6 +26,7 @@ object SubagentSettlement {
                     AgentEvent(
                         jobId = subagentId,
                         sessionId = parentSessionId,
+                        source = AgentEvent.Source.SUBAGENT,
                         kind = AgentEvent.Kind.FINISHED,
                         text = frame(subagentId, report, result.usage),
                     )
@@ -38,6 +39,7 @@ object SubagentSettlement {
                     AgentEvent(
                         jobId = subagentId,
                         sessionId = parentSessionId,
+                        source = AgentEvent.Source.SUBAGENT,
                         kind = AgentEvent.Kind.FINISHED,
                         text = frame(subagentId, report, result.usage) + "\n（子代理已停止，以上为已生成内容。）",
                     )
@@ -54,7 +56,7 @@ object SubagentSettlement {
                         append(report)
                     }
                 }
-                AgentEvent(subagentId, parentSessionId, AgentEvent.Kind.FAILED, detail)
+                AgentEvent(subagentId, parentSessionId, AgentEvent.Kind.FAILED, detail, AgentEvent.Source.SUBAGENT)
             }
         }
     }
@@ -77,6 +79,7 @@ object SubagentSettlement {
         AgentEvent(
             jobId = subagentId,
             sessionId = parentSessionId,
+            source = AgentEvent.Source.SUBAGENT,
             kind = AgentEvent.Kind.FAILED,
             text = "❌ 子代理 $subagentId $reason",
         )

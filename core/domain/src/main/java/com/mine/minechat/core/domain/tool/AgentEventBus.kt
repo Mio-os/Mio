@@ -3,20 +3,24 @@ package com.mine.minechat.core.domain.tool
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 
-/** 后台事件（T6 事件喂回）：jobId / 所属会话 / 类型 / 一句话摘要。 */
+/** 后台事件（T6 事件喂回）：jobId / 所属会话 / 类型 / 一句话摘要 / 生产者。 */
 data class AgentEvent(
     val jobId: String,
     val sessionId: String,
     val kind: Kind,
     val text: String,
+    /** 生产者（T1.6）：子代理终局 = SUBAGENT，后台作业 = BACKGROUND；决定 kernel 的 RunSource。 */
+    val source: Source = Source.BACKGROUND,
 ) {
     enum class Kind { FINISHED, FAILED }
+    enum class Source { BACKGROUND, SUBAGENT }
 }
 
 /**
- * 后台事件总线（T6 事件喂回 v2，进程级）：后台作业/子代理收尾时投事件，
- * ChatGenerationHost 消费——目标会话可见且空闲 → 以显式用户消息拉起一轮；不可见 → 先落消息排队。
- * 只走显式消息（不动协议/不隐式注入 prompt）；每轮节流由消费方控制。
+ * 后台事件总线（T6 事件喂回 v2，进程级）：后台作业/子代理收尾时投事件。
+ *
+ * T1.6 起消费方不再伪造成「用户发送」：`AgentEventWiring` 合并窗口后走
+ * `ChatProgrammaticTurns.submit(sessionId, text, RunSource)`，由内核排队执行。
  */
 class AgentEventBus {
 

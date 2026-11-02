@@ -1,6 +1,7 @@
-﻿package com.mine.minechat.feature.chat
+package com.mine.minechat.feature.chat
 
 import com.mine.minechat.core.agent.AgentLoop
+import com.mine.minechat.core.agent.AgentLoopListener
 import com.mine.minechat.core.agent.AgentPorts
 import com.mine.minechat.core.agent.AgentRunResult
 import com.mine.minechat.core.agent.AgentSessionInfo
@@ -15,20 +16,25 @@ import com.mine.minechat.core.session.SessionRecorder
 /**
  * 「一轮生成」作为内核可调度的作业（T1.4a）。
  *
- * 这是**过渡形态**：内核拿到的是 job 所有权（排队/取消/状态真实），但作业内部仍是既有的生成管线
- * （[ChatGenerationRunner] 那条）。真正的"内核知道 turn/step"是 T1.4b（甲）。
+ * 仍是**过渡形态**：内核拿到 job 所有权（排队/取消/状态真实），作业内部跑既有生成管线。
+ * T1.5 起 block 收到内核的 [AgentLoopListener]——聊天侧把它转交给 `ChatGenerationRunner` 的
+ * `AgentLoop`，因此**内核能看见真实的 step**（不是只看「作业跑完」）。
  *
- * 为什么先做这一步：三条非用户唤醒源（定时 / 作业 / 子代理）现在都是"抛出去就不管"，
- * 没有 job 归属 ⇒ 取消不精确、排队不存在、状态不可信，P2 的持久化也无从落地。
+ * 为什么需要这一层：三条非用户唤醒源（定时 / 作业 / 子代理）与 UI 发送都必须经由同一份
+ * 执行权（P1 验收），而循环本体由消费者注入（内核不认识业务端口）。
  */
-internal data class TurnJob(val block: suspend () -> Unit)
+internal data class TurnJob(val block: suspend (AgentLoopListener) -> Unit)
 
 /** 单步直通端口：把整个作业当作"一步"跑完（内核只负责 start/finish 与事件框架）。 */
-private class DirectTurnPorts(private val job: TurnJob) : AgentPorts<TurnJob> {
+private class DirectTurnPorts(
+    private val job: TurnJob,
+    private val listener: AgentLoopListener,
+) : AgentPorts<TurnJob> {
+
     override suspend fun assemble(step: Int, input: TurnJob): List<PromptMessage> = emptyList()
 
     override suspend fun request(step: Int, messages: List<PromptMessage>): AgentStepResult {
-        job.block()
+        job.block(listener)
         return AgentStepResult("")
     }
 
@@ -37,12 +43,13 @@ private class DirectTurnPorts(private val job: TurnJob) : AgentPorts<TurnJob> {
     override suspend fun finish(result: AgentRunResult) = Unit
 }
 
-/** 把 [TurnJob] 装配成内核可用的循环工厂。 */
-internal fun turnJobLoopFactory(): LoopFactory<TurnJob> = LoopFactory { request ->
+/** 把 [TurnJob] 装配成内核可用的循环工厂（listener 直通：内层循环的上报会覆盖外层单步）。 */
+internal fun turnJobLoopFactory(): LoopFactory<TurnJob> = LoopFactory { request, listener ->
     AgentLoop(
-        ports = DirectTurnPorts(request.input),
+        ports = DirectTurnPorts(request.input, listener),
         info = AgentSessionInfo(request.sessionId, "", ""),
         recorder = SessionRecorder.Noop,
+        listener = listener,
     )
 }
 

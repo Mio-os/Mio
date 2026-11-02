@@ -22,6 +22,8 @@ class AgentLoop<I>(
     private val inbox: AgentInbox<I> = AgentInbox(),
     /** 单回合步数闸（防「模型永不收口」的病态链）；超限 = 失败收尾。 */
     private val maxSteps: Int = DEFAULT_MAX_STEPS,
+    /** 回合/步边界上报口（T1.5）：生产 = 内核的 RunProgress；默认零成本。 */
+    private val listener: AgentLoopListener = AgentLoopListener.None,
 ) {
 
     /**
@@ -60,12 +62,14 @@ class AgentLoop<I>(
 
     private suspend fun runTurn(input: I): AgentRunResult {
         recorder.turnStart(info.sessionId, info.assistantId, info.modelWireId)
+        listener.onTurnStart(TURN)
         var step = 0
         try {
             var messages = ports.assemble(0, input)
             while (true) {
                 step++
                 check(step <= maxSteps) { "步数超过上限 $maxSteps" }
+                listener.onStepStart(TURN, step)
 
                 recorder.stepStart(info.sessionId, step)
                 recorder.promptAssembled(info.sessionId, step, info.modelWireId, messages)
@@ -75,6 +79,7 @@ class AgentLoop<I>(
 
                 recorder.assistantMessage(info.sessionId, step, result.text, result.toolCalls.map { it.id })
                 recorder.stepEnd(info.sessionId, step, result.usage)
+                listener.onStepEnd(TURN, step)
 
                 if (result.toolCalls.isEmpty() || result.concludesTurn) {
                     // 收口即收口：插话**不注入本轮**（用户拍板 next-turn 语义——本轮跑完再作为新用户消息发出，
@@ -83,8 +88,10 @@ class AgentLoop<I>(
                     // 先落库再记终局：落库失败（如空响应）要让 catch 记 FAILED，不能先发 COMPLETED
                     ports.finish(done)
                     recorder.turnEnd(info.sessionId, TurnEndReason.COMPLETED, null)
+                    listener.onCompleted(done)
                     return done
                 }
+                listener.onTools(TURN, step, result.toolCalls.size)
                 result.toolCalls.forEach {
                     recorder.toolCall(info.sessionId, step, it.id, it.name, it.arguments.toString())
                 }
@@ -112,5 +119,7 @@ class AgentLoop<I>(
 
     companion object {
         const val DEFAULT_MAX_STEPS = 64
+        /** 一次 run = 一个回合（多回合由宿主逐条 submit；保留 turn 参数为将来铺路）。 */
+        private const val TURN = 1
     }
 }

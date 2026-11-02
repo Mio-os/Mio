@@ -30,8 +30,6 @@ internal fun ChatGenerationHost.queuedOf(sessionId: String?): kotlinx.coroutines
 /** 撤回一条排队消息。 */
 internal fun ChatGenerationHost.onRemoveQueued(sessionId: String?, id: String) = feed.removeQueued(sessionId, id)
 
-internal fun ChatGenerationHost.sendProgrammatic(text: String) = sender.sendProgrammatic(text)
-
 /**
  * 待送达**输送**（next-turn 语义，用户拍板 2026-11-02）：本 run 已完整收口，把队首那条作为
  * **新的用户消息**发出去（= 消息 2 新开一轮）；本轮的全部中间态原封不动留在消息 1 名下。

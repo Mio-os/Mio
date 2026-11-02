@@ -1,3 +1,18 @@
+## 2026-11-02 · P1 收口（二）：内核可见 turn/step + 唤醒源统一（T1.5/T1.6）+ 台账漂移修复
+
+- **动因**：T1.4 只交了「执行权」——内核仍看不到 turn/step（P2 落盘无数据源）；三条唤醒源仍走 `sendProgrammatic` 伪造用户发送，非当前会话只落一条永不生成的 dangling user 行。另：全局待办 #64 状态行仍写「待开工」（台账漂移），architecture.md 模块表/依赖图漏 `core:kernel`。
+- **T1.5（甲：内核知道 turn/step）**：
+  - 新增 `core/agent/AgentLoopListener.kt`（onTurnStart/onStepStart/onStepEnd/onTools/onCompleted + `None`）；`AgentLoop` 在回合/步边界上报（默认零成本）。
+  - `LoopFactory.create(request, listener)`；`TurnJob.block` 收到 listener 并转交内层 `ChatGenerationRunner` 的真循环（`generate(..., listener)`）。
+  - `SessionView` 增 `activeTurn/activeStep/activeSource`；`RunRecord` 增 `turn/step`；`AgentKernel.RunProgress` 同锁更新并 publish。
+- **T1.6（唤醒源统一）**：
+  - 新增 `feature/chat/ChatProgrammaticTurns.kt`：定时/作业/子代理统一 `kernel.submit(source=...)`；目标会话在屏走 live 叠加（注册在飞 + 流式 + `persistReply`），不在屏纯落库。
+  - `ScheduleWiring` / `AgentEventWiring` 改走它（不再看「会话是否在屏/空闲」，不再直接 `appendUser` 排队）；`AgentEvent` 增 `source=BACKGROUND|SUBAGENT`（`SubagentSettlement` 标 SUBAGENT）。
+  - 删除 `ChatSendCoordinator.sendProgrammatic` + `sendText(programmatic=)` 分支 + `ChatGenerationHostActions.sendProgrammatic`。
+- **台账/文档**：`design/docs/待办清单.md` #64 状态改为「P1 已落地（代码/编译级；真机待验）+ P2 未开工」；`design/claude/architecture.md` §6 模块表/依赖图补 `core:kernel` + 新增 §14；分家台账补 T1.5/T1.6；施工计划 §5 更新；FILETREE 同步（含新文件 2 个）。
+- **语义变化（知情项）**：① 定时/后台/子代理唤醒不再要求目标会话在屏，非当前会话也会真实跑一轮；`ChatWiring` 懒启动边界不变（进程起来从未进过聊天页 ⇒ 不投递）。② 程序化轮在目标会话在屏时仍实时上屏；不在屏时完成后才可见（无幽灵流式气泡）。
+- **验收**：`:core:agent:test` / `:core:kernel:test`（9 例：新增「observe 反映 turn/step」「RunSource 透传」）/ `:feature:chat:testDebugUnitTest` / `:app:compileDebugKotlin` / `lineGate` 全绿；**真机待验**（定时到点 / 子代理回报 / 后台作业完成 / 普通发送与停止回归）。
+
 ## 2026-11-02 · C 刀：插话/排队**合一为一条待送达队列**（单消费者、逐条送达）——followup 不再循环内续跑
 
 - **动因**（评估实锤）：followup 仍走 `AgentLoop.run` 的 `drainTurn()` 循环内续跑 = 同一 run / 同一 replyId，第二轮 persist 会 **upsert 覆盖**第一轮回合并触发两次完成通知；且插话/排队两条队列 = 两个消费者 = 两套顺序，交错时无法排序。按 §0.5 直接换逻辑。

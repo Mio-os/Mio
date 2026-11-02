@@ -79,6 +79,8 @@ internal class ChatGenerationRunner(
         onRoundAwaiting: () -> Unit,
         persist: suspend (parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, startedAt: Long, finishedAt: Long) -> Unit,
         onDelta: (parts: List<ChatMessagePart>) -> Unit,
+        /** 回合/步边界上报（T1.5）：由内核经 TurnJob 传入；默认零成本。 */
+        listener: com.mine.minechat.core.agent.AgentLoopListener = com.mine.minechat.core.agent.AgentLoopListener.None,
         scope: GenerationScope? = null, // 无头生成覆盖（子代理）；null = 主聊天当前选中 + 助手当前值
         sessionModelId: String? = null, // 本会话的模型（会话级权威，见 [resolveModelId]）
     ) {
@@ -131,6 +133,8 @@ internal class ChatGenerationRunner(
             inbox = inboxFor(sid.orEmpty()),
             // 轮数不设界（方案 D1）；库层默认 64 只约束其他消费者
             maxSteps = Int.MAX_VALUE,
+            // T1.5：真实 turn/step 上报给内核（外层 TurnJob 的单步上报会被这里的细粒度覆盖）
+            listener = listener,
         )
         // 生成中插话：两层入口登记到当前循环（没有登记 = UI 回退到普通发送）
         val logSid = sid.orEmpty()

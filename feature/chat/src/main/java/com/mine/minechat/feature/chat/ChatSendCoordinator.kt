@@ -77,12 +77,6 @@ internal class ChatSendCoordinator(
         sendText(s.draft, s.attachments)
     }
 
-    /** T3/T6 程序化发送：不读/不写草稿、不清附件（定时唤醒 / 后台事件注入专用，文本必填）。 */
-    fun sendProgrammatic(text: String) {
-        if (text.isBlank()) return
-        sendText(text, emptyList(), programmatic = true)
-    }
-
     /**
      * 生成中「插话」（steer）：**next-turn 语义**（用户拍板 2026-11-02）——只入队，**不注入当前回合**；
      * 本 run 完整收口后由宿主把它作为**新的用户消息**发出（新开一轮，见 ChatGenerationHostActions.redirectSteer）。
@@ -115,10 +109,10 @@ internal class ChatSendCoordinator(
         sendText(text, parts.filterNot { it is ChatMessagePart.Text })
     }
 
-    private fun sendText(rawText: String, attachments: List<ChatMessagePart>, programmatic: Boolean = false) {
+    private fun sendText(rawText: String, attachments: List<ChatMessagePart>) {
         val s = uiState.value
         // 生成中：把这次发送当作「插话」投进在飞循环（没有在飞循环才走下面的常规链路）
-        if (writer.isGenerating(s.sessionId) && !programmatic) {
+        if (writer.isGenerating(s.sessionId)) {
             if (steer()) return
         }
         if (writer.isGenerating(s.sessionId)) return
@@ -165,15 +159,15 @@ internal class ChatSendCoordinator(
         uiState.update {
             it.copy(
                 messages = optimistic,
-                draft = if (programmatic) it.draft else "",
-                attachments = if (programmatic) it.attachments else emptyList(),
+                draft = "",
+                attachments = emptyList(),
             )
         }
 
         // 执行权交给内核（T1.4a）：job 由内核持有/排队/取消；新聊天尚无会话 id 时用令牌当键
         // 本轮真实会话 id：收尾时插话送达要用（新聊天首发要等 ensureSession 落库后才有）
         var runSessionId: String? = previousSessionId
-        launcher.launch(replyId, s.sessionId ?: replyId, steerSession = { runSessionId }) {
+        launcher.launch(replyId, s.sessionId ?: replyId, steerSession = { runSessionId }) { progress ->
             try {
             // 点击后被切助手 / 助手已删（悬空指针）：目标失效 → 撤回乐观气泡 + **恢复草稿与待发附件**
             // + Snackbar 告知（两态各有文案）。用户输入不丢：文本回输入栏、附件回待发列表（文件从未
@@ -184,14 +178,8 @@ internal class ChatSendCoordinator(
                 uiState.update { st ->
                     st.copy(
                         messages = st.messages.filterNot { m -> m.id == userId },
-                        draft = if (programmatic) st.draft else if (text.isBlank()) st.draft else text,
-                        attachments = if (programmatic) {
-                            st.attachments
-                        } else if (attachments.isEmpty()) {
-                            st.attachments
-                        } else {
-                            attachments
-                        },
+                        draft = if (text.isBlank()) st.draft else text,
+                        attachments = if (attachments.isEmpty()) st.attachments else attachments,
                     )
                 }
                 errorEvents.tryEmit(
@@ -281,6 +269,7 @@ internal class ChatSendCoordinator(
                                 writer.persistReply(replyId, session.id, userId, p, modelId, usage, lastUsage, stats, startedAt, finishedAt)
                             },
                             onDelta = { p -> writer.updateParts(replyId, p) },
+                            listener = progress,
                         )
                     }
                 }

@@ -101,7 +101,7 @@ class AgentKernel<I>(
         val job = scope.launch {
             var state = RunState.COMPLETED
             try {
-                loops.create(request).run(request.input)
+                loops.create(request, RunProgress(runId, request.sessionId)).run(request.input)
             } catch (e: CancellationException) {
                 state = RunState.CANCELLED
                 throw e
@@ -135,6 +135,7 @@ class AgentKernel<I>(
     private fun sessionIdView(sessionId: String): SessionView {
         val running = active[sessionId]
         val queued = queues[sessionId]?.size ?: 0
+        val rec = running?.let { records[it] }
         return SessionView(
             sessionId = sessionId,
             state = when {
@@ -144,7 +145,38 @@ class AgentKernel<I>(
             },
             activeRunId = running,
             queued = queued,
+            activeTurn = rec?.turn ?: 0,
+            activeStep = rec?.step ?: 0,
+            activeSource = rec?.source,
         )
+    }
+
+    /**
+     * 单 run 的回合/步上报口（T1.5）：由内核交给 `LoopFactory` → 工厂接到 `AgentLoop.listener`；
+     * 状态迁移与 `SessionView` 发布共用同一把锁，保证「观察到的 turn/step 永远属于当前在飞 run」。
+     */
+    private inner class RunProgress(
+        private val runId: RunId,
+        private val sessionId: String,
+    ) : com.mine.minechat.core.agent.AgentLoopListener {
+
+        override fun onTurnStart(turn: Int) = report(turn, 0)
+
+        override fun onStepStart(turn: Int, step: Int) = report(turn, step)
+
+        override fun onStepEnd(turn: Int, step: Int) = report(turn, step)
+
+        override fun onTools(turn: Int, step: Int, count: Int) = report(turn, step)
+
+        private fun report(turn: Int, step: Int) {
+            synchronized(lock) {
+                val rec = records[runId] ?: return
+                // 已取消/已结束的迟到上报不得覆盖新状态
+                if (rec.state != RunState.RUNNING) return
+                records[runId] = rec.copy(turn = turn, step = step)
+                publish(sessionId)
+            }
+        }
     }
 
     private fun now(): Long = System.currentTimeMillis()

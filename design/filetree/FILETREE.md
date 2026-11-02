@@ -134,7 +134,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── TodoViewModel.kt · 任务清单进度卡 VM（T2）：selectedSessionId.flatMapLatest → 先 `store.preload(sid)`（IO，P1-1）再取 list 流（零持久化）
 │   │       │   │   ├── TodoCard.kt     · 任务清单进度卡（T2，挂输入条上方）：清单非空才出现（expand/shrink 缓收）；收起一行 =「任务清单 · 进行中条目 · 完成数/总数」+ 旋转 chevron（点行展开），展开 = 全条目（✓ 完成带删除线 / ▶ 进行中 / ○ 待办）；**高度动画住圆角 Surface 内侧**（animateContentSize，ui-rules §3.9；行高恒定、单条 2 行封顶）
 │   │       │   │   ├── ScheduleRuntime.kt · 定时唤醒运行器（T3，进程级自持 scope）：30s tick 扫到期未投递条目广播 wakes（首 tick = 启动补漏）；confirm = 一次性停用 / 周期重算下次；TICK_MS=30s
-│   │       │   │   ├── ScheduleWiring.kt · 定时唤醒投递接线（T3）：收 wakes，仅目标会话可见 + 空闲 + 草稿空时灌草稿并走正常发送（显式用户消息拉起一轮），成功后 confirm；否则保持到期态等下次
+│   │       │   │   ├── ScheduleWiring.kt · 定时唤醒投递接线（T3/T1.6）：收 wakes → `ChatProgrammaticTurns.submit(source=SCHEDULE)`（内核排队；不再要求会话在屏/空闲，不再伪造发送），受理即 confirm（避免 30s 重复投递）
+│   │       │   │   ├── ChatProgrammaticTurns.kt · 程序化一轮（T1.6）：定时/后台作业/子代理统一入口——`kernel.submit(source)` → 目标会话无论是否在屏都真跑一轮；在屏走 live 叠加（注册在飞 + 流式 + persistReply），不在屏纯落库；删除 sendProgrammatic 伪造发送（旧路径已删）
+│   │       │   │   ├── AgentEventWiring.kt · 事件喂回接线（T6/T1.6）：AgentEventBus → 2s 合并窗口 → `ChatProgrammaticTurns.submit(source=JOB|SUBAGENT)`；不再按「当前会话可见/空闲」分流，也不再落 dangling user 行
 │   │       │   │   ├── ComposerBottomRow.kt · 输入条底按钮行：模型图标（32dp 热区 + BrandIcon）+ 胶囊热区（单击附件/双击主页/长按振动；表面 drawBehind 自绘 + LocalHomeZoomAnchor 锚上报（onGloballyPositioned 报中心 = 壳缩放焦点））+ 发送/停止按钮（灰圆 Surface + SendStopIcon；**2026-10-25 起圆面干净**——1dp 上下文环已迁胶囊缝，本行不再画环）；三按钮都在本文件内（私有 Composable），只绘制面下沉 ComposerDecorPill.kt / SendStopIcon.kt
 │   │       │   │   ├── ComposerDecorPill.kt · 中央装饰胶囊绘制：DecorPillRingGeometry + decorPillRingGeometry() 解出胶囊外扩 1dp 的体育场缝几何（**缝与上下文环共用一份，禁止各算**）+ drawDecorPillHole 在气泡层剜 1dp 格线环（Clear 需气泡离屏合成；同时是上下文环的隐形轨道，必先于环执行）+ drawDecorPillFace 在胶囊节点层描白线柄与生成周期四色渐变环（等待闪动/接收旋转；经节点自绘才整节点飞）
 │   │       │   │   ├── ComposerDimens.kt   · 输入栏共享尺寸（internal object ComposerDimens：barMargin = **10dp**〔2026-10-25 由 15 收到 10，一值管五处：气泡离屏左右 / 离底 + 气泡内底部留白（胶囊底距）+ 按钮行左右内距（图标/发送 10）+ 键盘跟随坡长〕/buttonSize/pillWidth）
@@ -984,7 +986,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── ToolApprovalGate.kt · 工具审批闸门（M2-D2/D10）三件：ToolApprovalDecision 三选枚举（ALLOW/ALLOW_PROCESS 进程级放行记忆只住内存/DENY 回 ❌ 可读文本）+ ToolApprovalRequest 待审批卡（id/envId+toolName=放行键/displayText 命令原文/createdAt 排队）+ ToolApprovalGate 接口（pending Flow 队首弹窗、awaitApproval 挂起点=取消传播点〔停止生成即撤卡〕、resolve 已撤卡静默忽略）；挂起点 = 工具 invoke 内部 ⇒ ChatGenerationRunner/ToolDispatcher 零管线改动；实现 = core:workenv WorkEnvApprovalGate、UI = feature:chat ShellApprovalDialog + ChatScreen ShellApprovalMount 接线（均已落地，审批链闭环）
 │   │   │   │   ├── AgentSessionContext.kt · 派发上下文（归属修正 2026-10-22）：协程上下文元素 (sessionId, replyId)=「本轮生成在哪条会话干活 + 终稿是哪条消息」——agent_run 的父归属与出生锚从这里读，不读全局选中（切会话串台/孙代冒充兄弟两案真因）；主聊天 = 发送/重生成入口 withContext 包裹、子代理回环 = TaskAgentSpec.toolContext 携带；回退全局选中仅保直调面（带 MineLog 哨兵）
 │   │   │   │   ├── SubagentLiveBus.kt · 子代理实时总线（真会话化 2026-10-22；修一/修三同日扩容）：live 按 subagentId 分槽（parts 步边界快照 + reasoning/text 增量缓冲 + **reasoningStartedAt 段起点**〔计时行〕+ **runningTool 执行中工具行**〔pushRunningTool：起跑 running / 结果原位转完成；步边界由快照接管〕）+ runningIds 运行集（面板状态行；手动续聊不占派发并发）；单测 SubagentLiveBusTest 4 例
-│   │   │   │   ├── AgentEventBus.kt · 后台事件总线（T6 事件喂回，进程级 SharedFlow）：后台作业/子代理收尾投事件，消费方 AgentEventWiring 以显式消息喂回会话；容量满静默丢（事件不是真相，面板/文件仍是）
+│   │   │   │   ├── AgentEventBus.kt · 后台事件总线（T6 事件喂回，进程级 SharedFlow）：后台作业/子代理收尾投事件（T1.6 增 `source=BACKGROUND|SUBAGENT`，决定 kernel 的 RunSource），消费方 AgentEventWiring 合并后交内核；容量满静默丢（事件不是真相，面板/文件仍是）
 │   │   │   │   └── ToolGroups.kt   · 本地工具组 id 常量（KNOWLEDGE_TOOL_ID="knowledge" + WORKENV_TOOL_ID="workenv" + IMAGE_TOOL_ID="image" + MEMORY_TOOL_ID="memory" + AGENT_TOOL_ID="agent"〔子代理 agent_run，D14〕+ **TODO_TOOL_ID="todo"〔任务清单 todo_write，T2〕**，ToolDefinition.group/Assistant.localTools 共用语义；放 domain 因 feature:tools / feature:memory 分区页不能依赖实现模块 core:knowledge / core:workenv / core:tools / core:memory；显示名「RAG 搜索」「工作环境」「图片生成」「记忆」「子代理」是 UI 文案；workenv 八件套工具名全前缀 workenv_、记忆四件全前缀 memory_，防 bindingTools distinctBy(name) 吞撞名）
 │   │   │   ├── task/               · 任务基建（非聊天任务：模型解析 + 定义 + 压缩引擎；纯 JVM，零 Room/Context）
 │   │   │   │   ├── TaskModelResolver.kt · 任务级模型取值唯一入口（object）：compressModelId(assistant, globalDefault) = assistant.compressModelId.ifBlank { globalDefault }；chatWindowTokens(model) = **压缩分母**（★ 铁律：一切调用点走本入口，禁止直读 assistant.compressModelId / 就地映射 modelId→窗口）：模型存在且手填正数取用户值、未手填回落 `DEFAULT_CONTEXT_TOKENS` 262000、模型行不存在为 0（仅此时压缩不可用；手动自动都拦），不回落聊天模型；详见 design/docs/上下文压缩实现.md
@@ -1009,7 +1011,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── session/             · 任意会话生成与结算（包 com.mine.minechat.core.domain.session；子代理 = 隐藏普通会话）
 │   │   │   │   ├── SessionTurnService.kt · 按会话 id 启动/取消一轮的抽象：SessionTurnRequest（input parts、可选 modelId、首响/轮间/delta/终局回调）+ SessionTurnResult（messageId/parts/usage/COMPLETED·ABORTED·FAILED/error；text 只取 Text 块）
 │   │   │   │   ├── SessionRuntime.kt · 工具执行时的会话事实（resolveSessionRuntime）：优先 AgentSessionContext.sessionId，回退 ChatSelection.selectedSessionId；按 session.assistantId 取助手，config 缺快照才 SessionConfig.of(assistant)；供 KnowledgeTool / WorkEnvToolContext / ImageGenTool 统一读会话配置，不读全局选中
-│   │   │   │   ├── SubagentSettlement.kt · 子代理终局 → 直接父级 AgentEvent：完成/停止/失败都投；完成与停止带报告帧，空停止/空完成转 FAILED；只带最终正文，思考与工具过程不跨层
+│   │   │   │   ├── SubagentSettlement.kt · 子代理终局 → 直接父级 AgentEvent（source=SUBAGENT）：完成/停止/失败都投；完成与停止带报告帧，空停止/空完成转 FAILED；只带最终正文，思考与工具过程不跨层
 │   │   │   │   └── SessionLog.kt · 事件日志读写口（SessionLogSink 写「绝不抛/非阻塞/允许丢」+ SessionLogSource 读 + NoopSessionLogSink；M0 = design/功能/Agent运行时/方案.md）
 │   │   │   ├── toolloop/            · 工具循环预算（包 com.mine.minechat.core.domain.toolloop；自 feature:chat 下沉，消费 task 压缩引擎 + 仓库设置接口 → design/功能/工具循环预算/方案.md）
 │   │   │   │   ├── ToolLoopBudget.kt · 轮间预算纯函数（object）：估算器（增量优先 = 上轮真实 prompt+completion + 新增结果折算；chars/3 兜底）+ 触发线（窗口×0.8）+ **纯 token 量纲（2026-10-28：KEEP_PAIRS=3 / TAIL_MESSAGES=8 两条「按条数」闸已退役）——RETAIN_RATIO=0.16（尾部逐字保留 = 窗口 16%，对齐 DSH compaction-basic）+ KEEP_LAST_TOOL_RESULT=1（协议安全底线，非内容预算）+ retainTokens / messageTokens** + 上下文超限错误关键词判别（三家文案并集）；动作编排在 feature:chat ChatGenerationRunner
@@ -1236,7 +1238,8 @@ MineChat/  (D:\Mine\MineChat)
 │   ├── agent/                      · Agent 主循环（M1；Kotlin JVM · java-library，依赖 core:model + core:domain + core:session，零 Android）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── src/main/java/com/mine/minechat/core/agent/
-│   │   │   ├── AgentLoop.kt        · 主循环状态机（`AgentLoop<I>`）：回合→步→工具→再判定；**run = 单回合**（不续跑）；插话/排队只入一条待送达队列、绝不注入本轮（next-turn 语义，宿主在 run 结束后逐条送达，2026-11-02 C 刀）；每步 8 类事件、三条出口 turn/end、步数闸（默认 64，聊天侧传 Int.MAX_VALUE 保「轮数不设界」）；先落库再记 COMPLETED
+│   │   │   ├── AgentLoop.kt        · 主循环状态机（`AgentLoop<I>`）：回合→步→工具→再判定；**run = 单回合**（不续跑）；插话/排队只入一条待送达队列、绝不注入本轮（next-turn 语义，宿主在 run 结束后逐条送达，2026-11-02 C 刀）；每步 8 类事件、三条出口 turn/end、步数闸（默认 64，聊天侧传 Int.MAX_VALUE 保「轮数不设界」）；先落库再记 COMPLETED；T1.5 起经 `listener` 上报回合/步边界
+│   │   │   ├── AgentLoopListener.kt · 回合/步边界上报口（T1.5）：onTurnStart/onStepStart/onStepEnd/onTools/onCompleted + `None` 零成本默认；生产实现 = `core:kernel` 的 RunProgress
 │   │   │   ├── AgentInbox.kt       · 输入邮箱（`AgentInbox<I>`）：**一条待送达队列**（插话/排队同序，`SessionInbox` 按会话共享；无共享时自带一条）；`steers`/`turns` 快照由同队列按 kind 派生；`takeNext` 一次取一条；任意线程 offer
 │   │   │   ├── SessionInbox.kt     · 会话级待送达队列（内核持有、跨 run 存活）：`PendingInput(id/kind/preview/message)`、`takeNext` 单条 FIFO、`removeSteer/removeTurn` 撤回（还在队列 = 可撤）；插话与排队**合一**（2026-11-02 C 刀）
 │   │   │   └── AgentPorts.kt       · 循环对外五端口（assemble/request/executeTools/finish + beforeNextStep 整体改写钩子）+ AgentSessionInfo/StepResult/ToolsResult/ToolOutcome/RunResult（StepResult 可带 assistant 原样消息与 rewritten 消息表）
@@ -1253,11 +1256,11 @@ MineChat/  (D:\Mine\MineChat)
 │   ├── kernel/                     · Agent 内核调度（P1·T1.2；Kotlin JVM · 依赖 model+domain+session+agent，零 Android）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── src/main/java/com/mine/minechat/core/kernel/
-│   │   │   ├── KernelApi.kt        · 内核三动词（submit 返回 RunId / cancel+cancelSession / observe StateFlow）+ runs() 排障 + `LoopFactory`（循环由消费者注入，内核不认识业务端口）
-│   │   │   ├── AgentKernel.kt      · 调度壳：会话级串行（FIFO 排队，不合并不拒绝）+ 跨会话并行 + 取消两态（在飞 cancel job / 排队摘除）+ SessionView 快照；状态迁移 synchronized、执行跑注入 scope
-│   │   │   └── KernelTypes.kt      · RunId / RunSource / SessionState / RunState / RunRequest / SessionView / RunRecord
+│   │   │   ├── KernelApi.kt        · 内核三动词（submit 返回 RunId / cancel+cancelSession / observe StateFlow）+ runs() 排障 + `LoopFactory`（循环由消费者注入，`create(request, listener)` 把 turn/step 上报口交给工厂）
+│   │   │   ├── AgentKernel.kt      · 调度壳：会话级串行（FIFO 排队，不合并不拒绝）+ 跨会话并行 + 取消两态（在飞 cancel job / 排队摘除）+ SessionView 快照（T1.5 含 activeTurn/activeStep/activeSource）+ RunProgress 上报（同锁发布）；状态迁移 synchronized、执行跑注入 scope
+│   │   │   └── KernelTypes.kt      · RunId / RunSource / SessionState / RunState / RunRequest / SessionView（含 activeTurn/activeStep/activeSource）/ RunRecord（含 turn/step）
 │   │   └── src/test/java/com/mine/minechat/core/kernel/
-│   │       └── KernelApiTest.kt    · 7 例（runId+RUNNING / 同会话排队 / 排队项自动续跑 / 取消在飞 / 取消排队 / 未知 id / 跨会话并行）
+│   │       └── KernelApiTest.kt    · 9 例（runId+RUNNING / 同会话排队 / 排队项自动续跑 / 取消在飞 / 取消排队 / 未知 id / 跨会话并行 / turn+step 可见 / RunSource 透传）
 │   │       └── HeadlessTurnTest.kt · 3 例（验收 A：真端口+真日志+假网络；正常回合事件序列与快照对齐 / 取消 aborted / 失败 failed；不 import feature）
 │   ├── database/                   · Room 持久化（Android library · 依赖 Room + ksp）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（**无 androidTest / 不导出 schema**；无迁移链与 `schemas/`，清库重建是唯一升级路径）

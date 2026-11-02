@@ -35,6 +35,12 @@ data class SessionView(
     val state: SessionState = SessionState.IDLE,
     val activeRunId: RunId? = null,
     val queued: Int = 0,
+    /** T1.5：在飞回合号（0 = 无在飞）；来源 = [com.mine.minechat.core.agent.AgentLoopListener]。 */
+    val activeTurn: Int = 0,
+    /** T1.5：在飞步号（0 = 尚未进入第一步）。 */
+    val activeStep: Int = 0,
+    /** 在飞 run 的唤醒源（IDLE 时为 null）。 */
+    val activeSource: RunSource? = null,
 )
 
 /** 单次运行的记录（进程内；P2 落盘）。 */
@@ -44,4 +50,7 @@ data class RunRecord(
     val source: RunSource,
     val state: RunState,
     val startedAt: Long,
+    /** 最近一次上报的回合/步（T1.5；结束保留，供排障与 P2 恢复）。 */
+    val turn: Int = 0,
+    val step: Int = 0,
 )

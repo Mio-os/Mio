@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.chat
 
+import com.mine.minechat.core.agent.AgentLoopListener
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
@@ -36,7 +37,7 @@ internal class ChatRegenerator(
     private val runner: ChatGenerationRunner,
     private val writer: ChatTimelineWriter,
     /** 宿主注入：登记 Job + 终局清理在飞态（见 `ChatGenerationHost.launchGeneration`）。 */
-    private val launch: (String, suspend () -> Unit) -> Job,
+    private val launch: (String, suspend (AgentLoopListener) -> Unit) -> Job,
     /** 宿主注入：错误兜底 + 按「是否正在看该会话」投递提示（见 `ChatGenerationHost.runGenerate`）。 */
     private val runGenerate: suspend (String, suspend () -> Unit) -> Unit,
 ) {
@@ -73,7 +74,7 @@ internal class ChatRegenerator(
             ),
         )
 
-        return launch(replyId) {
+        return launch(replyId) { listener ->
             val assistant = assistantRepo.getById(assistantId)
             if (assistant == null) return@launch
             // 分页回补（阶段 5 · AT_DEPTH 收口）：切前缀**之前**先补全链——屏上 messages 自阶段 5 起是驻留窗口，
@@ -97,6 +98,7 @@ internal class ChatRegenerator(
                             writer.persistRegenerate(replyId, sessionId, target.id, p, modelId, usage, lastUsage, stats, startedAt, finishedAt)
                         },
                         onDelta = { p -> writer.updateParts(replyId, p) },
+                        listener = listener,
                     )
                 }
             }
@@ -114,7 +116,7 @@ internal class ChatRegenerator(
         val replyId = sessions.nextId()
         writer.register(LiveGeneration(replyId = replyId, sessionId = sessionId, assistantId = assistantId))
 
-        return launch(replyId) {
+        return launch(replyId) { listener ->
             val assistant = assistantRepo.getById(assistantId)
             if (assistant == null) return@launch
             // 分页回补（阶段 5 · AT_DEPTH 收口）：同 [regenerateBranch]，切前缀前先补全链。
@@ -140,6 +142,7 @@ internal class ChatRegenerator(
                             writer.persistReply(replyId, sessionId, target.id, p, modelId, usage, lastUsage, stats, startedAt, finishedAt)
                         },
                         onDelta = { p -> writer.updateParts(replyId, p) },
+                        listener = listener,
                     )
                 }
             }

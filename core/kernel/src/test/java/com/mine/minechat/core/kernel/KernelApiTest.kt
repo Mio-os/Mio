@@ -1,4 +1,4 @@
-﻿package com.mine.minechat.core.kernel
+package com.mine.minechat.core.kernel
 
 import com.mine.minechat.core.agent.AgentLoop
 import com.mine.minechat.core.agent.AgentPorts
@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** 内核调度 7 例：runId / 同会话排队 / 自动续跑 / 取消（在飞+排队）/ 未知 id / 跨会话并行。 */
+/** 内核调度 9 例：runId / 同会话排队 / 自动续跑 / 取消（在飞+排队）/ 未知 id / 跨会话并行 / turn+step 可见 / 来源透传。 */
 class KernelApiTest {
 
     /** 可闸住的假端口：request 挂起直到 [release]，用于观察"正在跑"。 */
@@ -35,8 +35,8 @@ class KernelApiTest {
         override suspend fun finish(result: AgentRunResult) = Unit
     }
 
-    private fun factory(ports: GatePorts) = LoopFactory<String> { request ->
-        AgentLoop(ports, AgentSessionInfo(request.sessionId, "a1", "m"))
+    private fun factory(ports: GatePorts) = LoopFactory<String> { request, listener ->
+        AgentLoop(ports, AgentSessionInfo(request.sessionId, "a1", "m"), listener = listener)
     }
 
     @Test
@@ -123,6 +123,38 @@ class KernelApiTest {
         val kernel = AgentKernel(backgroundScope, factory(GatePorts()))
         assertTrue(!kernel.cancel(RunId("nope")))
         assertNull(kernel.cancelSession("no-such-session"))
+    }
+
+    @Test
+    fun `observe 反映在飞 run 的 turn 与 step`() = runTest {
+        val ports = GatePorts()
+        val kernel = AgentKernel(backgroundScope, factory(ports))
+
+        val id = kernel.submit(RunRequest("s1", "hi"))
+        runCurrent()
+
+        // T1.5：内核在 step 边界就拿到事实（不是等 run 结束）
+        assertEquals(1, kernel.observe("s1").value.activeTurn)
+        assertEquals(1, kernel.observe("s1").value.activeStep)
+        assertEquals(RunSource.USER, kernel.observe("s1").value.activeSource)
+
+        ports.gate.complete(Unit)
+        runCurrent()
+
+        assertEquals(0, kernel.observe("s1").value.activeTurn, "空闲后不残留 turn")
+        assertEquals(1, kernel.runs().first { it.runId == id }.step, "RunRecord 保留终局步号（P2 落盘用）")
+    }
+
+    @Test
+    fun `RunSource 透传到 SessionView 与 RunRecord`() = runTest {
+        val ports = GatePorts()
+        val kernel = AgentKernel(backgroundScope, factory(ports))
+
+        val id = kernel.submit(RunRequest("s1", "hi", RunSource.SCHEDULE))
+        runCurrent()
+
+        assertEquals(RunSource.SCHEDULE, kernel.observe("s1").value.activeSource)
+        assertEquals(RunSource.SCHEDULE, kernel.runs().first { it.runId == id }.source)
     }
 
     @Test

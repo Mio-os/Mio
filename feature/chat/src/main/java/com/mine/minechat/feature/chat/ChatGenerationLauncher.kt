@@ -47,13 +47,15 @@ internal class ChatGenerationLauncher(
         token: String,
         sessionKey: String,
         steerSession: () -> String? = { null },
-        block: suspend () -> Unit,
+        /** 唤醒源（T1.6）：UI 发送 = USER，定时 / 作业 / 子代理各归其位。 */
+        source: com.mine.minechat.core.kernel.RunSource = com.mine.minechat.core.kernel.RunSource.USER,
+        block: suspend (com.mine.minechat.core.agent.AgentLoopListener) -> Unit,
     ): Job {
         val runId = kernel.submit(
             com.mine.minechat.core.kernel.RunRequest(
                 sessionId = sessionKey,
                 input = TurnJob(block),
-                source = com.mine.minechat.core.kernel.RunSource.USER,
+                source = source,
             ),
         )
         runs[token] = runId

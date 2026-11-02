@@ -134,14 +134,11 @@ internal class ChatGenerationHost(
         },
         scheduleFlush = { block -> scope.launch { delay(STREAM_COALESCE_MS); block() } }, // 流式增量落屏合并（#10）：一窗口至多写一次 _live（见 StreamFrameCoalescer）
     )
-
     private val turnKernel = turnJobKernel(scope) // 甲-1：run + 会话级 inbox 的持有者
-
     internal val launcher = ChatGenerationLauncher(
         scope = scope,
         writer = writer,
         uiState = _uiState,
-        // 看得见该会话 → Snackbar；看不见（退后台 / 在 Home / 在别的会话）→ 失败通知
         onFailure = { sid, text ->
             if (notifier.isViewing(sid)) _errorEvents.tryEmit(text) else notifier.notifyFailure(sid, text)
         },
@@ -169,6 +166,9 @@ internal class ChatGenerationHost(
         )
     }
 
+    // T1.6：程序化一轮（定时 / 作业 / 子代理）——统一走内核，不再伪造用户发送
+    internal val programmaticTurns by lazy { ChatProgrammaticTurns(turnKernel, sessionRepo, assistantRepo, modelRepo, messageRepo, sessions, _uiState, writer) { runner } }
+
     internal val regenerator by lazy {
         ChatRegenerator(
             uiState = _uiState,
@@ -180,7 +180,7 @@ internal class ChatGenerationHost(
             greetings = greetings,
             runner = runner,
             writer = writer,
-            launch = { token, block -> launcher.launch(token, _uiState.value.sessionId ?: token, { _uiState.value.sessionId }, block) },
+            launch = { token, block -> launcher.launch(token, _uiState.value.sessionId ?: token, { _uiState.value.sessionId }, block = block) },
             runGenerate = launcher::runFor,
         )
     }

@@ -1,0 +1,36 @@
+package com.mine.minechat.core.agent
+
+/**
+ * 循环生命周期上报口（T1.5，2026-11-02）：回合 / 步边界 → 消费者（生产 = `core:kernel`）。
+ *
+ * 为什么要有它：[AgentLoop] 是唯一知道 turn/step 时序的对象，但它的执行权已归内核
+ * （`design/功能/Agent内核/方案.md` §4/§7）。内核要落 in-flight 轮次（P2）与给 UI 快照，
+ * 就必须在**步边界**拿到事实，而不是等一轮跑完再猜。
+ *
+ * 纪律：
+ * - 实现方必须是**非阻塞、不抛**的（在内核 run 协程里同步调用；抛异常会打断生成）；
+ * - 只上报时序事实（turn/step/finish），**不得**在这里做业务（落库 / UI）——那是端口的事；
+ * - 默认 [None] = 零成本（JVM 内联空实现，回归测试不受影响）。
+ */
+interface AgentLoopListener {
+
+    /** 回合开始（当前一轮 = 1；保留参数以便将来多回合驱动）。 */
+    fun onTurnStart(turn: Int) {}
+
+    /** 一步开始（step 从 1 起，单调）。 */
+    fun onStepStart(turn: Int, step: Int) {}
+
+    /** 一步结束（模型响应 + 工具批都已落定）。 */
+    fun onStepEnd(turn: Int, step: Int) {}
+
+    /** 本步发起了工具批（count = 调用数），收口判定前上报。 */
+    fun onTools(turn: Int, step: Int, count: Int) {}
+
+    /** 回合正常收口（取消/失败不进这里：内核在 finish 里统一收尾）。 */
+    fun onCompleted(result: AgentRunResult) {}
+
+    companion object {
+        /** 无监听（默认）。 */
+        val None: AgentLoopListener = object : AgentLoopListener {}
+    }
+}

@@ -1,4 +1,4 @@
-﻿# MineChat 架构权威文档
+# MineChat 架构权威文档
 
 > 本文件 = 架构 / 模块边界 / 依赖方向 / 包结构的**唯一权威详版**（原根 CLAUDE.md §2 + §3 + §10 拆出，2026-09-22）。
 > 根 `CLAUDE.md` 只留铁律摘要；改架构 / 加模块 / 动依赖 / 建包前先读本文件。
@@ -83,6 +83,7 @@ core:repository ──→ core:domain            （实现接口）
 core:network ──→ core:model + core:domain  （实现接口 + 用模型）
 core:session ──→ core:model + core:domain  （实现会话日志：写口/读口；Kotlin JVM 零 Android，见 §12）
 core:agent ──→ core:model + core:domain + core:session （主循环状态机 + 端口；纯 JVM，见 §13）
+core:kernel ──→ core:model + core:domain + core:session + core:agent （run 级调度壳：会话串行/跨会话并行/取消/observe；纯 JVM，见 §14）
 core:tools ──→ core:model + core:domain    （实现接口 + 用模型：MCP/本地工具引擎）
 core:knowledge ──→ core:model + core:domain （实现知识库两接口；Room 独立桶 knowledge.db 自持，不碰主库）
 core:workenv ──→ core:model + core:domain （实现工作环境接口：WorkEnv/WorkEnvFile 已落地 + LinuxEnv M2 T14 落地；存储 = filesDir/workenv 目录树即真相，无 Room、不碰主库）
@@ -278,7 +279,7 @@ core/repository/src/main/java/com/mine/minechat/core/repository/
 
 ## 6. 包结构：横向共享（`core:model` / `core:designsystem`）
 
-> `core` 拆 **17 个子模块**（数量以 `settings.gradle.kts` 为准，防漂移）：`model`（领域模型）、`domain`（业务 + 接口，见 §4）、`session`（会话事件日志，M0，见 §12）、`agent`（Agent 主循环，M1，见 §13）、`database` / `datastore` / `network`（数据叶子，见 §5）、`tools`（工具引擎：MCP + 本地工具）、`knowledge`（知识库引擎，见 §7）、`workenv`（AI 工作环境引擎，见 §9）、`memory`（记忆引擎）、`backup`（数据备份引擎，消费面 = feature:datamanage）、`renderengine`（渲染引擎，见 §8）、`highlight`（代码语法高亮，自研轻量引擎，历史溯源见其 NOTICE.md）、`repository`（实现汇聚，见 §5.4）、`designsystem`（设计系统）。
+> `core` 拆 **17 个子模块**（数量以 `settings.gradle.kts` 为准，防漂移）：`model`（领域模型）、`domain`（业务 + 接口，见 §4）、`session`（会话事件日志，M0，见 §12）、`agent`（Agent 主循环，M1，见 §13）、`kernel`（运行调度壳，P1，见 §14）、`database` / `datastore` / `network`（数据叶子，见 §5）、`tools`（工具引擎：MCP + 本地工具）、`knowledge`（知识库引擎，见 §7）、`workenv`（AI 工作环境引擎，见 §9）、`memory`（记忆引擎）、`backup`（数据备份引擎，消费面 = feature:datamanage）、`renderengine`（渲染引擎，见 §8）、`highlight`（代码语法高亮，自研轻量引擎，历史溯源见其 NOTICE.md）、`repository`（实现汇聚，见 §5.4）、`designsystem`（设计系统）。
 
 ### 6.1 `core:model` — 领域模型（纯 Kotlin · java-library，零 Android 依赖）
 
@@ -416,4 +417,17 @@ core/workenv/src/main/java/com/mine/minechat/core/workenv/
 - **`AgentPorts`**（五个方法）：`assemble`（ST 管线/压缩）、`request`（网络+流）、`executeTools`、`finish`（落库）。
   - **纪律**：实现方不得在 `request` 内自行落事件——事件统一由循环发，否则重放会重复步。
 - **迁移状态（2026-11-01）**：循环库已落地并单测（10 例）；**生产路径已切换**——`ChatGenerationRunner` 降为适配层（`ChatAgentPorts` 实现五端口），`HeadlessTurnRunner` 经同一条 runner 自动走新循环。**steer 的 UI 入口尚未接**（`AgentLoop.offer` 已有，宿主/输入栏待接线）。
+
+---
+
+## 14. `core:kernel`（运行调度壳 · P1）
+
+> 2026-11-02 新建（T1.2）。目的 = 把「谁拥有时间轴」从 feature 收归内核：一次运行的**提交 / 排队 / 取消 / 状态**由内核持有，循环由消费者经 `LoopFactory` 注入（内核不认识任何业务端口）。权威方案 = `design/功能/Agent内核/方案.md` §7。
+
+- **形态**：Kotlin JVM `java-library`，依赖 `core:model` + `core:domain` + `core:session` + `core:agent`，零 Android / 零 Room。
+- **`KernelApi<I>`**：`submit(RunRequest)→RunId`（**不返回 Future/句柄**）、`cancel(runId)`、`cancelSession(sid)`、`observe(sid): StateFlow<SessionView>`、`await(runId)`、`inboxFor(sid)`、`runs()`。
+- **`AgentKernel<I>`**：同会话 FIFO 串行（不合并、不拒绝）、跨会话并行；取消两态（在飞 cancel job / 排队摘除）；状态迁移 `synchronized`，执行跑注入 `scope`；`SessionView` 是 UI/排障唯一读口（conflate）。
+- **`RunSource`**：`USER / SCHEDULE / JOB / SUBAGENT / EXTERNAL` —— 「谁叫醒的」是一等事实，唤醒源统一后不再伪造用户消息。
+- **turn/step 可见（T1.5，2026-11-02）**：`AgentLoop` 经 `AgentLoopListener` 在回合/步边界上报，内核把 `activeTurn/activeStep` 写进 `SessionView` 与 `RunRecord`；这是 P2 落盘 in-flight 轮次的唯一数据源。
+- **已知边界**：运行态未落盘（P2）、四闸未开（P3）、per-agent 工具作用域未开（P4）、UI 尚未消费 `observe`（P6）。
 

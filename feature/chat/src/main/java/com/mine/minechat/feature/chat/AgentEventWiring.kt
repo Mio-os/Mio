@@ -1,10 +1,9 @@
 package com.mine.minechat.feature.chat
 
-import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.tool.AgentEvent
 import com.mine.minechat.core.domain.tool.AgentEventBus
+import com.mine.minechat.core.kernel.RunSource
 import com.mine.minechat.core.model.ChatMessagePart
-import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -13,17 +12,19 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * 事件喂回接线（T6 事件喂回 v2，进程级单例）——对齐 DSH 语义：
- *  - 子代理/后台完成事件先进**按会话的待投队列**（合并窗口 2s，同批按完成顺序合并成一条通知）；
- *  - 目标会话**空闲**（当前轮已结束、无在飞生成、草稿空）→ 一次性 drain 成**一条 user 通知**并拉起一轮；
- *  - 忙（思考/流式中）**不打断**，事件留在队列，等会话空闲时再 drain（=「循环结束后一起插入」）；
- *  - 非当前会话的事件 → 落该会话的 user 消息持久排队（打开即可见）。
- * 只走显式消息，零协议改动；队列只在内存（进程死即失，DSH 同款无持久父邮箱）。
+ * 事件喂回接线（T6 / T1.6 收口）：后台作业与子代理终局 → **合并窗口后交内核**。
+ *
+ * 与 v2 的差别：
+ *  - 不再「当前会话可见且空闲才拉起，否则只落 user 行排队」——后者会让非当前会话收到一条
+ *    永不生成的 dangling user 消息；现在统一 `kernel.submit(source=JOB|SUBAGENT)`，内核按会话排队，
+ *    目标会话无论是否在屏都真实跑一轮；
+ *  - 不再复用 UI 发送链路（草稿/乐观气泡/选中态全部无关）。
+ *
+ * 合并窗口（2s）：同批完成事件合成**一条**消息再投，避免每个子代理各起一轮。
  */
 internal class AgentEventWiring(
-    private val host: ChatGenerationHost,
     private val bus: AgentEventBus,
-    private val messages: MessageRepository,
+    private val programmatic: ChatProgrammaticTurns,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val pending = mutableMapOf<String, MutableList<AgentEvent>>()
@@ -36,45 +37,33 @@ internal class AgentEventWiring(
                 scheduleFlush()
             }
         }
-        scope.launch {
-            host.uiState.collect { state -> drain(state) }
-        }
     }
 
-    /** 合并窗口：2s 内到达的同批事件一起投。 */
     private fun scheduleFlush() {
         if (flushJob?.isActive == true) return
         flushJob = scope.launch {
             delay(MERGE_WINDOW_MS)
             flushJob = null
-            drain(host.uiState.value)
+            drain()
         }
     }
 
-    private fun drain(state: ChatUiState) {
-        val current = state.sessionId
-        val busy = state.generating || state.awaitingFirstToken
-        val currentEvents = synchronized(pending) { pending[current]?.toList() }.orEmpty()
-        if (currentEvents.isNotEmpty() && !busy && state.draft.isBlank()) {
-            synchronized(pending) { pending.remove(current) }
-            host.sendProgrammatic(merge(currentEvents))
+    private fun drain() {
+        val batch = synchronized(pending) {
+            pending.toMap().also { pending.clear() }
         }
-        // 非当前会话：落库排队（下次打开可见；不打断任何生成）
-        val others = synchronized(pending) {
-            pending.keys.filter { it != current }.associateWith { key -> pending.remove(key)!!.toList() }
-        }
-        others.forEach { (sessionId, events) ->
-            scope.launch {
-                runCatching {
-                    val tail = messages.getTimeline(sessionId).messages.lastOrNull()?.id
-                    messages.appendUser(
-                        sessionId = sessionId,
-                        id = UUID.randomUUID().toString(),
-                        parts = listOf(ChatMessagePart.Text(merge(events))),
-                        parentId = tail,
-                    )
-                }
+        batch.forEach { (sessionId, events) ->
+            // 同批只要有子代理报告就按 SUBAGENT 归因（子代理是更具体的唤醒源）
+            val source = if (events.any { it.source == AgentEvent.Source.SUBAGENT }) {
+                RunSource.SUBAGENT
+            } else {
+                RunSource.JOB
             }
+            programmatic.submit(
+                sessionId = sessionId,
+                parts = listOf(ChatMessagePart.Text(merge(events))),
+                source = source,
+            )
         }
     }
 
