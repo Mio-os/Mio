@@ -3,6 +3,7 @@ package com.mine.minechat.core.network.voice
 import com.mine.minechat.core.domain.repository.TtsRepository
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
+import com.mine.minechat.core.model.VoiceProtocol
 import com.mine.minechat.core.network.http.HttpClients
 import com.mine.minechat.core.network.transport.Auth
 import com.mine.minechat.core.network.transport.Endpoint
@@ -11,11 +12,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.util.Base64
 
 /**
  * 语音合成客户端实现——**L1 配置级协议族**（OpenAI 兼容 `POST {base}/audio/speech`）。
@@ -58,29 +65,45 @@ class TtsRepositoryImpl(
         voice: String,
         text: String,
         responseFormat: String,
+        protocol: VoiceProtocol,
     ): ByteArray = withContext(Dispatchers.IO) {
         require(text.isNotBlank()) { "待合成文本为空" }
-        // 语音目前只有 OpenAI 兼容一种协议族。Claude/Gemini 提供商没有 TTS 端点，
-        // 显式拒绝而不是拿默认地址乱打——报错要能让人知道该去哪配。
+        // 语音协议族只有 OpenAI 形态的鉴权与端点约定（OpenAI 兼容与 MiMo 同走 Bearer + JSON）。
+        // Claude/Gemini 提供商没有 TTS 端点，显式拒绝而不是拿默认地址乱打——报错要能让人知道该去哪配。
         if (provider.type != ProviderType.OpenAI) {
             error("语音合成目前仅支持 OpenAI 兼容提供商（当前：${provider.type.name}）")
         }
-        postAudio(
-            // 端点走 provider.path（语音配置自带 effectivePath，默认 /audio/speech）；
-            // 不再硬编码路径——否则用户在语音配置里改 path 会被这里静默无视。
-            url = Endpoint.baseUrl(provider) + Endpoint.path(provider),
-            provider = provider,
-            payload = buildTtsBody(modelName, voice, text, responseFormat),
-        )
+        when (protocol) {
+            VoiceProtocol.OpenAICompat -> postAudio(
+                // 端点走 provider.path（语音配置自带 effectivePath，默认 /audio/speech）；
+                // 不再硬编码路径——否则用户在语音配置里改 path 会被这里静默无视。
+                url = Endpoint.baseUrl(provider) + Endpoint.path(provider),
+                provider = provider,
+                payload = buildTtsBody(modelName, voice, text, responseFormat),
+            )
+
+            VoiceProtocol.MiMo -> postAudio(
+                url = Endpoint.baseUrl(provider) + Endpoint.path(provider),
+                provider = provider,
+                payload = buildMiMoTtsBody(modelName, voice, text, responseFormat),
+                decode = ::parseMiMoTtsAudio,
+            )
+        }
     }
 
     /**
-     * 执行 POST 并取回**音频字节**（非 JSON 响应）。
+     * 执行 POST 并取回**音频字节**。
      *
-     * 与其它能力的 `post()` 差别只在「不解析 JSON」，故**没有**为它单独抽公共件：
-     * 三行取值（`body.bytes()` + 判空）放进 codec 只会多一层没有第二个消费方的间接。
+     * [decode] 缺省 = **二进制直返**（OpenAI 兼容形态，恒等）；MiMo 传 JSON base64 解码。
+     * 与其它能力的 `post()` 差别只在响应载体，故**没有**为它单独抽公共件：
+     * 判错与非 2xx 的处理两族一致（先读文本再吐人话），差异收敛在最后一行取字节。
      */
-    private fun postAudio(url: String, provider: Provider, payload: JsonObject): ByteArray =
+    private fun postAudio(
+        url: String,
+        provider: Provider,
+        payload: JsonObject,
+        decode: (ByteArray) -> ByteArray = { it },
+    ): ByteArray =
         client.newCall(
             Request.Builder()
                 .url(url)
@@ -94,7 +117,7 @@ class TtsRepositoryImpl(
                 val detail = response.body?.string().orEmpty().take(400)
                 error("${HttpFailure.message(response.code)}｜语音合成：$detail")
             }
-            val bytes = response.body?.bytes() ?: ByteArray(0)
+            val bytes = decode(response.body?.bytes() ?: ByteArray(0))
             if (bytes.isEmpty()) error("语音合成返回空音频（检查模型名与音色是否被该服务支持）")
             bytes
         }
@@ -120,4 +143,58 @@ internal fun buildTtsBody(
     put("input", text)
     if (voice.isNotBlank()) put("voice", voice)
     put("response_format", responseFormat)
+}
+
+/**
+ * MiMo TTS 请求体纯函数（JVM 可测）：`chat/completions` 形态——
+ * 待合成文本 = 一条 `role: user` 的 message，音色/容器收进顶层 `audio` 键
+ * （官方 Python SDK 同款：`audio: {format, voice}`，预置音色 mimo_default / Mia / Chloe…）。
+ *
+ * [voice] 为空时**省略 voice 键**（与 [buildTtsBody] 同口径：空串会被当「查找名为空串的音色」）。
+ * 不带 stream（非流式整段取回，本层无播放层不消分片）。
+ */
+internal fun buildMiMoTtsBody(
+    modelName: String,
+    voice: String,
+    text: String,
+    responseFormat: String,
+): JsonObject = buildJsonObject {
+    put("model", modelName)
+    put(
+        "messages",
+        buildJsonArray {
+            add(
+                buildJsonObject {
+                    put("role", "user")
+                    put("content", text)
+                },
+            )
+        },
+    )
+    put(
+        "audio",
+        buildJsonObject {
+            put("format", responseFormat)
+            if (voice.isNotBlank()) put("voice", voice)
+        },
+    )
+}
+
+/**
+ * MiMo TTS 响应解析纯函数（JVM 可测）：`choices[0].message.audio.data` = base64 音频。
+ *
+ * JSON 而非二进制直返——发到 OpenAI 兼容端点的响应形状不会有这层结构，故缺键 = 可读错误
+ * （报「检查协议与服务是否匹配」，而不是把 JSON 当音频塞给播放层）。
+ */
+internal fun parseMiMoTtsAudio(raw: ByteArray): ByteArray {
+    val root = runCatching {
+        Json { ignoreUnknownKeys = true }.parseToJsonElement(String(raw)).jsonObject
+    }.getOrElse { error("MiMo 语音合成响应不是 JSON（检查该服务的端点与协议是否匹配）") }
+    val data = runCatching {
+        root["choices"]!!.jsonArray[0].jsonObject["message"]!!
+            .jsonObject["audio"]!!.jsonObject["data"]!!.jsonPrimitive.content
+    }.getOrElse { error("MiMo 语音合成响应缺音频字段（choices[0].message.audio.data）") }
+    return runCatching { Base64.getDecoder().decode(data) }.getOrElse {
+        error("MiMo 语音合成的音频不是合法 base64（响应可能被网关截断）")
+    }
 }

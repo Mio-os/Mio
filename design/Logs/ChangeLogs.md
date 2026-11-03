@@ -1,3 +1,15 @@
+## 2026-11-04 · 新：TTS 双协议——OpenAI 兼容 + 小米 MiMo（chat/completions 形态），新建 TTS 与 ASR 同款先弹协议层
+
+- **用户令**：TTS 不再只有一条 OpenAI 兼容路；做**标准 OpenAI 格式**的 TTS，厂商来适配我们——不做前向兼容包袱。新建 TTS 出两个选项：OpenAI 兼容 / 小米 MiMo。
+- **协议表**：`VoiceProtocol.MiMo` 补 TTS 方向（官方文档确认 `mimo-v2.5-tts` 系）：`defaultTtsPath = /chat/completions`；新增 `defaultTtsFormat` 字段（OpenAI 兼容 mp3 / MiMo wav——非流式容器只支持 wav）。`supports(TTS)` 即自动成立 ⇒ **UI 零改动**：新建 TTS 自动弹协议层（弹层触发条件本来就是「该方向协议 > 1」）。
+- **报文**：MiMo TTS 与其 ASR 同走 chat/completions——请求 `messages[0](role=user)=待合成文本` + 顶层 `audio {format, voice}`（预置音色 mimo_default/Mia/Chloe…，voice 空省键）；响应 `choices[0].message.audio.data` base64。**标准形态照抄官方文档，零兼容开关**。
+- **改动面**：`TtsRepository` 接口 + `protocol` 参数（SpeechService 透传 `profile.protocol`）；`TtsRepositoryImpl` 按协议分派（`buildMiMoTtsBody`/`parseMiMoTtsAudio` 纯函数，响应非 JSON/缺键/坏 base64 全给可读错误，不把 JSON 当音频）；`VoiceProfilesRepositoryImpl` format 空值回落改按协议默认（不再全局 mp3）。
+- **测试**：`:core:network` 新增 `MiMoTtsTest` 7 例（chat 形态钉死：input/response_format 键不得出现 / voice 空省键 / base64 解码 / 三类可读错误 / 两协议默认格式各归各）；`:feature:voice` 协议两步流 4 例拆 `VoiceViewModelProtocolTest`（含 TTS/ASR 两侧 MiMo 默认地址路径落库），主测试文件 TTS 建流程统一补协议一步；`:core:repository` 语音 8 例全绿。
+- **验证**：`:app:compileDebugKotlin` + `:core:network` + `:feature:voice` + `:core:repository` + `lineGate` 全绿（测试文件 320→拆件守硬门）。**未出包**。
+- **文档**：`design/docs/语音配置实现.md` capability_config 节补 TTS 双协议口径；FILETREE 同步（TtsRepository/TtsRepositoryImpl/TtsBodyTest+MiMoTtsTest/VoiceViewModelTest 拆件）。
+
+
+
 ## 2026-11-04 · 新：语音输入可感知反馈——起手震动 + 胶囊声纹曲线（波形 = 绕中线对称平滑曲线，用户拍板非条形图）
 
 - **回归点**：开工前全量提交 `643c2fe3`（checkpoint），工作区干净后动工。

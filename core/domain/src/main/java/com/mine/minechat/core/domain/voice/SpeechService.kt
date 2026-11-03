@@ -117,6 +117,8 @@ class SpeechService(
             voice = profile.voice,
             text = text,
             responseFormat = profile.format,
+            // 协议族决定报文形态（四键 JSON 直返 vs chat/completions + base64 响应），必须透传
+            protocol = profile.protocol,
         )
         if (cache != null && key != null) cache.write(key, audio)
         return audio

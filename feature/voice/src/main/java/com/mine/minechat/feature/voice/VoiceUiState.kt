@@ -7,7 +7,7 @@ import com.mine.minechat.core.model.VoiceProtocol
 /**
  * 新建流程的两步状态（用户令 2026-10-31：**点加号 = 先出底部弹层选协议，选完再输名称**）。
  *
- * - [Protocol]：底部协议选择弹层（仅该方向协议多于一个时出现——ASR 两项、TTS 一项直接跳过）；
+ * - [Protocol]：底部协议选择弹层（该方向协议多于一个时出现——TTS/ASR 各两项）；
  * - [Name]：名称输入弹窗（此时协议已定，创建即定型）。
  */
 enum class VoiceCreateStage { None, Protocol, Name }
@@ -20,8 +20,8 @@ enum class VoiceCreateStage { None, Protocol, Name }
  * ## 新建两步：先协议、后名称
  *
  * 点加号 → 底部弹层选协议（[createStage] = [VoiceCreateStage.Protocol]）→ 名称弹窗
- * （[VoiceCreateStage.Name]）。定向单协议（TTS）时跳过第一步直接问名称。
- * 其余字段（模型/服务地址/密钥）全部进详情页再配。
+ * （[VoiceCreateStage.Name]）。2026-11-04 起 TTS 也有两协议（OpenAI 兼容 + 小米 MiMo），
+ * 两方向同款两步流。其余字段（模型/服务地址/密钥）全部进详情页再配。
  *
  * ## 为什么两份列表
  *

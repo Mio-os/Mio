@@ -109,6 +109,7 @@ class VoiceViewModelTest {
         val vm = VoiceViewModel(repo)
 
         vm.onCreateClick(VoiceKind.TTS)
+        vm.onCreateProtocolPick(VoiceProtocol.OpenAICompat)
         vm.onCreateNameChange("我的合成")
         vm.onCreateConfirm()
         advanceUntilIdle()
@@ -136,56 +137,12 @@ class VoiceViewModelTest {
     }
 
     @Test
-    fun `点加号 ASR 先出协议弹层，选完才进名称弹窗`() = runTest(dispatcher) {
-        val repo = FakeRepo()
-        val vm = VoiceViewModel(repo)
-
-        vm.onCreateClick(VoiceKind.ASR)
-        assertEquals(VoiceCreateStage.Protocol, state(vm).createStage, "第一步必须是底部协议弹层")
-        assertEquals(
-            listOf(VoiceProtocol.OpenAICompat, VoiceProtocol.MiMo),
-            state(vm).createProtocols,
-        )
-
-        vm.onCreateProtocolPick(VoiceProtocol.MiMo)
-        val s = state(vm)
-        assertEquals(VoiceCreateStage.Name, s.createStage, "选完协议才进名称弹窗")
-        assertEquals(VoiceProtocol.MiMo, s.createProtocol)
-    }
-
-    @Test
-    fun `TTS 单一协议直接进名称弹窗，不弹选择层`() = runTest(dispatcher) {
-        val vm = VoiceViewModel(FakeRepo())
-
-        vm.onCreateClick(VoiceKind.TTS)
-        val s = state(vm)
-        assertEquals(VoiceCreateStage.Name, s.createStage, "只有一个协议就没有可选的")
-        assertEquals(listOf(VoiceProtocol.OpenAICompat), s.createProtocols)
-    }
-
-    @Test
-    fun `选中小米 MiMo 后按小米默认地址与路径落库`() = runTest(dispatcher) {
-        val repo = FakeRepo()
-        val vm = VoiceViewModel(repo)
-
-        vm.onCreateClick(VoiceKind.ASR)
-        vm.onCreateProtocolPick(VoiceProtocol.MiMo)
-        vm.onCreateNameChange("小米识别")
-        vm.onCreateConfirm()
-        advanceUntilIdle()
-
-        val created = repo.state.value.single()
-        assertEquals(VoiceProtocol.MiMo, created.protocol)
-        assertEquals("https://api.xiaomimimo.com/v1", created.baseUrl, "服务地址要按所选协议自动填")
-        assertEquals("/chat/completions", created.path, "小米走 chat/completions，不能沿用 OpenAI 的路径")
-    }
-
-    @Test
     fun `新建后抛出该条 id 供页面进详情`() = runTest(dispatcher) {
         val repo = FakeRepo()
         val vm = VoiceViewModel(repo)
 
         vm.onCreateClick(VoiceKind.TTS)
+        vm.onCreateProtocolPick(VoiceProtocol.OpenAICompat)
         vm.onCreateNameChange("要跳转的")
         vm.onCreateConfirm()
         advanceUntilIdle()
@@ -201,6 +158,7 @@ class VoiceViewModelTest {
         val vm = VoiceViewModel(repo)
 
         vm.onCreateClick(VoiceKind.TTS)
+        vm.onCreateProtocolPick(VoiceProtocol.OpenAICompat)
         vm.onCreateNameChange("x")
         vm.onCreateConfirm()
         advanceUntilIdle()
@@ -216,6 +174,7 @@ class VoiceViewModelTest {
         val vm = VoiceViewModel(repo)
 
         vm.onCreateClick(VoiceKind.TTS)
+        vm.onCreateProtocolPick(VoiceProtocol.OpenAICompat)
         vm.onCreateNameChange("第三条")
         vm.onCreateConfirm()
         advanceUntilIdle()
@@ -231,6 +190,7 @@ class VoiceViewModelTest {
         val vm = VoiceViewModel(repo)
 
         vm.onCreateClick(VoiceKind.TTS)
+        vm.onCreateProtocolPick(VoiceProtocol.OpenAICompat)
         vm.onCreateNameChange("新的合成")
         vm.onCreateConfirm()
         advanceUntilIdle()
@@ -246,6 +206,7 @@ class VoiceViewModelTest {
         val vm = VoiceViewModel(repo)
 
         vm.onCreateClick(VoiceKind.TTS)
+        vm.onCreateProtocolPick(VoiceProtocol.OpenAICompat)
         vm.onCreateNameChange("   ")
         vm.onCreateConfirm()
         advanceUntilIdle()

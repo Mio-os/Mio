@@ -46,7 +46,7 @@ fun VoiceScreen(
     )
 
     when (state.createStage) {
-        // 第一步：底部弹层选协议（ASR 两项；TTS 单协议时 VM 直接跳第二步）
+        // 第一步：底部弹层选协议（TTS/ASR 各两项；单协议方向 VM 会直接跳第二步）
         VoiceCreateStage.Protocol -> VoiceProtocolSheet(
             protocols = state.createProtocols,
             selected = state.createProtocol,

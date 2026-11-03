@@ -28,6 +28,8 @@ enum class VoiceProtocol(
     val defaultTtsBaseUrl: String,
     /** 该协议下 ASR 的默认基址。 */
     val defaultAsrBaseUrl: String,
+    /** 该协议下 TTS 的默认音频格式（各协议服务端容器支持不同：OpenAI 兼容 mp3 / MiMo wav）。 */
+    val defaultTtsFormat: String = "mp3",
 ) {
     /**
      * OpenAI 兼容族：`/audio/speech`（JSON）+ `/audio/transcriptions`（multipart）。
@@ -42,25 +44,27 @@ enum class VoiceProtocol(
     ),
 
     /**
-     * 小米 MiMo：走 **chat/completions**，音频以 base64 data URL 塞进多模态 content。
+     * 小米 MiMo：两方向都走 **chat/completions**，音频以 base64 data URL 塞进多模态 content。
      *
-     * 与 OpenAI 兼容的实质差异（不是换个路径就行的）：
+     * ASR 与 OpenAI 兼容的实质差异（不是换个路径就行的）：
      * - 载体：JSON + base64，**不是 multipart**；
      * - 音频位置：`messages[0].content[].input_audio.data`；
      * - 语种：`asr_options.language`（顶层），取值 `auto` / `zh` / `en`；
      * - 仅支持 **wav / mp3**，且 Base64 后 ≤ 10MB。
      *
-     * 当前该族只有 ASR（`mimo-v2.5-asr`）；TTS 未确认，故 TTS 默认路径留空。
-     *
-     * 枚举名 = 协议族名 `MiMo`（存储值，不绑「小米」厂商——以后其他厂商的
-     * MiMo 形态同族复用）；界面显示名走 [label]「小米 MiMo」，两者独立。
+     * TTS（2026-11-04 官方文档确认，`mimo-v2.5-tts` 系）：同一条 chat/completions——
+     * 请求 = `messages[0](role=user)=待合成文本` + `audio: {format, voice}`（voice 为预置
+     * 音色：mimo_default / Mia / Chloe / Milo / Dean…，留空省略键走服务端默认）；
+     * 响应 = `choices[0].message.audio.data`（base64 WAV，**JSON 不是二进制直返**）；
+     * 非流式容器只支持 **wav**（pcm16 是流式拼接用），故 [defaultTtsFormat] = wav。
      */
     MiMo(
         label = "小米 MiMo",
-        defaultTtsPath = "",
+        defaultTtsPath = "/chat/completions",
         defaultAsrPath = "/chat/completions",
         defaultTtsBaseUrl = "https://api.xiaomimimo.com/v1",
         defaultAsrBaseUrl = "https://api.xiaomimimo.com/v1",
+        defaultTtsFormat = "wav",
     ),
     ;
 

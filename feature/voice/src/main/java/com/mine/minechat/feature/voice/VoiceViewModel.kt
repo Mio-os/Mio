@@ -96,7 +96,8 @@ class VoiceViewModel(
 
     fun onCreateClick(kind: VoiceKind) {
         val usable = VoiceProtocol.entries.filter { it.supports(kind) }
-        // 只有一个协议（TTS）就没有可选的，直接进名称弹窗——摆一条单选弹层只会空转一次点击
+        // 该方向只有一个协议就没有可选的，直接进名称弹窗——摆一条单选弹层只会空转一次点击
+        // （当前 TTS/ASR 都是两协议，均先弹协议层）
         page = PageState(
             createStage = if (usable.size > 1) VoiceCreateStage.Protocol else VoiceCreateStage.Name,
             createKind = kind,

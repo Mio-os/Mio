@@ -135,7 +135,8 @@ class VoiceProfilesRepositoryImpl(
             path = config.path,
             model = wireId,
             voice = config.voice,
-            format = config.format.ifBlank { VoiceProfile.DEFAULT_FORMAT },
+            // 格式空值回落按协议默认（OpenAI 兼容 mp3 / MiMo wav）而非全局常量——MiMo 不吃 mp3
+            format = config.format.ifBlank { config.protocolOrDefault().defaultTtsFormat },
             maxCharsPerSegment = config.maxCharsPerSegment
                 .takeIf { it > 0 } ?: VoiceProfile.DEFAULT_MAX_CHARS_PER_SEGMENT,
             enabled = enabled,
