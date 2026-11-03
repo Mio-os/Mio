@@ -20,9 +20,11 @@ class KernelApiTest {
         val gate = CompletableDeferred<Unit>()
         var requests = 0
         val sources = mutableListOf<RunSource>()
+        lateinit var listener: AgentLoopListener
         override suspend fun execute(request: TurnRequest, listener: AgentLoopListener) {
             requests++
             sources += request.source
+            this.listener = listener
             listener.onTurnStart(1)
             listener.onStepStart(1, 1)
             gate.await()
@@ -175,5 +177,50 @@ class KernelApiTest {
         val kernel = AgentKernel(backgroundScope)
         val e = runCatching { kernel.submit(send("s1")) }.exceptionOrNull()
         assertTrue(e is IllegalStateException && e.message!!.contains("TurnExecutor not configured"))
+    }
+
+    /** P6：在飞轮相位真相——建（等首字）→ 首字熄 → 工具轮回填亮轮间 → 首字再熄 → run 终局清。 */
+    @Test
+    fun `liveFor 轮相位随事实翻转且随 run 终局清空`() = runTest {
+        val gate = GateExecutor()
+        val kernel = kernel(backgroundScope, gate)
+
+        kernel.submit(send("s1"))
+        runCurrent()
+
+        val live = kernel.liveFor("s1")
+        assertEquals(true, live.value?.awaitingFirstToken, "开跑即等首字")
+        assertEquals(null, live.value?.replyId, "Send 不带 replyId = null")
+
+        gate.listener.onFirstToken()
+        assertEquals(false, live.value?.awaitingFirstToken, "首字到达熄灭")
+
+        gate.listener.onRoundAwaiting()
+        assertEquals(true, live.value?.awaitingRound, "工具批回填亮轮间")
+
+        gate.listener.onFirstToken()
+        assertEquals(false, live.value?.awaitingRound, "下一轮首字熄灭轮间")
+
+        gate.listener.onNodeStarted("抽取要点")
+        assertEquals("抽取要点", live.value?.flowNode, "节点进度是内核事实")
+
+        gate.gate.complete(Unit)
+        runCurrent()
+        assertEquals(null, live.value, "run 终局在飞态清空")
+    }
+
+    /** P6：请求带的 replyId（UI 气泡锚）落进在飞态；终局清。 */
+    @Test
+    fun `liveFor 携带请求的 replyId 气泡锚`() = runTest {
+        val gate = GateExecutor()
+        val kernel = kernel(backgroundScope, gate)
+
+        kernel.submit(TurnRequest.Send("s1", listOf(ChatMessagePart.Text("hi")), replyId = "r-123"))
+        runCurrent()
+        assertEquals("r-123", kernel.liveFor("s1").value?.replyId)
+
+        gate.gate.complete(Unit)
+        runCurrent()
+        assertEquals(null, kernel.liveFor("s1").value)
     }
 }

@@ -243,27 +243,10 @@ internal class ChatGenerationHost(
         regenerate = ::onRegenerate,
     )
     /**
-     * 对外 UI 状态 = 基底 ⊕ 当前显示会话的在飞生成（[ChatLiveGeneration.withLive]；无 live 时保持列表引用
-     * 同一性）。`generating` / `awaitingFirstToken` 只在此派生，**任何地方不得直写**。
+     * #64 P6：对外 UI 状态 = **纯派生投影**（实现在 [ChatUiStateProjection]）——
+     * 基底 ⊕ 表现在飞（内容/气泡身份）⊕ 内核状态（generating/轮相位/节点进度），任何字段不得直写。
      */
-    /** P10-1：generating 真相源 = 内核会话态（RUNNING）——随当前显示会话 flatMapLatest；_live 只管流式渲染。 */
-    private val kernelGenerating: kotlinx.coroutines.flow.StateFlow<Boolean> =
-        _uiState.map { it.sessionId }.distinctUntilChanged().flatMapLatest { sid ->
-            if (sid.isNullOrBlank()) kotlinx.coroutines.flow.flowOf(false)
-            else turnKernel.observe(sid).map { it.state == com.mine.minechat.core.kernel.SessionState.RUNNING }
-        }.stateIn(scope, SharingStarted.Eagerly, false)
-    val uiState: StateFlow<ChatUiState> = combine(_uiState, _live, kernelGenerating) { base, live, generating ->
-        val current = live.liveFor(base.sessionId)
-        base.copy(
-            // 插话临时气泡 = 送达前的预览（本轮收口后作为新用户消息发出、真行顶掉）
-            messages = base.messages.withLive(current) +
-                if (current == null) emptyList() else base.pendingSteers,
-            // P10-1：generating 从 kernel.observe 派生（唯一真相）；不再读 _live 非空
-            generating = generating,
-            awaitingFirstToken = current?.awaitingFirstToken == true,
-            awaitingRound = current?.awaitingRound == true, flowNode = current?.flowNode, // #65 M2 节点进度（只在飞时非空）
-        )
-    }.stateIn(scope, SharingStarted.Eagerly, _uiState.value)
+    val uiState: StateFlow<ChatUiState> = uiStateProjection(scope, _uiState, _live, turnKernel)
     /** 会话维度滚动位置记忆（与 sessionDrafts 同域）：跨 Home 真换页存活，**且落盘跨进程存活**（Phase 3）。 */
     val sessionScrolls: SavedScrollStore get() = sessions.sessionScrolls
     init {

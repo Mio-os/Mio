@@ -43,8 +43,9 @@ internal suspend fun ChatGenerationRunner.generateWithWriter(
             sessionConfig = sessionConfig,
             history = history,
             userInput = userInput,
-            onFirstToken = { writer.markFirstToken(replyId) },
-            onRoundAwaiting = { writer.markRoundAwaiting(replyId) },
+            // P6：轮相位事实经 listener 报内核（KernelLive）——这里不再写 writer 状态账
+            onFirstToken = { },
+            onRoundAwaiting = { },
             persist = { p, usedModelId, usage, lastUsage, stats, startedAt, finishedAt ->
                 if (!persisted) {
                     persisted = true

@@ -1,3 +1,13 @@
+## 2026-11-03 · #64 P6 落地：UI 降级为投影——轮相位状态上提内核，ChatUiState 变纯派生
+
+- **内核新增在飞轮相位单一真相**：`KernelLive`（runId/replyId/awaitingFirstToken/awaitingRound/flowNode）+ `KernelLiveRegistry`（start/end/forget/update——迟到收尾只清自己那条，不误伤后继 run）+ `kernel.liveFor(sid)`；`TurnRequest.replyId` 上接口，内核在飞态据此关联 UI 气泡锚。**刻意不含** parts 内容（表现层事件累积+#10 合并窗）与气泡身份（replacedId/swipeGroupId）——内核只管「跑到哪个相位」。
+- **事实通道**：`AgentLoopListener` 增 `onFirstToken()/onRoundAwaiting()`（与 Ports 同名回调并存：消费方契约口 vs 内核事实口）；`ChatAgentPorts` 在 markStreamStarted/executeTools 同步上报；RunProgress 翻转 KernelLive（节点进度同住内核）。
+- **ChatUiState 变纯派生**：派生实现拆出 `ChatUiStateProjection.kt`（基底 ⊕ 表现在飞 ⊕ 内核状态，任何字段不得直写）；等首字派生式 = `表现在飞在 && 内核未报首字`——提交前最长 60s 压缩窗也算等。
+- **writer 卸状态账**：LiveGeneration 删三旗、markFirstToken/markRoundAwaiting/updateFlowNode 删除；投影层 NodeStarted 消费删除（进度是内核事实）；MessageList 转圈条件补 `flowNode != null`。**知情项**：FLOW 的等首字现于首节点首 delta 熄灭（旧 = 全程亮），节点进度行接管显示，视觉等价。
+- **门卫边界（知情入档）**：`writer.isGenerating` 刻意保留读表现注册表——守的是 UI 发送意图（③ 登记→submit 间的压缩窗内核尚不知情），与 `kernel.observe` 是两段生命周期。
+- 撞名修正：KernelEventProjection 的「P6 投影层」→「#10 内容投影层」。
+- 验收：KernelApiTest 12 例全绿；lineGate（AgentKernel 拆 KernelLiveRegistry 过 300 硬门）+ 全模块 test + assembleRelease ✅；真机回归待用户（等首字/轮间/FLOW 节点进度/重生成转圈）。
+
 ## 2026-11-03 · #65 修真机炸点：FLOW 守卫误伤节点协作（P7 收官逐行核对时发现）
 
 - **现象（代码级实证，真机未走到）**：`ChatGenerationRunner.generate` 的 FLOW 守卫（runMode==FLOW 即 `error`）会拦「FLOW 会话的 config 走自由管线」——而 `FlowTurnService.runCollab` 传的就是会话原 config ⇒ **每次 FLOW 发送在第一个节点即炸**成「流程模式会话不经此路径执行」。M1 落地起就存在；FlowEngineTest 全是 fake 协作、不经真 runner，故测试从未暴露。

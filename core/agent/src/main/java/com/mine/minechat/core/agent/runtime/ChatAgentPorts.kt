@@ -232,6 +232,7 @@ class ChatAgentPorts(
         lastResultChars = output.resultChars
         // 轮间等待指示：工具跑完即亮转圈（覆盖压缩与下一轮首字前的空窗，下一轮首 delta 熄灭）
         onRoundAwaiting()
+        streamListener.onRoundAwaiting() // #64 P6：同上——内核事实口与消费方回调并存
         return AgentToolsResult(output.messages, output.resultChars, output.outcomes)
     }
 
@@ -264,5 +265,6 @@ class ChatAgentPorts(
         streamStarted = true
         stats.onFirstToken(System.currentTimeMillis())
         onFirstToken()
+        streamListener.onFirstToken() // #64 P6：轮相位是内核事实——单一真相住内核在飞态
     }
 }

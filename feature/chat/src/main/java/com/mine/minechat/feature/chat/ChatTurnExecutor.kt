@@ -113,8 +113,9 @@ internal class ChatTurnExecutor(
             sessionModelId = session.modelId,
             history = request.promptHistory,
             userInput = if (fromUser) target.parts else emptyList(),
-            onFirstToken = { writer.markFirstToken(request.replyId) },
-            onRoundAwaiting = { writer.markRoundAwaiting(request.replyId) },
+            // P6：轮相位事实经 listener 报内核——不再写 writer 状态账
+            onFirstToken = { },
+            onRoundAwaiting = { },
             persist = { p, modelId, usage, lastUsage, stats, startedAt, finishedAt ->
                 if (fromUser) {
                     writer.persistReply(request.replyId, request.sessionId, target.id, p, modelId, usage, lastUsage, stats, startedAt, finishedAt)

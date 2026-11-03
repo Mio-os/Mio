@@ -20,6 +20,10 @@ sealed interface TurnRequest {
     val sessionId: String
     val source: RunSource
 
+    /** UI 气泡锚（内核在飞态据此关联 [KernelLive.replyId]）；Subagent 无锚 = null。 */
+    val replyId: String?
+        get() = null
+
     data class Send(
         override val sessionId: String,
         val input: List<ChatMessagePart>,
@@ -27,7 +31,7 @@ sealed interface TurnRequest {
         /** 子代理可覆盖模型；null = 用会话自己的模型。 */
         val modelOverride: String? = null,
         /** UI 乐观气泡锚（UI 预生成并已登记在飞态）；null = 执行器自生成。 */
-        val replyId: String? = null,
+        override val replyId: String? = null,
         /** UI 主路径 ⑨ 已落库的用户行 id（提交前完成）；null = 执行器负责落用户行。 */
         val persistedUserId: String? = null,
         /** UI 主路径预解析的提示词历史（⑧ 压缩 + 分页回补后的链）；null = 执行器自解析。 */
@@ -41,7 +45,7 @@ sealed interface TurnRequest {
         val targetMessageId: String,
         override val source: RunSource = RunSource.USER,
         /** 新版本行 id（UI 预生成并已登记在飞态）。 */
-        val replyId: String = "",
+        override val replyId: String = "",
         /** 点击时刻快照的助手 id。 */
         val assistantId: String = "",
         /** 目标行之前的历史前缀（UI 预算：分页回补 + 截到目标行）。 */

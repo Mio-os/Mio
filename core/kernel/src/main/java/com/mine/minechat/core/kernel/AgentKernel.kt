@@ -12,17 +12,12 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 /**
- * 内核实现（P1·T1.2 / P7 收官）：**会话级串行 + 跨会话并行**的调度壳。
+ * 内核实现（P1 / P7 收官）：**会话级串行 + 跨会话并行**的调度壳——只做四件事：
+ * 发 [RunId] / 同会话 FIFO 排队 / 两态取消 / 维护 [SessionView]。
  *
- * 它只做四件事，别的一概不管：
- * 1. 给每次提交发 [RunId]；
- * 2. 同会话排队（先进先出，不合并、不拒绝），跨会话直接并行；
- * 3. 取消（在飞 / 排队两种都算）；
- * 4. 维护 [SessionView] 快照给 UI。
- *
- * **不执行代码**（P7 收官，2026-11-03）：请求是 [TurnRequest] 数据，执行体是宿主装配期
- * 注入的 [executor]——内核对业务端口零认识（旧 LoopFactory/TurnJob/DirectTurnPorts 壳已退役）。
- * 线程模型：状态迁移用 `synchronized(lock)` 串行化；执行跑在注入的 [scope] 上（非 Main）。
+ * **不执行代码**（P7 收官）：请求是 [TurnRequest] 数据，执行体 = 装配期注入的 [executor]
+ * （LoopFactory/TurnJob/DirectTurnPorts 壳已退役，详版历史见台账与引擎化方案 §8）。
+ * 线程模型：状态迁移 `synchronized(lock)`；执行跑在注入的 [scope]（非 Main）。
  */
 class AgentKernel(
     private val scope: CoroutineScope,
@@ -40,6 +35,8 @@ class AgentKernel(
     private val active = ConcurrentHashMap<String, RunId>()
     private val jobs = ConcurrentHashMap<RunId, Job>()
     private val done = ConcurrentHashMap<RunId, CompletableDeferred<Unit>>()
+    /** #64 P6：会话在飞轮相位单一真相（每会话至多一条——同会话串行；实住 [KernelLiveRegistry]）。 */
+    private val liveRuns = KernelLiveRegistry()
     /** 甲-1：会话级消息队列（按会话常驻，跨 run 存活）。 */
     private val inboxes = ConcurrentHashMap<String, com.mine.minechat.core.agent.SessionInbox>()
     /** P2：启动对账发现的「上一轮中断」标记（submit 即清）。 */
@@ -133,6 +130,9 @@ class AgentKernel(
     override fun observe(sessionId: String): StateFlow<SessionView> =
         views.getOrPut(sessionId) { MutableStateFlow(sessionIdView(sessionId)) }.asStateFlow()
 
+    /** #64 P6：该会话的在飞轮相位（UI 唯一派生源；null = 无在飞）。 */
+    fun liveFor(sessionId: String): StateFlow<KernelLive?> = liveRuns.liveFor(sessionId)
+
     override suspend fun await(runId: RunId) {
         done[runId]?.await()
     }
@@ -170,13 +170,14 @@ class AgentKernel(
         fixed.forEach { store.saveRun(it) }
     }
 
-    /** 会话删除：清掉它的运行记录与待送达队列（P2）及 goal（P5）。 */
+    /** 会话删除：清掉它的运行记录与待送达队列（P2）及 goal（P5）与在飞相位（P6）。 */
     override fun forget(sessionId: String) {
         synchronized(lock) {
             records.values.removeIf { it.sessionId == sessionId }
             queues.remove(sessionId)
             interrupted.remove(sessionId)
             goals.remove(sessionId)
+            liveRuns.forget(sessionId)
         }
         inboxes.remove(sessionId)?.let { /* 队列随会话删除，无需再落 */ }
         store.forgetSession(sessionId)
@@ -190,6 +191,8 @@ class AgentKernel(
         interrupted.remove(request.sessionId)
         records[runId] = records.getValue(runId).copy(state = RunState.RUNNING, startedAt = now())
         store.saveRun(records.getValue(runId))
+        // #64 P6：在飞轮相位真相在此建（带 UI 气泡锚）——RunProgress 按事实翻转旗标
+        liveRuns.start(request.sessionId, runId, request.replyId)
         publish(request.sessionId)
         val job = scope.launch {
             var state = RunState.COMPLETED
@@ -212,6 +215,8 @@ class AgentKernel(
             jobs.remove(runId)
             done.remove(runId)?.complete(Unit)
             if (active[sessionId] == runId) active.remove(sessionId)
+            // P6：在飞轮相位随 run 终局清（只清自己那条——迟到的 finish 不得误伤后继 run）
+            liveRuns.end(sessionId, runId)
             records[runId]?.let { rec ->
                 // 取消时 finally 可能晚于 cancel() 的记录更新，保留 CANCELLED
                 if (rec.state != RunState.CANCELLED) records[runId] = rec.copy(state = state)
@@ -272,8 +277,14 @@ class AgentKernel(
         override fun onToolCallResult(name: String, isError: Boolean, result: String) { _events.tryEmit(KernelEvent.ToolCallResult(sessionId, name, isError, result)) }
         override fun onPartsSnapshot(parts: List<com.mine.minechat.core.model.ChatMessagePart>) { _events.tryEmit(KernelEvent.PartsSnapshot(sessionId, parts)) }
         override fun onTurnFailed(message: String) { _events.tryEmit(KernelEvent.TurnFailed(sessionId, message)) }
-        override fun onNodeStarted(name: String) { _events.tryEmit(KernelEvent.NodeStarted(sessionId, name)) } // #65 M1
+        override fun onNodeStarted(name: String) {
+            _events.tryEmit(KernelEvent.NodeStarted(sessionId, name)) // #65 M1
+            liveRuns.update(sessionId) { it.copy(flowNode = name) } // P6：节点进度也是内核事实
+        }
         override fun onNodeEnded(name: String) { _events.tryEmit(KernelEvent.NodeEnded(sessionId, name)) }
+        // ---- #64 P6：轮相位事实 → 在飞态单一真相（迟到上报只作用于在飞 run） ----
+        override fun onFirstToken() = liveRuns.update(sessionId) { it.copy(awaitingFirstToken = false, awaitingRound = false) }
+        override fun onRoundAwaiting() = liveRuns.update(sessionId) { it.copy(awaitingRound = true) }
         private fun report(turn: Int, step: Int) {
             synchronized(lock) {
                 val rec = records[runId] ?: return

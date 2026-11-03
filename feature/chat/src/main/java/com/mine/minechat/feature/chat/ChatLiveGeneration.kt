@@ -5,10 +5,17 @@ import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
 
 /**
- * 一次在飞生成的会话维度实时态（进程级宿主持有；见 [ChatGenerationHost]）。
+ * 在飞生成的**表现层**注册项（进程级宿主持有；见 [ChatGenerationHost]）。
+ *
+ * #64 P6（2026-11-03）起本类只剩表现层职责：内容累积（[parts]，事件投喂 + #10 合并窗口）
+ * 与气泡身份（replyId/replacedId/swipeGroupId）。**轮相位状态（等首字/轮间等待/节点进度）
+ * 已上提内核**（`core:kernel` 的 `KernelLive`，UI 经 `kernel.liveFor` 派生）——本类不再是状态真相源。
+ *
+ * **门卫边界（知情项）**：`ChatTimelineWriter.isGenerating` 读的是本表而非 `kernel.observe`——
+ * 它守的是 **UI 发送意图**（③ 同步登记起 → 内核 submit 止，中间有最长 60s 的压缩窗，内核尚不知情），
+ * 与内核的 run 真相是两段生命周期，不可互换。
  *
  * 它**不落库、不进缓存**，只活在内存里，由 [withLive] 在读取时叠加到「DB/缓存快照」之上——
- * 这是「走开即停」被推翻后（用户裁定：切会话继续生成，对齐 MR）替换该守卫的结构性方案：
  * 流式内容**只对 [sessionId] 这个会话可见**，切到别的会话时 [withLive] 拿不到本对象 ⇒ 幽灵流式气泡
  * 在类型层面不可能出现，无需任何 cancel 守卫。
  *
@@ -24,20 +31,10 @@ internal data class LiveGeneration(
     val replacedId: String? = null,
     /** 重生成沿用原消息的版本组 id（新版本与旧版本同组，左右切换可见）；null = 新轮（自成一组）。 */
     val swipeGroupId: String? = null,
-    /** 已累积的分片（思考/正文/工具行，含 running 态）。 */
+    /** 已累积的分片（思考/正文/工具行，含 running 态）——表现层事件累积，不是内核状态。 */
     val parts: List<ChatMessagePart> = emptyList(),
-    /** 是否仍在等首个字符（决定胶囊描边闪烁与列表转圈；收到首 delta 后由 markFirstToken 转 false）。 */
-    val awaitingFirstToken: Boolean = true,
-    /**
-     * 轮间等待：工具结果回填完 → 下一轮首内容 delta 之间 = 又在等模型，
-     * 列表底部转圈重新亮起（覆盖轮间压缩与下一轮请求首字的整段空窗）。与 [awaitingFirstToken] 分立而非复用：
-     * 后者的上升沿被滚动意图③（发送回底）消费，轮间复用会把每次回环都拽到底部。
-     */
-    val awaitingRound: Boolean = false,
     /** 本次生成的目标助手 id（Phase 2 通知标题 / 归属校验用）。 */
     val assistantId: String = "",
-    /** #65 M2：流程 Run 当前所在节点名（NodeStarted 投影写入；null = 非流程/未开始——列表底部转圈旁显示）。 */
-    val flowNode: String? = null,
 )
 
 /**

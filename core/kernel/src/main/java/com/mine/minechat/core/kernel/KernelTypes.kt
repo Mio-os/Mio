@@ -54,3 +54,23 @@ data class RunRecord(
     /** 终局产物：助手消息的 DB id（内存 only 不落盘；外部调用方据此查 DB 取内容）。null = 未收口。 */
     val resultMessageId: String? = null,
 )
+
+/**
+ * #64 P6：会话在飞态的**内核单一真相**（run 级轮相位）——UI 只派生不写。
+ *
+ * 生命周期：`startLocked` 建（带 [TurnRequest.replyId]）→ RunProgress 按事实翻转旗标 →
+ * `finish`/`forget` 清（同会话串行 ⇒ 每会话至多一条）。
+ * 刻意**不含** parts 内容（那是投影层的事件累积，见 #10 合并窗口）与气泡身份
+ * （replacedId/swipeGroupId 属表现层注册表）——内核只管「跑到哪个相位」。
+ */
+data class KernelLive(
+    val runId: RunId,
+    /** UI 气泡锚（请求带来；null = 无 UI 锚的程序化轮）。 */
+    val replyId: String? = null,
+    /** 仍在等本轮首个内容 delta（每轮首 delta 熄灭，同时熄轮间等待）。 */
+    val awaitingFirstToken: Boolean = true,
+    /** 工具批已回填、下一轮请求在途（下一轮首 delta 熄灭）。 */
+    val awaitingRound: Boolean = false,
+    /** #65：流程 Run 当前节点名（NodeStarted 写入；run 终局随本对象一起清）。 */
+    val flowNode: String? = null,
+)

@@ -58,6 +58,14 @@ interface AgentLoopListener {
     /** #65 M1：流程节点收口（引擎在节点产出登记后发；内核转发 NodeEnded）。 */
     fun onNodeEnded(name: String) {}
 
+    // ---- #64 P6：轮相位事实（内核据此维护在飞态单一真相；与 Ports 的 onFirstToken/onRoundAwaiting 回调并存——那是消费方契约口，这是内核事实口） ----
+
+    /** 本轮首个内容 delta 到达（每轮各一次）：熄「等首字」与「轮间等待」。 */
+    fun onFirstToken() {}
+
+    /** 工具批执行完毕、即将发下一轮请求：亮「轮间等待」，下一轮首 delta 由 [onFirstToken] 熄灭。 */
+    fun onRoundAwaiting() {}
+
     companion object {
         /** 无监听（默认）。 */
         val None: AgentLoopListener = object : AgentLoopListener {}

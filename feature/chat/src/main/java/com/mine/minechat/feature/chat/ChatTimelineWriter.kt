@@ -23,8 +23,9 @@ import kotlinx.coroutines.flow.update
  * 注册表的键 = [LiveGeneration.replyId]（= 流式中气泡的消息 id，会话内唯一），故本类所有方法
  * 都以该 id 为句柄，不额外引入令牌概念。
  *
- * **单一写者契约**：[_live] 全项目**只准本类写**；`generating` / `awaitingFirstToken` 由宿主的派生流
- * 从 [_live] 算出，任何地方都不得直接写这两个字段。
+ * **单一写者契约**：[_live] 全项目**只准本类写**；#64 P6 起本表只承载**表现层**
+ * （内容累积 + 气泡身份）——轮相位状态（等首字/轮间/节点进度）的真源已上提内核 `KernelLive`，
+ * 宿主从 `kernel.liveFor` 派生，`generating` 由 `kernel.observe` 派生（P10-1）。
  *
  * （性能债务 #10）：流式增量不再逐 delta 直写 [_live]，改为过一个**落屏合并窗口**
  * （[StreamFrameCoalescer]，约一帧一次）。三个 `onDelta` 调用点本来就全汇到 [updateParts]，故此改动
@@ -99,20 +100,11 @@ internal class ChatTimelineWriter(
         _live.update { m -> m[replyId]?.let { m + (replyId to it.copy(sessionId = sessionId)) } ?: m }
     }
 
-    /** 收到首个内容 delta：退出「等待首响应」（胶囊描边由闪烁转旋转）与轮间等待（工具循环多轮每轮都会来一次）。 */
-    fun markFirstToken(replyId: String) {
-        _live.update { m -> m[replyId]?.let { m + (replyId to it.copy(awaitingFirstToken = false, awaitingRound = false)) } ?: m }
-    }
-
-    /** 工具轮收尾（结果已回填、即将发下一轮请求）：亮「轮间等待」转圈，下一轮首 delta 由 [markFirstToken] 熄灭。 */
-    fun markRoundAwaiting(replyId: String) {
-        _live.update { m -> m[replyId]?.let { m + (replyId to it.copy(awaitingRound = true)) } ?: m }
-    }
-
-    /** #65 M2：流程节点进度（NodeStarted 投影写入；显示在列表底部转圈旁，节点切换即覆盖）。 */
-    fun updateFlowNode(replyId: String, name: String?) {
-        _live.update { m -> m[replyId]?.let { m + (replyId to it.copy(flowNode = name)) } ?: m }
-    }
+    /**
+     * 收到首个内容 delta / 工具轮收尾 / 流程节点进度：**已上提内核**（#64 P6）——
+     * ChatAgentPorts 经 `AgentLoopListener.onFirstToken/onRoundAwaiting/onNodeStarted` 把事实报给
+     * 内核的 `KernelLive`（UI 从 `kernel.liveFor` 派生），本类不再记账。
+     */
 
     /**
      * 流式增量：交给合并窗口（性能债务 #10）——窗口尾随补发，**每个窗口至多落屏一次**。

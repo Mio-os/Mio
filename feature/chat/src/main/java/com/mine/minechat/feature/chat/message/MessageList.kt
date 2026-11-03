@@ -236,7 +236,9 @@ private fun LazyListScope.messageItems(
         Column {
             AnimatedVisibility(
                 // 首响等待 || 轮间等待（工具循环：工具跑完 → 下一轮首 delta，含轮间压缩耗时）
-                visible = awaitingFirstToken || awaitingRound,
+                // || #65 流程节点进度（#64 P6：首字到达后 awaitingFirstToken 由内核熄灭——FLOW 期间
+                //    转圈行由 flowNode 接管，继续显示当前节点名直至 run 终局）
+                visible = awaitingFirstToken || awaitingRound || flowNode != null,
                 enter = EnterTransition.None,
                 exit = shrinkVertically(tween(GeneratingIndicatorExitMillis)) +
                     fadeOut(tween(GeneratingIndicatorExitMillis)),
