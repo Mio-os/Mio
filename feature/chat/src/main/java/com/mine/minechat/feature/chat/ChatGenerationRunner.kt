@@ -83,17 +83,18 @@ internal class ChatGenerationRunner(
         onRoundAwaiting: () -> Unit,
         persist: suspend (parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, startedAt: Long, finishedAt: Long) -> Unit,
         onDelta: (parts: List<ChatMessagePart>) -> Unit,
-        /** 回合/步边界上报（T1.5）：由内核经 TurnJob 传入；默认零成本。 */
+        /** 回合/步边界上报（T1.5）：由内核的 RunProgress 经 ChatTurnExecutor 传入；默认零成本。 */
         listener: com.mine.minechat.core.agent.AgentLoopListener = com.mine.minechat.core.agent.AgentLoopListener.None,
         scope: GenerationScope? = null, // 无头生成覆盖（子代理）；null = 主聊天当前选中 + 助手当前值
         sessionModelId: String? = null, // 本会话的模型（会话级权威，见 [resolveModelId]）
         /** P8 订阅：每步现读整个会话行的取值口——中途改模型/注入模式/采样/工具下一步立刻生效；null = 冻结模式（测试/headless）。 */
         sessionRefresher: (suspend () -> ChatSession?)? = null,
     ) {
-        // #65 M2：FLOW 已由发送链路分派（UI ⑪ / kernel directExecutor）——本守卫只剩兜底职责：
-        // goal 续跑 / 插话送达等程序化旧路（TurnJob 闭包）误入 FLOW 会话时可读回绝，绝不静默跑自由模式。
+        // #65 M2→P7 收官：FLOW 分派住 ChatTurnExecutor（内核装配的唯一执行体）——本守卫只剩兜底职责：
+        // 绕过分派层的旧路（如直接调 generate 的误用）带着 FLOW 会话进来时**可读回绝**，绝不静默跑自由模式。
+        // 例外：FlowTurnService 的节点协作就是流程路径本身（自带 runMode 中和后的 config，见其 KDoc）。
         if ((sessionConfig ?: SessionConfig()).runMode == com.mine.minechat.core.model.RunMode.FLOW) {
-            error("流程模式会话不经此路径执行（goal 续跑/程序化旧路）；请从输入栏发送或切回自由模式。")
+            error("流程模式会话不经此路径执行（分派层漏接）；请走内核提交或切回自由模式。")
         }
         val modelId = resolveModelId(scope, sessionModelId, assistant)
         if (modelId.isBlank()) error("尚未选择模型，请先在输入栏或「模型」页选一个模型。")
@@ -158,7 +159,7 @@ internal class ChatGenerationRunner(
             inbox = inboxFor(sid.orEmpty()),
             // 轮数不设界（方案 D1）；库层默认 64 只约束其他消费者
             maxSteps = Int.MAX_VALUE,
-            // T1.5：真实 turn/step 上报给内核（外层 TurnJob 的单步上报会被这里的细粒度覆盖）
+            // T1.5：真实 turn/step 上报给内核（外层调度壳的单步粗报会被这里的细粒度覆盖）
             listener = listener,
             // P3：pre-step / request 四闸
             hooks = hooks,

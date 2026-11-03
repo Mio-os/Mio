@@ -1,3 +1,10 @@
+## 2026-11-03 · #65 修真机炸点：FLOW 守卫误伤节点协作（P7 收官逐行核对时发现）
+
+- **现象（代码级实证，真机未走到）**：`ChatGenerationRunner.generate` 的 FLOW 守卫（runMode==FLOW 即 `error`）会拦「FLOW 会话的 config 走自由管线」——而 `FlowTurnService.runCollab` 传的就是会话原 config ⇒ **每次 FLOW 发送在第一个节点即炸**成「流程模式会话不经此路径执行」。M1 落地起就存在；FlowEngineTest 全是 fake 协作、不经真 runner，故测试从未暴露。
+- **修法**：节点协作 = 流程路径本身，不是「误入的自由轮」——`runCollab` 传 `config.copy(runMode = DEFAULT)`（**runMode 中和**）；安全性已 grep 实证：runMode 在生成管线（core:agent + core:domain）**零消费者**，纯分派键，其余槽（注入模式/工具勾组/采样）原样进节点协作。守卫保留给真正的误入（错误文案改为「分派层漏接」）。
+- **连带**：ChatGenerationRunner 三处 TurnJob/directExecutor 时代注释更新为 P7 后口径。
+- 验收：lineGate + 全模块 test + assembleRelease ✅（同一门禁跑）。
+
 ## 2026-11-03 · #64 P7 收官：TurnJob 闭包退役——内核只执行数据（五处闭包全拆 + 取消语义统一）
 
 - **TurnRequest 封 sealed 家族**：`Send`（新增 replyId/persistedUserId/promptHistory/assistantId——UI 主路径提交前事实全随请求走）/ `Regenerate`（targetMessageId+replyId+前缀历史）/ `Subagent`（SessionTurnRequest 回调包透传）；`TurnExecutor` 执行缝不变。

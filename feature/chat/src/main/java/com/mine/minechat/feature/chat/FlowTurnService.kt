@@ -139,9 +139,15 @@ internal class FlowTurnService(
         listener: AgentLoopListener,
     ): String {
         val captured = mutableListOf<ChatMessagePart>()
+        // ★ runMode 中和（2026-11-03 修真机炸点）：ChatGenerationRunner 的 FLOW 守卫会拦
+        // 「runMode=FLOW 的 config 走自由管线」——而节点协作**就是流程路径本身**（复用 SIMPLE 管线），
+        // 传原 config 会让每个节点在守卫处炸成「流程模式会话不经此路径执行」。
+        // runMode 在生成管线里零消费者（纯分派键，见 #64 grep 2026-11-03）——只中和它，其余槽
+        // （注入模式/工具勾组/采样）原样带进节点协作。
+        val nodeConfig = config.copy(runMode = com.mine.minechat.core.model.RunMode.DEFAULT)
         runner().generate(
             assistant = assistant.copy(systemPrompt = node.prompt),
-            sessionConfig = config,
+            sessionConfig = nodeConfig,
             history = history,
             userInput = listOf(ChatMessagePart.Text(input?.takeIf { it.isNotBlank() } ?: "（上游无输出）")),
             onFirstToken = {},
