@@ -212,4 +212,42 @@ class RealPortsTest {
             "工具回填帧必须先于下一轮正文帧（否则 UI 冻结到下一轮）",
         )
     }
+
+    /**
+     * 整块到达网关（无 ToolCallStart 占位流）的占位覆盖：工具轮一开就补 running 占位——
+     * 此前整块网关在首个结果回来前 UI 完全看不到「哪些工具在执行」。
+     */
+    @Test
+    fun `整块工具调用：轮首补 running 占位且随结果翻 done`() = runTest {
+        val parts = mutableListOf<ChatMessagePart>()
+        val persisted = mutableListOf<List<ChatMessagePart>>()
+        val repo = ScriptedRepo(
+            listOf(
+                listOf(
+                    ChatStreamEvent.ThinkingDelta("想想"),
+                    ChatStreamEvent.ToolCalls(listOf(toolCall("c1", "read_file"), toolCall("c2", "web_search"))),
+                    done(),
+                ),
+                listOf(text("答"), done()),
+            ),
+        )
+        val snapshots = mutableListOf<List<ChatMessagePart>>()
+        val listener = object : com.mine.minechat.core.agent.AgentLoopListener {
+            override fun onPartsSnapshot(parts: List<ChatMessagePart>) { snapshots += parts }
+        }
+        val loop = AgentLoop(
+            ports = ports(repo, FixedDispatcher(ToolResultContent("ok")), parts, persisted, mutableListOf(), streamListener = listener),
+            info = AgentSessionInfo("s1", "a1", "gpt-test"),
+            recorder = SessionRecorder.Noop,
+        )
+
+        loop.run(listOf(ChatMessagePart.Text("hi")))
+
+        // 轮首帧：两个 running 占位（且思考已闭合）
+        val placeholderFrame = snapshots.first { fs -> fs.count { it is ChatMessagePart.Tool && it.running } == 2 }
+        assertTrue(placeholderFrame.filterIsInstance<ChatMessagePart.Thinking>().single().finishedAt != null, "占位帧思考应已闭合")
+        // 结果帧：占位被原位翻成 done（不留 running 孤儿）
+        val doneFrame = snapshots.first { fs -> fs.count { it is ChatMessagePart.Tool && !it.running } == 2 }
+        assertTrue(doneFrame.none { it is ChatMessagePart.Tool && it.running }, "回填后不得残留执行中占位")
+    }
 }

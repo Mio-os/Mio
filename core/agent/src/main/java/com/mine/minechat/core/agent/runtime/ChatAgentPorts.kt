@@ -224,10 +224,14 @@ class ChatAgentPorts(
     }
 
     override suspend fun executeTools(step: Int, calls: List<ToolCall>): AgentToolsResult {
-        // 真机回归修（2026-11-03）：工具轮一开就快照——思考段此刻必须闭合（计时应停在真实值），
-        // 整块到达工具调用（无 ToolCallStart 占位）的网关也在此关口。
-        closeOpenThinking(parts)
-        streamListener.onPartsSnapshot(parts.toList())
+        // 整块到达网关（无 ToolCallStart 占位流，如 Gemini 风格）：轮首补 running 占位——
+        // 工具行从执行一开始就可见（此前要等首个结果回来才出现，执行期 UI 无活动指示）。
+        // 流式占位已存在的网关跳过（名字可能还是分片局部名，乱补会造永久高亮孤儿行——匹配序见 runToolRound 契约）。
+        if (calls.isNotEmpty() && parts.none { it is ChatMessagePart.Tool && it.running }) {
+            closeOpenThinking(parts)
+            calls.forEach { call -> parts.add(ChatMessagePart.Tool(call.name, running = true)) }
+            streamListener.onPartsSnapshot(parts.toList())
+        }
         val output = runToolRound(
             toolDispatcher = toolDispatcher,
             toolCalls = calls,

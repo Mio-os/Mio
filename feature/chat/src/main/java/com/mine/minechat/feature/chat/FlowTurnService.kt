@@ -69,7 +69,9 @@ internal class FlowTurnService(
 
         val text = request.input.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
         val userId = persistedUserId ?: sessions.nextId()
-        val replyId = sessions.nextId()
+        // 终局行 id：UI 主路径优先用**气泡 id**（请求带来）——reload 后 withLive 按 id 原位无缝换成 DB 行
+        // （与 FREE 的 persistReply 同构；此前用自造 id ⇒ reload 与气泡摘除之间终局消息短暂重复显示）。
+        val replyId = request.replyId ?: sessions.nextId()
         if (persistedUserId == null) {
             // D13：用户输入 run 开始即落库（历史通道天然携带用户问题）
             val history = messageRepo.getTimeline(sessionId).messages

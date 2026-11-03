@@ -1,3 +1,14 @@
+## 2026-11-03 · 同根因扫雷：快照覆盖全审计——整块网关占位帧 + FLOW 终局行无缝换（两修三留）
+
+沿「状态突变但快照/事件没跟上」的根因对整条管线做了覆盖审计（每处 parts/状态突变 × 快照覆盖矩阵），两修三留：
+
+- **修 ①（整块网关占位）**：无 ToolCallStart 占位流的网关（Gemini 风格整块到达），工具轮开跑时 UI 看不到「哪些工具在执行」——首个结果回来前无活动指示。修：executeTools 轮首检测「无任何 running 占位」⇒ 关思考 + 逐调用补 Tool(running=true) 占位 + 快照；流式网关跳过（分片局部名占位在，乱补会造永久高亮孤儿行——匹配序契约见 runToolRound）。同名多调用靠「首个 running 兜底」正确回填。
+- **修 ②（FLOW 终局行重复窗）**：FlowTurnService 终局行用自造 id 落库，而 UI 气泡 id 在请求上——reload 后真行与气泡短暂**重复显示**（FREE 的 persistReply 用气泡 id 原位无缝换，FLOW 不一致）。修：终局行 id = `request.replyId ?: nextId()`——UI 主路径 reload 即原位换行，重复窗消失；程序化路径（无气泡）行为不变。
+- **留 ①（良性）**：`attachThinkingSignature` 突变思考 part（贴 Claude 签名）不发快照——签名不渲染、落库走本地 parts 归一，UI 无感，不修。
+- **留 ②（既有边界）**：子代理页的 scoped host 持独立内核实例，其 generating/轮相位旗标不反映主内核的子代理 run——子代理页的忙碌态由 AgentBackgroundJobs 自管（投影化前即如此，非回归），记录在案。
+- **留 ③（已覆盖确认）**：runToolRound 的 appendToolImages（工具回带回显图）随逐结果快照实时上屏 ✓；轮间压缩窗由 awaitingRound 转圈覆盖 ✓；收尾尾帧若被合并窗丢弃，落库走 DB 归一化 reload 兜底 ✓（既有契约）。
+- **验收**：RealPortsTest 增「整块工具调用：轮首补 running 占位且随结果翻 done」（占位帧思考闭合 / 双占位 / 回填后无 running 孤儿）；core:agent 52 例全绿；lineGate + 全模块 test + assembleRelease ✅；已出包装机。
+
 ## 2026-11-03 · 修真机回归：工具段快照缺口——思考计时不停 + 工具执行期 UI 冻结（投影化遗留）
 
 - **现象（真机）**：思考结束进入工具轮后，页面思考计时一直延伸；工具状态不实时更新，全部工具跑完（如 2×20s 超时）才随下一轮首 delta 一次性刷新成正确值。
