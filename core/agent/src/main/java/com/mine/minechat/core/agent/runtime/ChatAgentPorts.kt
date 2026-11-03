@@ -185,6 +185,9 @@ class ChatAgentPorts(
                     parts.add(ChatMessagePart.Tool(event.name, running = true))
                     onDelta(parts.toList())
                     streamListener.onToolCallStart(event.name, "")
+                    // 真机回归修（2026-11-03）：工具占位帧必须进投影——此前只发事件不发快照，
+                    // UI 停在「未闭合思考块」上计时不停、工具行不出现，直到下一轮首 delta 才整帧补上。
+                    streamListener.onPartsSnapshot(parts.toList())
                 }
                 is ChatStreamEvent.ToolCalls -> toolCalls.addAll(event.calls)
                 is ChatStreamEvent.NativeBlockReceived -> {
@@ -221,13 +224,19 @@ class ChatAgentPorts(
     }
 
     override suspend fun executeTools(step: Int, calls: List<ToolCall>): AgentToolsResult {
+        // 真机回归修（2026-11-03）：工具轮一开就快照——思考段此刻必须闭合（计时应停在真实值），
+        // 整块到达工具调用（无 ToolCallStart 占位）的网关也在此关口。
+        closeOpenThinking(parts)
+        streamListener.onPartsSnapshot(parts.toList())
         val output = runToolRound(
             toolDispatcher = toolDispatcher,
             toolCalls = calls,
             parts = parts,
             stats = stats,
             round = step,
-            onDelta = onDelta,
+            // 每个工具回填都同时走消费方回调（子代理契约）与内核快照（UI 投影）——
+            // 此前只走回调且 UI 路径回调为 no-op，工具执行全程 UI 冻结。
+            onDelta = { p -> onDelta(p); streamListener.onPartsSnapshot(p) },
         )
         lastResultChars = output.resultChars
         // 轮间等待指示：工具跑完即亮转圈（覆盖压缩与下一轮首字前的空窗，下一轮首 delta 熄灭）

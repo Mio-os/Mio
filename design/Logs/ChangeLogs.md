@@ -1,3 +1,10 @@
+## 2026-11-03 · 修真机回归：工具段快照缺口——思考计时不停 + 工具执行期 UI 冻结（投影化遗留）
+
+- **现象（真机）**：思考结束进入工具轮后，页面思考计时一直延伸；工具状态不实时更新，全部工具跑完（如 2×20s 超时）才随下一轮首 delta 一次性刷新成正确值。
+- **根因**：投影化（#10 P10-2，2026-11-02）把 UI 渲染切到「onPartsSnapshot → kernel.events → 投影层 → writer」，但快照**只在文本/思考 delta 上发**：① `ToolCallStart` 分支关思考、加 running 占位却**不发快照**（只发 onToolCallStart 事件）⇒ UI 停在未闭合思考帧，ReasoningStep 计时器（50ms 跳，等 finishedAt 停）一直走；② `runToolRound` 逐工具回填只调 `onDelta`——UI 路径的 onDelta 投影化后全是 no-op，**工具执行全程零快照**。旧 onDelta 路径退役后缺口才暴露。
+- **修**：`ChatAgentPorts` 三处补齐快照覆盖——ToolCallStart 后发（占位帧）；`executeTools` 开头 closeOpenThinking+发（思考在工具开跑瞬间闭合，计时停在真实值；整块到达网关也覆盖）；`runToolRound` 的 onDelta 参数改双发（消费方回调 + 内核快照——逐工具实时回填，子代理契约口不受影响）。UI 侧 writer 16ms 合并窗天然吸收突发快照。
+- **验收**：RealPortsTest 补回归例「工具轮快照覆盖」（思考闭合帧 / running 占位帧 / 回填帧实时到达且回填先于下一轮正文帧）——修前必炸、修后绿；core:agent 51 例全绿；lineGate + 全模块 test + assembleRelease ✅；已出包装机。
+
 ## 2026-11-03 · #64 P6 落地：UI 降级为投影——轮相位状态上提内核，ChatUiState 变纯派生
 
 - **内核新增在飞轮相位单一真相**：`KernelLive`（runId/replyId/awaitingFirstToken/awaitingRound/flowNode）+ `KernelLiveRegistry`（start/end/forget/update——迟到收尾只清自己那条，不误伤后继 run）+ `kernel.liveFor(sid)`；`TurnRequest.replyId` 上接口，内核在飞态据此关联 UI 气泡锚。**刻意不含** parts 内容（表现层事件累积+#10 合并窗）与气泡身份（replacedId/swipeGroupId）——内核只管「跑到哪个相位」。

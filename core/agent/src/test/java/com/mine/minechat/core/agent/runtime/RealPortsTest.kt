@@ -61,6 +61,7 @@ class RealPortsTest {
         parts: MutableList<ChatMessagePart>,
         persisted: MutableList<List<ChatMessagePart>>,
         deltas: MutableList<String>,
+        streamListener: com.mine.minechat.core.agent.AgentLoopListener = com.mine.minechat.core.agent.AgentLoopListener.None,
     ) = ChatAgentPorts(
         scope = null,
         assistant = assistant,
@@ -84,6 +85,7 @@ class RealPortsTest {
         onRoundAwaiting = {},
         persist = { p, _, _, _, _, _, _ -> persisted += p },
         startedAt = 0,
+        streamListener = streamListener,
     )
 
     @Test
@@ -146,5 +148,68 @@ class RealPortsTest {
 
         assertTrue(thrown != null, "失败应上抛")
         assertTrue(persisted.isEmpty(), "失败不落空气泡")
+    }
+
+    /**
+     * 真机回归（2026-11-03）：投影化后工具段快照缺口——思考块只在流内 delta 发快照、
+     * ToolCallStart 与工具执行期不发 ⇒ UI 停在「未闭合思考」帧持续计时、工具行不实时更新，
+     * 直到下一轮首 delta 才整帧补上（用户观测：2×20s 超时工具跑完才一次性刷新）。
+     * 修后契约：思考闭合帧、running 占位帧、逐工具回填帧都必须实时进快照流。
+     */
+    @Test
+    fun `工具轮快照覆盖：思考闭合与工具回填实时进投影`() = runTest {
+        val parts = mutableListOf<ChatMessagePart>()
+        val persisted = mutableListOf<List<ChatMessagePart>>()
+        val repo = ScriptedRepo(
+            listOf(
+                listOf(
+                    ChatStreamEvent.ThinkingDelta("分析中"),
+                    ChatStreamEvent.ToolCallStart("read_file"),
+                    ChatStreamEvent.ToolCalls(listOf(toolCall("c1", "read_file"))),
+                    done(),
+                ),
+                listOf(text("最终答"), done()),
+            ),
+        )
+        val snapshots = mutableListOf<List<ChatMessagePart>>()
+        val listener = object : com.mine.minechat.core.agent.AgentLoopListener {
+            override fun onPartsSnapshot(parts: List<ChatMessagePart>) { snapshots += parts }
+        }
+        val loop = AgentLoop(
+            ports = ports(repo, FixedDispatcher(ToolResultContent("file content")), parts, persisted, mutableListOf(), streamListener = listener),
+            info = AgentSessionInfo("s1", "a1", "gpt-test"),
+            recorder = SessionRecorder.Noop,
+            listener = object : com.mine.minechat.core.agent.AgentLoopListener {
+                override fun onPartsSnapshot(parts: List<ChatMessagePart>) { snapshots += parts }
+            },
+        )
+
+        loop.run(listOf(ChatMessagePart.Text("hi")))
+
+        // ① 流内首帧：思考未闭合（计时中）
+        assertTrue(
+            snapshots.first().filterIsInstance<ChatMessagePart.Thinking>().single().finishedAt == null,
+            "首帧思考应未闭合",
+        )
+        // ② 工具占位帧（回归点①：ToolCallStart 此前不发快照）：思考已闭合 + running 占位
+        val startFrame = snapshots.first { fs -> fs.any { it is ChatMessagePart.Tool && it.running } }
+        assertTrue(
+            startFrame.filterIsInstance<ChatMessagePart.Thinking>().single().finishedAt != null,
+            "工具开跑帧的思考必须已闭合——UI 计时才停在真实值",
+        )
+        // ③ 工具回填帧（回归点②：执行期此前零快照）：running=false + 结果文本实时到达
+        val doneFrame = snapshots.first { fs ->
+            fs.any { it is ChatMessagePart.Tool && !it.running && it.toolCallId == "c1" }
+        }
+        assertTrue(
+            doneFrame.filterIsInstance<ChatMessagePart.Tool>().single().content.contains("file content"),
+            "工具结果应实时回填进快照流",
+        )
+        // ④ 回填帧先于下一轮正文帧到达（时序：不是等下一轮才补）
+        val finalAnswerIdx = snapshots.indexOfFirst { fs -> fs.any { it is ChatMessagePart.Text } }
+        assertTrue(
+            snapshots.indexOf(doneFrame) < finalAnswerIdx,
+            "工具回填帧必须先于下一轮正文帧（否则 UI 冻结到下一轮）",
+        )
     }
 }
