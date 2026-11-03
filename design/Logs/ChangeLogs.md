@@ -1,3 +1,10 @@
+## 2026-11-03 · 修 P5 暴露面缺口：goal 工具组 UI 全断（分区漏入「搜索」+ 无名称副标题 + 配置页无开关）
+
+- **现象（真机）**：本地工具列表页里 goal_set/goal_complete 掉进「搜索」分区、行名裸 id「goal」、无副标题；助手/会话工具配置页完全看不到 goal 组——**生产上无任何途径把 goal 写进 localTools ⇒ P5 目标功能（自主推进）引擎全绿但实际不可达**。
+- **根因**：P5 落地只接了内核（GoalContinuation/KernelGoalTest）与工具目录注册（GoalTools group=goal 正确），五处 UI 映射全没登账——列表页搜索分区是黑名单兜底（goal 未排除→漏入）、Agent 分区白名单（goal 未加入）、显示名 when（兜底回 id）、副标题 when（回 null）、配置页 AgentToolsSection 硬编码三开关（无 goal 行）。
+- **修**（P5 归位，用户拍板 goal 属 Agent 元能力族）：搜索黑名单排除 + Agent 白名单四组四行 + 显示名/副标题 goal 分支（「目标」/「设目标后自动连跑多轮直到完成」）+ AgentToolsSection 第四开关行（助手页/会话页共用组件自动跟随）。
+- **验收**：lineGate + :feature:tools 布局测试 + :app:compileDebugKotlin 绿（布局冒烟不数行数，加行不破）；**未出包（用户令）**。
+
 ## 2026-11-03 · 同根因扫雷：快照覆盖全审计——整块网关占位帧 + FLOW 终局行无缝换（两修三留）
 
 沿「状态突变但快照/事件没跟上」的根因对整条管线做了覆盖审计（每处 parts/状态突变 × 快照覆盖矩阵），两修三留：

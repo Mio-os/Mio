@@ -22,6 +22,7 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.tool.AGENT_TOOL_ID
+import com.mine.minechat.core.domain.tool.GOAL_TOOL_ID
 import com.mine.minechat.core.domain.tool.IMAGE_TOOL_ID
 import com.mine.minechat.core.domain.tool.KNOWLEDGE_TOOL_ID
 import com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID
@@ -92,13 +93,14 @@ private fun ColumnScope.LocalToolsBody(
     toolSets: List<ToolSet>,
     onToolSetClick: (String) -> Unit,
 ) {
-        // 分区「搜索」：网络检索类工具集（萌娘百科 + Hanime1，顺序 = app DI 装配顺序）
+        // 分区「搜索」：网络检索类工具集（萌娘百科 + Hanime1 + 网页抓取，顺序 = app DI 装配顺序）。
+        // 黑名单 = 兜底段：只收「无独立分区的检索类」——P5 期 goal 曾从这里漏进来（UI 归位 2026-11-03）。
         ToolSetGroup(
             title = stringResource(R.string.tools_local_section_search),
             toolSets = toolSets.filter {
                 it.id != KNOWLEDGE_TOOL_ID && it.id != WORKENV_TOOL_ID &&
                     it.id != IMAGE_TOOL_ID && it.id != MEMORY_TOOL_ID && it.id != AGENT_TOOL_ID &&
-                    it.id != TODO_TOOL_ID && it.id != SCHEDULE_TOOL_ID
+                    it.id != TODO_TOOL_ID && it.id != SCHEDULE_TOOL_ID && it.id != GOAL_TOOL_ID
             },
             onToolSetClick = onToolSetClick,
         )
@@ -126,11 +128,12 @@ private fun ColumnScope.LocalToolsBody(
             toolSets = toolSets.filter { it.id == MEMORY_TOOL_ID },
             onToolSetClick = onToolSetClick,
         )
-        // 分区「Agent」
+        // 分区「Agent」：元能力四件——子代理 / 任务清单 / 定时唤醒 / 目标（P5 归位 2026-11-03）
         ToolSetGroup(
             title = stringResource(R.string.tools_local_section_agent),
             toolSets = toolSets.filter {
-                it.id == AGENT_TOOL_ID || it.id == TODO_TOOL_ID || it.id == SCHEDULE_TOOL_ID
+                it.id == AGENT_TOOL_ID || it.id == TODO_TOOL_ID || it.id == SCHEDULE_TOOL_ID ||
+                    it.id == GOAL_TOOL_ID
             },
             onToolSetClick = onToolSetClick,
         )
@@ -173,6 +176,7 @@ private fun toolSetSubtitle(id: String): String? = when (id) {
     AGENT_TOOL_ID -> stringResource(R.string.tools_local_group_agent_desc)
     TODO_TOOL_ID -> stringResource(R.string.tools_local_group_todo_desc)
     SCHEDULE_TOOL_ID -> stringResource(R.string.tools_local_group_schedule_desc)
+    GOAL_TOOL_ID -> stringResource(R.string.tools_local_group_goal_desc)
     else -> null
 }
 
@@ -188,6 +192,7 @@ internal fun toolSetDisplayName(id: String): String = when (id) {
     AGENT_TOOL_ID -> stringResource(R.string.tools_local_group_agent)
     TODO_TOOL_ID -> stringResource(R.string.tools_local_group_todo)
     SCHEDULE_TOOL_ID -> stringResource(R.string.tools_local_group_schedule)
+    GOAL_TOOL_ID -> stringResource(R.string.tools_local_group_goal)
     else -> id
 }
 

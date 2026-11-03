@@ -93,6 +93,10 @@
     <string name="tools_local_group_schedule_desc">到点自动发起一轮对话</string>
     <string name="tools_assistant_schedule_section">定时唤醒</string>
 
+    <!-- 目标（P5 自主推进，2026-11-03 补 UI 暴露面：列表页归 Agent 分区 + 助手/会话开关页第四开关） -->
+    <string name="tools_local_group_goal">目标</string>
+    <string name="tools_local_group_goal_desc">设目标后自动连跑多轮直到完成</string>
+
     <!-- MCP 服务器 -->
     <string name="tools_mcp_title">MCP</string>
     <string name="tools_mcp_empty">暂无 MCP 服务器，点击右上角 + 添加</string>
