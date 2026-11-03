@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +31,7 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.feature.chat.R
+import com.mine.minechat.feature.chat.voice.TtsPlaybackPhase
 
 // 消息操作行尺寸（对齐 MR：16dp 图标 + 8dp 圆裁剪内边距；版本切换按钮沿用 28dp）
 // 用户拍板：**只放宽横向**——圆裁剪内边距横向 8 → 12（图标图形间距 16 → 24dp），
@@ -64,6 +66,10 @@ internal fun MessageActions(
     onSwipeVersion: (String, Int) -> Unit,
     onDelete: (String) -> Unit,
     onEdit: (String, String) -> Unit,
+    /** 末条消息的朗读相位（null = 非末条，不显示听按钮）。 */
+    ttsPhase: TtsPlaybackPhase? = null,
+    /** 听开关（入参 = 待合成文本）；null = 无朗读能力。 */
+    onListen: ((String) -> Unit)? = null,
 ) {
     var showMoreSheet by remember { mutableStateOf(false) }
     // 编辑对话框状态上提到本层（与面板平级）：面板关闭即销毁，若对话框藏在面板内部会随之连坐拆除
@@ -84,6 +90,11 @@ internal fun MessageActions(
                 description = stringResource(R.string.chat_regenerate),
                 onClick = onRegenerate,
             )
+            // 听（2026-11-04 用户令：末条专属，位置在重生成与更多之间）：三态——
+            // 空闲 = 喇叭 / 合成中 = 转圈（用户令「点击临时换图标，别让人以为卡了」）/ 播放中 = 停止
+            if (ttsPhase != null && onListen != null) {
+                ListenActionIcon(phase = ttsPhase, onClick = { onListen(message.parts.copyableText()) })
+            }
             MessageActionIcon(
                 icon = AppIcons.Chat_More,
                 description = stringResource(R.string.chat_more),
@@ -176,6 +187,46 @@ private fun MessageActionIcon(
             .padding(horizontal = ActionButtonPaddingH, vertical = ActionButtonPaddingV)
             .size(ActionIconSize),
     )
+}
+
+/**
+ * 「听」按钮三态（2026-11-04 用户令）：空闲 = 声波喇叭 / 合成中 = 16dp 转圈（图标临时换装，
+ * 不让人以为卡死）/ 播放中 = 停止块（再点即停）。热区与 [MessageActionIcon] 逐字节同构。
+ */
+@Composable
+private fun ListenActionIcon(
+    phase: TtsPlaybackPhase,
+    onClick: () -> Unit,
+) {
+    when (phase) {
+        TtsPlaybackPhase.Loading -> CircularProgressIndicator(
+            modifier = Modifier
+                .clip(CircleShape)
+                .padding(horizontal = ActionButtonPaddingH, vertical = ActionButtonPaddingV)
+                .size(ActionIconSize),
+            strokeWidth = 2.dp,
+        )
+        TtsPlaybackPhase.Playing -> Icon(
+            imageVector = AppIcons.Chat_Stop,
+            contentDescription = stringResource(R.string.chat_listen_stop),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .clip(CircleShape)
+                .clickable(onClick = onClick)
+                .padding(horizontal = ActionButtonPaddingH, vertical = ActionButtonPaddingV)
+                .size(ActionIconSize),
+        )
+        TtsPlaybackPhase.Idle -> Icon(
+            imageVector = AppIcons.Settings_Voice,
+            contentDescription = stringResource(R.string.chat_listen),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .clip(CircleShape)
+                .clickable(onClick = onClick)
+                .padding(horizontal = ActionButtonPaddingH, vertical = ActionButtonPaddingV)
+                .size(ActionIconSize),
+        )
+    }
 }
 
 /**

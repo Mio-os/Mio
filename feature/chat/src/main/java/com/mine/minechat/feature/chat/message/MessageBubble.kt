@@ -93,6 +93,10 @@ fun MessageBubble(
      * 框顶与上文历史零位移（2026-10-29 用户令：只许从底部向上闭合）。
      */
     heightFloorPx: Float = 0f,
+    /** 末条消息的朗读相位（null = 非末条，不显示听按钮）。 */
+    ttsPhase: com.mine.minechat.feature.chat.voice.TtsPlaybackPhase? = null,
+    /** 听开关（入参 = 待合成文本，由本气泡从 parts 提取）；null = 无朗读能力。 */
+    onListen: ((String) -> Unit)? = null,
 ) {
     val isUser = message.role == ChatRole.User
     // 空占位门：发送瞬间经 withLive 叠加进列表的空 parts 占位
@@ -191,6 +195,10 @@ fun MessageBubble(
                         onSwipeVersion = onSwipeVersion,
                         onDelete = onDelete,
                         onEdit = onEdit,
+                        // 听（2026-11-04 用户令：末条消息专属，位置在重生成与更多之间）——
+                        // 朗读面 = 复制面（Text + Summary，跳过思考/工具），空文本不露按钮
+                        ttsPhase = if (rawText.isNotBlank()) ttsPhase else null,
+                        onListen = onListen?.let { listen -> { listen(rawText) } },
                     )
                 }
                 if (config.tokenStats) {

@@ -49,6 +49,18 @@ class SpeechSoundCacheImpl(
         }
     }
 
+    /** 已落盘文件（播放层直喂 MediaPlayer）；不存在/空文件 = 当 miss 返回 null。 */
+    override suspend fun fileFor(key: String): File? = withContext(Dispatchers.IO) {
+        runCatching {
+            val file = File(root, key)
+            // 空文件 = 上次写坏（写临时文件后就崩了），同 [read] 口径不给——播放器拿零长度文件会报错
+            file.takeIf { it.isFile && it.length() > 0 }
+        }.getOrElse { e ->
+            MineLog.w("SpeechCache", "查缓存文件失败（当 miss 处理）key=$key: ${e.message}")
+            null
+        }
+    }
+
     override suspend fun write(key: String, audio: ByteArray) = withContext(Dispatchers.IO) {
         if (audio.isEmpty()) return@withContext
         runCatching {

@@ -1,5 +1,7 @@
 package com.mine.minechat.core.domain.voice
 
+import java.io.File
+
 /**
  * 朗读音频缓存（接口，实现在 core:repository —— 那里才有文件目录权限）。
  *
@@ -28,4 +30,10 @@ interface SpeechSoundCache {
 
     /** 写缓存；失败静默（缓存写不进去不该让朗读失败）。 */
     suspend fun write(key: String, audio: ByteArray)
+
+    /**
+     * 取已落盘的缓存文件（播放层直接喂 `MediaPlayer`，音频不进内存）。
+     * 不存在 / 空文件返回 null——调用方刚 [write] 过才有值，语义同 [read]。
+     */
+    suspend fun fileFor(key: String): File?
 }

@@ -15,7 +15,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -28,6 +30,7 @@ import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.feature.chat.voice.LocalTtsPlayback
 
 /**
  * 消息列表：按序渲染各消息气泡；等待首响应期的转圈住在末尾锚点 item 内（首字符到 shrink 缓收，
@@ -57,12 +60,9 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 // 列表底部在输入框上方额外留白（最后一条消息停在输入框上方 32dp）；
 // internal 而非 private：列表壳拆出 MessageListBody.kt 后两处消费（本件贴底锚线 / 壳体 contentPadding.bottom）
 internal val listBottomSpacingAboveInput = 32.dp
-// 列表末尾锚点（5dp 占位项）：保证「滚到底」有稳定末项落点（对齐 MR ScrollBottomKey）
-private val scrollBottomAnchorSize = 5.dp
-// 等待转圈缓收时长（ui-rules.md §3.9）：转圈瞬消 = 内容收缩单帧 clamp 下沉；缓收把下沉摊平成 ~3px/帧
-private const val GeneratingIndicatorExitMillis = 300
 // 生成结束后保底高度的收回时长：残留空隙瞬裁 = 又一次「顶边下沉」；按 §3.9 摊开缓收
 private const val SlackReleaseMillis = 200
+// 列表末尾锚点与转圈缓收常量随条目 DSL拆至 MessageListItems.kt（2026-11-04 守硬门）
 
 @Composable
 fun MessageList(
@@ -95,6 +95,10 @@ fun MessageList(
     // LazyListPrefetchStrategy(3)) 实测整列表无法滚动（alpha 实验 API 缺陷），已摘除；待 foundation 稳定版再评估
     val listState = rememberLazyListState()
     val sid = sessionId.orEmpty()
+    // 消息朗读（2026-11-04 用户令：只有最后一条消息可以「听」）：Local 控制器 + 状态在组合层收集
+    // （messageItems 是非组合 DSL，收口只能在这里）；整页同一时刻只有一个播放源，末条限定免队列/互斥
+    val ttsController = LocalTtsPlayback.current
+    val ttsState = ttsController?.state?.collectAsStateWithLifecycle()?.value
 
     // 单写者基建：触摸标志（被动观察）+ 跟随判定态 + 滚动总指挥（串行执行一切滚动指令）
     val touchFlag = remember { ListTouchFlag() }
@@ -171,85 +175,16 @@ fun MessageList(
             onDelete = onDelete, onEdit = onEdit,
             bubbleFloorPx = bubbleFloorPx,
             listAnchor = listAnchor,
+            ttsController = ttsController,
+            ttsState = ttsState,
         )
     }
 }
 
 /**
- * 条目 DSL：
- * 消息气泡（含显示深度 / 头像涌动 / 流式 chrome 门控）+ 末尾滚动锚点（等待转圈同居、首字符到缓收）。
+ * 条目 DSL 已拆至 MessageListItems.kt（2026-11-04 守 300 硬门；
+ * 含末条朗读相位与「听」开关的穿参）。
  */
-private fun LazyListScope.messageItems(
-    messages: List<ChatMessage>,
-    versions: Map<String, List<String>>,
-    generating: Boolean,
-    awaitingFirstToken: Boolean,
-    awaitingRound: Boolean,
-    flowNode: String?,
-    config: MessageDisplayConfig,
-    skin: DisplaySkinHandle?,
-    macroEvaluator: DisplayMacroEvaluator?,
-    onRegenerate: (String) -> Unit,
-    onSwipeVersion: (String, Int) -> Unit,
-    onDelete: (String) -> Unit,
-    onEdit: (String, String) -> Unit,
-    bubbleFloorPx: Float = 0f,
-    listAnchor: ListAnchor? = null,
-) {
-    // 头像涌动：仅命中「正在流式生成的末尾助手消息」（流式回复经 withLive 叠加恒在列表末尾）
-    val lastMessageId = messages.lastOrNull()?.id
-    itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->
-        MessageBubble(
-            message = message,
-            versions = versions[message.id],
-            onRegenerate = onRegenerate,
-            onSwipeVersion = onSwipeVersion,
-            onDelete = onDelete,
-            onEdit = onEdit,
-            config = config,
-            skin = skin,
-            macroEvaluator = macroEvaluator,
-            // 显示深度：从最新往回数，最新 = 0（ST script.js:1806；≠ prompt 语境最新 = 1）
-            depth = messages.size - index - 1,
-            surging = generating && config.avatarSurge &&
-                message.role == ChatRole.Assistant && message.id == lastMessageId,
-            // 流式中的末条（不限角色：用户消息短暂成末条的窗口被发送期发射粒度天然避开——占位与
-            // generating 同拍落屏）：操作行+统计行换装同构占位（甲案 2026-11-02 高度恒定），生成
-            // 结束同帧换回真行——收尾底边零位移，机制见 MessageBubble 行组注释
-            streaming = generating && message.id == lastMessageId,
-            // 末条气泡：实测高上报（保底器的取样源）+ 高度保底（顶边钉死的物理承载）
-            onMeasuredHeight = if (message.id == lastMessageId) {
-                { px -> listAnchor?.reportBubbleHeight(px) }
-            } else {
-                null
-            },
-            heightFloorPx = if (message.id == lastMessageId) bubbleFloorPx else 0f,
-        )
-    }
-    // 列表末尾锚点 + 等待转圈同居一个**常驻** item：
-    // 旧形态（转圈独立 item、首字符到瞬删）+ 消息瞬插 = 测端 clamp 下沉与插入 settle 上拽的两步回弹
-    // （用户目视「下沉一下再弹回」）。改常驻后：首字符到 → 转圈在本 item 内 shrink 缓收（下沉摊平，
-    // 接收期旋转由胶囊描边接管）；生成结束本 item 收回纯锚点态，零结构变化。enter = None：发送瞬间
-    // 的出现保持即时形态（与意图③ 回底滚动同拍吸收，不引入新入场节奏）。
-    // slack 同住本 item：垫高与转圈共处末尾，结构恒定（不新增 item ⇒ 下标坐标系不变）。
-    item(key = "scroll-bottom") {
-        Column {
-            AnimatedVisibility(
-                // 首响等待 || 轮间等待（工具循环：工具跑完 → 下一轮首 delta，含轮间压缩耗时）
-                // || #65 流程节点进度（#64 P6：首字到达后 awaitingFirstToken 由内核熄灭——FLOW 期间
-                //    转圈行由 flowNode 接管，继续显示当前节点名直至 run 终局）
-                visible = awaitingFirstToken || awaitingRound || flowNode != null,
-                enter = EnterTransition.None,
-                exit = shrinkVertically(tween(GeneratingIndicatorExitMillis)) +
-                    fadeOut(tween(GeneratingIndicatorExitMillis)),
-            ) {
-                GeneratingIndicator(flowNode)
-            }
-            // 末尾锚点（5dp 占位项）保证「滚到底」有稳定末项落点。
-            Spacer(Modifier.height(scrollBottomAnchorSize))
-        }
-    }
-}
 
 @Preview(showBackground = true, heightDp = 600)
 @Composable

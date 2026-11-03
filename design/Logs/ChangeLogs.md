@@ -1,3 +1,14 @@
+## 2026-11-04 · 新：末条消息「听」——TTS 链路首次有耳朵（操作行三态听按钮 + 分段播放器）
+
+- **用户令**：TTS 没有入口可以听；在**最后一条消息**的快捷栏加「听」，位置在重生成与「更多」之间；点击临时换图标显示加载（「不然用户以为卡了一样」）；朗读面与复制面同源；先全合成完再播（用户拍板 v1，边合成边播留二期）。
+- **domain**：`SpeechSoundCache` 接口 + `fileFor`（已落盘文件，播放层直喂 MediaPlayer、音频不过内存）；`SpeechService` 重构出 `cacheKey`（段键配方写入/回查共用禁各写一份）+ 新增 `synthesizeToFiles`（合成 + 回查各段缓存路径，写盘被跳过给可读错误不播半句话）；`SpeechSoundCacheImpl` 实现 fileFor（空文件同 read 口径当 miss）。
+- **feature:chat**：**新件 `voice/TtsPlaybackController.kt`**——三态 Idle/Loading/Playing 状态机（Loading **同步置位**，否则「加载中再点取消」漏判成二次 start）；加载中再点 = 取消、播放中再点 = 停止、换条点 = 停旧起新；失败回 Idle + 一次性可读 error（**绝不停在转圈**）；选路 = 启用中的 TTS 配置（与语音输入同口径）；`SegmentPlayer` 接口 JVM 可测 + `MediaPlayerSegmentPlayer` 生产实现（一段一实例、坏段跳过不停半句；AudioFocus v1 不接 = 知情项）；`LocalTtsPlayback` CompositionLocal（ChatScreen 一处 provide 免五层穿参）。UI：`MessageActions` 加 `ListenActionIcon` 三态（空闲 = 声波喇叭 / 合成中 = 16dp 转圈 / 播放中 = 停止块，热区与既有图标同构，摘要行不挂）；`MessageList` 组合层收 Local → `MessageListItems.kt`（条目 DSL 拆出守硬门）→ `MessageBubble` 末条传相位；错误文案经 ChatScreen 走全局 Snackbar。
+- **测试**：`:feature:chat` 新增 `TtsPlaybackControllerTest` 7 例（三态流转 / 播完回空闲 / 播放中再点停 / **加载中再点取消** / 无启用配置给指向文案且不停转圈 / 换条顶替 / 错误消费清空），假 TTS 仓 + 假缓存 + 假播放器驱动真 SpeechService。
+- **验证**：`:app:compileDebugKotlin` + `:feature:chat`（353 例）+ `:core:domain:test` + `:core:repository` + `:core:network` + `lineGate` 全绿（MessageList 304→拆件守硬门）。**未出包**——听按钮观感与播放实机归用户验收。
+- **文档**：FILETREE 同步（voice 区<TtsPlaybackController> + message 区<MessageActions/MessageList/MessageListItems> + domain 区<SpeechService/SpeechSoundCache> + repository 区<SpeechSoundCacheImpl>）。
+
+
+
 ## 2026-11-04 · 新：TTS 双协议——OpenAI 兼容 + 小米 MiMo（chat/completions 形态），新建 TTS 与 ASR 同款先弹协议层
 
 - **用户令**：TTS 不再只有一条 OpenAI 兼容路；做**标准 OpenAI 格式**的 TTS，厂商来适配我们——不做前向兼容包袱。新建 TTS 出两个选项：OpenAI 兼容 / 小米 MiMo。

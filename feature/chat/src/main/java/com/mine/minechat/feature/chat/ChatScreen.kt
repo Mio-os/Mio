@@ -15,6 +15,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.minechat.core.designsystem.component.AppSnackbarType
 import com.mine.minechat.core.designsystem.component.LocalNavForeground
 import com.mine.minechat.core.designsystem.component.ModelSelectSheet
 import com.mine.minechat.core.domain.ChatSelection
@@ -41,6 +42,7 @@ import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.minechat.feature.chat.message.displaySkinHandle
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichContentActivator
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichContentCoordinator
+import com.mine.minechat.feature.chat.voice.LocalTtsPlayback
 import com.mine.minechat.feature.chat.voice.rememberVoiceInputWiring
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichStreamingMessageId
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentActivationLayer
@@ -179,10 +181,19 @@ fun ChatScreen(
     // 首渲成型信号：生成中的末尾消息 id——流式期富内容卡挂起首渲，Done 后一次性渲完整块
     // （settle 去抖是弱代理：模型打 HTML 块间停顿 > 150ms 窗即泄半成品渲染，真机实证）。
     val richStreamingMessageId = if (uiState.generating) uiState.messages.lastOrNull()?.id else null
+    // 消息朗读错误 → 全局提示条（一次性，消费后清空）——与语音输入同一通道
+    val ttsState by viewModel.ttsPlayback.state.collectAsStateWithLifecycle()
+    LaunchedEffect(ttsState.error) {
+        ttsState.error?.let {
+            snackbarState.show(it, AppSnackbarType.Error)
+            viewModel.ttsPlayback.clearError()
+        }
+    }
     CompositionLocalProvider(
         LocalRichContentCoordinator provides richHost.coordinator,
         LocalRichContentActivator provides richHost::requestActivation,
         LocalRichStreamingMessageId provides richStreamingMessageId,
+        LocalTtsPlayback provides viewModel.ttsPlayback,
     ) {
         ChatScreenFrame(
             currentAssistant = bundles.currentAssistant, hazeState = hazeState,

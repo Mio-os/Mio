@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.io.File
 
 /**
  * 语音编排：**配置 → 分段 → 逐段合成 / 转写**。
@@ -70,6 +71,21 @@ class SpeechService(
     }
 
     /**
+     * 合成并给出**各段的缓存文件路径**（播放层专用，2026-11-04：聊天消息朗读入口）。
+     *
+     * 音频已在 [synthesize] 里落过缓存（[SpeechSoundCache.write]），这里只做键回查——
+     * 播放器（MediaPlayer）直接吃文件路径，音频字节不过内存。写盘被静默跳过时
+     * `fileFor` 回 null ⇒ 抛可读错误（而不是拿半截列表播半句话）。
+     */
+    suspend fun synthesizeToFiles(profile: VoiceProfile, text: String): List<File> {
+        val cache = cache ?: error("朗读缓存未接入，无法播放")
+        return synthesize(profile, text).segments.map { segment ->
+            cache.fileFor(cacheKey(profile, segment.text))
+                ?: error("朗读音频未落盘（缓存目录不可用，检查存储空间）")
+        }
+    }
+
+    /**
      * 把一段音频转成文字（云端 HTTP，无本地模型）。
      *
      * @param language 语种提示（`zh` / `en`…），空串 = 服务端自动判定。
@@ -98,16 +114,7 @@ class SpeechService(
 
     /** 合成单段，命中缓存则直接复用。**只在成功后写缓存**（失败段不落盘，重试会重新请求）。 */
     private suspend fun synthesizeSegment(profile: VoiceProfile, index: Int, text: String): ByteArray {
-        val key = cache?.let {
-            SpeechCacheKey.of(
-                text = text,
-                providerId = profile.id,
-                model = profile.model,
-                voice = profile.voice,
-                format = profile.format,
-                maxCharsPerSegment = profile.maxCharsPerSegment,
-            )
-        }
+        val key = cache?.let { cacheKey(profile, text) }
         if (cache != null && key != null) {
             cache.read(key)?.let { return it }
         }
@@ -123,6 +130,16 @@ class SpeechService(
         if (cache != null && key != null) cache.write(key, audio)
         return audio
     }
+
+    /** 段级缓存键（[synthesizeSegment] 写入与 [synthesizeToFiles] 回查共用同一配方，禁各写一份）。 */
+    private fun cacheKey(profile: VoiceProfile, segmentText: String): String = SpeechCacheKey.of(
+        text = segmentText,
+        providerId = profile.id,
+        model = profile.model,
+        voice = profile.voice,
+        format = profile.format,
+        maxCharsPerSegment = profile.maxCharsPerSegment,
+    )
 
     /** 方向与必填校验：错误在入口就炸，不让它变成「请求发出去了才发现不对」。 */
     private fun requireProfile(profile: VoiceProfile, expected: VoiceKind) {

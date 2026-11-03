@@ -71,6 +71,19 @@ class ChatViewModel internal constructor(
     /** 当前显示会话的 UI 状态（= 基底 ⊕ 该会话在飞生成叠加，派生处见 [ChatGenerationHost.uiState]）。 */
     val uiState: StateFlow<ChatUiState> = host.uiState
 
+    /**
+     * 消息朗读编排（2026-11-04：末条消息操作行「听」→ TTS → 分段播放）。
+     * lazy 同 [voiceInput]：首次点听才实例化，冷启动不付代价。
+     */
+    internal val ttsPlayback: com.mine.minechat.feature.chat.voice.TtsPlaybackController by lazy {
+        com.mine.minechat.feature.chat.voice.TtsPlaybackController(
+            profiles = profiles,
+            speech = speech.value,
+            player = com.mine.minechat.feature.chat.voice.MediaPlayerSegmentPlayer(),
+            scope = viewModelScope,
+        )
+    }
+
     /** 有可撤回的插话 = 输入区按钮显示「↓ 取消插话」。 */
     /** 有可撤回的插话 = 按钮显示「↓ 取消插话」（现取，消费后自动收回）。 */
     fun canUndoSteer(): Boolean = host.canUndoSteer()

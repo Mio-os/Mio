@@ -184,6 +184,10 @@
     <string name="chat_prev_version">上一个版本</string>
     <string name="chat_next_version">下一个版本</string>
     <string name="chat_more">更多</string>
+    <!-- 听（末条消息朗读，2026-11-04）：三态图标的 contentDescription -->
+    <string name="chat_listen">听</string>
+    <string name="chat_listen_loading">正在合成语音</string>
+    <string name="chat_listen_stop">停止朗读</string>
     <string name="chat_edit">编辑</string>
     <string name="chat_delete">删除</string>
 
