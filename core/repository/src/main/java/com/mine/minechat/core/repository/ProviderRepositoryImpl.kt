@@ -3,6 +3,7 @@ package com.mine.minechat.core.repository
 import com.mine.minechat.core.database.dao.AssistantDao
 import com.mine.minechat.core.database.dao.ProviderDao
 import com.mine.minechat.core.model.Provider
+import com.mine.minechat.core.model.ProviderKind
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.repository.security.ApiKeyCipher
 import kotlinx.coroutines.Dispatchers
@@ -21,9 +22,15 @@ class ProviderRepositoryImpl(
     private val cipher: ApiKeyCipher,
 ) : ProviderRepository {
 
+    /**
+     * 通用模型提供商（`kind = MODEL`）。语音专用渠道（`kind = VOICE`）刻意不出现在这条流里：
+     * 它只归语音页管（语音仓库直接走 DAO），提供商页/聊天侧/助手侧一律看不见它。
+     */
     override val providers: Flow<List<Provider>> =
         providerDao.observeAll()
-            .map { list -> list.map { it.toDomain(cipher) } }
+            .map { list ->
+                list.filter { it.kind == ProviderKind.MODEL.name }.map { it.toDomain(cipher) }
+            }
             // Keystore 解密是 binder 调用，不能落在主线程（UI/VM 直接 collect 这条流）
             .flowOn(Dispatchers.IO)
 
@@ -35,9 +42,11 @@ class ProviderRepositoryImpl(
         // 位置（sort_order）是存储侧概念：upsert 绝不改动已有行的位置（否则 toggle/编辑把 sort_order 抹成 0
         // 会触发「禁用后自己换位置」）；改位置只走 reorder。
         // 已有行 → 保留原 sort_order；新行 → 追加到末尾（max+1，空表给 0）。
-        val sortOrder = providerDao.getById(provider.id)?.sortOrder
-            ?: ((providerDao.maxSortOrder() ?: -1) + 1)
-        providerDao.upsert(provider.toEntity(cipher).copy(sortOrder = sortOrder))
+        // 种类（kind）同样不可变：它是身份的一部分（同 type），新行用入参，旧行一律保留库内值。
+        val existing = providerDao.getById(provider.id)
+        val sortOrder = existing?.sortOrder ?: ((providerDao.maxSortOrder() ?: -1) + 1)
+        val kind = existing?.kind ?: provider.kind.name
+        providerDao.upsert(provider.toEntity(cipher).copy(sortOrder = sortOrder, kind = kind))
     }
 
     /**

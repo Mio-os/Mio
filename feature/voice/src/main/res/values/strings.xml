@@ -13,6 +13,11 @@
     <string name="voice_delete">删除</string>
     <string name="voice_no_api_key">无密钥</string>
 
+    <!-- 启用开关（三点菜单）与列表标注 -->
+    <string name="voice_enable">启用</string>
+    <string name="voice_disable">未启用</string>
+    <string name="voice_in_use">使用中</string>
+
     <!-- 新建云配置：第一步底部协议弹层 + 第二步名称弹窗 -->
     <string name="voice_create_title">新建云配置</string>
     <string name="voice_create_protocol_title">选择协议</string>

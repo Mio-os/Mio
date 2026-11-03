@@ -4,6 +4,7 @@ import com.mine.minechat.core.database.dao.AssistantDao
 import com.mine.minechat.core.database.dao.ModelDao
 import com.mine.minechat.core.database.dao.ProviderDao
 import com.mine.minechat.core.model.ModelInfo
+import com.mine.minechat.core.model.ProviderKind
 import com.mine.minechat.core.domain.repository.ModelRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,7 +55,14 @@ class ModelRepositoryImpl(
 
     override suspend fun upsert(model: ModelInfo) {
         // 归属提供商必须已存在（FK 兜底，这里先挡一道给出静默返回而非崩溃）
-        if (model.providerId.isBlank() || providerDao.getById(model.providerId) == null) return
+        if (model.providerId.isBlank()) return
+        val provider = providerDao.getById(model.providerId) ?: return
+        // 种类守卫：MODEL 提供商只接 聊天/嵌入/图像/重排，VOICE 渠道只接 TTS/ASR。
+        // 语音页写模型走 VoiceProfilesRepository（直接写 DAO），不经此口，故不会误伤。
+        val kind = runCatching { ProviderKind.valueOf(provider.kind) }.getOrDefault(ProviderKind.MODEL)
+        require(kind.allows(model.type)) {
+            "模型类型 ${model.type} 不能挂到 ${kind.name} 类提供商（${provider.name}）"
+        }
         // id 空 = 新挂载（远端目录/手填表单）：同提供商同 wire 已有行 → 复用其主键更新；否则铸新 UUID。
         // id 非空 = 编辑既有行，按主键覆盖。存量行主键是旧 wire 名，照旧有效，不重铸。
         val id = model.id.ifBlank {

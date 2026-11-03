@@ -4,8 +4,10 @@ import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.assistant.AssistantCardImport
 import com.mine.minechat.core.domain.assistant.AssistantDeletion
 import com.mine.minechat.core.domain.repository.MemoryRepository
+import com.mine.minechat.core.domain.repository.ScheduleRepository
 import com.mine.minechat.core.domain.repository.SelectionStore
 import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.domain.tool.TodoListStore
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.MemoryCategory
@@ -13,6 +15,7 @@ import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.MemoryWriteResult
+import com.mine.minechat.core.model.Schedule
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.StartupSnapshot
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -89,6 +92,7 @@ internal class LayoutMemoryRepository : MemoryRepository {
 internal class LayoutSessionRepository : SessionRepository {
     override fun observeByAssistant(assistantId: String) = flowOf(emptyList<ChatSession>())
     override fun observeChildren(parentSessionId: String) = flowOf(emptyList<ChatSession>())
+    override suspend fun sessionIdsOfAssistant(assistantId: String): List<String> = emptyList()
     override suspend fun getById(id: String): ChatSession? = TODO("布局测试不碰会话读写")
     override fun observeById(id: String) = flowOf(null)
     override suspend fun upsert(session: ChatSession) = Unit
@@ -116,6 +120,16 @@ internal class LayoutSelectionStore : SelectionStore {
     override fun syncStartupMirror(snapshot: StartupSnapshot) = Unit
 }
 
+/** 定时唤醒仓库：布局期零调用（AssistantDeletion 新增依赖的垫片）。 */
+internal class LayoutScheduleRepository : ScheduleRepository {
+    override suspend fun all(): List<Schedule> = TODO("布局测试不碰日程读写")
+    override suspend fun get(id: String): Schedule? = TODO("布局测试不碰日程读写")
+    override suspend fun add(schedule: Schedule) = TODO("布局测试不碰日程读写")
+    override suspend fun update(schedule: Schedule) = TODO("布局测试不碰日程读写")
+    override suspend fun delete(id: String) = TODO("布局测试不碰日程读写")
+    override suspend fun deleteBySession(sessionId: String) = Unit
+}
+
 /** 组一个列表页 VM（[seed] 为空 = 空态分支）。 */
 internal fun layoutListViewModel(seed: List<Assistant> = emptyList()): AssistantViewModel {
     val assistantRepo = LayoutAssistantRepository(seed)
@@ -130,6 +144,9 @@ internal fun layoutListViewModel(seed: List<Assistant> = emptyList()): Assistant
         deletion = AssistantDeletion(
             assistantRepo = assistantRepo,
             memoryRepo = LayoutMemoryRepository(),
+            sessionRepo = LayoutSessionRepository(),
+            schedules = LayoutScheduleRepository(),
+            todos = TodoListStore(),
             selection = ChatSelection(LayoutSelectionStore(), LayoutSessionRepository()),
         ),
     )

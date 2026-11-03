@@ -18,7 +18,9 @@ import java.util.UUID
 /**
  * 消息树仓库实现：把 message 表扁平行按「选中路径」重组成一条时间线（ChatGPT 式分叉树，见 [flattenTimeline]）。
  * 树约定：孩子的 parent_id 指向「具体版本行」，切版本 = 切整棵下游子树；is_selected 即落库分支指针。
- * 写操作在事务内保证「同组 is_selected 唯一」（清场再置位，见方案 §8）：重生成/左右切换。
+ * 写操作在事务内保证「同组 is_selected 唯一」（清场再置位，见方案 §8）：重生成/左右切换；
+ * **version_index 也在事务内取 max+1**（事务外计算在并发重生成下会撞号）；append 两入口带
+ * **同会话门卫**（[requireSameSessionParent]，压缩路径门卫①的同款防线）。
  * 思考分片走 message_part 表（正文存 message.content），落库/读回对齐 domain [ChatMessagePart]。
  */
 class MessageRepositoryImpl(
@@ -45,6 +47,9 @@ class MessageRepositoryImpl(
     /** 摘要行的插入/展开（唯一会按顺序改动用户数据的两处）委托给同一件内聚实现，见 [MessageSummaryOps]。 */
     private val summaryOps = MessageSummaryOps(messageDao, messagePartDao, tx)
 
+    /** 同轮新版本追加（重生成/编辑）的事务体，见 [MessageVersionOps]（version_index 事务内 max+1）。 */
+    private val versionOps = MessageVersionOps(messageDao, messagePartDao, tx)
+
     override suspend fun getTimeline(sessionId: String): SessionTimeline {
         // 单事务两条读：树 + 全部分片同快照（消除原先两遍独立扫描之间「夹进落库」导致的跨快照脏读）。
         // 事务内只留这两条 DAO 调用——重组/映射等纯 CPU 活全在事务外，避免延长持锁时间。
@@ -68,7 +73,26 @@ class MessageRepositoryImpl(
 
     override suspend fun hasAnyMessage(sessionId: String): Boolean = messageDao.hasAnyInSession(sessionId)
 
+    /**
+     * 同会话门卫（append 两入口）：[parentId] 非空时必须指向**本会话**已存在的行。
+     * `parent_id` 的 FK 只保证父行存在、不保证同 session——跨会话父会把时间线根检测兜底成
+     * 「孤儿父当根」（见 [flattenTimeline] 三级回退），整条时间线从错的地方起头，**静默错树**。
+     * 压缩路径的同款门卫见 `MessageSummaryOps.insert`（门卫①，那边宁可当场炸）；这里补齐 append 侧。
+     * 代价 = 每次 append 一次主键索引读（微秒级，热路径可忽略）。
+     */
+    private suspend fun requireSameSessionParent(action: String, sessionId: String, parentId: String?) {
+        if (parentId == null) return
+        val parent = messageDao.getById(parentId)
+            ?: throw IllegalStateException("$action 失败：父消息不存在（$parentId）")
+        if (parent.sessionId != sessionId) {
+            throw IllegalStateException(
+                "$action 失败：父消息（$parentId）属于会话 ${parent.sessionId}，不是传入的 $sessionId",
+            )
+        }
+    }
+
     override suspend fun appendUser(sessionId: String, id: String, parts: List<ChatMessagePart>, parentId: String?): ChatMessage {
+        requireSameSessionParent("追加用户消息", sessionId, parentId)
         val entity = MessageEntity(
             id = id,
             sessionId = sessionId,
@@ -134,6 +158,7 @@ class MessageRepositoryImpl(
         createdAt: Long,
         finishedAt: Long?,
     ): ChatMessage {
+        requireSameSessionParent("追加回复", sessionId, parentId)
         val entity = MessageEntity(
             id = id,
             sessionId = sessionId,
@@ -175,42 +200,17 @@ class MessageRepositoryImpl(
         stats: GenerationStats?,
         createdAt: Long,
         finishedAt: Long?,
-    ): ChatMessage {
-        val existing = messageDao.getById(existingId)
-            ?: throw IllegalStateException("重生成失败：原消息不存在（$existingId）")
-        val groupId = existing.swipeGroupId ?: existing.id
-        val nextIndex = (messageDao.getVersionsOfGroup(groupId).maxOfOrNull { it.versionIndex } ?: -1) + 1
-        val entity = MessageEntity(
-            id = id,
-            sessionId = existing.sessionId,
-            role = ChatRole.Assistant.name,
-            parentId = existing.parentId,
-            swipeGroupId = groupId,
-            versionIndex = nextIndex,
-            isSelected = true,
-            content = parts.joinedText(),
-            modelId = modelId,
-            createdAt = createdAt,
-            finishedAt = finishedAt,
-            promptTokens = usage?.promptTokens,
-            completionTokens = usage?.completionTokens,
-            cachedTokens = usage?.cachedTokens,
-            lastPromptTokens = lastUsage?.promptTokens,
-            lastCompletionTokens = lastUsage?.completionTokens,
-            lastCachedTokens = lastUsage?.cachedTokens,
-            statsRequestCount = stats?.requestCount,
-            statsModelTimeMs = stats?.modelTimeMs,
-            statsToolTimeMs = stats?.toolTimeMs,
-            statsTtftSumMs = stats?.ttftSumMs,
-            statsTtftCount = stats?.ttftCount,
-        )
-        tx.run {
-            messageDao.clearSelectedOfGroup(groupId)
-            messageDao.upsert(entity)
-            messagePartDao.persistParts(id, parts)
-        }
-        return entity.toDomain(parts)
-    }
+    ): ChatMessage = versionOps.regenerate(
+        existingId = existingId,
+        id = id,
+        parts = parts,
+        modelId = modelId,
+        usage = usage,
+        lastUsage = lastUsage,
+        stats = stats,
+        createdAt = createdAt,
+        finishedAt = finishedAt,
+    )
 
     /**
      * 上下文压缩：插入摘要行（三道门卫 + 「先插摘要行、再改挂并排除自身」——旧「先改挂」序是真机
@@ -254,32 +254,8 @@ class MessageRepositoryImpl(
         sweepSubagentOrphans()
     }
 
-    override suspend fun editMessage(messageId: String, parts: List<ChatMessagePart>): ChatMessage {
-        val existing = messageDao.getById(messageId)
-            ?: throw IllegalStateException("编辑失败：消息不存在（$messageId）")
-        // 编辑 = 同轮追加新版本并**开新分支**（ChatGPT 式分叉树）：原版本行及其子树原封不动（切回可见），
-        // 新版本不挂任何孩子、version_index = max+1 并置为选中（下游自新版本重新生长）
-        val groupId = existing.swipeGroupId ?: existing.id
-        val newId = UUID.randomUUID().toString()
-        val entity = MessageEntity(
-            id = newId,
-            sessionId = existing.sessionId,
-            role = existing.role,
-            parentId = existing.parentId,
-            swipeGroupId = groupId,
-            versionIndex = (messageDao.getVersionsOfGroup(groupId).maxOfOrNull { it.versionIndex } ?: -1) + 1,
-            isSelected = true,
-            content = parts.joinedText(),
-            modelId = existing.modelId,
-            createdAt = System.currentTimeMillis(),
-        )
-        tx.run {
-            messageDao.clearSelectedOfGroup(groupId)
-            messageDao.upsert(entity)
-            messagePartDao.persistParts(newId, parts)
-        }
-        return entity.toDomain(parts)
-    }
+    override suspend fun editMessage(messageId: String, parts: List<ChatMessagePart>): ChatMessage =
+        versionOps.edit(messageId, parts)
 
     override suspend fun resetAfter(messageId: String) {
         val target = messageDao.getById(messageId) ?: return

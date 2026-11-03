@@ -41,6 +41,7 @@ fun VoiceScreen(
         onBack = onBack,
         onAddClick = viewModel::onCreateClick,
         onProfileClick = { onOpenProfile(it.id) },
+        onToggleEnabled = viewModel::onToggleEnabled,
         onDeleteRequest = viewModel::onDeleteRequest,
     )
 

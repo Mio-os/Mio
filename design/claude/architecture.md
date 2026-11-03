@@ -191,7 +191,7 @@ core/domain/src/main/java/com/mine/minechat/core/domain/
 ```
 core/database/src/main/java/com/mine/minechat/core/database/
 ├── db/MineChatDatabase.kt  # Room 数据库（15 表，**当前版本以代码 `version` 参数为准**——易漂移数字本文件不写死；★ schema 变更 = bump version + 清库重建、**不写迁移**，见本节末「预览期破坏性口径」；`exportSchema = false` 不导出 schema；RAG 知识库另走独立桶 knowledge.db）
-├── entity/                 #   15 实体：Assistant/Provider/Model/Session/Message(★树节点)/MessagePart 六基础表 + McpServer + Preset/PresetEntry + WorldBook/WorldBookEntry + RegexScript/RegexGroup + AssistantWorldBook/AssistantRegexScript 交叉表；AssistantEntity 含 knowledge_base_id 知识库软引用列（''=未绑定，删库不回清）与上下文压缩四列（compress_model_id 软引用 / compress_trigger_percent 默认 0=关闭自动 / compress_keep_percent 默认 30 / compress_target_tokens 默认 1000）；MessagePartEntity 含 folded_from_id/folded_to_id 两可空列（仅 type='summary' 摘要分片用）；MessageEntity 含 token 六列——`prompt/completion/cached_tokens` = 本次生成累计（2026-10-17 语义）+ `last_prompt/completion/cached_tokens` = 最后一轮请求真实值（2026-10-22 上下文环）；WorldBookEntryEntity 含 case_sensitive/match_whole_words ST matchKeys 条目匹配选项两列；ModelEntity 含 context_tokens 模型级上下文窗口列（`0` = 未手填 ⇒ 消费侧按 `DEFAULT_CONTEXT_TOKENS` = 262000 生效；★ 消费方 = 自动压缩分母 + 工具循环预算）；⚠ 全项目**四列**声明了 `@ColumnInfo(defaultValue)`（`model.wire_id` / `model.context_tokens` / `assistant.compress_trigger_percent` / `assistant.compress_keep_percent`）⇒ 只有这四列的 DEFAULT 由 Room schema 校验硬比，其余各列默认值不参与校验）
+├── entity/                 #   15 实体：Assistant/Provider/Model/Session/Message(★树节点)/MessagePart 六基础表 + McpServer + Preset/PresetEntry + WorldBook/WorldBookEntry + RegexScript/RegexGroup + AssistantWorldBook/AssistantRegexScript 交叉表；AssistantEntity 含 knowledge_base_id 知识库软引用列（''=未绑定，删库不回清）与上下文压缩四列（compress_model_id 软引用 / compress_trigger_percent 默认 0=关闭自动 / compress_keep_percent 默认 30 / compress_target_tokens 默认 1000）；MessagePartEntity 含 folded_from_id/folded_to_id 两可空列（仅 type='summary' 摘要分片用）；MessageEntity 含 token 六列——`prompt/completion/cached_tokens` = 本次生成累计（2026-10-17 语义）+ `last_prompt/completion/cached_tokens` = 最后一轮请求真实值（2026-10-22 上下文环）；WorldBookEntryEntity 含 case_sensitive/match_whole_words ST matchKeys 条目匹配选项两列；ModelEntity 含 context_tokens 模型级上下文窗口列（`0` = 未手填 ⇒ 消费侧按 `DEFAULT_CONTEXT_TOKENS` = 262000 生效；★ 消费方 = 自动压缩分母 + 工具循环预算）；⚠ 全项目**五列**声明了 `@ColumnInfo(defaultValue)`（`model.wire_id` / `model.context_tokens` / `assistant.compress_trigger_percent` / `assistant.compress_keep_percent` / `provider.provider_kind`）⇒ 只有这五列的 DEFAULT 由 Room schema 校验硬比，其余各列默认值不参与校验）；ProviderEntity 含 `provider_kind` 列（MODEL / VOICE，默认 MODEL，**语音渠道与通用提供商显式分家**）
 ├── dao/                    #   12 DAO（MessageDao 管树·版本）
 └── di/                     #   DatabaseModule.kt（databaseModule：Room 实例 + 12 DAO 单例；清库兜底口径见本节末）
 ```
@@ -234,9 +234,9 @@ core/repository/src/main/java/com/mine/minechat/core/repository/
 ├── MappersModel.kt              # Model↔ModelEntity 映射（含 wireId 回退防御与 contextTokens 直通）
 ├── SelectionStoreImpl.kt        # 选中态实现（委托 SelectionDataStore）
 ├── SettingsRepositoryImpl.kt    # 个性化设置实现（委托 SettingsDataStore；themeSettingsSnapshot / userProfileSnapshot 直透镜像快照）
-├── ProviderRepositoryImpl.kt    # 提供商 Room 实现（api_key 经 ApiKeyCipher 编解码，落盘密文）
-├── ModelRepositoryImpl.kt       # 模型 Room 实现（UUID 主键铸造 + (providerId, wireId) 查重；providerName 仅 join 填充展示；capability_config 编辑保留）
-├── VoiceProfilesRepositoryImpl.kt # 语音配置实现（存储 = provider + model：按连接复用 provider、参数写 model.capability_config、删配置回收无主 provider；密钥只在 provider.api_key）
+├── ProviderRepositoryImpl.kt    # 提供商 Room 实现（api_key 经 ApiKeyCipher 编解码，落盘密文；**providers 流只出 kind=MODEL，upsert 保留库内 kind/sort_order**）
+├── ModelRepositoryImpl.kt       # 模型 Room 实现（UUID 主键铸造 + (providerId, wireId) 查重；providerName 仅 join 填充展示；capability_config 编辑保留；**kind 守卫：模型类型必须被提供商种类允许**）
+├── VoiceProfilesRepositoryImpl.kt # 语音配置实现（存储 = provider + model：**只在 kind=VOICE 里按连接复用/新建**、参数写 model.capability_config、删配置只回收 VOICE 无主 provider；密钥只在 provider.api_key）
 ├── security/ApiKeyCipher.kt     # api_key 编解码（接口 + Android Keystore AES-256-GCM；enc:v1 密文、旧明文兼容读）
 ├── AssistantRepositoryImpl.kt   # 助手 Room 实现
 ├── SessionRepositoryImpl.kt     # 会话 Room 实现
@@ -291,7 +291,7 @@ core/model/src/main/java/com/mine/minechat/core/model/   # ★ 领域模型
 ├── ChatSession.kt      # 会话（id/标题 + assistantId/modelId/时间戳）
 ├── TokenUsage.kt       # 补全 token 用量归一
 ├── ModelInfo.kt        # 模型信息（id=UUID 主键 / wireId=请求用模型名 / providerId=身份 FK / providerName=仅展示；+ ModelType/Modality/ModelAbility 枚举 + contextTokens 模型级上下文窗口（0=未手填 ⇒ 默认 262000；消费方 = 压缩分母 / 工具预算）+ DEFAULT_CONTEXT_TOKENS 常量）
-├── Provider.kt         # 提供商（+ ProviderType 枚举）
+├── Provider.kt         # 提供商（+ ProviderType 枚举 + **ProviderKind 枚举 MODEL/VOICE**：种类决定归属页面与可挂模型类型，`allows/modelTypes` 为单一判据）
 ├── Assistant.kt        # 助手人设
 ├── ThemeSettings.kt    # 主题设置模型
 ├── CustomTheme.kt      # 自定义主题（@Serializable）

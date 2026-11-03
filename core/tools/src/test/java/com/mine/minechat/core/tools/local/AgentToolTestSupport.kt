@@ -74,6 +74,8 @@ internal class FakeSessionRepository : SessionRepository {
         flowOf(byId.values.filter { it.assistantId == assistantId })
     override fun observeChildren(parentSessionId: String): Flow<List<ChatSession>> =
         flowOf(byId.values.filter { it.parentSessionId == parentSessionId })
+    override suspend fun sessionIdsOfAssistant(assistantId: String): List<String> =
+        byId.values.filter { it.assistantId == assistantId }.map { it.id }
     override suspend fun getById(id: String): ChatSession? = byId[id]
     override fun observeById(id: String): Flow<ChatSession?> = MutableStateFlow(byId[id])
     override suspend fun upsert(session: ChatSession) { byId[session.id] = session }

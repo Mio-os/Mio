@@ -178,6 +178,44 @@ class MemoryWriteTest {
         assertTrue(deleted is MemoryWriteResult.Success)
         assertNull(repo.getFile(global, food, "饮食"))
     }
+
+    // ---- 常驻/顺序随内容写入保持（@Upsert 整行替换曾把两列清零的回归护栏） ----
+
+    @Test
+    fun `内容写入保留常驻开关与池内顺序`() = suspendTest {
+        val (fakes, repo) = repo()
+        createFood(fakes)
+        repo.setPinned(global, food, "饮食", pinned = true, sortOrder = 3)
+        val result = repo.writeFile(global, food, "饮食", "更新\n", null)
+        assertTrue(result is MemoryWriteResult.Success)
+        val row = repo.getFile(global, food, "饮食")!!
+        assertTrue(row.pinned, "编辑后常驻开关必须保持")
+        assertEquals(3, row.sortOrder, "编辑后池内顺序必须保持")
+    }
+
+    @Test
+    fun `str_replace 与追加同样保留常驻`() = suspendTest {
+        val (fakes, repo) = repo()
+        createFood(fakes, "- [stated] A\n")
+        repo.setPinned(global, food, "饮食", pinned = true, sortOrder = 5)
+        repo.replaceInFile(global, food, "饮食", "A", "B", null)
+        repo.appendToFile(global, food, "饮食", "- [stated] C", null)
+        val row = repo.getFile(global, food, "饮食")!!
+        assertTrue(row.pinned, "str_replace/追加后常驻开关必须保持")
+        assertEquals(5, row.sortOrder)
+    }
+
+    @Test
+    fun `重命名后常驻开关与顺序跟随`() = suspendTest {
+        val (fakes, repo) = repo()
+        createFood(fakes)
+        repo.setPinned(global, food, "饮食", pinned = true, sortOrder = 7)
+        val result = repo.updateFileFields(global, food, "饮食", "饮食偏好", "忌口", emptyList(), "新正文\n")
+        assertTrue(result is MemoryWriteResult.Success)
+        val renamed = repo.getFile(global, food, "饮食偏好")!!
+        assertTrue(renamed.pinned, "重命名后常驻开关必须跟随（写新删旧不得丢置顶态）")
+        assertEquals(7, renamed.sortOrder)
+    }
 }
 
 /** JVM 挂起测试跑手（runTest 依赖不在 classpath，用 runBlocking 等价）。 */

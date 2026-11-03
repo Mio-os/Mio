@@ -3,10 +3,13 @@ package com.mine.minechat.core.domain.assistant
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.MemoryRepository
+import com.mine.minechat.core.domain.repository.ScheduleRepository
 import com.mine.minechat.core.domain.repository.SelectionStore
 import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.domain.tool.TodoListStore
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatSession
+import com.mine.minechat.core.model.Schedule
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.MemoryConsolidationRun
@@ -14,6 +17,8 @@ import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.MemoryWriteResult
 import com.mine.minechat.core.model.StartupSnapshot
+import com.mine.minechat.core.model.TodoItem
+import com.mine.minechat.core.model.TodoStatus
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -50,9 +55,11 @@ class AssistantDeletionTest {
         override suspend fun copy(id: String): Assistant? = null
     }
 
-    /** 只实现 deleteScopeFiles（可注毒失败）；其余成员本测试不触达，触达即抛。 */
+    /** 只实现删除口（可注毒失败）；其余成员本测试不触达，触达即抛。 */
     private class FakeMemoryRepo : MemoryRepository {
         val deletedScopes = mutableListOf<MemoryScope>()
+        val deletedSessions = mutableListOf<String>()
+        val clearedRunScopes = mutableListOf<MemoryScope>()
         var failScopeDelete = false
         override suspend fun deleteScopeFiles(scope: MemoryScope) {
             if (failScopeDelete) throw IOException("清理失败")
@@ -84,10 +91,21 @@ class AssistantDeletionTest {
         override suspend fun reorderPinned(
             scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>,
         ): Unit = TODO()
-        override suspend fun deleteSessionMemory(sessionId: String): Unit = TODO()
+        override suspend fun deleteSessionMemory(sessionId: String) { deletedSessions += sessionId }
         override suspend fun deleteGlobalProgressByMessages(messageIds: List<String>): Unit = TODO()
         override fun runsFlow(scope: MemoryScope): Flow<List<MemoryConsolidationRun>> = TODO()
-        override suspend fun clearRuns(scope: MemoryScope): Unit = TODO()
+        override suspend fun clearRuns(scope: MemoryScope) { clearedRunScopes += scope }
+    }
+
+    /** 只实现 deleteBySession（记录调用）；其余成员本测试不触达，触达即抛。 */
+    private class FakeScheduleRepo : ScheduleRepository {
+        val deletedSessions = mutableListOf<String>()
+        override suspend fun all(): List<Schedule> = TODO()
+        override suspend fun get(id: String): Schedule? = TODO()
+        override suspend fun add(schedule: Schedule) { TODO() }
+        override suspend fun update(schedule: Schedule) { TODO() }
+        override suspend fun delete(id: String) { TODO() }
+        override suspend fun deleteBySession(sessionId: String) { deletedSessions += sessionId }
     }
 
     private class FakeStore(private val snapshot: StartupSnapshot) : SelectionStore {
@@ -109,11 +127,13 @@ class AssistantDeletionTest {
     }
 
     private class FakeSessions : SessionRepository {
-        private val rows = mutableMapOf<String, ChatSession>()
+        val rows = mutableMapOf<String, ChatSession>()
         override fun observeByAssistant(assistantId: String): Flow<List<ChatSession>> =
             MutableStateFlow(rows.values.filter { it.assistantId == assistantId })
         override fun observeChildren(parentSessionId: String): Flow<List<ChatSession>> =
             MutableStateFlow(rows.values.filter { it.parentSessionId == parentSessionId })
+        override suspend fun sessionIdsOfAssistant(assistantId: String): List<String> =
+            rows.values.filter { it.assistantId == assistantId }.map { it.id }
         override suspend fun getById(id: String): ChatSession? = rows[id]
         override fun observeById(id: String): Flow<ChatSession?> = MutableStateFlow(rows[id])
         override suspend fun upsert(session: ChatSession) { rows[session.id] = session }
@@ -138,10 +158,16 @@ class AssistantDeletionTest {
         Assistant(id = id, name = "助手$id", avatar = "", systemPrompt = "", modelId = "")
 
     /** 装配用例 + 持有 selection 供断言读 currentAssistantId。 */
-    private fun build(assistants: FakeAssistantRepo, memory: FakeMemoryRepo, selectedId: String)
-        : Pair<AssistantDeletion, ChatSelection> {
-        val selection = ChatSelection(FakeStore(StartupSnapshot(assistantId = selectedId)), FakeSessions())
-        return AssistantDeletion(assistants, memory, selection) to selection
+    private fun build(
+        assistants: FakeAssistantRepo,
+        memory: FakeMemoryRepo,
+        sessions: FakeSessions = FakeSessions(),
+        schedules: FakeScheduleRepo = FakeScheduleRepo(),
+        todos: TodoListStore = TodoListStore(),
+        selectedId: String,
+    ): Pair<AssistantDeletion, ChatSelection> {
+        val selection = ChatSelection(FakeStore(StartupSnapshot(assistantId = selectedId)), sessions)
+        return AssistantDeletion(assistants, memory, sessions, schedules, todos, selection) to selection
     }
 
     @Test
@@ -204,5 +230,31 @@ class AssistantDeletionTest {
         assertEquals(listOf(MemoryScope.assistant("a2")), memory.deletedScopes)
         // 无回落（正常不可达：内置助手不可删）→ 指针原位留待冷启兜底
         assertEquals("a2", selection.currentAssistantId.value)
+    }
+
+    @Test
+    fun `deleting assistant purges session-scoped artifacts of its own sessions only`() = runBlocking {
+        val assistants = FakeAssistantRepo()
+        assistants.upsert(assistant("a1"))
+        assistants.upsert(assistant("a2"))
+        val memory = FakeMemoryRepo()
+        val sessions = FakeSessions()
+        sessions.upsert(ChatSession(id = "s1", title = "甲", assistantId = "a2"))
+        sessions.upsert(ChatSession(id = "s2", title = "乙", assistantId = "a2"))
+        sessions.upsert(ChatSession(id = "s3", title = "别人的", assistantId = "a1"))
+        val schedules = FakeScheduleRepo()
+        val todos = TodoListStore()
+        todos.replace("s1", listOf(TodoItem("买牛奶", TodoStatus.PENDING)))
+        val (deletion, _) = build(assistants, memory, sessions, schedules, todos, selectedId = "a1")
+
+        deletion.delete("a2")
+
+        // 会话级附属四件逐会话补删，且只动 a2 名下的（s3 不受牵连）
+        assertEquals(listOf("s1", "s2"), memory.deletedSessions)
+        assertEquals(listOf(MemoryScope.session("s1"), MemoryScope.session("s2")), memory.clearedRunScopes)
+        assertEquals(listOf("s1", "s2"), schedules.deletedSessions)
+        assertTrue(todos.list("s1").value.isEmpty(), "任务清单随会话删除清空")
+        // 别人的会话与记忆原封不动
+        assertEquals("s3", sessions.getById("s3")?.id)
     }
 }

@@ -68,7 +68,7 @@ internal fun VoiceProtocolSheet(
 private fun VoiceProtocolSheetPreview() {
     MineChatTheme {
         VoiceProtocolSheet(
-            protocols = listOf(VoiceProtocol.OpenAICompat, VoiceProtocol.XiaomiMiMo),
+            protocols = listOf(VoiceProtocol.OpenAICompat, VoiceProtocol.MiMo),
             selected = VoiceProtocol.OpenAICompat,
             onSelect = {},
             onDismiss = {},

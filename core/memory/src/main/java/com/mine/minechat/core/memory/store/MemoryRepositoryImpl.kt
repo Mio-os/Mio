@@ -169,7 +169,9 @@ internal class MemoryRepositoryImpl(
             }
             fileDao.delete(type, id, category.toColumn(), normalized)
         }
-        upsertContent(type, id, category, target, content, if (target == normalized) current else null)
+        // 旧名/新名都传 current（upsertContent 只取其常驻/顺序两列）：改名 = 同一条记忆换名，
+        // 置顶状态跟着走，不随「写新删旧」丢失。
+        upsertContent(type, id, category, target, content, current)
     }
 
     override suspend fun deleteScopeFiles(scope: MemoryScope) {
@@ -228,7 +230,13 @@ internal class MemoryRepositoryImpl(
 
     // ---- 内部收口 ----
 
-    /** 内容两道闸（敏感护栏 + 48KB）通过后落库，返回 Success；闸不过返回 Rejected。 */
+    /**
+     * 内容两道闸（敏感护栏 + 48KB）通过后落库，返回 Success；闸不过返回 Rejected。
+     *
+     * ⚠ 常驻/顺序**必须**从 [current]（已有行）继承：[fileDao.upsert] 是 `@Upsert` **整行替换**，
+     * 构造实体时漏带这两列 = 被默认值（关/0）清零——置顶的记忆被一次编辑或沉淀改写就**静默掉出
+     * 注入池**（复现路径含模型的 memory 写入工具）。[current] = null = 新建文件 → 默认关/0。
+     */
     private suspend fun upsertContent(
         type: String,
         id: String,
@@ -245,7 +253,11 @@ internal class MemoryRepositoryImpl(
                 "文件将超过 ${MemoryFile.MAX_BYTES / 1024}KB 上限，请合并重复条目、淘汰过时细节。",
             )
         }
-        val entity = MemoryFileEntity(type, id, category.toColumn(), normalized, content, System.currentTimeMillis())
+        val entity = MemoryFileEntity(
+            type, id, category.toColumn(), normalized, content, System.currentTimeMillis(),
+            pinned = current?.pinned ?: false,
+            sortOrder = current?.sortOrder ?: 0,
+        )
         fileDao.upsert(entity)
         return MemoryWriteResult.Success(entity.toDomain())
     }

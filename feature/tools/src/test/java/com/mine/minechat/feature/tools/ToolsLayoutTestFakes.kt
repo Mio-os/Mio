@@ -101,6 +101,8 @@ internal class FakeSessionRepository : SessionRepository {
     override fun observeChildren(parentSessionId: String): Flow<List<ChatSession>> =
         flowOf(emptyList())
 
+    override suspend fun sessionIdsOfAssistant(assistantId: String): List<String> = emptyList()
+
     override suspend fun getById(id: String): ChatSession? = null
     override fun observeById(id: String): Flow<ChatSession?> = flowOf(null)
     override suspend fun upsert(session: ChatSession) = Unit

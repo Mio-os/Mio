@@ -65,6 +65,36 @@ class VoiceViewModelTest {
     )
 
     @Test
+    fun `启用一条会停用同方向其他条，异方向不受影响`() = runTest(dispatcher) {
+        val repo = FakeRepo(
+            listOf(
+                profile("a1", VoiceKind.ASR).copy(enabled = true),
+                profile("a2", VoiceKind.ASR),
+                profile("t1", VoiceKind.TTS).copy(enabled = true),
+            ),
+        )
+        val vm = VoiceViewModel(repo)
+
+        vm.onToggleEnabled(repo.state.value.first { it.id == "a2" })
+        val s = state(vm)
+
+        assertFalse(s.asrProfiles.first { it.id == "a1" }.enabled, "同方向原启用条必须停用")
+        assertTrue(s.asrProfiles.first { it.id == "a2" }.enabled)
+        assertTrue(s.ttsProfiles.single().enabled, "TTS 方向不受 ASR 开关影响")
+    }
+
+    @Test
+    fun `启用中再点一次则停用，该方向无使用中条目`() = runTest(dispatcher) {
+        val repo = FakeRepo(listOf(profile("a1", VoiceKind.ASR).copy(enabled = true)))
+        val vm = VoiceViewModel(repo)
+
+        vm.onToggleEnabled(repo.state.value.single())
+        val s = state(vm)
+
+        assertFalse(s.asrProfiles.single().enabled, "菜单显示的是目标状态：启用中 → 点「未启用」即停用")
+    }
+
+    @Test
     fun `列表按方向分流到两个页签`() = runTest(dispatcher) {
         val repo = FakeRepo(listOf(profile("t1", VoiceKind.TTS), profile("a1", VoiceKind.ASR)))
         val s = state(VoiceViewModel(repo))
@@ -113,14 +143,14 @@ class VoiceViewModelTest {
         vm.onCreateClick(VoiceKind.ASR)
         assertEquals(VoiceCreateStage.Protocol, state(vm).createStage, "第一步必须是底部协议弹层")
         assertEquals(
-            listOf(VoiceProtocol.OpenAICompat, VoiceProtocol.XiaomiMiMo),
+            listOf(VoiceProtocol.OpenAICompat, VoiceProtocol.MiMo),
             state(vm).createProtocols,
         )
 
-        vm.onCreateProtocolPick(VoiceProtocol.XiaomiMiMo)
+        vm.onCreateProtocolPick(VoiceProtocol.MiMo)
         val s = state(vm)
         assertEquals(VoiceCreateStage.Name, s.createStage, "选完协议才进名称弹窗")
-        assertEquals(VoiceProtocol.XiaomiMiMo, s.createProtocol)
+        assertEquals(VoiceProtocol.MiMo, s.createProtocol)
     }
 
     @Test
@@ -139,13 +169,13 @@ class VoiceViewModelTest {
         val vm = VoiceViewModel(repo)
 
         vm.onCreateClick(VoiceKind.ASR)
-        vm.onCreateProtocolPick(VoiceProtocol.XiaomiMiMo)
+        vm.onCreateProtocolPick(VoiceProtocol.MiMo)
         vm.onCreateNameChange("小米识别")
         vm.onCreateConfirm()
         advanceUntilIdle()
 
         val created = repo.state.value.single()
-        assertEquals(VoiceProtocol.XiaomiMiMo, created.protocol)
+        assertEquals(VoiceProtocol.MiMo, created.protocol)
         assertEquals("https://api.xiaomimimo.com/v1", created.baseUrl, "服务地址要按所选协议自动填")
         assertEquals("/chat/completions", created.path, "小米走 chat/completions，不能沿用 OpenAI 的路径")
     }

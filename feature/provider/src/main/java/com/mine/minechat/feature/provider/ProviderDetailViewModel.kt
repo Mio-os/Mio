@@ -205,9 +205,14 @@ class ProviderDetailViewModel(
     fun onAddModel(model: ModelInfo) {
         viewModelScope.launch {
             val providerId = _uiState.value.providerId
-            // id 空 = 新挂载（远端目录/表单）：仓库按 (providerId, wireId) 查重，已有则复用主键，否则铸 UUID
-            modelRepo.upsert(model.copy(providerId = providerId))
-            _uiState.update { it.copy(models = modelRepo.getByProvider(providerId)) }
+            // id 空 = 新挂载（远端目录/表单）：仓库按 (providerId, wireId) 查重，已有则复用主键，否则铸 UUID。
+            // 仓库的种类守卫可能拒绝（如把语音模型挂到 MODEL 提供商）——收成 Snackbar，不让页面崩。
+            val added = runCatching { modelRepo.upsert(model.copy(providerId = providerId)) }
+                .onFailure { notify("添加失败：${it.message ?: "模型类型与提供商不匹配"}") }
+                .isSuccess
+            if (added) {
+                _uiState.update { it.copy(models = modelRepo.getByProvider(providerId)) }
+            }
         }
     }
 

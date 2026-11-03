@@ -46,6 +46,8 @@ class ChatSelectionTest {
             MutableStateFlow(rows.values.filter { it.assistantId == assistantId })
         override fun observeChildren(parentSessionId: String): Flow<List<ChatSession>> =
             MutableStateFlow(rows.values.filter { it.parentSessionId == parentSessionId })
+        override suspend fun sessionIdsOfAssistant(assistantId: String): List<String> =
+            rows.values.filter { it.assistantId == assistantId }.map { it.id }
         override suspend fun getById(id: String): ChatSession? = rows[id]
         override fun observeById(id: String): Flow<ChatSession?> = MutableStateFlow(rows[id])
         override suspend fun upsert(session: ChatSession) { rows[session.id] = session }

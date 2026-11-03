@@ -6,6 +6,7 @@ import com.mine.minechat.core.database.entity.ModelEntity
 import com.mine.minechat.core.database.entity.ProviderEntity
 import com.mine.minechat.core.domain.repository.VoiceProfilesRepository
 import com.mine.minechat.core.model.ModelType
+import com.mine.minechat.core.model.ProviderKind
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.VoiceKind
 import com.mine.minechat.core.model.VoiceProfile
@@ -59,6 +60,8 @@ class VoiceProfilesRepositoryImpl(
                 .filter { it.type == ModelType.TTS.name || it.type == ModelType.ASR.name }
                 .mapNotNull { model ->
                     val provider = byId[model.providerId] ?: return@mapNotNull null
+                    // 只认语音专用渠道：MODEL 提供商下即使混进 TTS/ASR 行也不归语音页（防御）
+                    if (provider.kind != ProviderKind.VOICE.name) return@mapNotNull null
                     model.toVoiceProfile(provider) to (order[model.providerId] ?: Int.MAX_VALUE)
                 }
                 .sortedWith(compareBy({ it.second }, { it.first.name }))
@@ -70,7 +73,9 @@ class VoiceProfilesRepositoryImpl(
         tx.run {
             val existing = modelDao.getByTypes(VOICE_TYPES)
             val oldProviderIds = existing.map { it.providerId }.toSet()
-            val providers = providerDao.getAll().toMutableList()
+            val providers = providerDao.getAll()
+                .filter { it.kind == ProviderKind.VOICE.name }
+                .toMutableList()
             var nextSortOrder = (providerDao.maxSortOrder() ?: -1) + 1
             val writtenModelIds = mutableSetOf<String>()
 
@@ -87,6 +92,7 @@ class VoiceProfilesRepositoryImpl(
                         path = "",
                         enabled = true,
                         sortOrder = nextSortOrder++,
+                        kind = ProviderKind.VOICE.name,
                     ).also {
                         providers += it
                         providerDao.upsert(it)
@@ -96,7 +102,11 @@ class VoiceProfilesRepositoryImpl(
 
             existing.filterNot { it.id in writtenModelIds }.forEach { modelDao.deleteById(it.id) }
             (oldProviderIds + existing.map { it.providerId }).distinct().forEach { providerId ->
-                if (providerDao.getById(providerId) != null && modelDao.countByProvider(providerId) == 0) {
+                val provider = providerDao.getById(providerId)
+                // 只回收语音渠道：MODEL 提供商即便当下没有模型也不归语音页处置
+                if (provider != null && provider.kind == ProviderKind.VOICE.name &&
+                    modelDao.countByProvider(providerId) == 0
+                ) {
                     providerDao.deleteById(providerId)
                 }
             }
@@ -108,7 +118,8 @@ class VoiceProfilesRepositoryImpl(
      * 密文每次随机 IV 不可直接比，故先解密；空 key（自建不鉴权）按空串匹配。
      */
     private fun ProviderEntity.matches(profile: VoiceProfile): Boolean =
-        type == ProviderType.OpenAI.name &&
+        kind == ProviderKind.VOICE.name &&
+            type == ProviderType.OpenAI.name &&
             baseUrl == profile.baseUrl &&
             cipher.decrypt(apiKey) == profile.apiKey
 
@@ -127,6 +138,7 @@ class VoiceProfilesRepositoryImpl(
             format = config.format.ifBlank { VoiceProfile.DEFAULT_FORMAT },
             maxCharsPerSegment = config.maxCharsPerSegment
                 .takeIf { it > 0 } ?: VoiceProfile.DEFAULT_MAX_CHARS_PER_SEGMENT,
+            enabled = enabled,
         )
     }
 
@@ -142,7 +154,8 @@ class VoiceProfilesRepositoryImpl(
         contextTokens = 0,
         thinkingConfig = "",
         capabilityConfig = encodeCapability(this),
-        enabled = true,
+        // 启用中标志落本列（「该方向正在使用哪一条」），不进 capability_config JSON
+        enabled = enabled,
     )
 
     private fun encodeCapability(profile: VoiceProfile): String = buildJsonObject {

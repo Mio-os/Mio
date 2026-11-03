@@ -6,7 +6,8 @@ import androidx.room.PrimaryKey
 
 /**
  * MCP 服务器实体，表 `mcp_server`。对齐 domain `McpServer`。
- * [transport] 存枚举 `.name` 字符串（骨架期零 TypeConverter）；[args] 逗号分隔存 List（同 ModelEntity 的 modalities）。
+ * [transport] 存枚举 `.name` 字符串（骨架期零 TypeConverter）；[args] **JSON 数组**存 List
+ * （参数是自由文本可含逗号，旧逗号拼接读侧宽容兼容——见 `MappersCodec.parseArgsColumn`）。
  */
 @Entity(tableName = "mcp_server")
 data class McpServerEntity(

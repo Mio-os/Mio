@@ -50,13 +50,13 @@ class AsrRequestShapeTest {
     @Test
     fun `OpenAI 兼容走 multipart，小米走 chat completions`() {
         assertTrue(AsrRequestShape.of(VoiceProtocol.OpenAICompat) is AsrRequestShape.MultipartFile)
-        assertTrue(AsrRequestShape.of(VoiceProtocol.XiaomiMiMo) is AsrRequestShape.MultimodalBase64)
+        assertTrue(AsrRequestShape.of(VoiceProtocol.MiMo) is AsrRequestShape.MultimodalBase64)
     }
 
     @Test
     fun `两个协议的端点路径各自正确`() {
         assertEquals("/audio/transcriptions", AsrRequestShape.of(VoiceProtocol.OpenAICompat)!!.path)
-        assertEquals("/chat/completions", AsrRequestShape.of(VoiceProtocol.XiaomiMiMo)!!.path)
+        assertEquals("/chat/completions", AsrRequestShape.of(VoiceProtocol.MiMo)!!.path)
     }
 
     // ---- multipart 形态 ----
@@ -151,11 +151,11 @@ class AsrRequestShapeTest {
 
     @Test
     fun `小米语种折算到 auto zh en 三档`() {
-        assertEquals("zh", normalizeLanguage(VoiceProtocol.XiaomiMiMo, "zh-CN"))
-        assertEquals("zh", normalizeLanguage(VoiceProtocol.XiaomiMiMo, "zh"))
-        assertEquals("en", normalizeLanguage(VoiceProtocol.XiaomiMiMo, "en-US"))
-        assertEquals("auto", normalizeLanguage(VoiceProtocol.XiaomiMiMo, "yue"))
-        assertEquals("auto", normalizeLanguage(VoiceProtocol.XiaomiMiMo, ""))
+        assertEquals("zh", normalizeLanguage(VoiceProtocol.MiMo, "zh-CN"))
+        assertEquals("zh", normalizeLanguage(VoiceProtocol.MiMo, "zh"))
+        assertEquals("en", normalizeLanguage(VoiceProtocol.MiMo, "en-US"))
+        assertEquals("auto", normalizeLanguage(VoiceProtocol.MiMo, "yue"))
+        assertEquals("auto", normalizeLanguage(VoiceProtocol.MiMo, ""))
     }
 
     @Test
@@ -170,18 +170,18 @@ class AsrRequestShapeTest {
     @Test
     fun `小米响应 content 为字符串`() {
         val raw = """{"choices":[{"message":{"content":"你好"}}]}"""
-        assertEquals("你好", parseAsrResponse(VoiceProtocol.XiaomiMiMo, raw))
+        assertEquals("你好", parseAsrResponse(VoiceProtocol.MiMo, raw))
     }
 
     @Test
     fun `小米响应 content 为内容块数组`() {
         val raw = """{"choices":[{"message":{"content":[{"type":"text","text":"甲"},{"type":"text","text":"乙"}]}}]}"""
-        assertEquals("甲乙", parseAsrResponse(VoiceProtocol.XiaomiMiMo, raw))
+        assertEquals("甲乙", parseAsrResponse(VoiceProtocol.MiMo, raw))
     }
 
     @Test
     fun `小米响应形状不认识时返回空串而非抛`() {
-        assertEquals("", parseAsrResponse(VoiceProtocol.XiaomiMiMo, """{"foo":1}"""))
+        assertEquals("", parseAsrResponse(VoiceProtocol.MiMo, """{"foo":1}"""))
     }
 
     @Test

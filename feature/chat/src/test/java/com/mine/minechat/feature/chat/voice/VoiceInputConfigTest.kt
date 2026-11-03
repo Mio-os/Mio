@@ -107,8 +107,45 @@ class VoiceInputConfigTest {
         c.onLongPressEnd { }
         testScheduler.advanceUntilIdle()
 
-        assertTrue(c.state.value.error!!.contains("未配置语音识别")) { "文案应指向配置页" }
+        assertTrue(c.state.value.error!!.contains("语音识别未就绪")) { "文案应指向配置页" }
         assertEquals(0, transcriber.calls)
+    }
+
+    @Test
+    fun `未启用的 ASR 配置不会被选中`() = runTest {
+        // 用户令 2026-11-03：选路只认「启用中」，启用与否由用户在语音页三点里决定
+        val transcriber = FakeTranscriber()
+        val c = VoiceInputController(
+            FakeAudio(),
+            transcriber,
+            FakeProfiles(listOf(asrProfile(enabled = false))),
+            this,
+        )
+        c.onLongPressStart()
+        testScheduler.advanceUntilIdle()
+        c.onLongPressEnd { }
+        testScheduler.advanceUntilIdle()
+
+        assertTrue(c.state.value.error!!.contains("语音识别未就绪"))
+        assertEquals(0, transcriber.calls, "未启用的配置不该被拿去识别")
+    }
+
+    @Test
+    fun `多条 ASR 只认启用中的那条`() = runTest {
+        val enabledOther = asrProfile().copy(id = "a2", enabled = false)
+        val transcriber = FakeTranscriber()
+        val c = VoiceInputController(
+            FakeAudio(),
+            transcriber,
+            FakeProfiles(listOf(enabledOther, asrProfile())),
+            this,
+        )
+        c.onLongPressStart()
+        testScheduler.advanceUntilIdle()
+        c.onLongPressEnd { }
+        testScheduler.advanceUntilIdle()
+
+        assertEquals("a1", transcriber.lastProfileId, "启用中的那条才是选路结果")
     }
 
     @Test
@@ -126,7 +163,7 @@ class VoiceInputConfigTest {
         c.onLongPressEnd { }
         testScheduler.advanceUntilIdle()
 
-        assertTrue(c.state.value.error!!.contains("未配置语音识别"))
+        assertTrue(c.state.value.error!!.contains("语音识别未就绪"))
         assertEquals(0, transcriber.calls)
     }
 
@@ -140,7 +177,7 @@ class VoiceInputConfigTest {
         c.onLongPressEnd { }
         testScheduler.advanceUntilIdle()
 
-        assertTrue(c.state.value.error!!.contains("未配置语音识别"))
+        assertTrue(c.state.value.error!!.contains("语音识别未就绪"))
         assertEquals(0, transcriber.calls, "拿 TTS 配置去识别会被方向校验拒掉")
     }
 

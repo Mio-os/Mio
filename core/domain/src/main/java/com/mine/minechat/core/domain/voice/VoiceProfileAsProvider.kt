@@ -1,6 +1,7 @@
 package com.mine.minechat.core.domain.voice
 
 import com.mine.minechat.core.model.Provider
+import com.mine.minechat.core.model.ProviderKind
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.VoiceProfile
 
@@ -27,4 +28,5 @@ internal fun VoiceProfile.asProvider(): Provider = Provider(
     baseUrl = effectiveBaseUrl,
     apiKey = apiKey,
     path = effectivePath,
+    kind = ProviderKind.VOICE,
 )

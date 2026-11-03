@@ -5,6 +5,8 @@ import com.mine.minechat.core.database.dao.ProviderDao
 import com.mine.minechat.core.database.entity.ModelEntity
 import com.mine.minechat.core.database.entity.ProviderEntity
 import com.mine.minechat.core.model.ModelType
+import com.mine.minechat.core.model.ProviderKind
+import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.VoiceKind
 import com.mine.minechat.core.model.VoiceProfile
 import com.mine.minechat.core.model.VoiceProtocol
@@ -118,12 +120,61 @@ class VoiceProfilesRepositoryImplTest {
 
         assertEquals(1, providers.rows.size, "同 baseUrl + key 必须复用 provider")
         assertEquals(2, models.rows.size)
+        assertEquals(ProviderKind.VOICE.name, providers.rows.single().kind, "语音行必须是 VOICE 种类")
         assertTrue(providers.rows.single().apiKey.startsWith("enc:"), "落盘必须是密文")
         assertEquals("sk-1", repo.profiles.first().first { it.id == "t1" }.apiKey, "读回必须解密成明文")
 
         val config = models.rows.first().capabilityConfig
         assertTrue(config.contains("\"voice\""))
         assertFalse(config.contains("sk-1"), "capability_config 里绝不允许出现密钥")
+    }
+
+    @Test
+    fun `绝不复用 MODEL 提供商——同 baseUrl 与 key 也另建 VOICE 行`() = runTest {
+        val providers = FakeProviderDao()
+        val models = FakeModelDao()
+        val repo = VoiceProfilesRepositoryImpl(providers, models, FakeCipher(), directTx)
+        // 先摆一条聊天用的 MODEL 提供商：地址与 key 都和语音配置完全一致
+        providers.rows += ProviderEntity(
+            id = "pm",
+            name = "聊天",
+            type = ProviderType.OpenAI.name,
+            baseUrl = "https://api.example.com/v1",
+            apiKey = "enc:sk-1",
+            kind = ProviderKind.MODEL.name,
+        )
+
+        repo.save(listOf(profile("t1")))
+
+        assertEquals(2, providers.rows.size, "语音必须另建 VOICE 行，不能挂到聊天提供商")
+        val voice = providers.rows.first { it.id != "pm" }
+        assertEquals(ProviderKind.VOICE.name, voice.kind)
+        assertEquals(voice.id, models.rows.single().providerId, "语音模型必须挂 VOICE 行")
+        assertEquals("MODEL", providers.rows.first { it.id == "pm" }.kind, "聊天行不许被改写")
+    }
+
+    @Test
+    fun `MODEL 提供商下混入的 TTS 行不归语音页`() = runTest {
+        val providers = FakeProviderDao()
+        val models = FakeModelDao()
+        providers.rows += ProviderEntity(
+            id = "pm",
+            name = "聊天",
+            type = ProviderType.OpenAI.name,
+            baseUrl = "https://api.example.com/v1",
+            apiKey = "enc:sk-1",
+            kind = ProviderKind.MODEL.name,
+        )
+        models.rows += ModelEntity(
+            id = "m1",
+            wireId = "tts-1",
+            displayName = "误挂的 TTS",
+            providerId = "pm",
+            type = ModelType.TTS.name,
+        )
+        val repo = VoiceProfilesRepositoryImpl(providers, models, FakeCipher(), directTx)
+
+        assertTrue(repo.profiles.first().isEmpty(), "语音列表只认 VOICE 提供商的模型")
     }
 
     @Test
@@ -173,5 +224,18 @@ class VoiceProfilesRepositoryImplTest {
         repo.save(listOf(profile("t1", key = "")))
         assertEquals("", providers.rows.single().apiKey)
         assertEquals("", repo.profiles.first().single().apiKey)
+    }
+
+    @Test
+    fun `启用标志落 model 的 enabled 列并随行往返`() = runTest {
+        val (_, models, repo) = repo()
+        repo.save(listOf(profile("t1").copy(enabled = true)))
+
+        assertTrue(models.rows.single().enabled, "启用中标志必须落 enabled 列而不是 capability_config")
+        assertTrue(repo.profiles.first().single().enabled)
+
+        repo.save(listOf(profile("t1").copy(enabled = false)))
+        assertFalse(models.rows.single().enabled)
+        assertFalse(repo.profiles.first().single().enabled, "停用后读回必须是 false")
     }
 }

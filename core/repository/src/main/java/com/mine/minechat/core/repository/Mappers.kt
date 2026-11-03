@@ -16,6 +16,7 @@ import com.mine.minechat.core.model.McpServer
 import com.mine.minechat.core.model.McpTransport
 import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.core.model.Provider
+import com.mine.minechat.core.model.ProviderKind
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.SessionType
 import com.mine.minechat.core.model.TokenUsage
@@ -41,6 +42,8 @@ internal fun ProviderEntity.toDomain(cipher: ApiKeyCipher) = Provider(
     apiKey = cipher.decrypt(apiKey),
     path = path,
     enabled = enabled,
+    // 旧行（v47 之前）/坏值一律回落 MODEL：语音行由语音仓库显式写 VOICE，不做猜测
+    kind = runCatching { ProviderKind.valueOf(kind) }.getOrDefault(ProviderKind.MODEL),
 )
 
 internal fun Provider.toEntity(cipher: ApiKeyCipher) = ProviderEntity(
@@ -51,6 +54,7 @@ internal fun Provider.toEntity(cipher: ApiKeyCipher) = ProviderEntity(
     apiKey = cipher.encrypt(apiKey),
     path = path,
     enabled = enabled,
+    kind = kind.name,
 )
 
 // ---- Model → 已拆出至 MappersModel.kt----
@@ -235,7 +239,7 @@ internal fun McpServer.toEntity(
     transport = transport.name,
     url = url,
     command = command,
-    args = args.joinToString(","),
+    args = args.toJsonArrayString(), // JSON 数组：参数可含逗号（旧逗号拼接会把 `--filter=a,b` 拆错）
     headersJson = headersJson,
     enabled = enabled,
     sortOrder = sortOrder,
@@ -249,11 +253,7 @@ internal fun McpServerEntity.toDomain() = McpServer(
     transport = runCatching { McpTransport.valueOf(transport) }.getOrDefault(McpTransport.SSE),
     url = url,
     command = command,
-    args = args.splitToList(),
+    args = args.parseArgsColumn(), // 宽容读：JSON 数组优先，旧逗号格式回退
     headersJson = headersJson,
     enabled = enabled,
 )
-
-/** 逗号分隔字符串 → List（同 ModelInfo 的 modalities/abilities 套路；空串 → 空表）。 */
-private fun String.splitToList(): List<String> =
-    if (isBlank()) emptyList() else split(",").map { it.trim() }.filter { it.isNotEmpty() }

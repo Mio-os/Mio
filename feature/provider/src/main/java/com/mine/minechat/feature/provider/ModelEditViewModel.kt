@@ -6,6 +6,7 @@ import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.ModelType
+import com.mine.minechat.core.model.ProviderKind
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.core.model.defaultThinking
@@ -46,13 +47,16 @@ class ModelEditViewModel(
     fun load(providerId: String, modelId: String?) {
         viewModelScope.launch {
             displayNameEdited = false
-            val providerType = providerRepo.getById(providerId)?.type
+            val provider = providerRepo.getById(providerId)
+            val providerType = provider?.type
+            val providerKind = provider?.kind ?: ProviderKind.MODEL
             if (modelId.isNullOrBlank()) {
                 original = null
                 _uiState.value = ModelEditUiState(
                     providerId = providerId,
                     draft = emptyDraft(providerId),
                     providerType = providerType,
+                    providerKind = providerKind,
                     isEdit = false,
                     loaded = true,
                 )
@@ -65,6 +69,7 @@ class ModelEditViewModel(
                     providerId = providerId,
                     modelId = modelId,
                     providerType = providerType,
+                    providerKind = providerKind,
                     isEdit = true,
                     loaded = true,
                     missing = true,
@@ -77,6 +82,7 @@ class ModelEditViewModel(
                 modelId = modelId,
                 draft = model,
                 providerType = providerType,
+                providerKind = providerKind,
                 isEdit = true,
                 loaded = true,
             )
@@ -148,6 +154,11 @@ class ModelEditViewModel(
         if (!state.loaded || state.missing || state.saving) return
         if (!state.canSave) {
             _events.tryEmit("模型 ID 与显示名称不能为空")
+            return
+        }
+        // 种类守卫：提供商只能挂它允许的模型类型（UI 的候选集已按 kind 收窄，这里兜底）
+        if (!state.providerKind.allows(state.draft.type)) {
+            _events.tryEmit("该提供商不接受此模型类型")
             return
         }
         _uiState.update { it.copy(saving = true) }

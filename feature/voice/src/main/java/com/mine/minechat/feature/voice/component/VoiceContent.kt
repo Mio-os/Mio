@@ -60,6 +60,7 @@ internal fun VoiceContent(
     onBack: () -> Unit,
     onAddClick: (VoiceKind) -> Unit,
     onProfileClick: (VoiceProfile) -> Unit,
+    onToggleEnabled: (VoiceProfile) -> Unit,
     onDeleteRequest: (VoiceProfile) -> Unit,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -100,6 +101,17 @@ internal fun VoiceContent(
         EntityActionSheet(
             title = target.displayName,
             actions = listOf(
+                // 启用开关（用户令 2026-11-03）：菜单项显示**目标状态**——当前启用 ⇒ 显示「未启用」
+                SheetAction(
+                    icon = AppIcons.Settings_Check,
+                    label = stringResource(
+                        if (target.enabled) R.string.voice_disable else R.string.voice_enable,
+                    ),
+                    onClick = {
+                        onToggleEnabled(target)
+                        menuFor = null
+                    },
+                ),
                 SheetAction(
                     icon = AppIcons.Settings_Delete,
                     label = stringResource(R.string.voice_delete),
@@ -155,14 +167,16 @@ private fun VoiceProfileList(
 }
 
 /**
- * 卡片副标题：模型名 + 是否已配密钥。
+ * 卡片副标题：模型名 + 是否已配密钥 + 启用标注。
  *
  * 显示模型名而不是 baseUrl——用户更关心「这条配的是哪个模型」；
- * `apiKey` 为空时标注「无密钥」（自建服务常常不鉴权，不是错误，但要让人看出来）。
+ * `apiKey` 为空时标注「无密钥」（自建服务常常不鉴权，不是错误，但要让人看出来）；
+ * **启用中**时追加「使用中」（用户令 2026-11-03：正在使用的那条要一眼看得出来）。
  */
 @Composable
 private fun profileSubtitle(profile: VoiceProfile): String = buildList {
     add(profile.model)
     if (profile.apiKey.isBlank()) add(stringResource(R.string.voice_no_api_key))
     if (profile.voice.isNotBlank()) add(profile.voice)
+    if (profile.enabled) add(stringResource(R.string.voice_in_use))
 }.joinToString(" · ")

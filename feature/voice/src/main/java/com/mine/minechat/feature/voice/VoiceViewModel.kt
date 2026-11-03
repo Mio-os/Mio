@@ -150,6 +150,29 @@ class VoiceViewModel(
         _pendingOpenId.value = null
     }
 
+    // ---- 启用开关 ----
+
+    /**
+     * 三点里的「启用 / 未启用」：切换该条是否**正在使用**。
+     *
+     * - 未启用 → 点「启用」：本条启用，**同方向其他条全部停用**（每方向至多一条使用中）；
+     * - 启用中 → 点「未启用」：本条停用，该方向无使用中条目（语音输入将提示去启用）。
+     * 异方向（TTS↔ASR）互不影响。
+     */
+    fun onToggleEnabled(profile: VoiceProfile) {
+        viewModelScope.launch {
+            repo.save(
+                profileCache.map {
+                    when {
+                        it.id == profile.id -> it.copy(enabled = !profile.enabled)
+                        it.kind == profile.kind -> it.copy(enabled = false)
+                        else -> it
+                    }
+                },
+            )
+        }
+    }
+
     // ---- 删除 ----
 
     fun onDeleteRequest(profile: VoiceProfile) = updatePage {

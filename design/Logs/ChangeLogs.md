@@ -1,3 +1,72 @@
+## 2026-11-03 · 新：语音配置启用开关（三点「启用/未启用」+ 列表「使用中」标注 + 选路按启用）
+
+- **用户令**：语音页三点菜单在删除上方加「启用/未启用」（菜单项显示**目标状态**：当前启用 ⇒ 显示「未启用」）；让用户自己开关**决定使用哪一条**；列表卡片副标题（提供商名下模型名行）启用中追加「使用中」，未启用不显示。
+- **模型**：`VoiceProfile` 加 `enabled: Boolean = false`（每方向至多一条启用中）；落盘 = `model.enabled` 列转正（此前恒写 true 的占位），不进 capability_config；`VoiceProfilesRepositoryImpl` 读写随行。
+- **UI**：`VoiceViewModel.onToggleEnabled`（目标条翻转 + 同方向其余强制停用，异方向互不影响）→ `VoiceContent` 三点菜单加启用项（`Settings_Check` 图标，删除断后）+ `profileSubtitle` 启用中追加「使用中」；strings.xml 三条（`voice_enable/voice_disable/voice_in_use`）。
+- **选路**：`VoiceInputController.resolveProfile` 从「取第一条 ready 的 ASR」改为「`kind=ASR && enabled && ready` 第一条」；取不到的文案改「语音识别未就绪：请到「设置 › 功能配置 › 语音 › 语音识别」启用一条配置并填好模型」。
+- ⚠ **存量数据知情项**：旧语音行 enabled 恒为 true ⇒ 升级后旧配置全部呈「使用中」、ASR 仍取第一条；用户点一次开关即归位（无 schema 变更、不清库）。
+- **验证**：`:app:compileDebugKotlin` + `:feature:voice`（VM 16 例 + 布局 6 例）+ `:feature:chat`（语音输入 19 例，新增未启用不选中 / 多条只认启用中 2 例）+ `:core:repository`（语音落盘 8 例，新增 enabled 往返）全绿；`lineGate` 绿。**未出包**。
+- **文档**：`design/docs/语音配置实现.md` 新增 §3.1 启用中；FILETREE 五处同步（VoiceContent/VoiceViewModel/VoiceInputController/VoiceProfilesRepositoryImpl(+Test)）。
+
+## 2026-11-03 · 改：语音协议枚举 `XiaomiMiMo` → `MiMo`（存储值与显示名解耦）
+
+- **用户令**：ASR 协议枚举值不要带厂商前缀——直接叫 `MiMo`，界面显示保持「小米 MiMo」；以后协议族可能对应其他厂商，枚举名 = 协议族名不绑厂商。当前仍只有两枚举（OpenAICompat / MiMo）。
+- **改动**：`core:model` `VoiceProtocol.XiaomiMiMo` → `MiMo`（label「小米 MiMo」不动，KDoc 写明枚举名=存储值、label=显示名两者独立）；消费点全量随改——`AsrRequestShape.of` / `normalizeLanguage` / `parseAsrResponse`（core:network）+ `VoiceProtocolSheet` Preview + 4 个测试文件。全仓 `XiaomiMiMo` 零残留（ChangeLogs 历史条目除外）。
+- ⚠ **数据破坏（预览期口径，事前已明示）**：`capability_config.protocol` 落的是 `VoiceProtocol.name`，存量行的 `"XiaomiMiMo"` 在新枚举下不存在 ⇒ 读回经 `protocolOrDefault` 回落 `OpenAICompat`。已建的小米 MiMo ASR 配置需重新选一次协议（基址/路径/模型字段原样保留，只补协议）。
+- **验证**：`:app:compileDebugKotlin` + `:core:network:testDebugUnitTest`（AsrRequestShapeTest）+ `:feature:voice:testDebugUnitTest` 全绿（BUILD SUCCESSFUL）。**未出包**。
+- **文档**：`design/docs/语音配置实现.md` §protocol 行同步（枚举名解耦口径 + 2026-11-03 标注）。
+
+## 2026-11-03 · 立规：零冗余防线——逻辑自洽即完工，禁止过度防范/过多兜底（纯文档，零代码）
+
+- **触发**：语音 provider 审计把「MODEL 提供商下混入的 TTS/ASR 行会被语音仓 save() 连带删」当问题报；用户裁定：入口守卫（`ModelRepositoryImpl` 种类守卫）已堵死正常路径，绕过正常写入路径是写的人自己的问题，**下游不替他设防**。
+- **新规**：`design/claude/ops.md` 新增 **§6.4 零冗余防线**——唯一标准 = 逻辑自洽；守卫只设一道、设在入口，链路上已有守卫的下游不得重复设防；不为「直接写 DAO / 手改库」场景多写一行，读到脏数据该抛就抛、绝不静默吞掉或代为修复；禁做清单（不可能分支的 try-catch 回退、「以防万一」null 兜底、防御只做一半）与判据自检同入。
+- **速览**：`CLAUDE.md` §0.5 追加一行结论并指向 ops.md §6.4。
+- **影响**：纯规则文档，无代码、无 schema、无 UI。此后一切新代码评审按此口径：入口守卫背锅，下游零防御。
+
+## 2026-11-03 · v47：提供商与语音渠道显式分家（provider.provider_kind），提供商页只留四类模型
+
+- **用户裁定**：提供商只提供 chat / image / 嵌入 / 重排 四类；TTS / ASR 是**另一种提供商**（特殊渠道，各自 UID、各自配置、各自填自己的 key），必须从提供商页彻底消失。
+- **schema**：`provider` 加 `provider_kind`（MODEL / VOICE，字符串落 `ProviderKind.name`，默认 `MODEL`）；主库 **v46 → v47**，按预览期铁律 **bump + 清库**（不写迁移）。⚠ **下次装机首启会清空主库**（聊天/提供商/语音全部；`knowledge.db` 与 `workenv/` 不受影响）。
+- **分家判据**：`core:model` 新增 `ProviderKind { MODEL, VOICE }` + `allows(type)` / `modelTypes()`——MODEL 只接 CHAT/EMBEDDING/IMAGE/RERANK，VOICE 只接 TTS/ASR（仓库守卫与编辑页候选集共用，纯 Kotlin 单测钉死）。
+- **仓库**：`ProviderRepositoryImpl.providers` 只出 `MODEL`（语音渠道不进该流，提供商页/聊天/助手全看不见）；`upsert` 保留库内 `kind`（种类是身份、不可改）；`ModelRepositoryImpl.upsert` 加种类守卫（类型不被允许直接拒，带可读文案）；`VoiceProfilesRepositoryImpl` 只在 `VOICE` 里按 `(baseUrl, key)` 复用/新建，读列表同时要求 `provider.kind = VOICE`，回收也只回收无模型 VOICE 行。
+- **UI**：模型编辑页类型候选改为 `providerKind.modelTypes()`（提供商页 = 四档，TTS/ASR 不再露出），VM 载入 `providerKind` 并在保存前兜底；提供商页无需改列表代码（过滤在仓库层）。
+- **测试**：`:core:model:test`（新增 `ProviderKindTest` 2 例）· `:core:repository:testDebugUnitTest`（语音落盘契约 5 → **7 例**：同地址同 key 也另建 VOICE 行 / MODEL 下的 TTS 行不归语音页）· `:feature:provider` / `:feature:voice` 单测 · `:core:database` 全绿；`:app:compileDebugKotlin` ✅。
+- **文档**：`design/docs/提供商页面.md` §4 类型候选四档、`design/docs/语音配置实现.md`（存储图加 kind、读/写/回收口径、v47）、`design/claude/architecture.md`（实体列/两个仓库/ProviderKind）、`design/filetree/FILETREE.md` 同步。
+- **出包/装机**：已出 `app/build/outputs/apk/release/minechat-release-20261103-23-32.apk`（10.4MB，release 签名，lintVital 0 error）；**未装机**——UI 走查归用户；⚠ 装机首启会清空主库（上条已预告，导出备份请先做）。
+
+## 2026-11-03 · 清理：语音旧方案里会误导实现的段落全删（M5 之前的配置形态）
+
+- **用户令**：语音与聊天是**两种提供商**（各自 UID、各自 key），语音页自己填自己的 key；不存在「共用 provider / 避开密钥双写」这回事。把旧方案里容易误导的段落全部删除。
+- **`design/功能/语音服务/方案.md`**（冻结档案，用户令优先于「档案不回改」）：删除「复用 Provider，不另存端点 / 密钥双写」整节、`VoiceSettings` / `VoiceSettingsDataStore` / `VoiceSettingsRepositoryImpl` 分层表行、M2 接口层旧计划、§11 的 `asrProviderId` 链路图、旧「仍未做 / 真实能力」快照、§12 旧接线图与「提供商筛选」待办；§10/§11/§12 子节顺次重编号；顶部加「M5 前历史档案，勿据此实现」横幅并指向 `design/docs/语音配置实现.md`。
+- **`design/filetree/FILETREE.md`**：删 `core:model/VoiceSettings.kt` 条目（该文件 M5 已不存在，条目却还在，且带着旧理由）。
+- **`design/docs/待办清单.md`**：#59 状态段末尾补 2026-11-03 更正（台账只增不删），声明「引用已有 Provider / 提供商筛选」已废止。
+- **不改**：`ChangeLogs` 历史条目（历史只进日志）；`design/docs/语音配置实现.md` 正文未动（仅开头指向旧方案的括注改为「历史档案；旧配置形态段落已删」）。
+- **验证**：`方案.md` 内 `VoiceSettings|asrProviderId|密钥双写|引用已有 Provider` 零命中；残留仅限 ChangeLogs 历史条目与 `待办清单` #59 的台账历史（后者已就地改为现行口径 + 更正注）。
+- **破坏性**：无（纯文档，零代码改动）。
+
+## 2026-11-03 · 新功能立项：CLI 终端（#66）——方案成稿待拍板，零代码改动
+
+- **立项**：`design/功能/CLI终端/` 建档——方案.md（拍板 D1–D9 + 现状核实 + 命令→接口映射全表 + M1 骨架）+ 分家台账 T0–T3；全局台账 #66 挂链接；FILETREE 功能区增一行。
+- **核心决策**（待拍板项 D1/D2/D3/D8）：三期走——M0 管理面命令引擎（`feature:terminal` 新模块，纯映射现成 Repository/用例，不依赖 feature:chat）→ M1 对话面 + `checkpoint/rollback` 快照回滚（裁剪 core:backup 机芯，边界 = 只回滚本地数据）→ M2 外部进程真终端（独立立项不排期）。跨 feature 策略一律走「core:domain 定接口、feature:chat 绑实现、terminal 注入」端口模式（M0 = SessionDeletePolicy，直接复用今日 A3 的 deleteAwait 签名——CLI 绝不绕过删除策略）。
+- **依据**：本日三方数据评审链 + 三 CLI 架构调研（Codex 双前端共核同构 / Claude Code 单体多门 + checkpoint=文件快照 / OpenCode 真 C/S 为 M2 终局参照；外网抓取按 ops.md §7 走系统代理 7890，实测端口已从 7897 迁移）。
+- **破坏性**：无（纯文档）。
+
+## 2026-11-03 · 数据完整性整改（三方评审定案）：记忆常驻清零 + 删助手附属漏清 + 消息写入门卫 + mcp args JSON
+
+GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全落地（**零 schema 改动、零清库**；唯一用户可见 bug 是第 1 条）：
+
+- **① 记忆 pinned/sortOrder 被 @Upsert 整行替换清零（真 bug，复现含模型的 memory 写工具）**：`upsertContent` 构造实体漏带两列 ⇒ 置顶记忆被一次编辑/沉淀改写就**静默掉出注入池**。修：两列从已有行继承；`updateFileFields` 重命名分支旧名/新名都传 current（改名后置顶态跟随，写新删旧不丢）。回归护栏 3 例（写入 / str_replace+追加 / 重命名）进 MemoryWriteTest。
+- **② 删助手漏清会话级附属（跨桶无外键可级联）**：会话删除有完整策略（SessionDeletion），助手删除只清 ASSISTANT 记忆域——其名下 session 随 FK 级联蒸发后，SESSION 域 memory_file/memory_progress/memory_runs + schedule + todo 全部滞留。修：`SessionRepository.sessionIdsOfAssistant`（删**前**收集，行级联后枚举不到）+ `SessionDao.idsByAssistant`；`AssistantDeletion` 六依赖逐会话补删四件（各 runCatching 失败仅日志）；明确不清 GLOBAL progress（孤儿 = 永不再命中的标记）与换肤快照（feature:chat 视图缓存，core:domain 够不着）——口径写进 KDoc 防将来误加。
+- **③ 内核删除口绕过策略（第二个删除入口）**：`turnKernel.deleteSessionFn` 直连 `sessionRepo.delete` 只删主库行。修：`SessionDeletion.deleteAwait`（挂起版，withContext(Main.immediate) 复用同一策略体、失败向上抛）+ 装配处改接；全进程会话删除只剩一条策略路径。
+- **④ append 两入口同会话门卫**：`parent_id` FK 只保证父行存在不保证同 session，跨会话父会把 flattenTimeline 根检测兜底成「孤儿父当根」= 静默错树（压缩路径门卫①已防、append 侧漏）。修：`requireSameSessionParent`（父不存在/跨会话当场炸），代价 = 每 append 一次主键读。
+- **⑤ regenerate/editMessage 的 version_index 挪进事务**：事务外 max+1 在并发重生成下撞号；事务内重取后连续重生成各得 1、2。④⑤护栏 = MessageWriteGuardTest 5 例（驱动真实仓储）。
+- **⑥ mcp_server.args 改 JSON 数组**：旧逗号拼接把 `--filter=a,b` 一刀拆错（参数是自由文本，与 modalities/abilities 枚举 name 不同源）。修：写侧 toJsonArrayString、读侧 `parseArgsColumn` 宽容兼容旧行（不迁移不 bump）；McpArgsMappingTest 4 例。
+- **连坐（行数 300 硬门）**：④⑤ 加行把 MessageRepositoryImpl 顶到 322 行 ⇒ 按 MessageSummaryOps 先例拆出 **MessageVersionOps.kt**（regenerate/editMessage 同轮新版本事务体，95 行；主文件回落 249）；AssistantViewModelTest 同因超线（307）⇒ 私有垫片改复用同包 LayoutScheduleRepository（回落 292）。
+- **连坐测试假件**：SessionRepository 全部 8 个实现方补 `sessionIdsOfAssistant`（domain 测试 2 + feature:assistant 2 + feature:tools 1 + core:tools 2 + Impl）；AssistantDeletionTest 增「只动本助手名下会话」用例（FakeMemoryRepo/FakeScheduleRepo 记录式假件 + 真 TodoListStore）。
+- **不碰 schema 的理由（定案记录）**：swipe 唯一索引 = 防御性加固，搭下一次自然 bump 的车、不专车清库；message_part 复合索引待 EXPLAIN 实测；flow/schema_ver 等 B 桶一律推迟到正式版迁移链重建（`config_snapshot.schema_ver` 无读方的教训 = 没有消费方的版本列是装饰）。
+- 验收：:core:domain/:core:repository/:core:memory/:core:tools/:feature:tools/:feature:assistant 单测 + :app:compileDebugKotlin（见本条下方补记）；**破坏性：无**（六个文件全不触 Room schema，不 bump 不清库）。
+
+
 ## 2026-11-03 · 修 P5 暴露面缺口：goal 工具组 UI 全断（分区漏入「搜索」+ 无名称副标题 + 配置页无开关）
 
 - **现象（真机）**：本地工具列表页里 goal_set/goal_complete 掉进「搜索」分区、行名裸 id「goal」、无副标题；助手/会话工具配置页完全看不到 goal 组——**生产上无任何途径把 goal 写进 localTools ⇒ P5 目标功能（自主推进）引擎全绿但实际不可达**。

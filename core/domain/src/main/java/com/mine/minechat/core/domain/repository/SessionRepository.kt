@@ -14,6 +14,13 @@ interface SessionRepository {
     /** 子代理面板：某父会话名下的子代理会话。 */
     fun observeChildren(parentSessionId: String): Flow<List<ChatSession>>
 
+    /**
+     * 某助手名下全部会话 id（含 SUBAGENT 子会话；无 = 空表）。
+     * 用途 = **删助手前收集**：助手行一删，session 行随 FK 级联消失，删后无法再枚举——
+     * 会话级附属存储（memory / schedule / todo，独立桶与文件）只能靠删前拿到的这份清单逐会话清理。
+     */
+    suspend fun sessionIdsOfAssistant(assistantId: String): List<String>
+
     suspend fun getById(id: String): ChatSession?
 
     /** 订阅单个会话行（重命名 / 置顶等行内变化随库热更新；会话不存在或被删 = null） */

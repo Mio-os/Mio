@@ -9,7 +9,10 @@ import kotlinx.coroutines.flow.Flow
  * 身份定位一律走 [getById]——按名查找已随「万物上 UUID」档 A 手术铲除，重名提供商互不干扰）。
  */
 interface ProviderRepository {
-    /** 全部提供商（按 sort_order 排序），落库后自动刷新 */
+    /**
+     * 通用模型提供商（`ProviderKind.MODEL`，按 sort_order 排序），落库后自动刷新。
+     * 语音专用渠道（`ProviderKind.VOICE`）不走本仓库暴露面——它只归语音页/语音仓库管。
+     */
     val providers: Flow<List<Provider>>
 
     suspend fun getById(id: String): Provider?

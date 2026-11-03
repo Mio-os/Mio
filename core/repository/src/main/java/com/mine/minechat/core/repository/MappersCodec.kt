@@ -22,6 +22,23 @@ internal fun List<String>.toJsonArrayString(): String =
     JsonArray(map { JsonPrimitive(it) }).toString()
 
 /**
+ * `mcp_server.args` 列 → List<String>（**宽容读**）：新格式 = JSON 数组（参数含逗号安全）；
+ * 旧格式（逗号拼接）/ 解析失败回退逗号切分——老行不迁移，读侧兼容即可（同 [putColumn] 的
+ * 「坏值回退、行不丢」口径）。空串 / `[]` → 空表。与 modalities/abilities 不同：那是枚举 name
+ * 恒无逗号可以放心切分，这里参数是自由文本（`--filter=a,b` 一刀两断过），故必须 JSON。
+ */
+internal fun String.parseArgsColumn(): List<String> {
+    if (isBlank()) return emptyList()
+    runCatching {
+        val element = Json.parseToJsonElement(this)
+        if (element is JsonArray) {
+            return element.mapNotNull { (it as? JsonPrimitive)?.content }
+        }
+    }
+    return split(",").map { it.trim() }.filter { it.isNotEmpty() }
+}
+
+/**
  * 某协议的思考配置 → 存列 JSON 字符串。
  * **等于该协议默认就存空串**（跟随默认演进而非冻结旧默认；先例 = `Provider.baseUrl` 的「缺省空串」口径）。
  * ⚠ 基准是**该协议默认**（[ProviderType.defaultThinking]），不是 `ThinkingConfig()`——

@@ -23,6 +23,7 @@ import com.mine.minechat.core.model.ModelAbility
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.Modality
+import com.mine.minechat.core.model.ProviderKind
 import com.mine.minechat.feature.provider.ModelEditUiState
 import com.mine.minechat.feature.provider.R
 
@@ -66,6 +67,7 @@ internal fun ModelEditContent(
         )
         ModelTypeSelector(
             model = model,
+            providerKind = state.providerKind,
             onDraftChange = onDraftChange,
         )
         if (model.type == ModelType.CHAT) {
@@ -114,15 +116,16 @@ private fun ContextTokensField(
     )
 }
 
-/** 类型单选：始终可改，不做创建即定型。 */
+/** 类型单选：候选集由提供商种类决定（MODEL = 聊天/嵌入/图像/重排；VOICE 行不归本页）。 */
 @Composable
 private fun ModelTypeSelector(
     model: ModelInfo,
+    providerKind: ProviderKind,
     onDraftChange: ((ModelInfo) -> ModelInfo) -> Unit,
 ) {
     SectionLabel(stringResource(R.string.model_type_label))
     SegmentedChoiceRow(
-        options = ModelType.entries,
+        options = providerKind.modelTypes(),
         selected = model.type,
         onSelect = { type -> onDraftChange { it.copy(type = type) } },
         label = { modelTypeLabel(it) },

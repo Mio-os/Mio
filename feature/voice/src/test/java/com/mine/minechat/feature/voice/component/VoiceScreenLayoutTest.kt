@@ -89,7 +89,7 @@ class VoiceScreenLayoutTest {
             MineChatTheme {
                 VoiceDetailContent(
                     state = VoiceDetailUiState(
-                        draft = profile(VoiceKind.ASR, VoiceProtocol.XiaomiMiMo),
+                        draft = profile(VoiceKind.ASR, VoiceProtocol.MiMo),
                         savedName = "小米识别",
                         loaded = true,
                     ),
@@ -167,11 +167,12 @@ class VoiceScreenLayoutTest {
                 VoiceContent(
                     state = VoiceUiState(
                         ttsProfiles = listOf(profile(VoiceKind.TTS)),
-                        asrProfiles = listOf(profile(VoiceKind.ASR, VoiceProtocol.XiaomiMiMo)),
+                        asrProfiles = listOf(profile(VoiceKind.ASR, VoiceProtocol.MiMo)),
                     ),
                     onBack = {},
                     onAddClick = {},
                     onProfileClick = {},
+                    onToggleEnabled = {},
                     onDeleteRequest = {},
                 )
             }
@@ -189,6 +190,7 @@ class VoiceScreenLayoutTest {
                     onBack = {},
                     onAddClick = {},
                     onProfileClick = {},
+                    onToggleEnabled = {},
                     onDeleteRequest = {},
                 )
             }

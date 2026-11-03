@@ -12,7 +12,8 @@ import org.koin.dsl.module
 val assistantModule = module {
     // 助手生命周期级联用例（core:domain：导卡建助手 / 删助手；VM 只做委托）
     single { AssistantCardImport(get(), get(), get()) }
-    single { AssistantDeletion(get(), get(), get()) }
+    // 六依赖 = 仓库 + 记忆 + 会话（删前收集会话清单）+ 日程 + 待办 + 选中态（删助手级联清理会话级附属）
+    single { AssistantDeletion(get(), get(), get(), get(), get(), get()) }
     viewModelOf(::AssistantViewModel)
     viewModelOf(::AssistantDetailViewModel)
     viewModelOf(::AssistantEditViewModel)

@@ -1,4 +1,4 @@
-﻿package com.mine.minechat.feature.chat.voice
+package com.mine.minechat.feature.chat.voice
 
 import com.mine.minechat.core.audio.AudioSource
 import com.mine.minechat.core.domain.repository.VoiceProfilesRepository
@@ -63,16 +63,14 @@ class VoiceInputController(
 ) {
 
     /**
-     * 取一条可用的 ASR 配置。
-     *
-     * 现阶段**取列表里第一条 ASR**——用户可能配多条（不同厂商/不同模型），
-     * 但「长按说话」这个入口没有选择 UI。等挂载机制（助手/会话绑定某条配置）做出来后，
-     * 这里改成「按当前会话绑定的那条，缺失则回落首条」。
+     * 取**启用中**的 ASR 配置（用户令 2026-11-03：选路由用户在语音页三点里开关决定，
+     * 不再取列表第一条）。每方向至多一条启用；启用与否与 [ready] 是两回事——
+     * 两条都满足才可用：只启用没配完（无模型/基址）一样不选，提示去配置页补。
      *
      * 取不到时给可读文案，指向配置页——而不是抛一个「未配置」的裸异常。
      */
     private suspend fun resolveProfile(): VoiceProfile? =
-        profiles.profiles.first().firstOrNull { it.kind == VoiceKind.ASR && it.ready }
+        profiles.profiles.first().firstOrNull { it.kind == VoiceKind.ASR && it.enabled && it.ready }
 
     private val _state = MutableStateFlow(VoiceInputState())
     val state: StateFlow<VoiceInputState> = _state.asStateFlow()
@@ -118,7 +116,7 @@ class VoiceInputController(
             }
             if (profile == null) {
                 _state.value = VoiceInputState(
-                    error = "未配置语音识别：请到「设置 › 功能配置 › 语音 › 语音识别」新建并填好模型",
+                    error = "语音识别未就绪：请到「设置 › 功能配置 › 语音 › 语音识别」启用一条配置并填好模型",
                 )
                 return@launch
             }

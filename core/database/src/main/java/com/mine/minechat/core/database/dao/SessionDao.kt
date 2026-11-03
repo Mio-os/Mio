@@ -16,6 +16,10 @@ interface SessionDao {
     @Query("SELECT * FROM session WHERE parent_session_id = :parentSessionId AND session_type = 'SUBAGENT' ORDER BY created_at DESC")
     fun observeChildren(parentSessionId: String): Flow<List<SessionEntity>>
 
+    /** 某助手名下全部会话 id（含 SUBAGENT 子会话）。删助手前收集——行随 FK 级联消失，删后就查不到了。 */
+    @Query("SELECT id FROM session WHERE assistant_id = :assistantId")
+    suspend fun idsByAssistant(assistantId: String): List<String>
+
     /** 父会话的子代理会话 id（删父级联删子用）。 */
     @Query("SELECT id FROM session WHERE parent_session_id = :parentSessionId AND session_type = 'SUBAGENT'")
     suspend fun childIds(parentSessionId: String): List<String>

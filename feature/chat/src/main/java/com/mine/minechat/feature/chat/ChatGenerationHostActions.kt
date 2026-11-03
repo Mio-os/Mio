@@ -152,7 +152,11 @@ internal fun ChatGenerationHost.wireKernelFacade() {
             s.id
         }
     }
-    turnKernel.deleteSessionFn = { sid -> sessionRepo.delete(listOf(sid)) }
+    // 删会话统一走 SessionDeletion 单一策略（原直连 sessionRepo.delete 只删主库行，
+    // memory/schedule/todo/换肤等会话级附属全漏清）。惰性取同 headless 先例（装配期直取撞 host 构造中 Koin 环）。
+    turnKernel.deleteSessionFn = { sid ->
+        org.koin.core.context.GlobalContext.get().get<SessionDeletion>().deleteAwait(listOf(sid))
+    }
     // P7+: 数据查询（包一层已有 Repository 接口）
     turnKernel.listAssistantsFn = { assistantRepo.assistantsNow() }
     turnKernel.listSessionsFn = { aid ->

@@ -14,7 +14,7 @@ import java.util.Base64
  *
  * ## 为什么要这一层（而非每家一个手写实现）
  *
- * 上一版给小米写了独立的 `XiaomiMiMoAsr` object，`AsrRepositoryImpl` 里
+ * 上一版给小米写了独立的 `MiMoAsr` object，`AsrRepositoryImpl` 里
  * `when (protocol)` 多一支——**每加一家就多一个 object + 多一支分支**，线性膨胀。
  * 那只是把 `if (provider.type)` 换成 `when (protocol)`，是「一厂商一条 if」的老路。
  *
@@ -144,7 +144,7 @@ internal sealed interface AsrRequestShape {
          */
         fun of(protocol: VoiceProtocol): AsrRequestShape? = when (protocol) {
             VoiceProtocol.OpenAICompat -> MultipartFile()
-            VoiceProtocol.XiaomiMiMo -> MultimodalBase64()
+            VoiceProtocol.MiMo -> MultimodalBase64()
         }
     }
 }

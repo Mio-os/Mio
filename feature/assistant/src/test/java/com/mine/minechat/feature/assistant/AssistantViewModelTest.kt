@@ -12,6 +12,7 @@ import com.mine.minechat.core.domain.repository.RegexRepository
 import com.mine.minechat.core.domain.repository.SelectionStore
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.repository.WorldBookRepository
+import com.mine.minechat.core.domain.tool.TodoListStore
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.DEFAULT_ASSISTANT_ID
 import com.mine.minechat.core.model.ChatSession
@@ -167,6 +168,7 @@ class AssistantViewModelTest {
     private class FakeSessionRepository : SessionRepository {
         override fun observeByAssistant(assistantId: String): Flow<List<ChatSession>> = TODO()
         override fun observeChildren(parentSessionId: String): Flow<List<ChatSession>> = TODO()
+        override suspend fun sessionIdsOfAssistant(assistantId: String): List<String> = TODO()
         override suspend fun getById(id: String): ChatSession? = TODO()
         override fun observeById(id: String): Flow<ChatSession?> = TODO()
         override suspend fun upsert(session: ChatSession) { TODO() }
@@ -193,8 +195,8 @@ class AssistantViewModelTest {
         regexRepo: FakeRegexRepository = FakeRegexRepository(),
     ): AssistantViewModel {
         val deletion = AssistantDeletion(
-            assistantRepo,
-            FakeMemoryRepository(),
+            assistantRepo, FakeMemoryRepository(), FakeSessionRepository(),
+            LayoutScheduleRepository(), TodoListStore(),
             ChatSelection(FakeSelectionStore(), FakeSessionRepository()),
         )
         val cardImport = AssistantCardImport(assistantRepo, worldBookRepo, regexRepo)

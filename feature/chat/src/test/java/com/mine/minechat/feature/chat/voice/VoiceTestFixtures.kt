@@ -56,6 +56,7 @@ internal class FakeTranscriber(
     var calls = 0
     var lastAudioSize = -1
     var lastLanguage = ""
+    var lastProfileId = ""
 
     override suspend fun transcribe(
         profile: VoiceProfile,
@@ -64,6 +65,7 @@ internal class FakeTranscriber(
         language: String,
     ): String {
         calls++
+        lastProfileId = profile.id
         lastAudioSize = audio.size
         lastLanguage = language
         error?.let { throw IllegalStateException(it) }
@@ -71,9 +73,10 @@ internal class FakeTranscriber(
     }
 }
 
-internal fun asrProfile(model: String = "whisper-1") = VoiceProfile(
+internal fun asrProfile(model: String = "whisper-1", enabled: Boolean = true) = VoiceProfile(
     id = "a1",
     name = "识别",
     kind = VoiceKind.ASR,
     model = model,
+    enabled = enabled,
 )

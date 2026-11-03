@@ -53,6 +53,14 @@ data class VoiceProfile(
     val format: String = DEFAULT_FORMAT,
     /** 单段字符上限（仅 TTS；分段器输入） */
     val maxCharsPerSegment: Int = DEFAULT_MAX_CHARS_PER_SEGMENT,
+    /**
+     * **启用中**（2026-11-03 用户令：选路由用户开关决定，不再取列表第一条）。
+     *
+     * 语义 = 该方向**当前正在使用**的那一条：每方向至多一条启用；
+     * 用户在列表三点里切换。未启用 ⇒ 消费方（语音输入等）不选它。
+     * 落盘 = `model.enabled` 列（语音行原先恒写 true 的占位列就此转正）。
+     */
+    val enabled: Boolean = false,
 ) {
     /** 实际使用的基址（配置优先 → 协议默认兜底 → 去尾斜杠）。 */
     val effectiveBaseUrl: String

@@ -51,8 +51,11 @@ enum class VoiceProtocol(
      * - 仅支持 **wav / mp3**，且 Base64 后 ≤ 10MB。
      *
      * 当前该族只有 ASR（`mimo-v2.5-asr`）；TTS 未确认，故 TTS 默认路径留空。
+     *
+     * 枚举名 = 协议族名 `MiMo`（存储值，不绑「小米」厂商——以后其他厂商的
+     * MiMo 形态同族复用）；界面显示名走 [label]「小米 MiMo」，两者独立。
      */
-    XiaomiMiMo(
+    MiMo(
         label = "小米 MiMo",
         defaultTtsPath = "",
         defaultAsrPath = "/chat/completions",

@@ -96,7 +96,7 @@ class AsrRepositoryImpl(
  * **各协议怎么表达「中文」是协议层的事**。
  */
 internal fun normalizeLanguage(protocol: VoiceProtocol, language: String): String = when (protocol) {
-    VoiceProtocol.XiaomiMiMo -> when (language.lowercase().take(2)) {
+    VoiceProtocol.MiMo -> when (language.lowercase().take(2)) {
         "zh" -> "zh"
         "en" -> "en"
         else -> "auto"
@@ -112,7 +112,7 @@ internal fun normalizeLanguage(protocol: VoiceProtocol, language: String): Strin
  */
 internal fun parseAsrResponse(protocol: VoiceProtocol, raw: String): String = when (protocol) {
     VoiceProtocol.OpenAICompat -> parseOpenAiCompatTranscription(raw)
-    VoiceProtocol.XiaomiMiMo -> parseChatCompletionText(raw)
+    VoiceProtocol.MiMo -> parseChatCompletionText(raw)
 }
 
 /**

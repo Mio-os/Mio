@@ -35,6 +35,9 @@ class SessionRepositoryImpl(
     override fun observeChildren(parentSessionId: String): Flow<List<ChatSession>> =
         sessionDao.observeChildren(parentSessionId).map { rows -> rows.toDomainList() }
 
+    override suspend fun sessionIdsOfAssistant(assistantId: String): List<String> =
+        sessionDao.idsByAssistant(assistantId)
+
     override suspend fun getById(id: String): ChatSession? =
         sessionDao.getById(id)?.toDomain(configOf(id))
 

@@ -18,7 +18,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * 删除会话的**唯一用例**（单删 / 多选删共用；UI 只触发、不拥有策略）。
+ * 删除会话的**唯一用例**（单删 / 多选删 / 内核删除口 [deleteAwait] 共用；UI 只触发、不拥有策略）。
  *
  * 顺序即契约：
  *  ① 墓碑登记（`writer.markDeleted`）——先于取消，挡住已越过挂起点的迟到落库；
@@ -57,6 +57,18 @@ internal class SessionDeletion(
                     host.postErrorInternal("删除会话失败，请重试")
                 }
         }
+    }
+
+    /**
+     * 挂起版删除（**内核删除口 [AgentKernel.deleteSession] 的完成语义需要 await**；抽屉仍走
+     * [delete] 的进程级 fire-and-forget）。与 [delete] 共用同一策略体 [deleteNow]：
+     * 全进程只允许这一条会话删除策略——历史教训 = `deleteSessionFn` 曾直连 `sessionRepo.delete`，
+     * 只删主库行，memory / schedule / todo / 换肤 / run 记录等**会话级附属全部漏清**。
+     * `withContext(Main.immediate)`：策略体末段（通知器 / 宿主缓存/草稿表）是主线程独占的。
+     * 失败**向上抛**（内核调用方收异常比静默日志更有信息量；原直连实现同样会抛）。
+     */
+    suspend fun deleteAwait(ids: List<String>) = withContext(Dispatchers.Main.immediate) {
+        deleteNow(ids.filter { it.isNotBlank() }.distinct())
     }
 
     private suspend fun deleteNow(ids: List<String>) {
