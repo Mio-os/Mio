@@ -4,7 +4,9 @@ import androidx.compose.runtime.Composable
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.ThinkingConfig
+import com.mine.minechat.feature.chat.voice.VoiceInputState
 import dev.chrisbanes.haze.HazeState
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * [ComposerBar] 及其附件弹窗配置区的「一次性捆绑包」（④ B批拆包；自
@@ -45,6 +47,13 @@ data class ComposerBindings(
      * 默认空实现，既有调用方零改动。
      */
     val onPillLongPressEnd: () -> Unit = {},
+    /**
+     * 语音输入状态（长按录音的起停/识别态）与实时响度（0..1）。
+     * null = 该页不启用语音（只读页等）；胶囊在 [VoiceInputPhase.Recording] 期间
+     * 以 [pillAmplitude] 为数据源画波形曲线（见 `ComposerPillWaveform`）。
+     */
+    val voiceState: StateFlow<VoiceInputState>? = null,
+    val pillAmplitude: StateFlow<Float>? = null,
     val onDraftChange: (String) -> Unit = {},
     val onAddAttachments: (List<ChatMessagePart>) -> Unit = {},
     /**

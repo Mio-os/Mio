@@ -1,6 +1,7 @@
 package com.mine.minechat.core.audio
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * 录音能力的**接口**（便于编排层单测替换成假实现）。
@@ -24,6 +25,15 @@ interface AudioSource {
 
     /** 是否正在录。 */
     val isRecording: Boolean
+
+    /**
+     * 实时响度（0..1，已按人耳感知垫噪底/钳上限的归一化值）。
+     *
+     * - 只在 [isRecording] 期间有意义：非录音期恒为 `0f`；
+     * - 发布频率 ~20Hz（UI 波形显示的节奏上限，再快人眼分不出、只添重组压力）；
+     * - 数据源 = 采集循环里每块 PCM 的 RMS 换算 dB（见 [AudioRecorder] KDoc）。
+     */
+    val amplitude: StateFlow<Float>
 
     /** 开始录音；[scope] 用于跑采集循环。 */
     suspend fun start(scope: CoroutineScope)

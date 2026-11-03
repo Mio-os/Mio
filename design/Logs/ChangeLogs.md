@@ -1,3 +1,13 @@
+## 2026-11-04 · 新：语音输入可感知反馈——起手震动 + 胶囊声纹曲线（波形 = 绕中线对称平滑曲线，用户拍板非条形图）
+
+- **回归点**：开工前全量提交 `643c2fe3`（checkpoint），工作区干净后动工。
+- **用户令**：长按语音输入无任何反馈，用户无法感知是否开始录——① 长按起手**震动一拍**代表开始录音；② 按住期间像常规输入法一样**实时显示音量动态**；形态 = 横向滚动的响度历史用**曲线**而非条形图渲染。
+- **core:audio**：`AudioSource` 接口加 `amplitude: StateFlow<Float>`（0..1，非录音期恒 0，~20Hz）；`AudioRecorder` 采集循环每块 PCM 算 RMS→dBFS→[-50,-10]dB 线性归一化，50ms 节流发布；`pcmRmsDb`/`dbToAmplitude` 纯函数（垫噪底 = 安静环境不死线、钳上限 = 喊叫不顶出胶囊）；`stop`/`cancel` 复位 0。
+- **feature:chat**：`VoiceInputController.amplitude` 直通录音器；`VoiceInputWiring` 增 `state`/`amplitude`；`ComposerBindings` 增 `voiceState`/`pillAmplitude`（null = 只读页不启用）→ `ComposerBar` → `ComposerBottomRow` → **新件 `ComposerPillButton.kt`**（胶囊按钮自 ComposerBottomRow 拆出守 300 硬门）：长按起手 `vibrate(30ms)` + **新件 `ComposerPillWaveform.kt`** —— 50ms 节拍把 amplitude 推进 48 点滚动历史（≈2.4s 窗，amplitude 只读 `.value` 不 collect，历史推进是唯一状态写点 = 每拍恰一次重组；每轮录音清空残影），`drawPillWaveform` 中点三次曲线 + 中线镜像闭合成对称「声纹」，半透填充 + 1.5dp 描边 + 圆角裁剪，白色与把手同族；Recording 期叠加在白线把手之上，松手即隐。
+- **测试**：`:core:audio:test` 新增 `AmplitudeTest` 8 例（静音归 0/空块不除零/恒幅 RMS 手算/满幅钳 1/映射区间钉死/小端字节序/奇数长度/说话音量中段）；`:feature:chat` 新增 `ComposerPillWaveformTest` 3 例（新值入头旧值右移/幅度钳 0..1/快照语义）+ 语音输入 19 例原样全绿。
+- **验证**：`:app:compileDebugKotlin` + `:core:audio:test` + `:feature:chat:testDebugUnitTest`（346 例）+ `:feature:voice:testDebugUnitTest` + `lineGate` 全绿（ComposerBottomRow 拆件后守门）。**未出包**——震动与曲线观感归用户真机验收。
+- **文档**：FILETREE 同步（audio 区<AudioSource/AudioRecorder/AmplitudeTest> + composer 区<ComposerPillButton/ComposerPillWaveform/ComposerPillWaveformTest/ComposerBottomRow/ComposerBindings> + VoiceInputController/VoiceInputWiring）。
+
 ## 2026-11-03 · 新：语音配置启用开关（三点「启用/未启用」+ 列表「使用中」标注 + 选路按启用）
 
 - **用户令**：语音页三点菜单在删除上方加「启用/未启用」（菜单项显示**目标状态**：当前启用 ⇒ 显示「未启用」）；让用户自己开关**决定使用哪一条**；列表卡片副标题（提供商名下模型名行）启用中追加「使用中」，未启用不显示。

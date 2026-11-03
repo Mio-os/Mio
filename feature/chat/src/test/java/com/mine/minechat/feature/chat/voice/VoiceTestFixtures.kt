@@ -7,6 +7,7 @@ import com.mine.minechat.core.model.VoiceProfile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * 语音输入测试的共用夹具（两个测试文件共享）。
@@ -23,6 +24,7 @@ internal class FakeAudio(
     var stopped = 0
     var cancelled = 0
     override var isRecording: Boolean = false
+    override val amplitude: StateFlow<Float> = MutableStateFlow(0f)
 
     override suspend fun start(scope: CoroutineScope) {
         startError?.let { throw IllegalStateException(it) }

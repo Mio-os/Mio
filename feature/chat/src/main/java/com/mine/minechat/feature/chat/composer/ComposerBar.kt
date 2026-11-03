@@ -131,6 +131,9 @@ fun ComposerBar(
             messageAnimation = bindings.messageAnimation,
             generating = generating,
             awaitingFirstToken = awaitingFirstToken,
+            // 语音波形只在胶囊手势可用（非只读）时才有意义
+            voiceState = if (enablePillGestures) bindings.voiceState else null,
+            pillAmplitude = if (enablePillGestures) bindings.pillAmplitude else null,
             onSendClick = { if (!readOnly) bindings.onSendClick() },
             // 生成中插话（↑ 插话 / ↓ 取消插话）：有可撤回的插话时常驻；只读页不启用
             canSteer = !readOnly && (bindings.steerUndoable || (generating && draft.isNotBlank())),

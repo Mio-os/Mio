@@ -1,4 +1,4 @@
-﻿package com.mine.minechat.core.audio
+package com.mine.minechat.core.audio
 
 import android.annotation.SuppressLint
 import android.media.AudioFormat
@@ -7,9 +7,15 @@ import android.media.MediaRecorder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import kotlin.math.log10
+import kotlin.math.max
+import kotlin.math.sqrt
 
 /**
  * 麦克风录音器：采 16kHz / 单声道 / 16bit PCM，停止时封装成 **WAV** 字节。
@@ -40,6 +46,12 @@ class AudioRecorder : AudioSource {
     /** 是否正在录。 */
     override var isRecording: Boolean = false
         private set
+
+    private val _amplitude = MutableStateFlow(0f)
+    override val amplitude: StateFlow<Float> = _amplitude.asStateFlow()
+
+    /** 上次向 UI 发布响度的时间戳（纳秒）；节流窗 = [AmplitudePublishNs]。 */
+    private var lastAmplitudeAt = 0L
 
     /**
      * 开始录音。
@@ -86,6 +98,12 @@ class AudioRecorder : AudioSource {
                 if (n > 0) {
                     // 只写真实读到的字节：read 可能返回小于 buffer 的块
                     synchronized(pcm) { pcm.write(buffer, 0, n) }
+                    // 实时响度：本块 RMS → dB → 归一化，~20Hz 节流发布（再快人眼分不出）
+                    val now = System.nanoTime()
+                    if (now - lastAmplitudeAt >= AmplitudePublishNs) {
+                        lastAmplitudeAt = now
+                        _amplitude.value = dbToAmplitude(pcmRmsDb(buffer, n))
+                    }
                 } else if (n < 0) {
                     // 读错误：停下，别让循环空转烧 CPU
                     isRecording = false
@@ -104,6 +122,8 @@ class AudioRecorder : AudioSource {
     override suspend fun stop(): ByteArray? = withContext(Dispatchers.IO) {
         if (!isRecording) return@withContext null
         isRecording = false
+        _amplitude.value = 0f
+        lastAmplitudeAt = 0L
 
         // 等采集协程收尾：保证最后一帧已落进 pcm（否则末尾字会丢）
         runCatching { captureJob?.join() }
@@ -126,6 +146,8 @@ class AudioRecorder : AudioSource {
     /** 取消录音并丢弃（权限中途撤销 / 页面销毁）。 */
     override suspend fun cancel() = withContext(Dispatchers.IO) {
         isRecording = false
+        _amplitude.value = 0f
+        lastAmplitudeAt = 0L
         runCatching { captureJob?.cancel() }
         captureJob = null
         val recorder = record
@@ -143,6 +165,45 @@ class AudioRecorder : AudioSource {
         const val SampleRate = 16_000
         const val ChannelConfig = AudioFormat.CHANNEL_IN_MONO
         const val AudioEncoding = AudioFormat.ENCODING_PCM_16BIT
+
+        /** 响度发布节流窗：~20Hz（波形 UI 的节奏上限）。 */
+        internal val AmplitudePublishNs = 50_000_000L
+
+        /**
+         * 一块 16bit 小端 PCM → 分贝（dBFS，0 = 满幅）。
+         *
+         * 纯函数（JVM 可测）：RMS 是块内样本的均方根，除以 16bit 满幅 32768 归一化后取对数。
+         */
+        internal fun pcmRmsDb(buffer: ByteArray, length: Int): Float {
+            var sum = 0.0
+            val sampleCount = length / 2
+            var i = 0
+            while (i + 1 < length) {
+                // 小端 16bit：低字节在前（与 WAV 头同字节序）
+                val sample = ((buffer[i + 1].toInt() shl 8) or (buffer[i].toInt() and 0xFF)).toShort()
+                sum += sample.toDouble() * sample
+                i += 2
+            }
+            if (sampleCount == 0) return SilenceDb
+            val rms = sqrt(sum / sampleCount)
+            // 1e-6 兜底：纯静音的 log10(0) = -Inf，压到噪底之下即可
+            return (20 * log10(max(rms, 1e-6) / FullScale)).toFloat()
+        }
+
+        /**
+         * dB → 0..1 归一化：[-50, -10] dB 线性映射到 [0, 1]，两端钳制。
+         *
+         * 为什么垫噪底：安静房间底噪约 -55dB，不垫的话安静环境下波形永远是一丝死线，
+         * 用户看不出「在录」；为什么钳上限：贴近 0dB 的大声喊叫不该把波形顶出胶囊。
+         */
+        internal fun dbToAmplitude(db: Float): Float =
+            ((db - AmplitudeFloorDb) / (AmplitudeCeilDb - AmplitudeFloorDb)).coerceIn(0f, 1f)
+
+        /** 16bit 满幅；纯静音的分贝值（噪底之下）。 */
+        private const val FullScale = 32_768.0
+        private const val SilenceDb = -90f
+        private const val AmplitudeFloorDb = -50f
+        private const val AmplitudeCeilDb = -10f
 
         /**
          * 裸 PCM → WAV（44 字节标准头）。

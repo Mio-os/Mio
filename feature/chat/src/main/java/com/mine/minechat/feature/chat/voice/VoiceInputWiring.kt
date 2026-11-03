@@ -15,6 +15,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.AppSnackbarState
 import com.mine.minechat.core.designsystem.component.AppSnackbarType
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * 语音输入的 **UI 接线**：权限闸 + 长按起停 + 提示条。
@@ -74,6 +75,8 @@ internal fun rememberVoiceInputWiring(
     }
 
     return VoiceInputWiring(
+        state = controller.state,
+        amplitude = controller.amplitude,
         onLongPressStart = {
             if (granted) {
                 controller.onLongPressStart()
@@ -89,8 +92,12 @@ internal fun rememberVoiceInputWiring(
     )
 }
 
-/** 一组回调，喂给 [com.mine.minechat.feature.chat.composer.ComposerBindings]。 */
+/** 一组接线，喂给 [com.mine.minechat.feature.chat.composer.ComposerBindings]。 */
 internal data class VoiceInputWiring(
+    /** 输入状态（Recording 时胶囊显示波形/识别中态）。 */
+    val state: StateFlow<VoiceInputState>,
+    /** 录音实时响度（0..1）——胶囊波形的驱动流。 */
+    val amplitude: StateFlow<Float>,
     val onLongPressStart: () -> Unit,
     val onLongPressEnd: () -> Unit,
 )

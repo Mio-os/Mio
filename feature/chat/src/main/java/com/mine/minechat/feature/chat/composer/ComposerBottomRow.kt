@@ -1,14 +1,5 @@
 package com.mine.minechat.feature.chat.composer
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -22,14 +13,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -38,17 +24,14 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.component.BrandIconType
 import com.mine.minechat.core.designsystem.component.EntityIcon
 import com.mine.minechat.core.designsystem.component.EntityIconStyle
-import com.mine.minechat.core.designsystem.component.LocalHomeZoomAnchor
-import com.mine.minechat.core.designsystem.component.ShortDoubleTapGestureLayer
-import com.mine.minechat.core.designsystem.component.rememberVibrator
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.chat.R
+import com.mine.minechat.feature.chat.voice.VoiceInputState
+import kotlinx.coroutines.flow.StateFlow
 
 // 左下模型图标尺寸（在 32dp 透明热区内居中，四周各留 4dp —— 图标中心与右侧发送按钮同轴）
 private val modelBrandIconSize = 24.dp
-// 胶囊单击/双击的震动时长（毫秒；对齐设置页滑块 SwipeHapticMs）
-private const val pillHapticMs = 30L
 
 /**
  * 输入栏底部按钮行（自 ComposerBar 拆出）：模型图标（左）+ 装饰胶囊热区（中）+ 发送/停止（右）。
@@ -76,6 +59,9 @@ internal fun ComposerBottomRow(
     awaitingFirstToken: Boolean,
     onSendClick: () -> Unit,
     onCancelGenerate: () -> Unit,
+    /** 语音输入状态/响度（null = 不启用语音；录音期胶囊显示波形）。 */
+    voiceState: StateFlow<VoiceInputState>? = null,
+    pillAmplitude: StateFlow<Float>? = null,
     /** 生成中且草稿非空 = 可插话（steer 按钮只在此时出现）。 */
     canSteer: Boolean = false,
     /** true = 有可撤回的插话 ⇒ 按钮显示「↓ 取消插话」。 */
@@ -99,6 +85,7 @@ internal fun ComposerBottomRow(
             onAttachTap = onAttachTap, onPillDoubleClick = onPillDoubleClick, onPillLongClick = onPillLongClick,
             onPillLongPressEnd = onPillLongPressEnd,
             messageAnimation = messageAnimation, generating = generating, awaitingFirstToken = awaitingFirstToken,
+            voiceState = voiceState, pillAmplitude = pillAmplitude,
             modifier = Modifier.align(Alignment.Center),
         )
         Row(
@@ -171,67 +158,9 @@ private fun ComposerModelIconButton(
 }
 
 /**
- * 装饰胶囊热区 + 面视觉：
- * 透明点击层（200ms 双击窗口）+ 面视觉自绘（白线把手/四色描边动画）；
- * 挖格线环仍在外层气泡 drawWithContent（见 [drawDecorPillHole]），此处不画背景。
- * 锚点报告挂在 size 之后：bounds = 整胶囊，中心即缩放焦点（缩放为 graphicsLayer 纯变换
- * 不触发重布局 → 锚点天然冻结在手势必现时刻，键盘收展等真实布局变化才重报）
+ * 装饰胶囊热区已拆独立件 [ComposerDecorPill]（ComposerPillButton.kt，
+ * 2026-11-04 为守 300 硬门；含生成周期动画基建、锚点上报与语音波形接线）。
  */
-@Composable
-private fun ComposerDecorPill(
-    onAttachTap: () -> Unit,
-    onPillDoubleClick: () -> Unit,
-    onPillLongClick: () -> Unit,
-    onPillLongPressEnd: () -> Unit,
-    messageAnimation: Boolean,
-    generating: Boolean,
-    awaitingFirstToken: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val vibrate = rememberVibrator()
-    // 主页缩放锚点（designsystem 公共层桥上报 app 壳；@Preview 等未 provide 时 null → 壳侧回退默认锚点）
-    val homeAnchor = LocalHomeZoomAnchor.current
-    // 生成周期动态动画（自 ComposerBar 下移，随胶囊面走）：等待期呼吸闪烁（0.15↔1 · 2s 循环）、
-    // 接收期旋转（2s/圈）。idle 不画，transition 空闲也转、开销可忽略
-    val pillTransition = rememberInfiniteTransition(label = "pill-border")
-    val pulseAlpha by pillTransition.animateFloat(
-        initialValue = 0.15f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "pill-pulse",
-    )
-    val spinDeg by pillTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(2000, easing = LinearEasing), RepeatMode.Restart),
-        label = "pill-spin",
-    )
-    ShortDoubleTapGestureLayer(
-        onTap = { vibrate(pillHapticMs); onAttachTap() },
-        onDoubleTap = { vibrate(pillHapticMs); onPillDoubleClick() },
-        onLongPress = { onPillLongClick() },
-        onLongPressEnd = onPillLongPressEnd,
-        modifier = modifier
-            .size(width = ComposerDimens.pillWidth, height = ComposerDimens.buttonSize)
-            // Container Transform：报整块矩形（bounds+圆角的 morph 起点），不再只报中心
-            .onGloballyPositioned { homeAnchor?.pillRect = it.boundsInRoot() },
-        content = {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .drawBehind {
-                        drawDecorPillFace(
-                            messageAnimation = messageAnimation,
-                            generating = generating,
-                            awaitingFirstToken = awaitingFirstToken,
-                            pulseAlpha = pulseAlpha,
-                            spinDeg = spinDeg,
-                        )
-                    },
-            )
-        },
-    )
-}
 
 /**
  * 发送/停止按钮：右下（灰圆外壳 + 内芯 SendStopIcon

@@ -75,6 +75,9 @@ class VoiceInputController(
     private val _state = MutableStateFlow(VoiceInputState())
     val state: StateFlow<VoiceInputState> = _state.asStateFlow()
 
+    /** 录音实时响度（0..1，录音期才有值）——波形 UI 的数据源，直通录音器。 */
+    val amplitude: StateFlow<Float> get() = recorder.amplitude
+
     /**
      * 长按起点：开始录音。
      *

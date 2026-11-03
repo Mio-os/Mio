@@ -188,6 +188,8 @@ internal fun buildComposerBindings(
     // 长按 = 语音输入起（按满 500ms 即开录），松手 = 停录并识别（见 ShortDoubleTapGestureLayer.onLongPressEnd）
     onPillLongClick = voice.onLongPressStart,
     onPillLongPressEnd = voice.onLongPressEnd,
+    voiceState = voice.state,
+    pillAmplitude = voice.amplitude,
     onDraftChange = viewModel::onDraftChange,
     onAddAttachments = viewModel::onAddAttachments,
     onLargePaste = viewModel::onAddPastedText,
