@@ -45,10 +45,12 @@ internal class FlowTurnService(
 ) {
 
     /**
-     * @param persistedUserId 用户行已由调用方落库（UI 主路径 ⑨，带乐观气泡同 id）：
-     *   跳过 appendUser，直接当终局消息的父锚；null = 本服务自己落（外部/AppFunctions 路径）。
+     * FLOW run 的执行体（P7 收官：由 ChatTurnExecutor 分派进来；UI 主路径在请求上带
+     * `persistedUserId`——用户行已在 ⑨ 落库〔乐观气泡同 id〕，跳过 appendUser、直接当终局父锚；
+     * 程序化/外部不带——本服务自己落）。
      */
-    suspend fun execute(request: TurnRequest, listener: AgentLoopListener, persistedUserId: String? = null) {
+    suspend fun execute(request: TurnRequest.Send, listener: AgentLoopListener) {
+        val persistedUserId = request.persistedUserId
         val sessionId = request.sessionId
         val session = sessionRepo.getById(sessionId)
             ?: return listener.onTurnFailed("会话不存在：$sessionId")

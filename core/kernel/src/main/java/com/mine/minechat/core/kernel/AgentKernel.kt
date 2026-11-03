@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 /**
- * 内核实现（P1·T1.2）：**会话级串行 + 跨会话并行**的调度壳。
+ * 内核实现（P1·T1.2 / P7 收官）：**会话级串行 + 跨会话并行**的调度壳。
  *
  * 它只做四件事，别的一概不管：
  * 1. 给每次提交发 [RunId]；
@@ -20,20 +20,23 @@ import kotlinx.coroutines.launch
  * 3. 取消（在飞 / 排队两种都算）；
  * 4. 维护 [SessionView] 快照给 UI。
  *
- * **不认识**业务端口：循环由 [LoopFactory] 造（聊天侧注入真端口，测试注入假端口）。
+ * **不执行代码**（P7 收官，2026-11-03）：请求是 [TurnRequest] 数据，执行体是宿主装配期
+ * 注入的 [executor]——内核对业务端口零认识（旧 LoopFactory/TurnJob/DirectTurnPorts 壳已退役）。
  * 线程模型：状态迁移用 `synchronized(lock)` 串行化；执行跑在注入的 [scope] 上（非 Main）。
  */
-class AgentKernel<I>(
+class AgentKernel(
     private val scope: CoroutineScope,
-    private val loops: LoopFactory<I>,
     /** P2：运行记录 + inbox 落盘；默认 no-op（测试 / 无持久化装配）。 */
     private val store: KernelStore = KernelStore.Noop,
-) : KernelApi<I> {
+) : KernelApi {
+
+    /** 宿主装配期注入；null = submit 不可用（可读错误——内核不能自己干活）。 */
+    var executor: TurnExecutor? = null
 
     private val lock = Any()
     private val views = ConcurrentHashMap<String, MutableStateFlow<SessionView>>()
     private val records = ConcurrentHashMap<RunId, RunRecord>()
-    private val queues = ConcurrentHashMap<String, ArrayDeque<Pair<RunId, RunRequest<I>>>>()
+    private val queues = ConcurrentHashMap<String, ArrayDeque<Pair<RunId, TurnRequest>>>()
     private val active = ConcurrentHashMap<String, RunId>()
     private val jobs = ConcurrentHashMap<RunId, Job>()
     private val done = ConcurrentHashMap<RunId, CompletableDeferred<Unit>>()
@@ -66,27 +69,12 @@ class AgentKernel<I>(
             }
         }
 
-    /** P7：TurnRequest 执行管道（宿主装配期注入；null = submit(TurnRequest) 不可用）。 */
-    var turnExecutor: TurnExecutor? = null
-    /** #65 M1：直执行器口（闭包退役第一步）——非空时 submit(TurnRequest) 直调它（FREE/FLOW 分派住执行体），一个 Run = 一场完整执行。 */
-    var directExecutor: (suspend (TurnRequest, com.mine.minechat.core.agent.AgentLoopListener) -> Unit)? = null
-
-    /** P7：纯数据提交——外部只传 [TurnRequest]（可序列化），内部转 [TurnJob] 走同一份调度。 */
-    @Suppress("UNCHECKED_CAST")
-    fun submit(request: TurnRequest): RunId {
-        val body: suspend (com.mine.minechat.core.agent.AgentLoopListener) -> Unit =
-            directExecutor?.let { d -> { l -> d(request, l) } }
-                ?: turnExecutor?.let { e -> { l -> e.execute(request, l) } }
-                ?: error("TurnExecutor not configured — submit(TurnRequest) requires host wiring")
-        return submit(RunRequest(request.sessionId, TurnJob(body) as I, request.source) as RunRequest<I>)
-    }
-
     /** P7 Phase C：会话生命周期（宿主接线；null = 不可用）。 */
     var createSessionFn: (suspend (String) -> String?)? = null
     var deleteSessionFn: (suspend (String) -> Unit)? = null
     suspend fun createSession(assistantId: String): String? = createSessionFn?.invoke(assistantId)
     suspend fun deleteSession(sessionId: String) { cancelSession(sessionId); forget(sessionId); deleteSessionFn?.invoke(sessionId) }
-    // P7+: 数据查询（宿主接线）
+    // P7+：数据查询（宿主接线）
     var listAssistantsFn: (suspend () -> List<com.mine.minechat.core.model.Assistant>)? = null
     var listSessionsFn: (suspend (String?) -> List<com.mine.minechat.core.model.ChatSession>)? = null
     var getTimelineFn: (suspend (String) -> List<com.mine.minechat.core.model.ChatMessage>)? = null
@@ -97,7 +85,9 @@ class AgentKernel<I>(
     var updateSessionConfigFn: (suspend (String, (com.mine.minechat.core.model.SessionConfig?) -> com.mine.minechat.core.model.SessionConfig) -> Unit)? = null
     suspend fun updateSessionConfig(sessionId: String, transform: (com.mine.minechat.core.model.SessionConfig?) -> com.mine.minechat.core.model.SessionConfig) { updateSessionConfigFn?.invoke(sessionId, transform) }
 
-    override fun submit(request: RunRequest<I>): RunId {
+    /** P7 收官：唯一提交口——只收数据；执行体在装配期注入（null = 可读失败）。 */
+    override fun submit(request: TurnRequest): RunId {
+        val exec = executor ?: error("TurnExecutor not configured — submit(TurnRequest) requires host wiring")
         val runId = RunId(UUID.randomUUID().toString())
         synchronized(lock) {
             interrupted.remove(request.sessionId)
@@ -109,7 +99,7 @@ class AgentKernel<I>(
                 queues.getOrPut(request.sessionId) { ArrayDeque() }.add(runId to request)
                 publish(request.sessionId)
             } else {
-                startLocked(runId, request)
+                startLocked(runId, request, exec)
             }
         }
         return runId
@@ -195,7 +185,7 @@ class AgentKernel<I>(
 
     // ---- 内部 ----
     /** 必须在 lock 内调用；负责登记在飞 + 起协程。 */
-    private fun startLocked(runId: RunId, request: RunRequest<I>) {
+    private fun startLocked(runId: RunId, request: TurnRequest, exec: TurnExecutor) {
         active[request.sessionId] = runId
         interrupted.remove(request.sessionId)
         records[runId] = records.getValue(runId).copy(state = RunState.RUNNING, startedAt = now())
@@ -204,7 +194,7 @@ class AgentKernel<I>(
         val job = scope.launch {
             var state = RunState.COMPLETED
             try {
-                loops.create(request, RunProgress(runId, request.sessionId)).run(request.input)
+                exec.execute(request, RunProgress(runId, request.sessionId))
             } catch (e: CancellationException) {
                 state = RunState.CANCELLED
                 throw e
@@ -228,7 +218,8 @@ class AgentKernel<I>(
             }
             records[runId]?.let { store.saveRun(it) }
             val next = queues[sessionId]?.pollFirst()
-            if (next != null) startLocked(next.first, next.second) else publish(sessionId)
+            val exec = executor
+            if (next != null && exec != null) startLocked(next.first, next.second, exec) else publish(sessionId)
         }
     }
 
@@ -256,8 +247,8 @@ class AgentKernel<I>(
         )
     }
     /**
-     * 单 run 的回合/步上报口（T1.5）：由内核交给 `LoopFactory` → 工厂接到 `AgentLoop.listener`；
-     * 状态迁移与 `SessionView` 发布共用同一把锁，保证「观察到的 turn/step 永远属于当前在飞 run」。
+     * 单 run 的回合/步上报口（T1.5）：内核交给 executor 的 listener——
+     * 状态迁移与 [SessionView] 发布共用同一把锁，保证「观察到的 turn/step 永远属于当前在飞 run」。
      */
     private inner class RunProgress(
         private val runId: RunId,

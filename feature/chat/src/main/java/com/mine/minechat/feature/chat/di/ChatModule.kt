@@ -63,13 +63,14 @@ val chatModule = module {
             override fun set(sessionId: String, goal: com.mine.minechat.core.model.Goal?) = access(sessionId).set(sessionId, goal)
         }
     }
-    // P7 Phase D：内核单例注册（AppFunctions 经 Koin 取内核，不需要 import feature:chat）
-    single<com.mine.minechat.core.kernel.AgentKernel<com.mine.minechat.core.kernel.TurnJob>> {
+    // P7 Phase D / 收官：内核单例注册（AppFunctions 经 Koin 取内核，不需要 import feature:chat）
+    single<com.mine.minechat.core.kernel.AgentKernel> {
         get<ChatGenerationHost>().turnKernel
     }
     // 任意会话一轮生成（子代理真会话化 A）：实现住本模块，消费方 core:tools 只认 domain 接口。
     // ToolCatalog/ToolDispatcher 用 lazy（ToolCatalog 装配期会取 AgentToolDeps → 本服务，构造环在此断开）。
-    single<SessionTurnService> {
+    // P7 收官：具体型注册为主（ChatTurnExecutor 的 Subagent 分派惰性取它），接口别名转发。
+    single {
         val koin = getKoin()
         HeadlessTurnRunner(
             kernel = get<ChatGenerationHost>().turnKernel,
@@ -89,6 +90,8 @@ val chatModule = module {
             recorder = get(),
         )
     }
+    // domain 接口别名（core:tools 消费面）：转发到上面的具体型注册
+    single<SessionTurnService> { get<HeadlessTurnRunner>() }
     // 显示端正则脚本流（方案 B 显示通道收集面：四路 Room Flow → 渲染端换肤；sessionRepo 供会话级
     // 注入模式覆盖——SIMPLE 下预设内置脚本不收集，口径同组装侧路线 = 模式唯一权威）
     single { ChatDisplayScripts(get(), get(), get(), get(), get()) }

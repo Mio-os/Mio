@@ -111,30 +111,32 @@ internal fun ChatGenerationHost.onNewChat() {
 internal fun ChatGenerationHost.onCancelGenerate() = launcher.cancelCurrent()
 
 /**
- * P7 引擎化接线：TurnExecutor（TurnRequest→生成管线）+ 会话生命周期（纯 DB，不经 ChatSessionManager）。
- * 外部调用方（其他 app / AppFunctions / 系统代理）经内核的这些口完成一切，不需要 feature:chat。
+ * P7 收官：**唯一执行体**装配——内核只调度，四条管道在 [ChatTurnExecutor] 分派
+ * （Send-UI / Send-程序化 / Regenerate / Subagent）。外部/AppFunctions/headless 全走 `kernel.submit(TurnRequest)`。
  */
 internal fun ChatGenerationHost.wireKernelFacade() {
-    turnKernel.turnExecutor = com.mine.minechat.core.kernel.TurnExecutor { request, listener ->
-        programmaticTurns.executeTurn(request, listener)
-    }
-    // #65 M1：直执行器口 + runMode 分派（D5 铁律：只认显式 runMode，永不从 flowId 推导）——
-    // FLOW = FlowEngine 链（节点协作复用同一 runner）；FREE = 现行程序化轮。外部/AppFunctions/headless 全走此口。
-    // flowRepo 经 GlobalContext 取（host 构造零增行守 300 硬门；同 BaseMineChatKernelService 先例）。
+    // flowRepo 经 GlobalContext 取（host 构造零增行守 300 硬门；同 BaseMineChatKernelService 先例）
     val flowService = FlowTurnService(
         { runner }, sessionRepo, assistantRepo, modelRepo, messageRepo,
         org.koin.core.context.GlobalContext.get().get(), sessions,
         recorder = org.koin.core.context.GlobalContext.get().get(),
     )
-    turnKernel.directExecutor = { request, listener ->
-        val mode = sessionRepo.getById(request.sessionId)?.config?.runMode
-            ?: com.mine.minechat.core.model.RunMode.DEFAULT
-        if (mode == com.mine.minechat.core.model.RunMode.FLOW) {
-            flowService.execute(request, listener)
-        } else {
-            programmaticTurns.executeTurn(request, listener)
-        }
-    }
+    turnKernel.executor = ChatTurnExecutor(
+        programmatic = programmaticTurns,
+        flowService = flowService,
+        // 惰性取（装配期直取会撞「host 构造中」Koin 环——HeadlessTurnRunner 的工厂要拿本 host）
+        headless = { org.koin.core.context.GlobalContext.get().get<HeadlessTurnRunner>() },
+        runner = { runner },
+        writer = writer,
+        sessionRepo = sessionRepo,
+        assistantRepo = assistantRepo,
+        messageRepo = messageRepo,
+        sessions = sessions,
+        // 失败回音：看得见 → Snackbar（事件流）；看不见 → 失败通知（与旧 launcher.onFailure 同源）
+        onFailure = { sid, text ->
+            if (notifier.isViewing(sid)) _errorEvents.tryEmit(text) else notifier.notifyFailure(sid, text)
+        },
+    )
     turnKernel.createSessionFn = { aid ->
         val a = assistantRepo.getById(aid)
         if (a == null) {

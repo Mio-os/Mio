@@ -1,3 +1,13 @@
+## 2026-11-03 · #64 P7 收官：TurnJob 闭包退役——内核只执行数据（五处闭包全拆 + 取消语义统一）
+
+- **TurnRequest 封 sealed 家族**：`Send`（新增 replyId/persistedUserId/promptHistory/assistantId——UI 主路径提交前事实全随请求走）/ `Regenerate`（targetMessageId+replyId+前缀历史）/ `Subagent`（SessionTurnRequest 回调包透传）；`TurnExecutor` 执行缝不变。
+- **内核去泛型**：`LoopFactory`/`TurnJob`（core+feature 两处）/`RunRequest<I>`/`DirectTurnPorts` 单步假循环壳**全删**；`turnExecutor`+`directExecutor` 双口 → 单 `executor` 缝（未装配 = submit 可读失败，新增测试例）；队列直接存 `(RunId, TurnRequest)`。
+- **ChatTurnExecutor 唯一执行体**（wireKernelFacade 注入）：Send-UI 只剩生成本体（FREE=generateWithWriter / FLOW=FlowTurnService+AgentSessionContext）/ Send-程序化全管道 / Regenerate 按目标行角色分派（user=resetAfter+persistReply / assistant=persistRegenerate）/ Subagent=HeadlessTurnRunner.execute；失败回音统一 onFailure（旧 runFor 同语义——CancellationException 上抛由内核记 CANCELLED）。
+- **五处闭包全部退役**：ChatSendCoordinator ⑪（构建器做 ⑤-⑩ 后只交 Send 数据）、ChatRegenerator×2（前置校验+前缀历史在构建器，执行全在执行体）、ChatProgrammaticTurns.submit（改交 Send 数据）、HeadlessTurnRunner.start（改交 Subagent 数据 + execute 迁居执行体侧）；`ChatGenerationLauncher.launch` 改收「请求构建器」（null=中途失效不提交），runFor 删除。
+- **取消语义统一（清债）**：程序化路径 appendUser+touch 补 `NonCancellable`——与 UI ⑨「已受理 ⇒ 本条必落库」同律（两条路径的取消分叉是本次评估发现的既有分叉）。
+- **与引擎化方案 §2-A 的偏差入档（§8 As-built）**：内核不自己解析（SessionTaskResolver 路线未取），解析住宿主 executor——换 turn 启动语义零漂移；重放地基已备但幂等重放未实现（半截 turn 仍标 INTERRUPTED）。UI 知情项：提交前失败回音改 onFailure 分路（后台失败出通知，改善）。
+- **验收**：KernelApiTest 10 / Recovery 3 / Headless 3（executor 内组真端口）/ Goal 5 / FileStore 4 全绿；lineGate + :app:compileDebugKotlin + 全模块 test + assembleRelease ✅；**真机回归清单交用户**（发送/FLOW/重生成两分支/停止/插话/排队/goal 续跑/子代理）。回滚点 = `ckpt-pre-p7-turnjob`。
+
 ## 2026-11-03 · #65 曲线还原 S 形 + 箭头按末端方向 + 特殊节点可拖（第三轮真机反馈）
 
 - **曲线还原**：上一轮为让箭头跟着线走，把贝塞尔控制点改成沿弦方向——曲线退化成直线（错）。现还原原 S 形（两端竖直各 40dp），**只改箭头角度**：取曲线最后 15% 弦（t=0.85→1.0）的方向，三角形轴线沿该切线、底边与之垂直。附注：该曲线端点导数恒竖直（末控制点在终点点正上方），严格按端点切线画又会回到「箭头钉在节点上」，故用末段弦。

@@ -1,16 +1,11 @@
 package com.mine.minechat.feature.chat
 
-import com.mine.minechat.core.agent.AgentLoopListener
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AssistantRepository
-import com.mine.minechat.core.domain.repository.MessageRepository
-import com.mine.minechat.core.domain.repository.SessionRepository
-import com.mine.minechat.core.domain.tool.AgentSessionContext
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatRole
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.withContext
 
 /**
  * 消息重生成（协作类；ChatGPT 式分叉树语义）：按目标消息角色分流——
@@ -30,16 +25,11 @@ internal class ChatRegenerator(
     private val uiState: MutableStateFlow<ChatUiState>,
     private val selection: ChatSelection,
     private val assistantRepo: AssistantRepository,
-    private val sessionRepo: SessionRepository,
-    private val messageRepo: MessageRepository,
     private val sessions: ChatSessionManager,
     private val greetings: ChatGreetingSeeder,
-    private val runner: ChatGenerationRunner,
     private val writer: ChatTimelineWriter,
-    /** 宿主注入：登记 Job + 终局清理在飞态（见 `ChatGenerationHost.launchGeneration`）。 */
-    private val launch: (String, suspend (AgentLoopListener) -> Unit) -> Job,
-    /** 宿主注入：错误兜底 + 按「是否正在看该会话」投递提示（见 `ChatGenerationHost.runGenerate`）。 */
-    private val runGenerate: suspend (String, suspend () -> Unit) -> Unit,
+    /** 宿主注入：登记 Job + 终态清理在飞态（见 `ChatGenerationHost.launchGeneration`）；构建器完成提交前准备后交数据请求。 */
+    private val launch: (String, suspend () -> com.mine.minechat.core.kernel.TurnRequest?) -> Job,
 ) {
 
     /** 重新生成入口：生成中 / 虚拟开场白 / 无会话 / 找不到目标 → 不启动（null）；否则返回生成协程 Job。 */
@@ -74,37 +64,20 @@ internal class ChatRegenerator(
             ),
         )
 
-        return launch(replyId) { listener ->
-            val assistant = assistantRepo.getById(assistantId)
-            if (assistant == null) return@launch
+        return launch(replyId) {
+            val assistant = assistantRepo.getById(assistantId) ?: return@launch null
             // 分页回补（阶段 5 · AT_DEPTH 收口）：切前缀**之前**先补全链——屏上 messages 自阶段 5 起是驻留窗口，
             // 直接 takeWhile 会让 prompt 少看历史（`clamp(history.size - depth, …)` 静默挪位）。
             // 窗口完整（未分页）时该调用零额外读、原样返回快照。
             val history = sessions.chainForPrompt(sessionId, messages).takeWhile { it.id != target.id }
-            sessionRepo.touch(sessionId)
-            // 派发上下文：重生成同样自报家门——期间 agent_run 派发挂本会话、锚 = 新分支终稿
-            withContext(AgentSessionContext(sessionId, replyId)) {
-                runGenerate(sessionId) {
-                    runner.generate(
-                        assistant = assistant,
-                        // 会话 config 快照（#47：生成零引用；null = 哨兵，effectiveConfig 内回退一次）
-                        sessionConfig = sessionRepo.getById(sessionId)?.config,
-                        sessionModelId = sessionRepo.getById(sessionId)?.modelId,
-                        history = history,
-                        userInput = emptyList(),
-                        onFirstToken = { writer.markFirstToken(replyId) },
-                        onRoundAwaiting = { writer.markRoundAwaiting(replyId) },
-                        persist = { p, modelId, usage, lastUsage, stats, startedAt, finishedAt ->
-                            writer.persistRegenerate(replyId, sessionId, target.id, p, modelId, usage, lastUsage, stats, startedAt, finishedAt)
-                        },
-                        // P10-2：流式渲染走投影层（kernel.events → KernelEventProjection → writer），回调退役
-                        onDelta = { },
-                        listener = listener,
-                        // P8 全订阅：重生成轮同样每步现读会话行（与发送/程序化路径一致）
-                        sessionRefresher = { sessionRepo.getById(sessionId) },
-                    )
-                }
-            }
+            // P7 收官：只交数据——「原位替换 vs persistRegenerate」由执行体按目标行角色分派
+            com.mine.minechat.core.kernel.TurnRequest.Regenerate(
+                sessionId = sessionId,
+                targetMessageId = target.id,
+                replyId = replyId,
+                assistantId = assistantId,
+                promptHistory = history,
+            )
         }
     }
 
@@ -119,39 +92,19 @@ internal class ChatRegenerator(
         val replyId = sessions.nextId()
         writer.register(LiveGeneration(replyId = replyId, sessionId = sessionId, assistantId = assistantId))
 
-        return launch(replyId) { listener ->
-            val assistant = assistantRepo.getById(assistantId)
-            if (assistant == null) return@launch
-            // 分页回补（阶段 5 · AT_DEPTH 收口）：同 [regenerateBranch]，切前缀前先补全链。
+        return launch(replyId) {
+            val assistant = assistantRepo.getById(assistantId) ?: return@launch null
+            // 分页回补（阶段 5 · AT_DEPTH 收口）：同 regenerateBranch，切前缀前先补全链。
             // 且必须在 resetAfter **之前**取：先删下游再读虽同值，但读一次未被本方法动过的链更不易走歪。
+            //（resetAfter/reload 移进执行体——提交后、生成前，与旧闭包内时序一致。）
             val history = sessions.chainForPrompt(sessionId, messages).takeWhile { it.id != target.id }
-            // 先清空本版本分支的下游，再重载时间线（**显式目标会话**，不再读「当前选中」），随后流式生成新回复
-            messageRepo.resetAfter(target.id)
-            sessions.reload(sessionId)
-            sessionRepo.touch(sessionId)
-            // 派发上下文：同发送链路——归属与锚随本轮重生成走，不读全局选中
-            withContext(AgentSessionContext(sessionId, replyId)) {
-                runGenerate(sessionId) {
-                    runner.generate(
-                        assistant = assistant,
-                        // 会话 config 快照（#47：生成零引用；null = 哨兵，effectiveConfig 内回退一次）
-                        sessionConfig = sessionRepo.getById(sessionId)?.config,
-                        sessionModelId = sessionRepo.getById(sessionId)?.modelId,
-                        history = history,
-                        userInput = target.parts,
-                        onFirstToken = { writer.markFirstToken(replyId) },
-                        onRoundAwaiting = { writer.markRoundAwaiting(replyId) },
-                        persist = { p, modelId, usage, lastUsage, stats, startedAt, finishedAt ->
-                            writer.persistReply(replyId, sessionId, target.id, p, modelId, usage, lastUsage, stats, startedAt, finishedAt)
-                        },
-                        // P10-2：流式渲染走投影层（kernel.events → KernelEventProjection → writer），回调退役
-                        onDelta = { },
-                        listener = listener,
-                        // P8 全订阅：重生成轮同样每步现读会话行（与发送/程序化路径一致）
-                        sessionRefresher = { sessionRepo.getById(sessionId) },
-                    )
-                }
-            }
+            com.mine.minechat.core.kernel.TurnRequest.Regenerate(
+                sessionId = sessionId,
+                targetMessageId = target.id,
+                replyId = replyId,
+                assistantId = assistantId,
+                promptHistory = history,
+            )
         }
     }
 }

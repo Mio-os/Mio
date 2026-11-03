@@ -1,7 +1,5 @@
 package com.mine.minechat.feature.chat
 
-import com.mine.minechat.core.kernel.TurnJob
-
 import com.mine.minechat.core.kernel.AgentKernel
 import com.mine.minechat.core.kernel.RunSource
 import com.mine.minechat.core.model.ChatMessagePart
@@ -15,7 +13,7 @@ import com.mine.minechat.core.model.Goal
  * 预算闸：`turnCount + 1 > maxTurns` ⇒ 标 EXHAUSTED，不再续跑。
  * 模型收口 ⇒ `goal_complete` 工具标 COMPLETED；用户停止 ⇒ 内核 cancel（goal 不动，下次还在）。
  */
-internal class GoalContinuation(private val kernel: AgentKernel<TurnJob>) {
+internal class GoalContinuation(private val kernel: AgentKernel) {
 
     /** submit 函数：宿主接线后赋值；null = 尚未就绪（不续跑）。 */
     internal var submitFn: ((sessionId: String, parts: List<ChatMessagePart>, source: RunSource) -> Boolean)? = null

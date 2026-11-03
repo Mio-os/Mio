@@ -175,14 +175,11 @@ internal class ChatGenerationHost(
             uiState = _uiState,
             selection = selection,
             assistantRepo = assistantRepo,
-            sessionRepo = sessionRepo,
-            messageRepo = messageRepo,
             sessions = sessions,
             greetings = greetings,
-            runner = runner,
             writer = writer,
-            launch = { token, block -> launcher.launch(token, _uiState.value.sessionId ?: token, { _uiState.value.sessionId }, block = block) },
-            runGenerate = launcher::runFor,
+            // P7 收官：只交数据请求（构建器做提交前准备），执行在内核装配的 ChatTurnExecutor
+            launch = { token, build -> launcher.launch(token, _uiState.value.sessionId ?: token, { _uiState.value.sessionId }, request = build) },
         )
     }
 
@@ -205,7 +202,6 @@ internal class ChatGenerationHost(
             greetings = greetings,
             writer = writer,
             launcher = launcher,
-            runner = runner,
             compressor = compressor,
             errorEvents = _errorEvents,
             feed = feed,

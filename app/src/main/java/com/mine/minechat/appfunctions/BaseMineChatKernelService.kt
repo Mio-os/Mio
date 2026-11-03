@@ -6,7 +6,6 @@ import androidx.appfunctions.AppFunctionDeclaration
 import androidx.appfunctions.AppFunctionService
 import androidx.appfunctions.AppFunctionServiceEntryPoint
 import com.mine.minechat.core.kernel.AgentKernel
-import com.mine.minechat.core.kernel.TurnJob
 import com.mine.minechat.core.kernel.TurnRequest
 import com.mine.minechat.core.model.ChatMessagePart
 import kotlinx.coroutines.Dispatchers
@@ -31,9 +30,9 @@ import org.koin.core.context.GlobalContext
 )
 abstract class BaseMineChatKernelService : AppFunctionService() {
 
-    private val kernel: AgentKernel<TurnJob> by lazy {
+    private val kernel: AgentKernel by lazy {
         val koin = GlobalContext.getOrNull() ?: error("Koin not initialized")
-        koin.get<AgentKernel<TurnJob>>()
+        koin.get<AgentKernel>()
     }
 
     /**
@@ -60,7 +59,7 @@ abstract class BaseMineChatKernelService : AppFunctionService() {
     @AppFunctionDeclaration(isDescribedByKDoc = true)
     internal suspend fun send_message(sessionId: String, text: String): String = withContext(Dispatchers.IO) {
         val runId = kernel.submit(
-            TurnRequest(
+            TurnRequest.Send(
                 sessionId = sessionId,
                 input = listOf(ChatMessagePart.Text(text)),
             ),

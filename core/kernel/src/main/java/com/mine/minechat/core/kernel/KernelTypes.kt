@@ -22,13 +22,6 @@ enum class SessionState { IDLE, RUNNING, QUEUED }
 /** 运行级状态（`INTERRUPTED` = 进程死时未收尾，启动对账补记；P2）。 */
 enum class RunState { RUNNING, COMPLETED, FAILED, CANCELLED, QUEUED, INTERRUPTED }
 
-/** `submit` 的入参。 */
-data class RunRequest<I>(
-    val sessionId: String,
-    val input: I,
-    val source: RunSource = RunSource.USER,
-)
-
 /** UI 读口：某会话此刻的状态快照（同一会话串行 ⇒ 最多一个在飞）。 */
 data class SessionView(
     val sessionId: String,

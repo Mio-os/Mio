@@ -1,7 +1,5 @@
 package com.mine.minechat.feature.chat
 
-import com.mine.minechat.core.kernel.TurnJob
-
 import com.mine.minechat.core.agent.AgentLoopListener
 import com.mine.minechat.core.agent.runtime.GenerationScope
 import com.mine.minechat.core.domain.ChatSelection
@@ -26,9 +24,8 @@ import com.mine.minechat.core.domain.tool.ToolCatalog
 import com.mine.minechat.core.domain.tool.ToolDispatcher
 import com.mine.minechat.core.domain.toolloop.ToolLoopCompactor
 import com.mine.minechat.core.kernel.AgentKernel
-import com.mine.minechat.core.kernel.RunRequest
-import com.mine.minechat.core.kernel.RunSource
 import com.mine.minechat.core.kernel.SessionState
+import com.mine.minechat.core.kernel.TurnRequest
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.TokenUsage
@@ -41,13 +38,15 @@ import kotlinx.coroutines.withContext
  * 任意会话一轮生成的无头实现（重构第一刀：**走内核**）。
  *
  * 与旧版的差别：不再自带 scope/jobs——执行权、排队、取消、observe、恢复全部归内核。
- * 本类只剩两件事：①组装 TurnJob（resolve→generate→persist 的管线本体）；②子代理结算。
+ * 本类只剩两件事：①子代理回合管线本体（resolve→generate→persist，[execute] 由内核
+ * 装配的 ChatTurnExecutor 回调）；②子代理结算。
+ *（P7 收官：提交只发 [TurnRequest.Subagent] 数据，不再组闭包。）
  *
  * 「不排队」语义保留：`start()` 检查内核状态非 IDLE 即返回 false（与 [SessionTurnService] 契约一致）。
  * `cancel()` 走 `kernel.cancelSession`（取消在飞 + 清排队，比旧版只 cancel 单个 Job 更完整）。
  */
 internal class HeadlessTurnRunner(
-    private val kernel: AgentKernel<TurnJob>,
+    private val kernel: AgentKernel,
     private val selection: ChatSelection,
     private val modelRepo: ModelRepository,
     private val providerRepo: ProviderRepository,
@@ -88,21 +87,27 @@ internal class HeadlessTurnRunner(
         if (request.input.isEmpty()) return false
         // 不排队：同会话已有在飞 = false（内核状态检查；极小竞窗可接受）
         if (kernel.observe(request.sessionId).value.state != SessionState.IDLE) return false
+        // P7 收官：只提交数据——执行体是内核装配的 ChatTurnExecutor（execute 回本类）
         kernel.submit(
-            RunRequest(
+            TurnRequest.Subagent(
                 sessionId = request.sessionId,
-                input = TurnJob { listener ->
-                    val result = runTurn(request, listener)
-                    listener.onResult(result.messageId) // 输出面：终局 messageId 报内核
-                    withContext(NonCancellable) {
-                        runCatching { settle(request.sessionId, result) }
-                        request.onFinished(result)
-                    }
-                },
-                source = RunSource.SUBAGENT,
+                spec = request,
             ),
         )
         return true
+    }
+
+    /**
+     * Subagent 执行体（ChatTurnExecutor 直调）：跑一轮 + 终局 messageId 报内核 + 回调收尾。
+     * 旧闭包体原样迁居（唯一差别：不再由内核包 TurnJob，改由 executor 调）。
+     */
+    suspend fun execute(spec: SessionTurnRequest, listener: AgentLoopListener) {
+        val result = runTurn(spec, listener)
+        listener.onResult(result.messageId) // 输出面：终局 messageId 报内核
+        withContext(NonCancellable) {
+            runCatching { settle(spec.sessionId, result) }
+            spec.onFinished(result)
+        }
     }
 
     override fun cancel(sessionId: String) {

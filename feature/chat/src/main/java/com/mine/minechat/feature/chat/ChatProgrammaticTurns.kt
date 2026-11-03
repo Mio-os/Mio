@@ -1,40 +1,34 @@
 package com.mine.minechat.feature.chat
 
-import com.mine.minechat.core.kernel.TurnJob
-
 import com.mine.minechat.core.agent.AgentLoopListener
 import com.mine.minechat.core.agent.runtime.GenerationScope
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
-import com.mine.minechat.core.domain.tool.AgentSessionContext
 import com.mine.minechat.core.kernel.AgentKernel
-import com.mine.minechat.core.kernel.RunRequest
 import com.mine.minechat.core.kernel.RunSource
+import com.mine.minechat.core.kernel.TurnRequest
 import com.mine.minechat.core.model.ChatMessagePart
-import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.log.MineLog
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 
 /**
- * **程序化一轮**（T1.6）：定时 / 后台作业 / 子代理回报的统一入口。
+ * **程序化一轮**（T1.6）：定时 / 后台作业 / 子代理回报 / goal 续跑的统一入口。
  *
- * 与旧 `sendProgrammatic` 的差别（为什么要重写）：
- *  - 旧路径把唤醒塞进 UI 发送链路（读当前显示会话、清草稿、起乐观气泡），并**伪造**成用户点发送；
- *    非当前会话只能先落一条 user 行"排队"，永远不生成（陈旧 dangling）。
- *  - 本类只做一件事：`kernel.submit(source=SCHEDULE/JOB/SUBAGENT)`，由内核排队/串行/取消；
- *    目标会话**无论是否在屏**都真实跑一轮，结果落库。
- *  - 目标会话**正被显示**时仍走 live 叠加（注册在飞态 + 流式落屏），体验与用户发送一致；
- *    不在屏上时只写库，由下次打开时的 `reload` 自然出现。
+ * P7 收官（2026-11-03）：本类不再自带闭包——[submit] 只提交 [TurnRequest.Send] 数据
+ * （内核排队/串行/取消），执行体是宿主注入的 ChatTurnExecutor（经 [runSend] 落到这里）。
  *
  * 落库口径：user 行是模型历史与消息树必需的锚，仍按 user 角色落（DSH 的 followup 同款——
  * 来源由 `RunSource` 与消息正文自述承载，不做隐式 prompt 注入）。
+ * 取消语义统一（P7 修正）：appendUser+touch 包 `NonCancellable`——「已受理 ⇒ 本条必落库」
+ * 与 UI 主路径 ⑨ 同律（旧版裸落、取消即丢，两条路径语义分叉的债清了）。
  */
 internal class ChatProgrammaticTurns(
-    private val kernel: AgentKernel<TurnJob>,
+    private val kernel: AgentKernel,
     private val sessionRepo: SessionRepository,
     private val assistantRepo: AssistantRepository,
     private val modelRepo: ModelRepository,
@@ -60,21 +54,12 @@ internal class ChatProgrammaticTurns(
      */
     fun submit(sessionId: String, parts: List<ChatMessagePart>, source: RunSource): Boolean {
         if (sessionId.isBlank() || parts.isEmpty()) return false
-        kernel.submit(
-            RunRequest(
-                sessionId = sessionId,
-                input = TurnJob { listener -> runTurn(sessionId, parts, listener) },
-                source = source,
-            ),
-        )
+        kernel.submit(TurnRequest.Send(sessionId = sessionId, input = parts, source = source))
         return true
     }
 
-    /**
-     * P7：TurnRequest 的执行体（内核 turnExecutor 调这里——外部只传纯数据，不传闭包）。
-     * 与 [submit] 的区别：不走 kernel.submit（由内核侧发起），本方法只做"解析→生成→落库"。
-     */
-    suspend fun executeTurn(request: com.mine.minechat.core.kernel.TurnRequest, listener: AgentLoopListener) {
+    /** Send(程序化) 执行体：ChatTurnExecutor 直调（排队/取消由内核做）——「解析→压缩→落用户行→生成→落回复」。 */
+    internal suspend fun runSend(request: TurnRequest.Send, listener: AgentLoopListener) {
         runTurn(request.sessionId, request.input, listener)
     }
 
@@ -95,7 +80,6 @@ internal class ChatProgrammaticTurns(
         val newText = parts.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
         val sent = compressor?.forSend(assistant, sessionId, history, newText)
         val promptChain = sent?.chain ?: history
-        val config = session.config ?: SessionConfig.of(assistant)
         val userId = sessions.nextId()
         val replyId = sessions.nextId()
         // P6 投影：去掉可见性守卫——永远走 live 叠加，withLive 按会话过滤渲染。
@@ -103,8 +87,10 @@ internal class ChatProgrammaticTurns(
         var persisted = false
         writer.register(LiveGeneration(replyId = replyId, sessionId = sessionId, assistantId = assistant.id))
         try {
-            messageRepo.appendUser(sessionId, userId, parts, history.lastOrNull()?.id)
-            sessionRepo.touch(sessionId)
+            withContext(NonCancellable) {
+                messageRepo.appendUser(sessionId, userId, parts, history.lastOrNull()?.id)
+                sessionRepo.touch(sessionId)
+            }
             sessions.reload(sessionId)
             runner().generateWithWriter(
                 writer = writer,

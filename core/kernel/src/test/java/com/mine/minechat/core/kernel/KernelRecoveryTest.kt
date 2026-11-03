@@ -1,15 +1,10 @@
 package com.mine.minechat.core.kernel
 
-import com.mine.minechat.core.agent.AgentLoop
-import com.mine.minechat.core.agent.AgentPorts
-import com.mine.minechat.core.agent.AgentRunResult
-import com.mine.minechat.core.agent.AgentSessionInfo
-import com.mine.minechat.core.agent.AgentStepResult
-import com.mine.minechat.core.agent.AgentToolsResult
+import com.mine.minechat.core.agent.AgentLoopListener
 import com.mine.minechat.core.agent.PendingInput
 import com.mine.minechat.core.agent.PendingKind
+import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.PromptMessage
-import com.mine.minechat.core.model.ToolCall
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.test.runCurrent
@@ -19,7 +14,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** P2·T2.2：启动对账——未收尾 run → INTERRUPTED（不自动续跑），inbox 恢复。 */
+/** P2·T2.2：启动对账——未收尾 run → INTERRUPTED（不自动续跑），inbox 恢复。（P7 收官：执行体 = 注入 executor。） */
 class KernelRecoveryTest {
 
     private class FakeStore(var snapshot: KernelSnapshot) : KernelStore {
@@ -32,29 +27,18 @@ class KernelRecoveryTest {
         override fun saveInbox(sessionId: String, items: List<PendingInput>) = Unit
     }
 
-    private class GatePorts : AgentPorts<String> {
-        val gate = CompletableDeferred<Unit>()
+    /** 挂起直到 release 的假执行体（不得被自动续跑调到——requests 恒 0 是对账测试的断言面）。 */
+    private class GateExecutor : TurnExecutor {
         var requests = 0
-        override suspend fun assemble(step: Int, input: String): List<PromptMessage> =
-            listOf(PromptMessage("user", listOf(input)))
-
-        override suspend fun request(step: Int, messages: List<PromptMessage>): AgentStepResult {
+        val gate = CompletableDeferred<Unit>()
+        override suspend fun execute(request: TurnRequest, listener: AgentLoopListener) {
             requests++
             gate.await()
-            return AgentStepResult("ok")
         }
-
-        override suspend fun executeTools(step: Int, calls: List<ToolCall>) = AgentToolsResult(emptyList(), 0)
-        override suspend fun finish(result: AgentRunResult) = Unit
     }
 
-    private fun kernel(scope: CoroutineScope, store: KernelStore, ports: GatePorts) = AgentKernel(
-        scope = scope,
-        loops = { request, listener ->
-            AgentLoop(ports, AgentSessionInfo(request.sessionId, "a1", "m"), listener = listener)
-        },
-        store = store,
-    )
+    private fun kernel(scope: CoroutineScope, store: KernelStore, gate: GateExecutor) =
+        AgentKernel(scope, store).also { it.executor = gate }
 
     private fun run(id: String, sid: String, state: RunState) =
         RunRecord(RunId(id), sid, RunSource.USER, state, 1L, turn = 1, step = 1)
@@ -74,8 +58,8 @@ class KernelRecoveryTest {
                 inboxes = mapOf("s1" to listOf(pending("t1"))),
             ),
         )
-        val ports = GatePorts()
-        val kernel = kernel(backgroundScope, store, ports)
+        val gate = GateExecutor()
+        val kernel = kernel(backgroundScope, store, gate)
 
         kernel.recover()
         runCurrent()
@@ -84,14 +68,14 @@ class KernelRecoveryTest {
         assertEquals(setOf(RunState.INTERRUPTED), states, "RUNNING/QUEUED 都要标中断")
         assertEquals(SessionState.IDLE, kernel.observe("s1").value.state)
         assertTrue(kernel.observe("s1").value.interrupted)
-        assertEquals(0, ports.requests, "不得自动续跑")
+        assertEquals(0, gate.requests, "不得自动续跑")
         assertTrue(store.saved.any { it.state == RunState.INTERRUPTED }, "对账结果要回写")
     }
 
     @Test
     fun `inbox 恢复且只恢复一次`() = runTest {
         val store = FakeStore(KernelSnapshot(emptyList(), mapOf("s1" to listOf(pending("t1"), pending("t2")))))
-        val kernel = kernel(backgroundScope, store, GatePorts())
+        val kernel = kernel(backgroundScope, store, GateExecutor())
 
         kernel.recover()
         kernel.recover() // 幂等
@@ -105,13 +89,13 @@ class KernelRecoveryTest {
     @Test
     fun `新一轮 submit 清除中断标记`() = runTest {
         val store = FakeStore(KernelSnapshot(listOf(run("r1", "s1", RunState.RUNNING)), emptyMap()))
-        val ports = GatePorts()
-        val kernel = kernel(backgroundScope, store, ports)
+        val gate = GateExecutor()
+        val kernel = kernel(backgroundScope, store, gate)
 
         kernel.recover()
         assertTrue(kernel.observe("s1").value.interrupted)
 
-        kernel.submit(RunRequest("s1", "hi"))
+        kernel.submit(TurnRequest.Send("s1", listOf(ChatMessagePart.Text("hi"))))
         runCurrent()
         assertFalse(kernel.observe("s1").value.interrupted)
         assertEquals(SessionState.RUNNING, kernel.observe("s1").value.state)

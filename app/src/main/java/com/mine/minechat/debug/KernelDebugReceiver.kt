@@ -7,7 +7,6 @@ import android.content.pm.ApplicationInfo
 import android.util.Log
 import com.mine.minechat.core.kernel.AgentKernel
 import com.mine.minechat.core.kernel.KernelEvent
-import com.mine.minechat.core.kernel.TurnJob
 import com.mine.minechat.core.kernel.TurnRequest
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.Goal
@@ -54,7 +53,7 @@ class KernelDebugReceiver : BroadcastReceiver() {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private var eventCollector: kotlinx.coroutines.Job? = null
 
-        fun ensureEventCollector(kernel: AgentKernel<TurnJob>) {
+        fun ensureEventCollector(kernel: AgentKernel) {
             if (eventCollector?.isActive == true) return
             eventCollector = scope.launch {
                 kernel.events.collect { event -> logEvent(event) }
@@ -86,7 +85,7 @@ class KernelDebugReceiver : BroadcastReceiver() {
         if (!isDebuggable) return
 
         val kernel = try {
-            GlobalContext.get().get<AgentKernel<TurnJob>>()
+            GlobalContext.get().get<AgentKernel>()
         } catch (e: Exception) {
             Log.e(TAG, "❌ 内核不可用（Koin 未初始化或宿主未创建）：${e.message}")
             return
@@ -102,7 +101,7 @@ class KernelDebugReceiver : BroadcastReceiver() {
         }
     }
 
-    private suspend fun handle(action: String, intent: Intent, kernel: AgentKernel<TurnJob>) {
+    private suspend fun handle(action: String, intent: Intent, kernel: AgentKernel) {
         when (action) {
             "com.mine.minechat.DEBUG_CREATE_SESSION" -> {
                 val assistantId = intent.getStringExtra("assistantId") ?: ""
@@ -119,7 +118,7 @@ class KernelDebugReceiver : BroadcastReceiver() {
                 val sessionId = intent.getStringExtra("sessionId") ?: ""
                 val text = intent.getStringExtra("text") ?: ""
                 if (sessionId.isBlank() || text.isBlank()) { Log.e(TAG, "❌ 缺少 sessionId 或 text"); return }
-                val runId = kernel.submit(TurnRequest(sessionId, listOf(ChatMessagePart.Text(text))))
+                val runId = kernel.submit(TurnRequest.Send(sessionId, listOf(ChatMessagePart.Text(text))))
                 Log.i(TAG, "✅ SEND_MESSAGE runId=${runId.value}")
             }
 

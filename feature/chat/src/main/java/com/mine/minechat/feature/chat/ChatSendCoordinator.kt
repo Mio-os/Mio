@@ -4,7 +4,6 @@ import android.app.Application
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
-import com.mine.minechat.core.domain.tool.AgentSessionContext
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
@@ -56,7 +55,6 @@ internal class ChatSendCoordinator(
     private val greetings: ChatGreetingSeeder,
     private val writer: ChatTimelineWriter,
     private val launcher: ChatGenerationLauncher,
-    private val runner: ChatGenerationRunner,
     /** 发送前压缩钩子（判定 / 摘要落库 / 给出本轮该用的链；实现见 [ChatCompressor]）。 */
     private val compressor: ChatCompressor,
     /** 界面级提示（不落通知）：仅「已切换助手，本次发送已取消」一处，语义与 Phase 1 逐字一致。 */
@@ -69,9 +67,6 @@ internal class ChatSendCoordinator(
 
     /** 有可撤回的插话 = 输入区按钮显示「↓ 取消插话」（现取，见 [ChatSteerController.canUndo]）。 */
     fun canUndoSteer(): Boolean = steerCtl.canUndo()
-
-    /** 流程模式执行体（#65 M2 T1.7：UI 主路径 FLOW 分派；装配工厂在 FlowTurnService.kt 守 300 硬门）。 */
-    private val flowService by lazy { FlowTurnService({ runner }, sessionRepo, assistantRepo, sessions) }
 
     /** 常规发送（读草稿）。 */
     fun send() {
@@ -166,11 +161,10 @@ internal class ChatSendCoordinator(
             )
         }
 
-        // 执行权交给内核（T1.4a）：job 由内核持有/排队/取消；新聊天尚无会话 id 时用令牌当键
-        // 本轮真实会话 id：收尾时插话送达要用（新聊天首发要等 ensureSession 落库后才有）
+        // 执行权交给内核（P7 收官）：构建器做提交前准备（⑤-⑩），完成后交数据请求——
+        // 生成本体在内核装配的 ChatTurnExecutor（FREE/FLOW 分派也在那）。
         var runSessionId: String? = previousSessionId
-        launcher.launch(replyId, s.sessionId ?: replyId, steerSession = { runSessionId }) { progress ->
-            try {
+        launcher.launch(replyId, s.sessionId ?: replyId, steerSession = { runSessionId }) {
             // 点击后被切助手 / 助手已删（悬空指针）：目标失效 → 撤回乐观气泡 + **恢复草稿与待发附件**
             // + Snackbar 告知（两态各有文案）。用户输入不丢：文本回输入栏、附件回待发列表（文件从未
             // promote 出待发目录，留在原地即回到发送前状态，无孤儿风险）。
@@ -187,7 +181,7 @@ internal class ChatSendCoordinator(
                 errorEvents.tryEmit(
                     if (switched) "已切换助手，本次发送已取消" else "当前助手已不存在，请在侧边栏重新选择"
                 )
-                return@launch
+                return@launch null
             }
             // 无会话则新建；先收养（同步写 uiState.sessionId + 乐观现场缓存，掐死在飞 switchSession(null) 的迟到清屏），
             // 再落库用户消息（新会话首发时其内先播种开场白）、最后选中会话（触发重载，读到已落库的消息）
@@ -241,56 +235,21 @@ internal class ChatSendCoordinator(
                     sessionRepo.touch(session.id)
                 }
             }
-            if (!appended) return@launch
+            if (!appended) return@launch null
 
-            // 已取消（本轮多半压在压缩上）⇒ 不起生成：上面那段落库已把本条消息钉进库里，屏上是真实气泡
+            // 已取消（本轮多半压在压缩上）⇒ 不提交：上面那段落库已把本条消息钉进库里，屏上是真实气泡
             if (currentCoroutineContext().isActive) {
-                // 派发上下文：本轮生成在哪条会话里干活、终稿是哪条消息，
-                // agent_run 从这里读归属与出生锚——切会话不串台、孙代不冒充兄弟。
-                withContext(AgentSessionContext(session.id, replyId)) {
-                    launcher.runFor(session.id) {
-                        if (session.config?.runMode == com.mine.minechat.core.model.RunMode.FLOW) {
-                            // #65 M2 T1.7：UI 主路径 FLOW 分派——用户行已在 ⑨ 落库（乐观气泡同 id），
-                            // FlowTurnService 跳过 appendUser、userId 直接当终局父锚；流式经
-                            // listener→RunProgress→KernelEvent→投影照常上屏（每节点覆盖式刷新）。
-                            flowService.execute(
-                                com.mine.minechat.core.kernel.TurnRequest(
-                                    sessionId = session.id,
-                                    input = persistedParts,
-                                    source = com.mine.minechat.core.kernel.RunSource.USER,
-                                ),
-                                progress,
-                                persistedUserId = userId,
-                            )
-                        } else {
-                            // P6 投影：与程序化路径共用同一份生成+落库调用
-                            runner.generateWithWriter(
-                                writer = writer,
-                                replyId = replyId,
-                                sessionId = session.id,
-                                userId = userId,
-                                assistant = assistant,
-                                sessionConfig = session.config,
-                                history = sent.chain,
-                                userInput = persistedParts,
-                                modelId = session.modelId,
-                                listener = progress,
-                                // P8 订阅：每步现读整个会话行——中途改模型/配置/工具下一步立刻生效
-                                sessionRefresher = { sessionRepo.getById(session.id) },
-                            )
-                        }
-                    }
-                }
-            }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                // 发送链路中途被删（会话行已不在 / 墓碑命中）等：撤回在飞态并上报失败事件；
-                // 不能让未捕获异常穿透到进程（原先 appendUser 的 FK 异常会直接崩 App）。
-                writer.remove(replyId)
-                // P8-3：错误走事件流（投影层订阅 → Snackbar）；coordinator 不再直接弹提示
-                progress.onTurnFailed(generationErrorText(e))
-            }
+                // ⑪ 生成（P7 收官）：只交数据——replyId/persistedUserId/promptHistory 全是提交前事实；
+                // FREE/FLOW 分派在内核装配的 ChatTurnExecutor，UI 不再持有执行逻辑。
+                com.mine.minechat.core.kernel.TurnRequest.Send(
+                    sessionId = session.id,
+                    input = persistedParts,
+                    replyId = replyId,
+                    persistedUserId = userId,
+                    promptHistory = sent.chain,
+                    assistantId = assistantId,
+                )
+            } else null
         }
     }
 }

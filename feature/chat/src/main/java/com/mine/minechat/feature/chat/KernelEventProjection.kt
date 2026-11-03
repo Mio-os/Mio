@@ -2,7 +2,6 @@ package com.mine.minechat.feature.chat
 
 import com.mine.minechat.core.kernel.AgentKernel
 import com.mine.minechat.core.kernel.KernelEvent
-import com.mine.minechat.core.kernel.TurnJob
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -16,7 +15,7 @@ import kotlinx.coroutines.launch
  * 与 caller 的 onDelta 回调并存（16ms 合帧去重，步骤 C 后由本类成为唯一驱动源）。
  */
 internal class KernelEventProjection(
-    private val kernel: AgentKernel<TurnJob>,
+    private val kernel: AgentKernel,
     private val writer: ChatTimelineWriter,
     private val errorEvents: kotlinx.coroutines.flow.MutableSharedFlow<String>,
     scope: CoroutineScope,

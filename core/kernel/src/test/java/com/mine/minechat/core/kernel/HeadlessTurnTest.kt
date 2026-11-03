@@ -35,10 +35,11 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 
 /**
- * **验收 A（T1.3）**：不开 Compose、不建 Activity，用「内核 + 真端口 + 真日志 + 假网络」跑完一轮。
+ * **验收 A（T1.3 / P7 收官版）**：不开 Compose、不建 Activity，用「内核 + 注入的真循环 + 真日志 + 假网络」
+ * 跑完一轮——执行体 = 宿主装配期的 [TurnExecutor]（真端口 AgentLoop 在 executor 内组装，与生产同构）。
  *
  * 本文件**不 import 任何 `com.mine.minechat.feature.*`** —— 内核不依赖 UI 由编译期反证。
- * 四类路径：① 正常回合（事件序列 + 落库对齐）② 工具轮 ③ 取消 ④ 失败。
+ * 四类路径：① 正常回合（事件序列 + 落库对齐）② 取消 ③ 失败。
  */
 class HeadlessTurnTest {
 
@@ -69,55 +70,57 @@ class HeadlessTurnTest {
         override suspend fun dispatch(name: String, arguments: JsonObject) = ToolResultContent("ok")
     }
 
-    /** 装配一条 headless 链：真 ports + 真日志 + 假网络。 */
+    /** 装配一条 headless 链：内核 + 注入 executor（executor 内组真端口循环——与生产装配同构）。 */
     private fun kernelWith(
         repo: ChatStreamRepository,
         scope: CoroutineScope,
         persisted: MutableList<List<ChatMessagePart>>,
         logDir: File,
-    ): AgentKernel<List<ChatMessagePart>> {
+    ): AgentKernel {
         val log = JsonlSessionLog(logDir, scope)
         val recorder = JsonlSessionRecorder(log, PromptSnapshotStore(logDir))
-        return AgentKernel(
-            scope = scope,
-            loops = LoopFactory { request, listener ->
-                val parts = mutableListOf<ChatMessagePart>()
-                AgentLoop(
-                    ports = ChatAgentPorts(
-                        scope = null,
-                        assistant = assistant,
-                        resolveTurn = { ChatAgentPorts.ResolvedTurn(model, provider, null, emptyList()) },
-                        assembler = { input ->
-                            ChatAgentPorts.AssembledPrompt(
-                                sampling = null,
-                                messages = listOf(
-                                    PromptMessage("system", listOf("sys")),
-                                    PromptMessage("user", input.filterIsInstance<ChatMessagePart.Text>().map { it.content }),
-                                ),
-                            )
-                        },
-                        chatStreamRepo = repo,
-                        toolDispatcher = NoopDispatcher(),
-                        compactor = null,
-                        parts = parts,
-                        stats = GenerationStatsCollector(),
-                        onDelta = {},
-                        onFirstToken = {},
-                        onRoundAwaiting = {},
-                        persist = { p, _, _, _, _, _, _ -> persisted += p },
-                        startedAt = 0,
-                    ),
-                    info = com.mine.minechat.core.agent.AgentSessionInfo(
-                        request.sessionId,
-                        assistant.id,
-                        model.wireId,
-                    ),
-                    recorder = recorder,
-                    listener = listener,
-                )
-            },
-        )
+        val kernel = AgentKernel(scope)
+        kernel.executor = TurnExecutor { request, listener ->
+            val input = (request as TurnRequest.Send).input
+            val parts = mutableListOf<ChatMessagePart>()
+            AgentLoop(
+                ports = ChatAgentPorts(
+                    scope = null,
+                    assistant = assistant,
+                    resolveTurn = { ChatAgentPorts.ResolvedTurn(model, provider, null, emptyList()) },
+                    assembler = { inParts ->
+                        ChatAgentPorts.AssembledPrompt(
+                            sampling = null,
+                            messages = listOf(
+                                PromptMessage("system", listOf("sys")),
+                                PromptMessage("user", inParts.filterIsInstance<ChatMessagePart.Text>().map { it.content }),
+                            ),
+                        )
+                    },
+                    chatStreamRepo = repo,
+                    toolDispatcher = NoopDispatcher(),
+                    compactor = null,
+                    parts = parts,
+                    stats = GenerationStatsCollector(),
+                    onDelta = {},
+                    onFirstToken = {},
+                    onRoundAwaiting = {},
+                    persist = { p, _, _, _, _, _, _ -> persisted += p },
+                    startedAt = 0,
+                ),
+                info = com.mine.minechat.core.agent.AgentSessionInfo(
+                    request.sessionId,
+                    assistant.id,
+                    model.wireId,
+                ),
+                recorder = recorder,
+                listener = listener,
+            ).run(input)
+        }
+        return kernel
     }
+
+    private fun send() = TurnRequest.Send("s1", listOf(ChatMessagePart.Text("hi")))
 
     @Test
     fun `正常回合：事件序列完整且落库与 prompt 快照对齐`() = runTest {
@@ -126,7 +129,7 @@ class HeadlessTurnTest {
         val repo = FakeRepo(listOf(text("你好"), done()))
         val kernel = kernelWith(repo, backgroundScope, persisted, logDir)
 
-        kernel.submit(RunRequest("s1", listOf(ChatMessagePart.Text("hi"))))
+        kernel.submit(send())
         runCurrent()
 
         val events = FileSessionLogSource(logDir).read("s1")
@@ -159,7 +162,7 @@ class HeadlessTurnTest {
         val repo = FakeRepo(listOf(text("半截")), gate)
         val kernel = kernelWith(repo, backgroundScope, persisted, logDir)
 
-        val runId = kernel.submit(RunRequest("s1", listOf(ChatMessagePart.Text("hi"))))
+        val runId = kernel.submit(send())
         runCurrent()
         assertTrue(kernel.cancel(runId))
         runCurrent()
@@ -177,7 +180,7 @@ class HeadlessTurnTest {
         val repo = FakeRepo(listOf(ChatStreamEvent.Failed("boom")))
         val kernel = kernelWith(repo, backgroundScope, persisted, logDir)
 
-        kernel.submit(RunRequest("s1", listOf(ChatMessagePart.Text("hi"))))
+        kernel.submit(send())
         runCurrent()
 
         val events = FileSessionLogSource(logDir).read("s1")

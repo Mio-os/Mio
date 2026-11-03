@@ -14,7 +14,7 @@ class KernelGoalTest {
 
     @Test
     fun `goalFor 读写与清除`() = runTest {
-        val kernel = AgentKernel<String>(backgroundScope, { _, _ -> throw IllegalStateException("不应执行") })
+        val kernel = AgentKernel(backgroundScope)
         val access = kernel.goalFor("s1")
 
         assertNull(access.get("s1"))
@@ -28,7 +28,7 @@ class KernelGoalTest {
 
     @Test
     fun `forget 清掉 goal`() = runTest {
-        val kernel = AgentKernel<String>(backgroundScope, { _, _ -> throw IllegalStateException("不应执行") })
+        val kernel = AgentKernel(backgroundScope)
         kernel.goalFor("s1").set("s1", Goal(text = "test"))
         kernel.forget("s1")
         assertNull(kernel.goalFor("s1").get("s1"))

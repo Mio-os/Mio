@@ -1,23 +1,25 @@
 package com.mine.minechat.core.kernel
 
-import com.mine.minechat.core.agent.AgentLoop
-import com.mine.minechat.core.agent.AgentLoopListener
+import com.mine.minechat.core.agent.SessionInbox
+import com.mine.minechat.core.domain.tool.GoalAccess
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * 内核对外接口（P1·T1.2）——**只有三个动词**，UI 与外部事件源都只用它：
+ * 内核对外接口（P1·T1.2 / P7 收官）——**只有三个动词**，UI 与外部事件源都只用它：
  *
  * | 动词 | 语义 |
  * |---|---|
- * | [submit] | 投递一次运行，**立即返回 [RunId]**（不返回 Future/句柄）；同会话串行、跨会话并行 |
+ * | [submit] | 投递一次运行（**纯数据 [TurnRequest]**，立即返回 [RunId]，不返回 Future/句柄）；同会话串行、跨会话并行 |
  * | [cancel] / [cancelSession] | 停止某个 run / 某会话在飞的 run；headless 下同样可用 |
  * | [observe] | 订阅某会话的状态快照（conflate，不是事件流） |
  *
- * 纪律：实现方不得把"执行"暴露成可 await 的对象——那会让调用方重新拥有时间轴。
+ * 纪律：
+ * - 实现方不得把"执行"暴露成可 await 的对象——那会让调用方重新拥有时间轴；
+ * - 内核**不执行代码**：请求是数据，执行体是宿主装配期注入的 [TurnExecutor]。
  */
-interface KernelApi<I> {
+interface KernelApi {
 
-    fun submit(request: RunRequest<I>): RunId
+    fun submit(request: TurnRequest): RunId
 
     /** @return true = 确实停掉了一个在飞或被取消的排队项；false = 未知/已结束 */
     fun cancel(runId: RunId): Boolean
@@ -40,9 +42,9 @@ interface KernelApi<I> {
      *
      * 与 run 队列的区别：run 队列管「一次运行」，这里管「下一轮要发的用户消息」。
      * 队列按会话常驻——**不随单轮循环死亡**，因此撤回有权威状态（还在队列 = 可撤 / 已送达 = 不可撤）。
-     * 消费者只有一个：宿主在本轮收口后 [com.mine.minechat.core.agent.SessionInbox.takeNext] 逐条送达。
+     * 消费者只有一个：宿主在本轮收口后 [SessionInbox.takeNext] 逐条送达。
      */
-    fun inboxFor(sessionId: String): com.mine.minechat.core.agent.SessionInbox
+    fun inboxFor(sessionId: String): SessionInbox
 
     /** 进程内全部在飞/排队的 run（排障与 P2 落盘用）。 */
     fun runs(): List<RunRecord>
@@ -54,16 +56,5 @@ interface KernelApi<I> {
     fun forget(sessionId: String)
 
     /** P5：该会话的 goal 读写口（goal_set/goal_complete 工具与收口续跑共用）。 */
-    fun goalFor(sessionId: String): com.mine.minechat.core.domain.tool.GoalAccess
-}
-
-/**
- * 内核如何造出一条循环：由消费者注入（聊天侧注入真端口，测试注入假端口）。
- *
- * 放在这里而不是让内核自己 new，是为了让 `core:kernel` **不认识任何业务端口实现**。
- * T1.5 起额外传入 [AgentLoopListener]：内核把每个 run 的 listener 交给工厂，
- * 工厂必须把它接到 [AgentLoop] 的构造参数上（否则内核看不到 turn/step）。
- */
-fun interface LoopFactory<I> {
-    fun create(request: RunRequest<I>, listener: AgentLoopListener): AgentLoop<I>
+    fun goalFor(sessionId: String): GoalAccess
 }
