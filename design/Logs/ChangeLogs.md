@@ -1,3 +1,10 @@
+## 2026-11-04 · 新功能立项：工具按需暴露（池子/常驻/搜索器）——方案成稿，零代码改动
+
+- **触发**：用户连三轮收敛设计——①问「未暴露但被搜索到的工具能否正常调用」（核实：能，暴露与执行本就两层）；②提供业界四实现清单并令上网核验（Anthropic tool_search_*/defer_loading、OpenAI tool_search、LangChain ProviderToolSearchMiddleware、Pydantic DeferredLoadingToolset 全部实存，另核出 Anthropic mid-conversation tool changes；三处修正已回告）；③拍板方向：「云端默认隐蔽默认接入、本地只暴露几件简单工具 + search 工具，本地与 MCP 同一个池子」。
+- **改了什么**：新建 `design/功能/工具按需暴露/`（方案.md：拍板 D1–D6 + §2 九条代码取证〔暴露/执行两层、MCP 关=真调不到、组级开关、撞名遮蔽、富内容桥同走 dispatcher、Assistant 默认空〕+ §3 实施〔ToolExposure 常驻名录 / AgentToolScope 协程上下文 / SearchToolsTool / dispatcher 准入闸 / 新建助手默认全勾〕+ §4 验收 + §5 六条知情项；待办清单.md：T1.1–T1.8 + M2 触发条件）。全局台账挂 #67；FILETREE 功能区加一行。
+- **影响什么逻辑**：暂无（零代码）。方案核心 = 三轴切分：勾选=准入（可搜可调，dispatcher 加 fail-closed 准入闸——顺带收口「关掉的组可被点名调用」与子代理深度顶仍可点名两个既有洞，同构 Agent 内核 P4/T4.1）、常驻名录 6 件=进上下文（tools 数组恒定保 prompt cache）、审批不动；搜到即调（直接调带 schema，不做激活制——Anthropic 文档实证 tools 数组在哈希前缀最前，改它毁整会话缓存）。待拍板 = D2 常驻名录清单、D3 新建助手默认全勾。
+- **连带更新**：`design/docs/待办清单.md`（#67 置顶）、`design/filetree/FILETREE.md`（功能区一行）。
+
 ## 2026-11-04 · 全仓 · 清除两个外部参考项目的全部信息（用户明令）
 
 - **触发**：用户明令删除项目中两个外部参考项目（一 R 系、一 M 系）的全部信息。2026-10-05 那轮只清了代码注释并明示 NOTICE 与文档区不在范围；本轮范围 = **全仓**（注释 / NOTICE 溯源 / design 规则·方案·台账·FILETREE / ChangeLogs 历史 / 构建脚本注释 / demo 草稿 / 残留文件名），五路并行清洗 + 主会话复核收口。
