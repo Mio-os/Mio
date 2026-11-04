@@ -84,6 +84,9 @@ fun ReasoningStep(part: ChatMessagePart.Thinking) {
     // 内容总高不变 ⇒ 库不 clamp ⇒ 框顶（及上文全部历史）零位移，闭合只由框内顶锚完成
     // （卡顶钉死、底边向上收）。弹窗/Preview 下为 null ⇒ 空转零副作用。
     val listAnchor = LocalListAnchor.current
+    // 本步内容区实测高（px）：自动闭合那拍交给列表当**收缩差额**——保底下限只许比气泡内容高
+    // 出这么多，绝不拿「闭合前整条气泡高」去撑（否则用户手动收起整条展开链 = 底部一大片空白）。
+    var contentHeightPx by remember { mutableStateOf(0f) }
 
     // 生成中自动预览；生成完把「预览」自动收成「收起」（手动展开的 Expanded 不受影响）
     LaunchedEffect(part.content, loading) {
@@ -97,7 +100,8 @@ fun ReasoningStep(part: ChatMessagePart.Thinking) {
             // 自动闭合（2026-10-29 用户令「顶边不允许动」）：先报收缩意图、再翻状态——
             // 顺序不可倒（与 ThinkingBlock 点开「先上报后翻转」同款）：意图须赶在收起测量之前落地，
             // 末尾垫高才能在**同一次测量**里把差额补掉；否则差额被 LazyList 夹回 = 框顶下沉 + 历史下移。
-            listAnchor?.collapseIntent()
+            // 附带本步自身内容高：本次闭合真正会消失的就是这么多（2026-11-04 收窄取样口径）。
+            listAnchor?.collapseIntent(contentHeightPx)
             state = ReasoningCardState.Collapsed
         }
     }
@@ -146,6 +150,7 @@ fun ReasoningStep(part: ChatMessagePart.Thinking) {
             }
         },
         contentVisible = contentVisible,
+        onContentHeight = { contentHeightPx = it },
         content = {
             Box(modifier = Modifier) {
                 ReasoningContent(

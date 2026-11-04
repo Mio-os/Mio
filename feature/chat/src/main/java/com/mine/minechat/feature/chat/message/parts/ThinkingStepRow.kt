@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 
@@ -43,6 +44,8 @@ internal fun ThinkingStepRow(
     content: (@Composable () -> Unit)?,
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    /** 内容区实测高上报（px，含标题行下方正文；未测为零开销）——自动闭合时用作收缩差额。 */
+    onContentHeight: ((Float) -> Unit)? = null,
 ) {
     val hasContent = content != null
     // onClick 优先于展开/折叠：非空则整行点击触发外部动作，否则只有有内容才可点切换展开
@@ -84,7 +87,14 @@ internal fun ThinkingStepRow(
         // 被容器一寸寸露出；收起 = 容器先关、文字被挡掉、关完才不渲染。不叠 fade（观感要的是
         // 「被容器挡住」而非「自身淡出」）。
         RevealBox(visible = contentVisible && hasContent) {
-            ThinkingStepContentBox(content = content, onClick = clickTarget)
+            // 实测高挂 RevealBox **内侧**：RevealBox 报告的是插值后的裁剪高度（收起到 0 就归零），
+            // 差额取样要的却是内容本体的满尺寸高，挂外侧每次都读到动画中间值。
+            val heightModifier = if (onContentHeight != null) {
+                Modifier.onGloballyPositioned { onContentHeight(it.size.height.toFloat()) }
+            } else {
+                Modifier
+            }
+            ThinkingStepContentBox(content = content, onClick = clickTarget, modifier = heightModifier)
         }
     }
 }
@@ -139,7 +149,11 @@ private fun ThinkingStepChevron(onClick: (() -> Unit)?, hasContent: Boolean, exp
 
 /** 时间线内容区：左侧竖线（drawBehind）+ 缩进内边距 + 内容槽（[content] 为空早 return）。④ B批拆包自 [ThinkingStepRow]。 */
 @Composable
-private fun ThinkingStepContentBox(content: (@Composable () -> Unit)?, onClick: (() -> Unit)? = null) {
+private fun ThinkingStepContentBox(
+    content: (@Composable () -> Unit)?,
+    onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
     if (content == null) return
     val lineColor = MaterialTheme.colorScheme.outlineVariant
     //：展开后的正文区也可点收起（原先只有标题行可点 ⇒ 点内容毫无反应，
@@ -149,6 +163,7 @@ private fun ThinkingStepContentBox(content: (@Composable () -> Unit)?, onClick: 
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .then(modifier)
             .then(
                 if (onClick != null) {
                     Modifier.clickable(

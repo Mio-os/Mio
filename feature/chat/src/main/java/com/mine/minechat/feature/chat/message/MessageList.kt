@@ -118,10 +118,13 @@ fun MessageList(
     )
     // 上报口：自动闭合意图给 thinking 卡，气泡实测高给保底器（保底只在流式末条生效）
     val bubbleFloorPx = collapseSlack.floorPx * floorRelease
+    // 差额帽子（2026-11-04 收窄取样口径）：下限只许比内容高「本次闭合自报的那点」——
+    // 用户手动收起整条展开链时，旧下限不再把气泡撑出一大片空白（见 CollapseSlack KDoc）
+    val bubbleSlackPx = collapseSlack.slackPx
     val listAnchor = remember(director, collapseSlack) {
         ListAnchor(
             onUserReading = { director.send(ScrollCommand.UserReading) },
-            onCollapse = { collapseSlack.arm() },
+            onCollapse = { collapseSlack.arm(it) },
             onBubbleHeight = { collapseSlack.onBubbleHeight(it) },
         )
     }
@@ -174,6 +177,7 @@ fun MessageList(
             onRegenerate = onRegenerate, onSwipeVersion = onSwipeVersion,
             onDelete = onDelete, onEdit = onEdit,
             bubbleFloorPx = bubbleFloorPx,
+            bubbleSlackPx = bubbleSlackPx * floorRelease,
             listAnchor = listAnchor,
             ttsController = ttsController,
             ttsState = ttsState,

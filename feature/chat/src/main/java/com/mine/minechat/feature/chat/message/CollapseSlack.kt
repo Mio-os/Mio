@@ -27,6 +27,14 @@ import androidx.compose.ui.layout.layout
  *
  * 用户要的「从底部向上闭合、顶部不动」是它的直接产物：框底边上抬 δ，δ 落在气泡底部的
  * 透明区里，随正文长回来自然消失。
+ *
+ * **取样口径（2026-11-04 收窄）**：下限**不再无条件冻结整条气泡高**，只补「本次自动闭合
+ * 自己的收缩差额」——见 [slackPx]。旧口径（floor = 闭合前气泡实测高）在「气泡另有更粗的增高
+ * 来源」时会失效：用户先把 20+ 步思考链手动展开（气泡 ~2000px），期间某个尾步刚好 Preview→
+ * Collapsed 起手 ⇒ 下限被定格在 2000px；用户随后点「收起」把链收掉（内容只剩 ~400px），
+ * 气泡仍报 2000px ⇒ 底部悬 1600px 透明空洞，末尾转圈被顶到最远（真机用户报送的现象）。
+ * 差额口径下 `min(floor, 内容高 + slack)` 让「超出本次闭合能解释的部分」一律不许撑 ⇒
+ * 空洞上限 = 一次预览区的高度（≤100dp 钳制 + 行高），不再是整条气泡高。
  */
 @Stable
 internal class CollapseSlack {
@@ -41,6 +49,15 @@ internal class CollapseSlack {
     var floorPx by mutableFloatStateOf(0f)
         private set
 
+    /**
+     * 本次起手要补的**收缩差额**（px）= 发起自动闭合那个思考步骤自报的自身高度。
+     * 它给下限加一道「最多只能比内容高这么多」的帽子：实测内容一旦缩到 `floor - slack` 以下，
+     * 说明这次收缩远超本次闭合能解释的量（用户手动收起了整条链等），多余的下限一律不认。
+     * 0 = 未取到差额 ⇒ 帽子不生效（退回旧口径，保底照旧不给新行为）。
+     */
+    var slackPx by mutableFloatStateOf(0f)
+        private set
+
     /** 末条气泡每帧实测高度（未经下限抬高的真实内容高度）。 */
     fun onBubbleHeight(px: Float) {
         lastHeightPx = px
@@ -49,29 +66,46 @@ internal class CollapseSlack {
     /**
      * 起手（思考框**自动闭合**那拍、翻状态之前调用）：以「上一帧实测高」为高度下限。
      * 此时收缩尚未发生，取到的正是闭合前的值；无实测（首帧/弹窗内）则静默不设限。
+     *
+     * [slack] = 发起收缩那一步自报的自身高度（≈ 即将消失的高度）。不传/传 0 时帽子不生效，
+     * 行为与旧口径逐字一致（缺测量数据的路径不引入新行为）。
      */
-    fun arm() {
+    fun arm(slack: Float = 0f) {
         if (lastHeightPx <= 0f) return
+        slackPx = slack.coerceAtLeast(0f)
         floorPx = lastHeightPx
     }
 
     /** 末条气泡换代（新消息 / 换会话）：硬复位，旧下限不得串到新气泡上。 */
     fun reset() {
         floorPx = 0f
+        slackPx = 0f
     }
 }
 
 /**
- * 气泡高度下限修饰符：[floorPx] > 0 时，本节点报告的高度取 `max(内容高, floorPx)`，
+ * 气泡高度下限修饰符：[floorPx] > 0 时，本节点报告的高度取 `max(内容高, 有效下限)`，
  * 内容靠上摆放、多出来的部分留在底部（透明）。
  *
- * **必须在同一次测量里解决**：`layout` 内直接 `max(...)` 报告，不经过任何 state 回写，
+ * **有效下限 = `min(floor, 内容高 + slack)`**（slack 见 [CollapseSlack.slackPx]）：下限只允许
+ * 比内容多出「本次自动闭合自报的那点差额」，超出部分不认——否则用户手动收起展开中的整条思考链
+ * 时，下限会拿一条早就过期的「闭合前气泡高」把气泡撑出一大片空白（见 [CollapseSlack] KDoc）。
+ *
+ * **必须在同一次测量里解决**：`layout` 内直接比大小并报告，不经过任何 state 回写，
  * 因此不存在「本帧量到差额、下一帧才补上」的那一帧滞后。
  * 内容长过下限后 `max` 自然取内容高 ⇒ 下限失效（闭合差额已被正文原价赎回）。
  */
-internal fun Modifier.bubbleHeightFloor(floorPx: () -> Float): Modifier = layout { measurable, constraints ->
-    val placeable = measurable.measure(constraints)
-    val floor = floorPx()
-    val h = if (floor > 0f) maxOf(placeable.height, floor.toInt()) else placeable.height
-    layout(placeable.width, h) { placeable.place(0, 0) }
-}
+internal fun Modifier.bubbleHeightFloor(floorPx: () -> Float, slackPx: () -> Float): Modifier =
+    layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        val floor = floorPx()
+        val h = if (floor > 0f) {
+            val slack = slackPx()
+            // slack <= 0 = 未取到差额 ⇒ 帽子不生效（旧口径逐字保留）
+            val effective = if (slack > 0f) minOf(floor, placeable.height + slack) else floor
+            maxOf(placeable.height, effective.toInt())
+        } else {
+            placeable.height
+        }
+        layout(placeable.width, h) { placeable.place(0, 0) }
+    }

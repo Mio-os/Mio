@@ -44,6 +44,7 @@ internal fun LazyListScope.messageItems(
     onDelete: (String) -> Unit,
     onEdit: (String, String) -> Unit,
     bubbleFloorPx: Float = 0f,
+    bubbleSlackPx: Float = 0f,
     listAnchor: ListAnchor? = null,
     ttsController: TtsPlaybackController? = null,
     ttsState: TtsPlaybackState? = null,
@@ -83,6 +84,7 @@ internal fun LazyListScope.messageItems(
                 null
             },
             heightFloorPx = if (isLast) bubbleFloorPx else 0f,
+            heightSlackPx = if (isLast) bubbleSlackPx else 0f,
             // 朗读相位与开关（text 由气泡侧从 parts 提取——朗读面与复制面同源）
             ttsPhase = ttsPhase,
             onListen = if (ttsPhase != null && ttsController != null) {

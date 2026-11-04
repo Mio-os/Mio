@@ -18,7 +18,7 @@ import androidx.compose.runtime.compositionLocalOf
  */
 internal class ListAnchor(
     private val onUserReading: () -> Unit = {},
-    private val onCollapse: () -> Unit = {},
+    private val onCollapse: (Float) -> Unit = {},
     private val onBubbleHeight: (Float) -> Unit = {},
 ) {
 
@@ -33,11 +33,15 @@ internal class ListAnchor(
 
     /**
      * 自动收紧意图：思考框**自动闭合**那拍（`Preview` → `Collapsed`，非用户点开）上报。
-     * 列表层据此把末条气泡的收缩差额摊进末尾垫高——总高不变 ⇒ LazyList 无 clamp ⇒
+     * 列表层据此把末条气泡的收缩差额补成高度下限——总高不变 ⇒ LazyList 无 clamp ⇒
      * 框顶与上文历史零位移，闭合视觉只由框内顶锚完成（卡顶钉死、底边向上收）。
+     *
+     * [selfHeightPx] = 发起闭合那一步**自身**的内容高（即将消失的那段）。列表层用它给下限
+     * 加帽子（最多只能比内容高这么多），拦掉「用户手动收起整条展开链时，旧下限把气泡撑空」
+     * 那类超出本次闭合的增高；0/未测 = 帽子不生效（旧口径）。
      */
-    fun collapseIntent() {
-        onCollapse()
+    fun collapseIntent(selfHeightPx: Float = 0f) {
+        onCollapse(selfHeightPx)
     }
 
     /** 末条气泡实测高度（px）上报：垫高器据此把差额补回，正文长回原高时自然退场。 */

@@ -93,6 +93,12 @@ fun MessageBubble(
      * 框顶与上文历史零位移（2026-10-29 用户令：只许从底部向上闭合）。
      */
     heightFloorPx: Float = 0f,
+    /**
+     * 高度下限的**差额帽子**（px）：下限最多只许比实测内容高这么多。
+     * = 发起自动闭合那一步的自身内容高（见 [com.mine.minechat.feature.chat.message.CollapseSlack]）。
+     * 0 = 帽子不生效（无测量数据，退回纯下限旧口径）。
+     */
+    heightSlackPx: Float = 0f,
     /** 末条消息的朗读相位（null = 非末条，不显示听按钮）。 */
     ttsPhase: com.mine.minechat.feature.chat.voice.TtsPlaybackPhase? = null,
     /** 听开关（入参 = 待合成文本，由本气泡从 parts 提取）；null = 无朗读能力。 */
@@ -122,7 +128,11 @@ fun MessageBubble(
     // 高度保底 + 实测上报的挂载顺序**不可颠倒**：
     //  上报必须在保底**内侧**（先量、后撑），上报的是**真实内容高**；若挂在保底外侧，
     //  读到的就是被撑高的值 ⇒ 保底把自己当成内容高、永久自我续命（自激，闭合差额永不赎回）。
-    val floor = if (heightFloorPx > 0f) Modifier.bubbleHeightFloor { heightFloorPx } else Modifier
+    val floor = if (heightFloorPx > 0f) {
+        Modifier.bubbleHeightFloor(floorPx = { heightFloorPx }, slackPx = { heightSlackPx })
+    } else {
+        Modifier
+    }
     val measure = if (onMeasuredHeight != null) {
         Modifier.onGloballyPositioned { onMeasuredHeight(it.size.height.toFloat()) }
     } else {
