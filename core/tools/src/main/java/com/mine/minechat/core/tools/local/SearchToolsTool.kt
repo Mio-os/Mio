@@ -12,6 +12,7 @@ import com.mine.minechat.core.domain.tool.poolTools
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.ToolSource
+import com.mine.minechat.core.model.log.MineLog
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonObject
@@ -99,8 +100,12 @@ class SearchToolsTool(
         // 激活制：命中件记入会话激活集——下一轮起被正式声明进 tools 数组，模型才能带参调用
         // （把 schema 当文本回给模型不够——function calling 的硬边界 = 可调用 ⇔ 在请求声明里）。
         // 无会话上下文（测试/直调）只回结果不记激活。
-        currentCoroutineContext()[AgentSessionContext]?.sessionId?.let { sid ->
-            revealRegistry.reveal(sid, hits.map { it.tool.definition.name })
+        val ctx = currentCoroutineContext()[AgentSessionContext]
+        if (ctx != null) {
+            revealRegistry.reveal(ctx.sessionId, hits.map { it.tool.definition.name })
+            MineLog.w("ToolReveal", "搜索命中 → 写入激活集 sid=${ctx.sessionId} names=${hits.map { it.tool.definition.name }}")
+        } else {
+            MineLog.w("ToolReveal", "⚠ 搜索命中但无 AgentSessionContext——激活未写入（本条出现即定位到断点：工具执行协程丢了派发上下文）")
         }
         val text = hits.joinToString("\n\n") { (tool, _) ->
             val def = tool.definition
