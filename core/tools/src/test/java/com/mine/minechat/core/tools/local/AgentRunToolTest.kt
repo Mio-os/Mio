@@ -99,9 +99,8 @@ class AgentRunToolTest {
         assertEquals(jobId, request.sessionId)
         assertEquals("分析一下世界设定", (request.input.single() as ChatMessagePart.Text).content)
         assertEquals("m1", request.modelId)
-        // #67：建行处不再改写工具勾选（「深度顶摘 agent_run」改由生成侧 scope.excludedTools 表达）——
-        // 快照 = 父会话解析基座原样照抄，localTools 死列保留 agent 组不再摘
-        assertEquals(listOf("moegirl", "agent"), child.config?.localTools)
+        // 子会话快照继承父会话并扣掉 agent 组（第一刀不递归；#67：勾选语义 = 常驻——不勾 = 沉池子靠搜索揭示）
+        assertEquals(listOf("moegirl"), child.config?.localTools)
     }
 
     /** 标题与模型覆盖落库（生成服务收到覆盖模型；会话行锁定）。 */
@@ -126,9 +125,9 @@ class AgentRunToolTest {
         assertEquals("m2", fakes.turns.requests.single().modelId)
     }
 
-    /** 会话快照继承（#67）：父会话快照原样照抄，不再摘 agent 组（排除移生成侧 scope.excludedTools）。 */
+    /** 会话快照继承：父会话覆盖的工具组原样下沉；agent 组始终扣除。 */
     @Test
-    fun `子会话照抄父会话快照不再改写工具勾选`() = runBlocking {
+    fun `子会话继承父会话快照并扣 agent 组`() = runBlocking {
         val fakes = fakesWithContext()
         fakes.sessions.byId["s1"] = fakes.sessions.byId.getValue("s1").copy(
             config = SessionConfig.of(fakes.assistants.assistantsSnapshot().single())
@@ -137,7 +136,7 @@ class AgentRunToolTest {
         val result = tool(fakes).invoke(taskArgs())
         assertFalse(result.isError)
         val child = fakes.sessions.byId.getValue(jobIdOf(result))
-        assertEquals(listOf("knowledge", "agent", "memory"), child.config?.localTools, "死列照抄（agent 组的摘除归生成侧）")
+        assertEquals(listOf("knowledge", "memory"), child.config?.localTools)
     }
 
     /** 空任务 / 无会话 / 模型不可用：可读错误，不起后台。 */

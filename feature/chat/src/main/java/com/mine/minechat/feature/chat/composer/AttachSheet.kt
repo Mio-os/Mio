@@ -58,9 +58,10 @@ internal fun AttachSheet(
     /** 执行模式页 VM（#65 M0：读·写 runMode/flowId，分流同注入页）。 */
     runModeViewModel: RunModeViewModel? = null,
     /**
-     * 「工具」详情页已随 #67 退役（准入/常驻 = 全局开关，会话不再承载工具配置——
-     * 工具集合页是池子唯一管理面）。toolsPage 参数随之拆除。
+     * 「工具」详情页内容（0 = 本地工具 / 1 = MCP）。
+     * 工具内容住 `feature:tools`、本弹窗住 `feature:chat`，架构禁止 feature 互依赖 ⇒ 由 **app 薄壳注入**。
      */
+    toolsPage: @Composable (Int, SessionConfig?) -> Unit = { _, _ -> },
     /** 会话记忆页内容（app 薄壳注入：记忆内容住 feature:memory，禁止 feature 互依赖）。 */
     memoryPage: @Composable (onBack: () -> Unit, onOpenFile: (String, String, MemoryCategory) -> Unit) -> Unit = { _, _ -> },
     /**
@@ -104,6 +105,8 @@ internal fun AttachSheet(
                         onCompressNow = { onDismiss(); onCompressNow() },
                         // 绑定 = 页内左滑进「注入」详情页（直接看当前绑定；原 PromptModeSheet 已退役）
                         onBindingClick = { page = ConfigSheetPage.Inject },
+                        // 工具 = 页内左滑进详情页（默认本地工具页签），不再收弹窗跳整页路由
+                        onToolsClick = { page = ConfigSheetPage.Tools },
                         // 记忆 = 页内左滑进「记忆」详情页（原整页路由 SessionMemoryRoute 退役）
                         onMemoryClick = { page = ConfigSheetPage.Memory },
                         // 子代理 = 页内左滑进详情页（不再叠一层独立弹窗）
@@ -121,6 +124,13 @@ internal fun AttachSheet(
                         onParamsChange = onSamplingChange,
                         onCompressModelChange = onCompressModelChange,
                         onBack = { page = ConfigSheetPage.Main },
+                    )
+                },
+                tools = {
+                    ToolsDetailPage(
+                        onBack = { page = ConfigSheetPage.Main },
+                        // 弹窗手里已有生效快照 ⇒ 一并给内容页兜底（弹窗是独立窗口，VM 流首帧可能未到）
+                        content = { tab -> toolsPage(tab, effectiveConfig) },
                     )
                 },
                 inject = {

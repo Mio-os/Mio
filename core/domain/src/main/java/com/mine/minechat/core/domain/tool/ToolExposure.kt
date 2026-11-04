@@ -3,45 +3,23 @@ package com.mine.minechat.core.domain.tool
 import com.mine.minechat.core.model.ToolSource
 
 /**
- * 工具按需暴露（#67）的常驻与揭示常量/纯函数——**三轴切分的纯函数面**：
- * - 准入（入池）：全局开关（本地组 `pooledLocalGroups` + MCP `server.enabled`）⇒ 可搜可调；
- * - 常驻：全局开关（`residentToolNames`）∩ 准入池 ⇒ 直接进请求体 `tools` 数组；
- * - 揭示：`search_tools` 搜池子（排除常驻）返回 schema，模型直接调——不做激活制。
+ * 工具按需暴露（#67）的常量/纯函数面（2026-11-04 用户拍板终版）：
+ * - **本地工具 100% 入池**（无入池开关，随时可调）——只是有些**常驻**（进上下文）、有些要**搜索才得到**；
+ * - **MCP 准入 = server.enabled**（MCP 管理页开关 = 入不入池；关 = 断连 + 清缓存，天然 fail-closed）；
+ * - **常驻 = 助手/会话的本地工具组开关**（原勾组语义不变：勾 = 进上下文，不勾 = 沉进池子靠 search_tools 揭示）；
+ * - 助手与会话**不再承载任何 MCP 配置**（MCP 只有全局 server 开关）。
  *
- * 审批轴（ASK 弹卡）不动，见 [com.mine.minechat.core.model.ToolApprovalPolicy]。
- * 设计权威 = `design/功能/工具按需暴露/方案.md`。
+ * 设计权威 = `design/功能/工具按需暴露/方案.md`（含修订块）。审批轴（ASK）不动。
  */
 const val SEARCH_TOOL_NAME = "search_tools"
 
-/** 搜索工具组 id（池子成员之一：关掉该组 ⇒ 模型失去揭示通道〔事实不可达≠被禁，方案 D2 修订〕）。 */
+/** 搜索工具组 id（助手/会话工具页的普通组之一：不勾 = 搜索器沉池子，模型失去揭示通道〔事实不可达 ≠ 被禁〕）。 */
 const val SEARCH_TOOL_ID = "search"
 
-/** `agent_run` 工具名常量（子代理深度到顶的排除集用它；core:agent 不依赖 core:tools，常量住 domain）。 */
-const val AGENT_RUN_TOOL_NAME = "agent_run"
-
 /**
- * 常驻缺省名录（方案 D2）：6 件——搜索器 + 工作环境读写 shell + 任务清单 + 子代理。
- * 用户动过任一常驻开关后即脱离缺省（DataStore 存显式全量集，可为空 = 纯聊天）。
+ * 常驻解析（组级）：池内**本地**工具按勾选组进上下文；MCP 工具不常驻（准入 = server.enabled，
+ * 全部靠 `search_tools` 揭示后直接调）。[residentGroups] = 助手/会话勾选的本地工具组 id
+ * （解析序见 `resolveLocalTools`：无头 scope > 会话快照 > 助手当前值）。
  */
-val DEFAULT_RESIDENT_TOOL_NAMES: Set<String> = setOf(
-    SEARCH_TOOL_NAME,
-    "workenv_read_file",
-    "workenv_write_file",
-    "workenv_shell",
-    "todo_write",
-    AGENT_RUN_TOOL_NAME,
-)
-
-/**
- * 常驻解析：池子 ∩ 常驻开关集（null = 缺省名录）- 本次运行的排除集（如子代理深度顶摘 `agent_run`）。
- * **纯函数**：读设置在调用方（resolveTurn / 搜索器各自第一步现取——中途拨开关下一步生效）。
- */
-fun residentTools(
-    pool: List<Tool>,
-    residentNames: Set<String>?,
-    excluded: Set<String> = emptySet(),
-): List<Tool> {
-    val names = residentNames ?: DEFAULT_RESIDENT_TOOL_NAMES
-    if (names.isEmpty()) return emptyList() // 显式全关 = 纯聊天（空集短路，省一遍全表过滤）
-    return pool.filter { it.definition.name in names && it.definition.name !in excluded }
-}
+fun residentTools(pool: List<Tool>, residentGroups: Collection<String>): List<Tool> =
+    pool.filter { it.definition.source == ToolSource.LOCAL && it.definition.group in residentGroups }

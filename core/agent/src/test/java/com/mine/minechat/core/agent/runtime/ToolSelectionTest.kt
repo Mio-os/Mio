@@ -1,12 +1,13 @@
 package com.mine.minechat.core.agent.runtime
 
 import com.mine.minechat.core.model.Assistant
+import com.mine.minechat.core.model.SessionConfig
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 /**
- * 生成作用域解析（#67 修订版）：工具勾选已从助手/会话/scope 退役（准入与常驻 = 全局开关，
- * 解析住 `core:domain` 的 poolTools/residentTools，见 `ToolExposureTest`）；本文件只测**模型解析序**。
+ * 生成配置解析单测（#67 终版）：本地工具组解析序（勾选语义 = 常驻——勾 = 进上下文，
+ * 不勾 = 沉池子靠 search_tools 揭示）；MCP 解析已退役（准入 = server.enabled 全局，无按助手/会话解析）。
  */
 class ToolSelectionTest {
 
@@ -16,7 +17,32 @@ class ToolSelectionTest {
         avatar = "",
         systemPrompt = "",
         modelId = "m1",
+        localTools = listOf("moegirl"),
     )
+
+    @Test
+    fun `会话快照优先于助手当前值`() {
+        val config = SessionConfig(localTools = listOf("agent"))
+        assertEquals(listOf("agent"), resolveLocalTools(null, config, assistant))
+    }
+
+    @Test
+    fun `无头 scope 优先于会话快照`() {
+        val scope = GenerationScope(sessionId = "s1", localTools = listOf("knowledge"))
+        val config = SessionConfig(localTools = listOf("agent"))
+        assertEquals(listOf("knowledge"), resolveLocalTools(scope, config, assistant))
+    }
+
+    @Test
+    fun `无会话快照时回退助手当前值`() {
+        assertEquals(listOf("moegirl"), resolveLocalTools(null, null, assistant))
+    }
+
+    @Test
+    fun `空快照表示显式全关而不是回退助手`() {
+        val config = SessionConfig()
+        assertEquals(emptyList<String>(), resolveLocalTools(null, config, assistant))
+    }
 
     // ---- 模型解析序（P8 订阅化：session.modelId 唯一真相，UI 选中态退役） ----
 
@@ -34,13 +60,5 @@ class ToolSelectionTest {
     fun `会话空时回落助手出厂值`() {
         assertEquals("m1", resolveModelId(null, null, assistant))
         assertEquals("m1", resolveModelId(null, "", assistant))
-    }
-
-    // ---- 工具排除集（scope 唯一的工具面覆盖：子代理摘 agent_run） ----
-
-    @Test
-    fun `排除集不覆盖时为 null`() {
-        assertEquals(null, GenerationScope(sessionId = "s1").excludedTools)
-        assertEquals(setOf("agent_run"), GenerationScope(sessionId = "s1", excludedTools = setOf("agent_run")).excludedTools)
     }
 }

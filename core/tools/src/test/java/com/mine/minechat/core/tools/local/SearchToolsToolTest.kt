@@ -2,7 +2,6 @@ package com.mine.minechat.core.tools.local
 
 import com.mine.minechat.core.domain.repository.McpServerRepository
 import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
-import com.mine.minechat.core.domain.repository.ToolSettingsRepository
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.domain.tool.ToolCatalog
 import com.mine.minechat.core.model.McpServer
@@ -19,8 +18,9 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * #67 揭示通道契约：只搜**准池**（本地组开关 ∩ enabled server）、排除常驻、
- * name 精确命中排最前、空命中给可读提示、空 query 拒绝。
+ * #67 揭示通道契约（终版）：搜**池子**（本地 100% 入池 + enabled server 的 MCP）——
+ * 本地工具全可搜（常驻与否不影响，本工具不感知助手勾选）；禁用 server 的 MCP 工具不进池；
+ * name 精确命中；空命中给可读提示；空 query 拒绝。
  */
 class SearchToolsToolTest {
 
@@ -42,17 +42,6 @@ class SearchToolsToolTest {
         override suspend fun refreshMCP(serverIds: List<String>) = Unit
     }
 
-    private class FakeSettings : ToolSettingsRepository {
-        override val hanimeCookie = MutableStateFlow("")
-        override suspend fun setHanimeCookie(cookie: String) = Unit
-        override val mcpLongTaskServerIds = MutableStateFlow<Set<String>>(emptySet())
-        override suspend fun setMcpLongTask(serverId: String, enabled: Boolean) = Unit
-        override val pooledLocalGroups = MutableStateFlow<Set<String>?>(null)
-        override suspend fun setPooledLocalGroups(groups: Set<String>) = Unit
-        override val residentToolNames = MutableStateFlow<Set<String>?>(null)
-        override suspend fun setResidentToolNames(names: Set<String>) = Unit
-    }
-
     private class FakeMcpRepo(list: List<McpServer> = emptyList()) : McpServerRepository {
         private val flow = MutableStateFlow(list)
         override val servers: Flow<List<McpServer>> = flow
@@ -68,12 +57,10 @@ class SearchToolsToolTest {
 
     private fun searchTool(
         catalog: FakeCatalog,
-        settings: FakeSettings = FakeSettings(),
         mcp: FakeMcpRepo = FakeMcpRepo(),
         descriptions: FakeDescriptionRepo = FakeDescriptionRepo(),
     ) = SearchToolsTool(
         catalog = lazy { catalog },
-        settings = settings,
         mcpServerRepo = mcp,
         descriptionRepo = descriptions,
     )
@@ -87,27 +74,14 @@ class SearchToolsToolTest {
     }
 
     @Test
-    fun `排除常驻工具不重复揭示`() = runBlocking {
+    fun `本地工具全可搜（常驻与否不影响——本工具不感知助手勾选）`() = runBlocking {
         val catalog = catalogOf(
-            FakeTool("workenv_read_file", "workenv", "读文件"), // 缺省常驻
+            FakeTool("workenv_read_file", "workenv", "读文件"),
             FakeTool("moegirl_search", "moegirl", "萌娘百科搜索"),
         )
         val result = searchTool(catalog).invoke(query("search"))
         assertFalse(result.isError)
-        assertTrue(result.text.contains("moegirl_search"), "命中池内工具")
-        assertFalse(result.text.contains("workenv_read_file"), "常驻已在上下文里，不再揭示")
-    }
-
-    @Test
-    fun `未入池组搜不到`() = runBlocking {
-        val settings = FakeSettings().apply { pooledLocalGroups.value = setOf("moegirl") }
-        val catalog = catalogOf(
-            FakeTool("moegirl_search", "moegirl", "萌娘百科搜索"),
-            FakeTool("memory_write", "memory", "写入长期记忆"),
-        )
-        val result = searchTool(catalog, settings).invoke(query("记忆"))
-        assertFalse(result.isError)
-        assertFalse(result.text.contains("memory_write"), "memory 组未入池 ⇒ 搜不到（与 dispatcher 准入闸同源）")
+        assertTrue(result.text.contains("moegirl_search"))
     }
 
     @Test

@@ -13,13 +13,12 @@ import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
-import com.mine.minechat.core.domain.repository.ToolSettingsRepository
 import com.mine.minechat.core.domain.session.SessionTurnRequest
 import com.mine.minechat.core.domain.session.SessionTurnResult
 import com.mine.minechat.core.domain.session.SessionTurnService
 import com.mine.minechat.core.domain.session.SubagentSettlement
 import com.mine.minechat.core.domain.task.ContextCompressor
-import com.mine.minechat.core.domain.tool.AGENT_RUN_TOOL_NAME
+import com.mine.minechat.core.domain.tool.AGENT_TOOL_ID
 import com.mine.minechat.core.domain.tool.AgentEventBus
 import com.mine.minechat.core.domain.tool.AgentSessionContext
 import com.mine.minechat.core.domain.tool.ToolCatalog
@@ -56,7 +55,6 @@ internal class HeadlessTurnRunner(
     private val toolCatalog: Lazy<ToolCatalog>,
     private val toolDispatcher: Lazy<ToolDispatcher>,
     private val toolDescriptionRepo: ToolDescriptionRepository,
-    private val toolSettingsRepo: ToolSettingsRepository,
     private val mcpServerRepo: McpServerRepository,
     private val promptAssembler: ChatPromptAssembler,
     private val messageRepo: MessageRepository,
@@ -78,7 +76,6 @@ internal class HeadlessTurnRunner(
             toolCatalog = toolCatalog.value,
             toolDispatcher = toolDispatcher.value,
             toolDescriptionRepo = toolDescriptionRepo,
-            toolSettingsRepo = toolSettingsRepo,
             mcpServerRepo = mcpServerRepo,
             promptAssembler = promptAssembler,
             compactor = ToolLoopCompactor(
@@ -182,8 +179,8 @@ internal class HeadlessTurnRunner(
                     scope = GenerationScope(
                         sessionId = session.id,
                         modelId = modelId,
-                        // 子代理恒摘 agent_run（MAX_DEPTH=1，子代理深度必到顶；#67：不再借会话快照表达）
-                        excludedTools = setOf(AGENT_RUN_TOOL_NAME),
+                        // 子代理恒摘 agent_run 组（MAX_DEPTH=1，子代理深度必到顶；勾选语义 = 常驻）
+                        localTools = config.localTools.filter { it != AGENT_TOOL_ID },
                     ),
                 )
             }

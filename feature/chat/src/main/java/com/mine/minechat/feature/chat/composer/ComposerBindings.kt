@@ -2,6 +2,7 @@ package com.mine.minechat.feature.chat.composer
 
 import androidx.compose.runtime.Composable
 import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.feature.chat.voice.VoiceInputState
 import dev.chrisbanes.haze.HazeState
@@ -75,6 +76,11 @@ data class ComposerBindings(
     /** 自动压缩·「立即压缩」：压当前显示会话，Skip / 失败均有 Snackbar 回音（见 [ChatCompressor]）。 */
     val onCompressNow: () -> Unit = {},
     val onBindingClick: () -> Unit = {},
+    /**
+     * 配置弹窗「工具」详情页的内容（0 = 本地工具 / 1 = MCP）。
+     * 工具内容住 `feature:tools`，本模块不依赖它 ⇒ 由 **app 薄壳注入**。
+     */
+    val sessionToolsContent: @Composable (Int, SessionConfig?) -> Unit = { _, _ -> },
     /** 会话记忆页内容（app 薄壳注入：记忆内容住 feature:memory）。 */
     val sessionMemoryPage: @Composable (onBack: () -> Unit, onOpenFile: (String, String, com.mine.minechat.core.model.MemoryCategory) -> Unit) -> Unit = { _, _ -> },
     /** 记忆文件编辑页内容（app 薄壳注入；参数 = 文件名 / 类别 / 会话 id / 返回）。 */

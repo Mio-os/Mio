@@ -10,8 +10,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * #67 工具按需暴露·纯函数面：residentTools（常驻解析）与 poolTools（池子准入）。
- * 语义 = 方案 D1/D2：常驻开关 ∩ 池子 - 排除集；本地组开关管准入、MCP 按 server id 过滤。
+ * #67 工具按需暴露·纯函数面（终版）：residentTools（组级常驻——本地工具按勾选组进上下文，
+ * MCP 不常驻）与 poolTools（本地 100% 入池 + MCP 按 enabled server id 过滤）。
  */
 class ToolExposureTest {
 
@@ -36,61 +36,43 @@ class ToolExposureTest {
         }
     }
 
-    // ---- residentTools ----
+    // ---- residentTools（组级常驻） ----
 
     @Test
-    fun `缺省名录=null 时用 DEFAULT_RESIDENT`() {
+    fun `本地工具按勾选组进上下文`() {
         val pool = listOf(
-            FakeTool(SEARCH_TOOL_NAME, "search"),
-            FakeTool("workenv_read_file", "workenv"),
             FakeTool("moegirl_search", "moegirl"),
+            FakeTool("memory_write", "memory"),
+            FakeTool("m_tool", "srv-1", ToolSource.MCP),
         )
-        val resident = residentTools(pool, null)
-        assertEquals(listOf(SEARCH_TOOL_NAME, "workenv_read_file"), resident.map { it.definition.name }, "null = 缺省 6 件 ∩ 池子")
+        val resident = residentTools(pool, listOf("moegirl"))
+        assertEquals(listOf("moegirl_search"), resident.map { it.definition.name }, "只进勾选组的本地工具")
     }
 
     @Test
-    fun `显式空集=纯聊天（短路返回空）`() {
-        val pool = listOf(FakeTool(SEARCH_TOOL_NAME, "search"))
-        assertTrue(residentTools(pool, emptySet()).isEmpty(), "空集短路，不进全表过滤")
+    fun `MCP 工具永不常驻`() {
+        val pool = listOf(FakeTool("m_tool", "srv-1", ToolSource.MCP))
+        assertTrue(residentTools(pool, listOf("srv-1")).isEmpty(), "MCP 准入=server.enabled 只管入池；常驻面无 MCP")
     }
 
     @Test
-    fun `显式集合按名过滤且排除集摘除`() {
-        val pool = listOf(
-            FakeTool("a", "ga"),
-            FakeTool("b", "gb"),
-            FakeTool("c", "gc"),
-        )
-        val resident = residentTools(pool, setOf("a", "b", "c"), excluded = setOf("b"))
-        assertEquals(listOf("a", "c"), resident.map { it.definition.name }, "子代理排除集（如摘 agent_run）在此生效")
+    fun `空勾选等于纯聊天`() {
+        val pool = listOf(FakeTool("a", "ga"))
+        assertTrue(residentTools(pool, emptyList()).isEmpty(), "全不勾 = 请求不带 tools")
     }
 
     // ---- poolTools ----
 
     @Test
-    fun `本地组开关null=全组入池`() = runBlocking {
-        val catalog = FakeCatalog(
-            listOf(
-                FakeTool("a", "ga"),
-                FakeTool("b", "gb"),
-                FakeTool("m", "srv-1", ToolSource.MCP),
-            ),
-        )
-        val pooled = catalog.poolTools(pooledLocalGroups = null, mcpServerIds = listOf("srv-1"))
-        assertEquals(listOf("a", "b", "m"), pooled.map { it.definition.name })
-    }
-
-    @Test
-    fun `本地组开关收窄只留命中组`() = runBlocking {
+    fun `本地工具恒入池`() = runBlocking {
         val catalog = FakeCatalog(
             listOf(
                 FakeTool("a", "ga"),
                 FakeTool("b", "gb"),
             ),
         )
-        val pooled = catalog.poolTools(pooledLocalGroups = setOf("gb"), mcpServerIds = emptyList())
-        assertEquals(listOf("b"), pooled.map { it.definition.name }, "未入池组被剔除（准入闸同源判定）")
+        val pooled = catalog.poolTools(mcpServerIds = emptyList())
+        assertEquals(listOf("a", "b"), pooled.map { it.definition.name }, "本地 100% 入池（无入池开关）")
     }
 
     @Test
@@ -101,7 +83,7 @@ class ToolExposureTest {
                 FakeTool("m2", "srv-2", ToolSource.MCP),
             ),
         )
-        val pooled = catalog.poolTools(pooledLocalGroups = null, mcpServerIds = listOf("srv-1"))
+        val pooled = catalog.poolTools(mcpServerIds = listOf("srv-1"))
         assertEquals(listOf("m1"), pooled.map { it.definition.name }, "关掉的 server 即便缓存还在也不进池")
         assertEquals(listOf(listOf("srv-1")), catalog.refreshed, "refreshMCP 收到的就是启用清单（发现语义统一）")
     }

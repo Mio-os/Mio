@@ -111,11 +111,10 @@ val appModule = module {
             TodoWriteTool(get(), get()) +
             ScheduleCreateTool(get(), get()) + ScheduleListTool(get(), get()) +
             ScheduleUpdateTool(get(), get()) + ScheduleDeleteTool(get(), get()) +
-            // #67 揭示通道：搜池子（排除常驻）返回 schema，模型直接调。catalog 走 Lazy 破装配自引用
+            // #67 揭示通道：搜池子返回 schema，模型直接调。catalog 走 Lazy 破装配自引用
             // （本 single 正在构造 ToolCatalog，SearchToolsTool 延迟到首查才取已建好的实例）。
             SearchToolsTool(
                 catalog = lazy { get<ToolCatalog>() },
-                settings = get(),
                 mcpServerRepo = get(),
                 descriptionRepo = get(),
             )

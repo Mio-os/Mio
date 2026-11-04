@@ -1,3 +1,14 @@
+## 2026-11-04 · #67 终版返工：助手/会话工具页原样恢复，全局开关与准入闸全撤（用户第三轮拍板）
+
+- **触发**：用户打回 M1 初版——「助手不再承载**任何**工具配置」执行过头：助手/会话工具页被整拆、常驻/入池开关搬进工具集合页，全错。终版拍板：助手页与会话页**恢复原样原逻辑**（本地工具组开关 + 绑定三件原位），**只卸 MCP**；本地工具 100% 入池（勾选语义 = 常驻：勾 = 进上下文，不勾 = 沉池子靠搜索）；MCP 准入 = server 管理页开关。
+- **改了什么**：
+  - **恢复（git 检回 19 文件）**：助手·本地工具开关页 + 五个分区组件 + 绑定弹窗链 + 会话·本地工具 Body/VM + 配置弹窗工具详情页（ToolsDetailPage 改**单页签**：只剩本地工具，页签条与「MCP」页签拆除）+ 工具 tile/ConfigSheetPage.Tools/slot 参数链（SessionToolsSlot 改单页版）+ 助手详情「本地工具」入口 + AssistantLocalToolsRoute/两测试。
+  - **撤销**：全局入池/常驻两 DataStore 键与 UI 开关（组详情页回原样仅描述编辑、ToolDescriptionCard 撤 titleTrailing）、dispatcher 本地组准入闸（回到 fail-closed 三律）、`GenerationScope.excludedTools`（恢复 `localTools`）、绑定独立页（AssistantToolBindings 两文件删）、缺省名录 6 件。
+  - **终版语义**：`poolTools(enabledServers)` = 本地 100% 入池 + enabled MCP；`residentTools(pool, 勾选组)` = 助手/会话勾选组进上下文（`resolveLocalTools` 恢复：scope > 会话快照 > 助手）；`resolveMcpTools` 退役（MCP 无按助手/会话解析）；`search_tools` 搜池子不感知勾选（常驻工具照常返回）；子代理恢复「继承父勾选组摘 agent 组」原逻辑。
+- **影响什么逻辑**：开关还是原来那些开关、还在原来那些页面；变的只有「关」的下场——从死路变成沉池子等搜索。MCP 只剩 server.enabled 一个开关。
+- **验证**：全模块编译/单测/lineGate 绿（ToolSelectionTest 恢复组解析 4 例、ToolExposureTest 组级 5 例、SearchToolsToolTest 5 例、AgentRunToolTest 恢复摘组断言、恢复的 AssistantLocalTools 两测试原样绿）；`assembleRelease` 出包 `minechat-release-20261104-14-12.apk`；**装机时设备掉线未连，真机验收待设备重连后执行**。
+- **连带更新**：`方案.md`（头部终版拍板块 + §6 As-built 修订）、分家台账、全局台账 #67、FILETREE。
+
 ## 2026-11-04 · #67 工具按需暴露 M1 施工：池子/常驻/搜索器/准入闸全链落地（工具开关退出助手与会话）
 
 - **改了什么**：

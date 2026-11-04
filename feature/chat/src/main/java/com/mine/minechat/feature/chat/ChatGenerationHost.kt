@@ -72,9 +72,7 @@ internal class ChatGenerationHost(
     toolCatalog: Lazy<ToolCatalog>,
     toolDispatcher: Lazy<ToolDispatcher>,
     toolDescriptionRepo: Lazy<ToolDescriptionRepository>,
-    /** #67 工具按需暴露：全局开关读口（Lazy 同六件套口径）。 */
-    toolSettingsRepo: Lazy<com.mine.minechat.core.domain.repository.ToolSettingsRepository>,
-    /** #67：enabled server id 读口（Lazy 同口径）。 */
+    /** #67：enabled server id 读口（Lazy 同六件套口径）。 */
     mcpServerRepo: Lazy<com.mine.minechat.core.domain.repository.McpServerRepository>,
     promptAssembler: Lazy<ChatPromptAssembler>,
     /** 记忆沉淀调度器（M1，Lazy 同六件套口径——避免冷启动首帧连 memory.db 一起拉起）。 */
@@ -160,7 +158,6 @@ internal class ChatGenerationHost(
             toolCatalog = toolCatalog.value,
             toolDispatcher = toolDispatcher.value,
             toolDescriptionRepo = toolDescriptionRepo.value,
-            toolSettingsRepo = toolSettingsRepo.value,
             mcpServerRepo = mcpServerRepo.value,
             promptAssembler = promptAssembler.value,
             // 工具循环轮间瘦身（design/功能/工具循环预算/方案.md）：独立压缩引擎，超时 120s（生成中用户在等，比会话级 60s 宽）

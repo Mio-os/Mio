@@ -106,11 +106,6 @@ class McpServerDetailViewModelTest {
         override suspend fun setMcpLongTask(serverId: String, enabled: Boolean) {
             setLongTaskCalls += serverId to enabled
         }
-        // #67：入池/常驻开关（本测试不消费，仅补齐接口）
-        override val pooledLocalGroups = MutableStateFlow<Set<String>?>(null)
-        override suspend fun setPooledLocalGroups(groups: Set<String>) = Unit
-        override val residentToolNames = MutableStateFlow<Set<String>?>(null)
-        override suspend fun setResidentToolNames(names: Set<String>) = Unit
     }
 
     private class FakeTool(override val definition: ToolDefinition) : Tool {

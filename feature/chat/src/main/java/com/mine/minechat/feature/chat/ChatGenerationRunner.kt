@@ -5,6 +5,7 @@ import com.mine.minechat.core.agent.AgentSessionInfo
 import com.mine.minechat.core.agent.runtime.ChatAgentPorts
 import com.mine.minechat.core.agent.runtime.GenerationScope
 import com.mine.minechat.core.agent.runtime.finalParts
+import com.mine.minechat.core.agent.runtime.resolveLocalTools
 import com.mine.minechat.core.agent.runtime.resolveModelId
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.prompt.pipeline.ChatInputMapper
@@ -15,7 +16,6 @@ import com.mine.minechat.core.domain.repository.McpServerRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
-import com.mine.minechat.core.domain.repository.ToolSettingsRepository
 import com.mine.minechat.core.domain.tool.ToolCatalog
 import com.mine.minechat.core.domain.tool.ToolDispatcher
 import com.mine.minechat.core.domain.tool.poolTools
@@ -54,8 +54,6 @@ internal class ChatGenerationRunner(
     private val toolCatalog: ToolCatalog,
     private val toolDispatcher: ToolDispatcher,
     private val toolDescriptionRepo: ToolDescriptionRepository,
-    /** #67 工具按需暴露：全局开关（入池组 + 常驻工具名）的读口——每步现取，拨开关下一步生效。 */
-    private val toolSettingsRepo: ToolSettingsRepository,
     /** #67：enabled server id 读口（MCP 准入 = server.enabled，与池子解析同源）。 */
     private val mcpServerRepo: McpServerRepository,
     private val promptAssembler: ChatPromptAssembler,
@@ -119,16 +117,14 @@ internal class ChatGenerationRunner(
                     providerRepo.getById(m.providerId)?.let { p -> lastGoodModel = m; lastGoodProvider = p }
                 }
             }
-            // #67 工具按需暴露（每步现取）：池子 = 全局准入（本地组开关 ∩ enabled server），
-            // 常驻 = 常驻开关集 ∩ 池子 - 本次运行排除集（子代理摘 agent_run）→ 套用用户覆盖描述。
-            // 池内非常驻工具不进上下文，由 search_tools 揭示（搜到即调，dispatcher 准入闸管池外）。
+            // #67 工具按需暴露（每步现取）：池子 = 本地 100% 入池 + enabled server 的 MCP 工具；
+            // 常驻 = 助手/会话勾选的本地组（resolveLocalTools：scope > 会话快照 > 助手——勾 = 进上下文，
+            // 不勾 = 沉池子靠 search_tools 揭示）→ 套用用户覆盖描述。MCP 工具不常驻，靠搜索揭示后直接调。
             val overrides = toolDescriptionRepo.overrides.first()
-            val pooledGroups = toolSettingsRepo.pooledLocalGroups.first()
             val serverIds = mcpServerRepo.servers.first().filter { it.enabled }.map { it.id }
             val tools = residentTools(
-                toolCatalog.poolTools(pooledGroups, serverIds),
-                toolSettingsRepo.residentToolNames.first(),
-                scope?.excludedTools ?: emptySet(),
+                toolCatalog.poolTools(serverIds),
+                resolveLocalTools(scope, config, assistant),
             ).map { tool ->
                 val override = overrides[tool.definition.name]
                 if (override == null) tool.definition else tool.definition.copy(description = override)

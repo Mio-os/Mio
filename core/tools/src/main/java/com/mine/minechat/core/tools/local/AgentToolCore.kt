@@ -6,6 +6,7 @@ import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.session.SessionTurnService
+import com.mine.minechat.core.domain.tool.AGENT_TOOL_ID
 import com.mine.minechat.core.domain.tool.AgentEventBus
 import com.mine.minechat.core.domain.tool.SubagentLiveBus
 import com.mine.minechat.core.model.ChatSession
@@ -69,9 +70,13 @@ internal class SubagentRunStore(
             error("子代理深度已达上限（最多 ${AgentToolCore.MAX_DEPTH} 层）。")
         }
         val base = parent.config ?: SessionConfig.of(assistant)
-        // #67：工具勾选已从会话/助手退役（准入/常驻 = 全局开关）；「深度顶不再暴露 agent_run」
-        // 的排除改由生成侧 scope.excludedTools 表达（HeadlessTurnRunner 构造时按 depth 判定），
-        // 快照本身照抄父会话（localTools/enabledMcpTools 字段成死列，不再被消费）。
+        // 只在还能继续派发时保留 agent 组；depth 到顶的一层不再常驻 agent_run。
+        // #67：localTools 语义 = 常驻组勾选（不勾 = 沉池子靠 search_tools 揭示，子代理同理）。
+        val tools = if (childDepth < AgentToolCore.MAX_DEPTH) {
+            base.localTools
+        } else {
+            base.localTools.filter { it != AGENT_TOOL_ID }
+        }
         sessions.upsert(
             ChatSession(
                 id = childId,
@@ -82,7 +87,7 @@ internal class SubagentRunStore(
                 updatedAt = now,
                 parentSessionId = parentSessionId,
                 originMessageId = originMessageId,
-                config = base,
+                config = base.copy(localTools = tools),
                 sessionType = SessionType.SUBAGENT,
                 depth = childDepth,
             ),

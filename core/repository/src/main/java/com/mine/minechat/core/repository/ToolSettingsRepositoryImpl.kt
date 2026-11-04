@@ -17,15 +17,4 @@ class ToolSettingsRepositoryImpl(
 
     override suspend fun setMcpLongTask(serverId: String, enabled: Boolean) =
         dataStore.setMcpLongTask(serverId, enabled)
-
-    // #67 工具按需暴露：null 语义（未设置 = 缺省）原样透传，缺省值在消费方解析（residentTools / poolTools）。
-    override val pooledLocalGroups: Flow<Set<String>?> = dataStore.pooledLocalGroups
-
-    override suspend fun setPooledLocalGroups(groups: Set<String>) =
-        dataStore.setPooledLocalGroups(groups)
-
-    override val residentToolNames: Flow<Set<String>?> = dataStore.residentToolNames
-
-    override suspend fun setResidentToolNames(names: Set<String>) =
-        dataStore.setResidentToolNames(names)
 }

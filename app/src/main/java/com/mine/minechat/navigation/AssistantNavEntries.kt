@@ -35,17 +35,16 @@ import com.mine.minechat.feature.assistant.navigation.AssistantSettingsRoute
 import com.mine.minechat.feature.assistant.navigation.AssistantSystemPromptRoute
 import com.mine.minechat.feature.assistant.navigation.AssistantTavernBindingRoute
 import com.mine.minechat.feature.regex.navigation.RegexRoute
-import com.mine.minechat.feature.tools.AssistantToolBindingsScreen
-import com.mine.minechat.feature.tools.navigation.AssistantToolBindingsRoute
+import com.mine.minechat.feature.tools.AssistantLocalToolsScreen
+import com.mine.minechat.feature.tools.navigation.AssistantLocalToolsRoute
 import com.mine.minechat.feature.worldbook.navigation.WorldBookDetailRoute
 import kotlinx.coroutines.launch
 import org.koin.core.context.GlobalContext
 
 /**
  * 助手 feature 导航装配：列表 → 详情 → 模型配置（→ 思考）/ 助手设置 / 系统提示词 /
- * 提示工程（角色卡 V2 四子页 + 备选问候语）/ 记忆。
+ * 提示工程（角色卡 V2 四子页 + 备选问候语）/ 工具（本地工具 页签合一页，深链 initialTab）。
  * 从 AppNavHost 拆出（300 行硬上限）；红线不变：只有 app 壳认识 feature Screen。
- * #67：助手·本地工具 / 助手·MCP 两页退役（准入/常驻 = 全局开关，助手不再承载工具配置）。
  */
 internal fun EntryProviderScope<NavKey>.assistantEntries(backStack: NavBackStack<NavKey>) {
     entry<AssistantRoute> {
@@ -77,7 +76,7 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(backStack: NavBackStack
                     }
                 },
                 onRegexClick = { id -> backStack.add(RegexRoute(ownerAssistantId = id)) },
-                onToolBindingsClick = { id -> backStack.add(AssistantToolBindingsRoute(id)) },
+                onToolsClick = { id -> backStack.add(AssistantLocalToolsRoute(id)) },
                 onMemoryClick = { id -> backStack.add(AssistantMemoryRoute(assistantId = id)) },
             )
         }
@@ -99,15 +98,16 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(backStack: NavBackStack
         )
     }
     // 会话记忆页：入口已并入配置弹窗「记忆」详情页，整页路由 SessionMemoryRoute 退役
-    // #67：助手·工具开关两页（AssistantLocalToolsRoute / AssistantMcpToolsRoute）与
-    // 会话版工具 slot（AppNavHost 的 sessionToolsContent）一并退役——工具配置全局化；
-    // 绑定三件（知识库/工作环境/生图模型 = 助手级运行资源）收编为 AssistantToolBindingsRoute。
-    entry<AssistantToolBindingsRoute> { key ->
-        AssistantToolBindingsScreen(
+
+    entry<AssistantLocalToolsRoute> { key ->
+        AssistantLocalToolsScreen(
             assistantId = key.assistantId,
             onBack = { backStack.removeLastOrNull() },
         )
     }
+    // 会话版工具两页：入口已并入配置弹窗「工具」详情页（页内两页签），
+    // 整页路由 `SessionLocalToolsRoute` / `SessionMcpToolsRoute` 退役——内容件改由 app 注入 slot，
+    // 见 AppNavHost 的 `sessionToolsContent`。
     entry<AssistantModelConfigRoute> { key ->
         AssistantModelConfigScreen(
             assistantId = key.assistantId,

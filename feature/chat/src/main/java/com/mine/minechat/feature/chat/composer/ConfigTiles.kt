@@ -20,10 +20,10 @@ import java.util.Locale
 private val configTileGap = 10.dp   // 并排两块之间 / 两行之间
 
 /**
- * 配置区展示层（纯渲染，无状态）：思考/参数并排 + 记忆整宽 + 子代理/绑定并排 + 压缩/执行模式整宽，
+ * 配置区展示层（纯渲染，无状态）：思考/参数并排 + 工具/记忆并排 + 子代理/绑定并排 + 压缩整宽，
  * 同构 [ConfigTile]。**会话级值**由调用方从会话 config 生效快照取好传入；
  * 「思考」例外：值来自当前模型（模型页「思考字段」同源），单击弹档位窗。
- * 本文件 = tile 本体；ConfigSection 只留弹窗宿主。工具 tile 已随 #67 退役（工具配置全局化）。
+ * 本文件 = tile 本体；ConfigSection 只留弹窗宿主。
  */
 @Composable
 internal fun ConfigTiles(
@@ -33,6 +33,7 @@ internal fun ConfigTiles(
     config: SessionConfig?,
     onThinkingClick: () -> Unit,
     onSamplingClick: () -> Unit,
+    onToolsClick: () -> Unit,
     onBindingClick: () -> Unit,
     onCompressClick: () -> Unit,
     onMemoryClick: () -> Unit,
@@ -64,6 +65,17 @@ internal fun ConfigTiles(
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(configTileGap)) {
+            ConfigTile(
+                icon = AppIcons.Settings_Tools,
+                title = stringResource(R.string.chat_config_tools),
+                value = toolsSummary(
+                    config = config,
+                    countFormat = stringResource(R.string.chat_config_tools_count),
+                    none = stringResource(R.string.chat_config_tools_none),
+                ),
+                onClick = onToolsClick,
+                modifier = Modifier.weight(1f),
+            )
             ConfigTile(
                 icon = AppIcons.Settings_Memory,
                 title = stringResource(R.string.chat_config_memory),
@@ -150,6 +162,12 @@ private fun samplingSummary(temperature: Float?, topP: Float?): String {
     val tempText = temperature?.let { String.format(Locale.US, "%.2f", it) } ?: off
     val topPText = topP?.let { String.format(Locale.US, "%.2f", it) } ?: off
     return stringResource(R.string.chat_config_sampling_value, tempText, topPText)
+}
+
+/** 工具摘要（#67：值 = 常驻本地组数——勾 = 进上下文，不勾 = 沉池子靠 search_tools 揭示；MCP 不计数）。 */
+private fun toolsSummary(config: SessionConfig?, countFormat: String, none: String): String {
+    val count = config?.localTools?.size ?: 0
+    return if (count > 0) String.format(countFormat, count) else none
 }
 
 /**

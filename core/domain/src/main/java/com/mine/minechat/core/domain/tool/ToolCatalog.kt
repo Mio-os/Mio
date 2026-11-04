@@ -15,22 +15,17 @@ interface ToolCatalog {
 }
 
 /**
- * **池子**（#67 工具按需暴露，取代旧 `bindingTools(勾选)`）：准入 = 全局——
- * [pooledLocalGroups]（null = 缺省全组入池）管本地组；[mcpServerIds] 传**已启用的** server id
- * （MCP 准入 = `server.enabled`，关掉时注册表已断连清缓存 ⇒ 天然 fail-closed）。
- * 池内工具可被 [SEARCH_TOOL_NAME] 搜到、可被执行；进不进上下文另由 [residentTools] 决定。
+ * **池子**（#67 工具按需暴露，取代旧 `bindingTools(勾选)`）：本地工具 100% 入池（无入池开关——
+ * 随时可调，常驻与否另由 [residentTools] 按助手/会话勾选组解析）；MCP 准入 = [mcpServerIds] 传
+ * **已启用的** server id（`server.enabled` = 入池开关，关掉时注册表已断连清缓存 ⇒ 天然 fail-closed）。
+ * 池内工具可被 [SEARCH_TOOL_NAME] 搜到、可被执行；MCP 工具不常驻，靠搜索揭示。
  */
-suspend fun ToolCatalog.poolTools(
-    pooledLocalGroups: Set<String>?,
-    mcpServerIds: List<String>,
-): List<Tool> {
+suspend fun ToolCatalog.poolTools(mcpServerIds: List<String>): List<Tool> {
     refreshMCP(mcpServerIds)
     return all()
         .filter {
-            when (it.definition.source) {
-                ToolSource.LOCAL -> pooledLocalGroups == null || it.definition.group in pooledLocalGroups
-                ToolSource.MCP -> it.definition.group in mcpServerIds
-            }
+            it.definition.source == ToolSource.LOCAL ||
+                (it.definition.source == ToolSource.MCP && it.definition.group in mcpServerIds)
         }
         .distinctBy { it.definition.name }
 }
