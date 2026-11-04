@@ -36,8 +36,8 @@ private val AssistantBubbleVerticalPadding = 10.dp
  * ⚠ **高度动画必须住在各自圆角 `Surface` 的「内侧」**（即下面那个 `Column` 上），**不得**上提到
  * 气泡之外的父布局。理由：动画节点若在形状节点之上，`Surface`
  * 仍按**终值**测量、圆角底边落在仍在动画中的父高度之外被裁掉 ⇒ 屏上反复「直角切口 ↔ 圆角」；
- * 动画在内侧时 `Surface` 按**动画中的高度**测量，圆角始终贴着底边走（= rikkahub `ChainOfThought`
- * 的同构做法：`Card(shape=…) { Column(animateContentSize()) }`）。
+ * 动画在内侧时 `Surface` 按**动画中的高度**测量，圆角始终贴着底边走
+ * （同构做法：`Card(shape=…) { Column(animateContentSize()) }`）。
  */
 
 /** 助手正文容器：surfaceContainerHigh 圆角气泡；气泡关闭时透明（毛玻璃开则无色玻璃 + 边框，否则完全透明）。

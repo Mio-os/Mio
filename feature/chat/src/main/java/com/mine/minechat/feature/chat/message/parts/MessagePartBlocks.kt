@@ -6,7 +6,7 @@ import com.mine.minechat.feature.chat.BuildConfig
 
 /**
  * 消息 part 分组块：连续的「思考 + 工具」合成一个 [ThinkingBlock]，其它 part 单独成 [ContentBlock]，
- * 各块顺序与原始 parts 顺序保持一致（对齐 MR 的 groupMessageParts）。
+ * 各块顺序与原始 parts 顺序保持一致。
  * [ContentBlock.partIndex] = part 在原始 parts 里的下标——富内容块标识（D7 messageId+partIndex+序号）要素。
  */
 sealed interface MessagePartBlock {

@@ -49,7 +49,7 @@ import kotlinx.coroutines.withContext
  * 开关二分定位）。缓存命中 → 首帧即终尺寸同步直绘位图，引擎零工作量、零跳变；
  * 未命中 → **同步测量终尺寸先占位**（借 [LocalLatexMeasurer] 的公开同步 measure 入口 + 其内置
  * LRU，每公式每进程至多付一次主线程几 ms）+ 异步栅格化回填像素——冷绑定也无高度跳变，
- * 只有像素淡入（2026-09-19 混合态手术，对齐 MR 的首帧正确性但账单小一个数量级）。
+ * 只有像素淡入（2026-09-19 混合态手术，保证首帧正确但账单小一个数量级）。
  *
  * 引擎 ABI 依赖面（升级前必查）：仅公开 API——`rememberLatexExporter` / `LatexExporterState.export` /
  * `ExportConfig` / `ExportResult` / `rememberLatexMeasurer` / `LatexMeasurerState.inlineContent` /

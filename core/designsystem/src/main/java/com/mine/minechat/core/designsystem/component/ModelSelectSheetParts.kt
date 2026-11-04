@@ -186,7 +186,7 @@ internal fun ModelSelectProviderHeader(providerName: String) {
     }
 }
 
-/** 底部提供商横向展栏：胶囊 chips 与模型列表双向联动（点击滚动列表 / 列表滚动跟随），对齐 MR ModelList 底部 LazyRow。
+/** 底部提供商横向展栏：胶囊 chips 与模型列表双向联动（点击滚动列表 / 列表滚动跟随）。
  * [providers] = 分组键（providerId）；chip 文案 / 品牌 logo = [names] 的 join 显示名（重名 = 两枚同名 chip，各滚各的组）。 */
 @OptIn(FlowPreview::class)
 @Composable

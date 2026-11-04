@@ -167,7 +167,7 @@ fun ChatScreen(
         voiceWiring,
         steerUndoable = steerUndoable)
 
-    // 侧边栏打开时返回键优先关抽屉，避免落到返回栈把根页 Chat pop 掉退出 App（对齐 MR）。
+    // 侧边栏打开时返回键优先关抽屉，避免落到返回栈把根页 Chat pop 掉退出 App。
     // 栈顶门：push 配置子页的转场期间若抽屉开着，手势会抢给
     // 关抽屉——以 [LocalNavForeground] 加门，非栈顶时禁用（机制见 LocalNavForeground KDoc）。
     BackHandler(enabled = drawerState.isOpen && LocalNavForeground.current) { scope.launch { drawerState.close() } }

@@ -29,12 +29,12 @@ import com.mine.minechat.core.designsystem.component.editorSwitchColors
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
-// 参数卡内边距（对齐 MR ParamCard 12dp）
+// 参数卡内边距（12dp）
 private val ParamCardPadding = 12.dp
 
 /**
- * 参数页签私有构件（对齐 MR PresetDetailScreen 的 ParamCard / FormRow /
- * NullableFloatField 结构，页面私有不上提——两次法则）：
+ * 参数页签私有构件（ParamCard / FormRow /
+ * NullableDoubleField 结构，页面私有不上提——两次法则）：
  * 可空数值项 = Switch 启用 + 区间内输入，关闭即写回 null（未设不发，对齐 ST）。
  */
 
@@ -84,7 +84,7 @@ internal fun CompactDivider() {
 }
 
 /**
- * 可空浮点参数项（对齐 MR NullableFloatField）：开关关 → onUpdate(null)；
+ * 可空浮点参数项：开关关 → onUpdate(null)；
  * 开 → 播种 [defaultValue]；输入仅在可解析且落于 [range] 时回传（否则只标错不回传），
  * [hint] 为区间提示。remember 以 value 为键——外部值不变时草稿不被打断。
  */

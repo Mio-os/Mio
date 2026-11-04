@@ -29,7 +29,7 @@ import kotlinx.coroutines.withContext
 private val codeHighlighter by lazy { CodeHighlighter() }
 
 /**
- * 着色长度上限（对齐 MR 的 `MAX_CODE_LENGTH` 量级思路）：超长代码块直接退化为纯文本。
+ * 着色长度上限：超长代码块直接退化为纯文本。
  *
  * 聊天场景的代码块几乎不会接近这个量级，命中即说明是「贴了一大段源码」而非值得着色的内容。
  * 定 4096（当时护主线程）；**放宽到 8192**（用户拍板）——tokenize 已在
@@ -152,7 +152,7 @@ private fun buildHighlightedString(
  * 把 token 的 scope 解析成 [SpanStyle]。
  *
  * scope 沿用 highlight.js 词表且可以带层级（`title.function`、`char.escape`）。**逐层回退到父 scope**
- * 是上游 CSS 主题的做法（它给每一层各发一个 class），这里照搬 MR 的同款回退逻辑：先整串查表，未命中
+ * 是上游 CSS 主题的做法（它给每一层各发一个 class），这里同款回退逻辑：先整串查表，未命中
  * 就去掉最后一段再查，直到命中或耗尽，耗尽则用 `fallback`。
  */
 private fun styleForScopeTier(type: String, colors: CodeHighlightColors): SpanStyle {

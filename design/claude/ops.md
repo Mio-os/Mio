@@ -61,7 +61,7 @@ core/designsystem/src/main/res/     # 模块自有资源（designsystem 内聚�
 
 ### 1.5 原生可执行二进制（jniLibs 伪装封装，2026-10-04 WorkEnv M1 立规）
 
-> 背景：Android 10+ W^X——app 数据区不可 exec，**唯一可执行落点 = `applicationInfo.nativeLibraryDir`**；因此第三方静态二进制（ripgrep / busybox / jq 等）必须伪装成 `.so` 随包解压。rikkahub / MR 的 proot 方案同款手法。
+> 背景：Android 10+ W^X——app 数据区不可 exec，**唯一可执行落点 = `applicationInfo.nativeLibraryDir`**；因此第三方静态二进制（ripgrep / busybox / jq 等）必须伪装成 `.so` 随包解压。
 
 1. **位置与命名**：二进制只住所属 core 模块的 `src/main/jniLibs/<abi>/`（WorkEnv = `core/workenv/src/main/jniLibs/arm64-v8a/`，**单 ABI**——2026-10-05 用户拍板 ABI 收敛：x86_64 原生 Android 真机绝迹，x86_64 五件删除），且强制 `lib*.so` 命名（AGP 只打包 `lib` 前缀 `.so`；如 `librg.so`）。不进 res/、不进 assets/（assets 不解压也不可 exec）。
 2. **执行路径唯一**：运行时只从 `applicationInfo.nativeLibraryDir` 取执行件；禁止复制到 filesDir 再 exec（W^X 拒绝）。定位逻辑收口模块内（WorkEnv = `probe/BinaryLocator.kt`），不散落。
@@ -82,9 +82,9 @@ core/designsystem/src/main/res/     # 模块自有资源（designsystem 内聚�
 - 签名密钥：`keystore/minechat-release.jks`，配置在同目录 `keystore/keystore.properties`。
   - `app/build.gradle.kts` 读 **`keystore/keystore.properties`**（`rootProject.file`，2026-09-23 纠正：旧文档误记「根目录」，放根目录不生效）给 release 签名；文件缺失则 fallback debug 签名。
   - 四个键名**全大写**：`STORE_FILE`（以项目根为基准）/ `STORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD`；判据 = Properties 非空，即文件存在就启用，填错则 `:app:packageRelease` 失败。
-- **Baseline Profile（冷启动 AOT，2026-09-21 落地，基建对齐 MR）**：
+- **Baseline Profile（冷启动 AOT，2026-09-21 落地，基建）**：
   - 随包种子规则 = `app/src/main/baseline-prof.txt`（手写通配 HSP 规则，AGP 原生合并：`mergeReleaseArtProfile` → `expandReleaseArtProfileWildcards` 按真实类展开通配 → R8 依 mapping 重写 → 打进 APK `assets/dexopt/baseline.prof`，无需任何插件）。
-  - 真机生成器 = `app/baselineprofile/`（`com.android.test` + `androidx.baselineprofile` 插件）——**休眠态，未写进 `settings.gradle.kts`**（与 MR 同策略）；启用 = settings 里 `include(":app:baselineprofile")`，真机 API 33+ 跑 `:app:baselineprofile:generateReleaseBaselineProfile`，产物与种子文件**取并集**回写；收益验证跑 `StartupBenchmarks`（CompilationMode.None vs Partial 对比）。
+  - 真机生成器 = `app/baselineprofile/`（`com.android.test` + `androidx.baselineprofile` 插件）——**休眠态，未写进 `settings.gradle.kts`**；启用 = settings 里 `include(":app:baselineprofile")`，真机 API 33+ 跑 `:app:baselineprofile:generateReleaseBaselineProfile`，产物与种子文件**取并集**回写；收益验证跑 `StartupBenchmarks`（CompilationMode.None vs Partial 对比）。
   - `baseline` build type（`app/build.gradle.kts`）：initWith release + minify/shrink 关 + profileable + debug 签名，专供上述生成/基准任务使用，**不出包**。
 - **jniLibs 伪装二进制（2026-10-04，WorkEnv M1）**：`app/build.gradle.kts` 的 `packaging { jniLibs { useLegacyPackaging = true } }` 是原生可执行二进制能跑的前提，条款详版 → **§1.5**。
 - 包名统一 `com.mine.minechat`；模块包前缀速查见 `design/claude/architecture.md` §10。

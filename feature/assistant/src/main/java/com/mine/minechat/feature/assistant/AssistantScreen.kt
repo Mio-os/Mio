@@ -93,7 +93,7 @@ fun AssistantScreen(
         AssistantCreateDialog(
             name = createName,
             onNameChange = { createName = it },
-            // 对齐 MR AssistantImporter：PNG 只选图片，JSON 只选 json（解析器本身自动识别格式）
+            // PNG 只选图片，JSON 只选 json（解析器本身自动识别格式）
             onImportClick = { mime -> launchCardImport(mime) },
             onDismiss = {
                 showCreateDialog = false

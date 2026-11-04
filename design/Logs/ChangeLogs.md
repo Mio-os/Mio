@@ -1,3 +1,14 @@
+## 2026-11-04 · 全仓 · 清除两个外部参考项目的全部信息（用户明令）
+
+- **触发**：用户明令删除项目中两个外部参考项目（一 R 系、一 M 系）的全部信息。2026-10-05 那轮只清了代码注释并明示 NOTICE 与文档区不在范围；本轮范围 = **全仓**（注释 / NOTICE 溯源 / design 规则·方案·台账·FILETREE / ChangeLogs 历史 / 构建脚本注释 / demo 草稿 / 残留文件名），五路并行清洗 + 主会话复核收口。
+- **改动（约 180 文件、约 670 处命中 → 0）**：
+  - **代码区**（core 67 + feature/app/gradle 91 文件）：注释 / KDoc / 测试断言消息里的两项目名称、别称、本地路径、包名、commit 哈希、其源码文件与类名坐标全部清零；已成本项目自有代码的同名标识符（`RootfsPatcher`、`normalizeEntryOrder`、`totalMessages` 等）保留；两个含其名的反引号测试**显示名**改名（断言本体未动）。
+  - **NOTICE 三份**（renderengine / highlight / workenv）：溯源改写为只记真正上游——JetBrains markdown（Apache 2.0）、highlight.js（BSD-3）、Termux 自包含 proot（GPL-2.0-or-later + source offer + sha256 原样）；两项目的链路段、随包来源、AGPL 途经记录删除。
+  - **design 文档区**：根 CLAUDE.md 速览的外部参考边界句删；ui-rules §3.10.1 整节删、§4 的参考边界语义删（骨架条款保留并改题「页面骨架铁律」）、st-boundary §4 整节删；architecture / ops 溯源句改写；FILETREE 31 处节点描述清洗；方案档案整节删七处（上下文压缩 §13 / 记忆 §2.2 + D12 / workenv M2方案 §2.1 / ST组装管线 §3.1 / 数据管理 §2.8 / 主页统计 §2.3）+ 渲染全账 §9（编号空洞保留不重排）；docs 待办清单、性能、渲染成品文档与对拍脚本注释清洗；**ChangeLogs 历史条目约 109 处就地改写**（史实保留只清字样，含用户引语中的别称）。
+  - **文件级**：删除 design/demo 的气泡宽度对比页（整页即外部项目对比）与 design 根残留命名 SVG 草稿两个文件；docs-rules.md 与 FILETREE 的「存量散件」清单两处引用同步收口。
+- **边界（明示）**：第三方而非两项目的名字保留（Sonner / MT 管理器 / JetChat / HugeIcons / highlight.js / Atom One / SillyTavern 等）；vendored 资产（mermaid 包、tailwind）与 ST 源码快照词表内的巧合字符串不动；HugeIcons 图标库自身包声明保留；vendored 上游词法器中的国家代码域假阳性保留；git 旧提交内容不回改。
+- **验证**：全仓 grep（两项目全部写法、哈希、包名、本地路径）自有内容 **0 命中**；`:app:compileDebugKotlin` + 已改模块 `compileDebugUnitTestKotlin` 绿；`:feature:chat` + `:feature:preset` + `:feature:worldbook` + `:feature:regex` 单测 + `:core:domain:test` 全绿。FILETREE 无结构增删（仅描述清洗 + 散件清单收口）。
+
 ## 2026-11-04 · 改：录音波形改单侧单线（用户真机裁定：对称镜像动态感减半）
 
 - **触发**：用户真机验收「语音识别的曲线图怎么还做成上下对称」——对称形态是我此前提的「声纹」选型，真机见光露馅：胶囊矮，镜像把起伏空间上下对半劈，每边只剩 ~1/4 高度，看着像「带子在晃」而非「活着的线」。
@@ -298,7 +309,7 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 ## 2026-11-02 · 甲案落地：流式 chrome「高度恒定律」——操作行/统计行同构占位 + 同帧换装（收尾底边零位移，根治 B<A 偏差）
 
 - **触发（用户报 + 拍板「甲」）**：主聊天页流式生成结束后，底部统计栏落点 B 有时比发送前手动拉底的 A 低。病根链：`AnimatedVisibility(visible=!streaming)` 把操作行+统计行流式期摘成 0 高 → 生成结束才长出 ~50dp（32 操作行 + 2 间距 + ~16 统计行），而 Pin 三源全被 `generating` 门关死 → 增量落在跟随停火之后 → 列表停旧 max、底边被推低（残差 >5dp 还亮回底 FAB）。「有时候」= 增量带变量（CollapseSlack 残余释放 + 200ms expand 逐帧展开时序 + 最终排版收口），两个空闲态之间抵消不掉。
-- **调研（三败上网线纪律，Clash 代理 + stackprinter/googlesource 通道）**：① androidx 源码实锤 `requestScrollToItem` 一次性语义（KDoc "only for the next remeasure"）+ 测量后锚点交还首可见项 key（LazyListScrollPosition）——「贴底」是滚动指令落地瞬的快照不是持续状态；② 谷歌官方 lists 文档最佳实践原文：「异步数据落地前后保持 item 尺寸一致 + 占位——有助维持滚动位置」（正中病灶）；③ 官方聊天样例 JetChat = reverseLayout 构造性贴底 + scrollToItem(0) + 56dp 阈值 FAB（结构级路线，既有否决记录维持，未采纳）；④ rikkahub「没有此问题」精确化：其动作行一帧插 ~36dp 同样落在停火后，但恒量在空闲态间互相抵消 + 其统计行在 loading 期就存在（usage 随末 chunk 落地）被跟随窗吸收；我方增量带变量抵消不掉 = 症状源。
+- **调研（三败上网线纪律，Clash 代理 + stackprinter/googlesource 通道）**：① androidx 源码实锤 `requestScrollToItem` 一次性语义（KDoc "only for the next remeasure"）+ 测量后锚点交还首可见项 key（LazyListScrollPosition）——「贴底」是滚动指令落地瞬的快照不是持续状态；② 谷歌官方 lists 文档最佳实践原文：「异步数据落地前后保持 item 尺寸一致 + 占位——有助维持滚动位置」（正中病灶）；③ 官方聊天样例 JetChat = reverseLayout 构造性贴底 + scrollToItem(0) + 56dp 阈值 FAB（结构级路线，既有否决记录维持，未采纳）；④ 同类 App「没有此问题」精确化：其动作行一帧插 ~36dp 同样落在停火后，但恒量在空闲态间互相抵消 + 其统计行在 loading 期就存在（usage 随末 chunk 落地）被跟随窗吸收；我方增量带变量抵消不掉 = 症状源。
 - **改了什么（甲-1 全量）**：`MessageBubble` 流式 chrome 段——`AnimatedVisibility(expand/shrink)` 整组离场 → **同构占位 + 同帧换装**：流式期 `MessageActionsPlaceholder`（新，MessageActions.kt：padding 8×2 + 图标槽 16 = 32dp，全 dp 不受字体缩放）+ `MessageStatsLinePlaceholder`（新，MessageStatsLine.kt：16dp 图标槽 + labelSmall **空文本**——同构禁写死 dp，行高随字体缩放同源）撑住终态行高；生成结束同帧换装真行，高度零增量。占位零内容零交互（空文本非假数据、无 clickable）。`ActionsRevealMillis` 与 expand 缓入退役（旧 enter 恰踩 §3.9-②「幕布式揭示」禁令的边——换装无高度动画反而更合规）。数据时序安全：generating 真相源 = kernel IDLE 晚于 persistReply 落库 ⇒ 换装时 usage/stats 必已到（落库不变量）。
 - **影响逻辑**：① 收尾底边零位移（footer 增量从源头归零）——B==A；② 回底 FAB 生成结束不再自现；③ B1（2026-10-14「首 chunk 不带 chrome ~70px」）**知情回退**——流式期气泡恒带 ~50dp 占位底座（恒定非跳变，观感代价 = 正文底边离输入框常态多 ~50dp）；④ CollapseSlack 残余释放（保顶/保底切换的物理必然，非本刀病灶）**不治**，留验收观察项——残量显著再立二期；⑤ 换装无高度动画，0px/帧天然满足 §3.9-③ 预算。
 - **验证**：`:feature:chat:compileDebugKotlin` + `:feature:chat:testDebugUnitTest` + `lineGate` 全绿（改动文件行数 242/213/230/272，均 300 硬限内）。**真机验收清单交用户**（见交付汇报）。
@@ -312,8 +323,8 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 
 ## 2026-11-02 · P9-2 附件单段式：选择即落真相目录（promote/pending 概念退役）
 
-- **`7620d2c7`**：用户比对 rikkahub（本地源码 D:\Mine\rikkahub）+ Google 官方文档后拍板单段式。选择/粘贴/相机一律直接落 `filesDir/upload`——没有暂存段、没有发送转正步骤：任何发送路径（UI/ADB/程序化）拿到的都是真路径，发送链路零特判（`promoteToUpload` 删除，−82 行）。
-- **决策依据**：Google 官方口径「cache 是一次性的——系统空间紧张随时清、读前要检查存在性、不应依赖系统清理」；待发附件是用户草稿内容不该住 cacheDir；rikkahub 同款单段式（选择即进 upload + 移除即删 + 受管孤儿清扫）。
+- **`7620d2c7`**：用户比对参考项目 + Google 官方文档后拍板单段式。选择/粘贴/相机一律直接落 `filesDir/upload`——没有暂存段、没有发送转正步骤：任何发送路径（UI/ADB/程序化）拿到的都是真路径，发送链路零特判（`promoteToUpload` 删除，−82 行）。
+- **决策依据**：Google 官方口径「cache 是一次性的——系统空间紧张随时清、读前要检查存在性、不应依赖系统清理」；待发附件是用户草稿内容不该住 cacheDir；业界同类做法即单段式（选择即进 upload + 移除即删 + 受管孤儿清扫）。
 - **退役清单**：`promoteToUpload`（发送闭包删调用）、`clearPending()`/`PendingDirName`（接口退役）、`cacheDir/pending` 概念；**保留**：移除即删（守卫改认 upload 目录，文件名毫秒+盐唯一不误伤）、`sweepOrphans` 差集清扫（启动 + 删消息/会话/助手，5 分钟年龄闸门保住编辑中的附件）。
 
 ## 2026-11-02 · P8-4：LLM 请求梯度重试（重试住 Agent 请求层，内核零感知）
@@ -596,13 +607,13 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 - **连带更新**：`design/docs/待办清单.md` 新增 **#63**（P0 三件：日志读口 / 事件面 / 工具作用域），指向本文；`FILETREE.md` 无变化（`design/临时/` 不在镜像档位）。与 `design/功能/Agent运行时/方案.md` 不冲突：本文 P0-1/P0-2 即那份方案 M2 的前置。
 - **2026-11-02 修订（用户指出「不是所有 harness 都这样」）**：原文把「与 dsh 的差距大小」直接当成「我们的优先级」，是混淆。新增 §7.0「P0 是什么意思」——先立**与 dsh 无关的三条判据**（兑现已投入 / 解锁后续 / 用户可感），并承认 dsh 的事件溯源/投影/profile-patch 只是它的路线选择（Claude Code、aider、Cline、Codex 都没有也长期在跑），跨 harness 必做的只有六件。按判据重排：**路线 A（harness 当内核）P0 = 日志读口 / 事件面 / 作用域；路线 B（产品优先）P0 只有 spill**（24K 截断 = 静默丢信息），日志与事件面降 P2；路线 C（最小维护）只做排障与安全面。§0 第 9 条、§7.1–§7.5 与台账 #63 同步改写。
 
-## 2026-11-01 · 滚动体感对齐：Compose 稳定性契约 + 段落记忆化 + 表格单槽位（对照 RikkaHub 取证）
+## 2026-11-01 · 滚动体感对齐：Compose 稳定性契约 + 段落记忆化 + 表格单槽位（对照业界实现取证）
 
-- **起因（用户）**：同机型上 RikkaHub 列表滚动/正文渲染体感更顺；原始症状「页面上方一张 Markdown 表格，上下滑动再回来会顿一下」。用户裁定两条优势保持不动——**跟随/取消处理**（我们强）、**缓存**（我们强）——其余按谷歌官方口径对齐。
+- **起因（用户）**：同机型上同类 App 列表滚动/正文渲染体感更顺；原始症状「页面上方一张 Markdown 表格，上下滑动再回来会顿一下」。用户裁定两条优势保持不动——**跟随/取消处理**（我们强）、**缓存**（我们强）——其余按谷歌官方口径对齐。
 - **取证（读两家源码对拍，未动 UI）**：差异收敛到三条**结构性单价**，都不是"技巧多少"，而是同一动作的代价：
-  ① **可跳过性**：RikkaHub 用官方 `stabilityConfigurationFiles`（其 `app/compose_compiler_config.conf`）把 `Conversation`/`MessageNode`/`UIMessage` 登记稳定 ⇒ 未变气泡按 `equals` 跳过；我们 `core:model` 是纯 Kotlin java-library（编译器无法跨模块推断）+ `List` 字段 ⇒ `ChatMessage` 判**不稳定**，强跳过退化 `===`，而 `MessageDisplayConfig` 又**每帧新建** ⇒ 列表级任何一次重组（流式 delta / 跟随态翻转 / 换肤）都把可见气泡全部穿透。
-  ② **文本单价**：它 `InlineText` 用 `remember(content, context, style, density, color)`；我们 `InlineParagraphText` **无 remember**（仓库自有实测：一窗 473 次重组 = 473 次重建）。
-  ③ **表格**：它 `DataTable` 同为两阶段 SubcomposeLayout，但**我们**用 `m1_*`/`m2_*` 两套 slotId ⇒ 每格**组合两遍**（SubcomposeLayout 的组合发生在 measure 相位内，全压进"表格滚回视口"那一帧）。
+  ① **可跳过性**：同类 App 用官方 `stabilityConfigurationFiles` 把消息模型登记稳定 ⇒ 未变气泡按 `equals` 跳过；我们 `core:model` 是纯 Kotlin java-library（编译器无法跨模块推断）+ `List` 字段 ⇒ `ChatMessage` 判**不稳定**，强跳过退化 `===`，而 `MessageDisplayConfig` 又**每帧新建** ⇒ 列表级任何一次重组（流式 delta / 跟随态翻转 / 换肤）都把可见气泡全部穿透。
+  ② **文本单价**：它行内文本用 `remember(content, context, style, density, color)`；我们 `InlineParagraphText` **无 remember**（仓库自有实测：一窗 473 次重组 = 473 次重建）。
+  ③ **表格**：它表格同为两阶段 SubcomposeLayout，但**我们**用 `m1_*`/`m2_*` 两套 slotId ⇒ 每格**组合两遍**（SubcomposeLayout 的组合发生在 measure 相位内，全压进"表格滚回视口"那一帧）。
 - **改动（6 件）**：
   1. 新增根 `compose_stability.conf` + `feature/chat/build.gradle.kts` 的 `composeCompiler { stabilityConfigurationFiles }`（登记 `ChatMessage`/`ChatMessagePart`/`TokenUsage`/`GenerationStats`/`MessageDisplayConfig`）。
   2. `MarkdownInline.kt` 拆分：文本构建 + 记忆化移入新件 `MarkdownParagraphText.kt`；记忆化**放在组合外**（`remember` 覆盖不到两个场景：表格两槽位是两个 Composition、LazyColumn 回收后滚回是新组合）——新增 `RichNodeIndex`（产物内节点身份序号表 + 单调世代，随 artifact 共存亡）与 `RichInlineCache`（`SynchronizedLruCache(256)`；键 = 世代 / 序号折叠 / 公式表 / htmlEnabled / TextStyle / 字色 / 3 个结构色 / 背景明度 / 测量器）⇒ 同产物同节点恒命中、重解析即换代失效；行内公式占位表与 AnnotatedString 同代一起入缓存。原文件只留 `Paragraph` 分段与分派（291 → 97 行）。
@@ -1143,7 +1154,7 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 
 ## 2026-10-31 · 会话删除收敛为功能层用例：删除即取消生成、墓碑挡迟到写、主库事务删子树、附属存储扇出
 
-- **触发**：用户暴力测试「生成中来删会话」——原实现只删库+清选中，不断 SSE、不取消 Job；收尾落库撞 FK，弹 `FOREIGN KEY constraint failed` 通知；memory/todo/schedule/skin 等会话级数据全残留。对照 rikkahub `ChatService.deleteConversation`（Service 用例 + 会话对象 cancel/join + 原地换空会话）后拍板照此收口。
+- **触发**：用户暴力测试「生成中来删会话」——原实现只删库+清选中，不断 SSE、不取消 Job；收尾落库撞 FK，弹 `FOREIGN KEY constraint failed` 通知；memory/todo/schedule/skin 等会话级数据全残留。对照业界同类做法（Service 用例 + 会话对象 cancel/join + 原地换空会话）后拍板照此收口。
 - **改动**：
   - 新增 `SessionDeletion`（feature/chat，Koin single，自带进程级 scope）：单删/多选删唯一入口，顺序 = 墓碑 → 按会话 cancel + join → 事务删主库 → 附属存储扇出 → 内存清场 → 当前选中回新聊天。
   - 新增 `SessionEviction`：删缓存/草稿/滚动位置；`ChatSessionManager` 加 `deletedSessions` 墓碑（切走不回存草稿、不触发沉淀）。
@@ -1534,12 +1545,12 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 
 ### 1. 二进制文件当文本渲染 ⇒ 主线程爆算卡死（用户报障：点进 `bin/arch` 卡住后闪退、无 Java 栈）
 - **根因**：`ContainerRootView.readText` 不判类型，`total <= 512K` 直接 `file.readText()` 把 **ELF** 当 UTF-8 读成超长乱码串；`WorkEnvFilePreviewSheet` 又把它塞进**单个 `Text`**（等宽 + `SelectionContainer` + `verticalScroll`）⇒ Compose 排版海量无换行字符，主线程爆算 ⇒ ANR/OOM 被系统杀掉，**没有异常栈**。
-- **rikkahub 对照**（实测 `WorkspaceDetailPage.kt:288-304`）：它按 `WorkspaceFileType` 分流，`OTHER` 一律 **导出到缓存 → FileProvider → `ACTION_VIEW` 交系统打开**，宿主从不渲染二进制。
-- **修法（对齐 rikkahub）**：
+- **参照口径**：按文件类型分流，`OTHER` 一律 **导出到缓存 → FileProvider → `ACTION_VIEW` 交系统打开**，宿主从不渲染二进制。
+- **修法**：
   1. `ContainerRootView.readText` 开头加 `looksBinary()`（读头 8KB，**出现 NUL 即判二进制**；ELF 首页命中，纯文本含中文/CRLF 不会误判）⇒ 回 `WorkEnvFileText(binary = true, text = "")`，**不产出文本**。
   2. 新增 `ContainerRootView.exportTo(relPath, dest)` 原样字节复制（不解码）；`WorkEnvFileRepository.exportTo` 接口 + 实现 + 两份测试 fake 同步。
   3. `WorkEnvDetailViewModel.onEntryClick` 分流：二进制 ⇒ 发 `pendingOpenFile`（relPath + 名）事件，不做 `readText` 渲染。
-  4. `WorkEnvDetailScreen` 消费事件：导出到 `cacheDir/workenv_open/` → `FileProvider.getUriForFile` → `ACTION_VIEW` + `FLAG_GRANT_READ_URI_PERMISSION` → `createChooser`；无 App 可处理时**给可读提示**（rikkahub 是静默 `runCatching`，这里补回音）。**FileProvider/`file_paths.xml` 早已存在，未新增任何 XML**。
+  4. `WorkEnvDetailScreen` 消费事件：导出到 `cacheDir/workenv_open/` → `FileProvider.getUriForFile` → `ACTION_VIEW` + `FLAG_GRANT_READ_URI_PERMISSION` → `createChooser`；无 App 可处理时**给可读提示**（同类实现是静默 `runCatching`，这里补回音）。**FileProvider/`file_paths.xml` 早已存在，未新增任何 XML**。
   5. 兜底：预览弹层 `Text` 加 `PREVIEW_RENDER_MAX_CHARS = 200_000` **渲染硬截断**，超限显示「仅显示前 N 个字符」——任何漏网长串都不会再拖死主线程。
 - **顺带**：`WorkEnvDetailUiState` 新增 `PendingOpenFile` / `WorkEnvPreview.binary`。
 
@@ -1576,7 +1587,7 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 ## 2026-10-29 · 新增「滚动回弹」开关（默认关，全局一闸）（不出包）
 
 - **用户裁定**：①「感觉太弹了」；②开关放**外观 → 效果**分区（该区已有头像涌动/消息动画/毛玻璃，同属视觉手感）；③**默认关闭**。
-- **实现（全局一闸，主题层注入）**：`MineChatTheme` 新增 `scrollBounce: Boolean = false`，内部 `CompositionLocalProvider(LocalOverscrollFactory provides if (scrollBounce) LocalOverscrollFactory.current else null)`——**关 = 提供 null factory**（Compose 语义 = 不装任何 overscroll 效果）⇒ 全局所有 `LazyColumn`/`verticalScroll` 变**硬边界**：滚到头到哪停哪、无拉伸光效、无回弹。**与 rikkahub 同款做法**（它 `Theme.kt:105` 就是 `LocalOverscrollFactory provides null`）。
+- **实现（全局一闸，主题层注入）**：`MineChatTheme` 新增 `scrollBounce: Boolean = false`，内部 `CompositionLocalProvider(LocalOverscrollFactory provides if (scrollBounce) LocalOverscrollFactory.current else null)`——**关 = 提供 null factory**（Compose 语义 = 不装任何 overscroll 效果）⇒ 全局所有 `LazyColumn`/`verticalScroll` 变**硬边界**：滚到头到哪停哪、无拉伸光效、无回弹。**业界同类同款做法**（`LocalOverscrollFactory provides null`）。
 - **接线链（5 层）**：`EffectSettings` +`scrollBounce: Boolean = false` → `SettingsDataStore`（key `scroll_bounce` + `setScrollBounce`）→ `EffectMirror`（首帧即真值、不闪）→ `SettingsRepository` 接口/实现 → `SettingsViewModel.onScrollBounceToggle`（只写仓库、真值经流回流，与其它动效开关同款）+ `SettingsUiState.scrollBounce` → `MainActivity` 读 `effectSettings` 传 `MineChatTheme(scrollBounce=...)`。
 - **UI**：外观 → 效果分区新增「**滚动回弹**」开关（副标题「关闭 = 滚到头是硬边界，不弹；开启 = 有弹性回弹与拉伸光效」）。
 - **测试**：新增 `滚动回弹开关只写仓库不本地改state`（断言 toggle 落库）；`SettingsViewModelTest` 的 fake 补 `setScrollBounce` + 记账字段。
@@ -1703,7 +1714,7 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 - **验证（不出包）**：`:core:workenv:testDebugUnitTest` 绿、`:feature:workenv:testDebugUnitTest` 绿（VM 用例改断言「弹窗预填官方链接 + 自定义链接透传」）、`:app:compileDebugKotlin` 绿、`lineGate` 硬门绿。**未 assemble / 未装机**。
 ## 2026-10-29 · 工作区容器 1:1 落地（推倒容器层：一个工作区就是一个容器）+ 配置页签改纯安装形态（不出包）
 
-- **触发（用户二次裁定，推翻当轮早先实现）**：「容器层 UI 还没删吗？现在是一个工作区就是一个容器。你自己看 RKK……它不需要绑定的区，它直接是安装容器。」——裁定本产品形态 = rikkahub：**工作区详情只有「安装容器」，没有绑定/选择**；容器列表页、容器信息页、登记表、绑定选择器全部不该存在。
+- **触发（用户二次裁定，推翻当轮早先实现）**：「容器层 UI 还没删吗？现在是一个工作区就是一个容器。你自己看参考项目……它不需要绑定的区，它直接是安装容器。」——裁定本产品形态：**工作区详情只有「安装容器」，没有绑定/选择**；容器列表页、容器信息页、登记表、绑定选择器全部不该存在。
 - **删除（10 个文件 + 2 条路由 + 2 个 DI 注册）**：`LinuxEnvScreen` / `LinuxEnvViewModel` / `LinuxEnvUiState` / `ContainerDetailScreen` / `ContainerDetailViewModel` / `ContainerDetailUiState` / `component/ContainerRow` / `component/ContainerDialogs` / `component/ContainerDetailCard` / `component/ContainerDetailActions`；`core:workenv` 的 `ContainerRegistry`；两条测试（`LinuxEnvViewModelTest` / `ContainerDetailViewModelTest`）+ `ContainerRegistryTest`；`WorkEnvLinuxRoute` / `WorkEnvContainerRoute` 与 app 导航两条 entry；feature DI 两行注册；`WorkEnvScreen` 顶栏「容器」图标入口。
 - **核心改 env-keyed（1:1 归位）**：`RootfsDoctor` → `envRootfsDir/envRootTree/check(envDir)`（`imageDir/rootTree/rootfsDir` 退役）；`RootfsInstaller` → 安装/状态流/互斥/失败流全按 **envId**，落点 `envs/<id>/rootfs/`，`rootTreePath(envId)` 供路径展示；`ShellExecutor` → 本区 rootfs + **会话键 = envId**（去 imageId 段）+ 未装提示指向「配置 → 安装容器」；`WorkEnvStore` 删 `setRootfsId`（`delete` 级联删 rootfs，同生共死）；`WorkEnvMeta` 删 `rootfsId` 字段（旧 meta 静默忽略）；`RootfsMeta` +`displayName` 落盘（登记表退役后唯一展示名来源）。
 - **接口重写**：`LinuxEnvRepository` 从「全局容器货架」改「**工作区容器**」——`install/startInstall/status/installFailures/reinstall/uninstall/imageInfo/statusOf(envId)/containerPath(envId)`；登记面（`containers`/`addContainer`/`removeContainer`）与 `containerState` 全撤。
@@ -1714,7 +1725,7 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 
 ## 2026-10-29 · 工作区详情新增「配置」页签（容器状态 + 绑定路径胶囊）+ sha256 全面停校验 + M4 1:1 方案立项 + 出包 20261029-19-37
 
-- **触发（用户两条令）**：①「容器和工作环境应该是 1:1，同生共死，不应该被随意改变」——裁定方向，参照 rikkahub「创建工作区即下载 rootfs，删除一起删」；②「详情页第一个栏目改成『配置』：顶部容器有/没有，下面『绑定容器』区（标题+副标题+胶囊=容器在手机上的路径，从根目录起写），而且不用校验 sha256」。
+- **触发（用户两条令）**：①「容器和工作环境应该是 1:1，同生共死，不应该被随意改变」——裁定方向：创建工作区即下载 rootfs，删除一起删；②「详情页第一个栏目改成『配置』：顶部容器有/没有，下面『绑定容器』区（标题+副标题+胶囊=容器在手机上的路径，从根目录起写），而且不用校验 sha256」。
 - **①「配置」页签（本轮落地）**：`WorkEnvConfigTab`（新，~150 行）＝ 容器**二值状态**（`Installed` =「有」；未装/装中/损坏一律「没有」）+「绑定容器」区（标题 + 副标题＝容器名/跟随默认/悬空报错 + **胶囊＝落盘绝对路径，从手机根目录起写**）+ 点按整区弹既有 `ContainerBindDialog`。详情骨架页签序改 **配置 / 文件 / 设置**（`WorkEnvDetailContent`），顶栏「+」导入钮跟随文件页签（`tab == 1`）；设置页「能力档案」内的 rootfs 绑定行**迁出**（避免两处重复）。
 - **②sha256 全面停校验**：`RootfsInstaller.downloadVerified` 删除比对分支（首个可用源即收，实算 sha 仍记 meta 排查用）、`verified` 恒 `false`；添加弹窗删除 sha256 输入框 + 未验警示文案；`LinuxEnvUiState.addSha256` / `onAddSha256Change` / `LinuxEnvScreen` 传参链整体拆除，三条 strings（`add_sha_label` / `add_warning` / `add_verify_note`）+ `workenv_cap_rootfs_bind` 一并删除。**哈希铁律自 M3 起的「可选」口径到此整体作废**。
 - **③数据面新增**：`LinuxEnvRepository` +`containerState(imageId)`（五态现取，`''`=默认解析）/`containerPath(imageId)`（绝对路径）；`RootfsInstaller` +`rootTreePath(imageId)`；`WorkEnvDetailUiState` +`rootfsPath` / `boundContainer` / `boundContainerState` / `containerReady`；VM 在 load 与改绑后现取刷新。
@@ -1752,7 +1763,7 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 
 ## 2026-10-29 · 思考框自动闭合改为「顶边钉死、只从底部向上收」（顶边零位移）+ 出包 20261029-17-40
 
-- **触发（用户三轮定性）**：流式生成期思考框闭合时「框的顶部往下移、底部不动」，历史整体下移，观感像「窗口在弹动」。用户令：**顶部不允许动，只能从底往上闭合**。前两轮我按「rikkahub 配方差异」解释（内容逐帧裁剪 vs 一帧抽走 + 空盒补间；逐 chunk 钉底 vs 条件钉底），用户明确否定——不是配方问题。
+- **触发（用户三轮定性）**：流式生成期思考框闭合时「框的顶部往下移、底部不动」，历史整体下移，观感像「窗口在弹动」。用户令：**顶部不允许动，只能从底往上闭合**。前两轮我按「配方差异」解释（内容逐帧裁剪 vs 一帧抽走 + 空盒补间；逐 chunk 钉底 vs 条件钉底），用户明确否定——不是配方问题。
 - **病根（与 Pin 无关，库自己做的）**：列表底锚语义下，思考框闭合使末条气泡变矮 δ；LazyList 测量端把 `scrollPosition` **夹回新的 max**（`LazyListMeasureKt` clamp 分支）⇒ 内容整体下挪 δ ⇒ 框顶连同上方全部历史下沉。故**「停火 Pin」挡不住**（我先做了 Pin 停火 + 缺口闸，推演后自认无效并整体撤回）。
 - **修法（唯一正解 = 总高不缩）**：新增 `CollapseSlack`（`feature:chat/message/`）+ `Modifier.bubbleHeightFloor`——思考框自动闭合那拍把末条气泡的**报告高度冻结在闭合前值**（`max(内容高, 下限)`，在**同一次测量**内比较，零滞后）；多出的那段**透明留在气泡底部**，被后续流式正文长回来原价赎回（内容高过下限后 `max` 自然取内容高 = 下限物理失效，无定时器）。列表侧生成结束后用 200ms 缓收释放残留下限（瞬裁 = 又一次下沉，守 §3.9）。
 - **改动**：`message/CollapseSlack.kt`（新，含高度下限修饰符）；`ListAnchor` 加 `collapseIntent()` / `reportBubbleHeight()`；`ReasoningStep` 自动闭合那拍**先上报后翻状态**（顺序不可倒，意图须赶在收起测量之前）；`MessageBubble` 加 `heightFloorPx` + `onMeasuredHeight`（上报点挂在保底**内侧**——挂外侧会把撑高的值读成内容高 = 保底自激永不赎回）；`MessageList` 接保底器 + 生成结束缓收释放。
@@ -1965,14 +1976,14 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 - **装机自检（机器侧允许项）**：`am start` 成功、进程存活（PID 30277，启动后 20s+ 仍在）、`logcat -b crash` **无 `com.mine.minechat` 记录**（缓冲内唯一 FATAL 是 11:14 的 `com.heytap.cloud`，与本包无关）。
 - **真机走查归用户**（UI 归用户）：三条 = ① 富内容激活层右上角新图标；② 更多面板整块 + 删除行红色；③ 抽屉删底部会话的淡出 + 上移。
 
-## 2026-10-28 · 抽屉删会话补「列表项动画」：三种 item 挂 `Modifier.animateItem()`（对齐 rikkahub）
+## 2026-10-28 · 抽屉删会话补「列表项动画」：三种 item 挂 `Modifier.animateItem()`
 
-- **用户报**：删掉一条会话（尤其在底部时）下方行**瞬间下沉**；对比 `D:\Mine\rikkahub` 是「被删行原地淡出 + 其余行平滑上移」。
-- **对拍结论（rikkahub 侧）**：它**没有自研动画、也没有延时**——`ConversationList.kt` 里日期头 / 置顶头 / 会话行**三种 item 全挂** `Modifier.animateItem()`（foundation 原生三方通道：position spring / fadeOut / fadeIn），配合 `itemKey` 的稳定 key（会话 id、日期头合成 key）成立。数据链与我们同构（repo 删 → 列表流重发 → Lazy diff），差别只在 UI 层这一个 modifier。
+- **用户报**：删掉一条会话（尤其在底部时）下方行**瞬间下沉**；对比同类 App 是「被删行原地淡出 + 其余行平滑上移」。
+- **对拍结论（同类 App 侧）**：它**没有自研动画、也没有延时**——列表里日期头 / 置顶头 / 会话行**三种 item 全挂** `Modifier.animateItem()`（foundation 原生三方通道：position spring / fadeOut / fadeIn），配合 `itemKey` 的稳定 key（会话 id、日期头合成 key）成立。数据链与我们同构（repo 删 → 列表流重发 → Lazy diff），差别只在 UI 层这一个 modifier。
 - **本仓根因**：`SessionDrawerList` 的 `items()` 有 key、有 contentType、有 `spacedBy`，**但三个分支一个 modifier 都没挂**（全仓 `animateItem` 零命中）⇒ 删行单帧消失、下方行单帧跳到终值。
 - **改法（3 文件，零行为变更）**：① `SessionDrawerList` 三个分支各挂 `Modifier.animateItem()`；② `DrawerSessionRow` / `PinnedSectionHeader` / `DateSectionHeader`（含私有 `SectionHeader`）各加一个默认 `Modifier = Modifier` 形参并落到**根节点**——`DrawerSessionRow` 的 modifier 必须落在**整行根 `Box`**（不是内层 Row，否则淡出只罩文字条、菜单锚点层留在原位）；③ `DrawerSessionItemRow` 同款加参透传。
 - **已知且正确的副作用**：挂上动画后行真正 dispose 延后到淡出结束 ⇒ `DrawerSessionRow` 的「幽灵菜单守卫」(`DisposableEffect`) 随之晚一个动画时长触发；菜单仍随行一起消失，只是跟着淡出走。已在两处 KDoc/FILETREE 写明，防后人误判为回归。
-- **未做（刻意）**：不加 `removalSpec`/`placementSpec` 定制——先用 foundation 默认 spring（与 rikkahub 同款默认值），观感待用户真机裁定再调；不动滚动记忆、抽屉开合、删除数据链。
+- **未做（刻意）**：不加 `removalSpec`/`placementSpec` 定制——先用 foundation 默认 spring（业界同款默认值），观感待用户真机裁定再调；不动滚动记忆、抽屉开合、删除数据链。
 - **验证**：`:feature:chat:compileDebugKotlin` / `:app:compileDebugKotlin` 绿；`lineGate` 硬门通过（`SessionDrawerList` 236 行 / `DrawerSessionRow` 204 行）。**未出包未装机**——UI 归用户验收。
 - **文档**：FILETREE 两条（列表骨架补动画说明 + 行文件补「动画槽落根节点 / 守卫延后」契约）。
 
@@ -2328,9 +2339,9 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 - **验证**：`:app:compileDebugKotlin` + chat/tools 单测 + `lineGate` 硬门全绿（`AppNavHost` 一度 304>300，注入 lambda 压回单行）；release 出包 `minechat-release-20261026-17-54.apk` 已 `adb install -r` 覆盖装机（**数据保留**，`lastUpdateTime=17:56:18`）。回滚点 tag `rollback/before-session-tools-sheet-20261026`。
 - **文档**：`design/docs/配置面板实现.md` 增 §5.5；FILETREE 同步（+`ToolsDetailPage.kt` / +`SessionToolsBodies.kt` / −`ToolsChooserDialog` / −会话工具路由）。UI 观感待用户验收（不自行检查界面）。
 
-## 2026-10-26 · 提示条改「全局单宿主」（对拍 rikkahub Toaster：参照系 = 窗口 + safeDrawing inset 自适应 + 顶部恒定位）
+## 2026-10-26 · 提示条改「全局单宿主」（对拍同类 App 提示条宿主：参照系 = 窗口 + safeDrawing inset 自适应 + 顶部恒定位）
 
-- **触发**：用户问「弹窗位置现在是怎么算的？主页面以什么为相对位置，绝对还是相对？其他页面呢」，随后指定参照 `D:\Mine\rikkahub` 问其口径。查证 rikkahub = 全 App 唯一 `Toaster` 挂在 `AppRoutes` 根 Box 的 `NavDisplay` 之后（`Modifier.align(TopCenter)` + `windowInsetsPadding(safeDrawing.only(Top+Horizontal))` + `padding(16/8)` + `widthIn(max=480)`），参照系是**窗口**而非页面；我方现状是三种参照系并存（chat 内容 Box 顶部 overlay 常量推算 / 列表页 Scaffold snackbarHost 槽 / 弹层内自挂），用户拍板重写。
+- **触发**：用户问「弹窗位置现在是怎么算的？主页面以什么为相对位置，绝对还是相对？其他页面呢」，随后指定参照参考项目问其口径。查证参照口径 = 全 App 唯一提示条宿主挂在 `AppRoutes` 根 Box 的 `NavDisplay` 之后（`Modifier.align(TopCenter)` + `windowInsetsPadding(safeDrawing.only(Top+Horizontal))` + `padding(16/8)` + `widthIn(max=480)`），参照系是**窗口**而非页面；我方现状是三种参照系并存（chat 内容 Box 顶部 overlay 常量推算 / 列表页 Scaffold snackbarHost 槽 / 弹层内自挂），用户拍板重写。
 - **改动 · 通道**：`AppSnackbar.kt` 新增 `LocalAppSnackbarState`（`staticCompositionLocalOf<AppSnackbarState?>`），`rememberAppSnackbarState()` 改为「全局态优先，无根层时 remember 本地态」——**页面调用点签名零改动**，但拿到的已是同一份全局态（@Preview 仍自洽）。
 - **改动 · 宿主**：新增 `app/navigation/AppSnackbarRoot.kt`（provide 唯一 state + 在内容之后挂唯一 `AppSnackbarHost`），`MainActivity.setContent` 内包住「崩溃兜底页 / AppNavHost」两支；`AppSnackbarHost` 在 `Top` 放置时自带 `windowInsetsPadding(safeDrawing.only(Top + Horizontal))`（读系统实值，**不再靠常量推算状态栏/顶栏**），`Bottom` 只留给独立窗口层自挂（不重复避让）。
 - **改动 · 清理**：删掉 20 处页面级宿主与槽——`SettingsPage`/`SettingsTabsPage` 的 `snackbarHost` 形参整条删除；`ChatScaffoldContent` 的顶部 overlay 宿主 + `snackbarState` 形参 + `LocalSnackbarState` provide 全部拆除（`ChatScreen` 不再向下传态）；`message/LocalSnackbarState.kt` **删除**（`MarkdownCodeBlock`/`ToolDiffBlock` 改直读 `rememberAppSnackbarState()`）；worldbook/assistant/regex/preset/provider/memory/workenv/logcat/datamanage 各页删槽、删形参与转发、KDoc 旧措辞改写；`CrashFallbackScreen` 去掉「仅为托宿主」的单子 Box。**功能修正（防静默）**：ProviderDetail/Memory/SessionMemory/AssistantMemory/DataManage 五处原为 `remember { AppSnackbarState() }` 层内私有态，宿主迁走后会无人渲染 ⇒ 一律改 `rememberAppSnackbarState()`。
@@ -3076,7 +3087,7 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 
 ## 2026-10-22 · 提示词模式路由·B4：内置默认预设——播种 + 删除防线
 
-- **改了什么**：`BootstrapService` 新增 `seedBuiltinPreset`（幂等；**每次启动都查**——内置行被绕防线误删时开机自愈一次，它是 PRESET 兜底的结构前提）：内容源 = `DefaultPresetFactory.create()`（MR 12 项 DEFAULT_ORDER、8 marker 槽位、main/enhanceDefinitions 固定引导词——回流兜底铲除后的"死代码"就此**转正为播种数据源**，消费路径仍零引用）换 id `BUILTIN_PRESET_ID` 入库、名"内置默认预设"；构造器加 `PresetRepository`、Koin 装配同步。`PresetRepositoryImpl.delete` 对内置 id **抛可读错误**（`check` = 仓储层第二道防线；UI 灰显是第一道，B5）。
+- **改了什么**：`BootstrapService` 新增 `seedBuiltinPreset`（幂等；**每次启动都查**——内置行被绕防线误删时开机自愈一次，它是 PRESET 兜底的结构前提）：内容源 = `DefaultPresetFactory.create()`（12 项 DEFAULT_ORDER、8 marker 槽位、main/enhanceDefinitions 固定引导词——回流兜底铲除后的"死代码"就此**转正为播种数据源**，消费路径仍零引用）换 id `BUILTIN_PRESET_ID` 入库、名"内置默认预设"；构造器加 `PresetRepository`、Koin 装配同步。`PresetRepositoryImpl.delete` 对内置 id **抛可读错误**（`check` = 仓储层第二道防线；UI 灰显是第一道，B5）。
 - **影响什么逻辑**：PRESET 模式从此开箱即用——`builtin_default` 恒在（播种自愈 + 删除防线），resolver 链底永不悬空；**内置内容变更 = 对拍基准变更**（改它须同批重录 golden + 记 ChangeLogs）。
 - **验证**：`:core:repository:test` + `:app:assembleDebug` + `lineGate` 全绿；⚠ 本防线无 JVM 测试源集覆盖（core:repository 测试 = 纯映射面、无 Room 基建），删除拒绝的实测归 B6 装机真机（预设库对内置项点删除应报错不崩）。未出包。
 - **连带**：FILETREE 三节点（BootstrapService / DefaultPresetFactory / PresetRepositoryImpl）。
@@ -3426,7 +3437,7 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 ## 2026-10-21 · 输入框失焦描边归 outline 槽：修 Claude 主题下描边与弹窗底近同色不可见
 
 - **改了什么**：① `editorFieldColors()` 失焦/失能描边 `outlineVariant` → **`outline`**；② `CursorFollowTextField` colors 默认参数 `OutlinedTextFieldDefaults.colors()` → `editorFieldColors()`（8 处直调点口径归一）。两文件各一处，KDoc 同步。
-- **影响什么逻辑**：病根 = 旧实现失焦描边误用 outlineVariant（浅一档），KDoc 自述「对齐 M3 出厂」名实不符——Claude 主题下 `#E5E1D6` 对弹窗底 `#EDEAE0` 明度差 ~3%（暗 `#3A372F` vs `#343230` 近同色），失焦输入框描边近乎隐形、识别度靠聚焦态 primary 独撑（用户实报）。归 `outline` 后 = 真·M3 出厂 = rikkahub 全线裸出厂同款（其 Claude 主题色值与我们逐字节同、输入框可见即此机理）；全 App 失焦描边统一一档（此前 editorFieldColors 系与裸出厂系两档深浅并存）。**品牌蓝失焦描边随之从 C4C6D0 变深灰 757780**（= M3 标准形态）；聚焦态零变化。
+- **影响什么逻辑**：病根 = 旧实现失焦描边误用 outlineVariant（浅一档），KDoc 自述「对齐 M3 出厂」名实不符——Claude 主题下 `#E5E1D6` 对弹窗底 `#EDEAE0` 明度差 ~3%（暗 `#3A372F` vs `#343230` 近同色），失焦输入框描边近乎隐形、识别度靠聚焦态 primary 独撑（用户实报）。归 `outline` 后 = 真·M3 出厂 = 业界全线裸出厂同款（Claude 主题下输入框可见即此机理）；全 App 失焦描边统一一档（此前 editorFieldColors 系与裸出厂系两档深浅并存）。**品牌蓝失焦描边随之从 C4C6D0 变深灰 757780**（= M3 标准形态）；聚焦态零变化。
 - **验证**：`:app:compileDebugKotlin` + `:core:designsystem:testDebugUnitTest` 绿（不出包——用户令；真机目验归用户：亮/暗两态各看失焦输入框描边识别度）。
 - **连带**：FILETREE 两条目（EditorFields/CursorFollowTextField）同步；主题常量零改动（BrandPreset/ClaudePreset 未触碰）。
 
@@ -3470,8 +3481,8 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 
 ## 2026-10-20 · 开场白播种域规则下沉：core:domain/greeting 新包（GreetingSeeder 用例 + GreetingPreview 值对象，项 8 终章）
 
-- **改了什么**：按队列项 8（膨胀/非标分析定档，用户拍板「按最建议的方式」= 域用例 + 值对象半步）拆 ChatGreetingSeeder 三层职责——**规则裁决下沉**：新包 `core/domain/.../greeting/` 两个文件，`GreetingSeeder.kt`（81 行，settingsRepo + messageRepo 双依赖）= 候选裁决（主开场白空 → 整组不播，备用非空也不播，对齐 MR；档案只在候选非空后取，无开场白助手零 DataStore 读）+ 逐条独立宏解析（Default 纯 CPU，条内 setvar 不跨条污染；{{user}}/{{persona}} ← 档案经 AssistantCardMapper.macroContextOf，对齐 PromptBuilder 第 3 步）+ `persistPending` 守卫落库（hasAnyMessage 旧会话拒播**先行**、错配按目标助手现场重解析、seedGreeting 返回选中版本行 id、selectedIndex 落库前钳界）；`GreetingPreview.kt`（32 行）= 预览态不可变值对象（版本文本 + 当前位，swiped 边界钳 / edited 只改当前位返回新实例）。**feature 侧留编排**：ChatGreetingSeeder 285→240 行——texts/index 两字段并为 preview 值对象、宏解析三私有函数删除、persistPending 收成「快路径判定 + 域委派 + clearPending」三行骨架；**公开 API 全不变**（isVirtual/isPendingFor/onSessionChanged/refreshForNewChat/persistPending/swipeIfVirtual/editIfVirtual/dismissIfVirtual 签名原样，ChatGenerationHost/SessionManager/Writer/Regenerator 零改动面）；构造点唯一（Host 内联 GreetingSeeder(settingsRepo, messageRepo)）。
-- **影响什么逻辑**：零行为变化（对齐 MR 语义与「铁律只影响新建会话」三道闸原样）——播种时点不变（懒播种两段式）、守卫顺序原样（空检先于错配重解析，省一次宏解析；测试钉死）、快路径原样（无待发不读库不解析，测试钉死 profile 取次 = 0）、宏解析语义原样（同 resolver 同上下文映射唯一出处）。两处经论证的等价差异并披露：① 错配重解析后无开场白的路径原版不清 pending（只回 null），现统一 clearPending——该路径上 pending 已空、builtFor 归位仅瞬态不可观察，清场后状态收敛同值且 rebuildToken++ 反而多杀一条在飞重建（更稳）；② 原错配分支的 builtAt 中间赋值不落任何可观察面（落库 createdAt 本就现场取时）随下沉移除。
+- **改了什么**：按队列项 8（膨胀/非标分析定档，用户拍板「按最建议的方式」= 域用例 + 值对象半步）拆 ChatGreetingSeeder 三层职责——**规则裁决下沉**：新包 `core/domain/.../greeting/` 两个文件，`GreetingSeeder.kt`（81 行，settingsRepo + messageRepo 双依赖）= 候选裁决（主开场白空 → 整组不播，备用非空也不播；档案只在候选非空后取，无开场白助手零 DataStore 读）+ 逐条独立宏解析（Default 纯 CPU，条内 setvar 不跨条污染；{{user}}/{{persona}} ← 档案经 AssistantCardMapper.macroContextOf，对齐 PromptBuilder 第 3 步）+ `persistPending` 守卫落库（hasAnyMessage 旧会话拒播**先行**、错配按目标助手现场重解析、seedGreeting 返回选中版本行 id、selectedIndex 落库前钳界）；`GreetingPreview.kt`（32 行）= 预览态不可变值对象（版本文本 + 当前位，swiped 边界钳 / edited 只改当前位返回新实例）。**feature 侧留编排**：ChatGreetingSeeder 285→240 行——texts/index 两字段并为 preview 值对象、宏解析三私有函数删除、persistPending 收成「快路径判定 + 域委派 + clearPending」三行骨架；**公开 API 全不变**（isVirtual/isPendingFor/onSessionChanged/refreshForNewChat/persistPending/swipeIfVirtual/editIfVirtual/dismissIfVirtual 签名原样，ChatGenerationHost/SessionManager/Writer/Regenerator 零改动面）；构造点唯一（Host 内联 GreetingSeeder(settingsRepo, messageRepo)）。
+- **影响什么逻辑**：零行为变化（语义与「铁律只影响新建会话」三道闸原样）——播种时点不变（懒播种两段式）、守卫顺序原样（空检先于错配重解析，省一次宏解析；测试钉死）、快路径原样（无待发不读库不解析，测试钉死 profile 取次 = 0）、宏解析语义原样（同 resolver 同上下文映射唯一出处）。两处经论证的等价差异并披露：① 错配重解析后无开场白的路径原版不清 pending（只回 null），现统一 clearPending——该路径上 pending 已空、builtFor 归位仅瞬态不可观察，清场后状态收敛同值且 rebuildToken++ 反而多杀一条在飞重建（更稳）；② 原错配分支的 builtAt 中间赋值不落任何可观察面（落库 createdAt 本就现场取时）随下沉移除。
 - **验证**：:core:domain:test 440 项 0 失败（+12：GreetingSeederTest 8 例——主空整组不播（备用非空也不播 + 无候选不取档案）/{{user}} 档案宏替换/setvar 不跨条污染/旧会话拒播不落库/守卫先于错配重解析/正常播种返回选中行 id 且越界钳末位/错配重解析落新助手/重解析后无开场白拒播；GreetingPreviewTest 4 例——切换钳边界/编辑只改当前位/空实例原样/current 越界防御）；:feature:chat:testDebugUnitTest 288 项 0 失败（不变：feature 侧行为未动，仅内部重组）；:app:compileDebugKotlin 过；lineGate 硬门过（ChatGreetingSeeder 240 / GreetingSeeder 81 / GreetingPreview 32 / Host +1 import 恰 300 贴线）。
 - **连带**：FILETREE——feature:chat ChatGreetingSeeder 条目改写为「feature 侧半段」口径 + core:domain 主树/测试树各增 greeting/ 段（顺带修正 AssistantDeletion.kt 树形笔误 3 杠→4 杠）；architecture.md §3 职责表 + §4 包结构补 greeting/；成品文档 性能技术实现.md 两处行号引用随行号漂移重标（rebuildToken :59/:106/:114/:238 → :65/:108/:123/:227；宏解析 Default 指引改指 core:domain GreetingSeeder.kt:45——该文档旧行号本已漂移，借此对齐真值）；其余成品文档命中均为行为描述或台账（类名/机制仍住原类），免修。测试 fake 注：SettingsRepository 全量成员（仅 userProfile 冷流计数实现，其余 TODO() 触达即抛）首次落 core:domain 测试，后续涉及档案的消费可复用。
 
@@ -3653,7 +3664,7 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 
 ## 2026-10-19 · 记忆 M1 开工：方案拍板 + 地基三件（T1/T2/T4：新模块 core:memory + domain 两接口 + 内容护栏）
 
-- **拍板**：用户通过记忆方案 v1（D1–D12 原案，含两点澄清问答：存储 = DB 行内 markdown 非磁盘 .md 文件；rikkahub 转换考据 = c9a159a5 便签行→文件语义、物理层始终 Room）。
+- **拍板**：用户通过记忆方案 v1（D1–D12 原案，含两点澄清问答：存储 = DB 行内 markdown 非磁盘 .md 文件；参考项目转换考据 = 便签行→文件语义、物理层始终 Room）。
 - **落地**（零主库触碰，M1 不 bump v31）：① `core:memory` 新模块（第 13 个 core，settings.gradle 登记）：build.gradle（knowledge 模板）+ 三实体（memory_file 复合主键 scope+path / memory_scene 锚版本链 / memory_progress **消息 id 锚**——树天然分支安全，regenerate/fork 免特判）+ 三 DAO + MemoryDatabase（独立桶 memory.db version=1 destructive 预览期口径）；② core:model `Memory.kt`（MemoryScopeType/MemoryScope/MemoryFile 含 version=SHA-256 前 12 hex + MAX_BYTES=48K 唯一权威住 model/MemorySceneCard/MemoryWriteResult 三态/MemoryDreamRun/Status）+ domain `MEMORY_TOOL_ID` + `MemoryRepository` 接口（content 层写四口 + 字段层 UI 直写 + 卡三口，仓库接口第 18 个）+ `dream/MemoryDreamScheduler` 接口（五触发口）；③ `MemoryContentGuard`（身份证 18 位加权校验码/银行卡 Luhn/SSN 硬拦，校验码验证防误杀）+ 单测 8 例。
 - **验证**：`:core:memory` / `:core:domain` / `:core:model` 编译全绿 + `:core:memory:testDebugUnitTest` BUILD SUCCESSFUL（护栏 8 例）。
 - **登记**：FILETREE 六处同步（core:memory 模块节点 / model Memory.kt / domain repository/dream/tool 三行 / settings 13 core）；方案 §6 实施记录 + 分家台账 T1/T2/T4 勾销；全局台账 #46 转「施工中」。architecture.md 计数修订（core 13/接口 18/feature 16）按方案 T9 统一落。
@@ -3661,7 +3672,7 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 
 ## 2026-10-19 · 记忆功能立项：方案成稿（v1 六节，待拍板，零源码改动）
 
-- **背景**：用户要求完整记忆方案（两种记忆：只记用户输入的用户记忆 + 含 AI 输出的会话进度记忆；存储形式 Room vs 文件；分层与调用方式）。通读参照系 rikkahub `Memory*` 全链路（调度器/整理器/工具/仓库/护栏/prompt 纪律）后成稿。
+- **背景**：用户要求完整记忆方案（两种记忆：只记用户输入的用户记忆 + 含 AI 输出的会话进度记忆；存储形式 Room vs 文件；分层与调用方式）。通读业界同类记忆实现全链路（调度器/整理器/工具/仓库/护栏/prompt 纪律）后成稿。
 - **落盘**：`design/功能/记忆/方案.md`（拍板 D1–D12：两域三档——SESSION 会话现场卡〔双方叙述皆正史〕+ GLOBAL 用户记忆〔[stated] 只记用户原话〕+ ASSISTANT 二期；独立桶 memory.db + 新模块 core:memory〔Room 三表，进度锚 = 消息 id 天然分支安全〕；显式工具四件 memory_* 零隐式注入；做梦整理器自持 agent 环 + 五触发 + 失败不自动重试；SHA-256 乐观锁；敏感护栏双层；feature:memory 第 16 feature 两页）+ 同目录分家台账（T1–T10）。
 - **与既有面的关系**：MVU 退役指定替身落地路径；RAG 形态 B 保持互补分界（蒸馏态 vs 原文块，方案 D10）；主库 v31 零触碰（独立桶）；仓库接口 16→18、feature 15→16、core 12→13 记 T9 实施期同步。
 - **登记**：全局台账新增 #46（待排期，拍板后开工）；FILETREE design/功能/ 区 +「记忆/」一行。纯文档任务，未改任何源码。
@@ -3719,7 +3730,7 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 ## 2026-10-18 · 块装箱十八拍：一切从简——③反馈环退役 + UserReading 改读位静默窗（十七拍翻旗版复验否决后止损重构）
 
 - **十七拍复验否决**：G 路 187 帧滚动照旧 + worst 帧 滚=-6999743（负 index 跳 = 仍向上顶）——`FollowState.kt:240` 回归判定把 UserReading 翻的旗一帧收回。**三补丁线在「展开抖」上正式触发**（十五/十七/再补），按铁律止损重构。
-- **用户裁定**：风格统一「除代码块双击翻转外全部往下顶」；RikkaHub 本地源码对照（`D:\Mine\rikkahub`——此后参考项目一律本地直读不上网）：其展开组件全部 `animateContentSize`+裸 if 零滚动干预，列表仅四处粗粒度滚动（生成期几何直判一发/发送/FAB/会话切换），无状态机无反馈环。
+- **用户裁定**：风格统一「除代码块双击翻转外全部往下顶」；参考项目本地源码对照（此后一律本地直读不上网）：其展开组件全部 `animateContentSize`+裸 if 零滚动干预，列表仅四处粗粒度滚动（生成期几何直判一发/发送/FAB/会话切换），无状态机无反馈环。
 - **三刀**：①`FollowState` 观察器③反馈环整体退役（逐帧 gap 点火 × 展开动画 = 多枚 Pin 落动画中段 = 视口传送「往上弹抖」主犯，G 路实证单帧跨 7 项；漏掉的无信号增高走顶锚下淌）；②`ScrollCommand.UserReading` 执行体从翻旗改为**读位静默窗**（`followState.readingHoldUntilMs = elapsedRealtime + 1500ms`，窗内①②停火，窗后流式钉底自动恢复；不碰 following/回归/IME——零状态机纠缠）；③①②保留（chunk 粒度流式跟手）。十七拍通道（ListAnchor/ThinkingBlock/指令）全复用只换执行体。同步更新活 KDoc（FollowState 主件/imeMoving/ScrollCommand Pin/MessageListScrollEffects 意图④/ThinkingBlock 挂点）。
 - **回滚点**：`回滚点-展开统一前`（a277f54）。**验证**：单测+compile+lineGate 全绿；APK `minechat-release-20261018-22-12.apk`（pid 9842）。待真机复验：任何位置/任何生成态展开零传送零抖。
 
@@ -3910,15 +3921,15 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 
 ## 2026-10-18 · 提示条语义双色配方对拍 Sonner 修正（D7b：「中间太亮」病灶 = 饱和整底结构反了）
 
-- **触发**：用户装机目验上一条语义双色后反馈「中间太亮」，令对拍 rikkahub 绿/红色值。javap 直读其 Sonner 0.4.0 常量池（`io.github.dokar3:sonner`，Gradle transform 缓存的 API jar）解出 `ToastColors(background, content, border)` 三件套：浅色 bg 近纸粉彩（#ECFDF3/#FFF0F0）+ 深饱和字（#008A2E/#E60000）+ 粉彩边，暗色 bg 语义染黑（#001F0F/#2D0607）+ 亮字（#59F3A6/#FF9EA1）+ 深色边——**Sonner 亮度都在字上、底趋零**，我们的饱和整底白字正好相反，大面积高亮色块即「太亮」病灶。
+- **触发**：用户装机目验上一条语义双色后反馈「中间太亮」，令对拍同类 App 绿/红色值。javap 直读 Sonner 0.4.0 常量池（`io.github.dokar3:sonner`，Gradle transform 缓存的 API jar）解出 `ToastColors(background, content, border)` 三件套：浅色 bg 近纸粉彩（#ECFDF3/#FFF0F0）+ 深饱和字（#008A2E/#E60000）+ 粉彩边，暗色 bg 语义染黑（#001F0F/#2D0607）+ 亮字（#59F3A6/#FF9EA1）+ 深色边——**Sonner 亮度都在字上、底趋零**，我们的饱和整底白字正好相反，大面积高亮色块即「太亮」病灶。
 - **改了什么**：`semanticSnackbarStyles()` 配方重排——底 = ExtendColors 档1（浅=粉彩近纸、暗=语义染黑，**明暗镜像自动成对、零 isDark 分支**）+ 描边 = 档2 同系（原白高光 16% 发丝作废）+ 噪点留底 + 3dp 投影留；字色移组件层（AppSnackbarContent 直读 `MaterialTheme.extendColors`：绿 green7 / 红 red6，同档号通吃明暗，Tag.kt 同例零分支），contentColor 不再恒白；连带删 luminance 导入（该文件不再需要明暗判断）。
-- **影响逻辑**：绿/红提示条观感从「饱和色块」变为「粉彩/染黑噪点底 + 语义色文字」——语义仍由色系一眼可辨，亮度降到字上，整条观感对齐 rikkahub；槽结构与消费组件零改动（纯配方数据变更，抽象层设计意图兑现）。
+- **影响逻辑**：绿/红提示条观感从「饱和色块」变为「粉彩/染黑噪点底 + 语义色文字」——语义仍由色系一眼可辨，亮度降到字上，整条观感对齐业界同类；槽结构与消费组件零改动（纯配方数据变更，抽象层设计意图兑现）。
 - **验证**：assembleRelease + lineGate + test 全绿；装机（数据保留）启动零崩溃，观感待用户目验。
 - **连带文档**：方案.md D7 增补 D7b 修订段；FILETREE 两条目清账（AppSnackbar / SurfacePacks）；本条。
 
 ## 2026-10-18 · 提示条语义双色（方案 D7）：AppSnackbar 绿/红 + 噪点 + 发丝描边，玻璃线退出 snackbar 槽
 
-- **触发**：用户对标 rikkahub（核实其源码：绿成功/红报错 = Sonner toast 库 richColors，非 Dialog）拍板「给提示条也加两种颜色，只分这两种」：红 = 报错、绿 = 成功，色底全用噪点 + 外层发丝描边；色值走 ExtendColors 固定色板（用户确认）。
+- **触发**：用户对标业界同类（核实：绿成功/红报错 = Sonner toast 库 richColors，非 Dialog）拍板「给提示条也加两种颜色，只分这两种」：红 = 报错、绿 = 成功，色底全用噪点 + 外层发丝描边；色值走 ExtendColors 固定色板（用户确认）。
 - **改了什么**：`AppSnackbarType`：Notice/Error → **Success/Error** 两值（无中性档，旧 Notice 调用点全归绿，默认参数同步 Success）；风格层 snackbar 槽拆 **snackbarSuccess/snackbarError** 语义双槽（D5 的 9 槽按 D7 修订为 10 槽，方案.md 增补修订块）——`semanticSnackbarStyles()`：色 = ExtendColors 饱和核心镜像档（浅 green7/red7 ↔ 暗 green4/red4，深底白字）+ 噪点 + 白高光发丝（16%）+ 3dp 投影，**两风格包同配**；AppSnackbarHost 删 hazeState 参数（玻璃线退役，glassBlur 仅存作风格包选择 seam）；Error 左红竖条与 IntrinsicSize Row 结构随整底染红一并裁撤，contentColor 改恒白；7 个 feature 文件 Notice→Success（worldbook/netcapture/workenv/logcat×2/regex/preset）；Dimens 删死常量 snackbarBlurRadius/snackbarErrorBarWidth。
 - **影响逻辑**：所有提示条从 inverseSurface 反色槽 + Error 竖条分级，变为绿/红整底语义色（成功/报错一眼可辨，对标 Sonner richColors）；chat 页提示条不再走毛玻璃（语义色是信息不是装饰，不随玻璃闸变脸——用户确认收敛边界）；明暗两态经 ExtendColors 镜像档取色、恒饱和深底白字（M3 colorScheme.error 暗色态为浅粉不可作底，故不走主题槽）。
 - **验证**：assembleRelease + lineGate + test 全绿；release 装机（数据保留）启动零崩溃，绿/红观感待用户目验。
@@ -4063,18 +4074,18 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 
 ## 2026-10-16 · 富文本渲染 · #40 HTML 空白语义：结构性空白回归浏览器折叠（#39 原样渲染修订版）
 
-- **触发**：#39+方案 A 装机后用户报「块与块大量换行影响观感，特别是标签以内及标签本身换行；MT 管理器预览都不会有太多换行，要不要跟他们一样？」→ 令上网搜。**搜证**：HTML 法定行为 = `white-space: normal` 空白折叠（MDN/CSS Text 规范，MT 的 WebView 预览显示的就是这条法定行为）；聊天系共识 = markdown 软换行覆写成换行（openclaw/archestra/rikkahub `softBreakAsLineBreak`）+ HTML 结构空白折叠；ST 同类战斗见 #3996/#6040。**再证**：rikkahub `MarkdownParser.kt` DomConverter——`data-md` 属性分家 markdown/手写 HTML 两套空白规则、`trimmed()`、`\s+`→单空格、br 后空白吃掉、块距 spacedBy(12dp) 纯样式。用户四问裁定 **A 档全套浏览器语义**。
+- **触发**：#39+方案 A 装机后用户报「块与块大量换行影响观感，特别是标签以内及标签本身换行；MT 管理器预览都不会有太多换行，要不要跟他们一样？」→ 令上网搜。**搜证**：HTML 法定行为 = `white-space: normal` 空白折叠（MDN/CSS Text 规范，MT 的 WebView 预览显示的就是这条法定行为）；聊天系共识 = markdown 软换行覆写成换行（openclaw/archestra 等业界实现 `softBreakAsLineBreak`）+ HTML 结构空白折叠；ST 同类战斗见 #3996/#6040。**再证**：业界同类 Compose 手写实现——`data-md` 属性分家 markdown/手写 HTML 两套空白规则、`trimmed()`、`\s+`→单空格、br 后空白吃掉、块距 spacedBy(12dp) 纯样式。用户四问裁定 **A 档全套浏览器语义**。
 - **改了什么**：① `VerbatimLayout.kt` → `HtmlWhitespace.kt`（runNodes 纯空白 run 整段丢弃 + 边缘 trim；trimEdges 段落入口，flush 场景关闭防双扣）；② `MarkdownBlock` 文本分支 = `text().trim()`（块级纯空白节点不渲染）；③ `appendInline` 文本节点 wholeText → **text()**（行内折叠成单空格，DOM 仍是源真相）；④ 两处 flushInline（HtmlBlockContainer/li）换新结算；⑤ **块距样式化**：MarkdownText 根 Column `spacedBy(4.dp)` + hr 回垫 8dp vertical padding；⑥ 思考容器 `trimEnd()` 回补（#17 行为回归，Gemini 尾空行治理）；⑦ `HtmlDisplaySanitizer` 注释语义更新（清洗层仍不碰空白）。
 - **#39 三胜果原样保留**：br 永生（原位原数）、markdown 软换行→br 管线（正文换行不受折叠影响——段内 EOL 生成期已转 br，折叠机器吃不到）、守恒不吞字 + DOM 零改写（折叠全在渲染层换副本）。**已知放弃**：手写 HTML 裸 `\n` 变空格（换行只认 br/段落，业界同款代价）。
 - **验证**：`HtmlWhitespaceSemanticsTest` 6 例（替 7 例门票表）+ `DisplaySanitizeTest` ③「换行成 br」⑩「模板空白不放大」改语义断言；feature:chat 全量单测绿；lineGate 唯一违例仍为外来 FollowState.kt 309。**待真机验收**（标签间/卡内空行消失、块距一档 4dp 合口与否、正文换行逐行、`<br><br>`=1 空行、代码块原样）。
-- **同日补刀（真机反馈「AI 双换行的空行不见了」）**：根因 = 空行本就是段落结构的视觉表达（浏览器 = `p{margin:1em}`、rikka-hub = blockSpacing 12dp），首版只给了 4dp 等于把 margin 也剥了。**照抄 rikkahub 间距拓扑**：根/容器(div)/引用/折叠体 = 12dp；列表两档（松散=项间空行⇒GFM 包 p = 12dp，紧凑 = 4dp，项内同档）；图文混排段 4dp；hr 回素线（呼吸位由 spacedBy 供给）。
+- **同日补刀（真机反馈「AI 双换行的空行不见了」）**：根因 = 空行本就是段落结构的视觉表达（浏览器 = `p{margin:1em}`、业界同类 = blockSpacing 12dp），首版只给了 4dp 等于把 margin 也剥了。**间距拓扑定档**：根/容器(div)/引用/折叠体 = 12dp；列表两档（松散=项间空行⇒GFM 包 p = 12dp，紧凑 = 4dp，项内同档）；图文混排段 4dp；hr 回素线（呼吸位由 spacedBy 供给）。
 - **同日二次补刀（真机反馈「连换行都没了」）**：`text()` 把标签内 `\n` 也折成空格 = **#38「换行变空格」原 bug 复发**（A 档已知代价在真机上不可接受）。修正 = 新 `HtmlWhitespace.collapseText(wholeText)` 取代两处 `text()`：**换行保真**（1 个 \n = 1 换行、永不折空格）+ 空白 run 折算（2+ 个 \n 封顶 1 空行；纯空格/缩进 run 折 1 空格）。测试 ⑥ 改折算表。**#40 终态语义** = 换行是内容 + 空白 run 折叠 + 块距 12dp 走样式 + 纯空白节点不渲染。
 - **同日三次补刀（真机「summary 上下空两三行」，取证 = test-mc.md 真链路探针）**：裸 `<summary>` 不在块级分派集 ⇒ 按未知行内标签并入 flush 段，其**内部**首尾 `\n`（`<summary>\n时间…\n</summary>`）被换行保真渲染成段前/段后各 1 空行 + 容器 12dp ⇒ 上下两三行。修法 = **边缘 trim 穿透**：`trimEdge` 从 run 边界向内走（折空 T 跳过），遇到未知行内元素深克隆后削其内部首/末文本节点（`trimElementEdge`）；块级子/br/img/代码族止步（br 永生）。`runNodes` 与 `trimEdges` 统一走同一边界逻辑；测试 ⑧（summary 形 + 嵌套链穿透 + br 止步 + DOM 不动）。
 - **连带**：`待办清单.md` #39 收编 + #40 新立；FILETREE 8 条目（HtmlWhitespace/MarkdownText/Blocks/HtmlContainer/Inline/Sanitizer/ReasoningStep/两测试）。
 
 ## 2026-10-16 · 富文本渲染 · #39 真机验收后补丁：末尾门票方案 A（消息/卡片末尾换行=行尾符不是空行）
 
-- **触发**：用户远程装机验收 #39——「确实是符合语义，但末尾有问题，特别是 HTML 标签」：末尾换行被原样渲染成 1~2 个尾空行。用户点名 rikka（MR 参考）处理得好，令先调研汇报再裁定。**调研（汇报后用户裁 A）**：MR 的 `MarkdownNew` 对块级文本节点一律 `text().trim()` 空则跳过、行内 `text()` 折叠、p 的 bottom padding 仅在有 nextElementSibling 时加——**浏览器 white-space:normal 语义，边缘空白根本不进渲染**；末尾干净不是「检测换行」而是「不过问换行」。
+- **触发**：用户远程装机验收 #39——「确实是符合语义，但末尾有问题，特别是 HTML 标签」：末尾换行被原样渲染成 1~2 个尾空行。用户点名业界同类处理得好，令先调研汇报再裁定。**调研（汇报后用户裁 A）**：同类实现对块级文本节点一律 `text().trim()` 空则跳过、行内 `text()` 折叠、p 的 bottom padding 仅在有 nextElementSibling 时加——**浏览器 white-space:normal 语义，边缘空白根本不进渲染**；末尾干净不是「检测换行」而是「不过问换行」。
 - **取证（本仓探针，跑完即删）**：GFM 对纯文本尾 1:1 落 body 尾 T（`文字\n`→T=\n）；**对 html 块尾恒多塞 1 个尾分隔符**（`</div>\n`→T=\n\n、`</div>\n\n`→T=\n\n\n）——「标签末尾特别严重」的生成器伪影实锤；卡内尾 `内容\n` 走 Paragraph 无门票 ⇒ 卡尾空行。
 - **改了什么（方案 A，最小刀）**：[VerbatimLayout] 增**末尾门票**——① `rowText`：无后邻=隐性行边界再扣 1 张、body 级末尾补扣 1 张（伪影），`文字\n`/`</div>\n` 末尾 0 空行、`</div>\n\n`=1 空行；② 新 `dropTrailingTicket`：Paragraph=块级行，入口默认剥末文本节点 1 张行尾票（卡内尾 0 空行；末节点 br 不剥=永生），flush 场景 `stripTrailingTicket=false` 防双扣；③ flushInline（HtmlBlockContainer/li）run 尾票恒在 runNodes 结算（块级子或容器末尾都是行边界）。头部照渲染不动；DOM 依旧零改写（剥的是副本）。
 - **验证**：VerbatimRenderSemanticsTest 5→7 例（⑥末尾门票表 ⑦段落行尾票·DOM 不动·br 永生）；feature:chat 全量单测通过；lineGate 唯一违例仍为外来 FollowState.kt 309。**待真机验收**（重点：卡片消息末尾空行消失、卡内尾干净、文本消息尾干净、双换行尾仍显 1 空行）。
@@ -4108,7 +4119,7 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 - **修法（净 3 处条件行）**：`FollowState` 点火三源（①②③）统一加 `generatingState.value &&`——① 即回滚 `381c642`（其「钉底同帧」前提已被 744 帧否证）；②③ 补上从未有过的门（**拉回真凶是 ③**：点火归因 18/18 过冲>0 纯反应式）。
 - **性质 = 边界收回，非第 4 个补丁**：业务层三入口（`onSwipeVersion`/`onEditMessage`/`onRegenerate`）本就先挡 `isGenerating` ⇒ 离散内容替换只发生于非生成期、流式增长只发生于生成期——此门与业务边界**同线**，即原始设计域（「滚动机制只限于流式生成」）。机器的病不是缺判别能力，是**越界**（全账 §0 后记）。
 - **不碰**：IME 全通路（ImeDelta/ImeGrowth/Trim/imeHoldFire）、Settle/Position/Jump/ShiftContent、585 行底锚机器本身——流式钉底与键盘刚性原样保留。
-- **行为变化（有意）**：非生成期一切增高（换版/编辑/vg/图片渐载/统计行）改走顶锚下淌（rikkahub 同款语义）；回底 FAB 自现（`rememberJumpFabVisible` 的 `!generating` 支路，验证前置已核）。
+- **行为变化（有意）**：非生成期一切增高（换版/编辑/vg/图片渐载/统计行）改走顶锚下淌（业界同类同款语义）；回底 FAB 自现（`rememberJumpFabVisible` 的 `!generating` 支路，验证前置已核）。
 - **验证（RMX3823，装机 11-31，15 窗逐帧）**：判据 A ✅ 装机后 **0 点火**（15 次切换三源全静默；当天旧包同窗点火 50 次）；判据 B ✅ 增高向 **4/4 顶锚稳定 0 回拉**——同一切换 `h 12156→14892 / 越线+2685`，旧包下一帧 `首@-10948→-13684`（回拉=闪），新包 `首@-10948→-10948`（不动）；收缩向 6/6 常规钳位（旧版同款物理，非病）；用户目视确认。⚠ 装机后无生成会话（流式未重测）——机械上生成期门开、行为与改前逐字节一致，留观期有异随时回滚（撤 3 行）。
 - **探针处置（用户令）**：`GEO_ON=true` / `onSwipeVersion` 武装挂点 / 点火留痕三处**留观不回收**，注释已从「结案后删」改为「用户令留观」。
 - **连带**：`docs/待办清单.md` #37 → ✅ 已根治（含验证数据与修法存档）；`docs/渲染/滚动与跟随实现全账.md` §0 后记 + §11 待决 1 关闭、4 改留观。
@@ -4117,10 +4128,10 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 ## 2026-10-15 · 文档区/渲染 · 全账三处自我更正（统计误减 / §9.3 机制 / 联动 §10 可拆清单）
 
 - **触发**：用户问「换成顶部语义是不是能把那快一千多行全拆了」——核算时发现此前三处错误。
-- **更正 1（统计误减）**：初稿写「剔探针 1037 行后生产 ≈786 行」——**错**。1037 是**全仓**探针总额，其中 `FrameJankProbe` 174 + `RichPerfProbe` 268 + `ThinkingProbe` 194 = **636 行不在这 13 件内**，却被一并减掉。正确：13 件内探针仅 geo 两件 **401 行** ⇒ **生产 = 1823 − 401 = 1422 行**。§9 全部倍数按此重算：**生产 1422 : rk 70 ≈ 20 倍**（原写 11 倍）；连探针 1823 : 70 ≈ 26 倍（不变）。
-- **更正 2（§9.3 机制）**：初稿写 rk「`Scaffold.innerPadding` **含 IME inset**」——**不成立**（material3 `ScaffoldDefaults.contentWindowInsets` = `systemBars`，不含 IME，§3.10 已记）。真实路径：**输入框是 Scaffold 的 `bottomBar`（双方同构）**，`imePadding()` 使其随键盘**变高** ⇒ Scaffold 把 bar 实际高度计入 `innerPadding.bottom` ⇒ 列表 `contentPadding.bottom` 随之增长 ⇒ 锚线随键盘平移。另更正：双方**都是** `enableEdgeToEdge` + `adjustResize`（rk `RouteActivity.kt:173`），**此层无差异**。⇒ **差异不在布局结构，在要求的刚性**（rk 37 行粗 `scrollBy` vs 我方 204 行前馈闭环），§9.2 来源③结论不变。
+- **更正 1（统计误减）**：初稿写「剔探针 1037 行后生产 ≈786 行」——**错**。1037 是**全仓**探针总额，其中 `FrameJankProbe` 174 + `RichPerfProbe` 268 + `ThinkingProbe` 194 = **636 行不在这 13 件内**，却被一并减掉。正确：13 件内探针仅 geo 两件 **401 行** ⇒ **生产 = 1823 − 401 = 1422 行**。§9 全部倍数按此重算：**生产 1422 : 对方 70 ≈ 20 倍**（原写 11 倍）；连探针 1823 : 70 ≈ 26 倍（不变）。
+- **更正 2（§9.3 机制）**：初稿写对方「`Scaffold.innerPadding` **含 IME inset**」——**不成立**（material3 `ScaffoldDefaults.contentWindowInsets` = `systemBars`，不含 IME，§3.10 已记）。真实路径：**输入框是 Scaffold 的 `bottomBar`（双方同构）**，`imePadding()` 使其随键盘**变高** ⇒ Scaffold 把 bar 实际高度计入 `innerPadding.bottom` ⇒ 列表 `contentPadding.bottom` 随之增长 ⇒ 锚线随键盘平移。另更正：双方**都是** `enableEdgeToEdge` + `adjustResize`，**此层无差异**。⇒ **差异不在布局结构，在要求的刚性**（对方 37 行粗 `scrollBy` vs 我方 204 行前馈闭环），§9.2 来源③结论不变。
 - **更正 3（新增 §10「若改用顶锚语义：可拆与不可拆清单」）**：逐文件判定可拆性。**答用户：不能全拆**——可拆仅 **≈585 行**（FollowState 226 全拆 + RenderCommitTick 32 全拆 + Director 173 收缩 + Effects 154 收缩），占 13 件 **32%**；探针 401、位置记忆 91、FAB 76、翻面落架 54、混合文件非滚动部分 ~270 **均不可拆**。
-- **关键代价（写进 §10）**：可拆的 585 行**与「流式钉底」是同一段代码**⇒拆它 = 放弃流式钉底（用户已明确评价**我方跟手感优于 rk**）+ 丢失 IME 刚性（接受 §3.10 记录的 356px 多扎）+ 丢失 `swapKey` 首帧即终帧保证。⇒ **外科修法拆得少但保住手感；整体替换拆得多但把手感一起拆掉。**
+- **关键代价（写进 §10）**：可拆的 585 行**与「流式钉底」是同一段代码**⇒拆它 = 放弃流式钉底（用户已明确评价**我方跟手感优于参考项目**）+ 丢失 IME 刚性（接受 §3.10 记录的 356px 多扎）+ 丢失 `swapKey` 首帧即终帧保证。⇒ **外科修法拆得少但保住手感；整体替换拆得多但把手感一起拆掉。**
 - **连带更新**：`docs/渲染/滚动与跟随实现全账.md` §1.1（更正框）/§1.2（补「在 13 件内？」列）/§9 表与合计/§9.5/新增 §10/§11（原 §10 待决顺延）。
 
 ## 2026-10-15 · 渲染/滚动 · #37 二次取证：四入口同构确证 + 点火归因（否证 381c642 前提）
@@ -4133,14 +4144,14 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 - **判定线归属**：滚动层无能力区分「流式增长」与「离散内容替换」（只认 `overhang` 数字 + `parts` 签名）；唯一可靠身份在**内容层**（`swapKey` 的 `swapped` 非前缀双向判据）⇒ 应让**内容层身份上行**，不得在滚动层再加启发式判别式（第 4 个补丁）。
 - **连带更新**：`docs/渲染/滚动与跟随实现全账.md` 新增 §8.1（点火归因表）+ §8 四入口同构表；`docs/待办清单.md` #37 同步（修法候选 A 的落点改为 ②③、补判定线归属）。
 
-## 2026-10-15 · 渲染/滚动 · 与 rikkahub 逐机制对拍（工作量倍数归因）+ 全账审计补 §9
+## 2026-10-15 · 渲染/滚动 · 与业界同类 App 逐机制对拍（工作量倍数归因）+ 全账审计补 §9
 
 - **触发**：用户问「语义相反是否导致工作量差 50 倍」，要求逐机制名单统计。
-- **对拍方法**：本仓库 13 专职文件 vs rikkahub 全仓 798 个 kt，逐机制找对应实现并数行。
+- **对拍方法**：本仓库 13 专职文件 vs 业界同类 App 全仓 798 个 kt，逐机制找对应实现并数行。
 - **总量**：我方生产 **≈786 行** / 对方对应实现 **≈70 行** ⇒ **≈11 倍**；含探针 **1823 : 70 ⇒ ≈26 倍**；单看「换版本闪」链（`Pin` 全家 + `swapKey` + 位置闸 ≈900 行）对方 **无对应物**。
 - **四个结构性来源（非「写得啰嗦」）**：① **锚定语义相反**（我方底锚 vs 库原生顶锚 ⇒ 每一步都在跟库对打，`Pin` 725 : 6）② **像素级跨会话位置记忆**（91 : 1）③ **键盘刚性**（正文底边与锚线锁步 1~2 帧；204 : 39）④ **取证文化**（探针 1037 : 0）。
-- **对方「免适配」真相（本轮最重要发现）**：rikkahub 键盘弹起时**列表零滚动**——`ChatInput.kt` 只有两处 `.imePadding()`，且 `Scaffold.innerPadding`（含 IME inset）**作为 LazyColumn 的 `contentPadding.bottom`**（`ChatList.kt:319`）⇒ **底部内边距自己跟着键盘长、内容随 padding 平移**，锚线自动跟随。**它把问题交给布局，不交给滚动**。我方不行之因：要求正文底边与锚线锁步 1~2 帧，而 `contentPadding` 消费迟 1~3 帧，差值只能靠滚动补偿（§3.10 铁律 2 的 356px 多扎——**对方会扎但不介意**）。
-- **换版本对方连 key 都不换**：`ChatMessage.kt:116` `node.messages[node.selectIndex]` 直接取值；全仓 `swapKey` 命中 **0 处**、`键换代` **0 处** ⇒ 顶锚让内容向下淌、无人回拉 ⇒ 无闪，**且不需要 `swapKey`**（因语义里无「底边必须不动」约束）。
+- **对方「免适配」真相（本轮最重要发现）**：业界同类 App 键盘弹起时**列表零滚动**——输入区只有两处 `.imePadding()`，且 `Scaffold.innerPadding`（含 IME inset）**作为 LazyColumn 的 `contentPadding.bottom`** ⇒ **底部内边距自己跟着键盘长、内容随 padding 平移**，锚线自动跟随。**它把问题交给布局，不交给滚动**。我方不行之因：要求正文底边与锚线锁步 1~2 帧，而 `contentPadding` 消费迟 1~3 帧，差值只能靠滚动补偿（§3.10 铁律 2 的 356px 多扎——**对方会扎但不介意**）。
+- **换版本对方连 key 都不换**：消息按选中版本现取直出；全仓 `swapKey` 命中 **0 处**、`键换代` **0 处** ⇒ 顶锚让内容向下淌、无人回拉 ⇒ 无闪，**且不需要 `swapKey`**（因语义里无「底边必须不动」约束）。
 - **唯一同量级项**：`animateContentSize` 我方 20 处 vs 对方 23 处（≈1×）——**高度动画纪律两边一致，这部分不是差异来源**。
 - **连带更新**：`docs/渲染/滚动与跟随实现全账.md` §9 扩为 5 小节（9.1 逐机制名单 13 行表 / 9.2 四来源 / 9.3 免适配真相 / 9.4 key 不换 / 9.5 结论）。
 - **结论**：**工作量是语义的必然结果**——对方 70 行 + 库原生顶锚达成观感；我方 786 行 + 自建底锚达成更刚性要求，而**换版本这个离散事件根本不需要那份刚性**（§8 逐帧定罪）。
@@ -4157,7 +4168,7 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 - **两处自我否证（记录以免重犯）**：① 首版以全程 `哨底=1901` 占 727/731 帧判「列表根本没滚」——**错**，稳态统计把仅 1~2 帧的过渡淹没了，真相是「稳态不滚、过渡帧滚」；② 首版正则要求 `哨底=<数字>`，而闪帧恰为 `哨底=-`（未测得）⇒ **关键帧被整帧静默丢弃**，得出「最大越线仅 72」的假象。教训：**统计窗口与字段容错都能把关键帧吃掉**。
 - **全账审计（新增成品文档 `docs/渲染/滚动与跟随实现全账.md`）**：专职滚动/跟随机器 **13 文件 1823 行**（剔探针 1037 行后生产 ≈786 行）；结构 = **一条主干（单写者 Director）+ 8 种指令 + 三源点火**，主干外另有 **3 套独立滚动实现**（`ReasoningPreviewTailPin` 自钉 / `CursorFollowTextField` bringIntoView 顶起 / 其他 feature 列表直调 API）；防闪纪律 20 处 `animateContentSize` + 9 处占位；补丁轮次 git 可考 5 轮 + KDoc 自述 3 轮，`Pin` 输入侧已叠**四层补丁**（②③ + 无进展锁 + `imeHoldFire`），按 §0.5 三补丁线**早已越线**。
 - **结构性结论（§7，本次审计最重要一条）**：**滚动层不能自辨**——`FollowState` 的输入只有 `overhang`（数字）+ `parts/revision`（数据签名），无法区分「流式增长」与「用户换版本」；唯一场景判别 `generatingState.value` 是**外部贴的标签**，故能被 `381c642` 一行删掉而机器毫无抵抗。**唯一真正自辨的是气泡层 `swapKey`**（用 content 身份判 `!startsWith` 双向 ⇒ 替换即换 key ⇒ 拆子树 ⇒ 高度首测即终值），也是唯一取证全绿、用户验收通过的根治项。⇒ **身份在内容层，不在滚动层**；修法方向应按 §0.5「升维重构上位模块」，而非在滚动层加第 4 个判别式补丁。
-- **与 rikkahub 的界线（补记 `ui-rules.md` §3.10.1）**：跟随机器打的是「底锚 vs 库顶锚语义」（库不让打的仗，rikkahub 10 行即达成且不闪）⇒ **减法对象**；IME 补偿打的是「真实布局滞后」（inset 即时、contentPadding 迟 1~3 帧，无库可依）⇒ **不是减法对象**，勿按行数比价误删。
+- **与业界同类的界线（补记 `ui-rules.md` §3.10.1）**：跟随机器打的是「底锚 vs 库顶锚语义」（库不让打的仗，同类 10 行即达成且不闪）⇒ **减法对象**；IME 补偿打的是「真实布局滞后」（inset 即时、contentPadding 迟 1~3 帧，无库可依）⇒ **不是减法对象**，勿按行数比价误删。
 - **连带更新**：`docs/待办清单.md` #37（状态 ⏸封档 → 🔄取证完成·待定修法；补三候选修法 A/B/C）；新增 `docs/渲染/滚动与跟随实现全账.md`；`ui-rules.md` 新增 §3.10.1（2026-10-15 前序会话）；FILETREE design/docs 区同步一行。
 - **未提交项**：`GEO_ON=true` 与 `onSwipeVersion` 武装挂点为取证临时改动，**须在结案时回收**（连同 87 处 `TODO(debug)`）。
 
@@ -4181,21 +4192,21 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 - **触发**：用户问「行业中的大多数 APP 都有导入导出功能，正确逻辑应该是什么？给我一个设计方案」。
 - **动了什么（纯文档，零代码零数据）**：方案新增 **§1.3**（约 110 行）——三方核对 → 三轨 → 六阶段 → 四铁律 → 版本策略 → 安全 → UX → 系统备份关系 → **D11–D18 增补拍板点**；全局台账 #20 补「2026-10-15 设计定型稿」⑦⑧。
 - **三方核对（都在文里带直链）**：① SQLite 官方——[在线备份 API](https://sqlite.org/backup.html) 才是"对活动库备份"的原始正解，[`VACUUM INTO`](https://sqlite.org/lang_vacuum.html)（≥3.27）是产物最小、无 WAL 残留、无删除痕迹的替代；裸拷 `.db` 不安全。② Android 官方[自动备份](https://developer.android.com/guide/topics/data/autobackup)——**每 app 25 MB 上限 / 只留最新一份 / 备份时系统杀掉 app / API31+ `dataExtractionRules`、≤30 `fullBackupContent`**；超限 `onQuotaExceeded` ⇒ **整包不进云（连设置也丢）**。③ [GDPR Art.20](https://gdpr-info.eu/art-20-gdpr/) "structured, commonly used and machine-readable" + "without hindrance"。④ 业界惯例（[WhatsApp Backup vs Chat Export](https://www.talkandroid.com/530702-whatsapp-backup-vs-chat-export-on-android-which-one-do-you-actually-need/) 等）= **备份轨与导出轨并存且不可互替**。
-- **核心结论**：**三轨**——T1 整机备份/恢复（覆盖·同 schema 闸·M1）、T2 可携导出/导入（可读·按 id 合并·M2）、T3 系统自动备份（只做 XML 规则配置）；**六阶段**计划→快照→自述（manifest 首个 entry）→校验（**动现有数据之前**）→暂存（`.restore/`）→提交（原子切换 + **回滚点** + 重启 + 报告）；**四铁律** R1 全员或全不变、R2 先自保再破坏（覆盖前自动回滚点）、R3 拒绝优于静默改写（**明令禁止 fallback 清库**——MR 与我们的分水岭）、R4 只备份真相（派生缓存不进；`knowledge.db` 向量是已付费真相，M2 必补）。
+- **核心结论**：**三轨**——T1 整机备份/恢复（覆盖·同 schema 闸·M1）、T2 可携导出/导入（可读·按 id 合并·M2）、T3 系统自动备份（只做 XML 规则配置）；**六阶段**计划→快照→自述（manifest 首个 entry）→校验（**动现有数据之前**）→暂存（`.restore/`）→提交（原子切换 + **回滚点** + 重启 + 报告）；**四铁律** R1 全员或全不变、R2 先自保再破坏（覆盖前自动回滚点）、R3 拒绝优于静默改写（**明令禁止 fallback 清库**——与业界同类的分水岭）、R4 只备份真相（派生缓存不进；`knowledge.db` 向量是已付费真相，M2 必补）。
 - **两条会改变既有口径的判断**：① **D12** = 快照改 `VACUUM INTO`（运行时探 `sqlite_version()`，<3.27 退 `wal_checkpoint(TRUNCATE)` + 拷 `.db`）⇒ **原 D3「主库 16 表 ⇄ JSON 行级」作废**；② **D14** = 关库 + 原子替换 + **重启**，明确**放弃**"运行中热替换 + 重置 Koin 单例"（代价 > 收益）——与 §2.7/§2.8 的结论一致。
 - **状态**：**待用户拍板 D11–D18**；拍板后 §1.3 升正式口径，§3（实施设计）按 D12/D14 重写，M1 任务表（T2–T12）随之改。本轮**未开工、未出包、未提交**。
 
-## 2026-10-15 · 文档区/参考 · MR 本地备份实现通读入档（方案 §2.8）+ 更正「MR 无对应实现」的错误论断 + 版本口径再校正（v27→v28）
+## 2026-10-15 · 文档区/参考 · 参考项目本地备份实现通读入档（方案 §2.8）+ 更正「无对应实现」的错误论断 + 版本口径再校正（v27→v28）
 
-- **触发**：用户问「MR 那个备份是之前我们也做过的，这是怎么做的来着？」
-- **事实更正（纯文档，零代码零数据）**：方案抬头原写「整机备份在 MR 无对应实现」= **错的**。MR（`cn.mine.minestars`）有整套文件级备份：`data/sync/LocalBackupSync.kt`（146 行）+ `ui/pages/backup/{BackupPage,BackupVM}.kt` + `ui/pages/backup/tabs/{ImportExportTab,ReminderTab}.kt` + `ui/pages/backup/components/BackupDialog.kt` + `ui/components/ui/BackupReminderCard.kt` + `res/xml/backup_rules.xml`。抬头已改为指向新增 §2.8。
-- **同时核实**：**本仓库全历史没有任何备份实现**——`git log --all -S"LocalBackupSync"` / `-S"minechat_backup"` / `-S"getDatabasePath"` 全 **0 命中**，2026-10-05 基线提交里也没有；有这套的只有 MR。故「之前也做过」在本仓库不成立，唯一同类实现住 MR。
-- **新增方案 §2.8（MR 机制全貌）**：① 导出 = `PRAGMA wal_checkpoint(TRUNCATE)`（**不关库**）→ `ZipOutputStream` 写 `cacheDir/backup/minechat_backup_<ts>.zip`〔`settings.json` + `minechat.db` + **整个 `filesDir` 递归**〕→ SAF `CreateDocument` 拷到用户位置 → 删临时；② 导入 = checkpoint → **`appDatabase.close()`** → 解 zip 到 `cacheDir/restore/` → `settingsStore.update()` → 覆盖 `databases/minechat`（旧备份的 `-wal`/`-shm` 一并拷回）→ `files/` 整个铺回 → 弹「重启应用」对话框，确认 = **`exitProcess(0)`**。
-- **关键差异（能否照搬）**：MR 是 `version = 16` + **15 条显式迁移链**（`MIGRATION_1_2 … 15_16`）⇒ 它**敢直接换文件**，是因为有迁移兜住跨版本；MineChat 迁移链整体退役、清库兜底 ⇒ 同款做法**必须补版本闸**（否则 `fallbackToDestructiveMigration` **静默清库**）。另：MR 无 manifest、无流式（zip 先整包落 `cacheDir` 再拷 ⇒ 峰值 2× 体积、无进度/取消）、`filesDir` 无脑全递归（含 workenv/crash）、导入铺回不处理 `sweepOrphans` 竞态。
+- **触发**：用户问「参考项目那个备份是之前我们也做过的，这是怎么做的来着？」
+- **事实更正（纯文档，零代码零数据）**：方案抬头原写「整机备份在参考项目无对应实现」= **错的**。参考项目有整套文件级备份（导出/导入/备份提醒页/系统备份规则）。抬头已改为指向新增 §2.8。
+- **同时核实**：**本仓库全历史没有任何备份实现**——`git log --all` 对备份同步类名 / 备份文件名 / 库路径 API 的符号检索全 **0 命中**，2026-10-05 基线提交里也没有。故「之前也做过」在本仓库不成立，同类实现只住参考项目。
+- **新增方案 §2.8（参考机制全貌）**：① 导出 = `PRAGMA wal_checkpoint(TRUNCATE)`（**不关库**）→ `ZipOutputStream` 写 `cacheDir/backup/minechat_backup_<ts>.zip`〔`settings.json` + `minechat.db` + **整个 `filesDir` 递归**〕→ SAF `CreateDocument` 拷到用户位置 → 删临时；② 导入 = checkpoint → **`appDatabase.close()`** → 解 zip 到 `cacheDir/restore/` → `settingsStore.update()` → 覆盖 `databases/minechat`（旧备份的 `-wal`/`-shm` 一并拷回）→ `files/` 整个铺回 → 弹「重启应用」对话框，确认 = **`exitProcess(0)`**。
+- **关键差异（能否照搬）**：参考项目走**完整迁移链**兜住跨版本 ⇒ 它**敢直接换文件**；MineChat 迁移链整体退役、清库兜底 ⇒ 同款做法**必须补版本闸**（否则 `fallbackToDestructiveMigration` **静默清库**）。另：参考项目无 manifest、无流式（zip 先整包落 `cacheDir` 再拷 ⇒ 峰值 2× 体积、无进度/取消）、`filesDir` 无脑全递归（含 workenv/crash）、导入铺回不处理 `sweepOrphans` 竞态。
 - **该学的三条**：导出侧 `wal_checkpoint(TRUNCATE)` **不关库**即得自洽 `.db`；导入侧「关库 → 换文件 → 退出进程」主干（`exitProcess(0)` 比 Intent 重启简单，且绕开 DI 单例死对象）；「备份提醒」这个产品点（M1 未含，可选）。
 - **版本口径再校正**：主库已于 2026-10-15 前再 bump 到 **v28**（表数仍 16）⇒ 方案抬头/§2.2/§3.1 与 FILETREE `DatabaseModule` 节点的「version=27」全部改 **28**，并一律写明「**以 `MineChatDatabase.kt` 为准**」（预览期 bump 频繁，写死数字必然再漂）。
 - **文档同任务**：方案 §2.8 新增 + 抬头更正 + 三处版本数字；全局台账 #20 补「2026-10-15 复查」④⑤⑥；FILETREE `DatabaseModule` 节点 version=27→28；本条。
-- **未做（知情项）**：① MR `BackupVM` 里的 Chatbox JSON / Cherry Studio zip 第三方导入不在本方案范围（未评估、未入册）；② 「整体替换」形态（行级 / 文件级）仍待用户复裁；③ 本轮改动**未提交**（工作区另有同期任务的未提交改动：FILETREE/台账/`design/临时`、`装机包/` 等，按「不夹带」不混批提交）。
+- **未做（知情项）**：① 参考项目里的 Chatbox JSON / Cherry Studio zip 第三方导入不在本方案范围（未评估、未入册）；② 「整体替换」形态（行级 / 文件级）仍待用户复裁；③ 本轮改动**未提交**（工作区另有同期任务的未提交改动：FILETREE/台账/`design/临时`、`装机包/` 等，按「不夹带」不混批提交）。
 
 ## 2026-10-15 · 快照一屏化与手动定格立项（方案定稿，源码零改动）
 
@@ -4325,31 +4336,31 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 ## 2026-10-14（夜·收）· geo10 验收：B 全生效、A 半生效——首帧两拍「暂时接受」，根治方案停档（§3.9 弧收）
 
 - **geo10 帧证**：② 首帧 0→**252**（geo9 354；chrome 门控生效）、④ **+144**（原 +156；气泡 10dp 生效）、上跳 354→252、**pin 标记 f=+00**（geo9 为 f=+01——点火已提前进增长帧）；占位全程 0 高（本轮 3.2s 等待）、转圈缓收、② 零结构变化，均无退。
-- **残留（用户目视与帧证逐点一致，裁定「暂时接受」）**：补正仍 f=+01 落地 = **首帧两拍**——内容先在输入框上方空白带**落低一整卡**（可见 ~147px 一帧），下一帧整体上顶就位。用户规范（RikKA 顺序）：**容器先对 → 内容首帧即最终位置 → 同帧顶上去**；我们缺最后一环。流式大 chunk 同族残留（geo10 f=+09 +156 探底一帧才被拽回）。
+- **残留（用户目视与帧证逐点一致，裁定「暂时接受」）**：补正仍 f=+01 落地 = **首帧两拍**——内容先在输入框上方空白带**落低一整卡**（可见 ~147px 一帧），下一帧整体上顶就位。用户规范：**容器先对 → 内容首帧即最终位置 → 同帧顶上去**；我们缺最后一环。流式大 chunk 同族残留（geo10 f=+09 +156 探底一帧才被拽回）。
 - **根源定位（终版）**：参数效应在遍历内（重组 apply 期）重启，launch→channel→run-loop 派发链晚于增长的测量 pass；`requestScrollToItem` 的消费点 = **下一次测量**——请求式 API 结构性盖不住已跑完的测量，与点火早晚无关。
 - **根治方案停档（回来直接做，全记录 → 待办 #35 ①）**：帧前收集器——ChatScreen 经 CompositionLocal 下发 uiState 流（LocalRichStreamingMessageId 先例）；副作用文件参数效应换流收集器（map 末条 parts → distinctUntilChanged → drop(1) → collect 中 send(Pin)，generating 用 rememberUpdatedState）：chunk flush 在帧间落 uiState 发射 ⇒ 收集链整体在下一帧 Choreographer **CALLBACK_ANIMATION 段**排干（Choreographer 保证 ANIMATION 恒先于 TRAVERSAL = 重组+测量+绘制）⇒ 电平在增长自己的测量**开始前**已 pending、被其消费 ⇒ 探底帧永不落屏。已证伪勿重试：参数效应路径（本条）；同步 scrollToEnd 逐字路径（违反导演自律，2026-09-21 ANR 教训领域）。
 - **本轮零代码改动**（验收轮只写档）：ui-rules.md §3.9 证据块补 geo10 结论与停档指针；待办 #35 ① 三轮始末 + 停档方案全记录；本条。§3.9 弧代码（空占位 + 幕布回退 + A/B + 取证探针）随本条一并提交。
 
 ## 2026-10-14（夜）· 首帧就位（意图④ 前置合流）+ 生成期 chrome 门控 + 助手气泡 10dp（geo9 → A/B）
 
-- **geo9 帧级验收（用户「好了」后取帧）**：空占位架构生效——等待期 item `43:0` 全程 0 高（16.6s 长等待压测过）、② item 总数恒定无插入事件、首偏移在增长帧纹丝不动（-274→-274，390px 掀翻绝迹）、转圈在锚点 item 内缓收；④ 同款原地 +156。**但用户目视裁定（精确到机制）**：回弹死了，**首帧位置错**——「RikKA 生成的瞬间就是正确的位置，然后当时的内容会被直接顶上去；我们瞬间的内容在底部，然后才被顶上去」。帧证吻合：f=+00 越线 +879→+1233（354 探底帧可见），pin 标记 f=+01 才出现（pin后=0ms）。
+- **geo9 帧级验收（用户「好了」后取帧）**：空占位架构生效——等待期 item `43:0` 全程 0 高（16.6s 长等待压测过）、② item 总数恒定无插入事件、首偏移在增长帧纹丝不动（-274→-274，390px 掀翻绝迹）、转圈在锚点 item 内缓收；④ 同款原地 +156。**但用户目视裁定（精确到机制）**：回弹死了，**首帧位置错**——「参考项目生成的瞬间就是正确的位置，然后当时的内容会被直接顶上去；我们瞬间的内容在底部，然后才被顶上去」。帧证吻合：f=+00 越线 +879→+1233（354 探底帧可见），pin 标记 f=+01 才出现（pin后=0ms）。
 - **根源**：Pin 的执行早已是 `requestScrollToItem` 合流电平（与增长同一次测量原子的设计意图就写在 ScrollDirector KDoc），但**点火是反应式**——观察器 snapshotFlow 重组后再派发一跳，电平只能等下一次测量 = 首增长必然裸落地一帧。旧架构的消息数 Settle 恰好是「参数效应 apply 期入队」的同帧原子（geo7 f=0 越线=+0 的由来）；占位让 ② 不再改 messageCount，settle 触发源消失，首增长退化为普通 chunk 只能吃一帧迟。
 - **A（根治时序，意图④ 前置合流）**：`MessageListScrollEffects` 新增第七效应——末条 parts 签名参数效应（`LaunchedEffect(sid, liveParts)`，生成中即 `send(Pin)`）：chunk 落屏的那次重组 apply 期入队，requestScrollToItem 电平 pending 在**增长自己的**测量 pass 里被消费 ⇒ 首帧即正确位置 + 上文同帧被顶上去。时序学 settle（geo7 实证同帧原子）、不学观察器（geo9 实证晚一帧）；执行侧双闸 + Pin 电平去重照旧，单写者纪律不破，宿主/ViewModel 零改动。
-- **B（幅度收窄）**：① 生成期 chrome 门控——`MessageBubble` 操作行+统计行包 `AnimatedVisibility(visible = !streaming)`（流式整组离场、生成结束 expand+fade ~200ms 缓入，rikkahub showActions = last && !loading 同款；行组无圆角非形状拥有者，§3.9-① 不适用）——首 chunk 不再带 ~70px chrome；② 助手气泡垂直内边距 16→10dp（`MessageBodyBubble`，用户点头；流式首帧 156→~124）。**「卡片 12→6dp」作废**：实测 ThinkingVerticalPadding 本就 4dp（此前 12 系误记——那是横向），无可收。用户侧气泡暂保持 16dp，统一与否待观感。
+- **B（幅度收窄）**：① 生成期 chrome 门控——`MessageBubble` 操作行+统计行包 `AnimatedVisibility(visible = !streaming)`（流式整组离场、生成结束 expand+fade ~200ms 缓入——「末条且非加载」门控语义同款；行组无圆角非形状拥有者，§3.9-① 不适用）——首 chunk 不再带 ~70px chrome；② 助手气泡垂直内边距 16→10dp（`MessageBodyBubble`，用户点头；流式首帧 156→~124）。**「卡片 12→6dp」作废**：实测 ThinkingVerticalPadding 本就 4dp（此前 12 系误记——那是横向），无可收。用户侧气泡暂保持 16dp，统一与否待观感。
 - **铁律同步**：ui-rules.md §3.9 条款② 标题补「首帧就位」+ 语义句（补偿电平必须 pending 在增长自己的测量里）+ 证据块补 geo9 三判与修法；CLAUDE.md 速览句同步；待办 #35 ① 补第二轮；FILETREE 四节点（MessageList / MessageListScrollEffects / MessageBubble / MessageBodyBubble）。上机验证：装机后用户复现（geo10 待取）。
 
 ## 2026-10-14（晚）· 首现机制改版：幕布揭示被用户否决 → 空占位架构 + 转圈常驻缓收（§3.9 条款② 重写）
 
 - **geo8 验收 + 用户观感裁定（最终否决）**：入场揭示动画真机验证——卡片元素级确实 0→214 平滑展开（帧证确认），但用户逐帧目视两处否决：正文**幕布感**（「内容是从左上角到右下角扫出来的，不是在长」——AnimatedVisibility 揭开预成型内容）与 ② 的**下-上回弹**（转圈瞬消 clamp 下沉 ~120px → 消息插入 settle 一步拽回）。裁决：内容必须「被写出来」不是「被掀开」⇒ 当日 AppearReveal 整块回退（组件删除、四文件撤销，探针保留）。**同日探针读数新知**：LazyList `layoutInfo` item 尺寸 = 结构性快照（不随帧内动画增长更新——geo8 实证 item 冻结 438 而卡片 GeoNode 0→214），帧证判读以元素级 GeoNode 为准。
-- **rikkahub 二次对拍（用户指令「你看看 RikKA 根本不是这样做的」）**：① 内容块**无任何首现入场动画**——首 chunk 按自然小尺寸直接出现，此后增量靠各容器 animateContentSize 补间；② 助手消息项**从发送起就在列表**（空 parts 占位 ≈0 高，isEmptyUIMessage 门）；③ 转圈独立 item **整个流式期常驻**——「删 A 插 B」交换在它的结构里不可能发生。
+- **参考项目二次对拍（用户指令「你看看参考项目根本不是这样做的」）**：① 内容块**无任何首现入场动画**——首 chunk 按自然小尺寸直接出现，此后增量靠各容器 animateContentSize 补间；② 助手消息项**从发送起就在列表**（空 parts 占位 ≈0 高，空消息占位门）；③ 转圈独立 item **整个流式期常驻**——「删 A 插 B」交换在它的结构里不可能发生。
 - **落地（空占位架构）**：`ChatLiveGeneration.withLive` 撤「parts 空不叠加」门 → 新轮从 register 起叠加空 parts 助手消息（`MessageBubble` 新增空占位门：整条不渲染 ≈0 高）；② 时刻列表结构零变化、首内容原地长出——「删转圈 + 插消息」两步交换与 390px 掀翻从机制上消失。**重生成等待期特意豁免**（原位替换分支，空占位会把旧消息瞬间换 0 高 = 塌方，等首 delta 再叠加，旧行为）。占位与占位结构相等 ⇒ 宿主 StateFlow 按相等去重，等待期派生（打字等）不误发射。
 - **转圈收法**：`MessageList` 转圈独立 item（key "generating"）删除，迁入**末尾锚点常驻 item** 内（AnimatedVisibility + EnterTransition.None 进场即时 + shrink/fade 300ms 缓收）——首字符到时转圈缓收（下沉摊平 ~3px/帧，接收期旋转由胶囊描边接管），生成结束 item 收回纯锚点态零结构变化；总 item 数较旧形态 -1（等待期列表总几何不变：占位 0 高 + 同一锚点 item）。
-- **铁律改写（同任务）**：ui-rules.md §3.9 条款② 重写为「首现 = 占位已在 + 原地小尺寸长出；消失 = 缓收禁瞬消；禁幕布式揭示」+ 证据块补当日裁定/回弹帧证/探针快照注意，参照段改为二次对拍核实版；CLAUDE.md 速览句同步；待办 #35 ① 改「已落地」+ 遗留（④ +156 = 一行 72 + 气泡边距 84，padding 收窄待用户点头；② 卡片 chrome 103px vs rikkahub 61，同待点头；重生成豁免）；FILETREE 三节点同步（ChatLiveGeneration / MessageBubble / MessageList）。上机验证：装机后用户复现（geo9 待取）。
+- **铁律改写（同任务）**：ui-rules.md §3.9 条款② 重写为「首现 = 占位已在 + 原地小尺寸长出；消失 = 缓收禁瞬消；禁幕布式揭示」+ 证据块补当日裁定/回弹帧证/探针快照注意，参照段改为二次对拍核实版；CLAUDE.md 速览句同步；待办 #35 ① 改「已落地」+ 遗留（④ +156 = 一行 72 + 气泡边距 84，padding 收窄待用户点头；② 卡片 chrome 103px vs 业界同类 61，同待点头；重生成豁免）；FILETREE 三节点同步（ChatLiveGeneration / MessageBubble / MessageList）。上机验证：装机后用户复现（geo9 待取）。
 
 
 ## 2026-10-14 · 「高度动画纪律」入全局铁律（ui-rules §3.9）+ 新块首现帧级取证（探针双窗口 + 上轮误判纠正）
 
-- **铁律成文（用户裁定：此类占观感问题半数，属第一评价面）**：`design/claude/ui-rules.md` 新增 **§3.9 高度动画纪律**（详版）+ `CLAUDE.md` UI 速览一行（结论级）。四条：① **谁拥有圆角，谁拥有高度动画**（`animateContentSize` 住形状 Surface 内侧内容列，禁外挂包装层）；② **首次出现必须入场动画**（`AnimatedVisibility(expandVertically)` + remember 翻转；`animateContentSize` 首帧无补间——实测 item 690→846 一帧到满、内侧外侧皆然）；③ 每帧增量预算 ≤~20px；④ **在源头摊平，禁止补偿端硬接**（渲染层责任，不是滚动层失败）。两类症状同根：暴涨 = 动画缺席，闪烁 = 动画层错（narrow 版回退教训立据）。参照 rikkahub 姿势（思路不抄码）。实施欠账 → 待办 **#35**（首批两处待用户点头开工）。
+- **铁律成文（用户裁定：此类占观感问题半数，属第一评价面）**：`design/claude/ui-rules.md` 新增 **§3.9 高度动画纪律**（详版）+ `CLAUDE.md` UI 速览一行（结论级）。四条：① **谁拥有圆角，谁拥有高度动画**（`animateContentSize` 住形状 Surface 内侧内容列，禁外挂包装层）；② **首次出现必须入场动画**（`AnimatedVisibility(expandVertically)` + remember 翻转；`animateContentSize` 首帧无补间——实测 item 690→846 一帧到满、内侧外侧皆然）；③ 每帧增量预算 ≤~20px；④ **在源头摊平，禁止补偿端硬接**（渲染层责任，不是滚动层失败）。两类症状同根：暴涨 = 动画缺席，闪烁 = 动画层错（narrow 版回退教训立据）。参照业界同类姿势（思路不抄码）。实施欠账 → 待办 **#35**（首批两处待用户点头开工）。
 - **②思考窗取证（FrameGeometryProbe 双窗口改造）**：同一帧流两独立环形缓冲/倒计时——思考窗（②首 chunk = 卡片首次组合）±24 帧 + 正文窗（④）±24 帧，两窗齐才解除武装，arm 全量重置；`noteThinkingFirstChunk()` 由 `ReasoningStep.kt` ②打点处补火。`23-46` 版三轮实测（`build\geo7.log`）：
   - **R1/R2 确定性同签名**：f=0 助手 item **一帧成型 354px 且越线=0**（首帧未下垂！）+ 同帧首项偏移 -595→-985（整段对话同帧上移 ~390px）+ f=0 **无任何 pin 标记** ⇒ 补偿者 = **messageCount 结构落底 settle**（一轮内第二次 settle 的 ⑥ 日志被种类配额吞——时间轴对此盲，此前「②无 settle」误判由此而来）；f=1 预览区再涨 **+84 单帧越线**（唯一违例帧）→ pin 11ms 后 f=2 拽回；f=3+ 流式 ~7px/帧零越线。
   - **R3 杂音解码**：+879 恒定越线 = **键盘开着的锚线伪影**（探针锚线未计 IME 撑开的 contentPadding，非跟随缺陷）；其 ④+849ms(len=27) = 幽灵信号（旧气泡重组重复点火，彼时助手消息未入列表）。
@@ -4913,10 +4924,10 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 
 ## 2026-10-10 · 富内容渲染 T4 · A 类 mermaid 壳资产 + 数据通道协议 + 真机端到端
 
-- **壳资产**：`feature/chat/src/main/assets/richcontent/` 新立——mermaid.min.js（MR 同源拷贝 = 固定版本钉死，3,565,102 B，bundle 内标 11.16.0）+ **mermaid-shell.html（app 自写可信壳）**：图源只走 postMessage 数据通道（**废 MR 的 escapeHtml 字符串拼接**）；mermaid securityLevel strict（坑点 #13）；尺寸读 SVG 自身 width/height 属性（**内在尺寸，与 WebView 布局解耦**——后台渲染无布局）兜底 viewBox 兜底 rect；useMaxWidth:false 三族；加载即报 shell-ready（D11 惰性预热）。
+- **壳资产**：`feature/chat/src/main/assets/richcontent/` 新立——mermaid.min.js（固定版本钉死，3,565,102 B，bundle 内标 11.16.0）+ **mermaid-shell.html（app 自写可信壳）**：图源只走 postMessage 数据通道（**废字符串拼接转义做法**）；mermaid securityLevel strict（坑点 #13）；尺寸读 SVG 自身 width/height 属性（**内在尺寸，与 WebView 布局解耦**——后台渲染无布局）兜底 viewBox 兜底 rect；useMaxWidth:false 三族；加载即报 shell-ready（D11 惰性预热）。
 - **协议 `RichShellProtocol`**（kotlinx.serialization 纯 JVM）：请求 {kind:render, reqId, source, theme, themeVariables} / 回执三形态（shell-ready · rendered{svg,width,height} · error）；坏 JSON → null 丢弃；**reqId = 回执配对键**——作废/超时迟到回执按未知 reqId 丢弃（协调器代次护栏外的引擎侧第二道闸）。6 例单测。
 - **引擎 `MermaidShellEngine`**（RichRenderEngine 的 WebView 实现，只管 mermaid）：宿主→壳 = `WebViewCompat.postWebMessage`；壳→宿主 = 注入对象 `minechat.postMessage` → `WebMessageListener`（**零 addJavascriptInterface**）；首任务触发 loadUrl + 等 shell-ready；取消 = 协作式（invokeOnCancellation 摘 pending）；`invalidateShell()` = B 类直载顶壳后的重载钩子（T7 接线）；线程契约 = 协调器单 worker 主线程驱动（宿主 scope = Main.immediate，坑点 #1）。新依赖 **androidx.webkit 1.14.0**（catalog + chat implementation；API 面 javap 实证：`WebViewCompat.WebMessageListener` 嵌套接口 / `WebMessageCompat` / origin rules = Set\<String\> / asset-loader 入参 = Uri）。
-- **主题 `MermaidThemeVariables`**（MR 参考权照搬不猜：33 键槽位对齐 MR buildMermaidHtml；主题底 dark?dark:default；CSS hex #RRGGBBAA alpha 在尾）。4 例单测。
+- **主题 `MermaidThemeVariables`**（参考实现照搬不猜：33 键槽位对齐成熟实现；主题底 dark?dark:default；CSS hex #RRGGBBAA alpha 在尾）。4 例单测。
 - **真机端到端**：`MermaidShellEndToEndTest`（chat androidTest）——WebView + asset-loader 装配 → 壳加载 → postMessage 请求 → SVG+尺寸回执 → 产物断言，**真机 8ea2cba8 实跑 OK (1 test)，整链 2.4s**。真机操作坑（回填）：本机 ColorOS 下 `connectedDebugAndroidTest` 死于 AGP 预卸载「从未装过的测试包」返回 DELETE_FAILED_INTERNAL_ERROR + 装机撞 USB 安装确认弹窗 ⇒ **操作法 = 手动 `adb install -r -t` + `am instrument -w -e class`**（T8 spike 沿用；与 baseline profile 装机闸教训同源）。
 - 测试：chat 175 例全绿（+6 协议 +4 主题）；lineGate 硬门过；app 编译过。方案 §6 / 分家台账 T4 ✅ / FILETREE 同步（资产区 + richcontent 主三件 + 测两件 + androidTest 端到端一件 + chat 构建行）。
 
@@ -4946,7 +4957,7 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 - **用户令**：「先把渲染做完。包含所有渲染，就按之前定的那个。走原生和走WebView」⇒ 新档案 `design/功能/富内容渲染/方案.md` + 分家台账（M1 T1–T8 / M2 T9–T11 / M3 T12–T14）。
 - **合成**：台账 #9 架构契约（快照+激活双层、核心不变量、三维正交状态、协调器、缓存键、线程真相、安全两分、验收表）逐条兑现为方案 §3；待裁 #5 三档（①文本级〔归 MVU T9〕→ ② 原生 HTML/CSS 子集渲染器 → ③ WebView）+ 活性检测路由 + 交互二分法（视图态 vs 数据输入）并入为统一路由模型——**两族内容源（代码块 B/A + 正文组件）共享 ②③ 引擎**。
 - **拍板 D1–D21**：列表层零活实例 + 全局唯一激活层双入口；协调器代次护栏（blockId+revision）；A 类 = 离线 mermaid 壳 + postMessage 数据通道（无不可信 JS）；B 类安全契约全开（file/content/网络全关、外链拦截、资源帽、零桥）；快照产物两分（A=SVG 矢量〔coil-svg〕/ B=位图截帧）；② = 块级翻译器 + mini CSS 子集 + 悬崖降级；零主库 schema、缓存 cacheDir 可再生；新依赖 androidx.webkit + coil-svg + mermaid.min.js 3.4MB 资产。
-- **勘察钉死（方案 §2）**：挂点 = `MarkdownCodeBlockElement`（lang+原文唯一汇聚点，上游零改动）；jsoup 1.22.2 现役（活性检测零新依赖）；正文白名单渲染已是 ② 行内级雏形；MR 参考 = 列表内活实例（本契约禁掉的反例），只取 themeVariables 映射与资产。
+- **勘察钉死（方案 §2）**：挂点 = `MarkdownCodeBlockElement`（lang+原文唯一汇聚点，上游零改动）；jsoup 1.22.2 现役（活性检测零新依赖）；正文白名单渲染已是 ② 行内级雏形；业界参考 = 列表内活实例（本契约禁掉的反例），只取 themeVariables 映射与资产。
 - 归档同步：全局台账 #9 → 立项指针；MVU 方案 §5.10 #5 → ②③ 落点注；FILETREE 档案行。**零代码改动**（方案-only）。
 
 ## 2026-10-10 · MVU T8 生成收尾写回 · ①启用判定 + ⑤⑥落库接线（M1 数据闭环全线接通）
@@ -5461,7 +5472,7 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
   - **`PresetDetailViewModel.onCreateEntry`**：自建条目 `identifier = "custom_$id"` → `identifier = id`（本机签发的裸 UUID，与 `id` 同值）。`preset_entries.id` 列**保留**——它是编辑器拖拽 key（`items(key = { it.id })` / `ReorderableItem(key = entry.id)`）加 6 处编辑操作的身份判据，不是死列；三条创建路径（默认播种 / 导入 / 自建）至此**全部 id ≡ identifier**。
   - **`StPresetExporter`**：删掉 `put("id", e.id)`——身份面只写 `identifier`，不发明 ST 源码里不存在的键；KDoc 同步改写并留下 ST 源码指针。
   - **`PresetBehaviorTest`** 增一条往返用例（该类 12 → 13 例）：prompts[] 不得出现 `id` 键、identifier 与 prompt_order 同源、导出→导入恒等且 id ≡ identifier。
-- **为什么这么改**：**首次对拍 ST 源码**（design/功能/ST-Source-Ref/…/core/PromptManager.js）——ST 自建 prompt 的 identifier 就是 `getUuidv4()`（:622），补全缺失身份同款（:1023），且全文**没有** `prompts[].id` 这个键：身份面一律 `prompt.identifier`（:53 / :264 / :1248 / :1257 / :1267）。故 `custom_` 是 MR 的私有发明、**裸 UUID 才是 ST 原生形态**；导出写 `id` = 往 ST 文件里塞它不认的键（此前只知「MR 不写」，现为源码级结论）。裸 UUID 不可能命中保留词表（main / jailbreak / chatHistory 皆固定小写词）⇒ 组装恒走「普通注入块」分支，零语义变化。
+- **为什么这么改**：**首次对拍 ST 源码**（design/功能/ST-Source-Ref/…/core/PromptManager.js）——ST 自建 prompt 的 identifier 就是 `getUuidv4()`（:622），补全缺失身份同款（:1023），且全文**没有** `prompts[].id` 这个键：身份面一律 `prompt.identifier`（:53 / :264 / :1248 / :1257 / :1267）。故 `custom_` 是参考项目的私有发明、**裸 UUID 才是 ST 原生形态**；导出写 `id` = 往 ST 文件里塞它不认的键（此前只知「参考项目不写」，现为源码级结论）。裸 UUID 不可能命中保留词表（main / jailbreak / chatHistory 皆固定小写词）⇒ 组装恒走「普通注入块」分支，零语义变化。
 - **影响什么逻辑**：仅 ST 四件套的**存取往返面**；组装管线零改动（PresetExpander 只看 marker / chatHistory / 保留词表，全是白名单命中、无形态判断）。存量 identifier **一律不回填**（新行发生器纪律）⇒ 老预设导出后仍是 `custom_<uuid>`、与新条目并存，刻意不统一。
 - **验证**：`:core:domain:test` 全模块 378 例 / 45 套件全绿（含新例）；`:feature:preset:compileDebugKotlin` 绿；全仓 `*.kt` 已无 `custom_` 生成点。
 - **文档同任务**：FILETREE 两行（PresetDetailViewModel 新建条目语义 + StPresetExporter 身份面）；design/demo 胶囊页签条草稿演示文案对齐；本条。
@@ -5566,7 +5577,7 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 
 ## 2026-10-07 · 备用开场白 · 语义修正（用户令「FAB 退役、右上角 + 、空就是空」）
 
-- **改了什么**：`AssistantAltGreetingsScreen` 三刀——① 添加入口上移顶栏右上「+」（`SettingsPage.topBarActions`，同提供商/MCP 列表页模式；底部 FAB 子件 `AltGreetingsBottomBar` 整个退役）；② 空列表 = `EmptyStateHint` 双轴居中「暂无备用开场白，点击右上角 + 添加」（新文案 `card_greetings_empty`，contentScrollable 随空否）；③ **铲除「空列表塞一张隐形占位卡」**（原 `if (alternateGreetings.isEmpty()) listOf("")`，对齐 MR 抄来的缺陷）——占位卡实为隐形添加入口：`onAlternateGreetingChange(0, text)` 打字即把假占位写成真实条目，「看着像占位、实际是编辑」的混淆语义就此清除。顺手卫生：`GreetingCard` 全限定 `material3.Card` 转正规 import、内联 `16.dp` 归 `Dimens.spacingL`、`canDelete` 参数铲除（非空列表恒可删）。
+- **改了什么**：`AssistantAltGreetingsScreen` 三刀——① 添加入口上移顶栏右上「+」（`SettingsPage.topBarActions`，同提供商/MCP 列表页模式；底部 FAB 子件 `AltGreetingsBottomBar` 整个退役）；② 空列表 = `EmptyStateHint` 双轴居中「暂无备用开场白，点击右上角 + 添加」（新文案 `card_greetings_empty`，contentScrollable 随空否）；③ **铲除「空列表塞一张隐形占位卡」**（原 `if (alternateGreetings.isEmpty()) listOf("")`，从参考实现抄来的缺陷）——占位卡实为隐形添加入口：`onAlternateGreetingChange(0, text)` 打字即把假占位写成真实条目，「看着像占位、实际是编辑」的混淆语义就此清除。顺手卫生：`GreetingCard` 全限定 `material3.Card` 转正规 import、内联 `16.dp` 归 `Dimens.spacingL`、`canDelete` 参数铲除（非空列表恒可删）。
 - **为什么这么改**：用户判「页面语义奇怪」——三处叠加：FAB 与全项目「右上 +」模式不一致；空态不是真空态而是假卡片；假卡片还是隐形编辑入口。修后语义单调：空 = 提示去点 +，加 = 出真卡，删光 = 回空态。
 - **影响什么逻辑**：仅本页 UI；`AssistantEditViewModel` 的 `onAddAlternateGreeting`/`onAlternateGreetingChange`/`onDeleteAlternateGreeting` 零改动（即时 upsert 链不变）；删除最后一条后从「幽灵占位卡」变为正常空态。
 - **验证**：`:feature:assistant:compileDebugKotlin` 绿；真机走查（空态→+添加→打字→删除→回空态）归用户 UI 自测（企业规定）。
@@ -5633,25 +5644,25 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 
 ## 2026-10-05 · 性能文档 · 第六次复核：修正「#2 分页未闭」过期快照（用户质询实锤——分页/压缩 09-27 均已落地，本文件当日漏同步）
 
-- **改了什么**：用户质询「分页和压缩我们明明做过了，为什么报告说没做」。核查实锤：**分页**（2026-09-27 压缩工程阶段 5：`ChainPager`/`SessionCache`/顶部预取/AT_DEPTH 回补收口，`ChainPagerTest` 11 例）与**压缩**（同工程阶段 2–4：助手级配置 + 压缩引擎 + 发送前自动钩子 + 手动「立即压缩」）均已在线，全局台账 #15 当日已同步——**唯一 stale 源 = `design/docs/性能/性能技术实现.md`**（第五次复核停在 2026-09-26，与落地相邻一日，当日未随改；上轮 rikkahub 对比报告引用了它，把过期结论带给用户）。修正四处：① 结论区第②条「时间线无分页、整树一次进内存」→「屏上驻留已分页（阶段 5），残余 = DB 仍整树读（仓储层窗口化 = 另立后续项）」，第①条顺带从「每 delta」对齐 #10 收口后的「每帧」口径；② §4.5「分页：没有」整节重写（已落地形态 + 仍整树部分的如实口径）；③ §11.3 债务表 #2 行 ⏸ → ✅ 已修 2026-09-27；④ 追加第六次复核注记（✅ 18 / 🚫 2 / 未闭 **0**，并登记误报动因）。
+- **改了什么**：用户质询「分页和压缩我们明明做过了，为什么报告说没做」。核查实锤：**分页**（2026-09-27 压缩工程阶段 5：`ChainPager`/`SessionCache`/顶部预取/AT_DEPTH 回补收口，`ChainPagerTest` 11 例）与**压缩**（同工程阶段 2–4：助手级配置 + 压缩引擎 + 发送前自动钩子 + 手动「立即压缩」）均已在线，全局台账 #15 当日已同步——**唯一 stale 源 = `design/docs/性能/性能技术实现.md`**（第五次复核停在 2026-09-26，与落地相邻一日，当日未随改；上轮外部对比报告引用了它，把过期结论带给用户）。修正四处：① 结论区第②条「时间线无分页、整树一次进内存」→「屏上驻留已分页（阶段 5），残余 = DB 仍整树读（仓储层窗口化 = 另立后续项）」，第①条顺带从「每 delta」对齐 #10 收口后的「每帧」口径；② §4.5「分页：没有」整节重写（已落地形态 + 仍整树部分的如实口径）；③ §11.3 债务表 #2 行 ⏸ → ✅ 已修 2026-09-27；④ 追加第六次复核注记（✅ 18 / 🚫 2 / 未闭 **0**，并登记误报动因）。
 - **影响什么逻辑**：零代码改动，纯文档对齐；性能债务账面从「未闭 1 条」归零。
 - **验证**：代码侧证据链逐项核对（`ChainPager.kt` / `SessionCache.kt` / `ChatCompressor` 挂线于 `ChatSendCoordinator` + `ChatGenerationHost` / ChangeLogs 2026-09-27 阶段 5 条目 / 全局台账 #15 ①②③ 已落地注记）；全仓扫描确认 stale 集中于本文件四处，待办清单与渲染文档无过期分页表述。
 
-## 2026-10-05 · 全仓 · 代码级 rikka 提及清零：六处注释删源（用户明令，string 零命中）
+## 2026-10-05 · 全仓 · 代码级外部参考项目提及清零：六处注释删源（用户明令，string 零命中）
 
-- **改了什么**：用户明令删除代码里全部 rikka/rikkahub 提及（string 与注释一律）。全仓扫描（排除 design 文档区 / 构建产物 / .git）命中 **6 文件 8 处、全为注释，string 零命中**：① 高亮消费链 2 处——`CodeHighlightColors.kt` / `CodeHighlightText.kt` KDoc 删「历史经 RikkaHub→MR 中转」句，保留「Atom One 官方配色 / 槽位分配与官方 class→色分组一致」定性（溯源仍指 `core/highlight/NOTICE.md` ②）；② renderengine vendored 树 4 处——`DelimiterParser.kt` / `SequentialParserUtil.kt` / `GitHubTableMarkerProvider.kt` / `MathParser.kt` 的 `[MineChat patch]` 标记行删「移植自 rikkahub/markdown@哈希」出处段（补丁标记与功能描述原样保留；三组补丁的出处哈希与 Apache 2.0 登记完整住 `core/renderengine/NOTICE.md`——信息零丢失，NOTICE 才是溯源权威源）。
+- **改了什么**：用户明令删除代码里全部外部参考项目提及（string 与注释一律）。全仓扫描（排除 design 文档区 / 构建产物 / .git）命中 **6 文件 8 处、全为注释，string 零命中**：① 高亮消费链 2 处——`CodeHighlightColors.kt` / `CodeHighlightText.kt` KDoc 删「历史经外部项目中转」句，保留「Atom One 官方配色 / 槽位分配与官方 class→色分组一致」定性（溯源仍指 `core/highlight/NOTICE.md` ②）；② renderengine vendored 树 4 处——`DelimiterParser.kt` / `SequentialParserUtil.kt` / `GitHubTableMarkerProvider.kt` / `MathParser.kt` 的 `[MineChat patch]` 标记行删「移植自外部 markdown 移植树@哈希」出处段（补丁标记与功能描述原样保留；三组补丁的出处哈希与 Apache 2.0 登记完整住 `core/renderengine/NOTICE.md`——信息零丢失，NOTICE 才是溯源权威源）。
 - **影响什么逻辑**：零——全部是注释级改动，无一行代码变化；行为、观感、构建全不变。
-- **边界（明示）**：模块内 NOTICE.md（highlight 7 / renderengine 5 / workenv 2 处）与 design/ 文档区（architecture.md §8 等）的 rikka 记载**不在本次范围**——那是溯源与许可合规档案（workenv proot 二进制的 GPL source-offer 登记尤其不可删），不是代码；要清文档侧另行明令。
+- **边界（明示）**：模块内 NOTICE.md（highlight 7 / renderengine 5 / workenv 2 处）与 design/ 文档区（architecture.md §8 等）的外部参考项目记载**不在本次范围**——那是溯源与许可合规档案（workenv proot 二进制的 GPL source-offer 登记尤其不可删），不是代码；要清文档侧另行明令。
 - **验证**：清后全仓代码扫描（.kt/.kts/.toml/.xml/.properties/.pro 全扩展名）零命中；`:feature:chat:test` 回归门（HtmlPassthroughProbeTest 39 + LatexStreamingToleranceTest 5；动了 vendored 树按模块铁律必跑）exit 0 全绿。
 - **文档同任务**：FILETREE CodeHighlightColors.kt 行同步（树行镜像 KDoc 新口径，去掉中转措辞）；本条即 ChangeLogs 记录。
 
-## 2026-10-05 · Highlight · 配色定性收口：色板与映射登记改为「Atom One 官方配色，零 rikka 依赖」（用户拍板）
+## 2026-10-05 · Highlight · 配色定性收口：色板与映射登记改为「Atom One 官方配色，零外部依赖」（用户拍板）
 
-- **改了什么**：用户定性——从官方主题取色不构成对搬运者的依赖（hex 值 = 事实数据；rikka 在历史链上仅是中转、非任何色值的作者，任何一色都非其创作）。据此把四处登记口径从「照搬 RikkaHub/MR」统一改为「**Atom One 官方配色**；历史取得路径经 RikkaHub→MR 中转（事实如实保留，2026-10-05 拍板定性）」：`core/designsystem/theme/CodeHighlightColors.kt` KDoc、`core/highlight/NOTICE.md` ②（原「rikka 血统残留」段改写为「Atom One 配色定性：零 rikka 依赖」）、`feature/chat/.../richtext/CodeHighlightText.kt` 映射表 KDoc、FILETREE 对应行。零代码改动、色值一字未动（观感零变化）。
+- **改了什么**：用户定性——从官方主题取色不构成对搬运者的依赖（hex 值 = 事实数据；历史链上的中转者非任何色值的作者，任何一色都非其创作）。据此把四处登记口径从「照搬外部移植」统一改为「**Atom One 官方配色**；历史取得路径经外部中转（事实如实保留，2026-10-05 拍板定性）」：`core/designsystem/theme/CodeHighlightColors.kt` KDoc、`core/highlight/NOTICE.md` ②（原「外部血统残留」段改写为「Atom One 配色定性：零外部依赖」）、`feature/chat/.../richtext/CodeHighlightText.kt` 映射表 KDoc、FILETREE 对应行。零代码改动、色值一字未动（观感零变化）。
 - **影响什么逻辑**：无运行时影响，纯溯源登记口径变更。字节级与现行官方 Atom One CSS 的对拍因当前环境网络策略（GitHub/jsdelivr/unpkg/npmmirror/搜索通道全不可达）暂未执行，NOTICE 注记「待补」——对拍结论只影响个别色号注记（hljs 移植版与 Atom 原版存在 #E5C07B/#E6C07B 一类已知微差候选），不影响零依赖定性。
-- **验证**：全仓 rikka 提及清查——高亮消费链 KDoc 剩余提及均为新口径的「历史中转」事实句；其余 rikka 提及均在 renderengine（markdown 补丁溯源）与 workenv（proot 二进制溯源）的各自 NOTICE/档案，与本链无关。无代码变更，按政策同任务提交。
+- **验证**：全仓外部参考项目提及清查——高亮消费链 KDoc 剩余提及均为新口径的「历史中转」事实句；其余提及均在 renderengine（markdown 补丁溯源）与 workenv（proot 二进制溯源）的各自 NOTICE/档案，与本链无关。无代码变更，按政策同任务提交。
 
-## 2026-10-05 · Highlight · 引擎换代：vendored highlight.js 移植树整棵退役，替换为自研轻量词法扫描器（用户拍板「彻底摆脱 rikka 依赖」）
+## 2026-10-05 · Highlight · 引擎换代：vendored highlight.js 移植树整棵退役，替换为自研轻量词法扫描器（用户拍板「彻底摆脱外部依赖」）
 
 - **改了什么**：用户明令替换「用着不顺手」的 vendored 高亮引擎，要求更轻量、「一个接口、多个文件、加新语言时只需再多写一个文件」。① vendored 树整棵删除（`core/` 7 件模式栈解析器 + `languages/` 六语法件含 java/ 依赖件，15 文件 3265 行 + `LICENSE`），替换为自研 **10 文件 383 行**：`core/Syntax.kt`（规则模型 + DSL：有序规则表 = 锚定正则 + 发射方式〔整段单 scope / 按捕获组拆段 / 交子语言递归〕）+ `core/HighlightEngine.kt`（**无状态线性扫描器**：逐位置锚定试规则、命中发 token 跳段、全不命中并入纯文本段；每次调用自建 Matcher，零共享可变状态）+ `languages/` 一文件一语言（Python/JavaScript/Kotlin/Json/Xml，别名集与旧版逐一对齐）+ `Languages.kt` 注册表（名字/别名解析 + 内部语法表：f-string/模板串内文、xml `<script>` 结构性交 javascript）；② 公开 API **零变更**（`CodeHighlighter.highlight/supports` + `HighlightToken` Plain/Styled，未收录语言退纯文本）——消费方 feature:chat 零改动，scope 词表与 CodeHighlightText 映射表完全兼容；③ 旧引擎两大结构负担随之消灭：`passLock`（共享匹配器状态竞态→静默失色）与 relevance 自动检测/注册表顺序负载（生产从不使用，语言恒来自围栏串）；④ 测试重写：API 契约 13 例原样保留（别名/任意前缀 roundtrip/并发守卫），golden 6 例按新引擎语义**重立基线**（token 数结构锁 python 31 / xml 15 / json 18 / kotlin 19 / js 20；人工核对语义，非照抄实现输出）。
 - **影响什么逻辑**：聊天代码块渲染链路不动（MarkdownCodeBlock→CodeHighlightText→HighlightCache 均未改）；每次 tokenize 成本结构大幅变轻（无 mode 栈、无联合正则编译、无锁），流式期半截代码的未闭合串落纯文本、闭合后自然着色（线性扫描的自然性质）。行为差异新基线：JS 正则字面量不着色（与除法运算不可区分，误判代价高于漏判）、`<script>` 内文改结构性 JS 着色（非 relevance 竞争）、`<style>` 内文照旧纯文本；模块 AGPL 途经血统随树清零（残留 = 消费方色板/映射表，NOTICE 如实登记，用户未下令更换）。
@@ -5754,12 +5765,12 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 ## 2026-10-05 · WorkEnv M2 · T15 执行链（linuxenv/ 六件 + 19 例单测，shell 底座就绪零消费方）
 
 - **改了什么**：`core/workenv/linuxenv/` 新建 6 文件（最大 132 行，全在 300 门内）——
-  - `ProotCommand.kt`：proot argv **纯函数**（M2-D9/D11 全形态，参照 MR ProotShellRunner 边界①）：`--kill-on-exit --root-id --link2symlink -r root/ -w <cwd>` + 四固定 bind（files→/workspace、envTmp→/tmp、farm→/opt/mcbin、nativeLibraryDir **身份 bind**〔farm 链接的绝对 .so 目标容器内仍有效〕）+ /dev·/proc·/sys **在场才绑**（判据注入缝）+ `env -i` 净环境（HOME=/root、PATH 标准六段+:/opt/mcbin、TERM=dumb、LANG/LC_ALL=C.UTF-8）+ sh 尾两形态（单发 `sh -c 'cd -- "$1" && eval "$2"' mc <cwd> <cmd>` 位置参数防转义 / 会话裸 sh）；`env()` 三件 PROOT_LOADER/PROOT_TMP_DIR/TMPDIR（T13 真机发现「**必设**」兑现）；`containerCwd` 归一三态（空→/workspace、容器绝对原样、相对归一）。
+  - `ProotCommand.kt`：proot argv **纯函数**（M2-D9/D11 全形态，参照边界①）：`--kill-on-exit --root-id --link2symlink -r root/ -w <cwd>` + 四固定 bind（files→/workspace、envTmp→/tmp、farm→/opt/mcbin、nativeLibraryDir **身份 bind**〔farm 链接的绝对 .so 目标容器内仍有效〕）+ /dev·/proc·/sys **在场才绑**（判据注入缝）+ `env -i` 净环境（HOME=/root、PATH 标准六段+:/opt/mcbin、TERM=dumb、LANG/LC_ALL=C.UTF-8）+ sh 尾两形态（单发 `sh -c 'cd -- "$1" && eval "$2"' mc <cwd> <cmd>` 位置参数防转义 / 会话裸 sh）；`env()` 三件 PROOT_LOADER/PROOT_TMP_DIR/TMPDIR（T13 真机发现「**必设**」兑现）；`containerCwd` 归一三态（空→/workspace、容器绝对原样、相对归一）。
   - `HostBinFarm.kt`：`bin/` 三符号链接 busybox/rg/jq（M1 argv[0] basename 铁律形态；幂等 = readSymbolicLink 目标逐字比对，错链/残件删建；二进制缺席跳过不阻塞；symlinker 注入缝供 JVM 测）。
-  - `OneShotRunner.kt`：单发原语——合流（redirectErrorStream）+ `CappedCollector` 限额排水（**128KB 满后续读丢弃到 EOF**，防管道反压死锁子进程，MR 细节）+ 超时 destroyForcibly + InterruptedException 杀进程重抛；ShellLimits = shell 输出限额唯一权威。
+  - `OneShotRunner.kt`：单发原语——合流（redirectErrorStream）+ `CappedCollector` 限额排水（**128KB 满后续读丢弃到 EOF**，防管道反压死锁子进程，参考实现细节）+ 超时 destroyForcibly + InterruptedException 杀进程重抛；ShellLimits = shell 输出限额唯一权威。
   - `ShellSession.kt`：常驻会话——每命令写 cmd + `printf '\n__MC_<16位hex nonce>__%d\n' $?` 哨兵帧（每命令新 nonce 防撞帧；前置换行防输出无尾换行粘连）+ 读线程行队列 + 200ms 片 deadline 轮询 + 发令前 clear 残响；**污染判定** = 超时未达/进程死/stdin 写不进；`parseMarker` 纯函数（整行 == prefix+非负十进制才认，行中夹带/异 nonce/畸形 = 当普通输出）；CommandSession 接口 = Fake 测试缝。
   - `ShellSessionManager.kt`：per-env Mutex（跨聊天并发同工作区串行）+ 闲置 TTL 5min **惰性收割**（访问即检，无后台线程）+ 污染处置（杀会话→**当条转单发**→下条重建）+ 连坏 3 次冷却 10min（届满清计数重新给会话机会）；时钟注入缝；shutdown() 全收割。
-  - `ShellExecutor.kt`：门面 `execute(envId, command, cwd, timeoutSeconds): ShellResult(exit, output, truncated, timedOut, elapsedMs, mode=session|oneshot)`——前置检查（工作区在盘 / Doctor Installed / proot 两件套 canExecute）不过 = 抛 `WorkEnvShellException` 可读中文**无 ❌ 前缀**（M1 WorkEnvFileException 同口径，前缀归 T16 工具层）；每次执行前幂等准备（farm.ensure + Patcher 五修，MR 每 exec 前跑同款）；**shell 只走 proot 容器**，绝无裸跑宿主旁路（模块铁律）。
+  - `ShellExecutor.kt`：门面 `execute(envId, command, cwd, timeoutSeconds): ShellResult(exit, output, truncated, timedOut, elapsedMs, mode=session|oneshot)`——前置检查（工作区在盘 / Doctor Installed / proot 两件套 canExecute）不过 = 抛 `WorkEnvShellException` 可读中文**无 ❌ 前缀**（M1 WorkEnvFileException 同口径，前缀归 T16 工具层）；每次执行前幂等准备（farm.ensure + Patcher 五修，每 exec 前跑同款）；**shell 只走 proot 容器**，绝无裸跑宿主旁路（模块铁律）。
 - **既有文件修订**：`WorkEnvEngine` +`shell` 惰性门面（ShellExecutor 装配）；`BinaryLocator.nativeLibraryDir` private→公开 val（身份 bind 消费，M1 语义零变化）。
 - **单测**：`:core:workenv:testDebugUnitTest` **17 文件 100 例全绿**（存量 81 零回归 + 新增 19：ProotCommandTest 5〔单发全形态 34 元素**逐段钉死**/系统目录缺席不绑+四 bind 计数/cwd 三态/单发尾六段+脚本字面 $1$2/env 三件套〕、ShellSessionTest 5〔哨兵解析四态 + nonce 16 位 hex 每命令不同〕、ShellSessionManagerTest 5〔Fake 时钟零进程决策链：会话复用/污染转单发+杀会话+下条重建/连坏 3 次冷却不再建会话/冷却届满重给机会/TTL 收割重建〕、HostBinFarmTest 4〔三链接就位目标正确/缺席跳过/幂等不重建/旧链指错重建；2 例 Windows 无 symlink 权限环境性跳过，Android 侧归 T19〕）。
 - **文档同任务**：模块 CLAUDE.md（铁律 1 执行链落地口径 + 铁律 8 单测门 81→100 + 新铁律 10 执行链口径）；分家台账 T15 三勾 + 验收 ✅；M2方案 §6 T15 记录；FILETREE（linuxenv/ 主源 +6 条目、测试 +4 条目、Engine/BinaryLocator 条目修订、模块头与测试头计数 17 文件 100 例）；全局台账 #19 状态推进（次步 T16）。
@@ -5771,8 +5782,8 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
   - `RootfsRegistry.kt`：注册表 v1 = Alpine **3.24.2** 单条目两 ABI（实施日 latest-stable 钉死，M2方案 §2.3 策略兑现）；sha256 抄官方 `.sha256` 全串硬编码（aarch64 `9bf70a7f…` / x86_64 `c5ca053c…`）、sizeBytes 实测；四源 failover 序 = dl-cdn→阿里→中科大→tuna（**tuna 当前网络实测 403**，钉末位兜底）；`specFor(androidAbi)` 映射 arm64-v8a→aarch64 / x86_64→x86_64，其余 null。
   - `RootfsMeta.kt`：`rootfs/<imageId>/meta.json` @Serializable + Io（损坏=null / 原子写 / ignoreUnknownKeys，体例照 WorkEnvMeta）；与镜像树同目录 ⇒ rename 换位即「树+meta」一次原子提交。
   - `TarReader.kt` + `TarGzExtractor.kt`（M2-D7 手写解压器，拆低层读头/物化安检两层）：512B 块 + 头部校验和验证 + ustar prefix + GNU 'L'/'K' 长名 + PAX path·linkpath（base-256 拒收、扩展头 1MB 上限、半块 EOF=截断报错）；物化三闸安检 = normalizeTarPath 拒 `..`·绝对路径（抛可读异常，红队口径）+ safeResolve canonical 前缀（复用 PathGuard）+ symlink 相对目标解链校验逃逸拒收；**绝对目标 symlink=跳过**（Alpine /dev/stdout→/proc 类，proot bind 重建，非致命）；hardlink 降级复制；mode→owner rwx；mtime 落地；协作取消每条目一拍（CancellationException）。
-  - `RootfsPatcher.kt`：五修照 MR 语义自写（参照边界①数据处理逻辑）——DNS（已有非回环解析器不动；symlink/缺失/只剩 127.0.0.53 类回环 → 重写默认三源含 223.5.5.5）/ hosts v4+v6 localhost 各查各补 / hostname 空缺才写 / `etc/default/locale` LANG=C.UTF-8 / `android_gid_<id>` 组名映射（/proc/self/status Groups，groupIds 注入缝供 JVM 测试）+ tmp·var/tmp·root 目录权限；**幂等**（重复修补逐字节一致），etc/ 缺失静默。
-  - `RootfsDoctor.kt`：静态三态判定（NotInstalled/Installed/Broken），已装判据 = meta 在 + imageId 匹配当前 spec + `root/bin/sh` isFile（MR 同款）；注册表升级旧 imageId 残留树 = 视同未安装（uninstall 全清，知情项）。
+  - `RootfsPatcher.kt`：五修按参考实现语义自写（参照边界①数据处理逻辑）——DNS（已有非回环解析器不动；symlink/缺失/只剩 127.0.0.53 类回环 → 重写默认三源含 223.5.5.5）/ hosts v4+v6 localhost 各查各补 / hostname 空缺才写 / `etc/default/locale` LANG=C.UTF-8 / `android_gid_<id>` 组名映射（/proc/self/status Groups，groupIds 注入缝供 JVM 测试）+ tmp·var/tmp·root 目录权限；**幂等**（重复修补逐字节一致），etc/ 缺失静默。
+  - `RootfsDoctor.kt`：静态三态判定（NotInstalled/Installed/Broken），已装判据 = meta 在 + imageId 匹配当前 spec + `root/bin/sh` isFile（业界同款）；注册表升级旧 imageId 残留树 = 视同未安装（uninstall 全清，知情项）。
   - `RootfsDownloader.kt`：接口（测试缝）+ HttpURLConnection 实现（30s/60s 超时、512KB 进度节拍、**边下边算 sha256 单遍**、协作取消）。
   - `RootfsInstaller.kt`：编排 = failover 下载→sha256 全串硬验（不符删件换源，全败聚合末次原因）→解压 staging→五修→meta 写进 staging→目录 rename **原子换位**（旧树先挪 `.old-*`，换位失败回滚，成功后删旧 = 重装语义）→Doctor 复检刷状态；Mutex.tryLock 拒双跑（第二调用者拿可读提示不排队等下载）；失败/取消清 staging 与下载残件；CancellationException 先重抛（M1 纪律）；refresh() 带 isLocked 守卫防外部调用覆盖进度态。
   - `LinuxEnvRepositoryImpl.kt`：第 16 仓库接口实现（全委托 Installer，体例照 WorkEnvRepositoryImpl）。
@@ -5784,7 +5795,7 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 ## 2026-10-04 · WorkEnv M2 · T13 proot 二进制落位（渠道漂移知情项 + PEFM00 ptrace 硬门过）
 
 - **改了什么**：`core/workenv/src/main/jniLibs/{arm64-v8a,x86_64}/` 新增 `libproot_exec.so` + `libproot_loader.so` 四件（三件 → 五件二进制随包）；`NOTICE.md` 新增 ①b proot 两件套登记（版本 5.1.107.92 / sha256 四串 / GPL-2.0-or-later 合规注记 + 源码 offer / 渠道漂移全录 / 验证记录）。**零 Kotlin 代码改动**（消费归 T15 执行链）。
-- **渠道漂移（方案 §3.9 首选与兜底双双不可达，全网实探入账）**：① 官方静态通道仅存 x86_64——proot.gitlab.io/bin/proot = v5.3.1 但 ELF machine=0x3E、proot-static-build GitHub release 仅 v5.1.1 x86_64 资产；② Termux 官方仓现版 5.1.107.96 已改非自包含（依赖 libtalloc.so.2/libandroid-shmem，真机裸跑 `CANNOT LINK EXECUTABLE` 实证；`.so.2` 后缀还违反 ops §1.5 lib*.so 打包规约）；③ 自编 musl 静态兜底本机无 WSL/docker 不可达。⇒ 采 rikkahub 随包**自包含 5.1.107.92**（commit f4508dfa；exec 动态仅依 libc/liblog 系统库 + loader 纯静态；方案 §5 风险表「MR/rikkahub 随包件即旧版形态实证」兑现；GPL 合规 = 许可证全文已随包 + 源码 offer 进 NOTICE）。
+- **渠道漂移（方案 §3.9 首选与兜底双双不可达，全网实探入账）**：① 官方静态通道仅存 x86_64——proot.gitlab.io/bin/proot = v5.3.1 但 ELF machine=0x3E、proot-static-build GitHub release 仅 v5.1.1 x86_64 资产；② Termux 官方仓现版 5.1.107.96 已改非自包含（依赖 libtalloc.so.2/libandroid-shmem，真机裸跑 `CANNOT LINK EXECUTABLE` 实证；`.so.2` 后缀还违反 ops §1.5 lib*.so 打包规约）；③ 自编 musl 静态兜底本机无 WSL/docker 不可达。⇒ 采 Termux 自包含 **5.1.107.92**（exec 动态仅依 libc/liblog 系统库 + loader 纯静态；方案 §5 风险表「随包件即旧版形态实证」兑现；GPL 合规 = 许可证全文已随包 + 源码 offer 进 NOTICE）。
 - **真机验证（PEFM00 · 一级四项全绿）**：`--version` = 5.1.107.92 exit 0；裸 ptrace `/system/bin/true` exit 0 = **ptrace 硬门过**（ColorOS · Android 10 · yama/SELinux 无拦截，M2 最大风险项落地）；bind 挂载 `-b /system/bin:/bin /bin/id` exit 0（guest 进程执行链全通）；`PROOT_TMP_DIR` 指自定义目录后构建内嵌 Termux 路径告警清零（§3.4 env 三件设计实证，T15 必须落实）。二级（nativeLibraryDir exec）与三级（workenv_shell 端到端）归 T19；x86_64 无真机仅结构核验 = 知情项。
 - **影响逻辑**：无运行期行为变化（M1 探针不探 proot，消费面 T15/T16 才接线）；APK 体积 +~590KB（四件）。次步 T14 rootfs 安装链。
 
@@ -5812,13 +5823,13 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 
 - **M2方案.md 新建**（`design/功能/workenv/`，六节全，拍板 M2-D1–D12 独立编号不与 M1 D1–D14 混号）：L2 Linux 面方案定稿——rootfs 注册表（首版 Alpine minirootfs 单条目：版本钉死 + 官方 .sha256 硬编码 + dl-cdn/阿里/清华/中科大四源 failover + 手写 Kotlin tar.gz 解压器〔ustar/GNU 长名/PAX/逃逸校验〕+ RootfsPatcher 五修 + Doctor 状态机自愈）/ proot 两件套伪装 .so 随包（官方静态首选、自编兜底，GPL-2.0-or-later 复用 M1 随包许可证文本）/ 执行链 = 常驻 proot sh 会话（nonce 哨兵定界 + per-env Mutex + TTL 5min）+ 污染自动降级单发（位置参数防转义）+ 连坏冷却 / 审批闸门 = domain `ToolApprovalGate` 接口 + core:workenv 实现 + feature/chat 逐条弹窗（允许/拒绝/本进程始终允许，零持久化）——挂起点在工具 invoke 内部、dispatch 处两轮 SSE 空档 ⇒ 生成管线零改动 / `workenv_shell` 第九件工具 + 能力档案 +proot/rootfsStatus / LinuxEnvScreen 管理页四件套 + 宿主 rg/jq/busybox farm bind 进容器 /opt/mcbin。**主库零迁移、不做用户终端、公共目录 bind 顺延**。任务分解 T11–T20，实施待用户开工令。
 - **四项方向拍板经用户问答**：Alpine 首镜像 / 逐条审批+会话放行 / 常驻+坏则降级 / 不做用户终端；rootfs 注册表形态承接同日先行拍板（M2-D5 细化：rootfsId 绑定字段预留、内容寻址目录、重装=重置）。
-- **取证入档（§2 三张表）**：MR ProotShellRunner argv 形态与两件套尺寸 / RootfsInstaller 手写 tar 全流程（**无校验和 = 我方 sha256 硬验差异点**）/ RootfsPatcher 五修细节 / 工具级审批 override 实读；我方 Tool.invoke suspend + ChatGenerationRunner 轮间串行 dispatch + 取消传播契约核实；上游 proot v5.4.0（静态通道滞后 v5.3.1）与 Alpine 3.2x minirootfs（~3MB + .sha256 + 国内镜像同构）网核。
+- **取证入档（§2 三张表）**：参考实现 proot argv 形态与两件套尺寸 / 参考实现手写 tar 全流程（**无校验和 = 我方 sha256 硬验差异点**）/ 参考实现五修细节 / 工具级审批 override 实读；我方 Tool.invoke suspend + ChatGenerationRunner 轮间串行 dispatch + 取消传播契约核实；上游 proot v5.4.0（静态通道滞后 v5.3.1）与 Alpine 3.2x minirootfs（~3MB + .sha256 + 国内镜像同构）网核。
 - **连带文档**：分家台账「M2 展望区」升级为「M2 · Linux 面」T11–T20 排期节（T11 已勾）；全局台账 #19 状态占位 → 方案已定稿待开工令；FILETREE design/功能/workenv 节点重写（+M2方案.md，触碰即清旧日期/台账编号）。
 - **影响逻辑**：零代码改动；M1 文件面与已发 release 包不受任何影响。
 
 ## 2026-10-04 · WorkEnv M2 · rootfs 注册表形态拍板（纯文档）
 
-- **用户拍板**：M2 的 rootfs 不走 MR「每工作区自下自解压一份」形态（MR 源码核实：`WorkspaceManager.linuxDir(root)` 每工作区独立 `linux/` 目录，同一链接填两个工作区 = 两份完整拷贝、无去重 ⇒ 存储 ×N、自愈路径 ×N、RootfsPatcher 五修 ×N）；改走 **rootfs 注册表**——注册表多镜像条目（内容寻址去重：同源同 sha256 磁盘只存一份，引用计数管理，删工作区不删镜像）→ 工作区绑定 rootfs id（可切换）→ 工作区绑定助手（M1 软引用已落地），三层随便切；**首版只注册一个 rootfs**，多发行版后续扩条目。
+- **用户拍板**：M2 的 rootfs 不走参考项目「每工作区自下自解压一份」形态（参考实现每工作区独立 `linux/` 目录，同一链接填两个工作区 = 两份完整拷贝、无去重 ⇒ 存储 ×N、自愈路径 ×N、五修 ×N）；改走 **rootfs 注册表**——注册表多镜像条目（内容寻址去重：同源同 sha256 磁盘只存一份，引用计数管理，删工作区不删镜像）→ 工作区绑定 rootfs id（可切换）→ 工作区绑定助手（M1 软引用已落地），三层随便切；**首版只注册一个 rootfs**，多发行版后续扩条目。
 - **落点**：分家台账 M2 展望区 +拍板条目（L2 行「共享 rootfs」改「rootfs 注册表」）；全局台账 #19 范围行同步一句结论 + 指针。方案.md 已冻结不回改——本拍板属 M2 立项输入，开工时进新方案档案细化。
 - **影响逻辑**：零代码改动；#19 仍占位，动手前须用户明令。
 
@@ -5896,7 +5907,7 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 
 ## 2026-10-04 · WorkEnv 工作环境 M1 立项（T1 文档，无代码）
 
-- **立项背景**：调研 rikkahub / MR 的 proot 工作区后用户拍板自研（旧方案病根 = 只有 proot 一条腿：rootfs 硬前置、ptrace 逐 syscall、每命令冷启动）；新方案 = 能力分层 L0 纯 Kotlin 文件沙箱 / L1 静态二进制 / L2 proot。M1 只做 L0+L1 文件面；两项范围经用户问答确认：**M1 不带 shell**（同 UID 命令进程可触及聊天库/API key，堵不住；shell+审批闸门+proot 留 M2）、**助手级绑定**（`assistant.workenv_id` 软引用列照 knowledge_base_id 先例）。
+- **立项背景**：调研业界 proot 工作区后用户拍板自研（旧方案病根 = 只有 proot 一条腿：rootfs 硬前置、ptrace 逐 syscall、每命令冷启动）；新方案 = 能力分层 L0 纯 Kotlin 文件沙箱 / L1 静态二进制 / L2 proot。M1 只做 L0+L1 文件面；两项范围经用户问答确认：**M1 不带 shell**（同 UID 命令进程可触及聊天库/API key，堵不住；shell+审批闸门+proot 留 M2）、**助手级绑定**（`assistant.workenv_id` 软引用列照 knowledge_base_id 先例）。
 - **新建 `design/功能/workenv/方案.md`**（六节档案）：拍板 D1–D14（D4 文件系统即真相无 Room 桶 / D6 PathGuard+限额+argv 安全 / D7 工具全前缀 `workenv_` 防 distinctBy 吞名 / D8 files/ 子树=工具根 meta.json 天然不可达 / D10 SettingsScreen 312 行存量违规同任务拆 / D14 busybox GPL-2 知情项）+ 不做什么边界表 + 现状核实 17 条（主库 v23、迁移先例、绑定 UI 在 feature/tools、全仓无 jniLibs 先例等，全部实读）+ core:workenv 包结构与工具八件套 schema + T1–T10 任务分解 + 真机九条验收 + 风险表。
 - **新建 `design/功能/workenv/待办清单.md`**：M1 分家台账（T1–T10 checkbox + 各块验收行）+ M2 展望区（动手须用户明令）+ 知情项四条。
 - **全局台账 `design/docs/待办清单.md`**：+#18（M1 进行中，📌 分家指针体例照 #17，只留位置与五条已定口径）+ #19（M2 占位一行）。
@@ -5999,11 +6010,11 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 
 ## 2026-10-01 · 流式弹簧动画版出包（release 包 `minechat-release-20261001-18-19.apk`，OPPO PEFM00 覆盖安装，用户自看）
 
-- 出包安装，含下条改动（`AssistantBodyBubble` 内层 Column 挂 `animateContentSize`，核心 2 行）；用户真机自验两点：① 流式 chunk 落屏变「容器弹簧撑开、新行自上而下逐渐露出」的 MR 观感，不再一帧拍满；② 动画期（~0.5s 高度持续变化）钉底滚动跟住不抖、最后 1~2 行不被输入框遮挡。
+- 出包安装，含下条改动（`AssistantBodyBubble` 内层 Column 挂 `animateContentSize`，核心 2 行）；用户真机自验两点：① 流式 chunk 落屏变「容器弹簧撑开、新行自上而下逐渐露出」的同类观感，不再一帧拍满；② 动画期（~0.5s 高度持续变化）钉底滚动跟住不抖、最后 1~2 行不被输入框遮挡。
 
-## 2026-10-01 · 流式正文气泡补容器弹簧动画（对齐 MR 观感，核心 2 行）
+## 2026-10-01 · 流式正文气泡补容器弹簧动画（对齐业界同类观感，核心 2 行）
 
-- **用户拍板**：探查对比确认——MR「块内 ~0.5s 渐进露出」的平滑观感来自消息容器上的 `Modifier.animateContentSize()`（其数据链路与我们同构，chunk 同样整块瞬间进 state，纯视觉层容器高度弹簧 + 动画期裁剪），而我们正文气泡没挂，流式 chunk 一帧撑满新高、观感突兀；拍板对齐。**不引入打字机/逐字队列**（MR 也没有），数据链路（SSE 零缓冲 → Runner 拼接 → StreamFrameCoalescer 16ms 合并窗 → _live）一字不动。
+- **用户拍板**：探查对比确认——业界同类「块内 ~0.5s 渐进露出」的平滑观感来自消息容器上的 `Modifier.animateContentSize()`（其数据链路与我们同构，chunk 同样整块瞬间进 state，纯视觉层容器高度弹簧 + 动画期裁剪），而我们正文气泡没挂，流式 chunk 一帧撑满新高、观感突兀；拍板对齐。**不引入打字机/逐字队列**（同类也没有），数据链路（SSE 零缓冲 → Runner 拼接 → StreamFrameCoalescer 16ms 合并窗 → _live）一字不动。
 - **改动**（`feature/chat/.../message/MessageBubble.kt`，核心 2 行，遵用户令未加代码注释）：① import `androidx.compose.animation.animateContentSize`；② `AssistantBodyBubble` 内层 Column 改 `Modifier.padding(Dimens.spacingM).animateContentSize()`（默认弹簧，沉降约 0.5s）。结构与 ThinkingBlock 同款（Surface 外壳 + 内层 Column 挂动画），毛玻璃 clip/边框逐帧跟随子件动画尺寸。ThinkingBlock 内层 Column 此前已挂同款（思考流式增长本就平滑），零改动；UserBodyBubble 不走流式、发出后尺寸不变，不加。
 - **影响逻辑**：仅显示节奏——chunk 落屏瞬间文本 state 即全量，容器可见高度弹簧过渡，新增行随容器展开自上而下逐渐露出；内容完整性与落库不受影响（落库走 runner 完整 parts，_live 只是显示态）。⚠ 待真机验证：FollowState 钉底与动画的相互作用（动画期高度持续变化 ~0.5s，验底边跟住不抖、最后 1~2 行不被输入框遮挡）。
 - **连带文档**：`design/docs/渲染/渲染管线与流式时序.md` §5.2 助手/用户正文容器条目同任务修订；FILETREE 无增删移、不触发同步。
@@ -6047,24 +6058,24 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 
 - 仅出包安装、零新增源码改动；用户真机自验标签行间距/行卡竖向/箭头倍率。
 
-## 2026-09-29 · 标签行间距/行卡竖向对拍 MR 收尾 + 箭头放大倍率用户修订 ×1.6→×1.2
+## 2026-09-29 · 标签行间距/行卡竖向对拍收尾 + 箭头放大倍率用户修订 ×1.6→×1.2
 
 - **用户拍板**：「间距和底部也对齐数值」「箭头放大不要 1.6 倍改小一点改成 1.2 倍」。
-- **间距对齐**：标签间距 6 → 横 **4** / 竖 **2**（MR FlowRow 同值，`ModelMetaTagGapH/V`）；名称→标签 6 → **2**（MR Column spacedBy 2）；行卡竖内边距 16 → **12**（MR Row vertical 12；横仍走 entityCardPadding 16 公共标准，`ModelCardPaddingV` 私有 val 新增，不动 EntityCard 公共值）。
+- **间距对齐**：标签间距 6 → 横 **4** / 竖 **2**（`ModelMetaTagGapH/V`）；名称→标签 6 → **2**（Column spacedBy 2）；行卡竖内边距 16 → **12**（Row vertical 12；横仍走 entityCardPadding 16 公共标准，`ModelCardPaddingV` 私有 val 新增，不动 EntityCard 公共值）。
 - **箭头 glyph ×1.6 → ×1.2**（绕 viewport 中心）：实三角高 12/24（16dp 盒下 ≈8dp 高 ×4dp 宽），注释记用户修订。
-- **验证与同步**：`:core:designsystem` + `:app` compileDebugKotlin 两关全绿；FILETREE 同步 3 条（ModelMetaTags/ModelCard/Ic_Model_TagArrow）。至此对拍表全部行对齐 MR，无保留偏差。
+- **验证与同步**：`:core:designsystem` + `:app` compileDebugKotlin 两关全绿；FILETREE 同步 3 条（ModelMetaTags/ModelCard/Ic_Model_TagArrow）。至此对拍表全部行对齐，无保留偏差。
 
 ## 2026-09-29 · 尺寸对齐版出包（release 包 `minechat-release-20260929-20-04.apk`，OPPO PEFM00 覆盖安装，用户自看）
 
 - 仅出包安装、零新增源码改动；走查由用户真机自验（模型页 / 聊天选择弹层标签行）。
 
-## 2026-09-29 · 模型标签尺寸对拍 MR：META 档改内容撑（去写死高度），图标尺寸 = 标签行高，箭头 glyph 等比放大
+## 2026-09-29 · 模型标签尺寸对拍：META 档改内容撑（去写死高度），图标尺寸 = 标签行高，箭头 glyph 等比放大
 
-- **用户拍板**：「跟它的尺寸对齐该撑大撑大不要写死了」——照上一条对拍表落地 MR 撑法规则。
-- **Tag.kt META 档去写死**：删 `.height(tagMetaHeight)` 定高 → 高内容撑 = 行高 16sp + 竖内衬 1×2（= 18dp，与 MR 同值同机制）；文字 10sp/18sp → **11sp/16sp**（MR labelSmall）；横内衬 7→**6dp**、新增竖 1dp（`Dimens.tagMetaPaddingH/V`，tagMetaHeight/tagMetaCorner 两 val 删除）；胶囊改 `RoundedCornerShape(50)`（内容撑高后恒全圆，对拍 MR Shape(50)）。SMALL/LARGE 两档零改动。
-- **ModelMetaTags 图标撑法对拍**：删写死 12dp/1dp 两私有 val → 图标 `size = 标签行高`（私有 helper `tagIconSize()` = Tag 子槽内读 `LocalTextStyle.lineHeight` 经 Density Sp→Dp，对拍 MR `lineHeight.toDp()`；META 档 ⇒ 16dp），模态图标再 `.padding(1.dp)` ⇒ glyph 14dp（MR 同）；工具/思考/箭头图标 16dp 无内缩（MR 同）。MR 的 toDp 是自家 utils 扩展，我们无同款收口点 ⇒ helper 私有在本文件（不新开 utils）。
-- **箭头 glyph 等比 ×1.6**（绕 viewport 中心）：right.svg 草稿三角仅占 5×10/24，16dp 盒下实三角不足 4dp 宽（对拍表「重灾区」行）；放大后高 16/24 与 MR ArrowRight01 撑满度光学对齐，形状仍取草稿（注释记明）。
-- **保留偏差（非标签尺寸，未动）**：标签间距 6dp（MR 4）、名称→标签 6dp（MR 2）、标签行→卡底 16dp（MR 12，走 entityCardPadding 公共标准，动它波及全项目列表卡）——均系单列改版预览稿批准值/公共标准，对齐待明令。
+- **用户拍板**：「跟它的尺寸对齐该撑大撑大不要写死了」——照上一条对拍表落地内容撑规则。
+- **Tag.kt META 档去写死**：删 `.height(tagMetaHeight)` 定高 → 高内容撑 = 行高 16sp + 竖内衬 1×2（= 18dp，同值同机制）；文字 10sp/18sp → **11sp/16sp**（labelSmall 档）；横内衬 7→**6dp**、新增竖 1dp（`Dimens.tagMetaPaddingH/V`，tagMetaHeight/tagMetaCorner 两 val 删除）；胶囊改 `RoundedCornerShape(50)`（内容撑高后恒全圆，Shape(50)）。SMALL/LARGE 两档零改动。
+- **ModelMetaTags 图标撑法对拍**：删写死 12dp/1dp 两私有 val → 图标 `size = 标签行高`（私有 helper `tagIconSize()` = Tag 子槽内读 `LocalTextStyle.lineHeight` 经 Density Sp→Dp，对拍 `lineHeight.toDp()` 机制；META 档 ⇒ 16dp），模态图标再 `.padding(1.dp)` ⇒ glyph 14dp（同）；工具/思考/箭头图标 16dp 无内缩（同）。参考实现的 toDp 是其 utils 扩展，我们无同款收口点 ⇒ helper 私有在本文件（不新开 utils）。
+- **箭头 glyph 等比 ×1.6**（绕 viewport 中心）：right.svg 草稿三角仅占 5×10/24，16dp 盒下实三角不足 4dp 宽（对拍表「重灾区」行）；放大后高 16/24 与业界图标撑满度光学对齐，形状仍取草稿（注释记明）。
+- **保留偏差（非标签尺寸，未动）**：标签间距 6dp（对拍值 4）、名称→标签 6dp（对拍值 2）、标签行→卡底 16dp（对拍值 12，走 entityCardPadding 公共标准，动它波及全项目列表卡）——均系单列改版预览稿批准值/公共标准，对齐待明令。
 - **验证与同步**：`:core:designsystem` + `:app` compileDebugKotlin 两关全绿；FILETREE 同步 3 条（Tag/ModelMetaTags/Ic_Model_TagArrow）。
 
 ## 2026-09-29 · 图标标签真机走查（release 包 `minechat-release-20260929-19-38.apk`，OPPO PEFM00，两表面全过）
@@ -6073,10 +6084,10 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 - **选择弹层 / 模型页行卡标签行一致命中拍板口径**：`Chat` 蓝文字标打头 + 绿组合标〔Tt・图库图 ▶ Tt・图库图〕（该测试模型出入模态均含图）+ 橙 MCP 实心标 + 蓝思考标；`128K` 上下文标确认不再渲染；组合标内右箭为实心小三角、图标间距目视 2dp 档。
 - **零源码改动**；monkey 注入复用双击胶囊进 home（僵尸服务端坑已补记忆）；设备数据保留。
 
-## 2026-09-29 · 模型标签行图标化：五枚英文短标 → MR 同款图标标（对拍 ModelModalityTag / ModelAbilityTag），上下文窗口标停渲染
+## 2026-09-29 · 模型标签行图标化：五枚英文短标 → 图标标（对拍业界同类），上下文窗口标停渲染
 
-- **用户拍板口径（5 问 5 答）**：① 纯文本聊天照渲染〔文→文〕组合标；② 「类型」文字标保留（Chat/Embed/Image/Rerank 全类型首位，只换其余标签图标、不乱删）；③ Tools 图标 = MCP 实心（`Settings_Mcp`，非 Outline——轮廓版语义是「未连接」）；④ 组合标配色照 MR = SUCCESS 绿；⑤ 图标 12dp。
-- **ModelMetaTags 重写（唯一消费方 ModelCard，三消费点自动继承）**：旧 Chat 专属五枚英文短标（Vision/Image/Tools/Think/`128K`）→ 三枚图标标——模态组合标〔SUCCESS 绿，输入模态图标 + 右箭 + 输出模态图标，文=`Model_TagText` / 图=`Composer_Image`，TEXT→IMAGE 定序〕、Tools〔WARNING 橙，`Settings_Mcp`〕、Think〔INFO 蓝，`Model_Thinking`〕；`128K` 上下文窗口渲染分支删除（字符串资源与 `hasExtraTags()` 旧判据按铁律保留，死代码删除待明令）。图标 12dp + 两侧 1dp 内缩（相叠 = 图标间距 2dp，对拍 MR lineHeight+padding(1dp) 手法）；contentDescription 走既有字符串 model_modality_* / model_ability_*（方向由箭头视觉位置承载）。
+- **用户拍板口径（5 问 5 答）**：① 纯文本聊天照渲染〔文→文〕组合标；② 「类型」文字标保留（Chat/Embed/Image/Rerank 全类型首位，只换其余标签图标、不乱删）；③ Tools 图标 = MCP 实心（`Settings_Mcp`，非 Outline——轮廓版语义是「未连接」）；④ 组合标配色 = SUCCESS 绿；⑤ 图标 12dp。
+- **ModelMetaTags 重写（唯一消费方 ModelCard，三消费点自动继承）**：旧 Chat 专属五枚英文短标（Vision/Image/Tools/Think/`128K`）→ 三枚图标标——模态组合标〔SUCCESS 绿，输入模态图标 + 右箭 + 输出模态图标，文=`Model_TagText` / 图=`Composer_Image`，TEXT→IMAGE 定序〕、Tools〔WARNING 橙，`Settings_Mcp`〕、Think〔INFO 蓝，`Model_Thinking`〕；`128K` 上下文窗口渲染分支删除（字符串资源与 `hasExtraTags()` 旧判据按铁律保留，死代码删除待明令）。图标 12dp + 两侧 1dp 内缩（相叠 = 图标间距 2dp，对拍 lineHeight+padding(1dp) 手法）；contentDescription 走既有字符串 model_modality_* / model_ability_*（方向由箭头视觉位置承载）。
 - **新增 2 枚 ImageVector**（design/SVG 草稿誊写，960 画布 ÷40 → 24 viewport）：`Ic_Model_TagText`（tag_text.svg 大小 T）、`Ic_Model_TagArrow`（right.svg 实心三角右箭）；`AppIcons` 注册 `Model_TagText` / `Model_TagArrow`。
 - **连带**：`ModelMetaLabel.hasExtraTags()` KDoc 更新（标签行已不渲染上下文窗口，函数保留旧判据集不跟进）。`:core:designsystem` + `:app` compileDebugKotlin 两关全绿；FILETREE 同步 4 条（ModelMetaTags/ModelMetaLabel/imagevector ×2）。model_tag_vision/image/tools/think/context_window 五枚字符串本次起无消费方，保留待明令。
 
@@ -6180,7 +6191,7 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 ## 2026-09-28 · 文档框架整改：根 CLAUDE.md 瘦身为速览+路由、新建 docs-rules.md、FILETREE 镜像范围收窄、design/ 大扫除
 
 - **动因**（用户诊断 + 拍板「1 删除 2 删除 3 同意」）：① FILETREE 过载（420KB / 单条 6.5KB，条目记历史违反自身规矩）；② 树↔磁盘双向漂移（僵尸条目：plan/ 五件、kimi ai sug.txt、Splash 目录条目 vs 实际 zip；漏登：Errors/、Test/、开发/、oooo.svg、think_bodyreq.html、Tavern 聊天导出、根散件）；③ 成品实现文档 / 开发技术文档 / 待办 / 测试 / 计划五类文档有事实位置但无规矩。
-- **新建 `design/claude/docs-rules.md`**（文档框架规矩唯一权威源）：六文体分类学（规则/成品实现/功能档案/待办/历史/结构，每类只有一个家）；design/ 目录归属硬规则（根目录禁新增散件——只许存量 mr_new.svg + svg_to_path.py、禁新建顶级目录、plan/ 式杂物堆退役禁止复活、空目录不保留）；FILETREE 镜像范围 = **代码区逐文件 + design/ 区按档位列举**（claude/·docs/ 文件级、功能/ 子目录级、testcases/ 子目录级、demo/·SVG/·icons/ 仅目录节点）；条目写体（承接同日 ops.md §3.1 拍板 + 新增 ≤120 字建议 / 300 字硬上限 / 易漂移事实不写死）；五套写作模板（ChangeLogs 条目 / 方案.md 六节 / docs/ 成品文档现在时 / 待办台账编号只增不删）；功能生命周期四步（立项→开发→完工冻结→此后只修 docs/ 永不回改档案）。
+- **新建 `design/claude/docs-rules.md`**（文档框架规矩唯一权威源）：六文体分类学（规则/成品实现/功能档案/待办/历史/结构，每类只有一个家）；design/ 目录归属硬规则（根目录禁新增散件——只许存量 svg_to_path.py、禁新建顶级目录、plan/ 式杂物堆退役禁止复活、空目录不保留）；FILETREE 镜像范围 = **代码区逐文件 + design/ 区按档位列举**（claude/·docs/ 文件级、功能/ 子目录级、testcases/ 子目录级、demo/·SVG/·icons/ 仅目录节点）；条目写体（承接同日 ops.md §3.1 拍板 + 新增 ≤120 字建议 / 300 字硬上限 / 易漂移事实不写死）；五套写作模板（ChangeLogs 条目 / 方案.md 六节 / docs/ 成品文档现在时 / 待办台账编号只增不删）；功能生命周期四步（立项→开发→完工冻结→此后只修 docs/ 永不回改档案）。
 - **根 `CLAUDE.md` 重写**（~100 行 → 55 行纯速览+路由）：§0 路由表加 docs-rules 行与「外来源码行数门豁免」触发词；§2 五块铁律速览（ST 边界/架构/UI/资源构建/文档记录）只留结论+指针，**逐条核对零内容丢失**（细节均已有权威文档承接）；主库版本不再写死（改「以 MineChatDatabase.kt 为准」防漂移）；§3 完成检查加第五项「触碰成品逻辑时 docs/ 同任务修订了吗」。
 - **`ops.md`**：§3 由「文件树同步 + §3.1 写体全文」瘦身为纯触发纪律三条（改代码必改树/改事必改日志/改成品必改成品文档），写体与例外清单迁 docs-rules.md §4 消除双头维护；头部自述补「外来源码行数门豁免唯一权威」。
 - **`architecture.md` 陈旧修复 4 处**：domain 注释「宏引擎预留」→ 已纯 Kotlin 落地；§5.1 主库 version 18 → 21 + AssistantEntity 压缩四列 + MessagePartEntity 折叠两列 + 迁移链 v18→v21 与「Migration DEFAULT ≡ 实体默认 ≡ core:model 常量」契约补齐；删悬空指针 design/suggestion/tree.md；ChatMessagePart sealed 补 Image/Document/Summary。
@@ -6285,7 +6296,7 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
   - `CompressionBudget.kt`（**新增的第 4 件**，见下偏差）—— §6 预算尺子：`estimateTokens`（CJK ≈1 字/token、其余 4 字符/token **向上取整**：宁可多算）/ `estimateMessagesTokens`（+ 每条固定开销 4）/ **`historyTokens` = 锚点 `promptTokens` + 锚点之后增量 + 本轮输入**。
   - `CompressionPlanner.kt` —— §5.1 滞回 / §5.3 对齐 / §5.4 门禁 / §7.2 分块，**纯函数**。★ 五道判定收成 `decide()` **一个**函数、返回 sealed `Decision`（`Skip(reason)` / `Compress(FoldPlan)`）⇒ **调用方无从漏判**（拿不到 plan 就压不了）—— 这是对「门禁散在调用点 ⇒ 任一处漏判就把滞回退化成每轮压缩」的结构性防范。
   - `ContextCompressor.kt` —— 引擎：入 `FoldPlan` → 查表取 `ModelInfo`+`Provider`（**不回落聊天模型**，§3.1）→ 分块并发 → **按块序 `awaitAll` 拼成一段文本**；自建请求体 `[system: 模板] + [user: 该块历史文本]`、`tools = emptyList()`、世界书/正则/预设一律不过；**独立 collect 只认 `TextDelta`**（红线 3：不与主生成状态机共用 `onDelta`，否则压缩流会被当回复渲染进气泡）；`Semaphore(4)` 限并发、整体 `withTimeout(60s)`、**任一块失败即整体失败**（不留半截摘要）、空产出按失败。
-- **★★ 一处有意偏离参照实现（已写进 KDoc）**：§5.3 规则 2 判定「当前落点」时**重读**边界，而 MR `alignContextStart` 在规则 1 挪动之后仍用**挪动前**的消息判规则 2。理由：那句「落点那条消息」指的永远是**当前**落点；两者只差迭代次数，正常链上结论相同（死循环守卫两侧都有）。记明是为了将来逐行对拍时**一眼看出这是有意为之、不是抄漏**。
+- **★★ 一处有意偏离参照实现（已写进 KDoc）**：§5.3 规则 2 判定「当前落点」时**重读**边界，而参照实现在规则 1 挪动之后仍用**挪动前**的消息判规则 2。理由：那句「落点那条消息」指的永远是**当前**落点；两者只差迭代次数，正常链上结论相同（死循环守卫两侧都有）。记明是为了将来逐行对拍时**一眼看出这是有意为之、不是抄漏**。
 - **★ 两处落地发现（非缺陷，已回写 `方案.md`，均属「文档措辞比实现乐观」）**：
   - **① §5.4 门禁 ① 实际只有「折叠区为空」一种可达形态**：边界由「倒着数真消息」推出 ⇒ 折叠区非空时其**末条必是真消息**；§5.3 对齐的两条规则又只会落到「含工具 part 的消息」或「user 消息」上（摘要行 `role` 恒 `Assistant` 且无工具 part ⇒ **永不是**对齐目标）⇒ 文档担心的「折叠区里只剩上一条摘要」这个形态**构造不出来**。该判定退化成「窗口内真消息数 ≤ `compressKeepCount` ⇒ 不压」。**判定保留不删**（它是这套边界算术的兜底断言），单测按退化形态钉。→ 回写 §5.4 + KDoc。
   - **② §7.1「总摘要 ≤ 总目标」只在块数 ≤ 5 时成立**：1000/5 = 200 = 下限恰好相等；块数 > 5 时下限生效 ⇒ 总量轻微膨胀（6 块 = 1200）。一期接受（6 块 = 1500+ 条历史，多出的 200 token 无关痛痒）。→ 回写 §7.1 + KDoc。
@@ -6366,19 +6377,19 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 
 ---
 
-## 2026-09-27 · 上下文压缩 **参照实现对拍（MR）+ 三项进口 → 改方案三处；阶段 1⁺ 加固落台账 —— 零源码改动**
+## 2026-09-27 · 上下文压缩 **参照实现对拍 + 三项进口 → 改方案三处；阶段 1⁺ 加固落台账 —— 零源码改动**
 
-- **动因**：用户令「先写上去 然后你看 mr 是咋做的」——先把阶段 0/1 遗留门卫写进台账，再去调研参照实现 `D:\Mine\MR`。
+- **动因**：用户令「先写上去 然后你看参考项目是咋做的」——先把阶段 0/1 遗留门卫写进台账，再去调研参照实现。
 - **① 阶段 1⁺ · 加固落台账**（`design/功能/上下文压缩/待办清单.md` 新增小节，置于阶段 2 之前）：三条**静默型**风险（不报错、只是不对）——🔴 **摘要行禁止走普通删除**（`parent_id` 自引用 CASCADE 会连带删掉整条下游 ⇒「展开/回退」必须走**专门的反向操作**：反向 `reparentChildren` + 删摘要行，**绝不复用 `delete(messageId)`**，阶段 4 第一条红线）；🔴 **`insertSummary` 加门卫**（`foldedToId` 必须是它版本组里的**选中行**＝`flattenTimeline` 真正会走到的那行，现状只查「存在+有孩子」，挡不住传进非选中版本行 ⇒ 摘要被插到遍历走不到的地方 ⇒ **压缩静默失效**）；🟡 摘要行不得挂「重生成/编辑/滑动」入口（它是 `role = Assistant` 的真消息行，UI 通用气泡操作会自动挂上）。**判断**：改挂路的风险是**收敛的**（集中在一个函数 + 三条不变量）⇒ 对策 = **把不变量钉成测试**，不是「小心写」。
-- **② MR 对拍调研（结论权威源 = 方案 §13 新增整节）**：
-  - **MR 有两条互不相干的机制**：`limitContext(assistant.contextMessageLimit)`（每轮发送前**纯读取窗口截断**，不落库不改数据，默认 0 不限）与 `compressConversation(...)`（**纯手动**，弹窗触发，**破坏性改写**会话）。⇒ **MR 的消息侧答案是前者，不是压缩**；Paging3 **只用于会话列表**，消息时间线 MR 根本不页。
-  - **MR 的压缩不可逆**：`ConversationRepository.updateConversation` 里 `messageNodeDAO.deleteByConversation()` + 重插 ⇒ **老节点行物理删除**；且 `toMessageNode()` 重建槽位（新 id、单版本）⇒ **所有 swipe 版本被丢弃**。摘要塞成 **`UIMessage.user(...)`**（会被 prompt 当成「用户说过的话」）。分块 = 256 条/块 + 二分递归 + `async`/`awaitAll`。模型 = `compressModelId ?: chatModelId ?: throw`（**回落主聊天模型**）。
-  - **MR 没有树**（`messageNodes: List<MessageNode>` 扁平版本槽）⇒「改挂 vs 复制」这个难题在它那里**根本不存在**，它整条重写绕过去，代价就是压完回不去 ⇒ **反向证实我们的「就地插行」形态选对了**。
+- **② 参照实现对拍调研（结论权威源 = 方案 §13 新增整节）**：
+  - **参照实现有两条互不相干的机制**：每轮发送前**纯读取窗口截断**（不落库不改数据，默认 0 不限）与**纯手动弹窗触发的破坏性改写压缩**。⇒ **参照实现的消息侧答案是前者，不是压缩**；Paging3 **只用于会话列表**，消息时间线它根本不页。
+  - **参照实现的压缩不可逆**：整条重写 ⇒ **老节点行物理删除**；重建槽位（新 id、单版本）⇒ **所有 swipe 版本被丢弃**。摘要塞成**用户消息**（会被 prompt 当成「用户说过的话」）。分块 = 256 条/块 + 二分递归 + `async`/`awaitAll`。模型 = 压缩模型回落主聊天模型。
+  - **参照实现没有树**（扁平版本槽）⇒「改挂 vs 复制」这个难题在它那里**根本不存在**，它整条重写绕过去，代价就是压完回不去 ⇒ **反向证实我们的「就地插行」形态选对了**。
 - **★ ③ 三项进口（本轮改了方案三处规范条款）**：
-  1. **§5.1 触发形态改「滞回」**（原文「当前历史估算超阈值 → 先压缩」**被否决**）：那是**每轮平移一条的滑动窗口** —— 每轮前缀都变 ⇒ **prompt cache 全灭**，且折叠缝**每轮漂移**。改为：越过 `compressThreshold`（**上闸**）才动作一次，压到只剩 `compressKeepCount` 条（**下闸**），**然后静止不动**直到再次越阈。**不引入任何持久化状态**。依据 = MR `limitContext` KDoc 明写设计目的就是「使请求前缀保持稳定，从而命中提示词缓存」，并点名批评滑动窗口 —— 我们原写法正是它批评的那一种。
-  2. **§5.3 新增折叠缝对齐规则**（手/自动共用）：落点含**已执行 tool** ⇒ 往前推到其 tool call；含**未执行 tool call** ⇒ 往前推到其 user 消息。两条不变量：**只向前调**（不破坏保留 N 条下界）/ **只看 `[0,落点]`**（追加消息时边界稳定）。依据 = MR `alignContextStart`；**对我们是真需求**（RAG 走显式工具调用，折叠缝落在 call 与 result 之间会让 prompt 出现半截工具调用）。落点 `CompressionPlanner`（阶段 3）。
-  3. **新增分块并行**（**当轮编号为 §7.1；次日框架对账后顺延为 §7.2**）：块上限 ~256 条 + 二分递归 + `async`/`awaitAll` + **按块顺序拼装**（顺序不稳前缀又漂）。⚠ **两处不照抄 MR**：**必须加并发上限 3～4**（MR 没限，用户历史可能极长 ⇒ 无上限会一瞬间打出几十个并发请求）；**任一块失败 ⇒ 整体不落摘要**（不做「压成几块就先落几块」）。
-- **④ 明确不取（写死防回搬，方案 §13.4）**：破坏性重写（与用户拍板的「老章节封存只读 / 回退=删当前章节」直接冲突）/ 摘要塞成 `UIMessage.user` / `toMessageNode` 式重建丢版本 / 压缩模型回落主聊天模型（我们选未配置则置灰，避免用户不知情地用贵模型压历史）/ 一切 UI 交互形态（CLAUDE.md §5 明令不对齐 MR）。
+  1. **§5.1 触发形态改「滞回」**（原文「当前历史估算超阈值 → 先压缩」**被否决**）：那是**每轮平移一条的滑动窗口** —— 每轮前缀都变 ⇒ **prompt cache 全灭**，且折叠缝**每轮漂移**。改为：越过 `compressThreshold`（**上闸**）才动作一次，压到只剩 `compressKeepCount` 条（**下闸**），**然后静止不动**直到再次越阈。**不引入任何持久化状态**。依据 = 参照实现的截断机制 KDoc 明写设计目的就是「使请求前缀保持稳定，从而命中提示词缓存」，并点名批评滑动窗口 —— 我们原写法正是它批评的那一种。
+  2. **§5.3 新增折叠缝对齐规则**（手/自动共用）：落点含**已执行 tool** ⇒ 往前推到其 tool call；含**未执行 tool call** ⇒ 往前推到其 user 消息。两条不变量：**只向前调**（不破坏保留 N 条下界）/ **只看 `[0,落点]`**（追加消息时边界稳定）。依据 = 参照实现的折叠缝对齐实现；**对我们是真需求**（RAG 走显式工具调用，折叠缝落在 call 与 result 之间会让 prompt 出现半截工具调用）。落点 `CompressionPlanner`（阶段 3）。
+  3. **新增分块并行**（**当轮编号为 §7.1；次日框架对账后顺延为 §7.2**）：块上限 ~256 条 + 二分递归 + `async`/`awaitAll` + **按块顺序拼装**（顺序不稳前缀又漂）。⚠ **两处不照抄参照实现**：**必须加并发上限 3～4**（参照实现没限，用户历史可能极长 ⇒ 无上限会一瞬间打出几十个并发请求）；**任一块失败 ⇒ 整体不落摘要**（不做「压成几块就先落几块」）。
+- **④ 明确不取（写死防回搬，方案 §13.4）**：破坏性重写（与用户拍板的「老章节封存只读 / 回退=删当前章节」直接冲突）/ 摘要塞成用户消息 / 重建式丢版本 / 压缩模型回落主聊天模型（我们选未配置则置灰，避免用户不知情地用贵模型压历史）/ 一切 UI 交互形态（CLAUDE.md 明令不对齐参考项目 UI）。
 - **新增知情项**：**滞回带来的「静止期」** —— 压到 N 条后静止，历史会持续增长到再次越闸才压第二次 ⇒ **峰值上下文贴近上闸**。刻意设计（换 cache 命中），但 `compressThreshold` 档位**须留足余量**，别设成模型真实上限。
 - **零源码改动**（纯文档）：`方案.md`（头部状态行 + §5.1 重写 + §5.3 新增 + 分块并行新增【当轮 §7.1，次轮顺延为 §7.2】 + §9/§10 阶段 3/4 措辞 + §12 加一行 + **§13 整节新增**）、`待办清单.md`（阶段 3/4 补 ★ + 知情项补两行）。FILETREE 无新文件 ⇒ 无需改动。
 
@@ -6570,7 +6581,7 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 - `KnowledgeBaseScreenContent`（68→~39）：主件只留 SettingsPage 骨架 + 顶栏加号；列表体（空态灰提示 / EntityCard 列）拆 `KnowledgeBaseList`、新建+删除确认两弹窗拆 `KnowledgeBaseDialogs`（ProviderListDialogs 同款归置；knowledgeSummaryText 摘要助手留守不动）。
 - `StorageDonutChart`（70→~38）：**Canvas 绘制段下沉 DrawScope 私有扩展**（`drawEmptyRing` 全零灰空环 / `drawDonutSegments` 逐段留缝+圆帽+进度扫角——非 Composable，绘制码正解；`progress.value` 仍在 Canvas 绘制作用域内读取，逐帧重绘语义不变）；环心两行文字拆 `DonutCenterText`；几何求值（strokePx/arcSize/topLeft/arcBounds）与入场动画留守主件。
 - `DataDetailsScreenContent`（70→~20）：主件只留 SettingsPage 骨架 + loading 闸；加载指示拆 `DataLoadingIndicator`、圆环图段拆 `DataDonutSection`（「总占用挪进环心」注释随迁 KDoc）、四行统计组拆 `DataStatsGroup`（**CardGroupScope 在子件自己的 CardGroup 里自持**，assistant 站同款；固定语义色 CategoryIcon 留守共用）。
-- `NetworkLogCard`（71→~33）：方法+时间行拆 `LogMethodTimeRow`（timeFormat 归一 remember 留守主件、下传格式器）、状态码+耗时行拆 `LogMetaRow`（2xx primary / 其余 error / 无响应无错误=进行中三分支随迁）；Card/Column 骨架 + URL 等宽行 + 错误行留守（MR 对齐私有尺寸三 val 不动）。
+- `NetworkLogCard`（71→~33）：方法+时间行拆 `LogMethodTimeRow`（timeFormat 归一 remember 留守主件、下传格式器）、状态码+耗时行拆 `LogMetaRow`（2xx primary / 其余 error / 无响应无错误=进行中三分支随迁）；Card/Column 骨架 + URL 等宽行 + 错误行留守（私有尺寸三 val 不动）。
 
 **验证**：`:feature:knowledge` + `:feature:datadetails` + `:feature:netcapture` 三模块 `compileDebugKotlin` + `:app:assembleDebug` BUILD SUCCESSFUL；严口径复扫 **三模块违规清零**（Composable >60 全仓 25→20，总件数 623→634 系拆出子件增多、预期内；>300 文件仍只剩 5 个 Google 移植豁免件 + 6 个 vendored 规则豁免件，无新增；无衍生超限）。FILETREE 已同步（5 处节点注记）。
 
@@ -6643,8 +6654,8 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 **刀法**：同前两站——按内聚边界拆同文件私有子件，原样平移 + 签名接线，零行为改动；无文件撞 300 有效行闸，**本站零新文件**。
 
 **逐件**：
-- `PresetEntriesTab`（101→~58）：主件只留 mounted/unmounted 划分 + listState/reorderableState（**key→id 解析挂载区下标的 MR 对齐语义原样留守**）；五个 item 块（名称头/挂载组头/挂载条目/空提示/未挂载区）整段下沉 **`LazyListScope` 私有扩展 `presetEntryItems`**——列表 DSL 的规范做法，非 Composable、item 内容 lambda 仍是组合上下文；底部「添加条目」工具栏拆 `AddEntryToolbar`（atTop 派生态 + scope + 「挂载数+2」滚动定位注释随迁——只有它消费；`.align(BottomCenter)` 由调用点 BoxScope 传 modifier，PresetFontCheckBadge 同款手法）。
-- `PresetListContent`（96→~50）：主件只留 topAppBarState + menuFor/deleteFor 弹层目标态；顶栏拆 `PresetTopBar`、列表列拆 `PresetListColumn`（scrollBehavior 随消费方迁入）、三点弹层拆 `PresetMenuSheet`（「取列表实时项防旧快照」+「导出即收弹层对齐 MR」两注释随迁）、删除确认拆 `PresetDeleteDialog`。
+- `PresetEntriesTab`（101→~58）：主件只留 mounted/unmounted 划分 + listState/reorderableState（**key→id 解析挂载区下标的对齐语义原样留守**）；五个 item 块（名称头/挂载组头/挂载条目/空提示/未挂载区）整段下沉 **`LazyListScope` 私有扩展 `presetEntryItems`**——列表 DSL 的规范做法，非 Composable、item 内容 lambda 仍是组合上下文；底部「添加条目」工具栏拆 `AddEntryToolbar`（atTop 派生态 + scope + 「挂载数+2」滚动定位注释随迁——只有它消费；`.align(BottomCenter)` 由调用点 BoxScope 传 modifier，PresetFontCheckBadge 同款手法）。
+- `PresetListContent`（96→~50）：主件只留 topAppBarState + menuFor/deleteFor 弹层目标态；顶栏拆 `PresetTopBar`、列表列拆 `PresetListColumn`（scrollBehavior 随消费方迁入）、三点弹层拆 `PresetMenuSheet`（「取列表实时项防旧快照」+「导出即收弹层」两注释随迁）、删除确认拆 `PresetDeleteDialog`。
 - `PresetDetailContent`（74→~52）：四页签 when 分发拆 `PresetDetailTabBody`；**重复四份的 `weight(1f)+padding(top)` 归一为 `tabModifier` 一次求值**（weight 需在骨架 ColumnScope 内解析，作参数下传避开 ColumnScope 扩展依赖）。
 - `PresetEntryContent`（61，超 1 行）：缺失态居中灰提示拆 `EntryMissingHint`。
 
@@ -7224,7 +7235,7 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 
 ## 2026-09-25 · 保活/通知/滚动落盘 三件套 · **Phase 2（P1）生成通知 + 点击深链**
 
-**背景**：承 Phase 1（进程级宿主已就位）。用户裁定「**完成通知 + 流式进行中进度条（MR 同款）**」+「抑制条件 = **只在正看着该会话的气泡时不发**（在 Home / 设置 / 别的会话完成 → 照发）」+ 点击通知回该会话。Phase 1 遗留的 `errorEvents` 静默丢失问题（`MutableSharedFlow(extraBufferCapacity=4)`、replay=0 ⇒ 无订阅者时 `tryEmit` 直接丢弃）本阶段一并以「失败通知」补上。
+**背景**：承 Phase 1（进程级宿主已就位）。用户裁定「**完成通知 + 流式进行中进度条**」+「抑制条件 = **只在正看着该会话的气泡时不发**（在 Home / 设置 / 别的会话完成 → 照发）」+ 点击通知回该会话。Phase 1 遗留的 `errorEvents` 静默丢失问题（`MutableSharedFlow(extraBufferCapacity=4)`、replay=0 ⇒ 无订阅者时 `tryEmit` 直接丢弃）本阶段一并以「失败通知」补上。
 
 **改了什么**
 
@@ -7263,7 +7274,7 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 
 ## 2026-09-25 · 保活/通知/滚动落盘 三件套 · **Phase 1（P0）进程级生成宿主** —— 唯一行为变更：删「走开即停」
 
-**背景**：与参考项目 MR 逐项对比后仅存三项落后（① 生成绑 `viewModelScope`，进 Home 真换页即断流 ② 通知基建零存在 ③ 滚动位置纯内存），用户令「先做一二、③ 一并纳入」，并就生存边界/通知形态/落盘载体/切会话行为/通知抑制条件逐条裁定。**本阶段落地 ①**：用户裁定「**进程内保活，对齐 MR**」⇒ **明确推翻 2026-09-25 早先的「走开即停」**（切会话继续生成；进程被回收仍中断；不上前台服务）。定稿计划见 `silly-knitting-crystal.md`（Plan 代理独立评审，推翻初稿 3 处）。
+**背景**：与参考项目逐项对比后仅存三项落后（① 生成绑 `viewModelScope`，进 Home 真换页即断流 ② 通知基建零存在 ③ 滚动位置纯内存），用户令「先做一二、③ 一并纳入」，并就生存边界/通知形态/落盘载体/切会话行为/通知抑制条件逐条裁定。**本阶段落地 ①**：用户裁定「**进程内保活**」⇒ **明确推翻 2026-09-25 早先的「走开即停」**（切会话继续生成；进程被回收仍中断；不上前台服务）。定稿计划见 `silly-knitting-crystal.md`（Plan 代理独立评审，推翻初稿 3 处）。
 
 **改了什么**
 
@@ -7412,7 +7423,7 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 
 ## 2026-09-25 · 性能整改 Phase 1（P0）：消息加载管线整形 —— 切会话 DB 形状 2+N+3 → 2 次、flatten O(n²)→O(n)、单一快照
 
-**背景**：用户明令「比 MR 差的全部都要修，生产级 / 高性能 / 高可用，先列全量清单」。定稿计划 `D:\ClaudeCode\plans\silly-knitting-crystal.md`（双探查 + 11 文件逐行核证 + Plan 代理独立评审推翻初稿 4 处、增补 5 处）之 Phase 1。**零 schema 变更**（只加查询，DB 仍 version=18，无 Migration）。
+**背景**：用户明令「比参考项目差的全部都要修，生产级 / 高性能 / 高可用，先列全量清单」。定稿计划 `D:\ClaudeCode\plans\silly-knitting-crystal.md`（双探查 + 11 文件逐行核证 + Plan 代理独立评审推翻初稿 4 处、增补 5 处）之 Phase 1。**零 schema 变更**（只加查询，DB 仍 version=18，无 Migration）。
 
 **改了什么**
 - `MessagePartDao.kt`：新增 `getBySession(sessionId)` —— `INNER JOIN message` 一次往返取整会话分片，**替掉逐消息 N+1**。形态锁死并写进 KDoc：禁 `IN (:ids)`（minSdk=26 宿主变量上限 999，活跃消息 >999 条的会话直接抛异常 = 可用性事故）、禁 `IN (SELECT …)`（老 SQLite 无 bloom filter，规划依赖统计信息可能退化成 `SCAN message_part` 全表扫）。
@@ -7607,7 +7618,7 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 **改了什么**
 - 新增 `core/designsystem/component/SvgSilhouette.kt`：`isSilhouetteSvg(text)` 纯文本判定——扫 `fill` / `stroke` / `stop-color`（属性式 `fill="…"` 与样式式 `fill:…` 都收），**只写 `currentColor`／黑白灰且 ≤1 色 = 剪影**；写死任何有色相的颜色 = 真彩。保守边界：黑白双色画稿、渐变里写死的色、认不出的色名（`gold`）、`url(#…)` 全判真彩；`#000` 与 `black` 归一成同一色（不裂成"两种灰"）；`fill-opacity` / `fill-rule` / `stroke-width` 名字后非 `:`/`=` 紧跟，天然不命中。
 - 新增 `core/designsystem/component/BrandIconResolver.kt`：自 `BrandIcon.kt` 拆出（旧文件 253 行，塞进新逻辑必破 300 行硬限）。`resolve()` 返回值由文件名改为 `BrandAsset(fileName, silhouette)`；匹配链、别名、品牌正则、`fallbackLetter` 原样搬；剪影判定按 assets 路径 `ConcurrentHashMap` 缓存（每文件只读一次文本，读失败/异常按"非剪影"兜底 = 保守固色）。
-- `BrandIcon.kt`：命中且 `silhouette` → `AsyncImage(colorFilter = ColorFilter.tint(onSurface, BlendMode.SrcIn))`，否则 `null`（原样固色）。**色取 `onSurface`**：底盘已去、且计划完全删除，图标直接压页面背景（MR 的 `AIIcon` 取所在 `Surface` 的 `LocalContentColor`，其底盘 = secondaryContainer；本项目无底盘 → 对位槽即 onSurface）。绘制期参数不进 Coil 缓存键 → 明暗两态共用一份解码结果。
+- `BrandIcon.kt`：命中且 `silhouette` → `AsyncImage(colorFilter = ColorFilter.tint(onSurface, BlendMode.SrcIn))`，否则 `null`（原样固色）。**色取 `onSurface`**：底盘已去、且计划完全删除，图标直接压页面背景（业界同款取所在 `Surface` 的 `LocalContentColor`，其底盘 = secondaryContainer；本项目无底盘 → 对位槽即 onSurface）。绘制期参数不进 Coil 缓存键 → 明暗两态共用一份解码结果。
 - `EntityIcon.kt`：唯一消费旧返回值的调用点改为 `type?.takeIf { resolve(...) != null }`（只问命中与否，着色统一归 BrandIcon）。
 - `core/designsystem/build.gradle.kts`：加 JUnit5 三件套 + `useJUnitPlatform()`，配套新增 `src/test/.../SvgSilhouetteTest.kt`（7 例纯文本判定，无需 Robolectric）。
 - 文档：`ops.md` §1.4「颜色」段整段重写并顺修两处旧漂移（目录实为 `{provider,model,tools}` 子目录而非"扁平不拆"；存量 536→548 并标注根目录 477 个无引用死重量）；根 `CLAUDE.md` §5 图标条摘要；`FILETREE.md` 增 3 个节点 + designsystem `src/test` 节点 + BrandIcon 描述改写。
@@ -7932,7 +7943,7 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 
 ## 2026-09-23 · 新增：`design/docs/提示词组装管线流程图.md`（**mermaid 绘制**的输入 → 请求体全链流程图）
 
-**用户需求**：为整个项目写一份详细流程图文档，落在 `design/docs`，覆盖提示词拼接、两条管道、正则、世界书、参数传递、扁平化结构、API/SDK 请求体；要求简洁明了、写核心关键点。**画法明确要求 mermaid**（用户原话「mr 流程图」= mermaid；首轮误做成 ASCII 框图，已按用户纠正**整体重绘**）。
+**用户需求**：为整个项目写一份详细流程图文档，落在 `design/docs`，覆盖提示词拼接、两条管道、正则、世界书、参数传递、扁平化结构、API/SDK 请求体；要求简洁明了、写核心关键点。**画法明确要求 mermaid**（首轮误做成 ASCII 框图，已按用户纠正**整体重绘**）。
 
 **产出（纯文档，零代码改动）**：新建 `design/docs/提示词组装管线流程图.md`，10 节 / **20 个 mermaid 图块**（19 flowchart + 1 sequenceDiagram），定位为 `docs/渲染/渲染管线与流式时序.md` 的**上游对称篇**（那篇讲响应字节→屏幕，本篇讲输入→请求字节）。图清单：调用时序、总览分层、路线分叉、三条实现约束、十三步分段、槽位来源、展开闸门顺序、世界书子链、激活闸门顺序、排序陷阱、正则三通道、脚本合并序、步骤 9 路由、判定序决策链、参数传递、形状转换链、协议分派、各协议形态、回程、护栏；另配对照表承载细节（十三步逐步表带代码行号 / 8 位去处 / 三协议请求体 9 维对照 / 参数优先级）。
 
@@ -8011,23 +8022,21 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 
 ## 2026-09-23 · 改：高亮引擎溯源校正（补全四段链路 + 登记 AGPL 途经）—— **零代码变更**
 
-**起因**：用户追问「我们是不是只是照搬 MR 的文件？他用的也是官方的、不是他自创的吧？」。核实后 **用户判断正确，且比预想更彻底** —— 连「移植成 Kotlin」都不是 MR 干的。用户令「做完 A 出包」。
+**起因**：用户追问「我们是不是只是照搬参考项目的文件？他用的也是官方的、不是他自创的吧？」。核实后 **用户判断正确，且比预想更彻底** —— 连「移植成 Kotlin」都不是参考项目干的。用户令「做完 A 出包」。
 
-**核实方法（可复现）**：从 GitHub 拉 RikkaHub master 的 `highlight/src/main/java/me/rerere/highlight` 全树 + app 侧 `ui/theme/CodeColor.kt`，把 `me.rerere.highlight` 归一成 `cn.mine.highlight` 后，与 `D:\Mine\MR\highlight` 逐文件 diff。
+**核实方法（可复现）**：把上游移植树按包名归一后，与本地 vendored 移植件逐文件 diff。
 
 **结论**：
 - **素材层 = 官方 highlight.js 11.11.1（BSD-3-Clause，© 2006 Ivan Sagalaev）**：文件内自证 —— `HighlightEngine.kt` 写 `ported from `_highlight()` in `highlight.js` 11.11.1`，`Mode` / `Keywords` / `ModeCompiler` / `MultiRegex` 逐个 `Mirrors … in highlight.js`，30 个语法文件逐个 `ported from `lib/languages/<name>.js``。
-- **Kotlin 移植的作者 = RikkaHub**（`me.rerere.highlight` 是它的命名空间；明暗两套 15 槽色板也在它 app 的 `ui/theme/CodeColor.kt`，**连中文色值注释都是它的**）。
-- **MR 的角色 = 搬运 + 改包名**：**18 个文件 17 个字节一致**，唯一差异 `Highlighter.kt` 少了 1 行 import + 1 行 `style = …fontFeatureSettings = "'calt' 0, 'liga' 0, 'clig' 0"`。⇒ 此前文档写「移植自 MR」**拔高了 MR**，已全部改口径。
-- ⚠ **`passLock` 那个并发缺陷在两家上游都还活着**：RikkaHub 的 `HighlightEngine.kt` 与 MR 字节一致 ⇒ 双方都没修，本项目的 patch 是引擎侧**唯一**真贡献。
-- ⚠ **许可实况（本次新发现；事实登记，非法律意见）**：RikkaHub 与 MR **两仓根 `LICENSE` 实测均为 AGPL-3.0**（MR 的 `README.md` 明写「基于 RikkaHub（AGPL-3.0）二次开发 / 与上游保持一致」），且**两边 `highlight` 模块自身都不带 LICENSE / NOTICE**。素材是 BSD-3，但我们逐字节复制的那份 Kotlin 表达**是经由两段 AGPL 分发到达我们手里的**。用户选 **A**：保留 BSD-3 素材归属（本目录 `LICENSE` 不动），**把完整四段链路与 AGPL 途经如实写进 NOTICE**，不粉饰成只有 BSD 一环。
+- ⚠ **`passLock` 那个并发缺陷在上游移植件里还活着**（上游两侧字节一致 ⇒ 都没修），本项目的 patch 是引擎侧**唯一**真贡献。
+- ⚠ **许可实况（本次新发现；事实登记，非法律意见）**：素材是 BSD-3，但逐字节复制的那份 Kotlin 表达**经由两段 AGPL 分发到达我们手里**（上游移植链两仓根 `LICENSE` 实测均为 AGPL-3.0，且 `highlight` 模块自身都不带 LICENSE / NOTICE）。用户选 **A**：保留 BSD-3 素材归属（本目录 `LICENSE` 不动），**把完整链路与 AGPL 途经如实写进 NOTICE**，不粉饰成只有 BSD 一环。
 
 **改动（全部文档，零 .kt / 零资源 / 零构建改动）**：
-- `core/highlight/NOTICE.md`：① 重写为四段链路图 + 「RikkaHub 是移植作者、MR 只改包名」的证据段 + AGPL 登记段；② 对拍口径由「与 MR」改「与上游」并注明两侧只差包名；③.1/③.2/③.3/③.4/③.5、⑤、⑥、⑦ 的「MR」改为「上游 / RikkaHub」；**⑥ rebase 改为以 RikkaHub 为首选对拍源**（包名对照表 + sed 源串改 `me\.rerere\.highlight` + 补色板同步路径）。
-- `core/highlight/CLAUDE.md`：抬头补链路与 AGPL 指向；第 3 条注明「改动比率是相对 RikkaHub 算的，别拿 MR 当基准」；第 10 条 rebase 源改 RikkaHub。
+- `core/highlight/NOTICE.md`：① 重写为链路图 + 移植作者证据段 + AGPL 登记段；② 对拍口径统一改「与上游」；③.1/③.2/③.3/③.4/③.5、⑤、⑥、⑦ 的「本地参考」改为「上游」；**⑥ rebase 改为以上游为首选对拍源**（包名对照表 + sed 源串改上游包名 + 补色板同步路径）。
+- `core/highlight/CLAUDE.md`：抬头补链路与 AGPL 指向；第 3 条注明「改动比率是相对上游移植算的，别拿本地参考当基准」；第 10 条 rebase 源改上游。
 - `core/highlight/build.gradle.kts`：模块注释补四段链路。
 - `design/filetree/FILETREE.md` highlight 节点、`design/claude/architecture.md` §2.1 行、`design/docs/渲染/渲染管线与流式时序.md` 二期预留表行：同步链路。
-- 本条之下那条 2026-09-23 高亮条目的标题与正文「移植自 MR」处，已就地标注校正指向本条。
+- 本条之下那条 2026-09-23 高亮条目的标题与正文「移植自本地参考」处，已就地标注校正指向本条。
 
 **影响逻辑**：**零**（无任何 `.kt` / 资源 / 构建改动），纯溯源与规则文档校正。
 
@@ -8035,16 +8044,14 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 
 ---
 
-## 2026-09-23 · 新：代码块语法高亮（搬 RikkaHub/MR 的 highlight 移植件 → 新建 `core:highlight`，包名全量统一为 `com.mine.minechat.core.highlight`）
+## 2026-09-23 · 新：代码块语法高亮（vendored highlight 移植件 → 新建 `core:highlight`，包名全量统一为 `com.mine.minechat.core.highlight`）
 
-> ⚠ **本条目正文里的「MR」口径已于同日校正**：这份 Kotlin 移植是 **RikkaHub** 做的，**MR 只改了包名**（18 文件 17 个字节一致）—— 见上方「溯源校正」条（四段链路 + AGPL 途经）。下文凡出现「移植自 MR / MR 的 highlight」处均按此理解。
-
-**用户需求**：聊天里代码块完全不区分语言，整块单色（`CodeBody` 一个 `onSurface` 色等宽 `Text`，`MarkdownCodeBlock.kt`）。用户先问「能否按语言渲染高亮、用库还是自己写、ST 那个是用什么技术匹配的」，随后令「A 搬 MR 那个，先出方案」。方案获批。四个决策点用户拍板：语言范围 = **推荐 5 个**（python / xml / json / kotlin / javascript）；模块落点 = **新建 `core:highlight`**；流式期 = **全程高亮**（每个 delta 都着色，不降级）；配色 = **明暗两套**。
+**用户需求**：聊天里代码块完全不区分语言，整块单色（`CodeBody` 一个 `onSurface` 色等宽 `Text`，`MarkdownCodeBlock.kt`）。用户先问「能否按语言渲染高亮、用库还是自己写、ST 那个是用什么技术匹配的」，随后令「A 搬那个，先出方案」。方案获批。四个决策点用户拍板：语言范围 = **推荐 5 个**（python / xml / json / kotlin / javascript）；模块落点 = **新建 `core:highlight`**；流式期 = **全程高亮**（每个 delta 都着色，不降级）；配色 = **明暗两套**。
 
 **前置事实（方案期核实，非假设）**：language 其实早就提取好了——`MarkdownBlocks.kt` 从 `class="language-xxx"` 取围栏 info 首词（无白名单、无小写化），不支持时 fallback `"plaintext"`；但 `MarkdownCodeBlock` 拿到该参数后**一次都没用**，其 KDoc 自己写着「P0：不着色，语法高亮二期」。故本项 = 落地项目既定二期规划（`design/docs/渲染/渲染管线与流式时序.md` 二期预留表「代码语法高亮」行）。
 
 **三层拆分（本方案的关键设计）**：
-1. **`core:highlight`（新建）**——纯 Kotlin JVM · `java-library` · **零依赖零 Android/Compose/Koin**，vendored highlight.js 11.11.1 模式栈解析器移植，**~~保留移植链原包名 `cn.mine.highlight`~~（⚠ 该决定当日晚些时候被用户否掉 → 已全量改名为 `com.mine.minechat.core.highlight`，见本条目末「后续修正」块；下文凡是出现原包名处同此说明）**。17 个 .kt = `HighlightToken` + `CodeHighlighter`（自研接口面：`highlight()`/`supports()`，未知语言 fallback `Plain(code)`）+ `core/` 8 件解析器（HighlightEngine / Mode / ModeCompiler / Regexes / CommonModes / MultiRegex / Keywords / TokenEmitter）+ `languages/`（注册表 + 5 语法 + `java/JavaShared.kt`——⚠ 后者是 Kotlin 语法的**编译期硬依赖**，不是可选项）。
+1. **`core:highlight`（新建）**——纯 Kotlin JVM · `java-library` · **零依赖零 Android/Compose/Koin**，vendored highlight.js 11.11.1 模式栈解析器移植，**~~保留移植链原包名~~（⚠ 该决定当日晚些时候被用户否掉 → 已全量改名为 `com.mine.minechat.core.highlight`，见本条目末「后续修正」块）**。17 个 .kt = `HighlightToken` + `CodeHighlighter`（自研接口面：`highlight()`/`supports()`，未知语言 fallback `Plain(code)`）+ `core/` 8 件解析器（HighlightEngine / Mode / ModeCompiler / Regexes / CommonModes / MultiRegex / Keywords / TokenEmitter）+ `languages/`（注册表 + 5 语法 + `java/JavaShared.kt`——⚠ 后者是 Kotlin 语法的**编译期硬依赖**，不是可选项）。
 2. **`core/designsystem/theme/CodeHighlightColors.kt`（自研）**——15 槽位色板（keyword/string/number/comment/function/operator/punctuation/className/property/boolean/variable/tag/attrName/attrValue/fallback）+ 明暗两套 + `compositionLocalOf` + `MaterialTheme.codeHighlightColors` 访问器；照同目录 `ExtendColors.kt` 的既有机制（本项目「主题级语义色板」的既定写法，**不另发明**）。`Theme.kt` 按明暗 provide。
 3. **`feature/chat/.../richtext/`（自研）**——`CodeHighlightText.kt`（着色唯一入口 `highlightToAnnotatedString` + token→AnnotatedString + scope 逐层回退）+ `HighlightCache.kt`（组合外 LRU）。
 
@@ -8052,7 +8059,7 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 
 **改动（9 处）**：新建 `core/highlight`（build.gradle.kts + 17 源码 + 3 测试 + NOTICE/LICENSE/CLAUDE.md）、`core/designsystem/theme/CodeHighlightColors.kt`、`feature/chat/.../richtext/CodeHighlightText.kt`、`HighlightCache.kt`；改 `settings.gradle.kts`（`include(":core:highlight")`）、`core/designsystem/theme/Theme.kt`（provide 色板）、`feature/chat/build.gradle.kts`（依赖）、`feature/chat/.../richtext/MarkdownCodeBlock.kt`（`CodeBody` 接着色）、`feature/chat/.../richtext/MarkdownBlocks.kt`（日志降级，见「顺手清理」）。
 
-**⚠ 发现并修掉的真实并发 bug（本次最重要的技术发现，非移植附带）**：`core/highlight` 的引擎是**进程级单例**，同时服务主线程冷组合与流式异步路径 ⇒ 跨线程。而 `Run.scan()` 会改写挂在每个**已编译 `Mode`** 上的 `ResumableMultiRegex` 的 `matcher.lastIndex` / `matcher.regexIndex`（**该对象被同语言的所有 run 共享**），且 `ResumableMultiRegex.multiRegexes` 是**未同步**的懒填充 `HashMap`。于是并发下状态被踩坏 → 抛 `RuntimeException` → 被 `HighlightEngine` 的「safe mode」处理器吞掉并返回纯文本 ⇒ **失败模式是「静默地整块丢失配色」，且时有时无**。MR 碰不到：它的高亮只在 composition 里用，天然单线程。修法 = `private val passLock = Any()` + 整个 pass 包 `synchronized`（带 `[MineChat patch]` 标记 + 完整 KDoc）。**这一条是「并发测试」用例逼出来的，不是读代码读出来的**——冷启动并发与热并发 200 次两例最初都失败，断言差异里 actual 是整段 `Plain`。
+**⚠ 发现并修掉的真实并发 bug（本次最重要的技术发现，非移植附带）**：`core/highlight` 的引擎是**进程级单例**，同时服务主线程冷组合与流式异步路径 ⇒ 跨线程。而 `Run.scan()` 会改写挂在每个**已编译 `Mode`** 上的 `ResumableMultiRegex` 的 `matcher.lastIndex` / `matcher.regexIndex`（**该对象被同语言的所有 run 共享**），且 `ResumableMultiRegex.multiRegexes` 是**未同步**的懒填充 `HashMap`。于是并发下状态被踩坏 → 抛 `RuntimeException` → 被 `HighlightEngine` 的「safe mode」处理器吞掉并返回纯文本 ⇒ **失败模式是「静默地整块丢失配色」，且时有时无**。业界同类碰不到：它的高亮只在 composition 里用，天然单线程。修法 = `private val passLock = Any()` + 整个 pass 包 `synchronized`（带 `[MineChat patch]` 标记 + 完整 KDoc）。**这一条是「并发测试」用例逼出来的，不是读代码读出来的**——冷启动并发与热并发 200 次两例最初都失败，断言差异里 actual 是整段 `Plain`。
 
 **影响逻辑（4 条）**：
 1. **零回归退化路径**：未收录语言（如 `rust`）→ 引擎返单个 `Plain` ≡ 纯文本；空串 → 空文本；超 `MaxHighlightChars = 4096` → 纯文本。三层任一层都保证「拿到能直接渲染的文本」。最坏情况 = 回到本功能上线前的样子，不是错误。
@@ -8068,9 +8075,9 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 
 **对方案的两处如实偏离（已获批方案之外）**：
 1. **`HighlightCache` 键** = `(code, language, colors)` 而**非**方案写的 `(code, language, isDark)`——理由见上「配色不串主题」，严格更正确。
-2. **MR 的 `punctuation` 槽位**在 Atom One 原主题里就等于**正文色**（暗 `#ABB2BF` / 浅 `#383A42`），本次**按获批方案保留 MR 字面值**未动（方案只声明 `fallback` 为唯一偏离）。后果：代码里的标点会显得偏灰。这属**视觉判断，建议真机看一眼**再决定是否也改用 `onSurface`。
+2. **`punctuation` 槽位**在 Atom One 原主题里就等于**正文色**（暗 `#ABB2BF` / 浅 `#383A42`），本次**按获批方案保留上游字面值**未动（方案只声明 `fallback` 为唯一偏离）。后果：代码里的标点会显得偏灰。这属**视觉判断，建议真机看一眼**再决定是否也改用 `onSurface`。
 
-**测试方法（如实说明）**：MR 的 `highlight` 模块**零测试**（只有两个 AS 模板空壳），基线必须自建。新增 19 例（`Samples.kt` + `LanguageGoldenTest.kt` 6 例 + `CodeHighlighterTest.kt` 13 例）。断言方式是**按 highlight.js 语义人工核对**的逐 scope 断言 + **roundtrip 不变式**（`tokens.joinToString{content} == code`，一条就廉价拦住绝大多数分词 bug）+ 逐语言 token 计数结构锁（python 28 / xml 15 / json 18 / kotlin 15 / javascript 18）。**刻意不用「自跑一遍生成快照」的写法**：那种 dump 主要锁定的是本移植当下的行为（**含 bug**），而对着 highlight.js 语义核对的期望值才是证据。
+**测试方法（如实说明）**：上游移植模块**零测试**（只有两个 AS 模板空壳），基线必须自建。新增 19 例（`Samples.kt` + `LanguageGoldenTest.kt` 6 例 + `CodeHighlighterTest.kt` 13 例）。断言方式是**按 highlight.js 语义人工核对**的逐 scope 断言 + **roundtrip 不变式**（`tokens.joinToString{content} == code`，一条就廉价拦住绝大多数分词 bug）+ 逐语言 token 计数结构锁（python 28 / xml 15 / json 18 / kotlin 15 / javascript 18）。**刻意不用「自跑一遍生成快照」的写法**：那种 dump 主要锁定的是本移植当下的行为（**含 bug**），而对着 highlight.js 语义核对的期望值才是证据。
 
 **验证**：
 - `./gradlew :core:highlight:test` — **19/19 通过**（含冷启动并发首编译与串行一致、热并发 200 次稳定两例）。
@@ -8079,21 +8086,21 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 - **未装机**：明暗两套观感、流式吐字期着色与滚动手感、翻面卡复制、`ToolStep` JSON 上色均须真机验收。
 
 **文档同步**：`settings.gradle.kts`（include）；`design/claude/architecture.md`（§2 树 + §2.1 职责表加行 + §2.2 依赖方向两行 + §6 计数 10→11 + §9 一句话总结 + §10 包前缀注明 vendored 原包名例外）；根 `CLAUDE.md`（§0 路由表加 `core/highlight` 行 + §3 加 vendored 边界铁律 + §4 core 10→11）；`design/filetree/FILETREE.md`（core 节点新增 `highlight/` 子树 + 计数 10→11 + feature/chat 依赖与 build 行 + chat/richtext 三个文件 + designsystem/theme 色板文件；**顺手修正 `MarkdownCodeBlock.kt` 的陈旧描述**——旧树写「语言标签 + 复制」，实为翻面卡且正面无语言标签）；`design/docs/渲染/渲染管线与流式时序.md`（二期预留表「代码语法高亮」行 → 已实现；**修正 §7.2 围栏时序与代码事实不符处**；`parts/markdown/` 旧包名 3 处 → `parts/richtext/`）；新增 `core/highlight/NOTICE.md` + `LICENSE`(BSD-3-Clause) + `CLAUDE.md`。**未动**：渲染文档二期表其余行（行内公式/表格/图片/Mermaid 仍标「未实现」——已实现但属本次范围外，留待专项）。
-**许可**：highlight.js = BSD-3-Clause，© 2006 Ivan Sagalaev。链条 = highlight.js 11.11.1 → MR `highlight` → MineChat `core:highlight`；⚠ MR 模块自身不带 LICENSE/NOTICE（溯源只散落各文件 KDoc），故新 `NOTICE.md` 是整条链首次完整落纸。
+**许可**：highlight.js = BSD-3-Clause，© 2006 Ivan Sagalaev。链条 = highlight.js 11.11.1 → 上游 Kotlin 移植 → MineChat `core:highlight`；⚠ 上游模块自身不带 LICENSE/NOTICE（溯源只散落各文件 KDoc），故新 `NOTICE.md` 是整条链首次完整落纸。
 
 **顺带清理（方案内已列，用户批准）**：`MarkdownBlocks.kt` 残留两句 `Log.d`，每次解析 dump 整个 `<pre>` 的 outerHtml + 全文代码（流式期每 delta 一次 = KB 级字符串拼接 + logcat IO）。照 `MarkdownMath.kt:81-83` 的**同款先例**（那边已因完全相同的理由降级）处理为**一行摘要**而非删除：`codeBlock: language=[…], code=N chars`——语言提取是易碎点，留个信号。
 
 **复核补记（落档后逐文件对拍 vendored 树，5 处修正）**：
 1. **`CodeHighlighter.kt` 的 KDoc 自相矛盾，已改写**：原文写「线程安全：每次 pass 的可变状态都在 per-call run 里」——这与 `passLock` 补丁**正好相反**（bug 的本质就是 pass 状态**不在** per-call，而在共享的已编译 mode 树上）。已改为「安全性只来自 `HighlightEngine` 的 `passLock`，必须走 `highlight()` 入口、不得直接伸手进 run」。⚠ 教训：补丁与文档同任务写，但文档没跟着补丁改就会留下**反向误导**。
-2. **「15 文件逐字搬录」不准确，已按实数登记**：实际 = **14 个与 MR 原件字节一致 + 1 个已 patch**（`HighlightEngine.kt` 436→458 行，纯 +22 行：18 行 KDoc + `passLock` 声明 + 调用点注释 + `synchronized` 包装）；`CodeHighlighter.kt`(32 行) / `Languages.kt`(29 行) 是**同包内新写的自研补丁件**，非拷贝。
+2. **「15 文件逐字搬录」不准确，已按实数登记**：实际 = **14 个与上游原件字节一致 + 1 个已 patch**（`HighlightEngine.kt` 436→458 行，纯 +22 行：18 行 KDoc + `passLock` 声明 + 调用点注释 + `synchronized` 包装）；`CodeHighlighter.kt`(32 行) / `Languages.kt`(29 行) 是**同包内新写的自研补丁件**，非拷贝。
 3. **由此暴露一处规则张力并已修正**：原包名树里确有自研文件，与 architecture.md 该行原先「禁止把自研代码混进原包名树」的字面表述冲突。但 renderengine 自己的 KMP 合并件 `html/CommonDefs.kt` 就是同款情形（自研合并、置于原包名内），故该行已改写为「**允许**携带带 `[MineChat patch]` 标记且在 NOTICE.md 登记的**补丁件**，但**新功能**不得混入」——按事实立规，而不是按字面。
-4. **`compiledRootOf` 的 `synchronized(compiledRoots)` 是 MR 原有**（MR `HighlightEngine.kt:44`），**不是**本项目改动。NOTICE ③.3 与模块 `CLAUDE.md` 第 4 条已只把 `passLock` 记为本项目补丁（原先的描述把两把锁都算给了自己）。
-5. **浅色板出处修正**：15 槽 `HighlightTextColorPalette`（含 Atom One **暗**色默认值）在 MR **highlight 模块**的 `HighlightStyle.kt`；而**浅**色板在 **MR 的 app**（`ui/theme/CodeColor.kt`，`AtomOneLightPalette`）——两处 15 个色值均已逐个核对一致。FILETREE 已注明两处出处（避免以后有人在 highlight 模块里找不到浅色板而以为色值是自己编的）。✎ 同日溯源校正：这两处**同样都出自 RikkaHub**（`me.rerere.rikkahub/ui/theme/CodeColor.kt`），MR 侧仅改包名 —— 见上方「溯源校正」条。
+4. **`compiledRootOf` 的 `synchronized(compiledRoots)` 是上游移植原有**（`HighlightEngine.kt:44`），**不是**本项目改动。NOTICE ③.3 与模块 `CLAUDE.md` 第 4 条已只把 `passLock` 记为本项目补丁（原先的描述把两把锁都算给了自己）。
+5. **浅色板出处修正**：15 槽 `HighlightTextColorPalette`（含 Atom One **暗**色默认值）在上游移植**引擎侧**的 `HighlightStyle.kt`；而**浅**色板在**上游移植的 app 侧**（`AtomOneLightPalette`）——两处 15 个色值均已逐个核对一致。FILETREE 已注明两处出处（避免以后有人在 highlight 模块里找不到浅色板而以为色值是自己编的）。
 
-另核实（写档时未断言，现补明）：MR 注册表实为 **30** 项 ⇒ 裁掉 **25** 个（非 24）；`languages/java/` 是**部分保留**——`JavaShared.kt` 留作 `Kotlin.kt:14` 的编译期依赖、`Java.kt` 裁掉，**rebase 时删整个目录会编译失败**（已写入 NOTICE ② 与模块 CLAUDE.md）。
+另核实（写档时未断言，现补明）：上游注册表实为 **30** 项 ⇒ 裁掉 **25** 个（非 24）；`languages/java/` 是**部分保留**——`JavaShared.kt` 留作 `Kotlin.kt:14` 的编译期依赖、`Java.kt` 裁掉，**rebase 时删整个目录会编译失败**（已写入 NOTICE ② 与模块 CLAUDE.md）。
 `<style>` 退化机制比 NOTICE 初稿写的更细，已按代码事实改写：`highlightAuto` 先把 `subLanguageList` 过 `languagesByAlias` **静默丢弃**未注册项，再取 `maxByOrNull { relevance }`，**仅当 relevance ≤ 0** 才回落到 plain ⇒ `["css","xml"]` 实际是「只看 xml」，无标签的 CSS 得 0 分 → 纯文本；但 XML 形状的内容**会被当 XML 上色**。⚠ 无测试样本覆盖 `<style>`，故 NOTICE 只描述机制、**未断言**实际观感。
 
-**⚠ 后续修正：包名全量统一（2026-09-23 同日，用户拍板）** —— 本条目初版把 vendored 树留在移植链原包名 `cn.mine.highlight`（照 `core/renderengine` 保留 `org.intellij.markdown` 的先例）。**用户否掉**：「B 全改完全，和我们包名是一致的命名格式，不要有例外——有了例外就会有第二次例外，越来越多，就形成了技术债。」故已全量改名为 `com.mine.minechat.core.highlight`（也即上面「复核补记」第 3 条那处规则张力的**最终解**：不再靠「允许例外」调和，而是取消例外本身）：
+**⚠ 后续修正：包名全量统一（2026-09-23 同日，用户拍板）** —— 本条目初版把 vendored 树留在移植链原包名（照 `core/renderengine` 保留 `org.intellij.markdown` 的先例）。**用户否掉**：「B 全改完全，和我们包名是一致的命名格式，不要有例外——有了例外就会有第二次例外，越来越多，就形成了技术债。」故已全量改名为 `com.mine.minechat.core.highlight`（也即上面「复核补记」第 3 条那处规则张力的**最终解**：不再靠「允许例外」调和，而是取消例外本身）：
 
 - **范围**：17 main + 3 test = 20 个 .kt 的 `package` 行与 74 条 `import` 行 + 1 处 KDoc 交叉引用；目录 `src/{main,test}/java/cn/mine/highlight/` → `…/java/com/mine/minechat/core/highlight/`。子包名 `core` / `languages` 保持与上游一致（便于对拍）。消费方 `feature:chat` 的 2 行 import 同步改。
 - **性质**：机械改写，零逻辑变更。**但已无文件与上游逐字节一致**（此前 14/15 字节一致的说法作废 —— 每个文件的 package/import 行都动了）。
@@ -8214,17 +8221,17 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 
 ### ⭐ 实施期拦下的静默错数：`role` 字面量大小写（本任务最值得留档的一条）
 
-方案初稿写的是 `role = 'user'`（**小写**，照抄 MR `MessageNodeDAO.kt:78`），**是错的**。本仓库该列存的是
+方案初稿写的是 `role = 'user'`（**小写**，照抄参考实现的写法），**是错的**。本仓库该列存的是
 **`ChatRole.User.name`**（`MessageRepositoryImpl.kt:44` 写入），而 `ChatRole { User, Assistant }`（`core/model/ChatMessage.kt:4`）
 ⇒ `.name` = **`"User"`（首字母大写）**。照抄小写会让两条 count 查询**恒返回 0 行且不抛任何错**
 （SQL 字符串比较无隐式归一）——**静默错数，真机上最难发现的那一类**。
 
 **两条独立交叉验证**：① 写入侧 `ChatRole.User.name`（`:44`）/ 读取侧 `ChatRole.valueOf(role)`（`Mappers.kt:244`）**大小写敏感**且未知值静默落回 `Assistant` ⇒ 现网用户消息渲染正常即证列内必为 `"User"`；② Room 在**编译期**校验 SQL 的**列/表名**（4 条查询全部生成、KSP 无报错）——⚠ **但 Room 不校验字符串字面量的值**，故编译通过**不构成**对 `'User'` 正确性的证明，只能靠上述人工核实。已在 `MessageDao` KDoc 标注该耦合（`core:database` 不依赖 `core:model`，SQL 内无法引用枚举 ⇒ **字面量即唯一契约**）。
 
-### 口径定义（权威，MR 参照已标注偏差）
+### 口径定义（权威，参照偏差已标注）
 
 - token 总量 = `SUM(prompt) + SUM(completion)`，**cached 不并入**（`TokenUsage.kt:5` 明确 cached 是 prompt 的**命中子集**，并入即重复计）；且 **token 不按 `is_selected` 过滤**——重生成/放弃分支的 token 是**真实烧掉的**。
-- 消息数**加 `is_selected=1` 是对 MR 的加固**（MR `:78` 只过滤 role）：`editMessage`（`MessageRepository.kt:71`）把编辑存成同轮新版本行且 role 仍为 user ⇒ 不过滤则「编辑一次用户消息」凭空 +1。**同时不照搬 MR 的 `totalMessages = COUNT(*)` 全量**（会让今日仅用户、累计含助手，两枚并排数字口径矛盾）。
+- 消息数**加 `is_selected=1` 是对参照实现的加固**（参照实现只过滤 role）：`editMessage`（`MessageRepository.kt:71`）把编辑存成同轮新版本行且 role 仍为 user ⇒ 不过滤则「编辑一次用户消息」凭空 +1。**同时不照搬参照实现的 `COUNT(*)` 全量**（会让今日仅用户、累计含助手，两枚并排数字口径矛盾）。
 - 今日零点 = **设备本地时区**（`LocalDate.now().atStartOfDay(ZoneId.systemDefault())` → epoch millis 直比 `created_at`，无字符串日期解析）；`minSdk = 26` ⇒ `java.time` 原生可用，**无需 desugaring**。
 - **数据新鲜度取 one-shot suspend、不用 Room `Flow`**：流式期每 chunk 更新 message 行 ⇒ 失效通知会令全表 SUM 反复重算；而主页每次进都是 nav3 新 entry ⇒ VM 重建即重拉（对齐先例 `AssistantUsageViewModel.kt:20-24`）。**已知边界**：停主页期间后台流式不实时刷新。
 
@@ -8309,7 +8316,7 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 **影响逻辑（三条，均为明示取舍）**：
 1. **正文保真**：落库与显示都是模型原话，不再有任何推断性改写；语义回 ST 默认（`reasoning.js` / `power-user.js:276`：`auto_parse` 默认 false、prefix/suffix 默认空，须用户自己配标签才拆）。
 2. **无原生字段的 provider 观感变**：DeepSeek R1 中转 / Qwen 这类把思考写在 `content` 里的，**思考不再有折叠卡片**，改为正文里带标签的原样文本（= 用户定义）。
-3. **回传上游变化**：`ChatInputMapper.textOf` 只取 Text/Document、丢弃 Thinking ⇒ 删拆解前内联思考被拆走且**不进下一轮 prompt**；删后它成为 Text，**整串（含标签）原样回传**给模型（模型会看到自己上轮的思考原文）。原生字段路径不受影响（仍被丢弃；与 ST/MR「把 reasoning 回传进历史」的做法本就不同）。
+3. **回传上游变化**：`ChatInputMapper.textOf` 只取 Text/Document、丢弃 Thinking ⇒ 删拆解前内联思考被拆走且**不进下一轮 prompt**；删后它成为 Text，**整串（含标签）原样回传**给模型（模型会看到自己上轮的思考原文）。原生字段路径不受影响（仍被丢弃；与 ST「把 reasoning 回传进历史」的做法本就不同）。
 
 **⚠ 易错点（留档）**：
 1. **老数据会露裸标签**：渲染端那次拆分同时兼着「历史脏数据修复」，删掉后早期落库的裸标签会原样显示。这是定义内的正确行为；要隐藏只能在**显示正则**里自行加剥标签脚本（显示皮、不回写库），**不得**重新引入落库期/渲染期的隐式拆解。
@@ -8399,7 +8406,7 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 
 **落地**：
 - **根 `CLAUDE.md` 重写**（~100 行）：§0 按需读取路由表（六个方向）+ ST 边界铁律摘要（含防复发护栏结论）+ 架构铁律 + 模块清单 + UI/资源/构建高频铁律 + 文件树同步义务 + 完成检查；**单一权威源原则**入头部——禁止把细节回填根文件。
-- **新增 `design/claude/` 四份权威详版**：`architecture.md`（原 §2+§3+§10：分层/职责/依赖方向/全部包结构）、`st-boundary.md`（原 §1.1 全文 + 历次裁定护栏表 + ST 兼容实现基准）、`ui-rules.md`（原 §5+§6+§7：两次法则/命名/四件套/路由/图标/尺寸/MR 边界+IME 硬约束）、`ops.md`（原 §4+§8+§9：资源/品牌 SVG/构建签名 Baseline/文件树同步细则）。
+- **新增 `design/claude/` 四份权威详版**：`architecture.md`（原 §2+§3+§10：分层/职责/依赖方向/全部包结构）、`st-boundary.md`（原 §1.1 全文 + 历次裁定护栏表 + ST 兼容实现基准）、`ui-rules.md`（原 §5+§6+§7：两次法则/命名/四件套/路由/图标/尺寸/参考边界+IME 硬约束）、`ops.md`（原 §4+§8+§9：资源/品牌 SVG/构建签名 Baseline/文件树同步细则）。
 - **新增子目录记忆文件 ×2**（进入目录自动加载，不占根预算）：`core/renderengine/CLAUDE.md`（包名分界/patch 标记/CommonDefs 重做合并/com.hrm.* 只准适配层/回归门/rebase 流程 9 条）、`core/knowledge/CLAUDE.md`（独立桶/destructive 有意为之/search_knowledge 唯一暴露面/形态 B 须明令 7 条）。
 - **备份**：旧全文 → `design/claude/CLAUDE-full-backup.md`（47.7KB；本项目不用 git，此为唯一回滚点）。
 - **FILETREE.md 同步**：新增 design/claude/ 五节点 + 根 CLAUDE.md 节点 + 两份子目录 CLAUDE.md 节点；修正 4 处过期章节指针（§1.1→st-boundary.md ×2、§4.4→ops.md §1.4、§9→ops.md §3）。
@@ -8443,11 +8450,11 @@ FILETREE.md：新增 `RenderCommitTick.kt` 节点（message/ 下，FollowState.k
 
 ---
 
-## 2026-09-21 · 冷启动恢复提速：启动指针 SP 镜像首帧预填（对齐 MR「先上屏、后纠偏」，~2s → 首帧直落）
+## 2026-09-21 · 冷启动恢复提速：启动指针 SP 镜像首帧预填（先上屏、后纠偏，~2s → 首帧直落）
 
 **出包**：`minechat-release-20260921-21-34.apk`（:core:domain:test + :feature:chat:test + assembleRelease 全绿，已装机；真机冷启截图验收：+1s 首帧即恢复会话全文，无「新聊天」占位闪现，+2s/+3.5s 稳定）
 
-**病根**（MR 对比分析）：MR 冷启 ~0.5s 因**首帧组合期就同步读 SP 定路由身份**（readStringPreference("lastConversationId")），内容随后流式补；本端旧链把「我是谁」压在 BootstrapService 异步链末尾（DataStore 双文件冷首读 → Room 播种/迁移链 → 会话存在+归属校验 → restoreSession），首帧只能先摆「新聊天」懒播种占位，全链跑完再二次切换+全量渲染 = 感知 ~2s。
+**病根**（对比分析）：业界同类冷启 ~0.5s 因**首帧组合期就同步读 SP 定路由身份**，内容随后流式补；本端旧链把「我是谁」压在 BootstrapService 异步链末尾（DataStore 双文件冷首读 → Room 播种/迁移链 → 会话存在+归属校验 → restoreSession），首帧只能先摆「新聊天」懒播种占位，全链跑完再二次切换+全量渲染 = 感知 ~2s。
 
 **修法**（六文件）：
 - 新增 `core:model/StartupSnapshot.kt`（跨层载体）+ `core:datastore/StartupMirror.kt`（startup_mirror 微型 SP：模型/助手/会话三指针 + restoreLastSession 开关四键；模式同 ThemeMirror——写入时机 = 指针落盘处顺写（SelectionDataStore 三 set / SettingsDataStore setRestoreLastSession）+ Bootstrap 每次冷启以 DataStore 权威值整体回填）。
@@ -8474,7 +8481,7 @@ FILETREE.md：新增 StartupSnapshot.kt（core:model）/ StartupMirror.kt（core
 
 **翻案**：上一条（19-29 包）的根因判定（结构变更重组丢失）**被埋点证伪**：list/item/header/shape 四级重组探针（tag SurgeDbg，中间包 20-10）真机对拍显示——完成瞬间四层**全部**重组到 `surging=false / circle=true`，重组链全程无丢；但同瞬截图裁切屏上仍是**最后一帧相位的六瓣花边**。根因不在重组链而在**渲染层**：item 缓存绘制路径下（foundation 1.13.0-alpha01 预组合，同域已有 L3 失滚实锤缺陷）**纯 clip outline 变更不触发重绘**——生成期花边逐帧 outline 是靠 chunk 文本 / 思考计时器的内容重绘「顺带」刷上屏（所以涌动可见）；生成结束再无内容变化 → 花边→圆这最后一次 outline 变更永不上屏 = 定格；此后任何强迫整项重绘的事件（滚动 / 重启新组合）即「自愈」回圆——一举解释「有时又是圆的」「重启就圆」两种表象。
 
-**修法**（MessageHeader.kt `AssistantHeaderAvatar`，单点）：头像节点套 `key(surging)`——翻转瞬间**整体重建节点**，首绘必带正确 outline，对任何 invalidation 缺陷免疫；生成期 key 恒 true 零重建，涌动路径原样不动。MR 原样结构（transition 常驻、只切返回值）保留——它本就正确，只是不足以保证上屏。
+**修法**（MessageHeader.kt `AssistantHeaderAvatar`，单点）：头像节点套 `key(surging)`——翻转瞬间**整体重建节点**，首绘必带正确 outline，对任何 invalidation 缺陷免疫；生成期 key 恒 true 零重建，涌动路径原样不动。参考原样结构（transition 常驻、只切返回值）保留——它本就正确，只是不足以保证上屏。
 
 **调试方法（可复用）**：定格类症状别用静态推理定案——四级重组探针 + 截图裁切真机对拍：日志（组合层）与屏幕（渲染层）是否一致，一轮复现即分层定位（日志全绿 + 屏定格 = 渲染层；日志缺层 = 重组层）。
 
@@ -8487,13 +8494,13 @@ FILETREE.md：新增 StartupSnapshot.kt（core:model）/ StartupMirror.kt（core
 
 ### 文档同步
 
-FILETREE.md（教训自 AssistantAvatar.kt 节点移至 MessageHeader.kt 节点并按真根因重写）；AssistantAvatar.kt / MessageHeader.kt KDoc 同步更正（旧归因标注被埋点证伪）。上一条（19-29）结构回退本身保留（MR 原样结构确为正确），其根因判定以本条为准。
+FILETREE.md（教训自 AssistantAvatar.kt 节点移至 MessageHeader.kt 节点并按真根因重写）；AssistantAvatar.kt / MessageHeader.kt KDoc 同步更正（旧归因标注被埋点证伪）。上一条（19-29）结构回退本身保留（原样结构确为正确），其根因判定以本条为准。
 
 ---
 
-## 2026-09-21 · 头像涌动定格根治：回退 MR 原样结构（transition 常驻，只切返回值）
+## 2026-09-21 · 头像涌动定格根治：回退原样结构（transition 常驻，只切返回值）
 
-> ⚠ **归因更正**：本条根因判定（结构变更重组丢失）已被顶部条目埋点证伪——重组链全程无丢，真根因是渲染层 outline 不重绘；本条的结构回退保留（MR 原样结构本就正确），真正根治 = 顶部条目 `key(surging)`。
+> ⚠ **归因更正**：本条根因判定（结构变更重组丢失）已被顶部条目埋点证伪——重组链全程无丢，真根因是渲染层 outline 不重绘；本条的结构回退保留（原样结构本就正确），真正根治 = 顶部条目 `key(surging)`。
 
 **出包**：`minechat-release-20260921-19-29.apk`（`:feature:chat:test` 全绿 + assembleRelease 全绿，已装机）
 
@@ -8501,21 +8508,21 @@ FILETREE.md（教训自 AssistantAvatar.kt 节点移至 MessageHeader.kt 节点�
 
 ### 根因（移植时私加的「省帧优化」埋雷）
 
-`rememberAvatarSurgeShape` 移植自 MR `ui/hooks/AvatarShape.rememberAvatarShape`，但落地时被改成**提前返回省帧**写法：`if (!animating) return CircleShape` 之后才组合 `rememberInfiniteTransition`——MineChat 从未存在过 MR 同款版本（非后改坏，出生即带病）。该结构下 animating true→false 翻转 = 槽表里 transition 组「在场→缺席」的**结构变更重组**；这次重组一旦没上屏（发生地在 LazyColumn subcompose item 槽位，本项目 foundation 1.13.0-alpha01 预组合同域已有实锤缺陷——L3 预组合策略整列表失滚，见 MessageList.kt 注释），销毁与回圆一并丢失，屏幕定格最后一帧花边。状态端排查干净：所有生成结束路径（正常收尾/报错/停止/重试收尾）`generating` 必置 false，surging 判据链无漏。
+`rememberAvatarSurgeShape` 移植自成熟实现，但落地时被改成**提前返回省帧**写法：`if (!animating) return CircleShape` 之后才组合 `rememberInfiniteTransition`——MineChat 从未存在过原样版本（非后改坏，出生即带病）。该结构下 animating true→false 翻转 = 槽表里 transition 组「在场→缺席」的**结构变更重组**；这次重组一旦没上屏（发生地在 LazyColumn subcompose item 槽位，本项目 foundation 1.13.0-alpha01 预组合同域已有实锤缺陷——L3 预组合策略整列表失滚，见 MessageList.kt 注释），销毁与回圆一并丢失，屏幕定格最后一帧花边。状态端排查干净：所有生成结束路径（正常收尾/报错/停止/重试收尾）`generating` 必置 false，surging 判据链无漏。
 
-### 修法（对齐 MR 原样结构，单函数改动）
+### 修法（对齐原样结构，单函数改动）
 
 transition **无条件常驻组合**（生命周期恒定、不随参数增删），只切返回值：`if (animating) Cookie6Sided.toShape(角度) else CircleShape`。回圆 = 一次普通参数重组，必然发生；animating=false 时无人读角度值、不触发逐帧重组，动画空转零 UI 成本——省帧目的照样达成。
 
 ### ⚠ 易错点（全部重点，永久教训）
 
-1. **⚠ 重点：移植久经实战的实现时，禁止顺手「优化」结构**——MR 原版「动画常驻 + 条件选返回值」的恒定组结构本身就是正确性的一部分；私改成条件组合/提前返回，把状态复位押在结构变更重组上，翻转重组丢失即定格。移植 = 原样落地，要优化先真机验证原样版再说。
+1. **⚠ 重点：移植久经实战的实现时，禁止顺手「优化」结构**——原版「动画常驻 + 条件选返回值」的恒定组结构本身就是正确性的一部分；私改成条件组合/提前返回，把状态复位押在结构变更重组上，翻转重组丢失即定格。移植 = 原样落地，要优化先真机验证原样版再说。
 2. **⚠ 重点：「销毁代码写了」≠「销毁会执行」**——条件 remember 的销毁挂在「参数翻转触发的那次重组」上，重组没上屏（subcompose 槽位 × alpha 版 foundation 预组合）销毁就轮空；复位路径必须走「普通参数重组即可达成」的恒定结构，不赌结构变更。
 3. **⚠ 重点：定格类症状（画面停在最后一帧、动画停摆但组件还在）的第一鉴别点 = 承载复位的那次重组有没有发生**——先查状态端写入是否齐全（本次全齐），再查 UI 端复位依赖的重组形态；状态齐 + 定格 = 重组/绘制链丢帧，不是忘写复位。
 
 ### 文档同步
 
-FILETREE.md（AssistantAvatar.kt 节点注释重写：MR 原样结构 + 定格教训）；AssistantAvatar.kt KDoc 内嵌 ⚠ 重点教训；CLAUDE.md 无涉不动。
+FILETREE.md（AssistantAvatar.kt 节点注释重写：原样结构 + 定格教训）；AssistantAvatar.kt KDoc 内嵌 ⚠ 重点教训；CLAUDE.md 无涉不动。
 
 ---
 
@@ -8615,7 +8622,7 @@ FILETREE.md（message/ 目录：删两旧节点、增 FollowState/ScrollDirector
 
 **根因**：MainActivity 首帧 `initialValue = ThemeSettings()`（默认主题）顶替，DataStore 首读是异步文件 IO；冷启动「回到原会话」恢复重会话后主线程被消息列表首帧组合（markdown/LaTeX 渲染）占住 1-2 秒，真主题重组排队 = 可见闪变。属结构性竞态，被启动恢复功能暴露。
 
-**修法**（方向二 = 同步 SP 镜像，理念对齐 MR rememberColorMode 的 SharedPreferences 同步通道）：
+**修法**（方向二 = 同步 SP 镜像，理念 = SharedPreferences 同步通道）：
 
 - 新建 `core/datastore/ThemeMirror.kt`：主题四键（颜色模式/主题 id/动态颜色/自定义主题 JSON）镜像进微型 SP 文件 `theme_mirror`；
 - `SettingsDataStore.themeSettings` 每次发射 `.onEach` 顺写镜像（单一同步点，**DataStore 仍是唯一权威源**，镜像只是只读缓存）；

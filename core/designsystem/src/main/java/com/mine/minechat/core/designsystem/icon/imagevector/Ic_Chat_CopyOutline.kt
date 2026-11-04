@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import com.mine.minechat.core.designsystem.theme.Dimens
 
-// 聊天·复制（描边双页面，对齐 MR Copy01）：左上后页 L 形开放 + 右下前页圆角方，两页偏移叠放。
+// 聊天·复制（描边双页面）：左上后页 L 形开放 + 右下前页圆角方，两页偏移叠放。
 // 主聊天页 + 助手页复制按钮统一走此描边版；旧实心 Ic_Chat_Copy 已无引用。
 internal val Ic_Chat_CopyOutline: ImageVector by lazy {
     ImageVector.Builder(

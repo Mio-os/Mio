@@ -21,11 +21,11 @@ object Dimens {
     // FAB(56dp) + 留白，防止列表最后一项被 FAB 遮挡
     val fabClearance = 88.dp
 
-    // 页面内容距屏幕左右两侧的固定留白（对齐 MR：16dp）。
+    // 页面内容距屏幕左右两侧的固定留白（16dp）。
     // 全局统一：默认都用这个值；只有某个用法要不同尺寸时，才在那一处写局部值覆盖。
     val pageSideInset = 16.dp
 
-    // 页面内容底部留白：滚动到底时最后一项与屏幕（导航条）之间留空隙（对齐 MR：8dp）。
+    // 页面内容底部留白：滚动到底时最后一项与屏幕（导航条）之间留空隙（8dp）。
     val pageBottomInset = 8.dp
 
     // ── 公共 Tag 徽章（ui/component/Tag）──
@@ -36,7 +36,7 @@ object Dimens {
     val tagLargeWidth = 40.dp
     val tagLargeHeight = 15.dp
     val tagLargeCorner = 7.5.dp
-    // 模型行放宽档（TagSize.META：宽自适应 = 内容 + 6×2，高内容撑 = 行高 16sp + 竖 1×2，胶囊 50%；对拍 MR Tag 撑法；ModelMetaTags 专用）
+    // 模型行放宽档（TagSize.META：宽自适应 = 内容 + 6×2，高内容撑 = 行高 16sp + 竖 1×2，胶囊 50%；ModelMetaTags 专用）
     val tagMetaPaddingH = 6.dp
     val tagMetaPaddingV = 1.dp
 
@@ -70,12 +70,12 @@ object Dimens {
     val entityCardBadgePaddingV = 2.dp
 
     // ── 公共 BottomCreateToolbar（ui/component/BottomCreateToolbar）──
-    // 底部悬浮「创建」胶囊按钮：高度 / 投影 / 水平内边距（对齐 MR BottomCreateToolbar）
+    // 底部悬浮「创建」胶囊按钮：高度 / 投影 / 水平内边距
     val createToolbarHeight = 56.dp
     val createToolbarElevation = 3.dp
     val createToolbarContentPadding = 20.dp
 
-    // ── 公共编辑表单（ui/component/EditorFields · 对齐 MR EntryLineField/RegexTextField 系）──
+    // ── 公共编辑表单（ui/component/EditorFields）──
     val editorFieldCorner = 12.dp
     val editorFieldPaddingH = 14.dp
     val editorFieldPaddingV = 12.dp

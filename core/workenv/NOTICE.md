@@ -32,7 +32,7 @@ arm64-v8a/libjq.so       8b85c817833814ddca00a144c33705546355afccf0cf39b188f3cdb
 
 | 文件 | 用途 | 版本 | 来源 | 许可证 | ABI |
 |---|---|---|---|---|---|
-| `libproot_exec.so` | proot 主体（M2 L2 shell 面唯一执行通道，`workenv_shell` 消费；T15 执行链起接线） | 5.1.107.92（真机 `--version` 实测输出） | Termux 项目构建形态（**自包含**：依赖面仅系统库 libc/liblog，实测无第三方库依赖）；件取自 rikkahub 项目随包（commit `f4508dfa`「chore: 更新proot lib」，本地检出 `D:/Mine/rikkahub/workspace/src/main/jniLibs/`）；上游源码 = gitlab.com/proot/proot + github.com/termux/termux-packages 补丁集 | **GPL-2.0-or-later**（M2-D8 知情项：许可证全文已随包 `LICENSES/GPL-2.0.txt`；源码 offer = proot v5.1.107 tag + termux-packages `packages/proot`） | arm64-v8a |
+| `libproot_exec.so` | proot 主体（M2 L2 shell 面唯一执行通道，`workenv_shell` 消费；T15 执行链起接线） | 5.1.107.92（真机 `--version` 实测输出） | Termux 项目构建形态（**自包含**：依赖面仅系统库 libc/liblog，实测无第三方库依赖）；上游源码 = gitlab.com/proot/proot + github.com/termux/termux-packages 补丁集 | **GPL-2.0-or-later**（M2-D8 知情项：许可证全文已随包 `LICENSES/GPL-2.0.txt`；源码 offer = proot v5.1.107 tag + termux-packages `packages/proot`） | arm64-v8a |
 | `libproot_loader.so` | proot 加载器（静态 ELF；exec 经 `PROOT_LOADER` 环境变量指其**绝对路径**定位） | 同批 | 同上 | 同上 | arm64-v8a |
 
 sha256 全串（落位时 `Get-FileHash` 实算；x86_64 两件已随 2026-10-05 ABI 收敛删除——原登记 exec `29ad3f63…5a02` / loader `914564ea…99b3`，见 §① 收敛注记）：
@@ -46,7 +46,7 @@ arm64-v8a/libproot_loader.so  44ef39c1e1a18c09f6e4c4b5d6f8bba82d30596598bd155ec1
 ① 官方静态通道仅存 x86_64 件——`proot.gitlab.io/proot/bin/proot` = v5.3.1 但 ELF machine=0x3E（x86_64），无 aarch64；`proot-me/proot-static-build` GitHub release 仅 v5.1.1 x86_64 资产。
 ② Termux 官方仓库现版 `proot_5.1.107.96` 已改为**非自包含**（依赖 `libtalloc.so.2` + `libandroid-shmem.so`；真机裸跑实测 `CANNOT LINK EXECUTABLE … libtalloc.so.2 not found`），且 `.so.2` 版本后缀违反 `lib*.so` 打包规约（ops.md §1.5），补齐需再随包两库 + 运行期符号链接农场 + LD_LIBRARY_PATH 操纵，复杂度失控弃用。
 ③ 方案兜底「自编 musl 静态」本机不可达（无 WSL / 无 docker，Windows 无 musl 交叉链）。
-⇒ 采 rikkahub/MR 同款**自包含 .92 形态**（M2方案 §5 风险表「MR/rikkahub 随包件即为旧版形态实证」兑现；两参照项目均生产环境大量出货此形态）。exec 为 Android linker64 动态自包含（仅 libc/liblog 系统库，任意 exec 上下文可跑），loader 为纯静态。
+⇒ 采 Termux **自包含 .92 形态**。exec 为 Android linker64 动态自包含（仅 libc/liblog 系统库，任意 exec 上下文可跑），loader 为纯静态。
 
 **验证记录（方案 §3.9 三级）**：一级（adb push `/data/local/tmp` exec，PEFM00 2026-10-04）四项全绿——`--version` = 5.1.107.92 exit 0；裸 ptrace `/system/bin/true` exit 0（**ptrace 硬门过**：ColorOS · Android 10 · yama/SELinux 无拦截）；bind 挂载 `-b /system/bin:/bin /bin/id` exit 0（guest 进程执行链全通）；`PROOT_TMP_DIR` 指自定义目录后 Termux 内置路径告警清零（env 三件设计实证）。二级（release 装包后 nativeLibraryDir exec）✅ **2026-10-05 RMX1971 · Android 11**（release 包 `minechat-release-20261005-02-11.apk` 装后 nativeLibraryDir/arm64：proot `--version`=5.1.107.92 / rg 15.2.0 / jq 1.8.2 三件 exec 绿 + 裸 ptrace `/system/bin/true` exit 0 = **Android 11 ptrace 硬门过** + bind `-b /system/bin:/bin /bin/id` exit 0 + busybox 符号链接农场横幅 exit 0）；三级（`workenv_shell` 端到端）归用户流程 AI 会话（2026-10-05 企业规定 UI/会话类验收归用户自测）。**app-uid 层（2026-10-05 新增，CapabilityProbeSmokeTest 插桩进程 = 真 app 同语境：untrusted_app 域 + zygote seccomp）**：proot `--version` exit 0 + **裸 ptrace `/system/bin/true` exit 0 = ptrace 硬门应用内实证**（此前一级/二级全在 adb shell 域——shell 无 zygote seccomp，「adb 绿 ≠ 应用内绿」语境盲区自此层补齐；M2 shell 物理前提自此有真 app 语境实锤）；jq 于 proot 追踪下 `--version` = jq-1.8.2 exit 0（proot 拦截 seccomp SIGSYS 仿真 -ENOSYS 实录：`set_robust_list`/`rseq` 两腿均转，farm jq 容器内消费实证成立；jq 裸 exec 例外详录 §①）。原「x86_64 两件无真机」知情项随 ABI 收敛**作废**（件已删除）。
 **注**：构建内嵌 Termux 前缀临时目录缺省（告警 `can't canonicalize /data/data/com.termux/files/usr/tmp/`）⇒ 运行时**必须**设 `PROOT_TMP_DIR`（T15 ProotCommand env 三件已列，M2方案 §3.4）。

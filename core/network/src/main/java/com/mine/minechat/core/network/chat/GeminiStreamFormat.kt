@@ -48,7 +48,7 @@ private val Gemini3Pattern = Regex("gemini-3", RegexOption.IGNORE_CASE)
 
 /**
  * Gemini 原生格式：POST {base}{path}/{model}:streamGenerateContent?alt=sse（path 默认 /models；流自然结束）。
- * system → systemInstruction；assistant 映射为 model；tools → functionDeclarations；采样进 generationConfig（对齐 MR Gemini streamText）。
+ * system → systemInstruction；assistant 映射为 model；tools → functionDeclarations；采样进 generationConfig。
  */
 internal object GeminiStreamFormat : ChatStreamFormat {
 

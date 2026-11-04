@@ -16,7 +16,7 @@ import com.mine.minechat.feature.assistant.component.PromptMoreSettingsGroup
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * 角色卡子页（提示工程双路线之一，对齐 MR AssistantPromptPage 排版）：
+ * 角色卡子页（提示工程双路线之一）：
  *  - 基础区：角色名称（= 助手名，同源）/ 角色描述 / 开场白（多行）；
  *  - 同一气泡组：备用开场白（子页入口）+「更多角色字段」可展开条目
  *    （性格设定 / 背景故事 / 对话示例，就地展开不跳子页，CardGroup.expandableItem）；

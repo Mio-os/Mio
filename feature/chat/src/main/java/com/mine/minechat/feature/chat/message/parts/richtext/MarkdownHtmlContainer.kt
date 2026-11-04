@@ -39,7 +39,7 @@ internal fun Element.hasBlockChildren(): Boolean =
 internal fun HtmlBlockContainer(element: Element, formulas: List<String>, blur: Boolean, hazeState: HazeState?) {
     val align = element.styleTextAlign()
     if (element.hasBlockChildren()) {
-        // 容器内块距 = rikkahub Container 同款（子块 MarkdownBlocks 默认 12dp）——
+        // 容器内块距（子块 MarkdownBlocks 默认 12dp）——
         // #40：空白字符不再供给行距，卡内块间呼吸位由这档承担
         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // 行内 run 合并（同 MarkdownList.flushInline 模式）：混排内容里的 span/文本保持同段流动，不逐节点拆行

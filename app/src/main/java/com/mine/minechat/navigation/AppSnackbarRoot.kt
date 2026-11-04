@@ -17,7 +17,7 @@ import com.mine.minechat.core.designsystem.component.LocalAppSnackbarState
  *
  * **为什么有这一层**：旧版每个页面各自 `rememberAppSnackbarState()` 并在自己的 Scaffold/Box 里挂宿主，
  * 于是提示条位置随页面而漂（chat 顶部 overlay / 列表页 Scaffold 底槽 / 弹层内自挂），
- * 且各页参照系不同（Scaffold 根盒、具体 Box、常量推算的 padding）。rikkahub 的做法是**全 App 唯一一处**：
+ * 且各页参照系不同（Scaffold 根盒、具体 Box、常量推算的 padding）。本层收敛为**全 App 唯一一处**：
  * 挂在导航容器外层，参照系恒为「Activity 根盒顶边（= 整个窗口）」，避让靠系统 inset 实值。
  *
  * **本层职责**：

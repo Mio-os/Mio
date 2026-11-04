@@ -18,7 +18,7 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
 /**
- * 新建 + 导入双按钮弹窗（全项目唯一标准，对齐 MR 版式）：名称输入 +
+ * 新建 + 导入双按钮弹窗（全项目唯一标准）：名称输入 +
  * 「新建」主色实底按钮 + 「导入」描边次按钮（竖排全宽），左下「取消」（common_cancel）。
  * 文案全参数化（title/nameLabel/createLabel/importLabel 由调用方 feature 的 strings
  * 提供），零业务逻辑；名称草稿由调用方持有（通常为其 CreateDialogHost），本组件无状态。

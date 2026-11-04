@@ -7,7 +7,7 @@ private val ssnRegex = Regex("""(?<![\d-])(?!000|666|9\d\d)\d{3}-(?!00)\d{2}-(?!
 
 /**
  * 记忆写入前的兜底拦截（方案 D8）：证件号、卡号不能只靠提示词约束。
- * 纯 Kotlin JVM 可测（算法移植自 rikkahub MemoryContentGuard）。
+ * 纯 Kotlin JVM 可测。
  *
  * @return 命中时返回内容类别的描述（拒写理由用），否则返回 null。
  */

@@ -4,7 +4,7 @@ import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.Provider
 
 /**
- * 远端模型目录：从提供商 `/models` 接口拉取可用模型列表（对齐 MR `Provider.listModels`）。
+ * 远端模型目录：从提供商 `/models` 接口拉取可用模型列表。
  * 用于「自动获取模型」挑选器——展示远端真实产物，而非本地写死的目录。
  */
 interface RemoteModelRepository {

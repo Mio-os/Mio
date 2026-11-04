@@ -21,7 +21,7 @@ import okhttp3.Request
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
-// 萌娘百科本地工具（移植自 MR MoegirlTools）：3 个工具走 MediaWiki API，返回纯文本供 LLM 汇总。
+// 萌娘百科本地工具：3 个工具走 MediaWiki API，返回纯文本供 LLM 汇总。
 
 private const val API_BASE = "https://moegirl.icu/api.php"
 private const val SITE_BASE = "https://moegirl.icu"

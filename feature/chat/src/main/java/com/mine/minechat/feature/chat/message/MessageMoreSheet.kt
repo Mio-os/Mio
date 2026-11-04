@@ -30,7 +30,7 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.chat.R
 
 /**
- * 消息「更多」底部面板（对齐 MR ChatMessageActionsSheet，保留编辑 / 删除两项 + 条件第三项）：
+ * 消息「更多」底部面板（保留编辑 / 删除两项 + 条件第三项）：
  *   - 复制显示文本（[onCopyDisplay] 非空才露出 = 显示层 ≠ 原文时才有条目）：显示正则皮是渲染期
  *     临时变换、不落库（方案 B），此项复制的即屏上所见的变换后全文；
  *   - 编辑：关闭面板并回调 [onEdit]（编辑对话框由调用方持有，面板销毁不影响其弹出）；

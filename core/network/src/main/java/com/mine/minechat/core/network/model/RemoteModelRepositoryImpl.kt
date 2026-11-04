@@ -18,7 +18,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Request
 
 /**
- * 远端模型目录实现：按 [ProviderType] 分别走 OpenAI / Claude / Gemini 的 `/models` 接口解析（对齐 MR）。
+ * 远端模型目录实现：按 [ProviderType] 分别走 OpenAI / Claude / Gemini 的 `/models` 接口解析。
  * 三种格式都返回 id + 显示名（显示名缺省回退为 id）；非 2xx 抛异常，由调用方 catch 成错误态。
  * [http]：共享 OkHttp（性能债务 #5）——建连/写超时沿用基座，抓包采集由基座上的 NetworkDebugInterceptor 完成。
  * 结果缓存契约见 [RemoteModelRepository.listModels]。

@@ -16,11 +16,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
-// 生成中指示器尺寸（对齐 MR ChatList 的 ContainedLoadingIndicator 28dp）
+// 生成中指示器尺寸（28dp）
 private val SpinnerSize = 28.dp
 
 /**
- * 生成中指示器（对齐 MR）：只显示一个谷歌多边形转圈，不显示头像。
+ * 生成中指示器：只显示一个谷歌多边形转圈，不显示头像。
  * 对应「点发送 → 等待上游首个响应」期间的加载态；响应到来、消息真正有内容后才渲染头像。
  * #65 M2：[flowNode] 非空（流程 Run 在飞）时转圈旁显示当前节点名——同排文本不改容器高度（守 §3.9）。
  */

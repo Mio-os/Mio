@@ -59,7 +59,7 @@ private const val KeyEmptyHint = "hint_empty"
 /**
  * 详情页主体列表：
  * 名称头 + 「条目」组头 + 条目卡片（长按把手拖拽排序 + 左滑删除 + Switch 启停），
- * 底部悬浮「添加条目」（滚到顶展开文字、滚离顶收起为图标胶囊，对齐 MR）。
+ * 底部悬浮「添加条目」（滚到顶展开文字、滚离顶收起为图标胶囊）。
  * 拖拽 onMove 用 key → entryIds 解析条目相对下标——列表含名称/组头等非条目项，
  * from.index 带头部偏移不可直接用（对齐 PresetEntriesTab 的 key 解析法）。
  *

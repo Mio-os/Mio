@@ -3,7 +3,7 @@ package com.mine.minechat.feature.chat
 import com.mine.minechat.core.model.ChatSession
 import java.time.LocalDate
 
-/** 侧边栏会话列表项：置顶分区头 / 日期分区头 / 会话行（对齐 MR 的 ConversationListItem）。 */
+/** 侧边栏会话列表项：置顶分区头 / 日期分区头 / 会话行。 */
 sealed interface SessionListItem {
     /**
      * LazyColumn 的 item key（**唯一性是硬要求**：重复 key 直接崩溃）。

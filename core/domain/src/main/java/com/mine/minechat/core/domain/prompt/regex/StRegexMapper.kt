@@ -23,8 +23,8 @@ import java.util.UUID
  *  - substituteRegex 兼容布尔与 0/1 数字（ST 两种存法都出现过）；
  *  - minDepth/maxDepth 可空整数（缺省 null = 不限）。
  *
- * 文件形态二选一（对齐 MR CharacterImportService.importRegexScripts）：
- *  - 根含 `regex_scripts`（或旧键 `regexes`，MR 同款兜底）数组 → 逐条导入（多条）；
+ * 文件形态二选一：
+ *  - 根含 `regex_scripts`（或旧键 `regexes` 兜底）数组 → 逐条导入（多条）；
  *  - 否则根本身视为单脚本（含 findRegex / scriptName / name 任一键才认）。
  *
  * 预设内置正则另走 [mapPresetBuiltIn]（extensions 下的数组，不做单脚本兜底）。
@@ -49,8 +49,7 @@ object StRegexMapper {
     }
 
     /**
-     * 预设内置正则提取：只认 `extensions.regex_scripts`（旧键 `regexes` 兜底，对齐
-     * MR PresetDetailVM 双键），**不做单脚本兜底**——预设文件根本身不是脚本，
+     * 预设内置正则提取：只认 `extensions.regex_scripts`（旧键 `regexes` 双键兜底），**不做单脚本兜底**——预设文件根本身不是脚本，
      * extensions 下其它扩展键（可能恰含 name）不得误判。归属由调用方覆写
      * presetId + scope=PRESET。
      */

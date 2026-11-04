@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * 预设条目编辑 VM（对齐 MR PresetEntryDetailScreen 保存语义）：
+ * 预设条目编辑 VM（保存语义）：
  * 草稿驻内存，返回路径 save() 无条件落库；marker 条目整体跳过保存（只读）。
  * 整组聚合 upsert 纪律——getById 取全量后仅替换目标条目再整组回写
  * （仓库 upsert = 头+明细原子重建，禁止只带头字段）。

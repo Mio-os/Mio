@@ -15,9 +15,9 @@ import androidx.compose.ui.graphics.Color
  *
  * 与 [ExtendColors] 的分工：那个是 5 色相 × 10 档明度的通用语义色（聊天气泡、标签、JSON 树等
  * 只需几种 token 的场景）；代码高亮有 15 个互相要能分辨的 scope，塞进 5 个色相只能靠明度区分，
- * 既不可读也拿不到与 MR 代码块一致的观感，故单列一套。
+ * 既不可读也拿不到代码块应有的观感，故单列一套。
  *
- * ⚠ 唯一的偏离：[fallback] 不取 MR 的字面值。Atom One 的 fallback（暗 `#ABB2BF` / 浅 `#383A42`）
+ * ⚠ 唯一的偏离：[fallback] 不取 Atom One 的字面值。Atom One 的 fallback（暗 `#ABB2BF` / 浅 `#383A42`）
  * 就是该主题的正文前景色，代码块在那边铺在 Atom One 的深色底上；本项目代码块铺在
  * `surfaceContainer` 上，正文前景是主题的 `onSurface`。所以 [fallback] 由调用方传入主题前景色
  * （见 [lightCodeHighlightColors] / [darkCodeHighlightColors] 的 `bodyText` 参数），未着色文本才能与

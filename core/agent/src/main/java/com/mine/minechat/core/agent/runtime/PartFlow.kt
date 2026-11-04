@@ -26,7 +26,7 @@ fun closeOpenThinking(parts: MutableList<ChatMessagePart>) {
     }
 }
 
-/** 追加 part：同类型连续段合并（对齐 MR 逐 chunk 累积），思考/正文穿插保持原始顺序；离开思考态时结算上一段思考的结束时间。 */
+/** 追加 part：同类型连续段合并（逐 chunk 累积），思考/正文穿插保持原始顺序；离开思考态时结算上一段思考的结束时间。 */
 fun appendPart(parts: MutableList<ChatMessagePart>, next: ChatMessagePart) {
     val last = parts.lastOrNull()
     when {

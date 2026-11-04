@@ -24,7 +24,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
  * Claude 原生格式：POST {base}{path}（path 默认 /messages；SSE，`message_stop` 结束）。
- * system 提到顶层字段；tools 用 input_schema；工具调用/结果转 tool_use / tool_result 块（对齐 MR Claude streamText）。
+ * system 提到顶层字段；tools 用 input_schema；工具调用/结果转 tool_use / tool_result 块。
  */
 internal object ClaudeStreamFormat : ChatStreamFormat {
 

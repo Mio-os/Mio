@@ -11,7 +11,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * 附件落盘 helper（P9-2 单段式，2026-11-02 对齐 rikkahub / Google 官方口径）。
+ * 附件落盘 helper（P9-2 单段式，2026-11-02 按 Google 官方口径）。
  *
  *  - **选择即落真相目录** `filesDir/upload/`——没有暂存段、没有发送时的转正步骤；
  *    任何发送路径（UI / ADB / 程序化）拿到的都是真路径，发送链路零特判。

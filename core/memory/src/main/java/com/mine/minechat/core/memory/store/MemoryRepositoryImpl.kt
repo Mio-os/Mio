@@ -284,7 +284,7 @@ internal suspend fun recordProgress(
     progressDao.insertAll(messageIds.map { MemoryProgressEntity(type, id, it, at) })
 }
 
-/** 删的是完整一行时连换行一起去掉，不留空行（rikkahub 同款语义）。 */
+/** 删的是完整一行时连换行一起去掉，不留空行。 */
 private fun String.replaceAt(index: Int, length: Int, replacement: String): String {
     var start = index
     var end = index + length

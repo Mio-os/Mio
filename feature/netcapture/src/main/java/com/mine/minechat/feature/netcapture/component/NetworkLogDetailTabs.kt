@@ -42,7 +42,7 @@ import java.util.Locale
  * 三页各自滚动、底部留 `segmentTabClearance` 避让悬浮页签条（原弹层形态已删除）。
  */
 
-// ── 页签内容私有尺寸（对齐 MR LogPage 详情区）──
+// ── 页签内容私有尺寸 ──
 private val SheetContentSideInset = 16.dp
 private val SheetContentTopInset = 0.dp
 
@@ -215,7 +215,7 @@ private fun RawBodyText(body: String) {
     }
 }
 
-/** 弹层空态：居中一句 outline 色提示（对齐 MR EmptyPage）。 */
+/** 弹层空态：居中一句 outline 色提示。 */
 @Composable
 internal fun SheetEmptyHint(hint: String) {
     Box(

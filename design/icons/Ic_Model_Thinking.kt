@@ -1,4 +1,4 @@
-// 来源：MR 的 drawable/deepthink.xml（VectorDrawable，filled 填充，viewport 1024×1024）
+// 来源：VectorDrawable drawable/deepthink.xml（filled 填充，viewport 1024×1024）
 // 语义：模型列表「思考 / Reasoning」能力标签图标（ModelAbility.REASONING，与「工具」标签并列）。
 // 做法：按原始 pathData 用 addPathNodes 解析，避免逐命令手抄（路径含大量 arc 命令）。
 // 注意：viewport=1024 与 HugeIcons 24×24 不符，同 Ic_Settings_Provider（960）保留原始视口；

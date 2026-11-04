@@ -22,7 +22,7 @@ import java.util.UUID
 
 /**
  * 预设列表 VM：全局唯一入口（无助手级维度），列表流仅头字段。
- * 新建 = DefaultPresetFactory 的 12 项默认结构播种（对齐 MR createPreset，新 UUID + 自定义名），建完即可直接组装。
+ * 新建 = DefaultPresetFactory 的 12 项默认结构播种（新 UUID + 自定义名），建完即可直接组装。
  * 内置正则（regex_scripts 表 preset_id 行）随导入/复制/导出三条链路整组联动，
  * 删除由外键级联兜底（PresetRepository.delete）。
  */
@@ -39,7 +39,7 @@ class PresetViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PresetUiState())
 
-    /** 新建预设：默认 12 项结构 + 自定义名落库；名称留空回落「新建预设」（对齐 MR）。 */
+    /** 新建预设：默认 12 项结构 + 自定义名落库；名称留空回落「新建预设」。 */
     fun onCreate(name: String) = viewModelScope.launch {
         val preset = DefaultPresetFactory.create().copy(
             id = UUID.randomUUID().toString(),
@@ -53,10 +53,10 @@ class PresetViewModel(
      * 弹窗宿主处回调提示，不进此方法）。映射/落库包 runCatching：非对象根（数组/纯字符串
      * 的 JSON 文件同样能通过宿主 parseToJsonElement）在 jsonObject 处直接抛——不崩协程，
      * 经 [onResult] 回 false 交 Screen 提示条告知失败。
-     * 命名三级回落对齐 MR CharacterImportService.importPresets：根 name → 文件基名（去扩展名）
+     * 命名三级回落：根 name → 文件基名（去扩展名）
      * → 「导入预设」——ST 原生导出文件不内嵌根 name，名字在文件名里（如「浴室.json」→「浴室」）。
      * 内置正则（extensions.regex_scripts，ST 预设的存放处）逐条落为 preset_id 行——
-     * MR 同款双键兼容与回落名在 StRegexMapper.mapPresetBuiltIn 内。
+     * 双键兼容与回落名在 StRegexMapper.mapPresetBuiltIn 内。
      */
     fun onImport(root: JsonElement, fileName: String?, onResult: (Boolean) -> Unit) = viewModelScope.launch {
         val ok = runCatching {
@@ -73,7 +73,7 @@ class PresetViewModel(
     }
 
     /**
-     * 复制预设：整组聚合（头 + 全部明细）换新 id 落库，名称加「(副本)」后缀（对齐 MR）；
+     * 复制预设：整组聚合（头 + 全部明细）换新 id 落库，名称加「(副本)」后缀；
      * 内置正则随行——逐条新发脚本 id + 外键指向新预设。
      */
     fun onCopy(id: String) = viewModelScope.launch {

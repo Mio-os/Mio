@@ -44,7 +44,7 @@ import kotlinx.coroutines.delay
 private val AvatarBubbleGap = 8.dp
 // 正文/思考容器与操作行之间的行距（操作行自身尺寸已随拆分移居 MessageActions.kt）
 private val ActionRowGap = 2.dp
-// 思考容器与正文容器之间的行距（对齐 MR ChatMessage 外层 spacedBy(4.dp)，两容器不再被大气泡包裹）
+// 思考容器与正文容器之间的行距（外层 spacedBy(4.dp)，两容器不再被大气泡包裹）
 private val BlockSpacing = 4.dp
 // 块装箱 grace 离场两段时长：先原位照渲染（吸收窗），再等收缩动画收完才摘节点
 private const val GraceMillis = 350L
@@ -58,7 +58,7 @@ private const val GraceExitMillis = 400L
  * 底部 Token 统计随「显示 Token 统计」开关显隐；思考折叠随「自动折叠思考」开关。
  * 等待首响应期的生成动效请用 [GeneratingIndicator]；[surging]=true（流式生成中的末尾助手消息且涌动开关开）时头部头像花边旋转涌动。
  * [streaming]=true（流式生成中的末条消息）时操作行 + 统计行换装为**同构占位**（高度恒定 ⇒ 收尾
- * 底边零位移，甲案 2026-11-02，机制见行组注释；rikkahub showActions 门控同款门，占位形态不同）。
+ * 底边零位移，甲案 2026-11-02，机制见行组注释；同款门控，占位形态不同）。
  * [skin] + [depth]（显示深度，最新 = 0）= 显示端正则临时换肤（方案 B，库储原文只渲染变换；
  * 编辑取原文 [message]——变换文回填库会二次变换；复制双路 = 默认原文 + 显示层≠原文时更多面板
  * 露「复制显示文本」〔重算皮即屏上所见〕，自洽性见 [DisplayRegexTransformer] KDoc）；
@@ -100,7 +100,7 @@ fun MessageBubble(
 ) {
     val isUser = message.role == ChatRole.User
     // 空占位门：发送瞬间经 withLive 叠加进列表的空 parts 占位
-    // 整条不渲染 ≈0 高（rikkahub isEmptyUIMessage 同款门）——首内容 delta 到达后原地长出，列表结构
+    // 整条不渲染 ≈0 高——首内容 delta 到达后原地长出，列表结构
     // 零变化；历史空 parts（异常落库）同判。用户消息恒非空（发送前置校验），不受影响。
     if (message.parts.isEmpty()) return
     val context = LocalContext.current
@@ -145,7 +145,7 @@ fun MessageBubble(
             verticalArrangement = Arrangement.spacedBy(ActionRowGap),
             horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
         ) {
-            // 思考 / 正文作为两个独立容器（对齐 MR：不再用大气泡把它们包在一起），块间 4dp 行距
+            // 思考 / 正文作为两个独立容器（不再用大气泡把它们包在一起），块间 4dp 行距
             //
             // ⚠ 本容器**不得**挂 `animateContentSize`：高度动画必须住在各自
             // 圆角 Surface 的**内侧**。动画节点若在形状节点之上，形状节点仍按**终值**测量、底边圆角

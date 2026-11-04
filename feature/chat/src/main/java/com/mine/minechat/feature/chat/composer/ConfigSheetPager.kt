@@ -17,7 +17,7 @@ private const val PageSlideMillis = 260
 
 /**
  * 配置弹窗的页枚举：**声明顺序即层级**（`Main` 是母页；`MemoryEdit` 是唯一第三级——记忆页点文件左滑进）。
- * 与 rikkahub 的 `FilesPickerPage` 同构——顺序决定滑动方向，新增详情页只往后追加。
+ * 顺序决定滑动方向，新增详情页只往后追加。
  */
 internal enum class ConfigSheetPage { Main, Params, Tools, Subagents, Inject, Flow, Memory, MemoryEdit }
 

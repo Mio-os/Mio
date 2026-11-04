@@ -34,7 +34,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  *    = GreetingSeeder；预览态（版本文本 + 当前位）= GreetingPreview 值对象。本类持竞态状态机
  *    （代际令牌/在飞去重/dismissed）与全部观感编排。
  * 宏解析上下文对齐 PromptBuilder 第 3 步（{{user}}/{{persona}} ← 用户档案）；主开场白为空则
- * 整组不播种（对齐 MR）。切入已有会话立即清空待发态。
+ * 整组不播种。切入已有会话立即清空待发态。
  */
 internal class ChatGreetingSeeder(
     private val _uiState: MutableStateFlow<ChatUiState>,

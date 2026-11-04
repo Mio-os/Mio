@@ -11,9 +11,9 @@ import com.mine.minechat.core.model.StartupSnapshot
  *
  * 旧链路：冷启动首帧 ChatSelection 三指针全空 → 聊天页先摆「新聊天」懒播种态，
  * 等 BootstrapService 异步跑完（DataStore 双文件冷首读 + Room 播种 + 会话校验）才
- * restoreSession → 二次切换 + 全量渲染，用户感知 ~2s「加载」。MR 的同场景 ~0.5s，
- * 快在**首帧组合期就同步读 SP 定路由身份**（readStringPreference("lastConversationId")），
- * 内容随后流式补。本镜像即复刻该「先上屏、后纠偏」顺序：ChatSelection 构造期经
+ * restoreSession → 二次切换 + 全量渲染，用户感知 ~2s「加载」。目标 =
+ * **首帧组合期就同步读 SP 定路由身份**（readStringPreference("lastConversationId")），
+ * 内容随后流式补。本镜像即落实该「先上屏、后纠偏」顺序：ChatSelection 构造期经
  * [snapshot] 同步读四键直接预填，BootstrapService 权威校验只做纠偏。
  *
  * 写入时机：① 各指针落盘处顺写（SelectionDataStore 三 set / SettingsDataStore 开关 set，

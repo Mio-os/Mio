@@ -26,7 +26,7 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 
 /**
- * 时间线步骤行的共享布局（对齐 MR ChainOfThoughtStepContent，collapsedAdaptiveWidth 恒占满宽）。
+ * 时间线步骤行的共享布局（collapsedAdaptiveWidth 恒占满宽）。
  * 左图标槽内直接放图标字形（透明底）；行可点：有 [onClick] 时整行点击触发外部动作（如打开工具详情 sheet），
  * 否则有内容时可点切换展开/收起（clickable 关闭波纹）。
  * ④ B批拆包：主件只留点击目标推导 + Row 骨架；图标槽拆 [ThinkingStepIconSlot]、

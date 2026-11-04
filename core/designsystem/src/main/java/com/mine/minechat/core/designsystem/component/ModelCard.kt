@@ -31,7 +31,7 @@ import com.mine.minechat.core.model.Modality
 
 // 模型行卡专属尺寸（私有集中，见 design/claude/ui-rules.md §3.7）；
 // 横内边距 / 图标→文字间距走公共 EntityCard 标准（entityCardPadding 16 / entityCardContentGap 12），
-// 竖内边距 12 / 名称→标签 2 对拍 MR 行卡（Row vertical 12 / Column spacedBy 2）
+// 竖内边距 12 / 名称→标签 2（Row vertical 12 / Column spacedBy 2）
 private val ModelCardPaddingV = 12.dp
 private val ModelCardNameToTagsGap = 2.dp
 // 行尾「设置」按钮：尺寸 = 底部导航页签图标槽（24dp）；点击热区 = 按钮本身，不走 IconButton 48dp 扩张
@@ -39,7 +39,7 @@ private val ModelCardSettingsSize = 24.dp
 
 /**
  * 模型行卡（单列通栏一行）：提供商模型列表 / 自动获取模型挑选器 / 聊天模型选择器（含助手模型配置）共用。
- * 尺寸与 EntityCard 列表标准一致：横内边距 16（竖 12 对拍 MR），行首 [EntityIcon]（32 圆底盘 / 24 品牌 logo，按 wire 名匹配），图标→文字 12；
+ * 尺寸与 EntityCard 列表标准一致：横内边距 16（竖 12），行首 [EntityIcon]（32 圆底盘 / 24 品牌 logo，按 wire 名匹配），图标→文字 12；
  * 文字列 = 名称（titleMedium 单行省略，左对齐）+ [ModelMetaTags] 放宽标签行（类型标签居首位），行内间距 2；
  * 选中（[selected]=true）按 primaryContainer 高亮（已挂载 / 当前选中态；选中形态 = 高亮，不打勾）；
  * 交互：单击 → [onClick]（**抬手即回调 + 涟漪立即上屏**，走 M3 标准 `combinedClickable`）；

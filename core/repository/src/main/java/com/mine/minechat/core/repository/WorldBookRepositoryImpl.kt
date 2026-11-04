@@ -13,7 +13,7 @@ import java.util.UUID
  * 世界书仓库实现：头表 `world_books` + 明细 `world_book_entries`（聚合）。
  * 列表流只含头；[getById] / [getByIds] / [getPrivateForAssistant] 返回完整聚合。
  * [getByIds] 保持入参 id 顺序、缺失跳过（助手引用的全局书按引用序解析）。
- * [ensurePrivateBook] 落实助手级「单内置书」语义：有则取第一本，无则自动建（对齐 MR ensureWorldBook）。
+ * [ensurePrivateBook] 落实助手级「单内置书」语义：有则取第一本，无则自动建。
  */
 class WorldBookRepositoryImpl(
     private val worldBookDao: WorldBookDao,
@@ -64,7 +64,7 @@ class WorldBookRepositoryImpl(
     }
 
     private companion object {
-        /** 助手内置书默认名（对齐 MR ensureWorldBook 的「世界书」）。 */
+        /** 助手内置书默认名「世界书」。 */
         const val DEFAULT_PRIVATE_BOOK_NAME = "世界书"
     }
 }

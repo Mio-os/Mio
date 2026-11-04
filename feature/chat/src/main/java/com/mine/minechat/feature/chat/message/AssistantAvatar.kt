@@ -21,19 +21,19 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import kotlin.math.roundToInt
 
-// 涌动旋转周期：3 秒一圈匀速（对齐 MR AvatarShape）
+// 涌动旋转周期：3 秒一圈匀速
 private const val SurgeRotationMillis = 3000
 
 // 预览头像直径（与消息头部 HeaderAvatarSize 32dp 一致）
 private val PreviewAvatarSize = 32.dp
 
 /**
- * 头像涌动形状（对齐 MR ui/hooks/AvatarShape.rememberAvatarShape **原样结构**）：
+ * 头像涌动形状：
  * 生成中（[animating]=true）头像轮廓用 Material 3 Expressive 的 Cookie6Sided
  * 六瓣花边形状，以 3 秒一圈匀速旋转（「气泡涌动」效果）；非生成时静态 CircleShape。
  * 是否真涌由上游把「消息生成头像涌动」开关（设置·视觉·特效，默认开）与流式态合取后传入。
  *
- * ⚠ 重点教训：transition **无条件常驻组合、只切返回值**（MR 原样结构）；
+ * ⚠ 重点教训：transition **无条件常驻组合、只切返回值**；
  * animating=false 时无人读角度值、不触发逐帧重组，动画空转零 UI 成本。
  * 但「回圆」不只靠这次参数重组上屏——埋点实证完成瞬间四层重组全到 circle=true 而屏上仍定格花边：
  * 真根因在渲染层（item 缓存绘制下纯 clip outline 变更不触发重绘，详见 [MessageHeader] 的

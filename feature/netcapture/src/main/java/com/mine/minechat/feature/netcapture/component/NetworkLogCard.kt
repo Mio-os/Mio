@@ -25,7 +25,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-// ── 请求气泡私有尺寸（对齐 MR LogPage.RequestLogCard）──
+// ── 请求气泡私有尺寸 ──
 private val CardInnerPadding = 12.dp
 private val CardLineSpacing = 4.dp
 private val CardMetaSpacing = 16.dp

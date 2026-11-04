@@ -12,7 +12,7 @@ import kotlinx.coroutines.launch
 
 /**
  * 世界书条目编辑页 VM：进页 load 灌入草稿，编辑全程只改本地草稿；
- * 返回（顶栏返回 / 系统返回）即 `save()` 落库——对齐 MR saveEntryAndGoBack，无保存按钮。
+ * 返回（顶栏返回 / 系统返回）即 `save()` 落库，无保存按钮。
  * 落库走「getById 完整聚合 → 覆盖目标条目 → upsert」，绝不整书重建自页面数据。
  */
 class WorldBookEntryViewModel(

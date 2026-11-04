@@ -29,7 +29,7 @@ import com.mine.minechat.feature.preset.R
 private const val TemplateFieldMaxLines = 12
 
 /**
- * 详情页「模板」页签（对齐 MR TemplatesTab L582-722）：格式模板 ×5（角色设定/用户身份/
+ * 详情页「模板」页签：格式模板 ×5（角色设定/用户身份/
  * 性格/场景/世界信息，附 {{变量}} 提示）+ 实用提示词 ×7。全部字段可空 = 未设置 →
  * placeholder 灰字展示 ST 默认模板（[PresetModelParams] companion DEFAULT_*），
  * 留空即写回 null（导出键消失，组装回落默认——wi_format 原有语义推广到全组）。

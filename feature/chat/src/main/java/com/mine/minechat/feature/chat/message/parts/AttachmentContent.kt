@@ -70,7 +70,7 @@ internal fun ImageAttachment(url: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** 消息气泡里的文件附件：图标 + 文件名的小卡片（对齐 MR 文档附件，仅占位非交互）。
+/** 消息气泡里的文件附件：图标 + 文件名的小卡片（仅占位非交互）。
  *  表面随「显示消息气泡」门（LocalMessageSurfaceVisible）：关 = 与气泡一致地裸浮。 */
 @Composable
 internal fun DocumentAttachment(fileName: String, modifier: Modifier = Modifier) {

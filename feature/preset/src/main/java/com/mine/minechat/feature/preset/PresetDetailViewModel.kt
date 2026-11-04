@@ -16,7 +16,7 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 /**
- * 预设详情 VM（对齐 MR PresetDetailVM 草稿语义）：
+ * 预设详情 VM（草稿语义）：
  * 挂载/取消/删除/排序/开关全部只改内存 entries，离开路径统一 [saveIfDirty]
  * 一次性 upsert 整组聚合（仓库 upsert = 头+明细原子重建，禁止只带头字段）。
  * 内置正则在独立表（不进草稿）——本 VM 只观察条数供配置页签入口卡展示，
@@ -75,7 +75,7 @@ class PresetDetailViewModel(
         )
     }
 
-    /** 挂载：移到已挂载区头部 + enabled=false（对齐 MR mountEntry）。 */
+    /** 挂载：移到已挂载区头部 + enabled=false。 */
     fun onMountEntry(identifier: String) = _uiState.update { state ->
         val entries = state.entries.toMutableList()
         val index = entries.indexOfFirst { it.identifier == identifier }
@@ -85,7 +85,7 @@ class PresetDetailViewModel(
         state.copy(entries = normalizeEntryOrder(entries), dirty = true)
     }
 
-    /** 取消挂载：systemPrompt 条目不可卸载（对齐 MR 守卫）；落到未挂载区尾部 + enabled=false。 */
+    /** 取消挂载：systemPrompt 条目不可卸载；落到未挂载区尾部 + enabled=false。 */
     fun onUnmountEntry(identifier: String) = _uiState.update { state ->
         val target = state.entries.firstOrNull { it.identifier == identifier } ?: return@update state
         if (target.systemPrompt) return@update state
@@ -97,7 +97,7 @@ class PresetDetailViewModel(
         )
     }
 
-    /** 删除条目：systemPrompt 条目不可删（对齐 MR 守卫）。 */
+    /** 删除条目：systemPrompt 条目不可删。 */
     fun onDeleteEntry(identifier: String) = _uiState.update { state ->
         val target = state.entries.firstOrNull { it.identifier == identifier } ?: return@update state
         if (target.systemPrompt) return@update state
@@ -106,7 +106,7 @@ class PresetDetailViewModel(
 
     /**
      * 拖拽重排：from/to 均为「挂载区相对下标」（由 UI 用 key 解析），越界忽略。
-     * 未挂载区不参与排序（对齐 MR：仅挂载列表可拖）。
+     * 未挂载区不参与排序（仅挂载列表可拖）。
      */
     fun onMoveEntry(fromIndex: Int, toIndex: Int) = _uiState.update { state ->
         val mounted = state.mounted.toMutableList()
@@ -154,7 +154,7 @@ class PresetDetailViewModel(
         _uiState.update { it.copy(dirty = false) }
     }
 
-    /** 归一：挂载在前 + 未挂载在后，entryIndex 重排 0..n-1（对齐 MR normalizeEntryOrder）。 */
+    /** 归一：挂载在前 + 未挂载在后，entryIndex 重排 0..n-1。 */
     private fun normalizeEntryOrder(entries: List<PresetEntry>): List<PresetEntry> =
         (entries.filter { it.mounted } + entries.filterNot { it.mounted })
             .mapIndexed { index, entry -> entry.copy(entryIndex = index) }

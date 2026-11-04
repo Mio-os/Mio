@@ -59,7 +59,7 @@ private const val JsonPrefetchScreens = 1.5f
 
 /**
  * JSON 折叠树：递归 Composable 渲染（箭头展开收起 + depth 缩进 + 类型着色），零第三方依赖。
- * 机制参考 MR JsonTree，四处工程化改造：
+ * 四处工程化改造：
  * - 箭头复用 AppIcons.Chevron_Right rotate(90°)（§7.6 不新增图标，与抽屉助手切换器同款手法）；
  * - 语法色走主题色槽 / extendColors 语义档（见 JsonLeafNodes.kt），明暗主题自动切换；
  * - 容器子项**分页装载**（[JsonPaging]，口径照抄消息分页：50 项 / 10 万字符取先到、末行一屏内预取）；

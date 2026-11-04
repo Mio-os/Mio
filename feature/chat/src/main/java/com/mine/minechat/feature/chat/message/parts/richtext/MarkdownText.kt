@@ -42,7 +42,7 @@ import org.jsoup.nodes.TextNode
 import java.util.IdentityHashMap
 
 /**
- * Markdown 正文渲染（对齐 MR richtext 方案）：
+ * Markdown 正文渲染：
  * Markdown 字符串 → 抽取公式占位（见 [parseMarkdown]）→ JetBrains Markdown 解析成 HTML → jsoup DOM → 自绘 Compose。
  * 覆盖：标题 / 段落 / 粗斜体 / 删除线 / 有序·无序列表 / 引用 / 行内代码 / 链接 / 分隔线 / 代码块（见 [MarkdownCodeBlock]）
  *       块公式 $$…$$（[MathBlock]）/ 行内公式 $…$（[MathText] 行内占位）/ 块级图片（[MarkdownImageBlock]）/ 表格（[MarkdownTable]）。
@@ -131,7 +131,7 @@ fun MarkdownText(
             }
 
             // #40 HTML 空白语义：块距全走样式（结构性空白不再渲染 ⇒ 空行字符不再供给间距）。
-            // 12dp = rikkahub blockSpacing 同款量级（≈半行高，浏览器 p{margin:1em} 的折中观感），
+            // 12dp ≈ 半行高（浏览器 p{margin:1em} 的折中观感），
             // 「AI 双换行 = 1 空行」的视觉表达由这档承担；纯空白节点不产出组合件 ⇒ 无幻影间距
             Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 // 富内容块序号（D7 第三要素：part 内文档序——pre 元素恒等键映射，重解析前缀不变 ⇒ 序号稳定）：

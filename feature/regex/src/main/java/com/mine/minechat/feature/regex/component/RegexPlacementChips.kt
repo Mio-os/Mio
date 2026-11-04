@@ -61,7 +61,7 @@ internal fun regexSummary(script: RegexScript): String {
 
 /**
  * 影响范围多选 chips：两枚一行等宽（落单补占位），点选切换（已选移除 / 未选加入）。
- * 对齐 MR SelectChips 版式，仅正则编辑器使用 → feature 私有组件。
+ * 仅正则编辑器使用 → feature 私有组件。
  */
 @Composable
 internal fun PlacementChipGrid(

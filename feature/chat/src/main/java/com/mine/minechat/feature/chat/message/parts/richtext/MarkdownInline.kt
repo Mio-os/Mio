@@ -50,7 +50,7 @@ internal fun Paragraph(
 
     val segments = rowNodes.splitByImages()
     if (segments.any { it is ParagraphSegment.Img }) {
-        // 图文混排分段列：4dp（rikka InlineContent FlowRow 同档）
+        // 图文混排分段列：4dp
         Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             segments.forEach { segment ->
                 when (segment) {

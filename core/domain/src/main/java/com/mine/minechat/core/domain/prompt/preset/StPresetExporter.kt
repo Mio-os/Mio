@@ -38,7 +38,7 @@ object StPresetExporter {
     /** 参数包序列化专用：explicitNulls=false → 可空字段为 null 时不落键。 */
     private val paramsJson = Json { explicitNulls = false }
 
-    /** 完整 ST preset JSON 文本（prettyPrint，对齐 MR rawJson.toString(4) 的导出形态）。 */
+    /** 完整 ST preset JSON 文本（prettyPrint、4 空格缩进的导出形态）。 */
     fun toPrettyJson(preset: TavernPreset, builtInRegex: List<RegexScript> = emptyList()): String =
         prettyJson.encodeToString(JsonObject.serializer(), toJson(preset, builtInRegex))
 

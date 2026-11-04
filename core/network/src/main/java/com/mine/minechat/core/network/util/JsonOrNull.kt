@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * null-safe JSON 取值（对齐 MR common/http/Json.kt）：
+ * null-safe JSON 取值：
  * 字段为 JSON `null`（JsonNull）或类型不符时返回 Kotlin `null`，不抛异常。
  * 与 kotlinx.serialization 自带的 jsonObject/jsonArray/jsonPrimitive 相对——后者遇到 JsonNull 会抛
  * IllegalStateException（"Element … is not a JsonObject"），网关在非尾 chunk 常回 `"usage": null`，

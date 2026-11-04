@@ -2,7 +2,7 @@ package com.mine.minechat.core.model
 
 /**
  * 提供商 API 格式（新建弹窗四档）：OpenAI Chat Completions / OpenAI Responses / Google / Claude。
- * [defaultBaseUrl] / [defaultPath] 是该类型的默认连接地址与路径（对齐 MR `ProviderSetting`），
+ * [defaultBaseUrl] / [defaultPath] 是该类型的默认连接地址与路径，
  * 创建时按所选格式各回填一份（见 `ProviderViewModel.onCreateConfirm`）。
  *
  * **两种 OpenAI 为什么分开**：`/chat/completions` 与 `/responses` 是**两套协议**——

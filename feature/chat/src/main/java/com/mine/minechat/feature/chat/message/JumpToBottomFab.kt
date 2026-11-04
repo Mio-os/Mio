@@ -28,7 +28,7 @@ import com.mine.minechat.feature.chat.R
 private val jumpFabSize = 40.dp
 private val jumpFabElevation = 4.dp
 
-// 半透明度对齐 MR MessageJumper 配色（§7.8 配色参考）：surfaceColorAtElevation(4dp) × 65%，悬浮于列表内容之上
+// 半透明度（§7.8 配色参考）：surfaceColorAtElevation(4dp) × 65%，悬浮于列表内容之上
 private const val JUMP_FAB_ALPHA = 0.65f
 
 /**

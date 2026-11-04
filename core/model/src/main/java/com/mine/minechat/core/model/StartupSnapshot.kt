@@ -2,7 +2,7 @@ package com.mine.minechat.core.model
 
 /**
  * 冷启动预填快照：模型 / 助手 / 会话三指针 + restoreLastSession 开关
- * 的 SharedPreferences 镜像同步读结果，供 ChatSelection 构造期首帧预填（对齐 MR 冷启动
+ * 的 SharedPreferences 镜像同步读结果，供 ChatSelection 构造期首帧预填（冷启动
  * 「路由组合期同步读 lastConversationId」的零等待模式）。
  *
  * ⚠ 权威源仍是 DataStore：镜像只是只读缓存（写入时机 = 各指针落盘处顺写 + 每次冷启动

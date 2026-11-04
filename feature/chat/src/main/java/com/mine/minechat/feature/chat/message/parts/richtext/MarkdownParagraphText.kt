@@ -45,8 +45,8 @@ private val HtmlScriptFontSize = 0.75.em
  * ## 记忆化（2026-11-01，滚动卡顿治理第 4 层）
  * 背景：本函数此前**无 remember** ⇒ 每次重组无条件重建整段 `AnnotatedString`（DOM 递归 + span +
  * 行内公式占位）。仓库实测「一窗 473 次重组 = 473 次重建」，是「可见气泡每次重组都要重画一遍」的
- * 主要单价来源；对照 RikkaHub 的 `InlineText` 用 `remember(content, context, style, density, color)`
- * 把同一层做成「判等即零成本」。
+ * 主要单价来源；同层做法即用 `remember(content, context, style, density, color)`
+ * 把重建做成「判等即零成本」。
  *
  * 键为什么可用（不改渲染源也能拿到稳定键）：
  * - jsoup `childNodes()` 每次返回**新的包装 List**，但元素是同一批 `Node` 实例，而 `Node` 未覆写
@@ -102,7 +102,7 @@ internal fun InlineParagraphText(
     ).also { RichInlineCache.put(cacheKey, it) }
 
     if (rendered.text.isNotEmpty()) {
-        // 对齐 MR：含行内公式的段落去掉固定 lineHeight，行高由高瘦公式自然撑开；
+        // 含行内公式的段落去掉固定 lineHeight，行高由高瘦公式自然撑开；
         // 否则 bodyLarge 默认 lineHeight=24sp 会把 ~42sp 的分式/根号夹在固定行高里上下溢出、与相邻行贴合。
         // 大段 Text 挂测量计时
         val measureTrace = if (rendered.text.length > 4096) Modifier.traceLargeTextMeasure() else Modifier

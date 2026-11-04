@@ -15,7 +15,7 @@
 (function () {
     "use strict";
     // MineChat A 类壳（app 自写可信页，方案 §3.4 / D9）：
-    // - 图源只经 postMessage 数据通道进出（绝不做字符串拼接注入——MR 的 escapeHtml 路径即此废除）；
+    // - 图源只经 postMessage 数据通道进出（绝不做字符串拼接注入——字符串拼接注入路径即此废除）；
     // - mermaid securityLevel: strict（坑点 #13：SVG 出厂消毒）；
     // - 尺寸读 SVG 自身 width/height 属性（内在尺寸，与 WebView 布局无关——后台渲染时 WebView 无布局），
     //   兜底 viewBox、再兜底 getBoundingClientRect；

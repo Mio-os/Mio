@@ -145,7 +145,7 @@ class ChatStreamRepositoryImpl(
                         format.accumulateNativeBlocks(payload, nativeBlocksAcc)
                         // 块序列（Claude：thinking 与 tool_use 的交错顺序必须原样回传）
                         format.accumulateBlockOrder(payload, blockOrder)
-                        // 单事件解析失败不打断整条流（对齐 MR 每事件 try/catch 兜底）
+                        // 单事件解析失败不打断整条流（每事件 try/catch 兜底）
                         val events = runCatching { format.parseDelta(payload) }.getOrDefault(emptyList())
                         // 已知名字的工具调用先发 ToolCallStart（每个调用只发一次）：UI 立即渲染执行中行，不等流尾收齐
                         toolCallsAcc.values.forEach { acc ->

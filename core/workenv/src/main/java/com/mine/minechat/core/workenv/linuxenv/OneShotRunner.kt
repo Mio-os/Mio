@@ -20,7 +20,7 @@ internal data class OneShotOutcome(
 /**
  * 单发运行器（M2方案 §3.4）：argv 数组式 ProcessBuilder 起 proot（零 shell 拼接），
  * stdout+stderr **合流**（redirectErrorStream）；超时 destroyForcibly；
- * 输出 = 限额排水收集器（超限后**续读丢弃到 EOF**——否则管道写满反压子进程，永远等不到退出，MR 细节）。
+ * 输出 = 限额排水收集器（超限后**续读丢弃到 EOF**——否则管道写满反压子进程，永远等不到退出）。
  * 阻塞原语：由 [ShellExecutor] 在 Dispatchers.IO 内调用；线程中断 = 杀进程后原样重抛。
  */
 internal object OneShotRunner {

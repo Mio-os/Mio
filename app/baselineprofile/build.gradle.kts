@@ -1,4 +1,4 @@
-// Baseline Profile 生成模块（对齐 MR app/baselineprofile，2026-09-21 建立；2026-10-05 激活接线：
+// Baseline Profile 生成模块（2026-09-21 建立；2026-10-05 激活接线：
 // settings.gradle.kts 已 include、:app 已挂 baselineProfile 工件依赖，日常构建零成本参与配置）。
 // 真机生成流程：连 API 33+（或 rooted 28+）真机 → gradle 伞任务
 // :app:generateReleaseBaselineProfile（构建+装机+跑生成器+合并一步到位；注意伞任务在 :app 上）→

@@ -83,7 +83,7 @@ class StRegexMapperTest {
     }
 
     @Test
-    fun `regexes legacy key falls back like mr`() {
+    fun `regexes legacy key falls back like regex_scripts`() {
         val json = stJson("""{"regexes":[{"scriptName":"旧键脚本","findRegex":"a"}]}""")
         assertEquals("旧键脚本", StRegexMapper.mapMany(json, "导入脚本").single().name)
     }

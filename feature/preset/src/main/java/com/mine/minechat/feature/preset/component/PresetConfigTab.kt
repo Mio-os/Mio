@@ -28,12 +28,12 @@ import com.mine.minechat.core.model.PresetModelParams
 import com.mine.minechat.feature.preset.R
 
 /**
- * 详情页「配置」页签（MR ConfigTab L970-1129 的产品裁剪版）：预设元数据三块——
+ * 详情页「配置」页签（产品裁剪版）：预设元数据三块——
  * **预设名称**（批二自条目页签名称头迁入第一位——本页签 = 元数据总管：
  * 名称 / 正则脚本 / 其他设置；条目页签从此纯条目管理）
- * + 「预设正则脚本」入口卡（条数摘要 + 管理 → 预设级正则列表页，版式对齐 MR L1045-1075）
+ * + 「预设正则脚本」入口卡（条数摘要 + 管理 → 预设级正则列表页）
  * + 其他设置（压缩系统消息开关，自「参数」页签迁入归队）。
- * MR 的命名行为/续写预填充/函数调用/内联媒体不做（见 PresetModelParams KDoc 裁剪面）。
+ * 命名行为/续写预填充/函数调用/内联媒体不做（见 PresetModelParams KDoc 裁剪面）。
  */
 @Composable
 internal fun PresetConfigTab(

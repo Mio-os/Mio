@@ -25,7 +25,7 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.preset.PresetEntryUiState
 import com.mine.minechat.feature.preset.R
 
-// 只读横幅圆角（对齐 MR 标记条目横幅 12dp）
+// 只读横幅圆角（标记条目横幅 12dp）
 private val BannerCorner = 12.dp
 
 /**
@@ -35,7 +35,7 @@ private val BannerCorner = 12.dp
  * 高度由调用方 weight(1f) 约束，内部各自滚动。
  */
 
-/** 标记条目只读横幅：tertiaryContainer 圆角底 + 提示文案（对齐 MR）。 */
+/** 标记条目只读横幅：tertiaryContainer 圆角底 + 提示文案。 */
 @Composable
 internal fun ReadOnlyBanner(modifier: Modifier = Modifier) {
     Box(
@@ -144,7 +144,7 @@ internal fun EntryActivationTab(
     }
 }
 
-/** marker 槽位的内置占位提示（对齐 MR builtinPlaceholder：identifier 小写匹配，无匹配返回 null）。 */
+/** marker 槽位的内置占位提示：identifier 小写匹配，无匹配返回 null。 */
 private fun builtinPlaceholder(identifier: String): String? = when (identifier.lowercase()) {
     "main" -> "{{main}}"
     "nsfw" -> "{{nsfw}}"

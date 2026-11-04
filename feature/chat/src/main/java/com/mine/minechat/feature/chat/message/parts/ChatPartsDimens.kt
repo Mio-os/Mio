@@ -3,7 +3,7 @@ package com.mine.minechat.feature.chat.message.parts
 import androidx.compose.ui.unit.dp
 
 /**
- * 思考链时间线（ChainOfThought）尺寸：只在 `feature/chat/message/parts` 内部共享（对齐 MR ChainOfThought 的硬编码值）。
+ * 思考链时间线尺寸：只在 `feature/chat/message/parts` 内部共享。
  */
 internal object ChatPartsDimens {
     val timelineLineX = 12.dp        // 左竖线 x（图标槽中心）

@@ -157,7 +157,7 @@ internal fun DateSectionHeader(date: LocalDate, modifier: Modifier = Modifier) {
     SectionHeader(label, modifier)
 }
 
-/** 分区头：透明无底条、仅 primary 字色 titleSmall（对齐 MR 日期头：其 surfaceContainerLow 背景被抽屉同色抵消，视觉即透明）。 */
+/** 分区头：透明无底条、仅 primary 字色 titleSmall。 */
 @Composable
 private fun SectionHeader(label: String, modifier: Modifier = Modifier) {
     Text(

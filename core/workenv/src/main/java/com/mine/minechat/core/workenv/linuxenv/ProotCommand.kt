@@ -3,7 +3,7 @@ package com.mine.minechat.core.workenv.linuxenv
 import java.io.File
 
 /**
- * proot argv 纯函数（M2方案 §3.4，拍板 M2-D9/D11；argv 形态参照 MR ProotShellRunner——参考边界①）。
+ * proot argv 纯函数（M2方案 §3.4，拍板 M2-D9/D11）。
  * 宿主侧零 shell 字符串拼接：命令文本只进容器内 `/bin/sh -c` 的**位置参数** `$2`（eval 只求值一次），
  * host 只当 argv 搬运工（M1 铁律延续）。系统目录 `/dev /proc /sys` **在场才绑**（判据可注入供 JVM 单测）。
  */
@@ -27,7 +27,7 @@ object ProotCommand {
     /** 单发形态 `$0`（惯例程序名位，无实义）。 */
     const val ONESHOT_PROGRAM = "mc"
 
-    /** 单发脚本：cd 走 `$1`、命令走 `$2` 位置参数防转义（MR 同款，命令文本只求值一次）。 */
+    /** 单发脚本：cd 走 `$1`、命令走 `$2` 位置参数防转义（命令文本只求值一次）。 */
     const val ONESHOT_SCRIPT = "cd -- \"\$1\" && eval \"\$2\""
 
     private const val TMP_DIR = "/tmp"

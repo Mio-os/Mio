@@ -1,6 +1,6 @@
 # 图标素材仓库（design/icons）
 
-> 本目录是从 MR 项目 `D:\Mine\MR` 用到的图标**取回来的原始素材**（外来物，不进 app/domain/data 源码）。
+> 本目录是图标**原始素材**（外来物，不进 app/domain/data 源码）。
 > 命名规则：`Ic_页面_作用`。一个文件 = 一个按钮/图标。
 > 后续正式使用时，再把这里的内容改写成 `ui/icon/imagevector/IcXxx.kt` 并登记进 `AppIcons.kt`。
 
@@ -8,7 +8,7 @@
 
 - 大部分来自 **HugeIcons**（`me.rerere.hugeicons`，stroke 描边风格，24×24 viewport，strokeLineWidth=2，Round cap/join）。
   源仓库已 clone 到 `D:\Mine\hugeicons-compose`，原始 `.kt` 在 `library/src/main/java/me/rerere/hugeicons/stroke/`。
-- 「提供商」来自 **Material Symbols**（`deployed_code`，filled 填充风格，960×960 viewport），已由 MR 的 `drawable/deployed_code_24.xml` 转成 ImageVector `.kt`。
+- 「提供商」来自 **Material Symbols**（`deployed_code`，filled 填充风格，960×960 viewport），已由 VectorDrawable `deployed_code_24.xml` 转成 ImageVector `.kt`。
 - 「UI / 功能 / 主题 / 组件」四个来自 **Material Symbols**（filled 填充风格，960×960 viewport），
   源 SVG 在 `D:\Mine\MineChat\design\SVG`（ui.svg / 功能.svg / 主题.svg / 组件.svg）。
 
@@ -46,7 +46,7 @@
 
 1. **两个星星**（已确认）：① 侧边栏左起第 2 的 `Sparkles`；② 设置页「默认模型和提示词」左侧的 `AiMagic`。
    两者都是星形但大小不同，对应 `Ic_Sidebar_Sparkle` + `Ic_Settings_ModelPrompt`。
-2. **提供商图标是填充风格**：MR 用的是 Material Symbols 的 `deployed_code`（filled、960 viewport），
+2. **提供商图标是填充风格**：用的是 Material Symbols 的 `deployed_code`（filled、960 viewport），
    与其余 12 个 HugeIcons 描边风格不一致，已转成 ImageVector `.kt`。若想统一成描边，可换 HugeIcons 的 `Server01` / `CloudServer`，等你定。
-3. **聊天记录存储**：MR 里 `setting_page_chat_storage`（聊天记录存储）用的图标是 `ImageUpload`（上传图片），
+3. **聊天记录存储**：`setting_page_chat_storage`（聊天记录存储）现用图标是 `ImageUpload`（上传图片），
    语义上和「聊天记录存储」对不上；`数据备份` 那个才是 `Database01`。需要确认是不是要这个。

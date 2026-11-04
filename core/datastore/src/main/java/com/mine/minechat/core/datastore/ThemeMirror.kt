@@ -10,8 +10,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 /**
- * 主题四键的 SharedPreferences 镜像（首帧主题闪变修复，理念对齐 MR rememberColorMode 的
- * SharedPreferences 同步通道——MR 只镜像 colorMode，这里四键全镜像）：
+ * 主题四键的 SharedPreferences 镜像（首帧主题闪变修复，走 SharedPreferences 同步通道，四键全镜像）：
  *
  * DataStore 首读是异步文件读（IO 调度），MainActivity 首帧只能拿 initialValue 默认主题顶替；
  * 冷启动「回到原会话」恢复重会话后，主线程被首帧组合（消息列表 markdown/LaTeX 渲染）占住，

@@ -20,14 +20,14 @@ import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.Modality
 
-// 模型标签行标签间距（私有集中；对拍 MR FlowRow 横 4 / 竖 2）
+// 模型标签行标签间距（私有集中；FlowRow 横 4 / 竖 2）
 private val ModelMetaTagGapH = 4.dp
 private val ModelMetaTagGapV = 2.dp
 
 /**
  * 模型标签行（放宽档 [TagSize.META]：宽自适应 × 高 18 / 胶囊；类型标与模态标均文字，能力标图标化）：
  *   - 第 1 个是「类型」文字标：Chat / Embed / Image / Rerank（INFO 蓝）；
- *   - 仅 CHAT 追加（模态组合标对拍 MR ModelModalityTag 语义，形式按用户拍板走文字）：
+ *   - 仅 CHAT 追加（模态组合标语义，形式按用户拍板走文字）：
  *     - 模态组合标（SUCCESS 绿）：〔输入模态文字〕右箭〔输出模态文字〕——TEXT =「文」、IMAGE =「图」，
  *       定序连接（文→文 / 文图→文 / 文图→文图）；箭头仍走 [AppIcons.Model_TagArrow]，尺寸 = 标签行高
  *       [LocalTextStyle].lineHeight → META 档 16sp⇒16dp；
@@ -81,7 +81,7 @@ fun ModelMetaTags(
 
 /**
  * 标签内图标尺寸 = 标签行高（[LocalTextStyle].lineHeight 由 [Tag] 按档提供，META 档 16sp；
- * 对拍 MR `size(lineHeight.toDp())` 撑法规则，须在 Tag 子槽内调用才读到档内行高）。
+ * `size(lineHeight.toDp())` 撑法规则，须在 Tag 子槽内调用才读到档内行高）。
  */
 @Composable
 private fun tagIconSize(): Dp = with(LocalDensity.current) { LocalTextStyle.current.lineHeight.value.sp.toDp() }

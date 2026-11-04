@@ -39,7 +39,7 @@ import kotlinx.coroutines.launch
  * **抑制条件（用户裁定，逐字）**：完成通知**只在「App 在前台 && 聊天页在屏 && 选中的就是该会话」时不发**——
  * 即 [isViewing]。在 Home / 设置 / 别的会话完成 → 照发。
  *
- * **5s 宽限**（对齐 MR 通知防抖）：完成通知延迟 [DONE_GRACE_MS] 投递，期内用户已切回该会话、或该会话
+ * **5s 宽限**（通知防抖）：完成通知延迟 [DONE_GRACE_MS] 投递，期内用户已切回该会话、或该会话
  * 又起了新生成 ⇒ 撤销（A→B→A 快切不闪通知）；确实不在看则宽限期后照发。
  *
  * **点击回跳**：[contentIntent] 用 `data`（`minechat://chat/{sid}`）区分会话——`PendingIntent.filterEquals`

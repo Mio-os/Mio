@@ -17,7 +17,7 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.feature.assistant.R
 
-// 入口行图标 20dp（对齐 MR AssistantPromptPage；原 AssistantPromptScreen.kt 私有 val，随分区件迁来）
+// 入口行图标 20dp（原 AssistantPromptScreen.kt 私有 val，随分区件迁来）
 private val CardEntryIconSize = 20.dp
 
 /**

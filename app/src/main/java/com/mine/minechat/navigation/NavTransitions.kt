@@ -12,7 +12,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 
 /**
- * 页面切换转场动画（Navigation 3 全局共用，对齐 MR 的 RouteActivity）。
+ * 页面切换转场动画（Navigation 3 全局共用）。
  *
  * 前进：新页从右侧整幅滑入；旧页向左移半幅 + 缩到 0.7 + 淡出（「压栈」观感）。
  * 返回：反向 —— 旧页从左滑回 + 0.7→1 放大淡入；当前页右滑出。

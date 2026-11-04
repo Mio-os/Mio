@@ -13,7 +13,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * 冷启动基准测试（官方模板，对齐 MR）：对比 [CompilationMode.None]（无 profile 优化）与
+ * 冷启动基准测试（官方模板）：对比 [CompilationMode.None]（无 profile 优化）与
  * [CompilationMode.Partial]（要求 Baseline Profile 生效），验证 profile 收益。
  *
  * 运行：真机（勿用模拟器——共享宿主资源不代表真实性能），gradle 任务

@@ -107,7 +107,7 @@ internal fun MarkdownDetailsBlock(
                 onToggle = { expanded = !expanded },
             )
             if (expanded) {
-                // 块距走样式（#40，rikkahub DetailsBlock 子块默认 12dp）
+                // 块距走样式（#40，子块默认 12dp）
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

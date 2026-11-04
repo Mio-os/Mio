@@ -6,7 +6,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import com.mine.minechat.core.designsystem.theme.Dimens
 
-// 深度思考 / Reasoning（来源 MR 的 drawable/deepthink.xml，VectorDrawable filled 填充，viewport 1024×1024）
+// 深度思考 / Reasoning（filled 填充风格，viewport 1024×1024）
 // 说明：路径坐标按 1024 绘制，保留原始视口（对齐 Ic_Settings_Provider 保留 960 的惯例），嵌入处用 Modifier.size 定最终大小。
 internal val Ic_Model_Thinking: ImageVector by lazy {
     ImageVector.Builder(

@@ -37,14 +37,14 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import dev.chrisbanes.haze.HazeState
 
-// 折叠时保留的尾部步骤数 / 卡片形状 / 内边距（对齐 MR ChainOfThought）
+// 折叠时保留的尾部步骤数 / 卡片形状 / 内边距
 private val ChainCollapsedVisibleCount = 2
 private val ThinkingCardShape = RoundedCornerShape(16.dp)
 private val ThinkingHorizontalPadding = 12.dp
 private val ThinkingVerticalPadding = 4.dp
 
 /**
- * 思考链时间线卡片（对齐 MR ChainOfThought）：左竖线 + 逐步图标 + 逐步可折叠内容。
+ * 思考链时间线卡片：左竖线 + 逐步图标 + 逐步可折叠内容。
  * 思考 / 工具步骤混排按原序渲染；步骤 > [ChainCollapsedVisibleCount] 时顶部出现「再显示 N 步 / 收起」折叠控制。
  * 显隐动画：隐藏步骤段与步骤正文各自 `AnimatedVisibility(expandVertically/shrinkVertically)`
  * 承载——**尺寸与内容生命周期回到同一条时间线**，两方向都由裁剪驱动（收起 = 容器先关、文字被容器挡掉、
@@ -129,14 +129,14 @@ private fun StepItem(step: ChainStep) {
     }
 }
 
-/** 渲染步在时间线里的稳定 key：思考用 createdAt、工器具名+入参、图用 url——避免折叠窗口（takeLast）滑动时 remember 状态按位置错位（对齐 MR 每步 key()）。 */
+/** 渲染步在时间线里的稳定 key：思考用 createdAt、工器具名+入参、图用 url——避免折叠窗口（takeLast）滑动时 remember 状态按位置错位。 */
 private fun ChainStep.stepKey(): String = when (this) {
     is ChainStep.Think -> "thinking_${part.createdAt}"
     is ChainStep.Tool -> "tool_${part.name}_${part.arguments.hashCode()}"
     is ChainStep.StandaloneImage -> "image_${part.url}"
 }
 
-/** 折叠控制行（对齐 MR ChainOfThought 顶部「收起 / 再显示 N 步」），左图标与步骤图标槽对齐。 */
+/** 折叠控制行「收起 / 再显示 N 步」，左图标与步骤图标槽对齐。 */
 @Composable
 private fun ChainCollapseControl(expanded: Boolean, hiddenCount: Int, onToggle: () -> Unit) {
     Row(

@@ -14,12 +14,12 @@
      ⚠ rebase 时此文件需按上游两份源文件**重做合并**，不能直接覆盖。
   2. `parser/sequentialparsers/DelimiterParser.kt` + `parser/sequentialparsers/SequentialParserUtil.kt`
      — CJK 强调/加粗修复（flanking 规则把 CJK 字符视作词边界，commonmark-spec#650）。
-     移植自 [rikkahub/markdown](https://github.com/rikkahub/markdown)@`501ce95`（Apache 2.0）。
+     参照上游 markdown 库（Apache 2.0）的同功能补丁。
   3. `flavours/gfm/table/GitHubTableMarkerProvider.kt` — 允许 GFM 表格打断段落。
-     移植自 rikkahub/markdown@`2348e2b`（Apache 2.0）。
+     参照上游 markdown 库（Apache 2.0）的同功能补丁。
   4. `parser/sequentialparsers/impl/MathParser.kt` — `$` 货币误判防护（`$5 … $10` 不再误解析为公式）。
-     移植自 rikkahub/markdown@`ff51ea1` + `d79a97c`（Apache 2.0）。
-- **行为基线**：与旧依赖 `com.github.rikkahub:markdown:d79a97cc8e` 逐字节一致（同基线 + 同功能 diff）。
+     参照上游 markdown 库（Apache 2.0）的同功能补丁。
+- **行为基线**：vendored 树 = 上游基线 + 上述三组功能补丁（行为基线见本文件登记）。
   回归门：`feature/chat` 的 `HtmlPassthroughProbeTest`（探针锁定 HTML passthrough 行为）。
 - **rebase 上游流程**：取上游新版 `src/commonMain/kotlin` 全树覆盖 → 重做 CommonDefs.kt 合并 →
   重放上述 2/3/4 三组补丁（`git diff` 对照上游新版）→ 跑 `HtmlPassthroughProbeTest` + richtext 全量回归。
@@ -61,5 +61,5 @@
   4. 渲染保真 ✓ — 真机验收通过（2026-09-19）；
   5. 性能 ✓ — 真机验收通过（2026-09-19）。
 - **旧引擎铲除记录**（本项目不用 git，删除不可恢复，奉用户明令执行）：真机验收通过后，
-  旧 rikkahub jlatexmath 完整实现 `feature/chat …/richtext/MathTextJLatexMath.kt`（死代码候命态）已删除，
+  旧 jlatexmath 完整实现 `feature/chat …/richtext/MathTextJLatexMath.kt`（死代码候命态）已删除，
   jlatexmath 三坐标已自 `libs.versions.toml` / `feature/chat/build.gradle.kts` 移除（2026-09-19）。

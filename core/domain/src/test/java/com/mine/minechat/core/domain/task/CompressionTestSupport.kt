@@ -54,7 +54,7 @@ internal fun assistant(id: String, text: String, usage: TokenUsage? = null, last
 internal fun summaryMsg(id: String, content: String, from: String, to: String) =
     ChatMessage(id = id, role = ChatRole.Assistant, parts = listOf(ChatMessagePart.Summary(content, from, to)))
 
-/** 未执行的工具调用（`content` 空 = MR 的 `isExecuted == false`）。 */
+/** 未执行的工具调用（`content` 空）。 */
 internal fun toolCallMsg(id: String, name: String = "web_search") =
     ChatMessage(
         id = id,
@@ -62,7 +62,7 @@ internal fun toolCallMsg(id: String, name: String = "web_search") =
         parts = listOf(ChatMessagePart.Tool(name, arguments = """{"q":"x"}""")),
     )
 
-/** 已执行的工具（`content` 非空 = MR 的 `isExecuted == true`）；MineChat 里调用与结果同处**一个** part。 */
+/** 已执行的工具（`content` 非空）；MineChat 里调用与结果同处**一个** part。 */
 internal fun toolDoneMsg(id: String, name: String = "web_search", result: String = "结果") =
     ChatMessage(
         id = id,

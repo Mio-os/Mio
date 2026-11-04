@@ -3,7 +3,7 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- mr_new.svg 的 M：原坐标在 1000×1000 画布，scale 后居中到 108×108 -->
+    <!-- M 字形：原坐标在 1000×1000 画布，scale 后居中到 108×108 -->
     <group
         android:scaleX="0.037601"
         android:scaleY="0.037601"

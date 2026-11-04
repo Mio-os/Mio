@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * [MermaidThemeVariables] 映射单测：MR 对齐键集（照搬不猜——33 键钉死，缺一即回归）/ 取色槽位 /
+ * [MermaidThemeVariables] 映射单测：键集照搬不猜（33 键钉死，缺一即回归）/ 取色槽位 /
  * CSS hex 形态（#RRGGBBAA，alpha 在尾）/ 主题名两态。
  */
 class MermaidThemeVariablesTest {
@@ -18,7 +18,7 @@ class MermaidThemeVariablesTest {
     private val dark by lazy { MermaidThemeVariables.from(darkColorScheme(), dark = true) }
 
     @Test
-    fun `键集与 MR 对齐（33 键钉死）`() {
+    fun `键集钉死（33 键）`() {
         val expected = setOf(
             "primaryColor", "primaryTextColor", "primaryBorderColor",
             "secondaryColor", "secondaryTextColor", "secondaryBorderColor",
@@ -29,12 +29,12 @@ class MermaidThemeVariablesTest {
             "taskBorderColor", "taskBkgColor", "taskTextLightColor", "taskTextDarkColor",
             "labelColor", "errorBkgColor", "errorTextColor",
         )
-        assertEquals(expected, light.keys, "缺/多键即与 MR 映射脱钩")
+        assertEquals(expected, light.keys, "缺/多键即键集脱钩")
         assertEquals(expected, dark.keys)
     }
 
     @Test
-    fun `槽位取色对齐 MR（primary 族与 node 族）`() {
+    fun `槽位取色（primary 族与 node 族）`() {
         val scheme = lightColorScheme()
         assertEquals(cssHex(scheme.primaryContainer), light["primaryColor"])
         assertEquals(cssHex(scheme.onPrimaryContainer), light["primaryTextColor"])

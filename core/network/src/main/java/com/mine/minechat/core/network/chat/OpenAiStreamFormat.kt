@@ -23,7 +23,7 @@ private val FinishReasonPattern = Regex("\"finish_reason\"\\s*:\\s*\"")
 
 /**
  * OpenAI / DeepSeek 及一切 OpenAI 兼容网关：POST {base}{path}（SSE，`[DONE]` 结束哨兵在主干处理）。
- * 增量正文 choices[0].delta.content、思考 reasoning_content/reasoning（对齐 MR streamText）。
+ * 增量正文 choices[0].delta.content、思考 reasoning_content/reasoning。
  */
 internal object OpenAiStreamFormat : ChatStreamFormat {
 

@@ -79,7 +79,7 @@ fun WorkEnvDetailScreen(
                 )
             }.isSuccess
             if (!launched) {
-                // 没有任何 App 能处理该类型：如实告知，不静默（rikkahub 同款 runCatching，但这里给回音）
+                // 没有任何 App 能处理该类型：如实告知，不静默（runCatching 吞异常但这里给回音）
                 snackbarState.show(
                     context.getString(R.string.workenv_open_external_failed),
                     AppSnackbarType.Error,

@@ -56,7 +56,7 @@ internal data class ParsedAssetName(val key: String, val theme: AssetTheme)
 /**
  * 品牌名 → 资产文件解析：按类别分别缓存 model / provider / tools 三个子目录的文件清单，
  * 各类别各走各的匹配链（见 [BrandIconType]），命中返回 [BrandAsset]，未命中返回 null（由上层兜底字母）。
- * Provider 只认精确 slug/别名；Model 才走有序品牌正则（对齐 MR `computeAIIconByName`：真实模型名
+ * Provider 只认精确 slug/别名；Model 才走有序品牌正则（真实模型名
  * "gpt-4o"、"qwen-max" 命中各厂商关键词），两者不共用模糊匹配。
  */
 object BrandIconResolver {
@@ -158,7 +158,7 @@ object BrandIconResolver {
         return value
     }
 
-    /** 返回品牌对应的资产文件名基名（如 "claude" / "openai"），未命中返回 null；按 MR 顺序，靠前者更具体。 */
+    /** 返回品牌对应的资产文件名基名（如 "claude" / "openai"），未命中返回 null；顺序靠前者更具体。 */
     private fun matchBrand(lower: String): String? = when {
         BRAND_OPENAI.containsMatchIn(lower) -> "openai"
         BRAND_GEMINI.containsMatchIn(lower) -> "gemini"
@@ -198,7 +198,7 @@ object BrandIconResolver {
         else -> null
     }
 
-    // ---- 品牌正则（对齐 MR AIIconMatcher，作用在 lowercased 原始名上） ----
+    // ---- 品牌正则（作用在 lowercased 原始名上） ----
     private val BRAND_OPENAI = Regex("(gpt|openai|o\\d)")
     private val BRAND_GEMINI = Regex("gemini|nano-banana")
     private val BRAND_GOOGLE = Regex("google")

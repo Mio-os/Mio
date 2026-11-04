@@ -86,7 +86,7 @@ private fun TagDispatch(
         )
         "pre" -> MarkdownCodeBlockElement(node, blur, hazeState)
         "blockquote" -> MarkdownBlockquote(node, formulas, blur, hazeState, htmlEnabled)
-        // hr 素线（rikkahub Divider 同款）：呼吸位由根/容器 spacedBy(12dp) 供给
+        // hr 素线：呼吸位由根/容器 spacedBy(12dp) 供给
         "hr" -> HorizontalDivider(
             modifier = Modifier,
             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
@@ -165,8 +165,8 @@ internal fun MarkdownList(
     hazeState: HazeState? = null,
     htmlEnabled: Boolean = false,
 ) {
-    // rikkahub 列表两档：松散列表（项间空行 ⇒ GFM 把项内容包 <p>）= blockSpacing(12dp)，
-    // 紧凑列表 = 12/3 = 4dp；项内子块用同一档（同 rikkahub 的 spacing 参数下传）
+    // 列表两档：松散列表（项间空行 ⇒ GFM 把项内容包 <p>）= 12dp，
+    // 紧凑列表 = 12/3 = 4dp；项内子块用同一档（spacing 参数下传）
     val items = element.children().filter { it.tagName().lowercase() == "li" }
     val tight = items.none { li -> li.children().any { it.tagName().lowercase() == "p" } }
     val itemSpacing = if (tight) 4.dp else 12.dp
@@ -245,7 +245,7 @@ internal fun MarkdownBlockquote(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     ProvideTextStyle(LocalTextStyle.current.copy(fontStyle = FontStyle.Italic, color = colorScheme.onSurfaceVariant)) {
-        // 块距走样式（#40，rikkahub QuoteBlock 同款 12dp）——空白字符不再供给行距
+        // 块距走样式（#40，12dp）——空白字符不再供给行距
         Column(
             modifier = Modifier
                 .fillMaxWidth()

@@ -27,7 +27,7 @@ import kotlinx.serialization.json.longOrNull
 
 /**
  * JSON 树叶子节点与着色文本（供 JsonTree.kt 容器节点递归调用）。
- * 色相映射对齐 MR/Darcula（字符串绿、布尔橙、数字蓝），但色值走主题：
+ * 色相映射沿用 Darcula（字符串绿、布尔橙、数字蓝），但色值走主题：
  * extendColors 7 档语义色（明暗两套自动切换）+ colorScheme 槽位，不硬编码。
  */
 

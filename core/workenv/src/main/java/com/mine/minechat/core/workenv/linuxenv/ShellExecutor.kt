@@ -26,7 +26,7 @@ class WorkEnvShellException(message: String) : RuntimeException(message)
  * **容器消费（M4 1:1）**：本区 rootfs = `envs/<envId>/rootfs/`（[WorkEnvStore.envDirFor] 现取）→
  * Doctor 判 Installed → `-r` 指该树；未装/损坏 = 前置可读异常。**会话键 = `envId`**（一区一容器，
  * 无 imageId 维度）。
- * 前置检查 → 幂等准备（[HostBinFarm] 三链接 + [RootfsPatcher] 五修——MR 每次 exec 前跑同款）→
+ * 前置检查 → 幂等准备（[HostBinFarm] 三链接 + [RootfsPatcher] 五修，每次 exec 前跑）→
  * [ShellSessionManager] 会话优先、坏则降级单发 → [ShellResult]。
  * **shell 只走 proot 容器**（模块铁律：无 proot 时与 app 同 UID 堵不住）⇒
  * 前置不过一律抛 [WorkEnvShellException] 可读消息，绝无裸跑宿主的旁路。

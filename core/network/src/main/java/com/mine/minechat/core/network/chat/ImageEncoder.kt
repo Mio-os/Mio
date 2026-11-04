@@ -13,7 +13,7 @@ import java.io.File
 internal data class EncodedImage(val mime: String, val base64: String)
 
 /**
- * 图片 → base64（对齐 MR FileEncoder 压缩参数，不保守）：
+ * 图片 → base64（压缩参数不保守）：
  *   - GIF 原样保留（读原始字节转 base64）；
  *   - 其余解码 → 按 Exif 归一方向 → JPEG q85 压缩 → base64。
  * 压缩上限 maxDimension=10000、maxPixels=16M（即 4000 万像素以内不缩小，符合 4K 级别原图）。

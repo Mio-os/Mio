@@ -37,7 +37,7 @@ import kotlinx.coroutines.launch
 // 拖拽中的卡片缩放比（对齐世界书条目拖拽反馈）
 private val DraggingScale = 0.95f
 
-/** 仍显示启停开关的 marker 标识符白名单（对齐 MR forceToggleIdentifiers：这些槽位内容实际参与拼装）。 */
+/** 仍显示启停开关的 marker 标识符白名单：这些槽位内容实际参与拼装。 */
 private val ForceToggleIdentifiers = setOf(
     "charDescription",
     "charPersonality",
@@ -49,7 +49,7 @@ private val ForceToggleIdentifiers = setOf(
     "chatHistory",
 )
 
-/** 类别标签文案（MR 五类判定顺序：注入位置 → 标记 → 全局/重要提示词 → 预设提示词）。 */
+/** 类别标签文案（五类判定顺序：注入位置 → 标记 → 全局/重要提示词 → 预设提示词）。 */
 @StringRes
 internal fun categoryLabelRes(entry: PresetEntry): Int = when {
     entry.injectionPosition == 1 -> R.string.preset_category_injection
@@ -59,13 +59,13 @@ internal fun categoryLabelRes(entry: PresetEntry): Int = when {
     else -> R.string.preset_category_preset_prompt
 }
 
-/** 挂载卡是否显示启停开关：非 marker 恒显；marker 仅白名单（对齐 MR showToggle）。 */
+/** 挂载卡是否显示启停开关：非 marker 恒显；marker 仅白名单。 */
 private fun showEntryToggle(entry: PresetEntry): Boolean =
     !entry.marker || entry.identifier in ForceToggleIdentifiers
 
 /**
  * 已挂载条目卡：拖拽把手 + 名称/类别 + 启停 Switch；
- * 非 systemPrompt 条目可左滑「取消挂载 + 删除」（对齐 MR 滑动规则）。
+ * 非 systemPrompt 条目可左滑「取消挂载 + 删除」。
  */
 @Composable
 internal fun MountedEntryCard(
@@ -111,7 +111,7 @@ internal fun MountedEntryCard(
         }
     }
     if (entry.systemPrompt) {
-        card() // systemPrompt 条目不可卸载/删除 → 不套滑动容器（对齐 MR）
+        card() // systemPrompt 条目不可卸载/删除 → 不套滑动容器
     } else {
         EntrySwipeActions(onUnmount = onUnmount, onDelete = onDelete, content = card)
     }

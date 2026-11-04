@@ -120,7 +120,7 @@ private fun PresetMenuSheet(
         },
         onExport = {
             onExport(preset.id)
-            onDismiss() // 拉起文件选择器即收起弹层（对齐 MR：回调后弹层已关）
+            onDismiss() // 拉起文件选择器即收起弹层（回调后弹层已关）
         },
         onDelete = {
             onDeleteRequest(preset)

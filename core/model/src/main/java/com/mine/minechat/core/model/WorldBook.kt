@@ -70,7 +70,7 @@ data class WorldBookEntry(
 /**
  * 世界书注入位置（8 位，对齐 worldinfo.py `POS` / 方案.md §4.3）。
  *
- * [code] 是存库整数值（world_book_entries.position）。MR 把 8 位塌成 3 位，本方案保留完整 8 位分发。
+ * [code] 是存库整数值（world_book_entries.position）。本方案保留完整 8 位分发。
  */
 enum class WorldInfoPosition(val code: Int) {
     /** 0 角色定义前（worldInfoBefore 槽）。 */

@@ -132,7 +132,7 @@ fun MineChatTheme(
     dynamicColor: Boolean = false,
     customThemes: List<CustomTheme> = emptyList(),
     /**
-     * 滚动回弹（overscroll）：**默认关**（2026-10-29 用户令「感觉太弹了」，对齐 rikkahub）。
+     * 滚动回弹（overscroll）：**默认关**（2026-10-29 用户令「感觉太弹了」）。
      * false ⇒ `LocalOverscrollFactory provides null`：全局所有 LazyColumn/verticalScroll 变硬边界，
      * 滚到头到哪停哪、无拉伸光效、无回弹；true ⇒ Compose 默认弹性 + Android 12+ 拉伸光效。
      * **全局一闸**：设置页开关改的是这里，所有页面同步生效。

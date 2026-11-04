@@ -30,7 +30,7 @@ class WorldBookViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WorldBookUiState())
 
-    /** 新建空书落库（名称留空回落「新建世界书」，对齐 MR），onCreated 回传新 id 供跳转详情。 */
+    /** 新建空书落库（名称留空回落「新建世界书」），onCreated 回传新 id 供跳转详情。 */
     fun onCreate(name: String, onCreated: (String) -> Unit = {}) = viewModelScope.launch {
         val newId = UUID.randomUUID().toString()
         worldBookRepo.upsert(

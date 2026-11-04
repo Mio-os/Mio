@@ -57,7 +57,7 @@ android {
                 "proguard-rules.pro"
             )
         }
-        // Baseline Profile 生成专用构建型（对齐 MR，2026-09-21）：可 profile + 不混淆不压缩（保留原类名
+        // Baseline Profile 生成专用构建型（2026-09-21）：可 profile + 不混淆不压缩（保留原类名
         // 供 macrobenchmark 采集）+ debug 签名；仅供 app/baselineprofile 生成模块真机采集时使用，不出包
         create("baseline") {
             initWith(getByName("release"))

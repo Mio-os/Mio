@@ -24,7 +24,7 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
-// 实体动作弹层私有尺寸：头部头像（对齐 MR 弹层头 40dp，见 design/claude/ui-rules.md §3.7）
+// 实体动作弹层私有尺寸：头部头像（弹层头 40dp，见 design/claude/ui-rules.md §3.7）
 private val SheetAvatarSize = 40.dp
 
 /**

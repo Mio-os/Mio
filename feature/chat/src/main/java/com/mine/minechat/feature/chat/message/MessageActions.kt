@@ -33,7 +33,7 @@ import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.voice.TtsPlaybackPhase
 
-// 消息操作行尺寸（对齐 MR：16dp 图标 + 8dp 圆裁剪内边距；版本切换按钮沿用 28dp）
+// 消息操作行尺寸（16dp 图标 + 8dp 圆裁剪内边距；版本切换按钮沿用 28dp）
 // 用户拍板：**只放宽横向**——圆裁剪内边距横向 8 → 12（图标图形间距 16 → 24dp），
 // 纵向维持 8dp 原值（故行高不变；四边等距 padding 会连带长高，横向/纵向必须分开写），版本切换按钮未动
 private val ActionButtonSize = 28.dp
@@ -43,7 +43,7 @@ private val ActionButtonPaddingV = 8.dp
 private val ActionButtonGap = 4.dp
 
 /**
- * 消息操作行（对齐 MR：版本切换 + 复制 + 重新生成 + 更多；前两者所有消息都有，
+ * 消息操作行（版本切换 + 复制 + 重新生成 + 更多；前两者所有消息都有，
  * 版本切换仅助手多版本时显示，「更多」弹出底部面板：编辑 / 删除）。
  * 自 MessageBubble.kt 拆出（§7.3 行数规范）；编辑对话框预填取**原文** Text parts
  * （显示正则方案 B 自洽约束：变换文回填库会二次变换，见 DisplayRegexTransformer KDoc）。
@@ -257,7 +257,7 @@ internal fun List<ChatMessagePart>.copyableText(): String =
         }
     }.joinToString("\n") { it }
 
-/** 复制到剪贴板（对齐 MR：成功后静默，不做提示）。 */
+/** 复制到剪贴板（成功后静默，不做提示）。 */
 internal fun copyTextToClipboard(context: Context, text: String) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     clipboard.setPrimaryClip(ClipData.newPlainText("message", text))

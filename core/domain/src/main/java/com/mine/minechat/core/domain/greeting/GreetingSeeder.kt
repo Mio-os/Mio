@@ -13,8 +13,8 @@ import kotlinx.coroutines.withContext
 /**
  * 开场白播种域用例：
  *
- *  - **候选裁决**（[resolveGreetings]）：主开场白空 → **整组不播**（备用非空也不播，对齐 MR）；
- *    逐条独立宏解析（对齐 MR 逐条 resolve，条内 setvar 不跨条污染；上下文对齐 PromptBuilder
+ *  - **候选裁决**（[resolveGreetings]）：主开场白空 → **整组不播**（备用非空也不播）；
+ *    逐条独立宏解析（逐条 resolve，条内 setvar 不跨条污染；上下文对齐 PromptBuilder
  *    第 3 步——{{user}}/{{persona}} ← 用户档案，映射唯一出处 = [AssistantCardMapper.macroContextOf]；
  *    纯 CPU 活在 [Dispatchers.Default]）。档案只在候选非空后才取（无开场白助手零 DataStore 读）。
  *  - **首发落库**（[persistPending]）：懒播种的「懒」——只有真实会话（用户发言）才写库：
@@ -30,7 +30,7 @@ class GreetingSeeder(
     private val messageRepo: MessageRepository,
 ) {
 
-    /** 原始候选：主开场白 + 备用（对齐 MR：主空 → 整组不播，即使备用非空）。 */
+    /** 原始候选：主开场白 + 备用（主空 → 整组不播，即使备用非空）。 */
     fun rawGreetings(assistant: Assistant?): List<String> {
         val main = assistant?.firstMessage.orEmpty()
         if (assistant == null || main.isBlank()) return emptyList()

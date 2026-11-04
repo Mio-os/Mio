@@ -19,7 +19,7 @@ import com.mine.minechat.feature.chat.voice.TtsPlaybackController
 import com.mine.minechat.feature.chat.voice.TtsPlaybackPhase
 import com.mine.minechat.feature.chat.voice.TtsPlaybackState
 
-// 列表末尾锚点（5dp 占位项）：保证「滚到底」有稳定末项落点（对齐 MR ScrollBottomKey）
+// 列表末尾锚点（5dp 占位项）：保证「滚到底」有稳定末项落点
 internal val scrollBottomAnchorSize = 5.dp
 // 等待转圈缓收时长（ui-rules.md §3.9）：转圈瞬消 = 内容收缩单帧 clamp 下沉；缓收把下沉摊平成 ~3px/帧
 internal const val GeneratingIndicatorExitMillis = 300

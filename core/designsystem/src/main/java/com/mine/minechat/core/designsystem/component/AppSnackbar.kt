@@ -51,7 +51,7 @@ private const val snackbarAnimMillis = 150
  */
 enum class AppSnackbarPlacement { Top, Bottom }
 
-/** 提示语义类型：只两色（对标 rikkahub/Sonner richColors 的克制版）——[Success] 绿 = 成功/操作完成，[Error] 红 = 报错/失败。无中性档。 */
+/** 提示语义类型：只两色（对标 Sonner richColors 的克制版）——[Success] 绿 = 成功/操作完成，[Error] 红 = 报错/失败。无中性档。 */
 enum class AppSnackbarType { Success, Error }
 
 /**
@@ -91,7 +91,7 @@ internal fun AppSnackbarEntry.shouldAutoDismiss(): Boolean =
 /**
  * 提示条状态持有器：当前一条 + 一个待显示槽（[queued]）。
  *
- * **抢占式**（对齐 rikkahub/Sonner 的克制口径）：新 show() 默认直接顶掉上一条，不排队——
+ * **抢占式**（对齐 Sonner 的克制口径）：新 show() 默认直接顶掉上一条，不排队——
  * 5 条提示逐条播完的 20 秒是最差体验。**唯一例外 = 已固定的条**：它是用户亲手钉住的信息资产，
  * 不许被任何新提示静默顶掉；此时新提示进 [queued]（只留最新一条），关掉固定条后补显。
  */
@@ -204,7 +204,7 @@ fun AppSnackbarHost(
         modifier = modifier
             .fillMaxWidth()
             // 顶部放置 = 贴着有系统栏/刘海/挖孔的那一侧 ⇒ 避让量一律读系统 inset 实值
-            // （`safeDrawing` 的 Top + 横向，rikkahub Toaster 同款口径；横屏时还顺手躲开侧边挖孔）。
+            // （`safeDrawing` 的 Top + 横向；横屏时还顺手躲开侧边挖孔）。
             // 底部放置只服务独立窗口层内的临时宿主（弹层自带安全区处理），此处不重复避让。
             .then(
                 if (top) {

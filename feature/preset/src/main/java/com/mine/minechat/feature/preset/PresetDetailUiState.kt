@@ -4,7 +4,7 @@ import com.mine.minechat.core.model.PresetEntry
 import com.mine.minechat.core.model.PresetModelParams
 
 /**
- * 预设详情页草稿状态（对齐 MR PresetDetailVM：全部改动先驻内存，
+ * 预设详情页草稿状态（全部改动先驻内存，
  * 离开路径统一 saveIfDirty 一次性 upsert 整组聚合）。
  * entries 直接持领域对象——保存即整组回写，无需明细子表二次取数。
  */

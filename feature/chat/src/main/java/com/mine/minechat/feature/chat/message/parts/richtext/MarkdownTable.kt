@@ -78,11 +78,11 @@ private fun buildTableModel(element: Element): TableModel? {
 }
 
 /**
- * Markdown 表格（GFM pipe table）：外框对齐 MR DataTable（shapes.small 圆角 + outlineVariant 边框，
+ * Markdown 表格（GFM pipe table）：外框 = shapes.small 圆角 + outlineVariant 边框，
  * 无内部网格线 / 无表头底色 / 无斑马纹）。两阶段测量（SubcomposeLayout）：先按内容量自然列宽 →
  * 窄表均分填满视口、宽表横向滚动 → 固定列宽重测拉齐行高。单元格文本走 [Paragraph]，支持粗体 / 行内代码 / 链接 / 公式。
  *
- * ## 2026-11-01 滚动卡顿治理（第 4 层，对照 RikkaHub `DataTable` 取证）
+ * ## 2026-11-01 滚动卡顿治理（第 4 层）
  * 1. **第二遍组合的成本被移出组合**：阶段一 `m1_*` 与阶段二 `m2_*` 是两个 slotId ⇒ 同一格被组合两遍
  *    （连同 AnnotatedString 构建），而 SubcomposeLayout 的组合发生在 **measure 相位**内 ⇒ 单帧付两份。
  *    「合成一个槽位、同一个 Measurable 量两次」这条路**走不通**——Compose 直接抛

@@ -5,7 +5,7 @@ import com.mine.minechat.core.model.WorldBookEntry
 
 /**
  * 解析后的角色卡字段（SillyTavern V2/V3 → MineChat 助手角色卡映射结果）。
- * 对齐 MR `CharacterCardFields`；[name] 即助手名（同源），导入时由调用方写进 Assistant.name。
+ * [name] 即助手名（同源），导入时由调用方写进 Assistant.name。
  * 字段取值规则见 [CharacterCardJsonParser.mapFields]（data 优先、tags/creator/name/source 根回落）。
  */
 data class CharacterCardFields(

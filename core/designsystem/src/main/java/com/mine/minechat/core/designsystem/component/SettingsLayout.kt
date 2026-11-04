@@ -45,7 +45,7 @@ fun rememberSettingsTopAppBarState(): TopAppBarState {
 
 /**
  * 设置页面统一折叠顶栏：返回栏 + 折叠渐显的小标题，下方大标题随上滑收进返回栏。
- * 背景用 surfaceContainer（页面底色），与 MR 的 LargeFlexibleTopAppBar 观感一致。
+ * 背景用 surfaceContainer（页面底色）。
  */
 @Composable
 fun SettingsCollapsingTopBar(

@@ -175,7 +175,7 @@ object AppIcons {
 **铁律**：
 
 1. 全项目**只** `import com.mine.minechat.core.designsystem.icon.AppIcons`，禁止直接 import `imagevector` 下的 `Ic_页面_作用`（`internal` 已是编译器强制）。
-2. viewport 统一 **24×24**、default 统一 **`Dimens.iconMedium`（24dp）**，保持 1:1，避免 MR 那种 16/24 混用。
+2. viewport 统一 **24×24**、default 统一 **`Dimens.iconMedium`（24dp）**，保持 1:1，避免 16/24 混用。
 3. 实际大小一律在嵌入处显式 `Modifier.size(...)` 写，不依赖 defaultWidth 兜底。
 4. 图标里填 `Color.Black` 即可，`Icon()` 会用 `tint` 覆盖成主题色（跟随明暗）。
 5. 加新图标 = 建一个 `Ic_页面_作用.kt` + 在 `AppIcons` 加一行；图标**只走自绘**，不引入第三方图标库（`huge-icons` / `material-icons-extended` 已移除）。品牌 logo 例外，走 SVG 资产（见 `design/claude/ops.md` §1.4）。
@@ -213,7 +213,7 @@ object AppIcons {
 ### 3.9 高度动画纪律（反「一帧暴增」/ 反「裁剪闪烁」，2026-10-14 用户裁定全局铁律）
 
 > **UI 交互观感 = 用户使用体验的第一评价**（用户原话：暴增型跳变「能让人难受死」，本项目一半以上观感问题属此类）。滚动容器内的任何高度变化**不许一帧砸入大增量**——本条是全局铁律，不是单个 bug 的修复笔记。
-> 实证基础：2026-10-13/14 帧级取证（GeoProbe，正文窗五窗口 + 思考窗三窗口）：思考卡成型 **354px 单帧**、正文块 **+156px 单帧**、思考预览区 **+84px 单帧**；跟随系统对 ≤7px/帧 完美（零越线）、对单帧 ≥80px 必露馅。同日回退实测：动画挂圆角外侧 ⇒ 直角↔圆角逐帧互切（闪烁类）。同日（晚）二次裁定：转圈瞬消 + 消息瞬插 = 测端 clamp 单帧下沉 + 插入 settle 单帧上拽的「下-上」回弹（geo8 帧证 + 用户目视）；**幕布式入场揭示**（`AnimatedVisibility(expandVertically)` 包整块）被用户逐帧目视否决——「内容是被写出来的，不是被掀开的」。⚠ 帧证判读注意：LazyList `layoutInfo` 的 item 尺寸是**结构性快照**（不随帧内动画增长更新；geo8 实证 item 冻结 438 而卡片本体 GeoNode 0→214），元素级 GeoNode 才是活值。同日（夜）geo9 三判：回弹已死（占位 0→354 原地长出、item 总数恒定、首偏移不掀），但**首帧位置错**——内容先落底部、下一帧才被 Pin 顶上去（反应式 Pin 重组后再派发一跳，f=+01 才补正 = 探底帧可见）；修法 = **前置合流**（末条 parts 签名参数效应：chunk 落屏的重组 apply 期即入队 Pin，requestScrollToItem 电平 pending 在增长自己的测量 pass 里被消费 ⇒ 首帧就位 + 上文同帧被顶上去，学意图② settle 的同帧原子时序）+ 生成期 chrome 门控（操作行/统计行整组离场、生成结束缓入 ~200ms——rikkahub showActions 同款）。geo10 验收：幅度收窄全生效（② 首帧 354→252、④ +156→+144、上跳 354→252），前置参数效应把点火提前进增长帧（pin 标记 f=+00）——**但补正仍 f=+01 落地**：参数效应在遍历内（重组 apply 期）重启、派发链晚于增长的测量，而 requestScrollToItem 消费点 = 下一次测量 ⇒ **首帧两拍残留**（内容先在输入框上方空白带落低一整卡、下一帧整体上顶，可见 ~147px 一帧），用户裁定**暂时接受**；确定性根治方案（帧前收集器：发射链在下一帧 Choreographer CALLBACK_ANIMATION 段——恒先于 TRAVERSAL（重组+测量+绘制）——排干，电平在增长测量前挂起）已设计停档，全记录 → 待办 #35 ①。
+> 实证基础：2026-10-13/14 帧级取证（GeoProbe，正文窗五窗口 + 思考窗三窗口）：思考卡成型 **354px 单帧**、正文块 **+156px 单帧**、思考预览区 **+84px 单帧**；跟随系统对 ≤7px/帧 完美（零越线）、对单帧 ≥80px 必露馅。同日回退实测：动画挂圆角外侧 ⇒ 直角↔圆角逐帧互切（闪烁类）。同日（晚）二次裁定：转圈瞬消 + 消息瞬插 = 测端 clamp 单帧下沉 + 插入 settle 单帧上拽的「下-上」回弹（geo8 帧证 + 用户目视）；**幕布式入场揭示**（`AnimatedVisibility(expandVertically)` 包整块）被用户逐帧目视否决——「内容是被写出来的，不是被掀开的」。⚠ 帧证判读注意：LazyList `layoutInfo` 的 item 尺寸是**结构性快照**（不随帧内动画增长更新；geo8 实证 item 冻结 438 而卡片本体 GeoNode 0→214），元素级 GeoNode 才是活值。同日（夜）geo9 三判：回弹已死（占位 0→354 原地长出、item 总数恒定、首偏移不掀），但**首帧位置错**——内容先落底部、下一帧才被 Pin 顶上去（反应式 Pin 重组后再派发一跳，f=+01 才补正 = 探底帧可见）；修法 = **前置合流**（末条 parts 签名参数效应：chunk 落屏的重组 apply 期即入队 Pin，requestScrollToItem 电平 pending 在增长自己的测量 pass 里被消费 ⇒ 首帧就位 + 上文同帧被顶上去，学意图② settle 的同帧原子时序）+ 生成期 chrome 门控（操作行/统计行整组离场、生成结束缓入 ~200ms）。geo10 验收：幅度收窄全生效（② 首帧 354→252、④ +156→+144、上跳 354→252），前置参数效应把点火提前进增长帧（pin 标记 f=+00）——**但补正仍 f=+01 落地**：参数效应在遍历内（重组 apply 期）重启、派发链晚于增长的测量，而 requestScrollToItem 消费点 = 下一次测量 ⇒ **首帧两拍残留**（内容先在输入框上方空白带落低一整卡、下一帧整体上顶，可见 ~147px 一帧），用户裁定**暂时接受**；确定性根治方案（帧前收集器：发射链在下一帧 Choreographer CALLBACK_ANIMATION 段——恒先于 TRAVERSAL（重组+测量+绘制）——排干，电平在增长测量前挂起）已设计停档，全记录 → 待办 #35 ①。
 
 > **感知交付定调（2026-10-16 用户正名，旧引语「首帧 = 终帧」就此废黜）**：本节治理对象 = **突兀感**，不是延迟本身——延迟无法消灭，只能转化为**可感知的进度**（用户原话：「我们解决的是事件产生的问题，不是事件本身」）。分档处置：**一帧内可算完的瞬时内容**直接给终态（原「首帧 = 终帧」只是此档特例，禁止再当全局铁律引用——跨帧交付的大内容不可能首帧=终帧，行业通例）；**跨帧大内容** = 占位已在（等高/预估高）+ 内容原地渐进填充——用户感知「正在到来」，**禁无占位的裸替换**（空→满 / 纯文本→富结构：闪一帧 + 整体重排 = 突兀感本体）。两环分工：**渐进管首次，缓存管回滚**——回滚场景用户预期「它就在那里」，给占位 = 「怎么又要加载一遍」的退步观感，缓存秒回终态才是正解（位图快照 / 解析缓存的存在意义）。
 
@@ -226,15 +226,15 @@ object AppIcons {
 
 **铁律四条**：
 
-1. **谁拥有圆角，谁拥有高度动画**：滚动容器内任何会改自身高度的组件，`animateContentSize` 必须挂在**拥有形状（圆角/描边）的 Surface 内侧**的内容列上；禁止挂外层包装容器（MessageBubble 2026-10-13 实测回退的直接教训；rikkahub 同构正确姿势 `Card(shape){ Column(animateContentSize()) }`）。
-2. **首现 = 占位已在 + 原地小尺寸长出 + 首帧就位；消失 = 缓收，禁止瞬消**：新内容第一帧必须是**小的自然尺寸**（≈一行 + 边距；rikkahub 实测姿势：助手占位消息从发送起就在列表、空 parts 渲染 ≈0，首 delta **原地长出**——列表结构零变化，从根上杜绝「删指示器 + 插消息」的交换回弹）且**已在正确位置、上文同帧被顶上去**（用户 2026-10-14 geo9 裁定「RikKA 生成的瞬间就是正确的位置，然后当时的内容会被直接顶上去」）——补偿电平必须 pending 在**增长自己的**测量 pass 里被消费（参数效应 apply 期入队），反应式观察晚一帧 = 内容先探底再被拽回，逐帧可见；首帧后的增长必须补间（`animateContentSize` 有历史尺寸，担此职）。**禁止幕布式入场揭示**：`AnimatedVisibility(expandVertically)` 包住整块 = 内容预成型再被一寸寸揭开——用户逐帧裁定否决（2026-10-14：「内容必须是被写出来的，不是被掀开的」）。⚠ `animateContentSize` 对**首次组合不产生补间**（节点无历史尺寸；实测 item 690→846 一帧到满，内侧/外侧皆然）——首帧尺寸必须**天然小**，不能指望补间救首帧。消失反着用同一纪律：瞬消 = 内容单帧收缩 ⇒ 测端 clamp 单帧下沉（转圈实测），一律 shrink 缓收（~300ms）。
+1. **谁拥有圆角，谁拥有高度动画**：滚动容器内任何会改自身高度的组件，`animateContentSize` 必须挂在**拥有形状（圆角/描边）的 Surface 内侧**的内容列上；禁止挂外层包装容器（MessageBubble 2026-10-13 实测回退的直接教训；正确同构姿势 `Card(shape){ Column(animateContentSize()) }`）。
+2. **首现 = 占位已在 + 原地小尺寸长出 + 首帧就位；消失 = 缓收，禁止瞬消**：新内容第一帧必须是**小的自然尺寸**（≈一行 + 边距；实测姿势：助手占位消息从发送起就在列表、空 parts 渲染 ≈0，首 delta **原地长出**——列表结构零变化，从根上杜绝「删指示器 + 插消息」的交换回弹）且**已在正确位置、上文同帧被顶上去**（用户 2026-10-14 geo9 裁定「消息生成的瞬间就是正确的位置，然后当时的内容会被直接顶上去」）——补偿电平必须 pending 在**增长自己的**测量 pass 里被消费（参数效应 apply 期入队），反应式观察晚一帧 = 内容先探底再被拽回，逐帧可见；首帧后的增长必须补间（`animateContentSize` 有历史尺寸，担此职）。**禁止幕布式入场揭示**：`AnimatedVisibility(expandVertically)` 包住整块 = 内容预成型再被一寸寸揭开——用户逐帧裁定否决（2026-10-14：「内容必须是被写出来的，不是被掀开的」）。⚠ `animateContentSize` 对**首次组合不产生补间**（节点无历史尺寸；实测 item 690→846 一帧到满，内侧/外侧皆然）——首帧尺寸必须**天然小**，不能指望补间救首帧。消失反着用同一纪律：瞬消 = 内容单帧收缩 ⇒ 测端 clamp 单帧下沉（转圈实测），一律 shrink 缓收（~300ms）。
 3. **每帧增量预算 ≈ ≤20px（≈7dp）**：摊开后的高度变化每帧增量控制在该量级；超过即属暴增，要么入场动画摊平，要么改设计。
 4. **在源头摊平，不在下游硬接**：滚动补偿系统（ScrollDirector 等）不得为「吃暴增」加码——补偿只能接住已砸下来的东西，接的动作幅度 = 增量本身，肉眼可见。渲染层负责不制造瞬跳，滚动层负责跟随渐变（分工定死，2026-10-14 与外审共识）。
 5. **生命周期行组高度恒定（甲案 2026-11-02 用户拍板）**：滚动容器内**随生命周期出现的行组**（操作行/统计行/同类流式 chrome）高度在「缺席期」即由**同构占位**撑住——占位与真行同构（同字号空文本/同尺寸槽位；**禁写死 dp**——文字行高随字体缩放变，占位必须同源跟随），状态切换只做**同帧等高换装**，高度零增量。病根（收尾 B<A 偏差实测）：行组缺席时 0 高、到场时才长高（`AnimatedVisibility(expandVertically)` ≈50dp），若生长落在底部跟随停火之后（Pin 三源被 `generating` 门关死），列表停旧 max、底边被推低、残差 >5dp 还亮回底 FAB——「跟随停火后长高」×「滚动层不接暴增」（第 4 条）叠加 = 结构性偏差。同帧换装无高度动画，天然满足第 3 条预算（0px/帧）。官方依据：Compose lists 文档「异步数据落地前后保持 item 尺寸一致 + 占位，有助维持滚动位置」；结构级正解 = reverseLayout 构造性贴底（谷歌 JetChat 同构，未采纳——等于重写整台跟随/IME/位置记忆，见 ChangeLogs 2026-11-02 调研）。
 
 **适用范围**：主战场 = 聊天列表（消息气泡、思考卡、正文块、按钮行、统计行、图片/附件、指示器……一切影响列表高度的元素）；一般化到任何滚动容器内的动态高度内容。非滚动的静态布局可豁免首现约束（无跟随压力），但第 1 条（层位规则）全局适用。
 
-**参照**（rikkahub 姿势，2026-10-14 二次对拍核实）：内容块**无任何首现入场动画**——首 chunk 按自然小尺寸（一行 + 边距）直接出现，此后增量由各容器 `animateContentSize` 补间；助手消息项从发送起就在列表（空 parts 占位 ≈0 高，`isEmptyUIMessage` 门）；操作行出现/消失才用 `AnimatedVisibility(slideIn+fadeIn)`。它的滚动跟随其实比本项目粗糙（~10 行事后反应型），但**从不给出难题**——流畅的本质是「让暴增不出现」，不是「把暴增解掉」。代价照记：一切高度变化 ~300ms 迟到、多层嵌套动画债、内部 `animateScrollTo` 尾钉有取消重启隐患（勿抄）。
+**参照姿势（2026-10-14 二次核实）**：内容块**无任何首现入场动画**——首 chunk 按自然小尺寸（一行 + 边距）直接出现，此后增量由各容器 `animateContentSize` 补间；助手消息项从发送起就在列表（空 parts 占位 ≈0 高，`isEmptyUIMessage` 门）；操作行出现/消失才用 `AnimatedVisibility(slideIn+fadeIn)`。流畅的本质是「让暴增不出现」，不是「把暴增解掉」。代价照记：一切高度变化 ~300ms 迟到、多层嵌套动画债、内部 `animateScrollTo` 尾钉有取消重启隐患（勿抄）。
 
 ### 3.10 键盘瞬态滚动纪律（IME 动窗物理，2026-10-14 九轮收官正典）
 
@@ -244,31 +244,10 @@ object AppIcons {
 
 1. **动窗前馈独占、反馈环静默**：IME 动画期由 ImeDelta 前馈专线补偿（effects 收集器逐 inset 步 send，导演串行落地，`imeScrolling` 敌我豁免防观察器饿死）；观察器 ①②④ 持火（`imeHoldFire` = imeMoving ∧ imeClosing）、③ 静默（imeMoving）——反馈环在动窗打架 = 双驱动闪烁（geoIME4：① 被自家滚动饿死、增长欠账 +329px，150ms 窗末 ③ 重入瞬时 Pin 单帧 slam）。
 2. **关窗下扎钳锚线（九轮之根）**：补偿按**原始 inset 即时**落地，布局锚线（contentPadding 收缩→测量）**迟 1~3 帧**——不钳则正文速度 = 锚线 + 补偿 > 键盘（geoIME8 帧证：快关哨底比键盘多扎 356px、伸进输入栏玻璃底下、收口 Trim 拽回 = 用户口中的「冲撞 + 回弹」；换向/起步/尾段三触发面同源，**静态关窗也中**——叠加项不是流式增长而是布局滞后）。钳法：下扎增量每帧钳到**同帧 layoutInfo** 的「末项底边到锚线（viewportEndOffset − afterContentPadding）上方余量」，余量尽则零——锚线未到的量不预付。钳后正文与锚线锁步（落后键盘 1~2 帧，与开窗方向**对称**）；尾段 inset 低于导航栏阈值部分布局不消费，钳位天然不付。
-3. **开窗不钳（追锚物理）**：锚线先升、补偿后到，慢半拍收敛 = 方向安全的滞后，保持原样。rikkahub 对照：单驱动跟 padding 值 → 残差构造性 ≈0；本项目 raw inset 前馈 + 关窗钳位，刚性与残差同级。流式增长走 ImeGrowth 相对专线（长了多少即时多滚多少，正向有空间不钳、无掐 Trim 特权）。
+3. **开窗不钳（追锚物理）**：锚线先升、补偿后到，慢半拍收敛 = 方向安全的滞后，保持原样。本项目 raw inset 前馈 + 关窗钳位，刚性与残差同级。流式增长走 ImeGrowth 相对专线（长了多少即时多滚多少，正向有空间不钳、无掐 Trim 特权）。
 4. **静止后一次性修剪**：动窗静默 ≥24ms 按实测越线条件发 Trim（animateScrollBy 50ms 摊开，每窗至多一发 latch，≥2px 才发）；动窗本体 150ms 静默收口。**禁止瞬时 Pin 收口**（旧「关沿闪一帧」事故，geoIME1/3——收起钳位不对称留缝被一帧砸平）。钳位后残差 ≈0，Trim 几乎不再触发，降级为兜底。
 
 **取证面**：FrameGeometryProbe 全家（**采集闸 = 全局 ProbeGate**（2026-10-16 旧 GEO_ON 折叠并入，全仓唯一开关、默认关；发射层 = app 壳按关态 MineLog.silence 静默全部取证标签——logcat 与 mine.log 同步安静）= 采集/采样/落盘全静默、运行时 ≈0；翻 true 重编译即唤醒）。键盘窗 64 帧全列：越线 / 哨底（正文物理底边根坐标）/ 栏域（输入气泡 top/h/底 ≈ 键盘顶缘）/ 锚线 / 活 PD / pin/imeD/imeS 时刻——「正文 vs 键盘 vs 锚线」三方逐帧对拍即在此。⚠ 布尔武装键的坑（已修）：窗口结束置假与下一动武装落同一帧间隙时重组观测不到、LaunchedEffect 不重启 = 紧跟的关窗整段漏采——武装键必须用**单调递增 id**。
-
-#### 3.10.1 与 rikkahub 的关系定位（2026-10-15 对拍核实：同源不同性质，勿按行数比价）
-
-> 立此条的原因：本轮审计「滚动机器 1191 行 vs rikkahub ~47 行」时出现误判风险——把 IME 这条 **204 行**与 rikkahub `ui/hooks/ImeAutoScroller.kt` **37 行**当成同一系统的胖瘦两版，进而推出「可删」。**结论是不可以**，理由如下（源码逐行对拍，非推理）。
-
-**（一）同源的部分（真实且早已知情）**：信号源（`WindowInsets.ime.getBottom(density)`）、算式（`delta = 现高 − 前高`）、动作（`scrollBy(delta)`）三者**逐字相同**；`MessageListScrollEffects.kt` 效应② 注释「对齐 rikkahub ui/hooks/ImeAutoScroller 同源设计」即此。
-
-**（二）不同性质的部分（关键）**：rikkahub 是**纯开环一阶前馈**（inset 变 → 无脑 scrollBy → 结束，零判断零护栏零收口）；本项目在同一前馈项**外面套了闭环控制**四层，缺一层即复现 §3.10 四铁律里记的事故：
-
-| 层 | 落点 | 对应铁律 | rikkahub |
-|---|---|---|---|
-| `following` 闸（读历史时丢弃，防硬拽） | `ScrollDirector.execute ImeDelta` | — | ❌ 无 |
-| **下扎锚线钳位** `clampToAnchor` | `ScrollDirector.clampToAnchor` | 铁律 2（356px 多扎的根治） | ❌ 无 |
-| 分帧排水（guard 3 帧 + `withFrameNanos`） | 同上 while 循环 | 铁律 2 余量排水 | ❌ 无 |
-| 静止 Trim 收残差（每窗至多一发） | 效应② 下方静止判定 | 铁律 4 | ❌ 无 |
-
-**（三）锚点关系（易错点）**：锚线**公式**两侧一致（`viewportEndOffset − 底部 contentPadding`，即 rikkahub `isAtBottom` 与本案 `overhang`/`clampToAnchor` 同式）；但 **rikkahub 的 IME 补偿器自身不用 `isAtBottom`、没有锚点概念**——`isAtBottom` 属它另一个机制（流式追底那 ~10 行）。⇒ 准确表述：**公式同源，但 rikkahub 的 IME 项是零目标的相对位移，本项目是有明确锚线目标、且只在下扎方向钳的闭环**。两套机制相互独立，不可类比行数。
-
-**（四）rikkahub 那 37 行的真实档位（勿当"够用"参照）**：`if (keyboardHeight > 0)` 把**键盘收起方向整段挡在门外**（收不补偿）；`imeHeigh` 仅在 `>0` 分支更新 ⇒ **收起时不归零 ⇒ 再次弹出同高度 `delta = 0` 等于不滚**（反复开合未真正处理，只有首次 `0→H` 生效）；`if (imeHeigh < keyboardHeight) … else …` **两支字节完全相同 = 死分支**（未写完）。⇒ 它"够用"的前提是**它几乎不管事**（且靠官方 IME inset 动画 + 输入框自身 `imePadding` 顶起兜住大部分观感）。**拿它做减法参照会误删真护栏。**
-
-**（五）与「跟随机器」（§3.9 / 待办 #37）的界线**：那 ~950 行（`FollowState` 三源点火 + `ScrollDirector` 收敛 settle + `ListAnchor`）打的是**「底锚 vs LazyList 顶锚语义」**——库不打算让你打的仗，rikkahub 10 行 + 库默认语义即达成且不闪 ⇒ **那块是真减法对象**。本条 IME 打的是**真实的布局滞后**（inset 即时、contentPadding 消费迟 1~3 帧）——**无库可依、无默认语义可退**，故**不属减法对象**。⚠ 唯一待评估项：`ImeGrowth`（关窗动期增长相对补偿）在功能上与跟随机器重叠——若跟随机器按减法收缩，需重新评估 ImeGrowth 归属（跟随删空后关窗期可能只剩它）；评估前**不得先删**。
 
 ---
 
@@ -310,7 +289,7 @@ object AppIcons {
 
 ---
 
-### 3.13 提示条 = 全局单宿主（2026-10-26 用户拍板按 rikkahub 口径重写，铁律）
+### 3.13 提示条 = 全局单宿主（2026-10-26 用户拍板，铁律）
 
 **唯一宿主**：`AppSnackbarRoot`（`app/navigation/AppSnackbarRoot.kt`）在 `MainActivity.setContent` 内包住全部页面，内部挂**全项目唯一一处** `AppSnackbarHost`：
 - 位置 = `Top` 放置 + `Modifier.align(TopCenter)`，参照系 = **Activity 根盒顶边（= 整个窗口）**，挂在**导航容器之外** ⇒ 换页/进详情/开抽屉都不重挂，位置恒定；
@@ -337,9 +316,8 @@ object AppIcons {
 
 ---
 
-## 4. MR 参考边界（页面脱钩，仅数据处理逻辑 + 配色可参考）
+## 4. 页面骨架铁律（设置/编辑类页面只准套公共骨架）
 
-- 参考项目 **MR（`D:\Mine\MR`）**只允许参考两类东西：① **数据处理逻辑**（SillyTavern 兼容语义：字段含义、导入导出、提示词拼装顺序等）；② **配色**——拿不准的颜色（色值、色槽、明暗、tint、logo 用色）先翻 MR 对应实现，**照搬，不要自己猜**。除此之外（页面骨架、交互机制、滚动/键盘策略）**一律自建，不对齐 MR**——MR 自身有缺陷（键盘 inset 手写散落 20+ 处、同类页面骨架拓扑不统一），未明说要参考的就不能去参考。
 - 设置/编辑类页面只准套公共骨架：整页单滚动用 `SettingsPage`，固定页签+页签内滚用 `SettingsTabsPage`；**禁止页面手搭 Scaffold**。**收编史（勿再回退）**：`LogcatScreen`、`McpServerDetailScreen` 曾手搭 Scaffold/顶栏/导航栏，2026-10-25 已收编进公共骨架——前者原借口「骨架自带 verticalScroll 不适用终端列表」在 `contentScrollable = false` 落地后即不成立；后者是 `SettingsTabsPage` 的完整重复实现（Scaffold + TopAppBar + NavigationBar 三重自建）。**判定口径：Screen 里出现 `Scaffold(` / `TopAppBar(` / `NavigationBar(` 即违规**（全屏沉浸页如 Chat，以及根级页 Home/设置主页除外——它们没有返回顶栏语义，见下条）。
 - **不受骨架约束的页面（自建合理，非欠账）**：① 根级/全屏沉浸页 —— `ChatScreen`（聊天主界面，自带毛玻璃背景 + 悬浮顶栏 + 输入栏；子代理入口直接复用同一页，仅会话作用域不同）、`HomeScreen`（双页签容器 + 悬浮底栏，底栏是**真实底部导航**不是页签药丸）、`SettingsScreen`（设置主页，顶栏钉死无返回、内容全出血从悬浮底栏下穿过）；② **经 `component/` 间接套骨架的薄壳页**（Screen 自身不出现骨架调用，属正常分层）—— `PresetScreen`/`ProviderScreen`（→ `XxxListContent`）、`PresetDetailScreen`/`ProviderDetailScreen`/`WorkEnvDetailScreen`（→ `XxxDetailContent`）、`DataManageScreen`（→ `DataManageContent`）、记忆三级 `MemoryScreen`/`AssistantMemoryScreen`/`SessionMemoryScreen`（→ `MemoryContent`）。**判定时勿只看 Screen 文件本身**——间接消费是合法形态。
 - `SettingsPage` 参数面：`contentScrollable`（false = 内容区不套 verticalScroll、Column 高度有界；列表页/空态双轴居中/自持 LazyColumn 页用，详见 §3.8）、`bottomBar`（可选底栏槽）。折叠联动不受影响——nestedScroll 连接恒在骨架上，子级滚动位移照样冒泡收顶栏。**两骨架一律没有 `snackbarHost` 槽**（2026-10-26 全局单宿主化整条删除，见 §3.13）——页面不得自挂提示条宿主，也不再因此手搭 Scaffold。
@@ -347,4 +325,4 @@ object AppIcons {
 - **页签条 = 底部悬浮药丸（2026-10-07 批一底部化 + 同日悬浮/宽度/人因学三轮修正，用户拍板）**：`SettingsTabsPage` 的 `tabs`/`selectedTab`/`onTabSelect` 是骨架参数，页签条由骨架渲染为**悬浮覆盖层**（content 全高，`SegmentTabRow` 药丸浮于内容之上 + 投影，内容从条底下穿过——世界书悬浮「添加条目」按钮同款语义）——**调用方 content 里禁止自放页签条**；tabs 传 null = 单页形态（世界书详情同款借用）。**宽度动态撑开（禁止写死）**：左右各留 `pageSideInset` 屏幕边距，药丸在范围内 `fillMaxWidth` 撑满、分段 `weight(1f)` 等分（纯 wrap 随文字 =「小虫」被用户否决；wrap 模式残留 `fillMaxSize` 曾致首段吃满全宽、余段推出屏——悬浮 wrap 结构里子项禁用无约束 fillMaxSize）。**人因学位置/尺寸**：底边距 `segmentTabBottomMargin` 28dp（12dp 贴底被用户判「太低」——落拇指遮挡区 + 周边视野边缘 + 悬浮感不成立）；段高 36 / 容器 44dp（iOS HIG 触控甜区）；分段 Surface 需 `LocalMinimumInteractiveComponentEnforcement=false`（否则 M3 48dp 最小触达把布局撑虚胖）。**键盘沉降内置**：键盘弹出悬浮条沉降隐藏、收起浮回（IME inset 快照态驱动），页面零代码。**宿主滚动容器底部避让规约：各 tab 的列表/表单滚动容器 bottom = `Dimens.segmentTabClearance`**（108dp，内容可穿、静止时最后内容露在条上方；世界书悬浮「添加条目」按钮仍用 `fabClearance`=88，两 token 分工）。选中段 = `surfaceBright` 浮起胶囊（原 primaryContainer 品牌蓝「太重」同日收敛；再早「选中段与容器同色」缺陷批一修复）。**页边距 = 排版留白，不是动画裁剪边界（2026-10-24 用户裁定「纸」语义）**：`horizontalPadding = true` 时 `pageSideInset` 在**页签形态下沉到滑动页内部**（随内容一起滑），`clipToBounds` 裁剪盒回到**整屏宽**——旧版挂在外层，裁剪矩形 = 屏宽−32dp，边距带静止不动，观感是「四周一圈框把内容框住、像被裁了」；单页形态（`tabs == null`）无动画无裁剪，边距仍挂外层、行为逐字不变。裁剪只负责「不画到屏外」，禁止再借它制造内容边界。
 - **页签内容数据必须「按页签可寻址」（2026-10-25 用户逐帧取证，铁律）**：`SettingsTabsPage` 的 `content` 回调入参 `animatedTab` = **该副本自己的页签字号**（离场副本拿旧值、进场副本拿新值），`Slide` 转场靠两份副本各自渲染自己的那一份才能拼成「一张连续胶片」。**页面读全局「当前页签」投影（如 `viewModel.tab` / `uiState.tab` 单值派生的唯一列表）即违规**——点击瞬间该投影已切到新值，两份副本同时重组、离场页被换成新页签数据：左→右时内容原地蒸发、右→左时内容原地冒出，然后才滑一段空动画（与手机翻屏「两页无缝衔接」的根本差别，用户 2026-10-25 逐帧指出）。正确形态 = **VM 暴露按栏/按页签可寻址的多份数据（Map<Key, List<T>>）**，页面在 content 内用 `animatedTab` 取自己那一份；单栏为空是合法独立态（空态页跟着一起滑），不得回落到另一栏。**同病自查清单**：`content(as animatedTab)` 里出现 `selectedTab`/`tab` 派生数据、或 VM 只给单一「当前页签」流 = 违规。无此病参照 = `HomeScreen`（`when (tab)` 按入参分发，两页各自独立，2026-10-25 核）。
 - **硬约束：公共页面骨架必须消费 IME inset（imePadding 内置在骨架里）**——这是 `CursorFollowTextField` 外层顶起（bringIntoView）协议的物理前提；material3 `Scaffold` 的 innerPadding 不含 IME（`ScaffoldDefaults.contentWindowInsets` = systemBars，反编译已证实），骨架不消费键盘 inset 则视口永不压缩、顶起永远空转（历史缺陷：四页手搭骨架全漏 imePadding，键盘盖住多行输入框）。
-- 默认「品牌蓝」主题色板在 `core/designsystem/theme/preset/BrandPreset.kt`（primary `#1F6FEB`、primaryContainer `#D9E2FF`、surfaceContainerLow `#F3F4F9`、surfaceContainerHigh `#E6E8EF`、onSurfaceVariant `#44464F`…），与 MR 槽位一一对位即可。
+- 默认「品牌蓝」主题色板在 `core/designsystem/theme/preset/BrandPreset.kt`（primary `#1F6FEB`、primaryContainer `#D9E2FF`、surfaceContainerLow `#F3F4F9`、surfaceContainerHigh `#E6E8EF`、onSurfaceVariant `#44464F`…），按槽位一一对位即可。

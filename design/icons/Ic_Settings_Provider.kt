@@ -1,5 +1,5 @@
 // 来源：Material Symbols「deployed_code」（filled 填充风格）
-// 原始：MR 的 drawable/deployed_code_24.xml，viewport 960×960，含 group translateY=960
+// 原始：Material Symbols / VectorDrawable drawable/deployed_code_24.xml，viewport 960×960，含 group translateY=960
 // 已把 translateY 折算进所有绝对 Y 坐标；相对命令（v/l/m/q/t）不受 translate 影响。
 // 注意：此图标为「填充」风格且 viewport=960，与其余 HugeIcons 描边（stroke / 24×24）不同，
 //       正式入 ui/icon/imagevector 时需决定：统一成 24×24 视口、或换 HugeIcons 的描边 server 图标。

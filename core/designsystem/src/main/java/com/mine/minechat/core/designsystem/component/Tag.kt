@@ -22,7 +22,7 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.extendColors
 
-/** 徽章语义类型：决定 [Tag] 的底色 / 文字色（对齐 MR 的 TagType）。 */
+/** 徽章语义类型：决定 [Tag] 的底色 / 文字色。 */
 enum class TagType { DEFAULT, SUCCESS, ERROR, WARNING, INFO }
 
 /** 标签大小档：SMALL = 固定小标签（32×12 / 8sp）；LARGE = 固定类型标签（40×15 / 10sp）；
@@ -34,12 +34,12 @@ private val tagSmallFontSize = 8.sp
 private val tagSmallLineHeight = 12.sp
 private val tagLargeFontSize = 10.sp
 private val tagLargeLineHeight = 15.sp
-// META 档对齐 MR labelSmall（11sp / 行高 16sp）：标签高 = 行高 + 竖内衬 1×2 = 18dp 内容撑出，不写死
+// META 档 labelSmall（11sp / 行高 16sp）：标签高 = 行高 + 竖内衬 1×2 = 18dp 内容撑出，不写死
 private val tagMetaFontSize = 11.sp
 private val tagMetaLineHeight = 16.sp
 
 /**
- * 语义色徽章（对标 MR `ui/components/ui/Tag`）：圆角胶囊 + 一行小字，标注模型类型 / 能力 / 状态等。
+ * 语义色徽章：圆角胶囊 + 一行小字，标注模型类型 / 能力 / 状态等。
  * 三档尺寸 [TagSize]：SMALL（[Dimens.tagWidth]×[Dimens.tagHeight] + 8sp，模态/能力）/
  * LARGE（[Dimens.tagLargeWidth]×[Dimens.tagLargeHeight] + 10sp，类型）/
  * META（宽自适应 × 高内容撑 = 行高 16sp + 竖内衬 1×2 + 11sp，模型行标签）。五档语义色走 [MaterialTheme.extendColors]。
@@ -85,7 +85,7 @@ fun Tag(
             modifier = modifier
                 .then(
                     if (size == TagSize.META) {
-                        // 模型行放宽档：宽自适应（内容 + 6×2 内衬），高内容撑（行高 16sp + 竖 1×2，对拍 MR Tag 撑法规则），胶囊
+                        // 模型行放宽档：宽自适应（内容 + 6×2 内衬），高内容撑（行高 16sp + 竖 1×2），胶囊
                         Modifier
                             .clip(RoundedCornerShape(50))
                             .background(background)

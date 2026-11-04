@@ -4,14 +4,14 @@ import com.mine.minechat.core.model.PresetEntry
 import com.mine.minechat.core.model.TavernPreset
 
 /**
- * 内置默认预设：不依赖任何导入即可直接组装（对齐 MR DefaultPresetFactory，
- * 数据列表照搬其 12 项 DEFAULT_ORDER；方案.md §4.1 写「14 项」系笔误，以 MR 数据为准）。
+ * 内置默认预设：不依赖任何导入即可直接组装（数据列表 = 12 项 DEFAULT_ORDER；
+ * 方案.md §4.1 写「14 项」系笔误，以本处数据为准）。
  *
- * 与 MR 的差异（工程学修正，非语义偏差）：
- *  - 直接产出 [TavernPreset] 领域模型，不经 JSON 中转（MR 产 JSON 再解析）；
- *  - 所有条目显式 role="system"（MR 的 marker 条目缺 role 键，过 Python 参考实现
+ * 形态要点（工程学取舍，非语义偏差）：
+ *  - 直接产出 [TavernPreset] 领域模型，不经 JSON 中转；
+ *  - 所有条目显式 role="system"（marker 条目若缺 role 键，过 Python 参考实现
  *    轨迹会打印 `OK role=None`，见 PresetExpander KDoc 偏差说明）；
- *  - MR 的 prompt_order 组 character_id=100000 仅存在于其 JSON 形态，领域模型无组概念。
+ *  - prompt_order 组概念（character_id=100000 的组）不存在于领域模型。
  *
  * 内容对齐 ST 默认：main/enhanceDefinitions 带固定引导词，nsfw/jailbreak 空内容
  * （展开时自然落 `跳过·空内容`），8 个 marker 槽位内容由组装期 [PresetExpander] 填。
@@ -45,7 +45,7 @@ object DefaultPresetFactory {
         entries = DEFAULT_ORDER.mapIndexed { i, identifier -> entry(i, identifier) },
     )
 
-    /** 默认启停：仅 enhanceDefinitions 默认关（对齐 MR defaultEnabled）。 */
+    /** 默认启停：仅 enhanceDefinitions 默认关。 */
     private fun entry(index: Int, identifier: String) = PresetEntry(
         entryIndex = index,
         identifier = identifier,

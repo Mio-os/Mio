@@ -41,12 +41,12 @@ import java.util.Locale
 // 贴底跟随日志 tag（与 MessageList 共用，诊断思考/正文不滚动；抓 logcat 过滤 ChatScroll）
 private const val TAG = "ChatScroll"
 
-/** 思考步骤三态：收起 / 预览（生成中自动预览、底部渐变淡出）/ 展开（对齐 MR ReasoningCardState）。 */
+/** 思考步骤三态：收起 / 预览（生成中自动预览、底部渐变淡出）/ 展开。 */
 private enum class ReasoningCardState(val expanded: Boolean) {
     Collapsed(false), Preview(true), Expanded(true),
 }
 
-/** 取思考原文里「整行加粗标题」（最后一条）作为动态标题，无则返回 null（对齐 MR extractThinkingTitle）。 */
+/** 取思考原文里「整行加粗标题」（最后一条）作为动态标题，无则返回 null。 */
 private val THINKING_TITLE_REGEX = Regex("""^\*\*(.+?)\*\*\s*$""", RegexOption.MULTILINE)
 private fun String.extractThinkingTitle(): String? =
     THINKING_TITLE_REGEX.findAll(this).lastOrNull()?.groupValues?.get(1)?.trim()
@@ -60,7 +60,7 @@ private fun initialSeconds(part: ChatMessagePart.Thinking): Float {
 private fun formatDuration(seconds: Float): String = String.format(Locale.US, "%.1fs", seconds)
 
 /**
- * 单个思考步骤（对齐 MR ChatMessageReasoningStep）：灯泡图标 + 动态标题 / 实时耗时 + 三态预览。
+ * 单个思考步骤：灯泡图标 + 动态标题 / 实时耗时 + 三态预览。
  * 生成中自动进入「预览」并实时计时、内容尾部渐变淡出、限高 100dp；生成完自动收起（手动展开则不收回）。
  * 高速推流防护：内容变化同拍打 [RenderCommitTick]（思考无 artifact 回灌处，脉冲由此补，
  * 列表钉底电平才能 pending 在增长自己那次测量里）；预览尾部钉住改 [ReasoningPreviewTailPin]（maxValue
@@ -231,7 +231,7 @@ private fun ReasoningStepTimingExtra(durationSeconds: Float) {
     )
 }
 
-/** 思考正文：预览态底部渐变淡出 + 限高 100dp + 可滚动（对齐 MR ReasoningContent，正文仍纯文本直出）。 */
+/** 思考正文：预览态底部渐变淡出 + 限高 100dp + 可滚动（正文仍纯文本直出）。 */
 @Composable
 private fun ReasoningContent(
     content: String,

@@ -20,7 +20,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * 侧边栏会话列表状态：把「置顶分区头 / 日期分区头 / 会话行」的分组上提到这里完成（对齐 MR ChatDrawerVM 的 insertSeparators）。
+ * 侧边栏会话列表状态：把「置顶分区头 / 日期分区头 / 会话行」的分组上提到这里完成。
  * 会话列表本身仍走 [SessionRepository.observeByAssistant]（按当前助手），分组为纯转换。
  *
  * 构造器 `internal`：参数类型 [ChatViewStateStore] 是模块内实现细节（同 [ChatViewModel] 的先例），

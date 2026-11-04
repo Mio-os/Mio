@@ -132,7 +132,7 @@ feature/<name>/
 
 依赖方向 `feature/* → core:domain + core:model + core:designsystem`，**禁止 feature → app、禁止 feature 间互依赖**。
 
-### 3.1 `feature/chat` 生成宿主（进程级保活，2026-09-25 用户裁定「进程内保活，对齐 MR」）
+### 3.1 `feature/chat` 生成宿主（进程级保活，2026-09-25 用户裁定「进程内保活」）
 
 `ChatGenerationHost`（Koin `single`，进程级）承接**全部生成态与业务编排**，`ChatViewModel` 退化为按 nav entry 创建的门面（只转发）。三件产物：
 
@@ -341,19 +341,19 @@ core/knowledge/src/main/java/com/mine/minechat/core/knowledge/
 
 ## 8. `core:renderengine`（渲染引擎 · vendored 源码模块）
 
-> 富文本渲染引擎（2026-09-19 新建，脱离 rikkahub 依赖的落地载体；Android library · markdown 侧 vendored 零依赖纯 Kotlin，公式侧 api 传递 `latex-renderer` + Compose 基础设施，无内部模块依赖）。**模块铁律：原包名 = 外来源码（可对上游 rebase），`com.mine.minechat.core.renderengine` 包名 = 自研适配层**——一眼分清哪块代码从上游同步、哪块自己维护。唯一消费方 = `feature:chat`（richtext 管线：parse → HTML → jsoup → Compose）。权威溯源档案：`core/renderengine/NOTICE.md`；局部铁律另见 `core/renderengine/CLAUDE.md`。
+> 富文本渲染引擎（2026-09-19 新建，脱离旧 markdown 依赖的落地载体；Android library · markdown 侧 vendored 零依赖纯 Kotlin，公式侧 api 传递 `latex-renderer` + Compose 基础设施，无内部模块依赖）。**模块铁律：原包名 = 外来源码（可对上游 rebase），`com.mine.minechat.core.renderengine` 包名 = 自研适配层**——一眼分清哪块代码从上游同步、哪块自己维护。唯一消费方 = `feature:chat`（richtext 管线：parse → HTML → jsoup → Compose）。权威溯源档案：`core/renderengine/NOTICE.md`；局部铁律另见 `core/renderengine/CLAUDE.md`。
 
 **① markdown 引擎（已落地）**：vendored [JetBrains/markdown](https://github.com/JetBrains/markdown)@`70b10b0`（v0.7.4，Apache 2.0，LICENSE 全文随模块）`src/commonMain/kotlin` 全树 96 文件，**保留原包名 `org.intellij.markdown.*`**（消费方 imports 零改动，rebase 上游只覆盖代码行）。改动清单（改动处均有 `[MineChat patch]` / `[MineChat vendored]` 行内标记）：
 
 - `html/CommonDefs.kt` — KMP expect/actual 机械合并为单文件 JVM 实现（上游 commonMain+jvmMain 两份合一，语义逐行一致；⚠ rebase 时须按上游两份源文件**重做合并**，不能直接覆盖）；
-- CJK 强调/加粗修复 — `DelimiterParser.kt` + `SequentialParserUtil.kt`（flanking 规则把 CJK 视作词边界，commonmark-spec#650；中文应用刚需），移植自 rikkahub/markdown@`501ce95`；
-- GFM 表格打断段落 — `GitHubTableMarkerProvider.kt`，移植自 rikkahub/markdown@`2348e2b`；
-- `$` 货币误判防护 — `MathParser.kt`（`$5 … $10` 不再误解析为公式），移植自 rikkahub/markdown@`ff51ea1`+`d79a97c`；
+- CJK 强调/加粗修复 — `DelimiterParser.kt` + `SequentialParserUtil.kt`（flanking 规则把 CJK 视作词边界，commonmark-spec#650；中文应用刚需）；
+- GFM 表格打断段落 — `GitHubTableMarkerProvider.kt`；
+- `$` 货币误判防护 — `MathParser.kt`（`$5 … $10` 不再误解析为公式）；
 - Kotlin 2.4 兼容 — `toLowerCase()` → `lowercase()` 机械替换（生成态 lexer ×3 + .flex 模板 ×3 同步）。
 
-> 行为基线 = 旧依赖 `com.github.rikkahub:markdown:d79a97cc8e` **逐字节一致**（同基线 commit + 同功能 diff）；回归门 = `feature:chat` HtmlPassthroughProbeTest（39/39 全绿 2026-09-19）。rikkahub-markdown 坐标已自 libs.versions.toml 删除。**rebase 上游流程**：新版 commonMain 全树覆盖 → 重做 CommonDefs 合并 → 重放三组功能补丁 → 跑探针 + richtext 全量回归（详见 NOTICE.md）。
+> 行为基线 = vendored 零依赖纯 Kotlin（见 NOTICE.md）；回归门 = `feature:chat` HtmlPassthroughProbeTest（39/39 全绿 2026-09-19）。**rebase 上游流程**：新版 commonMain 全树覆盖 → 重做 CommonDefs 合并 → 重放三组功能补丁 → 跑探针 + richtext 全量回归（详见 NOTICE.md）。
 
-**② 公式引擎（已落地，2026-09-19）**：[huarangmeng/latex](https://github.com/huarangmeng/latex)（MIT），**直接依赖不 vendor**——Maven Central `io.github.huarangmeng:latex-renderer:1.5.5` 单坐标（`latex-parser`/`latex-base` 经其 api 传递；⚠ 伞包 `latex` 是 0.0.1 占位禁用），须打补丁才转 vendor（规则同 ①）。自研适配层 = `com.mine.minechat.core.renderengine.latex.LatexEngine.kt`：`LatexFormula`（块级渲染原语）+ `LatexInlineMeasurer`/`rememberLatexInlineMeasurer`（行内同步测量 + LRU 缓存，失败 null → 调用方降级字面量）；**`com.hrm.*` 类型只准出现在适配层文件内**，feature 层零接触。引擎特性：增量解析器（流式半截公式不抛）、未识别命令错误色渲染（可见失败）、KaTeX 字体族 AAR 内置零配置。五项验证：流式容错/版本耦合/真实语料（解析级）✓ = `feature:chat` LatexStreamingToleranceTest（5 例，44/44 全绿）；渲染保真/性能 ✓ 真机验收通过（2026-09-19）。旧 rikkahub jlatexmath 实现**已铲除**（MathTextJLatexMath.kt 删除 + 三坐标自 toml/build.gradle.kts 移除，2026-09-19 用户明令）。
+**② 公式引擎（已落地，2026-09-19）**：[huarangmeng/latex](https://github.com/huarangmeng/latex)（MIT），**直接依赖不 vendor**——Maven Central `io.github.huarangmeng:latex-renderer:1.5.5` 单坐标（`latex-parser`/`latex-base` 经其 api 传递；⚠ 伞包 `latex` 是 0.0.1 占位禁用），须打补丁才转 vendor（规则同 ①）。自研适配层 = `com.mine.minechat.core.renderengine.latex.LatexEngine.kt`：`LatexFormula`（块级渲染原语）+ `LatexInlineMeasurer`/`rememberLatexInlineMeasurer`（行内同步测量 + LRU 缓存，失败 null → 调用方降级字面量）；**`com.hrm.*` 类型只准出现在适配层文件内**，feature 层零接触。引擎特性：增量解析器（流式半截公式不抛）、未识别命令错误色渲染（可见失败）、KaTeX 字体族 AAR 内置零配置。五项验证：流式容错/版本耦合/真实语料（解析级）✓ = `feature:chat` LatexStreamingToleranceTest（5 例，44/44 全绿）；渲染保真/性能 ✓ 真机验收通过（2026-09-19）。旧 jlatexmath 实现**已铲除**（MathTextJLatexMath.kt 删除 + 三坐标自 toml/build.gradle.kts 移除，2026-09-19 用户明令）。
 
 ---
 

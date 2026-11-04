@@ -29,7 +29,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * [GreetingSeeder] 懒播种域规则契约（对齐 MR 语义）：
+ * [GreetingSeeder] 懒播种域规则契约：
  *  - 候选裁决：主开场白空 → **整组不播**（备用非空也不播）；无候选不取档案（零 DataStore 读）；
  *  - 宏解析：{{user}} ← 档案名；逐条独立（条内 setvar 不跨条污染）；
  *  - 落库守卫（铁律「只影响新建会话」）：旧会话拒播不触发 seedGreeting；守卫**先于**错配重解析；

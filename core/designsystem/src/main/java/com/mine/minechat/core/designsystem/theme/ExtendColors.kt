@@ -5,7 +5,7 @@ import androidx.compose.ui.graphics.Color
 /**
  * 扩展色板：Material3 色槽之外的「语义色」，专供聊天气泡、代码高亮、标签等需要
  * 多档明暗同色相的场景（红/橙/绿/蓝/灰 × 10 档 = 50 色，明暗各一套）。
- * 与 MR 同款色值，走 [LocalExtendColors]，读取 `MaterialTheme.extendColors.*`。
+ * 走 [LocalExtendColors]，读取 `MaterialTheme.extendColors.*`。
  */
 data class ExtendColors(
     val red1: Color, val red2: Color, val red3: Color, val red4: Color, val red5: Color,

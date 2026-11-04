@@ -99,7 +99,7 @@ class WorldBookViewModelTest {
         var createdId = ""
         vm.onCreate("   ", onCreated = { createdId = it })
         val saved = repo.upserts.single()
-        assertEquals("新建世界书", saved.name, "空白名 trim 后回落「新建世界书」（对齐 MR）")
+        assertEquals("新建世界书", saved.name, "空白名 trim 后回落「新建世界书」")
         assertTrue(saved.entries.isEmpty(), "新建书零条目")
         assertEquals(createdId, saved.id, "落库 id 与 onCreated 回传一致（供导航跳详情）")
         assertTrue(createdId.isNotBlank(), "新行铸新 id 而非复用调用方值")

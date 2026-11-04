@@ -27,7 +27,7 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
 /**
  * 底部悬浮「创建」工具条：圆角胶囊按钮（图标 + 文字）。
- * 对标 MR `BottomCreateToolbar`——列表滚到顶时 [expanded]=true 展开文字，
+ * 列表滚到顶时 [expanded]=true 展开文字，
  * 滚离顶部收起为纯图标胶囊；供世界书详情 / 预设详情等「条目级」页面复用
  * （两次法则 → 上提公共组件），尺寸统一取 `Dimens.createToolbar*`。
  */

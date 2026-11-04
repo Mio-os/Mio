@@ -34,8 +34,7 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
 /**
- * 编辑表单三件套（对齐 MR EntryLineField/EntryToggle/EntryDropdown 与
- * RegexTextField/RegexToggleField/RegexDropdownField 的同款实现）：
+ * 编辑表单三件套：
  * 世界书条目 / 预设条目 / 正则脚本编辑器共用（两次法则 → 上提公共组件）。
  * 配色统一走 [editorFieldColors] / [editorSwitchColors]，尺寸走 `Dimens.editorField*`；
  * 多行分支（minLines>1）委托 [CursorFollowTextField] 标准框（光标跟随 + 限高内滚）。
@@ -47,7 +46,7 @@ private const val EditorFieldMaxLines = 12
 /** 输入框统一配色：透明容器 + 描边/聚焦 label/光标 = primary、失焦/失能描边 = outline
  *  （**真·对齐 M3 OutlinedTextField 出厂默认**——旧实现失焦描边误用 outlineVariant 浅一档，
  *  Claude 主题下 E5E1D6 与弹窗底 EDEAE0 明度差 ~3% 描边近乎隐形（暗色 3A372F vs 343230 同色），
- * 修正归 `outline` 槽 = rikkahub 全线裸出厂同款；失焦 label/占位仍留编辑器灰系，
+ * 修正归 `outline` 槽 = M3 出厂默认；失焦 label/占位仍留编辑器灰系，
  *  错误态槽位未覆写 = M3 默认 error 红）。 */
 @Composable
 fun editorFieldColors() = OutlinedTextFieldDefaults.colors(
@@ -70,7 +69,7 @@ fun editorFieldColors() = OutlinedTextFieldDefaults.colors(
 /**
  * 开关统一配色：全 App 一个风格 = Material3 默认（开 = primary 轨道 + onPrimary 滑块，
  * 关 = 中性轨道），与设置页等无参 Switch 完全同款；开/关有明确颜色区分，
- * 不学 MR 的单色描边风格（编辑器语境开关曾照搬 MR，ON 态发白无区分，已纠正）。
+ * 编辑器语境开关曾用单色描边风格（ON 态发白无区分，已纠正）。
  */
 @Composable
 fun editorSwitchColors() = SwitchDefaults.colors()

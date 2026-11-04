@@ -15,8 +15,8 @@ import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * 预设详情页：「条目 / 模板 / 参数 / 配置」四页签（对齐 MR PresetDetailScreen，
- * 配置页签为产品裁剪版：仅预设正则脚本入口 + 压缩系统消息）。骨架已拆
+ * 预设详情页：「条目 / 模板 / 参数 / 配置」四页签
+ * （配置页签为产品裁剪版：仅预设正则脚本入口 + 压缩系统消息）。骨架已拆
  * [PresetDetailContent]（守 200 行软上限），本文件只持注入 / 冲刷时机 / 页签选中态。
  * 全部改动驻内存草稿，无保存按钮——任何离开路径（系统返回 / 顶栏返回 /
  * 进条目编辑 / 进预设正则页）前统一冲刷落库（saveIfDirty，dirty 判断在 VM 内）。

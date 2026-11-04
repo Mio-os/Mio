@@ -6,7 +6,7 @@ package com.mine.minechat.core.model
  */
 sealed interface ChatMessagePart {
 
-    /** 思考内容块：渲染为可折叠的「思考容器」。[createdAt]/[finishedAt] 记录该段思考的起止（对齐 MR Reasoning），
+    /** 思考内容块：渲染为可折叠的「思考容器」。[createdAt]/[finishedAt] 记录该段思考的起止，
      *  [finishedAt] == null 表示仍在思考（生成中）。唯一来源 = 上游原生思考字段（[ChatStreamEvent.ThinkingDelta]）。
      *
      * [signature] = **Claude 加密签名**：Claude 硬要求历史 thinking 块

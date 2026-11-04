@@ -149,7 +149,7 @@ class PresetDetailViewModelTest {
         assertEquals("target", entries[0].identifier, "挂载条目移到 entries[0]（归一后挂载区头部）")
         assertEquals(listOf("target", "m0", "m1", "u0"), entries.map { it.identifier }, "原挂载区整体后移一位，未挂载区仍殿后")
         assertTrue(entries[0].mounted, "挂载 = mounted=true")
-        assertFalse(entries[0].enabled, "挂载即停用（对齐 MR mountEntry）")
+        assertFalse(entries[0].enabled, "挂载即停用")
         assertEquals(List(entries.size) { it }, entries.map { it.entryIndex }, "entryIndex 归一 0..n-1")
         assertTrue(state.dirty, "内存改动即置脏")
     }

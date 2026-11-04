@@ -38,7 +38,7 @@ internal class ChatGenerationLauncher(
     private val onGoalCheck: ((String) -> Unit)? = null,
 ) {
 
-    /** 生成 Job 表（键 = 令牌）：**支持跨会话并发**（对齐 MR，多个会话可同时生成）；「停止」只取消当前显示会话那条。 */
+    /** 生成 Job 表（键 = 令牌）：**支持跨会话并发**（多个会话可同时生成）；「停止」只取消当前显示会话那条。 */
     private val jobs = mutableMapOf<String, Job>()
     /** 令牌 → 内核 runId（取消要走内核，不能只 cancel 等待协程）。 */
     private val runs = mutableMapOf<String, RunId>()

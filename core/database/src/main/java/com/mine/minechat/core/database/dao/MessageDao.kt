@@ -99,7 +99,7 @@ interface MessageDao {
      *
      * ⚠ `role` 过滤值**不再在 SQL 里写字面量**：改由调用侧传 [userRole]，
      * 实参是 `ChatRole.User.name`。原先 SQL 内写死 `'User'`，它与枚举名的一致性只靠 KDoc 维系 ——
-     * 而 `core:database` 不依赖 `core:model`、SQL 内无法引用枚举，写错（如照抄 MR 的小写 `'user'`）会
+     * 而 `core:database` 不依赖 `core:model`、SQL 内无法引用枚举，写错（如写成小写 `'user'`）会
      * **恒返回 0 行且不报错**（静默错数，编译期查不出：Room 只校验列/表名，不校验字面量的值）。
      * 改为绑定参数后，枚举名即**唯一权威源**，改枚举名会在这里直接编译/求值失配，不再有哑巴错误面。
      * 口径论证见 `design/功能/主页统计/方案.md` §4.2 / §9.1。

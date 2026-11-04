@@ -112,7 +112,7 @@ internal fun AttachSheetMain(
     }
 }
 
-/** 附件按钮：上方图标方框 + 下方文字，对齐 MR 的 BigIconTextButton。 */
+/** 附件按钮：上方图标方框 + 下方文字。 */
 @Composable
 private fun AttachButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     Column(

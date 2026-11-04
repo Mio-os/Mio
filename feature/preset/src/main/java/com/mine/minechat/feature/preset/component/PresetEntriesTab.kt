@@ -37,7 +37,7 @@ private const val KeyEmptyHint = "hint_empty"
  * ③ [listState] 由宿主持有——顶栏「+」点击后 animateScrollToItem(挂载组头(0) + 旧挂载数)，
  * 新卡恰落挂载区末尾（原悬浮按钮同款滚动定位逻辑平移，偏移自 +2 改 +1——名称头退役）。
  * 拖拽 onMove 用 key → identifier 解析挂载区相对下标——列表含组头/空提示等非条目项，
- * from.index 带组头偏移不可直接用（对齐 MR 的 key 解析法）。
+ * from.index 带组头偏移不可直接用（须自行解析 key）。
  */
 @Composable
 internal fun PresetEntriesTab(

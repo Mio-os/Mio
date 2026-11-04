@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import com.mine.minechat.core.designsystem.theme.Dimens
 
-// 聊天·工具（扳手），描边风格（对齐 MR 工具步骤图标；骨架期统一用此扳手占位）
+// 聊天·工具（扳手），描边风格（骨架期统一用此扳手占位）
 internal val Ic_Chat_Tool: ImageVector by lazy {
     ImageVector.Builder(
         name = "Ic_Chat_Tool",

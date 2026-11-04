@@ -15,7 +15,7 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.Assistant
 
 /**
- * 助手聊天背景（复刻 MR）：始终铺一层 [MaterialTheme.colorScheme.background] 兜底，
+ * 助手聊天背景：始终铺一层 [MaterialTheme.colorScheme.background] 兜底，
  * 之上按优先级渲染「渐变背景」或「背景图 + 渐变遮罩」；无背景时退回纯色底。
  * 该层即是毛玻璃的 hazeSource：模糊纯色 = 不可见，模糊渐变/背景图才出「毛」。
  */

@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import com.mine.minechat.core.designsystem.theme.Dimens
 
-// 世界书（摊开的书：左右两页 + 中缝）：描边风格，对标 MR 设置页 Book03
+// 世界书（摊开的书：左右两页 + 中缝）：描边风格
 internal val Ic_Settings_WorldBook: ImageVector by lazy {
     ImageVector.Builder(
         name = "Ic_Settings_WorldBook",

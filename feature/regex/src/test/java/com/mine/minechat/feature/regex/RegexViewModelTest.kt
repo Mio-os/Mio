@@ -118,7 +118,7 @@ class RegexViewModelTest {
         var groupCreatedId = ""
         groupVm.onCreate("  ") { groupCreatedId = it }
         val inGroup = repo.upserts.single()
-        assertEquals("新建脚本", inGroup.name, "空白名回落默认名（对齐 MR）")
+        assertEquals("新建脚本", inGroup.name, "空白名回落默认名")
         assertEquals(RegexScope.GLOBAL, inGroup.scope, "组详情入口建的仍是全局脚本")
         assertEquals("g9", inGroup.groupId)
         assertNull(inGroup.ownerAssistantId)

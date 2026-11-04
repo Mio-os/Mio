@@ -8,7 +8,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.unit.Velocity
 
 /**
- * **空回弹工厂**：把 overscroll 彻底关成「硬边界」（用户令「感觉太弹了」，默认关，对齐 rikkahub）。
+ * **空回弹工厂**：把 overscroll 彻底关成「硬边界」（用户令「感觉太弹了」，默认关）。
  *
  * ## 为什么不能用 `LocalOverscrollFactory provides null`
  * Compose Foundation 1.12 的 `ScrollableDefaults.overscrollEffect()` 取值顺序是

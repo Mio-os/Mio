@@ -77,7 +77,7 @@ class RegexViewModel(
         RegexLevel.GROUP, RegexLevel.GLOBAL -> RegexScope.GLOBAL
     }
 
-    /** 新建空脚本落库（名称留空回落「新建脚本」，对齐 MR），onCreated 回传新 id 供进编辑器。 */
+    /** 新建空脚本落库（名称留空回落「新建脚本」），onCreated 回传新 id 供进编辑器。 */
     fun onCreate(name: String, onCreated: (String) -> Unit = {}) = viewModelScope.launch {
         val newId = UUID.randomUUID().toString()
         val own = ownership.value

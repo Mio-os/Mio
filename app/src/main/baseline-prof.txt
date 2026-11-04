@@ -1,4 +1,4 @@
-# MineChat 随包 Baseline Profile（种子版，2026-09-21，对齐 MR 的 app/src/main/baseline-prof.txt 形态）
+# MineChat 随包 Baseline Profile（种子版，2026-09-21）
 #
 # 作用：release 构建时 AGP 把本文件（含通配符规则，经 expandReleaseArtProfileWildcards 展开）
 # 编译成二进制 baseline.prof 打进 APK（assets/dexopt/），配合 profileinstaller 在安装/首跑期
@@ -35,7 +35,7 @@ HSPLcom/mine/minechat/core/domain/prompt/macro/**->**(**)**
 # ---- 设计系统：主题/组件/图标（首帧 UI 树全量经过） ----
 HSPLcom/mine/minechat/core/designsystem/**->**(**)**
 
-# ---- vendored markdown 渲染引擎（气泡富文本热路径，MR 随包 profile 最大块同族） ----
+# ---- vendored markdown 渲染引擎（气泡富文本热路径） ----
 HSPLorg/intellij/markdown/**->**(**)**
 # richtext 管线的 HTML 解析段（jsoup 的 parser/nodes 子树，非全库）
 HSPLorg/jsoup/parser/**->**(**)**

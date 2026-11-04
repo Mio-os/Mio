@@ -5,9 +5,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 
 /**
- * mermaid 主题变量映射（ColorScheme → themeVariables，方案 §3.4「MR 参考权 = 数据处理逻辑 + 配色照搬不猜」：
- * 键集与取色槽位逐条对齐 MR `buildMermaidHtml`——flowchart/sequence/gantt/state 四族变量全覆盖）。
- * 主题底 = [dark] ? "dark" : "default"（MR 同口径）；颜色转 CSS hex（#RRGGBBAA，CSS 8 位 = alpha 在尾）。
+ * mermaid 主题变量映射（ColorScheme → themeVariables，方案 §3.4「配色照搬不猜」：
+ * 键集 33 键与取色槽位钉死——flowchart/sequence/gantt/state 四族变量全覆盖）。
+ * 主题底 = [dark] ? "dark" : "default"；颜色转 CSS hex（#RRGGBBAA，CSS 8 位 = alpha 在尾）。
  * 主题变更经协调器 spec.themeStamp（dark/light）成新代次重渲，本映射只管值不管失效。
  */
 internal object MermaidThemeVariables {
@@ -26,7 +26,7 @@ internal object MermaidThemeVariables {
         val onBackground = colorScheme.onBackground.cssHex()
         val error = colorScheme.error.cssHex()
         val onError = colorScheme.onError.cssHex()
-        // 主/次/三色（MR primaryColor 族）
+        // 主/次/三色
         put("primaryColor", primary)
         put("primaryTextColor", onPrimary)
         put("primaryBorderColor", primary)

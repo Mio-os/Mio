@@ -88,7 +88,7 @@ class ChatViewModel internal constructor(
     /** 有可撤回的插话 = 按钮显示「↓ 取消插话」（现取，消费后自动收回）。 */
     fun canUndoSteer(): Boolean = host.canUndoSteer()
 
-    /** 错误事件总线：生成失败 / 缺模型 / 缺服务商等 → 底部 Snackbar（不进消息气泡，对齐 MR）。 */
+    /** 错误事件总线：生成失败 / 缺模型 / 缺服务商等 → 底部 Snackbar（不进消息气泡）。 */
     val errorEvents: SharedFlow<String> = host.errorEvents
 
     /** 轻提示事件总线：通用「未实现」占位文案 → 底部 Snackbar（长按胶囊已改语音输入，不再走这里）。 */

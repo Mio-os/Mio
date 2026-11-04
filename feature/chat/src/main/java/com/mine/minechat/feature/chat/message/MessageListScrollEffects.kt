@@ -108,7 +108,7 @@ internal fun MessageListScrollEffects(
         }
     }
 
-    // 键盘弹起/收起按高度「增量」补偿滚动（对齐 rikkahub ui/hooks/ImeAutoScroller 同源设计）：贴底时
+    // 键盘弹起/收起按高度「增量」补偿滚动：贴底时
     // 弹起向下滚、收起向上滚相抵，底边始终钉住输入框上方。走 ImeDelta 指令过 Director 闸——脱离阅读
     // 直接丢弃（旧版无条件 scrollBy 读历史时键盘伸缩会硬拽列表，一并根治）
     // ⚠ IME 运动窗：inset 每变一步置 imeMoving

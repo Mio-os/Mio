@@ -1,7 +1,7 @@
 package com.mine.minechat.core.model
 
 /**
- * 模型类型（对齐 MR ModelType，M5 起扩语音两档）。
+ * 模型类型（M5 起扩语音两档）。
  *
  * 类型是「能力」而不是「服务」：同一个 provider（连接+密钥）下可以并存 CHAT / EMBEDDING /
  * RERANK / IMAGE / TTS / ASR 多行；`provider` 表不再按能力分家。

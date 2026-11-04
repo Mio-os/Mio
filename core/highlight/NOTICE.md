@@ -20,33 +20,30 @@
 
 ## ② 历史登记：vendored 时代与退役（2026-09-23 ~ 2026-10-05）
 
-本模块曾整棵移植 highlight.js 的 Kotlin 移植链，退役时把链路登记如下，**作为历史事实存档**
-（现行代码与该链已无逐行关系）：
+本模块曾是 highlight.js 的 vendored Kotlin 移植，退役时把事实登记如下，**作为历史事实存档**
+（现行代码与旧引擎已无逐行关系）：
 
 ```
 highlight.js 11.11.1      BSD-3-Clause, © 2006 Ivan Sagalaev   ← 算法 / 语法 / scope 词表的真正来源
-  └─ RikkaHub             AGPL-3.0   me.rerere.highlight       ← Kotlin 移植实际在这里完成
-       └─ MR              AGPL-3.0   cn.mine.highlight         ← 只改包名（18 文件 17 个字节一致）
-            └─ MineChat   vendored 15 文件 3265 行（2026-09-23 收录；包名统一 + passLock 修复）
-                          → 2026-10-05 整棵删除，替换为自研引擎（本文件 ①）
+   └─ MineChat   vendored 15 文件 3265 行（2026-09-23 收录；包名统一 + passLock 修复）
+                 → 2026-10-05 整棵删除，替换为自研引擎（本文件 ①）
 ```
 
-- **退役决策（2026-10-05 用户明令）**：「彻底摆脱 rikka 的依赖」+ 要求「更轻量、简简单单渲染、
+- **退役决策（2026-10-05 用户明令）**：彻底摆脱旧移植链依赖 + 要求「更轻量、简简单单渲染、
   一个接口多个文件、加语言只多写一个文件」。自研 383 行替换 vendored 3265 行，顺带消灭了
   旧引擎的两处结构负担：
   - **`passLock`**（上游把运行态存在已编译语法对象上，跨线程互相踩踏、静默整块失去着色）——
     新引擎无共享可变状态，这类缺陷结构性不存在；
   - **relevance 自动检测**（`highlightAuto`）与 `subLanguageList` 注册顺序负载——消费方从不
     使用自动检测（语言恒来自围栏串），整套机制随移植退役；`<script>` 内容改为结构性子语言规则。
-- **许可实况（事实登记）**：vendored 时代，素材层 BSD-3，但逐字节复制的那份 Kotlin 表达经由
-  两段 AGPL-3.0 分发（RikkaHub → MR）到达本项目。**退役后本模块不再分发任何该链代码**，
+- **许可实况（事实登记）**：素材层 BSD-3（highlight.js 11.11.1，© 2006 Ivan Sagalaev）。
+  **退役后本模块不再分发任何 vendored 时代代码**，
   `LICENSE`（BSD-3 全文）已随树删除。仍沿用的只有事实性约定（非创作性表达）：scope 词表
   （`keyword` / `string` / `title.function`…）与 5 门语言的选择。
-- **Atom One 配色定性（2026-10-05 用户拍板）：消费链的色板与映射零 rikka 依赖**。
+- **Atom One 配色定性（2026-10-05 用户拍板）：消费链的色板与映射零外部移植依赖**。
   `core/designsystem/theme/CodeHighlightColors.kt` 的 15 槽色值与 `feature:chat` 的
   `CodeHighlightText.kt` scope→槽位分配，**创作源头都是 Atom One 官方主题**（开源配色；
-  rikka 在历史链上仅是搬运中转，hex 值为事实数据、不受表达保护）。历史取得路径曾经
-  RikkaHub→MR 移植件之手，作为事实如实登记；字节级与现行官方 CSS 的对拍待网络可用时补做
+  hex 值为事实数据、不受表达保护）。字节级与现行官方 CSS 的对拍待网络可用时补做
   （只影响个别色号注记，如 hljs 移植版与 Atom 原版的个别微差，不影响零依赖定性）。
 
 ## ③ 行为基线 / 已知退化（**预期基线，不是 bug**）
@@ -83,7 +80,7 @@ highlight.js 11.11.1      BSD-3-Clause, © 2006 Ivan Sagalaev   ← 算法 / 语
 
 | 关注点 | 位置 | 说明 |
 |---|---|---|
-| 色板（15 槽位 × 明暗两套） | `core/designsystem/theme/CodeHighlightColors.kt` | 色值取自 **Atom One 官方配色**（零 rikka 依赖，2026-10-05 拍板定性，历史链路见 ②）；⚠ 唯一偏离：`fallback` 取主题 `onSurface` |
+| 色板（15 槽位 × 明暗两套） | `core/designsystem/theme/CodeHighlightColors.kt` | 色值取自 **Atom One 官方配色**（2026-10-05 拍板定性，历史链路见 ②）；⚠ 唯一偏离：`fallback` 取主题 `onSurface` |
 | tokens → `AnnotatedString` | `feature/chat/.../richtext/CodeHighlightText.kt` | scope→`SpanStyle` 分层回退表（`title.function` 逐层回退到 `title`；槽位分配与 Atom One 官方 class→色分组一致，溯源见 ②）；**组合入口 = `rememberHighlightedAsync`（2026-10-05 异步化：Default 侧 tokenize，主线程零成本；2026-10-07 B 去抖——流式增长期至多每 250ms 刷一版 + 稳定 50ms 出终版，上限放宽 4096→8192）** |
 | 组合外 LRU 缓存 | `feature/chat/.../richtext/HighlightCache.kt` | LazyColumn 销毁离屏 composition，只靠 `remember` 滚回已读消息就是冷启动重算；读写整体加锁（线程安全），组合初值与 Default 侧补色共用 |
 

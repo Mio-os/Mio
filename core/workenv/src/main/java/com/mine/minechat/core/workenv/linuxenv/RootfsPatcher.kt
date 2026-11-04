@@ -3,7 +3,7 @@ package com.mine.minechat.core.workenv.linuxenv
 import java.io.File
 
 /**
- * rootfs 五修（M2方案 §3.3，照 MR RootfsPatcher 语义自写——数据处理逻辑属 MR 参照边界①）：
+ * rootfs 五修（M2方案 §3.3，语义自写）：
  * ① DNS（默认三 nameserver 含 223.5.5.5；已有**非回环**解析器则不动）② hosts v4+v6 localhost 补行
  * ③ hostname ④ locale（`etc/default/locale` LANG=C.UTF-8）⑤ android_gid 组名映射 + tmp/root 目录与权限。
  * **幂等**：安装后与（M2 起）每次会话启动前各跑一次，重复执行结果逐字节一致。

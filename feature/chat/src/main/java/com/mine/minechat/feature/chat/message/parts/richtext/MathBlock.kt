@@ -13,11 +13,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 
-// 块公式内边距（对齐 MR MathBlock）
+// 块公式内边距
 private val MathBlockPadding = 8.dp
 
 /**
- * 块公式（$$…$$）：居中 + 横向滚动 + 8dp 内边距（对齐 MR MathBlock）。
+ * 块公式（$$…$$）：居中 + 横向滚动 + 8dp 内边距。
  * 超宽公式（长矩阵/连等式）横向滑动，不撑破气泡。
  */
 @Composable

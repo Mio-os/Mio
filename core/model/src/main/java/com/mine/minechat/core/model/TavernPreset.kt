@@ -106,7 +106,7 @@ data class PresetModelParams(
     @SerialName("send_if_empty") val sendIfEmptyPrompt: String? = null,
 ) {
     companion object {
-        // ── ST 默认模板/提示词（对齐 MR PresetModelParams companion 与 ST 源码缺省）──
+        // ── ST 默认模板/提示词（对齐 ST 源码缺省）──
         const val DEFAULT_WI_FORMAT = "{0}"
         const val DEFAULT_DESCRIPTION_FORMAT = "{{description}}"
         const val DEFAULT_PERSONA_FORMAT = "{{persona}}"

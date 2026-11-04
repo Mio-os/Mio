@@ -29,7 +29,7 @@ import kotlinx.coroutines.launch
 
 /**
  * 条目卡片：左滑露出「取消 / 删除」两个操作（删除为危险色）。
- * 对标 MR 的 SwipeToDismissBox 包装（ScriptCard / PresetEntryCard），
+ * SwipeToDismissBox 包装（ScriptCard / PresetEntryCard 复用），
  * 内部 [content] 是任意气泡（OutlinedCard / Card 等），左滑背景由本组件提供。
  * 公共组件（ui/component），供模型 / 正则脚本 / 预设条目等「条目级」列表复用。
  */

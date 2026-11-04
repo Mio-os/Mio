@@ -21,7 +21,7 @@ private const val ParamStepTicksThreshold = 5 // tick * 5 / 100f = 每档 0.05
 
 /**
  * 「模型设置」分区：
- * 聊天模型（对齐 MR 基础设定聊天模型块：左上标题 + 下方描述 + 宽胶囊；点击复用聊天页 ModelSelectSheet）
+ * 聊天模型（左上标题 + 下方描述 + 宽胶囊；点击复用聊天页 ModelSelectSheet）
  * + 压缩模型（上下文压缩用哪个模型，见 `design/功能/上下文压缩/方案.md` §3.3）。
  * [modelName] / [compressModelName] 由调用方解析（null → 胶囊显示占位）。
  */

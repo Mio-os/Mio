@@ -24,7 +24,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * 动态网格渐变背景（复刻 MR）：基础色 + 3 个沿近圆轨道漂移的径向光斑，明暗由主题背景 luminance 判断。
+ * 动态网格渐变背景：基础色 + 3 个沿近圆轨道漂移的径向光斑，明暗由主题背景 luminance 判断。
  * 供 [AssistantBackground] 在助手开启「渐变背景」时使用。
  */
 @Composable
