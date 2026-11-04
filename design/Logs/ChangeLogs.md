@@ -1,3 +1,10 @@
+## 2026-11-04 · #67 方案修订：准入上收全局，助手/会话零工具配置（用户拍板）
+
+- **触发**：用户拍板分层明确化——① 助手不再承载工具配置（「只是默认继承」），本地工具与 MCP 从助手中抽离；② Tool 收敛为一个池子，准入由池子（全局工具页开关）决定：MCP 开关=进不进池子（开=可搜可调），助手/会话不再暴露 MCP 开关，只暴露本地内置几件常驻 + search。
+- **改了什么**（仅方案/台账，零代码）：`功能/工具按需暴露/方案.md` 就地修订块——D1 准入轴上收全局（`Assistant/SessionConfig` 四工具字段退役、resolveLocalTools/resolveMcpTools 拆除、AgentToolScope 取消〔准池=全局状态，无需 per-run 上下文〕、本地组新增「入池」开关默认全开）；D3 整条退役（无「新建助手默认全勾」可言）；§3 实施设计整体替换（新增 SearchToolsTool 全局准池版 + dispatcher 全局准入闸 + 退役面清单）。分家台账 T1.2/T1.6 随改，全局 #67 与 FILETREE 行同步。
+- **影响什么逻辑**：暂无（零代码）。修订后模型比原稿更简：MCP 准入零施工（server.enabled 现状 fail-closed 语义直接沿用）；换走的是 per-助手/会话准入粒度（知情项：按助手禁工具做不到，例外轴留 M2）。助手其余配置轴（model/绑定/注入模式）去配置化不在 #67 范围。
+- **连带更新**：`design/docs/待办清单.md`（#67 条目重写）、`design/filetree/FILETREE.md`、本目录 `待办清单.md`（T1.x 修订）。
+
 ## 2026-11-04 · 新功能立项：工具按需暴露（池子/常驻/搜索器）——方案成稿，零代码改动
 
 - **触发**：用户连三轮收敛设计——①问「未暴露但被搜索到的工具能否正常调用」（核实：能，暴露与执行本就两层）；②提供业界四实现清单并令上网核验（Anthropic tool_search_*/defer_loading、OpenAI tool_search、LangChain ProviderToolSearchMiddleware、Pydantic DeferredLoadingToolset 全部实存，另核出 Anthropic mid-conversation tool changes；三处修正已回告）；③拍板方向：「云端默认隐蔽默认接入、本地只暴露几件简单工具 + search 工具，本地与 MCP 同一个池子」。
