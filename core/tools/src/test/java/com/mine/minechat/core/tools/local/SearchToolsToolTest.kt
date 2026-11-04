@@ -102,7 +102,8 @@ class SearchToolsToolTest {
         val (tool, registry) = searchTool(catalog)
         withContext(AgentSessionContext("s1", "r1")) {
             val result = tool.invoke(query("search"))
-            assertTrue(result.text.contains("已加入可用工具"), "结果文本告知模型本轮起可调")
+            assertTrue(result.text.contains("已加入本会话可用工具列表"), "结果文本告知模型下一步可调")
+            assertFalse(result.text.contains("参数 schema"), "瘦身契约：激活制下声明是唯一权威通道，结果文本不带 schema（双份冗余）")
         }
         assertEquals(setOf("moegirl_search"), registry.revealed("s1"), "命中件按会话记入激活集")
     }

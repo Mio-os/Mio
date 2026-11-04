@@ -23,9 +23,10 @@ import kotlinx.serialization.json.put
 
 /**
  * `search_tools`（#67 工具按需暴露·揭示通道）：搜**池子**——本地工具 100% 入池（全部可搜）+ enabled
- * MCP server 的工具；返回 name/组/描述/参数 schema，并把命中记入 [ToolRevealRegistry]
+ * MCP server 的工具；返回 **name/组/描述（瘦身版，不带 schema——激活制下声明是唯一权威通道，
+ * 双份 schema 纯冗余，5 件命中约 2K → 300 token）**，并把命中记入 [ToolRevealRegistry]
  * （**激活制，D4 修订口**：function calling 的硬边界 = 可调用 ⇔ 在请求声明里——命中件下一轮起
- * 由 resolveTurn 并进 tools 数组被正式声明，模型才能带参调用；把 schema 当文本回给模型不够）。
+ * 由 resolveTurn 并进 tools 数组被正式声明，模型对着声明里的 schema 发起调用）。
  *
  * - 会话键 = [AgentSessionContext.sessionId]（三条生成路径都已包裹；无上下文〔测试/直调〕只回结果不记激活）。
  * - 与请求组装同判（`poolTools(enabledServers)`）——拨 server 开关下一步生效。
@@ -45,8 +46,8 @@ class SearchToolsTool(
     override val definition: ToolDefinition = ToolDefinition(
         name = SEARCH_TOOL_NAME,
         description = "搜索当前可用的隐藏工具。当现有工具无法完成任务时，先用本工具按关键词搜索" +
-            "（如「记忆」「定时」「萌娘」「webhook」），从结果中挑选合适的工具，" +
-            "按其名称与参数 schema 直接发起工具调用。",
+            "（如「记忆」「定时」「萌娘」「webhook」），命中的工具会自动加入本会话可用工具列表，" +
+            "下一步即可发起调用。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put("properties", buildJsonObject {
@@ -113,8 +114,7 @@ class SearchToolsTool(
             buildString {
                 append("· ${def.name}（组：${def.group}）\n")
                 append("  $desc\n")
-                append("  参数 schema：${def.inputSchema}\n")
-                append("  本轮起已加入可用工具列表，可直接以上述名称与 schema 发起调用。")
+                append("  已加入本会话可用工具列表，下一步即可发起调用（参数以其工具定义为准）。")
             }
         }
         return ToolResultContent("搜索「$query」命中 ${hits.size} 件：\n\n$text")

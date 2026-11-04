@@ -1,3 +1,10 @@
+## 2026-11-04 · #67 搜索结果瘦身：去双份 schema（激活制下声明是唯一权威通道）
+
+- **触发**：真机三验确认激活制链路通（搜 → 下一轮声明 → 调用成功）后用户指出：搜索结果文本带完整 inputSchema + 下一轮 tools 数组声明同一份 = **同一 schema 双份**，历史里多 ~1-2K token/次。
+- **改了什么**：`SearchToolsTool` 结果文本去「参数 schema」行（只留 name/组/描述 + 「已加入本会话可用工具列表，下一步即可发起调用（参数以其工具定义为准）」）；工具 description 同步（不再承诺回 schema）；补瘦身契约断言（结果不含「参数 schema」字样）。撤 resolveTurn 端高频取证探针（每轮一行噪声；搜索写入端低频探针留观至验收完）。
+- **影响什么逻辑**：命中 5 件约 2K → 300 token，双份变单份，零信息损失（模型发起调用前声明里必有权威 schema）；激活保持会话级（用户确认语义：跨轮跨 run、防历史回放被拒 + 免重复搜索税，Claude Code「保持到压缩」同款）。
+- **验证**：`core:tools` 单测（新增瘦身断言）+ 编译 + lineGate 绿；`assembleRelease` 出包 `minechat-release-20261104-15-58.apk`（装机时设备掉线，待手动装）。
+
 ## 2026-11-04 · #67 激活制（D4 修订口兑现）：搜索命中 → 下一轮声明进 tools，治「搜到调不动」
 
 - **触发**：真机二验实报——search_tools 能搜到隐藏工具，但被隐藏工具无法正常调用。定因（对照全行业核实）：function calling 硬边界 = **可调用 ⇔ 出现在请求的 tools 声明里**；只把 schema 当文本回给模型不够（Anthropic 服务端展开 tool_reference / OpenAI tool_search_output 注入 definition / Pydantic with_definitions / everruns reveal set 恢复 registered schema——无一例外）。Gemini 无原生机制（googleapis/python-genai #2185 仍是 feature request）。

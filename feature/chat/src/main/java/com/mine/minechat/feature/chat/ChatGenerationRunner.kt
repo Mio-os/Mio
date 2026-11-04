@@ -32,7 +32,6 @@ import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.model.ToolCall
 import com.mine.minechat.core.model.ToolDefinition
-import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.core.session.SessionRecorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -139,10 +138,6 @@ internal class ChatGenerationRunner(
                 val override = overrides[tool.definition.name]
                 if (override == null) tool.definition else tool.definition.copy(description = override)
             }
-            MineLog.w(
-                "ToolReveal",
-                "resolveTurn sid=${revealSid.orEmpty()} 激活=${revealed.size}件${revealed.take(8)} → 本次声明 tools=${tools.map { it.name }.take(12)}",
-            )
             ChatAgentPorts.ResolvedTurn(lastGoodModel, lastGoodProvider, config, tools)
         }
         val parts = mutableListOf<ChatMessagePart>()
