@@ -50,15 +50,19 @@ class ToolExposureTest {
     }
 
     @Test
-    fun `MCP 工具永不常驻`() {
-        val pool = listOf(FakeTool("m_tool", "srv-1", ToolSource.MCP))
-        assertTrue(residentTools(pool, listOf("srv-1")).isEmpty(), "MCP 准入=server.enabled 只管入池；常驻面无 MCP")
+    fun `揭示通道恒驻——空勾选也有 search_tools`() {
+        val pool = listOf(
+            FakeTool(SEARCH_TOOL_NAME, SEARCH_TOOL_ID),
+            FakeTool("moegirl_search", "moegirl"),
+        )
+        val resident = residentTools(pool, emptyList())
+        assertEquals(listOf(SEARCH_TOOL_NAME), resident.map { it.definition.name }, "纯聊天档仍恒发搜索器（揭示通道）")
     }
 
     @Test
-    fun `空勾选等于纯聊天`() {
-        val pool = listOf(FakeTool("a", "ga"))
-        assertTrue(residentTools(pool, emptyList()).isEmpty(), "全不勾 = 请求不带 tools")
+    fun `MCP 工具永不常驻`() {
+        val pool = listOf(FakeTool("m_tool", "srv-1", ToolSource.MCP))
+        assertTrue(residentTools(pool, listOf("srv-1")).isEmpty(), "MCP 准入=server.enabled 只管入池；常驻面无 MCP")
     }
 
     // ---- poolTools ----

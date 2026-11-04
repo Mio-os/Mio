@@ -553,7 +553,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── McpServerToolsContent.kt · 工具页（按连接状态提示 + 每工具一张 `ToolDescriptionCard`〔可编辑「给模型的描述」CursorFollowTextField 3~6 行；同页同因不从 CardGroup.supporting 走〕）
 │           │   │   ├── ToolDescriptionCard.kt · 工具页「标题 + 长文本编辑」公共卡（本地工具详情 / MCP 工具清单 / Hanime Cookie 三处共用）：Card { Column { 标题; 可选说明; CursorFollowTextField } }；硬约束：多行可编辑框不许进 CardGroup supporting 槽
 │           │   │   ├── KnowledgeBindDialog.kt · 助手绑定知识库弹窗（单选列表：首项「不绑定」="" 软引用解绑 + 每库一项；候选行 = 公共 EntityOptionRow；选中即换绑落库收弹窗）
-│           │   │   ├── SearchToolsSection.kt · 「搜索」分区（萌娘百科/Hanime1/网页抓取三组开关；#67：勾选语义 = 常驻——助手页喂出厂值、会话页喂本会话快照）
+│           │   │   ├── SearchToolsSection.kt · 「搜索」分区：**工具搜索恒亮说明行（#67：揭示通道恒驻不设开关）** + 萌娘百科/Hanime1/网页抓取三组开关（勾选语义 = 常驻——助手页喂出厂值、会话页喂本会话快照）
 │           │   │   ├── WorkEnvToolsSection.kt · 「工作环境」分区（组开关 + 绑定工作环境弹窗入口；勾选 = 常驻）
 │           │   │   ├── MemoryToolsSection.kt · 「记忆」分区（memory 组开关；勾选 = 常驻）
 │           │   │   ├── AgentToolsSection.kt · 「Agent」分区（agent/goal/todo/schedule 四组开关；勾选 = 常驻）
@@ -1030,7 +1030,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── SubagentLiveBus.kt · 子代理实时总线（真会话化 2026-10-22；修一/修三同日扩容）：live 按 subagentId 分槽（parts 步边界快照 + reasoning/text 增量缓冲 + **reasoningStartedAt 段起点**〔计时行〕+ **runningTool 执行中工具行**〔pushRunningTool：起跑 running / 结果原位转完成；步边界由快照接管〕）+ runningIds 运行集（面板状态行；手动续聊不占派发并发）；单测 SubagentLiveBusTest 4 例
 │   │   │   │   ├── AgentEventBus.kt · 后台事件总线（T6 事件喂回，进程级 SharedFlow）：后台作业/子代理收尾投事件（T1.6 增 `source=BACKGROUND|SUBAGENT`，决定 kernel 的 RunSource），消费方 AgentEventWiring 合并后交内核；容量满静默丢（事件不是真相，面板/文件仍是）
 │   │   │   │   └── ToolGroups.kt   · 本地工具组 id 常量（KNOWLEDGE_TOOL_ID="knowledge" + WORKENV_TOOL_ID="workenv" + IMAGE_TOOL_ID="image" + MEMORY_TOOL_ID="memory" + AGENT_TOOL_ID="agent"〔子代理 agent_run，D14〕+ **TODO_TOOL_ID="todo"〔任务清单 todo_write，T2〕**，ToolDefinition.group/Assistant.localTools 共用语义；放 domain 因 feature:tools / feature:memory 分区页不能依赖实现模块 core:knowledge / core:workenv / core:tools / core:memory；显示名「RAG 搜索」「工作环境」「图片生成」「记忆」「子代理」是 UI 文案；workenv 八件套工具名全前缀 workenv_、记忆四件全前缀 memory_，防 bindingTools distinctBy(name) 吞撞名）
-│   │   │   │   ├── ToolExposure.kt · #67 常量/纯函数面（终版）：SEARCH_TOOL_NAME/SEARCH_TOOL_ID + residentTools（组级常驻——本地工具按助手/会话勾选组进上下文，MCP 不常驻；空勾选 = 纯聊天）
+│   │   │   │   ├── ToolExposure.kt · #67 常量/纯函数面：SEARCH_TOOL_NAME/SEARCH_TOOL_ID + residentTools（组级常驻——本地按助手/会话勾选组进上下文 + **search 组恒并入**〔揭示通道 = 第 7 件必要工具，不设开关〕；MCP 不常驻；空勾选仍恒发搜索器）
 │   │   │   ├── task/               · 任务基建（非聊天任务：模型解析 + 定义 + 压缩引擎；纯 JVM，零 Room/Context）
 │   │   │   │   ├── TaskModelResolver.kt · 任务级模型取值唯一入口（object）：compressModelId(assistant, globalDefault) = assistant.compressModelId.ifBlank { globalDefault }；chatWindowTokens(model) = **压缩分母**（★ 铁律：一切调用点走本入口，禁止直读 assistant.compressModelId / 就地映射 modelId→窗口）：模型存在且手填正数取用户值、未手填回落 `DEFAULT_CONTEXT_TOKENS` 262000、模型行不存在为 0（仅此时压缩不可用；手动自动都拦），不回落聊天模型；详见 design/docs/上下文压缩实现.md
 │   │   │   │   ├── TaskDefinitions.kt · 任务内置常量一处收口：任务 id compress_history + 压缩提示词模板（[system]+[user: 历史文本]；⚠ 占位符只有 {{target_tokens}}/{{locale}} 与 {{user}}/{{char}}，不得含 {{history}} 字面量——它属 user 消息、不是模板）+ **FUSION_PROMPT_TEMPLATE**（多块融合模板，T3：六要素 + 去重合并 + 冲突以更晚为准 + 关键事实原样保留；占位符 target_tokens/locale 字面替换、不跑宏）+ SUMMARY_TARGET_TOKENS 出厂缺省（生效值经 CompressionPlanner 解析）+ 分块 256/下限 200/并发 4/超时 60s

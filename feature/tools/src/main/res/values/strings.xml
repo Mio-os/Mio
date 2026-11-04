@@ -26,6 +26,7 @@
     <string name="tools_local_settings">设置</string>
     <string name="tools_local_group_search">工具搜索</string>
     <string name="tools_local_group_search_desc">搜索池内工具并按需揭示</string>
+    <string name="tools_local_group_search_builtin">内置揭示通道：始终随请求下发，未勾选的工具靠它搜索后直接调用</string>
 
     <!-- 工具按需暴露（#67）：池子管理开关（组级入池 + 工具级常驻） -->
     <string name="tools_pool_switch">入池</string>

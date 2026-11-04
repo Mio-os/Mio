@@ -20,6 +20,11 @@ const val SEARCH_TOOL_ID = "search"
  * 常驻解析（组级）：池内**本地**工具按勾选组进上下文；MCP 工具不常驻（准入 = server.enabled，
  * 全部靠 `search_tools` 揭示后直接调）。[residentGroups] = 助手/会话勾选的本地工具组 id
  * （解析序见 `resolveLocalTools`：无头 scope > 会话快照 > 助手当前值）。
+ *
+ * **揭示通道恒驻**：[SEARCH_TOOL_ID] 无论勾选与否恒并入（它是第 7 件必要工具——关掉它
+ * 整套按需暴露失效，故不设开关、不在勾选语义管辖；子代理同理恒在场）。
  */
-fun residentTools(pool: List<Tool>, residentGroups: Collection<String>): List<Tool> =
-    pool.filter { it.definition.source == ToolSource.LOCAL && it.definition.group in residentGroups }
+fun residentTools(pool: List<Tool>, residentGroups: Collection<String>): List<Tool> {
+    val groups = residentGroups + SEARCH_TOOL_ID
+    return pool.filter { it.definition.source == ToolSource.LOCAL && it.definition.group in groups }
+}
