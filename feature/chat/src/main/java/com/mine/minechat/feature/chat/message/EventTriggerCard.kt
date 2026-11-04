@@ -89,6 +89,9 @@ private fun triggerBody(parts: List<ChatMessagePart>): String =
 @Composable
 internal fun EventTriggerCard(message: ChatMessage, config: MessageDisplayConfig, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
+    // 展开正文 = 用户读位电平：流式中不会在下一 chunk 被 Pin 拽走；收起自动结束
+    val listAnchor = LocalListAnchor.current
+    rememberReadingToken(active = open, listAnchor = listAnchor)
     val body = remember(message.id, message.parts) { triggerBody(message.parts) }
     val time = remember(message.createdAt) { TriggerTimeFormat.format(Date(message.createdAt)) }
     val scrollState = rememberScrollState()

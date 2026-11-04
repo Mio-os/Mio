@@ -1,6 +1,5 @@
 package com.mine.minechat.feature.chat.message
 
-import android.os.SystemClock
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
@@ -10,6 +9,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import com.mine.minechat.core.model.log.MineLog
+import com.mine.minechat.core.model.log.ProbeGate
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -39,8 +40,9 @@ private const val endClampOffset = 1_000_000
  *    挂在互斥锁上的滚动不落地，「迟到钉底」从时间窗上绝育；
  * 3. **手势至上由框架兜底**：程序滚动走 Default 优先级互斥，用户拖动天然抢占取消。
  *
- * 闸门口径：隐式指令（Pin/Settle）执行前查 following + touching + isScrollInProgress，任一命中即丢；
- * 显式（Jump）第 1 轮无条件、第 2 轮起让位手势；Position 仅会话定位；UserReading 只置读位静默窗零滚动动作。
+ * 闸门口径：隐式指令（Pin/Settle/Trim）执行前查 following + touching + isScrollInProgress + isReading，
+ * 任一命中即丢；显式（Jump）第 1 轮无条件、第 2 轮起让位手势；Position 仅会话定位；
+ * ReadingStart/End 只读写位电平、零滚动动作（显式用户意图，不受闸）；Position/Jump 清空读位电平。
  * ⚠ **ImeDelta 例外**：只按 following 丢弃、块内再验、余量分帧排水、下扎钳锚线（键盘九轮，见分支注）。
  * Pin 另有 [send] 侧**电平去重**——⚠ 重点教训：UNLIMITED 队列 + 串行
  * launch+join 会把自激点火放大成不落地的风暴（现结构上已无自激环）。
@@ -63,6 +65,7 @@ internal class ScrollDirector(
 
     /** 发送意图（非挂起、永不阻塞调用方）。Pin / Trim 走电平去重：至多一枚在「排队 + 执行」中。 */
     fun send(command: ScrollCommand) {
+        if (ProbeGate.ON) MineLog.w("ChatScroll", "指令 ${command::class.simpleName}") // TODO(debug) ChatScroll 取证，结案拆
         // ⚠ 重点教训：Pin 冗余排队 = 活锁放大器；去重后丢醒不漏醒——
         // 下一枚外因增量必重新点火，与本枚是否落地无关。
         if (command is ScrollCommand.Pin) {
@@ -115,6 +118,8 @@ internal class ScrollDirector(
         when (command) {
             is ScrollCommand.Position -> {
                 val saved = command.saved
+                followState.clearReading() // 换会话/重定位 = 上一处的读位令牌作废
+                followState.bumpFollowEpoch()
                 if (saved != null) {
                     listState.scrollToItem(saved.index, saved.offset)
                 } else {
@@ -125,20 +130,29 @@ internal class ScrollDirector(
             }
 
             ScrollCommand.Settle -> {
-                if (blocked()) return
+                if (blocked()) {
+                    probeDrop("Settle")
+                    return
+                }
                 settle(explicit = false)
             }
 
-            ScrollCommand.UserReading -> {
-                // 十八拍·读位静默窗：只置一个时间量——窗内观察器①②停火，
-                // 展开动画 + 读位期视口纹丝不动（LazyList 顶锚：卡顶不动、内容下推）；窗后流式钉底
-                // 自动恢复。不碰 following（十七拍翻旗版被回归判定一帧翻回，G 路实证 187 帧滚动照旧——
-                // 弃）。③反馈环已随本拍退役，逐帧 gap 点火不复存在。
-                followState.readingHoldUntilMs = SystemClock.elapsedRealtime() + ReadingHoldMs
+            is ScrollCommand.ReadingStart -> {
+                followState.addReading(command.token)
+                if (ProbeGate.ON) MineLog.w("ChatScroll", "读位起 数=${followState.readingTokens.size}") // TODO(debug) ChatScroll 取证，结案拆
+            }
+
+            is ScrollCommand.ReadingEnd -> {
+                followState.removeReading(command.token)
+                if (ProbeGate.ON) MineLog.w("ChatScroll", "读位止 数=${followState.readingTokens.size}") // TODO(debug) ChatScroll 取证，结案拆
             }
 
             ScrollCommand.Pin -> {
-                if (blocked()) return
+                if (blocked()) {
+                    probeDrop("Pin")
+                    return
+                }
+                if (ProbeGate.ON) MineLog.w("ChatScroll", "Pin落") // TODO(debug) ChatScroll 取证，结案拆
                 // 合流异步钉底：请求被
                 // chunk 增长的同一次测量 pass 原子消费，执行即返回 = 手势零阻拦；blocked() 闸挡
                 // isScrollInProgress 时取消在飞手势（foundation :421-423）。同步式仅 Settle/Jump/Position。
@@ -149,6 +163,9 @@ internal class ScrollDirector(
             }
 
             ScrollCommand.JumpToBottom -> {
+                if (ProbeGate.ON) MineLog.w("ChatScroll", "回底执行") // TODO(debug) ChatScroll 取证，结案拆
+                followState.clearReading() // 显式回底 = 用户不要在展开处读了，读位令牌统一作废
+                followState.bumpFollowEpoch() // 通知内层预览也恢复跟尾（外→内唯一通道）
                 followState.following = true
                 settle(explicit = true)
             }
@@ -181,7 +198,10 @@ internal class ScrollDirector(
 
             is ScrollCommand.Trim -> {
                 // 平滑修剪：blocked 照旧（迟到的修剪同「迟到的钉底」事故类）；~50px/50ms ≈ 12px/帧 < 20px/帧
-                if (blocked()) return
+                if (blocked()) {
+                    probeDrop("Trim")
+                    return
+                }
                 listState.animateScrollBy(command.px, tween(durationMillis = 50))
             }
 
@@ -190,9 +210,18 @@ internal class ScrollDirector(
         }
     }
 
-    /** 隐式指令统一闸：脱离跟随 / 手指在屏 / 滚动进行中（拖动或惯性）→ 一律丢弃。 */
+    /** 隐式指令统一闸：脱离跟随 / 手指在屏 / 滚动进行中 / 正在读 → 一律丢弃。 */
     private fun blocked(): Boolean =
-        !followState.following || touchFlag.touching || listState.isScrollInProgress
+        !followState.following || touchFlag.touching || listState.isScrollInProgress || followState.isReading
+
+    /** TODO(debug) ChatScroll 取证（随全局 [ProbeGate]，结案拆）：隐式指令被闸丢弃时打点三项闸值。 */
+    private fun probeDrop(name: String) {
+        if (!ProbeGate.ON) return
+        MineLog.w(
+            "ChatScroll",
+            "${name}丢弃 跟随=${followState.following} 摸=${touchFlag.touching} 滚=${listState.isScrollInProgress}",
+        )
+    }
 
     /** 键盘九轮：下扎增量的锚线钳——同帧 layoutInfo 里正文底边到锚线（viewportEnd−afterPadding）的
      *  上方余量 = 本帧可下扎极限；余量尽则零（锚线/后续帧自走，不预付——D+X 叠加的 X 全断）。 */

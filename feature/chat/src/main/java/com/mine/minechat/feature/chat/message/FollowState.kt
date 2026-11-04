@@ -1,12 +1,9 @@
 package com.mine.minechat.feature.chat.message
 
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,48 +11,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import android.os.SystemClock
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.log.MineLog
+import com.mine.minechat.core.model.log.ProbeGate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 // 跟随回归带宽：底边回到锚线该范围内且停稳 → 恢复跟随；兼作回底 FAB「离底」判定阈值。
 internal val followBand = 5.dp
-
-// 读位静默窗时长：用户点开思考卡等交互后，观察器①②点火静默
-// 该时长——覆盖展开动画（~300ms 弹簧）+ 读位余量；窗后流式钉底自动恢复（不写回任何状态）。
-internal const val ReadingHoldMs = 1_500L
-
-/**
- * 列表触摸标志：任一指针在列表上按下 → touching=true，全部抬起 → false。
- * 供 [ScrollDirector] 的手势闸与取消观察哨消费（按住不动 = 钉底冻结的直觉语义，
- * 顺带保证横滑版本切换期间纵向列表不被程序滚动挪动）。
- */
-@Stable
-internal class ListTouchFlag {
-    var touching: Boolean by mutableStateOf(false)
-        internal set
-}
-
-/** 纯被动触摸观察：Initial pass、零消费、不与列表滚动/气泡点击/横滑版本任何手势打架。挂在 LazyColumn 上。 */
-internal fun Modifier.trackListTouch(flag: ListTouchFlag): Modifier = pointerInput(flag) {
-    awaitEachGesture {
-        awaitFirstDown(pass = PointerEventPass.Initial, requireUnconsumed = false)
-        flag.touching = true
-        while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Initial)
-            if (event.changes.none { it.pressed }) break
-        }
-        flag.touching = false
-    }
-}
 
 /**
  * 「贴底跟随」判定态。
@@ -63,7 +29,8 @@ internal fun Modifier.trackListTouch(flag: ListTouchFlag): Modifier = pointerInp
  * [following] = 「用户当前在底部」的唯一真值：
  * - [ScrollDirector] 的 Pin/Settle/ImeDelta 指令放行条件（脱离 = 一切隐式滚动一律丢弃）；
  * - 回底 FAB 显隐输入；
- * - 写入方仅两处：本态观察器（脱离/回归/生成结束）与 Director 落位后校准（Position/Jump）。
+ * - 写入方仅两处：本态观察器（脱离/回归/生成结束）与 Director（落位校准 Position/Jump）。
+ *   **读位不再写 following**——读位是独立的电平（[readingTokens]），避免被回归判定一帧翻回。
  */
 internal class FollowState {
     var following: Boolean by mutableStateOf(true)
@@ -95,12 +62,38 @@ internal class FollowState {
     var imeScrolling: Boolean by mutableStateOf(false)
         internal set
 
+    /** 显式回底/重定位世代：外层每次「用户要求回底」递增，内层预览据此恢复跟尾。 */
+    var followEpoch: Int by mutableStateOf(0)
+        private set
+
+    fun bumpFollowEpoch() {
+        followEpoch++
+    }
+
     /**
-     * 读位静默窗终点：[ScrollCommand.UserReading] 执行时置
-     * `now + [ReadingHoldMs]`——窗内观察器①②停火（展开动画 + 读位期视口纹丝不动，卡顶不动内容下推）；
-     * 窗后流式钉底自动恢复。**不写回 following/回归判定/IME 通路**——单一时间量，零状态机纠缠。
+     * 读位电平：用户显式展开（思考链/单步/事件卡/details/摘要）或内层预览后向读位期间，
+     * 组件持有的 token 集合。非空 = 用户在读 ⇒ 观察器 ①② 停火、意图④ 不发、Pin/Settle/Trim 执行丢弃。
+     *
+     * **不是定时器**：读得久不自动失效；由持有者收起/内层回尾/组件销毁时下发
+     * [ScrollCommand.ReadingEnd] 才清。Position/Jump 会整体清空（显式换会话/回底优先）。
      */
-    var readingHoldUntilMs: Long = 0L
+    var readingTokens: Set<Any> by mutableStateOf(emptySet())
+        private set
+
+    /** 是否有任何组件正在读（Pin/Settle/Trim/意图④ 的统一让位判据）。 */
+    val isReading: Boolean get() = readingTokens.isNotEmpty()
+
+    fun addReading(token: Any) {
+        readingTokens = readingTokens + token
+    }
+
+    fun removeReading(token: Any) {
+        readingTokens = readingTokens - token
+    }
+
+    fun clearReading() {
+        readingTokens = emptySet()
+    }
 }
 
 /**
@@ -205,6 +198,7 @@ private suspend fun CoroutineScope.followObserverLoop(
                 is DragInteraction.Start -> {
                     gestureActive = true
                     dragLifted = false
+                    if (ProbeGate.ON) MineLog.w("ChatScroll", "列表手势起 跟随=${followState.following}") // TODO(debug) ChatScroll 取证，结案拆
                 }
                 is DragInteraction.Stop, is DragInteraction.Cancel -> dragLifted = true
             }
@@ -226,17 +220,25 @@ private suspend fun CoroutineScope.followObserverLoop(
                 val last = visible.lastOrNull() ?: return@collect
                 val overhang = (last.offset + last.size) - (info.viewportEndOffset - latestPadding.value)
 
-                // 零阈值脱离：任一后向帧即用户有意离底
+                // 零阈值脱离：任一后向帧即用户有意离底。
+                // 手势判据 = 外层 DragInteraction **或**手指在屏：嵌套滚动（内层预览吃完手势后把余量
+                // 交给父列表）不产生父层 DragInteraction，只看 gestureActive 会永久漏判（N5）。
+                // ⚠ 但 touchFlag 一路要排除键盘运动窗：关窗方向 ImeDelta 是**自家**后向滚动，
+                // 手指恰好压在屏上（长按复制/内层拖拽残留）时会误判成用户离底（D-3）。
                 val firstIndex = listState.firstVisibleItemIndex
                 val firstOffset = listState.firstVisibleItemScrollOffset
                 val pIndex = prevFirstIndex
                 val pOffset = prevFirstOffset
                 prevFirstIndex = firstIndex
                 prevFirstOffset = firstOffset
-                if (followState.following && gestureActive && pIndex >= 0 && overhang >= 0f) {
+                val userDriven = gestureActive || (touchFlag.touching && !followState.imeMoving)
+                if (followState.following && userDriven && pIndex >= 0 && overhang >= 0f) {
                     val backward = firstIndex < pIndex ||
                         (firstIndex == pIndex && firstOffset < pOffset)
-                    if (backward) followState.following = false
+                    if (backward) {
+                        followState.following = false
+                        if (ProbeGate.ON) MineLog.w("ChatScroll", "脱离 过冲=${overhang.toInt()}") // TODO(debug) ChatScroll 取证，结案拆
+                    }
                 }
 
                 if (dragLifted && !listState.isScrollInProgress) {
@@ -245,6 +247,7 @@ private suspend fun CoroutineScope.followObserverLoop(
                 }
                 if (!listState.isScrollInProgress && !followState.following && overhang < bandPx) {
                     followState.following = true
+                    if (ProbeGate.ON) MineLog.w("ChatScroll", "回归 过冲=${overhang.toInt()}") // TODO(debug) ChatScroll 取证，结案拆
                 }
                 // 生成结束复位只在「用户当下确实贴底」时做：否则读历史的用户在收尾瞬间会被
                 // 补钉点火硬拽回底
@@ -257,11 +260,10 @@ private suspend fun CoroutineScope.followObserverLoop(
                 // **③ 反馈环已退役**：逐帧 gap 点火 × 展开动画 = 多枚
                 // Pin 落动画中段 = 「视口传送 + 抖」主犯（G 路实证单帧跨 7 项）；漏掉的无信号增高
                 // 走顶锚下淌（库默认语义），换取方向语义一线。
-                // **读位静默窗（十八拍）**：用户点开思考卡等交互后 1.5s 内 ①② 全停火——展开动画 +
-                // 读位期视口纹丝不动；窗后流式钉底自动恢复（不写回任何状态，回归判定/键盘专线无涉）。
+                // **读位电平（2026-11-04 二十一拍）**：用户展开/内层读位期间 ①② 全停火——展开动画 +
+                // 读位期视口纹丝不动；收起/回尾才恢复（不是 1.5s 定时器，读得久不会自动失效）。
                 val imeHoldFire = followState.imeMoving && followState.imeClosing
-                val readingHold = SystemClock.elapsedRealtime() < followState.readingHoldUntilMs
-                val idle = followState.following && !gestureActive && !readingHold &&
+                val idle = followState.following && !gestureActive && !followState.isReading &&
                     !(listState.isScrollInProgress && !followState.imeScrolling) && !touchFlag.touching
                 var fire = false
                 var src = ' '

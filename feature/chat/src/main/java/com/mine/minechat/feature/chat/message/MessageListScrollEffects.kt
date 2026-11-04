@@ -14,6 +14,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalDensity
+import com.mine.minechat.core.model.log.MineLog
+import com.mine.minechat.core.model.log.ProbeGate
 import com.mine.minechat.core.model.ChatMessagePart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -143,7 +145,7 @@ internal fun MessageListScrollEffects(
             if (!followState.imeMoving) continue
             val silenceMs = (System.nanoTime() - imeLastDeltaNanos.longValue) / 1_000_000
             if (silenceMs < ImeSettleMs) trimmed = false
-            if (!trimmed && silenceMs >= ImeSettleMs && followState.following) {
+            if (!trimmed && silenceMs >= ImeSettleMs && followState.following && !followState.isReading) {
                 val info = listState.layoutInfo
                 val last = info.visibleItemsInfo.lastOrNull()
                 val residual = last?.let {
@@ -227,10 +229,14 @@ internal fun MessageListScrollEffects(
     // 高度变化走顶锚下淌（库默认语义）。执行侧双闸 + Pin 电平
     // 去重照旧（[ScrollDirector]），纯加一外因源。
     LaunchedEffect(sid, liveParts) {
-        // 键盘五轮：关起动期停火（反向拽打架）——增长欠账交静止后平滑 Trim；开方向照旧合流
-        if (generating && !liveParts.isNullOrEmpty() &&
+        // 键盘五轮：关起动期停火（反向拽打架）——增长欠账交静止后平滑 Trim；开方向照旧合流。
+        // 读位电平（二十一拍）：任何展开/内层读位期间不发 Pin（旧版只停观察器①②，④ 仍照发 = 窗形同虚设）。
+        if (generating && !liveParts.isNullOrEmpty() && !followState.isReading &&
             !(followState.imeMoving && followState.imeClosing)
-        ) director.send(ScrollCommand.Pin)
+        ) {
+            if (ProbeGate.ON) MineLog.w("ChatScroll", "意图④Pin") // TODO(debug) ChatScroll 取证，结案拆
+            director.send(ScrollCommand.Pin)
+        }
     }
 
     // 意图⑤ 更早页预取：首可见项进入顶部阈值带 ⇒ 请上层拼接更早一页。

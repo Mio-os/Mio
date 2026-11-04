@@ -99,7 +99,8 @@ internal fun MessageListBody(
 /**
  * 「回到底部」FAB 显隐：离底（overhang > 跟随带宽 [followBand]）且未处于跟随。
  * 生成中 + 跟随时 overhang 会被 chunk 增长周期性顶高（下一帧钉底又拉回），用 !following 屏蔽闪烁；
- * 已脱离 / 非生成期无钉底，overhang 即真实离底距离。只读判定，不碰滚动条。
+ * 已脱离 / 非生成期无钉底，overhang 即真实离底距离。**读位电平也放行**（二十一拍）：用户展开在读、
+ * 内容继续长高时，必须有一条真实存在的回底路径；只读判定，不碰滚动条。
  */
 @Composable
 internal fun rememberJumpFabVisible(
@@ -115,7 +116,7 @@ internal fun rememberJumpFabVisible(
             val info = listState.layoutInfo
             val last = info.visibleItemsInfo.lastOrNull() ?: return@derivedStateOf false
             val overhang = (last.offset + last.size) - (info.viewportEndOffset - bottomPaddingPx)
-            overhang > bandPx && (!generating || !followState.following)
+            overhang > bandPx && (!generating || !followState.following || followState.isReading)
         }
     }
     return visible

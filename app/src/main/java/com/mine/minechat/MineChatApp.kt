@@ -106,6 +106,7 @@ class MineChatApp : Application() {
                 "GeoProbe",   // 逐帧几何（含键盘窗）
                 "ThinkProbe", // 思考复现 + Gemini 思考增量
                 "RichPerf",   // 正文构建/富内容测量（BodyBuildProbe 汇总行）
+                "ChatScroll", // 滚动链路取证（列表手势/脱离/回归 + Pin 指令 + 预览尾钉，随闸静默）
             ).forEach(MineLog::silence)
         }
         // 数据恢复对账：APPLYING / ROLLBACK_READY 动的是活库，必须在 Room 开库之前完成；

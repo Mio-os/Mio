@@ -1,16 +1,11 @@
 package com.mine.minechat.feature.chat.message.parts
 
-import com.mine.minechat.core.model.log.MineLog
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -20,26 +15,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.feature.chat.R
+import com.mine.minechat.feature.chat.message.ListTouchFlag
 import com.mine.minechat.feature.chat.message.LocalListAnchor
 import com.mine.minechat.feature.chat.message.LocalRenderCommitTick
+import com.mine.minechat.feature.chat.message.rememberReadingToken
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.util.Locale
-
-// 贴底跟随日志 tag（与 MessageList 共用，诊断思考/正文不滚动；抓 logcat 过滤 ChatScroll）
-private const val TAG = "ChatScroll"
 
 /** 思考步骤三态：收起 / 预览（生成中自动预览、底部渐变淡出）/ 展开。 */
 private enum class ReasoningCardState(val expanded: Boolean) {
@@ -74,6 +62,10 @@ fun ReasoningStep(part: ChatMessagePart.Thinking) {
     var state by remember { mutableStateOf(ReasoningCardState.Collapsed) }
     var durationSeconds by remember { mutableStateOf(initialSeconds(part)) }
     val scrollState = rememberScrollState()
+    val previewTouch = remember { ListTouchFlag() }
+    // 内层预览被用户划走（脱离尾钉）——由尾钉写、跨 effect 重启存活：自动闭合只在「没在读」时执行，
+    // 且这一步结束（loading 翻转）不会把它抹平（二十一拍二次修正）
+    val previewDetached = remember { mutableStateOf(false) }
 
     // 渲染提交脉冲（列表级下发）：思考是纯 Text 同步渲染，没有 MarkdownText 那样的 artifact 回灌处
     // 可打点——「内容变化 = 高度即将变化」的同拍脉冲由此补上。正文侧钉底三源里 ② 是唯一保证项，
@@ -87,16 +79,29 @@ fun ReasoningStep(part: ChatMessagePart.Thinking) {
     // 本步内容区实测高（px）：自动闭合那拍交给列表当**收缩差额**——保底下限只许比气泡内容高
     // 出这么多，绝不拿「闭合前整条气泡高」去撑（否则用户手动收起整条展开链 = 底部一大片空白）。
     var contentHeightPx by remember { mutableStateOf(0f) }
+    // 用户手动展开 / 内层被划走 = 读位电平（收起、回尾、外层回底或组件销毁时自动 end）；
+    // 自动预览本身不算读位，避免默认态把流式跟随停掉
+    rememberReadingToken(
+        active = state == ReasoningCardState.Expanded || previewDetached.value,
+        listAnchor = listAnchor,
+    )
 
-    // 生成中自动预览；生成完把「预览」自动收成「收起」（手动展开的 Expanded 不受影响）
-    LaunchedEffect(part.content, loading) {
+    // 离开 Preview（手动展开 / 收起）后，内层滚动位置不再有意义：清掉脱离态，
+    // 否则 previewDetached 会一直为真、把读位 token 挂死（follow 永久停摆）。
+    LaunchedEffect(state) {
+        if (state != ReasoningCardState.Preview) previewDetached.value = false
+    }
+
+    // 生成中自动预览；生成完把「预览」自动收成「收起」（手动展开的 Expanded 不受影响；
+    // 内层预览被用户划走时不收，等他回尾/外层回底后再收）
+    LaunchedEffect(part.content, loading, previewDetached.value) {
         if (loading) {
             if (!state.expanded) {
                 state = ReasoningCardState.Preview
             }
             // 与 recomposition 同帧、在测量前：电平 pending 在增长自己那次测量里 = 钉底原子落地
             renderTick.tick()
-        } else if (state == ReasoningCardState.Preview) {
+        } else if (state == ReasoningCardState.Preview && !previewDetached.value) {
             // 自动闭合（2026-10-29 用户令「顶边不允许动」）：先报收缩意图、再翻状态——
             // 顺序不可倒（与 ThinkingBlock 点开「先上报后翻转」同款）：意图须赶在收起测量之前落地，
             // 末尾垫高才能在**同一次测量**里把差额补掉；否则差额被 LazyList 夹回 = 框顶下沉 + 历史下移。
@@ -105,7 +110,13 @@ fun ReasoningStep(part: ChatMessagePart.Thinking) {
             state = ReasoningCardState.Collapsed
         }
     }
-    ReasoningPreviewTailPin(scrollState = scrollState, loading = loading, isPreview = { state == ReasoningCardState.Preview })
+    ReasoningPreviewTailPin(
+        scrollState = scrollState, loading = loading,
+        isPreview = { state == ReasoningCardState.Preview }, listAnchor = listAnchor,
+        touchFlag = previewTouch,
+        detached = previewDetached,
+    )
+    // 尾钉本体（随 ChatScroll 取证仪表）拆至 ReasoningPreviewTailPin.kt（守 300 硬门），同包直调
     // 生成中实时计时（50ms 一跳）
     LaunchedEffect(loading) {
         if (loading) {
@@ -159,6 +170,7 @@ fun ReasoningStep(part: ChatMessagePart.Thinking) {
                     // 自动收起〔Preview→Collapsed〕保持钳——两种迁移都无同帧高度跳变）。
                     isPreview = clampPreview,
                     scrollState = scrollState,
+                    touchFlag = previewTouch,
                 )
             }
         },
@@ -166,24 +178,10 @@ fun ReasoningStep(part: ChatMessagePart.Thinking) {
 }
 
 /**
- * 预览区尾部钉住：监听 [ScrollState.maxValue]——**测量落地后**才刷新的值，
- * 增长多少钉多少。旧写法在 content 键效应里 `scrollTo(maxValue)`：效应先于本帧测量执行，读到的
- * 永远是上一拍旧值 ⇒ 预览落后内容一拍，高速大 chunk 时窗口内文字整块翻跳。
- * 不能改成「content 键效应里先等一帧再滚」的等待型写法：持续推流下每个 delta 都重启效应，
- * 挂起的等待会被逐个取消，钉住永远落不了地。本效应按 loading 键长活、不随 chunk 重启；
- * loading 结束或手动展开时不钉（尾部钉住是预览态语义）。
+ * 预览区尾部钉住：本体（语义零改动）随 ChatScroll 取证仪表拆至 [ReasoningPreviewTailPin.kt]
+ * （2026-11-04 守 300 硬门）——监听 maxValue、测量后驱动、loading 键长活不随 chunk 重启的
+ * 全部设计理由见彼处 KDoc。
  */
-@Composable
-private fun ReasoningPreviewTailPin(
-    scrollState: ScrollState,
-    loading: Boolean,
-    isPreview: () -> Boolean,
-) {
-    LaunchedEffect(loading) {
-        snapshotFlow { scrollState.maxValue }
-            .collect { if (loading && isPreview()) scrollState.scrollTo(it) }
-    }
-}
 
 /** 灯泡图标（secondary 色）。④ B批拆包自 [ReasoningStep]。 */
 @Composable
@@ -234,61 +232,4 @@ private fun ReasoningStepTimingExtra(durationSeconds: Float) {
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.secondary,
     )
-}
-
-/** 思考正文：预览态底部渐变淡出 + 限高 100dp + 可滚动（正文仍纯文本直出）。 */
-@Composable
-private fun ReasoningContent(
-    content: String,
-    isPreview: Boolean,
-    scrollState: androidx.compose.foundation.ScrollState,
-    fadeHeight: Float = 64f,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            // 增长平滑：展开态流式每 delta 高度硬台阶 +1 行 ⇒ 钉底逐行硬跳 =
-            // 「下面一直闪」；弹簧抹平后与正文观感一致。显隐动画仍归 ThinkingStepRow 的
-            // AnimatedVisibility（裁剪驱动）管——本层只接管稳态增长，不回到甲案前「整卡动画 + 裸 if」。
-            //
-            // ⚠ 位置不可外移：本列在思考卡圆角 Surface 的**内侧**，动画在此时
-            // Surface 按**动画中的高度**测量、圆角贴着底边走；一旦上提到卡外或「思考+正文」共同父容器，
-            // Surface 仍按**终值**测量，底边圆角落在父高度之外被裁掉 ⇒ 屏上反复「直角切口 ↔ 圆角」。
-            .animateContentSize()
-            .let { contentModifier ->
-                if (isPreview) {
-                    contentModifier
-                        .graphicsLayer { alpha = 0.99f }
-                        .drawWithCache {
-                            val brush = Brush.verticalGradient(
-                                startY = 0f,
-                                endY = size.height,
-                                colorStops = arrayOf(
-                                    0.0f to Color.Transparent,
-                                    (fadeHeight / size.height) to Color.Black,
-                                    (1f - fadeHeight / size.height) to Color.Black,
-                                    1.0f to Color.Transparent,
-                                ),
-                            )
-                            onDrawWithContent {
-                                drawContent()
-                                drawRect(brush = brush, size = size, blendMode = BlendMode.DstIn)
-                            }
-                        }
-                        .heightIn(max = 100.dp)
-                        .verticalScroll(scrollState)
-                } else {
-                    contentModifier
-                }
-            },
-    ) {
-        Text(
-            // #40 HTML 空白语义：结构性尾空白=排版噪音，渲染侧收 trimEnd（回补
-            // #17 的「Gemini 尾部 \n\n 展开多两空行」治理，#39 原样纪元曾拆）。库里 content 原样不动（回传/导出保真）。
-            text = content.trimEnd(),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
 }

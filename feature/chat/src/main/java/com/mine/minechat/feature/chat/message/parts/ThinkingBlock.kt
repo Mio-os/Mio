@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -29,6 +30,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.message.LocalListAnchor
+import com.mine.minechat.feature.chat.message.rememberReadingToken
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
 import com.mine.minechat.core.model.ChatMessagePart
@@ -67,6 +69,9 @@ fun ThinkingBlock(
     val canCollapse = chain.size > ChainCollapsedVisibleCount
     // autoCollapse=true → 思考完毕自动折叠（默认）；false → 默认展开，由用户手动折叠
     var expanded by rememberSaveable(autoCollapse) { mutableStateOf(!autoCollapse) }
+    // 只有用户点过折叠控制才算读位；默认展开（autoCollapse=false）不阻塞流式跟随
+    var userToggled by remember { mutableStateOf(false) }
+    rememberReadingToken(active = expanded && userToggled, listAnchor = listAnchor)
     val style = surfaceStylePack(blur && hazeState != null).thinking.respectMessageSurface()
     Surface(
         shape = ThinkingCardShape,
@@ -87,11 +92,9 @@ fun ThinkingBlock(
                     expanded = expanded,
                     hiddenCount = chain.size - ChainCollapsedVisibleCount,
                     onToggle = {
-                        // 十八拍·读位静默窗：用户点开交互先于状态翻转上报 → 观察器
-                        // ①② 停火 1.5s——展开动画 + 读位期视口纹丝不动（LazyList 顶锚：卡顶不动、内容下推），
-                        // ③反馈环已退役（逐帧 gap 点火 = 视口传送「往上弹抖」主犯）。弹窗内 local 为 null
-                        // 自动空转（弹窗窗与列表滚动无涉）。
-                        listAnchor?.userReadingIntent()
+                        // 二十一拍：读位由 rememberReadingToken 按 expanded 电平自动成对上报，
+                        // 不再下发一次性定时器（旧 UserReading 只停观察器①②，意图④仍照拽）。
+                        userToggled = true
                         expanded = !expanded
                     },
                 )

@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -32,6 +33,8 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
+import com.mine.minechat.feature.chat.message.LocalListAnchor
+import com.mine.minechat.feature.chat.message.rememberReadingToken
 import com.mine.minechat.feature.chat.message.parts.respectMessageSurface
 import dev.chrisbanes.haze.HazeState
 import org.jsoup.Jsoup
@@ -84,6 +87,10 @@ internal fun MarkdownDetailsBlock(
 ) {
     val parts = element.detailsParts()
     var expanded by rememberSaveable { mutableStateOf(parts.openByDefault) }
+    // 只有用户点过才算读位（openByDefault=true 是内容默认态，不是用户意图）
+    var userToggled by remember { mutableStateOf(false) }
+    val listAnchor = LocalListAnchor.current
+    rememberReadingToken(active = expanded && userToggled, listAnchor = listAnchor)
     val contour = MaterialTheme.shapes.large
     // 经「显示消息气泡」门：关 = 颗粒态完全隐身 / 玻璃态无色玻璃（与气泡同一条契约）
     val style = surfaceStylePack(blur && hazeState != null).details.respectMessageSurface()
@@ -104,7 +111,10 @@ internal fun MarkdownDetailsBlock(
                 formulas = formulas,
                 contour = contour,
                 expanded = expanded,
-                onToggle = { expanded = !expanded },
+                onToggle = {
+                    userToggled = true
+                    expanded = !expanded
+                },
             )
             if (expanded) {
                 // 块距走样式（#40，子块默认 12dp）

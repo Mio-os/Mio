@@ -1,3 +1,39 @@
+## 2026-11-04 · 主聊天页「读位被拽 / 完成闪烁」二十一拍：读位改电平 + 展开全覆盖 + 内层尾钉判定执行分离 + 完成折盒首帧修复
+
+- **触发**：用户令对主聊天页流式交互做全量审查并动手。审查结论：旧 1.5s 读位窗被意图④整段旁路（窗内照拽）；`InnerReading` 写 `following=false` 被无条件回归在下一个 chunk 翻回（保护期 ≤ 1 chunk）；单步思考/事件卡/`<details>`/摘要都没有读位上报；完成折盒首帧盒子不可见 + 离场键集停在首次组合 ⇒ 「先塌再长」。
+- **改了什么**：
+  - **读位 = 电平，不是定时器**：`FollowState.readingTokens: Set<Any>` + `ListAnchor.beginReading/endReading` + `ScrollCommand.ReadingStart/ReadingEnd`；删除 `readingHoldUntilMs` / `UserReading` / `InnerReading`。`isReading` 进 `ScrollDirector.blocked()`、观察器 `idle`、意图④发送条件；`Position`/`JumpToBottom` 清空并递增 `followEpoch`。组件用 `rememberReadingToken(active, listAnchor)` 成对 begin/end，销毁时 `DisposableEffect` 兜底。
+  - **展开全覆盖**：`ThinkingBlock`（链折叠）、`ReasoningStep`（单步：手动 Expanded **或内层被划走**）、`EventTriggerCard`（展开正文）、`MarkdownDetails`（userToggled 才计，openByDefault 不误判）、`SummaryBlock`（userToggled 才计——`rememberSaveable` 恢复的展开态不是本进程用户动作，**同批修正 D-2**）。默认展开/自动预览不算读位。
+  - **内层尾钉判定/执行分离**：`ReasoningPreviewTailPin` 判定协程只投 `PreviewPinTarget(max, touchEpoch)` 进 CONFLATED Channel；执行协程在 `scroll { }` **拿到锁后**复查 `following/loading/isPreview/touchEpoch/touching`，用户按过屏/拖动过即放弃；新增 `ListTouchFlag`（自 FollowState 拆出）由预览内容 `trackListTouch` 驱动（按下即冻结，不等 touchSlop），修饰符销毁时 finally 复位；修正 `prevMax` 首拍、max 边沿丢失、取消吞异常。外层 `JumpToBottom`/`Position` 经 `followEpoch` 通知内层恢复跟尾（外→内唯一通道）。
+  - **完成折盒首帧**：`MessagePartBlocksRenderer` 流式期用 `SideEffect` 持续跟踪可见键集（旧版只 key `fold`，流式期 `fold=null` 不重启 ⇒ 完成拍只有首次组合的键集）；完成拍在**组合期**算全量 `leavingKeys`；盒子用 `MutableTransitionState` 首帧进入展开（历史消息 `boxPreexisting` 满高）；离场块与 inline 按原块序交叉渲染，不再统一排到前面。
+  - **嵌套滚动脱离**：观察器脱离判据由只认 `gestureActive` 改为 `gestureActive || (touchFlag.touching && !imeMoving)`——内层预览吃完手势后父列表走 nested scroll，父层不会产生 `DragInteraction`（N5）；排除 IME 运动窗，避免自家关窗 `ImeDelta` 后向滚动被手指压屏误判成用户离底（**同批修正 D-3**）。
+  - **自动闭合让位（同批修正 D-1）**：`ReasoningStep` 持有 `previewDetached: MutableState<Boolean>`，尾钉 **effect 启动只读、收尾绝不抹平**；读位 token 由 `rememberReadingToken(active = Expanded || previewDetached)` 在组合层成对持有——旧版把 following 放 effect 局部 + finally 报 true，而「本步思考结束」正是该 effect 的 `loading` 键翻转点 ⇒ 让位标志被自己冲掉、「读到一半被自动收走」原样复发。另 IME `Trim` 在读位期间不标 `trimmed`，读毕下一 tick 补收。
+- **影响什么逻辑**：读位不再写 `following`（回归只回收外层几何脱离，不再与内层读位互搏）；展开/读位期间 Pin/Settle/Trim/意图④ 全让位，读多久都不会被下一 chunk 拽回；内层尾钉迟到的滚动在落地前复查手势世代；完成折盒不再出现「首帧过程块消失、下一帧再长回」；内层滚动带动父列表时也能正确脱离。`following` 仍为贴底几何真值，FAB 在 `isReading` 时也放行（用户展开在读、内容长高时仍有一条真实回底路径）。
+- **验证**：`lineGate` 硬门通过（全部 ≤300 行）/ `:feature:chat:compileDebugKotlin` 绿 / `:feature:chat:testDebugUnitTest` 全绿。未装机、未动 UI（§0.0①）；真机验收清单随后给用户。
+- **同批审查修正（Qwen 复核发现，已于本条目内落地）**：D-1 自动闭合让位的所有权（原版被 effect 重启重置，等于没改）；D-2 `SummaryBlock` 缺 userToggled（恢复态会误注册读位，流式跟随被无声停掉）；D-3 触摸式脱离缺 IME 运动窗排除（关窗后向补偿可能被误判）。遗留项（不在本批）：底栏高度差专线/异步高度总线/`floorRelease` 收尾时基/完成进盒保留展开态。
+- **回滚点**：`rollback/global-before-scroll-state-refactor-20261104-231106`（含改前完整工作树快照，含未跟踪新文件）。
+
+## 2026-11-04 · 思考流式期「手往上划被拽回」案：**根治**——预览尾钉跟随闸 + 内层读位报外层脱离 + 未测量哨兵钳（ChatScroll 帧证定案）
+
+- **定案（上一条目探针的帧证）**：①手势落在思考预览上被内层 `verticalScroll` 整口吃掉、外层列表零位移 ⇒ 观察器后向帧脱离判定**永不触发**（整份日志 0 条`列表手势起/脱离`）⇒ following 恒真 ⇒ 抬手后每 chunk 一记 Pin 瞬跳（实测 1.1s 内 30+ 次 Pin落）；②尾钉旧条件只有 `loading && 预览态`、零用户意图判定，每个增长拍无条件 `scrollTo(max)` 瞬跳回尾；③附赠实锤：ScrollState 未测量初值 `maxValue = Int.MAX_VALUE`，起始一拍尾钉瞬跳 21 亿像素。
+- **改了什么（三层一次根治）**：
+  - **ReasoningPreviewTailPin.kt 重写**：镜像列表层 [FollowStateObserver] 跟随语义——手势期任一**后向帧即脱离尾钉**（程序钉只升 value 不误触；增长期间不钉、随便读）、**滚回尾部（距尾 ≤ followBand 5dp）静止即恢复钉**（间歇期无发射顺延到下一 chunk 拍评估）；尾钉本体语义保留（maxValue 测量后驱动、仅增长拍钉、loading 键长活）；`max in 1 until Constraints.Infinity` 挡未测量哨兵瞬跳；
+  - **ListAnchor 第四条上报 `innerReadingIntent()`** + **ScrollCommand 第九指令 `InnerReading`**：预览内层后向帧同拍报外层 → Director 执行 `following = false`（显式用户意图不受 blocked 闸；恢复只走外层既有口径——滚回底部回归 / 回底 FAB / 发送；**内层回归不回写外层**）。FollowState 写者清单/ScrollDirector 闸门口径 KDoc 同步。
+- **影响什么逻辑**：正文区直接拖动列表的脱离/回归零改动（二十拍遗产原样）；内层向后向读位 = 与外层同义的「有意读位」，外层钉底/点火/意图④全链让位；预览内层滚回尾部自动续钉（内层语义自洽）。
+- **验证**：lineGate 硬门通过 / :feature:chat 单测全绿 / release 编译绿；探针留观（ProbeGate 保持 ON，ChatScroll 仪表新增预览脱离/回归/尾钉跳留痕，真机验收后回落 OFF 并拆仪表）。装机包 `minechat-release-20261104-21-58.apk`——**装机中断**：真机复现后掉线（adb devices 空），待重连执行 `adb install -r`。
+
+## 2026-11-04 · 思考流式期「手往上划被拽回」案：ChatScroll 取证探针落地 + 开闸（**未修行为，纯仪表**）
+
+- **触发**：用户报思考流式期在思考框附近下滑想读上文，列表/预览「一闪一闪不断拽回底部」，复现率 ~50%。静态审查锁定双嫌疑：①预览尾钉（`ReasoningPreviewTailPin`：内层 `verticalScroll` + maxValue 驱动 `scrollTo` 瞬跳，**无用户意图闸**——手势期照钉）②外层 Pin（`requestScrollToItem` 常驻电平，理论上有「电平落在手势首帧」竞争窗）。用户令先取证后定案。
+- **改了什么**：
+  - **ReasoningPreviewTailPin.kt 新建**（自 ReasoningStep.kt 拆出，守 300 硬门）：尾钉**语义零改动**，挂 ChatScroll 仪表三件——预览手势起/止（`ScrollState.interactionSource`，DragInteraction 只由触摸驱动=用户手势唯一真值源，程序 scrollTo 不发）+ 预览滚方向逐帧（value 位移前向/后向）+ 尾钉跳前后值；
+  - **FollowState.kt**：列表手势起 + 脱离/回归留痕（过渡态打点，判定逻辑零改动）；
+  - **ScrollDirector.kt**：指令发送（全部类型）/Pin·Settle·Trim 闸丢弃（三项闸值）/Pin 落地/回底执行/读位静默窗留痕；
+  - **MessageListScrollEffects.kt**：意图④ Pin 发送留痕（与观察器①②点火〔既有 RichRepro〕区分源）；既有 `点火①②` 日志随开闸复活，同一时间轴对拍内外层；
+  - **ProbeGate.ON = true 开闸**（2026-11-04 复现取证；结案回落 OFF）；MineChatApp 静默表补 `ChatScroll`（回落后关闸即静默）。
+- **影响什么逻辑**：**零行为改动**——探针全部 `if (ProbeGate.ON)` 行内闸 + MineLog 汇点，关闸 R8 死分支；日志双落点（logcat + mine.log 傍路防 logd 流控丢行）。判案口径：「预览滚 后向」紧跟「尾钉跳」交替 = 内层打架；同期「Pin落/丢弃」= 外层竞争。
+- **验证**：lineGate 硬门通过（新文件 68 行）/ :feature:chat 单测全绿 / release 装机 `minechat-release-20261104-21-41.apk`（adb install -r，数据保留）。
+
 ## 2026-11-04 · #68 事件来源渲染：source 一等公民 + 触发卡（DSH MessageSource/turn-trigger 对齐）——**主库 v48 清库已实施**
 
 - **触发**：块拆解第一刀验收通过后用户令「继续下一步」。上半场已实证（app.asar 解包取证）：DSH 把「谁叫醒的这轮」记在消息的 `source`（~25 种 kind 联合、落盘强校验），UI 按 source 分流（kind=user→气泡；非 user+waking→触发卡）——MineChat 此前 source 只活在内核 RunRecord，落库即丢，事件驱动全部伪装成用户发言。

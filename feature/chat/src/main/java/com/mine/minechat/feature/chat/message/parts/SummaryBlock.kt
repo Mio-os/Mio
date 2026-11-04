@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -34,6 +35,8 @@ import com.mine.minechat.core.domain.task.CompressionBudget
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.message.MessageDisplayConfig
+import com.mine.minechat.feature.chat.message.LocalListAnchor
+import com.mine.minechat.feature.chat.message.rememberReadingToken
 import dev.chrisbanes.haze.HazeState
 
 // 摘要卡私有尺寸（集中声明，见 design/claude/ui-rules.md §3.7；与思考卡同族）
@@ -61,6 +64,11 @@ internal fun SummaryBlock(
     modifier: Modifier = Modifier,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
+    // rememberSaveable 会在进程重启/旋屏后把「上次开着」恢复成 true —— 那不是本进程的用户动作，
+    // 不能据此注册读位（否则流式跟随被无声停掉）。只有用户点过（userToggled）才计入。
+    var userToggled by remember { mutableStateOf(false) }
+    // 展开正文 = 用户读位电平（流式期不被下一 chunk 的 Pin 拽走）
+    rememberReadingToken(active = expanded && userToggled, listAnchor = LocalListAnchor.current)
     val haze = config.hazeState
     val style = surfaceStylePack(config.glassBlur && haze != null).summary.respectMessageSurface()
     Surface(
@@ -80,7 +88,10 @@ internal fun SummaryBlock(
             SummaryHeaderRow(
                 part = part,
                 expanded = expanded,
-                onToggle = { expanded = !expanded },
+                onToggle = {
+                    userToggled = true
+                    expanded = !expanded
+                },
             )
             if (expanded) {
                 TextPart(

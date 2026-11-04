@@ -31,6 +31,10 @@ package com.mine.minechat.core.model.log
  */
 object ProbeGate {
 
-    /** 全局唯一开关。`false` = 探针静默 + 测量工具不起；`true` = 恢复取证。〔默认关；十八拍流式展开卡顿案结案回落；详情页高度链两度取证，当日结案回落〕 */
-    val ON: Boolean = false
+    /**
+     * 全局唯一开关。`false` = 探针静默 + 测量工具不起；`true` = 恢复取证。
+     * 〔2026-11-04 开闸：思考流式期「手往上划被拽回」案 ChatScroll 取证复现，结案回落 OFF〕；
+     * 此前长期默认关（十八拍流式展开卡顿案结案回落；详情页高度链两度取证，当日结案回落）。
+     */
+    val ON: Boolean = true
 }

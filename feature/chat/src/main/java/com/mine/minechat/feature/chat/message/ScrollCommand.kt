@@ -3,7 +3,7 @@ package com.mine.minechat.feature.chat.message
 /**
  * 滚动指令集（意图，不含执行）。全列表一律经 [ScrollDirector.send] 排队。
  * 十七拍 B批拆包（lineGate 300 硬门）：自 [ScrollDirector.kt] 整段机械平移，零语义改动；
- * 二十拍 ShiftContent（翻面落位）随代码块翻面退役删除——现八指令。
+ * 二十拍 ShiftContent（翻面落位）随代码块翻面退役删除——现九指令。
  */
 internal sealed interface ScrollCommand {
     /**
@@ -39,10 +39,13 @@ internal sealed interface ScrollCommand {
     data class Trim(val px: Float) : ScrollCommand
 
     /**
-     * 用户读位意图（显式，不受 following 闸）：思考卡展开/收起等用户点开的交互前下发。执行 = 置
-     * **读位静默窗**（[FollowState.readingHoldUntilMs]，[ReadingHoldMs] 时长）——窗内观察器①②停火，
-     * 展开动画 + 读位期视口纹丝不动（LazyList 顶锚默认语义：卡顶不动、内容下推）；窗后流式钉底
-     * 自动恢复。
+     * 读位开始（显式用户意图，不受 following/blocked 闸）：思考链/单步/事件卡/details/摘要展开，
+     * 或内层预览出现后向读位时下发。[token] 由组件持有并原样回传 [ReadingEnd]。
+     * 执行 = 加入 [FollowState.readingTokens]；非空期间观察器①②停火、意图④不发、Pin/Settle/Trim 丢弃。
+     * 这是**电平**不是定时器：读得久不会自动恢复跟随。
      */
-    data object UserReading : ScrollCommand
+    data class ReadingStart(val token: Any) : ScrollCommand
+
+    /** 读位结束：按 token 幂等移除；会话重定位/回底已清空时无副作用。 */
+    data class ReadingEnd(val token: Any) : ScrollCommand
 }

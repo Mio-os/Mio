@@ -123,9 +123,11 @@ fun MessageList(
     val bubbleSlackPx = collapseSlack.slackPx
     val listAnchor = remember(director, collapseSlack) {
         ListAnchor(
-            onUserReading = { director.send(ScrollCommand.UserReading) },
+            onReadingStart = { director.send(ScrollCommand.ReadingStart(it)) },
+            onReadingEnd = { director.send(ScrollCommand.ReadingEnd(it)) },
             onCollapse = { collapseSlack.arm(it) },
             onBubbleHeight = { collapseSlack.onBubbleHeight(it) },
+            onFollowEpoch = { followState.followEpoch },
         )
     }
     // 渲染提交脉冲：正文渲染层（MarkdownText 的 artifact 回灌）打点 → 跟随观察器的钉底点火源，
