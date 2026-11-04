@@ -192,9 +192,10 @@ internal class ChatGenerationRunner(
             steer = { parts -> loop.steer(promptOf(parts), previewOf(parts)) },
             followUp = { parts -> loop.followUp(promptOf(parts), previewOf(parts)) },
             queued = loop.queued,
-            removeQueued = { id -> loop.removeQueued(id) },
-            steers_ = loop.steers,
-            removeSteer = { id -> loop.removeSteer(id) },
+            ready = loop.steers,
+            remove = { id -> loop.removeQueued(id) || loop.removeSteer(id) },
+            promote = { id -> loop.promote(id) },
+            replace = { id, parts -> loop.replacePending(id, promptOf(parts), previewOf(parts)) },
         )
         // 中断收尾（取消 / 失败共用）：NonCancellable——点停止的瞬间连接报错也不能打断落库
         suspend fun persistPartial(): Boolean = withContext(NonCancellable) {

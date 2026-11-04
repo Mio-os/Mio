@@ -7,7 +7,10 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** 待送达队列（2026-11-02 二拍：插话与排队合一）：快照 / 撤回 / FIFO / 每条只取一条。 */
+/**
+ * 待送达队列（2026-11-04：对齐 DSH 双档 `next-step` / `next-turn`）：
+ * 快照 / 撤回 / 改写 / 升级 / 两个档位的领取口径。
+ */
 class AgentInboxTest {
 
     private fun msg(text: String) = PromptMessage("user", listOf(text))
@@ -20,6 +23,7 @@ class AgentInboxTest {
 
         assertEquals(listOf("第一条", "第二条"), inbox.turns.value.map { it.preview })
         assertEquals(2, inbox.turns.value.size)
+        assertEquals(0, inbox.steers.value.size, "排队不能混进立即档")
     }
 
     @Test
@@ -31,6 +35,72 @@ class AgentInboxTest {
         assertTrue(inbox.removeTurn(id))
         assertFalse(inbox.removeTurn(id), "重复撤回应返回 false")
         assertEquals(listOf("留下的"), inbox.turns.value.map { it.preview })
+    }
+
+    @Test
+    fun `两条档位物理分开：立即插话不排在排队档里`() {
+        val inbox = AgentInbox<List<PromptMessage>>()
+        inbox.offerSteer(msg("插话"), "插话")
+        inbox.offerTurn(msg("排队"), "排队")
+
+        assertTrue(inbox.hasSteer())
+        assertTrue(inbox.hasTurn())
+        assertEquals(1, inbox.steers.value.size)
+        assertEquals(1, inbox.turns.value.size)
+
+        // 步边界（claim STEP）只取立即档，排队一条不动
+        val claimed = inbox.claim(ClaimTarget.STEP)
+        assertEquals(listOf("插话"), claimed.map { it.preview })
+        assertFalse(inbox.hasSteer())
+        assertTrue(inbox.hasTurn(), "步边界不得吃掉排队项")
+
+        // 整轮边界（claim TURN）取排队那条
+        assertEquals(listOf("排队"), inbox.claim(ClaimTarget.TURN).map { it.preview })
+        assertFalse(inbox.hasTurn())
+    }
+
+    @Test
+    fun `claim TURN：先清立即档，再多取排队一条`() {
+        val inbox = AgentInbox<List<PromptMessage>>()
+        inbox.offerSteer(msg("立即一"), "立即一")
+        inbox.offerSteer(msg("立即二"), "立即二")
+        inbox.offerTurn(msg("排队一"), "排队一")
+        inbox.offerTurn(msg("排队二"), "排队二")
+
+        val claimed = inbox.claim(ClaimTarget.TURN)
+        // 顺序：立即档在前、排队那条在后（与 DSH claim 逐字一致）
+        assertEquals(listOf("立即一", "立即二", "排队一"), claimed.map { it.preview })
+        assertEquals(1, inbox.turns.value.size, "排队档一次只取一条")
+    }
+
+    @Test
+    fun `升级：排队项挪到立即档，下一步生效`() {
+        val inbox = AgentInbox<List<PromptMessage>>()
+        val id = inbox.offerTurn(msg("要立即的"), "要立即的")
+
+        assertTrue(inbox.promote(id))
+        assertFalse(inbox.hasTurn())
+        assertEquals(1, inbox.steers.value.size)
+        assertEquals("要立即的", inbox.steers.value.single().preview)
+        // 已升级 ⇒ 步边界就能领到
+        assertEquals(listOf("要立即的"), inbox.claim(ClaimTarget.STEP).map { it.preview })
+    }
+
+    @Test
+    fun `升级不存在的条目返回 false`() {
+        val inbox = AgentInbox<List<PromptMessage>>()
+        assertFalse(inbox.promote("nope"))
+    }
+
+    @Test
+    fun `改写：原位替换且不动档位与顺序`() {
+        val inbox = AgentInbox<List<PromptMessage>>()
+        val first = inbox.offerTurn(msg("原文一"), "原文一")
+        inbox.offerTurn(msg("原文二"), "原文二")
+
+        assertTrue(inbox.replace(first, msg("改后一"), "改后一"))
+        assertEquals(listOf("改后一", "原文二"), inbox.turns.value.map { it.preview })
+        assertFalse(inbox.replace("nope", msg("x"), "x"), "不存在的条目返回 false")
     }
 
     @Test
@@ -49,18 +119,28 @@ class AgentInboxTest {
     }
 
     @Test
-    fun `插话与排队同一条队列：按入队顺序送达，互不插队`() {
+    fun `takeNext 立即档优先`() {
         val inbox = AgentInbox<List<PromptMessage>>()
-        inbox.offerSteer(msg("插话"), "插话")
         inbox.offerTurn(msg("排队"), "排队")
+        inbox.offerSteer(msg("立即"), "立即")
 
+        assertEquals(PendingKind.STEER, inbox.takeNext()!!.kind, "立即档必须先送达")
+        assertEquals(PendingKind.TURN, inbox.takeNext()!!.kind)
+    }
+
+    @Test
+    fun `恢复：按 kind 还原到各自档位`() {
+        val inbox = AgentInbox<List<PromptMessage>>()
+        inbox.restore(
+            listOf(
+                PendingInput("s1", PendingKind.STEER, "立即", msg("立即")),
+                PendingInput("t2", PendingKind.TURN, "排队", msg("排队")),
+            ),
+        )
+
+        assertEquals(1, inbox.steers.value.size)
+        assertEquals(1, inbox.turns.value.size)
         assertTrue(inbox.hasSteer())
         assertTrue(inbox.hasTurn())
-        // 先入队的插话先送达，且一次只取一条（另一条仍在队列）
-        assertEquals(PendingKind.STEER, inbox.takeNext()!!.kind)
-        assertFalse(inbox.hasSteer())
-        assertTrue(inbox.hasTurn(), "取走插话不应影响排队")
-        assertEquals(PendingKind.TURN, inbox.takeNext()!!.kind)
-        assertFalse(inbox.hasTurn())
     }
 }

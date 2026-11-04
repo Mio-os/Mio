@@ -169,7 +169,7 @@ internal class ChatGenerationHost(
             feed = feed,
             // 插话队列取自内核（会话级、跨 run 存活）——撤回因此有权威状态
             inboxFor = { sid ->
-                com.mine.minechat.core.agent.AgentInbox(sharedSteers = turnKernel.inboxFor(sid))
+                com.mine.minechat.core.agent.AgentInbox(sharedQueue = turnKernel.inboxFor(sid))
             },
             hooks = hooks,
         )
@@ -190,12 +190,10 @@ internal class ChatGenerationHost(
     }
 
     /**
-     * 插话状态机（P1-1）：**提到宿主上**——`ChatScreen` 每帧读 `canUndoSteer()`，若走 sender
-     * 会连带构造 sender → runner → ToolCatalog → WorkEnvEngine 整条链（聊天页进场即建）；这里只依赖 `_uiState + feed`。
+     * 待发输入控制（排队 / 升级立即 / 改 / 删）：**提到宿主上**——若走 sender 会连带构造
+     * sender → runner → ToolCatalog → WorkEnvEngine 整条链（聊天页进场即建）；这里只依赖 `_uiState + feed`。
      */
     internal val steerCtl = ChatSteerController(_uiState, feed)
-
-    internal fun canUndoSteer(): Boolean = steerCtl.canUndo()
 
     internal val sender: ChatSendCoordinator by lazy {
         ChatSendCoordinator(

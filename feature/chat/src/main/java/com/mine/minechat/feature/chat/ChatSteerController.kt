@@ -1,108 +1,63 @@
 package com.mine.minechat.feature.chat
 
-import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
-import com.mine.minechat.core.model.ChatRole
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 
 /**
- * 生成中「插话 / 排队」的输入侧控制（自 `ChatSendCoordinator` 拆出，守单 .kt 300 硬门）。
+ * 生成中「待发送输入」的输入侧控制（自 `ChatSendCoordinator` 拆出，守单 .kt 300 硬门）。
  *
- * 状态机（用户拍板）：
- * - 空闲：输入区按钮 = ↑ 普通发送；
- * - 生成中 + 草稿有字：↑ = **插话**（进当前回合，草稿清空）；
- * - 投递成功后：按钮变 ↓ = **取消插话**（撤回该条，草稿/附件原样还回输入框）；
- * - 该条被**送达**后（本轮收口 → 作为新用户消息发出）：↓ 自动失效（`undoable` 回 false，按钮回 ↑）。
+ * 语义（用户拍板 2026-11-04，对齐 DSH 双档队列）：
+ * - 输入框**有内容即可发送**，发送键只有一个（不再有独立插话钮）；
+ * - 生成中发送 = **排队**（`nextTurn`）：本轮**完整**收口后自动发出，条目挂输入框上方栏；
+ * - 栏上点 **↑ 立即插话** = 升级到 `nextStep`：当前轮**下一个步边界**就生效（本段就地收尾，插话开新一轮）；
+ * - 栏上 **✎ 修改** = 该条撤下、文本回填输入框（改完再发即成为新条目）；
+ * - 栏上 **✕ 删除** = 撤回该条。
  *
- * 「排队」（followup）是另一条路：本回合收口后自动开新一轮，与插话互不覆盖。
+ * 不再维护「临时气泡 / 撤回状态机」：待发状态一律以队列快照为准（[AgentFeedHub] / 内核 inbox），
+ * UI 直接订阅，避免两套真相。
  */
-/** 撤回结果：三态必须分清——「已发出」和「撤回成功」在 UI 上是完全不同的事实。 */
-internal enum class SteerUndoResult { NONE, REMOVED, TOO_LATE }
-
 internal class ChatSteerController(
     private val uiState: MutableStateFlow<ChatUiState>,
     private val feed: AgentFeedHub,
 ) {
 
-    /** 刚插入的插话（id + 原始 parts）：撤回时把文本/附件原样还给输入框。 */
-    private var lastSteer: Pair<String, List<ChatMessagePart>>? = null
-    private val _undoable = MutableStateFlow(false)
+    /** 生成中发送 = 排队（等整轮收口）。 */
+    fun steer(): Boolean = queueNextTurn()
 
-    /** true = 有可撤回的插话 ⇒ 输入区按钮显示「↓ 取消插话」。 */
-    val undoable: StateFlow<Boolean> = _undoable
-
-    /**
-     * 供 UI 在重组时现取（不用流）：该条是否还「未被消费」。
-     * 生成期 uiState 每个 delta 都在变 ⇒ 重组足够频繁，消费后按钮会及时回到 ↑。
-     */
-    fun canUndo(): Boolean {
-        val pending = lastSteer ?: return false
-        val sid = uiState.value.sessionId ?: return false
-        val alive = feed.hasSteer(sid, pending.first)
-        if (!alive) {
-            lastSteer = null
-            _undoable.value = false
-        }
-        return alive
-    }
-
-    fun steer(): Boolean {
-        val s = uiState.value
-        val sid = s.sessionId ?: return false
-        val parts = partsOf(s)
-        if (parts.isEmpty()) return false
-        val id = feed.steer(sid, parts) ?: return false
-        lastSteer = id to parts
-        _undoable.value = true
-        // 上屏：本轮内先给一条临时用户气泡（立即反馈 + 可撤回）；本轮收口后插话被送达为真用户消息
-        val bubble = ChatMessage(id = "steer-$id", role = ChatRole.User, parts = parts, swipeGroupId = "steer-$id")
-        uiState.update {
-            it.copy(pendingSteers = it.pendingSteers + bubble, draft = "", attachments = emptyList())
-        }
-        return true
-    }
-
-    /**
-     * 该条插话已被送达（队列取走 → 宿主发出）：精确摘掉它的临时气泡让位真行；
-     * 若正是 lastSteer，撤回状态一并作废（此时 feed.hasSteer 已为 false）。
-     */
-    fun onDelivered(id: String) {
-        if (lastSteer?.first == id) {
-            lastSteer = null
-            _undoable.value = false
-        }
-        uiState.update { it.copy(pendingSteers = it.pendingSteers.filterNot { m -> m.id == "steer-$id" }) }
-    }
-
-    fun undo(): SteerUndoResult {
-        val pending = lastSteer ?: return SteerUndoResult.NONE
-        val sid = uiState.value.sessionId ?: return SteerUndoResult.NONE
-        val removed = feed.removeSteer(sid, pending.first)
-        lastSteer = null
-        _undoable.value = false
-        // 已发出（被下一步消费）：事实是「收不回来了」——不能静默装作撤消成功
-        if (!removed) return SteerUndoResult.TOO_LATE
-        val text = pending.second.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
-        val attachments = pending.second.filterNot { it is ChatMessagePart.Text }
-        uiState.update {
-            it.copy(
-                draft = text,
-                attachments = attachments,
-                pendingSteers = it.pendingSteers.filterNot { m -> m.id == "steer-${pending.first}" },
-            )
-        }
-        return SteerUndoResult.REMOVED
-    }
-
+    /** 排队入队：本轮完整收口后作为下一条用户消息送达。 */
     fun queueNextTurn(): Boolean {
         val s = uiState.value
         val sid = s.sessionId ?: return false
         val parts = partsOf(s)
         if (parts.isEmpty()) return false
-        if (!feed.followUp(sid, parts)) return false
+        if (feed.followUp(sid, parts) == null) return false
         uiState.update { it.copy(draft = "", attachments = emptyList()) }
+        return true
+    }
+
+    /** 升级为立即插话（下一步生效）；false = 该条已不在队列里。 */
+    fun promote(id: String): Boolean {
+        val sid = uiState.value.sessionId ?: return false
+        return feed.promote(sid, id)
+    }
+
+    /** 撤回一条待发输入。 */
+    fun remove(id: String): Boolean {
+        val sid = uiState.value.sessionId ?: return false
+        return feed.removePending(sid, id)
+    }
+
+    /**
+     * 修改一条待发输入：撤下队列 + 文本回填输入框（附件也一起还回去）。
+     * 返回 false = 该条已被取走（改不了了）。
+     */
+    fun edit(id: String): Boolean {
+        val sid = uiState.value.sessionId ?: return false
+        val parts = feed.removePendingParts(sid, id) ?: return false
+        val text = parts.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
+        val attachments = parts.filterNot { it is ChatMessagePart.Text }
+        uiState.update { it.copy(draft = text, attachments = attachments) }
         return true
     }
 

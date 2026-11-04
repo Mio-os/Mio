@@ -95,17 +95,23 @@ internal class ChatGenerationLauncher(
     }
 
     /**
-     * **待送达输送**（next-turn 语义，用户拍板 2026-11-02）：等内核**真正收尾**后，从会话队列取**一条**
-     * （插话与排队同一条队列、按入队顺序），交宿主按「新用户消息」发出（＝消息 2 新开一轮）。
-     * 下一条由那一轮收口后的同一个口子再取——天然串行、顺序不丢。
+     * **待送达输送**（双档语义，用户拍板 2026-11-04）：等内核**真正收尾**后领取待发输入，交宿主按
+     * 「新用户消息」发出（＝开新一轮）。领取口径对齐 DSH `claim("next-turn")`：
+     *
+     * - 先取**全部** `nextStep`（立即插话）——它们是本段被打断的直接原因，必须**立即**接着发；
+     * - 再多取**一条** `nextTurn`（排队）——整轮收口后一次一条，天然串行、顺序不丢。
+     *
+     * 两条都进同一条发送链路（`onRedirect`），所以「立即」与「排队」在观感上的差别只剩**时机**：
+     * 前者在本轮下一个步边界就把本轮切断，后者等整轮跑完。
      *
      * 为什么另起协程再 await：本 Job 可能被 [cancelCurrent] 取消——在它的 finally 里直接送，会赶在
      * 取消收尾的 NonCancellable 半截落库之前，紧接的新一轮锚会落到旧链上。等内核真正结束才是安全点。
-     * 送达异常静默（不让收尾协程炸掉）；队列已被取走，该条不再重试——失败路径按「丢一条待发」处理。
      */
     private fun launchPendingDelivery(runId: RunId?, sessionId: String) {
         scope.launch {
             runId?.let { runCatching { kernel.await(it) } }
+            // 一次只送一条（立即档优先）：多条同时发会并发开多轮，第二条会被当成新轮插话。
+            // 下一条由那一轮收口后的同一个口子再取——天然串行、顺序不丢。
             val next = kernel.inboxFor(sessionId).takeNext() ?: return@launch
             val parts = next.message.texts.map { com.mine.minechat.core.model.ChatMessagePart.Text(it) } +
                 next.message.images.map { com.mine.minechat.core.model.ChatMessagePart.Image(it.url) }

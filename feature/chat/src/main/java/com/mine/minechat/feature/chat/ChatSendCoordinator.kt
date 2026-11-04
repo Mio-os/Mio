@@ -61,41 +61,31 @@ internal class ChatSendCoordinator(
     private val errorEvents: MutableSharedFlow<String>,
     /** 生成中插话的两层投递口（见 [AgentFeedHub]）；未在生成时返回 false，回退到普通发送。 */
     private val feed: AgentFeedHub,
-    /** 插话状态机（P1-1 由宿主持有：ChatScreen 每帧读 canUndoSteer，不能为此构造整个 sender）。 */
+    /** 待发输入控制（排队/升级/改/删由宿主持有，UI 不为此构造整个 sender）。 */
     private val steerCtl: ChatSteerController,
 ) {
 
-    /** 有可撤回的插话 = 输入区按钮显示「↓ 取消插话」（现取，见 [ChatSteerController.canUndo]）。 */
-    fun canUndoSteer(): Boolean = steerCtl.canUndo()
-
-    /** 常规发送（读草稿）。 */
+    /** 常规发送（读草稿）：空闲 = 发送；生成中 = 排队（见 [sendText]）。 */
     fun send() {
         val s = uiState.value
         sendText(s.draft, s.attachments)
     }
 
     /**
-     * 生成中「插话」（steer）：**next-turn 语义**（用户拍板 2026-11-02）——只入队，**不注入当前回合**；
-     * 本 run 完整收口后由宿主把它作为**新的用户消息**发出（新开一轮，见 ChatGenerationHostActions.redirectSteer）。
-     * 投递成功后按钮转为「↓ 取消插话」，直到该条被送达（状态机见 [ChatSteerController]）。
+     * 生成中「排队」（用户拍板 2026-11-04）：只入队 `nextTurn`，**不注入当前轮**；
+     * 本轮**完整**收口后由宿主作为新用户消息发出（开新一轮）。
+     * 要立即生效则在输入框上方栏点 ↑，升级到 `nextStep`（[ChatSteerController.promote]）。
      */
-    fun steer(): Boolean = steerCtl.steer()
-
-    /** 撤回刚插入且尚未被消费的插话：草稿与附件原样回到输入框。 */
-    fun undoSteer(): Boolean {
-        return when (steerCtl.undo()) {
-            SteerUndoResult.REMOVED -> true
-            // 已被下一步消费：收不回来了，必须出声（静默失败会让用户以为撤回成功）
-            SteerUndoResult.TOO_LATE -> {
-                errorEvents.tryEmit("插话已随上一轮发出，无法撤回")
-                false
-            }
-            SteerUndoResult.NONE -> false
-        }
-    }
-
-    /** 生成中「排到下一条」（followup）：本回合收口后自动开新一轮，**走正常发送链路落库**。 */
     fun queueNextTurn(): Boolean = steerCtl.queueNextTurn()
+
+    /** 升级一条排队项为立即插话（当前轮下一个步边界生效）。 */
+    fun promotePending(id: String): Boolean = steerCtl.promote(id)
+
+    /** 撤回一条待发输入。 */
+    fun removePending(id: String): Boolean = steerCtl.remove(id)
+
+    /** 修改一条待发输入：撤下队列、原文回填输入框。 */
+    fun editPending(id: String): Boolean = steerCtl.edit(id)
 
     /**
      * 插话送达（next-turn 语义）：本轮已收口，把插话当作**新的用户消息**走完整发送链路
@@ -108,9 +98,9 @@ internal class ChatSendCoordinator(
 
     private fun sendText(rawText: String, attachments: List<ChatMessagePart>) {
         val s = uiState.value
-        // 生成中：把这次发送当作「插话」投进在飞循环（没有在飞循环才走下面的常规链路）
+        // 生成中：这次发送 = **排队**（等本轮完整收口）。要立即生效，由输入框上方栏的 ↑ 升级。
         if (writer.isGenerating(s.sessionId)) {
-            if (steer()) return
+            if (queueNextTurn()) return
         }
         if (writer.isGenerating(s.sessionId)) return
         // 无助手门卫（同步）：无当前助手 = 发送前置条件不成立，原地拒绝——不上乐观气泡、不清草稿、

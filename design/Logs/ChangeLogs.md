@@ -1,3 +1,18 @@
+## 2026-11-04 · 立即插话回归（双档队列重构，对齐 DSH `ReactLoopInbox`）+ 发送键单键化
+
+- **用户实报**：生成中「插话」根本没有立即效果，跟排队一模一样，只能等整轮跑完。核对源码确认属实：`SessionInbox` 只有一条队列，唯一消费者是整轮收口后的 `takeNext`，`STEER`/`TURN` 只是同一队列的两个 kind ⇒ **立即插话名存实亡**。
+- **DSH 对拍（源码实证）**：`dsh-agent-loop/lib/index.js` 的 `ReactLoopInbox` 是**两个独立 target**——`next-step`（`steer`，每个步边界 `claim` 全量取走、并入本步输入）/ `next-turn`（`followup`，整轮收口后取一条）。`claim(target)` 永远清 `next-step`，只有 `target === "next-turn"` 才多取一条 `next-turn`。另有 `replace(id, msg)` 原位改写、`splice(... outcome:"canceled")` 撤回。
+- **改了什么**：
+  - **core:agent**：`SessionInbox` 由单队列改为**两个独立列表** `nextStep`/`nextTurn`；新增 `claim(STEP|TURN)`（口径与 DSH 逐字一致）、`replace`、`promote`（排队→立即）、`takeNext`（立即优先、一次一条）、`restore` 按 kind 还原档位。`AgentInbox` 同步转发（`sharedSteers` → `sharedQueue`）。
+  - **AgentLoop**：恢复**步边界探测立即插话**——每步收尾后若 `nextStep` 非空，本段**就地收尾**（`ports.finishSegment` 落半截 = 段 1）并结束本 run；插话由宿主开新一轮 = 段 2。**不取走**队列条目（取走会随 run 一起消失），只探测，取走交宿主。
+  - **AgentPorts**：新增 `finishSegment(result)`（默认退化为 `finish`）；`ChatAgentPorts` 实现为「本段为空不报错」（刚发出就插话时模型可能一个字没吐）。
+  - **feature:chat**：`launchPendingDelivery` 改为 `takeNext()`（立即档优先）逐条送达；`redirectSteer` 去掉临时气泡摘除（不再有）；`ChatSteerController` 重写为队列操作四件（排队/升级/改/删），删除 `SteerUndoResult` 撤销状态机与 `lastSteer`。
+  - **UI**：**删除 `ComposerSteerButton.kt`（独立插话圆钮）**——发送键只有一个，判据是「有没有内容」：空闲=发送、生成中=入队、生成中无内容=停止（停止只停当前事件，不动队列）。`QueueCard` 升级为**待发送条目栏**：立即档标「已就绪」、排队档在前者之后，每条 ↑ 立即插话 / ✎ 修改 / ✕ 删除。
+  - `ChatUiState.pendingSteers` 删除（不再有临时气泡：待发项一律住输入框上方栏，不再混进消息流）。
+- **语义（用户拍板）**：普通发送 = 等**整轮完整**跑完（含 AI 自己调度的所有工具循环）才发出；栏上点 ↑ 才升级为立即插话 = 当前轮**下一个步边界**生效、本段就此收尾（分两段）。停止停止的是**当前正在跑的事件**，队列保留，事件驱动继续。
+- **验证**：`:core:agent:test`（`AgentInboxTest` 10 例重写 + `AgentLoopTest` 新增「立即插话打断本段」「无插话不触发分段」）· `:core:kernel:test` · `:feature:chat:testDebugUnitTest` · `:app:compileDebugKotlin` · `lineGate` 全绿；**未出包**（用户令）。
+- **真机待验（交用户）**：① 生成中打字 → 右侧仍只有一颗发送键（不再有插话钮）；② 点发送 → 输入框上方出现条目，本轮跑完后才发出；③ 点条目 ↑ → 当前段**就地停住**（半截保留为一条回答），插话成为下一条用户消息并续跑；④ 条目 ✎ → 文本回填输入框、队列条目消失；⑤ ✕ → 条目消失且不再发出；⑥ 生成中无内容时发送键为停止方块，点它停当前事件、队列不丢。
+
 ## 2026-11-04 · #67 搜索结果瘦身：去双份 schema（激活制下声明是唯一权威通道）
 
 - **触发**：真机三验确认激活制链路通（搜 → 下一轮声明 → 调用成功）后用户指出：搜索结果文本带完整 inputSchema + 下一轮 tools 数组声明同一份 = **同一 schema 双份**，历史里多 ~1-2K token/次。

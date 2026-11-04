@@ -166,8 +166,6 @@ internal fun buildComposerBindings(
     onOpenSubagent: (String) -> Unit,
     /** 语音输入接线（长按胶囊录音 → 松手识别 → 回填草稿）。 */
     voice: VoiceInputWiring,
-    /** 有可撤回的插话 = 输入区按钮显示「↓ 取消插话」。 */
-    steerUndoable: Boolean = false,
 ): ComposerBindings = ComposerBindings(
     modelName = modelName,
     hazeState = hazeState,
@@ -179,10 +177,6 @@ internal fun buildComposerBindings(
         notifyGate()
         viewModel.onSendClick()
     },
-    onSteerClick = viewModel::onSteerClick,
-    onUndoSteer = viewModel::onUndoSteer,
-    steerUndoable = steerUndoable,
-    onQueueNextTurn = viewModel::onQueueNextTurn,
     onCancelGenerate = viewModel::onCancelGenerate,
     onPillDoubleClick = onHomeClick,
     // 长按 = 语音输入起（按满 500ms 即开录），松手 = 停录并识别（见 ShortDoubleTapGestureLayer.onLongPressEnd）

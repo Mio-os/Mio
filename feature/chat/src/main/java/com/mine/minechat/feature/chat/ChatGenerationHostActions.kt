@@ -14,43 +14,46 @@ import kotlinx.coroutines.flow.first
 /** 点发送：链路与顺序契约见 [ChatSendCoordinator]。 */
 internal fun ChatGenerationHost.onSendClick() = sender.send()
 
-/** 生成中插话（steer）：进当前回合；没有在飞循环 = 不做事。 */
-internal fun ChatGenerationHost.onSteerClick() = sender.steer()
-
-/** 生成中排到下一条（followup）：本回合收口后自动开新一轮（正常落库）。 */
+/** 生成中发送 = 排队（整轮收口后发出）。 */
 internal fun ChatGenerationHost.onQueueNextTurn() = sender.queueNextTurn()
 
-/** 撤回刚插入、尚未被消费的插话（草稿/附件回到输入框）。 */
-internal fun ChatGenerationHost.onUndoSteer() = sender.undoSteer()
-
-/** 有可撤回的插话 = 输入区按钮显示「↓ 取消插话」（现取，随动仍自动收回）。 */
-
-/**
- * 排队快照（输入区「N 条排队消息」）：直接读**内核会话 inbox**（P2 起权威）。
- * 以前读 `feed`（随循环 attach/detach）⇒ 进程重启/未在生成时看不到已恢复的队列；现在常驻可读。
- * 空列表 = 没有排队（UI 自行不显示）。
- */
+/** 排队档（`nextTurn`）快照：直接读**内核会话 inbox**（P2 起权威，进程重启后也在）。 */
 internal fun ChatGenerationHost.queuedOf(sessionId: String?): kotlinx.coroutines.flow.StateFlow<List<com.mine.minechat.core.agent.InboxTurn>>? =
     sessionId?.takeIf { it.isNotBlank() }?.let { turnKernel.inboxFor(it).turns }
 
-/** 撤回一条排队消息（内核队列权威，无需在飞循环）。 */
+/** 立即档（`nextStep`）快照：已就绪、下一个步边界生效的那几条。 */
+internal fun ChatGenerationHost.readyOf(sessionId: String?): kotlinx.coroutines.flow.StateFlow<List<com.mine.minechat.core.agent.InboxSteer>>? =
+    sessionId?.takeIf { it.isNotBlank() }?.let { turnKernel.inboxFor(it).steers }
+
+/** 撤回一条待发输入（内核队列权威，无需在飞循环）。 */
 internal fun ChatGenerationHost.onRemoveQueued(sessionId: String?, id: String): Boolean =
-    sessionId?.takeIf { it.isNotBlank() }?.let { turnKernel.inboxFor(it).removeTurn(id) } ?: false
+    sessionId?.takeIf { it.isNotBlank() }?.let {
+        turnKernel.inboxFor(it).removeTurn(id) || turnKernel.inboxFor(it).removeSteer(id)
+    } ?: false
+
+/** 把一条排队项升级为立即插话（当前轮下一个步边界生效）。 */
+internal fun ChatGenerationHost.onPromoteQueued(sessionId: String?, id: String): Boolean =
+    sessionId?.takeIf { it.isNotBlank() }?.let { turnKernel.inboxFor(it).promote(id) } ?: false
+
+/** 修改一条待发输入：撤下队列、原文回填输入框（含附件；改完再发即新条目）。 */
+internal fun ChatGenerationHost.onEditQueued(id: String): Boolean = sender.editPending(id)
 
 /** P2：会话删除时清内核侧的 run 记录与 inbox 快照（在飞 run 由删除用例先 cancel+join）。 */
 internal fun ChatGenerationHost.forgetSession(sessionId: String) = turnKernel.forget(sessionId)
 
 /**
- * 待送达**输送**（next-turn 语义，用户拍板 2026-11-02）：本 run 已完整收口，把队首那条作为
- * **新的用户消息**发出去（= 消息 2 新开一轮）；本轮的全部中间态原封不动留在消息 1 名下。
+ * 待发送**送达**（双档语义，用户拍板 2026-11-04）：本轮已收口（或本段已因立即插话收尾），
+ * 把队首那条作为**新的用户消息**发出去 → 开新一轮。本轮的全部中间态原封不动留在上一条消息名下。
  *
- * - 该会话**正显示** → 走完整发送链路（`sender.sendRedirect`：落用户行 + 起新生成），
- *   并精确摘掉这条插话的临时气泡（[ChatSteerController.onDelivered]）；
+ * 立即插话与排队的区别只在**谁来触发这一步**：前者由步边界打断当前段，后者等整轮跑完；
+ * 送达链路完全相同，所以这里不需要区分 kind。
+ *
+ * - 该会话**正显示** → 走完整发送链路（`sender.sendRedirect`：落用户行 + 起新生成）；
  * - 该会话**不在屏上**（生成期间切走）→ 只落用户行（`appendUser`，锚 = 链尾）+ reload 缓存：
  *   不抢屏、不跨会话起生成；用户回到该会话即见，下一次发送自然续链。
  *
  * 为什么送达必须由宿主编排、不能塞回循环：循环内续跑 = 同一 run / 同一 replyId，
- * 第二轮 persist 会 upsert **覆盖**第一轮的回复行（结构缺陷），待发消息必须走独立一轮。
+ * 第二轮 persist 会 upsert **覆盖**第一轮的回复行，待发消息必须走独立一轮。
  */
 internal fun ChatGenerationHost.redirectSteer(
     sessionId: String,
@@ -59,12 +62,9 @@ internal fun ChatGenerationHost.redirectSteer(
 ) {
     if (parts.isEmpty()) return
     if (sessionId == uiState.value.sessionId) {
-        steerCtl.onDelivered(pendingId)
         sender.sendRedirect(parts)
         return
     }
-    // 后台会话：气泡按 id 摘除与会话无关（本就不显示），顺手清掉残留态
-    steerCtl.onDelivered(pendingId)
     launchInternal {
         runCatching {
             val tail = messageRepo.getTimeline(sessionId).messages.lastOrNull()?.id

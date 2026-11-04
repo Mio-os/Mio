@@ -6,12 +6,15 @@ import com.mine.minechat.core.session.SessionRecorder
 import kotlinx.coroutines.CancellationException
 
 /**
- * Agent 主循环（M1）：**回合 → 步 → 工具 → 再决定**的状态机，纯 JVM、零 Android 依赖。
+ * Agent 主循环（M1 + 立即插话）：**回合 → 步 → 工具 → 再决定**的状态机，纯 JVM、零 Android。
  *
  * 与旧「一次函数调用里的 while」的区别（`design/临时/Harness原语缺口与插件路线分析.md` §9）：
- * - 循环是**对象**，可被 [inbox] 投递输入（steer 队列 / followup 队列）；
+ * - 循环是**对象**，可被 [inbox] 投递输入（立即插话 `nextStep` / 排队 `nextTurn`）；
  * - 状态不靠局部变量传递到外部：每步都从 [AgentPorts.assemble] 重新取请求，事件统一落日志；
- * - 收口是**判定**，且**收口即收口**（插话不注入本轮，见 [steer]）。
+ * - **步边界领取立即插话**（对齐 DSH `claim("next-step")`）：插话不等整轮，在本轮下一个步边界生效。
+ *
+ * 立即插话的收段语义（用户拍板 2026-11-04）：步边界领到插话 ⇒ **当前段就此收尾**
+ * （[AgentPorts.finishSegment] 落半截），插话成为新一段的输入，段 2 由宿主开新一轮。
  *
  * 本类只做时序与事件；prompt 组装、网络、工具实现、落库全在 [AgentPorts] 背后。
  */
@@ -29,37 +32,43 @@ class AgentLoop<I>(
         com.mine.minechat.core.domain.tool.AgentHookBus.EMPTY,
 ) {
 
-    /**
-     * 投一条**插话**（next-turn 语义，用户拍板 2026-11-02）：只入队，**永不注入当前回合**；
-     * 本 run 结束后由宿主 drain 队列、走正常发送链路把它作为**新用户消息**发出去（＝消息 2 新开一轮）。
-     * 返回 id 供撤回（撤回窗口 = 入队 → 被宿主 drain）。
-     */
+    /** 投一条**立即插话**：当前轮的下一个步边界生效（不等整轮）。返回 id 供撤回。 */
     fun steer(message: PromptMessage, preview: String = ""): String = inbox.offerSteer(message, preview)
 
-    /** 尚未被发出的插话快照（输入区据此在「↑ 插话」与「↓ 取消插话」间切换）。 */
+    /** 立即档快照（输入区「已就绪」判据）。 */
     val steers: kotlinx.coroutines.flow.StateFlow<List<InboxSteer>> get() = inbox.steers
 
-    /** 撤回一条尚未送达的插话；已被送达的返回 false。 */
+    /** 撤回一条尚未生效的立即插话；已生效返回 false。 */
     fun removeSteer(id: String): Boolean = inbox.removeSteer(id)
 
     /**
-     * 投一条**排队**（长按「排到下一条」）：与插话**同一条队列**，本轮收口后逐条送达；
-     * 返回 id 供 UI 撤回。
+     * 投一条**排队**（长按 / 生成中默认发送）：与立即插话**不同档**——本轮完整收口后才送达，
+     * 作为新用户消息开新一轮。返回 id 供 UI 撤回/改写。
      */
     fun followUp(message: PromptMessage, preview: String = ""): String = inbox.offerTurn(message, preview)
 
-    /** 排队中快照（输入区「N 条排队消息」数据源）。 */
+    /** 排队档快照（输入区排队栏数据源）。 */
     val queued: kotlinx.coroutines.flow.StateFlow<List<InboxTurn>> get() = inbox.turns
 
     /** 撤回一条排队消息。 */
     fun removeQueued(id: String): Boolean = inbox.removeTurn(id)
 
-    /** 取一条待送达输入（宿主在本轮收口后调用；插话与排队同序）。 */
-    fun takeNextPending(): PendingInput? = inbox.takeNext()
+    /** 原位改写一条待发输入（排队 / 立即均可）。 */
+    fun replacePending(id: String, message: PromptMessage, preview: String): Boolean =
+        inbox.replace(id, message, preview)
+
+    /** 把一条排队项升级为立即插话（下一步生效）。 */
+    fun promote(id: String): Boolean = inbox.promote(id)
+
+    /** 取一条待送达输入（宿主在整轮收口后调用；只取 `nextTurn` 一条 + 可能的 `nextStep` 余量）。 */
+    fun takeNextPending(): List<PendingInput> = inbox.claim(ClaimTarget.TURN)
 
     /**
-     * 跑**一个回合**（next-turn 语义：本轮绝不因排队/插话续跑）。
-     * 收到的新输入留在队列里，由宿主在本 run 结束后逐条作为新用户消息送出——每条各开一轮。
+     * 跑**一个回合**。
+     *
+     * 步边界领到立即插话时：本段**就地收尾**（[AgentPorts.finishSegment]），把已产出的半截落库，
+     * 然后以 `COMPLETED` 结束本 run——插话由宿主作为新一轮的输入发出（段 2）。
+     * 这样「上一条停掉、从插话处分段继续」在落库层是**两条回答行**，而不是同一行中间夹一句话。
      */
     suspend fun run(input: I): AgentRunResult = runTurn(input)
 
@@ -94,9 +103,19 @@ class AgentLoop<I>(
                 recorder.stepEnd(info.sessionId, step, result.usage)
                 listener.onStepEnd(TURN, step)
 
+                // ── 步边界：探测立即插话 ────────────────────────────────────────
+                // **只探测不取走**（分段语义）：取走由宿主在收段后做，否则消息会随本 run 一起消失。
+                // 有 ⇒ 这一段就地收尾（半截落库 = 段 1），插话交给宿主开新一轮（段 2）。
+                if (inbox.hasSteer()) {
+                    val done = AgentRunResult(AgentStatus.COMPLETED, step)
+                    ports.finishSegment(done)
+                    recorder.turnEnd(info.sessionId, TurnEndReason.COMPLETED, null)
+                    listener.onCompleted(done)
+                    return done
+                }
+
                 if (result.toolCalls.isEmpty() || result.concludesTurn) {
-                    // 收口即收口：插话**不注入本轮**（用户拍板 next-turn 语义——本轮跑完再作为新用户消息发出，
-                    // 由宿主在 run 结束后 drain 队列走正常发送链路）。此处**禁止**再 drainStep 补步。
+                    // 收口即收口：排队（nextTurn）不注入本轮，由宿主在本 run 结束后逐条作为新用户消息送出。
                     val done = AgentRunResult(AgentStatus.COMPLETED, step)
                     // 先落库再记终局：落库失败（如空响应）要让 catch 记 FAILED，不能先发 COMPLETED
                     ports.finish(done)

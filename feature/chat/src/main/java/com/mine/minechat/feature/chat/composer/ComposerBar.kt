@@ -135,12 +135,8 @@ fun ComposerBar(
             voiceState = if (enablePillGestures) bindings.voiceState else null,
             pillAmplitude = if (enablePillGestures) bindings.pillAmplitude else null,
             onSendClick = { if (!readOnly) bindings.onSendClick() },
-            // 生成中插话（↑ 插话 / ↓ 取消插话）：有可撤回的插话时常驻；只读页不启用
-            canSteer = !readOnly && (bindings.steerUndoable || (generating && draft.isNotBlank())),
-            steerUndoable = !readOnly && bindings.steerUndoable,
-            onSteerClick = { if (!readOnly) bindings.onSteerClick() },
-            onUndoSteer = { if (!readOnly) bindings.onUndoSteer() },
-            onQueueNextTurn = { if (!readOnly) bindings.onQueueNextTurn() },
+            // 有内容即可发送（用户拍板）：生成中同一个键 = 入队，无内容时才是停止
+            canSend = attachments.isNotEmpty() || draft.isNotBlank(),
             // readOnly 同吞停止点击：生成中按钮恒「停止图标」但纯指示
             onCancelGenerate = { if (!readOnly) bindings.onCancelGenerate() },
         )

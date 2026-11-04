@@ -273,6 +273,19 @@ class ChatAgentPorts(
         persist(final, cur.model.id, stats.usage(), lastRoundUsage, stats.stats(), startedAt, System.currentTimeMillis())
     }
 
+    /**
+     * 分段收尾（立即插话）：把本段已产出的半截**作为一条完整回答落库**。
+     *
+     * 与 [finish] 的差别只有一处：本段为空时**不报错**——用户刚发出就插话，模型可能一个字都没吐，
+     * 此时段 1 无内容可落（`persist` 侧空响应本就跳过），不该因此把整个流程判失败。
+     */
+    override suspend fun finishSegment(result: AgentRunResult) {
+        val final = finalParts(parts.toList())
+        if (final.isEmpty()) return
+        val cur = resolveTurn()
+        persist(final, cur.model.id, stats.usage(), lastRoundUsage, stats.stats(), startedAt, System.currentTimeMillis())
+    }
+
     private fun markStreamStarted() {
         if (streamStarted) return
         streamStarted = true

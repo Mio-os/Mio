@@ -1,8 +1,6 @@
 package com.mine.minechat.feature.chat.composer
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -62,13 +60,8 @@ internal fun ComposerBottomRow(
     /** 语音输入状态/响度（null = 不启用语音；录音期胶囊显示波形）。 */
     voiceState: StateFlow<VoiceInputState>? = null,
     pillAmplitude: StateFlow<Float>? = null,
-    /** 生成中且草稿非空 = 可插话（steer 按钮只在此时出现）。 */
-    canSteer: Boolean = false,
-    /** true = 有可撤回的插话 ⇒ 按钮显示「↓ 取消插话」。 */
-    steerUndoable: Boolean = false,
-    onSteerClick: () -> Unit = {},
-    onUndoSteer: () -> Unit = {},
-    onQueueNextTurn: () -> Unit = {},
+    /** 输入框有内容（草稿或附件）：有内容即可发送，生成中同样的键用于入队。 */
+    canSend: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -88,25 +81,14 @@ internal fun ComposerBottomRow(
             voiceState = voiceState, pillAmplitude = pillAmplitude,
             modifier = Modifier.align(Alignment.Center),
         )
-        Row(
+        // 右侧只有**一个**圆钮（用户拍板 2026-11-04：不再有独立插话键，直接复用发送键）
+        ComposerSendStopButton(
+            generating = generating,
+            canSend = canSend,
+            onSendClick = onSendClick,
+            onCancelGenerate = onCancelGenerate,
             modifier = Modifier.align(Alignment.CenterEnd),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (generating && canSteer) {
-                ComposerSteerButton(
-                    undoable = steerUndoable,
-                    onSteer = onSteerClick,
-                    onUndoSteer = onUndoSteer,
-                    onQueueNextTurn = onQueueNextTurn,
-                )
-            }
-            ComposerSendStopButton(
-                generating = generating,
-                onSendClick = onSendClick,
-                onCancelGenerate = onCancelGenerate,
-            )
-        }
+        )
     }
 }
 
@@ -163,9 +145,15 @@ private fun ComposerModelIconButton(
  */
 
 /**
- * 发送/停止按钮：右下（灰圆外壳 + 内芯 SendStopIcon
- * 箭头↔方块旋转交叉淡入淡出，点击取消生成；点阵圆环 SendDotRingIcon 试验版已按用户明令删除，
- * 本按钮恢复旧版原样）。
+ * 发送/停止按钮：右下（灰圆外壳 + 内芯 SendStopIcon 箭头↔方块旋转交叉淡入淡出）。
+ *
+ * **单键双态（用户拍板 2026-11-04）**：不再有独立的插话圆钮，本键同时承担三件事——
+ * - 空闲 + 有内容 → 发送；
+ * - 生成中 + 有内容 → **入队**（默认排队，整轮收口后发出；栏上点 ↑ 可升级为立即插话）；
+ * - 生成中 + 无内容 → **停止**（停的是当前正在跑的事件）。
+ *
+ * 判据是「有没有内容」而不是「是不是生成中」：用户原话「输入框只要有字，就代表可以发送」。
+ * 停止只在没有内容时露出，避免「想停止却先把字发出去了」。
  *
  * 曾在此圆内缘叠 1dp 上下文环；**用户拍板迁走**（圆周长太小、贴着箭头别扭）——
  * 环改画在输入栏胶囊外沿那条 1dp 缝上（见 [drawPillContextRing]），本按钮恢复干净圆面。
@@ -173,13 +161,16 @@ private fun ComposerModelIconButton(
 @Composable
 private fun ComposerSendStopButton(
     generating: Boolean,
+    canSend: Boolean,
     onSendClick: () -> Unit,
     onCancelGenerate: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val sendStopLabel = stringResource(if (generating) R.string.chat_stop else R.string.chat_send)
+    // 生成中：有内容 = 发送（入队）图标，无内容 = 停止图标
+    val showStop = generating && !canSend
+    val sendStopLabel = stringResource(if (showStop) R.string.chat_stop else R.string.chat_send)
     Surface(
-        onClick = if (generating) onCancelGenerate else onSendClick,
+        onClick = if (showStop) onCancelGenerate else onSendClick,
         modifier = modifier
             .size(ComposerDimens.buttonSize)
             .semantics { contentDescription = sendStopLabel },
@@ -187,7 +178,7 @@ private fun ComposerSendStopButton(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            SendStopIcon(generating = generating)
+            SendStopIcon(generating = showStop)
         }
     }
 }
@@ -206,6 +197,7 @@ private fun ComposerBottomRowPreview() {
             messageAnimation = false,
             generating = false,
             awaitingFirstToken = false,
+            canSend = true,
             onSendClick = {},
             onCancelGenerate = {},
         )

@@ -66,6 +66,12 @@ interface AgentLoopListener {
     /** 工具批执行完毕、即将发下一轮请求：亮「轮间等待」，下一轮首 delta 由 [onFirstToken] 熄灭。 */
     fun onRoundAwaiting() {}
 
+    /**
+     * 步边界领到了**立即插话**（`nextStep`）：本段就此收尾，插话交给宿主开新一轮。
+     * 生产侧据此落用户行 + 摘临时气泡（与排队送达同一套“新用户消息”语义）。
+     */
+    fun onSteerClaimed(messages: List<PendingInput>) {}
+
     companion object {
         /** 无监听（默认）。 */
         val None: AgentLoopListener = object : AgentLoopListener {}

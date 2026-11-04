@@ -82,4 +82,13 @@ interface AgentPorts<I> {
 
     /** 回合收口（落库/通知由实现方做）；只对 COMPLETED 调用，失败/中断由实现方自行收尾。 */
     suspend fun finish(result: AgentRunResult)
+
+    /**
+     * **分段收尾**（用户拍板 2026-11-04 立即插话）：本段因领到立即插话而就地结束，
+     * 把已产出的半截内容**作为一条完整回答落库**（段 1）。随后宿主以插话为新输入开新一轮（段 2）。
+     *
+     * 与 [finish] 的区别只在语义：两者都落库，但这里明确“还有下一段”，
+     * 实现方据此不发完成通知（本轮流程尚未走完）。
+     */
+    suspend fun finishSegment(result: AgentRunResult) = finish(result)
 }

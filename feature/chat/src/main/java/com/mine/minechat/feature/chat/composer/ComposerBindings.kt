@@ -28,15 +28,11 @@ data class ComposerBindings(
      * null = 不画环（未选模型 / 窗口未知）；生成中由 [ComposerBar] 统一让位给四色生成描边。
      */
     val contextRing: ContextRingData? = null,
+    /**
+     * 点发送键：空闲 = 发送；生成中 = **入队**（默认排队，整轮收口后发出）。
+     * 判据在 [ComposerBar]：有内容就走这条路，无内容时同一个键是停止。
+     */
     val onSendClick: () -> Unit = {},
-    /** 生成中「插话」（steer）：进当前回合，不落库成用户消息。 */
-    val onSteerClick: () -> Unit = {},
-    /** 撤回刚插入、尚未被消费的插话（草稿/附件回到输入框）。 */
-    val onUndoSteer: () -> Unit = {},
-    /** true = 有可撤回的插话 ⇒ 按钮显示「↓ 取消插话」。 */
-    val steerUndoable: Boolean = false,
-    /** 生成中「排到下一条」（followup）：本回合收口后自动开新一轮，正常落库。 */
-    val onQueueNextTurn: () -> Unit = {},
     val onCancelGenerate: () -> Unit = {},
     val onPillDoubleClick: () -> Unit = {},
     val onPillLongClick: () -> Unit = {},

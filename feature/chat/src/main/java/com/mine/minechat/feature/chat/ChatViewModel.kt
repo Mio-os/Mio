@@ -84,10 +84,6 @@ class ChatViewModel internal constructor(
         )
     }
 
-    /** 有可撤回的插话 = 输入区按钮显示「↓ 取消插话」。 */
-    /** 有可撤回的插话 = 按钮显示「↓ 取消插话」（现取，消费后自动收回）。 */
-    fun canUndoSteer(): Boolean = host.canUndoSteer()
-
     /** 错误事件总线：生成失败 / 缺模型 / 缺服务商等 → 底部 Snackbar（不进消息气泡）。 */
     val errorEvents: SharedFlow<String> = host.errorEvents
 
@@ -129,21 +125,25 @@ class ChatViewModel internal constructor(
     fun onRemoveAttachment(index: Int) = host.onRemoveAttachment(index)
     fun onSendClick() = host.onSendClick()
 
-    /** 生成中「插话」：进当前回合的下一个步边界（不落库成用户消息）。 */
-    fun onSteerClick() = host.onSteerClick()
-
-    /** 撤回刚插入、尚未被消费的插话。 */
-    fun onUndoSteer() = host.onUndoSteer()
-
-    /** 生成中「排到下一条」：本回合收口后自动开新一轮（正常落库）。 */
+    /** 生成中发送 = 排队：本轮完整收口后发出。 */
     fun onQueueNextTurn() = host.onQueueNextTurn()
 
-    /** 排队快照（输入框上方「N 条排队消息」）；null = 没有在飞循环。 */
+    /** 排队档快照（输入框上方栏）；null = 没有在飞循环。 */
     fun queuedOf(sessionId: String?): kotlinx.coroutines.flow.StateFlow<List<com.mine.minechat.core.agent.InboxTurn>>? =
         host.queuedOf(sessionId)
 
-    /** 撤回一条排队消息。 */
+    /** 立即档快照（已就绪、下一步生效）；null = 没有在飞循环。 */
+    fun readyOf(sessionId: String?): kotlinx.coroutines.flow.StateFlow<List<com.mine.minechat.core.agent.InboxSteer>>? =
+        host.readyOf(sessionId)
+
+    /** 撤回一条待发输入。 */
     fun onRemoveQueued(id: String) = host.onRemoveQueued(uiState.value.sessionId, id)
+
+    /** 把排队项升级为立即插话（当前轮下一个步边界生效）。 */
+    fun onPromoteQueued(id: String) = host.onPromoteQueued(uiState.value.sessionId, id)
+
+    /** 修改一条待发输入：撤下队列、原文回填输入框（含附件）。 */
+    fun onEditQueued(id: String) = host.onEditQueued(id)
 
     fun onRegenerate(messageId: String) = host.onRegenerate(messageId)
 

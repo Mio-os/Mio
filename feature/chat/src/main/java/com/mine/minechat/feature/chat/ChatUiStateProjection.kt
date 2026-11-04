@@ -51,9 +51,8 @@ internal fun uiStateProjection(
     return combine(base, live, kernelGenerating, kernelLive) { b, l, generating, kLive ->
         val current = l.liveFor(b.sessionId)
         b.copy(
-            // 插话临时气泡 = 送达前的预览（本轮收口后作为新用户消息发出、真行顶掉）
-            messages = b.messages.withLive(current) +
-                if (current == null) emptyList() else b.pendingSteers,
+            // 待发输入不再画临时气泡：一律住输入框上方栏（排队/已就绪两档），消息流只认真实历史
+            messages = b.messages.withLive(current),
             // P10-1：generating 从 kernel.observe 派生（唯一真相）
             generating = generating,
             // P6：等首字 = 表现在飞在（UI 意图已登记）且内核未报首字——提交前的压缩窗也算等
