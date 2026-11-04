@@ -23,7 +23,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 
 /**
- * 长按录音时的胶囊波形（2026-11-04 用户拍板形态：**绕中线对称的平滑曲线**，非条形图）。
+ * 长按录音时的胶囊波形（形态：**单侧单线平滑曲线**，非条形图。
+ * 2026-11-04 真机后用户裁定改单线——对称镜像把起伏空间上下对半劈、动态感减半）。
  *
  * ## 数据流水线
  *
@@ -34,8 +35,8 @@ import kotlinx.coroutines.isActive
  *
  * ## 画法
  *
- * 历史点用中点三次曲线（cubicTo）平滑连接，上半段绕胶囊垂直中线镜像出下半段，
- * 整条半透明填充 + 描边——安静时是平静微澜、说话时鼓包，即「声纹」观感；
+ * 历史点用中点三次曲线（cubicTo）平滑连接成**一条线**：基线锚在胶囊下半区、峰只往上走
+ * （输入法同款「一条线随声音上蹿」）；描边不填充；
  * 圆角裁剪防出血（胶囊是体育场形，直接画会顶出圆角外）。
  */
 internal object ComposerPillWaveform {
@@ -86,20 +87,23 @@ internal object ComposerPillWaveform {
     }
 
     /**
-     * 绘制：绕中线对称的平滑曲线。`samples[0]` = 现在（左端），末位 = 最旧（右端）——
-     * 新值从左边进来，看起来波形向右流（输入法同方向）。
+     * 绘制：**单侧单线**（2026-11-04 用户裁定改——对称镜像把起伏空间上下对半劈，
+     * 动态感减半，真机观感像「带子在晃」而非「活着的线」）。基线锚在胶囊**下半区**，
+     * 峰只往上走（输入法同款：一条线随声音上蹿）；描边不填充。
+     * `samples[0]` = 现在（左端），末位 = 最旧（右端）——新值从左进，波形向右流。
      * 画在胶囊节点层（尺寸 = 胶囊本体）。
      */
     internal fun DrawScope.drawPillWaveform(samples: FloatArray, color: Color) {
         if (samples.size < 2) return
-        val centerY = size.height / 2f
+        // 基线锚在下 68% 高度：安静时贴近底部从容，大声时峰顶也留出上边距不顶圆角
+        val baseY = size.height * WaveformBaseRatio
         val maxRise = size.height * WaveformHeightRatio
         val stepX = size.width / (samples.size - 1)
 
-        fun yOf(i: Int) = centerY - samples[i] * maxRise
+        fun yOf(i: Int) = baseY - samples[i] * maxRise
 
         val path = Path()
-        // 上半段：现在（左）→ 最旧（右），中点三次曲线平滑
+        // 单线：现在（左）→ 最旧（右），中点三次曲线平滑
         path.moveTo(0f, yOf(0))
         for (i in 1 until samples.size) {
             val prevX = (i - 1) * stepX
@@ -107,23 +111,12 @@ internal object ComposerPillWaveform {
             val midX = (prevX + x) / 2f
             path.cubicTo(midX, yOf(i - 1), midX, yOf(i), x, yOf(i))
         }
-        // 下半段：镜像回程闭合成「声纹」形状（绕中线对称）
-        for (i in samples.size - 1 downTo 1) {
-            val x = i * stepX
-            val prevX = (i - 1) * stepX
-            val midX = (x + prevX) / 2f
-            val y = 2 * centerY - yOf(i)
-            val yPrev = 2 * centerY - yOf(i - 1)
-            path.cubicTo(midX, y, midX, yPrev, prevX, yPrev)
-        }
-        path.close()
 
         // 圆角裁剪（体育场形），防曲线顶出胶囊圆角
         val clip = Path().apply {
             addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(size.height / 2f)))
         }
         clipPath(clip, ClipOp.Intersect) {
-            drawPath(path, color = color, alpha = WaveformFillAlpha)
             drawPath(
                 path = path,
                 color = color,
@@ -133,7 +126,7 @@ internal object ComposerPillWaveform {
     }
 }
 
-// 波形绘制参数（私有，不外泄）：高度上限占胶囊高比、填充/描边观感
-private val WaveformHeightRatio = 0.38f
-private val WaveformFillAlpha = 0.25f
+// 波形绘制参数（私有，不外泄）：基线锚点 / 峰高上限占胶囊高比 / 描边宽
+private val WaveformBaseRatio = 0.68f
+private val WaveformHeightRatio = 0.45f
 private val WaveformStrokeWidth = 1.5.dp
