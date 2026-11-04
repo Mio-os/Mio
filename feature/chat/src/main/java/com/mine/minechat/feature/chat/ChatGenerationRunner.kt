@@ -5,20 +5,21 @@ import com.mine.minechat.core.agent.AgentSessionInfo
 import com.mine.minechat.core.agent.runtime.ChatAgentPorts
 import com.mine.minechat.core.agent.runtime.GenerationScope
 import com.mine.minechat.core.agent.runtime.finalParts
-import com.mine.minechat.core.agent.runtime.resolveLocalTools
-import com.mine.minechat.core.agent.runtime.resolveMcpTools
 import com.mine.minechat.core.agent.runtime.resolveModelId
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.prompt.pipeline.ChatInputMapper
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
+import com.mine.minechat.core.domain.repository.McpServerRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
+import com.mine.minechat.core.domain.repository.ToolSettingsRepository
 import com.mine.minechat.core.domain.tool.ToolCatalog
 import com.mine.minechat.core.domain.tool.ToolDispatcher
-import com.mine.minechat.core.domain.tool.bindingTools
+import com.mine.minechat.core.domain.tool.poolTools
+import com.mine.minechat.core.domain.tool.residentTools
 import com.mine.minechat.core.domain.toolloop.ToolLoopCompactor
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatMessage
@@ -53,6 +54,10 @@ internal class ChatGenerationRunner(
     private val toolCatalog: ToolCatalog,
     private val toolDispatcher: ToolDispatcher,
     private val toolDescriptionRepo: ToolDescriptionRepository,
+    /** #67 工具按需暴露：全局开关（入池组 + 常驻工具名）的读口——每步现取，拨开关下一步生效。 */
+    private val toolSettingsRepo: ToolSettingsRepository,
+    /** #67：enabled server id 读口（MCP 准入 = server.enabled，与池子解析同源）。 */
+    private val mcpServerRepo: McpServerRepository,
     private val promptAssembler: ChatPromptAssembler,
     /** 工具循环的轮间瘦身（清旧/压缩/溢出恢复，`design/功能/工具循环预算/方案.md`）。 */
     private val compactor: ToolLoopCompactor,
@@ -114,11 +119,17 @@ internal class ChatGenerationRunner(
                     providerRepo.getById(m.providerId)?.let { p -> lastGoodModel = m; lastGoodProvider = p }
                 }
             }
-            // 工具组每步重新解析（会话快照优先，缺失回退助手；如 "agent"）→ 套用用户覆盖描述
+            // #67 工具按需暴露（每步现取）：池子 = 全局准入（本地组开关 ∩ enabled server），
+            // 常驻 = 常驻开关集 ∩ 池子 - 本次运行排除集（子代理摘 agent_run）→ 套用用户覆盖描述。
+            // 池内非常驻工具不进上下文，由 search_tools 揭示（搜到即调，dispatcher 准入闸管池外）。
             val overrides = toolDescriptionRepo.overrides.first()
-            val localTools = resolveLocalTools(scope, config, assistant)
-            val enabledMcpTools = resolveMcpTools(scope, config, assistant)
-            val tools = toolCatalog.bindingTools(localTools, enabledMcpTools).map { tool ->
+            val pooledGroups = toolSettingsRepo.pooledLocalGroups.first()
+            val serverIds = mcpServerRepo.servers.first().filter { it.enabled }.map { it.id }
+            val tools = residentTools(
+                toolCatalog.poolTools(pooledGroups, serverIds),
+                toolSettingsRepo.residentToolNames.first(),
+                scope?.excludedTools ?: emptySet(),
+            ).map { tool ->
                 val override = overrides[tool.definition.name]
                 if (override == null) tool.definition else tool.definition.copy(description = override)
             }

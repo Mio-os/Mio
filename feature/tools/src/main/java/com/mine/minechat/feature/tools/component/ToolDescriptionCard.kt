@@ -2,6 +2,7 @@ package com.mine.minechat.feature.tools.component
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Card
@@ -40,6 +41,8 @@ internal fun ToolDescriptionCard(
     hint: String? = null,
     minLines: Int = 3,
     maxLines: Int = 6,
+    /** 标题行尾槽（#67：本地工具详情页挂「常驻」开关）；null = 无尾件（其余两处共用本组件的形态不变）。 */
+    titleTrailing: (@Composable () -> Unit)? = null,
 ) {
     Card(modifier = modifier) {
         Column(
@@ -48,7 +51,18 @@ internal fun ToolDescriptionCard(
                 .padding(Dimens.spacingL),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
         ) {
-            Text(text = title, style = MaterialTheme.typography.titleMedium)
+            if (titleTrailing != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                ) {
+                    Text(text = title, style = MaterialTheme.typography.titleMedium)
+                    titleTrailing()
+                }
+            } else {
+                Text(text = title, style = MaterialTheme.typography.titleMedium)
+            }
             if (hint != null) {
                 Text(
                     text = hint,

@@ -31,8 +31,7 @@ import com.mine.minechat.feature.chat.R
  *    （[ParamsDetailPage]，两个数字框，留空 = 关闭）。
  *  - 绑定：值 = **注入模式优先**（SIMPLE 显「绑定不生效」/ PRESET 显绑定来源短值），
  *    点击开本会话「提示词注入」sheet（两选 + 本会话预设 + 助手绑定页〔出厂值〕）；
- *  - 工具：值显快照勾组总数（本地 + MCP），**单击直接右滑进工具详情页**（[ToolsDetailPage]，
- * 默认「本地工具」页签，页内底部药丸页签条切「MCP」——用户令，原二选一弹窗已退役）；
+ *  - 工具 tile 已随 #67 退役（准入/常驻 = 全局开关，管理面在 设置 → 工具集合，会话不再承载工具配置）；
  *  - 自动压缩：值显快照「触发 75% · 保留 30%」（关档显「自动压缩已关闭」），点击弹两必填输入框；
  *  - 会话记忆 / 子代理：值恒「本会话」语（记忆 sheet / 子代理 sheet）。
  * 跳转型点击由外层 AttachSheet 统一先收弹窗再导航；[config] = 生效快照（null 按协议默认/出厂兜底展示）。
@@ -49,8 +48,6 @@ internal fun ConfigSection(
     /** 「参数」单击 → 右滑进温度 / Top-p 详情页。 */
     onParamsClick: () -> Unit = {},
     onBindingClick: () -> Unit,
-    /** 「工具」单击 → 右滑进工具详情页（默认本地工具页签，页内底部两页签切 MCP）。 */
-    onToolsClick: () -> Unit,
     /** 自动压缩弹窗的两个必填输入框（压缩比 / 保留比例）：**两项都合法才回调**，见 [CompressDialog]。 */
     onCompressParamsChange: (ratio: Int, keepPercent: Int) -> Unit = { _, _ -> },
     /** 「立即压缩」：压当前显示会话；未配压缩模型时弹窗内按钮禁用（见 [CompressDialog]）。 */
@@ -75,7 +72,6 @@ internal fun ConfigSection(
         config = config,
         onThinkingClick = { showThinkingDialog = true },
         onSamplingClick = onParamsClick,
-        onToolsClick = onToolsClick,
         onBindingClick = onBindingClick,
         onCompressClick = { showCompressDialog = true },
         onMemoryClick = onMemoryClick,
@@ -120,20 +116,17 @@ private fun ConfigSectionPreview() {
                     topP = null,
                     presetId = "p1",
                     promptMode = PromptMode.PRESET,
-                    localTools = listOf("moegirl"),
                     // 开着触发档 ⇒ 压缩 tile 显「触发 75% · 保留 30%」（第二个 Preview 走默认 = 关闭档那条文案）
                     compressTriggerPercent = 75,
                     compressKeepPercent = 30,
                 ),
                 thinking = ProviderType.OpenAI.defaultThinking().copy(selectedIndex = 3),
                 onBindingClick = {},
-                onToolsClick = {},
             )
             ConfigSection(
                 config = null,
                 thinking = ProviderType.Google.defaultThinking(),
                 onBindingClick = {},
-                onToolsClick = {},
             )
         }
     }

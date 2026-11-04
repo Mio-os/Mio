@@ -20,6 +20,7 @@ import com.mine.minechat.core.tools.local.ScheduleCreateTool
 import com.mine.minechat.core.tools.local.ScheduleDeleteTool
 import com.mine.minechat.core.tools.local.ScheduleListTool
 import com.mine.minechat.core.tools.local.ScheduleUpdateTool
+import com.mine.minechat.core.tools.local.SearchToolsTool
 import com.mine.minechat.core.tools.local.hanimeTools
 import com.mine.minechat.core.tools.local.imageTools
 import com.mine.minechat.core.tools.local.moegirlTools
@@ -109,7 +110,15 @@ val appModule = module {
             goalTools(get()) +
             TodoWriteTool(get(), get()) +
             ScheduleCreateTool(get(), get()) + ScheduleListTool(get(), get()) +
-            ScheduleUpdateTool(get(), get()) + ScheduleDeleteTool(get(), get())
+            ScheduleUpdateTool(get(), get()) + ScheduleDeleteTool(get(), get()) +
+            // #67 揭示通道：搜池子（排除常驻）返回 schema，模型直接调。catalog 走 Lazy 破装配自引用
+            // （本 single 正在构造 ToolCatalog，SearchToolsTool 延迟到首查才取已建好的实例）。
+            SearchToolsTool(
+                catalog = lazy { get<ToolCatalog>() },
+                settings = get(),
+                mcpServerRepo = get(),
+                descriptionRepo = get(),
+            )
         ToolCatalogImpl(localTools, get(), get())
     }
     // 各 feature 的 ViewModel 装配（路由与 ViewModel 驻留各自 feature 模块，app 壳只做汇聚）

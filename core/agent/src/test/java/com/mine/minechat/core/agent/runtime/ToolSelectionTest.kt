@@ -1,13 +1,12 @@
 package com.mine.minechat.core.agent.runtime
 
 import com.mine.minechat.core.model.Assistant
-import com.mine.minechat.core.model.SessionConfig
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 /**
- * 工具组解析优先级：
- * 主聊天 scope=null 时必须读会话 config 快照，否则「本会话」勾选的 agent 等组永远进不了请求。
+ * 生成作用域解析（#67 修订版）：工具勾选已从助手/会话/scope 退役（准入与常驻 = 全局开关，
+ * 解析住 `core:domain` 的 poolTools/residentTools，见 `ToolExposureTest`）；本文件只测**模型解析序**。
  */
 class ToolSelectionTest {
 
@@ -17,49 +16,12 @@ class ToolSelectionTest {
         avatar = "",
         systemPrompt = "",
         modelId = "m1",
-        localTools = listOf("moegirl"),
-        enabledMcpTools = listOf("mcp-a"),
     )
-
-    @Test
-    fun `会话快照优先于助手当前值`() {
-        val config = SessionConfig(localTools = listOf("agent"), enabledMcpTools = listOf("mcp-b"))
-
-        assertEquals(listOf("agent"), resolveLocalTools(null, config, assistant))
-        assertEquals(listOf("mcp-b"), resolveMcpTools(null, config, assistant))
-    }
-
-    @Test
-    fun `无头 scope 优先于会话快照`() {
-        val scope = GenerationScope(
-            localTools = listOf("knowledge"),
-            enabledMcpTools = listOf("mcp-scope"),
-        )
-        val config = SessionConfig(localTools = listOf("agent"), enabledMcpTools = listOf("mcp-b"))
-
-        assertEquals(listOf("knowledge"), resolveLocalTools(scope, config, assistant))
-        assertEquals(listOf("mcp-scope"), resolveMcpTools(scope, config, assistant))
-    }
-
-    @Test
-    fun `无会话快照时回退助手当前值`() {
-        assertEquals(listOf("moegirl"), resolveLocalTools(null, null, assistant))
-        assertEquals(listOf("mcp-a"), resolveMcpTools(null, null, assistant))
-    }
-
-    @Test
-    fun `空快照表示显式全关而不是回退助手`() {
-        val config = SessionConfig()
-
-        assertEquals(emptyList<String>(), resolveLocalTools(null, config, assistant))
-        assertEquals(emptyList<String>(), resolveMcpTools(null, config, assistant))
-    }
 
     // ---- 模型解析序（P8 订阅化：session.modelId 唯一真相，UI 选中态退役） ----
 
     @Test
     fun `会话自己的模型是唯一真相`() {
-        // 生成读的必须是本会话的 model_id；UI 选中态不再参与解析
         assertEquals("m-session", resolveModelId(null, "m-session", assistant))
     }
 
@@ -72,5 +34,13 @@ class ToolSelectionTest {
     fun `会话空时回落助手出厂值`() {
         assertEquals("m1", resolveModelId(null, null, assistant))
         assertEquals("m1", resolveModelId(null, "", assistant))
+    }
+
+    // ---- 工具排除集（scope 唯一的工具面覆盖：子代理摘 agent_run） ----
+
+    @Test
+    fun `排除集不覆盖时为 null`() {
+        assertEquals(null, GenerationScope(sessionId = "s1").excludedTools)
+        assertEquals(setOf("agent_run"), GenerationScope(sessionId = "s1", excludedTools = setOf("agent_run")).excludedTools)
     }
 }

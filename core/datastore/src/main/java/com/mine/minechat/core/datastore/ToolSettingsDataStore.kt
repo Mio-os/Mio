@@ -27,6 +27,11 @@ class ToolSettingsDataStore(private val context: Context) {
     // （换台设备该不该长跑是另一回事）；落到模型上还要多一次 Room Migration。
     private val keyMcpLongTaskServers = stringSetPreferencesKey("mcp_long_task_servers")
 
+    // #67 工具按需暴露：两个集合语义都是「null = 未设置 = 缺省」（缺省 ≠ 空集——
+    // 空集是用户显式全关）。缺省值在 Repository 层给（入池 = 全组 / 常驻 = DEFAULT_RESIDENT_TOOL_NAMES）。
+    private val keyPooledLocalGroups = stringSetPreferencesKey("pooled_local_groups")
+    private val keyResidentToolNames = stringSetPreferencesKey("resident_tool_names")
+
     val hanimeCookie: Flow<String> = context.toolSettingsDataStore.data.map { prefs ->
         prefs[keyHanimeCookie] ?: ""
     }
@@ -45,5 +50,23 @@ class ToolSettingsDataStore(private val context: Context) {
             val current = prefs[keyMcpLongTaskServers].orEmpty()
             prefs[keyMcpLongTaskServers] = if (enabled) current + serverId else current - serverId
         }
+    }
+
+    /** 入池组集合（null = 未设置 = 缺省全组；空集 = 用户显式全关）。 */
+    val pooledLocalGroups: Flow<Set<String>?> = context.toolSettingsDataStore.data.map { prefs ->
+        prefs[keyPooledLocalGroups]
+    }
+
+    suspend fun setPooledLocalGroups(groups: Set<String>) {
+        context.toolSettingsDataStore.edit { prefs -> prefs[keyPooledLocalGroups] = groups }
+    }
+
+    /** 常驻工具名集合（null = 未设置 = 缺省名录；空集 = 显式全关 = 纯聊天）。 */
+    val residentToolNames: Flow<Set<String>?> = context.toolSettingsDataStore.data.map { prefs ->
+        prefs[keyResidentToolNames]
+    }
+
+    suspend fun setResidentToolNames(names: Set<String>) {
+        context.toolSettingsDataStore.edit { prefs -> prefs[keyResidentToolNames] = names }
     }
 }

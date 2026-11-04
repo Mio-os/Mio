@@ -24,6 +24,18 @@
     <string name="tools_local_tool_section">工具</string>
     <string name="tools_local_tool_description_label">描述</string>
     <string name="tools_local_settings">设置</string>
+    <string name="tools_local_group_search">工具搜索</string>
+    <string name="tools_local_group_search_desc">搜索池内隐藏工具并按需揭示</string>
+
+    <!-- 工具按需暴露（#67）：池子管理开关（组级入池 + 工具级常驻） -->
+    <string name="tools_pool_switch">入池</string>
+    <string name="tools_pool_switch_desc">开启 = 该组工具可被 search_tools 搜索并调用；关闭 = 搜不到、点名被拒</string>
+    <string name="tools_resident_switch">常驻</string>
+    <string name="tools_resident_switch_desc">常驻工具直接进入每次请求；非常驻靠 search_tools 按需揭示</string>
+
+    <!-- 助手·工具绑定页（#67：绑定三件自原开关页收编，工具开关全局化） -->
+    <string name="tools_bindings_title">工具绑定</string>
+    <string name="tools_bind_none">未绑定</string>
 
     <!-- Hanime1 工具设置页 -->
     <string name="tools_hanime_settings_title">Hanime1 设置</string>

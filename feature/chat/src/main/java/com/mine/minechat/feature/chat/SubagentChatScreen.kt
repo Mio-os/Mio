@@ -37,8 +37,6 @@ fun SubagentChatScreen(
     onBack: () -> Unit,
     onHomeClick: () -> Unit = {},
     onTavernBindingClick: (String) -> Unit = {},
-    /** 工具页内容（配置弹窗内左滑进；app 薄壳注入，见 [ChatScreen] 同参）。 */
-    sessionToolsContent: @Composable (Int, SessionConfig?) -> Unit = { _, _ -> },
     sessionMemoryPage: @Composable (onBack: () -> Unit, onOpenFile: (String, String, MemoryCategory) -> Unit) -> Unit = { _, _ -> },
     sessionMemoryEditPage: @Composable (String, MemoryCategory, String, () -> Unit) -> Unit = { _, _, _, _ -> },
     onOpenSubagent: (String) -> Unit = {},
@@ -94,7 +92,6 @@ fun SubagentChatScreen(
         chatDisplayScripts = displayScripts,
         onHomeClick = onHomeClick,
         onTavernBindingClick = onTavernBindingClick,
-        sessionToolsContent = sessionToolsContent,
         sessionMemoryPage = sessionMemoryPage,
         sessionMemoryEditPage = sessionMemoryEditPage,
         onOpenSubagent = onOpenSubagent,

@@ -4,35 +4,19 @@ import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.SessionConfig
 
 /**
- * 无头生成的作用域覆盖：
- * 主聊天传 null（会话 id 读 `ChatSelection`；工具读会话 config 快照，缺失才回退助手当前值）；子代理传自己的会话 id / 模型 / 会话配置，
- * 从而复用同一个生成适配器而不污染当前选中会话。
+ * 无头生成的作用域覆盖（#67 修订版）：
+ * 主聊天传 null；子代理传自己的会话 id / 模型 / 排除集，从而复用同一个生成适配器而不污染当前选中会话。
  *
- * 字段 nullable = 「不覆盖，沿用主聊天原口径」；子代理侧由会话快照显式填满。
+ * 字段 nullable = 「不覆盖，沿用主聊天原口径」。
+ * **工具勾选已从 scope 退役**（#67：准入/常驻均为全局开关，不再按助手/会话解析）；
+ * [excludedTools] 是唯一的工具面覆盖——本次运行从**常驻集**里摘掉这些工具名
+ * （现用例 = 子代理恒摘 `agent_run`：深度到顶不允许再派孙代）。
  */
 data class GenerationScope(
     val sessionId: String? = null,
     val modelId: String? = null,
-    val localTools: List<String>? = null,
-    val enabledMcpTools: List<String>? = null,
+    val excludedTools: Set<String>? = null,
 )
-
-/**
- * 工具组解析优先级：无头 scope > 会话 config 快照 > 助手当前值。
- * 主聊天 scope=null，必须读会话快照（#47 会话级开关），否则会话工具页的勾选不会进请求。
- */
-fun resolveLocalTools(
-    scope: GenerationScope?,
-    sessionConfig: SessionConfig?,
-    assistant: Assistant,
-): List<String> = scope?.localTools ?: sessionConfig?.localTools ?: assistant.localTools
-
-/** MCP 工具组解析口径同 [resolveLocalTools]。 */
-fun resolveMcpTools(
-    scope: GenerationScope?,
-    sessionConfig: SessionConfig?,
-    assistant: Assistant,
-): List<String> = scope?.enabledMcpTools ?: sessionConfig?.enabledMcpTools ?: assistant.enabledMcpTools
 
 /**
  * 采样垫底那份：快照在场 = **快照说了算**——`temperature`/`topP`

@@ -27,6 +27,7 @@ import com.mine.minechat.core.domain.tool.IMAGE_TOOL_ID
 import com.mine.minechat.core.domain.tool.KNOWLEDGE_TOOL_ID
 import com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID
 import com.mine.minechat.core.domain.tool.SCHEDULE_TOOL_ID
+import com.mine.minechat.core.domain.tool.SEARCH_TOOL_ID
 import com.mine.minechat.core.domain.tool.TODO_TOOL_ID
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.domain.tool.WORKENV_TOOL_ID
@@ -177,6 +178,7 @@ private fun toolSetSubtitle(id: String): String? = when (id) {
     TODO_TOOL_ID -> stringResource(R.string.tools_local_group_todo_desc)
     SCHEDULE_TOOL_ID -> stringResource(R.string.tools_local_group_schedule_desc)
     GOAL_TOOL_ID -> stringResource(R.string.tools_local_group_goal_desc)
+    SEARCH_TOOL_ID -> stringResource(R.string.tools_local_group_search_desc)
     else -> null
 }
 
@@ -193,6 +195,7 @@ internal fun toolSetDisplayName(id: String): String = when (id) {
     TODO_TOOL_ID -> stringResource(R.string.tools_local_group_todo)
     SCHEDULE_TOOL_ID -> stringResource(R.string.tools_local_group_schedule)
     GOAL_TOOL_ID -> stringResource(R.string.tools_local_group_goal)
+    SEARCH_TOOL_ID -> stringResource(R.string.tools_local_group_search)
     else -> id
 }
 

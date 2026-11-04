@@ -1,3 +1,16 @@
+## 2026-11-04 · #67 工具按需暴露 M1 施工：池子/常驻/搜索器/准入闸全链落地（工具开关退出助手与会话）
+
+- **改了什么**：
+  - **新增 6 文件**：`ToolExposure.kt`（domain：缺省名录 6 件 + residentTools 纯函数）、`SearchToolsTool.kt`（search_tools 揭示通道：搜全局准池排除常驻、四档排序 top-K=5、带 schema 直接调、catalog Lazy 破装配自引用）、`AssistantToolBindingsScreen/ViewModel`（绑定三件收编：知识库/工作环境/生图模型）、`ToolExposureTest`/`SearchToolsToolTest`（6+6 例）。
+  - **两个全局开关**：`ToolSettingsRepository/DataStore/Impl` 各 +2（pooledLocalGroups / residentToolNames，null=缺省〔全组/默认名录〕，动过即固化）；组详情页挂组级「入池」+ 工具级「常驻」开关（ToolDescriptionCard 加 titleTrailing 槽）。
+  - **请求轨**：`bindingTools` → `poolTools`（本地组开关 ∩ enabled server）；`ChatGenerationRunner.resolveTurn` = poolTools → residentTools（scope.excludedTools 摘 agent_run〔子代理〕）→ 覆盖描述；`GenerationScope` 工具勾选字段换 excludedTools；`resolveLocalTools/resolveMcpTools` 删。
+  - **准入闸**：`ToolDispatcherImpl` 查目录后加本地组闸（toolAccess 注入，fail-closed「未入池」可读文案；MCP 靠 invalidate 兜底）；`AgentToolCore.openChild` 不再改写快照。
+  - **退役面（17 文件删 + 5 孤儿 Section 删）**：助手/会话工具开关 UI 整链（feature:tools 9 文件 + ToolsDetailPage + ConfigSheetPage.Tools + 工具 tile + sessionToolsContent slot 参数链 + app SessionToolsSlot/两路由/入口）；`Assistant/SessionConfig` 四工具字段成死列；对应 6 个 layout/VM 测试删。
+  - **装配**：AppModules + SearchToolsTool；ChatGenerationHost/ChatScopedHostFactory/ChatModule/HeadlessTurnRunner 透传 toolSettingsRepo + mcpServerRepo（Lazy 同六件套口径）。
+- **影响什么逻辑**：工具三轴 = 准入（全局组开关 + server.enabled，闸在 dispatcher）/ 常驻（全局开关 ∩ 池子，恒定 ⇒ cache 稳）/ 审批（不动）；助手与会话**不再承载任何工具勾选**；搜到即调（不做激活制）；per-助手工具准入不复存在（知情项，例外轴留 M2）；Agent 内核 P4/T4.1 随此落地销号。
+- **验证**：新增/改写单测 12 例 + 受影响全模块测试绿（core:domain/agent/tools/workenv/kernel + feature:chat/tools/assistant）；lineGate 绿；assembleRelease 出包 `minechat-release-20261104-13-45.apk`；**装机时设备掉线未连，真机验收（方案 §4 五条）待设备重连后执行**。
+- **连带更新**：`方案.md`（§6 实施记录）、分家台账（T1.1–T1.7 销号）、全局台账 #67、FILETREE 代码区大同步（删 22 行/增 8 行/改 28 行描述）。
+
 ## 2026-11-04 · #67 方案二次修订：常驻开关化——池子可随时拆卸（用户拍板）
 
 - **触发**：用户拍板常驻语义——常驻件不是「永住」，每件有开关：关掉搜索器 = 无法搜索、无法调出其他工具；关掉其余常驻件 = 正常输出但无工具；「它本来就是一个池子，可以随时被拆卸」。

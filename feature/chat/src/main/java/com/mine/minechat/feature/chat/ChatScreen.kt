@@ -73,9 +73,6 @@ fun ChatScreen(
     onHomeClick: () -> Unit = {},
     // 配置栏跳转（app 壳接线到助手 feature 路由；参数 = 当前助手 id，红线：feature 不认识别家路由）
     onTavernBindingClick: (String) -> Unit = {},
-    // 工具页内容（配置弹窗内左滑进，0 = 本地工具 / 1 = MCP）：工具内容住 feature:tools，
-    // 本 feature 不依赖它 ⇒ 由 app 薄壳注入
-    sessionToolsContent: @Composable (Int, SessionConfig?) -> Unit = { _, _ -> },
     /** 会话记忆页内容（app 薄壳注入：记忆内容住 feature:memory，禁止 feature 互依赖）。 */
     sessionMemoryPage: @Composable (onBack: () -> Unit, onOpenFile: (String, String, MemoryCategory) -> Unit) -> Unit = { _, _ -> },
     /** 记忆文件编辑页内容。 */
@@ -160,7 +157,7 @@ fun ChatScreen(
 
     val composer = buildComposerBindings(viewModel, notifyGate, modelName, thinking, contextRing, hazeState,
         effectSettings, bundles.currentAssistantId, { showModelPicker = true },
-        onHomeClick, onTavernBindingClick, sessionToolsContent, sessionMemoryPage, sessionMemoryEditPage,
+        onHomeClick, onTavernBindingClick, sessionMemoryPage, sessionMemoryEditPage,
         // 压缩模型候选
         models.chatSelectable(),
         onOpenSubagent,

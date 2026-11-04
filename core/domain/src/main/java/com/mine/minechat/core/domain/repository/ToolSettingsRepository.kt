@@ -23,4 +23,25 @@ interface ToolSettingsRepository {
 
     /** 开/关某个 MCP 服务器的「长时任务运行」。 */
     suspend fun setMcpLongTask(serverId: String, enabled: Boolean)
+
+    /**
+     * 本地工具组「入池」集合（#67 准入轴，工具按需暴露）：
+     * **null = 缺省全组入池**（用户从未动过开关）；非 null = 只入池这些组（可为空集 = 全关）。
+     * 入池 = 可被 `search_tools` 搜到、可被 dispatcher 执行；不入池 = fail-closed 拒绝。
+     */
+    val pooledLocalGroups: Flow<Set<String>?>
+
+    /** 整包写入入池组集合（UI 单组开关的落盘口；一旦写入即脱离缺省）。 */
+    suspend fun setPooledLocalGroups(groups: Set<String>)
+
+    /**
+     * 「常驻」工具名集合（#67 常驻轴，工具按需暴露）：
+     * **null = 缺省名录**（见 [com.mine.minechat.core.domain.tool.DEFAULT_RESIDENT_TOOL_NAMES]）；
+     * 非 null = 常驻这些工具（可为空集 = 纯聊天、请求不带 tools）。
+     * 常驻 = 直接进请求体 `tools` 数组；池内非常驻工具靠 `search_tools` 揭示。
+     */
+    val residentToolNames: Flow<Set<String>?>
+
+    /** 整包写入常驻工具名集合（UI 单工具开关的落盘口；一旦写入即脱离缺省）。 */
+    suspend fun setResidentToolNames(names: Set<String>)
 }

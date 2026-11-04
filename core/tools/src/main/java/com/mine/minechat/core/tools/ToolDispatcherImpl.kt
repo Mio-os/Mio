@@ -1,5 +1,6 @@
 package com.mine.minechat.core.tools
 
+import com.mine.minechat.core.domain.repository.ToolSettingsRepository
 import com.mine.minechat.core.domain.tool.AgentHookBus
 import com.mine.minechat.core.domain.tool.AgentSessionContext
 import com.mine.minechat.core.domain.tool.ToolCallContext
@@ -8,30 +9,43 @@ import com.mine.minechat.core.domain.tool.ToolDispatcher
 import com.mine.minechat.core.domain.tool.ToolGateDecision
 import com.mine.minechat.core.model.ToolApprovalPolicy
 import com.mine.minechat.core.model.ToolResultContent
+import com.mine.minechat.core.model.ToolSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonObject
 
 /**
  * 工具分发实现（P3·T3.2）：**唯一执行入口 = 固定管道**
- * `查目录 → 策略（DENY）→ tools/pre-execute → invoke → tools/post-execute → 出口截断`。
+ * `查目录 → 准入 → 策略（DENY）→ tools/pre-execute → invoke → tools/post-execute → 出口截断`。
  *
- * Fail-closed 三律：
+ * Fail-closed 四律：
  * 1. 未注册工具 = 拒绝（不再是"未找到"的普通错误，而是策略拒绝）；
- * 2. 策略 `DENY` = 拒绝；
- * 3. 策略 `ASK` 且管道没有任何裁决 = 拒绝（审批通道缺失也不放行）。
+ * 2. 本地工具组**未入池** = 拒绝（#67 准入闸：全局开关缺省全组入池；MCP 不查——server 关掉时
+ *    注册表已断连清缓存 ⇒ `findByName` 天然未命中，靠 invalidate 语义兜底）；
+ * 3. 策略 `DENY` = 拒绝；
+ * 4. 策略 `ASK` 且管道没有任何裁决 = 拒绝（审批通道缺失也不放行）。
  *
+ * [toolAccess] 缺省 null = 闸不启用（测试/旧装配语义）；生产装配在 ToolModule 注入。
  * 审批/脱敏/审计都挂在管道上；工具实现不得自行弹卡（P3 起 workenv 三件已迁走）。
  */
 class ToolDispatcherImpl(
     private val catalog: ToolCatalog,
     private val hooks: AgentHookBus = AgentHookBus.EMPTY,
+    private val toolAccess: ToolSettingsRepository? = null,
 ) : ToolDispatcher {
 
     override suspend fun dispatch(name: String, arguments: JsonObject): ToolResultContent {
         if (name.isBlank()) return denied("本次 tool_call 未返回工具名 name")
         val tool = catalog.findByName(name) ?: return denied("未注册工具 '$name'（fail-closed 拒绝）")
         if (tool.definition.approval == ToolApprovalPolicy.DENY) return denied("策略禁止工具 '$name'")
+        // #67 准入闸（本地组）：入池 = 可搜可调；未入池 = 池外点名拒绝（缺省全组入池 ⇒ 不设闸时无感）
+        if (tool.definition.source == ToolSource.LOCAL) {
+            val pooled = toolAccess?.pooledLocalGroups?.first()
+            if (pooled != null && tool.definition.group !in pooled) {
+                return denied("工具 '$name' 所属组未入池（设置 → 工具集合 可开启）")
+            }
+        }
 
         val context = ToolCallContext(
             tool = tool,

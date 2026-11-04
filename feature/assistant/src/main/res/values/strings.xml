@@ -64,10 +64,8 @@
     <string name="assistant_compress_mode_auto">自动</string>
 
     <string name="assistant_feature_section">功能配置</string>
-    <string name="assistant_local_tools">本地工具</string>
-    <string name="assistant_local_tools_desc">调用本地内置工具</string>
-    <string name="assistant_mcp">MCP</string>
-    <string name="assistant_mcp_desc">MCP云端服务</string>
+    <string name="assistant_tool_bindings">工具绑定</string>
+    <string name="assistant_tool_bindings_desc">知识库 / 工作环境 / 生图模型（工具开关在 设置 → 工具集合）</string>
     <string name="assistant_memory">记忆</string>
     <string name="assistant_memory_desc">这个角色自己的记忆：剧情沉淀与现场卡</string>
     <string name="assistant_prompt_section">提示工程</string>

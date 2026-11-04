@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,13 +31,13 @@ import kotlinx.serialization.json.buildJsonObject
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * 本地工具集详情页：一个工具一张描述卡（工具名 + 可编辑的「给模型的描述」），
- * user 改这里 = 改发给模型的 description，替换内置默认值。
- * 有工具级配置项的组（现仅 Hanime1：Cookie）右上角显示设置按钮，萌娘百科等无配置组不显示。
+ * 本地工具集详情页（#67 池子管理面）：一个工具一张描述卡（工具名 + 可编辑的「给模型的描述」
+ * + 工具级「常驻」开关），页首一条组级「入池」开关。
+ * 有工具级配置项的组（现仅 Hanime1：Cookie）右上角显示设置按钮。
  *
- * 卡片形态由 `CardGroup.item(supportingContent = …)` 改正为自由容器
- * （经 [ToolDescriptionCard]）——原形态把多行可编辑框塞进 M3 `ListItem` 的 supporting 槽，
- * 表现为「页面能滚、框内文字拖不动」，与角色卡页同组件却不同表现。详见该组件 KDoc。
+ * 开关语义（design/功能/工具按需暴露/方案.md D1/D2）：
+ * - 入池 = 该组工具可被 search_tools 搜到并可被调用；关 = 搜不到 + 点名被拒（fail-closed）。
+ * - 常驻 = 直接进每次请求的 tools 数组；关 = 下沉回池子，靠搜索揭示。
  */
 @Composable
 fun LocalToolsDetailScreen(
@@ -46,11 +49,18 @@ fun LocalToolsDetailScreen(
     LaunchedEffect(groupId) { viewModel.load(groupId) }
     val tools by viewModel.tools.collectAsStateWithLifecycle()
     val overrides by viewModel.overrides.collectAsStateWithLifecycle()
+    val pooledGroups by viewModel.pooledGroups.collectAsStateWithLifecycle()
+    val residentNames by viewModel.residentNames.collectAsStateWithLifecycle()
 
     LocalToolsDetailContent(
         groupId = groupId,
         tools = tools,
         overrides = overrides,
+        pooled = pooledGroups?.let { groupId in it } ?: true,
+        effectiveResidentNames = residentNames
+            ?: com.mine.minechat.core.domain.tool.DEFAULT_RESIDENT_TOOL_NAMES,
+        onTogglePooled = { viewModel.onTogglePooled(groupId, it) },
+        onToggleResident = viewModel::onToggleResident,
         onBack = onBack,
         onSettingsClick = onSettingsClick,
         onDescriptionChange = viewModel::onDescriptionChange,
@@ -62,6 +72,10 @@ private fun LocalToolsDetailContent(
     groupId: String,
     tools: List<Tool>,
     overrides: Map<String, String>,
+    pooled: Boolean,
+    effectiveResidentNames: Set<String>,
+    onTogglePooled: (Boolean) -> Unit,
+    onToggleResident: (String, Boolean) -> Unit,
     onBack: () -> Unit,
     onSettingsClick: () -> Unit,
     onDescriptionChange: (String, String) -> Unit,
@@ -81,12 +95,31 @@ private fun LocalToolsDetailContent(
         },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingL)) {
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.tools_pool_switch)) },
+                supportingContent = { Text(stringResource(R.string.tools_pool_switch_desc)) },
+                trailingContent = { Switch(checked = pooled, onCheckedChange = onTogglePooled) },
+            )
             tools.forEach { tool ->
+                val resident = tool.definition.name in effectiveResidentNames
                 ToolDescriptionCard(
                     title = tool.definition.name,
                     value = overrides[tool.definition.name] ?: tool.definition.description,
                     onValueChange = { onDescriptionChange(tool.definition.name, it) },
                     label = stringResource(R.string.tools_local_tool_description_label),
+                    titleTrailing = {
+                        Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                            Switch(
+                                checked = resident,
+                                onCheckedChange = { onToggleResident(tool.definition.name, it) },
+                            )
+                            Text(
+                                text = stringResource(R.string.tools_resident_switch),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    },
                 )
             }
         }
@@ -101,6 +134,10 @@ private fun LocalToolsDetailPreview() {
             groupId = MOEGIRL_TOOL_ID,
             tools = listOf(mockTool("moegirl_search", "搜索ACG、二次元、动漫、游戏相关条目 — 萌娘百科专用搜索")),
             overrides = emptyMap(),
+            pooled = true,
+            effectiveResidentNames = emptySet(),
+            onTogglePooled = {},
+            onToggleResident = { _, _ -> },
             onBack = {},
             onSettingsClick = {},
             onDescriptionChange = { _, _ -> },
@@ -119,6 +156,10 @@ private fun LocalToolsDetailHanimePreview() {
                 mockTool("hanime_details", "需要先调用搜索工具获取对应想要访问的链接，作为输入值，获取对应的详情"),
             ),
             overrides = emptyMap(),
+            pooled = false,
+            effectiveResidentNames = emptySet(),
+            onTogglePooled = {},
+            onToggleResident = { _, _ -> },
             onBack = {},
             onSettingsClick = {},
             onDescriptionChange = { _, _ -> },

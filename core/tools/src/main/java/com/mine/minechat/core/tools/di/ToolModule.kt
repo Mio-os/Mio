@@ -19,5 +19,6 @@ val toolModule = module {
     single<McpToolRegistry> { McpToolRegistryImpl(get(), get()) }
     // P3 四闸总线：审批闸是默认的 tools/pre-execute 监听器（gate 缺失 = fail-closed 拒绝 ASK 工具）。
     single { AgentHookBus(listOf(ToolApprovalHook(runCatching { get<ToolApprovalGate>() }.getOrNull()))) }
-    single<ToolDispatcher> { ToolDispatcherImpl(get(), get()) }
+    // #67 准入闸：dispatcher 注入全局工具设置（本地组入池开关；缺省 null 集合 = 全组入池 = 闸无感）
+    single<ToolDispatcher> { ToolDispatcherImpl(get(), get(), get()) }
 }

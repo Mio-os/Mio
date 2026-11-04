@@ -164,8 +164,6 @@ fun ComposerBar(
         promptModeViewModel = promptModeViewModel,
         // 执行模式 tile：页内左滑进「执行模式」详情页（#65 M0）
         runModeViewModel = runModeViewModel,
-        // 工具 tile：页内左滑进工具详情页（本地工具 / MCP 两页签），内容由 app 层注入
-        toolsPage = bindings.sessionToolsContent,
         // 记忆页：页内左滑进会话记忆详情页（内容由 app 薄壳注入）
         memoryPage = bindings.sessionMemoryPage,
         // 记忆编辑页：点文件继续向左、留在弹窗内（禁止路由；内容由 app 薄壳注入）

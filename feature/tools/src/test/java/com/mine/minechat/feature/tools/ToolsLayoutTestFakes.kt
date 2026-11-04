@@ -209,6 +209,17 @@ internal class FakeToolSettingsRepository : ToolSettingsRepository {
 
     override val mcpLongTaskServerIds = MutableStateFlow<Set<String>>(emptySet())
     override suspend fun setMcpLongTask(serverId: String, enabled: Boolean) = Unit
+
+    /** #67：null = 未设置（缺省全组入池 / 默认常驻名录）；测试可显式置集合。 */
+    override val pooledLocalGroups = MutableStateFlow<Set<String>?>(null)
+    override suspend fun setPooledLocalGroups(groups: Set<String>) {
+        pooledLocalGroups.value = groups
+    }
+
+    override val residentToolNames = MutableStateFlow<Set<String>?>(null)
+    override suspend fun setResidentToolNames(names: Set<String>) {
+        residentToolNames.value = names
+    }
 }
 
 // ---------- 测试脚手架 ----------

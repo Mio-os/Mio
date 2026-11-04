@@ -15,16 +15,22 @@ interface ToolCatalog {
 }
 
 /**
- * 把组 id 列表解析成要进请求体的工具清单：
- * [localGroups] 匹配本地工具（group = "moegirl" 等）；[mcpServerIds] 匹配 MCP 工具（group = server id）。
- * 先 [ToolCatalog.refreshMCP] 确保目标 MCP 已发现，再按组过滤。
+ * **池子**（#67 工具按需暴露，取代旧 `bindingTools(勾选)`）：准入 = 全局——
+ * [pooledLocalGroups]（null = 缺省全组入池）管本地组；[mcpServerIds] 传**已启用的** server id
+ * （MCP 准入 = `server.enabled`，关掉时注册表已断连清缓存 ⇒ 天然 fail-closed）。
+ * 池内工具可被 [SEARCH_TOOL_NAME] 搜到、可被执行；进不进上下文另由 [residentTools] 决定。
  */
-suspend fun ToolCatalog.bindingTools(localGroups: List<String>, mcpServerIds: List<String>): List<Tool> {
+suspend fun ToolCatalog.poolTools(
+    pooledLocalGroups: Set<String>?,
+    mcpServerIds: List<String>,
+): List<Tool> {
     refreshMCP(mcpServerIds)
     return all()
         .filter {
-            it.definition.group in localGroups ||
-                (it.definition.source == ToolSource.MCP && it.definition.group in mcpServerIds)
+            when (it.definition.source) {
+                ToolSource.LOCAL -> pooledLocalGroups == null || it.definition.group in pooledLocalGroups
+                ToolSource.MCP -> it.definition.group in mcpServerIds
+            }
         }
         .distinctBy { it.definition.name }
 }

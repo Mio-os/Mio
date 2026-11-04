@@ -38,9 +38,10 @@ private val DetailAvatarSize = 96.dp
 
 /**
  * 助手详情＝导航中枢：头（头像+名字）+「基础设定」[助手设定/模型配置/Tavern 绑定]
- * +「功能配置」[本地工具/MCP]
- * +「提示工程」[系统提示（简单路线）/ 角色卡 / 助手级世界书 / 助手级正则表达式]，无保存按钮。
+ * +「功能配置」[工具绑定/记忆] +「提示工程」[系统提示（简单路线）/ 角色卡 / 助手级世界书 / 助手级正则]，无保存按钮。
  * 各入口进入对应子页即时编辑（子页各自 upsert），本页仅展示 + 跳转。
+ * #67：工具开关全局化（管理面 = 设置 → 工具集合）；此处保留**工具绑定**（知识库/工作环境/生图模型
+ * = 助手级运行资源，随助手走不随池子走）。
  */
 @Composable
 fun AssistantDetailScreen(
@@ -54,8 +55,7 @@ fun AssistantDetailScreen(
     onCardClick: (String) -> Unit = {},
     onWorldBookClick: (String) -> Unit = {},
     onRegexClick: (String) -> Unit = {},
-    onToolsClick: (String) -> Unit = {},
-    onMcpClick: (String) -> Unit = {},
+    onToolBindingsClick: (String) -> Unit = {},
     onMemoryClick: (String) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -71,8 +71,7 @@ fun AssistantDetailScreen(
         onCardClick = onCardClick,
         onWorldBookClick = onWorldBookClick,
         onRegexClick = onRegexClick,
-        onToolsClick = onToolsClick,
-        onMcpClick = onMcpClick,
+        onToolBindingsClick = onToolBindingsClick,
         onMemoryClick = onMemoryClick,
     )
 }
@@ -92,8 +91,7 @@ private fun AssistantDetailContent(
     onCardClick: (String) -> Unit,
     onWorldBookClick: (String) -> Unit,
     onRegexClick: (String) -> Unit,
-    onToolsClick: (String) -> Unit,
-    onMcpClick: (String) -> Unit,
+    onToolBindingsClick: (String) -> Unit,
     onMemoryClick: (String) -> Unit,
 ) {
     val id = uiState.id
@@ -117,8 +115,7 @@ private fun AssistantDetailContent(
         )
         FeatureConfigGroup(
             id = id,
-            onToolsClick = onToolsClick,
-            onMcpClick = onMcpClick,
+            onToolBindingsClick = onToolBindingsClick,
             onMemoryClick = onMemoryClick,
         )
         PromptEngineeringGroup(
@@ -192,26 +189,19 @@ private fun BasicSettingsGroup(
     }
 }
 
-/** 「功能配置」组：本地工具 / MCP / 记忆（M3-4 第三项，进该助手的记忆页）。 */
+/** 「功能配置」组：工具绑定（#67：知识库/工作环境/生图模型 = 助手级运行资源）/ 记忆。工具开关已全局化（设置 → 工具集合）。 */
 @Composable
 private fun FeatureConfigGroup(
     id: String?,
-    onToolsClick: (String) -> Unit,
-    onMcpClick: (String) -> Unit,
+    onToolBindingsClick: (String) -> Unit,
     onMemoryClick: (String) -> Unit,
 ) {
     CardGroup(title = { Text(stringResource(R.string.assistant_feature_section)) }) {
         item(
-            onClick = id?.let { i -> { onToolsClick(i) } },
+            onClick = id?.let { i -> { onToolBindingsClick(i) } },
             leadingContent = { DetailItemIcon(AppIcons.Settings_Tools) },
-            headlineContent = { Text(stringResource(R.string.assistant_local_tools)) },
-            supportingContent = { Text(stringResource(R.string.assistant_local_tools_desc)) },
-        )
-        item(
-            onClick = id?.let { i -> { onMcpClick(i) } },
-            leadingContent = { DetailItemIcon(AppIcons.Settings_Mcp) },
-            headlineContent = { Text(stringResource(R.string.assistant_mcp)) },
-            supportingContent = { Text(stringResource(R.string.assistant_mcp_desc)) },
+            headlineContent = { Text(stringResource(R.string.assistant_tool_bindings)) },
+            supportingContent = { Text(stringResource(R.string.assistant_tool_bindings_desc)) },
         )
         item(
             onClick = id?.let { i -> { onMemoryClick(i) } },
@@ -287,8 +277,7 @@ private fun AssistantDetailPreview() {
             onCardClick = {},
             onWorldBookClick = {},
             onRegexClick = {},
-            onToolsClick = {},
-            onMcpClick = {},
+            onToolBindingsClick = {},
             onMemoryClick = {},
         )
     }

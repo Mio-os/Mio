@@ -65,6 +65,18 @@ class LocalToolsDetailViewModelTest {
         }
     }
 
+    /** #67 全局开关 fake：null = 缺省；set 落在集合属性上（VM 的展开/固化逻辑由此可断言）。 */
+    private class FakeSettingsRepository : com.mine.minechat.core.domain.repository.ToolSettingsRepository {
+        override val hanimeCookie = MutableStateFlow("")
+        override suspend fun setHanimeCookie(cookie: String) { hanimeCookie.value = cookie }
+        override val mcpLongTaskServerIds = MutableStateFlow<Set<String>>(emptySet())
+        override suspend fun setMcpLongTask(serverId: String, enabled: Boolean) = Unit
+        override val pooledLocalGroups = MutableStateFlow<Set<String>?>(null)
+        override suspend fun setPooledLocalGroups(groups: Set<String>) { pooledLocalGroups.value = groups }
+        override val residentToolNames = MutableStateFlow<Set<String>?>(null)
+        override suspend fun setResidentToolNames(names: Set<String>) { residentToolNames.value = names }
+    }
+
     private fun tool(name: String, group: String, source: ToolSource = ToolSource.LOCAL) = FakeTool(
         ToolDefinition(
             name = name,
@@ -75,8 +87,11 @@ class LocalToolsDetailViewModelTest {
         ),
     )
 
-    private fun vm(catalog: ToolCatalog, repo: FakeDescriptionRepository = FakeDescriptionRepository()) =
-        LocalToolsDetailViewModel(catalog, repo)
+    private fun vm(
+        catalog: ToolCatalog,
+        repo: FakeDescriptionRepository = FakeDescriptionRepository(),
+        settings: FakeSettingsRepository = FakeSettingsRepository(),
+    ) = LocalToolsDetailViewModel(catalog, repo, settings)
 
     @Test
     fun `load只收本组且仅本地源的工具`() = runTest(mainDispatcher) {
@@ -142,5 +157,49 @@ class LocalToolsDetailViewModelTest {
         vm.onDescriptionChange("t1", "B")
         advanceTimeBy(301)
         assertEquals(listOf("t1" to "A", "t1" to "B"), repo.setCalls, "两次编辑互不吞并，各落各的")
+    }
+
+    // ---- #67 池子开关：入池（组级）/ 常驻（工具级） ----
+
+    @Test
+    fun `入池开关在缺省态先展开全组再增删`() = runTest(mainDispatcher) {
+        val catalog = FakeCatalog(listOf(tool("t1", "moegirl"), tool("h1", "hanime")))
+        val settings = FakeSettingsRepository()
+        val vm = vm(catalog, settings = settings)
+        advanceUntilIdle()
+        assertEquals(null, settings.pooledLocalGroups.value, "未动开关 = 缺省 null（全组入池）")
+
+        vm.onTogglePooled("hanime", false)
+        advanceUntilIdle()
+        assertEquals(setOf("moegirl"), settings.pooledLocalGroups.value, "缺省态先展开成全部本地组，再摘掉目标组")
+
+        vm.onTogglePooled("hanime", true)
+        advanceUntilIdle()
+        assertEquals(setOf("moegirl", "hanime"), settings.pooledLocalGroups.value, "再开即加回")
+    }
+
+    @Test
+    fun `常驻开关在缺省态先展开默认名录再增删`() = runTest(mainDispatcher) {
+        val catalog = FakeCatalog(listOf(tool("moegirl_search", "moegirl")))
+        val settings = FakeSettingsRepository()
+        val vm = vm(catalog, settings = settings)
+        advanceUntilIdle()
+        assertEquals(null, settings.residentToolNames.value, "未动开关 = 缺省 null（默认名录）")
+
+        vm.onToggleResident("moegirl_search", true)
+        advanceUntilIdle()
+        assertEquals(
+            com.mine.minechat.core.domain.tool.DEFAULT_RESIDENT_TOOL_NAMES + "moegirl_search",
+            settings.residentToolNames.value,
+            "缺省态先展开成默认名录，再加进目标工具",
+        )
+
+        vm.onToggleResident("moegirl_search", false)
+        advanceUntilIdle()
+        assertEquals(
+            com.mine.minechat.core.domain.tool.DEFAULT_RESIDENT_TOOL_NAMES,
+            settings.residentToolNames.value,
+            "再关即摘回（显式集合已固化，不会退回 null）",
+        )
     }
 }

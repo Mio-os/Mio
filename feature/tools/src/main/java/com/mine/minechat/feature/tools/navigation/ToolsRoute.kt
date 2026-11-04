@@ -28,17 +28,13 @@ data object McpServersRoute : NavKey
 data class McpServerDetailRoute(val serverId: String) : NavKey
 
 /**
- * 助手·本地工具开关页：助手详情「功能配置 → 工具」直达（纯开关页，无页签）。
- * 与 [AssistantMcpToolsRoute] 成对；取代旧 AssistantToolsRoute 页签合一页（弹窗本身就是页签，页内页签冗余已退役）。
+ * 助手·工具绑定页（#67）：助手级运行资源绑定（知识库 / 工作环境 / 生图模型），助手详情「功能配置」直达。
+ * 工具开关已全局化（池子），本页只管绑定三件。
  */
 @Serializable
-data class AssistantLocalToolsRoute(val assistantId: String) : NavKey
+data class AssistantToolBindingsRoute(val assistantId: String) : NavKey
 
-/** 助手·MCP 工具开关页：只列启用 server 的勾选页，与 [AssistantLocalToolsRoute] 成对（语义见其 KDoc）。 */
-@Serializable
-data class AssistantMcpToolsRoute(val assistantId: String) : NavKey
-
-// 退役：会话级两个整页路由（SessionLocalToolsRoute / SessionMcpToolsRoute）——
-// 入口已并入聊天配置弹窗「工具」详情页（页内底部两页签，默认本地工具），
-// 内容件 `SessionLocalToolsBody` / `SessionMcpToolsBody` 由 app 薄壳以 slot 注入（禁止 feature 互依赖）。
-// 删除即裁掉一条死导航：`backStack.add(SessionLocalToolsRoute)` 全仓已无调用点。
+// #67 工具按需暴露：助手·本地工具 / 助手·MCP 两开关路由（AssistantLocalToolsRoute /
+// AssistantMcpToolsRoute）与会话版两路由、会话工具 slot 一并退役——工具配置全局化
+// （准入/常驻开关在 设置 → 工具集合），助手与会话不再承载任何工具勾选
+// （Assistant/SessionConfig 四工具字段成死列，不再被消费）。
