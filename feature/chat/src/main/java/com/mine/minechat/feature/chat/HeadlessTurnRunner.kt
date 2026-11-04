@@ -56,6 +56,7 @@ internal class HeadlessTurnRunner(
     private val toolDispatcher: Lazy<ToolDispatcher>,
     private val toolDescriptionRepo: ToolDescriptionRepository,
     private val mcpServerRepo: McpServerRepository,
+    private val revealRegistry: com.mine.minechat.core.domain.tool.ToolRevealRegistry,
     private val promptAssembler: ChatPromptAssembler,
     private val messageRepo: MessageRepository,
     private val sessionRepo: SessionRepository,
@@ -77,6 +78,7 @@ internal class HeadlessTurnRunner(
             toolDispatcher = toolDispatcher.value,
             toolDescriptionRepo = toolDescriptionRepo,
             mcpServerRepo = mcpServerRepo,
+            revealRegistry = revealRegistry,
             promptAssembler = promptAssembler,
             compactor = ToolLoopCompactor(
                 engine = ContextCompressor(modelRepo, providerRepo, chatStreamRepo),

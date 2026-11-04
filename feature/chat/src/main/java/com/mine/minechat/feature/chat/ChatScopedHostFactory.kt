@@ -53,6 +53,7 @@ internal class ChatScopedHostFactory(private val koin: Koin) {
         toolDispatcher = lazy { koin.get<ToolDispatcher>() },
         toolDescriptionRepo = lazy { koin.get<ToolDescriptionRepository>() },
         mcpServerRepo = lazy { koin.get<com.mine.minechat.core.domain.repository.McpServerRepository>() },
+        revealRegistry = lazy { koin.get<com.mine.minechat.core.domain.tool.ToolRevealRegistry>() },
         promptAssembler = lazy { koin.get<ChatPromptAssembler>() },
         consolidationScheduler = lazy { koin.get<MemoryConsolidationScheduler>() },
         sessionRecorder = lazy { koin.get<com.mine.minechat.core.session.SessionRecorder>() },

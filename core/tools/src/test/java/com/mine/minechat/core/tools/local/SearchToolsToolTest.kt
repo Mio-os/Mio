@@ -2,25 +2,30 @@ package com.mine.minechat.core.tools.local
 
 import com.mine.minechat.core.domain.repository.McpServerRepository
 import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
+import com.mine.minechat.core.domain.tool.AgentSessionContext
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.domain.tool.ToolCatalog
+import com.mine.minechat.core.domain.tool.ToolRevealRegistry
 import com.mine.minechat.core.model.McpServer
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolSource
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * #67 揭示通道契约（终版）：搜**池子**（本地 100% 入池 + enabled server 的 MCP）——
- * 本地工具全可搜（常驻与否不影响，本工具不感知助手勾选）；禁用 server 的 MCP 工具不进池；
- * name 精确命中；空命中给可读提示；空 query 拒绝。
+ * #67 揭示通道契约（激活制）：搜池子（本地 100% 入池 + enabled server 的 MCP）+ **命中写会话激活集**
+ * （AgentSessionContext.sessionId 为键；无上下文只回结果不记）；禁用 server 的 MCP 不进池；
+ * name 精确命中；空命中可读提示；空 query 拒绝。
  */
 class SearchToolsToolTest {
 
@@ -59,17 +64,20 @@ class SearchToolsToolTest {
         catalog: FakeCatalog,
         mcp: FakeMcpRepo = FakeMcpRepo(),
         descriptions: FakeDescriptionRepo = FakeDescriptionRepo(),
+        registry: ToolRevealRegistry = ToolRevealRegistry(),
     ) = SearchToolsTool(
         catalog = lazy { catalog },
         mcpServerRepo = mcp,
         descriptionRepo = descriptions,
-    )
+        revealRegistry = registry,
+    ) to registry
 
     private fun query(text: String): JsonObject = buildJsonObject { put("query", text) }
 
     @Test
     fun `空关键词拒绝`() = runBlocking {
-        val result = searchTool(catalogOf(FakeTool("a", "ga", "描述"))).invoke(query(" "))
+        val (tool, _) = searchTool(catalogOf(FakeTool("a", "ga", "描述")))
+        val result = tool.invoke(query(" "))
         assertTrue(result.isError)
     }
 
@@ -79,9 +87,33 @@ class SearchToolsToolTest {
             FakeTool("workenv_read_file", "workenv", "读文件"),
             FakeTool("moegirl_search", "moegirl", "萌娘百科搜索"),
         )
-        val result = searchTool(catalog).invoke(query("search"))
+        val (tool, _) = searchTool(catalog)
+        val result = tool.invoke(query("search"))
         assertFalse(result.isError)
         assertTrue(result.text.contains("moegirl_search"))
+    }
+
+    @Test
+    fun `会话上下文在场时命中写激活集`() = runBlocking {
+        val catalog = catalogOf(
+            FakeTool("moegirl_search", "moegirl", "萌娘百科搜索"),
+            FakeTool("moegirl_page", "moegirl", "萌娘条目页"),
+        )
+        val (tool, registry) = searchTool(catalog)
+        withContext(AgentSessionContext("s1", "r1")) {
+            val result = tool.invoke(query("search"))
+            assertTrue(result.text.contains("已加入可用工具"), "结果文本告知模型本轮起可调")
+        }
+        assertEquals(setOf("moegirl_search"), registry.revealed("s1"), "命中件按会话记入激活集")
+    }
+
+    @Test
+    fun `无会话上下文只回结果不记激活`() = runBlocking {
+        val catalog = catalogOf(FakeTool("moegirl_search", "moegirl", "萌娘百科搜索"))
+        val (tool, registry) = searchTool(catalog)
+        val result = tool.invoke(query("search"))
+        assertFalse(result.isError)
+        assertEquals(emptySet<String>(), registry.revealed("s1"), "无 AgentSessionContext（测试/直调）不写激活")
     }
 
     @Test
@@ -91,7 +123,8 @@ class SearchToolsToolTest {
             FakeTool("m_tool", "srv-1", "远端工具", ToolSource.MCP),
             FakeTool("moegirl_search", "moegirl", "萌娘百科搜索"),
         )
-        val result = searchTool(catalog, mcp = mcp).invoke(query("远端"))
+        val (tool, _) = searchTool(catalog, mcp = mcp)
+        val result = tool.invoke(query("远端"))
         assertFalse(result.text.contains("m_tool"), "server 关闭 ⇒ 不进池（enabled 清单不含它）")
     }
 
@@ -101,14 +134,16 @@ class SearchToolsToolTest {
             FakeTool("moegirl_search", "moegirl", "搜索"),
             FakeTool("memory_write", "memory", "写入长期记忆"),
         )
-        val result = searchTool(catalog).invoke(query("moegirl_search"))
+        val (tool, _) = searchTool(catalog)
+        val result = tool.invoke(query("moegirl_search"))
         assertTrue(result.text.contains("moegirl_search"), "精确名命中（score 100）")
         assertFalse(result.text.contains("memory_write"), "与 query 无关的工具不出现")
     }
 
     @Test
     fun `空命中给可读提示`() = runBlocking {
-        val result = searchTool(catalogOf(FakeTool("a", "ga", "无关"))).invoke(query("不存在的工具"))
+        val (tool, _) = searchTool(catalogOf(FakeTool("a", "ga", "无关")))
+        val result = tool.invoke(query("不存在的工具"))
         assertFalse(result.isError)
         assertTrue(result.text.contains("没有匹配"), "空命中是正常结果不是错误，给可读建议")
     }

@@ -19,5 +19,7 @@ val toolModule = module {
     single<McpToolRegistry> { McpToolRegistryImpl(get(), get()) }
     // P3 四闸总线：审批闸是默认的 tools/pre-execute 监听器（gate 缺失 = fail-closed 拒绝 ASK 工具）。
     single { AgentHookBus(listOf(ToolApprovalHook(runCatching { get<ToolApprovalGate>() }.getOrNull()))) }
+    // #67 激活制：会话激活集（search_tools 命中件记入 → resolveTurn 下一轮并进 tools 声明）
+    single { com.mine.minechat.core.domain.tool.ToolRevealRegistry() }
     single<ToolDispatcher> { ToolDispatcherImpl(get(), get()) }
 }

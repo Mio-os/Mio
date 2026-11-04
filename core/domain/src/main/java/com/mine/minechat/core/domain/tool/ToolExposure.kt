@@ -28,3 +28,21 @@ fun residentTools(pool: List<Tool>, residentGroups: Collection<String>): List<To
     val groups = residentGroups + SEARCH_TOOL_ID
     return pool.filter { it.definition.source == ToolSource.LOCAL && it.definition.group in groups }
 }
+
+/**
+ * **常驻 ∪ 激活**（#67 激活制，D4 修订口）：常驻集 + [revealedNames]（`search_tools` 命中、
+ * 经 [ToolRevealRegistry] 记入会话激活集的名字）在池内对应的 definition——激活件下一轮起被
+ * 正式声明进 tools 数组，模型可调（function calling 硬边界：可调用 ⇔ 在请求声明里）。
+ * MCP 工具同样可被激活（准入 = server.enabled，激活只补声明）。
+ */
+fun residentToolsWithRevealed(
+    pool: List<Tool>,
+    residentGroups: Collection<String>,
+    revealedNames: Set<String>,
+): List<Tool> {
+    val resident = residentTools(pool, residentGroups)
+    if (revealedNames.isEmpty()) return resident
+    val residentNames = resident.map { it.definition.name }.toSet()
+    val revealed = pool.filter { it.definition.name in revealedNames && it.definition.name !in residentNames }
+    return resident + revealed
+}

@@ -18,8 +18,9 @@ import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
 import com.mine.minechat.core.domain.tool.ToolCatalog
 import com.mine.minechat.core.domain.tool.ToolDispatcher
+import com.mine.minechat.core.domain.tool.ToolRevealRegistry
 import com.mine.minechat.core.domain.tool.poolTools
-import com.mine.minechat.core.domain.tool.residentTools
+import com.mine.minechat.core.domain.tool.residentToolsWithRevealed
 import com.mine.minechat.core.domain.toolloop.ToolLoopCompactor
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatMessage
@@ -56,6 +57,8 @@ internal class ChatGenerationRunner(
     private val toolDescriptionRepo: ToolDescriptionRepository,
     /** #67：enabled server id 读口（MCP 准入 = server.enabled，与池子解析同源）。 */
     private val mcpServerRepo: McpServerRepository,
+    /** #67 激活制：会话激活集（search_tools 命中件 → 下一轮声明进 tools）。 */
+    private val revealRegistry: ToolRevealRegistry,
     private val promptAssembler: ChatPromptAssembler,
     /** 工具循环的轮间瘦身（清旧/压缩/溢出恢复，`design/功能/工具循环预算/方案.md`）。 */
     private val compactor: ToolLoopCompactor,
@@ -118,13 +121,16 @@ internal class ChatGenerationRunner(
                 }
             }
             // #67 工具按需暴露（每步现取）：池子 = 本地 100% 入池 + enabled server 的 MCP 工具；
-            // 常驻 = 助手/会话勾选的本地组（resolveLocalTools：scope > 会话快照 > 助手——勾 = 进上下文，
-            // 不勾 = 沉池子靠 search_tools 揭示）→ 套用用户覆盖描述。MCP 工具不常驻，靠搜索揭示后直接调。
+            // 常驻 = 助手/会话勾选的本地组（resolveLocalTools：scope > 会话快照 > 助手）∪ **会话激活集**
+            // （search_tools 命中件——激活制：function calling 硬边界 = 可调用 ⇔ 在请求声明里，命中件
+            // 下一轮起被正式声明才可带参调用）→ 套用用户覆盖描述。MCP 工具不常驻，靠搜索激活后调用。
             val overrides = toolDescriptionRepo.overrides.first()
             val serverIds = mcpServerRepo.servers.first().filter { it.enabled }.map { it.id }
-            val tools = residentTools(
+            val revealSid = scope?.sessionId ?: selection.selectedSessionId.value
+            val tools = residentToolsWithRevealed(
                 toolCatalog.poolTools(serverIds),
                 resolveLocalTools(scope, config, assistant),
+                revealRegistry.revealed(revealSid.orEmpty()),
             ).map { tool ->
                 val override = overrides[tool.definition.name]
                 if (override == null) tool.definition else tool.definition.copy(description = override)

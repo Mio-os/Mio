@@ -1030,7 +1030,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── SubagentLiveBus.kt · 子代理实时总线（真会话化 2026-10-22；修一/修三同日扩容）：live 按 subagentId 分槽（parts 步边界快照 + reasoning/text 增量缓冲 + **reasoningStartedAt 段起点**〔计时行〕+ **runningTool 执行中工具行**〔pushRunningTool：起跑 running / 结果原位转完成；步边界由快照接管〕）+ runningIds 运行集（面板状态行；手动续聊不占派发并发）；单测 SubagentLiveBusTest 4 例
 │   │   │   │   ├── AgentEventBus.kt · 后台事件总线（T6 事件喂回，进程级 SharedFlow）：后台作业/子代理收尾投事件（T1.6 增 `source=BACKGROUND|SUBAGENT`，决定 kernel 的 RunSource），消费方 AgentEventWiring 合并后交内核；容量满静默丢（事件不是真相，面板/文件仍是）
 │   │   │   │   └── ToolGroups.kt   · 本地工具组 id 常量（KNOWLEDGE_TOOL_ID="knowledge" + WORKENV_TOOL_ID="workenv" + IMAGE_TOOL_ID="image" + MEMORY_TOOL_ID="memory" + AGENT_TOOL_ID="agent"〔子代理 agent_run，D14〕+ **TODO_TOOL_ID="todo"〔任务清单 todo_write，T2〕**，ToolDefinition.group/Assistant.localTools 共用语义；放 domain 因 feature:tools / feature:memory 分区页不能依赖实现模块 core:knowledge / core:workenv / core:tools / core:memory；显示名「RAG 搜索」「工作环境」「图片生成」「记忆」「子代理」是 UI 文案；workenv 八件套工具名全前缀 workenv_、记忆四件全前缀 memory_，防 bindingTools distinctBy(name) 吞撞名）
-│   │   │   │   ├── ToolExposure.kt · #67 常量/纯函数面：SEARCH_TOOL_NAME/SEARCH_TOOL_ID + residentTools（组级常驻——本地按助手/会话勾选组进上下文 + **search 组恒并入**〔揭示通道 = 第 7 件必要工具，不设开关〕；MCP 不常驻；空勾选仍恒发搜索器）
+│   │   │   │   ├── ToolExposure.kt · #67 常量/纯函数面：SEARCH_TOOL_NAME/SEARCH_TOOL_ID + residentTools（组级常驻 + search 组恒并入〔揭示通道〕）+ **residentToolsWithRevealed（激活制：常驻 ∪ 会话激活集，去重；MCP 也可激活）**
 │   │   │   ├── task/               · 任务基建（非聊天任务：模型解析 + 定义 + 压缩引擎；纯 JVM，零 Room/Context）
 │   │   │   │   ├── TaskModelResolver.kt · 任务级模型取值唯一入口（object）：compressModelId(assistant, globalDefault) = assistant.compressModelId.ifBlank { globalDefault }；chatWindowTokens(model) = **压缩分母**（★ 铁律：一切调用点走本入口，禁止直读 assistant.compressModelId / 就地映射 modelId→窗口）：模型存在且手填正数取用户值、未手填回落 `DEFAULT_CONTEXT_TOKENS` 262000、模型行不存在为 0（仅此时压缩不可用；手动自动都拦），不回落聊天模型；详见 design/docs/上下文压缩实现.md
 │   │   │   │   ├── TaskDefinitions.kt · 任务内置常量一处收口：任务 id compress_history + 压缩提示词模板（[system]+[user: 历史文本]；⚠ 占位符只有 {{target_tokens}}/{{locale}} 与 {{user}}/{{char}}，不得含 {{history}} 字面量——它属 user 消息、不是模板）+ **FUSION_PROMPT_TEMPLATE**（多块融合模板，T3：六要素 + 去重合并 + 冲突以更晚为准 + 关键事实原样保留；占位符 target_tokens/locale 字面替换、不跑宏）+ SUMMARY_TARGET_TOKENS 出厂缺省（生效值经 CompressionPlanner 解析）+ 分块 256/下限 200/并发 4/超时 60s
@@ -1158,6 +1158,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── tool/
 │   │       │   │   ├── SubagentLiveBusTest.kt · 实时总线 4 例（修一/修三 2026-10-22）：思考段起点只记首 delta / 工具行起跑与结果两态 / 步边界快照替换清缓冲与工具行 / markEnded 清槽退出运行集
 │   │       │   │   └── ToolExposureTest.kt · #67 纯函数面契约 5 例：residentTools（勾选组过滤 / MCP 永不常驻 / 空勾选=纯聊天）+ poolTools（本地恒入池 / MCP 按 server id 过滤且 refreshMCP 只收启用清单）
+│   │       │   │   ├── ToolRevealRegistryTest.kt · #67 激活集契约 6 例：命中记入 / 跨 run 存活 / 会话隔离 / 空键不记 / 每会话名 LRU 封顶 / 会话 LRU 封顶 / clear 随清
 │   │       │   ├── assistant/       · 助手生命周期用例单测（包 com.mine.minechat.core.domain.assistant；fake 仓库最小实现，ChatSelection 装配同 ChatSelectionTest）
 │   │       │       ├── AssistantCardImportTest.kt · 导卡级联 3 例：完整级联（16 字段落位 + 书私有化 enabled + 双正则 id 全部本机重生成互异）/ 空条目书与 null 书都不建 / 无资产仅建助手
 │   │       │       └── AssistantDeletionTest.kt · 删助手级联 5 例：删选中 → 记忆域清理 + 完整回落剩余第一个 / 删未选中指针不动 / 记忆清理失败不阻断删除与回落（runCatching 契约）/ 无回落指针原位留冷启兜底 / **会话级附属逐会话补删且只动本助手名下（memory 文件+进度 / 沉淀历史 + schedule + todo，2026-11-03）**
@@ -1457,7 +1458,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── local/TodoWriteTool.kt · 任务清单工具（T2，todo 组）：`todo_write(items)` 整表替换——单步 IN_PROGRESS 约束（多项 = 可读错误不落库）/ 空表清空 / 缺 text·未知状态可读错误；结果回勾选态清单（[x]/[>]/[ ]）回主模型；清单写 TodoListStore（会话内存态，零持久化）
 │   │   │   ├── local/ScheduleToolBase.kt · 定时唤醒工具基类（T3）：会话解析 + 时机五档互斥解析（after_seconds/at/daily/weekly/cron）+ 入口 schema + 可读错误
 │   │   │   ├── local/ScheduleTools.kt · 定时唤醒四件套（T3，schedule 组）：create（五档之一 + message，回 id/下次时间）/ list（本会话、按时间排）/ update（message/时机/启停）/ delete（仅本会话）
-│   │   │   ├── local/SearchToolsTool.kt · **#67 揭示通道 search_tools**（search 组）：搜池子（本地 100% 入池 + enabled server 的 MCP；不感知助手勾选——常驻工具照常返回），四档排序（name 精确>包含>组名>描述分词）top-K=5，返回 name/组/描述/schema 模型直接调（不做激活制）；描述读 overrides；catalog 走 Lazy 破装配自引用
+│   │   │   ├── local/SearchToolsTool.kt · **#67 揭示通道 search_tools**（search 组）：搜池子（本地 100% 入池 + enabled server 的 MCP）四档排序 top-K=5 返回 name/组/描述/schema，**命中写 ToolRevealRegistry 会话激活集**（激活制：下一轮 resolveTurn 声明进 tools 才可带参调——只回 schema 文本不够）；描述读 overrides；catalog 走 Lazy 破装配自引用
 │   │   │   ├── local/AgentBackgroundJobs.kt · 子代理调度器（agent_run 唯一执行体）：每父会话活跃上限 5（实例唯一住 AgentToolDeps.backgroundJobs）；start 建子会话行（含出生锚）→ 标记运行 → `turns.start(SessionTurnRequest)`；`onFinished` 只清运行态 + 释放容量（结算由 HeadlessTurnRunner 统一投直接父级）；jobId = 子会话完整 UUID（无 sub- 前缀）；续聊只由子代理页手动调 SessionTurnService
 │   │   │   ├── mcp/                · MCP 远程工具（JSON-RPC 2.0 + SSE/Streamable-HTTP 两传输，实现 domain McpToolRegistry；不做本地 STDIO）
 │   │   │   │   ├── McpJsonRpc.kt   · JSON-RPC 助手（PROTOCOL_VERSION 2025-03-26 + request/notification/resultOf + 空安全取值）

@@ -1,3 +1,10 @@
+## 2026-11-04 · #67 激活制（D4 修订口兑现）：搜索命中 → 下一轮声明进 tools，治「搜到调不动」
+
+- **触发**：真机二验实报——search_tools 能搜到隐藏工具，但被隐藏工具无法正常调用。定因（对照全行业核实）：function calling 硬边界 = **可调用 ⇔ 出现在请求的 tools 声明里**；只把 schema 当文本回给模型不够（Anthropic 服务端展开 tool_reference / OpenAI tool_search_output 注入 definition / Pydantic with_definitions / everruns reveal set 恢复 registered schema——无一例外）。Gemini 无原生机制（googleapis/python-genai #2185 仍是 feature request）。
+- **改了什么**：① 新 `core:domain/tool/ToolRevealRegistry.kt`——会话级激活集（AgentSessionContext.sessionId 为键；跨 run 存活〔历史回放里调过的工具名后续 run 仍被声明，防严格网关拒〕；会话 LRU 32 × 每会话名 LRU 32；进程内 Koin single）；② `ToolExposure.residentToolsWithRevealed`（常驻 ∪ 激活，去重；MCP 件也可激活）；③ `SearchToolsTool` 命中后写激活集 + 结果文本告知「本轮起已加入可用工具列表」；④ `ChatGenerationRunner.resolveTurn` 组装 = poolTools → 常驻∪激活（每步现取——命中下一步即声明）；⑤ 装配链透传 registry（ToolModule/AppModules/宿主三处）。
+- **影响什么逻辑**：隐藏工具真正可用 = 搜 →（下一轮声明）→ 调，多一轮，全行业同款路径；常驻集稳定部分不变（激活只增不改，prefix 变化只掉激活那一次 cache）。知情项：激活集暂不随会话删除清（LRU 封顶自愈，32 会话封顶无泄漏风险）。
+- **验证**：全模块编译/单测/lineGate 绿——新增 ToolRevealRegistryTest 6 例 + ToolExposureTest 激活 3 例 + SearchToolsToolTest 激活 2 例（会话上下文写激活 / 无上下文不写）；`assembleRelease` 出包 `minechat-release-20261104-15-33.apk`（装机时设备掉线，待重连）。
+
 ## 2026-11-04 · 思考链「展开→收起」后底部悬空白修复：保底高度取样口径收窄为差额帽
 
 - **触发（用户报）**：一次生成跑了 20+ 个工具/思考步，思考卡默认收缩，用户手动展开后再点「收起」——**中间空出一大片空白，末尾加载转圈仍钉在最下方**（而不是随内容收上来）。

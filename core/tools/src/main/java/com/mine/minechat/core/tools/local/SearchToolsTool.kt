@@ -2,14 +2,17 @@ package com.mine.minechat.core.tools.local
 
 import com.mine.minechat.core.domain.repository.McpServerRepository
 import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
+import com.mine.minechat.core.domain.tool.AgentSessionContext
 import com.mine.minechat.core.domain.tool.SEARCH_TOOL_ID
 import com.mine.minechat.core.domain.tool.SEARCH_TOOL_NAME
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.domain.tool.ToolCatalog
+import com.mine.minechat.core.domain.tool.ToolRevealRegistry
 import com.mine.minechat.core.domain.tool.poolTools
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.ToolSource
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -19,13 +22,15 @@ import kotlinx.serialization.json.put
 
 /**
  * `search_tools`（#67 工具按需暴露·揭示通道）：搜**池子**——本地工具 100% 入池（全部可搜）+ enabled
- * MCP server 的工具；返回 name/组/描述/参数 schema ⇒ 模型**直接调用**，不做激活制。
+ * MCP server 的工具；返回 name/组/描述/参数 schema，并把命中记入 [ToolRevealRegistry]
+ * （**激活制，D4 修订口**：function calling 的硬边界 = 可调用 ⇔ 在请求声明里——命中件下一轮起
+ * 由 resolveTurn 并进 tools 数组被正式声明，模型才能带参调用；把 schema 当文本回给模型不够）。
  *
+ * - 会话键 = [AgentSessionContext.sessionId]（三条生成路径都已包裹；无上下文〔测试/直调〕只回结果不记激活）。
  * - 与请求组装同判（`poolTools(enabledServers)`）——拨 server 开关下一步生效。
  * - 描述读用户覆盖（[ToolDescriptionRepository]），与常驻工具进请求体时看到的描述一致。
  * - 排序四档（方案 D5，不上 BM25——几十件量级）：name 精确 > name 包含 > 组名 > 描述分词。
- * - 常驻工具也照常返回（本工具是单例、无助手上下文，不感知「当前常驻集」；重复揭示无害——
- *   模型常驻面本就看得见它们，最多不选）。
+ * - 常驻工具也照常返回（本工具不感知助手勾选；重复揭示无害——常驻面本就看得见它们）。
  *
  * 构造收 [catalog] 懒引用：`ToolCatalogImpl` 的构造参数包含本工具（装配自引用），Koin `lazy { get() }` 破环。
  */
@@ -33,6 +38,7 @@ class SearchToolsTool(
     private val catalog: Lazy<ToolCatalog>,
     private val mcpServerRepo: McpServerRepository,
     private val descriptionRepo: ToolDescriptionRepository,
+    private val revealRegistry: ToolRevealRegistry,
 ) : Tool {
 
     override val definition: ToolDefinition = ToolDefinition(
@@ -90,6 +96,12 @@ class SearchToolsTool(
                     "或确认 MCP 服务器已在 设置 → 工具集合 → MCP 中启用。",
             )
         }
+        // 激活制：命中件记入会话激活集——下一轮起被正式声明进 tools 数组，模型才能带参调用
+        // （把 schema 当文本回给模型不够——function calling 的硬边界 = 可调用 ⇔ 在请求声明里）。
+        // 无会话上下文（测试/直调）只回结果不记激活。
+        currentCoroutineContext()[AgentSessionContext]?.sessionId?.let { sid ->
+            revealRegistry.reveal(sid, hits.map { it.tool.definition.name })
+        }
         val text = hits.joinToString("\n\n") { (tool, _) ->
             val def = tool.definition
             val desc = (overrides[def.name] ?: def.description).lineSequence().firstOrNull()?.take(200).orEmpty()
@@ -97,7 +109,7 @@ class SearchToolsTool(
                 append("· ${def.name}（组：${def.group}）\n")
                 append("  $desc\n")
                 append("  参数 schema：${def.inputSchema}\n")
-                append("  可直接调用：以上述名称与 schema 发起工具调用。")
+                append("  本轮起已加入可用工具列表，可直接以上述名称与 schema 发起调用。")
             }
         }
         return ToolResultContent("搜索「$query」命中 ${hits.size} 件：\n\n$text")

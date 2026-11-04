@@ -74,6 +74,8 @@ internal class ChatGenerationHost(
     toolDescriptionRepo: Lazy<ToolDescriptionRepository>,
     /** #67：enabled server id 读口（Lazy 同六件套口径）。 */
     mcpServerRepo: Lazy<com.mine.minechat.core.domain.repository.McpServerRepository>,
+    /** #67 激活制：会话激活集读口（Lazy 同口径）。 */
+    revealRegistry: Lazy<com.mine.minechat.core.domain.tool.ToolRevealRegistry>,
     promptAssembler: Lazy<ChatPromptAssembler>,
     /** 记忆沉淀调度器（M1，Lazy 同六件套口径——避免冷启动首帧连 memory.db 一起拉起）。 */
     consolidationScheduler: Lazy<com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler>,
@@ -159,6 +161,7 @@ internal class ChatGenerationHost(
             toolDispatcher = toolDispatcher.value,
             toolDescriptionRepo = toolDescriptionRepo.value,
             mcpServerRepo = mcpServerRepo.value,
+            revealRegistry = revealRegistry.value,
             promptAssembler = promptAssembler.value,
             // 工具循环轮间瘦身（design/功能/工具循环预算/方案.md）：独立压缩引擎，超时 120s（生成中用户在等，比会话级 60s 宽）
             compactor = ToolLoopCompactor(ContextCompressor(modelRepo, providerRepo.value, chatStreamRepo.value, timeoutMs = 120_000), settingsRepo),

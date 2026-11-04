@@ -65,6 +65,49 @@ class ToolExposureTest {
         assertTrue(residentTools(pool, listOf("srv-1")).isEmpty(), "MCP 准入=server.enabled 只管入池；常驻面无 MCP")
     }
 
+    // ---- residentToolsWithRevealed（激活制：常驻 ∪ 激活） ----
+
+    @Test
+    fun `激活件下一轮并入声明`() {
+        val pool = listOf(
+            FakeTool(SEARCH_TOOL_NAME, SEARCH_TOOL_ID),
+            FakeTool("moegirl_search", "moegirl"),
+            FakeTool("moegirl_page", "moegirl"),
+        )
+        val tools = residentToolsWithRevealed(pool, residentGroups = emptyList(), revealedNames = setOf("moegirl_page"))
+        assertEquals(
+            listOf(SEARCH_TOOL_NAME, "moegirl_page"),
+            tools.map { it.definition.name },
+            "空勾选档仍恒发搜索器；命中件激活后与常驻并列声明",
+        )
+    }
+
+    @Test
+    fun `激活件与常驻去重且MCP也可激活`() {
+        val pool = listOf(
+            FakeTool(SEARCH_TOOL_NAME, SEARCH_TOOL_ID),
+            FakeTool("moegirl_search", "moegirl"),
+            FakeTool("m_tool", "srv-1", ToolSource.MCP),
+        )
+        // moegirl_search 已常驻（勾组）且又被激活 → 只声明一次；MCP 件仅靠激活进声明
+        val tools = residentToolsWithRevealed(
+            pool,
+            residentGroups = listOf("moegirl"),
+            revealedNames = setOf("moegirl_search", "m_tool"),
+        )
+        assertEquals(listOf(SEARCH_TOOL_NAME, "moegirl_search", "m_tool"), tools.map { it.definition.name })
+    }
+
+    @Test
+    fun `空激活集就是纯常驻`() {
+        val pool = listOf(
+            FakeTool(SEARCH_TOOL_NAME, SEARCH_TOOL_ID),
+            FakeTool("moegirl_search", "moegirl"),
+        )
+        val tools = residentToolsWithRevealed(pool, listOf("moegirl"), revealedNames = emptySet())
+        assertEquals(listOf(SEARCH_TOOL_NAME, "moegirl_search"), tools.map { it.definition.name })
+    }
+
     // ---- poolTools ----
 
     @Test
