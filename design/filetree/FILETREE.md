@@ -2020,7 +2020,7 @@ MineChat/  (D:\Mine\MineChat)
 │   └── filetree/                    · 文件树文档（本目录）
 │       └── FILETREE.md              · 本文件（项目文件树，当前态；镜像范围·档位·写体 = docs-rules.md §4）
 │
-├── .gitignore                     · 本地 git 忽略清单（根文件；政策 = ops.md §2 纯本地仓库：构建产物 .gradle/.kotlin/build、本机配置 local.properties、运行产物 out/、研究依赖 node_modules/、keystore 密钥一律不入库；.git 目录本身不进树——工具基建，同 .gradle 口径）
+├── .gitignore                     · 本地 git 忽略清单（根文件；政策 = ops.md §2 纯本地仓库：构建产物 .gradle/.kotlin/build、本机配置 local.properties、运行产物 out/、研究依赖 node_modules/、取证草稿 .tmp_probe/ 与 .dsh-tmp/、keystore 密钥一律不入库；.git 目录本身不进树——工具基建，同 .gradle 口径）
 │
 ├── build.gradle.kts                · 根构建脚本：plugins 声明 + `lineGate` 任务（行数门机械校验——第一方单 .kt >300 行硬失败抛 GradleException、`*Screen.kt` 200–300 行只 warn；扫 app/feature/core 三树跳 build/.gradle；豁免名册 = ops.md §4.1；不挂 check，手跑 `gradlew lineGate`；另注册 `qualityCheck` = lineGate + 全量 lint + 全量单测）
 │

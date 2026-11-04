@@ -1,3 +1,11 @@
+## 2026-11-04 · 全局回归点：块拆解 / 事件来源渲染施工前（tag `rollback/before-block-decompose-20261104`）
+
+- **触发**：用户拍板开工「块拆解 + 事件来源渲染」，基本语义对齐 DSH（生成期块不进盒、完成后统一进盒；唤醒源决定渲染形态）。
+- **做了什么**（纯基线，零行为变化）：把工作区里在飞的两件事分别落成两个提交——① `26d8b7b` 立即插话双档队列重构（详见下条）；② 本条：`.gitignore` 收编 `.dsh-tmp/`（DSH app.asar 解包与 asar 读取脚本的暂存目录，与 `.tmp_probe/` 同档），`ops.md` §2 忽略清单同步点名；随后打 annotated tag **`rollback/before-block-decompose-20261104`** 指向 `26d8b7b`。
+- **验证**：`:app:compileDebugKotlin` / `lineGate` / `:core:agent:test` / `:feature:chat:testDebugUnitTest` 全绿（编译与门禁在提交前跑过，均 BUILD SUCCESSFUL）。**未出包、未装机**（本提交不含功能改动）。
+- **回滚口径**：施工期任一环节走偏 → `git checkout rollback/before-block-decompose-20261104` 整树穿越；单文件回退用 `git restore`。
+- **DSH 语义对照（源码实证，供施工期对照）**：`turn-process` 组 = 一轮内的过程块（思考 / 工具链 / 中间步）；最终答复步（有正文且不含 tool-call）恒在盒外；生成中 `liveProcess` ⇒ 组恒开、过程实时可见；轮关闭后按 `foldCompletedTurns` 折叠；中途 `aborted/interrupted/error` 与「有插话输入」恒开不折；折叠态标题只列前 3 类动作（`counts.slice(0,3)`）超出以「等」收尾——**3 是标题摘要上限，不是进盒条数上限**。
+
 ## 2026-11-04 · 立即插话回归（双档队列重构，对齐 DSH `ReactLoopInbox`）+ 发送键单键化
 
 - **用户实报**：生成中「插话」根本没有立即效果，跟排队一模一样，只能等整轮跑完。核对源码确认属实：`SessionInbox` 只有一条队列，唯一消费者是整轮收口后的 `takeNext`，`STEER`/`TURN` 只是同一队列的两个 kind ⇒ **立即插话名存实亡**。
