@@ -2,14 +2,9 @@ package com.mine.minechat.feature.chat.message.parts
 
 import com.mine.minechat.core.model.ChatMessagePart
 
-// 尾部保留的可折块数
-internal const val FOLD_TAIL_BLOCKS = 3
-// 链卡步数上限（用户拍板「明确用 3」）：完整链卡步数超过即进盒——纯工具链任务（无正文断链、
-// 块数恒 1）的收纳口；流式中的在飞块（最后一个可折块）豁免：生成进度必须可见
-internal const val FOLD_CHAIN_STEP_LIMIT = 3
-
 /**
- * 块装箱折叠结果（`design/功能/块装箱/方案.md` §2）：纯派生态——不落库、每次重组现算（切片 + 计数，微秒级）。
+ * 块装箱折叠结果（档案 = `design/功能/块装箱/方案.md`〔冻结〕；语义现值 = 2026-11-04 DSH 对齐修订）：
+ * 纯派生态——不落库、每次重组现算（切片 + 计数，微秒级）。
  * [box] = 进盒的块（按原序）；[inline] = 原位渲染的块（保护块 + 全部粘性块，按原序）；
  * [boxAt] = 盒头卡片插在 [inline] 的第几位（保持原顺序语义）；`null`（[foldBlocks] 返回）= 不折。
  */
@@ -31,51 +26,28 @@ private fun MessagePartBlock.isFoldable(): Boolean = when (this) {
 }
 
 /**
- * 折叠策略：
+ * 折叠策略（2026-11-04 DSH `turn-process` 语义对齐，用户拍板「该删就删」——块数阈值全撤）：
  *
+ * - **流式态恒不折**（恒 null）：生成期过程块全部直显——对齐 DSH 详细档活轮行为
+ *   （`stepGrouping="history"` ⇒ 轮开着组恒开、一条不折）；完成瞬间的统一进盒由消费方
+ *   （MessagePartBlocksRenderer）grace 缓收兜跳变（守 ui-rules §3.9「消失一律缓收」）；
+ * - **完成态**：全部可折块进盒，只保**最后一个正文块**（= DSH 的 answer：无 tool-call 的最终
+ *   内容步）；无正文（纯链/中断任务）不保底——气泡只剩盒头卡（2026-10-17 用户验收拍板保留）；
  * - **粘性块**（Image/Document/Summary）永不进盒、原位保序；
- * - **超限链卡**：步数 > [FOLD_CHAIN_STEP_LIMIT] 的完整链卡，无论位置皆可进盒（纯链任务收纳口）；
- *   流式中的在飞块（最后一个可折块）豁免；
- * - **流式态**：在飞块恒在场 + 向前补足 [FOLD_TAIL_BLOCKS] 个非超限可折块，其余进盒；
- * - **完成态**（用户拍板「任务结束只显示任务结果」）：全部可折块进盒，只保最后一个正文块
- *   （无正文则保最后一块防空盒）；终态 = `[盒] + 结果`；
- * - **资格门槛**：可折块 > 3 或存在超限链卡才折——小消息（≤3 块且无超限）零变化。
+ * - **无块数门槛**：可折块 1 个也照折（DSH 无条数阈值——单思考节点也成组收折）；
+ *   唯一免折 = 无可折内容（盒空 → null：纯正文 / 纯粘性消息零变化）。
  */
 internal fun List<MessagePartBlock>.foldBlocks(streaming: Boolean): FoldResult? {
+    if (streaming) return null
     val foldableIdx = indices.filter { this[it].isFoldable() }
     if (foldableIdx.isEmpty()) return null
-    val lastFoldableIdx = foldableIdx.last()
 
-    fun isOversizeChain(i: Int): Boolean {
-        val b = this[i]
-        return b is MessagePartBlock.ThinkingBlock &&
-            b.steps.size > FOLD_CHAIN_STEP_LIMIT &&
-            !(streaming && i == lastFoldableIdx)
-    }
-
-    val hasOversize = foldableIdx.any { isOversizeChain(it) }
-    if (foldableIdx.size <= FOLD_TAIL_BLOCKS && !hasOversize) return null
-
-    // 保护集（留在场外直显）：流式 = 在飞块 + 补足 3（跳过超限——它们不占尾窗）；完成态 = 最终正文
+    // 完成态保护集：最后一个正文块（无正文不保底——纯链/中断任务整收）
     val protectedIdx = mutableSetOf<Int>()
-    if (streaming) {
-        protectedIdx.add(lastFoldableIdx)
-        var protected = 1
-        for (k in foldableIdx.size - 2 downTo 0) {
-            if (protected >= FOLD_TAIL_BLOCKS) break
-            val i = foldableIdx[k]
-            if (isOversizeChain(i)) continue
-            protectedIdx.add(i)
-            protected++
-        }
-    } else {
-        // 完成态只保最终正文；**无正文（纯链/中断任务）不保底**——用户验收拍板：
-        // 纯工具链 >3 步照收，气泡只剩盒头卡（防空盒后门曾把这场景漏掉）
-        foldableIdx.lastOrNull { i ->
-            val b = this[i]
-            b is MessagePartBlock.ContentBlock && b.part is ChatMessagePart.Text
-        }?.let { protectedIdx.add(it) }
-    }
+    foldableIdx.lastOrNull { i ->
+        val b = this[i]
+        b is MessagePartBlock.ContentBlock && b.part is ChatMessagePart.Text
+    }?.let { protectedIdx.add(it) }
 
     val foldableSet = foldableIdx.toHashSet()
     val box = mutableListOf<MessagePartBlock>()

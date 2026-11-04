@@ -6,8 +6,9 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
 /**
- * [foldBlocks] 契约单测：
- * 尾窗 3 / 超限链卡（>3 步）即收 / 流式在飞豁免 / 完成态只留最终正文 / 粘性块永不进盒 / ≤3 零变化。
+ * [foldBlocks] 契约单测（2026-11-04 DSH turn-process 语义对齐版）：
+ * 流式恒不折 / 完成态全收只留最终正文 / 无块数门槛（单链也折）/ 无正文纯链整收 /
+ * 粘性块永不进盒、原位保序 / 纯正文与纯粘性零变化 / foldKey 身份稳定。
  */
 class MessageFoldTest {
 
@@ -19,28 +20,33 @@ class MessageFoldTest {
     private fun tool(n: String) = ChatMessagePart.Tool(n, "结果")
 
     @Test
-    fun `可折块不超过三个且无超限链 - 不折`() {
-        assertNull(listOf(chain(think(1)), text(1)).foldBlocks(streaming = false))
-        // 链块 + 2 正文 = 3 个可折块（链块整块算 1，不按步数计）；链 2 步 ≤ 3 非超限
-        assertNull(listOf(chain(think(1), tool("a")), text(1), text(2)).foldBlocks(streaming = false))
+    fun `流式态恒不折 - 过程块全部直显`() {
+        // 长链 + 多段正文：生成期一条不折（DSH 详细档活轮行为），进度全可见
+        assertNull(listOf(chainN(10), text(0), text(1)).foldBlocks(streaming = true))
+        assertNull(listOf(chain(think(1)), text(1)).foldBlocks(streaming = true))
+        assertNull(listOf(text(0), text(1), text(2), text(3)).foldBlocks(streaming = true))
     }
 
     @Test
-    fun `流式态 - 尾窗三块前面进盒`() {
-        val blocks = listOf(text(0), text(1), text(2), text(3))
-        val fold = blocks.foldBlocks(streaming = true)!!
-        assertEquals(1, fold.box.size)
-        assertEquals(3, fold.inline.size)
-        assertEquals(0, fold.boxAt)
-    }
-
-    @Test
-    fun `完成态 - 全收只留最终正文`() {
+    fun `完成态全收只留最终正文`() {
         val blocks = listOf(text(0), text(1), text(2), text(3))
         val fold = blocks.foldBlocks(streaming = false)!!
         assertEquals(3, fold.box.size)
         assertEquals(listOf(text(3)), fold.inline)
         assertEquals(0, fold.boxAt)
+    }
+
+    @Test
+    fun `无块数门槛 - 单链加正文也折（旧大于三门槛已撤）`() {
+        // 思考+正文：思考进盒、正文在场（DSH 无条数阈值，单思考节点也成组收折）
+        val fold = listOf(chain(think(1)), text(1)).foldBlocks(streaming = false)!!
+        assertEquals(listOf(chain(think(1))), fold.box)
+        assertEquals(listOf(text(1)), fold.inline)
+        assertEquals(0, fold.boxAt)
+        // 链+两段正文：中间正文也进盒，只留最后一段（= DSH 的 answer）
+        val f2 = listOf(chain(think(1), tool("a")), text(1), text(2)).foldBlocks(streaming = false)!!
+        assertEquals(2, f2.box.size)
+        assertEquals(listOf(text(2)), f2.inline)
     }
 
     @Test
@@ -51,75 +57,52 @@ class MessageFoldTest {
             chain(think(2)),
             text(1), text(2), text(3),
         )
-        val fold = blocks.foldBlocks(streaming = true)!!
-        // 流式：6 个可折块（2 链 + 4 正文）→ 盒 = 链1 + 正文0 + 链2（3 块），尾 = 正文1/2/3
-        assertEquals(3, fold.box.size)
+        val fold = blocks.foldBlocks(streaming = false)!!
+        // 6 个可折块 → 盒 = 链1+正文0+链2+正文1+正文2（5 块），只留正文3
+        assertEquals(5, fold.box.size)
         assertEquals(2, fold.boxThinking)
         assertEquals(2, fold.boxTool)
-        assertEquals(1, fold.boxText)
-        assertEquals(3, fold.boxTotal)
+        assertEquals(3, fold.boxText)
+        assertEquals(5, fold.boxTotal)
     }
 
     @Test
-    fun `超限链卡 - 步数超过三即收（唯一块也收）`() {
-        // 纯工具链合成一张卡（块数 1）但 4 步 > 3 ⇒ 完成态整体进盒，只留正文
-        val blocks = listOf(chainN(4), text(0))
-        val fold = blocks.foldBlocks(streaming = false)!!
-        assertEquals(1, fold.box.size)
-        assertEquals(4, fold.boxThinking)
-        assertEquals(listOf(text(0)), fold.inline)
+    fun `无正文纯链 - 整卡进盒（中断任务也收，2026-10-17 用户验收拍板保留）`() {
+        // 无保底：任何步数的纯链完成态都整收——气泡只剩盒头卡（门槛已撤，小链照折）
+        listOf(chainN(1), chainN(3), chainN(5)).forEach { blocks ->
+            val fold = listOf(blocks).foldBlocks(streaming = false)!!
+            assertEquals(1, fold.box.size)
+            assertEquals(0, fold.inline.size)
+            assertEquals(0, fold.boxAt)
+        }
+        // 单步链：思考 1 进盒
+        val single = listOf(chain(think(1))).foldBlocks(streaming = false)!!
+        assertEquals(1, single.boxThinking)
     }
 
     @Test
-    fun `超限链卡 - 流式在飞豁免（生成进度必须可见）`() {
-        // 在飞块 = 最后一个可折块：纯链在飞（步数超限）也不收 ⇒ 不折
-        assertNull(listOf(chainN(5)).foldBlocks(streaming = true))
-        // 完成的超限链 + 在飞正文（最后可折块）⇒ 链进盒、正文在场
-        val f1 = listOf(chainN(5), text(0)).foldBlocks(streaming = true)!!
-        assertEquals(1, f1.box.size)
-        assertEquals(listOf(text(0)), f1.inline)
-        // 两段正文：尾窗补足到 3（超限链不占尾窗）
-        val f2 = listOf(chainN(5), text(0), text(1)).foldBlocks(streaming = true)!!
-        assertEquals(listOf(text(0), text(1)), f2.inline)
-        assertEquals(1, f2.box.size)
-    }
-
-    @Test
-    fun `无正文纯链完成态 - 整卡进盒（中断任务也收，2026-10-17 用户验收拍板）`() {
-        // 防空盒后门已撤：>3 步纯链无正文 ⇒ 整卡进盒，气泡只剩盒头卡
-        val fold = listOf(chainN(4)).foldBlocks(streaming = false)!!
-        assertEquals(1, fold.box.size)
-        assertEquals(0, fold.inline.size)
-        assertEquals(0, fold.boxAt)
-        // ≤3 步小链：不折（现状思考容器保留）
-        assertNull(listOf(chainN(3)).foldBlocks(streaming = false))
-        assertNull(listOf(chainN(2)).foldBlocks(streaming = false))
-    }
-
-    @Test
-    fun `粘性块永不进盒 - 原位渲染`() {
+    fun `粘性块永不进盒 - 原位保序`() {
         val blocks = listOf(text(0), image(1), text(2), text(3), image(4), text(5), text(6), text(7))
-        val fold = blocks.foldBlocks(streaming = true)!!
-        // 流式：可折 6 个 text → 盒 3（text0/2/3）、尾 3（text5/6/7）；两张图原位
-        assertEquals(3, fold.box.size)
-        assertEquals(listOf(image(1), image(4), text(5), text(6), text(7)), fold.inline)
-        // 完成态：全收只留 text7，图仍原位
-        val fin = blocks.foldBlocks(streaming = false)!!
-        assertEquals(listOf(image(1), image(4), text(7)), fin.inline)
-        assertEquals(5, fin.box.size)
+        // 完成态：全收只留 text7，两张图原位
+        val fold = blocks.foldBlocks(streaming = false)!!
+        assertEquals(listOf(image(1), image(4), text(7)), fold.inline)
+        assertEquals(5, fold.box.size)
+        // 流式：恒不折——图与全部正文原位直显
+        assertNull(blocks.foldBlocks(streaming = true))
     }
 
     @Test
     fun `粘性块先于盒 - 盒头插位保持原序`() {
         val blocks = listOf(image(0), text(1), text(2), text(3), text(4))
-        val fold = blocks.foldBlocks(streaming = true)!!
-        // 流式：可折 4 个 text → 盒 1（text1）、尾 3；图在盒前 ⇒ boxAt=1（先渲染图，再渲染盒）
-        assertEquals(listOf(image(0), text(2), text(3), text(4)), fold.inline)
+        val fold = blocks.foldBlocks(streaming = false)!!
+        // 盒 = text1/2/3，图在盒前、text4 在盒后 ⇒ boxAt=1（先渲染图，再渲染盒，再渲染正文4）
+        assertEquals(listOf(image(0), text(4)), fold.inline)
         assertEquals(1, fold.boxAt)
     }
 
     @Test
-    fun `纯粘性消息 - 不折`() {
+    fun `纯正文与纯粘性消息 - 不折（盒空）`() {
+        assertNull(listOf(text(0)).foldBlocks(streaming = false))
         assertNull(listOf(image(0), image(1), image(2), image(3), image(4)).foldBlocks(streaming = false))
     }
 

@@ -1,3 +1,16 @@
+## 2026-11-04 · 块装箱语义对齐 DSH turn-process：流式恒不折 + 完成全收，块数阈值全撤（用户拍板「该删就删」）
+
+- **触发**：用户裁定块拆解开工，基本语义对齐 DSH——「生成阶段 box 不允许把块往里面放，只有等到全部完成之后才会把东西往里面放」。DSH 源码实证（app.asar 解包取证）：折叠状态机由**轮生命周期 + 档位**驱动（详细档〔默认〕活轮恒开、关轮才折；`processTitle` 的 3 = 折叠标题摘要的前 3 类动作上限，不是进盒条数门槛），与 MineChat 既有「块数阈值驱动」（`FOLD_TAIL_BLOCKS=3` 尾窗 + `FOLD_CHAIN_STEP_LIMIT=3` 超限链卡）是两种范式。
+- **改了什么**（`MessageFold.kt` 重写 + `MessagePartBlocksRenderer.kt` 两处）：
+  - **流式态恒不折**（`foldBlocks(streaming=true)` 恒 null）：生成期过程块（思考链/工具/中间正文）全部直显，对齐 DSH 详细档活轮行为（`stepGrouping="history"` ⇒ 轮开着组恒开、一条不折）——旧「在飞块 + 向前补 3 尾窗、其余实时进盒」退役；
+  - **完成态全收只留最终正文块**（= DSH 的 answer：无 tool-call 的最终内容步）——此条为既有行为，保留；无正文（纯链/中断任务）不保底、气泡只剩盒头卡（2026-10-17 用户验收拍板保留）；
+  - **块数阈值全撤**：`FOLD_TAIL_BLOCKS` / `FOLD_CHAIN_STEP_LIMIT` / 超限链卡收纳口 / ≤3 免折门槛删除——单思考链也折（DSH 无条数阈值，单思考节点也成组），唯一免折 = 盒空（纯正文 / 纯粘性零变化）；
+  - **渲染层补 key**：`fold==null` 直显分支原本裸 forEach（位置匹配）——流式期新链卡落位会把已点开的思考卡错位重建丢展开态；补 `key(foldKey())` 与盒内/内联两路同源，长生成中用户交互态稳定。
+- **影响什么逻辑**：完成瞬间（streaming 翻 false 落库那拍）的「统一进盒」由既有 grace 机制兜（350ms 原位照渲染 + 400ms shrink 缓收，守 ui-rules §3.9「消失一律缓收」），幅度比旧尾窗大——真机观感待验收；盒头卡摘要/弹窗懒加载/粘性块（图/文件/摘要）原位保序零变化；与 prompt 侧 ToolLoopCompactor 依旧正交（纯展示层派生）。
+- **知情项（本版不做的 DSH 语义）**：① 档位开关（DSH 简洁/标准档 = 生成期也收进组只剩活动行；详细〔默认〕/完全展开档）——MineChat 先对齐默认档，档位后置；② `collapseTiming`（completion/next-input 两档 + 底部轮豁免）——先跟默认 completion；③ 中断/失败轮恒开不折（DSH `turnProcessAlwaysOpen`）——MineChat 中断收尾 `persistPartial` 落库与正常收尾同形（`finishedAt` 同样写值），渲染层无中断信号可判，暂不实现——中断任务照旧全收（与 2026-10-17「中断任务也收」拍板一致）。
+- **验证**：`:feature:chat:testDebugUnitTest`（**MessageFoldTest 9 例重写全绿**，旧 11 例按新语义归并）+ `lineGate` + `:app:compileDebugKotlin` 全绿。**未出包、未装机**——真机验收交用户（清单见下）。
+- **连带更新**：FILETREE（MessageFold / MessagePartBlocksRenderer / MessageFoldTest / 块装箱档案区四行）、分家台账 #43 状态（语义修订记录）、`方案.md` 按冻结铁律不回改。
+
 ## 2026-11-04 · 全局回归点：块拆解 / 事件来源渲染施工前（tag `rollback/before-block-decompose-20261104`）
 
 - **触发**：用户拍板开工「块拆解 + 事件来源渲染」，基本语义对齐 DSH（生成期块不进盒、完成后统一进盒；唤醒源决定渲染形态）。

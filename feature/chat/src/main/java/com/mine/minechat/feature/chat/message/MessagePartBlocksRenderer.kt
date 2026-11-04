@@ -27,11 +27,12 @@ private const val GraceExitMillis = 400L
 /**
  * 思考/正文/附件分组渲染：
  * 块间 spacedBy Column 的唯一子件——子件把各块直接发射进父 Column，行距语义不变。
- * 块装箱（→ design/功能/块装箱/方案.md）：可折块 > 3 → 前缀进盒（[FoldedBoxCard]，
- * 点击弹窗懒列表），尾部 3 块 + 粘性块原位渲染；流式期离场块走 grace 缓收（守「消失一律缓收」）。
+ * 块装箱（档案 = design/功能/块装箱/方案.md〔冻结〕；语义现值 = 2026-11-04 DSH 对齐修订）：
+ * 流式期恒不折（过程块全直显、key 保块实例跨追加稳定）；完成态全收只留最终正文块
+ * （[FoldedBoxCard]，点击弹窗懒列表），完成瞬间的离场块走 grace 缓收（守「消失一律缓收」）。
  *
  * 2026-10-29 自 `MessageBubble.kt` **纯搬运**（该件撞 lineGate 单 .kt 300 行硬门，加末条气泡
- * 高度上报后 316 行）：本文件只含分组渲染这一件事，行为逐字未改。
+ * 高度上报后 316 行）：本文件只含分组渲染这一件事。
  */
 @Composable
 internal fun MessagePartBlocks(
@@ -81,7 +82,9 @@ internal fun MessagePartBlocks(
     }
 
     if (fold == null) {
-        blocks.forEach { PartBlockItem(it, isUser, config, messageId) }
+        // 流式期（2026-11-04 起恒不折）或无可折内容：全直显。key 保块实例跨追加稳定——
+        // 长生成中块序前插时（新链卡落位）用户点开的思考卡不丢展开态（位置匹配会错位重建）。
+        blocks.forEach { key(it.foldKey()) { PartBlockItem(it, isUser, config, messageId) } }
         return
     }
     leavingBlocks.forEach { block ->
