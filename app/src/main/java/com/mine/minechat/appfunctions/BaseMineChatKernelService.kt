@@ -6,6 +6,7 @@ import androidx.appfunctions.AppFunctionDeclaration
 import androidx.appfunctions.AppFunctionService
 import androidx.appfunctions.AppFunctionServiceEntryPoint
 import com.mine.minechat.core.kernel.AgentKernel
+import com.mine.minechat.core.kernel.RunSource
 import com.mine.minechat.core.kernel.TurnRequest
 import com.mine.minechat.core.model.ChatMessagePart
 import kotlinx.coroutines.Dispatchers
@@ -62,6 +63,8 @@ abstract class BaseMineChatKernelService : AppFunctionService() {
             TurnRequest.Send(
                 sessionId = sessionId,
                 input = listOf(ChatMessagePart.Text(text)),
+                // 外部调用不是用户亲手输入：来源显式标 EXTERNAL（落库 ⇒ UI 触发卡「外部请求」）
+                source = RunSource.EXTERNAL,
             ),
         )
         runId.value

@@ -105,7 +105,7 @@ class GreetingSeederTest {
         }
         override suspend fun getTimeline(sessionId: String): SessionTimeline = TODO()
         override suspend fun appendUser(
-            sessionId: String, id: String, parts: List<ChatMessagePart>, parentId: String?,
+            sessionId: String, id: String, parts: List<ChatMessagePart>, parentId: String?, source: String,
         ): ChatMessage = TODO()
         override suspend fun appendAssistant(
             sessionId: String, id: String, parentId: String, parts: List<ChatMessagePart>,

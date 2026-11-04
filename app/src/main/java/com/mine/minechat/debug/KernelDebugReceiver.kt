@@ -7,6 +7,7 @@ import android.content.pm.ApplicationInfo
 import android.util.Log
 import com.mine.minechat.core.kernel.AgentKernel
 import com.mine.minechat.core.kernel.KernelEvent
+import com.mine.minechat.core.kernel.RunSource
 import com.mine.minechat.core.kernel.TurnRequest
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.Goal
@@ -118,7 +119,7 @@ class KernelDebugReceiver : BroadcastReceiver() {
                 val sessionId = intent.getStringExtra("sessionId") ?: ""
                 val text = intent.getStringExtra("text") ?: ""
                 if (sessionId.isBlank() || text.isBlank()) { Log.e(TAG, "❌ 缺少 sessionId 或 text"); return }
-                val runId = kernel.submit(TurnRequest.Send(sessionId, listOf(ChatMessagePart.Text(text))))
+                val runId = kernel.submit(TurnRequest.Send(sessionId, listOf(ChatMessagePart.Text(text)), source = RunSource.EXTERNAL))
                 Log.i(TAG, "✅ SEND_MESSAGE runId=${runId.value}")
             }
 

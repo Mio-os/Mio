@@ -91,7 +91,13 @@ class MessageRepositoryImpl(
         }
     }
 
-    override suspend fun appendUser(sessionId: String, id: String, parts: List<ChatMessagePart>, parentId: String?): ChatMessage {
+    override suspend fun appendUser(
+        sessionId: String,
+        id: String,
+        parts: List<ChatMessagePart>,
+        parentId: String?,
+        source: String,
+    ): ChatMessage {
         requireSameSessionParent("追加用户消息", sessionId, parentId)
         val entity = MessageEntity(
             id = id,
@@ -102,6 +108,7 @@ class MessageRepositoryImpl(
             versionIndex = 0,
             isSelected = true,
             content = parts.joinedText(),
+            source = source,
             modelId = null,
             createdAt = System.currentTimeMillis(),
         )

@@ -46,7 +46,10 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
  * `assistant_world_book / assistant_regex_script`（助手↔全局项 多对多引用连接表）；
  * `regex_groups`（全局正则组，成员关系走 regex_scripts.group_id 列，删组仓库层事务级联）。
  *
- * 当前版本 **47**（版本唯一权威 = 下方 `version` 参数；预览期破坏性口径 ⇒ 老库首启清空重建）。
+ * 当前版本 **48**（版本唯一权威 = 下方 `version` 参数；预览期破坏性口径 ⇒ 老库首启清空重建）。
+ * v48：`message` 加 `source`（消息来源 kind 小写字面量，`MessageSource`——用户/定时/目标/子代理/
+ * 后台作业/外部调用；null = 旔回落 user）。对齐 DSH `MessageSource`：role 管协议语义、source 管
+ * 人类视图（用户气泡 vs 触发卡），来源随消息落库不再丢 ⇒ 清库重建。
  * v47：`provider` 加 `provider_kind`（MODEL / VOICE）——提供商与语音渠道显式分家，不再靠
  * 「挂了什么模型」反推；语音 provider 独立 UID、只被语音页匹配 ⇒ 清库重建。
  * v45：`model` 加 `capability_config`（TTS/ASR/未来 IMAGE·VIDEO 的能力参数 JSON）；TTS/ASR 从
@@ -128,7 +131,7 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
     // v46（#65 M0）：新增 `flow` 表（流程图资产，payload 整包 JSON 单列存取；runMode/flowId 走
     // config_snapshot payload 加键，无列变更）⇒ 清库重建（预览期口径，装机前已预告备份）。
     // v47：provider 加 provider_kind（MODEL / VOICE）⇒ 清库重建（预览期口径）。
-    version = 47,
+    version = 48,
     // Room 的 exportSchema 缺省为 true ⇒ 必须显式关：无迁移链 = 无 MigrationTestHelper 消费方，
     // 开着只会每 bump 一次多落一个零消费方 JSON。
     exportSchema = false,

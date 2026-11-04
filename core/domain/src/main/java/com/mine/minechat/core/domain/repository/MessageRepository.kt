@@ -3,6 +3,7 @@ package com.mine.minechat.core.domain.repository
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.GenerationStats
+import com.mine.minechat.core.model.MessageSource
 import com.mine.minechat.core.model.SessionTimeline
 import com.mine.minechat.core.model.TokenUsage
 
@@ -23,8 +24,19 @@ interface MessageRepository {
     /** 会话内是否已有任何消息（开场白播种前的空判定；`EXISTS` 短路，不拉行）。 */
     suspend fun hasAnyMessage(sessionId: String): Boolean
 
-    /** 追加用户消息（新轮）：swipe_group = 自身 id；[parentId] 指向前一轮**当前选中版本行**（首条为 null）；[parts] 全量落库（含图片/文件附件） */
-    suspend fun appendUser(sessionId: String, id: String, parts: List<ChatMessagePart>, parentId: String?): ChatMessage
+    /**
+     * 追加用户消息（新轮）：swipe_group = 自身 id；[parentId] 指向前一轮**当前选中版本行**（首条为 null）；[parts] 全量落库（含图片/文件附件）。
+     * [source] = 消息来源 kind（[com.mine.minechat.core.model.MessageSource]）：UI 发送 = USER，
+     * 程序化轮传内核 RunSource（schedule/goal/subagent/job/external）——role 管 prompt 协议语义
+     * （恒 user），source 管人类视图（非 user ⇒ UI 渲染触发卡），两者正交。
+     */
+    suspend fun appendUser(
+        sessionId: String,
+        id: String,
+        parts: List<ChatMessagePart>,
+        parentId: String?,
+        source: String = MessageSource.USER,
+    ): ChatMessage
 
     /**
      * 播种开场白（**仅全新会话创建时调用，旧会话永不经此**）：

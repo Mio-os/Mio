@@ -1,3 +1,19 @@
+## 2026-11-04 · #68 事件来源渲染：source 一等公民 + 触发卡（DSH MessageSource/turn-trigger 对齐）——**主库 v48 清库已实施**
+
+- **触发**：块拆解第一刀验收通过后用户令「继续下一步」。上半场已实证（app.asar 解包取证）：DSH 把「谁叫醒的这轮」记在消息的 `source`（~25 种 kind 联合、落盘强校验），UI 按 source 分流（kind=user→气泡；非 user+waking→触发卡）——MineChat 此前 source 只活在内核 RunRecord，落库即丢，事件驱动全部伪装成用户发言。
+- **⚠ 数据已被破坏（正式回报）**：主库 bump **v47→v48** + 清库重建（预览期铁律、不写迁移；事前已预告并经用户拍板「直接清不用备份」）。**破坏范围 = 主库全清**：所有会话/消息/助手/绑定/定时任务/预设引用等清空重建；独立桶不受影响（knowledge / memory / workenv 各库原样）。装机首启即清。
+- **改了什么**（model→DB→repository→写入侧→UI 全链）：
+  - **core:model**：`ChatMessage` + `source` 字段 + `MessageSource` 常量（user/schedule/goal/subagent/job/external）；
+  - **core:database**：`message` 加 `source` 列（nullable；null=旧行/用户输入）；主库 v48；
+  - **repository**：`appendUser` 带 source 落列（接口默认 USER）；读侧 `source ?: USER` 回落——**旧行语义不变**；
+  - **写入侧五路**：`ChatProgrammaticTurns`/`FlowTurnService` 落 `RunSource.name.lowercase()`（换算零映射表）；`ScheduleWiring` 正文补 `[定时唤醒]` 自述框定（对齐 DSH SCHEDULED_MESSAGE_FRAMING——模型不靠 source 隐式注入）；`AppFunctions`/`KernelDebugReceiver` 从「默认记成 USER」修为显式 `EXTERNAL`；子代理任务首发保持 user（对齐 DSH manager.js `kind:'user'`）；
+  - **UI**：新 `EventTriggerCard.kt`（全宽通知条：图标+标题+HH:mm+chevron，点开 RevealBox 原位展开正文、240dp 封顶内部滚动；表面走 foldedBox 槽随「显示消息气泡」门）；`MessageListItems` 按 `role==User && source≠user` 分叉——**事件驱动不再渲染成右侧用户气泡**；strings 六条标题（定时唤醒/目标续跑/子代理报告/后台任务完成/外部请求/事件触发兜底）。
+- **影响什么逻辑**：role 管协议语义（恒 user ⇒ prompt 组装/统计/压缩零改动），source 管人类视图——两者正交；备份为库文件级快照，source 列随包往返天然保留；流式/重生成的 UI 路径不经触发卡（程序化轮非流式落库后经 reload 进列表）。
+- **契约三焊（防静默失配）**：`MessageSourceContractTest`（core:kernel，RunSource↔MessageSource 双向镜像——改名即红）/ `MessageSourceRoundTripTest`（core:repository，六 kind 落列往返 + null 回落）/ `EventTriggerCardTest`（feature:chat，标题映射 + 未知 kind 回落）。
+- **验证**：`:core:model:test` + `:core:kernel:test` + `:core:repository:test` + `:core:database:test` + `:core:domain:test` + `:feature:chat:testDebugUnitTest` + `lineGate` + `:app:compileDebugKotlin` **全绿**（三个新测试类报告实证 2/2/2 例 0 失败）。
+- **连带更新**：FILETREE（ChatMessage/MessageEntity/MineChatDatabase/MessageRepository/Mappers/ChatProgrammaticTurns/FlowTurnService/ScheduleWiring/MessageListItems/两个外部入口 + EventTriggerCard/三测试行）、全局台账 #68 立项、`docs/发送请求生命周期.md` 来源列修订注。
+- **真机验收交用户**（装机后）：① 老会话已清（预期）；② 造一个定时唤醒（`schedule_create` 工具）到点 → 看该轮是否渲染成「定时唤醒」通知卡（不再右侧用户气泡）、点开能看正文、下方回复照常气泡；③ goal 多轮续跑 → 「目标续跑」卡；④ 子代理/后台作业回报 → 各自标题卡；⑤ 手动对话零变化（照旧气泡）；⑥ 卡上图标若与语义违和（自绘库暂借 History/Model_TagArrow/Agent/Chat_Duration/Open_External）报现象即换。
+
 ## 2026-11-04 · 块装箱语义对齐 DSH turn-process：流式恒不折 + 完成全收，块数阈值全撤（用户拍板「该删就删」）
 
 - **触发**：用户裁定块拆解开工，基本语义对齐 DSH——「生成阶段 box 不允许把块往里面放，只有等到全部完成之后才会把东西往里面放」。DSH 源码实证（app.asar 解包取证）：折叠状态机由**轮生命周期 + 档位**驱动（详细档〔默认〕活轮恒开、关轮才折；`processTitle` 的 3 = 折叠标题摘要的前 3 类动作上限，不是进盒条数门槛），与 MineChat 既有「块数阈值驱动」（`FOLD_TAIL_BLOCKS=3` 尾窗 + `FOLD_CHAIN_STEP_LIMIT=3` 超限链卡）是两种范式。

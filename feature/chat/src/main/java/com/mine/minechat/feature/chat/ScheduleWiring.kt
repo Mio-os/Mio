@@ -26,7 +26,9 @@ internal class ScheduleWiring(
             runtime.wakes.collect { schedule ->
                 val accepted = programmatic.submit(
                     sessionId = schedule.sessionId,
-                    parts = listOf(ChatMessagePart.Text(schedule.message)),
+                    // 模型侧框定（对齐 DSH SCHEDULED_MESSAGE_FRAMING，2026-11-04）：定时轮的正文
+                    // 自述「这是定时唤醒」——不靠 source 隐式注入 prompt；触发卡正文同款可见
+                    parts = listOf(ChatMessagePart.Text("[定时唤醒] ${schedule.message}")),
                     source = RunSource.SCHEDULE,
                 )
                 // 受理即确认：内核已拥有这一轮（排队也算送达），避免 30s 后重复投递

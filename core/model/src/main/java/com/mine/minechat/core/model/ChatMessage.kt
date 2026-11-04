@@ -10,6 +10,29 @@ package com.mine.minechat.core.model
 enum class ChatRole { User, Assistant }
 
 /**
+ * 消息来源 kind（2026-11-04 DSH `MessageSource` 对齐）：「谁叫醒的这轮」随消息落库，
+ * 与 role 正交——role 管**协议语义**（user/assistant），source 管**人类视图**（用户气泡 vs 触发卡）。
+ *
+ * ⚠ **字面量是落库契约**：`message.source` 列存这些小写串（取值 = 内核 `RunSource.name.lowercase()`），
+ * 不进 prompt（正文自述框定由生产者写，同 DSH「不按来源自动加包装」）。
+ * 该约束由 `MessageSourceContractTest` 焊死。
+ */
+object MessageSource {
+    /** 用户亲手输入（UI 发送 / 子代理任务首发——对齐 DSH manager.js 的 `kind:'user'`）。 */
+    const val USER = "user"
+    /** 定时唤醒。 */
+    const val SCHEDULE = "schedule"
+    /** goal 续跑轮。 */
+    const val GOAL = "goal"
+    /** 子代理终局回报（喂回父会话）。 */
+    const val SUBAGENT = "subagent"
+    /** 后台作业完成回报。 */
+    const val JOB = "job"
+    /** 外部调用（AppFunctions / 调试接收器）。 */
+    const val EXTERNAL = "external"
+}
+
+/**
  * 一条消息：角色 + 有序内容块列表。
  * 接消息树后承载树字段（对齐方案 §3.5`message` 表）：[parentId]（回复谁）、
  * [swipeGroupId]/[versionIndex]/[isSelected]（同轮多版本 / 左右切换）。渲染与 history 只用前三个字段，树字段默认空不破坏现有调用。
@@ -23,6 +46,8 @@ data class ChatMessage(
     val versionIndex: Int = 0,
     val isSelected: Boolean = true,
     val modelId: String? = null,
+    /** 消息来源（[MessageSource]；默认/旧行回落 = 用户输入——历史行语义不变）。 */
+    val source: String = MessageSource.USER,
     val createdAt: Long = 0L,
     val finishedAt: Long? = null,
     // 本次生成的 token 累计+ 任务级统计

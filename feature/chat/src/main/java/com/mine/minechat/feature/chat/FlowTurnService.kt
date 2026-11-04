@@ -73,9 +73,10 @@ internal class FlowTurnService(
         // （与 FREE 的 persistReply 同构；此前用自造 id ⇒ reload 与气泡摘除之间终局消息短暂重复显示）。
         val replyId = request.replyId ?: sessions.nextId()
         if (persistedUserId == null) {
-            // D13：用户输入 run 开始即落库（历史通道天然携带用户问题）
+            // D13：用户输入 run 开始即落库（历史通道天然携带用户问题）；source = 唤醒源（UI 主路径
+            // 恒 user，程序化轮如实落 kind——RunSource 枚举名小写即 MessageSource 字面量）
             val history = messageRepo.getTimeline(sessionId).messages
-            messageRepo.appendUser(sessionId, userId, request.input, history.lastOrNull()?.id)
+            messageRepo.appendUser(sessionId, userId, request.input, history.lastOrNull()?.id, request.source.name.lowercase())
             sessionRepo.touch(sessionId)
             sessions.reload(sessionId)
         }

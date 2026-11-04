@@ -60,12 +60,13 @@ internal class ChatProgrammaticTurns(
 
     /** Send(程序化) 执行体：ChatTurnExecutor 直调（排队/取消由内核做）——「解析→压缩→落用户行→生成→落回复」。 */
     internal suspend fun runSend(request: TurnRequest.Send, listener: AgentLoopListener) {
-        runTurn(request.sessionId, request.input, listener)
+        runTurn(request.sessionId, request.input, request.source, listener)
     }
 
     private suspend fun runTurn(
         sessionId: String,
         parts: List<ChatMessagePart>,
+        source: RunSource,
         listener: AgentLoopListener,
     ) {
         val session = sessionRepo.getById(sessionId) ?: return
@@ -88,7 +89,9 @@ internal class ChatProgrammaticTurns(
         writer.register(LiveGeneration(replyId = replyId, sessionId = sessionId, assistantId = assistant.id))
         try {
             withContext(NonCancellable) {
-                messageRepo.appendUser(sessionId, userId, parts, history.lastOrNull()?.id)
+                // 落库口径：role 恒 User（模型历史锚），source 记「谁叫醒的」——RunSource 枚举名
+                // 小写即 MessageSource 字面量（契约见 MessageSourceContractTest），UI 按 source 分叉触发卡
+                messageRepo.appendUser(sessionId, userId, parts, history.lastOrNull()?.id, source.name.lowercase())
                 sessionRepo.touch(sessionId)
             }
             sessions.reload(sessionId)

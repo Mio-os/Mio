@@ -227,4 +227,12 @@
     <string name="chat_rich_details_expanded">已展开</string>
     <string name="chat_rich_details_collapsed">已折叠</string>
 
+    <!-- 事件触发卡（2026-11-04 DSH turn-trigger 对齐：source≠user 的唤醒消息渲染为通知卡，不再伪装用户气泡） -->
+    <string name="event_trigger_schedule">定时唤醒</string>
+    <string name="event_trigger_goal">目标续跑</string>
+    <string name="event_trigger_subagent">子代理报告</string>
+    <string name="event_trigger_job">后台任务完成</string>
+    <string name="event_trigger_external">外部请求</string>
+    <string name="event_trigger_default">事件触发</string>
+
     </resources>

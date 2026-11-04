@@ -14,6 +14,7 @@ import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.GenerationStats
 import com.mine.minechat.core.model.McpServer
 import com.mine.minechat.core.model.McpTransport
+import com.mine.minechat.core.model.MessageSource
 import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderKind
@@ -195,6 +196,8 @@ internal fun MessageEntity.toDomain(parts: List<ChatMessagePart> = emptyList()) 
     versionIndex = versionIndex,
     isSelected = isSelected,
     modelId = modelId,
+    // null = 旧行 / 用户输入：回落 user——历史行语义不变（v48 之前的库没有 source 列）
+    source = source ?: MessageSource.USER,
     createdAt = createdAt,
     finishedAt = finishedAt,
     usage = if (promptTokens == null && completionTokens == null && cachedTokens == null) null

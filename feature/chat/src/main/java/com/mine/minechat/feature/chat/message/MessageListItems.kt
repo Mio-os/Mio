@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatRole
+import com.mine.minechat.core.model.MessageSource
 import com.mine.minechat.feature.chat.voice.TtsPlaybackController
 import com.mine.minechat.feature.chat.voice.TtsPlaybackPhase
 import com.mine.minechat.feature.chat.voice.TtsPlaybackState
@@ -52,6 +53,12 @@ internal fun LazyListScope.messageItems(
     // 头像涌动：仅命中「正在流式生成的末尾助手消息」（流式回复经 withLive 叠加恒在列表末尾）
     val lastMessageId = messages.lastOrNull()?.id
     itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->
+        // 事件驱动唤醒（role=User 但 source≠user：定时/目标续跑/子代理回报/后台作业/外部调用）：
+        // 渲染触发卡（DSH turn-trigger）——不走气泡 chrome（无操作/统计/朗读行），下方回复照常气泡
+        if (message.role == ChatRole.User && message.source != MessageSource.USER) {
+            EventTriggerCard(message = message, config = config)
+            return@itemsIndexed
+        }
         val isLast = message.id == lastMessageId
         // 相位只给末条（null = 不显示听按钮）；非本条的加载/播放中一律视作空闲
         val ttsPhase = if (isLast && !generating && ttsController != null) {

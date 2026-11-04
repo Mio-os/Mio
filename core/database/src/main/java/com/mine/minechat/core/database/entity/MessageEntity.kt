@@ -47,6 +47,8 @@ data class MessageEntity(
     @ColumnInfo(name = "version_index") val versionIndex: Int = 0,
     @ColumnInfo(name = "is_selected") val isSelected: Boolean = true,
     val content: String,
+    /** 消息来源 kind（`MessageSource` 小写字面量；null = 旧行/用户输入——回读侧回落 user）。 */
+    @ColumnInfo(name = "source") val source: String? = null,
     @ColumnInfo(name = "model_id") val modelId: String?,
     @ColumnInfo(name = "created_at") val createdAt: Long = 0L,
     @ColumnInfo(name = "finished_at") val finishedAt: Long? = null,
