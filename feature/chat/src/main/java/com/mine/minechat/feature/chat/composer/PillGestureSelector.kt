@@ -82,6 +82,8 @@ internal fun PillGestureSelector(
     hoveredZone: Int,
     // 胶囊在窗口中的矩形（root 坐标）；null = 尚未测量，不上屏
     pillRect: Rect?,
+    // 淡出播完回调（宿主据此卸载浮层窗，恢复页面触摸）
+    onHidden: () -> Unit = {},
 ) {
     val density = LocalDensity.current
     val windowSize = LocalWindowInfo.current.containerSize
@@ -91,6 +93,7 @@ internal fun PillGestureSelector(
             progress.animateTo(1f, tween(SelectorOpenMillis))
         } else {
             progress.animateTo(0f, tween(SelectorCloseMillis))
+            onHidden()
         }
     }
     if (pillRect == null || windowSize.width <= 0 || windowSize.height <= 0) return

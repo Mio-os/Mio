@@ -1,3 +1,10 @@
+## 2026-11-06 · 热修：全屏浮层常挂导致整页触摸全死（选择器改「仅长按期间挂载」）
+
+- **事故**：上一版把选择器升为全屏 Popup 后**常年挂着**（`pillRect != null` 即组合，与 shown 无关）——全屏窗把整页触摸全吃掉，用户真机「什么都点不动、直接卡住」。
+- **根因**：Android 子窗口按**窗口边界**收触摸；内容铺满全屏 ⇒ 整页命中该窗，下层页面收不到任何事件。`focusable=false` 只免焦点、**不等于**免触摸。
+- **改法**：加 `overlayMounted` 门——仅长按触发时置 true 并挂载浮层；淡出播完由 `PillGestureSelector.onHidden` 回调置 false **立即卸载**（平时完全不存在）。淡出期间的短暂遮挡可接受（手指仍按在胶囊上）。
+- **验证**：`:app:compileDebugKotlin` + `lineGate` 绿；`minechat-release-20261106-00-13.apk` 已 `adb install -r` 覆盖装机（**数据保留**）。
+
 ## 2026-11-05 · 长按手势选择器重做：全页压暗 + ±60° 真扇形 + 质感悬浮圆 + 渐显渐隐
 
 - **触发**：用户真机反馈三点——①「三图标根本没按扇形排，看看怎么算的」；②「扇形太拉，纯色直接摆着」；③「长按之后整页应该灰一点，参考厂商」。调研佐证：Apple HIG《Context menus》原文「the system animates the preview image as it emerges from the content, **dimming the screen behind the preview and the menu**」——长按上下文菜单压暗整屏是行业口径。

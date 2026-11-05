@@ -63,8 +63,9 @@ internal fun ComposerDecorPill(
 ) {
     val vibrate = rememberVibrator()
     val density = LocalDensity.current
-    // 手势选择器状态：浮现 + 当前手指所在区
+    // 手势选择器状态：浮现 + 当前手指所在区 + 浮层是否挂载（只在长按期间挂——全屏窗会吃触摸，平时绝不能存在）
     var selectorShown by remember { mutableStateOf(false) }
+    var overlayMounted by remember { mutableStateOf(false) }
     var hoveredZone by remember { mutableIntStateOf(-1) }
     // 胶囊在窗口中的矩形（全屏浮层的定位基准；手势命中判定同用这套几何）
     var pillRect by remember { mutableStateOf<Rect?>(null) }
@@ -104,7 +105,12 @@ internal fun ComposerDecorPill(
         onTap = { vibrate(pillHapticMs); onAttachTap() },
         onDoubleTap = { vibrate(pillHapticMs); onPillDoubleClick() },
         // 长按 = 手势选择器浮现（震动一拍代表「出来了」）；录音不再这里起手
-        onLongPress = { vibrate(pillHapticMs); hoveredZone = -1; selectorShown = true },
+        onLongPress = {
+            vibrate(pillHapticMs)
+            hoveredZone = -1
+            overlayMounted = true
+            selectorShown = true
+        },
         onLongPressEnd = {
             val zone = hoveredZone
             selectorShown = false
@@ -148,8 +154,8 @@ internal fun ComposerDecorPill(
                         waveform?.takeIf { it.visible }?.let { drawPillWaveform(it.samples, pillWaveformColor) }
                     },
             ) {
-                // 手势选择器浮层：全屏 Popup 窗（不聚焦不拦触摸）——全页压暗 + 三枚悬浮圆浮在一切之上
-                if (pillRect != null) {
+                // 手势选择器浮层：仅长按期间挂载的全屏 Popup 窗（松手淡出后立即销毁——平时缺省不挂，绝不吞触摸）
+                if (overlayMounted && pillRect != null) {
                     Popup(
                         alignment = Alignment.TopStart,
                         offset = overlayOffset,
@@ -159,6 +165,7 @@ internal fun ComposerDecorPill(
                             shown = selectorShown,
                             hoveredZone = hoveredZone,
                             pillRect = pillRect,
+                            onHidden = { overlayMounted = false },
                         )
                     }
                 }
