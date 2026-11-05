@@ -13,7 +13,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
@@ -22,10 +27,10 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
@@ -41,8 +46,8 @@ internal val selectorIconSize = 52.dp
 private val selectorIconInternal = 24.dp
 // 扇弧半径：三圆心到胶囊圆心的距离（够大才看得出弧）
 internal val selectorArcRadius = 120.dp
-// 扇形张角：以正上方为轴、左右各 60°（三点均分 120° 弧）
-internal val selectorSpreadDeg = 60f
+// 扇形张角：以正上方为轴、左右各 45°（相邻圆心两两相隔 45°，总张角 90°）
+internal val selectorSpreadDeg = 45f
 // 命中判定半径（比图标半径略放，容手指粗细）
 internal val selectorZoneRadius = 40.dp
 // 阴影高度（悬浮圆的浮起量）
@@ -60,7 +65,18 @@ internal const val ZoneConfig = 0
 internal const val ZoneVoice = 1
 internal const val ZonePlus = 2
 
-// 三区圆心相对胶囊圆心的偏移（px）：±60° 扇形等角分布（左/右在斜下方 60°、中在正上方）
+// 手势选择器浮层状态（页内图层，宿主 = ChatScaffoldContent 根）：
+// 胶囊矩形（root 坐标）+ 浮现 + 当前手指所在区。页内图层不是独立窗口 ⇒ 能盖住系统状态栏，也绝不吞触摸。
+internal class PillGestureOverlayState {
+    var pillRect by mutableStateOf<Rect?>(null)
+    var shown by mutableStateOf(false)
+    var hoveredZone by mutableIntStateOf(-1)
+}
+
+// 触发点（胶囊）读取它写状态；宿主层读取它渲染
+internal val LocalPillGestureOverlay = compositionLocalOf<PillGestureOverlayState?> { null }
+
+// 三区圆心相对胶囊圆心的偏移（px）：±45° 扇弧（左/右在斜上方 45°、中在正上方）
 internal fun selectorCenterOffsets(density: androidx.compose.ui.unit.Density): List<Offset> {
     val r = with(density) { selectorArcRadius.toPx() }
     val rad = Math.toRadians(selectorSpreadDeg.toDouble())
@@ -73,46 +89,38 @@ internal fun selectorCenterOffsets(density: androidx.compose.ui.unit.Density): L
     )
 }
 
-// 手势选择器浮层体（宿主 = ComposerDecorPill 的全屏 Popup）：
-// 全页压暗（scrim）+ 三枚悬浮圆按 ±60° 扇弧排布（中先出、两侧错峰），悬浮圆 = 输入框同款颗粒表面 + 发丝描边 + 投影；
-// 手指所在圆高亮（主色描边 + 提亮底）。整层随进度渐显渐隐。
+// 手势选择器浮层体（页内图层，宿主 = ChatScaffoldContent 根、Scaffold 之后）：
+// 全页压暗（含系统状态栏区）+ 三枚悬浮圆按 ±45° 扇弧排布（中先出、两侧错峰）；
+// 悬浮圆 = 输入框同款颗粒表面 + 发丝描边 + 投影；手指所在圆高亮。整层随进度渐显渐隐。
 @Composable
-internal fun PillGestureSelector(
-    shown: Boolean,
-    hoveredZone: Int,
-    // 胶囊在窗口中的矩形（root 坐标）；null = 尚未测量，不上屏
-    pillRect: Rect?,
-    // 淡出播完回调（宿主据此卸载浮层窗，恢复页面触摸）
-    onHidden: () -> Unit = {},
-) {
+internal fun PillGestureSelector(state: PillGestureOverlayState) {
+    val pillRect = state.pillRect ?: return
     val density = LocalDensity.current
-    val windowSize = LocalWindowInfo.current.containerSize
     val progress = remember { Animatable(0f) }
-    LaunchedEffect(shown) {
-        if (shown) {
+    LaunchedEffect(state.shown) {
+        if (state.shown) {
             progress.animateTo(1f, tween(SelectorOpenMillis))
         } else {
             progress.animateTo(0f, tween(SelectorCloseMillis))
-            onHidden()
         }
     }
-    if (pillRect == null || windowSize.width <= 0 || windowSize.height <= 0) return
+    // 浮层自身在 root 坐标里的原点（root 坐标系与胶囊 pillRect 同源，减掉它即为图层局部坐标）
+    var origin by remember { mutableStateOf(Offset.Zero) }
 
-    val screen = with(density) {
-        DpSize(windowSize.width.toDp(), windowSize.height.toDp())
-    }
+    // 悬浮圆表面：颗粒贴纸 + 发丝描边（同输入框；不采毛玻璃——底下是全页压暗，模糊无收益）
+    val itemStyle = surfaceStylePack(useGlass = false).composer
+    val highlightColor = MaterialTheme.colorScheme.primary
     val iconPx = with(density) { selectorIconSize.toPx() }
     val centers = remember(pillRect, density) {
         selectorCenterOffsets(density).map { off ->
             Offset(pillRect.center.x + off.x, pillRect.center.y + off.y)
         }
     }
-    // 悬浮圆表面：颗粒贴纸 + 发丝描边（同输入框；此处不采毛玻璃——底下是全页压暗，模糊无收益）
-    val itemStyle = surfaceStylePack(useGlass = false).composer
-    val highlightColor = MaterialTheme.colorScheme.primary
 
     Box(
-        modifier = Modifier.size(screen),
+        modifier = Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { origin = it.positionInRoot() },
     ) {
         // 全页压暗：页面退后，三选项前出（长按上下文菜单口径）
         Box(
@@ -123,17 +131,18 @@ internal fun PillGestureSelector(
         )
         centers.forEachIndexed { index, center ->
             val appear = staggeredAppear(progress.value, index)
+            val local = Offset(center.x - origin.x, center.y - origin.y)
             SelectorItem(
                 icon = selectorIconOf(index),
                 contentDescription = selectorDescOf(index),
-                hovered = hoveredZone == index,
+                hovered = state.hoveredZone == index,
                 appear = appear,
                 style = itemStyle,
                 highlightColor = highlightColor,
                 modifier = Modifier.offset {
                     IntOffset(
-                        (center.x - iconPx / 2f).roundToInt(),
-                        (center.y - iconPx / 2f).roundToInt(),
+                        (local.x - iconPx / 2f).roundToInt(),
+                        (local.y - iconPx / 2f).roundToInt(),
                     )
                 },
             )

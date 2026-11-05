@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,6 +29,9 @@ import com.mine.minechat.feature.chat.ChatUiState
 import com.mine.minechat.feature.chat.LruMap
 import com.mine.minechat.feature.chat.composer.ComposerBar
 import com.mine.minechat.feature.chat.composer.ComposerBindings
+import com.mine.minechat.feature.chat.composer.LocalPillGestureOverlay
+import com.mine.minechat.feature.chat.composer.PillGestureOverlayState
+import com.mine.minechat.feature.chat.composer.PillGestureSelector
 import com.mine.minechat.feature.chat.composer.TodoCard
 import com.mine.minechat.feature.chat.message.DisplaySkinHandle
 import com.mine.minechat.feature.chat.message.LoadOlderChip
@@ -72,6 +76,11 @@ internal fun ChatScaffoldContent(
         contentCache[currentSid] = CachedContent(uiState.messages, uiState.versions)
     }
 
+    // 手势选择器浮层状态（页内图层）：胶囊写、本层渲——同窗 ⇒ 能盖住系统状态栏，也绝不吞触摸
+    val pillGestureOverlay = remember { PillGestureOverlayState() }
+
+    CompositionLocalProvider(LocalPillGestureOverlay provides pillGestureOverlay) {
+    Box {
     Scaffold(
         containerColor = Color.Transparent,
         // 全出血关键：contentWindowInsets 默认含系统状态栏，简洁形态显式清空，由本层两级自行让位；
@@ -165,6 +174,10 @@ internal fun ChatScaffoldContent(
                 )
             }
         }
+    }
+        // 手势选择器浮层：页内图层画在 Scaffold 之后（盖气泡与列表；同窗 ⇒ 含系统状态栏、不吞触摸）
+        PillGestureSelector(pillGestureOverlay)
+    }
     }
 }
 

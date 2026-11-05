@@ -1,3 +1,11 @@
+## 2026-11-06 · 手势选择器改页内图层（盖住状态栏、绝不吞触摸）+ 扇形夹角 45°
+
+- **触发**：用户两点——①「系统手机自带的顶部菜单栏没覆盖到」；②「角度不对，直接成半圆了；要的是相邻图标中心两两相隔 45°（左 45°、右 45°）」。
+- **根因 1**：浮层是 **Popup 子窗口**，子窗口坐标空间被系统栏 inset 过（从状态栏下沿起算）⇒ 状态栏那一条永远盖不到；且窗口按边界收触摸（上一起事故的同源）。
+- **改法 1**（架构换位）：浮层从独立窗口改**页内图层**——`PillGestureOverlayState`（pillRect/shown/hoveredZone）+ `LocalPillGestureOverlay`，宿主在 `ChatScaffoldContent` 根（Scaffold 外层 Box、渲染在 Scaffold 之后 ⇒ 盖气泡与列表）；同窗 ⇒ 天然覆盖整个窗口（含状态栏区），且无 pointerInput 的图层不参与命中 ⇒ **不可能吞触摸**；坐标用 root 坐标系（胶囊 `pillRect` 与浮层原点同源，减浮层自身 `positionInRoot` 即可）。`ComposerPillButton` 只写状态，**不再开窗**。
+- **改法 2**：扇形张角 `selectorSpreadDeg` 60° → **45°**（相邻圆心两两相隔 45°、总张角 90°），半径仍 120dp ⇒ 中 (0,−120dp)、左右 (±84.85,−84.85)（比中间低 35dp）；命中判定与绘制同源（`selectorCenterOffsets`）。
+- **验证**：`:app:compileDebugKotlin` + `lineGate` + `:feature:chat` 单测绿；**未出包**。
+
 ## 2026-11-06 · 热修：全屏浮层常挂导致整页触摸全死（选择器改「仅长按期间挂载」）
 
 - **事故**：上一版把选择器升为全屏 Popup 后**常年挂着**（`pillRect != null` 即组合，与 shown 无关）——全屏窗把整页触摸全吃掉，用户真机「什么都点不动、直接卡住」。
