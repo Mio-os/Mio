@@ -18,25 +18,7 @@ package com.mine.minechat.core.designsystem.theme.color.hct
 import com.mine.minechat.core.designsystem.theme.color.utils.ColorUtils
 import kotlin.math.roundToInt
 
-/**
- * A color system built using CAM16 hue and chroma, and L* from L*a*b*.
- *
- * Using L* creates a link between the color system, contrast, and thus accessibility. Contrast
- * ratio depends on relative luminance, or Y in the XYZ color space. L*, or perceptual luminance can
- * be calculated from Y.
- *
- * Unlike Y, L* is linear to human perception, allowing trivial creation of accurate color tones.
- *
- * Unlike contrast ratio, measuring contrast in L* is linear, and simple to calculate. A difference
- * of 40 in HCT tone guarantees a contrast ratio >= 3.0, and a difference of 50 guarantees a
- * contrast ratio >= 4.5.
- */
-
-/**
- * HCT, hue, chroma, and tone. A color system that provides a perceptually accurate color
- * measurement system that can also accurately render what colors will appear as in different
- * lighting environments.
- */
+// HCT 颜色（色相/彩度/明度）：感知均匀的颜色系统，明度 L* 与对比度直接挂钩，供动态取色使用
 class Hct private constructor(argb: Int) {
   var hue = 0.0
     private set
@@ -57,32 +39,17 @@ class Hct private constructor(argb: Int) {
     return argb
   }
 
-  /**
-   * Set the hue of this color. Chroma may decrease because chroma has a different maximum for any
-   * given hue and tone.
-   *
-   * @param newHue 0 <= newHue < 360; invalid values are corrected.
-   */
+  // 设置色相（0..<360，越界自动校正；彩度可能因上限而降低）
   fun setHue(newHue: Double) {
     setInternalState(HctSolver.solveToInt(newHue, chroma, tone))
   }
 
-  /**
-   * Set the chroma of this color. Chroma may decrease because chroma has a different maximum for
-   * any given hue and tone.
-   *
-   * @param newChroma 0 <= newChroma < ?
-   */
+  // 设置彩度（可能因当前色相/明度下的上限而降低）
   fun setChroma(newChroma: Double) {
     setInternalState(HctSolver.solveToInt(hue, newChroma, tone))
   }
 
-  /**
-   * Set the tone of this color. Chroma may decrease because chroma has a different maximum for any
-   * given hue and tone.
-   *
-   * @param newTone 0 <= newTone <= 100; invalid valids are corrected.
-   */
+  // 设置明度（0..100，越界自动校正；彩度可能降低）
   fun setTone(newTone: Double) {
     setInternalState(HctSolver.solveToInt(hue, chroma, newTone))
   }
@@ -91,25 +58,11 @@ class Hct private constructor(argb: Int) {
     return "HCT(${hue.roundToInt()}, ${chroma.roundToInt()}, ${tone.roundToInt()})"
   }
 
-  /**
-   * Translate a color into different ViewingConditions.
-   *
-   * Colors change appearance. They look different with lights on versus off, the same color, as in
-   * hex code, on white looks different when on black. This is called color relativity, most
-   * famously explicated by Josef Albers in Interaction of Color.
-   *
-   * In color science, color appearance models can account for this and calculate the appearance of
-   * a color in different settings. HCT is based on CAM16, a color appearance model, and uses it to
-   * make these calculations.
-   *
-   * See ViewingConditions.make for parameters affecting color appearance.
-   */
+  // 把颜色换算到另一组观察条件下的外观
   fun inViewingConditions(vc: ViewingConditions): Hct {
-    // 1. Use CAM16 to find XYZ coordinates of color in specified VC.
     val cam16 = Cam16.fromInt(toInt())
     val viewedInVc = cam16.xyzInViewingConditions(vc, null)
 
-    // 2. Create CAM16 of those XYZ coordinates in default VC.
     val recastInVc =
       Cam16.fromXyzInViewingConditions(
         viewedInVc[0],
@@ -118,9 +71,6 @@ class Hct private constructor(argb: Int) {
         ViewingConditions.DEFAULT,
       )
 
-    // 3. Create HCT from:
-    // - CAM16 using default VC with XYZ coordinates in specified VC.
-    // - L* converted from Y in XYZ coordinates in specified VC.
     return from(recastInVc.hue, recastInVc.chroma, ColorUtils.lstarFromY(viewedInVc[1]))
   }
 
@@ -133,27 +83,14 @@ class Hct private constructor(argb: Int) {
   }
 
   companion object {
-    /**
-     * Create an HCT color from hue, chroma, and tone.
-     *
-     * @param hue 0 <= hue < 360; invalid values are corrected.
-     * @param chroma 0 <= chroma < ?; Informally, colorfulness. The color returned may be lower than
-     *   the requested chroma. Chroma has a different maximum for any given hue and tone.
-     * @param tone 0 <= tone <= 100; invalid values are corrected.
-     * @return HCT representation of a color in default viewing conditions.
-     */
+    // 由色相/彩度/明度创建 HCT（默认观察条件）
     @JvmStatic
     fun from(hue: Double, chroma: Double, tone: Double): Hct {
       val argb = HctSolver.solveToInt(hue, chroma, tone)
       return Hct(argb)
     }
 
-    /**
-     * Create an HCT color from a color.
-     *
-     * @param argb ARGB representation of a color.
-     * @return HCT representation of a color in default viewing conditions
-     */
+    // 由 ARGB 颜色创建 HCT
     @JvmStatic
     fun fromInt(argb: Int): Hct {
       return Hct(argb)

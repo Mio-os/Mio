@@ -4,11 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * SSE 分块回归：抓包页「分块」视图完全依赖 [splitSseChunks]——把流式响应原文按空行分帧，
- * 让「每一个 chunk 分别是什么」可逐条查看。钉住 SSE 规范里最容易写错的四处：
- * 多行 data 的 `\n` 连接、`event:` 事件名、CRLF、**末尾被截断的半帧照样成块**。
- */
+// SSE 分块回归：钉住多行 data 连接、event 名、CRLF、末尾截断半帧照样成块等规范要点
 class SseChunksTest {
 
     @Test
@@ -47,7 +43,7 @@ class SseChunksTest {
 
     @Test
     fun `末尾半帧照样成块`() {
-        // 流被掐断：最后一帧只有 data 行、没有结束空行（截断/取消时最常见）
+        // 流被掐断：最后一帧只有 data 行、没有结束空行
         val chunks = splitSseChunks("data: a\n\ndata: 半截载荷")
         assertEquals(2, chunks.size)
         assertEquals("半截载荷", chunks[1].data)

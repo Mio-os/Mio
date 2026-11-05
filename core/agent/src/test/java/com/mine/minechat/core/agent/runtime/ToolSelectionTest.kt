@@ -5,10 +5,7 @@ import com.mine.minechat.core.model.SessionConfig
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-/**
- * 生成配置解析单测（#67 终版）：本地工具组解析序（勾选语义 = 常驻——勾 = 进上下文，
- * 不勾 = 沉池子靠 search_tools 揭示）；MCP 解析已退役（准入 = server.enabled 全局，无按助手/会话解析）。
- */
+// 生成配置解析单测：本地工具组解析序与模型解析序。
 class ToolSelectionTest {
 
     private val assistant = Assistant(
@@ -44,7 +41,7 @@ class ToolSelectionTest {
         assertEquals(emptyList<String>(), resolveLocalTools(null, config, assistant))
     }
 
-    // ---- 模型解析序（P8 订阅化：session.modelId 唯一真相，UI 选中态退役） ----
+    // ---- 模型解析序（session.modelId 唯一真相） ----
 
     @Test
     fun `会话自己的模型是唯一真相`() {

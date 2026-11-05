@@ -24,14 +24,8 @@ import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.core.repository.security.ApiKeyCipher
 
-/*
- * 实体（data/local/entity）↔ 领域模型（domain/model）映射。
- *
- * 约定：
- *  - 枚举字段域模型是枚举、实体存 `.name` 字符串（骨架期零 TypeConverter），此处做互转，解析失败回退默认值。
- *  - 时间戳 / 排序（sort_order/created_at/updated_at）属存储侧，不由映射负责；由各 RepositoryImpl 在 upsert 时补齐。
- *  - 可空引用（assistant.model_id 等）与领域非空 String 之间用「空串 ↔ null」互转。
- */
+// 实体 ↔ 领域模型映射：枚举存 .name 字符串（解析失败回退默认），可空引用用「空串 ↔ null」互转
+// 时间戳/排序由各 RepositoryImpl 在 upsert 时补齐，不由映射负责
 
 // ---- Provider ----
 
@@ -43,7 +37,7 @@ internal fun ProviderEntity.toDomain(cipher: ApiKeyCipher) = Provider(
     apiKey = cipher.decrypt(apiKey),
     path = path,
     enabled = enabled,
-    // 旧行（v47 之前）/坏值一律回落 MODEL：语音行由语音仓库显式写 VOICE，不做猜测
+    // 旧行/坏值一律回落 MODEL：语音行由语音仓库显式写 VOICE
     kind = runCatching { ProviderKind.valueOf(kind) }.getOrDefault(ProviderKind.MODEL),
 )
 
@@ -95,11 +89,7 @@ internal fun Assistant.toEntity(
     updatedAt = updatedAt,
 )
 
-/**
- * 实体 → 助手领域对象。[config] = `config_snapshot(scope = ASSISTANT)` 那一行的投影
- * （v42：18 个配置键迁出本表；缺行/坏 JSON ⇒ 走 `SessionConfig` 出厂值）。
- * [referencedWorldBookIds] / [referencedRegexScriptIds] 仍取自连接表（不进 payload，单一真相在连接表）。
- */
+// 实体 → 助手领域对象；config = 助手级配置行投影（缺行走出厂值），引用 id 列表取自连接表
 internal fun AssistantEntity.toDomain(
     config: SessionConfig? = null,
     referencedWorldBookIds: List<String> = emptyList(),
@@ -196,7 +186,7 @@ internal fun MessageEntity.toDomain(parts: List<ChatMessagePart> = emptyList()) 
     versionIndex = versionIndex,
     isSelected = isSelected,
     modelId = modelId,
-    // null = 旧行 / 用户输入：回落 user——历史行语义不变（v48 之前的库没有 source 列）
+    // null = 旧行 / 用户输入：回落 user
     source = source ?: MessageSource.USER,
     createdAt = createdAt,
     finishedAt = finishedAt,
@@ -219,11 +209,7 @@ internal fun MessageEntity.toDomain(parts: List<ChatMessagePart> = emptyList()) 
     ),
 )
 
-/**
- * `message.role` 存列字符串 → [ChatRole]：正常取值就是枚举名。
- * 不认识的列值（旧版 APK 回读新版数据、或脏数据）回落 [ChatRole.Assistant]，好让整条时间线仍读得出来；
- * 但**不再静默** —— 记一行 W 才能查「角色看着不对」的来源（对外行为不变：回落目标仍是 Assistant）。
- */
+// message.role 存列字符串 → ChatRole；未知值记 W 后回落 Assistant（时间线仍可读）
 private fun roleColumnToChatRole(column: String, messageId: String): ChatRole =
     runCatching { ChatRole.valueOf(column) }.getOrElse {
         MineLog.w("ChatRole", "未知 role='$column'（message.id=$messageId）已回落 Assistant，行仍在库")

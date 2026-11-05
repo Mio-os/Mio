@@ -18,21 +18,9 @@ package com.mine.minechat.core.designsystem.theme.color.dislike
 import com.mine.minechat.core.designsystem.theme.color.hct.Hct
 import kotlin.math.round
 
-/**
- * Check and/or fix universally disliked colors.
- *
- * Color science studies of color preference indicate universal distaste for dark yellow-greens, and
- * also show this is correlated to distate for biological waste and rotting food.
- *
- * See Palmer and Schloss, 2010 or Schloss and Palmer's Chapter 21 in Handbook of Color Psychology
- * (2015).
- */
+// 普遍讨厌色（暗黄绿）的检测与修正
 object DislikeAnalyzer {
-  /**
-   * Returns true if color is disliked.
-   *
-   * Disliked is defined as a dark yellow-green that is not neutral.
-   */
+  // 是否为讨厌色：非中性的暗黄绿
   @JvmStatic
   fun isDisliked(hct: Hct): Boolean {
     val huePasses = round(hct.hue) >= 90.0 && round(hct.hue) <= 111.0
@@ -41,7 +29,7 @@ object DislikeAnalyzer {
     return huePasses && chromaPasses && tonePasses
   }
 
-  /** If color is disliked, lighten it to make it likable. */
+  // 若是讨厌色则提亮到可接受
   @JvmStatic
   fun fixIfDisliked(hct: Hct): Hct =
     if (isDisliked(hct)) {

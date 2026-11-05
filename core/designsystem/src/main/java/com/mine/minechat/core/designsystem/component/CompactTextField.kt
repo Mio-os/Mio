@@ -31,24 +31,14 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import kotlinx.coroutines.launch
 
-/** 持焦描边宽（与行选中描边同口径 1dp，各调用方的行选中描边自持）。 */
+// 持焦描边宽（与行选中描边同口径 1dp）
 private val CompactFieldFocusBorderWidth = 1.dp
 
-/** 紧凑框字号（13sp：与 36dp 框高成比例，比 bodyMedium 小一档才塞得下两框一行）。 */
+// 紧凑框字号（13sp：与 36dp 框高成比例）
 private val CompactFieldFontSize = 13.sp
 
-/**
- * 紧凑输入框（公共；§5 两次法则上提：**助手思考子页档位行**与**聊天配置弹窗思考详情页档位行**共用）。
- *
- * 与 [EditorTextField]（M3 `OutlinedTextField`，最小 56dp + 常驻浮动 label）**明确分工**：
- * 表格化「一行并排多个框」的场景一律用本件（36dp 高、无浮动 label、空值显灰色斜体占位符），
- * 整行约 52dp；提表单式「一栏一个大框」用 [EditorTextField]。
- *
- * 事故：聊天详情页档位行误用 [EditorTextField] ⇒ 每行 72dp（比设置页高 20dp），
- * 用户判「档位表为什么那么高、跟设置页差那么大」——两处统一到本件后行高一致。
- *
- * 持焦时描边转 primary 并把自身滚入可视区（档位行在弹窗内滚动时不被 IME / 边界裁掉）。
- */
+// 紧凑输入框（公共）：表格化「一行并排多个框」的场景用本件（36dp 高、无浮动 label、空值斜体占位）；
+// 表单式「一栏一个大框」用 EditorTextField。持焦时描边转 primary 并滚入可视区
 @Composable
 fun CompactTextField(
     value: String,
@@ -91,7 +81,7 @@ fun CompactTextField(
     )
 }
 
-/** 装饰盒：小圆角底盒 + 持焦描边 + 空值灰色斜体占位 + 原生输入槽。 */
+// 装饰盒：小圆角底盒 + 持焦描边 + 空值灰色斜体占位 + 原生输入槽
 @Composable
 private fun CompactFieldDecoration(
     focused: Boolean,

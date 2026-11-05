@@ -4,7 +4,7 @@ import com.mine.minechat.core.datastore.ToolSettingsDataStore
 import com.mine.minechat.core.domain.repository.ToolSettingsRepository
 import kotlinx.coroutines.flow.Flow
 
-/** 工具级配置实现：委托 [ToolSettingsDataStore]（preferences 落盘）。 */
+// 工具级配置实现：委托 ToolSettingsDataStore（preferences 落盘）
 class ToolSettingsRepositoryImpl(
     private val dataStore: ToolSettingsDataStore,
 ) : ToolSettingsRepository {

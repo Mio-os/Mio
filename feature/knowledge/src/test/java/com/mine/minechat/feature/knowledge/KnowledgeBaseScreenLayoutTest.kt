@@ -11,17 +11,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * 知识库列表页 **Compose 布局冒烟**（Robolectric / JVM）。
- *
- * 只 `setContent` + `waitForIdle`：不点、不测外观 —— 判断的是「这棵树能不能被测量」。
- *
- * 页面主体 `KnowledgeBaseScreenContent` 是 `private` ⇒ 走公开的
- * [KnowledgeBaseScreen] + 用 fake 仓库构造的 VM（见 `KnowledgeLayoutFakes.kt`）。
- * 骨架 = `SettingsPage`，且 `contentScrollable = summaries.isNotEmpty()`：
- *  - 空态：骨架**关**纵滚，让 `EmptyStateHint(fillMaxSize)` 落在有界高度里（崩溃高发区）；
- *  - 有数据：骨架**开**纵滚，卡片列交给它。
- */
+// 知识库列表页 Compose 布局冒烟（Robolectric / JVM）：只 setContent + waitForIdle，判断树能否被测量。
+// 页面主体是 private，走公开 KnowledgeBaseScreen + fake VM；空态骨架关纵滚让 EmptyStateHint 落有界高度
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class KnowledgeBaseScreenLayoutTest {
@@ -33,7 +24,7 @@ class KnowledgeBaseScreenLayoutTest {
     val mainDispatcher = LayoutMainDispatcherRule()
 
     private fun content(viewModel: KnowledgeBaseViewModel) {
-        // VM 必须在 setContent 之前建好：放进组合里会随每次重组重建（状态与副作用全丢）
+        // VM 必须在 setContent 之前建好：放进组合里会随重组重建
         compose.setContent {
             MineChatTheme {
                 KnowledgeBaseScreen(
@@ -46,13 +37,13 @@ class KnowledgeBaseScreenLayoutTest {
         compose.waitForIdle()
     }
 
-    /** 空态：整页无骨架滚动 + 提示文案撑满（`fillMaxSize` 落在无界容器的高发分支）。 */
+    // 空态：整页无骨架滚动 + 提示文案撑满
     @Test
     fun `知识库列表页空态能完成布局`() {
         content(knowledgeBaseLayoutViewModel())
     }
 
-    /** 有数据：`EntityCard` 卡片列 + 骨架滚动；摘要副标题由文档状态折叠而来。 */
+    // 有数据：EntityCard 卡片列 + 骨架滚动；摘要副标题由文档状态折叠而来
     @Test
     fun `知识库列表页有数据能完成布局`() {
         content(

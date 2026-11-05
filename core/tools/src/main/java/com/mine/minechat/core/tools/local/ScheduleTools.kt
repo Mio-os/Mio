@@ -18,7 +18,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-/** 定时唤醒·创建（T3）：五档时机之一 + 到点注入的显式消息。 */
+// 定时唤醒·创建：五档时机之一 + 到点注入的显式消息。
 class ScheduleCreateTool(
     repo: ScheduleRepository,
     selection: ChatSelection,
@@ -60,7 +60,7 @@ class ScheduleCreateTool(
     }
 }
 
-/** 定时唤醒·列表（T3）：本会话全部条目（启用中按下次时间排序）。 */
+// 定时唤醒·列表：本会话全部条目（启用中按下次时间排序）。
 class ScheduleListTool(
     repo: ScheduleRepository,
     selection: ChatSelection,
@@ -96,7 +96,7 @@ class ScheduleListTool(
     }
 }
 
-/** 定时唤醒·删除（T3）：只能删当前会话名下的条目。 */
+// 定时唤醒·删除：只能删当前会话名下的条目。
 class ScheduleDeleteTool(
     repo: ScheduleRepository,
     selection: ChatSelection,
@@ -125,7 +125,7 @@ class ScheduleDeleteTool(
     }
 }
 
-/** 定时唤醒·修改（T3）：message 可改；五档时机任给一种则重算下次触发。 */
+// 定时唤醒·修改：message 可改；五档时机任给一种则重算下次触发。
 class ScheduleUpdateTool(
     repo: ScheduleRepository,
     selection: ChatSelection,

@@ -19,12 +19,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
-/**
- * 消息树真库行为测试（P1-4 之一）：Robolectric + `Room.inMemoryDatabaseBuilder`。
- *
- * 仓储单测用手写 Fake DAO，只验「仓储怎么编排」；这里打**真 SQL**——排序、级联删、版本选中。
- * 伴侣文件：`DaoCrudTest`（四件套/配置/引用等其余 DAO）。
- */
+// 消息树真库行为测试（Robolectric + 内存 Room）：排序、级联删、版本选中打真 SQL；伴侣文件 DaoCrudTest。
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class DaoBehaviorTest {

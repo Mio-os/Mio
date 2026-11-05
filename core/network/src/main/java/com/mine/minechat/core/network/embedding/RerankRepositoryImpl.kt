@@ -23,17 +23,12 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
-/**
- * 排序（精排）客户端实现：POST {base}/rerank，请求体 {model, query, documents, top_n}
- * （Jina / SiliconFlow 同款格式，方案 §11.1；OpenAI 兼容 base + Bearer 鉴权）。
- * 响应 results[] {index, relevance_score} 按得分降序返回；失败抛异常，
- * 调用方（KnowledgeIndexRepositoryImpl）降级为纯向量结果——精排是可选增强，不配置 = 零调用。
- */
+// 排序（精排）客户端：POST {base}/rerank（Jina / SiliconFlow 同款格式）；失败抛异常，调用方降级纯向量结果
 class RerankRepositoryImpl(
     http: HttpClients,
 ) : RerankRepository {
 
-    // 共享连接池（性能债务 #5）：建连/写超时沿用 HttpClients.base（30s/30s），读超时同嵌入侧放宽到 60s。
+    // 共享连接池派生：建连/写沿用基座，读超时同嵌入侧放宽到 60s
     private val client = http.derived(readTimeoutSeconds = 60)
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -63,11 +58,7 @@ class RerankRepositoryImpl(
         }.sortedByDescending { it.relevanceScore }
     }
 
-    /**
-     * 执行 POST，非 2xx 抛异常（带状态码 + 响应体前 400 字）；成功返回解析后的 JSON 对象。
-     *
-     * [label] 只影响错误文案前缀；`results[].relevance_score` 这类业务字段的解析留在本能力内。
-     */
+    // 执行 POST，非 2xx 抛异常；[label] 只影响错误文案前缀，业务字段解析留在本能力内
     private fun post(url: String, provider: Provider, payload: JsonObject, label: String): JsonObject =
         client.newCall(
             Request.Builder()

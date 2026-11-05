@@ -24,25 +24,7 @@ import com.mine.minechat.core.model.VoiceProfile
 import com.mine.minechat.feature.voice.R
 import com.mine.minechat.feature.voice.VoiceDetailUiState
 
-/**
- * 单条语音云配置的**配置页**（与提供商配置页同构）。
- *
- * ## 与提供商配置页同构
- *
- * 顶部一行**协议只读行**（[ReadOnlyFieldRow]，创建即定型，与提供商 API 格式同口径）+
- * 一组公共 [EditorTextField]（名称 / 模型 / 服务地址 / 端点路径 / API 密钥）+ TTS 专属三项。
- * **不再有**：类型行（页签已决定方向，重复）、只读「服务地址」卡 + 「自定义服务地址」输入框
- * 的两处重复（服务地址只有一个输入框，创建时按协议自动填好）、点按循环切换的伪交互。
- *
- * ## 字段按方向分家
- *
- * TTS 有「音色 / 音频格式 / 分段上限」，ASR 没有——按 [VoiceProfile.kind] 决定渲染哪几行。
- *
- * ## 没有保存按钮
- *
- * 每改一次即落库（见 `VoiceDetailViewModel` KDoc）。顶栏标题取 `savedName`，
- * 打字过程中标题不跟着每键变。
- */
+// 单条语音配置的配置页内容：协议只读行 + 公共编辑字段 + TTS 专属三项，编辑即落库无保存按钮。
 @Composable
 internal fun VoiceDetailContent(
     state: VoiceDetailUiState,
@@ -57,23 +39,13 @@ internal fun VoiceDetailContent(
     onMaxCharsChange: (String) -> Unit,
 ) {
     val draft = state.draft
-    // 空态（找不到配置）要双轴居中 ⇒ 必须有界高度，故关掉骨架滚动（见下方 contentScrollable 注释）
+    // 空态要双轴居中 ⇒ 需有界高度，故关掉骨架滚动
     val showEmptyState = state.loaded && state.notFound
 
     SettingsPage(
         title = state.savedName.ifBlank { stringResource(R.string.voice_detail_title) },
         onBack = onBack,
-        /*
-         * ⚠ **滚动归属必须二选一**（真机崩溃实证 2026-10-30 22:58）：
-         *
-         * `SettingsPage` 默认 `contentScrollable = true`，骨架内部已套 `verticalScroll`。
-         * 表单若再自己套一层 ⇒ 内层滚动容器被以**无限最大高度**测量 ⇒
-         * `IllegalStateException: Vertically scrollable component was measured with an
-         * infinity maximum height constraints`，进页即崩。
-         *
-         * 故：**表单页交给骨架滚**（这里不再滚），**空态页关掉骨架滚**（双轴居中需要
-         * 有界高度，否则 `fillMaxSize` 同样拿到无限约束）。
-         */
+        // 滚动归属二选一：表单交给骨架滚；空态关掉骨架滚（否则无限高度约束崩）。
         contentScrollable = !showEmptyState,
     ) {
         when {
@@ -97,7 +69,7 @@ internal fun VoiceDetailContent(
     }
 }
 
-/** 表单主体：协议（只读）→ 名称 / 模型 → 连接三项 → 合成专属（仅 TTS）。 */
+// 表单主体：协议（只读）→ 名称 / 模型 → 连接三项 → 合成专属（仅 TTS）。
 @Composable
 private fun VoiceConfigForm(
     draft: VoiceProfile,
@@ -110,12 +82,12 @@ private fun VoiceConfigForm(
     onFormatChange: (String) -> Unit,
     onMaxCharsChange: (String) -> Unit,
 ) {
-    // ⚠ **不再自套 verticalScroll**：滚动由 SettingsPage 骨架承担（见调用处 contentScrollable 注释）。
+    // 不自套 verticalScroll：滚动由 SettingsPage 骨架承担。
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
     ) {
-        // 协议只读：创建时选定，事后不可改（换协议 = 换端点/报文，入口只留删除重建）
+        // 协议只读：创建时选定，事后不可改
         ReadOnlyFieldRow(
             label = stringResource(R.string.voice_detail_protocol),
             value = draft.protocol.label,
@@ -140,7 +112,7 @@ private fun VoiceConfigForm(
             isError = draft.model.isBlank(),
         )
 
-        // 服务地址：唯一一个输入框，创建时已按协议填好；清空则回落到协议默认（placeholder 可见）
+        // 服务地址：清空则回落到协议默认（placeholder 可见）
         EditorTextField(
             label = stringResource(R.string.voice_detail_base_url),
             value = draft.baseUrl,
@@ -173,7 +145,7 @@ private fun VoiceConfigForm(
     }
 }
 
-/** TTS 专属三项：音色 / 音频格式（弹层单选）/ 单段字符上限。 */
+// TTS 专属三项：音色 / 音频格式（弹层单选）/ 单段字符上限。
 @Composable
 private fun TtsOnlyFields(
     draft: VoiceProfile,
@@ -190,7 +162,7 @@ private fun TtsOnlyFields(
         placeholder = stringResource(R.string.voice_tts_voice_placeholder),
     )
 
-    // 格式：只读值行 + 点开公共单选弹层（不再「点一行循环切换」——看不见选项、点错了也难发现）
+    // 格式：只读值行 + 点开公共单选弹层
     ReadOnlyFieldRow(
         label = stringResource(R.string.voice_tts_format),
         value = draft.format.uppercase(),

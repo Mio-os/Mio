@@ -19,10 +19,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 
-/**
- * 上下文压缩阶段 3 单测的共用夹具（裁决/边界/预算/引擎四组测试共用，见各测试文件头注）。
- * 全部是**假仓储**（不碰 Android、不碰 Room）——阶段 3 的验收口径就是「JVM 单测，fake repo」。
- */
+// 上下文压缩阶段 3 单测共用夹具：全假仓储，供裁决/边界/预算/引擎四组测试使用
 
 internal const val TEST_MODEL_ID = "m1"
 internal const val TEST_WIRE_ID = "wire-1"
@@ -54,7 +51,7 @@ internal fun assistant(id: String, text: String, usage: TokenUsage? = null, last
 internal fun summaryMsg(id: String, content: String, from: String, to: String) =
     ChatMessage(id = id, role = ChatRole.Assistant, parts = listOf(ChatMessagePart.Summary(content, from, to)))
 
-/** 未执行的工具调用（`content` 空）。 */
+// 未执行的工具调用（content 空）
 internal fun toolCallMsg(id: String, name: String = "web_search") =
     ChatMessage(
         id = id,
@@ -62,7 +59,7 @@ internal fun toolCallMsg(id: String, name: String = "web_search") =
         parts = listOf(ChatMessagePart.Tool(name, arguments = """{"q":"x"}""")),
     )
 
-/** 已执行的工具（`content` 非空）；MineChat 里调用与结果同处**一个** part。 */
+// 已执行的工具（content 非空）；MineChat 里调用与结果同处一个 part
 internal fun toolDoneMsg(id: String, name: String = "web_search", result: String = "结果") =
     ChatMessage(
         id = id,
@@ -70,13 +67,13 @@ internal fun toolDoneMsg(id: String, name: String = "web_search", result: String
         parts = listOf(ChatMessagePart.Tool(name, content = result, arguments = """{"q":"x"}""")),
     )
 
-/** 交替 user/assistant 的短链（每条 ≈5 token：对齐用例与预算用例共用；量级小的链便于验门禁 ③④）。 */
+// 交替 user/assistant 的短链，每条 ≈5 token，对齐与预算用例共用
 internal fun shortChain(count: Int, from: Int = 0): List<ChatMessage> =
     (from until from + count).map { i ->
         if (i % 2 == 0) user("u$i", "啊") else assistant("a$i", "哦")
     }
 
-/** 由 id 取下标（断言「边界落在哪一条」时比裸数字可读）。 */
+// 由 id 取下标，断言边界位置时比裸数字可读
 internal fun List<ChatMessage>.indexOfId(id: String): Int = indexOfFirst { it.id == id }
 
 // ---- 假仓储 ----
@@ -102,10 +99,7 @@ internal class FakeProviderRepository(providers: List<Provider> = emptyList()) :
     override suspend fun reorder(orderedIds: List<String>) = Unit
 }
 
-/**
- * 记录型流式客户端：`reply` 按「请求 + 第几个请求」出事件（**可挂起**，超时用例靠它）；
- * [requests] 按**开始 collect 的顺序**记录（并发时用来断言请求条数/请求体形态）。
- */
+// 记录型流式假仓储：reply 按请求序号出事件（可挂起，供超时用例），requests 记录每次请求
 internal class FakeStreamRepository(
     private val reply: suspend (ChatStreamRequest, Int) -> List<ChatStreamEvent> = { _, _ ->
         listOf(ChatStreamEvent.TextDelta("摘要"), ChatStreamEvent.Done())
@@ -120,7 +114,7 @@ internal class FakeStreamRepository(
     }
 }
 
-/** 并发探针：每请求先挂 [delayMs] 再回文本，记录**同时在飞**的峰值。 */
+// 并发探针：每请求先挂 delayMs 再回文本，记录同时在飞的峰值
 internal class ConcurrencyProbeRepository(private val delayMs: Long = 20) : ChatStreamRepository {
     private val inFlight = AtomicInteger()
     val peak = AtomicInteger()

@@ -40,13 +40,7 @@ private val attachButtonGap = 16.dp
 private val configSectionTopGap = 14.dp
 private val attachSheetBottomSpace = 12.dp
 
-/**
- * 输入胶囊弹窗的**主格栅页**（配置弹窗 [ConfigSheetPage.Main]）：附件区 + 配置区。
- *
- * 附件区（常用，恒在最上）：「拍照 / 图库 / 文件」三按钮，选取逻辑见 [rememberAttachPickers]；
- * 配置区（[ConfigSection]）：七块（思考 / 参数 / 工具 / 记忆 / 子代理 / 绑定 / 压缩）；
- * 思考块只读展示当前模型配置，「参数」单击会由宿主切到右滑详情页（[ConfigSheetPager]）。
- */
+// 配置弹窗主格栅页：附件区（拍照/图库/文件三按钮）+ 配置区七块（思考/参数/工具/记忆/子代理/绑定/压缩）。
 @Composable
 internal fun AttachSheetMain(
     onCamera: () -> Unit,
@@ -112,7 +106,7 @@ internal fun AttachSheetMain(
     }
 }
 
-/** 附件按钮：上方图标方框 + 下方文字。 */
+// 附件按钮：上方图标方框 + 下方文字。
 @Composable
 private fun AttachButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     Column(
@@ -128,7 +122,6 @@ private fun AttachButton(icon: ImageVector, label: String, onClick: () -> Unit) 
         verticalArrangement = Arrangement.spacedBy(attachButtonLabelGap),
     ) {
         // 背景对齐下方 ConfigTile：同用 surfaceBright、去掉 tonalElevation
-        // （否则浅色叠 ~7% 主色微发暗、深色吃默认 surface #111318 比 surfaceBright #2F323B 暗一大截）
         Surface(color = MaterialTheme.colorScheme.surfaceBright, shape = RoundedCornerShape(attachButtonCornerRadius)) {
             Box(
                 Modifier.padding(

@@ -5,13 +5,7 @@ import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 缓存键纯函数单测（[SpeechCacheKey.of]）。
- *
- * 缓存键是**最容易静默出错**的地方：少放一个因子，用户换音色仍听到旧声音；
- * 多放一个因子（时间戳/key），缓存永远不命中 = 等于没缓存。两者都不会报错，
- * 只会表现为「怪怪的」，故把每条判据都钉死。
- */
+// 语音缓存键单测：钉死每个因子都入键（不多不少），避免静默串音或永不命中。
 class SpeechCacheKeyTest {
 
     private fun key(

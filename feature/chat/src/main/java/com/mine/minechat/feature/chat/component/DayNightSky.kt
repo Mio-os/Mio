@@ -8,27 +8,20 @@ import androidx.compose.ui.unit.dp
 import java.time.LocalTime
 import kotlin.math.floor
 
-/**
- * 昼夜时钟卡·昼夜段数学与星空（自 design/demo/time.html 移植；**
- * 用户拍板瘦身**：天空渐变/光晕/16 帧色表全删——卡片背景透明改随主题，只保留星空，
- * 星星窗口由「日落后渐显」改为 **21:00–05:00**（两端各 30 分钟淡入淡出），白天零星星）。
- *
- * - [dayNightAt]：分钟数 → 昼/夜段 + 段内进度（滑块位置）+ 星星层 alpha。
- * - [drawStars]：16 颗星光点（颜色由调用方给 = 主题 onSurface 系——浅色底上白星必隐形）。
- * 日落/日出为 demo CONFIG 写死常量（17:59 / 05:54），不做地理日照计算。
- */
+// 昼夜时钟卡·昼夜段数学与星空：dayNightAt = 分钟数 → 昼/夜段 + 段内进度 + 星星层 alpha；
+// drawStars = 16 颗星光点（颜色由调用方给主题 onSurface 系）；星星窗口 21:00–05:00，白天零星星
 
-/** 昼夜状态：是否夜段 + 段内进度 0..1（滑块位置）+ 星星层不透明度（窗口外为 0）。 */
+// 昼夜状态：是否夜段 + 段内进度 0..1（滑块位置）+ 星星层不透明度（窗口外为 0）
 internal data class DayNightState(
     val isNight: Boolean,
     val progress: Float,
     val starAlpha: Float,
 )
 
-/** demo CONFIG.sunset = 17:59（写死常量） */
+// 日落 17:59（写死常量）
 internal const val SUNSET_MINUTE_OF_DAY = 1079f
 
-/** demo CONFIG.sunrise = 05:54（写死常量） */
+// 日出 05:54（写死常量）
 internal const val SUNRISE_MINUTE_OF_DAY = 354f
 
 private const val MINUTES_OF_DAY = 1440f
@@ -47,7 +40,7 @@ private fun wrapDelta(delta: Float): Float {
     return if (wrapped == 0f) MINUTES_OF_DAY else wrapped
 }
 
-/** 分钟数 → 昼夜状态（段进度口径同 demo：夜段自日落 715 分、日段自日出 725 分起算）。 */
+// 分钟数 → 昼夜状态（段进度口径：夜段自日落 715 分、日段自日出 725 分起算）
 internal fun dayNightAt(minuteOfDay: Float): DayNightState {
     val m = wrapDelta(minuteOfDay)
     val isNight = m >= SUNSET_MINUTE_OF_DAY || m < SUNRISE_MINUTE_OF_DAY
@@ -59,7 +52,7 @@ internal fun dayNightAt(minuteOfDay: Float): DayNightState {
     return DayNightState(isNight = isNight, progress = progress.coerceIn(0f, 1f), starAlpha = starAlphaAt(m))
 }
 
-/** 星星层 alpha：窗口内 1，两端 30 分钟线性淡变，窗口外 0。 */
+// 星星层 alpha：窗口内 1，两端 30 分钟线性淡变，窗口外 0
 private fun starAlphaAt(m: Float): Float = when {
     m >= STAR_RISE_FULL || m < STAR_FADE -> 1f
     m >= STAR_RISE -> (m - STAR_RISE) / STAR_FADE_LEN
@@ -67,19 +60,19 @@ private fun starAlphaAt(m: Float): Float = when {
     else -> 0f
 }
 
-/** 当前真实时间的「日分钟数」（含秒的小数部分，同 demo realNow）。 */
+// 当前真实时间的「日分钟数」（含秒的小数部分）
 internal fun currentMinuteOfDay(): Float {
     val now = LocalTime.now()
     return now.hour * 60f + now.minute + now.second / 60f
 }
 
-/** 日分钟数 → HH:MM（向下取整到分钟，同 demo fmt）。 */
+// 日分钟数 → HH:MM（向下取整到分钟）
 internal fun formatHhMm(minuteOfDay: Float): String {
     val m = wrapDelta(minuteOfDay)
     return "%02d:%02d".format(floor(m / 60f).toInt(), floor(m % 60f).toInt())
 }
 
-/** 一颗星：x/y 为宽高占比、半径 dp、峰值 alpha（同 demo .stars 的 16 发 radial-gradient）。 */
+// 一颗星：x/y 为宽高占比、半径 dp、峰值 alpha
 private class StarSpec(val x: Float, val y: Float, val radiusDp: Float, val alpha: Float)
 
 private val StarField = listOf(
@@ -93,7 +86,7 @@ private val StarField = listOf(
     StarSpec(0.05f, 0.45f, 1.0f, 0.25f), StarSpec(0.95f, 0.55f, 1.0f, 0.25f),
 )
 
-/** 画星星层：每星峰值 alpha × 窗口层 alpha；[color] 由调用方取主题色（onSurface 系）。 */
+// 画星星层：每星峰值 alpha × 窗口层 alpha；color 由调用方取主题色（onSurface 系）
 internal fun DrawScope.drawStars(alpha: Float, color: Color) {
     if (alpha <= 0.001f) return
     StarField.forEach { star ->

@@ -23,9 +23,9 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentLinkedQueue
 
-// 保留行数上限：**界面与磁盘同一个数**（性能债务 #8——原先 3000 只管界面环形缓冲，磁盘全量无上限）
+// 保留行数上限：界面与磁盘同一个数
 private const val MaxLines = 3000
-// 磁盘裁剪的滞后量：行数涨到 MaxLines + 这个值才裁一次，摊薄重写成本 ⇒ 磁盘实际占用在 3000~4000 行之间摆动
+// 磁盘裁剪滞后量：涨到 MaxLines + 这个值才裁一次，摊薄重写成本
 private const val DiskTrimSlack = 1000
 // UI 单行截断上限（磁盘保留完整行）
 private const val UiMaxLineChars = 500
@@ -36,15 +36,8 @@ private const val FlushMaxLines = 400
 // 缓存文件名前缀（重录开始时按前缀清扫旧文件）
 private const val CacheFilePrefix = "logcat-"
 
-/**
- * App 级录制引擎（Koin 单例）：录制生命周期由用户「开始/停止」决定，与页面进出无关——
- * 退出页面后继续录、缓存文件保留；重进页面时新 VM 直接续上本状态流。
- * 缓存文件只在「下一轮开始录制」时清旧开新；进程被杀后的孤儿文件也靠这次清扫兜底。
- *
- * 磁盘占用有界：界面与磁盘**同为末尾 [MaxLines] 行**，磁盘超过
- * `MaxLines + DiskTrimSlack` 时由 [maybeTrimDisk] 原地重写成末尾 [MaxLines] 行。停止后用户可点
- * 「清理」走 [clear] 把本轮记录（文件 + 界面行）整体丢掉。
- */
+// App 级录制引擎（Koin 单例）：录制生命周期随进程不随页面，退出页面继续录、重进页面续上状态流
+// 磁盘占用有界：界面与磁盘同为末尾 [MaxLines] 行，超限由 [maybeTrimDisk] 原地重写
 class LogcatRecorder(private val application: Application) {
 
     // 单例自持作用域：不随页面/VM 销毁而取消
@@ -60,9 +53,9 @@ class LogcatRecorder(private val application: Application) {
     private var flushJob: Job? = null
     private var diskWriter: BufferedWriter? = null
     private var diskFile: File? = null
-    // 已写进磁盘文件的行数（只统计真正写成功的；裁剪后按裁完的实际行数回写）。持锁访问。
+    // 已写进磁盘文件的行数（持锁访问；裁剪后按实际行数回写）
     private var diskLineCount = 0
-    // 上次裁剪失败时的行数（-1 = 没失败过）：失败后要再涨满一个 slack 才重试，避免每 100ms 空转重试
+    // 上次裁剪失败时的行数（-1 = 没失败过）：失败后涨满一个 slack 才重试
     private var trimFailedAt = -1
     private val pendingLines = ConcurrentLinkedQueue<String>()
 
@@ -86,13 +79,10 @@ class LogcatRecorder(private val application: Application) {
         }
     }
 
-    /**
-     * 清理（仅「已停止」可用）：把本轮记录整体丢掉——删缓存文件 + 清空界面行，回「未开始」态。
-     * 回到未开始而不是留在已停止：文件已经没了，留在已停止会留下一个点了没反应的「导出」。
-     */
+    // 清理（仅「已停止」可用）：删缓存文件 + 清空界面行，回「未开始」态
     fun clear() {
         if (_uiState.value.phase == LogcatPhase.Recording) return
-        // 先**同步**回空态（与 start() 同一手法：界面立刻清干净，不等下面的 IO）
+        // 先同步回空态（界面立刻清干净，不等下面的 IO）
         _uiState.value = LogcatUiState()
         scope.launch {
             captureMutex.withLock {
@@ -102,11 +92,7 @@ class LogcatRecorder(private val application: Application) {
         }
     }
 
-    /**
-     * 导出：把磁盘文件（末尾 [MaxLines] 行，与界面所见同一批）拷到 SAF 目标 Uri。
-     * 写结果经 [onResult] 回吐；
-     * 回调在 IO 协程上发，调用方只做非挂起的 snackbarState.show（快照状态，线程安全）。
-     */
+    // 导出：把磁盘文件拷到 SAF 目标 Uri；写结果经 [onResult] 回吐（IO 协程上发）
     fun exportTo(uri: Uri, onResult: (Boolean) -> Unit = {}) {
         val file = diskFile
         if (file == null) {
@@ -126,12 +112,12 @@ class LogcatRecorder(private val application: Application) {
         }
     }
 
-    /** 起一轮新录制：清扫旧缓存 + 新缓存文件 + logcat 读取（IO）+ 批量刷新循环。 */
+    // 起一轮新录制：清扫旧缓存 + 新缓存文件 + logcat 读取（IO）+ 批量刷新循环
     private fun beginReader() {
         pendingLines.clear()
         diskLineCount = 0
         trimFailedAt = -1
-        // 清掉历史残留（含进程被杀留下的孤儿文件），cacheDir 不越积越多
+        // 清掉历史残留（含孤儿文件），cacheDir 不越积越多
         runCatching {
             application.cacheDir.listFiles()
                 ?.filter { it.name.startsWith(CacheFilePrefix) }
@@ -142,7 +128,7 @@ class LogcatRecorder(private val application: Application) {
         val file = File(application.cacheDir, fileName)
         val writer = runCatching { BufferedWriter(file.writer()) }.getOrNull()
         if (writer == null) {
-            // 缓存文件都开不出来，直接退回停止态
+            // 缓存文件开不出来，直接退回停止态
             _uiState.update { it.copy(phase = LogcatPhase.Stopped) }
             return
         }
@@ -156,7 +142,7 @@ class LogcatRecorder(private val application: Application) {
         flushJob = scope.launch { flushLoop() }
     }
 
-    /** 读取回调（IO 线程）：磁盘逐行写 + 进 UI 待刷队列。 */
+    // 读取回调（IO 线程）：磁盘逐行写 + 进 UI 待刷队列
     private fun onLogLine(line: String) {
         synchronized(this) {
             val writer = diskWriter
@@ -176,13 +162,8 @@ class LogcatRecorder(private val application: Application) {
         }
     }
 
-    /**
-     * 磁盘裁剪（**调用方须持锁**）：行数涨过 `MaxLines + DiskTrimSlack` 就把文件重写成末尾 [MaxLines] 行。
-     *
-     * 写句柄必须**先关掉再裁**：裁剪是「临时文件改名覆盖原文件」，仍开着的旧句柄指向被换掉的旧 inode，
-     * 继续写等于写进一个没人认得的文件（日志静默丢失）。故关 → 裁 → 以追加模式重开，全程持锁 ——
-     * 读取线程在这几十毫秒里被挡住，不会写进半截。重写 I/O 被 [DiskTrimSlack] 摊薄。
-     */
+    // 磁盘裁剪（调用方须持锁）：涨过 MaxLines + DiskTrimSlack 就把文件重写成末尾 [MaxLines] 行
+    // 句柄必须先关再裁（改名覆盖后旧句柄指向旧 inode），裁完以追加模式重开，全程持锁
     private fun maybeTrimDisk() {
         if (diskLineCount <= MaxLines + DiskTrimSlack) return
         if (trimFailedAt >= 0 && diskLineCount - trimFailedAt < DiskTrimSlack) return
@@ -194,14 +175,14 @@ class LogcatRecorder(private val application: Application) {
             diskLineCount = kept
             trimFailedAt = -1
         } else {
-            // 裁不动（磁盘满等）：记下位置，等再涨一个 slack 才重试；文件继续追加，不能因为裁不了就不录
+            // 裁不动（磁盘满等）：记下位置等涨满一个 slack 再重试；文件继续追加
             trimFailedAt = diskLineCount
         }
-        // 追加模式重开（UTF-8，与开新文件时的 file.writer() 同默认字符集）
+        // 追加模式重开（UTF-8）
         diskWriter = runCatching { FileOutputStream(file, true).bufferedWriter() }.getOrNull()
     }
 
-    /** 队列 → UI 状态：单次最多 [FlushMaxLines] 行，逐行截断，界面缓冲只留末尾 [MaxLines] 行。 */
+    // 队列 → UI 状态：单次最多 [FlushMaxLines] 行，逐行截断，界面缓冲只留末尾 [MaxLines] 行
     private fun drainPending() {
         if (pendingLines.isEmpty()) return
         val batch = ArrayList<String>(FlushMaxLines)
@@ -217,13 +198,13 @@ class LogcatRecorder(private val application: Application) {
         }
     }
 
-    /** 停读取并关写盘；keepFile=false 时连缓存文件一起删（重录 / 清理）；drain=false 时余量直接丢弃（清理）。 */
+    // 停读取并关写盘；keepFile=false 连缓存文件一起删；drain=false 余量直接丢弃
     private suspend fun finishCapture(keepFile: Boolean, drain: Boolean = true) {
         reader?.stop()
         reader = null
         flushJob?.cancel()
         flushJob = null
-        // 等读取循环真正收尾（进程销毁后流关闭即返回），把流内余量落盘
+        // 等读取循环真正收尾，把流内余量落盘
         readerJob?.join()
         readerJob = null
         if (drain) drainPending() else pendingLines.clear()

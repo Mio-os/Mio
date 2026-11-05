@@ -13,15 +13,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * 异步换肤入口的**纯函数部分**锁定（[skinnedPartsIfCached] / [sameSkinnedShape] / 缓存路对拍，
- * 显示换肤通道 v2 · D1 +快照层键改造）：组合期初值必须「命中即皮肤、
- * 未命中即原文」，且未命中计数准确（决定是否派后台现算）；流式续接判据必须只在「同形前缀 +
- * 尾 part 纯追加」时沿用上一版皮肤——版本切换/内容改写/结构变化一律回落原文，**绝不错版**。
- *
- * Composable 本体（rememberDisplaySkinnedParts 的调度/去抖/记账）不在此测：其行为由真机验收
- * （方案 §4：主线程 0 占用 + 皮肤 ≤300ms 补齐）与 `:app:compileDebugKotlin` 编译门覆盖。
- */
+// 异步换肤入口纯函数部分锁定（skinnedPartsIfCached / sameSkinnedShape / 缓存路对拍）：
+// 初值「命中即皮肤、未命中即原文」且未命中计数准确；流式续接只在纯追加时沿用旧皮，绝不错版。
 class DisplaySkinTest {
 
     @BeforeEach
@@ -37,7 +30,7 @@ class DisplaySkinTest {
         scope = RegexScope.GLOBAL, markdownOnly = true,
     )
 
-    /** 真实脚本表指纹（快照层键分量）：脚本变 ⇒ 指纹变 ⇒ 键变。 */
+    // 真实脚本表指纹（快照层键分量）。
     private fun stampOf(scripts: List<RegexScript>) = DisplaySkinFingerprints.scriptsStamp(scripts)
 
     private fun text(content: String) = ChatMessagePart.Text(content)

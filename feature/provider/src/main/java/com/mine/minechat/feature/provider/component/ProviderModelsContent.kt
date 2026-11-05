@@ -21,16 +21,11 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.feature.provider.R
 
-// 模型列表页专属尺寸（仅本文件使用，私有集中；用户指定：页边距 15、行卡间距 8，区别于全局 pageSideInset=16）
+// 模型列表页专属尺寸（本文件私有）
 private val ModelListPageInset = 15.dp
 private val ModelListSpacing = 8.dp
 
-/**
- * 模型页：模型行卡单列列表；底部「自动获取模型」悬浮工具泡已撤，
- * 获取/手动添加改由详情页底部动作圆驱动（[showPicker] / 手动添加导航由宿主处理）。
- * 新增/编辑统一进独立模型编辑子页（本件不再挂表单弹层）；自动获取用挑选器弹层；
- * 长按删除仍走确认弹窗（[deleting] 态住本件）。
- */
+// 模型页：单列模型行卡列表；获取/手动添加由详情页底部动作圆驱动，长按删除走确认弹窗。
 @Composable
 fun ProviderModelsContent(
     models: List<ModelInfo>,
@@ -75,11 +70,7 @@ fun ProviderModelsContent(
     }
 }
 
-/**
- * 列表区：单列模型行卡列表（每行卡尾部「设置」与整卡点击同路，进入编辑表单）。
- * 长按回调交出整枚 [ModelInfo]（确认弹窗要拿名字做文案，id 只够删）；
- * 底部避让取 `Dimens.segmentTabClearance`——悬浮药丸从内容上穿过，最后一条静止时露在药丸上方。
- */
+// 列表区：单列模型行卡；底部避让悬浮药丸。
 @Composable
 private fun ModelList(
     models: List<ModelInfo>,
@@ -100,7 +91,7 @@ private fun ModelList(
             verticalArrangement = Arrangement.spacedBy(ModelListSpacing),
             state = lazyListState,
         ) {
-            // 无模型时整页留空，不渲染占位文案
+            // 无模型时整页留空
             items(models, key = { it.id }) { model ->
                 ModelCard(
                     model = model,
@@ -113,7 +104,7 @@ private fun ModelList(
     }
 }
 
-/** 挑选器挂载：勾选态按 wire 名比对，取消勾选 = 按 wire 名反查本地行卸载。 */
+// 挑选器挂载：勾选态按 wire 名比对，取消勾选按 wire 名反查本地行卸载。
 @Composable
 private fun ModelPickerMount(
     availableModels: List<ModelInfo>,
@@ -125,14 +116,14 @@ private fun ModelPickerMount(
 ) {
     ModelPickerSheet(
         available = availableModels,
-        // 挑选器勾选态按 wire 名比对（available 是未持久化形态 id=""，本地已挂载行的 id 是主键）
+        // 勾选态按 wire 名比对（available 未持久化无主键）
         selectedIds = models.map { it.wireId }.toSet(),
         loading = loading,
         onToggle = { model, checked ->
             if (checked) {
                 onAddModel(model)
             } else {
-                // 取消勾选 = 卸载：available 无主键，按 wire 名反查本地行再删
+                // 取消勾选 = 卸载：按 wire 名反查本地行再删
                 models.firstOrNull { it.wireId == model.wireId }?.let { onDeleteModel(it.id) }
             }
         },

@@ -25,16 +25,7 @@ import com.mine.minechat.feature.preset.PresetListItem
 import com.mine.minechat.feature.preset.PresetUiState
 import com.mine.minechat.feature.preset.R
 
-/**
- * 预设列表页无状态骨架：公共 SettingsPage（右上 + 新建；提示条走全局单宿主（app 根层 AppSnackbarRoot），本页不再挂槽）
- * + 卡片列表 + 三点操作弹层 + 删除确认；
- * 自 Screen 拆出守 200 行软上限。
- *
- * ④ A批拆包：主件只留顶栏态 + 弹层目标态 + 挂载顺序；顶栏 / 列表列（scrollBehavior 随迁）/
- * 三点弹层（实时项解析随迁）/ 删除确认各自内聚为私有子件。
- * 空态统一批：手搭 Scaffold 迁回 SettingsPage 骨架（提示条走全局单宿主（app 根层 AppSnackbarRoot），本页不再挂槽），
- * 空态改 EmptyStateHint 双轴居中（contentScrollable 随列表空/非空切换——滚动容器内无法垂直居中）。
- */
+// 预设列表无状态骨架：SettingsPage + 卡片列表 + 三点弹层 + 删除确认
 @Composable
 internal fun PresetListContent(
     uiState: PresetUiState,
@@ -44,7 +35,7 @@ internal fun PresetListContent(
     onCopy: (String) -> Unit,
     onExport: (String) -> Unit,
     onDelete: (String) -> Unit,
-    /** true = 嵌入页签（不套 SettingsPage 骨架）。 */
+    // true = 嵌入页签（不套 SettingsPage 骨架）
     embedded: Boolean = false,
 ) {
     var menuFor by remember { mutableStateOf<PresetListItem?>(null) }
@@ -99,7 +90,7 @@ internal fun PresetListContent(
     )
 }
 
-/** 三点操作弹层：复制 / 导出 / 删除（转确认弹窗）。 */
+// 三点操作弹层：复制 / 导出 / 删除（转确认弹窗）
 @Composable
 private fun PresetMenuSheet(
     menuFor: PresetListItem?,
@@ -110,7 +101,7 @@ private fun PresetMenuSheet(
     onDismiss: () -> Unit,
 ) {
     menuFor ?: return
-    // 取列表实时项（复制/删除后列表回流，捕获的旧快照可能已失效）
+    // 取列表实时项（旧快照可能已失效）
     val preset = presets.firstOrNull { it.id == menuFor.id } ?: menuFor
     PresetActionSheet(
         preset = preset,
@@ -120,7 +111,7 @@ private fun PresetMenuSheet(
         },
         onExport = {
             onExport(preset.id)
-            onDismiss() // 拉起文件选择器即收起弹层（回调后弹层已关）
+            onDismiss() // 拉起文件选择器即收起弹层
         },
         onDelete = {
             onDeleteRequest(preset)
@@ -130,7 +121,7 @@ private fun PresetMenuSheet(
     )
 }
 
-/** 删除确认弹窗（公共 ConfirmDeleteDialog）。 */
+// 删除确认弹窗（公共 ConfirmDeleteDialog）
 @Composable
 private fun PresetDeleteDialog(
     deleteFor: PresetListItem?,
@@ -170,7 +161,7 @@ private fun PresetListContentPreview() {
     }
 }
 
-/** 预设列表体（无骨架，供独立页与「提示注入」页签共用）。 */
+// 预设列表体（无骨架，供独立页与「提示注入」页签共用）
 @Composable
 fun PresetBody(
     uiState: PresetUiState,
@@ -183,13 +174,13 @@ fun PresetBody(
             modifier = Modifier.fillMaxSize(),
         )
     } else {
-        // 卡片间距 spacingS（骨架默认档 spacingL 是分组间距，列表气泡间要紧一档）。
+        // 卡片间距 spacingS（比骨架默认档紧一档）
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
             uiState.presets.forEach { preset ->
                 val displayName = preset.name.ifBlank { stringResource(R.string.preset_untitled) }
                 EntityCard(
                     title = displayName,
-                    // 内置默认预设（B5）：徽标 + 无删除入口（要改 = 复制一份；仓储层另有防线）
+                    // 内置默认预设：徽标 + 无删除入口
                     badge = if (preset.id == BUILTIN_PRESET_ID) stringResource(R.string.preset_builtin_badge) else null,
                     onClick = { onPresetClick(preset.id) },
                     onMore = { onMore(preset) },

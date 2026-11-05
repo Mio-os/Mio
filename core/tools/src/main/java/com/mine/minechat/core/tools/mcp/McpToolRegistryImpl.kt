@@ -15,21 +15,13 @@ import okhttp3.OkHttpClient
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
-/**
- * [McpToolRegistry] 实现：按 serverId 持有 client/session/工具缓存，
- * 对外提供发现（listTools）、探测（check）、同步读缓存（cachedTools）与连接状态流。
- */
+// McpToolRegistry 实现：按 serverId 持有 client/session/工具缓存，提供发现、探测、缓存读取与连接状态流。
 class McpToolRegistryImpl(
     base: OkHttpClient,
     private val settings: ToolSettingsRepository,
 ) : McpToolRegistry {
 
-    // 共享连接池（性能债务 #5）：从注入的共享客户端派生（core:tools 与 core:network 无编译期依赖，只能按
-    // `OkHttpClient` 类型取），派生走 `base.newBuilder()` —— 与聊天/嵌入等站点共用同一连接池与线程池。
-    // 建连/写沿用基座 30s/30s；MCP 的 streamable HTTP 是长挂连接，读超时保持 0（永不超时）。
-    //
-    // ⚠ 这个 0 只给 GET SSE 长连接用：健康的流可以合法地静默几分钟，给它设读超时会把好连接撕掉、
-    // 让服务器看起来"掉线"。POST 那侧的单次上限由 McpClient 按调用打到 `Call.timeout()` 上，不走这里。
+    // 从共享客户端派生（共用连接池/线程池）；读超时 0 只给 GET SSE 长连接用——POST 侧上限由 McpClient 打到 Call.timeout()。
     private val http = base.newBuilder()
         .readTimeout(0, TimeUnit.MILLISECONDS) // SSE 长连接，不设读超时
         .build()
@@ -50,11 +42,7 @@ class McpToolRegistryImpl(
         return tools
     }
 
-    /**
-     * 「长时任务运行」的实时取值：每次调用现读一次 DataStore，而不是在 client 构造期快照或另存一份
-     * StateFlow 缓存。理由——用户是在会话存活期间拨这个开关的，快照就得靠重连才生效；DataStore 的
-     * `data` 本身是热的内存缓存，`first()` 不走磁盘，相对一次几秒的工具调用是噪声级开销。
-     */
+    // 「长时任务运行」实时取值：每次调用现读 DataStore，保证会话期间拨开关即刻生效。
     private fun longTaskOf(serverId: String): suspend () -> Boolean =
         { serverId in settings.mcpLongTaskServerIds.first() }
 

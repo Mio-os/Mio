@@ -10,15 +10,11 @@ import java.io.File
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
-/** 后台作业状态（T1 v1.1）：RUNNING / FINISHED / FAILED / CANCELLED（cancel 工具或超时都会落到非 RUNNING）。 */
+// 后台作业状态：RUNNING / FINISHED / FAILED / CANCELLED（cancel 或超时都落到非 RUNNING）
 enum class BackgroundJobState { RUNNING, FINISHED, FAILED, CANCELLED }
 
-/**
- * 一个后台作业的账（v1.1 口径）：
- *  - **进程内内存态**（零持久化：进程死 = 作业失联，查 = 可读错误）；
- *  - 输出在**作业完成时**整段落盘 `files/bg/<id>.log`（受 M2 执行链 128KB 输出帽约束）——
- *    运行中输出为空，读输出须等完成；真正的实时流式 = v2（要动 M2 的执行链排水口）。
- */
+// 一个后台作业的账：进程内内存态（零持久化）；输出在完成时整段落盘 files/bg/<id>.log（128KB 帽），
+// 运行中输出为空，读输出须等完成。
 data class BackgroundJob(
     val id: String,
     val envId: String,
@@ -34,17 +30,8 @@ data class BackgroundJob(
     val elapsedMs: Long get() = (finishedAt ?: System.currentTimeMillis()) - startedAt
 }
 
-/**
- * 后台作业注册表（工具异步 T1，方案 §1 D3 v1.1）：**唯一注册表**——
- * 命令作业（bg_run）与未来的异步子代理同表登记（DSH job_output/job_kill 同款归一）。
- *
- * - `start` 立即回 [BackgroundJob]（jobId + RUNNING），真实执行在注册表自持作用域里跑
- *   （不随工具调用结束而取消）；
- * - `cancel` 杀运行中的作业（状态转 CANCELLED；已结束 = 幂等回当前状态）；
- * - 执行通道 = 调用方注入的 [execute]（通常 = ShellExecutor.executeDetached：**不占 per-env 会话锁、
- *   不被闲置 TTL 收割**——两条硬约束的结构性保证）；
- * - 时钟缝 [now] 供单测拨表（对齐 [ShellSessionManager] 先例）。
- */
+// 后台作业唯一注册表：start 立即回 RUNNING、真实执行在自持作用域里跑；
+// cancel 杀运行中作业（已结束幂等）；执行通道注入（不占会话锁、不被 TTL 收割）。
 class BackgroundJobRegistry(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     private val now: () -> Long = { System.currentTimeMillis() },
@@ -53,10 +40,7 @@ class BackgroundJobRegistry(
     private val jobs = ConcurrentHashMap<String, BackgroundJob>()
     private val running = ConcurrentHashMap<String, Job>()
 
-    /**
-     * 启动一个后台作业。 [execute] 是挂起的真实执行，在注册表作用域里跑；
-     * [outputFile] 由调用方给出（`files/bg/<jobId>.log`），完成时整段写入。
-     */
+    // 启动一个后台作业：execute 在注册表作用域里跑；输出完成时整段写入 outputFile
     fun start(
         envId: String,
         command: String,
@@ -99,7 +83,7 @@ class BackgroundJobRegistry(
                     )
                 }
             } catch (e: CancellationException) {
-                // cancel 工具 / 作用域销毁：状态转 CANCELLED（「杀进程复位」语义同款，零持久化）
+                // cancel 或作用域销毁：状态转 CANCELLED
                 job.copy(
                     state = BackgroundJobState.CANCELLED,
                     finishedAt = now(),
@@ -120,14 +104,10 @@ class BackgroundJobRegistry(
         return job
     }
 
-    /** 按 id 查作业（null = 未找到/进程重启后已失联）。 */
+    // 按 id 查作业（null = 未找到/已失联）
     fun find(id: String): BackgroundJob? = jobs[id]
 
-    /**
-     * 取消运行中的作业：返回「取消后」的作业（null = 未找到）。
-     * 已结束的作业幂等——原样返回终态（不重复取消）；RUNNING 的取消 = 发 CancellationException，
-     * 状态在作业协程收尾时转 CANCELLED。
-     */
+    // 取消运行中的作业：已结束幂等返回终态；RUNNING 的取消发 CancellationException，收尾时转 CANCELLED
     fun cancel(id: String): BackgroundJob? {
         val job = jobs[id] ?: return null
         if (job.state != BackgroundJobState.RUNNING) return job

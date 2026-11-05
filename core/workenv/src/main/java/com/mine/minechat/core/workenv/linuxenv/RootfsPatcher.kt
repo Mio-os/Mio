@@ -2,13 +2,8 @@ package com.mine.minechat.core.workenv.linuxenv
 
 import java.io.File
 
-/**
- * rootfs 五修（M2方案 §3.3，语义自写）：
- * ① DNS（默认三 nameserver 含 223.5.5.5；已有**非回环**解析器则不动）② hosts v4+v6 localhost 补行
- * ③ hostname ④ locale（`etc/default/locale` LANG=C.UTF-8）⑤ android_gid 组名映射 + tmp/root 目录与权限。
- * **幂等**：安装后与（M2 起）每次会话启动前各跑一次，重复执行结果逐字节一致。
- * `etc/` 不存在 = 非 rootfs 树，静默返回。
- */
+// rootfs 五修：① DNS（已有非回环解析器不动）② hosts localhost 补行 ③ hostname ④ locale
+// ⑤ android_gid 组名映射 + tmp/root 目录与权限。幂等；etc/ 不存在 = 非 rootfs 树，静默返回。
 object RootfsPatcher {
 
     const val DEFAULT_HOSTNAME = "minechat"
@@ -18,7 +13,7 @@ object RootfsPatcher {
     private val LOCAL_RESOLVERS = setOf("127.0.0.1", "127.0.0.53", "::1")
     private val WHITESPACE = Regex("\\s+")
 
-    /** [groupIds] 缺省 = 读本进程 `/proc/self/status` 补充组（Android 侧即 AID 集；测试注入）。 */
+    // groupIds 缺省 = 读本进程 /proc/self/status 补充组（测试可注入）
     fun patch(rootDir: File, groupIds: List<Long> = currentSupplementaryGroupIds()) {
         val etcDir = File(rootDir, "etc")
         if (!etcDir.isDirectory) return
@@ -30,7 +25,7 @@ object RootfsPatcher {
         ensureTempDirs(rootDir)
     }
 
-    /** ① DNS：symlink/缺失/只剩回环解析器（Alpine 常态 127.0.0.53）→ 重写为默认三源。 */
+    // ① DNS：symlink/缺失/只剩回环解析器 → 重写为默认三源
     private fun ensureDns(etcDir: File) {
         val file = File(etcDir, "resolv.conf")
         val hasRealResolver = file.isFile && !isSymlink(file) &&
@@ -49,7 +44,7 @@ object RootfsPatcher {
         })
     }
 
-    /** ② hosts：v4/v6 localhost 各查各补（含 hostname 别名），已有则一字不动。 */
+    // ② hosts：v4/v6 localhost 各查各补（含 hostname 别名），已有则一字不动
     private fun ensureHosts(etcDir: File) {
         val file = File(etcDir, "hosts")
         val lines = if (file.isFile) file.readLines() else emptyList()
@@ -68,14 +63,14 @@ object RootfsPatcher {
         })
     }
 
-    /** ③ hostname：空/缺才写（不覆盖镜像自带值）。 */
+    // ③ hostname：空/缺才写（不覆盖镜像自带值）
     private fun ensureHostname(etcDir: File) {
         val file = File(etcDir, "hostname")
         if (file.isFile && file.readText().trim().isNotBlank()) return
         file.writeText("$DEFAULT_HOSTNAME\n")
     }
 
-    /** ④ locale：`etc/default/locale` 补 LANG 行（已有 LANG= 则不动）。 */
+    // ④ locale：etc/default/locale 补 LANG 行（已有 LANG= 则不动）
     private fun ensureLocale(etcDir: File) {
         val file = File(File(etcDir, "default").apply { mkdirs() }, "locale")
         val lines = if (file.isFile) file.readLines().toMutableList() else mutableListOf()
@@ -84,7 +79,7 @@ object RootfsPatcher {
         file.writeText(lines.joinToString(separator = "\n", postfix = "\n"))
     }
 
-    /** ⑤a 组名映射：把宿主补充组 gid 追加成 `android_gid_<id>:x:<id>:`（id/名重复不追加）。 */
+    // ⑤a 组名映射：把宿主补充组 gid 追加成 android_gid_<id>:x:<id>:（id/名重复不追加）
     private fun ensureGroupNames(etcDir: File, groupIds: List<Long>) {
         val file = File(etcDir, "group")
         if (!file.exists()) file.writeText("root:x:0:\n")
@@ -103,7 +98,7 @@ object RootfsPatcher {
         file.appendText(additions.joinToString(separator = "\n", postfix = "\n"))
     }
 
-    /** ⑤b 目录与权限：tmp / var/tmp 世界可写（容器内任意 uid 可用），root 收紧为 owner。 */
+    // ⑤b 目录与权限：tmp / var/tmp 世界可写，root 收紧为 owner
     private fun ensureTempDirs(rootDir: File) {
         listOf("tmp", "var/tmp", "root").forEach { File(rootDir, it).mkdirs() }
         listOf(File(rootDir, "tmp"), File(rootDir, "var/tmp")).forEach { dir ->
@@ -124,7 +119,7 @@ object RootfsPatcher {
         false
     }
 
-    /** 本进程补充组 gid 列表（`/proc/self/status` Groups 行）；无 procfs（JVM 测试机）= 空。 */
+    // 本进程补充组 gid 列表（/proc/self/status Groups 行）；无 procfs（JVM 测试机）= 空
     private fun currentSupplementaryGroupIds(): List<Long> {
         val status = File("/proc/self/status")
         if (!status.isFile) return emptyList()

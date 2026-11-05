@@ -14,16 +14,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 三协议思考注入的**请求体**回归。
- *
- * 事故：思考档位选中非「关闭」时，`ThinkingConfig.buildExtraBody()` 产出 OpenAI 口味的顶层
- * `reasoning_effort`，被 `deepMerge` 原样并进 **Gemini** 请求体顶层。`GenerateContentRequest` 没有这个字段
- * ⇒ proto-JSON 解析器硬拒 400（Google 原文 `Unknown name "reasoning_effort" at 'request': Cannot find field.`）。
- *
- * 本测试读的是**最终 HTTP 请求体**（`buildRequest().body`），不是中间片段——中间片段对但合并错、
- * 或键位置放错，都必须在"发出去的字节"这一层被抓住。
- */
+// 三协议思考注入的最终 HTTP 请求体回归：思考片段必须按协议取，不得把别协议的键漏进请求体
 class ThinkingWireBodyTest {
 
     private val provider = Provider(
@@ -57,8 +48,7 @@ class ThinkingWireBodyTest {
 
     @Test
     fun `模型级思考只给当前协议一份 Gemini 请求体不出现 reasoning_effort`() {
-        // 思考已下沉为模型资源属性：模型只属于一个 provider type ⇒ 直接取该协议默认/模型配置，
-        // 不再有「助手 Map 里误取 OpenAI 那份」的跨协议可能。
+        // 思考已下沉为模型资源属性，直接取该协议的配置
         val fragment = ProviderType.Google.defaultThinking().buildExtraBody()
         val body = bodyOf(ProviderType.Google, fragment)
         assertFalse(body.containsKey("reasoning_effort"), "Gemini 请求体顶层不得出现 reasoning_effort")
@@ -67,9 +57,7 @@ class ThinkingWireBodyTest {
 
     @Test
     fun `合并层本身不拦跨协议键因此请求侧取对协议是唯一防线`() {
-        // 钉住 deepMerge 的契约边界：它只做「深度合并 + null 摘键」，**不认识协议**——
-        // 把一个非空的 OpenAI 片段喂给 Gemini 体，顶层照样会出现 reasoning_effort。
-        // 故「请求侧必须按协议取配置」不是风格问题，而是唯一防线（上面那条测试守的就是它）。
+        // 钉住 deepMerge 契约边界：它只做深度合并 + null 摘键，不认识协议——请求侧取对协议是唯一防线
         val leaked = bodyOf(
             ProviderType.Google,
             ProviderType.OpenAI.defaultThinking().copy(selectedIndex = 3).buildExtraBody(),
@@ -106,8 +94,7 @@ class ThinkingWireBodyTest {
 
     @Test
     fun `Claude 默认注入 adaptive 且整个 output_config 被摘除`() {
-        // 默认档 effort = null ⇒ 递归清理后 output_config 变空对象 ⇒ **连父键一并摘除**
-        // （见 MergeJson.deepMerge：空对象无意义，不发）⇒ 用模型自身默认强度。
+        // 默认档 effort = null ⇒ 递归清理后空对象连父键一并摘除
         val body = bodyOf(ProviderType.Claude, ProviderType.Claude.defaultThinking().buildExtraBody())
         assertFalse(body.containsKey("reasoning_effort"), "绝不把 OpenAI 的键喂给 Claude")
         assertFalse(body.containsKey("generationConfig"), "绝不把 Gemini 的键喂给 Claude")

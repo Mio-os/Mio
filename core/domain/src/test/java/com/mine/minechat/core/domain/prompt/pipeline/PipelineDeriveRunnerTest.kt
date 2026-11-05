@@ -3,13 +3,8 @@ package com.mine.minechat.core.domain.prompt.pipeline
 import org.junit.jupiter.api.Test
 import java.io.File
 
-/**
- * 推算跑手入口（无断言，纯产出）：扫用例目录 `*.case.json` → [PipelineDeriveRunner]
- * 全链推算 → 打印 stdout + 写 `out/<id>.txt`。
- *
- * 专用任务 `./gradlew :core:domain:derive`（stdout 直通控制台，`-PderiveDir=` 换目录）；
- * 常规 `:core:domain:test` 也会顺带跑（目录不存在则安静跳过，不影响任何断言测试）。
- */
+// 推算跑手入口（无断言，纯产出）：扫用例目录 *.case.json → 全链推算 → stdout + out/<id>.txt。
+// 专用任务 ./gradlew :core:domain:derive；常规 test 也会顺带跑（目录不存在则安静跳过）。
 class PipelineDeriveRunnerTest {
 
     @Test
@@ -29,7 +24,7 @@ class PipelineDeriveRunnerTest {
         }
     }
 
-    /** 目录解析：derive 任务注入的绝对路径优先；裸跑 test 回落仓库固定位置（Gradle 测试工作目录 = 模块目录）。 */
+    // 目录解析：derive 任务注入的绝对路径优先；裸跑 test 回落仓库固定位置。
     private fun deriveDir(): File =
         System.getProperty("derive.dir")?.let(::File)
             ?: File("../../design/testcases/pipeline")

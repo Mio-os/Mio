@@ -12,10 +12,7 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.settings.component.preferenceSwitch
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * 偏好·通用子页：应用级行为开关。现仅「启动」分区一项——启动逻辑
- * （开 = 启动回到退出前会话，关 = 懒播种新聊天态，两态都不建空会话）。
- */
+// 偏好·通用子页：应用级行为开关（现仅「启动回到上次会话」一项）
 @Composable
 fun PreferenceGeneralScreen(
     viewModel: SettingsViewModel = koinViewModel(),

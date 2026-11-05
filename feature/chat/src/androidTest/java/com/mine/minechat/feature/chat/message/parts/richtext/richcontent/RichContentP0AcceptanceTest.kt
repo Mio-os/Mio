@@ -14,26 +14,14 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.atomic.AtomicReference
 
-/**
- * **P0 验收真机测试**：本地资产供米 + 卡片域 + 就绪信号。
- *
- * 覆盖用户批准的九条基准中**机器可判**的部分：
- *  - #1/#2 **本地资产供给**：Tailwind Play CDN / js-yaml 的 CDN 请求被映射到 APK 内资产
- *    （断网环境下仍可用 —— 测试不依赖网络，本地资产命中即证明）；
- *  - #3 **Tailwind 编译生效**：卡片 class 被编译出样式（网格/圆角/间距实际出现在 computed style）；
- *  - #5 **localStorage 可用 + 持久化**：卡片域有效 origin ⇒ 读写成功；重建实例后仍在；
- *  - #6 **离线全绿**：全程无网络（本端契约本就拦死外网）仍完成 DOM 生成 + 样式编译；
- *  - #9 **桥隔离回归**：卡片域**仍可**调桥（公用桥，面向将来的卡片命令面——见 RichContentAssetMap KDoc），
- *    同时**未授权域**拿不到桥对象（真隔离点）。
- *
- * ⚠ 需真机（WebView 行为不可在 JVM 模拟）；跑法见 design/claude/ops.md §5。
- */
+// P0 验收真机测试：本地资产供米、卡片域、就绪信号、桥隔离回归等机器可判项。
+// 需真机（WebView 行为不可在 JVM 模拟）。
 @RunWith(AndroidJUnit4::class)
 class RichContentP0AcceptanceTest {
 
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
 
-    /** 本地资产清单自检：资产真在 APK 里（打包漏了 = 后续全绿也是假象）。 */
+    // 本地资产清单自检：资产真在 APK 里（打包漏了 = 后续全绿也是假象）。
     @Test
     fun 本地资产随包存在() {
         val assets = context.assets
@@ -49,10 +37,7 @@ class RichContentP0AcceptanceTest {
         }
     }
 
-    /**
-     * #1/#2/#6：**断网环境下**卡片依赖链走通——Tailwind + js-yaml 从本地资产供米。
-     * 判据：卡片脚本成功执行到「用 jsyaml 解出数据并渲染 DOM」这一步（原 bug 正是此处抛错中断）。
-     */
+    // #1/#2/#6：断网环境下卡片依赖链走通——Tailwind + js-yaml 从本地资产供米。
     @Test
     fun 断网下本地资产供米使卡片脚本跑通() = runBlocking {
         val host = RichContentHost(context)
@@ -71,9 +56,7 @@ class RichContentP0AcceptanceTest {
         runBlocking { withContext(Dispatchers.Main) { host.dismiss() } }
     }
 
-    /**
-     * #3/#5：Tailwind 编译产物出现 + localStorage 在卡片域可用（原 `about:blank` 下抛 SecurityError）。
-     */
+    // #3/#5：Tailwind 编译产物出现 + localStorage 在卡片域可用。
     @Test
     fun 卡片域内Tailwind编译生效且localStorage可用() = runBlocking {
         val host = RichContentHost(context)
@@ -122,15 +105,7 @@ class RichContentP0AcceptanceTest {
         runBlocking { withContext(Dispatchers.Main) { host.dismiss() } }
     }
 
-    /**
-     * #9 **桥隔离回归**（用户批准的边界 A）：
-     *  - 卡片域**能**调桥（公用桥注入不缺席，卡片独立域后不得回归）；
-     *  - 壳域**能**调桥（A 壳既有能力不受影响）；
-     *  - **未授权域拿不到桥对象**（真隔离点 = origin 白名单，不是「卡片不能调桥」）。
-     *
-     * 本测试用**真实卡片域**验前两条；第三条由白名单定义（`setOf(SHELL_ORIGIN, CARD_ORIGIN)`）保证，
-     * 其单测口径见 RichContentAssetMapTest（域必须与壳域不同源）。
-     */
+    // #9 桥隔离回归：卡片域与壳域都能调公用桥；未授权域拿不到桥对象（白名单单测见 RichContentAssetMapTest）。
     @Test
     fun 桥隔离回归_卡片域可调桥而壳域照常() = runBlocking {
         val host = RichContentHost(context) // 桥无条件挂载（命令集空置，本测试只验对象可见性）
@@ -162,7 +137,7 @@ class RichContentP0AcceptanceTest {
     }
 
     private companion object {
-        /** 带 CDN 依赖的卡片（Tailwind + js-yaml 都从 CDN 引 ⇒ 必须由本地资产接住）。 */
+        // 带 CDN 依赖的卡片（Tailwind + js-yaml 都从 CDN 引 ⇒ 必须由本地资产接住）。
         val CARD_WITH_CDN_DEPS = """
             <!DOCTYPE html><html><head>
             <script src="https://cdn.tailwindcss.com"></script>
@@ -183,7 +158,7 @@ hp: 80
             </body></html>
         """.trimIndent()
 
-        /** 桥可见性探针卡（只读，不依赖变量仓）。 */
+        // 桥可见性探针卡（只读，不依赖变量仓）。
         val BRIDGE_PROBE_CARD = """
             <!DOCTYPE html><html><body><div id="x">桥探针</div>
             <script>

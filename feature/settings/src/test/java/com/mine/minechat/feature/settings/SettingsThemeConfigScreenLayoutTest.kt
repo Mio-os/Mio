@@ -12,16 +12,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * 主题配置页 **Compose 布局冒烟**（Robolectric / JVM）。
- *
- * 只 `setContent` + `waitForIdle`：不点、不测外观——判断的是「这棵树能不能被测量」。
- *
- * 三条分支各钉一条：
- * 1. **常态 + 自定义列表为空** → 预设主题网格 + 区块头 + `EmptyStateHint`；
- * 2. **动态颜色开启** → 两区块整段隐藏，只留一条 in-flow 提示（不同的树形）；
- * 3. **有自定义主题** → 逐条 `CardGroup` 行（四象限色块 + 编辑/删除）。
- */
+// 主题配置页 Compose 布局冒烟（Robolectric）：常态空列表 / 动态颜色开启 / 有自定义主题三条分支
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class SettingsThemeConfigScreenLayoutTest {
@@ -42,7 +33,7 @@ class SettingsThemeConfigScreenLayoutTest {
         compose.waitForIdle()
     }
 
-    /** 动态颜色开启：预设网格与自定义列表都不渲染，只留 `EmptyStateHint`。 */
+    // 动态颜色开启：预设网格与自定义列表都不渲染，只留 EmptyStateHint
     @Test
     fun `主题配置页动态颜色开启能完成布局`() {
         compose.setContent {

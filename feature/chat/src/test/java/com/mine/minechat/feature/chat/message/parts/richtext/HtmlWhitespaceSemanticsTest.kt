@@ -8,18 +8,11 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * HTML 空白语义验收：
- * 用户裁定「跟 MT 管理器一样」+ 真机修正「换行是内容」。断言来源：
- *  1. **markdown 软换行仍换行**（段内 EOL→br 管线不动）；2. **br 永生**（原位原数，#39 胜果保留）；
- *  3. **块级纯空白节点不渲染**（runNodes 整段丢弃）；4. **边缘空白 trim**（换副本，DOM=源真相不动）；
- *  5. **行内换行保真**（collapseText：\n=换行永不折空格、2+\n 封顶 1 空行、纯空格 run 折 1）。
- * 空行与块距全走样式（根 Column spacedBy 12dp），字符不再供给间距。
- * flavour/parser 用线上真件（MarkdownMath internal，含段内 EOL→br 覆写）。
- */
+// HTML 空白语义验收：软换行成 br、br 原位原数、块级纯空白节点不渲染、边缘空白 trim（换副本）、
+// 行内换行保真与空格折叠；空行与块距全走样式，字符不再供给间距。
 class HtmlWhitespaceSemanticsTest {
 
-    /** 严格镜像生产序：GFM → 字符串阶段摘 style → jsoup → 清洗（#40 后清洗仍不碰空白，DOM=源真相）。 */
+    // 严格镜像生产序：GFM → 字符串阶段摘 style → jsoup → 清洗（清洗不碰空白，DOM=源真相）
     private fun dom(content: String) = Jsoup.parse(
         HtmlStyleExtractor.extract(
             HtmlGenerator(content, parser.buildMarkdownTreeFromString(content), flavour).generateHtml(),
@@ -28,8 +21,7 @@ class HtmlWhitespaceSemanticsTest {
 
     @Test
     fun `① markdown 软换行成 br·正文换行不受折叠影响`() {
-        // 段内 EOL→br 覆写（BrOnParagraphEolProvider）在生成期就把正文换行转成 br——
-        // 折叠机器吃不到它，这是 #39 修对的「标签内换行要生效」的保留通道
+        // 段内 EOL→br 覆写在生成期就把正文换行转成 br，折叠机器吃不到它
         val body = dom("行一\n行二").body()
         val p = body.children().first { it.tagName() == "p" }
         assertTrue(p.select("br").size >= 1, "段内换行应成 br：${body.html()}")
@@ -95,9 +87,7 @@ class HtmlWhitespaceSemanticsTest {
 
     @Test
     fun `⑧ 未知行内标签边界穿透·summary 上下空白削进标签内部`() {
-        // 真机病灶（test-mc.md）：裸 <summary> 被 jsoup 收进 game 容器走 flushInline，run =
-        // [T(\n\n), summary, T(\n\n\n)]——外层空白早被削空，脏的是 summary 内部首尾 \n（换行保真
-        // 会把它渲染成段前/段后各 1 空行）。修法 = 边界 trim 穿入标签内部（深克隆副本）。
+        // 裸 summary 被收进容器走 flushInline，脏的是 summary 内部首尾 \n——边界 trim 穿入标签内部（深克隆副本）
         val summary = Jsoup.parse("<summary>\n时间：夜\n</summary>").body().child(0)
         val run = listOf(TextNode("\n\n"), summary, TextNode("\n\n\n"))
         val out = HtmlWhitespace.runNodes(run)

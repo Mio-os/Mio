@@ -19,18 +19,15 @@ import com.mine.minechat.core.designsystem.theme.color.dynamiccolor.DynamicSchem
 import com.mine.minechat.core.designsystem.theme.color.hct.Hct
 import com.mine.minechat.core.designsystem.theme.color.palettes.TonalPalette
 
-/** An interface defining all the necessary methods that could be different between specs. */
+// 颜色规范接口：定义各规范版本（2021/2025/2026）之间可能有差异的全部颜色角色与算法
 interface ColorSpec {
-  /** All available spec versions. */
+  // 全部可用规范版本
   enum class SpecVersion {
     SPEC_2021,
     SPEC_2025,
     SPEC_2026,
   }
 
-  // ////////////////////////////////////////////////////////////////
-  // Main Palettes //
-  // ////////////////////////////////////////////////////////////////
   val primaryPaletteKeyColor: DynamicColor
   val secondaryPaletteKeyColor: DynamicColor
   val tertiaryPaletteKeyColor: DynamicColor
@@ -38,9 +35,6 @@ interface ColorSpec {
   val neutralVariantPaletteKeyColor: DynamicColor
   val errorPaletteKeyColor: DynamicColor
 
-  // ////////////////////////////////////////////////////////////////
-  // Surfaces [S] //
-  // ////////////////////////////////////////////////////////////////
   val background: DynamicColor
   val onBackground: DynamicColor
   val surface: DynamicColor
@@ -62,9 +56,6 @@ interface ColorSpec {
   val scrim: DynamicColor
   val surfaceTint: DynamicColor
 
-  // ////////////////////////////////////////////////////////////////
-  // Primaries [P] //
-  // ////////////////////////////////////////////////////////////////
   val primary: DynamicColor
   val primaryDim: DynamicColor?
   val onPrimary: DynamicColor
@@ -72,72 +63,45 @@ interface ColorSpec {
   val onPrimaryContainer: DynamicColor
   val inversePrimary: DynamicColor
 
-  // ////////////////////////////////////////////////////////////////
-  // Secondaries [Q] //
-  // ////////////////////////////////////////////////////////////////
   val secondary: DynamicColor
   val secondaryDim: DynamicColor?
   val onSecondary: DynamicColor
   val secondaryContainer: DynamicColor
   val onSecondaryContainer: DynamicColor
 
-  // ////////////////////////////////////////////////////////////////
-  // Tertiaries [T] //
-  // ////////////////////////////////////////////////////////////////
   val tertiary: DynamicColor
   val tertiaryDim: DynamicColor?
   val onTertiary: DynamicColor
   val tertiaryContainer: DynamicColor
   val onTertiaryContainer: DynamicColor
 
-  // ////////////////////////////////////////////////////////////////
-  // Errors [E] //
-  // ////////////////////////////////////////////////////////////////
   val error: DynamicColor
   val errorDim: DynamicColor?
   val onError: DynamicColor
   val errorContainer: DynamicColor
   val onErrorContainer: DynamicColor
 
-  // ////////////////////////////////////////////////////////////////
-  // Primary Fixed Colors [PF] //
-  // ////////////////////////////////////////////////////////////////
   val primaryFixed: DynamicColor
   val primaryFixedDim: DynamicColor
   val onPrimaryFixed: DynamicColor
   val onPrimaryFixedVariant: DynamicColor
 
-  // ////////////////////////////////////////////////////////////////
-  // Secondary Fixed Colors [QF] //
-  // ////////////////////////////////////////////////////////////////
   val secondaryFixed: DynamicColor
   val secondaryFixedDim: DynamicColor
   val onSecondaryFixed: DynamicColor
   val onSecondaryFixedVariant: DynamicColor
 
-  // ////////////////////////////////////////////////////////////////
-  // Tertiary Fixed Colors [TF] //
-  // ////////////////////////////////////////////////////////////////
   val tertiaryFixed: DynamicColor
   val tertiaryFixedDim: DynamicColor
   val onTertiaryFixed: DynamicColor
   val onTertiaryFixedVariant: DynamicColor
 
-  // ////////////////////////////////////////////////////////////////
-  // Other //
-  // ////////////////////////////////////////////////////////////////
   fun highestSurface(scheme: DynamicScheme): DynamicColor
 
-  // ////////////////////////////////////////////////////////////////
-  // Color value calculations //
-  // ////////////////////////////////////////////////////////////////
   fun getHct(scheme: DynamicScheme, color: DynamicColor): Hct
 
   fun getTone(scheme: DynamicScheme, color: DynamicColor): Double
 
-  // ////////////////////////////////////////////////////////////////
-  // Scheme Palettes //
-  // ////////////////////////////////////////////////////////////////
   fun getPrimaryPalette(
     variant: Variant,
     sourceColorHct: Hct,

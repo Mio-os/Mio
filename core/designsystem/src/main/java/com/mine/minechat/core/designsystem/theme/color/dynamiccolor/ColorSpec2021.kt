@@ -28,11 +28,8 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-/** [ColorSpec] implementation for the 2021 spec. */
+// 2021 规范的 ColorSpec 实现
 open class ColorSpec2021 : ColorSpec {
-  // ////////////////////////////////////////////////////////////////
-  // Main Palettes //
-  // ////////////////////////////////////////////////////////////////
   override val primaryPaletteKeyColor: DynamicColor
     get() =
       DynamicColor(
@@ -81,9 +78,6 @@ open class ColorSpec2021 : ColorSpec {
         tone = { scheme -> scheme.errorPalette.keyColor.tone },
       )
 
-  // ////////////////////////////////////////////////////////////////
-  // Surfaces [S] //
-  // ////////////////////////////////////////////////////////////////
   override val background: DynamicColor
     get() =
       DynamicColor(
@@ -298,9 +292,6 @@ open class ColorSpec2021 : ColorSpec {
         isBackground = true,
       )
 
-  // ////////////////////////////////////////////////////////////////
-  // Primaries [P] //
-  // ////////////////////////////////////////////////////////////////
   override val primary: DynamicColor
     get() =
       DynamicColor(
@@ -404,9 +395,6 @@ open class ColorSpec2021 : ColorSpec {
         contrastCurve = { ContrastCurve(3.0, 4.5, 7.0, 7.0) },
       )
 
-  // ////////////////////////////////////////////////////////////////
-  // Secondaries [Q] //
-  // ////////////////////////////////////////////////////////////////
   override val secondary: DynamicColor
     get() =
       DynamicColor(
@@ -500,9 +488,6 @@ open class ColorSpec2021 : ColorSpec {
         contrastCurve = { ContrastCurve(3.0, 4.5, 7.0, 11.0) },
       )
 
-  // ////////////////////////////////////////////////////////////////
-  // Tertiaries [T] //
-  // ////////////////////////////////////////////////////////////////
   override val tertiary: DynamicColor
     get() =
       DynamicColor(
@@ -597,9 +582,6 @@ open class ColorSpec2021 : ColorSpec {
         contrastCurve = { ContrastCurve(3.0, 4.5, 7.0, 11.0) },
       )
 
-  // ////////////////////////////////////////////////////////////////
-  // Errors [E] //
-  // ////////////////////////////////////////////////////////////////
   override val error: DynamicColor
     get() =
       DynamicColor(
@@ -671,9 +653,6 @@ open class ColorSpec2021 : ColorSpec {
         contrastCurve = { ContrastCurve(3.0, 4.5, 7.0, 11.0) },
       )
 
-  // ////////////////////////////////////////////////////////////////
-  // Primary Fixed Colors [PF] //
-  // ////////////////////////////////////////////////////////////////
   override val primaryFixed: DynamicColor
     get() =
       DynamicColor(
@@ -736,9 +715,6 @@ open class ColorSpec2021 : ColorSpec {
         contrastCurve = { ContrastCurve(3.0, 4.5, 7.0, 11.0) },
       )
 
-  // ////////////////////////////////////////////////////////////////
-  // Secondary Fixed Colors [QF] //
-  // ////////////////////////////////////////////////////////////////
   override val secondaryFixed: DynamicColor
     get() =
       DynamicColor(
@@ -801,9 +777,6 @@ open class ColorSpec2021 : ColorSpec {
         contrastCurve = { ContrastCurve(3.0, 4.5, 7.0, 11.0) },
       )
 
-  // ////////////////////////////////////////////////////////////////
-  // Tertiary Fixed Colors [TF] //
-  // ////////////////////////////////////////////////////////////////
   override val tertiaryFixed: DynamicColor
     get() =
       DynamicColor(
@@ -866,23 +839,13 @@ open class ColorSpec2021 : ColorSpec {
         contrastCurve = { ContrastCurve(3.0, 4.5, 7.0, 11.0) },
       )
 
-  // ////////////////////////////////////////////////////////////////
-  // Other //
-  // ////////////////////////////////////////////////////////////////
   override fun highestSurface(scheme: DynamicScheme): DynamicColor {
     return if (scheme.isDark) surfaceBright else surfaceDim
   }
 
-  // ///////////////////////////////////////////////////////////////
-  // Color value calculations //
-  // ///////////////////////////////////////////////////////////////
   override fun getHct(scheme: DynamicScheme, color: DynamicColor): Hct {
-    // This is crucial for aesthetics: we aren't simply taking the standard color
-    // and changing its tone for contrast. Rather, we find the tone for contrast, then
-    // use the specified chroma from the palette to construct a new color.
-    //
-    // For example, this enables colors with standard tone of T90, which has limited chroma, to
-    // "recover" intended chroma as contrast increases.
+    // 关键美学取舍：先按对比度求 tone，再用调色板的指定彩度重建颜色，
+    // 使高 tone 低彩度的颜色在对比度提升时能恢复预期彩度
     val tone = getTone(scheme, color)
     return color.palette.invoke(scheme).getHct(tone)
   }
@@ -891,7 +854,7 @@ open class ColorSpec2021 : ColorSpec {
     val decreasingContrast = scheme.contrastLevel < 0
     val toneDeltaPair = color.toneDeltaPair?.invoke(scheme)
 
-    // Case 1: dual foreground, pair of colors with delta constraint.
+    // 情形一：成对前景色（带明度差约束）
     if (toneDeltaPair != null) {
       val roleA = toneDeltaPair.roleA
       val roleB = toneDeltaPair.roleB
@@ -909,7 +872,7 @@ open class ColorSpec2021 : ColorSpec {
       var nTone = nearer.tone.invoke(scheme)
       var fTone = farther.tone.invoke(scheme)
 
-      // 1st round: solve to min, each
+      // 第一轮：各自按对比度曲线求最低可用 tone
       val background = color.background
       val nContrastCurve = nearer.contrastCurve?.invoke(scheme)
       val fContrastCurve = farther.contrastCurve?.invoke(scheme)
@@ -926,39 +889,31 @@ open class ColorSpec2021 : ColorSpec {
           val fContrast = fContrastCurve.get(scheme.contrastLevel)
           val bgTone = bg.getTone(scheme)
 
-          // If a color is good enough, it is not adjusted.
-          // Initial and adjusted tones for `nearer`
+          // 对比度已达标则不调整
           if (Contrast.ratioOfTones(bgTone, nTone) < nContrast) {
             nTone = DynamicColor.foregroundTone(bgTone, nContrast)
           }
-          // Initial and adjusted tones for `farther`
           if (Contrast.ratioOfTones(bgTone, fTone) < fContrast) {
             fTone = DynamicColor.foregroundTone(bgTone, fContrast)
           }
           if (decreasingContrast) {
-            // If decreasing contrast, adjust color to the "bare minimum"
-            // that satisfies contrast.
+            // 降低对比度时只取满足对比度的最低值
             nTone = DynamicColor.foregroundTone(bgTone, nContrast)
             fTone = DynamicColor.foregroundTone(bgTone, fContrast)
           }
         }
       }
 
-      // If constraint is not satisfied, try another round.
+      // 明度差不满足约束时逐轮调整：先扩 farther，再收 nearer
       if ((fTone - nTone) * expansionDir < delta) {
-        // 2nd round: expand farther to match delta.
         fTone = (nTone + delta * expansionDir).coerceIn(0.0, 100.0)
-        // If constraint is not satisfied, try another round.
         if ((fTone - nTone) * expansionDir < delta) {
-          // 3rd round: contract nearer to match delta.
           nTone = (fTone - delta * expansionDir).coerceIn(0.0, 100.0)
         }
       }
 
-      // Avoids the 50-59 awkward zone.
+      // 避开 50-59 尴尬区
       if (50 <= nTone && nTone < 60) {
-        // If `nearer` is in the awkward zone, move it away, together with
-        // `farther`.
         if (expansionDir > 0) {
           nTone = 60.0
           fTone = max(fTone, nTone + delta * expansionDir)
@@ -968,8 +923,7 @@ open class ColorSpec2021 : ColorSpec {
         }
       } else if (50 <= fTone && fTone < 60) {
         if (stayTogether) {
-          // Fixes both, to avoid two colors on opposite sides of the "awkward
-          // zone".
+          // 两者一起挪出尴尬区
           if (expansionDir > 0) {
             nTone = 60.0
             fTone = max(fTone, nTone + delta * expansionDir)
@@ -978,7 +932,7 @@ open class ColorSpec2021 : ColorSpec {
             fTone = min(fTone, nTone + delta * expansionDir)
           }
         } else {
-          // Not required to stay together; fixes just one.
+          // 只需挪 farther 一个
           if (expansionDir > 0) {
             fTone = 60.0
           } else {
@@ -987,29 +941,26 @@ open class ColorSpec2021 : ColorSpec {
         }
       }
 
-      // Returns `nTone` if this color is `nearer`, otherwise `fTone`.
       return if (amNearer) nTone else fTone
     } else {
-      // Case 2: No contrast pair; just solve for itself.
+      // 情形二：无配对，仅按自身求解
       var answer = color.tone.invoke(scheme)
       val background = color.background?.invoke(scheme)
       val contrastCurve = color.contrastCurve?.invoke(scheme)
       if (background == null || contrastCurve == null) {
-        return answer // No adjustment for colors with no background.
+        return answer // 无背景的颜色不做调整
       }
       val bgTone = background.getTone(scheme)
       val desiredRatio = contrastCurve.get(scheme.contrastLevel)
       if (Contrast.ratioOfTones(bgTone, answer) >= desiredRatio) {
-        // Don't "improve" what's good enough.
       } else {
-        // Rough improvement.
         answer = DynamicColor.foregroundTone(bgTone, desiredRatio)
       }
       if (decreasingContrast) {
         answer = DynamicColor.foregroundTone(bgTone, desiredRatio)
       }
       if (color.isBackground && 50 <= answer && answer < 60) {
-        // Must adjust
+        // 背景色必须避开 50-59 尴尬区
         answer =
           if (Contrast.ratioOfTones(49.0, bgTone) >= desiredRatio) {
             49.0
@@ -1022,7 +973,7 @@ open class ColorSpec2021 : ColorSpec {
         return answer
       }
 
-      // Case 3: Adjust for dual backgrounds.
+      // 情形三：双背景，需同时满足两个背景的对比度
       val bgTone1 = background.getTone(scheme)
       val bgTone2 = secondBackground.getTone(scheme)
       val upper = max(bgTone1, bgTone2)
@@ -1034,15 +985,13 @@ open class ColorSpec2021 : ColorSpec {
         return answer
       }
 
-      // The darkest light tone that satisfies the desired ratio,
-      // or -1 if such ratio cannot be reached.
+      // 满足目标对比度的最暗亮 tone（达不到为 null）
       val lightOption = Contrast.lighter(upper, desiredRatio)
 
-      // The lightest dark tone that satisfies the desired ratio,
-      // or -1 if such ratio cannot be reached.
+      // 满足目标对比度的最亮暗 tone（达不到为 null）
       val darkOption = Contrast.darker(lower, desiredRatio)
 
-      // Tones suitable for the foreground.
+      // 可用作前景的 tone
       val availables = mutableListOf<Double>()
       if (lightOption != null) {
         availables.add(lightOption)
@@ -1066,9 +1015,6 @@ open class ColorSpec2021 : ColorSpec {
     }
   }
 
-  // ////////////////////////////////////////////////////////////////
-  // Scheme Palettes //
-  // ////////////////////////////////////////////////////////////////
   override fun getPrimaryPalette(
     variant: Variant,
     sourceColorHct: Hct,

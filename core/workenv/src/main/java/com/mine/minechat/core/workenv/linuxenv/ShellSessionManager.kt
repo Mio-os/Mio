@@ -5,15 +5,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * 会话管理器（M2-D3 / §3.4 + M3 会话键）：`Map<sessionKey, CommandSession>` + per-key [Mutex]
- * （跨聊天并发同工作区串行；key = `envId:imageId`，改绑容器后旧会话不复用自动重建）
- * + 闲置 TTL 5min **惰性收割**（访问即检，无后台线程）+ 污染处置：杀会话 → **当条转单发** → 下条重建；
- * 连坏 3 次 → 冷却 10min 内直接单发（不再赌会话），冷却届满计数清零重新给会话机会。
- * argv 构建与单发执行都以回调注入（[ShellExecutor] 现场给），本类只管生命周期与降级决策。
- */
+// 会话管理器：per-key Mutex（同工作区串行）+ 闲置 TTL 5min 惰性收割 + 污染处置
+//（杀会话 → 当条转单发 → 下条重建）；连坏 3 次冷却 10min 直接单发。argv/单发执行以回调注入。
 internal class ShellSessionManager(
-    /** 时钟缝（JVM 单测拨表验 TTL/冷却；真机 = 系统钟）。 */
+    // 时钟缝（JVM 单测拨表验 TTL/冷却；真机 = 系统钟）
     private val now: () -> Long = { System.currentTimeMillis() },
 ) {
 
@@ -23,7 +18,7 @@ internal class ShellSessionManager(
     private val strikes = ConcurrentHashMap<String, Int>()
     private val cooldownUntil = ConcurrentHashMap<String, Long>()
 
-    /** 执行一条命令：会话优先、坏则降级；结果 mode 尾注 session|oneshot（§3.4）。 */
+    // 执行一条命令：会话优先、坏则降级；结果 mode 尾注 session|oneshot
     suspend fun execute(
         sessionKey: String,
         command: String,
@@ -70,7 +65,7 @@ internal class ShellSessionManager(
         degrade(sessionKey, command, timeoutMs, oneShot)
     }
 
-    /** 收割全部常驻会话（app 退后台/引擎销毁用；幂等）。 */
+    // 收割全部常驻会话（app 退后台/引擎销毁用；幂等）
     fun shutdown() {
         sessions.values.forEach { runCatching { it.kill() } }
         sessions.clear()
@@ -87,7 +82,7 @@ internal class ShellSessionManager(
         null
     }
 
-    /** 污染降级：计一次连坏（满 3 次进冷却期），当条改单发跑完。 */
+    // 污染降级：计一次连坏（满 3 次进冷却期），当条改单发跑完
     private fun degrade(
         sessionKey: String,
         command: String,

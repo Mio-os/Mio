@@ -13,7 +13,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
-/** 备份 zip 的读写：manifest 必须是第一个 entry，导入侧先校验再消费。 */
+// 备份 zip 读写：manifest 必须是第一个 entry，导入侧先校验再消费
 object BackupZip {
     const val MANIFEST = "manifest.json"
     private const val MAX_MANIFEST_BYTES = 2 * 1024 * 1024
@@ -99,7 +99,7 @@ object BackupZip {
     }
 }
 
-/** 段哈希 = 排序后的 (相对名, 字节数, 内容) 逐条喂 SHA-256；导入侧用同一算法复算。 */
+// 段哈希：排序后的 (相对名, 字节数, 内容) 逐条喂 SHA-256，导入侧同算法复算
 object SectionHasher {
     fun hash(files: List<File>, root: File): String {
         val md = MessageDigest.getInstance("SHA-256")

@@ -5,12 +5,7 @@ import com.mine.minechat.core.domain.repository.LinuxEnvRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/**
- * 工作区详情「容器」动作控制器（M4 · 一个工作区一个容器）：
- * 自 [WorkEnvDetailViewModel] 拆出（守 300 行硬门），语义不变——
- * 点「绑定容器」行 = 开安装弹窗（**预填内置官方链接实体文本**，可改其他链接）→ 确认 = 后台受理
- * （立即返回，离开页面不中断）→ 进度/失败经仓库流回填 UiState。
- */
+// 工作区详情「容器」动作控制器：安装/重装/卸载弹窗与后台受理，进度经仓库流回填 UiState。
 internal class WorkEnvContainerController(
     private val linuxEnvRepo: LinuxEnvRepository,
     private val scope: CoroutineScope,
@@ -18,7 +13,7 @@ internal class WorkEnvContainerController(
     private val update: ((WorkEnvDetailUiState) -> WorkEnvDetailUiState) -> Unit,
 ) {
 
-    /** 首次点击（未创建）= 打开「安装容器」弹窗，预填官方链接（可改其他链接）。 */
+    // 首次点击 = 打开「安装容器」弹窗，预填官方链接（可改）。
     fun onInstallClick() {
         if (state().containerBusy) return
         update {
@@ -35,10 +30,7 @@ internal class WorkEnvContainerController(
         update { it.copy(installUrl = url) }
     }
 
-    /**
-     * 确认安装：后台受理即返回，进度走状态流。
-     * 任何前置不满足都必须回**可读错误**——绝不允许静默 return（那在 UI 上就是「点了没反应」）。
-     */
+    // 确认安装：后台受理即返回，进度走状态流；前置不满足回可读错误。
     fun onInstallConfirm() {
         val current = state()
         val envId = current.envId
@@ -60,7 +52,7 @@ internal class WorkEnvContainerController(
         update { it.copy(showInstallDialog = false, containerBusy = true, containerError = null) }
         scope.launch {
             if (isReinstall) {
-                // 重装走阻塞式（新树换位成功才删旧树，语义同 install），包在后台协程内不阻塞 UI
+                // 重装走阻塞式（新树换位成功才删旧树），在后台协程内不阻塞 UI
                 linuxEnvRepo.reinstall(envId, url)
             } else {
                 linuxEnvRepo.startInstall(envId, url)
@@ -69,10 +61,7 @@ internal class WorkEnvContainerController(
         }
     }
 
-    /**
-     * 已有容器时**长按** = 打开「重装容器」弹窗（同一套下载界面，仅标题变）；
-     * 链接可改，点「开始下载」即按该链接重装。
-     */
+    // 已有容器时长按 = 打开「重装容器」弹窗（同一套下载界面）。
     fun onReinstallClick() {
         val current = state()
         if (current.containerBusy) return
@@ -86,7 +75,7 @@ internal class WorkEnvContainerController(
         }
     }
 
-    /** 卸载本区容器（文件面零影响）。 */
+    // 卸载本区容器（文件面零影响）。
     fun onUninstallContainer() {
         val envId = state().envId
         if (envId.isEmpty() || state().containerBusy) return

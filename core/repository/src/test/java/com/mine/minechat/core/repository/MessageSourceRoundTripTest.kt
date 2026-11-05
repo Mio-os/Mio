@@ -6,13 +6,10 @@ import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-/**
- * `message.source` 往返契约（2026-11-04 DSH MessageSource 对齐）：appendUser 的 source 原样落列、
- * 读侧原样回；**null（v48 之前的旧行 / 默认用户输入）回落 [MessageSource.USER]**——历史行语义不变。
- */
+// message.source 往返契约：appendUser 的 source 原样落列读回；null（旧行/默认用户输入）回落 USER
 class MessageSourceRoundTripTest {
 
-    /** 事务直通（同 MessageWriteGuardTest 先例：生产走 RoomTransactionRunner）。 */
+    // 事务直通（生产走 RoomTransactionRunner）
     private class DirectTransaction : TransactionRunner {
         override suspend fun <R> run(block: suspend () -> R): R = block()
     }

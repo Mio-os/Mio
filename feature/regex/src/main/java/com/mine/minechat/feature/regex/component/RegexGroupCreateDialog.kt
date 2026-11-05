@@ -14,14 +14,7 @@ import com.mine.minechat.feature.regex.R
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 
-/**
- * 添加正则组弹窗宿主：名称草稿 + 多选导入文件选择器（OpenMultipleDocuments → 逐文件
- * 解析 JsonElement，成功列表 + 失败文件数一并回调；单文件解析失败不中断其余——与
- * RegexCreateDialogHost 同款交互，仅单选改多选）。弹窗随 [visible] 进出组合，
- * 关闭即丢弃名称草稿（Screen 只持布尔）。
- * 弹窗本体 = 公共 CreateImportDialog；
- * 名称可留空（VM 回落「新正则组」）；导入时全部选中文件的脚本进同一个新组。
- */
+// 添加正则组弹窗宿主：名称草稿 + 多选导入文件选择器；导入的脚本进同一个新组
 @Composable
 internal fun RegexGroupCreateDialogHost(
     visible: Boolean,

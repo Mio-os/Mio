@@ -6,7 +6,7 @@ import androidx.room.Upsert
 import com.mine.minechat.core.memory.entity.MemoryFileEntity
 import kotlinx.coroutines.flow.Flow
 
-/** 记忆文件 DAO（三级同构文件库：四元组主键 scope+category+name）。 */
+// 记忆文件 DAO（三级同构文件库：四元组主键 scope+category+name）。
 @Dao
 interface MemoryFileDao {
 
@@ -34,7 +34,7 @@ interface MemoryFileDao {
     @Query("DELETE FROM memory_file WHERE scope_type = :scopeType AND scope_id = :scopeId")
     suspend fun deleteByScope(scopeType: String, scopeId: String)
 
-    /** 常驻开关 + 池内顺序一次写（只改两列，不碰 content / updated_at）。 */
+    // 常驻开关 + 池内顺序一次写（只改两列，不碰 content / updated_at）。
     @Query(
         "UPDATE memory_file SET pinned = :pinned, sort_order = :sortOrder " +
             "WHERE scope_type = :scopeType AND scope_id = :scopeId AND category = :category AND name = :name",
@@ -48,14 +48,14 @@ interface MemoryFileDao {
         sortOrder: Int,
     )
 
-    /** 池内注入顺序（拖拽结束一次性写回；只改 sort_order）。 */
+    // 池内注入顺序（拖拽结束一次性写回；只改 sort_order）。
     @Query(
         "UPDATE memory_file SET sort_order = :sortOrder WHERE scope_type = :scopeType AND scope_id = :scopeId " +
             "AND category = :category AND name = :name",
     )
     suspend fun setSortOrder(scopeType: String, scopeId: String, category: String, name: String, sortOrder: Int)
 
-    /** 池装配用：该级该栏的常驻文件，按 sort_order 升序（同值按 name 兜底稳定）。 */
+    // 池装配用：该级该栏的常驻文件，按 sort_order 升序（同值按 name 兜底稳定）。
     @Query(
         "SELECT * FROM memory_file WHERE scope_type = :scopeType AND scope_id = :scopeId " +
             "AND category = :category AND pinned = 1 ORDER BY sort_order, name",

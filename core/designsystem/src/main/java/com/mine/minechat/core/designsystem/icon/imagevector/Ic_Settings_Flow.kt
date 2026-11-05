@@ -40,7 +40,7 @@ internal val Ic_Settings_Flow: ImageVector by lazy {
     }.build()
 }
 
-/** 圆角方（角半径 1.4，四角 quadTo；Ic_Settings_Voice 同款「path DSL 自绘」先例）。 */
+// 圆角方（角半径 1.4，四角 quadTo）
 private fun PathBuilder.roundedRect(left: Float, top: Float, right: Float, bottom: Float, radius: Float = 1.4f) {
     moveTo(left + radius, top)
     lineTo(right - radius, top)

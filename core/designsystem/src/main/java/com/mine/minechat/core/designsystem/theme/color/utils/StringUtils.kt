@@ -15,13 +15,9 @@
  */
 package com.mine.minechat.core.designsystem.theme.color.utils
 
-/** Utility methods for string representations of colors. */
+// 颜色的字符串表示工具
 internal object StringUtils {
-  /**
-   * Hex string representing color, ex. #ff0000 for red.
-   *
-   * @param argb ARGB representation of a color.
-   */
+  // ARGB → 十六进制字符串（如红色 #ff0000）
   fun hexFromArgb(argb: Int): String {
     val red = ColorUtils.redFromArgb(argb)
     val blue = ColorUtils.blueFromArgb(argb)

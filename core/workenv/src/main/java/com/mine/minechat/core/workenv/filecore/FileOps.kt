@@ -7,18 +7,11 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
-/**
- * 文件面操作原语（L0 纯 Kotlin 沙箱的执行体）：list / read / write / delete / move / import / stats。
- *
- * 契约：
- * - 一切路径先过 [PathGuard]（root = 工作区 `files/` 子树，天然把 meta.json 挡在外面，方案 D8）；
- * - 失败一律抛 [WorkEnvFileException]（消息即可读中文），**绝不返回半成品状态**：
- *   写 = 临时文件 + 原子替换（中途失败目标原样）；
- * - 限额唯一来源 = [WorkEnvLimits]。
- */
+// 文件面操作原语：list / read / write / delete / move / import / stats。
+// 一切路径先过 PathGuard；失败一律抛可读异常，绝不返回半成品状态（写 = 临时文件 + 原子替换）。
 object FileOps {
 
-    /** 列目录：目录优先 + 名称序，[WorkEnvLimits.LIST_MAX_ENTRIES] 截断；relPath 空 = 根。 */
+    // 列目录：目录优先 + 名称序，上限截断；relPath 空 = 根
     fun list(root: File, relPath: String): List<WorkEnvFileEntry> {
         val dir = resolveOrThrow(root, relPath)
         if (!dir.exists()) throw WorkEnvFileException("路径不存在: $relPath")
@@ -30,7 +23,7 @@ object FileOps {
             .map { toEntry(root, it) }
     }
 
-    /** 读文本：超 [maxBytes] 头部截断（truncated=true，totalBytes 报全量）。 */
+    // 读文本：超 maxBytes 头部截断（truncated=true，totalBytes 报全量）
     fun readText(root: File, relPath: String, maxBytes: Int = WorkEnvLimits.READ_MAX_BYTES): WorkEnvFileText {
         val file = resolveOrThrow(root, relPath)
         if (!file.exists()) throw WorkEnvFileException("文件不存在: $relPath")
@@ -43,7 +36,7 @@ object FileOps {
         return WorkEnvFileText(text = String(head, Charsets.UTF_8), truncated = true, totalBytes = total)
     }
 
-    /** 写文本：自动建父目录；超 [WorkEnvLimits.WRITE_MAX_BYTES] 拒绝；临时文件 + 原子替换。 */
+    // 写文本：自动建父目录；超上限拒绝；临时文件 + 原子替换
     fun write(root: File, relPath: String, content: String) {
         val bytes = content.toByteArray(Charsets.UTF_8)
         if (bytes.size > WorkEnvLimits.WRITE_MAX_BYTES) {
@@ -64,7 +57,7 @@ object FileOps {
         }
     }
 
-    /** 删文件或目录（递归）；返回删除条目数（目录 = 其下文件+子目录+自身）；拒绝删根。 */
+    // 删文件或目录（递归）；返回删除条目数；拒绝删根
     fun delete(root: File, relPath: String): Int {
         val target = resolveOrThrow(root, relPath)
         if (target.canonicalFile == root.canonicalFile) throw WorkEnvFileException("不能删除工作区根目录")
@@ -78,7 +71,7 @@ object FileOps {
         }
     }
 
-    /** 移动/重命名：目标已存在拒绝（防误覆盖）；自动建目标父目录；拒绝搬动根本身。 */
+    // 移动/重命名：目标已存在拒绝（防误覆盖）；自动建目标父目录；拒绝搬动根本身
     fun move(root: File, source: String, destination: String) {
         val src = resolveOrThrow(root, source)
         val dst = resolveOrThrow(root, destination)
@@ -111,10 +104,7 @@ object FileOps {
         }
     }
 
-    /**
-     * 用户侧导入落位（SAF 字节 → 工作区内新文件）：名称消毒取 basename、同名自动 ` (n)` 后缀、
-     * 超 [WorkEnvLimits.IMPORT_MAX_BYTES] 拒绝。返回实际落位的相对路径。
-     */
+    // 用户侧导入落位（SAF 字节 → 工作区内新文件）：名称消毒取 basename、同名自动后缀、超限拒绝
     fun importBytes(root: File, relDir: String, name: String, bytes: ByteArray): String {
         val safeName = File(name).name.trim()
         if (safeName.isEmpty() || safeName == "." || safeName == "..") {
@@ -133,7 +123,7 @@ object FileOps {
         return PathGuard.relativeTo(root, target)
     }
 
-    /** 体量快照：递归实算文件数与字节和（目录不计入 fileCount）。 */
+    // 体量快照：递归实算文件数与字节和（目录不计入 fileCount）
     fun stats(root: File): WorkEnvStats {
         if (!root.isDirectory) return WorkEnvStats(0, 0L)
         var count = 0
@@ -146,7 +136,7 @@ object FileOps {
 
     // ---- 内部 ----
 
-    /** 相对路径 → 根内文件；空串 = 根本身；非法/越界抛可读异常。 */
+    // 相对路径 → 根内文件；空串 = 根本身；非法/越界抛可读异常
     fun resolveOrThrow(root: File, relPath: String): File {
         val normalized = relPath.trim().replace('\\', '/')
         if (normalized.isEmpty() || normalized == ".") return root.canonicalFile

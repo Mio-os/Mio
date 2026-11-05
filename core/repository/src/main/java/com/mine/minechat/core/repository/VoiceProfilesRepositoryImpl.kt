@@ -25,26 +25,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.util.UUID
 
-/**
- * 语音配置仓库（M5）：**存储 = provider + model**，不再是 DataStore JSON。
- *
- * ## 一行语音配置 = 一个 provider（连接+密钥）+ 一个 model（TTS/ASR 能力）
- *
- * - `VoiceProfile.id` 直接作 `model.id`（稳定）；
- * - `provider` 按 `(baseUrl, apiKey)` 复用：同一服务下配多条音色/模型只存一份 key；
- * - 语音专属字段（protocol/path/voice/format/maxChars）落 `model.capability_config` JSON；
- * - **密钥只住 `provider.api_key`**（Keystore 加密），`capability_config` 里绝不出现 key。
- *
- * ## 读
- *
- * `combine(provider, model)` 现拼 `VoiceProfile` DTO，网络层（TtsRepository/AsrRepository）
- * 与 UI 的入参形状零变化。
- *
- * ## 写（整体覆盖）
- *
- * 先按连接匹配/新建 provider，再 upsert model；随后删掉本表里不再出现的 TTS/ASR model，
- * 最后清掉「没有任何 model 的旧 provider」（被聊天下挂着的 provider 自然保留）。
- */
+// 语音配置仓库：存储 = provider + model；一行配置 = 一个 provider（连接+密钥，按 baseUrl+key 复用）
+// + 一个 model（TTS/ASR），语音专属字段落 capability_config JSON，密钥只住 provider.api_key；
+// save 整体覆盖：匹配/新建 provider → upsert model → 删不再出现的 model → 清无主语音 provider
 class VoiceProfilesRepositoryImpl(
     private val providerDao: ProviderDao,
     private val modelDao: ModelDao,
@@ -60,7 +43,7 @@ class VoiceProfilesRepositoryImpl(
                 .filter { it.type == ModelType.TTS.name || it.type == ModelType.ASR.name }
                 .mapNotNull { model ->
                     val provider = byId[model.providerId] ?: return@mapNotNull null
-                    // 只认语音专用渠道：MODEL 提供商下即使混进 TTS/ASR 行也不归语音页（防御）
+                    // 只认语音专用渠道（MODEL 提供商下的 TTS/ASR 行不归语音页）
                     if (provider.kind != ProviderKind.VOICE.name) return@mapNotNull null
                     model.toVoiceProfile(provider) to (order[model.providerId] ?: Int.MAX_VALUE)
                 }
@@ -103,7 +86,7 @@ class VoiceProfilesRepositoryImpl(
             existing.filterNot { it.id in writtenModelIds }.forEach { modelDao.deleteById(it.id) }
             (oldProviderIds + existing.map { it.providerId }).distinct().forEach { providerId ->
                 val provider = providerDao.getById(providerId)
-                // 只回收语音渠道：MODEL 提供商即便当下没有模型也不归语音页处置
+                // 只回收语音渠道：MODEL 提供商即便没有模型也不归语音页处置
                 if (provider != null && provider.kind == ProviderKind.VOICE.name &&
                     modelDao.countByProvider(providerId) == 0
                 ) {
@@ -113,10 +96,7 @@ class VoiceProfilesRepositoryImpl(
         }
     }
 
-    /**
-     * 连接匹配：同协议族（语音恒 OpenAI 兼容）+ 同 baseUrl + 同明文 key。
-     * 密文每次随机 IV 不可直接比，故先解密；空 key（自建不鉴权）按空串匹配。
-     */
+    // 连接匹配：同协议族 + 同 baseUrl + 同明文 key（密文随机 IV 不可比，先解密；空 key 按空串匹配）
     private fun ProviderEntity.matches(profile: VoiceProfile): Boolean =
         kind == ProviderKind.VOICE.name &&
             type == ProviderType.OpenAI.name &&
@@ -135,7 +115,7 @@ class VoiceProfilesRepositoryImpl(
             path = config.path,
             model = wireId,
             voice = config.voice,
-            // 格式空值回落按协议默认（OpenAI 兼容 mp3 / MiMo wav）而非全局常量——MiMo 不吃 mp3
+            // 格式空值回落协议默认（MiMo 不吃 mp3）
             format = config.format.ifBlank { config.protocolOrDefault().defaultTtsFormat },
             maxCharsPerSegment = config.maxCharsPerSegment
                 .takeIf { it > 0 } ?: VoiceProfile.DEFAULT_MAX_CHARS_PER_SEGMENT,
@@ -155,7 +135,7 @@ class VoiceProfilesRepositoryImpl(
         contextTokens = 0,
         thinkingConfig = "",
         capabilityConfig = encodeCapability(this),
-        // 启用中标志落本列（「该方向正在使用哪一条」），不进 capability_config JSON
+        // 启用中标志落本列，不进 capability_config JSON
         enabled = enabled,
     )
 
@@ -181,7 +161,7 @@ class VoiceProfilesRepositoryImpl(
         )
     }
 
-    /** 落 capability_config 的形状；以后 IMAGE/VIDEO 另开 DTO，不扩宽本表。 */
+    // 落 capability_config 的形状；以后 IMAGE/VIDEO 另开 DTO
     private data class VoiceCapability(
         val protocol: String = VoiceProtocol.DEFAULT.name,
         val path: String = "",
@@ -189,7 +169,7 @@ class VoiceProfilesRepositoryImpl(
         val format: String = "",
         val maxCharsPerSegment: Int = VoiceProfile.DEFAULT_MAX_CHARS_PER_SEGMENT,
     ) {
-        /** 坏枚举值回落默认协议。 */
+        // 坏枚举值回落默认协议
         fun protocolOrDefault(): VoiceProtocol =
             runCatching { VoiceProtocol.valueOf(protocol) }.getOrDefault(VoiceProtocol.DEFAULT)
     }

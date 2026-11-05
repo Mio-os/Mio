@@ -18,13 +18,10 @@ import kotlinx.serialization.json.put
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
-/** `"finish_reason":"…"`（非 null）出现即本轮语义结束：`"finish_reason":null` 与正文里转义的同名字样（`\"finish_reason\":`，反斜杠挡在冒号前）都不命中。 */
+// "finish_reason":"…"（非 null）出现即本轮语义结束；null 与正文转义字样不命中
 private val FinishReasonPattern = Regex("\"finish_reason\"\\s*:\\s*\"")
 
-/**
- * OpenAI / DeepSeek 及一切 OpenAI 兼容网关：POST {base}{path}（SSE，`[DONE]` 结束哨兵在主干处理）。
- * 增量正文 choices[0].delta.content、思考 reasoning_content/reasoning。
- */
+// OpenAI / DeepSeek 及一切 OpenAI 兼容网关：POST {base}{path}（SSE，[DONE] 哨兵在主干处理）
 internal object OpenAiStreamFormat : ChatStreamFormat {
 
     override fun buildRequest(request: ChatStreamRequest): Request = Request.Builder()
@@ -65,8 +62,7 @@ internal object OpenAiStreamFormat : ChatStreamFormat {
                             put("content", message.texts.joinToString("\n"))
                         }
                         message.toolCalls.isNotEmpty() -> {
-                            // 同轮正文随工具调用一起回传（原先只发 tool_calls、正文被静默丢弃 = 丢信息；
-                            // OpenAI 允许 content 与 tool_calls 并存）
+                            // 同轮正文随工具调用一起回传（content 与 tool_calls 可并存）
                             if (message.texts.isNotEmpty()) put("content", message.texts.joinToString("\n"))
                             put("tool_calls", buildJsonArray {
                                 message.toolCalls.forEach { tc ->
@@ -105,14 +101,7 @@ internal object OpenAiStreamFormat : ChatStreamFormat {
         })
     }.deepMerge(request.extraBody?.withoutReservedKeys()).toString()
 
-    /**
-     * `choices[0].delta.tool_calls[]` 按 index 分片归并 id/name/arguments。
-     * 兼容非标准网关（vLLM 旧版 / 中转）：
-     *  - name 可能像 arguments 一样分片流式 → 首片赋值、后续追加（不整体覆盖）；
-     *  - 后续分片携带 `name: null` / `""` → 跳过，不冲掉已收到的有效名；
-     *  - name 可能不在 `function` 包装内（顶层 `tool_calls[].name`）→ 兜底读取；
-     *  - 后续分片可能缺 `index`（依赖顺序到达）→ 仅当 chunk 单条且 accumulator 单槽时归并到该槽。
-     */
+    // choices[0].delta.tool_calls[] 按 index 分片归并；兼容非标准网关（name 可分片/可顶层/分片可缺 index）
     override fun accumulateToolCalls(payload: String, acc: MutableMap<Int, ToolCallAcc>) {
         val obj = runCatching { streamJson.parseToJsonElement(payload) }.getOrNull()?.jsonObjectOrNull ?: return
         val calls = obj["choices"]?.jsonArrayOrNull?.firstOrNull()?.jsonObjectOrNull
@@ -135,7 +124,7 @@ internal object OpenAiStreamFormat : ChatStreamFormat {
         }
     }
 
-    /** choices[0].delta.{content, reasoning_content/reasoning}。 */
+    // choices[0].delta.{content, reasoning_content/reasoning}
     override fun parseDelta(payload: String): List<ChatStreamEvent> {
         val obj = runCatching { streamJson.parseToJsonElement(payload) }.getOrNull()?.jsonObjectOrNull ?: return emptyList()
         val delta = obj["choices"]?.jsonArrayOrNull?.firstOrNull()?.jsonObjectOrNull?.get("delta")?.jsonObjectOrNull
@@ -149,7 +138,7 @@ internal object OpenAiStreamFormat : ChatStreamFormat {
         }
     }
 
-    /** usage 直接在 chunk 顶层（stream_options.include_usage 开启后出现在流尾）。 */
+    // usage 直接在 chunk 顶层（include_usage 开启后出现在流尾）
     override fun parseUsage(payload: String): TokenUsage? {
         val obj = runCatching { streamJson.parseToJsonElement(payload) }.getOrNull()?.jsonObjectOrNull ?: return null
         val u = obj["usage"]?.jsonObjectOrNull ?: return null
@@ -160,9 +149,6 @@ internal object OpenAiStreamFormat : ChatStreamFormat {
         )
     }
 
-    /**
-     * `choices[].finish_reason` 非空 = 本轮语义结束（主干据此区分「正常收尾」与「半路 EOF」）。
-     * 用字符串匹配而不再多解析一次 JSON：本方法每 chunk 调用一次，而 parseUsage/accumulateToolCalls/parseDelta 已各解析一次。
-     */
+    // choices[].finish_reason 非空 = 本轮语义结束（字符串匹配，避免多一次 JSON 解析）
     override fun marksStreamEnd(payload: String): Boolean = FinishReasonPattern.containsMatchIn(payload)
 }

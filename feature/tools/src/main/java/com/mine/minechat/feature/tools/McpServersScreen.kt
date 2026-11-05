@@ -35,13 +35,8 @@ import com.mine.minechat.feature.tools.component.McpStatusIcon
 import org.koin.androidx.compose.koinViewModel
 import java.util.UUID
 
-/**
- * MCP 服务器管理：公共 EntityCard 一级列表（对齐提供商/助手/预设形态收编，
- * 原 CardGroup + 行内开关退役）+ 右上「添加」+ 行尾三点弹层（删除动作，公共
- * EntityActionSheet + ConfirmDeleteDialog）；启用开关收进详情页（拨动即落库）；
- * 行首两态图标逻辑不变：**实心 = 启用且已连接，描边 = 其余（未启用/未连上/探测中）**。
- * 仅支持 SSE / Streamable HTTP 两种传输，不做本地 STDIO。
- */
+// MCP 服务器管理页：EntityCard 一级列表 + 右上「添加」+ 行尾三点弹层删除。
+// 行首两态图标：实心 = 启用且已连接，描边 = 其余。仅支持 SSE / Streamable HTTP，不做本地 STDIO。
 @Composable
 fun McpServersScreen(
     viewModel: McpServersViewModel = koinViewModel(),
@@ -76,7 +71,7 @@ fun McpServersScreen(
         )
     }
 
-    // 三点动作弹层：取列表实时项（防捕获的旧快照失效，ProviderMenuSheet 同款口径）
+    // 三点动作弹层：取列表实时项（防捕获的旧快照失效）
     menuFor?.let { target ->
         val server = servers.firstOrNull { it.id == target.id } ?: target
         EntityActionSheet(
@@ -96,7 +91,7 @@ fun McpServersScreen(
         )
     }
 
-    // 删除确认（原详情页表单内删除入口收编至此，公共 ConfirmDeleteDialog）
+    // 删除确认
     deleteTarget?.let { server ->
         ConfirmDeleteDialog(
             title = stringResource(R.string.tools_mcp_delete),
@@ -119,16 +114,14 @@ internal fun McpServersContent(
     onAddClick: () -> Unit,
     onServerClick: (String) -> Unit,
     onMoreClick: (McpServer) -> Unit,
-    /** true = 嵌入页签（不套 SettingsPage 骨架，只出列表体）。 */
+    // true = 嵌入页签（不套 SettingsPage 骨架，只出列表体）。
     embedded: Boolean = false,
 ) {
     if (embedded) {
         McpServersBody(servers, connectionStates, toolCounts, onAddClick, onServerClick, onMoreClick)
         return
     }
-    // 「添加」在顶栏右上角（同提供商列表页 +）；空态走 EmptyStateHint 双轴居中
-    // 空态统一批保留）。contentScrollable 恒 false：非空 = LazyColumn 自持滚动（同提供商
-    // Reorderable 模式），空 = 骨架高度有界让空态撑满居中
+    // 「添加」在顶栏右上角；contentScrollable 恒 false：非空 = LazyColumn 自持滚动，空 = 空态撑满居中
     SettingsPage(
         title = stringResource(R.string.tools_mcp_title),
         onBack = onBack,
@@ -146,7 +139,7 @@ internal fun McpServersContent(
     }
 }
 
-/** MCP 列表体（无骨架，供独立页与「工具集合」页签共用）。 */
+// MCP 列表体（无骨架，供独立页与「工具集合」页签共用）。
 @Composable
 internal fun McpServersBody(
     servers: List<McpServer>,
@@ -168,7 +161,7 @@ internal fun McpServersBody(
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {
             items(servers, key = { it.id }) { server ->
-                // 实心 = 启用且已连接；描边 = 未启用（即使连上）或启用未连上（逻辑不变）
+                // 实心 = 启用且已连接；描边 = 未启用（即使连上）或启用未连上
                 val connected =
                     server.enabled && connectionStates[server.id] == McpConnectionState.Connected
                 EntityCard(
@@ -183,8 +176,7 @@ internal fun McpServersBody(
     }
 }
 
-/** 行副标题（对齐提供商「格式名 · 已禁用」口径）：启用且有工具数 = 「格式 · N个工具」；
- *  未启用 = 「格式 · 已禁用」；启用未连上/探测中 = 只显示格式。 */
+// 行副标题：未启用 = 「格式 · 已禁用」；启用且有工具数 = 「格式 · N个工具」；探测中 = 只显示格式。
 @Composable
 private fun mcpSubtitle(server: McpServer, toolCounts: Map<String, Int>): String {
     if (!server.enabled) {

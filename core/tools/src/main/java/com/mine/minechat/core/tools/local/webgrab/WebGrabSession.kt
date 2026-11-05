@@ -7,19 +7,9 @@ import com.mine.minechat.core.model.log.MineLog
 import kotlinx.coroutines.CancellableContinuation
 import kotlin.coroutines.resume
 
-/**
- * 单次抓取的状态机（**全在主线程推进**，由 [WebGrabEngine] 的 Handler 串行派发）。
- *
- * 生命周期：`start()` → 建 WebView → loadUrl → `onPageFinished` → 轮询判稳 →
- * 注入脚本 → 分块读回 → `finishOk` / `finishFail` → 销毁。
- *
- * **反爬三件**（真机实证「自带浏览器能开、只有本工具 429」之后补的）：
- *  1. UA 取系统真实值（[WebGrabViewFactory]）——伪造版本号与 `Sec-CH-UA` 矛盾；
- *  2. 主文档带 `Accept-Language` 与 `Referer`（[WebGrabHeaders.headersFor]）；
- *  3. 首次被拒（429/403/503）先访站点根预热、再取目标页（[WebGrabRetryPolicy]）。
- *
- * 终态唯一：`finished` 一旦置位，所有迟到回调（超时、页面事件、JS 回执、取消）一律丢弃。
- */
+// 单次抓取的状态机（全在主线程推进）：start → 建 WebView → loadUrl → 判稳 → 注入脚本 → 分块读回 → 收尾销毁。
+// 反爬三件：真实 UA、Referer/Accept-Language、被拒先预热站点根再重试（WebGrabRetryPolicy）。
+// 终态唯一：finished 置位后所有迟到回调一律丢弃。
 internal class WebGrabSession(
     private val appContext: Context,
     private val main: Handler,
@@ -32,11 +22,11 @@ internal class WebGrabSession(
     private var webView: WebView? = null
     private var finished = false
 
-    /** 上一轮读到的正文长度（判稳：连续两次不变即认为渲染完成）。 */
+    // 上一轮读到的正文长度（判稳：连续两次不变即认为渲染完成）。
     private var lastLen = -1
     private var pollRounds = 0
 
-    /** 主文档 HTTP 状态与预热重试决策（429/403/503 才重试，且只一次）。 */
+    // 主文档 HTTP 状态与预热重试决策（429/403/503 才重试，且只一次）。
     private val retry = WebGrabRetryPolicy(url)
 
     private val loadTimeout = Runnable {
@@ -63,13 +53,11 @@ internal class WebGrabSession(
         }
     }
 
-    // ════════════════════════════════════════════
-    //  WebView 事件（经 WebGrabViewFactory.Events 回调）
-    // ════════════════════════════════════════════
+    // WebView 事件（经 WebGrabViewFactory.Events 回调）
 
     override fun onPageFinished(view: WebView) {
         if (finished || view !== webView) return
-        // 预热页加载完：复位状态重新取目标页（cookie 罐里已有站点下发的反爬 cookie）
+        // 预热页加载完：复位状态重新取目标页（cookie 罐里已有反爬 cookie）
         if (retry.warmingUp) {
             retry.onWarmUpFinished()
             pollRounds = 0
@@ -103,14 +91,10 @@ internal class WebGrabSession(
         finishFail(if (crashed) "网页渲染进程崩溃（页面过于复杂或内存不足）" else "网页渲染进程被系统回收")
     }
 
-    // ════════════════════════════════════════════
-    //  抓取流程
-    // ════════════════════════════════════════════
+    // 抓取流程
 
-    /**
-     * 被站点拒绝时按 [WebGrabRetryPolicy] 处置：预热重试一次，或如实报拒绝。
-     * @return true = 已接管（重试已发起或已失败），调用方不得继续抓取。
-     */
+    // 被站点拒绝时按 WebGrabRetryPolicy 处置：预热重试一次，或如实报拒绝。
+    // 返回 true = 已接管，调用方不得继续抓取。
     private fun rejectIfBlocked(): Boolean {
         val action = retry.decide()
         when (action) {
@@ -129,11 +113,7 @@ internal class WebGrabSession(
         return true
     }
 
-    /**
-     * 渲染稳定等待：每 [WebGrabEngine.POLL_INTERVAL_MS] 问一次正文长度，
-     * 连续两次读数相同且 >0 ⇒ 认为页面的 JS 已把内容铺完，开始抓取。
-     * 静态页一上来就稳定 ⇒ 直接走，不白等。到顶轮数无论稳不稳都开抓。
-     */
+    // 渲染稳定等待：轮询正文长度，连续两次读数相同且 >0 即开抓；到顶轮数无论稳不稳都开抓。
     private fun awaitSettled(view: WebView) {
         if (finished) return
         if (pollRounds >= WebGrabEngine.MAX_POLL_ROUNDS) {
@@ -153,7 +133,7 @@ internal class WebGrabSession(
         }
     }
 
-    /** 注入抓取脚本 → 问长度 → 分块读回 → 收尾。 */
+    // 注入抓取脚本 → 问长度 → 分块读回 → 收尾。
     private fun beginGrab(view: WebView) {
         if (finished) return
         val script = try {
@@ -178,7 +158,7 @@ internal class WebGrabSession(
         }
     }
 
-    /** 分块读回：单块 [WebGrabEngine.CHUNK_CHARS]，避免一次 JNI/JSON 传几 MB 字符串。 */
+    // 分块读回：单块 WebGrabEngine.CHUNK_CHARS，避免一次 JNI/JSON 传几 MB 字符串。
     private fun readChunk(view: WebView, offset: Int, total: Int, truncated: Boolean, sb: StringBuilder) {
         if (finished) return
         val n = minOf(WebGrabEngine.CHUNK_CHARS, total - offset)
@@ -200,7 +180,7 @@ internal class WebGrabSession(
         }
     }
 
-    /** 取消（用户点停止 / 外层协程取消）：立刻销毁实例，不留悬空渲染进程。 */
+    // 取消（用户点停止 / 外层协程取消）：立刻销毁实例，不留悬空渲染进程。
     fun abort() {
         if (finished) return
         finished = true

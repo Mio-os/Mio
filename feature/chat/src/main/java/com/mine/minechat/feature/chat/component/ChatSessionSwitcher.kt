@@ -20,32 +20,16 @@ import com.mine.minechat.feature.chat.message.MessageList
 import com.mine.minechat.feature.chat.message.SavedScrollStore
 import com.mine.minechat.feature.chat.message.SessionLoadingSkeleton
 
-// —— 会话切换转场时长——
-// 旧内容淡出 200ms（Short~Medium 之间；原 30ms 连 Short1 都不到 = 「瞬灭」突兀感的定量根源）
+// 会话切换转场时长：旧内容淡出 / 新槽淡入 / 骨架→真内容浮现
 private const val sessionSwitchFadeOutMillis = 200
-// 新槽淡入 250ms（Medium1；原 140ms 属 Short 档，对整页内容偏短）
 private const val sessionSwitchFadeInMillis = 250
-// 骨架 → 真内容浮现（Medium2；只发生在无缓存首切的内容到达帧，「砸入」摊平成「浮现」）
 private const val sessionContentRevealMillis = 300
 
-/**
- * 转场快照缓存容量：AnimatedContent 同时**最多 2 槽**（新 + 退出中的旧），
- * 4 = 2 槽 + 连点余量。只持引用（真正的内存大户是 ChatSessionManager 的 messages/versions，
- * 那边已由 `LruMap(8)` 加帽）⇒ 本帽是**卫生级**，防连点几十次时表无限增长，不当性能修复宣传。
- */
+// 转场快照缓存容量：AnimatedContent 最多 2 槽（新 + 退出中的旧），4 = 2 槽 + 连点余量
 internal const val contentCacheMax = 4
 
-/**
- * 会话切换 = **覆盖淡入**：旧内容 200ms 渐隐让位、新槽 250ms 淡入盖住（原 30/140 的「快速让位」
- * 按用户裁定调柔，方案 A）；旧槽渲染 [contentCache] 的旧会话快照、新槽渲染新会话，
- * 避免读全局 messages 导致的残留/闪烁。
- *
- * **无缓存首切的两段式**：占位为空 + `sessionLoading`
- * ⇒ 新槽先进 [SessionLoadingSkeleton]（形状骨架，占位已在）；DB 时间线读回后同帧翻转，
- * [Crossfade] 300ms 把骨架淡出、真消息浮现（治「内容迟到 + 动画窗口已关 = 瞬间砸入」）。
- * 命中缓存的切回**永不进骨架**（感知交付定调 ui-rules §3.9 两环分工：渐进管首次、缓存管回滚）。
- * ④ B批拆包自 [ChatScaffoldContent]；再拆独立文件（原文件撞 300 行硬门）。
- */
+// 会话切换 = 覆盖淡入（旧槽渲染 contentCache 旧会话快照，避免读全局 messages 导致残留/闪烁）；
+// 无缓存首切先进 SessionLoadingSkeleton，DB 读回后 Crossfade 把骨架淡出、真消息浮现
 @Composable
 internal fun ChatSessionSwitcher(
     uiState: ChatUiState,
@@ -71,7 +55,7 @@ internal fun ChatSessionSwitcher(
         label = "session-switch",
     ) { sid ->
         val cached = contentCache[sid.orEmpty()] ?: CachedContent(uiState.messages, uiState.versions)
-        // 骨架门：非新聊天 + 本槽仍是当前会话（旧槽不吃新会话的装载态，同 generating 闸）+ 装载中 + 占位无内容
+        // 骨架门：非新聊天 + 本槽仍是当前会话 + 装载中 + 占位无内容
         val showSkeleton = sid != null && sid == uiState.sessionId &&
             uiState.sessionLoading && cached.messages.isEmpty()
         Crossfade(
@@ -86,9 +70,9 @@ internal fun ChatSessionSwitcher(
                     messages = cached.messages,
                     generating = if (sid == uiState.sessionId) uiState.generating else false,
                     awaitingFirstToken = if (sid == uiState.sessionId) uiState.awaitingFirstToken else false,
-                    // 轮间等待转圈同款会话闸：旧槽（淡出中）不吃当前会话的轮间态
+                    // 轮间等待转圈同款会话闸：旧槽不吃当前会话的轮间态
                     awaitingRound = if (sid == uiState.sessionId) uiState.awaitingRound else false,
-                    // #65 M2 节点进度同款会话闸
+                    // 节点进度同款会话闸
                     flowNode = if (sid == uiState.sessionId) uiState.flowNode else null,
                     versions = cached.versions,
                     skin = skin,
@@ -101,7 +85,7 @@ internal fun ChatSessionSwitcher(
                     config = displayConfig,
                     sessionId = sid,
                     savedScroll = savedScroll,
-                    // 旧槽（正在淡出的会话）不吃当前会话的分页态：与 generating / awaitingFirstToken 同款闸
+                    // 旧槽（淡出中的会话）不吃当前会话的分页态：同款会话闸
                     hasOlder = sid == uiState.sessionId && uiState.hasOlder,
                     onLoadOlder = onLoadOlder,
                     contentTopInset = contentTopInset,
@@ -111,14 +95,7 @@ internal fun ChatSessionSwitcher(
     }
 }
 
-/**
- * 转场快照：某会话的消息 + 版本（供 AnimatedContent 旧槽在退出动画期间渲染旧内容）。
- *
- * ⚠ 为何不用「把 `targetState` 直接换成持有内容的 data class」这种更"优雅"的写法（本层就能省掉 map）：
- * data class 的 `equals` 会对 `List<ChatMessage>` **逐元素深比较**，流式期每 chunk 触发一次
- * 全列表比较（正是本缓存要躲的成本），除非再自定义"引用同一性 equals"——把 equals 语义改得与
- * data class 的直觉相反，风险不抵收益。故维持 map + 引用同一性守卫。
- */
+// 转场快照：某会话的消息 + 版本，供 AnimatedContent 旧槽在退出动画期间渲染旧内容
 internal data class CachedContent(
     val messages: List<ChatMessage>,
     val versions: Map<String, List<String>>,

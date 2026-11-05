@@ -35,13 +35,13 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.PresetFontGroup
 import com.mine.minechat.core.designsystem.theme.PresetFontGroups
 
-// 预设字体按钮尺寸（私有，仅本文件使用）
+// 预设字体按钮尺寸
 private val PresetFontBoxWidth = 88.dp
 private val PresetFontBoxHeight = 52.dp
 private val PresetFontBoxRadius = 12.dp
 private val PresetFontCheckSize = 16.dp
 
-/** 单个预设字体按钮：圆角框内渲染「你好,Mine」预览（组合成字体）+ 选中描边与打勾 + 字体组名。 */
+// 单个预设字体按钮：预览框 + 选中描边与打勾 + 字体组名
 @Composable
 internal fun PresetFontButton(
     group: PresetFontGroup,
@@ -89,7 +89,7 @@ internal fun PresetFontButton(
     }
 }
 
-/** 选中角标：右上角主色小圆 + 白勾。 */
+// 选中角标：右上角主色小圆 + 白勾
 @Composable
 private fun PresetFontCheckBadge(modifier: Modifier = Modifier) {
     Box(
@@ -109,7 +109,7 @@ private fun PresetFontCheckBadge(modifier: Modifier = Modifier) {
     }
 }
 
-/** 预设字体横向网格（可横向滚动）。 */
+// 预设字体横向网格（可横向滚动）
 @Composable
 internal fun PresetFontButtonGroup(
     fontGroupId: String,

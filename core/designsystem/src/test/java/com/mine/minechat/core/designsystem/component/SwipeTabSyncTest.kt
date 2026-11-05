@@ -4,12 +4,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 翻页器 ⇄ 页签「同步闸」契约（纯逻辑，无 Compose）：用户报「快速连点卡手」的病根就在这几条判定上。
- *
- * 值得钉的原因：这三条语义只有「谁有权回写页签」一句话，写错**不会崩、只会手感变怪**
- * （药丸反向弹、页面被拽回），人眼极难定位；而它恰好是纯布尔逻辑，用表钉死最省事。
- */
+// 翻页器 ⇄ 页签「同步闸」契约（纯逻辑）：三条「谁有权回写页签」判定写错不会崩、只会手感变怪，故表钉死
 class SwipeTabSyncTest {
 
     @Test

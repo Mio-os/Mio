@@ -10,16 +10,8 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Test
 
-/**
- * [PromptRouteResolver] 矩阵单测（#47 快照制重写；方案 D2/D8）。
- *
- * 钉的契约：
- *  1. **生效配置零引用**：会话 config 在场 = 原样返回（assertSame——不重定型、不与助手行合并）；
- *     null（新聊天未落库 / 坏 JSON 哨兵）= `SessionConfig.of(助手当前值)` 定型回退一次；
- *  2. **载荷两层**：config 绑定可解析 → CONFIG；空/悬空 → 内置默认预设 → BUILTIN；
- *     内置也缺失（工程事故）⇒ 空注入 null，**绝不静默换别的默认值**；
- *  3. 生效模式 = config.promptMode 直取（SIMPLE = 永久默认 = 保险丝）。
- */
+// PromptRouteResolver 矩阵单测：生效配置零引用（null 哨兵回退定型一次）、
+// 载荷两层（CONFIG/BUILTIN/空注入）、生效模式直取 config 键。
 class PromptRouteResolverTest {
 
     private fun preset(id: String) = TavernPreset(id = id, name = id)
@@ -41,7 +33,7 @@ class PromptRouteResolverTest {
         assertEquals("p1", fallback.presetId)
     }
 
-    /** 哨兵回退 = 定型快照：助手后来再改，回退产物不变（拷贝语义，防活继承后门）。 */
+    // 哨兵回退 = 定型快照：助手后续变化不影响回退产物。
     @Test
     fun `哨兵回退产物与助手后续变化无关`() {
         val assistant = assistant(presetId = "p1", mode = PromptMode.PRESET)

@@ -8,10 +8,7 @@ import com.mine.minechat.feature.settings.R
 // 滑动两档从左到右：助手 → 模型（助手默认，居中）
 private val SlideOrder = listOf(AssistantHeaderDisplay.Assistant, AssistantHeaderDisplay.Model)
 
-/**
- * 「助手头像显示」二选一滑动胶囊（两档）：助手 → 模型，助手默认居中。
- * 拖拽 / 震动 / 吸附 / 缩放行为见 [SlideSelectChip]（三只胶囊共用基座）。
- */
+// 「助手头像显示」二选一滑动胶囊：助手 → 模型，助手默认居中
 @Composable
 internal fun AssistantHeaderChip(
     current: AssistantHeaderDisplay,

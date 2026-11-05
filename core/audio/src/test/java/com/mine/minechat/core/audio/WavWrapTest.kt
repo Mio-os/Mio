@@ -4,13 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * WAV 封装单测（[AudioRecorder.wrapWav]，纯字节逻辑，不碰 Android 运行时）。
- *
- * 为什么值得单独测：WAV 头写错的失败形态是**静默的**——
- * 采样率字段写错 ⇒ 服务端按头解码，语音变调（快放/慢放）但**不报错**，
- * 识别结果是一堆错字，排查时根本不会想到是头写错了。
- */
+// WAV 封装单测（wrapWav 纯字节逻辑，不碰 Android 运行时）
 class WavWrapTest {
 
     private fun bytes(wav: ByteArray, from: Int, len: Int) = wav.copyOfRange(from, from + len)
@@ -43,7 +37,7 @@ class WavWrapTest {
 
     @Test
     fun `采样率写的是 16000，且与采集常量同源`() {
-        // 这条是核心：写错采样率 ⇒ 服务端按错速解码 ⇒ 变调但不报错
+        // 写错采样率会导致服务端按错速解码、变调但不报错
         val wav = AudioRecorder.wrapWav(ByteArray(10))
         assertEquals(16_000, intLE(wav, 24))
         assertEquals(AudioRecorder.SampleRate, intLE(wav, 24))
@@ -61,7 +55,7 @@ class WavWrapTest {
         val wav = AudioRecorder.wrapWav(ByteArray(10))
         // byteRate = 16000 × 2（16bit 单声道）
         assertEquals(32_000, intLE(wav, 28))
-        // blockAlign = 声道数 × 位深/8 = 2
+        // blockAlign = 2
         assertEquals(2, shortLE(wav, 32))
     }
 
@@ -84,7 +78,7 @@ class WavWrapTest {
 
     @Test
     fun `空 PCM 也产出合法头（不崩）`() {
-        // 正常路径不会传空（stop() 会先判空），但头逻辑不该依赖数据非空
+        // 头逻辑不应依赖数据非空
         val wav = AudioRecorder.wrapWav(ByteArray(0))
         assertEquals(44, wav.size)
         assertEquals("RIFF", ascii(wav, 0, 4))

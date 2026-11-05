@@ -46,17 +46,8 @@ private val SummaryVerticalPadding = 8.dp
 private val SummaryIconSize = 16.dp
 private val SummaryIconGap = 8.dp
 
-/**
- * 上下文压缩**摘要卡**（阶段 4 落地；方案 §4.1 好处 ④「渲染成专用卡片」的一期形态）。
- *
- * 摘要行是链上一张卡：`role = Assistant` 的真消息行，唯一 part 是 [ChatMessagePart.Summary]。
- * 卡片默认**收起**（只露「图标 + 上下文摘要 + 体量 + 箭头」两行）——摘要动辄上千 token，
- * 默认铺开会把时间线压垮；点标题行展开看全文。收起不是隐藏：标题行恒显，链上「这里发生过一次折叠」始终可见。
- *
- * ⚠ **本卡只读**：编辑 / 重压 / 展开（回退）是二期（方案 §11 未采纳项），本卡不是任何写操作的入口。
- * 尤其**不得**给它接删除 —— 摘要行走 `delete(messageId)` 会 CASCADE 掉折叠点之后的**整段对话**（方案 §12 🔴，
- * 操作行的对应特判见 `MessageActions`）。
- */
+// 上下文压缩摘要卡：链上一张只读真消息行，默认收起只露标题行、点开看全文。
+// 只读，不接任何写操作（尤其不得接删除——会 CASCADE 掉折叠点之后的整段对话）。
 @Composable
 internal fun SummaryBlock(
     part: ChatMessagePart.Summary,
@@ -64,8 +55,7 @@ internal fun SummaryBlock(
     modifier: Modifier = Modifier,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
-    // rememberSaveable 会在进程重启/旋屏后把「上次开着」恢复成 true —— 那不是本进程的用户动作，
-    // 不能据此注册读位（否则流式跟随被无声停掉）。只有用户点过（userToggled）才计入。
+    // rememberSaveable 恢复的「上次开着」不是本进程用户动作，不能据此注册读位；只有用户点过才计入
     var userToggled by remember { mutableStateOf(false) }
     // 展开正文 = 用户读位电平（流式期不被下一 chunk 的 Pin 拽走）
     rememberReadingToken(active = expanded && userToggled, listAnchor = LocalListAnchor.current)
@@ -108,7 +98,7 @@ internal fun SummaryBlock(
     }
 }
 
-/** 标题行（整行可点 = 展开/收起）+ 常显的一行说明：摘要占多大、以及「模型从此处起读」这件事。 */
+// 标题行（整行可点 = 展开/收起）+ 常显的一行说明：摘要体量与「模型从此处起读」。
 @Composable
 private fun SummaryHeaderRow(part: ChatMessagePart.Summary, expanded: Boolean, onToggle: () -> Unit) {
     Row(

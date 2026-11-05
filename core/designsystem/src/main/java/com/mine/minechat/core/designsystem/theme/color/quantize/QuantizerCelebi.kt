@@ -15,26 +15,9 @@
  */
 package com.mine.minechat.core.designsystem.theme.color.quantize
 
-/**
- * An image quantizer that improves on the quality of a standard K-Means algorithm by setting the
- * K-Means initial state to the output of a Wu quantizer, instead of random centroids. Improves on
- * speed by several optimizations, as implemented in Wsmeans, or Weighted Square Means, K-Means with
- * those optimizations.
- *
- * This algorithm was designed by M. Emre Celebi, and was found in their 2011 paper, Improving the
- * Performance of K-Means for Color Quantization. https://arxiv.org/abs/1101.0395
- */
+// Celebi 图像量化器：先用 Wu 量化结果做 K-Means 初始质心，再用 Wsmeans 收敛
 object QuantizerCelebi {
-  /**
-   * Reduce the number of colors needed to represented the input, minimizing the difference between
-   * the original image and the recolored image.
-   *
-   * @param pixels Colors in ARGB format.
-   * @param maxColors The number of colors to divide the image into. A lower number of colors may be
-   *   returned.
-   * @return Map with keys of colors in ARGB format, and values of number of pixels in the original
-   *   image that correspond to the color in the quantized image.
-   */
+  // 把像素量化为最多 maxColors 种颜色，返回 颜色→像素数 映射
   fun quantize(pixels: IntArray, maxColors: Int): Map<Int, Int> {
     val wu = QuantizerWu()
     val wuResult = wu.quantize(pixels, maxColors)

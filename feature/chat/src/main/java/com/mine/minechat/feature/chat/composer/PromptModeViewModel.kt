@@ -24,14 +24,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/**
- * 注入页 VM：
- * 读/写**会话 config** 的绑定四件 + 注入模式。
- *
- * - [effectiveConfig] = 生效配置唯一流（会话快照优先；新聊天未落库 / 哨兵 ⇒ 助手当前值定型回退一次）；
- * - 写一律**分流**：已建会话 = `updateConfig`（快照上改）；新聊天态 = 折回助手出厂值（`SessionConfig.applyTo`）；
- * - 候选三清单（预设 / 世界书 / 正则）与助手绑定页同源（全局库）。
- */
+// 注入页 VM：读/写会话 config 的绑定四件 + 注入模式。
+// effectiveConfig = 生效配置唯一流（快照优先，新聊天回退助手当前值）；候选三清单与助手绑定页同源。
 @OptIn(ExperimentalCoroutinesApi::class)
 class PromptModeViewModel(
     private val selection: ChatSelection,
@@ -42,7 +36,7 @@ class PromptModeViewModel(
     regexRepo: RegexRepository,
 ) : ViewModel() {
 
-    /** 当前会话的 config 快照（null = 新聊天未落库态）。 */
+    // 当前会话的 config 快照（null = 新聊天未落库态）。
     private val sessionConfig: StateFlow<SessionConfig?> = selection.selectedSessionId
         .flatMapLatest { sid ->
             if (sid.isNullOrBlank()) flowOf(null)
@@ -55,24 +49,24 @@ class PromptModeViewModel(
             list.firstOrNull { it.id == id }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** 生效配置（注入页四行值源）：快照优先，哨兵回退助手当前值。 */
+    // 生效配置（注入页四行值源）：快照优先，哨兵回退助手当前值。
     val effectiveConfig: StateFlow<SessionConfig?> = combine(sessionConfig, currentAssistant) { config, assistant ->
         assistant?.let { PromptRouteResolver.effectiveConfig(config, it) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** 预设头候选。 */
+    // 预设头候选。
     val presets: StateFlow<List<TavernPreset>> = presetRepo.presets
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** 世界书候选（全局库，与助手绑定页同源）。 */
+    // 世界书候选（全局库，与助手绑定页同源）。
     val worldBooks: StateFlow<List<WorldBook>> = worldBookRepo.globalWorldBooks
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** 正则候选（全局库，与助手绑定页同源）。 */
+    // 正则候选（全局库，与助手绑定页同源）。
     val regexScripts: StateFlow<List<RegexScript>> = regexRepo.globalScripts
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** 写配置：已建会话 = 快照；新聊天态 = 折回助手出厂值（`applyTo` 只覆盖配置键，不碰身份/内容）。 */
+    // 写配置：已建会话 = 改快照；新聊天态 = 折回助手出厂值（applyTo 只覆盖配置键）。
     private fun writeConfig(transform: (SessionConfig) -> SessionConfig) {
         val sid = selection.selectedSessionId.value
         if (sid.isNullOrBlank()) {
@@ -87,7 +81,7 @@ class PromptModeViewModel(
         }
     }
 
-    /** 注入模式（总闸）：SIMPLE = 简单路线；PRESET = 预设路线全开。 */
+    // 注入模式（总闸）：SIMPLE = 简单路线；PRESET = 预设路线全开。
     fun select(mode: PromptMode) = writeConfig { it.copy(promptMode = mode) }
 
     fun selectPreset(presetId: String) = writeConfig { it.copy(presetId = presetId) }

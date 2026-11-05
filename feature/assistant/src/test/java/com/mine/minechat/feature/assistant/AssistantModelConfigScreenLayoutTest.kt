@@ -16,14 +16,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * 模型配置子页 **Compose 布局冒烟**（Robolectric / JVM）。
- *
- * 只 `setContent` + `waitForIdle`：不点、不测外观。两条分支：
- *  - 满载（助手已到，但模型 / 提供商 / 参数全空）⇒ 三个分区都走「未选择 / 未配置」文案，
- *    正是「空值构造也能把整棵分区树量完」的那条路；
- *  - 空态（助手还没到）⇒ 三个分区整段不渲染，只剩骨架。
- */
+// 模型配置子页 Compose 布局冒烟（Robolectric / JVM）：满载 / 空态两分支各钉一条。
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -52,11 +45,11 @@ class AssistantModelConfigScreenLayoutTest {
         compose.waitForIdle()
     }
 
-    /** 满载（全是空值）：模型 / 参数 / 压缩三分区。 */
+    // 满载（全是空值）：模型 / 参数 / 压缩三分区。
     @Test
     fun `模型配置页能完成布局`() = content(layoutAssistant())
 
-    /** 空态：助手未到 ⇒ 页面只剩骨架。 */
+    // 空态：助手未到 ⇒ 页面只剩骨架。
     @Test
     fun `模型配置页空态能完成布局`() = content(null)
 }

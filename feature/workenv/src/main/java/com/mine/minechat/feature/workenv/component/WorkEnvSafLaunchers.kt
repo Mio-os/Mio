@@ -13,19 +13,14 @@ import com.mine.minechat.feature.workenv.R
 
 private const val TAG = "WorkEnvSaf"
 
-/** SAF 导入/导出两个入口 lambda（launcher 注册与结果文案在此收口后交回 Screen）。 */
+// SAF 导入/导出入口 lambda，launcher 注册与结果文案在此收口。
 internal class WorkEnvSafActions(
     val launchImport: () -> Unit,
     val launchExport: () -> Unit,
 )
 
-/**
- * 注册导入（OpenMultipleDocuments 多选）/ 导出（CreateDocument zip）两枚 SAF launcher，
- * 结果统一发 snackbar（导入计成功/失败数；导出失败区分「压包失败」与「写入失败」）。
- * 写入抛异常除报错外落一行 [MineLog.w]（snackbar 只说「写入失败」，不留痕就不知是权限还是流断）。
- * 自 Screen 拆出守 200 行门——launcher 必须在 composable 内注册，回调文案用
- * context.getString（非组合位置不能 stringResource）。
- */
+// 注册导入/导出两枚 SAF launcher，结果统一发 snackbar。
+// 写入异常另落一行日志，便于区分失败原因。
 @Composable
 internal fun rememberWorkEnvSafActions(
     snackbarState: AppSnackbarState,
@@ -37,7 +32,7 @@ internal fun rememberWorkEnvSafActions(
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris ->
-        // 空回 = 用户取消，静默；非空但全部读取失败 = files 空 → (0,0) 报失败文案
+        // 空回 = 用户取消静默；全失败 = (0,0) 报失败文案
         if (uris.isNotEmpty()) {
             val files = uris.mapNotNull { context.readWorkEnvImportFile(it) }
             onImportFiles(files) { ok, fail ->
@@ -68,7 +63,7 @@ internal fun rememberWorkEnvSafActions(
     return WorkEnvSafActions(
         launchImport = { importLauncher.launch(workEnvImportMimeTypes) },
         launchExport = {
-            // 两段式第一段：VM 压包暂存字节并回调建议文件名（null = 失败，直接报错不弹 SAF）
+            // 两段式第一段：回调建议文件名，null = 压包失败直接报错
             onExportPrepare { fileName ->
                 if (fileName == null) {
                     snackbarState.show(

@@ -7,10 +7,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * [SubagentLiveBus] 单测：思考段起点只记首 delta、
- * 进行中工具行两态流转、步边界快照替换清缓冲、运行集收口。
- */
+// SubagentLiveBus 单测：思考段起点、工具行两态、步边界快照替换、运行集收口
 class SubagentLiveBusTest {
 
     @Test

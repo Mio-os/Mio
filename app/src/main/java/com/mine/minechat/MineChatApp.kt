@@ -50,14 +50,13 @@ class MineChatApp : Application() {
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** 已 start 未 stop 的 Activity 计数（记忆沉淀触发④同款口径，见 [registerHiddenCallbacks]）。 */
+    // 已 start 未 stop 的 Activity 计数（记忆沉淀触发④口径，见 registerHiddenCallbacks）
     private var startedActivities = 0
 
     override fun attachBaseContext(base: Context?) {
         super.attachBaseContext(base)
-        // :restart 跳板进程只负责拉起 MainActivity，不装崩溃守护、不碰 Koin/Room/DataStore。
+        // 崩溃守护最早安装：此后任何未捕获异常都会留档，供下次启动兜底页消费
         if (isMainProcess()) {
-            // 崩溃守护最早安装：此后任何未捕获异常都会留档（堆栈 + 日志 + 标记），供下次启动兜底页消费
             CrashGuard.install(this)
         }
     }
@@ -65,8 +64,7 @@ class MineChatApp : Application() {
     override fun onCreate() {
         super.onCreate()
         if (!isMainProcess()) return
-        // P1-1 取证：只在 debuggable 构建（debug / strict 诊断型）装 StrictMode，release 零开销。
-        // 目的 = 把「主线程偷偷做磁盘 IO / 网络」的调用点连栈打出来（logcat tag = StrictMode）。
+        // 只在 debuggable 构建装 StrictMode（release 零开销）：把主线程磁盘 IO/网络调用点连栈打出来
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
             StrictMode.setThreadPolicy(
                 StrictMode.ThreadPolicy.Builder()
@@ -83,9 +81,7 @@ class MineChatApp : Application() {
                     .build(),
             )
         }
-        // 日志汇点最先装配：此后全仓 MineLog 的预期内失败都落 android.util.Log。
-        // 位置必须在 startKoin 之前——启动装配自身也属「可能打日志的动作」。
-        // 缺省 sink 是空实现，未装配时日志静默丢弃（JVM 单测零副作用）。
+        // 日志汇点最先装配（须在 startKoin 之前），未装配时日志静默丢弃
         MineLog.install { level, tag, message, error ->
             when (level) {
                 MineLog.Level.W ->
@@ -95,11 +91,7 @@ class MineChatApp : Application() {
             }
             sinkToFile(level, tag, message, error)
         }
-        // 取证探针发射闸：
-        // 关 = 按标签静默取证全家（MineLog.silence 汇点收口、调用点零改动、logcat 与 mine.log 同步安静）；
-        // 机械层（逐帧采集/帧回调/测量计时）由各探针对象内部判 ProbeGate.ON 自闸，不依赖本段。
-        // 在闸外的（关闸照常落盘）：AppNav 哨兵 + 一切契约失败收容（快照读写失败 / WebView 崩溃 /
-        // 通知投递失败 / RichParse 清洗异常 / RichFreeze 定格失败 / RichConsole JS 错误）。
+        // 取证探针发射闸：关闸时按标签静默取证探针全家（机械层由各探针内部判 ProbeGate.ON 自闸）
         if (!ProbeGate.ON) {
             listOf(
                 "RichRepro",  // 富内容卡 + 换版闪 + 点火 + 键换代 + B 系列 + Tailwind 标定……
@@ -109,11 +101,8 @@ class MineChatApp : Application() {
                 "ChatScroll", // 滚动链路取证（列表手势/脱离/回归 + Pin 指令 + 预览尾钉，随闸静默）
             ).forEach(MineLog::silence)
         }
-        // 数据恢复对账：APPLYING / ROLLBACK_READY 动的是活库，必须在 Room 开库之前完成；
-        // 但「删副本」这类重活不能占着主线程——恢复完整量数据后首启会同步 deleteRecursively
-        // 整棵 .restore/.rollback 树（三库副本 + 全量附件），千级文件可达数秒，直接顶 ANR 线。
-        // 分流：APPLYING / ROLLBACK_READY = 活库半换状态 ⇒ 同步（罕见：仅恢复中途崩溃）；
-        //       其余（null / PREPARED / COMMITTED）= 只动副本、不碰活库 ⇒ 丢 IO，主线程立刻画首帧。
+        // 数据恢复对账：动活库的半换状态（APPLYING/ROLLBACK_READY）须在 Room 开库前同步完成；
+        // 只动副本的其余状态丢 IO 后台跑，不阻塞首帧
         val restorePaths = BackupPaths(
             filesDir = filesDir,
             databasesDir = getDatabasePath(BackupPaths.MAIN_DB).parentFile
@@ -130,7 +119,7 @@ class MineChatApp : Application() {
                     .onFailure { MineLog.e("RestoreReconciler", "启动对账失败（后台清理）", it) }
             }
         }
-        // Koin 先起：下面的 Coil 装配要按类型取共享 OkHttp 客户端（取不到就该在启动时炸，而不是首次加载图片时才炸）
+        // Koin 先起：Coil 装配要按类型取共享 OkHttp 客户端（取不到就该启动时炸）
         startKoin {
             androidContext(this@MineChatApp)
             modules(appModule, repositoryModule)
@@ -141,29 +130,16 @@ class MineChatApp : Application() {
             ImageLoader.Builder(context)
                 .components {
                     add(SvgDecoder.Factory())
-                    // 动态图：
-                    // 必须**显式注册 + SDK 分支**，两个原因缺一不可：
-                    //  ① 不能只靠 coil-gif 自带的 ServiceLoader 注册——release 的 R8 会把
-                    //     `META-INF/services/coil3.util.DecoderServiceLoaderTarget` 与目标类整包裁掉
-                    //     （静态分析看不到 `ServiceLoader.load` 的字符串查找），已在 mapping/usage 实证；
-                    //  ② 不能无条件 `add(AnimatedImageDecoder.Factory())`——它 `@RequiresApi(28)`，
-                    //     本项目 minSdk = 26，26/27 机上会直接踩 ImageDecoder 崩溃。
-                    // 降级：SDK < 28 用 GifDecoder（Movie 实现，仅 GIF；动态 WebP 停留在首帧）。
+                    // 动态图须显式注册 + SDK 分支（R8 会裁掉 ServiceLoader 注册；AnimatedImageDecoder 需 API 28，低版本降级 GifDecoder）
                     if (Build.VERSION.SDK_INT >= 28) {
                         add(AnimatedImageDecoder.Factory())
                     } else {
                         add(GifDecoder.Factory())
                     }
-                    // 共享 OkHttp：此前这里是 `OkHttpNetworkFetcherFactory`，
-                    // 让 Coil 自建**第 8 个** OkHttpClient（自带独立连接池与线程池，且图片请求在抓包页看不到）。
-                    // OkHttpClient 本身即 Call.Factory，这个重载直接收下共享实例。无内存代价：抓包拦截器只抄
-                    // **请求体**（图片是 GET，无体）；响应体开关虽已接线，但图片是 image/* 二进制、命中
-                    // 「非文本不采集」，连 tee 都不包（零拷贝，见 NetworkDebugInterceptor）。
+                    // 共享 OkHttp：直接收下 core:network 的共享实例（图片请求也进抓包页可见）
                     add(OkHttpNetworkFetcherFactory(sharedHttp))
                 }
-                // 缓存**显式化**（性能债务 #6）：Coil 3 默认本来就有两级缓存，此处显式写出目录与上限，
-                // 数值取的就是默认值（内存 25% 应用内存 / 磁盘 cacheDir/image_cache 占空闲空间 2%）——
-                // 目的不是调参，而是让「占多少内存、落在哪个目录、上限多少」写进代码可查，不随库升级静默漂移。
+                // 缓存显式化：写明目录与上限（数值即默认值），不让缓存参数随库升级静默漂移
                 .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.25).build() }
                 .diskCache {
                     DiskCache.Builder()
@@ -173,38 +149,33 @@ class MineChatApp : Application() {
                 }
                 .build()
         }
-        // 首次启动播种内置服务商/助手（幂等，异步避免阻塞主线程）
+        // 首次启动播种内置数据（幂等，异步不阻塞主线程）
         appScope.launch {
             GlobalContext.get().get<BootstrapService>().run()
         }
-        // 崩溃常开日志：开关开启则启动即录制（appScope 异步读设置，不阻塞主线程；崩溃时自动留档）
+        // 崩溃常开日志：开关开启则启动即录制（异步读设置，崩溃时自动留档）
         appScope.launch {
             val koin = GlobalContext.get()
             if (koin.get<SettingsRepository>().crashAutoLogEnabled.first()) {
                 koin.get<LogcatRecorder>().start()
             }
         }
-        // 抓包闸同步：设置页「记录 HTTP 响应体」是 suspend + Flow，而拦截器跑在 OkHttp 线程的同步栈上
-        // ⇒ 这里订阅一次偏好流把值灌进同步快照（冷启动回填、此后每次拨动即时生效，下一条请求起）。
+        // 抓包闸同步：订阅偏好流把「记录 HTTP 响应体」灌进同步快照，拨动即时生效
         appScope.launch {
             val koin = GlobalContext.get()
             val gate = koin.get<HttpCaptureGate>()
             koin.get<SettingsRepository>().preferenceSettings.collect { gate.set(it.httpBody) }
         }
-        // 附件垃圾回收（P9-2 单段式）：upload 真相目录按引用差集清扫（选择即落 upload，无暂存段）。
-        // 「选完没发就退走 / 进程被杀」的漏路径根本没有代码可打补丁，而差集是「按引用集合」全量判定，
-        // 天然覆盖所有漏路径。异步、不阻塞首帧；年龄闸门（5 分钟）保住正在编辑中的附件。
+        // 附件垃圾回收：upload 真相目录按引用差集清扫，异步不阻塞首帧；年龄闸门保住编辑中的附件
         appScope.launch {
             val attachments = GlobalContext.get().get<AttachmentRepository>()
             attachments.sweepOrphans()
         }
-        // 记忆沉淀触发④（M1，方案 D5）：应用切后台 = 闲置计时未必能走完，有 pending 的现在开跑。
-        // 自建 Activity 计数（与 feature:chat AppForegroundTracker 同口径：不引 lifecycle-process——
-        // 其 ON_STOP 带 ~700ms 去抖，对「切后台即整理」是多余延迟；app 摸不到那个 internal 类，故此处同法自建）。
+        // 记忆沉淀触发：应用切后台时开跑有 pending 的整理；自建 Activity 计数判后台
         registerActivityLifecycleCallbacks(hiddenCallbacks)
     }
 
-    /** 主进程判定：RestartActivity 跑在 `:restart` 进程，不能让它初始化第二套 Koin/Room/DataStore。 */
+    // 主进程判定：:restart 进程不能初始化第二套 Koin/Room/DataStore
     private fun isMainProcess(): Boolean {
         val name = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             Application.getProcessName()
@@ -216,7 +187,7 @@ class MineChatApp : Application() {
         return name == null || name == packageName
     }
 
-    /** 触发④的回调体（见 [onCreate] 尾注）。 */
+    // 触发④的回调体：Activity 计数归零（切后台）时触发记忆整理
     private val hiddenCallbacks = object : Application.ActivityLifecycleCallbacks {
         override fun onActivityStarted(activity: Activity) {
             startedActivities++
@@ -240,20 +211,13 @@ class MineChatApp : Application() {
         override fun onActivityDestroyed(activity: Activity) = Unit
     }
 
-    /**
-     * 内存压力转发（富内容 T13 阶梯：宿主未装配 = 无可释放资产 = 零动作；主线程系统契约）。
-     * 门 = feature:chat 公共静态（不解析 Koin——解析即建宿主实例，反向破坏惰性）。
-     */
+    // 内存压力转发：转发给 feature:chat 的公共静态门（不解析 Koin，保惰性）
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         RichContentMemoryGate.onTrimMemory(level)
     }
 
-    /**
-     * 文件汇点：本机 ROM 的 logd 带按包流控（LOG_FLOWCTRL 配额丢行），重度诊断日志
-     * 一轮后整包被丢、logcat 致盲。W/E 行另落应用外部 files 目录（`files/logs/mine.log`，adb 直读、
-     * 不经 logd）作取证旁路。4MB 帽循环回收；写失败静默（汇点契约：不得抛）。
-     */
+    // 日志文件汇点：W/E 行另落 files/logs/mine.log（adb 直读，不经 logd）作取证旁路；4MB 帽循环回收
     private val logSinkFile: File? by lazy {
         val dir = getExternalFilesDir("logs") ?: return@lazy null
         runCatching { File(dir, "mine.log").also { it.parentFile?.mkdirs() } }.getOrNull()

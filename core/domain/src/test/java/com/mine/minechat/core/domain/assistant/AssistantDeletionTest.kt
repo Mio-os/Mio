@@ -28,13 +28,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/**
- * [AssistantDeletion] 删助手级联契约（M2-5）：
- *  - 回落目标**删除前**直查库真值（防 Flow 异步重发射竞态选回已删 id）；
- *  - 角色记忆域清理失败**不阻断**删除主链（runCatching + 日志）；
- *  - 删的是当前选中 → 完整切到回落目标（指针不悬空）；未选中则指针不动；无回落留待冷启兜底。
- * ChatSelection 装配同 ChatSelectionTest（fake 两接口最小实现，断言读内存态）。
- */
+// [AssistantDeletion] 删助手级联契约测试：级联清理、清理失败不阻断主链、删中选中时指针回落
 class AssistantDeletionTest {
 
     private class FakeAssistantRepo : AssistantRepository {
@@ -55,7 +49,7 @@ class AssistantDeletionTest {
         override suspend fun copy(id: String): Assistant? = null
     }
 
-    /** 只实现删除口（可注毒失败）；其余成员本测试不触达，触达即抛。 */
+    // 只实现删除口（可注毒失败），其余成员本测试不触达，触达即抛。
     private class FakeMemoryRepo : MemoryRepository {
         val deletedScopes = mutableListOf<MemoryScope>()
         val deletedSessions = mutableListOf<String>()
@@ -97,7 +91,7 @@ class AssistantDeletionTest {
         override suspend fun clearRuns(scope: MemoryScope) { clearedRunScopes += scope }
     }
 
-    /** 只实现 deleteBySession（记录调用）；其余成员本测试不触达，触达即抛。 */
+    // 只实现 deleteBySession（记录调用），其余成员本测试不触达，触达即抛。
     private class FakeScheduleRepo : ScheduleRepository {
         val deletedSessions = mutableListOf<String>()
         override suspend fun all(): List<Schedule> = TODO()
@@ -157,7 +151,7 @@ class AssistantDeletionTest {
     private fun assistant(id: String) =
         Assistant(id = id, name = "助手$id", avatar = "", systemPrompt = "", modelId = "")
 
-    /** 装配用例 + 持有 selection 供断言读 currentAssistantId。 */
+    // 装配用例，持有 selection 供断言读 currentAssistantId。
     private fun build(
         assistants: FakeAssistantRepo,
         memory: FakeMemoryRepo,

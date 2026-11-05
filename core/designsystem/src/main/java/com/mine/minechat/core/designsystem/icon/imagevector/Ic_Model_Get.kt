@@ -7,10 +7,8 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.graphics.vector.group
 import com.mine.minechat.core.designsystem.theme.Dimens
 
-// 通用·获取模型（带缺口对号圆）：填充风格，源 design/SVG/modelget.svg
-// 源为材料图标 960 栅格（24px=960 单位，viewBox y 轴 -960..0），故 viewport 取 960、
-// group 平移 +960 把负 y 坐标还原到正坐标区间，与源图渲染一致。
-// 圆环右上角刻意留缺口：数字角标（远端获取数）叠在图标右上角时不压圆环笔画。
+// 通用·获取模型（带缺口对号圆）：填充风格，源 design/SVG/modelget.svg（960 栅格）；
+// 圆环右上角留缺口，数字角标叠右上角时不压笔画
 internal val Ic_Model_Get: ImageVector by lazy {
     ImageVector.Builder(
         name = "Ic_Model_Get",

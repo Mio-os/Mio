@@ -8,14 +8,11 @@ import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-/**
- * 整包导出（方案 D13）：`files/` 子树 → zip 字节（内存态，SAF 两段式由 feature 侧写回）。
- * 先量体量再打包，超 [WorkEnvLimits.EXPORT_MAX_BYTES] 直接拒绝（不做半截包）；
- * 空目录也进包（`/` 结尾条目），解包侧目录结构原样还原。
- */
+// 整包导出：files/ 子树 → zip 字节（内存态）。先量体量再打包，超限直接拒绝；
+// 空目录也进包，解包侧目录结构原样还原。
 object ZipExporter {
 
-    /** @throws WorkEnvFileException 超限/根不存在/IO 失败（消息可读）。 */
+    // 超限/根不存在/IO 失败抛可读异常
     fun export(filesRoot: File): ByteArray {
         if (!filesRoot.isDirectory) throw WorkEnvFileException("工作区文件目录不存在")
         val total = filesRoot.walkTopDown().filter { it.isFile }.sumOf { it.length() }

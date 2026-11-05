@@ -3,80 +3,43 @@ package com.mine.minechat.core.model
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/**
- * 预设（SillyTavern preset）：组装管线的「输出配方」，决定 prompt 各槽位的顺序 / 内容 / 采样参数。
- *
- * 归一化存储（见 design/功能/ST组装管线/方案.md §3.3）：
- *  - 头表 `presets`：[id] / [name] / [modelParams]（值对象，存 model_params_json）；
- *  - 明细表 `preset_entries`：[entries]，对应 ST 的 prompts[] 仓库 + prompt_order[] 顺序。
- *
- * 时间戳（created_at/updated_at）属存储侧，不进领域模型（同 [Assistant] 约定）。
- */
+// 预设（ST preset）：组装管线的「输出配方」，决定 prompt 各槽位的顺序 / 内容 / 采样参数
 data class TavernPreset(
     val id: String,
     val name: String,
-    /** 采样 + format + utility 参数包（值对象，对应 model_params_json，一次性读写）。 */
+    // 采样 + format + utility 参数包（对应 model_params_json，一次性读写）
     val modelParams: PresetModelParams = PresetModelParams(),
-    /** prompt_order 展开后的条目（含 marker 槽位与普通内容块），按 entryIndex 升序。 */
+    // prompt_order 展开后的条目（含 marker 槽位与普通内容块），按 entryIndex 升序
     val entries: List<PresetEntry> = emptyList(),
 )
 
-/**
- * 预设条目：对应 ST preset 的 prompts[] 单项 + prompt_order[] 的一位。
- *
- * [entryIndex] 是它在 prompt_order 中的位置（组装时按此升序展开）；[mounted]=false 表示它在仓库里但未挂进顺序。
- * [marker]=true 表示这是占位槽（main/jailbreak/chatHistory/worldInfoBefore…），内容在组装时由角色卡/世界书/历史填入，
- * 而非取 [content]（对齐 assembler.py 的 SLOT 机制）。
- *
- * **本条目的身份 = [identifier]，不另设 id**：
- * 编辑器列表 key、拖拽 key、启停/挂载/卸载/删除的定位一律走它；条目表主键仍是 (preset_id, entry_index)。
- */
+// 预设条目：ST preset 的 prompts[] 单项 + prompt_order[] 的一位；身份 = identifier（不另设 id）。
+// marker=true 表示占位槽（组装时由角色卡/世界书/历史填入，非取 content）
 data class PresetEntry(
     val entryIndex: Int,
-    /**
-     * ST 标识符，**同时是本条目的身份**——两个命名空间同一个字段：
-     * - ST 内置块 = 保留词（main / jailbreak / chatHistory / worldInfoBefore / worldInfoAfter / charDescription…）；
-     * - 自建块 = 本机签发的**裸 UUID**（对齐 ST `PromptManager.handleNewPrompt` 的 `getUuidv4()`，无前缀）。
-     *
-     * 同一预设内唯一（导入时按 identifier 去重 = Python dict 语义；自建时签 UUID；无 identifier 编辑 UI）。
-     */
+    // ST 标识符，同时是本条目的身份：内置块 = 保留词，自建块 = 裸 UUID；同一预设内唯一
     val identifier: String,
     val name: String = "",
     val enabled: Boolean = true,
-    /** 消息角色：system/user/assistant（默认 system）。 */
+    // 消息角色：system/user/assistant（默认 system）
     val role: String = "system",
     val content: String = "",
-    /** 注入位置（ST injection_position，可空=不深度注入）。 */
+    // 注入位置（ST injection_position，可空=不深度注入）
     val injectionPosition: Int? = null,
     val injectionDepth: Int? = null,
     val injectionOrder: Int? = null,
-    /** 是否覆盖系统提示词（ST system_prompt）。 */
+    // 是否覆盖系统提示词（ST system_prompt）
     val systemPrompt: Boolean = false,
-    /** 占位槽标记：true=组装时动态取内容（见 [PresetEntry] KDoc）。 */
+    // 占位槽标记：true=组装时动态取内容
     val marker: Boolean = false,
     val forbidOverrides: Boolean = false,
-    /** 注入触发词（值对象，对应 injection_trigger_json）。 */
+    // 注入触发词（对应 injection_trigger_json）
     val injectionTrigger: List<String> = emptyList(),
-    /** 是否挂进 prompt_order（false=仓库里未挂载的块）。 */
+    // 是否挂进 prompt_order（false=仓库里未挂载的块）
     val mounted: Boolean = true,
 )
 
-/**
- * 预设采样参数包（值对象）：对应 `presets.model_params_json`，一次性读写、不拆表。
- *
- * 字段名用 [SerialName] 对齐 ST preset JSON 的根键（assembler.py §12 采样段直接读这些键），
- * 以便导入 ST 预设时无损映射、导出时可回写。全部可空 = 缺省不写进请求体（对齐 ST「未设即不发」）。
- * 根键分三段：
- *  - 采样段（temperature…openai_max_tokens / stream_openai）：组装请求体直接消费；
- *  - 模板段（[wiFormat] 等格式模板 ×5 + 实用提示词 ×7）：详情页「模板」页签编辑；
- *    管线当前仅消费 [wiFormat]（世界书 BEFORE/AFTER 包装，assembler.py SLOT 构造用），
- *    其余为 ST 往返保真存储（管线接线为后续任务）；
- *  - 配置段（[squashSystemMessages]，assembler.py 步骤 11 用）：详情页「配置」页签。
- *
- * 裁剪面（明确不做，对齐产品决策）：ST 的 seed / n / stop / openai_max_context /
- * names_behavior / continue_prefill / function_calling / media_inlining **不建模**——
- * 导入即弃、导出不回写。
- */
+// 预设采样参数包（值对象）：字段名对齐 ST preset JSON 根键，导入无损映射、导出可回写；全部可空 = 缺省不写进请求体
 @Serializable
 data class PresetModelParams(
     @SerialName("temperature") val temperature: Double? = null,

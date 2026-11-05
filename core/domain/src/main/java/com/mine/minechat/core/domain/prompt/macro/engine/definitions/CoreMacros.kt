@@ -12,25 +12,8 @@ import com.mine.minechat.core.domain.prompt.macro.engine.MacroValueType
 import com.mine.minechat.core.domain.prompt.macro.engine.UnnamedArgsDefs
 import kotlin.random.Random
 
-/**
- * 核心内建宏 —— ST `definitions/core-macros.js` registerCoreMacros 移植（方案 §3/§10.6）。
- *
- * 注册顺序逐字节对照 ST：space → newline → noop → trim → if/else（[registerIfElseMacros]）
- * → input → maxPrompt → maxContext → maxResponse → reverse → `//` → roll → random → pick
- * → banned → outlet。category/description/returns/exampleUsage/displayOverride/sampleValue
- * 元数据按 D4 不移植（MacroBrowser UI 专用）。
- *
- * 结构适配（均文档化）：
- * - space/newline `' '.repeat(Number(count ?? 1))`：JS 负数/超长 RangeError（→ resolveMacro
- *   InternalError + 原文）以 [jsRepeat] 复刻，JVM Int 域外同路拒绝；
- * - roll/random 的 Math.random / seedrandom(entropy:true) 非确定 → 注入 [random]（R-12 性质
- *   等价，golden 固定种子）；pick 的 seedrandom(String(finalSeed)) 不可复刻 → 同种子链
- *   Random(finalSeed) 确定性重建（R-12：同 chat/内容/位置/reroll 稳定，分布不逐位对齐）；
- * - input = DOM 桩 ''（§10.6：无 send_textarea）；banned = textgen 副作用桩 ''（main_api 永不
- *   textgenerationwebui，引号剥离的唯一消费点在该不可达分支内）；
- * - maxPrompt 系 = String(getMax*Tokens()) 直移（R-21a：ST 两引擎源码均无 0→'' 规则）；
- *   getMaxPromptTokens = maxContext − maxResponse（script.js）。
- */
+// 核心内建宏 —— ST core-macros.js registerCoreMacros 移植；注册顺序逐字节对照 ST
+// input/banned 为桩 ''；roll/random 注入随机源，pick 用同种子链确定性重建
 internal fun registerCoreMacros(registry: MacroRegistry, random: Random) {
 
     // {{space}} -> ' ' × count
@@ -175,7 +158,7 @@ internal fun registerCoreMacros(registry: MacroRegistry, random: Random) {
     ))
 }
 
-/** space/newline 的 count 参数（optional，defaultValue '1'，INTEGER —— 文档用途，registry 不回填）。 */
+// space/newline 的 count 参数定义（optional，缺省 '1'）
 private fun countArgDef() = MacroUnnamedArgDef(
     name = "count",
     optional = true,
@@ -183,22 +166,14 @@ private fun countArgDef() = MacroUnnamedArgDef(
     type = listOf(MacroValueType.INTEGER),
 )
 
-/**
- * ST `' '.repeat(Number(count ?? 1))`：count<0 或超 V8 字符串上限 → JS RangeError →
- * resolveMacro 捕获 → InternalError + 原文；此处 IllegalArgumentException 同路复刻。
- * JVM Int 域（2^31−1）低于 V8 上限（2^32−24），中间区间同路拒绝（Android 防 OOM 崩溃；
- * 文档化偏差，正常语料 count 为个位数）。INTEGER 类型校验已保证整数值，NaN/小数不可达。
- */
+// ST ' '.repeat(Number(count ?? 1))：count 非法 → 抛错同路复刻（resolveMacro 捕获后回原文）
 private fun jsRepeat(unit: String, count: String): String {
     val n = MacroCoercion.jsToNumber(count)
     if (n < 0 || n > Int.MAX_VALUE) throw IllegalArgumentException("Invalid string length")
     return unit.repeat(n.toInt())
 }
 
-/**
- * ST readSingleArgsRandomList：含 `::` 优先按其切分（{{random:a::b::c}} 单冒号旧式），
- * 否则按逗号切分、`\,` 经占位符保护再还原。trim = JS trim（含 NBSP/BOM → jsTrim）。
- */
+// ST readSingleArgsRandomList：含 `::` 按其切分，否则按逗号切分（`\,` 保护还原）
 private fun readSingleArgsRandomList(listString: String): List<String> {
     if (listString.contains("::")) {
         return listString.split("::").map { MacroCoercion.jsTrim(it) }
@@ -209,8 +184,8 @@ private fun readSingleArgsRandomList(listString: String): List<String> {
         .map { MacroCoercion.jsTrim(it).replace(COMMA_PLACEHOLDER, ",") }
 }
 
-/** ST 占位符 `##�COMMA�##`（U+FFFD 以码位拼接，避免源码转义歧义）。 */
+// ST 占位符（U+FFFD 以码位拼接，避免源码转义歧义）
 private val COMMA_PLACEHOLDER = "##" + 0xFFFD.toChar() + "COMMA" + 0xFFFD.toChar() + "##"
 
-/** ST `/^\d+$/`（matches = 全串匹配）。 */
+// ST /^\d+$/（全串匹配）
 private val DIGITS_ONLY = Regex("\\d+")

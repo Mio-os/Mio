@@ -3,7 +3,7 @@ package com.mine.minechat.core.knowledge.search
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** 向量 ↔ BLOB 编解码：小端 4B/维（方案 §6.3），Room ByteArray 列进出各一次。 */
+// 向量 ↔ BLOB 编解码：小端 4B/维，Room ByteArray 列进出各用一次。
 object EmbeddingCodec {
 
     fun encode(vector: FloatArray): ByteArray {

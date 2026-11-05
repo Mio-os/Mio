@@ -15,7 +15,7 @@
  */
 package com.mine.minechat.core.designsystem.theme.color.dynamiccolor
 
-/** Themes for Dynamic Color. */
+// 动态取色的主题变体
 enum class Variant {
   MONOCHROME,
   NEUTRAL,

@@ -5,11 +5,7 @@ import com.mine.minechat.core.model.PromptMode
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-/**
- * 注入模式往返（v42：`prompt_mode` 列已迁入 `config_snapshot(scope = ASSISTANT)` 的 payload，
- * 往返 = `toConfigPayload()` → `toDomain(config = …)`）。
- * 守「SIMPLE 永久默认当保险丝」与「同批绑定键不许互相挤错位」。
- */
+// 注入模式往返：toConfigPayload() → toDomain(config = …)；守「SIMPLE 永久默认当保险丝」与同批绑定键不串位
 class PromptModeRoundTripTest {
 
     private fun roundTrip(mode: PromptMode) =
@@ -27,7 +23,7 @@ class PromptModeRoundTripTest {
 
     @Test
     fun `缺配置行（哨兵）回退 SIMPLE 不崩`() {
-        // v42：配置行缺失 = 未落库态哨兵 ⇒ 出厂值（SessionConfig()），绝不会静默变成 PRESET
+        // 配置行缺失 = 未落库态哨兵 ⇒ 出厂值，绝不会静默变成 PRESET
         assertEquals(PromptMode.SIMPLE, assistant(PromptMode.PRESET).toEntity().toDomain().promptMode)
     }
 

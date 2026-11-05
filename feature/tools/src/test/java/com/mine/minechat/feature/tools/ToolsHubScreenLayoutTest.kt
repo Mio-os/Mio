@@ -9,13 +9,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * 「工具集合」页 **Compose 布局冒烟**（Robolectric / JVM）。
- *
- * 骨架归属：[ToolsHubScreen] → `SettingsTabsPage`（底部药丸「本地工具 / MCP」），页签形态恒为 Pager
- * ⇒ 页签内容走 `HorizontalPager`（视口恒定 + 页内竖滚）。这条同时是「Pager 骨架 + 两种列表体」
- * 的测量回归：本地工具段 = 自滚 `Column`，MCP 段 = `LazyColumn`（显式 `embedded = true` 不套骨架）。
- */
+// 「工具集合」页 Compose 布局冒烟（Robolectric / JVM）：Pager 骨架 + 两种列表体的测量回归。
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ToolsHubScreenLayoutTest {
@@ -45,13 +39,13 @@ class ToolsHubScreenLayoutTest {
         compose.waitForIdle()
     }
 
-    /** 空态：两段数据都空（默认落在第一段「本地工具」⇒ 分区整组不渲染）。 */
+    // 空态：两段数据都空 ⇒ 分区整组不渲染。
     @Test
     fun `工具集合页空态能完成布局`() {
         screen(servers = emptyList(), toolNames = emptyList())
     }
 
-    /** 有数据：两段各自有内容（当前页 = 本地工具段；MCP 段由 Pager 按需组合）。 */
+    // 有数据：两段各自有内容（MCP 段由 Pager 按需组合）。
     @Test
     fun `工具集合页有数据能完成布局`() {
         screen(servers = listOf(fakeMcpServer()), toolNames = listOf("moegirl_search"))

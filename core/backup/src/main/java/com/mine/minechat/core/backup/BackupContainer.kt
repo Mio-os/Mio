@@ -13,7 +13,7 @@ import java.io.OutputStream
 import java.security.MessageDigest
 import java.util.Base64
 
-/** 公开头：不含任何用户内容，只描述容器与 KDF/AEAD 参数。 */
+// 公开头：不含用户内容，只描述容器与 KDF/AEAD 参数
 @Serializable
 data class BackupContainerHeader(
     val formatVersion: Int = 2,
@@ -42,7 +42,7 @@ data class BackupAead(
     val fileId: String,
 )
 
-/** `.mcb` 线的定长前缀：magic + version + flags + headerLen + headerJson + headerSha256。 */
+// .mcb 定长前缀：magic + version + flags + headerLen + headerJson + headerSha256
 object BackupContainerCodec {
     const val MAGIC = "MINEBK"
     const val HEADER_SHA_BYTES = 32
@@ -125,7 +125,7 @@ object BackupContainerCodec {
 
 data class HeaderRead(
     val header: BackupContainerHeader,
-    /** 已经越过公开头、位于载荷起点的缓冲流；调用方必须复用它。 */
+    // 已越过公开头、位于载荷起点的缓冲流；调用方必须复用
     val payload: BufferedInputStream,
 )
 

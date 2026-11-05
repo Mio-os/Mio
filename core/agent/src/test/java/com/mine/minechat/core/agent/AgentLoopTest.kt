@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** 主循环：单步收口 / 工具回填 / steer（next-turn：不入轮、队列保留）/ followup / 显式收口 / 取消 / 失败 / 步数闸 / beforeNextStep / rewritten / assistant 原样回传。 */
+// 主循环单测：单步收口 / 工具回填 / 插话与排队 / 显式收口 / 取消 / 失败 / 步数闸 / beforeNextStep / rewritten / assistant 原样回传。
 class AgentLoopTest {
 
     private val info = AgentSessionInfo("s1", "a1", "gpt-4o")
@@ -225,7 +225,7 @@ class AgentLoopTest {
 
         val requestedMessages = mutableListOf<List<PromptMessage>>()
         val finished = mutableListOf<AgentRunResult>()
-        /** 分段收尾次数（立即插话打断本段）。 */
+        // 分段收尾次数（立即插话打断本段）。
         var segments = 0
         var toolsExecuted = 0
 

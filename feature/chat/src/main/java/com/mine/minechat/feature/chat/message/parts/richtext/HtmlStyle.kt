@@ -12,13 +12,8 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import org.jsoup.nodes.Element
 
-/**
- * 原生 HTML 的 CSS 行内样式子集（style 属性 / font[color] → 可渲染样式）：
- * 只认白名单属性 color / background-color / font-weight / font-style / text-decoration /
- * font-size / text-align，其余静默忽略；颜色仅支持 #hex（3/4/6/8 位）与常用 CSS 颜色名，
- * rgb()/hsl() 等函数式写法不解析（渲染为继承色）。解析结果为纯数据，JVM 可测；
- * 暗色修正见 [readableTextColor]（写死颜色对比度不足时向白/黑微调明度到可读，保留色相）。
- */
+// 原生 HTML 的 CSS 行内样式子集（style 属性 / font[color] → 可渲染样式）：
+// 只认白名单属性，颜色仅支持 #hex 与常用 CSS 颜色名；暗色修正见 readableTextColor。
 internal data class HtmlInlineStyle(
     val color: Color? = null,
     val backgroundColor: Color? = null,
@@ -26,13 +21,13 @@ internal data class HtmlInlineStyle(
     val italic: Boolean = false,
     val underline: Boolean = false,
     val lineThrough: Boolean = false,
-    /** 字号倍率（em）；null = 不改动 */
+    // 字号倍率（em）；null = 不改动
     val fontSizeEm: Float? = null,
     val alignCenter: Boolean = false,
     val alignRight: Boolean = false,
 )
 
-/** 常用 CSS 颜色名 → #rrggbb（ST 角色卡高频用名色而非 hex；未收录的名字回退继承色）。 */
+// 常用 CSS 颜色名 → #rrggbb（未收录的名字回退继承色）。
 private val NAMED_CSS_COLORS = mapOf(
     "black" to "#000000", "silver" to "#c0c0c0", "gray" to "#808080", "grey" to "#808080",
     "white" to "#ffffff", "maroon" to "#800000", "red" to "#ff0000", "purple" to "#800080",
@@ -46,10 +41,10 @@ private val NAMED_CSS_COLORS = mapOf(
     "hotpink" to "#ff69b4", "lightgreen" to "#90ee90", "beige" to "#f5f5dc", "ivory" to "#fffff0",
 )
 
-/** WCAG 相对亮度对比度阈值：低于此值的写死颜色视为「与背景同明度」丢弃（如暗色主题下的 color:#000）。 */
+// WCAG 相对亮度对比度阈值：低于此值的写死颜色视为「与背景同明度」丢弃。
 private const val MIN_HTML_TEXT_CONTRAST = 1.8f
 
-/** 解析 style 属性为白名单样式子集；非法声明静默跳过，永不抛异常。 */
+// 解析 style 属性为白名单样式子集；非法声明静默跳过，永不抛异常。
 internal fun parseInlineStyle(style: String): HtmlInlineStyle {
     var result = HtmlInlineStyle()
     style.split(";").forEach { declaration ->
@@ -82,11 +77,8 @@ internal fun parseInlineStyle(style: String): HtmlInlineStyle {
     return result
 }
 
-/**
- * CSS 颜色 → Compose Color：支持 #rgb / #rgba / #rrggbb / #rrggbbaa（CSS 序，8 位时重排为
- * Compose 的 AARRGGBB）与 [NAMED_CSS_COLORS] 名色；其余（rgb()/hsl()/未知名字）返回 null。
- * ui-graphics 1.12 已移除 Color(String) 重载（javap 证实），统一归一成 8 位 hex 后走 Color(Long)。
- */
+// CSS 颜色 → Compose Color：支持 #rgb/#rgba/#rrggbb/#rrggbbaa 与 NAMED_CSS_COLORS 名色；
+// 其余（rgb()/hsl()/未知名字）返回 null。统一归一成 8 位 AARRGGBB 后走 Color(Long)。
 internal fun parseCssColor(raw: String): Color? {
     val v = raw.trim().lowercase()
     if (v.isEmpty()) return null
@@ -104,7 +96,7 @@ internal fun parseCssColor(raw: String): Color? {
     return Color(argb.toLong(16))
 }
 
-/** CSS 字号 → em 倍率：px 按 16 基准、% 按百分数、pt 按 1.333px/pt 换算；非正数/未知单位返回 null。 */
+// CSS 字号 → em 倍率：px 按 16 基准、% 按百分数、pt 按 1.333px/pt 换算；非正数/未知单位返回 null。
 internal fun parseCssFontSize(value: String): Float? {
     val v = value.trim().lowercase()
     val num = v.takeWhile { it.isDigit() || it == '.' }.toFloatOrNull() ?: return null
@@ -118,7 +110,7 @@ internal fun parseCssFontSize(value: String): Float? {
     }
 }
 
-/** WCAG 相对亮度对比度（(亮+0.05)/(暗+0.05)）。 */
+// WCAG 相对亮度对比度（(亮+0.05)/(暗+0.05)）。
 internal fun contrastRatio(fgLuminance: Float, bgLuminance: Float): Float {
     val hi = maxOf(fgLuminance, bgLuminance)
     val lo = minOf(fgLuminance, bgLuminance)
@@ -128,11 +120,8 @@ internal fun contrastRatio(fgLuminance: Float, bgLuminance: Float): Float {
 // 暗色修正步进：每轮向目标（暗底=白 / 亮底=黑）混色 5%
 private const val CONTRAST_FIX_STEP = 0.05f
 
-/**
- * 暗色修正：写死颜色与背景对比度达标 → 原样返回；不足（暗色主题下的深色字等）→
- * 向白（暗底）/黑（亮底）小步混色提/压明度，首个达标色即返回（最大限度保留原色相明度），
- * 全程不达标则返回目标色兜底；null 直通。历史「直接丢弃回继承色」会让浅底卡片深色字全变白，已废弃。
- */
+// 暗色修正：写死颜色与背景对比度不足时向白/黑小步混色提/压明度，首个达标色即返回，
+// 全程不达标则返回目标色兜底；null 直通。
 internal fun readableTextColor(color: Color?, backgroundLuminance: Float): Color? {
     if (color == null) return null
     if (contrastRatio(color.luminance(), backgroundLuminance) >= MIN_HTML_TEXT_CONTRAST) return color
@@ -146,15 +135,12 @@ internal fun readableTextColor(color: Color?, backgroundLuminance: Float): Color
     return target
 }
 
-/** 是否含视觉属性（颜色/背景/粗斜/装饰线/字号）——块级 style 是否需要包 ProvideTextStyle 的判据；对齐不算（另有通道）。 */
+// 是否含视觉属性（颜色/背景/粗斜/装饰线/字号）——块级 style 是否需要包 ProvideTextStyle 的判据。
 internal fun HtmlInlineStyle.hasVisuals(): Boolean =
     color != null || backgroundColor != null || bold || italic || underline || lineThrough || fontSizeEm != null
 
-/**
- * 块级元素 style 属性 → 可继承 SpanStyle（经 [readableTextColor] 暗色修正）；
- * 无 style 或仅含对齐等非视觉属性 → null（调用方跳过空包装）。
- * ST 卡高频用 div/p 包整段文字并在 style 里写 color，此函数是块级颜色生效的入口。
- */
+// 块级元素 style 属性 → 可继承 SpanStyle（经暗色修正）；无 style 或仅含对齐等非视觉属性 → null。
+// ST 卡高频用 div/p 包整段文字并在 style 里写 color，此函数是块级颜色生效的入口。
 internal fun Element.blockSpanStyle(backgroundLuminance: Float): SpanStyle? {
     val raw = attr("style")
     if (raw.isBlank()) return null
@@ -162,10 +148,7 @@ internal fun Element.blockSpanStyle(backgroundLuminance: Float): SpanStyle? {
     return if (parsed.hasVisuals()) parsed.toSpanStyle(backgroundLuminance) else null
 }
 
-/**
- * 元素 style 的 text-align → Compose 对齐（center→Center / right→End）；无对齐声明返回 null。
- * p / 标题 / div 家族容器共用（对齐是块级通道的属性，不进 [blockSpanStyle] 的 SpanStyle 继承）。
- */
+// 元素 style 的 text-align → Compose 对齐（center→Center / right→End）；无对齐声明返回 null。
 internal fun Element.styleTextAlign(): TextAlign? {
     val style = parseInlineStyle(attr("style"))
     return when {
@@ -175,7 +158,7 @@ internal fun Element.styleTextAlign(): TextAlign? {
     }
 }
 
-/** 样式子集 → SpanStyle（暗色修正后）；未设置的字段一律 Unspecified/null = 不覆盖继承样式。 */
+// 样式子集 → SpanStyle（暗色修正后）；未设置的字段一律 Unspecified/null = 不覆盖继承样式。
 internal fun HtmlInlineStyle.toSpanStyle(backgroundLuminance: Float): SpanStyle {
     val decoration = buildList {
         if (underline) add(TextDecoration.Underline)

@@ -34,18 +34,14 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.ThemeVariant
 import com.mine.minechat.feature.settings.R
 
-// 「配色风格」弹窗列表行私有尺寸（集中声明，构建代码里不写死具体值）
+// 「配色风格」弹窗列表行私有尺寸（集中声明）
 private val VariantRowCorner = 12.dp
 private val VariantRowPaddingH = 16.dp
 private val VariantRowPaddingV = 12.dp
 private val VariantRowGap = 4.dp
 private val VariantListMaxHeight = 400.dp
 
-/**
- * 风格方案入口（**仅一色模式渲染**，位于齿轮左侧）：调色板按钮（AppIcons.Settings_Theme），
- * 点击居中弹「配色风格」弹窗——MCU 九种 Variant 纵向列表（无打勾、当前项高亮、点选即生效并关闭）。
- * CMF 不在列（绑定双色 SchemeCmf 路径）；两色/三色不渲染本按钮。
- */
+// 风格方案入口（仅一色模式渲染）：调色板按钮，点击弹「配色风格」弹窗选 Variant
 @Composable
 internal fun ThemeVariantSelector(
     variant: ThemeVariant,
@@ -70,7 +66,7 @@ internal fun ThemeVariantSelector(
     }
 }
 
-/** 配色风格弹窗：九种 Variant 纵向高亮列表（超高滚动），点选即生效并关闭。 */
+// 配色风格弹窗：Variant 纵向高亮列表（超高滚动），点选即生效并关闭
 @Composable
 private fun ThemeVariantDialog(
     variant: ThemeVariant,
@@ -105,7 +101,7 @@ private fun ThemeVariantDialog(
     )
 }
 
-/** 单行风格选项：选中 = secondaryContainer 高亮底 + onSecondaryContainer 文字，未选透明底。 */
+// 单行风格选项：选中高亮底，未选透明底
 @Composable
 private fun VariantRow(
     variant: ThemeVariant,

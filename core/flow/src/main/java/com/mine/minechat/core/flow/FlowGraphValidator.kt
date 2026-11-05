@@ -4,18 +4,11 @@ import com.mine.minechat.core.model.FLOW_END
 import com.mine.minechat.core.model.FLOW_START
 import com.mine.minechat.core.model.FlowGraph
 
-/** 装配期验证失败 = 可读异常（fail-closed；ADK GraphValidation 同款语义）。 */
+// 装配期验证失败：可读异常，fail-closed。
 class FlowValidationException(message: String) : IllegalArgumentException(message)
 
-/**
- * 流程图装配期验证器（#65 M3「最终输出」显式卡后）：
- * ① 节点非空、id 不撞伪节点保留字；边端点存在、无边指向 START、无边离开 END；
- * ② START 出边恰一条（唯一入口）；END 至少一条入边（终局落地）；
- * ③ 每个节点必须有出口（连到下一节点或 END）——旧图由 [FlowGraphNormalizer] 补齐；
- * ④ 终局边（→END）：必须是该节点唯一出口，且不能带路由标签（双出口歧义交 M4 条件环）；
- * ⑤ 分支节点（出度>1，不含终局边）：route 标签唯一 + 至多一条默认边；
- * ⑥ 无环（DFS 三色）；START 可达所有节点（无孤岛）。
- */
+// 流程图装配期验证器：节点/边合法性、START 唯一入口、END 至少一条入边、每节点有出口、
+// 终局边唯一出口且无路由标签、分支标签唯一 + 至多一条默认边、无环、起点可达所有节点。
 object FlowGraphValidator {
 
     fun validate(graph: FlowGraph) {
@@ -62,7 +55,7 @@ object FlowGraphValidator {
         }
         val start = adj[FLOW_START]?.singleOrNull()?.to
             ?: throw FlowValidationException("起点没有出边——用户输入进不了流程")
-        // 先查环（环的图往往同时缺终局边——报环比报「没连最终输出」精准得多）
+        // 先查环（报环比报缺终局边更精准）
         val state = HashMap<String, Int>()
         fun dfs(id: String) {
             when (state[id]) {

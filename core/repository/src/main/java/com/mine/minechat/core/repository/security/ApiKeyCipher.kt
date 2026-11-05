@@ -9,40 +9,19 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
-/**
- * `provider.api_key` 的落盘编解码缝。
- *
- * 生产实现 = [KeystoreApiKeyCipher]（Android Keystore AES-256-GCM）；单测/无 Android 语境可注入假实现。
- * **只允许 `provider.api_key` 走这里**——`model.capability_config` 里禁止出现任何密钥。
- */
+// provider.api_key 的落盘编解码缝：生产实现 = KeystoreApiKeyCipher，单测可注入假实现；
+// 只允许 provider.api_key 走这里，capability_config 里禁止出现密钥
 interface ApiKeyCipher {
 
-    /** 明文 → 可落盘串（空串保持空串）。 */
+    // 明文 → 可落盘串（空串保持空串）
     fun encrypt(plain: String): String
 
-    /** 可落盘串 → 明文；密文损坏/换机 Keystore 失效时回空串（调用方按「未配置」处理）。 */
+    // 可落盘串 → 明文；密文损坏/Keystore 失效回空串（调用方按「未配置」处理）
     fun decrypt(stored: String): String
 }
 
-/**
- * Android Keystore 字段级加密（M5）。
- *
- * ## 为什么是 Keystore + AES-GCM
- *
- * - 密钥**不可导出**（TEE/StrongBox 内），`cat` 数据库只能拿到密文；
- * - 不需要用户解锁/生物识别（语音/聊天要在后台跑）⇒ 不设 `setUserAuthenticationRequired`；
- * - GCM 自带完整性校验，密文被改一个字节即解不开（回空串，不吐乱码）。
- *
- * ## 落盘格式
- *
- * `enc:v1:<base64(iv || ciphertext)>`；无前缀 = 旧明文（兼容升级前数据/单测假件，读到原样返回）。
- * 换机恢复备份时 Keystore 密钥不随备份走 ⇒ 解密失败回空串，用户重填即可。
- *
- * ## 失败口径
- *
- * 加密失败**不抛**（否则一次保存直接崩 UI）：落一行 [MineLog.w] 并退回明文——这是可用性优先的
- * 兜底，正常机型不会走到；解密失败回空串 + 日志（不把异常抛进 Provider 流）。
- */
+// Android Keystore AES-256-GCM 字段级加密；落盘格式 enc:v1:<base64(iv||ciphertext)>，
+// 无前缀 = 旧明文原样返回；加解密失败不抛（加密退回明文、解密回空串 + 记 W）
 class KeystoreApiKeyCipher : ApiKeyCipher {
 
     override fun encrypt(plain: String): String {

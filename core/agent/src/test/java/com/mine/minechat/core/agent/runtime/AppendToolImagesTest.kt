@@ -5,10 +5,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 工具回媒体追加单测（[appendToolImages]，图片生成 D6/r1）：
- * 追加位置 = 工具行之后、顺序保持；空列表零变化（现行为不动）。
- */
+// 工具回媒体追加单测：追加位置与顺序、空列表零变化。
 class AppendToolImagesTest {
 
     @Test

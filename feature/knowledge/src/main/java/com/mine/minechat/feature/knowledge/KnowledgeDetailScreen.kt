@@ -24,14 +24,8 @@ import com.mine.minechat.feature.knowledge.component.importMimeTypes
 import com.mine.minechat.feature.knowledge.component.readImportFile
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * 知识库详情页（薄壳）：「文件 / 配置」两页签；**「添加文件」= 顶栏右上「+」**
- * （topBarActions 仅文件页签显示，预设详情批二同款——用户拍板；此前底部通栏钮、
- * 区块头右侧钮两形态均即日退役）。
- * **名称 = 配置页签第一位（非顶部共享）+ 顶栏标题 = 实体名**（同日用户拍板「页面非共享 +
- * 对等页面标识」，预设批二 / 世界书详情先例补齐；改名时标题实时跟随，300ms 防抖落库在 VM）。
- * SAF 多选导入（txt/md），逐文件读字节转交 ViewModel（解析/切块/embedding 在 core:knowledge）。
- */
+// 知识库详情页薄壳：「文件 / 配置」两页签，添加文件 = 顶栏右上「+」（仅文件页签）；
+// 名称在配置页签第一位，顶栏标题 = 实体名。SAF 多选导入，逐文件读字节转交 ViewModel
 @Composable
 fun KnowledgeDetailScreen(
     kbId: String,
@@ -72,12 +66,7 @@ fun KnowledgeDetailScreen(
     )
 }
 
-/**
- * ④ A批拆包：主件只留 SettingsTabsPage 骨架 + 挂载；两页签分发拆
- * [KnowledgeDetailTabBody]（weight(1f) 归一 tabModifier 在骨架 ColumnScope 内一次求值下传）、
- * 模型选择弹层拆 [KnowledgeModelSheetHost]。顶部共享 Header（名称框）——
- * 名称迁配置页签第一位，标题改实体名。
- */
+// 详情页主体：SettingsTabsPage 骨架 + 两页签分发 + 模型选择弹层
 @Composable
 private fun KnowledgeDetailContent(
     uiState: KnowledgeDetailUiState,
@@ -146,11 +135,11 @@ private fun KnowledgeDetailContent(
     )
 }
 
-/** 两页签分发：文件页签（列表；添加入口在顶栏右上「+」）/ 配置页签（名称第一位）。 */
+// 两页签分发：文件页签（列表）/ 配置页签（名称第一位）
 @Composable
 private fun KnowledgeDetailTabBody(
     uiState: KnowledgeDetailUiState,
-    /** 这一份内容对应的页签字号（动画期间离场副本拿旧值、进场副本拿新值）。 */
+    // 该份内容对应的页签字号（动画期间离/进场副本各拿旧/新值）
     tab: Int,
     tabModifier: Modifier,
     onNameChange: (String) -> Unit,
@@ -192,7 +181,7 @@ private fun KnowledgeDetailTabBody(
     }
 }
 
-/** 模型选择弹层（嵌入 / 排序共用，清单已按 ModelType 过滤）。 */
+// 模型选择弹层（嵌入 / 排序共用，清单已按 ModelType 过滤）
 @Composable
 private fun KnowledgeModelSheetHost(
     uiState: KnowledgeDetailUiState,

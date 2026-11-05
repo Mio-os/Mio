@@ -21,7 +21,7 @@ import com.mine.minechat.core.designsystem.theme.color.dynamiccolor.Variant
 import com.mine.minechat.core.designsystem.theme.color.hct.Hct
 import com.mine.minechat.core.designsystem.theme.color.palettes.TonalPalette
 
-/** A Dynamic Color theme with 2 source colors. */
+// 双源色动态取色主题
 class SchemeCmf(
   sourceColorHctList: List<Hct>,
   isDark: Boolean,

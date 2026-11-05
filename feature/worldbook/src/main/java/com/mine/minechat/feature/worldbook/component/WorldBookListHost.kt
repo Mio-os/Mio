@@ -16,23 +16,19 @@ import com.mine.minechat.feature.worldbook.R
 import com.mine.minechat.feature.worldbook.WorldBookScreenContent
 import com.mine.minechat.feature.worldbook.WorldBookViewModel
 
-/**
- * 世界书列表的**逻辑宿主**（M4 聚合页抽取，2026-10-29）：原 `WorldBookScreen` 的
- * 「VM + 创建/导出/删除弹层 + SAF 两段式导出」整块搬入，独立页与「提示注入」页签共用；
- * 接口变为可空 back + embedded，行为与文案一字不变。
- */
+// 世界书列表的逻辑宿主：VM + 创建/导出/删除弹层 + SAF 两段式导出，独立页与「提示注入」页签共用。
 @Composable
 fun WorldBookListHost(
     viewModel: WorldBookViewModel,
     onBookClick: (String) -> Unit,
     onBack: (() -> Unit)? = null,
     embedded: Boolean = false,
-    /** 外部「新建」触发令牌（顶栏 + 号在聚合页侧）：每次自增即打开新建弹窗。 */
+    // 外部「新建」触发令牌：每次自增即打开新建弹窗。
     createToken: Int = 0,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    // 回调里不能用 context.getString（配置变更后拿旧值，lint LocalContextGetResourceValueCall）；组合期取好文案。
+    // 组合期取好文案：回调里 context.getString 在配置变更后拿旧值
     val exportSuccessText = stringResource(R.string.worldbook_export_success)
     val exportFailedText = stringResource(R.string.worldbook_export_failed)
     val importSuccessText = stringResource(R.string.worldbook_import_success)
@@ -41,12 +37,12 @@ fun WorldBookListHost(
 
     var showCreateDialog by remember { mutableStateOf(false) }
 
-    // 顶栏「+」在聚合页侧：令牌自增即开窗（独立页用自己的 onCreateClick，令牌恒 0 不触发）
+    // 令牌自增即开窗（独立页用自己的 onCreateClick，令牌恒 0 不触发）
     androidx.compose.runtime.LaunchedEffect(createToken) {
         if (createToken > 0) showCreateDialog = true
     }
 
-    // 书导出两段式（同预设模板）：VM 序列化暂存 → CreateDocument 拉起 SAF → 回调写入；成功/失败双回音
+    // 书导出两段式：VM 序列化暂存 → SAF 选择文件 → 回调写入，成功/失败均提示
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->

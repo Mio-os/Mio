@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/** 每个助手占用子页 VM：复用 StorageStatsRepository，只展示按助手聚合的列表。 */
+// 每个助手占用子页 VM：展示按助手聚合的占用列表
 class AssistantUsageViewModel(
     private val storageRepo: StorageStatsRepository,
 ) : ViewModel() {

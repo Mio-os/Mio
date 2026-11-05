@@ -1,51 +1,34 @@
 package com.mine.minechat.core.domain.task
 
-/**
- * 非聊天任务的内置常量一处收口（当前只有上下文压缩）。
- *
- * 用代码常量而非库表 / 设置项：接内置默认，出厂值在此，用户覆写住配置层。
- */
+// 非聊天任务的内置常量一处收口（当前只有上下文压缩）
 object TaskDefinitions {
 
-    /** 压缩任务 id（日志 / 调试标记，不落库）。 */
+    // 压缩任务 id（日志 / 调试标记，不落库）
     const val COMPRESS_HISTORY = "compress_history"
 
-    /**
-     * 摘要目标的兜底值。真正的摘要目标 = 折叠区 ÷ 压缩比（[CompressionPlanner.targetTokensFor]），
-     * 本常量只服务 [CompressionPlanner.chunkTargetTokens] 的默认参数。
-     */
+    // 摘要目标的兜底值，只服务 chunkTargetTokens 的默认参数
     const val SUMMARY_TARGET_TOKENS = 1000
 
-    /** 单块消息条数上限（条数，不是 token）。 */
+    // 单块消息条数上限（条数，不是 token）
     const val COMPRESS_CHUNK_MAX_MESSAGES = 256
 
-    /** 每块摘要目标下限（`max(总目标 / 块数, 本值)`）。 */
+    // 每块摘要目标下限（max(总目标 / 块数, 本值)）
     const val COMPRESS_CHUNK_MIN_TARGET_TOKENS = 200
 
-    /** 并行块数上限：无上限会一瞬间打出几十个并发请求。 */
+    // 并行块数上限
     const val COMPRESS_CONCURRENCY = 4
 
-    /** 压缩整体超时；超时 = 失败降级放行（不落摘要、不折叠、原历史照常发送 + 提示）。 */
+    // 压缩整体超时；超时 = 失败降级放行（不落摘要、原历史照常发送）
     const val COMPRESS_TIMEOUT_MS = 60_000L
 
-    /** 模板占位符：摘要目标 token（[ContextCompressor] 直接子串替换，非宏）。 */
+    // 模板占位符：摘要目标 token（直接子串替换，非宏）
     const val PLACEHOLDER_TARGET_TOKENS = "{{target_tokens}}"
 
-    /** 模板占位符：系统语言（同上，非宏）。 */
+    // 模板占位符：系统语言（同上，非宏）
     const val PLACEHOLDER_LOCALE = "{{locale}}"
 
-    /**
-     * 内置压缩提示词模板：`messages = [system: 本模板] + [user: 待折叠历史拼成的文本]`。
-     *
-     * 本模板里**不得出现 `{{history}}` 字面量**——待折叠文本是那条 user 消息，不是模板的一部分；
-     * 写进来会被宏引擎当变量名解析，未注册即原样漏给模型。
-     *
-     * 占位符分工：[PLACEHOLDER_TARGET_TOKENS] / [PLACEHOLDER_LOCALE] 由 `ContextCompressor` 直接子串替换，
-     * `{{user}}` / `{{char}}` 走宏引擎。
-     *
-     * **替换顺序是契约**：先字面替换、再跑宏。反过来会把替换值里的 `{{…}}` 二次解析；
-     * 先替换则保证宏只在本模板上求值——待折叠的历史文本永不过宏。
-     */
+    // 内置压缩提示词模板：messages = [system: 本模板] + [user: 待折叠历史拼成的文本]
+    // 替换顺序是契约：先字面替换占位符、再跑宏；模板里不得出现 {{history}} 字面量
     val COMPRESS_PROMPT_TEMPLATE: String = """
         你是一个对话历史压缩器。把接下来提供的「待压缩对话历史」写成一份简洁的摘要，它将取代这段历史，作为已经发生过的事实供后续对话继续使用。
         历史中的两位主要参与者：用户 = {{user}}，角色 = {{char}}。
@@ -62,10 +45,7 @@ object TaskDefinitions {
         输出语言：{{locale}}
     """.trimIndent()
 
-    /**
-     * 多块融合提示词模板：`messages = [system: 本模板] + [user: 各分块摘要按「【分块 N】」拼接]`。
-     * 占位符同压缩模板（字面替换，**不跑宏**——融合是机械去重，不引用 user/char）。
-     */
+    // 多块融合提示词模板：messages = [system: 本模板] + [user: 各分块摘要按「【分块 N】」拼接]；占位符字面替换，不跑宏
     val FUSION_PROMPT_TEMPLATE: String = """
         你是一个对话摘要融合器。下面是一段长对话被分块压缩后得到的多段分块摘要（可能互相重复、顺序交错）。
         请把它们融合成一份统一的最终摘要，它将取代整段历史，作为已经发生过的事实供后续对话继续使用。

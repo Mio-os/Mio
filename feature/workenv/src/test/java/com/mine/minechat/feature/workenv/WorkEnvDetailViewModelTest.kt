@@ -20,15 +20,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * [WorkEnvDetailViewModel] 契约单测（纯 JVM，仓库 fake = [WorkEnvTestFakes] 三件）。改名 300ms 防抖 ⇒ 虚拟时钟模式：
- * 类字段 StandardTestDispatcher 落 Main + runTest(mainDispatcher)；advanceTimeBy 边界排他
- * （恰在目标时刻的任务不执行）⇒ 防抖用例一律 299 断未落、+2 越界断已落、advanceUntilIdle 收尾。
- * 覆盖：load 未命中短路 / 防抖合并与切页签立即冲刷 / 空白回退原名 / 读取失败一次性提示 /
- * 面包屑寻址 / 导入计数与导出命名兜底 / 容器绑定读取投影与选中即落库。
- * writePendingExport 带 ContentResolver/Uri，Android 门内不测。
- * uiState 是 asStateFlow 直读（无 WhileSubscribed，免订阅）。
- */
+// WorkEnvDetailViewModel 契约单测（纯 JVM，fake 见 WorkEnvTestFakes）。
+// 改名防抖用虚拟时钟：299 断未落、+2 越界断已落、advanceUntilIdle 收尾。
 @OptIn(ExperimentalCoroutinesApi::class)
 class WorkEnvDetailViewModelTest {
 
@@ -239,8 +232,7 @@ class WorkEnvDetailViewModelTest {
         assertEquals(listOf("e1"), linuxEnv.uninstallCalls)
     }
 
-    /** 用户报障：弹窗里点「开始下载」没反应。根因 = 前置不满足时静默 return（UI 上就是死按钮）。
-     *  契约：**任何不满足都必须回可读错误**，且链接为空/非法时不得受理安装。 */
+    // 契约：前置不满足必须回可读错误，链接为空/非法时不得受理安装。
     @Test
     fun `安装确认_链接为空或非法必须回可读错误且不受理`() = runTest(mainDispatcher) {
         val repo = FakeWorkEnvRepository().apply {

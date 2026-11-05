@@ -18,15 +18,10 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.settings.R
 
-// 钉死顶栏高度（私有；与 designsystem 折叠顶栏的返回栏 SettingsTopBarHeight 同档 56dp）
+// 钉死顶栏高度（与折叠顶栏收起态同档 56dp）
 private val SettingsTabTopBarHeight = 56.dp
 
-/** 钉死顶栏：形态即 SettingsPage
- * 折叠顶栏的「收起态」——56dp 行 + titleLarge 小标题；底色涂页面底色 surfaceContainerLow
- * 挡住上滚内容，状态栏区域由底色盖满（先 background 再 statusBarsPadding，同
- * SettingsCollapsingTopBar 手法）。颜色显式 onSurface——home 页签宿主链无 Surface，
- * LocalContentColor 出厂默认纯黑（同 SettingsUserHeader 名称的教训）。
- * D10 拆批自 SettingsScreen.kt 迁入 component（回 Screen 200 行软门内）。 */
+// 钉死顶栏：56dp 行 + titleLarge 小标题，底色盖满状态栏；颜色显式 onSurface（宿主链无 Surface）
 @Composable
 internal fun SettingsTabTopBar(modifier: Modifier = Modifier) {
     Row(

@@ -6,10 +6,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import com.mine.minechat.core.designsystem.theme.Dimens
 
-// 聊天·编辑消息（圆角方框 + 斜置铅笔）：对齐 design/SVG/消息编辑按钮.svg
-// （Material Symbols edit_note 实心版：左下角开口的圆角方框容纳右上角伸入的铅笔）。
-// 由 viewBox「0 -960 960 960」按 cx=sx/40、cy=(sy+960)/40 转换到 24×24；
-// NonZero 填充：方框外轮廓顺时针、内轮廓反向掏空成壁，铅笔为独立实心多段子路径。
+// 聊天·编辑消息（圆角方框 + 斜置铅笔）：对齐 design/SVG/消息编辑按钮.svg，24 栅格实心填充
 internal val Ic_Chat_Edit: ImageVector by lazy {
     ImageVector.Builder(
         name = "Ic_Chat_Edit",

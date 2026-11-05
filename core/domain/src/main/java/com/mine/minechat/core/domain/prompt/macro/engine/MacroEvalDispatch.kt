@@ -1,22 +1,9 @@
 package com.mine.minechat.core.domain.prompt.macro.engine
 
-/**
- * 文档级派发求值 —— ST `MacroCstWalker.js` 移植（三拆分之一：文档派发 + scoped 配对，方案 §10.5①）。
- * 另两拆见 MacroCallEval.kt（宏节点/参数/生料内容）与 MacroVarOps.kt（变量简写）。
- *
- * 结构差异：
- * - ST 为单例类 + chevrotain CST 遍历；此处为顶层 internal 函数 + typed AST（[MacroDocument]/[MacroCall]），
- *   evaluateDocument 的三个 typeof 前置校验在强类型下不可达，不移植（禁冗余）；
- * - #getMacroRange/#getArgumentLocation/#isRecoveryToken/#isCstNode 已内建于 AST 契约
- *   （[MacroCall.endOffset]、[MacroArgument.location]、endToken==null ≡ isInsertedInRecovery）；
- * - findUnclosedScopes/#extractMacroPadding（MacroBrowser 自动补全 UI 专用）不移植（D4）；
- * - #processScopedMacros 的 text 形参在 ST 函数体内未使用，省略；
- * - #flattenIncompleteMacro 结构适配：ST 把不完整宏的全部 token 展平为 plaintext 条目；此处仅收
- *   start/flags/identifier 与嵌套宏 —— 参数/变量值内的 token 由拼接循环的**间隙切片**逐字节复现
- *   （条目互不重叠，可观测输出等价）。
- */
+// 文档级派发求值：ST MacroCstWalker.js 移植（文档条目收集 + scoped 配对 + 按偏移拼接）。
+// 另两拆见 MacroCallEval.kt（宏节点/参数）与 MacroVarOps.kt（变量简写）。
 
-/** ST EvaluationContext：当前层级文本 + 全局基准偏移 + 全程不变的 env/registry/log/engine。 */
+// ST EvaluationContext：当前层级文本 + 全局基准偏移 + 全程不变的 env/registry/log/engine。
 internal class EvaluationContext(
     val text: String,
     val contextOffset: Int,
@@ -25,43 +12,43 @@ internal class EvaluationContext(
     val log: MacroLog,
     val engine: MacroEngine,
 ) {
-    /** ST `{...context, text, contextOffset}`（参数/scoped 内容重解析为独立文档时用）。 */
+    // 重解析为独立文档时切换 text/offset。
     fun withText(text: String, contextOffset: Int): EvaluationContext =
         EvaluationContext(text, contextOffset, env, registry, log, engine)
 }
 
-/** scoped 内容范围（相对当前 context.text；startOffset > endOffset = 开闭标签紧邻的空内容）。 */
+// scoped 内容范围（相对当前 context.text；start > end = 开闭标签紧邻的空内容）。
 internal class ScopedContentRange(val startOffset: Int, val endOffset: Int, val closingEndOffset: Int)
 
-/** ST DocumentItem（plaintext | macro + keepRaw/scopedContent 可变状态）。 */
+// ST DocumentItem：plaintext | macro + keepRaw/scopedContent 可变状态。
 internal sealed class DispatchItem {
     abstract val startOffset: Int
     abstract val endOffset: Int
 }
 
-/** 纯文本条目（文档级 token，或不完整宏展平出的 token）。 */
+// 纯文本条目（文档级 token，或不完整宏展平出的 token）。
 internal class DispatchPlaintext(override val startOffset: Int, override val endOffset: Int) : DispatchItem()
 
-/** 宏条目（endToken 恒非空：未闭合宏已在 [collectDocumentItems] 展平）。 */
+// 宏条目（endToken 恒非空：未闭合宏已在 collectDocumentItems 展平）。
 internal class DispatchMacro(val call: MacroCall) : DispatchItem() {
     override val startOffset: Int get() = call.startOffset
     override val endOffset: Int get() = call.endOffset ?: call.lastTokenEndOffset
 
-    /** 未配对闭合标签 / 不可接受 scoped 内容的两端 → 按原文输出。 */
+    // 未配对闭合标签 / 不可接受 scoped 内容 → 按原文输出。
     var keepRaw = false
 
-    /** 配对成功的开标签携带的内容范围（[processScopedMacros] 填充）。 */
+    // 配对成功的开标签携带的内容范围（processScopedMacros 填充）。
     var scopedContent: ScopedContentRange? = null
 }
 
-/** ST evaluateDocument：收集条目 → scoped 配对 → 空条目返回原文 → 按偏移拼接。 */
+// ST evaluateDocument：收集条目 → scoped 配对 → 空则返回原文 → 按偏移拼接。
 internal fun evaluateDocument(context: EvaluationContext, document: MacroDocument): String {
     val items = processScopedMacros(collectDocumentItems(document), context.registry)
     if (items.isEmpty()) return context.text
     return spliceItems(context, items, context.text)
 }
 
-/** ST 拼接主循环（evaluateDocument 与 evaluateRawContent 共用）：间隙切片 + 条目求值 + scoped 光标跳跃。 */
+// ST 拼接主循环：间隙切片 + 条目求值 + scoped 光标跳跃。
 internal fun spliceItems(context: EvaluationContext, items: List<DispatchItem>, text: String): String {
     val result = StringBuilder()
     var cursor = 0
@@ -86,7 +73,7 @@ internal fun spliceItems(context: EvaluationContext, items: List<DispatchItem>, 
     return result.toString()
 }
 
-/** ST #collectDocumentItems：token → plaintext；完整宏 → macro；未闭合宏展平；按 (start, end) 排序。 */
+// ST #collectDocumentItems：token → plaintext；完整宏 → macro；未闭合宏展平；按 (start, end) 排序。
 internal fun collectDocumentItems(document: MacroDocument): List<DispatchItem> {
     val items = ArrayList<DispatchItem>()
     for (item in document.items) {
@@ -104,10 +91,7 @@ internal fun collectDocumentItems(document: MacroDocument): List<DispatchItem> {
     return items
 }
 
-/**
- * ST #flattenIncompleteMacro：未闭合宏的 token 降级纯文本，嵌套完整宏仍独立求值，
- * 嵌套未闭合宏继续展平（调用方随后统一重排序）。结构适配见文件头。
- */
+// ST #flattenIncompleteMacro：未闭合宏 token 降级纯文本，嵌套完整宏仍独立求值。
 private fun flattenIncompleteMacro(call: MacroCall, items: MutableList<DispatchItem>) {
     items += DispatchPlaintext(call.startToken.startOffset, call.startToken.endOffset)
     for (flag in call.flags) items += DispatchPlaintext(flag.startOffset, flag.endOffset)
@@ -121,7 +105,7 @@ private fun flattenIncompleteMacro(call: MacroCall, items: MutableList<DispatchI
     }
 }
 
-/** ST #extractMacroInfo（私有版）：变量表达式/空名 → null；isClosing = flags 含 `/`。 */
+// ST #extractMacroInfo（私有版）：变量表达式/空名 → null；isClosing = flags 含 `/`。
 private fun extractMacroInfo(call: MacroCall): MacroNodeInfo? {
     if (call.variable != null) return null // 变量表达式不支持 scoped 内容
     val name = call.name
@@ -131,16 +115,13 @@ private fun extractMacroInfo(call: MacroCall): MacroNodeInfo? {
 
 private class MacroNodeInfo(val name: String, val isClosing: Boolean)
 
-/** ST 配对循环中间态（index = 在 items 中的条目索引）。 */
+// ST 配对循环中间态（index = 在 items 中的条目索引）。
 private class MacroInfo(val index: Int, val item: DispatchMacro, val name: String, val isClosing: Boolean) {
     var matched = false
 }
 
-/**
- * ST #processScopedMacros：只处理**最外层**配对（嵌套 scope 在内容重解析时发现）；
- * 不可接受 scoped 内容的配对与未配对闭合标签 → keepRaw 原文输出；
- * 配对成功 → 开标签挂 [ScopedContentRange]，闭合标签与全部中间条目移除（内容按生料切片重解析）。
- */
+// ST #processScopedMacros：只配对最外层 scoped 标签；配对成功开标签挂内容范围，
+// 闭合标签与中间条目移除；未配对/不可接受 scoped 的按原文输出。
 internal fun processScopedMacros(items: List<DispatchItem>, registry: MacroRegistry): List<DispatchItem> {
     val macroInfos = ArrayList<MacroInfo>()
     for (i in items.indices) {
@@ -194,7 +175,7 @@ internal fun processScopedMacros(items: List<DispatchItem>, registry: MacroRegis
     return items.filterIndexed { index, _ -> index !in itemsToRemove }
 }
 
-/** ST #canAcceptScopedContent：未注册 → true（后续按未注册宏处理）；list 宏 → false；元数 +1 须落在 [min, max]。 */
+// ST #canAcceptScopedContent：未注册 → true；list 宏 → false；元数 +1 须落在 [min, max]。
 private fun canAcceptScopedContent(call: MacroCall, name: String, registry: MacroRegistry): Boolean {
     val def = registry.getPrimaryMacro(name) ?: return true
     if (def.list != null) return false // list 尾巴宏不支持 scoped 内容
@@ -202,7 +183,7 @@ private fun canAcceptScopedContent(call: MacroCall, name: String, registry: Macr
     return newArgCount >= def.minArgs && newArgCount <= def.maxArgs
 }
 
-/** ST #findMatchingClosingMacro：同名（大小写不敏感）+ 深度计数；仅可接受 scoped 内容的开标签增深。 */
+// ST #findMatchingClosingMacro：同名（大小写不敏感）+ 深度计数匹配闭合标签。
 private fun findMatchingClosingMacro(macroInfos: List<MacroInfo>, openingIdx: Int, registry: MacroRegistry): Int {
     val targetName = macroInfos[openingIdx].name
     var depth = 1

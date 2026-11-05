@@ -5,7 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** [GreetingPreview] 值对象契约：版本切换边界钳制 / 编辑只动当前位 / 空实例原样。 */
+// [GreetingPreview] 值对象契约测试：切换钳界 / 编辑只动当前位 / 空实例原样
 class GreetingPreviewTest {
 
     @Test

@@ -6,7 +6,7 @@ import com.mine.minechat.core.domain.repository.DataBackupException
 import com.mine.minechat.core.model.BackupDatabaseInfo
 import java.io.File
 
-/** Room 库的冻结快照：checkpoint 结果行校验 + 复制 + 副本自校验。 */
+// Room 库冻结快照：checkpoint + 复制 + 副本自校验
 internal object DbSnapshot {
 
     data class Result(
@@ -83,11 +83,7 @@ internal object DbSnapshot {
         }
     }
 
-    /**
-     * PRAGMA 在 Android 上被 DatabaseUtils 判定为只读语句，走 execSQL 会抛
-     * “Queries can be performed using SQLiteDatabase query or rawQuery methods only.”；
-     * 必须走 query()，并用 moveToFirst() 真正执行（SQLiteCursor 是惰性的）。
-     */
+    // Android 上 PRAGMA 走 execSQL 会抛异常，必须 query() + moveToFirst() 真正执行
     private fun pragma(db: SupportSQLiteDatabase, sql: String) {
         db.query(sql).use { it.moveToFirst() }
     }

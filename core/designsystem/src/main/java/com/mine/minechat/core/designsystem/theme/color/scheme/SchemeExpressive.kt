@@ -21,7 +21,7 @@ import com.mine.minechat.core.designsystem.theme.color.dynamiccolor.DynamicSchem
 import com.mine.minechat.core.designsystem.theme.color.dynamiccolor.Variant
 import com.mine.minechat.core.designsystem.theme.color.hct.Hct
 
-/** A playful theme - the source color's hue does not appear in the theme. */
+// 活泼主题：主题中不出现源色的色相
 class SchemeExpressive(
   sourceColorHctList: List<Hct>,
   isDark: Boolean,

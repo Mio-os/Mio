@@ -9,12 +9,7 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
-/**
- * 定时唤醒时间计算（T3 纯函数，JVM 直测）：五档 → 下次触发绝对时间（毫秒）。
- *  - ONCE：给定 runAt；DAILY：今天 HH:mm 已过则明天；WEEKLY：第一个匹配的 ISO 周几；
- *  - CRON：五字段（分 时 日 月 周）子集解析（`*` / 数字 / `a-b` / 逗号列表 / `星/步长`），逐分钟扫描上限一年。
- * 非法输入一律返回 null（工具层转可读错误），不抛异常。
- */
+// 定时唤醒时间计算（纯函数）：五档 → 下次触发绝对时间（毫秒）；非法输入返回 null
 object ScheduleMath {
 
     fun parseTimeOfDay(value: String): Pair<Int, Int>? {
@@ -26,7 +21,7 @@ object ScheduleMath {
         return hour to minute
     }
 
-    /** 五档统一入口：返回下次触发毫秒（> now），非法 = null。 */
+    // 五档统一入口：返回下次触发毫秒（> now），非法 = null
     fun nextRunAt(
         kind: ScheduleKind,
         now: Long,
@@ -60,8 +55,6 @@ object ScheduleMath {
         }
     }
 
-    // ── cron 子集 ────────────────────────────────────────────────────────
-
     data class CronSpec(
         val minutes: Set<Int>,
         val hours: Set<Int>,
@@ -70,7 +63,7 @@ object ScheduleMath {
         val dows: Set<Int>, // 1=周一…7=周日（输入 0 视为周日 7）
     )
 
-    /** 五字段 cron 解析（周字段 0/7 = 周日）；字段越界/形状不对 = null。 */
+    // 五字段 cron 解析（周字段 0/7 = 周日）；字段越界/形状不对 = null
     fun parseCron(expr: String): CronSpec? {
         val fields = expr.trim().split(Regex("\\s+"))
         if (fields.size != 5) return null
@@ -133,7 +126,7 @@ object ScheduleMath {
         return null
     }
 
-    /** 供工具层/运行时格式化（"MM-dd HH:mm"）。 */
+    // 供工具层/运行时格式化（"MM-dd HH:mm"）
     fun format(epochMs: Long, zone: ZoneId = ZoneId.systemDefault()): String {
         val z: ZonedDateTime = Instant.ofEpochMilli(epochMs).atZone(zone)
         val mm = z.monthValue.toString().padStart(2, '0')
@@ -143,7 +136,7 @@ object ScheduleMath {
         return "$mm-$dd $hh:$mi"
     }
 
-    /** 解析 "yyyy-MM-dd HH:mm"（本地时区）→ 毫秒；非法 null。 */
+    // 解析 "yyyy-MM-dd HH:mm"（本地时区）→ 毫秒；非法 null
     fun parseDateTime(value: String, zone: ZoneId = ZoneId.systemDefault()): Long? {
         val parts = value.trim().split(" ")
         if (parts.size != 2) return null
@@ -152,7 +145,7 @@ object ScheduleMath {
         return date.atTime(hour, minute).atZone(zone).toInstant().toEpochMilli()
     }
 
-    /** 周几中文（1=周一）。 */
+    // 周几中文（1=周一）
     fun weekdayName(day: Int): String = DayOfWeek.of(day.coerceIn(1, 7)).let {
         when (it) {
             DayOfWeek.MONDAY -> "周一"

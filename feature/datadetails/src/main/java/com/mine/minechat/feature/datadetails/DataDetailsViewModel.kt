@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/** 数据详情主页 VM：进入页面时一次性计算占用，之后保持静态（下次进入重算）。 */
+// 数据详情主页 VM：进入页面时一次性计算占用
 class DataDetailsViewModel(
     private val storageRepo: StorageStatsRepository,
 ) : ViewModel() {

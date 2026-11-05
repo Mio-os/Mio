@@ -8,16 +8,8 @@ import com.mine.minechat.core.domain.prompt.macro.engine.MacroUnnamedArgDef
 import com.mine.minechat.core.domain.prompt.macro.engine.MacroValueType
 import com.mine.minechat.core.domain.prompt.macro.engine.UnnamedArgsDefs
 
-/**
- * 环境/名称/角色卡宏 —— ST `definitions/env-macros.js` 移植（方案 §3/D9=B/D11=B）。
- *
- * ST 字段级 `?? ''` 由 MacroEnvNames/MacroEnvCharacter 字段默认值 '' 覆盖（D9=B：可空 → 非空
- * 带默认，结构等价，不逐点兜底）。mesExamples 的 isInstruct 分支（instruct.enabled &&
- * main_api!=='openai'）在 MineChat 永不可达（恒 chat-completion ≡ 'openai'）→
- * formatInstructModeExamples 不移植，blockHeading 恒 '<START>\n'。isMobile = String(isMobile())
- * → 恒 "true"（D11=B：MineChat 即移动环境）。original 缺失时 ST 抛 TypeError → InternalError +
- * 原文；此处 null 同路 throw 等价（one-shot 闭包语义在 MacroEnvBuilder）。
- */
+// 环境/名称/角色卡宏 —— ST env-macros.js 移植
+// 字段缺省由 MacroEnv 字段默认值 '' 覆盖；isMobile 恒 "true"（MineChat 即移动环境）
 internal fun registerEnvMacros(registry: MacroRegistry) {
 
     // 名称系（MacroEnv.names）
@@ -103,11 +95,7 @@ internal fun registerEnvMacros(registry: MacroRegistry) {
     registry.registerMacro("isMobile", MacroDefinitionOptions(handler = { "true" }))
 }
 
-/**
- * ST parseMesExamples（script.js :3442-3456，main_api='openai' 非 instruct 路径逐字节）：
- * 空串或恰 '<START>' → []；无前缀 '<START>' → 前置 '<START>\n' + trim；
- * 按 /<START>/gi 切分去首段，逐块 heading + trim + '\n'。trim = JS trim（含 NBSP/BOM → jsTrim）。
- */
+// ST parseMesExamples：按 <START> 切块，每块前置 heading + trim + '\n'
 private fun parseMesExamples(examplesStr: String): List<String> {
     if (examplesStr.isEmpty() || examplesStr == "<START>") return emptyList()
     var str = examplesStr
@@ -118,5 +106,5 @@ private fun parseMesExamples(examplesStr: String): List<String> {
     return str.split(START_SPLIT).drop(1).map { blockHeading + MacroCoercion.jsTrim(it) + "\n" }
 }
 
-/** ST `/<START>/gi`。 */
+// ST /<START>/gi
 private val START_SPLIT = Regex("<START>", RegexOption.IGNORE_CASE)

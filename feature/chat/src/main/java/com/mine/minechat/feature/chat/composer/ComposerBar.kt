@@ -62,12 +62,7 @@ private val attachmentTopPadding = 10.dp
 // 输入框底 → 下方按钮行 = 3dp
 private val inputFieldBottomGap = 3.dp
 
-/**
- * 聊天输入栏气泡：附件行 + 多行输入框 + 底部按钮行（[ComposerBottomRow]），毛玻璃背景（可选）与居中装饰胶囊
- * 挖格线绘制（[drawDecorPillHole]；胶囊面视觉已移至胶囊节点自绘，作共享元素飞行端点）。
- * ④ B批拆包：草稿同步 [ComposerDraftSync]、气泡壳 [ComposerBubbleColumn]、输入框 [ComposerTextInput]。
- * [ComposerBindings] 捆绑包拆出本文件（守 300 行硬门）。
- */
+// 聊天输入栏气泡：附件行 + 多行输入框 + 底部按钮行，含毛玻璃背景与居中装饰胶囊挖格线绘制。
 @Composable
 fun ComposerBar(
     draft: String,
@@ -76,19 +71,18 @@ fun ComposerBar(
     awaitingFirstToken: Boolean = false,
     bindings: ComposerBindings = ComposerBindings(),
     modifier: Modifier = Modifier,
-    /** 只读模式（预览/无写入口）：发送/附件/模型/配置/停止点击全部吞掉；生成周期动效仍随 [generating] 画——纯指示。 */
+    // 只读模式（预览/无写入口）：发送/附件/模型/配置/停止点击全部吞掉；生成周期动效仍随 generating 画。
     readOnly: Boolean = false,
-    /** 胶囊手势开关（只读页关掉单击/双击/长按）。 */
+    // 胶囊手势开关（只读页关掉单击/双击/长按）。
     enablePillGestures: Boolean = true,
 ) {
     // 附件弹窗可见态：单击胶囊置 true，弹窗关闭/操作完成置 false
     var showAttachSheet by remember { mutableStateOf(false) }
-    // 会话记忆页可见态删除（#55）：tile 点击改上抛跳 SessionMemoryRoute（全屏页，app 壳接线）
-    // 生效配置（#47 快照制：会话 config 优先，新聊天态回退助手当前值）——配置区值源唯一流
+    // 生效配置（会话 config 优先，新聊天态回退助手当前值）——配置区值源唯一流
     // 注入页 VM：本层创建，弹窗只显示（无独立 sheet）
     val promptModeViewModel: PromptModeViewModel = koinViewModel()
     val effectiveConfig by promptModeViewModel.effectiveConfig.collectAsStateWithLifecycle()
-    // 执行模式页 VM（#65 M0）：同注入页口径本层创建
+    // 执行模式页 VM：同注入页口径本层创建
     val runModeViewModel: RunModeViewModel = koinViewModel()
     // 子代理 tile 数量：与 SubagentSheet 共用同一 VM（同 nav entry 作用域）
     val subagentViewModel: SubagentViewModel = koinViewModel()
@@ -158,7 +152,7 @@ fun ComposerBar(
         onCompressNow = bindings.onCompressNow,
         // 绑定 tile：页内左滑进「注入」详情页（直接显示当前绑定）
         promptModeViewModel = promptModeViewModel,
-        // 执行模式 tile：页内左滑进「执行模式」详情页（#65 M0）
+        // 执行模式 tile：页内左滑进「执行模式」详情页
         runModeViewModel = runModeViewModel,
         // 工具 tile：页内左滑进工具详情页（本地工具 / MCP 两页签），内容由 app 层注入
         toolsPage = bindings.sessionToolsContent,
@@ -174,23 +168,17 @@ fun ComposerBar(
     )
 }
 
-/**
- * 毛玻璃气泡壳：键盘态形变（弹起贴键盘 + 底部直角）+ hazeBlur/实底双路线 + 离屏合成挖胶囊格线
- * 内容经 [content] 插槽注入（本件持 ColumnScope）。
- * ④ B批拆包自 [ComposerBar]。
- */
+// 毛玻璃气泡壳：键盘态形变（弹起贴键盘 + 底部直角）+ hazeBlur/实底双路线 + 离屏合成挖胶囊格线；内容经插槽注入。
 @Composable
 private fun ComposerBubbleColumn(
     modifier: Modifier = Modifier,
     enableBlur: Boolean,
     hazeState: HazeState?,
-    /** 上下文环动画态；null = 不画（生成中让位 / 窗口未知）。只填已用比例，缝本身保持透明。 */
+    // 上下文环动画态；null = 不画（生成中让位 / 窗口未知）。只填已用比例，缝本身保持透明。
     contextRing: ContextRingState?,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    // 键盘贴合形变跟 imeH 连续联动：旧布尔开关在首个 inset 步（~35px）瞬变
-    // 15dp(≈39px) 底距 + 圆角→直角，每次开关各一下硬跳。改为 imeH 纯函数——与键盘同数值源逐帧收敛，
-    // 零新增动画态：底距在前 15dp 当量 inset 内线性归零；底角半径在前 1 倍圆角当量内线性归零
+    // 键盘贴合形变跟 imeH 连续联动：底距与底角半径随 inset 线性归零，避免布尔开关的瞬变硬跳
     val density = LocalDensity.current
     val imeBottomPx = WindowInsets.ime.getBottom(density)
     val barMarginPx = with(density) { ComposerDimens.barMargin.toPx() }
@@ -240,7 +228,7 @@ private fun ComposerBubbleColumn(
     )
 }
 
-/** 输入框本体：透明容器 + 5 行封顶内部滚动 + 占位提示。④ B批拆包自 [ComposerBar]。 */
+// 输入框本体：透明容器 + 5 行封顶内部滚动 + 占位提示。
 @Composable
 private fun ComposerTextInput(textFieldState: TextFieldState) {
     val inputTextStyle = MaterialTheme.typography.bodyLarge.copy(

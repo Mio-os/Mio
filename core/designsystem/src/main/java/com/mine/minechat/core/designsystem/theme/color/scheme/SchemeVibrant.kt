@@ -21,7 +21,7 @@ import com.mine.minechat.core.designsystem.theme.color.dynamiccolor.DynamicSchem
 import com.mine.minechat.core.designsystem.theme.color.dynamiccolor.Variant
 import com.mine.minechat.core.designsystem.theme.color.hct.Hct
 
-/** A loud theme, colorfulness is maximum for Primary palette, increased for others. */
+// 高饱和主题：主色调色板彩度拉满，其余也相应提高
 class SchemeVibrant(
   sourceColorHctList: List<Hct>,
   isDark: Boolean,

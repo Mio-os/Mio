@@ -9,13 +9,8 @@ import com.mine.minechat.core.model.defaultThinking
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/**
- * 聊天配置区「思考」档位切换的写口：**只写当前模型行**。
- *
- * 模型是思考的唯一真相源——这里不碰会话快照、不碰助手，也不缓存副本；
- * 选中档 = `model.thinking_config.selectedIndex`，因此提供商模型编辑页、跨会话读到的都是同一份。
- * 等于协议默认时归一为 null（不把默认烧进库，后续修默认仍能跟随）。
- */
+// 聊天配置区「思考」档位切换的写口：只写当前模型行（模型是唯一真相源，不碰会话快照/助手）。
+// 等于协议默认时归一为 null（不把默认烧进库，后续修默认仍能跟随）。
 internal class ChatModelThinkingOps(
     private val scope: CoroutineScope,
     private val selection: ChatSelection,
@@ -36,10 +31,7 @@ internal class ChatModelThinkingOps(
     }
 }
 
-/**
- * 档位切换的纯函数（JVM 可测）：
- * 基座 = 当前模型那份配置，缺省才回退协议默认；越界钳回；等于协议默认 ⇒ null。
- */
+// 档位切换的纯函数（JVM 可测）：基座 = 当前模型配置，缺省回退协议默认；越界钳回；等于协议默认 ⇒ null。
 internal fun nextThinkingSelection(
     current: ThinkingConfig?,
     type: ProviderType,

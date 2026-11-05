@@ -3,10 +3,7 @@ package com.mine.minechat.feature.chat.composer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-/**
- * 波形历史推进契约：新值入头（samples[0] = 现在）、旧值右移、越界钳制。
- * 方向写反（新值入尾）波形会「向左流」，与输入法方向相反。
- */
+// 波形历史推进契约单测：新值入头、旧值右移、越界钳制。
 class ComposerPillWaveformTest {
 
     @Test

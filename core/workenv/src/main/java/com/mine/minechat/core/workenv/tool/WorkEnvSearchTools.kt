@@ -22,7 +22,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** `workenv_glob`：按 glob 模式找文件（双轨引擎，尾注 engine）。 */
+// workenv_glob：按 glob 模式找文件（双轨引擎，尾注 engine）
 class WorkEnvGlobTool(
     private val ctx: WorkEnvToolContext,
 ) : Tool {
@@ -80,7 +80,7 @@ class WorkEnvGlobTool(
     }
 }
 
-/** `workenv_grep`：正则搜内容（双轨引擎，`路径:行号: 内容` + 尾注 engine）。 */
+// workenv_grep：正则搜内容（双轨引擎，`路径:行号: 内容` + 尾注 engine）
 class WorkEnvGrepTool(
     private val ctx: WorkEnvToolContext,
 ) : Tool {
@@ -139,13 +139,13 @@ class WorkEnvGrepTool(
     }
 }
 
-/** schema 属性简写（本文件行数门内收口用）。 */
+// schema 属性简写
 private fun prop(description: String, type: String = "string") = buildJsonObject {
     put("type", type)
     put("description", description)
 }
 
-/** 起始目录参数归一：空 = null（根）；存在性/目录性校验后转根内相对路径（PathGuard 已过）。 */
+// 起始目录参数归一：空 = null（根）；校验后转根内相对路径
 private fun normalizedStart(resolved: RootResolver.Resolved): String? {
     if (resolved.rel.isBlank()) return null
     val dir = FileOps.resolveOrThrow(resolved.root, resolved.rel)

@@ -6,10 +6,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import com.mine.minechat.core.designsystem.theme.Dimens
 
-// 布局（方框 + 左侧满高栏 + 右侧上下两块）：实心风格，Material Symbols layout，源 design/SVG/layout.svg
-// （viewBox「0 -960 960 960」，fill 版）。由 design/svg_to_path.py 转换到 24×24（cx = sx/40、cy = (sy+960)/40）。
-// 单 path 四子路径：外框（首尾相扣成环）+ 左栏 + 右下 + 右上，NonZero 直接出「框线 + 三块」。
-// 包围盒 3..21 满 18、中心 (12,12)（ui-rules §3.6-6 达标）。
+// 布局（方框 + 左侧满高栏 + 右侧上下两块）：实心风格，源 design/SVG/layout.svg，24 栅格
 internal val Ic_Layout: ImageVector by lazy {
     ImageVector.Builder(
         name = "Ic_Layout",

@@ -25,13 +25,8 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.util.UUID
 
-/**
- * [KnowledgeBaseViewModel] 契约单测（纯 JVM，仓库全 fake）：
- * 空库列表 combine 守卫、文档状态折叠摘要计数、创建弹窗校验（空白拦截 / trim + UUID v4 + 复位）、
- * 删除弹窗状态机。
- * 脚手架：Main 落 UnconfinedTestDispatcher（viewModelScope 即时执行）；
- * uiState 是 WhileSubscribed stateIn——断言前用 backgroundScope 订阅打开上游。
- */
+// KnowledgeBaseViewModel 契约单测（纯 JVM，仓库全 fake）：空库守卫、摘要计数、创建/删除弹窗状态机。
+// 脚手架：Main 落 UnconfinedTestDispatcher；uiState 是 WhileSubscribed stateIn，断言前须订阅打开上游。
 @OptIn(ExperimentalCoroutinesApi::class)
 class KnowledgeBaseViewModelTest {
 
@@ -52,7 +47,7 @@ class KnowledgeBaseViewModelTest {
         override suspend fun getById(id: String): KnowledgeBase? = TODO()
         override suspend fun upsert(knowledgeBase: KnowledgeBase) {
             upserts += knowledgeBase
-            // 对齐真仓库「落库自动回流」：列表流同步刷新（按 id 去重换位）
+            // 模拟真仓库落库自动回流：列表流同步刷新（按 id 去重换位）
             knowledgeBases.value = knowledgeBases.value.filterNot { it.id == knowledgeBase.id } + knowledgeBase
         }
         override suspend fun delete(id: String) {
@@ -78,7 +73,7 @@ class KnowledgeBaseViewModelTest {
     private fun doc(id: String, kbId: String = "kb1", status: KnowledgeDocumentStatus) =
         KnowledgeDocument(id = id, kbId = kbId, name = id, status = status)
 
-    /** 打开 WhileSubscribed 订阅（stateIn 无订阅者时 uiState.value 停在初值）。 */
+    // 打开 WhileSubscribed 订阅（无订阅者时 uiState.value 停在初值）
     private fun kotlinx.coroutines.test.TestScope.subscribe(vm: KnowledgeBaseViewModel) =
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.toList(mutableListOf()) }
 

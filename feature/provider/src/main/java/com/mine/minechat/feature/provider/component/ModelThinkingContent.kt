@@ -21,12 +21,7 @@ import com.mine.minechat.feature.provider.ModelEditUiState
 import com.mine.minechat.feature.provider.R
 import java.util.Locale
 
-/**
- * 「思考字段」页签：模型级思考配置（模板 / 档位表 / 选中档 / 预览）。
- *
- * 协议由模型的 provider 类型决定（只读展示），因此这里**没有协议页签**；
- * `null` 草稿 = 跟随该协议默认，编辑后整包写入模型。非 CHAT 模型只显示提示，不参与请求。
- */
+// 「思考字段」页签：模型级思考配置（模板/档位表/选中档/预览）；null 草稿 = 跟随协议默认。
 @Composable
 internal fun ModelThinkingContent(
     state: ModelEditUiState,
@@ -111,12 +106,12 @@ internal fun ModelThinkingContent(
     }
 }
 
-/** 越界不动的单档改写。 */
+// 越界不动的单档改写。
 private fun ThinkingConfig.withLevel(index: Int, transform: (ThinkingLevel) -> ThinkingLevel): ThinkingConfig =
     if (index !in levels.indices) this
     else copy(levels = levels.toMutableList().also { it[index] = transform(it[index]) })
 
-/** 选中档：按当前档位表钳界；同值原样返回。 */
+// 选中档：按档位表钳界，同值原样返回。
 private fun ThinkingConfig.withSelected(index: Int): ThinkingConfig {
     val clamped = index.coerceIn(0, levels.lastIndex.coerceAtLeast(0))
     return if (clamped == selectedIndex) this else copy(selectedIndex = clamped)

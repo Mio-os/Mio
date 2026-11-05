@@ -4,10 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * [toolLineOffsets] / [toolPageEnd] / [toolVisibleEnd] 6 例（工具结果分行分段）：
- * 偏移表含末位 / 300 行先到 / 2 万字符先到 / 超长单行不拆 / 多页无重叠覆盖全部 / 页数超总量夹边界。
- */
+// [toolLineOffsets] / [toolPageEnd] / [toolVisibleEnd] 单测：工具结果分行分段——行数/字符预算先到为准、超长单行不拆、多页无重叠、页数超总量夹边界。
 class ToolResultPagingTest {
 
     private fun text(lines: Int, charsPerLine: Int = 10): String =

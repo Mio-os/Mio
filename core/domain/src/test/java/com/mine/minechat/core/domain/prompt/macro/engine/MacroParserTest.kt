@@ -7,17 +7,13 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/**
- * 阶段 2 验收（方案 §6）：自写单测 —— 用例意图参照官方 `MacroParser.e2e.js`
- * （其 50 例 CST 投影不收，断言改为 typed AST 形状 + 偏移契约），覆盖：文档结构、
- * `::`/`:`/空白分隔参数、注释宏、标志、任意深度嵌套宏、变量简写（15 运算符）、空参数。
- * 降级路径（未闭合/缺标识符/过滤器 token/空输入）见 [MacroParserErrorTest]。
- */
+// 解析器单测：用例意图参照官方 e2e，断言改为 typed AST 形状 + 偏移契约，
+// 覆盖文档结构、参数分隔、注释宏、标志、嵌套宏与变量简写；降级路径见 MacroParserErrorTest。
 class MacroParserTest {
 
     private fun parse(input: String): MacroParseResult = MacroParser.parseDocument(input)
 
-    /** 干净解析：零词法/解析错误，文档单宏条目且覆盖整个输入。 */
+    // 干净解析辅助：零错误、单宏条目且覆盖整个输入。
     private fun cleanCall(input: String): MacroCall {
         val result = parse(input)
         assertEquals(emptyList(), result.lexingErrors.map { it.message }, "词法错误 [$input]")
@@ -28,7 +24,7 @@ class MacroParserTest {
         return call
     }
 
-    /** Walker rawArgText 等价物：按参数 location 切原文（空参数 → ''）。 */
+    // 按参数 location 切原文取参数文本（空参数 → ''）。
     private fun argTexts(input: String): List<String> = cleanCall(input).arguments!!.args.map { arg ->
         arg.location?.let { input.substring(it.first, it.last + 1) } ?: ""
     }

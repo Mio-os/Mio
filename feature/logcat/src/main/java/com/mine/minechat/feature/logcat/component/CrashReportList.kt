@@ -25,10 +25,7 @@ import com.mine.minechat.feature.logcat.R
 import java.text.SimpleDateFormat
 import java.util.Locale
 
-/**
- * 崩溃记录列表：分组气泡，每条可展开（展开面板放导出按钮组）、尾部删除。
- * 展开状态组件内部持有（纯 UI 态，不上 VM）。
- */
+// 崩溃记录列表：分组气泡，每条可展开（展开面板放导出按钮组）、尾部删除
 @Composable
 internal fun CrashReportList(
     reports: List<CrashReport>,
@@ -85,13 +82,13 @@ internal fun CrashReportList(
     }
 }
 
-/** id（yyyyMMdd-HHmmss）→ 可读时间；解析失败回退显示原 id。 */
+// id（yyyyMMdd-HHmmss）→ 可读时间；解析失败回退原 id
 private fun formatCrashStamp(id: String): String = runCatching {
     val parsed = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).parse(id) ?: return id
     SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(parsed)
 }.getOrDefault(id)
 
-/** 文件徽标：这条留档有哪些材料（堆栈必有，会话日志/系统转储看崩溃时条件）。 */
+// 徽标：这条留档有哪些材料（堆栈必有，其余看崩溃时条件）
 @Composable
 private fun crashFileBadges(report: CrashReport): String = buildList {
     add(stringResource(R.string.crash_badge_stack))

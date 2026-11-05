@@ -12,20 +12,13 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 
-/**
- * 会话仓库实现。**配置快照自（v41）起住 `config_snapshot` 表**（`scope = SESSION`）：
- * `session` 表只剩身份/结构列，领域侧 [ChatSession.config] 是**投影**——读会话时由本类从配置表填回，
- * 故所有既有调用方（`session.config ?: SessionConfig.of(assistant)` 那一串）零改动。
- *
- * 读口径：
- *  - [getById] / [observeById]：单会话，会话行 + 配置行各一次（observe 走 combine，读-改-写一跳的写侧不变）；
- *  - 列表（[observeByAssistant] / [observeChildren]）：**整层一次取齐**再按 ownerId 配（不做逐会话 N+1）。
- */
+// 会话仓库实现：配置快照住 config_snapshot(scope=SESSION)，ChatSession.config 是投影；
+// 列表整层一次取齐配置，不做逐会话 N+1
 class SessionRepositoryImpl(
     private val sessionDao: SessionDao,
     private val configDao: ConfigSnapshotDao,
     private val attachments: AttachmentRepository,
-    /** 事务边界：删会话 = 子树行 + config 行两件事，必须同生共死（`TransactionRunner` 同 MessageRepositoryImpl 先例）。 */
+    // 事务边界：删会话 = 子树行 + config 行两件事，必须同生共死
     private val tx: TransactionRunner,
 ) : SessionRepository {
 
@@ -57,7 +50,7 @@ class SessionRepositoryImpl(
                 updatedAt = now,
             )
         )
-        // 配置行：只在「确实带着快照」且「与库里的不同」时写（模型/标题这类行内改动不重复写配置）
+        // 配置行：只在带快照且与库里不同时写
         session.config?.let { cfg ->
             val current = configDao.get(ConfigScope.SESSION.name, session.id)?.payload
             if (current != cfg.toColumnString()) {
@@ -66,13 +59,7 @@ class SessionRepositoryImpl(
         }
     }
 
-    /**
-     * #47 分流写的会话侧唯一写口：读-改-写一跳（transform 内自决哨兵回退），不存在即跳过。
-     * **同值即跳过落库**：transform 原样返回（滑条高频同值回调的常态）= 无变化 ⇒
-     * 不写行、不刷 `updatedAt`（会话列表排序不该被空操作刷新）、不触发 Flow 重发。
-     * ⚠ 判据只能比本次传入的 config：调用方要判「值没变」必须用 transform 里的 `c`，
-     * 不得拿助手出厂值当对照。
-     */
+    // 会话配置唯一写口：读-改-写一跳，不存在即跳过；同值即跳过落库（不刷 updatedAt、不触发流重发）
     override suspend fun updateConfig(sessionId: String, transform: (SessionConfig?) -> SessionConfig) {
         val existing = sessionDao.getById(sessionId)?.toDomain(configOf(sessionId)) ?: return
         val next = transform(existing.config)
@@ -80,20 +67,11 @@ class SessionRepositoryImpl(
         configDao.upsert(next.toConfigRow(ConfigScope.SESSION, sessionId))
     }
 
-    /**
-     * 删会话（单条）：委托批量口，语义完全一致。
-     *
-     * @see delete
-     */
+    // 删会话（单条）：委托批量口
     override suspend fun delete(id: String) = delete(listOf(id))
 
-    /**
-     * 删会话（单/多选共用）：**一个事务**里删完整棵会话子树 + 各自的 config 行。
-     *
-     * 子树 = 根 + 全部后代（`WITH RECURSIVE`）：`parent_session_id` 是软引用，没有 FK 可级联，
-     * 只删根会留下不可见的子代理/孙代会话与它们的消息。消息树由 `message.session_id` 的外键
-     * 递归级联带走，不需要逐条删。附件文件仍由差集清扫兜底（年龄闸门见 [AttachmentRepository]）。
-     */
+    // 删会话（单/多选共用）：一个事务里删完整棵会话子树（WITH RECURSIVE）+ 各自的 config 行；
+    // 消息树由外键级联带走，附件文件由差集清扫兜底
     override suspend fun delete(ids: List<String>) {
         if (ids.isEmpty()) return
         val deleted = tx.run {
@@ -105,8 +83,7 @@ class SessionRepositoryImpl(
             configDao.deleteByIds(ConfigScope.SESSION.name, subtree)
             subtree
         }
-        // 附件清扫是**删除后的尽力而为**：失败不能让「会话已删」这个事实回滚/报告失败
-        // （下一次启动还会再扫一次；差集判据本身可重入）。
+        // 附件清扫是删除后的尽力而为：失败不影响「会话已删」的事实
         if (deleted.isNotEmpty()) runCatching { attachments.sweepOrphans() }
     }
 
@@ -126,21 +103,21 @@ class SessionRepositoryImpl(
         sessionDao.touch(id, System.currentTimeMillis())
     }
 
-    /** 孤儿扫除（v36）：锚悬空的子会话行删除；消息仓储删树后与启动对账两路触发。 */
+    // 孤儿扫除：删掉出生锚悬空的子会话行；消息仓储删树后与启动对账两路触发
     override suspend fun sweepOrphanChildren() {
         sessionDao.sweepOrphanChildren()
     }
 
-    /** P9 空行扫除：零消息的 MAIN 会话行删除（急建被放弃的尸体）；宽限线防误伤刚建的行。 */
+    // 空行扫除：删掉零消息的 MAIN 会话行；宽限线防误伤刚建的行
     override suspend fun sweepEmptySessions(keep: Collection<String>, graceMs: Long) {
         sessionDao.sweepEmptySessions(keep.toList(), System.currentTimeMillis() - graceMs)
     }
 
-    /** 单会话配置投影（无行 = null = 新聊天未落库态哨兵）。 */
+    // 单会话配置投影（无行 = null = 未落库态哨兵）
     private suspend fun configOf(sessionId: String): SessionConfig? =
         configDao.get(ConfigScope.SESSION.name, sessionId)?.toSessionConfig()
 
-    /** 列表投影：配置层**一次取齐**再按 ownerId 配（N 条会话仍是一跳）。 */
+    // 列表投影：配置层一次取齐再按 ownerId 配
     private suspend fun List<SessionEntity>.toDomainList(): List<ChatSession> {
         if (isEmpty()) return emptyList()
         val configs = configDao.listByScope(ConfigScope.SESSION.name).associate { it.ownerId to it.toSessionConfig() }

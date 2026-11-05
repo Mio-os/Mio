@@ -14,10 +14,7 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
-/**
- * 设置页「图标条目」统一构建：primary 色左图标 + 标题 + 说明。
- * 第二个 feature 也要用，故上提 designsystem；文案仍走 @StringRes，在 item 的 Composable 内容 lambda 里解析。
- */
+// 设置页「图标条目」统一构建：primary 色左图标 + 标题 + 说明；文案走 @StringRes
 fun CardGroupScope.settingsEntryItem(
     onClick: () -> Unit,
     icon: ImageVector,

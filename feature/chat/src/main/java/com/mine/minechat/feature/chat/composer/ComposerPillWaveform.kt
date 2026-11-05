@@ -22,36 +22,19 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 
-/**
- * 长按录音时的胶囊波形（形态：**单侧单线平滑曲线**，非条形图。
- * 2026-11-04 真机后用户裁定改单线——对称镜像把起伏空间上下对半劈、动态感减半）。
- *
- * ## 数据流水线
- *
- * 录音器 → `AudioSource.amplitude`（0..1，~20Hz 节流）→ 本件按固定节拍（[TickMs]）把
- * 最新值推进一条**横向滚动的响度历史**（[SampleCount] 个采样点 ≈ 2.4 秒窗口）→
- * Canvas 一条 Path 画完。历史推进是**唯一的状态写点**：amplitude 流本身不触发重组
- * （只读 `.value`，不 collect），每拍恰好重组一次。
- *
- * ## 画法
- *
- * 历史点用中点三次曲线（cubicTo）平滑连接成**一条线**：基线锚在胶囊下半区、峰只往上走
- * （输入法同款「一条线随声音上蹿」）；描边不填充；
- * 圆角裁剪防出血（胶囊是体育场形，直接画会顶出圆角外）。
- */
+// 长按录音时的胶囊波形：单侧单线平滑曲线。
+// 数据流水线：录音器 amplitude（~20Hz）→ 本件按固定节拍推进横向滚动响度历史 → Canvas 一条 Path 画完；
+// 历史推进是唯一状态写点，每拍恰好重组一次。画法：中点三次曲线平滑连接，峰只往上走，圆角裁剪防出血。
 internal object ComposerPillWaveform {
 
-    /** 采样节拍（ms）：与录音器 20Hz 发布对齐，此节奏即波形横移速度。 */
+    // 采样节拍（ms）：与录音器 20Hz 发布对齐，此节奏即波形横移速度。
     internal const val TickMs = 50L
 
-    /** 历史长度：50ms × 48 ≈ 2.4 秒窗口。 */
+    // 历史长度：50ms × 48 ≈ 2.4 秒窗口。
     internal const val SampleCount = 48
 
-    /**
-     * 历史持有 + 节拍推进。只在 Recording 期间推进并可见；每次**开始录**清空重来
-     * （上一轮的波形不该混进这一轮）。识别中冻结隐藏——收尾回胶囊原样。
-     * null = 该页不启用语音（状态/幅度流任一缺席）。
-     */
+    // 历史持有 + 节拍推进：只在 Recording 期间推进并可见，每次开始录清空重来；识别中冻结隐藏。
+    // null = 该页不启用语音（状态/幅度流任一缺席）。
     @Composable
     internal fun rememberPillWaveform(
         voiceState: StateFlow<VoiceInputState>?,
@@ -72,13 +55,13 @@ internal object ComposerPillWaveform {
         return PillWaveform(history, visible = state.isRecording)
     }
 
-    /** 波形快照：历史采样 + 当前是否显示。 */
+    // 波形快照：历史采样 + 当前是否显示。
     internal class PillWaveform(
         internal val samples: FloatArray,
         internal val visible: Boolean,
     )
 
-    /** 新值入头（samples[0] = 现在），旧值右移。48 个 float 的拷贝在 20Hz 下可忽略。 */
+    // 新值入头（samples[0] = 现在），旧值右移。
     internal fun pushSample(history: FloatArray, sample: Float): FloatArray {
         val next = history.copyOf()
         System.arraycopy(next, 0, next, 1, next.size - 1)
@@ -86,13 +69,7 @@ internal object ComposerPillWaveform {
         return next
     }
 
-    /**
-     * 绘制：**单侧单线**（2026-11-04 用户裁定改——对称镜像把起伏空间上下对半劈，
-     * 动态感减半，真机观感像「带子在晃」而非「活着的线」）。基线锚在胶囊**下半区**，
-     * 峰只往上走（输入法同款：一条线随声音上蹿）；描边不填充。
-     * `samples[0]` = 现在（左端），末位 = 最旧（右端）——新值从左进，波形向右流。
-     * 画在胶囊节点层（尺寸 = 胶囊本体）。
-     */
+    // 绘制单侧单线：基线锚在胶囊下半区、峰只往上走、描边不填充；samples[0] = 现在（左端），波形向右流。
     internal fun DrawScope.drawPillWaveform(samples: FloatArray, color: Color) {
         if (samples.size < 2) return
         // 基线锚在下 68% 高度：安静时贴近底部从容，大声时峰顶也留出上边距不顶圆角

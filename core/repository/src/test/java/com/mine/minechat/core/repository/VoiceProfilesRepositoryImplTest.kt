@@ -23,12 +23,8 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 语音配置 → provider + model 的落盘契约。
- *
- * 钉四件事：① 同连接复用 provider（key 只存一份）；② 能力参数进 capability_config 且**不含密钥**；
- * ③ 删配置会清 model 与无主 provider；④ 读回仍是 VoiceProfile（网络层形状不变）。
- */
+// 语音配置 → provider + model 的落盘契约：同连接复用 provider、能力参数不含密钥、
+// 删配置清 model 与无主 provider、读回仍是 VoiceProfile
 class VoiceProfilesRepositoryImplTest {
 
     private class FakeCipher : ApiKeyCipher {

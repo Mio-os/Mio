@@ -11,11 +11,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import java.util.UUID
 
-/**
- * 全局正则组仓库实现：组表 `regex_groups` + 成员列 `regex_scripts.group_id`。
- * [groupsWithCount] 由组流与聚合计数流 combine（脚本增删自动回流）；
- * [delete] 在同事务内先删组内脚本再删组行（group_id 无 FK，级联在此保证）。
- */
+// 全局正则组仓库实现：组表 + 成员列；groupsWithCount 由组流与计数流 combine，
+// delete 同事务先删组内脚本再删组行（group_id 无 FK，级联在此保证）
 class RegexGroupRepositoryImpl(
     private val groupDao: RegexGroupDao,
     private val scriptDao: RegexScriptDao,

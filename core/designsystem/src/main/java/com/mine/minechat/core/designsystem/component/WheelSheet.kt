@@ -41,11 +41,7 @@ private val wheelViewportHeight = 220.dp
 private val wheelFadeHeight = 32.dp
 private val wheelHighlightRadius = 14.dp
 
-/**
- * 「密码锁式」滚轮底部弹层（通用）。
- * 一个可滚动选项列 + 中央高亮条，带惯性与整数项对齐；调用方传入标题、选项列表与初始索引。
- * LazyColumn 天然到底/到顶即停、不循环。字号、字体粗细与采样参数（温度/Top-p）共用本组件。
- */
+// 「密码锁式」滚轮底部弹层（通用）：可滚动选项列 + 中央高亮条，带惯性与整数项对齐
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun WheelSheet(
@@ -63,7 +59,7 @@ fun WheelSheet(
         snapPosition = SnapPosition.Center,
     )
 
-    // 当前选中：视口中心线上的那一项（滚动过程中实时跟随，落定时即整数项）
+    // 当前选中：视口中心线上的那一项
     val selectedIndex by remember {
         derivedStateOf {
             val info = listState.layoutInfo
@@ -103,7 +99,7 @@ fun WheelSheet(
     }
 }
 
-/** 滚轮主体：中央高亮条 + 可滚动选项列 + 上下渐隐遮罩。 */
+// 滚轮主体：中央高亮条 + 可滚动选项列 + 上下渐隐遮罩
 @Composable
 private fun Wheel(
     entries: List<String>,
@@ -141,7 +137,7 @@ private fun Wheel(
     }
 }
 
-/** 单个档位文本：选中高亮加粗，其余次级淡色。 */
+// 单个档位文本：选中高亮加粗，其余次级淡色
 @Composable
 private fun WheelItem(label: String, selected: Boolean) {
     Box(
@@ -160,7 +156,7 @@ private fun WheelItem(label: String, selected: Boolean) {
     }
 }
 
-/** 顶部/底部渐隐遮罩：让选项淡入淡出到弹层底色，模拟滚轮桶型。 */
+// 顶部/底部渐隐遮罩：让选项淡入淡出到弹层底色，模拟滚轮桶型
 @Composable
 private fun BoxScope.FadeMask(atTop: Boolean) {
     val sheetColor = MaterialTheme.colorScheme.surfaceContainerLow

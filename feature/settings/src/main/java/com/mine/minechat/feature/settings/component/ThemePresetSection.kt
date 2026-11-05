@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.settings.R
 
-/** 预设主题区块：小标题 + 圆角容器内的主题按钮网格。 */
+// 预设主题区块：小标题 + 圆角容器内的主题按钮网格
 @Composable
 internal fun ThemePresetSection(
     themeId: String,

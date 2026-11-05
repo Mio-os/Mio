@@ -5,10 +5,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 预设展开的行为测试：marker ∧ 槽位双条件的槽位回退、同位深度组保序、
- * 内置默认预设「开箱即用」验收。golden 已覆盖的展开矩阵这里不重复。
- */
+// 预设展开行为测试：槽位双条件回退、同位深度组保序、内置默认预设开箱即用验收。
 class PresetExpanderBehaviorTest {
 
     @Test

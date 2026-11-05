@@ -10,15 +10,7 @@ import com.mine.minechat.feature.voice.component.VoiceDeleteDialog
 import com.mine.minechat.feature.voice.component.VoiceProtocolSheet
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * 语音配置**列表页**（入口：设置 › 功能配置 › 语音）。
- *
- * 形态 = **列表 + 新建（只填名称）+ 删除**，与提供商列表页同构：
- * 右上加号按当前页签方向弹「新建云配置」，创建后自动推入该条的配置页。
- *
- * 本件只做注入 + 收集 + 挂弹窗 + 消费「新建后打开详情」事件，
- * 真正的 UI 在 [VoiceContent]（无状态）。
- */
+// 语音配置列表页薄壳：注入 VM、收集状态、挂新建/删除弹窗；真正 UI 在 VoiceContent。
 @Composable
 fun VoiceScreen(
     onBack: () -> Unit = {},
@@ -28,7 +20,7 @@ fun VoiceScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val pendingOpenId by viewModel.pendingOpenId.collectAsStateWithLifecycle()
 
-    // 新建成功后自动进配置页（用户令：新建只是命名，配其余字段要进详情）
+    // 新建成功后自动进配置页
     LaunchedEffect(pendingOpenId) {
         pendingOpenId?.let { id ->
             viewModel.onPendingOpenConsumed()
@@ -46,7 +38,7 @@ fun VoiceScreen(
     )
 
     when (state.createStage) {
-        // 第一步：底部弹层选协议（TTS/ASR 各两项；单协议方向 VM 会直接跳第二步）
+        // 第一步：底部弹层选协议
         VoiceCreateStage.Protocol -> VoiceProtocolSheet(
             protocols = state.createProtocols,
             selected = state.createProtocol,

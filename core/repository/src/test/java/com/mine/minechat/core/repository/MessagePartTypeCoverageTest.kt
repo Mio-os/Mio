@@ -11,21 +11,11 @@ import org.junit.jupiter.api.Assertions.fail
 import org.junit.jupiter.api.Test
 import java.lang.reflect.Modifier
 
-/**
- * `message_part.type` **读侧完备性**护栏：把「[MessagePartType] 的常量集」「显式样本表」「[toPart] 的读分支」
- * 三方对拍。
- *
- * 为什么需要：字面量本身已由 `MessagePartTypeContractTest` 焊死，但那锁不住**分支齐不齐**。读侧 `when` 必须带
- * `else`（旧版 APK 回读新版数据的收容所）⇒ 新增一个 type 却忘加读分支时，编译期无感、运行期无异常，
- * 表现只是该分片静默消失（行仍在库、消息看着少一段）。本文件让这种「漏一处」当场变红：
- *  - 新常量没有对应样本 → [新增 type 字面量无样本或无读分支即失败] 报「新增 type 无样本/无读分支」；
- *  - 有样本但 [toPart] 不认这个 type → [每个样本都读得回且运行时类型符合预期] 的非空断言失败（null = 被丢弃）。
- *
- * 反向（domain → 行 → domain）同表逐类往返，钉住写侧 `toPartEntity` 与读侧字段一一对应。
- */
+// message_part.type 读侧完备性护栏：常量集 ↔ 显式样本表 ↔ toPart 读分支三方对拍，
+// 新增 type 无样本或无读分支即失败；反向往返钉住写读两侧字段一一对应
 class MessagePartTypeCoverageTest {
 
-    /** 一个 type 的样本：常量名 ↔ 字面量 ↔ 造行工厂 ↔ 期望读回的 domain 分片。 */
+    // 一个 type 的样本：常量名 ↔ 字面量 ↔ 造行工厂 ↔ 期望读回的 domain 分片
     private class TypeSample(
         val constantName: String,
         val literal: String,
@@ -35,7 +25,7 @@ class MessagePartTypeCoverageTest {
 
     private companion object {
 
-        /** **显式样本表**：新增 type 必须在这里补一行（漏了由首个用例点名报错）。 */
+        // 显式样本表：新增 type 必须在这里补一行（漏了由首个用例点名报错）
         val SAMPLES: List<TypeSample> = listOf(
             TypeSample(
                 constantName = "THINKING",
@@ -90,7 +80,7 @@ class MessagePartTypeCoverageTest {
             ),
         )
 
-        /** [MessagePartType] 的常量（Kotlin object 的 `const val` = 类上的 `static final String` 字段）。 */
+        // MessagePartType 的常量（object 的 const val = 类上的 static final String 字段）
         fun declaredConstants(): Map<String, String> =
             MessagePartType::class.java.declaredFields
                 .filter { Modifier.isStatic(it.modifiers) && it.type == String::class.java }

@@ -38,17 +38,8 @@ import kotlinx.serialization.json.JsonObject
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
 
-/**
- * `feature:tools` 布局冒烟测试的**最小 fake 依赖集**。
- *
- * 为什么需要它：本模块 10 个页面里有 8 个的骨架包裹体是 `private`，唯一入口是
- * `XxxScreen(viewModel = koinViewModel(), ...)`。VM 是普通构造注入（`viewModel` 是带默认值的
- * 参数），所以**显式传一个用 fake 依赖构造的 VM 就能完全绕开 Koin**——
- * 不需要 startKoin、不需要 mockk、不需要数据库。
- *
- * 一律返回空值（空列表 / 空串 / 空 Map / 空 flow），符合「空数据构造」口径；
- * 个别页面在空数据下会 `return` 掉主体布局，那些用例自己传一份最小非空数据（见各测试）。
- */
+// feature:tools 布局冒烟测试的最小 fake 依赖集：显式传 fake 构造的 VM 即可绕开 Koin/mockk/数据库。
+// 一律返回空值；空数据下会提前 return 的页面由各测试自传最小非空数据。
 
 // ---------- 工具目录 ----------
 
@@ -133,7 +124,7 @@ internal class FakeSelectionStore : SelectionStore {
     override fun syncStartupMirror(snapshot: StartupSnapshot) = Unit
 }
 
-/** 会话级两页（SessionLocalTools / SessionMcpTools）共用的「当前选中」空态实例。 */
+// 会话级两页共用的「当前选中」空态实例。
 internal fun fakeSelection(): ChatSelection = ChatSelection(FakeSelectionStore(), FakeSessionRepository())
 
 // ---------- 知识库 / 工作环境 / 模型（绑定弹窗选项，一律空） ----------
@@ -213,11 +204,8 @@ internal class FakeToolSettingsRepository : ToolSettingsRepository {
 
 // ---------- 测试脚手架 ----------
 
-/**
- * 把 `Dispatchers.Main` 换成 [UnconfinedTestDispatcher]：本模块页面的 VM 全部在构造期/`load()`
- * 里用 `viewModelScope`（`stateIn`）铺数据，纯 JVM 测试没有可用的主调度器。unconfined 让这些
- * 协程同步跑完 ⇒ **首帧就带着 fake 数据进组合**，`waitForIdle` 只需收 Compose 自己的尾。
- */
+// 把 Dispatchers.Main 换成 UnconfinedTestDispatcher：让 VM 构造期/load() 的协程同步跑完，
+// 首帧就带着 fake 数据进组合，waitForIdle 只需收 Compose 自己的尾。
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainDispatcherRule(
     private val dispatcher: TestDispatcher = UnconfinedTestDispatcher(),

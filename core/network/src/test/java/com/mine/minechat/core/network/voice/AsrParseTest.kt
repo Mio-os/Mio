@@ -3,13 +3,7 @@ package com.mine.minechat.core.network.voice
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-/**
- * ASR 响应解析纯函数单测（[parseTranscription] / [fixExtensionHint]）。
- *
- * 为什么要「嗅探」而不是读 `response_format` 字段：OpenAI 兼容接口五种格式里
- * 各家**默认值不同**（OpenAI 默认 `json`、部分兼容层默认 `text`），而本层刻意不传该参数
- * （传了就要赌这一家认哪个枚举值）。于是解析必须同时吃下 JSON 与纯文本两种形态。
- */
+// ASR 响应解析单测：本层不传 response_format，解析须同时吃下 JSON 与纯文本两种形态
 class AsrParseTest {
 
     @Test
@@ -19,7 +13,7 @@ class AsrParseTest {
 
     @Test
     fun `verbose_json 形态也取 text 字段`() {
-        // verbose_json 多了 segments/language/duration，但我们只要 text
+        // verbose_json 多了 segments/language/duration，但只要 text
         val raw = """{"task":"transcribe","language":"zh","duration":2.5,"text":"这是测试","segments":[]}"""
         assertEquals("这是测试", parseTranscription(raw))
     }
@@ -44,14 +38,14 @@ class AsrParseTest {
 
     @Test
     fun `JSON 里没有 text 字段时退化当纯文本`() {
-        // 某些网关回 {"error":...} 但 HTTP 200；此时原样给用户看，比吞掉好
+        // 某些网关回 {"error":...} 但 HTTP 200：原样给用户看，比吞掉好
         val raw = """{"code":20012,"message":"bad"}"""
         assertEquals(raw, parseTranscription(raw))
     }
 
     @Test
     fun `JSON 语法错误时退化当纯文本`() {
-        // 残缺 JSON / 半截响应：不能抛，要让用户看到内容
+        // 残缺 JSON / 半截响应：不抛，让用户看到内容
         assertEquals("""{"text":"未闭合""", parseTranscription("""{"text":"未闭合"""))
     }
 
@@ -63,8 +57,7 @@ class AsrParseTest {
 
     @Test
     fun `文件名缺扩展名时补 wav`() {
-        // Multipart 要求带扩展名（服务端据此判格式）；缺时补 wav 而非 mp3——
-        // wav 兼容面最广，猜它更不容易让服务端按错误解码器解
+        // Multipart 要求带扩展名；缺时补兼容面最广的 wav
         assertEquals("audio.wav", "audio".fixExtensionHint())
         assertEquals("recording.wav", "recording".fixExtensionHint())
     }

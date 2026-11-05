@@ -3,13 +3,11 @@ package com.mine.minechat.core.workenv.linuxenv
 import java.io.InputStream
 import java.io.OutputStream
 
-/** tar 条目解析失败（头部损坏/校验不符/不支持的编码）；消息即可读中文。 */
+// tar 条目解析失败（头部损坏/校验不符/不支持的编码）；消息即可读中文
 class TarExtractException(message: String) : RuntimeException(message)
 
-/**
- * 一条 tar 条目头（GNU L·K 长名与 PAX path·linkpath 已并入 [name]/[linkName]）。
- * [type]：'0' 文件（含 NUL 老式）/ '5' 目录 / '2' 符号链接 / '1' 硬链接 / 其余 = 设备·FIFO 等。
- */
+// 一条 tar 条目头（GNU L·K 长名与 PAX path·linkpath 已并入 name/linkName）；
+// type：'0' 文件 / '5' 目录 / '2' 符号链接 / '1' 硬链接 / 其余 = 设备·FIFO 等。
 data class TarEntry(
     val name: String,
     val linkName: String,
@@ -19,11 +17,8 @@ data class TarEntry(
     val mtimeSeconds: Long,
 )
 
-/**
- * 低层 tar 流读取器（M2-D7 手写解析，M2方案 §3.3）：512B 块 + ustar prefix +
- * GNU 'L'/'K' 长名 + PAX 'x' 扩展头（path/linkpath 两键）+ 头部校验和验证。
- * 安检与物化归 [TarGzExtractor]；本类只管「下一条是什么、数据区怎么读」。
- */
+// 低层 tar 流读取器：512B 块 + ustar prefix + GNU 'L'/'K' 长名 + PAX 扩展头 + 校验和验证；
+// 安检与物化归 TarGzExtractor，本类只管「下一条是什么、数据区怎么读」。
 class TarReader(private val input: InputStream) {
 
     private val block = ByteArray(BLOCK)
@@ -35,7 +30,7 @@ class TarReader(private val input: InputStream) {
     private var pendingPaxLink: String? = null
     private var atEnd = false
 
-    /** 下一条可物化条目；null = 归档正常结束（零块或 EOF）。上一条数据区未读则自动跳过。 */
+    // 下一条可物化条目；null = 归档正常结束。上一条数据区未读则自动跳过
     fun nextEntry(): TarEntry? {
         if (atEnd) return null
         skipPendingData()
@@ -61,7 +56,7 @@ class TarReader(private val input: InputStream) {
         }
     }
 
-    /** 把当前条目数据区拷入 [out]（恰好 [TarEntry.size] 字节）；随后补齐 512 对齐。 */
+    // 把当前条目数据区拷入 out（恰好 size 字节）；随后补齐 512 对齐
     fun readData(out: OutputStream) {
         var remaining = pendingData
         while (remaining > 0) {
@@ -118,7 +113,7 @@ class TarReader(private val input: InputStream) {
         return String(bytes, Charsets.UTF_8)
     }
 
-    /** 从 [offset] 起读满 [want] 字节；中途 EOF = 归档截断。 */
+    // 从 offset 起读满 want 字节；中途 EOF = 归档截断
     private fun readFully(buffer: ByteArray, offset: Int, want: Int) {
         var filled = offset
         val end = offset + want
@@ -129,7 +124,7 @@ class TarReader(private val input: InputStream) {
         }
     }
 
-    /** 读一个 512B 块；首字节即 EOF = 正常结束，半块 EOF = 截断报错。 */
+    // 读一个 512B 块；首字节即 EOF = 正常结束，半块 EOF = 截断报错
     private fun readBlock(): Boolean {
         val first = input.read()
         if (first < 0) return false
@@ -181,7 +176,7 @@ class TarReader(private val input: InputStream) {
     private fun ascii(b: ByteArray, offset: Int, length: Int) =
         String(b, offset, length, Charsets.UTF_8).trimEnd(NUL, ' ')
 
-    /** PAX 记录流：`<len> <key>=<value>\n` 串接；只消费 path / linkpath 两键（M2方案 §3.3）。 */
+    // PAX 记录流：`<len> <key>=<value>\n` 串接；只消费 path / linkpath 两键
     private fun applyPax(payload: String) {
         var rest = payload
         while (rest.isNotEmpty()) {

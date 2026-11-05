@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** Chunker 契约：段落边界优先 + 超长段滑窗（方案 §6.3），空白文本零块。 */
+// Chunker 契约：段落边界优先 + 超长段滑窗，空白文本零块。
 class ChunkerTest {
 
     @Test

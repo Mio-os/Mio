@@ -8,14 +8,7 @@ import com.mine.minechat.core.domain.repository.WorldBookRepository
 import com.mine.minechat.core.model.WorldBook
 import java.util.UUID
 
-/**
- * 导卡建助手级联：
- * [AssistantCardMapper.fromCard] 落助手（16 字段 + 本机壳 id/[modelId]，avatar/systemPrompt 留空）
- * → 内嵌书**非空才**建该助手私有世界书（enabled=true，受助手总开关管）→ 内嵌正则逐条落为
- * 该助手私有脚本（scope 保持导入产物 SCOPED）。
- * 书/脚本 id **一律本机重生成**（卡内 id 仅书内唯一 / 是 ST 本地 uuid，直用会跨卡撞主键）。
- * 返回新助手 id（调用方跳转详情用）。
- */
+// 导入角色卡：落助手 + 内嵌世界书/正则脚本（id 本机重生成），返回新助手 id 供跳转详情。
 class AssistantCardImport(
     private val assistantRepo: AssistantRepository,
     private val worldBookRepo: WorldBookRepository,

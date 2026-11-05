@@ -5,11 +5,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * [RootfsRegistry] 5 例：ABI 映射一正两反/
- * 四源 failover 顺序（dl-cdn 主源、tuna 末位）/ 校验字段形态（sha256 全串 64 位小写十六进制、
- * imageId 构造式）。常量钉死口径 = M2方案 §2.3。
- */
+// RootfsRegistry 测试：ABI 映射、failover 顺序、校验字段形态。
 class RootfsRegistryTest {
 
     @Test
@@ -22,7 +18,7 @@ class RootfsRegistryTest {
 
     @Test
     fun `x86_64 不再登记返回 null`() {
-        // ABI 收敛：x86_64 在原生 Android 真机已绝迹，注册表只留 aarch64
+        // ABI 收敛：注册表只留 aarch64
         assertNull(RootfsRegistry.specFor("x86_64"))
         assertTrue(RootfsRegistry.specs.none { it.abi == "x86_64" })
     }

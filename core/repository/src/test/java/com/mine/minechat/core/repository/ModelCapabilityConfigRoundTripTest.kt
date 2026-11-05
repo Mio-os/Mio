@@ -5,10 +5,7 @@ import com.mine.minechat.core.model.ModelType
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-/**
- * `model.capability_config` 往返：TTS/ASR 等非聊天能力参数整包落 JSON，读回不丢。
- * 密钥**绝不**进这一列（只住 provider.api_key），本测试只钉透传。
- */
+// model.capability_config 往返：非聊天能力参数整包落 JSON 读回不丢；密钥绝不进这一列（只住 provider.api_key）
 class ModelCapabilityConfigRoundTripTest {
 
     @Test

@@ -27,11 +27,7 @@ import com.mine.minechat.feature.flow.component.FlowActionSheet
 import com.mine.minechat.feature.flow.component.FlowCreateDialog
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * 流程图列表页（薄壳）：设置›功能配置›流程图。右上加号 → 起名新建；
- * 卡片三点 → 动作弹层（公共 EntityActionSheet）→ 删除 → 确认弹窗（知识库同款三段式）。
- * UI 在 [FlowListScreenContent]（纯渲染可 Preview）。
- */
+// 流程图列表页（薄壳）：右上加号新建，卡片三点进删除确认。
 @Composable
 fun FlowListScreen(
     viewModel: FlowListViewModel = koinViewModel(),
@@ -64,7 +60,7 @@ internal fun FlowListScreenContent(
     onDeleteRequest: (FlowGraph) -> Unit,
     onDeleteConfirm: () -> Unit,
 ) {
-    // 三点动作弹层目标（知识库同款：三点 → 弹层 → 删除才进确认）
+    // 三点动作弹层目标
     var menuFor by remember { mutableStateOf<FlowGraph?>(null) }
 
     SettingsPage(
@@ -110,7 +106,7 @@ internal fun FlowListScreenContent(
     }
 }
 
-/** 列表体：空态 EmptyStateHint 双轴居中（骨架 contentScrollable 已随空态关滚动）/ 流程图卡片列。 */
+// 列表体：空态提示或流程图卡片列。
 @Composable
 private fun FlowListBody(
     flows: List<FlowGraph>,

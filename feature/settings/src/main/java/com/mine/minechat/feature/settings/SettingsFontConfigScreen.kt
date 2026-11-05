@@ -47,10 +47,7 @@ import java.io.File
 // 自定义字体区块空态提示外边距
 private val SectionHintPadding = 32.dp
 
-/**
- * 字体配置页：上方预设字体网格，下方自定义字体组列表（选中 / 编辑 / 删除）+ 新建入口。
- * 选中字体组 id 落 DataStore；自定义字体组按英文槽+中文槽解析成 FontFamily。
- */
+// 字体配置页：预设字体网格 + 自定义字体组列表 + 新建入口
 @Composable
 fun SettingsFontConfigScreen(
     viewModel: SettingsViewModel = koinViewModel(),
@@ -70,7 +67,7 @@ fun SettingsFontConfigScreen(
         onDeleteRequest = { deletingGroup = it },
     )
 
-    // 删除自定义字体组确认：全项目唯一标准 ConfirmDeleteDialog
+    // 删除自定义字体组确认弹窗
     deletingGroup?.let { group ->
         ConfirmDeleteDialog(
             title = stringResource(R.string.settings_font_delete_title),
@@ -84,10 +81,7 @@ fun SettingsFontConfigScreen(
     }
 }
 
-/**
- * 页面主体：本函数只留骨架分发，三块 UI 各自内聚为私有子件
- * （与主题配置页同刀路：预设区 / 自定义标题行 / 自定义列表）。
- */
+// 页面主体：骨架分发，预设区 / 自定义标题行 / 自定义列表各为私有子件
 @Composable
 private fun SettingsFontConfigScreenContent(
     uiState: SettingsUiState,
@@ -114,7 +108,7 @@ private fun SettingsFontConfigScreenContent(
     }
 }
 
-/** 预设字体区块：小标题 + 圆角容器内的字体按钮网格。 */
+// 预设字体区块：小标题 + 圆角容器内的字体按钮网格
 @Composable
 private fun FontPresetSection(
     fontGroupId: String,
@@ -140,7 +134,7 @@ private fun FontPresetSection(
     }
 }
 
-/** 自定义字体区块头：小标题 + 右侧「新建」按钮。 */
+// 自定义字体区块头：小标题 + 右侧「新建」按钮
 @Composable
 private fun CustomFontHeaderRow(onCreateClick: () -> Unit) {
     Row(
@@ -161,7 +155,7 @@ private fun CustomFontHeaderRow(onCreateClick: () -> Unit) {
     }
 }
 
-/** 自定义字体列表：空则居中灰提示，否则每组一张 CardGroup 行（Aa 色块 + 名称 + 槽位摘要 + 编辑/删除）。 */
+// 自定义字体列表：空则灰提示，否则每组一张 CardGroup 行
 @Composable
 private fun CustomFontList(
     customFontGroups: List<CustomFontGroup>,
@@ -171,8 +165,7 @@ private fun CustomFontList(
     onDeleteRequest: (CustomFontGroup) -> Unit,
 ) {
     if (customFontGroups.isEmpty()) {
-        // 页内区块 in-flow 空态提示（上方恒有预设网格/标题行，不适用整页双轴居中标准）：
-        // 公共 EmptyStateHint + 外边距保持原观感
+        // 页内区块 in-flow 空态提示：公共 EmptyStateHint + 外边距
         EmptyStateHint(
             text = stringResource(R.string.settings_no_custom_fonts),
             modifier = Modifier.padding(SectionHintPadding),
@@ -222,7 +215,7 @@ private fun CustomFontList(
     }
 }
 
-/** 自定义字体组的前置色块：圆角框内渲染「Aa」合成字体预览，选中加描边。 */
+// 自定义字体组的前置色块：渲染「Aa」合成字体预览，选中加描边
 @Composable
 private fun CustomFontSwatch(
     group: CustomFontGroup,
@@ -255,7 +248,7 @@ private fun CustomFontSwatch(
     }
 }
 
-/** 自定义字体组的槽位摘要：英文 / 中文各显示文件名，便于列表快速辨识。 */
+// 自定义字体组的槽位摘要：英文 / 中文各显示文件名
 private fun groupSlotSummary(group: CustomFontGroup): String {
     val parts = buildList {
         if (group.latinPath.isNotBlank()) add(File(group.latinPath).name)
@@ -264,7 +257,7 @@ private fun groupSlotSummary(group: CustomFontGroup): String {
     return if (parts.isEmpty()) "" else parts.joinToString(" · ")
 }
 
-// 自定义字体列表项前置色块尺寸（私有，仅本文件使用）
+// 自定义字体列表项前置色块尺寸
 private val CustomFontSwatchSize = 48.dp
 
 @Preview(showBackground = true)

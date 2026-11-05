@@ -3,24 +3,18 @@ package com.mine.minechat.core.workenv.filecore
 import com.mine.minechat.core.model.WorkEnvFileEntry
 import java.io.File
 
-/** 一条 grep 命中：相对路径 + 行号（1 起）+ 行内容（已按 [WorkEnvLimits.MAX_LINE_CHARS] 截断）。 */
+// 一条 grep 命中：相对路径 + 行号（1 起）+ 行内容（已截断）
 data class GrepHit(
     val relPath: String,
     val lineNumber: Int,
     val text: String,
 )
 
-/**
- * Kotlin 回退搜索引擎（ripgrep 不在场/运行失败时的兜底，功能完整只是慢）：
- * 逐行扫描 + 二进制跳过（首块 NUL 嗅探）+ 大文件跳过（[WorkEnvLimits.GREP_MAX_FILE_BYTES]）+
- * 行截断 + 条数上限。glob 语义经 [GlobMatcher]（与 rg 的 gitignore 口径对齐）。
- */
+// Kotlin 回退搜索引擎（ripgrep 不在场/失败时的兜底，功能完整只是慢）：
+// 逐行扫描 + 二进制/大文件跳过 + 行截断 + 条数上限；glob 语义经 GlobMatcher 对齐 rg 口径。
 object KotlinSearch {
 
-    /**
-     * 逐文件 grep。[regex] 已编译（编译失败的可读错误归上层）；[globRegex] 非空时按
-     * [GlobMatcher.targetFor] 口径过滤。返回 (命中列表, 是否因达上限截断)。
-     */
+    // 逐文件 grep；返回 (命中列表, 是否因达上限截断)
     fun grep(
         root: File,
         start: File,
@@ -60,7 +54,7 @@ object KotlinSearch {
         return hits to truncated
     }
 
-    /** glob 走树：目录与文件都参与匹配，[WorkEnvLimits.LIST_MAX_ENTRIES] 截断。 */
+    // glob 走树：目录与文件都参与匹配，上限截断
     fun globWalk(
         root: File,
         start: File,
@@ -86,7 +80,7 @@ object KotlinSearch {
         return out
     }
 
-    /** 深度优先文件序列（只含普通文件；不可读目录静默跳过）。 */
+    // 深度优先文件序列（只含普通文件；不可读目录静默跳过）
     fun walkFiles(start: File): Sequence<File> = sequence {
         val stack = ArrayDeque<File>()
         if (start.isFile) { yield(start); return@sequence }
@@ -103,7 +97,7 @@ object KotlinSearch {
         }
     }
 
-    /** 深度优先全条目序列（文件+目录，目录在前展开）。 */
+    // 深度优先全条目序列（文件+目录，目录在前展开）
     fun walkAll(start: File): Sequence<File> = sequence {
         val stack = ArrayDeque<File>()
         stack.addLast(start)
@@ -117,7 +111,7 @@ object KotlinSearch {
         }
     }
 
-    /** 首块 NUL 嗅探判二进制（读失败 = 当二进制跳过，宁漏勿错）。 */
+    // 首块 NUL 嗅探判二进制（读失败 = 当二进制跳过，宁漏勿错）
     fun isProbablyBinary(file: File): Boolean = try {
         file.inputStream().use { stream ->
             val head = ByteArray(BINARY_SNIFF_BYTES)

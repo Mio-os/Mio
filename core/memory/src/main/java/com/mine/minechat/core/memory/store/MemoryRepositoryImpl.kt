@@ -17,10 +17,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/**
- * [MemoryRepository] 实现：读-校-写全部在写锁内一次完成（两个写入方并发覆盖的根治位）；
- * 四元组定位 = scope + category + name（栏是一等列，名字唯一性在同一级同一栏内）。
- */
+// MemoryRepository 实现：读-校-写在写锁内一次完成；四元组定位 = scope + category + name。
 internal class MemoryRepositoryImpl(
     private val fileDao: MemoryFileDao,
     private val progressDao: MemoryProgressDao,
@@ -28,10 +25,10 @@ internal class MemoryRepositoryImpl(
 ) : MemoryRepository {
 
     companion object {
-        /** "new" = 新建（domain 无此常量——UI 不该用，只在模型工具与实现层之间约定）。 */
+        // "new" = 新建（模型工具与实现层之间约定，domain 无此常量）。
         const val NEW_FILE_VERSION = "new"
 
-        /** SQLite 变量上限保守批（对齐 knowledge getTextsByIds 的 900 分块）。 */
+        // SQLite 变量上限保守批（900 分块）。
         private const val DELETE_BATCH = 900
 
         private val EDITABLE_KEYS = setOf(
@@ -161,7 +158,8 @@ internal class MemoryRepositoryImpl(
             body = body,
             extra = extra,
         )
-        // 重命名 = 写新删旧一次完成（同栏同名冲突先查）
+        // 重命名 = 写新删旧一次完成（同栏同名冲突先查），
+        // 常驻/顺序从 current 继承：置顶状态跟着改名走，不随写新删旧丢失。
         if (target != normalized) {
             val existing = fileDao.getFile(type, id, category.toColumn(), target)
             if (existing != null) {
@@ -169,8 +167,6 @@ internal class MemoryRepositoryImpl(
             }
             fileDao.delete(type, id, category.toColumn(), normalized)
         }
-        // 旧名/新名都传 current（upsertContent 只取其常驻/顺序两列）：改名 = 同一条记忆换名，
-        // 置顶状态跟着走，不随「写新删旧」丢失。
         upsertContent(type, id, category, target, content, current)
     }
 
@@ -230,13 +226,7 @@ internal class MemoryRepositoryImpl(
 
     // ---- 内部收口 ----
 
-    /**
-     * 内容两道闸（敏感护栏 + 48KB）通过后落库，返回 Success；闸不过返回 Rejected。
-     *
-     * ⚠ 常驻/顺序**必须**从 [current]（已有行）继承：[fileDao.upsert] 是 `@Upsert` **整行替换**，
-     * 构造实体时漏带这两列 = 被默认值（关/0）清零——置顶的记忆被一次编辑或沉淀改写就**静默掉出
-     * 注入池**（复现路径含模型的 memory 写入工具）。[current] = null = 新建文件 → 默认关/0。
-     */
+    // 内容两道闸（敏感护栏 + 48KB）通过后落库；常驻/顺序必须从 current 继承（@Upsert 整行替换，漏带即被默认值清零）。
     private suspend fun upsertContent(
         type: String,
         id: String,
@@ -272,7 +262,7 @@ internal class MemoryRepositoryImpl(
         MemoryWriteResult.Rejected("文件名不合法 \"$name\"：请用简洁主题词（中文或英文，≤40 字，不带路径/特殊符号）。")
 }
 
-/** 整理进度写入（consolidate/ 沉淀器专用口，不经 domain 接口）。 */
+// 整理进度写入（consolidate/ 沉淀器专用口，不经 domain 接口）。
 internal suspend fun recordProgress(
     progressDao: MemoryProgressDao,
     scope: MemoryScope,
@@ -284,7 +274,7 @@ internal suspend fun recordProgress(
     progressDao.insertAll(messageIds.map { MemoryProgressEntity(type, id, it, at) })
 }
 
-/** 删的是完整一行时连换行一起去掉，不留空行。 */
+// 删的是完整一行时连换行一起去掉，不留空行。
 private fun String.replaceAt(index: Int, length: Int, replacement: String): String {
     var start = index
     var end = index + length

@@ -15,12 +15,7 @@
  */
 package com.mine.minechat.core.designsystem.theme.color.palettes
 
-/**
- * Comprises foundational palettes to build a color scheme.
- *
- * Generated from a source color, these palettes will then be part of a [DynamicScheme] together
- * with appearance preferences.
- */
+// 构建配色方案的基础调色板集合（由源色生成，供 DynamicScheme 使用）
 data class CorePalettes(
   val primary: TonalPalette,
   val secondary: TonalPalette,

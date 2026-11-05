@@ -19,66 +19,29 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-/**
- * 高亮引擎单例。
- *
- * 不走 Koin：同 [MarkdownMath] 的 `private val parser by lazy`——本项目对「解析器类引擎」的既有写法
- * （带注入依赖的服务才进 DI）。引擎无共享可变状态（每次调用自建 Matcher），主线程与异步路径
- * 并发共用天然安全。
- */
+// 高亮引擎单例（不走 Koin；引擎无共享可变状态，并发共用安全）。
 private val codeHighlighter by lazy { CodeHighlighter() }
 
-/**
- * 着色长度上限：超长代码块直接退化为纯文本。
- *
- * 聊天场景的代码块几乎不会接近这个量级，命中即说明是「贴了一大段源码」而非值得着色的内容。
- * 定 4096（当时护主线程）；**放宽到 8192**（用户拍板）——tokenize 已在
- * [Dispatchers.Default] + 配套 B 去抖（见 [rememberHighlightedAsync]）把流式期每帧全量成本
- * 压到「至多每 [PERIOD_MS] 一次」，上限翻倍的增量代价已被去抖吸收。
- * ⚠ 最坏情况 = 退化回**没有高亮的样子**（本功能上线前的行为），不是错误。
- */
+// 着色长度上限：超长代码块退化为纯文本（不是错误，只是没有高亮）。
 private const val MaxHighlightChars = 8192
 
-/** B 去抖·静默档：内容稳定满此时长才 tokenize 终版——增长期内每帧的重启只取消一个 delay，零 tokenize。 */
+// B 去抖·静默档：内容稳定满此时长才 tokenize 终版。
 private const val SETTLE_MS = 50L
 
-/** B 去抖·追踪档：增长期内至多每此时长刷一版着色（流式视觉 = 粗粒度逐段上色，不闪）。 */
+// B 去抖·追踪档：增长期内至多每此时长刷一版着色（粗粒度逐段上色，不闪）。
 private const val PERIOD_MS = 250L
 
-/**
- * 代码 → 着色文本的**异步**组合入口（代码块语法着色的唯一入口；主线程减负改造 +
- * B 去抖）。tokenize 从组合期搬进 [Dispatchers.Default]——旧形态 = 每次重组在组合期
- * 同步跑「分词 + 建 AnnotatedString」，流式大代码块每帧在主线程全量付账（性能文档 §5.4 ⚠ 行的最后一项）。
- *
- * 三层退化不变：空串 → 空文本；超 [MaxHighlightChars]（8192） → 纯文本；未收录语言 → 引擎全
- * [HighlightToken.Plain]（等价纯文本）。逐帧行为：
- *  - **同步终值（零闪烁）**：缓存命中 / 空串 / 超长 → [State.value] 初值即最终值（滚回已读 = 命中即返）；
- * - **先上屏后着色**：缓存未命中 → 初值 = 前缀续接（旧着色前缀 + 新增尾巴素色，——
- *    旧形态整块素色占位在流式期每 delta 掉色再补 = 颜色明灭闪）；无前缀可续（首见/改写/换语言）
- *    才纯文本占位，Default 侧补色后替换。
- * - **B 去抖**：流式增长期内代码每变一次，`LaunchedEffect` 键变更重启一次——CPU
- *    tokenize 循环无挂起点、取消只在跑完后生效，旧形态等于**每 delta 白付一次全量 tokenize**（4K 时
- *    1~3ms/帧无感，8K 后 2~6ms×60fps 不可接受）。两档去抖：距上次 tokenize ≥ [PERIOD_MS]（增长中）
- *    → 立即刷一版（着色以 ~4fps 粗粒度追踪流式，视觉仍是逐段上色）；否则 `delay([SETTLE_MS])`
- *    ——若期间内容再变，本 effect 被键变更取消（**只付一个 delay 的取消、零 tokenize**），内容稳定
- *    满 50ms 才跑终版。净效果：增长期 tokenize 次数从每帧 → 至多每 250ms 一次 + 终版一次。
- *    tokenize 途中新 delta 到达时旧计算仍会跑完，但 `state` 键随内容换新（remember 键）⇒ 旧结果
- *    不回写当前屏，仅白跑一次（去抖后此情形已罕见）。
- *
- * 结果经 [HighlightCache] 组合外缓存（读写整体加锁，线程安全）：流式落定的内容自动入缓存，
- * 滚回即命中。键含 [colors]（data class 结构相等）——主题/明暗切换自动失效重算。
- */
+// 代码 → 着色文本的异步组合入口（代码块语法着色唯一入口）：tokenize 在 Dispatchers.Default 跑；
+// 初值同步求（缓存命中/空串/超长即终值，未命中先上前缀续接着色、Default 侧补色后替换）；
+// 流式增长期按 B 去抖压 tokenize 频率；结果经 HighlightCache 组合外缓存（键含 colors，主题切换失效重算）。
+// 三层退化：空串 → 空文本；超长 → 纯文本；未收录语言 → 全 Plain（等价纯文本）。
 @Composable
 internal fun rememberHighlightedAsync(
     code: String,
     language: String,
     colors: CodeHighlightColors,
 ): State<AnnotatedString> {
-    // 初值同步求：缓存命中 = 最终值；未命中 / 空串 / 超长 = 纯文本（后两者本身就是终值）。
-    // 前缀续接：流式增长 = 整串精确键**结构性必 miss**（每个 delta 都是
-    // 新字符串）⇒ 旧形态每 delta 整块掉回素色、下版 tokenize 再上色 = 颜色整体明灭。续接判据
-    // 同 DisplaySkin「不回落原文的流式续接」：上一版着色的输入是本帧输入的纯前缀 ⇒ 旧着色
-    // 前缀 + 新增尾巴素色拼接（文字逐字照常长，颜色不整块掉；尾巴由下一版 tokenize 补色）。
+    // 初值同步求：缓存命中 = 最终值；未命中走前缀续接（旧着色前缀 + 新增尾巴素色，颜色不整块掉）
     val sticky = remember { StickyHighlight() }
     val state = remember(code, language, colors) {
         val cached = HighlightCache.get(code, language, colors)
@@ -91,11 +54,11 @@ internal fun rememberHighlightedAsync(
     LaunchedEffect(code, language, colors) {
         if (code.isEmpty() || code.length > MaxHighlightChars) return@LaunchedEffect
         HighlightCache.get(code, language, colors)?.let {
-            state.value = it // 竞态补全：初值算完后同键已被他方入缓存（计算先落地）——直接采用
+            state.value = it // 竞态补全：初值算完后同键已被他方入缓存——直接采用
             sticky.record(code, language, colors, it)
             return@LaunchedEffect
         }
-        // B 去抖两档（见函数 KDoc）：追踪档立即刷 / 静默档 delay 等稳定（增长期重启只取消 delay）
+        // B 去抖两档：追踪档立即刷 / 静默档 delay 等稳定
         val sinceTokenizeMs = (System.nanoTime() - lastTokenizeAt.longValue) / 1_000_000
         if (sinceTokenizeMs < PERIOD_MS) delay(SETTLE_MS)
         val built = withContext(Dispatchers.Default) { buildHighlightedString(code, language, colors) }
@@ -107,19 +70,19 @@ internal fun rememberHighlightedAsync(
     return state
 }
 
-/** 前缀续接持有器（非 Compose 态：旧着色值无需触发重组，本帧状态已订阅；同 DisplaySkin.LastShown 模式）。 */
+// 前缀续接持有器（非 Compose 态：旧着色值无需触发重组）。
 private class StickyHighlight {
     var code: String? = null
     var language: String? = null
     var colors: CodeHighlightColors? = null
     var highlighted: AnnotatedString? = null
 
-    /** 记录一版已上屏的着色（缓存命中或 tokenize 落地时）。 */
+    // 记录一版已上屏的着色（缓存命中或 tokenize 落地时）。
     fun record(code: String, language: String, colors: CodeHighlightColors, highlighted: AnnotatedString) {
         this.code = code; this.language = language; this.colors = colors; this.highlighted = highlighted
     }
 
-    /** 纯前缀续接：同语言同配色且新输入以旧输入为前缀 → 旧着色前缀 + 新增尾巴素色拼接；否则整串素色。 */
+    // 纯前缀续接：同语言同配色且新输入以旧输入为前缀 → 旧着色前缀 + 新增尾巴素色拼接；否则整串素色。
     fun continued(code: String, language: String, colors: CodeHighlightColors): AnnotatedString {
         val prefix = this.code ?: return AnnotatedString(code)
         if (this.language != language || this.colors != colors || !code.startsWith(prefix)) return AnnotatedString(code)
@@ -148,13 +111,8 @@ private fun buildHighlightedString(
     }
 }
 
-/**
- * 把 token 的 scope 解析成 [SpanStyle]。
- *
- * scope 沿用 highlight.js 词表且可以带层级（`title.function`、`char.escape`）。**逐层回退到父 scope**
- * 是上游 CSS 主题的做法（它给每一层各发一个 class），这里同款回退逻辑：先整串查表，未命中
- * 就去掉最后一段再查，直到命中或耗尽，耗尽则用 `fallback`。
- */
+// 把 token 的 scope 解析成 SpanStyle：scope 可带层级（title.function 等），
+// 先整串查表，未命中逐层回退到父 scope，耗尽则用 fallback。
 private fun styleForScopeTier(type: String, colors: CodeHighlightColors): SpanStyle {
     var scope = type
     while (true) {
@@ -165,14 +123,8 @@ private fun styleForScopeTier(type: String, colors: CodeHighlightColors): SpanSt
     }
 }
 
-/**
- * scope → 样式表（scope→槽位分配与 Atom One 官方主题的 class→色分组一致；溯源登记见
- * `core/highlight/NOTICE.md` ②）。
- *
- * 所以若干 scope **刻意共用**一个色槽——这是官方主题的既定映射，不是遗漏：`title` 与 `function`
- * 同为蓝、`section`/`name`/`property` 同为红，等等。因此 `className` 色槽实际由 `built_in` 消费，
- * 而 `title.class` 会回退到父级 `title`（蓝）。
- */
+// scope → 样式表（槽位分配与 Atom One 官方主题的 class→色分组一致，溯源见 core/highlight/NOTICE.md）；
+// 若干 scope 刻意共用一个色槽，是官方主题的既定映射。
 private fun styleForScope(scope: String, colors: CodeHighlightColors): SpanStyle? = when (scope) {
     "comment", "quote" -> SpanStyle(color = colors.comment, fontStyle = FontStyle.Italic)
 

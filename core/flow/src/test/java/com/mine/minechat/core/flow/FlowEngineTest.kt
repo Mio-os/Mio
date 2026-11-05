@@ -16,10 +16,7 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * #65 M1 验收 A（headless）：引擎全链——验证器 + 链调度 + 传递统一律 + 登记簿宏 + 历史策略 + 节点事件。
- * 协作执行注入 fake（纯 JVM，零 Android）——引擎只管图，协作体是端口。
- */
+// 引擎全链 headless 测试：验证器 + 链调度 + 传递统一律 + 登记簿宏 + 历史策略 + 节点事件；协作执行注入 fake（纯 JVM）。
 class FlowEngineTest {
 
     private class RecordingListener : AgentLoopListener {
@@ -28,7 +25,7 @@ class FlowEngineTest {
         override fun onNodeEnded(name: String) { nodes.add("end:$name") }
     }
 
-    /** fake 协作：产出 = "「节点名收到:输入」"；终节点落库断言记录。 */
+    // fake 协作：产出 = 「节点名收到:输入」。
     private class FakeCollab(val finalCalls: MutableList<String>) : FlowCollabRunner {
         override suspend fun run(
             node: FlowNode,
@@ -89,7 +86,7 @@ class FlowEngineTest {
 
         // 终节点产出是最终输出
         assertTrue(out.startsWith("[c收到:"), "终节点产出应为最终输出：$out")
-        // 传递统一律：b 的输入 = a 的收口产出（c 的输入里应嵌套出现 a 的产出标记）
+        // 传递统一律：b 的输入 = a 的收口产出
         assertTrue(out.contains("[a收到:用户问题|历史0条]"), "上游产出应沿链传递：$out")
         // 登记簿宏展开的正确性由独立测试覆盖（fake 协作不消费 prompt）
         assertEquals(listOf("c"), finalCalls, "只有终节点标 isFinal（落库只此一次）")
@@ -139,7 +136,7 @@ class FlowEngineTest {
         assertEquals(listOf(0, 5), histories, "NONE 节点 0 条历史，FULL 节点取全量")
     }
 
-    /** 分支执行：fake 协作按节点名给产出（含/不含 ROUTE 标记）。 */
+    // 分支执行：fake 协作按节点名给产出。
     private fun branchEngine(outputs: Map<String, String>, visited: MutableList<String>) = FlowEngine(
         collab = FlowCollabRunner { node, _, _, _, _ ->
             visited.add(node.name)
@@ -162,7 +159,7 @@ class FlowEngineTest {
 
     @Test
     fun `分支——ROUTE 标记剥离后进登记簿`() = runTest {
-        // 单出边（带标签也一样无条件跟随）；验证登记簿存的是剥离 ROUTE 后的产出
+        // 验证登记簿存的是剥离 ROUTE 后的产出
         val prompts = mutableListOf<String>()
         val engine = FlowEngine(
             collab = FlowCollabRunner { node, _, _, _, _ ->

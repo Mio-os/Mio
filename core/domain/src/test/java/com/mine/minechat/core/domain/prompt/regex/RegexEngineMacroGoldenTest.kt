@@ -10,14 +10,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/**
- * 宏求值 golden 单测 —— ST engine.js:444（替换串拼装产物整体过 substituteParams）+
- * :460（trimStrings 每条目先过 substituteParams）：macroEval 钩子挂**真实**
- * [TavernMacroResolver]（[MacroContext] 全默认、无聊天上下文），期望值 =
- * `regex_st_macro_golden.json`（活体 ST 探针收割，零手推；仅环境无关宏——
- * {{char}}/{{user}} 等上下文依赖宏由管线接线测试覆盖）。
- * 钩子契约（每 match 调用 / null=字面）单测见 [RegexEngineStAlignmentTest]。
- */
+// 宏求值 golden 单测：macroEval 钩子挂真实 TavernMacroResolver，对照活体 ST 探针收割的期望值
+// 仅覆盖环境无关宏；钩子契约单测见 RegexEngineStAlignmentTest
 class RegexEngineMacroGoldenTest {
 
     private val golden = Json.parseToJsonElement(

@@ -9,12 +9,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-/**
- * 语音输入测试的共用夹具（两个测试文件共享）。
- *
- * 抽出来是为了守 300 行硬门：单文件放不下「录音时序 + 配置解析 + 异常路径」三组用例，
- * 而夹具重复三份又会让改一处要改三处。
- */
+// 语音输入测试的共用夹具，供两个测试文件共享。
 internal class FakeAudio(
     private val result: ByteArray? = byteArrayOf(1, 2, 3),
     private val startError: String? = null,
@@ -50,7 +45,7 @@ internal class FakeProfiles(private val list: List<VoiceProfile>) : VoiceProfile
     override suspend fun save(profiles: List<VoiceProfile>) = Unit
 }
 
-/** 假识别器：记录调用次数与最后一次入参，按脚本返回文本或抛错。 */
+// 假识别器：记录调用次数与最后一次入参，按脚本返回文本或抛错。
 internal class FakeTranscriber(
     private val text: String = "你好世界",
     private val error: String? = null,

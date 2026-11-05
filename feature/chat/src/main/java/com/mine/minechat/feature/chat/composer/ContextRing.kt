@@ -19,25 +19,15 @@ import kotlin.math.PI
 // 数值变化扫弧动画（切换会话 / 新回复落库后扫到新值）
 private const val ContextRingAnimMs = 700
 
-/**
- * 输入栏装饰胶囊外沿的上下文环数据：
- * **胶囊周长 = 上下文窗口（分母）**，最长段 = **最后一轮输入**占比，其次 = **最后一轮输出**占比，
- * 两段合计 = 下一轮预估上下文。
- *
- * 画法口径（用户拍板）：**没有轨道**——胶囊四周那条 1dp 透明缝本身就是轨道，环只把「已用」的那段缝
- * 填上颜色，空着的部分保持透明（背景照旧透出）；起点 12 点方向（胶囊顶边中点），**顺时针**；
- * 端点平头（Butt）＝「刚好填到这里」，不做圆头外溢。
- *
- * [inputTokens]/[outputTokens] 取**最后一轮**真实 usage（不是任务累计）；两者合计 ≥ 窗口时只夹比例、
- * 颜色照旧不变（用户拍板不警示）。窗口 ≤ 0（未选模型 / 模型已删）不画。
- */
+// 上下文环数据：胶囊周长 = 上下文窗口，最长段 = 最后一轮输入占比，其次 = 最后一轮输出占比。
+// 画法：无轨道，只把「已用」段填色、空段保持透明；12 点方向起点顺时针，端点平头。窗口 ≤ 0 不画。
 data class ContextRingData(
     val inputTokens: Int,
     val outputTokens: Int,
     val windowTokens: Int,
 )
 
-/** 环的两段扫角（度）；合计超过 360 时截在 360（先保输入，再给输出剩多少算多少）。 */
+// 环的两段扫角（度）；合计超 360 截在 360（先保输入，再给输出剩多少算多少）。
 internal data class ContextRingSweep(val inputDeg: Float, val outputDeg: Float)
 internal fun contextRingSweep(inputTokens: Int, outputTokens: Int, windowTokens: Int): ContextRingSweep {
     if (windowTokens <= 0) return ContextRingSweep(0f, 0f)
@@ -47,24 +37,18 @@ internal fun contextRingSweep(inputTokens: Int, outputTokens: Int, windowTokens:
     return ContextRingSweep(inputDeg = inputRatio * 360f, outputDeg = outputRatio * 360f)
 }
 
-/**
- * 上下文环的动画态：两个扫角 Animatable。取值（[inputFraction]/[outputFraction]）**只在 draw 阶段读**
- * （`drawWithContent` 里读 Animatable.value）⇒ 扫弧每帧只重绘、不重组。
- */
+// 上下文环动画态：两个扫角 Animatable；取值只在 draw 阶段读 ⇒ 扫弧每帧只重绘不重组。
 internal class ContextRingState internal constructor(
     private val inputDeg: Animatable<Float, AnimationVector1D>,
     private val outputDeg: Animatable<Float, AnimationVector1D>,
 ) {
-    /** 输入占胶囊周长的比例（0..1）。 */
+    // 输入占胶囊周长的比例（0..1）。
     internal val inputFraction: Float get() = inputDeg.value / 360f
-    /** 输出占胶囊周长的比例（0..1）。 */
+    // 输出占胶囊周长的比例（0..1）。
     internal val outputFraction: Float get() = outputDeg.value / 360f
 }
 
-/**
- * 记忆上下文环动画态：数值变了就从当前值扫到新值（首次组合从 0 长出）。
- * data 为 null（未选模型 / 窗口未知 / 生成中让位）时目标归 0，环自然收掉。
- */
+// 记忆上下文环动画态：数值变了从当前值扫到新值；data 为 null 时目标归 0，环自然收掉。
 @Composable
 internal fun rememberContextRingState(data: ContextRingData?): ContextRingState {
     val target = contextRingSweep(
@@ -83,12 +67,8 @@ internal fun rememberContextRingState(data: ContextRingData?): ContextRingState 
     return remember(inputDeg, outputDeg) { ContextRingState(inputDeg, outputDeg) }
 }
 
-/**
- * 把环画在胶囊外沿那条 **1dp 缝的正中**（几何由 [DecorPillRingGeometry] 给，缝与环共用）：
- * 先输入（最强）、后输出（次强）；空着的部分不画（缝保持透明）。
- * 必须在气泡层 `drawDecorPillHole()` **之后**调用——否则会被那道 Clear 一起擦掉。
- * [state] 为 null（生成中让位 / 窗口未知）直接返回；环值在 draw 阶段读 ⇒ 只重绘不重组。
- */
+// 把环画在胶囊外沿 1dp 缝正中（几何由 DecorPillRingGeometry 给）：先输入、后输出，空段不画。
+// 必须在 drawDecorPillHole() 之后调用；state 为 null 直接返回。
 internal fun DrawScope.drawPillContextRing(
     geometry: DecorPillRingGeometry,
     state: ContextRingState?,
@@ -128,14 +108,8 @@ internal fun DrawScope.drawPillContextRing(
     if (outF > 0f) strip(inF, inF + outF, colors.output)
 }
 
-/**
- * 胶囊（体育场形，圆角 = 半高）外沿周长的一段 [from, to]（比例 0..1，超界夹取），按**顺时针、从顶边中点起**
- * 拆成「线段 / 圆弧」两类绘制指令：
- * ① 顶边右半 → ② 右半圆 → ③ 底边（右往左）→ ④ 左半圆 → ⑤ 顶边左半。
- *
- * 入参单位与被绘制层一致（调用方传 px，测试传纯数字）；坐标为**环矩形局部坐标**（左上角 0,0），
- * 由调用方加偏移。inline + 回调 ⇒ 绘制路径零分配；也是契约测试的唯一入口。
- */
+// 胶囊外沿周长的一段 [from, to]（比例 0..1），按顺时针从顶边中点起拆成线段/圆弧绘制指令：
+// ① 顶边右半 → ② 右半圆 → ③ 底边 → ④ 左半圆 → ⑤ 顶边左半；inline 零分配，也是契约测试入口。
 internal inline fun pillRingStrip(
     width: Float,
     height: Float,

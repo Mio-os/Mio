@@ -19,11 +19,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * 新建流程的**协议两步流**专项（自 VoiceViewModelTest 拆出守 300 硬门，2026-11-04）：
- * 点加号先弹协议层 → 选完进名称弹窗；协议决定自动填的地址/路径。
- * TTS 自 2026-11-04 起也有两协议（OpenAI 兼容 + 小米 MiMo），与 ASR 同款。
- */
+// 新建协议两步流专项：先弹协议层再进名称弹窗，协议决定自动填的地址/路径。
 @OptIn(ExperimentalCoroutinesApi::class)
 class VoiceViewModelProtocolTest {
 
@@ -67,7 +63,6 @@ class VoiceViewModelProtocolTest {
 
     @Test
     fun `点加号 TTS 先出协议弹层，选完才进名称弹窗`() = runTest(dispatcher) {
-        // 2026-11-04 起 TTS 两协议（OpenAI 兼容 + 小米 MiMo），与 ASR 同款两步流
         val vm = VoiceViewModel(FakeRepo())
 
         vm.onCreateClick(VoiceKind.TTS)

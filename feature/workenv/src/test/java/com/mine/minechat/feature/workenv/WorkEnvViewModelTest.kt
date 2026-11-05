@@ -24,12 +24,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * [WorkEnvViewModel] 契约单测（纯 JVM，仓库全 fake）：列表 × 逐项 stats 合并
- * （空列表短路不挂 / 两区按序携带）+ 新建校验（空白拦截 + trim 落库）+ 删除弹窗状态机。
- * 脚手架照 ProviderViewModelTest：Main 落 UnconfinedTestDispatcher（viewModelScope 即时执行）；
- * uiState 是 WhileSubscribed stateIn——断言前用 backgroundScope 订阅打开上游。
- */
+// WorkEnvViewModel 契约单测（纯 JVM，仓库全 fake）：列表 × stats 合并 + 新建校验 + 删除弹窗状态机。
+// Main 落 UnconfinedTestDispatcher；uiState 是 WhileSubscribed stateIn，断言前先订阅。
 @OptIn(ExperimentalCoroutinesApi::class)
 class WorkEnvViewModelTest {
 
@@ -75,7 +71,7 @@ class WorkEnvViewModelTest {
 
     private fun env(id: String) = WorkEnv(id = id, name = "名-$id", createdAt = 1L)
 
-    /** 打开 WhileSubscribed 订阅（stateIn 无订阅者时 uiState.value 停在初值）。 */
+    // 打开 WhileSubscribed 订阅（无订阅者时 uiState.value 停在初值）。
     private fun kotlinx.coroutines.test.TestScope.subscribe(vm: WorkEnvViewModel) {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.toList(mutableListOf()) }
     }

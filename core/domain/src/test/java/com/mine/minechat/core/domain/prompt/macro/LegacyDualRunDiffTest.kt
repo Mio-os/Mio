@@ -10,25 +10,8 @@ import java.time.ZonedDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/**
- * Dev-only 双跑 diff（方案.md §6 阶段 6 · D3：迁移期双跑不进 APK——本文件位于 test
- * 源集，永不参与打包）。同一 case 旧引擎与新门面并跑，分歧逐条对照裁决编号：
- *
- * - **旧腿** = 本文件按阶段 6 换芯前 `TavernMacroResolver.apply` 逐字节重建的旧管线
- *   （LEGACY_REPLACEMENTS 四标记 → MAX_ITER=6 定点扫描 `pass` → TRIM 哨兵清理），
- *   求值走门面保留的死代码候命簇（pass/MacroEvaluator/Strftime，生产零引用）；
- * - **新腿** = 门面 [TavernMacroResolver.apply]（新引擎单次 evaluate）；
- * - **裁决基准**：分歧集合 ≡ macro_golden.json 带 note（R/D 编号）用例集合，双向零容忍——
- *   意外差（无 note 分歧）与 note 而未分歧均 fail（旧 Kotlin ≡ 旧 Python golden 为
- *   历史已证事实，故 note⟺expected 变更⟺双腿分歧 三者等价）；
- * - 报告落 `core/domain/build/dual-run-diff.txt`（成败均写）。
- *
- * `{{random}}` 不入库（非确定）、`{{roll}}` 裸宏旧腿为随机数但新腿恒 raw（R-16）故
- * 分歧恒成立、`{{pick}}` 双腿各自确定（R-12）——golden 语料本身已按此约束收录。
- * findUnresolved 双腿共享同一实现（MACRO_RE 仍活），不属双跑对象。
- *
- * 阶段 7（拆旧，待用户明令）删除 MacroEvaluator/Strftime 后，本文件失去双跑对象，随之删除。
- */
+// Dev-only 双跑 diff（test 源集，不进 APK）：同一 case 旧引擎管线与新门面并跑，
+// 分歧须与 golden note（R/D 编号）双向零容忍，报告落 build/dual-run-diff.txt。
 class LegacyDualRunDiffTest {
 
     private val golden: JsonObject = Json.parseToJsonElement(
@@ -36,7 +19,7 @@ class LegacyDualRunDiffTest {
             .readBytes().decodeToString()
     ).jsonObject
 
-    // ===== 旧管线重建（换芯前 TavernMacroResolver 伴生对象原件存档，勿改）=====
+    // 旧管线重建（换芯前 TavernMacroResolver 伴生对象原件存档，勿改）
 
     private val legacyReplacements = listOf(
         Regex("<USER>", RegexOption.IGNORE_CASE) to "{{user}}",
@@ -49,7 +32,7 @@ class LegacyDualRunDiffTest {
     private val tripleNewline = Regex("""\n{3,}""")
     private val maxIter = 6
 
-    /** 换芯前 apply 原件（120 行版 :49-68）：仅把私有成员改指门面候命簇/本文件常量。 */
+    // 换芯前 apply 原件：仅私有成员改指门面候命簇/本文件常量。
     private fun legacyApply(r: TavernMacroResolver, text: String?, doTrim: Boolean = true): String? {
         val source: String = text ?: return text
         if (source.isEmpty()) return source
@@ -70,7 +53,7 @@ class LegacyDualRunDiffTest {
         return result.replace(TavernMacroResolver.TRIM_MARK, "")
     }
 
-    // ===== fixture 装配（与 TavernMacroResolverGoldenTest.newResolver 同源）=====
+    // fixture 装配（与 TavernMacroResolverGoldenTest.newResolver 同源）
 
     private fun fixtureResolver(): TavernMacroResolver {
         val ctx = golden["context"]!!.jsonObject
@@ -102,7 +85,7 @@ class LegacyDualRunDiffTest {
         return resolver
     }
 
-    // ===== 双跑 + 报告 =====
+    // 双跑 + 报告
 
     private data class Row(
         val section: String, val index: Int, val input: String,
@@ -152,10 +135,7 @@ class LegacyDualRunDiffTest {
         }
 
         val unexpected = diverged.filter { it.note == null }
-        // 唯一合法「note 在案却未分歧」例外：noTrim[0] 'A {{trim}} B' 的 note 是契约注记
-        // （doTrim 退役仅保签名，R-6）而非分歧记录——旧腿 doTrim=false 仅剥哨兵 → "A  B"
-        // 恰与新腿 R-6（空格不吞、只吞换行）逐字节一致，golden expected 未随重录变更。
-        // 其余任何 note 用例必须实际分歧（note⟺expected 变更⟺分歧）。
+        // 唯一合法「note 在案却未分歧」例外：noTrim[0] 的 note 是 R-6 契约注记而非分歧记录，其余必须实际分歧。
         val allowedMissing = setOf("noTrim[0]")
 
         // 报告（成败均写）：build/dual-run-diff.txt

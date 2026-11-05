@@ -36,12 +36,7 @@ import org.koin.androidx.compose.koinViewModel
 // 助手详情中枢页私有尺寸
 private val DetailAvatarSize = 96.dp
 
-/**
- * 助手详情＝导航中枢：头（头像+名字）+「基础设定」[助手设定/模型配置/Tavern 绑定]
- * +「功能配置」[本地工具]
- * +「提示工程」[系统提示（简单路线）/ 角色卡 / 助手级世界书 / 助手级正则表达式]，无保存按钮。
- * 各入口进入对应子页即时编辑（子页各自 upsert），本页仅展示 + 跳转。
- */
+// 助手详情＝导航中枢：头部 + 基础设定 / 功能配置 / 提示工程三组入口，本页仅展示 + 跳转。
 @Composable
 fun AssistantDetailScreen(
     assistantId: String? = null,
@@ -75,10 +70,7 @@ fun AssistantDetailScreen(
     )
 }
 
-/**
- * ④ A批拆包：主件只留共享元素 Modifier 解析 + SettingsPage 骨架挂载；
- * 头部与三个 CardGroup 各自内聚为私有子件（CardGroupScope DSL 在各组自身 lambda 内，无需扩展函数）。
- */
+// 主件：共享元素 Modifier 解析 + SettingsPage 骨架挂载，头部与三个分组是私有子件。
 @Composable
 private fun AssistantDetailContent(
     uiState: AssistantDetailUiState,
@@ -127,7 +119,7 @@ private fun AssistantDetailContent(
     }
 }
 
-/** 详情头部：头像 + 名字（共享元素 Modifier 由主件解析后下传，飞行配对 key 不变）。 */
+// 详情头部：头像 + 名字（共享元素 Modifier 由主件解析后下传）。
 @Composable
 private fun DetailHeader(
     uiState: AssistantDetailUiState,
@@ -158,7 +150,7 @@ private fun DetailHeader(
     }
 }
 
-/** 「基础设定」组：助手设定 / 模型配置 / Tavern 绑定（新建流 id=null 时全部不可点）。 */
+// 「基础设定」组：助手设定 / 模型配置 / Tavern 绑定（新建流 id=null 时全部不可点）。
 @Composable
 private fun BasicSettingsGroup(
     id: String?,
@@ -188,7 +180,7 @@ private fun BasicSettingsGroup(
     }
 }
 
-/** 「功能配置」组：本地工具 / 记忆。MCP 行已随 #67 移除（助手不承载 MCP 配置，准入 = MCP 管理页 server 开关）。 */
+// 「功能配置」组：本地工具 / 记忆。
 @Composable
 private fun FeatureConfigGroup(
     id: String?,
@@ -211,7 +203,7 @@ private fun FeatureConfigGroup(
     }
 }
 
-/** 提示工程组：系统提示（简单路线）/ 角色卡 / 助手级世界书 / 助手级正则（同气泡四行）。 */
+// 提示工程组：系统提示 / 角色卡 / 助手级世界书 / 助手级正则四入口。
 @Composable
 private fun PromptEngineeringGroup(
     id: String?,
@@ -248,7 +240,7 @@ private fun PromptEngineeringGroup(
     }
 }
 
-/** 条目前置图标：primary 色 24dp（样式对齐设置页 settingsEntryItem 的左图标） */
+// 条目前置图标：primary 色 24dp
 @Composable
 private fun DetailItemIcon(icon: ImageVector) {
     Icon(

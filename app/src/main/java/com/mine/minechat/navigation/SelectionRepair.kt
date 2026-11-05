@@ -9,17 +9,7 @@ import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.model.log.MineLog
 import org.koin.compose.koinInject
 
-/**
- * 选中态自愈：`ChatSelection.currentAssistantId` 是**持久化**的选中态，
- * 而助手行会被清库（预览期 destructive migration）/ 删除 / 重建 ⇒ 选中 id 可能指向**不存在的助手**。
- *
- * 后果是连锁的：所有 `effectiveConfig` 派生面都会变成 `null` —— 配置弹窗各块值退回默认、
- * 工具页六个分区（都以 `config ?: return` 开头）**整页空白**、参数页框空。现场日志：
- * `assistant id='5f42ac97…' list=1 found=false` ⇒ config 恒 null ⇒ 工具页「一个工具都没有」。
- *
- * 本效应在应用根部观察助手清单：选中 id 空或悬空就**重指到第一个助手**（并把选中态落盘）。
- * 只做一次修复动作，不改变正常选中行为。
- */
+// 选中态自愈：持久化的选中助手 id 悬空/为空时重指到第一个助手并落盘，只做一次，不影响正常选中
 @Composable
 internal fun SelectionRepairEffect() {
     val selection: ChatSelection = koinInject()

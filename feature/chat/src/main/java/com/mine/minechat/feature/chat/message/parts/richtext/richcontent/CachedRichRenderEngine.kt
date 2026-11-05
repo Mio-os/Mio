@@ -2,15 +2,8 @@ package com.mine.minechat.feature.chat.message.parts.richtext.richcontent
 
 import com.mine.minechat.core.model.log.MineLog
 
-/**
- * 缓存装饰引擎（[RichRenderEngine] KDoc 契约「缓存在引擎侧先查，命中零 WebView」）：
- * 快照仓命中 ⇒ 直接回 [RichSnapshotPayload]（一次索引查 + 一次小文件读，IO 内派）；
- * 未命中 ⇒ 委托真引擎渲染，成功后按 [RichSnapshotPayload.Kind] 落仓（A 类 SVG 文本 / B 类位图字节）。
- * 渲染失败不落仓（Failed 定格 = 不缓存坏结果——修复/重试路径干净）。
- *
- * **定格通道跳读不跳写**（快照一屏化 D2）：document ≠ null ⇒ 跳过仓读（必须真渲——用户要的就是
- * 换新定格帧，命中旧帧等于没按）+ 成功照常落仓（**同键覆盖** = 定格产物成为该键最新真相）。
- */
+// 缓存装饰引擎：快照仓命中直接回快照（零 WebView），未命中委托真引擎渲染并按类型落仓；
+// 渲染失败不落仓。定格通道（document ≠ null）跳读不跳写，成功同键覆盖。
 internal class CachedRichRenderEngine(
     private val store: RichContentSnapshotStore,
     private val delegate: RichRenderEngine,
@@ -20,7 +13,7 @@ internal class CachedRichRenderEngine(
         val key = cacheKey(spec)
         if (document == null) {
             store.get(key)?.let {
-                MineLog.w(TAG, "缓存: 命中 lang=${spec.language} w=${spec.widthPx} src=${spec.sourceHash.take(8)}") // TODO(debug) 复现诊断，结案后移除
+                MineLog.w(TAG, "缓存: 命中 lang=${spec.language} w=${spec.widthPx} src=${spec.sourceHash.take(8)}")
                 return it
             }
         }
@@ -30,7 +23,7 @@ internal class CachedRichRenderEngine(
             RichSnapshotPayload.Kind.Raster -> (payload.raster as? ByteArray)
                 ?.let { store.putRaster(key, payload.aspectRatio, it) }
         }
-        MineLog.w(TAG, "缓存: 落盘 lang=${spec.language} w=${spec.widthPx} src=${spec.sourceHash.take(8)}") // TODO(debug) 复现诊断，结案后移除
+        MineLog.w(TAG, "缓存: 落盘 lang=${spec.language} w=${spec.widthPx} src=${spec.sourceHash.take(8)}")
         return payload
     }
 
@@ -42,6 +35,6 @@ internal class CachedRichRenderEngine(
     )
 
     private companion object {
-        const val TAG = "RichRepro" // TODO(debug) 复现诊断，结案后移除
+        const val TAG = "RichRepro"
     }
 }

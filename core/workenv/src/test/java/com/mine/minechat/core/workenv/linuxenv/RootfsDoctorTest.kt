@@ -7,10 +7,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 
-/**
- * [RootfsDoctor] 5 例（M4 容器归工作区）：未安装 / 已装 / meta 缺 / bin/sh 缺 / 投影正确。
- * 判据 = 本区 `rootfs/meta.json` 在 + `rootfs/root/bin/sh` isFile。
- */
+// RootfsDoctor 测试：未安装 / 已装 / meta 缺 / bin/sh 缺 / 投影正确（判据 = meta 在 + bin/sh isFile）。
 class RootfsDoctorTest {
 
     @TempDir
@@ -19,7 +16,7 @@ class RootfsDoctorTest {
     private val version = "1.0"
     private val abi = "aarch64"
 
-    /** 造一个「看起来装过」的本区容器；[withMeta]/[withSh] 控制缺腿形态。 */
+    // 造一个「看起来装过」的本区容器；withMeta/withSh 控制缺腿形态
     private fun fakeImage(withMeta: Boolean = true, withSh: Boolean = true) {
         val rootfsDir = RootfsDoctor.envRootfsDir(dir)
         rootfsDir.mkdirs()

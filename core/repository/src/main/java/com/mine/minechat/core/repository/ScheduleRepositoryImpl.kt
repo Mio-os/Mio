@@ -19,10 +19,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 
-/**
- * 定时唤醒 JSON 文件仓库（T3）：filesDir/schedule/schedules.json（文件系统即真相，零 DB 迁移）。
- * 写 = tmp + rename 原子换位；读坏 JSON = 空表（不崩，日志由调用侧兜底）。
- */
+// 定时唤醒 JSON 文件仓库：filesDir/schedule/schedules.json（文件系统即真相）；
+// 写 = tmp + rename 原子换位，坏 JSON 读作空表
 internal class ScheduleRepositoryImpl(context: Context) : ScheduleRepository {
 
     private val dir = File(context.filesDir, "schedule")

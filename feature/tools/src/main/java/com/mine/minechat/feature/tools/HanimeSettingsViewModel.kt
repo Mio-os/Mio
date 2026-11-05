@@ -11,11 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-/**
- * Hanime1 工具设置页 VM：首期仅 Cookie 一项（后续工具级配置在此扩展）。
- * 编辑即时回显 + 防抖落盘（同 LocalToolsDetailViewModel 的描述覆盖模式）；
- * 工具 invoke 时现读 ToolSettingsRepository，改完 Cookie 下一次调用即生效。
- */
+// Hanime1 工具设置页 VM：管理 Cookie 配置，编辑即时回显 + 防抖落盘，改完下次调用即生效。
 class HanimeSettingsViewModel(
     private val settingsRepo: ToolSettingsRepository,
 ) : ViewModel() {

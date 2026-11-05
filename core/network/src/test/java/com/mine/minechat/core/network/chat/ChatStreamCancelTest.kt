@@ -20,19 +20,7 @@ import java.net.ServerSocket
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/**
- * 停止按钮取消感知回归。修复机制两条，各配一个
- * **平台无关**的断言（⚠ Windows JVM 的 Socket.close() 不唤醒他线程阻塞读——Android libcore
- * 会先 shutdown 故即时抛「Socket closed」，实证见当日对拍记录；因此测试不断言「阻塞读被打断」，
- * 只断言机制本身）：
- *  1. [cancel while awaiting first byte closes socket promptly]——零字节静默期按停止：
- *     看门狗协程（awaitCancellation → finally call.cancel()）须立即关 socket
- *     （服务端 3s 内观测到断连；修前永不关）；
- *  2. [cancel escapes heartbeat loop via ensureActive]——有心跳无 data 行时按停止：
- *     循环内 `job.ensureActive()` 须在下一行到达时抛 CancellationException 收栈
- *     （修前注释/心跳行不 emit、无挂起点，取消僵死到看门狗）。
- * 本地 ServerSocket 假服务端，不依赖外网。
- */
+// 停止按钮取消感知回归：两条平台无关断言——首字节等待期取消须立即关 socket；心跳循环内取消须即时退出
 class ChatStreamCancelTest {
 
     private val repo = ChatStreamRepositoryImpl(HttpClients(NetworkDebugInterceptor(NetworkLogStore())))
@@ -50,8 +38,7 @@ class ChatStreamCancelTest {
 
     @Test
     fun `cancel while awaiting first byte closes socket promptly`() {
-        // 独立 scope（非 runBlocking 子级）：Windows 上收流协程要僵到 120s 看门狗才收栈，
-        // 不能让断言等它；僵尸协程随 scope.cancel 抑制、IO 线程是 daemon 不阻 JVM 退出
+        // 独立 scope：僵尸协程随 scope.cancel 抑制，IO 线程是 daemon 不阻 JVM 退出
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             val serverClosedLatch = CountDownLatch(1)
@@ -59,7 +46,7 @@ class ChatStreamCancelTest {
                 Thread {
                     runCatching {
                         val s = server.accept()
-                        // 只收不发（模拟服务端延迟思考）；读到 EOF/异常 = 客户端已关 socket
+                        // 只收不发（模拟服务端延迟思考）
                         runCatching { while (s.getInputStream().read() != -1) Unit }
                         serverClosedLatch.countDown()
                         runCatching { s.close() }
@@ -80,7 +67,7 @@ class ChatStreamCancelTest {
     @Test
     fun `cancel escapes heartbeat loop via ensureActive`() = runBlocking {
         ServerSocket(0).use { server ->
-            // 响应头 + 每 100ms 一条 SSE 注释心跳、永不发 data：读循环每行都醒但修前无挂起点可查取消
+            // 响应头 + 每 100ms 一条 SSE 注释心跳、永不发 data
             Thread {
                 runCatching {
                     val s = server.accept()
@@ -98,7 +85,7 @@ class ChatStreamCancelTest {
             val job = launch { repo.stream(request(server.localPort)).collect { } }
             delay(500) // 确保已进流、正消费心跳行
             job.cancel()
-            withTimeout(3_000) { job.join() } // 修前：无挂起点 → 僵死到看门狗 → 此处必超时红
+            withTimeout(3_000) { job.join() } // 修前取消僵死到看门狗，此处必超时红
         }
     }
 }

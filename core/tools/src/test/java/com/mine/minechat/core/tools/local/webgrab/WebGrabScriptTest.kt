@@ -6,10 +6,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * [WebGrabScript] / [GrabFormat] 契约测试（纯字符串拼装，零 Android，JVM 可跑）：
- * 钉死三档格式各自的产出变量、长度尾巴，以及「HTML 档绝不清洗」这条语义。
- */
+// WebGrabScript / GrabFormat 契约测试：三档格式的产出变量、长度尾巴，以及「HTML 档绝不清洗」。
 class WebGrabScriptTest {
 
     @Test
@@ -27,7 +24,7 @@ class WebGrabScriptTest {
     fun `HTML 档原样取整页源码不做清洗`() {
         val script = WebGrabScript.html()
         assertTrue(script.contains("documentElement.outerHTML"))
-        // 清洗标志物（正文容器挑选 / 噪声词表）绝不应出现在 HTML 档
+        // 清洗标志物绝不应出现在 HTML 档
         assertFalse(script.contains("article,main"))
         assertFalse(script.contains("breadcrumb"))
     }

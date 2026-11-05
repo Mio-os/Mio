@@ -16,10 +16,7 @@ import com.mine.minechat.core.model.UserProfile
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import kotlinx.coroutines.flow.Flow
 
-/**
- * 个性化设置仓库实现：落地到 Preferences DataStore（settings 文件两域分仓：常规域 + 偏好域，
- * 偏好域拆分见 PreferenceSettingsDataStore KDoc）。
- */
+// 个性化设置仓库实现：落地到 Preferences DataStore（常规域 + 偏好域两仓）
 class SettingsRepositoryImpl(
     private val settingsDataStore: SettingsDataStore,
     private val preferenceDataStore: PreferenceSettingsDataStore,

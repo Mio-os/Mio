@@ -8,10 +8,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * details/summary 拆解单测（[Element.detailsParts]，纯函数 JVM 可测）：
- * 首个 summary = 标题行、open 属性 = 默认展开、第二个及以后 summary 归折叠体、无 summary 标题为 null。
- */
+// [Element.detailsParts] 拆解单测：首个 summary 为标题、open 属性默认展开、后续 summary 归折叠体、无 summary 标题为 null。
 class MarkdownDetailsTest {
 
     private fun details(html: String): Element = Jsoup.parseBodyFragment(html).selectFirst("details")!!

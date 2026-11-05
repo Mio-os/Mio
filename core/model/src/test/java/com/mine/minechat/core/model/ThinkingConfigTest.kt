@@ -10,11 +10,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/**
- * ThinkingConfig 占位符替换 / 片段构建语义（对齐 design/demo/think_bodyreq.html 原型）：
- * 空值档 = JsonNull（合并侧摘键）、非空 = JSON 字符串（含转义）、非法模板/越界 = null 不注入；
- * 另加的三协议默认（模板 / 档位表 / 读取回退）。
- */
+// ThinkingConfig 占位符替换 / 片段构建语义单测：空值档 = JsonNull、非法模板/越界 = null 不注入；另验三协议默认
 class ThinkingConfigTest {
 
     private val levels = listOf(
@@ -116,7 +112,7 @@ class ThinkingConfigTest {
         val nested = cfg.buildExtraBody()
             ?.get("generationConfig")?.jsonObject
             ?.get("thinkingConfig")?.jsonObject
-        // 默认档 = 值空 ⇒ JsonNull ⇒ 合并侧递归摘键（此处只验语义，摘键由 MergeJson 单测覆盖）
+        // 默认档 = 值空 ⇒ JsonNull ⇒ 合并侧递归摘键（摘键由 MergeJson 单测覆盖）
         assertEquals(JsonNull, nested?.get("thinkingLevel"))
         assertEquals(JsonPrimitive(true), nested?.get("includeThoughts"))
     }
@@ -128,7 +124,7 @@ class ThinkingConfigTest {
         assertEquals(listOf("默认", "最小", "低", "中", "高"), cfg.levels.map { it.label })
         assertEquals(listOf("", "minimal", "low", "medium", "high"), cfg.levels.map { it.value })
         assertEquals(0, cfg.selectedIndex)
-        // 3.1 Pro 等模型不支持关思考 ⇒ 该档不能叫「关闭」（会误导用户以为能关）
+        // 3.1 Pro 等模型不支持关思考 ⇒ 该档不能叫「关闭」
         assertTrue(cfg.levels.none { it.label == "关闭" })
     }
 
@@ -143,8 +139,7 @@ class ThinkingConfigTest {
 
     @Test
     fun `Claude 默认注入 adaptive 思考与摘要显示`() {
-        // 用户口径「跟 Gemini 一样，支持最新的，老的让他自己填」：默认走 adaptive（4.6+ 形态），
-        // 旧形态 type:enabled + budget_tokens 在 4.7+ 直接 400，故绝不写进默认模板。
+        // 默认走 adaptive（4.6+ 形态）；旧形态在 4.7+ 直接 400，故绝不写进默认模板
         val cfg = ProviderType.Claude.defaultThinking()
         assertTrue(cfg.template.contains("\"adaptive\""))
         assertTrue(cfg.template.contains("\"display\": \"summarized\""))
@@ -154,8 +149,7 @@ class ThinkingConfigTest {
 
     @Test
     fun `Claude 默认档位渲染 JsonNull 供合并层摘键`() {
-        // 「默认」档值为空 ⇒ 渲染字面 null ⇒ 本层保留 JsonNull 键，由 network 的 deepMerge 递归摘除
-        // ⇒ 最终请求体不含 effort = 用模型自身默认强度（多数模型 high）。摘键行为见 MergeJsonTest。
+        // 「默认」档值为空 ⇒ 保留 JsonNull 键，由 network 的 deepMerge 递归摘除 ⇒ 请求体不含 effort
         val cfg = ProviderType.Claude.defaultThinking()
         val body = cfg.buildExtraBody()!!.jsonObject
         assertEquals(JsonPrimitive("adaptive"), body["thinking"]?.jsonObject?.get("type")?.jsonPrimitive)
@@ -171,7 +165,7 @@ class ThinkingConfigTest {
 
     @Test
     fun `Claude 档位表覆盖官方 effort 枚举`() {
-        // 官方枚举 low/medium/high/xhigh/max + 一档「默认」(null)，共六档。
+        // 官方枚举 low/medium/high/xhigh/max + 一档「默认」(null)，共六档
         assertEquals(
             listOf("", "low", "medium", "high", "xhigh", "max"),
             CLAUDE_THINKING_LEVELS.map { it.value },

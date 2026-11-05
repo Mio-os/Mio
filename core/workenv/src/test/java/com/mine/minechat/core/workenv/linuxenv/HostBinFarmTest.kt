@@ -8,10 +8,7 @@ import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.nio.file.Files
 
-/**
- * HostBinFarm 三链接（JVM：假 .so + 记录型 symlinker；真链幂等例走真 createSymbolicLink，
- * 宿主不支持 symlink 则环境性跳过——Android 侧恒支持，归 T19）。
- */
+// HostBinFarm 测试：三链接就位、幂等、错链重建（宿主不支持 symlink 则环境性跳过）。
 class HostBinFarmTest {
 
     @TempDir

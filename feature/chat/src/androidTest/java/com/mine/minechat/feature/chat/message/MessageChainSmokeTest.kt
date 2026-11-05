@@ -20,18 +20,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * 聊天消息链渲染冒烟：给 ④ 拆包 B批里**假数据最便宜、
- * 渲染链最深**的一截（MessageBubble → parts → richtext → renderengine）钉机器闸。
- *
- * 覆盖口径（用户裁定，防无限铺开）：只测「单 part 级数据类即可驱动」的组件；
- * ChatScaffoldContent / MessageList / ChatDrawer / ComposerBottomRow 等整页装配件
- * **不写冒烟**——假 UiState 构造成本比测试贵一个量级，由编译门 + @Preview + 拆包后真机手测兜底。
- *
- * 断言全部走 string 资源取期望文案（改文案不破测试）；刻意用**完成态** part
- * （finishedAt 非空 / running=false / createdAt=0）避开 ReasoningStep 的 50ms 计时循环
- * 与 ToolStep 的 infiniteTransition——无限动画会让 waitForIdle 永挂。
- */
+// 聊天消息链渲染冒烟：用最便宜的假数据钉 MessageBubble → parts → richtext → renderengine 渲染链。
+// 只测单 part 级数据类可驱动的组件；断言走 string 资源，part 一律用完成态避开无限动画。
 @RunWith(AndroidJUnit4::class)
 class MessageChainSmokeTest {
 
@@ -114,7 +104,7 @@ class MessageChainSmokeTest {
     }
 }
 
-/** 统一套主题壳（组件渲染需要 MaterialTheme + designsystem 扩展色，与 @Preview 同款）。 */
+// 统一套主题壳（组件渲染需要 MaterialTheme + designsystem 扩展色，与 @Preview 同款）。
 @Composable
 private fun MessageBubbleFixture(content: @Composable () -> Unit) {
     MineChatTheme(content = content)

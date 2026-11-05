@@ -14,23 +14,13 @@ import org.junit.jupiter.api.Test
 import java.net.ServerSocket
 import java.net.Socket
 
-/**
- * 响应体三通管回归（真 TCP 假服务端，走真实 OkHttp 调用栈）：
- *  1. 非流式整包逐字节落盘；
- *  2. **流式 SSE 逐 chunk 落盘且多字节字符被 TCP 切断也不花**（中文流式必踩）；
- *  3. 取消/提前 close 时半截响应仍落盘（调试价值最高的一条）；
- *  4. 闸关 / 二进制响应 → 一个字节都不抄；
- *  5. 超上限 → 只留前段 + 置 truncated，但**字节计数继续**（体积要如实）。
- *
- * 之所以用真 socket 而不是 MockWebServer：本模块既有流式测试全是裸 ServerSocket，
- * 且这里要验证的正是「读取边界与字节分片」这种协议层行为，假服务端能精确控制写入切分。
- */
+// 响应体三通管回归（真 TCP 假服务端）：整包/流式逐 chunk 落盘、多字节字符切断不花、半截仍落盘、闸关/二进制零抄
 class ResponseCaptureTest {
 
     private fun client(store: NetworkLogStore, capture: Boolean, maxChars: Int = 500_000): HttpClients =
         HttpClients(NetworkDebugInterceptor(store, HttpCaptureGate(capture), maxChars))
 
-    /** 起一个假服务端：按 [chunks] 逐段写、每段 flush，写完留一小会再关（防内核 RST 吞掉尾部字节）。 */
+    // 起一个假服务端：按 [chunks] 逐段写、每段 flush，写完留一小会再关
     private fun serve(
         server: ServerSocket,
         contentType: String?,
@@ -101,7 +91,7 @@ class ResponseCaptureTest {
             append("data: [DONE]\n\n")
         }
         val bytes = raw.toByteArray()
-        // 在第一个「你」的 UTF-8 三字节中间切开：真实网络的包边界与字符边界毫无关系
+        // 在第一个「你」的 UTF-8 三字节中间切开：包边界与字符边界毫无关系
         val cut = String(bytes, Charsets.UTF_8).indexOf('你').let { idx ->
             raw.substring(0, idx).toByteArray().size + 1
         }
@@ -131,7 +121,7 @@ class ResponseCaptureTest {
         val part1 = "data: 1\n\n"
         val part2 = "data: 2\n\ndata: 3\n\n"
         ServerSocket(0).use { server ->
-            // 服务端分两段、中间留 300ms：客户端只拿第一段就 close（等价用户按停止），第二段永远到不了
+            // 服务端分两段、中间留 300ms：客户端只拿第一段就 close，第二段永远到不了
             val thread = serve(
                 server,
                 "text/event-stream",
@@ -193,7 +183,7 @@ class ResponseCaptureTest {
             )
             get(client(store, capture = true), server.localPort).use { response ->
                 assertEquals(401, response.code)
-                // 故意不读 body：线上 chat 流收到非 2xx 就只看状态码走人，最该看的错误 JSON 就在这里
+                // 故意不读 body：模拟线上非 2xx 只看状态码走人的形态
             }
             thread.join(2_000)
 
@@ -230,6 +220,6 @@ class ResponseCaptureTest {
     }
 }
 
-/** 测试内用的 SSE 帧计数（不引 feature 模块：core:network 不依赖 UI 层，这里只数帧边界）。 */
+// 测试内用的 SSE 帧计数（只数帧边界，不引 feature 模块）
 private fun splitSseChunksForTest(raw: String): Int =
     raw.split("\n\n").count { it.isNotBlank() }

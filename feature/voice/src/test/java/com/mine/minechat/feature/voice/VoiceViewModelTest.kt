@@ -23,15 +23,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * 语音配置**列表页** VM 契约测试。
- *
- * 钉四条改错也不报错、只表现为「配置丢了 / 少了流程」的性质：
- * 1. **增删不丢已有配置**（写口是整体回写，取当前值的方式错了会全表抹掉）；
- * 2. **新建只落名称**且补齐该方向默认基址/路径（用户令：其余字段进详情页配）；
- * 3. **新建后抛详情页 id**（一次性事件，消费后清空——不清会导致返回列表又被弹进详情页）；
- * 4. **两个方向互不串**。
- */
+// 语音配置列表页 VM 契约测试：增删不丢配置、新建只落名称、新建后抛详情 id、两方向互不串。
 @OptIn(ExperimentalCoroutinesApi::class)
 class VoiceViewModelTest {
 
@@ -51,7 +43,7 @@ class VoiceViewModelTest {
         }
     }
 
-    /** VM 自持 StateFlow，`uiState.value` 恒为真值；只需推进让 init 收集器与写库跑完。 */
+    // 推进协程后取 uiState 当前真值。
     private fun TestScope.state(viewModel: VoiceViewModel): VoiceUiState {
         advanceUntilIdle()
         return viewModel.uiState.value

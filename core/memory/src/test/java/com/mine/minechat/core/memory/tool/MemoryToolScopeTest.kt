@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** 工具域栏分流（3 级 × 2 栏四元组）：scope 缺省 assistant / category 缺省综合 / 缺省读三段清单按栏分组。 */
+// 工具域栏分流单测：scope 缺省 assistant / category 缺省综合 / 缺省读三段清单按栏分组。
 class MemoryToolScopeTest {
 
     private class FakeResolver(

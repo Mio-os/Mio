@@ -11,17 +11,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/**
- * 事件喂回接线（T6 / T1.6 收口）：后台作业与子代理终局 → **合并窗口后交内核**。
- *
- * 与 v2 的差别：
- *  - 不再「当前会话可见且空闲才拉起，否则只落 user 行排队」——后者会让非当前会话收到一条
- *    永不生成的 dangling user 消息；现在统一 `kernel.submit(source=JOB|SUBAGENT)`，内核按会话排队，
- *    目标会话无论是否在屏都真实跑一轮；
- *  - 不再复用 UI 发送链路（草稿/乐观气泡/选中态全部无关）。
- *
- * 合并窗口（2s）：同批完成事件合成**一条**消息再投，避免每个子代理各起一轮。
- */
+// 事件喂回接线：后台作业与子代理终局事件经 2s 合并窗口合成一条消息，统一 kernel.submit 交内核按会话排队。
 internal class AgentEventWiring(
     private val bus: AgentEventBus,
     private val programmatic: ChatProgrammaticTurns,

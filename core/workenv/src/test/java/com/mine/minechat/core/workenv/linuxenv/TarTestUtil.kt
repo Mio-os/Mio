@@ -3,18 +3,14 @@ package com.mine.minechat.core.workenv.linuxenv
 import java.io.ByteArrayOutputStream
 import java.util.zip.GZIPOutputStream
 
-/**
- * 测试用：手工构造 tar 夹具（POSIX ustar / GNU 头 + 数据区 + 收尾双零块 + gzip）——
- * TarGzExtractorTest / RootfsInstallerTest 造输入包用，不依赖任何系统 tar 工具。
- * 头部字段偏移与校验和算法照 POSIX 规范手写，与 TarReader 互为对拍。
- */
+// 测试用 tar 夹具构造器：手写 POSIX/GNU/PAX 头 + 数据区 + gzip，供解压与安装链测试造包。
 object TarTestUtil {
 
     private val NUL = 0.toChar()
     private val POSIX_MAGIC = "ustar$NUL"
     private val GNU_MAGIC = "ustar  $NUL"
 
-    /** 各条目块序列拼接 + gzip；自动补收尾双零块。 */
+    // 各条目块拼接 + gzip；自动补收尾双零块
     fun buildTarGz(vararg entries: List<ByteArray>): ByteArray {
         val out = ByteArrayOutputStream()
         GZIPOutputStream(out).use { gz ->
@@ -41,7 +37,7 @@ object TarTestUtil {
     fun hardlink(name: String, target: String): List<ByteArray> =
         listOf(header(name, 0L, '1', linkName = target))
 
-    /** GNU 长名：'L' 扩展头（数据区 = 全名+NUL）+ 截断名主头 + 数据。 */
+    // GNU 长名：'L' 扩展头 + 截断名主头 + 数据
     fun gnuLongFile(longName: String, content: String): List<ByteArray> {
         val payload = longName.toByteArray(Charsets.UTF_8) + 0.toByte()
         val bytes = content.toByteArray(Charsets.UTF_8)
@@ -53,7 +49,7 @@ object TarTestUtil {
         )
     }
 
-    /** PAX 长路径：'x' 扩展头（path 记录）+ 短名主头 + 数据。 */
+    // PAX 长路径：'x' 扩展头（path 记录）+ 短名主头 + 数据
     fun paxFile(longPath: String, content: String): List<ByteArray> {
         val record = paxRecord("path", longPath).toByteArray(Charsets.UTF_8)
         val bytes = content.toByteArray(Charsets.UTF_8)
@@ -65,7 +61,7 @@ object TarTestUtil {
         )
     }
 
-    /** PAX 记录 `<len> key=value\n`（len 含自身十进制位数，迭代到不动点）。 */
+    // PAX 记录 `<len> key=value\n`（len 含自身位数，迭代到不动点）
     fun paxRecord(key: String, value: String): String {
         var len = key.length + value.length + 3
         while (true) {

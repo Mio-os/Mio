@@ -4,16 +4,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/**
- * 关系型移植：Dynamic macros 12 例（e2e :879-897, :945-984, :1014-1140, :1173-1201,
- * :1296-1366；语料 md :114-242）。第 13 例 numeric 动态宏（md :124-132）N/A —— sealed
- * [DynamicMacroValue] 值域不可表达 number/boolean，ST MacroEngine.js :199-209 自标
- * "unsupported number/boolean format"，裁决详见 [RelationalHarness] 头注。
- *
- * rawEnv 逐字段照搬 ST 原 setup（content 多为 '' 且与被求值 input 不同 —— 忠实还原；
- * env.content/contentHash 以 rawEnv.content 为准）。多求值用例（optional 双跑 /
- * case-insensitive 三跑）与 ST 同：复用同一 env 实例。
- */
+// 关系型移植：Dynamic macros 12 例（rawEnv 逐字段照搬 ST 原 setup；numeric 动态宏因 sealed 值域不可表达而 N/A）。
+// 多求值用例与 ST 同：复用同一 env 实例。
 class MacroEngineRelationalDynamicTest {
 
     @Test

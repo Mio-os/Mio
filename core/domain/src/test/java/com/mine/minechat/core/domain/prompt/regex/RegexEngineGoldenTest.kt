@@ -16,19 +16,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/**
- * Golden 单测：对照 `regex_golden.json` 逐条断言输出文本与 applied 记录逐字节一致
- * （why='正则编译失败'/'无匹配'、placement 中文名、scope 码）。
- *
- * 基线 = 混合：
- * - 26 例 Python 参照与活体 ST 一致 → 保留原基线（≡ST）；
- * - 10 例分歧按 ST 真值重录（每例 note = ST 行号坐标 + 探针佐证用例名）；取证 =
- *   design/功能/正则宏求值/mining/probe-regex{,2}.mjs @ 活体 ST 127.0.0.1:8000（Playwright
- *   重放 runRegexScript，双跑一致，零手推）；裁决依据 = 用户裁决「跟 ST 一致」，ST
- *   engine.js/utils.js 为最高参照。gen_regex_golden.py 已封存（重跑 = 回退 Python 失真基线）。
- * - JS 原生命名组、越界 args 怪癖、旗标白名单回退等 Python re 编不过/失真的分支不进本
- *   golden，见 [RegexEngineTest] / [RegexEngineStAlignmentTest] / [RegexEngineMacroGoldenTest]。
- */
+// Golden 单测：对照 regex_golden.json 逐条断言输出文本与 applied 记录一致
+// 基线 = Python 参照 + 活体 ST 探针重录；不进 golden 的分支见 StAlignmentTest 等
 class RegexEngineGoldenTest {
 
     private val golden: JsonObject = Json.parseToJsonElement(
@@ -38,7 +27,7 @@ class RegexEngineGoldenTest {
 
     private val engine = RegexEngine()
 
-    /** fixture 脚本 dict（norm() 同形）→ 领域模型；id 用 name 顶替（引擎不消费 id）。 */
+    // fixture 脚本 dict → 领域模型（id 用 name 顶替）
     private fun scriptOf(o: JsonObject) = RegexScript(
         id = o["name"]!!.jsonPrimitive.content,
         name = o["name"]!!.jsonPrimitive.content,
@@ -66,7 +55,7 @@ class RegexEngineGoldenTest {
         }
     }
 
-    /** applied 记录逐字段核对：成功 = name/ok/scope/placement(中文名)；失败 = name/ok/why。 */
+    // applied 记录逐字段核对：成功 = name/ok/scope/placement；失败 = name/ok/why
     private fun assertApplied(id: String, expected: List<JsonObject>, actual: List<RegexApplied>) {
         assertEquals(expected.size, actual.size, "case=$id applied 条数")
         expected.zip(actual).forEach { (e, a) ->

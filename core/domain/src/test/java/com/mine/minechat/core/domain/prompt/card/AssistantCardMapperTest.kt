@@ -12,12 +12,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.Base64
 
-/**
- * [AssistantCardMapper] 收口单测：16 字段三方向对拍（fromCard / overlay / toCardFields 互逆）、
- * 本机配置保留（overlay）、管线卡两路线 systemPrompt 分叉（st-boundary.md 路线铁律）、
- * 宏上下文映射（charPrompt 空白回落），外加 card_golden.json 七用例
- * 「parse → fromCard → toCardFields → CharacterCardWriter → parse」全链金往返（字段零损）。
- */
+// AssistantCardMapper 收口单测：16 字段三方向对拍、本机配置保留、两路线 systemPrompt 分叉、
+// 宏上下文映射，外加 card_golden.json 全链金往返（字段零损）。
 class AssistantCardMapperTest {
 
     private val profile = UserProfile(name = "测试用户", persona = "用户设定")
@@ -41,7 +37,7 @@ class AssistantCardMapperTest {
         source = "原作",
     )
 
-    /** 本机配置浓样本：overlay/fromCard 都不得动这些位。 */
+    // 本机配置浓样本：overlay/fromCard 都不得动这些位。
     private val local = Assistant(
         id = "a1",
         name = "旧名",

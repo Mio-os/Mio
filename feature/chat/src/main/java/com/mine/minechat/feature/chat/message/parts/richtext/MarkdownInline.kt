@@ -12,17 +12,8 @@ import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
 
-/**
- * 行内段落（自 MarkdownText.kt 拆出，该文件破 300 硬限）：DOM 行内节点 → 单个 AnnotatedString。
- * 本文件只做**分段与分派**（整段块公式 / 图文混排切分 / 纯行内段落）；文本构建与记忆化住在
- * MarkdownParagraphText.kt（2026-11-01 拆出，同一处收「每次重组重建」的账）。
- *
- * [htmlEnabled] 开启时额外按白名单渲染原生 HTML 行内标签（font/span/u/ins/small/big/sub/sup/mark，
- * 样式解析见 [HtmlInlineStyle]）；白名单外标签一律剥壳留纯文本（永不裸奔标签原文）。
- * 关闭时保持历史行为：所有未知标签仅剥壳。
- * 图文混排提升：顶层 img（src 非空）与其它内容同段时（「![图](url)\n说明文字」软换行同段 = 整图消失的
- * 经典现场），按 img 切分成段——img 单独成块级图片（[MarkdownImageBlock]），前后行内节点各自成段。
- */
+// 行内段落：DOM 行内节点 → 单个 AnnotatedString；本文件只做分段与分派，文本构建住 MarkdownParagraphText.kt。
+// htmlEnabled 时按白名单渲染原生 HTML 行内标签，白名单外剥壳；顶层 img 与其它内容同段时按图切分成段。
 @Composable
 internal fun Paragraph(
     nodes: List<Node>,
@@ -64,17 +55,13 @@ internal fun Paragraph(
     InlineParagraphText(rowNodes, formulas, textAlign, htmlEnabled, modifier)
 }
 
-/** 段落切分产物：行内节点组（[Inline]）或切出单独成块的图片（[Img]）。 */
+// 段落切分产物：行内节点组（Inline）或切出单独成块的图片（Img）。
 internal sealed interface ParagraphSegment {
     data class Inline(val nodes: List<Node>) : ParagraphSegment
     data class Img(val src: String) : ParagraphSegment
 }
 
-/**
- * 按顶层 img（src 非空）把段落子节点切成渲染段（纯函数 JVM 可测）：
- * 无图段落返回单一 [ParagraphSegment.Inline]（与原整段渲染一致）；
- * 空 src 的 img 不切出（留在行内组，由 appendInline 的 img 分支保 alt 兜底）。
- */
+// 按顶层 img 把段落子节点切成渲染段：无图返回单一 Inline，空 src 的 img 留在行内组。
 internal fun List<Node>.splitByImages(): List<ParagraphSegment> {
     val segments = mutableListOf<ParagraphSegment>()
     val run = mutableListOf<Node>()

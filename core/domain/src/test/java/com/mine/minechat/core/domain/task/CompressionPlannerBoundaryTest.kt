@@ -5,18 +5,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
-/**
- * [CompressionPlanner] 契约测试 · **边界分册**：对齐（§5.3 只向前、不越缝）/ 分块（§7.2）/ 计划接回链上。
- * 共用夹具与口径说明见 [CompressionPlannerSupport]；判定门禁与尺子见 [CompressionPlannerTest]。
- *
- * 对齐用例的每条消息都给足 [BIG_TOKENS]：折叠区得够厚才过得了手动档门禁 ④（`折叠区 ≥ 摘要目标`），
- * 而这里要验的是「边界落在哪一条」。夹具 [cfgKeeping] 让「保留链尾 N 条」照旧一眼可读。
- */
+// CompressionPlanner 契约测试 · 边界分册：对齐（只向前、不越缝）/ 分块 / 计划接回链上。
+// 共用夹具见 CompressionPlannerSupport；判定门禁见 CompressionPlannerTest。
 class CompressionPlannerBoundaryTest {
 
-    // ---- 对齐（§5.3 两条规则 + 两条不变量） ----
-
-    /** 规则 2：落点撞上**未执行**的工具调用 ⇒ 回退到它前面的 user 消息（不把 user 与调用拆开）。 */
     @Test
     fun `落点含未执行工具调用时回退到user消息`() {
         val chain = listOf(
@@ -29,7 +21,7 @@ class CompressionPlannerBoundaryTest {
         assertEquals("a1", p.foldedToId)
     }
 
-    /** 规则 1 + 2 连跳：落点含**已执行**工具 ⇒ 回退到未执行的调用 ⇒ 再回退到它的 user 消息。 */
+    // 规则 1 + 2 连跳：落点含已执行工具 ⇒ 回退到未执行调用 ⇒ 再回退到它的 user 消息。
     @Test
     fun `落点含已执行工具时逐级回退`() {
         val chain = listOf(
@@ -43,7 +35,7 @@ class CompressionPlannerBoundaryTest {
         assertEquals("a1", p.foldedToId)
     }
 
-    /** 对齐**不越过折叠缝**：缝之前的未执行调用不是对齐目标（否则同一段历史会被表示两次）。 */
+    // 对齐不越过折叠缝：缝之前的未执行调用不是对齐目标。
     @Test
     fun `对齐不越过折叠缝`() {
         val chain = listOf(
@@ -55,7 +47,7 @@ class CompressionPlannerBoundaryTest {
         assertEquals("s2", plannerPlan(chain, config, budget = 1800).foldedFromId)
     }
 
-    /** 不变量 ①：只向前（下标只减不增）⇒ 保留得只会更多，不会更少。 */
+    // 不变量 ①：只向前（下标只减不增）⇒ 保留得只会更多。
     @Test
     fun `对齐只向前且不减少保留条数`() {
         val chain = listOf(
@@ -65,7 +57,7 @@ class CompressionPlannerBoundaryTest {
         assertTrue(p.keepMessages.size >= 3, "对齐只向前 ⇒ 保留段只会更长（实得 ${p.keepMessages.size}）")
     }
 
-    /** 不变量 ②：对齐只看 `[floor, 落点]` ⇒ 追加新消息后同一落点的对齐结果不变（已定边界不漂）。 */
+    // 不变量 ②：对齐只看 [floor, 落点] ⇒ 追加新消息后同一落点的对齐结果不变。
     @Test
     fun `追加新消息不改变同一落点的对齐结果`() {
         val chain = listOf(bigUser("u0"), bigAssistant("a1"), bigUser("u2"), toolCallMsg("x3"), bigUser("u4"))
@@ -76,9 +68,7 @@ class CompressionPlannerBoundaryTest {
         )
     }
 
-    // ---- 分块（§7.2） ----
-
-    /** 分块：二分递归、每块 ≤ 上限、拼接无损且顺序稳定。 */
+    // 分块：二分递归、每块 ≤ 上限、拼接无损且顺序稳定。
     @Test
     fun `分块二分递归且顺序稳定无损`() {
         val messages = chainOf(1000)
@@ -88,7 +78,7 @@ class CompressionPlannerBoundaryTest {
         assertEquals(messages.map { it.id }, chunks.flatten().map { it.id })
     }
 
-    /** 不超上限 = 单块原样返回；空表 = 零块（不产空块去发空请求）。 */
+    // 不超上限 = 单块原样返回；空表 = 零块。
     @Test
     fun `分块边界与空表`() {
         assertEquals(1, CompressionPlanner.chunks(chainOf(256), 256).size)
@@ -96,7 +86,7 @@ class CompressionPlannerBoundaryTest {
         assertTrue(CompressionPlanner.chunks(emptyList(), 256).isEmpty())
     }
 
-    /** 每块摘要目标：单块 = 总目标；多块按块均分，下限 200。 */
+    // 每块摘要目标：单块 = 总目标；多块按块均分，下限 200。
     @Test
     fun `每块摘要目标按块均分带下限`() {
         assertEquals(1000, CompressionPlanner.chunkTargetTokens(1))
@@ -105,7 +95,7 @@ class CompressionPlannerBoundaryTest {
         assertEquals(200, CompressionPlanner.chunkTargetTokens(8))
     }
 
-    /** 均分的分子是**配置**的总目标（缺省参数才用出厂 1000）——否则改配置只改判定、不改摘要长度。 */
+    // 均分的分子是配置的总目标（缺省才用出厂 1000）。
     @Test
     fun `每块摘要目标跟着配置的总目标走`() {
         assertEquals(4000, CompressionPlanner.chunkTargetTokens(1, 4000))
@@ -114,9 +104,7 @@ class CompressionPlannerBoundaryTest {
         assertEquals(4000, CompressionPlanner.chunkTargetTokens(0, 4000))   // 块数非法 → 原样总目标
     }
 
-    // ---- 计划接回链上（发送钩子拿它当本轮 history） ----
-
-    /** [FoldPlan.applyTo]：摘要落在缝上（[FoldPlan.foldedToId] 之后）、保留段与全序一字不动。 */
+    // FoldPlan.applyTo：摘要落在缝上，保留段与全序一字不动。
     @Test
     fun `摘要接回折叠缝上`() {
         val chain = chainOf(10)
@@ -131,7 +119,7 @@ class CompressionPlannerBoundaryTest {
         assertEquals(p.foldedToId, out[out.indexOfId("s") - 1].id)
     }
 
-    /** 套娃（折叠区首条本身是上一条摘要）也照样接在缝上 —— 缝由保留段长度反推，与起点无关。 */
+    // 套娃（折叠区首条本身是上一条摘要）也照样接在缝上。
     @Test
     fun `套娃压缩摘要接在上一条摘要之后`() {
         val chain = listOf(summaryMsg("s0", "早前摘要", "u-2", "a-1")) + chainOf(10, from = 1)
@@ -147,7 +135,7 @@ class CompressionPlannerBoundaryTest {
         )
     }
 
-    /** 链与计划不匹配（例如尾巴变长后仍拿旧计划来接）⇒ **明确报错**：接错位置 = 摘要与它表示的历史错位，且不报错。 */
+    // 链与计划不匹配（如尾巴变长后仍拿旧计划来接）⇒ 明确报错。
     @Test
     fun `链与计划不匹配时明确报错`() {
         val chain = chainOf(10)

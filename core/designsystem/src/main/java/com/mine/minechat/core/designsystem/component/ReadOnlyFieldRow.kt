@@ -22,13 +22,8 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 // 行尾尖角尺寸（与 EntityCard 三点同档，12dp 图标在 16dp 盒内）
 private val RowChevronSize = 16.dp
 
-/**
- * 只读「标签 — 值」行：**创建即定型、之后不可改**的字段用它（提供商 API 格式 / 语音协议），
- * 与可编辑字段（[EditorTextField]）同一套页内节奏，不另造卡片。
- *
- * [onClick] 非空 = 可点：行尾补一个右向尖角，暗示「点进下一层选」；
- * 为空 = 纯展示（左灰标签 + 右值）。
- */
+// 只读「标签 — 值」行：创建即定型、之后不可改的字段用它；
+// onClick 非空 = 可点（行尾补右向尖角），为空 = 纯展示
 @Composable
 fun ReadOnlyFieldRow(
     label: String,

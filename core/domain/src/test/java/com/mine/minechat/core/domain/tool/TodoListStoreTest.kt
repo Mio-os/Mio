@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test
 import java.io.File
 import kotlin.io.path.createTempDirectory
 
-/** 任务清单内存态（T2）：整表替换 / 会话隔离 / 清空 / 流引用稳定。 */
+// TodoListStore 单测：整表替换 / 会话隔离 / 清空 / 流引用稳定
 class TodoListStoreTest {
 
     private val store = TodoListStore()

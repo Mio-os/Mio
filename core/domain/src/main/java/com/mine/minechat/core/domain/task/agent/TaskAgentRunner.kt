@@ -9,29 +9,11 @@ import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.TokenUsage
 import kotlinx.coroutines.withContext
 
-/**
- * 任务代理唯一运行时（方案 D1）：把一个 LLM 型任务跑完——单发（tools 空 + maxSteps=1，如压缩块）
- * 与带工具回环（如沉淀）共用同一体，退化形态显式合法（D2）。
- *
- * **薄约束（D1 防腐化硬门）**：本类只管「怎么跑」（流式 collect / 工具回环 / 步数闸 / usage 透出 /
- * 进度事件），「跑什么」（prompt / 工具集 / 模型 / 失败语义 / 产物落点）全在消费者的 Spec 与壳——
- * runner 内出现任何消费者名或业务特判 = 腐化信号。
- *
- * 红线（方案 §3.3，与压缩引擎三条同源）：
- *  1. 永不进 PromptBuilder / ST 管线——种子消息零加工零宏。
- *  2. 与主生成状态机隔离——独立 collect，只认 TextDelta / ToolCalls / Failed / Done，
- *     不共用 onDelta 与「生成中」态（ThinkingDelta 等事件一律忽略）。
- *  3. usage 必捞：Done 事件逐轮累积、多步求和（本底座对现有两回环的唯一行为修正——原实现均吞账）。
- *
- * 超时归编排层（压缩批级 `withTimeout` 先例；方案 §3.3 契约微调记 §6）：步数闸
- * [TaskAgentSpec.maxSteps] 是单代理的天然边界。
- *
- * 异常契约：**本类不吞任何异常**——流层抛出的 Throwable（含取消 / 超时）原样上抛，
- * 由消费者壳按各自失败语义裁定（压缩透传取消、沉淀吞成失败行——两现状各自平移）。
- */
+// 任务代理唯一运行时：把一个 LLM 任务跑完（单发与带工具回环共用），只管「怎么跑」，
+// 「跑什么」全在消费者的 Spec；异常不吞，原样上抛由消费者壳裁定。
 class TaskAgentRunner(private val streams: ChatStreamRepository) {
 
-    /** 跑一次任务代理。单发形态（tools 空）忽略一切 ToolCalls 事件（模型幻觉调用当没看见，压缩现状口径）。 */
+    // 跑一次任务代理；单发形态（tools 空）忽略一切 ToolCalls 事件。
     suspend fun run(spec: TaskAgentSpec): TaskAgentOutcome {
         val definitions = spec.tools.map { it.definition }
         val history = spec.seed.toMutableList()
@@ -41,7 +23,7 @@ class TaskAgentRunner(private val streams: ChatStreamRepository) {
             step++
             spec.stats?.onRoundStart(System.currentTimeMillis())
             spec.onProgress?.invoke(TaskAgentProgress(step = step, toolName = null, resultText = null))
-            // 每请求前的完整历史快照（T4：消费方可增量持久化子会话 transcript；顺序 = 发送顺序）
+            // 每请求前的完整历史快照，供消费方增量持久化 transcript
             spec.onHistory?.invoke(history.toList())
             val text = StringBuilder()
             var calls: List<ToolCall> = emptyList()
@@ -84,16 +66,14 @@ class TaskAgentRunner(private val streams: ChatStreamRepository) {
                     TaskAgentResult(text = text.toString(), usage = usageTotal, steps = step),
                 )
             }
-            // assistant 回合（带 toolCalls）+ 各工具结果 role=tool 回填
+            // assistant 回合 + 各工具结果 role=tool 回填
             history += PromptMessage(role = "assistant", texts = listOf(text.toString()), toolCalls = calls)
             for (call in calls) {
                 val tool = spec.tools.find { it.definition.name == call.name }
-                // 工具起跑事件（名到、结果未回）：消费方可即显「执行中」行（子代理页 running 工具行，
-                // 主聊天 ToolCallStart 同款语义的回环版）；结果字段 null 与步始/结果两态区分。
+                // 工具起跑事件：名到、结果未回，供消费方即显「执行中」行
                 spec.onProgress?.invoke(TaskAgentProgress(step = step, toolName = call.name, resultText = null))
                 val toolStart = System.currentTimeMillis()
-                // 派发身份透传：消费者经 Spec 注入的上下文原样套在工具执行上，
-                // 工具（如子代理派发）从协程上下文读到正确归属；null = 零包裹零开销（薄约束：runner 不解读内容）。
+                // 消费者注入的上下文原样套在工具执行上；null = 零包裹零开销
                 val context = spec.toolContext
                 val result = if (context == null) {
                     tool?.invoke(call.arguments)
@@ -117,7 +97,7 @@ class TaskAgentRunner(private val streams: ChatStreamRepository) {
         )
     }
 
-    /** 多步 usage 求和（首轮直接采用；全 null 保持 null——服务端不回就不硬造账）。 */
+    // 多步 usage 求和；全 null 保持 null（服务端不回就不硬造账）。
     private fun accumulate(total: TokenUsage?, add: TokenUsage): TokenUsage {
         if (total == null) return add
         return TokenUsage(

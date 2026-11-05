@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** [EditPatcher] 6 例：唯一替换 / 三路可读拒绝 / replace_all / 不重叠计数。 */
+// EditPatcher 测试：唯一替换、三路可读拒绝、replace_all、不重叠计数。
 class EditPatcherTest {
 
     @Test

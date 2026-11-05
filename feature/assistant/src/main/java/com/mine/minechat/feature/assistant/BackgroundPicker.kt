@@ -21,15 +21,7 @@ import com.mine.minechat.core.designsystem.component.TextInputDialog
 import com.mine.minechat.core.designsystem.theme.Dimens
 import kotlinx.coroutines.launch
 
-/**
- * 背景图选择居中弹窗：
- * 标题「背景图」+ 横排两键——左「照片」primary 实底 Button / 右「链接」描边 OutlinedButton，
- * 无底部确认/取消（点外部即关）。照片 → 相册选图复制到私有目录回传后自动关；
- * 链接 → 弹二级 URL 输入弹窗，确认后自动关。预览图已砍（设置页行下自带全貌预览）；
- * 移除入口移至设置页背景图行长按（ConfirmDeleteDialog，见 AssistantSettingsScreen）。
- * 相册选中的图先复制到应用私有目录再回传绝对路径，URL 原样回传；
- * 复制到 filesDir/backgrounds 的 helper 见 [copyImageToInternal]。
- */
+// 背景图选择弹窗：左「照片」（相册选图复制进私有目录）右「链接」（二级 URL 弹窗），选完自动关。
 @Composable
 fun BackgroundPickerDialog(
     onBackgroundChange: (String) -> Unit,
@@ -42,7 +34,7 @@ fun BackgroundPickerDialog(
         if (uri != null) {
             scope.launch {
                 copyImageToInternal(context, uri, "backgrounds", "bg_")?.let(onBackgroundChange)
-                onDismiss() // 选完图自动关（2026-09-18 用户拍板）
+                onDismiss() // 选完图自动关
             }
         }
     }
@@ -51,7 +43,7 @@ fun BackgroundPickerDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.assistant_background_pick)) },
         text = {
-            // 左照片（主色实底）右链接（描边）：配色与新建助手弹窗两键同款，结构保持左右
+            // 左照片右链接，保持左右结构
             Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
                 Button(
                     onClick = { galleryLauncher.launch("image/*") },
@@ -76,14 +68,14 @@ fun BackgroundPickerDialog(
             onConfirm = { url ->
                 onBackgroundChange(url.trim())
                 showUrlDialog = false
-                onDismiss() // 链接确认后自动关（2026-09-18 用户拍板）
+                onDismiss() // 链接确认后自动关
             },
             onDismiss = { showUrlDialog = false },
         )
     }
 }
 
-/** URL 输入弹窗：确认后回调去除首尾空白的链接。 */
+// URL 输入弹窗：确认后回调去除首尾空白的链接。
 @Composable
 private fun UrlInputDialog(
     onConfirm: (String) -> Unit,

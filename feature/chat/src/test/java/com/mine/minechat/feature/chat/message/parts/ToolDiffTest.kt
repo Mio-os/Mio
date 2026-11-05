@@ -7,10 +7,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 工具 diff 解析单测（工具 diff 预览，design/功能/工具diff预览/方案.md §3 口径直钉）：
- * 四工具形态 / 截断（行数·字符）/ 坏 JSON·缺参·白名单外回退 null / 徽章计数取截断前真值。
- */
+// 工具 diff 解析单测：四工具形态、行数/字符截断、坏 JSON/缺参/白名单外回退 null、徽章计数取截断前真值。
 class ToolDiffTest {
 
     @Test

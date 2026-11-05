@@ -30,65 +30,31 @@ import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/**
- * CAM16, a color appearance model. Colors are not just defined by their hex code, but rather, a hex
- * code and viewing conditions.
- *
- * CAM16 instances also have coordinates in the CAM16-UCS space, called J*, a*, b*, or jstar, astar,
- * bstar in code. CAM16-UCS is included in the CAM16 specification, and should be used when
- * measuring distances between colors.
- *
- * In traditional color spaces, a color can be identified solely by the observer's measurement of
- * the color. Color appearance models such as CAM16 also use information about the environment where
- * the color was observed, known as the viewing conditions.
- *
- * For example, white under the traditional assumption of a midday sun white point is accurately
- * measured as a slightly chromatic blue by CAM16. (roughly, hue 203, chroma 3, lightness 100)
- */
+// CAM16 颜色外观模型：结合观察环境（viewing conditions）描述颜色，供 HCT 等色彩计算使用
 @ConsistentCopyVisibility
 data class Cam16
 private constructor(
-  /** Hue in CAM16 */
+  // CAM16 色相
   val hue: Double,
-  /** Chroma in CAM16 */
+  // CAM16 彩度
   val chroma: Double,
-  /** Lightness in CAM16 */
+  // CAM16 明度
   val j: Double,
-  /**
-   * Brightness in CAM16.
-   *
-   * Prefer lightness, brightness is an absolute quantity. For example, a sheet of white paper is
-   * much brighter viewed in sunlight than in indoor light, but it is the lightest object under any
-   * lighting.
-   */
+  // CAM16 亮度（绝对量，优先用明度 j）
   val q: Double,
-  /**
-   * Colorfulness in CAM16.
-   *
-   * Prefer chroma, colorfulness is an absolute quantity. For example, a yellow toy car is much more
-   * colorful outside than inside, but it has the same chroma in both environments.
-   */
+  // CAM16 色彩丰富度（绝对量，优先用彩度）
   val m: Double,
-  /**
-   * Saturation in CAM16.
-   *
-   * Colorfulness in proportion to brightness. Prefer chroma, saturation measures colorfulness
-   * relative to the color's own brightness, where chroma is colorfulness relative to white.
-   */
+  // CAM16 饱和度（相对自身亮度的色彩比例）
   val s: Double,
-  /** Lightness coordinate in CAM16-UCS */
+  // CAM16-UCS 明度坐标
   val jstar: Double,
-  /** a* coordinate in CAM16-UCS */
+  // CAM16-UCS a* 坐标
   val astar: Double,
-  /** b* coordinate in CAM16-UCS */
+  // CAM16-UCS b* 坐标
   val bstar: Double,
 ) {
 
-  /**
-   * CAM16 instances also have coordinates in the CAM16-UCS space, called J*, a*, b*, or jstar,
-   * astar, bstar in code. CAM16-UCS is included in the CAM16 specification, and is used to measure
-   * distances between colors.
-   */
+  // 用 CAM16-UCS 坐标计算两色距离
   fun distance(other: Cam16): Double {
     val dJ = jstar - other.jstar
     val dA = astar - other.astar
@@ -98,20 +64,12 @@ private constructor(
     return dE
   }
 
-  /**
-   * ARGB representation of the color. Assumes the color was viewed in default viewing conditions,
-   * which are near-identical to the default viewing conditions for sRGB.
-   */
+  // 默认观察条件下的 ARGB 颜色值
   fun toInt(): Int {
     return viewed(ViewingConditions.DEFAULT)
   }
 
-  /**
-   * ARGB representation of the color, in defined viewing conditions.
-   *
-   * @param viewingConditions Information about the environment where the color will be viewed.
-   * @return ARGB representation of color
-   */
+  // 指定观察条件下的 ARGB 颜色值
   internal fun viewed(viewingConditions: ViewingConditions): Int {
     val xyz = xyzInViewingConditions(viewingConditions)
     return ColorUtils.argbFromXyz(xyz[0], xyz[1], xyz[2])
@@ -160,7 +118,7 @@ private constructor(
   }
 
   companion object {
-    // Transforms XYZ color space coordinates to 'cone'/'RGB' responses in CAM16.
+    // XYZ → CAM16 锥细胞响应变换矩阵
     internal val XYZ_TO_CAM16RGB =
       arrayOf(
         doubleArrayOf(0.401288, 0.650173, -0.051461),
@@ -168,7 +126,7 @@ private constructor(
         doubleArrayOf(-0.002079, 0.048952, 0.953127),
       )
 
-    // Transforms 'cone'/'RGB' responses in CAM16 to XYZ color space coordinates.
+    // CAM16 锥细胞响应 → XYZ 变换矩阵
     internal val CAM16RGB_TO_XYZ =
       arrayOf(
         doubleArrayOf(1.8620678, -1.0112547, 0.14918678),
@@ -176,32 +134,18 @@ private constructor(
         doubleArrayOf(-0.0158415, -0.03412294, 1.0499644),
       )
 
-    /**
-     * Create a CAM16 color from a color, assuming the color was viewed in default viewing
-     * conditions.
-     *
-     * @param argb ARGB representation of a color.
-     */
+    // 默认观察条件下由 ARGB 创建 CAM16
     @JvmStatic
     fun fromInt(argb: Int): Cam16 {
       return fromIntInViewingConditions(argb, ViewingConditions.DEFAULT)
     }
 
-    /**
-     * Create a CAM16 color from a color in defined viewing conditions.
-     *
-     * @param argb ARGB representation of a color.
-     * @param viewingConditions Information about the environment where the color was observed.
-     */
-    // The RGB => XYZ conversion matrix elements are derived scientific constants. While the values
-    // may differ at runtime due to floating point imprecision, keeping the values the same, and
-    // accurate, across implementations takes precedence.
+    // 指定观察条件下由 ARGB 创建 CAM16
     @SuppressWarnings("FloatingPointLiteralPrecision")
     internal fun fromIntInViewingConditions(
       argb: Int,
       viewingConditions: ViewingConditions,
     ): Cam16 {
-      // Transform ARGB int to XYZ
       val red = argb and 0x00ff0000 shr 16
       val green = argb and 0x0000ff00 shr 8
       val blue = argb and 0x000000ff
@@ -214,24 +158,22 @@ private constructor(
       return fromXyzInViewingConditions(x, y, z, viewingConditions)
     }
 
+    // 由 XYZ 坐标与观察条件计算 CAM16 各分量
     internal fun fromXyzInViewingConditions(
       x: Double,
       y: Double,
       z: Double,
       viewingConditions: ViewingConditions,
     ): Cam16 {
-      // Transform XYZ to 'cone'/'rgb' responses
       val matrix = XYZ_TO_CAM16RGB
       val rT = x * matrix[0][0] + y * matrix[0][1] + z * matrix[0][2]
       val gT = x * matrix[1][0] + y * matrix[1][1] + z * matrix[1][2]
       val bT = x * matrix[2][0] + y * matrix[2][1] + z * matrix[2][2]
 
-      // Discount illuminant
       val rD = viewingConditions.rgbD[0] * rT
       val gD = viewingConditions.rgbD[1] * gT
       val bD = viewingConditions.rgbD[2] * bT
 
-      // Chromatic adaptation
       val rAF = (viewingConditions.fl * abs(rD) / 100.0).pow(0.42)
       val gAF = (viewingConditions.fl * abs(gD) / 100.0).pow(0.42)
       val bAF = (viewingConditions.fl * abs(bD) / 100.0).pow(0.42)
@@ -239,25 +181,19 @@ private constructor(
       val gA = sign(gD) * 400.0 * gAF / (gAF + 27.13)
       val bA = sign(bD) * 400.0 * bAF / (bAF + 27.13)
 
-      // redness-greenness
       val a = (11.0 * rA + -12.0 * gA + bA) / 11.0
-      // yellowness-blueness
       val b = (rA + gA - 2.0 * bA) / 9.0
 
-      // auxiliary components
       val u = (20.0 * rA + 20.0 * gA + 21.0 * bA) / 20.0
       val p2 = (40.0 * rA + 20.0 * gA + bA) / 20.0
 
-      // hue
       val atan2 = atan2(b, a)
       val atanDegrees = Math.toDegrees(atan2)
       val hue = MathUtils.sanitizeDegreesDouble(atanDegrees)
       val hueRadians = Math.toRadians(hue)
 
-      // achromatic response to color
       val ac = p2 * viewingConditions.nbb
 
-      // CAM16 lightness and brightness
       val j = 100.0 * (ac / viewingConditions.aw).pow(viewingConditions.c * viewingConditions.z)
       val q =
         4.0 / viewingConditions.c *
@@ -265,18 +201,15 @@ private constructor(
           (viewingConditions.aw + 4.0) *
           viewingConditions.flRoot
 
-      // CAM16 chroma, colorfulness, and saturation.
       val huePrime = if (hue < 20.14) hue + 360 else hue
       val eHue = 0.25 * (cos(Math.toRadians(huePrime) + 2.0) + 3.8)
       val p1 = 50000.0 / 13.0 * eHue * viewingConditions.nc * viewingConditions.ncb
       val t = p1 * hypot(a, b) / (u + 0.305)
       val alpha = (1.64 - 0.29.pow(viewingConditions.n)).pow(0.73) * t.pow(0.9)
-      // CAM16 chroma, colorfulness, saturation
       val c = alpha * sqrt(j / 100.0)
       val m = c * viewingConditions.flRoot
       val s = 50.0 * sqrt(alpha * viewingConditions.c / (viewingConditions.aw + 4.0))
 
-      // CAM16-UCS components
       val jstar = (1.0 + 100.0 * 0.007) * j / (1.0 + 0.007 * j)
       val mstar = 1.0 / 0.0228 * ln1p(0.0228 * m)
       val astar = mstar * cos(hueRadians)
@@ -284,21 +217,12 @@ private constructor(
       return Cam16(hue, c, j, q, m, s, jstar, astar, bstar)
     }
 
-    /**
-     * @param j CAM16 lightness
-     * @param c CAM16 chroma
-     * @param h CAM16 hue
-     */
+    // 由明度/彩度/色相（默认观察条件）创建 CAM16
     internal fun fromJch(j: Double, c: Double, h: Double): Cam16 {
       return fromJchInViewingConditions(j, c, h, ViewingConditions.DEFAULT)
     }
 
-    /**
-     * @param j CAM16 lightness
-     * @param c CAM16 chroma
-     * @param h CAM16 hue
-     * @param viewingConditions Information about the environment where the color was observed.
-     */
+    // 由明度/彩度/色相（指定观察条件）创建 CAM16
     private fun fromJchInViewingConditions(
       j: Double,
       c: Double,
@@ -321,30 +245,13 @@ private constructor(
       return Cam16(h, c, j, q, m, s, jstar, astar, bstar)
     }
 
-    /**
-     * Create a CAM16 color from CAM16-UCS coordinates.
-     *
-     * @param jstar CAM16-UCS lightness.
-     * @param astar CAM16-UCS a dimension. Like a* in L*a*b*, it is a Cartesian coordinate on the Y
-     *   axis.
-     * @param bstar CAM16-UCS b dimension. Like a* in L*a*b*, it is a Cartesian coordinate on the X
-     *   axis.
-     */
+    // 由 CAM16-UCS 坐标（默认观察条件）创建 CAM16
     @JvmStatic
     fun fromUcs(jstar: Double, astar: Double, bstar: Double): Cam16 {
       return fromUcsInViewingConditions(jstar, astar, bstar, ViewingConditions.DEFAULT)
     }
 
-    /**
-     * Create a CAM16 color from CAM16-UCS coordinates in defined viewing conditions.
-     *
-     * @param jstar CAM16-UCS lightness.
-     * @param astar CAM16-UCS a dimension. Like a* in L*a*b*, it is a Cartesian coordinate on the Y
-     *   axis.
-     * @param bstar CAM16-UCS b dimension. Like a* in L*a*b*, it is a Cartesian coordinate on the X
-     *   axis.
-     * @param viewingConditions Information about the environment where the color was observed.
-     */
+    // 由 CAM16-UCS 坐标（指定观察条件）创建 CAM16
     @JvmStatic
     fun fromUcsInViewingConditions(
       jstar: Double,

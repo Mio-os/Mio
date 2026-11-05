@@ -30,22 +30,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
-/**
- * 知识库索引实现（方案 v3.1 §7 两条管线）：
- * 入库 = 抽取 → 切块落库（embedding=null）→ 分批 embed（≤64/批，成功一批写一批）→ READY / FAILED；
- * 检索 = embed(query)（**带缓存**）→ kbId+model/dim 过滤（**在 SQL 内**）→ 只载 id+向量 → 暴力余弦
- * （Dispatchers.Default，查询范数预计算）→ 阈值 → 粗排 topK×4 → 可选 /rerank 精排（失败降级纯向量结果）
- * → 只为「可能进结果集」的块取正文 → topK；返回命中 + 诊断统计。
- * 入库失败让文档停在 FAILED + failReason；检索的查询向量化失败**抛可读异常**（工具层
- * runCatching 接住转错误文本），空表带统计区分陈旧/低阈值——聊天链路零异常（R1 红线）。
- *
- * （性能债务 #9）：检索侧的读法从「整行 SELECT * 全量载入 + 内存过滤 + 全候选正文」改为
- * 「投影两列 + SQL 内过滤 + 正文只取命中」；数学侧加查询范数预计算。**结果集逐行等价**（对拍台
- * `design/docs/性能/对拍/rag_candidate_oracle.py`），**零 schema 变更**（该库 destructive 重建的代价是
- * 用户已付费的向量全丢，故不给 model/dim 加索引，见 `KnowledgeChunkDao.getCandidateVectors` KDoc）。
- * **不做 ANN / 向量索引结构**：零 native 依赖是方案 §7.2 的既定取舍，且实测瓶颈不在暴力余弦（单库块数
- * 千级、几十毫秒），而在「每次检索那次嵌入往返」——那正是本次用 [QueryVectorCache] 削掉的部分。
- */
+// 知识库索引实现：入库 = 抽取→切块落库→分批 embed→READY/FAILED；检索 = embed(query 带缓存)→SQL 内
+// 过滤候选→暴力余弦→阈值→粗排→可选 /rerank 精排（失败降级）→topK，返回命中 + 诊断统计。
+// 聊天链路零异常：检索的查询向量化失败向上抛，由工具层接住转错误文本。
 class KnowledgeIndexRepositoryImpl(
     private val kbDao: KnowledgeBaseDao,
     private val docDao: KnowledgeDocumentDao,
@@ -59,13 +46,10 @@ class KnowledgeIndexRepositoryImpl(
     override fun documents(kbId: String): Flow<List<KnowledgeDocument>> =
         docDao.observeByKb(kbId).map { list -> list.map { it.toDomain() } }
 
-    /**
-     * 查询向量缓存（性能债务 #9）：一次检索要**先调嵌入接口**才谈得上本地打分，同一问句重复检索
-     * （模型连问两次 / 用户重试 / 同轮多库各搜一遍）不该重复付那次往返。键与判据见 [QueryVectorCache]。
-     */
+    // 查询向量缓存：同一问句重复检索不再重复打嵌入接口。
     private val queryVectors = QueryVectorCache()
 
-    // ── 入库管线（§7.1） ────────────────────────────────────────────────
+    // ── 入库管线 ─────────────────────────────────────────────────────
 
     override suspend fun importFile(kbId: String, fileName: String, mime: String, bytes: ByteArray) {
         val now = System.currentTimeMillis()
@@ -97,7 +81,7 @@ class KnowledgeIndexRepositoryImpl(
         docDao.delete(docId)
     }
 
-    /** 向量化某文档的块：pendingOnly=true 只补缺失向量（重试），false 全量重算（重建）。失败置 FAILED，成功置 READY。 */
+    // 向量化某文档的块：pendingOnly=true 只补缺失向量（重试），false 全量重算（重建）。
     private suspend fun embedDocument(kbId: String, docId: String, charCount: Int, pendingOnly: Boolean) {
         val doc = docDao.getById(docId) ?: return
         docDao.upsert(doc.copy(status = KnowledgeDocumentStatus.INDEXING.name, failReason = ""))
@@ -120,7 +104,7 @@ class KnowledgeIndexRepositoryImpl(
         }.onFailure { markFailed(docId, it.message) }
     }
 
-    /** 分批调 /embeddings（≤64/批）并逐批回填向量+model+dim（中途失败已回填的保留）。 */
+    // 分批调 /embeddings（≤64/批）并逐批回填向量+model+dim。
     private suspend fun embedBatches(
         chunks: List<KnowledgeChunkEntity>,
         kb: KnowledgeBase,
@@ -128,7 +112,7 @@ class KnowledgeIndexRepositoryImpl(
         provider: Provider,
     ) {
         chunks.chunked(BATCH_SIZE).forEach { batch ->
-            // /embeddings 请求体用 wire 名；chunk.model 陈旧标记存库主键（与 kb.embeddingModelId 同键比对）
+            // /embeddings 请求体用 wire 名；chunk.model 存库主键用于陈旧比对。
             val vectors = embeddingRepo.embed(provider, model.wireId, batch.map { it.text }, kb.dimensions)
             if (vectors.size != batch.size) error("嵌入返回向量数(${vectors.size})与文本数(${batch.size})不符")
             batch.forEachIndexed { i, chunk ->
@@ -140,7 +124,7 @@ class KnowledgeIndexRepositoryImpl(
 
     override suspend fun rebuild(kbId: String) {
         val kb = kbDao.getById(kbId)?.toDomain() ?: return
-        // 未配嵌入模型：全库重建无意义，直接返回（UI 侧配置校验先行拦下）
+        // 未配嵌入模型：全库重建无意义，直接返回。
         val (model, provider) = runCatching { resolveEmbedding(kb) }.getOrElse { return }
         for (doc in docDao.getByKb(kbId)) {
             docDao.upsert(doc.copy(status = KnowledgeDocumentStatus.INDEXING.name, failReason = ""))
@@ -161,19 +145,19 @@ class KnowledgeIndexRepositoryImpl(
     override suspend fun staleCount(kbId: String): Int {
         val kb = kbDao.getById(kbId)?.toDomain() ?: return 0
         if (kb.embeddingModelId.isBlank()) return 0
-        // 陈旧 = model/dim 与当前配置不一致；维度未配置时以库内首块实际 dim 为基准（模型原生维度）
+        // 陈旧 = model/dim 与当前配置不一致；维度未配置时以库内首块实际 dim 为基准。
         val sample = chunkDao.firstEmbedded(kbId) ?: return 0
         val dim = kb.dimensions ?: sample.dim ?: return 0
         return chunkDao.countStale(kbId, kb.embeddingModelId, dim)
     }
 
-    // ── 检索管线（§7.2） ────────────────────────────────────────────────
+    // ── 检索管线 ─────────────────────────────────────────────────────
 
     override suspend fun search(kbId: String, query: String): KnowledgeSearchResult {
         if (query.isBlank()) return KnowledgeSearchResult()
         val kb = kbDao.getById(kbId)?.toDomain() ?: return KnowledgeSearchResult()
         if (kb.embeddingModelId.isBlank()) return KnowledgeSearchResult()
-        // 不吞异常：查询向量化失败向上抛（工具层 runCatching 转可读错误文本，聊天链路零异常 R1）
+        // 不吞异常：查询向量化失败向上抛，由工具层转可读错误文本。
         return doSearch(kb, query.trim())
     }
 
@@ -181,7 +165,7 @@ class KnowledgeIndexRepositoryImpl(
         val (model, provider) = resolveEmbedding(kb)
         val queryVector = queryVector(kb, provider, model, query)
         val embeddedCount = chunkDao.countEmbedded(kb.id)
-        // 候选 = 本库已向量且 model/dim 与当前配置一致的块（陈旧块跳过，方案 §6.4）；过滤已下推到 SQL（债务 #9）
+        // 候选 = 本库已向量且 model/dim 与当前配置一致的块（过滤已下推到 SQL）。
         val candidates = chunkDao.getCandidateVectors(kb.id, model.id, queryVector.size)
         val queryNorm = Cosine.norm(queryVector)
         val scored = withContext(Dispatchers.Default) {
@@ -193,19 +177,18 @@ class KnowledgeIndexRepositoryImpl(
         val best = scored.maxOfOrNull { it.second }
         val passed = scored.filter { it.second >= kb.threshold }
         if (passed.isEmpty()) {
-            // 空表带诊断统计返回（工具层区分：无已向量块 / 全部陈旧 / 全部低于阈值）
+            // 空表带诊断统计返回（区分：无已向量块 / 全部陈旧 / 全部低于阈值）。
             return KnowledgeSearchResult(embeddedCount = embeddedCount, candidateCount = candidates.size, bestScore = best)
         }
         val coarse = passed.topKByScore(kb.topK * COARSE_FACTOR)
-        // 正文只为「可能进结果集」的块取一次（债务 #9）：精排开 ⇒ 粗排池（topK×4，精排请求体本就需要正文）；
-        // 关 ⇒ 终选 topK。命中文字由这份映射取出 ⇒ 全候选正文不再随打分载入。
+        // 正文只为可能进结果集的块取一次：精排开 ⇒ 粗排池；关 ⇒ 终选 topK。
         val rerankOn = kb.rerankModelId.isNotBlank()
         val pool = if (rerankOn) coarse else coarse.topKByScore(kb.topK)
         val texts = textsById(pool.map { it.first })
         val ranked = if (rerankOn) rerankOrDegrade(kb, query, coarse, texts) else pool
         val docNames = docDao.getByKb(kb.id).associate { it.id to it.name }
         return KnowledgeSearchResult(
-            // 取不到正文 = 该块在检索过程中被删（并发）⇒ 不返回它（宁少一条，不返回已删内容）
+            // 取不到正文 = 该块在检索中被并发删除 ⇒ 不返回它。
             hits = ranked.mapNotNull { (id, score) ->
                 texts[id]?.let {
                     KnowledgeSearchHit(chunkId = it.id, docName = docNames[it.docId].orEmpty(), text = it.text, score = score)
@@ -217,10 +200,7 @@ class KnowledgeIndexRepositoryImpl(
         )
     }
 
-    /**
-     * 查询向量（带进程内缓存，性能债务 #9）：同一问句重复检索 / 重试不再重复打嵌入接口
-     * （一次往返几百毫秒 + 计费）。键与判据见 [QueryVectorCache]。
-     */
+    // 查询向量（带进程内缓存）：同一问句重复检索不再重复打嵌入接口。
     private suspend fun queryVector(
         kb: KnowledgeBase,
         provider: Provider,
@@ -235,14 +215,11 @@ class KnowledgeIndexRepositoryImpl(
         return vector
     }
 
-    /** 按 id 取正文：分块规避 SQLite 变量上限（UI 侧 topK ≤ 20 ⇒ 池 ≤ 80，分块只为防库内异常值把查询撑爆）。 */
+    // 按 id 取正文：分块规避 SQLite 变量上限。
     private suspend fun textsById(ids: List<String>): Map<String, ChunkTextRow> =
         ids.chunked(MAX_SQL_VARS).flatMap { chunkDao.getTextsByIds(it) }.associateBy { it.id }
 
-    /**
-     * 可选精排：/rerank 重排粗排候选；任何失败降级为纯向量 topK（精排是增强，不是依赖）。
-     * [texts] = 粗排候选正文（精排请求体需要；由调用方一次取好，避免二次读库）；下标回映射锚在**送出的那份**上。
-     */
+    // 可选精排：/rerank 重排粗排候选；任何失败降级为纯向量 topK。texts = 粗排候选正文（请求体需要）。
     private suspend fun rerankOrDegrade(
         kb: KnowledgeBase,
         query: String,
@@ -257,9 +234,9 @@ class KnowledgeIndexRepositoryImpl(
             .ifEmpty { coarse.topKByScore(kb.topK) }
     }.getOrElse { coarse.topKByScore(kb.topK) }
 
-    // ── 公共小件 ────────────────────────────────────────────────────────
+    // ── 公共小件 ─────────────────────────────────────────────────────
 
-    /** 库配置 → (嵌入模型, 提供商)：任一环节缺失抛可读异常（转文档 failReason / 工具错误文案）。 */
+    // 库配置 → (嵌入模型, 提供商)：任一环节缺失抛可读异常。
     private suspend fun resolveEmbedding(kb: KnowledgeBase): Pair<ModelInfo, Provider> {
         if (kb.embeddingModelId.isBlank()) error("知识库未配置嵌入模型")
         val model = modelRepo.getById(kb.embeddingModelId) ?: error("嵌入模型不存在（可能已删除），请在知识库配置中重选")
@@ -274,13 +251,13 @@ class KnowledgeIndexRepositoryImpl(
     }
 
     companion object {
-        /** /embeddings input 批量上限（方案 §7.1）。 */
+        // /embeddings input 批量上限。
         private const val BATCH_SIZE = 64
 
-        /** 粗排候选倍数：topK×4 进精排（方案 §11.2）。 */
+        // 粗排候选倍数：topK×4 进精排。
         private const val COARSE_FACTOR = 4
 
-        /** `IN (…)` 单次变量上限（SQLite 编译期默认 999，取 900 留余量）；正文按此分块取。 */
+        // IN (…) 单次变量上限（SQLite 默认 999，取 900 留余量）。
         private const val MAX_SQL_VARS = 900
     }
 }

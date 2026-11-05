@@ -5,11 +5,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Test
 
-/**
- * 会话快照写入尺子（压缩 / 采样）：
- * 同值判据与写回基座一律只认传入的那一份 config；助手出厂值不参与。
- * 思考已下沉为模型资源属性，不再有会话写入尺子。
- */
+// 会话快照写入尺子单测（压缩 / 采样）：同值判据与写回基座只认传入的那一份 config。
 class SessionConfigWritesTest {
 
     @Test

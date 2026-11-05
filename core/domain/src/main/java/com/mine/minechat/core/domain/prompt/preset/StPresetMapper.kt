@@ -14,29 +14,8 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-/**
- * ST 预设导入 mapper：SillyTavern preset JSON 树 → 归一化 [TavernPreset]。
- *
- * 权威语义 = st_pipeline/assembler.py L166-177（repo 字典 + prompt_order 组选择）：
- *  - repo = prompts[] 按 identifier 建字典，重复键后者覆盖（对齐 Python dict 推导式）；
- *  - 组选择：取第一个 character_id == [groupId]（默认 100001=群聊/全局）的组，
- *    没有则回落第一组；prompt_order 缺失 → 空顺序（仓库全部视为未挂载）；
- *  - 顺序项 enabled 缺省 = false（Python `not o.get('enabled')`：缺键按停用跳过）；
- *  - 采样 + 模板/实用提示词（description_format…send_if_empty）+ squash_system_messages
- *    从 JSON 根键读入 [PresetModelParams]（对齐 assembler.py 步骤 12 的 preset.get(...) 取值面）；
- *  - 内置正则（extensions.regex_scripts）不在本 mapper 取值面——由调用方另经
- *    [com.mine.minechat.core.domain.prompt.regex.StRegexMapper.mapPresetBuiltIn] 提取落库。
- *
- * 文档化偏差（golden 里过滤对应轨迹行，PresetMapperBehaviorTest 锁定）：
- *  - 顺序项在 repo 无此条（Python 保留并轨迹 `跳过·仓库无此条`）→ 导入时直接丢弃，
- *    但 [PresetEntry.entryIndex] 保留原顺序位次，其余条目的 idx/轨迹与 Python 对齐，
- *    运行时效果一致（什么都不展开）；preset_entries 表无 in_repo 列（DB v13 增量迁移
- *    原则），故在导入边界消化而非运行期判定；
- *  - prompts[] 里缺 identifier 的脏项被忽略（Python `p['identifier']` 会直接 KeyError）。
- *
- * 未挂载块：repo 里存在但不在选中顺序里的 prompt → mounted=false 追加在挂载项之后
- * （entryIndex = 顺序项数 + repo 内位次），供 UI「未挂载」区展示与后续挂载。
- */
+// ST 预设导入 mapper：SillyTavern preset JSON → 归一化 TavernPreset（语义对齐 ST assembler.py）。
+// 组选择取第一个 character_id==groupId 的组否则第一组；未挂载条目追加在挂载项之后供 UI 展示。
 object StPresetMapper {
 
     const val DEFAULT_GROUP_ID = 100001
@@ -76,7 +55,7 @@ object StPresetMapper {
         )
     }
 
-    /** 组选择：第一个 character_id==groupId 的组，否则第一组（可为 null=空顺序）。 */
+    // 组选择：第一个 character_id==groupId 的组，否则第一组（可为 null=空顺序）
     private fun selectGroup(groups: JsonArray?, groupId: Int): JsonObject? {
         val list = groups.orEmpty().mapNotNull { it as? JsonObject }
         return list.firstOrNull { it.intOrNull("character_id") == groupId } ?: list.firstOrNull()
@@ -101,11 +80,7 @@ object StPresetMapper {
         mounted = mounted,
     )
 
-    /**
-     * 采样 + 模板/实用提示词 + 配置根键 → 参数包。
-     * 裁剪面：seed / n / stop / openai_max_context / names_behavior / continue_prefill /
-     * function_calling / media_inlining 明确不解析（导入即弃，见 [PresetModelParams] KDoc）。
-     */
+    // 采样 + 模板/实用提示词 + 配置根键 → 参数包（seed/n/stop 等裁剪面不解析，见 PresetModelParams）
     private fun paramsOf(obj: JsonObject) = PresetModelParams(
         temperature = obj.dblOrNull("temperature"),
         topP = obj.dblOrNull("top_p"),

@@ -27,55 +27,42 @@ import com.mine.minechat.feature.chat.attachments.newCameraFile
 import kotlinx.coroutines.launch
 import java.io.File
 
-/**
- * 输入胶囊弹窗 = **配置弹窗**，内含两级页（见 [ConfigSheetPager]）：
- *  - 主格栅页（[AttachSheetMain]）：附件三按钮 + 配置区七块（思考块只读展示当前模型配置）；
- *  - 「参数」详情页：**单击**参数块右滑进入——温度 / Top-p（原「采样」弹窗的形态替换）。
- *
- * 跳转型点击（绑定页已内化；工具去向选定 / 子代理 / 立即压缩）仍由主格栅先收弹窗再导航；
- * 记忆点文件禁止路由——弹窗内左滑进编辑页（[memoryEditPage]）。
- * 思考档位直切（短按）不收弹窗（即时生效、连续调档不折腾）。
- */
+// 输入胶囊弹窗（配置弹窗）：主格栅页（附件按钮 + 配置区）+ 各详情页（参数/注入/工具/记忆/子代理/执行模式）。
+// 跳转型点击先收弹窗再导航；详情页一律弹窗内左滑进入。
 @Composable
 internal fun AttachSheet(
     show: Boolean,
     onPicked: (List<ChatMessagePart>) -> Unit,
     onDismiss: () -> Unit,
-    /** 当前模型级思考配置（模型页拥有；聊天面板只读展示 + 快捷切档）。 */
+    // 当前模型级思考配置（模型页拥有；聊天面板只读展示 + 快捷切档）。
     thinking: ThinkingConfig,
-    /** 思考档位点选：写回当前模型（不是会话快照）。 */
+    // 思考档位点选：写回当前模型（不是会话快照）。
     onThinkingLevelSelect: (Int) -> Unit = {},
     onCompressParamsChange: (targetTokens: Int, keepPercent: Int) -> Unit = { _, _ -> },
-    /** 压缩模型候选。 */
+    // 压缩模型候选。
     compressModels: List<ModelInfo> = emptyList(),
-    /** 压缩模型直切（空串 = 解绑，回落聊天模型）。 */
+    // 压缩模型直切（空串 = 解绑，回落聊天模型）。
     onCompressModelChange: (String) -> Unit = {},
-    /** 参数（温度 / Top-p）：会话私有配置，null = 关闭。 */
+    // 参数（温度 / Top-p）：会话私有配置，null = 关闭。
     onSamplingChange: (temperature: Float?, topP: Float?) -> Unit = { _, _ -> },
     onCompressNow: () -> Unit = {},
-    /** 注入页 VM。 */
+    // 注入页 VM。
     promptModeViewModel: PromptModeViewModel? = null,
-    /** 执行模式页 VM（#65 M0：读·写 runMode/flowId，分流同注入页）。 */
+    // 执行模式页 VM：读·写 runMode/flowId，分流同注入页。
     runModeViewModel: RunModeViewModel? = null,
-    /**
-     * 「工具」详情页内容（0 = 本地工具 / 1 = MCP）。
-     * 工具内容住 `feature:tools`、本弹窗住 `feature:chat`，架构禁止 feature 互依赖 ⇒ 由 **app 薄壳注入**。
-     */
+    // 「工具」详情页内容（0 = 本地工具 / 1 = MCP），由 app 薄壳注入。
     toolsPage: @Composable (Int, SessionConfig?) -> Unit = { _, _ -> },
-    /** 会话记忆页内容（app 薄壳注入：记忆内容住 feature:memory，禁止 feature 互依赖）。 */
+    // 会话记忆页内容（app 薄壳注入）。
     memoryPage: @Composable (onBack: () -> Unit, onOpenFile: (String, String, MemoryCategory) -> Unit) -> Unit = { _, _ -> },
-    /**
-     * 记忆文件编辑页内容。
-     * 参数 = (文件名, 类别, 会话 id, 返回)。
-     */
+    // 记忆文件编辑页内容，参数 = (文件名, 类别, 会话 id, 返回)。
     memoryEditPage: @Composable (String, MemoryCategory, String, () -> Unit) -> Unit = { _, _, _, _ -> },
-    /** 子代理详情页：点行 → 收弹窗并进子代理会话页（app 壳接线）。 */
+    // 子代理详情页：点行 → 收弹窗并进子代理会话页（app 壳接线）。
     onOpenSubagent: (String) -> Unit = {},
-    /** 子代理会话列表 VM。 */
+    // 子代理会话列表 VM。
     subagentViewModel: SubagentViewModel? = null,
-    /** 生效配置快照（#47：会话 config 优先，新聊天态回退助手当前值；配置区值源）。 */
+    // 生效配置快照（会话 config 优先，新聊天态回退助手当前值；配置区值源）。
     effectiveConfig: SessionConfig? = null,
-    /** 当前会话直接子会话数（子代理 tile 值）。 */
+    // 当前会话直接子会话数（子代理 tile 值）。
     subagentCount: Int = 0,
 ) {
     val pickers = rememberAttachPickers(onPicked = onPicked, onDismiss = onDismiss)
@@ -201,27 +188,22 @@ internal fun AttachSheet(
     }
 }
 
-/** 附件选取动作三件套（[rememberAttachPickers] 的返回载体）。 */
+// 附件选取动作三件套（rememberAttachPickers 的返回载体）。
 internal class AttachPickers(
     val onCamera: () -> Unit,
     val onGallery: () -> Unit,
     val onFile: () -> Unit,
 )
 
-/** 记忆编辑目标（`ConfigSheetPage.MemoryEdit` 页的内容源）：点文件置位、返回记忆页清位。 */
+// 记忆编辑目标（MemoryEdit 页的内容源）：点文件置位、返回记忆页清位。
 private data class MemoryEditTarget(
     val name: String,
     val category: MemoryCategory,
     val sessionId: String,
 )
 
-/**
- * 附件选取三件套：相机（权限 → 待发文件 → 系统相机）/ 图库（图片多选）/ 文件（任意多选）。
- * 选完素材立即读进**待发目录**（cacheDir/pending，见 attachments/AttachmentFiles.kt 的两段式说明），
- * 按 mime 自动甄别为 Image / Document 回调 [onPicked] 并收弹窗；取消（空结果）不收，弹窗保持待手动下滑关闭。
- * 「文件」里选到图片也自动归为图片附件。
- * 拍照取消 / 拍摄失败：当场把已写出的待发文件丢掉，不留在磁盘上。
- */
+// 附件选取三件套：相机 / 图库（仅图片多选）/ 文件（任意多选，图片自动归图片附件）。
+// 选完立即读进待发目录并回调 onPicked 收弹窗；取消不收，弹窗保持；拍照失败当场丢弃待发文件。
 @Composable
 private fun rememberAttachPickers(
     onPicked: (List<ChatMessagePart>) -> Unit,

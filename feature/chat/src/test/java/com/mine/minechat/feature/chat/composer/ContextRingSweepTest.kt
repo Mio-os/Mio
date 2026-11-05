@@ -3,10 +3,7 @@ package com.mine.minechat.feature.chat.composer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-/**
- * [contextRingSweep] 契约测试：输入/输出各自按窗口百分比换算扫角；
- * 合计超 100% 只夹角度（先保输入、再给输出剩多少算多少）——用户拍板到此为止不再警示。
- */
+// contextRingSweep 契约测试：输入/输出按窗口百分比换算扫角，合计超 100% 只夹角度。
 class ContextRingSweepTest {
 
     @Test

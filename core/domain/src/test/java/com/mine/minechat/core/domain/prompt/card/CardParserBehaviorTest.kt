@@ -9,16 +9,8 @@ import java.io.ByteArrayOutputStream
 import java.util.Base64
 import java.util.zip.Deflater
 
-/**
- * 阶段 G 行为测试：锁定 [CharacterCardJsonParser] 容器层边界（golden 之外的错误路径
- * 与文档化偏差，忠实点对照 loader.py）：
- *  1. PNG 签名校验 / chunk 截断 / 无文本块 / 无 ccv3-chara 关键字 → IllegalArgumentException；
- *  2. ccv3 内容为顶层非对象（JSON 数组）→ 候选作废，回落 chara（_try_decode 的 dict 检查）；
- *  3. 关键字大小写不敏感（loader `k.lower() == kw`）；
- *  4. `data` 存在但为 null → 照常归一（loader.py 会带病透传至下游崩溃，Kotlin 更健壮，
- *     文档化偏差，见 normalizeV2 KDoc）；
- *  5. JSON 文件顶层非对象 → IllegalArgumentException。
- */
+// CharacterCardJsonParser 容器层边界行为测试（golden 之外的错误路径与文档化偏差）：
+// PNG 签名/截断/缺块/缺关键字报错、ccv3 非对象回落 chara、关键字大小写不敏感、data=null 照常归一。
 class CardParserBehaviorTest {
 
     // ── PNG 合成助手（与 gen_card_golden.py 同构） ──

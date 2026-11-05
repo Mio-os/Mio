@@ -27,43 +27,24 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/**
- * 生成通知。
- *
- * **两条渠道**（minSdk 26 ⇒ 渠道必需，无版本判断；重复创建幂等）：
- *  - [CHANNEL_PROGRESS]（LOW + 静默 + ongoing + 只响一次 + 进度条，**固定 id 一条聚合**）：
- *    「有生成在飞 **且** App 不在前台」时才在，回前台 / 全部结束即撤——前台盯着屏幕时不该被通知打扰。
- *  - [CHANNEL_DONE]（DEFAULT + autoCancel，id = [DONE_ID_BASE] + sessionId.hashCode()）：完成 / 失败各一条，
- *    不同会话互不覆盖。
- *
- * **抑制条件（用户裁定，逐字）**：完成通知**只在「App 在前台 && 聊天页在屏 && 选中的就是该会话」时不发**——
- * 即 [isViewing]。在 Home / 设置 / 别的会话完成 → 照发。
- *
- * **5s 宽限**（通知防抖）：完成通知延迟 [DONE_GRACE_MS] 投递，期内用户已切回该会话、或该会话
- * 又起了新生成 ⇒ 撤销（A→B→A 快切不闪通知）；确实不在看则宽限期后照发。
- *
- * **点击回跳**：[contentIntent] 用 `data`（`minechat://chat/{sid}`）区分会话——`PendingIntent.filterEquals`
- * 含 data ⇒ 同一 requestCode 的多个 PendingIntent 不会互踩；深链消费见 [ChatSessionNavigator]。
- *
- * 线程契约：全部成员仅主线程访问（宿主 scope = `Main.immediate`；`attachUi/detachUi` 来自组合）。
- * 通知开关关闭 / 未授权时一律静默跳过（[canNotify]），不抛异常、不打扰。
- */
+// 生成通知：进度条渠道（LOW/静默/ongoing，固定 id 一条聚合，「有生成在飞且 App 不在前台」才在）；
+// 完成/失败渠道按会话各一条（id = BASE + sessionId.hashCode()），完成通知仅 isViewing 时抑制，5s 宽限防抖，点击深链回跳。
 internal class ChatGenerationNotifier(
     private val app: Application,
     private val foreground: AppForegroundTracker,
-    /** 宿主的在飞生成注册表（判断「全局有无生成在飞」与「该会话是否又起了新生成」）。 */
+    // 宿主的在飞生成注册表（判断「全局有无生成在飞」与「该会话是否又起了新生成」）。
     private val live: StateFlow<Map<String, LiveGeneration>>,
-    /** 宿主的 UI 状态基底（取当前显示会话 id）。 */
+    // 宿主的 UI 状态基底（取当前显示会话 id）。
     private val uiState: StateFlow<ChatUiState>,
     private val scope: CoroutineScope,
 ) {
 
     private val manager = NotificationManagerCompat.from(app)
 
-    /** 聊天页是否在屏（[com.mine.minechat.feature.chat.ChatScreen] 的 DisposableEffect 维护；进 Home 真换页即 false）。 */
+    // 聊天页是否在屏（ChatScreen 的 DisposableEffect 维护；进 Home 真换页即 false）。
     private val uiAttached = MutableStateFlow(false)
 
-    /** 用户**正看着**的会话（前台 + 聊天页在屏 + 它正被选中）；null = 没在看任何会话。 */
+    // 用户正看着的会话（前台 + 聊天页在屏 + 它正被选中）；null = 没在看任何会话。
     private val viewingSession: StateFlow<String?> = combine(
         uiState.map { it.sessionId },
         uiAttached,
@@ -71,7 +52,7 @@ internal class ChatGenerationNotifier(
     ) { sessionId, attached, foregrounded -> sessionId.takeIf { attached && foregrounded } }
         .stateIn(scope, SharingStarted.Eagerly, null)
 
-    /** 待投递的完成通知（会话 id → Job），见 [notifyDone]。 */
+    // 待投递的完成通知（会话 id → Job）。
     private val pendingDone = mutableMapOf<String, Job>()
 
     private var progressShown = false
@@ -83,23 +64,20 @@ internal class ChatGenerationNotifier(
         scope.launch { viewingSession.collect { sid -> if (sid != null) cancelDone(sid) } }
     }
 
-    /** 聊天页在屏（ChatScreen 进入组合）。 */
+    // 聊天页在屏（ChatScreen 进入组合）。
     fun attachUi() {
         uiAttached.value = true
     }
 
-    /** 聊天页离屏（进 Home 真换页 / 页面销毁）。 */
+    // 聊天页离屏（进 Home 真换页 / 页面销毁）。
     fun detachUi() {
         uiAttached.value = false
     }
 
-    /** 用户是否正看着该会话：看得见 → 错误走底部 Snackbar；看不见 → 才值得响通知。 */
+    // 用户是否正看着该会话：看得见 → 错误走底部 Snackbar；看不见 → 才值得响通知。
     fun isViewing(sessionId: String?): Boolean = sessionId != null && viewingSession.value == sessionId
 
-    /**
-     * 生成正常收尾（内容已落库）→ 完成通知。由 [com.mine.minechat.feature.chat.ChatTimelineWriter] 的
-     * 落库收尾调用（**唯一**终局判据 = 内容真的进了库，取消/早退不响）。
-     */
+    // 生成正常收尾（内容已落库）→ 完成通知；唯一终局判据 = 内容真的进了库（取消/早退不响）。
     fun notifyDone(sessionId: String, parts: List<ChatMessagePart>) {
         pendingDone.remove(sessionId)?.cancel()
         if (isViewing(sessionId)) return
@@ -112,7 +90,7 @@ internal class ChatGenerationNotifier(
         }
     }
 
-    /** 生成失败且用户看不见该会话 → 失败通知（看得见时调用方走 Snackbar，见 [isViewing]）。 */
+    // 生成失败且用户看不见该会话 → 失败通知（看得见时调用方走 Snackbar）。
     fun notifyFailure(sessionId: String?, text: String) {
         Log.w(TAG, "[生成失败·无人在看] sessionId=$sessionId text=$text")
         postDone(sessionId, app.getString(R.string.chat_notify_failed_title), text)
@@ -177,12 +155,10 @@ internal class ChatGenerationNotifier(
         manager.cancel(doneId(sessionId))
     }
 
-    /** 会话删除：撤掉它可能残留的完成/失败通知（进度通知随在飞 live 清空由 [watchProgress] 收口）。 */
+    // 会话删除：撤掉它可能残留的完成/失败通知（进度通知随在飞 live 清空由 watchProgress 收口）。
     fun cancelForSession(sessionId: String) {
         cancelDone(sessionId)
     }
-
-    // —— 基建 ——
 
     private fun createChannels() {
         val nm = app.getSystemService(NotificationManager::class.java) ?: return
@@ -202,11 +178,8 @@ internal class ChatGenerationNotifier(
         )
     }
 
-    /**
-     * 点击回跳意图：带会话 id 的深链（`minechat://chat/{sid}`，manifest 过滤器收在 MainActivity 上）
-     * → `onNewIntent` → 导航壳落聊天页并选中该会话。无会话（新会话槽位尚未落库）→ 退回「打开 App」。
-     * ⚠ 目标 Activity 用 `setPackage` 隐式解析，**不 import app 模块的 MainActivity**（feature → app 是红线）。
-     */
+    // 点击回跳意图：带会话 id 的深链（minechat://chat/{sid}）→ onNewIntent → 落聊天页并选中该会话；无会话退回「打开 App」。
+    // ⚠ 目标 Activity 用 setPackage 隐式解析，不 import app 模块的 MainActivity（feature → app 是红线）。
     private fun contentIntent(sessionId: String?): PendingIntent {
         val intent = if (sessionId.isNullOrBlank()) {
             app.packageManager.getLaunchIntentForPackage(app.packageName)
@@ -229,7 +202,7 @@ internal class ChatGenerationNotifier(
 
     private fun doneId(sessionId: String?): Int = DONE_ID_BASE + (sessionId?.hashCode() ?: 0)
 
-    /** 通知正文预览：取最后一段正文分片，折叠换行后截断（无正文 → 兜底「点按查看」）。 */
+    // 通知正文预览：取最后一段正文分片，折叠换行后截断（无正文 → 兜底「点按查看」）。
     private fun previewOf(parts: List<ChatMessagePart>): String {
         val content = parts.asReversed()
             .firstNotNullOfOrNull { (it as? ChatMessagePart.Text)?.content?.takeIf { c -> c.isNotBlank() } }

@@ -14,13 +14,7 @@ import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-/**
- * StLorebookWriter 往返测试：两键面各自「导出 → 再导入」无损——
- * 独立面回 [StLorebookMapper]，卡内嵌面回 [CharacterCardAssetMapper]（角色卡导入实际路径）
- * 与 StLorebookMapper 卡分支（两条读取路径都要认得回去）。
- * 覆盖点：disable 反语义、8 位置码（含 BEFORE=0 绕开卡面「数字 0 判 AFTER」怪癖、
- * OUTLET=7 超出字符串面表达力靠 extensions.position 存活）、概率/匹配选项扩展。
- */
+// StLorebookWriter 往返测试：独立面与卡内嵌面「导出 → 再导入」字段无损（含 disable 反语义、8 位置码、概率/匹配选项）。
 class StLorebookWriterTest {
 
     private val fullEntry = WorldBookEntry(

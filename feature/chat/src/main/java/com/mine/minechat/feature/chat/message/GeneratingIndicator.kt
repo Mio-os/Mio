@@ -19,17 +19,13 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 // 生成中指示器尺寸（28dp）
 private val SpinnerSize = 28.dp
 
-/**
- * 生成中指示器：只显示一个谷歌多边形转圈，不显示头像。
- * 对应「点发送 → 等待上游首个响应」期间的加载态；响应到来、消息真正有内容后才渲染头像。
- * #65 M2：[flowNode] 非空（流程 Run 在飞）时转圈旁显示当前节点名——同排文本不改容器高度（守 §3.9）。
- */
+// 生成中指示器：发送后等待上游首个响应期间显示转圈（不带头像）；flowNode 非空时旁显当前节点名。
 @Composable
 fun GeneratingIndicator(flowNode: String? = null, modifier: Modifier = Modifier) {
     if (flowNode == null) {
         ContainedLoadingIndicator(
             modifier = modifier.size(SpinnerSize),
-            // 去掉容器（背景圆），只留扫动弧；弧色跟随主题主色 primary（侧边栏分区头 / 分组标题 / 设置图标同款，跟随明暗）
+            // 去掉容器背景圆，只留扫动弧；弧色跟随主题主色
             containerColor = Color.Transparent,
             indicatorColor = MaterialTheme.colorScheme.primary,
         )

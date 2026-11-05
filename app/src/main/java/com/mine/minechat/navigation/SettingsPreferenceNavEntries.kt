@@ -24,14 +24,7 @@ import com.mine.minechat.feature.settings.navigation.SettingsPreferencesRoute
 import com.mine.minechat.feature.settings.navigation.SettingsThemeConfigRoute
 import com.mine.minechat.feature.settings.navigation.SettingsThemeCreateRoute
 
-/**
- * 偏好设置域 entry 装配（自 [settingsEntries] 拆出——新增「布局」子页后母文件撞
- * 单 .kt 300 行硬门；拆分模式同 assistantEntries / tavernEntries 的「按域分文件」）：
- * 偏好首页 + 五子页（外观 / 聊天 / **布局** / 通用 / 调试）+ 主题配置与新建 + 字体配置与新建。
- *
- * 五子页的语义分区：外观 = 全局视觉；聊天 = 消息与会话；
- * 布局 = 页面形态（主页面顶栏布局等）；通用 = 应用行为；调试 = 调试向开关。
- */
+// 偏好设置域 entry 装配：偏好首页 + 外观/聊天/布局/通用/调试五子页 + 主题与字体配置及新建
 internal fun EntryProviderScope<NavKey>.preferenceEntries(backStack: NavBackStack<NavKey>) {
     entry<SettingsPreferencesRoute> {
         SettingsPreferencesScreen(

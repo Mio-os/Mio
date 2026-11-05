@@ -7,13 +7,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.Base64
 
-/**
- * MiMo TTS 请求体/响应解析纯函数契约（2026-11-04，官方文档 `mimo-v2.5-tts`）。
- *
- * MiMo 不是 `/audio/speech` 四键——是 **chat/completions**：文本进 `messages[0](user)`、
- * 音色/容器收进顶层 `audio` 键、响应 = `choices[0].message.audio.data` base64。
- * 写错位置（拿四键发过去）服务端不会报「格式不对」，只会 400 或空转。
- */
+// MiMo TTS 请求体/响应解析契约：chat/completions 形态（文本进 user message、音色进 audio 键、响应 base64）
 class MiMoTtsTest {
 
     @Test

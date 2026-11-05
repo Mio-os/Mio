@@ -7,23 +7,11 @@ import org.junit.jupiter.api.Test
 import java.io.File
 import java.net.URI
 
-/**
- * [ChatInputMapper] 文档附件 url 解码对拍台。
- *
- * 落库 url = `Uri.fromFile(file).toString()` 的**百分号转义形态**：物理名 =
- * `upload_<毫秒>_<盐>.<原扩展名>`，原扩展名取自用户文件名，可为中文/带空格
- * （`AttachmentFiles.extensionFor` 只做「最后一个点后、≤5 字符、非空白」截取，不做 ASCII 过滤）。
- * 改前 `urlToFile` 裸剥前缀 ⇒ 拼出不存在的路径 ⇒ 这类文档在提示词里被静默换成
- * `[ERROR: 文件不存在]` —— 模型看不到文件，UI 无任何提示，编译期无感。
- */
+// [ChatInputMapper] 文档附件 url 解码对拍：落库 url 是百分号转义形态（扩展名可中文/带空格），须解码后取回真实文件。
 class ChatInputMapperAttachmentTest {
 
-    /**
-     * 造出与 Android `Uri.fromFile(file).toString()` **同形态**的 url：`file://` + 空 authority +
-     * 百分号转义路径（空格 → %20、非 ASCII → UTF-8 转义）。
-     * ⚠ 不能用 `File.toURI()` 代替（已实测）：Windows 上产出 `file:/C:/…`（单斜杠、无 authority），
-     * 不以 `file://` 开头 ⇒ `localPathOf` 判「非 file 协议」返回 null，用例测不到解码分支却依旧绿（假绿）。
-     */
+    // 造出与 Android `Uri.fromFile(file).toString()` 同形态的 file:// 百分号转义 url。
+    // 不可用 `File.toURI()` 代替：Windows 上产出 `file:/C:/…` 不以 file:// 开头，用例会假绿。
     private fun androidFileUrlOf(f: File): String {
         val p = f.absolutePath.replace(File.separatorChar, '/')
         val rooted = if (p.startsWith("/")) p else "/$p"

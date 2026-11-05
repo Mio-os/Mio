@@ -31,16 +31,12 @@ import com.mine.minechat.core.model.KnowledgeDocument
 import com.mine.minechat.core.model.KnowledgeDocumentStatus
 import com.mine.minechat.feature.knowledge.R
 
-// 文件 TAB 私有尺寸（design/claude/ui-rules.md §3.7：单文件独用 → 文件顶部集中声明）
+// 文件 TAB 私有尺寸（单文件独用 → 文件顶部集中声明）
 private val docIndexingIndicatorSize = 20.dp
 private val docIndexingStrokeWidth = 2.dp
 
-/**
- * 文件 TAB：陈旧块提示（可重建）+ 文档卡片列表（滑动删除，失败可重试）。
- * 「添加文件」入口 = 宿主顶栏右上「+」（仅本页签显示，预设详情批二同款——
- * 用户拍板；此前底部通栏钮、区块头右侧钮两形态均即日退役）。
- * 无状态纯渲染，事件全部回调上抛。
- */
+// 文件 TAB：陈旧块提示（可重建）+ 文档卡片列表（滑动删除，失败可重试）；
+// 「添加文件」入口 = 宿主顶栏右上「+」。无状态纯渲染，事件全部回调上抛
 @Composable
 internal fun KnowledgeFilesTab(
     docs: List<KnowledgeDocument>,
@@ -50,8 +46,7 @@ internal fun KnowledgeFilesTab(
     onRebuildClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // 空态双轴居中：宿主经 weight(1f) 给足有界高度，EmptyStateHint
-    // 的 Box 在其中居中；添加入口在顶栏右上「+」，空态下依然可及
+    // 空态双轴居中：宿主经 weight(1f) 给足有界高度；添加入口在顶栏右上「+」
     if (docs.isEmpty() && staleCount == 0) {
         EmptyStateHint(
             text = stringResource(R.string.knowledge_files_empty),
@@ -78,7 +73,7 @@ internal fun KnowledgeFilesTab(
     }
 }
 
-/** 陈旧块提示条：换嵌入模型/维度后旧向量与配置不一致，检索会被跳过，此处给出手动重建入口。 */
+// 陈旧块提示条：换嵌入模型/维度后旧向量不一致会被检索跳过，此处给手动重建入口
 @Composable
 private fun StaleNotice(staleCount: Int, onRebuildClick: () -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceBright)) {
@@ -101,7 +96,7 @@ private fun StaleNotice(staleCount: Int, onRebuildClick: () -> Unit) {
     }
 }
 
-/** 文档卡片：名称 + 状态摘要行；索引中转圈、失败给重试按钮、就绪无尾件（滑动删除）。 */
+// 文档卡片：名称 + 状态摘要行；索引中转圈、失败给重试、就绪无尾件（滑动删除）
 @Composable
 private fun KnowledgeDocumentCard(
     doc: KnowledgeDocument,
@@ -152,7 +147,7 @@ private fun KnowledgeDocumentCard(
     }
 }
 
-/** 摘要行：失败显示原因，其余显示「字符 · 块数 · 状态」。 */
+// 摘要行：失败显示原因，其余显示「字符 · 块数 · 状态」
 @Composable
 private fun docSummaryText(doc: KnowledgeDocument): String {
     if (doc.status == KnowledgeDocumentStatus.FAILED) {

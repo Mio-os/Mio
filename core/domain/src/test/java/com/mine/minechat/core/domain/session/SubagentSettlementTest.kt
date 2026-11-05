@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** 结算契约：只回直接父级；完成/停止/失败都回；只带最终正文。 */
+// SubagentSettlement 契约测试：只回直接父级；完成/停止/失败都回；只带最终正文。
 class SubagentSettlementTest {
 
     private fun result(

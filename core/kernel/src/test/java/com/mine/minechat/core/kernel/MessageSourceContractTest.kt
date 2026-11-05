@@ -4,12 +4,7 @@ import com.mine.minechat.core.model.MessageSource
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * [RunSource] ↔ [MessageSource] **镜像契约**（2026-11-04 DSH MessageSource 对齐，同 `ChatRoleContractTest` 体裁）：
- * 写入侧的换算 = `RunSource.name.lowercase()`（ChatProgrammaticTurns / FlowTurnService 两处直接使用）——
- * 枚举改名或新增 RunSource 而忘了 MessageSource，会让落库字面量与读侧/UI 映射**静默失配**
- * （触发卡回落「事件触发」、不报错）。本测试把两边焊死：双向一一对应，改名即红。
- */
+// RunSource ↔ MessageSource 镜像契约：双向一一对应（换算 = RunSource.name.lowercase()），改名即红。
 class MessageSourceContractTest {
 
     private val messageSources = setOf(

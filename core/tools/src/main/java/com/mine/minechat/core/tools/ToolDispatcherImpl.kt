@@ -12,19 +12,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.json.JsonObject
 
-/**
- * 工具分发实现（P3·T3.2）：**唯一执行入口 = 固定管道**
- * `查目录 → 策略（DENY）→ tools/pre-execute → invoke → tools/post-execute → 出口截断`。
- *
- * Fail-closed 三律：
- * 1. 未注册工具 = 拒绝（不再是"未找到"的普通错误，而是策略拒绝）；
- * 2. 策略 `DENY` = 拒绝；
- * 3. 策略 `ASK` 且管道没有任何裁决 = 拒绝（审批通道缺失也不放行）。
- *
- * #67：本地工具 100% 入池（无入池闸）；MCP 准入 = server.enabled（关 = 断连清缓存 ⇒ findByName
- * 天然未命中，靠 invalidate 兜底）——管道无需第四道闸。
- * 审批/脱敏/审计都挂在管道上；工具实现不得自行弹卡（P3 起 workenv 三件已迁走）。
- */
+// 工具分发实现：唯一执行入口 = 固定管道「查目录 → 策略 → pre-invoke → invoke → post-invoke → 出口截断」。
+// Fail-closed：未注册 / 策略 DENY / ASK 且管道无人裁决，一律拒绝。
 class ToolDispatcherImpl(
     private val catalog: ToolCatalog,
     private val hooks: AgentHookBus = AgentHookBus.EMPTY,
@@ -48,9 +37,7 @@ class ToolDispatcherImpl(
             return denied("工具 '$name' 需要审批，但没有可用的审批决策（fail-closed 拒绝）")
         }
 
-        // ⚠ 不能用 runCatching：它连 CancellationException 一起吞。
-        // 工具实现里有挂起点，用户点「停止」时取消就是从这里过；吞掉会把它改写成一条工具错误结果、
-        // 让本次生成"正常"跑完。顺序敏感：本分支必须排在 Throwable 之前。
+        // ⚠ 不能用 runCatching：会连 CancellationException 一起吞，把用户取消改写成工具错误。
         val result = try {
             tool.invoke(arguments)
         } catch (e: CancellationException) {
@@ -65,11 +52,7 @@ class ToolDispatcherImpl(
     private fun denied(reason: String): ToolResultContent = ToolResultContent("❌ $reason", isError = true)
 
     private companion object {
-        /**
-         * 出口统一上限（`design/功能/工具循环预算/方案.md` D2）：≈8K token（Codex `tool_output_token_limit`
-         * 同口径）。只截文本不改 isError——失败信息同样可能超长，截的是「回传」不是「事实」。
-         * per-tool 覆盖口留待真实需求（接口加 outputCapChars 的成本在调用侧，不在本处）。
-         */
+        // 出口统一上限：只截文本不改 isError；失败信息同样可能超长。
         const val OUTPUT_CAP_CHARS = 24_000
 
         fun capOutput(text: String): String =

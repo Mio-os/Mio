@@ -2,13 +2,8 @@ package com.mine.minechat.core.knowledge.search
 
 import kotlin.math.sqrt
 
-/**
- * 余弦相似度（纯函数，JVM 单测；暴力检索的数学核心，方案 §7.2 零 ANN / 零 native）。
- * 防御语义：维度不一致 / 空向量 / 零范数一律返回 0f（陈旧块由调用方先行过滤，此处只兜底不抛）。
- *
- * [similarityPrepared] 是检索热路径用的重载（性能债务 #9）：一次检索里查询向量固定不变，
- * 原重载却对**每个候选**都重算一遍查询范数 ⇒ 去掉那 1/3 次乘法与一次开方。
- */
+// 余弦相似度（暴力检索的数学核心）：维度不一致/空向量/零范数一律返回 0f 兜底不抛。
+// similarityPrepared 供热路径复用预计算的查询范数，结果与 similarity 逐位一致。
 object Cosine {
 
     fun similarity(a: FloatArray, b: FloatArray): Float {
@@ -25,18 +20,14 @@ object Cosine {
         return dot / (sqrt(normA) * sqrt(normB))
     }
 
-    /** L2 范数（查询向量每轮只需算一次，算完喂给 [similarityPrepared]）。 */
+    // L2 范数：查询向量每轮算一次，喂给 similarityPrepared。
     fun norm(v: FloatArray): Float {
         var sum = 0f
         for (x in v) sum += x * x
         return sqrt(sum)
     }
 
-    /**
-     * 查询范数已知时的相似度：一趟循环同时求点积与 b 的范数。
-     * 求和次序与 [similarity] 逐位一致（`a` 的平方和都按 index 升序累加）⇒ 结果**逐位相同**，
-     * 不是「近似相同」（故检索结果与旧实现完全一致，见 `SearchMathTest` 的逐位断言）。
-     */
+    // 查询范数已知时的相似度：求和次序与 similarity 一致，结果逐位相同。
     fun similarityPrepared(a: FloatArray, aNorm: Float, b: FloatArray): Float {
         if (a.isEmpty() || a.size != b.size) return 0f
         var dot = 0f
@@ -50,6 +41,6 @@ object Cosine {
     }
 }
 
-/** 按得分降序取前 k（候选规模 = 单库块数，直接全排足够——万级块几十毫秒，方案 §7.2）。 */
+// 按得分降序取前 k（候选 = 单库块数，直接全排足够）。
 fun <T> List<Pair<T, Float>>.topKByScore(k: Int): List<Pair<T, Float>> =
     sortedByDescending { it.second }.take(k.coerceAtLeast(0))

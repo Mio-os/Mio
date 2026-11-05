@@ -7,11 +7,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/**
- * buildMacroDefFromOptions 单测（ST `MacroRegistry.js` :484-680）：语义校验 message 逐字节 +
- * 归一化形态（trim / 缺省值 / optional 后缀 / count 展开 / list 校验）。
- * 注册面集成（RegisterError 包装、别名条目）见 MacroRegistryTest。
- */
+// buildMacroDefFromOptions 单测：宏定义构建的语义校验与归一化（trim / 缺省值 / optional 后缀 / count 展开 / list 校验）。
 class MacroDefinitionBuildTest {
 
     private fun options(

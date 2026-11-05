@@ -1,36 +1,21 @@
 package com.mine.minechat.core.domain.prompt.macro.engine
 
-/**
- * 宏执行环境 —— ST `MacroEnv.types.js` + `MacroEnvBuilder.js` 移植（方案 §10.4/D9）。
- *
- * 结构适配（对照 ST 的差异，均记录于方案）：
- * - ST 的 name1/name2/characters/groups/getGeneratingModel 来自浏览器全局态；MineChat 无全局态 →
- *   [MacroEnvRawContext] 显式携带全部原料，由调用方（阶段 6 门面）注入；
- * - ST 变量走全局 ctx.variables；此处挂 [MacroEnv.variables]（golden harness 预置注入）；
- * - 群组简化（永久）：MineChat 无群聊 → getGroupValue 的 selected_group 恒空分支：
- *   group = groupNotMuted = groupOverride ?: char，notChar = groupOverride ?: user；
- * - Provider 机制（扩展注入口）不移植 → buildFromRawEnv 退化为直接构造；
- * - Object.freeze 不移植（Kotlin val 不可变即等价）；replaceCharacterCard 的懒 getter
- *   代理退化为 [MacroEnvRawContext.character] 直接携带（D9=B：扩字段带默认值）。
- */
+// 宏执行环境：ST MacroEnv.types.js + MacroEnvBuilder.js 移植；原料由 MacroEnvRawContext 显式注入。
+// 与 ST 差异：无全局态、变量挂 MacroEnv.variables、群组简化为恒空分支、Provider 机制不移植。
 
-/** 动态宏值（ST DynamicMacroValue = string | MacroHandler | MacroDefinitionOptions 的 sealed 化）。 */
+// 动态宏值（ST DynamicMacroValue 的 sealed 化）。
 sealed interface DynamicMacroValue
 
-/** 字符串直值（ST：dynamicMacros 值为 string）。 */
+// 字符串直值。
 data class DynamicMacroStringValue(val value: String) : DynamicMacroValue
 
-/** 处理器函数（ST：值为 MacroHandler）。 */
+// 处理器函数。
 data class DynamicMacroHandlerValue(val handler: MacroHandler) : DynamicMacroValue
 
-/**
- * 完整定义选项（ST：值为 MacroDefinitionOptions）。
- * [MacroDefinitionOptions.handler] 可为 null —— 复刻 ST `{unnamedArgs:1}` 无 handler 形态
- * （resolveMacro → 'not defined correctly' warning）。
- */
+// 完整定义选项（handler 可空，复刻 ST 无 handler 形态）。
 data class DynamicMacroOptionsValue(val options: MacroDefinitionOptions) : DynamicMacroValue
 
-/** ST MacroEnvNames。 */
+// ST MacroEnvNames。
 data class MacroEnvNames(
     val user: String = "",
     val char: String = "",
@@ -39,7 +24,7 @@ data class MacroEnvNames(
     val notChar: String = "",
 )
 
-/** ST MacroEnvCharacter（全字段 optional；D9=B 默认 ''/[]，阶段 6 接线真实卡字段）。 */
+// ST MacroEnvCharacter（角色卡字段，默认空待接线）。
 data class MacroEnvCharacter(
     val description: String = "",
     val personality: String = "",
@@ -55,26 +40,22 @@ data class MacroEnvCharacter(
     val alternateGreetings: List<String> = emptyList(),
 )
 
-/** ST MacroEnvSystem。 */
+// ST MacroEnvSystem。
 data class MacroEnvSystem(val model: String = "")
 
-/** ST MacroEnvFunctions：original 为 one-shot 闭包（首调后返回 ''）；postProcess 缺省恒等。 */
+// ST MacroEnvFunctions：original 为 one-shot 闭包（首调后返回 ''）；postProcess 缺省恒等。
 data class MacroEnvFunctions(
     val original: (() -> String)? = null,
     val postProcess: (String) -> String = { it },
 )
 
-/** ST ctx.variables.local/global 的显式载体（结构适配见文件头）。 */
+// ST ctx.variables.local/global 的显式载体。
 data class MacroVariableStores(
     val local: MacroVariableStore = MapVariableStore(),
     val global: MacroVariableStore = MapVariableStore(),
 )
 
-/**
- * 聊天消息（引擎自有形状，ST chat 数组项的引擎视角投影；不引门面类型）。
- * 可空字段复刻 JS 存在性判定（chat-macros.js getLastMessageId / lastSwipeId 等）：
- * swipes=null ≡ 无 swipes 属性；swipeId=null ≡ swipe_id 非 number。
- */
+// 聊天消息（引擎自有形状；可空字段复刻 JS 存在性判定语义）。
 data class MacroEnvMessage(
     val mes: String = "",
     val isUser: Boolean = false,
@@ -84,7 +65,7 @@ data class MacroEnvMessage(
     val sendDate: Long? = null,
 )
 
-/** ST power_user.instruct 的 15 序列字段（D10=B：移植 instruct 宏壳，预留字段缺省 ''）。 */
+// ST power_user.instruct 的 15 序列字段（缺省 ''）。
 data class MacroEnvInstruct(
     val storyStringPrefix: String = "",
     val storyStringSuffix: String = "",
@@ -103,7 +84,7 @@ data class MacroEnvInstruct(
     val lastInputSequence: String = "",
 )
 
-/** ST power_user（instruct/sysprompt 门控段）+ context（example_separator/chat_start）。 */
+// ST power_user（instruct/sysprompt 门控段）+ context 相关设置。
 data class MacroEnvSettings(
     val instructEnabled: Boolean = false,
     val instruct: MacroEnvInstruct = MacroEnvInstruct(),
@@ -114,7 +95,7 @@ data class MacroEnvSettings(
     val chatStart: String = "",
 )
 
-/** ST MacroEnv（contentHash = cyrb53(content)；dynamicMacros 键已 lowercase；extra 供未来扩展）。 */
+// ST MacroEnv：一次求值全程不变的环境（contentHash = cyrb53(content)；dynamicMacros 键已 lowercase）。
 data class MacroEnv(
     val content: String,
     val contentHash: Long,
@@ -137,7 +118,7 @@ data class MacroEnv(
     val pickRerollSeed: Long? = null,
 )
 
-/** ST MacroEnvRawContext（原料显式化，见文件头适配说明）。 */
+// ST MacroEnvRawContext：环境原料，由调用方显式携带。
 data class MacroEnvRawContext(
     val content: String,
     val name1: String? = null,
@@ -163,10 +144,10 @@ data class MacroEnvRawContext(
     val pickRerollSeed: Long? = null,
 )
 
-/** ST MacroEnvBuilder（单例 + provider 列表 → object 直接构造）。 */
+// ST MacroEnvBuilder（单例 + provider 列表 → object 直接构造）。
 object MacroEnvBuilder {
 
-    /** ST buildFromRawEnv 全流程（provider 段不移植）。 */
+    // ST buildFromRawEnv 全流程（provider 段不移植）。
     fun buildFromRawEnv(ctx: MacroEnvRawContext): MacroEnv {
         val user = ctx.name1Override ?: ctx.name1 ?: ""
         val char = ctx.name2Override ?: ctx.name2 ?: ""
@@ -202,13 +183,7 @@ object MacroEnvBuilder {
         )
     }
 
-    /**
-     * ST utils.js getStringHash —— cyrb53 变体（bryc, public domain；ST :535-536 两处尾乘常量
-     * 均为 3266489909，与 bryc 原版不同，照 ST 移植），53 位字符串哈希。
-     * Math.imul = 32 位回绕乘 ≡ Kotlin Int `*`（溢出回绕同语义）；JS 无符号字面量经 .toInt()
-     * 取低 32 位同位表示；`>>>` ≡ ushr；typeof 护栏强类型不可达不移植；返回值 < 2^53，
-     * Long 运算与 JS double 精确同值。
-     */
+    // ST getStringHash：cyrb53 变体的 53 位字符串哈希（尾乘常量照 ST 移植）。
     fun getStringHash(str: String, seed: Int = 0): Long {
         var h1 = 0xdeadbeef.toInt() xor seed
         var h2 = 0x41c6ce57 xor seed

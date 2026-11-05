@@ -8,15 +8,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.mine.minechat.core.domain.prompt.card.CharacterCardJsonParser
 import com.mine.minechat.core.domain.prompt.card.ParsedCharacterCard
 
-/**
- * 角色卡导入文件选择器（GetContent 单选：PNG 卡图或 JSON 卡，解析器按扩展名/魔数
- * 自动识别格式）。返回以 mime 为参的启动函数（新建弹窗「角色卡 PNG/JSON」按钮直接
- * 调用），不外露 activity 的 launcher 类型（1.13 版泛型签名与旧版不同，函数最稳）。
- * 查显示名 → 读字节 → [CharacterCardJsonParser.parse]，成功以 [onParsed] 回传
- * 解析产物（Screen 建助手并跳详情）；任一步失败（读不出 / PNG 无卡数据 / JSON
- * 结构非法）走 [onFailed]——由 Screen 接底部提示条告知，失败不再静默。
- * 自 AssistantScreen 拆出（Screen 文件超 200 行软上限）。
- */
+// 角色卡导入文件选择器：返回以 mime 为参的启动函数，解析成功走 onParsed、失败走 onFailed。
 @Composable
 internal fun rememberCardImportLauncher(
     onParsed: (ParsedCharacterCard) -> Unit,

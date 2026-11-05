@@ -13,18 +13,8 @@ import com.mine.minechat.core.domain.prompt.macro.engine.MomentFormat
 import com.mine.minechat.core.domain.prompt.macro.engine.MomentTime
 import com.mine.minechat.core.domain.prompt.macro.engine.UnnamedArgsDefs
 
-/**
- * 时间宏 —— ST `definitions/time-macros.js` 移植（方案 §3/D7=B/D8=A）。
- *
- * moment() = en locale（D7=B：ST public/ 全目录零 locale 设置）；「now」= MacroEnv.nowMillis
- * 注入（golden 固定时刻确定性；阶段 6 门面接真实时钟）。MomentFormat 实现 moment token
- * 子集（D8=A，含 Do 序数；R-22）。旧语法 {{time_UTC±N}} 由引擎 PRE p10 legacy-time-syntax
- * 重写为 {{time::UTC±N}}（MacroEngine.kt，阶段 3 已移植），本文件只实现新语法消费端。
- *
- * 逐字节细节：UTC 正则**大小写敏感**（utc+2 不匹配 → 本地 LT）；parseInt NaN 检查为死分支
- * （捕获组已保证纯数字）照实保留；timeDiff = moment(left).diff(moment(right)) **带符号**
- * 毫秒差（文档宣称绝对值 —— 源码为准）；无效入参 → duration NaN → 'Invalid date'。
- */
+// 时间宏：ST time-macros.js 移植；moment() = en locale，now 由 env.nowMillis 注入
+// 旧语法 {{time_UTC±N}} 由引擎 PRE 阶段重写，本文件只实现新语法消费端
 internal fun registerTimeMacros(registry: MacroRegistry) {
 
     // {{time}} / {{time::UTC+2}} -> LT（en：'5:00 PM'）
@@ -91,15 +81,11 @@ internal fun registerTimeMacros(registry: MacroRegistry) {
     ))
 }
 
-/** moment() 本地格式化（now = env.nowMillis，本地时区）。 */
+// moment() 本地格式化（now = env.nowMillis）
 private fun localFormat(ctx: MacroExecutionContext, pattern: String): String =
     MomentFormat.format(MomentTime.local(ctx.env.nowMillis), pattern)
 
-/**
- * ST getTimeSinceLastMessage：倒序扫描跳过系统消息；首个非系统消息只置 takeNext，
- * 其后的首条用户消息 = 目标（典型 [user, assistant] 结尾即最后一条用户消息）。
- * send_date truthy（非 null 非 0）→ humanize(now.diff(send_date))；否则 'just now'。
- */
+// 倒序扫描跳过系统消息，定位末条用户消息；有 send_date → humanize 时差，否则 'just now'
 private fun getTimeSinceLastMessage(env: MacroEnv): String {
     var lastMessage: MacroEnvMessage? = null
     var takeNext = false
@@ -119,5 +105,5 @@ private fun getTimeSinceLastMessage(env: MacroEnv): String {
     }
 }
 
-/** ST `/^UTC([+-]\d+)$/`（matchEntire ≡ 全锚定；大小写敏感照实）。 */
+// UTC 偏移探测 `/^UTC([+-]\d+)$/`（大小写敏感照 ST）
 private val UTC_OFFSET = Regex("UTC([+-]\\d+)")

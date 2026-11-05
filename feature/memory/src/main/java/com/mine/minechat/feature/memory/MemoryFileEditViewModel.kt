@@ -13,12 +13,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/**
- * 记忆文件编辑页 VM：路由钉死归属（scope=assistant 时 assistantId 由路由给出），
- * 四元组定位 = 级 + 栏 + 名。字段直写通道（updateFileFields，if_version=null 免校验覆盖——
- * UI 是唯一写者语境；48KB / 敏感护栏仍在仓库层把关）。标题即文件名——改名 = 重命名文件
- * （仓库层锁内写新删旧，目标名已占返回可读错误）；[UiState.key] = 加载时的定位锚，重命名不漂移。
- */
+// 记忆文件编辑页 VM：scope/assistantId 由路由钉死，四元组定位 = 级 + 栏 + 名。
+// 字段直写免校验覆盖（护栏在仓库层）；改名 = 重命名文件，key = 加载时的定位锚。
 class MemoryFileEditViewModel(
     private val memoryRepo: MemoryRepository,
 ) : ViewModel() {
@@ -29,7 +25,7 @@ class MemoryFileEditViewModel(
         val assistantId: String = "",
         val sessionId: String = "",
         val category: MemoryCategory = MemoryCategory.COMPREHENSIVE,
-        /** 定位锚 = 加载时的文件名（改名后保存仍指向它）。 */
+        // 定位锚 = 加载时的文件名（改名后保存仍指向它）
         val key: String = "",
         val name: String = "",
         val description: String = "",
@@ -46,7 +42,7 @@ class MemoryFileEditViewModel(
 
     private val saveLock = Mutex()
 
-    /** scope + 路由 assistantId/sessionId → 域（钉死；global 两 id 均忽略；#55 加 session 域）。 */
+    // scope + 路由 assistantId/sessionId → 域（global 两 id 均忽略）
     private fun fileScope(scope: String, assistantId: String, sessionId: String): MemoryScope = when (scope) {
         "assistant" -> MemoryScope.assistant(assistantId)
         "session" -> MemoryScope.session(sessionId)

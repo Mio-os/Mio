@@ -15,14 +15,9 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-/**
- * 子代理派发工具：agent_run 单件 + AGENT_TOOL_ID 组。
- *
- * invoke = 同步校验（可读错误）→ 建后台子代理（真会话行）→ **立即回 jobId**。
- * 子代理的生成 = 普通会话管线（[com.mine.minechat.core.domain.session.SessionTurnService]），
- * 不再有独立系统提示/回环；完成后经 AgentEvent 把最终正文以报告帧送回直接父会话。
- * 归属与出生锚随 [AgentSessionContext]；每会话活跃上限 5。
- */
+// 子代理派发工具 agent_run：同步校验（可读错误）→ 建后台子代理（真会话行）→ 立即回 jobId。
+// 子代理生成走普通会话管线（SessionTurnService），完成后经 AgentEvent 把报告送回直接父会话；
+// 每会话活跃上限 5。
 class AgentRunTool(private val deps: AgentToolDeps) : Tool {
 
     override val definition = ToolDefinition(
@@ -70,7 +65,7 @@ class AgentRunTool(private val deps: AgentToolDeps) : Tool {
             ?.trim().orEmpty()
         if (task.isEmpty()) return ToolResultContent("❌ 子代理任务为空（task 必填）。", isError = true)
 
-        // 父归属从派发上下文读（谁在跑这轮生成就挂谁名下），不读全局选中——切会话不串台。
+        // 父归属从派发上下文读（谁在跑这轮生成就挂谁名下），不读全局选中
         val ambient = coroutineContext[AgentSessionContext]
         val sessionId = ambient?.sessionId
             ?: deps.selection.selectedSessionId.value.also {

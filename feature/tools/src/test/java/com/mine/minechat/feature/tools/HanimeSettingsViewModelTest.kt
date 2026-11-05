@@ -16,14 +16,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * [HanimeSettingsViewModel] 契约单测（纯 JVM，设置仓库 fake）：
- * Cookie 首帧回填 + 编辑即时回显 + 500ms 防抖落盘（窗口内连改只落末值一次）。
- * 脚手架：防抖走虚拟时钟——Main 落 StandardTestDispatcher，viewModelScope 的 delay 与
- * runTest 共用同一调度器，advanceTimeBy 直接推进防抖窗口。
- * ⚠ 虚拟时钟边界（对 kotlinx-coroutines-test 1.11.0 字节码核对）：恰在目标时刻的任务不执行
- * （须严格早于目标才跑），故「未满」推 499、已满用 advanceUntilIdle 冲刷。
- */
+// HanimeSettingsViewModel 契约单测（纯 JVM，设置仓库 fake）：
+// Cookie 首帧回填 + 编辑即时回显 + 500ms 防抖落盘（虚拟时钟推进防抖窗口）。
 @OptIn(ExperimentalCoroutinesApi::class)
 class HanimeSettingsViewModelTest {
 

@@ -4,11 +4,7 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
-/**
- * MCP 服务器实体，表 `mcp_server`。对齐 domain `McpServer`。
- * [transport] 存枚举 `.name` 字符串（骨架期零 TypeConverter）；[args] **JSON 数组**存 List
- * （参数是自由文本可含逗号，旧逗号拼接读侧宽容兼容——见 `MappersCodec.parseArgsColumn`）。
- */
+// MCP 服务器实体，表 `mcp_server`：transport 存枚举 name 字符串；args 存 JSON 数组字符串。
 @Entity(tableName = "mcp_server")
 data class McpServerEntity(
     @PrimaryKey val id: String,

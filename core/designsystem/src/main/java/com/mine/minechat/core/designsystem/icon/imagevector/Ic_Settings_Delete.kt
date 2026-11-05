@@ -6,10 +6,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import com.mine.minechat.core.designsystem.theme.Dimens
 
-// 设置·删除：垃圾桶轮廓版（用户供 design/SVG/删除.svg，Material Symbols delete outline 手写移植）。
-// 960 网格坐标 ÷40 归一进 24×24 viewport；四段子路径同属一个 Path，
-// 靠默认 nonZero 环绕（轮廓与内腔反向、竖槽与轮廓同向）成空腔与两道竖槽镂空；
-// 原 SVG 末尾零面积退化子路径（v520-520 原路往返）不产生渲染，省略。
+// 设置·删除：垃圾桶轮廓版（源 design/SVG/删除.svg，960 网格 ÷40 归一进 24 栅格）
 internal val Ic_Settings_Delete: ImageVector by lazy {
     ImageVector.Builder(
         name = "Ic_Settings_Delete",

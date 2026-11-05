@@ -15,19 +15,17 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-/** 提供商列表 VM：数据来自 ProviderRepository（Room），新建弹窗表单本地持有。 */
+// 提供商列表 VM：读 ProviderRepository，本地持有新建弹窗表单与拖拽排序。
 class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewModel() {
 
     private val dialogState = MutableStateFlow(DialogState())
 
-    // 拖拽排序期间的渲染源（内存序）：onMove 只在这里同步换位、不碰 Room；
-    // 拖拽结束 onDragFinished 才把最终顺序一次性写回 Room。
+    // 拖拽排序期间的渲染源（内存序）；结束才一次性写回 Room。
     private val _providers = MutableStateFlow<List<Provider>>(emptyList())
     private var dragging = false
 
     init {
-        // 初始列表 / 新建 / 删除 / 外部顺序变化由 Room 回流驱动内存序；
-        // 拖拽中忽略回流（此期间不应有 Room 写，仅防御），避免覆盖拖拽中的内存序。
+        // Room 回流驱动内存序；拖拽中忽略回流，避免覆盖拖拽中的顺序。
         viewModelScope.launch {
             providerRepo.providers.collect { if (!dragging) _providers.value = it }
         }
@@ -49,7 +47,7 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProviderUiState())
 
-    /** 拖动排序：同步在内存序里把 from 项移到 to 位，不写库（避免拖拽中异步落库与视觉动画竞态导致瞬移）。 */
+    // 拖动换位：只改内存序，不写库。
     fun onMove(fromIndex: Int, toIndex: Int) {
         dragging = true
         _providers.update { list ->
@@ -60,7 +58,7 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
         }
     }
 
-    /** 拖拽结束：把最终内存序一次性写回 Room。 */
+    // 拖拽结束：最终顺序一次性写回 Room。
     fun onDragFinished() {
         if (!dragging) return
         dragging = false
@@ -68,7 +66,7 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
         viewModelScope.launch { providerRepo.reorder(ids) }
     }
 
-    /** 三点弹层「删除」：关弹层后打开删除确认弹窗，暂存目标 id/name。 */
+    // 三点弹层「删除」：打开确认弹窗并暂存目标 id/name。
     fun onDeleteRequest(id: String) {
         val target = _providers.value.firstOrNull { it.id == id } ?: return
         dialogState.update {
@@ -76,7 +74,7 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
         }
     }
 
-    /** 删除弹窗「删除」：落库删除并重置弹窗。 */
+    // 删除确认：落库删除并重置弹窗。
     fun onDeleteConfirm() {
         val id = dialogState.value.deleteTargetId
         if (id.isNotEmpty()) {
@@ -85,31 +83,31 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
         dialogState.update { it.copy(showDelete = false, deleteTargetId = "", deleteTargetName = "") }
     }
 
-    /** 关闭删除弹窗（不删）。 */
+    // 关闭删除弹窗（不删）。
     fun onDismissDelete() {
         dialogState.update { it.copy(showDelete = false) }
     }
 
-    /** 右上角 + ：打开**底部格式弹层**（第一步）。 */
+    // 右上角 +：打开底部格式弹层。
     fun onAddClick() = dialogState.update { it.copy(showFormatSheet = true) }
 
-    /** 底部弹层选定格式 → 转名称弹窗（格式已定型）。 */
+    // 选定格式后转名称弹窗。
     fun onFormatPick(type: ProviderType) = dialogState.update {
         it.copy(showFormatSheet = false, show = true, type = type)
     }
 
-    /** 关掉格式弹层 = 放弃新建。 */
+    // 关掉格式弹层 = 放弃新建。
     fun onDismissFormat() = dialogState.update { it.copy(showFormatSheet = false) }
 
-    /** 关闭名称弹窗并重置表单。 */
+    // 关闭名称弹窗并重置表单。
     fun onDismissCreate() {
         dialogState.value = DialogState()
     }
 
-    /** 名称弹窗内改名称。 */
+    // 名称弹窗内改名称。
     fun onCreateNameChange(name: String) = dialogState.update { it.copy(name = name) }
 
-    /** 弹窗「创建」：写入 Room，再关闭弹窗。 */
+    // 「创建」：写入 Room 并关闭弹窗。
     fun onCreateConfirm() {
         val name = dialogState.value.name.trim()
         if (name.isBlank()) return
@@ -120,7 +118,7 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
                     id = UUID.randomUUID().toString(),
                     name = name,
                     type = type,
-                    // 新建即按所选格式回填该格式的唯一一份默认地址/路径（格式创建即定型，见 Provider KDoc）
+                    // 按所选格式回填默认地址/路径
                     baseUrl = type.defaultBaseUrl,
                     path = type.defaultPath,
                 ),

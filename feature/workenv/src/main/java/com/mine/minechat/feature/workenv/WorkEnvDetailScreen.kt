@@ -15,12 +15,7 @@ import com.mine.minechat.feature.workenv.component.WorkEnvExtensionActions
 import com.mine.minechat.feature.workenv.component.rememberWorkEnvSafActions
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * 工作环境详情页（薄壳）：只做 VM 注入、状态收集、一次性失败提示消费与 SAF 接线转交，
- * UI 全在 [WorkEnvDetailContent]（无状态，收 state + 回调），守 Screen 200 行门。
- * 失败态不静默：读文件 / 列目录 / 删条目三处失败各由 VM 塞 [WorkEnvDetailUiState.errorText]，
- * 本页弹一次 snackbar（error 语义）后即 `onErrorShown()` 清位，绝不重放。
- */
+// 工作环境详情页（薄壳）：VM 注入、状态收集、一次性失败提示消费与 SAF 接线转交。
 @Composable
 fun WorkEnvDetailScreen(
     envId: String,
@@ -31,7 +26,7 @@ fun WorkEnvDetailScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarState = rememberAppSnackbarState()
     val context = LocalContext.current
-    // 一次性提示：errorText 只作触发键（同一失败连发时 onErrorShown 清位即可重新触发），文案走 feature strings
+    // 一次性提示：errorText 只作触发键，展示后清位防重放
     LaunchedEffect(uiState.errorText) {
         uiState.errorText?.let { textRes ->
             snackbarState.show(context.getString(textRes), AppSnackbarType.Error)
@@ -44,20 +39,14 @@ fun WorkEnvDetailScreen(
         onExportPrepare = viewModel::onExportClick,
         onExportWrite = viewModel::writePendingExport,
     )
-    // 二进制文件（ELF/图片/压缩包…）：导出到 cacheDir → FileProvider → ACTION_VIEW 交系统打开。
-    // **绝不在宿主里当文本渲染**（旧实现把 ELF 读成超长乱码塞进单个 Text ⇒ 主线程排版爆算、卡死闪退）。
-    //
-    // ⚠ 顺序敏感：**必须先快照 target，再清位，最后才做导出/拉起**。
-    // 若先 `onOpenExternallyConsumed()` 再导出，`uiState.pendingOpenFile` 一变，
-    // 本 `LaunchedEffect` 的 key 随之变化 ⇒ **正在跑的协程被取消重启**，导出/startActivity
-    // 落在取消点之后 ⇒ 表现为「点了要等十几二十秒才弹出」（2026-10-30 用户实测）。
+    // 二进制文件：导出到 cacheDir → FileProvider → ACTION_VIEW 交系统打开，绝不当文本渲染。
+    // 顺序敏感：先快照 target 再清位（清位会变 key 重启协程，导致导出卡十几秒）。
     LaunchedEffect(uiState.pendingOpenFile) {
         val target = uiState.pendingOpenFile ?: return@LaunchedEffect
         viewModel.onOpenExternallyConsumed()
         val dir = java.io.File(context.cacheDir, "workenv_open").apply { mkdirs() }
         val dest = java.io.File(dir, target.displayName)
-        // withContext(NonCancellable) 保底：即便上游重组，导出与拉起也必须跑完，
-        // 否则会出现「已清位但没弹窗」的静默吞掉。
+        // NonCancellable 保底：即便上游重组，导出与拉起也必须跑完。
         kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
             val ok = viewModel.exportForExternalOpen(target.relPath, dest)
             if (!ok) {
@@ -79,7 +68,7 @@ fun WorkEnvDetailScreen(
                 )
             }.isSuccess
             if (!launched) {
-                // 没有任何 App 能处理该类型：如实告知，不静默（runCatching 吞异常但这里给回音）
+                // 没有 App 能处理该类型：如实告知不静默
                 snackbarState.show(
                     context.getString(R.string.workenv_open_external_failed),
                     AppSnackbarType.Error,

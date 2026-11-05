@@ -33,13 +33,10 @@ import com.mine.minechat.feature.assistant.R
 import com.mine.minechat.feature.assistant.navigation.assistantAvatarSharedKey
 import kotlin.math.roundToInt
 
-// 助手设定页私有尺寸（原 AssistantSettingsScreen.kt 私有 val，随分区件迁来；该页 Preview 仍引用，故 internal）
+// 助手设定页私有尺寸（该页 Preview 仍引用，故 internal）
 internal val SettingsAvatarSize = 96.dp
 
-/**
- * 头像头部：点击相册换真实图片；
- * 相册 launcher 留在主件，本件只收 [onPickImage] 回调；无状态。
- */
+// 头像头部：点击相册换真实图片；相册 launcher 留在主件，本件无状态。
 @Composable
 internal fun SettingsAvatarHeader(
     name: String,
@@ -55,7 +52,7 @@ internal fun SettingsAvatarHeader(
             name = name.trim().take(1).ifBlank { "A" },
             image = avatar.takeIf { it.isNotBlank() },
             style = entityAvatarStyle(SettingsAvatarSize),
-            // 头像三页飞行（详情页 → 本页）：shared 在 clickable 之前，飞行边界 = 整圆
+            // 头像三页飞行（详情页 → 本页）：shared 在 clickable 之前
             modifier = Modifier
                 .sharedElementTransition(assistantAvatarSharedKey(avatarId))
                 .clickable { onPickImage() },
@@ -70,7 +67,7 @@ internal fun SettingsAvatarHeader(
     }
 }
 
-/** 渐变背景开关气泡组。 */
+// 渐变背景开关气泡组。
 @Composable
 internal fun BackgroundGradientGroup(checked: Boolean, onToggle: (Boolean) -> Unit) {
     CardGroup(title = { Text(stringResource(R.string.assistant_background_section)) }) {
@@ -84,10 +81,7 @@ internal fun BackgroundGradientGroup(checked: Boolean, onToggle: (Boolean) -> Un
     }
 }
 
-/**
- * 背景图独立区块（对齐「模型设置·聊天模型」的标题 + 宽胶囊形式）：点击弹居中「照片/链接」
- * 选择弹窗、长按弹移除确认。
- */
+// 背景图独立区块：点击弹选择弹窗、长按弹移除确认。
 @Composable
 internal fun BackgroundPickGroup(
     background: String,
@@ -97,7 +91,7 @@ internal fun BackgroundPickGroup(
     CardGroup(title = { Text(stringResource(R.string.assistant_background_pick)) }) {
         item(
             onClick = onPick,
-            // 长按移除（仅已设背景时挂动作）：弹公共 ConfirmDeleteDialog，确认即清空
+            // 长按移除：仅已设背景时挂动作
             onLongClick = if (background.isNotBlank()) {
                 { onLongRemove() }
             } else {
@@ -114,7 +108,7 @@ internal fun BackgroundPickGroup(
     }
 }
 
-/** 选图后：图片全貌预览（宽与胶囊等宽、高自适应）；背景为空不渲染。 */
+// 选图后：图片全貌预览；背景为空不渲染。
 @Composable
 internal fun BackgroundPreviewImage(background: String) {
     if (background.isNotBlank()) {
@@ -129,11 +123,7 @@ internal fun BackgroundPreviewImage(background: String) {
     }
 }
 
-/**
- * 选图后：不透明度气泡（背景为空不渲染）。
- * alpha28 有状态滑条 + designsystem HollowThumbSlider 空心环换皮（全项目滑条滑块统一）：
- * rememberSliderState 持拖动位、经回调回写 VM；VM 侧外部变化（如切换助手重载）再同步回 state，单向数据流不变。
- */
+// 选图后：不透明度气泡（背景为空不渲染）；滑条有状态、外部变化经 LaunchedEffect 同步回。
 @Composable
 internal fun BackgroundOpacityGroup(
     background: String,
@@ -146,9 +136,7 @@ internal fun BackgroundOpacityGroup(
                 headlineContent = { Text(stringResource(R.string.assistant_background_opacity)) },
                 supportingContent = { Text("${(opacity * 100).roundToInt()}%") },
                 trailingContent = {
-                    // alpha28 有状态滑条 + designsystem HollowThumbSlider 空心环换皮（全项目滑条滑块统一）：
-                    // rememberSliderState 持拖动位、经 onValueChange 回写 VM；
-                    // VM 侧外部变化（如切换助手重载）再同步回 state，单向数据流不变
+                    // 滑条持拖动位、经 onValueChange 回写 VM；外部变化再同步回 state
                     val sliderState =
                         rememberSliderState(value = opacity, trackRange = 0f..1f)
                     LaunchedEffect(opacity) {
@@ -167,10 +155,7 @@ internal fun BackgroundOpacityGroup(
     }
 }
 
-/**
- * 背景两弹窗合集：
- * 「照片/链接」选择弹窗 + 长按移除确认（确认即清空背景并关闭，顺序与拆前一致）。
- */
+// 背景两弹窗合集：「照片/链接」选择弹窗 + 长按移除确认。
 @Composable
 internal fun SettingsBackgroundDialogs(
     showPicker: Boolean,
@@ -199,6 +184,6 @@ internal fun SettingsBackgroundDialogs(
     }
 }
 
-/** 背景图引用 → 文件名（空串 = null）；取末段路径名，无 '/' 则原样。（原 AssistantSettingsScreen.kt 私有件，随分区件迁来） */
+// 背景图引用 → 文件名（空串 = null）；取末段路径名，无 '/' 则原样。
 private fun String.fileNameOrNull(): String? =
     if (isBlank()) null else substringAfterLast('/').ifBlank { this }

@@ -19,13 +19,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * [AssistantDetailViewModel] 契约单测（纯 JVM，两仓库全 fake）：
- * 新建（id=null）立即落库一条空助手保证三子页必有可编辑 id / 二调幂等不再建行 /
- * 既有 id 零落库且头部镜像随子页回写刷新 / 空模型库回退空 modelId。
- * 脚手架：Main 落 UnconfinedTestDispatcher；uiState 是 WhileSubscribed stateIn——
- * 断言前用 backgroundScope 订阅打开上游。
- */
+// AssistantDetailViewModel 契约单测（纯 JVM）：新建落库 / 二调幂等 / 镜像刷新 / 空模型回退。
 @OptIn(ExperimentalCoroutinesApi::class)
 class AssistantDetailViewModelTest {
 
@@ -66,7 +60,7 @@ class AssistantDetailViewModelTest {
         override suspend fun delete(id: String) { TODO() }
     }
 
-    /** 打开 WhileSubscribed 订阅（stateIn 无订阅者时 uiState.value 停在初值）。 */
+    // 打开 WhileSubscribed 订阅（stateIn 无订阅者时 uiState.value 停在初值）。
     private fun kotlinx.coroutines.test.TestScope.subscribe(vararg vms: AssistantDetailViewModel) = vms.forEach { vm ->
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.toList(mutableListOf()) }
     }

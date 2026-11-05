@@ -7,10 +7,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.feature.netcapture.component.NetworkLogDetailContent
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * 请求详情子页（原底部弹层已整件删除）：方法/URL/请求头/请求体/响应体四页签 + 顶栏右上角导出。
- * 只持 VM 注入与路由参数，内容全在 [NetworkLogDetailContent]。
- */
+// 请求详情子页：只持 VM 注入与路由参数，内容在 NetworkLogDetailContent
 @Composable
 fun NetworkLogDetailScreen(
     entryId: String,

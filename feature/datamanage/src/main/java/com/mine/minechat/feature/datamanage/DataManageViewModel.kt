@@ -24,8 +24,7 @@ class DataManageViewModel(
     private val _uiState = MutableStateFlow(DataManageUiState())
     val uiState: StateFlow<DataManageUiState> = _uiState.asStateFlow()
 
-    /** 仅 JVM 单测进场用：Progress/ImportPreview 等态只能经 SAF 门内方法（export/import 链）进入，
-     * 纯测试无法驱动，直置模式位以专测 dismissDialog 守卫。 */
+    // 仅 JVM 单测用：直置模式位，专测 dismissDialog 守卫。
     internal fun setModeForTest(mode: DataManageMode) {
         _uiState.update { it.copy(mode = mode) }
     }

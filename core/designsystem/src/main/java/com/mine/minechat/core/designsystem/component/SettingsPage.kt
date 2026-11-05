@@ -17,20 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.mine.minechat.core.designsystem.theme.Dimens
 
-/**
- * 设置页统一骨架：折叠顶栏 + 可滚动内容区。
- * 所有设置页（含子页）共用，避免每页重复 Scaffold + nestedScroll + verticalScroll 样板。
- * 由 app/feature/settings/component 上提而成，被 model / assistant / provider / settings 四个 feature 复用（两次法则）。
- *
- * 参数补充（2026-10-02 空态统一批）：
- * - [contentScrollable]：内容区是否套 verticalScroll（默认 true）。列表页传 false 后内容 Column
- *   高度有界，子项可 `fillMaxSize()`（空态双轴居中）或自持 LazyColumn（禁再套外层滚动，同向嵌套必崩）；
- *   折叠联动不受影响——nestedScroll 连接留在骨架上，子级滚动的位移照样冒泡上来收顶栏。
- *
- * 提示条（2026-10-26 全局单宿主化）：骨架**不再有 `snackbarHost` 槽**——提示条由 app 根层
- * `AppSnackbarRoot` 统一挂在导航容器之外（唯一宿主、顶部、系统 inset 自适应），页面只需
- * `rememberAppSnackbarState().show(...)` 发消息，挂槽一律不需要。
- */
+// 设置页统一骨架：折叠顶栏 + 可滚动内容区，所有设置页共用。
+// contentScrollable=false 时内容 Column 高度有界；提示条由 app 根层统一挂，页面只 show(...)
 @Composable
 fun SettingsPage(
     title: String,

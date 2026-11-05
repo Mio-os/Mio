@@ -19,12 +19,7 @@ import com.mine.minechat.core.designsystem.theme.color.utils.ColorUtils
 import java.util.ArrayList
 import java.util.LinkedHashMap
 
-/**
- * An image quantizer that divides the image's pixels into clusters by recursively cutting an RGB
- * cube, based on the weight of pixels in each area of the cube.
- *
- * The algorithm was described by Xiaolin Wu in Graphic Gems II, published in 1991.
- */
+// Wu 图像量化器：按各区域像素权重递归切分 RGB 立方体成簇（Xiaolin Wu, 1991）
 class QuantizerWu : Quantizer {
   private lateinit var weights: IntArray
   private lateinit var momentsR: IntArray
@@ -282,7 +277,7 @@ class QuantizerWu : Quantizer {
   }
 
   internal class MaximizeResult(
-    // < 0 if cut impossible
+    // < 0 表示无法切分
     var cutLocation: Int,
     var maximum: Double,
   )
@@ -300,9 +295,7 @@ class QuantizerWu : Quantizer {
   }
 
   companion object {
-    // A histogram of all the input colors is constructed. It has the shape of a cube. The cube
-    // would be too large if it contained all 16 million colors: historical best practice is to use
-    // 5 bits of the 8 in each channel, reducing the histogram to a volume of ~32,000.
+    // 直方图立方体每通道只取 5 位（共约 3.2 万格），避免 1600 万色全量过大
     private const val INDEX_BITS = 5
     private const val INDEX_COUNT = 33 // ((1 << INDEX_BITS) + 1)
     private const val TOTAL_SIZE = 35937 // INDEX_COUNT * INDEX_COUNT * INDEX_COUNT

@@ -8,17 +8,11 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * [SavedScrollRegistry] 单测：冷启动 seed / 只落盘「最后所在会话」/ 尾随去抖合并 / 切走取消在飞写 /
- * 空槽位不落盘 / 同值不重开窗。
- *
- * 能纯 JVM 测的前提 = 磁盘口以 **lambda 注入**（不碰 `android.content`，同 [LruMap] 单测先例）。
- * 去抖用**真实时钟**（注入 30ms）而非虚拟时钟：为这一个纯策略类引 `kotlinx-coroutines-test` 不划算，
- * 而这六条断言只判「写了 / 没写」，等待一律留 5 倍余量 ⇒ 无时序脆弱性。
- */
+// [SavedScrollRegistry] 单测：冷启动 seed、只落盘最后所在会话、尾随去抖、切走取消在飞写、空槽位不落盘、同值不重开窗。
+// 磁盘口以 lambda 注入，可纯 JVM 测试；去抖用真实时钟（30ms）。
 class SavedScrollRegistryTest {
 
-    /** 落盘流水（每方法新实例 ⇒ 天然隔离）。 */
+    // 落盘流水（每方法新实例，天然隔离）
     private val writes = mutableListOf<Pair<String, SavedScroll>>()
 
     private fun registry(

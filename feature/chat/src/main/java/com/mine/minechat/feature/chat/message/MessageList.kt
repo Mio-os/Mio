@@ -27,20 +27,8 @@ import com.mine.minechat.feature.chat.voice.TtsPlaybackPhase
 import com.mine.minechat.feature.chat.voice.TtsPlaybackState
 import kotlinx.coroutines.launch
 
-/**
- * 消息列表（2026-11-05 重构：无状态跟随，rikkahub 同构）。
- *
- * **滚动语义全貌**（不再有指令机器/跟随状态机/保底器/读位闸）：
- * - 跟随 = [isAtBottom]（无状态几何，见 [MessageListScrollEffects]）；
- * - 自动钉底 = 一个布局观察效应（在底部就钉）；
- * - 显式滚动（FAB/发送/定位）= 直接 `scrollToItem`；
- * - 展开收起/图片落地/流式增长/底栏增减 = 全部由同一个布局观察效应覆盖。
- *
- * 保留的产品语义：
- * - [savedScroll] 会话位置记忆（像素级 index+offset；贴底哨兵切回直接钉底）；
- * - [foldHeld] 完成折盒延后（D2：生成结束那拍用户还在展开态读 ⇒ 推迟折盒到收起为止）；
- * - [MessageListBody] 壳（公式测量器/读位通道下发 + FAB）。
- */
+// 消息列表（无状态跟随）：跟随 = isAtBottom 几何判定 + 一个布局观察效应自动钉底，显式滚动直接 scrollToItem。
+// 保留产品语义：savedScroll 会话位置记忆、foldHeld 完成折盒延后、MessageListBody 壳（读位通道下发 + FAB）。
 // 列表底部在输入框上方额外留白（最后一条消息停在输入框上方 32dp）
 internal val listBottomSpacingAboveInput = 32.dp
 
@@ -85,8 +73,7 @@ fun MessageList(
         )
     }
 
-    // 完成折盒延后（D2）：只在「生成刚结束、用户还在读」的窗口里生效；
-    // 读位一结束（收起卡）立即放行折叠。折盒范围不变，只是把那一刻推后。
+    // 完成折盒延后（D2）：生成刚结束且用户还在读时推迟折盒，读位一结束立即放行。
     var foldHeld by remember(messages.lastOrNull()?.id) { mutableStateOf(false) }
     LaunchedEffect(generating) {
         if (generating) foldHeld = false else foldHeld = readingState.isReading

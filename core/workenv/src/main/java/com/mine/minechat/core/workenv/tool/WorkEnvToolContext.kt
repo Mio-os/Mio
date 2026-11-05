@@ -18,13 +18,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import java.util.regex.PatternSyntaxException
 
-/**
- * 工作环境工具共享上下文（九件套唯一解析与收敛点）：
- * 运行时经 [resolveSessionRuntime] 读**本次生成所属会话**快照 → workenvId → 工作区 `files/` 根
- * （无会话才回退当前助手；零管线改动，照 KnowledgeTool 先例）。
- * 四段错误文本 = 方案 §3.4 契约：未选助手 / 助手不存在 / 未绑定 / 已删除；
- * [run] 把 WorkEnvFileException 等一切失败收敛为可读 `❌` 文本——**绝不向聊天链路抛异常**。
- */
+// 工作环境工具共享上下文（工具唯一解析与收敛点）：按本次会话快照解析 workenvId → 工作区根；
+// run 把一切失败收敛为可读 ❌ 文本，绝不向聊天链路抛异常。
 class WorkEnvToolContext(
     val engine: WorkEnvEngine,
     private val selection: ChatSelection,
@@ -32,10 +27,9 @@ class WorkEnvToolContext(
     private val sessionRepo: SessionRepository,
 ) {
 
-    /** 解析结果：Ok = 工作区文件根（meta.json 在根外，天然不可达，方案 D8）；Err = 现成可读错误。 */
+    // 解析结果：Ok = 工作区文件根；Err = 现成可读错误
     sealed interface Root {
-        /** [envId] 供 shell 工具执行与审批放行键消费（M2方案 §3.6），文件八件套不碰。
-         * [dir] = workspace 根（M7 恒 files/）；[external] = 外部根（未开启/不可用 = null）。 */
+        // envId 供 shell 工具与审批放行键消费；dir = workspace 根；external = 外部根（未开启 = null）
         data class Ok(
             val envId: String,
             val dir: File,
@@ -61,7 +55,7 @@ class WorkEnvToolContext(
         return Root.Ok(workenvId, roots.workspace, env.name, roots.external, roots.externalError)
     }
 
-    /** M7 双根路径解析：默认 workspace，`ext/...` 走外部；外部不可用 = 可读错误。 */
+    // 双根路径解析：默认 workspace，`ext/...` 走外部；外部不可用 = 可读错误
     fun resolvePath(root: Root.Ok, raw: String): RootResolver.Resolved {
         if (RootResolver.isExternal(raw) && root.external == null) {
             throw WorkEnvFileException(root.externalError ?: "未开启外部目录（工作区详情 → 配置 → 工作区拓展）")
@@ -69,10 +63,10 @@ class WorkEnvToolContext(
         return RootResolver.resolve(root.dir, root.external, raw)
     }
 
-    /** M6：读本区拓展配置（原生 shell 用；工作区不存在 = null）。 */
+    // 读本区拓展配置（原生 shell 用；工作区不存在 = null）
     suspend fun extension(envId: String): WorkEnvExtension? = engine.store.extensionFor(envId)
 
-    /** 失败态统一收敛。CancellationException 必须先重抛（catch 顺序契约对齐 ToolDispatcherImpl）。 */
+    // 失败态统一收敛。CancellationException 必须先重抛
     suspend fun run(block: suspend () -> ToolResultContent): ToolResultContent = try {
         block()
     } catch (e: CancellationException) {
@@ -92,11 +86,11 @@ class WorkEnvToolContext(
         fun ok(message: String) = ToolResultContent("✅ $message")
         fun plain(text: String) = ToolResultContent(text)
 
-        /** 取字符串参数（trim 后空串 = 缺省 null）。 */
+        // 取字符串参数（trim 后空串 = 缺省 null）
         fun str(arguments: JsonObject, key: String): String? =
             arguments[key]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
 
-        /** 取布尔参数（缺省 false）。 */
+        // 取布尔参数（缺省 false）
         fun bool(arguments: JsonObject, key: String): Boolean =
             arguments[key]?.jsonPrimitive?.booleanOrNull ?: false
 

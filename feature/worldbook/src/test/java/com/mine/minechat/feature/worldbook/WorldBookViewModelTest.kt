@@ -20,15 +20,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * [WorldBookViewModel] 契约单测（纯 JVM，仓库全 fake；StLorebookMapper/StLorebookWriter
- * 为真实现不 fake，导入走真实 JSON 字符串全链路）：
- * 新建空白名回落默认书名 + 导入非对象根兜底失败零写入 + 无书名回落「导入世界书」 +
- * 导出就绪回传「书名.json」/ 缺失书无回调。
- * 脚手架：Main 落 UnconfinedTestDispatcher（viewModelScope 即时执行）；
- * uiState 是 WhileSubscribed stateIn——断言前用 backgroundScope 订阅打开上游。
- * writePendingExport 依赖 SAF ContentResolver/Uri（Android 框架面），不在纯 JVM 覆盖。
- */
+// WorldBookViewModel 契约单测（纯 JVM，仓库全 fake；Mapper/Writer 用真实现走全链路）。
+// 覆盖：新建默认名 / 导入兜底失败零写入 / 无名回落 / 导出文件名回传。
 @OptIn(ExperimentalCoroutinesApi::class)
 class WorldBookViewModelTest {
 
@@ -42,7 +35,7 @@ class WorldBookViewModelTest {
         Dispatchers.resetMain()
     }
 
-    /** 真仓库语义对齐：upsert = 头表+明细整组原子替换，落库后全局头列表流自动刷新（列表流只含头）。 */
+    // 真仓库语义对齐：upsert 整组原子替换，落库后全局头列表流自动刷新。
     private class FakeWorldBookRepository : WorldBookRepository {
         val books = mutableMapOf<String, WorldBook>()
         override val globalWorldBooks = MutableStateFlow<List<WorldBook>>(emptyList())
@@ -61,7 +54,7 @@ class WorldBookViewModelTest {
         override suspend fun delete(id: String): Unit = TODO()
     }
 
-    /** 无书名、含单条目的真实 ST 独立 lorebook JSON（键面照 worldinfo.py norm_lorebook_entry）。 */
+    // 无书名、含单条目的真实 ST 独立 lorebook JSON 样例。
     private val stLorebookNoName = """
         {
           "entries": {
@@ -87,7 +80,7 @@ class WorldBookViewModelTest {
         }
     """.trimIndent()
 
-    /** 打开 WhileSubscribed 订阅（stateIn 无订阅者时 uiState.value 停在初值）。 */
+    // 打开 WhileSubscribed 订阅（无订阅者时 uiState.value 停在初值）。
     private fun kotlinx.coroutines.test.TestScope.subscribe(vararg vms: WorldBookViewModel) = vms.forEach { vm ->
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.toList(mutableListOf()) }
     }

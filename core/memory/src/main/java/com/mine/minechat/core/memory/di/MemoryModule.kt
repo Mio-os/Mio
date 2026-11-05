@@ -20,9 +20,7 @@ import com.mine.minechat.core.memory.store.MemoryRepositoryImpl
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 
-// 记忆模块装配（独立桶 memory.db + domain 两接口实现）。
-// destructive 有意为之：预览期口径，与 knowledge.db 同款（bump = 记忆清零，事前预告；v3 = 删 memory_scene）。
-// Consolidator / Scheduler 的依赖（流式 + 各仓库）全部经 Koin 类型解析——core:memory 只依赖 domain 接口。
+// 记忆模块装配（独立桶 memory.db + domain 两接口实现），destructive 清库为预览期有意口径。
 val memoryModule = module {
     single {
         Room.databaseBuilder(androidContext(), MemoryDatabase::class.java, "memory.db")

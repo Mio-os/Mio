@@ -20,14 +20,7 @@ import com.mine.minechat.core.model.WorkEnvStats
 import com.mine.minechat.feature.workenv.R
 import com.mine.minechat.feature.workenv.WorkEnvDetailUiState
 
-/**
- * 详情页无状态骨架（自 `WorkEnvDetailScreen` 拆出，守 Screen 200 行门）：套 [SettingsTabsPage]
- * （折叠顶栏 + 键盘 inset 由骨架统一消费），「配置 / 文件 / 设置」三页签分发拆
- * [WorkEnvDetailTabBody]，弹层挂载拆 [WorkEnvDetailOverlays]。
- * 「导入文件」入口 = 顶栏右上「+」（仅文件页签显示）；顶栏标题 = 实体名（改名实时跟随，
- * 300ms 防抖落库在 VM）；名称输入框住设置页签第一位。
- * 提示条走全局单宿主（app 根层 AppSnackbarRoot），本页不再挂槽。
- */
+// 详情页无状态骨架：SettingsTabsPage + 配置/文件/设置三页签分发 + 弹层挂载。
 @Composable
 internal fun WorkEnvDetailContent(
     uiState: WorkEnvDetailUiState,
@@ -49,7 +42,7 @@ internal fun WorkEnvDetailContent(
     onInstallConfirm: () -> Unit,
     extensionActions: WorkEnvExtensionActions = WorkEnvExtensionActions(),
 ) {
-    // 条目三点动作弹层的目标（页面内 UI 局部态：只在「文件页签点三点」与「弹层自身」之间流转）
+    // 条目三点动作弹层的目标（页面内局部态）
     var fileMenuFor by remember { mutableStateOf<WorkEnvFileEntry?>(null) }
     SettingsTabsPage(
         title = uiState.name.ifBlank { stringResource(R.string.workenv_detail_title) },
@@ -95,7 +88,7 @@ internal fun WorkEnvDetailContent(
     )
 }
 
-/** 顶栏右上「+」导入入口（仅文件页签显示）。 */
+// 顶栏右上「+」导入入口（仅文件页签显示）。
 @Composable
 private fun WorkEnvImportAction(visible: Boolean, onClick: () -> Unit) {
     if (visible) {
@@ -105,11 +98,11 @@ private fun WorkEnvImportAction(visible: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** 三页签分发：配置页签（容器状态 + 绑定）/ 文件页签（面包屑下钻 + 条目列表）/ 设置页签（名称 + 基本信息 + 能力档案 + 数据区）。 */
+// 三页签分发：配置 / 文件 / 设置。
 @Composable
 private fun WorkEnvDetailTabBody(
     uiState: WorkEnvDetailUiState,
-    /** 这一份内容对应的页签字号（动画期间离场副本拿旧值、进场副本拿新值）。 */
+    // 该内容对应的页签字号（动画期间离/进场副本各拿旧/新值）。
     tab: Int,
     tabModifier: Modifier,
     onEntryClick: (WorkEnvFileEntry) -> Unit,
@@ -148,7 +141,7 @@ private fun WorkEnvDetailTabBody(
     }
 }
 
-/** 页面弹层挂载：条目三点动作弹层（删除转确认）/ 文件预览 sheet / 两枚删除确认弹窗。 */
+// 页面弹层挂载：动作弹层 / 文件预览 / 删除确认 / 安装弹窗。
 @Composable
 private fun WorkEnvDetailOverlays(
     uiState: WorkEnvDetailUiState,
@@ -189,7 +182,7 @@ private fun WorkEnvDetailOverlays(
     }
 }
 
-/** 预览用的共享状态：两个页签预览只差 tab，条目/统计取同一份假数据。 */
+// 预览用的共享假数据状态。
 private fun previewUiState(tab: Int) = WorkEnvDetailUiState(
     envId = "env1",
     name = "测试区",

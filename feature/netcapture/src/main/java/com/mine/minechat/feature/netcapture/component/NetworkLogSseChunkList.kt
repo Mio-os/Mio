@@ -37,16 +37,13 @@ private val ChunkSideInset = 16.dp
 private val ChunkVertical = 6.dp
 private val ChunkLineSpacing = 2.dp
 
-/** 单块（chunk）行内最多显示几行载荷；完整内容点击进弹层。 */
+// 单块（chunk）行内最多显示几行载荷；完整内容点击进弹层
 private const val ChunkInlineMaxLines = 8
 
-/** 弹层里全文分段铺的块大小（与 JsonTree 全文弹层同口径）。 */
+// 弹层里全文分段铺的块大小
 private const val ChunkFullTextChars = 8_000
 
-/**
- * SSE 分块列表：每行 = 序号 + 事件名/字符数 + 载荷预览；点行进弹层看整块原文。
- * 用 LazyColumn 承载——一次回复的 chunk 数可达数千个，全量铺进 Column 就是白付布局成本。
- */
+// SSE 分块列表：每行 = 序号 + 事件名/字符数 + 载荷预览；点行进弹层看整块原文（LazyColumn 承载）
 @Composable
 internal fun SseChunkList(chunks: List<SseChunk>) {
     var opened by remember { mutableStateOf<SseChunk?>(null) }
@@ -68,7 +65,7 @@ internal fun SseChunkList(chunks: List<SseChunk>) {
     }
 }
 
-/** 单块行：载荷按 [ChunkInlineMaxLines] 行截断（完整内容点开）。 */
+// 单块行：载荷按 ChunkInlineMaxLines 行截断（完整内容点开）
 @Composable
 private fun SseChunkRow(chunk: SseChunk, onClick: () -> Unit) {
     Column(
@@ -103,14 +100,14 @@ private fun SseChunkRow(chunk: SseChunk, onClick: () -> Unit) {
     }
 }
 
-/** 行尾元信息：`event: message · 128 字符`（无事件名时只有字符数）。 */
+// 行尾元信息：`event: message · 128 字符`（无事件名时只有字符数）
 @Composable
 private fun chunkMeta(chunk: SseChunk): String {
     val size = stringResource(R.string.netcapture_chunk_size, chunk.rawChars)
     return chunk.event?.let { event -> stringResource(R.string.netcapture_chunk_event, event, size) } ?: size
 }
 
-/** 整块全文弹层（分段铺，防单块超长时整串进一个 Text）。 */
+// 整块全文弹层（分段铺，防单块超长时整串进一个 Text）
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChunkFullTextSheet(chunk: SseChunk, onDismiss: () -> Unit) {

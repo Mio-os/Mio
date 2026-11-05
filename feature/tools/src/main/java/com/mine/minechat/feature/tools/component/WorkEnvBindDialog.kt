@@ -17,11 +17,7 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.WorkEnv
 import com.mine.minechat.feature.tools.R
 
-/**
- * 助手绑定工作环境弹窗（本页私有，照 [KnowledgeBindDialog] 逐形复刻）：
- * 单选列表，首项「不绑定」= 解绑（envId ""）。选中即生效并关闭（ViewModel 即时 upsert）。
- * 候选行 = 公共 [EntityOptionRow]（首字头像 + 名称 + 行尾单选圆圈，统一绑定行）。
- */
+// 助手绑定工作环境弹窗：单选列表，首项「不绑定」= 解绑；选中即生效并关闭（ViewModel 即时 upsert）。
 @Composable
 internal fun WorkEnvBindDialog(
     workEnvs: List<WorkEnv>,

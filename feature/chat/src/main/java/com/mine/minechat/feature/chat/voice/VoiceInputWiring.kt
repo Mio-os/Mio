@@ -17,28 +17,8 @@ import com.mine.minechat.core.designsystem.component.AppSnackbarState
 import com.mine.minechat.core.designsystem.component.AppSnackbarType
 import kotlinx.coroutines.flow.StateFlow
 
-/**
- * 语音输入的 **UI 接线**：权限闸 + 长按起停 + 提示条。
- *
- * ## 权限是异步的，而录音要立即开始——这里定死了「不自动续录」
- *
- * 首次长按、未授权时只能弹系统对话框；等用户点「允许」时，**手指早就抬起来了**。
- * 若此时自动开录，会录到一个「用户已经在放下手机」的片段，且松手事件已经错过
- * ⇒ 录音永不停止（最坏的怪状态）。
- *
- * 故（用户拍板方案一）：**授权成功后不自动开录**，只提示「已授权，请再长按一次」。
- * 代价是一次多余的按压；换来的是状态机永远不进入悬挂态。
- *
- * ## 为什么用 `remember` 持有 pending 标志
- *
- * 权限回调可能在重组后到达（launcher 回调是独立入口）。用 Compose 状态而不是局部变量，
- * 才能让「刚授权过」这件事在回调里被正确读到一次并复位。
- *
- * ## 提示条走全局宿主
- *
- * 本页不新建 SnackbarHost：`AppSnackbarRoot` 在 app 根层唯一挂载（见 `rememberChatSnackbar`，
- * 规则见 `SettingsTabsPage` KDoc 的「全局单宿主化」）。
- */
+// 语音输入的 UI 接线：权限闸 + 长按起停 + 提示条。
+// 授权成功后不自动开录（手指可能已抬起），只提示再长按一次；提示条走全局宿主 AppSnackbarRoot。
 @Composable
 internal fun rememberVoiceInputWiring(
     controller: VoiceInputController,
@@ -92,11 +72,11 @@ internal fun rememberVoiceInputWiring(
     )
 }
 
-/** 一组接线，喂给 [com.mine.minechat.feature.chat.composer.ComposerBindings]。 */
+// 一组接线，喂给 ComposerBindings。
 internal data class VoiceInputWiring(
-    /** 输入状态（Recording 时胶囊显示波形/识别中态）。 */
+    // 输入状态（Recording 时胶囊显示波形/识别中态）。
     val state: StateFlow<VoiceInputState>,
-    /** 录音实时响度（0..1）——胶囊波形的驱动流。 */
+    // 录音实时响度（0..1）——胶囊波形的驱动流。
     val amplitude: StateFlow<Float>,
     val onLongPressStart: () -> Unit,
     val onLongPressEnd: () -> Unit,

@@ -35,21 +35,8 @@ private val CodeBodyPaddingVertical = 10.dp
 private val CodeFontSize = 12.sp
 private val CodeLineHeight = 16.sp
 
-/**
- * Markdown 代码块：
- * 代码内容按 language 做语法着色（python / html+xml / json / kotlin / javascript 五个内建语法，
- * 其余语言与超长内容退化为纯文本）；无标题栏语言标识、无角落复制按钮。
- * **长按整块 = 复制全文**，屏幕顶部浮出绿条「已复制」（宿主 = app 根层 `AppSnackbarRoot` 的唯一一处，
- * 全局单宿主化；本块只经 `rememberAppSnackbarState` 发条）。
- *
- * 翻面（双击 Y 轴翻转 → 背面复制钮）连同翻面落位（[com.mine.minechat.feature.chat.message.ListAnchor]
- * / ShiftContent 整链）一并退役：它是最后一个「内容上滚」例外——方向语义随十八拍统一为全顶锚后，
- * 翻面的高度砍半 + 落位补偿 = 乱窜家族最后的残留源；长按复制少一步、零动画、零滚动干预。
- * 外观走表面风格槽 codeBlock（玻璃 = 毛玻璃采样；否则纯色质感 = 混色 + 颗粒 + 发丝描边）。
- * @param language 语言标识（不展示，用于选语法着色；见 core:highlight）。
- * @param copyText 长按复制取用的全文（默认同 [code]）。工具弹层分段渲染时**只铺当前页**，
- *   但复制仍须拿到整段原文——这就是该参数的唯一用途（不改变既有调用方的语义）。
- */
+// Markdown 代码块：按 language 语法着色（未收录语言/超长内容退化为纯文本），长按整块 = 复制全文并浮出提示条。
+// copyText 供工具弹层分段渲染时复制整段原文；外观走表面风格槽 codeBlock。
 @Composable
 fun MarkdownCodeBlock(
     code: String,
@@ -87,7 +74,7 @@ fun MarkdownCodeBlock(
     }
 }
 
-/** 代码正文：等宽字体、横向滚动、不换行；按 language 做语法着色，未收录语言/超长内容退化为纯文本。 */
+// 代码正文：等宽字体、横向滚动、不换行；按 language 语法着色，未收录/超长退化为纯文本。
 @Composable
 private fun CodeBody(code: String, language: String) {
     val colors = MaterialTheme.codeHighlightColors

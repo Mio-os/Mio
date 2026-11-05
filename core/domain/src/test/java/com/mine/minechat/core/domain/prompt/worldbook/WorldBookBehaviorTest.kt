@@ -7,10 +7,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 阶段 D 行为测试：Kotlin 侧特有语义——偏差兜底（Python 会崩或行为不同的路径）、
- * 模型映射、阶段 F 改写钩子。golden 已覆盖的部分这里只做直白单元断言。
- */
+// 世界书行为测试：Kotlin 侧特有语义（偏差兜底、模型映射、改写钩子）的直白单元断言。
 class WorldBookBehaviorTest {
 
     private fun entry(

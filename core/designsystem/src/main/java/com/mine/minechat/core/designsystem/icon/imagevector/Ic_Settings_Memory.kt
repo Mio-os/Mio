@@ -7,9 +7,8 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.graphics.vector.group
 import com.mine.minechat.core.designsystem.theme.Dimens
 
-// 设置·记忆（书签描边，fill 风格；源 design/SVG/memory.svg = Material Symbols bookmark border，960 栅格）。
-// 源 viewBox y 轴 -960..0 ⇒ viewport 取 960、group 平移 +960 还原正坐标（同 Ic_Settings_Tools 手法）。
-// 语义 = 「把这段存下来留给以后」；设置功能配置、助手详情、聊天配置区三处消费同一枚。
+// 设置·记忆（书签，fill 风格；源 design/SVG/memory.svg，960 栅格）：
+// 语义 =「把这段存下来留给以后」，三处消费同一枚
 internal val Ic_Settings_Memory: ImageVector by lazy {
     ImageVector.Builder(
         name = "Ic_Settings_Memory",

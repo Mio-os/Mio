@@ -6,12 +6,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Test
 
-/**
- * 查询向量缓存判据单测（[QueryVectorCache]，性能债务 #9）。
- *
- * 为什么值一条测试：它的三条判据（TTL / 封顶 / 键）**写错都不报错**——只表现为「多打一次嵌入接口」或
- * 「拿到别的问句的向量」（后者是静默错检索，最难发现）。时钟注入，故不依赖真实等待。
- */
+// 查询向量缓存判据单测：TTL / 封顶 / 键三条判据写错都不报错，靠测试钉住；时钟注入不依赖真实等待。
 class QueryVectorCacheTest {
 
     private fun vector(vararg v: Float) = floatArrayOf(*v)

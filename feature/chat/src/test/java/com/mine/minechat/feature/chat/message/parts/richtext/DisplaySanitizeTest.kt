@@ -11,19 +11,11 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 显示端清洗验收：把「AI 原生输出 /
- * 正则替换产物」的各种形态逐个喂进 **真链路**（GFM → jsoup → [HtmlDisplaySanitizer]），断言
- * **文本守恒**（可见文本 ≥ 应可见文本一半）、**噪声不当正文**（CSS/JS 源码不显示）、
- * **不配平不作为**（未闭合 `title`/`style` 吞掉的正文必须保住）、**空白原样**（#39：清洗器
- * 不再碰 \n/空格/br——块界门票在渲染层结算，见 [VerbatimRenderSemanticsTest]）。
- *
- * flavour/parser 直接用**线上真件**（`MarkdownMath.kt` 的 internal `flavour`/`parser`，含段内 EOL→br
- * 覆写）——曾用裸 GFM，恰好看不见段内软换行这一格，才漏掉「空行被放大」。
- */
+// 显示端清洗验收：把 AI 原生输出/正则替换产物的各种形态喂进真链路（GFM → jsoup → [HtmlDisplaySanitizer]），
+// 断言文本守恒、CSS/JS 噪声不当正文、未闭合标签吞掉的正文保住、空白原样不碰。
 class DisplaySanitizeTest {
 
-    /** 线上渲染输入的真形态（严格镜像生产序）：换肤产物 → GFM → **字符串阶段摘 style** → jsoup → 清洗。 */
+    // 线上渲染输入的真形态（严格镜像生产序）：换肤产物 → GFM → 字符串阶段摘 style → jsoup → 清洗
     private fun run(content: String): Pair<Document, SanitizedDisplay> {
         val held = holdTrailingHalfTag(content)
         val html = HtmlGenerator(held, parser.buildMarkdownTreeFromString(held), flavour).generateHtml()

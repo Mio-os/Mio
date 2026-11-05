@@ -12,11 +12,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 请求体深度合并语义（三种 wire 格式共用）：
- * 嵌套对象递归合并、标量覆盖、**JsonNull 递归摘键**（修正的核心行为——
- * Gemini「默认」档的 `thinkingLevel: null` 必须整个不发，否则 proto-JSON 解析器 400）。
- */
+// deepMerge/withoutReservedKeys 单测：嵌套递归合并、标量覆盖、JsonNull 递归摘键、骨架键封口
 class MergeJsonTest {
 
     private fun obj(vararg pairs: Pair<String, JsonElement>) = JsonObject(pairs.toMap())
@@ -35,7 +31,7 @@ class MergeJsonTest {
             obj("generationConfig" to obj("thinkingConfig" to obj("thinkingLevel" to JsonNull))),
         )
         val gen = merged["generationConfig"]!!.jsonObject
-        // 空的 thinkingConfig 对象整体不落（无意义且 Gemini 对空对象行为未取证）
+        // 空的 thinkingConfig 对象整体不落
         assertFalse(gen.containsKey("thinkingConfig"))
         // 兄弟键不受影响
         assertEquals(0.7, gen["temperature"]!!.jsonPrimitive.content.toDouble(), 1e-9)
@@ -105,7 +101,7 @@ class MergeJsonTest {
         assertFalse(merged.containsKey("b"))
     }
 
-    // ---- 保留键封口：extraBody 来自用户自由书写的思考模板，不得改写请求骨架 ----
+    // ---- 保留键封口 ----
 
     @Test
     fun `封口剥掉顶层请求骨架键`() {

@@ -17,7 +17,7 @@ package com.mine.minechat.core.designsystem.theme.color.dynamiccolor
 
 import com.mine.minechat.core.designsystem.theme.color.dynamiccolor.ColorSpec.SpecVersion
 
-/** A utility class to get the correct color spec for a given spec version. */
+// 按规范版本取对应 ColorSpec 实例的工具
 object ColorSpecs {
   private val SPEC_2021: ColorSpec = ColorSpec2021()
   private val SPEC_2025: ColorSpec = ColorSpec2025()

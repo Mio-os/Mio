@@ -6,20 +6,11 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 新旧实现**逐项对拍**：O(n) 重写的语义保真证据。
- *
- * [legacyFlatten] / [legacyVersions] 是整改前 `MessageRepositoryImpl` 内的旧算法**逐字副本**，
- * 只作 oracle 只读使用、**永不修改**（要改先问：是不是新实现错了？）。
- * 旧的 O(n²) 写法虽然慢，但它是被线上数据验证过的语义基准 —— 200 组随机构造树逐项相等，
- * 比任何手写用例都更能证明「只提速、不改语义」。
- *
- * 随机树刻意注入：多版本组（swipe / 编辑）、组内零条或两条 isSelected、孤儿父、成环、
- * createdAt 小范围重复（高平局率）、行序打乱（**调用方不保证 SQL 顺序**）。
- */
+// 新旧实现逐项对拍：legacyFlatten/legacyVersions 是旧算法逐字副本（只读 oracle，永不修改），
+// 200 组随机构造树（含多版本、孤儿父、成环、时间戳平局、行序打乱）逐项相等
 class TimelineOracleTest {
 
-    /** 旧实现副本（整改前版本，O(n²)：每轮两次 `rows.filter{}` 全表扫）。 */
+    // 旧实现副本（O(n²)：每轮两次 rows.filter{} 全表扫）
     private fun legacyFlatten(rows: List<MessageEntity>): List<MessageEntity> {
         if (rows.isEmpty()) return emptyList()
         val byId = rows.associateBy { it.id }
@@ -35,13 +26,13 @@ class TimelineOracleTest {
             val group = rows.filter { (it.swipeGroupId ?: it.id) == groupId }
             val rep = group.firstOrNull { it.isSelected } ?: group.minByOrNull { it.versionIndex } ?: current
             result.add(rep)
-            // 孩子挂在「当前选中版本行」上（ChatGPT 式分叉）；swipe 多版本由上面 group 解析，多孩子取最早
+            // 孩子挂当前选中版本行上；swipe 多版本由上面 group 解析，多孩子取最早
             current = rows.filter { it.parentId == rep.id }.minByOrNull { it.createdAt }
         }
         return result
     }
 
-    /** 旧实现副本：版本图（每 id → 全组有序 id）。 */
+    // 旧实现副本：版本图（每 id → 全组有序 id）
     private fun legacyVersions(rows: List<MessageEntity>): Map<String, List<String>> =
         rows.groupBy { it.swipeGroupId ?: it.id }
             .mapValues { (_, group) -> group.sortedBy { it.versionIndex }.map { it.id } }
@@ -49,7 +40,7 @@ class TimelineOracleTest {
             .flatMap { (_, ids) -> ids.map { it to ids } }
             .toMap()
 
-    /** 随机构造一棵（多半是坏的）消息树：行序打乱、时间戳小范围重复、含孤儿父与环。 */
+    // 随机构造一棵（多半是坏的）消息树：行序打乱、时间戳小范围重复、含孤儿父与环
     private fun randomRows(rnd: Random, maxNodes: Int = 12): List<MessageEntity> {
         val n = rnd.nextInt(1, maxNodes + 1)
         val allIds = (0 until n).map { "n$it" }

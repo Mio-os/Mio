@@ -6,10 +6,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 
-/**
- * [LogFileTrimmer] 对拍台：纯 JVM（只碰 java.io），覆盖裁剪语义与三条边界——
- * 行数记账（含末行无换行）、多字节字符边界、文件不足 [keepLines] 行时原样不动。
- */
+// [LogFileTrimmer] 对拍台：覆盖裁剪语义与边界（行数记账、多字节字符边界、不足行数不动）
 class LogFileTrimmerTest {
 
     @TempDir
@@ -92,7 +89,7 @@ class LogFileTrimmerTest {
     @Test
     fun `跨多个扫描块的超长文件仍只留末尾若干行`() {
         val file = File(dir, "f.log")
-        // 每行 ~300 字节 × 1000 行 ≈ 300KB，远超 64KB 的扫描块
+        // 每行 ~300 字节 × 1000 行 ≈ 300KB，远超 64KB 扫描块
         val lines = (1..1000).map { "log-$it-" + "y".repeat(280) }
         writeLines(file, lines)
 
@@ -103,7 +100,7 @@ class LogFileTrimmerTest {
     @Test
     fun `切点落在多字节字符之间时不会劈开字符`() {
         val file = File(dir, "g.log")
-        // 汉字在 UTF-8 里 3 字节；凑足跨块体量，让切点有极大概率落在某个汉字的字节序列内部
+        // 汉字 UTF-8 3 字节；凑足跨块体量让切点落在汉字字节序列内部
         val lines = (1..800).map { "第 $it 行：日志正文" + "汉".repeat(60) }
         writeLines(file, lines)
 
@@ -147,12 +144,12 @@ class LogFileTrimmerTest {
         val lines = (1..400).map { "round-$it-" + "z".repeat(160) }
         writeLines(file, lines)
 
-        // 连裁三次：每次都从「当前内容」再取末尾，验证重写不会累积错位（临时文件残留 / 偏移算错）
+        // 连裁三次：每次从「当前内容」再取末尾，验证重写不累积错位
         assertEquals(30, LogFileTrimmer.trimTail(file, 30))
         assertEquals(30, LogFileTrimmer.trimTail(file, 30))
         assertEquals(10, LogFileTrimmer.trimTail(file, 10))
         assertEquals(expectText(lines.takeLast(10)), file.readText())
-        // 临时文件必须已被改名覆盖掉，不留残渣
+        // 临时文件必须已被改名覆盖，不留残渣
         assertTrue(dir.listFiles()?.none { it.name.endsWith(".trim") } ?: true, "残留了 .trim 临时文件")
     }
 }

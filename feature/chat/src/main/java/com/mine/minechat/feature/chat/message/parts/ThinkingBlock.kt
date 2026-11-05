@@ -45,13 +45,8 @@ private val ThinkingCardShape = RoundedCornerShape(16.dp)
 private val ThinkingHorizontalPadding = 12.dp
 private val ThinkingVerticalPadding = 4.dp
 
-/**
- * 思考链时间线卡片：左竖线 + 逐步图标 + 逐步可折叠内容。
- * 思考 / 工具步骤混排按原序渲染；步骤 > [ChainCollapsedVisibleCount] 时顶部出现「再显示 N 步 / 收起」折叠控制。
- * 显隐动画：隐藏步骤段与步骤正文各自 `AnimatedVisibility(expandVertically/shrinkVertically)`
- * 承载——**尺寸与内容生命周期回到同一条时间线**，两方向都由裁剪驱动（收起 = 容器先关、文字被容器挡掉、
- * 关完才不渲染）；此前「整卡 `animateContentSize` + 内容裸 `if`」的组合只在展开方向碰巧成立（内容恰好在场）。
- */
+// 思考链时间线卡片：左竖线 + 逐步图标 + 逐步可折叠内容；步骤超限折叠数时顶部出现折叠控制，
+// 隐藏步骤段与步骤正文各自由显隐动画承载。
 @Composable
 fun ThinkingBlock(
     steps: List<ChatMessagePart>,
@@ -60,11 +55,9 @@ fun ThinkingBlock(
     hazeState: HazeState? = null,
     autoCollapse: Boolean = true,
 ) {
-    // 列表读位通道（十七拍·展开即脱跟）：列表内 = MessageListBody provide 的 ListAnchor；
-    // 弹窗/Preview = null 空转（弹窗窗滚动与列表无涉）
+    // 列表读位通道（弹窗/Preview 下为 null 空转）
     val listAnchor = LocalListAnchor.current
-    // r2「图收进工具行」：先配对（图配给紧随其前的工具行、渲染进其详情面板），折叠窗口按**渲染步**计——
-    // 图不渲染时间线行 ⇒ 不占步数，「再显示 N 步」的 N 与可见行严格一致
+    // 图先配对给紧随其前的工具行、渲染进其详情面板；图不渲染时间线行，不占折叠步数
     val chain = pairToolImages(steps)
     val canCollapse = chain.size > ChainCollapsedVisibleCount
     // autoCollapse=true → 思考完毕自动折叠（默认）；false → 默认展开，由用户手动折叠
@@ -92,8 +85,6 @@ fun ThinkingBlock(
                     expanded = expanded,
                     hiddenCount = chain.size - ChainCollapsedVisibleCount,
                     onToggle = {
-                        // 二十一拍：读位由 rememberReadingToken 按 expanded 电平自动成对上报，
-                        // 不再下发一次性定时器（旧 UserReading 只停观察器①②，意图④仍照拽）。
                         userToggled = true
                         expanded = !expanded
                     },
@@ -101,9 +92,7 @@ fun ThinkingBlock(
             }
             Box {
                 Column {
-                    // 隐藏步骤单独一段显隐动画（六拍换 RevealBox：内容满尺寸测一次、
-                    // 容器高度插值 + 裁剪揭示——AnimatedVisibility 的逐帧变约束重测是卡顿源；观感不变：
-                    // 展开被容器一寸寸露出、收起被挡掉、关完才不渲染）
+                    // 隐藏步骤单独一段显隐动画（RevealBox：满尺寸测一次 + 高度插值 + 裁剪揭示）
                     if (canCollapse) {
                         RevealBox(visible = expanded) {
                             Column {
@@ -122,7 +111,7 @@ fun ThinkingBlock(
     }
 }
 
-/** 步骤分派：思考 → [ReasoningStep]、工具 → [ToolStep]（带其回显图）、无主图防御 → 独立 [ImageAttachment]（r2）。 */
+// 步骤分派：思考 → ReasoningStep、工具 → ToolStep（带其回显图）、无主图防御 → 独立 ImageAttachment。
 @Composable
 private fun StepItem(step: ChainStep) {
     when (step) {
@@ -132,14 +121,14 @@ private fun StepItem(step: ChainStep) {
     }
 }
 
-/** 渲染步在时间线里的稳定 key：思考用 createdAt、工器具名+入参、图用 url——避免折叠窗口（takeLast）滑动时 remember 状态按位置错位。 */
+// 渲染步在时间线里的稳定 key：思考用 createdAt、工器具名+入参、图用 url——避免折叠窗口滑动时 remember 状态错位。
 private fun ChainStep.stepKey(): String = when (this) {
     is ChainStep.Think -> "thinking_${part.createdAt}"
     is ChainStep.Tool -> "tool_${part.name}_${part.arguments.hashCode()}"
     is ChainStep.StandaloneImage -> "image_${part.url}"
 }
 
-/** 折叠控制行「收起 / 再显示 N 步」，左图标与步骤图标槽对齐。 */
+// 折叠控制行「收起 / 再显示 N 步」，左图标与步骤图标槽对齐。
 @Composable
 private fun ChainCollapseControl(expanded: Boolean, hiddenCount: Int, onToggle: () -> Unit) {
     Row(

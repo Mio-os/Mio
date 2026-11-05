@@ -4,26 +4,11 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.floor
 
-/**
- * moment().format() 移植 —— ST 依赖的 moment 2.x en locale（方案 §4.2/D7=B/D8=A）。
- *
- * 逐字节对照 moment.js：
- * - formattingTokens / localFormattingTokens 正则**原样**（:440-460）；
- * - expandFormat 6 轮迭代 + longDateFormat 大写派生缓存（:495-530）；
- * - makeFormatFunction：逐 token 查表，未注册 token → removeFormattingTokens（[] 剥壳 / \ 剥除），
- *   **匹配但未实现**的 token（Mo/do/w/W/Q/N/e/E/k/z/gg/GG/hmm…）原样输出 —— 与 moment 对未注册
- *   token 的自身行为同构（文档化子集偏差，D8 消费面 = ST 时间宏 + {{datetimeformat}}）；
- * - zeroFill（:463-475）、en locale 数组/longDateFormat/ordinal/meridiem（:3140-3260）逐字节；
- * - X = floor(valueOf()/1000)、x = valueOf() = **原始真 epoch**（[MomentTime.epochMillis]）；
- *   Z/ZZ = sign + zeroFill(~~(off/60),2) + sep + zeroFill(~~off%60,2)（off 先取非负，:2062-2070）；
- * - 空格式 → defaultFormat 'YYYY-MM-DDTHH:mm:ssZ'（本地 moment 路径；defaultFormatUtc 仅在
- *   isUtc 且空格式时可达 —— 固定偏移路径恒用 'LT'，不可达，不移植）。
- *
- * 显示字段一律读 [MomentTime.display]（本地 = 系统时区瞬间；固定偏移 = 平移瞬间挂 UTC）。
- */
+// moment().format() 移植（moment 2.x en locale，正则/locale 数据逐字节对照）。
+// 逐 token 查表渲染，未实现 token 原样输出；显示字段读 MomentTime.display。
 internal object MomentFormat {
 
-    /** ST format(inputString)：空 → defaultFormat；expandFormat → 逐 token 拼接。 */
+    // ST format：空格式 → defaultFormat；expandFormat 后逐 token 拼接。
     fun format(m: MomentTime, inputPattern: String): String {
         val pattern = if (inputPattern.isEmpty()) DEFAULT_FORMAT else inputPattern
         val expanded = expandFormat(pattern)
@@ -36,7 +21,7 @@ internal object MomentFormat {
         return sb.toString()
     }
 
-    // ---- en locale 数据（moment.js :3140-3260 逐字节）----
+    // en locale 数据（moment.js 逐字节）。
 
     private val MONTHS = listOf(
         "January", "February", "March", "April", "May", "June",
@@ -60,7 +45,7 @@ internal object MomentFormat {
         "LLLL" to "dddd, MMMM D, YYYY h:mm A",
     )
 
-    /** ST locale.longDateFormat 的派生缓存（小写 l 系 → 大写形剥 M/D 派生）。 */
+    // longDateFormat 派生缓存（小写 l 系 → 大写形剥 M/D 派生）。
     private val longDateFormatCache = ConcurrentHashMap<String, String>()
 
     private fun longDateFormat(key: String): String? {
@@ -79,7 +64,7 @@ internal object MomentFormat {
         return derived
     }
 
-    // ---- 正则（moment.js :440-460 逐字节）----
+    // 正则（moment.js 逐字节）。
 
     private val FORMATTING_TOKENS = Regex(
         "(\\[[^\\[]*\\])|(\\\\)?([Hh]mm(ss)?|Mo|MM?M?M?|Do|DDDo|DD?D?D?|ddd?d?|do?|w[o|w]?|" +
@@ -90,7 +75,7 @@ internal object MomentFormat {
 
     private const val DEFAULT_FORMAT = "YYYY-MM-DDTHH:mm:ssZ"
 
-    /** ST expandFormat（:495-510）：至多 6 轮局部格式替换。 */
+    // ST expandFormat：至多 6 轮局部格式替换。
     private fun expandFormat(format: String): String {
         var result = format
         var i = 5
@@ -101,7 +86,7 @@ internal object MomentFormat {
         return result
     }
 
-    /** ST removeFormattingTokens（:477-486）：`[` 后随任意字符 → 剥首尾方括号；否则剥除全部反斜杠。 */
+    // ST removeFormattingTokens：`[` 后随字符 → 剥首尾方括号；否则剥除全部反斜杠。
     private fun removeFormattingTokens(input: String): String {
         if (BRACKET_START.containsMatchIn(input)) return BRACKET_EDGES.replace(input, "")
         return input.replace("\\", "")
@@ -110,7 +95,7 @@ internal object MomentFormat {
     private val BRACKET_START = Regex("\\[[\\s\\S]")
     private val BRACKET_EDGES = Regex("^\\[|\\]$")
 
-    // ---- token 渲染（子集见文件头；null = 未实现 → 原样输出）----
+    // token 渲染（null = 未实现 → 原样输出）。
 
     private fun renderToken(m: MomentTime, token: String): String? {
         val d = m.display
@@ -122,9 +107,7 @@ internal object MomentFormat {
         val h12v = if (h12 == 0) 12 else h12
         val dow = d.dayOfWeek.value % 7 // java MON=1..SUN=7 → JS day() SUN=0..SAT=6
         return when (token) {
-            // 单字 'Y' = moment.js:869 注册 token(经 '.' 通配捕获 + formatTokenFunctions 查表命中,
-            // 不在正则显式 alternative——活体 ST + node moment 2.30.1 双实证 %Y→四位年):
-            // y<=9999 → zeroFill(y,4);否则 '+'+y
+            // 单字 'Y'（moment '.' 通配注册）：y<=9999 → zeroFill(y,4)；否则 '+'+y
             "Y" -> if (d.year <= 9999) zeroFill(d.year.toLong(), 4) else "+" + d.year
             "YYYY" -> zeroFill(d.year.toLong(), 4)
             "YY" -> zeroFill((d.year % 100).toLong(), 2)
@@ -166,7 +149,7 @@ internal object MomentFormat {
         }
     }
 
-    /** ST zeroFill（:463-475）：符号 + 补零 + 绝对值。 */
+    // ST zeroFill：符号 + 补零 + 绝对值。
     private fun zeroFill(number: Long, targetLength: Int): String {
         val absNumber = abs(number).toString()
         val zerosToFill = maxOf(0, targetLength - absNumber.length)
@@ -174,7 +157,7 @@ internal object MomentFormat {
         return sign + "0".repeat(zerosToFill) + absNumber
     }
 
-    /** ST en locale ordinal（:3232-3240）：%100/10==1 → th；%10 → st/nd/rd；余 th。 */
+    // ST en locale ordinal：%100/10==1 → th；%10 → st/nd/rd；余 th。
     private fun ordinal(number: Long): String {
         val b = number % 10
         val output = if ((number % 100) / 10 == 1L) "th" else when (b) {
@@ -186,7 +169,7 @@ internal object MomentFormat {
         return "$number$output"
     }
 
-    /** ST localeMeridiem（:860-870）：hour>11 → PM/pm，否则 AM/am。 */
+    // ST localeMeridiem：hour>11 → PM/pm，否则 AM/am。
     private fun meridiem(hour: Int, isLower: Boolean): String = when {
         hour > 11 && isLower -> "pm"
         hour > 11 -> "PM"
@@ -194,7 +177,7 @@ internal object MomentFormat {
         else -> "AM"
     }
 
-    /** ST offset('Z',':') / offset('ZZ','')（:2062-2070）：负偏移先取反再拆时/分。 */
+    // ST offset('Z',':') / offset('ZZ','')：负偏移先取反再拆时/分。
     private fun offsetString(m: MomentTime, separator: String): String {
         var offset = m.offsetMinutes
         var sign = "+"

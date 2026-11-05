@@ -9,16 +9,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 
-/**
- * `List<PromptMessage>` → **稳定 JSON 文本**（prompt 快照的唯一编码器）。
- *
- * 为什么不用 `@Serializable`：`PromptMessage` 里带协议专有块（Claude 的 thinking+signature 等），
- * 直接序列化会把「某一家协议的内部形状」写死进日志格式；而日志要跨协议、跨版本读。
- * 这里只抽**与协议无关的语义列**（角色 / 文本 / 图片数 / 工具调用 / 调用 id / 块序），
- * 逐字段显式写明 ⇒ 编码稳定、可 diff、可跨版本。
- *
- * **稳定性是契约**：同一批消息必须逐字节编出同一串（M0 重放等价的判据）。
- */
+// prompt 快照唯一编码器：List<PromptMessage> → 稳定 JSON 文本（同一批消息逐字节一致，重放判据）。
 object PromptCodec {
 
     fun encode(messages: List<PromptMessage>): String =

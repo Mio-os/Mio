@@ -10,11 +10,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * StRegexMapper 行为测试：regex_scripts 数组多脚本 / 单脚本对象两种文件形态，
- * 字段归一对齐 regex_engine.py norm（runOnEdit 缺省 false、substituteRegex 数字兼容、
- * placement 未知值丢弃）。
- */
+// StRegexMapper 行为测试：单脚本对象与 regex_scripts 数组两种形态的字段归一（对齐 ST norm 缺省）。
 class StRegexMapperTest {
 
     private fun stJson(text: String) = Json.parseToJsonElement(text.trimIndent())

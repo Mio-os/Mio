@@ -21,17 +21,7 @@ import com.mine.minechat.feature.settings.component.VisualThemeGroup
 import com.mine.minechat.feature.settings.component.fontWeightLabelRes
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * 偏好·外观子页：主题 / 字体 / 动效 三个分区。
- * 主题 = 动态颜色（自动取色，接真实状态）+ 自定义主题；
- * 动效 = 头像涌动（接流式消息头像形状）+ 过渡动画（接输入区胶囊描边动效）+ 毛玻璃效果（全局一闸，接 chat 的 Haze）
- * + 侧边栏模式（覆盖/挤压二选一滑动胶囊，接 chat 抽屉变换）；
- * 字体 = 字体家族（右侧值胶囊显示当前选中组名）+ 字体大小（值胶囊显示字号、滚轮选）+ 字体粗细（值胶囊显示中文叫法）。
- * ⚠ 字体分区整组仅落盘、未接线到消息渲染（接线前调节无效果）。
- *
- * ④ A批拆包：三个分区气泡 + 值胶囊等实现件挪 `component/PreferenceVisualGroups.kt`
- * （提取后本文件撞 300 有效行文件闸），本页只留 Screen 接线、字号/字重滚轮弹窗与骨架分发。
- */
+// 偏好·外观子页：主题 / 字体 / 动效 三个分区（分区气泡在 component/PreferenceVisualGroups.kt）
 @Composable
 fun PreferenceVisualScreen(
     viewModel: SettingsViewModel = koinViewModel(),
@@ -93,7 +83,7 @@ fun PreferenceVisualScreen(
     }
 }
 
-/** 页面主体：只留骨架分发，主题/字体/特效三个分区气泡在 `component/PreferenceVisualGroups.kt`。 */
+// 页面主体：骨架分发，三个分区气泡在 component/PreferenceVisualGroups.kt
 @Composable
 private fun PreferenceVisualScreenContent(
     dynamicColor: Boolean,

@@ -35,34 +35,26 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * 请求详情子页里概览 / 请求头+响应头 / 请求体三页的内容与行级排版子件（**响应体页在
- * NetworkLogResponseTab.kt**），由 NetworkLogDetailContent 的页签分发按页渲染。
- *
- * 三页各自滚动、底部留 `segmentTabClearance` 避让悬浮页签条（原弹层形态已删除）。
- */
+// 请求详情子页：概览 / 请求头+响应头 / 请求体三页的内容子件（响应体页在 NetworkLogResponseTab.kt）
 
 // ── 页签内容私有尺寸 ──
 private val SheetContentSideInset = 16.dp
 private val SheetContentTopInset = 0.dp
 
-/** 分区卡之间的呼吸：与设置页分区节奏同档。 */
+// 分区卡之间的呼吸间距
 private val SheetSectionSpacing = Dimens.spacingL
 
-/** 头部条目缩进（「请求头 / 响应头」卡内每条前面空几格，key 与 value 左缘对齐）。 */
+// 头部条目缩进（key 与 value 左缘对齐）
 private val SheetHeaderItemIndent = Dimens.spacingM
 private val SheetHeaderItemVertical = 2.dp
 
-/** 请求体提示条（截断 / 原文超限）与正文之间的间距。 */
+// 请求体提示条与正文之间的间距
 private val BodyNoticeSpacing = 8.dp
 
-/** 解析失败时原文最多铺多少字符（超长只铺头部并提示导出——拒「百万字符进一个 Text」）。 */
+// 解析失败时原文最多铺多少字符（超长只铺头部并提示导出）
 private const val RawBodyDisplayMaxChars = 200_000
 
-/**
- * 概览：时间 / URL / 方法 / 状态码 / 耗时 / 错误——**一区一卡**（小标题 + surfaceBright 圆角卡），
- * 卡内就是该字段的值（可选中复制，等宽字体）。
- */
+// 概览：时间 / URL / 方法 / 状态码 / 耗时 / 错误——一区一卡（小标题 + 圆角卡内一行值）
 @Composable
 internal fun OverviewContent(entry: NetworkLogEntry) {
     val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.getDefault()) }
@@ -93,7 +85,7 @@ internal fun OverviewContent(entry: NetworkLogEntry) {
     }
 }
 
-/** 概览一区：分区标题 + 卡内一行值。 */
+// 概览一区：分区标题 + 卡内一行值
 @Composable
 private fun OverviewSection(title: String, value: String) {
     SheetDetailSection(title = title) {
@@ -105,10 +97,7 @@ private fun OverviewSection(title: String, value: String) {
     }
 }
 
-/**
- * 请求头 / 响应头两分区（各一张卡，条目在卡内缩进、key 与 value 左缘对齐）；
- * 敏感头已在采集端打码；两侧都空时显示占位提示。
- */
+// 请求头 / 响应头两分区（各一张卡，条目缩进对齐）；敏感头已在采集端打码；两侧都空时占位提示
 @Composable
 internal fun HeadersContent(requestHeaders: Map<String, String>, responseHeaders: Map<String, String>) {
     val hasRequest = requestHeaders.isNotEmpty()
@@ -144,18 +133,14 @@ internal fun HeadersContent(requestHeaders: Map<String, String>, responseHeaders
     }
 }
 
-/**
- * 请求体：后台解析（`Dispatchers.Default`，1M 字符实测几十毫秒）→ JSON 分页树（默认展开前两层）；
- * 解析失败 / 采集端已截断 → 等宽纯文本（原文超 [RawBodyDisplayMaxChars] 只铺头部并提示导出）。
- * 截断条目在树/原文上方挂一条明示——此前「树突然变原文」没有任何解释。
- */
+// 请求体：后台解析 → JSON 分页树（默认展开前两层）；解析失败/已截断 → 等宽纯文本（超长只铺头部）
 @Composable
 internal fun BodyContent(body: String?, emptyHint: String, truncated: Boolean = false) {
     if (body.isNullOrBlank()) {
         SheetEmptyHint(hint = emptyHint)
         return
     }
-    // 解析放后台：冷组合不再在主线程同步付「1M 字符 parse」，且解析期先给占位
+    // 解析放后台：主线程不同步付大 parse，解析期先给占位
     val parsed by produceState<Result<JsonElement>?>(null, body) {
         value = withContext(Dispatchers.Default) { runCatching { Json.parseToJsonElement(body) } }
     }
@@ -200,7 +185,7 @@ internal fun BodyContent(body: String?, emptyHint: String, truncated: Boolean = 
     }
 }
 
-/** 解析失败（或已截断）时的原文兜底：超长只铺头部，避免百万字符进一个 Text。 */
+// 解析失败（或已截断）时的原文兜底：超长只铺头部并提示
 @Composable
 private fun RawBodyText(body: String) {
     val shown = body.take(RawBodyDisplayMaxChars)
@@ -215,7 +200,7 @@ private fun RawBodyText(body: String) {
     }
 }
 
-/** 弹层空态：居中一句 outline 色提示。 */
+// 空态：居中一句 outline 色提示
 @Composable
 internal fun SheetEmptyHint(hint: String) {
     Box(
@@ -232,7 +217,7 @@ internal fun SheetEmptyHint(hint: String) {
     }
 }
 
-/** 头部一条：缩进的 primary 色 key + 等宽 value（两条左缘同一条线，值不额外缩进）。 */
+// 头部一条：缩进的 primary 色 key + 等宽 value（左缘对齐）
 @Composable
 private fun HeaderItem(key: String, value: String) {
     Column(

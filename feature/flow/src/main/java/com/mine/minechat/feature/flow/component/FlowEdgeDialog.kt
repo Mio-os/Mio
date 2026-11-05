@@ -25,10 +25,7 @@ import com.mine.minechat.core.model.FlowEdge
 import com.mine.minechat.core.model.FlowNode
 import com.mine.minechat.feature.flow.R
 
-/**
- * 连线编辑弹窗：起点（START + 节点，终点伪节点不可作出点）/ 终点（节点 + 「最终输出」）双选，
- * 路由标签仅普通边可填——连到最终输出的边恒为无标签终局边（验证器同规则）。
- */
+// 连线编辑弹窗：起点/终点双选 + 路由标签（连到最终输出的终局边无标签）。
 @Composable
 fun FlowEdgeDialog(
     initial: FlowEdge?,

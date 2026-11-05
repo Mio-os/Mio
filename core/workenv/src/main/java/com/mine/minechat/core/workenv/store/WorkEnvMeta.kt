@@ -8,14 +8,8 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
-/**
- * 工作区元数据（`envs/<id>/meta.json`，文件系统即真相的唯一「库」，方案 D4）。
- * 未知字段容忍（ignoreUnknownKeys）——将来加字段旧版 APK 也能读。
- *
- * **M4（2026-10-29 用户裁定）**：容器归工作区——不再有 `rootfsId` 绑定字段（M3 的
- * `rootfsId` 已删；旧 meta 里的该键被 ignoreUnknownKeys 静默忽略）。
- * 容器本体 = 同目录下的 `rootfs/`，装没装由 [com.mine.minechat.core.workenv.linuxenv.RootfsDoctor] 判。
- */
+// 工作区元数据（envs/<id>/meta.json，文件系统即真相的唯一「库」）。
+// 未知字段容忍（旧 meta 的 rootfsId 静默忽略）；容器本体 = 同目录 rootfs/，装没装由 RootfsDoctor 判。
 @Serializable
 data class WorkEnvMeta(
     val formatVersion: Int = 1,
@@ -23,16 +17,16 @@ data class WorkEnvMeta(
     val name: String,
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
-    /** M6 工作区拓展：全文件访问开关（真实授权另查系统）。 */
+    // 工作区拓展：全文件访问开关（真实授权另查系统）
     val extGlobal: Boolean = false,
-    /** M6：原生 Android shell（危险模式；仅全局、无子集时有效）。 */
+    // 原生 Android shell（危险模式；仅全局、无子集时有效）
     val extNativeShell: Boolean = false,
-    /** M6：SAF 目录授权 URI（`content://...`）。 */
+    // SAF 目录授权 URI（content://...）
     val extTreeUri: String = "",
-    /** M6：子集真实路径；空 = 不限定。 */
+    // 子集真实路径；空 = 不限定
     val extPath: String = "",
 ) {
-    /** 领域视图。 */
+    // 领域视图
     val extension: WorkEnvExtension
         get() = WorkEnvExtension(
             global = extGlobal,
@@ -42,7 +36,7 @@ data class WorkEnvMeta(
         )
 }
 
-/** meta.json 读写：损坏 = null 不抛（列表跳过、详情报「已损坏」）；写 = 临时文件 + 原子替换。 */
+// meta.json 读写：损坏 = null 不抛；写 = 临时文件 + 原子替换
 object WorkEnvMetaIo {
 
     const val META_FILE_NAME = "meta.json"

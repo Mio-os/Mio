@@ -11,11 +11,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 
-/**
- * [LinuxEnvRepositoryImpl] 契约 3 例（M4 容器归工作区）：
- * 状态按 envId 现取 / 未装时 imageInfo = null / 卸载异常收敛为可读文本（不穿到 VM 杀进程），
- * 与模块铁律 §5「失败态可读文本，绝不抛异常」对齐。
- */
+// LinuxEnvRepositoryImpl 契约测试：状态现取、未装 imageInfo = null、卸载异常收敛为可读文本。
 class LinuxEnvRepositoryImplTest {
 
     @TempDir

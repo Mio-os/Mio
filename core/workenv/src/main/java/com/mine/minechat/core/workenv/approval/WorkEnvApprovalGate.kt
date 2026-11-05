@@ -10,13 +10,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * [ToolApprovalGate] 实现（M2方案 §3.5，M2-D2/D10）：
- * StateFlow 挂卡队列（到达序，队首 = UI 弹窗项）+ CompletableDeferred 等待表 + 进程级放行集。
- * 放行记忆键 = `envId:toolName`，**只住内存零持久化**（杀进程复位，M2-D2）。
- * awaitApproval 挂起点 = 取消传播点：用户停止生成 → CancellationException → finally 必撤卡（弹卡即撤）。
- * UI 消费面 = feature:chat `ShellApprovalDialog`（T17 接线；collect pending 队首，不按会话过滤 = 知情项）。
- */
+// ToolApprovalGate 实现：StateFlow 挂卡队列（队首 = UI 弹窗项）+ 等待表 + 进程级放行集（零持久化）。
+// awaitApproval 挂起点 = 取消传播点，finally 必撤卡。
 class WorkEnvApprovalGate : ToolApprovalGate {
 
     private class Card(val request: ToolApprovalRequest, val deferred: CompletableDeferred<ToolApprovalDecision>)
@@ -29,7 +24,7 @@ class WorkEnvApprovalGate : ToolApprovalGate {
 
     override suspend fun awaitApproval(request: ToolApprovalRequest): ToolApprovalDecision {
         if (processAllowed.contains(keyOf(request.envId, request.toolName))) {
-            return ToolApprovalDecision.ALLOW // 放行集命中直通，不挂卡（M2-D2 会话放行）
+            return ToolApprovalDecision.ALLOW // 放行集命中直通，不挂卡
         }
         val card = Card(request, CompletableDeferred())
         cards[request.id] = card
@@ -49,7 +44,7 @@ class WorkEnvApprovalGate : ToolApprovalGate {
         card.deferred.complete(decision)
     }
 
-    /** 诊断/测试用：该「工作区+工具」是否已进程级放行。 */
+    // 诊断/测试用：该「工作区+工具」是否已进程级放行
     internal fun isProcessAllowed(envId: String, toolName: String): Boolean =
         processAllowed.contains(keyOf(envId, toolName))
 

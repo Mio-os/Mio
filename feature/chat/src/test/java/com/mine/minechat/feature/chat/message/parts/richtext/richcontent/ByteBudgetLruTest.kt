@@ -6,13 +6,10 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * [ByteBudgetLru] 的预算/逐出语义单测（纯 JVM，零 Android——本类刻意不碰 `android.util.LruCache`，
- * 理由见类 KDoc）。对应 T17 验收第 4 条：预算不超、超支拒收、未命中回退。
- */
+// ByteBudgetLru 的预算/逐出语义单测：预算不超支、超支拒收、未命中回退。
 class ByteBudgetLruTest {
 
-    /** 定长尺寸器：直接拿 Int 当"字节数"，让断言可读。 */
+    // 定长尺寸器：拿 Int 当"字节数"，让断言可读。
     private fun cache(budget: Int) = ByteBudgetLru<String, Int>(budget) { it }
 
     @Test

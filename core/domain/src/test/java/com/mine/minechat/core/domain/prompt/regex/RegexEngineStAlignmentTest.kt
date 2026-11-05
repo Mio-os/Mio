@@ -5,17 +5,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 
-/**
- * ST 活体对齐单测 —— 期望值全部来自 mining/probe-regex{,2}.mjs @ 活体 ST（127.0.0.1:8000，
- * Playwright 重放 runRegexScript，双跑一致自校验，零手推；用例名与探针 id 一一对应）。
- *
- * 覆盖面 = Python 参照编不过/失真、不进 [RegexEngineGoldenTest] golden 的分支：
- * JS 原生命名组 trim/未参与、{{match}}→$0 与大小写、$10 整体解析、$& 与组值 $ 字面、
- * 越界 args（offset/输入全文/groups 对象）JS 弱类型怪癖、utils.js:1391-1399 解析
- * （多行截断/畸变、旗标白名单字面回退、x/d 旗标、u 旗标）、engine.js:393 守卫
- * （空文本/空 findRegex）、macroEval 钩子契约（:444 每 match / null=字面）。
- * 宏求值 golden 见 [RegexEngineMacroGoldenTest]。
- */
+// ST 活体对齐单测：期望值全部来自活体 ST 探针（Playwright 重放，零手推）
+// 覆盖不进 golden 的分支：替换回调语义、越界 args 怪癖、解析守卫、macroEval 钩子契约
 class RegexEngineStAlignmentTest {
 
     private val engine = RegexEngine()

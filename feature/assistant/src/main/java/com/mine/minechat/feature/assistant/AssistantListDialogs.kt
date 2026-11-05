@@ -19,11 +19,7 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.feature.assistant.R
 
-/**
- * 列表三点操作：复制 / 导出 / 删除，
- * 首字/图片头像头。导出 = 角色卡 V2 JSON。
- * 默认助手只显示「复制 / 导出」。
- */
+// 列表三点操作：复制 / 导出 / 删除；默认助手不显示删除。
 @Composable
 internal fun AssistantActionSheet(
     assistant: AssistantListItem,
@@ -62,11 +58,7 @@ internal fun AssistantActionSheet(
     )
 }
 
-/**
- * 新建助手弹窗（对齐提供商新建弹窗 + 底部导入按钮排）：
- * 上方名称输入框；下方左「角色卡 PNG」右「角色卡 JSON」两个导入按钮（选文件解析成功即建并跳详情，
- * 缺的字段保持空）；名称直填点「创建」建空卡助手。导入按钮不依赖名称是否填写。
- */
+// 新建助手弹窗：名称输入框 + 左「角色卡 PNG」右「角色卡 JSON」导入按钮。
 @Composable
 internal fun AssistantCreateDialog(
     name: String,
@@ -87,8 +79,7 @@ internal fun AssistantCreateDialog(
                     label = { Text(stringResource(R.string.assistant_name_label)) },
                     singleLine = true,
                 )
-                // 左 PNG 右 JSON（左实底右描边，各带 MIME 过滤）；配色对齐预设/世界书新建弹窗
-                // ——左主色实底 Button + 右默认描边 OutlinedButton
+                // 左 PNG 右 JSON，各带 MIME 过滤
                 Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
                     Button(onClick = { onImportClick("image/png") }, modifier = Modifier.weight(1f)) {
                         Text(stringResource(R.string.assistant_import_png))

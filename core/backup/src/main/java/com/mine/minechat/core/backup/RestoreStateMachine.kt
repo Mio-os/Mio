@@ -5,10 +5,8 @@ import com.mine.minechat.core.model.RestorePhase
 import com.mine.minechat.core.model.RestoreReport
 import java.io.File
 
-/**
- * 日志式文件替换：先移旧到 .rollback，再移新到目标；每步先写状态/日志再执行。
- * 崩溃后由 [RestoreReconciler] 逆序回放，保证「要么完整旧态、要么完整新态」。
- */
+// 日志式文件替换：先移旧到 .rollback 再移新到目标；每步先写状态/日志再执行，
+// 崩溃后由 RestoreReconciler 逆序回放，保证要么完整旧态、要么完整新态
 class RestoreStateMachine(private val paths: BackupPaths) {
 
     data class Result(

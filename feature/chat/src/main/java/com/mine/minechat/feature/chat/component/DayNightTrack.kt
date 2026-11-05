@@ -55,10 +55,9 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import kotlin.math.abs
 
-// ── 昼夜轨道/滑块尺寸（私有集中，ui-rules §3.7）。：滑块下挂随行小时间（8sp 用户
-// 自定），轨道区自 32dp 加高到 46dp 装下它；其余为用户已拍数值，勿动 ─────────────────────
+// 昼夜轨道/滑块尺寸（私有集中）：滑块下挂随行小时间（8sp），轨道区加高到 46dp 装下它；其余为用户已拍数值，勿动
 private val TrackHeight = 6.dp
-private val TrackGap = 16.dp              // 滑块两侧轨道让位（demo --gap-radius 缩小档）
+private val TrackGap = 16.dp              // 滑块两侧轨道让位
 private val TrackShape = RoundedCornerShape(percent = 50)
 private val ThumbSize = 32.dp
 private val ThumbIconSize = 22.dp
@@ -68,14 +67,14 @@ private val ThumbZoneHeight = ThumbSize + ThumbTextGap + ThumbTextLine // 轨道
 private val SegmentTopOffset = (ThumbSize - TrackHeight) / 2           // 轨条对滑块垂直居中
 private val ThumbTimeFontSize = 8.sp
 
-private const val FirstRunMillis = 1800   // 首次入场滑块动画（demo render(1800)）
-private const val ThumbAnimMillis = 1000  // 每 tick 滑块补间（demo render(1000)）
+private const val FirstRunMillis = 1800   // 首次入场滑块动画
+private const val ThumbAnimMillis = 1000  // 每 tick 滑块补间
 private const val SnapThreshold = 0.5f    // 进度跳变超过它 = 跨段/重开 → 瞬移不回放
-private const val IconSwapMillis = 450    // 日月图标切换（demo .45s）
-private const val BreathHalfMillis = 2000 // 呼吸光晕单程（demo breathe 4s 一循环）
+private const val IconSwapMillis = 450    // 日月图标切换
+private const val BreathHalfMillis = 2000 // 呼吸光晕单程
 
-private val EaseOutCubic = CubicBezierEasing(0.33f, 1f, 0.68f, 1f)   // demo 1−(1−t)³
-private val IconPopEasing = CubicBezierEasing(0.34f, 1.4f, 0.64f, 1f) // demo 回弹 bezier
+private val EaseOutCubic = CubicBezierEasing(0.33f, 1f, 0.68f, 1f)
+private val IconPopEasing = CubicBezierEasing(0.34f, 1.4f, 0.64f, 1f) // 回弹 bezier
 
 private val ThumbTimeTextStyle = TextStyle(
     fontSize = ThumbTimeFontSize,
@@ -83,22 +82,14 @@ private val ThumbTimeTextStyle = TextStyle(
     fontFeatureSettings = "tnum", // 等宽数字：随行小字跳分不抖
 )
 
-// 轨道/滑块配色 alpha（走主题令牌：左亮段 primary 渐变、右暗段 onSurface、
-// 呼吸光晕/日月图标 primary——卡背景透明后白色系在浅色主题必隐形）
+// 轨道/滑块配色 alpha（走主题令牌：左亮段 primary 渐变、右暗段 onSurface、呼吸光晕/日月图标 primary）
 private const val TrackLeftStartAlpha = 0.35f
 private const val TrackLeftEndAlpha = 0.92f
 private const val TrackRightAlpha = 0.12f
 private const val ThumbGlowAlpha = 0.25f
 
-/**
- * 昼夜轨道 + 滑块 + 随行当前时间（[DayNightClock] 的渲染主体，因单文件 300 行硬限拆出）。
- * 左亮段随滑块位置伸缩（primary 渐变 35%→92%）、右暗段 onSurface 12%，滑块两侧各留
- * [TrackGap] 缺口；当前时间 HH:MM 以 8sp 小字挂滑块正下方**随行滑动**，钳制完整在轨内
- * （滑块贴边时文字微偏心、不裁切）。
- * 段内进度 1s easeOutCubic 补间，跨昼夜段进度从 ~1 跳回 ~0 → 超 [SnapThreshold] 瞬移
- * （不倒放滑块横穿全轨）。
- * ④ B批拆包：随行小时间文字拆 [DayThumbTimeText]（BoxScope 扩展，有效 68 → ~55）。
- */
+// 昼夜轨道 + 滑块 + 随行当前时间（DayNightClock 的渲染主体）：左亮段随滑块伸缩、右暗段补齐，滑块两侧各留缺口；
+// 当前时间 8sp 小字挂滑块正下方随行、钳制在轨内；段内进度 1s 补间，跨段超 SnapThreshold 瞬移不倒放
 @Composable
 internal fun DayTrack(
     progress: Float,
@@ -156,10 +147,7 @@ internal fun DayTrack(
     }
 }
 
-/**
- * 随行小时间文字：BoxScope 扩展——调用位即 BoxWithConstraints
- * 内容槽，`.align` 解析与原主件同一作用域；测宽自持（timeWidthPx remember 随迁），钳制偏移逐字一致。
- */
+// 随行小时间文字：BoxScope 扩展（调用位即 BoxWithConstraints 内容槽），测宽自持、钳制偏移
 @Composable
 private fun BoxScope.DayThumbTimeText(nowText: String, thumbX: Dp, trackWidth: Dp) {
     val scheme = MaterialTheme.colorScheme
@@ -179,7 +167,7 @@ private fun BoxScope.DayThumbTimeText(nowText: String, thumbX: Dp, trackWidth: D
     )
 }
 
-/** 滑块：呼吸光晕（4s 循环 scale 1→1.35 / alpha .85→.25，active 门控冻结）+ 日/月回弹换图标。 */
+// 滑块：呼吸光晕（4s 循环，active 门控冻结）+ 日/月回弹换图标
 @Composable
 private fun DayThumb(
     isNight: Boolean,

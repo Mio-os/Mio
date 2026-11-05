@@ -18,11 +18,7 @@ import com.mine.minechat.feature.worldbook.WorldBookListItem
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 
-/**
- * 列表三点操作：导出 / 删除，首字头像头。
- * 导出 = 独立 lorebook JSON。
- * 书级启用开关已退役（休眠字段无 UI）——全局书用不用由助手绑定/解绑决定。
- */
+// 列表三点操作弹层：导出独立 lorebook JSON / 删除。
 @Composable
 internal fun WorldBookActionSheet(
     book: WorldBookListItem,
@@ -50,15 +46,7 @@ internal fun WorldBookActionSheet(
     )
 }
 
-/**
- * 添加世界书弹窗宿主：名称草稿 + 导入文件选择器（OpenDocument → 解析 JsonElement
- * 后回调）。读取/解析失败经 [onImportFailed] 交 Screen 提示条告知（弹窗不关，可换
- * 文件重试）；映射/落库的成败由 VM 经 [onImport] 的结果回调回传——与
- * PresetCreateDialogHost 同款，导入全程无静默失败。
- * 弹窗随 [visible] 进出组合，关闭即丢弃名称草稿（Screen 只持布尔）。
- * [onImport] 第二参 = 弹窗名称草稿（JSON 无 name 时的回落名）。
- * 弹窗本体 = 公共 CreateImportDialog。
- */
+// 添加世界书弹窗宿主：名称草稿 + 导入文件选择；失败经回调交 Screen 提示，弹窗本体为公共 CreateImportDialog。
 @Composable
 internal fun WorldBookCreateDialogHost(
     visible: Boolean,

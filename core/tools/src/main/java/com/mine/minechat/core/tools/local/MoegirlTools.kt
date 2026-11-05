@@ -26,7 +26,7 @@ import java.util.concurrent.TimeUnit
 private const val API_BASE = "https://moegirl.icu/api.php"
 private const val SITE_BASE = "https://moegirl.icu"
 
-/** 萌娘百科本地工具组 id（存进 Assistant.localTools，勾选后其 search/page/sections 三子工具全部可用）。 */
+// 萌娘百科本地工具组 id（存进 Assistant.localTools，勾选后其 search/page/sections 三子工具全部可用）。
 const val MOEGIRL_TOOL_ID = "moegirl"
 
 private fun moegirlGet(params: Map<String, String>, http: OkHttpClient): String {
@@ -65,9 +65,7 @@ private fun extractHeadings(text: String): String {
 private fun jsonInt(json: JsonElement?, default: Int = 0): Int = json?.jsonPrimitive?.content?.toIntOrNull() ?: default
 private fun jsonStr(json: JsonElement?, default: String = ""): String = json?.jsonPrimitive?.content ?: default
 
-// ════════════════════════════════════════════
 // 1. moegirl_search
-// ════════════════════════════════════════════
 private class MoegirlSearchTool(private val http: OkHttpClient) : Tool {
     override val definition = ToolDefinition(
         name = "moegirl_search",
@@ -125,9 +123,7 @@ private class MoegirlSearchTool(private val http: OkHttpClient) : Tool {
     }
 }
 
-// ════════════════════════════════════════════
 // 2. moegirl_page
-// ════════════════════════════════════════════
 private class MoegirlPageTool(private val http: OkHttpClient) : Tool {
     override val definition = ToolDefinition(
         name = "moegirl_page",
@@ -178,9 +174,7 @@ private class MoegirlPageTool(private val http: OkHttpClient) : Tool {
     }
 }
 
-// ════════════════════════════════════════════
 // 3. moegirl_sections
-// ════════════════════════════════════════════
 private class MoegirlSectionsTool(private val http: OkHttpClient) : Tool {
     override val definition = ToolDefinition(
         name = "moegirl_sections",
@@ -271,15 +265,8 @@ private class MoegirlSectionsTool(private val http: OkHttpClient) : Tool {
     }
 }
 
-/** 萌娘百科本地工具清单（3 个子工具）。 */
-/**
- * 萌娘百科本地工具清单（3 个子工具）。
- *
- * [base] = 全应用共享的 OkHttp 客户端（性能债务 #5）：此处**派生一次**爬页面客户端（建连 15s / 读 15s，
- * 与改动前逐字一致）交给三个子工具共用，连接池与线程池不再各建一份。core:tools 与 core:network 无编译期
- * 依赖，故只能按 `OkHttpClient` 类型取共享客户端；派生必须走 `base.newBuilder()`（共享连接池），
- * **不要**再写 `OkHttpClient.Builder()`。
- */
+// 萌娘百科本地工具清单（3 个子工具）。
+// http 从共享 OkHttp 客户端派生一次（base.newBuilder()，共享连接池），三个子工具共用。
 fun moegirlTools(base: OkHttpClient): List<Tool> {
     val http = base.newBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)

@@ -22,46 +22,32 @@ import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.core.model.defaultThinking
 import com.mine.minechat.feature.chat.R
 
-/**
- * 输入胶囊弹窗的配置区（附件区下方；**以后所有新配置项一律追加到这一区**）：
- * 会话级值读**会话 config 生效快照**，写经分流〔会话快照 / 新聊天态直写助手〕；
- * 思考是**模型级**例外：值读当前模型，点档位写回模型。
- *  - 思考：值显当前**模型**的档名；单击弹档位窗，选中即写模型的 `thinking_config`。
- *  - 参数（原「采样」）：值显「温度 x · Top-p y」（null 显「关闭」），**单击直接右滑进详情页**
- *    （[ParamsDetailPage]，两个数字框，留空 = 关闭）。
- *  - 绑定：值 = **注入模式优先**（SIMPLE 显「绑定不生效」/ PRESET 显绑定来源短值），
- *    点击开本会话「提示词注入」sheet（两选 + 本会话预设 + 助手绑定页〔出厂值〕）；
- *  - 工具：值显快照勾组总数（本地 + MCP），**单击直接右滑进工具详情页**（[ToolsDetailPage]，
- * 默认「本地工具」页签，页内底部药丸页签条切「MCP」——用户令，原二选一弹窗已退役）；
- *  - 自动压缩：值显快照「触发 75% · 保留 30%」（关档显「自动压缩已关闭」），点击弹两必填输入框；
- *  - 会话记忆 / 子代理：值恒「本会话」语（记忆 sheet / 子代理 sheet）。
- * 跳转型点击由外层 AttachSheet 统一先收弹窗再导航；[config] = 生效快照（null 按协议默认/出厂兜底展示）。
- * 展示层在 [ConfigTiles]。
- */
+// 输入胶囊弹窗的配置区（附件区下方，新配置项一律追加到这一区）：思考/参数/绑定/工具/压缩/记忆/子代理/执行模式各 tile。
+// 会话级值读生效快照、写经分流；思考是模型级例外（值读当前模型、点档位写回模型）。展示层在 ConfigTiles。
 @Composable
 internal fun ConfigSection(
-    /** 生效配置快照（#47：会话 config 优先，新聊天态回退助手当前值；null = 兜底展示）。 */
+    // 生效配置快照（会话 config 优先，新聊天态回退助手当前值；null = 兜底展示）。
     config: SessionConfig?,
-    /** 当前模型级思考配置（模型页拥有；聊天面板只读展示 + 快捷切档）。 */
+    // 当前模型级思考配置（模型页拥有；聊天面板只读展示 + 快捷切档）。
     thinking: ThinkingConfig,
-    /** 思考档位点选：写回当前模型（不是会话快照）。 */
+    // 思考档位点选：写回当前模型（不是会话快照）。
     onThinkingLevelSelect: (Int) -> Unit = {},
-    /** 「参数」单击 → 右滑进温度 / Top-p 详情页。 */
+    // 「参数」单击 → 右滑进温度 / Top-p 详情页。
     onParamsClick: () -> Unit = {},
     onBindingClick: () -> Unit,
-    /** 「工具」单击 → 右滑进工具详情页（默认本地工具页签，页内底部两页签切 MCP）。 */
+    // 「工具」单击 → 右滑进工具详情页（默认本地工具页签，页内底部两页签切 MCP）。
     onToolsClick: () -> Unit,
-    /** 自动压缩弹窗的两个必填输入框（压缩比 / 保留比例）：**两项都合法才回调**，见 [CompressDialog]。 */
+    // 自动压缩弹窗的两个必填输入框（压缩比 / 保留比例）：两项都合法才回调。
     onCompressParamsChange: (ratio: Int, keepPercent: Int) -> Unit = { _, _ -> },
-    /** 「立即压缩」：压当前显示会话；未配压缩模型时弹窗内按钮禁用（见 [CompressDialog]）。 */
+    // 「立即压缩」：压当前显示会话；未配压缩模型时弹窗内按钮禁用。
     onCompressNow: () -> Unit = {},
-    /** 会话记忆：点开本会话的记忆 sheet（现场卡 + 会话文件）。 */
+    // 会话记忆：点开本会话的记忆 sheet（现场卡 + 会话文件）。
     onMemoryClick: () -> Unit = {},
-    /** 子代理：点开本会话的子代理会话 sheet（真会话回放）。 */
+    // 子代理：点开本会话的子代理会话 sheet（真会话回放）。
     onSubagentClick: () -> Unit = {},
-    /** 执行模式：页内左滑进「执行模式」详情页（#65 M0）。 */
+    // 执行模式：页内左滑进「执行模式」详情页。
     onRunModeClick: () -> Unit = {},
-    /** 当前父会话名下的直接子会话数；0 = 尚未有子代理。 */
+    // 当前父会话名下的直接子会话数；0 = 尚未有子代理。
     subagentCount: Int = 0,
     modifier: Modifier = Modifier,
 ) {

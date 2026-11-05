@@ -34,13 +34,7 @@ import com.mine.minechat.core.model.log.ProbeGate
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.message.parts.LocalMessageSurfaceVisible
 
-/**
- * 富内容**快照面**（2026-11-05 自 RichContentBlockCard.kt 拆出守 300 硬门）。
- *
- * 高度动画纪律：换版本/换代次时宽高比 A→B 若瞬跳，会与文本 Surface 尺寸动画叠加出「先超终值再回落」。
- * 比值改**值动画**（修饰链不动、仅目标值过渡）；位图未就绪不预张终值（防空盒），改持上一就绪比值。
- * （异步长高的贴底已由列表层无状态跟随覆盖：任何布局变化 + 在底部即钉底。）
- */
+// 富内容快照面：换版本/换代次时宽高比走值动画（修饰链不动、仅目标值过渡），位图未就绪持上一就绪比值防空盒。
 @Composable
 internal fun SnapshotFace(
     payload: RichSnapshotPayload,

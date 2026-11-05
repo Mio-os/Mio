@@ -3,27 +3,17 @@ package com.mine.minechat.core.designsystem.component
 import android.content.Context
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * 品牌图标类别：决定到 assets/icons 的哪个子目录匹配、用哪套匹配规则。
- *  - [Provider] 提供商：按提供商名称做 **精确 slug + 人工别名** 匹配；名称是用户自由文本，**不做正则、不做模糊子串**，
- *    未知一律回退首字母（`N` 不会再误中 `tencentcloud`）；
- *  - [Model] 模型：按模型 id **剔除最后一个 `/` 之前的内容**后的真实模型名匹配（`ms/deepseek-r1` → `deepseek-r1`；
- *    `/` 前是网关的溯源标签，不是模型本体），品牌正则 + 精确 + 别名，**不做模糊子串**（防 `phi` 误中 `pi`）；
- *  - [Tool] 工具：按工具注册名精确匹配（预留，搜索等工具图标）。
- */
+// 品牌图标类别：决定 assets/icons 子目录与匹配规则（Provider/Tool 精确 slug + 别名，Model 正则 + 精确 + 别名）
 enum class BrandIconType(val dir: String) {
     Provider("provider"),
     Model("model"),
     Tool("tools"),
 }
 
-/**
- * 品牌资产解析结果：[fileName] = 目录内成品文件名，[silhouette] = 是否剪影稿（颜色由文件自己声明为外部给，
- * 见 [isSilhouetteSvg]）——[BrandIcon] 据此决定"按主题着色"还是"原样固色"。
- */
+// 品牌资产解析结果：fileName = 成品文件名，silhouette = 是否剪影稿（决定按主题着色还是原样固色）
 data class BrandAsset(val fileName: String, val silhouette: Boolean)
 
-/** 资产主题变体：`-on-light` / `-on-dark`（也兼容 `-light` / `-dark`）；base = 无后缀、两边通用的那份。 */
+// 资产主题变体：-on-light / -on-dark（兼容 -light / -dark）；base = 两边通用
 internal enum class AssetTheme { Base, Light, Dark }
 
 internal data class AssetVariants(
@@ -53,23 +43,16 @@ private class VariantBuilder {
 
 internal data class ParsedAssetName(val key: String, val theme: AssetTheme)
 
-/**
- * 品牌名 → 资产文件解析：按类别分别缓存 model / provider / tools 三个子目录的文件清单，
- * 各类别各走各的匹配链（见 [BrandIconType]），命中返回 [BrandAsset]，未命中返回 null（由上层兜底字母）。
- * Provider 只认精确 slug/别名；Model 才走有序品牌正则（真实模型名
- * "gpt-4o"、"qwen-max" 命中各厂商关键词），两者不共用模糊匹配。
- */
+// 品牌名 → 资产文件解析：按类别缓存三个子目录的文件清单，各类别各走各的匹配链，
+// 命中返回 BrandAsset，未命中返回 null（上层兜底字母）
 object BrandIconResolver {
     @Volatile
     private var cached: Map<BrandIconType, Map<String, AssetVariants>>? = null
 
-    /** 剪影判定缓存：assets 路径 → 是否剪影稿（每文件只读一次文本，之后零 IO）。 */
+    // 剪影判定缓存：assets 路径 → 是否剪影稿（每文件只读一次文本）
     private val silhouetteCache = ConcurrentHashMap<String, Boolean>()
 
-    /**
-     * 提供商/模型别名：只做**确定性**映射，不做子串。键/值都是 [normalize] 后的 slug；
-     * 资产不存在时视为未命中，继续走字母兜底。
-     */
+    // 提供商/模型别名：只做确定性映射，不做子串；键/值都是 normalize 后的 slug
     internal val aliases = mapOf(
         "claude" to "anthropic",
         "anthropicclaude" to "anthropic",
@@ -95,13 +78,13 @@ object BrandIconResolver {
         return BrandAsset(fileName, silhouetteOf(context, type, fileName))
     }
 
-    /** 兜底首字母：模型取剔除 `/` 前缀后真实名的首字符（`ms/deepseek` → D），其余取原名的首字符。 */
+    // 兜底首字母：模型取剔除 `/` 前缀后真实名的首字符
     fun fallbackLetter(type: BrandIconType, name: String): String {
         val base = if (type == BrandIconType.Model) name.substringAfterLast('/') else name
         return base.trim().firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString().orEmpty()
     }
 
-    /** 命中即返回目录内文件名（不判剪影），未命中 null。 */
+    // 命中即返回目录内文件名（不判剪影），未命中 null
     private fun resolveFileName(context: Context, type: BrandIconType, name: String, darkTheme: Boolean): String? {
         val map = cacheFor(context)[type].orEmpty()
         val key = normalize(name)
@@ -115,11 +98,11 @@ object BrandIconResolver {
                 return fileFor(providerIconKeyFor(key, map.keys))
             }
             BrandIconType.Model -> {
-                // 剔除最后一个 '/' 之前的内容：`ms/deepseek-r1` → `deepseek-r1`（'/ 前是网关溯源标签，非模型本体）
+                // 剔除最后一个 '/' 之前的内容：'/ 前是网关溯源标签，非模型本体
                 val realName = name.substringAfterLast('/')
                 val realKey = normalize(realName)
                 if (realKey.isEmpty()) return null
-                // 只做 正则 → 精确 → 别名；不做模糊子串（短品牌名会误伤，如 phi → pi）
+                // 只做 正则 → 精确 → 别名；不做模糊子串
                 matchBrand(realName.lowercase())?.let { brand -> fileFor(normalize(brand))?.let { return it } }
                 fileFor(realKey)?.let { return it }
                 fileFor(aliases[realKey])?.let { return it }
@@ -134,20 +117,15 @@ object BrandIconResolver {
         }
     }
 
-    /**
-     * 提供商图标键：精确 slug 优先，其次人工别名；两者都不在资产清单 = 未命中（回退首字母）。
-     * 纯函数，JVM 可测；禁止在这里加任何模糊/子串/最长匹配。
-     */
+    // 提供商图标键：精确 slug 优先，其次人工别名；都不在资产清单 = 未命中。
+    // 纯函数，JVM 可测；禁止加任何模糊/子串/最长匹配
     internal fun providerIconKeyFor(key: String, availableKeys: Set<String>): String? {
         if (key in availableKeys) return key
         aliases[key]?.takeIf { it in availableKeys }?.let { return it }
         return null
     }
 
-    /**
-     * 剪影判定（读文件文本一次，进程内缓存）。读不到 / 解析异常 → 按"非剪影"兜底（= 原样固色）：
-     * 失败方向要偏保守，宁可暗色下看不见也不能把品牌色抹掉。
-     */
+    // 剪影判定（读文件文本一次，进程内缓存）；读不到/异常按「非剪影」兜底
     private fun silhouetteOf(context: Context, type: BrandIconType, fileName: String): Boolean {
         val path = "icons/${type.dir}/$fileName"
         silhouetteCache[path]?.let { return it }
@@ -158,7 +136,7 @@ object BrandIconResolver {
         return value
     }
 
-    /** 返回品牌对应的资产文件名基名（如 "claude" / "openai"），未命中返回 null；顺序靠前者更具体。 */
+    // 品牌对应的资产文件名基名，未命中返回 null；顺序靠前者更具体
     private fun matchBrand(lower: String): String? = when {
         BRAND_OPENAI.containsMatchIn(lower) -> "openai"
         BRAND_GEMINI.containsMatchIn(lower) -> "gemini"
@@ -198,7 +176,7 @@ object BrandIconResolver {
         else -> null
     }
 
-    // ---- 品牌正则（作用在 lowercased 原始名上） ----
+    // 品牌正则（作用在 lowercased 原始名上）
     private val BRAND_OPENAI = Regex("(gpt|openai|o\\d)")
     private val BRAND_GEMINI = Regex("gemini|nano-banana")
     private val BRAND_GOOGLE = Regex("google")
@@ -241,12 +219,8 @@ object BrandIconResolver {
     private fun load(context: Context): Map<BrandIconType, Map<String, AssetVariants>> =
         BrandIconType.entries.associateWith { type -> scanDir(context, "icons/${type.dir}") }
 
-    /**
-     * 扫描单个子目录：`slug[-color][-on-light|-on-dark|-light|-dark].svg` 归并为 key → 主题变体。
-     * - 无主题后缀 = base（两边通用的单色/彩色图）；
-     * - 主题后缀 = 只给对应背景用，**不参与动态注入**（内容若仍是 currentColor，仍按剪影着色）；
-     * - `-color` 只是历史命名后缀，不参与决策。
-     */
+    // 扫描单个子目录：`slug[-color][-on-light|-on-dark|-light|-dark].svg` 归并为 key → 主题变体；
+    // 无主题后缀 = base，主题后缀只给对应背景用
     private fun scanDir(context: Context, dir: String): Map<String, AssetVariants> {
         val files = runCatching { context.assets.list(dir)?.toList() }.getOrNull().orEmpty()
         val map = HashMap<String, VariantBuilder>()

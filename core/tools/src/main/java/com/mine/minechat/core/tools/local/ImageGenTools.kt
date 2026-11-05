@@ -27,17 +27,8 @@ import java.io.File
 import java.util.Locale
 import kotlin.random.Random
 
-/**
- * 图片生成工具 `generate_image`（`design/功能/图片生成/方案.md` D1/D5 修订块 r1）。
- *
- * 运行时解析链 = 本次生成所属会话快照 → `SessionConfig.imageModelId` → 模型 → provider
- * （无会话才回退当前助手，KnowledgeTool 同款）。生成→落盘→回显，任一环失败 =
- * 整次调用失败（❌ 可读文本，模型可自纠重试；绝不抛，方案 D8）。
- *
- * 成功面 = **双通道并存**（方案 D5-r1/r2 策略甲）：text 内嵌**文件名 + file:// URI**（模型可在同任务
- * 下一轮自主嵌 `![](file://…)` markdown 渲染），[ToolResultContent.images] 带同一 URI（runner 确定性
- * 追加 Image part 上屏；prompt 侧零足迹——模型可见面只有 text）。
- */
+// 图片生成工具 generate_image：会话快照 → imageModelId → 模型 → provider 解析；生成→落盘→回显，
+// 任一环失败 = ❌ 可读文本（绝不抛）。成功双通道：text 内嵌文件名 + file:// URI，images 带同一 URI。
 class ImageGenTool(
     private val selection: ChatSelection,
     private val assistantRepo: AssistantRepository,
@@ -45,7 +36,7 @@ class ImageGenTool(
     private val modelRepo: ModelRepository,
     private val providerRepo: ProviderRepository,
     private val imageGenRepo: ImageGenerationRepository,
-    /** 落盘目录：`filesDir/upload/`（附件真相目录——孤儿回收 sweepOrphans 与数据管理备份免费复用，方案 D7）。 */
+    // 落盘目录：filesDir/upload/（附件真相目录，孤儿回收与备份免费复用）。
     private val dir: File,
 ) : Tool {
 
@@ -91,14 +82,13 @@ class ImageGenTool(
             return@withContext ToolResultContent("❌ 生图仅支持 OpenAI 兼容提供商（当前：${provider.type.name}）。", isError = true)
         }
 
-        // 生成→落盘两步各自收口：网络层本就抛可读异常，这里统一转 ❌ 文本（D8 绝不抛）
+        // 生成→落盘两步各自收口：统一转 ❌ 文本，绝不抛
         val bytes = runCatching { imageGenRepo.generate(provider, model.wireId, prompt) }
             .getOrElse { return@withContext ToolResultContent("❌ 图片生成失败：${it.message ?: "未知错误"}", isError = true) }
         val file = runCatching { writeImageFile(dir, bytes) }
             .getOrElse { return@withContext ToolResultContent("❌ 图片落盘失败：${it.message ?: "未知错误"}", isError = true) }
 
-        // url 形态与附件同轨（方案 D7）：文件名纯 ASCII ⇒ 本拼接与附件 `Uri.fromFile` 的百分号转义形态
-        // 逐字节一致；即便未来出现非 ASCII 路径，`AttachmentPaths.localPathOf` 解码失败也会退裸剥前缀兜住。
+        // url 形态与附件同轨：文件名纯 ASCII ⇒ 与附件 Uri.fromFile 的转义形态逐字节一致
         val uri = AttachmentPaths.FileProtocolPrefix + file.absolutePath
         ToolResultContent(
             text = "✅ 图片已生成并展示在工具调用处（${file.name}，$uri）。" +
@@ -108,10 +98,7 @@ class ImageGenTool(
     }
 }
 
-/**
- * 落盘（internal 供同模块 JVM 单测）：`gen_<millis>_<4hex>.<ext>`，扩展名按字节魔数嗅探。
- * 与 [writeImageFile] 的「第三处魔数判式」口径：feature:chat 的 ImageEncoder 同式，第三处出现再谈上提（QueryVectorCache 先例）。
- */
+// 落盘（internal 供同模块 JVM 单测）：`gen_<millis>_<4hex>.<ext>`，扩展名按字节魔数嗅探。
 internal fun writeImageFile(dir: File, bytes: ByteArray): File {
     if (!dir.exists() && !dir.mkdirs() && !dir.exists()) error("无法创建目录 ${dir.absolutePath}")
     val ext = sniffImageExtension(bytes) ?: error("无法识别图片格式（魔数不匹配 PNG/JPEG/WebP/GIF）")
@@ -121,7 +108,7 @@ internal fun writeImageFile(dir: File, bytes: ByteArray): File {
     return file
 }
 
-/** 字节魔数嗅探：PNG `89 50 4E 47` / JPEG `FF D8` / WebP `RIFF…WEBP` / GIF `47 49 46`；不认识返回 null。 */
+// 字节魔数嗅探：PNG / JPEG / WebP / GIF；不认识返回 null。
 internal fun sniffImageExtension(bytes: ByteArray): String? = when {
     bytes.size >= 4 && bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() &&
         bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte() -> "png"
@@ -139,7 +126,7 @@ internal fun sniffImageExtension(bytes: ByteArray): String? = when {
     else -> null
 }
 
-/** image 组工具清单（app DI 装配：moegirl + hanime + knowledge + workenv + image 汇合成 ToolCatalog localTools）。 */
+// image 组工具清单（app DI 装配：各本地工具组汇合成 ToolCatalog localTools）。
 fun imageTools(
     selection: ChatSelection,
     assistantRepo: AssistantRepository,

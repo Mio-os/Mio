@@ -10,11 +10,7 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import javax.net.ssl.SSLException
 
-/**
- * 生成异常 → 文案映射单测（[generationErrorText]，错误分类 B）：
- * 网络族异常按类型映射中文提示（原始细节归抓包/日志页）/ 业务异常文案原样透传 / 无 message 回退类名 /
- * 中断已落库包装（[InterruptedWithPersistedPartial]）解包原因 + 标注「已保留」。
- */
+// 生成异常 → 文案映射单测：网络族映射中文提示 / 业务文案透传 / 无 message 回退类名 / 中断已落库解包标注。
 class GenerationErrorTextTest {
 
     @Test

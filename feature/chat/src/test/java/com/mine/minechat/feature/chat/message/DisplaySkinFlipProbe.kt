@@ -13,21 +13,8 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.io.File
 
-/**
- * 判据测试：复刻 [rememberDisplaySkinnedParts] 的帧序列
- * （DisplaySkin.kt:59-88 的 5 步：查缓存 → 初值判定 → 写 lastShown → 异步现算 → 写 shown），
- * 用**真素材**（`F:\ST\fs.md` 原文 + `F:\ST\预设\Izumi 1002.json` 的 `<options>` 脚本，
- * 该替换串 8272 字 / 218 行的 ```html 文档）验证：
- *
- *   皮肤一旦改写内容体量（此预设：183 字 → 8272 字），**每个 delta 都会回落原文**——
- *   因为 DisplaySkin.kt:62 拿「上一版皮肤」与「未命中原文」比 [sameSkinnedShape]（其要求
- *   `新原文.startsWith(旧文本)`，皮肤 ≠ 原文时恒假）⇒ 初值 = 原文（面板消失）⇒ 250ms 后
- *   异步算完再贴回（面板回来）⇒ 每去抖周期一次 ±8000 字整块爆缩 = 真机的「一整块往下闪」。
- *
- * 口径结论：判据该比**原文 vs 原文**（上一帧的原始 part 是否本帧原文的纯前缀），而不是
- * 「皮肤 vs 原文」——这正是 KDoc 既定意图（流式续接、不回落素文本），当前实现在「皮肤改写
- * 内容」时失效。输出表落盘 `D:\Mine\_dsh_repro\20261009\skin_flip_probe.txt`。
- */
+// 判据测试：复刻 rememberDisplaySkinnedParts 的帧序列，用真素材验证皮肤改写内容体量时
+// 每个 delta 是否回落原文（面板闪烁）；结论口径 = 判据应比「原文 vs 原文」而非「皮肤 vs 原文」。
 class DisplaySkinFlipProbe {
 
     private val preset = File("F:\\ST\\预设\\Izumi 1002.json")
@@ -46,7 +33,7 @@ class DisplaySkinFlipProbe {
 
     private fun hasPanel(parts: List<ChatMessagePart>) = content(parts).contains("<!DOCTYPE html")
 
-    /** DisplaySkin 初值判定（组合期，主线程，零正则；键分量 = 脚本表真实指纹）。 */
+    // DisplaySkin 初值判定（组合期，主线程，零正则）。
     private fun compose(
         raw: ChatMessagePart,
         scripts: List<RegexScript>,

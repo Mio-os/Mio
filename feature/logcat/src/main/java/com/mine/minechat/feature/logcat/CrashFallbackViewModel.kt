@@ -12,10 +12,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
 
-/**
- * 崩溃兜底调试页 VM：读留档列表/堆栈（IO 线程）、常开日志开关（SettingsRepository 落盘，
- * 开启后 MineChatApp 下次启动自动 start LogcatRecorder）、删除留档、SAF 导出。
- */
+// 崩溃兜底调试页 VM：读留档列表/堆栈、常开日志开关（SettingsRepository 落盘）、删除留档、SAF 导出
 class CrashFallbackViewModel(
     private val store: CrashReportStore,
     private val settings: SettingsRepository,
@@ -44,14 +41,14 @@ class CrashFallbackViewModel(
         }
     }
 
-    /** 解析导出目标文件（null = 文件不存在，Screen 不发起 SAF）。 */
+    // 解析导出目标文件（null = 文件不存在，Screen 不发起 SAF）
     fun fileFor(id: String, kind: CrashExportKind): File? = when (kind) {
         CrashExportKind.Stack -> store.stackFile(id)
         CrashExportKind.SessionLog -> store.sessionLogFile(id)
         CrashExportKind.DumpLog -> store.dumpLogFile(id)
     }
 
-    /** SAF 回调透传：导出写结果经 onResult 回吐给 Screen 弹提示条。 */
+    // SAF 回调透传：导出写结果经 onResult 回吐给 Screen 弹提示条
     fun onExportUriReceived(uri: Uri, file: File, onResult: (Boolean) -> Unit = {}) =
         store.exportTo(file, uri, onResult)
 

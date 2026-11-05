@@ -40,24 +40,8 @@ import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
 import java.util.IdentityHashMap
 
-/**
- * Markdown 正文渲染：
- * Markdown 字符串 → 抽取公式占位（见 [parseMarkdown]）→ JetBrains Markdown 解析成 HTML → jsoup DOM → 自绘 Compose。
- * 覆盖：标题 / 段落 / 粗斜体 / 删除线 / 有序·无序列表 / 引用 / 行内代码 / 链接 / 分隔线 / 代码块（见 [MarkdownCodeBlock]）
- *       块公式 $$…$$（[MathBlock]）/ 行内公式 $…$（[MathText] 行内占位）/ 块级图片（[MarkdownImageBlock]）/ 表格（[MarkdownTable]）。
- * mermaid（图表）留二期。
- * [htmlEnabled]（偏好·渲染·HTML）开启时额外渲染原文里的原生 HTML 标签白名单：
- * 块级 center/div 家族（容器递归 + text-align，见 [HtmlBlockContainer]）与行内 font/span/u/small/sub/sup/mark
- * （见 MarkdownInline.kt [Paragraph]，样式子集见 [HtmlInlineStyle]）；关闭时保持历史行为（未知标签剥壳留纯文本）。
- * 正文颜色走 [color]（传入气泡的 LocalContentColor），行内代码/链接/引用等结构色走主题槽位。
- * 解析放在 Dispatchers.Default 异步做，流式逐步累积时按最新内容重解析并重组、不整树重建、不卡主线程
- * （子树状态跨 delta 连续：微光占位动画不重扫、Coil 图片请求不被取消重发）。
- * 每次 artifact 落地顺带打一枚**渲染提交脉冲**（[LocalRenderCommitTick]）——这是气泡高度变化的真实时刻，
- * 列表侧跟随观察器据此把钉底电平置在「增长自己那次测量」里。
- * 解析产物（html + 公式表 + jsoup DOM）走 [MarkdownParseCache] 组合外 LRU 缓存：流式落定即入缓存，离屏销毁后滚回 = 冷组合命中、不再重解析
- * （滚动卡顿治理第 1 层）。
- * 本文件只留入口 + 块级分派；各块渲染实现在 MarkdownBlocks.kt，行内段落在 MarkdownInline.kt。
- */
+// Markdown 正文渲染：Markdown 字符串 → 公式抽取 → JetBrains Markdown → jsoup DOM → 自绘 Compose；覆盖标题/列表/引用/代码块/公式/图片/表格。
+// htmlEnabled 时额外渲染原生 HTML 标签白名单；解析在 Default 异步做、产物走 MarkdownParseCache 组合外缓存；本文件只留入口 + 块级分派。
 @OptIn(ExperimentalCoroutinesApi::class)
 @Composable
 fun MarkdownText(
@@ -71,8 +55,7 @@ fun MarkdownText(
     latexEnabled: Boolean = true,
     htmlEnabled: Boolean = false,
 ) {
-    // 不再 key(content) 整树重建：旧写法流式期每个 delta 销毁重建子树——微光动画归零重扫、图片请求取消重发永不完成、
-    // 且下方异步解析永远轮不上（每帧在主线程同步重解析）。现在内容变化走 snapshotFlow 异步重解析 + 按位置重组。
+    // 内容变化走 snapshotFlow 异步重解析 + 按位置重组，不整树重建（保住微光动画/图片请求的连续性）。
     ProvideTextStyle(style.copy(color = color)) {
         if (!markdownEnabled) {
             // Markdown 渲染关闭：整段退化为纯文本（不解析，公式/粗体/列表/代码块一律按原文换行显示）
@@ -105,11 +88,8 @@ fun MarkdownText(
                     .flowOn(Dispatchers.Default)
                     .collect {
                         artifact = it
-                        // TODO(debug) 复现诊断（症状①开场白 HTML 不显示）：正文解析成什么了——
-                        // pre=围栏代码块数（富路由入口）、顶层节点序列、首个 pre 的 code class（围栏语言）
-                        // + 代码头 60 字符。结案后移除
-                        // ⚠ 整段包闸（2026-11-01）：`document.select("pre")` 是真正的 CSS 查询 + 分配，
-                        // silence 只挡输出不挡计算 ⇒ 流式期每个 delta 都在账外跑一次。
+                        // TODO(debug) 复现诊断（症状①开场白 HTML 不显示，结案后移除）：正文解析成什么了
+                        // （pre 数/顶层节点序列/围栏语言/代码头）。⚠ 整段包闸：select("pre") 是真 CSS 查询，只在 ProbeGate.ON 时跑。
                         if (ProbeGate.ON) {
                             val firstPre = it.document.select("pre").firstOrNull()
                             val preLang = firstPre?.selectFirst("code")?.classNames()?.joinToString(",") ?: "-"
@@ -125,9 +105,7 @@ fun MarkdownText(
                     }
             }
 
-            // #40 HTML 空白语义：块距全走样式（结构性空白不再渲染 ⇒ 空行字符不再供给间距）。
-            // 12dp ≈ 半行高（浏览器 p{margin:1em} 的折中观感），
-            // 「AI 双换行 = 1 空行」的视觉表达由这档承担；纯空白节点不产出组合件 ⇒ 无幻影间距
+            // #40 HTML 空白语义：块距全走样式（12dp ≈ 半行高），空白行字符不再供给间距；纯空白节点不产出组合件。
             Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 // 富内容块序号（D7 第三要素：part 内文档序——pre 元素恒等键映射，重解析前缀不变 ⇒ 序号稳定）：
                 // per artifact 预算一次，元素侧 [MarkdownCodeBlockElement] 经 [LocalRichBlockOrdinals] 取用
@@ -176,9 +154,7 @@ fun MarkdownText(
     }
 }
 
-// ---- 块级分派 ----
-
-/** 块级分派薄壳：文本节点直出；元素节点交 [MarkdownTagBlock]（单图检测 + 块级 style 继承 + 标签分派，见 MarkdownBlocks.kt）。 */
+// 块级分派薄壳：文本节点直出；元素节点交 MarkdownTagBlock（单图检测 + 块级 style 继承 + 标签分派，见 MarkdownBlocks.kt）。
 @Composable
 internal fun MarkdownBlock(
     node: Node,
@@ -189,8 +165,7 @@ internal fun MarkdownBlock(
 ) {
     when (node) {
         is TextNode -> {
-            // HTML 空白语义（#40 真机修正版）：块级文本行 = collapseText + trim 边缘——块间/首尾
-            // 的空白节点不渲染；但行内换行保真（\n=换行，绝不再折成空格——#38 原 bug 教训）。
+            // HTML 空白语义：块级文本行 = collapseText + trim 边缘（空白节点不渲染），行内换行保真。
             val text = HtmlWhitespace.collapseText(node.wholeText).trim()
             if (text.isNotEmpty()) Text(text = text)
         }
@@ -199,7 +174,7 @@ internal fun MarkdownBlock(
     }
 }
 
-/** 块级单图检测：元素本身是 img、或块容器内只有一张 img（允许空白文本）→ 返回其 src，否则 null。 */
+// 块级单图检测：元素本身是 img、或块容器内只有一张 img（允许空白文本）→ 返回其 src，否则 null。
 internal fun Element.singleBlockImageSrc(): String? {
     if (tagName().lowercase() == "img") return attr("src").trim().takeIf { it.isNotEmpty() }
     val imgChildren = childNodes().filterIsInstance<Element>().filter { it.tagName().lowercase() == "img" }

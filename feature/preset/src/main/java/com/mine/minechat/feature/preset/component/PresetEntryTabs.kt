@@ -28,14 +28,7 @@ import com.mine.minechat.feature.preset.R
 // 只读横幅圆角（标记条目横幅 12dp）
 private val BannerCorner = 12.dp
 
-/**
- * 预设条目编辑两页签（基础 / 激活）。触发器与禁止覆盖管线不消费 → 不设页签、
- * 不露出（ST 参考面仅提示词拼装逻辑，字段仅存储层往返保真）。
- * marker 条目全字段只读（readOnly / enabled=false）；
- * 高度由调用方 weight(1f) 约束，内部各自滚动。
- */
-
-/** 标记条目只读横幅：tertiaryContainer 圆角底 + 提示文案。 */
+// 标记条目只读横幅：tertiaryContainer 圆角底 + 提示文案
 @Composable
 internal fun ReadOnlyBanner(modifier: Modifier = Modifier) {
     Box(
@@ -53,7 +46,7 @@ internal fun ReadOnlyBanner(modifier: Modifier = Modifier) {
     }
 }
 
-/** 基础页签：名称 + 注入内容（多行，marker 槽显示内置占位提示 {{...}}）。 */
+// 基础页签：名称 + 注入内容（多行，marker 槽显示内置占位提示）
 @Composable
 internal fun EntryBasicTab(
     uiState: PresetEntryUiState,
@@ -85,7 +78,7 @@ internal fun EntryBasicTab(
     }
 }
 
-/** 激活页签：注入角色 / 注入位置下拉 + 注入深度 / 注入顺序数字草稿。 */
+// 激活页签：注入角色 / 注入位置下拉 + 注入深度 / 注入顺序数字草稿
 @Composable
 internal fun EntryActivationTab(
     uiState: PresetEntryUiState,
@@ -100,7 +93,7 @@ internal fun EntryActivationTab(
         "user" to stringResource(R.string.preset_role_user),
         "assistant" to stringResource(R.string.preset_role_assistant),
     )
-    // 注入位置（ST injection_position）：0=相对（深度注入）1=对话内（按深度插进消息序列）
+    // 注入位置（ST injection_position）：0=相对 1=对话内
     val positionOptions = listOf(
         "0" to stringResource(R.string.preset_position_relative),
         "1" to stringResource(R.string.preset_position_in_chat),
@@ -144,7 +137,7 @@ internal fun EntryActivationTab(
     }
 }
 
-/** marker 槽位的内置占位提示：identifier 小写匹配，无匹配返回 null。 */
+// marker 槽位的内置占位提示：identifier 小写匹配，无匹配返回 null
 private fun builtinPlaceholder(identifier: String): String? = when (identifier.lowercase()) {
     "main" -> "{{main}}"
     "nsfw" -> "{{nsfw}}"

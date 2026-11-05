@@ -10,24 +10,11 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 上下文压缩「**插入摘要 → 展开**」往返测试（阶段 1⁺a / 1⁺b）。
- *
- * 为什么必须有这条：`方案.md` §4.1 写着「展开 = 反向再调一次 `reparentChildren` + 删摘要行」——
- * 在写本文件之前，那句话**没有任何测试验证过**，是断言不是事实。本文件驱动的是**真实的
- * `MessageRepositoryImpl`**（经 [TransactionRunner] 注入缝绕开 Room），不是逻辑副本。
- *
- * 一并焊死的两条**静默型**风险（不报错，只是不对）：
- *  - 折到**非选中版本行** ⇒ 摘要挂在遍历走不到的地方 ⇒ 压缩静默失效（prompt 一条没变、不报错）；
- *  - 摘要行下面挂着整条下游，而 `parent_id` 自引用是 `ON DELETE CASCADE` ⇒ 「带着孩子删摘要行」
- *    = 删掉折叠点之后的**整段对话**（本方案里唯一会丢用户数据的操作）。
- *
- * 用例的写法是「**先证明危险真实存在（前置断言），再证明本实现躲开了它**」——少了前半句，
- * 后半句可能只是假绿（见 [RepositoryTestSupport] 里关于「假 DAO 必须实现级联」的说明）。
- */
+// 上下文压缩「插入摘要 → 展开」往返测试：驱动真实 MessageRepositoryImpl（经 TransactionRunner 绕开 Room）；
+// 钉两条静默风险：折到非选中版本行 = 压缩静默失效；带着孩子删摘要行 = 级联删掉整段下游
 class SummaryFoldRoundTripTest {
 
-    /** 事务直通：纯 JVM 没有事务可开；生产走 `RoomTransactionRunner`。 */
+    // 事务直通：纯 JVM 没有事务可开；生产走 RoomTransactionRunner
     private class DirectTransaction : TransactionRunner {
         override suspend fun <R> run(block: suspend () -> R): R = block()
     }
@@ -36,10 +23,10 @@ class SummaryFoldRoundTripTest {
         val messages = FakeMessageDao(initial)
         val parts = FakeMessagePartDao(messages)
         val repo: MessageRepository =
-            // 子代理孤儿扫除口（v36）：JVM 单测传空——扫除语义由 SQL 层与装配负责
+            // 子代理孤儿扫除口：JVM 单测传空（扫除语义由 SQL 层负责）
             MessageRepositoryImpl(messages, parts, StubAttachmentRepository(), {}, DirectTransaction())
 
-        /** 走**真实读路径**（`getTimeline`）取选中链的 id 序列。 */
+        // 走真实读路径（getTimeline）取选中链的 id 序列
         suspend fun chain(): List<String> = repo.getTimeline("s1").messages.map { it.id }
 
         suspend fun insertSummary(foldedToId: String, id: String = "S", sessionId: String = "s1") =
@@ -54,7 +41,7 @@ class SummaryFoldRoundTripTest {
     }
 
     private companion object {
-        /** `g → u1 → a1 → u2 → a2`，每条自成一版本组（与仓储写入时的默认形态一致）。 */
+        // 基础链 g → u1 → a1 → u2 → a2，每条自成一版本组
         fun baseRows() = listOf(
             testMsg("g", parent = null, createdAt = 1),
             testMsg("u1", parent = "g", createdAt = 2),
@@ -63,10 +50,7 @@ class SummaryFoldRoundTripTest {
             testMsg("a2", parent = "u2", createdAt = 5),
         )
 
-        /**
-         * 断言挂起调用被门卫拦下，并把异常消息带出来（用例失败时能直接看到是哪一条门卫放行了）。
-         * 不用 `assertThrows`：它在挂起上下文里只能靠再套一层 `runBlocking`，读起来更绕。
-         */
+        // 断言挂起调用被门卫拦下并带回异常消息（挂起上下文里比 assertThrows 直读）
         suspend fun assertBlocked(block: suspend () -> Unit): String {
             val ex = runCatching { block() }.exceptionOrNull()
             assertTrue(ex is IllegalStateException, "应抛 IllegalStateException，实际：$ex")
@@ -101,8 +85,7 @@ class SummaryFoldRoundTripTest {
         val f = Fixture()
         f.insertSummary(foldedToId = "a1", id = "S")
 
-        // 前置断言：先证明这条危险是真的 —— 假 DAO 忠实复刻了 SQLite 的 CASCADE，带着孩子直接删摘要行
-        // 会顺着 parent_id 一路删掉 u2 / a2。少了这句，下面那句可能只是假绿。
+        // 前置断言：假 DAO 复刻 CASCADE，带着孩子直接删摘要行会级联删掉 u2/a2（证明危险真实存在）
         val probe = FakeMessageDao(f.messages.rows.toList())
         probe.deleteById("S")
         assertEquals(
@@ -151,7 +134,7 @@ class SummaryFoldRoundTripTest {
         assertEquals(3, ChainWindow.foldStartIndex(chain), "折叠缝 = 摘要行下标 ⇒ prompt/分页从它起算")
     }
 
-    // —— 门卫（1⁺a）：四条都必须**抛异常**，不许静默降级 ——
+    // —— 门卫：四条都必须抛异常，不许静默降级 ——
 
     @Test
     fun `折到非选中版本行 抛异常而不是静默失效`() = runBlocking {
@@ -165,7 +148,7 @@ class SummaryFoldRoundTripTest {
             testMsg("a2", parent = "u2", createdAt = 6),
         )
 
-        // 前置断言：把摘要挂在**非代表**版本行下，遍历根本走不到它 —— 这就是「压缩静默失效」的真身
+        // 前置断言：挂在非代表版本行下的摘要遍历走不到（压缩静默失效的真身）
         assertEquals(
             listOf("g", "u1", "a1b", "u2", "a2"),
             flattenTimeline(rows + testMsg("S", parent = "a1", createdAt = 99)).map { it.id },

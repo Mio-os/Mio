@@ -1,3 +1,13 @@
+## 2026-11-05 · 全仓注释收缩：KDoc 清零、每处注释 ≤1-2 行只写用途（20,634 → 10,803 行）
+
+- **触发**：用户令全仓削减注释——每处（类/函数/大块）注释只允许 1-2 行 `//`，只写"这是干什么的、给谁用、提供什么"；禁止 KDoc 文档体、修复历史、原因分析、怎么修、踩坑过程。
+- **范围**：app + feature 20 + core 19 全部自研 .kt（main/test/androidTest，排除 \build\），40 个模块目录并行派工 + feature/chat、core/designsystem、app 三处补扫收尾；`core/renderengine` 的 `org/intellij` vendored 树一字未动。
+- **规模**：注释 20,634 → 10,803 行（-48%）；块注释 16,334 → 666——剩余 = core/designsystem 46 个 vendored color 文件的 Apache 2.0 版权头（602 行，许可要求保留）+ AppFunctions 功能性 KDoc；KDoc 全部改写为单行中文 `//` 或删除。
+- **功能性例外（唯一回滚点）**：[BaseMineChatKernelService.kt] 三个函数的 KDoc 被 `@AppFunctionDeclaration(isDescribedByKDoc = true)` 消费（AppFunctions 平台发现用描述），已恢复原 KDoc；类级 KDoc 不被消费，保留单行 `//`。
+- **零代码改动**：各子任务 git diff 剥离注释后逐行比对，代码行/注解行（@Suppress/@Preview/@Test）零变化；版权头零变化。
+- **验证**：`gradlew lineGate assembleDebug testDebugUnitTest` 见本次任务记录；无逻辑影响，无需真机验收。
+- **FILETREE**：无结构变化（无增删移动）。
+
 ## 2026-11-05 · 跟随机器整体重构：无状态几何（rikkahub 同构），删 7 文件 ~1100 行
 
 - **触发**：用户令「直接按 rikkahub 那种重构」。三个月 20+ 拍补丁的病根 = 顶锚 LazyColumn 上用指令机器模拟底锚行为，越补越复杂。

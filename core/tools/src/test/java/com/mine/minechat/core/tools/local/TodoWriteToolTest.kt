@@ -14,10 +14,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * [TodoWriteTool] 契约测试（T2）：整表替换回显 / 单步 in_progress 约束 / 空表清空 /
- * 缺 text / 未知状态 / 无会话上下文——全部可读错误且不落库。
- */
+// TodoWriteTool 契约测试：整表替换回显 / 单步 in_progress 约束 / 空表清空 / 非法输入可读错误且不落库。
 class TodoWriteToolTest {
 
     private class Fakes {

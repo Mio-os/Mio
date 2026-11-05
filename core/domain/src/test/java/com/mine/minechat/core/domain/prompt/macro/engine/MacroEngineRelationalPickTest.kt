@@ -5,15 +5,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
-/**
- * 关系型移植：Deterministic pick macro 7 例（ST e2e :635-875；语料 md :44-112）。
- * 共用装具与 46 例总账 / 9 N/A 裁决见 [RelationalHarness] 头注。
- *
- * 断言分两层（均源自 ST 原断言 + 收割证据，零手推）：
- * - seed 串精确对拍证据（md 记录的活体输出）—— 验证 cyrb53 contentHash 移植与
- *   globalOffset 三路透传（scoped 配对 :744 / 参数重解析 :774 / resolve() 延迟分支 :823）；
- * - pick 值按 R-12 性质断言（seedrandom ARC4 不可复刻；ST 亦仅断言 ∈ 选项 + 双跑一致）。
- */
+// 关系型移植：Deterministic pick macro 7 例——seed 串精确对拍收割证据，pick 值按 R-12 性质断言。
+// 覆盖 contentHash 移植与 globalOffset 三路透传（scoped 配对 / 参数重解析 / resolve() 延迟分支）。
 class MacroEngineRelationalPickTest {
 
     private val optionsABC = setOf("A", "B", "C")

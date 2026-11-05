@@ -3,19 +3,11 @@ package com.mine.minechat.core.domain.prompt.macro.engine
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/**
- * 关系型移植：Delayed Argument Resolution 7 例 nondeterministic（e2e :3072-3235；
- * 语料 md :404-477）。核心特性：{{if}} 延迟参数求值下，未选中分支的 {{setvar}} 不执行。
- *
- * ST 的非确定性仅来自 getUniqueVariableId 的时间戳+随机 id（全局变量表下防串测）；
- * MineChat 无全局态 → 每测注入新鲜 MapVariableStore 即同等隔离，id 退化为固定值。
- * 期望值（'' / was-set / else-branch / then-branch / a=right,b=right /
- * outer=yes,inner=correct / falsy）逐字取自收割证据（双跑一致），求值后 store.get
- * 断言复刻 e2e 的 ctx.variables.local.get。
- */
+// 关系型移植：Delayed Argument Resolution 7 例——{{if}} 延迟参数求值下未选中分支的 {{setvar}} 不执行。
+// 期望值逐字取自收割证据；每测注入新鲜 MapVariableStore 做隔离（替代 ST 全局变量表）。
 class MacroEngineRelationalDelayedTest {
 
-    /** ST：buildFromRawEnv({content:input})，setvar 落全局 ctx.variables.local；此处注入隔离仓库。 */
+    // 注入隔离变量仓库（ST 中 setvar 落 ctx.variables.local）。
     private fun evaluateWithStore(input: String, local: MapVariableStore): String {
         val registry = RelationalHarness.builtinRegistry()
         val env = MacroEnvBuilder.buildFromRawEnv(

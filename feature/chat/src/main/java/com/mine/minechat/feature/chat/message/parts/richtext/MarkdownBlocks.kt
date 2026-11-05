@@ -23,11 +23,7 @@ import dev.chrisbanes.haze.HazeState
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
 
-/**
- * 块级渲染实现（自 MarkdownText.kt 拆出，该文件破 300 硬限）：
- * 标题 / 列表 / 引用 / 块级单图检测（原生 HTML 块容器拆 MarkdownHtmlContainer.kt）。
- * 分派入口见 MarkdownText.kt 的 MarkdownBlock；代码块提取 + 富内容路由住 MarkdownCodeBlocks.kt。
- */
+// 块级渲染实现：标题/列表/引用/块级单图检测；分派入口见 MarkdownText.kt，代码块路由见 MarkdownCodeBlocks.kt。
 
 // 消歧义：主色内边距/分隔线尺寸（仅本文件使用）
 private val BlockQuoteBarWidth = 3.dp
@@ -38,12 +34,8 @@ private val ListItemLevelInset = 12.dp
 // 容器分派全集 HtmlDispatchBlockTags 也以此为基（见 MarkdownHtmlContainer.kt）
 internal val ListBlockTags = setOf("p", "pre", "blockquote", "hr", "h1", "h2", "h3", "h4", "h5", "h6", "details")
 
-/**
- * 块级元素处理（MarkdownBlock 的 Element 分支本体）：单图检测 → 块级 style 继承 → 标签分派。
- * htmlEnabled 时元素自身 style 的视觉属性（颜色/粗斜/装饰/字号，见 [blockSpanStyle]）经
- * ProvideTextStyle 成为整棵子树的默认样式——ST 卡常以 div/p 包整段文字写 color，
- * 此前分派不读块级 style，颜色全被忽略渲染成默认色。
- */
+// 块级元素处理：单图检测 → 块级 style 继承 → 标签分派。
+// htmlEnabled 时元素自身 style 经 ProvideTextStyle 成为整棵子树的默认样式。
 @Composable
 internal fun MarkdownTagBlock(
     node: Element,
@@ -68,7 +60,7 @@ internal fun MarkdownTagBlock(
     }
 }
 
-/** 标签级分派：标题/列表/代码块/引用/分隔线/表格/center/div 家族容器，其余按段落。 */
+// 标签级分派：标题/列表/代码块/引用/分隔线/表格/center/div 家族容器，其余按段落。
 @Composable
 private fun TagDispatch(
     node: Element,
@@ -110,10 +102,8 @@ private fun TagDispatch(
         } else {
             Paragraph(node.childNodes(), formulas, blur = blur, hazeState = hazeState)
         }
-        // p / 及其它块元素：按段落渲染其行内子节点；htmlEnabled 时自身 style 的 text-align 生效。
-        // 未知自定义包裹标签（catsay/character…）含块级子元素时改走容器分派——否则 details 等嵌套
-        // 块级标签被整体行内化、剥壳成平文本（catsay>details 折叠卡失效的根因）；纯行内内容仍走
-        // Paragraph 且不加 fillMaxWidth，短消息窄气泡排版不受影响（用户右对齐 / 助手左对齐同款；MarkdownInline.kt 同款考量）
+        // p 及其它块元素按段落渲染行内子节点；未知自定义包裹标签含块级子元素时改走容器分派
+        // （防 details 等嵌套块级标签被行内化剥壳），纯行内内容仍走 Paragraph 不加 fillMaxWidth。
         else -> if (htmlEnabled && node.hasBlockChildren()) {
             HtmlBlockContainer(node, formulas, blur, hazeState)
         } else {
@@ -186,9 +176,8 @@ internal fun MarkdownList(
                     modifier = Modifier.padding(end = 6.dp),
                 )
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(itemSpacing)) {
-                    // 列表项内容分派：块级元素（含代码块）走 MarkdownBlock，行内元素并入 Paragraph，嵌套列表递归
-                    // HTML 空白语义（#40）：纯空白 run 整段丢弃；run 边缘 trim（HtmlWhitespace.runNodes）；
-                    // Paragraph 侧 trimEdges 关闭防双扣
+                    // 列表项内容分派：块级元素走 MarkdownBlock，行内并入 Paragraph，嵌套列表递归；
+                    // 纯空白 run 整段丢弃、run 边缘 trim（HtmlWhitespace.runNodes）
                     var inlineRun = mutableListOf<Node>()
                     @Composable
                     fun flushInline() {
@@ -233,7 +222,7 @@ internal fun MarkdownList(
     }
 }
 
-// ---- 代码块提取 + 富内容路由 → MarkdownCodeBlocks.kt ----
+// 代码块提取 + 富内容路由见 MarkdownCodeBlocks.kt
 
 @Composable
 internal fun MarkdownBlockquote(

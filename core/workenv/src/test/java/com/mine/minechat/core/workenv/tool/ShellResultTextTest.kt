@@ -5,11 +5,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * `workenv_shell` 结果文本拼装纯函数钉形（M2方案 §3.6）：
- * 结果行 `exit=<n> · <ms>ms · mode=<session|oneshot>` + 合流输出（尾空白裁剪）；
- * 非零退出码原样回填（不是失败）；截断尾注 / 超时带部分输出 / 拒绝文本逐字对契约。
- */
+// workenv_shell 结果文本拼装纯函数钉形：结果行 + 合流输出、截断/超时/拒绝各形态对契约。
 class ShellResultTextTest {
 
     private fun result(

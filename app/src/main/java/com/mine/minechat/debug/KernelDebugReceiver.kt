@@ -18,35 +18,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.core.context.GlobalContext
 
-/**
- * 内核 Debug 广播接收器：**不经过 UI，直接从 ADB 调内核的全部接口**。
- *
- * debug 构建才生效（release 静默 return）。自动启动事件流收集器（logcat 实时看流式输出）。
- *
- * ADB 命令速查（先 `adb logcat -s KernelDebug` 开着，再发广播）：
- * ```
- * # 建会话（assistantId 从 App 里查）
- * adb shell am broadcast -a com.mine.minechat.DEBUG_CREATE_SESSION --es assistantId "<id>"
- *
- * # 发消息（不需要 UI，内核直接跑一轮；流式输出看 logcat）
- * adb shell am broadcast -a com.mine.minechat.DEBUG_SEND_MESSAGE --es sessionId "<sid>" --es text "你好"
- *
- * # 查状态
- * adb shell am broadcast -a com.mine.minechat.DEBUG_STATUS --es sessionId "<sid>"
- *
- * # 取消
- * adb shell am broadcast -a com.mine.minechat.DEBUG_CANCEL --es sessionId "<sid>"
- *
- * # 列所有 run
- * adb shell am broadcast -a com.mine.minechat.DEBUG_RUNS
- *
- * # 删会话
- * adb shell am broadcast -a com.mine.minechat.DEBUG_DELETE_SESSION --es sessionId "<sid>"
- *
- * # 设目标（P5 自主续跑）
- * adb shell am broadcast -a com.mine.minechat.DEBUG_SET_GOAL --es sessionId "<sid>" --es text "整理知识库" --ei maxTurns 5
- * ```
- */
+// 内核 Debug 广播接收器：不经过 UI，直接从 ADB 调内核全部接口（debug 构建才生效）。
+// 用法：`adb logcat -s KernelDebug` 开着，再 `adb shell am broadcast -a com.mine.minechat.DEBUG_*`（各 action 见下方 handle）
 class KernelDebugReceiver : BroadcastReceiver() {
 
     companion object {
@@ -185,7 +158,7 @@ class KernelDebugReceiver : BroadcastReceiver() {
                 Log.i(TAG, "✅ SET_GOAL text=$text maxTurns=$maxTurns")
             }
 
-            // P8 全订阅验证口：中途改采样——正在跑的循环下一步立刻用新温度
+            // 中途改采样：正在跑的循环下一步立刻用新温度（订阅式）
             "com.mine.minechat.DEBUG_SET_TEMPERATURE" -> {
                 val sessionId = intent.getStringExtra("sessionId") ?: ""
                 val temp = intent.getFloatExtra("temperature", -1f)

@@ -23,14 +23,7 @@ import org.junit.jupiter.api.Test
 import java.io.InputStream
 import java.io.OutputStream
 
-/**
- * [DataManageViewModel] JVM 子集契约单测（仓库 fake）：refresh（估算落位 / 成功报告过滤 /
- * 失败保旧值）、dismissDialog（进度禁关 / 预览全清）、导出入口与取消、一次性消费。
- * export/onImportPicked/confirmImport/inspect/submitImportPassphrase 带 ContentResolver/Uri，
- * Android 门内不测——Progress/ImportPreview 态只能经它们进入，故经 VM 的 internal
- * setModeForTest专测守卫。
- * uiState 是 asStateFlow 直读（无 WhileSubscribed，免订阅）。
- */
+// DataManageViewModel 的 JVM 契约单测：refresh / dismissDialog 守卫 / 导出取消 / 一次性消费。
 @OptIn(ExperimentalCoroutinesApi::class)
 class DataManageViewModelTest {
 

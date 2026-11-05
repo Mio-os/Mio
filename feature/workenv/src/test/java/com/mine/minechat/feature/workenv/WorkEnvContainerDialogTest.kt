@@ -15,10 +15,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * 容器动作专项（M4 · 一个工作区一个容器）——自 WorkEnvDetailViewModelTest 拆出（守 300 行硬门）：
- * 安装/重装弹窗语义、链接校验（空/非 http(s) 必回可读错误且不受理）、取消必关、长按重装分流。
- */
+// 容器动作专项单测：安装/重装弹窗语义、链接校验、取消必关、长按重装分流。
 @OptIn(ExperimentalCoroutinesApi::class)
 class WorkEnvContainerDialogTest {
 
@@ -44,7 +41,7 @@ class WorkEnvContainerDialogTest {
         vm.load("e1")
         return vm to linuxEnv
     }
-    /** 未创建 ⇒ 点「绑定容器」=「安装容器」弹窗；已有容器 ⇒ 长按 =「重装容器」弹窗（同一套，仅标题/分流不同）。 */
+    // 未创建 ⇒ 首次点击 =「安装容器」；已有容器 ⇒ 长按 =「重装容器」。
     @Test
     fun `首次点击安装_长按重装_弹窗标题与分流正确`() = runTest(mainDispatcher) {
         val repo = FakeWorkEnvRepository().apply {
@@ -77,7 +74,7 @@ class WorkEnvContainerDialogTest {
         assertFalse(vm.uiState.value.showInstallDialog)
     }
 
-    /** 取消按钮必须能关掉安装弹窗（旧 bug：onDialogDismiss 没清 showInstallDialog ⇒ 点了没反应）。 */
+    // 取消按钮必须能关掉安装弹窗且不发起安装。
     @Test
     fun `取消安装弹窗_必须关闭且不留安装动作`() = runTest(mainDispatcher) {
         val repo = FakeWorkEnvRepository().apply {

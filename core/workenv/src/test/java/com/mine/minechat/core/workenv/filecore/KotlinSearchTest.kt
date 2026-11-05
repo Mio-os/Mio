@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 
-/** [KotlinSearch] 6 例：命中行号 / 上限截断 / 二进制与大文件跳过 / 行截断 / glob 走树。 */
+// KotlinSearch 测试：命中行号、上限截断、二进制与大文件跳过、行截断、glob 走树。
 class KotlinSearchTest {
 
     @TempDir

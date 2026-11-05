@@ -16,10 +16,7 @@ import androidx.compose.ui.unit.dp
 // 块公式内边距
 private val MathBlockPadding = 8.dp
 
-/**
- * 块公式（$$…$$）：居中 + 横向滚动 + 8dp 内边距。
- * 超宽公式（长矩阵/连等式）横向滑动，不撑破气泡。
- */
+// 块公式（$$…$$）：居中 + 横向滚动 + 8dp 内边距，超宽公式横向滑动不撑破气泡。
 @Composable
 fun MathBlock(
     latex: String,

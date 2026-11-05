@@ -32,12 +32,8 @@ private const val ShimmerBandFraction = 0.6f
 // 白色高光峰值透明度：浅色主题下灰底上提亮、深色主题下暗底上扫光，两态通用
 private const val ShimmerHighlightAlpha = 0.28f
 
-/**
- * 微光占位块（行业骨架屏样式，自绘 infiniteTransition，不引第三方库）：
- * surfaceContainerHighest 灰底 + 一道略斜的白色高光带从左往右循环扫过。
- * 尺寸由调用方 modifier 决定（如 fillMaxWidth().height(...)），本组件只管绘制不做测量。
- * Markdown 图片块加载中占位用；附件图/头像等后续按需接入（两次法则）。
- */
+// 微光占位块（骨架屏样式，自绘 infiniteTransition）：灰底 + 白色高光带从左往右循环扫过；
+// 尺寸由调用方 modifier 决定，本组件只管绘制不做测量
 @Composable
 fun ShimmerBox(
     modifier: Modifier = Modifier,

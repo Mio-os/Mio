@@ -27,13 +27,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * [PresetViewModel] 契约单测（纯 JVM，两仓库全 fake；DefaultPresetFactory /
- * StPresetMapper / StRegexMapper / StPresetExporter 为真实现不 fake）：
- * 新建默认播种 / ST JSON 导入三级回落与内置正则联动 / 复制整组换 id / 导出文件名回调。
- * 脚手架：Main 落 UnconfinedTestDispatcher（viewModelScope 即时执行）；
- * uiState 是 WhileSubscribed stateIn——断言前用 backgroundScope 订阅打开上游。
- */
+// PresetViewModel 契约单测：新建播种 / ST 导入回落与正则联动 / 复制 / 导出文件名回调
 @OptIn(ExperimentalCoroutinesApi::class)
 class PresetViewModelTest {
 
@@ -47,7 +41,7 @@ class PresetViewModelTest {
         Dispatchers.resetMain()
     }
 
-    /** 预设仓库 fake：头表流（仅头）+ getById 整组聚合；upsert 记录且落库即回流（真仓库同语义）。 */
+    // 预设仓库 fake：头表流 + getById 整组聚合；upsert 记录且落库即回流
     private class FakePresetRepository : PresetRepository {
         private val byId = mutableMapOf<String, TavernPreset>()
         val stored = MutableStateFlow<List<TavernPreset>>(emptyList())
@@ -69,7 +63,7 @@ class PresetViewModelTest {
         }
     }
 
-    /** 正则仓库 fake：只实现列表页用到的 getByPreset / upsert；upsert 落库即归属回流。 */
+    // 正则仓库 fake：只实现列表页用到的 getByPreset / upsert
     private class FakeRegexRepository : RegexRepository {
         private val byPreset = mutableMapOf<String, List<RegexScript>>()
         val upserts = mutableListOf<RegexScript>()
@@ -106,7 +100,7 @@ class PresetViewModelTest {
     private fun entry(index: Int, identifier: String) =
         PresetEntry(entryIndex = index, identifier = identifier, name = identifier)
 
-    /** 打开 WhileSubscribed 订阅（stateIn 无订阅者时 uiState.value 停在初值）。 */
+    // 打开 WhileSubscribed 订阅（无订阅者时 uiState.value 停在初值）
     private fun kotlinx.coroutines.test.TestScope.subscribe(vararg vms: PresetViewModel) = vms.forEach { vm ->
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.toList(mutableListOf()) }
     }

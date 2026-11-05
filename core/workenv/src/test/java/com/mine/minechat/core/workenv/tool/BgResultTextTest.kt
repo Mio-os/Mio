@@ -8,10 +8,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 后台作业三件套文案（纯函数直钉，对齐 [ShellResultText] 先例）：
- * 启动话术带 jobId 与文件路径 / 三态状态行 / 输出切片 offset 语义与末尾标记。
- */
+// 后台作业三件套文案钉形：启动话术、三态状态行、输出切片 offset 语义。
 class BgResultTextTest {
 
     private val tmpDir = Files.createTempDirectory("bgtext")

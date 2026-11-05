@@ -22,19 +22,8 @@ import com.mine.minechat.core.model.TavernPreset
 import com.mine.minechat.core.model.WorldBook
 import com.mine.minechat.feature.chat.R
 
-/**
- * 注入详情页（配置弹窗「绑定」块**单击**进入）：
- * 四条绑定各占**一个独立分区气泡**——走公共件 `BindingBubble`（分区小标题 + 卡内标题行 + 绑定名下挂胶囊，
- * 助手 Tavern 绑定页 / 全局配置页同一件），不糊成一张大卡：
- *
- *  1. 注入方式（普通提示 / 预设）
- *  2. 预设（库里的真实预设，含不可删的「默认预设」）
- *  3. 世界书（未绑显「未绑定」，长按解绑）
- *  4. 正则（同上）
- *
- * 数据面 = 本会话快照（写经 [PromptModeViewModel] 分流：已建会话改快照 / 新聊天态折回助手出厂值）。
- * **页内零说明文案**（用户令）；**没有「助手绑定页」入口**。
- */
+// 注入详情页（配置弹窗「绑定」块单击进入）：注入方式/预设/世界书/正则四条绑定各占一个 BindingBubble 分区气泡。
+// 数据 = 本会话快照，写经 PromptModeViewModel 分流；页内零说明文案。
 @Composable
 internal fun InjectDetailPage(
     config: SessionConfig?,

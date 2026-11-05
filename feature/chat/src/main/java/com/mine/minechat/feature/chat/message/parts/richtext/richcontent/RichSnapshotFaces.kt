@@ -23,22 +23,16 @@ import coil3.request.ImageRequest
 import coil3.svg.SvgDecoder
 import com.mine.minechat.feature.chat.R
 
-/**
- * 富内容**快照两种面**（B 类位图面 / A 类 SVG 面）——卡顿取证埋点触
- * 300 行硬门，自 [RichContentBlockCard] 原样平移（纯搬运、显示逻辑一字不改，仅 `private` → `internal`
- * 以便原宿主调用）。拆出后宿主只留「请求纪律 + 粘性面 + 分派」。② 原生面已随 ② 净档
- * 分派废除整族删除。
- */
+// 富内容快照两种面：B 类位图面（RasterSnapshot）与 A 类 SVG 面（SvgSnapshot），供快照卡分派显示。
 
-/** B 类快照显示：PNG 字节 → 位图。 */
+// B 类快照显示：PNG 字节 → 位图。
 @Composable
 internal fun RasterSnapshot(
     bytes: ByteArray?,
     language: String,
     modifier: Modifier = Modifier,
 ) {
-    // 首帧同步窥视：命中则直接出图（不经过「占位→替换」的一次闪）。未命中返回 null，
-    // 由下方 await 单飞解码后填充——组合期不做任何解码，主线程零阻塞。
+    // 首帧同步窥视：命中直接出图（不经「占位→替换」闪换）；未命中由 await 单飞解码，组合期零解码。
     val peeked = remember(bytes) { RichBitmapCache.peek(bytes) }
     var decoded by remember(bytes) { mutableStateOf(peeked) }
     LaunchedEffect(bytes) {
@@ -65,7 +59,7 @@ internal fun RasterSnapshot(
     }
 }
 
-/** A 类快照显示：SVG 字节 → coil-svg 矢量解码（ContentScale.Fit 等比贴面）。 */
+// A 类快照显示：SVG 字节 → coil-svg 矢量解码（ContentScale.Fit 等比贴面）。
 @Composable
 internal fun SvgSnapshot(
     svg: String,

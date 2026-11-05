@@ -35,17 +35,8 @@ import java.util.UUID
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
-/**
- * 任意会话一轮生成的无头实现（重构第一刀：**走内核**）。
- *
- * 与旧版的差别：不再自带 scope/jobs——执行权、排队、取消、observe、恢复全部归内核。
- * 本类只剩两件事：①子代理回合管线本体（resolve→generate→persist，[execute] 由内核
- * 装配的 ChatTurnExecutor 回调）；②子代理结算。
- *（P7 收官：提交只发 [TurnRequest.Subagent] 数据，不再组闭包。）
- *
- * 「不排队」语义保留：`start()` 检查内核状态非 IDLE 即返回 false（与 [SessionTurnService] 契约一致）。
- * `cancel()` 走 `kernel.cancelSession`（取消在飞 + 清排队，比旧版只 cancel 单个 Job 更完整）。
- */
+// 任意会话一轮生成的无头实现（走内核）：执行权/排队/取消/observe 全归内核，本类只管子代理回合管线
+// 本体（resolve→generate→persist）与结算；start() 非空闲即返回 false（不排队），cancel() 走 kernel.cancelSession。
 internal class HeadlessTurnRunner(
     private val kernel: AgentKernel,
     private val selection: ChatSelection,
@@ -63,11 +54,11 @@ internal class HeadlessTurnRunner(
     private val assistantRepo: AssistantRepository,
     settingsRepo: SettingsRepository,
     private val events: AgentEventBus?,
-    /** 会话事件日志（M0）：子代理回合同样留痕，与主聊天共用同一份记录器。 */
+    // 会话事件日志：子代理回合同样留痕，与主聊天共用同一份记录器。
     private val recorder: SessionRecorder = SessionRecorder.Noop,
 ) : SessionTurnService {
 
-    /** 首次真正派发才建 runner（ToolCatalog 在 ToolCatalog 单例装配完成前不可取，破构造环）。 */
+    // 首次真正派发才建 runner（ToolCatalog 在单例装配完成前不可取，破构造环）。
     private val runner: ChatGenerationRunner by lazy {
         ChatGenerationRunner(
             selection = selection,
@@ -92,7 +83,7 @@ internal class HeadlessTurnRunner(
         if (request.input.isEmpty()) return false
         // 不排队：同会话已有在飞 = false（内核状态检查；极小竞窗可接受）
         if (kernel.observe(request.sessionId).value.state != SessionState.IDLE) return false
-        // P7 收官：只提交数据——执行体是内核装配的 ChatTurnExecutor（execute 回本类）
+        // 只提交数据——执行体是内核装配的 ChatTurnExecutor（execute 回本类）
         kernel.submit(
             TurnRequest.Subagent(
                 sessionId = request.sessionId,
@@ -102,10 +93,7 @@ internal class HeadlessTurnRunner(
         return true
     }
 
-    /**
-     * Subagent 执行体（ChatTurnExecutor 直调）：跑一轮 + 终局 messageId 报内核 + 回调收尾。
-     * 旧闭包体原样迁居（唯一差别：不再由内核包 TurnJob，改由 executor 调）。
-     */
+    // Subagent 执行体（ChatTurnExecutor 直调）：跑一轮 + 终局 messageId 报内核 + 回调收尾。
     suspend fun execute(spec: SessionTurnRequest, listener: AgentLoopListener) {
         val result = runTurn(spec, listener)
         listener.onResult(result.messageId) // 输出面：终局 messageId 报内核
@@ -119,7 +107,7 @@ internal class HeadlessTurnRunner(
         kernel.cancelSession(sessionId)
     }
 
-    /** 子代理会话的每轮终局都回直接父级（普通会话无 parentSessionId = 不投事件）。 */
+    // 子代理会话的每轮终局都回直接父级（普通会话无 parentSessionId = 不投事件）。
     private suspend fun settle(sessionId: String, result: SessionTurnResult) {
         val parent = sessionRepo.getById(sessionId)?.parentSessionId ?: return
         events?.emit(SubagentSettlement.event(sessionId, parent, result))

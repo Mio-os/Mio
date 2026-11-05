@@ -10,22 +10,14 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 
-/**
- * 会话记录器：把生成过程翻译成事件（`core:session` 的**唯一业务入口**）。
- *
- * 为什么要有这一层：埋点若散在 `ChatGenerationRunner` 里，事件格式会随写随变，
- * 半年后没人说得清 `payload` 里到底有什么。集中在这里 ⇒ **事件表 = 这个文件**，
- * 与方案 §2 一一对应，改格式先改这里再改方案。
- *
- * 契约：实现**绝不抛**（底层 sink 已是吞异常语义，这里再包一层兜底）。
- */
+// 会话记录器：把生成过程翻译成事件（core:session 的唯一业务入口，事件格式集中在此定义）；实现绝不抛。
 interface SessionRecorder {
 
     fun turnStart(sessionId: String, assistantId: String, modelWireId: String)
 
     fun stepStart(sessionId: String, step: Int)
 
-    /** 每次请求前调用：把**当次实际发送**的消息编码成快照（M0 的重放真相）。 */
+    // 每次请求前调用：把当次实际发送的消息编码成快照（重放真相）
     fun promptAssembled(sessionId: String, step: Int, modelWireId: String, messages: List<PromptMessage>)
 
     fun assistantMessage(sessionId: String, step: Int, text: String, toolCallIds: List<String>)
@@ -36,16 +28,13 @@ interface SessionRecorder {
 
     fun stepEnd(sessionId: String, step: Int, usage: TokenUsage?)
 
-    /** 三条出口（完成 / 中断 / 失败）都必须调——漏一条就会在重放里出现「无终局的回合」。 */
+    // 三条出口（完成/中断/失败）都必须调，否则重放里出现无终局的回合
     fun turnEnd(sessionId: String, reason: String, messageId: String?)
 
-    /**
-     * 通用事件口（#65 M2）：信封 type 自由（如 `node/start` / `node/end` / `node/output`），
-     * 默认 no-op——既有实现与测试零改动；[JsonlSessionRecorder] 覆写走同一 emit 通道。
-     */
+    // 通用事件口：type 自由（如 node/start 等），默认 no-op
     fun custom(sessionId: String, type: String, payload: kotlinx.serialization.json.JsonObject) {}
 
-    /** 未装配日志时的空实现（默认；测试与旧装配零改动）。 */
+    // 未装配日志时的空实现（默认）
     object Noop : SessionRecorder {
         override fun turnStart(sessionId: String, assistantId: String, modelWireId: String) = Unit
         override fun stepStart(sessionId: String, step: Int) = Unit
@@ -63,7 +52,7 @@ interface SessionRecorder {
     }
 }
 
-/** [SessionRecorder] 的默认实现：编码事件 → 快照落盘 → 入队。 */
+// SessionRecorder 的默认实现：编码事件 → 快照落盘 → 入队
 class JsonlSessionRecorder(
     private val sink: com.mine.minechat.core.domain.session.SessionLogSink,
     private val snapshots: PromptSnapshotStore,
@@ -91,8 +80,7 @@ class JsonlSessionRecorder(
         messages: List<PromptMessage>,
     ) {
         val text = runCatching { PromptCodec.encode(messages) }.getOrNull() ?: return
-        // P1-1：只算 hash（CPU），文件写丢后台——这条回调跑在 AgentLoop 的主线程上，
-        // 快照是纯附加物（读不到 = 当无快照），不该拿磁盘 IO 卡发送那一帧。
+        // 快照只算 hash，文件写丢后台：此回调在 AgentLoop 主线程，不能拿磁盘 IO 卡发送
         val snap = snapshots.prepare(text)
         snapshots.writeAsync(text, snap)
         emit(
@@ -155,7 +143,7 @@ class JsonlSessionRecorder(
             put("callId", callId)
             put("isError", isError)
             put("bytes", text.length)
-            // 小结果直存，大结果只存摘要（完整内容已在 tool part 落库；日志不重复存放大文本）
+            // 小结果直存，大结果只留摘要（完整内容已在 tool part 落库）
             put("text", text.takeIf { it.length <= INLINE_MAX } ?: "")
             put("truncated", text.length > INLINE_MAX)
         },
@@ -180,7 +168,7 @@ class JsonlSessionRecorder(
         },
     )
 
-    /** #65 M2：通用事件口（node/start·end·output 等）——走同一 emit 通道，信封语义不变。 */
+    // 通用事件口（node/start·end·output 等），走同一 emit 通道
     override fun custom(sessionId: String, type: String, payload: JsonObject) = emit(sessionId, type, payload)
 
     private fun emit(sessionId: String, type: String, payload: JsonObject) {

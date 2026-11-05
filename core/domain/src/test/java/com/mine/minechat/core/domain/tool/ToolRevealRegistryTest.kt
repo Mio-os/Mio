@@ -4,10 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * #67 激活制·揭示注册表契约：会话隔离 / 跨 run 存活（无失效语义）/ 每会话名封顶 /
- * 会话 LRU 封顶 / clear 随清（删除会话防泄漏）/ 空键不记。
- */
+// 揭示注册表单测：会话隔离、跨 run 存活、双层封顶、clear 随清、空键不记。
 class ToolRevealRegistryTest {
 
     @Test

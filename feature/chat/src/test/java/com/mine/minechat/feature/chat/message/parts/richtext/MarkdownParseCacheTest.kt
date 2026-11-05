@@ -7,11 +7,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * 解析产物组合外缓存单测（滚动卡顿治理第 1 层）：
- * 命中同实例 / latex 开关与内容都参与键 / parseToArtifactCached 命中不重解析 / LRU 满逐出最久未用。
- * 只测缓存本体与命中路径（未命中路径会走 parseMarkdown 的 android.util.Log，JVM 单测不 mock，避开）。
- */
+// 解析产物组合外缓存单测：命中同实例、latex 开关与内容都参与键、命中不重解析、LRU 满逐出最久未用。
 class MarkdownParseCacheTest {
 
     private fun artifact(html: String, formulas: List<String> = emptyList()) =

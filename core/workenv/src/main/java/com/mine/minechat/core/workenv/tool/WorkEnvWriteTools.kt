@@ -22,7 +22,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-/** `workenv_write_file`：整文件覆盖写（自动建父目录；超 2MB 拒绝，可读报错）。 */
+// workenv_write_file：整文件覆盖写（自动建父目录；超 2MB 拒绝，可读报错）
 class WorkEnvWriteFileTool(
     private val ctx: WorkEnvToolContext,
 ) : Tool {
@@ -65,6 +65,7 @@ class WorkEnvWriteFileTool(
                 is WorkEnvToolContext.Root.Ok -> {
                     val path = str(arguments, "path") ?: return@run err("缺少路径参数 path。")
                     // content 允许空串（清空文件），不走 str() 的 trim 语义
+
                     val content = arguments["content"]?.jsonPrimitive?.contentOrNull
                         ?: return@run err("缺少内容参数 content。")
                     val resolved = ctx.resolvePath(root, path)
@@ -80,7 +81,7 @@ class WorkEnvWriteFileTool(
     }
 }
 
-/** `workenv_edit_file`：old_text 逐字唯一匹配替换；匹配数 ≠1 且未开 replace_all 拒绝并报数。 */
+// workenv_edit_file：old_text 逐字唯一匹配替换；匹配数 ≠1 且未开 replace_all 拒绝并报数
 class WorkEnvEditFileTool(
     private val ctx: WorkEnvToolContext,
 ) : Tool {

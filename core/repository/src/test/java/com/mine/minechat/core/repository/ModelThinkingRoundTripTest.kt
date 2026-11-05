@@ -9,10 +9,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
-/**
- * `model.thinking_config` 往返：模型级思考整包（模板 / 档位表 / 选中档）落 JSON 再读回不丢；
- * null = 跟随协议默认，必须存空串（不把默认冻结进库）。
- */
+// model.thinking_config 往返：思考整包落 JSON 读回不丢；null = 跟随协议默认，存空串（不冻结默认进库）
 class ModelThinkingRoundTripTest {
 
     @Test
@@ -56,7 +53,7 @@ class ModelThinkingRoundTripTest {
 
     @Test
     fun `等于协议默认的配置由 VM 归一为 null`() {
-        // 本测试只钉存储层：非 null 默认值原样往返；归一（存 null）在 ModelEditViewModel 单测里钉。
+        // 本测试只钉存储层：非 null 默认值原样往返；归一（存 null）在 ModelEditViewModel 单测里钉
         val default = ProviderType.OpenAI.defaultThinking()
         val back = ModelInfo(
             id = "m1", wireId = "w", name = "n", providerId = "p1", thinking = default,

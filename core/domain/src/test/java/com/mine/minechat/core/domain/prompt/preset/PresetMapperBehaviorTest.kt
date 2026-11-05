@@ -13,12 +13,8 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 预设导入与导出的行为测试：Kotlin 侧特有语义——文档化偏差（Python 轨迹 role=None、
- * repo-miss 导入期丢弃）、prompt 与配置根键的字段映射、未挂载块追加与组选择、
- * 导出落键（null 不落 / 裁剪面键不建模 / `identifier` 唯一）与往返保真。
- * golden 已覆盖的展开矩阵这里不重复。
- */
+// 预设导入/导出行为测试：Kotlin 特有偏差（repo-miss 导入期丢弃、role 缺省 system）、
+// prompt 与配置根键字段映射、未挂载块与组选择、导出落键与往返保真。
 class PresetMapperBehaviorTest {
 
     @Test
@@ -195,12 +191,8 @@ class PresetMapperBehaviorTest {
         assertEquals(1.0, StPresetMapper.map(json, "x2").modelParams.temperature)
     }
 
-    /**
-     * 身份面 ST 对齐：prompts[] **只写 `identifier`**，不发明 ST 源码里不存在的
-     * `id` 键（ST 全程按 `prompt.identifier` 索引——core/PromptManager.js 的 getPromptById /
-     * getPromptOrderEntry / getPromptIndexById）；自建条目的 identifier 本身即本机签发的**裸 UUID**
-     * （对齐 handleNewPrompt 的 `getUuidv4()`，无前缀），故导出→导入恒等。
-     */
+    // 身份面 ST 对齐：prompts[] 只写 identifier（ST 按其索引，不发明 id 键）；
+    // 自建条目 identifier 即本机签发裸 UUID → 导出→导入恒等。
     @Test
     fun `export writes identifier only and round trips uuid custom entry`() {
         val custom = "6f1a0f2e-1111-4222-8333-444455556666"

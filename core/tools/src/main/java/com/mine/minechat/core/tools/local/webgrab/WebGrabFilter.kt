@@ -1,28 +1,12 @@
 package com.mine.minechat.core.tools.local.webgrab
 
-/**
- * 抓取结果的**纯 Kotlin 后处理**（零 Android 依赖 ⇒ 全部可 JVM 单测）。
- *
- * 三件事，对应工具参数 3/4：
- *  - [tidyMarkdown]：Turndown 产出的 Markdown 排版修正（无损，不碰围栏代码块内部）；
- *  - [parseSlice] + [slice]：第 3 参「截取前多少个」——纯数字 = 从头取 N 个，`start-end` = 区间；
- *  - [applyScript]：第 4 参「脚本」——`line:a-b` 取行区间，`/正则/` 或 `regex:` 取正则匹配。
- *
- * 铁律：所有解析失败都抛 [IllegalArgumentException]（可读中文原因），由工具层接住转 isError 文本，
- * 绝不静默返回半截结果——模型拿到空字符串会当成「页面没内容」而误判。
- */
+// 抓取结果的纯 Kotlin 后处理：Markdown 排版修正、第 3 参截取、第 4 参脚本筛选。
+// 解析失败一律抛 IllegalArgumentException（可读中文原因），绝不静默返回半截结果。
 internal object WebGrabFilter {
 
-    // ════════════════════════════════════════════
-    //  1. Markdown 排版修正
-    // ════════════════════════════════════════════
+    // 1. Markdown 排版修正
 
-    /**
-     * Markdown 轻量排版修正（无损，不碰围栏代码块内部）：
-     *  - 删行首/行尾多余空白，含全角空格 U+3000、不换行空格 U+00A0（中文页面刚需，Turndown 不处理）；
-     *  - 折叠连续空行为单个空行；
-     *  - 列表/有序列表/引用行的行首缩进承载嵌套语义，原样保留。
-     */
+    // Markdown 轻量排版修正：删行首/行尾空白（含全角/不换行空格）、折叠连续空行；不碰围栏代码块内部。
     fun tidyMarkdown(md: String): String {
         if (md.isEmpty()) return md
         val lines = md.split("\n")
@@ -56,7 +40,7 @@ internal object WebGrabFilter {
         return sb.toString().trim('\n')
     }
 
-    /** 列表（- * +）、有序列表（1. / 1)）、引用（>）行的缩进有语法含义，保留行首空白。 */
+    // 列表/有序列表/引用行的缩进有语法含义，保留行首空白。
     private fun keepsIndent(trimmed: String): Boolean {
         if (trimmed.isEmpty()) return false
         val c = trimmed[0]
@@ -66,7 +50,7 @@ internal object WebGrabFilter {
         return i > 0 && i < trimmed.length && (trimmed[i] == '.' || trimmed[i] == ')')
     }
 
-    /** 按需去掉行首/行尾的空白字符（ASCII 空白 + 全角/不换行空格 + BOM）。 */
+    // 按需去掉行首/行尾空白（ASCII 空白 + 全角/不换行空格 + BOM）。
     private fun stripEdge(line: String, stripLead: Boolean, stripTrail: Boolean): String {
         var start = 0
         var end = line.length
@@ -78,23 +62,18 @@ internal object WebGrabFilter {
     private fun isStrippable(c: Char): Boolean =
         c == ' ' || c == '\t' || c == '\r' || c == '\u3000' || c == '\u00A0' || c == '\uFEFF'
 
-    /** 是否为围栏代码块的结束行（仅由 3 个以上同种围栏字符组成）。 */
+    // 是否为围栏代码块的结束行（仅由 3 个以上同种围栏字符组成）。
     private fun isFenceClose(trimmed: String, fenceChar: Char): Boolean {
         if (trimmed.length < 3) return false
         return trimmed.all { it == fenceChar }
     }
 
-    // ════════════════════════════════════════════
-    //  2. 第 3 参：截取范围
-    // ════════════════════════════════════════════
+    // 2. 第 3 参：截取范围
 
-    /** 截取区间（[startInclusive] 起、[endExclusive] 止；[endExclusive] = null 表示到末尾）。 */
+    // 截取区间（startInclusive 起、endExclusive 止；null = 到末尾）。
     data class Slice(val startInclusive: Int, val endExclusive: Int?)
 
-    /**
-     * 解析第 3 参：空白/省略 = 全文（返回 null）；纯数字 `N` = 从头取 N 个；
-     * `start-end` = 区间（`end` 可省，如 `1000-`）。非法输入抛可读异常，不静默忽略。
-     */
+    // 解析第 3 参：空白 = 全文（null）；纯数字 N = 从头取 N；`start-end` = 区间（end 可省）。非法抛可读异常。
     fun parseSlice(spec: String?): Slice? {
         val s = spec?.trim().orEmpty()
         if (s.isEmpty()) return null
@@ -110,7 +89,7 @@ internal object WebGrabFilter {
         return Slice(a, b)
     }
 
-    /** 按区间取子串；区间越界自动夹紧（起点超长 = 空串，不抛）。 */
+    // 按区间取子串；越界自动夹紧（起点超长 = 空串，不抛）。
     fun slice(text: String, slice: Slice?): Pair<String, Boolean> {
         if (slice == null) return text to false
         if (slice.startInclusive >= text.length) return "" to true
@@ -119,18 +98,9 @@ internal object WebGrabFilter {
         return text.substring(start, end) to (end < text.length || start > 0)
     }
 
-    // ════════════════════════════════════════════
-    //  3. 第 4 参：脚本（行区间 / 正则）
-    // ════════════════════════════════════════════
+    // 3. 第 4 参：脚本（行区间 / 正则）
 
-    /**
-     * 解析并执行第 4 参，返回「命中的片段」用换行拼接（无命中 = 空串，由调用方判定）。
-     *
-     * 语法（按顺序判定，均可选）：
-     *  - `line:10` / `line:10-20` / `lines:10-20` —— **1 起计的行号区间**（闭区间）；
-     *  - `/正则/flags` 或 `regex:正则` 或裸正则 —— **多行匹配**，全部命中按出现顺序拼接；
-     *    正则含捕获组时取**第 1 组**（便于从 `<title>(.*?)</title>` 这类模式里只取内容）。
-     */
+    // 解析并执行第 4 参：`line:a-b` 取行区间；`/正则/`、`regex:` 或裸正则多行匹配（有捕获组取第 1 组）。
     fun applyScript(text: String, script: String?): String {
         val s = script?.trim().orEmpty()
         if (s.isEmpty()) return text
@@ -157,7 +127,7 @@ internal object WebGrabFilter {
         return lines.subList(from - 1, to.coerceAtMost(lines.size)).joinToString("\n")
     }
 
-    /** 剥掉 `regex:` 前缀与 `/.../<flags>` 包裹；裸正则原样返回。 */
+    // 剥掉 `regex:` 前缀与 `/.../` 包裹；裸正则原样返回。
     private fun regexBody(s: String): String {
         val prefixed = Regex("^regex\\s*[:：]\\s*(.+)$", RegexOption.IGNORE_CASE).matchEntire(s)
         if (prefixed != null) return prefixed.groupValues[1]

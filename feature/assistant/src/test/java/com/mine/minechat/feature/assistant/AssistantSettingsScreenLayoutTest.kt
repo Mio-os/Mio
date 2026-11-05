@@ -16,14 +16,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * 助手设定子页 **Compose 布局冒烟**（Robolectric / JVM）。
- *
- * 只 `setContent` + `waitForIdle`：不点、不测外观。两条分支：
- *  - 满载（无头像图 / 无背景图 / 不透明度默认）⇒ 背景预览与不透明度两段整段不渲染，
- *    正是不套 `fillMaxSize` 的那条「什么都没选」的路；
- *  - 空态（助手还没到）⇒ 内容整段不渲染，只剩骨架。
- */
+// 助手设定子页 Compose 布局冒烟（Robolectric / JVM）：满载 / 空态两分支各钉一条。
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -48,11 +41,11 @@ class AssistantSettingsScreenLayoutTest {
         compose.waitForIdle()
     }
 
-    /** 满载：头像头部 + 渐变开关 + 背景胶囊。 */
+    // 满载：头像头部 + 渐变开关 + 背景胶囊。
     @Test
     fun `助手设定页能完成布局`() = content(layoutAssistant())
 
-    /** 空态：助手未到 ⇒ 页面只剩骨架。 */
+    // 空态：助手未到 ⇒ 页面只剩骨架。
     @Test
     fun `助手设定页空态能完成布局`() = content(null)
 }

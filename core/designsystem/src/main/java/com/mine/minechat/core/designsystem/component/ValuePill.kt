@@ -15,13 +15,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
-/**
- * 值胶囊：设置类行尾「当前值」的唯一件——固定高 32dp、宽随内容、左右 12dp 内衬的全圆角小气泡。
- *
- * §1 两次法则上提：偏好·外观页（字体家族/字号/字重三行）与助手·模型配置页（温度/Top-p/思考/压缩两行）
- * 曾各有一份同尺寸私有副本；全局配置页是第三个消费方，故合并成公共件，feature 内不再留副本。
- * 只承载一行短文本（超长由调用方决定传什么，本件 `maxLines = 1` 不换行）。
- */
+// 值胶囊：设置类行尾「当前值」的唯一件——固定高 32dp、宽随内容、全圆角小气泡；
+// 只承载一行短文本（不换行）
 @Composable
 fun ValuePill(text: String, modifier: Modifier = Modifier) {
     Box(

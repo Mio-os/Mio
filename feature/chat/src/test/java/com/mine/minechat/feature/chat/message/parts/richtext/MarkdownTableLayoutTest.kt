@@ -15,21 +15,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * 表格**两阶段测量**的布局冒烟（Robolectric / JVM）。
- *
- * 2026-11-01 曾尝试把 `m1_*` / `m2_*` 合成一个槽位、对同一 `Measurable` 量两次（组合 2N→N）。
- * **Compose 禁止**：`IllegalStateException: measure() may not be called multiple times on the same
- * Measurable`（本用例第一时间抓到）。故两槽位是硬约束，第二遍的文本构建成本改由组合外的
- * `RichInlineCache` 吸收。
- *
- * 本测试钉住三件事（都是该改动会静默破坏的）：
- * ① 两阶段都能完成布局（不抛）；
- * ② 表格与单元格有**真实高度**（零高 = 文本没量出来，屏上空白）；
- * ③ 单元格文本真的进了组合。
- * 注：两槽位各 subcompose 一次 ⇒ 语义树里同一单元格文本可能出现两份，故用 `onAllNodesWithText`
- * 只断言"非空"，不断言唯一性。
- */
+// 表格两阶段测量的布局冒烟（Robolectric / JVM）：两阶段都能完成布局、表格与单元格有真实高度、单元格文本进入组合。
+// 两槽位各 subcompose 一次（Compose 禁止同一 Measurable 量两次），语义树里同一文本可能出现两份，只断言非空。
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class MarkdownTableLayoutTest {

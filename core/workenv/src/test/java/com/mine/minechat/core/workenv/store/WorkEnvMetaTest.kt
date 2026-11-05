@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 
-/** [WorkEnvMetaIo] 6 例：往返 / 损坏=null / 缺失=null / 未知字段容忍 / rootfsId 向后兼容 / rootfsId 往返（方案 D4 + M2-D5）。 */
+// WorkEnvMetaIo 测试：往返、损坏/缺失 = null、未知字段容忍、旧 meta 兼容、删除级联容器。
 class WorkEnvMetaTest {
 
     @TempDir
@@ -59,7 +59,7 @@ class WorkEnvMetaTest {
 
     @Test
     fun `M3 旧 meta 带 rootfsId 读取被静默忽略`() {
-        // M3 存量形态（带 rootfsId 绑定字段）：M4 删字段后靠 ignoreUnknownKeys 容忍，不抛
+        // 旧 meta 的 rootfsId 字段靠 ignoreUnknownKeys 静默忽略，不抛
         metaFile.writeText(
             """{"formatVersion":1,"id":"env-1","name":"旧区","createdAt":1,"updatedAt":2,"rootfsId":"alpine-3.24.2-aarch64"}"""
         )

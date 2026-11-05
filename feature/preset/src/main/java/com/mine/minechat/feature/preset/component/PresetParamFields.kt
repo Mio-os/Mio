@@ -32,13 +32,9 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 // 参数卡内边距（12dp）
 private val ParamCardPadding = 12.dp
 
-/**
- * 参数页签私有构件（ParamCard / FormRow /
- * NullableDoubleField 结构，页面私有不上提——两次法则）：
- * 可空数值项 = Switch 启用 + 区间内输入，关闭即写回 null（未设不发，对齐 ST）。
- */
+// 参数页签私有构件：可空数值项 = Switch 启用 + 区间内输入，关闭即写回 null（对齐 ST）
 
-/** 参数组卡片：surfaceContainerHigh 容器 + 主色组头 + 任意行。 */
+// 参数组卡片：surfaceContainerHigh 容器 + 主色组头 + 任意行
 @Composable
 internal fun ParamCard(
     title: String,
@@ -60,7 +56,7 @@ internal fun ParamCard(
     }
 }
 
-/** 表单行：左标签（titleSmall）+ 右尾部控件（Switch 等）。 */
+// 表单行：左标签（titleSmall）+ 右尾部控件（Switch 等）
 @Composable
 internal fun FormRow(label: String, tail: @Composable () -> Unit) {
     Row(
@@ -77,17 +73,13 @@ internal fun FormRow(label: String, tail: @Composable () -> Unit) {
     }
 }
 
-/** 行间分隔线（上下留薄距）。 */
+// 行间分隔线（上下留薄距）
 @Composable
 internal fun CompactDivider() {
     HorizontalDivider(modifier = Modifier.padding(vertical = Dimens.spacingS))
 }
 
-/**
- * 可空浮点参数项：开关关 → onUpdate(null)；
- * 开 → 播种 [defaultValue]；输入仅在可解析且落于 [range] 时回传（否则只标错不回传），
- * [hint] 为区间提示。remember 以 value 为键——外部值不变时草稿不被打断。
- */
+// 可空浮点参数项：开关关 → onUpdate(null)；开 → 播种默认值，仅区间内可解析输入回传
 @Composable
 internal fun NullableDoubleField(
     label: String,
@@ -137,7 +129,7 @@ internal fun NullableDoubleField(
     }
 }
 
-/** 可空整数参数项（最大输出 Token）：语义同 [NullableDoubleField]，数字键盘。 */
+// 可空整数参数项（最大输出 Token）：语义同 NullableDoubleField，数字键盘
 @Composable
 internal fun NullableIntField(
     label: String,

@@ -23,26 +23,19 @@ import java.text.DecimalFormat
 import java.util.Locale
 import kotlin.math.min
 
-/**
- * Provides important settings for creating colors dynamically, and 6 color palettes. Requires: 1. A
- * color. (source color) 2. A theme. (Variant) 3. Whether or not its dark mode. 4. Contrast level.
- * (-1 to 1, currently contrast ratio 3.0 and 7.0)
- */
+// 动态配色方案：源色 + 主题变体 + 明暗模式 + 对比度级别 + 六个色调调色板
 open class DynamicScheme(
-  /** The source color of the scheme in HCT format. */
+  // 源色（HCT）
   val sourceColorHctList: List<Hct>,
-  /** The variant of the scheme. */
+  // 主题变体
   val variant: Variant,
-  /** Whether or not the scheme is dark mode. */
+  // 是否深色模式
   val isDark: Boolean,
-  /**
-   * Value from -1 to 1. -1 represents minimum contrast. 0 represents standard (i.e. the design as
-   * spec'd), and 1 represents maximum contrast.
-   */
+  // 对比度级别：-1 最低 / 0 标准 / 1 最高
   val contrastLevel: Double,
-  /** The platform on which this scheme is intended to be used. */
+  // 目标平台
   val platform: Platform = DEFAULT_PLATFORM,
-  /** The spec version of the scheme. */
+  // 规范版本
   specVersion: SpecVersion = DEFAULT_SPEC_VERSION,
   val primaryPalette: TonalPalette,
   val secondaryPalette: TonalPalette,
@@ -52,7 +45,7 @@ open class DynamicScheme(
   val errorPalette: TonalPalette,
 ) {
 
-  /** The spec version of the scheme. */
+  // 单源色便捷构造
   constructor(
     sourceColorHct: Hct,
     variant: Variant,
@@ -88,13 +81,13 @@ open class DynamicScheme(
     this.specVersion = maybeFallbackSpecVersion(specVersion, variant)
   }
 
-  /** The source color of the scheme in HCT format. */
+  // 首个源色（HCT）
   val sourceColorHct: Hct = sourceColorHctList.first()
 
-  /** The source color of the scheme in ARGB format. */
+  // 首个源色（ARGB）
   val sourceColorArgb: Int = sourceColorHct.toInt()
 
-  /** The platform on which this scheme is intended to be used. */
+  // 目标平台
   enum class Platform {
     PHONE,
     WATCH,
@@ -313,30 +306,7 @@ open class DynamicScheme(
       )
     }
 
-    /**
-     * Returns a new hue based on a piecewise function and input color hue.
-     *
-     * For example, for the following function:
-     * ```
-     * result = 26, if 0 <= hue < 101;
-     * result = 39, if 101 <= hue < 210;
-     * result = 28, if 210 <= hue < 360.
-     * ```
-     *
-     * call the function as:
-     * ```
-     * double[] hueBreakpoints = {0, 101, 210, 360};
-     * double[] hues = {26, 39, 28};
-     * double result = scheme.piecewise(sourceColor, hueBreakpoints, hues);
-     * ```
-     *
-     * @param sourceColorHct The input value.
-     * @param hueBreakpoints The breakpoints, in sorted order. No default lower or upper bounds are
-     *   assumed.
-     * @param hues The hues that should be applied when source color's hue is >= the same index in
-     *   hueBreakpoints array, and < the hue at the next index in hueBreakpoints array. Otherwise,
-     *   the source color's hue is returned.
-     */
+    // 按色相分段取值：源色色相落在 [breakpoints[i], breakpoints[i+1]) 时返回 hues[i]
     @JvmStatic
     fun getPiecewiseValue(
       sourceColorHct: Hct,
@@ -350,34 +320,10 @@ open class DynamicScheme(
           return MathUtils.sanitizeDegreesDouble(hues[i])
         }
       }
-      // No condition matched, return the source value.
       return sourceHue
     }
 
-    /**
-     * Returns a shifted hue based on a piecewise function and input color hue.
-     *
-     * For example, for the following function:
-     * ```
-     * result = hue + 26, if 0 <= hue < 101;
-     * result = hue - 39, if 101 <= hue < 210;
-     * result = hue + 28, if 210 <= hue < 360.
-     * ```
-     *
-     * call the function as:
-     * ```
-     * double[] hueBreakpoints = {0, 101, 210, 360};
-     * double[] rotations = {26, -39, 28};
-     * double result = scheme.getRotatedHue(sourceColor, hueBreakpoints, rotations);
-     * ```
-     *
-     * @param sourceColorHct the source color of the theme, in HCT.
-     * @param hueBreakpoints The "breakpoints", i.e. the hues at which a rotation should be apply.
-     *   No default lower or upper bounds are assumed.
-     * @param rotations The rotation that should be applied when source color's hue is >= the same
-     *   index in hues array, and < the hue at the next index in hues array. Otherwise, the source
-     *   color's hue is returned.
-     */
+    // 按色相分段旋转：源色色相落在某分段时叠加对应旋转量
     @JvmStatic
     fun getRotatedHue(
       sourceColorHct: Hct,
@@ -386,16 +332,12 @@ open class DynamicScheme(
     ): Double {
       var rotation = getPiecewiseValue(sourceColorHct, hueBreakpoints, rotations)
       if (min(hueBreakpoints.size - 1, rotations.size) <= 0) {
-        // No condition matched, return the source hue.
         rotation = 0.0
       }
       return MathUtils.sanitizeDegreesDouble(sourceColorHct.hue + rotation)
     }
 
-    /**
-     * Returns the spec version to use for the given variant. If the variant is not supported by the
-     * given spec version, the fallback spec version is returned.
-     */
+    // 变体不支持给定规范版本时回退到可用版本
     private fun maybeFallbackSpecVersion(specVersion: SpecVersion, variant: Variant): SpecVersion {
       if (variant == Variant.CMF) {
         return specVersion

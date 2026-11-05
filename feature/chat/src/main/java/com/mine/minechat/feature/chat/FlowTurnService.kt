@@ -20,17 +20,8 @@ import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.log.MineLog
 import kotlinx.coroutines.CancellationException
 
-/**
- * 流程模式执行服务（#65 M1）：FLOW run 的完整执行体——resolve 会话/助手/图 →
- * **用户输入 run 开始即落库**（D13：历史通道天然携带用户问题）→ [FlowEngine] 按链跑节点协作 →
- * 终节点收口落库一条 assistant（本轮树内 = user 行 + 终局一条；中间产出不进树，D11/D13）。
- *
- * 节点协作 = **伪 assistant**（`systemPrompt` = 节点提示词，SIMPLE 语义 D4）复用
- * [ChatGenerationRunner] 全套管线（多步工具循环 / 审批四闸 / 流式 / 梯度重试）——
- * 工具由模型在协作内自主调用（会话勾组门控，D13）；中间节点 persist no-op、终节点 appendAssistant。
- * 历史按节点策略取会话树（NONE / RECENT(k)=链尾 2k 条 / FULL）；
- * 节点协作**冻结配置**（sessionRefresher = null；会话行热切换对流程节点 = M2 再议）。
- */
+// 流程模式执行服务：FLOW run 的完整执行体——resolve 会话/助手/图 → 用户输入 run 开始即落库 →
+// FlowEngine 按链跑节点协作（伪 assistant 复用 ChatGenerationRunner 全套管线），终节点收口落库一条 assistant；中间产出不进树。
 internal class FlowTurnService(
     private val runner: () -> ChatGenerationRunner,
     private val sessionRepo: SessionRepository,
@@ -39,16 +30,13 @@ internal class FlowTurnService(
     private val messageRepo: MessageRepository,
     private val flowRepo: FlowRepository,
     private val sessions: ChatSessionManager,
-    /** 会话事件日志（M0 通道）：node/start·end·output 三 type 审计/重放（#65 M2 接线）。 */
+    // 会话事件日志：node/start·end·output 三 type 审计/重放。
     private val recorder: com.mine.minechat.core.session.SessionRecorder =
         com.mine.minechat.core.session.SessionRecorder.Noop,
 ) {
 
-    /**
-     * FLOW run 的执行体（P7 收官：由 ChatTurnExecutor 分派进来；UI 主路径在请求上带
-     * `persistedUserId`——用户行已在 ⑨ 落库〔乐观气泡同 id〕，跳过 appendUser、直接当终局父锚；
-     * 程序化/外部不带——本服务自己落）。
-     */
+    // FLOW run 执行体：UI 主路径带 persistedUserId（用户行已落库，直接当终局父锚）；
+    // 程序化/外部不带——本服务自己落用户行。
     suspend fun execute(request: TurnRequest.Send, listener: AgentLoopListener) {
         val persistedUserId = request.persistedUserId
         val sessionId = request.sessionId
@@ -69,12 +57,10 @@ internal class FlowTurnService(
 
         val text = request.input.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
         val userId = persistedUserId ?: sessions.nextId()
-        // 终局行 id：UI 主路径优先用**气泡 id**（请求带来）——reload 后 withLive 按 id 原位无缝换成 DB 行
-        // （与 FREE 的 persistReply 同构；此前用自造 id ⇒ reload 与气泡摘除之间终局消息短暂重复显示）。
+        // 终局行 id：UI 主路径优先用气泡 id（请求带来）——reload 后 withLive 按 id 原位无缝换成 DB 行
         val replyId = request.replyId ?: sessions.nextId()
         if (persistedUserId == null) {
-            // D13：用户输入 run 开始即落库（历史通道天然携带用户问题）；source = 唤醒源（UI 主路径
-            // 恒 user，程序化轮如实落 kind——RunSource 枚举名小写即 MessageSource 字面量）
+            // 用户输入 run 开始即落库（历史通道天然携带用户问题）；source = 唤醒源（UI 主路径恒 user，程序化轮如实落 kind）
             val history = messageRepo.getTimeline(sessionId).messages
             messageRepo.appendUser(sessionId, userId, request.input, history.lastOrNull()?.id, request.source.name.lowercase())
             sessionRepo.touch(sessionId)
@@ -127,7 +113,7 @@ internal class FlowTurnService(
         )
     }
 
-    /** 一场节点协作：伪 assistant + 引擎给的历史/输入 → 收口产出文本（登记簿由引擎登记）。 */
+    // 一场节点协作：伪 assistant + 引擎给的历史/输入 → 收口产出文本（登记簿由引擎登记）。
     private suspend fun runCollab(
         sessionId: String,
         userId: String,
@@ -142,11 +128,8 @@ internal class FlowTurnService(
         listener: AgentLoopListener,
     ): String {
         val captured = mutableListOf<ChatMessagePart>()
-        // ★ runMode 中和（2026-11-03 修真机炸点）：ChatGenerationRunner 的 FLOW 守卫会拦
-        // 「runMode=FLOW 的 config 走自由管线」——而节点协作**就是流程路径本身**（复用 SIMPLE 管线），
-        // 传原 config 会让每个节点在守卫处炸成「流程模式会话不经此路径执行」。
-        // runMode 在生成管线里零消费者（纯分派键，见 #64 grep 2026-11-03）——只中和它，其余槽
-        // （注入模式/工具勾组/采样）原样带进节点协作。
+        // runMode 中和：ChatGenerationRunner 的 FLOW 守卫会拦「runMode=FLOW 的 config 走自由管线」，而节点协作
+        // 就是流程路径本身（复用 SIMPLE 管线）；runMode 在生成管线里零消费——只中和它，其余槽（注入模式/工具勾组/采样）原样带进节点协作
         val nodeConfig = config.copy(runMode = com.mine.minechat.core.model.RunMode.DEFAULT)
         runner().generate(
             assistant = assistant.copy(systemPrompt = node.prompt),
@@ -189,10 +172,7 @@ internal class FlowTurnService(
     }
 }
 
-/**
- * ChatSendCoordinator 专用装配（#65 M2 T1.7）：缺的仓（model/message/flow/recorder）经 GlobalContext 取——
- * 守 coordinator 300 硬门（同 wireKernelFacade 先例）。
- */
+// ChatSendCoordinator 专用装配：缺的仓（model/message/flow/recorder）经 GlobalContext 取——守 coordinator 300 硬门。
 internal fun FlowTurnService(
     runner: () -> ChatGenerationRunner,
     sessionRepo: SessionRepository,

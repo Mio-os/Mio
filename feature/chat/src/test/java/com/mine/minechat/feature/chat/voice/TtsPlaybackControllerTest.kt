@@ -21,12 +21,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.io.File
 
-/**
- * 消息朗读编排状态机（[TtsPlaybackController]）：三态流转 + 失败回空闲 + 选路按启用。
- *
- * 播放器/合成/缓存全部假件——录音起停这类时序错误在真机上是「点了没反应」级别的静默，
- * 状态机是唯一能提前抓住它们的地方。
- */
+// TtsPlaybackController 朗读编排状态机单测：三态流转 + 失败回空闲 + 选路按启用（播放器/合成/缓存全假件）。
 class TtsPlaybackControllerTest {
 
     private val dispatcher = StandardTestDispatcher()
@@ -47,7 +42,7 @@ class TtsPlaybackControllerTest {
         override suspend fun save(profiles: List<VoiceProfile>) { state.value = profiles }
     }
 
-    /** 假 TTS 仓：返回固定字节，只记录入参。 */
+    // 假 TTS 仓：返回固定字节，只记录入参。
     private class FakeTts : TtsRepository {
         var calls = 0
         override suspend fun synthesize(
@@ -63,7 +58,7 @@ class TtsPlaybackControllerTest {
         }
     }
 
-    /** 假缓存：write 记键，fileFor 对已写键给假文件。 */
+    // 假缓存：write 记键，fileFor 对已写键给假文件。
     private class FakeCache : SpeechSoundCache {
         val written = mutableSetOf<String>()
         override suspend fun read(key: String): ByteArray? = null
@@ -72,7 +67,7 @@ class TtsPlaybackControllerTest {
             if (key in written) File("/tmp/fake/$key") else null
     }
 
-    /** 假播放器：记录播放/停止；播完回调由测试手动触发（不自动）。 */
+    // 假播放器：记录播放/停止；播完回调由测试手动触发。
     private class FakePlayer : SegmentPlayer {
         var playing = false
         var stopCalls = 0
@@ -90,7 +85,7 @@ class TtsPlaybackControllerTest {
         }
     }
 
-    /** ASR 不参与朗读，占位实现永不调用。 */
+    // ASR 不参与朗读，占位实现永不调用。
     private object NoAsr : AsrRepository {
         override suspend fun transcribe(
             provider: Provider,

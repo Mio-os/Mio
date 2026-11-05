@@ -48,7 +48,7 @@ import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.ReorderableLazyListState
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
-// 拖拽中的卡片缩放比（对齐提供商网格的拖拽反馈）
+// 拖拽中的卡片缩放比
 private val DraggingScale = 0.95f
 
 // 列表中非条目 item 的 key（名称头 / 组头 / 空提示），与条目 id 不冲突
@@ -56,16 +56,8 @@ private const val KeyNameField = "header_name"
 private const val KeySectionLabel = "label_entries"
 private const val KeyEmptyHint = "hint_empty"
 
-/**
- * 详情页主体列表：
- * 名称头 + 「条目」组头 + 条目卡片（长按把手拖拽排序 + 左滑删除 + Switch 启停），
- * 底部悬浮「添加条目」（滚到顶展开文字、滚离顶收起为图标胶囊）。
- * 拖拽 onMove 用 key → entryIds 解析条目相对下标——列表含名称/组头等非条目项，
- * from.index 带头部偏移不可直接用（对齐 PresetEntriesTab 的 key 解析法）。
- *
- * ④ A批拆包：主件只留列表态 + 拖拽 key 解析 + 落库下降沿效应；四个 item 块原样下沉
- * LazyListScope 私有扩展 [worldBookEntryItems]（列表 DSL 规范做法），底部工具栏拆 [AddEntryToolbar]。
- */
+// 详情页主体列表：名称头 + 组头 + 条目卡（拖拽排序 / 左滑删除 / Switch 启停）+ 底部悬浮添加。
+// 拖拽 onMove 用 key → entryIds 解析条目相对下标，from.index 带头部偏移不可直接用。
 @Composable
 internal fun WorldBookEntriesTab(
     name: String,
@@ -87,7 +79,7 @@ internal fun WorldBookEntriesTab(
         if (fromIndex != -1 && toIndex != -1) onMove(fromIndex, toIndex)
     }
 
-    // 拖拽结束（isAnyItemDragging 下降沿）→ 一次性把最终顺序写回库；drop(1) 跳过进场初值
+    // 拖拽结束（下降沿）→ 把最终顺序写回库；drop(1) 跳过进场初值
     LaunchedEffect(reorderableState) {
         snapshotFlow { reorderableState.isAnyItemDragging }
             .distinctUntilChanged()
@@ -128,8 +120,7 @@ internal fun WorldBookEntriesTab(
     }
 }
 
-/** 条目列表 item 块：名称头 → 组头 →
- *  条目卡（拖拽把手 + 左滑删除）→ 空提示。 */
+// 条目列表 item 块：名称头 → 组头 → 条目卡 → 空提示。
 private fun LazyListScope.worldBookEntryItems(
     name: String,
     entries: List<WorldBookEntryListItem>,
@@ -164,8 +155,7 @@ private fun LazyListScope.worldBookEntryItems(
     }
     if (entries.isEmpty()) {
         item(key = KeyEmptyHint) {
-            // 区内 in-flow 空态提示（名称头/组头恒在上方，不适用整页双轴居中标准）：
-            // 样式统一走公共 EmptyStateHint
+            // 区内空态提示：样式统一走公共 EmptyStateHint
             EmptyStateHint(
                 text = stringResource(R.string.worldbook_entries_empty),
                 modifier = Modifier.padding(vertical = Dimens.spacingM),
@@ -174,14 +164,14 @@ private fun LazyListScope.worldBookEntryItems(
     }
 }
 
-/** 底部悬浮「添加条目」：列表在顶展开文字、滚离收起。 */
+// 底部悬浮「添加条目」：列表在顶展开文字、滚离收起。
 @Composable
 private fun AddEntryToolbar(
     onCreateEntry: () -> Unit,
     listState: LazyListState,
     modifier: Modifier = Modifier,
 ) {
-    // 列表在顶 → 创建按钮展开文字；滚离顶部 → 收起
+    // 列表在顶展开文字，滚离收起
     val atTop by remember {
         derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 }
     }
@@ -193,7 +183,7 @@ private fun AddEntryToolbar(
     )
 }
 
-/** 条目卡片：拖拽把手 + 标题/摘要 + 启停 Switch；摘要 = 常驻或关键字数 + 顺序。 */
+// 条目卡片：拖拽把手 + 标题/摘要 + 启停 Switch。
 @Composable
 private fun EntryRowCard(
     entry: WorldBookEntryListItem,

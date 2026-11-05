@@ -34,21 +34,11 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
-// 拖拽中的卡片缩放比（对齐世界书/预设条目的拖拽反馈）
+// 拖拽中的卡片缩放比
 private val DraggingScale = 0.95f
 
-/**
- * 提供商列表页无状态骨架（自 Screen 拆出守 200 行软上限，PresetListContent 同款做法）：
- * 公共 SettingsPage（右上 + 新建）+ 公共 EntityCard 纵列表（整卡长按拖拽排序，缩放 0.95）+
- * 三点动作弹层（仅删除）+ 新建/删除确认弹窗挂载。
- *
- * ④ A批拆包：本函数只留顶栏状态 + 菜单目标态 + 挂载顺序；
- * 拖拽机器整台（listState/reorderableState/scrollBehavior/落库效应）下沉 [ProviderReorderableList]，
- * 顶栏/菜单弹层/双弹窗各自内聚为私有子件。
- * 空态统一批：手搭 Scaffold 迁回 SettingsPage 骨架；`contentScrollable = false`——
- * 内容区自持拖拽 LazyColumn，骨架关纵滚让高度有界（同向嵌套滚动必崩）；折叠联动不受影响
- * （LazyColumn 滚动照样经骨架 nestedScroll 冒泡收顶栏）。
- */
+// 提供商列表页无状态骨架：SettingsPage + 可拖拽 EntityCard 列表 + 三点弹层 + 双弹窗挂载。
+// contentScrollable = false：列表自持拖拽 LazyColumn，骨架关纵滚让高度有界。
 @Composable
 internal fun ProviderListContent(
     uiState: ProviderUiState,
@@ -108,11 +98,7 @@ internal fun ProviderListContent(
     )
 }
 
-/**
- * 可拖拽排序列表：整卡长按即拖拽（长按阈值后才劫持手势，单击仍进详情、三点短按仍弹层），
- * 拖拽结束（isAnyItemDragging 下降沿）→ 一次性把最终顺序写回 Room（[onDragFinished]）。
- * 左右/底留白由骨架提供，只补顶部一档间距（原 contentPadding 四边的观感保持）。
- */
+// 可拖拽排序列表：整卡长按拖拽，结束一次性写回 Room。
 @Composable
 private fun ProviderReorderableList(
     providers: List<Provider>,
@@ -147,7 +133,7 @@ private fun ProviderReorderableList(
                     subtitle = providerSubtitle(provider),
                     onClick = { onProviderClick(provider.id) },
                     onMore = { onMoreClick(provider) },
-                    // 行首图标走 EntityCard 内置分发器：提供商类别 → 品牌 SVG，未命中兜底首字符
+                    // 行首图标走 EntityCard 内置品牌分发器
                     iconType = BrandIconType.Provider,
                     modifier = Modifier
                         .longPressDraggableHandle()
@@ -161,7 +147,7 @@ private fun ProviderReorderableList(
     }
 }
 
-/** 三点动作弹层：取列表实时项（防捕获的旧快照失效）。 */
+// 三点动作弹层：取列表实时项，避免旧快照失效。
 @Composable
 private fun ProviderMenuSheet(
     menuFor: Provider?,
@@ -181,7 +167,7 @@ private fun ProviderMenuSheet(
     )
 }
 
-/** 新建两步（底部格式弹层 → 名称弹窗）+ 删除确认弹窗挂载（开关都在 uiState）。 */
+// 新建两步（格式弹层 → 名称弹窗）+ 删除确认弹窗挂载。
 @Composable
 private fun ProviderListDialogs(
     uiState: ProviderUiState,
@@ -222,7 +208,7 @@ private fun ProviderListDialogs(
     }
 }
 
-/** 行副标题：格式名 + 禁用态（禁用不再整卡着色，按拍板走文字表达）。 */
+// 行副标题：格式名 + 禁用态。
 @Composable
 private fun providerSubtitle(provider: Provider): String = buildList {
     add(providerTypeName(provider.type))

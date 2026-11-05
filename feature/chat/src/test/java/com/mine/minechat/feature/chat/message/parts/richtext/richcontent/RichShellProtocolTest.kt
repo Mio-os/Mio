@@ -6,10 +6,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * [RichShellProtocol] 编解码单测：请求编码形态（壳 JS 按键取值钉死）/ 回执解码容错（未知字段 /
- * 坏 JSON → null 不炸）/ 回执三形态（shell-ready / rendered / error）。
- */
+// RichShellProtocol 编解码单测：请求编码形态 / 回执解码容错（未知字段、坏 JSON 归 null）/ 回执三形态。
 class RichShellProtocolTest {
 
     @Test

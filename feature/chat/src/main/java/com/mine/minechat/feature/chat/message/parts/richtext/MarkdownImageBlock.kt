@@ -37,15 +37,8 @@ private val ImageBlockPlaceholderHeight = 160.dp
 // 失败态图标尺寸
 private val ImageBlockErrorIconSize = 40.dp
 
-/**
- * Markdown 图片块：外框与 [MarkdownCodeBlock] 完全一致（表面风格槽 imageBlock + shapes.large 圆角，
- * 玻璃/纯色质感两族由 Modifier.surface 收口），仅内部把代码换成一张 Coil 加载的图片。
- * 图片随气泡宽度等比铺开（ContentScale.FillWidth），四周留一圈底色内衬形成「相框」观感。
- * 加载中 = 定高 [ShimmerBox] 微光占位（行业骨架屏样式），失败 = 居中图片图标占位——
- * 两者都不再让外框塌成扁条（旧版无占位，painter 本征尺寸未知时高度为 0）。
- * 点击整框 → [ImagePreviewDialog] 全屏放大预览 + 底部下载按钮。
- * ④ B批拆包：Coil 异步图像本体（含微光占位/失败占位）拆 [ImageBlockAsyncImage]；相框玻璃外壳 + 点击预览留守。
- */
+// Markdown 图片块：外框同代码块（表面风格槽 imageBlock + shapes.large 圆角），内部换成 Coil 加载的图片。
+// 图片等比铺开留「相框」内衬；加载中/失败有定高占位防外框塌扁；点击整框进全屏预览。
 @Composable
 internal fun MarkdownImageBlock(
     src: String,
@@ -72,7 +65,7 @@ internal fun MarkdownImageBlock(
     }
 }
 
-/** Coil 异步图像本体：等比铺开 + 内衬「相框」；加载中 = 定高微光占位、失败 = 居中图标占位。④ B批拆包自 [MarkdownImageBlock]。 */
+// Coil 异步图像本体：等比铺开 + 内衬「相框」；加载中 = 定高微光占位、失败 = 居中图标占位。
 @Composable
 private fun ImageBlockAsyncImage(src: String) {
     SubcomposeAsyncImage(

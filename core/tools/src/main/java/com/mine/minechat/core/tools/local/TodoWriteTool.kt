@@ -19,11 +19,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-/**
- * 任务清单工具（T2，方案 §1 D7）：`todo_write(items)` **整表替换**语义——把多步任务拆成条目并标状态，
- * 同时只允许一项 in_progress（违反 = 可读错误，不落库）；清单落会话级内存态（[TodoListStore]），
- * 聊天页进度卡实时渲染；不落库（进程死即失）、结果文本回主模型（含勾选态清单回显）。
- */
+// 任务清单工具 todo_write：整表替换语义，同时只允许一项 in_progress；清单落会话级内存态（TodoListStore），
+// 聊天页进度卡实时渲染，不落库；结果文本回主模型。
 class TodoWriteTool(
     private val store: TodoListStore,
     private val selection: ChatSelection,

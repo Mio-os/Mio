@@ -9,13 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/**
- * 附件文件仓库实现（P9-2 单段式：选择即落 upload；「差扫」是唯一的清扫半边）。
- * 语义、两条判据、年龄闸门取值的理由见 [AttachmentRepository] 的 KDoc。
- *
- * 全部文件操作走 [Dispatchers.IO]；DB 侧只有一条单表查询（引用集合），不参与事务——差集允许跨快照，
- * 差集算错的最坏后果是「这次没收掉」，下次启动还会再来一遍，不需要与删除操作原子。
- */
+// 附件文件仓库实现：差集清扫失去引用的孤儿附件文件；文件操作全走 IO
 class AttachmentRepositoryImpl(
     private val context: Context,
     private val messagePartDao: MessagePartDao,
@@ -42,5 +36,5 @@ class AttachmentRepositoryImpl(
     }
 }
 
-/** 只取图片/文件两类分片；非空常量（Room 对空集合生成的 `IN ()` 是非法 SQL）。 */
+// 只取图片/文件两类分片；必须非空（Room 对空集合生成 IN () 是非法 SQL）
 private val attachmentTypes = listOf("image", "document")

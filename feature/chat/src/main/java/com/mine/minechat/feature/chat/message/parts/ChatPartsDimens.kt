@@ -2,9 +2,7 @@ package com.mine.minechat.feature.chat.message.parts
 
 import androidx.compose.ui.unit.dp
 
-/**
- * 思考链时间线尺寸：只在 `feature/chat/message/parts` 内部共享。
- */
+// 思考链时间线尺寸：只在 feature/chat/message/parts 内部共享
 internal object ChatPartsDimens {
     val timelineLineX = 12.dp        // 左竖线 x（图标槽中心）
     val lineTopInset = 18.dp         // 竖线上下端留白

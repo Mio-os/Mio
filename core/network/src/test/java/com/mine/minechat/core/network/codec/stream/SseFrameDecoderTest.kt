@@ -3,23 +3,7 @@ package com.mine.minechat.core.network.codec.stream
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-/**
- * SSE 帧解码纯函数单测（[SseFrameDecoder.decode]）。
- *
- * 抽这个件的目的就是**让这些边缘情况不必每次都拉一个 `ServerSocket` 假服务端**——
- * 此前它们只能经 `ChatStreamTruncationTest` 那种重夹具间接覆盖，且夹具自身还有
- * 「写完立刻 close 发 RST」的坑（见该测试 KDoc）。纯函数化之后，一行输入对应一个期望，
- * 每条分支独立可读。
- *
- * 覆盖的是**帧层**判定，不涉及任何协议业务语义（增量/用量/结束原因都归能力层）：
- * 1. 有效 `data:` → Data，且 payload 已 trim
- * 2. `[DONE]` → Done（含 trim 后匹配，容忍网关在哨兵后塞空白）
- * 3. `event:` 行 → Ignore
- * 4. 注释行 `: keepalive` → Ignore（它证明链路活着，但那是传输层的判定）
- * 5. `data:` 后为空 / 只有空白 → Ignore
- * 6. 空行与非 data 前缀的行 → Ignore
- * 7. 各种 `data:` 变体（无空格 / 有空格 / CRLF 残留）都能正确剥离
- */
+// SseFrameDecoder.decode 纯函数单测：data/[DONE]/event:/注释行/空载荷等帧层边缘情况，一行输入一个期望
 class SseFrameDecoderTest {
 
     @Test

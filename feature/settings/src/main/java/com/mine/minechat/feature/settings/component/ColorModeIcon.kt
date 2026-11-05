@@ -23,19 +23,13 @@ import kotlinx.coroutines.launch
 // 切换动画时长（毫秒）
 private const val ColorModeIconAnimMs = 350
 
-/**
- * 颜色模式图标：太阳（浅色）↔ 月亮（深色），随「实际主题明暗」动态切换。
- *
- * 切换动画：旧图标旋转渐隐 + 新图标反向旋转实体化（不是左右滑动）。
- * 触发条件是「实际明暗是否变化」（Light=浅色 / Dark=深色 / System=跟随系统），
- * 而非滑动方向——例如 System（系统为深色）↔ Dark 时实际仍是深色，图标保持月亮不切。
- */
+// 颜色模式图标：太阳 ↔ 月亮，随「实际主题明暗」变化做旋转渐隐切换
 @Composable
 internal fun ColorModeIcon(
     colorMode: ColorMode,
     modifier: Modifier = Modifier,
 ) {
-    // 实际主题明暗：与 MainActivity 判定主题明暗的逻辑完全一致
+    // 实际主题明暗判定
     val dark = when (colorMode) {
         ColorMode.Light -> false
         ColorMode.Dark -> true

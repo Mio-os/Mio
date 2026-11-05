@@ -8,13 +8,8 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.chat.message.parts.richtext.MarkdownText
 import dev.chrisbanes.haze.HazeState
 
-/**
- * 正文容器：Markdown 富文本渲染。
- * 颜色走所在气泡 Surface 的 [LocalContentColor]（用户气泡 onPrimaryContainer / 助手气泡 onSurface），
- * 行内代码 / 链接 / 引用等结构色由 [MarkdownText] 内部走主题槽位。
- * [blur] / [hazeState] 透传给正文里嵌的代码块，使其在毛玻璃开启时同样以真·毛玻璃渲染。
- * [htmlEnabled]（偏好·渲染·HTML）开启时正文里的原生 HTML 标签按白名单渲染（见 [MarkdownText]）。
- */
+// 正文容器：Markdown 富文本渲染，颜色走气泡 Surface 的 LocalContentColor；
+// blur/hazeState 透传给嵌的代码块，htmlEnabled 开启时按白名单渲染 HTML 标签。
 @Composable
 fun TextPart(
     content: String,

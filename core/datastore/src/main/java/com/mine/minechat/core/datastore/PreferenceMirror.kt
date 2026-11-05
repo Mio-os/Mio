@@ -5,26 +5,12 @@ import android.content.SharedPreferences
 import com.mine.minechat.core.model.AssistantHeaderDisplay
 import com.mine.minechat.core.model.PreferenceSettings
 
-/**
- * 偏好开关十六键的 SharedPreferences 镜像（模式同 [ThemeMirror] / [ProfileMirror]；
- * 双击往返重进「富路由两门首帧误判」根治）。
- *
- * **症状**（真机取证实证，RichRepro 路由日志）：双击输入栏进 Home 再返回聊天页——整页组合销毁重建，
- * ChatScreenData 的 `preferenceSettings.collectAsStateWithLifecycle(initialValue = PreferenceSettings())`
- * 以**默认值**起步，而 mermaid / richHtml 两门默认**关** ⇒ 富内容路由首帧判「开关关」把 html / mermaid
- * 围栏渲染成**源码卡**，约 36ms 后 DataStore 真值到位才翻成快照卡——每个富块每次重进都闪一遍
- * 「代码块 → 图片」（取证 3/3 次重进复现；冷启动反而无症状：DataStore 首读先于聊天组合完成）。
- *
- * **修法**：镜像在 [PreferenceSettingsDataStore.preferenceSettings] 每次发射时同步写入微型 SP 文件，
- * 首帧经 [snapshot] 同步读出直接做消费方 `initialValue`：第一帧即真门值，源码卡闪现不再上屏。
- * DataStore 仍是唯一权威源，镜像只是只读缓存——写失败 / 未写入（装机或升级后首启）的最坏结果
- * = 该次上屏闪一帧源码卡（等同旧行为），无害。
- */
+// 偏好开关十六键的 SP 镜像：DataStore 仍是唯一权威源，本镜像供首帧同步快照，避免重进首帧以默认值起步闪烁
 internal class PreferenceMirror(context: Context) {
 
     private val prefs: SharedPreferences = context.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
 
-    /** 随偏好流发射写镜像：apply() 内存态立即可见，后续 [snapshot] 同步读即最新值。 */
+    // 随偏好流发射写镜像
     fun write(p: PreferenceSettings) {
         prefs.edit()
             .putBoolean(KEY_MARKDOWN, p.markdown)
@@ -46,8 +32,7 @@ internal class PreferenceMirror(context: Context) {
             .apply()
     }
 
-    /** 同步快照：镜像未写入（装机/升级后首启）回 [PreferenceSettings] 默认值，等同旧行为；
-     * 脏数据兜底与 DataStore 流同款（enum 坏值回默认档）。 */
+    // 同步快照：镜像未写入时回默认值；enum 坏值回默认档
     fun snapshot(): PreferenceSettings = PreferenceSettings(
         markdown = prefs.getBoolean(KEY_MARKDOWN, true),
         latex = prefs.getBoolean(KEY_LATEX, true),

@@ -26,11 +26,7 @@ import com.mine.minechat.core.model.FlowHistory
 import com.mine.minechat.core.model.FlowNode
 import com.mine.minechat.feature.flow.R
 
-/**
- * 节点编辑弹窗（#65 D13/D15 瘦身后 = Agent 协作块配置）：
- * 名称 / 系统提示词（含宏）/ 历史策略（无/最近K/全量）/ 输入消息（默认上游信物 / 自定义+宏）。
- * 节点 = 一次完整 Agent 协作（工具由模型在协作内自主调用——无需配置工具面）。
- */
+// 节点编辑弹窗：配置名称 / 系统提示词 / 历史策略 / 输入消息。
 @Composable
 fun FlowNodeDialog(
     initial: FlowNode?,

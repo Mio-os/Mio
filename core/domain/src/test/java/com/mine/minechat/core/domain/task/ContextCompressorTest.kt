@@ -14,12 +14,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 
-/**
- * [ContextCompressor] 契约测试（上下文压缩方案 §7 三条红线 / §7.1 占位符 / §7.2 分块并行）。
- *
- * 全程假仓储、不碰 Android（阶段 3 验收口径）。重点钉四条：
- * ① 请求体是自建的两消息形态、占位符不漏给模型；② 分块**顺序**稳定；③ 并发**有上限**；④ 失败不留半截。
- */
+// ContextCompressor 契约测试：钉请求体形态、占位符替换、分块顺序、并发上限、失败不留半截
 class ContextCompressorTest {
 
     private val macro = MacroContext(user = "我", char = "她")
@@ -38,7 +33,7 @@ class ContextCompressorTest {
         targetTokens: Int = TaskDefinitions.SUMMARY_TARGET_TOKENS,
     ) = FoldPlan(folded, folded.first().id, folded.last().id, emptyList(), modelId, targetTokens)
 
-    /** 请求体形态（§7 红线 2）+ 占位符（§7.1）一次性钉死。 */
+    // 钉请求体形态与占位符替换
     @Test
     fun `自建请求体与占位符替换`() = runBlocking {
         val repo = FakeStreamRepository()
@@ -61,13 +56,13 @@ class ContextCompressorTest {
         assertFalse(system.contains("{{"), "占位符不得原样漏给模型")
     }
 
-    /** 模板里**不得**出现 `{{history}}` 字面量（待折叠文本是那条 user 消息，见模板 KDoc）。 */
+    // 模板里不得出现 {{history}} 字面量
     @Test
     fun `模板不含history占位符`() {
         assertFalse(TaskDefinitions.COMPRESS_PROMPT_TEMPLATE.contains("{{history}}"))
     }
 
-    /** 多块 ⇒ 追加一次融合调用（T3）：各块摘要按块序进融合 user 消息，终稿 = 融合输出。 */
+    // 多块 ⇒ 追加一次融合调用，终稿 = 融合输出
     @Test
     fun `多块压缩经融合收口`() = runBlocking {
         val repo = FakeStreamRepository { request, _ ->
@@ -90,7 +85,7 @@ class ContextCompressorTest {
         assertTrue(repo.requests.last().messages[0].texts.single().contains("融合器"))
     }
 
-    /** 单块路径零增量：不追加融合请求（T3 的「单块零成本」承诺）。 */
+    // 单块路径零增量：不追加融合请求
     @Test
     fun `单块不触发融合`() = runBlocking {
         val repo = FakeStreamRepository()
@@ -101,7 +96,7 @@ class ContextCompressorTest {
         assertFalse(repo.requests.single().messages[0].texts.single().contains("融合器"))
     }
 
-    /** 融合失败 ⇒ 整体失败（不留半截；与「部分失败即整体失败」同口径）。 */
+    // 融合失败 ⇒ 整体失败，不留半截
     @Test
     fun `融合失败即整体失败`() = runBlocking {
         val repo = FakeStreamRepository { request, _ ->
@@ -115,7 +110,7 @@ class ContextCompressorTest {
         assertTrue(failed.reason.contains("融合上游 500"), "失败原因应透传：${failed.reason}")
     }
 
-    /** 融合模板含六要素与关键事实条款（T3 拍板形态）。 */
+    // 融合模板含六要素与关键事实条款
     @Test
     fun `融合模板含六要素`() {
         val t = TaskDefinitions.FUSION_PROMPT_TEMPLATE
@@ -126,7 +121,7 @@ class ContextCompressorTest {
         assertFalse(t.contains("{{history}}"))
     }
 
-    /** 并发**有上限**（§7.2 ⚠：参照实现没限，我们限死）——峰值恰好等于配置值。 */
+    // 并发有上限：峰值恰好等于配置值
     @Test
     fun `并发受上限约束`() = runBlocking {
         val probe = ConcurrencyProbeRepository(delayMs = 20)
@@ -138,7 +133,7 @@ class ContextCompressorTest {
         assertEquals(2, probe.peak.get(), "同时在飞的请求数必须被 Semaphore 压住")
     }
 
-    /** 任一块失败 ⇒ 整体失败，**不留半截文本**（§7.2：失败降级放行的前提是不留脏数据）。 */
+    // 任一块失败 ⇒ 整体失败，不留半截文本
     @Test
     fun `部分失败即整体失败`() = runBlocking {
         val repo = FakeStreamRepository { _, nth ->
@@ -151,7 +146,7 @@ class ContextCompressorTest {
         assertTrue(failed.reason.contains("上游 500"), "失败原因应透传上游：${failed.reason}")
     }
 
-    /** 整体超时（§5.1 的 60s 指的是这次压缩的墙钟时间，不是每块）⇒ 失败降级。 */
+    // 整体墙钟超时 ⇒ 失败降级
     @Test
     fun `超时即失败降级`() = runBlocking {
         val repo = FakeStreamRepository { _, _ ->
@@ -164,7 +159,7 @@ class ContextCompressorTest {
         assertTrue(failed.reason.contains("超时"), "应报超时而非静默：${failed.reason}")
     }
 
-    /** 红线 3：与主生成状态机隔离——思考流不进摘要（否则摘要会把推理过程写进去）。 */
+    // 思考流与工具事件不进摘要，只收正文
     @Test
     fun `只收正文忽略思考流`() = runBlocking {
         val repo = FakeStreamRepository { _, _ ->
@@ -181,7 +176,7 @@ class ContextCompressorTest {
         assertEquals("正文", out.content)
     }
 
-    /** 模型 / 提供商不在库（刚被删）⇒ 明确失败，不静默改走别的模型。 */
+    // 模型/提供商不在库 ⇒ 明确失败，不静默换模型
     @Test
     fun `模型或提供商缺失即失败`() = runBlocking {
         val repo = FakeStreamRepository()
@@ -192,14 +187,14 @@ class ContextCompressorTest {
         assertIs<CompressionOutcome.Failed>(missingProvider)
     }
 
-    /** 空产出按失败处理：落一条空白摘要行比不落更糟。 */
+    // 空产出按失败处理
     @Test
     fun `空白产出即失败`() = runBlocking {
         val repo = FakeStreamRepository { _, _ -> listOf(ChatStreamEvent.TextDelta("  \n "), ChatStreamEvent.Done()) }
         assertIs<CompressionOutcome.Failed>(compressor(repo).compress(plan(shortChain(2)), macro, "zh-CN"))
     }
 
-    /** 空折叠区（不该发生：门禁 ① 已拦）也不发请求。 */
+    // 空折叠区不发请求
     @Test
     fun `空折叠区不发请求`() = runBlocking {
         val repo = FakeStreamRepository()
@@ -212,11 +207,7 @@ class ContextCompressorTest {
         assertTrue(repo.requests.isEmpty())
     }
 
-    /**
-     * 助手级配置的目标 token **真的进占位符**。
-     * 钉的是「引擎读 [FoldPlan.targetTokens]，不再读代码常量」——否则 UI 上改了数字而 prompt 里仍是 1000，
-     * 用户看不到任何异常（模型只是摘要得比要求长），属于最难自查的一类静默失效。
-     */
+    // 助手级目标 token 真的进占位符，而非代码常量
     @Test
     fun `计划里的目标token进占位符`() = runBlocking {
         val repo = FakeStreamRepository()
@@ -228,7 +219,7 @@ class ContextCompressorTest {
         assertFalse(system.contains("1000"), "不得残留出厂缺省值")
     }
 
-    /** 待折叠文本的形态（它**就是**落进 prompt 的文本）：摘要正文计入、空正文保留、工具 part 不进文本。 */
+    // 待折叠文本渲染形态：摘要正文计入、空正文保留、工具 part 不进文本
     @Test
     fun `待折叠文本渲染形态`() {
         assertEquals("[User]: 你好\n\n[Assistant]: 世界", renderHistory(listOf(user("u0", "你好"), assistant("a1", "世界"))))

@@ -34,12 +34,8 @@ private val AttachmentImageCorner = 16.dp
 private val AttachmentFileIconSize = 20.dp
 private val AttachmentFileCorner = 12.dp
 
-/**
- * 图片宽高比探针缓存（路径 → aspect，主线程 LruMap 契约同 [LruMap]）：**尺寸预定**（
- * r2 首帧高度跳变根治）——`AsyncImage` 解码完成前零高度，气泡/弹窗内容事后长出 = 可见跳动；
- * 本地文件只解 bounds（[BitmapFactory] 头部读取，亚毫秒、每路径一次）先占住最终高，解码落地无缝换图。
- * 探不到（非图/损坏/远程路径）**不缓存**——下次重探同为亚毫秒级，可接受。
- */
+// 图片宽高比探针缓存（路径 → aspect，主线程 LruMap）：尺寸预定——本地文件只解 bounds（亚毫秒、每路径一次）
+// 先占住最终高，解码落地无缝换图；探不到不缓存
 private val ImageAspectCache = LruMap<String, Float>(64)
 
 private fun imageAspectRatio(file: File): Float? {
@@ -52,7 +48,7 @@ private fun imageAspectRatio(file: File): Float? {
     return aspect
 }
 
-/** 消息气泡里的图片附件：随宽度等比铺开、圆角裁切（用户消息靠右、助手靠左对齐）。 */
+// 消息气泡里的图片附件：随宽度等比铺开、圆角裁切（用户消息靠右、助手靠左对齐）
 @Composable
 internal fun ImageAttachment(url: String, modifier: Modifier = Modifier) {
     // ⚠ 经 localPathOf 解码：落库 url 是百分号转义形态，裸剥前缀 ⇒ 气泡图裂图
@@ -70,8 +66,8 @@ internal fun ImageAttachment(url: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** 消息气泡里的文件附件：图标 + 文件名的小卡片（仅占位非交互）。
- *  表面随「显示消息气泡」门（LocalMessageSurfaceVisible）：关 = 与气泡一致地裸浮。 */
+// 消息气泡里的文件附件：图标 + 文件名的小卡片（仅占位非交互）
+// 表面随「显示消息气泡」门（LocalMessageSurfaceVisible）：关 = 与气泡一致地裸浮
 @Composable
 internal fun DocumentAttachment(fileName: String, modifier: Modifier = Modifier) {
     val visible = LocalMessageSurfaceVisible.current

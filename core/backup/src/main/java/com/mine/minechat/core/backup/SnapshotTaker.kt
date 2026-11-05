@@ -12,7 +12,7 @@ import com.mine.minechat.core.model.DataBackupManifest
 import com.mine.minechat.core.model.DataBackupProgress
 import java.io.File
 
-/** 冻结窗口内的快照：三库 checkpoint/复制/自校验 + 设置 + 四目录文件。 */
+// 冻结窗口内快照：三库 checkpoint/复制/自校验 + 设置 + 四目录文件
 class SnapshotTaker(
     private val context: Context,
     private val paths: BackupPaths,

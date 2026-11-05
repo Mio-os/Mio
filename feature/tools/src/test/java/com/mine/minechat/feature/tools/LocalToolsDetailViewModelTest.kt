@@ -22,14 +22,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * [LocalToolsDetailViewModel] 契约单测（纯 JVM，目录与描述仓库全 fake）：
- * load 只收本组本地工具、overrides 首帧回填、描述编辑即时回显 + 300ms 防抖落盘（窗口内连击只落末值）。
- * 脚手架：防抖走虚拟时钟——Main 落 StandardTestDispatcher，viewModelScope 的 delay 与 runTest
- * 共用同一调度器，advanceTimeBy 直接推进防抖窗口。
- * ⚠ 虚拟时钟边界（对 kotlinx-coroutines-test 1.11.0 字节码核对）：恰在目标时刻的任务不执行
- * （须严格早于目标才跑），故「未满」推 299、「已满」推 301。
- */
+// LocalToolsDetailViewModel 契约单测（纯 JVM，目录与描述仓库全 fake）：
+// load 只收本组工具、描述编辑即时回显 + 300ms 防抖落盘（虚拟时钟推进，目标时刻须严格越过才执行）。
 @OptIn(ExperimentalCoroutinesApi::class)
 class LocalToolsDetailViewModelTest {
 

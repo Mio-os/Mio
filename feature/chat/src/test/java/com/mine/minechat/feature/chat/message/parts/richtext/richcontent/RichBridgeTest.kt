@@ -12,10 +12,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * T12 通用桥：协议编解码 + 分发器白名单/错误折算（纯 JVM；命令处理器当前空置——注册制扩展，
- * WebView 传输面 = androidTest，装机通道故障期未实测——台账已记）。
- */
+// 通用桥单测：协议编解码 + 分发器白名单/错误折算（纯 JVM，WebView 传输面属 androidTest）。
 class RichBridgeTest {
 
     // ---- 协议编解码 ----

@@ -20,7 +20,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** `workenv_list_files`：列目录（目录带 / 后缀；≤500 条；path 缺省 = 工作区根）。 */
+// workenv_list_files：列目录（目录带 / 后缀；≤500 条；path 缺省 = 工作区根）
 class WorkEnvListFilesTool(
     private val ctx: WorkEnvToolContext,
 ) : Tool {
@@ -79,7 +79,7 @@ class WorkEnvListFilesTool(
     }
 }
 
-/** `workenv_read_file`：读文本（超 512KB 头部截断并提示剩余字节数）。 */
+// workenv_read_file：读文本（超 512KB 头部截断并提示剩余字节数）
 class WorkEnvReadFileTool(
     private val ctx: WorkEnvToolContext,
 ) : Tool {

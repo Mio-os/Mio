@@ -24,18 +24,8 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
-/**
- * 类/容器卡片（全项目列表气泡唯一标准，禁止私有变体）：行首图标 + 名称（可带副标题第二行）
- * + 可选徽标 + 可选尾部控件 + 右侧「更多」三点，点卡片进入详情。
- * 覆盖「创建一个类」的列表项：助手 / 提供商 / 预设 / 世界书 / 正则脚本 / 正则组 / 知识库等。
- * **行首图标内置**：默认渲染 [EntityIcon]（32 圆底盘 + 24 图标统一分发器，以 [title] 作名称），
- * [iconType] 传品牌类别（提供商/模型 → SVG 分发）、[iconImage] 传真实头像、[iconModifier] 挂共享转场；
- * [leading] 仍是逃生槽位：非空时整体覆盖内置图标。[trailing]/[onMore] 皆可选槽位；
- * [subtitle] 标题下小字；[badge] 标题后 primaryContainer 小徽标。
- * [titleModifier] 追加在名称 Text 上：共享元素转场槽位（页面传 sharedBoundsTransition）。
- * ④ B批拆包：主件只留 Card+Row 骨架；行首图标拆 [EntityCardLeading]、标题列拆
- * [EntityCardTitleColumn]（weight(1f) 归一 columnModifier 在 RowScope 内求值下传）、三点钮拆 [EntityCardMoreButton]。
- */
+// 类/容器卡片（全项目列表气泡唯一标准，禁止私有变体）：行首图标 + 名称/副标题 + 可选徽标
+// + 可选尾部控件 + 「更多」三点，点卡片进详情；leading 非空时覆盖默认 EntityIcon
 @Composable
 fun EntityCard(
     title: String,
@@ -87,7 +77,7 @@ fun EntityCard(
     }
 }
 
-/** 行首图标：[leading] 逃生槽非空时整体覆盖，否则走内置 [EntityIcon] 分发（32 圆底盘 / 24 图标）。④ B批拆包自 [EntityCard]。 */
+// 行首图标：leading 逃生槽非空时整体覆盖，否则走内置 EntityIcon 分发
 @Composable
 private fun EntityCardLeading(
     leading: (@Composable () -> Unit)?,
@@ -108,7 +98,7 @@ private fun EntityCardLeading(
     }
 }
 
-/** 标题列：名称（可挂共享转场槽 [titleModifier]）+ 可选副标题小字，皆单行省略。[columnModifier] 由调用点在 RowScope 内求值 weight(1f) 下传。 */
+// 标题列：名称（可挂共享转场槽）+ 可选副标题小字，皆单行省略
 @Composable
 private fun EntityCardTitleColumn(
     title: String,
@@ -136,7 +126,7 @@ private fun EntityCardTitleColumn(
     }
 }
 
-/** 右侧「更多」三点钮：[onMore] 为空则不渲染（门卫式早 return）。 */
+// 右侧「更多」三点钮：onMore 为空则不渲染
 @Composable
 private fun EntityCardMoreButton(onMore: (() -> Unit)?) {
     if (onMore == null) return
@@ -148,7 +138,7 @@ private fun EntityCardMoreButton(onMore: (() -> Unit)?) {
     }
 }
 
-/** 标题后的小徽标（如预设「默认」）：primaryContainer 底 + labelSmall。 */
+// 标题后的小徽标（如预设「默认」）：primaryContainer 底 + labelSmall
 @Composable
 private fun EntityCardBadge(text: String) {
     Surface(

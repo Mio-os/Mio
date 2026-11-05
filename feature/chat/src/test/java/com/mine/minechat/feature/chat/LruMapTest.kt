@@ -5,10 +5,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * [LruMap] 单测：容量逐出 + `get` 刷新新鲜度（accessOrder=true 的核心语义）。
- * 之所以能在此纯 JVM 单测：本类刻意不用 `android.util.LruCache`（本地单测里是空壳 stub，测不了逐出）。
- */
+// LruMap 单测：容量逐出 + get 刷新新鲜度（accessOrder 语义）。
 class LruMapTest {
 
     @Test

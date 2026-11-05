@@ -53,24 +53,24 @@ import org.koin.dsl.module
 val repositoryModule = module {
     includes(databaseModule, dataStoreModule, networkModule)
 
-    // 提供商 api_key 落盘编解码（Android Keystore AES-256-GCM，密钥不可导出）
+    // 提供商 api_key 落盘编解码（Android Keystore AES-256-GCM）
     single<ApiKeyCipher> { KeystoreApiKeyCipher() }
 
-    // 附件文件仓库（性能债务 #7 差扫半边）：唯一的 Context 依赖 = 私有目录根（filesDir/cacheDir）
+    // 附件文件仓库：唯一的 Context 依赖 = 私有目录根
     single<AttachmentRepository> { AttachmentRepositoryImpl(androidContext(), get()) }
-    // 定时唤醒仓库（T3）：JSON 文件持久化 filesDir/schedule/schedules.json（独立于主库，无清库）
+    // 定时唤醒仓库：JSON 文件持久化 filesDir/schedule/schedules.json（独立于主库）
     single<com.mine.minechat.core.domain.repository.ScheduleRepository> {
         com.mine.minechat.core.repository.ScheduleRepositoryImpl(androidContext())
     }
     single<SelectionStore> { SelectionStoreImpl(get()) }
     single<SettingsRepository> { SettingsRepositoryImpl(get(), get()) }
-    // 删提供商 / 删模型都要连助手侧悬空软引用一起清（见两个 Impl 的 delete）⇒ 都吃 assistantDao + 事务边界
+    // 删提供商/删模型都要同事务清助手侧悬空软引用 ⇒ 都吃 assistantDao + 事务边界
     single<ProviderRepository> { ProviderRepositoryImpl(get(), get(), RoomTransactionRunner(get()), get()) }
     single<ModelRepository> { ModelRepositoryImpl(get(), get(), get(), RoomTransactionRunner(get())) }
     single<AssistantRepository> { AssistantRepositoryImpl(get(), get(), get(), get(), get(), get()) }
     single<ConfigRepository> { ConfigRepositoryImpl(configDao = get()) }
     single<SessionRepository> { SessionRepositoryImpl(get(), get(), get(), RoomTransactionRunner(get())) }
-    // v36 行随消息存亡：消息修剪后顺手扫子代理孤儿行（sweep 口 = 上面 SessionRepository 的实现）
+    // 消息修剪后顺手扫子代理孤儿行（sweep 口 = 上面 SessionRepository 的实现）
     single<MessageRepository> { MessageRepositoryImpl(get(), get(), get(), { get<SessionRepository>().sweepOrphanChildren() }, RoomTransactionRunner(get())) }
     single<StorageStatsRepository> { StorageStatsRepositoryImpl(get(), get()) }
     single<UsageStatsRepository> { UsageStatsRepositoryImpl(get()) }
@@ -81,10 +81,10 @@ val repositoryModule = module {
     single<WorldBookRepository> { WorldBookRepositoryImpl(get(), get()) }
     single<RegexRepository> { RegexRepositoryImpl(get(), get()) }
     single<RegexGroupRepository> { RegexGroupRepositoryImpl(get(), get(), get()) }
-    // 语音配置列表（TTS/ASR 分流到两个页签；存储 = provider + model，密钥只在 provider.api_key）
+    // 语音配置列表（TTS/ASR 两页签；存储 = provider + model，密钥只在 provider.api_key）
     single<VoiceProfilesRepository> {
         VoiceProfilesRepositoryImpl(get(), get(), get(), RoomTransactionRunner(get()))
     }
-    // 流程图资产（#65 M0）：Room flow 表，payload 整包 JSON；死引用读侧过滤，不回清
+    // 流程图资产：Room flow 表，payload 整包 JSON；死引用读侧过滤
     single<FlowRepository> { FlowRepositoryImpl(get()) }
 }

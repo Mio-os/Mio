@@ -7,22 +7,19 @@ import androidx.room.Upsert
 import com.mine.minechat.core.database.entity.RegexGroupEntity
 import kotlinx.coroutines.flow.Flow
 
-/** 组内脚本数投影（`observeGroupCounts` 用）。 */
+// 组内脚本数投影（observeGroupCounts 用）。
 data class GroupScriptCount(
     @ColumnInfo(name = "group_id") val groupId: String,
     @ColumnInfo(name = "script_count") val scriptCount: Int,
 )
 
-/**
- * 全局正则组 DAO —— 表 `regex_groups`（成员关系在 `regex_scripts.group_id` 列）。
- * 组列表带脚本数：[observeAll] + [observeGroupCounts] 两条流在仓库层 combine。
- */
+// 全局正则组 DAO：组列表与脚本数两条流在仓库层 combine 成带计数的列表。
 @Dao
 interface RegexGroupDao {
     @Query("SELECT * FROM regex_groups ORDER BY created_at ASC")
     fun observeAll(): Flow<List<RegexGroupEntity>>
 
-    /** 各组脚本数（GROUP BY 聚合流，脚本增删自动回流）。 */
+    // 各组脚本数（GROUP BY 聚合流，脚本增删自动回流）。
     @Query(
         "SELECT group_id, COUNT(*) AS script_count FROM regex_scripts " +
             "WHERE group_id IS NOT NULL GROUP BY group_id"

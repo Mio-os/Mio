@@ -20,12 +20,7 @@ import com.mine.minechat.feature.preset.R
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 
-/**
- * 三点操作弹层：复制 / 导出 / 删除。
- * 导出点击不关弹层——文件选择器回调后再统一收起（导出流程见 PresetScreen）。
- * 内置默认预设（[BUILTIN_PRESET_ID]）**不给删除入口**（复制一份后可随意改删复制件；
- * 仓储层另有可读错误防线），复制/导出照常。
- */
+// 三点操作弹层：复制 / 导出 / 删除；内置默认预设不给删除入口
 @Composable
 internal fun PresetActionSheet(
     preset: PresetListItem,
@@ -66,14 +61,7 @@ internal fun PresetActionSheet(
     )
 }
 
-/**
- * 添加预设弹窗宿主：名称草稿 + 导入文件选择器（OpenDocument → 解析 JsonElement +
- * 读文件显示名后回调，显示名供 VM 命名回落）。读取/解析失败经 [onImportFailed]
- * 交 Screen 提示条告知（弹窗不关，可换文件重试）；映射/落库的成败由 VM 经
- * [onImport] 的结果回调回传，同样落提示条——导入全程无静默失败。
- * 弹窗随 [visible] 进出组合，关闭即丢弃名称草稿（Screen 只持布尔）。
- * 弹窗本体 = 公共 CreateImportDialog。
- */
+// 添加预设弹窗宿主：名称草稿 + 导入文件选择器；导入成败经回调落提示条
 @Composable
 internal fun PresetCreateDialogHost(
     visible: Boolean,
@@ -92,7 +80,7 @@ internal fun PresetCreateDialogHost(
         if (uri != null) {
             runCatching {
                 val resolver = context.contentResolver
-                // 文件显示名（VM 命名回落用，助手导入同款查询）；取不到则 null
+                // 文件显示名（VM 命名回落用）；取不到则 null
                 val fileName = resolver.query(uri, null, null, null, null)?.use { cursor ->
                     if (cursor.moveToFirst()) {
                         val column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)

@@ -27,14 +27,9 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * [McpServerDetailViewModel] 契约单测（纯 JVM，四依赖全 fake）：
- * 保存守卫（空白名不落库）与六字段一致落库（command/args 落默认空）/ url 单行清洗 /
- * refreshTools 三态（Connected+工具 / Failed+清空 / 禁用 Idle 不触网）/ 启用开关取库内形态（草稿隔离）/
- * load 回填 longTask 按集合成员判定 / 删除三连（delete+invalidate+清长任务开关）。
- * 脚手架：Main 落 StandardTestDispatcher 虚拟时钟——launch 排队后 advanceUntilIdle 统一冲刷。
- * （本 VM 的 300ms 描述防抖与 LocalToolsDetailViewModel 同构，那边已测，此处不重复。）
- */
+// McpServerDetailViewModel 契约单测（纯 JVM，四依赖全 fake）：
+// 保存守卫与六字段落库 / url 单行清洗 / refreshTools 三态 / 启用开关草稿隔离 / 删除三连。
+// 脚手架：Main 落 StandardTestDispatcher 虚拟时钟，advanceUntilIdle 统一冲刷。
 @OptIn(ExperimentalCoroutinesApi::class)
 class McpServerDetailViewModelTest {
 

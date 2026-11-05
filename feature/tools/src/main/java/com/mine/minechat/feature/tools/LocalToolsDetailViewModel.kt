@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** 本地工具集详情页：展示该组工具（名称 + 可编辑的「给模型的描述」），编辑防抖落盘、进请求体生效。 */
+// 本地工具集详情页 VM：展示该组工具（名称 + 可编辑「给模型的描述」），编辑防抖落盘、进请求体生效。
 class LocalToolsDetailViewModel(
     private val catalog: ToolCatalog,
     private val descriptionRepo: ToolDescriptionRepository,
@@ -36,12 +36,12 @@ class LocalToolsDetailViewModel(
         }
     }
 
-    /** 载入某工具组的工具清单。 */
+    // 载入某工具组的工具清单。
     fun load(groupId: String) {
         _tools.value = catalog.all().filter { it.definition.source == ToolSource.LOCAL && it.definition.group == groupId }
     }
 
-    /** 编辑某工具的「给模型的描述」：先更新内存态即时回显，再防抖落盘。 */
+    // 编辑某工具的「给模型的描述」：先即时回显，再防抖落盘。
     fun onDescriptionChange(toolName: String, text: String) {
         _overrides.update { it + (toolName to text) }
         saveJob?.cancel()

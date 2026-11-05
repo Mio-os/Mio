@@ -6,11 +6,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
-/**
- * 会话作用域页（子代理）的选中态存储：只活在当前页面内存里，**不落盘**、不碰全局
- * `ChatSelection`。页面用 [ChatSelection] 的同一套语义（模型/助手/会话三指针），
- * 但写只回灌本页内存，退出页面即丢弃。
- */
+// 会话作用域页（子代理）的选中态存储：只活在当前页面内存、不落盘、不碰全局 ChatSelection；
+// 语义同 ChatSelection（模型/助手/会话三指针），写只回灌本页内存，退出页面即丢弃。
 internal class ScopedSelectionStore(initial: StartupSnapshot) : SelectionStore {
 
     private val state = MutableStateFlow(initial)

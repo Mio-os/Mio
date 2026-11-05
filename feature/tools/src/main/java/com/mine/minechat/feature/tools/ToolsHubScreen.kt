@@ -21,12 +21,7 @@ import com.mine.minechat.feature.tools.component.McpServerEditorDialog
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * 「工具集合」页（2026-10-29 用户裁定：把设置里的「本地工具」与「MCP」两入口合并成一页）：
- * 底部药丸两段 = **本地工具（默认第一位）/ MCP（第二位）**，与记忆页同源的 `SegmentTabRow`。
- *
- * 两个原页面各自剥掉顶栏骨架，内容体搬进页签：`LocalToolsContent` / `McpServersContent(embedded)`。
- */
+// 「工具集合」页：底部药丸两段 = 本地工具（默认第一位）/ MCP，内容体复用两个原页面。
 @Composable
 fun ToolsHubScreen(
     onBack: () -> Unit = {},
@@ -35,7 +30,7 @@ fun ToolsHubScreen(
     localToolsViewModel: LocalToolsViewModel = koinViewModel(),
     mcpViewModel: McpServersViewModel = koinViewModel(),
 ) {
-    // 默认第一位 = 本地工具（用户令）
+    // 默认第一位 = 本地工具
     var tab by rememberSaveable { mutableIntStateOf(0) }
 
     val servers by mcpViewModel.servers.collectAsStateWithLifecycle()

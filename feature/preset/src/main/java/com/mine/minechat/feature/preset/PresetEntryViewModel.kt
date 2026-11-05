@@ -9,12 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/**
- * 预设条目编辑 VM（保存语义）：
- * 草稿驻内存，返回路径 save() 无条件落库；marker 条目整体跳过保存（只读）。
- * 整组聚合 upsert 纪律——getById 取全量后仅替换目标条目再整组回写
- * （仓库 upsert = 头+明细原子重建，禁止只带头字段）。
- */
+// 预设条目编辑 VM：草稿驻内存，返回即落库；marker 条目只读跳过保存
 class PresetEntryViewModel(
     private val repository: PresetRepository,
 ) : ViewModel() {
@@ -22,7 +17,7 @@ class PresetEntryViewModel(
     private val _uiState = MutableStateFlow(PresetEntryUiState())
     val uiState: StateFlow<PresetEntryUiState> = _uiState.asStateFlow()
 
-    /** 加载条目草稿；先重置再填充，防止切换条目时旧草稿残留。 */
+    // 加载条目草稿；先重置再填充，防旧草稿残留
     fun load(presetId: String, entryIndex: Int) = viewModelScope.launch {
         _uiState.value = PresetEntryUiState(presetId = presetId, entryIndex = entryIndex)
         val full = repository.getById(presetId)
@@ -59,10 +54,7 @@ class PresetEntryViewModel(
 
     fun onOrderTextChange(text: String) = _uiState.update { it.copy(injectionOrderText = text) }
 
-    /**
-     * 保存：名称留空回落旧值；enabled/mounted/systemPrompt/marker 原样透传（编辑器无这些字段）；
-     * forbidOverrides/injectionTrigger 管线不消费、UI 不露出 → 原值透传（仅导入导出往返保真）。
-     */
+    // 保存：名称留空回落旧值；编辑器未覆盖的字段原值透传（整组回写）
     suspend fun save() {
         val draft = _uiState.value
         if (!draft.loaded || !draft.exists || draft.marker) return

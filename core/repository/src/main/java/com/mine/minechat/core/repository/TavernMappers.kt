@@ -20,15 +20,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 
-/*
- * ST 组装管线实体 ↔ 领域模型映射（见 design/功能/ST组装管线/方案.md §3）。
- *
- * 约定（同 Mappers.kt）：
- *  - 枚举字段域模型是枚举、实体存 `.name`（scope）或整数 code（position/placement），此处互转，解析失败回退默认。
- *  - 值对象（modelParams / keys / placement / trimStrings / injectionTrigger）存 JSON 字符串列，一次性读写。
- *  - 时间戳属存储侧，由各 RepositoryImpl 在 upsert 时补齐，不由映射负责。
- *  - 字符串数组复用 Mappers.kt 的 toJsonArrayString / fromJsonArrayString（同模块 internal）。
- */
+// ST 组装管线实体 ↔ 领域模型映射：枚举存 .name 或整数 code（解析失败回退默认），
+// 值对象存 JSON 字符串列，时间戳由各 RepositoryImpl 补齐
 
 private val paramsJson = Json {
     ignoreUnknownKeys = true
@@ -46,7 +39,7 @@ internal fun TavernPreset.toEntity(createdAt: Long = 0L, updatedAt: Long = 0L) =
     updatedAt = updatedAt,
 )
 
-/** [entries] 由调用方（RepositoryImpl）从明细表读出后回填；列表流不携带明细时传空表。 */
+// entries 由调用方从明细表读出后回填；列表流不携带明细时传空表
 internal fun PresetEntity.toDomain(entries: List<PresetEntry> = emptyList()) = TavernPreset(
     id = id,
     name = name,
@@ -101,7 +94,7 @@ internal fun WorldBook.toEntity(createdAt: Long = 0L, updatedAt: Long = 0L) = Wo
     updatedAt = updatedAt,
 )
 
-/** [entries] 由调用方从明细表读出后回填。 */
+// entries 由调用方从明细表读出后回填
 internal fun WorldBookEntity.toDomain(entries: List<WorldBookEntry> = emptyList()) = WorldBook(
     id = id,
     name = name,
@@ -201,11 +194,11 @@ internal fun RegexScriptEntity.toDomain() = RegexScript(
     maxDepth = maxDepth,
 )
 
-/** 整数列表 → JSON 数组字符串（placement 存 code 数组，如 [1,2,5]）。 */
+// 整数列表 → JSON 数组字符串（placement 存 code 数组）
 private fun List<Int>.toIntJsonArrayString(): String =
     JsonArray(map { JsonPrimitive(it) }).toString()
 
-/** JSON 数组字符串 → 整数列表（解析失败 / 非数字项丢弃，回退空表）。 */
+// JSON 数组字符串 → 整数列表（解析失败/非数字项丢弃）
 private fun String.fromIntJsonArrayString(): List<Int> =
     runCatching {
         val array = Json.parseToJsonElement(this) as? JsonArray ?: return emptyList()

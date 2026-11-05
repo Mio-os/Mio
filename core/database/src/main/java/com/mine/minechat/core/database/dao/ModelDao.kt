@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ModelDao {
-    /** 全量观察：先按提供商手动顺序（provider.sort_order）分组、组内按模型名字母序——与「提供商页」拖拽顺序一致 */
+    // 全量观察：按提供商手动顺序分组、组内按模型名字母序（与提供商页拖拽顺序一致）。
     @Query(
         """
         SELECT model.* FROM model
@@ -21,7 +21,7 @@ interface ModelDao {
     @Query("SELECT * FROM model WHERE provider_id = :providerId ORDER BY display_name ASC")
     suspend fun getByProvider(providerId: String): List<ModelEntity>
 
-    /** 按类型取全量（语音仓库同步 TTS/ASR 用）。 */
+    // 按类型取全量（语音仓库同步 TTS/ASR 用）。
     @Query("SELECT * FROM model WHERE model_type IN (:types)")
     suspend fun getByTypes(types: List<String>): List<ModelEntity>
 
@@ -31,7 +31,7 @@ interface ModelDao {
     @Query("SELECT * FROM model WHERE id = :id")
     suspend fun getById(id: String): ModelEntity?
 
-    /** 同提供商下 wire 模型判重（远端目录重复挂载 → 复用既有行主键更新，不另插新行）。 */
+    // 同提供商下 wire 模型判重：重复挂载时复用既有行主键更新。
     @Query("SELECT id FROM model WHERE provider_id = :providerId AND wire_id = :wireId LIMIT 1")
     suspend fun findIdByWire(providerId: String, wireId: String): String?
 

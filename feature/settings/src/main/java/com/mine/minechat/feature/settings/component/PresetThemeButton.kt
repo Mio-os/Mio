@@ -37,13 +37,13 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.PresetTheme
 import com.mine.minechat.core.designsystem.theme.PresetThemes
 
-// 预设主题按钮尺寸（私有，仅本文件使用）
+// 预设主题按钮尺寸
 private val PresetCircleSize = 48.dp
 private val PresetCheckSize = 16.dp
 private val PresetCircleSelectedRadius = 12.dp
 private val PresetCircleNormalRadius = 8.dp
 
-/** 单个预设主题按钮：四象限色块圆 + 中心主色圆（选中放大并打勾）+ 主题名。 */
+// 单个预设主题按钮：四象限色块圆 + 中心主色圆（选中放大并打勾）+ 主题名
 @Composable
 internal fun PresetThemeButton(
     theme: PresetTheme,
@@ -104,7 +104,7 @@ internal fun PresetThemeButton(
     }
 }
 
-/** 预设主题横向网格（可横向滚动）。 */
+// 预设主题横向网格（可横向滚动）
 @Composable
 internal fun PresetThemeButtonGroup(
     themeId: String,

@@ -7,10 +7,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 待送达队列（2026-11-04：对齐 DSH 双档 `next-step` / `next-turn`）：
- * 快照 / 撤回 / 改写 / 升级 / 两个档位的领取口径。
- */
+// 待送达队列单测：快照 / 撤回 / 改写 / 升级 / 两个档位的领取口径。
 class AgentInboxTest {
 
     private fun msg(text: String) = PromptMessage("user", listOf(text))

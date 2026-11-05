@@ -20,17 +20,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * Claude **思考块往返**回归。
- *
- * 官方契约：工具回环内，assistant 消息的 thinking / redacted_thinking 块必须**原样**回传；
- * 重建或丢弃即 400（`thinking or redacted_thinking blocks in the latest assistant message cannot be modified`）。
- * 我方此前把 Claude 归一到 OpenAI 形状（role/texts/toolCalls），专有块**无处安放、被静默丢弃**。
- *
- * 本测试钉两端（与 GeminiThoughtSignatureTest 同款口径：只钉一端会漏「收对了但发丢了」）：
- * ① 收侧 `accumulateNativeBlocks` 能否把三段式流（start + thinking_delta + signature_delta）拼成完整块；
- * ② 发侧 `buildRequest().body` 最终字节里，该块是否**原样**出现在 assistant 消息 content 数组、且**先于** tool_use。
- */
+// Claude 思考块往返回归：钉「收」（三段式流拼块）与「发」（块原样进 assistant content）两端
 class ClaudeThinkingBlockTest {
 
     private val provider = Provider(
@@ -53,11 +43,11 @@ class ClaudeThinkingBlockTest {
         return json.parseToJsonElement(raw).jsonObject
     }
 
-    /** 取出第 [index] 条 messages 的 content 数组。 */
+    // 取出第 [index] 条 messages 的 content 数组
     private fun contentOf(body: JsonObject, index: Int) =
         body["messages"]!!.jsonArray[index].jsonObject["content"]!!.jsonArray
 
-    /** 流式累积 thinking 块：start(起块) → thinking_delta(文本) → signature_delta(签名) → stop。 */
+    // 流式累积 thinking 块：start(起块) → thinking_delta(文本) → signature_delta(签名)
     private fun accumulateThinking(acc: MutableMap<Int, NativeBlockAcc>) {
         ClaudeStreamFormat.accumulateNativeBlocks(
             """{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}""",
@@ -87,7 +77,7 @@ class ClaudeThinkingBlockTest {
 
     @Test
     fun `redacted_thinking 的密文在 start 一次性收下`() {
-        // 加密思考内容不可见，但**同样必须回传**，漏了也是 400。
+        // 加密思考内容不可见，但同样必须回传
         val acc = mutableMapOf<Int, NativeBlockAcc>()
         ClaudeStreamFormat.accumulateNativeBlocks(
             """{"type":"content_block_start","index":0,"content_block":{"type":"redacted_thinking","data":"ENC_XYZ"}}""",
@@ -100,7 +90,7 @@ class ClaudeThinkingBlockTest {
 
     @Test
     fun `tool_use 块不被误收为专有块`() {
-        // 同一 index 空间里 tool_use 与 thinking 混流；专有块累积器必须只认 thinking 两型。
+        // 专有块累积器必须只认 thinking 两型
         val acc = mutableMapOf<Int, NativeBlockAcc>()
         ClaudeStreamFormat.accumulateNativeBlocks(
             """{"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"t1","name":"f"}}""",
@@ -111,16 +101,14 @@ class ClaudeThinkingBlockTest {
 
     @Test
     fun `正文的 text_delta 不建专有块空槽`() {
-        // 真机回放发现：真实流里 thinking 与 text 分处不同 index，
-        // 而 text 的 content_block_delta 同样带 index——若不先判 delta 类型就 getOrPut，
-        // 会为每个正文块建一个 type=null 的空槽（被下游过滤掉、行为无害，但纯属浪费）。
+        // text 的 content_block_delta 同样带 index：不先判 delta 类型就 getOrPut 会为正文块建空槽
         val acc = mutableMapOf<Int, NativeBlockAcc>()
         ClaudeStreamFormat.accumulateNativeBlocks(
             """{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"正文"}}""",
             acc,
         )
         assertTrue(acc.isEmpty(), "text_delta 不得在专有块表里留下空槽")
-        // 而思考类 delta 仍必须正常落槽
+        // 思考类 delta 仍必须正常落槽
         ClaudeStreamFormat.accumulateNativeBlocks(
             """{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"想"}}""",
             acc,
@@ -131,7 +119,7 @@ class ClaudeThinkingBlockTest {
 
     @Test
     fun `正文块 start 不入专有块表`() {
-        // 真实流中 text 块有 content_block_start；它同样不该进专有块表。
+        // text 块的 start 同样不该进专有块表
         val acc = mutableMapOf<Int, NativeBlockAcc>()
         ClaudeStreamFormat.accumulateNativeBlocks(
             """{"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}""",
@@ -144,7 +132,7 @@ class ClaudeThinkingBlockTest {
 
     @Test
     fun `回传时 thinking 块原样出现在 assistant content 且先于 tool_use`() {
-        // 官方要求顺序与生成时一致：思考块在 tool_use 之前。
+        // 官方要求顺序与生成时一致：思考块在 tool_use 之前
         val block = NativeBlock(
             ProviderType.Claude,
             buildJsonObject {
@@ -165,7 +153,7 @@ class ClaudeThinkingBlockTest {
 
     @Test
     fun `签名逐字节原样不改写`() {
-        // 签名是加密串，任何再序列化/字段重排都可能破坏它 ⇒ 只搬运、不解析。
+        // 签名是加密串：只搬运、不解析，任何改写都可能破坏它
         val weird = """BDaL4VrbR2Oj0hO4XpJxT28J5T+/=a b"c\d"""
         val block = NativeBlock(
             ProviderType.Claude,
@@ -181,7 +169,7 @@ class ClaudeThinkingBlockTest {
 
     @Test
     fun `别家协议的专有块不串进 Claude 请求体`() {
-        // 并集口径的前提：各家只取自己那一份。串味即未知字段 400。
+        // 各家只取自己那一份，串味即未知字段 400
         val foreign = NativeBlock(
             ProviderType.Google,
             buildJsonObject { put("type", "thinking"); put("thinking", "x"); put("signature", "S") },
@@ -197,7 +185,7 @@ class ClaudeThinkingBlockTest {
 
     @Test
     fun `同轮正文随工具调用一起回传且序为 思考-正文-工具`() {
-        // 官方要求 assistant 消息原样回传；漏正文即「重建消息」，与丢思考块同属被禁的改写。
+        // 官方要求 assistant 消息原样回传，漏正文同属被禁的改写
         val block = NativeBlock(
             ProviderType.Claude,
             buildJsonObject { put("type", "thinking"); put("thinking", "想"); put("signature", "S") },
@@ -241,7 +229,7 @@ class ClaudeThinkingBlockTest {
 
     @Test
     fun `redacted_thinking 封成 type-data 两键`() {
-        // 形态与 thinking **不同**：密文在 data，不得写出 thinking/signature 键（否则字段非法）。
+        // 形态与 thinking 不同：密文在 data，不得写出 thinking/signature 键
         val acc = NativeBlockAcc().apply { type = "redacted_thinking"; signature = "ENC_XYZ" }
         val block = claudeNativeBlockOf(acc)!!
         assertEquals("""{"type":"redacted_thinking","data":"ENC_XYZ"}""", block.payload.toString())
@@ -249,14 +237,14 @@ class ClaudeThinkingBlockTest {
 
     @Test
     fun `无签名的块封块时丢弃`() {
-        // 无签名回传无意义且会 400 ⇒ 直接不产出块。
+        // 无签名回传无意义且会被拒，直接不产出块
         assertNull(claudeNativeBlockOf(NativeBlockAcc().apply { type = "thinking"; text.append("只有文本") }))
         assertNull(claudeNativeBlockOf(NativeBlockAcc()))
     }
 
     @Test
     fun `完整块经收发两端往返后逐键一致`() {
-        // 不只看签名字符串，要看**完整块**往返（签名字段对但整块字段/值变了同样违规）。
+        // 看完整块往返：签名字段对但整块变了同样违规
         val acc = NativeBlockAcc().apply {
             type = "thinking"
             text.append("多行\n思考 \"含引号\" 与反斜杠\\")
@@ -272,7 +260,7 @@ class ClaudeThinkingBlockTest {
 
     @Test
     fun `纯对话消息不受专有块逻辑影响`() {
-        // 单文本无块 ⇒ 仍走字符串 content（省一层数组，且与既有行为一致）。
+        // 单文本无块仍走字符串 content
         val body = bodyOf(listOf(PromptMessage("user", listOf("你好"))))
         val content = body["messages"]!!.jsonArray[0].jsonObject["content"]!!.jsonPrimitive.content
         assertEquals("你好", content)
@@ -281,7 +269,7 @@ class ClaudeThinkingBlockTest {
 
     @Test
     fun `纯对话带思考块时走数组且块在前`() {
-        // 思考块出现在**无工具调用**的 assistant 消息上（adaptive 下常见）：也必须能装下。
+        // 思考块出现在无工具调用的 assistant 消息上：也必须能装下
         val block = NativeBlock(
             ProviderType.Claude,
             buildJsonObject { put("type", "thinking"); put("thinking", "想"); put("signature", "S") },

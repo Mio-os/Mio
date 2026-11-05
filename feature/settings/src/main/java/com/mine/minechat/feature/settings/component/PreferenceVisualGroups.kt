@@ -12,13 +12,9 @@ import com.mine.minechat.core.model.CustomFontGroup
 import com.mine.minechat.core.model.SidebarMode
 import com.mine.minechat.feature.settings.R
 
-/**
- * 偏好·外观子页的三个分区气泡（④ A批拆包自 PreferenceVisualScreen.kt——
- * 提取子件后原文件撞 300 有效行文件闸，随拆随挪进 component/，同主题页/字体页分区子件一个刀路）。
- * internal：仅本模块的 PreferenceVisualScreenContent 消费。
- */
+// 偏好·外观子页的三个分区气泡（仅本模块消费）
 
-/** 主题气泡：动态颜色开关（自动取色，接真实状态）+ 自定义主题入口（动态颜色在上，右侧无箭头）。 */
+// 主题气泡：动态颜色开关 + 自定义主题入口
 @Composable
 internal fun VisualThemeGroup(
     dynamicColor: Boolean,
@@ -39,7 +35,7 @@ internal fun VisualThemeGroup(
     }
 }
 
-/** 字体气泡：字体家族（值胶囊显示组名）+ 字体大小（值胶囊显示字号）+ 字体粗细（值胶囊显示中文叫法）。 */
+// 字体气泡：字体家族 + 字体大小 + 字体粗细（尾部值胶囊显示当前值）
 @Composable
 internal fun VisualFontGroup(
     fontSize: Int,
@@ -78,10 +74,7 @@ internal fun VisualFontGroup(
     }
 }
 
-/**
- * 动效气泡：头像涌动（接 chat 流式头像形状）+ 过渡动画（接输入区胶囊描边动效）+ 毛玻璃效果（全局一闸，接 chat Haze）
- * + 侧边栏模式（覆盖/挤压滑动胶囊，接 chat 抽屉变换）。
- */
+// 动效气泡：头像涌动 + 过渡动画 + 毛玻璃 + 滚动回弹 + 侧边栏模式
 @Composable
 internal fun VisualEffectGroup(
     avatarSurge: Boolean,
@@ -111,7 +104,7 @@ internal fun VisualEffectGroup(
             supportingContent = { Text(stringResource(R.string.settings_item_effect_glass_desc)) },
             trailingContent = { Switch(checked = glassBlur, onCheckedChange = onGlassBlurToggle) },
         )
-        // 滚动回弹：关（默认）= 硬边界；开 = 弹性回弹 + 拉伸光效（主题层全局一闸）
+        // 滚动回弹：关（默认）= 硬边界；开 = 弹性回弹
         item(
             headlineContent = { Text(stringResource(R.string.settings_item_effect_scroll_bounce)) },
             supportingContent = { Text(stringResource(R.string.settings_item_effect_scroll_bounce_desc)) },
@@ -125,7 +118,7 @@ internal fun VisualEffectGroup(
     }
 }
 
-/** 当前选中字体组的展示名：预设 → 预设名；自定义 → 组名（空则「未命名字体」）；兜底 → 系统默认。 */
+// 当前选中字体组的展示名（预设名 / 组名 / 兜底系统默认）
 @Composable
 private fun fontGroupDisplayName(
     fontGroupId: String,
@@ -141,8 +134,7 @@ private fun fontGroupDisplayName(
     }
 }
 
-/** 字重档位 → 中文叫法字符串资源 id（顺序与 FontSettings.FONT_WEIGHTS 一一对应）。
- * internal：主页滚轮弹窗（WheelSheet entries）也要用。 */
+// 字重档位 → 中文叫法字符串资源 id（顺序与 FontSettings.FONT_WEIGHTS 对应；主页滚轮弹窗也用）
 @StringRes
 internal fun fontWeightLabelRes(weight: Int): Int = when (weight) {
     100 -> R.string.font_weight_thin
@@ -157,4 +149,4 @@ internal fun fontWeightLabelRes(weight: Int): Int = when (weight) {
     else -> R.string.font_weight_normal
 }
 
-/** 「值胶囊」：公共件 [ValuePill]（32dp 高 / 12dp 内衬，与助手模型配置页、全局配置页同件同尺寸）。 */
+// 「值胶囊」：公共件 ValuePill

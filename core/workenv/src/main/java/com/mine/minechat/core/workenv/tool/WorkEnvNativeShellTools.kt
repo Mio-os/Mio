@@ -19,19 +19,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.File
 
-/**
- * `workenv_native_shell`（M6，**危险直通模式**）：宿主 Android `/system/bin/sh -c`。
- *
- * 与 [WorkEnvShellTool]（proot 容器）是两条独立通道、独立审批键：
- * - 不装 rootfs、不依赖 proot；命令以**应用 UID** 执行；
- * - 可见范围 = 应用已获授权的目录（全文件模式下即整个共享存储，**包括应用私有数据**）；
- * - **只允许在「全局 + 未选子集 + 已勾选原生 shell」时使用**：原生 shell 没有目录围栏，
- *   子集模式下必须禁用，否则「只能在这一个目录」是假话；
- * - 权限撤销后 [WorkEnvToolContext.resolveRoot] 会先给可读错误，本条不再执行。
- *
- * 审批：P3 起由分发管道统一（`approval = ASK`），键 = `sessionId:workenv_native_shell`；
- * 工具实现不再自弹卡，`ALLOW_PROCESS` 记忆仍住审批闸（进程内、杀进程复位）。
- */
+// workenv_native_shell（危险直通模式）：宿主 Android /system/bin/sh -c，以应用 UID 执行，
+// 与 proot 容器是两条独立通道、独立审批键；仅「全局 + 未选子集 + 已勾选原生 shell」时可用。
 class WorkEnvNativeShellTool(
     private val ctx: WorkEnvToolContext,
 ) : Tool {
@@ -109,7 +98,7 @@ class WorkEnvNativeShellTool(
         }
     }
 
-    /** cwd 允许绝对路径（native 模式下本来就能 cd 到任何授权目录）或相对当前根。 */
+    // cwd 允许绝对路径（native 模式可 cd 到任何授权目录）或相对当前根
     private fun resolveCwd(root: File, raw: String?): File? {
         if (raw.isNullOrBlank()) return root
         val candidate = File(raw)

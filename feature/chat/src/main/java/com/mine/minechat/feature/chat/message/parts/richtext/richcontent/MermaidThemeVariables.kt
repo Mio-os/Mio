@@ -4,12 +4,8 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 
-/**
- * mermaid 主题变量映射（ColorScheme → themeVariables，方案 §3.4「配色照搬不猜」：
- * 键集 33 键与取色槽位钉死——flowchart/sequence/gantt/state 四族变量全覆盖）。
- * 主题底 = [dark] ? "dark" : "default"；颜色转 CSS hex（#RRGGBBAA，CSS 8 位 = alpha 在尾）。
- * 主题变更经协调器 spec.themeStamp（dark/light）成新代次重渲，本映射只管值不管失效。
- */
+// mermaid 主题变量映射：ColorScheme → themeVariables（33 键钉死，覆盖 flowchart/sequence/gantt/state 四族）。
+// 颜色转 CSS hex（#RRGGBBAA）；主题失效由协调器 themeStamp 代次重渲负责，本映射只管值。
 internal object MermaidThemeVariables {
 
     fun themeName(dark: Boolean): String = if (dark) "dark" else "default"

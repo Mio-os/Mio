@@ -17,13 +17,10 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.feature.assistant.R
 
-// 入口行图标 20dp（原 AssistantPromptScreen.kt 私有 val，随分区件迁来）
+// 入口行图标 20dp
 private val CardEntryIconSize = 20.dp
 
-/**
- * 角色卡「基础字段」分区：
- * 角色名称（= 助手名，同源，单行）/ 角色描述（3-6 行）/ 开场白（3-8 行）；无状态回调上抛。
- */
+// 角色卡「基础字段」分区：名称 / 描述 / 开场白三张字段卡。
 @Composable
 internal fun PromptBasicFields(
     name: String,
@@ -58,11 +55,7 @@ internal fun PromptBasicFields(
     )
 }
 
-/**
- * 「备用开场白 + 更多角色字段」气泡组：
- * 子页入口条目 + 可展开条目（CardGroup.expandableItem）；展开内容由调用方经 [advancedContent]
- * 槽位注入（PromptAdvancedFields），展开态上提主件持有（rememberSaveable 位置与拆前同层）。
- */
+// 「备用开场白 + 更多角色字段」气泡组：子页入口 + 可展开条目，展开内容由槽位注入。
 @Composable
 internal fun PromptBubbleFieldsGroup(
     altGreetingCount: Int,
@@ -92,7 +85,7 @@ internal fun PromptBubbleFieldsGroup(
             headlineContent = { Text(stringResource(R.string.card_more_fields)) },
             supportingContent = { Text(stringResource(R.string.card_more_fields_desc)) },
             trailingContent = {
-                // 展开↑ / 收起↓：用 Chevron_Right 旋转近似（项目无专用上下箭头图标）
+                // 展开↑ / 收起↓：Chevron_Right 旋转近似
                 Icon(
                     AppIcons.Chevron_Right, null,
                     Modifier.size(CardEntryIconSize).rotate(if (expanded) -90f else 90f),
@@ -105,7 +98,7 @@ internal fun PromptBubbleFieldsGroup(
     }
 }
 
-/** 「更多角色字段」展开内容（就地展开不跳子页）：性格设定 / 背景故事 / 对话示例三张多行字段卡。 */
+// 「更多角色字段」展开内容：性格设定 / 背景故事 / 对话示例三张字段卡。
 @Composable
 internal fun PromptAdvancedFields(
     personality: String,
@@ -147,7 +140,7 @@ internal fun PromptAdvancedFields(
     }
 }
 
-/** 「更多设置」三入口：扩展字段 / 系统指令 / 附加信息（各跳一子页，assistantId 由调用方绑定）。 */
+// 「更多设置」三入口：扩展字段 / 系统指令 / 附加信息（各跳一子页）。
 @Composable
 internal fun PromptMoreSettingsGroup(
     onExtensionsClick: () -> Unit,
@@ -190,7 +183,7 @@ internal fun PromptMoreSettingsGroup(
     }
 }
 
-/** 入口行右侧箭头（原 AssistantPromptScreen.kt 私有件，随分区件迁来）。 */
+// 入口行右侧箭头。
 @Composable
 private fun ArrowTrailing() {
     Icon(

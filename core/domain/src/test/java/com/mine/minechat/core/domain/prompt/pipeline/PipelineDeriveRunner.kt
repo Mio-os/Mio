@@ -26,40 +26,18 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 
-/**
- * 推算跑手（test 源集，非断言测试）：**不出包**推算「应用会产出什么请求内容」。
- *
- * 输入 = 用例目录（默认 `design/testcases/pipeline/`，`-PderiveDir=` 可换）里的
- * `*.case.json` 清单 + 同目录 **ST 原生材料**（角色卡 PNG/JSON、预设 JSON、
- * lorebook JSON、正则 JSON——原样从 SillyTavern 导出即可，无需转格式）。
- *
- * 链路 = 应用同款：材料经**应用导入同款 mapper**（[CharacterCardJsonParser] /
- * [StPresetMapper] / [StLorebookMapper] / [StRegexMapper]）归一 → 按
- * ChatPromptAssembler 的接线语义组装入参（正则三级 = 卡内嵌→预设内置→全局；
- * 卡内嵌书 = character 桶；本轮输入作末条 user 历史行；config 缺省 = 生产语义
- * cardRequire=["name"]、regexExecute=true）→ [PromptBuilder.build] 十三步全链
- * → 扁平化产出报告（消息 role/slot/content + 采样 + 未替换宏 + 展开轨迹 +
- * messages JSON）。报告写 `<用例目录>/out/<用例名>.txt` 并打印 stdout。
- *
- * ⚠ **与本跑手的预设口径差异**：应用已按预设归属分叉——未绑定 → 简单路线
- * （[PromptBuilder.buildSimple]，零注入，**在 ST 对拍面之外**）。本跑手是 **ST 对拍工具**，
- * 恒定走 [PromptBuilder.build] 十三步，故仍自留「无预设文件 → [DefaultPresetFactory]」兜底
- * （否则无预设材料的用例无处可比）；`useDefaultPreset=false` 显式走 build() 的裸卡回退分支。
- * 即：**跑手报告不对应「未绑定助手的应用行为」**。
- *
- * 用途：与真实 ST / 应用抓包（netcapture 导出的请求体）逐条 diff，定位 KT 对齐偏差。
- * 注意：{{time}}/{{date}}/{{roll}} 等宏按运行时刻取值（与应用一致，不钉死）。
- */
+// 推算跑手（test 源集，非断言测试）：不出包推算应用会产出的请求内容，供与真实 ST / 应用抓包 diff。
+// 输入 = *.case.json + ST 原生材料；恒走 build 十三步，无预设文件时自留默认预设兜底。
 object PipelineDeriveRunner {
 
     private const val CASE_SUFFIX = ".case.json"
 
-    /** UTF-8 BOM（ST 导出偶带；剥掉再解析，对照卡解析器的 BOM 处理）。 */
+    // UTF-8 BOM（ST 导出偶带），剥掉再解析。
     private val BOM = 0xFEFF.toChar().toString()
 
     private val PrettyJson = Json { prettyPrint = true }
 
-    /** 扫描用例目录逐个推算；返回 (用例 id, 报告全文)，报告同时落 `out/<id>.txt`。 */
+    // 扫描用例目录逐个推算；返回 (用例 id, 报告全文)，报告同时落 out/<id>.txt。
     fun runDir(dir: File): List<Pair<String, String>> {
         val outDir = File(dir, "out").apply { mkdirs() }
         return dir.listFiles { f -> f.isFile && f.name.endsWith(CASE_SUFFIX) }
@@ -72,7 +50,7 @@ object PipelineDeriveRunner {
             }
     }
 
-    /** 单个用例：清单解析 → 材料装载 → 组装 → 全链推算 → 渲染（失败也渲染成报告，不抛出）。 */
+    // 单个用例：清单解析 → 材料装载 → 组装 → 全链推算 → 渲染（失败也渲染成报告，不抛出）。
     fun runCaseFile(file: File): String {
         val id = file.name.removeSuffix(CASE_SUFFIX)
         return runCatching {
@@ -86,15 +64,14 @@ object PipelineDeriveRunner {
                 config = input.config)
             render(id, input, result)
         }.getOrElse { e ->
-            // 失败也渲染成报告，不抛出；附栈轨迹（总帧数 + 栈底 15 帧 = 调用方——
-            // StackOverflowError 正则帧成千上万，栈顶无信息量，com.mine 帧在栈底）
+            // 失败也渲染成报告不抛出；附栈底 15 帧（StackOverflowError 正则帧在栈顶无信息量，调用方在栈底）
             val st = e.stackTrace
             val bottom = st.takeLast(15).joinToString("\n") { "  at $it" }
             "════════ 推算失败 case=$id ════════\n${e::class.java.simpleName}: ${e.message}\nframes=${st.size}\n$bottom\n"
         }
     }
 
-    /** 清单装载完成的 build 入参（materials = 人类可读的材料清单，进报告头）。 */
+    // 清单装载完成的 build 入参（materials = 进报告头的材料清单）。
     private data class DeriveInput(
         val card: PipelineCard,
         val preset: TavernPreset?,
@@ -144,9 +121,8 @@ object PipelineDeriveRunner {
             materials += "预设 $name：挂载 ${p.entries.count { it.mounted }} 条" +
                 "（内置正则 ${presetScripts.size} 条）"
         }
-        // 跑手自留兜底（**非应用行为**：应用已改为「未绑定 → 简单路线」，不再回落默认预设）：
-        // 无预设文件 → DefaultPresetFactory，使 ST 对拍用例恒有预设可比；
-        // useDefaultPreset=false 才显式走裸卡回退（PromptBuilder 的 preset=null 分支）
+        // 跑手自留兜底（非应用行为）：无预设文件 → DefaultPresetFactory，使 ST 对拍用例恒有预设可比；
+        // useDefaultPreset=false 才显式走裸卡回退分支
         if (preset == null && m.boolOr("useDefaultPreset", true)) {
             val p = DefaultPresetFactory.create()
             preset = p
@@ -187,7 +163,7 @@ object PipelineDeriveRunner {
             history, configOf(m), materials)
     }
 
-    /** config 段 → [PipelineConfig]：缺省 = 应用生产语义（只强制 name、脚本即执行）。 */
+    // config 段 → PipelineConfig：缺省 = 应用生产语义（只强制 name、脚本即执行）。
     private fun configOf(m: JsonObject): PipelineConfig {
         val k = (m["config"] as? JsonObject) ?: JsonObject(emptyMap())
         return PipelineConfig(
@@ -225,7 +201,7 @@ object PipelineDeriveRunner {
         )
     }
 
-    /** 报告：材料清单 + 配置要点 + 扁平化消息（围栏显尾换行）+ 采样 + 宏 + 轨迹 + messages JSON。 */
+    // 报告渲染：材料清单 + 配置要点 + 消息 + 采样 + 未替换宏 + 展开轨迹 + messages JSON。
     private fun render(id: String, input: DeriveInput, r: PipelineResult): String = buildString {
         val c = input.config
         appendLine("════════ 推算产物 case=$id ════════")

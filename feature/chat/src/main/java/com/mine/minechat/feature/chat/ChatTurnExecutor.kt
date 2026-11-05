@@ -12,23 +12,12 @@ import com.mine.minechat.core.model.RunMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 
-/**
- * P7 收官：[TurnRequest] 的**唯一执行体**（宿主装配期注入 `kernel.executor`）。
- * 内核只排队/串行/取消/记账；这里按请求种类分派到四条管道：
- * - **Send(persistedUserId != null)**：UI 主路径——⑥⑧⑨⑩ 已在提交前完成，只剩生成本体
- *   （FREE = generateWithWriter；FLOW = FlowTurnService，派发上下文在此挂）；
- * - **Send(persistedUserId == null)**：程序化/外部——完整管道（解析→压缩→落用户行→生成→落回复）；
- * - **Regenerate**：重生成两分支（助手目标 = 同组新版本原位替换；用户目标 = 删本版本分支下游重答）；
- * - **Subagent**：子代理回合（HeadlessTurnRunner 管道 + 结算回调）。
- *
- * 失败回音统一走 [onFailure]（看得到 → Snackbar；看不到 → 通知）——与旧 `launcher.runFor` 同语义；
- * 程序化管道内部自带的 `listener.onTurnFailed`（→ 事件流 → Snackbar）语义不变。
- * 取消语义：CancellationException 原样上抛（内核记 CANCELLED）。
- */
+// TurnRequest 的唯一执行体（宿主注入 kernel.executor）：按请求分派到 Send（UI 主路径/程序化完整管道）、
+// Regenerate（助手目标原位替换/用户目标删下游重答）、Subagent（HeadlessTurnRunner）；失败回音走 onFailure，取消原样上抛。
 internal class ChatTurnExecutor(
     private val programmatic: ChatProgrammaticTurns,
     private val flowService: FlowTurnService,
-    /** 子代理执行体：Koin 惰性取（装配期直取会撞「host 构造中」环——首次真正派发时才解析）。 */
+    // 子代理执行体：Koin 惰性取，首次真正派发时才解析
     private val headless: () -> HeadlessTurnRunner,
     private val runner: () -> ChatGenerationRunner,
     private val writer: ChatTimelineWriter,
@@ -36,7 +25,7 @@ internal class ChatTurnExecutor(
     private val assistantRepo: AssistantRepository,
     private val messageRepo: MessageRepository,
     private val sessions: ChatSessionManager,
-    /** 失败回音（宿主注入：看得见 → errorEvents；看不见 → 失败通知）。 */
+    // 失败回音（宿主注入：看得见 → errorEvents；看不见 → 失败通知）
     private val onFailure: (sessionId: String, text: String) -> Unit,
 ) : TurnExecutor {
 
@@ -67,10 +56,10 @@ internal class ChatTurnExecutor(
             }
             return
         }
-        // UI 主路径：⑥⑧⑨⑩ 提交前已完成——只剩生成本体
+        // UI 主路径：提交前已完成——只剩生成本体
         val assistant = request.assistantId?.let { assistantRepo.getById(it) } ?: return
         if (session.config?.runMode == RunMode.FLOW) {
-            // 派发上下文：本轮生成在哪条会话里干活、终稿锚是谁——agent_run 从这里读归属（与旧 ⑪ 同律）
+            // 派发上下文：本轮生成归属哪条会话、终稿锚是谁——agent_run 从这里读归属
             withContext(AgentSessionContext(request.sessionId, replyId)) {
                 flowService.execute(request, listener)
             }
@@ -87,7 +76,7 @@ internal class ChatTurnExecutor(
             userInput = request.input,
             modelId = session.modelId,
             listener = listener,
-            // P8 订阅：每步现读整个会话行——中途改模型/配置/工具下一步立刻生效
+            // 每步现读整个会话行——中途改模型/配置/工具下一步立刻生效
             sessionRefresher = { sessionRepo.getById(request.sessionId) },
         )
     }
@@ -108,12 +97,12 @@ internal class ChatTurnExecutor(
         sessionRepo.touch(request.sessionId)
         runner().generate(
             assistant = assistant,
-            // 会话 config 快照（#47：生成零引用；null = 哨兵，effectiveConfig 内回退一次）
+            // 会话 config 快照：生成零引用；null = 哨兵，effectiveConfig 内回退一次
             sessionConfig = session.config,
             sessionModelId = session.modelId,
             history = request.promptHistory,
             userInput = if (fromUser) target.parts else emptyList(),
-            // P6：轮相位事实经 listener 报内核——不再写 writer 状态账
+            // 轮相位事实经 listener 报内核
             onFirstToken = { },
             onRoundAwaiting = { },
             persist = { p, modelId, usage, lastUsage, stats, startedAt, finishedAt ->
@@ -123,10 +112,10 @@ internal class ChatTurnExecutor(
                     writer.persistRegenerate(request.replyId, request.sessionId, target.id, p, modelId, usage, lastUsage, stats, startedAt, finishedAt)
                 }
             },
-            // P10-2：流式渲染走投影层（kernel.events → KernelEventProjection → writer），回调退役
+            // 流式渲染走投影层（kernel.events → KernelEventProjection → writer）
             onDelta = { },
             listener = listener,
-            // P8 全订阅：重生成轮同样每步现读会话行（与发送/程序化路径一致）
+            // 重生成轮同样每步现读会话行
             sessionRefresher = { sessionRepo.getById(request.sessionId) },
         )
     }

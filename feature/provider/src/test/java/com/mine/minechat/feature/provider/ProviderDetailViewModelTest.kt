@@ -27,12 +27,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.util.UUID
 
-/**
- * [ProviderDetailViewModel] 契约单测（纯 JVM，三仓库全 fake）：
- * load 回填与空态 / 保存校验三重守卫（未 load、空地址、空路径各自标红）/ 单行清洗 /
- * 启用切换取库值（草稿隔离）/ 远端模型拉取失败静默 / 模型增删改戳定 providerId。
- * uiState 是 asStateFlow 直读（无 WhileSubscribed，免订阅）。
- */
+// ProviderDetailViewModel 契约单测（纯 JVM，仓库全 fake）：load 回填 / 保存校验 / 启用切换 / 模型增删。
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProviderDetailViewModelTest {
 
@@ -60,8 +55,7 @@ class ProviderDetailViewModelTest {
     }
 
     private class FakeModelRepository : ModelRepository {
-        // 冷流在订阅时回放当前库值：对齐真仓库「models 是归属模型的热流真相」，
-        // 但不在 upsert 里重发——本测试的写路径断言仍走 uiState 的即时重拉。
+        // 冷流订阅时回放当前库值，对齐真仓库语义
         override val models: Flow<List<ModelInfo>> = flow { emit(stored.toList()) }
         val stored = mutableListOf<ModelInfo>()
         val upserts = mutableListOf<ModelInfo>()
@@ -71,7 +65,7 @@ class ProviderDetailViewModelTest {
         override suspend fun getByProvider(providerId: String): List<ModelInfo> = stored.filter { it.providerId == providerId }
         override suspend fun upsert(model: ModelInfo) {
             upserts += model
-            // 对齐真仓库语义：id 空 = 新挂载铸新 UUID 主键
+            // id 空 = 新挂载，铸新 UUID 主键
             val assigned = if (model.id.isBlank()) model.copy(id = UUID.randomUUID().toString()) else model
             stored.removeAll { it.id == assigned.id }
             stored += assigned
@@ -148,13 +142,13 @@ class ProviderDetailViewModelTest {
 
     @Test
     fun `onSave三重守卫未load与空字段各自标红`() = runTest {
-        // ① 未 load：false 零副作用（不标红不落库）
+        // 未 load：false 零副作用
         val freshRepo = FakeProviderRepository()
         val fresh = ProviderDetailViewModel(freshRepo, FakeModelRepository(), FakeRemoteModelRepository(), FakeChatStreamRepository())
         assertFalse(fresh.onSave())
         assertEquals(ProviderDetailUiState(), fresh.uiState.value)
         assertTrue(freshRepo.upserts.isEmpty())
-        // ② 地址与路径双空 → false + 双标红 + 零落库
+        // 地址与路径双空 → false + 双标红
         val repo = FakeProviderRepository().apply { stored["p1"] = storedProvider(baseUrl = "", path = "") }
         val vm = ProviderDetailViewModel(repo, FakeModelRepository(), FakeRemoteModelRepository(), FakeChatStreamRepository())
         vm.load("p1")
@@ -162,13 +156,13 @@ class ProviderDetailViewModelTest {
         assertTrue(vm.uiState.value.baseUrlError)
         assertTrue(vm.uiState.value.pathError)
         assertTrue(repo.upserts.isEmpty())
-        // ③ 仅地址空 → 只标地址
+        // 仅地址空 → 只标地址
         vm.onBaseUrlChange("") // 触发标红清除路径，再清空地址重建单空场景
         vm.onPathChange("/msg")
         assertFalse(vm.onSave())
         assertTrue(vm.uiState.value.baseUrlError)
         assertFalse(vm.uiState.value.pathError)
-        // ④ 输入即清标红
+        // 输入即清标红
         vm.onBaseUrlChange("https://x")
         assertFalse(vm.uiState.value.baseUrlError)
     }
@@ -205,7 +199,7 @@ class ProviderDetailViewModelTest {
         val saved = repo.upserts.single()
         assertEquals("库内名", saved.name, "取库内已存实体只改 enabled，草稿不落库")
         assertTrue(saved.enabled)
-        // 库中已删（getById null）→ 不 upsert
+        // 库中已删 → 不 upsert
         repo.stored.remove("p1")
         vm.onToggleEnabled()
         assertEquals(1, repo.upserts.size)

@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** MCP 服务器详情（配置 + 工具两 tab）：load 回填配置并发现工具；保存写连配置；工具描述复用覆盖表。 */
+// MCP 服务器详情 VM（配置 + 工具两 tab）：load 回填配置并发现工具；保存写连配置；工具描述复用覆盖表。
 class McpServerDetailViewModel(
     private val mcpServerRepo: McpServerRepository,
     private val registry: McpToolRegistry,
@@ -58,7 +58,7 @@ class McpServerDetailViewModel(
         }
     }
 
-    /** 发现（或读缓存）该服务器工具，并报告连接状态（工具 tab 用）。 */
+    // 发现（或读缓存）该服务器工具，并报告连接状态（工具 tab 用）。
     fun refreshTools() {
         val id = _uiState.value.serverId
         if (id.isBlank()) return
@@ -87,11 +87,7 @@ class McpServerDetailViewModel(
     fun onUrlChange(value: String) = _uiState.update { it.copy(url = value.singleLine()) }
     fun onHeadersChange(value: String) = _uiState.update { it.copy(headersJson = value) }
 
-    /**
-     * 启用开关：拨动即落库即生效。
-     * 从库里取**已存形态**回写开关——未保存的名称/地址草稿不掺入本次写库（保存时仍整体提交）；
-     * 启用后立即重连探测，禁用即清空工具与连接状态（列表页 toggleServer 同款联动口径）。
-     */
+    // 启用开关：拨动即落库即生效（取库内已存形态，草稿不掺入）；启用后立即重连探测，禁用即清空工具与状态。
     fun onEnabledChange(enabled: Boolean) {
         val id = _uiState.value.serverId
         _uiState.update { it.copy(enabled = enabled) }
@@ -109,10 +105,7 @@ class McpServerDetailViewModel(
         }
     }
 
-    /**
-     * 「长时任务运行」：拨动即落盘即生效（同 [onDescriptionChange] 的即时约定），**不随「保存」提交**——
-     * 它是本机运行偏好而非服务器配置，而且必须免重连生效：McpClient 在每次 `tools/call` 前现读一次该集合。
-     */
+    // 「长时任务运行」：拨动即落盘即生效，不随「保存」提交（本机运行偏好，免重连生效）。
     fun onLongTaskChange(enabled: Boolean) {
         val id = _uiState.value.serverId
         _uiState.update { it.copy(longTask = enabled) }
@@ -120,7 +113,7 @@ class McpServerDetailViewModel(
         viewModelScope.launch { toolSettingsRepo.setMcpLongTask(id, enabled) }
     }
 
-    /** 保存配置；名称为空视为失败（不落库）。 */
+    // 保存配置；名称为空视为失败（不落库）。
     fun onSave(): Boolean {
         val s = _uiState.value
         if (s.name.isBlank()) return false
@@ -150,12 +143,12 @@ class McpServerDetailViewModel(
         viewModelScope.launch {
             mcpServerRepo.delete(id)
             registry.invalidate(id)
-            // 顺带清掉「长时任务运行」的残留：集合里留个已删 id 无害但脏，且 id 若被复用会带走旧开关
+            // 顺带清掉「长时任务运行」残留，防 id 复用带走旧开关
             if (id.isNotBlank()) toolSettingsRepo.setMcpLongTask(id, false)
         }
     }
 
-    /** 编辑工具「给模型的描述」：先即时回显，再防抖落盘（复用 ToolDescriptionRepository）。 */
+    // 编辑工具「给模型的描述」：先即时回显，再防抖落盘。
     fun onDescriptionChange(toolName: String, text: String) {
         _overrides.update { it + (toolName to text) }
         saveJob?.cancel()
@@ -166,5 +159,5 @@ class McpServerDetailViewModel(
     }
 }
 
-/** 单行输入去换行（地址字段粘贴带换行时只拿掉换行符，保留空格）。 */
+// 单行输入去换行（地址字段粘贴带换行时只拿掉换行符，保留空格）。
 private fun String.singleLine(): String = filterNot { it == '\n' || it == '\r' }

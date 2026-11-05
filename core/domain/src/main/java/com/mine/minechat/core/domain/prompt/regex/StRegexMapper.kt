@@ -12,32 +12,11 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import java.util.UUID
 
-/**
- * ST 正则脚本导入 mapper：SillyTavern regex JSON 树 → 归一化 [RegexScript] 列表。
- *
- * 权威语义 = st_pipeline/regex_engine.py norm（L37-49 取值面）：
- *  - name = scriptName ?: name ?: 回落名；find=findRegex、replace=replaceString、
- *    trim=trimStrings、placement（整数数组 → [RegexPlacement.fromCode]，未知值丢弃）；
- *  - disabled/markdownOnly/promptOnly/runOnEdit 布尔直读（缺省 false——runOnEdit
- *    缺省对齐 Python `bool(r.get('runOnEdit'))`，与领域模型默认值 true 不同，属导入语义）；
- *  - substituteRegex 兼容布尔与 0/1 数字（ST 两种存法都出现过）；
- *  - minDepth/maxDepth 可空整数（缺省 null = 不限）。
- *
- * 文件形态二选一：
- *  - 根含 `regex_scripts`（或旧键 `regexes` 兜底）数组 → 逐条导入（多条）；
- *  - 否则根本身视为单脚本（含 findRegex / scriptName / name 任一键才认）。
- *
- * 预设内置正则另走 [mapPresetBuiltIn]（extensions 下的数组，不做单脚本兜底）。
- *
- * 归属（ownerAssistantId/presetId/scope）不在 JSON 里，由调用方（VM）按落点 copy 覆写；
- * id 导入期一律新发 UUID（文件内旧 id 不带入，避免撞库）。
- */
+// ST 正则脚本导入 mapper：SillyTavern regex JSON 树 → 归一化 RegexScript 列表（语义对照 st_pipeline/regex_engine.py）。
+// 归属字段由调用方覆写；id 导入期一律新发 UUID。
 object StRegexMapper {
 
-    /**
-     * @param root 文件根 JSON；
-     * @param fallbackName 条目无名时的回落名（调用方保证非空白；多条时追加 -N 序号）。
-     */
+    // 导入入口：根含 regex_scripts/regexes 数组则逐条导入，否则根本身视为单脚本；fallbackName 为无名条目回落名。
     fun mapMany(root: JsonElement, fallbackName: String = ""): List<RegexScript> {
         val obj = root.jsonObject
         val arr = (obj["regex_scripts"] ?: obj["regexes"]) as? JsonArray
@@ -48,11 +27,7 @@ object StRegexMapper {
         return if (looksLikeScript) listOf(scriptOf(obj, fallbackName)) else emptyList()
     }
 
-    /**
-     * 预设内置正则提取：只认 `extensions.regex_scripts`（旧键 `regexes` 双键兜底），**不做单脚本兜底**——预设文件根本身不是脚本，
-     * extensions 下其它扩展键（可能恰含 name）不得误判。归属由调用方覆写
-     * presetId + scope=PRESET。
-     */
+    // 预设内置正则提取：只认 extensions.regex_scripts（regexes 兜底），不做单脚本兜底；归属由调用方覆写。
     fun mapPresetBuiltIn(root: JsonElement, fallbackName: String = ""): List<RegexScript> {
         val ext = (root as? JsonObject)?.get("extensions") as? JsonObject ?: return emptyList()
         val arr = (ext["regex_scripts"] ?: ext["regexes"]) as? JsonArray ?: return emptyList()
@@ -90,7 +65,7 @@ object StRegexMapper {
     private fun JsonObject.strList(key: String) = (this[key] as? JsonArray).orEmpty()
         .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
 
-    /** 布尔或 0/1 数字统一判真（ST substituteRegex 两种存法兼容）。 */
+    // 布尔或 0/1 数字统一判真（substituteRegex 兼容 ST 两种存法）。
     private fun JsonObject.truthy(key: String): Boolean {
         val p = this[key] as? JsonPrimitive ?: return false
         return p.booleanOrNull ?: ((p.intOrNull ?: 0) != 0)

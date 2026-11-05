@@ -7,18 +7,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import java.nio.ByteBuffer
 import java.util.zip.Inflater
 
-/**
- * SillyTavern 角色卡解析（纯 JVM，core:domain 内），**忠实 st_pipeline/loader.py**（阶段 G）：
- *  - PNG：签名校验 → 扫描 tEXt（latin-1）/ zTXt（zlib 解压，utf-8）/ iTXt（压缩标志 0x01，utf-8），
- *    IEND 截止；关键字 **ccv3 优先、其次 chara**（对照 `_extract_png`）；块内容**宽容双路解码**
- *    （先 base64→UTF-8→JSON，失败再按原文 JSON，对照 `_try_decode`——兼容两种存法）；
- *  - JSON 文件：剥 BOM（`﻿`）后直接解析，顶层必须是对象；
- *  - V1 裸卡（无 `data` 对象）走 [normalizeV2]（to_v3 等价子集）：仅基础六项进 data、
- *    extensions 全新重建 → **根级 character_book / extensions.regex_scripts 随归一丢弃**（忠实边界）；
- *    `data` 存在但非对象（如 null）也归一（loader.py 会带病透传至下游崩溃，此处更健壮，文档化偏差）。
- * 内嵌资产提取见 [CharacterCardAssetMapper]（worldinfo.norm_card_entry / regex_engine.norm 对齐）。
- * CharX / BYAF / YAML 容器不在客户端范围（方案.md §7 阶段 G 收缩决议）。
- */
+// SillyTavern 角色卡解析（PNG tEXt/zTXt/iTXt 与 JSON 双路），忠实 st_pipeline/loader.py
+// V1 裸卡经 normalizeV2 归一；内嵌资产提取见 CharacterCardAssetMapper
 object CharacterCardJsonParser {
 
     private val BOM = 0xFEFF.toChar()
@@ -26,7 +16,7 @@ object CharacterCardJsonParser {
     private val PNG_SIGNATURE = byteArrayOf(
         0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
 
-    /** 解析任意来源（按文件名后缀分流）的角色卡；失败抛 [IllegalArgumentException]。 */
+    // 解析任意来源（按文件名后缀分流）的角色卡；失败抛 IllegalArgumentException
     fun parse(fileName: String, rawBytes: ByteArray): ParsedCharacterCard {
         val root = if (fileName.endsWith(".png", ignoreCase = true)) {
             parsePng(rawBytes)
@@ -43,7 +33,7 @@ object CharacterCardJsonParser {
         )
     }
 
-    // ── PNG 容器（对照 loader.py _read_png_text_chunks / _extract_png / _try_decode） ──
+    // PNG 文本块提取
 
     private fun parsePng(rawBytes: ByteArray): JsonObject {
         val chunks = readPngTextChunks(rawBytes)
@@ -58,7 +48,7 @@ object CharacterCardJsonParser {
         throw IllegalArgumentException("PNG 无可用 ccv3/chara 块。块: $found")
     }
 
-    /** 扫描全部文本块（关键字 → 文本）；坏块静默跳过（对照 loader 的 try/pass），截断文件抛错。 */
+    // 扫描全部文本块（关键字 → 文本）；坏块静默跳过，截断文件抛错
     private fun readPngTextChunks(raw: ByteArray): List<Pair<String, String>> {
         if (raw.size < 8 || !raw.sliceArray(0 until 8).contentEquals(PNG_SIGNATURE)) {
             throw IllegalArgumentException("不是合法的 PNG 文件（头部签名不匹配）")
@@ -106,7 +96,7 @@ object CharacterCardJsonParser {
         return out
     }
 
-    /** zlib 解压（跳过 [skip] 字节头，如 zTXt 的压缩方法字节）。 */
+    // zlib 解压（跳过 [skip] 字节头）
     private fun inflater(data: ByteArray, skip: Int): ByteArray {
         val inf = Inflater()
         inf.setInput(data, skip, data.size - skip)
@@ -125,7 +115,7 @@ object CharacterCardJsonParser {
         return buf.toByteArray()
     }
 
-    /** 按前 [limit] 个 NUL 切成 limit+1 段（不足则段数更少，对照 Python split(b'\x00', n)）。 */
+    // 按前 [limit] 个 NUL 切成 limit+1 段（不足则段数更少）
     private fun splitZeros(data: ByteArray, limit: Int): List<ByteArray> {
         val parts = mutableListOf<ByteArray>()
         var start = 0
@@ -141,7 +131,7 @@ object CharacterCardJsonParser {
         return parts
     }
 
-    /** 宽容双路解码（对照 _try_decode）：① base64→严格 UTF-8→JSON 对象；② 原文→JSON 对象。 */
+    // 宽容双路解码：① base64→UTF-8→JSON；② 原文→JSON
     private fun tryDecode(text: String): JsonObject? {
         runCatching {
             // MIME 解码器忽略非字母表字符 ≈ Python b64decode(validate=False)
@@ -160,14 +150,9 @@ object CharacterCardJsonParser {
         Json.parseToJsonElement(text) as? JsonObject
             ?: throw IllegalArgumentException("角色卡 JSON 顶层不是对象")
 
-    // ── V1 → V3 归一（对照 loader.py to_v3 的等价子集：只建映射要消费的节点） ──
+    // V1 → V3 归一（to_v3 的等价子集）
 
-    /**
-     * `data` 已是对象 → 原样透传（V2/V3）；否则重建（V1 裸卡）：
-     * data 仅收基础六项（`card.get(k) or ''` truthy 塌缩），extensions 全新
-     * → 根级 character_book / regex_scripts 不进 data，内嵌资产随之丢弃（忠实边界）；
-     * 根级 name/tags/creator 保留（to_v3 输出根同构，供 [mapFields] 回落）。
-     */
+    // data 已是对象 → 透传；否则重建（V1 裸卡）：仅基础六项进 data，内嵌资产丢弃，根级 name/tags/creator 保留
     internal fun normalizeV2(root: JsonObject): JsonObject {
         if (root["data"] is JsonObject) return root
         val keys = listOf("name", "description", "personality", "scenario", "first_mes", "mes_example")
@@ -182,7 +167,7 @@ object CharacterCardJsonParser {
         })
     }
 
-    // ── 字段映射（data 优先；name/tags/creator/source 根回落 = V1 归一后仍可从根取） ──
+    // 字段映射（data 优先，根回落）
 
     internal fun mapFields(root: JsonObject, fallbackName: String): CharacterCardFields {
         val data = root["data"] as? JsonObject ?: JsonObject(emptyMap())

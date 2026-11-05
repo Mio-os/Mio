@@ -7,11 +7,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 
-/**
- * [ContainerRootView] 5 例（M4 UI 容器根视野）：
- * 根 `/` = rootfs；`workspace/` 转发到真实 `files/`；`tmp/` 转发；根注入两个挂载点；
- * **系统目录不设只读**（用户令：不对人设防）。
- */
+// ContainerRootView 测试：根 = rootfs、workspace/tmp 转发、挂载点注入与排序、系统目录可写删。
 class ContainerRootViewTest {
 
     @TempDir
@@ -58,7 +54,7 @@ class ContainerRootViewTest {
         val names = v.list("", 100).map { it.name }
         assertTrue("workspace" in names, "根必须能看到 workspace（挂载点）")
         assertTrue("tmp" in names, "根必须能看到 tmp")
-        // 用户裁定 2026-11-02：挂载点不置顶——融入统一排序（文件夹优先 → 名称小写升序）
+        // 挂载点不置顶，融入统一排序（文件夹优先 → 名称升序）
         assertTrue(names.indexOf("bin") < names.indexOf("tmp"), "统一排序：bin 在 tmp 前")
         assertTrue(names.indexOf("tmp") < names.indexOf("workspace"), "统一排序：tmp 在 workspace 前")
     }
@@ -66,7 +62,7 @@ class ContainerRootViewTest {
     @Test
     fun `系统目录不设只读_可直接写删`() {
         val v = view()
-        // 用户令：不对人设防——/etc 里也能写
+        // 不对人设防：/etc 里也能写
         val target = v.resolve("etc/motd")
         target.parentFile.mkdirs()
         target.writeText("hello")

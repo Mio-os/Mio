@@ -13,16 +13,7 @@ import com.mine.minechat.feature.globalconfig.component.GlobalConfigPicker
 import com.mine.minechat.feature.globalconfig.component.GlobalConfigPickerHosts
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * 全局配置页（入口：设置 › 通用设置 › 偏好设置下方「全局配置」，副标题「全局默认参数」）。
- *
- * 本页只编**全局种子**（`config_snapshot` 的 `scope = GLOBAL` 行）：新建助手时由
- * `AssistantRepositoryImpl` 读它一次物化，此后助手/会话各改各的、互不回溯。
- * 页面只做三件事：注入 VM、托管弹层开启态、把写口转成 [GlobalConfigActions]。
- *
- * 分类改版：底部三药丸页签（模型配置 / 注入绑定 / 功能绑定，见 [GlobalConfigContent]）；
- * 右上「恢复出厂」已撤——全局种子就是出厂默认本身，无重置语义。
- */
+// 全局配置页薄壳：注入 VM、托管弹层开启态、把写口转成 GlobalConfigActions；只编全局种子（新建助手的出厂默认）。
 @Composable
 fun GlobalConfigScreen(
     onBack: () -> Unit = {},

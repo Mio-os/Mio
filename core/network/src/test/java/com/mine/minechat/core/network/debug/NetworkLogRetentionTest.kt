@@ -5,10 +5,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * [trimNetworkLogs] 3 例：条数上限 / 正文总预算从最旧挤 / 单条超预算仍保留（永不空表）。
- * 采集端单条上限 1M 字符后，条数单独封顶会到 100MB 级 ⇒ 总预算是真正的内存上界。
- */
+// trimNetworkLogs 回归：条数上限 / 正文总预算从最旧挤 / 单条超预算仍保留（永不空表）
 class NetworkLogRetentionTest {
 
     private fun entry(id: Int, chars: Int) = NetworkLogEntry(
@@ -30,7 +27,7 @@ class NetworkLogRetentionTest {
 
     @Test
     fun `正文总预算超线_从最旧的挤且总量达标`() {
-        // 每条 100 万字符，预算 800 万 ⇒ 只能留 8 条
+        // 每条 100 万字符，预算 800 万只能留 8 条
         val list = (0 until 12).map { entry(it, NetworkLogEntry.REQUEST_BODY_MAX_CHARS) }
         val trimmed = trimNetworkLogs(list)
         assertEquals(8, trimmed.size)
@@ -48,7 +45,7 @@ class NetworkLogRetentionTest {
 
     @Test
     fun `响应体与请求体共用同一本正文预算`() {
-        // 每条 100 万请求体 + 50 万响应体 = 150 万 ⇒ 800 万预算只留 5 条（响应体不进账就会多留一倍）
+        // 每条 150 万（100 万请求体 + 50 万响应体），800 万预算只留 5 条
         val list = (0 until 10).map { i ->
             NetworkLogEntry(
                 id = i.toString(),

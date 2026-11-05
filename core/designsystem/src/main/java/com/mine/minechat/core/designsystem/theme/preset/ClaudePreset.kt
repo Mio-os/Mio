@@ -8,10 +8,7 @@ import androidx.compose.ui.res.stringResource
 import com.mine.minechat.core.designsystem.R
 import com.mine.minechat.core.designsystem.theme.PresetTheme
 
-/**
- * Claude 风格：象牙白/米色的暖中性底色，赤陶橙作为强调色，
- * 牛皮棕与马尼拉黄作为点缀色。
- */
+// Claude 风格预设：象牙白/米色暖中性底色，赤陶橙强调色，牛皮棕与马尼拉黄点缀
 val ClaudePreset by lazy {
     PresetTheme(
         id = "claude",
@@ -56,10 +53,9 @@ private val surfaceContainerLowLight = Color(0xFFF7F5EF)
 private val surfaceContainerLight = Color(0xFFF2F0E8)
 private val surfaceContainerHighLight = Color(0xFFEDEAE0)
 private val surfaceContainerHighestLight = Color(0xFFE7E3D8)
-// surfaceTint = primary（M3/HCT 规范：surfaceColorAtElevation 的染色剂；
-// 旧纯白占位致浅色模式抽屉选中气泡「白上白」与容器同色不可见，修复）
+// surfaceTint = primary（M3/HCT 规范染色剂）
 private val surfaceTintLight = Color(0xFFC96442)
-// 补齐 12 个 Fixed 色槽：纯白占位，明暗同值
+// 12 个 Fixed 色槽：纯白占位，明暗同值
 private val primaryFixedLight = Color(0xFFFFFFFF)
 private val primaryFixedDimLight = Color(0xFFFFFFFF)
 private val onPrimaryFixedLight = Color(0xFFFFFFFF)
@@ -108,7 +104,7 @@ private val surfaceContainerLowDark = Color(0xFF262624)
 private val surfaceContainerDark = Color(0xFF2B2A27)
 private val surfaceContainerHighDark = Color(0xFF343230)
 private val surfaceContainerHighestDark = Color(0xFF3E3C37)
-private val surfaceTintDark = Color(0xFFE4906E)   // = primaryDark（同规范，深色抬亮染色）
+private val surfaceTintDark = Color(0xFFE4906E)   // = primaryDark
 private val primaryFixedDark = Color(0xFFFFFFFF)
 private val primaryFixedDimDark = Color(0xFFFFFFFF)
 private val onPrimaryFixedDark = Color(0xFFFFFFFF)

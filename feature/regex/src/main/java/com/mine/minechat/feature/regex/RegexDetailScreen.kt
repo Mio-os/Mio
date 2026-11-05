@@ -27,12 +27,7 @@ import com.mine.minechat.feature.regex.component.PlacementChipGrid
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * 正则脚本编辑器：基本信息 / 影响范围 chips / 深度过滤 / 选项四段 + 底部保存按钮
- * （表单分段拆在 component/RegexEditorSections.kt）。
- * scriptId 空串 = 新建（ownerAssistantId 决定 GLOBAL/SCOPED）；
- * 保存按钮与返回路径同走「save 落库 → 出栈」，无脏数据丢失。
- */
+// 正则脚本编辑器：四段表单 + 底部保存；保存与返回同走 save 落库
 @Composable
 fun RegexDetailScreen(
     scriptId: String,
@@ -51,8 +46,7 @@ fun RegexDetailScreen(
             onBack()
         }
     }
-    // 栈顶门：push 子页转场期间本页仍组合中，手势会被无条件
-    // enabled 的 BackHandler 抢去吞掉——以 [LocalNavForeground] 加门，非栈顶时禁用
+    // 栈顶门：转场期间本页仍组合中，非栈顶时禁用 BackHandler 防手势误吞
     BackHandler(enabled = LocalNavForeground.current) { saveAndBack() }
 
     RegexDetailContent(
@@ -73,10 +67,7 @@ fun RegexDetailScreen(
     )
 }
 
-/**
- * 编辑器主体：主件只留缺失态门卫 + SettingsPage 骨架 + 四分段挂载；
- * 缺失态整页拆 [RegexMissingPage]、底部保存钮拆 [RegexSaveButton]（14 参签名占比大，主体只容这两刀）。
- */
+// 编辑器主体：缺失态门卫 + SettingsPage 骨架 + 四分段挂载
 @Composable
 private fun RegexDetailContent(
     uiState: RegexDetailUiState,
@@ -94,7 +85,7 @@ private fun RegexDetailContent(
     onPromptOnlyChange: (Boolean) -> Unit,
     onSubstituteRegexChange: (Boolean) -> Unit,
 ) {
-    // 编辑模式但脚本已被删 → 空态提示页
+    // 脚本已被删 → 空态提示页
     if (uiState.loaded && !uiState.exists && !uiState.isCreateMode) {
         RegexMissingPage(onBack = onBack)
         return
@@ -140,7 +131,7 @@ private fun RegexDetailContent(
     }
 }
 
-/** 缺失态提示页：SettingsPage 骨架 + 灰字提示。 */
+// 缺失态提示页：骨架 + 灰字提示
 @Composable
 private fun RegexMissingPage(onBack: () -> Unit) {
     SettingsPage(title = stringResource(R.string.regex_detail_title), onBack = onBack) {
@@ -153,7 +144,7 @@ private fun RegexMissingPage(onBack: () -> Unit) {
     }
 }
 
-/** 底部保存按钮：canSave 不满足置灰；与返回路径同走「save 落库 → 出栈」。 */
+// 底部保存按钮：canSave 不满足置灰
 @Composable
 private fun RegexSaveButton(onSave: () -> Unit, enabled: Boolean) {
     Button(
@@ -167,7 +158,7 @@ private fun RegexSaveButton(onSave: () -> Unit, enabled: Boolean) {
     }
 }
 
-/** 分段小标题（基本信息 / 影响范围 / 深度过滤 / 选项）。 */
+// 分段小标题
 @Composable
 private fun SectionLabel(text: String) {
     Text(

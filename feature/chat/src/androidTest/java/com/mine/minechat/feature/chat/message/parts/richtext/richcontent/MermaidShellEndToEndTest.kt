@@ -18,15 +18,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * A 壳**真机端到端**（分家台账 T4「SVG 回传端到端」）：WebView（主线程）→ WebViewAssetLoader 壳加载
- * （appassets 域）→ mermaid.min.js 初始化 → postMessage 请求 → 壳回执 SVG + 内在尺寸 → 协议解码 →
- * 快照产物。**这是宿主装配前的整链机器闸**——T6 宿主只做同款装配（asset-loader + settings + 协调器）。
- *
- * 断言刻意弱（存在性 + 形态）：SVG 文本含 `<svg`、宽高比有限正值——版式数值会随 mermaid 版本漂移，
- * 钉死数值即钉死资产版本，会误伤升级；资产固定版本语义已由拷贝即钉死承担。
- * 60s 超时 = 3.4MB JS 首次解析（坑点 #7）+ 渲染 + 回执兜底。
- */
+// A 壳真机端到端：WebView → asset-loader 壳加载 → mermaid 渲染 → SVG 回执解码的整链机器闸。
+// 断言只钉存在性与形态（SVG 含 <svg、宽高比有限正值），避免随 mermaid 版本漂移误伤。
 @RunWith(AndroidJUnit4::class)
 class MermaidShellEndToEndTest {
 
@@ -46,9 +39,7 @@ class MermaidShellEndToEndTest {
                     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
                         assetLoader.shouldInterceptRequest(request.url)
 
-                    // 整队纪律：裸 WebView 必须处理渲染进程亡——Chromium 契约
-                    // 是「所有关联 WebView 都没处理 ⇒ 故意崩 App」；整队跑时泄漏实例会与后续测试
-                    // （CrashRecovery 自杀载荷）共享渲染进程，缺此覆写即全队中断。
+                    // 裸 WebView 必须覆写渲染进程亡回调，否则泄漏实例会连累整队测试。
                     override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean = true
                 }
                 webView.settings.javaScriptEnabled = true // A 壳基线（JS 开；file/content 仍关，见 T7 安全契约）

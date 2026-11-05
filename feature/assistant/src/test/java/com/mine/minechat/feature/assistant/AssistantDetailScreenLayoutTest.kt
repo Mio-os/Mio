@@ -16,13 +16,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * 助手详情中枢页 **Compose 布局冒烟**（Robolectric / JVM）。
- *
- * 只 `setContent` + `waitForIdle`：不点、不测外观。两条用途不同的分支各钉一条：
- *  - 新建流（`assistantId == null`，`uiState.id` 为空 ⇒ 标题走「新建助手」、三个 CardGroup 条目全部不可点）；
- *  - 已落库（有 id + 头像 + 名称 + 三组条目）。
- */
+// 助手详情中枢页 Compose 布局冒烟（Robolectric / JVM）：新建流 / 已落库两分支各钉一条。
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -52,11 +46,11 @@ class AssistantDetailScreenLayoutTest {
         compose.waitForIdle()
     }
 
-    /** 新建流：无 id ⇒ 头部空头像占位 + 三组只读条目（无落库助手）。 */
+    // 新建流：无 id ⇒ 头部空头像占位 + 三组只读条目。
     @Test
     fun `详情页新建流能完成布局`() = content(assistantId = null, seed = null)
 
-    /** 已落库：头像 + 名称 + 基础设定 / 功能配置 / 提示工程三组。 */
+    // 已落库：头像 + 名称 + 三组条目。
     @Test
     fun `详情页已落库能完成布局`() = content(assistantId = "d1", seed = layoutAssistant(id = "d1"))
 }

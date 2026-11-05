@@ -10,16 +10,8 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
-/**
- * `session.config` 快照列（主库 v38，#47）往返保真 + 创建定型契约——形态同 [PromptModeRoundTripTest]。
- *
- * 守两条静默丢失：
- *  1. **映射不漏**：`toColumnString` / `configFromColumn` 一进一出，键值不丢不串（快照是「冻结值集合」，
- *     丢一个键 = 用户拨好的档位悄悄回出厂）；
- *  2. **定型不偏**：[SessionConfig.of] 必须把助手配置**全键**拷入（漏一个键 = 该键走「未落库态」哨兵回退，
- *     助手后改它 = 会话跟着变 = 快照制被静默打穿）。
- * 另钉：null（新聊天未落库）原样往返；坏 JSON 回退 null（行不丢，哨兵口径见 `MappersCodec`）。
- */
+// session.config 快照列往返保真 + 创建定型契约：
+// 映射不漏（键值不丢不串）、SessionConfig.of 全键拷入定型；null 原样往返、坏 JSON 回退 null
 class SessionConfigRoundTripTest {
 
     @Test
@@ -29,7 +21,7 @@ class SessionConfigRoundTripTest {
 
     @Test
     fun `整包真值往返不丢不串`() {
-        // v41 起配置行住 config_snapshot 表（payload = 整包 JSON），往返口径仍是这套 codec
+        // 配置行住 config_snapshot 表（payload = 整包 JSON），往返口径仍是这套 codec
         val c = fullConfig().toColumnString().configFromColumn("s1")!!
         assertEquals(PromptMode.PRESET, c.promptMode)
         assertEquals(listOf("moegirl", "workenv"), c.localTools)
@@ -57,7 +49,7 @@ class SessionConfigRoundTripTest {
         assertNull("{ 坏的".configFromColumn("s1"))
     }
 
-    /** 同批列防串位：config 在场不挤错 model_id / parent_session_id / 出生锚。 */
+    // 同批列防串位：config 在场不挤错 model_id / parent_session_id / 出生锚
     @Test
     fun `同批列一并往返`() {
         val back = session(config = fullConfig()).toEntity().toDomain(config = fullConfig())
@@ -92,7 +84,7 @@ class SessionConfigRoundTripTest {
         assertEquals(0.95f, config.topP, "of() 漏采样 = 会话跟着助手改，快照制被打穿")
     }
 
-    /** 定型 = 整包拷贝：助手后来的变化与快照无关（冻结语义由拷贝结构保证，B2 的矩阵再钉行为面）。 */
+    // 定型 = 整包拷贝：助手后来的变化与快照无关
     @Test
     fun `定型后助手再改不影响快照`() {
         val config = SessionConfig.of(fullAssistant())

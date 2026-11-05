@@ -5,15 +5,8 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 简单路线行为测试：
- * 锁定 [PromptBuilder.buildSimple] 的冻结语义——**未绑定预设的助手只发 助手级系统提示 + 历史，
- * 零注入**（无预设展开 / 无世界书 / 无聊天正则 / 无 squash），且与 [PromptBuilder.build] 的
- * `preset == null` 裸卡回退分支（发 charDescription，Python 参照形态、golden 锁定）**不是同一条路**。
- *
- * 零注入在这里是**结构性质**：本函数不接受预设/世界书/正则/扩展提示词任何入参，故测试无从构造
- * 「注入了什么」，只能断言输出面（槽位名单 + 条数）恰好是 system + 历史——这正是要锁的东西。
- */
+// 简单路线行为测试：未绑定预设的助手只发 助手级系统提示 + 历史，零注入；
+// 本函数不接受任何注入入参，故只断言输出面恰好是 system + 历史。
 class PromptBuilderSimpleRouteTest {
 
     private fun card(

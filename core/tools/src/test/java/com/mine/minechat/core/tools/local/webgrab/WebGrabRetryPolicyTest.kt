@@ -5,10 +5,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * [WebGrabRetryPolicy] 契约测试（反爬重试，纯 Kotlin）：
- * 钉死四条边界——正常页不重试、拒绝态只重试一次、重试前先取站点根、预热页状态不污染目标页。
- */
+// WebGrabRetryPolicy 契约测试：正常页不重试、拒绝态只重试一次、重试前先取站点根、预热页状态不污染目标页。
 class WebGrabRetryPolicyTest {
 
     private fun policy(url: String = "https://18mh.net/novel/detail/7884") = WebGrabRetryPolicy(url)

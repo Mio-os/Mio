@@ -13,42 +13,18 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-/**
- * 语音配置**列表页** VM。
- *
- * ## 状态形态：单 MutableStateFlow + init 镜像仓库流
- *
- * 不用 `combine(...).stateIn(WhileSubscribed)`：那个形态在无订阅时停在 `initialValue`，
- * 单测里 `uiState.value` 永远是空表（`advanceUntilIdle` 也不会启动上游，启动前提是「有真实订阅」）。
- * 自持 StateFlow 后 `uiState.value` 恒为真值，读写都直白。
- *
- * ## 新建 = 选协议 + 填名称 + 立刻跳详情
- *
- * 用户令（2026-10-31）：**点加号先弹底部协议弹层**（识别：OpenAI 兼容 / 小米 MiMo；合成只有 OpenAI 兼容
- * ⇒ 跳过该步），选完再进名称弹窗。协议**创建即定型**，与提供商 API 格式同口径。
- * 服务地址 / 路径按所选协议**当场填好**（不再有「服务地址 / 自定义服务地址」两处），
- * 其余字段进详情页配。
- *
- * 为什么先落库再跳、而不是「草稿态一路带到详情页」：前者 id 立即稳定（详情页按 id 读，
- * 用户返回再进不丢），后者要维护跨页面草稿通道，且中途杀进程就全丢。
- * 代价是会产生「只填了名字的空配置」——但那是用户主动建的，列表上看得见、可删。
- */
+// 语音配置列表页 VM：镜像仓库流维护全表，提供新建（选协议→取名→跳详情）、启用切换、删除。
 class VoiceViewModel(
     private val repo: VoiceProfilesRepository,
 ) : ViewModel() {
 
-    /** 仓库流的本地镜像（唯一可信的「当前全表」）。 */
+    // 仓库流的本地镜像（当前全表）。
     private var profileCache: List<VoiceProfile> = emptyList()
 
     private val _uiState = MutableStateFlow(VoiceUiState())
     val uiState: StateFlow<VoiceUiState> = _uiState.asStateFlow()
 
-    /**
-     * 新建成功后待打开的详情页 id（页面侧消费后调 [onPendingOpenConsumed] 清空）。
-     *
-     * 用一次性事件而不是「建完直接回调」：新建是 `launch` 里的挂起写库，
-     * 页面拿到 id 才能导航；用 StateFlow 让重组时序无关。
-     */
+    // 新建成功后待打开的详情页 id（一次性事件，页面消费后清空）。
     private val _pendingOpenId = MutableStateFlow<String?>(null)
     val pendingOpenId: StateFlow<String?> = _pendingOpenId.asStateFlow()
 
@@ -92,12 +68,11 @@ class VoiceViewModel(
         publish()
     }
 
-    // ---- 新建（第一步：底部弹层选协议；第二步：输名称）----
+    // ---- 新建 ----
 
     fun onCreateClick(kind: VoiceKind) {
         val usable = VoiceProtocol.entries.filter { it.supports(kind) }
-        // 该方向只有一个协议就没有可选的，直接进名称弹窗——摆一条单选弹层只会空转一次点击
-        // （当前 TTS/ASR 都是两协议，均先弹协议层）
+        // 单协议方向没有可选的，直接进名称弹窗
         page = PageState(
             createStage = if (usable.size > 1) VoiceCreateStage.Protocol else VoiceCreateStage.Name,
             createKind = kind,
@@ -106,24 +81,20 @@ class VoiceViewModel(
         publish()
     }
 
-    /** 底部弹层选定协议 → 转入名称弹窗（协议已定型）。 */
+    // 弹层选定协议，转入名称弹窗。
     fun onCreateProtocolPick(protocol: VoiceProtocol) = updatePage {
         it.copy(createStage = VoiceCreateStage.Name, createProtocol = protocol)
     }
 
-    /** 关掉协议弹层 = 放弃新建。 */
+    // 关掉协议弹层 = 放弃新建。
     fun onCreateProtocolDismiss() = updatePage { it.copy(createStage = VoiceCreateStage.None) }
 
     fun onCreateNameChange(name: String) = updatePage { it.copy(createName = name) }
 
-    /** 关掉名称弹窗 = 放弃新建（协议也已选，不保留草稿）。 */
+    // 关掉名称弹窗 = 放弃新建。
     fun onCreateNameDismiss() = updatePage { it.copy(createStage = VoiceCreateStage.None) }
 
-    /**
-     * 确认新建：按**所选协议**填好服务地址 / 路径（自动填充，不再有第二个自定义地址框），
-     * 模型留空——详情页第一件事就是让人填模型（[VoiceProfile.ready] 在模型为空时为 false，
-     * 列表副标题会显示空模型，用户一眼看得出「这条还没配完」）。
-     */
+    // 确认新建：按所选协议自动填服务地址/路径，模型留空待详情页配。
     fun onCreateConfirm() {
         val p = page
         if (p.createStage != VoiceCreateStage.Name) return
@@ -146,20 +117,14 @@ class VoiceViewModel(
         }
     }
 
-    /** 页面完成导航后清空一次性事件。 */
+    // 页面完成导航后清空一次性事件。
     fun onPendingOpenConsumed() {
         _pendingOpenId.value = null
     }
 
     // ---- 启用开关 ----
 
-    /**
-     * 三点里的「启用 / 未启用」：切换该条是否**正在使用**。
-     *
-     * - 未启用 → 点「启用」：本条启用，**同方向其他条全部停用**（每方向至多一条使用中）；
-     * - 启用中 → 点「未启用」：本条停用，该方向无使用中条目（语音输入将提示去启用）。
-     * 异方向（TTS↔ASR）互不影响。
-     */
+    // 切换该条是否使用中：启用本条则同方向其他条全停，异方向互不影响。
     fun onToggleEnabled(profile: VoiceProfile) {
         viewModelScope.launch {
             repo.save(

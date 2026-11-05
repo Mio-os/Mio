@@ -19,28 +19,19 @@ import com.mine.minechat.core.designsystem.theme.color.hct.Hct
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/**
- * A convenience class for retrieving colors that are constant in hue and chroma, but vary in tone.
- *
- * TonalPalette is intended for use in a single thread due to its stateful caching.
- */
+// 色调调色板：色相/彩度固定、明度可变的一组颜色（带缓存，单线程使用）
 class TonalPalette
 private constructor(
-  /** The hue of the Tonal Palette, in HCT. Ranges from 0 to 360. */
+  // 色相（0..360）
   val hue: Double,
-  /** The chroma of the Tonal Palette, in HCT. Ranges from 0 to ~130 (for sRGB gamut). */
+  // 彩度（0..~130，sRGB 色域内）
   val chroma: Double,
-  /** The key color is the first tone, starting from T50, that matches the palette's chroma. */
+  // 从 T50 起第一个达到该彩度的颜色
   val keyColor: Hct,
 ) {
   var cache: MutableMap<Int, Int> = mutableMapOf()
 
-  /**
-   * Create an ARGB color with HCT hue and chroma of this Tones instance, and the provided HCT tone.
-   *
-   * @param tone HCT tone, measured from 0 to 100.
-   * @return ARGB representation of a color with that tone.
-   */
+  // 取指定明度（0..100）的 ARGB 颜色
   fun tone(tone: Int): Int {
     var color = cache[tone]
     if (color == null) {
@@ -55,7 +46,7 @@ private constructor(
     return color
   }
 
-  /** Given a tone, use hue and chroma of palette to create a color, and return it as HCT. */
+  // 取指定明度的颜色（HCT 形式）
   fun getHct(tone: Double): Hct {
     if (tone == 99.0 && Hct.isYellow(hue)) {
       return Hct.fromInt(tone(99))
@@ -76,27 +67,20 @@ private constructor(
     return (255 shl 24) or ((red and 255) shl 16) or ((green and 255) shl 8) or (blue and 255)
   }
 
-  /** Key color is a color that represents the hue and chroma of a tonal palette. */
+  // 关键色：代表调色板色相与彩度的颜色
   private class KeyColor(private val hue: Double, private val requestedChroma: Double) {
-    // Cache that maps tone to max chroma to avoid duplicated HCT calculation.
+    // 明度→最大彩度缓存，避免重复 HCT 计算
     private val chromaCache: MutableMap<Int, Double> = mutableMapOf()
 
-    /**
-     * Creates a key color from a [hue] and a [chroma]. The key color is the first tone, starting
-     * from T50, matching the given hue and chroma.
-     *
-     * @return Key color [Hct]
-     */
+    // 从 T50 起找到第一个达到目标彩度的明度，返回关键色
     fun create(): Hct {
-      // Pivot around T50 because T50 has the most chroma available, on
-      // average. Thus it is most likely to have a direct answer.
+      // T50 平均可用彩度最大，以它为二分支点
       val pivotTone = 50
       val toneStepSize = 1
-      // Epsilon to accept values slightly higher than the requested chroma.
+      // 允许略高于目标彩度的容差
       val epsilon = 0.01
 
-      // Binary search to find the tone that can provide a chroma that is closest
-      // to the requested chroma.
+      // 二分查找彩度最接近目标的明度
       var lowerTone = 0
       var upperTone = 100
       while (lowerTone < upperTone) {
@@ -104,8 +88,7 @@ private constructor(
         val isAscending = maxChroma(midTone) < maxChroma(midTone + toneStepSize)
         val sufficientChroma = maxChroma(midTone) >= requestedChroma - epsilon
         if (sufficientChroma) {
-          // Either range [lowerTone, midTone] or [midTone, upperTone] has
-          // the answer, so search in the range that is closer the pivot tone.
+          // 两半区间都可能有答案，取离支点更近的一半
           if (abs((lowerTone - pivotTone).toDouble()) < abs((upperTone - pivotTone).toDouble())) {
             upperTone = midTone
           } else {
@@ -115,12 +98,10 @@ private constructor(
             lowerTone = midTone
           }
         } else {
-          // As there is no sufficient chroma in the midTone, follow the direction to the chroma
-          // peak.
+          // 中点彩度不足，向彩度峰值方向收缩
           if (isAscending) {
             lowerTone = midTone + toneStepSize
           } else {
-            // Keep midTone for potential chroma peak.
             upperTone = midTone
           }
         }
@@ -128,7 +109,7 @@ private constructor(
       return Hct.from(hue, requestedChroma, lowerTone.toDouble())
     }
 
-    // Find the maximum chroma for a given tone
+    // 求给定明度下的最大彩度
     private fun maxChroma(tone: Int): Double {
       return chromaCache.getOrPut(tone) { Hct.from(hue, MAX_CHROMA_VALUE, tone.toDouble()).chroma }
     }
@@ -139,35 +120,19 @@ private constructor(
   }
 
   companion object {
-    /**
-     * Create tones using the HCT hue and chroma from a color.
-     *
-     * @param argb ARGB representation of a color
-     * @return Tones matching that color's hue and chroma.
-     */
+    // 由 ARGB 颜色创建（沿用其色相与彩度）
     @JvmStatic
     fun fromInt(argb: Int): TonalPalette {
       return fromHct(Hct.fromInt(argb))
     }
 
-    /**
-     * Create tones using a HCT color.
-     *
-     * @param hct HCT representation of a color.
-     * @return Tones matching that color's hue and chroma.
-     */
+    // 由 HCT 颜色创建
     @JvmStatic
     fun fromHct(hct: Hct): TonalPalette {
       return TonalPalette(hct.hue, hct.chroma, hct)
     }
 
-    /**
-     * Create tones from a defined HCT hue and chroma.
-     *
-     * @param hue HCT hue
-     * @param chroma HCT chroma
-     * @return Tones matching hue and chroma.
-     */
+    // 由色相与彩度创建
     @JvmStatic
     fun fromHueAndChroma(hue: Double, chroma: Double): TonalPalette {
       val keyColor = KeyColor(hue, chroma).create()

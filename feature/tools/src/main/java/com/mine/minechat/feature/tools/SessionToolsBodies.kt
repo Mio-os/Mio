@@ -19,27 +19,16 @@ import com.mine.minechat.feature.tools.component.WorkEnvBindDialog
 import com.mine.minechat.feature.tools.component.WorkEnvToolsSection
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * 会话级工具内容的**无页壳版**：配置弹窗内「工具」块直接左滑进工具页，
- * 页内底部两页签（本地工具 / MCP）。
- *
- * 为什么住这里：弹窗在 `feature:chat`，工具内容在 `feature:tools`，架构**禁止 feature 互依赖**
- * ⇒ 由 app 薄壳把本件作为 slot 注入弹窗（与 `entryProvider` 同类的装配职责）。
- *
- * 与 [SessionLocalToolsScreen] / [SessionMcpToolsScreen] 共用同一份内容件与同一个 ViewModel，
- * 差别只有「没有 SettingsPage 页壳」（顶栏与滚动由宿主给）：整页入口与弹窗内页签渲染完全一致。
- */
+// 会话级工具内容的无页壳版：供聊天配置弹窗经 app 薄壳以 slot 注入（禁止 feature 互依赖）。
+// 与整页入口共用同一份内容件与同一个 ViewModel，只差没有 SettingsPage 页壳。
 
-/** 会话·本地工具（六分区：通用/知识库/工作环境/图片/记忆/子代理），写口分流见 [SessionLocalToolsViewModel]。
- *  [fallbackConfig]：宿主（配置弹窗）已知的生效快照——弹窗是独立窗口，VM 流首帧可能还没到，
- *  此时用宿主这份兜底渲染，避免「页面看着一个工具都没有」；一旦 VM 流出值就以它为准。 */
+// 会话·本地工具（六分区）。fallbackConfig = 宿主已知的生效快照，VM 流首帧未到时兜底渲染。
 @Composable
 fun SessionLocalToolsBody(
     viewModel: SessionLocalToolsViewModel = koinViewModel(),
     fallbackConfig: SessionConfig? = null,
 ) {
-    // 弹窗是独立窗口：不吃 lifecycle 门槛（collectAsStateWithLifecycle 在窗口态可能不启动采集），
-    // 直接 collectAsState —— 弹窗生命周期短，采到即用。
+    // 弹窗是独立窗口：直接 collectAsState，采到即用
     val config by viewModel.config.collectAsState()
     val knowledgeBases by viewModel.knowledgeBases.collectAsState()
     val showBindDialog by viewModel.showBindDialog.collectAsState()

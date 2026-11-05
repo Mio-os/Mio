@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** [preheatIndices] 纯函数单测：顺序语义 + 「每下标恰好一次」不变量（JVM 直测，无 mock，同 MarkdownParseCacheTest 惯例）。 */
+// [preheatIndices] 纯函数单测：预热顺序语义与「每下标恰好一次」不变量（JVM 直测，无 mock）。
 class MarkdownPreheatTest {
 
     @Test

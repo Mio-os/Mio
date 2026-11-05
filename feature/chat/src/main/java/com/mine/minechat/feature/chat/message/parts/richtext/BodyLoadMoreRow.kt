@@ -21,15 +21,10 @@ import androidx.compose.ui.res.stringResource
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.feature.chat.R
 
-/** 预取提前量：续加载行进入「视口下方一屏半」内即自动铺下一批（与抓包树同款纪律）。 */
+// 预取提前量：续加载行进入「视口下方一屏半」内即自动铺下一批。
 private const val BodyPrefetchScreens = 1.5f
 
-/**
- * 单条正文的「继续加载」行（超 [BodyPagingEnableChars] 才出现）：点击 = 手动铺下一批；
- * 进入视口下方一屏半内 = 自动铺（只追加、不重建，锚定纪律同消息分页）。
- *
- * 常态消息（≤2 万字）根本不会组合到这一行 ⇒ 零行为变化。
- */
+// 单条正文的「继续加载」行（超启用门槛才出现）：点击 = 手动铺下一批；进入视口下方一屏半内 = 自动铺。
 @Composable
 internal fun BodyLoadMoreRow(remainingBlocks: Int, onLoad: () -> Unit) {
     val viewHeight = LocalView.current.height

@@ -42,11 +42,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * 本地工具列表页：按「工具类型」四路分区（搜索 / 知识 / 工作环境 / 生图），
- * 分区 = CardGroup 一组气泡（首行上圆角、末行下圆角、中间行方角），
- * 行 = 首字符头像 + 名称 + 副标题（约 10 字）+ 三点占位，点行进详情。
- */
+// 本地工具列表页：按「工具类型」分区，分区 = CardGroup 气泡，点行进详情。
 @Composable
 fun LocalToolsScreen(
     viewModel: LocalToolsViewModel = koinViewModel(),
@@ -67,10 +63,7 @@ private fun LocalToolsScreenContent(
     }
 }
 
-/**
- * 本地工具**内容体**（无骨架）：供 [ToolsHubScreen] 页签与独立页共用。
- * 自带纵向滚动（页签骨架的内容槽不再自滚）。
- */
+// 本地工具内容体（无骨架）：供 ToolsHubScreen 页签与独立页共用，自带纵向滚动。
 @Composable
 internal fun LocalToolsContent(
     toolSets: List<ToolSet>,
@@ -88,14 +81,13 @@ internal fun LocalToolsContent(
     }
 }
 
-/** 工具集分区本体（原 Content 的六个 ToolSetGroup，骨架无关）。 */
+// 工具集分区本体（骨架无关）。
 @Composable
 private fun ColumnScope.LocalToolsBody(
     toolSets: List<ToolSet>,
     onToolSetClick: (String) -> Unit,
 ) {
-        // 分区「搜索」：网络检索类工具集（萌娘百科 + Hanime1 + 网页抓取，顺序 = app DI 装配顺序）。
-        // 黑名单 = 兜底段：只收「无独立分区的检索类」——P5 期 goal 曾从这里漏进来（UI 归位 2026-11-03）。
+        // 分区「搜索」：网络检索类工具集（萌娘百科 + Hanime1 + 网页抓取）；黑名单兜底段只收无独立分区的检索类。
         ToolSetGroup(
             title = stringResource(R.string.tools_local_section_search),
             toolSets = toolSets.filter {
@@ -129,7 +121,7 @@ private fun ColumnScope.LocalToolsBody(
             toolSets = toolSets.filter { it.id == MEMORY_TOOL_ID },
             onToolSetClick = onToolSetClick,
         )
-        // 分区「Agent」：元能力四件——子代理 / 任务清单 / 定时唤醒 / 目标（P5 归位 2026-11-03）
+        // 分区「Agent」：元能力四件——子代理 / 任务清单 / 定时唤醒 / 目标
         ToolSetGroup(
             title = stringResource(R.string.tools_local_section_agent),
             toolSets = toolSets.filter {
@@ -140,7 +132,7 @@ private fun ColumnScope.LocalToolsBody(
         )
     }
 
-/** 工具集分组（四分区同款）：一个 CardGroup 气泡装本分区全部工具集，空清单整组不渲染。 */
+// 工具集分组：一个 CardGroup 气泡装本分区全部工具集，空清单整组不渲染。
 @Composable
 private fun ToolSetGroup(title: String, toolSets: List<ToolSet>, onToolSetClick: (String) -> Unit) {
     if (toolSets.isEmpty()) return
@@ -149,7 +141,7 @@ private fun ToolSetGroup(title: String, toolSets: List<ToolSet>, onToolSetClick:
     }
 }
 
-/** 分组内一行工具集：行首首字符头像 + 名称 + 副标题 + 右侧三点占位，点行进详情。 */
+// 分组内一行工具集：行首首字符头像 + 名称 + 副标题 + 右侧三点占位，点行进详情。
 private fun CardGroupScope.toolSetItem(toolSet: ToolSet, onClick: (String) -> Unit) {
     item(
         onClick = { onClick(toolSet.id) },
@@ -165,7 +157,7 @@ private fun CardGroupScope.toolSetItem(toolSet: ToolSet, onClick: (String) -> Un
     )
 }
 
-/** 工具集副标题：组 id → 一行简介（约 10 字）；未知组返回 null（行不显副题）。 */
+// 工具集副标题：组 id → 一行简介；未知组返回 null（行不显副题）。
 @Composable
 private fun toolSetSubtitle(id: String): String? = when (id) {
     MOEGIRL_TOOL_ID -> stringResource(R.string.tools_local_group_moegirl_desc)
@@ -182,7 +174,7 @@ private fun toolSetSubtitle(id: String): String? = when (id) {
     else -> null
 }
 
-/** 工具集显示名：group id → 中文名（「RAG 搜索」/「工作环境」/「图片生成」为 knowledge/workenv/image 组的 UI 文案，其余兜底回 id）。列表页与详情页共用（同模块两处消费 → internal）。 */
+// 工具集显示名：group id → 中文名，未知组兜底回 id。列表页与详情页共用（internal）。
 @Composable
 internal fun toolSetDisplayName(id: String): String = when (id) {
     MOEGIRL_TOOL_ID -> stringResource(R.string.tools_local_group_moegirl)

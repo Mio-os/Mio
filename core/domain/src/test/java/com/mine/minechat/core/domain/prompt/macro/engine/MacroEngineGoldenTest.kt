@@ -12,32 +12,8 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-/**
- * 阶段 5 Gate E2（方案 §6）：ST 官方 `MacroEngine.e2e.js` 对活体 ST 1.18.0 收割 golden
- * （harvest.mjs 产物，双跑一致，零手推）的**全量 30 套件 276 例**逐字节对拍全部内建定义 +
- * 新语法消费面（{{if}}/scoped/惰性参数/变量简写 in {{if}}）。
- *
- * 门集合 = 阶段 4 Gate E1 的 18 套件 163 例（旧语法全集）+ 阶段 5 归队 12 套件 113 例
- * （{{if}} 七套件 45 / Delayed Argument Resolution 2 / scoped content auto-trim 23 /
- * Scoped macros 23+8 / Variable Shorthand in {{if}} 12——新语法消费面已在阶段 3/4
- * 提前落地，本阶段以验证为主）。
- * 每例一律 registerBuiltinMacros(registry, Random(42))：固定种子 → roll/random 确定；
- * pick 为同种子链性质重建（R-12）。阶段 3 延期的 5 例（依赖 newline/setvar/getvar/user
- * 定义）阶段 4 已归队。
- *
- * harness 复刻 ST e2e 三种形态（evaluateWithEngine :3306-3326 / evaluateWithEngineAndVariables
- * :3375-3411 / Environment :603-632 / Dynamic 六 setup :934,:1002,:1158,:1219,:1249,:1280）：
- * - 标准例：rawEnv={content:input, name1Override:'User', name2Override:'Character'}，
- *   vars 的 local/global 逐键 set 字符串原值（store.set 不做数值化，读取时 get 才转，同 ST），
- *   nowMillis 固定 [PINNED_NOW_MILLIS]（收割时刻锚点；time_UTC±N 的显示走 utcOffset
- *   绝对平移，与构建机时区无关）；
- * - Environment 例：注册 env-content（handler 取 env.content），content 为固定原文、无 overrides；
- * - Dynamic 例：按 case name 构造 dynamicMacros、无 overrides（ST 原 setup 逐字段照搬）。
- *
- * warnings 断言 = 条数相等 + 逐条消息前缀对拍：golden 行为 ST console 格式
- * 「prefix message {payload}」，payload 是浏览器调试对象（util.inspect 渲染、harvester 可截断）
- * 不可移植 → 剥离后比 message 字节（比 presence-only 严：捕获「警告理由错误」类移植缺陷）。
- */
+// ST 官方 e2e 收割 golden（全量 30 套件 276 例）逐字节对拍全部内建定义 + 新语法消费面（{{if}}/scoped/惰性参数/变量简写）。
+// 每例固定种子 registerBuiltinMacros(registry, Random(42))；harness 复刻 ST e2e 三种 rawEnv 形态，warnings 按 message 前缀对拍。
 class MacroEngineGoldenTest {
 
     private fun resource(name: String): String =
@@ -79,7 +55,7 @@ class MacroEngineGoldenTest {
         }
     }
 
-    /** 按套件/用例名分派三种 ST harness rawEnv 形态（见文件头）。 */
+    // 按套件/用例名分派三种 ST harness rawEnv 形态（标准/Environment/Dynamic）。
     private fun buildRawEnv(
         case: JsonObject,
         suite: String,
@@ -109,7 +85,7 @@ class MacroEngineGoldenTest {
         const val ENV_SUITE = "MacroEngine > Environment"
         const val ENV_CONTENT = "This is the full original input string."
 
-        /** Gate E2 = 全部 30 套件（阶段 4 的 18 套件旧语法全集 + 阶段 5 归队 12 套件新语法）。 */
+        // Gate E2 = 全部 30 套件（旧语法 18 套件 + 新语法 12 套件）。
         val GATE_SUITES = setOf(
             "MacroEngine > Basic evaluation",
             "MacroEngine > Unnamed arguments",
@@ -144,10 +120,10 @@ class MacroEngineGoldenTest {
             "MacroEngine > Variable Shorthand in {{if}} Macro",
         )
 
-        /** 收割时钟锚点（time_UTC+2 → '5:00 PM' / time_UTC-10 → '5:00 AM' golden 由此）。 */
+        // 收割时钟锚点（time_UTC±N 的 golden 期望值由此而来）。
         val PINNED_NOW_MILLIS = Instant.parse("2026-09-14T15:00:00Z").toEpochMilli()
 
-        /** ST e2e Dynamic macros 三套件 6 例的原 setup（键 = case name，逐字段照搬 ST 源码）。 */
+        // ST e2e Dynamic macros 三套件 6 例的原 setup（键 = case name）。
         val DYNAMIC_SETUPS: Map<String, Map<String, DynamicMacroValue>> = mapOf(
             "should not resolve string dynamic macro when called with arguments" to
                 mapOf("myvalue" to DynamicMacroStringValue("hello")),

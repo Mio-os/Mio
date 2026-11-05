@@ -7,10 +7,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * StLorebookMapper 行为测试：独立 lorebook 文件（norm_lorebook_entry 键面）与
- * 卡内嵌书（norm_card_entry + card_entry_position 怪癖）两条分流路径的字段归一。
- */
+// StLorebookMapper 行为测试：独立 lorebook 文件与卡内嵌书两条导入路径的字段归一。
 class StLorebookMapperTest {
 
     private fun stJson(text: String) = Json.parseToJsonElement(text.trimIndent())

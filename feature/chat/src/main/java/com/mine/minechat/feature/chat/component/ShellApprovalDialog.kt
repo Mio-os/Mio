@@ -32,15 +32,8 @@ import com.mine.minechat.feature.chat.R
 private val commandMaxHeight = 200.dp
 private val titleIconSize = 20.dp
 
-/**
- * workenv_shell 审批弹窗（M2方案 §3.5，M2-D2/D10）：消费闸门 pending 队首
- * （**不按会话过滤 = 方案知情项**——任何会话触发 shell，当前前台聊天页都弹）。
- * 纯 ephemeral UI 状态不落消息库；back/外点禁用**必须显式三选一**
- * （工具 invoke 正挂在 CompletableDeferred 上等 resolve）：
- * 仅放行此条 = ALLOW / 放行本会话 = ALLOW_PROCESS（键 envId:toolName，只住内存，杀进程复位）/ 拒绝 = DENY。
- * 命令原文等宽字体、可选中、超高内滚。接线已落地（T18）：ChatScreen 的 `ShellApprovalMount`
- * collect gate pending 队首弹本件；本件无状态只收判定回调。
- */
+// workenv_shell 审批弹窗：消费审批闸门 pending 队首，供聊天页展示命令原文并让用户三选一
+//（放行此条 / 放行本会话 / 拒绝）；无状态，只收判定回调。
 @Composable
 internal fun ShellApprovalDialog(
     request: ToolApprovalRequest,

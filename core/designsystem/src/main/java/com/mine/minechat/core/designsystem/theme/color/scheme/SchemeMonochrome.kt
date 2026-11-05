@@ -21,7 +21,7 @@ import com.mine.minechat.core.designsystem.theme.color.dynamiccolor.DynamicSchem
 import com.mine.minechat.core.designsystem.theme.color.dynamiccolor.Variant
 import com.mine.minechat.core.designsystem.theme.color.hct.Hct
 
-/** A monochrome theme, colors are purely black / white / gray. */
+// 单色主题：纯黑白灰
 class SchemeMonochrome(
   sourceColorHctList: List<Hct>,
   isDark: Boolean,

@@ -42,14 +42,13 @@ fun AssistantScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    // 新建弹窗状态：名称（直建）；导入选完文件解析即建（文件选择器回调是唯一入口）
+    // 新建弹窗状态：名称直建；导入选完文件解析即建
     var showCreateDialog by remember { mutableStateOf(false) }
     var createName by remember { mutableStateOf("") }
 
     val context = LocalContext.current
     val snackbarState = rememberAppSnackbarState()
-    // 导入成功/失败均走底部提示条：成功后直接建助手（含内嵌书/正则落库）并跳详情，
-    // 本页随导航退出组合，成功提示在转场期间可见；失败留在本页，提示完整展示 3 秒
+    // 导入成功/失败均走底部提示条：成功即建助手并跳详情，失败留在本页
     val launchCardImport = rememberCardImportLauncher(
         onParsed = { parsed ->
             snackbarState.show(context.getString(R.string.assistant_import_success))
@@ -61,8 +60,7 @@ fun AssistantScreen(
         },
     )
 
-    // 角色卡导出两段式（同预设模板）：VM 聚合序列化暂存 → CreateDocument 拉起 SAF →
-    // 回调写入；成功/失败双回音
+    // 角色卡导出两段式：VM 暂存序列化结果 → SAF 选文件 → 回调写入
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
@@ -93,7 +91,7 @@ fun AssistantScreen(
         AssistantCreateDialog(
             name = createName,
             onNameChange = { createName = it },
-            // PNG 只选图片，JSON 只选 json（解析器本身自动识别格式）
+            // PNG 只选图片，JSON 只选 json
             onImportClick = { mime -> launchCardImport(mime) },
             onDismiss = {
                 showCreateDialog = false
@@ -109,12 +107,7 @@ fun AssistantScreen(
     }
 }
 
-/**
- * 列表页无状态骨架：主件只留弹层目标态 + 挂载顺序；
- * 菜单弹层 / 删除确认各自内聚为私有子件。
- * 空态统一批：手搭 Scaffold 迁回 SettingsPage 骨架（提示条走全局单宿主（app 根层 AppSnackbarRoot），本页不再挂槽），
- * 空态改 EmptyStateHint 双轴居中（contentScrollable 随列表空/非空切换；此前列表为空整页空白）。
- */
+// 列表页无状态骨架：SettingsPage + 空态 EmptyStateHint；弹层与删除确认是私有子件。
 @Composable
 private fun AssistantScreenContent(
     uiState: AssistantUiState,
@@ -147,12 +140,12 @@ private fun AssistantScreenContent(
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
-            // 卡片间距 spacingS（骨架默认档 spacingL 是分组间距，列表气泡间要紧一档）
+            // 列表卡片间距 spacingS（比骨架默认档紧一档）
             Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
                 uiState.assistants.forEach { a ->
                     EntityCard(
                         title = a.name,
-                        // 名称与头像同挂共享 key：点进详情页时两元素配对飞过去
+                        // 名称与头像同挂共享 key，点进详情页时配对飞行
                         titleModifier = Modifier.sharedBoundsTransition(assistantNameSharedKey(a.id)),
                         onClick = { onAssistantClick(a.id) },
                         iconImage = a.avatar.takeIf { it.isNotBlank() },
@@ -178,7 +171,7 @@ private fun AssistantScreenContent(
     )
 }
 
-/** 三点操作弹层：复制 / 导出 / 删除（导出拉起 SAF 即收起；删除转确认弹窗）。 */
+// 三点操作弹层：复制 / 导出 / 删除。
 @Composable
 private fun AssistantMenuSheet(
     menuFor: AssistantListItem?,
@@ -196,7 +189,7 @@ private fun AssistantMenuSheet(
         },
         onExport = {
             onExport(menuFor.id)
-            onDismiss() // 拉起文件选择器即收起弹层（同预设）
+            onDismiss() // 拉起文件选择器即收起弹层
         },
         onDelete = {
             onDeleteRequest(menuFor)
@@ -206,7 +199,7 @@ private fun AssistantMenuSheet(
     )
 }
 
-/** 删除确认弹窗（公共 ConfirmDeleteDialog）。 */
+// 删除确认弹窗（公共 ConfirmDeleteDialog）。
 @Composable
 private fun AssistantDeleteDialog(
     deleteFor: AssistantListItem?,

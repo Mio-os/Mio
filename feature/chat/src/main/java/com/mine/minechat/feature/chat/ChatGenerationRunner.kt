@@ -38,17 +38,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
-/**
- * 聊天生成**适配层**（M1）：解析模型/工具 → 建 [ChatAgentPorts] → 交给 [AgentLoop] 跑回合。
- *
- * 与 M0 的区别：循环本体已搬进 `core:agent`（回合/步/工具/收口/事件全在那边），
- * 这里只剩「准备上下文 + 中断收尾」两件事——**UI 回调签名一字未改**。
- *
- * 保留的三条旧契约：
- * - 落库门槛：流正常收尾且归一后非空才落库（空响应判错，不落「（空回复）」）；
- * - **中断也落库**：取消/失败统一 [persistPartial]（断网半截不丢），差别只在出声与否；
- * - 轮数不设界（方案 D1）：边界 = 上下文预算 + 溢出恢复 + 用户停止（故 `maxSteps` 传 `Int.MAX_VALUE`）。
- */
+// 聊天生成适配层：解析模型/工具 → 建 ChatAgentPorts → 交给 AgentLoop 跑回合（循环本体在 core:agent）。
+// 契约：流正常收尾且归一非空才落库；中断也落库（persistPartial）；轮数不设界（maxSteps = Int.MAX_VALUE）。
 internal class ChatGenerationRunner(
     private val selection: ChatSelection,
     private val modelRepo: ModelRepository,
@@ -57,60 +48,55 @@ internal class ChatGenerationRunner(
     private val toolCatalog: ToolCatalog,
     private val toolDispatcher: ToolDispatcher,
     private val toolDescriptionRepo: ToolDescriptionRepository,
-    /** #67：enabled server id 读口（MCP 准入 = server.enabled，与池子解析同源）。 */
+    // enabled server id 读口（MCP 准入 = server.enabled）。
     private val mcpServerRepo: McpServerRepository,
-    /** #67 激活制：会话激活集（search_tools 命中件 → 下一轮声明进 tools）。 */
+    // 会话激活集（search_tools 命中件 → 下一轮声明进 tools）。
     private val revealRegistry: ToolRevealRegistry,
     private val promptAssembler: ChatPromptAssembler,
-    /** 工具循环的轮间瘦身（清旧/压缩/溢出恢复，`design/功能/工具循环预算/方案.md`）。 */
+    // 工具循环的轮间瘦身（清旧/压缩/溢出恢复）。
     private val compactor: ToolLoopCompactor,
-    /** 会话事件日志（M0，默认空实现）：埋点绝不抛、绝不影响生成。 */
+    // 会话事件日志（默认空实现）：埋点绝不抛、绝不影响生成。
     private val recorder: SessionRecorder = SessionRecorder.Noop,
-    /** 生成中插话的两层投递口（见 [AgentFeedHub]）。 */
+    // 生成中插话的两层投递口（见 AgentFeedHub）。
     private val feed: AgentFeedHub = AgentFeedHub(),
-    /**
-     * 会话级 inbox（甲-1）：插话队列由内核持有，**跨 run 存活**。
-     * 默认给一份独立的（测试/旧装配用）。
-     */
+    // 会话级 inbox：插话队列由内核持有，跨 run 存活（默认独立一份，测试/旧装配用）。
     private val inboxFor: (String) -> com.mine.minechat.core.agent.AgentInbox<List<ChatMessagePart>> =
         { com.mine.minechat.core.agent.AgentInbox() },
-    /** 四闸（P3）：pre-step / request 在循环里执行；默认空 = 全放行。 */
+    // 四闸：pre-step / request 在循环里执行；默认空 = 全放行。
     private val hooks: com.mine.minechat.core.domain.tool.AgentHookBus =
         com.mine.minechat.core.domain.tool.AgentHookBus.EMPTY,
 ) {
 
     suspend fun generate(
         assistant: Assistant,
-        /** 会话配置快照（#47：生成零引用，路线/载荷/开关全读这份；null = 新聊天/坏 JSON 哨兵）。 */
+        // 会话配置快照（生成零引用，路线/载荷/开关全读这份；null = 新聊天/坏 JSON 哨兵）
         sessionConfig: SessionConfig?,
         history: List<ChatMessage>,
         userInput: List<ChatMessagePart>,
-        /** 收到首个内容 delta 时回调（每轮首个 delta 各回调一次——同时熄灭首响等待与轮间等待；按次传入以支持跨会话并发）。 */
+        // 收到首个内容 delta 时回调（每轮首个 delta 各一次；按次传入以支持跨会话并发）
         onFirstToken: () -> Unit,
-        /** 工具轮结果回填完（即将发下一轮请求）时回调一次：亮「轮间等待」转圈，覆盖压缩与下一轮首字前的空窗。 */
+        // 工具轮结果回填完（即将发下一轮请求）时回调一次：亮「轮间等待」转圈。
         onRoundAwaiting: () -> Unit,
         persist: suspend (parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, startedAt: Long, finishedAt: Long) -> Unit,
         onDelta: (parts: List<ChatMessagePart>) -> Unit,
-        /** 回合/步边界上报（T1.5）：由内核的 RunProgress 经 ChatTurnExecutor 传入；默认零成本。 */
+        // 回合/步边界上报：由内核 RunProgress 经 ChatTurnExecutor 传入；默认零成本。
         listener: com.mine.minechat.core.agent.AgentLoopListener = com.mine.minechat.core.agent.AgentLoopListener.None,
         scope: GenerationScope? = null, // 无头生成覆盖（子代理）；null = 主聊天当前选中 + 助手当前值
         sessionModelId: String? = null, // 本会话的模型（会话级权威，见 [resolveModelId]）
-        /** P8 订阅：每步现读整个会话行的取值口——中途改模型/注入模式/采样/工具下一步立刻生效；null = 冻结模式（测试/headless）。 */
+        // 每步现读整个会话行的取值口——中途改模型/注入模式/采样/工具下一步立刻生效；null = 冻结模式（测试/headless）
         sessionRefresher: (suspend () -> ChatSession?)? = null,
     ) {
-        // #65 M2→P7 收官：FLOW 分派住 ChatTurnExecutor（内核装配的唯一执行体）——本守卫只剩兜底职责：
-        // 绕过分派层的旧路（如直接调 generate 的误用）带着 FLOW 会话进来时**可读回绝**，绝不静默跑自由模式。
-        // 例外：FlowTurnService 的节点协作就是流程路径本身（自带 runMode 中和后的 config，见其 KDoc）。
+        // FLOW 会话不经此路径执行的兜底守卫：绕过分派层带 FLOW 进来时可读回绝，绝不静默跑自由模式
         if ((sessionConfig ?: SessionConfig()).runMode == com.mine.minechat.core.model.RunMode.FLOW) {
             error("流程模式会话不经此路径执行（分派层漏接）；请走内核提交或切回自由模式。")
         }
         val modelId = resolveModelId(scope, sessionModelId, assistant)
         if (modelId.isBlank()) error("尚未选择模型，请先在输入栏或「模型」页选一个模型。")
         val model = modelRepo.getById(modelId) ?: error("未找到模型「$modelId」，可能已被删除。")
-        // 身份链按 id 直取（FK 同源），不再按名换算——重名提供商互不干扰
+        // 身份链按 id 直取（FK 同源），重名提供商互不干扰
         val provider = providerRepo.getById(model.providerId) ?: error("未找到服务商「${model.providerName}」，可能已被删除。")
-        // P8 全订阅解析器：每步现取整包（模型+服务商+会话配置+工具表）——中途改 session 行任何字段下一步立刻生效；
-        // 模型/服务商解析失败沿用上一份（被删不炸轮）；配置/工具刷新失败沿用提交时冻结值。
+        // 每步现取整包（模型+服务商+会话配置+工具表）——中途改 session 行任何字段下一步立刻生效；
+        // 模型/服务商解析失败沿用上一份；配置/工具刷新失败沿用提交时冻结值。
         var lastGoodModel = model
         var lastGoodProvider = provider
         val resolveTurn: suspend () -> ChatAgentPorts.ResolvedTurn = {
@@ -122,10 +108,8 @@ internal class ChatGenerationRunner(
                     providerRepo.getById(m.providerId)?.let { p -> lastGoodModel = m; lastGoodProvider = p }
                 }
             }
-            // #67 工具按需暴露（每步现取）：池子 = 本地 100% 入池 + enabled server 的 MCP 工具；
-            // 常驻 = 助手/会话勾选的本地组（resolveLocalTools：scope > 会话快照 > 助手）∪ **会话激活集**
-            // （search_tools 命中件——激活制：function calling 硬边界 = 可调用 ⇔ 在请求声明里，命中件
-            // 下一轮起被正式声明才可带参调用）→ 套用用户覆盖描述。MCP 工具不常驻，靠搜索激活后调用。
+            // 工具按需暴露（每步现取）：池子 = 本地入池 + enabled server 的 MCP 工具；
+            // 常驻 = 助手/会话勾选的本地组 ∪ 会话激活集（search_tools 命中件下一轮起正式声明）→ 套用用户覆盖描述。
             val overrides = toolDescriptionRepo.overrides.first()
             val serverIds = mcpServerRepo.servers.first().filter { it.enabled }.map { it.id }
             val revealSid = scope?.sessionId ?: selection.selectedSessionId.value
@@ -165,7 +149,7 @@ internal class ChatGenerationRunner(
             onRoundAwaiting = onRoundAwaiting,
             persist = persist,
             startedAt = startedAt,
-            streamListener = listener, // P7 Phase B：流式事件转发给内核
+            streamListener = listener, // 流式事件转发给内核
         )
         val loop = AgentLoop(
             ports = ports,
@@ -175,9 +159,9 @@ internal class ChatGenerationRunner(
             inbox = inboxFor(sid.orEmpty()),
             // 轮数不设界（方案 D1）；库层默认 64 只约束其他消费者
             maxSteps = Int.MAX_VALUE,
-            // T1.5：真实 turn/step 上报给内核（外层调度壳的单步粗报会被这里的细粒度覆盖）
+            // 真实 turn/step 上报给内核（覆盖外层调度壳的单步粗报）
             listener = listener,
-            // P3：pre-step / request 四闸
+            // pre-step / request 四闸
             hooks = hooks,
         )
         // 生成中插话：两层入口登记到当前循环（没有登记 = UI 回退到普通发送）
@@ -216,7 +200,7 @@ internal class ChatGenerationRunner(
         }
     }
 
-    /** 排队条目的预览文本（输入区显示用；纯图/纯附件给占位词）。 */
+    // 排队条目的预览文本（输入区显示用；纯图/纯附件给占位词）。
     private fun previewOf(parts: List<ChatMessagePart>): String {
         val text = ChatInputMapper.userInputOf(parts).first.trim()
         return when {

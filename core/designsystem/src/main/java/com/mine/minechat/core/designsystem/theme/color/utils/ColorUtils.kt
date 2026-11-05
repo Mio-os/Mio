@@ -19,11 +19,7 @@ package com.mine.minechat.core.designsystem.theme.color.utils
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-/**
- * Color science utilities.
- *
- * Utility methods for color science constants and color space conversions that aren't HCT or CAM16.
- */
+// 颜色科学工具：HCT/CAM16 之外的颜色空间转换与常量
 object ColorUtils {
   private val SRGB_TO_XYZ =
     arrayOf(
@@ -39,12 +35,12 @@ object ColorUtils {
     )
   private val WHITE_POINT_D65 = doubleArrayOf(95.047, 100.0, 108.883)
 
-  /** Converts a color from RGB components to ARGB format. */
+  // RGB 分量 → ARGB
   fun argbFromRgb(red: Int, green: Int, blue: Int): Int {
     return 255 shl 24 or (red and 255 shl 16) or (green and 255 shl 8) or (blue and 255)
   }
 
-  /** Converts a color from linear RGB components to ARGB format. */
+  // 线性 RGB 分量 → ARGB
   fun argbFromLinrgb(linrgb: DoubleArray): Int {
     val r = delinearized(linrgb[0])
     val g = delinearized(linrgb[1])
@@ -52,32 +48,32 @@ object ColorUtils {
     return argbFromRgb(r, g, b)
   }
 
-  /** Returns the alpha component of a color in ARGB format. */
+  // 取 ARGB 的 alpha 分量
   fun alphaFromArgb(argb: Int): Int {
     return argb shr 24 and 255
   }
 
-  /** Returns the red component of a color in ARGB format. */
+  // 取 ARGB 的红色分量
   fun redFromArgb(argb: Int): Int {
     return argb shr 16 and 255
   }
 
-  /** Returns the green component of a color in ARGB format. */
+  // 取 ARGB 的绿色分量
   fun greenFromArgb(argb: Int): Int {
     return argb shr 8 and 255
   }
 
-  /** Returns the blue component of a color in ARGB format. */
+  // 取 ARGB 的蓝色分量
   fun blueFromArgb(argb: Int): Int {
     return argb and 255
   }
 
-  /** Returns whether a color in ARGB format is opaque. */
+  // ARGB 是否完全不透明
   fun isOpaque(argb: Int): Boolean {
     return alphaFromArgb(argb) >= 255
   }
 
-  /** Converts a color from ARGB to XYZ. */
+  // XYZ → ARGB
   fun argbFromXyz(x: Double, y: Double, z: Double): Int {
     val matrix = XYZ_TO_SRGB
     val linearR = matrix[0][0] * x + matrix[0][1] * y + matrix[0][2] * z
@@ -89,7 +85,7 @@ object ColorUtils {
     return argbFromRgb(r, g, b)
   }
 
-  /** Converts a color from XYZ to ARGB. */
+  // ARGB → XYZ
   fun xyzFromArgb(argb: Int): DoubleArray {
     val r = linearized(redFromArgb(argb))
     val g = linearized(greenFromArgb(argb))
@@ -97,7 +93,7 @@ object ColorUtils {
     return MathUtils.matrixMultiply(doubleArrayOf(r, g, b), SRGB_TO_XYZ)
   }
 
-  /** Converts a color represented in Lab color space into an ARGB integer. */
+  // L*a*b* → ARGB
   fun argbFromLab(l: Double, a: Double, b: Double): Int {
     val whitePoint = WHITE_POINT_D65
     val fy = (l + 16.0) / 116.0
@@ -112,12 +108,7 @@ object ColorUtils {
     return argbFromXyz(x, y, z)
   }
 
-  /**
-   * Converts a color from ARGB representation to L*a*b* representation.
-   *
-   * @param argb the ARGB representation of a color
-   * @return a Lab object representing the color
-   */
+  // ARGB → L*a*b*
   fun labFromArgb(argb: Int): DoubleArray {
     val linearR = linearized(redFromArgb(argb))
     val linearG = linearized(greenFromArgb(argb))
@@ -139,65 +130,30 @@ object ColorUtils {
     return doubleArrayOf(l, a, b)
   }
 
-  /**
-   * Converts an L* value to an ARGB representation.
-   *
-   * @param lstar L* in L*a*b*
-   * @return ARGB representation of grayscale color with lightness matching L*
-   */
+  // L* → 对应明度的灰度 ARGB
   fun argbFromLstar(lstar: Double): Int {
     val y = yFromLstar(lstar)
     val component = delinearized(y)
     return argbFromRgb(component, component, component)
   }
 
-  /**
-   * Computes the L* value of a color in ARGB representation.
-   *
-   * @param argb ARGB representation of a color
-   * @return L*, from L*a*b*, coordinate of the color
-   */
+  // ARGB → L*（感知明度）
   fun lstarFromArgb(argb: Int): Double {
     val y = xyzFromArgb(argb)[1]
     return 116.0 * labF(y / 100.0) - 16.0
   }
 
-  /**
-   * Converts an L* value to a Y value.
-   *
-   * L* in L*a*b* and Y in XYZ measure the same quantity, luminance.
-   *
-   * L* measures perceptual luminance, a linear scale. Y in XYZ measures relative luminance, a
-   * logarithmic scale.
-   *
-   * @param lstar L* in L*a*b*
-   * @return Y in XYZ
-   */
+  // L* → XYZ 的 Y（相对亮度）
   fun yFromLstar(lstar: Double): Double {
     return 100.0 * labInvf((lstar + 16.0) / 116.0)
   }
 
-  /**
-   * Converts a Y value to an L* value.
-   *
-   * L* in L*a*b* and Y in XYZ measure the same quantity, luminance.
-   *
-   * L* measures perceptual luminance, a linear scale. Y in XYZ measures relative luminance, a
-   * logarithmic scale.
-   *
-   * @param y Y in XYZ
-   * @return L* in L*a*b*
-   */
+  // XYZ 的 Y → L*
   fun lstarFromY(y: Double): Double {
     return labF(y / 100.0) * 116.0 - 16.0
   }
 
-  /**
-   * Linearizes an RGB component.
-   *
-   * @param rgbComponent 0 <= rgb_component <= 255, represents R/G/B channel
-   * @return 0.0 <= output <= 100.0, color channel converted to linear RGB space
-   */
+  // RGB 分量（0..255）线性化为线性 RGB（0..100）
   fun linearized(rgbComponent: Int): Double {
     val normalized = rgbComponent / 255.0
     return if (normalized <= 0.040449936) {
@@ -207,12 +163,7 @@ object ColorUtils {
     }
   }
 
-  /**
-   * Delinearizes an RGB component.
-   *
-   * @param rgbComponent 0.0 <= rgb_component <= 100.0, represents linear R/G/B channel
-   * @return 0 <= output <= 255, color channel converted to regular RGB space
-   */
+  // 线性 RGB 分量（0..100）去线性化为普通 RGB（0..255）
   fun delinearized(rgbComponent: Double): Int {
     val normalized = rgbComponent / 100.0
     val delinearized: Double =
@@ -224,11 +175,7 @@ object ColorUtils {
     return (delinearized * 255.0).roundToInt().coerceIn(0, 255)
   }
 
-  /**
-   * Returns the standard white point; white on a sunny day.
-   *
-   * @return The white point
-   */
+  // 标准白点（D65，晴天日光）
   fun whitePointD65(): DoubleArray {
     return WHITE_POINT_D65
   }

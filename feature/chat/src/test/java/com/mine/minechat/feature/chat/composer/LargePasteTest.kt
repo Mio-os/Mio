@@ -5,10 +5,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * [insertedSpan] 5 例（超长粘贴转文件的唯一判据）：尾部追加 / 中间插入 / 头部插入 /
- * 非插入（等长、缩短、首尾都变）/ 阈值常量。
- */
+// insertedSpan 单测（超长粘贴转文件的唯一判据）：尾部追加 / 中间插入 / 头部插入 / 非插入 / 阈值常量。
 class LargePasteTest {
 
     @Test

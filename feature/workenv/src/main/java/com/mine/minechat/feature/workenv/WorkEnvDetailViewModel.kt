@@ -22,11 +22,7 @@ private const val EXPORT_FALLBACK_NAME = "workenv"
 // 预期内失败日志标签（导出写入第二段）
 private const val TAG = "WorkEnvDetail"
 
-/**
- * 工作环境详情页 ViewModel：目录浏览/预览/导入/导出/改名/删除。
- * 数据流单向：仓库读 → _uiState；页面事件 → onXxx。改名 300ms 防抖落库，
- * 切页签先 saveNow（照 KnowledgeDetailViewModel persist 先例：getById 为事实基、空白回退原名）。
- */
+// 工作环境详情页 ViewModel：目录浏览/预览/导入/导出/改名/删除；改名防抖落库，切页签先 saveNow。
 class WorkEnvDetailViewModel(
     private val workEnvRepo: WorkEnvRepository,
     private val fileRepo: WorkEnvFileRepository,
@@ -42,7 +38,7 @@ class WorkEnvDetailViewModel(
         scope = viewModelScope,
     )
 
-    /** 导出字节暂存 VM 字段（不进 Screen remember）：SAF 是独立 Activity，宿主可能销毁重建（照 WorldBook 先例）。 */
+    // 导出字节暂存 VM 字段（不进 Screen remember）：SAF 是独立 Activity，宿主可能销毁重建。
     private var pendingExportBytes: ByteArray? = null
 
     fun load(envId: String) {
@@ -54,9 +50,9 @@ class WorkEnvDetailViewModel(
             refreshDir()
             refreshStats()
         }
-        // M6 工作区拓展：meta 只有四个 ext 字段；系统授权状态由页面回填（VM 不持有 Context）
+        // M6 工作区拓展：meta 四字段载入；系统授权状态由页面回填
         extensionController.load(envId)
-        // 容器面（M4 1:1）：本区容器状态流 + 落盘路径（无绑定/无选择——一区一容器）
+        // 容器面：本区容器状态流 + 落盘路径（一区一容器）
         viewModelScope.launch {
             _uiState.update { it.copy(containerPath = linuxEnvRepo.containerPath(envId)) }
             linuxEnvRepo.status.collect { latest ->
@@ -77,8 +73,7 @@ class WorkEnvDetailViewModel(
                 }
             }
         }
-        // 能力档案独立取：进程冷启动后首调触发 Probe 真 exec（数枚进程各 3s 上限），
-        // 不许拖住页面首帧；SettingsTab 对 capability=null 以「-」占位，到货即补。
+        // 能力档案独立取：Probe 真 exec 不拖页面首帧，到货即补。
         viewModelScope.launch {
             val capability = fileRepo.capabilities()
             _uiState.update { it.copy(capability = capability) }
@@ -88,7 +83,7 @@ class WorkEnvDetailViewModel(
     fun onTabSelect(tab: Int) {
         nameController.saveNow()
         _uiState.update { it.copy(tab = tab) }
-        // 切到文件页签时重列一次：AI/容器可能刚写过文件，不能拿旧列表冒充实时
+        // 切到文件页签时重列一次：AI/容器可能刚写过文件
         if (tab == 1) viewModelScope.launch { refreshDir() }
     }
 
@@ -97,21 +92,16 @@ class WorkEnvDetailViewModel(
         nameController.schedule()
     }
 
-    /**
-     * 条目点击：目录下钻；文件分两路——**文本**进预览弹层；**二进制**（ELF/图片/压缩包）
-     * 绝不当文本渲染（旧实现把 ELF 读成乱码塞进单个 `Text` ⇒ 主线程排版爆算、卡死闪退，
-     * 2026-10-30 报障 `bin/arch`），改发布 [WorkEnvDetailUiState.pendingOpenFile] 交系统打开。
-     * 读取失败 = 一次性提示，不静默。
-     */
-    /** 二进制文件：发布「请外部打开」事件（导出与 ACTION_VIEW 由 Screen 做，那里才有 Context/cacheDir）。 */
+    // 条目点击：目录下钻；文本进预览弹层，二进制交系统打开；读取失败 = 一次性提示。
+    // 二进制文件：发布「请外部打开」事件（导出与 ACTION_VIEW 由 Screen 做）。
     private fun openBinaryExternally(entry: WorkEnvFileEntry) = _uiState.update {
         it.copy(pendingOpenFile = PendingOpenFile(relPath = entry.relPath, displayName = entry.name))
     }
 
-    /** 外部打开已消费（Screen 拉起后清位）。 */
+    // 外部打开已消费（Screen 拉起后清位）。
     fun onOpenExternallyConsumed() = _uiState.update { it.copy(pendingOpenFile = null) }
 
-    /** 把待打开文件原样字节导出到 [dest]（Screen 侧 cacheDir 副本）；返回是否成功。 */
+    // 把待打开文件原样字节导出到 dest（Screen 侧 cacheDir 副本）。
     suspend fun exportForExternalOpen(relPath: String, dest: java.io.File): Boolean =
         fileRepo.exportTo(_uiState.value.envId, relPath, dest)
     fun onEntryClick(entry: WorkEnvFileEntry) {
@@ -143,7 +133,7 @@ class WorkEnvDetailViewModel(
         }
     }
 
-    /** 面包屑点击：index = -1 回根，否则回到第 index 段对应目录。 */
+    // 面包屑点击：index = -1 回根，否则回第 index 段对应目录。
     fun onBreadcrumbClick(index: Int) {
         val breadcrumb = _uiState.value.breadcrumb
         val path = if (index < 0) "" else breadcrumb.take(index + 1).joinToString("/")
@@ -151,7 +141,7 @@ class WorkEnvDetailViewModel(
         viewModelScope.launch { refreshDir() }
     }
 
-    /** 关闭当前弹层（预览 / 删文件确认 / 删工作区确认 / 容器安装弹窗，统一清空）。 */
+    // 关闭当前弹层（预览/删除确认/安装弹窗，统一清空）。
     fun onDialogDismiss() {
         _uiState.update {
             it.copy(
@@ -163,7 +153,7 @@ class WorkEnvDetailViewModel(
         }
     }
 
-    // ---- 容器（M4 1:1）委托给 WorkEnvContainerController，见该件 ----
+    // ---- 容器动作委托 WorkEnvContainerController ----
 
     private val containerController by lazy {
         WorkEnvContainerController(
@@ -180,7 +170,7 @@ class WorkEnvDetailViewModel(
     fun onReinstallClick() = containerController.onReinstallClick()
     fun onUninstallContainer() = containerController.onUninstallContainer()
     fun onContainerErrorShown() = containerController.onContainerErrorShown()
-    /** snackbar 已消费 [WorkEnvDetailUiState.errorText]，清空防重放。 */
+    // snackbar 已消费 errorText，清空防重放。
     fun onErrorShown() {
         _uiState.update { it.copy(errorText = null) }
     }
@@ -200,7 +190,7 @@ class WorkEnvDetailViewModel(
         }
     }
 
-    /** SAF 多选导入到当前目录：逐文件落位（同名自动 (1) 后缀在仓库内），结果计数回调给 Screen 发 snackbar。 */
+    // SAF 多选导入到当前目录：逐文件落位，结果计数回调给 Screen 发 snackbar。
     internal fun onImportFiles(files: List<WorkEnvImportFile>, onResult: (ok: Int, fail: Int) -> Unit) {
         viewModelScope.launch {
             val state = _uiState.value
@@ -215,7 +205,7 @@ class WorkEnvDetailViewModel(
         }
     }
 
-    /** 两段式导出第一段：压 zip 字节暂存，回调建议文件名（null = 工作区不存在或超 20MB 上限）。 */
+    // 两段式导出第一段：压 zip 字节暂存，回调建议文件名（null = 失败）。
     fun onExportClick(onReady: (String?) -> Unit) {
         viewModelScope.launch {
             val state = _uiState.value
@@ -230,7 +220,7 @@ class WorkEnvDetailViewModel(
         }
     }
 
-    /** 两段式导出第二段：写入 SAF Uri，取走即清（take-and-clear，防重复写）；三处失败各留一行日志。 */
+    // 两段式导出第二段：写入 SAF Uri，取走即清防重复写；失败各留一行日志。
     fun writePendingExport(resolver: ContentResolver, uri: Uri): Boolean {
         val bytes = pendingExportBytes ?: return false
         pendingExportBytes = null
@@ -250,7 +240,7 @@ class WorkEnvDetailViewModel(
         _uiState.update { it.copy(showDeleteEnvDialog = true) }
     }
 
-    /** 删整区后回调 onDone（Screen 传 onBack 退页；绑定它的助手由工具侧报「已删除，请重新绑定」）。 */
+    // 删整区后回调 onDone（Screen 传 onBack 退页）。
     fun onDeleteEnvConfirm(onDone: () -> Unit) {
         _uiState.update { it.copy(showDeleteEnvDialog = false) }
         viewModelScope.launch {
@@ -259,7 +249,7 @@ class WorkEnvDetailViewModel(
         }
     }
 
-    /** 刷新当前目录：失败（工作区不存在/IO 错）落空列表 + 一次性提示，不伪装成「空目录」。 */
+    // 刷新当前目录：失败落空列表 + 一次性提示，不伪装成「空目录」。
     private suspend fun refreshDir() {
         val state = _uiState.value
         val entries = fileRepo.listDir(state.envId, state.currentPath)
@@ -285,7 +275,7 @@ class WorkEnvDetailViewModel(
         scope = viewModelScope,
     )
 
-    // ---- M6 工作区拓展（逻辑在 controller，VM 只转发）----
+    // ---- 工作区拓展（逻辑在 controller，VM 只转发）----
 
     fun onAllFilesPermissionState(granted: Boolean) = extensionController.onPermissionState(granted)
 

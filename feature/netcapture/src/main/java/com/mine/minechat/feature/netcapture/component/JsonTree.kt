@@ -49,25 +49,16 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-// ── JSON 树单文件私有常量/尺寸（§7.7 文件顶部集中）──
-/** 字符串全文弹层内边距。 */
+// ── JSON 树单文件私有常量/尺寸 ──
+// 字符串全文弹层内边距
 private val JsonFullTextPadding = 16.dp
-/** 全文弹层最多铺多少字符（超长值分段显示，防「整串进一个 Text」）。 */
+// 全文弹层最多铺多少字符（超长值分段显示，防整串进一个 Text）
 private const val JsonFullTextChunkChars = 8_000
-/** 预取提前量：末尾装载行进入「视口下方一屏」内即自动装下一批。 */
+// 预取提前量：末尾装载行进入「视口下方一屏」内即自动装下一批
 private const val JsonPrefetchScreens = 1.5f
 
-/**
- * JSON 折叠树：递归 Composable 渲染（箭头展开收起 + depth 缩进 + 类型着色），零第三方依赖。
- * 四处工程化改造：
- * - 箭头复用 AppIcons.Chevron_Right rotate(90°)（§7.6 不新增图标，与抽屉助手切换器同款手法）；
- * - 语法色走主题色槽 / extendColors 语义档（见 JsonLeafNodes.kt），明暗主题自动切换；
- * - 容器子项**分页装载**（[JsonPaging]，口径照抄消息分页：50 项 / 10 万字符取先到、末行一屏内预取）；
- * - 收起的子树不参与组合（AnimatedVisibility），配合 initialExpandLevel 控制首帧组合成本。
- *
- * [stateKey] = 本篇内容的身份（调用方传 body 的指纹）：换一条请求体时批游标与展开态随之重置，
- * 不会把上一条的「已装 5 页」带到下一条上。
- */
+// JSON 折叠树：递归 Composable 渲染（箭头展开收起 + 缩进 + 类型着色），容器子项分页装载
+// stateKey = 本篇内容的身份：换一条请求体时批游标与展开态随之重置
 @Composable
 internal fun JsonTree(
     json: JsonElement,
@@ -75,7 +66,7 @@ internal fun JsonTree(
     initialExpandLevel: Int = 1,
     stateKey: String = "",
 ) {
-    // 非 null = 弹某条字符串值的全文弹层（聊天请求体的消息文本可达数千字，树上一行放不下）
+    // 非 null = 弹某条字符串值的全文弹层（长文本树上一行放不下）
     var fullText by remember { mutableStateOf<String?>(null) }
 
     key(stateKey) {
@@ -94,7 +85,7 @@ internal fun JsonTree(
     fullText?.let { content ->
         ModalBottomSheet(
             onDismissRequest = { fullText = null },
-            // 与详情弹层同款两档状态：Hidden/Expanded（alpha28 ≙ skipPartiallyExpanded=true）
+            // 与详情弹层同款两档状态：Hidden/Expanded
             sheetState = rememberBottomSheetState(
                 initialValue = SheetValue.Hidden,
                 enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
@@ -106,7 +97,7 @@ internal fun JsonTree(
                     .verticalScroll(rememberScrollState())
                     .padding(JsonFullTextPadding),
             ) {
-                // 分段铺：超长值按 JsonFullTextChunkChars 切块（每块一个 Text），避免整串一次排版
+                // 分段铺：超长值按 JsonFullTextChunkChars 切块，避免整串一次排版
                 for (start in content.indices step JsonFullTextChunkChars) {
                     val end = minOf(content.length, start + JsonFullTextChunkChars)
                     Text(
@@ -120,7 +111,7 @@ internal fun JsonTree(
     }
 }
 
-/** 递归分发：容器节点把子项摊平成 (key/索引 → 元素) 序列共用一个渲染，叶子节点直接渲染。 */
+// 递归分发：容器节点摊平子项共用一个渲染，叶子节点直接渲染
 @Composable
 private fun JsonNode(
     element: JsonElement,
@@ -144,10 +135,7 @@ private fun JsonNode(
     }
 }
 
-/**
- * 容器节点（对象/数组通用）：箭头 + key + 开括号一行（收起时显示 `{ ... } (N)` 计数摘要），
- * 展开时按页装载子项 + 缩进对齐的闭括号行。
- */
+// 容器节点（对象/数组通用）：箭头 + key + 开括号一行（收起显示计数摘要），展开时按页装载子项
 @Composable
 private fun JsonContainerNode(
     children: List<Pair<String, JsonElement>>,
@@ -159,9 +147,9 @@ private fun JsonContainerNode(
     initialExpandLevel: Int,
     onStringClick: (String) -> Unit,
 ) {
-    // 前 initialExpandLevel 层默认展开、更深层默认收起；saveable 跨配置变化保留手动开合
+    // 前 initialExpandLevel 层默认展开、更深层默认收起；saveable 保留手动开合
     var expanded by rememberSaveable { mutableStateOf(depth < initialExpandLevel) }
-    // 批游标：本容器已装几页（按 path 隔离——展开 tools 不得搅乱 messages 的游标）
+    // 批游标：本容器已装几页（按 path 隔离）
     var pages by rememberSaveable(path) { mutableIntStateOf(1) }
     val indent = NetcaptureDimens.jsonDepthIndent * depth
 
@@ -209,14 +197,11 @@ private fun JsonContainerNode(
     }
 }
 
-/**
- * 「还有 N 项」装载行：点击 = 手动装下一批；出现在视口下方一屏以内 = 自动装（预取，只追加不重建）。
- * 预取阈值取」一屏半「而不是」入屏「——让装载发生在用户真看到装载行之前，翻下去不空档。
- */
+// 「还有 N 项」装载行：点击手动装下一批；进入视口下方一屏内自动预取（只追加不重建）
 @Composable
 private fun LoadMoreRow(remaining: Int, indent: Dp, onLoad: () -> Unit) {
     val viewHeight = LocalView.current.height
-    // remaining 变化 = 已装新一批 ⇒ 重置预取闸（否则装完第一批后永久不再自动预取）
+    // remaining 变化 = 已装新一批 ⇒ 重置预取闸
     var prefetched by remember(remaining) { mutableStateOf(false) }
     Row(
         modifier = Modifier

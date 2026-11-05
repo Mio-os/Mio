@@ -27,11 +27,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/**
- * 沉淀历史弹窗（M3 后演进·用户拍板，全局/助手两页共用）：这个域、这条沉淀路的历史与状态。
- * 状态行（四态文案一处收口）+ run 历史列表（时间 / 成败 / 变更数 / 耗时）+ 清空历史；
- * body 状态区撤出页面后，这里是状态唯一出口。
- */
+// 沉淀历史弹窗（全局/助手页共用）：状态行 + run 历史列表 + 清空历史。
 @Composable
 internal fun MemoryHistoryDialog(
     status: MemoryConsolidationStatus,
@@ -129,7 +125,7 @@ private val dateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm")
 private fun Long.toDateTimeString(): String =
     Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()).toLocalDateTime().format(dateTimeFormatter)
 
-/** 耗时：<1s 显「&lt;1 秒」，≥1 分钟显分秒。 */
+// 耗时格式化：<1s 显「<1 秒」，≥1 分钟显分秒。
 private fun Long.formatDuration(): String {
     val seconds = this / 1000.0
     return when {
@@ -139,7 +135,7 @@ private fun Long.formatDuration(): String {
     }
 }
 
-/** token 紧凑显示（≥1k 显一位小数 k，对齐统计栏 compactNumber 观感）。 */
+// token 紧凑显示（≥1k 显一位小数 k）。
 private fun Int.formatTokens(): String =
     if (this >= 1000) "${(this / 100.0).toLong() / 10.0}k" else toString()
 

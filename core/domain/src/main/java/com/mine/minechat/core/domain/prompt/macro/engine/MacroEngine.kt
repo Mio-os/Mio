@@ -1,26 +1,9 @@
 package com.mine.minechat.core.domain.prompt.macro.engine
 
-/**
- * 宏引擎门面 —— ST `MacroEngine.js` 移植（方案 §10.3）。
- *
- * 结构差异（均记录于方案）：
- * - ST 为全局单例 + 可增删的前后处理器列表；MineChat 为**实例类**（持注入的 [MacroRegistry]，
- *   测试隔离 + 阶段 6 门面装配），核心处理器固化为私有管线（add/removeProcessor API 无消费者，
- *   不移植 —— 禁冗余）；
- * - `Object.freeze({...env})` 浅拷贝冻结不移植（Kotlin val 不可变即等价）；
- * - normalizeMacroResult 的 Date→toISOString 与 JSON.stringify try/catch 分支不移植：本引擎
- *   handler 值域 String|Double|Boolean|List|Map|null（时间宏直接返回格式化字符串，
- *   jsonStringify 对该值域无环不抛）；
- * - resolveMacro 的 number/boolean 动态宏 warning 分支在 sealed 值域下不可达，不移植。
- */
+// 宏引擎门面：ST MacroEngine.js 移植；实例类持注入的 MacroRegistry，前后处理器固化为私有管线。
 class MacroEngine(val registry: MacroRegistry) {
 
-    /**
-     * ST evaluate：空输入 → ''；前处理 → 解析（lexing/parsing 错误各记一条 SyntaxWarning 后继续）→
-     * document 无效 → GeneralError + 返回**原始 input**（非 preProcessed）→ 派发求值（任何异常 →
-     * GeneralError + 返回 input）→ 后处理。
-     * [contextOffset] = 顶层原文基准偏移（handler resolve() 嵌套求值时传递，{{pick}} 全局播种用）。
-     */
+    // ST evaluate：前处理 → 解析 → 派发求值 → 后处理；解析/求值失败记日志并返回原始 input。
     fun evaluate(input: String, env: MacroEnv, contextOffset: Int = 0, log: MacroLog = SilentMacroLog): String {
         if (input.isEmpty()) return ""
         val preProcessed = runPreProcessors(input)
@@ -45,13 +28,7 @@ class MacroEngine(val registry: MacroRegistry) {
         return runPostProcessors(evaluated)
     }
 
-    /**
-     * ST #resolveMacro：raw = `{{rawInner}}`（嵌套已求值的内文回装）；空名 → raw；
-     * 动态宏（lowercase 查 [MacroEnv.dynamicMacros]）→ 临时 defOverride（三形态见 [DynamicMacroValue]，
-     * options.handler 缺失 → 'not defined correctly' warning，构建失败 → invalid options warning）；
-     * 非动态且未注册 → raw（原文保留）；执行成功 → postProcess（其抛错 → InternalError + 用原结果）；
-     * [MacroRuntimeError] → RuntimeWarning(message) + raw；其他异常 → InternalError + raw。
-     */
+    // ST resolveMacro：解析单个宏调用；动态宏优先构建临时定义，未注册宏保留原文。
     internal fun resolveMacro(call: MacroInvocation, log: MacroLog): String {
         val name = call.name
         val env = call.env
@@ -104,7 +81,7 @@ class MacroEngine(val registry: MacroRegistry) {
         }
     }
 
-    /** ST 核心前处理器（p10 legacy-time-syntax → p20 legacy-markers，固定优先级序；env 入参核心件不消费）。 */
+    // ST 核心前处理器（legacy-time-syntax → legacy-markers，固定优先级序）。
     private fun runPreProcessors(text: String): String {
         var result = LEGACY_TIME_REGEX.replace(text) { match -> "{{time::${match.groupValues[1]}}}" }
         result = USER_MARKER_REGEX.replace(result, "{{user}}")
@@ -115,7 +92,7 @@ class MacroEngine(val registry: MacroRegistry) {
         return result
     }
 
-    /** ST 核心后处理器（p10 unescape-braces → p20 legacy-trim → p30 cleanup-else-marker）。 */
+    // ST 核心后处理器（unescape-braces → legacy-trim → cleanup-else-marker）。
     private fun runPostProcessors(text: String): String {
         var result = ESCAPED_BRACE_REGEX.replace(text, "$1")
         result = removeLegacyTrim(result)
@@ -123,7 +100,7 @@ class MacroEngine(val registry: MacroRegistry) {
     }
 
     companion object {
-        /** ST core-macros.js ELSE_MARKER：U+0000 + U+001F + "ELSE" + U+001F + U+0000（控制字符哨兵，正常文本不出现）。 */
+        // ST core-macros.js ELSE_MARKER：控制字符哨兵（正常文本不出现）。
         internal val ELSE_MARKER: String = "" + 0.toChar() + 31.toChar() + "ELSE" + 31.toChar() + 0.toChar()
 
         private val LEGACY_TIME_REGEX = Regex("\\{\\{time_(UTC[+-]\\d+)\\}\\}", RegexOption.IGNORE_CASE)
@@ -134,18 +111,11 @@ class MacroEngine(val registry: MacroRegistry) {
         private val CHARIFNOTGROUP_MARKER_REGEX = Regex("<CHARIFNOTGROUP>", RegexOption.IGNORE_CASE)
         private val ESCAPED_BRACE_REGEX = Regex("\\\\([{}])")
 
-        /** legacy-trim 的 `{{trim}}` 针（大小写不敏感查找用，对照 ST 正则 `i` 旗）。 */
+        // legacy-trim 的 `{{trim}}` 针（大小写不敏感查找用）。
         private const val TRIM_NEEDLE = "{{trim}}"
 
-        /**
-         * ST POST legacy-trim 正则（`(?:\r?\n)*{{trim}}(?:\r?\n)*`，gi 旗）的**手写迭代等价**
-         * （SOE 移植修复）：java.util.regex 对量词组 `(?:\r?\n)*` 每消费一行递归加深一层栈帧
-         * ——数千连续换行（模型退化输出的现实形态）即溢默认栈，且贪婪组先行吞游程、
-         * **无需 `{{trim}}` 在案**也会触发；V8/Irregexp 对同型编译为迭代，ST 原版无此问题。
-         * 语义与 Matcher.replace 逐字节一致：从左到右不重叠；命中大小写不敏感 `{{trim}}` 后向
-         * 两侧吞紧邻的**完整换行游程**（`\n` 或 `\r\n`；后不跟 `\n` 的裸 `\r` 不属游程）；
-         * 游程扩展以下一个匹配起点（上次匹配结束位）为左界。
-         */
+        // ST legacy-trim 正则的手写迭代等价（java.util.regex 量词组递归爆栈，SOE 移植修复）。
+        // 语义与 Matcher.replace 一致：命中 {{trim}} 后吞两侧紧邻的完整换行游程。
         private fun removeLegacyTrim(text: String): String {
             if (!text.contains(TRIM_NEEDLE, ignoreCase = true)) return text
             val sb = StringBuilder(text.length)
@@ -177,19 +147,14 @@ class MacroEngine(val registry: MacroRegistry) {
             return sb.toString()
         }
 
-        /** ST normalizeMacroResult（裁剪分支见文件头）：null→''；List/Map→JSON.stringify；其余 String(value)。 */
+        // ST normalizeMacroResult：null→''；List/Map→JSON；其余 String(value)。
         internal fun normalizeMacroResult(value: Any?): String = when {
             value == null -> ""
             value is List<*> || value is Map<*, *> -> MacroCoercion.jsonStringify(value)
             else -> MacroCoercion.jsStringOf(value)
         }
 
-        /**
-         * ST trimScopedContent：空 → ''；!trimIndent → 纯 trim；否则**先** split('\n')，
-         * 取首个非空行（jsTrim ≠ ''）的 `[ \t]*` 前导长为基准缩进，0 → 纯 trim；
-         * 逐行缩进 ≥ 基准 → substring(基准)，不足 → jsTrimStart；join('\n') 后 jsTrim。
-         * 一律 [MacroCoercion.jsTrim]/jsTrimStart（JS trim 含 NBSP/BOM，Kotlin 默认不含）。
-         */
+        // ST trimScopedContent：按首个非空行的前导缩进为基准去缩进，再整体 trim。
         internal fun trimScopedContent(content: String, trimIndent: Boolean = true): String {
             if (content.isEmpty()) return ""
             if (!trimIndent) return MacroCoercion.jsTrim(content)

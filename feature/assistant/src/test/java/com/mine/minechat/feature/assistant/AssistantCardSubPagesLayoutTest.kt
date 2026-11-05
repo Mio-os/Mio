@@ -15,12 +15,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * 角色卡三张子页 **Compose 布局冒烟**（Robolectric / JVM）。
- *
- * 三个函数各套一层 `SettingsPage`（整页单滚动），主体都是 `CardField` 组；
- * 一个文件里三处骨架调用 ⇒ 三条用例各自钉住，避免只修一支。
- */
+// 角色卡三张子页 Compose 布局冒烟（Robolectric / JVM）：三条用例各钉一张子页。
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -35,7 +30,7 @@ class AssistantCardSubPagesLayoutTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    /** 扩展字段：昵称（单行）+ 群聊开场白（多行）。 */
+    // 扩展字段：昵称（单行）+ 群聊开场白（多行）。
     @Test
     fun `角色卡扩展字段子页能完成布局`() {
         val viewModel = loadedEditViewModel(layoutAssistant())
@@ -47,7 +42,7 @@ class AssistantCardSubPagesLayoutTest {
         compose.waitForIdle()
     }
 
-    /** 系统指令：Main Prompt 覆盖 + 后置指令（两处多行框）。 */
+    // 系统指令：Main Prompt 覆盖 + 后置指令（两处多行框）。
     @Test
     fun `角色卡系统指令子页能完成布局`() {
         val viewModel = loadedEditViewModel(layoutAssistant())
@@ -59,7 +54,7 @@ class AssistantCardSubPagesLayoutTest {
         compose.waitForIdle()
     }
 
-    /** 附加信息：版本 / 作者 / 来源 / 备注 / 标签（五个字段组）。 */
+    // 附加信息：版本 / 作者 / 来源 / 备注 / 标签（五个字段组）。
     @Test
     fun `角色卡附加信息子页能完成布局`() {
         val viewModel = loadedEditViewModel(layoutAssistant())

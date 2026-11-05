@@ -14,11 +14,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-/**
- * 助手详情中枢：只负责「确保助手 id 存在」并把实时 assistant 镜像到头部。
- * 新建（id=null）进入时立即落库一条空助手，保证三个子页必有可编辑的 id；
- * 字段编辑都在子页各自用 [AssistantEditViewModel] 即时 upsert，本页不开编辑态。
- */
+// 助手详情中枢 VM：确保助手 id 存在并镜像实时 assistant；编辑都在子页各自即时 upsert。
 class AssistantDetailViewModel(
     private val assistantRepo: AssistantRepository,
     private val modelRepo: ModelRepository,
@@ -36,7 +32,7 @@ class AssistantDetailViewModel(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AssistantDetailUiState())
 
-    /** 载入助手；[assistantId] 为空则新建（落库默认名助手），保证后续子页必有 id。 */
+    // 载入助手；id 为空则新建落库，保证后续子页必有 id。
     fun load(assistantId: String?) {
         if (_id.value != null) return
         viewModelScope.launch {

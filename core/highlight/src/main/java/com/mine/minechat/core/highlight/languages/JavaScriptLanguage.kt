@@ -5,15 +5,8 @@ import com.mine.minechat.core.highlight.core.scoped
 import com.mine.minechat.core.highlight.core.sub
 import com.mine.minechat.core.highlight.core.syntax
 
-/**
- * JavaScript 词法（规则顺序 = 优先级，自上而下）：
- * 普通串 → 模板串（`${…}` 插值走内部语法 [JS_TEMPLATE]）→ 注释（块 → 行）→ 数字
- * → 字面量 → 关键字 → 内建 → 箭头函数名（`= … =>` 左侧的名字）→ 属性访问
- * （`.` 后面的标识符）→ 类型（大写开头）→ 函数调用名（后跟 `(`）→ 多字符操作符。
- *
- * 已知退化（轻量定位下的**有意取舍**，不修）：正则字面量 `/…/` 不着色——它和除法
- * 运算无法在不解析语法树的前提下区分，误判整段除法的代价高于漏判一段正则。
- */
+// JavaScript 词法：字符串（模板串插值走内部语法）→ 注释 → 数字/字面量 → 关键字 → 内建
+// → 函数名/属性/类型/操作符，规则顺序即优先级。有意取舍：正则字面量不着色。
 internal val JAVASCRIPT: Syntax = syntax("javascript", setOf("js", "jsx", "mjs", "cjs")) {
     rule("""["](?:[^"\\\n]|\\.)*["]""", "string")
     rule("""['](?:[^'\\\n]|\\.)[']""", "string")
@@ -43,10 +36,7 @@ internal val JAVASCRIPT: Syntax = syntax("javascript", setOf("js", "jsx", "mjs",
     rule("""(?:===|!==|=>|==|!=|<=|>=|&&|\|\||\?\?|\?\?=|\?\.|\.\.\.)""", "operator")
 }
 
-/**
- * JS 模板串内文（内部语法，不对外注册）：只认 `${…}` 插值段（发 subst），
- * 其余由引擎按调用方给的兜底 scope（string）着色。
- */
+// JS 模板串内文（内部语法，不对外注册）：只认 ${…} 插值段发 subst，其余按兜底 scope（string）着色。
 internal val JS_TEMPLATE: Syntax = syntax("js-template") {
     rule("""\$\{[^}\n]*\}""", "subst")
 }

@@ -5,10 +5,7 @@ import com.mine.minechat.core.domain.tool.McpToolRegistry
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.domain.tool.ToolCatalog
 
-/**
- * 工具目录实现：本地工具（静态）+ MCP 工具（经 [McpToolRegistry] 按需发现后并入）。
- * 聊天侧先 [ToolCatalog.refreshMCP] 发现目标 server，再 [ToolCatalog.all]/[ToolCatalog.findByName] 读注册表缓存。
- */
+// 工具目录实现：本地工具（静态）+ MCP 工具（经 McpToolRegistry 按需发现后并入）。
 class ToolCatalogImpl(
     private val localTools: List<Tool>,
     private val registry: McpToolRegistry,

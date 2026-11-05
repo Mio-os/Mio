@@ -15,10 +15,7 @@ import kotlinx.serialization.json.Json
 // name 决定落地文件：<filesDir>/datastore/tool_descriptions.preferences_pb
 private val Context.toolDescriptionDataStore: DataStore<Preferences> by preferencesDataStore(name = "tool_descriptions")
 
-/**
- * 本地工具描述覆盖的 DataStore 底层读写（工具名 → 覆盖描述，JSON 落盘）。
- * 不直接暴露给 app，只经 ToolDescriptionRepositoryImpl 调用。
- */
+// 本地工具描述覆盖的 DataStore 读写（工具名 → 覆盖描述，JSON 落盘），供 ToolDescriptionRepositoryImpl 调用
 class ToolDescriptionDataStore(private val context: Context) {
 
     private val keyOverrides = stringPreferencesKey("overrides")

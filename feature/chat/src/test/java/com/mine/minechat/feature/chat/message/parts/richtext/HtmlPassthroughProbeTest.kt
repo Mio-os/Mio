@@ -10,12 +10,7 @@ import org.jsoup.nodes.TextNode
 import org.junit.jupiter.api.Test
 import java.io.File
 
-/**
- * 探针：vendored markdown 引擎（org.intellij.markdown 0.7.4 系）对「原文里的原生 HTML 标签」透传现状——
- * 行内 HTML（段落中夹 <font>/<span>）、块级 HTML（<div>/<details> 独立成块）、混合场景各是什么样。
- * 结论写进 build/html-probe.txt 供人读，不做断言（探针定性用，定性后由正式用例接管）。
- * flavour 参数与 MarkdownMath.parseMarkdown 保持一致（makeHttpsAutoLinks + useSafeLinks）。
- */
+// 探针：vendored markdown 引擎对原文里原生 HTML 标签的透传现状，结论写进 build/html-probe.txt，不做断言。
 class HtmlPassthroughProbeTest {
 
     private val flavour = GFMFlavourDescriptor(makeHttpsAutoLinks = true, useSafeLinks = true)
@@ -49,7 +44,7 @@ class HtmlPassthroughProbeTest {
         println(report)
     }
 
-    /** 用户实测片段全文探针：原文 → 生产同构解析 → jsoup DOM 树（标签+关键属性+文本预览），定性排查「颜色没生效」。 */
+    // 用户实测片段探针：原文 → 生产同构解析 → jsoup DOM 树，写盘供定性排查
     @Test
     fun probeUserFragment() {
         val fragment = """

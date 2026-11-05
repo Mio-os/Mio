@@ -14,11 +14,7 @@ import java.nio.file.Files
 import java.util.zip.GZIPOutputStream
 import kotlin.math.abs
 
-/**
- * [TarGzExtractor] 14 例（M2-D7 六面全覆盖 + 红队四面）：
- * 基本物化 / GNU L 长名 / PAX path / `..` 逃逸 / 绝对路径 / 校验和 /
- * symlink 逃逸 / symlink 相对 / symlink 绝对重锚四面 / hardlink / 协作取消。
- */
+// TarGzExtractor 测试：物化 / 长名 / 逃逸与校验和拒绝 / symlink 四面 / hardlink / 协作取消。
 class TarGzExtractorTest {
 
     @TempDir
@@ -119,7 +115,7 @@ class TarGzExtractorTest {
     @Test
     fun `绝对目标树内 symlink 相对化落地且穿链可读`() {
         assumeTrue(symlinkSupported(), "宿主文件系统不支持 symlink（Windows 需开发者模式），跳过")
-        // 真 Alpine 镜像形态（306/335 条绝对形）：bin/sh -> /bin/busybox
+        // 真 Alpine 镜像形态：bin/sh -> /bin/busybox
         val bytes = TarTestUtil.buildTarGz(
             TarTestUtil.dir("bin/"),
             TarTestUtil.file("bin/busybox", "bb"),
@@ -139,6 +135,7 @@ class TarGzExtractorTest {
     fun `绝对目标跨目录 symlink 相对化带上跳段`() {
         assumeTrue(symlinkSupported(), "宿主文件系统不支持 symlink（Windows 需开发者模式），跳过")
         // usr/bin/xargs -> /bin/busybox ⇒ 链文本 ../../bin/busybox
+
         val bytes = TarTestUtil.buildTarGz(
             TarTestUtil.dir("bin/"),
             TarTestUtil.file("bin/busybox", "bb"),
@@ -156,7 +153,7 @@ class TarGzExtractorTest {
     @Test
     fun `绝对目标 proc 类条目落为悬空相对链不炸全包`() {
         assumeTrue(symlinkSupported(), "宿主文件系统不支持 symlink（Windows 需开发者模式），跳过")
-        // /dev/stdout -> /proc/self/fd/1：chroot 内语义正确（proot bind /proc 后即活），宿主侧悬空无害
+        // /dev/stdout -> /proc/self/fd/1：chroot 内语义正确，宿主侧悬空无害
         val bytes = TarTestUtil.buildTarGz(
             TarTestUtil.symlink("dev/stdout", "/proc/self/fd/1"),
             TarTestUtil.file("ok.txt", "1"),

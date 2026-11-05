@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 
-/** 编码器 + 记录器 5 例：编码稳定 / 事件序列 / 大结果不内联 / 空实现零副作用。 */
+// 编码器 + 记录器测试：编码稳定 / 事件序列 / 大结果不内联 / 空实现零副作用
 class RecorderTest {
 
     @TempDir

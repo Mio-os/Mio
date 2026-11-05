@@ -15,19 +15,8 @@ import com.mine.minechat.core.model.UserProfile
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
-/**
- * 布局冒烟测试专用夹具：**[SettingsRepository] 空实现 + [SettingsViewModel] 构造器**。
- *
- * ## 为什么需要
- *
- * 本模块十个页面的主体（`XxxScreenContent`）都是 `private`，测试只能走公开的
- * `XxxScreen(...)`；而这些 Screen 的 `viewModel` 参数默认值是 `koinViewModel()`，
- * 纯 JVM/Compose 测试里没有 Koin 容器。显式传入一个「四条设置流 + 写入口全 no-op」
- * 的仓库，页面即可拿到全默认 / 全空的 UiState 完成测量。
- *
- * 冒烟测试**只 setContent + waitForIdle，不点任何东西** ⇒ 所有 suspend 写入口永不触达，
- * 因此这里不记账、不模拟落库回流。
- */
+// 布局冒烟测试专用夹具：SettingsRepository 空实现（四条设置流 + 写入口全 no-op）+ SettingsViewModel 构造器
+// 纯 JVM 测试无 Koin 容器，显式传入本仓库让 Screen 拿到全默认 UiState 完成测量
 internal class SettingsLayoutRepo(
     theme: ThemeSettings = ThemeSettings(),
     effect: EffectSettings = EffectSettings(),
@@ -89,7 +78,7 @@ internal class SettingsLayoutRepo(
     override suspend fun setCrashAutoLogEnabled(enabled: Boolean) = Unit
 }
 
-/** 造一个只喂默认/指定设置流的 [SettingsViewModel]，供各页 Screen 的 `viewModel` 参数显式传入。 */
+// 造一个只喂默认/指定设置流的 SettingsViewModel，供各页 Screen 显式传入
 internal fun settingsLayoutViewModel(
     theme: ThemeSettings = ThemeSettings(),
     effect: EffectSettings = EffectSettings(),

@@ -19,16 +19,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
-/**
- * 单选候选项行：
- * 行首统一 [EntityIcon] + 名称（可选副标题）+ 行尾 [RadioButton] 单选圆圈
- * （选中 = 圆圈中心标记，非对勾）。整行可点，[onClick] 的提交语义由调用方
- * 自定义——点行暂选后「确定」提交（Tavern 绑定）或点选即生效（本地工具绑定）皆适用。
- *
- * [subtitle] 非空时名称下方补一行灰字（如协议名后面的端点说明）——用于「两个选项名字很像、
- * 必须解释差异」的场合（OpenAI chat completions vs OpenAI response）。
- * [icon] 可选图标配置；不传 = 名称首字 + SurfaceBright 头像底（保持原 AvatarCircle 观感）。
- */
+// 单选候选项行：行首 EntityIcon + 名称（可选副标题）+ 行尾 RadioButton，整行可点；
+// onClick 提交语义由调用方自定义（暂选后确定 / 点选即生效皆适用）
 @Composable
 fun EntityOptionRow(
     name: String,
@@ -36,7 +28,7 @@ fun EntityOptionRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
-    /** 可选图标配置；不传 = 名称首字 + SurfaceBright 头像底。 */
+    // 可选图标配置；不传 = 名称首字 + SurfaceBright 头像底
     icon: EntityIconSpec? = null,
 ) {
     Row(

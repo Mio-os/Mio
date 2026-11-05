@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 
-/** P3·T3.1：循环侧两道闸（pre-step / request）与默认放行。 */
+// 循环侧两道闸（pre-step / request）与默认放行单测。
 class AgentLoopHookTest {
 
     private class Ports : AgentPorts<String> {

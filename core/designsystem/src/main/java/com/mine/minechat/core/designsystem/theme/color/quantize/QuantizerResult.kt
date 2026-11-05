@@ -15,5 +15,5 @@
  */
 package com.mine.minechat.core.designsystem.theme.color.quantize
 
-/** Represents result of a quantizer run */
+// 量化结果：颜色→出现次数
 data class QuantizerResult(val colorToCount: Map<Int, Int>)

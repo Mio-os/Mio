@@ -10,7 +10,7 @@ import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.knowledge.R
 
-/** 新建知识库弹窗：仅名称输入（对齐提供商新建弹窗，配置进详情页再改）。 */
+// 新建知识库弹窗：仅名称输入，配置留到详情页再改
 @Composable
 internal fun KnowledgeCreateDialog(
     name: String,
@@ -23,7 +23,7 @@ internal fun KnowledgeCreateDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.knowledge_create_title)) },
         text = {
-            // 名称：公共 EditorTextField（label 浮起，全 App 编辑器同款皮肤）
+            // 名称输入用公共 EditorTextField
             EditorTextField(
                 label = stringResource(R.string.knowledge_name_label),
                 value = name,

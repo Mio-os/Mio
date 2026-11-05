@@ -8,12 +8,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * 调试偏好页 **Compose 布局冒烟**（Robolectric / JVM）。
- *
- * 只 `setContent` + `waitForIdle`：不点、不测外观——判断的是「这棵树能不能被测量」，
- * 抓 `SettingsPage`（自带滚动）里再套滚动导致的无界高度崩溃。
- */
+// 调试偏好页 Compose 布局冒烟（Robolectric）：抓 SettingsPage 内再套滚动的无界高度崩溃
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class PreferenceDebugScreenLayoutTest {
@@ -21,7 +16,7 @@ class PreferenceDebugScreenLayoutTest {
     @get:Rule
     val compose = createComposeRule()
 
-    /** 单分区单开关，恒有内容、无空态分支。 */
+    // 单分区单开关，恒有内容、无空态分支
     @Test
     fun `调试偏好页能完成布局`() {
         compose.setContent {

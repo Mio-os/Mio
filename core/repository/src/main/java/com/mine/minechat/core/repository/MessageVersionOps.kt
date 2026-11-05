@@ -10,16 +10,8 @@ import com.mine.minechat.core.model.GenerationStats
 import com.mine.minechat.core.model.TokenUsage
 import java.util.UUID
 
-/**
- * 「同轮追加新版本」事务体（[MessageRepositoryImpl.regenerate] / [MessageRepositoryImpl.editMessage]
- * 的实现；2026-11-03 拆出守 300 硬门，同 [MessageSummaryOps] 先例）。
- *
- *  - 重生成 = 同组 version_index max+1、继承原行 parent、清场后置选中；
- *  - 编辑 = 同骨架开新分支：role/modelId 继承原行、id 换新——原版本行及其子树原封不动（切回可见），
- *    新版本不挂任何孩子（下游自新版本重新生长）；
- *  - ⚠ **version_index 必须在事务内取 max+1**：事务外计算在并发重生成/编辑下会读到同一份组员、
- *    双双撞号（2026-11-03 修复；护栏 = MessageWriteGuardTest「连续两次重生成各得新版本号」）。
- */
+// 「同轮追加新版本」事务体：重生成 = 同组 max+1、继承 parent、清场置选中；
+// 编辑 = 同骨架开新分支（原版本行及子树原封不动）；version_index 必须在事务内取 max+1（防并发撞号）
 internal class MessageVersionOps(
     private val messageDao: MessageDao,
     private val messagePartDao: MessagePartDao,

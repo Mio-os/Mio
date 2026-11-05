@@ -13,15 +13,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
-/**
- * 空心环滑块滑条（连续滑条唯一标准：知识库 topK/阈值 + 助手背景不透明度共用）：
- * M3 Slider 只保留拖动 / 吸附 / 无障碍语义，视觉全部交给 [HollowSliderTrack] 自绘
- * （轨道条 + 环脚印圆缺口 + 空心环，缺口 = 环外圆、填充贴环外弧，全项目滑条同一套几何）。
- * 滑块槽用 2×环宽的**隐形占位**撑出：M3 靠滑块宽算轨道槽与触摸映射，占位撑出的槽宽
- * 恰好让环心行程 = 槽整宽（自绘环因此与手指一一对应，且轨道视觉宽度 = 滑条宽 − 环外径）。
- * 1.5.0-alpha28 的 thumb/track 插槽只挂在 SliderState 重载上（且必须成对传），本组件统一封装插槽，
- * 调用方只管传 rememberSliderState 的 state，无需关心 alpha 版插槽细节。
- */
+// 空心环滑块滑条（连续滑条唯一标准）：M3 Slider 只留拖动/吸附/无障碍语义，视觉全交 HollowSliderTrack 自绘；
+// 滑块槽用 2×环宽隐形占位撑出（环心行程 = 槽整宽），调用方只传 state
 @Composable
 fun HollowThumbSlider(
     state: SliderState,
@@ -31,11 +24,7 @@ fun HollowThumbSlider(
 ) {
     Slider(
         state = state,
-        // ⚠ M3 1.5 的 state 重载：只要传了 onValueChange，**内部就不再写 state.value**
-        // （Slider.kt `dispatchRawDeltaInternal`：onValueChange != null ⇒ 认为调用方会写，自己不动）
-        // ⇒ 组件这一层负责写回（环跟着手指走），调用方只把值拿去落库。
-        // 事故：三个滑条（思考档位 / 知识库 topK·阈值 / 助手背景不透明度）都只顾落库不回写，
-        // 拖动时环原地不动——档位那条要等库往返所以表现为「完全无法左右滑动」。
+        // state 重载下传了 onValueChange 内部就不再写 state.value，组件这层负责写回（环跟着手指走）
         onValueChange = { raw ->
             state.value = raw
             onValueChange(raw)

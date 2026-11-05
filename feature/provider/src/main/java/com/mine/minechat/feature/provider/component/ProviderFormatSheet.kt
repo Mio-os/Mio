@@ -21,16 +21,7 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.feature.provider.R
 
-/**
- * 新建第一步：**底部 API 格式选择弹层**（用户令 2026-10-31）。
- *
- * 四档：OpenAI chat completions / OpenAI response / 谷歌 Gemini / Anthropic Claude。
- * 两个 OpenAI 名字只差一个词，**必须带副标题显接口路径**，否则用户只能瞎点。
- *
- * 形态对齐语音页的协议弹层与公共实体弹层：标题 + 分割线 + 单选行；
- * 点行即选、选完由调用方转入名称弹窗。格式**创建即定型**（换格式 = 删除重建），
- * 页面不再额外提示这一句。
- */
+// 新建第一步：底部 API 格式选择弹层（四档，点行即选）。
 @Composable
 internal fun ProviderFormatSheet(
     selected: ProviderType,
@@ -72,7 +63,7 @@ internal fun ProviderFormatSheet(
     }
 }
 
-/** 格式行的品牌图标名（与 Provider 图标同一套 assets/BrandIconResolver）。 */
+// 格式行的品牌图标名。
 internal fun providerFormatIconName(type: ProviderType): String = when (type) {
     ProviderType.OpenAI -> "openai"
     ProviderType.OpenAIResponses -> "openai"
@@ -80,7 +71,7 @@ internal fun providerFormatIconName(type: ProviderType): String = when (type) {
     ProviderType.Claude -> "claude"
 }
 
-/** 每档的一行说明（端点 + 一句话定位），见 [ProviderFormatSheet] 注释。 */
+// 每档的一行说明（端点 + 定位）。
 internal fun providerFormatSubtitle(type: ProviderType): Int = when (type) {
     ProviderType.OpenAI -> R.string.provider_format_subtitle_openai
     ProviderType.OpenAIResponses -> R.string.provider_format_subtitle_responses

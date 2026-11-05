@@ -15,11 +15,7 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.ThemeColorMode
 import com.mine.minechat.feature.settings.R
 
-/**
- * 主题配置页点「新建」弹出的弹窗（与提供商「新建提供商」弹窗共用 SegmentedChoiceRow）：
- * 标题「新建主题」+ 三分段按钮 一色/两色/三色（无勾选、选中仅高亮，默认一色），
- * 点「确定」才带选中的 [ThemeColorMode] 进创建页（生成路径、种子圈个数、配色方案选项由模式决定）。
- */
+// 新建主题弹窗：一色/两色/三色三分段选择，确定后带 ThemeColorMode 进创建页
 @Composable
 internal fun ThemeCreateModeDialog(
     onSelect: (ThemeColorMode) -> Unit,

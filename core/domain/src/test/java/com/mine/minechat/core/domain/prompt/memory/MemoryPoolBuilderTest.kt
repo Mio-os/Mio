@@ -13,14 +13,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/**
- * 池装配契约：
- *  - 只收 `pinned = true` 的文件；
- *  - **只放 body**，不加标题、不加分隔标签；
- *  - 多文件用空行（`\n\n`）分隔；
- *  - 池内顺序 = `sortOrder` 升序（同值按 name 兜底）；
- *  - 空池 = 空串；六级各取各的（级间不串、栏间不串）。
- */
+// 池装配契约：只收 pinned=true 文件；只放 body（不加标题/分隔标签）；多文件空行分隔；
+// 池内顺序 = sortOrder 升序（同值按 name 兜底）；空池 = 空串；六级各取各的。
 class MemoryPoolBuilderTest {
 
     private val global = MemoryScope.global()
@@ -146,7 +140,7 @@ class MemoryPoolBuilderTest {
         assertEquals("- A\n\n- B", pools.global, "空正文不占位、不产生三重换行")
     }
 
-    /** 只真实现 getFiles（池装配唯一消费面）。 */
+    // 只真实现 getFiles（池装配唯一消费面）。
     private class FakeRepo(private val rows: List<Pair<MemoryScope, MemoryFile>>) : MemoryRepository {
         override fun filesFlow(scope: MemoryScope): Flow<List<MemoryFile>> = flowOf(getFilesSync(scope))
         override suspend fun getFiles(scope: MemoryScope): List<MemoryFile> = getFilesSync(scope)

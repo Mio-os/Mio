@@ -14,16 +14,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * 正则脚本列表页 **Compose 布局冒烟**（Robolectric / JVM）。
- *
- * 只 `setContent` + `waitForIdle`，抓布局期约束违反。**不点、不测外观**。
- *
- * 页面主体 `RegexScreenContent` 是 private，只能经公开的 [RegexScreen] 挂载——
- * 故直接 `new` 一个带空仓库 fake 的 VM 传入（不走 Koin）。
- * 本页 `contentScrollable = false`（内容区自持 LazyColumn），是最容易踩
- * 「双层滚动 / 无界高度」的一类形态，空/有数据两条都挂。
- */
+// 正则脚本列表页 Compose 布局冒烟（Robolectric）：只挂载抓约束违反，不点不测外观
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class RegexScreenLayoutTest {
@@ -66,19 +57,19 @@ class RegexScreenLayoutTest {
         compose.waitForIdle()
     }
 
-    /** 空态（全局库无脚本）：`contentScrollable = false` + `EmptyStateHint.fillMaxSize`。 */
+    // 空态（全局库无脚本）
     @Test
     fun `正则脚本列表页空态能完成布局`() {
         screen(emptyList())
     }
 
-    /** 有数据：`contentScrollable = false` 下的 `LazyColumn.fillMaxSize`（脚本卡 + 启停开关）。 */
+    // 有数据：LazyColumn 布局
     @Test
     fun `正则脚本列表页有数据能完成布局`() {
         screen(listOf(RegexScript(id = "r1", name = "去思维链", findRegex = "a")))
     }
 
-    /** 组详情入口（`groupId` 非空）：标题走组名分支，空态文案同组/全局档。 */
+    // 组详情入口：标题走组名分支
     @Test
     fun `正则脚本列表页组入口能完成布局`() {
         screen(emptyList(), groupId = "g1")

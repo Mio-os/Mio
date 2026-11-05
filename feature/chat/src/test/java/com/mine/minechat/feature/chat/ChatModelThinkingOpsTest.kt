@@ -6,10 +6,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
-/**
- * 聊天面板思考档位的写口口径：
- * 读当前模型（缺省回退协议默认）→ 改选中档 → 等于默认归一 null；模型自定义模板/档位表不得被冲掉。
- */
+// 聊天面板思考档位写口口径单测：改选中档、等于默认归一 null、自定义模板不被冲掉。
 class ChatModelThinkingOpsTest {
 
     @Test

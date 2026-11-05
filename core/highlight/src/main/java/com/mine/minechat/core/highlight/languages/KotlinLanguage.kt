@@ -5,13 +5,8 @@ import com.mine.minechat.core.highlight.core.scoped
 import com.mine.minechat.core.highlight.core.sub
 import com.mine.minechat.core.highlight.core.syntax
 
-/**
- * Kotlin 词法（规则顺序 = 优先级，自上而下）：
- * 注释（块 → 行）→ 三引号原始串 → 普通串（`$` 插值内文走内部语法 [KOTLIN_TEMPLATE]）
- * → 字符字面量 → 数字 → 字面量 → 类声明头（`class X` 拆成关键字 + title.class，必须排在
- * 普通关键字前，否则名字吃不到上下文）→ 关键字 → 注解 → 类型（大写开头标识符）
- * → 函数名（后跟 `(`）→ 多字符操作符。
- */
+// Kotlin 词法：注释 → 字符串（$ 插值内文走内部语法）→ 字符/数字/字面量 → 类声明头
+// → 关键字 → 注解 → 类型 → 函数名 → 多字符操作符，规则顺序即优先级。
 internal val KOTLIN: Syntax = syntax("kotlin", setOf("kt", "kts")) {
     rule("""/\*[\s\S]*?\*/""", "comment")
     rule("""//[^\n]*""", "comment")
@@ -37,10 +32,7 @@ internal val KOTLIN: Syntax = syntax("kotlin", setOf("kt", "kts")) {
     rule("""(?:===|!==|==|!=|<=|>=|->|\.\.|::|&&|\|\||\?:|\?\.)""", "operator")
 }
 
-/**
- * Kotlin 字符串模板内文（内部语法，不对外注册）：`${…}` 与 `$name` 发 variable；
- * 其余由引擎按调用方给的兜底 scope（string）着色。`(?<!\\)` 排除被转义的 `\$`。
- */
+// Kotlin 字符串模板内文（内部语法，不对外注册）：${…} 与 $name 发 variable，其余按兜底 scope（string）着色。
 internal val KOTLIN_TEMPLATE: Syntax = syntax("kotlin-template") {
     rule("""(?<!\\)\$\{[^}\n]*\}""", "variable")
     rule("""(?<!\\)\$[A-Za-z_]\w*""", "variable")

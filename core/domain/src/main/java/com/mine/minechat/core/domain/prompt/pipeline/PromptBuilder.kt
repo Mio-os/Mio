@@ -11,52 +11,24 @@ import com.mine.minechat.core.model.RegexScript
 import com.mine.minechat.core.model.TavernPreset
 import com.mine.minechat.core.model.WorldBook
 
-/**
- * ST 组装管线主编排 —— 对照权威参照 `st_pipeline/assembler.py` build() 逐步复刻
- * （方案.md §4.2 十三步 / §7 阶段 F）：
- *
- *  1 卡校验 → 2 字段覆盖 → 3 宏上下文 → 4 卡字段过宏(CF) → 5 聊天历史(wrap/开场白回落/last_user)
- *  → 6 世界书子链([PipelineWorldInfo]) → 7 预设展开(SLOT + [PresetExpander]；无预设回退裸卡字段)
- *  → 8 扩展提示词 → 9 聊天消息正则(ST 路由·[PipelineRegexRouting]) → 10 最终宏(input/feedChat/apply)
- *  → 11 丢空 → 12 squash → 13 采样 + 未替换宏。
- *
- * 另有 [buildSimple]：**未绑定预设**时应用原生的简单路线（系统提示 + 历史，零注入），
- * 不属于上述十三步、也不属 ST 对拍面（ST 恒有预设，无此态）——详见该函数 KDoc。
- *
- * 文档化偏差（PromptBuilderBehaviorTest / PipelineRegexRoutingTest 锁定）：
- *  1. 卡校验单源：Python 查 data.{k} 与 顶层.{k} 双份并报两个坏项，MineChat 卡单源
- *     → 空字段清单只报字段名；消息前缀 [ERR_CARD_INVALID] 逐字一致；
- *  2. 方案 §4.2 步骤 5「历史 early 正则」在权威 Python 中不存在——正则只在世界书条目
- *     （位置 5）与步骤 9 聊天消息（ST 路由）两处跑；
- *  3. squash 合并分隔符恒 '\n'：Python sep=REQ.squash_separator 算而不用（死代码）；
- *  4. Python squash 就地改写共享 dict（返回的 pre-squash msgs 同被污染）；Kotlin 同样
- *     就地改写 [PipelineMessage]，但对外只暴露 squash 后消息，无污染面；
- *  5. 步骤 9 正则按 **ST 语义路由**（真实抓包 st_req.txt 逐字节实证；Python `for m in msgs`
- *     全消息无差别是参照失真，此处以 ST 为准，见 [PipelineRegexRouting]）：只跑 `chatHistory·`
- *     槽位——user 行只吃 USER_INPUT(1)、assistant 行只吃 AI_OUTPUT(2)；深度从最新 = 1
- *     （min/maxDepth 闭区间）；纯显示皮肤（markdownOnly && !promptOnly）跳过；预设系统块、
- *     扩展提示词、WIDepth、prefill 零聊天正则。
- */
+// ST 组装管线主编排（对照 st_pipeline/assembler.py 十三步）：给预设路线产出最终消息序列。
+// buildSimple = 未绑预设时的原生简单路线，不属 ST 对拍面。
 object PromptBuilder {
 
-    /** 卡校验失败消息前缀（Python ValueError 文案逐字一致，后接逗号分隔空字段清单）。 */
+    // 卡校验失败消息前缀（后接逗号分隔空字段清单）。
     const val ERR_CARD_INVALID = "角色卡校验失败，不可挂载。空字段: "
 
-    /** 扩展提示词键（assembler EXT_KEYS；注入顺序 = 列表顺序，slot = 键名）。 */
+    // 扩展提示词键（注入顺序 = 列表顺序，slot = 键名）。
     val EXT_KEYS = listOf(
         "1_memory", "2_floating_prompt", "3_vectors", "4_vectors_data_bank", "chromadb")
 
-    /** squash 排除槽位（openai.js squashSystemMessages 的 excludeList）。 */
+    // squash 排除槽位。
     private val SQUASH_EXCLUDE = setOf("newMainChat", "newChat", "groupNudge")
 
     private val regexEngine = RegexEngine()
 
-    /**
-     * 全链组装。[characterBooks] = 卡内嵌 + 助手私有书（调用方按总开关门控传空），
-     * [globalBooks] = 助手引用的全局书；[regexScripts] = 三级正则按组装序传入
-     * （私有 → 预设内置 → 全局引用，对照 regex_engine.collect：card → preset → global；
-     * 卡内嵌正则属阶段 G）。[preset]=null 或 [PipelineConfig.presetEnabled]=false 走裸卡回退。
-     */
+    // 全链组装；preset 缺失或未启用时走裸卡回退。
+
     fun build(
         card: PipelineCard,
         preset: TavernPreset?,
@@ -82,9 +54,7 @@ object PromptBuilder {
         // ── 5. 聊天历史（先于世界书：激活扫描拿历史原文当扫描文本）──
         val hist = buildHist(history, cf.getValue("first_mes"), config.historyWrap)
         val lastUser = hist.lastOrNull { it.role == ROLE_USER }?.raw ?: ""
-        // 预喂聊天历史：步骤 6/9 正则的 macroEval 钩子（ST :444/:460 substituteParams）需见
-        // 聊天状态宏（{{lastMessage}} 系——ST 端 getRegexedString 期聊天上下文全量在位）；
-        // 步骤 10 会按 last_user 替换规则重喂覆盖。素材零宏命中已扫描实证 → golden 中性
+        // 预喂聊天历史：供步骤 6/9 正则的 macroEval 钩子见聊天状态宏；步骤 10 会重喂覆盖
         eng.feedChat(hist.map { MacroChatMessage(it.role, it.raw) })
 
         // ── 6. 世界书子链（收集 → 合并 → 宏/正则 → 激活 → 分桶 → 输出口）──
@@ -121,10 +91,8 @@ object PromptBuilder {
             if (!v.isNullOrBlank()) msgs += PipelineMessage(ROLE_SYSTEM, eng.apply(v) ?: v, k)
         }
 
-        // ── 9. 聊天消息正则（ST 路由：只跑 chatHistory· 槽；类型选脚本、深度从最新 = 1；
-        //        系统块/扩展/WIDepth 零聊天正则——对照真实抓包 st_req.txt，偏差 5）──
-        // ⚠ **结构化历史行整体跳过**：它们带 tool_use/tool_result 配对与思考签名，
-        // 改写正文 = 配对失配（400）或签名失效。原生请求一律不动是硬约束，不是可配置项。
+        // ── 9. 聊天消息正则（ST 路由：只跑 chatHistory· 槽，深度从最新 = 1）──
+        // ⚠ 结构化历史行整体跳过：改写正文会破坏工具配对/签名，硬约束不可配置。
         if (regexScripts.isNotEmpty() && config.regexExecute) {
             val chatIdx = msgs.indices.filter {
                 PipelineRegexRouting.chatPlacementOf(msgs[it].slot) != null
@@ -173,11 +141,8 @@ object PromptBuilder {
         return PipelineResult(finalMsgs, sampling, unresolved, trace)
     }
 
-    /**
-     * 简单路线（**注入模式 = SIMPLE**——路线唯一权威 → st-boundary.md §1 第 5 条；PRESET 下内置
-     * 预设也缺失的工程事故同样落此路 = 空注入同构）——助手级「系统提示」
-     * 一条 system + 聊天历史，**零注入**；实现与完整语义见 [PromptSimpleRoute.build]（拆出守 300 行上限）。
-     */
+    // SIMPLE 模式入口：系统提示 + 历史，零注入；实现见 PromptSimpleRoute.build。
+
     fun buildSimple(
         card: PipelineCard,
         history: List<PipelineHistoryMessage> = emptyList(),
@@ -186,7 +151,7 @@ object PromptBuilder {
 
     // ── 私有步骤 ──
 
-    /** 对照 SLOT 构造：世界书两槽包 wi_format，卡字段四槽，personaDescription = 用户设定包 persona_format，main/jailbreak 条件覆盖。 */
+    // SLOT 构造：世界书两槽包 wi_format，卡字段四槽，persona 按 persona_format 包装。
     private fun buildSlots(
         preset: TavernPreset,
         cf: Map<String, String>,
@@ -212,20 +177,15 @@ object PromptBuilder {
         return slots
     }
 
-    /** personaDescription 槽内容 = persona_format 包装用户设定（对照 ST Persona Description 提示部件；设定空 → 空槽 → 展开器跳过）。 */
+    // personaDescription 槽 = persona_format 包装用户设定；设定空 → 空槽 → 展开器跳过。
     private fun personaSlotOf(format: String?, persona: String): String {
         if (persona.isBlank()) return ""
         val tpl = format?.takeIf { it.isNotBlank() } ?: PresetModelParams.DEFAULT_PERSONA_FORMAT
         return tpl.replace("{{persona}}", persona)
     }
 
-    /**
-     * 对照 squash 段：空 system 直接丢弃；可合并（system 且 slot 不在 [SQUASH_EXCLUDE]）
-     * 的连续消息以 '\n' 并入上一可合并消息、slot 以 '+' 连接；非 system 或排除槽断链。
-     *
-     * ⚠ **结构化历史行永不被并入**：它们是 assistant/tool 的配对序列，
-     * 吞进 system 串 = 工具结构当场蒸发。作为断链点处理，前后 system 各归各。
-     */
+    // squash：连续可合并 system 以 '\n' 并入上一条；结构化历史行永不并入（工具配对不可吞）。
+
     private fun squash(msgs: List<PipelineMessage>): List<PipelineMessage> {
         val out = mutableListOf<PipelineMessage>()
         var last: PipelineMessage? = null
@@ -249,7 +209,7 @@ object PromptBuilder {
         return out
     }
 
-    /** 对照步骤 12：有预设且 use_preset_sampling → 预设根键（null 字段自然不进请求体）；否则 REQUEST 手动三件套。 */
+    // 采样参数：有预设且 use_preset_sampling → 预设根键；否则手动三件套。
     private fun samplingOf(preset: TavernPreset?, config: PipelineConfig): SamplingParams =
         if (preset != null && config.usePresetSampling) {
             val p = preset.modelParams

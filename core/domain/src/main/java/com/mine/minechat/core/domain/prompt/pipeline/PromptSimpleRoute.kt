@@ -3,30 +3,11 @@ package com.mine.minechat.core.domain.prompt.pipeline
 import com.mine.minechat.core.domain.prompt.macro.MacroChatMessage
 import com.mine.minechat.core.domain.prompt.macro.TavernMacroResolver
 
-/** 简单路线系统提示的槽位标签（不进 [PipelineRegexRouting] 的聊天槽名单）。 */
+// 简单路线系统提示的槽位标签（不进聊天槽名单）。
 private const val SLOT_SIMPLE_SYSTEM = "simpleSystem"
 
-/**
- * 简单路线组装（公开入口 = [PromptBuilder.buildSimple]；路线唯一权威 = **注入模式 SIMPLE**，
- * 铁律 → st-boundary.md §1 第 5 条）——**最上方一条 system(系统提示) + 聊天历史**，零注入、
- * 绑定不消费；PRESET 模式下内置预设也缺失的工程事故同样落此路（空注入同构）。
- *
- * ST 无对应物（ST 恒有一份 prompt collection，不存在"无预设"态）⇒ 本条不属四件套范围、
- * 不与 [PromptBuilder.build] 的十三步对拍。build() 里 `preset == null` 的裸卡回退分支（Python 参照形态、
- * 发 charDescription）保持一字不动——**两条不是同一条路**。
- *
- * 步骤：1 卡校验 → 2 字段覆盖 → 3 宏上下文 → 4 CF 过宏 → 5 历史（[buildHist] 同款：nz /
- * from_card 回落开场白 / strip 非空 / historyWrap）→ 6 系统提示单条 system（slot
- * [SLOT_SIMPLE_SYSTEM]；**空则一条 system 都不发**，不兜底任何默认文本）→ 7 最终宏（同 build
- * 步骤 10：feedChat 后 user 行一律换 last_user）→ 8 丢空 → 9 手动采样 + 未替换宏。
- *
- * ⭐ **零注入是结构保证**：本函数不接受 预设 / 世界书 / 正则 / 扩展提示词 任何入参——
- * 预设展开、世界书子链、聊天消息正则、squash 在物理上不可能发生（无需运行时闸门）；
- * 采样恒取 [PipelineConfig.manualTemperature] 三件套（无预设 ⇒ 无预设采样档）。
- * 宏引擎照常参与（{{char}}/{{user}}/变量/聊天状态宏属文本层基础设施，非"注入"）。
- *
- * 拆到本文件守 300 行硬上限；共用步骤见 [PromptBuildSteps]。
- */
+// 简单路线组装（公开入口 = PromptBuilder.buildSimple）：最上方一条 system(系统提示) + 聊天历史，零注入。
+// 零注入是结构保证：不接受预设/世界书/正则/扩展提示词入参；结构化历史行照旧原样回放。
 internal object PromptSimpleRoute {
 
     fun build(

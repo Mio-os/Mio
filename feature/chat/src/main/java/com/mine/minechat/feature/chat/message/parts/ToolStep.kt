@@ -48,27 +48,18 @@ private const val ToolRunningAlphaMin = 0.35f
 private const val ToolRunningAlphaMax = 1f
 private const val ToolRunningPulseMillis = 900
 
-/**
- * 单个工具调用步骤：MCP 图标（对齐设置页 MCP 入口）+ 「工具：名称」摘要行，仅占时间线一行。
- * [part.running] == true（模型已发起、响应未回）时图标与标题做呼吸式高亮动画；完成/落库态静态渲染。
- * 完整「请求参数 / 响应内容 / 回显图」不进列表内联展开（避免大结果把列表撑高、打断流式生成时的钉底跟随），
- * 点击从底部弹出 [ToolResultSheet] 查看。
- * [images] = 该工具的回显图（r2 拍板「图收进工具行」：[pairToolImages] 配对产物，
- * 渲染进面板响应内容下方，时间线不独立成块；空 = 普通工具）。
- * ④ B批拆包：主件只留呼吸动画取值推导 + sheet 编排；图标/标题 lambda 拆 [ToolStepIcon] / [ToolStepLabel]。
- */
+// 单个工具调用步骤：MCP 图标 + 「工具：名称」摘要行，仅占时间线一行。
+// 执行中做呼吸式高亮动画；完整参数/结果/回显图点击从底部 ToolResultSheet 查看，不进列表内联展开。
 @Composable
 fun ToolStep(part: ChatMessagePart.Tool, images: List<ChatMessagePart.Image> = emptyList()) {
     val hasArguments = part.arguments.isNotBlank()
     val hasResult = part.content.isNotBlank()
     val expandable = hasArguments || hasResult || images.isNotEmpty()
     var showSheet by remember { mutableStateOf(false) }
-    // diff 解析（工具 diff 预览）：键参数变化才重算，重组零成本；running 态 arguments 空 → null 不渲染徽章
+    // diff 解析：键参数变化才重算，重组零成本；running 态 arguments 空 → null 不渲染徽章
     val diff = remember(part.name, part.arguments) { parseToolDiff(part.name, part.arguments) }
 
-    // 执行中：alpha 呼吸**下沉 graphicsLayer（draw 层读动画值）**——十四拍 C 路根治：
-    // 旧写法组合态读 alpha ⇒ rememberInfiniteTransition 每 vsync 重组本行 2~4 次/帧（帧证，
-    // 流式 worst 帧共犯）；layer 块读 State 只失效该层重绘，零重组。已完成：恒 1（动画移除、静态渲染）。
+    // 执行中：alpha 呼吸下沉 graphicsLayer（draw 层读动画值，零重组）；已完成恒 1、静态渲染
     val runningAlpha: State<Float>? = if (part.running) {
         val transition = rememberInfiniteTransition(label = "toolRunning")
         transition.animateFloat(
@@ -113,7 +104,7 @@ fun ToolStep(part: ChatMessagePart.Tool, images: List<ChatMessagePart.Image> = e
         } else {
             null
         },
-        // 呼吸 alpha 全行包裹（图标+标题同呼吸，等价旧双 color.copy(alpha) 观感）——layer 块内读值不失效组合
+        // 呼吸 alpha 全行包裹（图标+标题同呼吸）——layer 块内读值不失效组合
         modifier = Modifier.graphicsLayer { alpha = runningAlpha?.value ?: 1f },
     )
 
@@ -122,7 +113,7 @@ fun ToolStep(part: ChatMessagePart.Tool, images: List<ChatMessagePart.Image> = e
     }
 }
 
-/** MCP 图标（呼吸 alpha/配色由主件推导后下传）。④ B批拆包自 [ToolStep]。 */
+// MCP 图标（呼吸 alpha/配色由主件推导后下传）。
 @Composable
 private fun ToolStepIcon(iconColor: Color) {
     Icon(
@@ -133,7 +124,7 @@ private fun ToolStepIcon(iconColor: Color) {
     )
 }
 
-/** 「工具：名称」标题小字。④ B批拆包自 [ToolStep]。 */
+// 「工具：名称」标题小字。
 @Composable
 private fun ToolStepLabel(name: String, labelColor: Color) {
     Text(
@@ -161,7 +152,7 @@ private fun ToolStepPreview() {
     }
 }
 
-/** 工具详情底部面板：标题「工具：名称」+ 变更预览（workenv 四件）+ 请求参数 + 响应内容 + 回显图（r2：图收进面板响应下方），超过一屏时纵向滚动。 */
+// 工具详情底部面板：标题 + 变更预览 + 请求参数 + 响应内容 + 回显图，超过一屏时纵向滚动。
 @Composable
 private fun ToolResultSheet(
     part: ChatMessagePart.Tool,
@@ -173,16 +164,13 @@ private fun ToolResultSheet(
     val hasResult = part.content.isNotBlank()
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        // alpha28 迁移：skipPartiallyExpanded=true ≙ 只留 Hidden/Expanded 两档：
-        // 默认三档带「半开档」——内容高跨过阈值时弹窗落半开位；回显图是异步长高的大块（解码前零高），
-        // 开窗后才把内容顶过阈值 ⇒ 锚点重结算 = 「先全显再塌缩」的可见跳动。两档后多高开多高，无可塌缩档。
+        // 只留 Hidden/Expanded 两档：回显图是异步长高的大块，三档半开位会造成「先全显再塌缩」的可见跳动
         sheetState = rememberBottomSheetState(
             initialValue = SheetValue.Hidden,
             enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
         ),
     ) {
-        // 「显示消息气泡」门在独立窗口内重设为开（用户拍板）：面板要抬出聊天流读，
-        // 且其内部经 ToolJsonSection → MarkdownCodeBlock 走同一条表面门，跟着关会丢底变裸字。
+        // 「显示消息气泡」门在独立窗口内重设为开：面板要抬出聊天流读，内部走着同一表面门，跟着关会丢底变裸字
         CompositionLocalProvider(LocalMessageSurfaceVisible provides true) {
             Column(
                 modifier = Modifier
@@ -196,7 +184,7 @@ private fun ToolResultSheet(
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                // 变更预览（工具 diff 预览）：红绿块置顶（diff 存在 ⇒ arguments 必非空，后随参数段必有内容）
+                // 变更预览：红绿块置顶
                 if (diff != null) {
                     ToolSection(title = stringResource(R.string.chat_tool_diff_title)) {
                         ToolDiffBlock(diff)
@@ -215,7 +203,7 @@ private fun ToolResultSheet(
                 if ((hasArguments || hasResult) && images.isNotEmpty()) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
-                // 回显图（r2）：与用户发图同款渲染件（72% 宽），多张按序
+                // 回显图：与用户发图同款渲染件（72% 宽），多张按序
                 images.forEach { image ->
                     ImageAttachment(image.url)
                 }

@@ -9,17 +9,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * 换行账本·**真渲染器**验收：JVM 测试数空行用的是
- * 「渲染等价流」模型——甲一轮正是**模型与真渲染器分叉**（br 独立成块：模型 1 行、
- * `Paragraph("\n")` 实占 2 个行盒）才漏检。本测试把 [MarkdownText] 放进真 Compose 布局，
- * 直接量各段节点的**行盒倍数**与相邻段顶差——链路 = 线上路径
- * （parseToArtifactCached → HtmlDisplaySanitizer → redistributeBreaks 吸附式重分配）。
- *
- * 判定口径：节点高度 ÷ 单行节点高度。2 行 = 文本 + 1 空行（源 `\n\n`）；块间顶差 ≈ 前块自身高度
- * （Column 零间距、hr 已无 padding——空行全由源换行符供给）。倍数断言容差 ±0.4 行：
- * 1 行 / 3 行都会出界，判定无歧义。
- */
+// 换行账本·真渲染器验收：把 MarkdownText 放进真 Compose 布局，量各段节点的行盒倍数与相邻段顶差。
+// 判定口径：节点高度 ÷ 单行节点高度，倍数断言容差 ±0.4 行。
 @RunWith(AndroidJUnit4::class)
 class MarkdownGapLedgerRenderTest {
 
@@ -34,7 +25,7 @@ class MarkdownGapLedgerRenderTest {
 
     @Test
     fun 病灶段_分隔线上下各一空行() {
-        // 真机素材「门后」段原文形态：story 住 game 内，--- 成 hr，源 \n\n ⇒ 每处恰 1 空行
+        // story 住 game 内，--- 成 hr，源 \n\n ⇒ 每处恰 1 空行
         val content = "<game>\n鼻尖甚至能嗅到淡淡的烤鱼香与晒干的青草味。\n\n---\n\n" +
             "门后的景象骤然开阔。\n\n放眼望去，层叠的白色云海。\n</game>"
         compose.setContent { MineChatTheme { MarkdownText(content = content, htmlEnabled = true) } }

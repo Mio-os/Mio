@@ -7,21 +7,11 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * 子代理后台运行器：agent_run 的唯一执行体。续聊只由用户在子代理页发起，
- * 直接走 [com.mine.minechat.core.domain.session.SessionTurnService]，不提供模型侧续聊工具。
- *
- * 与旧实现（TaskAgentRunner + 独立 SYSTEM_PROMPT + 自己拼 seed）的区别：
- *  - 生成 = [com.mine.minechat.core.domain.session.SessionTurnService]（主聊天同一条
- *    `ChatGenerationRunner` / `PromptBuilder` / `SessionConfig` / 工具回环），不再有第二套管线；
- *  - 任务 user 消息 / assistant 终稿都由该服务按普通会话落库，本类只管准入、活跃计数、事件；
- *  - 终局三分支（完成 / 停止 / 失败）都回父会话（停止也回，不再静默）。
- *
- * 每父会话活跃上限 5（对齐 DSH）；**唯一实例**住 [AgentToolDeps.backgroundJobs]。
- */
+// 子代理后台运行器：agent_run 的唯一执行体；生成委托 SessionTurnService（主聊天同一条管线）。
+// 本类只管准入、活跃计数、事件；终局三分支（完成/停止/失败）都回父会话。每父会话活跃上限 5。
 internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
 
-    /** 启动结果：容量满 / 建会话失败 / 生成服务拒收必须可区分，不能都译成「已达上限」。 */
+    // 启动结果：容量满 / 建会话失败 / 生成服务拒收必须可区分。
     internal sealed interface StartOutcome {
         data class Started(val jobId: String) : StartOutcome
         data object AtCapacity : StartOutcome
@@ -30,7 +20,7 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
 
     private val active = ConcurrentHashMap<String, AtomicInteger>()
 
-    /** 启动后台子代理：返回 jobId（= 子会话 id）或可读失败原因。 */
+    // 启动后台子代理：返回 jobId（= 子会话 id）或可读失败原因。
     suspend fun start(
         task: String,
         title: String?,
@@ -67,7 +57,7 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
         if (!accepted) {
             deps.live?.markEnded(childId)
             release(sessionId)
-            // 生成服务拒收时子行还没消息，整行撤回；否则会留下一个空的「运行中」子会话。
+            // 生成服务拒收时子行还没消息，整行撤回，不留空的「运行中」子会话
             runCatching { deps.sessions.delete(childId) }
             deps.events?.emit(
                 AgentEvent(childId, sessionId, AgentEvent.Kind.FAILED, "❌ 子代理 $childId 启动失败（生成服务未装配或已在运行）。"),

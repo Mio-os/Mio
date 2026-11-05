@@ -34,13 +34,7 @@ import com.mine.minechat.feature.regex.component.RegexGroupListHost
 import com.mine.minechat.feature.regex.component.RegexGroupRenameDialog
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * 全局正则组列表页（设置页「正则表达式」入口）：组制仅全局级成立——
- * 全局脚本是「外挂」，按组（= 一套脚本包）组织；点组进组详情（RegexScreen 复用，
- * 标题 = 组名）。右上角 + 弹「添加正则组」弹窗：名称输入 + 新建正则组 / 导入正则文件
- * （多选，全部选中文件的脚本进同一个新组）；组卡三点 = 重命名 / 导出（整组一文件，
- * D2）/ 删除（删组级联删组内脚本）。
- */
+// 全局正则组列表页：点组进组详情；+ 弹新建/导入，组卡三点 = 重命名 / 导出 / 删除
 @Composable
 fun RegexGroupScreen(
     viewModel: RegexGroupViewModel = koinViewModel(),
@@ -54,12 +48,7 @@ fun RegexGroupScreen(
     )
 }
 
-/**
- * 组列表页无状态骨架：主件只留三个弹层目标态 + 挂载顺序；
- * 菜单弹层 / 重命名弹窗 / 删除确认各自内聚为私有子件。
- * 空态统一批：手搭 Scaffold 迁回 SettingsPage 骨架（提示条走全局单宿主（app 根层 AppSnackbarRoot），本页不再挂槽），
- * 空态改 EmptyStateHint 双轴居中（contentScrollable 随列表空/非空切换）。
- */
+// 组列表页无状态骨架：弹层目标态 + 挂载顺序；空态 EmptyStateHint 双轴居中
 @Composable
 internal fun RegexGroupScreenContent(
     uiState: RegexGroupUiState,
@@ -69,7 +58,7 @@ internal fun RegexGroupScreenContent(
     onExport: (String) -> Unit,
     onRename: (String, String) -> Unit,
     onDelete: (String) -> Unit,
-    /** true = 嵌入页签（不套 SettingsPage 骨架）。 */
+    // true = 嵌入页签（不套 SettingsPage 骨架）
     embedded: Boolean = false,
 ) {
     var menuFor by remember { mutableStateOf<RegexGroup?>(null) }
@@ -112,7 +101,7 @@ internal fun RegexGroupScreenContent(
     }
 }
 
-/** 正则组列表体（无骨架，供独立页与「提示注入」页签共用）。 */
+// 正则组列表体（无骨架，供独立页与「提示注入」页签共用）
 @Composable
 fun RegexGroupBody(
     uiState: RegexGroupUiState,
@@ -125,7 +114,7 @@ fun RegexGroupBody(
             modifier = Modifier.fillMaxSize(),
         )
     } else {
-        // 卡片间距 spacingS（骨架默认档 spacingL 是分组间距，列表气泡间要紧一档）。
+        // 卡片间距用紧一档的 spacingS
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
             uiState.groups.forEach { group ->
                 EntityCard(
@@ -139,7 +128,7 @@ fun RegexGroupBody(
     }
 }
 
-/** 三点操作弹层：重命名 / 导出 / 删除（导出拉起 SAF 即收起；其余转对应弹窗）。 */
+// 三点操作弹层：重命名 / 导出 / 删除
 @Composable
 private fun RegexGroupMenuSheet(
     menuFor: RegexGroup?,
@@ -150,7 +139,7 @@ private fun RegexGroupMenuSheet(
     onDismiss: () -> Unit,
 ) {
     menuFor ?: return
-    // 取列表实时项（重命名/计数走库回流，捕获的旧快照可能已失效）
+    // 取列表实时项，避免旧快照失效
     val group = groups.firstOrNull { it.id == menuFor.id } ?: menuFor
     RegexGroupActionSheet(
         group = group,
@@ -160,7 +149,7 @@ private fun RegexGroupMenuSheet(
         },
         onExport = {
             onExport(group.id)
-            onDismiss() // 拉起文件选择器即收起弹层（同预设）
+            onDismiss() // 拉起文件选择器即收起弹层
         },
         onDelete = {
             onDeleteRequest(group)
@@ -170,7 +159,7 @@ private fun RegexGroupMenuSheet(
     )
 }
 
-/** 重命名弹窗（RegexGroupRenameDialog）：确认后回传 (id, 新名) 并收窗。 */
+// 重命名弹窗：确认后回传 (id, 新名) 并收窗
 @Composable
 private fun RegexGroupRenameHost(
     renameFor: RegexGroup?,
@@ -188,7 +177,7 @@ private fun RegexGroupRenameHost(
     )
 }
 
-/** 删除确认弹窗（公共 ConfirmDeleteDialog；文案带组名 + 脚本数，删组级联删脚本）。 */
+// 删除确认弹窗：文案带组名 + 脚本数，删组级联删脚本
 @Composable
 private fun RegexGroupDeleteDialog(
     deleteFor: RegexGroup?,

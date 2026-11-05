@@ -16,15 +16,11 @@ import java.io.File
 import java.util.Collections
 import java.util.concurrent.Executors
 
-/**
- * 门 v3 双发射通道验收：
- * 真 [kotlinx.coroutines.flow.MutableStateFlow]（协调器实际类型）+ 真 dispatcher collector + 真 delay。
- * T1 双次可达 / T2 迟到订阅者仍收最终 / T3 同像素双写 equals 合并无害 / T4 旧代次中间帧弃 /
- * T5 中间发射不落盘。接线同生产：引擎回调**同线程直调**协调器（render 本就在 scope worker 上跑）。
- */
+// 双发射通道验收：真 StateFlow + 真 dispatcher collector + 真 delay，接线同生产（引擎回调同线程直调协调器）。
+// 覆盖：双次可达 / 迟到订阅者收最终 / 同内容双写不合并 / 旧代次帧弃 / 中间发射不落盘。
 internal class RichDualEmissionTest {
 
-    /** 假引擎：渲染体自持中间发射口（生产 = 宿主把引擎回调接协调器；测试同款接线）。 */
+    // 假引擎：渲染体自持中间发射口（测试与生产同款接线）。
     private class FakeEngine : RichRenderEngine {
         var emit: ((RichRenderSpec, RichSnapshotPayload) -> Unit)? = null
         var body: (suspend (RichRenderSpec) -> RichSnapshotPayload) = { payload("final") }
@@ -65,7 +61,7 @@ internal class RichDualEmissionTest {
             true
         } ?: false
 
-    /** T1：真 collector 按序收到 [Ready(L1), Ready(L2)]。 */
+    // T1：真 collector 按序收到 [Ready(L1), Ready(L2)]。
     @Test
     fun dualEmissionRealCollectorSeesBoth() = runBlocking {
         val ctx = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
@@ -88,7 +84,7 @@ internal class RichDualEmissionTest {
         ctx.close()
     }
 
-    /** T2：L1 后才订阅的迟到 collector 仍收到最终 Ready（StateFlow replay-latest + 最终不吞）。 */
+    // T2：L1 后才订阅的迟到 collector 仍收到最终 Ready（StateFlow replay-latest）。
     @Test
     fun lateSubscriberStillGetsFinal() = runBlocking {
         val ctx = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
@@ -116,11 +112,7 @@ internal class RichDualEmissionTest {
         ctx.close()
     }
 
-    /**
-     * T3：同像素双写（L1 与最终内容相同）——[RichSnapshotPayload.raster] 是 ByteArray，data class
-     * equals = 引用相等 ⇒ **StateFlow 的 equals 合并在本链不可能触发** ⇒ 双发射恒可观察（比「合并
-     * 无害」更强）。钉：collector 收两次 Ready 且终态正确。
-     */
+    // T3：同像素双写——raster 是 ByteArray 引用相等，equals 合并不触发，双发射恒可观察；终态正确。
     @Test
     fun equalPayloadConflationHarmless() = runBlocking {
         val ctx = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
@@ -144,7 +136,7 @@ internal class RichDualEmissionTest {
         ctx.close()
     }
 
-    /** T4：Rendering 期 cancel 后迟到的中间帧与最终帧 ⇒ collector 全不收（同权代次校验）。 */
+    // T4：Rendering 期 cancel 后迟到的中间帧与最终帧全部被弃（代次校验）。
     @Test
     fun staleIntermediateDiscardedAfterCancel() = runBlocking {
         val ctx = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
@@ -169,7 +161,7 @@ internal class RichDualEmissionTest {
         ctx.close()
     }
 
-    /** T5：中间发射不落盘——emitIntermediate 后仓空；最终路径 put 后仓有；失败块零落盘。 */
+    // T5：中间发射不落盘——emitIntermediate 后仓空；最终路径 put 后仓有；失败块零落盘。
     @Test
     fun intermediateNeverTouchesStore() = runBlocking {
         val dir = File(System.getProperty("java.io.tmpdir"), "dual-emit-${System.nanoTime()}")

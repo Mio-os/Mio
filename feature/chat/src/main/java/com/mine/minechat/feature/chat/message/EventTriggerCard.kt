@@ -49,10 +49,7 @@ private val TriggerShape = RoundedCornerShape(16.dp)
 private val TriggerBodyMaxHeight = 240.dp
 private val TriggerTimeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
 
-/**
- * 事件来源 → 触发卡标题（strings）。**纯函数**（String → 资源 id），单测覆盖；
- * 未认识的 kind（未来新增 RunSource）回落通用「事件触发」，不炸不吞。
- */
+// 事件来源 → 触发卡标题（strings），未认识的 kind 回落通用「事件触发」。
 internal fun triggerTitleRes(source: String): Int = when (source) {
     MessageSource.SCHEDULE -> R.string.event_trigger_schedule
     MessageSource.GOAL -> R.string.event_trigger_goal
@@ -62,7 +59,7 @@ internal fun triggerTitleRes(source: String): Int = when (source) {
     else -> R.string.event_trigger_default
 }
 
-/** 事件来源 → 触发卡图标（AppIcons 自绘收口；与标题同映射，仅组合期消费）。 */
+// 事件来源 → 触发卡图标（AppIcons 自绘收口）。
 private fun triggerIconOf(source: String) = when (source) {
     MessageSource.SCHEDULE -> AppIcons.History
     MessageSource.GOAL -> AppIcons.Model_TagArrow
@@ -72,24 +69,15 @@ private fun triggerIconOf(source: String) = when (source) {
     else -> AppIcons.History
 }
 
-/** 触发卡正文 = 消息文本块原样拼接（模型所见即人所见，DSH ModelFacingContent 同款）。 */
+// 触发卡正文 = 消息文本块原样拼接。
 private fun triggerBody(parts: List<ChatMessagePart>): String =
     parts.filterIsInstance<ChatMessagePart.Text>().joinToString("\n") { it.content }
 
-/**
- * 事件触发卡（2026-11-04，DSH `turn-trigger` 对齐）：非用户来源的唤醒消息（定时/目标续跑/
- * 子代理回报/后台作业/外部调用）**不再伪装成用户气泡**——渲染为独立通知卡：图标 + 标题 +
- * 时间 + 点开原位展开正文（[RevealBox] 顶边钉死揭示，同思考卡动效纪律）。
- *
- * - 全宽通知条（不进左右气泡对齐），替代该消息行的全部气泡 chrome（无操作/统计/朗读行）；
- * - 表面走 `foldedBox` 槽（通知族卡，与盒头卡同面）：玻璃闸开 = 真·毛玻璃，关 = 颗粒质感，
- *   随「显示消息气泡」门同开同关（respectMessageSurface）；
- * - 首现天然小（一行 + 边距，守 ui-rules §3.9 首现条款）；展开/收起走 RevealBox 弹簧揭示。
- */
+// 事件触发卡：非用户来源的唤醒消息渲染为全宽通知卡（图标+标题+时间），点开原位展开正文。
 @Composable
 internal fun EventTriggerCard(message: ChatMessage, config: MessageDisplayConfig, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
-    // 展开正文 = 用户读位电平：流式中不会在下一 chunk 被 Pin 拽走；收起自动结束
+    // 展开正文 = 用户读位电平：流式中不被 Pin 拽走，收起自动结束
     val listAnchor = LocalListAnchor.current
     rememberReadingToken(active = open, listAnchor = listAnchor)
     val body = remember(message.id, message.parts) { triggerBody(message.parts) }

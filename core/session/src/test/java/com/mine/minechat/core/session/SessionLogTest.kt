@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 
-/** 事件日志 13 例：顺序/容错/滚动/续号 + 快照往返/去重/gzip + M0 重放等价（方案 §6 验收门）。 */
+// 事件日志测试：顺序/容错/滚动/续号 + 快照往返/去重/gzip + 重放等价
 class SessionLogTest {
 
     @TempDir
@@ -29,7 +29,7 @@ class SessionLogTest {
 
     private fun empty(sid: String, type: String) = draft(sid, type, kotlinx.serialization.json.JsonObject(emptyMap()))
 
-    /** 轮询等待（写盘在消费者协程里；不赌调度器语义，超时即失败）。 */
+    // 轮询等待写盘完成（超时即失败）
     private fun await(sid: String, n: Int, timeoutMs: Long = 3_000): List<SessionEvent> {
         val source = FileSessionLogSource(root)
         val deadline = System.currentTimeMillis() + timeoutMs
@@ -79,7 +79,7 @@ class SessionLogTest {
         assertEquals(2, events.size)
         assertEquals(SessionEventTypes.TURN_START, events[0].type)
         assertEquals(SessionEventTypes.TURN_END, events[1].type)
-        // 续号必须接在最后一条**合法**事件之后（seq = 1），而不是被坏行带偏
+        // 续号必须接在最后一条合法事件之后，不能被坏行带偏
         assertEquals(1L, events[1].seq)
         log.close()
     }

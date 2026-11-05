@@ -12,12 +12,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * 模型编辑页表单体 **Compose 布局冒烟**（Robolectric / JVM）。
- *
- * 只 `setContent` + `waitForIdle`：判断「这棵树能不能被测量」，不点、不测外观。
- * 覆盖三分支：新增空态 / CHAT 编辑（上下文+输入模态+能力）/ IMAGE 编辑（CHAT 专属区隐藏）。
- */
+// 模型编辑页表单体布局冒烟：覆盖新增空态 / CHAT 编辑 / IMAGE 编辑三分支。
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ModelEditContentLayoutTest {

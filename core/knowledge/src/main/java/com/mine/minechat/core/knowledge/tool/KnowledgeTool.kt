@@ -22,12 +22,8 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-/**
- * 知识库检索工具 `search_knowledge`（RAG 形态 A 的唯一暴露面，方案 §8 契约）：
- * 运行时库解析零管线改动——经 [resolveSessionRuntime] 读**本次生成所属会话**的快照 → knowledgeBaseId
- * （无会话才回退当前助手）；R1 红线：结果只走 Tool.invoke 文本通道回炉，不碰 prompt 管线。
- * 未绑定/库已删/未配嵌入模型/检索失败一律返回**可读错误文本**而非异常，模型可转述引导用户。
- */
+// 知识库检索工具 search_knowledge（RAG 唯一暴露面）：按会话/助手绑定解析知识库后检索，
+// 结果只走 Tool.invoke 文本通道；所有失败态返回可读错误文本而非异常。
 class KnowledgeTool(
     private val selection: ChatSelection,
     private val assistantRepo: AssistantRepository,
@@ -84,7 +80,7 @@ class KnowledgeTool(
         )
     }
 
-    /** 空结果诊断（方案 §8：可读文本而非异常，模型可转述引导用户），三分支不再混为一句「未检索到」。 */
+    // 空结果诊断：区分无向量块 / 全陈旧 / 低于阈值三种情况，返回可读文本。
     private fun emptyResultContent(result: KnowledgeSearchResult, threshold: Float): ToolResultContent = when {
         result.embeddedCount == 0 -> ToolResultContent(
             "❌ 知识库中没有已向量化的块：请先在知识库详情页导入文件并等待嵌入完成（状态 READY）后再检索。",
@@ -103,12 +99,11 @@ class KnowledgeTool(
     private fun fmtScore(score: Float?): String = if (score == null) "—" else String.format("%.2f", score)
 
     companion object {
-        /** 拍板点 1：工具名固定 search_knowledge。 */
         const val TOOL_NAME = "search_knowledge"
     }
 }
 
-/** knowledge 组工具清单（app DI 装配：moegirlTools() + knowledgeTools(…) 汇合成 ToolCatalog localTools）。 */
+// knowledge 组工具清单（供 app DI 装配进 ToolCatalog localTools）。
 fun knowledgeTools(
     selection: ChatSelection,
     assistantRepo: AssistantRepository,

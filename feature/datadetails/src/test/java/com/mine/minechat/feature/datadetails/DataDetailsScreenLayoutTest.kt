@@ -10,18 +10,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * 数据详情主页 **Compose 布局冒烟**（Robolectric / JVM）。
- *
- * 只 `setContent` + `waitForIdle`：不点、不测外观——判断的是「这棵树能不能被测量」，
- * 专抓 `SettingsPage`（自带滚动）里再套滚动导致的无界高度崩溃（2026-10-30 同款真机崩因）。
- *
- * 主体 `DataDetailsScreenContent` 是 `private`，只能走公开的 `DataDetailsScreen(viewModel = ...)`；
- * VM 用 fake 仓库造（见 DataDetailsLayoutFakes.kt）。三条分支各钉一条：
- *  - loading ⇒ 转圈（`fillMaxWidth` + 垂直留白）；
- *  - 空数据 ⇒ 浅灰空环 + 三行 0 计数（空态高发区）；
- *  - 有数据 ⇒ 三段圆环 + 助手用量入口行。
- */
+// 数据详情主页 Compose 布局冒烟：只验证整棵树能否被测量，覆盖 loading / 空态 / 有数据三条分支
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class DataDetailsScreenLayoutTest {
@@ -30,7 +19,7 @@ class DataDetailsScreenLayoutTest {
     val compose = createComposeRule()
 
     private fun content(viewModel: DataDetailsViewModel) {
-        // VM 必须在 setContent 之前建好：放进组合里会随每次重组重建（状态全丢）
+        // VM 必须在 setContent 之前建好，否则随重组重建丢状态
         compose.setContent {
             MineChatTheme {
                 DataDetailsScreen(
@@ -43,19 +32,19 @@ class DataDetailsScreenLayoutTest {
         compose.waitForIdle()
     }
 
-    /** 加载态：转圈占位（唯一不经过圆环图的分支）。 */
+    // 加载态：转圈占位
     @Test
     fun `数据详情页加载态能完成布局`() {
         content(loadingDataDetailsViewModel())
     }
 
-    /** 空数据：`StorageStats()` 全零 ⇒ 浅灰空环 + 三行 0 计数，整页仍是单滚动。 */
+    // 空数据：全零 ⇒ 浅灰空环 + 0 计数
     @Test
     fun `数据详情页空态能完成布局`() {
         content(layoutDataDetailsViewModel())
     }
 
-    /** 有数据：三段圆环 + 助手用量入口行（最小一条数据，不造复杂模型）。 */
+    // 有数据：三段圆环 + 助手用量入口行
     @Test
     fun `数据详情页有数据能完成布局`() {
         content(

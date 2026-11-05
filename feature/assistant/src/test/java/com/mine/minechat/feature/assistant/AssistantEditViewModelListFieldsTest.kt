@@ -19,14 +19,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * [AssistantEditViewModel] 列表型字段契约单测（纯 JVM，三仓库全 fake）：
- * cardTags / groupOnlyGreetings 切分清洗 + 备用开场白增删改与越界防御。
- * setter 即回写（无保存按钮）；update() 相等早退——内容不变的编辑（越界/同值）零落库
- * （无短路时无效编辑也照发 upsert；本用例钉住短路）。
- * assistant 是 asStateFlow 直读；models/providers 只读流不在写路径，免订阅。
- * onImportCard 的 16 字段映射唯一出处 = AssistantCardMapper.overlay（core:domain 已测），此处不重复。
- */
+// AssistantEditViewModel 列表型字段契约单测（纯 JVM）：cardTags / groupOnlyGreetings 切分清洗 + 备用开场白增删改。
 @OptIn(ExperimentalCoroutinesApi::class)
 class AssistantEditViewModelListFieldsTest {
 
@@ -75,7 +68,7 @@ class AssistantEditViewModelListFieldsTest {
         override suspend fun reorder(orderedIds: List<String>) { TODO() }
     }
 
-    /** 组 VM 并载入种子助手（Main 落 Unconfined → load 的 getById 同步完成）。 */
+    // 组 VM 并载入种子助手（Main 落 Unconfined → load 同步完成）。
     private fun loadedVm(seed: Assistant): Pair<AssistantEditViewModel, FakeAssistantRepository> {
         val repo = FakeAssistantRepository()
         val vm = AssistantEditViewModel(repo, FakeModelRepository(), FakeProviderRepository())

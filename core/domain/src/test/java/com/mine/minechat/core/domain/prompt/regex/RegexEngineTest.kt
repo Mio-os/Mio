@@ -8,11 +8,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/**
- * 行为单测（不走 golden）：JS 原生命名组（Python 3.13 re 编不过、真实 ST 前端即此语法，
- * 刻意偏差见 [RegexEngine] KDoc）、ephemerality/深度/substituteRegex 均为元数据不影响执行、
- * 空过滤列表 = 不过滤、坏脚本不阻断后续、引擎无状态。golden 对照见 [RegexEngineGoldenTest]。
- */
+// 行为单测（不走 golden）：JS 原生命名组、元数据不影响执行、空过滤不过滤、坏脚本不阻断、引擎无状态
+// golden 对照见 RegexEngineGoldenTest
 class RegexEngineTest {
 
     private val engine = RegexEngine()

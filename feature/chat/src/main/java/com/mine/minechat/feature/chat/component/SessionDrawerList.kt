@@ -32,26 +32,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
-/**
- * 抽屉会话列表：置顶分区 + 按日期（今天 / 昨天 / 月日 / 跨年月日）分区的会话行，每项圆角高亮 + 长按菜单 + 多选勾选 + 重命名对话框。
- * 分组（置顶头 / 日期头 / 会话行）已由 ChatDrawerViewModel 上提完成，此处只按 [SessionListItem] 渲染与置顶 / 重命名 / 删除落库。
- * 多选态（multiSelectMode / selectedIds）由 ChatDrawer 提升持有。
- *
- * **性能整改（P0）**：原先 `Column + verticalScroll + forEach` 是**全量合成**（每行还各挂一个
- * `BoxWithConstraints`），而 M3 `ModalNavigationDrawer` 的 drawerContent **恒常合成**（关闭时只偏移到屏外）
- * ⇒ 冷启动首帧就背 N 行。现改 `LazyColumn` + `key` + `contentType`：成本降到 O(可见行)。
- * 行渲染已拆到 [DrawerSessionRow]（避破 300 行硬限）。
- *
- * 滚动记忆（[scrollIndex]/[scrollOffset]/[onScrolled]）：寄存方在 ChatDrawerViewModel（**非响应式**普通字段），
- * 因 drawer 场景被 Home 换出时会整体 dispose，纯 remember 的位置会丢。
- *
- * 测宽：列表级**一次** `onSizeChanged` 供全部行的菜单水平偏移（[menuOffsetX]）。
- * 数值与原先逐行 `BoxWithConstraints.maxWidth` 派生值**逐像素相同**：抽屉根 Surface 无水平内距 ⇒
- * 列表宽 == 行宽；且 `DropdownMenu` 的水平位置取锚点 `bounds.left + offsetX`，锚点仍在行左上角（见 [DrawerSessionRow]）。
- *
- * ④ B批拆包：主件只留状态 + LazyColumn 编排；滚动记忆效应对拆 [DrawerListScrollMemory]、
- * 会话行落库接线拆 [DrawerSessionItemRow]、重命名对话框拆 [SessionRenameDialogHost]（有效 102 → ~53）。
- */
+// 抽屉会话列表：置顶 + 日期分区渲染会话行，含长按菜单 / 多选 / 重命名；分组数据来自 ChatDrawerViewModel。
+// LazyColumn + key + contentType 按可见行渲染；滚动记忆与重命名对话框拆到下方私有组件。
 @Composable
 internal fun SessionDrawerList(
     items: List<SessionListItem>,
@@ -86,12 +68,7 @@ internal fun SessionDrawerList(
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {
         items(items, key = { it.key }, contentType = { it.contentTypeTag }) { item ->
-            // **列表项动画**：三种 item 一律 `Modifier.animateItem`——
-            // 删一条会话时，被删行原地淡出、其余行 spring 平滑上移（两者重叠），而不是单帧消失 + 下方瞬跳。
-            // 成立前提已具备：key = 会话 id / 分区头合成 key（SessionListItem.key），列表 diff 靠它认身份。
-            // 位移/淡出/淡入三通道全走 foundation 默认 spring。
-            // 副作用（已知且正确）：行真正 dispose 会延后到淡出结束 ⇒ DrawerSessionRow 的「幽灵菜单守卫」
-            // 也随之晚一个动画时长触发，菜单仍随行一起消失。
+            // 列表项动画：三种 item 一律 animateItem，删除时淡出 + 其余行平滑上移，避免单帧瞬跳。
             when (item) {
                 is SessionListItem.PinnedHeader -> PinnedSectionHeader(modifier = Modifier.animateItem())
                 is SessionListItem.DateHeader -> DateSectionHeader(item.date, modifier = Modifier.animateItem())
@@ -122,12 +99,7 @@ internal fun SessionDrawerList(
     )
 }
 
-/**
- * 抽屉滚动记忆效应对：
- * 首帧 items 恒为空（StateFlow initialValue = emptyList）⇒ 构造期给的初始 index 会被空列表吞掉（clamp 到 0）。
- * 首个非空帧补一次；只在「仍停在顶部且记忆位置 > 0」时补，避免覆盖用户已发生的真实滚动。
- * 第二条 = 滚动位置回写（distinctUntilChanged 去抖在寄存方 ChatDrawerViewModel 侧）。
- */
+// 滚动记忆效应对：首帧空列表补跳一次记忆位置，之后持续把滚动位置回写寄存方（ChatDrawerViewModel）。
 @Composable
 private fun DrawerListScrollMemory(
     items: List<SessionListItem>,
@@ -148,11 +120,7 @@ private fun DrawerListScrollMemory(
     }
 }
 
-/**
- * 会话行 + 其长按菜单的落库接线：
- * 置顶 / 删除直落库（sessionRepo/selection/scope 注入下沉本件，组合期注入与原主件持有同款），
- * 重命名 / 进多选冒泡回列表层。菜单各动作后 [onMenuDismiss] 同步收菜单，时序与原主件逐字一致。
- */
+// 会话行 + 长按菜单的接线：置顶 / 删除直落库，重命名 / 进多选冒泡回列表层。
 @Composable
 private fun DrawerSessionItemRow(
     session: ChatSession,
@@ -206,10 +174,7 @@ private fun DrawerSessionItemRow(
     )
 }
 
-/**
- * 重命名对话框宿主：文本初值 = 目标会话现名快照
- * （remember(targetId)，换目标即重置；宿主离组合即弃槽，与原主件 remember 键语义一致）；trim 非空才落库。
- */
+// 重命名对话框宿主：初值取目标会话现名，trim 非空才落库。
 @Composable
 private fun SessionRenameDialogHost(
     targetId: String?,
@@ -239,7 +204,7 @@ private fun SessionRenameDialogHost(
     )
 }
 
-/** 重命名会话对话框。 */
+// 重命名会话对话框。
 @Composable
 private fun RenameDialog(
     value: String,

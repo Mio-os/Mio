@@ -14,7 +14,7 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
-/** `.mcb` 的 KDF + 分块 AES-256-GCM；容器头与载荷分离，头可先读、载荷可流式读。 */
+// .mcb 的 KDF + 分块 AES-256-GCM；容器头与载荷分离，头可先读、载荷流式读
 object BackupCrypto {
     const val CHUNK_BYTES: Int = 1 shl 20
     const val TAG_BYTES: Int = 16
@@ -102,7 +102,7 @@ object BackupCrypto {
         chunked.finish()
     }
 
-    /** 只读公开头，不派生密钥、不解密；用于判断是否需要口令。 */
+    // 只读公开头，不解密；用于判断是否需要口令
     fun peek(input: InputStream): BackupContainerHeader =
         try {
             BackupContainerCodec.readHeader(input).header
@@ -110,7 +110,7 @@ object BackupCrypto {
             throw DataBackupException("备份文件被截断", e)
         }
 
-    /** 读头并返回可交给 ZipInputStream 的载荷；[OpenedBackup.finish] 负责把剩余密文排干并验尾。 */
+    // 读头并返回载荷流；OpenedBackup.finish 负责排干剩余密文并验尾
     fun open(input: InputStream, passphrase: String?): OpenedBackup {
         val read = try {
             BackupContainerCodec.readHeader(input)
@@ -259,7 +259,7 @@ class OpenedBackup(
     fun finish() = drain()
 }
 
-/** 只用于把测试/诊断用的字节数组擦掉，避免口令残留在堆上。 */
+// 擦掉测试/诊断用字节数组，避免口令残留在堆上
 internal fun wipe(bytes: ByteArray) {
     Arrays.fill(bytes, 0)
 }

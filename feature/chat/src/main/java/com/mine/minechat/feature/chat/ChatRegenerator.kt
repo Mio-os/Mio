@@ -7,20 +7,9 @@ import com.mine.minechat.core.model.ChatRole
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 
-/**
- * 消息重生成（协作类；ChatGPT 式分叉树语义）：按目标消息角色分流——
- * 助手消息 = 同组追加一个新版本分支（兄弟版本共父，新版本自带空下游）；
- * 用户消息 = 删**该版本行**的子树后重新生成本分支回复（同组其他版本的子树不受影响）。
- * 虚拟开场白未落库，不适用（[greetings].isVirtual 拦截）。
- *
- * 进程级宿主整改后的三处变化：
- *  - **目标会话/助手在 click 时刻同步快照**（原实现把 `assistantRepo.getById()`（挂起）与
- *    `selection.selectedSessionId.value` 放在协程体**内部**读，与 launch 前快照的 `target/history` 不同源）。
- *    旧代码靠「走开即停」的取消掩盖了这个窗口；取消删除后它会变成真 bug：DB 写入按 `existing.sessionId`
- *    仍进对会话，但 `reload()` 会刷错屏、`generating=false` 会熄灭**另一个**会话的标志位。
- *  - 重生成跑在宿主 scope（[launch] 由宿主登记 Job 并在终局清理在飞态），进 Home 真换页不再中断。
- *  - 在飞态与标志位改由 [writer] / 宿主派生流承载（原实现直写 `generating` 与消息列表）。
- */
+// 消息重生成（ChatGPT 式分叉树语义）：助手消息 = 同组追加一个新版本分支（兄弟版本共父）；
+// 用户消息 = 删该版本行的子树后重新生成本分支回复（其他版本子树不受影响）。虚拟开场白不适用。
+// 目标会话/助手在 click 时刻同步快照；重生成跑在宿主 scope（进 Home 不中断）；在飞态由 writer/宿主承载。
 internal class ChatRegenerator(
     private val uiState: MutableStateFlow<ChatUiState>,
     private val selection: ChatSelection,
@@ -28,11 +17,11 @@ internal class ChatRegenerator(
     private val sessions: ChatSessionManager,
     private val greetings: ChatGreetingSeeder,
     private val writer: ChatTimelineWriter,
-    /** 宿主注入：登记 Job + 终态清理在飞态（见 `ChatGenerationHost.launchGeneration`）；构建器完成提交前准备后交数据请求。 */
+    // 宿主注入：登记 Job + 终态清理在飞态；构建器完成提交前准备后交数据请求。
     private val launch: (String, suspend () -> com.mine.minechat.core.kernel.TurnRequest?) -> Job,
 ) {
 
-    /** 重新生成入口：生成中 / 虚拟开场白 / 无会话 / 找不到目标 → 不启动（null）；否则返回生成协程 Job。 */
+    // 重新生成入口：生成中/虚拟开场白/无会话/找不到目标 → 不启动（null）；否则返回生成协程 Job。
     fun regenerate(messageId: String): Job? {
         val s = uiState.value
         val sessionId = s.sessionId?.takeIf { it.isNotBlank() } ?: return null
@@ -45,7 +34,7 @@ internal class ChatRegenerator(
         }
     }
 
-    /** 助手消息重试：那轮再流式生成一个新版本（同组追加，成为第 N 个分支）；气泡**原位替换**原版本（不跳位）。 */
+    // 助手消息重试：再流式生成一个新版本（同组追加）；气泡原位替换原版本（不跳位）。
     private fun regenerateBranch(
         target: ChatMessage,
         messages: List<ChatMessage>,
@@ -66,11 +55,10 @@ internal class ChatRegenerator(
 
         return launch(replyId) {
             val assistant = assistantRepo.getById(assistantId) ?: return@launch null
-            // 分页回补（阶段 5 · AT_DEPTH 收口）：切前缀**之前**先补全链——屏上 messages 自阶段 5 起是驻留窗口，
-            // 直接 takeWhile 会让 prompt 少看历史（`clamp(history.size - depth, …)` 静默挪位）。
-            // 窗口完整（未分页）时该调用零额外读、原样返回快照。
+            // 切前缀之前先经 chainForPrompt 补全链（屏上 messages 是驻留窗口，直接 takeWhile 会少看历史）；
+            // 未分页时零额外读、原样返回。
             val history = sessions.chainForPrompt(sessionId, messages).takeWhile { it.id != target.id }
-            // P7 收官：只交数据——「原位替换 vs persistRegenerate」由执行体按目标行角色分派
+            // 只交数据——「原位替换 vs persistRegenerate」由执行体按目标行角色分派
             com.mine.minechat.core.kernel.TurnRequest.Regenerate(
                 sessionId = sessionId,
                 targetMessageId = target.id,
@@ -81,7 +69,7 @@ internal class ChatRegenerator(
         }
     }
 
-    /** 用户消息重试：删掉**这个版本行**的下游子树（其他版本分支不动）→ 在本分支重新生成第一条回复；新回复 parentId = 本版本行 id（分叉树锚点）。 */
+    // 用户消息重试：删这个版本行的下游子树（其他版本分支不动）→ 在本分支重新生成第一条回复；新回复 parentId = 本版本行 id。
     private fun regenerateFromUser(
         target: ChatMessage,
         messages: List<ChatMessage>,
@@ -94,9 +82,7 @@ internal class ChatRegenerator(
 
         return launch(replyId) {
             val assistant = assistantRepo.getById(assistantId) ?: return@launch null
-            // 分页回补（阶段 5 · AT_DEPTH 收口）：同 regenerateBranch，切前缀前先补全链。
-            // 且必须在 resetAfter **之前**取：先删下游再读虽同值，但读一次未被本方法动过的链更不易走歪。
-            //（resetAfter/reload 移进执行体——提交后、生成前，与旧闭包内时序一致。）
+            // 同 regenerateBranch，切前缀前先补全链；且必须在 resetAfter 之前取（读未被本方法动过的链）。
             val history = sessions.chainForPrompt(sessionId, messages).takeWhile { it.id != target.id }
             com.mine.minechat.core.kernel.TurnRequest.Regenerate(
                 sessionId = sessionId,

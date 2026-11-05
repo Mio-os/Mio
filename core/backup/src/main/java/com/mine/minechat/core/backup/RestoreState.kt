@@ -26,7 +26,7 @@ data class JournalEntry(
     val rollback: String? = null,
 )
 
-/** 状态文件 / 日志 / 报告的原子写入；全部是纯文件操作，启动对账可零依赖使用。 */
+// 状态文件/日志/报告的原子写入；纯文件操作，启动对账零依赖可用
 object RestoreFiles {
     private val json = Json { prettyPrint = true; encodeDefaults = true; ignoreUnknownKeys = true }
     private val journalJson = Json { encodeDefaults = true; ignoreUnknownKeys = true }

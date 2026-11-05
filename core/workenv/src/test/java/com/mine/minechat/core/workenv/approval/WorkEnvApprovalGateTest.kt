@@ -13,10 +13,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 审批闸门五态（M2方案 §3.5）：挂卡/三选返回/放行记忆直通与键隔离/取消传播撤卡/撤卡后 resolve 静默。
- * 每例新 gate 实例（JUnit5 per-method），无跨例状态。
- */
+// 审批闸门五态测试：挂卡、三选返回、放行记忆直通与键隔离、取消传播撤卡、撤卡后 resolve 静默。
 class WorkEnvApprovalGateTest {
 
     private val gate = WorkEnvApprovalGate()
@@ -24,7 +21,7 @@ class WorkEnvApprovalGateTest {
     private fun request(id: String, envId: String = "env-1", tool: String = "workenv_shell") =
         ToolApprovalRequest(id, envId, tool, "ls -la", System.currentTimeMillis())
 
-    /** 等挂卡出现（runBlocking 同线程事件循环：yield 让出执行权给 launch 的协程跑到挂起点）。 */
+    // 等挂卡出现（yield 让出执行权给 launch 的协程跑到挂起点）
     private suspend fun awaitCard(): ToolApprovalRequest {
         while (gate.pending.first().isEmpty()) yield()
         return gate.pending.first().single()
@@ -60,7 +57,7 @@ class WorkEnvApprovalGateTest {
         first.join()
         assertTrue(gate.isProcessAllowed("env-1", "workenv_shell"))
 
-        // 同「工作区+工具」再来：直通返回 ALLOW、pending 恒空（withTimeout 兜底，回归时挂死即红）
+        // 同「工作区+工具」再来：直通返回 ALLOW、pending 恒空
         var second: ToolApprovalDecision? = null
         withTimeout(2_000) { second = gate.awaitApproval(request("r4")) }
         assertEquals(ToolApprovalDecision.ALLOW, second)

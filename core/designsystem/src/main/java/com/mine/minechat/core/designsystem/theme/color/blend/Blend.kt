@@ -22,17 +22,9 @@ import com.mine.minechat.core.designsystem.theme.color.utils.ColorUtils
 import com.mine.minechat.core.designsystem.theme.color.utils.MathUtils
 import kotlin.math.min
 
-/** Functions for blending in HCT and CAM16. */
+// HCT / CAM16 颜色混合工具
 object Blend {
-  /**
-   * Blend the design color's HCT hue towards the key color's HCT hue, in a way that leaves the
-   * original color recognizable and recognizably shifted towards the key color.
-   *
-   * @param designColor ARGB representation of an arbitrary color.
-   * @param sourceColor ARGB representation of the main theme color.
-   * @return The design color with a hue shifted towards the system's color, a slightly
-   *   warmer/cooler variant of the design color's hue.
-   */
+  // 把设计色色相向主题色偏移（最多 15°），保持原色可辨识
   @JvmStatic
   fun harmonize(designColor: Int, sourceColor: Int): Int {
     val fromHct = Hct.fromInt(designColor)
@@ -46,15 +38,7 @@ object Blend {
     return Hct.from(outputHue, fromHct.chroma, fromHct.tone).toInt()
   }
 
-  /**
-   * Blends hue from one color into another. The chroma and tone of the original color are
-   * maintained.
-   *
-   * @param from ARGB representation of color
-   * @param to ARGB representation of color
-   * @param amount how much blending to perform; 0.0 >= and <= 1.0
-   * @return from, with a hue blended towards to. Chroma and tone are constant.
-   */
+  // 把 from 的色相向 to 混合（amount 0..1），保持原色的彩度与明度
   @JvmStatic
   fun hctHue(from: Int, to: Int, amount: Double): Int {
     val ucs = cam16Ucs(from, to, amount)
@@ -64,14 +48,7 @@ object Blend {
     return blended.toInt()
   }
 
-  /**
-   * Blend in CAM16-UCS space.
-   *
-   * @param from ARGB representation of color
-   * @param to ARGB representation of color
-   * @param amount how much blending to perform; 0.0 >= and <= 1.0
-   * @return from, blended towards to. Hue, chroma, and tone will change.
-   */
+  // 在 CAM16-UCS 空间混合两色（amount 0..1），色相/彩度/明度都会变化
   @JvmStatic
   fun cam16Ucs(from: Int, to: Int, amount: Double): Int {
     val fromCam = Cam16.fromInt(from)

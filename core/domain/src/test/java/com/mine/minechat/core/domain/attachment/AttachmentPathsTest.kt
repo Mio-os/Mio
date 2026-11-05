@@ -4,10 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
-/**
- * [AttachmentPaths.localPathOf] 对拍台：这是差集清扫的**引用判定**入口，算错的后果是真被引用的附件
- * 被当孤儿删掉（丢用户数据），故把「落库侧怎么生成 url」的几种形态逐条钉死。
- */
+// [AttachmentPaths.localPathOf] 对拍测试：差集清扫的引用判定入口，钉死落库 url 的各形态解法
 class AttachmentPathsTest {
 
     @Test

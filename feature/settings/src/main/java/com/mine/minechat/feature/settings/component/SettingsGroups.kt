@@ -12,13 +12,9 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.ColorMode
 import com.mine.minechat.feature.settings.R
 
-/**
- * 设置主页四个分区气泡：
- * 通用（颜色模式 + 偏好设置）/ 功能配置（本地工具 + MCP + 知识库 + 工作环境）/ 应用数据 / 功能调试。
- * 组件无状态、只发点击回调；服务配置气泡早已独立成 [SettingsServiceGroup]，不在此文件。
- */
+// 设置主页四个分区气泡：通用 / 功能配置 / 应用数据 / 功能调试（无状态，只发回调）
 
-/** 通用设置气泡：颜色模式（图标 + 副文案 + 尾部选择 chip）+ 偏好设置入口 + 全局配置入口。 */
+// 通用设置气泡：颜色模式 + 偏好设置入口 + 全局配置入口
 @Composable
 internal fun SettingsGeneralGroup(
     colorMode: ColorMode,
@@ -54,10 +50,10 @@ internal fun SettingsGeneralGroup(
     }
 }
 
-/** 功能配置气泡：本地工具（纯介绍）+ MCP（服务器管理）+ 知识库（RAG 检索资料库）+ 记忆（跨对话长期记忆）+ 工作环境（AI 工作区文件）+ 语音（云端 TTS/ASR 接入）+ 流程图（节点编排资产）。 */
+// 功能配置气泡：工具集合 / 知识库 / 记忆 / 工作环境 / 语音 / 流程图
 @Composable
 internal fun SettingsFeatureGroup(
-    /** 「工具集合」聚合页（本地工具 + MCP）。 */
+    // 「工具集合」聚合页（本地工具 + MCP）
     onToolsClick: () -> Unit,
     onKnowledgeClick: () -> Unit,
     onMemoryClick: () -> Unit,
@@ -67,7 +63,7 @@ internal fun SettingsFeatureGroup(
     modifier: Modifier = Modifier,
 ) {
     CardGroup(modifier = modifier, title = { Text(stringResource(R.string.settings_section_feature)) }) {
-        // 本地工具 + MCP 合并成一个「工具集合」入口（2026-10-29 用户裁定）；图标沿用 MCP
+        // 本地工具 + MCP 合并成「工具集合」入口
         settingsEntryItem(
             onClick = onToolsClick,
             icon = AppIcons.Settings_Mcp,
@@ -107,7 +103,7 @@ internal fun SettingsFeatureGroup(
     }
 }
 
-/** 应用数据气泡：数据详情（占用统计）+ 导入和导出（导出/恢复）。 */
+// 应用数据气泡：数据详情（占用统计）+ 导入和导出
 @Composable
 internal fun SettingsDataGroup(
     onDataUsageClick: () -> Unit,
@@ -130,7 +126,7 @@ internal fun SettingsDataGroup(
     }
 }
 
-/** 功能调试气泡：网络请求抓包 + LogCat 系统日志（两大调试功能，各自独立 feature 模块）。 */
+// 功能调试气泡：网络请求抓包 + LogCat 系统日志
 @Composable
 internal fun SettingsDebugGroup(
     onNetcaptureClick: () -> Unit,
@@ -153,7 +149,7 @@ internal fun SettingsDebugGroup(
     }
 }
 
-/** 颜色模式副文案（SettingsGeneralGroup 专用，随气泡同迁）。 */
+// 颜色模式副文案（SettingsGeneralGroup 专用）
 @Composable
 private fun colorModeSupportingText(mode: ColorMode): String = when (mode) {
     ColorMode.System -> stringResource(R.string.settings_color_mode_system)

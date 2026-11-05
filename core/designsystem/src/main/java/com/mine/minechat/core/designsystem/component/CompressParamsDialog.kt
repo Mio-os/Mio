@@ -20,10 +20,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
-/**
- * 上下文压缩弹窗的文案槽（文案留在各 feature 的 strings，组件不持业务词）。
- * [compressNowLabel] / [modelRequiredNote] 非空才出现「立即压缩」那一支。
- */
+// 上下文压缩弹窗的文案槽（文案留在各 feature 的 strings，组件不持业务词）；
+// compressNowLabel / modelRequiredNote 非空才出现「立即压缩」支
 data class CompressDialogLabels(
     val title: String,
     val ratioLabel: String,
@@ -35,14 +33,8 @@ data class CompressDialogLabels(
     val modelRequiredNote: String? = null,
 )
 
-/**
- * 上下文压缩弹窗：两个直接输入的数字框 —— ①压缩比（折叠区 ÷ 本值 = 摘要目标）②保留比例。
- *
- * 只有两个框都合法（可解析 + 落区间）才回传 [onParamsChange]；任一项空着或越界 ⇒ 该框标红且不写库
- * （写库与显示分叉是最难自查的形态）。输入只收 `0-9`，报错只有「空着」与「越界」两种。
- *
- * 区间由调用方给（取值域常量住 `core:model`，组件不写死数字）。
- */
+// 上下文压缩弹窗：①压缩比 ②保留比例两个数字框；
+// 两框都合法（可解析 + 落区间）才回传，任一非法则标红不写库；区间由调用方给
 @Composable
 fun CompressParamsDialog(
     labels: CompressDialogLabels,
@@ -114,7 +106,7 @@ fun CompressParamsDialog(
         },
     )
 }
-/** 必填数字输入框：[error] 非空时标红并显示报错；无报错时不占位（不显示提示文案）。 */
+// 必填数字输入框：error 非空时标红并显示报错
 @Composable
 private fun CompressIntField(
     label: String,
@@ -134,13 +126,13 @@ private fun CompressIntField(
     )
 }
 
-/** 报错口径：空 = [CompressDialogLabels.requiredError]；能解析但越界 = [CompressDialogLabels.rangeErrorFormat] 带入区间。 */
+// 报错口径：空 = 必填报错；能解析但越界 = 区间报错
 private fun fieldError(text: String, range: IntRange, labels: CompressDialogLabels): String? {
     val parsed = text.toIntOrNull() ?: return labels.requiredError
     return if (parsed in range) null else String.format(labels.rangeErrorFormat, range.first, range.last)
 }
 
-/** 两项都合法才回传（缺一即静默不动库）。 */
+// 两项都合法才回传（缺一即静默不动库）
 private fun commitCompress(
     ratioText: String,
     keepText: String,

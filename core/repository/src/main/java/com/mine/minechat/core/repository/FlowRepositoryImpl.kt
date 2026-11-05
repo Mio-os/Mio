@@ -10,10 +10,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 
-/** 编解码用独立 Json 实例（ignoreUnknownKeys：模型加键后旧 payload 仍可读）。 */
+// 编解码用独立 Json 实例（ignoreUnknownKeys：模型加键后旧 payload 仍可读）
 private val FlowJson = Json { ignoreUnknownKeys = true }
 
-/** 实体 ↔ 领域：payload 整包 JSON 单一真相（坏 JSON = null + 记 W，绝不静默换默认值）。 */
+// 实体 → 领域：payload 整包 JSON（坏 JSON = null + 记 W）
 internal fun FlowEntity.toFlowGraph(): FlowGraph? = runCatching {
     FlowJson.decodeFromString(FlowGraph.serializer(), payload)
 }.getOrElse {
@@ -28,10 +28,7 @@ internal fun FlowGraph.toEntity(createdAt: Long): FlowEntity = FlowEntity(
     updatedAt = System.currentTimeMillis(),
 )
 
-/**
- * 流程图仓库实现（#65 M0）：Room `flow` 表 CRUD；新建（id 空）由本侧生成 UUID v4。
- * 领域模型整包序列化进 payload，列表流解码展示（资产量级小，全量解码无压力）。
- */
+// 流程图仓库实现：Room flow 表 CRUD，新建（id 空）由本侧生成 UUID，领域模型整包序列化进 payload
 class FlowRepositoryImpl(
     private val dao: FlowDao,
 ) : FlowRepository {

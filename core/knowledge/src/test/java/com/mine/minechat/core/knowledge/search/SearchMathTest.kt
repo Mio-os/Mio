@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.math.abs
 
-/** 检索数学件契约：余弦防御语义 + topK 排序截断 + 向量编解码可逆 + 文本抽取兜底。 */
+// 检索数学件契约：余弦防御语义 + topK 截断 + 向量编解码可逆 + 文本抽取兜底。
 class SearchMathTest {
 
     @Test
@@ -28,10 +28,7 @@ class SearchMathTest {
         assertEquals(0f, Cosine.similarity(floatArrayOf(0f, 0f), floatArrayOf(1f, 2f)))
     }
 
-    /**
-     * 检索热路径用的重载必须与旧算路**逐位相同**（不是「近似」）：查询范数预计算省掉每个候选一次
-     * 平方和，但求和次序未变 ⇒ 打分不变 ⇒ 检索结果与改动前完全一致。用随机向量测，比数值边界更能暴露次序错误。
-     */
+    // 预计算重载必须与旧算路逐位相同：省掉平方和但求和次序不变，检索结果才不变。
     @Test
     fun `预计算查询范数的相似度与旧算路逐位相同`() {
         val random = java.util.Random(20260925L)

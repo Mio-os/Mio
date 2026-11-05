@@ -13,14 +13,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
-/**
- * Claude `anthropic-beta` 头推导回归。
- *
- * 事故形态（真机可复现）：官方把前缀绑定做成**字段 + beta 头成对**；只写字段不带头 → 400
- * `That setting requires the \`thinking-binding-controls-\` value in the \`anthropic-beta\` header.`
- * 本项目的思考配置是用户自由书写的 JSON 模板，**没有头这个编辑面** ⇒ 用户照文档写对字段也必 400。
- * 本组测试钉住「字段 ⇒ 头」的配对，以及**默认绝不发头**（不牵连大多数用户的请求形状）。
- */
+// Claude anthropic-beta 头推导回归：钉「字段 ⇒ 头」配对与默认绝不发头
 class ClaudeBetaHeaderTest {
 
     private fun requestWith(extraBody: JsonObject?) = ChatStreamRequest(
@@ -30,7 +23,7 @@ class ClaudeBetaHeaderTest {
         extraBody = extraBody,
     )
 
-    /** 走真实发送路径取头（不测内部函数，测「发出去的请求」）。 */
+    // 走真实发送路径取头（测「发出去的请求」）
     private fun betaOf(extraBody: JsonObject?): String? =
         ClaudeStreamFormat.buildRequest(requestWith(extraBody)).header("anthropic-beta")
 
@@ -53,7 +46,7 @@ class ClaudeBetaHeaderTest {
 
     @Test
     fun `默认思考模板不发 anthropic-beta 头`() {
-        // 官方默认档位不碰 block_binding/updates ⇒ 存量用户请求形状不得被本特性改变
+        // 官方默认档位不碰 block_binding/updates，请求形状不变
         assertNull(betaOf(ProviderType.Claude.defaultThinking().buildExtraBody()))
     }
 
@@ -64,7 +57,7 @@ class ClaudeBetaHeaderTest {
 
     @Test
     fun `block_binding 是 null 时不发头`() {
-        // 模板写 "block_binding": null = 该键被 deepMerge 摘掉 ⇒ 等价于没写
+        // "block_binding": null 会被 deepMerge 摘掉，等价于没写
         assertNull(betaOf(thinkingWith("null_binding")))
     }
 
@@ -93,7 +86,7 @@ class ClaudeBetaHeaderTest {
 
     @Test
     fun `block_binding 取 error 同样发头`() {
-        // 显式声明官方默认值也必须带头：字段本身缺头就是 400，与取值无关
+        // 显式声明官方默认值也必须带头（缺头即 400，与取值无关）
         val explicit = buildJsonObject {
             put("thinking", buildJsonObject {
                 put("type", "adaptive")

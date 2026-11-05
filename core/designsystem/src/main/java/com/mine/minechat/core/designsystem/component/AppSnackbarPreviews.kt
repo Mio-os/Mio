@@ -11,11 +11,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
-/**
- * 提示条 `@Preview` 集（自 AppSnackbarContent.kt 拆出守 300 硬门）：
- * 绿条（底部宿主）/ 红条（顶部宿主）/ 长报错（收起 3 行 + 「详情」）。
- * 静态预览画不出计时与点击，固定/展开态以 entry 预置模拟（见第三个预览）。
- */
+// 提示条 @Preview 集：绿条（底部宿主）/ 红条（顶部宿主）/ 长报错（收起 3 行 + 「详情」）；
+// 固定/展开态以 entry 预置模拟
 @Preview(showBackground = true)
 @Composable
 private fun AppSnackbarHostPreview() {
@@ -51,7 +48,7 @@ private fun AppSnackbarErrorTopPreview() {
     }
 }
 
-/** 长报错：收起态 3 行 + 「详情」在真机/预览里可见（超行数才出）。 */
+// 长报错：收起态 3 行 + 「详情」（超行数才出）
 @Preview(showBackground = true, widthDp = 360)
 @Composable
 private fun AppSnackbarLongErrorPreview() {
@@ -77,7 +74,7 @@ private fun AppSnackbarLongErrorPreview() {
     }
 }
 
-/** 固定 + 展开态（预置两态模拟用户已点「详情」）：footer 显示「已固定」+「收起」。 */
+// 固定 + 展开态（预置两态模拟用户已点「详情」）
 @Preview(showBackground = true, widthDp = 360)
 @Composable
 private fun AppSnackbarPinnedExpandedPreview() {

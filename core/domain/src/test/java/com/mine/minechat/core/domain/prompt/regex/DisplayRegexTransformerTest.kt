@@ -9,12 +9,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Test
 
-/**
- * 显示端正则通道锁定（[DisplayRegexTransformer]；语义出处 = ST script.js:1785-1814 +
- * engine.js:334-381，方案 B「渲染前临时变换 · 全换」）：
- * ephemerality 四象限（显示语境）、角色/思考位置路由、深度窗口（最新 = 0 + ST 未设守卫）、
- * disabled/串行序、非文本 part 免疫、无变化保实例、macroEval 钩子（显示端宏上下文）。
- */
+// 显示端正则通道测试（DisplayRegexTransformer，语义出处 ST script.js:1785-1814 + engine.js:334-381）：
+// 覆盖 ephemerality 四象限、位置路由、深度窗口、disabled/串行序、非文本 part 免疫、实例保 identity、macroEval 钩子。
 class DisplayRegexTransformerTest {
 
     private fun script(
@@ -36,7 +32,7 @@ class DisplayRegexTransformerTest {
         minDepth = minDepth, maxDepth = maxDepth,
     )
 
-    /** 聊天双位（多数用例的生效位）。 */
+    // 聊天双位（多数用例的生效位）。
     private val bothChat = listOf(RegexPlacement.USER_INPUT, RegexPlacement.AI_OUTPUT)
 
     private fun transform(
@@ -170,7 +166,7 @@ class DisplayRegexTransformerTest {
 
     // ── macroEval 钩子（显示端宏上下文，ST engine.js:444/:460 substituteParams）──
 
-    /** 生产同型接线：ChatScreen 持 [DisplayMacroEvaluator] 单实例，update 后作钩子透传。 */
+    // 生产同型接线：ChatScreen 持 DisplayMacroEvaluator 单实例，update 后作钩子透传。
     private fun displayEval(char: String): (String) -> String {
         val ev = DisplayMacroEvaluator()
         ev.update(

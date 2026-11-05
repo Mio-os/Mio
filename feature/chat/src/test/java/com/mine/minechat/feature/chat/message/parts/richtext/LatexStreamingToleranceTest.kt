@@ -7,13 +7,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 公式引擎流式容错探针（第二步换芯 huarangmeng/latex 五项验证之「流式容错」+「真实语料覆盖」解析级冒烟）。
- *
- * 引擎契约（core:renderengine 适配层 LatexEngine.kt 头注释）：增量解析器对不完整 LaTeX
- * 安全解析可解析部分、绝不抛异常。本测试在 JVM 直打 latex-parser（经 renderengine api 传递可见），
- * 渲染保真与性能两项走真机验收。
- */
+// 公式引擎流式容错单测：增量解析器对不完整 LaTeX 安全解析可解析部分、绝不抛异常；JVM 直打 latex-parser。
 class LatexStreamingToleranceTest {
 
     private fun parseFull(latex: String): LatexNode.Document {

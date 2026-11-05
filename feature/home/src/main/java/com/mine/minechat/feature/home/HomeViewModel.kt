@@ -9,13 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/**
- * 主页 ViewModel：持有 [HomeUiState]，进页时**一次性**拉取用量统计快照。
- *
- * 取 one-shot 而非 Room `Flow`：流式生成期间每个 chunk 都更新 `message` 行 ⇒ 失效通知会让全表
- * SUM 反复重算；而主页每次进入都是新 nav entry、VM 重建即重拉，够新鲜（模式对齐
- * `AssistantUsageViewModel`）。已知边界：停在主页期间后台流式继续，数字不实时刷新。
- */
+// 主页 ViewModel：进页一次性拉取用量统计快照填充 HomeUiState（one-shot，不订阅 Flow）
 class HomeViewModel(
     private val usageStatsRepository: UsageStatsRepository,
 ) : ViewModel() {

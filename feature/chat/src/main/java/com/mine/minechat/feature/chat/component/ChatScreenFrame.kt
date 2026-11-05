@@ -10,13 +10,7 @@ import com.mine.minechat.feature.chat.background.AssistantBackground
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 
-/**
- * [ChatScreen][com.mine.minechat.feature.chat.ChatScreen] 的抽屉宿主框：
- * 挤压变换宿主 [ChatDrawerHost] + 背景层 + 内容插槽 [content]。
- * 背景层 = 毛玻璃采样源：渐变/背景图/纯色兜底。模糊纯色不可见、渐变/背景图才出「毛」，故 hazeSource 标这里而非 Scaffold。
- * 背景层在挤压变换层内：随内容整体缩放+平移——源与 hazeChild（输入条/气泡）
- * 同变换子树，平移在采样对齐差值中抵消；缩小后四边露窗口底色属预期视觉。
- */
+// ChatScreen 的抽屉宿主框：挤压变换宿主 ChatDrawerHost + 背景层 + 内容插槽；背景层即毛玻璃 hazeSource，随挤压变换整体缩放平移
 @Composable
 internal fun ChatScreenFrame(
     currentAssistant: Assistant?,

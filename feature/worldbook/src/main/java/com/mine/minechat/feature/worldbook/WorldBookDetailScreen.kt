@@ -17,12 +17,7 @@ import com.mine.minechat.feature.worldbook.component.WorldBookEntriesTab
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * 世界书详情页：套 [SettingsTabsPage] 骨架（键盘 inset 由骨架统一消费），
- * 单页形态。
- * 头部草稿（名称）无保存按钮——
- * 任何离开路径（系统返回 / 顶栏返回 / 进条目编辑 / 新建条目）前统一冲刷落库。
- */
+// 世界书详情页：套 SettingsTabsPage 骨架；名称草稿无保存按钮，离开路径前统一冲刷落库。
 @Composable
 fun WorldBookDetailScreen(
     bookId: String,
@@ -35,16 +30,14 @@ fun WorldBookDetailScreen(
 
     LaunchedEffect(bookId) { viewModel.load(bookId) }
 
-    // 返回 = 先冲刷头部草稿再出栈（dirty 判断在 VM 内，无改动直接过）
+    // 返回 = 先冲刷头部草稿再出栈
     val saveAndBack: () -> Unit = {
         scope.launch {
             viewModel.saveIfDirty()
             onBack()
         }
     }
-    // 栈顶门：本页有 push 子页入口（进条目编辑 / 新建），
-    // 转场期间手势被无条件 enabled 的 BackHandler 吞掉会误触发 saveAndBack（pop 刚
-    // push 的子页）——以 [LocalNavForeground] 加门，非栈顶时禁用
+    // 栈顶门：非栈顶时禁用 BackHandler，避免转场期间手势误触发 saveAndBack
     BackHandler(enabled = LocalNavForeground.current) { saveAndBack() }
 
     WorldBookDetailContent(
@@ -86,7 +79,7 @@ private fun WorldBookDetailContent(
         title = uiState.name.ifBlank { stringResource(R.string.worldbook_detail_title) },
         onBack = onBack,
     ) { _ ->
-        // 单页形态（tabs = null）：无动画，字号恒 0
+        // 单页形态：无动画，字号恒 0
         WorldBookEntriesTab(
             name = uiState.name,
             entries = uiState.entries,

@@ -14,11 +14,7 @@ import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.SessionType
 
-/**
- * 子代理工具共享层：
- * 子代理 = **主库真会话**（parentSessionId 标记），transcript = 主消息树。
- * 生成不再走独立 `TaskAgentRunner`，统一委托 [SessionTurnService]（主聊天同一条管线）。
- */
+// 子代理工具共享层：子代理 = 主库真会话（parentSessionId 标记），生成统一委托 SessionTurnService。
 class AgentToolDeps(
     val models: ModelRepository,
     val providers: ProviderRepository,
@@ -26,33 +22,24 @@ class AgentToolDeps(
     val selection: ChatSelection,
     val sessions: SessionRepository,
     val assistants: AssistantRepository,
-    /** 完成事件总线（父会话注入通知）。 */
+    // 完成事件总线（父会话注入通知）。
     val events: AgentEventBus? = null,
-    /** 实时增量总线（页面流式 + runningIds）。 */
+    // 实时增量总线（页面流式 + runningIds）。
     val live: SubagentLiveBus? = null,
-    /** 任意会话一轮生成（实现住 feature:chat；生产必填，测试可空）。 */
+    // 任意会话一轮生成（实现住 feature:chat；生产必填，测试可空）。
     val turns: SessionTurnService? = null,
 ) {
-    /**
-     * 后台运行器**唯一实例**：agent_run 的每会话活跃计数；子代理页手动续聊直接走
-     * [SessionTurnService]，不占派发额度。lazy 破构造环。
-     */
+    // 后台运行器唯一实例（agent_run 的每会话活跃计数）；lazy 破构造环。
     internal val backgroundJobs: AgentBackgroundJobs by lazy { AgentBackgroundJobs(this) }
 }
 
-/** 真会话存取器：开子（建会话行；任务 user 消息交给 SessionTurnService）。 */
+// 真会话存取器：开子（建会话行；任务 user 消息交给 SessionTurnService）。
 internal class SubagentRunStore(
     private val sessions: SessionRepository,
     private val assistants: AssistantRepository,
 ) {
-    /**
-     * [originMessageId] = 出生锚（行随消息存亡）：派发本子会话的那条助手消息 id。
-     * 锚指向的消息被删 ⇒ 本行成孤儿 ⇒ 由扫除口清掉；null = 无锚永生（仅非生成直调面可达）。
-     *
-     * **建行即快照定型**（#47 D1；方案 A 修订）：子代理继承**父会话当前生效快照**
-     * （会话级覆盖也随之继承），不再回读助手出厂值；层级由 `sessionType` / `depth` 显式定型，
-     * 子代理 id 是普通完整 UUID，不靠前缀表达类型。
-     */
+    // originMessageId = 出生锚（行随消息存亡，锚消息被删即成孤儿清掉；null = 无锚永生）。
+    // 建行即快照定型：子代理继承父会话当前生效快照，层级由 sessionType/depth 显式定型。
     suspend fun openChild(
         childId: String,
         parentSessionId: String,
@@ -71,7 +58,7 @@ internal class SubagentRunStore(
         }
         val base = parent.config ?: SessionConfig.of(assistant)
         // 只在还能继续派发时保留 agent 组；depth 到顶的一层不再常驻 agent_run。
-        // #67：localTools 语义 = 常驻组勾选（不勾 = 沉池子靠 search_tools 揭示，子代理同理）。
+        // localTools 语义 = 常驻组勾选（不勾 = 沉池子靠 search_tools 揭示）。
         val tools = if (childDepth < AgentToolCore.MAX_DEPTH) {
             base.localTools
         } else {
@@ -95,13 +82,13 @@ internal class SubagentRunStore(
     }
 }
 
-/** 子代理工具共享纯函数。 */
+// 子代理工具共享纯函数。
 internal object AgentToolCore {
 
-    /** 子代理最大层数：主会话 0，直接子代理 1；当前口径 = 只允许一层（不能再派孙代）。 */
+    // 子代理最大层数：主会话 0，直接子代理 1；只允许一层（不能再派孙代）。
     const val MAX_DEPTH = 1
 
-    /** 模型可用性（可读错误；null = 可用）。走主聊天同一解析口径，不再限制 OpenAI / TOOL。 */
+    // 模型可用性（可读错误；null = 可用）。走主聊天同一解析口径。
     suspend fun modelError(models: ModelRepository, providers: ProviderRepository, modelId: String?): String? {
         if (modelId.isNullOrBlank()) return "未绑定聊天模型。"
         val model = models.getById(modelId) ?: return "模型已不存在（id=$modelId）。"

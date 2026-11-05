@@ -6,10 +6,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import com.mine.minechat.core.designsystem.theme.Dimens
 
-// 停止方块圆角半径（24 视口单位）：M3 rounded 风格标准圆度。
-// 圆角用 SVG 风格 arcTo(rx, ry, theta, isMoreThanHalf, isPositiveArc, x1, y1) 画 90° 真圆弧
-//（与 Ic_Chat_Tool/Ic_More_Vertical 同手法；addRoundRect/quadraticBezierTo/arcTo(Rect) 在
-// ui-graphics 1.13.0-alpha01 均不可用，编译报错实证）
+// 停止方块圆角半径（24 视口单位）：M3 rounded 风格标准圆度；圆弧用 arcTo 画
 private const val stopSquareCornerRadius = 2f
 
 internal val Ic_Chat_Stop: ImageVector by lazy {

@@ -18,15 +18,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * 富内容**全流程真机验收**（分家台账 T6「全流程测试」）：快照卡组合 → 协调器 settle → 引擎
- * （缓存装饰 → A 壳 WebView）→ Ready 快照面（coil-svg 解码 + 展开钮）→ **双入口之二**点击展开 →
- * 激活层（全局唯一活 WebView 直载 SVG）→ 顶栏标题 + 关闭 → 归还（层退出，快照卡仍在——列表层
- * 零依赖激活层存活 D5）。
- *
- * 宿主 = 真装配（ChatScreen 同款 locals；不经 MarkdownBlocks 路由 = 开关门控归 T8 接线后再验）。
- * 断言走字符串资源；60s = 壳加载（3.4MB JS 首解析）+ 渲染兜底（T4 实测整链 2.4s）。
- */
+// 富内容全流程真机验收：快照卡 → 协调器/引擎渲染 → Ready → 点击展开激活层 → 关闭归还。
+// 宿主为 ChatScreen 同款真装配；断言走字符串资源。
 @RunWith(AndroidJUnit4::class)
 class RichContentFullFlowTest {
 

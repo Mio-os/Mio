@@ -8,10 +8,7 @@ import com.mine.minechat.core.model.RegexScript
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-/**
- * 正则脚本仓库实现：单表 `regex_scripts`（三来源用列区分，无明细子表，流即完整对象）。
- * [getByIds] 保持入参 id 顺序、缺失跳过（助手引用的全局正则按引用序解析）。
- */
+// 正则脚本仓库实现：单表 regex_scripts，流即完整对象；getByIds 保持入参顺序、缺失跳过
 class RegexRepositoryImpl(
     private val regexScriptDao: RegexScriptDao,
     private val db: MineChatDatabase,

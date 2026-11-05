@@ -12,14 +12,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * 正则脚本编辑器 **Compose 布局冒烟**（Robolectric / JVM）。
- *
- * 只 `setContent` + `waitForIdle`，抓布局期约束违反。**不点、不测外观**。
- *
- * 页面主体 `RegexDetailContent` 是 private，只能经公开的 [RegexDetailScreen] 挂载——
- * 故直接 `new` 一个带空仓库 fake 的 VM 传入（不走 Koin）。
- */
+// 正则脚本编辑器 Compose 布局冒烟（Robolectric）：只挂载抓约束违反，不点不测外观
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class RegexDetailScreenLayoutTest {
@@ -53,13 +46,13 @@ class RegexDetailScreenLayoutTest {
         compose.waitForIdle()
     }
 
-    /** 新建模式（`scriptId` 空串）：四分段表单 + 底部保存钮，全在骨架单滚动里。 */
+    // 新建模式（scriptId 空串）
     @Test
     fun `正则编辑器新建态能完成布局`() {
         screen("")
     }
 
-    /** 空态（脚本已被删）：`RegexMissingPage`——另一个 `SettingsPage` 骨架实例。 */
+    // 空态（脚本已被删）
     @Test
     fun `正则编辑器空态能完成布局`() {
         screen("r1")

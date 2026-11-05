@@ -8,11 +8,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import com.mine.minechat.core.designsystem.theme.Dimens
 
-// 打开·外部（开放方框 + 右上斜出箭头，B 类富内容激活层「用其他应用打开」钮）。
-// 源 design/SVG/share.svg：
-// 路径包围盒实测 (3,3)-(21,21) ⇒ 中心 (12,12)、最长边 18，天然满足 ui-rules §3.6 铁律 6 的
-// 「中心归 (12,12)、最长边 ≈18」基准 ⇒ **无需 group 缩放平移，源坐标直接落 24 栅格**；
-// 描边宽度 1.5f 与源文件一致（同 design/SVG 直译先例 Ic_Chat_New）。
+// 打开·外部（开放方框 + 右上斜出箭头，「用其他应用打开」钮）：源 design/SVG/share.svg，
+// 描边 1.5f 与源一致
 internal val Ic_Open_External: ImageVector by lazy {
     ImageVector.Builder(
         name = "Ic_Open_External",

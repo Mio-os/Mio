@@ -13,17 +13,8 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
-/**
- * 单个 `{{...}}` 宏体求值（对照 macro_engine.py `MacroEngine._eval` 逐分支复刻，8 组宏）。
- * 未知宏不再返回 null：保留外层 `{{}}`、内层嵌套宏仍解析（ST MacroEngine.js:216-217
- * `return raw` = `{{${call.rawInner}}}`，注释 "nested macros inside rawInner are already resolved"）。
- * 这修复残差 [5]：`{{用户角色名，默认为"{{user}}"}}` → `{{用户角色名，默认为"Mine"}}`
- * （旧实现 return null 致 pass 吐回原始 token、丢弃第 29 行已解析的内层）。
- *
- * 忠实保留的 Python 怪癖：无 `::` 时 `args = 宏体trim`（`name = args = body.strip()`），
- * 因此裸 `{{datetimeformat}}` 输出字面 "datetimeformat"、裸 `{{reverse}}` 反转 "reverse"。
- * 唯一刻意偏差：`{{time_utc::非法偏移}}` Python 会抛异常，这里返回空串（生产健壮性，见 [timeUtc]）。
- */
+// 单个 `{{...}}` 宏体求值（对照 macro_engine.py 逐分支复刻，8 组宏）。
+// 未知宏保留外层 {{}}、内层嵌套仍解析；忠实保留 Python 怪癖：无 `::` 时 args = 宏体 trim。
 internal class MacroEvaluator(private val r: TavernMacroResolver) {
 
     fun eval(rawBody: String): String {
@@ -43,13 +34,13 @@ internal class MacroEvaluator(private val r: TavernMacroResolver) {
         val now = r.nowProvider()
         val c = r.context
         when (name.lowercase()) {
-            // ===== 名称 =====
+            // 名称
             "user" -> return c.user
             "char" -> return c.char
             "group" -> return c.group
             "groupnotmuted" -> return c.groupNotMuted
             "notchar" -> return c.notChar
-            // ===== 角色卡 =====
+            // 角色卡
             "description" -> return c.description
             "personality" -> return c.personality
             "scenario" -> return c.scenario
@@ -59,14 +50,14 @@ internal class MacroEvaluator(private val r: TavernMacroResolver) {
             "charinstruction", "jailbreak" -> return c.charInstruction
             "creatornotes" -> return c.creatorNotes
             "charversion" -> return c.charVersion
-            // ===== 聊天 =====
+            // 聊天
             "lastmessage" -> return r.chat.lastOrNull()?.content ?: ""
             "lastusermessage" -> return r.lastOf("user")
             "lastcharmessage" -> return r.lastOf("assistant")
             "lastmessageid" -> return maxOf(0, r.chat.size - 1).toString()
             "firstincludedmessageid", "currentswipeid", "lastswipeid" -> return "0"
             "idle_duration" -> return "0"
-            // ===== 时间 =====
+            // 时间
             "time" -> return now.format(HMS)
             "date", "isodate" -> return now.format(YMD)
             "weekday" -> return WEEKDAY_CN[now.dayOfWeek.value - 1]
@@ -75,7 +66,7 @@ internal class MacroEvaluator(private val r: TavernMacroResolver) {
             "datetimeformat" -> return Strftime.format(now, args.ifEmpty { DEFAULT_DATETIME_FORMAT })
             "time_utc" -> return timeUtc(now, args)
             "timediff" -> return timeDiff(parts)
-            // ===== 变量（有副作用；注意 setglobalvar/addglobalvar 的值不 trim，与局部版不同，对照 Python）=====
+            // 变量（有副作用）
             "setvar" -> {
                 if (parts.size >= 2) {
                     r.localVars[parts[1].trim()] = parts.drop(2).joinToString("::").trim()
@@ -110,39 +101,37 @@ internal class MacroEvaluator(private val r: TavernMacroResolver) {
             "incglobalvar" -> return incDec(r.globalVars, args.trim(), 1)
             "decglobalvar" -> return incDec(r.globalVars, args.trim(), -1)
             "deleteglobalvar" -> return remove(r.globalVars, args.trim())
-            // ===== 工具 =====
+            // 工具
             "newline" -> return "\n"
             "noop" -> return ""
             "input" -> return c.input
             "reverse" -> return args.reversed()
             "trim" -> return TavernMacroResolver.TRIM_MARK
-            // ===== 状态 =====
+            // 状态
             "model" -> return c.model
             "maxprompt" -> return c.maxPrompt
             "ismobile" -> return "false"
-            // ===== 特殊 =====
+            // 特殊
             "original" -> return c.original
             "outlet" -> return r.outlets[args.trim()] ?: ""
             "random" -> return randomPick(args)
             "pick" -> return pick(args)
             "roll" -> return roll(args)
         }
-        // 未知宏 → 保留外层 {{}}、内层已在上方 r.pass(body) 解析（ST MacroEngine.js:216-217
-        // `return raw` = `{{${call.rawInner}}}`：unknown macro keeps syntax, nested already resolved）。
-        // body 无内层时 == rawBody，故 {{body}} == 原 token，对纯未知宏是 no-op（golden 不变）。
+        // 未知宏 → 保留外层 {{}}，内层嵌套已在上方 r.pass(body) 解析（ST MacroEngine.js:216-217）。
         return "{{" + body + "}}"
     }
 
-    // ---- 时间辅助 ----
+    // 时间辅助
 
-    /** Python `int(args or '8')`：解析失败/空 → 8；非法偏移 Python 会抛异常，这里降级为空串（刻意偏差）。 */
+    // time_utc：偏移解析失败/空 → 8；非法偏移降级为空串（刻意偏差）。
     private fun timeUtc(now: ZonedDateTime, args: String): String {
         val offset = args.trim().toIntOrNull() ?: 8
         val zone = runCatching { ZoneOffset.ofHours(offset) }.getOrNull() ?: return ""
         return now.withZoneSameInstant(zone).format(HMS)
     }
 
-    /** Python `timediff`：两个 ISO 时间差秒数；解析失败或 naive/aware 混用（TypeError）→ 空串。 */
+    // timediff：两个 ISO 时间差秒数；解析失败或 naive/aware 混用 → 空串。
     private fun timeDiff(parts: List<String>): String = runCatching {
         val t1 = parseIso(parts.getOrElse(1) { return@runCatching "" })
         val t2 = parseIso(parts.getOrElse(2) { return@runCatching "" })
@@ -153,7 +142,7 @@ internal class MacroEvaluator(private val r: TavernMacroResolver) {
         }
     }.getOrDefault("")
 
-    /** 对照 `datetime.fromisoformat`：带偏移 / 本地日期时间 / 纯日期，容忍空格分隔符。 */
+    // 对照 datetime.fromisoformat：带偏移/本地日期时间/纯日期，容忍空格分隔。
     private fun parseIso(text: String): Any? {
         val t = text.trim().replace(' ', 'T')
         return runCatching { OffsetDateTime.parse(t).toInstant() }.getOrNull()
@@ -161,9 +150,9 @@ internal class MacroEvaluator(private val r: TavernMacroResolver) {
             ?: runCatching { LocalDate.parse(t).atStartOfDay() }.getOrNull()
     }
 
-    // ---- 变量辅助 ----
+    // 变量辅助
 
-    /** Python inc/dec：现值可解析则加减，不可解析（ValueError）→ 直接置 delta（inc='1'/dec='-1'）。 */
+    // inc/dec：现值可解析则加减，否则直接置 delta。
     private fun incDec(vars: MutableMap<String, String>, key: String, delta: Int): String {
         val current = (vars[key] ?: "0").trim().toIntOrNull()
         vars[key] = (current?.plus(delta) ?: delta).toString()
@@ -175,15 +164,15 @@ internal class MacroEvaluator(private val r: TavernMacroResolver) {
         return ""
     }
 
-    // ---- 随机辅助 ----
+    // 随机辅助
 
-    /** `{{random::a,b,c}}`：过滤空项后随机选一个；空列表 → 空串。 */
+    // `{{random::a,b,c}}`：过滤空项后随机选一个；空列表 → 空串。
     private fun randomPick(args: String): String {
         val opts = args.split(",").filter { it != "" }
         return if (opts.isEmpty()) "" else opts[r.random.nextInt(opts.size)]
     }
 
-    /** `{{pick::a,b,c}}`：md5(args) 大整数取模，跨语言确定（与 Python hashlib.md5 逐位一致）。 */
+    // `{{pick::a,b,c}}`：md5(args) 大整数取模，跨语言确定。
     private fun pick(args: String): String {
         val opts = args.split(",").filter { it != "" }
         if (opts.isEmpty()) return ""
@@ -192,7 +181,7 @@ internal class MacroEvaluator(private val r: TavernMacroResolver) {
         return opts[h.mod(BigInteger.valueOf(opts.size.toLong())).toInt()]
     }
 
-    /** `{{roll::NdM}}`：N 颗 M 面骰求和；N 缺省 1、上限 100；格式不符 → 空串。 */
+    // `{{roll::NdM}}`：N 颗 M 面骰求和；N 缺省 1、上限 100；格式不符 → 空串。
     private fun roll(args: String): String {
         val m = ROLL_RE.matchEntire(args) ?: return ""
         val count = (m.groupValues[1].toLongOrNull() ?: 1L).coerceIn(0L, 100L).toInt()
@@ -207,7 +196,7 @@ internal class MacroEvaluator(private val r: TavernMacroResolver) {
         val HMS: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ROOT)
         val YMD: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ROOT)
 
-        /** Python `['周一'…][now.weekday()]`（Monday=0）；Java dayOfWeek.value Monday=1 → 减一对齐。 */
+        // Python weekday Monday=0；Java dayOfWeek.value Monday=1 → 减一对齐。
         val WEEKDAY_CN = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
         const val DEFAULT_DATETIME_FORMAT = "%Y-%m-%d %H:%M:%S"
         val ROLL_RE = Regex("""\s*(\d*)d(\d+)\s*""", RegexOption.IGNORE_CASE)

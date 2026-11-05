@@ -303,7 +303,7 @@ open class ColorSpec2026 : ColorSpec2025() {
 
   override val primaryDim: DynamicColor
     get() {
-      // Remapped to primary in 2026 spec.
+      // 2026 规范中 primaryDim 重映射为 primary
       val color2026 = primary.copy(name = "primary_dim")
       return super.primaryDim.extendSpecVersion(ColorSpec.SpecVersion.SPEC_2026, color2026)
     }
@@ -450,7 +450,7 @@ open class ColorSpec2026 : ColorSpec2025() {
 
   override val secondaryDim: DynamicColor
     get() {
-      // Remapped to secondary in 2026 spec.
+      // 2026 规范中 secondaryDim 重映射为 secondary
       val color2026 = secondary.copy(name = "secondary_dim")
       return super.secondaryDim.extendSpecVersion(ColorSpec.SpecVersion.SPEC_2026, color2026)
     }
@@ -602,7 +602,7 @@ open class ColorSpec2026 : ColorSpec2025() {
 
   override val tertiaryDim: DynamicColor
     get() {
-      // Remapped to tertiary in 2026 spec.
+      // 2026 规范中 tertiaryDim 重映射为 tertiary
       val color2026 = tertiary.copy(name = "tertiary_dim")
       return super.tertiaryDim.extendSpecVersion(ColorSpec.SpecVersion.SPEC_2026, color2026)
     }
@@ -748,7 +748,7 @@ open class ColorSpec2026 : ColorSpec2025() {
 
   override val errorDim: DynamicColor
     get() {
-      // Remapped to error in 2026 spec.
+      // 2026 规范中 errorDim 重映射为 error
       val color2026 = error.copy(name = "error_dim")
       return super.errorDim.extendSpecVersion(ColorSpec.SpecVersion.SPEC_2026, color2026)
     }

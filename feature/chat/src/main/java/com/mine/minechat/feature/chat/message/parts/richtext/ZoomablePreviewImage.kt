@@ -36,12 +36,8 @@ private const val DoubleTapScale = 2.5f   // 双击直达档位（再双击回 1
 private val PreviewProgressSize = 36.dp   // 加载中白色圈进度
 private val PreviewErrorIconSize = 56.dp  // 失败态图片图标
 
-/**
- * 可缩放预览图：
- * ContentScale.Fit 居中黑底，双指捏合缩放（1x–5x）+ 放大后拖动平移（钳制图缘不出视口），
- * 双击 = 以点击点为中心放大到 2.5x ↔ 回 1x；单击 = [onSingleTap]（预览里约定为关闭）。
- * 加载中/失败 = 居中占位（白色圈进度 / Composer_Image 图标）。
- */
+// 可缩放全屏预览图：黑底居中 Fit，双指捏合缩放 1x–5x + 平移钳制，双击 2.5x↔1x，单击回调关闭。
+// 加载中/失败显示居中占位。
 @Composable
 internal fun ZoomablePreviewImage(
     src: String,
@@ -105,13 +101,13 @@ internal fun ZoomablePreviewImage(
     )
 }
 
-/** 居中占位（加载中/失败共用黑底居中版式）。 */
+// 居中占位（加载中/失败共用黑底居中版式）。
 @Composable
 private fun PreviewPlaceholder(content: @Composable () -> Unit) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
 }
 
-/** 拖动平移钳制：倍率 s 时每方向最多平移 size×(s-1)/2（图缘不许缩进视口内）。 */
+// 拖动平移钳制：倍率 s 时每方向最多平移 size×(s-1)/2，图缘不缩进视口内。
 private fun clampPan(offset: Offset, scale: Float, size: IntSize): Offset {
     val maxX = size.width * (scale - 1f) / 2f
     val maxY = size.height * (scale - 1f) / 2f

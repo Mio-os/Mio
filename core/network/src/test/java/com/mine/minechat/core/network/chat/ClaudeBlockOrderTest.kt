@@ -19,23 +19,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Test
 
-/**
- * Claude **块序保真**回归。
- *
- * 官方原文（Thinking 页「Preserving thinking blocks」）：
- *   "Within the latest assistant message, the sequence of consecutive thinking blocks must match
- *    what the model generated in the original request: you can't rearrange, edit, or partially
- *    drop them. This includes redacted_thinking blocks."
- *   "Pass every thinking block back to the API complete and unmodified, alongside the tool_use
- *    block it accompanied."
- *
- * 事故：初版实现把 assistant content **按类型分组输出**（专有块 → 正文 → 工具），
- * 在 `text, thinking, tool_use` 这类交错回合下会把序列改写成 `thinking, text, tool_use`
- * —— 正是官方明禁的「rearrange」⇒ 400。本测试钉住「原序回放」。
- *
- * 与 `ClaudeThinkingBlockTest` 的分工：那个管**块内容**（签名字节、形态、协议隔离），
- * 这个只管**块序列**。两者独立失效，故独立成文件。
- */
+// Claude 块序保真回归：assistant content 必须按原序回放（官方禁 rearrange/partially drop）；只管块序列
 class ClaudeBlockOrderTest {
 
     private val provider = Provider(
@@ -65,7 +49,7 @@ class ClaudeBlockOrderTest {
     private fun contentOf(body: JsonObject, index: Int = 0) =
         body["messages"]!!.jsonArray[index].jsonObject["content"]!!.jsonArray
 
-    /** 按到达序喂 content_block_start，产出块序（模拟真实 SSE）。 */
+    // 按到达序喂 content_block_start，产出块序（模拟真实 SSE）
     private fun orderOf(vararg blockTypes: String): List<BlockKind> {
         val order = mutableMapOf<Int, BlockKind>()
         blockTypes.forEachIndexed { i, t ->
@@ -92,8 +76,7 @@ class ClaudeBlockOrderTest {
 
     @Test
     fun `交错回合的块序不被重排`() {
-        // 核心回归：text, thinking, tool_use 的交错必须原样保留。
-        // 按类型分组输出会变成 thinking, text, tool_use ⇒ 官方判「重排」⇒ 400。
+        // 核心回归：交错块序必须原样保留，按类型分组输出即官方判「重排」
         val order = orderOf("text", "thinking", "tool_use")
         assertEquals(listOf(BlockKind.TEXT, BlockKind.NATIVE, BlockKind.TOOL), order)
 
@@ -113,7 +96,7 @@ class ClaudeBlockOrderTest {
 
     @Test
     fun `多段思考与工具交错全部保序`() {
-        // thinking, tool_use, thinking, tool_use —— 交错的思考块序列必须逐位一致。
+        // 交错的思考块序列必须逐位一致
         val order = orderOf("thinking", "tool_use", "thinking", "tool_use")
         assertEquals(
             listOf(BlockKind.NATIVE, BlockKind.TOOL, BlockKind.NATIVE, BlockKind.TOOL),
@@ -142,7 +125,7 @@ class ClaudeBlockOrderTest {
 
     @Test
     fun `redacted_thinking 参与块序`() {
-        // 官方明示「This includes redacted_thinking blocks」——它也必须占位、不得被跳过。
+        // 官方明示 redacted_thinking 也必须占位、不得跳过
         assertEquals(
             listOf(BlockKind.NATIVE, BlockKind.TEXT, BlockKind.NATIVE),
             orderOf("redacted_thinking", "text", "thinking"),
@@ -151,7 +134,7 @@ class ClaudeBlockOrderTest {
 
     @Test
     fun `块序缺失时退回专有块-正文-工具`() {
-        // 历史消息 / 非流式来源没有块序：退回 Claude 典型产出序，仍不得丢块。
+        // 历史消息 / 非流式来源没有块序：退回典型产出序，仍不得丢块
         val body = bodyOf(
             listOf(
                 PromptMessage(
@@ -167,7 +150,7 @@ class ClaudeBlockOrderTest {
 
     @Test
     fun `块序未覆盖的尾块仍被发出不得丢弃`() {
-        // 兜底：顺序表漏了某类块时不能静默丢（「partially drop」同样违规）。
+        // 兜底：顺序表漏了某类块时不能静默丢
         val body = bodyOf(
             listOf(
                 PromptMessage(
@@ -184,9 +167,7 @@ class ClaudeBlockOrderTest {
 
     @Test
     fun `多段正文槽位共享同一份合并正文且内容不丢`() {
-        // 编排侧把一轮的正文增量合并为**一个** text 条目（无法从增量流还原正文块边界）。
-        // 故多个 TEXT 槽位只有第一个吐出内容、后续为空——**内容不丢**（全在首块），
-        // 仅正文块边界被合并。官方禁止的是 **thinking 块**的序列重排，正文合并不违规。
+        // 编排侧把一轮正文增量合并为一个 text 条目：多个 TEXT 槽位只有第一个吐内容，内容不丢
         val body = bodyOf(
             listOf(
                 PromptMessage(
@@ -210,7 +191,7 @@ class ClaudeBlockOrderTest {
 
     @Test
     fun `非 Claude 协议的块不参与块序回放`() {
-        // 并集口径的前提：各家只取自己那份。别家块既不入序也不出现在请求体。
+        // 各家只取自己那份：别家块既不入序也不出现在请求体
         val foreign = NativeBlock(
             ProviderType.Google,
             buildJsonObject { put("type", "thinking"); put("thinking", "x"); put("signature", "S") },
@@ -225,7 +206,7 @@ class ClaudeBlockOrderTest {
                 ),
             ),
         )
-        // 别家块被过滤 ⇒ 只剩一条正文，无块时退回字符串 content 形态；关键是别家块绝不出现
+        // 别家块被过滤：无块时退回字符串 content 形态，关键是别家块绝不出现
         val content = body["messages"]!!.jsonArray[0].jsonObject["content"]!!
         assertEquals("说", content.jsonPrimitive.content)
         assertFalse(body.toString().contains("signature"))
@@ -233,7 +214,7 @@ class ClaudeBlockOrderTest {
 
     @Test
     fun `重复的 content_block_start 不重复计入块序`() {
-        // 异常流可能对同一 index 重发 start；块序是「块边界」而非「事件数」，不应因此膨胀。
+        // 异常流可能对同一 index 重发 start；块序不应因此膨胀
         val order = mutableMapOf<Int, BlockKind>()
         val evt = """{"type":"content_block_start","index":0,"content_block":{"type":"thinking"}}"""
         ClaudeStreamFormat.accumulateBlockOrder(evt, order)
@@ -243,7 +224,7 @@ class ClaudeBlockOrderTest {
 
     @Test
     fun `块 start 乱序到达仍按 index 还原真实位次`() {
-        // index 是权威位次：即使事件乱序到达，回放也必须按协议位次而非到达序。
+        // index 是权威位次：事件乱序到达也按协议位次还原
         val order = mutableMapOf<Int, BlockKind>()
         ClaudeStreamFormat.accumulateBlockOrder(
             """{"type":"content_block_start","index":2,"content_block":{"type":"tool_use"}}""",

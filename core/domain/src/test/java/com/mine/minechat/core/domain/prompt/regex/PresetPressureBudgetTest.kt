@@ -8,28 +8,17 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/**
- * **真实预设压力夹具**：findRegex 素材逐字取自用户预设
- * `Izumi 1002.json` 的 `extensions.regex_scripts`（取证现场 = 本机草稿目录 `.tmp_probe/`，不入库），
- * 只锁**护栏行为**、不做壁钟断言（防脆）。
- *
- * 现场取证（方案 §2）：该预设 30 条内置脚本里 6 条是 O(n²) 回溯（240→3840 字符耗时四倍），
- * `2去多余内容`（239 字符多分支 `.*?` + `gs`）在带标签消息上单条 1.8~2.2 s；`0可爱美化选项栏`
- * 把 366 字符撑到 8,591（替换串 8,268 字符）。这些是**第三方不可信输入**，显示通道必须自带
- * 上限与降级 —— 本夹具证明：① 预算耗尽时整链不换肤（记降级 + 原因）；② 合法的放大替换
- * **不被**误杀（D3 修订的现场依据）；③ 失控产物只作废该条、后续脚本仍在原文本上继续。
- * ⚠ 只断言**行为**不断言壁钟：「这条模式在这台机器上耗时多少」随 CPU/引擎版本漂移，
- * 单条不可中断的 O(n²) 成本由方案 §2 的实机取证承载（8 条 ANR + top 现场）。
- */
+// 真实预设压力夹具：findRegex 逐字取自用户预设，验证预算护栏行为（不依赖壁钟）
+// 覆盖：预算耗尽不换肤、合法放大不被误杀、失控产物只作废该条
 class PresetPressureBudgetTest {
 
     private val engine = RegexEngine()
 
-    /** 预设真实模式 `2去多余内容`（findRegex 逐字，239 字符；无旗标改动）。 */
+    // 预设真实模式 `2去多余内容`（逐字）
     private val excessContentPattern =
         """/(<disclaimer>.*?</disclaimer>)|(<guifan>.*?</guifan>)|(<danmu>.*?</danmu>)|(<options>.*?</options>)|```start|```end|<done>|`<done>`|(.*?</think(ing)?>(\n)?)|(<think(ing)?>[\s\S]*<\/think(ing)?>(\n)?)|(.*?</konatan_planning~>(\n)?)/gs"""
 
-    /** 预设真实模式 `0可爱美化选项栏（任意数量·不发送）`（findRegex 逐字）。 */
+    // 预设真实模式 `0可爱美化选项栏`（逐字）
     private val optionsPanelPattern = """/<options\s*>[\s\S]*?<\/options\s*>/gi"""
 
     private fun script(name: String, find: String, replace: String = "") = RegexScript(
@@ -48,8 +37,7 @@ class PresetPressureBudgetTest {
         assertEquals(3, legacy.applied.size)
         assertFalse(legacy.degraded)
 
-        // 预算已耗尽（maxTotalMs 取负 = 「首条检查点即判超」的确定性写法，不依赖壁钟）：
-        // 整链不换肤、返原文、记降级 + 原因（真实显示通道用 400ms 正向预算，跳闸点在链中某条之前）
+        // 预算耗尽：整链不换肤、返原文、记降级 + 原因
         val budgeted = engine.run(text, scripts, budget = RegexRunBudget(maxTotalMs = -1))
         assertEquals(1, budgeted.applied.size)
         assertEquals(text, budgeted.text)

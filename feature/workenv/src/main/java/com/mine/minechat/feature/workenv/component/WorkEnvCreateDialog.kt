@@ -10,7 +10,7 @@ import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.workenv.R
 
-/** 新建工作环境弹窗：仅名称输入（照 KnowledgeCreateDialog，配置进详情页再改）。 */
+// 新建工作环境弹窗：仅输入名称，配置进详情页再改。
 @Composable
 internal fun WorkEnvCreateDialog(
     name: String,
@@ -23,7 +23,6 @@ internal fun WorkEnvCreateDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.workenv_create_title)) },
         text = {
-            // 名称：公共 EditorTextField（label 浮起，全 App 编辑器同款皮肤）
             EditorTextField(
                 label = stringResource(R.string.workenv_name_label),
                 value = name,

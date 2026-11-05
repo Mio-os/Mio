@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** 沉淀历史（memory_runs，M3 后演进）：按域查倒序 + 清空只清本域（写入方 = scheduler 直用 DAO）。 */
+// 沉淀历史（memory_runs）：按域查倒序 + 清空只清本域。
 class MemoryRunsHistoryTest {
 
     private class TestRunsFakes(
@@ -67,7 +67,7 @@ class MemoryRunsHistoryTest {
         assertEquals(48, entity.usageCompletionTokens)
         assertEquals(TokenUsage(promptTokens = 1200, completionTokens = 48), entity.toDomain().usage)
 
-        // 失败 run / 服务端不回 usage：两列 null，读回 usage = null（不硬造 0 账）
+        // 失败 run / 服务端不回 usage：两列 null，读回 usage = null
         val noUsage = runOf(MemoryScope.global(), changedFiles = listOf("背景"), finishedAt = 100).toEntity()
         assertNull(noUsage.usagePromptTokens)
         assertNull(noUsage.usageCompletionTokens)

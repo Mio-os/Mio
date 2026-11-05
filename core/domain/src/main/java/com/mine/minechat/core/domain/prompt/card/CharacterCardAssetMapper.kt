@@ -11,24 +11,10 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-/**
- * 卡内嵌资产归一（阶段 G）：`data.character_book` → 私有世界书条目、
- * `data.extensions.regex_scripts` → 私有正则脚本。
- *
- * 忠实对齐（golden 断言，见 test/resources/card/gen_card_golden.py）：
- *  - worldinfo.py `collect` ①（entries 支持 list 或 dict 两形态）+ `norm_card_entry`；
- *  - worldinfo.py `card_entry_position`：extensions.position(int/float 截断) → entry.position
- *    字符串映射（'before_char'→0 'after_char'→1 其它→1）→ 缺省 AFTER；**⚠ 数字 0 ≠ 'before_char'，判 AFTER**；
- *  - regex_engine.py `collect` from_card + `norm(r, 'SCOPED')`：name = scriptName or name or ''，
- *    **runOnEdit 缺省 false**（Python `bool(r.get(...))`，与 [RegexScript] 模型默认 true 不同，显式赋值）。
- *
- * Python truthy/`or ''` 语义经 [truthy]/[truthyString] 复刻；存储类型强转（uid/id → String，
- * 缺失 → 下标兜底；非数字数值字段落缺省）为文档化客户端偏差——管线只把这些值当不透明键/整数用。
- * `enabled` 缺失→true、null→false（Python `bool(e.get('enabled', True))` 的缺失/存在分野）。
- */
+// 卡内嵌资产归一：data.character_book → 私有世界书条目、data.extensions.regex_scripts → 私有正则脚本，忠实对齐 ST worldinfo.py / regex_engine.py
 object CharacterCardAssetMapper {
 
-    /** `data.character_book` → 导入书；无此节点（或非对象）返回 null。书名纯存储展示（管线不读）。 */
+    // data.character_book → 导入书；无此节点返回 null
     fun bookOf(data: JsonObject, cardName: String): ImportedBook? {
         val cb = data["character_book"] as? JsonObject ?: return null
         val entries = when (val raw = cb["entries"]) {
@@ -43,7 +29,7 @@ object CharacterCardAssetMapper {
         return ImportedBook(name = name, entries = items)
     }
 
-    /** `data.extensions.regex_scripts` → SCOPED 正则（owner/preset 由落库方赋值，id 落库时重生成）。 */
+    // data.extensions.regex_scripts → SCOPED 正则
     fun scriptsOf(data: JsonObject): List<RegexScript> {
         val ext = data["extensions"] as? JsonObject ?: return emptyList()
         val arr = ext["regex_scripts"] as? JsonArray ?: return emptyList()
@@ -52,7 +38,7 @@ object CharacterCardAssetMapper {
         }
     }
 
-    // ── worldinfo.norm_card_entry 忠实映射 ──
+    // worldinfo.norm_card_entry 映射
 
     private fun normCardEntry(e: JsonObject, index: Int): WorldBookEntry {
         val x = e["extensions"] as? JsonObject
@@ -72,14 +58,13 @@ object CharacterCardAssetMapper {
             sortOrder = e.intOr("insertion_order", 100),
             probability = x.intOr("probability", 100),
             useProbability = truthy(x?.get("useProbability")),
-            // 匹配选项：ST convertCharacterBook L5533-5534 读 extensions.case_sensitive /
-            // match_whole_words（null → 全局默认 false）；Python 参照无此二字段，ST 对齐增补。
+            // 匹配选项：ST 对齐增补，读 extensions.case_sensitive / match_whole_words
             caseSensitive = truthy(x?.get("case_sensitive")),
             matchWholeWords = truthy(x?.get("match_whole_words")),
         )
     }
 
-    /** card_entry_position 忠实复刻（含「数字 0 判 AFTER」怪癖）；返回 ST 位置码 0..7。 */
+    // card_entry_position 复刻；返回 ST 位置码 0..7
     internal fun cardEntryPosition(e: JsonObject, x: JsonObject?): Int {
         (x?.get("position") as? JsonPrimitive)?.takeIf { it !is JsonNull && !it.isString }?.let { p ->
             p.content.toIntOrNull()?.let { return it }
@@ -95,7 +80,7 @@ object CharacterCardAssetMapper {
         return 1   // POS['AFTER']：缺失、数字 0、null 全落这里
     }
 
-    // ── regex_engine.norm(r, 'SCOPED') 忠实映射 ──
+    // regex_engine.norm(r, 'SCOPED') 映射
 
     private fun normScript(r: JsonObject, index: Int) = RegexScript(
         id = r["id"]?.primitiveContent?.takeIf { it.isNotBlank() } ?: "rx-$index",
@@ -116,9 +101,9 @@ object CharacterCardAssetMapper {
         maxDepth = r.intOrNullSafe("maxDepth"),
     )
 
-    // ── Python 语义助手 ──
+    // Python 语义助手
 
-    /** Python `bool(x)`：null/JsonNull/false/0/空串/空数组/空对象 = false，其余 true。 */
+    // Python bool(x) 语义
     internal fun truthy(el: JsonElement?): Boolean = when (el) {
         null, is JsonNull -> false
         is JsonPrimitive -> when {
@@ -131,11 +116,11 @@ object CharacterCardAssetMapper {
         is JsonObject -> el.isNotEmpty()
     }
 
-    /** Python `x or ''` 后取字符串视图：truthy 原语 → content，其余 → ""。 */
+    // Python `x or ''` 后取字符串视图
     internal fun truthyString(el: JsonElement?): String =
         if (truthy(el)) (el as? JsonPrimitive)?.content.orEmpty() else ""
 
-    /** 列表字段（keys/trimStrings）：非数组 → 空表；元素取原语 content（非原语丢弃）。 */
+    // 列表字段：非数组 → 空表，元素取原语 content
     private fun strList(el: JsonElement?): List<String> =
         (el as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p !is JsonNull }?.content }
             ?: emptyList()
@@ -145,7 +130,7 @@ object CharacterCardAssetMapper {
         return p.content.toIntOrNull() ?: p.content.toDoubleOrNull()?.toInt() ?: def
     }
 
-    /** 可空整数（minDepth/maxDepth）：缺失/null/非数字 → null（= 不限）。 */
+    // 可空整数（minDepth/maxDepth）：缺失/非数字 → null（= 不限）
     private fun JsonObject.intOrNullSafe(key: String): Int? {
         val p = this[key] as? JsonPrimitive ?: return null
         if (p is JsonNull) return null

@@ -12,15 +12,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * 世界书详情页 **Compose 布局冒烟**（Robolectric / JVM）。
- *
- * 只 `setContent` + `waitForIdle`，抓布局期约束违反。**不点、不测外观**。
- *
- * 页面主体 `WorldBookDetailContent` 是 private，只能经公开的 [WorldBookDetailScreen] 挂载——
- * 故这里直接 `new` 一个带空仓库 fake 的 VM 传进去（不走 Koin）。VM 只是 state 源，
- * 页面签名与真机一致，测量路径不变。
- */
+// 世界书详情页 Compose 布局冒烟（Robolectric / JVM）：经公开 Screen 挂载 + 空 fake 仓库 VM，只验证测量。
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class WorldBookDetailScreenLayoutTest {
@@ -28,7 +20,7 @@ class WorldBookDetailScreenLayoutTest {
     @get:Rule
     val compose = createComposeRule()
 
-    /** 空仓库：`getById` 恒 null（未加载态）。 */
+    // 空仓库：getById 恒 null（未加载态）。
     private class FakeWorldBookRepository(private val book: WorldBook? = null) : WorldBookRepository {
         override val globalWorldBooks: Flow<List<WorldBook>> = MutableStateFlow(emptyList())
         override suspend fun ensurePrivateBook(assistantId: String): String = error("未使用")
@@ -53,16 +45,13 @@ class WorldBookDetailScreenLayoutTest {
         compose.waitForIdle()
     }
 
-    /** 空态（书不存在 / 未加载）：条目列表空 → 走 in-flow 空态提示。 */
+    // 空态（书不存在 / 未加载）：条目列表空，走 in-flow 空态提示。
     @Test
     fun `世界书详情页空态能完成布局`() {
         screen(null)
     }
 
-    /**
-     * 有书但无条目：`SettingsTabsPage` 单页形态 + `WorldBookEntriesTab` 的空条目提示。
-     * `weight(1f)` + `LazyColumn.fillMaxSize` 的组合在这里被真实测量一遍。
-     */
+    // 有书但无条目：单页形态 + 空条目提示，weight(1f)+fillMaxSize 组合被真实测量。
     @Test
     fun `世界书详情页无条目能完成布局`() {
         screen(WorldBook(id = "b1", name = "主线设定集"))

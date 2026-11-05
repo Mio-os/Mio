@@ -22,43 +22,14 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-/** 一次尾钉请求：带上**入队时**的触摸世代——排队期间用户按过屏，落地前即可判定作废。 */
+// 一次尾钉请求：带入队时的触摸世代——排队期间用户按过屏，落地前即可判定作废
 private data class PreviewPinTarget(val max: Int, val touchEpoch: Long)
 
-/** 内层预览「距尾多近算贴尾」的容差（dp）。 */
+// 内层预览「距尾多近算贴尾」的容差（dp）
 private val previewTailBand = 24.dp
 
-/**
- * 思考预览尾部钉住（自 ReasoningStep.kt 拆出守 300 硬门）。
- *
- * **尾钉跟随闸（2026-11-04「手往上划被拽回」案）**：镜像列表层跟随语义——
- * 用户手势期任一「后向」帧（value 下降）= 有意读位 ⇒ **脱离尾钉**（增长期间不再钉、随便读）；
- * 滚回尾部（静止 + 距尾 ≤ [previewTailBand]）⇒ **恢复钉**。
- *
- * **判定/执行分离（二十一拍）**：旧版在 `snapshotFlow.collect` 里直接 `scrollTo(max)`——用户拖动时
- * 它挂在 `MutatorMutex` 上等锁，收集器随之停摆；抬手后排队的那一枚照样落地 = 「抬手被拽」。现在：
- * - 判定协程只投 `pending` 目标，永不 suspend 在滚动上；
- * - 执行协程在 `scroll { }` 块**拿到锁之后**再复查 following / 预览态 / 触摸世代 / 手指在屏，
- *   期间用户按过屏（`touchEpoch` 变了）直接放弃 ⇒ 迟到的钉底不落地；
- * - [ListTouchFlag] 由预览内容区 `trackListTouch` 驱动，按下即冻结（不等 touchSlop）；
- * - 取消（用户拖动抢锁 = `MutationInterruptedException`，是 `CancellationException`）只吞掉本次滚动，
- *   不再让整只 effect 静默死亡（旧版无 catch ⇒ 尾钉与上报一起停摆且不重启）。
- *
- * **脱离态的所有权（同拍二次修正）**：`detached` 由调用方 `remember` 持有，本 effect **启动时只读**、
- * 收尾**绝不抹平**。旧版把 following 放在 effect 局部 + finally 报 `true`，而「这一步思考结束」=
- * `loading` 翻转 = 本 effect 重启 = 恰好把让位标志冲掉 ⇒ 「读到一半被自动收走」原样复发。
- * 读位 token 也不再由本件申请：调用方用
- * [com.mine.minechat.feature.chat.message.rememberReadingToken]（`active = 展开 \|\| detached`）成对持有。
- *
- * **外层联动**：预览内层 `verticalScroll` 把整口手势吃掉 ⇒ 外层零位移 ⇒ 外层几何跟随不受打扰。
- * 外层显式回底/重定位经 [ListAnchor.followEpoch] 递增 ⇒ 本件据此恢复跟尾（外→内唯一通道）。
- *
- * 尾钉本体语义不变：监听 [ScrollState.maxValue]（测量落地后才刷新的值，增长多少钉多少）；
- * 不能改回 content 键效应旧写法（读旧值一拍）/「等一帧再滚」等待型写法（持续推流下逐 delta
- * 重启、永不落地）——两案历史见提交 4f6d1ddd。**未测量哨兵不钉**：ScrollState 初值/未挂接
- * 时 maxValue = `Int.MAX_VALUE`（实测起始一拍），`max in 1 until [Constraints.Infinity]` 挡掉
- * 起始瞬跳 21 亿像素的毛刺。
- */
+// 思考预览尾部钉住：镜像列表层跟随语义——手势期后向帧 = 有意读位 ⇒ 脱离尾钉，滚回尾部（距尾 ≤ 带宽）⇒ 恢复钉；
+// 判定/执行分离（判定只投目标，执行拿锁后复查）；detached 归调用方持有、启动时只读；未测量哨兵不钉
 @Composable
 internal fun ReasoningPreviewTailPin(
     scrollState: ScrollState,
@@ -167,8 +138,7 @@ internal fun ReasoningPreviewTailPin(
                         }
                     }
                 } catch (e: CancellationException) {
-                    // 用户拖动抢锁（MutationInterruptedException）：只吞本次；
-                    // 父 effect 真被销毁时继续抛，保证生命周期正常
+                    // 用户拖动抢锁：只吞本次；父 effect 真被销毁时继续抛
                     if (!currentCoroutineContext().isActive) throw e
                 }
             }

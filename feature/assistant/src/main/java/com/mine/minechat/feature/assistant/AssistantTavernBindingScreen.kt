@@ -24,16 +24,7 @@ import com.mine.minechat.feature.assistant.component.TavernBindingClearDialog
 import com.mine.minechat.feature.assistant.component.TavernBindingPickerDialogs
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * Tavern 绑定子页（助手详情·基础设定第三气泡）：三个大气泡选择器，
- * 顺序 ①预设 ②世界书 ③正则，样式对齐助手设定的背景图选择气泡（宽胶囊、未选为空）。
- * 1:1:1 语义——一个助手绑一个全局预设 + 挂一个全局世界书 + 挂一个全局正则，
- * 弹窗只列全局库。点气泡 → 居中选择弹窗（点行暂选、「确定」提交换绑，VM 即时 upsert
- * 无保存按钮）；长按已绑定气泡行 → ConfirmDeleteDialog 解绑（拍板，
- * 与背景图长按移除同一套交互，弹窗内「清除绑定」行已退役）。
- * ④ B批拆包：picker/解绑两弹层宿主整迁 component/TavernBindingDialogs.kt
- * （主件有效 84 → ~44，同文件拆会顶破 Screen 200 行门），BindingKind 随迁（private→internal）。
- */
+// Tavern 绑定子页：注入模式 + 预设 / 世界书 / 正则三个绑定气泡（1:1:1，选中即换绑、长按解绑）。
 @Composable
 fun AssistantTavernBindingScreen(
     assistantId: String,
@@ -47,12 +38,12 @@ fun AssistantTavernBindingScreen(
     val regexScripts by viewModel.regexScripts.collectAsStateWithLifecycle()
     var pickerFor by remember { mutableStateOf<BindingKind?>(null) }
     var clearFor by remember { mutableStateOf<BindingKind?>(null) }
-    // 注入模式两选（B5）：复用 TavernBindingDialog（点行暂选、「确定」提交，即时 upsert）
+    // 注入模式两选：点行暂选、「确定」提交，即时 upsert
     var showPromptModePicker by remember { mutableStateOf(false) }
 
     val a = assistant
     val untitled = stringResource(R.string.assistant_binding_untitled)
-    // 1:1:1 取绑定：presetId 直读；世界书 / 正则取引用列表首元素；无名展示回落「未命名」
+    // 1:1:1 取绑定：世界书 / 正则取引用列表首元素
     val boundPresetId = a?.presetId?.takeIf { it.isNotBlank() }
     val boundBookId = a?.referencedWorldBookIds?.firstOrNull()
     val boundRegexId = a?.referencedRegexScriptIds?.firstOrNull()
@@ -81,8 +72,7 @@ fun AssistantTavernBindingScreen(
         onSelectPreset = viewModel::onPresetSelect, onSelectWorldBook = viewModel::onWorldBookSelect,
         onSelectRegex = viewModel::onRegexSelect, onDismiss = { pickerFor = null },
     )
-    // 注入模式两选（B5）：SIMPLE = 简单路线（下方绑定暂不生效）；PRESET = 预设路线全开。
-    // 值域恒两枚（PromptMode），不得扩成第三档（铁律 → st-boundary.md §1 第 5 条）。
+    // 注入模式两选：SIMPLE = 简单路线；PRESET = 预设路线全开。值域恒两枚，不得扩第三档。
     if (showPromptModePicker) {
         TavernBindingDialog(
             title = stringResource(R.string.assistant_prompt_mode),
@@ -104,7 +94,7 @@ fun AssistantTavernBindingScreen(
             onDismiss = { showPromptModePicker = false },
         )
     }
-    // 长按解绑确认（与背景图长按移除同款公共弹窗）：标题「解除绑定」+ 带种类名 message
+    // 长按解绑确认弹窗
     TavernBindingClearDialog(
         kind = clearFor,
         onClearPreset = viewModel::onPresetClear, onClearWorldBook = viewModel::onWorldBookClear,
@@ -132,7 +122,7 @@ private fun AssistantTavernBindingContent(
         title = stringResource(R.string.assistant_tavern_binding),
         onBack = onBack,
     ) {
-        // 注入模式（B5，顶部总闸）：值随模式带生效说明——SIMPLE 下三行绑定仍可保存、只是不消费（D5）
+        // 注入模式总闸：SIMPLE 下三行绑定仍可保存、只是不消费
         BindingBubble(
             title = stringResource(R.string.assistant_prompt_mode),
             boundName = stringResource(

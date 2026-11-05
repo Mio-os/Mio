@@ -6,9 +6,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import com.mine.minechat.core.designsystem.theme.Dimens
 
-// 聊天·更多（横排三点）：对齐 design/SVG/更多.svg（Material Symbols more_horiz，
-// 三个实心圆点，圆心 y=12，半径 2，横向等距 6/12/18）。
-// 由 viewBox「0 -960 960 960」按 cx=sx/40、cy=(sy+960)/40 转换到 24×24（圆的四段二次贝塞尔描圆）。
+// 聊天·更多（横排三点）：对齐 design/SVG/更多.svg，24 栅格实心圆点
 internal val Ic_Chat_More: ImageVector by lazy {
     ImageVector.Builder(
         name = "Ic_Chat_More",

@@ -6,10 +6,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 
-/**
- * ProotCommand argv 纯函数钉形（M2方案 §3.4 全形态，JVM 零进程）。
- * hostDirExists 注入假判据：单发全形态（系统目录全在场）与全缺席两枚对照。
- */
+// ProotCommand argv 纯函数钉形（JVM 零进程）：单发全形态、系统目录缺席、cwd 归一、env 三件套。
 class ProotCommandTest {
 
     @TempDir
@@ -59,6 +56,7 @@ class ProotCommandTest {
         )
         assertTrue(argv.none { it == "/dev" || it == "/proc" || it == "/sys" })
         // 会话尾部 = 裸 sh；四固定 bind 一个不少
+
         assertEquals(listOf("/bin/sh"), argv.takeLast(1))
         assertEquals(4, argv.count { it == "-b" })
     }
@@ -78,7 +76,7 @@ class ProotCommandTest {
         assertEquals(6, tail.size)
         assertEquals("/bin/sh", tail[0])
         assertEquals("-c", tail[1])
-        // 脚本内 $1/$2 必须是字面文本（宿主侧不展开，展开发生在容器 sh 内）
+        // 脚本内 $1/$2 必须是字面文本（展开发生在容器 sh 内）
         assertTrue(tail[2].contains("\$1") && tail[2].contains("\$2"))
         assertEquals("mc", tail[3])
         assertEquals("/workspace", tail[4])

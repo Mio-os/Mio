@@ -26,24 +26,18 @@ import com.mine.minechat.feature.workenv.formatWorkEnvBytes
 // 正文视口封顶：sheet 内容再长也不顶满全屏（超出内滚）
 private val previewBodyMaxHeight = 400.dp
 
-/** 交给 `Text` 排版的字符硬上限（约 200K 字符）：再长也不排，防止主线程爆算。 */
+// 交给 Text 排版的字符硬上限（约 200K）：再长也不排，防止主线程爆算。
 private const val PREVIEW_RENDER_MAX_CHARS = 200_000
 
-/**
- * 文件文本预览弹层（≤512K 头部截断；truncated 时标题下挂提示条报全量大小）。
- * 正文等宽字体 + SelectionContainer 可长按复制；[preview] = null 不渲染。
- *
- * **二进制防线（2026-10-30 用户报障 `bin/arch` 卡死闪退）**：二进制文件现在走「导出 + 系统打开」，
- * 根本不会进本弹层；这里再兜一道——万一有漏网的长文本，**渲染前硬截断**，
- * 因为单个 `Text` 排版超长无换行内容会让主线程爆算（这是当时卡死的直接原因）。
- */
+// 文件文本预览弹层（头部截断 + truncated 提示条），等宽字体可长按复制；preview = null 不渲染。
+// 渲染前再硬截断一道，防超长文本拖死主线程。
 @Composable
 internal fun WorkEnvFilePreviewSheet(
     preview: WorkEnvPreview?,
     onDismiss: () -> Unit,
 ) {
     if (preview == null) return
-    // 渲染硬上限：只排前面这一截，其余不交给 Text（防止任何路径的超长串再次拖死主线程）
+    // 渲染硬上限：只排前面这一截，其余不交给 Text
     val shownText = remember(preview.text) {
         if (preview.text.length <= PREVIEW_RENDER_MAX_CHARS) {
             preview.text

@@ -12,15 +12,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * **T13 内存阶梯真机专项**（台账 T13「真机 trim 释放未实测」闭账件）：脏 html 渲染建起实例 →
- * `onTrimMemory(RUNNING_CRITICAL)` → 断言实例真销毁（isWebViewCreated() 翻 false——destroy 走
- * 真实例，防「释放路径只改字段不真销毁」）→ 下一渲染经惰性新建照常 Ready（D5 重建零语义损失）。
- *
- * 直调宿主 `onTrimMemory`（阶梯本体）；app 壳 onTrimMemory → RichContentMemoryGate 转发链 = 壳侧
- * 一行转发（已由装配编译门盖住），不在本测试范围。载荷带 script 活性标记钉 ③ 脏档链（T11 语义纪律，
- * 同 DirectEngine E2E）。
- */
+// T13 内存阶梯真机专项：脏 html 渲染建实例 → onTrimMemory(RUNNING_CRITICAL) 销毁实例
+// → 下一渲染经惰性重建照常 Ready。
 @RunWith(AndroidJUnit4::class)
 class RichContentTrimReleaseTest {
 
@@ -39,8 +32,7 @@ class RichContentTrimReleaseTest {
         host.onTrimMemory(15) // ComponentCallbacks2.RUNNING_CRITICAL（可见期释放空闲档）
 
         assertFalse("trim 后空闲实例应真销毁（isWebViewCreated = false）", host.isWebViewCreated())
-        // 附带实证：同内容再渲 = 快照仓命中零 WebView（15 档只释放实例不清仓——阶梯语义正确；
-        // 仓清理归 COMPLETE(80) 档）。此处换内容走真重建路。
+        // 15 档只释放实例不清仓（仓清理归 COMPLETE(80) 档）；此处换内容走真重建路。
 
         val second = specOf("trim-e2e-second", barWidth = "64%") // 异内容 = 新缓存键 = 真重建
         withContext(Dispatchers.Main) { host.coordinator.request(second) }
@@ -60,7 +52,7 @@ class RichContentTrimReleaseTest {
     )
 
     private companion object {
-        /** 脏档载荷（script 活性标记钉 ③ 链）；barWidth 参数 = 每次渲染异内容（防快照仓命中吃掉重建路）。 */
+        // 脏档载荷；barWidth 参数 = 每次渲染异内容（防快照仓命中吃掉重建路）。
         private fun dirtyHtml(barWidth: String) = """
             <!DOCTYPE html><html><head><meta charset="utf-8"><style>
             body{margin:0;font-family:sans-serif;background:#fef7ff;}

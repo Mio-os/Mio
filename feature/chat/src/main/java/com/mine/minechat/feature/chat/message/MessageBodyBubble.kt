@@ -24,26 +24,13 @@ import com.mine.minechat.core.model.log.ProbeGate
 import com.mine.minechat.feature.chat.message.parts.TextPart
 import com.mine.minechat.feature.chat.message.parts.respectMessageSurface
 
-// 助手气泡垂直内边距 10dp：流式首 chunk 落地 = 一行 + 2×10dp（原 2×16dp），
-// §3.9 首帧预算收窄；水平保持 spacingM 不动。用户侧气泡暂保持 16dp（观感裁定后再统一）。
+// 助手气泡垂直内边距 10dp：收窄流式首 chunk 首帧预算；水平保持 spacingM 不动。
 private val AssistantBubbleVerticalPadding = 10.dp
 
-/**
- * 助手 / 用户正文气泡容器。
- * 两容器共用「气泡色 + 毛玻璃 + 关闭气泡时透明」这套骨架，仅配色与圆角不同，故同居一处；
- * 分文件而非压注释：`MessageBubble.kt` 早已 296/300 无余量，属 ui-rules 硬门「超即必须拆文件」。
- *
- * ⚠ **高度动画必须住在各自圆角 `Surface` 的「内侧」**（即下面那个 `Column` 上），**不得**上提到
- * 气泡之外的父布局。理由：动画节点若在形状节点之上，`Surface`
- * 仍按**终值**测量、圆角底边落在仍在动画中的父高度之外被裁掉 ⇒ 屏上反复「直角切口 ↔ 圆角」；
- * 动画在内侧时 `Surface` 按**动画中的高度**测量，圆角始终贴着底边走
- * （同构做法：`Card(shape=…) { Column(animateContentSize()) }`）。
- */
+// 助手 / 用户正文气泡容器：共用「气泡色 + 毛玻璃 + 关闭气泡时透明」骨架，仅配色与圆角不同。
+// 高度动画必须住在圆角 Surface 内侧的 Column 上，不得上提——否则圆角底边被裁出直角切口。
 
-/** 助手正文容器：surfaceContainerHigh 圆角气泡；气泡关闭时透明（毛玻璃开则无色玻璃 + 边框，否则完全透明）。
- *  宽度**随内容收窄**（2026-10-29 用户令，与用户气泡同款）：短句 = 窄气泡靠左；满宽由**内容自身**决定——
- *  长文换行到 maxWidth、块级组件（代码块/表格/图片/details/公式/富内容/工具卡）内部各自 fillMaxWidth 顶满。
- *  顶层不挂 fillMaxWidth：一挂，短句也被拉成一整行（此前形态）。 */
+// 助手正文容器：surfaceContainerHigh 圆角气泡；气泡关闭时透明；宽度随内容收窄，顶层不挂 fillMaxWidth。
 @Composable
 internal fun AssistantBodyBubble(
     content: String,
@@ -53,8 +40,7 @@ internal fun AssistantBodyBubble(
     val haze = config.hazeState
     // 气泡关闭 = 无 tint：玻璃态无色玻璃，质感态完全隐身（untinted 编码既有语义）
     val packed = surfaceStylePack(config.glassBlur && haze != null).assistantBubble
-    // 与其它消息内表面同一条门（LocalMessageSurfaceVisible = config.messageBubble）：语义等价、
-    // 收口一致，后续新增表面槽位不会再漏（见 MessageSurfaceLocal.kt）
+    // 与其它消息内表面同一条门（LocalMessageSurfaceVisible），收口一致
     val style = packed.respectMessageSurface()
     val shape = RoundedCornerShape(16.dp)
     Surface(
@@ -63,26 +49,16 @@ internal fun AssistantBodyBubble(
         color = Color.Transparent,
         // 显式 contentColor：透明壳时 contentColorFor 推导不出 onSurface，正文会变黑
         contentColor = MaterialTheme.colorScheme.onSurface,
-        // 2026-11-01 拆除「气泡高」取证探针：`onGloballyPositioned` 里读 geoH 再写 geoH =
-        // layout → composition 的**反向后写**（Compose 官方明令禁止）⇒ 每次高度变化都失效自己的
-        // 组合作用域、多跑一整轮气泡重组；且回调本身在滚动期逐帧触发。属纯取证件，删之零行为影响。
         modifier = modifier.surface(style, shape, haze),
     ) {
-        // 圆角 Surface 内侧的增长平滑：气泡按动画中的高度测量，圆角贴近底边（见文件头 ⚠）。
-        // 治C 收尾：换版本 = 整串替换 ⇒ key 换代 ⇒
-        // 全新 animateContentSize ⇒ **首测即终值**（官方行为：初值不产生补间）⇒ 双向一帧到位 =
-        // 用户按「瞬时档直给终态」判收（感知交付定调 ui-rules §3.9；左 766ms 蔓生 / 右空玻璃尾、
-        // 两类各向异性伪影同根拔除）；流式追加、
-        // 卡片首现 = 同键存续 ⇒ 增量走动画（§3.9 本意）。夜五~夜七自写节点废弃（在飞动画与直报
-        // 互搏 = 真机「抖」定罪）。
+        // 圆角 Surface 内侧的增长平滑：气泡按动画中的高度测量，圆角贴近底边。
+        // 换版本 = 整串替换 ⇒ key 换代 ⇒ 全新 animateContentSize 首测即终值，双向一帧到位；
+        // 流式追加、卡片首现 = 同键存续 ⇒ 增量走动画。
         val lastContent = remember { mutableStateOf<String?>(null) }
         val prev = lastContent.value
         val swapped = prev != null && prev != content &&
             !content.startsWith(prev) && !prev.startsWith(content)
-        // TODO(debug) 取证网（结案后删）：每帧组合内容身份（长度+哈希前 8 位）——钉死「原文→皮」
-        // 双跳是否真实发生、发生几次；key 换代单独一行。
-        // ⚠ 必须整段包在闸内（2026-11-01）：MineLog.silence 只挡**汇点输出**，不挡**实参拼接**——
-        // 裸写在组合体里 = 每个可见助手气泡每次重组都拼一次字符串 + 一次 hashCode。
+        // 取证网（debug 结案后删）：每帧组合内容身份；必须整段包在闸内，避免重组期拼接开销。
         if (ProbeGate.ON) {
             MineLog.w(
                 "RichRepro",
@@ -91,13 +67,8 @@ internal fun AssistantBodyBubble(
         }
         SideEffect { lastContent.value = content }
         if (swapped && ProbeGate.ON) MineLog.w("RichRepro", "键换代: len=${content.length}")
-        // 夜十六（「→闪←不闪」定罪 + 夜十五复盘）：动画路线在变矮向产生**空气泡尾巴**——盒高是动画
-        // 滞后值、内容顶锚 ⇒ 底边被拉在文本终点下方（用户原话「底部被拉伸往下，仿佛内容在下面再被
-        // 顶上去」）；变高向被 Surface 裁剪看不见 ⇒ 方向不对称。版本切换 = 结构突变类，正解 = 瞬时档
-        // 直给终态（感知交付定调 ui-rules §3.9）：换代即拆子树（夜十二 swapKey：盒高首测即终值——
-        // 无尾、无补间、无中间态）
-        // + 观察器①源放行结构变更（前置钉底电平由新高度自己那次测量消费）⇒ 底边钉在锚线**纹丝不动**，
-        // 界限稳定即验收。流式追加 / 首现仍同键存续走动画（§3.9 原域）。
+        // 版本切换 = 结构突变类：换代即拆子树直给终态（瞬时档，底边钉在锚线不动）；
+        // 流式追加 / 首现仍同键存续走动画。
         val swapKey = remember { mutableStateOf<Any>(Unit) }
         if (swapped) swapKey.value = content
         key(swapKey.value) {
@@ -119,7 +90,7 @@ internal fun AssistantBodyBubble(
     }
 }
 
-/** 用户消息正文容器（沿用原 primaryContainer 气泡样式）；气泡关闭时透明（毛玻璃开则无色玻璃 + 边框，否则完全透明）。 */
+// 用户消息正文容器（primaryContainer 气泡样式）；气泡关闭时透明。
 @Composable
 internal fun UserBodyBubble(content: String, config: MessageDisplayConfig, modifier: Modifier = Modifier) {
     val haze = config.hazeState

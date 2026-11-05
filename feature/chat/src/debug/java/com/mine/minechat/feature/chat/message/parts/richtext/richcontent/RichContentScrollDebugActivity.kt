@@ -23,15 +23,8 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import kotlinx.coroutines.delay
 
-/**
- * 富内容**快滑取证 Activity**（台账 T8b，debug-only 不进 release）：真组件装配——真宿主
- * （[RichContentHost]）+ 真协调器 + 真快照卡，合成「100 图 + 25 长文」混排会话（源码确定性
- * ⇒ 首跑暖仓、后续启动全缓存命中 = §5.20「老会话回看」口径）。全 Ready 后打
- * `SCROLL_DEBUG_READY` 标记，驱动侧 adb 甩滑 + `dumpsys gfxinfo framestats` 取帧数据。
- *
- * 口径（记 §5.20 回填）：量的是**消息列表层等效负载**（真快照卡 + 真管线 + 真 LazyColumn），
- * 宿主为 debug 直装非全 ChatScreen——掉帧若发生必在此层，完整聊天壳的额外开销另属 T8b 外。
- */
+// 富内容快滑取证 Activity（debug-only）：真组件装配合成「100 图 + 25 长文」混排会话，
+// 全 Ready 后打 SCROLL_DEBUG_READY 标记，供驱动侧 adb 甩滑 + gfxinfo 取帧。
 class RichContentScrollDebugActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,7 +36,7 @@ class RichContentScrollDebugActivity : ComponentActivity() {
     }
 }
 
-/** 会话条目（确定性合成）：长文（混排）或富内容块（mermaid/html）。 */
+// 会话条目：长文（混排）或富内容块（mermaid/html）。
 private sealed interface ScrollEntry {
     val key: String
 
@@ -51,7 +44,7 @@ private sealed interface ScrollEntry {
     data class Rich(override val key: String, val blockId: RichBlockId, val language: String, val source: String) : ScrollEntry
 }
 
-/** 100 富块（70 mermaid + 30 html）+ 25 长文，交错排布 = 快滑 + 混排双专项一体。 */
+// 100 富块（70 mermaid + 30 html）+ 25 长文，交错排布 = 快滑 + 混排双专项一体。
 private val SESSION: List<ScrollEntry> = buildList {
     for (i in 1..125) {
         when {

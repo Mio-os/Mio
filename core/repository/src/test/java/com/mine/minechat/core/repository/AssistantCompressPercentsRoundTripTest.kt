@@ -8,11 +8,7 @@ import com.mine.minechat.core.model.DEFAULT_COMPRESS_KEEP_PERCENT
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-/**
- * 压缩两列往返（v42 改造后：配置改住 `config_snapshot(scope = ASSISTANT)` 的 payload，
- * 往返路径 = `Assistant.toConfigPayload()` → `toDomain(config = payload)`）。
- * 守的是「同一批键不许互相挤错位」，以及越界值不被引擎侧夹（夹取只发生在 UI 候选表）。
- */
+// 压缩两列往返：toConfigPayload() → toDomain(config = payload)，钉同批键不挤错位、越界值不被夹
 class AssistantCompressPercentsRoundTripTest {
 
     private fun roundTrip(triggerPercent: Int, keepPercent: Int): Assistant {

@@ -20,12 +20,7 @@ import com.mine.minechat.core.model.NetworkLogEntry
 import com.mine.minechat.feature.netcapture.component.NetworkLogCard
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * 网络请求抓包页：设置骨架（折叠顶栏 + 右上清空）+ 请求气泡列表，**点气泡进详情子页**
- *（概览 / 请求头 / 请求体 / 响应体 + 顶栏导出；原「点击弹窗」形态已整件删除）。
- * 常开采集：拦截器全程记录（缓冲上限 50 条），本页只是只读窗口；
- * 响应体只在设置 → 偏好 → 调试 →「记录 HTTP 响应体」开启后才采集（流式 SSE 可逐 chunk 查看）。
- */
+// 网络请求抓包页：设置骨架 + 请求气泡列表，点气泡进详情子页；响应体采集受调试开关控制
 @Composable
 fun NetworkCaptureScreen(
     viewModel: NetworkCaptureViewModel = koinViewModel(),
@@ -57,14 +52,12 @@ private fun NetworkCaptureContent(
                 Icon(
                     imageVector = AppIcons.Clean,
                     contentDescription = stringResource(R.string.netcapture_clear),
-                    // 与系统日志页右上「清理」同色（colorScheme.primary，随主题变化）
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(Dimens.iconMedium),
                 )
             }
         },
     ) {
-        // 页面骨架已含 verticalScroll，列表直接 forEach（缓冲上限 50 条，无需懒加载）
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
             entries.forEach { entry ->
                 NetworkLogCard(entry = entry, onClick = { onEntryClick(entry.id) })

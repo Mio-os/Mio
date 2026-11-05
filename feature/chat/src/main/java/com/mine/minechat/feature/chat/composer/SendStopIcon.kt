@@ -27,11 +27,8 @@ private const val SendStopIconAnimMs = 350
 // 预览容器边长（图标本体尺寸走 Dimens.circleButtonIconMedium）
 private val sendStopPreviewSize = 48.dp
 
-/**
- * 发送（箭头）↔ 停止（方框）图标：随 [generating] 切换，旧图标旋转渐隐 + 新图标反向旋转实体化
- * （对齐颜色模式图标 ColorModeIcon 的旋转切换手法）。
- * 两个 Icon 叠放在同一 Box、各自独立 alpha/rotation；无障碍描述由外层按钮 Surface 提供，内层 contentDescription 置空。
- */
+// 发送（箭头）↔ 停止（方框）图标：随 generating 切换，旧图标旋转渐隐 + 新图标反向旋转实体化。
+// 两个 Icon 叠放同一 Box 各自独立 alpha/rotation；无障碍描述由外层按钮提供，内层置空。
 @Composable
 internal fun SendStopIcon(
     generating: Boolean,

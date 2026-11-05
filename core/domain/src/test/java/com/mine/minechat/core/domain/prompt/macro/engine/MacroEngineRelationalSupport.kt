@@ -3,53 +3,20 @@ package com.mine.minechat.core.domain.prompt.macro.engine
 import com.mine.minechat.core.domain.prompt.macro.engine.definitions.registerBuiltinMacros
 import kotlin.random.Random
 
-/**
- * 关系型用例移植（阶段 5 Gate E2 后半）共用装具 —— 语料 macro_relational_cases.md
- * （ST 官方 e2e 对活体 ST 1.18.0 收割 46 例；禁止手推期望值：MD run 输出即活体证据）。
- *
- * 总账：37 移植 + 9 N/A。
- * - 移植：Pick 7（MacroEngineRelationalPickTest）/ Registry 11 = list-bounds 1 +
- *   类型校验 2 + flags 3 + scoped 5（MacroEngineRelationalRegistryTest）/
- *   Dynamic 12（MacroEngineRelationalDynamicTest）/ Delayed 非确定 7
- *   （MacroEngineRelationalDelayedTest）。
- * - N/A ①：Pre/Post Processor Registration 8 例 —— e2e 操演 add/removePreProcessor /
- *   add/removePostProcessor 注册 API；MacroEngine.kt 阶段 3 裁决「核心处理器固化为私有
- *   管线（add/removeProcessor API 无消费者，不移植 —— 禁冗余）」；固定管线的顺序语义
- *   已由 Legacy compatibility golden 覆盖。
- * - N/A ②：numeric 动态宏 1 例（dynamicMacros:{num:42} → 'Value: 42'）—— ST
- *   MacroEngine.js :199-209 对 number/boolean 自标 "unsupported number/boolean
- *   format"（仍经 String(impl ?? '') 兜出）；sealed [DynamicMacroValue]
- *   （String/Handler/Options）值域不可表达，MacroEngine.kt KDoc 裁决该分支强类型下
- *   不可达、不移植。
- *
- * harness 复刻 ST e2e 两种形态：
- * - [evaluateWithEngine]（:3306-3326）：rawEnv={content:input, name1Override:'User',
- *   name2Override:'Character'}；
- * - [evaluateBare]（:713-875 / :879-1366 / :1413-1512 等内联 page.evaluate）：rawEnv
- *   按各测原样构造（content 常为 '' 或输入原文，dynamicMacros/variables 按需注入）。
- *
- * ST 全局 MacroRegistry（内建已挂）≡ [builtinRegistry]；ST 全局 chat 变量表 ≡ 每测
- * 注入新鲜 MapVariableStore（MineChat 无全局态；delayed 测试 ST 以时间戳随机 id 防串测，
- * 隔离仓库下退化为固定 id，期望值仍逐字取自收割证据）。
- *
- * pick 种子链（R-12）：seedrandom 为 ARC4 不可复刻 → Random(finalSeed) 确定性同构；
- * seed 串 chatIdHash-contentHash-globalOffset[-rerollSeed] 精确对拍收割证据（验证
- * cyrb53 getStringHash 移植 + globalOffset 透传），pick 值作性质断言（∈ 选项）。
- * TEST_CHAT_ID_HASH=123456 为 e2e beforeEach（:637,:679-686）注入
- * chat_metadata.chat_id_hash 的固定值，[testablePick] handler 内硬编码，忠实 ST 测试注入点。
- */
+// 关系型宏用例（移植自 ST e2e 收割语料）的共用测试装具：提供 e2e 两种求值入口的等价复刻，
+// 以及可复刻的 pick 种子链；期望值一律逐字取自活体收割证据，禁止手推。
 internal object RelationalHarness {
 
-    /** e2e beforeEach 注入的 chat_metadata.chat_id_hash（TEST_CHAT_ID_HASH，:637）。 */
+    // e2e beforeEach 注入的 chat_metadata.chat_id_hash 固定值。
     const val TEST_CHAT_ID_HASH = "123456"
 
     private val SEED_REGEX = Regex("seed:([^|]+)")
     private val PICK_REGEX = Regex("pick:(\\w+)")
 
-    /** ST 页面级全局 MacroRegistry（内建全挂）≡ 新 registry + registerBuiltinMacros（Random(42) 与 golden 一致）。 */
+    // ST 页面级全局注册表（内建全挂）的等价物。
     fun builtinRegistry(): MacroRegistry = MacroRegistry().also { registerBuiltinMacros(it, Random(42)) }
 
-    /** ST e2e evaluateWithEngine（:3306-3326）。 */
+    // ST e2e evaluateWithEngine 形态的求值入口。
     fun evaluateWithEngine(
         input: String,
         registry: MacroRegistry = builtinRegistry(),
@@ -61,7 +28,7 @@ internal object RelationalHarness {
         return MacroEngine(registry).evaluate(input, env, log = log) to log
     }
 
-    /** ST e2e 内联 page.evaluate 形态：rawEnv 由各测现场构造（content 可与被求值 input 不同）。 */
+    // ST e2e 内联 page.evaluate 形态：rawEnv 由各测现场构造。
     fun evaluateBare(
         input: String,
         rawEnv: MacroEnvRawContext,
@@ -72,10 +39,7 @@ internal object RelationalHarness {
         return MacroEngine(registry).evaluate(input, env, log = log) to log
     }
 
-    /**
-     * ST e2e registerTestablePick（:645-677）：重建种子链并返回 'seed:<链>|pick:<值>'。
-     * [chatIdHash] 硬编码 TEST_CHAT_ID_HASH（beforeEach 注入点）；rerollSeed 未设 → null 被滤除。
-     */
+    // ST e2e registerTestablePick 等价：重建种子链并返回 'seed:<链>|pick:<值>'。
     fun testablePick(): MacroDefinitionOptions = MacroDefinitionOptions(
         list = MacroListSpec(),
         handler = { ctx ->
@@ -93,13 +57,13 @@ internal object RelationalHarness {
         },
     )
 
-    /** e2e 同名 regex 'seed:([^|]+)' 抽取。 */
+    // 用 'seed:([^|]+)' 抽取种子串。
     fun seedOf(part: String): String = requireNotNull(SEED_REGEX.find(part)) { "no seed in [$part]" }.groupValues[1]
 
-    /** e2e 同名 regex 'pick:(\w+)' 抽取。 */
+    // 用 'pick:(\w+)' 抽取 pick 值。
     fun pickOf(part: String): String = requireNotNull(PICK_REGEX.find(part)) { "no pick in [$part]" }.groupValues[1]
 
-    /** e2e 的 w.includes(...) 风格 warning 过滤（全部子串命中）。 */
+    // 过滤出 message 含全部给定子串的 warning。
     fun warningsContaining(log: CollectingMacroLog, vararg substrings: String): List<MacroLogEntry> =
         log.warnings.filter { entry -> substrings.all { entry.message.contains(it) } }
 }

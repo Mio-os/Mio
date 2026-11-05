@@ -5,10 +5,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 地址规范化契约：只认 http/https（`file:` / `content:` / `javascript:` 必须拒），
- * 无协议自动补 `https://`——这是进 WebView 之前的唯一一道地址闸门。
- */
+// 地址规范化契约：只认 http/https，无协议自动补 https（进 WebView 前的地址闸门）。
 class WebGrabUrlTest {
 
     @Test

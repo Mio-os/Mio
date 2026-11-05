@@ -14,23 +14,7 @@ import kotlinx.coroutines.runBlocking
 import java.net.ServerSocket
 import java.util.concurrent.TimeUnit
 
-/**
- * 停滞阈值**状态机**回归：首字节前用宽阈值、**进流后必须收窄**为间隔阈值。
- *
- * 为什么必须单独测这条：`ChatStreamRepositoryImpl` 里 `source.timeout()` 被改写了两次——
- * 建流时设宽值（等模型开口，思考型模型 + 长 prompt 几十秒不吐字是常态），读到第一行后立即收窄
- * （进流后无字节到达即判链路半死）。这两次赋值之间没有任何结构约束保证「收窄真的发生」：
- * 少写一行、或在循环里漏进 `sawFirstLine` 分支，行为就退化成「一直用 120s 宽阈值」——
- * 表现为断流后要干等两分钟才报错，而所有既有测试都不会红（它们都在数据到达后立刻结束）。
- *
- * 断言方式（注入小阈值，不等真实 120s）：宽 5s / 窄 1s；服务端发完一行就静默。
- * - 若收窄生效 → 约 1s 后判失败；
- * - 若收窄未生效 → 要等 5s。
- * 取 3.5s 为界，两侧都留足余量，不受机器快慢影响。
- *
- * ⚠ Windows JVM 的 Socket.close() 不唤醒他线程阻塞读（Android libcore 会先 shutdown），
- * 故断言的是**耗时区间 + 终态事件**，不断言「阻塞读被打断」——与 [ChatStreamCancelTest] 同口径。
- */
+// 停滞阈值状态机回归：首字节前用宽阈值、进流后必须收窄为间隔阈值（注入宽 5s / 窄 1s，按耗时区间断言）
 class ChatStreamTimeoutNarrowingTest {
 
     private fun repo(beforeFirstByte: Long, streaming: Long) = ChatStreamRepositoryImpl(
@@ -58,11 +42,11 @@ class ChatStreamTimeoutNarrowingTest {
                     val s = server.accept()
                     s.getOutputStream().apply {
                         write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n".toByteArray())
-                        // 发一行合法 data：进流 + 触发 sawFirstLine 收窄
+                        // 发一行合法 data：进流 + 触发收窄
                         write("data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\n".toByteArray())
                         flush()
                     }
-                    // 之后永久静默：不发 data、不发 [DONE]、不关连接 —— 只能靠读超时收场
+                    // 之后永久静默，只能靠读超时收场
                     Thread.sleep(15_000)
                     runCatching { s.close() }
                 }
@@ -70,9 +54,7 @@ class ChatStreamTimeoutNarrowingTest {
 
             val events = mutableListOf<ChatStreamEvent>()
             val startedAt = System.nanoTime()
-            // 超时的**现行契约**是抛 IOException（InterruptedIOException / SocketTimeoutException），
-            // 由上层中断收尾——不是发 Failed 事件（Failed 专用于「流自然结束但缺结束标记」）。
-            // 故本测试断言「耗时 + 确实抛了 IO 异常」，不假设事件形态。
+            // 超时契约是抛 IOException 交上层中断收尾（不是发 Failed），故断言耗时 + IO 异常
             val thrown = runCatching {
                 repo(beforeFirstByte = 5, streaming = 1).stream(request(server.localPort)).collect { events += it }
             }.exceptionOrNull()

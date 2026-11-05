@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** P2·T2.2：启动对账——未收尾 run → INTERRUPTED（不自动续跑），inbox 恢复。（P7 收官：执行体 = 注入 executor。） */
+// 启动对账测试：未收尾 run → INTERRUPTED（不自动续跑），inbox 恢复。
 class KernelRecoveryTest {
 
     private class FakeStore(var snapshot: KernelSnapshot) : KernelStore {
@@ -27,7 +27,7 @@ class KernelRecoveryTest {
         override fun saveInbox(sessionId: String, items: List<PendingInput>) = Unit
     }
 
-    /** 挂起直到 release 的假执行体（不得被自动续跑调到——requests 恒 0 是对账测试的断言面）。 */
+    // 挂起直到 release 的假执行体（不得被自动续跑调到）。
     private class GateExecutor : TurnExecutor {
         var requests = 0
         val gate = CompletableDeferred<Unit>()

@@ -22,11 +22,8 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * #67 揭示通道契约（激活制）：搜池子（本地 100% 入池 + enabled server 的 MCP）+ **命中写会话激活集**
- * （AgentSessionContext.sessionId 为键；无上下文只回结果不记）；禁用 server 的 MCP 不进池；
- * name 精确命中；空命中可读提示；空 query 拒绝。
- */
+// 揭示通道契约（激活制）：搜池子 + 命中写会话激活集（无上下文只回结果不记）；
+// 禁用 server 的 MCP 不进池；name 精确命中；空命中可读提示；空 query 拒绝。
 class SearchToolsToolTest {
 
     private class FakeTool(name: String, group: String, description: String, source: ToolSource = ToolSource.LOCAL) : Tool {

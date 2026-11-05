@@ -3,11 +3,7 @@ package com.mine.minechat.feature.chat.message.parts.richtext.richcontent
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-/**
- * [captureHeightPx] **一屏规则**单测（快照一屏化与手动定格 D1，表驱动）：
- * 内容超一屏 ⇒ 封顶一屏（折叠线下内容不进快照）；内容不足一屏 ⇒ 按实际内容高收（**白底一寸
- * 不留**——用户两次纠正的硬裁定）；一屏本身超硬上限 ⇒ 按上限；非正输入 ⇒ 兜底 1。
- */
+// captureHeightPx 一屏规则表驱动单测：超一屏封顶、不足一屏按内容高收（不补白）、超硬上限按上限、非正输入兜底 1。
 class RichSnapshotHeightTest {
 
     @Test

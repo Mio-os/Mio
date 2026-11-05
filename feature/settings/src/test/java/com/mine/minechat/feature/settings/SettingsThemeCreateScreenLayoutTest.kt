@@ -12,18 +12,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * 创建/编辑自定义主题页 **Compose 布局冒烟**（Robolectric / JVM）。
- *
- * 只 `setContent` + `waitForIdle`：不点、不测外观——判断的是「这棵树能不能被测量」。
- *
- * 分支维度：
- * 1. **新建 一色 / 两色 / 三色** —— 取色圈个数与顶栏动作不同（一色才有调色板按钮）；
- * 2. **编辑已存在** —— 从已存主题回显（名称 + 种子 + 规范）；
- * 3. **编辑未命中** —— `editingTheme == null` 提前返回的空骨架页（内容槽为空）。
- *
- * 取色器 / 滚轮弹窗都要点击才出现，冒烟测试不点 ⇒ 不覆盖。
- */
+// 创建/编辑自定义主题页 Compose 布局冒烟（Robolectric）：新建一/两/三色、编辑已存在、编辑未命中五分支
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class SettingsThemeCreateScreenLayoutTest {
@@ -84,7 +73,7 @@ class SettingsThemeCreateScreenLayoutTest {
         compose.waitForIdle()
     }
 
-    /** 编辑态但列表里没有该 id：走空骨架页提前返回分支（空内容 + 自带滚动）。 */
+    // 编辑态但列表里没有该 id：走空骨架页提前返回分支
     @Test
     fun `主题编辑页空态能完成布局`() {
         compose.setContent {

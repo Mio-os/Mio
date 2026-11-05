@@ -34,13 +34,8 @@ import com.mine.minechat.feature.tools.component.WorkEnvBindDialog
 import com.mine.minechat.feature.tools.component.WorkEnvToolsSection
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * 助手·本地工具开关页（纯开关页，无页签）：勾选把工具组 id 写进 [Assistant.localTools]，
- * 即时 upsert、无保存按钮。聊天配置栏「工具」弹窗与助手详情入口直达本页
- * （MCP 姊妹页见 [AssistantMcpToolsScreen]；旧页签合一页已退役——弹窗本身就是页签）。
- * 知识分区 = RAG 搜索开关 + 绑定知识库行；工作环境分区 = 文件工具开关 + 绑定工作环境行；
- * 生图分区 = 图片生成开关 + 绑定生图模型行（三分区同款：软引用换绑，弹窗单选即生效）。
- */
+// 助手·本地工具开关页（纯开关页，无页签）：勾选把工具组 id 写进 Assistant.localTools，即时 upsert、无保存按钮。
+// 知识/工作环境/生图三分区 = 开关 + 软引用绑定行（弹窗单选即生效）。
 @Composable
 fun AssistantLocalToolsScreen(
     assistantId: String,
@@ -109,7 +104,7 @@ fun AssistantLocalToolsScreen(
     }
 }
 
-/** 搜索分区（无状态纯函数，Preview 用）；实现住 [SearchToolsSection]，助手页与会话页共用（#54 internal）。 */
+// 搜索分区入口（无状态纯函数）；实现住 SearchToolsSection，助手页与会话页共用。
 @Composable
 internal fun LocalToolsContent(
     config: SessionConfig?,
@@ -118,7 +113,7 @@ internal fun LocalToolsContent(
     SearchToolsSection(config = config, onToggleTool = onToggleTool)
 }
 
-/** 知识分区：RAG 搜索开关 + 绑定知识库行（副标题显示已绑库名 / 未绑定）；助手页与会话页共用（#54 internal）。 */
+// 知识分区：RAG 搜索开关 + 绑定知识库行；助手页与会话页共用。
 @Composable
 internal fun KnowledgeToolsContent(
     config: SessionConfig?,

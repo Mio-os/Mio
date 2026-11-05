@@ -6,9 +6,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import com.mine.minechat.core.designsystem.theme.Dimens
 
-// 设置·上下文压缩（上下两箭相对、指向中间横杠 = 「把两侧折向中线」；fill 风格）。
-// ⚠ 自绘而非移植 Material Symbols：坐标即 24×24 原生画布给定（无 ÷40 / y+24 换算），
-// 全部为轴对齐矩形 + 等腰三角，无需曲线、逐点可核。字形语义 = 压缩/折叠（不是「删除」也不是「下载」）。
+// 设置·上下文压缩（上下两箭相对、指向中间横杠 =「把两侧折向中线」；fill 风格，24 栅格自绘）
 internal val Ic_Settings_ContextCompress: ImageVector by lazy {
     ImageVector.Builder(
         name = "Ic_Settings_ContextCompress",

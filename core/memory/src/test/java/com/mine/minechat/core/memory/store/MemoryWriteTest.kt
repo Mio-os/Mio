@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** 仓库写路径契约（四元组）：乐观锁三态 / 唯一替换 / 48KB / 护栏前置 / 重命名。 */
+// 仓库写路径契约：乐观锁三态 / 唯一替换 / 48KB / 护栏前置 / 重命名。
 class MemoryWriteTest {
 
     private val global = MemoryScope.global()
@@ -179,7 +179,7 @@ class MemoryWriteTest {
         assertNull(repo.getFile(global, food, "饮食"))
     }
 
-    // ---- 常驻/顺序随内容写入保持（@Upsert 整行替换曾把两列清零的回归护栏） ----
+    // ---- 常驻/顺序随内容写入保持 ----
 
     @Test
     fun `内容写入保留常驻开关与池内顺序`() = suspendTest {
@@ -218,5 +218,5 @@ class MemoryWriteTest {
     }
 }
 
-/** JVM 挂起测试跑手（runTest 依赖不在 classpath，用 runBlocking 等价）。 */
+// JVM 挂起测试跑手（runTest 依赖不在 classpath，用 runBlocking 等价）。
 private fun suspendTest(block: suspend () -> Unit) = kotlinx.coroutines.runBlocking { block() }

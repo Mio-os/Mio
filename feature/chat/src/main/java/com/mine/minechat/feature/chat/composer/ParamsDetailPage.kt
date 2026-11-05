@@ -35,13 +35,8 @@ import java.util.Locale
 private val TemperatureRange = SAMPLING_TEMPERATURE_MIN..SAMPLING_TEMPERATURE_MAX
 private val TopPRange = SAMPLING_TOP_P_MIN..SAMPLING_TOP_P_MAX
 
-/**
- * 「配置」详情页：
- *  - **模型**分区：压缩模型行（公共 [ModelSelectSheet] 选择；长按当前项 = 解绑写空串，运行期回落聊天模型；
- *    候选 = CHAT 型同一把尺子，与全局配置页/助手页一致）——数据面 `SessionConfig.compressModelId`
- *    本就是会话字段，此前会话层无入口；
- *  - **参数**分区：温度 / Top-p（语义与旧采样页逐字一致——留空 = 关闭即不进请求体，两框都合法才回传）。
- */
+// 「配置」详情页：模型分区 = 压缩模型行（ModelSelectSheet 选择，长按解绑回落聊天模型）；
+// 参数分区 = 温度 / Top-p（留空 = 关闭即不进请求体，两框都合法才回传）。
 @Composable
 internal fun ParamsDetailPage(
     temperature: Float?,
@@ -129,14 +124,14 @@ internal fun ParamsDetailPage(
     }
 }
 
-/** 报错口径：空 = 合法（关闭）；能解析但越界 = 报区间。 */
+// 报错口径：空 = 合法（关闭）；能解析但越界 = 报区间。
 private fun samplingError(text: String, range: ClosedFloatingPointRange<Float>, outOfRange: String): String? {
     if (text.isBlank()) return null
     val parsed = text.toFloatOrNull() ?: return outOfRange
     return if (parsed in range) null else outOfRange
 }
 
-/** 两框都合法才回传（留空 → null = 关闭）。 */
+// 两框都合法才回传（留空 → null = 关闭）。
 private fun commitSampling(text: String, topPText: String, onParamsChange: (Float?, Float?) -> Unit) {
     val temperature = text.toFloatOrNull()
     val topP = topPText.toFloatOrNull()
@@ -145,7 +140,7 @@ private fun commitSampling(text: String, topPText: String, onParamsChange: (Floa
     onParamsChange(temperature, topP)
 }
 
-/** 库值 → 输入框文本（两位小数，Locale.US 固定小数点，避免部分 locale 用逗号）。 */
+// 库值 → 输入框文本（两位小数，Locale.US 固定小数点）。
 private fun samplingText(value: Float): String = String.format(Locale.US, "%.2f", value)
 
 @Preview(showBackground = true, widthDp = 400)

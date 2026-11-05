@@ -7,9 +7,7 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.graphics.vector.group
 import com.mine.minechat.core.designsystem.theme.Dimens
 
-// 通用·保存（软盘）：填充风格，源 design/SVG/save.svg
-// 源为材料图标 960 栅格（24px=960 单位，viewBox y 轴 -960..0），故 viewport 取 960、
-// group 平移 +960 把负 y 坐标还原到正坐标区间，与源图渲染一致。
+// 通用·保存（软盘）：填充风格，源 design/SVG/save.svg（960 栅格）
 internal val Ic_Save: ImageVector by lazy {
     ImageVector.Builder(
         name = "Ic_Save",

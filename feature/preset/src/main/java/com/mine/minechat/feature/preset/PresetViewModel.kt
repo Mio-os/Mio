@@ -20,12 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import java.util.UUID
 
-/**
- * 预设列表 VM：全局唯一入口（无助手级维度），列表流仅头字段。
- * 新建 = DefaultPresetFactory 的 12 项默认结构播种（新 UUID + 自定义名），建完即可直接组装。
- * 内置正则（regex_scripts 表 preset_id 行）随导入/复制/导出三条链路整组联动，
- * 删除由外键级联兜底（PresetRepository.delete）。
- */
+// 预设列表 VM：列表流 + 新建/导入/复制/导出/删除等预设级操作
 class PresetViewModel(
     private val repository: PresetRepository,
     private val regexRepository: RegexRepository,
@@ -39,7 +34,7 @@ class PresetViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PresetUiState())
 
-    /** 新建预设：默认 12 项结构 + 自定义名落库；名称留空回落「新建预设」。 */
+    // 新建预设：默认 12 项结构 + 自定义名落库
     fun onCreate(name: String) = viewModelScope.launch {
         val preset = DefaultPresetFactory.create().copy(
             id = UUID.randomUUID().toString(),
@@ -48,16 +43,7 @@ class PresetViewModel(
         repository.upsert(preset)
     }
 
-    /**
-     * 导入 ST 预设 JSON（Screen 已完成文件读取/解析并带出显示名；读取/解析失败在
-     * 弹窗宿主处回调提示，不进此方法）。映射/落库包 runCatching：非对象根（数组/纯字符串
-     * 的 JSON 文件同样能通过宿主 parseToJsonElement）在 jsonObject 处直接抛——不崩协程，
-     * 经 [onResult] 回 false 交 Screen 提示条告知失败。
-     * 命名三级回落：根 name → 文件基名（去扩展名）
-     * → 「导入预设」——ST 原生导出文件不内嵌根 name，名字在文件名里（如「浴室.json」→「浴室」）。
-     * 内置正则（extensions.regex_scripts，ST 预设的存放处）逐条落为 preset_id 行——
-     * 双键兼容与回落名在 StRegexMapper.mapPresetBuiltIn 内。
-     */
+    // 导入 ST 预设 JSON：映射落库 + 内置正则随行；命名回落 根name→文件名→「导入预设」
     fun onImport(root: JsonElement, fileName: String?, onResult: (Boolean) -> Unit) = viewModelScope.launch {
         val ok = runCatching {
             val fileBaseName = fileName?.substringBeforeLast(".")?.trim().orEmpty()
@@ -72,10 +58,7 @@ class PresetViewModel(
         onResult(ok)
     }
 
-    /**
-     * 复制预设：整组聚合（头 + 全部明细）换新 id 落库，名称加「(副本)」后缀；
-     * 内置正则随行——逐条新发脚本 id + 外键指向新预设。
-     */
+    // 复制预设：整组聚合换新 id 落库，内置正则随行
     fun onCopy(id: String) = viewModelScope.launch {
         val full = repository.getById(id) ?: return@launch
         val newId = UUID.randomUUID().toString()
@@ -90,18 +73,10 @@ class PresetViewModel(
         }
     }
 
-    /**
-     * 导出暂存：序列化好的 ST preset JSON 文本。放 VM 字段而非 Screen remember——
-     * SAF 文件选择器（CreateDocument）是独立 Activity，宿主页在后台被系统销毁重建后
-     * remember 归零，回调拿到 null 便跳过写入 → 用户得到 0 字节空文件（原缺陷根因）；
-     * VM 随导航条目存活，跨 Activity 重建不丢。
-     */
+    // 导出暂存：序列化好的 ST preset JSON 文本——放 VM 字段以跨 Activity 重建存活
     private var pendingExportJson: String? = null
 
-    /**
-     * 导出第一段：取整组聚合 + 内置正则序列化为 ST preset JSON 文本（extensions.regex_scripts
-     * 回写，往返无损），暂存 [pendingExportJson]，文件名回传 Screen 拉起 SAF 选择器。
-     */
+    // 导出第一段：整组聚合 + 内置正则序列化暂存，回传文件名供 Screen 拉起 SAF 选择器
     fun onExport(id: String, onReady: (fileName: String) -> Unit) = viewModelScope.launch {
         val full = repository.getById(id) ?: return@launch
         val builtInRegex = regexRepository.getByPreset(id)
@@ -109,11 +84,7 @@ class PresetViewModel(
         onReady("${full.name}.json")
     }
 
-    /**
-     * 导出第二段（SAF 回调）：取出暂存 JSON（即取即清）写入用户选定 Uri。
-     * 返回 false = 无暂存 / 输出流打不开；写入抛异常原样上抛——由 Screen 捕获并
-     * Snackbar 提示（不再静默吞错留下无反馈的空文件）。
-     */
+    // 导出第二段（SAF 回调）：取出暂存 JSON 写入用户选定 Uri
     fun writePendingExport(resolver: ContentResolver, uri: Uri): Boolean {
         val json = pendingExportJson ?: return false
         pendingExportJson = null
@@ -121,7 +92,7 @@ class PresetViewModel(
         return true
     }
 
-    /** 删除预设（级联明细 + 内置正则）。内置默认预设三道防线：本兜底静默拒 + UI 无删除入口（PresetActionSheet）+ 仓储层可读错误。 */
+    // 删除预设（级联明细 + 内置正则）；内置默认预设静默拒
     fun onDelete(id: String) {
         if (id == BUILTIN_PRESET_ID) return
         viewModelScope.launch { repository.delete(id) }

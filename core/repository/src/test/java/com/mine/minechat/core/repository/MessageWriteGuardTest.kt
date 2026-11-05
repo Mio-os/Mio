@@ -7,18 +7,11 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 消息写入侧的两条守卫契约（写入路径护栏，2026-11-03 数据完整性整改）：
- *  - **同会话门卫**（append 两入口）：`parent_id` 的 FK 只保证父行存在、不保证同 session——跨会话父会把
- *    时间线根检测兜底成「孤儿父当根」（flattenTimeline 三级回退），整条时间线静默错树；必须在 append 入口
- *    当场炸，而不是等读侧兜底（读侧兜底 = 错树已成型、不报错，压缩门卫①同款事故面）。
- *  - **版本号在事务内取 max+1**（regenerate / editMessage）：事务外计算在并发下会读到同一份组员、
- *    双双撞号——事务内重取后连续两次重生成应各得 1、2 两个新版本号（撞号 = 同组两个 version_index=1）。
- * 驱动真实 [MessageRepositoryImpl]（经 [TransactionRunner] 注入缝绕开 Room），假件见 [RepositoryTestSupport]。
- */
+// 消息写入侧的两条守卫契约：append 同会话门卫（跨会话父 = 静默错树，必须当场炸）、
+// 版本号在事务内取 max+1（事务外计算并发下撞号）；驱动真实 MessageRepositoryImpl
 class MessageWriteGuardTest {
 
-    /** 事务直通：纯 JVM 没有事务可开；生产走 `RoomTransactionRunner`（同 SummaryFoldRoundTripTest 先例）。 */
+    // 事务直通：纯 JVM 没有事务可开；生产走 RoomTransactionRunner
     private class DirectTransaction : TransactionRunner {
         override suspend fun <R> run(block: suspend () -> R): R = block()
     }
@@ -29,7 +22,7 @@ class MessageWriteGuardTest {
         val repo = MessageRepositoryImpl(messages, parts, StubAttachmentRepository(), {}, DirectTransaction())
     }
 
-    /** 预置一条 s1 的消息（供当父节点 / 被重生成）。 */
+    // 预置一条 s1 的消息（供当父节点 / 被重生成）
     private fun seed(f: Fixture, id: String, createdAt: Long): MessageEntity =
         testMsg(id, parent = null, createdAt = createdAt).also { f.messages.rows.add(it) }
 

@@ -20,23 +20,22 @@ import okhttp3.Request
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
-// Hanime1 本地工具组（移植自 Python 版 HanimeScraperAPI）：搜索 + 详情两个子工具，
-// OkHttp 抓 HTML、jsoup 解析（HanimeParser.kt），返回纯文本供 LLM 汇总。
-// Cookie 走工具级配置（ToolSettingsRepository，UI 在本地工具 → Hanime1 → 设置），invoke 时现读、改完即生效。
+// Hanime1 本地工具组：搜索 + 详情两个子工具，OkHttp 抓 HTML、jsoup 解析，返回纯文本供 LLM 汇总。
+// Cookie 走工具级配置（ToolSettingsRepository），invoke 时现读、改完即生效。
 
-/** Hanime1 本地工具组 id（存进 Assistant.localTools，勾选后其 search/details 两子工具全部可用）。 */
+// Hanime1 本地工具组 id（存进 Assistant.localTools，勾选后其 search/details 两子工具全部可用）。
 const val HANIME_TOOL_ID = "hanime1"
 
 private const val SEARCH_URL = "$HANIME_BASE_URL/search"
 
 private const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36"
 
-// 筛选枚举（对应 py OPTIONS；「全部」= 传空串，不进 enum）
+// 筛选枚举（「全部」= 传空串，不进 enum）
 private val GENRE_OPTIONS = listOf("裏番", "泡麵番", "Motion Anime", "3DCG", "2.5D", "2D動畫", "AI生成", "MMD", "Cosplay")
 private val SORT_OPTIONS = listOf("最新上市", "最新上傳", "本日排行", "本週排行", "本月排行", "觀看次數", "讚好比例", "時長最長", "他們在看")
 private val DURATION_OPTIONS = listOf("1 分鐘 +", "5 分鐘 +", "10 分鐘 +", "20 分鐘 +", "30 分鐘 +", "60 分鐘 +", "0 - 10 分鐘", "0 - 20 分鐘")
 
-/** 抓取结果：成功给 HTML，失败给可读原因（工具层铁律：绝不向 dispatcher 抛异常）。 */
+// 抓取结果：成功给 HTML，失败给可读原因（工具层铁律：绝不向 dispatcher 抛异常）。
 private sealed interface Fetch {
     data class Ok(val html: String) : Fetch
     data class Fail(val message: String) : Fetch
@@ -68,15 +67,13 @@ private fun hanimeGet(url: String, cookie: String, http: OkHttpClient): Fetch = 
 private fun jsonStr(json: JsonElement?, default: String = ""): String = json?.jsonPrimitive?.content ?: default
 private fun jsonInt(json: JsonElement?, default: Int = 0): Int = json?.jsonPrimitive?.content?.toIntOrNull() ?: default
 
-/** 枚举参数：「全部」或非法值归一为空串（= 不限）。 */
+// 枚举参数：「全部」或非法值归一为空串（= 不限）。
 private fun enumArg(arguments: JsonObject, key: String, options: List<String>): String {
     val v = jsonStr(arguments[key])
     return if (v.isBlank() || v == "全部" || v !in options) "" else v
 }
 
-// ════════════════════════════════════════════
 // 1. hanime_search
-// ════════════════════════════════════════════
 private class HanimeSearchTool(
     private val settings: ToolSettingsRepository,
     private val http: OkHttpClient,
@@ -140,9 +137,7 @@ private fun formatSearchResult(videos: List<HanimeVideo>, page: Int): String {
     return sb.toString()
 }
 
-// ════════════════════════════════════════════
 // 2. hanime_details
-// ════════════════════════════════════════════
 private class HanimeDetailsTool(
     private val settings: ToolSettingsRepository,
     private val http: OkHttpClient,
@@ -206,14 +201,8 @@ private fun formatDetails(d: HanimeDetails): String {
     return sb.toString()
 }
 
-/**
- * Hanime1 本地工具清单（2 个子工具）；[settings] 由 app DI 注入（Cookie 现读现用）。
- *
- * [base] = 全应用共享的 OkHttp 客户端（性能债务 #5）：此处**派生一次**爬页面客户端（建连 15s / 读 20s，
- * 与改动前逐字一致）交给两个子工具共用，连接池与线程池不再各建一份。core:tools 与 core:network 无编译期
- * 依赖，故只能按 `OkHttpClient` 类型取共享客户端；派生必须走 `base.newBuilder()`（共享连接池），
- * **不要**再写 `OkHttpClient.Builder()`。
- */
+// Hanime1 本地工具清单（2 个子工具）；settings 由 app DI 注入（Cookie 现读现用）。
+// http 从共享 OkHttp 客户端派生一次（base.newBuilder()，共享连接池），两个子工具共用。
 fun hanimeTools(settings: ToolSettingsRepository, base: OkHttpClient): List<Tool> {
     val http = base.newBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)

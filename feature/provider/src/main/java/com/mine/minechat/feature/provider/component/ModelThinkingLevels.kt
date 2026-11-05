@@ -48,10 +48,7 @@ private val LevelSelectedBorderWidth = 1.dp
 private val ShakeOffsets = listOf(-14f, 14f, -9f, 9f, -4f, 4f, 0f)
 private const val ShakeStepMillis = 45
 
-/**
- * ② 档位映射分区：档位行列表（选中高亮 + 点行/聚焦即选中）+ 添加按钮。
- * 仅剩 1 档时删除被拒绝并 shake 提示；交互全部回调上抛，组件无状态。
- */
+// 档位映射分区：档位行列表 + 添加按钮；仅剩 1 档时删除被拒绝并 shake 提示。
 @Composable
 internal fun ThinkingLevelsSection(
     levels: List<ThinkingLevel>,
@@ -107,7 +104,7 @@ internal fun ThinkingLevelsSection(
     }
 }
 
-/** 单条档位行：序号 + 名称框 + 值框 + 删除钮；整行可点选。 */
+// 单条档位行：序号 + 名称框 + 值框 + 删除钮；整行可点选。
 @Composable
 private fun ThinkingLevelRow(
     index: Int,

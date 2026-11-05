@@ -25,10 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 
-/**
- * [AgentRunTool] 单测共用装具：
- * 全部是假仓储（不碰 Android、不碰 Room）——子代理 = 主库真会话（FakeSessionRepository）。
- */
+// AgentRunTool 单测共用装具：全部是假仓储（不碰 Android、不碰 Room），子代理 = 主库真会话。
 
 internal class FakeModelRepository : ModelRepository {
     private val byId = mutableMapOf<String, ModelInfo>()
@@ -53,7 +50,7 @@ internal class FakeProviderRepository : ProviderRepository {
     override suspend fun reorder(orderedIds: List<String>) = Unit
 }
 
-/** 记录型流式客户端：reply 按「请求 + 第几个请求」出事件；requests 记录请求体（顺序 = 开始 collect 序）。 */
+// 记录型流式客户端：reply 按「请求 + 第几个请求」出事件；requests 记录请求体。
 internal class FakeStreamRepository : ChatStreamRepository {
     var reply: suspend (ChatStreamRequest, Int) -> List<ChatStreamEvent> = { _, _ ->
         listOf(ChatStreamEvent.TextDelta("摘要"), ChatStreamEvent.Done())
@@ -104,10 +101,7 @@ internal class FakeAssistantRepository : AssistantRepository {
     override suspend fun copy(id: String): Assistant? = null
 }
 
-/**
- * 后台路径轮询等待：AgentBackgroundJobs 跑在 Dispatchers.IO，
- * 工具 invoke 即回 ⇒ 断言前须等子会话行/请求/落库等异步产物就位；条件成立即真，超时回末次判定。
- */
+// 后台路径轮询等待：断言前等异步产物就位；条件成立即真，超时回末次判定。
 internal fun awaitUntil(timeoutMs: Long = 5_000, cond: () -> Boolean): Boolean {
     val deadline = System.currentTimeMillis() + timeoutMs
     while (System.currentTimeMillis() < deadline) {
@@ -117,7 +111,7 @@ internal fun awaitUntil(timeoutMs: Long = 5_000, cond: () -> Boolean): Boolean {
     return cond()
 }
 
-/** 选中态仓储假件：snapshot 供 ChatSelection 构造期预填（三指针同步读）；写方法只回写内存流。 */
+// 选中态仓储假件：snapshot 供 ChatSelection 构造期预填；写方法只回写内存流。
 internal class FakeSelectionStore : SelectionStore {
     var snapshot = StartupSnapshot()
     private val modelIdFlow = MutableStateFlow("")
@@ -137,10 +131,7 @@ internal class FakeSelectionStore : SelectionStore {
     override fun syncStartupMirror(snapshot: StartupSnapshot) { this.snapshot = snapshot }
 }
 
-/**
- * 生成服务假件（方案 A）：只记录请求并按 [resultFor] 立即回调终局；
- * `resultFor = null` = 永不收尾（用来占满活跃计数）。
- */
+// 生成服务假件：只记录请求并按 resultFor 立即回调终局；resultFor = null 表示永不收尾（占满活跃计数）。
 internal class FakeTurnService : SessionTurnService {
     val requests = Collections.synchronizedList(mutableListOf<SessionTurnRequest>())
     val cancelled = Collections.synchronizedList(mutableListOf<String>())

@@ -6,14 +6,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/**
- * 行为单测（不走 golden）—— 阶段 6 新门面契约（单次 evaluate，R-1）：
- * null/空串、大小写不敏感、未知宏原样、注释、legacy 标记、状态共享、嵌套、
- * 单次求值副作用（R-4 返回新值）、R-6 trim（POST legacy-trim 只吞换行/无折叠/doTrim 退役）、
- * original one-shot（R-11）、lexer WS 吸收（R-25）、种子随机性质（R-12/R-13/R-14——
- * 跨语言随机序列不同，具体值不进 golden，只断性质）。
- * golden 逐字节对照见 [TavernMacroResolverGoldenTest]（ST 新引擎裁决基线）。
- */
+// 行为单测（不走 golden）：新门面契约（单次 evaluate）——null/空、大小写不敏感、未知宏原样、
+// 注释、legacy 标记、状态共享、嵌套、单次求值副作用、trim、original one-shot、WS 吸收、种子随机性质。
 class TavernMacroResolverTest {
 
     private fun resolver(random: Random = Random.Default) = TavernMacroResolver(

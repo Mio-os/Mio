@@ -8,11 +8,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * [pageEnd] / [visibleEnd] 6 例（分页口径照抄消息分页：50 项 / 10 万渲染字符取先到、节点不拆页）：
- * 条数先到 / 字符预算先到 / 超预算节点自成一批 / 多页累加无重叠全覆盖 / 行内截断计入预算 /
- * 页数超总量不过界。
- */
+// pageEnd / visibleEnd 6 例：条数先到 / 预算先到 / 超预算节点自成一批 / 多页累加 / 截断计价 / 越界夹尾
 class JsonPagingTest {
 
     private fun small(count: Int): List<Pair<String, JsonElement>> =
@@ -29,7 +25,7 @@ class JsonPagingTest {
 
     @Test
     fun `字符预算先到_一页装不满 50 项`() {
-        // 长键撑满预算（值被行内截断到 200 字符，真实场景几乎不会触发预算 ⇒ 它是保险丝）
+        // 长键撑满预算（值被行内截断到 200 字符——真实场景几乎不触发，属保险丝）
         val children = (0 until 40).map { "k".repeat(3_000) + it to JsonPrimitive(1) }
         val end = pageEnd(children, 0)
         assertTrue(end < JsonPageMaxItems, "预算应先到: $end")
@@ -39,7 +35,7 @@ class JsonPagingTest {
 
     @Test
     fun `单节点超预算_自成一批不拆页`() {
-        // 键不截断 ⇒ 用超长键造「单节点 > 10 万字符」：它必须独占一批，且后继不得挤进同一批
+        // 键不截断 ⇒ 用超长键造「单节点 > 10 万字符」：必须独占一批，后继不得挤进同一批
         val children = listOf("k".repeat(JsonPageCharBudget + 1) to JsonPrimitive(1)) + small(3)
         assertEquals(1, pageEnd(children, 0), "超预算节点单独成页，绝不与后继合并")
         assertEquals(1, visibleEnd(children, 1))

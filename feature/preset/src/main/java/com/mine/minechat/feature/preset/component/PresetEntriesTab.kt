@@ -28,17 +28,8 @@ private const val KeyMountedLabel = "label_mounted"
 private const val KeyUnmountedLabel = "label_unmounted"
 private const val KeyEmptyHint = "hint_empty"
 
-/**
- * 详情页「条目」页签：**纯条目列表**——已挂载区（长按把手拖拽排序 + 左滑卸载/删除）
- * + 未挂载区（挂载按钮 + 左滑删除）。
- * 批二语义重排（用户拍板三点）：① 名称输入头迁配置页签第一位（本页签纯条目
- * 管理）；② 底部悬浮「添加条目」退役 → 顶栏右上「+」（仅本页签显示，宿主
- * PresetDetailContent topBarActions，提供商「保存仅配置页」同款 actions 随 tab 显隐）；
- * ③ [listState] 由宿主持有——顶栏「+」点击后 animateScrollToItem(挂载组头(0) + 旧挂载数)，
- * 新卡恰落挂载区末尾（原悬浮按钮同款滚动定位逻辑平移，偏移自 +2 改 +1——名称头退役）。
- * 拖拽 onMove 用 key → identifier 解析挂载区相对下标——列表含组头/空提示等非条目项，
- * from.index 带组头偏移不可直接用（须自行解析 key）。
- */
+// 「条目」页签：已挂载区（拖拽排序 + 左滑卸载/删除）+ 未挂载区（挂载按钮 + 左滑删除）；
+// 拖拽 onMove 用 key → identifier 解析挂载区相对下标
 @Composable
 internal fun PresetEntriesTab(
     entries: List<PresetEntry>,
@@ -85,8 +76,7 @@ internal fun PresetEntriesTab(
     }
 }
 
-/** 条目列表 item 块：挂载组头 →
- *  挂载条目（拖拽把手）→ 空提示 → 未挂载组头+条目。 */
+// 条目列表 item 块：挂载组头 → 挂载条目（拖拽把手）→ 空提示 → 未挂载组头+条目
 private fun LazyListScope.presetEntryItems(
     entries: List<PresetEntry>,
     mounted: List<PresetEntry>,
@@ -116,8 +106,7 @@ private fun LazyListScope.presetEntryItems(
     }
     if (entries.isEmpty()) {
         item(key = KeyEmptyHint) {
-            // 区内 in-flow 空态提示（挂载组头恒在上方，不适用整页双轴居中标准）：
-            // 样式统一走公共 EmptyStateHint
+            // 区内 in-flow 空态提示：样式统一走公共 EmptyStateHint
             EmptyStateHint(
                 text = stringResource(R.string.preset_entries_empty),
                 modifier = Modifier.padding(vertical = Dimens.spacingM),

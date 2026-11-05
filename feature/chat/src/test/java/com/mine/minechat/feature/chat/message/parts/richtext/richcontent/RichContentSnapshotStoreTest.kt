@@ -12,11 +12,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 
-/**
- * [RichContentSnapshotStore] 单测（方案 §3.7 契约）：roundtrip / D8 五元组分量失效 / 渲染器版本换代
- * 全仓失效 / 坏文件·坏索引当空 / 条目帽挤最老 / 字节帽 mtime 裁剪 / sweep 删孤儿 / 位图档 roundtrip。
- * runBlocking + 真临时目录（无时钟去抖 ⇒ 不需要虚拟时钟）。
- */
+// RichContentSnapshotStore 单测：roundtrip / 五元组分量失效 / 渲染器版本换代全仓失效 / 坏文件当空 / 条目帽与字节帽裁剪 / sweep 自净。
 class RichContentSnapshotStoreTest {
 
     @TempDir
@@ -126,7 +122,7 @@ class RichContentSnapshotStoreTest {
 
     // ===== 装载期预恢复反查（latestKeyFor） =====
 
-    /** 与生产同式（RichContentModels/Store 私有 sha256Hex：8 字节 SHA-256 hex）——仓键的 sourceHash 原料。 */
+    // 与生产同式的 8 字节 SHA-256 hex，作仓键 sourceHash 的原料。
     private fun hashOf(source: String): String =
         java.security.MessageDigest.getInstance("SHA-256").digest(source.toByteArray(Charsets.UTF_8))
             .take(8).joinToString("") { "%02x".format(it) }

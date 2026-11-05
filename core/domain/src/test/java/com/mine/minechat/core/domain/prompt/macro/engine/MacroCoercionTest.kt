@@ -5,12 +5,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/**
- * JS 弱类型强转单点（方案 §10.5①/R-13）边缘单测：样例值出自 ECMAScript 规格
- * （StringToNumber / Number::toString / truthiness / ===），数值→字符串样例即
- * MacroCoercion KDoc 的核verified 清单（1e21→"1e+21" 等）。NBSP/BOM 以 toChar 构造
- * （源码不落 \uXXXX 字面量）。
- */
+// JS 弱类型强转边缘单测：样例值出自 ECMAScript 规格（StringToNumber / toString / truthiness / ===），
+// NBSP/BOM 以 toChar 构造（源码不落 \uXXXX 字面量）。
 class MacroCoercionTest {
 
     private val nbsp = 160.toChar() // JS WhiteSpace：NBSP

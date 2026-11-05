@@ -23,27 +23,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-/**
- * 阶段 F 管线 golden（9 用例，gen_pipeline_golden.py 调权威参考
- * st_pipeline/assembler.build() 全链产出期望；生成器与本文件同目录 resources/pipeline/）。
- *
- * **例外（不可用生成器重刷）**：`regex_placements` / `regex_only_names` 两用例的 expect 已按
- * **ST 真实语义**修订——正则按消息类型路由（placement [5] 不碰聊天/系统块、[1]/[2] 不碰
- * 系统块），Python 参照的「步骤 9 全消息无差别正则」为失真；实证见 st_req.txt，
- * 修订理由见 [PromptBuilder] KDoc 偏差 5 与 [PipelineRegexRouting]。
- *
- * Kotlin 侧走完整 [PromptBuilder.build]：卡校验/覆盖 → 宏 → CF → 历史 → 世界书子链
- * （[PipelineWorldInfo]）→ 预设展开 → 扩展 → 正则 → 最终宏 → 丢空 → squash → 采样，
- * 逐字节断言四件套：
- *  - messages = body['messages'] × report['messages']（role/slot/content）；
- *  - sampling = body 采样 10 键（未设即 null）；
- *  - unresolved = report['未替换宏']；
- *  - trace = report['预设']['展开轨迹']（过滤「跳过·仓库无此条」——repo-miss 顺序项
- *    在 StPresetMapper 导入期已消化，见其 KDoc 偏差）。
- *
- * 边界（生成器文件头同文）：世界书**文件加载层**的字段怪癖属阶段 G 导入边界；
- * 本 golden 两侧都从已归一的领域书（fixture books）出发，下游全链一致。
- */
+// 阶段 F 管线 golden：9 用例对拍 Python 权威参考（gen_pipeline_golden.py 生成，resources/pipeline/），Kotlin 侧走 PromptBuilder.build 全链逐字节断言 messages/sampling/unresolved/trace。
+// 例外：regex_placements / regex_only_names 两用例的 expect 已按 ST 真实语义（正则按消息类型路由）手工修订，不可用生成器重刷。
 class PipelineGoldenTest {
 
     private val cases: JsonArray = run {

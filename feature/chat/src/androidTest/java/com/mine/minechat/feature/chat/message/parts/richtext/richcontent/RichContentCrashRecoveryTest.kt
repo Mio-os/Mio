@@ -11,18 +11,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * 富内容**渲染进程崩溃恢复真机实测**（台账 T8b，方案 §5.20「崩溃恢复」项）：
- * 生产真机 shell 无权杀隔离 uid 渲染子进程（kill = Operation not permitted，T8 实证）⇒
- * 改用**自杀载荷**让 Chromium 自己走 RenderProcessGone——B 类页面 JS 三连策略（ArrayBuffer
- * 爆 + JS 数组堆爆 + DOM 节点爆），任一撑爆渲染进程内存帽 ⇒ 渲染进程被杀（与生产真实崩溃
- * 同一物理路径）⇒ 宿主 `onRenderProcessGone`：销毁实例 + 在飞转失败 + 惰性重建。
- *
- * 阶段判定（stdout 打 SPIKE 标记，驱动侧另以 ps 记渲染子进程 pid 消亡/重生时间线）：
- * - **崩溃落地** = 阶段一 Failed 且**快**（invalidate 即刻转失败 ≪ 15s 截止线）；
- * - 未落地 = 阶段一 Ready（自杀载荷在该 WebView 版本不够狠——增强载荷后重跑）。
- * 恢复不变量（两种情形都须成立）：阶段二正常页渲染经**重建/存续实例**达到 Ready。
- */
+// 富内容渲染进程崩溃恢复真机实测：用自杀载荷撑爆渲染进程，验证宿主 onRenderProcessGone
+// 销毁重建后下一渲染照常 Ready。
 @RunWith(AndroidJUnit4::class)
 class RichContentCrashRecoveryTest {
 
@@ -65,10 +55,7 @@ class RichContentCrashRecoveryTest {
     }
 
     private companion object {
-        /**
-         * 自杀载荷（<1KB，过资源帽）：三连策略逐级撑爆渲染进程内存。
-         * ① ArrayBuffer 外存爆（RSS 直上）② JS 堆数组爆 ③ DOM 节点爆（布局爆炸，经典 Aw-Snap 复现器）。
-         */
+        // 自杀载荷：三连策略逐级撑爆渲染进程内存（ArrayBuffer / JS 堆数组 / DOM 节点）。
         private val OOM_HTML = """
             <!DOCTYPE html><html><head><meta charset="utf-8"></head>
             <body><p style="font-family:sans-serif">OOM</p>
@@ -82,7 +69,7 @@ class RichContentCrashRecoveryTest {
             </script></body></html>
         """.trimIndent()
 
-        /** 恢复验证页：常规状态卡（同 B E2E 口径，着色内容可断言渲染真实发生）。 */
+        // 恢复验证页：常规状态卡（同 B E2E 口径，着色内容可断言渲染真实发生）。
         private val RECOVERY_HTML = """
             <!DOCTYPE html><html><head><meta charset="utf-8"><style>
             body{margin:0;font-family:sans-serif;background:#fef7ff;}

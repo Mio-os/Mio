@@ -21,14 +21,11 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.logcat.R
 
-// 堆栈卡私有尺寸：内滚前限高（嵌套在页面骨架 verticalScroll 里，必须有界）+ 圆角对齐分组气泡
+// 堆栈卡私有尺寸：内滚前限高 + 圆角对齐分组气泡
 private val StackCardMaxHeight = 300.dp
 private val StackCardCorner = 14.dp
 
-/**
- * 最新崩溃堆栈卡：小节标题（对齐 CardGroup 标题样式）+ 等宽字体气泡，
- * 可选中复制，超高内部滚动；无堆栈时显示空态文案。
- */
+// 最新崩溃堆栈卡：等宽字体气泡，可选中复制，超高内部滚动
 @Composable
 internal fun CrashStackCard(stack: String?, modifier: Modifier = Modifier) {
     Column(modifier = modifier) {

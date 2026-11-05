@@ -13,11 +13,8 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-/**
- * 定时唤醒运行器（T3）：进程级单例（自持 scope，随进程活），30s 一轮扫「到期未投递」条目并广播 [wakes]；
- * 首次 tick 即启动补漏（上次进程死时已到点的条目补投）。投递成功由消费方调 [confirm]：
- * 一次性 → 停用；周期 → 重算下次。**v1 局限**：进程死则定时器停；真闹钟 = T3b（WorkManager）。
- */
+// 定时唤醒运行器（进程级单例）：30s 一轮扫「到期未投递」条目并广播 wakes，首次 tick 即补漏；
+// 投递成功由消费方调 confirm：一次性停用、周期重算下次。进程死则定时器停。
 class ScheduleRuntime(
     private val repo: ScheduleRepository,
 ) {
@@ -42,7 +39,7 @@ class ScheduleRuntime(
             .forEach { _wakes.tryEmit(it) }
     }
 
-    /** 投递成功确认：推进条目状态（一次性停用 / 周期重算下次）。 */
+    // 投递成功确认：推进条目状态（一次性停用 / 周期重算下次）。
     suspend fun confirm(schedule: Schedule) {
         val latest = repo.get(schedule.id) ?: return
         if (!latest.enabled) return

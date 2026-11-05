@@ -22,16 +22,8 @@ import com.mine.minechat.feature.worldbook.navigation.WorldBookDetailRoute
 import com.mine.minechat.feature.worldbook.navigation.WorldBookEntryRoute
 import com.mine.minechat.feature.worldbook.navigation.WorldBookRoute
 
-/**
- * 全局酒馆三件套导航装配（阶段 H）：
- * 预设 列表 → 详情（条目编排 / 模板 / 采样参数 / 配置）→ 条目编辑；
- * 世界书 列表（纯全局）→ 详情 → 条目编辑；正则 列表 → 脚本编辑（新建经弹窗命名落库，携真实 id 进编辑器）。
- * 助手级世界书不走列表——单内置书，助手详情入口 ensurePrivateBook 后直达
- * WorldBookDetailRoute（见 [assistantEntries]）；
- * 正则：全局入口走组列表（RegexGroupRoute，组制仅全局级），点组进 RegexRoute(groupId)；
- * 脚本列表路由三作用域：ownerAssistantId（助手级）/ presetId（预设内置，自预设详情「配置」
- * 页签跳入）/ groupId（全局组详情），助手与预设入口只需 add RegexRoute(id) / RegexRoute(presetId = id)。
- */
+// 全局酒馆三件套导航装配：预设/世界书 列表 → 详情 → 条目编辑；正则 组列表 → 脚本编辑。
+// 助手级世界书不走列表（单内置书）；脚本列表路由支持 ownerAssistantId/presetId/groupId 三作用域
 internal fun EntryProviderScope<NavKey>.tavernEntries(backStack: NavBackStack<NavKey>) {
     entry<PresetRoute> {
         PresetScreen(
@@ -81,7 +73,7 @@ internal fun EntryProviderScope<NavKey>.tavernEntries(backStack: NavBackStack<Na
     entry<RegexGroupRoute> {
         RegexGroupScreen(
             onBack = { backStack.removeLastOrNull() },
-            // 新建组落库后回调直接进组详情续建脚本；点卡片同路
+            // 新建组落库后直接进组详情续建脚本
             onGroupClick = { id -> backStack.add(RegexRoute(groupId = id)) },
         )
     }
@@ -91,7 +83,7 @@ internal fun EntryProviderScope<NavKey>.tavernEntries(backStack: NavBackStack<Na
             presetId = key.presetId,
             groupId = key.groupId,
             onBack = { backStack.removeLastOrNull() },
-            // 新建在 Screen 内弹窗命名 → VM 落库 → 回调进编辑器（真实 id，不再走空串新建模式）
+            // 新建：Screen 内弹窗命名落库 → 携真实 id 进编辑器
             onScriptClick = { id -> backStack.add(RegexDetailRoute(scriptId = id)) },
         )
     }

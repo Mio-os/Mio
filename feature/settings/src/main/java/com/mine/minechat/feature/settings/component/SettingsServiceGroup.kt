@@ -11,17 +11,12 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.settings.R
 
-/**
- * 设置页「服务配置」气泡：助手 / 提供商 / 预设 / 世界书 / 正则表达式 五个入口。
- * 前两项进助手与提供商 feature；后三项为全局级酒馆三件套（阶段 H），
- * 进各自 feature 列表页（世界书 / 正则另有助手级入口，走助手详情，不经此处）。
- * 组件无状态，只发点击回调；从 SettingsScreen 拆出以守 200 行软上限。
- */
+// 设置页「服务配置」气泡：助手 / 提供商 / 提示注入聚合页 三个入口（无状态，只发回调）
 @Composable
 internal fun SettingsServiceGroup(
     onAssistantClick: () -> Unit,
     onProviderClick: () -> Unit,
-    /** 「提示注入」聚合页（预设 / 世界书 / 正则 三合一）。 */
+    // 「提示注入」聚合页（预设 / 世界书 / 正则 三合一）
     onPresetClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -41,7 +36,7 @@ internal fun SettingsServiceGroup(
             headlineRes = R.string.settings_provider,
             supportingRes = R.string.settings_provider_desc,
         )
-        // 三件套合并成一个「提示注入」入口（2026-10-29 用户裁定）；图标沿用预设
+        // 三件套合并成「提示注入」入口
         settingsEntryItem(
             onClick = onPresetClick,
             icon = AppIcons.Settings_Preset,

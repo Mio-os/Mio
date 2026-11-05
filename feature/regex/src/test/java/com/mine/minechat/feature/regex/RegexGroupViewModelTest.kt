@@ -20,12 +20,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * [RegexGroupViewModel] 契约单测（纯 JVM，组/正则仓库全 fake，StRegexMapper/Writer 真实现）：
- * 新建默认名与 id 回传、多选导入建一组收全部（含 roots 空不建组守卫）、整组导出文件名回调、
- * 重命名空白回落。writePendingExport 涉 SAF/ContentResolver，不在纯 JVM 用例范围。
- * 事件方法全走 viewModelScope（Unconfined 即时执行）；uiState 不做断言故免订阅。
- */
+// RegexGroupViewModel 契约单测：新建/导入建组/导出文件名/重命名回落；writePendingExport 涉 SAF 不在纯 JVM 范围
 @OptIn(ExperimentalCoroutinesApi::class)
 class RegexGroupViewModelTest {
 

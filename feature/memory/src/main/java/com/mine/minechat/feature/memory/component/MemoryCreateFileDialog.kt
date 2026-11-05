@@ -16,11 +16,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.memory.R
 
-/**
- * 新建记忆文件弹窗（M3-5 顶栏「+」，全局/助手两页复用）：单字段（文件名）；
- * 落点前缀由调用方以 [label] 提示（全局 = /profile/ 或 /world/；助手 = /user-view/ 或 /characters/）。
- * 状态自持，确认回抛名字。
- */
+// 新建记忆文件弹窗（全局/助手页复用）：单字段文件名，状态自持，确认回抛名字。
 @Composable
 internal fun CreateFileDialog(
     label: String,

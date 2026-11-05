@@ -12,16 +12,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
-/**
- * 列表空态占位唯一标准：
- * 灰字提示（bodyMedium / onSurfaceVariant），盒内水平+垂直双轴居中、文字自身也居中。
- *
- * 摆放约定——「双轴居中」由调用方给的 [modifier] 撑满剩余空间达成：
- * - 非滚动容器（[SettingsPage] 传 `contentScrollable = false` 的空态分支 / 普通 Box）→ `Modifier.fillMaxSize()`；
- * - LazyColumn 空态 item → `Modifier.fillParentMaxSize()`（item 作用域专属，撑满视口而非行高）。
- * 组件自身只兜底 fillMaxWidth（水平居中始终成立），不自带 fillMaxSize——
- * 塞进滚动容器时无限高约束下 fillMaxHeight 无效，反而误导调用方以为已垂直居中。
- */
+// 列表空态占位唯一标准：灰字提示，盒内双轴居中；
+// 「双轴居中」由调用方给的 modifier 撑满剩余空间达成（组件自身只兜底 fillMaxWidth）
 @Composable
 fun EmptyStateHint(
     text: String,

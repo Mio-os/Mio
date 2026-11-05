@@ -14,22 +14,8 @@ import com.mine.minechat.core.designsystem.component.CursorFollowTextField
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
-/**
- * 工具页「可编辑长文本」卡（本地工具详情 / MCP 工具清单 / Hanime1 Cookie 三处共用）。
- *
- * **形态刻意与角色卡 `CardField` 逐层同构**：`Card { Column { 标题; CursorFollowTextField } }`
- * ——自由容器（Card 只画背景与圆角，不参与测量策略），多行框拿到与角色卡页完全相同的
- * 父级约束与手势环境。
- *
- * ⚠ **硬约束：多行可编辑框不许放进 `CardGroup.item(supportingContent = …)`**：
- * 那一格是 M3 `ListItem` 的 supporting 槽，不是自由容器——整行套
- * `semantics(mergeDescendants = true)`（把可编辑框并进列表行语义）、文本样式被
- * `ProvideTextStyleFromToken` 改写、高度走「intrinsic 预判 + 两/三行档 + paddedLooseConstraints」
- * 的非自由测量路径。症状是**页面能滚、框内文字拖不动**，而同组件的角色卡页一直正常
- * （症状误导性极强：组件没坏，是宿主的槽不对）。
- *
- * 需要「标题 + 长文本编辑」的条目一律用本件，不要再往 `CardGroup` 的 supporting 里塞输入框。
- */
+// 工具页「标题 + 可编辑长文本」卡（本地工具详情 / MCP 工具清单 / Hanime1 Cookie 三处共用）。
+// 硬约束：多行可编辑框不许放进 CardGroup.item(supportingContent)（非自由容器，框内拖不动），一律用本件。
 @Composable
 internal fun ToolDescriptionCard(
     title: String,

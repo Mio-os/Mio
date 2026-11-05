@@ -22,16 +22,7 @@ import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.sqrt
 
-/**
- * An image quantizer that improves on the speed of a standard K-Means algorithm by implementing
- * several optimizations, including deduping identical pixels and a triangle inequality rule that
- * reduces the number of comparisons needed to identify which cluster a point should be moved to.
- *
- * Wsmeans stands for Weighted Square Means.
- *
- * This algorithm was designed by M. Emre Celebi, and was found in their 2011 paper, Improving the
- * Performance of K-Means for Color Quantization. https://arxiv.org/abs/1101.0395
- */
+// 加权平方均值（Wsmeans）图像量化器：优化版 K-Means，用去重与三角不等式减少比较次数
 object QuantizerWsmeans {
   private class Distance() : Comparable<Distance> {
     var index = -1
@@ -45,22 +36,9 @@ object QuantizerWsmeans {
   private const val MAX_ITERATIONS = 10
   private const val MIN_MOVEMENT_DISTANCE = 3.0
 
-  /**
-   * Reduce the number of colors needed to represented the input, minimizing the difference between
-   * the original image and the recolored image.
-   *
-   * @param inputPixels Colors in ARGB format.
-   * @param startingClusters Defines the initial state of the quantizer. Passing an empty array is
-   *   fine, the implementation will create its own initial state that leads to reproducible results
-   *   for the same inputs. Passing an array that is the result of Wu quantization leads to higher
-   *   quality results.
-   * @param maxColors The number of colors to divide the image into. A lower number of colors may be
-   *   returned.
-   * @return Map with keys of colors in ARGB format, values of how many of the input pixels belong
-   *   to the color.
-   */
+  // 把输入像素量化为最多 maxColors 种颜色，返回 颜色→像素数 映射
   fun quantize(inputPixels: IntArray, startingClusters: IntArray, maxColors: Int): Map<Int, Int> {
-    // Uses a seeded random number generator to ensure consistent results.
+    // 固定种子保证结果可复现
     val random = Random(0x42688L)
     val pixelToCount: MutableMap<Int, Int> = LinkedHashMap()
     val points = arrayOfNulls<DoubleArray>(inputPixels.size)

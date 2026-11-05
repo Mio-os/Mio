@@ -43,16 +43,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * [AssistantViewModel] 契约单测（纯 JVM，仓库全 fake）：
- * 列表映射回退（绑已删模型回退裸 id / displayName 唯一口径 / isDefault 仅内置助手）+
- * 新建与导卡建助手的默认模型回填 + 导出文件名（幽灵 id 静默早退）。
- * AssistantCardImport / AssistantDeletion 是具体类：真用例 + fake 仓库组装
- * （Deletion 第三参 ChatSelection 构造期同步读 startupSnapshot → 垫 SelectionStore/SessionRepository）。
- * 脚手架：Main 落 UnconfinedTestDispatcher（viewModelScope 即时执行）；
- * uiState 是 WhileSubscribed stateIn——断言前用 backgroundScope 订阅打开上游。
- * writePendingExport 涉及 ContentResolver/Uri（Android 面），不在纯 JVM 测面。
- */
+// AssistantViewModel 契约单测（纯 JVM，仓库全 fake）：列表映射回退 / 新建与导卡建助手 / 导出文件名。
 @OptIn(ExperimentalCoroutinesApi::class)
 class AssistantViewModelTest {
 
@@ -120,7 +111,7 @@ class AssistantViewModelTest {
         override suspend fun delete(id: String) { TODO() }
     }
 
-    /** AssistantDeletion 构造垫片（delete() 不在测面，成员全 TODO）。 */
+    // AssistantDeletion 构造垫片（delete() 不在测面，成员全 TODO）。
     private class FakeMemoryRepository : MemoryRepository {
         override fun filesFlow(scope: MemoryScope): Flow<List<MemoryFile>> = TODO()
         override suspend fun getFiles(scope: MemoryScope): List<MemoryFile> = TODO()
@@ -152,7 +143,7 @@ class AssistantViewModelTest {
         override suspend fun clearRuns(scope: MemoryScope) { TODO() }
     }
 
-    /** ChatSelection 构造垫片：只实现构造期同步读的 [startupSnapshot]。 */
+    // ChatSelection 构造垫片：只实现构造期同步读的 startupSnapshot。
     private class FakeSelectionStore : SelectionStore {
         override val modelId = MutableStateFlow("")
         override val assistantId = MutableStateFlow("")
@@ -183,7 +174,7 @@ class AssistantViewModelTest {
         override suspend fun sweepEmptySessions(keep: Collection<String>, graceMs: Long) { TODO() }
     }
 
-    /** 打开 WhileSubscribed 订阅（stateIn 无订阅者时 uiState.value 停在初值）。 */
+    // 打开 WhileSubscribed 订阅（stateIn 无订阅者时 uiState.value 停在初值）。
     private fun kotlinx.coroutines.test.TestScope.subscribe(vararg vms: AssistantViewModel) = vms.forEach { vm ->
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.toList(mutableListOf()) }
     }

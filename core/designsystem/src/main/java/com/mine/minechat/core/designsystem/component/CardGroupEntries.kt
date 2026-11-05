@@ -26,14 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import com.mine.minechat.core.designsystem.theme.Dimens
 
-/**
- * CardGroup 的实现件：
- * 条目模型 + DSL 收集器 + 三种条目渲染器，原样自 CardGroup.kt 平移——**公共 API
- * （[CardGroup] / [CardGroupScope]）留在原文件、调用点零改动**，本文件不含任何公共面。
- *
- * ⚠ `internal`（原 `private`）：Kotlin 顶层 private 是**文件作用域**，跨文件即失效，
- * 只能放宽到 internal；仍不出 designsystem 模块，对 feature 层不可见，公开面零变化。
- */
+// CardGroup 的实现件：条目模型 + DSL 收集器 + 三种条目渲染器（公共 API 留在 CardGroup.kt）。
+// internal = Kotlin 顶层 private 是文件作用域，跨文件即失效；仍不出 designsystem 模块
 
 internal data class CardGroupItem(
     val onClick: (() -> Unit)?,
@@ -45,7 +39,7 @@ internal data class CardGroupItem(
     val trailingContent: (@Composable () -> Unit)?,
 )
 
-/** 可展开条目：[expanded]/[onExpandedChange] 由调用方持有（组件无状态），[expandedContent] 是展开面板。 */
+// 可展开条目：expanded 由调用方持有（组件无状态），expandedContent 是展开面板
 internal data class CardGroupExpandableItem(
     val expanded: Boolean,
     val onExpandedChange: (Boolean) -> Unit,
@@ -57,10 +51,7 @@ internal data class CardGroupExpandableItem(
     val expandedContent: @Composable () -> Unit,
 )
 
-/**
- * 气泡内的一条内容：要么是普通 item，要么是「子标题」（视觉分区，不另起气泡），
- * 要么是「可展开条目」（头部行 + 同气泡展开面板）。
- */
+// 气泡内的一条内容：普通 item / 子标题（视觉分区）/ 可展开条目
 internal sealed interface CardGroupEntry {
     data class Row(val item: CardGroupItem) : CardGroupEntry
     data class Header(val content: @Composable () -> Unit) : CardGroupEntry
@@ -175,10 +166,8 @@ internal fun CardGroupListItem(
     }
 }
 
-/**
- * 可展开条目：头部行视觉与普通 item 一致（surfaceBright + ListItem）；整段（头部 + 展开面板）
- * 共用一个 clip 轮廓——首/尾外圆角、中间内圆角、按下整段浮起全圆角，展开面板与头部无缝同气泡。
- */
+// 可展开条目：头部行与普通 item 同视觉，整段共用一个 clip 轮廓，
+// 展开面板与头部无缝同气泡
 @Composable
 internal fun CardGroupExpandableListItem(
     item: CardGroupExpandableItem,
@@ -236,7 +225,7 @@ internal fun CardGroupExpandableListItem(
     }
 }
 
-/** 气泡内子标题：同背景、次级颜色小标签，上下留白以分区；跨分组处恢复外圆角。 */
+// 气泡内子标题：同背景、次级颜色小标签，上下留白以分区
 @Composable
 internal fun CardGroupHeader(
     content: @Composable () -> Unit,

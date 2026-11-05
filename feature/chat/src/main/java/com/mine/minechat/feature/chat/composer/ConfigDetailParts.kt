@@ -5,11 +5,7 @@ import androidx.compose.runtime.Composable
 import com.mine.minechat.core.designsystem.component.SheetDetailPage
 import com.mine.minechat.core.designsystem.component.SheetDetailSection
 
-/**
- * 配置弹窗详情页公共壳（思考 / 参数 / 工具 / 子代理 / 注入共用）：
- * **实现已上提 designsystem** [SheetDetailPage]；
- * 本件只留 `internal` 别名，聊天侧调用点零改动。
- */
+// 配置弹窗详情页公共壳（思考/参数/工具/子代理/注入共用）：designsystem SheetDetailPage 的 internal 别名。
 @Composable
 internal fun ConfigDetailPage(
     title: String,
@@ -20,10 +16,7 @@ internal fun ConfigDetailPage(
     SheetDetailPage(title = title, onBack = onBack, bottomBar = bottomBar, content = content)
 }
 
-/**
- * 详情页分区：小标题（primary titleSmall，右可带动作）+ surfaceBright 圆角卡。
- * 实现已上提 designsystem [SheetDetailSection]（同上）；本件为 `internal` 别名。
- */
+// 详情页分区：小标题 + surfaceBright 圆角卡；designsystem SheetDetailSection 的 internal 别名。
 @Composable
 internal fun ConfigDetailSection(
     title: String,

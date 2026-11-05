@@ -28,7 +28,7 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.LocalDarkMode
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
-/** 图标容器底色：语义化，具体颜色由派发器从主题取。 */
+// 图标容器底色：语义化，具体颜色由派发器从主题取
 @Immutable
 sealed interface EntityIconBackground {
     data object None : EntityIconBackground
@@ -36,23 +36,20 @@ sealed interface EntityIconBackground {
     data class Custom(val color: Color) : EntityIconBackground
 }
 
-/**
- * 图标外观规格：尺寸 / 内容尺寸 / 形状 / 容器底色 / 首字样式。
- * 调用方只选语义，不直接画背景；背景与内容统一由 [EntityIcon] 渲染。
- */
+// 图标外观规格：尺寸 / 内容尺寸 / 形状 / 容器底色 / 首字样式；调用方只选语义
 @Immutable
 data class EntityIconStyle(
     val size: Dp = Dimens.entityIconBase,
     val contentSize: Dp = Dimens.entityIconSize,
     val shape: Shape = CircleShape,
     val background: EntityIconBackground = EntityIconBackground.None,
-    /** 首字兜底样式；null = 按 [size] 的 62% 自然字号（列表/品牌兜底默认）。 */
+    // 首字兜底样式；null = 按 size 的 62% 自然字号
     val fallbackTextStyle: TextStyle? = null,
-    /** 首字兜底颜色；null = onSecondaryContainer。 */
+    // 首字兜底颜色；null = onSecondaryContainer
     val fallbackColor: Color? = null,
 )
 
-/** 行内图标配置：来源 + 外观。 */
+// 行内图标配置：来源 + 外观
 @Immutable
 data class EntityIconSpec(
     val name: String,
@@ -61,7 +58,7 @@ data class EntityIconSpec(
     val style: EntityIconStyle = EntityIconStyle(),
 )
 
-/** 头像样式：SurfaceBright 圆底 + titleMedium 首字（原 AvatarCircle 语义）。 */
+// 头像样式：SurfaceBright 圆底 + titleMedium 首字
 @Composable
 fun entityAvatarStyle(size: Dp, shape: Shape = CircleShape): EntityIconStyle = EntityIconStyle(
     size = size,
@@ -72,12 +69,8 @@ fun entityAvatarStyle(size: Dp, shape: Shape = CircleShape): EntityIconStyle = E
     fallbackColor = MaterialTheme.colorScheme.onSurface,
 )
 
-/**
- * 全局唯一实体图标派发器：图片 → 品牌 SVG → 首字兜底。
- *
- * 背景、尺寸、形状、着色全部由本件负责；调用方只用 [style] 表达语义，
- * 不再自己包 `Box.background` 或另选 AvatarCircle/BrandIcon。
- */
+// 全局唯一实体图标派发器：图片 → 品牌 SVG → 首字兜底；
+// 背景、尺寸、形状、着色全由本件负责，调用方只用 style 表达语义
 @Composable
 fun EntityIcon(
     name: String,

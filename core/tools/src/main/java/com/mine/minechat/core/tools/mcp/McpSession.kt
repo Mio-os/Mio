@@ -27,17 +27,7 @@ import kotlin.coroutines.resumeWithException
 
 private const val JSON_MEDIA = "application/json"
 
-/**
- * 把一次 OkHttp 调用挂到协程上（异步 `enqueue` + 取消即 `call.cancel()`）。
- *
- * **为什么不能用 `execute`**：`execute` 是**阻塞**调用、**不是挂起点**，
- * 而协程取消只在挂起点被观测 ⇒ 外层 `withTimeout` 定时器到点了，调用方仍被卡在 socket 读上，直到它自己
- * 返回；配上 `readTimeout(0)` 就是**永远返回不了**——超时形同虚设。改走 `enqueue` 后 `invokeOnCancellation`
- * 会真的 `cancel()` 掉这次调用，阻塞的读被立即打断，超时才真正生效。
- *
- * ⚠ 它**不是**全部保险：取消发生在 `awaitResponse()` 返回**之后**（响应头已到、正在读 body）时，
- * `invokeOnCancellation` 已被摘除、`cancel()` 不会发生 ⇒ 仍需 [Call.timeout] 那道 OkHttp 自带的看门狗兜底。
- */
+// 把一次 OkHttp 调用挂到协程上：enqueue + 取消即 call.cancel()；读 body 阶段由 Call.timeout 兜底。
 private suspend fun Call.awaitResponse(): Response = suspendCancellableCoroutine { cont ->
     cont.invokeOnCancellation { cancel() }
     enqueue(object : Callback {
@@ -52,25 +42,18 @@ private suspend fun Call.awaitResponse(): Response = suspendCancellableCoroutine
     })
 }
 
-/** 一个已完成握手的 MCP 会话：串行收发 JSON-RPC 请求（错误抛 [McpException]）。 */
+// 已完成握手的 MCP 会话：串行收发 JSON-RPC 请求（错误抛 McpException）。
 internal interface McpSession {
-    /**
-     * 发请求并阻塞等该 id 的 result。
-     * [callTimeoutMs] = **整次 HTTP 调用**的硬上限（建连 + 写 + 读 body 全含在内），必须与调用方
-     * `withTimeout` 用同一个数：前者封住「取消晚了、body 读卡住」那个窗口，后者负责当场打断。
-     */
+    // 发请求并等该 id 的 result；callTimeoutMs = 整次 HTTP 调用硬上限，须与外层 withTimeout 同值。
     suspend fun request(method: String, params: JsonObject?, callTimeoutMs: Long): JsonElement
 
-    /** 发通知（无响应，如 notifications/initialized）。[callTimeoutMs] 语义同 [request]。 */
+    // 发通知（无响应，如 notifications/initialized）；callTimeoutMs 语义同 request。
     suspend fun notify(method: String, params: JsonObject?, callTimeoutMs: Long)
 
     fun close()
 }
 
-/**
- * Streamable HTTP：单一 POST 端点，响应同帧返回 JSON 或内联 SSE；
- * 会话由响应的 Mcp-Session-Id 头维持，后续请求回传。
- */
+// Streamable HTTP 传输：单一 POST 端点，会话由响应的 Mcp-Session-Id 头维持。
 internal class HttpMcpSession(
     private val http: OkHttpClient,
     private val json: Json,
@@ -119,7 +102,7 @@ internal class HttpMcpSession(
         }
     }
 
-    /** 按 Content-Type 分流：内联 SSE 里找匹配 id 的 message，否则按单 JSON-RPC 响应解析。 */
+    // 按 Content-Type 分流：内联 SSE 里找匹配 id 的 message，否则按单 JSON-RPC 响应解析。
     private fun parseResponse(contentType: String, bodyStr: String, id: Long): JsonObject = when {
         bodyStr.isBlank() -> throw McpException(-1, "空响应（服务器可能采用 202 + 分离 SSE，暂不支持）")
         "text/event-stream" in contentType -> parseSseFrames(bodyStr, json).firstOrNull { it["id"]?.num() == id }
@@ -129,10 +112,7 @@ internal class HttpMcpSession(
     }
 }
 
-/**
- * SSE：先 GET 拉 SSE，首个 endpoint 事件给出 POST 地址；请求 POST 过去，
- * 响应经 GET 流以 message 事件返回、按 id 路由到挂起方。
- */
+// SSE 传输：先 GET 拉 SSE 取 POST 端点，请求 POST 过去、响应经 GET 流按 id 路由回挂起方。
 internal class SseMcpSession(
     private val http: OkHttpClient,
     private val json: Json,
@@ -151,8 +131,6 @@ internal class SseMcpSession(
     }
 
     override suspend fun request(method: String, params: JsonObject?, callTimeoutMs: Long): JsonElement {
-        // 全路径皆挂起点（endpointReady.await / post 内的 awaitResponse / deferred.await）⇒ 外部
-        // withTimeout 在任一段都能当场打断（#19 前 post 里的 execute() 是阻塞读，取消在此有盲区）
         val endpoint = endpointReady.await()
         val id = idGen.getAndIncrement()
         val deferred = CompletableDeferred<JsonObject>()
@@ -168,7 +146,6 @@ internal class SseMcpSession(
                 .post(McpJsonRpc.request(id, method, params).toString().toRequestBody(JSON_MEDIA.toMediaType()))
                 .build()
             post(req, callTimeoutMs)
-            // 结果经 GET 流回来；deferred.await() 是挂起点，超时在此生效
             return McpJsonRpc.resultOf(deferred.await())
         } finally {
             pending.remove(id)
@@ -188,20 +165,7 @@ internal class SseMcpSession(
         post(req, callTimeoutMs)
     }
 
-    /**
-     * POST 一条消息过去（响应体不含 result，结果走 GET 流）；按 [callTimeoutMs] 封这次调用。
-     *
-     * （#19，#1 的同源收尾）改 `execute` 为 [awaitResponse]：改前 `call.timeout` 已封住上限
-     * （**不是 #1 那种无界挂起**），但 `execute()` 是**阻塞调用、不是挂起点** ⇒ 协程侧取消/超时打不断它，
-     * IO 线程要一直占到 OkHttp 看门狗到点——最长档（长时开关 300s）白占 5 分钟。改后取消即 `call.cancel()`，
-     * 与 `HttpMcpSession.send` 同款。`Dispatchers.IO` 保留，承接 close 的系统调用。
-     *
-     * （#20）补快速失败：改前 4xx/5xx 被**静默吞掉**（从不看响应码）⇒ 端点已死 / 会话 ID 失效时
-     * result 永远不会从 GET 流回来，挂起方干等 [callTimeoutMs] 满额（最长 300s）才报超时。改后 ≥400 就地抛
-     * [McpException]（成功档是 202 Accepted、body 无内容；**仅错误档**才读 body 取诊断，与
-     * `HttpMcpSession.send:114-117` 同款手法）——错误档读 body 期间取消打不断的那个小窗口由 `call.timeout()`
-     * 兜底（它覆盖整次调用含 body 读）。`notify` 路径同享此闸：通知被拒 = 会话已坏，早炸早重建。
-     */
+    // POST 一条消息过去（结果走 GET 流）；按 callTimeoutMs 封顶，≥400 就地抛 McpException。
     private suspend fun post(req: Request, callTimeoutMs: Long) {
         val call = http.newCall(req)
         call.timeout().timeout(callTimeoutMs, TimeUnit.MILLISECONDS)
@@ -228,10 +192,7 @@ internal class SseMcpSession(
                 .apply { headers.forEach { (k, v) -> header(k, v) } }
                 .build()
             val c = http.newCall(req); call = c
-            // ⚠ 有意保留的阻塞 execute()（全仓唯一 readTimeout(0) 的长活连接）：这条调用**就是 SSE 流本身**，
-            // 没有「一次调用结束」的边界可超时——健康的流可以合法静默几分钟，停在这里的 IO 线程是设计使然
-            // （#1/#19 修的都是有限调用那侧，勿把本处当漏网之鱼「顺手改掉」）。
-            // 有界性由 close() 承包：registry 的 invalidate() 在保存/删除/停用时无条件 cancel 这个 call。
+            // ⚠ 有意保留阻塞 execute()：这条调用就是 SSE 长活流本身（readTimeout(0)），有界性由 close() 承包。
             withContext(Dispatchers.IO) {
                 c.execute().use { resp ->
                     if (!resp.isSuccessful) {
@@ -271,7 +232,7 @@ internal class SseMcpSession(
     }
 }
 
-/** 把 SSE endpoint 事件里的相对地址解析成绝对 URL。 */
+// 把 SSE endpoint 事件里的相对地址解析成绝对 URL。
 private fun resolveUrl(base: String, rel: String): String = when {
     rel.startsWith("http://") || rel.startsWith("https://") -> rel
     rel.startsWith("/") -> {
@@ -281,7 +242,7 @@ private fun resolveUrl(base: String, rel: String): String = when {
     else -> base.substringBeforeLast('/') + "/" + rel
 }
 
-/** 把一段内联 SSE 文本（api 响应用）切成一串 JSON-RPC message。 */
+// 把一段内联 SSE 文本（api 响应用）切成一串 JSON-RPC message。
 private fun parseSseFrames(bodyStr: String, json: Json): List<JsonObject> =
     bodyStr.lineSequence()
         .filter { it.startsWith("data:") }

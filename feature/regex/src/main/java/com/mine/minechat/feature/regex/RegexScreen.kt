@@ -33,14 +33,7 @@ import com.mine.minechat.feature.regex.component.RegexCreateDialogHost
 import com.mine.minechat.feature.regex.component.regexSummary
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * 正则脚本列表页（组详情 / 助手级 / 预设级三入口共用）：[groupId] 非 null 为某全局
- * 正则组内的脚本（组列表页点入，标题 = 组名），[ownerAssistantId] 非 null 为该助手
- * 私有脚本入口，[presetId] 非 null 为该预设内置脚本入口（预设详情「配置」页签跳入），
- * 皆 null 为遗留全局脚本库入口。右上角 + 弹「添加脚本」弹窗（名称 + 新建 / 导入，
- * 与预设 / 世界书页同款规范）：新建先落库命名空脚本再进编辑器续编，导入解析 ST JSON 落库；
- * 卡片 = 名称 + 摘要 + 启停 Switch，左滑删除。模型无排序字段 → 无拖拽排序。
- */
+// 正则脚本列表页：组详情 / 助手级 / 预设级 / 全局库四入口共用；卡片左滑删除、Switch 启停
 @Composable
 fun RegexScreen(
     ownerAssistantId: String? = null,
@@ -65,7 +58,7 @@ fun RegexScreen(
         onDelete = viewModel::onDelete,
     )
 
-    // 名称草稿与文件选择器由 Host 自持（与 PresetScreen 同款），Screen 只持布尔
+    // 名称草稿与文件选择器由 Host 自持，Screen 只持布尔
     RegexCreateDialogHost(
         visible = showCreateDialog,
         onDismiss = { showCreateDialog = false },
@@ -74,13 +67,7 @@ fun RegexScreen(
     )
 }
 
-/**
- * 脚本列表页无状态骨架：主件只留 SettingsPage 挂载；
- * 脚本 LazyColumn 内聚为私有子件。
- * 空态统一批：手搭 Scaffold 迁回 SettingsPage 骨架；`contentScrollable = false`——
- * 内容区自持 LazyColumn（左滑删除卡），骨架关纵滚让高度有界，空态 EmptyStateHint 才能
- * fillMaxSize 双轴居中；折叠联动不受影响（LazyColumn 滚动照样经骨架 nestedScroll 冒泡收顶栏）。
- */
+// 脚本列表页无状态骨架：SettingsPage 挂载 + 私有 LazyColumn 子件；内容区自持滚动故骨架关纵滚
 @Composable
 private fun RegexScreenContent(
     uiState: RegexUiState,
@@ -91,7 +78,7 @@ private fun RegexScreenContent(
     onDelete: (String) -> Unit,
 ) {
     SettingsPage(
-        // 标题按 level 分四入口（助手级 / 预设级 / 组名 / 全局库）
+        // 标题按 level 分四入口
         title = when (uiState.level) {
             RegexLevel.ASSISTANT -> stringResource(R.string.regex_title_assistant)
             RegexLevel.PRESET -> stringResource(R.string.regex_title_preset)
@@ -110,8 +97,8 @@ private fun RegexScreenContent(
         contentScrollable = false,
     ) {
         if (uiState.scripts.isEmpty()) {
+            // 空态文案按 level 区分
             EmptyStateHint(
-                // 空态文案按 level 区分（助手级 / 预设级 / 组·全局共用）
                 text = stringResource(
                     when (uiState.level) {
                         RegexLevel.ASSISTANT -> R.string.regex_empty_assistant
@@ -132,7 +119,7 @@ private fun RegexScreenContent(
     }
 }
 
-/** 脚本卡片 LazyColumn（左滑删除 + 启停 Switch）；左右/底留白由骨架提供，只补顶部一档间距。 */
+// 脚本卡片 LazyColumn（左滑删除 + 启停 Switch）
 @Composable
 private fun RegexScriptList(
     scripts: List<RegexScript>,

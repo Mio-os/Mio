@@ -8,10 +8,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 
-/**
- * 网络请求抓包页：实时请求列表（内存环形缓冲，上限 50 条，新请求在前）+ 清空。
- * 数据源是 core:network 的调试拦截器，页面只读展示，不发起任何请求。
- */
+// 网络抓包页 ViewModel：只读展示 core:network 采集的请求列表（环形缓冲 50 条）+ 清空
 class NetworkCaptureViewModel(
     private val networkLogRepo: NetworkLogRepository,
 ) : ViewModel() {

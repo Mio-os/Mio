@@ -26,11 +26,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * T1.1 验收：**真** `ChatAgentPorts` 在 `core:agent` 内跑通完整回合（假网络 / 假工具 / 无 compactor）。
- *
- * 关键点：本文件**不 import 任何 `com.mine.minechat.feature.*`**——内核不依赖 UI 由编译期反证。
- */
+// 真 ChatAgentPorts 在 core:agent 内跑通完整回合的验收测试（假网络 / 假工具 / 无 compactor）。
+// 本文件不 import 任何 feature.*——内核不依赖 UI 由编译期反证。
 class RealPortsTest {
 
     private val assistant = Assistant(id = "a1", name = "测试", avatar = "", systemPrompt = "sys", modelId = "m1")
@@ -41,7 +38,7 @@ class RealPortsTest {
     private fun done(): ChatStreamEvent = ChatStreamEvent.Done(TokenUsage(promptTokens = 1, completionTokens = 1))
     private fun toolCall(id: String, name: String): ToolCall = ToolCall(id, name, buildJsonObject { put("x", 1) })
 
-    /** 每次请求依次吐出下一段脚本；用尽则吐「空正文 + Done」。 */
+    // 每次请求依次吐出下一段脚本；用尽则吐「空正文 + Done」。
     private class ScriptedRepo(private val scripts: List<List<ChatStreamEvent>>) : ChatStreamRepository {
         var calls = 0
         override fun stream(request: ChatStreamRequest): Flow<ChatStreamEvent> = flow {
@@ -150,12 +147,7 @@ class RealPortsTest {
         assertTrue(persisted.isEmpty(), "失败不落空气泡")
     }
 
-    /**
-     * 真机回归（2026-11-03）：投影化后工具段快照缺口——思考块只在流内 delta 发快照、
-     * ToolCallStart 与工具执行期不发 ⇒ UI 停在「未闭合思考」帧持续计时、工具行不实时更新，
-     * 直到下一轮首 delta 才整帧补上（用户观测：2×20s 超时工具跑完才一次性刷新）。
-     * 修后契约：思考闭合帧、running 占位帧、逐工具回填帧都必须实时进快照流。
-     */
+    // 契约：思考闭合帧、running 占位帧、逐工具回填帧都必须实时进快照流。
     @Test
     fun `工具轮快照覆盖：思考闭合与工具回填实时进投影`() = runTest {
         val parts = mutableListOf<ChatMessagePart>()
@@ -213,10 +205,7 @@ class RealPortsTest {
         )
     }
 
-    /**
-     * 整块到达网关（无 ToolCallStart 占位流）的占位覆盖：工具轮一开就补 running 占位——
-     * 此前整块网关在首个结果回来前 UI 完全看不到「哪些工具在执行」。
-     */
+    // 整块到达网关（无 ToolCallStart 占位流）：工具轮一开就补 running 占位。
     @Test
     fun `整块工具调用：轮首补 running 占位且随结果翻 done`() = runTest {
         val parts = mutableListOf<ChatMessagePart>()

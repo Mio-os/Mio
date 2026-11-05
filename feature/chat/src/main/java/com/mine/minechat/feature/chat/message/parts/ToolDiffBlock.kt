@@ -44,15 +44,8 @@ private val DiffNoteSpacing = 6.dp
 private val DiffFontSize = 12.sp
 private val DiffLineHeight = 16.sp
 
-/**
- * diff 行块（工具 diff 预览，design/功能/工具diff预览/方案.md）：
- * 删行红 / 增行绿——全宽背景 + 行首 +/- 符号 + 等宽字体 + 横向滚动；容器复用 codeBlock 风格槽
- * （与 MarkdownCodeBlock 同质感同圆角）。**长按整块 = 复制 diff 文本**（「已复制」绿条通道对齐代码块）。
- * 行宽 = 最宽行（[IntrinsicSize.Max] 钉列宽，行背景齐整不锯齿）；单侧 50 行 / 单行 500 字
- * 在解析层已截断（[parseToolDiff]），此处只渲染 + 截断尾注。
- * [ToolDiff.Kind.WRITE] = 覆盖写：块顶加「整文件覆盖写入」标注（拿不到旧内容，全绿是诚实上限）。
- * 配色 = [extendColors] 红绿档（拍板 D2）：淡背景 green1/red1 + 深字 green8/red8，明暗同索引对称。
- */
+// diff 行块：删行红/增行绿——全宽背景 + 行首 +/- 符号 + 等宽字体 + 横向滚动，容器复用 codeBlock 风格槽。
+// 长按整块 = 复制 diff 文本；WRITE 形态块顶加「整文件覆盖写入」标注。
 @Composable
 internal fun ToolDiffBlock(diff: ToolDiff, modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -104,10 +97,7 @@ internal fun ToolDiffBlock(diff: ToolDiff, modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * 单行 diff：全宽背景（齐整列宽由外层 [IntrinsicSize.Max] 钉住）+ 前景色 + 行首符号，等宽不换行。
- * 颜色自管（按 [DiffLineKind] 取红绿档），调用点零颜色知识。
- */
+// 单行 diff：全宽背景 + 前景色 + 行首符号，等宽不换行；颜色自管（按增/删取红绿档）。
 @Composable
 private fun DiffLineRow(line: DiffLine) {
     val extend = MaterialTheme.extendColors
@@ -127,7 +117,7 @@ private fun DiffLineRow(line: DiffLine) {
     )
 }
 
-/** 块内小标注（覆盖写 / 截断尾注）。 */
+// 块内小标注（覆盖写 / 截断尾注）。
 @Composable
 private fun DiffNoteText(text: String, modifier: Modifier = Modifier) {
     Text(
@@ -138,10 +128,7 @@ private fun DiffNoteText(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/**
- * 时间线行尾徽章 `+N −M`（拍板 D1）：增行数染绿、删行数染红，零值省略；
- * `labelSmall` 同行居中不撑高（行高由标题 label 决定，§3.9 高度纪律零新增动画）。
- */
+// 时间线行尾徽章 `+N −M`：增行数染绿、删行数染红，零值省略，labelSmall 同行居中不撑高。
 @Composable
 internal fun ToolDiffBadge(diff: ToolDiff, modifier: Modifier = Modifier) {
     if (diff.addedTotal <= 0 && diff.removedTotal <= 0) return

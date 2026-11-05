@@ -24,18 +24,8 @@ import com.mine.minechat.core.model.Modality
 private val ModelMetaTagGapH = 4.dp
 private val ModelMetaTagGapV = 2.dp
 
-/**
- * 模型标签行（放宽档 [TagSize.META]：宽自适应 × 高 18 / 胶囊；类型标与模态标均文字，能力标图标化）：
- *   - 第 1 个是「类型」文字标：Chat / Embed / Image / Rerank（INFO 蓝）；
- *   - 仅 CHAT 追加（模态组合标语义，形式按用户拍板走文字）：
- *     - 模态组合标（SUCCESS 绿）：〔输入模态文字〕右箭〔输出模态文字〕——TEXT =「文」、IMAGE =「图」，
- *       定序连接（文→文 / 文图→文 / 文图→文图）；箭头仍走 [AppIcons.Model_TagArrow]，尺寸 = 标签行高
- *       [LocalTextStyle].lineHeight → META 档 16sp⇒16dp；
- *     - Tools → [AppIcons.Settings_Mcp]（WARNING 橙）；Think → [AppIcons.Model_Thinking]（INFO 蓝）；
- *   - 非 CHAT（Embed/Image/Rerank）只显示类型标一枚；上下文窗口标签不渲染。
- * 标签行恒有类型标打头 ⇒ 行卡高度恒定，无空标签行。
- * 模型行卡（[ModelCard]）与其三消费方共用（design/claude/ui-rules.md §1）。
- */
+// 模型标签行（放宽档 TagSize.META）：类型标打头（INFO 蓝）；仅 CHAT 追加模态组合标
+// （输入→输出文字 + 箭头）与能力图标标（Tools 橙 / Think 蓝）；非 CHAT 只显示类型标
 @Composable
 fun ModelMetaTags(
     model: ModelInfo,
@@ -79,17 +69,11 @@ fun ModelMetaTags(
     }
 }
 
-/**
- * 标签内图标尺寸 = 标签行高（[LocalTextStyle].lineHeight 由 [Tag] 按档提供，META 档 16sp；
- * `size(lineHeight.toDp())` 撑法规则，须在 Tag 子槽内调用才读到档内行高）。
- */
+// 标签内图标尺寸 = 标签行高（须在 Tag 子槽内调用才读到档内行高）
 @Composable
 private fun tagIconSize(): Dp = with(LocalDensity.current) { LocalTextStyle.current.lineHeight.value.sp.toDp() }
 
-/**
- * 组合标内模态文字（TEXT、IMAGE 定序连接：「文」/「文图」；text 模态恒在 ⇒ 恒非空）。
- * 方向由组合标内箭头的视觉位置承载；文字标本身即无障碍读屏内容，不再另配描述。
- */
+// 组合标内模态文字（TEXT/IMAGE 定序连接：「文」/「文图」；恒非空）
 @Composable
 private fun modalityTagText(modalities: Set<Modality>): String {
     val textChar = stringResource(R.string.model_modality_text_short)

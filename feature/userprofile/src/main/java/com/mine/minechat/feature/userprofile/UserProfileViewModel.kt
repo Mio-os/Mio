@@ -10,16 +10,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/**
- * 用户资料页 VM：装载 [SettingsRepository.userProfile]，名称/设定走草稿态，
- * 头像即选即落盘。保存语义对齐世界书详情页——无保存按钮，离开路径统一 [saveIfDirty] 冲刷。
- *
- * 初始态由 `userProfileSnapshot` 同步镜像快照预填：本页头像是头像共享元素的
- * **目标端**之一，飞行体绘制的就是本页冷组合的首帧（转场 overlay 画目标端 entry 图层，见
- * core:datastore ProfileMirror KDoc）⇒ 用空态起步会让整段飞行都飞着兜底首字母「M」。
- * 预填只改首帧值、不改装载语义：[UserProfileUiState.loaded] 仍从 false 起步，首个权威发射
- * 照旧灌满三字段（镜像未写入的装机首启 / 镜像漂移由它纠偏）。
- */
+// 用户资料页 VM：装载档案流，名称/设定走草稿态，头像即选即落盘，离开时统一 saveIfDirty 冲刷。
+// 初始态由镜像快照预填，保证共享元素转场首帧不闪兜底首字母。
 class UserProfileViewModel(
     private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
@@ -34,7 +26,7 @@ class UserProfileViewModel(
             settingsRepository.userProfile.collect { profile ->
                 _uiState.update { s ->
                     if (s.loaded) {
-                        // 已装载：头像落盘后的回流只刷头像，绝不冲掉编辑中的名称/设定草稿
+                        // 已装载：回流只刷头像，不冲掉编辑中的草稿
                         s.copy(avatar = profile.avatar)
                     } else {
                         s.copy(
@@ -53,12 +45,12 @@ class UserProfileViewModel(
 
     fun onPersonaChange(persona: String) = _uiState.update { it.copy(persona = persona, dirty = true) }
 
-    /** 相册选图（已复制到私有目录的绝对路径）→ 立即落盘，state.avatar 经持久化流回流刷新。 */
+    // 相册选图（已复制到私有目录）→ 立即落盘，state.avatar 经持久化流回流刷新。
     suspend fun onAvatarPicked(path: String) {
         settingsRepository.setProfileAvatar(path)
     }
 
-    /** 离开页面前冲刷草稿（顶栏返回 / 系统返回共用）；空名回退默认「Mine」（承接原改名对话框语义）。 */
+    // 离开页面前冲刷草稿；空名回退默认「Mine」。
     suspend fun saveIfDirty() {
         val s = _uiState.value
         if (!s.dirty) return

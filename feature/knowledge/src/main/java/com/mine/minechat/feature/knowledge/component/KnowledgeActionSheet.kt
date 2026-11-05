@@ -8,10 +8,7 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.feature.knowledge.KnowledgeSummary
 import com.mine.minechat.feature.knowledge.R
 
-/**
- * 知识库列表三点动作弹层（委托公共 EntityActionSheet，全项目唯一标准）：删除（转确认弹窗），
- * 首字头像头。前三点直连删除确认（跳过弹层层，六列表页唯二漏网）——用户拍板归一。
- */
+// 知识库列表三点动作弹层：委托公共 EntityActionSheet，删除转确认弹窗
 @Composable
 internal fun KnowledgeActionSheet(
     summary: KnowledgeSummary,

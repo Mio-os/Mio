@@ -28,11 +28,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * [SettingsViewModel] 自定义主题/字体组 CRUD 契约单测（纯 JVM，仓库 fake）：
- * 同 id 替换 vs 追加、保存后自动选中、删当前选中回退默认——24 个单项 setter 是纯转发不测
- * （避免覆盖表演，纪律见分流判定）。
- */
+// SettingsViewModel 自定义主题/字体组 CRUD 契约单测（纯 JVM，仓库 fake）
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModelTest {
 
@@ -46,7 +42,7 @@ class SettingsViewModelTest {
         Dispatchers.resetMain()
     }
 
-    /** 只实现主题/字体两条流与四个 CRUD 落点（另两条流 VM 构造期 combine 求值需可订阅）；其余成员不触达。 */
+    // 只实现主题/字体两条流与四个 CRUD 落点；其余成员不触达
     private class FakeSettingsRepository : SettingsRepository {
         val theme = MutableStateFlow(ThemeSettings())
         val font = MutableStateFlow(FontSettings())
@@ -87,7 +83,7 @@ class SettingsViewModelTest {
         override suspend fun setGlassBlur(enabled: Boolean): Unit = TODO()
         override suspend fun setSidebarMode(mode: SidebarMode): Unit = TODO()
         override suspend fun setChatHeaderStyle(style: ChatHeaderStyle): Unit = TODO()
-        /** 滚动回弹开关写入记账（断言"只写仓库、真值靠流回流"用）。 */
+        // 滚动回弹开关写入记账（断言真值靠流回流用）
         var lastScrollBounce: Boolean? = null
         override suspend fun setScrollBounce(enabled: Boolean) { lastScrollBounce = enabled }
         override suspend fun setAvatarSurge(enabled: Boolean): Unit = TODO()
@@ -208,11 +204,10 @@ class SettingsViewModelTest {
     }
     @Test
     fun `滚动回弹开关的真值必须回流到 uiState`() = runTest {
-        // 防回归：曾出过「toggle 只写仓库、uiState 映射漏了 scrollBounce」⇒ 开关点了立即被流打回
-        // false，表现成死开关（2026-10-30 用户报障）。这里断言流发射后 uiState 真的跟着变。
+        // 防回归：断言流发射后 uiState 真的跟着变（曾漏映射成死开关）
         val repo = FakeSettingsRepository()
         val vm = SettingsViewModel(repo)
-        // uiState 用 WhileSubscribed ⇒ 必须有人订阅才会收集，否则 .value 永远是 initialValue
+        // uiState 用 WhileSubscribed，必须有人订阅才会收集
         val collectJob = launch { vm.uiState.collect {} }
         advanceUntilIdle()
         assertEquals(false, vm.uiState.value.scrollBounce, "默认关")

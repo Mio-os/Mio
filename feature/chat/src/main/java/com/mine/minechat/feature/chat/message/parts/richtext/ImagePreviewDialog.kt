@@ -42,10 +42,7 @@ private val PreviewBottomInset = 24.dp         // 底部下载钮额外边距（
 private val PreviewDownloadIconSize = 28.dp    // 下载图标（TokenOut 圆环下箭头）
 private val PreviewSavingProgressSize = 24.dp  // 保存中圈进度（替代下载钮防连点）
 
-/**
- * 图片全屏预览弹窗。
- * 纯黑全屏 Dialog，不占路由、聊天页内自持；正文见 [ImagePreviewContent]。
- */
+// 图片全屏预览弹窗：纯黑全屏 Dialog，不占路由，正文见 ImagePreviewContent。
 @Composable
 internal fun ImagePreviewDialog(
     src: String,
@@ -59,12 +56,8 @@ internal fun ImagePreviewDialog(
     }
 }
 
-/**
- * 预览界面本体：可缩放图（[ZoomablePreviewImage]，单击 = 关闭）+ 右上关闭钮 + 底部居中下载钮。
- * 下载图标复用 [AppIcons.Chat_TokenOut]；
- * 保存中按钮换成圈进度防连点；API 26–28 先请求 WRITE_EXTERNAL_STORAGE 运行时权限再存（Q+ MediaStore 免权限）；
- * 结果 Toast 提示（弹窗独立悬浮于 ChatScreen，走 SnackbarHost 需层层回传回调，Toast 最短路径）。
- */
+// 预览界面本体：可缩放图（单击关闭）+ 右上关闭钮 + 底部下载钮。
+// 保存中换成圈进度防连点；API 26–28 先请求存储权限再存，结果用 Toast 提示。
 @Composable
 private fun ImagePreviewContent(
     src: String,
@@ -114,7 +107,7 @@ private fun ImagePreviewContent(
     }
 }
 
-/** 右上关闭钮（系统返回手势之外的显式出口）。 */
+// 右上关闭钮：返回手势之外的显式出口。
 @Composable
 private fun PreviewCloseButton(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     IconButton(
@@ -129,7 +122,7 @@ private fun PreviewCloseButton(onDismiss: () -> Unit, modifier: Modifier = Modif
     }
 }
 
-/** 底部居中下载钮：空闲 = TokenOut 圆环下箭头图标，保存中 = 白色圈进度（防连点）。 */
+// 底部居中下载钮：空闲显示下载图标，保存中显示圈进度防连点。
 @Composable
 private fun PreviewDownloadButton(
     saving: Boolean,

@@ -9,11 +9,8 @@ import com.mine.minechat.core.model.TavernPreset
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-/**
- * 预设仓库实现：头表 `presets` + 明细 `preset_entries`（聚合）。
- * 列表流只含头；[getById] 一次性返回完整聚合（头 + 明细）。
- * [upsert] 在事务内读旧（保 createdAt）+ 整组重建明细（对齐 MessageRepositoryImpl 的事务套路）。
- */
+// 预设仓库实现：头表 + 明细聚合；列表流只含头，getById 返回完整聚合，
+// upsert 在事务内读旧（保 createdAt）+ 整组重建明细
 class PresetRepositoryImpl(
     private val presetDao: PresetDao,
     private val db: MineChatDatabase,
@@ -40,8 +37,7 @@ class PresetRepositoryImpl(
     }
 
     override suspend fun delete(id: String) {
-        // 内置默认预设不可删（铁律 → st-boundary.md §1 第 5 条：PRESET 载荷的兜底落点 + 对拍基准；
-        // UI 入口灰显是第一道，这里兜第二道——抛可读错误而非静默，静默 = 用户点了没反应）。
+        // 内置默认预设不可删（UI 灰显之外的第二道兜底，抛可读错误而非静默）
         check(id != BUILTIN_PRESET_ID) { "内置默认预设不可删除（要改请复制一份）" }
         presetDao.deleteById(id)
     }

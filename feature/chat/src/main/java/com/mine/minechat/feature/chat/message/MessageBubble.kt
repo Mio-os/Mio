@@ -50,23 +50,8 @@ private val BlockSpacing = 4.dp
 private const val GraceMillis = 350L
 private const val GraceExitMillis = 400L
 
-/**
- * 单条消息气泡：用户靠右（主色容器），助手靠左（头像 + 名称 + 时间 头部行 在上，正文容器在下——随内容收窄，块级组件/长文自身顶满宽）。
- * 头部行由 [MessageHeader] 渲染：助手侧头像二选一（助手 / 模型）、用户侧头像随「显示用户头像」开关显隐。
- * 气泡（[AssistantBodyBubble] / [UserBodyBubble]）显隐由「显示助手 / 用户气泡」开关控制，
- * 关闭时若「气泡毛玻璃」开启则仍糊玻璃但不叠加气泡色（tint=Transparent），否则完全透明。
- * 底部 Token 统计随「显示 Token 统计」开关显隐；思考折叠随「自动折叠思考」开关。
- * 等待首响应期的生成动效请用 [GeneratingIndicator]；[surging]=true（流式生成中的末尾助手消息且涌动开关开）时头部头像花边旋转涌动。
- * [streaming]=true（流式生成中的末条消息）时操作行 + 统计行换装为**同构占位**（高度恒定 ⇒ 收尾
- * 底边零位移，甲案 2026-11-02，机制见行组注释；同款门控，占位形态不同）。
- * [skin] + [depth]（显示深度，最新 = 0）= 显示端正则临时换肤（方案 B，库储原文只渲染变换；
- * 编辑取原文 [message]——变换文回填库会二次变换；复制双路 = 默认原文 + 显示层≠原文时更多面板
- * 露「复制显示文本」〔重算皮即屏上所见〕，自洽性见 [DisplayRegexTransformer] KDoc）；
- * 柄含脚本表 + 全值指纹 + 快照落盘仓（ChatScreen 一次装配整树下发，见 [DisplaySkinHandle]）。
- * [macroEvaluator] = 换肤期替换串/trim 条目的宏求值上下文（ST engine.js:444/:460；null = 字面，Preview 用）。
- * ④ B批拆包：主件只留换肤 remember + 双层 Column 骨架；思考/正文/附件分组渲染拆 [MessagePartBlocks]。
- * 空占位门：parts 为空（发送瞬间的在飞占位 / 异常空行）整条不渲染 ≈0 高。
- */
+// 单条消息气泡：用户靠右、助手靠左（头部行 + 正文容器 + 操作行 + 统计行），随内容收窄。
+// 各区块显隐由 MessageDisplayConfig 开关控制；streaming=true 时操作/统计行换装同构占位；skin+depth 供显示端正则换肤。
 @Composable
 fun MessageBubble(
     message: ChatMessage,
@@ -84,24 +69,17 @@ fun MessageBubble(
     streaming: Boolean = false,
     // 完成折盒被读位延后（D2）：true 时按流式态直显，等读位结束后再折
     foldHold: Boolean = false,
-    /** 末条消息的朗读相位（null = 非末条，不显示听按钮）。 */
+    // 末条消息的朗读相位（null = 非末条，不显示听按钮）。
     ttsPhase: com.mine.minechat.feature.chat.voice.TtsPlaybackPhase? = null,
-    /** 听开关（入参 = 待合成文本，由本气泡从 parts 提取）；null = 无朗读能力。 */
+    // 听开关（入参 = 待合成文本）；null = 无朗读能力。
     onListen: ((String) -> Unit)? = null,
 ) {
     val isUser = message.role == ChatRole.User
-    // 空占位门：发送瞬间经 withLive 叠加进列表的空 parts 占位
-    // 整条不渲染 ≈0 高——首内容 delta 到达后原地长出，列表结构
-    // 零变化；历史空 parts（异常落库）同判。用户消息恒非空（发送前置校验），不受影响。
+    // 空占位门：发送瞬间的空 parts 占位整条不渲染（≈0 高），首内容到达后原地长出。
     if (message.parts.isEmpty()) return
     val context = LocalContext.current
-    // 显示正则临时皮肤（ST messageFormatting script.js:1785-1814 对照）：键含脚本指纹、深度与宏指纹——
-    // 任一脚本增删改 → 全列气泡重换肤（ST reloadCurrentChat 语义）；流式逐字只触发本气泡重算；
-    // 消息增删改变 depth → 重算一次（可接受，与 ST 全量重渲染同量级）；宏指纹 = 求值器上下文值摘要
-    // （改助手名/档案/模型/会话 → 重算刷新；纯重组/往返/重启 → 命中，见 DisplaySkinHandle KDoc）
-    // （显示换肤通道 v2 · D1）：组合期**不再跑正则**——换肤改走 [rememberDisplaySkinnedParts]
-    // 异步入口（命中即皮肤 / 未命中先原文 + Dispatchers.Default 有界现算），病态预设不再冻住主线程。
-    // （快照层）：现算收尾 settle 记账 → 磁盘仓；冷启动/往返由磁盘提升 + 指纹命中直接出皮。
+    // 显示正则临时皮肤：键含脚本指纹、深度与宏指纹，任一变即全列重换肤；
+    // 组合期不跑正则，走 rememberDisplaySkinnedParts 异步入口，现算收尾 settle 记账落磁盘仓。
     val renderParts = rememberDisplaySkinnedParts(
         messageId = message.id,
         role = message.role,
@@ -124,21 +102,15 @@ fun MessageBubble(
             verticalArrangement = Arrangement.spacedBy(ActionRowGap),
             horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
         ) {
-            // 思考 / 正文作为两个独立容器（不再用大气泡把它们包在一起），块间 4dp 行距
-            //
-            // ⚠ 本容器**不得**挂 `animateContentSize`：高度动画必须住在各自
-            // 圆角 Surface 的**内侧**。动画节点若在形状节点之上，形状节点仍按**终值**测量、底边圆角
-            // 落在动画中的父高度之外被裁掉 ⇒ 屏上反复「直角切口 ↔ 圆角」（用户逐帧目视实测）。
-            // 此前正是把它挂在「思考+正文」共同父容器上，已回退到各自 Surface 内（细则 → ChangeLogs）。
+            // 思考 / 正文两个独立容器，块间 4dp 行距；本容器不得挂 animateContentSize——
+            // 高度动画必须住在各自圆角 Surface 内侧，否则圆角底边被裁出直角切口。
             Column(
                 verticalArrangement = Arrangement.spacedBy(BlockSpacing),
                 horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
             ) {
                 CompositionLocalProvider(
                     LocalBodyStreaming provides streaming,
-                    // 消息内容表面显隐门（「显示消息气泡」铺开到全部内部表面）：气泡/代码块/details/
-                    // 图片框/思考卡/摘要卡/盒头卡同开同关，见 LocalMessageSurfaceVisible KDoc。
-                    // 盒子弹窗是独立窗口，在 FoldBoxDialog 内重设为 true（不随本门关门）。
+                    // 消息内容表面显隐门：气泡/代码块/图片框等全部内部表面随「显示消息气泡」同开同关。
                     LocalMessageSurfaceVisible provides config.messageBubble,
                 ) {
                     MessagePartBlocks(
@@ -149,15 +121,7 @@ fun MessageBubble(
             }
             val rawText = remember(message.parts) { message.parts.copyableText() }
             val displayText = remember(renderParts) { renderParts.copyableText() }
-            // 操作行 + 统计行（甲案 2026-11-02「高度恒定律」）：行组高度流式期即由**同构占位**撑住
-            // （§3.9-②「占位已在」+ 官方 lists 文档「异步落地前后保持尺寸一致」），生成结束**同帧
-            // 换装**真行——高度零增量 ⇒ 收尾底边零位移。病根（用户报「B 有时比 A 低」）：旧形态
-            // AnimatedVisibility(expand/shrink) 把整组流式期摘成 0 高、结束才长出 ~50dp，而 Pin 三源
-            // 被 generating 门关死 ⇒ 增量落在跟随停火之后 ⇒ 列表停旧 max、底边被推低（残差 >5dp
-            // 还会亮回底 FAB）。换装无高度动画不违 §3.9（治的是高度突变；等高换装增量 0px）；
-            // 旧 expandVertically 缓入恰踩 §3.9-②「幕布式揭示」禁令。数据时序：generating 真相源
-            // = kernel IDLE，晚于 persistReply 落库 ⇒ 换装时 usage/stats 必已到（落库不变量：
-            // 生成回复 usage/stats 必写，MessageStatsLine 双 null 早退只在异常消息触发）。
+            // 操作行 + 统计行：流式期由同构占位撑住高度，生成结束同帧换装真行——高度零增量、底边零位移。
             Column(verticalArrangement = Arrangement.spacedBy(ActionRowGap)) {
                 if (streaming) {
                     MessageActionsPlaceholder()
@@ -177,8 +141,7 @@ fun MessageBubble(
                         onSwipeVersion = onSwipeVersion,
                         onDelete = onDelete,
                         onEdit = onEdit,
-                        // 听（2026-11-04 用户令：末条消息专属，位置在重生成与更多之间）——
-                        // 朗读面 = 复制面（Text + Summary，跳过思考/工具），空文本不露按钮
+                        // 听（末条专属）：朗读面 = 复制面，空文本不露按钮
                         ttsPhase = if (rawText.isNotBlank()) ttsPhase else null,
                         onListen = onListen?.let { listen -> { listen(rawText) } },
                     )

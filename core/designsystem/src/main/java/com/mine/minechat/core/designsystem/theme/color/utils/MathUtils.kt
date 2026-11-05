@@ -18,22 +18,14 @@ package com.mine.minechat.core.designsystem.theme.color.utils
 
 import kotlin.math.abs
 
-/** Utility methods for mathematical operations. */
+// 数学工具
 object MathUtils {
-  /**
-   * The linear interpolation function.
-   *
-   * @return start if amount = 0 and stop if amount = 1
-   */
+  // 线性插值：amount=0 返回 start，=1 返回 stop
   fun lerp(start: Double, stop: Double, amount: Double): Double {
     return (1.0 - amount) * start + amount * stop
   }
 
-  /**
-   * Sanitizes a degree measure as an integer.
-   *
-   * @return a degree measure between 0 (inclusive) and 360 (exclusive).
-   */
+  // 角度归一到 [0, 360)
   fun sanitizeDegreesInt(degrees: Int): Int {
     var degrees = degrees % 360
     if (degrees < 0) {
@@ -42,11 +34,7 @@ object MathUtils {
     return degrees
   }
 
-  /**
-   * Sanitizes a degree measure as a floating-point number.
-   *
-   * @return a degree measure between 0.0 (inclusive) and 360.0 (exclusive).
-   */
+  // 角度归一到 [0.0, 360.0)
   fun sanitizeDegreesDouble(degrees: Double): Double {
     var degrees = degrees % 360.0
     if (degrees < 0) {
@@ -55,11 +43,7 @@ object MathUtils {
     return degrees
   }
 
-  /**
-   * Clamps an integer between two floating-point numbers.
-   *
-   * @return input when min <= input <= max, and either min or max otherwise.
-   */
+  // 把数值钳制在 [min, max] 内
   fun clampDouble(min: Double, max: Double, input: Double): Double {
     if (input < min) {
       return min
@@ -69,28 +53,18 @@ object MathUtils {
     return input
   }
 
-  /**
-   * Sign of direction change needed to travel from one angle to another.
-   *
-   * For angles that are 180 degrees apart from each other, both directions have the same travel
-   * distance, so either direction is shortest. The value 1.0 is returned in this case.
-   *
-   * @param from The angle travel starts from, in degrees.
-   * @param to The angle travel ends at, in degrees.
-   * @return -1 if decreasing from leads to the shortest travel distance, 1 if increasing from leads
-   *   to the shortest travel distance.
-   */
+  // 从一角度到另一角度的最短旋转方向（相差 180° 时返回 1.0）
   fun rotationDirection(from: Double, to: Double): Double {
     val increasingDifference = sanitizeDegreesDouble(to - from)
     return if (increasingDifference <= 180.0) 1.0 else -1.0
   }
 
-  /** Distance of two points on a circle, represented using degrees. */
+  // 圆上两点的角距（度）
   fun differenceDegrees(a: Double, b: Double): Double {
     return 180.0 - abs(abs(a - b) - 180.0)
   }
 
-  /** Multiplies a 1x3 row vector with a 3x3 matrix. */
+  // 1x3 行向量乘 3x3 矩阵
   fun matrixMultiply(row: DoubleArray, matrix: Array<DoubleArray>): DoubleArray {
     val a = row[0] * matrix[0][0] + row[1] * matrix[0][1] + row[2] * matrix[0][2]
     val b = row[0] * matrix[1][0] + row[1] * matrix[1][1] + row[2] * matrix[1][2]

@@ -9,24 +9,15 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 结构化历史骨架契约测试。
- *
- * 钉死三件事（用户裁定：「原生工具请求一律不许动」「预设只是注入框架，不带工具」）：
- *  ① **预设展开不吞结构**：带 `segments` 的历史行穿过 `PresetExpander` 后段载荷逐字不变；
- *  ② **正则/宏/squash 不碰结构**：带段的行一个字节都不改写（改写 = 工具配对失配 400 / 签名失效）；
- *  ③ **落 wire 时按段展开**：assistant 段带 toolCalls、tool 段带 toolCallId/toolName，
- *     而不是塌成一条 `role + content` 字符串。
- *
- * 这三条是「高缓存 + 原样回传」的地基：只要有一处改写，前缀就不再逐字节稳定。
- */
+// 结构化历史骨架契约测试：预设展开/正则/宏/squash 不吞不碰 segments 结构，
+// 落 wire 时按段展开——「高缓存 + 原样回传」的地基。
 class StructuredHistorySkeletonTest {
 
     private val config = PipelineConfig(cardRequire = listOf("name"))
 
     private fun arg(name: String) = buildJsonObject { put("q", name) }
 
-    /** 一条带「思考→工具→正文」的历史（段序 = 工具 use/result 立即配对）。 */
+    // 一条带「思考→工具→正文」的历史（工具 use/result 立即配对）。
     private fun toolHistory(): PipelineHistoryMessage {
         val call = ToolCall(id = "c1", name = "web_search", arguments = arg("x"))
         return PipelineHistoryMessage(
@@ -140,7 +131,7 @@ class StructuredHistorySkeletonTest {
         assertTrue(wire.single().toolCalls.isEmpty())
     }
 
-    /** 最小正则脚本替身（本测试只关心「改写与否」，不关心路由细节）。 */
+    // 最小正则脚本替身（只关心改写与否）。
     private fun RegexScriptStub(
         find: String,
         replace: String,

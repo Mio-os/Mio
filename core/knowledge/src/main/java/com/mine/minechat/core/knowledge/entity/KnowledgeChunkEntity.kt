@@ -6,14 +6,8 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-/**
- * 知识块实体，表 `knowledge_chunk`（两形态通用，方案 §6.3）：
- * kbId 归形态 A（文档库，一期**非空**；形态 B 聊天记忆 null）；
- * sourceType DOCUMENT（一期）/ CHAT（预留）；scopeType/scopeId/role 为形态 B 正交预留。
- * [text] = 切块正文即全文来源（重试/重建从此文本再向量化，不依赖原文件）；
- * [embedding] 可空 = 待向量化（失败重试只补缺失向量）；[model]/[dim] 与库当前配置
- * 不一致的块 = 陈旧块，检索时跳过、文件 TAB 提示待重建。
- */
+// 知识块实体（knowledge_chunk 表）：text 为全文来源（重建索引从此再向量化），embedding/model/dim 与库配置
+// 不一致即陈旧块（检索跳过）；kbId 归文档库，形态 B（聊天记忆）字段为预留。
 @Entity(
     tableName = "knowledge_chunk",
     foreignKeys = [
@@ -35,14 +29,14 @@ data class KnowledgeChunkEntity(
     @ColumnInfo(name = "scope_id") val scopeId: String? = null,
     val role: String? = null,
     val text: String,
-    /** FloatArray 序列化（小端 4B/维，EmbeddingCodec）；null = 待向量化。 */
+    // 向量 BLOB（小端 4B/维）；null = 待向量化。
     val embedding: ByteArray? = null,
-    /** 产出向量的 embedding 模型 id（null = 尚未向量化）。 */
+    // 产出向量的嵌入模型 id；null = 尚未向量化。
     val model: String? = null,
     val dim: Int? = null,
     @ColumnInfo(name = "created_at") val createdAt: Long = 0L,
 ) {
-    // ByteArray 参与主判等：Room 实体惯例，补写 equals/hashCode 消除告警
+    // ByteArray 参与判等（Room 实体惯例）。
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is KnowledgeChunkEntity) return false

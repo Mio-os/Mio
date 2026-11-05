@@ -24,14 +24,8 @@ import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.MemoryFile
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * 记忆文件编辑页（整页路由宿主：全局 / 助手两级）：EditorTextField 四字段（文件名/描述/别名/正文）
- * + 保存直写（if_version=null 免校验；改名 = 重命名文件，同名冲突仓库层报可读错误）。
- *
- * 用户令改版：**保存 = 标题栏右上角动作**（原底部 CardGroup 动作行退役）；
- * **底部说明（「推荐让 AI 替你记」）删除**——手工编辑是逃生口不需要布道；字节数保留显示。
- * 会话级编辑已改走弹窗内页 [MemoryFileEditSheetPage]。
- */
+// 记忆文件编辑页（整页路由宿主：全局/助手两级）：四字段 + 保存直写（改名 = 重命名文件）。
+// 保存 = 标题栏右上角动作；会话级编辑走弹窗内页 MemoryFileEditSheetPage。
 @Composable
 fun MemoryFileEditScreen(
     name: String,
@@ -62,11 +56,7 @@ fun MemoryFileEditScreen(
     }
 }
 
-/**
- * 记忆文件编辑页·**弹窗内页**：
- * 与整页版共用 [MemoryFileEditFields]，壳 = [SheetDetailPage]（整高动态撑高、键盘冻结视口）；
- * 保存同样在标题栏右上角。宿主链 = 配置弹窗 Memory 页点行 → 左滑进本页（app 薄壳注入）。
- */
+// 记忆文件编辑页·弹窗内页：与整页版共用字段区，壳 = SheetDetailPage，保存也在标题栏右上角。
 @Composable
 fun MemoryFileEditSheetPage(
     name: String,
@@ -95,7 +85,7 @@ fun MemoryFileEditSheetPage(
     }
 }
 
-/** 保存动作（标题栏右上角，两个宿主同款）：直写 + `saved` 态由字段区回显「已保存」。 */
+// 保存动作（标题栏右上角，两个宿主同款）
 @Composable
 private fun RowScope.MemoryFileEditSaveAction(onSave: () -> Unit) {
     TextButton(onClick = onSave) {
@@ -103,7 +93,7 @@ private fun RowScope.MemoryFileEditSaveAction(onSave: () -> Unit) {
     }
 }
 
-/** 字段区（两个宿主共用）：四输入框 + 字节数 / 错误 / 已保存回显。底部说明文案已删。 */
+// 字段区（两个宿主共用）：四输入框 + 字节数 / 错误 / 已保存回显
 @Composable
 private fun MemoryFileEditFields(
     state: MemoryFileEditViewModel.UiState,

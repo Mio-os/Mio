@@ -7,11 +7,7 @@ import android.os.Looper
 import android.os.Process
 import kotlin.system.exitProcess
 
-/**
- * 进程级重启：先拉起独立进程的 [RestartActivity] 作为跳板，再结束当前进程。
- * 不使用 AlarmManager/PendingIntent——Android 15+ 默认禁止它从后台启动 Activity，
- * 在本机（Android 16）会静默失败。RestartActivity 是可见 Activity，不受该限制。
- */
+// 进程级重启：先拉起独立进程的 RestartActivity 跳板，再结束当前进程。
 internal object AppRestart {
 
     fun restart(context: Context) {

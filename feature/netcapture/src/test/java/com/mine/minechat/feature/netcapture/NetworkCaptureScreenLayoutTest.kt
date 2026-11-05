@@ -11,19 +11,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * 网络请求抓包页 **Compose 布局冒烟**（Robolectric / JVM）。
- *
- * 只 `setContent` + `waitForIdle`：不点、不测外观——判断的是「这棵树能不能被测量」。
- *
- * 骨架归属：[NetworkCaptureScreen] → `SettingsPage`（默认整页单滚动），页内是 `Column` + 逐条
- * [com.mine.minechat.feature.netcapture.component.NetworkLogCard]（缓冲上限 50 条，故直接 forEach
- * 不用 LazyColumn）。空缓冲时内容列为空——骨架的 `fillMaxSize + verticalScroll` 仍在，
- * 是最容易「无界高度」的一条。
- *
- * 页面主体 `NetworkCaptureContent` 是 `private`，只能经公开的 [NetworkCaptureScreen] 挂载：
- * 显式传入用空 fake 仓库（[NetworkLogRepository]）构造的 VM，完全绕开 Koin。
- */
+// 抓包页 Compose 布局冒烟（Robolectric/JVM）：只 setContent + waitForIdle，判断树能否被测量
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class NetworkCaptureScreenLayoutTest {
@@ -31,13 +19,13 @@ class NetworkCaptureScreenLayoutTest {
     @get:Rule
     val compose = createComposeRule()
 
-    /** 空缓冲：内容列为空（骨架单滚动 + 零子项）。 */
+    // 空缓冲：内容列为空（骨架单滚动 + 零子项）
     @Test
     fun `网络抓包页空态能完成布局`() {
         screen(emptyList())
     }
 
-    /** 有记录：一条最小卡片（最简记录 = 只有方法 + URL）。 */
+    // 有记录：一条最小卡片（最简记录 = 只有方法 + URL）
     @Test
     fun `网络抓包页有记录能完成布局`() {
         screen(
@@ -62,7 +50,7 @@ class NetworkCaptureScreenLayoutTest {
         compose.waitForIdle()
     }
 
-    /** 只读缓冲的 fake：给定初值，`clear()` 归空（冒烟测试不点，永远不会触达写路径）。 */
+    // 只读缓冲的 fake：给定初值，clear() 归空（冒烟测试不触达写路径）
     private class FakeNetworkLogRepository(
         seed: List<NetworkLogEntry>,
     ) : NetworkLogRepository {

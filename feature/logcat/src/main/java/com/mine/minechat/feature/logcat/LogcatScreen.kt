@@ -35,15 +35,8 @@ private const val AutoScrollThresholdItems = 20
 // 无默认名时的导出兜底文件名
 private const val FallbackExportFileName = "logcat.log"
 
-/**
- * 系统日志（LogCat）页：手动录制——右上「开始」捕获本进程 logcat（终端式实时滚动），
- * 复现完问题回来点「停止」，再点「导出」经 SAF 存成本地文件；旁边「清理」把本轮记录整体丢掉。
- * 界面与磁盘同为末尾 3000 行（性能债务 #8），故导出出来的就是屏幕上所见的那一批。
- *
- * **套公共骨架 `SettingsPage`**：早先这里自建 Scaffold，理由是「骨架自带
- * verticalScroll 不适用终端列表」——但骨架早已提供 `contentScrollable = false`（列表页/自持
- * LazyColumn 页专用），该理由不再成立。收编后顶栏/IME/inset 全部回到骨架唯一口径。
- */
+// 系统日志（LogCat）页：手动录制本进程 logcat（终端式实时滚动），停止后可导出/清理
+// 套公共骨架 SettingsPage（终端列表用 contentScrollable = false 关掉骨架滚动）
 @Composable
 fun LogcatScreen(
     viewModel: LogcatViewModel = koinViewModel(),
@@ -52,8 +45,7 @@ fun LogcatScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarState = rememberAppSnackbarState()
     val context = LocalContext.current
-    // 导出双回音：写结果由 Recorder 经 VM onResult 回吐，
-    // 成功 Notice / 失败 Error 竖条——原先成与败都静默，页面无感
+    // 导出结果经 VM onResult 回吐，成功/失败各弹对应提示条
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/plain"),
     ) { uri ->
@@ -117,8 +109,7 @@ private fun LogcatContent(
         contentScrollable = false,
     ) {
         if (uiState.lines.isEmpty()) {
-            // 空态提示：**双轴居中**——上下/左右都落中间，
-            // 文字自身也按居中排（长句换行时每行同样居中），不再贴左
+            // 空态提示：双轴居中，文字自身也居中排
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
@@ -131,7 +122,7 @@ private fun LogcatContent(
     }
 }
 
-/** 右上角按钮组：未开始→开始；录制中→停止；已停止→开始（重录）+ 导出 + 清理（同网络日志页的清空按钮）。 */
+// 右上角按钮组：未开始→开始；录制中→停止；已停止→重录 + 导出 + 清理
 @Composable
 private fun LogcatTopBarActions(
     phase: LogcatPhase,

@@ -22,13 +22,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.util.UUID
 
-/**
- * [RegexDetailViewModel] 契约单测（纯 JVM，仓库全 fake）：
- * load 新建/已删两态、新建守卫（全空白跳过 + 名称 trim）、scope 随 owner 且 id 铸新 UUID、
- * trimStrings 按行清洗与 placement 按 code 升序落库、深度文本解析（非数字/空串 → null）、
- * 编辑模式 old.copy 保留归属四键（getById null 零落库）。
- * uiState 是 asStateFlow 直读（无 WhileSubscribed，免订阅）。
- */
+// RegexDetailViewModel 契约单测：load 两态、新建守卫、归属保留、trimStrings/placement/深度清洗
 @OptIn(ExperimentalCoroutinesApi::class)
 class RegexDetailViewModelTest {
 

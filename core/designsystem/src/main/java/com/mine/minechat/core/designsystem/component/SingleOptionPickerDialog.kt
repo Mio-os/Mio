@@ -21,16 +21,11 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 // 候选列表限高（选项可能上百条，超了内滚）
 private val OptionPickerMaxHeight = 420.dp
 
-/** 单选项：`id` 落库值、`label` 显示名（空 label 由调用方先兜成「未命名」）。 */
+// 单选项：id 落库值、label 显示名（空 label 由调用方先兜成「未命名」）
 data class OptionPickerItem(val id: String, val label: String)
 
-/**
- * 单选弹层：**点行即选即关**（不叠暂选/确定两步），行样式 = 公共 [EntityOptionRow]（首字头像 + 名称 + 单选圆）。
- *
- * §1 两次法则上提：聊天注入页四类选择弹层（注入方式 / 预设 / 世界书 / 正则）与全局配置页五类绑定共用同此一件。
- * 解绑不走本弹层的额外按钮也行——调用方在候选最前面塞一条空 id 的「不使用」即可（世界书/正则/知识库/环境都用这条）；
- * 预设这类「永远有一份」的绑定不塞。
- */
+// 单选弹层：点行即选即关（不叠暂选/确定两步），行样式 = EntityOptionRow；
+// 解绑可由调用方在候选最前面塞一条空 id 的「不使用」项
 @Composable
 fun SingleOptionPickerDialog(
     title: String,

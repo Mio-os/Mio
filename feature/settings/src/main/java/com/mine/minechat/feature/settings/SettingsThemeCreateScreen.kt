@@ -33,15 +33,7 @@ import com.mine.minechat.feature.settings.component.ThemeSchemeSettings
 import com.mine.minechat.feature.settings.component.ThemeVariantSelector
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * 创建/编辑自定义主题（整页 Screen）：
- * 新建先在主题配置页弹窗选色数（一/两/三色，经路由 [colorMode] 带入），页面按模式渲染
- * 1/2/3 只种子色圈 + 取色器；右上角两颗按钮——调色板（**仅一色**）弹「配色风格」选 Variant，
- * 齿轮（三色数通用）弹「配色方案」调规范（一色=Spec2021/Spec2025、两色=融合/spec2026、
- * 三色无规范段）与对比度（五档），预览色板随模式/规范/风格/种子/对比度/明暗实时重生成；
- * 保存一刻一次性生成明暗两套色板冻结持久化（withBakedSchemes），渲染端此后只读冻结产物。
- * 编辑模式从已存主题回显全部字段，保存即重新烘焙。
- */
+// 创建/编辑自定义主题页：按色数渲染种子色圈与取色器，顶栏调配色风格与方案，保存时烘焙明暗两套色板冻结
 @Composable
 fun SettingsThemeCreateScreen(
     themeId: String?,
@@ -53,7 +45,7 @@ fun SettingsThemeCreateScreen(
     val isEditing = themeId != null
     val editingTheme = uiState.customThemes.find { it.id == themeId }
 
-    // 编辑模式：等 DataStore 把该主题加载出来再建表单，避免首帧空列表用模板种子闪一下
+    // 编辑模式：等主题从 DataStore 加载出来再建表单，避免首帧闪烁
     if (isEditing && editingTheme == null) {
         SettingsPage(
             title = stringResource(R.string.settings_theme_edit),
@@ -77,9 +69,7 @@ fun SettingsThemeCreateScreen(
     )
 }
 
-/**
- * 页面主体：只留草稿状态与骨架，顶栏动作 / 草稿色板 / 种子取色区各自内聚为私有子件。
- */
+// 页面主体：持草稿状态与骨架，顶栏动作 / 草稿色板 / 种子取色区各为私有子件
 @Composable
 private fun SettingsThemeCreateScreenContent(
     isEditing: Boolean,
@@ -136,9 +126,7 @@ private fun SettingsThemeCreateScreenContent(
     }
 }
 
-/**
- * 草稿色板：预览用，随模式/规范/风格/种子色/对比度/明暗实时生成（保存时另经 withBakedSchemes 冻结）。
- */
+// 草稿色板：预览用，随各参数实时生成（保存时另经 withBakedSchemes 冻结）
 @Composable
 private fun rememberDraftScheme(theme: CustomTheme): ColorScheme {
     val dark = LocalDarkMode.current
@@ -161,7 +149,7 @@ private fun rememberDraftScheme(theme: CustomTheme): ColorScheme {
     }
 }
 
-/** 顶栏动作：调色板（**仅一色**）选 Variant + 齿轮调规范与对比度（三色数通用）。 */
+// 顶栏动作：调色板（仅一色）选 Variant + 齿轮调规范与对比度
 @Composable
 private fun ThemeCreateTopBarActions(
     theme: CustomTheme,
@@ -182,7 +170,7 @@ private fun ThemeCreateTopBarActions(
     )
 }
 
-/** 种子取色区：种子色圈行（选圈）+ 取色面板（改当前圈颜色）。 */
+// 种子取色区：种子色圈行（选圈）+ 取色面板（改当前圈颜色）
 @Composable
 private fun SeedColorPickerSection(
     seeds: List<Long>,

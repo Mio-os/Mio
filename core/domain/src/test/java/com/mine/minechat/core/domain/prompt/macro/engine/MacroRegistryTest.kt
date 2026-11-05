@@ -9,11 +9,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
-/**
- * 注册表单测（方案 §6 阶段 3）：覆盖 golden harness 打不到的注册面/执行面分支。
- * 所有 message 断言逐字节对照 ST `MacroRegistry.js`（别名 :236-284 / 注销 :327-331 /
- * 执行 :396-462 / 类型 :736-760）；buildMacroDefFromOptions 校验面见 MacroDefinitionBuildTest。
- */
+// 注册表单测：覆盖注册/查找/别名/注销与 executeMacro 的 arity、类型校验、上下文面等分支，
+// message 断言逐字节对照 ST MacroRegistry.js。
 class MacroRegistryTest {
 
     private val env = MacroEnvBuilder.buildFromRawEnv(MacroEnvRawContext(content = ""))
@@ -26,7 +23,7 @@ class MacroRegistryTest {
         handler: MacroHandler = { "" },
     ) = MacroDefinitionOptions(aliases = aliases, unnamedArgs = unnamedArgs, list = list, strictArgs = strictArgs, handler = handler)
 
-    /** 直构 [MacroInvocation] 走 executeMacro（引擎仅 resolve 闭包消费，handler 不触发时任意实例可）。 */
+    // 直构 [MacroInvocation] 走 executeMacro。
     private fun execute(
         registry: MacroRegistry,
         name: String,
@@ -134,7 +131,7 @@ class MacroRegistryTest {
         assertFalse(registry.unregisterMacro("never-registered"))
         assertTrue(registry.hasMacro("a1")) // ST unregisterMacro :327-331 不级联删别名
         assertNull(registry.getPrimaryMacro("a1")) // 主定义已不可解析
-        // ST :264-267 —— 悬挂别名再挂新别名 → Could not resolve primary（RegisterError 包装）
+        // 悬挂别名再挂新别名 → Could not resolve primary（RegisterError）
         val log = CollectingMacroLog()
         assertFalse(registry.registerMacroAlias("a1", "a2", log = log))
         assertEquals(MacroLogKind.RegisterError, log.entries.single().kind)

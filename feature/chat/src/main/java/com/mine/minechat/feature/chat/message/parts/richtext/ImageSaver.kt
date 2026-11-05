@@ -28,15 +28,8 @@ private const val LogSrcMax = 120
 private const val BrowserUserAgent =
     "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
 
-/**
- * 下载图片并存入系统相册（Pictures/MineChat，MediaStore 索引，图库可见）。
- * 三种源：http(s) = HttpURLConnection 直下（浏览器 UA + 超时）；data: URI = base64 解码；
- * content:// / file: = resolver 读取。
- * API 29+ 走 IS_PENDING 两段式写入（免权限）；API 26–28 写公共目录 + DATA 列索引
- * （需 WRITE_EXTERNAL_STORAGE：manifest 已按 maxSdkVersion=28 声明，运行时授权由调用方处理）。
- * 任何异常（断网/404/防盗链/解码失败/插入失败）都吞掉返回 false，调用方只提示失败、绝不崩；
- * 每处吞掉的分支落一行 [MineLog.w]（阶段 + src 截断前缀），排障不再靠猜。
- */
+// 下载图片并存入系统相册（Pictures/MineChat，MediaStore 索引，图库可见）。
+// 支持 http(s)/data:/content://、file: 三种源；异常一律吞掉返回 false 并落 MineLog，绝不崩。
 internal suspend fun saveImageToGallery(context: Context, src: String): Boolean =
     withContext(Dispatchers.IO) {
         val srcHint = src.take(LogSrcMax)
@@ -58,7 +51,7 @@ internal suspend fun saveImageToGallery(context: Context, src: String): Boolean 
         }
     }
 
-/** 按源类型取原始字节（保持原图不转码：png/webp/gif 动图原样落盘）。 */
+// 按源类型取原始字节，保持原图不转码。
 private fun readImageBytes(context: Context, src: String): ByteArray = when {
     src.startsWith("data:") -> Base64.decode(src.substringAfter(",", ""), Base64.DEFAULT)
     src.startsWith("content://") || src.startsWith("file://") ->
@@ -77,7 +70,7 @@ private fun readImageBytes(context: Context, src: String): ByteArray = when {
     }
 }
 
-/** API 29+：MediaStore 两段式写入（IS_PENDING=1 写入 → 0 发布），免任何权限。 */
+// API 29+：MediaStore 两段式写入（IS_PENDING），免任何权限。
 @RequiresApi(Build.VERSION_CODES.Q)
 private fun saveViaMediaStoreQ(
     context: Context,
@@ -113,7 +106,7 @@ private fun saveViaMediaStoreQ(
     return true
 }
 
-/** API 26–28：写 Pictures/MineChat 公共目录 + MediaStore DATA 列索引（旧系统唯一通路）。 */
+// API 26–28：写公共目录 + MediaStore DATA 列索引（旧系统唯一通路）。
 @Suppress("DEPRECATION") // getExternalStoragePublicDirectory / DATA 列在 Q 弃用，但 26–28 必需
 private fun saveViaPublicDir(
     context: Context,
@@ -138,11 +131,7 @@ private fun saveViaPublicDir(
     return true
 }
 
-/**
- * 落盘文件名：http(s)/本地 = URL 末段清洗（非法字符→下划线、限 60 字符、无扩展名补 .png、
- * 空名回退时间戳）；data: URI 无路径可取 = minechat_时间戳.按声明 MIME 配扩展名。
- * 重名不冲突：Q+ MediaStore 自动加 (1) 后缀，旧系统同名覆盖属可接受行为。
- */
+// 落盘文件名：URL 末段清洗，data: URI 用时间戳；重名由 MediaStore 自动加后缀。
 private fun fileNameFor(src: String): String {
     if (src.startsWith("data:")) {
         val declared = src.removePrefix("data:").substringBefore(';').substringBefore(',')
@@ -154,7 +143,7 @@ private fun fileNameFor(src: String): String {
     return if ('.' in named) named else "$named.png"
 }
 
-/** 按扩展名猜 MIME（相册索引用；猜不出兜底 image/png，不影响字节内容）。 */
+// 按扩展名猜 MIME，猜不出兜底 image/png。
 private fun mimeFor(fileName: String): String = when (fileName.substringAfterLast('.', "").lowercase()) {
     "jpg", "jpeg" -> "image/jpeg"
     "webp" -> "image/webp"
@@ -163,7 +152,7 @@ private fun mimeFor(fileName: String): String = when (fileName.substringAfterLas
     else -> DefaultMime
 }
 
-/** data: URI 声明的 MIME → 扩展名。 */
+// data: URI 声明的 MIME → 扩展名。
 private fun extForMime(mime: String): String = when (mime) {
     "image/jpeg" -> "jpg"
     "image/webp" -> "webp"

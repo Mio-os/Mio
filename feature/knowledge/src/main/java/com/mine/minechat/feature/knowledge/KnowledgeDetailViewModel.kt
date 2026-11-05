@@ -15,13 +15,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/** 配置改动落库防抖（对齐 LocalToolsDetailViewModel 的 300ms 先例）。 */
+// 配置改动落库防抖间隔
 private const val SAVE_DEBOUNCE_MS = 300L
 
-/**
- * 知识库详情页 ViewModel：加载库配置 + 文档流，配置改动即时防抖落库。
- * 文本抽取在 core:knowledge（DocParser），本层只经 SAF 读字节转交 [onImportFile]。
- */
+// 知识库详情页 ViewModel：加载库配置 + 文档流，配置改动即时防抖落库；文本抽取在 core:knowledge
 class KnowledgeDetailViewModel(
     private val knowledgeBaseRepo: KnowledgeBaseRepository,
     private val indexRepo: KnowledgeIndexRepository,
@@ -34,7 +31,7 @@ class KnowledgeDetailViewModel(
     private var docsJob: Job? = null
     private var saveJob: Job? = null
 
-    /** 进入页面加载：库配置 + 模型清单（弹层用）+ 文档流订阅 + 陈旧块统计。 */
+    // 进入页面加载：库配置 + 模型清单 + 文档流订阅 + 陈旧块统计
     fun load(kbId: String) {
         viewModelScope.launch {
             val kb = knowledgeBaseRepo.getById(kbId) ?: return@launch
@@ -98,7 +95,7 @@ class KnowledgeDetailViewModel(
         _uiState.update { it.copy(modelSheet = null) }
     }
 
-    /** 弹层选中模型：按当前弹层类型写入对应槽位并立即落库（换模型会产生陈旧块，同步刷新提示）。 */
+    // 弹层选中模型：写入对应槽位并立即落库（换模型会产生陈旧块，同步刷新提示）
     fun onModelSelect(modelId: String) {
         val sheet = _uiState.value.modelSheet ?: return
         _uiState.update {
@@ -116,7 +113,7 @@ class KnowledgeDetailViewModel(
         saveNow()
     }
 
-    /** SAF 选中一个文件 → 导入（解析/切块/embedding 全在 core:knowledge，文档流自动刷新状态）。 */
+    // SAF 选中一个文件 → 导入；解析/切块/embedding 全在 core:knowledge，文档流自动刷新状态
     fun onImportFile(fileName: String, mime: String, bytes: ByteArray) {
         val kbId = _uiState.value.kbId
         if (kbId.isBlank()) return
@@ -162,7 +159,7 @@ class KnowledgeDetailViewModel(
         viewModelScope.launch { persist() }
     }
 
-    /** 以库中现值为底、UI 态覆盖配置六项（名称清空时保留原名，不允许存空名）。 */
+    // 以库中现值为底、UI 态覆盖配置项（名称清空时保留原名，不允许存空名）
     private suspend fun persist() {
         val s = _uiState.value
         if (s.kbId.isBlank()) return

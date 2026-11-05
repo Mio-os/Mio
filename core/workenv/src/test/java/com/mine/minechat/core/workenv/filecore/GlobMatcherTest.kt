@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** [GlobMatcher] 6 例：两种匹配口径 / 星号语义 / 花括号与空模式的可读拒绝 / 字面转义。 */
+// GlobMatcher 测试：两种匹配口径、星号语义、花括号/空模式拒绝、字面转义。
 class GlobMatcherTest {
 
     @Test

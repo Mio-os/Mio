@@ -15,21 +15,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * 换肤逐 part 缓存锁定（[DisplayRegexPartCache] / [transformPartsCached]，立；
- * 快照层键改造：求值器实例身份 → 宏指纹值、脚本表 → 脚本指纹值）：
- *
- *  - **对拍等价**：缓存路 ≡ [DisplayRegexTransformer.transformParts] 现算路（角色 × 深度 ×
- *    part 类型 × 脚本形态 × 求值器在环）——防「静默旧皮」的唯一手段：换肤 bug 屏上不可见成因；
- *  - **命中证明**：同输入二调 = **同结果实例**（现算必是新 copy 实例 ⇒ 同实例 ⇔ 命中）；
- *  - **流式前缀**：尾 part 内容变 ⇒ 前缀结果实例跨帧恒等、尾部现算（核心收益场景）；
- *  - **滚回冷重组**：DB 回读的新 part 实例（结构相等）照样命中；
- *  - **键完备性失效**：脚本指纹 / 宏指纹 / 角色 / 深度窗口 / part 类型——任一变 ⇒ 重算
- *    不串旧皮（含「同内容异类型不撞键」反例：Text 与 Thinking 同内容并存按各自路由）；
- *  - **宏定格（指纹语义）**：上下文值恒定的**新求值器实例**照样命中（值指纹而非实例身份——
- *    Home 往返/重启即此形态）；上下文值变（{{char}} 改名）⇒ 指纹变 ⇒ 重算刷新；
- *  - 空表短路原列表实例、无变化恒等条目、LRU 超容逐出（值等 + 实例换新）。
- */
+// 换肤逐 part 缓存锁定（DisplayRegexPartCache / transformPartsCached）：
+// 对拍等价、命中证明（同实例 ⇔ 命中）、流式前缀恒等、键完备性失效重算、宏值指纹、LRU 逐出。
 class DisplayRegexPartCacheTest {
 
     @BeforeEach
@@ -51,7 +38,7 @@ class DisplayRegexPartCacheTest {
         minDepth = minDepth, maxDepth = maxDepth,
     )
 
-    /** 聊天双位（多数用例的生效位）。 */
+    // 聊天双位（多数用例的生效位）。
     private val bothChat = listOf(RegexPlacement.USER_INPUT, RegexPlacement.AI_OUTPUT)
 
     private fun stampOf(scripts: List<RegexScript>) = DisplaySkinFingerprints.scriptsStamp(scripts)

@@ -31,29 +31,8 @@ import com.mine.minechat.feature.voice.R
 import com.mine.minechat.feature.voice.VoiceUiState
 import com.mine.minechat.feature.voice.component.VoiceTargetForTab
 
-/**
- * 语音配置页内容（与**提供商列表页同构**）。
- *
- * ## 布局
- *
- * ```
- * 语音                        [ + ]     ← 顶栏右上加号 = 新建（当前页签的方向）
- * [ ●空 ]  ┌ 语音合成 │ 语音识别 ┐  [ ●空 ]   ← 底部药丸页签（两侧圆暂空）
- *          └──────────────────┘
- *    ┌────────────────────────────┐
- *    │ 硅基流动-中文女声          ⋮ │   ← EntityCard + 三点
- *    │ OpenAI 兼容 · CosyVoice2   │
- *    └────────────────────────────┘
- * ```
- *
- * 每个卡片 = 一条可挂载的语音配置。三点 → 删除（将来加「编辑」「设为默认」）。
- *
- * ## 数据按页签可寻址
- *
- * 内容回调的 `animatedTab` 是**该副本自己的页签字号**（离场副本拿旧值、进场副本拿新值）。
- * 若两页都读「当前页签」这一单一投影，离场那页会在点击瞬间被换成新页签数据，
- * 表现为内容原地蒸发/冒出后才滑空动画。故这里用 `animatedTab` 取各自列表。
- */
+// 语音配置页内容：页签（合成/识别）+ EntityCard 列表；按副本自己的 animatedTab 取列表，
+// 供页签切换动画期间离场/进场页各读各的数据。
 @Composable
 internal fun VoiceContent(
     state: VoiceUiState,
@@ -88,7 +67,7 @@ internal fun VoiceContent(
         bottomBarLeading = {},
         bottomBarTrailing = {},
     ) { animatedTab ->
-        // 这一份副本自己的方向（骨架契约，见函数 KDoc）
+        // 这一份副本自己的方向
         val pageKind = VoiceTargetForTab(animatedTab)
         VoiceProfileList(
             profiles = state.profilesOf(pageKind),
@@ -101,7 +80,7 @@ internal fun VoiceContent(
         EntityActionSheet(
             title = target.displayName,
             actions = listOf(
-                // 启用开关（用户令 2026-11-03）：菜单项显示**目标状态**——当前启用 ⇒ 显示「未启用」
+                // 启用开关：菜单项显示目标状态
                 SheetAction(
                     icon = AppIcons.Settings_Check,
                     label = stringResource(
@@ -127,13 +106,7 @@ internal fun VoiceContent(
     }
 }
 
-/**
- * 单页签的列表体。
- *
- * 空态用公共 [EmptyStateHint]（§3.8：整页列表空态双轴居中，文案带下一步动作）。
- * 列表用 `verticalScroll + Column` 而不是 LazyColumn——条数是个位数量级，
- * 且骨架的页签体本身已提供滚动上下文，再叠 LazyColumn 是同向嵌套（必崩）。
- */
+// 单页签列表体：空态用 EmptyStateHint；条数少，用 verticalScroll + Column。
 @Composable
 private fun VoiceProfileList(
     profiles: List<VoiceProfile>,
@@ -158,7 +131,7 @@ private fun VoiceProfileList(
             EntityCard(
                 title = profile.displayName,
                 subtitle = profileSubtitle(profile),
-                // 点卡片 = 进配置页（与提供商列表同构：卡片进详情，三点管危操作）
+                // 点卡片 = 进配置页
                 onClick = { onProfileClick(profile) },
                 onMore = { onMoreClick(profile) },
             )
@@ -166,13 +139,7 @@ private fun VoiceProfileList(
     }
 }
 
-/**
- * 卡片副标题：模型名 + 是否已配密钥 + 启用标注。
- *
- * 显示模型名而不是 baseUrl——用户更关心「这条配的是哪个模型」；
- * `apiKey` 为空时标注「无密钥」（自建服务常常不鉴权，不是错误，但要让人看出来）；
- * **启用中**时追加「使用中」（用户令 2026-11-03：正在使用的那条要一眼看得出来）。
- */
+// 卡片副标题：模型名 + 无密钥标注 + 启用中标注。
 @Composable
 private fun profileSubtitle(profile: VoiceProfile): String = buildList {
     add(profile.model)

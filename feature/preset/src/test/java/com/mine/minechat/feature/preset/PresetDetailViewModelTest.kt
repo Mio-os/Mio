@@ -20,13 +20,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * [PresetDetailViewModel] 契约单测（纯 JVM，仓库全 fake）：
- * 草稿驻内存语义——同 id 重进不清空 / 换 id 先重置再填充；挂载·卸载·删除·排序·新建
- * 全部只改内存 entries 并归一 entryIndex（0..n-1）；systemPrompt 守卫零变化；
- * 离开路径 saveIfDirty 整组 upsert（name trim + 脏位复位）。
- * 本 VM 的 uiState 是 asStateFlow 非派生流，无需订阅 helper。
- */
+// PresetDetailViewModel 契约单测：草稿驻内存 / 挂载卸载删除排序 / systemPrompt 守卫 / saveIfDirty
 @OptIn(ExperimentalCoroutinesApi::class)
 class PresetDetailViewModelTest {
 
@@ -40,7 +34,7 @@ class PresetDetailViewModelTest {
         Dispatchers.resetMain()
     }
 
-    /** 预设仓库 fake：只实现被调的 getById / upsert（本 VM 不消费头表流）；upsert 落库即更新聚合。 */
+    // 预设仓库 fake：只实现被调的 getById / upsert
     private class FakePresetRepository : PresetRepository {
         private val byId = mutableMapOf<String, TavernPreset>()
         val upserts = mutableListOf<TavernPreset>()
@@ -63,7 +57,7 @@ class PresetDetailViewModelTest {
         }
     }
 
-    /** 正则仓库 fake：只实现计数收集用到的 observeByPreset（空流——计数不进断言面）。 */
+    // 正则仓库 fake：只实现计数收集用到的 observeByPreset（空流）
     private class FakeRegexRepository : RegexRepository {
         private val flows = mutableMapOf<String, MutableStateFlow<List<RegexScript>>>()
         override fun observeByPreset(presetId: String): Flow<List<RegexScript>> =

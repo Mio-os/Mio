@@ -45,13 +45,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/**
- * 生成宿主：**全部生成态与业务编排从
- * [ChatViewModel] 上提到进程级单例**，[ChatViewModel] 退化为按 nav entry 创建的门面（只转发）。
- * 三件产物与旧「走开即停」守卫的删除理由、装配约束（六件套必须 `Lazy`）→ architecture.md §3.1。
- * 在飞生成两半各有专类（本类只做串联）：**内容** [ChatTimelineWriter]、**生命周期** [ChatGenerationLauncher]、**通知** [notifier]、**压缩** [compressor]。
- * ⚠ **调度器 = Main.immediate**：与 `viewModelScope` 同款默认线程，[ChatSessionManager] 内的 LruMap「仅限主线程访问」契约不破——`flowOn(IO)` 只换 SSE 上游、收集仍在调用方上下文。
- */
+// 生成宿主：全部生成态与业务编排上提到进程级单例，ChatViewModel 退化为按 nav entry 创建的门面（只转发）。
+// 在飞生成各半有专类（本类只做串联）：内容 ChatTimelineWriter、生命周期 ChatGenerationLauncher、通知 notifier、压缩 compressor。
+// ⚠ 调度器 = Main.immediate：守住 ChatSessionManager 内 LruMap「仅限主线程访问」契约。
 internal class ChatGenerationHost(
     private val application: Application,
     foreground: AppForegroundTracker,
@@ -60,37 +56,37 @@ internal class ChatGenerationHost(
     internal val modelRepo: ModelRepository,
     internal val assistantRepo: AssistantRepository,
     internal val sessionRepo: SessionRepository,
-    /** 插话后台落行（redirectSteer）用；扩展动作面在 ChatGenerationHostActions.kt。 */
+    // 插话后台落行（redirectSteer）用；扩展动作面在 ChatGenerationHostActions.kt。
     internal val messageRepo: MessageRepository,
     private val settingsRepo: SettingsRepository,
     private val agentEvents: AgentEventBus,
     private val skinSnapshots: DisplaySkinSnapshotStore,
     richPreheat: RichContentPreheat, // 装配透传给 sessions；语义与取舍见 RichContentPreheat KDoc
-    /** 生成管线六件套（`Lazy`，见 KDoc）；[ChatMessageOps] 的「思考」档位直切也要解析协议，故上提为属性。 */
+    // 生成管线六件套（Lazy）；ChatMessageOps 的「思考」档位直切也要解析协议，故上提为属性。
     providerRepo: Lazy<ProviderRepository>,
     chatStreamRepo: Lazy<ChatStreamRepository>,
     toolCatalog: Lazy<ToolCatalog>,
     toolDispatcher: Lazy<ToolDispatcher>,
     toolDescriptionRepo: Lazy<ToolDescriptionRepository>,
-    /** #67：enabled server id 读口（Lazy 同六件套口径）。 */
+    // #67：enabled server id 读口（Lazy 同六件套口径）。
     mcpServerRepo: Lazy<com.mine.minechat.core.domain.repository.McpServerRepository>,
-    /** #67 激活制：会话激活集读口（Lazy 同口径）。 */
+    // #67 激活制：会话激活集读口（Lazy 同口径）。
     revealRegistry: Lazy<com.mine.minechat.core.domain.tool.ToolRevealRegistry>,
     promptAssembler: Lazy<ChatPromptAssembler>,
-    /** 记忆沉淀调度器（M1，Lazy 同六件套口径——避免冷启动首帧连 memory.db 一起拉起）。 */
+    // 记忆沉淀调度器（M1，Lazy 同口径——避免冷启动首帧连 memory.db 一起拉起）。
     consolidationScheduler: Lazy<com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler>,
-    /** 会话事件日志（M0，Lazy 同口径）。 */
+    // 会话事件日志（M0，Lazy 同口径）。
     sessionRecorder: Lazy<com.mine.minechat.core.session.SessionRecorder>,
-    /** 生成中插话的两层投递口（见 [AgentFeedHub]）。 */
+    // 生成中插话的两层投递口（见 AgentFeedHub）。
     internal val feed: AgentFeedHub,
     private val hooks: com.mine.minechat.core.domain.tool.AgentHookBus = com.mine.minechat.core.domain.tool.AgentHookBus.EMPTY, // P3 四闸（pre-step/request + 工具闸）
 ) {
 
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    /** UI 状态**基底**（不含在飞生成的叠加，叠加在 [uiState] 派生）。 */
+    // UI 状态基底（不含在飞生成的叠加，叠加在 uiState 派生）。
     private val _uiState = MutableStateFlow(ChatUiState())
 
-    /** 在飞生成注册表（键 = [LiveGeneration.replyId] 令牌）；唯一写者是 [writer]。 */
+    // 在飞生成注册表（键 = LiveGeneration.replyId 令牌）；唯一写者是 writer。
     private val _live = MutableStateFlow<Map<String, LiveGeneration>>(emptyMap())
 
     internal val _errorEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
@@ -99,7 +95,7 @@ internal class ChatGenerationHost(
     private val _noticeEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val noticeEvents: SharedFlow<String> = _noticeEvents.asSharedFlow()
 
-    /** 生成通知（Phase 2）：挂点与抑制判据见类 KDoc；声明序必须早于 [writer]（其落库回调要引它）。 */
+    // 生成通知（Phase 2）：声明序必须早于 writer（其落库回调要引它）。
     internal val notifier = ChatGenerationNotifier(
         app = application,
         foreground = foreground,
@@ -107,10 +103,10 @@ internal class ChatGenerationHost(
         uiState = _uiState,
         scope = scope,
     )
-    /** 正文解析装载期预热（解析层，滚动卡顿治理第 2 层）：装配点，语义与取舍见 [MarkdownPreheat]。 */
+    // 正文解析装载期预热（解析层，滚动卡顿治理第 2 层）：装配点，语义见 MarkdownPreheat。
     private val markdownPreheat = MarkdownPreheat(settingsRepo)
-    private val greetings = ChatGreetingSeeder(_uiState, selection, GreetingSeeder(settingsRepo, messageRepo), assistantRepo, modelRepo, markdownPreheat, richPreheat, skinSnapshots) // 两条预热线 = 第四装载点（2026-10-14）；皮快照提升 = 治A；modelRepo = 夜十四宏指纹等待链；域规则半段（候选/宏解析/守卫落库）在 core:domain GreetingSeeder
-    /** 滚动位置寄存（Phase 3）：内存全量 + 磁盘只记「最后所在会话」（写盘去抖）；落盘口 [viewState] 构造期同步读完 ⇒ `Position` 校验首帧命中。取舍见 [SavedScrollRegistry] / [ChatViewStateStore]。 */
+    private val greetings = ChatGreetingSeeder(_uiState, selection, GreetingSeeder(settingsRepo, messageRepo), assistantRepo, modelRepo, markdownPreheat, richPreheat, skinSnapshots) // 开场白装配点；域规则半段（候选/宏解析/守卫落库）在 core:domain GreetingSeeder
+    // 滚动位置寄存（Phase 3）：内存全量 + 磁盘只记「最后所在会话」（写盘去抖）；取舍见 SavedScrollRegistry / ChatViewStateStore。
     private val savedScrolls = SavedScrollRegistry(
         readLastScroll = viewState::readLastScroll,
         writeLastScroll = viewState::writeLastScroll,
@@ -189,10 +185,7 @@ internal class ChatGenerationHost(
         )
     }
 
-    /**
-     * 待发输入控制（排队 / 升级立即 / 改 / 删）：**提到宿主上**——若走 sender 会连带构造
-     * sender → runner → ToolCatalog → WorkEnvEngine 整条链（聊天页进场即建）；这里只依赖 `_uiState + feed`。
-     */
+    // 待发输入控制（排队 / 升级立即 / 改 / 删）：提到宿主上，只依赖 _uiState + feed（避免连带构造 sender → runner → ToolCatalog 整条链）。
     internal val steerCtl = ChatSteerController(_uiState, feed)
 
     internal val sender: ChatSendCoordinator by lazy {
@@ -231,7 +224,7 @@ internal class ChatGenerationHost(
         )
     }
 
-    /** 聊天面板「思考」档位切换：只写当前模型行（模型页与请求侧同源）。 */
+    // 聊天面板「思考」档位切换：只写当前模型行（模型页与请求侧同源）。
     internal val modelThinkingOps = ChatModelThinkingOps(scope, selection, modelRepo, providerRepo)
     internal val ops = ChatMessageOps(
         scope = scope,
@@ -246,15 +239,12 @@ internal class ChatGenerationHost(
         writer = writer,
         regenerate = ::onRegenerate,
     )
-    /**
-     * #64 P6：对外 UI 状态 = **纯派生投影**（实现在 [ChatUiStateProjection]）——
-     * 基底 ⊕ 表现在飞（内容/气泡身份）⊕ 内核状态（generating/轮相位/节点进度），任何字段不得直写。
-     */
+    // #64 P6：对外 UI 状态 = 纯派生投影（实现在 ChatUiStateProjection）——基底 ⊕ 在飞表现 ⊕ 内核状态，任何字段不得直写。
     val uiState: StateFlow<ChatUiState> = uiStateProjection(scope, _uiState, _live, turnKernel)
-    /** 会话维度滚动位置记忆（与 sessionDrafts 同域）：跨 Home 真换页存活，**且落盘跨进程存活**（Phase 3）。 */
+    // 会话维度滚动位置记忆（与 sessionDrafts 同域）：跨 Home 真换页存活，且落盘跨进程存活（Phase 3）。
     val sessionScrolls: SavedScrollStore get() = sessions.sessionScrolls
     init {
-        // 切会话 → 立即切壳 + 异步重载时间线（旧「走开即停」已按用户裁定删除；collectLatest 被真机证伪，按用户令回退 collect）
+        // 切会话 → 立即切壳 + 异步重载时间线
         scope.launch {
             selection.selectedSessionId.collect { sid -> sessions.switchSession(sid) }
         }
@@ -271,13 +261,13 @@ internal class ChatGenerationHost(
         if (parts.isEmpty()) return
         updateUiInternal { it.copy(attachments = it.attachments + parts) }
     }
-    // ---- 两个写入口的实现住 composer/ChatAttachmentEntries.kt（守 300 硬门）----
+    // 两个写入口的实现住 composer/ChatAttachmentEntries.kt（守 300 硬门）
     internal fun updateUiInternal(transform: (ChatUiState) -> ChatUiState) = _uiState.update(transform)
     internal fun postErrorInternal(message: String) { _errorEvents.tryEmit(message) }
     internal fun launchInternal(block: suspend CoroutineScope.() -> Unit) { scope.launch(block = block) }
     internal val hostApplication: Application get() = application
     internal val attachmentsSnapshot: List<ChatMessagePart> get() = _uiState.value.attachments
-    /** 拼接更早一页（阶段 5 分页）：顶部预取上升沿与「正在加载更早」浮条共用入口（语义见 [ChatSessionManager.loadOlder]）。 */
+    // 拼接更早一页（阶段 5 分页）：顶部预取上升沿与「正在加载更早」浮条共用入口（见 ChatSessionManager.loadOlder）。
     fun onLoadOlder() { scope.launch { sessions.loadOlder() } }
     fun onDevelopStub() { _noticeEvents.tryEmit("功能正在开发") }
 }

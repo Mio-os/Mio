@@ -26,14 +26,13 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 
-/** 连接测试的超时（最小请求；超过即按失败回执，不无限等）。 */
+// 连接测试超时（毫秒）。
 private const val ConnectionTestTimeoutMs = 15_000L
-/** 连接测试允许的最大输出 token（最小请求：不让模型长篇大论，只验通不通）。 */
+// 连接测试允许的最大输出 token（最小请求）。
 private const val ConnectionTestMaxTokens = 16
 
-/** 提供商详情 VM：load 回填该提供商 + 归属模型；保存写回连接配置，模型增删写回仓库（手动新增/编辑走 ModelEditViewModel）；启用切换自列表页收编至此（删除留在列表页三点弹层）。
- *  格式（ProviderType）只读：创建即定型，本页无切换入口（见 `Provider` KDoc）。
- * 底部动作圆接管保存/测试/获取/添加；连接测试 = 用**未保存草稿**配置 + 该提供商第一个 CHAT 模型发一条最小请求。 */
+// 提供商详情 VM：load 回填连接配置 + 归属模型；保存/测试/获取/添加由底部动作圆驱动。
+// 格式只读（创建即定型）；连接测试用未保存草稿 + 第一个 CHAT 模型发最小请求。
 class ProviderDetailViewModel(
     private val providerRepo: ProviderRepository,
     private val modelRepo: ModelRepository,
@@ -44,11 +43,11 @@ class ProviderDetailViewModel(
     private val _uiState = MutableStateFlow(ProviderDetailUiState())
     val uiState: StateFlow<ProviderDetailUiState> = _uiState.asStateFlow()
 
-    /** 一次性回执（保存 / 连接测试）；Screen 收进 Snackbar。 */
+    // 一次性回执（保存 / 连接测试），Screen 收进 Snackbar。
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val events: SharedFlow<String> = _events.asSharedFlow()
 
-    /** 归属模型热订阅：模型编辑子页保存/删除后本页列表立即跟上（不必重进详情）。 */
+    // 归属模型热订阅：编辑子页改动后本页列表立即跟上。
     private var modelsJob: Job? = null
 
     private fun notify(text: String) {
@@ -59,7 +58,7 @@ class ProviderDetailViewModel(
         modelsJob?.cancel()
         viewModelScope.launch {
             val provider = providerRepo.getById(providerId) ?: return@launch
-            // 先挂热订阅再落初始值：fake/首帧的空表发射不会覆盖刚读出的归属列表。
+            // 先挂热订阅再落初始值，避免空表发射覆盖归属列表。
             modelsJob = viewModelScope.launch {
                 modelRepo.models.collect { all ->
                     _uiState.update { state ->
@@ -72,21 +71,18 @@ class ProviderDetailViewModel(
                 name = provider.name,
                 savedName = provider.name,
                 type = provider.type,
-                // 单份连接配置（格式定型后不再分桶）
+                // 单份连接配置
                 baseUrl = provider.baseUrl,
                 apiKey = provider.apiKey,
                 path = provider.path,
                 enabled = provider.enabled,
-                // 归属模型：按提供商主键直取（身份链 id→id，不再按名换算）
+                // 归属模型按提供商主键直取
                 models = modelRepo.getByProvider(provider.id),
             )
         }
     }
 
-    /**
-     * 「自动获取模型」：按当前表单地址/密钥拉取远端模型目录（进入模型页时自动调用一次，用最新已保存配置；失败静默）。
-     * [force] = true 跳过仓储层的模型目录缓存（进入模型页时必须真的打网络；打开获取挑选器不再调用）。
-     */
+    // 拉取远端模型目录；force = true 跳过仓储层缓存，失败静默。
     private suspend fun fetchAvailableModels(force: Boolean = false) {
         val s = _uiState.value
         val provider = Provider(
@@ -100,12 +96,12 @@ class ProviderDetailViewModel(
                 }
             }
             .onFailure {
-                // 获取失败静默：不展示报错，列表留空（重进模型页会自动重拉）
+                // 获取失败静默，列表留空
                 _uiState.update { it.copy(availableModelsLoading = false) }
             }
     }
 
-    /** 进入模型页时唯一自动获取入口；已有请求在飞时直接复用，不并发打第二次。 */
+    // 进入模型页时的自动获取入口；请求在飞时不并发重打。
     fun onRefreshModels() {
         if (_uiState.value.availableModelsLoading) return
         viewModelScope.launch {
@@ -114,11 +110,7 @@ class ProviderDetailViewModel(
         }
     }
 
-    /**
-     * 连接测试：用**未保存草稿**的地址/密钥/路径 + 该提供商**第一个 CHAT 模型**
-     * 发一条最小请求（`ping`，maxTokens=16），收到首个正文/完成即成功，按耗时回执。
-     * 目的 = 配完当场发现不通，别等进会话才炸；不落库、不改任何配置。
-     */
+    // 连接测试：用未保存草稿 + 第一个 CHAT 模型发最小请求，按耗时回执；不落库。
     fun onTestConnection() {
         val s = _uiState.value
         if (s.testing) return
@@ -172,7 +164,7 @@ class ProviderDetailViewModel(
         }
     }
 
-    // 四个单行文本框：粘贴多行/带尾换行的文本时去掉 \n \r，保持字段真正的单行（否则换行进 apiKey 会让 OkHttp 报头注入错）
+    // 单行文本框输入：粘贴时去掉换行符，保持字段单行。
     fun onNameChange(value: String) = _uiState.update { it.copy(name = value.singleLine()) }
     fun onBaseUrlChange(value: String) = _uiState.update {
         it.copy(baseUrl = value.singleLine(), baseUrlError = false)
@@ -182,7 +174,7 @@ class ProviderDetailViewModel(
         it.copy(path = value.singleLine(), pathError = false)
     }
 
-    /** 启用 ⇄ 禁用：即时落库（取库内已存实体只改 enabled，不把未保存的表单草稿一并写进去）。 */
+    // 启用切换：即时落库，只改 enabled，不写表单草稿。
     fun onToggleEnabled() {
         val s = _uiState.value
         if (s.providerId.isBlank()) return
@@ -205,8 +197,7 @@ class ProviderDetailViewModel(
     fun onAddModel(model: ModelInfo) {
         viewModelScope.launch {
             val providerId = _uiState.value.providerId
-            // id 空 = 新挂载（远端目录/表单）：仓库按 (providerId, wireId) 查重，已有则复用主键，否则铸 UUID。
-            // 仓库的种类守卫可能拒绝（如把语音模型挂到 MODEL 提供商）——收成 Snackbar，不让页面崩。
+            // id 空 = 新挂载：仓库按 (providerId, wireId) 查重复用主键；种类守卫拒绝时收成 Snackbar。
             val added = runCatching { modelRepo.upsert(model.copy(providerId = providerId)) }
                 .onFailure { notify("添加失败：${it.message ?: "模型类型与提供商不匹配"}") }
                 .isSuccess
@@ -216,15 +207,14 @@ class ProviderDetailViewModel(
         }
     }
 
-    /** 保存连接配置；providerId 空（未 load）或地址/路径为空（校验未过）则视为失败。
-     * 校验通过即回写 savedName 快照。 */
+    // 保存连接配置：未 load 或地址/路径为空则失败；通过即回写 savedName。
     fun onSave(): Boolean {
         val s = _uiState.value
         if (s.providerId.isBlank()) {
             notify("保存失败：提供商未加载")
             return false
         }
-        // 保存校验：地址与路径不得为空（编辑态允许删空，保存时拦下并标红，不落库）
+        // 保存校验：地址与路径不得为空，空则标红不落库
         val baseUrlEmpty = s.baseUrl.isBlank()
         val pathEmpty = s.path.isBlank()
         if (baseUrlEmpty || pathEmpty) {
@@ -251,5 +241,5 @@ class ProviderDetailViewModel(
     }
 }
 
-/** 单行输入去换行：粘贴带 \n / \r 的文本时只拿掉换行符，保留空格（对齐「单行」语义）。 */
+// 单行输入去换行：只拿掉 \n / \r，保留空格。
 private fun String.singleLine(): String = filterNot { it == '\n' || it == '\r' }

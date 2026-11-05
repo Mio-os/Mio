@@ -10,12 +10,8 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
-/**
- * [LinuxEnvRepository] 实现（M4 容器归工作区形态）：
- * 每工作区一个容器（`envs/<envId>/rootfs/`），状态与安装链全由 [RootfsInstaller] 按 envId 驱动。
- * 失败态一律可读文本（null = 成功）或 Broken，绝不抛业务异常——含一切意外，
- * [CancellationException] 先重抛。
- */
+// LinuxEnvRepository 实现：每工作区一个容器，状态与安装链由 RootfsInstaller 按 envId 驱动；
+// 失败态一律可读文本（null = 成功），绝不抛业务异常，取消先重抛。
 class LinuxEnvRepositoryImpl(
     private val installer: RootfsInstaller,
 ) : LinuxEnvRepository {
@@ -51,12 +47,10 @@ class LinuxEnvRepositoryImpl(
     override fun containerPath(envId: String): String = installer.rootTreePath(envId)
 }
 
-/** 异常 → 人读片段（message 优先，缺则类名）——只拼进可读错误，绝不外抛。 */
+// 异常 → 人读片段（message 优先，缺则类名），只拼进可读错误，绝不外抛
 private fun Exception.readable(): String = message ?: javaClass.simpleName
 
-/**
- * [LinuxEnvStatus] → 能力档案 rootfsStatus 人读摘要（CapabilityProbe.get() 现取消费）。
- */
+// LinuxEnvStatus → 能力档案 rootfsStatus 人读摘要（现取消费）
 internal fun linuxEnvStatusSummary(status: LinuxEnvStatus): String = when (status) {
     LinuxEnvStatus.NotInstalled -> "未安装"
     is LinuxEnvStatus.Downloading ->

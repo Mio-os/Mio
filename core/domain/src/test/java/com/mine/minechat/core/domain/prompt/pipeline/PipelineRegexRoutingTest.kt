@@ -9,11 +9,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * ST 正则调度路由锁定（[PipelineRegexRouting] + [PromptBuilder] 步骤 9 联动；
- * 语义出处 = 真实抓包 st_req.txt，PromptBuilder KDoc 偏差 5）：
- * 类型路由、深度窗口、ephemerality 四象限、系统块/WI 条目免疫、g 全替换接线。
- */
+// ST 正则调度路由锁定：类型路由、深度窗口、ephemerality 四象限、系统块/WI 免疫、g 全替换。
 class PipelineRegexRoutingTest {
 
     private fun script(
@@ -33,7 +29,7 @@ class PipelineRegexRoutingTest {
         minDepth = minDepth, maxDepth = maxDepth,
     )
 
-    /** 生产接线面同款白名单（[1,2,5]）；卡只强制 name。 */
+    // 生产接线面同款白名单；卡只强制 name。
     private val config = PipelineConfig(
         cardRequire = listOf("name"),
         regexExecute = true,
@@ -81,8 +77,7 @@ class PipelineRegexRoutingTest {
     @Test
     fun `depth window guards treat ST unset minus one as unlimited on both channels`() {
         val kind = RegexPlacement.USER_INPUT
-        // ST 编辑器「未设」存 -1（StRegexMapper 原样导入）：maxDepth=-1 = 不限深。
-        // 旧实现无守卫 → depth > -1 恒真 → 全深度误杀；依 ST 源码修正，prompt/显示两通道一致
+        // ST「未设」存 -1：视为不限深，prompt/显示两通道一致
         val unsetMax = script(find = "a", placement = listOf(kind), maxDepth = -1)
         assertTrue(PipelineRegexRouting.applies(unsetMax, kind, 999, config))
         assertTrue(PipelineRegexRouting.displayApplies(unsetMax, kind, 999))

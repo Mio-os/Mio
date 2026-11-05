@@ -7,15 +7,10 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 
-/**
- * [WebGrabFilter] 契约测试（工具第 3/4 参语义 + Markdown 排版修正）：
- * 全部为纯 Kotlin，零 Android 依赖——参数拼错必须在**发起抓取之前**就报可读错误。
- */
+// WebGrabFilter 契约测试：第 3/4 参语义 + Markdown 排版修正；参数拼错必须在抓取前报可读错误。
 class WebGrabFilterTest {
 
-    // ════════════════════════════════════════════
-    //  第 3 参：截取
-    // ════════════════════════════════════════════
+    // 第 3 参：截取
 
     @Test
     fun `省略或空白 = 全文不截取`() {
@@ -67,9 +62,7 @@ class WebGrabFilterTest {
         assertThrows<IllegalArgumentException> { WebGrabFilter.parseSlice("2000x") }
     }
 
-    // ════════════════════════════════════════════
-    //  第 4 参：脚本
-    // ════════════════════════════════════════════
+    // 第 4 参：脚本
 
     @Test
     fun `省略脚本 = 原样返回`() {
@@ -126,9 +119,7 @@ class WebGrabFilterTest {
         assertEquals("l2", WebGrabFilter.applyScript(sliced, "line:2"))
     }
 
-    // ════════════════════════════════════════════
-    //  Markdown 排版修正
-    // ════════════════════════════════════════════
+    // Markdown 排版修正
 
     @Test
     fun `折叠连续空行并去行尾空白`() {

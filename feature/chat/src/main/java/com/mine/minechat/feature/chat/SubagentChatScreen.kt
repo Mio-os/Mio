@@ -25,19 +25,14 @@ import com.mine.minechat.feature.chat.composer.TodoViewModel
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
-/**
- * 子代理入口：**直接复用主聊天页 [ChatScreen]**，不再有第二套页面实现。
- *
- * 与主会话的差异只有入口与 session 上下文：这里为子代理会话建一份页面作用域的选中态与宿主，
- * 页面本身（顶栏/标题/输入栏/模型入口/抽屉/重生成/分页/换肤）全部走 ChatScreen 同一套。
- */
+// 子代理入口：直接复用主聊天页 ChatScreen，只为子代理会话建页面作用域的选中态与宿主
 @Composable
 fun SubagentChatScreen(
     subagentId: String,
     onBack: () -> Unit,
     onHomeClick: () -> Unit = {},
     onTavernBindingClick: (String) -> Unit = {},
-    /** 工具页内容（配置弹窗内左滑进；app 薄壳注入，见 [ChatScreen] 同参）。 */
+    // 工具页内容（配置弹窗内左滑进；app 薄壳注入）
     sessionToolsContent: @Composable (Int, SessionConfig?) -> Unit = { _, _ -> },
     sessionMemoryPage: @Composable (onBack: () -> Unit, onOpenFile: (String, String, MemoryCategory) -> Unit) -> Unit = { _, _ -> },
     sessionMemoryEditPage: @Composable (String, MemoryCategory, String, () -> Unit) -> Unit = { _, _, _, _ -> },
@@ -63,7 +58,7 @@ fun SubagentChatScreen(
         return
     }
 
-    // 页面作用域选中态：固定在本子代理会话；模型/助手只在本页内存变化，不落全局。
+    // 页面作用域选中态：固定在本子代理会话，模型/助手只在本页内存变化不落全局
     val scopedSelection = remember(current.id, current.assistantId, current.modelId) {
         ChatSelection(
             store = ScopedSelectionStore(
@@ -98,7 +93,7 @@ fun SubagentChatScreen(
         sessionMemoryPage = sessionMemoryPage,
         sessionMemoryEditPage = sessionMemoryEditPage,
         onOpenSubagent = onOpenSubagent,
-        // 抽屉/新建不切本页 scoped selection，而是回全局入口并退出子代理页
+        // 抽屉/新建不切本页 scoped selection，回全局入口并退出子代理页
         onSessionSelect = { id ->
             scope.launch {
                 sessions.getById(id)?.let { globalSelection.selectSessionInAssistant(it.assistantId, it.id) }

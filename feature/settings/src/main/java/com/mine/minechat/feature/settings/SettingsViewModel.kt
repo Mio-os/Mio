@@ -103,7 +103,7 @@ class SettingsViewModel(
         }
     }
 
-    /** 滚动回弹开关：只写仓库（真值经 effectSettings 流回流，与其它动效开关同款）。 */
+    // 滚动回弹开关：只写仓库，真值经 effectSettings 流回流
     fun onScrollBounceToggle(enabled: Boolean) {
         viewModelScope.launch {
             settingsRepository.setScrollBounce(enabled)
@@ -204,7 +204,7 @@ class SettingsViewModel(
         viewModelScope.launch { settingsRepository.setHttpBody(enabled) }
     }
 
-    /** 新建或编辑自定义主题：同 id 视为编辑（替换），否则追加；保存后自动选中该主题。 */
+    // 新建或编辑自定义主题（同 id 替换），保存后自动选中
     fun onSaveCustomTheme(theme: CustomTheme) {
         viewModelScope.launch {
             val current = settingsRepository.themeSettings.first()
@@ -219,7 +219,7 @@ class SettingsViewModel(
         }
     }
 
-    /** 删除自定义主题；若删除的是当前选中项，回退到默认品牌蓝。 */
+    // 删除自定义主题；删的是当前选中项则回退默认主题
     fun onDeleteCustomTheme(theme: CustomTheme) {
         viewModelScope.launch {
             val current = settingsRepository.themeSettings.first()
@@ -230,7 +230,7 @@ class SettingsViewModel(
         }
     }
 
-    /** 新建或编辑自定义字体组：同 id 视为编辑（替换），否则追加；保存后自动选中该字体组。 */
+    // 新建或编辑自定义字体组（同 id 替换），保存后自动选中
     fun onSaveCustomFontGroup(group: CustomFontGroup) {
         viewModelScope.launch {
             val current = settingsRepository.fontSettings.first()
@@ -245,7 +245,7 @@ class SettingsViewModel(
         }
     }
 
-    /** 删除自定义字体组；若删除的是当前选中项，回退到默认字体组。 */
+    // 删除自定义字体组；删的是当前选中项则回退默认字体组
     fun onDeleteCustomFontGroup(group: CustomFontGroup) {
         viewModelScope.launch {
             val current = settingsRepository.fontSettings.first()

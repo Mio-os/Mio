@@ -16,15 +16,11 @@ import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.feature.chat.R
 import java.util.Locale
 
-// 配置区私有尺寸（集中声明，design/claude/ui-rules.md §3.7）
-private val configTileGap = 10.dp   // 并排两块之间 / 两行之间
+// 配置区私有尺寸：集中声明
+private val configTileGap = 10.dp
 
-/**
- * 配置区展示层（纯渲染，无状态）：思考/参数并排 + 工具/记忆并排 + 子代理/绑定并排 + 压缩整宽，
- * 同构 [ConfigTile]。**会话级值**由调用方从会话 config 生效快照取好传入；
- * 「思考」例外：值来自当前模型（模型页「思考字段」同源），单击弹档位窗。
- * 本文件 = tile 本体；ConfigSection 只留弹窗宿主。
- */
+// 配置区展示层（纯渲染无状态）：思考/参数、工具/记忆、子代理/绑定并排 + 压缩/执行模式整宽，同构 ConfigTile。
+// 会话级值由调用方从会话 config 生效快照取好传入；「思考」例外，值来自当前模型，单击弹档位窗。
 @Composable
 internal fun ConfigTiles(
     thinking: ThinkingConfig,
@@ -99,8 +95,7 @@ internal fun ConfigTiles(
             ConfigTile(
                 icon = AppIcons.Assistant_TavernBinding,
                 title = stringResource(R.string.chat_config_binding),
-                // 值 = 模式优先（#47 快照）：SIMPLE 显「绑定不生效」；PRESET 显绑定来源（已绑定 / 内置默认）。
-                // 全名与三件套细节在注入模式 sheet / 助手绑定页，tile 只保短值。
+                // 绑定值 = 模式优先：SIMPLE 显「绑定不生效」，PRESET 显绑定来源短值；细节在注入 sheet/绑定页。
                 value = bindingModeValue(config),
                 onClick = onBindingClick,
                 modifier = Modifier.weight(1f),
@@ -126,10 +121,7 @@ internal fun ConfigTiles(
     }
 }
 
-/**
- * 执行模式 tile 值（#65 M0）：只保短值——FREE =「自由模式」/ FLOW =「流程模式」；
- * 图名与死引用详情在执行模式详情页（同绑定 tile 先例：tile 不加载候选列表，拿不到名字）。
- */
+// 执行模式 tile 值：只保短值（自由/流程），图名与详情在执行模式详情页。
 @Composable
 private fun runModeValue(config: SessionConfig?): String {
     val mode = config?.runMode ?: com.mine.minechat.core.model.RunMode.DEFAULT
@@ -139,11 +131,7 @@ private fun runModeValue(config: SessionConfig?): String {
     )
 }
 
-/**
- * 绑定 tile 值 = 注入模式优先（路线唯一权威 → st-boundary.md §1 第 5 条；#47 快照）：
- *  - SIMPLE ⇒「普通提示 · 绑定不生效」（绑定可保存但不消费，D5）；
- *  - PRESET ⇒ 载荷来源短值：「预设 · 已绑定」/「预设 · 内置默认」（具体名在 sheet/绑定页）。
- */
+// 绑定 tile 值 = 注入模式优先：SIMPLE 显「绑定不生效」；PRESET 显「已绑定 / 内置默认」短值。
 @Composable
 private fun bindingModeValue(config: SessionConfig?): String {
     val mode = config?.promptMode ?: PromptMode.DEFAULT
@@ -155,7 +143,7 @@ private fun bindingModeValue(config: SessionConfig?): String {
     }
 }
 
-/** 采样摘要：`温度 0.70 · Top-p 关闭`（null = 关闭 = 该键不进请求体；两位小数固定 Locale.US）。 */
+// 采样摘要：`温度 0.70 · Top-p 关闭`（null = 关闭 = 该键不进请求体；两位小数固定 Locale.US）。
 @Composable
 private fun samplingSummary(temperature: Float?, topP: Float?): String {
     val off = stringResource(R.string.chat_config_sampling_off)
@@ -164,17 +152,12 @@ private fun samplingSummary(temperature: Float?, topP: Float?): String {
     return stringResource(R.string.chat_config_sampling_value, tempText, topPText)
 }
 
-/** 工具摘要（#67：值 = 常驻本地组数——勾 = 进上下文，不勾 = 沉池子靠 search_tools 揭示；MCP 不计数）。 */
+// 工具摘要：值 = 常驻本地工具组数（勾选才进上下文），MCP 不计数。
 private fun toolsSummary(config: SessionConfig?, countFormat: String, none: String): String {
     val count = config?.localTools?.size ?: 0
     return if (count > 0) String.format(countFormat, count) else none
 }
 
-/**
- * 自动压缩摘要：触发档关着（`0`）⇒「自动压缩已关闭」，否则「触发 75% · 保留 30%」。
- *
- * ⚠ **本块不显示 token 换算**（与助手页不同）：配置栏不加载模型列表 ⇒ 拿不到分母（方案 §3.4），
- * 分母缺失（聊天模型行不存在）的情形由「立即压缩」被拦时的提示兜（§3.6）；这里只显两个百分比。
- */
+// 自动压缩摘要：触发档为 0 显「已关闭」，否则显「触发 x% · 保留 y%」；不显示 token 换算（配置栏拿不到分母）。
 private fun compressSummary(triggerPercent: Int, keepPercent: Int, off: String, format: String): String =
     if (triggerPercent <= 0) off else String.format(format, triggerPercent, keepPercent)

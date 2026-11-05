@@ -14,23 +14,15 @@ import com.mine.minechat.core.tools.local.MOEGIRL_TOOL_ID
 import com.mine.minechat.core.tools.local.webgrab.WEBGRAB_TOOL_ID
 import com.mine.minechat.feature.tools.R
 
-/**
- * 「搜索」分区：**工具搜索（内置揭示通道，恒驻说明行）** + 萌娘百科 / Hanime1 / 网页抓取三开关。
- *
- * 勾选 = 把组 id 写进 `config.localTools`（[SessionConfig] 参数化：助手页喂出厂合成、
- * 会话页喂本会话快照，与 AgentToolsSection 同款）。三组均无软引用绑定行——
- * 它们不依赖任何「绑定对象」，勾上即可用。
- *
- * #67：`search_tools` 是揭示通道本身（第 7 件必要工具）——**恒驻进每次请求**、不设开关
- * （关掉它整套按需暴露就失效）；分区顶部以恒亮说明行展示它在场。
- */
+// 「搜索」分区：工具搜索恒驻说明行 + 萌娘百科 / Hanime1 / 网页抓取三开关（勾选 = 组 id 写进 config.localTools）。
+// search_tools 是揭示通道本身，恒驻进每次请求、不设开关；三组无绑定行，勾上即可用。
 @Composable
 internal fun SearchToolsSection(
     config: SessionConfig?,
     onToggleTool: (String, Boolean) -> Unit,
 ) {
     val c = config ?: return
-    // CardGroup 的 content lambda 不是 @Composable 上下文 ⇒ 文案必须先在此处解析好再传进去
+    // CardGroup 的 content lambda 不是 @Composable 上下文 ⇒ 文案先在此处解析好再传进去
     val search = stringResource(R.string.tools_local_group_search)
     val searchDesc = stringResource(R.string.tools_local_group_search_builtin)
     val moegirl = stringResource(R.string.tools_local_group_moegirl)
@@ -53,7 +45,7 @@ internal fun SearchToolsSection(
     }
 }
 
-/** 一行开关（三组同构：名称 + 副标题 + 勾选态）。文案由调用方解析后传入（见上）。 */
+// 一行开关（名称 + 副标题 + 勾选态），文案由调用方解析后传入。
 private fun CardGroupScope.toggleRow(
     groupId: String,
     name: String,

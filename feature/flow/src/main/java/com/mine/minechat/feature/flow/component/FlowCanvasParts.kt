@@ -27,7 +27,7 @@ import com.mine.minechat.core.model.FlowNode
 import com.mine.minechat.feature.flow.FlowStartPos
 import com.mine.minechat.feature.flow.R
 
-/** 画布节点卡与起终点卡尺寸（画布 dp 空间，定尺寸便于连接落点判定与端口锚定）。 */
+// 画布节点卡与起终点卡尺寸（画布 dp 空间）。
 internal val FlowNodeW = 148.dp
 internal val FlowNodeH = 64.dp
 internal val FlowStartW = 120.dp
@@ -35,37 +35,28 @@ internal val FlowStartH = 44.dp
 internal val FlowEndW = 120.dp
 internal val FlowEndH = 44.dp
 
-/** 端口命中热区半径（canvas dp）——比 14dp 的视觉点大，手指容错。 */
+// 端口命中热区半径（canvas dp），比视觉点大做手指容错。
 internal const val PortHitRadius = 20f
 
-/** 节点包围盒（canvas dp 单位）——连线拖放落点判定用。 */
+// 节点包围盒（canvas dp），连线拖放落点判定用。
 internal fun nodeBounds(node: FlowNode): Rect =
     Rect(node.x, node.y, node.x + FlowNodeW.value, node.y + FlowNodeH.value)
 
-/**
- * 「用户输入」卡位置（canvas dp）：存 payload（[FlowGraph.startX]/[FlowGraph.startY]），
- * 系统永不自动改——只有用户拖它才变。未定过 = 兜底坐标。
- */
+// 「用户输入」卡位置：存 payload，未定过用兜底坐标。
 internal fun flowStartPos(graph: FlowGraph): Pair<Float, Float> {
     val x = graph.startX
     val y = graph.startY
     return if (x != null && y != null) x to y else FlowStartPos
 }
 
-/**
- * 「最终输出」卡位置（canvas dp）：存 payload（[FlowGraph.endX]/[FlowGraph.endY]），
- * 首次按内容底部定一次，之后系统永不自动改——只有用户拖它才变。未定过 = 兜底坐标。
- */
+// 「最终输出」卡位置：存 payload，未定过用兜底坐标。
 internal fun flowEndPos(graph: FlowGraph): Pair<Float, Float> {
     val x = graph.endX
     val y = graph.endY
     return if (x != null && y != null) x to y else FlowStartPos.first to (FlowStartPos.second + 320f)
 }
 
-/**
- * 节点卡：名称 + 策略副题 + **顶入点 / 底出点**（2026-11-03 用户裁定端口语义）：
- * 顶点只接收（不可拖出），底点只拖出（拖不到它上面落线）。出点手势由画布层注入 [portModifier]。
- */
+// 节点卡：名称 + 策略副题 + 顶入点 / 底出点；出点手势由画布层注入 portModifier。
 @Composable
 internal fun FlowNodeCard(
     node: FlowNode,
@@ -103,7 +94,7 @@ internal fun FlowNodeCard(
     }
 }
 
-/** 起点卡（START 伪节点：用户输入；只有底出点，不可删不可配）。 */
+// 起点卡（START 伪节点：用户输入，只有底出点，不可删不可配）。
 @Composable
 internal fun FlowStartCard(portModifier: Modifier, label: String, modifier: Modifier = Modifier) {
     Box(modifier = modifier.size(FlowStartW, FlowStartH)) {
@@ -126,7 +117,7 @@ internal fun FlowStartCard(portModifier: Modifier, label: String, modifier: Modi
     }
 }
 
-/** 终点卡（终局伪节点：最终输出；只有顶入点，连到它的节点产出即最终答案）。配色区别于起点卡。 */
+// 终点卡（终局伪节点：最终输出，只有顶入点；连到它的节点产出即最终答案）。
 @Composable
 internal fun FlowEndCard(label: String, modifier: Modifier = Modifier) {
     Box(modifier = modifier.size(FlowEndW, FlowEndH)) {
@@ -149,7 +140,7 @@ internal fun FlowEndCard(label: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** 连接端口：[filled] = 出点（实心，可拖线）；空心 = 入点（接收落线）。 */
+// 连接端口：实心 = 出点（可拖线），空心 = 入点（接收落线）。
 @Composable
 private fun PortDot(modifier: Modifier, filled: Boolean) {
     val fill = if (filled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
@@ -161,7 +152,7 @@ private fun PortDot(modifier: Modifier, filled: Boolean) {
     )
 }
 
-/** 边标签胶囊（点击编辑边）：显示路由标签，无条件边显示「编辑」。 */
+// 边标签胶囊：点击编辑边；无条件边显示「编辑」。
 @Composable
 internal fun FlowEdgeChip(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
@@ -180,10 +171,10 @@ internal fun FlowEdgeChip(text: String, onClick: () -> Unit, modifier: Modifier 
     }
 }
 
-/** 图例行数据（画布空态提示用，图标可空）。 */
+// 图例行数据（画布空态提示用，图标可空）。
 internal data class FlowLegend(val icon: ImageVector?, val text: String)
 
-/** 节点卡副题（D13 后无节点类型——副题 = 历史策略；自定义输入再补一行标记）。 */
+// 节点卡副题：历史策略；自定义输入再补一行标记。
 @Composable
 internal fun nodeSubtitle(node: FlowNode): String = buildString {
     append(

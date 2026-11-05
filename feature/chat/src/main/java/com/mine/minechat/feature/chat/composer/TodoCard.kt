@@ -38,13 +38,8 @@ import com.mine.minechat.core.model.TodoStatus
 import com.mine.minechat.feature.chat.R
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * 任务清单进度卡（T2，聊天页输入条上方；清单非空才出现）：
- * 收起 = 一行「任务清单 · 进行中条目 · 完成数/总数」（点行展开），展开 = 全条目列表。
- * **高度动画纪律（ui-rules §3.9）**：高度变化过动画且动画住在圆角 Surface 内侧——
- * 容器 animateContentSize（展开/收起原地长出/缓收），外层出现/消失走 expand/shrink 挤出，
- * 不遮挡、不幕布；行高恒定（单行 2 行封顶），每帧增量小。
- */
+// 任务清单进度卡（输入条上方，清单非空才出现）：收起 = 一行标题 + 进行中条目 + 完成数/总数，展开 = 全条目列表。
+// 高度变化过动画且动画住在圆角 Surface 内侧：容器 animateContentSize，外层出现/消失走 expand/shrink。
 @Composable
 internal fun TodoCard(viewModel: TodoViewModel = koinViewModel()) {
     val items by viewModel.items.collectAsStateWithLifecycle()

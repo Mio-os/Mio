@@ -3,10 +3,7 @@ package com.mine.minechat.feature.chat.message.parts.richtext
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-/**
- * 流式半标签防闪烁单测（[holdTrailingHalfTag]，方案④）：
- * 尾部标签形碎片截断 / 完整标签不动 / 合法尾文本（裸 <、数学比较、中文）不误伤。
- */
+// holdTrailingHalfTag 的单测：尾部半截标签截断、完整标签不动、合法尾文本（裸 <、数学比较、中文）不误伤。
 class StreamingHalfTagTest {
 
     @Test

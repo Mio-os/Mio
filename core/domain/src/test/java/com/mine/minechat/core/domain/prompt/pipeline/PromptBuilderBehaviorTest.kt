@@ -17,16 +17,8 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 阶段 F 行为测试：锁定 [PromptBuilder] KDoc 的文档化偏差与 [ChatInputMapper] 接线面
- * （golden 之外的边界语义，逐条对应权威 assembler.py 的忠实点）：
- *  1. 卡校验单源（坏项=裸字段名，前缀逐字一致）与 cardRequire 容忍度；
- *  2. 无「历史 early 正则」——世界书激活扫描看的是正则前原文（方案 §4.2 步骤 5 不实现）；
- *  3. cardOverride 的 Python truthy 语义（'' 忽略、' ' 生效）；
- *  4. historyWrap 空模板 = 恒等；dropEmpty=false 保留空消息；
- *  5. 扩展提示词按 EXT_KEYS 序注入、未知键忽略；
- *  6. Mapper：图片挂最后一条 user（无则补挂）、角色/文本块映射、输入拆分。
- */
+// PromptBuilder 行为测试：卡校验、激活扫描看原文、cardOverride truthy、wrap/dropEmpty、
+// 扩展提示词注入与 ChatInputMapper 接线面的边界语义。
 class PromptBuilderBehaviorTest {
 
     // ── 构造助手 ──
@@ -37,7 +29,7 @@ class PromptBuilderBehaviorTest {
         description: String = "",
     ) = PipelineCard(name = name, firstMes = firstMes, description = description)
 
-    /** 全 marker 槽位预设（chatHistory 由展开器特判，其余槽位动态取内容）。 */
+    // 全 marker 槽位预设（chatHistory 由展开器特判，其余槽位动态取内容）。
     private fun slotPreset(vararg identifiers: String) = TavernPreset(
         id = "p", name = "p",
         entries = identifiers.mapIndexed { i, id ->
@@ -72,8 +64,7 @@ class PromptBuilderBehaviorTest {
 
     @Test
     fun `activation scans pre-regex history text`() {
-        // 脚本把扫描关键词 咖啡→茶（placement=[1]，WI 通道不执行它）；
-        // 若存在「历史 early 正则」，键条目将因扫描文本变『来杯茶』而不激活。
+        // 脚本把扫描关键词 咖啡→茶；若存在「历史 early 正则」，条目将因扫描文本变『来杯茶』而不激活。
         val scripts = listOf(RegexScript(
             id = "r", name = "r", findRegex = "咖啡", replaceString = "茶",
             placement = listOf(RegexPlacement.USER_INPUT)))
@@ -249,11 +240,7 @@ class PromptBuilderBehaviorTest {
             ChatInputMapper.historyOf(history))
     }
 
-    /**
-     * 压缩摘要行（`role = Assistant` + 唯一 `Summary` part）必须**作为一条 assistant 历史行进 prompt**：
-     * 它是模型这一轮的上下文主干（阶段 4 起 `ChatPromptAssembler` 只送 `ChainWindow.promptWindow` 那一段），
-     * 若这里返回 null，摘要行会静默变空串 —— 模型看到的历史直接断掉，且不报错。
-     */
+    // 压缩摘要行必须作为一条 assistant 历史行进 prompt，否则历史会静默断掉且不报错。
     @Test
     fun `historyOf keeps summary text as assistant row`() {
         val history = listOf(

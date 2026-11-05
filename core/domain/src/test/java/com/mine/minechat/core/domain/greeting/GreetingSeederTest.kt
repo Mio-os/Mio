@@ -28,18 +28,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/**
- * [GreetingSeeder] 懒播种域规则契约：
- *  - 候选裁决：主开场白空 → **整组不播**（备用非空也不播）；无候选不取档案（零 DataStore 读）；
- *  - 宏解析：{{user}} ← 档案名；逐条独立（条内 setvar 不跨条污染）；
- *  - 落库守卫（铁律「只影响新建会话」）：旧会话拒播不触发 seedGreeting；守卫**先于**错配重解析；
- *  - 错配：待发态是别的助手的 → 按目标助手现场重解析落库；重解析后无开场白 → 拒播；
- *  - 正常播种：返回当前选中版本行 id；selectedIndex 落库前钳界。
- * fake 两接口只做最小实现（未触达成员 TODO() 触达即抛）。
- */
+// GreetingSeeder 懒播种域规则测试：候选裁决、宏解析、落库守卫、错配重解析、正常播种落库。
+// fake 两接口只做最小实现（未触达成员 TODO() 触达即抛）。
 class GreetingSeederTest {
 
-    /** 只实现 userProfile（冷流计数取次）；其余成员本测试不触达。 */
+    // 只实现 userProfile（冷流计数取次）；其余成员本测试不触达。
     private class FakeSettingsRepo(private val profile: UserProfile) : SettingsRepository {
         var profileFetches = 0
         override val userProfile: Flow<UserProfile> = flow { profileFetches++; emit(profile) }
@@ -88,7 +81,7 @@ class GreetingSeederTest {
         override suspend fun setCrashAutoLogEnabled(enabled: Boolean): Unit = TODO()
     }
 
-    /** 只实现 hasAnyMessage / seedGreeting（记录调用）；其余成员本测试不触达。 */
+    // 只实现 hasAnyMessage / seedGreeting（记录调用）；其余成员本测试不触达。
     private class FakeMessageRepo(var hasAny: Boolean = false) : MessageRepository {
         data class SeedCall(val sessionId: String, val groupId: String, val texts: List<String>, val selectedIndex: Int)
         var hasAnyCalls = 0

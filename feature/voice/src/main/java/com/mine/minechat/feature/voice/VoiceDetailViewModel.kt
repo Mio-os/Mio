@@ -10,22 +10,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-/**
- * 单条语音配置的**详情/配置页** VM。
- *
- * ## 编辑即落库，没有「保存」按钮
- *
- * 与提供商详情不同：那边是一次性保存（因为要跑连接测试、且有草稿/已存两态）。
- * 语音这里字段少、彼此独立，且用户常「进来填一个字段就走」——
- * 每改一次就落库最省心，也不会出现「填完忘了保存」。
- *
- * [savedName] 仍单独记：顶栏标题用它而非 [draft]，避免打字时标题每键都变（观感抖）。
- *
- * ## 找不到怎么办
- *
- * 传入的 id 不存在（已删 / 坏 id）⇒ [VoiceDetailUiState.notFound] = true，页面显示可读提示，
- * **不自动新建**（静默造一条空配置比报错更糟）。
- */
+// 单条语音配置详情页 VM：编辑即落库（无保存按钮），id 不存在时置 notFound 而不自动新建。
 class VoiceDetailViewModel(
     private val repo: VoiceProfilesRepository,
 ) : ViewModel() {
@@ -35,7 +20,7 @@ class VoiceDetailViewModel(
 
     private var loadedId: String = ""
 
-    /** 载入指定配置（重复调同 id 幂等；换 id 重新载入）。 */
+    // 载入指定配置（同 id 幂等）。
     fun load(profileId: String) {
         if (profileId == loadedId) return
         loadedId = profileId
@@ -45,8 +30,7 @@ class VoiceDetailViewModel(
                 _uiState.value = VoiceDetailUiState(loaded = true, notFound = true)
                 return@launch
             }
-            // 老数据（服务地址 / 路径留空）在这里一次性补成协议默认值：
-            // 配置页只有一个「服务地址」输入框，空值会让人以为没配（自动填充口径，2026-10-31）
+            // 老数据地址/路径留空的，一次性补成协议默认值
             val filled = found.copy(
                 baseUrl = found.baseUrl.ifBlank { found.protocol.defaultBaseUrl(found.kind) },
                 path = found.path.ifBlank { found.protocol.defaultPath(found.kind) },
@@ -58,7 +42,7 @@ class VoiceDetailViewModel(
         }
     }
 
-    // ---- 字段写入（每个只动自己那一键，落库走整体回写）----
+    // ---- 字段写入 ----
 
     fun onNameChange(name: String) = edit { it.copy(name = name) }
 
@@ -74,11 +58,7 @@ class VoiceDetailViewModel(
 
     fun onFormatSelect(format: String) = edit { it.copy(format = format) }
 
-    /**
-     * 分段上限：夹取在 [VoiceProfile.MIN_CHARS_PER_SEGMENT]..[MAX_CHARS_PER_SEGMENT]。
-     *
-     * 在写入点夹而不是信任调用方：这个值直接进分段器，0 会让它直接抛。
-     */
+    // 分段上限：写入点夹取在 MIN..MAX，避免 0 进分段器。
     fun onMaxCharsChange(raw: Int) = edit {
         it.copy(
             maxCharsPerSegment = raw.coerceIn(
@@ -88,7 +68,7 @@ class VoiceDetailViewModel(
         )
     }
 
-    /** 改一份草稿并立即落库（整体回写：取全表 → 换掉自己 → 存）。 */
+    // 改一份草稿并立即落库（取全表 → 换掉自己 → 存）。
     private fun edit(transform: (VoiceProfile) -> VoiceProfile) {
         val current = _uiState.value.draft
         if (current.id.isBlank()) return
@@ -97,7 +77,7 @@ class VoiceDetailViewModel(
         viewModelScope.launch {
             val all = repo.profiles.first()
             repo.save(all.map { if (it.id == next.id) next else it })
-            // 名称已落库才更新顶栏标题（打字过程中标题不跟）
+            // 名称落库后才更新顶栏标题
             _uiState.value = _uiState.value.copy(savedName = next.name)
         }
     }

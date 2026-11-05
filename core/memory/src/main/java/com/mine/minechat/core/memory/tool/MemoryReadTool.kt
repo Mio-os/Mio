@@ -25,11 +25,8 @@ import java.time.ZoneId
 
 private const val MAX_READ_NAMES = 20
 
-/**
- * `memory_read`（R1 零隐式注入：记忆只经显式工具通道，永不进 prompt 管线）。
- * 缺省读 = 三域清单（会话 + 角色 + 全局，每域按栏分组）；带 names = 按级+栏定位读文件全文（附 version）。
- * 全失败态可读文本绝不抛（knowledge/workenv 纪律）。
- */
+// memory_read（零隐式注入：记忆只经显式工具通道）。缺省读三域清单；带 names 读文件全文（附 version）；
+// 全失败态可读文本绝不抛。
 class MemoryReadTool internal constructor(
     private val resolver: MemoryContextResolver,
     private val memoryRepo: MemoryRepository,
@@ -88,7 +85,7 @@ class MemoryReadTool internal constructor(
         if (names == null) defaultRead() else readNames(names, arguments.argString("scope"), arguments.argString("category"))
     }
 
-    /** 缺省读：三域清单（每域按栏分组，3 级 × 2 栏模型）。 */
+    // 缺省读：三域清单（每域按栏分组）。
     private suspend fun defaultRead(): ToolResultContent {
         val builder = StringBuilder()
         val session = resolver.sessionId()

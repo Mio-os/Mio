@@ -27,11 +27,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * [UserProfileViewModel] 契约单测（纯 JVM，仓库 fake）：
- * 快照预填首帧（转场共享元素目标端不闪兜底首字母）/ loaded 两态分流（已装载后回流只刷头像
- * 不冲草稿）/ 草稿脏冲刷（空名回退默认「Mine」）。
- */
+// UserProfileViewModel 契约单测（纯 JVM，仓库 fake）：快照预填首帧 / loaded 两态分流 / 草稿脏冲刷。
 @OptIn(ExperimentalCoroutinesApi::class)
 class UserProfileViewModelTest {
 
@@ -45,7 +41,7 @@ class UserProfileViewModelTest {
         Dispatchers.resetMain()
     }
 
-    /** 只实现档案快照/流与三个档案 setter；流用冷 SharedFlow（无发射 = DataStore 首读未达，可测 loaded=false 首帧窗口）。 */
+    // 只实现档案快照/流与三个档案 setter；流用冷 SharedFlow（无发射 = 可测 loaded=false 首帧窗口）
     private class FakeSettingsRepository(private val snapshot: UserProfile) : SettingsRepository {
         val emissions = MutableSharedFlow<UserProfile>()
         val nameCalls = mutableListOf<String>()

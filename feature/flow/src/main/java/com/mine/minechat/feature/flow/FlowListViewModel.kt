@@ -12,17 +12,14 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/** 新建/删除弹窗的临时状态（不进列表流）。 */
+// 新建/删除弹窗的临时状态（不进列表流）。
 private data class DialogState(
     val showCreate: Boolean = false,
     val createName: String = "",
     val deleteTarget: FlowGraph? = null,
 )
 
-/**
- * 流程图列表页 ViewModel（#65 M0）：仓库流 → uiState；事件 → onXxx。
- * 新建 = 空图落库（id = 纯 UUID v4），编辑在详情页；删除 = 死引用由消费方读侧过滤。
- */
+// 流程图列表页 ViewModel：仓库流映射 uiState，暴露新建/删除事件。
 class FlowListViewModel(
     private val flowRepo: FlowRepository,
 ) : ViewModel() {

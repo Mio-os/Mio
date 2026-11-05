@@ -23,11 +23,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.util.UUID
 
-/**
- * [ModelEditViewModel] 契约单测（纯 JVM，ModelRepository fake）：
- * 新增空草稿 / 编辑回填 / 模型不存在哨兵 / 类型始终可改 / 空字段不落库 / 新增与编辑保存 / 脏判定 /
- * 新增时 ID→显示名镜像与人工改名脱钩 / 编辑态 ID 结构只读。
- */
+// ModelEditViewModel 契约单测（纯 JVM，仓库 fake）：草稿回填 / 保存 / 脏判定 / ID 镜像。
 @OptIn(ExperimentalCoroutinesApi::class)
 class ModelEditViewModelTest {
 

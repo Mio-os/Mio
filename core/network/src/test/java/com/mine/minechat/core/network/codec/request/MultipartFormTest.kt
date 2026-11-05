@@ -8,15 +8,10 @@ import org.junit.jupiter.api.Test
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/**
- * multipart 请求体构造单测（[MultipartForm]）。
- *
- * 这是 `codec/request` 的第一个真实消费方（ASR 音频上传）。测的重点不是「能拼出字符串」，
- * 而是几条**会让服务端 400 或静默出错**的约束。
- */
+// MultipartForm 单测：钉「会让服务端 400 或静默出错」的约束（空值分片、MIME 推断、二进制透传）
 class MultipartFormTest {
 
-    /** 把请求体序列化成文本，便于断言分片内容（测试专用）。 */
+    // 把请求体序列化成文本，便于断言分片内容（测试专用）
     private fun bodyText(parts: List<MultipartForm.Part>): String {
         val buffer = Buffer()
         MultipartForm.build(parts).writeTo(buffer)

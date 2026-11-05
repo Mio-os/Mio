@@ -12,10 +12,7 @@ import com.mine.minechat.core.model.WorkEnvFileText
 import com.mine.minechat.core.model.WorkEnvStats
 import kotlinx.coroutines.flow.MutableStateFlow
 
-/**
- * 详情/绑定册共用的仓库 fakes（M3 拆出守 300 硬门）：记账字段全开供断言，
- * 语义对齐真仓库契约——落库回流、失败态 = 可读文本/空值绝不抛。
- */
+// 详情/绑定册共用的仓库 fakes：记账字段全开供断言，语义对齐真仓库契约。
 
 internal class FakeWorkEnvRepository : WorkEnvRepository {
     override val workEnvs = MutableStateFlow<List<WorkEnv>>(emptyList())
@@ -35,19 +32,19 @@ internal class FakeWorkEnvRepository : WorkEnvRepository {
     }
 }
 
-/** LinuxEnv 仓库 fake（M4 容器归工作区）：状态流可推、装卸调用全记账（VM 只消费流，不问状态机）。 */
+// LinuxEnv 仓库 fake：状态流可推、装卸调用全记账。
 internal class FakeLinuxEnvRepository : LinuxEnvRepository {
     val statusFlow = MutableStateFlow<Map<String, LinuxEnvStatus>>(emptyMap())
     override val status = statusFlow
     override val defaultContainerUrl = "https://example.invalid/alpine.tar.gz"
     val installCalls = mutableListOf<String>()
     val reinstallCalls = mutableListOf<String>()
-    /** 重装时携带的链接。 */
+    // 重装时携带的链接。
     val reinstallUrls = mutableListOf<String>()
     val uninstallCalls = mutableListOf<String>()
-    /** 后台受理：记账，不阻塞（与真仓库同语义——立即回，安装另跑）。 */
+    // 后台受理记账：立即回，安装另跑。
     val startInstallCalls = mutableListOf<String>()
-    /** 受理时携带的自定义链接（空串 = 内置官方镜像）。 */
+    // 受理时携带的自定义链接（空串 = 内置官方镜像）。
     val startInstallUrls = mutableListOf<String>()
     var startInstallAccepts: Boolean = true
     var installError: String? = null
@@ -75,7 +72,7 @@ internal class FakeLinuxEnvRepository : LinuxEnvRepository {
         return null
     }
     override suspend fun imageInfo(envId: String): RootfsImageInfo? = TODO()
-    /** 「配置」页两现取口：状态默认未装；路径可注入供断言。 */
+    // 「配置」页两现取口：状态默认未装；路径可注入供断言。
     var containerPathResult: String = ""
     override fun statusOf(envId: String): LinuxEnvStatus =
         statusFlow.value[envId] ?: LinuxEnvStatus.NotInstalled

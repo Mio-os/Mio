@@ -34,10 +34,10 @@ import com.mine.minechat.core.model.PresetEntry
 import com.mine.minechat.feature.preset.R
 import kotlinx.coroutines.launch
 
-// 拖拽中的卡片缩放比（对齐世界书条目拖拽反馈）
+// 拖拽中的卡片缩放比
 private val DraggingScale = 0.95f
 
-/** 仍显示启停开关的 marker 标识符白名单：这些槽位内容实际参与拼装。 */
+// 仍显示启停开关的 marker 标识符白名单：这些槽位内容实际参与拼装
 private val ForceToggleIdentifiers = setOf(
     "charDescription",
     "charPersonality",
@@ -49,7 +49,7 @@ private val ForceToggleIdentifiers = setOf(
     "chatHistory",
 )
 
-/** 类别标签文案（五类判定顺序：注入位置 → 标记 → 全局/重要提示词 → 预设提示词）。 */
+// 类别标签文案（判定顺序：注入位置 → 标记 → 全局/重要提示词 → 预设提示词）
 @StringRes
 internal fun categoryLabelRes(entry: PresetEntry): Int = when {
     entry.injectionPosition == 1 -> R.string.preset_category_injection
@@ -59,14 +59,11 @@ internal fun categoryLabelRes(entry: PresetEntry): Int = when {
     else -> R.string.preset_category_preset_prompt
 }
 
-/** 挂载卡是否显示启停开关：非 marker 恒显；marker 仅白名单。 */
+// 挂载卡是否显示启停开关：非 marker 恒显；marker 仅白名单
 private fun showEntryToggle(entry: PresetEntry): Boolean =
     !entry.marker || entry.identifier in ForceToggleIdentifiers
 
-/**
- * 已挂载条目卡：拖拽把手 + 名称/类别 + 启停 Switch；
- * 非 systemPrompt 条目可左滑「取消挂载 + 删除」。
- */
+// 已挂载条目卡：拖拽把手 + 名称/类别 + 启停 Switch；非 systemPrompt 可左滑卸载/删除
 @Composable
 internal fun MountedEntryCard(
     entry: PresetEntry,
@@ -117,7 +114,7 @@ internal fun MountedEntryCard(
     }
 }
 
-/** 未挂载条目卡：名称/类别 + 挂载按钮（代替 Switch）；非 systemPrompt 可左滑删除。 */
+// 未挂载条目卡：名称/类别 + 挂载按钮；非 systemPrompt 可左滑删除
 @Composable
 internal fun UnmountedEntryCard(
     entry: PresetEntry,
@@ -153,7 +150,7 @@ internal fun UnmountedEntryCard(
     }
 }
 
-/** 卡片文字区：名称（单行省略，空名回落 identifier）+ 类别标签（弱色小字）。 */
+// 卡片文字区：名称（空名回落 identifier）+ 类别标签（弱色小字）
 @Composable
 private fun EntryCardTexts(entry: PresetEntry, modifier: Modifier = Modifier) {
     Column(modifier = modifier) {
@@ -173,10 +170,7 @@ private fun EntryCardTexts(entry: PresetEntry, modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * 双动作左滑容器（公共 SwipeDeleteCard 仅「删除」单动作 → 页面私有，两次法则）：
- * 取消 + [取消挂载] + 删除；[onUnmount] 为 null 时仅剩删除（未挂载区）。
- */
+// 双动作左滑容器：取消挂载 + 删除；onUnmount 为 null 时仅剩删除（未挂载区）
 @Composable
 private fun EntrySwipeActions(
     onUnmount: (() -> Unit)?,

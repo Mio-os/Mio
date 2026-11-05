@@ -1,26 +1,17 @@
 package com.mine.minechat.core.workenv.filecore
 
-/**
- * glob → Regex 翻译器（Kotlin 回退引擎用；ripgrep 在场时 glob 原样交给 rg 的 gitignore 语义）。
- *
- * 支持：`**`（跨 `/` 任意深度）、`*`（段内任意）、`?`（段内单字符）。
- * **不支持** `{a,b}` 花括号展开——遇到即抛可读错误（rg 在场时用户可用 rg 语义，回退时明确拒绝，不静默错配）。
- *
- * 匹配目标口径（与 rg 的 gitignore 语义对齐）：
- * - 模式**不含** `/` → 匹配相对路径的**文件名**（basename），任意深度命中（`*.kt` ≡ 所有层的 .kt）；
- * - 模式**含** `/` → 匹配完整相对路径（`src/` 加双星只命中 src 下；KDoc 里不写连体形式——`/` 紧跟 `*` 会开嵌套块注释吞掉整个文件）。
- * [targetFor] 按此口径选出应参与匹配的那一段字符串。
- */
+// glob → Regex 翻译器（Kotlin 回退引擎用）：支持 **、*、?；花括号展开遇到即抛可读错误。
+// 口径与 rg gitignore 对齐：模式不含 / 匹配 basename 任意深度；含 / 匹配完整相对路径。
 object GlobMatcher {
 
-    /** 模式是否走 basename 匹配（不含未转义 `/`）。 */
+    // 模式是否走 basename 匹配（不含未转义 /）
     fun matchesBasename(pattern: String): Boolean = !pattern.contains('/')
 
-    /** 按模式口径选出参与匹配的目标串。 */
+    // 按模式口径选出参与匹配的目标串
     fun targetFor(pattern: String, relPath: String): String =
         if (matchesBasename(pattern)) relPath.substringAfterLast('/') else relPath
 
-    /** glob → 锚定 Regex；空模式 / 含 `{`/`}` 抛 [WorkEnvFileException]。 */
+    // glob → 锚定 Regex；空模式 / 含花括号抛可读异常
     fun toRegex(pattern: String): Regex {
         if (pattern.isBlank()) throw WorkEnvFileException("glob 模式不能为空")
         if (pattern.contains('{') || pattern.contains('}')) {

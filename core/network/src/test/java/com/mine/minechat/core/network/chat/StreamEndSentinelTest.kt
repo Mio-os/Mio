@@ -4,11 +4,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 结束哨兵单测（[ChatStreamFormat.marksStreamEnd]，A 情况修复）：主干靠它区分「正常收尾」与「半路 EOF」——
- * OpenAI `finish_reason` / Gemini `finishReason` 非空即结束标记；`null`、usage chunk 与正文里转义的同名字样
- * （`\"finish_reason\":`，反斜杠挡在冒号前）都不得误判；Claude 不开这个口（`message_stop` 已直接发 Done）。
- */
+// marksStreamEnd 单测：finish_reason/finishReason 非空即结束标记，null 与正文转义字样不误判
 class StreamEndSentinelTest {
 
     @Test

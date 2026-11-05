@@ -7,11 +7,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * [decodeEvalJson] 单测（快照一屏化与手动定格 §3.3）：`evaluateJavascript` 回传是 **JSON 编码串**
- * ——换行/引号/非 ASCII 全转义过，`trim('"')` 对真实 HTML 必错；解码失败/null 字面量/非串值 ⇒ null
- * （调用方按无产物处理）。纯 JVM（org.json 在 JVM 单测是 stub，故走 kotlinx.serialization）。
- */
+// decodeEvalJson 单测：evaluateJavascript 回传是 JSON 编码串，解码失败/null 字面量/非串值一律归 null。
 class RichFreezeCaptureTest {
 
     @Test

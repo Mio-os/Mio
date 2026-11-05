@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
-/** 文件名规范化契约（四元组模型：name 是平名字，非法一律 null）。 */
+// 文件名规范化契约：name 是平名字，非法一律 null。
 class MemoryPathTest {
 
     @Test

@@ -29,16 +29,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * 用户资料页 **Compose 布局冒烟**（Robolectric / JVM）。
- *
- * 骨架归属：[UserProfileScreen] 里套的是 `SettingsPage`（骨架自滚、IME inset 内置）；
- * 主体 `UserProfileContent` 是 `private`，故走公开 Screen + 显式传入 fake 仓库构造的 VM
- * （`UserProfileViewModel(settingsRepository)` 是普通构造注入，完全绕开 Koin）。
- *
- * 只 `setContent` + `waitForIdle`：不点头像、不测外观——判断的是「这棵树能不能被测量」
- * （头像共享元素 + 两个 `EditorTextField` 是否在骨架里量得出来）。
- */
+// 用户资料页 Compose 布局冒烟测试（Robolectric）：验证页面整树可被测量。
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -47,17 +38,14 @@ class UserProfileScreenLayoutTest {
     @get:Rule
     val compose = createComposeRule()
 
-    /** viewModelScope 落 unconfined：档案流首个发射同步到达 ⇒ 首帧即 `loaded = true`。 */
+    // viewModelScope 落 unconfined，档案流首个发射同步到达
     @Before
     fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    /**
-     * 只服务本测试的仓库替身：档案流 = 内存 [MutableStateFlow]（构造即发射一次），
-     * 其余设置流/写入口一律 no-op（冒烟不点任何东西 ⇒ 永不触达）。
-     */
+    // 只服务本测试的仓库替身：档案流为内存 StateFlow，其余设置流/写入口一律 no-op。
     private class LayoutSettingsRepository(profile: UserProfile) : SettingsRepository {
         private val profileFlow = MutableStateFlow(profile)
 
@@ -122,13 +110,13 @@ class UserProfileScreenLayoutTest {
         compose.waitForIdle()
     }
 
-    /** 空档案（头像空 + 设定空）：头像回落名称首字符的兜底分支。 */
+    // 空档案（头像空 + 设定空）：头像回落名称首字符的兜底分支
     @Test
     fun `用户资料页空态能完成布局`() {
         screen(UserProfile())
     }
 
-    /** 有档案：名称 + 设定回填（头像仍留空，避免 JVM 测试真去解码图片文件）。 */
+    // 有档案：名称 + 设定回填（头像留空，避免 JVM 测试真去解码图片文件）
     @Test
     fun `用户资料页有档案能完成布局`() {
         screen(

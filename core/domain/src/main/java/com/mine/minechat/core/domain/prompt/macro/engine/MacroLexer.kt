@@ -2,24 +2,11 @@ package com.mine.minechat.core.domain.prompt.macro.engine
 
 import java.util.regex.Matcher
 
-/**
- * 手写多模式词法器 —— ST `MacroLexer.js`（chevrotain 9 模式）纯 Kotlin 移植（方案 §10.1），
- * 零第三方依赖。语义逐条对齐 chevrotain：
- *
- * - 模式内按声明序尝试 pattern，**首个命中即胜**（非全局最长匹配）；
- * - SKIPPED token 不进产物（WhiteSpace / EndOfIdentifier / BeforeEnd / ModePopper）；
- * - PUSH_MODE / POP_MODE 用模式栈管理（栈底恒 PLAINTEXT）；两者同真 = **先弹后推**
- *   （ST enter(..., {andExits})，golden `{{.myvar = hello}}` 实证该次序）；
- * - 空匹配 token（BeforeEnd / ModePopper / EndOfIdentifier 前瞻支）不消费字符，靠模式变化推进；
- *   规格表中每个空匹配 token 必带 POP，identifier_end→args 替换不回环，循环必然终止；
- * - 失配错误恢复：逐字符跳过直至当前模式任一 pattern 可匹配（或 EOF），连续跳过合并为
- *   **一条**错误，message 逐字节复刻 chevrotain 原文（golden 10 例实证）。
- *
- * 单例（ST 同为 singleton instance）；matcher 会话内私有，tokenize 可并发调用。
- */
+// 手写多模式词法器：ST MacroLexer.js（chevrotain 9 模式）纯 Kotlin 移植，零第三方依赖。
+// 模式内按声明序首个命中即胜；PUSH/POP 模式栈（先弹后推）；失配逐字符跳过并合并为一条错误。
 object MacroLexer {
 
-    /** 对应 ST `MacroLexer.tokenize/test`：产出非 SKIPPED token 序列 + 词法错误。 */
+    // ST tokenize：产出非 SKIPPED token 序列 + 词法错误。
     fun tokenize(input: String): MacroLexResult {
         val tokens = ArrayList<MacroToken>()
         val errors = ArrayList<MacroLexerError>()
@@ -31,7 +18,7 @@ object MacroLexer {
         modeStack.addLast(MacroLexerMode.PLAINTEXT)
         var line = 1
         var lineStart = 0
-        /** 行跟踪同步：region [from, to) 被消费后推进（各区域不重叠，总代价 O(n)）。 */
+        // 行跟踪同步：region [from, to) 被消费后推进。
         val syncLines = { from: Int, to: Int ->
             var i = from
             while (i < to) {
@@ -84,7 +71,7 @@ object MacroLexer {
         return MacroLexResult(tokens, errors)
     }
 
-    /** 当前模式内按声明序找首个命中；返回 (spec, 匹配结束偏移)。空匹配 token 命中于 [pos]。 */
+    // 当前模式内按声明序找首个命中；返回 (spec, 匹配结束偏移)。
     private fun firstMatch(
         specs: List<MacroTokenSpec>,
         matchers: Map<MacroTokenType, Matcher>,

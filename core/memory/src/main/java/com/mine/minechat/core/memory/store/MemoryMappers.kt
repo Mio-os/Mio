@@ -9,7 +9,7 @@ import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.MemoryScopeType
 import com.mine.minechat.core.model.TokenUsage
 
-/** 实体 ↔ 领域模型映射（桶内私有 internal，同 core:knowledge Mappers 套路）。 */
+// 实体 ↔ 领域模型映射（桶内私有 internal）。
 internal fun MemoryFileEntity.toDomain(): MemoryFile {
     val parsed = MemoryFrontmatter.parse(content)
     return MemoryFile(
@@ -27,7 +27,7 @@ internal fun MemoryFileEntity.toDomain(): MemoryFile {
 
 internal fun MemoryCategory.toColumn(): String = name
 
-/** 历史行 ↔ run（文件名列换行分隔，文件名规范不含换行）。 */
+// 历史行 ↔ run（文件名列换行分隔）。
 internal fun MemoryRunEntity.toDomain(): MemoryConsolidationRun = MemoryConsolidationRun(
     scope = MemoryScope(
         type = runCatching { MemoryScopeType.valueOf(scopeType) }.getOrDefault(MemoryScopeType.GLOBAL),
@@ -57,5 +57,5 @@ internal fun MemoryConsolidationRun.toEntity(): MemoryRunEntity = MemoryRunEntit
     usageCompletionTokens = usage?.completionTokens,
 )
 
-/** scope → 表列（GLOBAL 的 id 归一空串，免 null 语义）。 */
+// scope → 表列（GLOBAL 的 id 归一空串，免 null 语义）。
 internal fun MemoryScope.toColumns(): Pair<String, String> = type.name to id

@@ -15,17 +15,14 @@
  */
 package com.mine.minechat.core.designsystem.theme.color.quantize
 
-/** An interface to allow use of different color spaces by quantizers. */
+// 量化器的颜色空间抽象：让量化算法可换用不同色彩空间
 interface PointProvider {
-  /** The four components in the color space of an sRGB color. */
+  // sRGB 颜色在该色彩空间下的分量
   fun fromInt(argb: Int): DoubleArray
 
-  /** The ARGB (i.e. hex code) representation of this color. */
+  // 分量 → ARGB 颜色
   fun toInt(point: DoubleArray): Int
 
-  /**
-   * Squared distance between two colors. Distance is defined by scientific color spaces and
-   * referred to as delta E.
-   */
+  // 两色的平方距离（delta E）
   fun distance(a: DoubleArray, b: DoubleArray): Double
 }

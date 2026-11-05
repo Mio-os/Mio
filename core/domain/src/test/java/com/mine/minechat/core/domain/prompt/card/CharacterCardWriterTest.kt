@@ -16,12 +16,8 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * CharacterCardWriter 往返测试：「导出 → CharacterCardJsonParser.parse 再导入」无损。
- * 覆盖点：16 字段键面（含 system_prompt←mainPromptOverride / tags←cardTags 两处落位反向）、
- * 内嵌私有书（卡内嵌键面）、内嵌私有脚本（extensions.regex_scripts）、
- * 无私有资产时 character_book/extensions 整键不落、spec 容器键、prettyJson 文本路径。
- */
+// CharacterCardWriter 往返测试：「导出 → parse 再导入」无损。
+// 覆盖 16 字段键面、内嵌私有书与脚本、无私有资产整键不落、spec 容器键、prettyJson 文本路径。
 class CharacterCardWriterTest {
 
     private val assistant = Assistant(

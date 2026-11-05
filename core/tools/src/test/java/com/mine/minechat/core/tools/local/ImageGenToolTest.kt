@@ -31,11 +31,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 
-/**
- * `generate_image` 工具失败矩阵 + 成功路径单测（`design/功能/图片生成/方案.md` §4 JVM 门 ≥6 例）：
- * 全失败态 ❌ 可读文本绝不抛（D8）；成功 = 落盘 `upload/gen_*` 且 images 带 `file://` URI、
- * text 内嵌文件名与 URI（D5-r1 双通道）。fakes 忠实复刻各仓库接口的最小面。
- */
+// generate_image 失败矩阵 + 成功路径单测：失败态 ❌ 可读文本绝不抛；成功 = 落盘 gen_* 且双通道回显（text + images 带 file:// URI）。
 class ImageGenToolTest {
 
     // ---- PNG 魔数开头的合法样本字节 ----
@@ -214,7 +210,7 @@ class ImageGenToolTest {
         assertTrue(out.text.contains("无法识别图片格式"))
     }
 
-    // ---- 会话快照优先（#47） ----
+    // ---- 会话快照优先 ----
 
     @Test
     fun `生成期按会话快照取生图模型而不是助手旧值`(@TempDir dir: File) {

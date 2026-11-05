@@ -6,11 +6,8 @@ import com.mine.minechat.core.model.ModelAbility
 import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.Provider
 
-/**
- * 沉淀整理的模型解析（方案 §3.6）：模型 = 会话当前模型（回退助手默认），
- * 须 CHAT 类型 + TOOL 能力 + OpenAI 兼容 wire + 服务商启用，否则跳过并回可读原因
- * （「专用整理模型」= 二期拍板项，M1 不做）。
- */
+// 沉淀整理的模型解析：模型 = 会话当前模型（回退助手默认），
+// 须 CHAT 类型 + TOOL 能力 + OpenAI 兼容 wire + 服务商启用，否则跳过并回可读原因。
 internal data class MemoryModelContext(
     val wireId: String = "",
     val provider: Provider? = null,

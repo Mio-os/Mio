@@ -23,12 +23,8 @@ import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.nio.file.Path
 
-/**
- * 磁盘快照仓锁定（[DisplaySkinSnapshotStore] / [DisplaySkinHandle.recordSettled]，
- * 快照层）：roundtrip（record → flush → 新仓 → promote → L2 命中）与全部失效/防御分支——
- * 原文指纹（编辑不串旧皮）、part 类型翻转、消息对不上、坏文件当空、条目帽、文件数帽、
- * 会话隔离。落盘窗口（2s 去抖被 kill）= 可再生缓存的有意取舍，不在此测。
- */
+// 磁盘快照仓锁定（DisplaySkinSnapshotStore / recordSettled）：roundtrip 与全部失效/防御分支——
+// 原文指纹、part 类型翻转、坏文件当空、条目帽、文件数帽、会话隔离。
 class DisplaySkinSnapshotStoreTest {
 
     @TempDir
@@ -46,7 +42,7 @@ class DisplaySkinSnapshotStoreTest {
     )
     private val stamp = DisplaySkinFingerprints.scriptsStamp(scripts)
 
-    /** 记账不会触发的去抖（大值）：测试直调 [DisplaySkinSnapshotStore.flush] 控制时序。 */
+    // 大去抖避免自动落盘：测试直调 flush 控制时序。
     private fun store() = DisplaySkinSnapshotStore(tempDir.toFile(), CoroutineScope(SupervisorJob() + Dispatchers.IO), debounceMs = 60_000L)
 
     private fun entry(

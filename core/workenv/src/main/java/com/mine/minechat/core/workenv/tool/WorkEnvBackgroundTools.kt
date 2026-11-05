@@ -20,12 +20,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.File
 
-/**
- * 后台作业三件套（工具异步 T1，方案 §1 D3）：
- * `workenv_bg_run`（审批后启动即回 jobId）→ `workenv_bg_status`（查态）→ `workenv_bg_output`（读输出，offset 增量）。
- * 审批 = P3 起由分发管道统一（`approval = ASK`，键 `sessionId:workenv_bg_run`；工具实现不再自弹卡）；
- * 执行 = ShellExecutor（proot 容器、128KB 输出帽、会话优先）；输出完成时落 `files/bg/<id>.log`（v1）。
- */
+// 后台作业三件套：bg_run（审批后启动即回 jobId）→ bg_status（查态）→ bg_output（offset 增量读输出）。
+// 审批由分发管道统一（approval = ASK）；执行走 ShellExecutor；输出完成时落 files/bg/<id>.log。
 class WorkEnvBgRunTool(
     private val ctx: WorkEnvToolContext,
 ) : Tool {
@@ -69,12 +65,12 @@ class WorkEnvBgRunTool(
                     envId = root.envId,
                     command = command,
                     outputFile = { id ->
-                        // 后台日志永远落工作区私有目录（外部工作根可能是 /sdcard，不该往用户存储写日志）
+                        // 后台日志永远落工作区私有目录（不往用户存储写日志）
                         val logRoot = ctx.engine.store.filesDirFor(root.envId) ?: root.dir
                         File(logRoot, "bg/$id.log")
                     },
                 ) {
-                    // 独立通道（v1.1 硬约束）：不占会话锁、不建常驻会话 ⇒ 天然不被 TTL 收割
+                    // 独立通道：不占会话锁、不建常驻会话 ⇒ 不被 TTL 收割
                     ctx.engine.shell.executeDetached(
                         envId = root.envId,
                         command = command,
@@ -100,7 +96,7 @@ class WorkEnvBgRunTool(
     }
 }
 
-/** `workenv_bg_status`：按 jobId 查状态（running / finished / failed）。 */
+// workenv_bg_status：按 jobId 查状态（running / finished / failed）
 class WorkEnvBgStatusTool(private val ctx: WorkEnvToolContext) : Tool {
 
     override val definition = ToolDefinition(
@@ -135,7 +131,7 @@ class WorkEnvBgStatusTool(private val ctx: WorkEnvToolContext) : Tool {
     }
 }
 
-/** `workenv_bg_output`：读作业输出（完成前为空；完成后按 offset 增量读，单次 ≤20K 字符）。 */
+// workenv_bg_output：读作业输出（完成前为空；完成后按 offset 增量读，单次 ≤20K 字符）
 class WorkEnvBgOutputTool(private val ctx: WorkEnvToolContext) : Tool {
 
     override val definition = ToolDefinition(
@@ -175,7 +171,7 @@ class WorkEnvBgOutputTool(private val ctx: WorkEnvToolContext) : Tool {
     }
 }
 
-/** `workenv_bg_cancel`：取消运行中的作业（v1.1 补，对齐 DSH job_kill；已结束 = 幂等回当前状态）。 */
+// workenv_bg_cancel：取消运行中的作业（已结束 = 幂等回当前状态）
 class WorkEnvBgCancelTool(private val ctx: WorkEnvToolContext) : Tool {
 
     override val definition = ToolDefinition(
@@ -211,7 +207,7 @@ class WorkEnvBgCancelTool(private val ctx: WorkEnvToolContext) : Tool {
     }
 }
 
-/** 三件套文案拼装（纯函数，JVM 单测直钉；对齐 [ShellResultText] 先例）。 */
+// 三件套文案拼装（纯函数）
 internal object BgResultText {
     const val RUNNING_NO_OUTPUT = "作业运行中，暂无输出（完成后输出落 bg/<id>.log）"
     const val SLICE_MAX_CHARS = 20_000
@@ -230,7 +226,7 @@ internal object BgResultText {
             "cancelled · 已取消 · 用时 ${formatElapsed(job.elapsedMs)}"
     }
 
-    /** cancel 工具的回话（RUNNING = 取消请求已发；终态 = 幂等「无需取消」）。 */
+    // cancel 工具的回话（RUNNING = 取消请求已发；终态 = 幂等「无需取消」）
     fun cancelResult(job: BackgroundJob): String = when (job.state) {
         BackgroundJobState.RUNNING -> "已请求取消作业 ${job.id}（进程内终止；可用 workenv_bg_status 确认）"
         else -> "作业 ${job.id} 已结束（${stateWord(job.state)}），无需取消"

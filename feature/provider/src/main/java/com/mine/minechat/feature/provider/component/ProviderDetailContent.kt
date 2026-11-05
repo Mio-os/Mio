@@ -16,18 +16,7 @@ import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.feature.provider.ProviderDetailUiState
 import com.mine.minechat.feature.provider.R
 
-/**
- * 详情页骨架：套公共 [SettingsTabsPage]（折叠顶栏 + 悬浮药丸两页 +
- * 内容从药丸下穿过），**删除旧 M3 NavigationBar 与横滑 Pager**（用户明令；瞬切、无弹性，与记忆页一致）。
- *
- * 底部 `[圆 · 药丸 · 圆]`（[ProviderTabAction]，圆与药丸同高同投影），动作随页签切换：
- *  - 配置页：左 = 测连接（最小请求），右 = 保存（顶栏右上的文字保存已撤）；
- *  - 模型页：左 = 打开获取挑选器（只读已自动获取的缓存/加载态，不重复发请求），
- *    右 = 手动添加（进模型编辑子页）。
- *
- * 顶栏沿用公共骨架：纯文字标题绑 `savedName`，
- * 打字草稿不跟随、保存成功才更新。imePadding/键盘沉降由骨架统一消费。
- */
+// 详情页骨架：SettingsTabsPage 两页签 + 底部动作圆（配置页测连接/保存，模型页获取/添加）。
 @Composable
 internal fun ProviderDetailContent(
     uiState: ProviderDetailUiState,
@@ -47,7 +36,7 @@ internal fun ProviderDetailContent(
     onShowPickerChange: (Boolean) -> Unit,
     onSave: () -> Unit,
     onTestConnection: () -> Unit,
-    /** 只打开挑选器；获取在进入模型页时已自动发起。 */
+    // 只打开挑选器；获取在进入模型页时已自动发起。
     onOpenModelPicker: () -> Unit,
 ) {
     SettingsTabsPage(
@@ -70,12 +59,12 @@ internal fun ProviderDetailContent(
                 )
             } else {
                 SegmentTabAction(
-                    // 带缺口对号圆：右上角缺口给数字角标让位
+                    // 带缺口对号圆：缺口给数字角标让位
                     icon = AppIcons.Model_Get,
                     contentDescription = stringResource(R.string.provider_fetch_models),
                     onClick = onOpenModelPicker,
                     loading = uiState.availableModelsLoading,
-                    // 角标 = 远端目录获取数（沿旧工具泡口径：获取数，非已挂载数）；0 不显示
+                    // 角标 = 远端目录获取数；0 不显示
                     badgeCount = uiState.availableModels.size,
                 )
             }
@@ -104,7 +93,7 @@ internal fun ProviderDetailContent(
                 onApiKeyChange = onApiKeyChange,
                 onPathChange = onPathChange,
                 onToggleEnabled = onToggleEnabled,
-                // 高度交给页签内容区：表单自滚，药丸浮在其上
+                // 高度交给页签内容区
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),

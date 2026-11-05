@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** 轮间预算估算器契约（`design/功能/工具循环预算/方案.md` D5/D6 + §3 估算口径）。 */
+// 轮间预算估算器单测：增量/兜底估算口径、触发线、上下文超限判别。
 internal class ToolLoopBudgetTest {
 
     @Test

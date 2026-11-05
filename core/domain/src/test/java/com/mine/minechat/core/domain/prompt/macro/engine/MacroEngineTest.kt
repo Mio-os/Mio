@@ -3,13 +3,8 @@ package com.mine.minechat.core.domain.prompt.macro.engine
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/**
- * 引擎门面单测（方案 §6 阶段 3）：evaluate 管线 / 前后处理器（ST core-macros 的
- * legacy-time-syntax、legacy-markers、unescape-braces、legacy-trim、cleanup-else-marker）/
- * resolveMacro 各出口 / normalizeMacroResult / trimScopedContent / 动态宏三形态 /
- * MacroExecutionContext 的 resolve、warn、postProcess、contextOffset 传递。
- * 逐字节 golden 对拍见 MacroEngineGoldenTest；此文件覆盖 harness 打不到的门面分支。
- */
+// 引擎门面单测：覆盖 evaluate 管线、前后处理器、resolveMacro 出口与执行上下文面，
+// 供 golden 对拍之外的补充分支验证。
 class MacroEngineTest {
 
     private fun evaluate(
@@ -43,7 +38,7 @@ class MacroEngineTest {
 
     @Test
     fun legacyTimeSyntaxRewritten() {
-        // {{time_UTC+2}} → {{time::UTC+2}}；time 定义属阶段 4 → 未注册保原文即证明改写发生
+        // {{time_UTC+2}} → {{time::UTC+2}}；time 未注册保原文即证明改写发生
         assertEquals("Time: {{time::UTC+2}}", evaluate("Time: {{time_UTC+2}}").first)
         assertEquals("{{time::utc-10}}", evaluate("{{time_utc-10}}").first) // IGNORE_CASE，捕获组原样
     }
@@ -63,7 +58,7 @@ class MacroEngineTest {
 
     @Test
     fun legacyTrimEatsSurroundingNewlines() {
-        // 两例借自 golden 'Legacy compatibility'（收割值，零手推；{{trim}} 未注册 → 原文交由后处理消费）
+        // {{trim}} 未注册 → 原文交由后处理消费
         assertEquals("foobar", evaluate("foo\n\n{{trim}}\n\nbar").first)
         assertEquals("ABC", evaluate("A\n\n{{trim}}\n\nB\n\n{{trim}}\n\nC").first)
     }
@@ -77,15 +72,13 @@ class MacroEngineTest {
 
     @Test
     fun hugePlaintextRunDoesNotOverflowStack() {
-        // 旧实现 Plaintext `(?:[^{]|\{(?!\{))+`：每消费一字符加深一层栈帧（Loop/Branch 递归），
-        // 20 万字符纯文本连 -Xss64m 都溢；手写扫描后 O(1) 栈深
         val input = "a".repeat(200_000) + "{{nope}}"
         assertEquals(input, evaluate(input).first) // 纯文本原样 + 未注册宏保 raw
     }
 
     @Test
     fun hugeNewlineRunDoesNotOverflowStack() {
-        // 旧实现 LEGACY_TRIM `(?:\r?\n)*`：每行加深一层，贪婪组先吞整段游程——无 {{trim}} 也溢
+        // 大规模换行游程即使无 {{trim}} 也不得递归溢栈
         val bare = "\n".repeat(200_000)
         assertEquals(bare, evaluate(bare).first)
         assertEquals("", evaluate("\n".repeat(100_000) + "{{trim}}").first) // 后向游程整段吞尽
@@ -105,7 +98,7 @@ class MacroEngineTest {
     fun unregisteredMacroKeepsRawWithNestedEvaluated() {
         val registry = MacroRegistry()
         registry.registerMacro("ex", MacroDefinitionOptions(unnamedArgs = UnnamedArgsCount(1), handler = { "[${it.unnamedArgs[0]}]" }))
-        // golden 'Unknown macros' 两例的机制（原例用 {{newline}}，属阶段 4 → 以注册宏同构复刻）
+        // 未注册宏保 raw，嵌套部分仍先求值
         assertEquals("Test: {{unknown::[x]}}", evaluate("Test: {{unknown::{{ex::x}}}}", registry).first)
         assertEquals("Test: {{unknown::my [x] example}}", evaluate("Test: {{unknown::my {{ex::x}} example}}", registry).first)
         assertEquals("{{a:}}", evaluate("{{a:}}", registry).first) // 空名宏 → raw（阶段 2 已验 args=[]）

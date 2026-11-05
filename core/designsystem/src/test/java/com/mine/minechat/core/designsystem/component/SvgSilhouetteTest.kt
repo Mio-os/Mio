@@ -4,11 +4,8 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 剪影判定单测（[isSilhouetteSvg]，品牌 logo 着色分流）：判"文件自己有没有写死颜色"——
- * `currentColor` / 无 fill / 黑白灰单色 → 剪影（按主题着色）；写死任何有色相的颜色 → 真彩（原样固色）。
- * 用例取值全部来自 `core/designsystem/src/main/assets/icons/` 的真实文件。
- */
+// 剪影判定单测（isSilhouetteSvg，品牌 logo 着色分流）：currentColor / 无 fill / 黑白灰单色 → 剪影，
+// 写死有色相颜色 → 真彩；用例取值全部来自 assets/icons 的真实文件
 class SvgSilhouetteTest {
 
     @Test

@@ -3,10 +3,7 @@ package com.mine.minechat.core.tools.local.webgrab
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-/**
- * [WebGrabJsUnescape] 契约测试：WebView 回执是 JSON 字符串字面量，
- * 解包错了会表现为「换行变成 \n 两个字符」「中文变成 \uXXXX」——抓取质量的第一道坑。
- */
+// WebGrabJsUnescape 契约测试：WebView 回执是 JSON 字符串字面量，解包错了会让换行/中文乱码。
 class WebGrabJsUnescapeTest {
 
     @Test

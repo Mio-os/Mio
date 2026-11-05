@@ -6,10 +6,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import com.mine.minechat.core.designsystem.theme.Dimens
 
-// 历史记录（表盘 + 逆时针箭头）：实心风格，材质 = Material Symbols history（fill 版），
-// 源 design/SVG/history_2.svg（viewBox「0 -960 960 960」）。
-// 由 design/svg_to_path.py 转换到 24×24（cx = sx/40、cy = (sy+960)/40，保面积方向）。
-// 单一 path 两子路径（外盘 + 内部指针），fill 即实心——不再用描边（旧版为 stroke 手绘近似）。
+// 历史记录（表盘 + 逆时针箭头）：实心风格，源 design/SVG/history_2.svg，24 栅格
 internal val Ic_History: ImageVector by lazy {
     ImageVector.Builder(
         name = "Ic_History",

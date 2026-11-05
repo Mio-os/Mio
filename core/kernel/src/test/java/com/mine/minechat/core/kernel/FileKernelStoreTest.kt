@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 
-/** P2 文件 store：往返 / last-wins / 坏行跳过 / 会话遗忘。 */
+// P2 文件 store：往返 / last-wins / 坏行跳过 / 会话遗忘。
 class FileKernelStoreTest {
 
     @TempDir

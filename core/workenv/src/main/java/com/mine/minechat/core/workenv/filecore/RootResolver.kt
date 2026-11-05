@@ -3,14 +3,8 @@ package com.mine.minechat.core.workenv.filecore
 import com.mine.minechat.core.model.WorkEnvFileEntry
 import java.io.File
 
-/**
- * 双根虚拟路径解析（M7）：默认根 = 工作区 `files/`；外部根用 `ext/` 前缀。
- *
- * - `""` / `a/b` / `workspace/a/b` → workspace 根
- * - `ext` / `ext/Download` → 外部根（未开启时由调用方给可读错误）
- *
- * 只做“根 + 相对路径”的拆分，真正的越界校验仍归 [FileOps]（每根各自过 [PathGuard]）。
- */
+// 双根虚拟路径解析：默认根 = 工作区 files/；外部根用 ext/ 前缀。
+// 只做「根 + 相对路径」拆分，越界校验仍归 FileOps（每根各自过 PathGuard）。
 object RootResolver {
 
     const val EXT_PREFIX = "ext"
@@ -43,7 +37,7 @@ object RootResolver {
         return Resolved(workspace, rel, false)
     }
 
-    /** 外部根的结果回填 `ext/` 前缀，保证 UI 与 AI 的相对路径一致。 */
+    // 外部根的结果回填 ext/ 前缀，保证 UI 与 AI 的相对路径一致
     fun prefix(entry: WorkEnvFileEntry, external: Boolean): WorkEnvFileEntry =
         if (external) entry.copy(relPath = "$EXT_PREFIX/${entry.relPath}") else entry
 

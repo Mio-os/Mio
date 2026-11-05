@@ -31,10 +31,7 @@ private val jumpFabElevation = 4.dp
 // 半透明度（§7.8 配色参考）：surfaceColorAtElevation(4dp) × 65%，悬浮于列表内容之上
 private const val JUMP_FAB_ALPHA = 0.65f
 
-/**
- * 「回到底部」悬浮 FAB：离底时淡入 + 缩放浮现，回底后淡出；点击执行 [onClick]
- * （上层 [MessageList] 接 [ScrollDirector.jumpToBottom]：显式回底指令 = 恢复跟随 + 收敛落底）。
- */
+// 「回到底部」悬浮 FAB：离底时浮现、回底淡出；点击执行回底指令。
 @Composable
 internal fun JumpToBottomFab(
     visible: Boolean,

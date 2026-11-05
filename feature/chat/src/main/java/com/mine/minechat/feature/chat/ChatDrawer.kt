@@ -37,21 +37,9 @@ import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
-/**
- * 聊天页侧边栏：顶部助手切换器（下拉）→ 会话列表（置顶 / 时间分区，可滚动）→ 底部
- * 多选操作栏（多选态）/ 昼夜时钟卡（常态）。
- * **本栏不再有设置入口**：setting 归 home，设置唯一入口
- * 改为 home 底栏「设置」槽。旧底部 UserBar（资料页唯一入口）移植出去——
- * 迁至 home 设置页签顶部的用户头（feature/settings 的 SettingsUserHeader，跨模块故只作文字提及），
- * 腾出的常态底部同日换上昼夜时钟卡（[DayNightClock]，自 design/demo/time.html 主卡片移植）。
- * [active] = 抽屉开启（宿主传入 drawerState.isOpen）：抽屉关闭时面板仍保持合成，
- * 时钟的 15s tick 与呼吸动画靠它冻结防空转。
- * 助手与会话从仓库（AssistantRepository / SessionRepository）读取，选中态走 ChatSelection。
- * 多选态（multiSelectMode / selectedIds）提升到此层，因为它同时决定顶部「已选择 N + 叉」、
- * 中部「列表勾选」、底部「置顶 / 删除」三处形态。
- * ④ B批拆包：顶部槽拆 [DrawerHeaderSlot]、底部多选操作栏（含按需求值 + 落库）拆
- * [DrawerMultiSelectFooter]；主件只留收集 + 多选态 + 骨架编排（有效 99 → ~55）。
- */
+// 聊天页侧边栏：顶部助手切换器 → 会话列表（置顶/时间分区）→ 底部多选操作栏（多选态）/ 昼夜时钟卡（常态）。
+// active = 抽屉开启：关闭时面板仍保持合成，时钟 tick 与呼吸动画靠它冻结防空转。
+// 多选态提升到此层（同时决定顶部/列表/底部三处形态）；顶部槽与底部多选栏已拆私件。
 @Composable
 fun ChatDrawer(
     active: Boolean,
@@ -95,8 +83,7 @@ fun ChatDrawer(
                 onSessionClick = onSessionClick,
                 // 删除策略归 SessionDeletion 用例：UI 只触发，不直接调仓储
                 onDeleteRequest = drawerViewModel::deleteSession,
-                // 滚动位置寄存 + 落盘：组合期读一次普通字段作初值（初值来自 SP，见 ChatDrawerViewModel），
-                // 滚动经 onDrawerScrolled 回写（字段同步更新 + 400ms 尾随去抖落盘），不回灌重组
+                // 滚动位置寄存 + 落盘：组合期读一次字段作初值，滚动经 onDrawerScrolled 回写（400ms 去抖落盘）
                 scrollIndex = drawerViewModel.drawerScrollIndex,
                 scrollOffset = drawerViewModel.drawerScrollOffset,
                 onScrolled = drawerViewModel::onDrawerScrolled,
@@ -110,21 +97,15 @@ fun ChatDrawer(
                     onExit = { multiSelectMode = false; selectedIds = emptySet() },
                 )
             } else {
-                // 常态底部 = 昼夜时钟卡（顶替迁出的 UserBar；同日用户拍板：占满抽屉宽、
-                // 左右与底部严丝合缝零外距、只上两角圆）；active 门控 tick/呼吸动画。
-                // navigationBarsPadding：App 是 enableEdgeToEdge，卡贴物理底边会被
-                // 系统导航条压住数字行——与 ComposerBar 同款防护，抬到可用区底边（贴底语义随之
-                // 从「物理底边」改判「可用区底边」，导航条下方露抽屉 Surface 底色）
+                // 常态底部 = 昼夜时钟卡（active 门控 tick/呼吸动画）。
+                // navigationBarsPadding：edge-to-edge 下抬到可用区底边，防数字行被系统导航条压住。
                 DayNightClock(active = active, modifier = Modifier.navigationBarsPadding())
             }
         }
     }
 }
 
-/**
- * 抽屉顶部槽：多选态 = 「已选择 N + 叉」，常态 = 助手切换器。
- * selection 注入下沉本件（onSelect = selection::selectAssistant），语义与原主件分支逐字一致。
- */
+// 抽屉顶部槽：多选态 = 「已选择 N + 叉」，常态 = 助手切换器。
 @Composable
 private fun DrawerHeaderSlot(
     multiSelectMode: Boolean,
@@ -148,18 +129,8 @@ private fun DrawerHeaderSlot(
     }
 }
 
-/**
- * 抽屉底部多选操作栏：置顶语义按需求值 + 置顶 / 删除落库
- * （scope/sessionRepo/selection 注入下沉本件；仅多选分支合成 = 原「按需求值」护栏由构造保证）。
- *
- * 底部「置顶 / 取消置顶」动态语义：全选中都置顶 → 取消置顶；含任一未置顶 → 置顶（已置顶点击不变由 SQL 保证）。
- * 收口：原先无条件 `items.filterIsInstance{}.map{}` 提取全部会话 + 每次重组再 filter 一遍，
- * 每次 items 发射（每次生成完成 / 删消息 touch）都跑 O(全部会话) 并分配新 List；
- * 而这两个值**只在多选态被消费** ⇒ 非多选态纯浪费，改为按需求值。
- *
- * 删除：快照 ids 后交给 [com.mine.minechat.feature.chat.SessionDeletion] 用例（取消生成/事务删库/
- * 附属清理/选中回落全在里面）；协程不再挂在会随 footer 离开组合而取消的 `rememberCoroutineScope` 上。
- */
+// 抽屉底部多选操作栏：置顶/取消置顶 + 删除（删除走 SessionDeletion 用例）。
+// 置顶动态语义：全选中都置顶 → 取消置顶；含任一未置顶 → 置顶。
 @Composable
 private fun DrawerMultiSelectFooter(
     items: List<SessionListItem>,
@@ -183,14 +154,14 @@ private fun DrawerMultiSelectFooter(
             onExit()
         },
         onDelete = {
-            // 必须先同步快照：onExit 会立刻清空 selectedIds（历史 bug：协程读到空集）
+            // 必须先同步快照：onExit 会立刻清空 selectedIds
             onDeleteSessions(selectedIds.toList())
             onExit()
         },
     )
 }
 
-/** 顶部多选标题栏：已选择 N 个会话 + 右侧叉号退出多选。 */
+// 顶部多选标题栏：已选择 N 个会话 + 右侧叉号退出多选。
 @Composable
 private fun MultiSelectHeader(
     count: Int,
@@ -216,7 +187,7 @@ private fun MultiSelectHeader(
     }
 }
 
-/** 底部多选操作栏：置顶 / 取消置顶 + 删除（删除走 error 色）。 */
+// 底部多选操作栏：置顶 / 取消置顶 + 删除（删除走 error 色）。
 @Composable
 private fun MultiSelectActions(
     pinLabel: String,

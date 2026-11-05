@@ -23,16 +23,8 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.feature.workenv.R
 import com.mine.minechat.feature.workenv.WorkEnvDetailUiState
 
-/**
- * M6「工作区拓展」分区（配置页签底部，容器配置之后）。
- *
- * 两个开关 + 一个子集气泡：
- * 1. **启用全局文件访问**：开 = 申请 `MANAGE_EXTERNAL_STORAGE`（30+）/ 读写存储（26–29）；
- * 2. **启用原生 Android Shell**：仅「已授权 + 全局 + 无子集」可开（原生 shell 无目录围栏）；
- * 3. **限定工作目录**（可选）：SAF 选树 → 真实路径；选了 = AI 只能在这棵树里工作，原生 shell 自动禁用。
- *
- * 系统设置跳转 / SAF 选择器都在本件注册（UI 层才有 Context）；状态与持久化归 VM。
- */
+// M6「工作区拓展」分区（配置页签底部）：全局文件访问 / 原生 shell 两开关 + 目录子集气泡。
+// 设置跳转与 SAF 选择器在本件注册；状态与持久化归 VM。
 internal data class WorkEnvExtensionActions(
     val onGlobalChange: (Boolean) -> Unit = {},
     val onNativeShellChange: (Boolean) -> Unit = {},
@@ -110,8 +102,7 @@ internal fun WorkEnvExtensionSection(
                                 pendingEnableGlobal = true
                                 val legacy = ExtensionStorage.legacyPermissions()
                                 if (legacy.isEmpty()) {
-                                    // OEM 可能裁掉某个设置页：先 resolve，再兜底 catch，绝不让
-                                    // ActivityNotFoundException 杀进程（2026-11-01 真机闪退根因）。
+                                    // 先 resolve 再兜底 catch，不让 ActivityNotFoundException 杀进程。
                                     val intent = ExtensionStorage.managementIntent(context)
                                     runCatching { settingsLauncher.launch(intent) }
                                         .onFailure {
@@ -157,7 +148,7 @@ internal fun WorkEnvExtensionSection(
                 } else {
                     null
                 },
-                // 长按清除子集（允许回到「全盘」）
+                // 长按清除子集（回到「全盘」）
                 onLongClick = if (uiState.extensionPath.isNotBlank()) actions.onDirectoryClear else null,
                 headlineContent = { Text(stringResource(R.string.workenv_extension_directory)) },
                 supportingContent = {

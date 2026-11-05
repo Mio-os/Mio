@@ -20,12 +20,7 @@ import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * OpenAI **Responses** 格式契约（纯 JVM）。
- *
- * 这里钉的是「协议形状」而不是网络：请求体字段位置、`input[]` 项类型、工具调用分片归并、
- * 语义事件解析、用量字段名——每一处写错都不会抛异常，只会表现为对端 400 或**静默无输出**。
- */
+// OpenAI Responses 格式契约（纯 JVM）：请求体形状、input[] 项类型、工具调用归并、语义事件解析、用量字段
 class OpenAiResponsesStreamFormatTest {
 
     private val provider = Provider(
@@ -70,7 +65,7 @@ class OpenAiResponsesStreamFormatTest {
     fun `请求打到 responses 端点并带 Bearer 鉴权`() {
         val req = OpenAiResponsesStreamFormat.buildRequest(request(emptyList()))
         assertEquals("https://api.openai.com/v1/responses", req.url.toString())
-        // 密钥两端空白必须被 trim（用户粘贴常带换行，不 trim 即 401）
+        // 密钥两端空白必须被 trim
         assertEquals("Bearer k", req.header("Authorization"))
         assertEquals("POST", req.method)
     }
@@ -168,7 +163,7 @@ class OpenAiResponsesStreamFormatTest {
         )))
         assertEquals("high", high["reasoning"]!!.jsonObject["effort"]!!.jsonPrimitive.content)
 
-        // 默认档：模板渲染成 null → 递归摘键 → 连空父对象一起消失（非推理模型收到 reasoning 会 400）
+        // 默认档：模板渲染成 null → 递归摘键 → 连空父对象一起消失
         val none = bodyOf(extraBody = JsonObject(mapOf(
             "reasoning" to JsonObject(mapOf("effort" to kotlinx.serialization.json.JsonNull)),
         )))

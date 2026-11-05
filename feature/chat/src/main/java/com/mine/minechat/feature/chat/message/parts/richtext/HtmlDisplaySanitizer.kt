@@ -5,64 +5,28 @@ import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
 
-/**
- * 显示端 HTML 清洗。
- *
- * 为什么需要它：ST 的渲染语义是 **HTML 直出**——`script.js:1880` showdown 一次成 HTML、
- * `:1907-1909` `encodeStyleTags` → **DOMPurify.sanitize** → `decodeStyleTags`（CSS 选择器加
- * `.mes_text ` 前缀、class 加 `custom-`，见 `chats.js:536/551`），最后 `:1978` 把结果 `.html()`
- * 注入 DOM。DOMPurify 的关键性质是 **KEEP_CONTENT**：不在白名单里的标签被**剥壳**，其中文本原样
- * 留在原位；`script` 连内容剔除；`<style>` 被 ST 先编码成 `custom-style` 单独处理（CSS 不当正文）。
- * 于是 ST 里**任何**输入形态（AI 原生 markdown / AI 原生 HTML / 未知自定义标签 / 正则替换出的裸片段 /
- * 正则替换出的整份 HTML 文档 / 两侧不配平）都不会让正文消失——最坏丢壳不丢字。
- *
- * 本 App 的差：渲染只迭代 `document.body().childNodes()`（[MarkdownText]），于是 jsoup 挂在
- * **`document.head()`** 下的内容（`<title>/<meta>/<style>/<link>` 以及"以 `<!DOCTYPE html><html><head>`
- * 开头、正文跟在 head 之后"的整份文档模板）**永远不渲染** ⇒ 屏上只剩零星残片。同时 `<style>`/`<script>`
- * 的原始文本若落在 body，会被未知标签分支当段落**当正文漏出**。
- *
- * 本清洗器做的事（多次迭代到不动点，容纳一条消息里嵌套的多份 HTML 文档）：
- *  0. **字符串阶段**先经 [HtmlStyleExtractor] 摘掉 `<style>`/`<script>`（ST `encodeStyleTags` 同序）——
- *     解析器没机会把后续正文吞成 RAWTEXT/DataNode；
- *  1. `document.head()` 子节点**前移**进 body（保住文档顺序）⇒ head 不再是"隐形桶"；
- *  2. `<style>`：内容提取进 [SanitizedDisplay.css]（与 ST 一致：CSS 不是正文），元素移除；
- *     但**源码里该区未闭合**时不剔除——未闭合意味着它吞掉的是正文而不是真 CSS，此时剥壳留文本并记异常；
- *  3. `<script>`：同上（闭合 ⇒ 连内容剔除，对齐 DOMPurify；未闭合 ⇒ 剥壳留文本 + 记异常）；
- *  4. 本端渲染不认的标签（`html/head/body/title/meta/link/base/noscript/iframe/template/…`、
- *     `svg/math/canvas/video/audio/source/select/option/form/input/button/…`）一律**剥壳留文本**；
- * 5. **空白不动**：清洗层一概不碰 \n/空格/br——DOM 保持源真相
- *     （守恒/导出依据），折叠与 trim 全在渲染层（[HtmlWhitespace] + `TextNode.text()`）完成；
- *     旧「未知标签换行→br + 换行资产折算 + 空白归一」机器（#33 问题三）与 #39 原样渲染门票
- *     均已退役——#40 裁定结构性空白按浏览器 white-space:normal 折叠；
- *  6. **文本守恒**：源串应可见文本量 vs 清洗后可见文本量，失衡即回退纯文本（[SanitizedDisplay.fallback]
- *     = true，[MarkdownParseCache] 据此换成纯文本文档）——**任何情况下不许静默丢正文**。
- *
- * 纯函数、零共享可变状态；只动传入 `Document` 的 body 子树（跨 composition 只读共享的产物，
- * 清洗在解析落定后一次性完成）。
- */
+// 显示端 HTML 清洗：对齐 ST/DOMPurify 的「剥壳留文本」语义——不在白名单里的标签剥壳、
+// script 连内容剔除、style 的 CSS 不当正文；head 内容前移进 body，未知标签剥壳留文本。
+// 空白一概不动（DOM 保源真相，折叠在渲染层）；文本守恒失衡即回退纯文本，任何情况下不许静默丢正文。
 internal class SanitizedDisplay(
-    /** 提取到的 CSS（暂不生效：本端无 CSS 引擎；留作受限 CSS 后续消费与遥测）。 */
+    // 提取到的 CSS（本端无 CSS 引擎，留作后续消费与遥测）。
     val css: List<String>,
-    /** 源串应可见文本量（剥标签、剔除**已闭合**的 style/script 区）。 */
+    // 源串应可见文本量（剥标签、剔除已闭合的 style/script 区）。
     val expectedText: Int,
-    /** 清洗后可见文本量（body 整体文本）。 */
+    // 清洗后可见文本量（body 整体文本）。
     val visibleText: Int,
-    /** 异常记录：未闭合区保留、剥壳计数、守恒失配等（遥测与测试断言用）。 */
+    // 异常记录（未闭合区保留、剥壳计数、守恒失配等，遥测与测试断言用）。
     val anomalies: List<String>,
-    /** 守恒失配 ⇒ 调用方须改用纯文本文档渲染。 */
+    // 守恒失配 ⇒ 调用方须改用纯文本文档渲染。
     val fallback: Boolean,
 )
 
 internal object HtmlDisplaySanitizer {
 
-    /** 迭代上限：容纳「一条消息里嵌套多份 HTML 文档」的展开，防病态输入死循环。 */
+    // 迭代上限：容纳「一条消息里嵌套多份 HTML 文档」的展开，防病态输入死循环。
     private const val MAX_PASSES = 8
 
-    /**
-     * 守恒失衡阈值（对齐 ST 的「不许丢正文」）：源串应可见 − 清洗后可见 > [CONSERVE_MARGIN] 字，
-     * 且可视量不足应可见的三分之一 ⇒ 判定丢正文。绝对余量挡住「markdown 语法密集的短内容」
-     * 这类误判（语法符号不是正文）；真实事故的量级是「2741 字源文 → 屏上 97 字」，远超余量。
-     */
+    // 守恒失衡阈值：源串应可见 − 清洗后可见 > 此值且可视量不足应可见的 1/3 ⇒ 判定丢正文、回退纯文本。
     private const val CONSERVE_MARGIN = 300
 
     private val STYLE_OPEN = Regex("<style\\b", RegexOption.IGNORE_CASE)
@@ -73,10 +37,7 @@ internal object HtmlDisplaySanitizer {
     private val CLOSED_SCRIPT = Regex("<script\\b[^>]*>[\\s\\S]*?</script\\s*>", RegexOption.IGNORE_CASE)
     private val ANY_TAG = Regex("<[^>]*>")
 
-    /**
-     * 本端渲染不认、必须剥壳留文本的标签（[MarkdownBlocks] 分派 + [MarkdownInline] 行内白名单之外
-     * 的结构/噪声标签）。`html/head/body` 不在此列：前者是渲染根、后两者由 head 前移与嵌套展开消化。
-     */
+    // 本端渲染不认、必须剥壳留文本的标签（figure/figcaption 归分派，不在此列）。
     private val UNWRAP_TAGS = setOf(
         "html", "head", "title", "meta", "link", "base", "noscript",
         "iframe", "frame", "frameset", "template", "object", "embed", "applet",
@@ -85,7 +46,7 @@ internal object HtmlDisplaySanitizer {
         "label", "fieldset", "legend", "dialog", "menu", "dir", "marquee", "blink",
         "nobr", "wbr", "area", "map", "datalist", "meter", "progress", "output",
         "slot", "portal", "picture", "legend",
-    ) // figure/figcaption 归分派（HtmlContainerTags）⇒ 不在此列
+    ) // figure/figcaption 归分派（HtmlContainerTags），不在此列
 
     fun sanitize(
         document: Document,
@@ -94,7 +55,7 @@ internal object HtmlDisplaySanitizer {
     ): SanitizedDisplay {
         val anomalies = stage.anomalies.toMutableList()
         val css = stage.css.toMutableList()
-        // 配平判定用**字符串阶段摘完之后的 HTML**：此时残留的开标签才是真·未配平（吞掉的是正文）
+        // 配平判定用字符串阶段摘完之后的 HTML：此时残留的开标签才是真·未配平（吞掉的是正文）
         val checked = stage.html.ifEmpty { source }
         val styleUnclosed = STYLE_OPEN.findAll(checked).count() > STYLE_CLOSE.findAll(checked).count()
         val scriptUnclosed = SCRIPT_OPEN.findAll(checked).count() > SCRIPT_CLOSE.findAll(checked).count()
@@ -110,7 +71,7 @@ internal object HtmlDisplaySanitizer {
 
             body.select("style").forEach { el ->
                 if (styleUnclosed) {
-                    // 未闭合 = 它吞掉的是正文而不是真 CSS（DataNode 内容渲染器不迭代）⇒ 显式转文本保留
+                    // 未闭合 = 它吞掉的是正文而不是真 CSS ⇒ 显式转文本保留
                     val kept = el.data().ifEmpty { el.wholeText() }
                     el.before(TextNode(kept))
                     anomalies += "style-kept(${kept.length})"
@@ -136,8 +97,7 @@ internal object HtmlDisplaySanitizer {
             if (!changed) break
         }
 
-        // 空白不动：换行资产折算/空白归一/原样门票机器均已退役——\n/空格/br
-        // 一律原样留在 DOM（守恒与导出的源真相）；折叠与 trim 在渲染层（HtmlWhitespace + TextNode.text()）
+        // 空白不动：\n/空格/br 一律原样留在 DOM（守恒与导出的源真相）；折叠与 trim 在渲染层
 
         val expectedText = expectedVisibleText(source)
         val visibleText = body.wholeText().trim().length
@@ -147,7 +107,7 @@ internal object HtmlDisplaySanitizer {
         return SanitizedDisplay(css, expectedText, visibleText, anomalies, fallback)
     }
 
-    /** `document.head()` 子节点前移进 body 首部（保顺序）⇒ 消除"head 隐形桶"。 */
+    // document.head() 子节点前移进 body 首部（保顺序），消除「head 隐形桶」。
     private fun moveHeadIntoBody(document: Document, anomalies: MutableList<String>, body: Element) {
         val head = document.head()
         val moved = head.childNodes().toList()
@@ -157,18 +117,13 @@ internal object HtmlDisplaySanitizer {
         anomalies += "head-moved=${moved.size}"
     }
 
-    /**
-     * 源串应可见文本量：位置无关（不依赖 HTML5 解析器），故不受 RCDATA/RAWTEXT 吞并影响。
-     * 只剔除**已闭合**的 `style`/`script` 区（真噪声）；未闭合区一律计入（本端会保留其文本）。
-     */
+    // 源串应可见文本量：位置无关（不受 RCDATA/RAWTEXT 吞并影响）；
+    // 只剔除已闭合的 style/script 区，未闭合区一律计入（本端会保留其文本）。
     fun expectedVisibleText(source: String): Int =
         ANY_TAG.replace(CLOSED_SCRIPT.replace(CLOSED_STYLE.replace(source, " "), " "), " ")
             .replace(Regex("[\\s\\uFEFF]+"), "").length
 
-    /**
-     * 纯文本化（守恒兜底文档用）：剥标签、剔除**已闭合**的 style/script 区，**并丢掉纯空壳行**——
-     * 实机实证：整份 HTML 模板按行铺开会得到 400 行、18924px 高的「空白柱」，正是用户看到的「好大的空白」。
-     */
+    // 纯文本化（守恒兜底文档用）：剥标签、剔除已闭合的 style/script 区，并丢掉纯空壳行。
     fun plainText(source: String): String =
         ANY_TAG.replace(CLOSED_SCRIPT.replace(CLOSED_STYLE.replace(source, " "), " "), "")
             .replace("\uFEFF", "")

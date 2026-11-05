@@ -4,26 +4,11 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.mine.minechat.core.model.StartupSnapshot
 
-/**
- * 启动指针四键的 SharedPreferences 镜像：
- * 模型 / 助手 / 会话三指针（权威源 selection DataStore）+ restoreLastSession 开关
- * （权威源 settings DataStore）。
- *
- * 旧链路：冷启动首帧 ChatSelection 三指针全空 → 聊天页先摆「新聊天」懒播种态，
- * 等 BootstrapService 异步跑完（DataStore 双文件冷首读 + Room 播种 + 会话校验）才
- * restoreSession → 二次切换 + 全量渲染，用户感知 ~2s「加载」。目标 =
- * **首帧组合期就同步读 SP 定路由身份**（readStringPreference("lastConversationId")），
- * 内容随后流式补。本镜像即落实该「先上屏、后纠偏」顺序：ChatSelection 构造期经
- * [snapshot] 同步读四键直接预填，BootstrapService 权威校验只做纠偏。
- *
- * 写入时机：① 各指针落盘处顺写（SelectionDataStore 三 set / SettingsDataStore 开关 set，
- * apply() 内存态立即可见）；② 每次冷启动 BootstrapService 以 DataStore 权威值整体回填
- * （覆盖升级后首启镜像空白与任何漂移）。镜像失效最坏 = 该次启动退回旧异步路径，无害。
- */
+// 启动指针四键的 SP 镜像：模型/助手/会话三指针（权威源 selection DataStore）+ restoreLastSession 开关（权威源 settings DataStore）
+// 供 ChatSelection 构造期同步读做首帧预填；BootstrapService 每次冷启动以 DataStore 权威值整体回填
 internal class StartupMirror(context: Context) {
 
-    // SP 实例按文件进程内缓存：SelectionDataStore 与 SettingsDataStore 各持一个本类实例，
-    // 底层同一 SP 对象，读写互见
+    // SP 实例按文件进程内缓存，多实例底层同一 SP 对象，读写互见
     private val prefs: SharedPreferences = context.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
 
     fun writeModelId(id: String) {
@@ -38,10 +23,7 @@ internal class StartupMirror(context: Context) {
         prefs.edit().putString(KEY_SESSION_ID, id).apply()
     }
 
-    /**
-     * 助手 + 会话两键**单次提交**：切助手原先分两次 `apply` 写两键，
-     * 崩在两次之间的窗口会让镜像呈现「新助手 + 旧会话」的错配组合（镜像领先权威源的窗口内被首帧读到）。
-     */
+    // 助手 + 会话两键单次提交，避免错配中间态
     fun writeAssistantAndSession(assistantId: String, sessionId: String) {
         prefs.edit()
             .putString(KEY_ASSISTANT_ID, assistantId)
@@ -53,7 +35,7 @@ internal class StartupMirror(context: Context) {
         prefs.edit().putBoolean(KEY_RESTORE_LAST_SESSION, enabled).apply()
     }
 
-    /** 权威回填（BootstrapService 每次冷启动调用）：单次提交整体覆盖四键。 */
+    // 权威回填（BootstrapService 每次冷启动调用）：单次提交整体覆盖四键
     fun writeAll(snapshot: StartupSnapshot) {
         prefs.edit()
             .putString(KEY_MODEL_ID, snapshot.modelId)
@@ -63,7 +45,7 @@ internal class StartupMirror(context: Context) {
             .apply()
     }
 
-    /** 同步快照：镜像未写入（装机/升级后首启）回 [StartupSnapshot] 默认值，预填不生效等同旧行为。 */
+    // 同步快照：镜像未写入时回默认值，预填不生效
     fun snapshot(): StartupSnapshot = StartupSnapshot(
         modelId = prefs.getString(KEY_MODEL_ID, "") ?: "",
         assistantId = prefs.getString(KEY_ASSISTANT_ID, "") ?: "",

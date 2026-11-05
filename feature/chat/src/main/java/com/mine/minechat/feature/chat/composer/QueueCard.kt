@@ -37,19 +37,8 @@ import com.mine.minechat.feature.chat.R
 import kotlinx.coroutines.flow.emptyFlow
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * 待发送条目栏（输入框正上方，与 [TodoCard] 同槽、同视觉语言）。
- *
- * 两个档位合在一张卡里，**顺序 = 送达顺序**（立即档在前）：
- * - **立即插话**（`nextStep`）：标「已就绪」——当前轮的下一个步边界就生效；
- * - **排队**（`nextTurn`）：整轮完整收口后才发出。
- *
- * 每条三个操作（用户拍板 2026-11-04）：**↑ 立即插话**（排队 → 立即）、**✎ 修改**、**✕ 删除**。
- * 排队条不上消息流，只活在输入区（对齐 DSH：进 Chat 的是插话，排队只是输入队列）。
- *
- * **高度动画纪律（ui-rules §3.9）**：容器 animateContentSize，外层出现/消失走 expand/shrink，
- * 动画住在圆角 Surface 内侧，不遮挡、不幕布。
- */
+// 待发送条目栏（输入框正上方）：立即插话（已就绪）与排队两档合一张卡，顺序 = 送达顺序。
+// 每条三操作：↑ 立即插话 / ✎ 修改 / ✕ 删除；排队条只活在输入区不上消息流。
 @Composable
 internal fun QueueCard(viewModel: ChatViewModel = koinViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -112,7 +101,7 @@ internal fun QueueCard(viewModel: ChatViewModel = koinViewModel()) {
     }
 }
 
-/** 一条待发输入：预览 +（排队时）↑ 立即 + ✎ 修改 + ✕ 删除。 */
+// 一条待发输入：预览 +（排队时）↑ 立即 + ✎ 修改 + ✕ 删除。
 @Composable
 private fun QueueRow(
     preview: String,

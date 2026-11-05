@@ -5,11 +5,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
-/**
- * [foldBlocks] 契约单测（2026-11-04 DSH turn-process 语义对齐版）：
- * 流式恒不折 / 完成态全收只留最终正文 / 无块数门槛（单链也折）/ 无正文纯链整收 /
- * 粘性块永不进盒、原位保序 / 纯正文与纯粘性零变化 / foldKey 身份稳定。
- */
+// [foldBlocks] 契约单测：流式恒不折、完成态全收只留最终正文、无块数门槛、粘性块永不进盒、foldKey 身份稳定。
 class MessageFoldTest {
 
     private fun chain(vararg steps: ChatMessagePart) = MessagePartBlock.ThinkingBlock(steps.toList())

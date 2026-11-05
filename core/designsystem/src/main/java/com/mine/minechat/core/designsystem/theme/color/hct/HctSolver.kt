@@ -29,7 +29,7 @@ import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** A class that solves the HCT equation. */
+// 求解 HCT 方程：给定色相/彩度/明度反求最接近的 sRGB 颜色
 object HctSolver {
   private val SCALED_DISCOUNT_FROM_LINRGB =
     arrayOf(
@@ -303,22 +303,12 @@ object HctSolver {
       99.55452497210776,
     )
 
-  /**
-   * Sanitizes a small enough angle in radians.
-   *
-   * @param angle An angle in radians; must not deviate too much from 0.
-   * @return A coterminal angle between 0 and 2pi.
-   */
+  // 将弧度角归一到 0..2π
   internal fun sanitizeRadians(angle: Double): Double {
     return (angle + PI * 8) % (PI * 2)
   }
 
-  /**
-   * Delinearizes an RGB component, returning a floating-point number.
-   *
-   * @param rgbComponent 0.0 <= rgb_component <= 100.0, represents linear R/G/B channel
-   * @return 0.0 <= output <= 255.0, color channel converted to regular RGB space
-   */
+  // 线性 RGB 分量（0..100）去线性化为普通 RGB（0..255）
   internal fun trueDelinearized(rgbComponent: Double): Double {
     val normalized = rgbComponent / 100.0
     val delinearized: Double =
@@ -335,20 +325,13 @@ object HctSolver {
     return sign(component) * 400.0 * af / (af + 27.13)
   }
 
-  /**
-   * Returns the hue of a linear RGB color in CAM16.
-   *
-   * @param linrgb The linear RGB coordinates of a color.
-   * @return The hue of the color in CAM16, in radians.
-   */
+  // 求线性 RGB 颜色在 CAM16 下的色相（弧度）
   internal fun hueOf(linrgb: DoubleArray): Double {
     val scaledDiscount = MathUtils.matrixMultiply(linrgb, SCALED_DISCOUNT_FROM_LINRGB)
     val rA = chromaticAdaptation(scaledDiscount[0])
     val gA = chromaticAdaptation(scaledDiscount[1])
     val bA = chromaticAdaptation(scaledDiscount[2])
-    // redness-greenness
     val a = (11.0 * rA + -12.0 * gA + bA) / 11.0
-    // yellowness-blueness
     val b = (rA + gA - 2.0 * bA) / 9.0
     return atan2(b, a)
   }
@@ -359,14 +342,7 @@ object HctSolver {
     return deltaAB < deltaAC
   }
 
-  /**
-   * Solves the lerp equation.
-   *
-   * @param source The starting number.
-   * @param mid The number in the middle.
-   * @param target The ending number.
-   * @return A number t such that lerp(source, target, t) = mid.
-   */
+  // 解 lerp 方程：求使 lerp(source, target, t) = mid 的 t
   internal fun intercept(source: Double, mid: Double, target: Double): Double {
     return (mid - source) / (target - source)
   }
@@ -379,16 +355,7 @@ object HctSolver {
     )
   }
 
-  /**
-   * Intersects a segment with a plane.
-   *
-   * @param source The coordinates of point A.
-   * @param coordinate The R-, G-, or B-coordinate of the plane.
-   * @param target The coordinates of point B.
-   * @param axis The axis the plane is perpendicular with. (0: R, 1: G, 2: B)
-   * @return The intersection point of the segment AB with the plane R=coordinate, G=coordinate, or
-   *   B=coordinate
-   */
+  // 求线段 AB 与坐标平面（R/G/B 轴取定值）的交点
   internal fun setCoordinate(
     source: DoubleArray,
     coordinate: Double,
@@ -403,15 +370,7 @@ object HctSolver {
     return 0.0 <= x && x <= 100.0
   }
 
-  /**
-   * Returns the nth possible vertex of the polygonal intersection.
-   *
-   * @param y The Y value of the plane.
-   * @param n The zero-based index of the point. 0 <= n <= 11.
-   * @return The nth possible vertex of the polygonal intersection of the y plane and the RGB cube,
-   *   in linear RGB coordinates, if it exists. If this possible vertex lies outside of the cube,
-   *   null is returned.
-   */
+  // 求 y 平面与 RGB 立方体交集多边形的第 n 个候选顶点（0..11），越界返回 null
   internal fun nthVertex(y: Double, n: Int): DoubleArray? {
     val kR = Y_FROM_LINRGB[0]
     val kG = Y_FROM_LINRGB[1]
@@ -452,14 +411,7 @@ object HctSolver {
     }
   }
 
-  /**
-   * Finds the segment containing the desired color.
-   *
-   * @param y The Y value of the color.
-   * @param targetHue The hue of the color.
-   * @return A list of two sets of linear RGB coordinates, each corresponding to an endpoint of the
-   *   segment containing the desired color.
-   */
+  // 找出包含目标色相的线段，返回两端点的线性 RGB 坐标
   internal fun bisectToSegment(y: Double, targetHue: Double): Array<DoubleArray> {
     var left: DoubleArray? = null
     var right: DoubleArray? = null
@@ -504,13 +456,7 @@ object HctSolver {
     return ceil(x - 0.5).toInt()
   }
 
-  /**
-   * Finds a color with the given Y and hue on the boundary of the cube.
-   *
-   * @param y The Y value of the color.
-   * @param targetHue The hue of the color.
-   * @return The desired color, in linear RGB coordinates.
-   */
+  // 在立方体边界上二分求给定 Y 与色相的颜色（线性 RGB）
   internal fun bisectToLimit(y: Double, targetHue: Double): DoubleArray {
     val segment = bisectToSegment(y, targetHue)
     var left = segment[0]
@@ -559,20 +505,9 @@ object HctSolver {
     return sign(adapted) * base.pow(1.0 / 0.42)
   }
 
-  /**
-   * Finds a color with the given hue, chroma, and Y.
-   *
-   * @param hueRadians The desired hue in radians.
-   * @param chroma The desired chroma.
-   * @param y The desired Y.
-   * @return The desired color as a hexadecimal integer, if found; 0 otherwise.
-   */
+  // 由色相（弧度）/彩度/Y 迭代求 sRGB 颜色，找不到返回 0
   internal fun findResultByJ(hueRadians: Double, chroma: Double, y: Double): Int {
-    // Initial estimate of j.
     var j = sqrt(y) * 11.0
-    // ===========================================================
-    // Operations inlined from Cam16 to avoid repeated calculation
-    // ===========================================================
     val viewingConditions = ViewingConditions.DEFAULT
     val tInnerCoeff = 1 / (1.64 - 0.29.pow(viewingConditions.n)).pow(0.73)
     val eHue = 0.25 * (cos(hueRadians + 2.0) + 3.8)
@@ -580,9 +515,6 @@ object HctSolver {
     val hSin = sin(hueRadians)
     val hCos = cos(hueRadians)
     for (iterationRound in 0..4) {
-      // ===========================================================
-      // Operations inlined from Cam16 to avoid repeated calculation
-      // ===========================================================
       val jNormalized = j / 100.0
       val alpha = if (chroma == 0.0 || j == 0.0) 0.0 else chroma / sqrt(jNormalized)
       val t = (alpha * tInnerCoeff).pow(1.0 / 0.9)
@@ -603,9 +535,6 @@ object HctSolver {
           doubleArrayOf(rCScaled, gCScaled, bCScaled),
           LINRGB_FROM_SCALED_DISCOUNT,
         )
-      // ===========================================================
-      // Operations inlined from Cam16 to avoid repeated calculation
-      // ===========================================================
       if (linrgb[0] < 0 || linrgb[1] < 0 || linrgb[2] < 0) {
         return 0
       }
@@ -623,23 +552,13 @@ object HctSolver {
           ColorUtils.argbFromLinrgb(linrgb)
         }
       }
-      // Iterates with Newton method,
-      // Using 2 * fn(j) / j as the approximation of fn'(j)
+      // 牛顿迭代：用 2 * fn(j) / j 近似 fn'(j)
       j -= (fnj - y) * j / (2 * fnj)
     }
     return 0
   }
 
-  /**
-   * Finds an sRGB color with the given hue, chroma, and L*, if possible.
-   *
-   * @param hueDegrees The desired hue, in degrees.
-   * @param chroma The desired chroma.
-   * @param lstar The desired L*.
-   * @return A hexadecimal representing the sRGB color. The color has sufficiently close hue,
-   *   chroma, and L* to the desired values, if possible; otherwise, the hue and L* will be
-   *   sufficiently close, and chroma will be maximized.
-   */
+  // 求与目标色相/彩度/明度最接近的 sRGB 颜色（ARGB），彩度超限时取最大可用彩度
   fun solveToInt(hueDegrees: Double, chroma: Double, lstar: Double): Int {
     if (chroma < 0.0001 || lstar < 0.0001 || lstar > 99.9999) {
       return ColorUtils.argbFromLstar(lstar)
@@ -654,16 +573,7 @@ object HctSolver {
     return ColorUtils.argbFromLinrgb(linrgb)
   }
 
-  /**
-   * Finds an sRGB color with the given hue, chroma, and L*, if possible.
-   *
-   * @param hueDegrees The desired hue, in degrees.
-   * @param chroma The desired chroma.
-   * @param lstar The desired L*.
-   * @return A CAM16 object representing the sRGB color. The color has sufficiently close hue,
-   *   chroma, and L* to the desired values, if possible; otherwise, the hue and L* will be
-   *   sufficiently close, and chroma will be maximized.
-   */
+  // 同 solveToInt，返回 CAM16 对象
   fun solveToCam(hueDegrees: Double, chroma: Double, lstar: Double): Cam16 {
     return Cam16.fromInt(solveToInt(hueDegrees, chroma, lstar))
   }

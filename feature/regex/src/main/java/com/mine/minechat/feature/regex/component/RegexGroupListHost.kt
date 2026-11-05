@@ -15,31 +15,27 @@ import com.mine.minechat.feature.regex.R
 import com.mine.minechat.feature.regex.RegexGroupScreenContent
 import com.mine.minechat.feature.regex.RegexGroupViewModel
 
-/**
- * 正则组列表的**逻辑宿主**（M4 聚合页抽取，2026-10-29）：原 `RegexGroupScreen` 的
- * 「VM + 创建/重命名/导出/删除弹层 + SAF 两段式导出」整块搬入，独立页与「提示注入」页签共用；
- * 接口变为可空 back + embedded，行为与文案一字不变。
- */
+// 正则组列表的逻辑宿主：VM + 各弹层 + SAF 两段式导出；独立页与「提示注入」页签共用
 @Composable
 fun RegexGroupListHost(
     viewModel: RegexGroupViewModel,
     onGroupClick: (String) -> Unit,
     onBack: (() -> Unit)? = null,
     embedded: Boolean = false,
-    /** 外部「新建」触发令牌（顶栏 + 号在聚合页侧）：每次自增即打开新建弹窗。 */
+    // 外部「新建」触发令牌：每次自增即打开新建弹窗
     createToken: Int = 0,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showCreateDialog by remember { mutableStateOf(false) }
 
-    // 顶栏「+」在聚合页侧：令牌自增即开窗（独立页用自己的 onCreateClick，令牌恒 0 不触发）
+    // 顶栏「+」在聚合页侧：令牌自增即开窗
     androidx.compose.runtime.LaunchedEffect(createToken) {
         if (createToken > 0) showCreateDialog = true
     }
     val snackbarState = rememberAppSnackbarState()
     val context = LocalContext.current
 
-    // 组导出两段式（同预设模板）：VM 序列化暂存 → CreateDocument 拉起 SAF → 回调写入；成功/失败双回音
+    // 组导出两段式：VM 序列化暂存 → SAF 选择器 → 回调写入，成功/失败双回音
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->

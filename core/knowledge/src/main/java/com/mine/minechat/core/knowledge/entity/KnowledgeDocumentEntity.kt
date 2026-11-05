@@ -6,11 +6,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-/**
- * 知识库文档实体，表 `knowledge_document`（方案 §6.2）。
- * 原文件不留存（拍板 4）：正文全文来源 = knowledge_chunk.text，本行只留元数据。
- * 删库级联删文档（FK CASCADE）。
- */
+// 知识库文档实体（knowledge_document 表）：只存元数据，正文全文在 knowledge_chunk.text；删库级联删。
 @Entity(
     tableName = "knowledge_document",
     foreignKeys = [
@@ -30,7 +26,7 @@ data class KnowledgeDocumentEntity(
     val mime: String = "text/plain",
     @ColumnInfo(name = "char_count") val charCount: Int = 0,
     @ColumnInfo(name = "chunk_count") val chunkCount: Int = 0,
-    /** PENDING / INDEXING / READY / FAILED（KnowledgeDocumentStatus.name）。 */
+    // 状态：PENDING / INDEXING / READY / FAILED。
     val status: String = "PENDING",
     @ColumnInfo(name = "fail_reason") val failReason: String = "",
     @ColumnInfo(name = "created_at") val createdAt: Long = 0L,

@@ -31,10 +31,7 @@ private val SettingsTopBarHeight = 56.dp
 // 大标题折叠区高度：展开时在返回栏下方多出这块，折叠时归零
 private val SettingsLargeTitleExtra = 44.dp
 
-/**
- * 设置类页面的折叠顶栏状态。折叠偏移取负（0 → -LargeTitleExtra），
- * 若取正值，TopAppBarState 内部 coerceIn(heightOffsetLimit, 0) 会得到空区间直接崩溃。
- */
+// 设置类页面的折叠顶栏状态；折叠偏移取负（取正值会得空区间直接崩溃）
 @Composable
 fun rememberSettingsTopAppBarState(): TopAppBarState {
     val density = LocalDensity.current
@@ -43,10 +40,7 @@ fun rememberSettingsTopAppBarState(): TopAppBarState {
     )
 }
 
-/**
- * 设置页面统一折叠顶栏：返回栏 + 折叠渐显的小标题，下方大标题随上滑收进返回栏。
- * 背景用 surfaceContainer（页面底色）。
- */
+// 设置页面统一折叠顶栏：返回栏 + 折叠渐显小标题，大标题随上滑收进返回栏
 @Composable
 fun SettingsCollapsingTopBar(
     title: String,

@@ -19,13 +19,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * [ProviderViewModel] 契约单测（纯 JVM，仓库全 fake）：
- * 拖拽排序内存态（换位即时 / 越界不炸 / 拖拽中屏蔽回流 / 结束一次性写回）+
- * 新建校验（空白名拦截 + trim + 按格式回填默认连接）+ 删除弹窗状态机。
- * 脚手架：Main 落 UnconfinedTestDispatcher（viewModelScope 即时执行）；
- * uiState 是 WhileSubscribed stateIn——断言前用 backgroundScope 订阅打开上游。
- */
+// ProviderViewModel 契约单测（纯 JVM，仓库全 fake）：拖拽排序 + 新建校验 + 删除弹窗。
+// uiState 是 WhileSubscribed stateIn——断言前用 backgroundScope 订阅打开上游。
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProviderViewModelTest {
 
@@ -52,7 +47,7 @@ class ProviderViewModelTest {
 
     private fun p(id: String) = Provider(id = id, name = id, type = ProviderType.OpenAI)
 
-    /** 打开 WhileSubscribed 订阅（stateIn 无订阅者时 uiState.value 停在初值）。 */
+    // 打开 WhileSubscribed 订阅（无订阅者时 uiState.value 停在初值）。
     private fun kotlinx.coroutines.test.TestScope.subscribe(vararg vms: ProviderViewModel) = vms.forEach { vm ->
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.toList(mutableListOf()) }
     }

@@ -5,10 +5,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * [protectFenceLines] 单测：
- * HTML 块（type 6/7）止于空行，会吞掉紧随的围栏行 ⇒ 前段纯文本 + 无语言缩进代码块 + 尾围栏字面量。
- */
+// [protectFenceLines] 单测：HTML 块止于空行会吞掉紧随的围栏行，为其补空行使围栏存活；围栏内与普通正文一字不改。
 class MarkdownFenceProtectTest {
 
     @Test
@@ -61,10 +58,7 @@ class MarkdownFenceProtectTest {
     }
 }
 
-/**
- * 裸围栏 HTML 文档嗅探（[looksLikeHtmlDocument]）变体覆盖：
- * 变体扫描暴露的三类漏判——前导注释、doctype 后多空格、BOM——均已吸收。
- */
+// [looksLikeHtmlDocument] 裸围栏 HTML 文档嗅探单测：前导注释、doctype 后多空格、BOM 等变体均正确判定。
 class HtmlDocumentSniffTest {
 
     @Test

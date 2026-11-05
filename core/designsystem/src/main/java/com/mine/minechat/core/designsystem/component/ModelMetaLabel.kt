@@ -7,10 +7,7 @@ import com.mine.minechat.core.model.ModelAbility
 import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.Modality
 
-/**
- * 模型元数据 → 中文标签映射（类型/模态/能力）。
- * 提供商详情（表单/卡片/挑选器）、模型列表、聊天模型弹层共用，故上提至公共 ui/component（design/claude/ui-rules.md §1）。
- */
+// 模型元数据 → 中文标签映射（类型/模态/能力），多处消费的公共件
 @Composable
 fun modelTypeLabel(type: ModelType): String = when (type) {
     ModelType.CHAT -> stringResource(R.string.model_type_chat)
@@ -34,7 +31,7 @@ fun abilityLabel(ability: ModelAbility): String = when (ability) {
     ModelAbility.REASONING -> stringResource(R.string.model_ability_reasoning)
 }
 
-/** 模型类型 → 标签短标（Chat/Embed/Image/Rerank/TTS/ASR）：[ModelMetaTags] 首位「类型」标签专用。 */
+// 模型类型 → 标签短标（Chat/Embed/Image/Rerank/TTS/ASR）：ModelMetaTags 首位「类型」标签专用
 @Composable
 fun modelTypeTagText(type: ModelType): String = when (type) {
     ModelType.CHAT -> stringResource(R.string.model_tag_chat)

@@ -18,14 +18,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
 
-/** 分区右侧动作按钮的横内边距（与详情页标头动作同款紧凑度）。 */
+// 分区右侧动作按钮的横内边距（与详情页标头动作同款紧凑度）
 private val DetailSectionActionPadding = 12.dp
 
-/**
- * 详情页分区：小标题（primary titleSmall，右可带动作）+ surfaceBright 圆角卡。
- * 与助手思考子页四分区同构，但自持于 designsystem（chat 弹窗各详情页 + 记忆 sheet 页共用）。
- * 自 [SheetDetailPage.kt] 拆出守 300 行硬门——公共 API（同包同签名）不变，调用点零改动。
- */
+// 详情页分区：小标题（primary，右可带动作）+ surfaceBright 圆角卡；各详情弹层共用
 @Composable
 fun SheetDetailSection(
     title: String,

@@ -21,10 +21,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 
-/**
- * [TaskAgentRunner] 契约测试（任务代理底座方案 §3.4 P0-T1：回环 / 单发 / usage / 取消 / 异常 / 进度）。
- * 复用压缩测试的假流仓储；钉的是底座本身，消费者壳（沉淀 / 压缩薄壳）由各自模块测试回归。
- */
+// TaskAgentRunner 契约测试：回环 / 单发 / usage / 取消 / 异常 / 进度。
+// 钉底座本身；消费者壳由各自模块测试回归。
 class TaskAgentRunnerTest {
 
     private fun spec(
@@ -67,7 +65,7 @@ class TaskAgentRunnerTest {
         }
     }
 
-    /** 单发形态：种子透传、请求体（wire 名 + 无工具）、TextDelta 拼接、usage 原样透出。 */
+    // 单发形态：种子透传、请求体（wire 名 + 无工具）、TextDelta 拼接、usage 原样透出。
     @Test
     fun `单发请求体与终稿`() = runBlocking {
         val repo = FakeStreamRepository { _, _ ->
@@ -85,7 +83,7 @@ class TaskAgentRunnerTest {
         assertEquals(listOf("system", "user"), request.messages.map { it.role })
     }
 
-    /** 单发形态忽略模型幻觉的 ToolCalls 事件（压缩现状口径）：不执行、不追加历史、只有一次请求。 */
+    // 单发形态忽略模型幻觉的 ToolCalls 事件：不执行、不追加历史、只有一次请求。
     @Test
     fun `单发忽略幻觉工具调用`() = runBlocking {
         val tool = FakeTool("tool_a")
@@ -100,7 +98,7 @@ class TaskAgentRunnerTest {
         assertEquals(1, repo.requests.size)
     }
 
-    /** 回环形态：第一轮 ToolCalls → 工具执行 → assistant/tool 回填 → 第二轮自然收尾；usage 两轮求和。 */
+    // 回环形态：第一轮 ToolCalls → 工具执行 → assistant/tool 回填 → 第二轮自然收尾；usage 两轮求和。
     @Test
     fun `回环工具回填与usage求和`() = runBlocking {
         val tool = FakeTool("tool_a", ToolResultContent("已写入 背景（v1）"))
@@ -131,7 +129,7 @@ class TaskAgentRunnerTest {
         assertEquals(listOf("已写入 背景（v1）"), toolMsg.texts)
     }
 
-    /** 未知工具：不炸，回填「❌ 未知工具」可读错误继续回环。 */
+    // 未知工具：不炸，回填「❌ 未知工具」可读错误继续回环。
     @Test
     fun `未知工具回填可读错误`() = runBlocking {
         val repo = FakeStreamRepository { _, nth ->
@@ -144,7 +142,7 @@ class TaskAgentRunnerTest {
         assertEquals(listOf("❌ 未知工具 ghost。"), repo.requests[1].messages[3].texts)
     }
 
-    /** 流层失败事件：reason 原样返回（前缀/包装归消费者壳），不抛异常。 */
+    // 流层失败事件：reason 原样返回，不抛异常。
     @Test
     fun `流层失败事件原样返回`() = runBlocking {
         val repo = FakeStreamRepository { _, _ -> listOf(ChatStreamEvent.Failed("上游 500")) }
@@ -154,7 +152,7 @@ class TaskAgentRunnerTest {
         assertEquals("上游 500", failed.reason)
     }
 
-    /** 步数闸耗尽：回环型未自然收尾 → 耗尽态带账本（usage 仍累计）；成败归消费者裁定。 */
+    // 步数闸耗尽：回环型未自然收尾 → 耗尽态带账本（usage 仍累计）。
     @Test
     fun `步数耗尽返回耗尽态`() = runBlocking {
         val repo = FakeStreamRepository { _, _ ->
@@ -168,7 +166,7 @@ class TaskAgentRunnerTest {
         assertEquals("", exhausted.result.text)
     }
 
-    /** 流层抛出的运行异常原样上抛（runner 不吞——失败语义归消费者壳）。 */
+    // 流层抛出的运行异常原样上抛，runner 不吞。
     @Test
     fun `流层异常原样上抛`() {
         val repo = FakeStreamRepository { _, _ -> error("网络炸了") }
@@ -176,14 +174,14 @@ class TaskAgentRunnerTest {
         assertEquals("网络炸了", ex.message)
     }
 
-    /** 取消不被吞成失败（透传给消费者壳按各自语义处理）。 */
+    // 取消不被吞成失败，透传给消费者壳。
     @Test
     fun `取消异常透传`() {
         val repo = FakeStreamRepository { _, _ -> throw CancellationException("scope gone") }
         assertFailsWith<CancellationException> { runBlocking { TaskAgentRunner(repo).run(spec()) } }
     }
 
-    /** D13 进度事件序列：步始（null/null）→ 工具起跑（名/null）→ 工具结果（名+原文）→ 下一轮步始；单发不挂回调即零事件。 */
+    // 进度事件序列：步始 → 工具起跑 → 工具结果 → 下一轮步始；单发不挂回调即零事件。
     @Test
     fun `进度事件序列`() = runBlocking {
         val events = mutableListOf<TaskAgentProgress>()
@@ -207,7 +205,7 @@ class TaskAgentRunnerTest {
         )
     }
 
-    /** 服务端全程不回 usage：账本保持 null，不硬造。 */
+    // 服务端全程不回 usage：账本保持 null，不硬造。
     @Test
     fun `无usage保持null`() = runBlocking {
         val repo = FakeStreamRepository { _, _ -> listOf(ChatStreamEvent.TextDelta("x"), ChatStreamEvent.Done()) }

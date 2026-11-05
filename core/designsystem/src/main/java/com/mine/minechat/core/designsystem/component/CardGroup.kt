@@ -23,18 +23,15 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
-/**
- * 公共 API 面：DSL 标注 + [CardGroupScope] + [CardGroup] 容器。
- * 实现件（条目模型 / ScopeImpl / 三种条目渲染器）在 [CardGroupEntries.kt]（同包 internal），
- * 拆文件只为过「单 .kt 有效 300 行」文件闸——**组件没拆、公共 API 零变化、调用点零改动**。
- */
+// 分组气泡公共 API 面：DSL 标注 + CardGroupScope + CardGroup 容器；
+// 实现件在 CardGroupEntries.kt（同包 internal，拆文件只为过 300 行文件闸）
 
 @DslMarker
 private annotation class CardGroupDsl
 
 @CardGroupDsl
 interface CardGroupScope {
-    /** 普通条目行；[onLongClick] 为可选长按动作，两者皆空则整行不可点。 */
+    // 普通条目行；onClick/onLongClick 皆空则整行不可点
     fun item(
         onClick: (() -> Unit)? = null,
         onLongClick: (() -> Unit)? = null,
@@ -45,14 +42,10 @@ interface CardGroupScope {
         headlineContent: @Composable () -> Unit,
     )
 
-    /** 同一个气泡内的「子标题」：把一组 item 与下一组 item 视觉分隔开，仍共享同一气泡背景。 */
+    // 同一个气泡内的「子标题」：视觉分隔一组 item，仍共享同一气泡背景
     fun header(content: @Composable () -> Unit)
 
-    /**
-     * 可展开条目：点击整行切换展开；展开面板与本行共享同一气泡背景与首尾圆角逻辑，
-     * 可与普通 [item] 混排成组（如「入口行 + 就地展开的更多字段」融合为一个气泡）。
-     * [expanded] 状态由调用方持有，组件保持无状态。
-     */
+    // 可展开条目：点击整行切换展开，可与普通 item 混排融合成一个气泡；expanded 由调用方持有
     fun expandableItem(
         expanded: Boolean,
         onExpandedChange: (Boolean) -> Unit,
@@ -65,13 +58,8 @@ interface CardGroupScope {
     )
 }
 
-/**
- * 分组气泡：同一分组下的多条 item 融合成一个圆角大气泡（首尾圆角、中间分隔）。
- * 公共组件（ui/component），尺寸统一取 `Dimens.cardGroup*`。
- * [title] 是分组小标题（primary 色，如「通用设置」「服务配置」）；气泡内可用 [CardGroupScope.header] 再细分。
- * [titleAction] 是标题行右侧的动作（如「创建」按钮），与标题同色、同排右对齐。
- * [CardGroupScope.expandableItem] 是就地展开条目（头部行 + 同气泡展开面板），可与普通 item 混排融合成一个气泡。
- */
+// 分组气泡：同一分组的多条 item 融合成一个圆角大气泡（首尾圆角、中间分隔）。
+// title = 分组小标题；titleAction = 标题行右侧动作；header 可再细分；expandableItem 就地展开
 @Composable
 fun CardGroup(
     modifier: Modifier = Modifier,

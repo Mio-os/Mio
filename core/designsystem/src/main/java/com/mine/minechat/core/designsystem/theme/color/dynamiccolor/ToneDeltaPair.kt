@@ -15,26 +15,7 @@
  */
 package com.mine.minechat.core.designsystem.theme.color.dynamiccolor
 
-/**
- * Documents a constraint between two DynamicColors, in which their tones must have a certain
- * distance from each other.
- *
- * The polarity is an adjective that describes "A", compared to "B". For instance, ToneDeltaPair(A,
- * B, 15, 'darker') states that A's tone should be at least 15 darker than B's.
- *
- * Prefer a DynamicColor with a background, this is for special cases when designers want tonal
- * distance, literally contrast, between two colors that don't have a background / foreground
- * relationship or a contrast guarantee.
- *
- * @param roleA The first role in a pair.
- * @param roleB The second role in a pair.
- * @param delta Required difference between tones. Absolute value, negative values have undefined
- *   behavior.
- * @param polarity The relative relation between tones of roleA and roleB, as described above.
- * @param stayTogether Whether these two roles should stay on the same side of the "awkward zone"
- *   (T50-59). This is necessary for certain cases where one role has two backgrounds.
- * @param constraint How to fulfill the tone delta pair constraint.
- */
+// 两个 DynamicColor 之间的明度差约束：用于无背景/前景关系但需要保持明度距离的配对色
 data class ToneDeltaPair(
   val roleA: DynamicColor,
   val roleB: DynamicColor,
@@ -43,38 +24,25 @@ data class ToneDeltaPair(
   val stayTogether: Boolean = true,
   val constraint: DeltaConstraint = DeltaConstraint.EXACT,
 ) {
-  /**
-   * Describes how to fulfill a tone delta pair constraint.
-   *
-   * Determines if the delta is a minimum, maximum, or exact tonal distance that must be maintained.
-   */
+  // 明度差约束的满足方式：恰好 / 至多 / 至少 delta
   enum class DeltaConstraint {
-    // The tone of roleA must be an exact delta away from the tone of roleB.
+    // roleA 与 roleB 的明度差恰为 delta
     EXACT,
-    // The tonal distance of roleA and roleB must be at most delta.
+    // 明度差至多 delta
     NEARER,
-    // The tonal distance of roleA and roleB must be at least delta.
+    // 明度差至少 delta
     FARTHER,
   }
 
-  /**
-   * Describes the relationship in lightness between two colors.
-   *
-   * 'relative_darker' and 'relative_lighter' describes the tone adjustment relative to the surface
-   * color trend (white in light mode; black in dark mode). For instance, ToneDeltaPair(A, B, 10,
-   * 'relative_lighter', 'farther') states that A should be at least 10 lighter than B in light
-   * mode, and at least 10 darker than B in dark mode.
-   */
+  // 两个颜色间的明度关系（relative_* 随明暗模式反转）
   enum class TonePolarity {
-    // The tone of roleA is always darker than the tone of roleB.
+    // roleA 恒比 roleB 暗
     DARKER,
-    // The tone of roleA is always lighter than the tone of roleB.
+    // roleA 恒比 roleB 亮
     LIGHTER,
-    // The tone of roleA is darker than the tone of roleB in light mode, and lighter than the tone
-    // ofroleB in dark mode.
+    // 亮色模式下 roleA 更暗，暗色模式下更亮
     RELATIVE_DARKER,
-    // The tone of roleA is lighter than the tone of roleB in light mode, and darker than the tone
-    // ofroleB in dark mode.
+    // 亮色模式下 roleA 更亮，暗色模式下更暗
     RELATIVE_LIGHTER,
   }
 }

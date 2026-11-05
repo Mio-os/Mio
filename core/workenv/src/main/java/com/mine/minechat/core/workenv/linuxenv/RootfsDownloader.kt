@@ -7,12 +7,8 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.security.MessageDigest
 
-/**
- * rootfs 镜像下载器（接口 = 测试缝：JVM 单测注入替身跑通安装链，真 HTTP 归 T19 真机验收）。
- * 契约：把 [url] 落到 [dest]（覆盖），**边下边算 sha256**（单遍，不重读）；
- * 返回落地字节的 sha256 十六进制小写全串；网络/HTTP 失败抛 [IOException]；
- * [isActive] false 抛 [CancellationException]（协作取消，每 64KB 一拍）。
- */
+// rootfs 镜像下载器（接口 = 测试缝）：把 url 落到 dest（覆盖）并边下边算 sha256，
+// 返回 sha256 全串；失败抛 IOException；isActive false 抛 CancellationException（协作取消）。
 interface RootfsDownloader {
     fun download(
         url: String,
@@ -22,7 +18,7 @@ interface RootfsDownloader {
     ): String
 }
 
-/** HttpURLConnection 实现（M2方案 §3.3：30s 连接 / 60s 读超时，512KB 进度节拍）。 */
+// HttpURLConnection 实现：30s 连接 / 60s 读超时，512KB 进度节拍
 class HttpRootfsDownloader : RootfsDownloader {
 
     override fun download(

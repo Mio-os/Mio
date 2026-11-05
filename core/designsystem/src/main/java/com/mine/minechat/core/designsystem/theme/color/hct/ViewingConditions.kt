@@ -24,25 +24,10 @@ import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sqrt
 
-/**
- * In traditional color spaces, a color can be identified solely by the observer's measurement of
- * the color. Color appearance models such as CAM16 also use information about the environment where
- * the color was observed, known as the viewing conditions.
- *
- * For example, white under the traditional assumption of a midday sun white point is accurately
- * measured as a slightly chromatic blue by CAM16. (roughly, hue 203, chroma 3, lightness 100)
- *
- * This class caches intermediate values of the CAM16 conversion process that depend only on viewing
- * conditions, enabling speed ups.
- */
+// 观察条件：颜色所在环境（白点/亮度/背景/环绕光）参数，缓存 CAM16 换算的中间量
 @ConsistentCopyVisibility
 data class ViewingConditions
-/**
- * Parameters are intermediate values of the CAM16 conversion process. Their names are shorthand for
- * technical color science terminology, this class would not benefit from documenting them
- * individually. A brief overview is available in the CAM16 specification, and a complete overview
- * requires a color science textbook, such as Fairchild's Color Appearance Models.
- */
+// 各参数为 CAM16 换算中间量，属色彩科学术语缩写，见 CAM16 规范
 private constructor(
   val n: Double,
   val aw: Double,
@@ -57,27 +42,10 @@ private constructor(
 ) {
 
   companion object {
-    /** sRGB-like viewing conditions. */
+    // 类 sRGB 的默认观察条件
     val DEFAULT = defaultWithBackgroundLstar(50.0)
 
-    /**
-     * Create ViewingConditions from a simple, physically relevant, set of parameters.
-     *
-     * @param whitePoint White point, measured in the XYZ color space. default = D65, or sunny day
-     *   afternoon
-     * @param adaptingLuminance The luminance of the adapting field. Informally, how bright it is in
-     *   the room where the color is viewed. Can be calculated from lux by multiplying lux by
-     *   0.0586. default = 11.72, or 200 lux.
-     * @param backgroundLstar The lightness of the area surrounding the color. measured by L* in
-     *   L*a*b*. default = 50.0
-     * @param surround A general description of the lighting surrounding the color. 0 is pitch dark,
-     *   like watching a movie in a theater. 1.0 is a dimly light room, like watching TV at home at
-     *   night. 2.0 means there is no difference between the lighting on the color and around it.
-     *   default = 2.0
-     * @param discountingIlluminant Whether the eye accounts for the tint of the ambient lighting,
-     *   such as knowing an apple is still red in green light. default = false, the eye does not
-     *   perform this process on self-luminous objects like displays.
-     */
+    // 由白点/适应亮度/背景明度/环绕光/是否抵消光源色偏等物理参数创建观察条件
     @JvmStatic
     fun make(
       whitePoint: DoubleArray,
@@ -86,10 +54,7 @@ private constructor(
       surround: Double,
       discountingIlluminant: Boolean,
     ): ViewingConditions {
-      // A background of pure black is non-physical and leads to infinities that represent the idea
-      // that any color viewed in pure black can't be seen.
       val backgroundLstar = max(0.1, backgroundLstar)
-      // Transform white point XYZ to 'cone'/'rgb' responses
       val matrix = Cam16.XYZ_TO_CAM16RGB
       val xyz = whitePoint
       val rW = xyz[0] * matrix[0][0] + xyz[1] * matrix[0][1] + xyz[2] * matrix[0][2]
@@ -140,11 +105,7 @@ private constructor(
       return ViewingConditions(n, aw, nbb, ncb, c, nc, rgbD, fl, fl.pow(0.25), z)
     }
 
-    /**
-     * Create sRGB-like viewing conditions with a custom background lstar.
-     *
-     * Default viewing conditions have a lstar of 50, midgray.
-     */
+    // 创建指定背景明度的类 sRGB 观察条件
     @JvmStatic
     fun defaultWithBackgroundLstar(lstar: Double): ViewingConditions {
       return make(

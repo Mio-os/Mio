@@ -21,13 +21,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * [McpServersViewModel] 契约单测（纯 JVM，服务器仓库与注册表全 fake）——轻量只留守卫 / 联动 / 过滤：
- * toggle 未知 id 零落库、toggle 取列表现值仅翻 enabled、upsert 落库+失效+重连三连、
- * refresh 只试连启用的 server。
- * 脚手架：Main 落 UnconfinedTestDispatcher（viewModelScope 即时执行）；
- * servers 是 WhileSubscribed stateIn——断言前用 backgroundScope 订阅打开上游。
- */
+// McpServersViewModel 契约单测（纯 JVM，仓库与注册表全 fake）：守卫 / 联动 / 过滤。
+// 脚手架：Main 落 UnconfinedTestDispatcher；servers 为 WhileSubscribed stateIn，断言前订阅。
 @OptIn(ExperimentalCoroutinesApi::class)
 class McpServersViewModelTest {
 
@@ -80,7 +75,7 @@ class McpServersViewModelTest {
         enabled = enabled,
     )
 
-    /** 打开 WhileSubscribed 订阅（stateIn 无订阅者时 servers.value 停在初值）。 */
+    // 打开 WhileSubscribed 订阅（stateIn 无订阅者时 servers.value 停在初值）。
     private fun kotlinx.coroutines.test.TestScope.subscribe(vm: McpServersViewModel) {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.servers.toList(mutableListOf()) }
     }

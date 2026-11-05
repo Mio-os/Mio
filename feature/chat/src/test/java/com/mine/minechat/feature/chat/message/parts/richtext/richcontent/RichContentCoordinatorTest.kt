@@ -11,23 +11,15 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * [RichContentCoordinator] 契约单测（虚拟时钟）：流式门去抖/代次护栏（出队弃 + 在飞作废）/取消/
- * 超时降级/引擎异常不毒化队列/幂等与降级定格/串行序/装载期预恢复直填。引擎 = 假件（可控行为 + 调用记录）。
- *
- * ## 虚拟时钟推进纪律
- * `advanceTimeBy(n)` **终点排他**——恰在 now+n 到期的不跑；被搁成「当前时刻恰好到期」的任务
- * `advanceUntilIdle()` 也捞不起来（其空闲判据只数严格未来任务）。settle=50ms + 逐毫秒边界推进
- * = 全部测试系统性假死的成因。故本文件一律：**跨过（+slack）→ runCurrent 冲刷 → advanceUntilIdle**；
- * 「窗内不得渲」断言只推进到 49ms（窗内任务天然不跑）。
- */
+// RichContentCoordinator 契约单测（虚拟时钟）：去抖/代次护栏/取消/超时降级/异常不毒化队列/幂等/串行序/预恢复直填。
+// 时钟纪律：advanceTimeBy 终点排他，一律「跨过(+slack) → runCurrent 冲刷 → advanceUntilIdle」；窗内断言只推进到窗内。
 class RichContentCoordinatorTest {
 
     private class FakeEngine : RichRenderEngine {
         val calls = mutableListOf<RichRenderSpec>()
         var behavior: suspend (RichRenderSpec) -> RichSnapshotPayload = { svg(it) }
 
-        /** 首个调用挂起直到 gate 完成（在飞作废/取消场景用）。 */
+        // 首个调用挂起直到 gate 完成（在飞作废/取消场景用）。
         var gate: CompletableDeferred<Unit>? = null
 
         override suspend fun render(spec: RichRenderSpec, document: String?): RichSnapshotPayload {
@@ -52,7 +44,7 @@ class RichContentCoordinatorTest {
         widthPx = width,
     )
 
-    /** 跨过 settle 去抖窗+ 冲刷全部后续任务。 */
+    // 跨过 settle 去抖窗 + 冲刷全部后续任务。
     private fun TestScope.passSettle() {
         advanceTimeBy(151)
         runCurrent()

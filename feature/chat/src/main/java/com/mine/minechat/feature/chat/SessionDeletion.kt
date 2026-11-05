@@ -17,23 +17,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-/**
- * 删除会话的**唯一用例**（单删 / 多选删 / 内核删除口 [deleteAwait] 共用；UI 只触发、不拥有策略）。
- *
- * 顺序即契约：
- *  ① 墓碑登记（`writer.markDeleted`）——先于取消，挡住已越过挂起点的迟到落库；
- *  ② 按会话取消在飞生成并 **join**——生成管线的取消分支用 `NonCancellable` 落半截内容，
- *     不等它跑完就删行 = 迟到写撞 FK（这就是原删除只剩下 `FOREIGN KEY failed` 通知的根因）；
- *  ③ 事务删主库（会话子树 + config；消息由 FK 级联）；
- *  ④ 清会话级附属存储：memory.db 三张表、schedule JSON、todo 文件、换肤快照、通知；
- *  ⑤ 内存清场（缓存/草稿/滚动）+ 当前选中回新聊天。
- *
- * 为什么住在 feature 而不是 `SessionRepositoryImpl`：`core:repository` 看不到 `memory.db`
- * （独立库）也看不到 `ChatGenerationHost` 的 Job（feature 反向依赖是红线）。跨存储的策略
- * 只能由同时看得见两侧的层来编排；仓储只保留「事务 + 级联」这一半机制。
- *
- * 自带进程级 scope（不用 `viewModelScope`）：删除必须比抽屉/页面活得久，半截取消 = 半截删除。
- */
+// 删除会话的唯一用例（单删/多选删/内核 deleteAwait 共用；UI 只触发、不拥有策略）。顺序即契约：
+// 墓碑登记 → 按会话取消在飞并 join → 事务删主库 → 清会话级附属存储（memory/schedule/todo/换肤/通知）
+// → 内存清场（缓存/草稿/滚动）+ 当前选中回新聊天。自带进程级 scope（删除必须比页面活得久）。
 internal class SessionDeletion(
     private val host: ChatGenerationHost,
     private val sessionRepo: SessionRepository,
@@ -46,7 +32,7 @@ internal class SessionDeletion(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) {
 
-    /** 发起删除（进程级协程；调用方不需要等待，Room Flow 会自行刷新列表）。 */
+    // 发起删除（进程级协程；调用方不需要等待，Room Flow 会自行刷新列表）。
     fun delete(ids: List<String>): Job {
         val targets = ids.filter { it.isNotBlank() }.distinct()
         return scope.launch {
@@ -59,14 +45,8 @@ internal class SessionDeletion(
         }
     }
 
-    /**
-     * 挂起版删除（**内核删除口 [AgentKernel.deleteSession] 的完成语义需要 await**；抽屉仍走
-     * [delete] 的进程级 fire-and-forget）。与 [delete] 共用同一策略体 [deleteNow]：
-     * 全进程只允许这一条会话删除策略——历史教训 = `deleteSessionFn` 曾直连 `sessionRepo.delete`，
-     * 只删主库行，memory / schedule / todo / 换肤 / run 记录等**会话级附属全部漏清**。
-     * `withContext(Main.immediate)`：策略体末段（通知器 / 宿主缓存/草稿表）是主线程独占的。
-     * 失败**向上抛**（内核调用方收异常比静默日志更有信息量；原直连实现同样会抛）。
-     */
+    // 挂起版删除（内核删除口的完成语义需要 await；抽屉仍走 delete 的 fire-and-forget），与 delete 共用同一策略体；
+    // withContext(Main.immediate)：末段（通知器/宿主缓存草稿表）主线程独占；失败向上抛（调用方收异常比静默日志更有信息量）。
     suspend fun deleteAwait(ids: List<String>) = withContext(Dispatchers.Main.immediate) {
         deleteNow(ids.filter { it.isNotBlank() }.distinct())
     }
@@ -112,7 +92,7 @@ internal class SessionDeletion(
 
     private companion object {
         const val TAG = "SessionDeletion"
-        /** 取消后等收尾的上限：正常只是半截落库的毫秒级；超时说明有工具没理取消。 */
+        // 取消后等收尾的上限：正常只是半截落库的毫秒级；超时说明有工具没理取消。
         const val CANCEL_JOIN_TIMEOUT_MS = 5_000L
     }
 }

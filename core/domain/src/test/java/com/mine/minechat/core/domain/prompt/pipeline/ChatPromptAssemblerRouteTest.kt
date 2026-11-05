@@ -24,19 +24,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/**
- * [ChatPromptAssembler] 路线组合回归（#47 快照制重写；方案 D2——「模式 × 绑定」在**分叉层**钉死，
- * [PromptRouteResolverTest] 钉纯函数半边）。分叉判据 = **角色描述槽**（charDescription 只在预设路线
- * 展开）+ 首条 system 内容；仓库全部 fake（JVM 零 Android）。
- *
- * 钉的契约：
- *  1. `SIMPLE + 已绑` ⇒ 零注入（绑定不消费——绑着也算废值，铁律 → st-boundary.md §1 第 5 条）；
- *  2. `PRESET + 快照绑定` ⇒ 该预设生效（**会话级换预设**数据面，A3）；
- *  3. `PRESET + 未绑/悬空` ⇒ 回落内置默认预设（DefaultPresetFactory 同源内容，对拍基准）；
- *  4. `PRESET + 内置缺失`（工程事故）⇒ 空注入 = 与 SIMPLE 同构产出，**绝不静默换别的默认值**；
- *  5. **冻结不回溯**（#47 核心断言）：助手行改得面目全非，老快照会话的产出**一条不变**；
- *  6. config 缺失（新聊天/坏 JSON 哨兵）⇒ 助手当前值回退一次。
- */
+// [ChatPromptAssembler] 路线组合回归：钉「模式 × 绑定」分叉契约（SIMPLE 零注入、PRESET 快照绑定/回落内置、冻结不回溯、config 缺失回退），仓库全 fake。
 class ChatPromptAssemblerRouteTest {
 
     private val userInput = listOf(ChatMessagePart.Text("你好"))
@@ -87,7 +75,7 @@ class ChatPromptAssemblerRouteTest {
         assertTrue(result.messages.none { m -> m.texts.any { it.contains("角色描述正文") } }, "内置缺失 = 空注入非默认值兜底")
     }
 
-    /** #47 核心断言：助手行改得面目全非，老快照会话的产出一条不变（冻结 = 零引用的行为面证明）。 */
+    // #47 核心断言：助手行后改不回溯老快照会话的产出（冻结 = 零引用的行为面证明）。
     @Test
     fun `助手后改不回溯老快照`() = runBlocking {
         val oldConfig = SessionConfig(promptMode = PromptMode.PRESET, presetId = "p1")
@@ -97,7 +85,7 @@ class ChatPromptAssemblerRouteTest {
         assertTrue(result.messages.any { m -> m.texts.any { it.contains("角色描述正文") } }, "快照冻结：助手改模式/绑定/开关都不回溯")
     }
 
-    /** config 缺失（新聊天/坏 JSON 哨兵）⇒ 助手当前值回退一次（非活继承后门：正常建行即定型）。 */
+    // config 缺失（新聊天/坏 JSON 哨兵）⇒ 助手当前值回退一次。
     @Test
     fun `config 缺失哨兵回退助手当前值`() = runBlocking {
         val result = assembler(presets = mapOf("p1" to customPreset("p1")))
@@ -107,7 +95,7 @@ class ChatPromptAssemblerRouteTest {
 
     // ---- 夹具 ----
 
-    /** 自定义预设：main（覆盖位）+ charDescription marker 槽（分叉判据）。 */
+    // 自定义预设夹具：main 覆盖位 + charDescription marker 槽（分叉判据）。
     private fun customPreset(id: String) = TavernPreset(
         id = id,
         name = "自定义预设",
@@ -117,7 +105,7 @@ class ChatPromptAssemblerRouteTest {
         ),
     )
 
-    /** 内置默认预设（播种同源：DefaultPresetFactory 内容换 id——12 槽位含 charDescription marker）。 */
+    // 内置默认预设夹具：DefaultPresetFactory 内容换 id，作回落对拍基准。
     private fun builtinOnly(): Map<String, TavernPreset> = mapOf(
         BUILTIN_PRESET_ID to DefaultPresetFactory.create().copy(id = BUILTIN_PRESET_ID, name = "内置默认预设"),
     )
@@ -171,7 +159,7 @@ class ChatPromptAssemblerRouteTest {
         override suspend fun delete(id: String): Unit = error("unused")
     }
 
-    /** 只真实现 userProfile（assemble 唯一消费面）；其余成员零消费即 error。 */
+    // 只真实现 userProfile（assemble 唯一消费面）；其余成员零消费即 error。
     private class FakeSettingsRepo : SettingsRepository {
         override val userProfile: Flow<UserProfile> = MutableStateFlow(UserProfile())
         override val themeSettings: Flow<com.mine.minechat.core.model.ThemeSettings> get() = error("unused")

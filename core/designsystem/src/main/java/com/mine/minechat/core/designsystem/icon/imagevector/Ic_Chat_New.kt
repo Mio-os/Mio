@@ -6,14 +6,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import com.mine.minechat.core.designsystem.theme.Dimens
 
-// 新建会话（环形箭头包着中心加号）：源 design/SVG/new-session.svg（DSH 侧栏 New Session 图标，
-// 已按 1.5x 缩放到 24 栅格——坐标原样落 0..24，不做换算）。描边风格：stroke 1.5 与源一致，
-// 物理线宽与既有描边图标（Ic_Settings_WorldBook / Ic_Chat_Gauge）同档，不缩不发虚；
-// 端点/拐角沿用 SVG 默认（butt / miter，源文件未声明 linecap），不擅自改圆头。
-// 包围盒核对（ui-rules §3.6-6）：曲线极值 x 2.2504..21.7502、y 2.2506..21.7504 ⇒ 字形 19.5×19.5、
-// 中心 (12.0003, 12.0005)（含描边半边 0.75 后仍中心不变）——**天然满足「中心 (12,12)」**，故不加
-// group 归一化（再缩到 18 只会把线宽压到 1.38、与同栏其它图标不齐）。最长边 19.5 属 Material Symbols
-// 满栅格一族（Ic_Chat_CopyOutline 20、Ic_Settings_Moon 19 同档）。
+// 新建会话图标（环形箭头包中心加号），源 design/SVG/new-session.svg；描边 1.5、天然满足 24 栅格中心 (12,12)，不需归一化
 internal val Ic_Chat_New: ImageVector by lazy {
     ImageVector.Builder(
         name = "Ic_Chat_New",

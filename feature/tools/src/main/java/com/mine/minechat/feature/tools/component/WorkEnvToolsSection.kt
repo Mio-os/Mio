@@ -15,11 +15,8 @@ import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.WorkEnv
 import com.mine.minechat.feature.tools.R
 
-/**
- * 「工作环境」分区（照 KnowledgeToolsContent 逐形复刻）：文件工具组开关 ⇄ `config.localTools`
- * + 绑定工作环境行（软引用 `config.workenvId` 换绑，副标题显示已绑区名 / 不绑定；弹窗单选即生效）。
- * #54 参数化：数据面 = [SessionConfig]——助手页喂出厂合成、会话页喂本会话快照。
- */
+// 「工作环境」分区：文件工具组开关 + 绑定工作环境行（软引用换绑，弹窗单选即生效）。
+// 数据面 = SessionConfig（助手页喂出厂合成、会话页喂本会话快照）。
 @Composable
 internal fun WorkEnvToolsSection(
     config: SessionConfig?,

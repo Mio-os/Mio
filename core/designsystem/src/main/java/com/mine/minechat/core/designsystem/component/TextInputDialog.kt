@@ -12,14 +12,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.R
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
-/**
- * 单行文本输入弹窗（全项目唯一标准）：标题 + 单行 OutlinedTextField +
- * 右下确认（[confirmLabel] / [confirmEnabled] 门控）+ 左下「取消」（common_cancel）。
- * [label] 浮动标签、[placeholder] 占位提示均可选（各调用点二选一或都不用）。
- * 文案全参数化，零业务逻辑；文本草稿由调用方持有（或在其薄包装内自持），本组件无状态。
- * 两次法则：背景图 URL 输入 / 会话重命名 / 正则组重命名三份同构私有副本 →
- * 上提归一。多行编辑（消息编辑弹窗）不属本组件形态，不收编。
- */
+// 单行文本输入弹窗（全项目唯一标准）：标题 + 单行输入 + 右下确认（门控）+ 左下「取消」；
+// label / placeholder 可选；文案全参数化，文本草稿由调用方持有，本组件无状态
 @Composable
 fun TextInputDialog(
     title: String,

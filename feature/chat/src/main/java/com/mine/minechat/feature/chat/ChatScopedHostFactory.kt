@@ -18,15 +18,11 @@ import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
 import org.koin.core.Koin
 
-/**
- * 按会话创建一份**页面作用域**的 [ChatGenerationHost]（子代理页专用）。
- *
- * 主聊天宿主仍是进程级单例（生命周期不随页面）；子代理页不能抢全局选中，因此用同一套生成管线
- * 装配一份独立宿主，只服务当前子代理会话。依赖复用 Koin 单例，仅宿主/选中态是新的。
- */
+// 按会话创建页面作用域的 ChatGenerationHost（子代理页专用）：子代理页不抢全局选中，
+// 用同一套生成管线装配独立宿主只服务当前子代理会话；依赖复用 Koin 单例，仅宿主/选中态是新的。
 internal class ChatScopedHostFactory(private val koin: Koin) {
 
-    /** 按子会话缓存：页面退出再进不重开宿主，在飞生成与结算不被页面生命周期带走。 */
+    // 按子会话缓存：页面退出再进不重开宿主，在飞生成与结算不被页面生命周期带走。
     internal data class ScopedHost(val selection: ChatSelection, val host: ChatGenerationHost)
 
     private val hosts = mutableMapOf<String, ScopedHost>()

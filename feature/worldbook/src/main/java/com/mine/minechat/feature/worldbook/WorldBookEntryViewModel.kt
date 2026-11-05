@@ -10,11 +10,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/**
- * 世界书条目编辑页 VM：进页 load 灌入草稿，编辑全程只改本地草稿；
- * 返回（顶栏返回 / 系统返回）即 `save()` 落库，无保存按钮。
- * 落库走「getById 完整聚合 → 覆盖目标条目 → upsert」，绝不整书重建自页面数据。
- */
+// 世界书条目编辑页 VM：编辑全程只改本地草稿，返回即 save() 落库，无保存按钮。
 class WorldBookEntryViewModel(
     private val worldBookRepo: WorldBookRepository,
 ) : ViewModel() {
@@ -22,19 +18,11 @@ class WorldBookEntryViewModel(
     private val _uiState = MutableStateFlow(WorldBookEntryUiState())
     val uiState: StateFlow<WorldBookEntryUiState> = _uiState.asStateFlow()
 
-    /** 进页加载：先重置再灌草稿（VM 为 activity 域，规避上一条目的残影）。 */
+    // 进页加载：先重置再灌草稿，避免上一条目残影。
     fun load(bookId: String, entryId: String) = viewModelScope.launch {
         _uiState.value = WorldBookEntryUiState(bookId = bookId, entryId = entryId)
 
-        /**
-         * 书或条目不存在 ⇒ **必须置 `loaded = true, exists = false`** 再返回。
-         *
-         * 页面用 `uiState.loaded && !uiState.exists` 判「条目不存在」提示（见 `WorldBookEntryScreen`）。
-         * 原先这两条路径直接 `return@launch`，`loaded` 停在初值 false ⇒ 提示**永远不可达**，
-         * 用户看到的是**一张空表单**（而非「条目不存在」），还能在里面编辑并保存出脏数据。
-         *
-         * 对照 `PresetEntryViewModel.load()` 是正确写法（同样先置位再返回）。
-         */
+        // 书或条目不存在：置 loaded=true、exists=false，供页面显示「条目不存在」空态。
         val missing: () -> Unit = {
             _uiState.update { it.copy(loaded = true, exists = false) }
         }
@@ -80,7 +68,7 @@ class WorldBookEntryViewModel(
     fun onProbabilityTextChange(text: String) = _uiState.update { it.copy(probabilityText = text) }
     fun onUseProbabilityChange(value: Boolean) = _uiState.update { it.copy(useProbability = value) }
 
-    /** 返回即保存：数字草稿非法（空串/非数字）时回落库中原值；概率钳制 0..100。 */
+    // 返回即保存：非法数字草稿回落库中原值，概率钳制 0..100。
     suspend fun save() {
         val s = _uiState.value
         if (!s.loaded || !s.exists || s.bookId.isBlank()) return
@@ -110,6 +98,6 @@ class WorldBookEntryViewModel(
         )
     }
 
-    /** 关键字草稿 → 列表：按行拆分、去空白、滤空行。 */
+    // 关键字草稿 → 列表：按行拆分、去空白、滤空行。
     private fun String.splitLines() = split('\n').map { it.trim() }.filter { it.isNotEmpty() }
 }

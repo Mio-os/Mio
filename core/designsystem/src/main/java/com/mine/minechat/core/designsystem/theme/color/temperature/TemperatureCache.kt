@@ -29,24 +29,14 @@ import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-/**
- * Design utilities using color temperature theory.
- *
- * Analogous colors, complementary color, and cache to efficiently, lazily, generate data for
- * calculations when needed.
- */
+// 色温理论工具：基于输入色计算互补色/类似色，结果懒加载缓存
 class TemperatureCache(val input: Hct) {
   private var _precomputedComplement: Hct? = null
   private var _precomputedHctsByTemp: List<Hct>? = null
   private var _precomputedHctsByHue: List<Hct>? = null
   private var _precomputedTempsByHct: Map<Hct, Double>? = null
 
-  /**
-   * A color that complements the input color aesthetically.
-   *
-   * In art, this is usually described as being across the color wheel. History of this shows intent
-   * as a color that is just as cool-warm as the input color is warm-cool.
-   */
+  // 输入色的互补色（色轮另一侧、冷暖气分位相反的颜色）
   val complement: Hct
     get() {
       if (_precomputedComplement != null) {
@@ -64,8 +54,6 @@ class TemperatureCache(val input: Hct) {
       var smallestError = 1000.0
       var answer = hctsByHue[input.hue.roundToInt()]
       val complementRelativeTemp = 1.0 - getRelativeTemperature(input)
-      // Find the color in the other section, closest to the inverse percentile
-      // of the input color. This is the complement.
       var hueAddend = 0.0
       while (hueAddend <= 360.0) {
         val hue = MathUtils.sanitizeDegreesDouble(startHue + directionOfRotation * hueAddend)
@@ -86,26 +74,12 @@ class TemperatureCache(val input: Hct) {
       return _precomputedComplement!!
     }
 
-  /**
-   * 5 colors that pair well with the input color.
-   *
-   * The colors are equidistant in temperature and adjacent in hue.
-   */
+  // 取 5 个与输入色搭配良好的类似色
   fun getAnalogousColors(): List<Hct> {
     return getAnalogousColors(5, 12)
   }
 
-  /**
-   * A set of colors with differing hues, equidistant in temperature.
-   *
-   * In art, this is usually described as a set of 5 colors on a color wheel divided into 12
-   * sections. This method allows provision of either of those values.
-   *
-   * Behavior is undefined when count or divisions is 0. When divisions < count, colors repeat.
-   *
-   * @param count The number of colors to return, includes the input color.
-   * @param divisions The number of divisions on the color wheel.
-   */
+  // 取色相不同、色温等距的一组类似色（count 含输入色，divisions 为色轮分段数）
   fun getAnalogousColors(count: Int, divisions: Int): List<Hct> {
     // The starting hue is the hue of the input color.
     val startHue = input.hue.roundToInt()
@@ -135,14 +109,7 @@ class TemperatureCache(val input: Hct) {
       var desiredTotalTempDeltaForIndex = allColors.size * tempStep
       var indexSatisfied = totalTempDelta >= desiredTotalTempDeltaForIndex
       var indexAddend = 1
-      // Keep adding this hue to the answers until its temperature is
-      // insufficient. This ensures consistent behavior when there aren't
-      // `divisions` discrete steps between 0 and 360 in hue with `tempStep`
-      // delta in temperature between them.
-      //
-      // For example, white and black have no analogues: there are no other
-      // colors at T100/T0. Therefore, they should just be added to the array
-      // as answers.
+      // 同一色相可重复入选，保证黑白这类无类似色的颜色也有输出
       while (indexSatisfied && allColors.size < divisions) {
         allColors.add(hct)
         desiredTotalTempDeltaForIndex = (allColors.size + indexAddend) * tempStep
@@ -185,17 +152,11 @@ class TemperatureCache(val input: Hct) {
     return answers
   }
 
-  /**
-   * Temperature relative to all colors with the same chroma and tone.
-   *
-   * @param hct HCT to find the relative temperature of.
-   * @return Value on a scale from 0 to 1.
-   */
+  // 相对色温（0..1）：相对同彩度同明度全部颜色的冷暖位置
   fun getRelativeTemperature(hct: Hct): Double {
     val range = tempsByHct[warmest]!! - tempsByHct[coldest]!!
     val differenceFromColdest = tempsByHct[hct]!! - tempsByHct[coldest]!!
-    // Handle when there's no difference in temperature between warmest and
-    // coldest: for example, at T100, only one color is available, white.
+    // 冷暖极值无温差（如 T100 只有白色）时返回 0.5
     return if (range == 0.0) {
       0.5
     } else {
@@ -203,15 +164,11 @@ class TemperatureCache(val input: Hct) {
     }
   }
 
-  /** Coldest color with same chroma and tone as input. */
+  // 同彩度同明度中最冷的颜色
   private val coldest: Hct
     get() = hctsByTemp[0]
 
-  /**
-   * HCTs for all colors with the same chroma/tone as the input.
-   *
-   * Sorted by hue, ex. index 0 is hue 0.
-   */
+  // 同彩度同明度的全部颜色，按色相排序（下标即色相）
   private val hctsByHue: List<Hct>
     get() {
       if (_precomputedHctsByHue != null) {
@@ -229,11 +186,7 @@ class TemperatureCache(val input: Hct) {
       return unmodifiableList
     }
 
-  /**
-   * HCTs for all colors with the same chroma/tone as the input.
-   *
-   * Sorted from coldest first to warmest last.
-   */
+  // 同彩度同明度的全部颜色，按色温从冷到暖排序
   private val hctsByTemp: List<Hct>
     get() {
       if (_precomputedHctsByTemp != null) {
@@ -246,7 +199,7 @@ class TemperatureCache(val input: Hct) {
       return hcts
     }
 
-  /** Keys of HCTs in getHctsByTemp, values of raw temperature. */
+  // 各 HCT 对应的原始色温值
   private val tempsByHct: Map<Hct, Double>
     get() {
       if (_precomputedTempsByHct != null) {
@@ -262,26 +215,12 @@ class TemperatureCache(val input: Hct) {
       return temperaturesByHct
     }
 
-  /** Warmest color with same chroma and tone as input. */
+  // 同彩度同明度中最暖的颜色
   private val warmest: Hct
     get() = hctsByTemp[hctsByTemp.size - 1]
 
   companion object {
-    /**
-     * Value representing cool-warm factor of a color. Values below 0 are considered cool, above,
-     * warm.
-     *
-     * Color science has researched emotion and harmony, which art uses to select colors. Warm-cool
-     * is the foundation of analogous and complementary colors. See:
-     * - Li-Chen Ou's Chapter 19 in Handbook of Color Psychology (2015).
-     * - Josef Albers' Interaction of Color chapters 19 and 21.
-     *
-     * Implementation of Ou, Woodcock and Wright's algorithm, which uses Lab/LCH color space. Return
-     * value has these properties:
-     * - Values below 0 are cool, above 0 are warm.
-     * - Lower bound: -9.66. Chroma is infinite. Assuming max of Lab chroma 130.
-     * - Upper bound: 8.61. Chroma is infinite. Assuming max of Lab chroma 130.
-     */
+    // 冷暖因子：负值为冷色，正值为暖色（Ou/Woodcock/Wright 算法，Lab/LCH 空间）
     fun rawTemperature(color: Hct): Double {
       val lab = ColorUtils.labFromArgb(color.toInt())
       val hue = MathUtils.sanitizeDegreesDouble(Math.toDegrees(atan2(lab[2], lab[1])))
@@ -290,7 +229,7 @@ class TemperatureCache(val input: Hct) {
         0.02 * chroma.pow(1.07) * cos(Math.toRadians(MathUtils.sanitizeDegreesDouble(hue - 50.0)))
     }
 
-    /** Determines if an angle is between two other angles, rotating clockwise. */
+    // 判断角度是否在 a..b 之间（顺时针方向）
     private fun isBetween(angle: Double, a: Double, b: Double): Boolean {
       return if (a < b) {
         a <= angle && angle <= b

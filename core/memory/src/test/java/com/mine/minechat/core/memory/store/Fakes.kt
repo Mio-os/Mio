@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 
-/** 测试用内存 DAO（语义镜像 Room SQL；键 = scope+category+name 四元组）。 */
+// 测试用内存 DAO（语义镜像 Room SQL；键 = scope+category+name 四元组）。
 class FakeMemoryFileDao : MemoryFileDao {
     val files = mutableMapOf<QuadrupleKey, MemoryFileEntity>()
 
@@ -67,7 +67,7 @@ class FakeMemoryFileDao : MemoryFileDao {
         .filter { it.scopeType == scopeType && it.scopeId == scopeId && it.category == category && it.pinned }
         .sortedWith(compareBy({ it.sortOrder }, { it.name }))
 
-    /** 四元组键（scope_type, scope_id, category, name）。 */
+    // 四元组键（scope_type, scope_id, category, name）。
     data class QuadrupleKey(
         val scopeType: String,
         val scopeId: String,
@@ -100,7 +100,7 @@ class FakeMemoryProgressDao : MemoryProgressDao {
     }
 }
 
-/** 沉淀历史假 DAO（insert 全存；查询倒序限量；清空按 scope 键）。 */
+// 沉淀历史假 DAO（insert 全存；查询倒序限量；清空按 scope 键）。
 class FakeMemoryRunDao : MemoryRunDao {
     private val state = MutableStateFlow<List<MemoryRunEntity>>(emptyList())
 

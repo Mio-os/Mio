@@ -7,10 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/**
- * 字体文件（.ttf/.otf）复制到应用私有目录的 helper。
- * 复制到 filesDir/fonts/<timestamp>_<原文件名>，返回绝对路径；失败返回 null。
- */
+// 字体文件复制 helper：拷进 filesDir/fonts，返回绝对路径，失败返回 null
 internal suspend fun copyFontToInternal(context: Context, uri: Uri): String? =
     withContext(Dispatchers.IO) {
         runCatching {
@@ -23,7 +20,7 @@ internal suspend fun copyFontToInternal(context: Context, uri: Uri): String? =
         }.getOrNull()
     }
 
-/** 从 ContentResolver 取选中文件的原始显示名（最后一段，防路径分隔符），取不到兜底 font.ttf。 */
+// 从 ContentResolver 取选中文件的原始显示名，取不到兜底 font.ttf
 private fun fontDisplayName(context: Context, uri: Uri): String =
     context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
         val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)

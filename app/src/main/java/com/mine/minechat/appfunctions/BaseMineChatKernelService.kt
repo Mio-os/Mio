@@ -13,17 +13,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.koin.core.context.GlobalContext
 
-/**
- * MineChat 内核的 AppFunctions 服务（P7 Phase D）。
- *
- * 系统代理 / 其他 app / 语音助手可通过 Android AppFunctions 平台 API 发现并调用这些函数，
- * 不需要打开 MineChat UI。所有操作经内核完成（调度→循环→落库→推事件），与 UI 消费同一份内核。
- *
- * 使用方式（外部 agent 视角）：
- * 1. `create_chat_session(assistantId)` → 拿到 sessionId
- * 2. `send_message(sessionId, text)` → 拿到 runId
- * 3. 订阅 `kernel.events` Flow 或等 `kernel.await(runId)` → 拿到结果
- */
+// MineChat 内核的 AppFunctions 服务：系统代理/其他 app/语音助手经平台 API 发现并调用，不开 UI；
+// 所有操作经内核完成，与 UI 消费同一份内核（create_chat_session → send_message → 订阅 events/await(runId)）
 @RequiresApi(36)
 @AppFunctionServiceEntryPoint(
     serviceName = "MineChatKernelService",
@@ -63,7 +54,7 @@ abstract class BaseMineChatKernelService : AppFunctionService() {
             TurnRequest.Send(
                 sessionId = sessionId,
                 input = listOf(ChatMessagePart.Text(text)),
-                // 外部调用不是用户亲手输入：来源显式标 EXTERNAL（落库 ⇒ UI 触发卡「外部请求」）
+                // 外部调用来源显式标 EXTERNAL（落库 ⇒ UI 触发卡「外部请求」）
                 source = RunSource.EXTERNAL,
             ),
         )

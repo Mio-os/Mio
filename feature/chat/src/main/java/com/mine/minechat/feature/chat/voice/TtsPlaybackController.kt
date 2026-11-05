@@ -18,38 +18,19 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
 
-/** 消息朗读状态：空闲 / 合成中（转圈） / 播放中。 */
+// 消息朗读状态：空闲 / 合成中 / 播放中。
 enum class TtsPlaybackPhase { Idle, Loading, Playing }
 
-/**
- * 消息朗读的页面级状态。[activeMessageId] = 正在加载/播放的那条消息；
- * 出错回 [TtsPlaybackPhase.Idle]（不停在转圈——停在转圈就是「以为卡了」的最坏形态）。
- */
+// 消息朗读的页面级状态；[activeMessageId] = 正在加载/播放的消息，出错回 Idle。
 data class TtsPlaybackState(
     val phase: TtsPlaybackPhase = TtsPlaybackPhase.Idle,
     val activeMessageId: String? = null,
-    /** 一次性错误文案（消费后调 [TtsPlaybackController.clearError]）。 */
+    // 一次性错误文案（消费后调 clearError）。
     val error: String? = null,
 )
 
-/**
- * 消息朗读编排（2026-11-04 用户令：最后一条消息的操作行加「听」，TTS 链路首次有耳朵）。
- *
- * ## 状态机
- *
- * `空闲 →(点) 合成中 →(文件就绪) 播放中 →(播完|再点) 空闲`；合成中再点 = 取消回空闲；
- * 换一条消息点 = 停旧的起新的（[toggle] 内部先 [stop]）。
- *
- * ## 选路 = 现成的启用开关
- *
- * 取**启用中且 ready** 的 TTS 配置（与 ASR 同口径，2026-11-03 用户令）；没有启用项给
- * 指向语音页的可读文案。
- *
- * ## 播放层 = 分段顺序播
- *
- * [SpeechService.synthesizeToFiles] 给出各段缓存文件，[SegmentPlayer] 按序播完回调。
- * v1 不做边合成边播（用户拍板：先全合成完再播，配合转圈态）。
- */
+// 消息朗读编排：三态分派（空闲起 / 合成中取消 / 播放中停止，换消息停旧起新）。
+// 选启用中且 ready 的 TTS 配置；播放层分段顺序播（先全合成完再播，配合转圈态）。
 internal class TtsPlaybackController(
     private val profiles: VoiceProfilesRepository,
     private val speech: SpeechService,
@@ -62,7 +43,7 @@ internal class TtsPlaybackController(
 
     private var job: Job? = null
 
-    /** 点「听」：三态分派（空闲起 / 合成中取消 / 播放中停止）。 */
+    // 点「听」：三态分派（空闲起 / 合成中取消 / 播放中停止）。
     fun toggle(messageId: String, text: String) {
         val s = _state.value
         when {
@@ -73,8 +54,7 @@ internal class TtsPlaybackController(
 
     private fun start(messageId: String, text: String) {
         stop()
-        // Loading 同步置位（不等协程）：toggle 的三态分派读的就是它——
-        // 晚一拍的话「加载中再点取消」会漏判成又一次 start
+        // Loading 同步置位（不等协程），保证「加载中再点取消」不被漏判成又一次 start。
         _state.value = TtsPlaybackState(phase = TtsPlaybackPhase.Loading, activeMessageId = messageId)
         job = scope.launch {
             val profile = runCatching { resolveProfile() }.getOrElse { e ->
@@ -101,7 +81,7 @@ internal class TtsPlaybackController(
         }
     }
 
-    /** 停止 / 取消：杀在途合成 + 停播放器，回空闲。 */
+    // 停止 / 取消：杀在途合成 + 停播放器，回空闲。
     fun stop() {
         job?.cancel()
         job = null
@@ -109,41 +89,34 @@ internal class TtsPlaybackController(
         _state.value = TtsPlaybackState()
     }
 
-    /** 消费一次性错误文案。 */
+    // 消费一次性错误文案。
     fun clearError() {
         if (_state.value.error != null) _state.value = _state.value.copy(error = null)
     }
 
-    /** 页面销毁释放播放器。 */
+    // 页面销毁释放播放器。
     fun release() = stop()
 
     private fun fail(message: String) {
         _state.value = TtsPlaybackState(error = message)
     }
 
-    /** 取启用中且可用的 TTS 配置（与语音输入选路同口径）。 */
+    // 取启用中且可用的 TTS 配置（与语音输入选路同口径）。
     private suspend fun resolveProfile(): VoiceProfile? =
         profiles.profiles.first().firstOrNull { it.kind == VoiceKind.TTS && it.enabled && it.ready }
 }
 
-/**
- * 分段顺序播放器（接口为 JVM 可测收窄；生产实现 = [MediaPlayerSegmentPlayer]）。
- */
+// 分段顺序播放器（接口为 JVM 可测收窄；生产实现 = MediaPlayerSegmentPlayer）。
 internal interface SegmentPlayer {
 
-    /** 按序播完 [files]（各段 = 消息分段合成的音频文件）；全部播完回调 [onAllCompleted]。 */
+    // 按序播完 [files]（各段 = 消息分段合成的音频文件）；全部播完回调 [onAllCompleted]。
     fun play(files: List<File>, onAllCompleted: () -> Unit)
 
-    /** 立即停止（段间推进一并掐断；已开始的 [play] 不再回调）。 */
+    // 立即停止（段间推进一并掐断；已开始的 play 不再回调）。
     fun stop()
 }
 
-/**
- * 生产播放器：`MediaPlayer` 逐段播（一个段落一个实例，播完释放换下一段）。
- *
- * AudioFocus v1 不接（知情项）：朗读入口是页面内前台交互，不与后台媒体并存的场景
- * 先不引焦点协议；接的时候只动本文件，编排层零改动。
- */
+// 生产播放器：MediaPlayer 逐段播（一个段落一个实例，播完释放换下一段）；AudioFocus v1 不接。
 internal class MediaPlayerSegmentPlayer : SegmentPlayer {
 
     private val main = Handler(Looper.getMainLooper())
@@ -207,5 +180,5 @@ internal class MediaPlayerSegmentPlayer : SegmentPlayer {
     }
 }
 
-/** 消息朗读控制器盖整棵会话树（ChatScreen 一处 provide，MessageList 就地取用——免五层穿参）。 */
+// 消息朗读控制器盖整棵会话树（ChatScreen 一处 provide，MessageList 就地取用）。
 internal val LocalTtsPlayback = staticCompositionLocalOf<TtsPlaybackController?> { null }

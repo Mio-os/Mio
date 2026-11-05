@@ -5,14 +5,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Test
 
-/**
- * 语音输入状态机：**录音起停时序**。
- *
- * 这些错误的形态在真机上要么静默（不录也不报）、要么卡死（录不停），
- * 单测是唯一能在提交前抓住它们的地方。
- *
- * 配置解析与异常路径见 [VoiceInputConfigTest]。
- */
+// 语音输入状态机录音起停时序的单测；配置解析与异常路径见 VoiceInputConfigTest。
 class VoiceInputControllerTest {
 
     @Test

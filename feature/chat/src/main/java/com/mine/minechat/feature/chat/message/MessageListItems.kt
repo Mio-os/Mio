@@ -22,14 +22,10 @@ import com.mine.minechat.feature.chat.voice.TtsPlaybackState
 
 // 列表末尾锚点（5dp 占位项）：保证「滚到底」有稳定末项落点
 internal val scrollBottomAnchorSize = 5.dp
-// 等待转圈缓收时长（ui-rules.md §3.9）：转圈瞬消 = 内容收缩单帧 clamp 下沉；缓收把下沉摊平成 ~3px/帧
+// 等待转圈缓收时长
 internal const val GeneratingIndicatorExitMillis = 300
 
-/**
- * 条目 DSL（自 MessageList.kt 拆出守 300 硬门，2026-11-04）：
- * 消息气泡（含显示深度 / 头像涌动 / 流式 chrome 门控 / 末条朗读相位）+
- * 末尾滚动锚点（等待转圈同居、首字符到缓收）。
- */
+// 消息列表条目 DSL：渲染消息气泡与末尾滚动锚点（等待转圈同居）
 internal fun LazyListScope.messageItems(
     messages: List<ChatMessage>,
     versions: Map<String, List<String>>,
@@ -44,7 +40,7 @@ internal fun LazyListScope.messageItems(
     onSwipeVersion: (String, Int) -> Unit,
     onDelete: (String) -> Unit,
     onEdit: (String, String) -> Unit,
-    // 完成折盒被读位延后（只作用于末条：历史消息早已折好，不能因当前在读而重新摊开）
+    // 完成折盒读位延后（仅作用末条）
     foldHold: Boolean = false,
     ttsController: TtsPlaybackController? = null,
     ttsState: TtsPlaybackState? = null,
@@ -79,9 +75,7 @@ internal fun LazyListScope.messageItems(
             depth = messages.size - index - 1,
             surging = generating && config.avatarSurge &&
                 message.role == ChatRole.Assistant && message.id == lastMessageId,
-            // 流式中的末条（不限角色：用户消息短暂成末条的窗口被发送期发射粒度天然避开——占位与
-            // generating 同拍落屏）：操作行+统计行换装同构占位（甲案 2026-11-02 高度恒定），生成
-            // 结束同帧换回真行——收尾底边零位移，机制见 MessageBubble 行组注释
+            // 流式中的末条：操作行+统计行换装同构占位保持高度恒定，生成结束同帧换回真行
             streaming = generating && isLast,
             // 读位延后折：只在「末条刚结束、用户还在读」的窗口里生效
             foldHold = if (isLast) foldHold else false,
@@ -94,18 +88,11 @@ internal fun LazyListScope.messageItems(
             },
         )
     }
-    // 列表末尾锚点 + 等待转圈同居一个**常驻** item：
-    // 旧形态（转圈独立 item、首字符到瞬删）+ 消息瞬插 = 测端 clamp 下沉与插入 settle 上拽的两步回弹
-    // （用户目视「下沉一下再弹回」）。改常驻后：首字符到 → 转圈在本 item 内 shrink 缓收（下沉摊平，
-    // 接收期旋转由胶囊描边接管）；生成结束本 item 收回纯锚点态，零结构变化。enter = None：发送瞬间
-    // 的出现保持即时形态（与意图③ 回底滚动同拍吸收，不引入新入场节奏）。
-    // slack 同住本 item：垫高与转圈共处末尾，结构恒定（不新增 item ⇒ 下标坐标系不变）。
+    // 列表末尾锚点 + 等待转圈同居一个常驻 item：首字符到缓收转圈、结构恒定，避免两步回弹
     item(key = "scroll-bottom") {
         Column {
             AnimatedVisibility(
-                // 首响等待 || 轮间等待（工具循环：工具跑完 → 下一轮首 delta，含轮间压缩耗时）
-                // || #65 流程节点进度（#64 P6：首字到达后 awaitingFirstToken 由内核熄灭——FLOW 期间
-                //    转圈行由 flowNode 接管，继续显示当前节点名直至 run 终局）
+                // 首响等待 / 轮间等待 / 流程节点进度任一为真时显示转圈
                 visible = awaitingFirstToken || awaitingRound || flowNode != null,
                 enter = EnterTransition.None,
                 exit = shrinkVertically(tween(GeneratingIndicatorExitMillis)) +

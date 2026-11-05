@@ -8,15 +8,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/**
- * 记忆宏在**真实组装管线**里的端到端行为（不只测宏引擎）：
- * 预设条目内容写 `{{memory_global}}` 等 ⇒ 组装产物里被替换成池内容；
- * 池为空 ⇒ 该条目按「丢空」被整条剔除（`dropEmpty` 默认 true），不产出空消息。
- *
- * 用简单路线（[PromptSimpleRoute]）验证：它同样走 `macroContextOf` → 最终宏替换，
- * 且不需要预设/世界书夹具，是「宏能拿到池子」的最小可证面。
- * 预设路线的对应断言见 [MemoryMacrosInPresetRouteTest]。
- */
+// 记忆宏在真实组装管线（简单路线）里的端到端行为：宏展开成池内容；空池按丢空整条剔除，不泄漏宏语法。预设路线对应断言见 MemoryMacrosInPresetRouteTest。
 class MemoryMacrosInPipelineTest {
 
     private fun card() = PipelineCard(
@@ -94,10 +86,7 @@ class MemoryMacrosInPipelineTest {
     }
 }
 
-/**
- * 预设路线里的记忆宏（PRESET 模式 = 用户走的主路线）：
- * 预设条目 content 含 `{{memory_global}}` ⇒ 展开后进产物；条目 role 由预设决定（system/user/assistant）。
- */
+// 预设路线里的记忆宏（PRESET 模式）：条目 content 中的记忆宏展开进产物，注入位置/角色由预设条目 role 决定。
 class MemoryMacrosInPresetRouteTest {
 
     private fun card() = PipelineCard(name = "角色", description = "描述", firstMes = "开场")

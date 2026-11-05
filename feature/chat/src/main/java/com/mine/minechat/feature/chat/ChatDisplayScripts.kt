@@ -19,23 +19,9 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
-/**
- * 显示端正则脚本流（方案 B 显示通道的响应式收集面，设计档案 design/功能/显示正则通道/方案.md）：
- * 任一绑定脚本（助手私有 / 预设内置 / 引用全局）编辑、增删、启停 → Room Flow 重发射 →
- * 渲染端即时重组换肤（对照 ST regex/index.js :390-392/:560/:711——任何脚本变更触发
- * reloadCurrentChat 全量重渲染；本 App 经 Compose 状态流达成同语义，无需重载会话）。
- *
- * 三级收集与 prompt 侧 [ChatPromptAssembler][com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler]
- * **同口径 = 注入模式唯一权威**（st-boundary.md §1 第 5 条）：生效模式 = 会话覆盖 → 助手 → SIMPLE。
- *  - **预设内置脚本只在 PRESET 收集**——SIMPLE 下 prompt 零注入、绑定不消费，显示端同样不跑预设内置
- *    脚本（否则气泡被换皮而 prompt 没注入 = 两侧口径漂移）；
- *  - 助手私有（受 [Assistant.regexEnabled] 门控）与引用全局（按 referencedRegexScriptIds 序）属助手
- *    自己的正则开关，不受模式影响照常收集。
- *
- * 与 prompt 侧的差异仅在读取形态：prompt 侧每次生成一次性 suspend 读；此流为持续订阅——
- * 脚本表 / 助手表（regexEnabled、引用增删、换绑、promptMode）/ 会话行（promptMode 覆盖）/
- * 预设头表任一变化都实时反映。产物只喂显示通道（DisplayRegexTransformer），prompt 管线不消费。
- */
+// 显示端正则脚本流：任一绑定脚本（助手私有 / 预设内置 / 引用全局）编辑、增删、启停 → 流重发射 → 渲染端即时换肤。
+// 三级收集与 prompt 侧同口径（注入模式唯一权威）：预设内置只在 PRESET 收集；助手私有与引用全局不受模式影响。
+// 产物只喂显示通道（DisplayRegexTransformer），prompt 管线不消费。
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatDisplayScripts(
     private val selection: ChatSelection,
@@ -45,7 +31,7 @@ class ChatDisplayScripts(
     private val sessionRepo: SessionRepository,
 ) {
 
-    /** 当前会话的配置快照（#47；null = 新聊天未落库态 ⇒ effectiveConfig 回退助手当前值一次）。 */
+    // 当前会话的配置快照（null = 新聊天未落库态 ⇒ effectiveConfig 回退助手当前值一次）。
     private val sessionConfig: Flow<SessionConfig?> = selection.selectedSessionId
         .flatMapLatest { sid ->
             if (sid.isNullOrBlank()) flowOf(null)
@@ -82,16 +68,13 @@ class ChatDisplayScripts(
                 }
             }
 
-    /** 当前助手实体流（助手表任何变化——含开关/引用/换绑——实时重发射；未选中 → null）。 */
+    // 当前助手实体流（助手表任何变化实时重发射；未选中 → null）。
     private fun currentAssistant(): Flow<Assistant?> =
         combine(selection.currentAssistantId, assistantRepo.assistants) { id, list ->
             list.firstOrNull { it.id == id }
         }.distinctUntilChanged()
 
-    /**
-     * 预设内置脚本取值口径（头表在案才返回，悬空/未绑 = null = 无预设内置脚本；
-     * **仅在 PRESET 模式被消费**——SIMPLE 下调用方根本不进本分支，绑定不消费是铁律）。
-     */
+    // 预设内置脚本取值口径：头表在案才返回，悬空/未绑 = null；仅 PRESET 模式被消费。
     private fun resolvePresetId(configPresetId: String, headers: List<TavernPreset>): String? =
         configPresetId.takeIf { bound -> headers.any { header -> header.id == bound } }
 }

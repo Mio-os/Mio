@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.settings.R
 
-// 创建页私有尺寸（集中声明，构建代码里不写死具体值）
+// 创建页私有尺寸（集中声明）
 private val SwatchSize = 32.dp
 private val ColorCircleSize = 44.dp
 private val ColorCircleStrokeRadius = 22.dp
@@ -36,7 +36,7 @@ private val ColorCircleSelectedRadius = 18.dp
 private val ColorCircleNormalRadius = 20.dp
 private val ColorCircleStrokeWidth = 3.dp
 
-/** 六槽实时预览：按当前模式/规范生成的草稿色板渲染，跟随明暗模式切换。 */
+// 六槽实时预览：按草稿色板渲染，跟随明暗模式切换
 @Composable
 internal fun ThemePreview(scheme: ColorScheme) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -62,7 +62,7 @@ internal fun ThemePreview(scheme: ColorScheme) {
     }
 }
 
-/** 种子色圈行：按种子个数渲染 1/2/3 只圈，点击切换下方取色器编辑的对象。 */
+// 种子色圈行：按种子个数渲染 1/2/3 只圈，点击切换取色器编辑对象
 @Composable
 internal fun SeedColorRow(
     seeds: List<Long>,

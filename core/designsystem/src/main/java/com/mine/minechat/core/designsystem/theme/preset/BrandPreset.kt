@@ -8,11 +8,7 @@ import androidx.compose.ui.res.stringResource
 import com.mine.minechat.core.designsystem.R
 import com.mine.minechat.core.designsystem.theme.PresetTheme
 
-/**
- * 品牌蓝预设（默认主题）：沿用 MineChat 品牌主色，与 launcher 图标一致。
- * 覆盖 Material3 全部 48 个色槽（light + dark 各一套），不留默认基线兜底；
- * secondary/tertiary 取品牌蓝的邻近色阶，error 用 Material3 标准红，保证与主色一致。
- */
+// 品牌蓝预设（默认主题）：沿用 MineChat 品牌主色，覆盖 M3 全部 48 色槽（明暗各一套）
 val BrandPreset by lazy {
     PresetTheme(
         id = "brand",
@@ -57,10 +53,9 @@ private val surfaceContainerLowLight = Color(0xFFF3F4F9)
 private val surfaceContainerLight = Color(0xFFECEEF4)
 private val surfaceContainerHighLight = Color(0xFFE6E8EF)
 private val surfaceContainerHighestLight = Color(0xFFE0E2EC)
-// surfaceTint = primary（M3/HCT 规范：surfaceColorAtElevation 的染色剂；
-// 旧纯白占位致浅色模式抽屉选中气泡「白上白」与容器同色不可见，修复）
+// surfaceTint = primary（M3/HCT 规范染色剂）
 private val surfaceTintLight = Color(0xFF1F6FEB)
-// 补齐 12 个 Fixed 色槽：纯白占位，明暗同值
+// 12 个 Fixed 色槽：纯白占位，明暗同值
 private val primaryFixedLight = Color(0xFFFFFFFF)
 private val primaryFixedDimLight = Color(0xFFFFFFFF)
 private val onPrimaryFixedLight = Color(0xFFFFFFFF)
@@ -109,7 +104,7 @@ private val surfaceContainerLowDark = Color(0xFF171A20)
 private val surfaceContainerDark = Color(0xFF1D2026)
 private val surfaceContainerHighDark = Color(0xFF262932)
 private val surfaceContainerHighestDark = Color(0xFF2F323B)
-private val surfaceTintDark = Color(0xFFADC6FF)   // = primaryDark（同规范，深色抬亮染色）
+private val surfaceTintDark = Color(0xFFADC6FF)   // = primaryDark
 private val primaryFixedDark = Color(0xFFFFFFFF)
 private val primaryFixedDimDark = Color(0xFFFFFFFF)
 private val onPrimaryFixedDark = Color(0xFFFFFFFF)

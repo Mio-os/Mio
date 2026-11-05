@@ -21,18 +21,11 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
-/** 模型宽胶囊私有尺寸：品牌 logo / 占位图标 20dp（原助手页私有尺寸，随件平移）。 */
+// 模型宽胶囊私有尺寸：品牌 logo / 占位图标 20dp
 private val ModelCapsuleIconSize = 20.dp
 
-/**
- * 模型宽胶囊：**品牌 logo + 模型名**（[modelName] 空 → 占位图标 + [noneText] 次色）；
- * CircleShape 全圆 + surfaceContainerHigh，点击由外层行承载。
- * 「标题 + 副标题 + 气泡」模型行样式的气泡件（助手模型设置页同款，用户令
- * 全局配置模型选择分区照写）。
- *
- * 上提 designsystem（§5 两次法则：助手「模型设置」+ 全局配置「模型选择」两处消费；
- * 原助手私有 `ChatModelCapsule` 平移退役，助手侧传 `noneText = 「未选择」` 逐字不变）。
- */
+// 模型宽胶囊：品牌 logo + 模型名（空 → 占位图标 + 次色文案）；
+// CircleShape 全圆 + surfaceContainerHigh，点击由外层行承载
 @Composable
 fun ModelCapsule(
     modelName: String?,

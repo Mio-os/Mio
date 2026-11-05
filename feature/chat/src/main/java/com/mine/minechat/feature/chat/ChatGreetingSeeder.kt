@@ -21,64 +21,48 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/**
- * 开场白播种（自 ChatViewModel 拆出的协作类，懒播种两段式的 feature 侧：竞态编排 + UI 投影 + 预热）：
- *  - **新聊天态预览**（未选中会话）：助手开场白以「虚拟开场白」注入消息列表——真实气泡形态
- *    （头像/时间戳/1÷n 左右切换全走现有渲染），但只活在内存态（id 前缀 [VIRTUAL_ID_PREFIX]，
- *    不落库）；
- *  - **首次发送时落库**（[persistPending]）：经 core:domain GreetingSeeder 守卫落库（铁律「只
- *    影响新建会话」三重保险：目标会话为空 + 待发态与目标助手匹配、错配按目标助手现场重解析）
- *    写成会话根部的真实版本组（当前预览到的版本置为选中），用户消息挂其下——开场白自此天然
- *    进提示词历史；
- *  - **域规则半段在 core:domain**：候选裁决（主开场白空→整组不播）、逐条独立宏解析、守卫落库
- *    = GreetingSeeder；预览态（版本文本 + 当前位）= GreetingPreview 值对象。本类持竞态状态机
- *    （代际令牌/在飞去重/dismissed）与全部观感编排。
- * 宏解析上下文对齐 PromptBuilder 第 3 步（{{user}}/{{persona}} ← 用户档案）；主开场白为空则
- * 整组不播种。切入已有会话立即清空待发态。
- */
+// 开场白播种的 feature 侧：竞态编排 + UI 投影 + 预热；域规则半段（候选裁决/宏解析/守卫落库）在 core:domain GreetingSeeder。
+// 新聊天态以虚拟开场白（内存态、不落库）预览；首次发送时经守卫落库为会话根部真实版本组，用户消息挂其下。
+// 切入已有会话立即清空待发态；主开场白为空则整组不播种。
 internal class ChatGreetingSeeder(
     private val _uiState: MutableStateFlow<ChatUiState>,
     private val selection: ChatSelection,
-    /** 域规则半段（候选裁决 / 逐条宏解析 / 守卫落库）；本类只留编排与投影。 */
+    // 域规则半段（候选裁决/宏解析/守卫落库）；本类只留编排与投影。
     private val seeder: GreetingSeeder,
     private val assistantRepo: AssistantRepository,
     private val modelRepo: ModelRepository,
     private val markdownPreheat: MarkdownPreheat,
     private val richPreheat: RichContentPreheat,
-    private val skinSnapshots: DisplaySkinSnapshotStore, // 治A：newchat 合成键的皮快照提升口
+    private val skinSnapshots: DisplaySkinSnapshotStore, // newchat 合成键的皮快照提升口
 ) {
 
     // 预览态值对象（宏解析后的全部版本 + 当前预览版本位；空 = 无待发开场白）
     private var preview = GreetingPreview()
 
-    // 构建当前虚拟开场白所用的助手 id + 时刻（同助手且预览在场则不重建，保住用户已滑到的版本位与时间戳）
+    // 构建当前虚拟开场白所用的助手 id + 时刻（同助手且预览在场则不重建，保住版本位与时间戳）
     private var builtForAssistantId: String? = null
     private var builtAt = 0L
 
-    // 本次新聊天态内预览是否被用户删除（删除后刷新不重建；切入新聊天态时复位，对齐 ST 每个新聊天重新出现）
+    // 本次新聊天态内预览是否被用户删除（删除后刷新不重建；切入新聊天态时复位）
     private var dismissed = false
 
-    // 夜十一：等皮作用域——Main.immediate ⇒ 暖路径同帧直落；SupervisorJob ⇒ 失败不传染。
+    // 等皮作用域——Main.immediate ⇒ 暖路径同帧直落；SupervisorJob ⇒ 失败不传染。
     private val applyScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    // 重建代际令牌 + 在飞标记：VM 双 collector 并发触发 [refreshForNewChat] 时令牌使旧重建跨挂起点自动作废，非强制调用遇同助手在飞则让位
+    // 重建代际令牌 + 在飞标记：并发触发 refreshForNewChat 时令牌使旧重建自动作废，在飞则让位
     private var rebuildToken = 0
     private var rebuildingAssistantId: String? = null
 
-    /** 消息 id 是否为虚拟开场白（未落库的预览态；DB 操作对其一律不适用）。 */
+    // 消息 id 是否为虚拟开场白（未落库的预览态；DB 操作对其一律不适用）。
     fun isVirtual(messageId: String) = messageId.startsWith(VIRTUAL_ID_PREFIX)
 
-    /** P9 急建：当前屏上是否有**真实**（非虚拟）消息——空会话（急建行）与 null 态同为开场白预览资格。 */
+    // 当前屏上是否有真实（非虚拟）消息——空会话（急建行）与 null 态同为开场白预览资格。
     private fun hasRealMessages() = _uiState.value.messages.any { !isVirtual(it.id) }
 
-    /** 当前待发虚拟开场白是否属于指定助手（发送路径据此剔除陈旧虚拟消息，防旧助手开场白混进 history）。 */
+    // 当前待发虚拟开场白是否属于指定助手（发送路径据此剔除陈旧虚拟消息，防混进 history）。
     fun isPendingFor(assistantId: String) = builtForAssistantId == assistantId
 
-    /**
-     * 会话选中变化（switchSession 收尾调用）：P9 急建后「空会话 = 新聊天同款」——
-     * [empty]（零真实消息）→ 强制重建预览（虚拟开场白两段式不变：预览在内存、首发才落库）；
-     * 有真实消息 → 清空待发态（铁律「旧会话不动」，域内落库还有二次防线）。
-     */
+    // 会话选中变化：空会话（零真实消息）→ 强制重建预览（预览在内存、首发才落库）；有真实消息 → 清空待发态（旧会话不动）。
     suspend fun onSessionChanged(sessionId: String?, empty: Boolean) {
         if (!sessionId.isNullOrBlank() && !empty) {
             clearPending()
@@ -88,12 +72,8 @@ internal class ChatGreetingSeeder(
         refreshForNewChat(force = true) // 全新进入新聊天态：强制重建（新时间戳、版本回主开场白）
     }
 
-    /**
-     * 新聊天态刷新（切助手无寄存会话可恢复时由 VM 三流 combine 兜底触发；命中寄存则 switchSession 收尾）：
-     * P9 急建后判据从「选中会话非空 id」改为「**有真实消息**」——空会话（急建行）与 null 态同为预览资格；
-     * 已有真实消息 / 已删除预览 → 不动；否则按当前助手重建虚拟开场白。
-     * [force] = 强制重建；宏解析（域内 Default 线程纯 CPU：长开场白 × 多备用）。
-     */
+    // 新聊天态刷新（VM 三流 combine 兜底触发）：判据 = 有无真实消息——空会话与 null 态同为预览资格；
+    // 已有真实消息/已删除预览 → 不动；否则按当前助手重建。force = 强制重建。
     suspend fun refreshForNewChat(force: Boolean = false) {
         if (hasRealMessages() || dismissed) return
         val assistantId = selection.currentAssistantId.value
@@ -111,14 +91,14 @@ internal class ChatGreetingSeeder(
         try {
             val assistant = assistantRepo.getById(assistantId)
             val resolved = seeder.resolveGreetings(assistant)
-            // 跨挂起点校验：令牌被更新的重建接管 / clearPending 已作废本次 → 结果直接丢弃；
-            // 期间已切入**有真实消息**的会话（发送收养等）→ 虚拟预览不再适用，同样丢弃
+            // 跨挂起点校验：令牌被更新的重建接管 / clearPending 已作废本次 → 结果丢弃；
+            // 期间已切入有真实消息的会话 → 虚拟预览不再适用，同样丢弃
             if (token != rebuildToken) return
             if (hasRealMessages()) return
             builtForAssistantId = assistantId
             builtAt = System.currentTimeMillis()
             preview = GreetingPreview(resolved)
-            // 治C（夜七）：投影前挂起等皮+解析缓存；夜十四：宏指纹两异步分量（助手/模型名）同链等齐，首组合查 L2 必命中（治冷启原文一帧闪）。
+            // 投影前挂起等皮+解析缓存；宏指纹两异步分量（助手/模型名）同链等齐，首组合查 L2 必命中。
             if (!preview.isEmpty) {
                 assistantRepo.assistants.first { it.isNotEmpty() } // getById 已证选中有行，非空必达
                 withTimeoutOrNull(600) { modelRepo.models.first { it.isNotEmpty() } } // 空模型配置不悬挂
@@ -132,14 +112,9 @@ internal class ChatGreetingSeeder(
         }
     }
 
-    /**
-     * 首发落库：把待发开场白整组播种为会话根部真实版本组，返回**当前选中版本行 id**
-     * （= 用户消息的 parentId；ChatGPT 式分叉树：孩子挂具体版本行，切换开场白版本 = 切换其下子树）；
-     * 无待发态返回 null（调用方回落「挂前一轮选中版本行」语义）。仅应在新建会话流程被调用。
-     * [assistant] = 本次发送的目标助手：待发态与其不匹配（切助手后快速发送、重建未完成）时
-     * 域内按目标助手**现场重解析**，杜绝把旧助手的开场白错播进新会话。
-     * 防御线（域内）：目标会话已有任何消息则拒绝播种（铁律「旧会话不动」）。
-     */
+    // 首发落库：把待发开场白整组播种为会话根部真实版本组，返回当前选中版本行 id（= 用户消息 parentId）；
+    // 无待发态返回 null（回落「挂前一轮选中版本行」语义）。仅应在新建会话流程被调用。
+    // assistant = 目标助手：待发态不匹配时域内按目标助手现场重解析；目标会话已有消息则拒绝播种。
     suspend fun persistPending(sessionId: String, groupId: String, assistant: Assistant): String? {
         val mismatch = builtForAssistantId != null && builtForAssistantId != assistant.id
         // 无待发态且无错配（旧会话常规发送 / 助手本就无开场白）：零开销快路径，不读库不解析
@@ -149,7 +124,7 @@ internal class ChatGreetingSeeder(
         return seededId
     }
 
-    /** 左右切换虚拟开场白版本；命中虚拟 id 返回 true（VM 据此短路 DB 版本切换）。 */
+    // 左右切换虚拟开场白版本；命中虚拟 id 返回 true（VM 据此短路 DB 版本切换）。
     fun swipeIfVirtual(messageId: String, delta: Int): Boolean {
         if (!isVirtual(messageId) || preview.texts.isEmpty()) return isVirtual(messageId)
         val next = preview.swiped(delta)
@@ -160,7 +135,7 @@ internal class ChatGreetingSeeder(
         return true
     }
 
-    /** 编辑虚拟开场白 = 只改内存预览文本（发送时才落库）；命中返回 true。 */
+    // 编辑虚拟开场白 = 只改内存预览文本（发送时才落库）；命中返回 true。
     fun editIfVirtual(messageId: String, newText: String): Boolean {
         if (!isVirtual(messageId) || preview.texts.isEmpty()) return isVirtual(messageId)
         preview = preview.edited(newText)
@@ -168,7 +143,7 @@ internal class ChatGreetingSeeder(
         return true
     }
 
-    /** 删除虚拟开场白 = 撤销预览（不落库、不再播种）；命中返回 true。 */
+    // 删除虚拟开场白 = 撤销预览（不落库、不再播种）；命中返回 true。
     fun dismissIfVirtual(messageId: String): Boolean {
         if (!isVirtual(messageId)) return false
         clearPending()
@@ -177,10 +152,9 @@ internal class ChatGreetingSeeder(
         return true
     }
 
-    /** 把当前待发态投影进 uiState：清掉旧虚拟气泡，预览非空则前置当前版本的虚拟消息 + 版本表。 */
+    // 把当前待发态投影进 uiState：清掉旧虚拟气泡，预览非空则前置当前版本的虚拟消息 + 版本表。
     private fun applyVirtual() {
-        // 夜十一（双跳定罪）：先投影原文、皮 L2 落地再投影 ⇒ 内容两跳 ⇒ key 双打 ⇒ 铲掉粘性旧图 ⇒
-        // 684 掉档 + 600ms 爬回。修 = 投影前挂起等皮（暖仓同帧直落）。
+        // 投影前先挂起等皮快照落地（避免内容两跳导致旧图残留）。
         applyScope.launch {
             if (!preview.isEmpty) {
                 skinSnapshots.promoteNow(DisplaySkinSnapshotStore.NEW_CHAT_SESSION_KEY, allVersionMessages())
@@ -189,7 +163,7 @@ internal class ChatGreetingSeeder(
         }
     }
 
-    /** uiState 投影 + 即发即忘预热（预热只与卡片层竞速，不参与首帧内容；空投影零成本跳过）。 */
+    // uiState 投影 + 即发即忘预热（预热只与卡片层竞速，不参与首帧内容；空投影零成本跳过）。
     private fun projectVirtual() {
         _uiState.update { s ->
             val restMessages = s.messages.filterNot { isVirtual(it.id) }
@@ -199,8 +173,7 @@ internal class ChatGreetingSeeder(
             } else {
                 val ids = preview.texts.indices.map { VIRTUAL_ID_PREFIX + it }
                 val virtual = ChatMessage(
-                    // 稳定 id（治C）：id 随版本变 ⇒ MessageList 按 id 拆 item ⇒ 跨 item 高度跳变不过
-                    // 动画（真机定罪）。稳定后 = 同气泡重组，富卡粘性面持旧图至新版 Ready 原子换图。
+                    // 稳定 id：id 随版本变 ⇒ 列表按 id 拆 item ⇒ 跨 item 高度跳变不过动画；稳定后 = 同气泡重组。
                     id = VIRTUAL_ID,
                     role = ChatRole.Assistant,
                     parts = listOf(ChatMessagePart.Text(preview.current)),
@@ -214,8 +187,7 @@ internal class ChatGreetingSeeder(
                 )
             }
         }
-        // 第四装载点（虚拟开场白不落库 ⇒ 三装载点预热输入永远缺它）：投影完即发解析/富恢复两预热
-        //（抢在组合前填缓存；自带取消语义连发无害；空投影零成本跳过）。
+        // 虚拟开场白不落库 ⇒ 三装载点预热输入永远缺它——投影完即发解析/富恢复两预热（抢在组合前填缓存）。
         if (!preview.isEmpty) {
             val allVersions = allVersionMessages()
             allVersions.forEach { version ->
@@ -226,7 +198,7 @@ internal class ChatGreetingSeeder(
         }
     }
 
-    /** 全版本虚拟消息列表（冷启等待与 applyVirtual 预热共用形态；id = 稳定 vg（治C））。 */
+    // 全版本虚拟消息列表（冷启等待与 applyVirtual 预热共用；id = 稳定 vg）。
     private fun allVersionMessages(): List<ChatMessage> = preview.texts.map { t ->
         ChatMessage(id = VIRTUAL_ID, role = ChatRole.Assistant, parts = listOf(ChatMessagePart.Text(t)))
     }
@@ -239,10 +211,10 @@ internal class ChatGreetingSeeder(
     }
 
     private companion object {
-        /** 虚拟开场白消息 id 前缀（真实消息 id 为 UUID，永不冲突）。 */
+        // 虚拟开场白消息 id 前缀（真实消息 id 为 UUID，永不冲突）。
         const val VIRTUAL_ID_PREFIX = "vg"
 
-        /** 虚拟消息的**稳定 id**（= 前缀本身）：切版本不换列表 item（见 applyVirtual 治C 注释）。 */
+        // 虚拟消息的稳定 id（= 前缀本身）：切版本不换列表 item。
         const val VIRTUAL_ID = VIRTUAL_ID_PREFIX
     }
 }

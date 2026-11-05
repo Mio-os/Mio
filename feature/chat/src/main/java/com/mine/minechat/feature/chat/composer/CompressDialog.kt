@@ -18,17 +18,8 @@ import com.mine.minechat.feature.chat.R
 private val CompressRatioRange = COMPRESS_RATIO_MIN..COMPRESS_RATIO_MAX
 private val CompressKeepRange = COMPRESS_KEEP_PERCENT_MIN..COMPRESS_KEEP_PERCENT_MAX
 
-/**
- * 自动压缩弹窗（配置区「上下文压缩」行卡唤起）——**本体是公共件 [CompressParamsDialog]**（上提
- * `core:designsystem`，全局配置页共用同一颗），本文件只负责把会话级的两条独有交代拼成文案槽：
- *
- * - **「立即压缩」**（阶段 4）：只压当前显示会话，判定 / 落库 / 提示全在 `ChatCompressor`；点了即关窗——
- *   压缩异步（整体超时 60s），弹窗没有进度可示。**未配压缩模型时按钮禁用**（下方红字已解释原因）。
- * - **模型未配红字**：`modelRequiredNote` 只在按钮禁用时出现。
- *
- * 三参口径：触发比例不在本弹窗（在助手页），这里只有
- * **压缩比**（`折叠区 ÷ 本值 = 摘要目标`）与**保留比例**（实际上下文的百分之几）。
- */
+// 自动压缩弹窗（配置区「上下文压缩」行卡唤起）：本体是公共件 CompressParamsDialog，
+// 本文件只拼会话级文案槽（「立即压缩」只压当前会话；模型未配时按钮禁用并出红字提示）。
 @Composable
 internal fun CompressDialog(
     ratio: Int,

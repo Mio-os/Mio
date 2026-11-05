@@ -21,12 +21,8 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-/**
- * 记忆写入三件（3 级 × 2 栏四元组：scope + category + name + content）：
- * [MemoryWriteTool] 新建/整文覆写；[MemoryEditTool] 精确替换（old_str 须唯一，空 new_str = 删行）；
- * [MemoryDeleteTool] 整文件删（仅用户明确要求遗忘时）。
- * 乐观锁冲突回传最新内容供模型同轮合并重试；全失败态可读文本绝不抛。
- */
+// 记忆写入三件工具：memory_write 新建/整文覆写；memory_edit 精确替换；memory_delete 整文件删。
+// 乐观锁冲突回传最新内容供模型同轮合并重试；全失败态可读文本绝不抛。
 class MemoryWriteTool internal constructor(
     private val resolver: MemoryContextResolver,
     private val memoryRepo: MemoryRepository,
@@ -149,23 +145,21 @@ class MemoryDeleteTool internal constructor(
     }
 }
 
-// ---- 私有小件 ----
-
-/** scope 参数 → 级（缺省 assistant；具体 id 由调用方结合 resolver 填）。 */
+// scope 参数 → 级（缺省 assistant；具体 id 由调用方结合 resolver 填）。
 internal fun fileScopeOf(scopeRaw: String): MemoryScope = when (scopeRaw.trim().lowercase()) {
     "global" -> MemoryScope.global()
     "session" -> MemoryScope(MemoryScopeType.SESSION, "")
     else -> MemoryScope(MemoryScopeType.ASSISTANT, "")
 }
 
-/** category 参数 → 栏（缺省综合）。 */
+// category 参数 → 栏（缺省综合）。
 internal fun categoryOf(categoryRaw: String): MemoryCategory =
     if (categoryRaw.trim().lowercase() == "profile") MemoryCategory.PROFILE else MemoryCategory.COMPREHENSIVE
 
-/** 四元组定位结果（scope/category 或可读错误）。 */
+// 四元组定位结果（scope/category 或可读错误）。
 internal data class MemoryTarget(val scope: MemoryScope?, val category: MemoryCategory?, val error: String?)
 
-/** scope + category + resolver → 具体级与栏（assistant/session 需语境 id；缺语境 = 可读错误）。 */
+// scope + category + resolver → 具体级与栏（assistant/session 需语境 id；缺语境 = 可读错误）。
 internal suspend fun MemoryContextResolver.resolveTarget(scopeRaw: String, categoryRaw: String): MemoryTarget {
     val category = categoryOf(categoryRaw)
     val scope = fileScopeOf(scopeRaw)
@@ -222,7 +216,7 @@ private fun writeSchema(
 internal fun JsonObject.argString(key: String): String =
     runCatching { this[key]?.jsonPrimitive?.contentOrNull.orEmpty() }.getOrDefault("")
 
-/** 三态 → 可读文本；Conflict 附最新内容与版本（模型可同轮合并重试）。 */
+// 三态 → 可读文本；Conflict 附最新内容与版本（模型可同轮合并重试）。
 internal fun toolResultOf(name: String, result: MemoryWriteResult): ToolResultContent = when (result) {
     is MemoryWriteResult.Success -> {
         val file = result.file

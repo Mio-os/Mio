@@ -13,11 +13,7 @@ import com.mine.minechat.feature.settings.component.ChatDisplayGroup
 import com.mine.minechat.feature.settings.component.ChatRenderGroup
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * 偏好·聊天子页：作用于消息与会话的三分区——内容渲染（五门）/ 消息展示（六项）/
- * 聊天行为（三项，仅落盘未接线）。偏好重排：原「渲染」「展示」两整组与
- * 原「交互」页前三项并页，原三页撤销。
- */
+// 偏好·聊天子页：内容渲染 / 消息展示 / 聊天行为 三个分区
 @Composable
 fun PreferenceChatScreen(
     viewModel: SettingsViewModel = koinViewModel(),

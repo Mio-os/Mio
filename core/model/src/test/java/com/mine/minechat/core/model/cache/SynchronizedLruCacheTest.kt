@@ -9,12 +9,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/**
- * [SynchronizedLruCache] 的逐出语义单测（纯 JVM，无 Android 依赖）。
- *
- * 断言的是三件承重语义：① 逐出对象 = 最久未用（而不是最久未写入）；② `get` 也算访问
- * （反复读的键保活）；③ 容量上界恒成立。另有并发冒烟：双写者场景下不抛异常、上界不破。
- */
+// SynchronizedLruCache 逐出语义单测：逐出最久未用、get 也算访问（反复读保活）、容量上界恒成立；另有并发冒烟
 class SynchronizedLruCacheTest {
 
     @Test

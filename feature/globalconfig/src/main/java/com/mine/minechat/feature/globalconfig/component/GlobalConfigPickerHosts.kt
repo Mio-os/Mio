@@ -14,14 +14,7 @@ import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.feature.globalconfig.GlobalConfigUiState
 import com.mine.minechat.feature.globalconfig.R
 
-/**
- * 本页全部弹层的唯一挂载点：按 [picker] 分发，`null` = 没有弹层打开。
- *
- * 弹层全走**现成公共件**，本模块不另造选择器：
- * - 单选 = `SingleOptionPickerDialog`（= 聊天注入页那颗：点行即选即关、行样式 EntityOptionRow）；
- * - 模型 = `ModelSelectSheet`（= 助手模型配置页那颗，长按当前项解绑）；
- * - 采样/压缩比例 = `WheelSheet`（密码锁滚轮，档位表与换算走公共件 [CompressWheels]）。
- */
+// 本页全部弹层的唯一挂载点：按 picker 分发，null = 没有弹层打开；弹层全走现成公共件。
 @Composable
 internal fun GlobalConfigPickerHosts(
     picker: GlobalConfigPicker?,
@@ -138,11 +131,11 @@ internal fun GlobalConfigPickerHosts(
     }
 }
 
-/** 压缩方式枚举的 UI 内部 id（不进库；存储是派生：手动 ⇔ 触发档 `OFF`）。 */
+// 压缩方式枚举的 UI 内部 id（不进库；存储是派生）。
 private const val CompressModeManualId = "manual"
 private const val CompressModeAutoId = "auto"
 
-/** 单选弹层壳：`title` 走资源，选项/选中/回传由调用方算好（四种绑定共用）。 */
+// 单选弹层壳：四种绑定共用，选项/选中/回传由调用方算好。
 @Composable
 private fun BindingPicker(
     @StringRes titleRes: Int,
@@ -160,13 +153,13 @@ private fun BindingPicker(
     )
 }
 
-/** 候选表可解绑：最前面固定一条空 id 的「不使用」（选中 = 当前未绑定）。 */
+// 候选表可解绑：最前面固定一条空 id 的「不使用」。
 @Composable
 private fun unbindableOptions(options: List<OptionPickerItem>): List<OptionPickerItem> =
     listOf(OptionPickerItem("", stringResource(R.string.global_config_unbound))) + options
 
 
-/** 压缩比例滚轮（触发 / 保留）：档位表与换算走公共件 [CompressWheels]，确认即写库即关。 */
+// 压缩比例滚轮（触发 / 保留）：档位表走公共件，确认即写库即关。
 @Composable
 private fun CompressWheelPicker(
     title: String,
@@ -187,7 +180,7 @@ private fun CompressWheelPicker(
     )
 }
 
-/** 采样滚轮（温度 / Top-p）：首档「关闭」= 该键不进请求体。 */
+// 采样滚轮（温度 / Top-p）：首档「关闭」= 该键不进请求体。
 @Composable
 private fun ParamWheelPicker(
     @StringRes titleRes: Int,
@@ -209,7 +202,7 @@ private fun ParamWheelPicker(
     )
 }
 
-/** 模型选择（压缩模型 / 生图模型）：公共 `ModelSelectSheet`，长按当前项 = 解绑（该键写空串）。 */
+// 模型选择：公共 ModelSelectSheet，长按当前项 = 解绑（写空串）。
 @Composable
 private fun ModelPicker(
     models: List<ModelInfo>,

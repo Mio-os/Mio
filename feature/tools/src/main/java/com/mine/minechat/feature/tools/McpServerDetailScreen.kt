@@ -22,20 +22,8 @@ import com.mine.minechat.feature.tools.component.McpServerConfigContent
 import com.mine.minechat.feature.tools.component.McpServerToolsContent
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * MCP 服务器编辑页：**套公共骨架 `SettingsTabsPage`**（收编，原手搭
- * Scaffold + TopAppBar + NavigationBar 三重自建）。
- * 两页签「配置 / 工具」，左配置右工具；保存入口在顶栏右上（仅配置页签显示，见 [topBarActions]）。
- * 页签为状态切换（同全库其余页签页机制），**不用 HorizontalPager**——Pager 的手势方向仲裁会
- * 抢走多行框内的垂直拖动，CursorFollowTextField 框内滚失效（角色卡/预设/世界书等能滚的页面
- * 均无 Pager 层，实测对照定位）。
- * 保存入口上移顶栏（底部大按钮退役）；删除迁至列表页三点弹层（表单内红按钮退役）；
- * 启用开关拨动即落库（见 VM）。
- *
- * **IME 口径**：骨架在 padding(innerPadding) 之后统一 imePadding（键盘不变量，见骨架 KDoc）——
- * 原「imePadding 只挂配置页、工具页不吃键盘压缩」的局部处理随之退役：工具页零输入框，
- * 键盘本就不会在该页弹出，无需页面级特判。
- */
+// MCP 服务器编辑页：SettingsTabsPage 两页签「配置 / 工具」，保存入口在顶栏右上（仅配置页签显示）。
+// 页签为状态切换、不用 HorizontalPager（避免抢走多行框内的垂直拖动）。
 @Composable
 fun McpServerDetailScreen(
     serverId: String,
@@ -49,7 +37,7 @@ fun McpServerDetailScreen(
     var selectedTab by rememberSaveable { mutableStateOf(0) }
 
     LaunchedEffect(serverId) { viewModel.load(serverId) }
-    // 进「工具」页签即刷新工具清单（原 pagerState.settledPage 触发逻辑随去 Pager 化迁移）
+    // 进「工具」页签即刷新工具清单
     LaunchedEffect(selectedTab) {
         if (selectedTab == 1) viewModel.refreshTools()
     }
@@ -92,7 +80,7 @@ private fun McpServerDetailContent(
     onDescriptionChange: (String, String) -> Unit,
 ) {
     SettingsTabsPage(
-        // 顶栏标题 = 服务器名（未命名回退「MCP」）；图标/已去掉的自建顶栏由骨架统一给
+        // 顶栏标题 = 服务器名（未命名回退「MCP」）
         title = uiState.name.ifBlank { stringResource(R.string.tools_mcp_title) },
         onBack = onBack,
         tabs = listOf(
@@ -101,8 +89,7 @@ private fun McpServerDetailContent(
         ),
         selectedTab = selectedTab,
         onTabSelect = onTabSelect,
-        // 两页内容各自带 pageSideInset（骨架只给整屏裁剪框，不再叠一层水平边距；
-        // 页签形态下 horizontalPadding 默认 false 即不叠）
+        // 两页内容各自带 pageSideInset（骨架不再叠一层水平边距）
         topBarActions = {
             // 仅配置页签显示「保存」（工具页编辑即时落库、无保存语义）
             if (selectedTab == 0) {

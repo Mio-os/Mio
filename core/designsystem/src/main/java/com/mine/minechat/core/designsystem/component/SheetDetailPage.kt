@@ -49,65 +49,29 @@ import com.mine.minechat.core.model.log.ProbeGate
 private val DetailHeaderMinHeight = 56.dp
 private val DetailHeaderIconSize = 24.dp
 
-/** 整高封顶比例：80% 整个弹窗可见高。**40% 下限已撤**（用户令：下限 322dp 高于单行 48~80dp，
- *  0–2 条内容全被抹平看不出动态 ⇒ 拍板「删 40%，保动态撑高」——见 KDoc）。 */
+// 整高封顶比例：80% 整个弹窗可见高；无下限、保动态撑高（空态/短内容页明显变矮是拍板代价）
 private const val DetailMaxHeightFraction = 0.8f
 
-/**
- * M3 ModalBottomSheet 拖把手柄的占位高。
- * 把手在页外由弹窗壳持有、不归本件布局，但**计入 40/80 的整高账**（用户令：内容 + 底部 + 顶部 + 拖把 = 整高）。
- */
+// M3 ModalBottomSheet 拖把手柄的占位高（页外持有，但计入整高账）
 private val SheetHandleFootprint = 48.dp
 
-/**
- * **弹窗内详情页公共壳**：标头 + 内容区 + 可选叠底页脚。
- *
- * ## 计量单位 = **整个弹窗可见高**；**无下限、只封顶**
- * 整高 = 拖把手柄 + 标题栏 + 内容滚动区 + 底部导航栏占位：
- *  - 整高自然值高于 80% ⇒ 整高 = 80%（封顶，内容在内部滚动）；
- *  - 其余 ⇒ 整高贴内容**连续**变化——每加一行长一行高，空态 = 纯结构件高（页小，正常）；
- *  - 内容滚动区严格在**标题栏下缘 ⇆ 底部导航栏上缘**之间——底部栏是悬浮件，
- *    其占位带（[clearance]）底下看不到内容，**不是内容滚动区**，只作真实占位进整高账；
- *  - 把手在页外 ⇒ 页高 = 整高 − [SheetHandleFootprint]。
- *  - **40% 下限撤除缘由**：下限（322dp）高于单行内容（48~80dp），0–2 条全被抹平 = 看不出动态；
- *    用户拍板「删 40%，保动态撑高」。空态/短内容页因此明显变矮——这是拍板的代价，不是 bug，
- * 不得据此回加下限或按空/非空分档。
- * 80 是夹面不是档位：整高路径上禁止任何按空/非空分档的 `if`，
- * 也禁止 fill/weight 撑满被测节点（量到"分配高" = 档位化的另一条路，两条都会退化成
- * "不是焊死就是顶死"——事故）。
- *
- * ## 内容承载 = **壳滚唯一路径**
- *  - 壳提供外层 `verticalScroll`（子级无界高 ⇒ 量到**真自然高**）；`Box(heightIn(min = 内容区高), Center)`
- *    负责短内容居中，内层 wrap-content 列才是被测节点。
- *  - **自滚容器禁入内容区**（尤其 LazyColumn）：有界必**填满**——量到的永远是测量上限而非自然高
- *    （实测：4 条文件也被顶到 80% 封顶 + 底部死白），无界则直接崩——自滚列表在动态量高架构里无解，
- * 记忆页拖拽排序为此退役。
- *  - **量高与占位分家**：一切"吃分配高"的节点（Box 的 min / weight / fill）不得同时是被测节点，
- *    否则视口←页高←实测←视口自指，页高在档位间跳。
- * - **页高不反哺量高**：内层量高列 wrapContentHeight(unbounded) 无界量高，
- *    页高动画值不得成为任何测量节点的上限——否则「页高←实测←页高」自指环会把最弱节点压坍
- *    （实测：标头量成 0 骑到内容上 / 空态内容压成 0 提示消失）。页高只管放置与裁切（页 Box clipToBounds），
- *    滚动视口用显式高度跟页高（只定视口、不参与量高）。
- *
- * 手势 / 键盘在场时冻结页高（视口必须恒定，否则多行输入框的框内滚动会与页面互抢）。
- */
+// 弹窗内详情页公共壳：标头 + 内容区 + 可选叠底页脚；计量单位 = 整个弹窗可见高，
+// 只封顶 80%、无下限、整高随内容连续变化；自滚容器禁入内容区，手势/键盘在场时冻结页高
 @Composable
 fun SheetDetailPage(
     title: String,
     onBack: () -> Unit,
-    /** 页脚固定槽（多页签详情页挂底部药丸页签条；滚动只滚内容、页脚常驻）。 */
+    // 页脚固定槽（底部药丸页签条；滚动只滚内容、页脚常驻）
     bottomBar: (@Composable () -> Unit)? = null,
-    /** 返回头右侧动作（如「新建」图标）。 */
+    // 返回头右侧动作（如「新建」图标）
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        // 计量单位 = 整个弹窗可见高 = 把手占位 + 页高（页高 = 标题栏 + 内容滚动区 + 底部导航栏占位）。
-        // **只封顶 80%、无下限**；
-        // 把手在页外 ⇒ 页高 = 整高 − 把手占位。
+        // 整高 = 把手占位 + 页高；只封顶 80%、无下限
         val sheetAvail = maxHeight + SheetHandleFootprint
         val wholeCap = sheetAvail * DetailMaxHeightFraction
-        // 页脚避让 = 药丸高（36 + 2×4）+ 底边距 28dp = 底部导航栏真实占位（悬浮带，不是内容滚动区）
+        // 页脚避让 = 药丸高 + 底边距（悬浮占位带，不是内容滚动区）
         val footerClearance = Dimens.segmentTabHeight + Dimens.segmentTabInnerPadding * 2 + Dimens.segmentTabBottomMargin
         val clearance = if (bottomBar != null) footerClearance else Dimens.spacingL
         val density = LocalDensity.current
@@ -116,14 +80,12 @@ fun SheetDetailPage(
         var contentPx by remember { mutableIntStateOf(0) }
         val scrollState = rememberScrollState()
         val imeVisible = WindowInsets.ime.getBottom(density) > 0
-        // 手势 / 键盘在场 ⇒ 冻结页高（多行框框内滚动需要整段手势里恒定的视口）
+        // 手势 / 键盘在场 ⇒ 冻结页高（视口恒定）
         val freeze = scrollState.isScrollInProgress || imeVisible
 
         val headerDp = with(density) { headerPx.toDp() }
         val contentDp = with(density) { contentPx.toDp() }
-        // 整高 = 把手 + 标头 + 实测内容自然高 + 底部导航栏占位，**只封顶 80%**、无下限
-        // （用户令撤除 40% 下限保「每条内容可见长高」：原下限 322dp 高于单行 48~80dp，
-        // 0–2 条全被抹平。空态/短内容页明显变矮是拍板代价，不是 bug）。
+        // 整高 = 把手 + 标头 + 实测内容自然高 + 底部导航栏占位，只封顶 80%、无下限
         val whole = (SheetHandleFootprint + headerDp + contentDp + clearance).coerceAtMost(wholeCap)
         val target = whole - SheetHandleFootprint
         val animated by animateDpAsState(target, label = "sheetDetailHeight")
@@ -131,7 +93,7 @@ fun SheetDetailPage(
         var frozen by remember { mutableStateOf<Dp?>(null) }
         LaunchedEffect(freeze) { frozen = if (freeze) animated else null }
         val pageHeight = frozen ?: animated
-        // 取证探针（随全局 ProbeGate，默认关）：整高链路全数字——封顶/动态撑高诊断专用
+        // 取证探针（随全局 ProbeGate，默认关）：整高链路诊断专用
         if (ProbeGate.ON) android.util.Log.d(
             "SheetDetailProbe",
             "sheet=${sheetAvail.value.toInt()}dp avail=${maxHeight.value.toInt()}dp " +
@@ -148,13 +110,11 @@ fun SheetDetailPage(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(pageHeight)
-                // 无界量高后内层可能瞬态超出页高（动画追赶中），收进页内不越界画到页脚带上
+                // 无界量高后内层可能瞬态超出页高（动画追赶中），收进页内
                 .clipToBounds(),
         ) {
-            // **量高不反哺页高**：本列 wrapContentHeight(unbounded) 无界量高——
-            // 页高动画值绝不能成为标头/内容的测量上限，否则「页高←实测←页高」自指环会把最弱节点
-            // 压坍（实测：标头被压成 0 骑到内容上 / 空态内容被压成 0 提示消失）。
-            // 页高只管放置与裁切；滚动视口用显式高度跟页高（只定视口、不参与量高）。
+            // 量高不反哺页高：本列无界量高，页高动画值不得成为测量上限（防自指环压坍最弱节点）；
+            // 页高只管放置与裁切，滚动视口用显式高度跟页高
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -166,7 +126,7 @@ fun SheetDetailPage(
                     actions = actions,
                     modifier = Modifier.onSizeChanged { headerPx = it.height },
                 )
-                // 视口显式跟页高（原 weight(1f) 在无界量高列里不成立）；insets 与避让在视口内
+                // 视口显式跟页高；insets 与避让在视口内
                 val baseModifier = Modifier
                     .height((pageHeight - headerDp).coerceAtLeast(0.dp))
                     .fillMaxWidth()
@@ -175,7 +135,7 @@ fun SheetDetailPage(
                     .padding(horizontal = Dimens.pageSideInset)
                     .padding(bottom = clearance)
                 Column(modifier = baseModifier.verticalScroll(scrollState)) {
-                    // Box 吃 min 下限负责居中；内层 Column 才是被测量的内容自然高（分工不能合并）
+                    // Box 吃 min 下限负责居中；内层 Column 才是被测的内容自然高
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -211,7 +171,7 @@ fun SheetDetailPage(
     }
 }
 
-/** 详情页标头：左返回箭头 + 标题 + 右侧动作（无返回箭头 = 用户不知道能滑回去，故恒有）。 */
+// 详情页标头：左返回箭头 + 标题 + 右侧动作
 @Composable
 private fun SheetDetailHeader(
     title: String,

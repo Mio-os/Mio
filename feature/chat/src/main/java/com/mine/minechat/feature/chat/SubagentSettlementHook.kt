@@ -9,10 +9,7 @@ import com.mine.minechat.core.model.SessionType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/**
- * 普通聊天链路落库后的子代理结算：子代理页与主聊天共用 [ChatGenerationHost]，不能只靠
- * [HeadlessTurnRunner] 的派发路径回父级。只回直接父级、只送最终正文（口径同 [SubagentSettlement]）。
- */
+// 普通聊天链路落库后的子代理结算：只回直接父级、只送最终正文（口径同 SubagentSettlement）
 internal fun settleSubagentToParent(
     scope: CoroutineScope,
     sessionId: String,

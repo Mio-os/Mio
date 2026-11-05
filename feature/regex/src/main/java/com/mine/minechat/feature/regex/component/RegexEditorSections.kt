@@ -17,12 +17,9 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.regex.R
 import com.mine.minechat.feature.regex.RegexDetailUiState
 
-/**
- * 正则编辑器表单分段（自 RegexDetailScreen 拆出，守 Screen 200 行软上限）：
- * 基本信息四字段 / 深度过滤两字段 / 选项四开关；分段小标题留在 Screen。
- */
+// 正则编辑器表单分段：基本信息 / 深度过滤 / 选项
 
-/** 基本信息：脚本名称 / 查找正则（单行）/ 替换为（多行）/ 修剪字符串（每行一个）。 */
+// 基本信息：名称 / 查找正则 / 替换为 / 修剪字符串
 @Composable
 internal fun BasicInfoSection(
     uiState: RegexDetailUiState,
@@ -62,7 +59,7 @@ internal fun BasicInfoSection(
     }
 }
 
-/** 深度过滤：最小 / 最大深度并排（空串 = 不限，落库为 null）。 */
+// 深度过滤：最小 / 最大深度并排（空串 = 不限）
 @Composable
 internal fun DepthSection(
     uiState: RegexDetailUiState,
@@ -91,7 +88,7 @@ internal fun DepthSection(
     }
 }
 
-/** 选项四开关：编辑时运行 / 仅格式显示 / 仅格式提示 / 替换串中的宏。 */
+// 选项四开关：编辑时运行 / 仅格式显示 / 仅格式提示 / 替换串中的宏
 @Composable
 internal fun OptionsSection(
     uiState: RegexDetailUiState,

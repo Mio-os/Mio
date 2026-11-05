@@ -20,14 +20,8 @@ import com.mine.minechat.feature.memory.component.CreateFileDialog
 import com.mine.minechat.feature.memory.component.MemoryHistoryDialog
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * 助手记忆页（M3 后演进·三级同构「记忆」，入口 = 助手详情页·功能配置第三项）：
- * 底部两页签「用户画像（默认，这个角色眼中的你）/ 综合记忆」——按 category 列过滤；
- * 顶栏右侧三钮 [History=沉淀历史弹窗][⟳=沉淀角色记忆][+ = 新建页签栏文件]；
- * body 只放记忆本体——空态一行「暂无记忆」不画气泡；路由 assistantId 钉死归属，标题与全局页统一就叫「记忆」。
- *
- * 薄壳只做「绑域 + 收流 + 弹窗宿主」；内容本体见 [AssistantMemoryContent]（拆出守 Screen 200 行软门）。
- */
+// 助手记忆页（入口 = 助手详情页·功能配置）：底部两页签「用户画像 / 综合记忆」，顶栏三钮
+// （历史 / 沉淀 / 新建）；路由 assistantId 钉死归属。内容本体见 AssistantMemoryContent。
 @Composable
 fun AssistantMemoryScreen(
     assistantId: String,
@@ -35,7 +29,6 @@ fun AssistantMemoryScreen(
     onBack: () -> Unit = {},
     onFileClick: (name: String, category: MemoryCategory) -> Unit,
 ) {
-    // #55 收口：单 VM + bind 域——助手页路由 assistantId 钉死
     LaunchedEffect(assistantId) { viewModel.bind(MemoryScope.assistant(assistantId)) }
     val shownByCategory by viewModel.shownByCategory.collectAsStateWithLifecycle()
     val tab by viewModel.tab.collectAsStateWithLifecycle()

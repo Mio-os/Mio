@@ -10,15 +10,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * 提供商详情页 **Compose 布局冒烟**（Robolectric / JVM）。
- *
- * 只 `setContent` + `waitForIdle`：不点、不测外观 —— 判断的是「这棵树能不能被测量」。
- *
- * 页面主体 [ProviderDetailContent]：`SettingsTabsPage` 骨架（悬浮药丸两页 + 内容从药丸下穿过），
- * 两个页签各自把 `weight(1f)` 的有界高度收下（配置表单自滚 / 模型列表自持 LazyColumn），
- * 这正是历史崩溃那类「自带滚动的骨架里再套一层 verticalScroll」的高危位。
- */
+// 提供商详情页 Compose 布局冒烟：只 setContent + waitForIdle，验证树能被测量。
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ProviderDetailContentLayoutTest {
@@ -57,19 +49,19 @@ class ProviderDetailContentLayoutTest {
         compose.waitForIdle()
     }
 
-    /** 配置页签：空状态（无名/无地址/无密钥）→ 顶栏回落页面标题，表单全默认分支。 */
+    // 配置页签：空状态 → 表单全默认分支。
     @Test
     fun `提供商详情配置页能完成布局`() {
         content(tab = 0)
     }
 
-    /** 模型页签空态：`models` / `availableModels` 全空，底部药丸带 0 角标（不显示）。 */
+    // 模型页签空态：列表全空，角标不显示。
     @Test
     fun `提供商详情模型页空态能完成布局`() {
         content(tab = 1)
     }
 
-    /** 模型页签有数据：`EntityCard` 列表 + 可用模型计数角标，页签内 LazyColumn 占满 weight(1f)。 */
+    // 模型页签有数据：行卡列表 + 可用模型计数角标。
     @Test
     fun `提供商详情模型页有数据能完成布局`() {
         content(

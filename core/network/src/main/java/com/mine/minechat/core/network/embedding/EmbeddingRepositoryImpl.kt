@@ -22,18 +22,12 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
-/**
- * 文本嵌入客户端实现：OpenAI 兼容 POST {base}/embeddings（拍板 5：一期仅此格式）。
- * 请求体 {model, input: [...], dimensions?}——[dimensions] 为 null 不写键（库配置「向量维度」默认空）。
- * 响应 data[].embedding 按 index 排序取回，保证与入参文本顺序一致；非 2xx / 非 JSON 抛友好异常
- * （调用方 runCatching 转文档 FAILED + failReason），套路对齐 RemoteModelRepositoryImpl。
- */
+// 文本嵌入客户端：OpenAI 兼容 POST {base}/embeddings；响应按 index 排序取回，非 2xx/非 JSON 抛友好异常
 class EmbeddingRepositoryImpl(
     http: HttpClients,
 ) : EmbeddingRepository {
 
-    // 共享连接池（性能债务 #5）：建连/写超时沿用 HttpClients.base（30s/30s）。
-    // 批量嵌入（≤64 条/批）比单请求慢，读超时放宽到 60s——与基座兜底同值也显式写出，免得日后兜底值变动把它捎带改掉。
+    // 共享连接池派生：建连/写沿用基座，批量嵌入读超时放宽到 60s
     private val client = http.derived(readTimeoutSeconds = 60)
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -60,12 +54,7 @@ class EmbeddingRepositoryImpl(
             }
     }
 
-    /**
-     * 执行 POST，非 2xx 抛异常（带状态码 + 响应体前 400 字）；成功返回解析后的 JSON 对象。
-     *
-     * [label] 只影响错误文案前缀（嵌入/排序/生图各用自己的词），**响应解析留在各自能力内**——
-     * 本件只做「发请求 + 判错 + 解 JSON 外壳」，不认识 `data[].embedding` 这类业务字段。
-     */
+    // 执行 POST，非 2xx 抛异常；[label] 只影响错误文案前缀，业务字段解析留在各能力内
     private fun post(url: String, provider: Provider, payload: JsonObject, label: String): JsonObject =
         client.newCall(
             Request.Builder()

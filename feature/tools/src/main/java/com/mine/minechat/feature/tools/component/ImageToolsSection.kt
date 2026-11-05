@@ -16,11 +16,8 @@ import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.tools.R
 
-/**
- * 「生图」分区（照 [WorkEnvToolsSection] 逐形复刻）：图片生成工具组开关 ⇄ `config.localTools`
- * + 绑定生图模型行（软引用 `config.imageModelId` 换绑，副标题显示已绑模型名·服务商 / 不绑定；
- * 弹窗单选即生效）。#54 参数化：数据面 = [SessionConfig]——助手页喂出厂合成、会话页喂本会话快照。
- */
+// 「生图」分区：图片生成工具组开关 + 绑定生图模型行（软引用换绑，弹窗单选即生效）。
+// 数据面 = SessionConfig（助手页喂出厂合成、会话页喂本会话快照）。
 @Composable
 internal fun ImageToolsSection(
     config: SessionConfig?,

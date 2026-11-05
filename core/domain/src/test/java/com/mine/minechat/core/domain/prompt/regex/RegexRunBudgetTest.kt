@@ -10,16 +10,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.junit.jupiter.api.BeforeEach
 
-/**
- * 显示通道预算锁定（[RegexRunBudget] / [RegexBudgetGate] / [SlowScriptRegistry] /
- * [RegexPatternCache]，显示换肤通道 v2）：
- *
- *  - **不传预算 = 现行行为**（提示词/世界书通道语义零变化，golden 契约的前提）；
- *  - 四类检查点各自的超限动作：累计文本超长停链 / 总耗时停链 / 慢名单跳过 / 失控产物作废该条；
- *  - **合法膨胀不受拦**（D3 修订锁定：`X`→`[爱丽丝]` 这类放大替换是美化脚本正常写法）；
- *  - 慢脚本名单：首次超单条预算即记名，二次运行直接跳过（显示通道只付一次代价）；
- *  - 编译缓存：命中复用同一编译产物，编译死不入缓存。
- */
+// 显示通道预算锁定单测：四类检查点超限动作、慢名单跳过、编译缓存
+// 不传预算 = 现行行为；合法膨胀不受拦
 class RegexRunBudgetTest {
 
     private val engine = RegexEngine()
@@ -39,7 +31,7 @@ class RegexRunBudgetTest {
         id = name, name = name, findRegex = find, replaceString = replace, placement = placement,
     )
 
-    /** 预算全开的宽容配置（只让被测的那一项生效）。 */
+    // 预算全开的宽容配置（只让被测的那一项生效）
     private fun looseBudget(
         maxTotalMs: Long = 60_000,
         maxScriptMs: Long = 60_000,

@@ -13,13 +13,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.Base64
 
-/**
- * ASR **协议形态表**单测（[AsrRequestShape] + [AudioRule] + 响应解析）。
- *
- * 这套测试守的是「抽象是否成立」：协议只声明位置，拼装交给共用积木。
- * 若有人退回到「每家一个手写 object」，本文件的用例仍会跑（它们只看最终字节），
- * 但 [of] 的单测会立刻暴露「表里少了一项」。
- */
+// ASR 协议形态表单测（AsrRequestShape + AudioRule + 响应解析）：只看最终字节，of() 表登记完整性反向钉住
 class AsrRequestShapeTest {
 
     private fun bodyText(shape: AsrRequestShape, fileName: String = "a.wav", language: String = "zh"): String {

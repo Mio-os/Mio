@@ -22,11 +22,8 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * [AgentRunTool] 契约测试：
- * invoke 即回 jobId + 真会话落库 + 生成委托 [FakeTurnService]（不再自己跑回环）+
- * 会话快照继承父会话、扣 agent 组 / 归属锚 / 可读错误 / 每会话活跃上限。
- */
+// AgentRunTool 契约测试：invoke 即回 jobId + 真会话落库 + 生成委托 FakeTurnService +
+// 快照继承扣 agent 组 / 归属锚 / 可读错误 / 每会话活跃上限。
 class AgentRunToolTest {
 
     private val model = ModelInfo(
@@ -79,7 +76,7 @@ class AgentRunToolTest {
         Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
             .find(result.text)?.value ?: error("结果里没有 UUID jobId：${result.text}")
 
-    /** 主路径：invoke 立即回 jobId；后台建真会话 + 把任务交给统一生成服务（不再自拼 prompt）。 */
+    // 主路径：invoke 立即回 jobId；后台建真会话 + 把任务交给统一生成服务。
     @Test
     fun `agent_run 立即回且真会话落库`() = runBlocking {
         val fakes = fakesWithContext()
@@ -99,11 +96,11 @@ class AgentRunToolTest {
         assertEquals(jobId, request.sessionId)
         assertEquals("分析一下世界设定", (request.input.single() as ChatMessagePart.Text).content)
         assertEquals("m1", request.modelId)
-        // 子会话快照继承父会话并扣掉 agent 组（第一刀不递归；#67：勾选语义 = 常驻——不勾 = 沉池子靠搜索揭示）
+        // 子会话快照继承父会话并扣掉 agent 组（不勾的组沉池子靠搜索揭示）
         assertEquals(listOf("moegirl"), child.config?.localTools)
     }
 
-    /** 标题与模型覆盖落库（生成服务收到覆盖模型；会话行锁定）。 */
+    // 标题与模型覆盖落库（生成服务收到覆盖模型；会话行锁定）。
     @Test
     fun `标题与模型覆盖落库`() = runBlocking {
         val fakes = fakesWithContext()
@@ -125,7 +122,7 @@ class AgentRunToolTest {
         assertEquals("m2", fakes.turns.requests.single().modelId)
     }
 
-    /** 会话快照继承：父会话覆盖的工具组原样下沉；agent 组始终扣除。 */
+    // 会话快照继承：父会话覆盖的工具组原样下沉；agent 组始终扣除。
     @Test
     fun `子会话继承父会话快照并扣 agent 组`() = runBlocking {
         val fakes = fakesWithContext()
@@ -139,7 +136,7 @@ class AgentRunToolTest {
         assertEquals(listOf("knowledge", "memory"), child.config?.localTools)
     }
 
-    /** 空任务 / 无会话 / 模型不可用：可读错误，不起后台。 */
+    // 空任务 / 无会话 / 模型不可用：可读错误，不起后台。
     @Test
     fun `空任务与上下文缺失可读错误`() = runBlocking {
         val fakes = fakesWithContext()
@@ -153,7 +150,7 @@ class AgentRunToolTest {
         assertTrue(fakes.turns.requests.isEmpty() && badModel.turns.requests.isEmpty())
     }
 
-    /** 归属修正：派发上下文宣告的会话赢，全局选中让位；出生锚 = 派发消息 id。 */
+    // 归属修正：派发上下文宣告的会话赢，全局选中让位；出生锚 = 派发消息 id。
     @Test
     fun `归属随派发上下文不随全局选中`() = runBlocking {
         val fakes = fakesWithContext().apply {
@@ -170,7 +167,7 @@ class AgentRunToolTest {
         assertEquals(0, fakes.sessions.byId.values.count { it.parentSessionId == "s1" })
     }
 
-    /** 后台满额拒发（每会话活跃上限 5）：第 6 个可读错误，不排队。 */
+    // 后台满额拒发（每会话活跃上限 5）：第 6 个可读错误，不排队。
     @Test
     fun `后台满额拒发`() = runBlocking {
         val fakes = fakesWithContext()
@@ -186,7 +183,7 @@ class AgentRunToolTest {
         assertTrue("已达上限" in sixth.text)
     }
 
-    /** 生成服务缺失 = 可读「启动失败」，不是「已达上限」；子行撤回，不留孤儿。 */
+    // 生成服务缺失 = 可读「启动失败」，不是「已达上限」；子行撤回，不留孤儿。
     @Test
     fun `生成服务缺失报启动失败并撤回子行`() = runBlocking {
         val fakes = fakesWithContext()
@@ -208,7 +205,7 @@ class AgentRunToolTest {
         assertEquals(0, fakes.sessions.byId.values.count { it.parentSessionId == "s1" })
     }
 
-    /** depth 到顶：子代理会话（depth=1）不能再派孙代。 */
+    // depth 到顶：子代理会话（depth=1）不能再派孙代。
     @Test
     fun `子代理深度到顶拒派`() = runBlocking {
         val fakes = fakesWithContext()

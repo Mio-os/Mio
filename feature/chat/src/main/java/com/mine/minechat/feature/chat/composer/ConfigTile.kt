@@ -29,30 +29,16 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.chat.R
 
-// 配置块私有尺寸（集中声明，design/claude/ui-rules.md §3.7）——整块高度/圆角要调档，只改这里
-private val tileCorner = 16.dp      // 圆角：比附件按钮 8dp 更圆，读作「气泡」而非「方框」
-private val tilePaddingH = 14.dp    // 内距·横
-private val tilePaddingV = 14.dp    // 内距·纵（+正文行高 20dp ⇒ 块高 48dp）
+// 配置块私有尺寸：集中声明，调高度/圆角只改这里
+private val tileCorner = 16.dp
+private val tilePaddingH = 14.dp
+private val tilePaddingV = 14.dp
 private val tileIconSize = 18.dp
-private val tileIconGap = 8.dp      // 图标 ↔ 标题
-private val tileValueGap = 10.dp    // 标题 ↔ 值的最小间隔
+private val tileIconGap = 8.dp
+private val tileValueGap = 10.dp
 
-/**
- * 配置块：
- * 一行「图标 + 标题 + 右对齐的当前值」，高 48dp，可点；[onLongClick] 非空时**同时**支持长按
- * （「思考」块：单击档位弹窗 / 长按进详情页）。
- *
- * 为什么不用 `core/designsystem` 的 `CardGroup`：其行卡 = `ListItem` 带 supportingContent 走**两行档**，
- * 每张固定 ~72dp 高且强制满宽，弹窗里叠三张 = 236dp，占掉半屏（用户判「身体太宽」）。
- * 本块单行 48dp，[ConfigSection] 里两块并排 + 一块整宽 ⇒ 合计 106dp，压缩 55%。
- *
- * [value] 靠右并单行省略：并排时块宽仅约半屏，长摘要（如「预设 · 世界书 · 正则」）就地截断，
- * 而 [title] 不带 weight ⇒ 恒按内容占宽、永不被值挤掉。
- *
- * 长按分支的绘制顺序是硬要求：`clip → background → combinedClickable → padding`——
- * 水波（indication）画在本节点之后，因此必须自己先画底再挂手势（M3 `Surface(onClick)` 把背景
- * 画在传入 modifier 之后，直接叠加手势会让水波被底色盖住 = 按下无反馈）。
- */
+// 配置块：一行「图标 + 标题 + 右对齐当前值」，可点；[onLongClick] 非空时同时支持长按（单击弹档位窗 / 长按进详情页）。
+// 值靠右单行省略，标题恒按内容占宽；长按分支需先自绘底色再挂手势，保证按下水波不被底色盖住。
 @Composable
 internal fun ConfigTile(
     icon: ImageVector,
@@ -91,7 +77,7 @@ internal fun ConfigTile(
     }
 }
 
-/** 块内容（两种点击形态共用同一份排版，保证长按块与普通块逐像素一致）。 */
+// 块内容：两种点击形态共用同一份排版，保证视觉一致。
 @Composable
 private fun ConfigTileContent(icon: ImageVector, title: String, value: String) {
     Row(

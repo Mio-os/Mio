@@ -7,22 +7,8 @@ import com.mine.minechat.core.domain.prompt.macro.engine.MacroUnnamedArgDef
 import com.mine.minechat.core.domain.prompt.macro.engine.MacroValueType
 import com.mine.minechat.core.domain.prompt.macro.engine.UnnamedArgsDefs
 
-/**
- * 变量宏 —— ST `definitions/variable-macros.js` 移植（方案 §3）。
- *
- * 注册顺序逐字节对照 ST：setvar → addvar → incvar → decvar → getvar → hasvar → deletevar
- * → setglobalvar → addglobalvar → incglobalvar → decglobalvar → getglobalvar → hasglobalvar
- * → deleteglobalvar。仓库：局部 = ST ctx.variables.local（chat_metadata.variables），
- * 全局 = ctx.variables.global；此处挂 MacroEnv.variables（调用方注入）。数值语义（缺失→''、
- * 数值串→Double、add 三分支、inc/dec=±1）收敛于 MacroVariableStore（阶段 3 已移植），
- * handler 返回值一律经 ctx.normalize（Double → jsToString）。
- * deletevar 系：del + '' **无 warning**（ST :152-155 逐字复核，MacroVariables.kt KDoc
- * 括注「定义层记录 warning」系误植 —— 源码为准）。
- * 别名 varexists/flushvar/globalvarexists/flushglobalvar 均 visible 默认（legacy 兼容）。
- */
+// 变量宏注册（ST variable-macros.js 移植）：局部/全局变量的 set/add/inc/dec/get/has/delete，供提示词管线消费
 internal fun registerVariableMacros(registry: MacroRegistry) {
-
-    // ---- 局部变量（ST ctx.variables.local）----
 
     // {{setvar::name::value}} -> ''
     registry.registerMacro("setvar", MacroDefinitionOptions(
@@ -76,8 +62,6 @@ internal fun registerVariableMacros(registry: MacroRegistry) {
             ""
         },
     ))
-
-    // ---- 全局变量（ST ctx.variables.global，语义同局部）----
 
     // {{setglobalvar::name::value}} -> ''
     registry.registerMacro("setglobalvar", MacroDefinitionOptions(
@@ -133,8 +117,8 @@ internal fun registerVariableMacros(registry: MacroRegistry) {
     ))
 }
 
-/** ST name 参数（type: MacroValueType.STRING 显式，照 ST 定义）。 */
+// ST name 参数（STRING）
 private val NAME_ARG = MacroUnnamedArgDef(name = "name", type = listOf(MacroValueType.STRING))
 
-/** ST value 参数（type: [STRING, NUMBER]）。 */
+// ST value 参数（STRING/NUMBER）
 private val VALUE_ARG = MacroUnnamedArgDef(name = "value", type = listOf(MacroValueType.STRING, MacroValueType.NUMBER))

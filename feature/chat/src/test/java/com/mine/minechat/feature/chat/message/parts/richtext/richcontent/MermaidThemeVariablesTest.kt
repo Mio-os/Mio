@@ -8,10 +8,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * [MermaidThemeVariables] 映射单测：键集照搬不猜（33 键钉死，缺一即回归）/ 取色槽位 /
- * CSS hex 形态（#RRGGBBAA，alpha 在尾）/ 主题名两态。
- */
+// MermaidThemeVariables 映射单测：键集 33 键钉死、取色槽位、CSS hex 形态（#RRGGBBAA）、主题名两态。
 class MermaidThemeVariablesTest {
 
     private val light by lazy { MermaidThemeVariables.from(lightColorScheme(), dark = false) }
@@ -60,7 +57,7 @@ class MermaidThemeVariablesTest {
         assertEquals("default", MermaidThemeVariables.themeName(dark = false))
     }
 
-    /** 与被测 cssHex 同算法（镜像校验独立复算，不引被测私有）。 */
+    // 与被测 cssHex 同算法：镜像校验独立复算，不引被测私有。
     private fun cssHex(color: Color): String {
         val argb = color.toArgb()
         return "#" + "%02X".format((argb ushr 16) and 0xFF) + "%02X".format((argb ushr 8) and 0xFF) +

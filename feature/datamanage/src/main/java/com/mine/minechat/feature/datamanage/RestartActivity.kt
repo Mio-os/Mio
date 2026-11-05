@@ -10,11 +10,7 @@ import android.os.Process
 import android.view.Gravity
 import android.widget.TextView
 
-/**
- * 独立进程里的“重启跳板”：主进程调用 startActivity 后立即退出，
- * 本 Activity 仍存活，等旧 PID 结束后再拉起 MainActivity。
- * 它是可见 Activity，所以不受 Android 15+ 的 PendingIntent 后台启动限制。
- */
+// 独立进程的重启跳板：等旧进程退出后再拉起 MainActivity，可见 Activity 不受后台启动限制。
 class RestartActivity : Activity() {
 
     private val handler = Handler(Looper.getMainLooper())
@@ -22,8 +18,7 @@ class RestartActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // 必须是真正可见、已绘制的 Activity：Android 15+ 只对“可见窗口”放行 Activity 启动。
-        // 透明/无内容主题会被系统判为 callingUidHasVisibleActivity=false，仍走 BAL_BLOCK。
+        // 必须真正可见、已绘制，Android 15+ 才放行 Activity 启动；透明主题会被 BAL_BLOCK。
         setContentView(TextView(this).apply {
             text = getString(R.string.datamanage_restarting)
             gravity = Gravity.CENTER

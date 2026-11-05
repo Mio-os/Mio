@@ -26,27 +26,11 @@ import com.mine.minechat.feature.settings.component.SettingsTabTopBar
 import com.mine.minechat.feature.settings.component.SettingsUserHeader
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * 设置主页内容。
- *
- * **本页不再是独立一页，而是 home 家族的「设置」页签内容**（feature/home 的 `HomeTab.Settings`；
- * 本模块不认识它，故此处只作文字提及、不留 KDoc 链接）：
- * - 由 app 壳经 `HomeScreen(settingsSlot = ...)` 注入（禁止 feature 间互依赖）；
- * - **顶栏 = 钉死纯标题「设置」**：56dp 固定行 + titleLarge（= 子页折叠顶栏「收起态」同款），
- *   无返回箭头、无折叠动画，进出的唯一通道是 home 常驻底栏的左右两槽；
- * - **不铺底色**（底色归页签容器 `surfaceContainerLow`）；底栏自是**悬浮盖板**，
- *   本页内容全出血从栏底滚过，按 [bottomOverlayInset]（app 壳经接缝传入的悬浮栏总高）垫末端内衬。
- *
- * 因此这里**不套 `SettingsPage` 骨架**（那是「独立一页 + 折叠顶栏」形态），但 inset 契约照旧遵守。
- * 顶部第一元素 = **用户头**（[SettingsUserHeader]：无分区裸行，整行进用户资料页）。
- *
- * 本页推出去的子页（用户资料/偏好/**全局配置**/提供商/助手/预设/世界书/正则/数据两页/工具/MCP/
- * 知识库/记忆/工作环境/抓包/日志）仍是独立页：各自套 `SettingsPage` 骨架，整幅盖住底栏。
- */
+// 设置主页内容：home 家族的「设置」页签，由 app 壳注入；顶栏钉死标题，内容全出血滚过悬浮底栏
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel = koinViewModel(),
-    // 悬浮底栏总高（home 栏内容 64 + 导航条 inset；0 = 无悬浮栏场景/预览）。见类 KDoc ③
+    // 悬浮底栏总高；0 = 无悬浮栏场景/预览
     bottomOverlayInset: Dp = 0.dp,
     onUserProfileClick: () -> Unit = {},
     onPreferencesClick: () -> Unit = {},
@@ -75,7 +59,7 @@ fun SettingsScreen(
         onGlobalConfigClick = onGlobalConfigClick,
         onProviderClick = onProviderClick,
         onAssistantClick = onAssistantClick,
-        // 三件套已合并为「提示注入」聚合页：统一由 onPresetClick 进入
+        // 三件套合并为「提示注入」聚合页，统一由 onPresetClick 进入
         onPresetClick = onPresetClick,
         onDataUsageClick = onDataUsageClick,
         onDataManageClick = onDataManageClick,
@@ -90,11 +74,7 @@ fun SettingsScreen(
     )
 }
 
-/**
- * 页面主体：本函数只留「顶栏 + 滚动骨架 +
- * 用户头 + 分区顺序」，四个分区气泡（通用/功能/数据/调试）住 `component/SettingsGroups.kt`，
- * 服务配置在 `component/SettingsServiceGroup.kt`。
- */
+// 页面主体：顶栏 + 滚动骨架 + 用户头 + 各分区气泡（分区子件住 component/）
 @Composable
 private fun SettingsScreenContent(
     uiState: SettingsUiState,
@@ -125,12 +105,11 @@ private fun SettingsScreenContent(
                 .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = Dimens.pageSideInset)
-                // 底衬 = 常规页底 inset + 悬浮底栏总高（③：内容全出血从栏底滚过，
-                // 最后一项要能滚出栏顶之上；padding 在 verticalScroll 之后 = 滚动末端内衬而非视口缩水）
+                // 底衬 = 页底 inset + 悬浮底栏总高（padding 在 verticalScroll 之后 = 滚动末端内衬）
                 .padding(top = Dimens.spacingL, bottom = Dimens.pageBottomInset + bottomOverlayInset),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
         ) {
-            // 用户头：无分区裸行，左头像右名称，整行进用户资料页
+            // 用户头：无分区裸行，整行进用户资料页
             SettingsUserHeader(onClick = onUserProfileClick)
             SettingsGeneralGroup(
                 colorMode = uiState.colorMode,
@@ -138,7 +117,7 @@ private fun SettingsScreenContent(
                 onPreferencesClick = onPreferencesClick,
                 onGlobalConfigClick = onGlobalConfigClick,
             )
-            // 服务配置：助手 / 提供商 / 预设 / 世界书 / 正则表达式（五入口拆进 component，各自 feature 列表页）
+            // 服务配置：助手 / 提供商 / 提示注入聚合页
             SettingsServiceGroup(
                 onAssistantClick = onAssistantClick,
                 onProviderClick = onProviderClick,

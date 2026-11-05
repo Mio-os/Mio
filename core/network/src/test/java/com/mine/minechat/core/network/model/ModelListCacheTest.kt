@@ -6,12 +6,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Test
 
-/**
- * 模型目录缓存判据单测（[ModelListCache]，性能债务 #5）。
- *
- * 为什么值一条测试：TTL / 封顶 / 键失配三条判据**写错都不报错**——只表现为「多打一次网络」或
- * 「永远看不到新模型」，读代码与跑编译都发现不了。时钟注入，故不依赖真实等待。
- */
+// ModelListCache 判据单测：TTL / 封顶 / 键失配（时钟注入，不依赖真实等待）
 class ModelListCacheTest {
 
     private fun models(vararg ids: String) =

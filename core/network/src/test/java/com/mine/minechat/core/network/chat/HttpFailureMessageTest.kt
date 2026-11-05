@@ -4,11 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * HTTP 非 2xx → 用户可读文案映射单测（[httpFailureMessage]，错误分类 B）：
- * 认证/权限/限流/服务端各归专属可行动文案，其余状态码回退「请求失败」并保留状态码；
- * 原始响应体细节归抓包调试页（NetworkDebugInterceptor），不进 toast。
- */
+// httpFailureMessage 单测：各状态码归专属可行动文案，未知码回退并保留状态码
 class HttpFailureMessageTest {
 
     @Test

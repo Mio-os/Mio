@@ -5,14 +5,8 @@ import com.mine.minechat.core.highlight.core.scoped
 import com.mine.minechat.core.highlight.core.sub
 import com.mine.minechat.core.highlight.core.syntax
 
-/**
- * Python 词法（规则顺序 = 优先级，自上而下）：
- * 注释 → 三引号串（含 r/b/f 前缀）→ f-string（插值内文走内部语法 [PYTHON_FSTRING]）
- * → 普通串 → 数字 → 字面量 → 关键字 → 内建 → 装饰器 → 类型（大写开头标识符）
- * → 函数名（后跟 `(` 的标识符）→ 多字符操作符。
- *
- * 参数表不着色（普通文本色）；未闭合串在流式期落回纯文本，闭合后自然着色。
- */
+// Python 词法：注释 → 各类字符串（f-string 插值走内部语法）→ 数字 → 字面量 → 关键字
+// → 内建 → 装饰器 → 类型 → 函数名 → 多字符操作符，规则顺序即优先级。
 internal val PYTHON: Syntax = syntax("python", setOf("py", "gyp", "ipython")) {
     rule("""#[^\n]*""", "comment")
     rule("""(?:[fFrRbB]{0,3})["]{3}[\s\S]*?["]{3}""", "string")
@@ -43,10 +37,7 @@ internal val PYTHON: Syntax = syntax("python", setOf("py", "gyp", "ipython")) {
     rule("""(?:==|!=|<=|>=|<>|:=|->|\*\*|//|\*=|//=|\*\*=)""", "operator")
 }
 
-/**
- * f-string 内文（内部语法，不对外注册）：只认插值段 `{…}`（发 subst），
- * 其余由引擎按调用方给的兜底 scope（string）着色。
- */
+// f-string 内文（内部语法，不对外注册）：只认插值段 {…} 发 subst，其余按兜底 scope（string）着色。
 internal val PYTHON_FSTRING: Syntax = syntax("python-fstring") {
     rule("""\{[^}\n]*\}""", "subst")
 }

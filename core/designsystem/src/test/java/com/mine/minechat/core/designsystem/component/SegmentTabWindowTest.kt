@@ -3,13 +3,8 @@ package com.mine.minechat.core.designsystem.component
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-/**
- * 分段页签条「滑动窗口」契约（纯函数，无 Compose）：用户口述的整套落法逐条钉死。
- *
- * 值得钉的原因：这套规则是**观感契约**（选中项尽量停中格、靠边夹住），写成代码只有一行 clamp，
- * 但一旦把 `(visible−1)/2` 写成 `visible/2` 或把上界写成 `count−1`，边界观感就整体错位一格——
- * 那种错在界面上「看着像卡了」而不是像 bug，靠人眼很难定位，靠表格最好。
- */
+// 分段页签条「滑动窗口」契约（纯函数）：整套落法逐条钉死，
+// 边界写错在界面上「看着像卡了」不像 bug，靠表格定位
 class SegmentTabWindowTest {
 
     @Test

@@ -5,13 +5,10 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** 取 body 下首个块元素（一般 <p>）的子节点列表。 */
+// 取 body 下首个块元素（一般 <p>）的子节点列表。
 private fun paragraphNodes(html: String) = Jsoup.parseBodyFragment(html).body().child(0).childNodes()
 
-/**
- * 段落级 img 切分契约（图文混排提升，B 修复）：img 与文字同段不再被 appendInline 静默吞掉——
- * img 切成独立段升块级图片，行内节点按前后各自成段；无图段落保持单一行内段与原整段渲染一致。
- */
+// 段落级 img 切分契约单测：img 切成独立段升块级图片，行内节点按前后各自成段；无图段落保持单一行内段。
 class ParagraphImageSplitTest {
 
     @Test

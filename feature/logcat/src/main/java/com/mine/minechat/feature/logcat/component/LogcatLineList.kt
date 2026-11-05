@@ -25,7 +25,7 @@ import com.mine.minechat.feature.logcat.LogcatPhase
 import com.mine.minechat.feature.logcat.LogcatUiState
 import com.mine.minechat.feature.logcat.R
 
-// ── 终端列表私有尺寸/颜色 ──
+// 终端列表私有尺寸/颜色
 private val LineVerticalPadding = 1.dp
 private val ListSideInset = 12.dp
 private val ListTopInset = Dimens.spacingXs
@@ -33,10 +33,10 @@ private val ListBottomInset = Dimens.spacingS
 // W 级日志警示黄（对齐 Android Studio Logcat 配色）
 private val WarningLevelColor = Color(0xFFF9AB00)
 
-// logcat -v time 行首：MM-DD HH:MM:SS.mmm PID TID 级别 标签: 正文
+// logcat -v time 行首格式：时间 PID TID 级别 标签
 private val LogLevelPattern = Regex("""^\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3}\s+\d+\s+\d+\s+([VDIWEF])\s""")
 
-/** 终端式日志列表：顶部溢出提示（累计记录行数 > 当前保留行数，即更早的行已被丢弃）+ 等宽着色行。 */
+// 终端式日志列表：顶部溢出提示（更早的行已被丢弃）+ 等宽着色行
 @Composable
 internal fun LogcatLineList(uiState: LogcatUiState, listState: LazyListState) {
     Column(modifier = Modifier.fillMaxSize()) {
@@ -60,7 +60,7 @@ internal fun LogcatLineList(uiState: LogcatUiState, listState: LazyListState) {
     }
 }
 
-/** 单行日志：等宽小字，按级别着色 V/D（次级）I（正文）W（黄）E/F（错误）。 */
+// 单行日志：等宽小字，按级别着色
 @Composable
 private fun LogcatLine(line: String) {
     val level = remember(line) { LogLevelPattern.find(line)?.groupValues?.get(1) }
@@ -80,7 +80,7 @@ private fun LogcatLine(line: String) {
     )
 }
 
-/** 空态提示：Idle 引导点「开始」；录制中等待首行；停止后无日志。 */
+// 空态提示：按阶段给出引导文案
 @Composable
 internal fun LogcatEmptyHint(phase: LogcatPhase, modifier: Modifier = Modifier) {
     val hint = when (phase) {
@@ -92,7 +92,7 @@ internal fun LogcatEmptyHint(phase: LogcatPhase, modifier: Modifier = Modifier) 
         text = hint,
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.outline,
-        // 长句换行时每行也居中（双轴居中由宿主 Box 提供，这里只管文字自身排版）
+        // 长句换行时每行也居中
         textAlign = TextAlign.Center,
         modifier = modifier,
     )

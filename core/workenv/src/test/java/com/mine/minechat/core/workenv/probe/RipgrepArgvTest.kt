@@ -6,10 +6,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * [RipgrepRunner] argv 纯函数 3 例（钉形，不真跑 rg）：
- * 安全口径 = 数组式 argv、pattern 走 `-e` 显式位、`--hidden --no-ignore` 对齐 Kotlin 回退。
- */
+// RipgrepRunner argv 纯函数钉形：数组式 argv、pattern 走 -e 显式位、--hidden --no-ignore 对齐回退引擎。
 class RipgrepArgvTest {
 
     @Test

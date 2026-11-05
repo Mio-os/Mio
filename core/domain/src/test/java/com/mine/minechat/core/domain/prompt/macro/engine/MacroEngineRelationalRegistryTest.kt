@@ -4,20 +4,13 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/**
- * 关系型移植：Arity list-bounds 1 例 + Type validation 2 例（e2e :485-601）+
- * Macro flags 3 例（:1413-1512）+ Scoped macros 5 例（:1522-1530, :1612-1741），共 11 例；
- * 语料 macro_relational_cases.md。共用装具与 9 N/A 裁决见 [RelationalHarness] 头注。
- *
- * 期望输出 / warning 条数均为收割证据（禁手推）；warning 断言复刻 e2e 的
- * w.includes(...) 子串风格。ST 全局注册表上的临时宏（unregister+register）≡
- * 每测新鲜 [RelationalHarness.builtinRegistry] 上 registerMacro（无全局态）。
- */
+// 关系型移植：list 边界 / Type validation / Macro flags / Scoped macros 共 11 例（期望输出与 warning 条数均为收割证据）。
+// 每测在新鲜 builtinRegistry 上 registerMacro，替代 ST 全局注册表上的临时宏。
 class MacroEngineRelationalRegistryTest {
 
     private fun emptyContentEnv() = MacroEnvBuilder.buildFromRawEnv(MacroEnvRawContext(content = ""))
 
-    // ---- Arity errors：list 边界（e2e :485-522）----
+    // Arity errors：list 边界
 
     @Test
     fun listBoundedMacroOutsideBoundsStaysRawWithTwoWarnings() {
@@ -38,7 +31,7 @@ class MacroEngineRelationalRegistryTest {
         )
     }
 
-    // ---- Type validation（e2e :534-600）----
+    // Type validation
 
     private fun intMacroDef(strictArgs: Boolean) = MacroDefinitionOptions(
         unnamedArgs = UnnamedArgsDefs(listOf(MacroUnnamedArgDef(name = "value", type = listOf(MacroValueType.INTEGER)))),
@@ -72,7 +65,7 @@ class MacroEngineRelationalRegistryTest {
         )
     }
 
-    // ---- Macro flags（e2e :1413-1512；{{/x}} 独立闭合保持原文的行为由 golden「Macro flags」套件覆盖）----
+    // Macro flags（{{/x}} 独立闭合保持原文的行为由 golden「Macro flags」套件覆盖）
 
     @Test
     fun flagsPassedToHandlerAsRawSymbols() {
@@ -116,7 +109,7 @@ class MacroEngineRelationalRegistryTest {
         assertEquals("3", output)
     }
 
-    // ---- Scoped macros（e2e :1522-1530, :1612-1741）----
+    // Scoped macros
 
     @Test
     fun scopedSyntaxEquivalentToInlineArguments() {

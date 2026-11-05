@@ -3,27 +3,11 @@ package com.mine.minechat.core.domain.prompt.preset
 import com.mine.minechat.core.model.PresetEntry
 import com.mine.minechat.core.model.TavernPreset
 
-/**
- * 内置默认预设：不依赖任何导入即可直接组装（数据列表 = 12 项 DEFAULT_ORDER；
- * 方案.md §4.1 写「14 项」系笔误，以本处数据为准）。
- *
- * 形态要点（工程学取舍，非语义偏差）：
- *  - 直接产出 [TavernPreset] 领域模型，不经 JSON 中转；
- *  - 所有条目显式 role="system"（marker 条目若缺 role 键，过 Python 参考实现
- *    轨迹会打印 `OK role=None`，见 PresetExpander KDoc 偏差说明）；
- *  - prompt_order 组概念（character_id=100000 的组）不存在于领域模型。
- *
- * 内容对齐 ST 默认：main/enhanceDefinitions 带固定引导词，nsfw/jailbreak 空内容
- * （展开时自然落 `跳过·空内容`），8 个 marker 槽位内容由组装期 [PresetExpander] 填。
- *
- * ⚠ 角色转变：**回流兜底已被铲除**（st-boundary.md §1 第 5 条，
- * 「库中默认 → 本工厂 → 永不为 null」三级回落）——本对象现为**播种内容源**：
- * `BootstrapService.seedBuiltinPreset` 以 [create] 为内容、换 id 为 `BUILTIN_PRESET_ID` 幂等入库；
- * 消费路径对它零引用（不做回落），删除待用户明令。
- */
+// 内置默认预设工厂：不依赖导入即可直接组装（12 项 DEFAULT_ORDER，内容对齐 ST 默认）。
+// 现为播种内容源：BootstrapService.seedBuiltinPreset 以 create() 幂等入库；消费路径对它零引用。
 object DefaultPresetFactory {
 
-    /** 全零 UUID：内置默认预设的固定 id（不与用户导入预设撞号）。 */
+    // 全零 UUID：内置默认预设的固定 id（不与用户导入预设撞号）。
     const val DEFAULT_PRESET_ID = "00000000-0000-0000-0000-000000000000"
     const val DEFAULT_NAME = "默认预设"
 
@@ -33,7 +17,7 @@ object DefaultPresetFactory {
         "worldInfoAfter", "dialogueExamples", "chatHistory", "jailbreak",
     )
 
-    /** marker 槽位（组装期动态填内容），其余（main/enhanceDefinitions/nsfw/jailbreak）用自有 content。 */
+    // marker 槽位（组装期动态填内容），其余用自有 content。
     private val MARKERS = setOf(
         "worldInfoBefore", "personaDescription", "charDescription", "charPersonality",
         "scenario", "worldInfoAfter", "dialogueExamples", "chatHistory",
@@ -45,7 +29,7 @@ object DefaultPresetFactory {
         entries = DEFAULT_ORDER.mapIndexed { i, identifier -> entry(i, identifier) },
     )
 
-    /** 默认启停：仅 enhanceDefinitions 默认关。 */
+    // 默认启停：仅 enhanceDefinitions 默认关。
     private fun entry(index: Int, identifier: String) = PresetEntry(
         entryIndex = index,
         identifier = identifier,

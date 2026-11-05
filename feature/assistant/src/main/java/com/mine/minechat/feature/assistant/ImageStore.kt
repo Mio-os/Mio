@@ -6,10 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/**
- * 相册选中图复制到应用私有目录的共享 helper（背景图 / 头像两个使用方，两次法则）。
- * 复制到 filesDir/<subdir>/<prefix>_<timestamp>.<ext>，返回绝对路径；失败返回 null。
- */
+// 相册图复制进应用私有目录（背景图 / 头像共用）；返回绝对路径，失败 null。
 internal suspend fun copyImageToInternal(context: Context, uri: Uri, subdir: String, prefix: String): String? =
     withContext(Dispatchers.IO) {
         runCatching {

@@ -18,22 +18,8 @@ import kotlinx.serialization.json.put
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.atomic.AtomicReference
 
-/**
- * 网页抓取工具组（组 id = [WEBGRAB_TOOL_ID]）：**只提供取网页的框架，不封装搜索**。
- *
- * 设计拍板（用户原话）：「不封装 search 让用户自己去写提示词，要搜索的内容也让他自己去写」——
- * 所以本工具不做任何引擎适配、不内置关键词拼装、不认识 `google.com/search`；
- * 搜索一律由模型自己拼 URL 传进来，本工具只负责「进 URL → 执行页面 JS → 清洗成指定格式」。
- *
- * 四个参数（顺序即契约）：
- *  1. `url`（必填）：要抓的地址，无协议时自动补 `https://`；
- *  2. `format`（可选）：`markdown`（默认，正文清洗）/ `html`（整页源码，不清洗）/ `text`（纯文本）；
- *  3. `slice`（可选）：截取范围，`2000` = 从头取 2000 字符，`1000-3000` = 区间；
- *  4. `script`（可选）：对**截取后**的文本再做一道筛选，`line:10-20` 取行区间，
- *     `/正则/` 或 `regex:正则` 取正则匹配（有捕获组取第 1 组）。
- *
- * 处理顺序即参数语义顺序：抓 → 定格式 → 截取 → 脚本筛选。
- */
+// 网页抓取工具组（url_content）：只提供「进 URL → 执行页面 JS → 清洗成指定格式」，不封装搜索。
+// 四参：url（必填）、format（markdown/html/text）、slice（截取）、script（行区间/正则筛选）。
 private class UrlContentTool(
     private val engine: () -> WebGrabEngine,
 ) : Tool {
@@ -95,7 +81,7 @@ private class UrlContentTool(
         val format = GrabFormat.parse(jsonStr(arguments["format"]))
             ?: return fail("format 只支持 markdown / html / text，收到：${jsonStr(arguments["format"])}")
 
-        // 参数本身写错属于用户/模型的可修正错误，先于网络请求报出来，不必白抓一次
+        // 参数写错先于网络请求报出来，不必白抓一次
         val slice = try {
             WebGrabFilter.parseSlice(jsonStr(arguments["slice"]))
         } catch (e: IllegalArgumentException) {
@@ -106,7 +92,7 @@ private class UrlContentTool(
         return when (val outcome = engine().grab(url, format)) {
             is GrabOutcome.Fail -> fail(outcome.message)
             is GrabOutcome.Ok -> withContext(Dispatchers.Default) {
-                // 组装（排版修正/截取/脚本）是纯 Kotlin 的 CPU 活，扔 Default，别占主线程
+                // 组装是纯 Kotlin 的 CPU 活，扔 Default，别占主线程
                 when (
                     val composed = WebGrabComposer.compose(
                         raw = outcome.text,
@@ -130,10 +116,10 @@ private class UrlContentTool(
 private fun jsonStr(json: JsonElement?, default: String = ""): String =
     runCatching { json?.jsonPrimitive?.content }.getOrNull() ?: default
 
-/** 网页抓取工具组 id（存进 Assistant.localTools，勾选后该组工具全部可用）。 */
+// 网页抓取工具组 id（存进 Assistant.localTools，勾选后该组工具全部可用）。
 const val WEBGRAB_TOOL_ID = "webgrab"
 
-/** turndown.js 只读一次（26KB），失败不炸——Markdown 档会退回可读错误，其余两档不受影响。 */
+// turndown.js 只读一次；失败不炸——Markdown 档退回可读错误，其余两档不受影响。
 private val turndownCache = AtomicReference<String?>(null)
 
 private fun loadTurndown(context: Context): String {
@@ -160,12 +146,8 @@ private fun loadTurndown(context: Context): String {
 private const val TURNDOWN_ASSET = "turndown.js"
 private const val TAG = "WebGrab"
 
-/**
- * 网页抓取工具组装配：[context] 由 app DI 注入（读 assets + 建 WebView 都要它）。
- *
- * 只暴露一个 [UrlContentTool]——**不做 search**，模型自己拼搜索引擎 URL 传进来即可。
- * 单工具、单实例、单串行闸：并发抓取只会互抢渲染进程内存（见 [WebGrabEngine]）。
- */
+// 网页抓取工具组装配：context 由 app DI 注入（读 assets + 建 WebView 都要它）。
+// 单工具、单实例、单串行闸（并发抓取只会互抢渲染进程内存）。
 fun webGrabTools(context: Context): List<Tool> {
     val appContext = context.applicationContext
     val engine = lazy { WebGrabEngine(appContext, loadTurndown(appContext)) }

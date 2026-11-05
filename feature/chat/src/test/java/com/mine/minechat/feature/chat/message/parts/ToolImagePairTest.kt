@@ -5,12 +5,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 工具回媒体配对契约单测：守两条静默失效——
- * ① 分组层把回显图收进折叠盒 steps（若走漏 = 时间线又冒独立图块，用户看到的正是这个 bug 面）；
- * ② 配对层把图配给**紧随其前的工具**（配错主 = 图进了别的工具面板；无主图兜底独立渲染，不静默吞数据）。
- * 用户发图（独立消息、思考累积器为空）必须保持独立成块——用户图渲染路径是绝不许被本改动碰的存量面。
- */
+// 工具回媒体配对契约单测：分组层把回显图收进折叠盒 steps；配对层把图配给紧随其前的工具，无主图兜底独立渲染。
+// 用户发的图必须保持独立成块。
 class ToolImagePairTest {
 
     private fun think(t: Long) = ChatMessagePart.Thinking("思考", createdAt = t, finishedAt = t + 1)
@@ -18,7 +14,7 @@ class ToolImagePairTest {
     private fun img(url: String) = ChatMessagePart.Image(url)
     private fun text(s: String) = ChatMessagePart.Text(s)
 
-    // ---- 分组层：groupMessageParts ----
+    // 分组层：groupMessageParts
 
     @Test
     fun `思考运行中到达的图收进折叠盒不再独立成块`() {
@@ -64,7 +60,7 @@ class ToolImagePairTest {
         assertEquals("完成", (textBlock.part as ChatMessagePart.Text).content)
     }
 
-    // ---- 配对层：pairToolImages ----
+    // 配对层：pairToolImages
 
     @Test
     fun `图配给紧随其前的工具`() {

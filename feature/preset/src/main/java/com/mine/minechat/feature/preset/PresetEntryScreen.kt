@@ -28,13 +28,7 @@ import com.mine.minechat.feature.preset.component.ReadOnlyBanner
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * 预设条目编辑页：套 [SettingsTabsPage] 骨架（键盘 inset 由骨架统一消费）+
- * 「基础 / 激活」两分段页签（触发器/禁止覆盖管线不消费 → 不露出，见 [PresetEntryUiState]）。
- * 无保存按钮——返回（顶栏 / 系统手势）即把草稿无条件落库后出栈；
- * marker 条目全字段只读 + 顶部横幅（保存在 VM 内整体跳过）。
- * ④ A批拆包：PresetEntryContent 超 1 行——缺失态提示拆出 EntryMissingHint。
- */
+// 预设条目编辑页：SettingsTabsPage 骨架 +「基础/激活」页签；返回即落库，marker 条目只读
 @Composable
 fun PresetEntryScreen(
     presetId: String,
@@ -54,8 +48,7 @@ fun PresetEntryScreen(
             onBack()
         }
     }
-    // 栈顶门：push 子页转场期间本页仍组合中，手势会被无条件
-    // enabled 的 BackHandler 抢去吞掉——以 [LocalNavForeground] 加门，非栈顶时禁用
+    // 栈顶门：转场期间非栈顶时禁用 BackHandler，防手势误吞
     BackHandler(enabled = LocalNavForeground.current) { saveAndBack() }
 
     PresetEntryContent(
@@ -122,7 +115,7 @@ private fun PresetEntryContent(
     }
 }
 
-/** 条目缺失提示：居中灰字。 */
+// 条目缺失提示：居中灰字
 @Composable
 private fun EntryMissingHint() {
     Box(

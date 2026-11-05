@@ -14,19 +14,12 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.mine.minechat.core.model.log.MineLog
 
-/**
- * 抓取用 WebView 的**建视图与销毁**（纯接线，无抓取状态机逻辑）。
- *
- * 建视图三件事，缺任一都会让抓取失败或崩溃：
- *  1. **显式 `MATCH_PARENT` 布局参数** + 手动 `measure/layout`（[layoutViewport]）——
- *     detached 视图没有它，Chromium 会把排版视口高填成 0，懒加载站点直接抓空；
- *  2. **真实 UA**（只剥 `; wv`）——伪造版本号会与 Chromium 自动发的 `Sec-CH-UA` 矛盾，
- *     那是 WAF 眼里最硬的 bot 信号（真机实证：自带浏览器能开、只有本工具 429）；
- *  3. **渲染进程死亡必须返回 true**——否则系统把整个 App 判为崩溃。
- */
+// 抓取用 WebView 的建视图与销毁（纯接线）。
+// 三件事缺一不可：MATCH_PARENT + 手动 measure/layout（detached 视口）、真实 UA（只剥 `; wv`）、
+// 渲染进程死亡 onRenderProcessGone 必须返回 true。
 internal object WebGrabViewFactory {
 
-    /** 回调：页面生命周期事件都回给会话状态机处理。 */
+    // 回调：页面生命周期事件都回给会话状态机处理。
     interface Events {
         fun onPageFinished(view: WebView)
         fun onHttpError(view: WebView, status: Int)
@@ -45,10 +38,10 @@ internal object WebGrabViewFactory {
             javaScriptEnabled = true
             domStorageEnabled = true
             databaseEnabled = true
-            // 真实 UA：伪造版本号会与 client hints 矛盾，是 429 的直接成因
+            // 真实 UA：伪造版本号会与 client hints 矛盾
             userAgentString = WebGrabHeaders.normalizeUserAgent(WebSettings.getDefaultUserAgent(context))
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-            // 只为取文本：不加载图片/媒体，显著降低渲染进程内存（大页面闪退的主因）
+            // 只为取文本：不加载图片/媒体，显著降低渲染进程内存
             loadsImagesAutomatically = false
             blockNetworkImage = true
             mediaPlaybackRequiresUserGesture = true
@@ -91,10 +84,7 @@ internal object WebGrabViewFactory {
         return view
     }
 
-    /**
-     * 给 detached 视图造排版视口：宽度 = 屏幕宽，高度 = 3 屏。
-     * 懒加载 / IntersectionObserver 要有「可见区域」才会请求后续内容。
-     */
+    // 给 detached 视图造排版视口：宽 = 屏幕宽，高 = 3 屏（懒加载要有「可见区域」才请求内容）。
     fun layoutViewport(view: WebView, context: Context) {
         val dm = context.resources.displayMetrics
         val w = if (dm.widthPixels > 0) dm.widthPixels else WebGrabEngine.DEFAULT_VIEWPORT_W
@@ -107,7 +97,7 @@ internal object WebGrabViewFactory {
         view.layout(0, 0, w, h)
     }
 
-    /** 彻底销毁：先摘回调再 destroy，销毁后迟到的回调就不会打到已亡对象上。 */
+    // 彻底销毁：先摘回调再 destroy，销毁后迟到的回调不会打到已亡对象上。
     fun destroy(view: WebView) {
         try {
             (view.parent as? ViewGroup)?.removeView(view)

@@ -24,11 +24,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * [MemoryFileEditViewModel] 契约单测（纯 JVM，仓库 fake）：加载四元组回填与定位锚 /
- * 栏参数大小写与域钉死 / 别名切分 / 改名重命名（旧锚定位新锚迁移）/ 保存三重守卫与结果三态。
- * uiState 是 asStateFlow 直读（无 WhileSubscribed，免订阅）。
- */
+// [MemoryFileEditViewModel] 契约单测（纯 JVM，仓库 fake）：加载回填与定位锚 / 域钉死 /
+// 别名切分 / 改名重命名 / 保存守卫与结果三态。
 @OptIn(ExperimentalCoroutinesApi::class)
 class MemoryFileEditViewModelTest {
 
@@ -85,7 +82,7 @@ class MemoryFileEditViewModelTest {
     private fun file(name: String, category: MemoryCategory = MemoryCategory.PROFILE, content: String = "c") =
         MemoryFile(category = category, name = name, content = content, description = "描述", aliases = emptyList(), body = "正文", updatedAt = 0L)
 
-    /** 构好即 load（Unconfined Main 即时执行，返回时状态已就绪）。 */
+    // 构好即 load（Unconfined Main 即时执行，返回时状态已就绪）
     private fun loadedVm(
         repo: FakeMemoryRepository,
         category: String = "comprehensive",

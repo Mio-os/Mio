@@ -18,12 +18,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * [PresetEntryViewModel] 契约单测（纯 JVM，仓库全 fake）：
- * 草稿加载默认回落（null → 4/100/0）与无匹配条目空态 / marker 只读整体跳过保存 /
- * 空白名回落旧值 / 深度顺序文本 toIntOrNull 语义 / 整组聚合仅替换目标条目恰一次 upsert。
- * 本 VM 的 uiState 是 asStateFlow 非派生流，无需订阅 helper。
- */
+// PresetEntryViewModel 契约单测：草稿加载回落 / marker 跳过保存 / 空白名回落 / 深度顺序文本语义 / 整组替换
 @OptIn(ExperimentalCoroutinesApi::class)
 class PresetEntryViewModelTest {
 
@@ -37,7 +32,7 @@ class PresetEntryViewModelTest {
         Dispatchers.resetMain()
     }
 
-    /** 预设仓库 fake：只实现被调的 getById / upsert（条目编辑器不消费头表流）。 */
+    // 预设仓库 fake：只实现被调的 getById / upsert
     private class FakePresetRepository : PresetRepository {
         private val byId = mutableMapOf<String, TavernPreset>()
         val upserts = mutableListOf<TavernPreset>()

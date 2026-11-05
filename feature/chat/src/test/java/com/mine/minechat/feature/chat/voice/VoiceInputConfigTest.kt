@@ -8,16 +8,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 语音输入状态机：**配置解析与异常路径**。
- *
- * 重点钉三件：
- * 1. 太短的录音**不发请求**（空音频白花一次计费，且换回空识别）；
- * 2. 配置缺失 / 未填模型 / 方向不对 ⇒ 给**指向配置页**的可读文案，不是裸异常；
- * 3. 任何失败都必须回 [VoiceInputPhase.Idle]——卡在 Recording 会让下一次长按被吞掉。
- *
- * 录音起停时序见 [VoiceInputControllerTest]。
- */
+// 语音输入状态机的配置解析与异常路径单测：短录音不发请求、配置缺失给指向配置页的文案、失败必回 Idle。
 class VoiceInputConfigTest {
 
     @Test
@@ -113,7 +104,7 @@ class VoiceInputConfigTest {
 
     @Test
     fun `未启用的 ASR 配置不会被选中`() = runTest {
-        // 用户令 2026-11-03：选路只认「启用中」，启用与否由用户在语音页三点里决定
+        // 选路只认「启用中」的配置，启用与否由用户在语音页决定
         val transcriber = FakeTranscriber()
         val c = VoiceInputController(
             FakeAudio(),

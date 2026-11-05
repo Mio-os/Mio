@@ -21,7 +21,7 @@ import com.mine.minechat.core.designsystem.theme.color.dynamiccolor.DynamicSchem
 import com.mine.minechat.core.designsystem.theme.color.dynamiccolor.Variant
 import com.mine.minechat.core.designsystem.theme.color.hct.Hct
 
-/** A calm theme, sedated colors that aren't particularly chromatic. */
+// 平静主题：低彩度的温和配色
 class SchemeTonalSpot(
   sourceColorHctList: List<Hct>,
   isDark: Boolean,

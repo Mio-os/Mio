@@ -19,13 +19,8 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-/**
- * `workenv_shell`（第九件，M2方案 §3.6）：proot 容器内执行 shell 命令。
- * **P3 起审批不再内嵌**：工具声明 `approval = ASK`，由分发管道 `tools/pre-execute`
- * （ToolApprovalHook）统一挂起/拒绝——工具实现无法绕过，也不再有第二处弹卡。
- * 基建失败（未安装/损坏/proot 缺席）由 ShellExecutor 抛 WorkEnvShellException，[WorkEnvToolContext.run] 收敛为 ❌ 可读文本；
- * 非零退出码**不是失败**——原样回填 exit=N 供模型自纠；超时 = err 文本 + 已产出部分输出。
- */
+// workenv_shell：proot 容器内执行 shell 命令；审批由分发管道统一（approval = ASK）。
+// 基建失败收敛为 ❌ 可读文本；非零退出码不是失败——原样回填 exit=N 供模型自纠；超时带部分输出。
 class WorkEnvShellTool(
     private val ctx: WorkEnvToolContext,
 ) : Tool {
@@ -65,7 +60,7 @@ class WorkEnvShellTool(
         }
     }
 
-    /** 执行 → 结果文本（shell 执行自带 IO 调度，此处不再包 withContext）。审批已由管道前置。 */
+    // 执行 → 结果文本（shell 执行自带 IO 调度；审批已由管道前置）
     private suspend fun execute(
         root: WorkEnvToolContext.Root.Ok,
         arguments: JsonObject,
@@ -102,7 +97,7 @@ class WorkEnvShellTool(
     }
 }
 
-/** 结果文本拼装（纯函数，JVM 单测直钉）：结果行 = §3.6 `exit=<n> · <ms>ms · mode=<session|oneshot>` + 合流输出。 */
+// 结果文本拼装（纯函数）：结果行 = `exit=<n> · <ms>ms · mode=<session|oneshot>` + 合流输出
 internal object ShellResultText {
     const val DENIED = "用户拒绝了该命令"
     const val TRUNCATED_NOTE = "输出超 128KB 已截断（仅保留开头）"

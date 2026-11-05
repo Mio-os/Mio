@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** M3 两路（方案 §1 M3-2）：会话/全局两键进度互不干扰 + 两套 prompt 组装。 */
+// 会话/全局两路进度互不干扰 + 两套 prompt 组装。
 class MemoryConsolidationTest {
 
     private fun message(id: String, at: Long) =
@@ -22,7 +22,7 @@ class MemoryConsolidationTest {
     fun `同一条消息两路进度行互不干扰`() = runBlockingTest {
         val dao = FakeMemoryProgressDao()
         val m = listOf(message("m1", now), message("m2", now + 10))
-        // 会话路整完了 m1（卡+角色库双产物同批）；全局路也整完了 m1（用户事实/世界事件）
+        // 会话路与全局路都整完了 m1
         for (scope in listOf(MemoryScope.session("s1"), MemoryScope.global())) {
             recordProgress(dao, scope, listOf("m1"))
         }

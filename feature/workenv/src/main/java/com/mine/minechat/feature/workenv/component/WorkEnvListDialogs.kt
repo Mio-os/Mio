@@ -12,10 +12,7 @@ import com.mine.minechat.feature.workenv.R
 import com.mine.minechat.feature.workenv.WorkEnvSummary
 import com.mine.minechat.feature.workenv.WorkEnvUiState
 
-/**
- * 列表三点动作弹层（委托公共 EntityActionSheet，全项目唯一标准）：删除（转确认弹窗），
- * 首字头像头。前三点直连删除确认（跳过弹层层，六列表页唯二漏网）——用户拍板归一。
- */
+// 列表三点动作弹层（委托公共 EntityActionSheet）：删除转确认弹窗。
 @Composable
 internal fun WorkEnvActionSheet(
     summary: WorkEnvSummary,
@@ -37,10 +34,7 @@ internal fun WorkEnvActionSheet(
     )
 }
 
-/**
- * 列表页两弹窗（自 WorkEnvScreen 拆出守 200 行门）：起名创建 + 删除确认。
- * 状态全部来自 [WorkEnvUiState]，关闭共用 onDialogDismiss。
- */
+// 列表页两弹窗：起名创建 + 删除确认。
 @Composable
 internal fun WorkEnvListDialogs(
     uiState: WorkEnvUiState,

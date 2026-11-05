@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
-/** 定时唤醒时间计算（T3）：五档触发 / 非法输入 null / 周与 cron 子集。 */
+// 定时唤醒时间计算测试：五档触发 / 非法输入 null / 周与 cron 子集。
 class ScheduleMathTest {
 
     private val zone = ZoneId.of("Asia/Shanghai")

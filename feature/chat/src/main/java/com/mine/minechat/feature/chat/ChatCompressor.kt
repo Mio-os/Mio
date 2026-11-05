@@ -30,51 +30,37 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-/** 本轮发送该用哪条历史：摘要已接在缝上的新链 + 是否真压过（真压过 ⇒ 调用方需重载一次把摘要卡带上屏）。 */
+// 本轮发送该用哪条历史：摘要已接在缝上的新链 + 是否真压过（真压过 ⇒ 调用方需重载一次把摘要卡带上屏）。
 internal data class SendHistory(val chain: List<ChatMessage>, val compressed: Boolean)
 
-/**
- * 上下文压缩的聊天侧接线（阶段 4）：把「判定 → 生成摘要 → 落摘要行 → 给出本轮该用的链」收成一个协作类。
- * **手动**（配置窗「立即压缩」）与**自动**（发送前钩子）共用同一份实现 —— 二者只差 `Trigger`，
- * 门禁全在 [CompressionPlanner.decide] 里，本类**不重写任何判定**
- * （判定口径 = `design/功能/自动压缩/方案.md` §3.3；本类只负责**装弹**：把两把尺子要的输入凑齐）。
- *
- * 两条铁律：
- *  ① **失败绝不阻塞发送**（`功能/上下文压缩/方案.md` §5.1 失败降级放行）：[forSend] 不向调用方抛异常，任何失败/超时都退化为
- *    「本轮用原历史照发 + 一条 Snackbar」。唯一透传的是 [CancellationException]（取消语义不得被改写）。
- *  ② **不碰 prompt 管线**：本类只落一条摘要行 + 返回内存版的那条链，prompt 侧的折叠缝识别在
- *    `ChainWindow.promptWindow`（[ChatPromptAssembler][com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler] 消费）——压缩不注入 prompt、不改四件套语义。
- *
- * 提示文案用中文字面量而非 `stringResource`：本类是宿主侧的**非组合**代码（拿不到 Context），
- * 与既有两条事件总线（「已切换助手，本次发送已取消」/「功能正在开发」）同一先例。
- * 卡片与按钮上的静态文案仍走 strings.xml（那些在 Composable 里）。
- */
+// 上下文压缩的聊天侧接线：把「判定 → 生成摘要 → 落摘要行 → 给出本轮该用的链」收成一个协作类，
+// 手动（立即压缩）与自动（发送前钩子）共用，门禁全在 CompressionPlanner.decide。
+// 铁律：失败绝不阻塞发送（forSend 不抛异常，只透传取消）；不碰 prompt 管线，只落摘要行 + 返回内存版链。
+// 提示文案用中文字面量（非组合代码拿不到 Context）。
 internal class ChatCompressor(
     private val scope: CoroutineScope,
     private val uiState: MutableStateFlow<ChatUiState>,
     private val selection: ChatSelection,
     private val assistantRepo: AssistantRepository,
-    /** 压缩四件读会话 config 快照（#47；无会话 = 回退助手一次）。 */
+    // 压缩四件读会话 config 快照（无会话 = 回退助手一次）。
     private val sessionRepo: SessionRepository,
     private val messageRepo: MessageRepository,
-    /** 只为取**分母**（聊天模型的上下文窗口，§3.4）——判定用的那条链与它无关。 */
+    // 只为取分母（聊天模型的上下文窗口）——判定用的那条链与它无关。
     private val modelRepo: ModelRepository,
     private val settingsRepo: SettingsRepository,
     private val sessions: ChatSessionManager,
     private val writer: ChatTimelineWriter,
     private val engine: ContextCompressor,
-    /** 第⑥触发器（P4-T7）：摘要行落库成功后通知沉淀调度器（有 pending 才跑）。 */
+    // 第⑥触发器：摘要行落库成功后通知沉淀调度器（有 pending 才跑）。
     private val consolidation: MemoryConsolidationScheduler,
-    /** 压缩失败的降级提示（发送路径上失败 = 本轮照发，用户需知情）。 */
+    // 压缩失败的降级提示（发送路径上失败 = 本轮照发，用户需知情）。
     private val errorEvents: MutableSharedFlow<String>,
-    /** 手动压缩成功的轻提示。 */
+    // 手动压缩成功的轻提示。
     private val noticeEvents: MutableSharedFlow<String>,
 ) {
 
-    /**
-     * 发送前钩子（自动档，§5.1 滞回 + 先压后发）：未越闸 / 无可压 / 失败 / 超时 ⇒ **原链照发**。
-     * [chain] = 发送瞬间快照的**完整链**（含已被折叠的老行，判定与预算各自按折叠缝取窗口）。
-     */
+    // 发送前钩子（自动档）：未越闸 / 无可压 / 失败 / 超时 ⇒ 原链照发。
+    // chain = 发送瞬间快照的完整链（含已折叠老行）。
     suspend fun forSend(
         assistant: Assistant,
         sessionId: String,
@@ -85,11 +71,8 @@ internal class ChatCompressor(
         return SendHistory(folded ?: chain, folded != null)
     }
 
-    /**
-     * 手动档（配置窗「立即压缩」，§5.2）：压当前**显示**会话。用户点了按钮就必须有回音 ——
-     * 每一条 Skip 与失败都给 Snackbar（自动档反之，静默）。
-     * 生成中不受理（与消息级操作同一门卫）：那时链正在被追加，压缩边界当场作废。
-     */
+    // 手动档（配置窗「立即压缩」）：压当前显示会话，每条 Skip/失败都给 Snackbar（自动档静默）。
+    // 生成中不受理（链正在追加，压缩边界当场作废）。
     fun compressNow() {
         val sessionId = uiState.value.sessionId
         if (sessionId.isNullOrBlank()) {
@@ -110,11 +93,7 @@ internal class ChatCompressor(
         }
     }
 
-    /**
-     * 判定 + 执行。返回接好摘要的**新链**，或 `null` = 本轮不压（原链照用）。
-     *
-     * 提示分工：Skip 与失败**只对手动档出声**（自动档的「没越闸 / 无可压」是正常工作态，出声 = 噪音）。
-     */
+    // 判定 + 执行。返回接好摘要的新链，或 null = 本轮不压（原链照用）。Skip/失败只对手动档出声。
     private suspend fun fold(
         assistant: Assistant,
         sessionId: String,
@@ -126,11 +105,7 @@ internal class ChatCompressor(
         // 会话行不在 = 刚被删除（删除与发送赛跑）：不再压缩，直接原链返回，让发送链的墓碑门卫收尾。
         val session = sessionRepo.getById(sessionId) ?: return null
         val sessionConfig = PromptRouteResolver.effectiveConfig(session.config, assistant)
-        // **分母取哪个模型行：走与发送链路同一个解析序**。
-        // 旧写法是 `assistant.modelId`（助手出厂模型），而真正发请求的是
-        // `resolveModelId(scope, session.modelId, assistant)`（见 GenerationScope.kt）——
-        // 用户在会话里切了模型/只给该模型填了窗口时，压缩会按**另一个模型**的窗口算分母，
-        // 与输入栏上下文环（读当前生效模型）对不上账。此处 scope = null（压缩无无头覆盖）。
+        // 分母的模型行走与发送链路同一个解析序（会话模型优先，见 GenerationScope.kt）；压缩无无头覆盖 ⇒ scope = null。
         val chatModelId = resolveModelId(
             scope = null,
             sessionModelId = session.modelId,
@@ -156,7 +131,7 @@ internal class ChatCompressor(
         }
     }
 
-    /** 一次真压缩：引擎 → 落摘要行 → 内存里把摘要接回缝上（顺序即契约，见方案 §4.1 顺序不变量）。 */
+    // 一次真压缩：引擎 → 落摘要行 → 内存里把摘要接回缝上（顺序即契约）。
     private suspend fun run(
         assistant: Assistant,
         sessionId: String,
@@ -203,14 +178,10 @@ internal class ChatCompressor(
         }
     }
 
-    /** 折叠区里的**真消息**条数（不含被吸收的上一条摘要行——提示文案说的是「几条对话」）。 */
+    // 折叠区里的真消息条数（不含被吸收的上一条摘要行）。
     private fun foldedRealCount(plan: FoldPlan): Int = plan.foldedMessages.count { !CompressionPlanner.isSummary(it) }
 
-    /**
-     * 手动档的「没压成」回音（自动档静默：没越线/无可压是正常工作态）。
-     * 文案对应各自的门禁，**逐条**给（`WindowNotConfigured` 现在只剩「聊天模型行不存在」一种来历：
-     * 未手填窗口按默认 262000 计算；真正拿不到分母 ⇒ 必须说清去哪儿选模型）。
-     */
+    // 手动档的「没压成」回音（自动档静默）；文案对应各自门禁，逐条给。
     private fun notifySkip(trigger: Trigger, reason: SkipReason) {
         if (trigger != Trigger.Manual) return
         errorEvents.tryEmit(

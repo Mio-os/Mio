@@ -27,13 +27,9 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * [AssistantLocalToolsViewModel] 契约单测（纯 JVM，四仓库全 fake）：
- * 工具开关即时写列表（加且去重 / 移除 / 不变）并 upsert、三弹窗绑定（知识库 / 工作环境 / 生图模型）
- * 关弹窗+写软引用列+落库、空串即解绑、imageModels 只留 IMAGE、load 前 null 守卫。
- * 脚手架：Main 落 UnconfinedTestDispatcher（load 即时生效）；
- * 三张清单流均为 WhileSubscribed stateIn——断言前用 backgroundScope 订阅打开上游。
- */
+// AssistantLocalToolsViewModel 契约单测（纯 JVM，四仓库全 fake）：
+// 工具开关即时写列表并 upsert、三弹窗绑定关弹窗+写软引用列+落库、空串即解绑、imageModels 只留 IMAGE。
+// 脚手架：Main 落 UnconfinedTestDispatcher；清单流为 WhileSubscribed stateIn，断言前用 backgroundScope 订阅。
 @OptIn(ExperimentalCoroutinesApi::class)
 class AssistantLocalToolsViewModelTest {
 
@@ -135,7 +131,7 @@ class AssistantLocalToolsViewModelTest {
         modelRepo,
     )
 
-    /** 打开三张 WhileSubscribed 清单流的订阅（stateIn 无订阅者时 value 停在初值）。 */
+    // 打开三张 WhileSubscribed 清单流的订阅（stateIn 无订阅者时 value 停在初值）。
     private fun kotlinx.coroutines.test.TestScope.subscribe(vm: AssistantLocalToolsViewModel) {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.knowledgeBases.toList(mutableListOf()) }
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.workEnvs.toList(mutableListOf()) }

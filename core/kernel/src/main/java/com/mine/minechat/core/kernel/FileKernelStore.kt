@@ -25,27 +25,12 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
-/**
- * `KernelStore` 的文件实现（P2·T2.1）：**与事件日志同源目录**（`filesDir/session-log/`）。
- *
- * 布局：
- * ```
- * session-log/
- * ├── runs.jsonl              # 每行一条 RunRecord 快照（按 runId 最后一条为准）
- * └── inbox/
- *     └── <sid>.inbox.json    # 会话待送达队列全量快照（原子写：tmp + move）
- * ```
- *
- * 纪律：
- * - 写走**单消费者协程**（`Channel.UNLIMITED` + trySend），调用方零挂起；写失败只记 W，绝不抛；
- * - `runs.jsonl` 追加写，`load()` 时按 runId 折叠（last-wins），坏行跳过；
- * - 折叠后行数超阈值就**压紧**（tmp + 原子替换），避免无限增长；
- * - 读只在启动对账调用一次（`Dispatchers.IO`）。
- */
+// KernelStore 的文件实现：runs.jsonl + inbox/ + goals/，与事件日志同目录。
+// 写走单消费者协程（trySend 非阻塞），失败只记日志；runs 追加写、load 时按 runId 折叠并压紧。
 class FileKernelStore(
     private val root: File,
     scope: CoroutineScope,
-    /** 读写调度（测试注入 test dispatcher；生产默认 IO）。 */
+    // 读写调度（测试注入 test dispatcher；生产默认 IO）。
     private val io: kotlin.coroutines.CoroutineContext = Dispatchers.IO,
 ) : KernelStore {
 
@@ -57,7 +42,7 @@ class FileKernelStore(
     private val goalDir = File(root, "goals")
     private val writes = Channel<Write>(Channel.UNLIMITED)
 
-    /** 已写入 runs.jsonl 的行数（压紧判据；单消费者写，@Volatile 防 load 侧读到旧值）。 */
+    // 已写入 runs.jsonl 的行数（压紧判据）。
     @Volatile
     private var lines = 0
 
@@ -109,7 +94,7 @@ class FileKernelStore(
             parseRun(line)?.let { records[it.runId] = it }
         }
         lines = read
-        // 折叠后仍远小于行数 ⇒ 压紧（崩溃半行/多条覆盖都会这样堆积）
+        // 折叠后仍远小于行数 ⇒ 压紧
         if (read > records.size * 4 + 16) rewriteRuns()
     }
 
@@ -185,7 +170,7 @@ class FileKernelStore(
             is Write.Run -> {
                 runsFile.appendText(runToJson(write.record).toString() + "\n")
                 lines++
-                // 长进程内也要压紧：每 512 行且明显多于去重后条数时重写
+                // 长进程内也要压紧
                 if (lines > 512 && lines > records.size * 4) rewriteRuns()
             }
             is Write.Inbox -> atomicWrite(inboxFile(write.sessionId), inboxToJson(write.sessionId, write.items))
@@ -216,7 +201,7 @@ class FileKernelStore(
         runCatching {
             Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
         }.onFailure {
-            // Windows 上偶发占用：退化为直接写（下次 load 仍可读）
+            // Windows 上偶发占用：退化为直接写
             target.writeText(text)
             tmp.delete()
         }

@@ -4,14 +4,8 @@ import com.mine.minechat.core.domain.prompt.memory.MemoryPools
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/**
- * 记忆注入六宏（MineChat 原生扩展，非 ST 四件套）—— 断言「池子 → 动态宏 → 宏展开」全链路：
- * 6 个宏名（+ camelCase 别名）都能取到对应池；未注入池时展开为空串而非保留宏原文；
- * 空池 = 空串；大小写不敏感；与既有 `{{input}}` 动态宏共存不互踩。
- *
- * 池子的**内容装配**（查库/排序/拼接）不在本测范围——那是 `MemoryPoolBuilder` 的职责，
- * 见 `core:memory`。这里只锁宏引擎消费端契约。
- */
+// 记忆注入六宏（MineChat 原生扩展）单测：池子 → 动态宏 → 宏展开全链路契约；
+// 池子内容装配归 MemoryPoolBuilder（core:memory），此处只锁宏引擎消费端。
 class MemoryMacrosTest {
 
     private fun resolver(pools: MemoryPools = MemoryPools.EMPTY) = TavernMacroResolver(

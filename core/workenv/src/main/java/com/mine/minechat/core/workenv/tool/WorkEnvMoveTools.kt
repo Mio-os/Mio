@@ -17,7 +17,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** `workenv_delete_file`：删文件或目录（递归），返回删除条目数；拒绝删根。 */
+// workenv_delete_file：删文件或目录（递归），返回删除条目数；拒绝删根
 class WorkEnvDeleteFileTool(
     private val ctx: WorkEnvToolContext,
 ) : Tool {
@@ -65,7 +65,7 @@ class WorkEnvDeleteFileTool(
     }
 }
 
-/** `workenv_move_file`：移动/重命名（目标已存在拒绝，防误覆盖）。 */
+// workenv_move_file：移动/重命名（目标已存在拒绝，防误覆盖）
 class WorkEnvMoveFileTool(
     private val ctx: WorkEnvToolContext,
 ) : Tool {

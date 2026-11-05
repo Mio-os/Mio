@@ -7,7 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.mine.minechat.feature.provider.R
 
-/** 模型编辑页返回脏确认：只提示「未保存将丢弃」，不做自动保存。 */
+// 模型编辑页返回脏确认：只提示「未保存将丢弃」。
 @Composable
 internal fun ModelEditDiscardDialog(
     onDismiss: () -> Unit,

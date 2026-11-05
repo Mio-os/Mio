@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** P3·T3.2：分发管道 fail-closed + 审批监听器。 */
+// 分发管道 fail-closed + 审批监听器测试。
 class ToolDispatcherPolicyTest {
 
     private class FakeTool(

@@ -4,10 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
-/**
- * Provider 图标匹配：只认精确 slug + 人工别名；短名/自由文本不得被模糊子串带走。
- * 回归现场：提供商名 `N` 曾被 `fuzzyContains` 配到 `tencentcloud`。
- */
+// Provider 图标匹配：只认精确 slug + 人工别名；短名/自由文本不得被模糊子串带走
 class BrandIconResolverTest {
 
     private val assets = setOf(

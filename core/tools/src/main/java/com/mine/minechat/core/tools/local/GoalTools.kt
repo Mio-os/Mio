@@ -18,16 +18,8 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-/**
- * P5：goal_set / goal_complete 两个工具——模型自主设定与完成目标。
- *
- * 语义：
- * - `goal_set`：设一个目标；本轮跑完后如果模型不再调工具（收口），内核自动开下一轮继续，
- *   直到 `goal_complete` / 预算耗尽 / 用户停止。
- * - `goal_complete`：模型宣告目标完成；内核不再续跑。
- *
- * 同一会话同时最多一个 active goal；新一轮 `goal_set` 覆盖旧 goal。
- */
+// goal_set / goal_complete：模型自主设定与完成目标；goal_set 后收口即自动续轮，直到 goal_complete/预算耗尽/用户停止。
+// 同一会话同时最多一个 active goal；新一轮 goal_set 覆盖旧 goal。
 fun goalTools(goalAccess: GoalAccess): List<Tool> = listOf(GoalSetTool(goalAccess), GoalCompleteTool(goalAccess))
 
 class GoalSetTool(private val access: GoalAccess) : Tool {

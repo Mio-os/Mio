@@ -12,12 +12,7 @@ import android.provider.DocumentsContract
 import android.provider.Settings
 import java.io.File
 
-/**
- * M6 工作区拓展的 **feature 侧**系统查询（UI 用；core:workenv 引擎侧另有一份等价的只读查询，
- * 因为 feature 不依赖 core:workenv 实现模块）。
- *
- * 只做「现在有没有权限 / 跳哪个设置页 / SAF 树 URIs → 真实路径」，不持久化任何状态。
- */
+// M6 工作区拓展的 feature 侧系统查询：权限有无 / 设置页跳转 / SAF 树 URI → 真实路径，不持久化状态。
 internal object ExtensionStorage {
 
     fun isGranted(context: Context): Boolean =
@@ -29,10 +24,8 @@ internal object ExtensionStorage {
         }
 
     fun managementIntent(context: Context): Intent {
-        // Android 11+ 是「特殊应用权限」，不是运行时弹窗；优先直达本应用的全文件访问页，
-        // 其次全文件访问列表页，最后应用详情页（OEM 精简设置时唯一保底）。
-        // ⚠ MANAGE_ALL_FILES_ACCESS_PERMISSION 不接受 package: data；带包名的是
-        // MANAGE_APP_ALL_FILES_ACCESS_PERMISSION（2026-11-01 闪退根因）。
+        // Android 11+ 是特殊应用权限：优先直达本应用全文件访问页，其次列表页，最后应用详情页。
+        // 带包名的 action 是 MANAGE_APP_ALL_FILES_ACCESS_PERMISSION，不带包名的是另一个。
         val packageUri = Uri.parse("package:${context.packageName}")
         val candidates = buildList {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

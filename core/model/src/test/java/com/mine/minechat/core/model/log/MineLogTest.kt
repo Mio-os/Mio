@@ -3,10 +3,7 @@ package com.mine.minechat.core.model.log
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-/**
- * [MineLog.silence] 契约单测：被静默标签的两个级别都不到达汇点、
- * 其余标签不受牵连、reset 不清静默集（拼装期一次写入的语义）。
- */
+// MineLog.silence 契约单测：被静默标签的两个级别都不到达汇点、其余标签不受牵连、reset 不清静默集
 class MineLogTest {
 
     @Test

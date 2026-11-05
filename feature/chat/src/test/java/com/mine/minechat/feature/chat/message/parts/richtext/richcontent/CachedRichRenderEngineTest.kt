@@ -6,12 +6,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 
-/**
- * [CachedRichRenderEngine] 定格通道单测（快照一屏化与手动定格 D2「跳读不跳写」）：
- * - **跳读**：document ≠ null ⇒ 不查仓（命中旧帧 = 没按键），必真渲；
- * - **不跳写**：成功照常落仓且**同键覆盖**——覆盖后再走常规通道命中即定格产物（成为该键最新真相）。
- * 常规通道命中零委托 = 既有契约回归锚。runBlocking + 真临时目录（同 [RichContentSnapshotStoreTest]）。
- */
+// CachedRichRenderEngine 定格通道单测：定格请求跳读必真渲、成功照常落仓同键覆盖；常规通道命中零委托。
 class CachedRichRenderEngineTest {
 
     @TempDir

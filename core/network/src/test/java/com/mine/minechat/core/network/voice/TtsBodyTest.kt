@@ -10,16 +10,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * TTS 请求体纯函数单测（[buildTtsBody]）。
- *
- * 钉的是「最小请求 = 最大兼容」这条口径——它是 L1 能被任意 OpenAI 兼容层吃下的前提：
- * 多发一个这些服务不认的键，就可能整家 400；少发一个必需键，同样 400。
- *
- * 四键之外**一律不发**，其中两条最容易被「顺手加上」而翻车：
- * - `speed`：各家默认语速不同，发了会让同一文本在不同服务上听起来快慢不一；
- * - `instructions`：仅 gpt-4o-mini-tts 系支持，发给 tts-1 老模型直接 400。
- */
+// buildTtsBody 单测：钉「最小请求 = 最大兼容」——恒四键，不多发 speed/instructions，空音色省略键
 class TtsBodyTest {
 
     private fun body(
@@ -66,16 +57,14 @@ class TtsBodyTest {
 
     @Test
     fun `格式由调用方决定并原样透传`() {
-        // 兼容层对枚举容忍度不一（OpenAI 六种 / 硅基流动四种），故不在此处做白名单校验，
-        // 由调用方决定——本层只保证透传不丢。
+        // 兼容层对枚举容忍度不一，本层只保证透传不丢
         assertEquals("wav", body(format = "wav")["response_format"]?.jsonPrimitive?.contentOrNull)
         assertEquals("pcm", body(format = "pcm")["response_format"]?.jsonPrimitive?.contentOrNull)
     }
 
     @Test
     fun `长文本原样透传，本层不截断`() {
-        // 上游有硬上限（OpenAI 4096 / 硅基流动 128000），但截断责任在调用方：
-        // 静默截断会丢内容且用户无从知晓。本层只保证不吞字符。
+        // 截断责任在调用方，本层只保证不吞字符
         val long = "字".repeat(5000)
         val b = buildTtsBody("tts-1", "alloy", long, "mp3")
         assertEquals(long, b["input"]?.jsonPrimitive?.contentOrNull)

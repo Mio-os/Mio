@@ -34,13 +34,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 
-/**
- * **验收 A（T1.3 / P7 收官版）**：不开 Compose、不建 Activity，用「内核 + 注入的真循环 + 真日志 + 假网络」
- * 跑完一轮——执行体 = 宿主装配期的 [TurnExecutor]（真端口 AgentLoop 在 executor 内组装，与生产同构）。
- *
- * 本文件**不 import 任何 `com.mine.minechat.feature.*`** —— 内核不依赖 UI 由编译期反证。
- * 四类路径：① 正常回合（事件序列 + 落库对齐）② 取消 ③ 失败。
- */
+// 验收 A：不开 UI，用「内核 + 注入的真循环 + 真日志 + 假网络」跑完一轮（正常/取消/失败）。
+// 本文件不 import 任何 feature.*——内核不依赖 UI 由编译期反证。
 class HeadlessTurnTest {
 
     @TempDir
@@ -53,7 +48,7 @@ class HeadlessTurnTest {
     private fun text(s: String): ChatStreamEvent = ChatStreamEvent.TextDelta(s)
     private fun done(): ChatStreamEvent = ChatStreamEvent.Done(TokenUsage(promptTokens = 10, completionTokens = 5))
 
-    /** 可闸住的假网络：`gate != null` 时在吐完首段后挂起（用于取消测试）。 */
+    // 可闸住的假网络：gate != null 时在吐完首段后挂起（用于取消测试）。
     private class FakeRepo(
         private val script: List<ChatStreamEvent>,
         private val gate: CompletableDeferred<Unit>? = null,
@@ -70,7 +65,7 @@ class HeadlessTurnTest {
         override suspend fun dispatch(name: String, arguments: JsonObject) = ToolResultContent("ok")
     }
 
-    /** 装配一条 headless 链：内核 + 注入 executor（executor 内组真端口循环——与生产装配同构）。 */
+    // 装配一条 headless 链：内核 + 注入 executor（executor 内组真端口循环，与生产装配同构）。
     private fun kernelWith(
         repo: ChatStreamRepository,
         scope: CoroutineScope,

@@ -8,10 +8,7 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.model.FlowGraph
 import com.mine.minechat.feature.flow.R
 
-/**
- * 流程图列表三点动作弹层（委托公共 EntityActionSheet，全项目唯一标准——知识库同款）：
- * 删除（转确认弹窗），首字头像头。
- */
+// 流程图列表三点动作弹层：委托公共 EntityActionSheet，删除转确认弹窗。
 @Composable
 internal fun FlowActionSheet(
     flow: FlowGraph,

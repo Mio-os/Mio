@@ -22,16 +22,8 @@ import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.feature.chat.R
 import org.koin.compose.koinInject
 
-/**
- * 子代理详情页：
- * 与「参数 / 工具」页同一套——从主格栅左滑进来，高度随内容自适应。
- *
- * 内容 = 当前会话名下的**子代理真会话**列表：
- * 行首图标 + 标题 + 运行态（运行中…/已结束）+ 短 id；点行 = **收弹窗 → 进子代理会话页**（真路由）。
- * 空态一行文案，不画空卡。
- *
- * 原先独立 `SubagentSheet`（再叠一层 ModalBottomSheet）已删除：会话级配置统一住在配置弹窗的详情页里。
- */
+// 子代理详情页：与「参数/工具」页同一套，从主格栅左滑进来。
+// 内容 = 当前会话名下的子代理真会话列表（图标 + 标题 + 运行态 + 短 id），点行进子代理会话页；空态一行文案。
 @Composable
 internal fun SubagentsDetailPage(
     viewModel: SubagentViewModel,
@@ -58,7 +50,7 @@ internal fun SubagentsDetailPage(
     }
 }
 
-/** 子代理会话行列表（无状态，可 @Preview）：一行一条子会话。 */
+// 子代理会话行列表（无状态，可 @Preview）：一行一条子会话。
 @Composable
 private fun SubagentRows(
     children: List<ChatSession>,

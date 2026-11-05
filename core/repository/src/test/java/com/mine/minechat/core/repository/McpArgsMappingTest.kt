@@ -5,11 +5,7 @@ import com.mine.minechat.core.model.McpTransport
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-/**
- * `mcp_server.args` 列编解码契约（2026-11-03）：写侧 JSON 数组（参数含逗号安全——
- * 旧逗号拼接把 `--filter=a,b` 一刀两断过）；读侧宽容（旧逗号行不迁移、解析失败回退切分）。
- * 与 modalities/abilities 的逗号切分不同源：那是枚举 name 恒无逗号，这里是自由文本。
- */
+// mcp_server.args 列编解码契约：写侧 JSON 数组（参数含逗号安全），读侧宽容（旧逗号行/解析失败回退切分）
 class McpArgsMappingTest {
 
     private fun server(args: List<String>) = McpServer(

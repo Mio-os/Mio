@@ -25,16 +25,10 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * [KnowledgeDetailViewModel] 契约单测（纯 JVM，仓库全 fake）：
- * load 配置灌入/文档流订阅/陈旧统计、topK 取整钳位、维度草稿滤非数字与 null 语义、
- * 300ms 防抖落库（合并连改 / 切页签先冲刷）、空名保原名、模型弹层选择立即落库。
- * ⚠ 防抖专用虚拟时钟：Main 与 runTest 共用同一 StandardTestDispatcher（viewModelScope 的
- * delay 与测试虚拟时钟同步推进）；advanceTimeBy 边界**排他**——只执行严格早于目标时刻的
- * 任务，恰在 300ms 到点的防抖不触发（1.11.0 字节码级实证），故用 299 断未落 / 301 断已落 /
- * advanceUntilIdle 收尾，不得照抄字面 advanceTimeBy(300)。
- * uiState 是 asStateFlow 直读（无 WhileSubscribed，免订阅）。
- */
+// KnowledgeDetailViewModel 契约单测（纯 JVM，仓库全 fake）：load 灌入、topK 钳位、维度过滤、
+// 300ms 防抖落库、空名保原名、模型选择立即落库。
+// 防抖用虚拟时钟：advanceTimeBy 边界排他（恰 300ms 到点不触发），故用 299 断未落 / 301 断已落。
+// uiState 是 asStateFlow 直读，免订阅。
 @OptIn(ExperimentalCoroutinesApi::class)
 class KnowledgeDetailViewModelTest {
 
@@ -102,7 +96,7 @@ class KnowledgeDetailViewModelTest {
     private fun model(id: String, type: ModelType) =
         ModelInfo(id = id, wireId = "w-$id", name = "模型$id", providerId = "p1", type = type)
 
-    /** 装配 fake + 被测 VM，并 load 完成首轮协程（虚拟时钟推到静默）。 */
+    // 装配 fake + 被测 VM，并 load 完成首轮协程
     private fun kotlinx.coroutines.test.TestScope.loadedVm(
         kbRepo: FakeKnowledgeBaseRepository,
         indexRepo: FakeKnowledgeIndexRepository,
@@ -143,7 +137,6 @@ class KnowledgeDetailViewModelTest {
         advanceUntilIdle()
         assertEquals(KnowledgeDetailUiState(), ghostVm.uiState.value, "查无此库保持默认配置不崩")
     }
-
     @Test
     fun `topK取整并钳位到1到20`() = runTest(mainDispatcher) {
         val vm = KnowledgeDetailViewModel(FakeKnowledgeBaseRepository(), FakeKnowledgeIndexRepository(), FakeModelRepository())

@@ -20,16 +20,12 @@ private val HairlineWidth = 1.dp
 // 颗粒强度（drawRect alpha；对齐 haze 库默认噪点 0.15 的观感档，略强补偿无模糊的平色）
 private const val GrainAlpha = 0.2f
 
-/**
- * 风格选择器：风格身份 → 风格包的**唯一解析口**。
- * 未来 styleId 多风格（ColorOS / MIUI X / M3 …）在此换路由，组件侧消费语法不变。
- * @param useGlass 玻璃态是否成立（= 玻璃开关开 **且** 采样源在位；能力判断由组件完成后传入）
- */
+// 风格选择器：风格身份 → 风格包的唯一解析口；useGlass = 玻璃开关开且采样源在位
 @Composable
 fun surfaceStylePack(useGlass: Boolean): SurfaceStylePack =
     if (useGlass) mineGlassPack() else mineSolidPack()
 
-/** 玻璃槽位装配（顶层 @Composable：配方解析须组合期，局部函数不可标 @Composable）。 */
+// 玻璃槽位装配（顶层 @Composable：配方解析须组合期）
 @Composable
 private fun glassSlot(tint: Color, radius: Dp, stroke: SurfaceStroke): SurfaceStyle =
     SurfaceStyle(
@@ -37,7 +33,8 @@ private fun glassSlot(tint: Color, radius: Dp, stroke: SurfaceStroke): SurfaceSt
         stroke = stroke,
     )
 
-/** 语义提示条槽（成功绿/报错红，方案 D7；值结构对拍 Sonner 0.4.0 ToastColors 三件套：底/字/边）：底 = ExtendColors 档1（浅=粉彩近纸、暗=语义染黑，明暗镜像自动成对）作噪点宿主；描边 = 档2 同系；投影 3dp；字色组件层取（AppSnackbarContent 直读色板，Tag 同例）。玻璃线退出 snackbar 槽（语义色是信息不是装饰），两包同配（未来风格族在此分叉）。 */
+// 语义提示条槽（成功绿/报错红）：底 = ExtendColors 档1 作噪点宿主，描边 = 档2 同系，投影 3dp；
+// 两包同配（语义色是信息不是装饰，不走玻璃线）
 @Composable
 private fun semanticSnackbarStyles(): Pair<SurfaceStyle, SurfaceStyle> {
     val extend = MaterialTheme.extendColors
@@ -50,7 +47,7 @@ private fun semanticSnackbarStyles(): Pair<SurfaceStyle, SurfaceStyle> {
     return semantic(extend.green1, extend.green2) to semantic(extend.red1, extend.red2)
 }
 
-/** 悬浮底栏槽（两包同配：`surfaceContainer` 实底 + 颗粒 + 发丝——用户拍板底栏永不走 haze 玻璃线，故不随 useGlass 翻面；实底不 lerp，保「深一档」分层身份）。 */
+// 悬浮底栏槽（两包同配：surfaceContainer 实底 + 颗粒 + 发丝，不随 useGlass 翻面）
 @Composable
 private fun barGrainSlot(): SurfaceStyle = SurfaceStyle(
     fill = SurfaceFill.Grain(
@@ -61,7 +58,7 @@ private fun barGrainSlot(): SurfaceStyle = SurfaceStyle(
     stroke = SurfaceStroke(HairlineWidth, glassBorderColor()),
 )
 
-/** 装箱盒弹窗外壳槽（**两包同配恒颗粒**）：独立窗口不做 haze 采样，底色沿用 MineSolid 的调和配方 + softNoise 颗粒 + 发丝。 */
+// 装箱盒弹窗外壳槽（两包同配恒颗粒）：独立窗口不做 haze 采样，底色沿用 MineSolid 调和配方
 @Composable
 private fun dialogGrainSlot(): SurfaceStyle {
     val scheme = MaterialTheme.colorScheme
@@ -75,7 +72,7 @@ private fun dialogGrainSlot(): SurfaceStyle {
     )
 }
 
-/** 毛玻璃风格（现状收编）：tint@0.6 叠色 + 库内建噪点 + 发丝描边，全槽零投影。 */
+// 毛玻璃风格（现状收编）：tint 叠色 + 库内建噪点 + 发丝描边，全槽零投影
 @Composable
 private fun mineGlassPack(): SurfaceStylePack {
     val scheme = MaterialTheme.colorScheme
@@ -93,17 +90,14 @@ private fun mineGlassPack(): SurfaceStylePack {
         snackbarSuccess = snackbarSuccess,
         snackbarError = snackbarError,
         bottomBar = barGrainSlot(),
-        // 盒头卡在消息流内（有采样源）⇒ 跟玻璃闸；弹窗外壳恒颗粒（独立窗口不采样，见槽位 KDoc）
+        // 盒头卡在消息流内（有采样源）⇒ 跟玻璃闸；弹窗外壳恒颗粒
         foldedBox = glassSlot(scheme.surfaceContainerHigh, BlockBlurRadius, hairline),
         foldedBoxDialog = dialogGrainSlot(),
     )
 }
 
-/**
- * 纯色质感风格（复刻毛玻璃在纯色背景下的观感，无采样无模糊）：
- * 底色 = tint 与背景按 [GlassTintAlpha] 同权重调和（观感对齐玻璃 tint@0.6 的混色），
- * 叠 softlight 磨砂颗粒 + 发丝描边；snackbar 走语义双槽（同 MineGlass）。
- */
+// 纯色质感风格（复刻毛玻璃在纯色背景下的观感，无采样无模糊）：
+// 底色 = tint 与背景按 GlassTintAlpha 调和，叠磨砂颗粒 + 发丝描边；snackbar 走语义双槽
 @Composable
 private fun mineSolidPack(): SurfaceStylePack {
     val scheme = MaterialTheme.colorScheme

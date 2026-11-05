@@ -17,14 +17,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * [WorldBookDetailViewModel] 契约单测（纯 JVM，仓库全 fake）：
- * 展示序（sortOrder 升序 + keyCount 摘要）/ 新建条目排序值接续最大值 /
- * 拖拽内存态（越界守卫、合法换序只改内存）/ 拖拽结束按 UI 下标重写 sortOrder /
- * 头部草稿 saveIfDirty / 条目级全聚合读写（启停、删除绝不清空兄弟条目）。
- * uiState 为普通 MutableStateFlow.asStateFlow（非 stateIn），直接 .value 断言。
- * 种子直接写 fake 内存表（不经 upsert），保证「零落库」断言口径绝对干净。
- */
+// WorldBookDetailViewModel 契约单测（纯 JVM，仓库全 fake）：展示序 / 新建排序 / 拖拽 / 草稿冲刷 / 全聚合读写。
 @OptIn(ExperimentalCoroutinesApi::class)
 class WorldBookDetailViewModelTest {
 
@@ -38,7 +31,7 @@ class WorldBookDetailViewModelTest {
         Dispatchers.resetMain()
     }
 
-    /** 真仓库语义对齐：upsert = 头表+明细整组原子替换，getById 返回完整聚合。 */
+    // 真仓库语义对齐：upsert 整组原子替换，getById 返回完整聚合。
     private class FakeWorldBookRepository : WorldBookRepository {
         val books = mutableMapOf<String, WorldBook>()
         override val globalWorldBooks = MutableStateFlow<List<WorldBook>>(emptyList())
@@ -112,7 +105,7 @@ class WorldBookDetailViewModelTest {
 
     @Test
     fun `拖拽结束按下标重写sortOrder未变零写`() = runTest {
-        // 种子 sortOrder 恰为下标（0,1,2）：未拖时「按下标重写 == 原聚合」→ 命中零写早退
+        // 种子 sortOrder 恰为下标（0,1,2）：未拖时命中零写早退
         val repo = seeded(listOf(entry("a", 0), entry("b", 1), entry("c", 2)))
         val vm = WorldBookDetailViewModel(repo)
         vm.load("b")

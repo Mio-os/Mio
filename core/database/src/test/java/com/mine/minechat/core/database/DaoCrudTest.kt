@@ -26,12 +26,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
-/**
- * 四件套 / 连接配置 / 引用表真库测试（P1-4 之二）：Robolectric + `Room.inMemoryDatabaseBuilder`。
- *
- * 覆盖整包替换语义（preset/worldbook 的「先删后插」在同一事务里）、引用表保序、按 scope 查配置。
- * 伴侣文件：`DaoBehaviorTest`（session/message/message_part）。
- */
+// 四件套/连接配置/引用表真库测试（Robolectric + 内存 Room），伴侣文件 DaoBehaviorTest。
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class DaoCrudTest {

@@ -15,15 +15,12 @@
  */
 package com.mine.minechat.core.designsystem.theme.color.dynamiccolor
 
-/** Named colors, otherwise known as tokens, or roles, in the Material Design system. */
+// Material Design 颜色角色（token）集合：按 ColorSpec 2026 逐个暴露动态颜色
 class MaterialDynamicColors {
   private val colorSpec: ColorSpec = ColorSpec2026()
 
   fun highestSurface(scheme: DynamicScheme): DynamicColor = colorSpec.highestSurface(scheme)
 
-  // ////////////////////////////////////////////////////////////////
-  // Main Palettes //
-  // ////////////////////////////////////////////////////////////////
   val primaryPaletteKeyColor: DynamicColor
     get() = colorSpec.primaryPaletteKeyColor
 
@@ -42,9 +39,6 @@ class MaterialDynamicColors {
   val errorPaletteKeyColor: DynamicColor
     get() = colorSpec.errorPaletteKeyColor
 
-  // ////////////////////////////////////////////////////////////////
-  // Surfaces [S] //
-  // ////////////////////////////////////////////////////////////////
   val background: DynamicColor
     get() = colorSpec.background
 
@@ -105,9 +99,6 @@ class MaterialDynamicColors {
   val surfaceTint: DynamicColor
     get() = colorSpec.surfaceTint
 
-  // ////////////////////////////////////////////////////////////////
-  // Primaries [P] //
-  // ////////////////////////////////////////////////////////////////
   val primary: DynamicColor
     get() = colorSpec.primary
 
@@ -126,9 +117,6 @@ class MaterialDynamicColors {
   val inversePrimary: DynamicColor
     get() = colorSpec.inversePrimary
 
-  // ///////////////////////////////////////////////////////////////
-  // Primary Fixed Colors [PF] //
-  // ///////////////////////////////////////////////////////////////
   val primaryFixed: DynamicColor
     get() = colorSpec.primaryFixed
 
@@ -141,9 +129,6 @@ class MaterialDynamicColors {
   val onPrimaryFixedVariant: DynamicColor
     get() = colorSpec.onPrimaryFixedVariant
 
-  // ////////////////////////////////////////////////////////////////
-  // Secondaries [Q] //
-  // ////////////////////////////////////////////////////////////////
   val secondary: DynamicColor
     get() = colorSpec.secondary
 
@@ -159,9 +144,6 @@ class MaterialDynamicColors {
   val onSecondaryContainer: DynamicColor
     get() = colorSpec.onSecondaryContainer
 
-  // ///////////////////////////////////////////////////////////////
-  // Secondary Fixed Colors [QF] //
-  // ///////////////////////////////////////////////////////////////
   val secondaryFixed: DynamicColor
     get() = colorSpec.secondaryFixed
 
@@ -174,9 +156,6 @@ class MaterialDynamicColors {
   val onSecondaryFixedVariant: DynamicColor
     get() = colorSpec.onSecondaryFixedVariant
 
-  // ////////////////////////////////////////////////////////////////
-  // Tertiaries [T] //
-  // ////////////////////////////////////////////////////////////////
   val tertiary: DynamicColor
     get() = colorSpec.tertiary
 
@@ -192,9 +171,6 @@ class MaterialDynamicColors {
   val onTertiaryContainer: DynamicColor
     get() = colorSpec.onTertiaryContainer
 
-  // ///////////////////////////////////////////////////////////////
-  // Tertiary Fixed Colors [TF] //
-  // ///////////////////////////////////////////////////////////////
   val tertiaryFixed: DynamicColor
     get() = colorSpec.tertiaryFixed
 
@@ -207,9 +183,6 @@ class MaterialDynamicColors {
   val onTertiaryFixedVariant: DynamicColor
     get() = colorSpec.onTertiaryFixedVariant
 
-  // ////////////////////////////////////////////////////////////////
-  // Errors [E] //
-  // ////////////////////////////////////////////////////////////////
   val error: DynamicColor
     get() = colorSpec.error
 
@@ -225,10 +198,7 @@ class MaterialDynamicColors {
   val onErrorContainer: DynamicColor
     get() = colorSpec.onErrorContainer
 
-  // ////////////////////////////////////////////////////////////////
-  // All Colors //
-  // ////////////////////////////////////////////////////////////////
-  /** All dynamic colors in Material Design system. */
+  // Material Design 全部动态颜色
   val allDynamicColors: List<() -> DynamicColor?> by lazy {
     listOf(
       this::primaryPaletteKeyColor,

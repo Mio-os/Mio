@@ -11,12 +11,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * [RichContentCoordinator.capture] **定格通道**契约单测（快照一屏化与手动定格 D2/D7，虚拟时钟）：
- * 跳 settle 直渲 / 同键覆盖且换 payload 实例 / 失败·超时回滚旧快照（不闪源码卡）/ 定格在飞被新
- * 代次顶掉迟到作废 / 渲期计非闲（内存门判据）。引擎 = 假件（定格分支独立可控行为）；时钟推进
- * 纪律同 [RichContentCoordinatorTest]（跨过 + runCurrent 冲刷 + advanceUntilIdle）。
- */
+// RichContentCoordinator.capture 定格通道契约单测（虚拟时钟）：跳 settle 直渲 / 同键覆盖换实例 /
+// 失败·超时回滚旧快照 / 定格在飞被新代次顶掉作废 / 渲期计非闲。时钟纪律同 RichContentCoordinatorTest。
 class RichFreezeCoordinatorTest {
 
     private class FakeEngine : RichRenderEngine {
@@ -24,7 +20,7 @@ class RichFreezeCoordinatorTest {
         val documents = mutableListOf<String?>()
         var freezeBehavior: suspend (RichRenderSpec, String) -> RichSnapshotPayload = { _, d -> frozen(d) }
 
-        /** 首个调用挂起直到 gate 完成（在飞场景用）。 */
+        // 首个调用挂起直到 gate 完成（在飞场景用）。
         var gate: CompletableDeferred<Unit>? = null
 
         override suspend fun render(spec: RichRenderSpec, document: String?): RichSnapshotPayload {
@@ -42,7 +38,7 @@ class RichFreezeCoordinatorTest {
         widthPx = 1024,
     )
 
-    /** 跨过 settle 去抖窗（150ms + 1ms slack）+ 冲刷全部后续任务。 */
+    // 跨过 settle 去抖窗（150ms + 1ms slack）+ 冲刷全部后续任务。
     private fun TestScope.passSettle() {
         advanceTimeBy(151)
         runCurrent()

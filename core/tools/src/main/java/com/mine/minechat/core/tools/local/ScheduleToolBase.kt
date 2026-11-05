@@ -22,11 +22,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-/**
- * 定时唤醒工具组（T3 四件套）：`schedule_create` / `schedule_list` / `schedule_update` / `schedule_delete`。
- * 语义：到点由宿主把 [Schedule.message] 作为**显式用户消息**注入会话并拉起一轮（v1 进程内定时器；
- * app 被杀不响，下次打开补投——真闹钟 = T3b）。条目落 JSON 文件（零 DB 迁移），按会话隔离。
- */
+// 定时唤醒工具组基类（schedule_create/list/update/delete）：到点由宿主把 Schedule.message 作为显式
+// 用户消息注入会话并拉起一轮（v1 进程内定时器，被杀不响、下次打开补投）。条目落 JSON 文件，按会话隔离。
 open class ScheduleToolBase(
     protected val repo: ScheduleRepository,
     protected val selection: ChatSelection,
@@ -50,7 +47,7 @@ open class ScheduleToolBase(
         val cron: String? = null,
     )
 
-    /** 解析五档时机参数（恰好一种）：非法 = null（调用方转可读错误）。 */
+    // 解析五档时机参数（恰好一种）：非法 = null（调用方转可读错误）。
     protected fun parseTiming(args: JsonObject, now: Long): SessionTiming? {
         val afterSeconds = args["after_seconds"]?.jsonPrimitive?.contentOrNull?.toLongOrNull()
         val at = args["at"]?.jsonPrimitive?.contentOrNull?.trim()

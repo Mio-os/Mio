@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 
-/** [PathGuard] 8 例：合法解析 / 五路拒绝 / 归一化 / 相对路径反算（方案 D6 红队口径）。 */
+// PathGuard 测试：合法解析、五路拒绝、归一化与相对路径反算。
 class PathGuardTest {
 
     @TempDir
@@ -72,10 +72,10 @@ class PathGuardTest {
         try {
             java.nio.file.Files.createSymbolicLink(link.toPath(), outside.toPath())
         } catch (e: Exception) {
-            return // Windows 无符号链接权限时跳过本例（真机 Linux 语义由红队验收覆盖）
+            return // Windows 无符号链接权限时跳过本例
         }
         try {
-            // 链接文件本体在根内，但 canonical 化后指向根外 ⇒ 必须拒
+            // 链接本体在根内但 canonical 后指向根外，必须拒
             assertNull(PathGuard.resolve(root, "link.txt"))
         } finally {
             link.delete()

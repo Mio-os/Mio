@@ -1,13 +1,7 @@
 package com.mine.minechat.core.memory.store
 
-/**
- * 记忆文件 frontmatter 纯函数（content = frontmatter + 正文全文，markdown 是模型读写真身）。
- *
- * 只支持最小子集：`key: value` 单行键值 + `aliases: [a, b]` 列表——值用**首个冒号**切分，
- * 含冒号的描述不炸；围栏残缺（无闭合 ---）时整段原文都算正文（宽容解析，不丢用户数据）。
- * 界面消费的解析字段（description/aliases）由 Mappers 填进域模型；文件名 name 住数据列
- * （frontmatter 里仍写一份供模型直读全文时自识别，解析层不消费）。
- */
+// 记忆文件 frontmatter 纯函数（content = frontmatter + 正文全文）。
+// 最小子集：key: value 单行键值 + aliases 列表；围栏残缺时整段原文算正文（宽容解析不丢数据）。
 internal object MemoryFrontmatter {
 
     private const val FENCE = "---"
@@ -15,7 +9,7 @@ internal object MemoryFrontmatter {
     internal const val KEY_ALIASES = "aliases"
     internal const val KEY_NAME = "name"
 
-    /** 全部键值（有序）+ 正文；无合法 frontmatter 时 values 空、body = 原文。 */
+    // 全部键值（有序）+ 正文；无合法 frontmatter 时 values 空、body = 原文。
     fun parse(content: String): Parsed {
         val lines = content.split('\n')
         if (lines.isEmpty() || lines[0].trim() != FENCE) return Parsed(emptyMap(), content)
@@ -43,10 +37,7 @@ internal object MemoryFrontmatter {
         return Parsed(values, body)
     }
 
-    /**
-     * 由字段拼装全文：name（文件名即标题）恒写；description/aliases 留空不写；
-     * [extra] 携带需保真的其他键（编辑页往返不吞未知字段）。
-     */
+    // 由字段拼装全文：name 恒写，description/aliases 留空不写；extra 携带需保真的其他键。
     fun compose(
         name: String,
         description: String,
@@ -64,7 +55,7 @@ internal object MemoryFrontmatter {
         append(body)
     }
 
-    /** `aliases: [a, b]` 值 → 列表（空/残缺 → 空表）。 */
+    // `aliases: [a, b]` 值 → 列表（空/残缺 → 空表）。
     fun parseAliases(value: String): List<String> {
         val inner = value.trim().removePrefix("[").removeSuffix("]").trim()
         if (inner.isEmpty()) return emptyList()

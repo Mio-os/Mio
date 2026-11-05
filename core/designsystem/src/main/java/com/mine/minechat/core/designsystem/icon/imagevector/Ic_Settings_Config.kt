@@ -8,12 +8,8 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.graphics.vector.group
 import com.mine.minechat.core.designsystem.theme.Dimens
 
-// 全局配置（细描填色图标）：源 design/SVG/config.svg。
-// 源图 viewBox「0 0 58 58」，实测内容包围盒 (3.640,2.179)-(53.474,52.115)：中心 (28.557,27.147)、49.835×49.936，
-// 中心偏 (0.557,-0.853)、最长边 49.936 ≠ 24 栅格 ⇒ 按 ui-rules §3.6 铁律 6 归一化：
-// pivot = 内容中心、统一缩放 0.360458（= 18/49.936，等比保字形不走形）、平移 (-16.556976,-15.146794) 把中心归到 (12,12)。
-// 归一后内容 (3.018,3.000)-(20.982,21.000) ⇒ 中心 (12,12)、最长边 18，与同区其它图标同基准。
-// 两条子路径 + 源图 fill-rule=evenodd 原样保留（改非零环绕会把内圈填实）。
+// 全局配置（细描填色图标）：源 design/SVG/config.svg，归一化到 24 栅格（中心 12,12 / 最长边 18）；
+// fill-rule=evenodd 原样保留
 internal val Ic_Settings_Config: ImageVector by lazy {
     ImageVector.Builder(
         name = "Ic_Settings_Config",

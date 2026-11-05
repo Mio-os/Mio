@@ -4,17 +4,14 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 
-/**
- * 自定义主题「冻结产物」的扁平化格式：ColorScheme ↔ 48 槽 ARGB Long 列表。
- * 创建/编辑保存时一次性生成明暗两套色板并扁平化持久化（DataStore JSON），
- * 渲染端反扁平化直读，不再重算。槽位顺序由 [toArgbList] / [colorSchemeFromArgbList] 互为逆运算保证。
- */
+// 自定义主题「冻结产物」的扁平化格式：ColorScheme ↔ 48 槽 ARGB Long 列表，
+// 保存时一次性生成持久化，渲染端反扁平化直读
 const val ColorSchemeArgbSize = 48
 
-/** Color 存成无符号 32 位正 Long（JSON 里可读，避开 Int 符号位）。 */
+// Color 存成无符号 32 位正 Long（JSON 里可读，避开 Int 符号位）
 private fun Color.toArgbLong(): Long = toArgb().toLong() and 0xFFFFFFFFL
 
-/** ColorScheme → 48 槽 ARGB Long 列表（顺序与 [colorSchemeFromArgbList] 严格一致）。 */
+// ColorScheme → 48 槽 ARGB Long 列表
 fun ColorScheme.toArgbList(): List<Long> = listOf(
     primary, onPrimary, primaryContainer, onPrimaryContainer, inversePrimary,
     secondary, onSecondary, secondaryContainer, onSecondaryContainer,
@@ -30,7 +27,7 @@ fun ColorScheme.toArgbList(): List<Long> = listOf(
     tertiaryFixed, tertiaryFixedDim, onTertiaryFixed, onTertiaryFixedVariant,
 ).map { it.toArgbLong() }
 
-/** 48 槽 ARGB Long 列表 → ColorScheme（[toArgbList] 的逆运算；数量不符视为损坏产物，直接抛错）。 */
+// 48 槽 ARGB Long 列表 → ColorScheme（逆运算；数量不符视为损坏产物，直接抛错）
 fun colorSchemeFromArgbList(argbList: List<Long>): ColorScheme {
     require(argbList.size == ColorSchemeArgbSize) {
         "ColorScheme argb list must have $ColorSchemeArgbSize slots, got ${argbList.size}"

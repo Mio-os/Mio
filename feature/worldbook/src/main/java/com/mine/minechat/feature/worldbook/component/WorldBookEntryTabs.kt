@@ -18,12 +18,9 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.worldbook.R
 import com.mine.minechat.feature.worldbook.WorldBookEntryUiState
 
-/**
- * 条目编辑页「内容 / 关键字」两页签（激活页签见 WorldBookEntryActivationTab）。
- * 高度由调用方 weight(1f) 约束，内部各自滚动。
- */
+// 条目编辑页「内容 / 关键字」两页签；高度由调用方 weight(1f) 约束，内部各自滚动。
 
-/** 内容页签：标题 + 注入内容（多行）。 */
+// 内容页签：标题 + 注入内容（多行）。
 @Composable
 internal fun EntryContentTab(
     uiState: WorldBookEntryUiState,
@@ -52,7 +49,7 @@ internal fun EntryContentTab(
     }
 }
 
-/** 关键字页签：主/副关键字（每行一个）+ 匹配选项（大小写敏感/完整单词）+ 选择性激活；关键字逻辑仅在选择性激活时出现。 */
+// 关键字页签：主/副关键字 + 匹配选项 + 选择性激活；关键字逻辑仅选择性激活时出现。
 @Composable
 internal fun EntryKeysTab(
     uiState: WorldBookEntryUiState,
@@ -85,7 +82,7 @@ internal fun EntryKeysTab(
             minLines = 3,
             placeholder = stringResource(R.string.worldbook_entry_keys_placeholder),
         )
-        // 匹配选项（ST matchKeys 条目级；斜杠 /re/flags 格式 key 自带旗标、覆盖此二项）
+        // 匹配选项（条目级；斜杠 /re/flags 格式 key 自带旗标、覆盖此二项）
         EditorToggleField(
             label = stringResource(R.string.worldbook_entry_case_sensitive),
             checked = uiState.caseSensitive,
@@ -112,7 +109,7 @@ internal fun EntryKeysTab(
     }
 }
 
-/** 副关键词逻辑选项（对齐 worldinfo.py LOGIC）：0=AND_ANY 1=NOT_ALL 2=NOT_ANY 3=AND_ALL。 */
+// 副关键词逻辑选项：0=AND_ANY 1=NOT_ALL 2=NOT_ANY 3=AND_ALL。
 @Composable
 private fun logicOptions(): List<Pair<String, String>> = listOf(
     "0" to stringResource(R.string.worldbook_entry_logic_and_any),

@@ -7,10 +7,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 
-/**
- * [RootfsPatcher] 5 例：五修齐落 / 幂等逐字节 / 已有真 DNS 不覆盖 / 回环 DNS 重写 / 无 etc 静默。
- * groupIds 走注入（JVM 无 /proc），宿主权限位断言从简（Windows setRWX 语义不完整）。
- */
+// RootfsPatcher 测试：五修齐落、幂等逐字节、DNS 不覆盖/重写、无 etc 静默（groupIds 注入）。
 class RootfsPatcherTest {
 
     @TempDir

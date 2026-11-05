@@ -2,13 +2,13 @@ package com.mine.minechat.feature.datadetails
 
 import com.mine.minechat.core.model.StorageStats
 
-/** 数据详情主页状态：进入页面时一次性计算，计算完保持静态（下次进入重算）。 */
+// 数据详情主页状态：进入页面一次性计算，之后保持静态
 data class DataDetailsUiState(
     val loading: Boolean = true,
     val stats: StorageStats = StorageStats(),
 )
 
-/** 字节 → 人类可读（B / KB / MB / GB，最多保留一位小数、整数不带小数点）。 */
+// 字节 → 人类可读（B / KB / MB / GB，最多一位小数）
 internal fun formatBytes(bytes: Long): String {
     if (bytes < 1024) return "$bytes B"
     val kb = bytes / 1024.0

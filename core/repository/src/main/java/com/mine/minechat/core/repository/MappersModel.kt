@@ -8,14 +8,8 @@ import com.mine.minechat.core.model.Modality
 import com.mine.minechat.core.model.ThinkingConfig
 import kotlinx.serialization.json.Json
 
-/*
- * Model ↔ ModelEntity 映射。
- * 约定同 `Mappers.kt` 头注：枚举字段存 `.name` 字符串（零 TypeConverter），解析失败回退默认值；
- * 排序/时间戳属存储侧，不由映射负责。
- *
- * `thinking_config` 存 `ThinkingConfig` 整包 JSON：`encodeDefaults = true` 保证模板/档位表/选中档
- * 三项都落盘（这是模型资源属性，不是可选稀疏快照）；坏 JSON = null = 跟随协议默认。
- */
+// Model ↔ ModelEntity 映射：枚举存 .name 字符串（解析失败回退默认），时间戳/排序属存储侧
+// thinking_config 存整包 JSON（encodeDefaults 保证模板/档位表/选中档都落盘）；坏 JSON = null = 跟随协议默认
 private val thinkingJson = Json {
     encodeDefaults = true
     ignoreUnknownKeys = true
@@ -38,7 +32,7 @@ internal fun ModelInfo.toEntity() = ModelEntity(
 
 internal fun ModelEntity.toDomain(providerName: String) = ModelInfo(
     id = id,
-    wireId = wireId.ifBlank { id },   // 防御：v17 迁移已回填，理论上不空；空则退回主键（存量行主键=旧 wire 名）
+    wireId = wireId.ifBlank { id },   // 空则退回主键（存量行主键 = 旧 wire 名）
     name = displayName,
     providerId = providerId,
     providerName = providerName,

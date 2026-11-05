@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** P5：goal 存储 / 恢复 / 遗忘。 */
+// goal 存储 / 恢复 / 遗忘。
 class KernelGoalTest {
 
     @Test

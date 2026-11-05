@@ -14,9 +14,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 定时唤醒工具组契约（T3）：创建回显 id/时间 / 时机互斥 / 列表与删除 / 修改重算 / 非法输入可读错误。
- */
+// 定时唤醒工具组契约：创建回显 id/时间 / 时机互斥 / 列表与删除 / 修改重算 / 非法输入可读错误。
 class ScheduleToolsTest {
 
     private class FakeScheduleRepo : ScheduleRepository {

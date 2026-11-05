@@ -19,12 +19,7 @@ import kotlin.math.roundToInt
 // 采样参数滚轮：步长 0.05；档位数 = 区间长度 / 步长（tick 数由调用方传入：温度 40 / Top-p 20）
 private const val ParamStepTicksThreshold = 5 // tick * 5 / 100f = 每档 0.05
 
-/**
- * 「模型设置」分区：
- * 聊天模型（左上标题 + 下方描述 + 宽胶囊；点击复用聊天页 ModelSelectSheet）
- * + 压缩模型（上下文压缩用哪个模型，见 `design/功能/上下文压缩/方案.md` §3.3）。
- * [modelName] / [compressModelName] 由调用方解析（null → 胶囊显示占位）。
- */
+// 「模型设置」分区：聊天模型 + 压缩模型两行；名字由调用方解析（null → 胶囊占位）。
 @Composable
 internal fun ModelSettingSection(
     modelName: String?,
@@ -32,7 +27,7 @@ internal fun ModelSettingSection(
     onModelClick: () -> Unit,
     onCompressModelClick: () -> Unit,
 ) {
-    // 胶囊上提公共件 ModelCapsule（两次法则：全局配置「模型选择」同款照写），行为逐字不变
+    // 胶囊走公共件 ModelCapsule
     val noneSelected = stringResource(R.string.assistant_chat_model_none)
     CardGroup(title = { Text(stringResource(R.string.assistant_model_setting_section)) }) {
         item(
@@ -66,14 +61,7 @@ internal fun ModelSettingSection(
     }
 }
 
-/**
- * 「参数设置」分区（④ B批拆包自 AssistantModelConfigScreen 主件；压缩三项
- * 拆出独立分区 [CompressSection] 后只留参数两行）：
- * 温度 / Top-p（值胶囊 + 密码锁滚轮，最上方「关闭」= 不传参）；offLabel 自取 stringResource。
- * 思考已下沉到模型页「思考字段」页签，助手页不再提供编辑入口。
- * 「流式输出」整项已拔除——它从没接到请求或渲染上（三协议请求体恒写死 stream:true，
- * 也没有非流式解析路径），是死开关（见 ChangeLogs 同日条）。
- */
+// 「参数设置」分区：温度 / Top-p 两行（值胶囊 + 滚轮，最上方「关闭」= 不传参）。
 @Composable
 internal fun ParamSettingSection(
     temperature: Float?,
@@ -98,11 +86,7 @@ internal fun ParamSettingSection(
     }
 }
 
-/**
- * 采样参数滚轮宿主：
- * 档位表按 [tickCount] 现造（第 0 档 =「关闭」，与拆前 remember 派生值逐项相同）；
- * [show] 需由调用方并入 `a != null` 守卫（拆前同款：助手未就绪不弹层）。
- */
+// 采样参数滚轮宿主：档位表按 tickCount 现造（第 0 档 =「关闭」）。
 @Composable
 internal fun ParamWheelSheet(
     show: Boolean,
@@ -127,20 +111,18 @@ internal fun ParamWheelSheet(
     }
 }
 
-/** 采样参数「值胶囊」：公共件 [ValuePill]（32dp 高 / 12dp 内衬，与偏好外观页、全局配置页同件同尺寸）。 */
-
-/** 采样值 → 滚轮档位文字（两位小数，如 0.05 / 1.25）。 */
+// 采样值 → 滚轮档位文字（两位小数）。
 private fun paramLabel(tick: Int): String =
     String.format(Locale.US, "%.2f", tick * ParamStepTicksThreshold / 100f)
 
-/** 采样值 → 滚轮当前索引（null = 关闭 → 0；否则 tick 值 +1，因第 0 档是「关闭」）。 */
+// 采样值 → 滚轮当前索引（null = 关闭 → 0，第 0 档是「关闭」）。
 private fun Float?.toTickIndex(): Int =
     this?.let { (it * 20).roundToInt() + 1 } ?: 0
 
-/** 滚轮索引 → 采样值（0 = 关闭 → null；否则第 (index-1) 档的 0.05 步进值）。 */
+// 滚轮索引 → 采样值（0 = 关闭 → null）。
 private fun Int.tickValueOrNull(): Float? =
     if (this == 0) null else (this - 1) * ParamStepTicksThreshold / 100f
 
-/** 采样值 → 值胶囊显示文字（null = 「关闭」；否则两位小数）。 */
+// 采样值 → 值胶囊显示文字（null = 「关闭」；否则两位小数）。
 private fun paramDisplay(value: Float?, offLabel: String): String =
     value?.let { String.format(Locale.US, "%.2f", it) } ?: offLabel

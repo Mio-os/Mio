@@ -2,10 +2,10 @@ package com.mine.minechat.core.model
 
 import kotlinx.serialization.Serializable
 
-/** 备份容器格式版本；1 = 已作废的行级 JSON 设计，编号不复用。 */
+// 备份容器格式版本；1 = 已作废的行级 JSON 设计，编号不复用
 const val DATA_BACKUP_FORMAT_VERSION = 2
 
-/** 单个 Room 库在备份里的身份信息；恢复前逐库比对，绝不靠「碰巧能打开」。 */
+// 单个 Room 库在备份里的身份信息；恢复前逐库比对
 @Serializable
 data class BackupDatabaseInfo(
     val name: String,
@@ -15,7 +15,7 @@ data class BackupDatabaseInfo(
     val sha256: String,
 )
 
-/** 备份段（db / datastore / shared_prefs / files/<dir>）的清单与哈希。 */
+// 备份段（db / datastore / shared_prefs / files/<dir>）的清单与哈希
 @Serializable
 data class BackupSection(
     val name: String,
@@ -24,7 +24,7 @@ data class BackupSection(
     val sha256: String,
 )
 
-/** 备份自述；第一个 zip entry，导入侧先读它再决定是否动现有数据。 */
+// 备份自述；第一个 zip entry，导入侧先读它再决定是否动现有数据
 @Serializable
 data class DataBackupManifest(
     val formatVersion: Int = DATA_BACKUP_FORMAT_VERSION,
@@ -39,7 +39,7 @@ data class DataBackupManifest(
     val refs: Map<String, Int> = emptyMap(),
 )
 
-/** 导出前体积预估。 */
+// 导出前体积预估
 data class DataBackupEstimate(
     val totalBytes: Long,
     val sections: List<BackupSectionEstimate>,
@@ -51,20 +51,20 @@ data class BackupSectionEstimate(
     val fileCount: Int,
 )
 
-/** 只读公开头的结果：用于在不知道口令时判断是否需要口令弹窗。 */
+// 只读公开头的结果：用于在不知道口令时判断是否需要口令弹窗
 data class DataBackupPeek(
     val encrypted: Boolean,
     val formatVersion: Int,
 )
 
-/** 只读备份头 + manifest 的结果；[encrypted] 来自公开头，[manifest] 已认证。 */
+// 只读备份头 + manifest 的结果；manifest 已认证
 data class DataBackupInspection(
     val manifest: DataBackupManifest,
     val encrypted: Boolean,
     val formatVersion: Int,
 )
 
-/** 导出/导入过程中的可观察阶段。 */
+// 导出/导入过程中的可观察阶段
 sealed interface DataBackupProgress {
     data object Preparing : DataBackupProgress
     data object Freezing : DataBackupProgress
@@ -85,16 +85,16 @@ sealed interface DataBackupProgress {
     ) : DataBackupProgress
 }
 
-/** 导出/导入结果；导入成功一律要求重启，不做运行中热替换。 */
+// 导出/导入结果；导入成功一律要求重启，不做运行中热替换
 sealed interface DataBackupResult {
     data class Exported(val bytes: Long) : DataBackupResult
 
-    /** 数据文件已动过（成功或回滚），进程必须重启；[message] 非空表示需要向用户解释的异常结果。 */
+    // 数据文件已动过（成功或回滚），进程必须重启；message 非空表示需向用户解释的异常结果
     data class NeedsRestart(val message: String? = null) : DataBackupResult
     data class Failed(val message: String) : DataBackupResult
 }
 
-/** 启动对账写下的最近一次结果，页面打开时展示一次。 */
+// 启动对账写下的最近一次结果，页面打开时展示一次
 @Serializable
 data class RestoreReport(
     val status: String,
@@ -102,7 +102,7 @@ data class RestoreReport(
     val timestamp: Long,
 )
 
-/** 恢复状态机的持久化阶段。 */
+// 恢复状态机的持久化阶段
 enum class RestorePhase {
     PREPARED,
     ROLLBACK_READY,

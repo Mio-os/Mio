@@ -13,13 +13,9 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.AssistantHeaderDisplay
 import com.mine.minechat.feature.settings.R
 
-/**
- * 偏好·聊天子页的三个分区气泡：内容渲染（Markdown/公式/图表/HTML 五门）/
- * 消息展示（头像/气泡/时间/统计/折叠思考）/ 聊天行为（滚动/触觉/导航，三项仅落盘未接线）。
- * internal：仅本模块的 PreferenceChatScreenContent 消费。
- */
+// 偏好·聊天子页的三个分区气泡：内容渲染 / 消息展示 / 聊天行为（仅本模块消费）
 
-/** 内容渲染气泡：五门开关——markdown / latex / mermaid / 正文 html / 代码块 richHtml（后两门 = 富内容渲染 A/B 类路由门）。 */
+// 内容渲染气泡：markdown / latex / mermaid / 正文 html / 代码块 richHtml 五门开关
 @Composable
 internal fun ChatRenderGroup(
     markdown: Boolean,
@@ -43,7 +39,7 @@ internal fun ChatRenderGroup(
     }
 }
 
-/** 消息展示气泡：两枚头像项相邻打头（助手头像为「助手/模型」二选一胶囊）+ 气泡 + 日期时间 + Token 统计 + 折叠思考。 */
+// 消息展示气泡：头像（助手头像二选一胶囊）+ 气泡 + 日期时间 + Token 统计 + 折叠思考
 @Composable
 internal fun ChatDisplayGroup(
     userAvatar: Boolean,
@@ -74,7 +70,7 @@ internal fun ChatDisplayGroup(
     }
 }
 
-/** 聊天行为气泡：自动滚动 / 触觉反馈 / 消息导航按钮（三项均仅落盘、未接入交互逻辑，接线前拨动无效果）。 */
+// 聊天行为气泡：自动滚动 / 触觉反馈 / 消息导航按钮（三项仅落盘、未接线）
 @Composable
 internal fun ChatBehaviorGroup(
     autoScroll: Boolean,

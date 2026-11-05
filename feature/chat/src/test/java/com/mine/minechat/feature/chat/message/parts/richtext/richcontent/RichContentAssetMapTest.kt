@@ -7,10 +7,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 本地资产映射（[RichContentAssetMap]）单测：
- * CDN URL → APK 内资产的前缀映射、域隔离（卡片域 ≠ 壳域）、Tailwind 就绪判据的触发条件。
- */
+// 本地资产映射 RichContentAssetMap 单测：CDN URL → APK 内资产映射、卡片/壳域隔离、Tailwind 就绪判据。
 class RichContentAssetMapTest {
 
     @Test
@@ -100,8 +97,7 @@ class RichContentAssetMapTest {
 
     @Test
     fun `字体资产不许退回 text-plain——woff2 必须报 font-woff2`() {
-        // 真机 bug：WebViewAssetLoader 的扩展名表没有 woff2 ⇒ 兜底 text/plain
-        // ⇒ Chromium 拒收 @font-face ⇒ Font Awesome 图标全变叉框。此测钉死我们自己的判定。
+        // woff2 若误报 text/plain，Chromium 会拒收 @font-face，图标全部变叉框；此测钉死 MIME 判定。
         assertEquals("font/woff2", RichContentAssetMap.mimeOfAsset("fonts/fontawesome-webfont.woff2"))
         assertEquals("font/woff", RichContentAssetMap.mimeOfAsset("x.woff"))
         assertEquals("font/ttf", RichContentAssetMap.mimeOfAsset("x.ttf"))
@@ -115,7 +111,7 @@ class RichContentAssetMapTest {
         assertEquals("text/css", RichContentAssetMap.mimeOfAsset("css/font-awesome-4.7.0.min.css"))
         assertEquals("application/javascript", RichContentAssetMap.mimeOfAsset("tailwind-3.4.16.js"))
         assertEquals("application/javascript", RichContentAssetMap.mimeOfAsset("js-yaml-4.1.0.min.js"))
-        // 未知扩展名必须**明确**为八位组流（可嗅探/可诊断），不能是 text/plain（本 bug 的形态）
+        // 未知扩展名须明确报八位组流（可嗅探/可诊断），不能是 text/plain。
         val unknown = RichContentAssetMap.mimeOfAsset("weird.bin")
         assertEquals("application/octet-stream", unknown)
         assertNotEquals("text/plain", unknown)

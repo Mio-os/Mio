@@ -8,15 +8,7 @@ import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.model.ChatHeaderStyle
 import com.mine.minechat.feature.settings.R
 
-/**
- * 布局子页·「主页面」分区气泡：
- * 顶栏布局（简洁 / 普通，滑动胶囊）+ 一行说明。
- * 后续主页面相关形态项（输入栏、侧边栏…）也进本气泡，仍由本文件持。
- *
- * 说明行钉死单行（用户报障：原文案「简洁 = 悬浮圆按钮 / 普通 = 标题顶栏」22 字
- * 在尾部 88dp 胶囊挤压下折成两行）——文案压缩为「简洁=全屏 / 普通=顶栏」，
- * 并显式 `maxLines = 1` 兜住大字号 / 窄屏，避免再折行。
- */
+// 布局子页·「主页面」分区气泡：顶栏布局滑动胶囊 + 一行说明（说明钉死单行）
 @Composable
 internal fun LayoutHomePageGroup(
     chatHeaderStyle: ChatHeaderStyle,

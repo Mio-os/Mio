@@ -50,11 +50,7 @@ fun DataDetailsScreen(
     )
 }
 
-/**
- * ④ A批拆包：主件只留 SettingsPage 骨架 + loading 闸；加载指示拆
- * [DataLoadingIndicator]、圆环图段拆 [DataDonutSection]、四行统计组拆 [DataStatsGroup]
- * （CardGroupScope 在子件自己的 CardGroup 里自持，assistant 站同款手法）。
- */
+// 主件：SettingsPage 骨架 + loading 闸，内容拆给各子件
 @Composable
 private fun DataDetailsScreenContent(
     uiState: DataDetailsUiState,
@@ -72,7 +68,7 @@ private fun DataDetailsScreenContent(
     }
 }
 
-/** 加载态：垂直留白居中的转圈。 */
+// 加载态：垂直留白居中的转圈
 @Composable
 private fun DataLoadingIndicator() {
     Box(
@@ -85,7 +81,7 @@ private fun DataLoadingIndicator() {
     }
 }
 
-/** 圆环图：总占用挪进环心（标题=总大小，副标=「总占用」），图下不再放文字。 */
+// 圆环图：总占用挪进环心，图下不放文字
 @Composable
 private fun DataDonutSection(stats: StorageStats) {
     Column(
@@ -105,7 +101,7 @@ private fun DataDonutSection(stats: StorageStats) {
     }
 }
 
-/** 四行统计组：文本 / 图片 / 文档三分类（固定语义色图标 + 计数副题 + 体积尾注）+ 助手用量入口行。 */
+// 四行统计组：文本/图片/文档三分类 + 助手用量入口行
 @Composable
 private fun DataStatsGroup(stats: StorageStats, onAssistantUsageClick: () -> Unit) {
     CardGroup {

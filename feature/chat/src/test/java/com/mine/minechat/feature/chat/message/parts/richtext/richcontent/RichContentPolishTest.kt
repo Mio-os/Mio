@@ -11,11 +11,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 
-/**
- * T13 打磨件单测：③ 宽度桶（D8 机理两分：同桶缩放零重渲/跨桶重渲/上取整只缩不放）+
- * 协调器 [RichContentCoordinator.isIdle]（内存阶梯的释放判据）+ 快照仓 [RichContentSnapshotStore.clear]
- * （TRIM_MEMORY_COMPLETE 的可重建清空）。
- */
+// 打磨件单测：宽度桶（同桶缩放零重渲/跨桶重渲/上取整只缩不放）+ 协调器 isIdle（释放判据）+ 快照仓 clear（可重建清空）。
 class RichContentPolishTest {
 
     // ---- 宽度桶 ----
@@ -31,7 +27,7 @@ class RichContentPolishTest {
 
     @Test
     fun `同桶换宽等桶跨桶重渲`() {
-        // 1080 与 1040 同桶（1024? no——128 桶：1080→1152、1040→1152 ✓ 同桶）
+        // 1080 与 1040 同入 1152 桶
         assertEquals(renderWidthBucket(1080), renderWidthBucket(1040)) // 同桶 ⇒ revision 不变 ⇒ 命中缩放
         // 转屏宽 1920 → 1920 桶 ≠ 1080 的 1152 桶 ⇒ 跨桶重渲
         assertFalse(renderWidthBucket(1920) == renderWidthBucket(1080))
@@ -64,7 +60,7 @@ class RichContentPolishTest {
         assertTrue(coordinator.isIdle())
     }
 
-    /** 虚拟时钟冲刷（府上纪律：当前时刻恰好到期的任务 advanceUntilIdle 捞不起来 ⇒ 先 runCurrent）。 */
+    // 虚拟时钟冲刷：当前时刻恰好到期的任务 advanceUntilIdle 捞不起来，故先 runCurrent。
     private fun kotlinx.coroutines.test.TestScope.flush() {
         runCurrent()
         advanceUntilIdle()

@@ -15,17 +15,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * `extraBody` **保留键封口**回归。
- *
- * 事故形态：三个 format 都是先写死 `model` / `stream` / `stream_options` / `messages`、**最后**才
- * `deepMerge(extraBody)`，而 `extraBody` 来自用户自由书写的思考模板 ⇒ 模板里写一句 `"stream": false`
- * 就能把请求改成非流式，解析侧却仍按 SSE 读 ⇒ 整条流静默挂住到看门狗判死（首字节 120s / 进流 60s），
- * 用户看到的是「请求超时」。
- *
- * 断言读的是**发出去的字节**（`buildRequest().body`），不是中间片段——封口若只在片段层做、
- * 忘接 format，本测试必炸。
- */
+// extraBody 保留键封口回归：模板不得改写请求骨架（stream/model/messages），业务参数照常合并；断言读发出去的字节
 class ExtraBodyReservedKeyTest {
 
     private val provider = Provider(id = "p1", name = "测试", type = ProviderType.OpenAI, apiKey = "k")
@@ -52,7 +42,7 @@ class ExtraBodyReservedKeyTest {
         return streamJson.parseToJsonElement(raw).jsonObject
     }
 
-    /** 用户模板能写出的最坏片段：改流式、改模型、清空历史。 */
+    // 用户模板能写出的最坏片段：改流式、改模型、清空历史
     private fun hostileFragment() = JsonObject(
         mapOf(
             "stream" to JsonPrimitive(false),

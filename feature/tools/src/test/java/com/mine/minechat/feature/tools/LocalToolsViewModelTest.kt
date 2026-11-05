@@ -10,11 +10,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * [LocalToolsViewModel] 契约单测（纯 JVM，工具目录全 fake）：
- * 只认 LOCAL 源工具、按 group 聚合成「工具集」（一组一行）、同组工具齐集、空目录空列表。
- * VM 无 viewModelScope（构造即算完，纯同步），免 Main 调度器脚手架。
- */
+// LocalToolsViewModel 契约单测（纯 JVM，工具目录全 fake）：
+// 只认 LOCAL 源工具、按 group 聚合成「工具集」、空目录空列表。
 class LocalToolsViewModelTest {
 
     private class FakeCatalog(private val tools: List<Tool>) : ToolCatalog {

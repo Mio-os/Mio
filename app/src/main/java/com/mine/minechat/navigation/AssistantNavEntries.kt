@@ -41,11 +41,7 @@ import com.mine.minechat.feature.worldbook.navigation.WorldBookDetailRoute
 import kotlinx.coroutines.launch
 import org.koin.core.context.GlobalContext
 
-/**
- * 助手 feature 导航装配：列表 → 详情 → 模型配置（→ 思考）/ 助手设置 / 系统提示词 /
- * 提示工程（角色卡 V2 四子页 + 备选问候语）/ 工具（本地工具 页签合一页，深链 initialTab）。
- * 从 AppNavHost 拆出（300 行硬上限）；红线不变：只有 app 壳认识 feature Screen。
- */
+// 助手 feature 导航装配：列表 → 详情 → 模型配置/设置/系统提示词/提示工程/工具/记忆等子页；只有 app 壳认识 feature Screen
 internal fun EntryProviderScope<NavKey>.assistantEntries(backStack: NavBackStack<NavKey>) {
     entry<AssistantRoute> {
         SharedTransitionBridge {
@@ -58,8 +54,7 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(backStack: NavBackStack
     }
     entry<AssistantDetailRoute> { key ->
         SharedTransitionBridge {
-            // 助手级世界书 = 单内置书（对齐 ST 一卡一书）：点击处 ensure（无则自动建）
-            // 后直达书详情，不经列表页；正则仍复用全局 entry（ownerAssistantId 非 null = 私有）
+            // 助手级世界书 = 单内置书：点击处 ensure（无则自动建）后直达书详情，不经列表页
             val scope = rememberCoroutineScope()
             val worldBookRepo = GlobalContext.get().get<WorldBookRepository>()
             AssistantDetailScreen(
@@ -97,17 +92,12 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(backStack: NavBackStack
             },
         )
     }
-    // 会话记忆页：入口已并入配置弹窗「记忆」详情页，整页路由 SessionMemoryRoute 退役
-
     entry<AssistantLocalToolsRoute> { key ->
         AssistantLocalToolsScreen(
             assistantId = key.assistantId,
             onBack = { backStack.removeLastOrNull() },
         )
     }
-    // 会话版工具两页：入口已并入配置弹窗「工具」详情页（页内两页签），
-    // 整页路由 `SessionLocalToolsRoute` / `SessionMcpToolsRoute` 退役——内容件改由 app 注入 slot，
-    // 见 AppNavHost 的 `sessionToolsContent`。
     entry<AssistantModelConfigRoute> { key ->
         AssistantModelConfigScreen(
             assistantId = key.assistantId,
@@ -170,14 +160,8 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(backStack: NavBackStack
     }
 }
 
-/**
- * 共享元素作用域桥：把当前 Nav 页面的 AnimatedVisibilityScope（nav3 的
- * [LocalNavAnimatedContentScope]）注入 designsystem 的 [LocalNavAnimatedVisibilityScope]，
- * 页面里的 sharedElementTransition / sharedBoundsTransition 才能与全局 scope 配对飞行。
- * 只包用了共享元素的 entry（助手列表 / 详情 / 设定三页 + 主页 / 用户资料页，后两页在 AppNavHost
- * 装配；主页桥自聊天页迁入——设置页签用户头 ↔ 资料页飞行，聊天页 UserBar 已迁出），
- * 其余 entry 不付桥接成本。
- */
+// 共享元素作用域桥：把 nav3 的 LocalNavAnimatedContentScope 注入 designsystem，
+// 页面共享元素转场才能与全局 scope 配对飞行；只包用到共享元素的 entry
 @Composable
 internal fun SharedTransitionBridge(content: @Composable () -> Unit) {
     CompositionLocalProvider(

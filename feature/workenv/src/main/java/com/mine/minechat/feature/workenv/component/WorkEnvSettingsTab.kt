@@ -33,15 +33,8 @@ import java.util.Locale
 private val dataIconSize = 20.dp
 private val createdAtFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
 
-/**
- * 设置页签（页签内自持滚动，宿主给 weight(1f)）：**名称（自顶部共享 Header
- * 迁入第一位——本页签 = 元数据总管，预设批二 / 知识库配置页签同款语义）** +
- * 基本信息 / 能力档案 / 数据三组气泡。
- * 能力档案 = Probe 真探测结果的只读展示：搜索引擎 ripgrep（内置）或 Kotlin（回退）；
- * busybox / jq / Shell（proot）/ Linux 镜像四行 M2 起为活状态（镜像行 = probe.get() 现取摘要，
- * 不进缓存 ⇒ 装卸后重进页即翻新 = **默认容器**状态）。rootfs 绑定 2026-10-29 起迁「配置」页签
- * （WorkEnvConfigTab：状态 + 路径胶囊），本组不再承载。
- */
+// 设置页签（页签内自持滚动）：名称 + 基本信息 / 能力档案 / 数据三组气泡。
+// 能力档案 = Probe 真探测结果的只读展示。
 @Composable
 internal fun WorkEnvSettingsTab(
     uiState: WorkEnvDetailUiState,
@@ -72,7 +65,7 @@ internal fun WorkEnvSettingsTab(
     }
 }
 
-/** 基本信息：ID / 创建时间 / 文件数 / 占用。 */
+// 基本信息：ID / 创建时间 / 文件数 / 占用。
 @Composable
 private fun WorkEnvInfoGroup(uiState: WorkEnvDetailUiState) {
     CardGroup(title = { Text(stringResource(R.string.workenv_settings_info)) }) {
@@ -95,7 +88,7 @@ private fun WorkEnvInfoGroup(uiState: WorkEnvDetailUiState) {
     }
 }
 
-/** 能力档案：搜索引擎 + ABI + M2 灰显三项 + Probe 人读摘要（可空）。绑定已迁「配置」页签。 */
+// 能力档案：搜索引擎 / ABI / 组件在场状态 + Probe 摘要（只读展示）。
 @Composable
 private fun WorkEnvCapabilityGroup(uiState: WorkEnvDetailUiState) {
     val capability = uiState.capability
@@ -153,7 +146,7 @@ private fun WorkEnvCapabilityGroup(uiState: WorkEnvDetailUiState) {
     }
 }
 
-/** 在场/缺席活状态文本（busybox / jq 两行共用；capability 未加载 = "-"）。 */
+// 在场/缺席活状态文本（capability 未加载 = "-"）。
 @Composable
 private fun WorkEnvPresenceText(present: Boolean?) {
     if (present == null) {
@@ -172,7 +165,7 @@ private fun WorkEnvPresenceText(present: Boolean?) {
     }
 }
 
-/** 数据：导出整包 zip（两段式 SAF）+ 删除工作环境（error 色，确认后详情页回退）。 */
+// 数据：导出整包 zip + 删除工作环境（error 色，确认后回退）。
 @Composable
 private fun WorkEnvDataGroup(
     onExportClick: () -> Unit,

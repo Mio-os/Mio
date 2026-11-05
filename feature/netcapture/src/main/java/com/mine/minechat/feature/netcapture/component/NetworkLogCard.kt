@@ -30,12 +30,7 @@ private val CardInnerPadding = 12.dp
 private val CardLineSpacing = 4.dp
 private val CardMetaSpacing = 16.dp
 
-/**
- * 单条请求气泡：方法+时间 / URL（等宽两行）/ 状态码+耗时 / 错误行。
- * 状态码 2xx 用 primary、其余用 error；未收到响应且无错误 = 进行中。
- * ④ A批拆包：方法+时间行拆 [LogMethodTimeRow]、状态码+耗时行拆 [LogMetaRow]；
- * Card/Column 骨架与 URL、错误行留守主件（timeFormat 归一 remember 一处，下传格式器）。
- */
+// 单条请求气泡：方法+时间 / URL / 状态码+耗时 / 错误行；2xx 用 primary、其余用 error、无响应即进行中
 @Composable
 internal fun NetworkLogCard(entry: NetworkLogEntry, onClick: () -> Unit) {
     val timeFormat = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
@@ -69,7 +64,7 @@ internal fun NetworkLogCard(entry: NetworkLogEntry, onClick: () -> Unit) {
     }
 }
 
-/** 方法+时间行：方法 primary 加粗居左，时间小字灰居右。 */
+// 方法+时间行：方法 primary 加粗居左，时间小字灰居右
 @Composable
 private fun LogMethodTimeRow(entry: NetworkLogEntry, timeFormat: SimpleDateFormat) {
     Row(
@@ -90,7 +85,7 @@ private fun LogMethodTimeRow(entry: NetworkLogEntry, timeFormat: SimpleDateForma
     }
 }
 
-/** 状态码+耗时行：2xx 用 primary、其余用 error；未收到响应且无错误 = 进行中。 */
+// 状态码+耗时行（含响应体体积：接收中/收口后定稿）
 @Composable
 private fun LogMetaRow(entry: NetworkLogEntry) {
     Row(horizontalArrangement = Arrangement.spacedBy(CardMetaSpacing)) {
@@ -118,7 +113,7 @@ private fun LogMetaRow(entry: NetworkLogEntry) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        // 响应体体积（开关开时才非 0）：接收中显示「接收中」，收口后定稿——不点进详情也能看出响应多大
+        // 响应体体积（开关开时才非 0）：接收中显示「接收中」，收口后定稿
         if (entry.responseBodyBytes > 0) {
             val size = formatByteSize(entry.responseBodyBytes)
             Text(

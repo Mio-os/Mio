@@ -6,25 +6,8 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-/**
- * 代码语法高亮色板：highlight.js 的 scope → 颜色（15 槽位），明暗各一套。
- *
- * 色值取自 **Atom One 主题官方配色**，与
- * [ExtendColors] 同源同写法——本项目「主题级语义色板」的既定机制：
- * data class 持色 + 明暗两个顶层工厂函数 + [LocalCodeHighlightColors] + `MaterialTheme` 扩展读取。
- *
- * 与 [ExtendColors] 的分工：那个是 5 色相 × 10 档明度的通用语义色（聊天气泡、标签、JSON 树等
- * 只需几种 token 的场景）；代码高亮有 15 个互相要能分辨的 scope，塞进 5 个色相只能靠明度区分，
- * 既不可读也拿不到代码块应有的观感，故单列一套。
- *
- * ⚠ 唯一的偏离：[fallback] 不取 Atom One 的字面值。Atom One 的 fallback（暗 `#ABB2BF` / 浅 `#383A42`）
- * 就是该主题的正文前景色，代码块在那边铺在 Atom One 的深色底上；本项目代码块铺在
- * `surfaceContainer` 上，正文前景是主题的 `onSurface`。所以 [fallback] 由调用方传入主题前景色
- * （见 [lightCodeHighlightColors] / [darkCodeHighlightColors] 的 `bodyText` 参数），未着色文本才能与
- * 气泡正文同色。其余 14 槽逐值对拍，未作改动。
- *
- * 读取方式：`MaterialTheme.codeHighlightColors.*`（随 [LocalDarkMode] 明暗自动切换）。
- */
+// 代码语法高亮色板：highlight.js scope → 颜色（15 槽），明暗各一套，色值取 Atom One 官方配色；
+// fallback 由调用方传主题 onSurface。读取：MaterialTheme.codeHighlightColors（随 LocalDarkMode 自动切换）
 data class CodeHighlightColors(
     val keyword: Color,
     val string: Color,
@@ -43,12 +26,7 @@ data class CodeHighlightColors(
     val fallback: Color,
 )
 
-/**
- * 浅色代码高亮色板（Atom One Light），[bodyText] 取主题 `onSurface`。
- *
- * 默认值是 ClaudePreset 浅色 onSurface，作为 composition local 兜底（见 [LocalCodeHighlightColors]）；
- * 主题装配处应显式传入当前主题的 `onSurface`。
- */
+// 浅色代码高亮色板（Atom One Light）；bodyText 取主题 onSurface（默认值为 composition local 兜底）
 fun lightCodeHighlightColors(bodyText: Color = Color(0xFF262624)): CodeHighlightColors =
     CodeHighlightColors(
         keyword = Color(0xFFA626A4),
@@ -68,12 +46,7 @@ fun lightCodeHighlightColors(bodyText: Color = Color(0xFF262624)): CodeHighlight
         fallback = bodyText,
     )
 
-/**
- * 深色代码高亮色板（Atom One Dark），[bodyText] 取主题 `onSurface`。
- *
- * 默认值是 ClaudePreset 深色 onSurface，作为 composition local 兜底（见 [LocalCodeHighlightColors]）；
- * 主题装配处应显式传入当前主题的 `onSurface`。
- */
+// 深色代码高亮色板（Atom One Dark）；bodyText 取主题 onSurface（默认值为 composition local 兜底）
 fun darkCodeHighlightColors(bodyText: Color = Color(0xFFEDEAE3)): CodeHighlightColors =
     CodeHighlightColors(
         keyword = Color(0xFFC678DD),
@@ -93,10 +66,10 @@ fun darkCodeHighlightColors(bodyText: Color = Color(0xFFEDEAE3)): CodeHighlightC
         fallback = bodyText,
     )
 
-/** 代码高亮色板（代码块语法着色），读取 `MaterialTheme.codeHighlightColors` */
+// 代码高亮色板（代码块语法着色），读取 MaterialTheme.codeHighlightColors
 val LocalCodeHighlightColors = compositionLocalOf { lightCodeHighlightColors() }
 
-/** 读取代码高亮色板（代码块语法着色），随 [LocalDarkMode] 明暗自动切换 */
+// 读取代码高亮色板，随 LocalDarkMode 明暗自动切换
 val MaterialTheme.codeHighlightColors: CodeHighlightColors
     @Composable
     @ReadOnlyComposable

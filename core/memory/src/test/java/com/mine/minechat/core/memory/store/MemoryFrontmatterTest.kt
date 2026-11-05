@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** frontmatter 纯函数契约：宽容解析（围栏残缺不丢正文）+ 字段往返。 */
+// frontmatter 纯函数契约：宽容解析（围栏残缺不丢正文）+ 字段往返。
 class MemoryFrontmatterTest {
 
     @Test

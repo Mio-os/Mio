@@ -4,56 +4,28 @@ import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
 
-/**
- * 在飞生成的**表现层**注册项（进程级宿主持有；见 [ChatGenerationHost]）。
- *
- * #64 P6（2026-11-03）起本类只剩表现层职责：内容累积（[parts]，事件投喂 + #10 合并窗口）
- * 与气泡身份（replyId/replacedId/swipeGroupId）。**轮相位状态（等首字/轮间等待/节点进度）
- * 已上提内核**（`core:kernel` 的 `KernelLive`，UI 经 `kernel.liveFor` 派生）——本类不再是状态真相源。
- *
- * **门卫边界（知情项）**：`ChatTimelineWriter.isGenerating` 读的是本表而非 `kernel.observe`——
- * 它守的是 **UI 发送意图**（③ 同步登记起 → 内核 submit 止，中间有最长 60s 的压缩窗，内核尚不知情），
- * 与内核的 run 真相是两段生命周期，不可互换。
- *
- * 它**不落库、不进缓存**，只活在内存里，由 [withLive] 在读取时叠加到「DB/缓存快照」之上——
- * 流式内容**只对 [sessionId] 这个会话可见**，切到别的会话时 [withLive] 拿不到本对象 ⇒ 幽灵流式气泡
- * 在类型层面不可能出现，无需任何 cancel 守卫。
- *
- * [parts] = 最近一次 onDelta 的全量累积（不是增量）；空 = 尚未收到首个内容 delta——新轮生成此时以
- * **空占位**形态叠加。
- */
+// 在飞生成的表现层注册项（进程级宿主持有）：内容累积（parts）与气泡身份（replyId/replacedId/swipeGroupId）。
+// 轮相位状态已上提内核（KernelLive），本类不是状态真相源；不落库不进缓存，由 withLive 读取时叠加。
+// 流式内容只对 sessionId 会话可见，切走拿不到本对象 ⇒ 幽灵流式气泡在类型层面不可能。
 internal data class LiveGeneration(
-    /** 本会话内唯一令牌 = 流式中气泡的消息 id（新轮 = 新消息 id；重生成 = 新版本行 id）。 */
+    // 本会话内唯一令牌 = 流式中气泡的消息 id（新轮 = 新消息 id；重生成 = 新版本行 id）。
     val replyId: String,
-    /** 归属会话（null = 尚未落库的新会话槽位：点发送瞬间新会话 id 还不存在，adoptSession 后由 attachSession 定死）。 */
+    // 归属会话（null = 尚未落库的新会话槽位，adoptSession 后由 attachSession 定死）。
     val sessionId: String? = null,
-    /** 重生成时被**原位替换**的原消息 id（左右分支重生成用）；null = 新轮，气泡追加在末尾。 */
+    // 重生成时被原位替换的原消息 id；null = 新轮，气泡追加在末尾。
     val replacedId: String? = null,
-    /** 重生成沿用原消息的版本组 id（新版本与旧版本同组，左右切换可见）；null = 新轮（自成一组）。 */
+    // 重生成沿用原消息的版本组 id（左右切换可见）；null = 新轮（自成一组）。
     val swipeGroupId: String? = null,
-    /** 已累积的分片（思考/正文/工具行，含 running 态）——表现层事件累积，不是内核状态。 */
+    // 已累积的分片（思考/正文/工具行，含 running 态）——表现层事件累积，不是内核状态。
     val parts: List<ChatMessagePart> = emptyList(),
-    /** 本次生成的目标助手 id（Phase 2 通知标题 / 归属校验用）。 */
+    // 本次生成的目标助手 id（通知标题/归属校验用）。
     val assistantId: String = "",
 )
 
-/**
- * 把在飞生成态叠加到消息基底（DB/缓存快照）上，**幂等**（同一 live 反复应用结果一致）：
- *  - 基底已含 [LiveGeneration.replyId]（reload 后已落库 / 续 chunk）→ 只替换该条；
- *  - 有 [LiveGeneration.replacedId] 且在基底里 → **原位替换**（重生成：气泡不跳位、不留原件）；
- *  - 否则 → 追加到末尾（新一轮回复）。
- *
- * **空占位**：新轮生成（无 [LiveGeneration.replacedId]）从
- * [ChatTimelineWriter.register] 起就把空 parts 占位消息追加进列表——渲染层对空 parts ≈0 高（MessageBubble
- * 空占位门），首内容 delta 到达时**原地长出**，列表结构零变化。此前「等首 delta 才叠加」会在首字符时刻
- * 制造「删转圈 + 插消息」两步交换：测端 clamp 先把整段拉下来补空、下一帧插入 settle 又拽回去
- * 占位与占位结构相等 ⇒ 宿主 StateFlow 按相等去重，
- * 等待期普通派生（打字等）不误发射。
- *
- * [live] 为 null，或**重生成等待期**（parts 空且有 [LiveGeneration.replacedId]）时**原样返回同一实例**：
- * null 分支保持「无在飞生成」的列表引用同一性（`ChatScaffoldContent` 的 contentCache 靠引用比对判定，
- * 见其 KDoc）；重生成走原位替换分支，空占位会把旧消息瞬间换成 0 高 ⇒ 大塌方，故等首 delta 再叠加（旧行为）。
- */
+// 把在飞生成态叠加到消息基底（DB/缓存快照）上，幂等：基底已含 replyId → 只替换该条；
+// 有 replacedId 且在基底 → 原位替换（重生成：气泡不跳位）；否则追加到末尾（新一轮回复）。
+// 空占位：新轮从 register 起追加空 parts 占位消息，首内容 delta 到达时原地长出，列表结构零变化。
+// live 为 null 或重生成等待期（parts 空且有 replacedId）原样返回同一实例（保引用同一性/避免大塌方）。
 internal fun List<ChatMessage>.withLive(live: LiveGeneration?): List<ChatMessage> {
     if (live == null || (live.parts.isEmpty() && live.replacedId != null)) return this
     val bubble = ChatMessage(
@@ -70,10 +42,10 @@ internal fun List<ChatMessage>.withLive(live: LiveGeneration?): List<ChatMessage
     }
 }
 
-/** 取指定会话的在飞生成态（同会话至多一条：门卫 [ChatTimelineWriter.isGenerating] 保证）。 */
+// 取指定会话的在飞生成态（同会话至多一条：门卫 ChatTimelineWriter.isGenerating 保证）。
 internal fun Map<String, LiveGeneration>.liveFor(sessionId: String?): LiveGeneration? =
     values.firstOrNull { it.sessionId == sessionId }
 
-/** 指定会话是否有生成在飞（「停止按钮/门卫」的唯一判据；取代旧的全局 `uiState.generating` 读点）。 */
+// 指定会话是否有生成在飞（「停止按钮/门卫」的唯一判据）。
 internal fun Map<String, LiveGeneration>.isGeneratingFor(sessionId: String?): Boolean =
     values.any { it.sessionId == sessionId }

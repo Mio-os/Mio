@@ -6,29 +6,21 @@ import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** rg 运行结果三分：命中 / 无命中（exit 1 是 rg 的正常语义）/ 失败（exit≥2、超时、IO——上层回落 Kotlin）。 */
+// rg 运行结果三分：命中 / 无命中（exit 1 是 rg 正常语义）/ 失败（exit≥2、超时、IO——上层回落 Kotlin）
 sealed interface RgOutcome {
     data class Hits(val hits: List<GrepHit>, val truncated: Boolean) : RgOutcome
     data object NoHits : RgOutcome
     data class Failure(val reason: String) : RgOutcome
 }
 
-/** rg --files 结果二分。 */
+// rg --files 结果二分
 sealed interface RgFilesOutcome {
     data class Files(val relPaths: List<String>) : RgFilesOutcome
     data class Failure(val reason: String) : RgFilesOutcome
 }
 
-/**
- * ripgrep 进程运行器（L1 引擎）。安全契约（方案 D6）：
- * - **argv 数组式** ProcessBuilder，零 shell 参与——模型的 pattern/glob 只进参数位，永不进命令行字符串；
- * - 搜索路径 = 工作目录（cwd = 工作区根）下的**相对路径**，且该相对路径已由上层 PathGuard 校验；
- * - pattern 走 `-e` 显式选项位（防 `-` 开头被当选项）；
- * - 读取有上限（命中满额即 destroyForcibly，防大输出撑爆内存）+ 总时限 [WorkEnvLimits.RG_TIMEOUT_MS]。
- *
- * exit 语义：0 = 有命中 / 1 = 无命中（正常）/ ≥2 = 错误（模式非法、IO……）⇒ [RgOutcome.Failure]，
- * 上层回落 Kotlin 引擎（Kotlin Regex 会把非法模式抛成可读错误交给工具层）。
- */
+// ripgrep 进程运行器：argv 数组式 ProcessBuilder（零 shell 参与，pattern 只进 -e 参数位），
+// 搜索路径 = 已校验的相对路径；读取有上限（满额即杀）+ 总时限；exit ≥2 = 错误回落 Kotlin。
 class RipgrepRunner(private val binary: File?) {
 
     val available: Boolean get() = binary != null
@@ -65,7 +57,7 @@ class RipgrepRunner(private val binary: File?) {
         data class Error(val reason: String) : RunResult
     }
 
-    /** 收集 stdout 至多 [cap]+1 行（+1 判截断）；exit≥2 / 超时 / IO 异常 = Error。 */
+    // 收集 stdout 至多 cap+1 行（+1 判截断）；exit≥2 / 超时 / IO 异常 = Error
     private fun runCapped(argv: List<String>, cwd: File, cap: Int): RunResult {
         val executor = Executors.newSingleThreadExecutor()
         var process: Process? = null
@@ -100,7 +92,7 @@ class RipgrepRunner(private val binary: File?) {
         }
     }
 
-    /** rg 行 `path:lineno:text` → [GrepHit]（路径含冒号时贪婪取最后一个 :行号: 组合）。 */
+    // rg 行 `path:lineno:text` → GrepHit（路径含冒号时贪婪取最后一个 :行号: 组合）
     private fun parseHits(lines: List<String>, maxResults: Int): RgOutcome {
         if (lines.isEmpty()) return RgOutcome.NoHits
         val hits = mutableListOf<GrepHit>()
@@ -109,7 +101,7 @@ class RipgrepRunner(private val binary: File?) {
             val (path, number, text) = match.destructured
             hits += GrepHit(path, number.toIntOrNull() ?: continue, text)
             if (hits.size >= maxResults) {
-                // runCapped 至多收 maxResults+1 行 ⇒ 行数超满额 = 后面还有命中被截
+                // 行数超满额 = 后面还有命中被截
                 return RgOutcome.Hits(hits, truncated = lines.size > maxResults)
             }
         }
@@ -119,7 +111,7 @@ class RipgrepRunner(private val binary: File?) {
     companion object {
         private val HIT_LINE = Regex("^(.+):(\\d+):(.*)$")
 
-        /** grep argv 构造（纯函数，供单测钉形）：`--hidden --no-ignore` 对齐 Kotlin 回退语义（工作区不是 git 仓库，用户期望搜到所有文件）。 */
+        // grep argv 构造（纯函数）：--hidden --no-ignore 对齐 Kotlin 回退语义（期望搜到所有文件）
         fun grepArgv(rgPath: String, pattern: String, ignoreCase: Boolean, globPattern: String?): List<String> =
             buildList {
                 add(rgPath)
@@ -137,7 +129,7 @@ class RipgrepRunner(private val binary: File?) {
                 add("-e"); add(pattern)
             }
 
-        /** --files argv 构造（纯函数）：只列文件（目录条目由 Kotlin 回退补齐语义，见 SearchEngines）。 */
+        // --files argv 构造（纯函数）：只列文件（目录条目由 Kotlin 回退补齐语义）
         fun filesArgv(rgPath: String, globPattern: String?): List<String> = buildList {
             add(rgPath)
             addAll(

@@ -6,11 +6,7 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 收尾归一单测（[finalParts]，落库门槛收紧）：
- * 全空/纯空白返回空列表——空响应由收尾处判错走底部 Snackbar，不再落「（空回复）」入库；
- * 正常内容保留、思考段补结束时间、工具行去执行中态。
- */
+// 收尾归一单测：全空返回空列表、正常内容保留、思考段补结束时间、工具行去执行中态。
 class FinalPartsTest {
 
     @Test

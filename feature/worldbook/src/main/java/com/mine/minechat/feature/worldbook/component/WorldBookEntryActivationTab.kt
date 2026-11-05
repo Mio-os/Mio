@@ -20,13 +20,7 @@ import com.mine.minechat.core.model.WorldInfoPosition
 import com.mine.minechat.feature.worldbook.R
 import com.mine.minechat.feature.worldbook.WorldBookEntryUiState
 
-/**
- * 条目编辑页「激活」页签：常驻 / 注入位置（8 位）/ @深度（仅 AT_DEPTH 时出现）/
- * 注入角色 / 排序权重 / 概率激活（勾选后才出现概率输入）。
- *
- * ④ A批拆包：主件只留滚动 Column 骨架；字段按内聚分两组——
- * 注入组 [InjectionFields]（两张选项表仅其消费，随迁）+ 排序/概率组 [OrderProbabilityFields]。
- */
+// 条目编辑页「激活」页签：常驻 / 注入位置 / @深度 / 注入角色 / 排序权重 / 概率激活。
 @Composable
 internal fun EntryActivationTab(
     uiState: WorldBookEntryUiState,
@@ -62,7 +56,7 @@ internal fun EntryActivationTab(
     }
 }
 
-/** 注入组字段：常驻 / 注入位置 / @深度（仅 AT_DEPTH）/ 注入角色。 */
+// 注入组字段：常驻 / 注入位置 / @深度（仅 AT_DEPTH）/ 注入角色。
 @Composable
 private fun InjectionFields(
     uiState: WorldBookEntryUiState,
@@ -71,7 +65,7 @@ private fun InjectionFields(
     onDepthTextChange: (String) -> Unit,
     onRoleChange: (Int) -> Unit,
 ) {
-    // 注入位置八位（对齐 worldinfo.py POS，整数码存库）
+    // 注入位置八位（整数码存库）
     val positionOptions = listOf(
         WorldInfoPosition.BEFORE.code.toString() to stringResource(R.string.worldbook_pos_before),
         WorldInfoPosition.AFTER.code.toString() to stringResource(R.string.worldbook_pos_after),
@@ -82,7 +76,7 @@ private fun InjectionFields(
         WorldInfoPosition.EM_BOTTOM.code.toString() to stringResource(R.string.worldbook_pos_em_bottom),
         WorldInfoPosition.OUTLET.code.toString() to stringResource(R.string.worldbook_pos_outlet),
     )
-    // 深度注入角色：0=system 1=user 2=assistant（assembler.py group_depth）
+    // 深度注入角色：0=system 1=user 2=assistant
     val roleOptions = listOf(
         "0" to stringResource(R.string.worldbook_entry_role_system),
         "1" to stringResource(R.string.worldbook_entry_role_user),
@@ -116,7 +110,7 @@ private fun InjectionFields(
     )
 }
 
-/** 排序/概率组字段：排序权重 + 概率激活（勾选后才出现概率输入）。 */
+// 排序/概率组字段：排序权重 + 概率激活（勾选后才出现概率输入）。
 @Composable
 private fun OrderProbabilityFields(
     uiState: WorldBookEntryUiState,

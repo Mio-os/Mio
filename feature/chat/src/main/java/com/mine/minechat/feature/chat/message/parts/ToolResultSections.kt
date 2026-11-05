@@ -22,17 +22,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
-/**
- * 工具详情弹层的两个分区件：
- * [ToolSection] 分区壳 + [ToolJsonSection] JSON 分区（异步美化 + 分行分段）。
- */
+// 工具详情弹层的两个分区件：ToolSection 分区壳 + ToolJsonSection JSON 分区（异步美化 + 分行分段）。
 
 private val ToolJson = Json { prettyPrint = true }
 
-/**
- * 工具详情分区壳：小标题 + 任意内容体（弹窗各分区的唯一同形容器——JSON 段走 [ToolJsonSection]，
- * diff 预览直接传 [ToolDiffBlock]；标题样式/间距只此一处）。
- */
+// 工具详情分区壳：小标题 + 任意内容体（弹窗各分区的唯一同形容器，标题样式/间距只此一处）。
 @Composable
 internal fun ToolSection(title: String, content: @Composable () -> Unit) {
     Column(
@@ -48,15 +42,8 @@ internal fun ToolSection(title: String, content: @Composable () -> Unit) {
     }
 }
 
-/**
- * JSON 分区：参数/结果文本经 [MarkdownCodeBlock] 美化渲染（**长按整块复制**，对齐代码块通道）。
- *
- * （工具弹窗层卡顿）两处改动：
- *  - **美化移出主线程**（`produceState` + `Dispatchers.Default`；超 [ToolPrettifyMaxChars] 直接按原文铺，
- *    连 parse 都省），组合期零 parse；
- *  - **分行分段**（[ToolResultPaging]：300 行或 2 万字符取先到、启用门槛 2 万字符）：首帧只铺第一页，
- *    末尾续加载行进入视口下方一屏半内自动铺下一批；**长按复制仍拿整段原文**（`copyText`）。
- */
+// JSON 分区：参数/结果文本经 MarkdownCodeBlock 美化渲染，长按整块复制（拿整段原文）。
+// 美化移出主线程（超 ToolPrettifyMaxChars 直接按原文铺）；超启用门槛时分行分段，首帧只铺第一页。
 @Composable
 internal fun ToolJsonSection(title: String, body: String) {
     ToolSection(title = title) {
@@ -92,7 +79,7 @@ internal fun ToolJsonSection(title: String, body: String) {
     }
 }
 
-/** JSON 美化：合法 JSON → 缩进重排；否则原样返回（空体返回空串）。 */
+// JSON 美化：合法 JSON → 缩进重排；否则原样返回（空体返回空串）。
 private fun prettifyJson(raw: String): String =
     runCatching { ToolJson.encodeToString(kotlinx.serialization.json.JsonElement.serializer(), Json.parseToJsonElement(raw)) }
         .getOrDefault(raw)

@@ -10,10 +10,7 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * #65 装配期验证（M2 分支规则 + M3「最终输出」结构规则）+ 旧图归一化。
- * 引擎执行链的行为测试住 FlowEngineTest——本文件只管「装配期该拒什么」。
- */
+// 装配期验证规则 + 旧图归一化测试（执行链行为测试住 FlowEngineTest）。
 class FlowGraphRulesTest {
 
     private fun node(id: String, name: String = id) = FlowNode(id = id, name = name)

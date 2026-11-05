@@ -8,13 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/**
- * `CodeHighlighter` 的对外行为契约：
- * 空/未知语言的退化、别名与大小写容忍、**任意流式前缀都不抛且拼回原文**、以及单例跨线程共享的安全性。
- *
- * 后两组直接支撑消费方的设计：聊天代码块在流式期每个 delta 都拿**半截代码**调这个引擎（围栏一开
- * 就渲染，见 feature/chat 渲染管线），且引擎是文件级 `by lazy` 单例、被主线程与异步解析路径共用。
- */
+// CodeHighlighter 对外行为契约：退化路径、别名解析、任意流式前缀不抛且拼回原文、并发安全。
 class CodeHighlighterTest {
 
     private val highlighter = CodeHighlighter()
@@ -22,7 +16,7 @@ class CodeHighlighterTest {
     private fun roundTrips(code: String, language: String): Boolean =
         highlighter.highlight(code, language).joinToString(separator = "") { it.content } == code
 
-    // ---- 退化路径 -------------------------------------------------------------------------------
+    // 退化路径
 
     @Test
     fun `空串返回空列表`() {
@@ -37,7 +31,7 @@ class CodeHighlighterTest {
 
     @Test
     fun `plaintext 退化为单个纯文本 token`() {
-        // 消费方（MarkdownBlocks）在围栏没写语言时传的就是这个值，是真实调用路径。
+        // 消费方在围栏没写语言时传的就是这个值。
         val code = "just some text"
         assertEquals(listOf(HighlightToken.Plain(code)), highlighter.highlight(code, "plaintext"))
     }
@@ -47,11 +41,11 @@ class CodeHighlighterTest {
         assertEquals(listOf(HighlightToken.Plain("x")), highlighter.highlight("x", ""))
     }
 
-    // ---- 语言名解析 -----------------------------------------------------------------------------
+    // 语言名解析
 
     @Test
     fun `支持的内建语言与别名`() {
-        // 五个内建语法的全部别名（见各语言文件 syntax(…) 声明）。
+        // 五个内建语法的全部别名。
         listOf(
             "python", "py", "gyp", "ipython",
             "xml", "html", "xhtml", "rss", "atom", "xjb", "xsd", "xsl", "plist", "wsf", "svg",
@@ -63,7 +57,7 @@ class CodeHighlighterTest {
 
     @Test
     fun `未收录的语言不支持`() {
-        // rust / css / graphql 等语法未收录（见 NOTICE.md 行为基线）。
+        // rust / css 等语法未收录。
         listOf("rust", "css", "graphql", "handlebars", "java", "swift", "plaintext", "")
             .forEach { assertFalse(highlighter.supports(it), "不应支持 $it") }
     }
@@ -81,16 +75,16 @@ class CodeHighlighterTest {
 
     @Test
     fun `重复构造实例不因别名冲突而抛`() {
-        // 注册表对名字/别名做唯一性 require；五个语法的别名两两不重叠是本模块的隐含前提。
+        // 注册表对名字/别名做唯一性 require。
         repeat(3) { CodeHighlighter() }
     }
 
-    // ---- 流式容错（支撑「全程高亮」：每个 delta 都是一个前缀）----------------------------------------
+    // 流式容错：每个 delta 都是一个前缀
 
     @Test
     fun `各语法任意前缀都不抛且能拼回原文`() {
         Samples.ALL.forEach { (language, code) ->
-            // 聊天流式期围栏一开就渲染，引擎看到的输入是原文的任意截断。
+            // 流式期引擎看到的输入是原文的任意截断。
             for (length in 0..code.length) {
                 val prefix = code.take(length)
                 assertTrue(
@@ -103,7 +97,7 @@ class CodeHighlighterTest {
 
     @Test
     fun `截断在词法结构内部也不抛`() {
-        // 未闭合的三引号 / 定界符 / 块注释 / 字符串 / 标签 / 模板串——流式期最常见的半截形态。
+        // 未闭合的各类定界符——流式期最常见的半截形态。
         listOf(
             "python" to "msg = \"\"\"unterminated",
             "python" to "msg = f\"{name",
@@ -130,12 +124,11 @@ class CodeHighlighterTest {
         }
     }
 
-    // ---- 并发（引擎是消费方的文件级单例：主线程 + 异步解析路径共用）------------------------------------
+    // 并发：引擎实例被多线程共用
 
     @Test
     fun `多线程共享同一实例结果与串行一致`() {
-        // 引擎无共享可变状态（每次调用自建 Matcher），此用例把这一性质锁进回归网——
-        // 将来若有人把可变状态塞回引擎或语法对象，这里立刻红。
+        // 锁定引擎无共享可变状态这一性质。
         val serial = Samples.ALL.map { (language, code) ->
             CodeHighlighter().highlight(code, language)
         }

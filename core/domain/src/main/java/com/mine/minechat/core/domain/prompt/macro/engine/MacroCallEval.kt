@@ -1,25 +1,12 @@
 package com.mine.minechat.core.domain.prompt.macro.engine
 
-/**
- * 宏节点与嵌套内容求值 —— ST `MacroCstWalker.js` 移植（三拆之二，方案 §10.5①）。
- * 文档级派发见 MacroEvalDispatch.kt，变量简写见 MacroVarOps.kt。
- *
- * 结构差异：
- * - #getMacroRange/#getArgumentLocation 已内建于 AST（[MacroCall.endOffset]/[MacroArgument.location]）；
- * - evaluateMacroNode 尾部的 `String(value ?? '')` 类型护栏在强类型下不成立
- *   （resolveMacro 恒返回 String），不移植；
- * - endToken 非空为派发层不变量：未闭合宏已被 [collectDocumentItems] 展平；且外层宏完整 ⟹
- *   其参数/变量值内嵌套宏必完整（否则外层 `}}` 必缺失），违例按内部不变量破坏处理（checkNotNull）。
- */
+// 宏节点与嵌套内容求值（ST MacroCstWalker.js 移植）；文档级派发见 MacroEvalDispatch.kt，变量简写见 MacroVarOps.kt
+// 不变量：进入此层的宏必完整闭合（未闭合宏已被上层展平）
 
-/** rawInner 回填条目：已求值文本 + 原文范围（ST evaluatedArguments）。 */
+// 已求值参数 + 原文范围，用于 rawInner 回填
 private class EvaluatedArg(val value: String, val startOffset: Int, val endOffset: Int)
 
-/**
- * ST #evaluateMacroNode：变量分支 → [evaluateVariableExpr]；普通宏收参数（delayArgResolution →
- * 原文不求值）与 scoped 内容（追加为末参数，`#` 标志禁自动 trim）→ 按偏移回填 rawInner →
- * 组装 [MacroInvocation]（globalOffset = contextOffset + range.first，{{pick}} 确定性播种）→ resolveMacro。
- */
+// 求值单个宏调用：变量简写走变量分支；普通宏收参数与 scoped 内容，按偏移回填后交 resolveMacro
 internal fun evaluateMacroNode(call: MacroCall, context: EvaluationContext, scopedContent: ScopedContentRange? = null): String {
     call.variable?.let { return evaluateVariableExpr(it, context) }
 
@@ -97,24 +84,20 @@ internal fun evaluateMacroNode(call: MacroCall, context: EvaluationContext, scop
     return context.engine.resolveMacro(invocation, context.log)
 }
 
-/** ST #evaluateArgumentNode：原文按 location 切出 → 独立文档重解析（contextOffset 传递保全局播种）。 */
+// 参数原文切出 → 独立重解析求值
 private fun evaluateArgumentNode(arg: MacroArgument, context: EvaluationContext): String {
     val location = arg.location ?: return ""
     val rawContent = context.text.substring(location.first, location.last + 1)
     return evaluateRawContent(rawContent, context.contextOffset + location.first, context)
 }
 
-/** ST #evaluateScopedContent：开闭标签间内容切出 → 复用 [evaluateRawContent]。 */
+// scoped 内容切出 → 复用 [evaluateRawContent]
 private fun evaluateScopedContent(scoped: ScopedContentRange, context: EvaluationContext): String {
     val rawContent = context.text.substring(scoped.startOffset, scoped.endOffset + 1)
     return evaluateRawContent(rawContent, context.contextOffset + scoped.startOffset, context)
 }
 
-/**
- * ST #evaluateRawContent：空 → ''；重解析为独立文档（document 无效 → 原文照返，**不记日志** ——
- * 语法 warning 只在顶层 evaluate 记一次）；新 context（text=生料，contextOffset=绝对起点）；
- * 收集 + scoped 配对 + 共用拼接循环。
- */
+// 生料重解析为独立文档求值；语法 warning 只在顶层记一次，此处不记
 private fun evaluateRawContent(rawContent: String, newContextOffset: Int, context: EvaluationContext): String {
     if (rawContent.isEmpty()) return ""
     val document = MacroParser.parseDocument(rawContent).document ?: return rawContent

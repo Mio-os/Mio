@@ -5,9 +5,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.io.IOException
 
-/**
- * P8-4：LLM 请求重试策略测试——分类（停/重试）与退避梯度。
- */
+// LLM 请求重试策略测试：分类（停/重试）与退避梯度。
 class LlmRetryPolicyTest {
 
     // ---- 分类：直接停止 ----

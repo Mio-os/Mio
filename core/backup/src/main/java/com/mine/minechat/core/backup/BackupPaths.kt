@@ -3,7 +3,7 @@ package com.mine.minechat.core.backup
 import android.content.Context
 import java.io.File
 
-/** 备份/恢复用到的全部路径；[RestoreReconciler] 只用文件，不碰 Koin/Room/DataStore。 */
+// 备份/恢复用到的全部路径；RestoreReconciler 只用文件，不碰 Koin/Room/DataStore
 class BackupPaths(
     val filesDir: File,
     val databasesDir: File,

@@ -31,12 +31,7 @@ import com.mine.minechat.feature.flow.component.FlowEdgeDialog
 import com.mine.minechat.feature.flow.component.FlowNodeDialog
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * 流程图编辑页（#65 M4 画布主编辑器；页签结构 = 语音页同款底部公共骨架 [SettingsTabsPage]）：
- *  - **流程图**页签 = 画布（点空白加节点 / 拖卡摆位 / 端口拖线连接 / 点节点配置 / 长按删除 / 点边标签编辑）；
- *  - **设置**页签 = 名称 + 描述。
- * 变更即存（VM 每次 mutate 落库）；表单节点列表已退役（画布取代）。
- */
+// 流程图编辑页：流程图页签 = 画布编辑，设置页签 = 名称 + 描述；变更即存。
 @Composable
 fun FlowEditorScreen(
     flowId: String,
@@ -120,7 +115,7 @@ fun FlowEditorScreen(
     }
 }
 
-/** 设置页签：名称 + 描述（标准页签体——verticalScroll + bottom 让位页签条；边距由骨架 horizontalPadding 提供）。 */
+// 设置页签：名称 + 描述表单。
 @Composable
 private fun FlowSettingsBody(
     name: String,

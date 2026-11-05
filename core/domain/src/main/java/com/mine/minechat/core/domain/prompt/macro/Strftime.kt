@@ -4,13 +4,8 @@ import java.time.ZonedDateTime
 import java.time.format.TextStyle
 import java.util.Locale
 
-/**
- * `{{datetimeformat::格式}}` 的 strftime 格式渲染（对照 Python `now.strftime(fmt)`）。
- *
- * 支持的转换码按 CPython C-locale 语义实现；未识别的 `%x` 原样保留（含 `%`），
- * 与 Python 在多数平台上的行为一致。星期/月份名固定英文（Python C-locale 输出英文，
- * 不能跟设备 Locale 走）。
- */
+// `{{datetimeformat::格式}}` 的 strftime 格式渲染（CPython C-locale 语义）。
+// 未识别的 %x 原样保留；星期/月份名固定英文，不随设备 Locale。
 internal object Strftime {
 
     fun format(now: ZonedDateTime, pattern: String): String {
@@ -32,7 +27,7 @@ internal object Strftime {
         return sb.toString()
     }
 
-    /** 单个转换码 → 文本；null = 未识别（调用方原样保留 `%x`）。 */
+    // 单个转换码 → 文本；null = 未识别（调用方原样保留 %x）。
     private fun token(now: ZonedDateTime, t: Char): String? = when (t) {
         'Y' -> pad(now.year, 4)
         'y' -> pad(now.year % 100, 2)

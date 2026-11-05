@@ -7,26 +7,13 @@ import java.io.FileOutputStream
 import java.nio.file.Files
 import java.nio.file.Paths
 
-/**
- * `.tar.gz` → 目录树物化器（M2-D7 手写解压器，M2方案 §3.3）：GZIPInputStream + [TarReader]。
- *
- * 安检三闸（红队口径照 M1 PathGuard 纪律）：
- * - [normalizeTarPath] 拒 `..` 段与绝对路径条目（抛 [TarExtractException]）；
- * - safeResolve canonical 前缀校验（复用 [PathGuard.isInside]，防兄弟前缀欺骗）；
- * - symlink 目标 canonical 后必须仍在根内（解链防「先建跳板再逃逸」），逃逸 = 拒收；
- * **绝对目标按 chroot 语义以根树重解读并相对化落链**——真镜像实锤：Alpine
- *   306/335 条 symlink 是 `bin/sh → /bin/busybox` 绝对形，一刀切跳过会吃空 bin/ ⇒ Doctor
- *   永判「bin/sh 缺失」；相对化后宿主侧 isFile 可穿链（Doctor 判据）、chroot 内语义等价、树自包含。
- *
- * 其余降级口径：hardlink 建链失败降级复制、源缺失跳过；FIFO/字符/块设备跳过（proot 侧重建）；
- * mode → setRWX（owner 三位）、mtime → setLastModified。协作取消 = [isActive] 每条目一拍。
- */
+// .tar.gz → 目录树物化器：GZIPInputStream + TarReader。
+// 安检三闸：拒 .. 与绝对路径条目、canonical 前缀校验、symlink 目标必须在根内；
+// 绝对目标按 chroot 语义以根树重锚并相对化落链（Alpine 镜像大量绝对形 symlink，跳过会吃空 bin/）。
+// hardlink 失败降级复制；设备条目跳过；协作取消每条目一拍。
 object TarGzExtractor {
 
-    /**
-     * 解压 [tarGz] 到 [destRoot]（不存在则创建）；返回实际落地条目数。
-     * [onEntry] 每落地一条回调一次（累计数，供 Extracting 进度）；[isActive] false = 抛 [CancellationException]。
-     */
+    // 解压 tarGz 到 destRoot（不存在则创建）；返回落地条目数；onEntry 供进度；isActive false = 取消
     fun extract(
         tarGz: File,
         destRoot: File,
@@ -52,7 +39,7 @@ object TarGzExtractor {
         return count
     }
 
-    /** @return true = 实际落地；false = 正当跳过（根标记/设备条目/hardlink 源缺失）。 */
+    // true = 实际落地；false = 正当跳过（根标记/设备条目/hardlink 源缺失）
     private fun materialize(rootCanon: File, entry: TarEntry, reader: TarReader): Boolean {
         val rel = normalizeTarPath(entry.name) ?: return false // "./" 根标记
         val target = safeResolve(rootCanon, rel)
@@ -79,8 +66,7 @@ object TarGzExtractor {
     private fun materializeSymlink(rootCanon: File, rel: String, target: File, entry: TarEntry): Boolean {
         val link = entry.linkName.trim()
         if (link.isEmpty()) throw TarExtractException("symlink 目标为空: $rel")
-        // 绝对目标一律按根重锚（chroot 语义 /x ≡ 根内 x）：Alpine 真镜像 306/335 条 symlink
-        // 都是 /bin/busybox 类绝对形，一刀切跳过会吃空 bin/。
+        // 绝对目标一律按根重锚（chroot 语义 /x ≡ 根内 x）：Alpine 镜像大量绝对形，跳过会吃空 bin/
         val relative = !link.startsWith("/")
         val parent = target.parentFile ?: rootCanon
         val resolved = if (relative) {
@@ -91,7 +77,7 @@ object TarGzExtractor {
         if (!PathGuard.isInside(rootCanon, resolved)) {
             throw TarExtractException("symlink 目标逃逸根目录: $rel -> $link")
         }
-        // 链文本一律相对化：宿主侧 isFile 可穿链（Doctor bin/sh 判据），chroot 内语义不变
+        // 链文本一律相对化：宿主侧可穿链（Doctor bin/sh 判据），chroot 内语义不变
         val linkText = if (relative) {
             link
         } else {
@@ -127,10 +113,7 @@ object TarGzExtractor {
         }
     }
 
-    /**
-     * tar 路径归一：`\`→`/`、掐头尾空白、剥 `./` 前缀段；空/`.` = null（根标记，跳过）；
-     * 绝对路径与任何 `..` 段 = 抛 [TarExtractException]（拒收，不是跳过——红队口径）。
-     */
+    // tar 路径归一：\→/、剥 ./ 前缀；空/. = null（根标记，跳过）；绝对路径与 .. 段 = 抛异常拒收
     fun normalizeTarPath(raw: String): String? {
         val path = raw.trim().replace('\\', '/')
         if (path.isEmpty()) return null
@@ -141,7 +124,7 @@ object TarGzExtractor {
         return segments.joinToString("/")
     }
 
-    /** 归一路径 → 根内真实文件（canonical 前缀校验，越界抛可读异常）。 */
+    // 归一路径 → 根内真实文件（canonical 前缀校验，越界抛可读异常）
     private fun safeResolve(rootCanon: File, rel: String): File {
         val target = File(rootCanon, rel).canonicalFile
         if (!PathGuard.isInside(rootCanon, target)) {
@@ -150,7 +133,7 @@ object TarGzExtractor {
         return target
     }
 
-    /** mode 八进制 → owner rwx 三位（Android 单 UID 语境，owner 位即生效位）。 */
+    // mode 八进制 → owner rwx 三位（Android 单 UID 语境，owner 位即生效位）
     private fun applyMode(target: File, mode: Int) {
         if (mode <= 0) return
         target.setReadable(mode and 0x100 != 0)

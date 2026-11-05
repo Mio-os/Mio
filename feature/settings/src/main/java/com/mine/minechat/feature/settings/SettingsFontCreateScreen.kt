@@ -49,10 +49,7 @@ import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import java.io.File
 
-/**
- * 新建/编辑自定义字体组：字体组名称 + 英文字体（添加按钮选文件）+ 中文字体（添加按钮选文件）+ 保存。
- * 选中的字体文件先复制到应用私有目录（filesDir/fonts）再存绝对路径，见 [copyFontToInternal]。
- */
+// 新建/编辑自定义字体组：名称 + 英文/中文字体槽 + 保存；字体文件先拷进私有目录再存路径
 @Composable
 fun SettingsFontCreateScreen(
     fontGroupId: String?,
@@ -63,7 +60,7 @@ fun SettingsFontCreateScreen(
     val isEditing = fontGroupId != null
     val editingGroup = uiState.customFontGroups.find { it.id == fontGroupId }
 
-    // 编辑模式：等 DataStore 把该字体组加载出来再建表单，避免首帧空列表闪一下
+    // 编辑模式：等字体组从 DataStore 加载出来再建表单，避免首帧闪烁
     if (isEditing && editingGroup == null) {
         SettingsPage(
             title = stringResource(R.string.settings_font_edit),
@@ -139,10 +136,7 @@ private fun SettingsFontCreateScreenContent(
     }
 }
 
-/**
- * 字体文件选择 launcher：
- * 选中后先复制到应用私有目录再回调绝对路径；取消选择或复制失败静默忽略。
- */
+// 字体文件选择 launcher：选中后拷进私有目录再回调绝对路径，取消/失败静默忽略
 @Composable
 private fun rememberFontCopyLauncher(onCopied: (String) -> Unit): ManagedActivityResultLauncher<String, Uri?> {
     val context = LocalContext.current
@@ -156,7 +150,7 @@ private fun rememberFontCopyLauncher(onCopied: (String) -> Unit): ManagedActivit
     }
 }
 
-/** 实时预览当前英文槽+中文槽合成的字体：「你好,Mine 世界」看中文、「The quick brown fox」看英文。 */
+// 实时预览英文槽+中文槽合成的字体
 @Composable
 private fun FontPreview(latinPath: String, cjkPath: String) {
     val fontFamily = remember(latinPath, cjkPath) { resolveCustomFontFamily(latinPath, cjkPath) }
@@ -190,7 +184,7 @@ private fun FontPreview(latinPath: String, cjkPath: String) {
     }
 }
 
-/** 单个字体槽分区：标题 + 未选择时的「添加」按钮 / 已选择时的文件名 + 更换 + 移除。 */
+// 单个字体槽分区：标题 + 未选择时的「添加」/ 已选择时的文件名 + 更换 + 移除
 @Composable
 private fun FontSlotGroup(
     title: String,

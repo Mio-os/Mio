@@ -22,24 +22,14 @@ import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.globalconfig.GlobalConfigUiState
 import com.mine.minechat.feature.globalconfig.R
 
-/** 底部页签文案。 */
+// 底部页签文案。
 private val GlobalConfigTabs = listOf(
     R.string.global_config_tab_model,
     R.string.global_config_tab_inject,
     R.string.global_config_tab_feature,
 )
 
-/**
- * 全局配置页内容（无状态，只收 `state` + [GlobalConfigActions]）：
- * **真·左右翻页器**——
- * 三页签 = HorizontalPager：手指横拖跟手、松手按物理回弹/吸附，点底部药丸 = 动画翻页；
- * **视口高度恒定**（模型配置页高 / 注入绑定页矮不再产生任何收放动画），每页签各自独立竖滚。
- * 横拖的手势闸 = 骨架的**运行时规则**（键盘在场即关横拖，见骨架 KDoc），本页零特判。
- * 说明行随页滚动（属页内容，与页签体一起横滑——「纸」语义）。
- *
- * 顶栏右上**无动作**：全局种子就是出厂默认本身，
- * 不存在「更出厂的厂」可恢复——进去是什么、默认值就是什么。
- */
+// 全局配置页内容（无状态，只收 state + actions）：三页签 = HorizontalPager 左右翻页，视口高度恒定，各页签独立竖滚。
 @Composable
 internal fun GlobalConfigContent(
     state: GlobalConfigUiState,
@@ -59,11 +49,7 @@ internal fun GlobalConfigContent(
     }
 }
 
-/**
- * 单页签体：weight(1f) 竖滚列（骨架悬浮药丸 ⇒ 底距 [Dimens.segmentTabClearance] 避让规则）+ 页签分区。
- * 滚动位置由 Pager 的页级状态持有，翻走再翻回不丢。**页首说明行已撤**（用户令
- * 「这些提示全都不要」）——顶部只留 spacingS 呼吸位。
- */
+// 单页签体：weight(1f) 竖滚列 + 页签分区；滚动位置由 Pager 页级状态持有，翻走再翻回不丢。
 @Composable
 private fun ColumnScope.GlobalConfigTabPage(
     page: Int,

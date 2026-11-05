@@ -6,7 +6,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** 名称防抖落库（从 VM 拆出守 300 行硬门；口径照 KnowledgeDetailViewModel：getById 为事实基、空白回退原名）。 */
+// 名称防抖落库：getById 为事实基，空白回退原名。
 internal class WorkEnvNameController(
     private val envId: () -> String,
     private val name: () -> String,

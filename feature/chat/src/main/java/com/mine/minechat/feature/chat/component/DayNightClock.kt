@@ -38,21 +38,20 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.chat.R
 import kotlinx.coroutines.delay
 
-// ── 昼夜时钟卡尺寸/常量（私有集中，ui-rules §3.7）。瘦身版：卡背景透明随主题
-//（天空渐变已删）→ 圆角/clip 一并删除；间距为用户逐项拍数值，勿动 ────────────────────────
+// 昼夜时钟卡尺寸/常量（私有集中）。卡背景透明随主题；间距为用户逐项拍数值，勿动
 private val CardPadding = PaddingValues(start = 16.dp, top = 6.dp, end = 16.dp, bottom = 8.dp)
-private val TrackSidePadding = 8.dp       // 2026-09-25 拍板加长轨道：14→8（每侧总边距 16+8=24，滑块贴边不碰抽屉沿）
+private val TrackSidePadding = 8.dp
 private val TrackBottomGap = 6.dp         // 轨道 → 底部文字
 private val LabelTimeGap = 2.dp           // 底部列：标签 ↔ 时间
 private val TimeFontSize = 16.sp
 private val TimeLetterSpacing = 0.32.sp   // 0.02em
-private val LabelFontSize = 10.sp         // 2026-09-25 用户拍板：日落/日出标签 11→10sp
+private val LabelFontSize = 10.sp
 private val LabelLetterSpacing = 1.0.sp   // 0.10em
-private val GlowBlurRadius = 5.dp         // 时间文字发光模糊（仅深色底启用）
-private const val GlowAlpha = 0.55f       // 发光底色 alpha（primary 着色，blur 会稀释故加深）
+private val GlowBlurRadius = 5.dp        // 时间文字发光模糊（仅深色底启用）
+private const val GlowAlpha = 0.55f      // 发光底色 alpha
 
-private const val TickMillis = 15_000L    // demo setInterval 15s
-private const val LabelSwapMillis = 220   // 底部标签换字淡变（demo .fading 220ms）
+private const val TickMillis = 15_000L   // 15s tick
+private const val LabelSwapMillis = 220  // 底部标签换字淡变
 
 private val TimeTextStyle = TextStyle(
     fontSize = TimeFontSize,
@@ -66,17 +65,8 @@ private val LabelTextStyle = TextStyle(
     letterSpacing = LabelLetterSpacing,
 )
 
-/**
- * 昼夜时钟卡（自 design/demo/time.html 主卡片移植；**用户拍板瘦身**：
- * 删天空渐变背景——卡片透明、颜色全走主题令牌，跟抽屉底色天然相搭；只保留滑轨滑块、底部
- * 两列边界字与星星（窗口 21:00–05:00，白天无）。**同日二次拍板**：「当前」中列删除，当前
- * 时间改以 8sp 小字挂滑块正下方随行（见 [DayTrack]）。行为不变：渲染当前真实时间所在
- * 昼/夜段的进度。
- *
- * 天空/星星数据与绘制在 [DayNightSky]（drawStars），轨道滑块在 [DayTrack]。
- * [active] = 抽屉开启——ModalNavigationDrawer 关闭时面板保持合成，15s tick 与呼吸动画
- * 必须冻结防空转；重开瞬间 tick 立即刷新，滑块进度跳变走瞬移（见 DayTrack SnapThreshold）。
- */
+// 昼夜时钟卡：渲染当前真实时间所在昼/夜段的进度（滑轨滑块 + 底部两列边界字 + 星星窗口 21:00–05:00，白天无）
+// active = 抽屉开启：关闭时冻结 tick 与呼吸动画防空转；天空/星星在 DayNightSky，轨道滑块在 DayTrack
 @Composable
 internal fun DayNightClock(
     active: Boolean,
@@ -123,8 +113,7 @@ private fun DayNightClockCard(
     }
 }
 
-/** 底部两列：
- * 左 = 当前段起点边界、右 = 将至边界，两端对齐；跨段 220ms 淡变换字。 */
+// 底部两列：左 = 当前段起点边界、右 = 将至边界，两端对齐；跨段 220ms 淡变换字
 @Composable
 private fun DayNightLabels(
     isNight: Boolean,
@@ -163,9 +152,8 @@ private fun LabelText(text: String) {
     Text(text = text, style = LabelTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-/** 时间字（主题 onSurface）：发光仅深色底保留——浅色底上 blur 光晕显脏；
- * 发光色取 primary 随主题。Compose Text 无 text-shadow，用同文着色底层 + Modifier.blur 近似
- *（API<31 blur 无效 = 自动退化无发光，不崩）。 */
+// 时间字（主题 onSurface）：发光仅深色底保留，发光色取 primary 随主题；同文着色底层 + blur 近似 text-shadow
+// （API<31 blur 无效 = 自动退化无发光，不崩）
 @Composable
 private fun GlowTime(text: String, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme

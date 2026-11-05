@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** M2 ASSISTANT 域（方案 M2-1/M2-5）：域隔离读写 / 栏列共存 / 级联清理 / scope 工厂。 */
+// ASSISTANT 域：域隔离读写 / 栏列共存 / 级联清理 / scope 工厂。
 class MemoryAssistantScopeTest {
 
     private val a1 = MemoryScope.assistant("assistant-1")

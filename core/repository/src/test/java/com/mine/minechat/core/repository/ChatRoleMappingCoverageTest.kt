@@ -7,15 +7,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * `message.role` **读侧完备性**护栏：每个 [ChatRole] 常量都必须原样读回，**不得落进静默默认**。
- *
- * 为什么需要：读侧是 `runCatching { ChatRole.valueOf(列值) }.getOrDefault(Assistant)` —— 未知字面量（旧版 APK
- * 读到新版角色、或脏数据）会静默变成 `Assistant`：消息仍能显示，只是**角色看着不对**，而此前一行日志都没有。
- * 于是这类失配既测不出来也查不出来。本文件做两件事：
- *  - 逐枚举往返，并断言这一路**零日志**（已知 role 绝不走回落分支）；
- *  - 未知 role 仍回落 `Assistant`（对外行为不变），但必须留下可查的 W 日志。
- */
+// message.role 读侧完备性护栏：逐枚举往返零日志；未知 role 仍回落 Assistant 但必须留 W 日志
 class ChatRoleMappingCoverageTest {
 
     private fun row(role: String): MessageEntity = MessageEntity(

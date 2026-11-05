@@ -51,18 +51,13 @@ private val DialogShape = RoundedCornerShape(20.dp)
 // 弹窗高度封顶系数（屏高占比）：少量 → 包内容即矮；封顶后内部滚动
 private const val FoldDialogMaxHeightFactor = 0.78f
 
-/**
- * 装箱盒头卡片（`design/功能/块装箱/方案.md` §2）：一行摘要「已收起 N 块 · 思考 a · 工具 b · 正文 c」，
- * 点击开 [FoldBoxDialog]。**渲染成本恒定**（一张卡 + 计数文本）——盒内几十块永不进组合树，
- * 这是本功能的性能本体。进场动画由调用方（MessageBubble 的 boxShown 状态）承载。
- * 表面走 `Modifier.surface` 收口（`foldedBox` 槽）：玻璃闸开 = 真·毛玻璃（与思考卡同面），关 = 颗粒质感。
- */
+// 装箱盒头卡片：一行摘要「已收起 N 块 · 思考 a · 工具 b · 正文 c」，点击开弹窗；
+// 渲染成本恒定（盒内块不进组合树）；表面走 Modifier.surface 收口（foldedBox 槽）
 @Composable
 internal fun FoldedBoxCard(fold: FoldResult, config: MessageDisplayConfig) {
     var open by remember { mutableStateOf(false) }
     val haze = config.hazeState
-    // 盒头卡在消息流内 ⇒ 与气泡同一条「显示消息气泡」门（关 = 颗粒态隐身 / 玻璃态无色玻璃）；
-    // 弹窗内另有一份重设（LocalMessageSurfaceVisible provides true），不随本门关门
+    // 盒头卡与气泡同一条「显示消息气泡」门；弹窗内另有重设，不随本门关门
     val style = surfaceStylePack(config.glassBlur && haze != null).foldedBox.respectMessageSurface()
     Surface(
         shape = BoxCardShape,
@@ -98,19 +93,8 @@ internal fun FoldedBoxCard(fold: FoldResult, config: MessageDisplayConfig) {
     if (open) FoldBoxDialog(fold, config, onDismiss = { open = false })
 }
 
-/**
- * 盒子弹窗（用户拍板：浮层懒列表）：列表项 = 盒内一个块，项头轻渲染；**点开该项才组合真内容**
- * （渲染级懒加载——未点开的块零内容组合）；内容复用既有渲染器（思考链卡 / 正文气泡）。
- * 高度动态：少量项 → 包内容即矮；至屏高 78% 封顶后内部滚动——LazyColumn 在
- * 有界约束下只会撑满 max ⇒ 换普通 Column + verticalScroll（头列表放弃回收；头为轻渲染，
- * 点开才组真内容的核心懒加载不受影响）。
- *
- * **材质（用户拍板，铁律）**：弹窗 = 独立窗口 ⇒ **一律不做 haze 高斯模糊**，外壳与内部全部
- * 噪点颗粒贴纸（外壳 = `foldedBoxDialog` 槽两包同配恒颗粒）。内部正文通过局部 `dialogConfig`
- * （`glassBlur = false` + `hazeState = null`）⇒ 自动落 MineSolid 颗粒包（连带其内嵌代码块同路），
- * 思考链裸调 [ThinkingBlock] 本就零玻璃参数。理由：采样源在主窗口，跨窗口模糊透出的是「窗后背景」
- * 而非「卡身后那层」= 观感错位 + 逐帧全价重模糊。日后要做弹窗玻璃，须先解决跨窗口采样语义。
- */
+// 盒子弹窗（浮层懒列表）：项 = 盒内一个块，点开才组合真内容；高度少量包内容、至屏高 78% 封顶后内部滚动
+//（普通 Column + verticalScroll）；弹窗一律不做 haze 模糊，外壳与内部全颗粒贴纸
 @Composable
 private fun FoldBoxDialog(fold: FoldResult, config: MessageDisplayConfig, onDismiss: () -> Unit) {
     Dialog(
@@ -121,11 +105,7 @@ private fun FoldBoxDialog(fold: FoldResult, config: MessageDisplayConfig, onDism
         val dialogStyle = surfaceStylePack(false).foldedBoxDialog
         // 弹窗内渲染配置：掐掉玻璃两件（blur 闸 + 采样源）⇒ 全部下游组件自动落颗粒包
         val dialogConfig = remember(config) { config.copy(glassBlur = false, hazeState = null) }
-        // 十三拍·C 路根治：Dialog 窗口高度随内容
-        // 逐帧变 ⇒ 每帧 ViewRootImpl.relayoutWindow（WindowManager IPC + 表面重建）——gfxinfo 遍历段
-        // 6.6ms 中 Compose 测量仅 0.9ms，差值即此；动画帧 17~22ms 全超 16.7 预算。修法 = 窗口与动画
-        // 解耦：**窗口恒为封顶高度**（透明区不占视觉、点外照常关窗），圆角卡在窗口内自适应（纯
-        // Compose 层，零窗口 IPC）——五拍动态高度观感全保留（少量矮/封顶滚动），逐帧窗口 resize 消灭。
+        // 窗口恒为封顶高度（窗口与动画解耦，圆角卡在窗口内自适应），消灭逐帧窗口 resize
         val scrollState = rememberScrollState()
         Box(
             contentAlignment = Alignment.Center,
@@ -138,8 +118,7 @@ private fun FoldBoxDialog(fold: FoldResult, config: MessageDisplayConfig, onDism
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.heightIn(max = maxHeight).surface(dialogStyle, DialogShape),
             ) {
-                // 「显示消息气泡」门在弹窗内**重设为开**（用户拍板）：弹窗是独立窗口，壳与内容
-                // 恒有实体底——跟着聊天流隐形会变成「一堆字浮在照片上 + 点按区还在」，不可读。
+                // 「显示消息气泡」门在弹窗内重设为开：弹窗是独立窗口，壳与内容恒有实体底
                 CompositionLocalProvider(LocalMessageSurfaceVisible provides true) {
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         Row(
@@ -167,7 +146,7 @@ private fun FoldBoxDialog(fold: FoldResult, config: MessageDisplayConfig, onDism
     }
 }
 
-/** 弹窗内一项：轻头（类型图标 + 标题 + 展开箭头）+ 点开后的块内容（Accordion，揭示动画 = 共享 [RevealBox]）。 */
+// 弹窗内一项：轻头（类型图标 + 标题 + 展开箭头）+ 点开后的块内容（Accordion，揭示动画 = 共享 RevealBox）
 @Composable
 private fun FoldBoxItem(block: MessagePartBlock, config: MessageDisplayConfig) {
     var expanded by remember(block) { mutableStateOf(false) }
@@ -218,7 +197,7 @@ private fun FoldBoxItem(block: MessagePartBlock, config: MessageDisplayConfig) {
     }
 }
 
-/** 项头标题：思考链（含工具数）/ 正文（字数）。 */
+// 项头标题：思考链（含工具数）/ 正文（字数）
 @Composable
 private fun foldItemTitle(block: MessagePartBlock): String = when (block) {
     is MessagePartBlock.ThinkingBlock -> {
@@ -233,10 +212,7 @@ private fun foldItemTitle(block: MessagePartBlock): String = when (block) {
     }
 }
 
-/**
- * 共享块渲染器（自 MessageBubble 的 when 分派抽出，装箱内联/弹窗/Grace 离场三处同源）：
- * 思考链 → [ThinkingBlock]；内容块按类型分派（富内容语境按块标识提供）。
- */
+// 共享块渲染器（装箱内联/弹窗/Grace 离场三处同源）：思考链 → ThinkingBlock；内容块按类型分派
 @Composable
 internal fun PartBlockItem(
     block: MessagePartBlock,

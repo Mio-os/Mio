@@ -13,12 +13,7 @@ import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 
-/**
- * [RootfsInstaller] 安装链（M4 容器归工作区，2026-10-29 用户裁定「一个工作区就是一个容器」）：
- * 安装成功落本区 `rootfs/` / failover / **不校验 sha256** / 幂等 / 卸载 / 重装换位 / 双区互不干扰 /
- * 工作区不存在可读错误 / 未适配 ABI 可读错误。
- * 后台受理三例在 [RootfsInstallerBackgroundTest]。
- */
+// RootfsInstaller 安装链测试：成功落位、failover、不校验 sha256、幂等、卸载、重装换位、双区隔离、可读错误。
 class RootfsInstallerTest {
 
     @TempDir
@@ -68,7 +63,7 @@ class RootfsInstallerTest {
         }
     }
 
-    /** 安装器替身构造：specFor 固定返回给定 spec（null = 本机无可用镜像）。 */
+    // 安装器替身构造：specFor 固定返回给定 spec（null = 本机无可用镜像）
     private fun installer(fake: RootfsDownloader, spec: RootfsImageSpec?): RootfsInstaller =
         RootfsInstaller(
             store = WorkEnvStore(dir),
@@ -100,7 +95,7 @@ class RootfsInstallerTest {
         assertEquals("测试镜像", image.displayName)
         assertFalse(image.verified, "2026-10-29 用户令：一律不校验 sha256 ⇒ verified 恒 false")
 
-        // 树落在工作区自己目录内（1:1 归位）
+        // 树落在工作区自己目录内
         assertTrue(File(rootTreeOf(envId), "bin/sh").isFile)
         assertEquals("marker-content", File(rootTreeOf(envId), "a.txt").readText())
         assertTrue(File(rootTreeOf(envId), "etc/resolv.conf").readText().contains("223.5.5.5"))
@@ -118,7 +113,7 @@ class RootfsInstallerTest {
 
     @Test
     fun `sha256 不符_照样装_用户令不校验`() = runBlocking {
-        // spec 期望 A 的 sha、实供 B 的字节（旧口径 = 拒装换源；新口径 = 不校验，首个可用源即收）
+        // spec 期望 A 的 sha、实供 B 的字节：不校验，首个可用源即收
         val bytesA = fixture("a.txt")
         val bytesB = fixture("b.txt")
         val envId = createEnv()
@@ -184,7 +179,7 @@ class RootfsInstallerTest {
         assertNull(installer.install(envId))
         assertTrue(File(rootTreeOf(envId), "a.txt").isFile)
 
-        // 换包重装（模拟修复损坏树）——spec 原位替换
+        // 换包重装：spec 原位替换
         variables["spec"] = specFor(bytesB)
         fake.goodBytes = bytesB
         assertNull(installer.reinstall(envId))

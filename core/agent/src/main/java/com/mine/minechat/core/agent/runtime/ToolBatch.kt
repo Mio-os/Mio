@@ -9,18 +9,14 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
-/** 一次工具调用的完成体（T5 并行派发）：结果按原调用顺序回填，用时各自计量。 */
+// 一次工具调用的完成体：结果按原调用顺序回填，用时各自计量。
 data class ToolOutcome(
     val call: ToolCall,
     val result: ToolResultContent,
     val elapsedMs: Long,
 )
 
-/**
- * 只读工具白名单（T5 并行安全修订，对齐 DSH「只读可并发、写独占按提交序」）：
- * 在名单内 = 可并发（上限 [runToolCalls] 的 concurrency）；名单外 = 写/未知，**独占串行**。
- * 新增工具时：只读类加入本集合；写类不要加（并发写同一状态会竞态）。
- */
+// 只读工具白名单：名单内可并发，名单外（写/未知）独占串行。写类工具不要加进来。
 private val READ_ONLY_TOOLS = setOf(
     "moegirl_search",
     "hanime_search",
@@ -36,12 +32,7 @@ private val READ_ONLY_TOOLS = setOf(
     "schedule_list",
 )
 
-/**
- * T5 并行派发：
- *  - **整批全只读** → 并发执行（Semaphore 限流），结果按原调用顺序回填；
- *  - **批内混有写/未知工具** → 整批**串行按提交顺序**执行（写独占；避免并发写竞态与审批卡互相插队）。
- * 单调用失败沿 awaitAll 上抛（由分发层兜底）；顺序永远保持。
- */
+// 工具批派发：整批全只读 → 并发执行（限流）；含写/未知 → 整批按提交顺序串行。结果永远保序。
 suspend fun runToolCalls(
     dispatcher: ToolDispatcher,
     calls: List<ToolCall>,

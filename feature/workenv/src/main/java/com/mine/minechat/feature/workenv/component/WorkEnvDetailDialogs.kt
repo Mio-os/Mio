@@ -13,10 +13,7 @@ import com.mine.minechat.core.model.WorkEnvStats
 import com.mine.minechat.feature.workenv.R
 import com.mine.minechat.feature.workenv.WorkEnvDetailUiState
 
-/**
- * 文件条目三点动作弹层（委托公共 EntityActionSheet，全项目唯一标准）：删除（转确认弹窗），
- * 纯文字头（文件无头像语义）。前三点直连删除确认——与两列表页同病同治。
- */
+// 文件条目三点动作弹层（委托公共 EntityActionSheet）：删除转确认弹窗。
 @Composable
 internal fun WorkEnvFileActionSheet(
     entry: WorkEnvFileEntry,
@@ -37,10 +34,7 @@ internal fun WorkEnvFileActionSheet(
     )
 }
 
-/**
- * 详情页两枚删除确认弹窗（删文件/目录 + 删整个工作区；互斥出现，关闭共用 onDialogDismiss）。
- * 自 Screen 拆出守 200 行门；文案全走 feature strings（删工作区明示名称 + 文件数）。
- */
+// 详情页两枚删除确认弹窗（删文件/目录 + 删整个工作区，互斥出现）。
 @Composable
 internal fun WorkEnvDetailDialogs(
     uiState: WorkEnvDetailUiState,

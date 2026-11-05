@@ -10,10 +10,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.concurrent.CountDownLatch
 
-/**
- * 会话管理决策链（FakeSession + 假时钟，JVM 零进程）：
- * 会话复用 / 污染转单发+下条重建 / 连坏 3 次冷却 / 冷却届满重新给机会 / 闲置 TTL 收割。
- */
+// 会话管理决策链测试（FakeSession + 假时钟）：复用 / 污染降级 / 冷却 / TTL 收割。
 class ShellSessionManagerTest {
 
     private var clock = 1_000_000L
@@ -94,7 +91,7 @@ class ShellSessionManagerTest {
         assertTrue(built[0].killed)
     }
 
-    /** T1 v1.1 硬约束：busy 会话不被 TTL 收割（收割只在取锁后访问入口发生；命令在飞时锁被占）。 */
+    // busy 会话不被 TTL 收割（收割只在访问入口发生，命令在飞时锁被占）
     @Test
     fun `忙会话不被 TTL 收割`() = runBlocking {
         val busyManager = ShellSessionManager(now = { busyClock })

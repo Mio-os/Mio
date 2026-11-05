@@ -17,25 +17,9 @@ package com.mine.minechat.core.designsystem.theme.color.dynamiccolor
 
 import com.mine.minechat.core.designsystem.theme.color.utils.MathUtils
 
-/**
- * A class containing a value that changes with the contrast level.
- *
- * Usually represents the contrast requirements for a dynamic color on its background. The four
- * values correspond to values for contrast levels -1.0, 0.0, 0.5, and 1.0, respectively.
- *
- * @property low Value for contrast level -1.0
- * @property normal Value for contrast level 0.0
- * @property medium Value for contrast level 0.5
- * @property high Value for contrast level 1.0
- */
+// 对比度曲线：四个值分别对应对比度级别 -1 / 0 / 0.5 / 1，中间线性插值
 class ContrastCurve(val low: Double, val normal: Double, val medium: Double, val high: Double) {
-  /**
-   * Returns the value at a given contrast level.
-   *
-   * @param contrastLevel The contrast level. 0.0 is the default (normal); -1.0 is the lowest; 1.0
-   *   is the highest.
-   * @return The value. For contrast ratios, a number between 1.0 and 21.0.
-   */
+  // 取给定对比度级别对应的值
   fun get(contrastLevel: Double): Double {
     return when {
       contrastLevel <= -1.0 -> low

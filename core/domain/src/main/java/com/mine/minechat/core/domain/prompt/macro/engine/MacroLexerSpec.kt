@@ -2,10 +2,7 @@ package com.mine.minechat.core.domain.prompt.macro.engine
 
 import java.util.regex.Pattern
 
-/**
- * 词法模式（ST `MacroLexer.js` `modes` 9 种照录，方案 §10.1）。
- * ST 拼写 `macro_filter_modifer`（少个 i）照录，便于与 ST 源码逐行对照。
- */
+// 词法模式表：照录 ST MacroLexer.js 的 9 种模式（ST 拼写 macro_filter_modifer 原样照录）
 internal enum class MacroLexerMode {
     PLAINTEXT,
     MACRO_DEF,
@@ -18,13 +15,8 @@ internal enum class MacroLexerMode {
     VAR_VALUE,
 }
 
-/**
- * 单个 token 的词法规格（chevrotain createToken + enter/exits/using 标记的落点）：
- * [pattern] 为 ST 正则原文翻译；[scan] 为手写迭代扫描器（返回匹配结束偏移，-1 = 失配；
- * 用于 java.util.regex 会按迭代深度递归爆栈的量词组模式——见 [MacroLexerSpec] 的 plaintext）；
- * [pushMode]=PUSH_MODE、[popMode]=POP_MODE（两者同真 = 先弹后推，
- * 即 ST enter(..., {andExits})）、[skipped]=Lexer.SKIPPED、[emptyMatch]=ModePopper 专用空匹配。
- */
+// 单个 token 的词法规格：pattern 为 ST 正则原文，scan 为手写迭代扫描器（-1 = 失配）
+// pushMode/popMode/skipped/emptyMatch 对应 chevrotain 的模式切换与跳过标记
 internal data class MacroTokenSpec(
     val type: MacroTokenType,
     val pattern: Pattern? = null,
@@ -35,22 +27,19 @@ internal data class MacroTokenSpec(
     val emptyMatch: Boolean = false,
 )
 
-/**
- * 模式 → token 规格表（顺序 = ST `Def.modes` 声明序，chevrotain 按声明序首个命中，非最长匹配）。
- * 同一 token 跨模式共享同一 spec 实例（ST token 定义为全局对象，enter/exits 是全局标记）。
- */
+// 模式 → token 规格表：顺序 = ST 声明序（首个命中，非最长匹配）；同一 token 跨模式共享同一 spec 实例
 internal object MacroLexerSpec {
 
-    /** JS `\s` 字符类原文（Java `\s` 缺 Unicode 空白，手工对齐；ST 为标准）。 */
+    // JS `\s` 字符类原文（Java `\s` 缺 Unicode 空白，手工对齐）
     private const val WS = """[\t\n\x0B\f\r    -     　﻿]"""
 
-    /** ST IDENTIFIER_LEXER_PATTERN `[a-zA-Z][\w-_]*`（Macro.Identifier / Filter.Identifier / Identifier 共用）。 */
+    // ST IDENTIFIER_LEXER_PATTERN（Macro/Filter/普通 Identifier 共用）
     private val IDENT = Pattern.compile("""[a-zA-Z][\w-_]*""")
 
-    /** ST EndOfIdentifier `(?:\s+|(?=:{1,2})|(?=[|}]))`（Macro/Filter 两处同文）。 */
+    // ST EndOfIdentifier（Macro/Filter 两处同文）
     private val END_OF_IDENTIFIER = Pattern.compile("""(?:$WS+|(?=:{1,2})|(?=[|}]))""")
 
-    /** ST MACRO_VARIABLE_SHORTHAND_PATTERN：不允许连字符结尾（避免吃掉 `--`）。 */
+    // ST 变量简写标识符：不允许连字符结尾（避免吃掉 `--`）
     private val VAR_IDENT = Pattern.compile("""[a-zA-Z](?:[\w\-_]*[\w])?""")
 
     private fun spec(type: MacroTokenType, pattern: Pattern, push: MacroLexerMode? = null, pop: Boolean = false, skipped: Boolean = false) =
@@ -60,15 +49,7 @@ internal object MacroLexerSpec {
         spec(type, Pattern.compile(regex), push, pop, skipped)
 
     // ---- 通用（ST Tokens.*）----
-    /**
-     * ST Plaintext `(?:[^{]|\{(?!\{))+`（MacroLexer.js）——**手写迭代，非正则**（SOE 移植修复）：
-     * java.util.regex 对「量词组 + 择一」编译为 Loop 递归（GroupHead→Branch→CharProperty→
-     * BranchConn→GroupTail→Loop），每消费一个字符加深一层栈帧，长段无花括号纯文本（数千字符，
-     * 真实角色卡消息常态）即溢默认栈；V8/Irregexp 对同型编译为迭代循环，ST 原版无此问题。
-     * 扫描语义与正则逐字节等价：贪婪消费任意非 `{` 字符、以及后不跟 `{` 的 `{`（含 `{` 位于
-     * EOF——负前瞻在 EOF 成立）；遇 `{{` 或 EOF 停；起点即 `{{` 时零长 = 失配（-1，
-     * firstMatch 顺延下一 spec）。
-     */
+    // ST Plaintext 模式：手写迭代扫描（regex 对该量级会爆栈）；贪婪消费非 `{{` 文本，零长匹配 = 失配。
     private val plaintext = MacroTokenSpec(
         type = MacroTokenType.Plaintext,
         scan = { input, from ->
@@ -151,6 +132,6 @@ internal object MacroLexerSpec {
 
     fun specsOf(mode: MacroLexerMode): List<MacroTokenSpec> = table.getValue(mode)
 
-    /** 全部去重 spec（跨模式共享实例），tokenize 会话按 [MacroTokenType] 建 matcher。 */
+    // 全部去重 spec（跨模式共享实例），tokenize 会话按 MacroTokenType 建 matcher
     fun allSpecs(): List<MacroTokenSpec> = table.values.flatten().distinctBy { it.type }
 }

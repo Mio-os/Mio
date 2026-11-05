@@ -33,13 +33,8 @@ private val ModelLogoInset = 8.dp
 // 全消息列表共享的日期格式（UI 线程单例，线程安全无虞）
 private val dateTimeFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
 
-/**
- * 消息头部行：头像 + 名称（上）+ 日期时间（下，随「显示日期和时间」开关）。
- * - 助手：头像在左、名称/时间列在右；头像内容由「助手头像显示」二选一决定（助手头像 or 模型 logo）。
- * - 用户：名称/时间列在左、头像在右；整行由「显示用户头像」开关控制显隐。
- * [surging]=true（流式生成中的末尾助手消息且涌动开关开）时头像轮廓为旋转六瓣花边，见 [rememberAvatarSurgeShape]。
- * [createdAt] <= 0（未落时间戳）时不显示时间。
- */
+// 消息头部行：头像 + 名称 + 时间；助手头像二选一（助手/模型），用户整行随「显示用户头像」开关。
+// surging=true 时头像轮廓为旋转花边；createdAt<=0 时不显示时间。
 @Composable
 internal fun MessageHeader(
     isUser: Boolean,
@@ -83,7 +78,7 @@ internal fun MessageHeader(
     }
 }
 
-/** 名称 + 时间的竖排列；[alignEnd] 为用户侧（文本右对齐）时置 true。 */
+// 名称 + 时间的竖排列；alignEnd 为用户侧（文本右对齐）时置 true。
 @Composable
 private fun HeaderTextColumn(
     name: String,
@@ -110,16 +105,8 @@ private fun HeaderTextColumn(
     }
 }
 
-/**
- * 助手消息头部头像：二选一 —— 助手头像（EntityIcon 头像样式，支持真实图 + 首字回落）或 模型品牌 logo（SurfaceBright 圆底内缩）；[surging] 时轮廓随花边旋转涌动。
- *
- * ⚠ 重点教训：[surging] 翻转用 [key] **整体重建头像节点**。
- * 真根因不在重组链（埋点实证：完成瞬间 list→item→header→shape 四层全重组到 circle=true），
- * 而在渲染层——item 缓存绘制路径下**纯 clip outline 变更不触发重绘**：生成期花边靠 chunk 文本 /
- * 思考计时器的内容重绘「顺带」刷新，生成结束再无内容变化 → 花边→圆这最后一次 outline 变更
- * 永不上屏，定格最后一帧（后续任何强迫整项重绘的事件如滚动才会「自愈」回圆）。
- * key(surging) 翻转即换新节点，首绘必带正确 outline，对失效缺陷免疫；生成期 key 恒 true 不重建。
- */
+// 助手消息头部头像：二选一——助手头像或模型品牌 logo；surging 时轮廓随花边旋转涌动。
+// surging 翻转须用 key 整体重建头像节点：item 缓存绘制路径下纯 clip outline 变更不触发重绘。
 @Composable
 private fun AssistantHeaderAvatar(config: MessageDisplayConfig, surging: Boolean) {
     val shape = rememberAvatarSurgeShape(surging)
@@ -144,5 +131,5 @@ private fun AssistantHeaderAvatar(config: MessageDisplayConfig, surging: Boolean
     }
 }
 
-/** 毫秒时间戳 → `yyyy-MM-dd HH:mm:ss`（24 小时制，本地时区）。 */
+// 毫秒时间戳 → `yyyy-MM-dd HH:mm:ss`（本地时区）。
 private fun formatDateTime(timestamp: Long): String = dateTimeFormat.format(Date(timestamp))

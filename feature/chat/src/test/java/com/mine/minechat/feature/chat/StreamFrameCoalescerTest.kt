@@ -5,13 +5,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 落屏合并窗口判据单测（[StreamFrameCoalescer]，性能债务 #10）。
- *
- * 为什么值一条测试：合并这类「削次数」的改动，写错的形态全是**静默**的——要么少写一次（内容缺一块）、
- * 要么根本没合并上（白改），要么收尾后还补写一次（幽灵回落）。三种都不报错、不崩，只在屏幕上看出来。
- * 排期器注入（[scheduled] 手动放行）⇒ 不依赖真实时间，也不引 kotlinx-coroutines-test。
- */
+// 落屏合并窗口判据单测：排期器注入（手动放行），不依赖真实时间。
 class StreamFrameCoalescerTest {
 
     private val flushes = mutableListOf<Pair<String, List<ChatMessagePart>>>()
@@ -22,7 +16,7 @@ class StreamFrameCoalescerTest {
         onFlush = { key, parts -> flushes += key to parts },
     )
 
-    /** 放行当前已排期的补发（模拟窗口到期）。 */
+    // 放行当前已排期的补发（模拟窗口到期）。
     private fun advance() {
         val due = scheduled
         scheduled = mutableListOf()

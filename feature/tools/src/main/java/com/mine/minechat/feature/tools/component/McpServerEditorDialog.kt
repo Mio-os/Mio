@@ -27,11 +27,7 @@ import com.mine.minechat.core.model.McpServer
 import com.mine.minechat.core.model.McpTransport
 import com.mine.minechat.feature.tools.R
 
-/**
- * 服务器新建/编辑弹窗：传输方式二选一（SSE / HTTP）+ 名称 + 地址 + 启用开关；编辑态可携删除按钮。
- * ④ A批拆包：草稿四态留守主件（确认钮构造保存快照要读），AlertDialog 三内容块
- * 各自内聚为私有子件——表单 [McpEditorFields] / 确认钮 [McpEditorConfirmButton] / 取消删除钮排 [McpEditorDismissButtons]。
- */
+// 服务器新建/编辑弹窗：传输方式二选一（SSE / HTTP）+ 名称 + 地址 + 启用开关；编辑态可携删除按钮。
 @Composable
 internal fun McpServerEditorDialog(
     initial: McpServer,
@@ -81,7 +77,7 @@ internal fun McpServerEditorDialog(
     )
 }
 
-/** 弹窗表单区：传输方式二选一 + 名称 + 地址 + 启用开关行。 */
+// 弹窗表单区：传输方式二选一 + 名称 + 地址 + 启用开关行。
 @Composable
 private fun McpEditorFields(
     name: String,
@@ -126,7 +122,7 @@ private fun McpEditorFields(
     }
 }
 
-/** 确认钮：草稿 trim 后合入 initial 快照回传；名称空白置灰。 */
+// 确认钮：草稿 trim 后合入 initial 快照回传；名称空白置灰。
 @Composable
 private fun McpEditorConfirmButton(
     initial: McpServer,
@@ -153,7 +149,7 @@ private fun McpEditorConfirmButton(
     }
 }
 
-/** 取消 / 删除钮排：删除仅编辑态（onDelete 非空）出现，error 色。 */
+// 取消 / 删除钮排：删除仅编辑态（onDelete 非空）出现，error 色。
 @Composable
 private fun McpEditorDismissButtons(
     onDelete: (() -> Unit)?,

@@ -12,10 +12,10 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** 内核调度 10 例（P7 收官版）：runId / 同会话排队 / 自动续跑 / 取消 / 未知 id / 跨会话并行 / turn+step 可见 / 来源透传 / 未装配可读失败。 */
+// 内核调度测试：runId / 排队 / 续跑 / 取消 / 跨会话并行 / turn+step 可见 / 来源透传 / 未装配可读失败。
 class KernelApiTest {
 
-    /** 可闸住的假执行体：execute 挂起直到 gate 完成，用于观察"正在跑"；上报 turn/step 驱动 SessionView。 */
+    // 可闸住的假执行体：挂起直到 gate 完成，用于观察"正在跑"。
     private class GateExecutor : TurnExecutor {
         val gate = CompletableDeferred<Unit>()
         var requests = 0
@@ -63,7 +63,7 @@ class KernelApiTest {
         runCurrent()
 
         assertEquals(1, gate.requests, "第二个不应并发执行")
-        // 语义：有在飞 = RUNNING；queued 只是"后面还排着几条"，不改变会话状态
+        // 有在飞 = RUNNING；queued 只表示"后面还排着几条"
         assertEquals(SessionState.RUNNING, kernel.observe("s1").value.state)
         assertEquals(1, kernel.observe("s1").value.queued)
         assertEquals(RunState.QUEUED, kernel.runs().first { it.runId == second }.state)
@@ -132,7 +132,7 @@ class KernelApiTest {
         val id = kernel.submit(send("s1"))
         runCurrent()
 
-        // T1.5：内核在 step 边界就拿到事实（不是等 run 结束）——executor 经 listener 上报
+        // 内核在 step 边界就拿到事实（executor 经 listener 上报）
         assertEquals(1, kernel.observe("s1").value.activeTurn)
         assertEquals(1, kernel.observe("s1").value.activeStep)
         assertEquals(RunSource.USER, kernel.observe("s1").value.activeSource)
@@ -179,7 +179,7 @@ class KernelApiTest {
         assertTrue(e is IllegalStateException && e.message!!.contains("TurnExecutor not configured"))
     }
 
-    /** P6：在飞轮相位真相——建（等首字）→ 首字熄 → 工具轮回填亮轮间 → 首字再熄 → run 终局清。 */
+    // 在飞轮相位真相：随事实翻转、随 run 终局清。
     @Test
     fun `liveFor 轮相位随事实翻转且随 run 终局清空`() = runTest {
         val gate = GateExecutor()
@@ -209,7 +209,7 @@ class KernelApiTest {
         assertEquals(null, live.value, "run 终局在飞态清空")
     }
 
-    /** P6：请求带的 replyId（UI 气泡锚）落进在飞态；终局清。 */
+    // 请求带的 replyId（UI 气泡锚）落进在飞态；终局清。
     @Test
     fun `liveFor 携带请求的 replyId 气泡锚`() = runTest {
         val gate = GateExecutor()

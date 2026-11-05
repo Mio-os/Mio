@@ -15,17 +15,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * B 类**真机端到端**（分家台账 T7「B 类 html 接入」）：协调器 request（html）→ 分派引擎 →
- * 资源帽卫兵 → **卡片域虚拟路径直载**（P0：原 `loadDataWithBaseURL(about:blank)` 是
- * opaque origin，卡片 `localStorage` 抛 SecurityError 致初始化链断）→ onPageFinished + DOM ready +
- * **Tailwind 编译就绪门**（源码引 Play CDN 时）+ 双动画帧 →
- * 位图截帧（×density、最长边帽）→ 后台 PNG 编码 → Ready（Raster 产物）。
- *
- * 断言刻意分两层：**格式层**（PNG magic + 宽高比有限正——版式数值不钉，随内容而变）；**像素层**
- * （采样格点中必有着色像素——专防「软件画布空截帧」：Chromium 软件绘制在部分设备可能给白图，
- * 空截帧 = 本测试红 = 记 方案 §6 知情项）。真机操作法见 方案 §6 T4 记录。
- */
+// B 类真机端到端：协调器 request(html) → 卡片域直载 → 截帧 PNG 编码 → Ready(Raster)。
+// 断言分格式层（PNG magic + 宽高比）与像素层（采样必有着色像素，防空截帧）。
 @RunWith(AndroidJUnit4::class)
 class RichHtmlDirectEngineEndToEndTest {
 
@@ -74,7 +65,7 @@ class RichHtmlDirectEngineEndToEndTest {
         assertTrue("疑似空截帧（全图近白）——软件画布绘制失效；采样着色点 = $colored", colored > 0)
     }
 
-    /** 坑点 #6：B 类网络关下的外链字体形态 = 回落系统字（不报错不空白不挂死），内容照常着色。 */
+    // B 类网络关下的外链字体形态 = 回落系统字（不报错不空白不挂死），内容照常着色。
     @Test
     fun B类外链网络字体回落不空白不挂死() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -115,11 +106,7 @@ class RichHtmlDirectEngineEndToEndTest {
     }
 
     private companion object {
-        /**
-         * 简单状态卡：紫条 + 文字（像素层断言依赖其着色内容）。
-         * **T11 语义纪律**：html 判净走 ② Native——本测试钉的是 ③ B 直载截帧链，载荷刻意带
-         * `<script>` 活性标记（§3.1 判据：script 即脏）钉在脏档路由上。
-         */
+        // 简单状态卡（紫条 + 文字，供像素层断言）；带 <script> 活性标记钉在脏档直载路由上。
         private val SAMPLE_HTML = """
             <!DOCTYPE html><html><head><meta charset="utf-8"><style>
             body{margin:0;font-family:sans-serif;background:#fef7ff;}
@@ -131,10 +118,7 @@ class RichHtmlDirectEngineEndToEndTest {
             </div></body></html>
         """.trimIndent()
 
-        /**
-         * 外链网络字体卡（坑点 #6）：Google Fonts 外链被网络关拦成空响应 ⇒ font-family 回落 sans-serif。
-         * script 活性标记同上（T11 起 `<link>` 只是外链标记不路由，净卡走 ②——须钉 ③ 才验得到回落链）。
-         */
+        // 外链网络字体卡：Google Fonts 外链被拦 ⇒ font-family 回落 sans-serif；带 script 标记钉脏档链。
         private val FONT_LINK_HTML = """
             <!DOCTYPE html><html><head><meta charset="utf-8">
             <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=NonexistentSpikeFont:wght@400&display=swap">

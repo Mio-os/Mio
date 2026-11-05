@@ -7,17 +7,10 @@ import okio.ForwardingSource
 import okio.buffer
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** 流式回写间隔：SSE 每秒几十个 chunk，每个都回写 = 整表重建 + 重组风暴，250ms 合并一次。 */
+// 流式回写间隔：SSE 每秒几十个 chunk，250ms 合并一次回写
 internal const val ResponseFlushIntervalMs = 250L
 
-/**
- * 响应体是否为可读文本（决定是否采集正文）：
- *  - `text/` 开头的 MIME（含 `text/event-stream`）、JSON 家族、ndjson / jsonl、form、XML 家族。
- *
- * 二进制（图片 / 音频 / 视频）不采集正文——共享 client 上还跑着 Coil 图片、生图下载、TTS 音频，
- * 抄进内存环形缓冲就是几十 MB 的白账；这类响应连 tee 都不包（零拷贝）。
- * 缺 Content-Type 时**按文本采**：头缺失本身就是要排查的现场，且采集有字符上限兜底。
- */
+// 响应体是否为可读文本（决定是否采集正文）；二进制不采集连 tee 都不包，缺 Content-Type 按文本采
 internal fun isTextualContentType(contentType: String?): Boolean {
     if (contentType == null) return true
     val mime = contentType.substringBefore(';').trim().lowercase()
@@ -31,11 +24,7 @@ internal fun isTextualContentType(contentType: String?): Boolean {
         mime.endsWith("+xml")
 }
 
-/**
- * UTF-8 安全前缀长度：返回 `bytes[0, size)` 里**完整**字符序列的末尾位置。
- * 只在末尾被读边界切断时回退（最多回看 3 字节）——不回退就会把多字节字符劈成两半，
- * 中文/emoji 流式响应必然踩到（一次 `read` 的边界与字符边界无关）。
- */
+// UTF-8 安全前缀长度：回退读边界切断的多字节字符（最多回看 3 字节），保证不劈半个字符
 internal fun safeUtf8PrefixLength(bytes: ByteArray, size: Int): Int {
     var i = size - 1
     var continuation = 0
@@ -58,16 +47,7 @@ internal fun safeUtf8PrefixLength(bytes: ByteArray, size: Int): Int {
     return size
 }
 
-/**
- * 响应体三通管：把下游读到的字节顺手抄进缓冲（**不额外读**、不阻塞、不改时序），
- * 边收边按 [ResponseFlushIntervalMs] 回写，EOF / close / 异常断开时定稿。
- *
- * 只覆盖文本响应（见 [isTextualContentType]，由拦截器判）；`contentType` / `contentLength`
- * 原样透传（SSE 的 length 为 -1）。
- *
- * 口径说明：抄的是**已从 socket 读到的字节**，而 Okio 会预读（一次 `read` 8KB 级），所以取消时
- * 采集内容可能比「界面上已渲染的字」略多——那是真实到达的字节，调试时以它为准。
- */
+// 响应体三通管：把下游读到的字节顺手抄进缓冲（不额外读、不阻塞、不改时序），边收边按间隔回写，收口时定稿
 internal class CapturingResponseBody(
     private val delegate: ResponseBody,
     private val maxChars: Int,
@@ -88,7 +68,7 @@ internal class CapturingResponseBody(
     override fun source(): BufferedSource = source
 
     private val source: BufferedSource = object : ForwardingSource(delegate.source()) {
-        // 中转缓冲：上游读到的字节先落这里，再原样转给下游（不改字节、不改顺序、不改长度）
+        // 中转缓冲：上游字节先落这里，再原样转给下游
         private val transit = Buffer()
 
         override fun read(sink: Buffer, byteCount: Long): Long {
@@ -116,8 +96,7 @@ internal class CapturingResponseBody(
         bytes += chunk.size
         appendText(chunk)
         val now = System.currentTimeMillis()
-        // 已截断（= 文本已封顶，不再增长）时不再周期回写：长挂连接（MCP GET）会一直有字节进来，
-        // 没必要每 500ms 复制一份定长正文；定稿时统一 emit。
+        // 已截断（文本封顶）时不再周期回写，定稿时统一 emit
         if (!truncated && now - lastFlushAt >= ResponseFlushIntervalMs) {
             lastFlushAt = now
             emit(done = false)
@@ -150,7 +129,7 @@ internal class CapturingResponseBody(
         onProgress(text.toString(), bytes, truncated, done)
     }
 
-    /** 收口（幂等）：EOF / 正常 close / 取消 / 异常都会走到这里，半截响应同样落盘。 */
+    // 收口（幂等）：EOF / close / 取消 / 异常都走到这里，半截响应同样落盘
     private fun finish() {
         if (!finished.compareAndSet(false, true)) return
         emit(done = true)

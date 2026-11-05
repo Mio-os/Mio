@@ -9,10 +9,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
-/**
- * 列表分区组头（主色小标题）：预设条目页「已挂载 / 未挂载」、世界书详情「条目」共用。
- * 自 PresetEntriesTab 私有按 §5 两次法则上提。
- */
+// 列表分区组头（主色小标题）：预设条目页「已挂载 / 未挂载」、世界书详情「条目」共用
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Text(

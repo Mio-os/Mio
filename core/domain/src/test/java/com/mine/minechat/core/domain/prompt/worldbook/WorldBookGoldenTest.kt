@@ -17,23 +17,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-/**
- * 阶段 D 世界书 golden（18 用例，gen_worldbook_golden.py 调权威参考
- * st_pipeline/worldinfo.py 产出期望；生成器与本文件同目录 resources/worldbook/）。
- *
- * Kotlin 侧跑同一条链并逐字段断言逐字节一致：
- *  Collector.collect → Merger.merge → Merger.applyOverrides → onlyEnabled 过滤
- *  → Activator.activate（首轮逐条原因）/ activateRecursive
- *  → Layout.splitByPosition / join / formatWi → DepthGrouper.group → OUTLET 收集。
- *
- * tianshu_shape 用例 = 天书江湖录组装报告世界书段形状复现（16 条 2 停用、
- * uid15 常驻内容含「武斗会」→ 递归第 2 轮 uid4 追加末尾、BEFORE[3,13,5,4]）。
- *
- * **例外（不可用生成器重刷）**：`activation_gates` 用例的 expect 已按 **ST 真实语义**修订——
- * 关键词判中走 matchKeys（仅斜杠 `/re/flags` 格式当正则，"a.c" 为字面量不再命中 "aXc"），
- * Python 参照 worldinfo.py `_compile` 的「一切 key 皆大小写不敏感正则」为失真；
- * 修订理由见 [WorldBookActivator] KDoc 已知偏差（比照 PipelineGoldenTest regex 双例先例）。
- */
+// 世界书 golden 测试：期望由生成器对拍 ST 权威参考产出，Kotlin 跑同一条链逐字段断言一致。
 class WorldBookGoldenTest {
 
     private val cases: JsonArray = run {

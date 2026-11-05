@@ -21,19 +21,14 @@ import com.mine.minechat.feature.memory.component.CreateFileDialog
 import com.mine.minechat.feature.memory.component.MemoryHistoryDialog
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * 设置页·全局记忆（三级同构「记忆」）：底部两页签「用户画像（默认）/ 综合记忆」；
- * 顶栏 +「新建」/ 底部两圆 [History=沉淀历史][⟳=立即沉淀]。
- * **身体 = 三级共用 [AssistantMemoryContent]**（#55 收口：导出整体撤除〔用户令〕，
- * 全局页归一无差异面）；body 只放记忆本体——空态一行「暂无记忆」不画气泡。
- */
+// 设置页·全局记忆：底部两页签「用户画像（默认）/ 综合记忆」；顶栏 + 新建、底部历史与立即沉淀。
+// 身体 = 三级共用 AssistantMemoryContent。
 @Composable
 fun MemoryScreen(
     viewModel: ScopedMemoryViewModel = koinViewModel(),
     onBack: () -> Unit = {},
     onFileClick: (name: String, category: MemoryCategory) -> Unit,
 ) {
-    // #55 收口：单 VM + bind 域——全局页恒 global()
     LaunchedEffect(Unit) { viewModel.bind(MemoryScope.global()) }
     val shownByCategory by viewModel.shownByCategory.collectAsStateWithLifecycle()
     val tab by viewModel.tab.collectAsStateWithLifecycle()
@@ -88,8 +83,6 @@ fun MemoryScreen(
         onDragFinished = viewModel::onDragFinished,
     )
 }
-
-/** 弹窗件 = component/（CreateFileDialog 新建 + MemoryHistoryDialog 历史，守 Screen 200 软门拆出）。 */
 
 @Preview(showBackground = true)
 @Composable

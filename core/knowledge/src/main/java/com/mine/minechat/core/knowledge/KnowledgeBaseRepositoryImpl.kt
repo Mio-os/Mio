@@ -6,7 +6,7 @@ import com.mine.minechat.core.model.KnowledgeBase
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-/** 知识库仓库实现：knowledge.db 桶内 knowledge_base 表（删库级联删文档+块由 FK CASCADE 承担）。 */
+// 知识库仓库实现：knowledge.db 桶内 knowledge_base 表（删库级联删由 FK CASCADE 承担）。
 class KnowledgeBaseRepositoryImpl(
     private val kbDao: KnowledgeBaseDao,
 ) : KnowledgeBaseRepository {

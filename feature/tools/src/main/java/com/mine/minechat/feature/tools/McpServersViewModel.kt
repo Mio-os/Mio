@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/** MCP 服务器管理：列表 + 增删改 + 启停（server 级）+ 连接状态（试连 enabled server 供两态图标）。 */
+// MCP 服务器管理 VM：列表 + 增删改 + 启停 + 连接状态（试连 enabled server 供两态图标）。
 class McpServersViewModel(
     private val mcpServerRepo: McpServerRepository,
     private val registry: McpToolRegistry,
@@ -22,10 +22,10 @@ class McpServersViewModel(
 
     val connectionStates: StateFlow<Map<String, McpConnectionState>> = registry.connectionStates
 
-    /** 已连上服务器的工具数（同步读缓存；check 先填缓存后写 Connected，connectionStates 驱动的重组里读到的即新值）。 */
+    // 已连上服务器的工具数（同步读缓存）。
     fun toolCounts(): Map<String, Int> = registry.cachedToolCounts()
 
-    /** 试连所有启用 server（刷新两态图标）：并行、互不阻塞，各自写回自己的状态。 */
+    // 试连所有启用 server（刷新两态图标），并行互不阻塞。
     fun refresh() {
         servers.value.filter { it.enabled }.forEach { server ->
             viewModelScope.launch { registry.check(server) }

@@ -9,15 +9,10 @@ import com.mine.minechat.core.domain.attachment.AttachmentPaths
 import java.io.ByteArrayOutputStream
 import java.io.File
 
-/** 已编码图片：raw base64 + mime（供各 provider body 拼装 data URL / inlineData）。 */
+// 已编码图片：raw base64 + mime（供各 provider body 拼装 data URL / inlineData）
 internal data class EncodedImage(val mime: String, val base64: String)
 
-/**
- * 图片 → base64（压缩参数不保守）：
- *   - GIF 原样保留（读原始字节转 base64）；
- *   - 其余解码 → 按 Exif 归一方向 → JPEG q85 压缩 → base64。
- * 压缩上限 maxDimension=10000、maxPixels=16M（即 4000 万像素以内不缩小，符合 4K 级别原图）。
- */
+// 图片 → base64：GIF 原样保留，其余按 Exif 归一方向 → JPEG q85 压缩；上限 10000px / 16M 像素
 internal object ImageEncoder {
     private const val MAX_DIMENSION = 10_000
     private const val MAX_PIXELS = 16_000_000L
@@ -52,7 +47,7 @@ internal object ImageEncoder {
         return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
     }
 
-    /** 采样率取 2 的幂，令缩放后像素数 ≤ MAX_PIXELS 且长宽 ≤ MAX_DIMENSION。 */
+    // 采样率取 2 的幂，令缩放后像素数 ≤ MAX_PIXELS 且长宽 ≤ MAX_DIMENSION
     private fun computeSampleSize(width: Int, height: Int): Int {
         var sample = 1
         while ((width / sample).toLong() * (height / sample) > MAX_PIXELS ||
@@ -79,7 +74,7 @@ internal object ImageEncoder {
         return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
     }
 
-    /** 读文件头嗅探真实 mime（不含文件扩展名，避免误判）。 */
+    // 读文件头嗅探真实 mime（不依赖扩展名）
     private fun guessMimeType(file: File): String {
         val header = runCatching {
             ByteArray(16).also { buf -> file.inputStream().use { it.read(buf) } }
@@ -94,11 +89,7 @@ internal object ImageEncoder {
         }
     }
 
-    /**
-     * ⚠ 必须经 [AttachmentPaths.localPathOf] **解码**：落库 url 是 `Uri.fromFile` 的
-     * 百分号转义形态（物理名的扩展名取自用户文件名，可为中文/带空格），裸剥前缀得到不存在的路径
-     * ⇒ `encode` 静默返回 null ⇒ 这张图**根本不进请求**，模型看不到它，UI 无任何提示。
-     */
+    // 必须经 AttachmentPaths.localPathOf 解码落库 url（百分号转义形态），否则路径不存在
     private fun urlToFile(url: String): File? {
         val path = AttachmentPaths.localPathOf(url) ?: return null
         return if (path.isBlank()) null else File(path)

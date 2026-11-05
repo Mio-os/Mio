@@ -6,13 +6,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 未知自定义标签兜底分派判定单测（[Element.hasBlockChildren]，方案 A）：
- * 含块级子元素（details/div/p/ul）→ 判真改走 HtmlBlockContainer 容器分派，
- * 不再被整体行内化剥壳成平文本（catsay>details 折叠卡失效的根因）；
- * 纯行内子元素（文本/b/span）→ 判假维持 Paragraph 原路径，
- * 短消息窄右对齐气泡不被 fillMaxWidth 撑宽。
- */
+// [Element.hasBlockChildren] 兜底分派判定单测：含块级子元素走 HtmlBlockContainer 容器，纯行内子元素维持 Paragraph 原路径。
 class HtmlContainerDispatchTest {
 
     private fun firstElement(html: String): Element =

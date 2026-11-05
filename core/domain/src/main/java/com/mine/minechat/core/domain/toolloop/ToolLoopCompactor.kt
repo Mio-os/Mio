@@ -21,28 +21,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import java.util.Locale
 
-/**
- * 工具循环的轮间瘦身：**清旧**（就地换占位符，零网络调用）与**压缩**
- * （前缀摘要成一条 user 消息，复用 [ContextCompressor]）。
- *
- * 两条协议安全线：
- *  - 清旧只动 tool 结果的文本（tool_result 是模型可编辑数据）；配对 id 与思考签名块一概不碰。
- *  - 压缩整条消息换出（摘要行 + 保尾），边界永不切在 assistant（带调用）与其 tool 结果之间——
- *    孤儿配对在三家协议上都是 400。
- *
- * in-loop 纯内存：每次 generate 从 DB 全量历史重组，这里只改本轮回环里的 `messages`，DB 永远全量无损。
- */
+// 工具循环的轮间瘦身：清旧（就地换占位符）与前缀压缩（摘要成一条 user 消息）。
+// 只动本轮回环内存里的 messages，DB 永远全量无损；配对 id 与思考签名块不碰。
 class ToolLoopCompactor(
     private val engine: ContextCompressor,
-    /** 只为模板宏 `{{user}}`（用户档案名），与 feature:chat `ChatCompressor` 同源取法。 */
+    // 只为模板宏 {{user}}（用户档案名）
     private val settingsRepo: SettingsRepository,
 ) {
 
-    /**
-     * 轮间预算编排（两段式）：估算越线 → 清旧 → 仍越线 → 前缀压缩。
-     * `windowTokens` 为 0（聊天模型行缺失）⇒ 预算闸禁用，原样返回。
-     * 任何压缩失败都降级为只清不压，绝不阻塞生成。
-     */
+    // 轮间预算编排（两段式）：估算越线 → 清旧 → 仍越线 → 前缀压缩；压缩失败降级为只清
     suspend fun shrinkIfNeeded(
         messages: MutableList<PromptMessage>,
         lastUsage: TokenUsage?,
@@ -91,7 +78,7 @@ class ToolLoopCompactor(
         return shrunk
     }
 
-    /** 溢出恢复：已确证超限时不判线，直接清旧 + 压缩；压缩失败退化为只清。 */
+    // 溢出恢复：已确证超限时直接清旧 + 压缩；压缩失败退化为只清
     suspend fun recoverFromOverflow(
         messages: MutableList<PromptMessage>,
         assistant: Assistant,
@@ -103,16 +90,8 @@ class ToolLoopCompactor(
         return (compactPrefix(cleared, assistant, sessionConfig, chatModelId, windowTokens) ?: cleared).toMutableList()
     }
 
-    /**
-     * 前缀摘要压缩：`[system 不动] + [user: 摘要] + 保尾`。
-     * 返回 null = 本次不压 / 压失败（调用方保留清旧后的列表继续跑），不抛业务异常
-     * （[CancellationException] 照常透传）。
-     *
-     * 保尾按 token 预算选边界：自链尾累加 [ToolLoopBudget.messageTokens] 攒够
-     * [ToolLoopBudget.retainTokens] 即停——条数口径会让「3 万字结果」与「20 字寒暄」等价。
-     *
-     * 摘要模型：会话快照已配压缩模型则用之，否则聊天模型（in-loop 频发，零新配置）。
-     */
+    // 前缀摘要压缩：[system 不动] + [user: 摘要] + 保尾；返回 null = 不压/压失败。
+    // 保尾按 token 预算选边界；摘要模型优先用会话配置的压缩模型，否则聊天模型。
     suspend fun compactPrefix(
         messages: List<PromptMessage>,
         assistant: Assistant,
@@ -169,7 +148,7 @@ class ToolLoopCompactor(
     private fun toolResultChars(messages: List<PromptMessage>): Int =
         messages.filter { it.role == "tool" }.sumOf { m -> m.texts.sumOf { it.length } }
 
-    /** 压缩切分产物：system（原样保留）/ prefix（进摘要）/ tail（原样保留）。 */
+    // 压缩切分产物：system / prefix / tail
     internal data class CompactSplit(
         val system: List<PromptMessage>,
         val prefix: List<PromptMessage>,
@@ -177,24 +156,20 @@ class ToolLoopCompactor(
     )
 
     companion object {
-        /** 旧工具结果占位符：调用入参仍完整保留在配对的 assistant 消息里（模型可据此追问重调）。 */
+        // 旧工具结果占位符（调用入参仍保留在配对的 assistant 消息里）
         internal const val CLEARED_PLACEHOLDER = "[旧工具结果已清除：调用入参保留于 assistant 消息]"
 
-        /** 摘要行前缀：把「这是进度摘要」说清，避免模型把它当用户新指令。 */
+        // 摘要行前缀：说明这是进度摘要而非用户新指令
         internal const val SUMMARY_PREFIX = "（以下是本任务此前进度的摘要，请据此继续）\n\n"
 
-        /** 逐级多清一轮的上限（防病态链上「每轮只省一点点」时无限循环）。 */
+        // 逐级多清一轮的上限（防无限循环）
         private const val MAX_CLEAR_ROUNDS = 8
 
-        /** 压缩产物组装（纯函数，JVM 可测）：`[system 原样] + [user: 摘要] + tail 原样`。 */
+        // 压缩产物组装：[system 原样] + [user: 摘要] + tail 原样
         internal fun assembleCompacted(split: CompactSplit, summary: String): List<PromptMessage> =
             split.system + PromptMessage("user", listOf(SUMMARY_PREFIX + summary)) + split.tail
 
-        /**
-         * 清旧工具结果：保最近 [keepPairs] 个 tool 消息，更早的文本换占位符。
-         * 不删消息、不动配对、不动思考签名块。
-         * [keepPairs] 是协议安全底线（至少留最后一条结果），不是内容预算。
-         */
+        // 清旧工具结果：保最近 keepPairs 个 tool 消息，更早的文本换占位符；不删消息、不动配对与签名块
         fun clearOldToolResults(messages: List<PromptMessage>, keepPairs: Int): List<PromptMessage> {
             val toolIndices = messages.indices.filter { messages[it].role == "tool" }
             if (toolIndices.size <= keepPairs) return messages
@@ -204,11 +179,7 @@ class ToolLoopCompactor(
             }
         }
 
-        /**
-         * 压缩切分（保尾 [retainTokens] token，整对不切）：尾部首条若是 tool 结果（其 assistant 伙伴留在
-         * 前缀里 = 孤儿结果 400），边界前移吃进伙伴；前缀无可摘要文本 ⇒ null。
-         * 自链尾累加 token 到 ≥ [retainTokens] 即停，链尾那条无条件进尾部。
-         */
+        // 压缩切分：保尾 retainTokens token、整对不切（尾部首条若是 tool 则边界前移吃进 assistant 伙伴）；无可摘要文本返回 null
         internal fun splitForCompact(messages: List<PromptMessage>, retainTokens: Int): CompactSplit? {
             val system = messages.filter { it.role == "system" } // ST 管线产物，永不动
             val body = messages.filterNot { it.role == "system" }

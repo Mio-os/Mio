@@ -24,13 +24,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * [RegexViewModel] 契约单测（纯 JVM，仓库全 fake，StRegexMapper 真实现）：
- * 三入口互斥归属（presetId > groupId > ownerAssistantId）与数据源切换（flatMapLatest）、
- * 新建默认名/作用域随入口、导入脚本归属覆写、启停取反（WhileSubscribed 需先订阅）。
- * 脚手架：Main 落 UnconfinedTestDispatcher（viewModelScope 即时执行）；
- * uiState 是 WhileSubscribed stateIn——断言前用 backgroundScope 订阅打开上游。
- */
+// RegexViewModel 契约单测：三入口互斥归属与数据源切换、新建默认名/作用域、导入归属覆写、启停取反
+// uiState 是 WhileSubscribed stateIn——断言前用 backgroundScope 订阅打开上游
 @OptIn(ExperimentalCoroutinesApi::class)
 class RegexViewModelTest {
 
@@ -76,7 +71,7 @@ class RegexViewModelTest {
     private fun script(id: String, disabled: Boolean = false) =
         RegexScript(id = id, name = id, findRegex = "f-$id", disabled = disabled)
 
-    /** 打开 WhileSubscribed 订阅（stateIn 无订阅者时 uiState.value 停在初值）。 */
+    // 打开 WhileSubscribed 订阅，否则 uiState.value 停在初值
     private fun kotlinx.coroutines.test.TestScope.subscribe(vm: RegexViewModel) =
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.toList(mutableListOf()) }
 

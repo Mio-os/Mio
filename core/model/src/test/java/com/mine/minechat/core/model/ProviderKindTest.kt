@@ -5,10 +5,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 提供商种类 → 允许的模型类型：这是「提供商页只出四类、语音页只出两档」的单一判据，
- * 仓库守卫与模型编辑页候选集共用，故在纯 Kotlin 层钉死。
- */
+// 提供商种类 → 允许的模型类型：仓库守卫与模型编辑页候选集共用的单一判据，在纯 Kotlin 层钉死
 class ProviderKindTest {
 
     @Test

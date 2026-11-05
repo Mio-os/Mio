@@ -15,20 +15,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
-/**
- * `SessionLogSink` 的 JSONL 实现：**单写者 + 顺序落盘**。
- *
- * 形状照 `SelectionWriter` 先例：调用方只入队，`seq`/`ts` 与文件句柄全由唯一消费者持有
- * ⇒ **行序 = 事实序**，无需调用方协调。
- *
- * 失败语义（方案 D2/D6）：入队失败静默丢弃并记一行 W；消费循环自身异常则记日志后退出，
- * 后续事件自动丢弃——**日志系统永不把生成拖下水**。
- *
- * 调度器由调用方给的 [scope] 决定（生产传 `Dispatchers.IO`，单测传 `Dispatchers.Unconfined`
- * 以获得确定性）——本类不硬编码线程，否则单测只能靠轮询等异步，必然偶发。
- *
- * 文件布局见 `design/功能/Agent运行时/方案.md` §3。
- */
+// SessionLogSink 的 JSONL 实现：单写者顺序落盘，行序即事实序；任何失败静默降级，不拖累生成。
 class JsonlSessionLog(
     private val root: File,
     private val scope: CoroutineScope,
@@ -57,7 +44,7 @@ class JsonlSessionLog(
         files.values.forEach { runCatching { it.writer.flush() } }
     }
 
-    /** 关闭队列并刷盘；之后 [append] 静默丢弃。 */
+    // 关闭队列并刷盘；之后 append 静默丢弃
     fun close() {
         queue.close()
         files.values.forEach { runCatching { it.writer.close() } }
@@ -120,13 +107,13 @@ class JsonlSessionLog(
     private fun segNo(sessionId: String, f: File): Int? =
         f.name.removePrefix("$sessionId.").removeSuffix(".jsonl").toIntOrNull()
 
-    /** 取该会话所有段里最后一条**可解析**事件的 seq + 1；全空/全坏返回 0。 */
+    // 取该会话所有段里最后一条可解析事件的 seq + 1；全空/全坏返回 0
     private fun lastSeq(sessionId: String): Long {
         val all = (segments(sessionId) + File(root, "$sessionId.jsonl")).filter { it.exists() }
         return all.maxOfOrNull { lastSeqIn(it) } ?: 0L
     }
 
-    /** 从文件尾读最后一条可解析事件的 seq；空 / 全坏返回 0。 */
+    // 从文件尾读最后一条可解析事件的 seq；空/全坏返回 0
     private fun lastSeqIn(file: File): Long {
         if (file.length() == 0L) return 0L
         return runCatching {
@@ -138,7 +125,7 @@ class JsonlSessionLog(
                 String(buf, Charsets.UTF_8)
                     .lineSequence()
                     .filter { it.isNotBlank() }
-                    // 坏行（半行/编辑损坏）不能让续号退回 0：逐行回退找最后一条可解析的
+                    // 坏行不能让续号退回 0：逐行回退找最后一条可解析行
                     .lastOrNull { line ->
                         runCatching { json.decodeFromString(SessionEvent.serializer(), line) }.isSuccess
                     }

@@ -17,31 +17,25 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-/**
- * 任务清单：
- * 按会话 id 隔离的 StateFlow；[dir] 非空 = 落盘持久（`filesDir/todo/<sessionId>.json`，tmp+rename 原子换位），
- * 空 = 纯内存（单测/旧装配）。写方 = `todo_write`；读方 = 聊天页进度卡。
- */
+// 任务清单存储：按会话 id 隔离的 StateFlow；dir 非空则落盘持久（tmp+rename 原子写）。
+// 写方 = todo_write 工具；读方 = 聊天页进度卡。
 class TodoListStore(private val dir: File? = null) {
 
     private val lists = mutableMapOf<String, MutableStateFlow<List<TodoItem>>>()
     private val loaded = mutableSetOf<String>()
 
-    /** 会话级清单流（首次访问即建空表，同会话引用稳定；有 [dir] 时首访懒加载）。 */
+    // 会话级清单流（首次访问即建空表；有 dir 时首访懒加载）。
     fun list(sessionId: String): StateFlow<List<TodoItem>> = synchronized(lists) {
         ensureLoaded(sessionId)
         lists.getOrPut(sessionId) { MutableStateFlow(emptyList()) }
     }
 
-    /**
-     * IO 预加载（P1-1）：切会话时先把该会话清单读进内存，UI 侧 [list] 命中 `loaded` 不再主线程读盘。
-     * 幂等；无 [dir] / 已加载即直接返回。调用方负责在后台上下文里调（内部也 withContext(IO) 兜底）。
-     */
+    // IO 预加载：切会话时后台先读盘，UI 侧 list 命中后不再主线程读盘；幂等。
     suspend fun preload(sessionId: String) = withContext(Dispatchers.IO) {
         synchronized(lists) { ensureLoaded(sessionId) }
     }
 
-    /** 整表替换（工具语义：新表即真相；有 [dir] 时立即落盘）。 */
+    // 整表替换（新表即真相），有 dir 时立即落盘。
     fun replace(sessionId: String, items: List<TodoItem>) {
         synchronized(lists) {
             lists.getOrPut(sessionId) { MutableStateFlow(emptyList()) }.value = items
@@ -49,10 +43,10 @@ class TodoListStore(private val dir: File? = null) {
         }
     }
 
-    /** 清空（工具收到空表 = 收工清单）。 */
+    // 清空（工具收到空表 = 收工清单）。
     fun clear(sessionId: String) = replace(sessionId, emptyList())
 
-    /** 会话删除联动：丢弃内存清单 + 删落盘文件（含半写临时文件）。 */
+    // 会话删除联动：丢弃内存清单 + 删落盘文件（含半写临时文件）。
     fun delete(sessionId: String) {
         synchronized(lists) {
             lists.remove(sessionId)

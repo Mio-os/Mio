@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
-/** 内容护栏单测（方案 §4.1）：校验码验证防误杀普通数字串。 */
+// 内容护栏单测：校验码验证防误杀普通数字串。
 class MemoryContentGuardTest {
 
     @Test

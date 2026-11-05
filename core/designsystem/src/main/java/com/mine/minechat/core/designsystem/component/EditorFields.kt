@@ -33,21 +33,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
-/**
- * 编辑表单三件套：
- * 世界书条目 / 预设条目 / 正则脚本编辑器共用（两次法则 → 上提公共组件）。
- * 配色统一走 [editorFieldColors] / [editorSwitchColors]，尺寸走 `Dimens.editorField*`；
- * 多行分支（minLines>1）委托 [CursorFollowTextField] 标准框（光标跟随 + 限高内滚）。
- */
+// 编辑表单三件套：世界书条目 / 预设条目 / 正则脚本编辑器共用；
+// 配色统一走 editorFieldColors / editorSwitchColors，多行分支委托 CursorFollowTextField
 
-/** 多行区行数上限（编辑器统一 12 行，到顶后框内部滚动）。 */
+// 多行区行数上限（编辑器统一 12 行，到顶后框内部滚动）
 private const val EditorFieldMaxLines = 12
 
-/** 输入框统一配色：透明容器 + 描边/聚焦 label/光标 = primary、失焦/失能描边 = outline
- *  （**真·对齐 M3 OutlinedTextField 出厂默认**——旧实现失焦描边误用 outlineVariant 浅一档，
- *  Claude 主题下 E5E1D6 与弹窗底 EDEAE0 明度差 ~3% 描边近乎隐形（暗色 3A372F vs 343230 同色），
- * 修正归 `outline` 槽 = M3 出厂默认；失焦 label/占位仍留编辑器灰系，
- *  错误态槽位未覆写 = M3 默认 error 红）。 */
+// 输入框统一配色：透明容器 + 描边/聚焦 label/光标 = primary、失焦/失能描边 = outline（M3 出厂默认）
 @Composable
 fun editorFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedContainerColor = Color.Transparent,
@@ -66,17 +58,12 @@ fun editorFieldColors() = OutlinedTextFieldDefaults.colors(
     unfocusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
 )
 
-/**
- * 开关统一配色：全 App 一个风格 = Material3 默认（开 = primary 轨道 + onPrimary 滑块，
- * 关 = 中性轨道），与设置页等无参 Switch 完全同款；开/关有明确颜色区分，
- * 编辑器语境开关曾用单色描边风格（ON 态发白无区分，已纠正）。
- */
+// 开关统一配色：全 App 一个风格 = Material3 默认（开 = primary 轨道，关 = 中性轨道）
 @Composable
 fun editorSwitchColors() = SwitchDefaults.colors()
 
-/** 文本输入行：minLines>1 时为多行区（光标跟随标准框，最多 [EditorFieldMaxLines] 行），否则单行。
- *  [isError]/[supportingText] 为错误态（描边/提示文字走 M3 默认 error 红），仅单行分支生效——
- *  多行编辑器暂无错误态调用方（两次法则，需要时再扩 CursorFollowTextField）。 */
+// 文本输入行：minLines>1 时为多行区（光标跟随标准框），否则单行；
+// isError/supportingText 错误态仅单行分支生效
 @Composable
 fun EditorTextField(
     label: String,
@@ -91,9 +78,7 @@ fun EditorTextField(
     supportingText: String? = null,
 ) {
     if (minLines > 1) {
-        // 多行走公共光标跟随框：限高后框内滚 + 光标始终滚进可见区。
-        // （老 String-value OutlinedTextField 拿不到框内 ScrollState，光标会跑出可见区——
-        // 预设/正则/世界书多行输入框缺陷的根因，统一在此修复。）
+        // 多行走公共光标跟随框：限高后框内滚 + 光标始终滚进可见区
         CursorFollowTextField(
             value = value,
             onValueChange = onValueChange,
@@ -115,8 +100,7 @@ fun EditorTextField(
             label = { Text(label) },
             placeholder = placeholder?.let { { Text(it) } },
             modifier = modifier.fillMaxWidth(),
-            // singleLine=true 才是真单行：关软换行（超宽横向滚动跟随光标，不再折进不可见行）
-            // + 回车转 IME 动作不插 \n；minLines/maxLines=1 只锁高度、这两个坑都在
+            // singleLine=true 才是真单行：关软换行 + 回车转 IME 动作不插 \n
             singleLine = true,
             isError = isError,
             supportingText = supportingText?.let { { Text(it) } },
@@ -127,7 +111,7 @@ fun EditorTextField(
     }
 }
 
-/** 开关行：surfaceContainerHigh 圆角底 + 左文字右 Switch。 */
+// 开关行：surfaceContainerHigh 圆角底 + 左文字右 Switch
 @Composable
 fun EditorToggleField(
     label: String,
@@ -158,7 +142,7 @@ fun EditorToggleField(
     }
 }
 
-/** 只读下拉行：ExposedDropdownMenuBox，options 为 (值, 显示文案) 对。 */
+// 只读下拉行：ExposedDropdownMenuBox，options 为 (值, 显示文案) 对
 @Composable
 fun EditorDropdownField(
     label: String,

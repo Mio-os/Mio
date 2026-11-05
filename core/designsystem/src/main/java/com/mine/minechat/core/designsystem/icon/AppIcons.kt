@@ -85,9 +85,7 @@ import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Time_Sun
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Layout
 import com.mine.minechat.core.designsystem.icon.imagevector.IcAdd
 
-/**
- * 图标统一入口：全项目只从这里 import，禁止直接 import imagevector 下的 IcXxx。
- */
+// 图标统一入口：全项目只从这里 import，禁止直接 import imagevector 下的 IcXxx
 object AppIcons {
     val Agent: ImageVector get() = Ic_Agent
     val Add: ImageVector get() = IcAdd

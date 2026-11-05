@@ -24,14 +24,7 @@ import com.mine.minechat.feature.provider.component.ModelEditDiscardDialog
 import com.mine.minechat.feature.provider.component.ModelThinkingContent
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * 模型新增/编辑子页（与旧 `ModelFormSheet` 的分水岭：长表单一律走公共设置页骨架，不再塞 95% 弹层）。
- *
- * 路由 = [com.mine.minechat.feature.provider.navigation.ModelEditRoute]：
- * `modelId == null` 新增 / 非空编辑；**类型始终可改**（自动获取的类型是 wire 名启发式，必须允许纠正）。
- * 底部公共页签：①「基本配置」（默认）②「思考字段」；保存 = 顶栏动作；返回带脏确认；
- * 模型已被删（[ModelEditUiState.missing]）直接回退，不落成新建。
- */
+// 模型新增/编辑子页：modelId 空 = 新增；类型始终可改；两页签 + 顶栏保存 + 返回脏确认。
 @Composable
 fun ModelEditScreen(
     providerId: String,
@@ -43,7 +36,7 @@ fun ModelEditScreen(
     val snackbar = rememberAppSnackbarState()
     var showDiscard by rememberSaveable { mutableStateOf(false) }
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    // 单次离场：保存成功/返回/脏确认可能同帧竞争，防止 removeLast 连弹两层（编辑页 + 提供商详情）。
+    // 单次离场标记：防止同帧竞争连弹两层。
     var leaving by rememberSaveable { mutableStateOf(false) }
     val leave: () -> Unit = {
         if (!leaving) {

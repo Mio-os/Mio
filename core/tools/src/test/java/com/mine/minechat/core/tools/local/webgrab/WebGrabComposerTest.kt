@@ -4,10 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * [WebGrabComposer] 契约测试：钉死四参的处理顺序（抓 → 格式 → 截取 → 脚本）、
- * HTML 档不清洗、空内容/无命中的可读失败文案。
- */
+// WebGrabComposer 契约测试：四参处理顺序（抓 → 格式 → 截取 → 脚本）、HTML 档不清洗、可读失败文案。
 class WebGrabComposerTest {
 
     private fun compose(

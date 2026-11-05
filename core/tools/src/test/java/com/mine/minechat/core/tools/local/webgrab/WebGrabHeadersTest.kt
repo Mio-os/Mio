@@ -6,17 +6,10 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * [WebGrabHeaders] 契约测试（反爬面，纯 Kotlin）：
- * 真机实证「自带浏览器能开、只有本工具 429」⇒ 钉死三件事——
- * UA 必须是系统真值（只剥 `; wv`，**绝不伪造版本号**）、主文档带 Referer/Accept-Language、
- * 拒绝态（429/403/503）必须被识别成「不是正文」。
- */
+// WebGrabHeaders 契约测试：UA 取系统真值（只剥 `; wv`）、主文档带 Referer/Accept-Language、拒绝态识别。
 class WebGrabHeadersTest {
 
-    // ════════════════════════════════════════════
-    //  UA
-    // ════════════════════════════════════════════
+    // UA
 
     @Test
     fun `UA 只剥 wv 标记不改版本号`() {
@@ -40,9 +33,7 @@ class WebGrabHeadersTest {
         assertEquals("", WebGrabHeaders.normalizeUserAgent("   "))
     }
 
-    // ════════════════════════════════════════════
-    //  站点根 / 请求头
-    // ════════════════════════════════════════════
+    // 站点根 / 请求头
 
     @Test
     fun `站点根带端口与协议`() {
@@ -79,9 +70,7 @@ class WebGrabHeadersTest {
         assertEquals(WebGrabHeaders.ACCEPT_LANGUAGE, h["Accept-Language"])
     }
 
-    // ════════════════════════════════════════════
-    //  拒绝态识别
-    // ════════════════════════════════════════════
+    // 拒绝态识别
 
     @Test
     fun `429 403 503 属于拒绝态并可重试`() {

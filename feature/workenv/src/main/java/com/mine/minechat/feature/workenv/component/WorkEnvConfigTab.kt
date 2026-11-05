@@ -22,21 +22,8 @@ import com.mine.minechat.core.model.RootfsImageInfo
 import com.mine.minechat.feature.workenv.R
 import com.mine.minechat.feature.workenv.WorkEnvDetailUiState
 
-/**
- * 工作区详情「配置」页签（M4 · 容器归工作区）——**样式与全局配置「模型选择」同款**：
- * `CardGroup` 分区 + `CardGroup.item`（标题 + 副标题 + 气泡），气泡一律用公共件 [WideCapsule]。
- *
- * 两个气泡（2026-10-29 用户口述定稿）：
- * 1. **容器状态**（主标题）+ **容器镜像**（副标题）+ 胶囊 = **镜像自身展示名**
- *    （`image.displayName`，如 `Alpine Linux 3.24.2（aarch64）`；不再额外拼接 ABI）；
- *    未创建 ⇒ 胶囊显示「暂无」；装中 ⇒ 胶囊位显示加载条。
- * 2. **绑定容器** + 「容器路径」副标题 + 胶囊 = 容器落盘路径；未创建 =「未创建」。
- *
- * 动作（用户口述）：
- * - **首次点击**（未创建）⇒ 弹「安装容器」输入链接 → 取消 / 开始下载；
- * - **已有容器时再次长按** ⇒ 弹「重装容器」（同一弹窗，标题变更）→ 可改链接 → 开始下载即按新链接重装；
- * - 不再有下方常驻「重装/卸载」区。
- */
+// 工作区详情「配置」页签：容器状态 + 绑定容器两组气泡 + 工作区拓展区。
+// 首次点击弹「安装容器」，已有容器长按弹「重装容器」。
 @Composable
 internal fun WorkEnvConfigTab(
     uiState: WorkEnvDetailUiState,
@@ -48,14 +35,13 @@ internal fun WorkEnvConfigTab(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            // 与设置/文件页签同款：滚动归各 tab 自持（SettingsTabsPage 骨架不提供内容滚动），
-            // 底部留出悬浮药丸避让，否则最后一段会被 tab 条压住。
+            // 滚动归各 tab 自持；底部留出悬浮药丸避让
             .verticalScroll(rememberScrollState())
             .padding(bottom = Dimens.segmentTabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
     ) {
         CardGroup(title = { Text(stringResource(R.string.workenv_config_section)) }) {
-            // ① 容器状态（主标题）/ 容器镜像（副标题）/ 胶囊 = 镜像展示名
+            // ① 容器状态 / 容器镜像 / 胶囊 = 镜像展示名
             item(
                 headlineContent = { Text(stringResource(R.string.workenv_config_container_status)) },
                 supportingContent = {
@@ -66,9 +52,9 @@ internal fun WorkEnvConfigTab(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         when {
-                            // 装中：胶囊位让给进度条（进度比占位文案有用）
+                            // 装中：胶囊位让给进度条
                             uiState.containerInstalling -> ProgressBody(uiState.containerStatus)
-                            // 已装：胶囊 = 镜像自身展示名（不再拼 ABI）
+                            // 已装：胶囊 = 镜像展示名
                             uiState.containerReady -> WideCapsule(
                                 text = containerImage(uiState.containerStatus),
                                 noneText = stringResource(R.string.workenv_config_none),
@@ -79,7 +65,7 @@ internal fun WorkEnvConfigTab(
                                 noneText = stringResource(R.string.workenv_config_none),
                             )
                         }
-                        // 损坏原因单独一行（胶囊装的是镜像，不塞错误）
+                        // 损坏原因单独一行
                         (uiState.containerStatus as? LinuxEnvStatus.Broken)?.let { broken ->
                             Text(
                                 text = stringResource(R.string.workenv_config_broken, broken.reason),
@@ -90,10 +76,10 @@ internal fun WorkEnvConfigTab(
                     }
                 },
             )
-            // ② 绑定容器 / 容器路径 / 胶囊 = 路径（未创建 =「未创建」）
+            // ② 绑定容器 / 容器路径 / 胶囊 = 路径
             item(
                 onClick = if (uiState.containerReady) null else onInstallClick,
-                // 已有容器 ⇒ 长按重装（用户口述：再次长按弹「重装容器」）
+                // 已有容器 ⇒ 长按重装
                 onLongClick = if (uiState.containerReady) onReinstallClick else null,
                 headlineContent = { Text(stringResource(R.string.workenv_config_bind_title)) },
                 supportingContent = {
@@ -126,12 +112,12 @@ internal fun WorkEnvConfigTab(
     }
 }
 
-/** 容器镜像展示名：直接用 `displayName`（已含发行版、版本与 ABI），不再额外拼接。 */
+// 容器镜像展示名：直接用 displayName（已含发行版、版本与 ABI）。
 private fun containerImage(status: LinuxEnvStatus): String? {
     return (status as? LinuxEnvStatus.Installed)?.image?.displayName
 }
 
-/** 装中进度（下载定量 / 解压不定量）。 */
+// 装中进度（下载定量 / 解压不定量）。
 @Composable
 private fun ProgressBody(status: LinuxEnvStatus) {
     when (status) {

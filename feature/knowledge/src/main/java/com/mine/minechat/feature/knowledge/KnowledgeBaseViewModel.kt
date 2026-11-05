@@ -17,17 +17,14 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-/** 新建/删除弹窗的瞬时状态（不进列表流）。 */
+// 新建/删除弹窗的瞬时状态（不进列表流）
 private data class DialogState(
     val showCreate: Boolean = false,
     val createName: String = "",
     val deleteTarget: KnowledgeSummary? = null,
 )
 
-/**
- * 知识库列表页 ViewModel：知识库列表 × 各库文档流合并出摘要，弹窗态独立持有。
- * 数据流单向：仓库 Flow → uiState；页面事件 → onXxx 方法。
- */
+// 知识库列表页 ViewModel：列表 × 各库文档流合并出摘要，弹窗态独立持有
 class KnowledgeBaseViewModel(
     private val knowledgeBaseRepo: KnowledgeBaseRepository,
     private val indexRepo: KnowledgeIndexRepository,
@@ -35,8 +32,8 @@ class KnowledgeBaseViewModel(
 
     private val dialog = MutableStateFlow(DialogState())
 
-    /** 知识库列表 → 每库文档流逐一合并为摘要（空列表直接给空，避免 combine 空参崩溃）。 */
-    @OptIn(ExperimentalCoroutinesApi::class)   // flatMapLatest 实验 API（行为已稳定，仅标注消警）
+    // 知识库列表 → 每库文档流合并为摘要（空列表直接给空，避免 combine 空参崩溃）
+    @OptIn(ExperimentalCoroutinesApi::class)
     private val summaries = knowledgeBaseRepo.knowledgeBases.flatMapLatest { kbs ->
         if (kbs.isEmpty()) {
             flowOf(emptyList())
@@ -68,7 +65,7 @@ class KnowledgeBaseViewModel(
         dialog.value = DialogState()
     }
 
-    /** 确认创建：id = 纯 UUID v4，配置字段全走默认值（topK=5 / 阈值0.5 / 维度空）。 */
+    // 确认创建：id = 纯 UUID v4，配置字段全走默认值
     fun onCreateConfirm() {
         val name = dialog.value.createName.trim()
         if (name.isEmpty()) return

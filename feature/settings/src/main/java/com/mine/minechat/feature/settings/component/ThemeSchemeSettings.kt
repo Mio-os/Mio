@@ -25,17 +25,13 @@ import com.mine.minechat.core.model.ThemeSpec
 import com.mine.minechat.core.model.availableSpecs
 import com.mine.minechat.feature.settings.R
 
-// 创建页「配色方案」弹窗私有尺寸（集中声明，构建代码里不写死具体值）
+// 创建页「配色方案」弹窗私有尺寸（集中声明）
 private val SectionGap = 16.dp
 
 // 对比度五档（-1.0 ~ +1.0，0=标准），标签直接显示数值
 private val ContrastLevels = listOf(-1.0, -0.5, 0.0, 0.5, 1.0)
 
-/**
- * 右上角设置入口：一颗齿轮按钮（同设置页「偏好设置」左侧图标），点击居中弹「配色方案」弹窗；
- * 三种色数一律渲染——规范段仅一色（Spec2021/Spec2025）与两色（融合/spec2026）有，
- * 三色只有对比度段；对比度五档三色数通用。
- */
+// 右上角设置入口：齿轮按钮，点击弹「配色方案」弹窗（规范段按色数显示，对比度三色数通用）
 @Composable
 internal fun ThemeSchemeSettings(
     colorMode: ThemeColorMode,
@@ -63,10 +59,7 @@ internal fun ThemeSchemeSettings(
     }
 }
 
-/**
- * 配色方案弹窗（外观同「新建提供商」弹窗家族：无打勾、当前项高亮）：
- * 规范段 + 对比度段纵向排列，点选即生效**不关闭**弹窗（创建页预览实时重生成），关闭按钮/点外部退出。
- */
+// 配色方案弹窗：规范段 + 对比度段，点选即生效不关闭（预览实时重生成）
 @Composable
 private fun ThemeSchemeSettingsDialog(
     colorMode: ThemeColorMode,
@@ -117,7 +110,7 @@ private fun ThemeSchemeSettingsDialog(
     )
 }
 
-/** 对比度数值标签：-1 / -0.5 / 0 / +0.5 / +1（正数带 + 号，整值去小数尾）。 */
+// 对比度数值标签：正数带 + 号，整值去小数尾
 private fun formatContrastLevel(value: Double): String {
     val text = if (value == value.toLong().toDouble()) value.toLong().toString() else value.toString()
     return if (value > 0) "+$text" else text

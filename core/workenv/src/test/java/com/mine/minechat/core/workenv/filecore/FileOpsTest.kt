@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 
-/** [FileOps] 10 例：list/read/write/delete/move/import 主链路 + 限额与越界拒绝（root = 工作区 files/ 子树替身）。 */
+// FileOps 测试：list/read/write/delete/move/import 主链路 + 限额与越界拒绝。
 class FileOpsTest {
 
     @TempDir

@@ -18,15 +18,8 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.renderengine.latex.LocalLatexMeasurer
 import com.mine.minechat.core.renderengine.latex.rememberLatexInlineMeasurer
 
-/**
- * 列表壳：公式测量器 + 读位通道 [LocalListAnchor] 下发 + LazyColumn + 右下角回底 FAB。
- *
- * ⚠ **顶部内衬的两种语义不可混用**：
- *  - [innerPadding] 的 top 走 `modifier.padding` ⇒ 压**容器**：视口从该高度之下才开始，内容
- *    **永远进不去**那块区域（普通顶栏要的就是这个：顶栏占位、消息不许穿）；
- *  - [contentTopInset] 走 `contentPadding.top` ⇒ 只定**首项起点**：内容可从该高度之下起步，
- *    但滚动时照常穿进那块区域（简洁悬浮顶栏要的就是这个：顶栏浮着、消息从它下面穿）。
- */
+// 列表壳：公式测量器 + 读位通道下发 + LazyColumn + 右下角回底 FAB。
+// 顶部内衬两种语义：innerPadding.top 压容器（内容进不去）；contentTopInset 只定首项起点（滚动可穿入）。
 @Composable
 internal fun MessageListBody(
     listState: LazyListState,

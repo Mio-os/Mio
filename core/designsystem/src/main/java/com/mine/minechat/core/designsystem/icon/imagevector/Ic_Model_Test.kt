@@ -7,9 +7,7 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.graphics.vector.group
 import com.mine.minechat.core.designsystem.theme.Dimens
 
-// 提供商·模型测试（波形/脉冲）：填充风格，源 design/SVG/model-test.svg
-// 源为材料图标 960 栅格（24px=960 单位，viewBox y 轴 -960..0），故 viewport 取 960、
-// group 平移 +960 把负 y 坐标还原到正坐标区间，与源图渲染一致。
+// 提供商·模型测试（波形/脉冲）：填充风格，源 design/SVG/model-test.svg（960 栅格）
 internal val Ic_Model_Test: ImageVector by lazy {
     ImageVector.Builder(
         name = "Ic_Model_Test",

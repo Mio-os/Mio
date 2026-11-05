@@ -23,21 +23,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.UUID
 
-/**
- * 富内容 **M1 真机 spike 验收**（分家台账 T8，方案 §5.20）：延迟冷/温、渲染进程崩溃恢复、
- * 流式多图落定换卡三专项。快滑掉帧 P95 / 长会话内存 = **T8b Macrobenchmark 专项**（台账另立行）。
- *
- * - 冷/温口径：冷 = 新源（UUID 源 ⇒ 仓必空）卡组合 → Ready 面露出（壳加载 + 3.4MB JS 首解析 +
- *   渲染 + 仓落盘全链）；温 = 新块同源（同缓存键 ⇒ 仓命中零 WebView）。激活 = 展开钮点按 →
- *   激活层挂载（含组合 + AndroidView 装载；**不含 Chromium 首帧绘制**——A 类 SVG 直载无重渲
- *   计算，差异 ≈ 1-2 帧，口径记 §5.20 回填）。
- * - 崩溃恢复：块 1 Ready 后打印 `SPIKE|CRASH_ARMED` 并睡 30s——**驱动侧（adb）在此窗口内杀
- *   sandboxed 渲染子进程**；醒后块 2（新源 = 新代次）必须经重建实例再 Ready。若首恢复渲染撞上
- *   死实例（回调迟到）已降级定格——块 3（新代次）再验，两连败才算真失败。生产真机 shell
- *   无权杀隔离 uid 子进程时本项退化为「未实测」由驱动侧记录，不算测试失败。
- * - 流式多图：三卡同会话、源增长两拍（settle 去抖 ⇒ 增长期不入队）→ 落定后三快照齐 Ready
- *   （换卡结构完整性；观感顺滑度归 T8b 帧级取证）。
- */
+// 富内容 M1 真机 spike 验收：延迟冷/温、渲染进程崩溃恢复、流式多图落定换卡三专项。
+// 冷 = 新源全链；温 = 同缓存键仓命中；崩溃恢复窗口内由驱动侧（adb）杀渲染子进程。
 @RunWith(AndroidJUnit4::class)
 class RichContentSpikeTest {
 

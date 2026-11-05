@@ -8,10 +8,7 @@ import com.mine.minechat.feature.settings.R
 // 滑动三档从左到右：浅色 → 跟随系统 → 深色（系统居中，默认）
 private val SlideOrder = listOf(ColorMode.Light, ColorMode.System, ColorMode.Dark)
 
-/**
- * 颜色模式滑动胶囊（三档）：浅色 → 跟随系统 → 深色，系统居中默认。
- * 拖拽 / 震动 / 吸附 / 缩放行为见 [SlideSelectChip]（三只胶囊共用基座）。
- */
+// 颜色模式滑动胶囊（三档）：浅色 → 跟随系统 → 深色，系统居中默认
 @Composable
 internal fun ColorModeChip(
     current: ColorMode,

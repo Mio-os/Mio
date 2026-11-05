@@ -11,15 +11,7 @@ import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/**
- * [ChatSelection.restoreAssistant] 让位三态判据的行为契约：
- *  ① 空指针必灌（即便用户已碰过会话级操作——旧 selectionTouched 一刀切曾把这条挡掉，
- *    真机复现 = 侧边栏兜底头像 + 发送静默吞消息整进程）；
- *  ② 预填猜测可被权威值纠偏（镜像漂移修正）；
- *  ③ 用户显式选中 / 深链确定的意图不覆盖（primed 随意图清空，含「切回预填同值」防顶）。
- *
- * fake 两接口只做最小实现；断言全部读内存态（同步写，与 IO 线程上的落盘消费者无竞态）。
- */
+// [ChatSelection.restoreAssistant] 让位三态契约：空指针必灌、预填可被权威值纠偏、显式意图不被盘上旧值覆盖
 class ChatSelectionTest {
 
     private class FakeStore(private val snapshot: StartupSnapshot) : SelectionStore {
@@ -71,7 +63,7 @@ class ChatSelectionTest {
     private fun selection(snapshot: StartupSnapshot = StartupSnapshot(restoreLastSession = true)) =
         ChatSelection(FakeStore(snapshot), FakeSessions())
 
-    /** ① 回归用例：首启空指针，用户先碰过会话级操作（点「新聊天」/点会话）也不挡兜底灌入。 */
+    // 空指针即使已碰过会话操作也必灌。
     @Test
     fun `空指针在会话操作后仍必灌`() = runBlocking {
         val cs = selection()
@@ -80,7 +72,7 @@ class ChatSelectionTest {
         assertEquals("a1", cs.currentAssistantId.value)
     }
 
-    /** ② 预填猜测可被权威值纠偏（镜像漂移：预填 x，DataStore 权威 y → 灌 y）。 */
+    // 预填猜测可被权威值纠偏。
     @Test
     fun `预填猜测可被权威值纠偏`() {
         val cs = selection(StartupSnapshot(assistantId = "x"))
@@ -88,7 +80,7 @@ class ChatSelectionTest {
         assertEquals("y", cs.currentAssistantId.value)
     }
 
-    /** ③ 用户显式切换后，盘上旧值不覆盖（深链保护语义承自旧守卫）。 */
+    // 用户显式切换后不被盘上旧值覆盖。
     @Test
     fun `用户显式切换后不被盘上旧值覆盖`() {
         val cs = selection(StartupSnapshot(assistantId = "x"))
@@ -97,7 +89,7 @@ class ChatSelectionTest {
         assertEquals("z", cs.currentAssistantId.value)
     }
 
-    /** ③' 切回预填同值也不被顶（primed 已被显式切换清空，防「用户最终选择 = 预填值」被旧盘值顶掉）。 */
+    // 切回预填同值也不被旧盘值顶掉。
     @Test
     fun `切回预填同值后不被旧盘值顶掉`() {
         val cs = selection(StartupSnapshot(assistantId = "x"))
@@ -107,7 +99,7 @@ class ChatSelectionTest {
         assertEquals("x", cs.currentAssistantId.value)
     }
 
-    /** ③'' 深链确定意图不被盘上旧值覆盖。 */
+    // 深链确定意图不被盘上旧值覆盖。
     @Test
     fun `深链确定意图不被盘上旧值覆盖`() {
         val cs = selection(StartupSnapshot(assistantId = "x"))

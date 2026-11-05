@@ -5,7 +5,7 @@ import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.model.session.SessionEventTypes
 import com.mine.minechat.core.session.SessionRecorder
 
-/** 测试装具：只记事件类型序列与终局原因（自 `AgentLoopTest` 拆出，守单 .kt 300 硬门）。 */
+// 测试装具：只记事件类型序列与终局原因。
 internal class RecordingRecorder : SessionRecorder {
 
     val types = mutableListOf<String>()

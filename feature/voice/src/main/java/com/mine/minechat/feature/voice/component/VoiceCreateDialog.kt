@@ -19,12 +19,7 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.voice.R
 
-/**
- * 新建**第二步**：名称输入弹窗（协议已在底部弹层选定，这里只取名）。
- *
- * 与提供商新建同构：一个名称框 + 创建/取消。名称是唯一必填——
- * 模型、地址、密钥全部下放到配置页，避免「新建时就要懂整条链路」。
- */
+// 新建第二步：名称输入弹窗，只取名，其余字段进配置页。
 @Composable
 internal fun VoiceCreateDialog(
     name: String,
@@ -69,7 +64,7 @@ internal fun VoiceCreateDialog(
     )
 }
 
-/** 删除确认（复用公共 ConfirmDeleteDialog，与提供商同款）。 */
+// 删除确认弹窗（复用公共 ConfirmDeleteDialog）。
 @Composable
 internal fun VoiceDeleteDialog(
     name: String,

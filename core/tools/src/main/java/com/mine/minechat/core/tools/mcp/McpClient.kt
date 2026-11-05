@@ -17,13 +17,8 @@ import okhttp3.OkHttpClient
 import java.io.InterruptedIOException
 import kotlin.coroutines.coroutineContext
 
-/**
- * 单个 MCP 服务器的客户端会话：connect(initialize) → listTools/callTool → close；传输按 server.transport 二选一。
- *
- * @param longTask 「长时任务运行」开关的**实时**取值（per-server，用户可在 MCP 页面随时切换）。
- *   刻意是 suspend 闭包而非构造期快照：会话是长活的，构造时读一次就会把切换后的新值锁在门外，
- *   用户得手动重连才生效。只在 `tools/call` 上读——`initialize`/`tools/list` 不跟随它（见下）。
- */
+// 单个 MCP 服务器的客户端会话：connect(initialize) → listTools/callTool → close，传输按 server.transport 二选一。
+// longTask 为「长时任务运行」开关的实时取值（suspend 闭包，仅 tools/call 跟随）。
 internal class McpClient(
     private val http: OkHttpClient,
     private val json: Json,
@@ -63,10 +58,7 @@ internal class McpClient(
         return s
     }
 
-    /**
-     * [INIT_TIMEOUT_MS] 固定 30 秒、**不跟随「长时任务运行」**：这两件事的职责恰恰是发现半死链路
-     * （服务器挂着但不应答），列一次工具要等 5 分钟的服务器本身就是坏的，放行只会把「卡死」伪装成「正常」。
-     */
+    // 列工具：固定 30 秒上限，不跟随「长时任务运行」开关。
     suspend fun listTools(): List<ToolDefinition> {
         val s = ensureSession()
         val result: JsonElement = withDeadline(INIT_TIMEOUT_MS, "获取工具列表") {
@@ -86,7 +78,7 @@ internal class McpClient(
         }
     }
 
-    /** 只有这里跟随「长时任务运行」：默认 120 秒，开关打开后放宽到 [LONG_TASK_CALL_TIMEOUT_MS]。 */
+    // 调工具：唯一跟随「长时任务运行」的口（默认 120s，开关打开放宽到 LONG_TASK_CALL_TIMEOUT_MS）。
     suspend fun callTool(name: String, arguments: JsonObject): ToolResultContent {
         val s = ensureSession()
         val ms = if (longTask()) LONG_TASK_CALL_TIMEOUT_MS else CALL_TIMEOUT_MS
@@ -106,18 +98,7 @@ internal class McpClient(
         session = null
     }
 
-    /**
-     * 给一次调用套上硬上限，并把超时翻译成普通工具错误。
-     *
-     * 两条超时路径都要接住，语义对用户是同一件事（服务器没在时限内回话）：
-     * - [TimeoutCancellationException]：协程侧 `withTimeout` 到点，当场打断（翻译前必须 `ensureActive`）。
-     * - [InterruptedIOException]：OkHttp 自己那道看门狗先到点（`Call.timeout()` 的整调用上限、
-     *   或 socket 读超时），此时取消已经来不及，是它把调用掀翻的。
-     * 不接住的话，前者会下游被当成「用户取消」静默吞掉或吐英文原文，后者直接漏一句 `timeout` 给模型。
-     *
-     * 同时把**超时值原样传给传输层**（`callTimeoutMs`）：协程负责当场打断，OkHttp 负责封住
-     * 「取消来晚了、正卡在读 body」那个窗口——两边不同值就会漏。
-     */
+    // 给一次调用套硬上限，并把两类超时（协程侧/OkHttp 看门狗）都翻译成普通工具错误。
     private suspend fun <T> withDeadline(ms: Long, what: String, block: suspend () -> T): T = try {
         withTimeout(ms) { block() }
     } catch (e: TimeoutCancellationException) {
@@ -128,11 +109,7 @@ internal class McpClient(
         throw timeoutError(ms, what)
     }
 
-    /**
-     * 超时文案分两种，判据是 `ms == CALL_TIMEOUT_MS`（即「工具调用 **且** 开关没开」）：
-     * 只有这一种才谈得上「去开长时开关」；连接/工具列表（30s 固定），以及**已经开着开关仍超时**的
-     * 300s 那一档，都只能建议查地址与网络——对着已经开了开关的用户再推荐一次开关是废话。
-     */
+    // 超时文案：仅「工具调用且未开长时开关」建议开开关，其余档只建议查地址与网络。
     private fun timeoutError(ms: Long, what: String): McpException = McpException(
         -1,
         "$what 超过 ${ms / 1000} 秒无响应，已中断。" + if (ms == CALL_TIMEOUT_MS) {
@@ -143,13 +120,13 @@ internal class McpClient(
     )
 
     private companion object {
-        /** initialize / tools-list 的固定上限，不跟随长时开关。 */
+        // initialize / tools-list 的固定上限，不跟随长时开关。
         const val INIT_TIMEOUT_MS = 30_000L
 
-        /** tools/call 默认上限。 */
+        // tools/call 默认上限。
         const val CALL_TIMEOUT_MS = 120_000L
 
-        /** 打开「长时任务运行」后的 tools/call 上限。 */
+        // 打开「长时任务运行」后的 tools/call 上限。
         const val LONG_TASK_CALL_TIMEOUT_MS = 300_000L
     }
 }

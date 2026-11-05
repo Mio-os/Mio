@@ -15,15 +15,11 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * HTML 行内样式子集解析单测（[parseInlineStyle] / [parseCssColor] / [parseCssFontSize] /
- * [contrastRatio] / [readableTextColor] / [toSpanStyle] / [hasVisuals] / [blockSpanStyle]）：
- * 白名单属性、CSS 颜色四格式 + 名色、字号换算、暗色修正、非法输入静默降级。
- * 注意：ui-graphics 1.12 无 Color(String) 重载，期望值一律用 Color(Long) 的 0xAARRGGBB 字面量。
- */
+// HTML 行内样式子集解析单测：白名单属性、CSS 颜色四格式、字号换算、暗色对比度修正、非法输入静默降级。
+// 期望值一律用 Color(Long) 的 0xAARRGGBB 字面量（ui-graphics 1.12 无 Color(String) 重载）。
 class HtmlStyleTest {
 
-    // ---- parseInlineStyle ----
+    // parseInlineStyle
 
     @Test
     fun `style 白名单属性全量解析`() {
@@ -59,7 +55,7 @@ class HtmlStyleTest {
         assertFalse(parseInlineStyle("font-weight:normal").bold)
     }
 
-    // ---- parseCssColor ----
+    // parseCssColor
 
     @Test
     fun `颜色四格式 3-4-6-8 位 hex 全解析`() {
@@ -82,7 +78,7 @@ class HtmlStyleTest {
         assertNull(parseCssColor("#12345"))
     }
 
-    // ---- parseCssFontSize ----
+    // parseCssFontSize
 
     @Test
     fun `字号 px-em-百分比-pt 换算与非法值`() {
@@ -96,7 +92,7 @@ class HtmlStyleTest {
         assertNull(parseCssFontSize(""))
     }
 
-    // ---- 暗色修正 ----
+    // 暗色修正
 
     @Test
     fun `对比度计算与修正 暗底深字提亮 亮底浅字压暗`() {
@@ -128,7 +124,7 @@ class HtmlStyleTest {
         assertTrue(adjusted.blue > adjusted.red)
     }
 
-    // ---- hasVisuals / blockSpanStyle ----
+    // hasVisuals / blockSpanStyle
 
     @Test
     fun `hasVisuals 视觉属性判据 对齐不算`() {
@@ -163,7 +159,7 @@ class HtmlStyleTest {
         assertNull(none.styleTextAlign())
     }
 
-    // ---- toSpanStyle ----
+    // toSpanStyle
 
     @Test
     fun `SpanStyle 映射 亮底红字粗斜下划线`() {

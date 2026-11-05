@@ -19,7 +19,7 @@ import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.feature.provider.R
 
-/** 提供商类型显示名（新建弹窗分段按钮与配置页格式选择共用）。 */
+// 提供商类型显示名。
 @Composable
 internal fun providerTypeName(type: ProviderType): String = when (type) {
     ProviderType.OpenAI -> stringResource(R.string.provider_type_openai)
@@ -28,10 +28,7 @@ internal fun providerTypeName(type: ProviderType): String = when (type) {
     ProviderType.Claude -> stringResource(R.string.provider_type_claude)
 }
 
-/**
- * 新建**第二步**：名称弹窗（格式已在底部弹层选定，这里只取名 + 回显所选格式）。
- * 格式**创建即定型**：选中即定案，此后只能删除重建（见 `Provider` KDoc）。
- */
+// 新建第二步：名称弹窗；回显已选格式（创建即定型）。
 @Composable
 internal fun ProviderCreateDialog(
     type: ProviderType,
@@ -46,7 +43,7 @@ internal fun ProviderCreateDialog(
         title = { Text(stringResource(R.string.provider_create_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingM)) {
-                // 所选格式回显（只读）：让用户确认自己刚选的是哪一档，避免「Chat Completions / Responses」选错
+                // 所选格式只读回显
                 ReadOnlyFieldRow(
                     label = stringResource(R.string.provider_format_label),
                     value = providerTypeName(type),
@@ -71,10 +68,7 @@ internal fun ProviderCreateDialog(
     )
 }
 
-/**
- * 三点动作弹层：
- * 仅删除（error 红，关弹层后进确认弹窗）；启用开关已收编至详情页配置 TAB。
- */
+// 三点动作弹层：仅删除，关弹层后进确认弹窗。
 @Composable
 internal fun ProviderActionSheet(
     provider: Provider,

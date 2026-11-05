@@ -33,14 +33,11 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.knowledge.KnowledgeDetailUiState
 import com.mine.minechat.feature.knowledge.R
 
-// 配置 TAB 私有尺寸（design/claude/ui-rules.md §3.7：单文件独用 → 文件顶部集中声明）
+// 配置 TAB 私有尺寸（单文件独用 → 文件顶部集中声明）
 private val configChevronSize = 20.dp
 
-/**
- * 配置 TAB：**名称（自顶部共享 Header 迁入第一位——本页签 = 元数据总管，
- * 预设详情批二同款语义）** + 模型（嵌入必选 / 排序可选可清除）+ 检索参数（topK / 阈值滑杆、
- * 向量维度输入）+ 隐私提示。无状态纯渲染，改动全部回调上抛（ViewModel 防抖落库）。
- */
+// 配置 TAB：名称 + 模型（嵌入必选 / 排序可选可清除）+ 检索参数（topK / 阈值 / 维度）+ 隐私提示；
+// 无状态纯渲染，改动全部回调上抛（ViewModel 防抖落库）
 @Composable
 internal fun KnowledgeConfigTab(
     uiState: KnowledgeDetailUiState,
@@ -99,7 +96,7 @@ internal fun KnowledgeConfigTab(
     }
 }
 
-/** 模型分组：嵌入模型（必选，未选时副标题给提示）+ 排序模型（可选，已选时尾件给清除叉）。 */
+// 模型分组：嵌入模型（必选）+ 排序模型（可选，已选时给清除叉）
 @Composable
 private fun ModelSection(
     uiState: KnowledgeDetailUiState,
@@ -146,7 +143,7 @@ private fun ModelSection(
     }
 }
 
-/** 检索分组：Top K（1..20 整数档）与相似度阈值（0..1）两根滑杆。 */
+// 检索分组：Top K（1..20 整数档）与相似度阈值（0..1）两根滑杆
 @Composable
 private fun RetrievalSection(
     uiState: KnowledgeDetailUiState,
@@ -162,8 +159,7 @@ private fun RetrievalSection(
         item(
             headlineContent = { SliderHeadline(stringResource(R.string.knowledge_config_topk), uiState.topK.toString()) },
             supportingContent = {
-                // alpha28 有状态滑条 + designsystem HollowThumbSlider 空心环换皮（全项目滑条滑块统一，同思考档位/助手背景不透明度）：
-                // rememberSliderState 持拖动位（位置传参 = 初始值/steps/范围），uiState 外部变化经 LaunchedEffect 同步回
+                // 有状态滑条：rememberSliderState 持拖动位，uiState 外部变化经 LaunchedEffect 同步回
                 val topKState = rememberSliderState(uiState.topK.toFloat(), 18, 1f..20f)
                 LaunchedEffect(uiState.topK) {
                     val target = uiState.topK.toFloat()
@@ -198,7 +194,7 @@ private fun RetrievalSection(
     }
 }
 
-/** 滑杆条目头：左标签 + 右当前值（primary）。 */
+// 滑杆条目头：左标签 + 右当前值
 @Composable
 private fun SliderHeadline(label: String, value: String) {
     Row(

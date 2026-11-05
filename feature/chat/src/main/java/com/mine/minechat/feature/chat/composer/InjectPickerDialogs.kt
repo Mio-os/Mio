@@ -12,17 +12,11 @@ import com.mine.minechat.core.model.TavernPreset
 import com.mine.minechat.core.model.WorldBook
 import com.mine.minechat.feature.chat.R
 
-/** 注入页的选择弹层种类（四行各一）。 */
+// 注入页的选择弹层种类（四行各一）。
 internal enum class InjectPickerKind { Mode, Preset, WorldBook, Regex }
 
-/**
- * 注入页选择弹层（预设 / 世界书 / 正则 / 注入方式共用）——**本体 = 公共件 [SingleOptionPickerDialog]**
- * 本文件只把会话级候选清单拼成选项：
- *
- * - 世界书 / 正则：候选首条「不使用」（空 id）也**根本不解绑**——真正的解绑手势是长按气泡；
- * - 预设列表本身含「默认预设」（BUILTIN 种子行，不可删）⇒ 不再另造「内置默认」项，空绑定按默认预设选中；
- * - 点行即选即关（弹层内无暂选态）。
- */
+// 注入页选择弹层（预设/世界书/正则/注入方式共用）：本体 = 公共件 SingleOptionPickerDialog，本文件只拼候选清单。
+// 世界书/正则候选首条「不使用」不解绑（解绑靠长按气泡）；预设列表含内置默认；点行即选即关。
 @Composable
 internal fun InjectPickerDialogHost(
     kind: InjectPickerKind,

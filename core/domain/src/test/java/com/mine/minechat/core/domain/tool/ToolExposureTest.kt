@@ -9,10 +9,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * #67 工具按需暴露·纯函数面（终版）：residentTools（组级常驻——本地工具按勾选组进上下文，
- * MCP 不常驻）与 poolTools（本地 100% 入池 + MCP 按 enabled server id 过滤）。
- */
+// 工具按需暴露纯函数面测试：residentTools（组级常驻）与 poolTools（本地全入池 + MCP 按 server 过滤）
 class ToolExposureTest {
 
     private class FakeTool(name: String, group: String, source: ToolSource = ToolSource.LOCAL) : Tool {

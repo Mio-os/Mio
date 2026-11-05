@@ -20,11 +20,7 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/**
- * [AssistantCardImport] 导卡级联契约：16 字段落助手（经 AssistantCardMapper）+ 内嵌书
- * **非空才**私有化 + 内嵌正则逐条私有化 + 书/脚本 id 一律本机重生成（卡内 id 是 ST 本地
- * uuid，直用会跨卡撞主键）。
- */
+// AssistantCardImport 导卡级联契约测试：16 字段落助手 + 内嵌书/正则非空才私有化 + id 本机重生成
 class AssistantCardImportTest {
 
     private class FakeAssistantRepo : AssistantRepository {

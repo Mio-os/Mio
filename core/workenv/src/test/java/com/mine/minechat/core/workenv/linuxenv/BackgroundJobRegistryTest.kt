@@ -13,10 +13,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 后台作业注册表（T1）：启动即回 RUNNING / 完成落盘 + FINISHED / 失败可读原因 / 超时归 FAILED 保留部分输出 /
- * 未知 id 返回 null。假执行体 + 临时目录，JVM 零进程。
- */
+// 后台作业注册表测试：启动/完成/失败/超时/未知 id 各态（假执行体 + 临时目录，JVM 零进程）。
 class BackgroundJobRegistryTest {
 
     private val tmpDir: Path = Files.createTempDirectory("bgtest")
@@ -100,7 +97,7 @@ class BackgroundJobRegistryTest {
             delay(60_000) // 挂起直到被 cancel
             ok("never")
         }
-        // 等作业真正开始跑（start 的 launch 立即返回，但取消需要 running 登记）
+        // 等作业真正开始跑（取消需要 running 登记）
         runBlocking { delay(20) }
         reg.cancel(job.id)
 

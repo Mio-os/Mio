@@ -19,20 +19,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
-/** 拖拽中的卡片缩放比（对齐世界书/提供商拖拽反馈）。 */
+// 拖拽中的卡片缩放比
 private const val DraggingScale = 0.95f
 
-/** 行 key：同栏同名唯一（四元组在单栏视图内坍缩为 name，但带上 category 防跨栏复用）。 */
+// 行 key：带上 category 防跨栏复用
 private fun MemoryFile.rowKey(): String = "${category}:${name}"
 
-/**
- * 常驻池可拖拽列表：整卡长按即拖拽（长按阈值后才劫持手势 ⇒ 单击仍进编辑页、行尾 Switch 短按仍切换），
- * 拖拽结束（isAnyItemDragging 下降沿）一次性写回 sortOrder（同提供商/世界书先例）。
- *
- * 自 AssistantMemoryScreen 拆出（守单文件 300 行硬上限）。
- * 列表顺序 = 调用方给的 [files]（VM 已按「常驻在前按 sortOrder / 非常驻在后按名」排好），
- * 组件不排序、只负责渲与拖。
- */
+// 常驻池可拖拽列表：整卡长按即拖拽（单击仍进编辑页），拖拽结束一次性写回 sortOrder。
+// 顺序 = 调用方给的 files（VM 已排好），组件不排序、只负责渲与拖。
 @Composable
 internal fun MemoryReorderableList(
     files: List<MemoryFile>,
@@ -54,7 +48,6 @@ internal fun MemoryReorderableList(
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxWidth(),
-        // 底部避让悬浮页签药丸（骨架规约：宿主滚动容器自持 segmentTabClearance）
         contentPadding = PaddingValues(top = Dimens.spacingM, bottom = Dimens.segmentTabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {

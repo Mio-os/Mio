@@ -27,15 +27,7 @@ import com.mine.minechat.core.model.ProviderKind
 import com.mine.minechat.feature.provider.ModelEditUiState
 import com.mine.minechat.feature.provider.R
 
-/**
- * 模型编辑页表单体（无骨架、无 VM）：基本区 + CHAT 专属参数区。
- *
- * 与旧 `ModelFormSheet` 的差别：
- *  - **类型始终可编辑**（自动获取的类型是 wire 名启发式，必须允许纠正）；
- *  - 输出模态选择器撤除（当前无原生图像输出链路，保留只会误导；输入模态/能力保留）；
- *  - 编辑时模型 ID（wire 名）只读，其余全可改；
- *  - 新增时模型 ID → 显示名称自动镜像，显示名称一旦人工改过即脱钩（见 ModelEditViewModel）。
- */
+// 模型编辑页表单体：基本区 + CHAT 专属参数区；类型始终可改，编辑态 ID 只读。
 @Composable
 internal fun ModelEditContent(
     state: ModelEditUiState,
@@ -99,7 +91,7 @@ internal fun ModelEditContent(
     }
 }
 
-/** 上下文窗口：纯数字，空串 ⇒ 0 = 未手填（消费侧按默认 262000；回显 0 显示空，否则删不掉最后一位）。 */
+// 上下文窗口：纯数字，空串 = 未手填（回显 0 显示空）。
 @Composable
 private fun ContextTokensField(
     model: ModelInfo,
@@ -116,7 +108,7 @@ private fun ContextTokensField(
     )
 }
 
-/** 类型单选：候选集由提供商种类决定（MODEL = 聊天/嵌入/图像/重排；VOICE 行不归本页）。 */
+// 类型单选：候选集由提供商种类决定。
 @Composable
 private fun ModelTypeSelector(
     model: ModelInfo,
@@ -132,7 +124,7 @@ private fun ModelTypeSelector(
     )
 }
 
-/** 输入模态多选（文本 / 图像）。输出模态当前不提供编辑入口。 */
+// 输入模态多选（文本 / 图像）。
 @Composable
 private fun ModalitySelector(
     title: String,
@@ -141,7 +133,7 @@ private fun ModalitySelector(
 ) {
     SectionLabel(title)
     SegmentedMultiChoiceRow(
-        // AUDIO 仅 TTS/ASR 行使用（语音页写），聊天模型编辑不暴露音频开关。
+        // AUDIO 仅语音页使用，聊天模型编辑不暴露
         options = listOf(Modality.TEXT, Modality.IMAGE),
         selected = selected,
         onToggle = onToggle,
@@ -149,7 +141,7 @@ private fun ModalitySelector(
     )
 }
 
-/** 能力多选（工具 / 推理）。 */
+// 能力多选（工具 / 推理）。
 @Composable
 private fun AbilitySelector(
     selected: Set<ModelAbility>,

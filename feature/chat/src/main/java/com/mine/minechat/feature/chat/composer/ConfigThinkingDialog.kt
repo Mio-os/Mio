@@ -10,10 +10,7 @@ import com.mine.minechat.core.designsystem.component.ThinkingLevelSlider
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.chat.R
 
-/**
- * 配置区「思考」块单击弹出的档位窗：档位表来自**当前模型**（`ModelInfo.thinking`，缺省回退协议默认），
- * 点档位即经宿主写回模型；窗口不关，可连续调，点「完成」收起。
- */
+// 配置区「思考」块单击弹出的档位窗：档位表来自当前模型，点档位即写回模型；窗口不关可连续调，点「完成」收起。
 @Composable
 internal fun ThinkingLevelDialog(
     labels: List<String>,

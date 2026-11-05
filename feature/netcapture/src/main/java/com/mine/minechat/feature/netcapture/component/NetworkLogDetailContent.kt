@@ -22,18 +22,13 @@ import com.mine.minechat.core.model.NetworkLogEntry
 import com.mine.minechat.feature.netcapture.NetworkLogDetailUiState
 import com.mine.minechat.feature.netcapture.R
 
-/** 「响应体」页签序号（导出目标跟着它切）。 */
+// 「响应体」页签序号（导出目标跟着它切）
 private const val ResponseTabIndex = 3
 
-/** 空态与内容的顶部/底部留白。 */
+// 空态与内容的顶部留白
 private val DetailMissingTopInset = 32.dp
 
-/**
- * 请求详情页内容：四页签（概览 / 请求头 / 请求体 / 响应体）+ **顶栏右上角导出**。
- *
- * 导出目标跟当前页签走：响应体页导响应体（`.txt` 原文），其余页导请求体（`.json`）。
- * 页签内容各自滚动、底部留 `segmentTabClearance` 避让悬浮页签条。
- */
+// 请求详情页内容：四页签（概览/请求头/请求体/响应体）+ 顶栏导出（导出目标跟当前页签走）
 @Composable
 internal fun NetworkLogDetailContent(uiState: NetworkLogDetailUiState, onBack: () -> Unit) {
     val entry = uiState.entry
@@ -57,7 +52,7 @@ internal fun NetworkLogDetailContent(uiState: NetworkLogDetailUiState, onBack: (
         topBarActions = {
             NetworkLogExportAction(
                 entry = entry,
-                // 看响应体就导响应体，看别的页导请求体（唯一一个下载按钮，语义跟着内容走）
+                // 看响应体就导响应体，看别的页导请求体
                 target = if (tab == ResponseTabIndex) ExportTarget.Response else ExportTarget.Request,
                 snackbarState = snackbarState,
             )
@@ -79,7 +74,7 @@ internal fun NetworkLogDetailContent(uiState: NetworkLogDetailUiState, onBack: (
     }
 }
 
-/** 条目已不在缓冲（被新请求挤出 / 被清空）：不白屏，给一句原因。 */
+// 条目已不在缓冲（被挤出/被清空）：不白屏，给一句原因
 @Composable
 private fun MissingEntryPage(onBack: () -> Unit) {
     SettingsPage(title = stringResource(R.string.netcapture_detail_title), onBack = onBack) {

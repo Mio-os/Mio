@@ -3,12 +3,7 @@ package com.mine.minechat.core.domain.repository
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.RerankHit
 
-/**
- * 排序（精排）客户端（OpenAI 兼容风格 POST /rerank：{model, query, documents, top_n}，
- * Jina / SiliconFlow 同款格式，方案 §11.1；实现在 core:network）。
- * 返回按 relevanceScore 降序的 [RerankHit]（index 对应 [documents] 下标）；
- * 失败抛异常，调用方降级为纯向量结果（精排是可选增强，不配置 = 零调用）。
- */
+// 精排（rerank）客户端接口（实现在 core:network）：按相关性重排文档，失败抛异常由调用方降级
 interface RerankRepository {
     suspend fun rerank(
         provider: Provider,

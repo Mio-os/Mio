@@ -28,11 +28,7 @@ import com.mine.minechat.feature.worldbook.component.EntryKeysTab
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * 世界书条目编辑页：套 [SettingsTabsPage] 骨架（键盘 inset 由骨架统一消费）+
- * 「内容 / 关键字 / 激活」三分段页签。
- * 无保存按钮——返回（顶栏 / 系统手势）即把草稿落库后出栈。
- */
+// 世界书条目编辑页：SettingsTabsPage 骨架 + 「内容 / 关键字 / 激活」三页签；返回即落库。
 @Composable
 fun WorldBookEntryScreen(
     bookId: String,
@@ -52,8 +48,7 @@ fun WorldBookEntryScreen(
             onBack()
         }
     }
-    // 栈顶门：push 子页转场期间本页仍组合中，手势会被无条件
-    // enabled 的 BackHandler 抢去吞掉——以 [LocalNavForeground] 加门，非栈顶时禁用
+    // 栈顶门：非栈顶时禁用 BackHandler，避免转场期间手势误触发 saveAndBack
     BackHandler(enabled = LocalNavForeground.current) { saveAndBack() }
 
     WorldBookEntryContent(
@@ -79,11 +74,7 @@ fun WorldBookEntryScreen(
     )
 }
 
-/**
- * 条目编辑页主体：本函数只留骨架 + 分发；缺失态提示拆 [EntryMissingHint]、
- * 页签胶囊条拆 [EntryTabStrip]、三页签 when 分发拆 [WorldBookEntryTabBody]（weight(1f) 归一
- * tabModifier 在骨架 ColumnScope 内一次求值下传）。
- */
+// 条目编辑页主体：只留骨架与分发，缺失态/页签条/页签分发拆为私有子件。
 @Composable
 private fun WorldBookEntryContent(
     uiState: WorldBookEntryUiState,
@@ -146,7 +137,7 @@ private fun WorldBookEntryContent(
     }
 }
 
-/** 条目缺失提示：居中灰字。 */
+// 条目缺失提示：居中灰字。
 @Composable
 private fun EntryMissingHint() {
     Box(
@@ -161,7 +152,7 @@ private fun EntryMissingHint() {
     }
 }
 
-/** 三页签分发。 */
+// 三页签分发。
 @Composable
 private fun WorldBookEntryTabBody(
     uiState: WorldBookEntryUiState,

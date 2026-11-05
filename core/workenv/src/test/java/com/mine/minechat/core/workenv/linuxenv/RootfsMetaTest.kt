@@ -8,10 +8,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 
-/**
- * [RootfsMetaIo] 4 例（M4）：往返 / 损坏=null / 未知字段容忍+缺腿默认 /
- * `verified` 默认 false（2026-10-29 一律不校验 sha256）。
- */
+// RootfsMetaIo 测试：往返、损坏 = null、未知字段容忍 + 缺腿默认、verified 默认 false。
 class RootfsMetaTest {
 
     @TempDir

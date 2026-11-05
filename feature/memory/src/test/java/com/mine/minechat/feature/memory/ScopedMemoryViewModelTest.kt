@@ -25,12 +25,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * [ScopedMemoryViewModel] 契约单测（#55 收口：三 VM 合一后的合并面，原 MemoryViewModelTest
- * 5 例 + AssistantMemoryViewModelTest 5 例去重收敛）：bind 去重/换域切流、未 bind 空默认零仓库访问、
- * 新建清洗钉域页签定栏 + frontmatter 模板、重名拦截、写结果三态文案、organize/clearHistory 走绑定域。
- * 仓库/调度器全 fake（纯 JVM）。
- */
+// [ScopedMemoryViewModel] 契约单测（仓库/调度器全 fake，纯 JVM）：bind 去重/换域切流、未 bind 空默认、
+// 新建清洗定栏、重名拦截、写结果文案、organize/clearHistory 走绑定域。
 @OptIn(ExperimentalCoroutinesApi::class)
 class ScopedMemoryViewModelTest {
 
@@ -114,7 +110,7 @@ class ScopedMemoryViewModelTest {
 
     private fun file(name: String) = MemoryFile(category = MemoryCategory.PROFILE, name = name, content = "c", updatedAt = 0L)
 
-    /** 打开三条 WhileSubscribed 订阅（stateIn 无订阅者时 value 停在初值）。 */
+    // 打开三条 WhileSubscribed 订阅（stateIn 无订阅者时 value 停在初值）
     private fun kotlinx.coroutines.test.TestScope.subscribe(vm: ScopedMemoryViewModel) {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.files.toList(mutableListOf()) }
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.runs.toList(mutableListOf()) }
@@ -234,11 +230,7 @@ class ScopedMemoryViewModelTest {
         assertEquals(listOf(MemoryScope.session("s1")), repo.clearRunsScopes)
     }
 
-    /**
-     * 页签切换动效契约：`AnimatedContent` 的两份副本各自按自己的
-     * 页签字号取数——**两栏必须同时可寻址**，不能只暴露「当前页签」的单投影，否则离场副本在
-     * 点击瞬间被换成新页签数据（左→右气泡原地蒸发、右→左气泡原地冒出，然后才滑空动画）。
-     */
+    // 页签切换动效契约：两栏必须同时可寻址，不能只暴露「当前页签」的单投影。
     @Test
     fun `两栏展示列表同时可寻址且互不影响`() = runTest {
         val repo = FakeMemoryRepository()
@@ -263,7 +255,7 @@ class ScopedMemoryViewModelTest {
         assertEquals(listOf("c1"), vm.shownByCategory.value[MemoryCategory.COMPREHENSIVE]?.map { it.name })
     }
 
-    /** 单栏为空是合法态（右页空 = 空态提示页），不得回落到「另一栏」内容。 */
+    // 单栏为空是合法态，不得回落到另一栏内容。
     @Test
     fun `空白栏不回落到另一栏`() = runTest {
         val repo = FakeMemoryRepository()

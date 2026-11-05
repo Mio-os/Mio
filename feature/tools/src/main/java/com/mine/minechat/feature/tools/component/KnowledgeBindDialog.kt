@@ -17,11 +17,7 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.KnowledgeBase
 import com.mine.minechat.feature.tools.R
 
-/**
- * 助手绑定知识库弹窗（本页私有）：单选列表，首项「不绑定」= 解绑（kbId ""）。
- * 酒馆式换绑：选中即生效并关闭（ViewModel 即时 upsert）。
- * 候选行 = 公共 [EntityOptionRow]（首字头像 + 名称 + 行尾单选圆圈，统一绑定行）。
- */
+// 助手绑定知识库弹窗：单选列表，首项「不绑定」= 解绑；选中即生效并关闭（ViewModel 即时 upsert）。
 @Composable
 internal fun KnowledgeBindDialog(
     knowledgeBases: List<KnowledgeBase>,

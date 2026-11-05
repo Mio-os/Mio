@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Test
 
-/** 轮间瘦身不变量（`design/功能/工具循环预算/方案.md` D3/D4）：配对完整 + system 不动 + 边界不切孤儿。 */
+// 轮间瘦身单测：清旧配对完整、system 不动、切分/组装不产孤儿。
 internal class ToolLoopCompactorTest {
 
     private fun call(id: String) = ToolCall(id, "workenv_shell", JsonObject(mapOf("cmd" to JsonPrimitive("ls"))))
@@ -20,7 +20,7 @@ internal class ToolLoopCompactorTest {
     private fun assistantMsg(text: String, vararg calls: ToolCall) =
         PromptMessage("assistant", listOf(text), toolCalls = calls.toList())
 
-    /** 三轮完整回环：system + user + [assistant(调用) + tool 结果] × 3。 */
+    // 三轮完整回环测试历史。
     private fun loopHistory() = listOf(
         PromptMessage("system", listOf("你是工作助手")),
         PromptMessage("user", listOf("帮我整理工作区")),
@@ -33,8 +33,6 @@ internal class ToolLoopCompactorTest {
         assistantMsg("最后读一下", call("c4")),
         toolMsg("c4", "result-4".repeat(400)),
     )
-
-    // ---------- 清旧（D3） ----------
 
     @Test
     fun `清旧只动文本 - 条数 配对 nativeBlocks 全不动`() {
@@ -88,13 +86,10 @@ internal class ToolLoopCompactorTest {
         assertSame(origin, cleared)
     }
 
-    // ---------- 切分 ----------
-
     @Test
     fun `切分 - system 原样保住 尾部保整对不切孤儿`() {
-        // 每个 tool 结果 = 3200 字符 ⇒ 1066 token；assistant 行 ≈10 token。
-        // retain = 2500：自尾累加 t4(1066) + a4(10) + t3(1066) + a3(10) + t2(1066)=3218 ≥ 2500
-        // ⇒ 落点 body[4] 是 tool，向前扩吃进 a2 ⇒ tailStart = 3
+        // 每个 tool 结果 ≈1066 token；retain=2500 自尾累加到 t2 达标，落点是 tool
+        // ⇒ 向前扩吃进 a2，tailStart = 3
         val origin = loopHistory()
         val split = ToolLoopCompactor.splitForCompact(origin, retainTokens = 2500)!!
         assertEquals(listOf(origin[0]), split.system)

@@ -6,12 +6,8 @@ import com.mine.minechat.core.model.ChatRole
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-/**
- * [DisplayMacroEvaluator] 非管线宏上下文锁定（两个消费端：显示端正则 macroEval 钩子 +
- * 编辑落库通道全文烘焙——ST script.js:8115 决策 A，design/功能/编辑落库通道/方案.md）：
- * update 注入面、聊天历史喂给、**烘焙幂等**（ST :8115 落库烘焙 + :3886 prompt 期对存储文
- * 重求值的安全性质）、未知宏 raw 保留、update 原地刷新（重组 / 编辑期新实例共用契约）。
- */
+// DisplayMacroEvaluator 非管线宏上下文测试（消费端：显示端正则 macroEval 钩子 + 编辑落库烘焙）：
+// 覆盖 update 注入、聊天历史喂给、烘焙幂等、未知宏 raw 保留、update 原地刷新。
 class DisplayMacroEvaluatorTest {
 
     private fun evaluator(

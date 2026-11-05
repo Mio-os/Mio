@@ -6,14 +6,7 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 长文分段器单测（[TextSegmenter.split]）。
- *
- * 这是 TTS 链路上**唯一一处纯算法**，且它的失败模式全是静默的：
- * 切超限 = 服务端 400（有报错但用户看不懂）；切在代理对中间 = 两段都变 `�`
- * （**没有报错**，读出来是一串乱码音）；切点不推进 = 死循环（卡住不报错）。
- * 三者都不该靠真机试出来，故逐条钉。
- */
+// 长文分段器单测：钉死切分边界、代理对安全、切点推进与不丢字。
 class TextSegmenterTest {
 
     @Test
@@ -90,9 +83,7 @@ class TextSegmenterTest {
         val text = "a".repeat(49) + emoji + "b".repeat(49)   // 长度 100
         val segments = TextSegmenter.split(text, 50)          // 切点正好在代理对中间
 
-        // 关键断言：**段边界**不能把代理对劈开。
-        // 判据 = 每段的首字符不得是低位代理、尾字符不得是高位代理
-        // （段内同时出现高低代理是正常内容，不能拿「段内有高位」误判）。
+        // 关键断言：段边界不能把代理对劈开——段首不得是低位代理、段尾不得是高位代理。
         segments.forEach { seg ->
             assertFalse(seg.first().isLowSurrogate()) { "段首是孤立低位代理（上一段的尾巴被劈开）：$seg" }
             assertFalse(seg.last().isHighSurrogate()) { "段尾是孤立高位代理（会被渲染成 U+FFFD）：$seg" }

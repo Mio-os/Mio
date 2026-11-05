@@ -17,14 +17,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * [WorldBookEntryViewModel] 契约单测（纯 JVM，仓库全 fake）：
- * load 灌草稿（多键按行拼接、数字字段转文本）+ save 草稿清洗（关键字 trim 滤空行、
- * 深度非法回落旧值、概率钳制 0..100 与非法回落）+ 守卫（未 load / 条目已删零落库）+
- * 覆盖面（只换目标条目、整组一次 upsert、兄弟条目原样）。
- * uiState 为普通 MutableStateFlow.asStateFlow（非 stateIn），直接 .value 断言。
- * 种子直接写 fake 内存表（不经 upsert），保证「零落库」断言口径绝对干净。
- */
+// WorldBookEntryViewModel 契约单测（纯 JVM，仓库全 fake）：load 灌草稿 / save 清洗回落 / 守卫零落库 / 整组覆盖。
 @OptIn(ExperimentalCoroutinesApi::class)
 class WorldBookEntryViewModelTest {
 
@@ -38,7 +31,7 @@ class WorldBookEntryViewModelTest {
         Dispatchers.resetMain()
     }
 
-    /** 真仓库语义对齐：upsert = 头表+明细整组原子替换，getById 返回完整聚合。 */
+    // 真仓库语义对齐：upsert 整组原子替换，getById 返回完整聚合。
     private class FakeWorldBookRepository : WorldBookRepository {
         val books = mutableMapOf<String, WorldBook>()
         override val globalWorldBooks = MutableStateFlow<List<WorldBook>>(emptyList())
@@ -65,9 +58,7 @@ class WorldBookEntryViewModelTest {
 
     @Test
     fun `书或条目不存在时置loaded且exists为假`() = runTest {
-        // 回归（2026-10-31 布局测试顺带发现）：这两条路径原先直接 return@launch，loaded 停在
-        // 初值 false ⇒ 页面的 `loaded && !exists` 提示分支永远不可达，用户看到的是**空表单**，
-        // 还能在里面编辑并保存出脏数据。
+        // 回归：这两条路径必须置 loaded=true、exists=false，否则页面的空态提示不可达。
         val repo = seeded(entry("e1"))
 
         val missingBook = WorldBookEntryViewModel(repo)

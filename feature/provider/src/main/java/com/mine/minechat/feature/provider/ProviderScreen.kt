@@ -6,7 +6,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.feature.provider.component.ProviderListContent
 import org.koin.androidx.compose.koinViewModel
 
-/** 提供商列表页薄壳：注入 VM + 收集 uiState，骨架见 component/ProviderListContent。 */
+// 提供商列表页薄壳：注入 VM + 收集 uiState。
 @Composable
 fun ProviderScreen(
     viewModel: ProviderViewModel = koinViewModel(),

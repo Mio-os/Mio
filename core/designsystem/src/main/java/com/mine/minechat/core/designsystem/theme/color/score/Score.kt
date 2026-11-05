@@ -22,24 +22,18 @@ import java.util.Collections
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
-/**
- * Given a large set of colors, remove colors that are unsuitable for a UI theme, and rank the rest
- * based on suitability.
- *
- * Enables use of a high cluster count for image quantization, thus ensuring colors aren't muddied,
- * while curating the high cluster count to a much smaller number of appropriate choices.
- */
+// 候选色打分：从大量量化色中剔除不适合做主题的颜色，并按适合度排序
 object Score {
-  private const val TARGET_CHROMA = 48.0 // A1 Chroma
+  private const val TARGET_CHROMA = 48.0 // A1 彩度
   private const val WEIGHT_PROPORTION = 0.7
   private const val WEIGHT_CHROMA_ABOVE = 0.3
   private const val WEIGHT_CHROMA_BELOW = 0.1
   private const val CUTOFF_CHROMA = 5.0
   private const val CUTOFF_EXCITED_PROPORTION = 0.01
 
+  // 兜底色为 Google Blue
   @JvmStatic
   fun score(colorsToPopulation: Map<Int, Int>): List<Int> {
-    // Fallback color is Google Blue.
     return score(colorsToPopulation, 4, 0xff4285f4.toInt(), true)
   }
 
@@ -53,20 +47,7 @@ object Score {
     return score(colorsToPopulation, desired, fallbackColorArgb, true)
   }
 
-  /**
-   * Given a map with keys of colors and values of how often the color appears, rank the colors
-   * based on suitability for being used for a UI theme.
-   *
-   * @param colorsToPopulation map with keys of colors and values of how often the color appears,
-   *   usually from a source image.
-   * @param desired max count of colors to be returned in the list.
-   * @param fallbackColorArgb color to be returned if no other options available.
-   * @param filter whether to filter out undesireable combinations.
-   * @return Colors sorted by suitability for a UI theme. The most suitable color is the first item,
-   *   the least suitable is the last. There will always be at least one color returned. If all the
-   *   input colors were not suitable for a theme, a default fallback color will be provided, Google
-   *   Blue.
-   */
+  // 按颜色出现频次打分排序，返回最多 desired 个适合做主题的颜色（不足时用兜底色）
   @JvmStatic
   fun score(
     colorsToPopulation: Map<Int, Int>,
@@ -75,8 +56,7 @@ object Score {
     filter: Boolean,
   ): List<Int> {
 
-    // Get the HCT color for each Argb value, while finding the per hue count and
-    // total count.
+    // 统计各色相的占比与总出现次数
     val colorsHct: MutableList<Hct> = ArrayList()
     val huePopulation = IntArray(360)
     var populationSum = 0.0
@@ -88,7 +68,7 @@ object Score {
       populationSum += value.toDouble()
     }
 
-    // Hues with more usage in neighboring 30 degree slice get a larger number.
+    // 相邻 30° 切片内使用越多的色相权重越大
     val hueExcitedProportions = DoubleArray(360)
     for (hue in 0..359) {
       val proportion = huePopulation[hue] / populationSum
@@ -98,8 +78,7 @@ object Score {
       }
     }
 
-    // Scores each HCT color based on usage and chroma, while optionally
-    // filtering out values that do not have enough chroma or usage.
+    // 按占比与彩度打分，可选过滤低彩度/低占比的颜色
     val scoredHcts: MutableList<ScoredHCT> = ArrayList()
     for (hct in colorsHct) {
       val hue = MathUtils.sanitizeDegreesInt(hct.hue.roundToInt())
@@ -114,13 +93,10 @@ object Score {
       val score = proportionScore + chromaScore
       scoredHcts.add(ScoredHCT(hct, score))
     }
-    // Sorted so that colors with higher scores come first.
+    // 高分优先
     Collections.sort(scoredHcts, ScoredComparator())
 
-    // Iterates through potential hue differences in degrees in order to select
-    // the colors with the largest distribution of hues possible. Starting at
-    // 90 degrees(maximum difference for 4 colors) then decreasing down to a
-    // 15 degree minimum.
+    // 从 90° 到 15° 逐档放宽色相差要求，尽量选出色相分布最分散的颜色
     val chosenColors: MutableList<Hct> = ArrayList()
     for (differenceDegrees in 90 downTo 15) {
       chosenColors.clear()

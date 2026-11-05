@@ -12,33 +12,11 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 
-/**
- * ST 世界书导入 mapper：SillyTavern lorebook JSON 树 → 归一化 [WorldBook]。
- *
- * 权威语义 = st_pipeline/worldinfo.py 的两个 norm 函数（导入格式二选一，按键面分流）：
- *  - **独立 lorebook 文件**（根含 `entries`，norm_lorebook_entry）：entries 为
- *    `{uid: {...}}` 对象（数组也兼容，uid 取条目 `uid` 键或下标）；键面
- *    key/keysecondary/comment/order/position（**数字**）/disable（**反语义**：
- *    enabled = !disable）/depth/role/probability/useProbability；
- *  - **卡内嵌书**（根或 `data` 下含 `character_book`，norm_card_entry）：键面
- *    keys/secondary_keys/enabled（缺省 true）/insertion_order，position 走
- *    card_entry_position：extensions.position(int) 优先，否则字符串映射
- *    （before_char=0 / after_char=1），**数字 position 一律判 AFTER**（ST 怪癖：
- *    数字 0 ≠ 'before_char'），扩展字段（selectiveLogic/depth/role/probability/
- *    useProbability）读 extensions.*。
- *
- * 条目级匹配选项 caseSensitive / matchWholeWords 两种格式同读
- * `extensions.case_sensitive` / `extensions.match_whole_words`（ST originalWIDataKeyMap /
- * convertCharacterBook L5533-5534 同键面；null/缺失 → false ≡ ST 全局默认）。
- *
- * 归属（ownerAssistantId）与库级开关不在 JSON 里，由调用方（VM）按落点 copy 覆写。
- */
+// ST 世界书导入 mapper：SillyTavern lorebook JSON 树 → 归一化 WorldBook（语义对照 worldinfo.py 两个 norm 函数）。
+// 支持独立 lorebook 文件与卡内嵌书两种键面；归属（ownerAssistantId）由调用方覆写。
 object StLorebookMapper {
 
-    /**
-     * @param root 文件根 JSON；@param bookId 新分配的库 id；
-     * @param fallbackName JSON 无 name（或空白）时的回落名（调用方保证非空白）。
-     */
+    // 导入入口：bookId 为新分配的库 id；fallbackName 为 JSON 无名时的回落名。
     fun map(root: JsonElement, bookId: String, fallbackName: String = ""): WorldBook {
         val obj = root.jsonObject
         val cardBook = obj["character_book"] as? JsonObject
@@ -57,7 +35,7 @@ object StLorebookMapper {
         )
     }
 
-    /** entries 容器归一：对象（键=uid）或数组（uid 取条目内键，缺省用下标）。 */
+    // entries 容器归一：对象（键=uid）或数组（uid 取条目内键，缺省用下标）。
     private fun rawEntries(el: JsonElement?): List<Pair<String, JsonObject>> = when (el) {
         is JsonObject -> el.entries.mapNotNull { (uid, v) ->
             (v as? JsonObject)?.let { uid to it }
@@ -69,7 +47,7 @@ object StLorebookMapper {
         else -> emptyList()
     }
 
-    /** 独立 lorebook 条目（norm_lorebook_entry）：position 数字直存、disable 反语义。 */
+    // 独立 lorebook 条目（norm_lorebook_entry）：position 数字直存、disable 反语义。
     private fun loreEntryOf(raw: Pair<String, JsonObject>) = WorldBookEntry(
         entryId = raw.first,
         title = raw.second.strOrNull("comment") ?: "",
@@ -93,7 +71,7 @@ object StLorebookMapper {
         matchWholeWords = raw.second.ext()?.boolOrNull("match_whole_words") ?: false,
     )
 
-    /** 卡内嵌书条目（norm_card_entry + card_entry_position）：扩展字段读 extensions.*。 */
+    // 卡内嵌书条目（norm_card_entry）：扩展字段读 extensions.*。
     private fun cardEntryOf(raw: Pair<String, JsonObject>): WorldBookEntry {
         val e = raw.second
         val x = e["extensions"] as? JsonObject
@@ -119,11 +97,7 @@ object StLorebookMapper {
         )
     }
 
-    /**
-     * 卡格式 position 判定（worldinfo.py card_entry_position，严格照 ST 源码）：
-     * extensions.position(int) 优先；否则字符串 'before_char'→BEFORE、其余→AFTER；
-     * 数字 position（含 0）落到 AFTER——数字 0 ≠ 'before_char' 的 ST 怪癖。
-     */
+    // 卡格式 position 判定（card_entry_position）：extensions.position 数字优先，字符串 before_char→BEFORE、其余→AFTER。
     private fun cardPositionOf(e: JsonObject, x: JsonObject?): WorldInfoPosition {
         x?.intOrNull("position")?.let { return WorldInfoPosition.fromCode(it) }
         return when ((e["position"] as? JsonPrimitive)?.contentOrNull) {

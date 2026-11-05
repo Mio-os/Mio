@@ -11,15 +11,7 @@ import com.mine.minechat.core.model.ChatHeaderStyle
 import com.mine.minechat.feature.settings.component.LayoutHomePageGroup
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * 偏好·布局子页：
- * 分区「主页面」——顶栏布局两档（简洁 / 普通）。下拉胶囊的拖拽/震动/吸附行为见
- * `component/SlideSelectChip`，两档文案见 `component/ChatHeaderStyleChip`。
- *
- * 简洁 = 顶栏去掉标题与副标题，左右各一个带底盘的圆按钮（底盘与输入框同配方：描边 +
- * 跟随「外观·动效·毛玻璃效果」起毛），整条**悬浮**不占布局高度、消息从其下穿过；
- * 普通 = 现行 `CenterAlignedTopAppBar`（左菜单 / 中标题 + 副标题 / 右新建），无底盘无毛玻璃。
- */
+// 偏好·布局子页：「主页面」分区——顶栏布局两档（简洁 = 悬浮圆按钮 / 普通 = 标题顶栏）
 @Composable
 fun PreferenceLayoutScreen(
     viewModel: SettingsViewModel = koinViewModel(),

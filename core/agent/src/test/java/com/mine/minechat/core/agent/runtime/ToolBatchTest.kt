@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** T5 并行工具派发（runToolCalls）：结果按原调用顺序回填 / 并发上限 3 / 单调用失败不影响他者。 */
+// 并行工具派发单测：结果按原调用顺序回填 / 并发上限 / 单调用失败不影响他者。
 class ChatToolBatchTest {
 
     private fun call(name: String) = ToolCall(id = "c-$name", name = name, arguments = JsonObject(emptyMap()))

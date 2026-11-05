@@ -12,16 +12,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * 冷启动基准测试（官方模板）：对比 [CompilationMode.None]（无 profile 优化）与
- * [CompilationMode.Partial]（要求 Baseline Profile 生效），验证 profile 收益。
- *
- * 运行：真机（勿用模拟器——共享宿主资源不代表真实性能），gradle 任务
- * `:app:baselineprofile:connectedBenchmarkReleaseAndroidTest`（或在 Android Studio 里直接跑 instrumentation test）。
- *
- * 文档：https://d.android.com/macrobenchmark 与
- * https://d.android.com/topic/performance/benchmarking/macrobenchmark-instrumentation-args
- */
+// 冷启动基准测试：对比无 profile 与 Baseline Profile 生效两种编译模式，验证 profile 收益。
+// 真机运行，gradle 任务 :app:baselineprofile:connectedBenchmarkReleaseAndroidTest
 @RunWith(AndroidJUnit4::class)
 @LargeTest
 class StartupBenchmarks {
@@ -52,8 +44,7 @@ class StartupBenchmarks {
             measureBlock = {
                 startActivityAndWait()
 
-                // TODO 如需测「完全绘制」，在应用侧接 reportFullyDrawn / ReportDrawnWhen
-                //   （AndroidX Activity 提供 Compose 版 ReportDrawn*），此处再加等待条件
+                // TODO 如需测「完全绘制」，在应用侧接 reportFullyDrawn 后此处再加等待条件
             }
         )
     }

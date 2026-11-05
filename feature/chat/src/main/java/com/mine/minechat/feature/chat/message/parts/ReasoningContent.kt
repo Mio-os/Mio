@@ -19,11 +19,8 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.feature.chat.message.ListTouchFlag
 import com.mine.minechat.feature.chat.message.trackListTouch
 
-/**
- * 思考正文：预览态底部渐变淡出 + 限高 100dp + 可滚动（正文仍纯文本直出）。
- * 2026-11-04 自 ReasoningStep.kt 拆出（守 300 硬门）；预览态额外挂 `trackListTouch`，
- * 供 [ReasoningPreviewTailPin] 的「按下即冻结」电平使用。
- */
+// 思考正文：预览态底部渐变淡出 + 限高 100dp + 可滚动；预览态额外挂 trackListTouch，
+// 供 ReasoningPreviewTailPin 的「按下即冻结」电平使用
 @Composable
 internal fun ReasoningContent(
     content: String,
@@ -35,13 +32,8 @@ internal fun ReasoningContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            // 增长平滑：展开态流式每 delta 高度硬台阶 +1 行 ⇒ 钉底逐行硬跳 =
-            // 「下面一直闪」；弹簧抹平后与正文观感一致。显隐动画仍归 ThinkingStepRow 的
-            // AnimatedVisibility（裁剪驱动）管——本层只接管稳态增长，不回到甲案前「整卡动画 + 裸 if」。
-            //
-            // ⚠ 位置不可外移：本列在思考卡圆角 Surface 的**内侧**，动画在此时
-            // Surface 按**动画中的高度**测量、圆角贴着底边走；一旦上提到卡外或「思考+正文」共同父容器，
-            // Surface 仍按**终值**测量，底边圆角落在父高度之外被裁掉 ⇒ 屏上反复「直角切口 ↔ 圆角」。
+            // 增长平滑：animateContentSize 抹平流式每 delta 的高度硬台阶（显隐动画归 ThinkingStepRow 管）
+            // ⚠ 不可外移：本列在思考卡圆角 Surface 内侧，上提会让圆角贴不到动画中的底边
             .animateContentSize()
             .let { contentModifier ->
                 if (isPreview) {
@@ -72,8 +64,7 @@ internal fun ReasoningContent(
             },
     ) {
         Text(
-            // #40 HTML 空白语义：结构性尾空白=排版噪音，渲染侧收 trimEnd（回补
-            // #17 的「Gemini 尾部 \n\n 展开多两空行」治理；#39 原样纪元曾拆）。库里 content 原样不动（回传/导出保真）。
+            // 结构性尾空白 = 排版噪音，渲染侧 trimEnd；库里 content 原样不动（回传/导出保真）
             text = content.trimEnd(),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

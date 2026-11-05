@@ -21,8 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
-// —— 骨架几何（私有集中，ui-rules §3.7）——
-// 行条高度/圆角按「正文一行文字」的量级取值，占位观感与真实气泡同族
+// 骨架几何（私有集中）：行条高度/圆角按「正文一行文字」的量级取值
 private val skeletonLineHeight = 14.dp
 private val skeletonLineSpacing = 7.dp
 private val skeletonGroupSpacing = 22.dp
@@ -30,29 +29,21 @@ private val skeletonCorner = 7.dp
 private val skeletonHorizontalInset = 18.dp
 private val skeletonTopInset = 14.dp
 
-/** 助手组一行行条的宽度占比（模拟多行长消息） */
+// 助手组一行行条的宽度占比（模拟多行长消息）
 private const val assistantWide = 0.72f
 private const val assistantMid = 0.66f
 private const val assistantShort = 0.42f
 
-/** 用户短条宽度占比（模拟一句话回话） */
+// 用户短条宽度占比（模拟一句话回话）
 private const val userShort = 0.3f
 
-/**
- * 会话装载骨架：无缓存首切到
- * 大会话时，整树读 + 快照提升需要 1~2 秒——此前占位是**空白屏**，内容迟到后一次性砸入
- * LazyColumn（无占位的裸替换 = 突兀感本体，ui-rules §3.9 感知交付定调）。本件 = 该空窗的
- * 「形状占位」：几枚模拟对话节奏的灰底圆角条（无文字、无动效，不透明度稳定不闪），内容到达
- * 后由 [com.mine.minechat.feature.chat.component.ChatSessionSwitcher] 内层 Crossfade 浮现接管。
- *
- * 两环分工照 §3.9：**渐进管首次**（本骨架）、**缓存管回滚**——命中转场快照缓存的会话永不
- * 进骨架（切回 = 用户预期「它就在那里」，秒回终态）。
- */
+// 会话装载骨架：无缓存首切大会话（整树读 1~2 秒）时的形状占位——灰底圆角条模拟对话节奏，
+// 内容到达后由 ChatSessionSwitcher 内层 Crossfade 浮现接管；命中转场快照缓存的会话不进骨架
 @Composable
 internal fun SessionLoadingSkeleton(
     innerPadding: PaddingValues,
     modifier: Modifier = Modifier,
-    /** 悬浮顶栏内衬：静态骨架不滚动，直接让开整条（语义同 MessageListBody 的 contentTopInset）。 */
+    // 悬浮顶栏内衬：静态骨架不滚动，直接让开整条
     contentTopInset: Dp = 0.dp,
 ) {
     val blockColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f)
@@ -83,7 +74,7 @@ internal fun SessionLoadingSkeleton(
     }
 }
 
-/** 一组左对齐行条（模拟助手侧一条多行消息） */
+// 一组左对齐行条（模拟助手侧一条多行消息）
 @Composable
 private fun SkeletonGroup(
     blockColor: Color,

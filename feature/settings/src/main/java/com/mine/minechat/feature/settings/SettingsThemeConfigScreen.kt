@@ -28,13 +28,10 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.withBakedSchemes
 import org.koin.androidx.compose.koinViewModel
 
-// 动态颜色提示外边距（页内区块 in-flow 提示：上方恒有其他内容，不适用「整页空态双轴居中」标准）
+// 动态颜色提示外边距（页内区块 in-flow 提示用）
 private val SectionHintPadding = 32.dp
 
-/**
- * 主题配置页：上方预设主题网格，下方自定义主题列表（选中 / 编辑 / 删除） + 新建入口。
- * 新建先弹色数选择弹窗（一/两/三色），选定后带模式进创建页。动态颜色开启时隐藏两区块、只提示。
- */
+// 主题配置页：预设主题网格 + 自定义主题列表 + 新建入口；动态颜色开启时只留提示
 @Composable
 fun SettingsThemeConfigScreen(
     viewModel: SettingsViewModel = koinViewModel(),
@@ -65,7 +62,7 @@ fun SettingsThemeConfigScreen(
         )
     }
 
-    // 删除自定义主题确认：全项目唯一标准 ConfirmDeleteDialog
+    // 删除自定义主题确认弹窗
     deletingTheme?.let { theme ->
         ConfirmDeleteDialog(
             title = stringResource(R.string.settings_theme_delete_title),
@@ -79,11 +76,7 @@ fun SettingsThemeConfigScreen(
     }
 }
 
-/**
- * 页面主体：只留骨架分发——动态颜色开启时给一句居中灰提示，否则依次排布预设主题区块与
- * 自定义主题区块（两块 UI 各自内聚在 component/ 子件里）。提示走公共 [EmptyStateHint]
- * （页内区块 in-flow 提示，外边距 [SectionHintPadding]）。
- */
+// 页面主体：骨架分发——动态颜色提示 / 预设主题区块 / 自定义主题区块
 @Composable
 private fun SettingsThemeConfigScreenContent(
     uiState: SettingsUiState,

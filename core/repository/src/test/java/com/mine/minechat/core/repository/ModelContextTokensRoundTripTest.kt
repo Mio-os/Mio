@@ -4,15 +4,7 @@ import com.mine.minechat.core.model.ModelInfo
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-/**
- * `ModelInfo.contextTokens` 往返保真。
- *
- * 要守的是一条**静默丢失**：`toEntity` / `toDomain` 是两处手写清单，漏一列不会编译错——
- * 存进去的窗口读回来变 0（= 未配置），表单看着是空的，将来压缩按「未配置」退化而不报错。
- * 所以两态都钉：`0`（未配置，也是唯一「不显示标签」态）与 `128000`（真值）。
- *
- * 唯一权威是 DB 列（`model.context_tokens`，v21→v22 迁移）；本测试只管映射两侧不漏。
- */
+// ModelInfo.contextTokens 往返保真：0（未配置）与真值两态都不丢，防映射清单漏列的静默丢失
 class ModelContextTokensRoundTripTest {
 
     @Test
@@ -28,7 +20,7 @@ class ModelContextTokensRoundTripTest {
         assertEquals(128_000, model.toEntity().contextTokens)
     }
 
-    /** 其余字段往返一遍，确认加列没有挤错位（映射是位置无关的具名参数，防的是手滑写错字段名）。 */
+    // 其余字段往返一遍，确认加列没挤错位
     @Test
     fun `同批字段一并往返`() {
         val entity = model(contextTokens = 128_000).toEntity()

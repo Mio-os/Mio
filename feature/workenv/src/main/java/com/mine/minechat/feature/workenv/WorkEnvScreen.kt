@@ -26,11 +26,7 @@ import com.mine.minechat.feature.workenv.component.WorkEnvActionSheet
 import com.mine.minechat.feature.workenv.component.WorkEnvListDialogs
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * 工作环境列表页（薄壳）：注入 + 收集 + 转交，UI 在 [WorkEnvScreenContent]。
- * 顶栏 = 容器图标 + 加号**最右**（M3-D2 图标互换）；容器图标 → 容器列表页；加号 → 起名创建；
- * 卡片三点 → 动作弹层。
- */
+// 工作环境列表页（薄壳）：注入 + 收集 + 转交。
 @Composable
 fun WorkEnvScreen(
     viewModel: WorkEnvViewModel = koinViewModel(),
@@ -51,7 +47,7 @@ fun WorkEnvScreen(
     )
 }
 
-/** 主件：SettingsPage 骨架 + 顶栏单钮（创建）+ 列表体 + 两弹窗（拆 [WorkEnvListDialogs]）。 */
+// 主件：SettingsPage 骨架 + 顶栏创建钮 + 列表体 + 两弹窗。
 @Composable
 private fun WorkEnvScreenContent(
     uiState: WorkEnvUiState,
@@ -104,7 +100,7 @@ private fun WorkEnvScreenContent(
     )
 }
 
-/** 列表体：空态 EmptyStateHint 双轴居中 / 工作区卡片列（副题 = 「N 个文件 · 大小」，三点转动作弹层）。 */
+// 列表体：空态提示 / 工作区卡片列（副题 = 文件数 · 大小，三点转动作弹层）。
 @Composable
 private fun WorkEnvList(
     summaries: List<WorkEnvSummary>,
@@ -121,7 +117,7 @@ private fun WorkEnvList(
             summaries.forEach { summary ->
                 EntityCard(
                     title = summary.workEnv.name,
-                    // 体量未算完先占位（卡片先出，stats 算完只换副题）——用户令 A
+                    // 体量未算完先占位，算完只换副题
                     subtitle = if (summary.statsLoaded) {
                         stringResource(
                             R.string.workenv_summary,

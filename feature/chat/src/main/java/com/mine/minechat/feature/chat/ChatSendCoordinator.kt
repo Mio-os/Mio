@@ -16,35 +16,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
-/**
- * 「点发送」这条动作链。
- * 拆法与 [ChatRegenerator] / [ChatMessageOps] 一致：宿主只做装配与串联，每个动作一个协作类。
- *
- * 链路的时序契约（**逐字保留自宿主**，任何一行顺序都有理由）：
- *  ① 门卫 [ChatTimelineWriter.isGenerating]（同会话在飞则拦）+ 无助手门卫（内存空指针**同步**拒绝，
- * 草稿/附件原地保留，根治）→ ② 点击瞬间**同步**快照助手 id 与历史 →
- *  ③ 登记在飞生成（同步，先于任何 suspend：门卫当场生效 + 「等待首响应」转圈立刻上屏）→ ④ 乐观上屏 →
- *  ⑤ 协程内校验助手未变且仍存在（失效则撤回乐观气泡 + **恢复草稿与待发附件** + Snackbar 告知，
- * 用户输入不丢，根治旧「静默吞消息」）→ ⑥ 建/收养会话 →
- *  ⑦ 附件改名进已发目录 → ⑧ **发送前压缩**（阶段 4；未越闸 / 失败 / 超时一律原链照发）→
- *  ⑨ 落库用户消息 → ⑩ 选中会话 → ⑪ 生成。
- *
- * ⚠ ⑧ 必须排在 ⑨ **之前**：压缩要往链的缝上插摘要行，而 `insertSummary` 的门卫要求被折叠的末条**有下游**
- * （此刻下游 = 保留段，恒成立）且是它那一组的选中行；用户行先落库会让「判定用的链」与「落库的链」错位。
- *
- * ⚠ ⑧⑨ 消费的 history 必须是**完整链**：屏上 `messages` 已是分页驻留窗口，
- * 交出去会缩 `history.size`（AT_DEPTH 注入位挪位）⇒ 本链路在 ⑦ 之后经 `sessions.chainForPrompt` 回补一次。
- *
- * ⚠ **取消语义（阶段 4 定）**：⑥ 之后按下「停止」只作用于**压缩**、不作用于**本条消息**——压缩是纯增强且耗时
- * （整体超时 60s，取消可及窗口从毫秒级放大到分钟级），取消当场降级成「本轮不压、原链照发」（与失败降级同款）；
- * 而本条消息在 ③ 已登记（转圈上屏、草稿已清），若让取消穿透到 ⑨，乐观气泡会成幽灵（库里没有 / 屏上有 /
- * 还留在切会话缓存里），用户正文与草稿同时丢。故 ⑨⑩⑪ 包 `NonCancellable`（只改取消语义、不换调度器）；
- * **生成本身不入此列**——已取消就不起生成，终局 =「消息已发出、回复已停止」，与生成中途按停止的观感一致。
- *
- * ⑦：附件在挑选时只落到**待发目录**（cacheDir/pending），只有真要落库了才
- * `renameTo` 进已发目录（filesDir/upload）——「没发出去的文件」从此有确定的归属地（待发目录整目录可盲删），
- * 不必再给每条漏路径打补丁。**改名必须早于落库**：行一落库就是「已发文件必须有引用」的判据来源。
- */
+// 「点发送」动作链（宿主只做装配与串联，每个动作一个协作类）：
+// 门卫 → 同步快照助手/历史 → 同步登记在飞生成 → 乐观上屏 → 协程内校验助手未变（失效撤回+恢复草稿附件）
+// → 建/收养会话 → 发送前压缩 → 落库用户消息 → 选中会话 → 生成。
+// 取消语义：⑥ 后按「停止」只作用于压缩（降级原链照发），本条消息必落库（⑨⑩⑪ 包 NonCancellable）；
+// 压缩与落库消费的 history 必须经 chainForPrompt 回补完整链（屏上 messages 是分页驻留窗口）。
 internal class ChatSendCoordinator(
     private val application: Application,
     private val uiState: MutableStateFlow<ChatUiState>,
@@ -55,42 +31,36 @@ internal class ChatSendCoordinator(
     private val greetings: ChatGreetingSeeder,
     private val writer: ChatTimelineWriter,
     private val launcher: ChatGenerationLauncher,
-    /** 发送前压缩钩子（判定 / 摘要落库 / 给出本轮该用的链；实现见 [ChatCompressor]）。 */
+    // 发送前压缩钩子（判定/摘要落库/给出本轮该用的链；实现见 ChatCompressor）。
     private val compressor: ChatCompressor,
-    /** 界面级提示（不落通知）：仅「已切换助手，本次发送已取消」一处，语义与 Phase 1 逐字一致。 */
+    // 界面级提示（不落通知）：仅「已切换助手，本次发送已取消」一处。
     private val errorEvents: MutableSharedFlow<String>,
-    /** 生成中插话的两层投递口（见 [AgentFeedHub]）；未在生成时返回 false，回退到普通发送。 */
+    // 生成中插话的两层投递口（见 AgentFeedHub）；未在生成时返回 false，回退到普通发送。
     private val feed: AgentFeedHub,
-    /** 待发输入控制（排队/升级/改/删由宿主持有，UI 不为此构造整个 sender）。 */
+    // 待发输入控制（排队/升级/改/删由宿主持有，UI 不为此构造整个 sender）。
     private val steerCtl: ChatSteerController,
 ) {
 
-    /** 常规发送（读草稿）：空闲 = 发送；生成中 = 排队（见 [sendText]）。 */
+    // 常规发送（读草稿）：空闲 = 发送；生成中 = 排队（见 sendText）。
     fun send() {
         val s = uiState.value
         sendText(s.draft, s.attachments)
     }
 
-    /**
-     * 生成中「排队」（用户拍板 2026-11-04）：只入队 `nextTurn`，**不注入当前轮**；
-     * 本轮**完整**收口后由宿主作为新用户消息发出（开新一轮）。
-     * 要立即生效则在输入框上方栏点 ↑，升级到 `nextStep`（[ChatSteerController.promote]）。
-     */
+    // 生成中「排队」：只入队 nextTurn，不注入当前轮；本轮完整收口后由宿主作为新用户消息发出（开新一轮）。
+    // 要立即生效则在输入框上方栏点 ↑，升级到 nextStep（ChatSteerController.promote）。
     fun queueNextTurn(): Boolean = steerCtl.queueNextTurn()
 
-    /** 升级一条排队项为立即插话（当前轮下一个步边界生效）。 */
+    // 升级一条排队项为立即插话（当前轮下一个步边界生效）。
     fun promotePending(id: String): Boolean = steerCtl.promote(id)
 
-    /** 撤回一条待发输入。 */
+    // 撤回一条待发输入。
     fun removePending(id: String): Boolean = steerCtl.remove(id)
 
-    /** 修改一条待发输入：撤下队列、原文回填输入框。 */
+    // 修改一条待发输入：撤下队列、原文回填输入框。
     fun editPending(id: String): Boolean = steerCtl.edit(id)
 
-    /**
-     * 插话送达（next-turn 语义）：本轮已收口，把插话当作**新的用户消息**走完整发送链路
-     * （建会话 / 落库 / 起新生成）；文本与图片原样带上。
-     */
+    // 插话送达（next-turn 语义）：本轮已收口，把插话当作新用户消息走完整发送链路（建会话/落库/起新生成）。
     fun sendRedirect(parts: List<ChatMessagePart>) {
         val text = parts.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
         sendText(text, parts.filterNot { it is ChatMessagePart.Text })
@@ -98,14 +68,12 @@ internal class ChatSendCoordinator(
 
     private fun sendText(rawText: String, attachments: List<ChatMessagePart>) {
         val s = uiState.value
-        // 生成中：这次发送 = **排队**（等本轮完整收口）。要立即生效，由输入框上方栏的 ↑ 升级。
+        // 生成中：这次发送 = 排队（等本轮完整收口）。要立即生效，由输入框上方栏的 ↑ 升级。
         if (writer.isGenerating(s.sessionId)) {
             if (queueNextTurn()) return
         }
         if (writer.isGenerating(s.sessionId)) return
-        // 无助手门卫（同步）：无当前助手 = 发送前置条件不成立，原地拒绝——不上乐观气泡、不清草稿、
-        // 不丢附件。旧路径在协程内才发现 null → 撤回气泡 + 草稿已清 + 附件已丢 + 零提示 = 输入凭空
-        // 消失（真机复现「消息飞了」）。内存空指针同步可判，不必等协程查库。
+        // 无助手门卫（同步）：无当前助手原地拒绝——不上乐观气泡、不清草稿、不丢附件（内存空指针同步可判，不必等协程查库）。
         if (selection.currentAssistantId.value.isBlank()) {
             errorEvents.tryEmit("未选择助手，请在侧边栏选择助手")
             return
@@ -123,8 +91,8 @@ internal class ChatSendCoordinator(
         val assistantId = selection.currentAssistantId.value
         // 同步快照「发送前是否已有会话」= 压缩的前置条件（新会话首发无可压；且虚拟开场白不在库，不能进压缩判定）
         val previousSessionId = selection.selectedSessionId.value
-        // 提示词用「发送前」的历史（不含本条用户输入）；新聊天态只保留**属于目标助手**的虚拟开场白——
-        // 快速切换+发送时异步管线可能尚未清掉旧会话残影，直接入 history 会污染新助手提示词并跨会话挂 parent 链
+        // 提示词用「发送前」的历史（不含本条用户输入）；新聊天态只保留属于目标助手的虚拟开场白
+        // （防旧会话残影污染新助手提示词并跨会话挂 parent 链）。
         val history = if (previousSessionId.isNullOrBlank()) {
             s.messages.filter { greetings.isVirtual(it.id) && greetings.isPendingFor(assistantId) }
         } else {
@@ -140,8 +108,8 @@ internal class ChatSendCoordinator(
         // 消毒过的乐观现场 = 净化 history（匹配的虚拟开场白保留，DB 重载后由真开场白原位替换）+ 本条用户消息
         val optimistic = history + userMessage
         val replyId = sessions.nextId()
-        // 登记在飞生成（**同步**，先于任何 suspend）：门卫当场生效（同窗口连点第二次发送被拦），
-        // 且「等待首响应」的转圈立刻上屏。新聊天槽位的 sessionId 暂为 null，落库后由 attachSession 定死。
+        // 登记在飞生成（同步，先于任何 suspend）：门卫当场生效（同窗口连点第二次发送被拦），「等待首响应」转圈立刻上屏。
+        // 新聊天槽位的 sessionId 暂为 null，落库后由 attachSession 定死。
         writer.register(LiveGeneration(replyId = replyId, sessionId = s.sessionId, assistantId = assistantId))
         uiState.update {
             it.copy(
@@ -151,13 +119,10 @@ internal class ChatSendCoordinator(
             )
         }
 
-        // 执行权交给内核（P7 收官）：构建器做提交前准备（⑤-⑩），完成后交数据请求——
-        // 生成本体在内核装配的 ChatTurnExecutor（FREE/FLOW 分派也在那）。
+        // 执行权交给内核：构建器做提交前准备，完成后交数据请求——生成本体在 ChatTurnExecutor（FREE/FLOW 分派也在那）。
         var runSessionId: String? = previousSessionId
         launcher.launch(replyId, s.sessionId ?: replyId, steerSession = { runSessionId }) {
-            // 点击后被切助手 / 助手已删（悬空指针）：目标失效 → 撤回乐观气泡 + **恢复草稿与待发附件**
-            // + Snackbar 告知（两态各有文案）。用户输入不丢：文本回输入栏、附件回待发列表（文件从未
-            // promote 出待发目录，留在原地即回到发送前状态，无孤儿风险）。
+            // 点击后被切助手/助手已删：目标失效 → 撤回乐观气泡 + 恢复草稿与待发附件 + Snackbar 告知（两态各有文案）。用户输入不丢。
             val assistant = if (selection.currentAssistantId.value == assistantId) assistantRepo.getById(assistantId) else null
             val switched = selection.currentAssistantId.value != assistantId
             if (switched || assistant == null) {
@@ -177,25 +142,20 @@ internal class ChatSendCoordinator(
             // 再落库用户消息（新会话首发时其内先播种开场白）、最后选中会话（触发重载，读到已落库的消息）
             val session = sessions.ensureSession(assistant)
             runSessionId = session.id
-            // P9-2 单段式：附件选择时已落真相目录（upload），无「待发→已发」改名步骤；
-            // 上屏乐观气泡、落库、提示词三处天然用同一份 parts（零改写零重建）。
+            // 单段式：附件选择时已落真相目录（upload），无「待发→已发」改名步骤；
+            // 上屏乐观气泡、落库、提示词三处天然用同一份 parts。
             val persistedParts = parts
             val persistedOptimistic = optimistic
             sessions.adoptSession(session.id, persistedOptimistic)
-            // 紧邻上一行且同为同步调用：新聊天槽位（live.sessionId=null）到真实会话的重绑只在这两行之间
-            // 短暂不一致，UI 收集器（AndroidUiDispatcher，下一帧才跑）看不到这一瞬，不会有「转圈闪一下」。
+            // 紧邻上一行且同为同步调用：新聊天槽位到真实会话的重绑只在这两行之间短暂不一致，
+            // UI 收集器（下一帧才跑）看不到这一瞬，不会有「转圈闪一下」。
             writer.attachSession(replyId, session.id)
-            // ★ 发送前压缩（§5.1 滞回 + 先压后发）：必须在 appendUser **之前**——摘要要挂进链的缝上，
-            // 而落库门卫要求 foldedToId 有下游（此刻下游 = 保留段，恒成立）；用户行先落库会让新链变长、
-            // 判定链与落库链错位。失败/超时/未越闸一律原链照发（§5.1 失败降级，绝不阻塞发送）。
-            // 压缩期间被取消（用户按停止 / 作用域销毁）同样降级为原链照发——取消只砍压缩，不砍本条消息（见类 KDoc）。
-            // 引擎侧不会把自身超时混进来：整体超时在 ContextCompressor 内已转成 Failed（§7.2），
-            // 透传到这里的 CancellationException 只可能是外部取消。
-            // ★ 发送前分页回补（阶段 5 · AT_DEPTH 收口）：屏上 `messages` 自阶段 5 起是**驻留窗口**（链尾一段），
-            // 直接喂 prompt 会缩 `history.size` ⇒ 静默挪世界书 AT_DEPTH 的注入位（台账 #15 明写这是 bug）。
-            // [ChatSessionManager.chainForPrompt] 是唯一出口：窗口完整（未分页）时零额外读、原样返回；
-            // 不完整或状态未知时读回全链。读期间被取消（用户按停止）→ 降级用窗口快照：
-            // 窗口恒以链尾收尾 ⇒ parent 锚不受影响；且取消态下 ⑪ 本就不会起生成（见末尾 isActive 判据）。
+            // ★ 发送前压缩：必须在 appendUser 之前——摘要要挂进链的缝上，落库门卫要求 foldedToId 有下游
+            // （此刻下游 = 保留段，恒成立）。失败/超时/未越闸/被取消一律降级原链照发（取消只砍压缩，
+            // 不砍本条消息；引擎侧超时已转成 Failed，透传到这里的 CancellationException 只可能是外部取消）。
+            // ★ 发送前分页回补：屏上 messages 是驻留窗口（链尾一段），直接喂 prompt 会缩 history.size
+            // ⇒ 静默挪世界书 AT_DEPTH 的注入位。chainForPrompt 是唯一出口（窗口完整时零额外读、原样返回）；
+            // 读期间被取消 → 降级用窗口快照：窗口恒以链尾收尾 ⇒ parent 锚不受影响，且取消态下不起生成。
             val chain = try {
                 sessions.chainForPrompt(previousSessionId, history)
             } catch (_: CancellationException) {
@@ -229,8 +189,7 @@ internal class ChatSendCoordinator(
 
             // 已取消（本轮多半压在压缩上）⇒ 不提交：上面那段落库已把本条消息钉进库里，屏上是真实气泡
             if (currentCoroutineContext().isActive) {
-                // ⑪ 生成（P7 收官）：只交数据——replyId/persistedUserId/promptHistory 全是提交前事实；
-                // FREE/FLOW 分派在内核装配的 ChatTurnExecutor，UI 不再持有执行逻辑。
+            // ⑪ 生成：只交数据——replyId/persistedUserId/promptHistory 全是提交前事实；FREE/FLOW 分派在 ChatTurnExecutor。
                 com.mine.minechat.core.kernel.TurnRequest.Send(
                     sessionId = session.id,
                     input = persistedParts,

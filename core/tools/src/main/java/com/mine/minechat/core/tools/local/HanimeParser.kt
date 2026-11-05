@@ -3,12 +3,11 @@ package com.mine.minechat.core.tools.local
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 
-// Hanime1 页面解析（移植自 Python 版 HanimeScraperAPI：BeautifulSoup 选择器 → jsoup 1:1）。
-// 只负责 HTML → 数据类，不做网络与排版（网络/排版在 HanimeTools.kt）。
+// Hanime1 页面解析：只负责 HTML → 数据类，不做网络与排版（网络/排版在 HanimeTools.kt）。
 
 internal const val HANIME_BASE_URL = "https://hanime1.me"
 
-/** 搜索列表卡片（对应 py _parse_search_page 的单条 video_list 项）。 */
+// 搜索列表卡片。
 internal data class HanimeVideo(
     val vid: String,
     val title: String,
@@ -21,10 +20,10 @@ internal data class HanimeVideo(
     val thumbnail: String,
 )
 
-/** 视频直链源（分辨率 + MP4 地址）。 */
+// 视频直链源（分辨率 + MP4 地址）。
 internal data class HanimeSource(val resolution: String, val url: String)
 
-/** 系列清单条目。 */
+// 系列清单条目。
 internal data class HanimePlaylistVideo(
     val vid: String,
     val title: String,
@@ -33,7 +32,7 @@ internal data class HanimePlaylistVideo(
     val isCurrent: Boolean,
 )
 
-/** 详情页解析结果（对应 py _parse_watch_page 返回体）。 */
+// 详情页解析结果。
 internal data class HanimeDetails(
     val vid: String,
     val watchUrl: String,
@@ -46,14 +45,14 @@ internal data class HanimeDetails(
     val playlistVideos: List<HanimePlaylistVideo>,
 )
 
-/** 提取视频 ID：纯数字直通；链接取 v=(\d+)；都取不到原样返回（对应 py _extract_vid）。 */
+// 提取视频 ID：纯数字直通；链接取 v=(\d+)；都取不到原样返回。
 internal fun extractVid(target: String): String {
     val t = target.trim()
     if (t.isNotEmpty() && t.all { it.isDigit() }) return t
     return Regex("v=(\\d+)").find(t)?.groupValues?.get(1) ?: t
 }
 
-/** urljoin(BASE_URL, href) 的等价实现（绝对地址直通 / 协议相对补 https / 根相对补站点）。 */
+// urljoin(BASE_URL, href) 的等价实现（绝对地址直通 / 协议相对补 https / 根相对补站点）。
 private fun resolveUrl(href: String): String = when {
     href.startsWith("http://") || href.startsWith("https://") -> href
     href.startsWith("//") -> "https:$href"
@@ -61,13 +60,13 @@ private fun resolveUrl(href: String): String = when {
     else -> "$HANIME_BASE_URL/$href"
 }
 
-/** img 取 src（懒加载回退 data-src）后解析成绝对地址。 */
+// img 取 src（懒加载回退 data-src）后解析成绝对地址。
 private fun Element.imgSrc(): String {
     val src = attr("src").ifBlank { attr("data-src") }
     return if (src.isBlank()) "" else resolveUrl(src)
 }
 
-/** 解析搜索页 HTML → 视频卡片列表（对应 py _parse_search_page）。 */
+// 解析搜索页 HTML → 视频卡片列表。
 internal fun parseSearchPage(html: String): List<HanimeVideo> {
     val doc = Jsoup.parse(html, HANIME_BASE_URL)
     return doc.select(".video-item-container").mapNotNull { card ->
@@ -112,7 +111,7 @@ internal fun parseSearchPage(html: String): List<HanimeVideo> {
     }
 }
 
-/** 解析详情页（watch 页）HTML → 结构化详情（对应 py _parse_watch_page）。 */
+// 解析详情页（watch 页）HTML → 结构化详情。
 internal fun parseWatchPage(html: String, vid: String): HanimeDetails {
     val doc = Jsoup.parse(html, HANIME_BASE_URL)
 

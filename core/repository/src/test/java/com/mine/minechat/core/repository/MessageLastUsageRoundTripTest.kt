@@ -6,10 +6,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
-/**
- * `MessageEntity.last_*` 三列 ↔ [com.mine.minechat.core.model.ChatMessage.lastUsage] 往返保真
- * 三列全空 = null（老库/网关没回报），否则完整 [TokenUsage]。
- */
+// MessageEntity.last_* 三列 ↔ ChatMessage.lastUsage 往返保真：三列全空 = null，否则完整 TokenUsage
 class MessageLastUsageRoundTripTest {
 
     @Test

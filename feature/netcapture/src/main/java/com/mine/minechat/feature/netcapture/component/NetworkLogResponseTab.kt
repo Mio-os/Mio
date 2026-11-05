@@ -36,18 +36,12 @@ private val ResponseTopInset = 8.dp
 private val ResponseSummarySpacing = 2.dp
 private val ResponseSwitchVertical = 4.dp
 
-/** 原文视图最多一次铺多少字符（超长只铺头部并提示导出，拒「50 万字符进一个 Text」）。 */
+// 原文视图最多一次铺多少字符（超长只铺头部并提示导出）
 private const val ResponseRawDisplayMaxChars = 200_000
 
 private enum class ResponseView { Chunks, Raw }
 
-/**
- * 响应体页签：摘要（类型 / 体积 / 块数 / 接收中）+ 导出 + 「分块 / 原文」两视图。
- *
- * 分块 = [splitSseChunks] 把 SSE 原文按空行分帧，逐条列出**流式里的每一个 chunk**（列表在
- * NetworkLogSseChunkList.kt）；非 SSE 正文没有分块可给，只显示原文。解析在 `Dispatchers.Default`
- * 上做，换内容不闪空（[rememberSseChunks] 保留上一份结果直到新结果就绪）。
- */
+// 响应体页签：摘要（类型/体积/块数/接收中）+ 导出 + 「分块 / 原文」两视图（分块仅限 SSE 正文）
 @Composable
 internal fun ResponseContent(entry: NetworkLogEntry) {
     val body = entry.responseBody
@@ -71,7 +65,7 @@ internal fun ResponseContent(entry: NetworkLogEntry) {
     }
 }
 
-/** 未采集时的原因文案：进行中 / 非文本 / 开关未开（或服务端没吐正文）。 */
+// 未采集时的原因文案：进行中 / 非文本 / 开关未开（或服务端没吐正文）
 @Composable
 private fun responseEmptyHint(entry: NetworkLogEntry): String {
     val type = responseContentType(entry)
@@ -83,10 +77,7 @@ private fun responseEmptyHint(entry: NetworkLogEntry): String {
     }
 }
 
-/**
- * 摘要行：`Content-Type · 体积 · N 块 · 接收中`（+ 右侧导出响应体）。
- * 体积是**实际到达字节数**（截断后继续计数），所以截断条目也能看出真实大小。
- */
+// 摘要行：`Content-Type · 体积 · N 块 · 接收中`（+ 截断提示）
 @Composable
 private fun ResponseSummary(entry: NetworkLogEntry, chunkCount: Int) {
     val type = responseContentType(entry)?.substringBefore(';')?.trim()
@@ -123,7 +114,7 @@ private fun ResponseSummary(entry: NetworkLogEntry, chunkCount: Int) {
     }
 }
 
-/** 「分块 / 原文」切换：只在真有 SSE 分块时出现（普通 JSON 响应不提供分块）。 */
+// 「分块 / 原文」切换：只在真有 SSE 分块时出现
 @Composable
 private fun ResponseViewSwitch(current: ResponseView, onSelect: (ResponseView) -> Unit) {
     Row(
@@ -143,7 +134,7 @@ private fun ResponseViewSwitch(current: ResponseView, onSelect: (ResponseView) -
     }
 }
 
-/** 原文视图：等宽 + 可选中；超长只铺头部并提示导出。 */
+// 原文视图：等宽 + 可选中；超长只铺头部并提示导出
 @Composable
 private fun ResponseRawText(entry: NetworkLogEntry, body: String) {
     val shown = body.take(ResponseRawDisplayMaxChars)
@@ -184,10 +175,7 @@ private fun ResponseRawText(entry: NetworkLogEntry, body: String) {
     }
 }
 
-/**
- * 分块解析：后台线程 + **保留上一份结果**（换 body 时先给旧列表，新结果就绪再顶替），
- * 流式接收期间每秒几次增量刷新也不会闪成空列表。
- */
+// 分块解析：后台线程 + 保留上一份结果（换 body 时先给旧列表，新结果就绪再顶替）
 @Composable
 private fun rememberSseChunks(body: String): State<List<SseChunk>> {
     val state = remember { mutableStateOf(emptyList<SseChunk>()) }

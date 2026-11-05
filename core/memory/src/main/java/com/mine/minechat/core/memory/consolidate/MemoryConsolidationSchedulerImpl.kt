@@ -33,15 +33,8 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 
-/**
- * [MemoryConsolidationScheduler] 实现（M3方案 §1 M3-2 两路）：五触发 + 闲置定时器 + failed 标记。
- *
- * - 会话路（原 SESSION+ASSISTANT 同乘链并一）：一个会话一次触发即卡+角色库双产物。
- * - 失败不自动重试：scope 进 failed 集，**新轮完成（= 新内容）或手动**才清标记再触发。
- * - 闲置定时器单槽：最新完成事件的会话重置计时（一次只有一个「刚聊完」的会话）。
- * - 触发即排程（协程内跑），域级互斥由 Consolidator 的 scopeLock 保证；
- *   running 标记与 failed 判定由本类统一收口（触发面不并发重入）。
- */
+// MemoryConsolidationScheduler 实现：五触发 + 闲置定时器 + failed 标记。
+// 失败不自动重试（新轮完成或手动才清标记再触发）；running/failed 判定由本类收口，域级互斥由 Consolidator scopeLock 保证。
 internal class MemoryConsolidationSchedulerImpl(
     private val consolidator: MemoryConsolidator,
     private val selection: ChatSelection,
@@ -52,19 +45,16 @@ internal class MemoryConsolidationSchedulerImpl(
 ) : MemoryConsolidationScheduler {
 
     companion object {
-        /** 沉淀闲置延迟（方案 §3.10）。 */
+        // 沉淀闲置延迟。
         const val IDLE_DELAY_MS = 2L * 60 * 1000
 
-        /** 积压轮数即触发。 */
+        // 积压轮数即触发。
         const val PENDING_TURN_TRIGGER = 6
 
-        /** 助手手动档批量上限（对齐全局路 ≤8 会话/批口径）。 */
+        // 助手手动档批量上限。
         const val ASSISTANT_MANUAL_BATCH = 8
 
-        /**
-         * 助手手动档并行度（T5 单裁）：2 = 保守——沉淀每次最多 32 步模型调用，
-         * 多个会话并发会显著抬高服务商限速风险；各会话 run 互不阻塞（单点失败不拖批）。
-         */
+        // 助手手动档并行度：保守取 2，避免多会话并发抬高服务商限速风险。
         const val ASSISTANT_PARALLELISM = 2
 
         private const val TAG = "MemoryConsolidate"
@@ -80,7 +70,7 @@ internal class MemoryConsolidationSchedulerImpl(
 
     override fun onTurnFinished(sessionId: String) {
         if (MaintenanceGate.isActive()) return
-        // 新轮完成 = 新内容：清 failed 标记（失败域可再触发，方案 D5）
+        // 新轮完成 = 新内容：清 failed 标记（失败域可再触发）
         synchronized(failedScopes) { failedScopes.remove(sessionKey(sessionId)) }
         scope.launch {
             val pending = pendingTurnsOf(sessionId)
@@ -101,7 +91,7 @@ internal class MemoryConsolidationSchedulerImpl(
         }
     }
 
-    /** 第⑥触发器（P4-T7）：压缩把老历史折进摘要行后，若有待整理内容立即跑一轮（不等闲置计时）。 */
+    // 第⑥触发器：压缩把老历史折进摘要行后，若有待整理内容立即跑一轮（不等闲置计时）。
     override fun onContextCompacted(sessionId: String) {
         if (MaintenanceGate.isActive()) return
         scope.launch {
@@ -147,7 +137,7 @@ internal class MemoryConsolidationSchedulerImpl(
 
     // ---- 内部 ----
 
-    /** 助手手动档（M3-4 助手记忆页动作）：该助手的会话**并行**跑会话路（≤8，并发上限 [ASSISTANT_PARALLELISM]）；单点失败不拖批。 */
+    // 助手手动档：该助手的会话并行跑会话路（≤8，并发上限 ASSISTANT_PARALLELISM）；单点失败不拖批。
     private suspend fun organizeAssistant(assistantId: String) {
         val key = "ASSISTANT:$assistantId"
         if (state.value[key]?.running == true) return
@@ -158,7 +148,7 @@ internal class MemoryConsolidationSchedulerImpl(
                 .take(ASSISTANT_MANUAL_BATCH)
         }.getOrDefault(emptyList())
         val batchStarted = System.currentTimeMillis()
-        // 并行跑（T5）：单点失败不拖批——每个会话的失败各自落档（聚合行记首个错），去「失败即止」
+        // 并行跑：单点失败不拖批——每个会话的失败各自落档（聚合行记首个错）
         val runs = coroutineScope {
             val gate = Semaphore(ASSISTANT_PARALLELISM)
             sessions.map { session ->
@@ -172,7 +162,7 @@ internal class MemoryConsolidationSchedulerImpl(
             }.awaitAll()
         }
         runs.forEach { recordRun(it) } // 每个会话 run 落各自 SESSION 键（会话页弹窗看本会话的）
-        // 助手键另落一行聚合（本档一次触发的总账：改删并集 / 首个错 / 墙钟耗时 / usage 求和）
+        // 助手键另落一行聚合（本档一次触发的总账）
         val aggregate = MemoryConsolidationRun(
             scope = MemoryScope.assistant(assistantId),
             finishedAt = System.currentTimeMillis(),
@@ -272,7 +262,7 @@ internal class MemoryConsolidationSchedulerImpl(
         updateState(key) { it.copy(running = false, lastRun = run, progress = null) }
     }
 
-    /** 历史落库（run 自己的 scope 键；失败也记——失败原因同样是历史）。 */
+    // 历史落库（run 自己的 scope 键；失败也记）。
     private suspend fun recordRun(run: MemoryConsolidationRun) {
         runCatching { runDao.insert(run.toEntity()) }
             .onFailure { MineLog.w(TAG, "run history insert failed: ${it.message}") }

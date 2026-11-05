@@ -3,11 +3,7 @@ package com.mine.minechat.feature.chat.message.parts.richtext.richcontent
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-/**
- * [RichContentRoute] 路由判定单测（方案 §3.2）：语言归一 / 双开关门控（A 门 mermaid、B 门代码块 HTML——
- * 互相独立，坑点 #15）/ 未知语言照旧。协调器可用性与块序号缺位的降级由调用侧判（见
- * MarkdownCodeBlockElement），此处只钉纯函数面。
- */
+// RichContentRoute 路由判定单测：语言归一 / mermaid 与代码块 HTML 双开关门控（互相独立）/ 未知语言照旧源码卡。
 class RichContentRouteTest {
 
     private fun decide(language: String, mermaid: Boolean = false, richHtml: Boolean = false) =

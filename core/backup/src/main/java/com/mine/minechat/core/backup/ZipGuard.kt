@@ -8,7 +8,7 @@ import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 
-/** 不可信 zip 解包：路径穿越 / 重复名 / 绝对路径 / 超限 / 压缩比，全部在落盘前拒绝。 */
+// 不可信 zip 解包：路径穿越/重复名/绝对路径/超限/压缩比，落盘前全部拒绝
 object ZipGuard {
     const val MAX_ENTRIES = 200_000
     const val MAX_TOTAL_BYTES = 50L * 1024 * 1024 * 1024

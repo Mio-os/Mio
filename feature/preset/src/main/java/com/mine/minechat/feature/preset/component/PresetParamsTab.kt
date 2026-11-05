@@ -15,12 +15,7 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.PresetModelParams
 import com.mine.minechat.feature.preset.R
 
-/**
- * 详情页「参数」页签：按产品裁剪仅保留 温度 / Top P / 输出预算 三项（两组卡）。
- * 每项参数可空（未设 = 请求体不带）。
- * 其余采样参数（频率/存在惩罚、Top K、Min P、Top A、重复惩罚）仅不在 UI 露出：
- * PresetModelParams 模型、请求拼装与 ST 导入导出往返全部保留，导入预设里的值照常生效。
- */
+// 「参数」页签：仅保留 温度 / Top P / 输出预算 三项（两组卡）；每项可空（未设 = 请求体不带）
 @Composable
 internal fun PresetParamsTab(
     params: PresetModelParams,

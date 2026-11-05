@@ -16,15 +16,7 @@ import com.mine.minechat.core.model.FlowGraph
 import kotlin.math.PI
 import kotlin.math.atan2
 
-/**
- * 边绘制层：底出点 → 顶入点三次贝塞尔（**原 S 形曲线**：控制点在两端竖直方向各 40dp）+
- * 箭头按**曲线末端方向**旋转；连接预览 = 虚线跟手。
- *
- * 箭头角度取曲线「最后一段弦」（t=0.85 → 1.0）的方向：三角形轴线 = 该切线方向、
- * 底边与之垂直。为什么不直接用端点导数？因为末控制点在终点正上方 40dp，
- * 端点切线在数学上恒为竖直——严格照它画又会变成「箭头钉在节点顶上」，
- * 取末段弦才与眼睛看到的走向一致（2026-11-03 用户裁定：曲线保持原样，箭头只跟末端走）。
- */
+// 边绘制层：底出点 → 顶入点三次贝塞尔 S 形曲线，箭头按曲线末端方向旋转；连接预览为虚线。
 @Composable
 internal fun EdgeLayer(
     graph: FlowGraph,
@@ -44,7 +36,7 @@ internal fun EdgeLayer(
             return if (len < 0.5f) Offset(0f, 1f) else delta / len
         }
 
-        /** 原 S 形曲线的两个控制点（两端竖直各 40dp）。 */
+        // S 形曲线的两个控制点（两端竖直各 40dp）。
         fun c1Of(a: Offset): Offset = Offset(a.x, a.y + 40f)
         fun c2Of(b: Offset): Offset = Offset(b.x, b.y - 40f)
 
@@ -55,7 +47,7 @@ internal fun EdgeLayer(
             cubicTo(px(c1.x), px(c1.y), px(c2.x), px(c2.y), px(b.x), px(b.y))
         }
 
-        /** 曲线参数点（三次贝塞尔，t ∈ [0,1]）。 */
+        // 曲线参数点（三次贝塞尔，t ∈ [0,1]）。
         fun bezierAt(a: Offset, b: Offset, t: Float): Offset {
             val u = 1f - t
             val c1 = c1Of(a)
@@ -82,7 +74,7 @@ internal fun EdgeLayer(
             val to = targetAnchor(edge.to)
             val color = if (edge.route.isNotBlank()) activeColor else lineColor
             drawPath(color = color, path = pathOf(from, to), style = Stroke(width = 2f * d))
-            // 末端方向 = 曲线最后 15% 的弦（与眼睛看到的走向一致；端点导数恒竖直，见类注释）
+            // 末端方向 = 曲线最后 15% 的弦（端点导数恒竖直，不适用）
             drawArrow(to, unitOf(bezierAt(from, to, 0.85f), to), color)
         }
         if (connectFrom != null) {

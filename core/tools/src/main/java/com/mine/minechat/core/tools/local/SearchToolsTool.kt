@@ -21,21 +21,9 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/**
- * `search_tools`（#67 工具按需暴露·揭示通道）：搜**池子**——本地工具 100% 入池（全部可搜）+ enabled
- * MCP server 的工具；返回 **name/组/描述（瘦身版，不带 schema——激活制下声明是唯一权威通道，
- * 双份 schema 纯冗余，5 件命中约 2K → 300 token）**，并把命中记入 [ToolRevealRegistry]
- * （**激活制，D4 修订口**：function calling 的硬边界 = 可调用 ⇔ 在请求声明里——命中件下一轮起
- * 由 resolveTurn 并进 tools 数组被正式声明，模型对着声明里的 schema 发起调用）。
- *
- * - 会话键 = [AgentSessionContext.sessionId]（三条生成路径都已包裹；无上下文〔测试/直调〕只回结果不记激活）。
- * - 与请求组装同判（`poolTools(enabledServers)`）——拨 server 开关下一步生效。
- * - 描述读用户覆盖（[ToolDescriptionRepository]），与常驻工具进请求体时看到的描述一致。
- * - 排序四档（方案 D5，不上 BM25——几十件量级）：name 精确 > name 包含 > 组名 > 描述分词。
- * - 常驻工具也照常返回（本工具不感知助手勾选；重复揭示无害——常驻面本就看得见它们）。
- *
- * 构造收 [catalog] 懒引用：`ToolCatalogImpl` 的构造参数包含本工具（装配自引用），Koin `lazy { get() }` 破环。
- */
+// search_tools：搜工具池（本地工具 + enabled MCP），返回 name/组/描述瘦身版，并把命中记入会话激活集
+// （激活制：命中件下一轮起并进 tools 声明才能被调用）。无会话上下文只回结果不记激活。
+// 排序四档：name 精确 > name 包含 > 组名 > 描述分词。构造收 catalog 懒引用以破 Koin 装配自引用环。
 class SearchToolsTool(
     private val catalog: Lazy<ToolCatalog>,
     private val mcpServerRepo: McpServerRepository,
@@ -98,9 +86,7 @@ class SearchToolsTool(
                     "或确认 MCP 服务器已在 设置 → 工具集合 → MCP 中启用。",
             )
         }
-        // 激活制：命中件记入会话激活集——下一轮起被正式声明进 tools 数组，模型才能带参调用
-        // （把 schema 当文本回给模型不够——function calling 的硬边界 = 可调用 ⇔ 在请求声明里）。
-        // 无会话上下文（测试/直调）只回结果不记激活。
+        // 激活制：命中件记入会话激活集，下一轮起被正式声明进 tools 数组；无会话上下文只回结果不记激活。
         val ctx = currentCoroutineContext()[AgentSessionContext]
         if (ctx != null) {
             revealRegistry.reveal(ctx.sessionId, hits.map { it.tool.definition.name })
@@ -120,7 +106,7 @@ class SearchToolsTool(
         return ToolResultContent("搜索「$query」命中 ${hits.size} 件：\n\n$text")
     }
 
-    /** 四档打分：name 精确 100 / name 包含 80 / 组名包含 60 / 描述分词命中每词 10 封顶 40。 */
+    // 四档打分：name 精确 100 / name 包含 80 / 组名包含 60 / 描述分词命中每词 10 封顶 40。
     private fun score(tool: Tool, query: String): Int {
         val name = tool.definition.name
         val group = tool.definition.group
@@ -133,7 +119,7 @@ class SearchToolsTool(
             group.contains(q, ignoreCase = true) -> score += 60
         }
         if (score < 80) {
-            // 描述分词：按空白切词，每命中 +10，封顶 40（中文描述无空格 ⇒ 整串 contains 一词计）
+            // 描述分词：按空白切词，每命中 +10 封顶 40
             val tokens = query.split(Regex("\\s+")).filter { it.isNotBlank() }
             val hitCount = tokens.count { token -> desc.contains(token, ignoreCase = true) }
             score += (hitCount * 10).coerceAtMost(40)

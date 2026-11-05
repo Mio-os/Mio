@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** 出口统一截断契约（`design/功能/工具循环预算/方案.md` D2）：所有工具（含 MCP）结果文本 ≤ 24K 字符。 */
+// 出口统一截断契约：所有工具（含 MCP）结果文本 ≤ 24K 字符。
 class ToolDispatcherCapTest {
 
     private class FakeTool(private val result: ToolResultContent) : Tool {
@@ -68,7 +68,7 @@ class ToolDispatcherCapTest {
         assertEquals(edge, dispatch(ToolResultContent(edge)).text)
     }
 
-    /** 图片生成 D6：截断只动 text（`result.copy(text = …)` 语义天然带过），images 原样出关——钉死防手滑改成整包重建。 */
+    // 图片生成：截断只动 text，images 原样出关——钉死防手滑改成整包重建。
     @Test
     fun `图片回显 URI 原样带过不受文本截断影响`() {
         val out = dispatch(ToolResultContent("x".repeat(30_000), images = listOf("file:///upload/gen_1_abcd.png")))

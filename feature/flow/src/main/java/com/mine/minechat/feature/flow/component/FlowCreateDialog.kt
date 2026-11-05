@@ -15,7 +15,7 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.flow.R
 
-/** 新建流程图弹窗：单字段（名称），空名禁确认（知识库新建弹窗同款纪律）。 */
+// 新建流程图弹窗：单字段名称，空名禁确认。
 @Composable
 fun FlowCreateDialog(
     name: String,

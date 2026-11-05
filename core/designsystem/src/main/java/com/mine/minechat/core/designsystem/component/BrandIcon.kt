@@ -20,21 +20,8 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import kotlin.math.roundToInt
 
-/**
- * 品牌 logo 图标（纯图标渲染器，自己永不带底盘；底盘归调用方——聊天按钮/消息头圆底/顶栏裸放）：
- * 按 [name]（提供商名 或 模型名/模型 id）在 [type] 对应的 assets/icons 子目录匹配成品 SVG，
- * 经 Coil + SvgDecoder 解码渲染。
- *
- * **先按主题选文件，再按文件内容决定着色**（[BrandIconResolver] 判一次并进程内缓存，见 [isSilhouetteSvg]）：
- *  - `name-on-light` / `name-on-dark` 变体存在 → 按 `LocalDarkMode.current` 选对应文件（变体优先，缺失回退 base）；
- *  - 剪影稿（只写 `currentColor`／黑白灰，即"颜色由外部给"）→ 取主题前景色 `onSurface` 着色：暗色主题下
- * 不会黑成一团；
- *  - 真彩稿（文件里写死了品牌色）→ 原样固色，一个像素都不涂改（涂改 = 品牌色不可逆丢失）。
- *  着色走绘制期 [ColorFilter]（SrcIn，按 alpha 铺色），**不进 Coil 缓存键** → 明暗两态共用同一份解码结果，零额外内存。
- *
- * 找不到匹配时兜底为裸首字母居中（onSecondaryContainer，字号随传入尺寸 62% 缩放；模型取剔除
- * `/` 前缀后真实名的首字符；用户拍板去 secondaryContainer 自带圆盘，与 EntityIcon 兜底形态对齐）。
- */
+// 品牌 logo 图标（纯图标渲染器，不带底盘）：按 name 匹配 assets/icons 的 SVG 渲染；
+// 剪影稿按主题前景色着色、真彩稿原样固色（着色走绘制期 ColorFilter，不进 Coil 缓存键）；未匹配兜底裸首字母
 @Composable
 internal fun BrandIcon(
     name: String,

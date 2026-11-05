@@ -26,15 +26,11 @@ import com.mine.minechat.core.model.FlowGraph
 import com.mine.minechat.core.model.RunMode
 import com.mine.minechat.feature.chat.R
 
-/** 执行模式详情页的两个弹窗（模式二选一 / 流程图选择）。 */
+// 执行模式详情页的两个弹窗（模式二选一 / 流程图选择）。
 private enum class RunPickerKind { Mode, Flow }
 
-/**
- * 执行模式详情页（配置弹窗「执行模式」tile 单击进入，#65 M0）：
- *  1. 执行模式（自由 / 流程）——**显式切换，永不从绑定推导**（D5 铁律）；
- *  2. 流程图（软引用；死引用标红可见，长按解绑）。
- *  M0 提示：FLOW 引擎未接（M1）——页顶常驻说明行，切了 FLOW 发送会被可读错误回绝。
- */
+// 执行模式详情页（「执行模式」tile 单击进入）：执行模式（自由/流程，显式切换不从绑定推导）+ 流程图（软引用，长按解绑）。
+// FLOW 引擎未接时页顶常驻说明行，切了 FLOW 发送会被可读错误回绝。
 @Composable
 internal fun RunModeDetailPage(
     config: com.mine.minechat.core.model.SessionConfig?,

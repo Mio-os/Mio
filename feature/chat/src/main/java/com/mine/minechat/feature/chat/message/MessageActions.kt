@@ -33,28 +33,15 @@ import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.voice.TtsPlaybackPhase
 
-// 消息操作行尺寸（16dp 图标 + 8dp 圆裁剪内边距；版本切换按钮沿用 28dp）
-// 用户拍板：**只放宽横向**——圆裁剪内边距横向 8 → 12（图标图形间距 16 → 24dp），
-// 纵向维持 8dp 原值（故行高不变；四边等距 padding 会连带长高，横向/纵向必须分开写），版本切换按钮未动
+// 消息操作行尺寸：16dp 图标；圆裁剪内边距横向 12dp、纵向 8dp（只放宽横向，行高不变）
 private val ActionButtonSize = 28.dp
 private val ActionIconSize = 16.dp
 private val ActionButtonPaddingH = 12.dp
 private val ActionButtonPaddingV = 8.dp
 private val ActionButtonGap = 4.dp
 
-/**
- * 消息操作行（版本切换 + 复制 + 重新生成 + 更多；前两者所有消息都有，
- * 版本切换仅助手多版本时显示，「更多」弹出底部面板：编辑 / 删除）。
- * 自 MessageBubble.kt 拆出（§7.3 行数规范）；编辑对话框预填取**原文** Text parts
- * （显示正则方案 B 自洽约束：变换文回填库会二次变换，见 DisplayRegexTransformer KDoc）。
- * ④ B批拆包：版本切换块拆 [MessageVersionSwitcher]（total/index 派生值随唯一消费方迁入）；
- * Row 骨架 + 三动作钮 + 面板/对话框留守。
- *
- * ⚠ **摘要行（1⁺c，方案 §9 / §12 🔴）只留「复制」，三个写操作一律不挂**：它是 `role = Assistant` 的
- * 真消息行，通用气泡操作会**自动挂上去** —— 点重生成会给摘要生一条回复（链当场乱）、编辑会把它变成正文、
- * **删除会沿 `parent_id` CASCADE 掉折叠点之后的整段对话**（唯一会真丢用户数据的一处）。
- * 判定取**库里的原始 parts**（显示变换不参与：换肤永不产生/消灭 Summary part）。
- */
+// 消息操作行：版本切换 + 复制 + 重新生成 + 听 + 更多（编辑/删除）；编辑预填取原文 Text parts。
+// 摘要行只留「复制」，三个写操作一律不挂（判定取库里的原始 parts）。
 @Composable
 internal fun MessageActions(
     messageId: String,
@@ -66,13 +53,13 @@ internal fun MessageActions(
     onSwipeVersion: (String, Int) -> Unit,
     onDelete: (String) -> Unit,
     onEdit: (String, String) -> Unit,
-    /** 末条消息的朗读相位（null = 非末条，不显示听按钮）。 */
+    // 末条消息的朗读相位（null = 非末条，不显示听按钮）。
     ttsPhase: TtsPlaybackPhase? = null,
-    /** 听开关（入参 = 待合成文本）；null = 无朗读能力。 */
+    // 听开关（入参 = 待合成文本）；null = 无朗读能力。
     onListen: ((String) -> Unit)? = null,
 ) {
     var showMoreSheet by remember { mutableStateOf(false) }
-    // 编辑对话框状态上提到本层（与面板平级）：面板关闭即销毁，若对话框藏在面板内部会随之连坐拆除
+    // 编辑对话框状态上提到本层：面板关闭即销毁，对话框藏在面板内部会连坐拆除
     var showEditDialog by remember { mutableStateOf(false) }
     val isSummary = message.parts.any { it is ChatMessagePart.Summary }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -90,8 +77,7 @@ internal fun MessageActions(
                 description = stringResource(R.string.chat_regenerate),
                 onClick = onRegenerate,
             )
-            // 听（2026-11-04 用户令：末条专属，位置在重生成与更多之间）：三态——
-            // 空闲 = 喇叭 / 合成中 = 转圈（用户令「点击临时换图标，别让人以为卡了」）/ 播放中 = 停止
+            // 听按钮（末条专属）：空闲 = 喇叭 / 合成中 = 转圈 / 播放中 = 停止
             if (ttsPhase != null && onListen != null) {
                 ListenActionIcon(phase = ttsPhase, onClick = { onListen(message.parts.copyableText()) })
             }
@@ -125,11 +111,7 @@ internal fun MessageActions(
     }
 }
 
-/**
- * 版本切换块（仅多版本时渲染，单版本/无版本早 return 零节点）：← n/N → + 间距。
- * total/index 派生值随唯一消费方迁入；子件把按钮直接发射进父 Row，行内排布语义不变。
- * ④ B批拆包自 [MessageActions]。
- */
+// 版本切换块（仅多版本时渲染）：← n/N → + 间距。
 @Composable
 private fun MessageVersionSwitcher(
     messageId: String,
@@ -189,10 +171,7 @@ private fun MessageActionIcon(
     )
 }
 
-/**
- * 「听」按钮三态（2026-11-04 用户令）：空闲 = 声波喇叭 / 合成中 = 16dp 转圈（图标临时换装，
- * 不让人以为卡死）/ 播放中 = 停止块（再点即停）。热区与 [MessageActionIcon] 逐字节同构。
- */
+// 「听」按钮三态：空闲 = 喇叭 / 合成中 = 转圈 / 播放中 = 停止块。
 @Composable
 private fun ListenActionIcon(
     phase: TtsPlaybackPhase,
@@ -229,13 +208,7 @@ private fun ListenActionIcon(
     }
 }
 
-/**
- * 操作行占位（甲案 2026-11-02「高度恒定律」）：与 [MessageActions] 行**同构**的空骨架——
- * 上下 8dp padding + 16dp 图标槽 = 行高 32dp，与真行逐字节一致（图标/内边距均为 dp，不受字体
- * 缩放影响）。流式期撑住终态行高，生成结束同帧换装真行——高度零增量 ⇒ 收尾底边零位移
- * （官方依据 = Compose lists 文档「异步落地前后保持尺寸一致 + 占位」）。零交互：Spacer 无
- * clickable（流式期按钮不可点），空骨架非假数据。
- */
+// 操作行占位：与真操作行同构的空骨架（行高 32dp），流式期撑住终态行高，结束同帧换装真行、底边零位移。
 @Composable
 internal fun MessageActionsPlaceholder() {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -247,7 +220,7 @@ internal fun MessageActionsPlaceholder() {
     }
 }
 
-/** 提取可复制纯文本（Text + 压缩摘要正文，跳过思考/工具）；原文/显示层两路复制共用同一提取。 */
+// 提取可复制纯文本（Text + 压缩摘要正文，跳过思考/工具）。
 internal fun List<ChatMessagePart>.copyableText(): String =
     mapNotNull { part ->
         when (part) {
@@ -257,7 +230,7 @@ internal fun List<ChatMessagePart>.copyableText(): String =
         }
     }.joinToString("\n") { it }
 
-/** 复制到剪贴板（成功后静默，不做提示）。 */
+// 复制到剪贴板（成功后静默）。
 internal fun copyTextToClipboard(context: Context, text: String) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     clipboard.setPrimaryClip(ClipData.newPlainText("message", text))

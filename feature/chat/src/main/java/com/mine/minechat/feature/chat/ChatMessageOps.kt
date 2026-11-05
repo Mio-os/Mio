@@ -11,13 +11,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
-/**
- * 消息级操作：左右切版本、删除、编辑。语义与搬入前逐行一致，差别只有两处：
- *  - 门卫从「全局 `uiState.generating`」改为 [ChatTimelineWriter.isGenerating]（**按显示会话判定**：
- *    别的会话在生成不再拦本会话的编辑操作）；
- *  - 协程从 `viewModelScope` 改为宿主 scope（进 Home 真换页不再中断一次删除/编辑的落库与刷新），
- *    `sessions.reload()` 改为显式 `reloadCurrent()`（不再有「读到别的会话」的可能）。
- */
+// 消息级操作：左右切版本、删除、编辑。门卫 = ChatTimelineWriter.isGenerating（按显示会话判定）；
+// 协程用宿主 scope（进 Home 不中断落库），重载用显式 reloadCurrent()。
 internal class ChatMessageOps(
     private val scope: CoroutineScope,
     private val uiState: MutableStateFlow<ChatUiState>,
@@ -29,11 +24,11 @@ internal class ChatMessageOps(
     private val sessions: ChatSessionManager,
     private val promptAssembler: Lazy<ChatPromptAssembler>,
     private val writer: ChatTimelineWriter,
-    /** 「保存并提交」的用户消息编辑：落库新版本后触发重生成（宿主注入，避免与本类环形依赖）。 */
+    // 「保存并提交」的用户消息编辑：落库新版本后触发重生成（宿主注入，避免环形依赖）。
     private val regenerate: (String) -> Unit,
 ) {
 
-    /** 左右切换版本：沿同组版本列表移动 [delta]（-1 上一个 / +1 下一个），越界忽略；虚拟开场白走内存预览切换（不落库）。 */
+    // 左右切换版本：沿同组版本列表移动 delta（-1 上一个 / +1 下一个），越界忽略；虚拟开场白走内存预览切换（不落库）。
     fun onSwipeVersion(messageId: String, delta: Int) {
         if (writer.isGenerating(uiState.value.sessionId)) return
         if (greetings.swipeIfVirtual(messageId, delta)) return
@@ -45,7 +40,7 @@ internal class ChatMessageOps(
         }
     }
 
-    /** 删除消息（级联删其子树），随后重载时间线；虚拟开场白 = 撤销本次预览（不落库、发送时不再播种）。 */
+    // 删除消息（级联删其子树），随后重载时间线；虚拟开场白 = 撤销本次预览（不落库、不再播种）。
     fun onDeleteMessage(messageId: String) {
         if (writer.isGenerating(uiState.value.sessionId) || greetings.dismissIfVirtual(messageId)) return
         scope.launch {
@@ -56,14 +51,16 @@ internal class ChatMessageOps(
         }
     }
 
-    /** 编辑消息：落库前全文宏烘焙（ST script.js:8115 决策 A；正则不落库 = 方案 B，语义与偏差见 applyEditReceipt KDoc），替换该消息全部正文 Text（附件/思考/工具块原样保留树/版本结构）。ChatGPT 式「保存并提交」：编辑**用户消息** = 同轮开新版本分支（旧分支子树保留、切回可见）并自动重生成下方回复；编辑助手消息只落新版本不触发生成。虚拟开场白 = 只改内存预览文本（发送时才落库；编辑态预览不烘焙 = 文档化跳过，见 design/功能/编辑落库通道/方案.md）。 */
+    // 编辑消息：落库前全文宏烘焙，替换该消息全部正文 Text（附件/思考/工具块原样保留树/版本结构）。
+    // 编辑用户消息 = 同轮开新版本分支（旧分支子树保留）并自动重生成下方回复；编辑助手消息只落新版本不触发生成；
+    // 虚拟开场白 = 只改内存预览文本（发送时才落库）。
     fun onEditMessage(messageId: String, newText: String) {
         if (writer.isGenerating(uiState.value.sessionId) || greetings.editIfVirtual(messageId, newText)) return
         scope.launch {
             val target = uiState.value.messages.find { it.id == messageId } ?: return@launch
             val assistant = assistantRepo.getById(selection.currentAssistantId.value)
-            // 分页回补（阶段 5 · AT_DEPTH 收口）：宏上下文的 history 必须是**完整链**（世界书注入位认 history.size，
-            // 显示宏认链尾）；屏上 messages 已是驻留窗口 ⇒ 经唯一出口回补，未分页时零额外读、原样返回。
+            // 宏上下文的 history 必须是完整链（世界书注入位认 history.size，显示宏认链尾）
+            // ⇒ 经唯一出口回补，未分页时零额外读、原样返回。
             val chain = sessions.chainForPrompt(uiState.value.sessionId, uiState.value.messages)
             val parts = promptAssembler.value.applyEditReceipt(assistant, selection.currentModelId.value, uiState.value.sessionId.orEmpty(), chain, target.parts, newText)
             val edited = messageRepo.editMessage(messageId, parts)
@@ -73,12 +70,8 @@ internal class ChatMessageOps(
         }
     }
 
-    /**
-     * 配置栏 / 顶栏「模型」选择：
-     * 已建会话 = 写 `session.model_id`（本会话自己的模型，子代理与主会话同一机制：生成都读它）；
-     * 新聊天态 = 直写助手出厂值（会话行还没有，出厂值就是当前生效配置）。
-     * 无论哪支都同步一次选中态（`selection.selectModel`）：它是**显示/解析用的当前值**，不是真相源。
-     */
+    // 配置栏/顶栏「模型」选择：已建会话 = 写 session.model_id；新聊天态 = 直写助手出厂值。
+    // 两支都同步一次选中态（显示/解析用的当前值，不是真相源）。
     fun onModelSelect(modelId: String) {
         if (modelId.isBlank()) return
         selection.selectModel(modelId)
@@ -94,12 +87,8 @@ internal class ChatMessageOps(
         }
     }
 
-    /**
-     * 配置栏「采样」双值——**分流写**同思考/压缩：
-     * 已建会话 = 写本会话 config 快照（助手页改采样不回溯本会话）；新聊天态 = 直写助手出厂值。
-     * `null` = 关闭（该键不进请求体）是**显式值**，不是「未配置」，故判据一律 `==` 比的是快照自身。
-     * 一次 `copy` 同写两值 = 一次落库（分两次写会露中间态）。
-     */
+    // 配置栏「采样」双值分流写：已建会话 = 写本会话 config 快照；新聊天态 = 直写助手出厂值。
+    // null = 关闭是显式值，判据一律 == 比快照自身；一次 copy 同写两值 = 一次落库。
     fun onSamplingChange(temperature: Float?, topP: Float?) {
         scope.launch {
             val a = assistantRepo.getById(selection.currentAssistantId.value) ?: return@launch
@@ -114,14 +103,8 @@ internal class ChatMessageOps(
         }
     }
 
-    /**
-     * 配置栏「上下文压缩」弹窗的两个必填输入框（#47 分流写）：已建会话 = 写 config 快照
-     * （快照后本会话压缩自成一体，助手页改出厂值不回溯）；新聊天态 = 直写助手。
-     * 一次 `copy` 同写两值 = 一次落库：分两次写会中间态落库（只改了一项的行被别的读方看到）。
-     *
-     * ⚠ 同值判据同样**只比会话快照**：曾比助手出厂值 ⇒ 会话里把两值改走后，
-     * 再想改回「与助手相同的值」会被静默吞掉（第二个死值实例）。尺子见 [withCompressParams]。
-     */
+    // 配置栏「上下文压缩」两输入框分流写：已建会话 = 写 config 快照；新聊天态 = 直写助手；一次 copy 同写两值。
+    // 同值判据只比会话快照（比助手出厂值会吞掉「改回与助手相同值」的写）。
     fun onCompressParamsChange(ratio: Int, keepPercent: Int) {
         scope.launch {
             val a = assistantRepo.getById(selection.currentAssistantId.value) ?: return@launch
@@ -138,11 +121,7 @@ internal class ChatMessageOps(
         }
     }
 
-    /**
-     * 配置栏「压缩模型」。
-     * 分流写同采样/压缩双值：已建会话 = 写 config 快照；新聊天态 = 直写助手出厂值。
-     * 空串 = 解绑（运行期回落聊天模型）；同值判据只比快照自身，尺子见 [withCompressModel]。
-     */
+    // 配置栏「压缩模型」分流写：已建会话 = 写 config 快照；新聊天态 = 直写助手出厂值；空串 = 解绑（回落聊天模型）。
     fun onCompressModelChange(modelId: String) {
         scope.launch {
             val a = assistantRepo.getById(selection.currentAssistantId.value) ?: return@launch

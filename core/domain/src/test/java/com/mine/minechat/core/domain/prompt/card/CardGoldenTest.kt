@@ -15,13 +15,8 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import java.util.Base64
 
-/**
- * 阶段 G golden 单测：读 card_golden.json（7 用例，Python 合成真实 PNG/JSON 文件后经
- * loader.load_card() 全链 + worldinfo.norm_card_entry + regex_engine.norm 生成），
- * Kotlin 走 [CharacterCardJsonParser.parse] 完整容器层（PNG 块扫描/ccv3 优先/宽容双路
- * 解码/IEND 截止/BOM/to_v3 归一）+ [CharacterCardAssetMapper] 逐字节断言：
- * 16 字段 / 内嵌书（名+条目 15 键）/ 内嵌正则（14 键 + scope/owner/preset）。
- */
+// golden 单测：读 card_golden.json（7 用例，Python 合成），走 CharacterCardJsonParser 完整容器层
+// 逐字节断言 16 字段 / 内嵌书 / 内嵌正则，与 Python 基准对拍。
 class CardGoldenTest {
 
     private val cases: JsonArray = Json.parseToJsonElement(

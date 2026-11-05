@@ -13,11 +13,7 @@ import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 
-/**
- * [RootfsInstaller] **后台受理**3 例（M4 容器归工作区）：
- * 立即返回且最终完成 / 失败进 failures 流且可清除 / 同区受理去重。
- * 夹具与替身自持一份（两个测试类各自独立，避免共享状态串味）。
- */
+// RootfsInstaller 后台受理测试：立即返回且最终完成 / 失败进 failures 流且可清除 / 同区受理去重。
 class RootfsInstallerBackgroundTest {
 
     @TempDir
@@ -77,9 +73,7 @@ class RootfsInstallerBackgroundTest {
 
     // ---- 后台受理----
 
-    /**
-     * 后台受理语义：`startInstall` **立即返回**（不阻塞调用方），安装在自持作用域里最终完成。
-     */
+    // 后台受理语义：startInstall 立即返回，安装在自持作用域里最终完成
     @Test
     fun `后台受理立即返回且安装最终完成`() = runBlocking {
         val bytes = fixture("a.txt")
@@ -94,7 +88,7 @@ class RootfsInstallerBackgroundTest {
         assertTrue(installer.failures.value.isEmpty(), "成功不进失败流")
     }
 
-    /** 后台受理失败 = 失败文本进 `failures` 流（发起方 VM 可能已销毁，不能靠返回值）。 */
+    // 后台受理失败 = 失败文本进 failures 流（发起方 VM 可能已销毁，不能靠返回值）
     @Test
     fun `后台受理失败进失败流且可清除`() = runBlocking {
         val bytes = fixture("a.txt")
@@ -110,7 +104,7 @@ class RootfsInstallerBackgroundTest {
         assertTrue(installer.failures.value.isEmpty(), "UI 展示后清除，防重放")
     }
 
-    /** 同区后台受理去重：在飞期间再受理返 false，不会启动第二个下载。 */
+    // 同区后台受理去重：在飞期间再受理返 false
     @Test
     fun `同区后台受理去重`() = runBlocking {
         val bytes = fixture("a.txt")

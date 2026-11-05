@@ -7,13 +7,7 @@ import com.mine.minechat.core.model.SessionConfig
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-/**
- * 全局配置层实现（`config_snapshot` 表 `scope = GLOBAL` 的那一行，`owner_id = ""` ⇒ 全库唯一）。
- *
- * 语义：「全局是助手创建时的默认配置，助手可以修改」——即**种子**而非活继承：
- * 新建助手读一次并物化，之后各层互不回溯。缺行 = 出厂默认 `SessionConfig()`（读时兜底，
- * 不需要首启播种步骤，因此清库/首装都是自然可用的）。
- */
+// 全局配置层实现：config_snapshot 表 scope=GLOBAL 的唯一行，作为新建助手物化的种子配置
 class ConfigRepositoryImpl(
     private val configDao: ConfigSnapshotDao,
 ) : ConfigRepository {
@@ -33,7 +27,7 @@ class ConfigRepositoryImpl(
     }
 
     private companion object {
-        /** 全局行 owner_id 固定空串（表有 `(scope, owner_id)` 唯一索引 ⇒ 天然只允许一行）。 */
+        // 全局行 owner_id 固定空串，靠 (scope, owner_id) 唯一索引保证全库一行
         const val GLOBAL_OWNER = ""
     }
 }

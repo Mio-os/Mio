@@ -12,7 +12,7 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
-/** MCP 图标两态：实心（启用且已连接）/ 描边 0.3dp（否则），着色跟随 primary（同设置页 MCP 图标）。 */
+// MCP 图标两态：实心（启用且已连接）/ 描边（否则），着色跟随 primary。
 @Composable
 internal fun McpStatusIcon(connected: Boolean) {
     Icon(

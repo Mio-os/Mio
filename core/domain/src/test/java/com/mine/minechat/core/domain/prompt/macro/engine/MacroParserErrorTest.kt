@@ -6,16 +6,8 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/**
- * 解析降级路径 —— 错误用例意图参照官方 `MacroParser.e2e.js` Error Cases。
- * 注意：e2e Error Cases 走 `MacroParser.test()`（macro 规则单入口，:884）—— 该入口未移植
- * （MacroParser.kt KDoc 禁冗余）；本类测 `parseDocument`（document 规则入口），其 MacroStart
- * 多一条第 4 分支「裸 Start 作 plaintext」（chevrotain OR lookahead，maxLookahead=4），
- * 容错路由与 test() 不同，可观测行为以 engine golden「Bracket handling」套件为准
- * （`Test {{§§ hehe` / `Test {{&& hehe {{user}}` 零警告实证）。
- * chevrotain 异常形态/recovery 细节不逐字节复刻（方案 §7：对齐「输出+warning+降级 AST+永不抛」），
- * 可观测降级由阶段 3-5 引擎 golden 验证（不完整宏 → 展平纯文本、嵌套完整宏仍求值）。
- */
+// 解析降级路径单测：验证空输入、未闭合宏、非法标识符等错误输入下
+// 「输出 + 警告 + 降级 AST + 永不抛」的可观测行为。
 class MacroParserErrorTest {
 
     private fun parse(input: String): MacroParseResult = MacroParser.parseDocument(input)
@@ -25,7 +17,6 @@ class MacroParserErrorTest {
 
     @Test
     fun emptyInputYieldsNullDocument() {
-        // ST：parseDocument('') → { cst:null, errors:[{message:'Input is empty'}] }（不经词法）
         val result = parse("")
         assertNull(result.document)
         assertEquals(emptyList(), result.lexingErrors)
@@ -37,12 +28,7 @@ class MacroParserErrorTest {
 
     @Test
     fun emptyMacroStartIsPlaintextPlusRedundantEnd() {
-        // {{}}：活体 ST parseDocument（document 规则入口）取证 —— lexingErrors 0 / parserErrors 1，
-        // Macro.Start 走第 4 分支 CONSUME(...,LABEL:'plaintext') 作纯文本，尾部 Macro.End 触发文档级
-        // resync 记 1 错（ST 消息 "Redundant input, expecting EOF but found: }}"；本移植对齐观测量 =
-        // 1 错 + 输出保 "{{}}"，recovery 消息不逐字节 —— 方案 §7）。
-        // 注：e2e Error Cases 用 MacroParser.test()（macro 规则单入口，:884）断言缺标识符 NoViableAlt，
-        //     那是**不同入口**；test() 未移植（MacroParser.kt KDoc 禁冗余），本类只测 parseDocument。
+        // {{}}：Start 作纯文本，尾部 End 触发文档级 resync 记 1 错，输出保原文
         val result = parse("{{}}")
         assertEquals(emptyList(), result.lexingErrors)
         assertEquals(1, result.parserErrors.size)
@@ -58,7 +44,6 @@ class MacroParserErrorTest {
 
     @Test
     fun incompleteMacroAtEofSynthesizesEnd() {
-        // {{user：e2e 原文错误 message 逐字节一致（EOF found ''）
         val result = parse("{{user")
         assertEquals(1, result.parserErrors.size)
         val error = result.parserErrors.single()
@@ -73,9 +58,7 @@ class MacroParserErrorTest {
 
     @Test
     fun bareStartAtEofIsPlaintextNoError() {
-        // {{：活体 ST parseDocument 取证 —— lexingErrors 0 / parserErrors 0，CST plaintext:[Macro.Start]。
-        // 窗口仅 [Start]，chevrotain 第 4 分支 CONSUME(Macro.Start, LABEL:'plaintext') 单 token 路径命中，
-        // 无 Macro.End 可失配（EOF）→ 零错误。macroPathAhead() 前瞻见 EOF → false → 走裸 Start 分支。
+        // {{：窗口仅 [Start]，走裸 Start 纯文本路径，EOF 无 End 可失配 → 零错误
         val result = parse("{{")
         assertEquals(emptyList(), result.lexingErrors)
         assertEquals(emptyList(), result.parserErrors)
@@ -86,11 +69,7 @@ class MacroParserErrorTest {
 
     @Test
     fun invalidIdentifierStartIsPlaintextNoError() {
-        // {{§%€blah}}：词法经 ModePopper 无声弹回 plaintext（零词法错误）→ tokens [Macro.Start, Plaintext]。
-        // 活体 ST parseDocument 取证 —— parserErrors 0，CST plaintext:[Macro.Start("{{"), Plaintext("§%€blah}}")]：
-        // 窗口 [Start, Plaintext] 无 macro 可行路径（Plaintext ∉ FIRST(macroBody|variableExpr)）→
-        // chevrotain 第 4 分支裸 Start 作纯文本，与 `Test {{§§ hehe`（golden 零警告）同型。
-        // 注：e2e「invalid identifier」NoViableAlt 断言走 test() macro 规则单入口 —— 非本入口语义。
+        // {{§%€blah}}：词法无声弹回 plaintext，窗口无可行 macro 路径 → 裸 Start 作纯文本，零错误
         val result = parse("{{§%€blah}}")
         assertEquals(emptyList(), result.lexingErrors)
         assertEquals(emptyList(), result.parserErrors)
@@ -106,8 +85,7 @@ class MacroParserErrorTest {
 
     @Test
     fun incompleteOuterKeepsNestedMacro() {
-        // {{user {{x}}：外层未闭合（EOF）→ endToken null；嵌套完整宏保留在参数项里，
-        // 阶段 3 #flattenIncompleteMacro 展平外层 token、嵌套宏仍独立求值
+        // {{user {{x}}：外层未闭合展平，嵌套完整宏仍独立求值
         val result = parse("{{user {{x}}")
         assertEquals(1, result.parserErrors.size)
         val call = singleCall(result)
@@ -150,8 +128,7 @@ class MacroParserErrorTest {
 
     @Test
     fun singleColonWithoutArgumentErrors() {
-        // {{a:}}：argumentAllowingColons 的 AT_LEAST_ONE 违例 → 记错并零参数
-        // （ST：arguments 节点仅 separator 无 argument 子节点 → args []，非 ['']）
+        // {{a:}}：AT_LEAST_ONE 违例 → 记错并零参数（args []，非 ['']）
         val result = parse("{{a:}}")
         assertEquals(1, result.parserErrors.size)
         assertTrue(result.parserErrors.single().message.contains("at least one argument token"))
@@ -162,8 +139,7 @@ class MacroParserErrorTest {
 
     @Test
     fun filterSyntaxDegradesTokenwise() {
-        // {{a|filter}}：ST 语法无过滤器分支（求值层未实现 —— D4），chevrotain resync 丢弃
-        // token 后按原文间隙回填；此处等价降级：宏未闭合 + 余 token 逐个放行记错，输出同为原文
+        // {{a|filter}}：ST 无过滤器语法，resync 丢弃 token 后逐个放行记错，输出同为原文
         val result = parse("{{a|filter}}")
         assertEquals(4, result.parserErrors.size)
         val items = result.document!!.items

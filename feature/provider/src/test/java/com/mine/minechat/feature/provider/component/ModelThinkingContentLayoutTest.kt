@@ -12,7 +12,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** 「思考字段」页签表单体布局冒烟：CHAT 全编辑器 / 非 CHAT 只出提示。 */
+// 「思考字段」页签表单体布局冒烟：CHAT 全编辑器 / 非 CHAT 只出提示。
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ModelThinkingContentLayoutTest {

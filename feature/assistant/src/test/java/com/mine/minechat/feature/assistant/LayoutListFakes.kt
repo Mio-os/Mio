@@ -21,16 +21,9 @@ import com.mine.minechat.core.model.StartupSnapshot
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 
-/**
- * 助手**列表页**（`AssistantScreen`）的 VM 依赖替身。
- *
- * 列表页的 VM 收 6 个依赖，其中 `AssistantDeletion` 是具体类（非接口）⇒ 连它的两个依赖
- * （记忆仓库 / 选中态）也得一起构造出来。这些成员在布局期**一次都不会被调用**
- * （不点任何东西），故统一 `TODO()`：一旦哪天布局期真的碰了写路径，测试会以
- * `NotImplementedError` 红掉——比静默通过更有价值。
- */
+// 助手列表页 VM 的依赖替身：布局期零调用的成员统一 TODO()，误碰即红。
 
-/** 记忆仓库：布局期零调用。 */
+// 记忆仓库：布局期零调用。
 internal class LayoutMemoryRepository : MemoryRepository {
     override fun filesFlow(scope: MemoryScope) = flowOf(emptyList<MemoryFile>())
     override suspend fun getFiles(scope: MemoryScope): List<MemoryFile> = TODO("布局测试不碰记忆读写")
@@ -88,7 +81,7 @@ internal class LayoutMemoryRepository : MemoryRepository {
     override suspend fun clearRuns(scope: MemoryScope) = Unit
 }
 
-/** 会话仓库：布局期零调用。 */
+// 会话仓库：布局期零调用。
 internal class LayoutSessionRepository : SessionRepository {
     override fun observeByAssistant(assistantId: String) = flowOf(emptyList<ChatSession>())
     override fun observeChildren(parentSessionId: String) = flowOf(emptyList<ChatSession>())
@@ -107,7 +100,7 @@ internal class LayoutSessionRepository : SessionRepository {
     override suspend fun sweepEmptySessions(keep: Collection<String>, graceMs: Long) = Unit
 }
 
-/** 选中态持久化：恒空镜像（`ChatSelection` 构造期只读 [startupSnapshot]，不落盘）。 */
+// 选中态持久化：恒空镜像（构造期只读 startupSnapshot，不落盘）。
 internal class LayoutSelectionStore : SelectionStore {
     override val modelId = MutableStateFlow("")
     override val assistantId = MutableStateFlow("")
@@ -120,7 +113,7 @@ internal class LayoutSelectionStore : SelectionStore {
     override fun syncStartupMirror(snapshot: StartupSnapshot) = Unit
 }
 
-/** 定时唤醒仓库：布局期零调用（AssistantDeletion 新增依赖的垫片）。 */
+// 定时唤醒仓库：布局期零调用（AssistantDeletion 依赖垫片）。
 internal class LayoutScheduleRepository : ScheduleRepository {
     override suspend fun all(): List<Schedule> = TODO("布局测试不碰日程读写")
     override suspend fun get(id: String): Schedule? = TODO("布局测试不碰日程读写")
@@ -130,7 +123,7 @@ internal class LayoutScheduleRepository : ScheduleRepository {
     override suspend fun deleteBySession(sessionId: String) = Unit
 }
 
-/** 组一个列表页 VM（[seed] 为空 = 空态分支）。 */
+// 组一个列表页 VM（seed 为空 = 空态分支）。
 internal fun layoutListViewModel(seed: List<Assistant> = emptyList()): AssistantViewModel {
     val assistantRepo = LayoutAssistantRepository(seed)
     val worldBookRepo = LayoutWorldBookRepository()

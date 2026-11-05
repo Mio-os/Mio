@@ -43,23 +43,13 @@ import com.mine.minechat.feature.memory.component.MemoryHistoryDialog
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
-/**
- * 会话记忆的**弹窗内页**：
- * 形状复刻整页记忆页——底部药丸页签条（用户画像 / 综合记忆）+ 两侧动作圆（沉淀历史 / 立即沉淀），
- * 返回头右侧「新建」；走 [SheetDetailPage] 壳（内容自然高夹 [40%, 80%] 连续钳制，与其它详情页一致）。
- *
- * 由 **app 薄壳注入**给 `feature:chat` 的配置弹窗（记忆内容住 feature:memory，禁止 feature 互依赖）。
- * 数据面 = 本会话记忆域（`MemoryScope.session(sid)`，sid 吃 `ChatSelection` 当前会话）。
- *
- * **渲染自持（2026-10-29 用户令：会话级不得与助手/全局有任何关系）**：身体 = 本页私有
- * [SessionMemoryBody]（空态自然高交壳居中 + 静态卡列 + 私有 [SessionPinSwitch]）——
- * 不再消费全局/助手共用的 MemoryTabBody（10-27 事故根因 = 共享身体为弹窗量高改空态
- * ⇒ 整页空态掉顶回归）。三级自此只共享**数据层**（同一张表 + ScopedMemoryViewModel），各渲各的。
- */
+// 会话记忆的弹窗内页：形状复刻整页记忆页（药丸页签条 + 两侧动作圆 + 新建），走 SheetDetailPage 壳。
+// 由 app 薄壳注入给 feature:chat 的配置弹窗；数据面 = 本会话记忆域。
+// 渲染自持：身体 = 本页私有（空态自然高 + 静态卡列 + 私有开关），不与全局/助手共享渲染。
 @Composable
 fun SessionMemorySheetPage(
     onBack: () -> Unit,
-    /** 点文件 → 收弹窗并进编辑页（app 壳接线 `MemoryFileEditRoute(scope="session")`）。 */
+    // 点文件 → 收弹窗并进编辑页（app 壳接线）
     onOpenFile: (sessionId: String, name: String, category: MemoryCategory) -> Unit,
     viewModel: ScopedMemoryViewModel = koinViewModel(),
 ) {
@@ -85,9 +75,7 @@ fun SessionMemorySheetPage(
     SheetDetailPage(
         title = stringResource(R.string.memory_title_session),
         onBack = onBack,
-        // 记忆正文 = 静态卡列：滚动与页脚避让全由壳负责（壳滚路径量内容自然高 → 每加一条页高真长一条）。
-        // ⚠ 拖拽排序在此退役：LazyColumn 有界必填满、量不出自然高
-        // （4 条文件也被顶到 80% 封顶 + 底部死白），整页记忆（MemoryScreen）仍保留拖拽。
+        // 记忆正文 = 静态卡列：滚动与页脚避让全由壳负责；拖拽排序在此退役（LazyColumn 量不出自然高）。
         actions = {
             IconButton(onClick = { showCreateDialog = true }) {
                 Icon(AppIcons.Add, contentDescription = stringResource(R.string.memory_tab_add_file))
@@ -121,9 +109,7 @@ fun SessionMemorySheetPage(
             }
         },
     ) {
-        // 页签副本**wrap-content**（禁 fillMaxSize/weight）：壳量的是内容自然高，任何"撑满被测容器"
-        // 的写法都会把量高顶成分配高 ⇒ 页高死档 80%。
-        // 空态居中 / 40% 下限 / 80% 封顶全由壳兜，这里只管把列表内容按自然高摆出来。
+        // 页签副本 wrap-content（禁 fillMaxSize/weight）：壳量的是内容自然高，居中与高限全由壳兜。
         AnimatedContent(
             targetState = tab,
             transitionSpec = { tabContentTransform(TabContentTransition.Slide) },
@@ -166,12 +152,7 @@ fun SessionMemorySheetPage(
     }
 }
 
-/**
- * 会话记忆身体——**本页私有渲染**（2026-10-29 抽离，语义与被替换的共享分支逐字同源）：
- * 空态 = 文字自然高（水平居中归自己，垂直居中交 [SheetDetailPage] 壳的 Box(heightIn, Center)——
- * **禁 weight/fill 撑满**，弹窗量的是内容自然高）；非空 = 静态卡列（无拖拽，滚动与页脚
- * 避让全归宿主壳，底部留 spacingM 呼吸——滚到底最后一张气泡也不贴药丸）。
- */
+// 会话记忆身体（本页私有）：空态 = 文字自然高（居中交壳）；非空 = 静态卡列（无拖拽）。
 @Composable
 private fun SessionMemoryBody(
     shown: List<MemoryFile>,
@@ -205,10 +186,7 @@ private fun SessionMemoryBody(
     }
 }
 
-/**
- * 常驻开关——本页私有副本（与 MemorySections.PinSwitch 同观感；连叶子件也不与全局/助手共享，
- * 会话级自此改什么都不牵连整页）。行内 Switch 自消费点击、不穿透到整卡；带无障碍描述。
- */
+// 常驻开关（本页私有副本）：行内 Switch 自消费点击，带无障碍描述。
 @Composable
 private fun SessionPinSwitch(file: MemoryFile, onToggle: (MemoryFile, Boolean) -> Unit) {
     val desc = stringResource(R.string.memory_pin_switch)

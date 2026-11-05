@@ -1,28 +1,18 @@
 package com.mine.minechat.core.domain.prompt.macro.engine
 
-/**
- * 变量简写求值 —— ST `MacroCstWalker.js` 移植（三拆之三：15 运算符脱糖 + 惰性记忆值 + 16 分支执行）。
- * 文档级派发见 MacroEvalDispatch.kt，宏节点/嵌套内容见 MacroCallEval.kt。
- *
- * 结构差异：
- * - ST 的 env.variables 由 MacroEnvBuilder 接线浏览器全局 ctx.variables 表；此处 [MacroEnv.variables]
- *   由调用方注入（方案 §10.4 结构适配），env/log 显式入参；
- * - 运算符 switch 的 default 分支（ST 记 InternalError 'Lexer found macro operator that is not
- *   implemented'）与 executeVariableOperation 的 'Unknown variable shorthand operation' warning
- *   均不可达：运算符 token 词法封闭恰为 15 种（与 [VarOperation] 一一对应），不移植（禁冗余）。
- */
+// 变量简写求值：ST MacroCstWalker.js 移植（15 运算符脱糖 + 惰性记忆值 + 16 分支执行），供宏引擎消费。
 
-/** ST variable shorthand operation（GET = 无运算符 `{{.x}}`；其余 15 个由运算符 token 脱糖）。 */
+// ST 变量简写运算符（GET = 无运算符 `{{.x}}`；其余 15 个由运算符 token 脱糖）。
 internal enum class VarOperation {
     GET, SET, INC, DEC, ADD, SUB,
     LOGICAL_OR, NULLISH_COALESCING, LOGICAL_OR_ASSIGN, NULLISH_COALESCING_ASSIGN,
     EQUALS, NOT_EQUALS, GREATER_THAN, GREATER_THAN_OR_EQUAL, LESS_THAN, LESS_THAN_OR_EQUAL,
 }
 
-/** ST `() => ''`（无值表达式运算的惰性占位）。 */
+// ST `() => ''`：无值表达式运算的惰性占位。
 private val NO_VALUE_LAZY: () -> String = { "" }
 
-/** ST #evaluateVariableExpr：运算符 text → operation 脱糖；值表达式包成惰性记忆（仅需要时求值一次）。 */
+// ST #evaluateVariableExpr：运算符 text 脱糖为 operation；值表达式包成惰性记忆。
 internal fun evaluateVariableExpr(variable: MacroVariableExpr, context: EvaluationContext): String {
     var operation = VarOperation.GET // 无运算符（`{{.x}}` 裸读取）→ get
     var hasValueExpr = false
@@ -50,7 +40,7 @@ internal fun evaluateVariableExpr(variable: MacroVariableExpr, context: Evaluati
     return executeVariableOperation(variable.name, variable.isGlobal, operation, lazyValue, context.env, context.log)
 }
 
-/** ST #createLazyValue：惰性 + 记忆化（logicalOrAssign/nullishCoalescingAssign/sub-warning 会调两次，只求值一次）。 */
+// ST #createLazyValue：惰性 + 记忆化，只求值一次。
 private fun createLazyValue(context: EvaluationContext, value: MacroVarValue?): () -> String {
     var cached = ""
     var resolved = false
@@ -63,12 +53,7 @@ private fun createLazyValue(context: EvaluationContext, value: MacroVarValue?): 
     }
 }
 
-/**
- * ST #executeVariableOperation：选仓库（global/local）+ 16 分支执行。
- * normalize = MacroEngine.normalizeMacroResult；isFalsy = !jsTruthy || isFalseBoolean(normalize)
- *（ST variables.js 语义："false"/"off"/"0" 字符串亦视为假）。
- * set/add/sub 返回 ''（副作用运算）；比较/等值返回 'true'/'false' 字符串。
- */
+// ST #executeVariableOperation：选仓库（global/local）+ 16 分支执行；set/add/sub 返回 ''，比较/等值返回 'true'/'false'。
 internal fun executeVariableOperation(
     varName: String,
     isGlobal: Boolean,
@@ -153,12 +138,7 @@ internal fun executeVariableOperation(
     }
 }
 
-/**
- * ST #evaluateVariableValue：值表达式 → 文本。无值节点/无条目 → ''；
- * 纯 token → 按 [min, max] 切片后 jsTrim；含嵌套宏 → 按 startOffset 排序拼接
- *（间隙原文切片 + 嵌套宏走 [evaluateMacroNode] 独立求值，**无 scopedContent 参数** ——
- * 变量值不支持 scoped 配对），最终整体 jsTrim（JS `.trim()` 语义）。
- */
+// ST #evaluateVariableValue：值表达式 → 文本；纯 token 切片 jsTrim，含嵌套宏则独立求值后拼接，最终整体 jsTrim。
 private fun evaluateVariableValue(value: MacroVarValue?, context: EvaluationContext): String {
     if (value == null || value.items.isEmpty()) return ""
     val start = value.items.minOf { it.startOffset }

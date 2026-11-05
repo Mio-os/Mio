@@ -1,11 +1,6 @@
 package com.mine.minechat.core.highlight
 
-/**
- * 各语法回归基线共用的样例句（golden 与 API 用例都从这里取，避免两处漂移）。
- *
- * 每段都刻意覆盖该语法的核心分词路径：关键字 / 字符串（含插值）/ 数字 / 注释 / 类型或属性；
- * XML 另覆盖属性值与实体。改动这些样例句等于改动 golden 基线，须同步复核预期。
- */
+// 各语法回归基线共用的样例句（golden 与 API 用例共用）；改动样例句 = 改动 golden 基线，须同步复核预期。
 internal object Samples {
 
     val PYTHON = """
@@ -38,7 +33,7 @@ internal object Samples {
         };
     """.trimIndent()
 
-    /** 语言名 → 样例句。键必须与 `languages/Languages.kt` 注册表登记的名字/别名一致。 */
+    // 语言名 → 样例句；键须与 Languages.kt 注册表一致。
     val ALL: List<Pair<String, String>> = listOf(
         "python" to PYTHON,
         "xml" to XML,

@@ -26,12 +26,8 @@ import com.mine.minechat.feature.logcat.component.CrashStackCard
 import org.koin.androidx.compose.koinViewModel
 import java.io.File
 
-/**
- * 崩溃兜底调试页（安全模式）：MainActivity 检出上次崩溃标记时直接承载本页、不进正常导航。
- * 内容：常开日志开关（开启后下次启动即自动录制 logcat）+ 最新崩溃堆栈 + 留档记录（导出/删除）
- * + 「正常进入应用」（清标记后由 Activity recreate 回正常导航）。
- * 顶栏返回 = 正常进入；系统返回手势 = 退出且保留标记（下次启动仍进本页，证据不丢）。
- */
+// 崩溃兜底调试页（安全模式）：MainActivity 检出上次崩溃标记时承载本页、不进正常导航
+// 内容：常开日志开关 + 最新崩溃堆栈 + 留档记录（导出/删除）+「正常进入应用」
 @Composable
 fun CrashFallbackScreen(
     viewModel: CrashFallbackViewModel = koinViewModel(),
@@ -40,8 +36,7 @@ fun CrashFallbackScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarState = rememberAppSnackbarState()
     val context = LocalContext.current
-    // SAF 导出：三类文件复用同一个 launcher，pending 记录本次导出目标；
-    // 双回音：写结果由 Store 经 VM onResult 回吐——原先成与败都静默
+    // SAF 导出：三类文件复用同一 launcher，pending 记录本次导出目标，结果经 VM 回吐提示条
     var pendingExport by remember { mutableStateOf<File?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/plain"),
@@ -63,7 +58,7 @@ fun CrashFallbackScreen(
         }
     }
 
-    // 提示条走全局单宿主（app 根层 AppSnackbarRoot），本页不再挂槽
+    // 提示条走全局单宿主（app 根层 AppSnackbarRoot）
     CrashFallbackContent(
         uiState = uiState,
         onBack = onEnterApp,

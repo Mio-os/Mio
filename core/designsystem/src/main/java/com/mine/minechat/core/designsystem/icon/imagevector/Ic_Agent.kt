@@ -7,12 +7,7 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.graphics.vector.group
 import com.mine.minechat.core.designsystem.theme.Dimens
 
-// 通用·Agent / 子代理（双环交叠）：填充风格，源 design/SVG/agent.svg。
-// ⚠ 源图 viewBox 写「0 0 24 24」但**坐标不是 24 栅格**：实测内容包围盒 (0.227,1.000)-(15.774,15.000)，
-// 中心 (8,8)、15.55×14.00——直接搬进 viewport 24 会整块挤在左上角（中心 8≠12、高度仅 14≠18，
-// 嵌入处 18dp 时只剩 ~11.7dp 且偏上偏左）。故按 ui-rules §3.6 铁律 6 归一化：
-// pivot 取内容中心 (8,8)、统一缩放 18/15.547=1.157767（等比，保字形不走形）、平移 +4 把中心归到 (12,12)。
-// 结果：内容落在 (3,3.896)-(21,20.104) ⇒ 宽 18、中心 (12,12)，与同区其它图标同基准同视觉质量。
+// Agent / 子代理图标（双环交叠，填充风格），源 design/SVG/agent.svg；源图非 24 栅格，已归一化为宽 18、中心 (12,12)
 internal val Ic_Agent: ImageVector by lazy {
     ImageVector.Builder(
         name = "Ic_Agent",

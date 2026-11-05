@@ -16,15 +16,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * 系统提示词子页 **Compose 布局冒烟**（Robolectric / JVM）。
- *
- * 本页是**唯一显式 `contentScrollable = false`** 的助手页：骨架只给约束，滚动全在输入框内。
- * 一旦有人在这里补外层滚动，就是「双层滚动 / 无限高度测量」的复发（2026-10-30 真机崩溃同款），
- * 所以两条分支都钉：
- *  - 已载入 ⇒ 约束 → `Box(fillMaxSize)` → `CursorFollowTextField`（框内自滚）；
- *  - 未载入（`assistant == null`）⇒ 同一个 `fillMaxSize` 的 Box 里空着，仍要有界。
- */
+// 系统提示词子页 Compose 布局冒烟（Robolectric / JVM）：本页无外层滚动，满载 / 空态都须有界。
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -51,11 +43,11 @@ class AssistantSystemPromptScreenLayoutTest {
         compose.waitForIdle()
     }
 
-    /** 主案：约束传给输入框（框内滚），整页不滚。 */
+    // 主案：约束传给输入框（框内滚），整页不滚。
     @Test
     fun `系统提示词页能完成布局`() = content(layoutAssistant())
 
-    /** 未载入：`fillMaxSize` 的 Box 空着，骨架的非滚动分支同样要有界。 */
+    // 未载入：fillMaxSize 的 Box 空着，非滚动分支同样要有界。
     @Test
     fun `系统提示词页未载入时能完成布局`() = content(null)
 }

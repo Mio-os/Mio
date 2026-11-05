@@ -54,10 +54,7 @@ class RestoreReconcilerTest {
         assertFalse(paths.lastReportFile.exists())
     }
 
-    /**
-     * APPLYING = 「新库已换上、COMMITTED 还没写」时进程被杀。启动对账必须逆序回滚到完整旧态，
-     * 且这条路径由 [RestoreReconciler] 触发（不是直接调 rollback）——Room 开库前必须走完。
-     */
+    // APPLYING = 新库已换上、COMMITTED 未写即被杀：必须经 reconcile 逆序回滚到完整旧态，Room 开库前走完
     @Test
     fun applyingStateRollsBackThroughReconciler() {
         val staging = File(root, "staging").also { it.mkdirs() }
@@ -79,7 +76,7 @@ class RestoreReconcilerTest {
         assertEquals("rolled_back", RestoreFiles.readReport(paths)?.status)
     }
 
-    /** PREPARED = 还没动过任何活文件（状态已写、替换未开始）：只清暂存，数据必须原样。 */
+    // PREPARED = 未动过活文件：只清暂存，数据必须原样
     @Test
     fun preparedStateCleansStagingThroughReconciler() {
         val staging = File(root, "staging").also { it.mkdirs() }

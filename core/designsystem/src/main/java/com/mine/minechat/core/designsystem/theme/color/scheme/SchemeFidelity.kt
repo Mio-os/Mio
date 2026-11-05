@@ -21,16 +21,8 @@ import com.mine.minechat.core.designsystem.theme.color.dynamiccolor.DynamicSchem
 import com.mine.minechat.core.designsystem.theme.color.dynamiccolor.Variant
 import com.mine.minechat.core.designsystem.theme.color.hct.Hct
 
-/**
- * A scheme that places the source color in Scheme.primaryContainer.
- *
- * Primary Container is the source color, adjusted for color relativity. It maintains constant
- * appearance in light mode and dark mode. This adds ~5 tone in light mode, and subtracts ~5 tone in
- * dark mode.
- *
- * Tertiary Container is the complement to the source color, using TemperatureCache. It also
- * maintains constant appearance.
- */
+// 保真主题：源色直接放在 primaryContainer（明暗模式各偏移约 ±5 tone 保持观感一致），
+// tertiaryContainer 取源色的互补色
 class SchemeFidelity(
   sourceColorHctList: List<Hct>,
   isDark: Boolean,

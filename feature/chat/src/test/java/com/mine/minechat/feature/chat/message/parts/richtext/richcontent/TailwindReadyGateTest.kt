@@ -4,10 +4,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-/**
- * Tailwind 编译就绪门（[TailwindReadyGate]）单测：
- * 三态分明 + **超时绝不当成功**（宁缺勿假）。
- */
+// TailwindReadyGate 编译就绪门单测：三态分明，超时绝不当成功。
 class TailwindReadyGateTest {
 
     private val tailwindSource = "<script src=\"https://cdn.tailwindcss.com\"></script><div class=\"p-4\"></div>"

@@ -13,14 +13,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * 预设条目编辑页 **Compose 布局冒烟**（Robolectric / JVM）。
- *
- * 只 `setContent` + `waitForIdle`，抓布局期约束违反。**不点、不测外观**。
- *
- * 页面主体 `PresetEntryContent` 是 private，只能经公开的 [PresetEntryScreen] 挂载——
- * 故直接 `new` 一个带空仓库 fake 的 VM 传入（不走 Koin）。
- */
+// 预设条目编辑页 Compose 布局冒烟（Robolectric/JVM）：setContent + waitForIdle，抓布局期约束违反
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class PresetEntryScreenLayoutTest {
@@ -52,19 +45,19 @@ class PresetEntryScreenLayoutTest {
     private fun preset(entry: PresetEntry) =
         TavernPreset(id = "p1", name = "默认预设", entries = listOf(entry))
 
-    /** 空态（条目已不存在）：`loaded && !exists` → 缺失提示（`fillMaxSize` 居中）。 */
+    // 空态（条目已不存在）：缺失提示居中
     @Test
     fun `预设条目页空态能完成布局`() {
         screen(null)
     }
 
-    /** 正式表单：基础页签（名称 + 内容）。 */
+    // 正式表单：基础页签（名称 + 内容）
     @Test
     fun `预设条目页能完成布局`() {
         screen(preset(PresetEntry(entryIndex = 0, identifier = "main", name = "主提示词")))
     }
 
-    /** marker 条目：顶部只读横幅 + 全字段禁用（多一块布局元素）。 */
+    // marker 条目：顶部只读横幅 + 全字段禁用
     @Test
     fun `预设条目页只读形态能完成布局`() {
         screen(preset(PresetEntry(entryIndex = 0, identifier = "jailbreak", marker = true)))

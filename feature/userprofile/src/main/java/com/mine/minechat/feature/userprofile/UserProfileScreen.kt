@@ -32,16 +32,11 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
-// 资料页大头像尺寸（抽屉小头像经共享元素飞行放大到此尺寸；私有，仅本页用）
+// 资料页大头像尺寸（私有，仅本页用）
 private val profileAvatarSize = 88.dp
 
-/**
- * 用户资料页：头像 / 用户名 / 用户设定，直接编辑。
- * 套 SettingsPage 骨架（IME inset 内置）；名称/设定为草稿态——无保存按钮，
- * 任何离开路径（顶栏返回 / 系统返回）统一 saveIfDirty 冲刷落库（对齐世界书详情页）；
- * 头像即选即落盘。与 home 设置页签顶部的用户头
- * 经 [UserProfileSharedKeys] 配对做共享元素转场。
- */
+// 用户资料页：头像/用户名/用户设定直接编辑，无保存按钮，离开时统一 saveIfDirty 冲刷落库。
+// 与 home 设置页签顶部用户头经 UserProfileSharedKeys 配对做共享元素转场。
 @Composable
 fun UserProfileScreen(
     viewModel: UserProfileViewModel = koinViewModel(),
@@ -50,7 +45,7 @@ fun UserProfileScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    // 点头像 → 相册选图 → 复制到私有目录 → 立即落盘（目录/前缀沿用原抽屉 UserBar，旧头像路径不受影响）
+    // 点头像 → 相册选图 → 复制到私有目录 → 立即落盘
     val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             scope.launch {
@@ -66,8 +61,7 @@ fun UserProfileScreen(
             onBack()
         }
     }
-    // 栈顶门：push 子页转场期间本页仍组合中，手势会被无条件
-    // enabled 的 BackHandler 抢去吞掉——以 [LocalNavForeground] 加门，非栈顶时禁用
+    // 栈顶门：push 子页转场期间非栈顶时禁用 BackHandler，避免抢走手势
     BackHandler(enabled = LocalNavForeground.current) { saveAndBack() }
 
     UserProfileContent(
@@ -99,7 +93,7 @@ private fun UserProfileContent(
                 name = uiState.name.trim().take(1).ifEmpty { "M" },
                 image = uiState.avatar.takeIf { it.isNotBlank() },
                 style = entityAvatarStyle(profileAvatarSize),
-                // 与设置页签用户头小头像同 key 配对飞行；shared 在 clickable 之前，飞行边界 = 整圆
+                // 与设置页签用户头小头像同 key 配对飞行
                 modifier = Modifier
                     .sharedElementTransition(UserProfileSharedKeys.avatar)
                     .clickable(onClick = onAvatarClick),

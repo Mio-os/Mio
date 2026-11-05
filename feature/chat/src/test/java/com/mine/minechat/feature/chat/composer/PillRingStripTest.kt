@@ -5,11 +5,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.math.PI
 
-/**
- * [pillRingStrip] 契约测试：
- * 比例 → 胶囊（体育场形）周长分段，12 点起顺时针：①顶边右半 ②右半圆 ③底边 ④左半圆 ⑤顶边左半；
- * 跨段时逐段截断、超界比例夹取、空段不画。
- */
+// pillRingStrip 契约测试：比例 → 胶囊周长分段，12 点起顺时针；跨段逐段截断、超界夹取、空段不画。
 class PillRingStripTest {
 
     private val w = 130f

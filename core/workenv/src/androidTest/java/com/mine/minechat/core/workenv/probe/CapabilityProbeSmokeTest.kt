@@ -13,13 +13,8 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-/**
- * app-uid 真 exec 冒烟：
- * NOTICE ①b 的二级验证 = adb shell uid exec——shell 域与 app 的 SELinux/seccomp 语境不同，
- * 「adb 绿」≠「应用内绿」。本测试在插桩进程（app uid、untrusted_app 域、zygote seccomp）内
- * 跑 [CapabilityProbe] 全形态 + proot 追踪双闸门——探针吞掉的失败细节在此现形。
- * arm64 门：ABI 收敛后随包只有 arm64 二进制，非 arm64 设备环境性跳过。
- */
+// app-uid 真 exec 冒烟：在插桩进程（app uid、untrusted_app 域、zygote seccomp）内跑探针全形态
+// + proot 追踪双闸门；非 arm64 设备环境性跳过。
 @RunWith(AndroidJUnit4::class)
 class CapabilityProbeSmokeTest {
 
@@ -34,9 +29,7 @@ class CapabilityProbeSmokeTest {
             println("DIAG lib: ${it.name} ${it.length()}B canExec=${it.canExecute()}")
         }
 
-        // 裸 exec 明细（探针 execFirstLine 吞细节，这里 exit/耗时/输出全打印）。
-        // jq 裸 exec 预期 exit=159（SIGSYS：glibc 启动二 syscall 被 zygote seccomp 杀，
-        // 见 CapabilityProbe.execJq KDoc）——此行仅留语境存档，判定归下方探针断言（经 proot）。
+        // 裸 exec 明细打印（诊断用；jq 裸 exec 预期被 seccomp 杀，判定归下方探针断言）
         rawExec("rg", listOf(File(libDir, "librg.so").absolutePath, "--version"))
         rawExec("jq-raw", listOf(File(libDir, "libjq.so").absolutePath, "--version"))
         rawExec(
@@ -60,15 +53,7 @@ class CapabilityProbeSmokeTest {
         assertTrue("proot 应 app-uid 可 exec：${cap.detail}", cap.proot)
     }
 
-    /**
-     * app-uid proot 追踪双闸门：
-     * ① **裸 ptrace 硬闸门**——T13 当年只在 adb shell 域验过；此为 M2 shell 物理前提
-     *   （proot ptrace 在 zygote seccomp 语境下能跑）的应用内实证；
-     * ② **jq 消费语境可用**——官方 jq arm64 = glibc 静态件，app-uid 裸 exec 必被 SIGSYS 杀
-     *   （set_robust_list/rseq 不在 zygote 白名单）；proot 拦截 SIGSYS 仿真 -ENOSYS ⇒
-     *   容器内满血（探针 jq 腿因此经 proot，[CapabilityProbe.execJq]）。
-     * env 三件套走生产同款 [ProotCommand.env]。
-     */
+    // app-uid proot 追踪双闸门：① 裸 ptrace 能跑（M2 shell 物理前提）；② jq 经 proot 满血可用。
     @Test
     fun proot追踪双闸门_ptrace与jq消费语境() {
         assumeTrue("仅 arm64 设备跑", Build.SUPPORTED_ABIS.contains("arm64-v8a"))
@@ -85,10 +70,10 @@ class CapabilityProbeSmokeTest {
         assertTrue("jq 版本横幅应现形：${jq.lines}", jq.lines.any { it.contains("jq-") })
     }
 
-    /** exec 结果快照：exit=null 即超时强杀。 */
+    // exec 结果快照：exit=null 即超时强杀
     private data class ExecOutcome(val exit: Int?, val lines: List<String>)
 
-    /** 读尽输出（EOF 即进程已终）后收 exit；诊断/断言两用，不吞异常之外的细节。 */
+    // 读尽输出后收 exit；诊断/断言两用
     private fun execCapture(cmd: List<String>, env: Map<String, String> = emptyMap()): ExecOutcome {
         val process = ProcessBuilder(cmd).redirectErrorStream(true)
             .apply { environment().putAll(env) }
@@ -102,7 +87,7 @@ class CapabilityProbeSmokeTest {
         return ExecOutcome(process.exitValue(), lines)
     }
 
-    /** 单枚裸 exec：不吞异常不打断言，全量打印（诊断存档用，失败判定归探针断言）。 */
+    // 单枚裸 exec：不打断言，全量打印（诊断存档用）
     private fun rawExec(tag: String, cmd: List<String>, env: Map<String, String> = emptyMap()) {
         val started = System.currentTimeMillis()
         val outcome = try {

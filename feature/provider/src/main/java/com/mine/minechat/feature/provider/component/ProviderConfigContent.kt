@@ -22,10 +22,7 @@ import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.feature.provider.ProviderDetailUiState
 import com.mine.minechat.feature.provider.R
 
-/** 配置页：API 格式（只读，创建即定型）+ 名称/APIKey/API 地址/路径 + 启用开关（路径下方裸行，无气泡）；
- * 保存入口 = 详情页底部右圆。
- * ④ A批拆包：连接三字段内聚拆出 [ProviderConnectionFields]。
- * 格式定型：三档分段切换整台退役（切换 = 换协议，只能删除重建），改只读展示 [ProviderFormatRow]。 */
+// 配置页：API 格式只读行 + 名称/APIKey/地址/路径 + 启用开关；保存入口 = 详情页底部右圆。
 @Composable
 fun ProviderConfigContent(
     uiState: ProviderDetailUiState,
@@ -36,19 +33,19 @@ fun ProviderConfigContent(
     onToggleEnabled: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // 表单滚动区独占整页（保存入口已上移顶栏，无底部固定区）
+    // 表单滚动区独占整页
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
             .padding(horizontal = Dimens.pageSideInset, vertical = Dimens.spacingL),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
     ) {
-        // API 格式只读行（创建时选定后不可更改；与语音协议行共用 ReadOnlyFieldRow）
+        // API 格式只读行
         ReadOnlyFieldRow(
             label = stringResource(R.string.provider_format_label),
             value = providerTypeName(uiState.type),
         )
-        // 四框统一走公共 EditorTextField（透明底 + 聚焦 primary 描边 + 12dp 圆角，全 App 编辑器同款）
+        // 四框统一走公共 EditorTextField
         EditorTextField(
             label = stringResource(R.string.provider_name_label),
             value = uiState.name,
@@ -60,7 +57,7 @@ fun ProviderConfigContent(
             onBaseUrlChange = onBaseUrlChange,
             onPathChange = onPathChange,
         )
-        // 启用开关（即时落库，不走保存草稿）：位于路径下方、无气泡裸行
+        // 启用开关：即时落库的裸行，不走保存草稿
         PlainToggleRow(
             label = stringResource(R.string.provider_enabled_label),
             checked = uiState.enabled,
@@ -69,10 +66,7 @@ fun ProviderConfigContent(
     }
 }
 
-/**
- * 连接三字段：APIKey / API 地址 / 路径。
- * 地址与路径带错误标红 + supportingText。
- */
+// 连接三字段：APIKey / API 地址 / 路径；地址与路径带错误标红。
 @Composable
 private fun ProviderConnectionFields(
     uiState: ProviderDetailUiState,
@@ -109,7 +103,7 @@ private fun ProviderConnectionFields(
     )
 }
 
-/** 裸开关行（本页私有，两次法则未上提）：透明无气泡，左文字右 Switch，配色走全 App 统一 editorSwitchColors。 */
+// 裸开关行：透明无气泡，左文字右 Switch。
 @Composable
 private fun PlainToggleRow(
     label: String,

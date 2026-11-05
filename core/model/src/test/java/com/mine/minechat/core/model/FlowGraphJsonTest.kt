@@ -5,11 +5,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * FlowGraph 整包 JSON 往返（#65 M1，D13/D15 瘦身后模型）：
- * ① 全键枚举往返不丢；② 出厂默认往返等价；③ 未知字段容忍（模型加键后旧 payload 仍可读）；
- * ④ RunMode.ofColumn 未知/空回退 FREE（D5 保险丝）。
- */
+// FlowGraph 整包 JSON 往返单测：全键往返不丢、默认往返等价、未知字段容忍、RunMode 未知/空回退 FREE
 class FlowGraphJsonTest {
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -47,7 +43,7 @@ class FlowGraphJsonTest {
 
     @Test
     fun `未知字段容忍旧载荷可读`() {
-        // D13 瘦身前的旧字段（type/toolName/routes/modelOverride）被忽略，行不丢
+        // 瘦身前的旧字段被忽略，行不丢
         val legacy = """{"id":"f3","name":"旧图","nodes":[{"id":"n1","name":"旧节点","type":"LLM","toolName":"x","routes":["a"],"futureKey":123}],"futureKey":1}"""
         val back = json.decodeFromString(FlowGraph.serializer(), legacy)
         assertEquals("f3", back.id)

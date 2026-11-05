@@ -4,10 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 
-/**
- * M2 契约默认值单测（台账 T12 验收）：钉死「默认值加字段/加模型 ⇒ M1 消费方零改动」这条兼容口径。
- * 谁把新字段改成无默认值（旧构造点全炸）或改枚举/状态机名，这里先红。
- */
+// M2 契约默认值单测：钉死「默认值加字段/加模型 ⇒ M1 消费方零改动」这条兼容口径
 class LinuxEnvContractTest {
 
     @Test

@@ -10,11 +10,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.Base64
 
-/**
- * 生图响应解析器 + 请求体契约单测（`design/功能/图片生成/方案.md` §4 JVM 门：
- * 解析器 ≥6 例 + 请求体两键契约 1 例）。纯函数直测——双形双载体（OpenAI data[] / SiliconFlow images[]），
- * 多张收首、缺字段/非法 b64 抛**可读**异常（错误文本会进模型可见面）。
- */
+// 生图响应解析 + 请求体契约单测：双形双载体（OpenAI data[] / SiliconFlow images[]），缺字段抛可读异常
 class ImageGenParseTest {
 
     private fun varargObject(vararg pairs: Pair<String, String>): JsonObject = buildJsonObject {

@@ -27,12 +27,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/**
- * 会话·本地工具页 VM（#54）：读写**当前会话 config 快照**，分流写——已建会话 = `updateConfig`
- * （快照上改，助手行不动 ⇒ 不回溯其他会话）；新聊天态（未落库）= 直写助手出厂值。
- * 生效配置 = 会话快照优先，哨兵回退助手当前值（`PromptRouteResolver.effectiveConfig` 口径）。
- * 候选三清单（知识库/工作环境/生图模型）与助手版共用同款流。
- */
+// 会话·本地工具页 VM：读写当前会话 config 快照（已建会话改快照，新聊天态直写助手出厂值）。
+// 生效配置 = 会话快照优先，新聊天回退助手当前值。
 @OptIn(ExperimentalCoroutinesApi::class)
 class SessionLocalToolsViewModel(
     private val selection: ChatSelection,
@@ -43,7 +39,7 @@ class SessionLocalToolsViewModel(
     modelRepo: ModelRepository,
 ) : ViewModel() {
 
-    /** 当前会话快照（null = 新聊天未落库态 ⇒ effectiveConfig 回退助手当前值）。 */
+    // 当前会话快照（null = 新聊天未落库态）
     private val sessionConfig: StateFlow<SessionConfig?> = selection.selectedSessionId
         .flatMapLatest { sid ->
             if (sid.isNullOrBlank()) flowOf(null)
@@ -57,21 +53,21 @@ class SessionLocalToolsViewModel(
     ) { id, list -> list.firstOrNull { it.id == id } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** 数据面（分区组件消费）：会话快照优先，新聊天/哨兵回退助手当前值。 */
+    // 数据面（分区组件消费）：会话快照优先，新聊天回退助手当前值
     val config: StateFlow<SessionConfig?> = combine(sessionConfig, currentAssistant) { config, assistant ->
         assistant?.let { PromptRouteResolver.effectiveConfig(config, it) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** 知识库清单（绑定弹窗选项）。 */
+    // 知识库清单（绑定弹窗选项）
     val knowledgeBases: StateFlow<List<KnowledgeBase>> = knowledgeBaseRepo.knowledgeBases
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** 工作环境清单（绑定弹窗选项）。**惰性**（P1-1）：首次读取（工具页打开）才拉 WorkEnvEngine，聊天页组合期不建。 */
+    // 工作环境清单（绑定弹窗选项），惰性：首次读取才拉 WorkEnvEngine
     val workEnvs: StateFlow<List<WorkEnv>> by lazy {
         workEnvRepo.workEnvs.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     }
 
-    /** 生图模型清单（绑定弹窗选项，只列 IMAGE 类型）。 */
+    // 生图模型清单（绑定弹窗选项，只列 IMAGE 类型）
     val imageModels: StateFlow<List<ModelInfo>> = modelRepo.models
         .map { models -> models.filter { it.type == ModelType.IMAGE } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -85,7 +81,7 @@ class SessionLocalToolsViewModel(
     private val _showImageModelBindDialog = MutableStateFlow(false)
     val showImageModelBindDialog: StateFlow<Boolean> = _showImageModelBindDialog.asStateFlow()
 
-    /** 分流写：会话键改动经本口——已建会话改快照，新聊天态直写助手。 */
+    // 分流写：已建会话改快照，新聊天态直写助手
     private fun writeConfig(transform: (SessionConfig) -> SessionConfig) {
         val sid = selection.selectedSessionId.value
         if (sid.isNullOrBlank()) {
@@ -122,7 +118,7 @@ class SessionLocalToolsViewModel(
         _showBindDialog.value = false
     }
 
-    /** 绑定/换绑/解绑（[kbId] "" = 解绑）：死引用读时过滤，工具查不到即报未绑定。 */
+    // 绑定/换绑/解绑（kbId "" = 解绑）
     fun onKnowledgeBaseSelect(kbId: String) {
         _showBindDialog.value = false
         writeConfig { it.copy(knowledgeBaseId = kbId) }

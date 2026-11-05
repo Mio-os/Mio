@@ -6,7 +6,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import com.mine.minechat.core.designsystem.theme.Dimens
 
-/** 提供商卡片右上角拖动把手（3 列 × 2 行圆点，共 6 点，横向）。 */
+// 提供商卡片右上角拖动把手（3×2 圆点，共 6 点，横向）
 internal val Ic_Provider_Drag: ImageVector by lazy {
     ImageVector.Builder(
         name = "Ic_Provider_Drag",

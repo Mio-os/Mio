@@ -30,13 +30,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * 全局配置 VM 契约（纯 JVM，仓库全 fake）：**每个写口只动自己那一键**、**重置整包回出厂**。
- *
- * 之所以值得钉：本页所有写都经 `ConfigRepository.updateGlobal(transform)` 这一条读-改-写路，
- * 任一 setter 若写成整包构造（`SessionConfig(...)`）会把别的键悄悄抹回默认——那是无声的数据损失，
- * 只有逐键断言能抓。`viewModelScope` 落虚拟主调度器（`Dispatchers.setMain`）后用 `runBlocking` 收敛。
- */
+// 全局配置 VM 契约测试（纯 JVM，仓库全 fake）：钉住「每个写口只动自己那一键」，防整包构造把别的键抹回默认。
 @OptIn(ExperimentalCoroutinesApi::class)
 class GlobalConfigViewModelTest {
 
@@ -146,7 +140,7 @@ class GlobalConfigViewModelTest {
 
     @Test
     fun `压缩方式枚举与触发保留三键`() {
-        // 独立分区：方式枚举 = 存储派生（手动 ⇔ 触发档 0；切自动 = 关着落默认档 75）
+        // 方式枚举 = 存储派生（手动 ⇔ 触发档 0；切自动 = 关着落默认档）
         runBlocking {
             viewModel.onCompressModelSelect("m1")
             viewModel.onCompressModeSelect(auto = true)
@@ -166,7 +160,7 @@ class GlobalConfigViewModelTest {
         assertEquals(0, stored.compressTriggerPercent)
         assertEquals(40, stored.compressKeepPercent)
         assertEquals("m1", stored.compressModelId)
-        // 已开着再切自动 = 保持原档不重置（当前档已被归零 ⇒ 手动后再切自动又落默认档）
+        // 已归零后再切自动 = 落默认档
         runBlocking { viewModel.onCompressModeSelect(auto = true) }
         assertEquals(DEFAULT_COMPRESS_TRIGGER_PERCENT, config.stored.value.compressTriggerPercent)
     }
@@ -185,14 +179,14 @@ class GlobalConfigViewModelTest {
         }
         assertEquals(emptyList<String>(), config.stored.value.referencedWorldBookIds)
         assertEquals(emptyList<String>(), config.stored.value.referencedRegexScriptIds)
-        // 开关两列本页不碰（无开关 UI）
+        // 开关两列本页不碰
         assertEquals(true, config.stored.value.worldBookEnabled)
         assertEquals(true, config.stored.value.regexEnabled)
     }
 
     @Test
     fun `全局默认聊天模型单键独立`() {
-        // 「模型选择」分区新增键：只动自己那一键；空串 = 解绑（未设）
+        // 空串 = 解绑（未设）
         runBlocking { viewModel.onChatModelSelect("m-chat") }
         assertEquals("m-chat", config.stored.value.chatModelId)
         assertEquals(SessionConfig().temperature, config.stored.value.temperature)

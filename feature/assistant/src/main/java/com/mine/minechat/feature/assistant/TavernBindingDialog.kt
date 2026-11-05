@@ -22,20 +22,13 @@ import com.mine.minechat.core.designsystem.component.EntityOptionRow
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
-/** 绑定弹窗候选项（id + 展示名）。 */
+// 绑定弹窗候选项（id + 展示名）。
 data class TavernBindingOption(val id: String, val name: String)
 
 // 绑定选择弹窗私有尺寸：候选列表限高（超出滚动）
 private val BindingDialogListMaxHeight = 360.dp
 
-/**
- * Tavern 绑定选择居中弹窗：
- * 候选行 = 公共 [EntityOptionRow]（首字头像 + 名称 + 行尾单选圆圈，
- * 拍板以圆圈选中标记替代对勾），点行暂选（圆圈随选移动、不提交），右下「确定」
- * 提交绑定、左下「取消」/点外部丢弃暂选。暂选初值 = 当前已绑项；候选为空显示
- * 占位提示且「确定」禁用。只列全局库候选；解绑走绑定页气泡行长按
- * （ConfirmDeleteDialog，见 AssistantTavernBindingScreen），弹窗内不再有「清除绑定」行。
- */
+// 绑定选择弹窗：点行暂选（圆圈随选移动），「确定」提交绑定、「取消」丢弃暂选。
 @Composable
 internal fun TavernBindingDialog(
     title: String,

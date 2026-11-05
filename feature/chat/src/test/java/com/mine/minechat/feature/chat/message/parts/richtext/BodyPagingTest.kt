@@ -5,10 +5,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * [bodyPageEnd] / [bodyVisibleEnd] 6 例（单条正文块级分段）：20 块先到 / 2 万字符先到 /
- * 超预算单块不拆页 / 多页累加无重叠 / 零文本结构块按可见行计 / 页数超总量夹到末尾。
- */
+// [bodyPageEnd] / [bodyVisibleEnd] 单测：单条正文块级分段——块数/字符预算先到为准、超预算单块不拆、多页无重叠、页数超总量夹到末尾。
 class BodyPagingTest {
 
     private fun blocks(html: String): List<org.jsoup.nodes.Node> =

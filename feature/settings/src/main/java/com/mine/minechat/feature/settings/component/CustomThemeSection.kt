@@ -37,17 +37,16 @@ import com.mine.minechat.core.model.ThemeColorMode
 import com.mine.minechat.core.model.newCustomThemeTemplate
 import com.mine.minechat.feature.settings.R
 
-// 自定义主题列表项里的四象限色块圆尺寸（私有，仅本文件使用）
+// 自定义主题列表项四象限色块圆尺寸
 private val CustomSwatchSize = 40.dp
 private val CustomSwatchCheckSize = 16.dp
 private val CustomSwatchSelectedRadius = 10.dp
 private val CustomSwatchNormalRadius = 6.dp
 
-// 自定义主题区块空态外边距（页内区块 in-flow 提示：上方恒有预设网格与区块头，
-// 不适用「整页空态双轴居中」标准，走公共 EmptyStateHint + 外边距）
+// 自定义主题区块空态提示外边距
 private val SectionHintPadding = 32.dp
 
-/** 自定义主题区块头：小标题 + 右侧「新建」按钮。 */
+// 自定义主题区块头：小标题 + 右侧「新建」按钮
 @Composable
 internal fun CustomThemeHeaderRow(onCreateClick: () -> Unit) {
     Row(
@@ -68,7 +67,7 @@ internal fun CustomThemeHeaderRow(onCreateClick: () -> Unit) {
     }
 }
 
-/** 自定义主题列表：空则灰提示，否则每主题一张 CardGroup 行（色块圆 + 名称 + 编辑/删除）。 */
+// 自定义主题列表：空则灰提示，否则每主题一张 CardGroup 行
 @Composable
 internal fun CustomThemeList(
     customThemes: List<CustomTheme>,
@@ -118,7 +117,7 @@ internal fun CustomThemeList(
     }
 }
 
-/** 自定义主题的四象限色块圆（选中放大中心 + 打勾），读取创建时冻结的色板产物。 */
+// 自定义主题的四象限色块圆（选中放大中心 + 打勾），读取创建时冻结的色板
 @Composable
 private fun CustomThemeSwatch(
     theme: CustomTheme,

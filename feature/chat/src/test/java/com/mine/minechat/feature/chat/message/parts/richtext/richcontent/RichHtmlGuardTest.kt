@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** B 类资源帽卫兵（D10：源码体积帽 + DOM 深度帽；不预清洗——只量不洗）。 */
+// RichHtmlGuard 资源帽卫兵单测：源码体积帽 + DOM 深度帽，只量不洗。
 class RichHtmlGuardTest {
 
     @Test

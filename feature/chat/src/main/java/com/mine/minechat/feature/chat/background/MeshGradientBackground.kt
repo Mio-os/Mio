@@ -23,10 +23,7 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import kotlin.math.cos
 import kotlin.math.sin
 
-/**
- * 动态网格渐变背景：基础色 + 3 个沿近圆轨道漂移的径向光斑，明暗由主题背景 luminance 判断。
- * 供 [AssistantBackground] 在助手开启「渐变背景」时使用。
- */
+// 动态网格渐变背景：基础色 + 3 个沿近圆轨道漂移的径向光斑，明暗由主题背景 luminance 判断；供 AssistantBackground 使用
 @Composable
 fun MeshGradientBackground(modifier: Modifier = Modifier) {
     val transition = rememberInfiniteTransition(label = "mesh_gradient")

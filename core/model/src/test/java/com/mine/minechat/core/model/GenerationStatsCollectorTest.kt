@@ -3,10 +3,7 @@ package com.mine.minechat.core.model
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-/**
- * [GenerationStatsCollector] 契约单测：
- * 轮计数含重试、TTFT 同轮幂等/失败轮不进分母、模型/工具耗时累计、token 三项求和、快照只读。
- */
+// GenerationStatsCollector 契约单测：轮计数含重试、TTFT 同轮幂等/失败轮不进分母、耗时累计、token 求和、快照只读
 class GenerationStatsCollectorTest {
 
     @Test

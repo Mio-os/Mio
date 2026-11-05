@@ -5,19 +5,7 @@ import com.mine.minechat.core.domain.prompt.macro.engine.MacroDefinitionOptions
 import com.mine.minechat.core.domain.prompt.macro.engine.MacroEnvSettings
 import com.mine.minechat.core.domain.prompt.macro.engine.MacroRegistry
 
-/**
- * Instruct / 系统提示词宏 —— ST `definitions/instruct-macros.js` 移植（方案 §3/D10=B）。
- *
- * registerSimple 壳逐字节对照 ST：主名 = names[0]，其余为别名（visible 默认；
- * `aliases.length > 0 ? aliases : undefined` → takeIf isNotEmpty）；handler =
- * `isEnabled() ? (getValue() ?? '') : ''`。MacroEnvInstruct 15 字段缺省 ''（D10=B：
- * 移植壳 + 预留字段）覆盖 ST 各 `|| ''` 兜底；first/last output/input 的 `||` 降级 →
- * ifEmpty 主序列（JS falsy '' ≡ isNotEmpty 判定）。
- * 门控：15 个 instruct 宏 = instructEnabled；defaultSystemPrompt/systemPrompt =
- * syspromptEnabled；exampleSeparator/chatStart 恒启用（ST isEnabled: () => true）。
- * 注册顺序照 ST：15 instruct → defaultSystemPrompt → systemPrompt（自定义）→
- * exampleSeparator → chatStart。
- */
+// Instruct / 系统提示词宏：ST instruct-macros.js 移植，注册顺序与门控照 ST 原样
 internal fun registerInstructMacros(registry: MacroRegistry) {
 
     val instEnabled: (MacroEnvSettings) -> Boolean = { it.instructEnabled }
@@ -47,7 +35,7 @@ internal fun registerInstructMacros(registry: MacroRegistry) {
     registerSimple(registry, listOf("defaultSystemPrompt", "instructSystem", "instructSystemPrompt"),
         { it.syspromptContent }, sysEnabled)
 
-    // {{systemPrompt}} —— 自定义：prefer_character_prompt 且卡主提示非空（JS truthy）→ charPrompt
+    // {{systemPrompt}} —— 自定义系统提示，优先角色卡主提示
     registry.registerMacro("systemPrompt", MacroDefinitionOptions(
         handler = { ctx ->
             val s = ctx.env.settings
@@ -60,12 +48,12 @@ internal fun registerInstructMacros(registry: MacroRegistry) {
         },
     ))
 
-    // 恒启用对（ST context.example_separator / context.chat_start）
+    // 恒启用对：exampleSeparator / chatStart
     registerSimple(registry, listOf("exampleSeparator", "chatSeparator"), { it.exampleSeparator }, { true })
     registerSimple(registry, listOf("chatStart"), { it.chatStart }, { true })
 }
 
-/** ST registerSimple 壳（见文件头）：names[0] 主名 + 其余别名 + isEnabled 门控取值。 */
+// ST registerSimple 壳：names[0] 主名 + 其余别名，isEnabled 门控取值
 private fun registerSimple(
     registry: MacroRegistry,
     names: List<String>,

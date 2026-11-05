@@ -29,18 +29,8 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 
-/**
- * 沉淀整理器（两路）：单域 Mutex 内的 mini agent 回环——
- * 纪律 prompt + 工具（自动摘 delete）→ ChatStreamRepository.stream →
- * 收 ToolCalls → 本地 invoke → role=tool 回填 → 再请求；≤32 步；成功才写进度行。
- *
- * 会话路：一个 agent 双桶落笔——本会话桶（scope="session"，随本会话存亡）+ 当前角色桶（缺省，
- * 跨对话持久）；模型按「长期 vs 本局」自己分流，两栏（画像 / 综合）由路径约定。
- * 全局路：**map-reduce**（T4）——每会话提取候选（单发并行）→ 融合回环去重合并写 GLOBAL（≤8 会话/批）。
- * 模型 = 会话当前模型（须 TOOL 能力 + OpenAI 兼容 wire，否则跳过 + 可读原因）。
- * 沉淀消息 ephemeral 不落库；memory.db 只落进度行与产物。
- * 失败不自动重试——scheduler 的 failed 标记决定下次触发（新内容或手动）。
- */
+// 沉淀整理器（两路）：会话路 = mini agent 回环双桶落笔（会话桶 + 角色桶）；
+// 全局路 = map-reduce（每会话提取候选 → 融合回环去重合并写 GLOBAL）。失败不自动重试，由 scheduler failed 标记决定。
 internal class MemoryConsolidator(
     private val memoryRepo: MemoryRepository,
     private val progressDao: MemoryProgressDao,
@@ -52,20 +42,20 @@ internal class MemoryConsolidator(
     private val streamRepo: ChatStreamRepository,
 ) {
     companion object {
-        /** 整理步数上限。 */
+        // 整理步数上限。
         const val MAX_STEPS = 32
 
-        /** 全局路 map 并行度（T4 单裁）：提取是单发小请求，3 路即可；reduce 单走。 */
+        // 全局路 map 并行度：提取是单发小请求，3 路即可；reduce 单走。
         const val EXTRACT_CONCURRENCY = 3
     }
 
     private val scopeLocks = mutableMapOf<String, Mutex>()
     private val agentLoop = MemoryConsolidationLoop(streamRepo, progressDao)
 
-    /** 全局路 map 的提取器（单发，无工具——只产候选清单，落库一律在 reduce）。 */
+    // 全局路 map 的提取器（单发，无工具——只产候选清单，落库一律在 reduce）。
     private val runner = TaskAgentRunner(streamRepo)
 
-    /** 会话路整理：本会话 ≤12 轮 → 会话桶 + 角色桶双落笔；进度键 = SESSION:sessionId。[onProgress] = D13 进度行转发。 */
+    // 会话路整理：本会话 ≤12 轮 → 会话桶 + 角色桶双落笔；进度键 = SESSION:sessionId。
     suspend fun consolidateConversation(
         sessionId: String,
         onProgress: ((String) -> Unit)? = null,
@@ -116,13 +106,8 @@ internal class MemoryConsolidator(
         )
     }
 
-    /**
-     * 全局路整理（勾组助手全部会话，≤8 会话/批）：**map-reduce**（T4）——
-     * map = 每会话一次「候选提取」单发 Spec（无工具、只产清单不落桶，并行 ≤[EXTRACT_CONCURRENCY]）；
-     * reduce = 一个带 memory 工具的融合回环，把候选去重合并写进 GLOBAL。
-     * 失败语义：单会话提取失败不拖批（该批不进进度、下次重试）；有待整理内容却**全部**提取失败 → 整体失败。
-     * [fullReview] = 手动「立即整理」全库检查（候选为空也跑一遍清理）。
-     */
+    // 全局路整理（≤8 会话/批）：map = 并行候选提取（单点失败不拖批）；reduce = 融合回环去重合并写 GLOBAL。
+    // fullReview = 手动「立即整理」全库检查（候选为空也跑一遍清理）。
     suspend fun consolidateGlobal(
         fullReview: Boolean,
         onProgress: ((String) -> Unit)? = null,
@@ -174,7 +159,7 @@ internal class MemoryConsolidator(
         )
     }
 
-    /** 全局路喂料（map 前段）：每会话差集 + 转录 + 待整理消息 id + 模型 + GLOBAL 清单。 */
+    // 全局路喂料（map 前段）：每会话差集 + 转录 + 待整理消息 id + 模型 + GLOBAL 清单。
     private suspend fun prepareGlobal(sessions: List<ChatSession>): GlobalPrepared {
         val consolidated = progressDao.getConsolidatedMessageIds("GLOBAL", "").toSet()
         val now = System.currentTimeMillis()
@@ -214,7 +199,7 @@ internal class MemoryConsolidator(
         val firstError: String?,
     )
 
-    /** map 阶段：并行提取；单批失败只丢该批（不进进度 → 下次重试），全失败由调用方判整体失败。 */
+    // map 阶段：并行提取；单批失败只丢该批（不进进度 → 下次重试），全失败由调用方判整体失败。
     private suspend fun runMap(
         batches: List<SessionBatch>,
         modelContext: MemoryModelContext,
@@ -243,7 +228,7 @@ internal class MemoryConsolidator(
         return ExtractionResult(candidates, progressIds, succeeded, firstError)
     }
 
-    /** 单会话候选提取（单发、无工具；失败抛可读原因）。 */
+    // 单会话候选提取（单发、无工具；失败抛可读原因）。
     private suspend fun extractCandidates(batch: SessionBatch, modelContext: MemoryModelContext): String {
         val outcome = runner.run(
             TaskAgentSpec(

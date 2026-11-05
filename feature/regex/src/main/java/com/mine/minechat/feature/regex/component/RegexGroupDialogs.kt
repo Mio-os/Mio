@@ -15,11 +15,7 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.RegexGroup
 import com.mine.minechat.feature.regex.R
 
-/**
- * 三点操作弹层：重命名 / 导出 / 删除。
- * 导出 = 整组一文件 `{regex_scripts:[...]}`（与多选导入同键面，往返无损；
- * D2 决议：单脚本不设导出口）。
- */
+// 三点操作弹层：重命名 / 导出 / 删除
 @Composable
 internal fun RegexGroupActionSheet(
     group: RegexGroup,
@@ -52,7 +48,7 @@ internal fun RegexGroupActionSheet(
     )
 }
 
-/** 重命名弹窗：预填当前组名，确认回传新名（留空由 VM 回落默认名）。 */
+// 重命名弹窗：预填当前组名，确认回传新名
 @Composable
 internal fun RegexGroupRenameDialog(
     group: RegexGroup,

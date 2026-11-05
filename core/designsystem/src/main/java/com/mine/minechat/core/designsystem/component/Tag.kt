@@ -22,11 +22,10 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.extendColors
 
-/** 徽章语义类型：决定 [Tag] 的底色 / 文字色。 */
+// 徽章语义类型：决定 Tag 的底色 / 文字色
 enum class TagType { DEFAULT, SUCCESS, ERROR, WARNING, INFO }
 
-/** 标签大小档：SMALL = 固定小标签（32×12 / 8sp）；LARGE = 固定类型标签（40×15 / 10sp）；
- *  META = 模型行放宽档（宽自适应 × 高内容撑 / 11sp / 胶囊，[ModelMetaTags] 专用）。 */
+// 标签大小档：SMALL = 固定小标签；LARGE = 固定类型标签；META = 模型行放宽档（ModelMetaTags 专用）
 enum class TagSize { SMALL, LARGE, META }
 
 // 标签字号（私有集中，随 [TagSize] 选档；lineHeight 对齐对应档位的高度）
@@ -38,12 +37,8 @@ private val tagLargeLineHeight = 15.sp
 private val tagMetaFontSize = 11.sp
 private val tagMetaLineHeight = 16.sp
 
-/**
- * 语义色徽章：圆角胶囊 + 一行小字，标注模型类型 / 能力 / 状态等。
- * 三档尺寸 [TagSize]：SMALL（[Dimens.tagWidth]×[Dimens.tagHeight] + 8sp，模态/能力）/
- * LARGE（[Dimens.tagLargeWidth]×[Dimens.tagLargeHeight] + 10sp，类型）/
- * META（宽自适应 × 高内容撑 = 行高 16sp + 竖内衬 1×2 + 11sp，模型行标签）。五档语义色走 [MaterialTheme.extendColors]。
- */
+// 语义色徽章：圆角胶囊 + 一行小字，标注模型类型 / 能力 / 状态等；
+// 三档尺寸（SMALL / LARGE / META），五档语义色走 extendColors
 @Composable
 fun Tag(
     modifier: Modifier = Modifier,

@@ -29,17 +29,8 @@ private val chipSpinnerSize = 16.dp
 private val chipCorner = 24.dp
 private val chipElevation = 3.dp
 
-/**
- * 「正在加载更早的消息」浮条：叠在列表顶部、顶栏之下的一枚胶囊，
- * 只在 [ChatUiState]`.loadingOlder`（读回全链、拼接更早一页期间）出现。
- *
- * ⚠ **为什么是 overlay 而不是列表项**：往 `LazyColumn` 加 item（哪怕只加一个加载行）会**整体平移 item 下标**，
- * 而位置记忆（[SavedScroll] 是 index+offset 位置式）与顶部预取阈值都吃下标 ⇒ 一次拼接就把用户记下的位置
- * 与阈值判据全挪位。浮条不进列表 ⇒ 下标语义零变化（[MessageList] 的 `scroll-bottom` 锚点同理，故也不动它）。
- *
- * 显隐用 [AnimatedVisibility] 淡入淡出：拼接本身很快（一次整树读），硬切会闪一下。
- * 转圈复用 material3 [ContainedLoadingIndicator]（同 [GeneratingIndicator] 的用法：去掉背景圆只留弧）。
- */
+// 「正在加载更早的消息」浮条：叠在列表顶部的胶囊，loadingOlder 期间出现。
+// 用 overlay 而非列表项，避免往 LazyColumn 加 item 平移下标、破坏位置记忆与预取阈值。
 @Composable
 internal fun LoadOlderChip(visible: Boolean, modifier: Modifier = Modifier) {
     AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut(), modifier = modifier) {

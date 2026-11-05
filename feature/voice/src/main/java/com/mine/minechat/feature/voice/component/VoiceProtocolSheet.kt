@@ -17,14 +17,7 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.VoiceProtocol
 import com.mine.minechat.feature.voice.R
 
-/**
- * 新建第一步：**底部协议选择弹层**（用户令 2026-10-31——点加号先出弹层选协议，选完再输名称）。
- *
- * 形态对齐公共实体弹层（`EntityActionSheet` 的头/分割线节奏）：标题 + 分割线 + 单选行
- * （公共 [EntityOptionRow]：首字头像 + 名称 + 单选圆圈），点行即选、选完由调用方关层进名称弹窗。
- *
- * 只有该方向协议多于一个时才出现（TTS/ASR 各两项 = OpenAI 兼容 / 小米 MiMo）。
- */
+// 新建第一步：底部协议选择弹层，点行即选，选完由调用方关层进名称弹窗。
 @Composable
 internal fun VoiceProtocolSheet(
     protocols: List<VoiceProtocol>,

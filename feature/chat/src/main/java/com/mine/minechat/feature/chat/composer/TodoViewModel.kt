@@ -14,10 +14,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 
-/**
- * 任务清单进度卡 VM（T2）：跟当前会话走（selectedSessionId.flatMapLatest → TodoListStore.list），
- * 清单本体 = 会话级内存态（零持久化，进程死即失）。
- */
+// 任务清单进度卡 VM：跟当前会话走（selectedSessionId → TodoListStore.list），清单 = 会话级内存态零持久化。
 @OptIn(ExperimentalCoroutinesApi::class)
 class TodoViewModel(
     private val selection: ChatSelection,
@@ -26,7 +23,7 @@ class TodoViewModel(
 
     val items: StateFlow<List<TodoItem>> = selection.selectedSessionId
         .flatMapLatest { sid ->
-            // P1-1：先 IO 预加载再取流——list() 的懒加载命中 loaded，不再在切会话那一帧主线程读文件。
+            // 先 IO 预加载再取流，避免切会话那一帧主线程读文件。
             if (sid.isNullOrBlank()) {
                 flowOf(emptyList())
             } else {

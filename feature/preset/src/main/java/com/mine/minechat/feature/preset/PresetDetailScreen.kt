@@ -14,13 +14,7 @@ import com.mine.minechat.feature.preset.component.PresetDetailContent
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * 预设详情页：「条目 / 模板 / 参数 / 配置」四页签
- * （配置页签为产品裁剪版：仅预设正则脚本入口 + 压缩系统消息）。骨架已拆
- * [PresetDetailContent]（守 200 行软上限），本文件只持注入 / 冲刷时机 / 页签选中态。
- * 全部改动驻内存草稿，无保存按钮——任何离开路径（系统返回 / 顶栏返回 /
- * 进条目编辑 / 进预设正则页）前统一冲刷落库（saveIfDirty，dirty 判断在 VM 内）。
- */
+// 预设详情页：四页签；改动驻内存，任何离开路径前统一冲刷落库
 @Composable
 fun PresetDetailScreen(
     presetId: String,
@@ -42,9 +36,7 @@ fun PresetDetailScreen(
             onBack()
         }
     }
-    // 栈顶门：本页有 push 子页入口（进条目编辑 / 预设正则页），
-    // 转场期间手势被无条件 enabled 的 BackHandler 吞掉会误触发 saveAndBack（pop 刚
-    // push 的子页）——以 [LocalNavForeground] 加门，非栈顶时禁用
+    // 栈顶门：非栈顶时禁用 BackHandler，防转场期间手势误触发 saveAndBack
     BackHandler(enabled = LocalNavForeground.current) { saveAndBack() }
 
     PresetDetailContent(

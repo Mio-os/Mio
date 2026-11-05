@@ -5,11 +5,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * flattenTimeline 单测（ChatGPT 式分叉树语义）：
- * 孩子挂「当前选中版本行」的 id（不是组代表），左右切换版本 = 切换整棵下游子树；
- * is_selected 即落库分支指针；同一版本多孩子（罕见 fork）取最早一支；visited 防环。
- */
+// flattenTimeline 单测（ChatGPT 式分叉树语义）：孩子挂当前选中版本行，切版本 = 切整棵下游子树
 class TimelineFlattenTest {
 
     private fun msg(

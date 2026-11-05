@@ -30,16 +30,8 @@ internal const val pillHapticMs = 30L
 // 录音波形色：与白线把手同族——纯白描边 + 低透明填充，在毛玻璃面上与把手一体
 internal val pillWaveformColor = Color.White
 
-/**
- * 装饰胶囊热区 + 面视觉（2026-11-04 为守 300 硬门自 ComposerBottomRow 拆出独立件）：
- * 透明点击层（200ms 双击窗口）+ 面视觉自绘（白线把手/四色描边动画）；
- * 挖格线环仍在外层气泡 drawWithContent（见 [drawDecorPillHole]），此处不画背景。
- * 锚点报告挂在 size 之后：bounds = 整胶囊，中心即缩放焦点（缩放为 graphicsLayer 纯变换
- * 不触发重布局 → 锚点天然冻结在手势必现时刻，键盘收展等真实布局变化才重报）。
- *
- * 语音反馈（2026-11-04 用户令：长按录音要有可感知）：起手震动一拍 +
- * Recording 期胶囊内画绕中线对称的响度曲线（[ComposerPillWaveform]）。
- */
+// 装饰胶囊热区 + 面视觉：透明点击层（200ms 双击窗口）+ 白线把手/四色描边自绘，并向 app 壳上报缩放锚点。
+// 语音反馈：起手震动一拍，Recording 期胶囊内画响度波形。
 @Composable
 internal fun ComposerDecorPill(
     onAttachTap: () -> Unit,
@@ -49,7 +41,7 @@ internal fun ComposerDecorPill(
     messageAnimation: Boolean,
     generating: Boolean,
     awaitingFirstToken: Boolean,
-    /** 语音输入状态/响度（null = 只读页不启用语音；Recording 期胶囊画波形）。 */
+    // 语音输入状态/响度（null = 只读页不启用语音；Recording 期胶囊画波形）。
     voiceState: StateFlow<VoiceInputState>?,
     pillAmplitude: StateFlow<Float>?,
     modifier: Modifier = Modifier,

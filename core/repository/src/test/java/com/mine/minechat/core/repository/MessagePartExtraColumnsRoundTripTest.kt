@@ -5,14 +5,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
-/**
- * `message_part.tool_call_id` / `message_part.signature` 两列往返保真。
- *
- * 这两列不是装饰：跨任务原样回传时，
- *  - `tool_call_id` 是 `tool_use ↔ tool_result` 的**唯一配对键**（三家协议都靠它认对，缺了即配对失败）；
- *  - `signature` 是 Claude 历史 thinking 块的**回传凭证**（缺了官方硬校验直接 400）。
- * 任何一侧漏写都会让「历史原样回传」在真机上静默失效（编译期无感），故用往返锁死。
- */
+// message_part.tool_call_id / signature 两列往返保真：
+// tool_call_id 是工具配对键、signature 是 Claude thinking 回传凭证，漏写即跨任务回传静默失效
 class MessagePartExtraColumnsRoundTripTest {
 
     @Test

@@ -40,14 +40,8 @@ private val HueBarHeight = 24.dp
 private val PickerIndicatorRadius = 10.dp
 private val HueIndicatorRadius = 8.dp
 
-/**
- * 种子色取色面板：2D 饱和度×亮度取色区 + 色相滑条 + HSL 手输。
- * [key] 变化（切换种子圈）时整组 HSL 状态按新颜色重建；面板自身是颜色的唯一产出方
- * （新模型下种子色恒为显式值，不存在外部派生回填），拖拽/手输即回调 [onColorChange]。
- *
- * ④ A批拆包：本函数只持共享 HSL 状态与统一写口 [updateColor]，
- * 三块 UI 各自内聚为私有子件（取色区/色相条/手输框），拖拽手势与绘制逻辑随块走。
- */
+// 种子色取色面板：2D 饱和度×亮度取色区 + 色相滑条 + HSL 手输；key 变化时整组 HSL 状态重建
+// 本函数只持共享 HSL 状态与统一写口 updateColor，三块 UI 各为私有子件
 @Composable
 internal fun ThemeColorPickerPanel(
     key: Int,
@@ -72,7 +66,7 @@ internal fun ThemeColorPickerPanel(
     }
     var hslCodeError by remember(key) { mutableStateOf(false) }
 
-    // 唯一写口：任何来源（2D 拖拽/色相拖拽/手输）都走这里，状态与回调一次写齐
+    // 唯一写口：任何来源都走这里，状态与回调一次写齐
     fun updateColor(newHue: Float, newSaturation: Float, newLightness: Float) {
         hue = newHue
         saturation = newSaturation
@@ -111,7 +105,7 @@ internal fun ThemeColorPickerPanel(
     }
 }
 
-/** 2D 饱和度×亮度取色区：横轴饱和度、纵轴亮度（上=亮），拖拽即回调 [onPick]。 */
+// 2D 饱和度×亮度取色区：横轴饱和度、纵轴亮度（上=亮），拖拽即回调
 @Composable
 private fun SaturationLightnessPicker(
     key: Int,
@@ -129,8 +123,7 @@ private fun SaturationLightnessPicker(
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                // 手势层必须随 key 重启：Unit 键会让协程永远攥着首次组合时的旧状态实例，
-                // 切圈后拖拽写入脱离 UI 的旧状态 → 指示器不跟手、色相/饱和亮度取到上一只圈的残留值
+                // 手势层必须随 key 重启：Unit 键会攥着首次组合的旧状态实例，切圈后指示器不跟手
                 .pointerInput(key) {
                     detectDragGestures(
                         onDragStart = { offset ->
@@ -171,7 +164,7 @@ private fun SaturationLightnessPicker(
     }
 }
 
-/** 色相滑条：横轴 0..360 全色相渐变，拖拽即回调 [onHueChange]。 */
+// 色相滑条：横轴 0..360 全色相渐变，拖拽即回调
 @Composable
 private fun HueSliderBar(
     key: Int,
@@ -183,7 +176,7 @@ private fun HueSliderBar(
             .fillMaxWidth()
             .height(HueBarHeight)
             .clip(RoundedCornerShape(8.dp))
-            // 同 2D 取色区：手势层随 key 重启，避免切圈后攥着旧状态实例读写
+            // 手势层随 key 重启，避免切圈后攥着旧状态实例读写
             .pointerInput(key) {
                 detectDragGestures(
                     onDragStart = { offset ->
@@ -209,7 +202,7 @@ private fun HueSliderBar(
     }
 }
 
-/** HSL 手输框：解析成败由上层回调决定，[isError] 驱动红框与错误提示。 */
+// HSL 手输框：isError 驱动红框与错误提示
 @Composable
 private fun HslCodeField(
     value: String,

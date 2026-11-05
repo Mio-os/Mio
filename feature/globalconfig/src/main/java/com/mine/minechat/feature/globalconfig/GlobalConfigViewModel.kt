@@ -19,20 +19,10 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/** 全局种子的订阅超时（离屏后保留 5s，来回切页不重订阅、不闪空值）。 */
+// 全局种子的订阅超时（离屏后保留 5s，来回切页不重订阅）。
 private const val StopTimeoutMillis = 5_000L
 
-/**
- * 全局配置页 VM：唯一写口 = [ConfigRepository.updateGlobal]（读-改-写一条路，仓库侧同值早退 ⇒
- * 重拨同一档位零落库）。本页**不碰助手/会话**——种子只在新建助手时被物化一次。
- *
- * 每个 setter 只动自己那一键（`copy`），不整包重建：任何 setter 都读当前库里那一份再改，
- * 因此页面停留在旧快照时也不会把别的键写回旧值。
- *
- * 世界书 / 正则 / 知识库 / 工作环境 / 生图模型五处是**单绑定**（全 App 1:1 口径）：
- * 绑定 = `listOf(id)` / id，长按解绑 = 空列表 / 空串；`worldBookEnabled` / `regexEnabled` 本页不碰
- * （那两列的 UI 不存在——绑定的语义是「绑了就是开」，见 BindingBubble KDoc）。
- */
+// 全局配置页 VM：唯一写口 = ConfigRepository.updateGlobal 读-改-写；每个 setter 只动自己那一键，不碰助手/会话。
 class GlobalConfigViewModel(
     private val configRepository: ConfigRepository,
     presetRepository: PresetRepository,
@@ -76,11 +66,7 @@ class GlobalConfigViewModel(
     fun onTopPSelect(value: Float?) = write { it.copy(topP = value) }
 
     // ---- 上下文压缩 ----
-
-    /**
-     * 压缩方式枚举（true = 自动）：**存储派生，不新增键**——切手动 = 触发档归 [COMPRESS_TRIGGER_PERCENT_OFF]，
-     * 切自动 = 原本关着则落默认档 [DEFAULT_COMPRESS_TRIGGER_PERCENT]，已开着保持原档不动。
-     */
+    // 压缩方式枚举（true = 自动）：存储派生不新增键，切手动 = 触发档归 OFF，切自动 = 关着落默认档。
     fun onCompressModeSelect(auto: Boolean) = write {
         if (auto) {
             it.copy(
@@ -101,7 +87,7 @@ class GlobalConfigViewModel(
 
     fun onCompressModelSelect(modelId: String) = write { it.copy(compressModelId = modelId) }
 
-    /** 全局默认聊天模型：只进 GLOBAL 种子，新建助手物化进 assistant.modelId。 */
+    // 全局默认聊天模型：只进 GLOBAL 种子，新建助手物化进 assistant.modelId。
     fun onChatModelSelect(modelId: String) = write { it.copy(chatModelId = modelId) }
 
     fun onPresetSelect(presetId: String) = write { it.copy(presetId = presetId) }

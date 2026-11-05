@@ -3,19 +3,12 @@ package com.mine.minechat.feature.chat
 import com.mine.minechat.core.model.ChatSession
 import java.time.LocalDate
 
-/** 侧边栏会话列表项：置顶分区头 / 日期分区头 / 会话行。 */
+// 会话列表项模型：置顶分区头 / 日期分区头 / 会话行。
 sealed interface SessionListItem {
-    /**
-     * LazyColumn 的 item key（**唯一性是硬要求**：重复 key 直接崩溃）。
-     * 收口到模型而非散在渲染处 ⇒ 唯一性成为可核证的属性：会话行 = `session.id`（实测形如 `s{millis}_{seq}`），
-     * 分区头 = `hdr-…` 前缀，两类**不可能碰撞**（会话 id 恒为 `s` 前缀 + 数字）。
-     */
+    // LazyColumn 的 item key（唯一性硬要求）：会话行 = session.id，分区头 = "hdr-" 前缀，两类不会碰撞
     val key: String
 
-    /**
-     * LazyColumn 的 contentType：按「渲染形态」分档，让分区头与会话行**不共用槽位池**。
-     * （与消息列表不同：那边全是同一个 MessageBubble，分档反而缩小复用池；这边头与行确属两种形态。）
-     */
+    // LazyColumn 的 contentType：分区头与会话行分档，不共用槽位池
     val contentTypeTag: Any
 
     data class DateHeader(val date: LocalDate) : SessionListItem {

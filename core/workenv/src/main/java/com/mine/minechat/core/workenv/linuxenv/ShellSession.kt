@@ -4,7 +4,7 @@ import java.util.UUID
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
-/** 会话单命令结果（polluted = 超时未达哨兵/进程死亡/IO 异常，会话不可信，处置归 Manager）。 */
+// 会话单命令结果（polluted = 超时未达哨兵/进程死亡/IO 异常，会话不可信，处置归 Manager）
 internal data class SessionOutcome(
     val exit: Int,
     val output: String,
@@ -13,20 +13,16 @@ internal data class SessionOutcome(
     val polluted: Boolean,
 )
 
-/** 会话抽象（Manager 只吃接口，JVM 单测注入 Fake；真实现 = [ShellSession]）。 */
+// 会话抽象（Manager 只吃接口，JVM 单测注入 Fake；真实现 = ShellSession）
 internal interface CommandSession {
     val alive: Boolean
     fun execute(command: String, timeoutMs: Long): SessionOutcome
     fun kill()
 }
 
-/**
- * 常驻 proot sh 会话（M2-D3 / §3.4）：裸 `/bin/sh` stdin/stdout 管道、stderr 合流；
- * 每命令写 `cmd` + `printf '\n__MC_<nonce>__%d\n' $?`（nonce = 每命令随机 hex，防命令输出撞帧；
- * 前置换行 = 命令输出不带尾换行时哨兵仍独立成行）→ 读线程逐行入队 → 执行线程带 deadline 扫到
- * marker 解析 exit。**污染判定**：超时 marker 未达 / 进程死亡 / stdin 写不进 → polluted=true，
- * 杀会话转单发由 [ShellSessionManager] 处置；输出同款 128KB 限额（超限只计数不存，继续扫行找 marker）。
- */
+// 常驻 proot sh 会话：裸 /bin/sh 管道、stderr 合流；每命令写 cmd + 带随机 nonce 的哨兵帧，
+// 读线程逐行入队，执行线程扫到 marker 解析 exit。污染（超时/进程死亡/写不进）转单发归 Manager 处置；
+// 输出同款 128KB 限额。
 internal class ShellSession(argv: List<String>, env: Map<String, String>) : CommandSession {
 
     private val process = ProcessBuilder(argv)
@@ -34,12 +30,10 @@ internal class ShellSession(argv: List<String>, env: Map<String, String>) : Comm
         .apply { environment().putAll(env) }
         .start()
     private val stdin = process.outputStream.bufferedWriter(Charsets.UTF_8)
-    // 元素类型必须是**非空**：java.util.concurrent 队列契约禁 null（offer 见 null 即 NPE）——
-    // 真机闪退实证（R8 栈 nc.run → 本类 reader finally 的 lines.add(null) EOF 哨兵炸读行
-    // 守护线程 → 未捕获异常杀进程）。改 Any + 独立哨兵对象：真实行原样入队零包装分配，EOF = Eof 单例。
+    // 元素类型必须非空：并发队列契约禁 null；EOF 用独立哨兵对象，真实行原样入队零包装分配
     private val lines = LinkedBlockingQueue<Any>()
 
-    /** EOF 哨兵：独立对象身份判等，永不与真实输出行（String）碰撞。 */
+    // EOF 哨兵：独立对象身份判等，永不与真实输出行（String）碰撞
     private object Eof
 
     @Volatile
@@ -126,13 +120,10 @@ internal class ShellSession(argv: List<String>, env: Map<String, String>) : Comm
 
         private const val POLL_SLICE_MS = 200L
 
-        /** 每命令新 nonce（16 位随机 hex）：命令输出即使刻意 echo marker 文本也撞不上。 */
+        // 每命令新 nonce（16 位随机 hex）：命令输出即使刻意 echo marker 文本也撞不上
         fun newNonce(): String = UUID.randomUUID().toString().replace("-", "").take(16)
 
-        /**
-         * 哨兵帧解析（纯函数，单测钉死四态）：**整行** == prefix + 非负十进制 → exit；
-         * 行中夹带 marker 文本 / nonce 不符 / 数字缺失或带负号 = null（当普通输出收进结果，不误触发）。
-         */
+        // 哨兵帧解析（纯函数）：整行 == prefix + 非负十进制 → exit；夹带/nonce 不符/畸形 = null（当普通输出收）
         fun parseMarker(line: String, markerPrefix: String): Int? {
             if (!line.startsWith(markerPrefix)) return null
             return line.substring(markerPrefix.length).toIntOrNull()?.takeIf { it >= 0 }

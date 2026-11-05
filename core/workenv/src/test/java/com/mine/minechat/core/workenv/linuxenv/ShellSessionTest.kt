@@ -6,9 +6,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 哨兵帧解析四态 + nonce 形态（纯函数钉死）+ EOF 哨兵回归（真进程；会话交互余项归 T19 真机）。
- */
+// ShellSession 测试：哨兵帧解析四态、nonce 形态、EOF 哨兵回归（真进程，仅 Windows）。
 class ShellSessionTest {
 
     private val prefix = "__MC_abc123__"
@@ -46,12 +44,7 @@ class ShellSessionTest {
         assertTrue(a.all { it in '0'..'9' || it in 'a'..'f' })
     }
 
-    /**
-     * EOF 哨兵回归（真机闪退：旧代码 finally 里 `lines.add(null)` 撞
-     * LinkedBlockingQueue 的 null 禁令 → NPE 炸读行守护线程 → 未捕获异常杀进程）。
-     * 手法：起一个**立即退出**的真进程（EOF 必达）+ 全局未捕获钩子——旧代码此测必失败。
-     * 仅 Windows 跑（cmd 即进程；非 Windows 环境性跳过，同模块 symlink 例先例）。
-     */
+    // EOF 哨兵回归：起一个立即退出的真进程（EOF 必达）+ 全局未捕获钩子，确保不炸读行线程
     @Test
     fun `EOF 哨兵不炸读行线程`() {
         assumeTrue(System.getProperty("os.name").lowercase().startsWith("windows"))

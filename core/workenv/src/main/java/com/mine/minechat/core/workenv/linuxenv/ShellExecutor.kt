@@ -7,36 +7,29 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** 门面执行结果（§3.4）：timedOut = 超时也是结果不是异常——部分输出对模型自纠有价值，「❌ 命令超时」文案归工具层拼。 */
+// 门面执行结果：timedOut = 超时也是结果不是异常（部分输出对模型自纠有价值）
 data class ShellResult(
     val exit: Int,
     val output: String,
     val truncated: Boolean,
     val timedOut: Boolean,
     val elapsedMs: Long,
-    /** 形态尾注 `session`|`oneshot`（工具结果行消费，§3.6）。 */
+    // 形态尾注 session|oneshot（工具结果行消费）
     val mode: String,
 )
 
-/** shell 基建失败（工作区不在/绑定容器未装或损坏/proot 缺席）；消息 = 可读中文**不带 ❌ 前缀**（前缀归工具层，M1 WorkEnvFileException 同口径）。 */
+// shell 基建失败（工作区不在/容器未装或损坏/proot 缺席）；消息 = 可读中文，不带 ❌ 前缀（前缀归工具层）
 class WorkEnvShellException(message: String) : RuntimeException(message)
 
-/**
- * 执行链门面（M2方案 §3.4 → M4 容器归工作区）：`execute(envId, command, cwd, timeoutSeconds)`。
- * **容器消费（M4 1:1）**：本区 rootfs = `envs/<envId>/rootfs/`（[WorkEnvStore.envDirFor] 现取）→
- * Doctor 判 Installed → `-r` 指该树；未装/损坏 = 前置可读异常。**会话键 = `envId`**（一区一容器，
- * 无 imageId 维度）。
- * 前置检查 → 幂等准备（[HostBinFarm] 三链接 + [RootfsPatcher] 五修，每次 exec 前跑）→
- * [ShellSessionManager] 会话优先、坏则降级单发 → [ShellResult]。
- * **shell 只走 proot 容器**（模块铁律：无 proot 时与 app 同 UID 堵不住）⇒
- * 前置不过一律抛 [WorkEnvShellException] 可读消息，绝无裸跑宿主的旁路。
- */
+// 执行链门面：容器 = 本区 envs/<envId>/rootfs/（Doctor 判 Installed；会话键 = envId）。
+// 前置检查 → 幂等准备（三链接 + 五修）→ 会话优先、坏则降级单发。shell 只走 proot 容器，
+// 前置不过一律抛可读异常，绝无裸跑宿主的旁路。
 class ShellExecutor(
     private val baseDir: File,
     private val locator: BinaryLocator,
     private val store: WorkEnvStore,
     private val abiProvider: () -> String,
-    /** M7：`/workspace` 恒工作区 files/；外部根挂 `/ext`（未开启 = null）。 */
+    // /workspace 恒工作区 files/；外部根挂 /ext（未开启 = null）
     private val workspaceRoot: (String) -> File? = { store.filesDirFor(it) },
     private val externalRoot: (String) -> File? = { null },
 ) {
@@ -45,7 +38,7 @@ class ShellExecutor(
     private val farm = HostBinFarm(farmDir, locator)
     private val manager = ShellSessionManager()
 
-    /** 执行一条容器内命令；cwd = 容器内绝对路径或相对 /workspace（空缺省 /workspace）。 */
+    // 执行一条容器内命令；cwd = 容器内绝对路径或相对 /workspace（空缺省 /workspace）
     suspend fun execute(
         envId: String,
         command: String,
@@ -62,11 +55,8 @@ class ShellExecutor(
         )
     }
 
-    /**
-     * 独立通道执行（T1 后台作业，v1.1 两条硬约束）：**不占 per-env 会话锁、不建常驻会话**——
-     * 直接单发（oneshot）跑：busy 的长命令不会锁死前台 `workenv_shell`；无会话 ⇒ 天然不被闲置 TTL 收割。
-     * 与 [execute] 共用同一前置检查与 argv/env（proot 容器、128KB 输出帽、超时同语义）。
-     */
+    // 独立通道执行（后台作业）：不占会话锁、不建常驻会话，直接单发跑；
+    // 与 execute 共用同一前置检查与 argv/env
     suspend fun executeDetached(
         envId: String,
         command: String,
@@ -77,12 +67,12 @@ class ShellExecutor(
         runOneShot(prep, command, timeoutMs)
     }
 
-    /** 收割全部常驻会话（app 生命周期收口；幂等）。 */
+    // 收割全部常驻会话（app 生命周期收口；幂等）
     fun shutdown() = manager.shutdown()
 
     // ---- 前置与准备 ----
 
-    /** 一次性执行上下文（前置全过、目录全就位；会话/单发两形态 argv 同源同 bind）。 */
+    // 一次性执行上下文（前置全过、目录全就位；会话/单发两形态 argv 同源同 bind）
     private class Prep(
         val envId: String,
         val imageId: String,
@@ -117,7 +107,7 @@ class ShellExecutor(
         val prootLoader = locator.locate(PROOT_LOADER_TOOL)
             ?: throw WorkEnvShellException("proot 不可用（本机限制）")
         val rootDir = RootfsDoctor.envRootTree(envDir)
-        // tmp 永远住工作区自己的 env 目录（外部工作根不改变容器私有 tmp 的落点）
+        // tmp 永远住工作区自己的 env 目录
         val envTmpDir = File(envDir, ENV_TMP_NAME).apply { mkdirs() }
         val tmpDir = File(baseDir, TMP_DIR_NAME).apply { mkdirs() }
         farm.ensure()

@@ -20,30 +20,16 @@ import java.io.IOException
 import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * 容器安装链编排器（M4 · 容器归工作区，2026-10-29 用户裁定「一个工作区就是一个容器」）：
- * **每工作区独立状态机与互斥**（同区拒双跑拿可读提示、异区并行下载互不干扰）。
- *
- * 流程：failover 逐源下载（[RootfsDownloader]，512KB 进度节拍；**sha256 一律不校验**，
- * 实算值照记 meta 排查用）→ [TarGzExtractor] 解压到 staging → [RootfsPatcher] 五修 →
- * meta 原子写进 staging → **目录 rename 原子换位**（重装 = 新树成功后删旧树，磁盘峰值 2×rootfs
- * 知情项）→ [RootfsDoctor] 复检刷状态。
- *
- * **落点 = `envs/<envId>/rootfs/`**（工作区私有）：删工作区 = 递归删整个 env 目录 ⇒ 容器随删，
- * 结构性同生共死；不存在跨工作区共享与「镜像 id」维度。
- *
- * 失败/取消 = 清残件 + 状态回落落盘真相；[CancellationException] 先重抛（M1 纪律）。
- * 返回可读错误文本**不带 ❌ 前缀**（前缀归 UI/工具层拼）。
- *
- * @param specFor 镜像源解析缝（RootfsRegistry::specFor；测试注入替身）
- * @param scope 后台安装作用域（[startInstall] 用）：**必须活得比页面 VM 长**——默认进程级自持。
- */
+// 容器安装链编排器：每工作区独立状态机与互斥（同区拒双跑、异区并行）。
+// 流程：failover 逐源下载（不校验 sha256，实算照记 meta）→ 解压 staging → 五修 →
+// meta 原子写 → 目录 rename 原子换位 → Doctor 复检。落点 = envs/<envId>/rootfs/，
+// 删工作区即随删（同生共死）；失败/取消清残件，返回可读错误文本（不带 ❌ 前缀）。
 class RootfsInstaller(
     private val store: WorkEnvStore,
     private val abiProvider: () -> String,
     private val downloader: RootfsDownloader = HttpRootfsDownloader(),
     private val specFor: (String) -> RootfsImageSpec? = { RootfsRegistry.specFor(it) },
-    /** 后台安装作用域（[startInstall] 用）：**必须活得比页面 VM 长**——默认进程级自持。 */
+    // 后台安装作用域（startInstall 用）：必须活得比页面 VM 长，默认进程级自持
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
 
@@ -51,45 +37,40 @@ class RootfsInstaller(
 
     private val _status = MutableStateFlow<Map<String, LinuxEnvStatus>>(emptyMap())
 
-    /** 全区容器状态机流（envId → 五态）。 */
+    // 全区容器状态机流（envId → 五态）
     val status: StateFlow<Map<String, LinuxEnvStatus>> = _status.asStateFlow()
 
-    /** 已受理的 [startInstall] envId（防同区并发重复受理；随执行结束移除）。 */
+    // 已受理的 startInstall envId（防同区并发重复受理；随执行结束移除）
     private val pendingStarts = ConcurrentHashMap.newKeySet<String>()
 
     private val _failures = MutableStateFlow<Map<String, String>>(emptyMap())
 
-    /**
-     * 最近一次**后台安装**失败的可读文本（envId → 文本）。失败态不落盘（`check()` 只会回
-     * NotInstalled/Broken），而后台安装的发起方（页面 VM）可能已经不在了，故失败必须另走出通道：
-     * UI 读到即展示、随后 [clearFailure] 清除。
-     */
+    // 最近一次后台安装失败的可读文本（失败态不落盘，发起方可能已不在，故另走本通道；
+    // UI 读到即展示，随后 clearFailure 清除）
     val failures: StateFlow<Map<String, String>> = _failures.asStateFlow()
 
-    /** 单区状态现取（未触及过的 envId = NotInstalled）。 */
+    // 单区状态现取（未触及过的 envId = NotInstalled）
     fun statusOf(envId: String): LinuxEnvStatus = _status.value[envId] ?: check(envId)
 
-    /** 单区复检刷状态；安装任务进行中不动（防进度态被覆盖）。 */
+    // 单区复检刷状态；安装进行中不动（防进度态被覆盖）
     fun refresh(envId: String) {
         if (locks[envId]?.isLocked == true) return
         doRefresh(envId)
     }
 
-    /** 无守卫复检（锁内自用：安装/卸载收尾必须刷得动状态）。 */
+    // 无守卫复检（锁内自用：安装/卸载收尾必须刷得动状态）
     private fun doRefresh(envId: String) {
         setStatus(envId, check(envId))
     }
 
-    /** 下载安装该区容器；已是 Installed 则免动作。null = 成功，非 null = 可读错误。 */
+    // 下载安装该区容器；已是 Installed 免动作。null = 成功，非 null = 可读错误
     suspend fun install(envId: String, url: String = ""): String? = runInstall(envId, force = false, url = url)
 
-    /** 重装 = 强制重下载，新树换位成功后才删旧树。 */
+    // 重装 = 强制重下载，新树换位成功后才删旧树
     suspend fun reinstall(envId: String, url: String = ""): String? = runInstall(envId, force = true, url = url)
 
-    /**
-     * **后台受理安装**：立即返回，下载在 [scope] 里跑——发起方（页面 VM）随时可能被销毁，
-     * 安装不得随之取消。返 false = 拒受理（同区已有安装任务）。结果走 [status] / [failures] 流。
-     */
+    // 后台受理安装：立即返回，下载在 scope 里跑（不随发起方销毁取消）；
+    // 返 false = 拒受理（同区已有任务）。结果走 status / failures 流
     fun startInstall(envId: String, force: Boolean = false, url: String = ""): Boolean {
         if (!pendingStarts.add(envId)) return false
         scope.launch {
@@ -107,13 +88,13 @@ class RootfsInstaller(
         return true
     }
 
-    /** UI 消费完某区的后台安装失败文本后清除（防重放）。 */
+    // UI 消费完某区的后台安装失败文本后清除（防重放）
     fun clearFailure(envId: String) {
         if (envId !in _failures.value) return
         _failures.value = _failures.value - envId
     }
 
-    /** 卸载 = 删本区 rootfs 目录 + 残件（他区不动）；文件八件套零影响。 */
+    // 卸载 = 删本区 rootfs 目录 + 残件（他区不动）
     suspend fun uninstall(envId: String): String? {
         val lock = lockFor(envId)
         if (!lock.tryLock()) return "该工作区容器正在安装，请稍后再卸载"
@@ -143,27 +124,21 @@ class RootfsInstaller(
         }
     }
 
-    /** 已装容器信息快照（顺带复检）；未安装/损坏 = null。 */
+    // 已装容器信息快照（顺带复检）；未安装/损坏 = null
     suspend fun imageInfo(envId: String): RootfsImageInfo? = withContext(Dispatchers.IO) {
         refresh(envId)
         (statusOf(envId) as? LinuxEnvStatus.Installed)?.image
     }
 
-    /** 本区容器的落盘绝对路径（从手机根目录起写）——「配置」页展示；工作区不存在 = "-"。 */
+    // 本区容器的落盘绝对路径（「配置」页展示）；工作区不存在 = "-"
     fun rootTreePath(envId: String): String =
         store.envDirFor(envId)?.let { RootfsDoctor.envRootTree(it).absolutePath } ?: "-"
 
-    /**
-     * 解析本次安装的镜像规格（M4：容器归工作区，允许**自定义链接**）：
-     * - [url] 非空 ⇒ 自定义 spec（单源直链、sha256 不校验、总量未知 ⇒ 不定量进度）；
-     * - [url] 空 ⇒ 内置官方条目（`RootfsRegistry`，按本机 ABI 取；未适配 = null）。
-     * 自定义条目 displayName 由链接尾段推导（去 .tar.gz/.tgz），空则「自定义容器」。
-     */
-    /** 解析本次安装的镜像规格（实现见 RootfsSpecResolver）。 */
+    // 解析本次安装的镜像规格（实现见 RootfsSpecResolver；url 非空 = 自定义直链，空 = 内置条目）
     internal fun resolveSpec(url: String): RootfsImageSpec? =
         RootfsSpecResolver.resolve(url, abiProvider(), specFor)
 
-    /** 内置官方条目一键链接（弹窗默认填充值；本机未适配 = ""）。 */
+    // 内置官方条目一键链接（弹窗默认填充值；本机未适配 = ""）
     fun defaultUrl(): String = specFor(abiProvider())?.urls?.firstOrNull() ?: ""
 
     // ---- 内部 ----
@@ -209,6 +184,7 @@ class RootfsInstaller(
             val (sourceUrl, actualSha) = downloadVerified(envId, spec, pkg, job)
             setStatus(envId, LinuxEnvStatus.Extracting(0))
             // 容器根 = staging 本身（不再多包一层 root/）
+
             staging.mkdirs()
             TarGzExtractor.extract(
                 tarGz = pkg,
@@ -225,10 +201,11 @@ class RootfsInstaller(
                     version = spec.version,
                     abi = spec.abi,
                     sha256 = actualSha, // 实算值（不校验，照记排查用）
+
                     sizeBytes = pkg.length(),
                     installedAt = System.currentTimeMillis(),
                     sourceUrl = sourceUrl,
-                    verified = false, // 2026-10-29 用户令：一律不校验 sha256
+                    verified = false, // 一律不校验 sha256
                 ),
             )
             swapIntoPlace(staging, stagingMeta, rootfsDir)
@@ -247,7 +224,7 @@ class RootfsInstaller(
         }
     }
 
-    /** failover 逐源下载（不校验 sha256：首个可用源即收，实算值照记 meta）；返回 (源, 实算 sha)。 */
+    // failover 逐源下载（不校验 sha256：首个可用源即收，实算值照记 meta）；返回 (源, 实算 sha)
     private fun downloadVerified(
         envId: String,
         spec: RootfsImageSpec,
@@ -270,7 +247,7 @@ class RootfsInstaller(
                     },
                     isActive = { job.isActive },
                 )
-                // 2026-10-29 用户令：不再校验 sha256——首个可用源即收；实算 sha 照记 meta 排查用
+                // 不校验 sha256：首个可用源即收
                 return url to sha
             } catch (e: CancellationException) {
                 throw e
@@ -282,7 +259,7 @@ class RootfsInstaller(
         throw IOException("全部 ${spec.urls.size} 个镜像源均失败：$lastError")
     }
 
-    /** staging → 正式目录换位（实现见 RootfsSwapper，守 300 行门）。 */
+    // staging → 正式目录换位（实现见 RootfsSwapper）
     private fun swapIntoPlace(staging: File, stagingMeta: File, rootfsDir: File) {
         RootfsSwapper.swap(staging, stagingMeta, rootfsDir)
     }

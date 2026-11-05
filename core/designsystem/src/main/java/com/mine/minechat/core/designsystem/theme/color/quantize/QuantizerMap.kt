@@ -17,7 +17,7 @@ package com.mine.minechat.core.designsystem.theme.color.quantize
 
 import java.util.LinkedHashMap
 
-/** Creates a dictionary with keys of colors, and values of count of the color */
+// 最简量化器：统计每种颜色出现的次数
 class QuantizerMap : Quantizer {
   var colorToCount: MutableMap<Int, Int>? = null
     private set

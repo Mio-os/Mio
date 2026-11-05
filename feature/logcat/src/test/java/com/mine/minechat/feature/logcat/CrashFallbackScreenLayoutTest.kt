@@ -24,21 +24,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
-/**
- * 崩溃兜底调试页 **Compose 布局冒烟**（Robolectric / JVM）。
- *
- * 只 `setContent` + `waitForIdle`：不点、不测外观——判断的是「这棵树能不能被测量」。
- *
- * 骨架归属：[CrashFallbackScreen] → `CrashFallbackContent` → `SettingsPage`（默认整页单滚动）。
- * 页内 `CrashStackCard` 的堆栈文本框自带 `heightIn(max = 300.dp)` + 内层 `verticalScroll`
- * ——嵌套滚动能成立的前提正是这一层限高，撞上骨架的无界高度就会复现 2026-10-30 的
- *「vertically scrollable component was measured with an infinity maximum height constraints」。
- *
- * 页面主体 `CrashFallbackContent` 是 `private`，只能经公开的 [CrashFallbackScreen] 挂载：
- * 显式传入 `CrashFallbackViewModel(CrashReportStore(context), fakeSettings)`，完全绕开 Koin。
- * Robolectric 的 `filesDir/crash` 为空 ⇒ `reports` 空、`latestStack` null，即本页空态
- * （空留档 + 空堆栈文案 + 常开日志开关默认关）。（有这个空态分支，故单独钉一条。）
- */
+// 崩溃兜底调试页 Compose 布局冒烟（Robolectric / JVM）：只 setContent + waitForIdle
+// 经公开 [CrashFallbackScreen] 显式注入 VM 绕开 Koin；空留档即空态分支
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class CrashFallbackScreenLayoutTest {
@@ -60,24 +47,19 @@ class CrashFallbackScreenLayoutTest {
         compose.waitForIdle()
     }
 
-    /** 空态：无崩溃留档 + 无堆栈 + 开关关（默认分支，`crash_empty` / `crash_stack_empty` 两条文案）。 */
+    // 空态：无崩溃留档 + 无堆栈 + 开关关（默认分支）
     @Test
     fun `崩溃兜底页空态能完成布局`() {
         screen()
     }
 
-    /** 开关打开：`Switch` 另一种状态（只换控件属性，不点）。 */
+    // 开关打开：Switch 另一种状态（只换控件属性，不点）
     @Test
     fun `崩溃兜底页开关打开能完成布局`() {
         screen(autoLogEnabled = true)
     }
 
-    /**
-     * 布局冒烟专用的 **空 [SettingsRepository]**：默认设置流 + 写入口全 no-op。
-     *
-     * 本页只读 `crashAutoLogEnabled`；冒烟测试不点任何东西 ⇒ 所有 suspend 写入口永不触达，
-     * 故这里不记账、不回灌。
-     */
+    // 布局冒烟专用的空 [SettingsRepository]：默认设置流 + 写入口全 no-op
     private class FakeSettingsRepository(
         autoLogEnabled: Boolean,
     ) : SettingsRepository {

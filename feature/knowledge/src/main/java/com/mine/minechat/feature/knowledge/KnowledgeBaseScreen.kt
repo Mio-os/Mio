@@ -26,11 +26,8 @@ import com.mine.minechat.feature.knowledge.component.KnowledgeActionSheet
 import com.mine.minechat.feature.knowledge.component.KnowledgeCreateDialog
 import org.koin.androidx.compose.koinViewModel
 
-/**
- * 知识库列表页（薄壳）：注入 + 收集 + 转交，UI 在 [KnowledgeBaseScreenContent]。
- * 右上角加号 → 起名创建（对齐提供商列表页交互）；卡片三点 → 动作弹层（删除转确认弹窗，
- * EntityActionSheet 全项目唯一标准——用户拍板收编直连捷径）。
- */
+// 知识库列表页薄壳：注入 + 收集 + 转交，UI 在 KnowledgeBaseScreenContent；
+// 右上角加号 → 起名创建；卡片三点 → 动作弹层（删除转确认弹窗）
 @Composable
 fun KnowledgeBaseScreen(
     viewModel: KnowledgeBaseViewModel = koinViewModel(),
@@ -51,10 +48,7 @@ fun KnowledgeBaseScreen(
     )
 }
 
-/**
- * ④ A批拆包：主件只留 SettingsPage 骨架 + 顶栏加号 + 挂载；列表体拆
- * [KnowledgeBaseList]、新建/删除两弹窗拆 [KnowledgeBaseDialogs]（ProviderListDialogs 同款归置）。
- */
+// 列表页主体：SettingsPage 骨架 + 顶栏加号 + 列表体 + 新建/删除弹窗
 @Composable
 private fun KnowledgeBaseScreenContent(
     uiState: KnowledgeBaseUiState,
@@ -107,8 +101,7 @@ private fun KnowledgeBaseScreenContent(
     )
 }
 
-/** 列表体：空态 EmptyStateHint 双轴居中（骨架 contentScrollable 已随空态关滚动）/ 知识库卡片列
- *  （副题 = 摘要行，三点转动作弹层）。 */
+// 列表体：空态 EmptyStateHint 双轴居中 / 知识库卡片列（副题 = 摘要行，三点转动作弹层）
 @Composable
 private fun KnowledgeBaseList(
     summaries: List<KnowledgeSummary>,
@@ -134,7 +127,7 @@ private fun KnowledgeBaseList(
     }
 }
 
-/** 新建弹窗 + 删除确认弹窗（状态全部来自 uiState，关闭共用 onDialogDismiss）。 */
+// 新建弹窗 + 删除确认弹窗（状态全来自 uiState，关闭共用 onDialogDismiss）
 @Composable
 private fun KnowledgeBaseDialogs(
     uiState: KnowledgeBaseUiState,
@@ -166,7 +159,7 @@ private fun KnowledgeBaseDialogs(
     }
 }
 
-/** 摘要行：「N 个文档」恒显，索引中/失败计数按需追加（列表卡 EntityCard subtitle 用）。 */
+// 摘要行：「N 个文档」恒显，索引中/失败计数按需追加
 @Composable
 private fun knowledgeSummaryText(summary: KnowledgeSummary): String = buildList {
     add(stringResource(R.string.knowledge_summary_docs, summary.docCount))

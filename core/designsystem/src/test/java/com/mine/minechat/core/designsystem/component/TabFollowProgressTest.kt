@@ -4,16 +4,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 页签「位置 → 形状」的**公式契约**（[SegmentTabMath] + [segmentWindowStartContinuous]）。
- *
- * ⚠ 调用的是**生产实现**，不是在测试里重抄公式——后者是假测试：改坏生产代码它照样绿。
- *
- * 守的是 2026-10-31 elastic 定稿的三条不变式：
- * 1. 停在整页时正好一格（静止精确对齐，不需要「到站再修」）；
- * 2. 两格之间被**拉长**（定格 + ≈41.4% 格距），到站收回；
- * 3. 窗口起点是**连续量**：跨窗口边界那一帧指示器局部位置不跳（旧「整数 + 260ms 补间」的病根）。
- */
+// 页签「位置 → 形状」的公式契约（SegmentTabMath + segmentWindowStartContinuous），
+// 调用生产实现；守三条不变式：整页静止对齐、中途拉长、窗口起点连续不跳
 class TabFollowProgressTest {
 
     private fun span(pos: Float, stride: Float = 100f, slot: Float = 90f, dir: Float = 1f) =

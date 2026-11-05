@@ -29,7 +29,7 @@ import com.mine.minechat.feature.provider.R
 private val MonoFontSize = 13.sp
 private val ResetButtonContentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
 
-/** 分区标题行：对齐 CardGroup 标题样式（primary titleSmall + 右侧动作按钮同色继承）。 */
+// 分区标题行：左侧标题 + 右侧动作按钮。
 @Composable
 internal fun ThinkingSectionTitle(
     title: String,
@@ -60,7 +60,7 @@ internal fun ThinkingSectionTitle(
     }
 }
 
-/** 分区卡片容器：与 CardGroup 同款 surfaceBright 圆角气泡。 */
+// 分区卡片容器：surfaceBright 圆角气泡。
 @Composable
 internal fun ThinkingSectionCard(content: @Composable ColumnScope.() -> Unit) {
     Surface(
@@ -76,7 +76,7 @@ internal fun ThinkingSectionCard(content: @Composable ColumnScope.() -> Unit) {
     }
 }
 
-/** 分区外壳：标题 + 卡片竖排。 */
+// 分区外壳：标题 + 卡片竖排。
 @Composable
 internal fun ThinkingSection(
     title: String,
@@ -90,7 +90,7 @@ internal fun ThinkingSection(
     }
 }
 
-/** ① 请求体模板分区：等宽多行编辑 + 占位符提示。 */
+// 请求体模板分区：等宽多行编辑 + 占位符提示。
 @Composable
 internal fun ThinkingTemplateSection(
     template: String,
@@ -121,7 +121,7 @@ internal fun ThinkingTemplateSection(
     }
 }
 
-/** ④ 预览分区：只读等宽文本实时显示占位符替换结果。 */
+// 预览分区：只读等宽文本实时显示占位符替换结果。
 @Composable
 internal fun ThinkingPreviewSection(body: String) {
     ThinkingSection(title = stringResource(R.string.model_thinking_preview_section)) {
@@ -141,7 +141,7 @@ internal fun ThinkingPreviewSection(body: String) {
     }
 }
 
-/** ③ 当前档位分区：标题 + 卡片外观，滑条本体走 designsystem 公共件。 */
+// 当前档位分区：滑条本体走 designsystem 公共件。
 @Composable
 internal fun ThinkingSelectSection(
     labels: List<String>,

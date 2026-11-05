@@ -25,16 +25,10 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.PresetModelParams
 import com.mine.minechat.feature.preset.R
 
-// 模板字段多行框行数上限（对齐 EditorTextField 多行分支，到顶后框内部滚）
+// 模板字段多行框行数上限（到顶后框内部滚）
 private const val TemplateFieldMaxLines = 12
 
-/**
- * 详情页「模板」页签：格式模板 ×5（角色设定/用户身份/
- * 性格/场景/世界信息，附 {{变量}} 提示）+ 实用提示词 ×7。全部字段可空 = 未设置 →
- * placeholder 灰字展示 ST 默认模板（[PresetModelParams] companion DEFAULT_*），
- * 留空即写回 null（导出键消失，组装回落默认——wi_format 原有语义推广到全组）。
- * 管线当前仅消费 wi_format，其余为 ST 往返保真存储（见 PresetModelParams KDoc 裁剪面）。
- */
+// 「模板」页签：格式模板 ×5 + 实用提示词 ×7；留空 = null，回落 ST 默认模板
 @Composable
 internal fun PresetTemplatesTab(
     params: PresetModelParams,
@@ -59,7 +53,7 @@ internal fun PresetTemplatesTab(
     }
 }
 
-/** 卡组头提示：留空 = 用 ST 默认模板（输入框灰字即默认内容）。 */
+// 卡组头提示：留空 = 用 ST 默认模板
 @Composable
 private fun TemplateHint() {
     Text(
@@ -70,7 +64,7 @@ private fun TemplateHint() {
     )
 }
 
-/** 格式模板 ×5：包装角色卡/世界书槽位内容的模板，{{变量}} 为 ST 宏占位。 */
+// 格式模板 ×5：包装角色卡/世界书槽位内容的模板，{{变量}} 为 ST 宏占位
 @Composable
 private fun FormatTemplateFields(
     params: PresetModelParams,
@@ -107,7 +101,7 @@ private fun FormatTemplateFields(
     )
 }
 
-/** 实用提示词 ×7：ST 各功能场景的引导词（无变量提示行，placeholder 即默认）。 */
+// 实用提示词 ×7：ST 各功能场景的引导词
 @Composable
 private fun UtilityPromptFields(
     params: PresetModelParams,
@@ -157,7 +151,7 @@ private fun UtilityPromptFields(
     )
 }
 
-/** 模板字段：小标题 + 可选变量提示 + 多行输入；留空 = null（回落 ST 默认模板）。 */
+// 模板字段：小标题 + 可选变量提示 + 多行输入；留空 = null
 @Composable
 private fun TemplateField(
     label: String,

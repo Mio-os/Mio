@@ -5,10 +5,7 @@ import com.mine.minechat.core.domain.repository.SelectionStore
 import com.mine.minechat.core.model.StartupSnapshot
 import kotlinx.coroutines.flow.Flow
 
-/**
- * 「当前选中」持久化实现：委托 [SelectionDataStore]（DataStore 权威源 + SP 启动镜像，
- * 镜像语义见 SelectionDataStore / StartupMirror KDoc）。
- */
+// 「当前选中」持久化实现：委托 SelectionDataStore（DataStore 权威源 + SP 启动镜像）
 class SelectionStoreImpl(private val store: SelectionDataStore) : SelectionStore {
     override val modelId: Flow<String> = store.modelId
     override val assistantId: Flow<String> = store.assistantId

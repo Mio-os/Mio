@@ -25,13 +25,9 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 
-/**
- * JSON 树叶子节点与着色文本（供 JsonTree.kt 容器节点递归调用）。
- * 色相映射沿用 Darcula（字符串绿、布尔橙、数字蓝），但色值走主题：
- * extendColors 7 档语义色（明暗两套自动切换）+ colorScheme 槽位，不硬编码。
- */
+// JSON 树叶子节点与着色文本（供 JsonTree 容器节点递归调用）；色值走主题不硬编码
 
-/** 原始值叶子行：key + 类型着色值；字符串值带下划线、点击弹全文。 */
+// 原始值叶子行：key + 类型着色值；字符串值带下划线、点击弹全文
 @Composable
 internal fun JsonPrimitiveNode(
     primitive: JsonPrimitive,
@@ -62,7 +58,7 @@ internal fun JsonPrimitiveNode(
     }
 }
 
-/** null 叶子行：outline 灰。 */
+// null 叶子行：outline 灰
 @Composable
 internal fun JsonNullNode(key: String?, depth: Int) {
     Row(
@@ -85,7 +81,7 @@ internal fun JsonNullNode(key: String?, depth: Int) {
     }
 }
 
-/** 字段名：带引号 + primary 色。 */
+// 字段名：带引号 + primary 色
 @Composable
 internal fun JsonKeyText(key: String) {
     Text(
@@ -95,7 +91,7 @@ internal fun JsonKeyText(key: String) {
     )
 }
 
-/** 骨架标点（{ } [ ] : 与收起摘要）：次级色。 */
+// 骨架标点（括号/冒号与收起摘要）：次级色
 @Composable
 internal fun JsonPunctuation(text: String) {
     Text(
@@ -105,14 +101,7 @@ internal fun JsonPunctuation(text: String) {
     )
 }
 
-/**
- * 值按类型着色：字符串（\n 等重新转义成可见形式展示）green7 / 布尔 orange7 / 数字 blue7 / 兜底 onSurface。
- * 字符串可点（onClick 非 null）时加下划线，点击弹全文弹层。
- *
- * **行内只显示前 [JsonInlineValueMaxChars] 字符**（超出加省略号）：1M 字符的请求体若把每条
- * 12KB 的消息整体 inline 排版，是在主线程上摊一份百万字级文本布局；完整内容归点击后的全文弹层
- * （弹层再按 8K 字符分段）。转义因此也只对可见切片做——省掉每次重组的全串 4 遍 replace。
- */
+// 值按类型着色（字符串绿/布尔橙/数字蓝）；行内只显示前 JsonInlineValueMaxChars 字符，完整内容归全文弹层
 @Composable
 internal fun JsonValueText(primitive: JsonPrimitive, onClick: (() -> Unit)? = null) {
     val extend = MaterialTheme.extendColors

@@ -6,12 +6,8 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 提示条存活/固定/展开契约（纯 JVM，不渲染）——2026-10-31 用户拍板的行为规格：
- * 红条不自动消失、点条身固定、固定条不被新提示顶掉、展开即固定。
- *
- * 失败模式全静默（条子悄悄消失 / 悄悄被顶掉），故逐条钉死而不是靠肉眼。
- */
+// 提示条存活/固定/展开契约（纯 JVM）：红条不自动消失、点条身固定、固定条不被顶掉、展开即固定；
+// 失败模式全静默，故逐条钉死
 class AppSnackbarStateTest {
 
     private fun AppSnackbarState.showError(msg: String) = show(msg, AppSnackbarType.Error)

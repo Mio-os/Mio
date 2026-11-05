@@ -8,14 +8,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/**
- * Gate L（方案 §6 阶段 1）：ST 官方 `MacroLexer.e2e.js` 74 例对活体 ST 1.18.0 收割的 golden
- * （`mining/harvest.mjs` 产物，双跑一致，零手推）逐字节对拍 [MacroLexer]。
- *
- * - tokens：经 `macro-engine/token_name_map.json` 把 [MacroTokenType] 映射为 ST 原名（type+text 有序对拍）；
- * - errors：10 例带 `errors` 键（其中 4 例为空数组），chevrotain ILexingError 五字段
- *   offset/line/column/length/message 全量对拍（message 为 chevrotain 原文格式）。
- */
+// 词法器 golden 对拍：用 ST 官方 e2e 收割的 74 例逐字节验证 [MacroLexer] 的 tokens 与 errors。
 class MacroLexerGoldenTest {
 
     private fun resource(name: String): String =
@@ -28,7 +21,7 @@ class MacroLexerGoldenTest {
         Json.parseToJsonElement(resource("token_name_map.json")).jsonObject
             .mapValues { it.value.jsonPrimitive.content }
 
-    /** 映射文件必须与枚举完全一致（含未进 golden 的 token），漂移即失败。 */
+    // 映射文件必须与枚举完全一致，漂移即失败。
     @Test
     fun tokenNameMapMirrorsTokenTypeEnum() {
         assertEquals(MacroTokenType.entries.associate { it.name to it.stName }, tokenNameMap)

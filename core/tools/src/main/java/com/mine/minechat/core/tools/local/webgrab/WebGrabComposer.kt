@@ -1,31 +1,17 @@
 package com.mine.minechat.core.tools.local.webgrab
 
-/**
- * 抓取结果的组装（**纯 Kotlin**，零 Android ⇒ 可 JVM 单测）：
- * 把「抓到的原始文本」按工具四个参数的语义组装成回给模型的那段文本。
- *
- * 处理顺序 = 参数语义顺序，**不可调换**：
- * 抓 → 定格式（Markdown 排版修正）→ 第 3 参截取 → 第 4 参脚本筛选 → 加头尾。
- *
- * 所有失败分支都返回 [Result.Fail] 的可读原因（工具层据此置 isError），
- * 不返回空串——模型拿到空串会当成「页面没内容」而误判整条链路。
- */
+// 抓取结果的组装：按参数语义顺序（抓 → 定格式 → 截取 → 脚本筛选 → 加头尾）拼回给模型的文本。
+// 失败一律返回 Result.Fail 的可读原因，不返回空串。
 internal object WebGrabComposer {
 
-    /** 组装结果：成功带最终文本，失败带可读原因（不含 `❌` 前缀，由工具层加）。 */
+    // 组装结果：成功带最终文本，失败带可读原因（❌ 前缀由工具层加）。
     sealed interface Result {
         data class Ok(val text: String) : Result
         data class Fail(val reason: String) : Result
     }
 
-    /**
-     * @param raw 引擎抓回的原始文本
-     * @param format 第 2 参已解析的格式
-     * @param slice 第 3 参已解析的截取区间（null = 全文）
-     * @param script 第 4 参原始脚本串（空白 = 不筛选）
-     * @param finalUrl 重定向后的最终地址（写进头部，模型可据此判断是否被抓到了登录页/错误页）
-     * @param truncated 引擎侧是否触顶截断
-     */
+    // compose：raw=原始文本；format=第 2 参；slice=第 3 参区间（null=全文）；script=第 4 参（空白=不筛选）；
+    // finalUrl=重定向后地址（写进头部）；truncated=引擎侧是否触顶截断。
     fun compose(
         raw: String,
         format: GrabFormat,
