@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DropdownMenu
@@ -25,14 +24,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.icon.AppIcons
-import com.mine.minechat.core.designsystem.theme.style.SurfaceStyle
-import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.feature.chat.R
-import dev.chrisbanes.haze.HazeState
 import org.koin.androidx.compose.koinViewModel
 
 // 后台中心二级弹窗路由
 internal enum class BackgroundDialog { Subagents, Jobs, Consolidation }
+
+// 胶囊单槽尺寸：与顶栏圆按钮同径（40dp 槽 + 20dp 图标），由宿主胶囊提供底盘
+private val pillSlotSize = 40.dp
+private val pillSlotIconSize = 20.dp
 
 // 后台中心入口（普通顶栏形态）：任务图标 + 运行徽章；点开 = 锚定下拉三分区菜单
 @Composable
@@ -43,18 +43,15 @@ internal fun BackgroundCenterIconButton(
     BackgroundCenterEntry(onOpenSubagent = onOpenSubagent, modifier = modifier)
 }
 
-// 后台中心入口（简洁顶栏形态）：与菜单/新建同款 40dp 圆底盘 + 20dp 图标
+// 后台中心入口（简洁顶栏胶囊左槽）：裸图标 + 徽章 + 菜单/弹窗路由，底盘由宿主胶囊统一渲染
 @Composable
-internal fun BackgroundCenterCircleButton(
-    surfaceStyle: SurfaceStyle,
-    hazeState: HazeState?,
+internal fun BackgroundCenterPillSlot(
     onOpenSubagent: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     BackgroundCenterEntry(
         onOpenSubagent = onOpenSubagent,
-        surfaceStyle = surfaceStyle,
-        hazeState = hazeState,
+        pillSlot = true,
         modifier = modifier,
     )
 }
@@ -64,8 +61,7 @@ internal fun BackgroundCenterCircleButton(
 private fun BackgroundCenterEntry(
     onOpenSubagent: (String) -> Unit,
     modifier: Modifier = Modifier,
-    surfaceStyle: SurfaceStyle? = null,
-    hazeState: HazeState? = null,
+    pillSlot: Boolean = false,
 ) {
     val viewModel: BackgroundCenterViewModel = koinViewModel()
     val children by viewModel.children.collectAsStateWithLifecycle()
@@ -85,8 +81,21 @@ private fun BackgroundCenterEntry(
         BadgedBox(
             badge = { if (activeCount > 0) Badge { Text(activeCount.toString()) } },
         ) {
-            if (surfaceStyle != null) {
-                CircleBody(surfaceStyle = surfaceStyle, hazeState = hazeState, onClick = { expanded = true })
+            if (pillSlot) {
+                // 胶囊槽：40dp 方槽内 20dp 图标（底盘归宿主胶囊，本槽只管点击与内容）
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(pillSlotSize)
+                        .clickable { expanded = true },
+                ) {
+                    Icon(
+                        imageVector = AppIcons.Chat_Task,
+                        contentDescription = stringResource(R.string.chat_background_center),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(pillSlotIconSize),
+                    )
+                }
             } else {
                 IconButton(onClick = { expanded = true }) {
                     Icon(
@@ -114,25 +123,6 @@ private fun BackgroundCenterEntry(
 
     dialog?.let { target ->
         BackgroundCenterDialogHost(dialog = target, onOpenSubagent = onOpenSubagent, onDismiss = { dialog = null })
-    }
-}
-
-// 圆形态底盘：与 ChatTopBarSimple 圆按钮同配方（玻璃闸开 = 真毛玻璃，否则颗粒 + 发丝）
-@Composable
-private fun CircleBody(surfaceStyle: SurfaceStyle, hazeState: HazeState?, onClick: () -> Unit) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(40.dp)
-            .surface(surfaceStyle, CircleShape, hazeState)
-            .clickable(onClick = onClick),
-    ) {
-        Icon(
-            imageVector = AppIcons.Chat_Task,
-            contentDescription = stringResource(R.string.chat_background_center),
-            tint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(20.dp),
-        )
     }
 }
 

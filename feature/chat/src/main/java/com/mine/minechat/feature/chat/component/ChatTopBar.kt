@@ -5,9 +5,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,16 +31,16 @@ import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
 import com.mine.minechat.feature.chat.ChatUiState
 import com.mine.minechat.feature.chat.R
-import com.mine.minechat.feature.chat.background.BackgroundCenterCircleButton
 import com.mine.minechat.feature.chat.background.BackgroundCenterIconButton
+import com.mine.minechat.feature.chat.background.BackgroundCenterPillSlot
 import dev.chrisbanes.haze.HazeState
 
-// 顶栏（两形态）私有尺寸：简洁形态圆底盘直径 / 内图标 / 左右边距 / 距状态栏下沿呼吸 / 右组两圆间距
+// 顶栏（两形态）私有尺寸：简洁形态圆底盘直径 / 内图标 / 左右边距 / 距状态栏下沿呼吸 / 一体胶囊高与圆角
 private val topBarCircleSize = 40.dp
 private val topBarCircleIconSize = 20.dp
 private val topBarCircleSideInset = 12.dp
 private val topBarCircleTopInset = 6.dp
-private val topBarCircleGap = 12.dp
+private val topBarPillCornerRadius = 20.dp
 
 // 简洁形态的浮动总高（圆 + 上呼吸）：简洁形态不占布局高度，宿主按此常量给同层 overlay 让位
 internal val chatTopBarFloatingHeight: Dp = topBarCircleSize + topBarCircleTopInset
@@ -77,7 +79,7 @@ internal fun ChatTopBarNormal(
     )
 }
 
-// 顶栏·简洁形态：去掉标题，只留左右带底盘的圆按钮（底盘与输入框同配方，吃「毛玻璃效果」闸）；悬浮不占布局高度，消息从其下滚过
+// 顶栏·简洁形态：去掉标题，左菜单圆 + 右侧一颗一体胶囊（后台中心 | 新建，双槽共底盘）；底盘与输入框同配方，吃「毛玻璃效果」闸；悬浮不占布局高度
 @Composable
 internal fun ChatTopBarSimple(
     onMenuClick: () -> Unit,
@@ -87,7 +89,7 @@ internal fun ChatTopBarSimple(
     glassBlur: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    // 底盘风格 = 输入框同槽；行层解析一次、两颗圆共用
+    // 底盘风格 = 输入框同槽；行层解析一次、菜单圆与右侧胶囊共用
     val surfaceStyle = surfaceStylePack(glassBlur && hazeState != null).composer
     Row(
         modifier = modifier
@@ -97,7 +99,7 @@ internal fun ChatTopBarSimple(
                 end = topBarCircleSideInset,
                 top = topBarCircleTopInset,
             ),
-        // 左圆钉左、右圆钉右：中间整段留空
+        // 左圆钉左、右胶囊钉右：中间整段留空
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -108,23 +110,30 @@ internal fun ChatTopBarSimple(
             surfaceStyle = surfaceStyle,
             hazeState = hazeState,
         )
-        // 右组：后台中心圆 + 新建圆，两颗相邻钉右（后台中心在新建左侧）
+        // 右侧一体胶囊：左槽后台中心（含徽章/菜单/弹窗路由）+ 右槽新建，两槽共享同一底盘
         Row(
-            horizontalArrangement = Arrangement.spacedBy(topBarCircleGap),
-            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .height(topBarCircleSize)
+                .surface(
+                    surfaceStyle,
+                    RoundedCornerShape(topBarPillCornerRadius),
+                    hazeState,
+                ),
         ) {
-            BackgroundCenterCircleButton(
-                surfaceStyle = surfaceStyle,
-                hazeState = hazeState,
-                onOpenSubagent = onOpenSubagent,
-            )
-            ChatTopBarCircleButton(
-                icon = AppIcons.Chat_New,
-                contentDescription = stringResource(R.string.chat_new_chat),
-                onClick = onNewChatClick,
-                surfaceStyle = surfaceStyle,
-                hazeState = hazeState,
-            )
+            BackgroundCenterPillSlot(onOpenSubagent = onOpenSubagent)
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(topBarCircleSize)
+                    .clickable(onClick = onNewChatClick),
+            ) {
+                Icon(
+                    imageVector = AppIcons.Chat_New,
+                    contentDescription = stringResource(R.string.chat_new_chat),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(topBarCircleIconSize),
+                )
+            }
         }
     }
 }
