@@ -1,3 +1,11 @@
+## 2026-11-06 · 模型选择器改版：助手切换器式行列表 + 提供商分区（靠缩进表达层级）
+
+- **触发**：用户裁定——现版卡片式「有点牵强、还变小了」；要「左头像右名称」跟侧边栏助手切换器同族；删掉每张卡下的 `Chat/文本` 标签行；加提供商分区；**删搜索框**、**删「管理全部模型」尾行**、**不加分隔线**；分区层级用缩进表达（段头缩进小、模型行缩进大，约 1:2）；选中态「别太亮」。
+- **改法**（`ModelSelectMenu` 重写）：① 行式 = 左 `EntityIcon`（模型按 wireId 匹配品牌）+ 右名称（bodyLarge 单行省略），无卡片壳、无标签行；② 提供商分区：段头 = 提供商品牌图标 16dp + 名称（labelLarge / onSurfaceVariant），左缩进 **12dp**；其下模型行左缩进 **24dp**（1:2 层级差）；段间呼吸 **12dp**，**零分隔线**；③ 选中 = 名称**主色** + 行尾 16dp 对勾（低亮，不做整行高亮底）；④ 删搜索框与尾行；⑤ 长按当前行 = 解绑（压缩模型入口沿用）。
+- **连带清理（零冗余）**：`footer` 参数、`ModelChipMenu.onManageModels`、`ComposerBindings.onManageModelsClick`、`ChatScreen`/`SubagentChatScreen`/`ChatScreenData`/`AppNavHost` 的 ProviderRoute 接线、`chat_model_menu_manage` 文案全部退役（新增 `model_select_current` 作对勾语义）。
+- **测试**：`ModelSelectMenuLayoutTest` / `ModelChipMenuLayoutTest` 增「提供商段头在屏」断言（DeepSeek / OpenAI），其余回归照旧。
+- **验证**：`:core:designsystem:testDebugUnitTest` + `:feature:chat:testDebugUnitTest` + `lineGate` + `:app:compileDebugKotlin` 全绿；**按要求未出包**。
+
 ## 2026-11-06 · 补「提前验证」测试 9 例（Robolectric / JVM）+ 修一处历史遗留测试编译失败
 
 - **触发**：用户令「开始进行测试吧」——把上一轮列的「一点就崩」入口用官方 Robolectric + Compose UI 测试基建钉住，并跑全仓测试。

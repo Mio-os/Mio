@@ -29,10 +29,9 @@ fun SubagentChatScreen(
     subagentId: String,
     onBack: () -> Unit,
     onHomeClick: () -> Unit = {},
-    // 配置盒整页路由 / 会话记忆整页路由 / 模型管理尾行（app 壳接线）
+    // 配置盒整页路由 / 会话记忆整页路由（app 壳接线）
     onOpenSessionConfig: (com.mine.minechat.feature.chat.navigation.SessionConfigTarget) -> Unit = {},
     onOpenSessionMemory: (String) -> Unit = {},
-    onManageModelsClick: () -> Unit = {},
     onOpenSubagent: (String) -> Unit = {},
 ) {
     val sessions: SessionRepository = koinInject()
@@ -87,7 +86,6 @@ fun SubagentChatScreen(
         onHomeClick = onHomeClick,
         onOpenSessionConfig = onOpenSessionConfig,
         onOpenSessionMemory = onOpenSessionMemory,
-        onManageModelsClick = onManageModelsClick,
         onOpenSubagent = onOpenSubagent,
         // 抽屉/新建不切本页 scoped selection，回全局入口并退出子代理页
         onSessionSelect = { id ->

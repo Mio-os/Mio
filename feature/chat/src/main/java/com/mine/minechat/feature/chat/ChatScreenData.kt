@@ -141,8 +141,6 @@ internal fun buildComposerBindings(
     currentModelId: String,
     // 模型选中写回（主聊天 = 会话级分流；子代理页覆写）。
     onModelSelect: (String) -> Unit,
-    // 模型菜单「管理全部模型」尾行。
-    onManageModelsClick: () -> Unit,
     // 配置盒整页路由 / 会话记忆整页路由。
     onOpenSessionConfig: (SessionConfigTarget) -> Unit,
     onOpenSessionMemory: (String) -> Unit,
@@ -174,7 +172,6 @@ internal fun buildComposerBindings(
     chatModels = chatModels,
     currentModelId = currentModelId,
     onModelSelect = onModelSelect,
-    onManageModelsClick = onManageModelsClick,
     onThinkingLevelSelect = viewModel::onThinkingLevelSelect,
     onOpenSessionConfig = onOpenSessionConfig,
     onOpenSessionMemory = onOpenSessionMemory,

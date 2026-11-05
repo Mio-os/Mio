@@ -123,7 +123,6 @@ fun ComposerBar(
                     models = bindings.chatModels,
                     currentModelId = bindings.currentModelId,
                     onSelect = { if (!readOnly) bindings.onModelSelect(it) },
-                    onManageModels = { if (!readOnly) bindings.onManageModelsClick() },
                     glassBlur = bindings.glassBlur,
                     hazeState = bindings.hazeState,
                 )

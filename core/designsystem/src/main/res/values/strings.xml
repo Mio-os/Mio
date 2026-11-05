@@ -54,4 +54,5 @@
     <!-- 模型选择弹层（聊天页 / 助手模型配置共用） -->
     <string name="model_picker_search_hint">搜索模型</string>
     <string name="model_select_no_match">没有匹配的模型</string>
+    <string name="model_select_current">当前模型</string>
 </resources>

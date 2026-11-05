@@ -1,36 +1,54 @@
 package com.mine.minechat.core.designsystem.component
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.designsystem.R
+import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.model.ModelInfo
 
 // 模型锚定菜单私有尺寸（集中声明）
 private val ModelMenuWidth = 320.dp
-private val ModelMenuListMaxHeight = 420.dp
-private val ModelMenuRowSpacing = 8.dp
+private val ModelMenuMaxHeight = 420.dp
+private val ModelMenuTopPadding = 8.dp
+// 提供商分区之间的呼吸（不是分隔线：靠间距表达层级）
+private val ModelSectionGap = 12.dp
+// 分区缩进：段头 12dp、其下模型行 24dp —— 一倍差表达「模型属于该提供商」
+private val ProviderHeaderIndent = 12.dp
+private val ModelRowIndent = 24.dp
+private val RowEndPadding = 12.dp
+private val ProviderIconSize = 16.dp
+private val ProviderHeaderBottomPadding = 4.dp
+private val ModelRowVerticalPadding = 7.dp
+private val ModelRowIconGap = 12.dp
+private val ModelSelectedCheckSize = 16.dp
 
-// 模型选择锚定菜单：搜索 + 按提供商分组的模型行卡，锚在触发元素旁的小盒弹出。
-// 调用方把本件放进触发元素的 Box 里；onDeselect 非空时当前选中卡长按 = 解绑；footer 槽放「管理」类尾行。
+// 模型选择锚定菜单：**照助手切换器的行式**——左头像、右名称，无卡片壳、无标签行、无搜索框。
+// 提供商 = 分区：段头是「提供商图标 + 名称」缩进 12dp，其下模型行缩进 24dp（靠间距表达归属，不用分隔线）。
+// 当前模型 = 名称主色 + 行尾小对勾（低亮，不做整行高亮底）。
 //
-// ⚠ 列表**不得用 LazyColumn**：M3 DropdownMenu 的内容挂 `Modifier.width(IntrinsicSize.Max)`，
-// 会向子节点索取固有宽度；LazyColumn 是 SubcomposeLayout、无法回答固有尺寸 ⇒ 开窗即崩
-// （IllegalStateException: Asking for intrinsic measurements of SubcomposeLayout layouts）。
-// 这里用「普通 Column + verticalScroll」：非 SubcomposeLayout，固有尺寸可答，条目数适中时开销等同。
+// ⚠ 列表不得用 LazyColumn：M3 DropdownMenu 内容挂 `Modifier.width(IntrinsicSize.Max)` 会索取固有宽度，
+// SubcomposeLayout 答不出 ⇒ 开窗即崩（2026-11-06 真机两次）。普通 Column 可答，条目量级几十，不虚拟化。
 @Composable
 fun ModelSelectMenu(
     models: List<ModelInfo>,
@@ -38,52 +56,116 @@ fun ModelSelectMenu(
     onSelect: (String) -> Unit,
     onDismissRequest: () -> Unit,
     expanded: Boolean = true,
+    // 非空时当前模型行支持长按 = 解绑（压缩模型入口用）
     onDeselect: (() -> Unit)? = null,
-    footer: (@Composable () -> Unit)? = null,
 ) {
-    var query by rememberSaveable { mutableStateOf("") }
-    val grouped = remember(models, query) {
-        models
-            .filter {
-                query.isBlank() ||
-                    it.name.contains(query, ignoreCase = true) ||
-                    it.wireId.contains(query, ignoreCase = true)
-            }
-            .groupBy { it.providerId }
-    }
+    // 分组键 = providerId（重名提供商不合并）；组内顺序沿用入参顺序
+    val grouped = remember(models) { models.groupBy { it.providerId } }
 
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
         shape = MaterialTheme.shapes.large,
     ) {
-        Column(modifier = Modifier.width(ModelMenuWidth)) {
-            ModelSelectSearchBar(query = query, onQueryChange = { query = it })
-            if (grouped.isEmpty()) {
-                ModelSelectNoMatch()
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = ModelMenuListMaxHeight)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(ModelMenuRowSpacing),
-                ) {
-                    grouped.forEach { (_, groupModels) ->
-                        ModelSelectProviderHeader(providerName = groupModels.first().providerName)
-                        groupModels.forEach { model ->
-                            val isCurrent = model.id == currentModelId
-                            ModelCard(
-                                model = model,
-                                selected = isCurrent,
-                                onClick = { onSelect(model.id) },
-                                onLongClick = if (isCurrent) onDeselect else null,
-                            )
-                        }
-                    }
+        Column(
+            modifier = Modifier
+                .width(ModelMenuWidth)
+                .heightIn(max = ModelMenuMaxHeight)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            grouped.entries.forEachIndexed { index, entry ->
+                ProviderSectionHeader(
+                    providerName = entry.value.first().providerName,
+                    isFirst = index == 0,
+                )
+                entry.value.forEach { model ->
+                    ModelMenuRow(
+                        model = model,
+                        selected = model.id == currentModelId,
+                        onClick = { onSelect(model.id) },
+                        onLongClick = if (model.id == currentModelId) onDeselect else null,
+                    )
                 }
             }
-            footer?.invoke()
+        }
+    }
+}
+
+// 分区段头：提供商图标 + 名称，缩进小于其下模型行（层级靠缩进差表达）
+@Composable
+private fun ProviderSectionHeader(providerName: String, isFirst: Boolean) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = ProviderHeaderIndent,
+                end = RowEndPadding,
+                top = if (isFirst) ModelMenuTopPadding else ModelSectionGap,
+                bottom = ProviderHeaderBottomPadding,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        EntityIcon(
+            name = providerName,
+            type = BrandIconType.Provider,
+            style = EntityIconStyle(size = ProviderIconSize, contentSize = ProviderIconSize),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = providerName,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+// 模型行：左品牌头像 + 右名称；选中 = 主色文字 + 行尾小对勾（低亮）
+@Composable
+private fun ModelMenuRow(
+    model: ModelInfo,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
+) {
+    val rowModifier = Modifier
+        .fillMaxWidth()
+        .then(
+            if (onLongClick != null) {
+                Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            } else {
+                Modifier.clickable(onClick = onClick)
+            },
+        )
+        .padding(
+            start = ModelRowIndent,
+            end = RowEndPadding,
+            top = ModelRowVerticalPadding,
+            bottom = ModelRowVerticalPadding,
+        )
+    Row(
+        modifier = rowModifier,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // 品牌 logo 匹配用 wire 名（"gpt-4o"），id 已是 UUID 无品牌信息
+        EntityIcon(name = model.wireId, type = BrandIconType.Model)
+        Spacer(Modifier.width(ModelRowIconGap))
+        Text(
+            text = model.name,
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (selected) {
+            Icon(
+                imageVector = AppIcons.Settings_Check,
+                contentDescription = stringResource(R.string.model_select_current),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(ModelSelectedCheckSize),
+            )
         }
     }
 }

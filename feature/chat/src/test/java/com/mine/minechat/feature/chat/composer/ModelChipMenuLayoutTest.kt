@@ -54,7 +54,6 @@ class ModelChipMenuLayoutTest {
                         models = models,
                         currentModelId = "m1",
                         onSelect = {},
-                        onManageModels = {},
                     )
                 }
             }
@@ -63,9 +62,10 @@ class ModelChipMenuLayoutTest {
         compose.onNodeWithContentDescription("选择模型").performClick()
         compose.waitForIdle()
         compose.onNodeWithContentDescription("思考").assertExists()
-        // ② 点「模型」→ 选择菜单（曾经在这里闪退）
+        // ② 点「模型」→ 选择菜单（曾经在这里闪退）；行式列表 + 提供商分区段头都要在
         compose.onNodeWithContentDescription("模型").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("GPT-4o", substring = true).assertExists()
+        compose.onNodeWithText("OpenAI", substring = true).assertExists()
     }
 }

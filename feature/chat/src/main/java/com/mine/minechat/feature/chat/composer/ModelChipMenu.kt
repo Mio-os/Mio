@@ -10,11 +10,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -64,7 +62,6 @@ internal fun ModelChipMenu(
     models: List<ModelInfo>,
     currentModelId: String,
     onSelect: (String) -> Unit,
-    onManageModels: () -> Unit,
     // 毛玻璃开关与采样源：两叉为小面积浮层，按破例文档 E-001 允许跨窗采样
     glassBlur: Boolean = false,
     hazeState: HazeState? = null,
@@ -144,15 +141,6 @@ internal fun ModelChipMenu(
             },
             onDismissRequest = close,
             expanded = page == ChipPageModel,
-            footer = {
-                DropdownMenuItem(
-                    text = { Text(text = stringResource(R.string.chat_model_menu_manage)) },
-                    onClick = {
-                        onManageModels()
-                        close()
-                    },
-                )
-            },
         )
     }
 }
@@ -189,7 +177,6 @@ private fun ModelChipMenuPreview() {
                 models = listOf(ModelInfo(id = "m1", wireId = "deepseek-chat", name = "DeepSeek Chat", providerId = "p1")),
                 currentModelId = "m1",
                 onSelect = {},
-                onManageModels = {},
             )
         }
     }

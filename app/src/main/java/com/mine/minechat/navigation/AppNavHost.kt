@@ -44,7 +44,6 @@ import com.mine.minechat.feature.home.navigation.HomeRoute
 import com.mine.minechat.feature.memory.SessionMemoryScreen
 import com.mine.minechat.feature.memory.navigation.MemoryFileEditRoute
 import com.mine.minechat.feature.memory.navigation.SessionMemoryRoute
-import com.mine.minechat.feature.provider.navigation.ProviderRoute
 import com.mine.minechat.feature.userprofile.UserProfileScreen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.last
@@ -156,10 +155,9 @@ private fun AppNavDisplay(
                                 backStack.add(HomeRoute)
                             }
                         },
-                        // 配置盒整页路由（chat 家族）+ 会话记忆（memory）+ 模型管理（provider）
+                        // 配置盒整页路由（chat 家族）+ 会话记忆（memory）
                         onOpenSessionConfig = { target -> backStack.add(SessionConfigRoute(target)) },
                         onOpenSessionMemory = { sid -> backStack.add(SessionMemoryRoute(sid)) },
-                        onManageModelsClick = { backStack.add(ProviderRoute) },
                         onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
                     )
                 }
@@ -177,7 +175,6 @@ private fun AppNavDisplay(
                     },
                     onOpenSessionConfig = { target -> backStack.add(SessionConfigRoute(target)) },
                     onOpenSessionMemory = { sid -> backStack.add(SessionMemoryRoute(sid)) },
-                    onManageModelsClick = { backStack.add(ProviderRoute) },
                     onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
                 )
             }

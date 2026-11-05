@@ -37,11 +37,10 @@ data class ComposerBindings(
     val onRemoveAttachment: (Int) -> Unit = {},
     // 当前显示会话 id（空 = 新聊天未落库态）；记忆整页路由的参数源。
     val sessionId: String = "",
-    // 模型 chip：候选（CHAT 类型）+ 当前选中 + 选中写回 + 「管理全部模型」尾行。
+    // 模型 chip：候选（CHAT 类型）+ 当前选中 + 选中写回。
     val chatModels: List<ModelInfo> = emptyList(),
     val currentModelId: String = "",
     val onModelSelect: (String) -> Unit = {},
-    val onManageModelsClick: () -> Unit = {},
     // 思考档位点选：写回当前模型（模型页「思考字段」与这里同一份配置）。
     val onThinkingLevelSelect: (Int) -> Unit = {},
     // 配置盒整页路由四路：工具/绑定(注入)/执行模式详情/压缩。

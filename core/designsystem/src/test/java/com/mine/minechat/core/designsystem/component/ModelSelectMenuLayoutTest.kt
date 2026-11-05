@@ -58,6 +58,11 @@ class ModelSelectMenuLayoutTest {
             val nodes = compose.onAllNodesWithText(name, substring = true).fetchSemanticsNodes()
             assertTrue("模型名未上屏：$name", nodes.isNotEmpty())
         }
+        // ③ 提供商分区段头也在（模型行缩进在段头之下，归属靠缩进差表达）
+        listOf("DeepSeek", "OpenAI").forEach { provider ->
+            val nodes = compose.onAllNodesWithText(provider, substring = true).fetchSemanticsNodes()
+            assertTrue("提供商段头未上屏：$provider", nodes.isNotEmpty())
+        }
         // ③ 菜单窗有真实尺寸（零尺寸 = 布局没完成）。DropdownMenu 是独立子窗 ⇒ 语义树里有两个 root，
         //    只要求其中存在一个有尺寸的（主窗 0×0、菜单窗 320×428）
         val roots = compose.onAllNodes(isRoot()).fetchSemanticsNodes()
