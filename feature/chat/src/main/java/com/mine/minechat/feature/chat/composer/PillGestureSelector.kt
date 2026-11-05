@@ -1,132 +1,197 @@
 package com.mine.minechat.feature.chat.composer
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
+import com.mine.minechat.core.designsystem.theme.style.surface
+import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
 import com.mine.minechat.feature.chat.R
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 // 手势选择器私有尺寸（集中声明）
 internal val selectorIconSize = 52.dp
 private val selectorIconInternal = 24.dp
-// 扇形半径：三圆心到胶囊圆心的距离
-internal val selectorArcRadius = 84.dp
-// 扇形蒙版半径 = 弧半径 + 圆半径 + 包边
-private val selectorSectorRadius = 120.dp
-// 扇形张角：以正上方为轴左右各半（总 90°）
-private const val SelectorSectorHalfAngle = 45f
+// 扇弧半径：三圆心到胶囊圆心的距离（够大才看得出弧）
+internal val selectorArcRadius = 120.dp
+// 扇形张角：以正上方为轴、左右各 60°（三点均分 120° 弧）
+internal val selectorSpreadDeg = 60f
 // 命中判定半径（比图标半径略放，容手指粗细）
-internal val selectorZoneRadius = 34.dp
-// 浮层窗尺寸：宽 = 2×扇形半径，高 = 扇形半径 + 半胶囊（胶囊圆心落在窗底内收半胶囊处）
-internal val selectorPopupWidth = selectorSectorRadius * 2
-internal val selectorPopupHeight = selectorSectorRadius + ComposerDimens.buttonSize / 2
+internal val selectorZoneRadius = 40.dp
+// 阴影高度（悬浮圆的浮起量）
+private val selectorItemElevation = 10.dp
+// 全页压暗浓度（长按上下文菜单口径：页面退后、选项前出）
+private const val SelectorScrimAlpha = 0.34f
+// 入场/退场时长
+private const val SelectorOpenMillis = 200
+private const val SelectorCloseMillis = 160
+// 错峰：中（语音）先出，两侧后出（占进度的比例）
+private const val SelectorSideDelayFraction = 0.3f
 
 // 手势选择器三区：左 = 配置 / 中 = 语音 / 右 = 加号占位
 internal const val ZoneConfig = 0
 internal const val ZoneVoice = 1
 internal const val ZonePlus = 2
 
-// 手势选择器浮层体（宿主 = ComposerDecorPill 的 Popup）：扇形蒙版（窗底中点为轴、正上方 ±45°）
-// + 配置|语音|＋ 三圆扇形排布；手指所在圆高亮。独立窗恒实体底（§3.11 不采毛玻璃）。
+// 三区圆心相对胶囊圆心的偏移（px）：±60° 扇形等角分布（左/右在斜下方 60°、中在正上方）
+internal fun selectorCenterOffsets(density: androidx.compose.ui.unit.Density): List<Offset> {
+    val r = with(density) { selectorArcRadius.toPx() }
+    val rad = Math.toRadians(selectorSpreadDeg.toDouble())
+    val s = sin(rad).toFloat()
+    val c = cos(rad).toFloat()
+    return listOf(
+        Offset(-r * s, -r * c),
+        Offset(0f, -r),
+        Offset(r * s, -r * c),
+    )
+}
+
+// 手势选择器浮层体（宿主 = ComposerDecorPill 的全屏 Popup）：
+// 全页压暗（scrim）+ 三枚悬浮圆按 ±60° 扇弧排布（中先出、两侧错峰），悬浮圆 = 输入框同款颗粒表面 + 发丝描边 + 投影；
+// 手指所在圆高亮（主色描边 + 提亮底）。整层随进度渐显渐隐。
 @Composable
 internal fun PillGestureSelector(
     shown: Boolean,
     hoveredZone: Int,
+    // 胶囊在窗口中的矩形（root 坐标）；null = 尚未测量，不上屏
+    pillRect: Rect?,
 ) {
-    AnimatedVisibility(
-        visible = shown,
-        enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.8f, animationSpec = tween(120)),
-        exit = fadeOut(tween(100)),
-    ) {
-        val maskColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f)
-        // 三圆圆心（浮层窗局部坐标，dp 转 Float）：窗底中点内收半胶囊 = 胶囊圆心
-        val cx = (selectorPopupWidth / 2).value
-        val cy = (selectorPopupHeight - ComposerDimens.buttonSize / 2).value
-        val diag = selectorArcRadius.value * 0.7071f
-        val arcR = selectorArcRadius.value
-        val half = selectorIconSize.value / 2f
-        Box(
-            modifier = Modifier
-                .size(width = selectorPopupWidth, height = selectorPopupHeight)
-                .drawBehind { drawSectorMask(color = maskColor) },
-        ) {
-            listOf(
-                Offset(cx - diag, cy - diag),
-                Offset(cx, cy - arcR),
-                Offset(cx + diag, cy - arcR),
-            ).forEachIndexed { index, center ->
-                SelectorIcon(
-                    icon = selectorIconOf(index),
-                    contentDescription = selectorDescOf(index),
-                    hovered = hoveredZone == index,
-                    modifier = Modifier.offset(x = (center.x - half).dp, y = (center.y - half).dp),
-                )
-            }
+    val density = LocalDensity.current
+    val windowSize = LocalWindowInfo.current.containerSize
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(shown) {
+        if (shown) {
+            progress.animateTo(1f, tween(SelectorOpenMillis))
+        } else {
+            progress.animateTo(0f, tween(SelectorCloseMillis))
         }
     }
-}
+    if (pillRect == null || windowSize.width <= 0 || windowSize.height <= 0) return
 
-// 扇形蒙版：以浮层窗底中点（= 胶囊圆心）为轴、正上方 ±45° 的扇形（饼切），半径盖过三圆外沿。
-private fun DrawScope.drawSectorMask(color: Color) {
-    val cx = size.width / 2f
-    val cy = size.height - with(this) { ComposerDimens.buttonSize.toPx() } / 2f
-    val r = selectorSectorRadius.toPx()
-    val rect = Rect(center = Offset(cx, cy), radius = r)
-    val path = Path().apply {
-        moveTo(cx, cy)
-        // 画布角度：270° = 正上方；从 225° 扫到 315°
-        arcTo(rect, startAngleDegrees = 270f - SelectorSectorHalfAngle, sweepAngleDegrees = SelectorSectorHalfAngle * 2f, forceMoveTo = false)
-        close()
+    val screen = with(density) {
+        DpSize(windowSize.width.toDp(), windowSize.height.toDp())
     }
-    drawPath(path, color = color, style = Fill)
-}
+    val iconPx = with(density) { selectorIconSize.toPx() }
+    val centers = remember(pillRect, density) {
+        selectorCenterOffsets(density).map { off ->
+            Offset(pillRect.center.x + off.x, pillRect.center.y + off.y)
+        }
+    }
+    // 悬浮圆表面：颗粒贴纸 + 发丝描边（同输入框；此处不采毛玻璃——底下是全页压暗，模糊无收益）
+    val itemStyle = surfaceStylePack(useGlass = false).composer
+    val highlightColor = MaterialTheme.colorScheme.primary
 
-// 单个选择圆：高亮 = primaryContainer 底 + 主色图标；常态 = surfaceContainerHigh 底 + 次色图标。
-@Composable
-private fun SelectorIcon(
-    icon: ImageVector,
-    contentDescription: String,
-    hovered: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        shape = CircleShape,
-        color = if (hovered) MaterialTheme.colorScheme.primaryContainer
-        else MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = modifier.size(selectorIconSize),
+    Box(
+        modifier = Modifier.size(screen),
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = if (hovered) MaterialTheme.colorScheme.onPrimaryContainer
-                else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(selectorIconInternal),
+        // 全页压暗：页面退后，三选项前出（长按上下文菜单口径）
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = progress.value }
+                .background(Color.Black.copy(alpha = SelectorScrimAlpha)),
+        )
+        centers.forEachIndexed { index, center ->
+            val appear = staggeredAppear(progress.value, index)
+            SelectorItem(
+                icon = selectorIconOf(index),
+                contentDescription = selectorDescOf(index),
+                hovered = hoveredZone == index,
+                appear = appear,
+                style = itemStyle,
+                highlightColor = highlightColor,
+                modifier = Modifier.offset {
+                    IntOffset(
+                        (center.x - iconPx / 2f).roundToInt(),
+                        (center.y - iconPx / 2f).roundToInt(),
+                    )
+                },
             )
         }
     }
+}
+
+// 错峰进度：中（语音）从 0 起，两侧延后 SelectorSideDelayFraction 的进度再补满
+private fun staggeredAppear(p: Float, zone: Int): Float {
+    val start = if (zone == ZoneVoice) 0f else SelectorSideDelayFraction
+    return ((p - start) / (1f - start)).coerceIn(0f, 1f)
+}
+
+// 单枚悬浮圆：颗粒/发丝表面 + 投影 + 高亮态；入场按 appear 缩放淡入（0.72 → 1）。
+@Composable
+private fun SelectorItem(
+    icon: ImageVector,
+    contentDescription: String,
+    hovered: Boolean,
+    appear: Float,
+    style: com.mine.minechat.core.designsystem.theme.style.SurfaceStyle,
+    highlightColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(selectorIconSize)
+            .graphicsLayer {
+                alpha = appear
+                val s = 0.72f + 0.28f * appear
+                scaleX = s
+                scaleY = s
+            }
+            .shadow(selectorItemElevation, CircleShape, clip = false)
+            .surface(style, CircleShape)
+            .then(
+                if (hovered) {
+                    Modifier.border(1.5.dp, highlightColor, CircleShape)
+                } else {
+                    Modifier
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = if (hovered) highlightColor else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(selectorIconInternal),
+        )
+    }
+}
+
+// 命中判定：最近的区圆心距离 ≤ 半径即命中；都不在 = -1（手指留在胶囊上/空白处）。
+internal fun zoneOf(pos: Offset, centers: List<Offset>, radius: Float): Int {
+    centers.forEachIndexed { index, center ->
+        val dx = pos.x - center.x
+        val dy = pos.y - center.y
+        if (dx * dx + dy * dy <= radius * radius) return index
+    }
+    return -1
 }
 
 // 三区图标与描述（索引即 ZoneConfig/ZoneVoice/ZonePlus）。
@@ -141,14 +206,4 @@ private fun selectorDescOf(zone: Int): String = when (zone) {
     ZoneConfig -> stringResource(R.string.chat_config_box_desc)
     ZoneVoice -> stringResource(R.string.chat_pill_voice_desc)
     else -> stringResource(R.string.chat_new_chat)
-}
-
-// 命中判定：最近的区圆心距离 ≤ 半径即命中；都不在 = -1（手指留在胶囊上/空白处）。
-internal fun zoneOf(pos: Offset, centers: List<Offset>, radius: Float): Int {
-    centers.forEachIndexed { index, center ->
-        val dx = pos.x - center.x
-        val dy = pos.y - center.y
-        if (dx * dx + dy * dy <= radius * radius) return index
-    }
-    return -1
 }

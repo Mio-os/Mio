@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -65,22 +66,19 @@ internal fun ComposerDecorPill(
     // 手势选择器状态：浮现 + 当前手指所在区
     var selectorShown by remember { mutableStateOf(false) }
     var hoveredZone by remember { mutableIntStateOf(-1) }
-    // 三区圆心（胶囊局部坐标，手势命中判定用）：扇形排布——中 = 正上方，左/右 = 偏 ±45°
+    // 胶囊在窗口中的矩形（全屏浮层的定位基准；手势命中判定同用这套几何）
+    var pillRect by remember { mutableStateOf<Rect?>(null) }
+    // 三区圆心（胶囊局部坐标，手势命中判定用）：±60° 扇弧等角分布
     val zoneCenters = remember(density) {
-        val r = with(density) { selectorArcRadius.toPx() }
         val cx = with(density) { ComposerDimens.pillWidth.toPx() } / 2f
         val cy = with(density) { ComposerDimens.buttonSize.toPx() } / 2f
-        val diag = r * 0.7071f
-        listOf(Offset(cx - diag, cy - diag), Offset(cx, cy - r), Offset(cx + diag, cy - diag))
+        selectorCenterOffsets(density).map { Offset(cx + it.x, cy + it.y) }
     }
     val zoneRadiusPx = with(density) { selectorZoneRadius.toPx() }
-    // Popup 窗偏移（相对胶囊左上角）：窗底中点对齐胶囊圆心
-    val popupOffset = remember(density) {
-        with(density) {
-            val dx = ComposerDimens.pillWidth / 2 - selectorPopupWidth / 2
-            val dy = ComposerDimens.buttonSize - selectorPopupHeight
-            IntOffset(dx.toPx().roundToInt(), dy.toPx().roundToInt())
-        }
+    // 全屏浮层偏移（相对胶囊左上角）：让浮层内容原点对齐窗口原点
+    val overlayOffset = remember(pillRect) {
+        val r = pillRect ?: return@remember IntOffset.Zero
+        IntOffset(-r.left.roundToInt(), -r.top.roundToInt())
     }
 
     // 主页缩放锚点（designsystem 公共层桥上报 app 壳；@Preview 等未 provide 时 null → 壳侧回退默认锚点）
@@ -129,7 +127,11 @@ internal fun ComposerDecorPill(
         modifier = modifier
             .size(width = ComposerDimens.pillWidth, height = ComposerDimens.buttonSize)
             // Container Transform：报整块矩形（bounds+圆角的 morph 起点），不再只报中心
-            .onGloballyPositioned { homeAnchor?.pillRect = it.boundsInRoot() },
+            .onGloballyPositioned {
+                val bounds = it.boundsInRoot()
+                pillRect = bounds
+                homeAnchor?.pillRect = bounds
+            },
         content = {
             Box(
                 modifier = Modifier
@@ -146,16 +148,19 @@ internal fun ComposerDecorPill(
                         waveform?.takeIf { it.visible }?.let { drawPillWaveform(it.samples, pillWaveformColor) }
                     },
             ) {
-                // 手势选择器浮层：独立 Popup 窗（不聚焦不拦触摸），浮在气泡与消息列表之上、不受气泡裁剪
-                Popup(
-                    alignment = Alignment.TopStart,
-                    offset = popupOffset,
-                    properties = PopupProperties(focusable = false),
-                ) {
-                    PillGestureSelector(
-                        shown = selectorShown,
-                        hoveredZone = hoveredZone,
-                    )
+                // 手势选择器浮层：全屏 Popup 窗（不聚焦不拦触摸）——全页压暗 + 三枚悬浮圆浮在一切之上
+                if (pillRect != null) {
+                    Popup(
+                        alignment = Alignment.TopStart,
+                        offset = overlayOffset,
+                        properties = PopupProperties(focusable = false),
+                    ) {
+                        PillGestureSelector(
+                            shown = selectorShown,
+                            hoveredZone = hoveredZone,
+                            pillRect = pillRect,
+                        )
+                    }
                 }
             }
         },
