@@ -11,12 +11,10 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 
 /**
- * 列表触摸标志：任一指针在列表上按下 → touching=true，全部抬起 → false。
- * 供 [ScrollDirector] 的手势闸与取消观察哨消费（按住不动 = 钉底冻结的直觉语义，
- * 顺带保证横滑版本切换期间纵向列表不被程序滚动挪动）。
+ * 触摸标志：任一指针在内容上按下 → touching=true，全部抬起 → false。
  *
- * 2026-11-04 自 FollowState.kt 拆出（守 300 硬门）；内层思考预览的尾钉同样消费本电平
- * （内层按下即冻结，不再等 DragInteraction 过 touchSlop）。
+ * 2026-11-05 重构后唯一消费者 = 内层思考预览的尾钉（按下即冻结，不等 touchSlop）；
+ * 外层列表跟随已改无状态几何（isAtBottom），不再需要它。
  */
 @Stable
 internal class ListTouchFlag {

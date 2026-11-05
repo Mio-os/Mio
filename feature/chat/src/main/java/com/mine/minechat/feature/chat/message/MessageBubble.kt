@@ -84,25 +84,6 @@ fun MessageBubble(
     streaming: Boolean = false,
     // 完成折盒被读位延后（D2）：true 时按流式态直显，等读位结束后再折
     foldHold: Boolean = false,
-    // 异步高度落地回调：只有末条气泡由列表注入（历史消息落地不该把视口拽到底）
-    onAsyncHeightLanded: (() -> Unit)? = null,
-    /**
-     * 实测内容高上报（px）：仅流式末条接（[MessageList] 只给末条传）——[CollapseSlack] 靠它
-     * 取样「闭合前气泡多高」，作为思考框自动闭合期间的高度下限。历史气泡传 null ⇒ 零开销。
-     */
-    onMeasuredHeight: ((Float) -> Unit)? = null,
-    /**
-     * 高度下限（px）：> 0 时本气泡**报告的高度**不低于该值（内容靠上、余量透明留在底部）。
-     * 思考框自动闭合时用它把气泡「冻结在闭合前的高度」，使列表测量端无从夹回 ⇒
-     * 框顶与上文历史零位移（2026-10-29 用户令：只许从底部向上闭合）。
-     */
-    heightFloorPx: () -> Float = { 0f },
-    /**
-     * 高度下限的**差额帽子**（px）：下限最多只许比实测内容高这么多。
-     * = 发起自动闭合那一步的自身内容高（见 [com.mine.minechat.feature.chat.message.CollapseSlack]）。
-     * 0 = 帽子不生效（无测量数据，退回纯下限旧口径）。
-     */
-    heightSlackPx: () -> Float = { 0f },
     /** 末条消息的朗读相位（null = 非末条，不显示听按钮）。 */
     ttsPhase: com.mine.minechat.feature.chat.voice.TtsPlaybackPhase? = null,
     /** 听开关（入参 = 待合成文本，由本气泡从 parts 提取）；null = 无朗读能力。 */
@@ -129,21 +110,8 @@ fun MessageBubble(
         skin = skin,
         macroEvaluator = macroEvaluator,
     )
-    // 高度保底 + 实测上报的挂载顺序**不可颠倒**：
-    //  上报必须在保底**内侧**（先量、后撑），上报的是**真实内容高**；若挂在保底外侧，
-    //  读到的就是被撑高的值 ⇒ 保底把自己当成内容高、永久自我续命（自激，闭合差额永不赎回）。
-    // 测量期读值（批 5）：floor/slack 是动画态，lambda 传下去避免整条气泡每帧重组
-    val floor = Modifier.bubbleHeightFloor(floorPx = heightFloorPx, slackPx = heightSlackPx)
-    val measure = if (onMeasuredHeight != null) {
-        Modifier.onGloballyPositioned { onMeasuredHeight(it.size.height.toFloat()) }
-    } else {
-        Modifier
-    }
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(floor)
-            .then(measure),
+        modifier = modifier.fillMaxWidth(),
         horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
     ) {
         // 头部行：助手侧始终显示（二选一发头像内容）；用户侧随「显示用户头像」开关（关则整行不显示，也不留间距）
@@ -168,8 +136,6 @@ fun MessageBubble(
             ) {
                 CompositionLocalProvider(
                     LocalBodyStreaming provides streaming,
-                    // 异步高度落地总线（批 3a）：只有末条气泡接线；历史消息走默认空实现，落地不拽视口
-                    LocalAsyncHeightLanded provides (onAsyncHeightLanded ?: {}),
                     // 消息内容表面显隐门（「显示消息气泡」铺开到全部内部表面）：气泡/代码块/details/
                     // 图片框/思考卡/摘要卡/盒头卡同开同关，见 LocalMessageSurfaceVisible KDoc。
                     // 盒子弹窗是独立窗口，在 FoldBoxDialog 内重设为 true（不随本门关门）。

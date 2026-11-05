@@ -21,7 +21,6 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.message.ListTouchFlag
 import com.mine.minechat.feature.chat.message.LocalListAnchor
-import com.mine.minechat.feature.chat.message.LocalRenderCommitTick
 import com.mine.minechat.feature.chat.message.rememberReadingToken
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.designsystem.icon.AppIcons
@@ -67,20 +66,11 @@ fun ReasoningStep(part: ChatMessagePart.Thinking) {
     // 且这一步结束（loading 翻转）不会把它抹平（二十一拍二次修正）
     val previewDetached = remember { mutableStateOf(false) }
 
-    // 渲染提交脉冲（列表级下发）：思考是纯 Text 同步渲染，没有 MarkdownText 那样的 artifact 回灌处
-    // 可打点——「内容变化 = 高度即将变化」的同拍脉冲由此补上。正文侧钉底三源里 ② 是唯一保证项，
-    // 思考此前只有 ①（前沿占位、非保证项）和 ③（事后电平、先下垂才发现），高速大块推流时
-    // 底边一帧冲下去几百 px 再被拽回，见 RenderCommitTick KDoc。
-    val renderTick = LocalRenderCommitTick.current
-    // 列表锚定上报通道（2026-10-29）：自动闭合那拍报收缩意图 → 列表把差额垫进末尾留白，
-    // 内容总高不变 ⇒ 库不 clamp ⇒ 框顶（及上文全部历史）零位移，闭合只由框内顶锚完成
-    // （卡顶钉死、底边向上收）。弹窗/Preview 下为 null ⇒ 空转零副作用。
+    // 列表锚定通道：读位上报（展开/划走）+ 外层显式回底世代（内层恢复跟尾）。
+    // 弹窗/Preview 下为 null ⇒ 空转零副作用。
     val listAnchor = LocalListAnchor.current
-    // 本步内容区实测高（px）：自动闭合那拍交给列表当**收缩差额**——保底下限只许比气泡内容高
-    // 出这么多，绝不拿「闭合前整条气泡高」去撑（否则用户手动收起整条展开链 = 底部一大片空白）。
-    var contentHeightPx by remember { mutableStateOf(0f) }
     // 用户手动展开 / 内层被划走 = 读位电平（收起、回尾、外层回底或组件销毁时自动 end）；
-    // 自动预览本身不算读位，避免默认态把流式跟随停掉
+    // 自动预览本身不算读位，避免默认态把折盒延后误触发
     rememberReadingToken(
         active = state == ReasoningCardState.Expanded || previewDetached.value,
         listAnchor = listAnchor,
@@ -99,14 +89,7 @@ fun ReasoningStep(part: ChatMessagePart.Thinking) {
             if (!state.expanded) {
                 state = ReasoningCardState.Preview
             }
-            // 与 recomposition 同帧、在测量前：电平 pending 在增长自己那次测量里 = 钉底原子落地
-            renderTick.tick()
         } else if (state == ReasoningCardState.Preview && !previewDetached.value) {
-            // 自动闭合（2026-10-29 用户令「顶边不允许动」）：先报收缩意图、再翻状态——
-            // 顺序不可倒（与 ThinkingBlock 点开「先上报后翻转」同款）：意图须赶在收起测量之前落地，
-            // 末尾垫高才能在**同一次测量**里把差额补掉；否则差额被 LazyList 夹回 = 框顶下沉 + 历史下移。
-            // 附带本步自身内容高：本次闭合真正会消失的就是这么多（2026-11-04 收窄取样口径）。
-            listAnchor?.collapseIntent(contentHeightPx)
             state = ReasoningCardState.Collapsed
         }
     }
@@ -161,7 +144,6 @@ fun ReasoningStep(part: ChatMessagePart.Thinking) {
             }
         },
         contentVisible = contentVisible,
-        onContentHeight = { contentHeightPx = it },
         content = {
             Box(modifier = Modifier) {
                 ReasoningContent(

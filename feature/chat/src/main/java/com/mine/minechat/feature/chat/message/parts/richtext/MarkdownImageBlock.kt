@@ -26,7 +26,6 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
-import com.mine.minechat.feature.chat.message.LocalAsyncHeightLanded
 import com.mine.minechat.feature.chat.message.parts.respectMessageSurface
 import dev.chrisbanes.haze.HazeState
 
@@ -54,8 +53,6 @@ internal fun MarkdownImageBlock(
     blur: Boolean = false,
     hazeState: HazeState? = null,
 ) {
-    // 图片真正解码落地（占位 160dp → 按比例长高）——列表层据此补一次贴底（批 3a）
-    val onLanded = LocalAsyncHeightLanded.current
     val contour = MaterialTheme.shapes.large
     // 全屏预览开关（组合期瞬时态：滚出销毁即复位，重进重新点开）
     var previewVisible by remember(src) { mutableStateOf(false) }
@@ -68,7 +65,7 @@ internal fun MarkdownImageBlock(
             .clickable { previewVisible = true },
         contentAlignment = Alignment.Center,
     ) {
-        ImageBlockAsyncImage(src = src, onLanded = onLanded)
+        ImageBlockAsyncImage(src = src)
     }
     if (previewVisible) {
         ImagePreviewDialog(src = src, onDismiss = { previewVisible = false })
@@ -77,12 +74,11 @@ internal fun MarkdownImageBlock(
 
 /** Coil 异步图像本体：等比铺开 + 内衬「相框」；加载中 = 定高微光占位、失败 = 居中图标占位。④ B批拆包自 [MarkdownImageBlock]。 */
 @Composable
-private fun ImageBlockAsyncImage(src: String, onLanded: () -> Unit) {
+private fun ImageBlockAsyncImage(src: String) {
     SubcomposeAsyncImage(
         model = src,
         contentDescription = null,
         contentScale = ContentScale.FillWidth,
-        onSuccess = { onLanded() },
         modifier = Modifier
             .fillMaxWidth()
             .padding(ImageBlockInnerPadding),

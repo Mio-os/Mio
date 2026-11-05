@@ -32,17 +32,14 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.core.model.log.ProbeGate
 import com.mine.minechat.feature.chat.R
-import com.mine.minechat.feature.chat.message.LocalAsyncHeightLanded
 import com.mine.minechat.feature.chat.message.parts.LocalMessageSurfaceVisible
 
 /**
- * 富内容**快照面**（2026-11-05 自 RichContentBlockCard.kt 拆出守 300 硬门；纯搬运 + 批 3a 落地信号）。
+ * 富内容**快照面**（2026-11-05 自 RichContentBlockCard.kt 拆出守 300 硬门）。
  *
  * 高度动画纪律：换版本/换代次时宽高比 A→B 若瞬跳，会与文本 Surface 尺寸动画叠加出「先超终值再回落」。
  * 比值改**值动画**（修饰链不动、仅目标值过渡）；位图未就绪不预张终值（防空盒），改持上一就绪比值。
- *
- * 批 3a：首次「未就绪 → 就绪」且比值动画收敛的那一拍，发一次 [LocalAsyncHeightLanded] ——
- * 图片式异步长高不在 Pin 点火源里，生成结束后落地会永久低一截。
+ * （异步长高的贴底已由列表层无状态跟随覆盖：任何布局变化 + 在底部即钉底。）
  */
 @Composable
 internal fun SnapshotFace(
@@ -89,15 +86,6 @@ internal fun SnapshotFace(
         animationSpec = tween(RichRatioSwapMillis),
         label = "richRatio",
     )
-    // 批 3a：首次真正落地 → 通知列表补一次贴底（换版持比不重复打扰）
-    val onHeightLanded = LocalAsyncHeightLanded.current
-    var landedOnce by remember(raster) { mutableStateOf(false) }
-    LaunchedEffect(bitmapReady, ratio) {
-        if (bitmapReady && !landedOnce && ratio == targetRatio) {
-            landedOnce = true
-            onHeightLanded()
-        }
-    }
     // 富内容面不走 surfaceStylePack 收口（裸 border/background），故单独读「显示消息气泡」门
     val surfaceVisible = LocalMessageSurfaceVisible.current
     var cardH by remember { mutableIntStateOf(-1) }

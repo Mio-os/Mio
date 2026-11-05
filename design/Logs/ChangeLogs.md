@@ -1,3 +1,19 @@
+## 2026-11-05 · 跟随机器整体重构：无状态几何（rikkahub 同构），删 7 文件 ~1100 行
+
+- **触发**：用户令「直接按 rikkahub 那种重构」。三个月 20+ 拍补丁的病根 = 顶锚 LazyColumn 上用指令机器模拟底锚行为，越补越复杂。
+- **参照**：rikkahub（GitHub 活跃 AI chat Android 应用）全部跟随语义 = isAtBottom() 8 行 + 自动滚 11 行 + IME 25 行 ≈ **45 行**；MUI X Chat / use-stick-to-bottom / multica / JetChat 全部同构。
+- **改成什么**（跟随判定从"维护状态"变为"当场量几何"）：
+  - **`isAtBottom()`**（[MessageListScrollEffects]）：末项底边距锚线 ≤ 8px = 在底部。**无 following 布尔**——用户滚走 = false 天然停跟；滚回 = true 下次布局钉回；展开出屏 = false 不钉；收起回来 = true 钉回。脱离/回归/读位闸/补钉全部不再需要。
+  - **自动跟随**（唯一钉底路径）：`snapshotFlow { visibleItemsInfo }` 收集——任何布局变化（流式 chunk / 图片落地 / 展开 / 收起 / 底栏增减 / 消息增删）+ 不在滚动中 + 在底部 ⇒ `requestScrollToItem(count+4)`（越界 clamp 到底；与增长同帧落地）。旧机器的意图②④、点火①②、heightLanded、BottomInsetDelta、Settle 全部由这一个效应覆盖。
+  - **IME**：键盘差值直滚（贴底才补，读历史不被键盘拽）——rikkahub 同构。
+  - **发送/回底/定位**：直接 `scrollToItem`（挂起式），无队列无闸门；FAB 回底递增 followEpoch 通知内层预览恢复跟尾。
+  - **FAB 显隐**：`最近滚动过(1.5s) && !isAtBottom`（rikkahub 同款 isRecentScroll）——流式钉底的瞬时离底不点亮它。
+  - **保留**：SavedScroll 位置记忆（贴底哨兵 + positioned 闸）、预取更早页（阈值带上升沿）、读位计数（**仅**供完成折盒延后 D2，不再参与任何滚动判定）、内层预览尾钉（独立小容器，自包含）、followEpoch（外→内唯一通道）。
+- **删除**（8 文件 ~1100 行）：`ScrollDirector.kt`(228) / `ScrollCommand.kt`(31) / `FollowState.kt`(97) / `FollowObserverLoop.kt`(120) / `CollapseSlack.kt`(65) / `RenderCommitTick.kt`(28) / `AsyncHeightSignals.kt` / `CollapseSlackTest.kt`；连带拆掉 `MarkdownText`/`ReasoningStep` 的渲染脉冲打点、`collapseIntent`/`reportBubbleHeight`/`heightLanded` 上报、`bubbleHeightFloor` 保底修饰符、`MessageBubble` 的 floor/slack/measure 参数。
+- **规模**：跟随语义本体 **777 → 164 行**（-79%）；专职滚动/列表层 1284 → 736 行。
+- **验证**：`:feature:chat:compileDebugKotlin` 绿 / `:feature:chat:testDebugUnitTest` 全绿 / `lineGate` 硬门通过。真机验收：流式跟手 / 上滑停跟 / 展开出屏停跟收起复跟 / 键盘贴底 / 切会话位置记忆 / 预取更早页。
+- **回滚点**：`rollback/before-follow-rewrite-rikkahub-20261105`（重构前完整快照）。
+
 ## 2026-11-05 · ❌ 作废：把「几何离底」绝对判据改成「票 + 增量核销」是一次退步（已整体回退）
 
 - **试图做什么**：用户问「嵌套滚动/IME/短内容各自一条规则能否收成一条」，于是把已验证的绝对判据 `overhang > bandPx` 换成「票 + `overhang` 增量核销」（`readerPx` 累计）。理由是与 multica 的两段式同构。

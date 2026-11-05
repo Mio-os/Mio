@@ -44,12 +44,8 @@ internal fun LazyListScope.messageItems(
     onSwipeVersion: (String, Int) -> Unit,
     onDelete: (String) -> Unit,
     onEdit: (String, String) -> Unit,
-    // 测量期读取（批 5）：避免 floorRelease 动画每帧把整列表拖进重组
-    bubbleFloorPx: () -> Float = { 0f },
-    bubbleSlackPx: () -> Float = { 0f },
     // 完成折盒被读位延后（只作用于末条：历史消息早已折好，不能因当前在读而重新摊开）
     foldHold: Boolean = false,
-    listAnchor: ListAnchor? = null,
     ttsController: TtsPlaybackController? = null,
     ttsState: TtsPlaybackState? = null,
 ) {
@@ -89,20 +85,6 @@ internal fun LazyListScope.messageItems(
             streaming = generating && isLast,
             // 读位延后折：只在「末条刚结束、用户还在读」的窗口里生效
             foldHold = if (isLast) foldHold else false,
-            // 异步高度落地（图片解码完成等）→ 一次贴底；只给末条接线
-            onAsyncHeightLanded = if (isLast) {
-                { listAnchor?.heightLanded() }
-            } else {
-                null
-            },
-            // 末条气泡：实测高上报（保底器的取样源）+ 高度保底（顶边钉死的物理承载）
-            onMeasuredHeight = if (isLast) {
-                { px -> listAnchor?.reportBubbleHeight(px) }
-            } else {
-                null
-            },
-            heightFloorPx = { if (isLast) bubbleFloorPx() else 0f },
-            heightSlackPx = { if (isLast) bubbleSlackPx() else 0f },
             // 朗读相位与开关（text 由气泡侧从 parts 提取——朗读面与复制面同源）
             ttsPhase = ttsPhase,
             onListen = if (ttsPhase != null && ttsController != null) {

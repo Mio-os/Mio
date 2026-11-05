@@ -31,7 +31,6 @@ import kotlinx.coroutines.flow.mapLatest
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.core.model.log.ProbeGate
 import com.mine.minechat.feature.chat.message.BodyBuildProbe
-import com.mine.minechat.feature.chat.message.LocalRenderCommitTick
 import com.mine.minechat.feature.chat.message.RichPerfProbe
 import com.mine.minechat.feature.chat.message.parts.LocalBodyStreaming
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichBlockOrdinals
@@ -98,9 +97,6 @@ fun MarkdownText(
             }
             val updatedContent by rememberUpdatedState(content)
             val updatedLatex by rememberUpdatedState(latexEnabled)
-            // 渲染提交脉冲（列表级下发）：artifact 每次落地即打点——与「气泡高度即将变化」同一拍，
-            // 供跟随观察器把钉底电平置在增长自己那次测量里（见 RenderCommitTick KDoc）
-            val renderTick = LocalRenderCommitTick.current
             LaunchedEffect(Unit) {
                 snapshotFlow { updatedContent to updatedLatex }
                     .distinctUntilChanged()
@@ -109,7 +105,6 @@ fun MarkdownText(
                     .flowOn(Dispatchers.Default)
                     .collect {
                         artifact = it
-                        renderTick.tick()
                         // TODO(debug) 复现诊断（症状①开场白 HTML 不显示）：正文解析成什么了——
                         // pre=围栏代码块数（富路由入口）、顶层节点序列、首个 pre 的 code class（围栏语言）
                         // + 代码头 60 字符。结案后移除
