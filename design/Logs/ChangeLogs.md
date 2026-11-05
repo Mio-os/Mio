@@ -3,7 +3,7 @@
 - **触发**：用户指出——三行里「暂无 / 运行中」直接跟在标题后面「有点牵强」，状态应**右对齐**；菜单可以「再宽一点，但别写太宽，让动态撑开」；并照助手/模型行样式**行首加图标**。
 - **改法**（`MenuRow` 重写）：① 行首 `Icon` 20dp（次色）→ 间距 12dp → 标题 bodyLarge（`weight(1f)`、单行省略）→ 间距 12dp → 状态 labelMedium（次色、单行）。② **宽度不写死**：菜单内容列挂 `Modifier.width(IntrinsicSize.Max)`（取「最宽那一行」的自然宽）+ `widthIn(max = 320.dp)` 只做溢出保护；各行 `fillMaxWidth` ⇒ 状态列对齐成一条竖线。③ 行内边距 16/16/12。④ 三行图标：子代理 `Agent` / 后台任务 `Chat_Task` / 记忆沉淀 `Settings_Memory`。
 - **测试**：`BackgroundMenuRowLayoutTest` 扩为 2 例——行渲染与点击 + **状态右边缘对齐**（未合并语义树取 Text 边界，断言「暂无」与「运行中 1/3」右边缘相同，容差 0.5px）；该断言当前通过，证明动态宽口径成立。
-- **验证**：`:feature:chat:testDebugUnitTest` + `:core:designsystem:testDebugUnitTest` + `lineGate` + `:app:compileDebugKotlin` 全绿；**按要求未出包**。
+- **验证**：`:feature:chat:testDebugUnitTest` + `:core:designsystem:testDebugUnitTest` + `lineGate` + `:app:compileDebugKotlin` 全绿；`minechat-release-20261106-02-20.apk` 已 `adb install -r` 覆盖装机（**数据保留**）；观感由用户真机裁定。
 
 ## 2026-11-06 · 模型选择器改版：助手切换器式行列表 + 提供商分区（靠缩进表达层级）
 
