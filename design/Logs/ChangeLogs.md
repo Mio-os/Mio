@@ -1,3 +1,10 @@
+## 2026-11-06 · 崩溃热修：模型选择菜单开窗即崩（DropdownMenu 固有宽度 × LazyColumn）
+
+- **现象**：点模型 chip →「模型选择」→ 立即闪退（`crash-20261106-012934-dump.txt`）。
+- **根因（日志实证）**：`IllegalStateException: Asking for intrinsic measurements of SubcomposeLayout layouts is not supported`，栈在 `onMeasure → ViewRootImpl.performMeasure`。M3 `DropdownMenu` 的内容用 `Modifier.width(IntrinsicSize.Max)` 量宽，会**向子节点问固有宽度**；而列表 `LazyColumn` 是 SubcomposeLayout、**无法回答固有尺寸** ⇒ 抛异常。
+- **改法**（`ModelSelectMenu`）：内容列由 `widthIn(300..340)` 改**固定宽 `width(320.dp)`**——固定尺寸节点直接回答固有宽度、不再下探到 LazyColumn；压缩页锚定菜单同件同修。其它 DropdownMenu 不受影响（内容均为普通 Column/行，非 SubcomposeLayout）。
+- **验证**：`:app:compileDebugKotlin` + `:core:designsystem:compileDebugKotlin` + `lineGate` 绿；`minechat-release-20261106-01-35.apk` 已 `adb install -r` 覆盖装机（**数据保留**）。
+
 ## 2026-11-06 · 手势选择器改页内图层（盖住状态栏、绝不吞触摸）+ 扇形夹角 45°
 
 - **触发**：用户两点——①「系统手机自带的顶部菜单栏没覆盖到」；②「角度不对，直接成半圆了；要的是相邻图标中心两两相隔 45°（左 45°、右 45°）」。

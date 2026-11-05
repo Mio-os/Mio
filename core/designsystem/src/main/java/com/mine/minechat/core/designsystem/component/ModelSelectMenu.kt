@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.DropdownMenu
@@ -20,8 +20,9 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.model.ModelInfo
 
 // 模型锚定菜单私有尺寸（集中声明）
-private val ModelMenuMinWidth = 300.dp
-private val ModelMenuMaxWidth = 340.dp
+// 宽度必须**固定**：M3 DropdownMenu 用 Modifier.width(IntrinsicSize.Max) 量宽，会向内容要固有宽度，
+// 而列表 LazyColumn 是 SubcomposeLayout、无法回答固有尺寸 ⇒ 崩（IllegalStateException）。固定宽节点直接答，不再下探。
+private val ModelMenuWidth = 320.dp
 private val ModelMenuListMaxHeight = 420.dp
 private val ModelMenuListBottomPadding = 8.dp
 
@@ -54,7 +55,7 @@ fun ModelSelectMenu(
         onDismissRequest = onDismissRequest,
         shape = MaterialTheme.shapes.large,
     ) {
-        Column(modifier = Modifier.widthIn(min = ModelMenuMinWidth, max = ModelMenuMaxWidth)) {
+        Column(modifier = Modifier.width(ModelMenuWidth)) {
             ModelSelectSearchBar(query = query, onQueryChange = { query = it })
             if (grouped.isEmpty()) {
                 ModelSelectNoMatch()
