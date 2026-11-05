@@ -11,10 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -32,7 +29,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -54,14 +55,16 @@ internal const val pillHapticMs = 30L
 internal val pillWaveformColor = Color.White
 
 // 长按手势选择器私有尺寸（集中声明）
-private val selectorIconSize = 44.dp
-private val selectorIconInternal = 20.dp
-private val selectorSpacing = 56.dp
-private val selectorRowGap = 12.dp
-// 图标圆心距胶囊顶边的高度（局部坐标 y = -lift）
-private val selectorLift = 40.dp
+private val selectorIconSize = 52.dp
+private val selectorIconInternal = 24.dp
+// 扇形半径：三圆心到胶囊圆心的距离
+private val selectorArcRadius = 84.dp
+// 扇形蒙版半径 = 弧半径 + 圆半径 + 包边
+private val selectorSectorRadius = 120.dp
+// 扇形张角：以正上方为轴左右各半（总 90°）
+private const val SelectorSectorHalfAngle = 45f
 // 命中判定半径（比图标半径略放，容手指粗细）
-private val selectorZoneRadius = 28.dp
+private val selectorZoneRadius = 34.dp
 
 // 手势选择器三区：左 = 配置 / 中 = 语音 / 右 = 加号占位
 private const val ZoneConfig = 0
@@ -69,7 +72,7 @@ private const val ZoneVoice = 1
 private const val ZonePlus = 2
 
 // 装饰胶囊热区 + 面视觉：透明点击层（200ms 双击窗口）+ 白线把手/四色描边自绘，并向 app 壳上报缩放锚点。
-// 长按 = 手势选择：上方浮现 配置|语音|＋ 三图标；滑到语音区即录、滑离即停；配置区松手开配置；空区松手取消。
+// 长按 = 手势选择：上方扇形蒙版里 配置|语音|＋ 三圆扇形排布；滑到语音区即录、滑离即停；配置区松手开配置；空区松手取消。
 @Composable
 internal fun ComposerDecorPill(
     onAttachTap: () -> Unit,
@@ -92,12 +95,26 @@ internal fun ComposerDecorPill(
     // 手势选择器状态：浮现 + 当前手指所在区
     var selectorShown by remember { mutableStateOf(false) }
     var hoveredZone by remember { mutableIntStateOf(-1) }
-    // 三区圆心（局部坐标）：横排等距、纵排统一抬升
+    // 三区圆心（局部坐标）：扇形排布——中 = 正上方，左/右 = 偏 ±45°
     val zoneCenters = remember(density) {
-        val spacing = with(density) { selectorSpacing.toPx() }
-        val lift = with(density) { selectorLift.toPx() }
+        val r = with(density) { selectorArcRadius.toPx() }
         val cx = with(density) { ComposerDimens.pillWidth.toPx() } / 2f
-        listOf(Offset(cx - spacing, -lift), Offset(cx, -lift), Offset(cx + spacing, -lift))
+        val cy = with(density) { ComposerDimens.buttonSize.toPx() } / 2f
+        val diag = r * 0.7071f
+        listOf(Offset(cx - diag, cy - diag), Offset(cx, cy - r), Offset(cx + diag, cy - diag))
+    }
+    // 三圆图标定位（dp，相对胶囊左上角）
+    val zoneOffsets = remember(density) {
+        val r = selectorArcRadius.value
+        val cx = ComposerDimens.pillWidth.value / 2f
+        val cy = ComposerDimens.buttonSize.value / 2f
+        val diag = r * 0.7071f
+        val half = selectorIconSize.value / 2f
+        listOf(
+            Offset(cx - diag - half, cy - diag - half),
+            Offset(cx - half, cy - r - half),
+            Offset(cx + diag - half, cy - r - half),
+        )
     }
     val zoneRadiusPx = with(density) { selectorZoneRadius.toPx() }
 
@@ -167,20 +184,20 @@ internal fun ComposerDecorPill(
                 PillGestureSelector(
                     shown = selectorShown,
                     hoveredZone = hoveredZone,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .offset(y = -(selectorLift + selectorIconSize / 2)),
+                    zoneOffsets = zoneOffsets,
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
         },
     )
 }
 
-// 手势选择器浮层：配置 | 语音 | ＋ 三圆横排，浮在胶囊上方；手指所在圆高亮。
+// 手势选择器浮层：扇形蒙版（胶囊圆心为轴、正上方 ±45°）+ 配置|语音|＋ 三圆扇形排布；手指所在圆高亮。
 @Composable
 private fun PillGestureSelector(
     shown: Boolean,
     hoveredZone: Int,
+    zoneOffsets: List<Offset>,
     modifier: Modifier = Modifier,
 ) {
     AnimatedVisibility(
@@ -189,40 +206,55 @@ private fun PillGestureSelector(
         exit = fadeOut(tween(100)),
         modifier = modifier,
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(selectorRowGap)) {
-            SelectorIcon(
-                icon = AppIcons.Settings_Config,
-                contentDescription = stringResource(R.string.chat_config_box_desc),
-                hovered = hoveredZone == ZoneConfig,
-            )
-            SelectorIcon(
-                icon = AppIcons.Settings_Voice,
-                contentDescription = stringResource(R.string.chat_pill_voice_desc),
-                hovered = hoveredZone == ZoneVoice,
-            )
-            SelectorIcon(
-                icon = AppIcons.Add,
-                contentDescription = stringResource(R.string.chat_new_chat),
-                hovered = hoveredZone == ZonePlus,
-            )
+        // 蒙版色：surfaceContainer 高不透明度压在输入区上，圆与蒙版一体
+        val maskColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawBehind { drawSectorMask(color = maskColor) },
+        ) {
+            zoneOffsets.forEachIndexed { index, offset ->
+                SelectorIcon(
+                    icon = selectorIconOf(index),
+                    contentDescription = selectorDescOf(index),
+                    hovered = hoveredZone == index,
+                    modifier = Modifier.offset(x = offset.x.dp, y = offset.y.dp),
+                )
+            }
         }
     }
 }
 
+// 扇形蒙版：以胶囊圆心为轴、正上方 ±45° 的扇形（饼切），半径盖过三圆外沿。
+private fun DrawScope.drawSectorMask(color: Color) {
+    val cx = size.width / 2f
+    val cy = size.height / 2f
+    val r = selectorSectorRadius.toPx()
+    val rect = Rect(center = Offset(cx, cy), radius = r)
+    val path = Path().apply {
+        moveTo(cx, cy)
+        // 画布角度：270° = 正上方；从 225° 扫到 315°
+        arcTo(rect, startAngleDegrees = 270f - SelectorSectorHalfAngle, sweepAngleDegrees = SelectorSectorHalfAngle * 2f, forceMoveTo = false)
+        close()
+    }
+    drawPath(path, color = color, style = Fill)
+}
+
 // 单个选择圆：高亮 = primaryContainer 底 + 主色图标；常态 = surfaceContainerHigh 底 + 次色图标。
 @Composable
-private fun SelectorIcon(icon: ImageVector, contentDescription: String, hovered: Boolean) {
+private fun SelectorIcon(
+    icon: ImageVector,
+    contentDescription: String,
+    hovered: Boolean,
+    modifier: Modifier = Modifier,
+) {
     Surface(
         shape = CircleShape,
         color = if (hovered) MaterialTheme.colorScheme.primaryContainer
         else MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.size(selectorIconSize),
+        modifier = modifier.size(selectorIconSize),
     ) {
-        Column(
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.fillMaxSize(),
-        ) {
+        Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
@@ -232,6 +264,20 @@ private fun SelectorIcon(icon: ImageVector, contentDescription: String, hovered:
             )
         }
     }
+}
+
+// 三区图标与描述（索引即 ZoneConfig/ZoneVoice/ZonePlus）。
+private fun selectorIconOf(zone: Int): ImageVector = when (zone) {
+    ZoneConfig -> AppIcons.Settings_Config
+    ZoneVoice -> AppIcons.Settings_Voice
+    else -> AppIcons.Add
+}
+
+@Composable
+private fun selectorDescOf(zone: Int): String = when (zone) {
+    ZoneConfig -> stringResource(R.string.chat_config_box_desc)
+    ZoneVoice -> stringResource(R.string.chat_pill_voice_desc)
+    else -> stringResource(R.string.chat_new_chat)
 }
 
 // 命中判定：最近的区圆心距离 ≤ 半径即命中；都不在 = -1（手指留在胶囊上/空白处）。

@@ -3,12 +3,12 @@ package com.mine.minechat.feature.chat.composer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -38,9 +38,9 @@ import com.mine.minechat.feature.chat.R
 
 // 模型 chip 私有尺寸（集中声明）
 private val modelChipIconSize = 24.dp
-private val modelChipMenuGap = 20.dp
-private val modelChipOptionIconSize = 22.dp
-private val modelChipOptionGap = 6.dp
+private val modelChipForkGap = 14.dp
+private val modelChipForkIconSize = 48.dp
+private val modelChipForkIconInternal = 22.dp
 
 // chip 二级叉：-1 = 关 / 0 = 两选项主叉 / 1 = 思考档位 / 2 = 模型选择
 private const val ChipPageClosed = -1
@@ -88,24 +88,23 @@ internal fun ModelChipMenu(
                 }
             }
         }
-        // 主叉：思考 | 模型 两选项横排
+        // 主叉：思考 | 模型 两枚纯图标圆上下排列（思考在上、模型贴近 chip），无文字
         DropdownMenu(
             expanded = page == ChipPageMain,
             onDismissRequest = close,
-            shape = MaterialTheme.shapes.large,
+            containerColor = Color.Transparent,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(modelChipMenuGap),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            ) {
-                ChipOption(
+            Column(verticalArrangement = Arrangement.spacedBy(modelChipForkGap)) {
+                ChipForkIcon(
                     icon = AppIcons.Model_Thinking,
-                    label = stringResource(R.string.chat_config_thinking),
+                    contentDescription = stringResource(R.string.chat_config_thinking),
                     onClick = { page = ChipPageThinking },
                 )
-                ChipOption(
+                ChipForkIcon(
                     icon = AppIcons.Settings_Model,
-                    label = stringResource(R.string.chat_config_section_model),
+                    contentDescription = stringResource(R.string.chat_config_section_model),
                     onClick = { page = ChipPageModel },
                 )
             }
@@ -126,7 +125,7 @@ internal fun ModelChipMenu(
             onDismissRequest = close,
             expanded = page == ChipPageModel,
             footer = {
-                androidx.compose.material3.DropdownMenuItem(
+                DropdownMenuItem(
                     text = { Text(text = stringResource(R.string.chat_model_menu_manage)) },
                     onClick = {
                         onManageModels()
@@ -138,29 +137,21 @@ internal fun ModelChipMenu(
     }
 }
 
-// 主叉单选项：图标上、两字标签下。
+// 主叉单枚：纯图标圆（无文字），surfaceContainerHigh 底。
 @Composable
-private fun ChipOption(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun ChipForkIcon(icon: ImageVector, contentDescription: String, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.size(modelChipForkIconSize),
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(modelChipOptionGap),
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-        ) {
+        Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = icon,
-                contentDescription = label,
+                contentDescription = contentDescription,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(modelChipOptionIconSize),
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(modelChipForkIconInternal),
             )
         }
     }
