@@ -3,14 +3,18 @@ package com.mine.minechat.feature.chat.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -23,7 +27,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.icon.AppIcons
@@ -41,6 +47,15 @@ private val pillSlotSize = 40.dp
 private val pillSlotIconSize = 20.dp
 // 菜单板圆角（与输入框/展开容器观感同族）
 private val menuCorner = 20.dp
+// 菜单行尺寸（私有集中）：行首图标 / 间距 / 内边距；宽度不写死（靠 IntrinsicSize.Max 动态撑开，只封顶）
+private val MenuRowIconSize = 20.dp
+private val MenuRowIconGap = 12.dp
+private val MenuRowStatusGap = 12.dp
+private val MenuRowStartPadding = 16.dp
+private val MenuRowEndPadding = 16.dp
+private val MenuRowVerticalPadding = 12.dp
+// 宽度上限：状态文案（如沉淀进度）过长时别把菜单撑出屏
+private val MenuMaxWidth = 320.dp
 
 // 后台中心入口（普通顶栏形态）：任务图标 + 运行徽章；点开 = 锚定下拉三分区菜单（表面 = 输入框同款）
 @Composable
@@ -137,17 +152,24 @@ private fun BackgroundCenterEntry(
             shadowElevation = 0.dp,
         ) {
             Column(
-                modifier = Modifier.surface(surfaceStyle, RoundedCornerShape(menuCorner), hazeState),
+                // 宽度动态撑开：取「最宽那一行」的自然宽，各行 fillMaxWidth ⇒ 状态列对齐成一条；只做上限保护
+                modifier = Modifier
+                    .width(IntrinsicSize.Max)
+                    .widthIn(max = MenuMaxWidth)
+                    .surface(surfaceStyle, RoundedCornerShape(menuCorner), hazeState),
             ) {
                 MenuRow(
+                    icon = AppIcons.Agent,
                     title = stringResource(R.string.chat_background_subagents),
                     status = subagentMenuLine(children.size, runningSubagents),
                 ) { expanded = false; dialog = BackgroundDialog.Subagents }
                 MenuRow(
+                    icon = AppIcons.Chat_Task,
                     title = stringResource(R.string.chat_background_jobs),
                     status = jobsMenuLine(jobs.size, runningJobs),
                 ) { expanded = false; dialog = BackgroundDialog.Jobs }
                 MenuRow(
+                    icon = AppIcons.Settings_Memory,
                     title = stringResource(R.string.chat_background_consolidation),
                     status = consolidationMenuLine(sessionStatus, globalStatus),
                 ) { expanded = false; dialog = BackgroundDialog.Consolidation }
@@ -160,29 +182,50 @@ private fun BackgroundCenterEntry(
     }
 }
 
-// 一行分区：标题 + 运行状态文字；点击进二级弹窗（internal：菜单行原语，供测试与展开层复用）
+// 一行分区：行首图标 + 标题（占中）+ 状态（贴右）；点击进二级弹窗。
+// 宽度不写死：外层 Column 用 IntrinsicSize.Max 取「最宽那一行」，各行 fillMaxWidth ⇒ 状态列自然右对齐成一条。
 @Composable
-internal fun MenuRow(title: String, status: String, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(end = 8.dp),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.padding(end = 12.dp),
-                )
-                Text(
-                    text = status,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-        onClick = onClick,
-    )
+internal fun MenuRow(
+    icon: ImageVector,
+    title: String,
+    status: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(
+                start = MenuRowStartPadding,
+                end = MenuRowEndPadding,
+                top = MenuRowVerticalPadding,
+                bottom = MenuRowVerticalPadding,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(MenuRowIconSize),
+        )
+        Spacer(Modifier.width(MenuRowIconGap))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(MenuRowStatusGap))
+        Text(
+            text = status,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 // 三行状态文案（纯 @Composable 取词）

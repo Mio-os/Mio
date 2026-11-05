@@ -111,7 +111,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── ChatDimens.kt    · 侧栏抽屉共用尺寸（internal object：drawerMenuWidth 144dp——菜单横移量按列表级实测宽度算与行渲染两处共用，跨两文件故落 feature 级）
 │   │       │   ├── background/       · 后台中心（右上角入口，#70 M1）：三分区锚定下拉 + 二级弹窗（高度帽 420dp 内滚）
 │   │       │   │   ├── BackgroundCenterViewModel.kt · 三源合一 VM（子代理 = observeChildren + SubagentLiveBus.runningIds / 后台作业 = BackgroundJobCenter.jobs / 沉淀 = statusFlow 本会话路 + 全局路）；cancelJob 直通引擎注册表、retryConsolidation = organize(SESSION)；纯派生不落库
-│   │       │   │   ├── BackgroundCenterButton.kt · 入口两形态（普通 = IconButton + BadgedBox；简洁 = **胶囊左槽裸形态**〔#70 R3：40dp 槽 + 20dp 图标，底盘归宿主胶囊〕）+ 徽章（运行中子代理 + 运行中作业 + 沉淀中，全 0 不出）+ 锚定 DropdownMenu 三行（子代理/后台任务/记忆沉淀，行尾运行状态文字）+ 二级弹窗路由；onOpenSubagent 穿线（ChatScreen → ChatScaffoldContent → ChatTopBar → 本件，子代理弹窗点行进子会话页）
+│   │       │   │   ├── BackgroundCenterButton.kt · 入口两形态（普通 = IconButton + BadgedBox；简洁 = **胶囊左槽裸形态**〔#70 R3：40dp 槽 + 20dp 图标，底盘归宿主胶囊〕）+ 徽章（运行中子代理 + 运行中作业 + 沉淀中，全 0 不出）+ 锚定 DropdownMenu 三行菜单（2026-11-06 行式改版：**行首图标 20dp + 标题占中 + 状态贴右**〔子代理/后台任务/记忆沉淀〕；板宽**动态撑开**——内容列 `width(IntrinsicSize.Max)` 取最宽行 + `widthIn(max=320)` 只做保护，状态列对齐成一条）+ 二级弹窗路由；onOpenSubagent 穿线（ChatScreen → ChatScaffoldContent → ChatTopBar → 本件，子代理弹窗点行进子会话页）
 │   │       │   │   ├── BackgroundCenterDialogs.kt · 弹窗壳（Dialog + Surface + 标题行关闭钮 + heightIn 帽内滚）+ 子代理列表弹窗（点行 = 收弹窗进子代理会话页，运行态 + 短 id）+ 沉淀弹窗（本会话/全局两块：运行进度、上次结果、失败原因 + 本会话路重试）；formatTime 月-日 时:分
 │   │       │   │   └── BackgroundJobsDialog.kt · 后台任务弹窗两态：分区列表（进行中在前带取消钮 / 已结束）→ 点行进单条详情（命令全文 + 起止时间 + 退出码 + 失败原因 + 输出文件落点）
 │   │       │   ├── component/       · 聊天页 / 侧边栏私有子组件
