@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>本会话设置 · 预览图总览</title>
+<style>
+  :root{--ink:#191C20;--muted:#6B7280;--line:#E3E6EC;--bg:#F4F6FA;--card:#fff;--brand:#1F6FEB}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+    -webkit-font-smoothing:antialiased;line-height:1.6}
+  .wrap{max-width:1180px;margin:0 auto;padding:36px 24px 80px}
+  header h1{font-size:24px;margin:0 0 8px;letter-spacing:.3px}
+  header p{color:var(--muted);font-size:14px;margin:0 0 6px;max-width:74em}
+  .links{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 8px}
+  .links a{display:inline-flex;align-items:center;gap:6px;text-decoration:none;font-size:13px;
+    color:var(--brand);background:#fff;border:1px solid #D8E3F8;border-radius:999px;padding:7px 14px}
+  .links a.ghost{color:#4B5563;border-color:var(--line)}
+  h2{font-size:15px;margin:38px 0 12px;display:flex;align-items:center;gap:10px}
+  h2 em{font-style:normal;font-size:11px;font-weight:600;color:#fff;background:#6B7280;
+    border-radius:999px;padding:2px 8px;letter-spacing:.2px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px}
+  figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;
+    box-shadow:0 2px 10px rgba(20,30,60,.04)}
+  figure img{width:100%;height:auto;display:block;border-radius:10px;background:#E9EBF0}
+  figcaption{padding:10px 4px 2px}
+  figcaption b{font-size:13px;display:block;margin-bottom:3px}
+  figcaption span{font-size:12px;color:var(--muted);display:block}
+  figcaption .say{color:#B45309;font-size:11.5px;margin-top:4px}
+  .note{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-top:14px;
+    font-size:13px;color:#3F4652}
+  .note b{color:#111827}
+  .note ul{margin:6px 0 0;padding-left:18px}
+  .note li{margin:4px 0}
+  code{background:#F1F3F7;border-radius:4px;padding:1px 5px;font-family:Consolas,monospace;font-size:11.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>本会话设置 · 预览图总览</h1>
+    <p>会话级配置从底栏输入胶囊里拆出来之后的样子。<b>这只是交互原型</b>（1px = 1dp，360×800，配色取自
+      BrandPreset / ClaudePreset），<b>不是应用截图，也没改 App 代码</b>。</p>
+    <p>想点着看：打开左边的「交互预览」页，点手机里任何控件，右侧会实时记录「点了什么 → 出现什么」。</p>
+    <div class="links">
+      <a href="会话设置面板_交互预览.html">▶ 打开交互预览（可点）</a>
+      <a class="ghost" href="../Logs/ChangeLogs.md">变更记录</a>
+      <a class="ghost" href="../demo/">本目录</a>
+    </div>
+  </header>
+
+  <h2>入口与聊天页 <em>入口不抢输入区</em></h2>
+  <div class="grid">
+    <figure>
+      <img src="预览图/01_聊天页_新入口.png" alt="聊天页">
+      <figcaption><b>01 · 聊天页：顶栏多了一颗滑块圆钮</b>
+        <span>底栏只剩「+ 附件 / 胶囊 / 发送」三件；上下文环留在胶囊缝上。</span>
+        <span class="say">切「简洁 / 普通」两种顶栏，入口都在右上同一位。</span>
+      </figcaption>
+    </figure>
+    <figure>
+      <img src="预览图/11_简洁顶栏.png" alt="简洁顶栏">
+      <figcaption><b>02 · 简洁顶栏：两圆内位</b>
+        <span>简洁形态右侧 = 本会话设置 + 新建，左圆仍是菜单；中间留空不动。</span>
+      </figcaption>
+    </figure>
+    <figure>
+      <img src="预览图/09_抽屉摘要行.png" alt="抽屉摘要行">
+      <figcaption><b>03 · 抽屉顶部摘要行（第二发现路径）</b>
+        <span>「本会话 · 模型 · 注入方式 · 42%」整行进面板——唯一能同时放「值 + 入口」的空白位。</span>
+      </figcaption>
+    </figure>
+    <figure>
+      <img src="预览图/10_现状对照_旧面板.png" alt="现状旧面板">
+      <figcaption><b>04 · 现状：旧面板有多挤</b>
+        <span>无标题、无分组，附件 3 键 + 8 瓦片平铺，压缩/执行模式整宽混排。</span>
+        <span class="say">这就是「乱」的来源：容器天生鼓励塞东西。</span>
+      </figcaption>
+    </figure>
+  </div>
+
+  <h2>面板：三组 + 只读区 <em>行形态可预测</em></h2>
+  <div class="grid">
+    <figure>
+      <img src="预览图/02_本会话设置面板.png" alt="面板上半">
+      <figcaption><b>05 · 面板上半：标题 + 分组 + 值胶囊</b>
+        <span>有 chevron = 进二级页；值胶囊 = 就地弹层。两类行为一眼可分。</span>
+      </figcaption>
+    </figure>
+    <figure>
+      <img src="预览图/15_面板下半部.png" alt="面板下半">
+      <figcaption><b>06 · 面板下半：能力 + 本会话</b>
+        <span>工具行值暴露三绑定；上下文用量是只读区；记忆/子代理归「内容」。</span>
+      </figcaption>
+    </figure>
+    <figure>
+      <img src="预览图/13_新会话_分层告知.png" alt="新会话告知">
+      <figcaption><b>07 · 新会话态：把「静默倒灌」摆上台面</b>
+        <span>会话未落库时，改动其实写进助手默认值——用黄条明说，而不是悄悄生效。</span>
+      </figcaption>
+    </figure>
+    <figure>
+      <img src="预览图/12_标注模式.png" alt="标注">
+      <figcaption><b>08 · 标注模式（交互页里可开关）</b>
+        <span>1 顶栏入口 · 2 分层副标题 · 3 分组 · 4 值胶囊 · 5 chevron · 6 模型级 · 7 参数/动作分离 · 8 只读区。</span>
+      </figcaption>
+    </figure>
+    <figure>
+      <img src="预览图/14_Claude主题.png" alt="Claude 主题">
+      <figcaption><b>09 · Claude 暖色预设下同一面板</b>
+        <span>只换了色槽，结构/尺寸/层级不变（主题与结构解耦）。</span>
+      </figcaption>
+    </figure>
+  </div>
+
+  <h2>值胶囊 = 就地弹层 <em>不离开会话、不弹键盘</em></h2>
+  <div class="grid">
+    <figure>
+      <img src="预览图/03_模型选择_就地弹层.png" alt="模型">
+      <figcaption><b>10 · 模型：收拢底栏那颗独立图标</b>
+        <span>标题下就写明「只改本会话；助手默认在助手详情改」。</span>
+      </figcaption>
+    </figure>
+    <figure>
+      <img src="预览图/04_思考档位_模型级.png" alt="思考">
+      <figcaption><b>11 · 思考：值旁标「模型级」</b>
+        <span>它写的是模型行、全 App 同模型共享，不是会话级——必须在界面上说清。</span>
+      </figcaption>
+    </figure>
+    <figure>
+      <img src="预览图/05_采样滚轮.png" alt="采样">
+      <figcaption><b>12 · 采样：滚轮，与全局/助手页同款</b>
+        <span>消灭「会话层打字、另两层滚轮」的分叉，也不再有输入框顶起面板。</span>
+      </figcaption>
+    </figure>
+  </div>
+
+  <h2>二级页与动作 <em>破坏性动作离入口层</em></h2>
+  <div class="grid">
+    <figure>
+      <img src="预览图/06_上下文压缩页.png" alt="压缩页">
+      <figcaption><b>13 · 压缩：参数与动作分离</b>
+        <span>参数就地改；「立即压缩」单独一行，写明约 60 秒 / 消耗 token。</span>
+      </figcaption>
+    </figure>
+    <figure>
+      <img src="预览图/07_压缩二次确认.png" alt="压缩确认">
+      <figcaption><b>14 · 二次确认 + 生成中禁用</b>
+        <span>确认后收面板，结果只由底部 Snackbar 回音（不再挡在弹窗里）。</span>
+      </figcaption>
+    </figure>
+    <figure>
+      <img src="预览图/08_工具整页.png" alt="工具整页">
+      <figcaption><b>15 · 工具：整页路由，不再压进 80% 弹窗</b>
+        <span>顶部先给三条绑定（知识库 / 工作环境 / 出图），再给本地工具开关。</span>
+      </figcaption>
+    </figure>
+  </div>
+
+  <div class="note">
+    <b>三句取舍</b>
+    <ul>
+      <li><b>入口不做手势、不做长按</b>：全 App 的长按语言已是「就地次要动作（解绑/菜单）」，再用在入口上用户归纳不出来；手势预算已被胶囊、抽屉、系统返回占满。</li>
+      <li><b>双语义放在值行上</b>：长按已绑定的预设/世界书/正则 = 解绑确认，与助手绑定页同一手势。</li>
+      <li><b>v1 不做「继承 / 已覆盖」行级徽标</b>：快照是整包复制，库里没有「哪几个键被改过」的信息——只做组级说明，避免展示假信息。</li>
+    </ul>
+  </div>
+
+  <div class="note">
+    <b>怎么复核</b>
+    <ul>
+      <li>尺寸口径：面板顶角 28 / 把手 48 / 最高 82%；行 ≥54；值胶囊 32 高；入口圆 40（触控 ≥48）。</li>
+      <li>行形态：有 chevron = 进页；值胶囊 = 就地弹层；开关 = 行内 Switch。三类不混用。</li>
+      <li>整页只在「工具 / 记忆 / 子代理」出现，其余都留在面板内。</li>
+    </ul>
+  </div>
+</div>
+</body>
+</html>
