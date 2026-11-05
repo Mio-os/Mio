@@ -7,7 +7,7 @@
   3. **长按只留删除**：新增 `combinedClickable` 长按 → 单项菜单「删除」→ **确认 AlertDialog** → `BackgroundCenterViewModel.deleteSubagent` → 走唯一用例 `SessionDeletion`（墓碑 / 取消在飞 / 事务删库 / 附属清理）。子代理行原先**没有**长按，此为新增。
   4. **文件拆分**：子代理列表独立成 `BackgroundSubagentsDialog.kt`（`BackgroundCenterDialogs.kt` 触 300 行硬门）；`EmptyLine` 升 `internal`；`BackgroundCenterViewModel` 构造器改 `internal`（参数含模块内 `SessionDeletion`，暴露面只留流与动作）。
 - **徽章（既有行为，确认无改动）**：右上角任务图标数字 = 运行中子代理数 + 运行中后台作业数 +（沉淀中计 1），累加为合集。
-- **验证**：`:app:compileDebugKotlin` + `:feature:chat:testDebugUnitTest` + `:core:designsystem:testDebugUnitTest` + `lineGate` 全绿；**未出包**（子代理弹窗依赖 Koin VM，仍归真机验收）。
+- **验证**：`:app:compileDebugKotlin` + `:feature:chat:testDebugUnitTest` + `:core:designsystem:testDebugUnitTest` + `lineGate` 全绿；`minechat-release-20261106-02-43.apk` 已 `adb install -r` 覆盖装机（**数据保留**）；观感与删除链路归真机验收。
 
 ## 2026-11-06 · 模型选择菜单 + 配置菜单接入统一表面（颗粒/毛玻璃 + 发丝描边）
 
