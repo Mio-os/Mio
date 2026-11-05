@@ -1,4 +1,13 @@
+## 2026-11-05 · 底部栏手势二改：模型 chip 两叉浮层 + 长按手势选择器 + 右侧只留发送
+
+- **触发**：用户裁定（「点模型不直接进选择器，上方浮出 思考/模型 两个图标；长按不直接进语音，上方浮 3 个图标——中语音/左配置/右加号占位；滑到语音上即录、离开即停；配置上松手直接进配置；右侧只放一个发送」；四点确认：双击语义不变、空区松手取消、语音滑离或松手都结束、浮现震动代替开录震动）。
+- **模型 chip**（`ModelChipMenu` 重写）：外观回归原样式（32dp 热区圆 + 品牌图标/通用占位，去箭头去文字）；单击 → 上方浮「思考 | 模型」两叉（图标+两字标签），思考叉 → 档位滑条盒（`ThinkingLevelMenu` 自配置菜单抽共享件），模型叉 → `ModelSelectMenu`（含管理尾行）。
+- **长按手势选择器**（`ComposerDecorPill` 重写 + `ShortDoubleTapGestureLayer` 增 `onLongPressDrag` 手指位置上报，唯一消费方）：长按浮现 配置⚙/语音/＋ 三圆（横排 56dp 间距、抬升 40dp，浮现震动一拍）；滑入语音圆 = 开录（波形照画）、滑离或在场松手 = 停录识别（可再进再录）；配置圆上松手 = 打开配置菜单；空区松手 = 取消；双击主页/单击附件语义不变。
+- **配置菜单去按钮化**（`ConfigBoxMenu` → `ConfigBoxMenus`）：开合态上提（`ComposerBar` 持有，手势松手落配置置 true），六行主菜单 + 思考/执行模式二级盒锚在胶囊上方；底部行右侧只剩发送/停止。
+- **验证**：`:app:compileDebugKotlin` + `lineGate` + `:feature:chat` 单测绿；`minechat-release-20261105-20-16.apk` 已 `adb install -r` 覆盖装机（**数据保留**）；真机走查归用户。
+
 ## 2026-11-05 · 配置盒改版：底部栏重排（模型 chip + 配置盒）+ 弹窗内换页链整体退役 + 记忆三域归一
+
 
 - **触发**：用户裁定底部栏/配置弹窗形态（「点工具它向左换页还在 dialog 里，怪」「一直底部弹窗很麻烦」「像右上角那样盒子点开出盒子」）；调研 M3/NN/g/厂商做法后拍板按推荐方案做一版。回滚点 `rollback-20261105-configbox-start`。
 - **底部栏重排**（`ComposerBottomRow`）：左 = 模型 chip（`ModelChipMenu`：品牌图标 + 模型名 + 下箭头，点开 = 锚定 `ModelSelectMenu`〔designsystem 新件：搜索 + 分组行卡 + footer 槽，分区件复用 ModelSelectSheetParts〕+「管理全部模型」尾行 → ProviderRoute）；右 = 配置盒（`ConfigBoxMenu`：六行主菜单 + 思考二级盒〔ThinkingLevelSlider 原位续调〕+ 执行模式二级盒〔自由/流程对勾即写 + 流程图行进整页〕）；中胶囊手势不变；发送恒最右。

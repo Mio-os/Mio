@@ -1,15 +1,11 @@
 package com.mine.minechat.feature.chat.composer
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -26,25 +22,27 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.chat.R
 import kotlinx.coroutines.flow.StateFlow
 
-// 底部行右组内距：配置盒与发送键之间的缝
-private val endGroupGap = 8.dp
-
-// 输入栏底部按钮行：模型 chip（左）+ 装饰胶囊热区（中，缩放转场锚点上报端）+ 配置盒与发送/停止（右）。
-// 模型 chip 与配置盒由调用方以槽位注入（各自自带锚定菜单），本行只管排布。
+// 输入栏底部按钮行：模型 chip（左）+ 胶囊热区（中，长按 = 手势选择器）+ 发送/停止（右，唯一按钮）。
+// 模型 chip 与配置菜单以槽位注入（各自自带锚定菜单），本行只管排布。
 @Composable
 internal fun ComposerBottomRow(
     modelChip: @Composable () -> Unit,
+    // 胶囊单击 = 附件短 sheet
     onAttachTap: () -> Unit,
     onPillDoubleClick: () -> Unit,
-    onPillLongClick: () -> Unit,
-    onPillLongPressEnd: () -> Unit,
+    // 长按手势选择：语音区进/出（进 = 开录，离/在场松手 = 停录识别）
+    onPillVoiceStart: () -> Unit,
+    onPillVoiceEnd: () -> Unit,
+    // 手势选择器配置区松手：打开配置菜单（configMenus 槽随开合态锚在胶囊上）
+    onPillConfigClick: () -> Unit,
     messageAnimation: Boolean,
     generating: Boolean,
     awaitingFirstToken: Boolean,
-    configBox: @Composable () -> Unit,
+    // 配置菜单宿主（锚定胶囊），开合态由调用方持有
+    configMenus: @Composable () -> Unit,
     onSendClick: () -> Unit,
     onCancelGenerate: () -> Unit,
-    // 语音输入状态/响度（null = 不启用语音；录音期胶囊显示波形）。
+    // 语音输入状态/响度（null = 不启用语音；录音期胶囊画波形）。
     voiceState: StateFlow<com.mine.minechat.feature.chat.voice.VoiceInputState>? = null,
     pillAmplitude: StateFlow<Float>? = null,
     // 输入框有内容（草稿或附件）：有内容即可发送，生成中同样的键用于入队。
@@ -58,28 +56,29 @@ internal fun ComposerBottomRow(
             .height(ComposerDimens.buttonSize),
     ) {
         Box(modifier = Modifier.align(Alignment.CenterStart)) { modelChip() }
-        ComposerDecorPill(
-            onAttachTap = onAttachTap,
-            onPillDoubleClick = onPillDoubleClick, onPillLongClick = onPillLongClick,
-            onPillLongPressEnd = onPillLongPressEnd,
-            messageAnimation = messageAnimation, generating = generating, awaitingFirstToken = awaitingFirstToken,
-            voiceState = voiceState, pillAmplitude = pillAmplitude,
-            modifier = Modifier.align(Alignment.Center),
-        )
-        // 右侧组：配置盒 + 发送（发送恒最右）
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(endGroupGap),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.align(Alignment.CenterEnd),
-        ) {
-            configBox()
-            ComposerSendStopButton(
+        Box(modifier = Modifier.align(Alignment.Center)) {
+            ComposerDecorPill(
+                onAttachTap = onAttachTap,
+                onPillDoubleClick = onPillDoubleClick,
+                onPillVoiceStart = onPillVoiceStart,
+                onPillVoiceEnd = onPillVoiceEnd,
+                onPillConfigClick = onPillConfigClick,
+                messageAnimation = messageAnimation,
                 generating = generating,
-                canSend = canSend,
-                onSendClick = onSendClick,
-                onCancelGenerate = onCancelGenerate,
+                awaitingFirstToken = awaitingFirstToken,
+                voiceState = voiceState,
+                pillAmplitude = pillAmplitude,
             )
+            configMenus()
         }
+        // 右侧只剩发送/停止一颗
+        ComposerSendStopButton(
+            generating = generating,
+            canSend = canSend,
+            onSendClick = onSendClick,
+            onCancelGenerate = onCancelGenerate,
+            modifier = Modifier.align(Alignment.CenterEnd),
+        )
     }
 }
 
@@ -91,13 +90,14 @@ private fun ComposerSendStopButton(
     canSend: Boolean,
     onSendClick: () -> Unit,
     onCancelGenerate: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     // 生成中：有内容 = 发送（入队）图标，无内容 = 停止图标
     val showStop = generating && !canSend
     val sendStopLabel = stringResource(if (showStop) R.string.chat_stop else R.string.chat_send)
     Surface(
         onClick = if (showStop) onCancelGenerate else onSendClick,
-        modifier = Modifier
+        modifier = modifier
             .size(ComposerDimens.buttonSize)
             .semantics { contentDescription = sendStopLabel },
         shape = CircleShape,
@@ -117,12 +117,13 @@ private fun ComposerBottomRowPreview() {
             modelChip = {},
             onAttachTap = {},
             onPillDoubleClick = {},
-            onPillLongClick = {},
-            onPillLongPressEnd = {},
+            onPillVoiceStart = {},
+            onPillVoiceEnd = {},
+            onPillConfigClick = {},
             messageAnimation = false,
             generating = false,
             awaitingFirstToken = false,
-            configBox = {},
+            configMenus = {},
             canSend = true,
             onSendClick = {},
             onCancelGenerate = {},

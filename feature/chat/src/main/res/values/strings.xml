@@ -20,6 +20,7 @@
     <string name="chat_select_model">选择模型</string>
     <string name="chat_model_menu_manage">管理全部模型</string>
     <string name="chat_config_box_desc">会话配置</string>
+    <string name="chat_pill_voice_desc">语音输入</string>
     <string name="chat_scroll_to_bottom">回到底部</string>
 
     <!-- 聊天·消息分页（阶段 5）：顶部浮条「正在拼接更早一页」（见 message/LoadOlderChip.kt） -->

@@ -80,6 +80,8 @@ fun ComposerBar(
 ) {
     // 附件弹窗可见态：单击胶囊置 true，弹窗关闭/操作完成置 false
     var showAttachSheet by remember { mutableStateOf(false) }
+    // 配置菜单开合态：长按手势选择器松手落配置时置 true（菜单锚在胶囊上方）
+    var configMenuOpen by remember { mutableStateOf(false) }
     // 生效配置（会话 config 优先，新聊天态回退助手当前值）——配置盒值源唯一流
     val promptModeViewModel: PromptModeViewModel = koinViewModel()
     val effectiveConfig by promptModeViewModel.effectiveConfig.collectAsStateWithLifecycle()
@@ -111,11 +113,13 @@ fun ComposerBar(
         // 输入框：距气泡上/左/右 2dp，随内容自动撑开、5 行封顶后内部滚动
         ComposerTextInput(textFieldState = textFieldState)
         Spacer(Modifier.height(inputFieldBottomGap))
-        // 底部按钮行：模型 chip（左）+ 胶囊热区（中）+ 配置盒与发送/停止（右）
+        // 底部按钮行：模型 chip（左）+ 胶囊热区（中，长按 = 手势选择器）+ 发送/停止（右）
         ComposerBottomRow(
             modelChip = {
                 ModelChipMenu(
                     modelName = bindings.modelName,
+                    thinking = bindings.thinking,
+                    onThinkingLevelSelect = { if (!readOnly) bindings.onThinkingLevelSelect(it) },
                     models = bindings.chatModels,
                     currentModelId = bindings.currentModelId,
                     onSelect = { if (!readOnly) bindings.onModelSelect(it) },
@@ -124,17 +128,20 @@ fun ComposerBar(
             },
             onAttachTap = { if (!readOnly) showAttachSheet = true },
             onPillDoubleClick = { if (enablePillGestures) bindings.onPillDoubleClick() },
-            onPillLongClick = { if (enablePillGestures) bindings.onPillLongClick() },
-            // 长按抬手 = 语音输入松手（只读页不启用）
-            onPillLongPressEnd = { if (enablePillGestures) bindings.onPillLongPressEnd() },
+            // 手势选择器语音区：进 = 开录，离/在场松手 = 停录识别（原长按语义，改由滑入语音区触发）
+            onPillVoiceStart = { if (enablePillGestures) bindings.onPillLongClick() },
+            onPillVoiceEnd = { if (enablePillGestures) bindings.onPillLongPressEnd() },
+            onPillConfigClick = { if (!readOnly) configMenuOpen = true },
             messageAnimation = bindings.messageAnimation,
             generating = generating,
             awaitingFirstToken = awaitingFirstToken,
             // 语音波形只在胶囊手势可用（非只读）时才有意义
             voiceState = if (enablePillGestures) bindings.voiceState else null,
             pillAmplitude = if (enablePillGestures) bindings.pillAmplitude else null,
-            configBox = {
-                ConfigBoxMenu(
+            configMenus = {
+                ConfigBoxMenus(
+                    open = configMenuOpen,
+                    onOpenChange = { configMenuOpen = it },
                     thinking = bindings.thinking,
                     config = effectiveConfig,
                     onThinkingLevelSelect = { if (!readOnly) bindings.onThinkingLevelSelect(it) },
