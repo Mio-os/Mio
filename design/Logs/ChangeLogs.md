@@ -1,3 +1,9 @@
+## 2026-11-05 · 后台中心下拉菜单补圆角（#70）
+
+- **触发**：用户真机反馈「右上角弹窗没有圆角，丑」；不出包。
+- **改动**：`BackgroundCenterButton` 的 DropdownMenu 补 `shape = MaterialTheme.shapes.large`（AssistantSwitcher 同款先例；M3 默认近直角）。
+- **验证**：`compileDebugKotlin` 绿；真机走查归用户。
+
 ## 2026-11-05 · 简洁顶栏右侧合并一体胶囊（#70 R3）
 
 - **触发**：用户拍板「两个气泡合并为一个整体——左侧任务图标、右侧加号」；不出包。

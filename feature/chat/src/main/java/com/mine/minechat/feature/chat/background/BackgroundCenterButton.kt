@@ -105,7 +105,12 @@ private fun BackgroundCenterEntry(
                 }
             }
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        // 圆角与 AssistantSwitcher 同款（M3 默认近直角，不传 shape 会丑）
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            shape = MaterialTheme.shapes.large,
+        ) {
             MenuRow(
                 title = stringResource(R.string.chat_background_subagents),
                 status = subagentMenuLine(children.size, runningSubagents),
