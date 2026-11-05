@@ -35,9 +35,16 @@ private val dialogContentPadding = 20.dp
 
 // 弹窗路由：一分区一弹窗
 @Composable
-internal fun BackgroundCenterDialogHost(dialog: BackgroundDialog, onDismiss: () -> Unit) {
+internal fun BackgroundCenterDialogHost(
+    dialog: BackgroundDialog,
+    onOpenSubagent: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
     when (dialog) {
-        BackgroundDialog.Subagents -> BackgroundSubagentsDialog(onDismiss = onDismiss)
+        BackgroundDialog.Subagents -> BackgroundSubagentsDialog(
+            onOpen = onOpenSubagent,
+            onDismiss = onDismiss,
+        )
         BackgroundDialog.Jobs -> BackgroundJobsDialog(onDismiss = onDismiss)
         BackgroundDialog.Consolidation -> BackgroundConsolidationDialog(onDismiss = onDismiss)
     }
@@ -79,9 +86,12 @@ internal fun BackgroundDialogScaffold(
     }
 }
 
-// 子代理弹窗：本会话子会话列表（运行态 + 短 id），只读
+// 子代理弹窗：本会话子会话列表（运行态 + 短 id），点行进子代理会话页（app 壳接线）
 @Composable
-internal fun BackgroundSubagentsDialog(onDismiss: () -> Unit) {
+internal fun BackgroundSubagentsDialog(
+    onOpen: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val viewModel: BackgroundCenterViewModel = koinViewModel()
     val children by viewModel.children.collectAsStateWithLifecycle()
     val runningIds by viewModel.runningSubagentIds.collectAsStateWithLifecycle()
@@ -91,11 +101,13 @@ internal fun BackgroundSubagentsDialog(onDismiss: () -> Unit) {
         onDismiss = onDismiss,
     ) {
         if (children.isEmpty()) {
+            // 空态：整幅居中（左右 + 上下都由页面内容区居中提供，文本自身也居中排）
             EmptyLine(text = stringResource(R.string.chat_subagent_empty))
         } else {
             CardGroup {
                 children.forEach { session ->
                     item(
+                        onClick = { onDismiss(); onOpen(session.id) },
                         leadingContent = { EntityIcon(name = "子") },
                         headlineContent = {
                             Text(session.title, maxLines = 1, overflow = TextOverflow.Ellipsis)

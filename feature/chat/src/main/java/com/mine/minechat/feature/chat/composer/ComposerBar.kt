@@ -84,9 +84,6 @@ fun ComposerBar(
     val effectiveConfig by promptModeViewModel.effectiveConfig.collectAsStateWithLifecycle()
     // 执行模式页 VM：同注入页口径本层创建
     val runModeViewModel: RunModeViewModel = koinViewModel()
-    // 子代理 tile 数量：与 SubagentSheet 共用同一 VM（同 nav entry 作用域）
-    val subagentViewModel: SubagentViewModel = koinViewModel()
-    val subagentChildren by subagentViewModel.children.collectAsStateWithLifecycle()
     // 输入框内部状态：以 ViewModel 的 draft 为源初始化，再用两条 effect 与其双向同步
     val textFieldState = rememberTextFieldState(initialText = draft)
     ComposerDraftSync(
@@ -160,11 +157,7 @@ fun ComposerBar(
         memoryPage = bindings.sessionMemoryPage,
         // 记忆编辑页：点文件继续向左、留在弹窗内（禁止路由；内容由 app 薄壳注入）
         memoryEditPage = bindings.sessionMemoryEditPage,
-        // 子代理页：VM 在本层创建（弹窗只负责显示），点行由 app 壳接线进真会话
-        subagentViewModel = subagentViewModel,
-        onOpenSubagent = bindings.onOpenSubagent,
         effectiveConfig = effectiveConfig,
-        subagentCount = subagentChildren.size,
     )
 }
 

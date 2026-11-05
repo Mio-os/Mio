@@ -16,7 +16,7 @@ import androidx.compose.ui.Modifier
 private const val PageSlideMillis = 260
 
 // 配置弹窗的页枚举：声明顺序即层级（Main 是母页；MemoryEdit 是唯一第三级），顺序决定滑动方向。
-internal enum class ConfigSheetPage { Main, Params, Tools, Subagents, Inject, Flow, Memory, MemoryEdit }
+internal enum class ConfigSheetPage { Main, Params, Tools, Compress, Inject, Flow, Memory, MemoryEdit }
 
 // 页返回目标：第二级一律回主格栅；MemoryEdit（第三级）回记忆页。
 internal val ConfigSheetPage.parent: ConfigSheetPage
@@ -31,7 +31,7 @@ internal fun ConfigSheetPager(
     main: @Composable () -> Unit,
     params: @Composable () -> Unit,
     tools: @Composable () -> Unit,
-    subagents: @Composable () -> Unit,
+    compress: @Composable () -> Unit,
     inject: @Composable () -> Unit,
     // 执行模式详情页（自由/流程 + 流程图软引用）。
     flow: @Composable () -> Unit = {},
@@ -60,7 +60,7 @@ internal fun ConfigSheetPager(
             ConfigSheetPage.Main -> main()
             ConfigSheetPage.Params -> params()
             ConfigSheetPage.Tools -> tools()
-            ConfigSheetPage.Subagents -> subagents()
+            ConfigSheetPage.Compress -> compress()
             ConfigSheetPage.Inject -> inject()
             ConfigSheetPage.Flow -> flow()
             ConfigSheetPage.Memory -> memory()

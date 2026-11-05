@@ -99,9 +99,6 @@
     <string name="chat_config_memory_value">本会话记忆</string>
 
     <!-- 子代理（工具异步 T4，配置面板「子代理」块 + 会话 sheet） -->
-    <string name="chat_config_subagent">子代理</string>
-    <string name="chat_config_subagent_value">会话内的子代理记录</string>
-    <string name="chat_config_subagent_count">%1$d 个子代理</string>
     <string name="chat_subagent_title">子代理</string>
     <string name="chat_subagent_empty">本会话还没有子代理会话</string>
     <string name="chat_subagent_running">运行中…</string>

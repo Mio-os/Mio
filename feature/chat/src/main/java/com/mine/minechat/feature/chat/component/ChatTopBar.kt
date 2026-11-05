@@ -43,12 +43,13 @@ private val topBarCircleGap = 12.dp
 // 简洁形态的浮动总高（圆 + 上呼吸）：简洁形态不占布局高度，宿主按此常量给同层 overlay 让位
 internal val chatTopBarFloatingHeight: Dp = topBarCircleSize + topBarCircleTopInset
 
-// 顶栏·普通形态：CenterAlignedTopAppBar——左菜单 / 中会话标题（空回退「新聊天」，单行居中）/ 右新建；占布局高度，无底盘无毛玻璃
+// 顶栏·普通形态：CenterAlignedTopAppBar——左菜单 / 中会话标题（空回退「新聊天」，单行居中）/ 右组（后台中心 + 新建）；占布局高度，无底盘无毛玻璃
 @Composable
 internal fun ChatTopBarNormal(
     uiState: ChatUiState,
     onMenuClick: () -> Unit,
     onNewChatClick: () -> Unit,
+    onOpenSubagent: (String) -> Unit = {},
 ) {
     CenterAlignedTopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
@@ -65,7 +66,7 @@ internal fun ChatTopBarNormal(
         },
         actions = {
             // 后台中心入口：钉在「新建」左侧（子代理/后台作业/沉淀三分区锚定菜单）
-            BackgroundCenterIconButton()
+            BackgroundCenterIconButton(onOpenSubagent = onOpenSubagent)
             IconButton(onClick = onNewChatClick) {
                 Icon(
                     imageVector = AppIcons.Chat_New,
@@ -76,11 +77,12 @@ internal fun ChatTopBarNormal(
     )
 }
 
-// 顶栏·简洁形态：去掉标题，只留左右两颗带底盘的圆按钮（底盘与输入框同配方，吃「毛玻璃效果」闸）；悬浮不占布局高度，消息从其下滚过
+// 顶栏·简洁形态：去掉标题，只留左右带底盘的圆按钮（底盘与输入框同配方，吃「毛玻璃效果」闸）；悬浮不占布局高度，消息从其下滚过
 @Composable
 internal fun ChatTopBarSimple(
     onMenuClick: () -> Unit,
     onNewChatClick: () -> Unit,
+    onOpenSubagent: (String) -> Unit = {},
     hazeState: HazeState?,
     glassBlur: Boolean,
     modifier: Modifier = Modifier,
@@ -114,6 +116,7 @@ internal fun ChatTopBarSimple(
             BackgroundCenterCircleButton(
                 surfaceStyle = surfaceStyle,
                 hazeState = hazeState,
+                onOpenSubagent = onOpenSubagent,
             )
             ChatTopBarCircleButton(
                 icon = AppIcons.Chat_New,

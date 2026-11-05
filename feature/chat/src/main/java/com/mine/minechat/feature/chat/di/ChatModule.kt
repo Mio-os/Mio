@@ -27,7 +27,6 @@ import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichCon
 import com.mine.minechat.feature.chat.background.BackgroundCenterViewModel
 import com.mine.minechat.feature.chat.composer.PromptModeViewModel
 import com.mine.minechat.feature.chat.composer.RunModeViewModel
-import com.mine.minechat.feature.chat.composer.SubagentViewModel
 import com.mine.minechat.feature.chat.composer.TodoViewModel
 import com.mine.minechat.feature.chat.notify.AppForegroundTracker
 import com.mine.minechat.feature.chat.viewstate.ChatViewStateStore
@@ -149,8 +148,6 @@ val chatModule = module {
     // speech 传 Lazy：VM 构造不再解析 SpeechService（它摸 cacheDir + DataStore）
     viewModel { ChatViewModel(get(), speech = lazy { get() }, profiles = get()) }
     viewModelOf(::ChatDrawerViewModel)
-    // 子代理会话 sheet VM：只看当前会话名下的子代理（observeByParent + 过程回放）
-    viewModelOf(::SubagentViewModel)
     // 后台中心 VM：右上角入口三分区（子代理/后台作业/沉淀）三源合一
     viewModelOf(::BackgroundCenterViewModel)
     // 提示词注入模式 sheet VM：当前会话的覆盖值流 + 就地写库；tile 值与 sheet 共用同一实例

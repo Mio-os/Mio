@@ -13,8 +13,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.core.model.DEFAULT_COMPRESS_KEEP_PERCENT
-import com.mine.minechat.core.model.DEFAULT_COMPRESS_RATIO
 import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.SessionConfig
@@ -22,8 +20,9 @@ import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.core.model.defaultThinking
 import com.mine.minechat.feature.chat.R
 
-// 输入胶囊弹窗的配置区（附件区下方，新配置项一律追加到这一区）：思考/参数/绑定/工具/压缩/记忆/子代理/执行模式各 tile。
-// 会话级值读生效快照、写经分流；思考是模型级例外（值读当前模型、点档位写回模型）。展示层在 ConfigTiles。
+// 输入胶囊弹窗的配置区（附件区下方，新配置项一律追加到这一区）：思考/参数/绑定/工具/压缩/记忆/执行模式各 tile。
+// 会话级值读生效快照、写经分流；思考是模型级例外（值读当前模型、点档位写回模型）。
+// 子代理入口已迁右上角后台中心（#70）；压缩 tile 左滑进「上下文压缩」详情页（压缩模型/压缩比/保留比例/手动压缩）。
 @Composable
 internal fun ConfigSection(
     // 生效配置快照（会话 config 优先，新聊天态回退助手当前值；null = 兜底展示）。
@@ -37,22 +36,15 @@ internal fun ConfigSection(
     onBindingClick: () -> Unit,
     // 「工具」单击 → 右滑进工具详情页（默认本地工具页签，页内底部两页签切 MCP）。
     onToolsClick: () -> Unit,
-    // 自动压缩弹窗的两个必填输入框（压缩比 / 保留比例）：两项都合法才回调。
-    onCompressParamsChange: (ratio: Int, keepPercent: Int) -> Unit = { _, _ -> },
-    // 「立即压缩」：压当前显示会话；未配压缩模型时弹窗内按钮禁用。
-    onCompressNow: () -> Unit = {},
+    // 「上下文压缩」单击 → 右滑进压缩详情页（模型/压缩比/保留比例/手动压缩）。
+    onCompressClick: () -> Unit = {},
     // 会话记忆：点开本会话的记忆 sheet（现场卡 + 会话文件）。
     onMemoryClick: () -> Unit = {},
-    // 子代理：点开本会话的子代理会话 sheet（真会话回放）。
-    onSubagentClick: () -> Unit = {},
     // 执行模式：页内左滑进「执行模式」详情页。
     onRunModeClick: () -> Unit = {},
-    // 当前父会话名下的直接子会话数；0 = 尚未有子代理。
-    subagentCount: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     var showThinkingDialog by rememberSaveable { mutableStateOf(false) }
-    var showCompressDialog by rememberSaveable { mutableStateOf(false) }
 
     ConfigTiles(
         thinking = thinking,
@@ -63,11 +55,9 @@ internal fun ConfigSection(
         onSamplingClick = onParamsClick,
         onToolsClick = onToolsClick,
         onBindingClick = onBindingClick,
-        onCompressClick = { showCompressDialog = true },
+        onCompressClick = onCompressClick,
         onMemoryClick = onMemoryClick,
-        onSubagentClick = onSubagentClick,
         onRunModeClick = onRunModeClick,
-        subagentCount = subagentCount,
         modifier = modifier,
     )
 
@@ -77,17 +67,6 @@ internal fun ConfigSection(
             selectedIndex = thinking.selectedIndex,
             onSelect = onThinkingLevelSelect,
             onDismiss = { showThinkingDialog = false },
-        )
-    }
-    if (showCompressDialog) {
-        // modelReady：快照键直判（compressModelId 非空）≡ TaskModelResolver.compressModelId 口径（globalDefault 恒空）
-        CompressDialog(
-            ratio = config?.compressRatio ?: DEFAULT_COMPRESS_RATIO,
-            keepPercent = config?.compressKeepPercent ?: DEFAULT_COMPRESS_KEEP_PERCENT,
-            modelReady = config?.compressModelId?.isNotBlank() == true,
-            onParamsChange = onCompressParamsChange,
-            onCompressNow = onCompressNow,
-            onDismiss = { showCompressDialog = false },
         )
     }
 }

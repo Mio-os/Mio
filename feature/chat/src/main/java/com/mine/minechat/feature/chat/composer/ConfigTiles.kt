@@ -19,7 +19,7 @@ import java.util.Locale
 // 配置区私有尺寸：集中声明
 private val configTileGap = 10.dp
 
-// 配置区展示层（纯渲染无状态）：思考/参数、工具/记忆、子代理/绑定并排 + 压缩/执行模式整宽，同构 ConfigTile。
+// 配置区展示层（纯渲染无状态）：思考/参数、工具/记忆、绑定/执行模式并排 + 压缩整宽，同构 ConfigTile。
 // 会话级值由调用方从会话 config 生效快照取好传入；「思考」例外，值来自当前模型，单击弹档位窗。
 @Composable
 internal fun ConfigTiles(
@@ -33,9 +33,7 @@ internal fun ConfigTiles(
     onBindingClick: () -> Unit,
     onCompressClick: () -> Unit,
     onMemoryClick: () -> Unit,
-    onSubagentClick: () -> Unit,
     onRunModeClick: () -> Unit = {},
-    subagentCount: Int,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -82,22 +80,18 @@ internal fun ConfigTiles(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(configTileGap)) {
             ConfigTile(
-                icon = AppIcons.Agent,
-                title = stringResource(R.string.chat_config_subagent),
-                value = if (subagentCount > 0) {
-                    stringResource(R.string.chat_config_subagent_count, subagentCount)
-                } else {
-                    stringResource(R.string.chat_config_subagent_value)
-                },
-                onClick = onSubagentClick,
-                modifier = Modifier.weight(1f),
-            )
-            ConfigTile(
                 icon = AppIcons.Assistant_TavernBinding,
                 title = stringResource(R.string.chat_config_binding),
                 // 绑定值 = 模式优先：SIMPLE 显「绑定不生效」，PRESET 显绑定来源短值；细节在注入 sheet/绑定页。
                 value = bindingModeValue(config),
                 onClick = onBindingClick,
+                modifier = Modifier.weight(1f),
+            )
+            ConfigTile(
+                icon = AppIcons.Settings_Flow,
+                title = stringResource(R.string.chat_config_runmode),
+                value = runModeValue(config),
+                onClick = onRunModeClick,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -111,12 +105,6 @@ internal fun ConfigTiles(
                 format = stringResource(R.string.chat_config_compress_value_percent),
             ),
             onClick = onCompressClick,
-        )
-        ConfigTile(
-            icon = AppIcons.Settings_Flow,
-            title = stringResource(R.string.chat_config_runmode),
-            value = runModeValue(config),
-            onClick = onRunModeClick,
         )
     }
 }

@@ -1,3 +1,12 @@
+## 2026-11-05 · 后台中心 R2：配置区拆解（#70）——子代理退役 + 压缩整合
+
+- **触发**：用户拍板「底部继续拆解：子代理拆到上方（上方有了底部就拆掉）；压缩模型跟上下文压缩放一起（点 tile 配模型 + 压缩比 + 保留比例 + 手动压缩）；参数以后归模型页面」。
+- **子代理退役**：`SubagentsDetailPage.kt`/`SubagentViewModel.kt`/`ConfigSheetPage.Subagents` 整链删除；配置区 8→6 tiles（思考/参数｜工具/记忆｜绑定/执行模式｜压缩整宽）；**后台中心子代理弹窗点行 = 收弹窗进子代理会话页**（onOpenSubagent 穿线 ChatScreen→ChatScaffoldContent→ChatTopBar→BackgroundCenterButton，原 ComposerBindings 通道拆除）。
+- **压缩整合**：新 `CompressDetailPage.kt`（压缩模型行 ModelSelectSheet 长按解绑 + 压缩比/保留比例必填框 + 手动压缩，原 CompressDialog 语义逐字平移后删除）；`ParamsDetailPage` 瘦身为纯温度/Top-P；`ConfigSection` 压缩弹窗态拆除。
+- **验证**：feature:chat 全量单测 + `compileDebugKotlin` + `lineGate` 全绿；真机走查归用户。
+- **D11 预告（破坏性）**：参数归模型页 = 主库 **v49 清库**（ModelEntity 加采样列 + resolveSampling 改模型级 + 全局/助手采样 UI 退役）——**装机首启清聊天数据，装前先数据管理导出备份；用户点头后开工**。
+- **连带文档**：方案修订块 R2（D3 落地/D10 压缩整合/D11 待拍板）+ §6 追加、全局台账 #70、分家台账 T2b 销号/T4 新立、FILETREE（composer 区 3 删 1 增 7 改 + background 两条）。
+
 ## 2026-11-05 · 后台中心 M0+M1：右上角后台活动入口落地（#70）
 
 - **触发**：用户拍板（修订块 R1）——右上角加 `task.svg` 图标入口（钉「新建」左侧、两形态一致），点开 = 锚定下拉三分区（子代理/后台任务/记忆沉淀 + 运行计数），点行进二级弹窗（高度帽内滚）；非 dialog 非底部弹窗，对齐 DSH trigger+portal 面板模式。

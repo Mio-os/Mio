@@ -16,6 +16,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.DEFAULT_COMPRESS_KEEP_PERCENT
+import com.mine.minechat.core.model.DEFAULT_COMPRESS_RATIO
 import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.SessionConfig
@@ -27,7 +29,7 @@ import com.mine.minechat.feature.chat.attachments.newCameraFile
 import kotlinx.coroutines.launch
 import java.io.File
 
-// 输入胶囊弹窗（配置弹窗）：主格栅页（附件按钮 + 配置区）+ 各详情页（参数/注入/工具/记忆/子代理/执行模式）。
+// 输入胶囊弹窗（配置弹窗）：主格栅页（附件按钮 + 配置区）+ 各详情页（参数/压缩/注入/工具/记忆/执行模式）。
 // 跳转型点击先收弹窗再导航；详情页一律弹窗内左滑进入。
 @Composable
 internal fun AttachSheet(
@@ -38,7 +40,7 @@ internal fun AttachSheet(
     thinking: ThinkingConfig,
     // 思考档位点选：写回当前模型（不是会话快照）。
     onThinkingLevelSelect: (Int) -> Unit = {},
-    onCompressParamsChange: (targetTokens: Int, keepPercent: Int) -> Unit = { _, _ -> },
+    onCompressParamsChange: (ratio: Int, keepPercent: Int) -> Unit = { _, _ -> },
     // 压缩模型候选。
     compressModels: List<ModelInfo> = emptyList(),
     // 压缩模型直切（空串 = 解绑，回落聊天模型）。
@@ -56,14 +58,8 @@ internal fun AttachSheet(
     memoryPage: @Composable (onBack: () -> Unit, onOpenFile: (String, String, MemoryCategory) -> Unit) -> Unit = { _, _ -> },
     // 记忆文件编辑页内容，参数 = (文件名, 类别, 会话 id, 返回)。
     memoryEditPage: @Composable (String, MemoryCategory, String, () -> Unit) -> Unit = { _, _, _, _ -> },
-    // 子代理详情页：点行 → 收弹窗并进子代理会话页（app 壳接线）。
-    onOpenSubagent: (String) -> Unit = {},
-    // 子代理会话列表 VM。
-    subagentViewModel: SubagentViewModel? = null,
     // 生效配置快照（会话 config 优先，新聊天态回退助手当前值；配置区值源）。
     effectiveConfig: SessionConfig? = null,
-    // 当前会话直接子会话数（子代理 tile 值）。
-    subagentCount: Int = 0,
 ) {
     val pickers = rememberAttachPickers(onPicked = onPicked, onDismiss = onDismiss)
 
@@ -85,19 +81,15 @@ internal fun AttachSheet(
                         thinking = thinking,
                         onThinkingLevelSelect = onThinkingLevelSelect,
                         effectiveConfig = effectiveConfig,
-                        subagentCount = subagentCount,
                         onParamsClick = { page = ConfigSheetPage.Params },
-                        onCompressParamsChange = onCompressParamsChange,
-                        // 与跳转型点击同款先收弹窗：压缩结果只有底部 Snackbar 一条回音，弹窗不关就挡着看不见
-                        onCompressNow = { onDismiss(); onCompressNow() },
+                        // 压缩 = 页内左滑进「上下文压缩」详情页（模型/压缩比/保留比例/手动压缩同页）
+                        onCompressClick = { page = ConfigSheetPage.Compress },
                         // 绑定 = 页内左滑进「注入」详情页（直接看当前绑定；原 PromptModeSheet 已退役）
                         onBindingClick = { page = ConfigSheetPage.Inject },
                         // 工具 = 页内左滑进详情页（默认本地工具页签），不再收弹窗跳整页路由
                         onToolsClick = { page = ConfigSheetPage.Tools },
                         // 记忆 = 页内左滑进「记忆」详情页（原整页路由 SessionMemoryRoute 退役）
                         onMemoryClick = { page = ConfigSheetPage.Memory },
-                        // 子代理 = 页内左滑进详情页（不再叠一层独立弹窗）
-                        onSubagentClick = { page = ConfigSheetPage.Subagents },
                         // 执行模式 = 页内左滑进详情页（#65 M0）
                         onRunModeClick = { page = ConfigSheetPage.Flow },
                     )
@@ -106,10 +98,22 @@ internal fun AttachSheet(
                     ParamsDetailPage(
                         temperature = effectiveConfig?.temperature,
                         topP = effectiveConfig?.topP,
+                        onParamsChange = onSamplingChange,
+                        onBack = { page = ConfigSheetPage.Main },
+                    )
+                },
+                compress = {
+                    CompressDetailPage(
                         compressModelId = effectiveConfig?.compressModelId.orEmpty(),
                         compressModels = compressModels,
-                        onParamsChange = onSamplingChange,
+                        ratio = effectiveConfig?.compressRatio ?: DEFAULT_COMPRESS_RATIO,
+                        keepPercent = effectiveConfig?.compressKeepPercent ?: DEFAULT_COMPRESS_KEEP_PERCENT,
+                        // modelReady：快照键直判（compressModelId 非空）≡ TaskModelResolver.compressModelId 口径（globalDefault 恒空）
+                        modelReady = effectiveConfig?.compressModelId?.isNotBlank() == true,
                         onCompressModelChange = onCompressModelChange,
+                        onParamsChange = onCompressParamsChange,
+                        // 与跳转型点击同款先收弹窗：压缩结果只有底部 Snackbar 一条回音，弹窗不关就挡着看不见
+                        onCompressNow = { onDismiss(); onCompressNow() },
                         onBack = { page = ConfigSheetPage.Main },
                     )
                 },
@@ -171,16 +175,6 @@ internal fun AttachSheet(
                             memoryEditTarget = null
                             page = ConfigSheetPage.Memory
                         }
-                    }
-                },
-                subagents = {
-                    // VM 在 ComposerBar 层创建（弹窗是独立窗口）；点行 = 收弹窗 → 进子代理会话页
-                    subagentViewModel?.let { vm ->
-                        SubagentsDetailPage(
-                            viewModel = vm,
-                            onBack = { page = ConfigSheetPage.Main },
-                            onOpen = { id -> onDismiss(); onOpenSubagent(id) },
-                        )
                     }
                 },
             )

@@ -151,7 +151,6 @@ fun ChatScreen(
         onHomeClick, onTavernBindingClick, sessionToolsContent, sessionMemoryPage, sessionMemoryEditPage,
         // 压缩模型候选
         models.chatSelectable(),
-        onOpenSubagent,
         voiceWiring)
 
     // 侧边栏打开时返回键优先关抽屉，避免落到返回栈把根页 Chat pop 掉退出 App。
@@ -199,6 +198,8 @@ fun ChatScreen(
                 onLoadOlder = viewModel::onLoadOlder,
                 // 顶栏布局（设置·布局·主页面）：简洁 = 悬浮圆按钮 / 普通 = 标题顶栏
                 chatHeaderStyle = effectSettings.chatHeaderStyle,
+                // 后台中心子代理弹窗点行 → 进子代理会话页（app 壳接线；原配置区入口已退役）
+                onOpenSubagent = onOpenSubagent,
                 todoCard = todoCard,
                 queueCard = queueCard,
             )

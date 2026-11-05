@@ -55,6 +55,4 @@ data class ComposerBindings(
     val sessionMemoryPage: @Composable (onBack: () -> Unit, onOpenFile: (String, String, com.mine.minechat.core.model.MemoryCategory) -> Unit) -> Unit = { _, _ -> },
     // 记忆文件编辑页内容（app 薄壳注入；参数 = 文件名 / 类别 / 会话 id / 返回）。
     val sessionMemoryEditPage: @Composable (String, com.mine.minechat.core.model.MemoryCategory, String, () -> Unit) -> Unit = { _, _, _, _ -> },
-    // 点子代理行 → 进子代理会话页（app 壳接线导航；feature 不认识路由）
-    val onOpenSubagent: (String) -> Unit = {},
 )

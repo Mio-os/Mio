@@ -1,29 +1,21 @@
 package com.mine.minechat.feature.chat.composer
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.component.EditorTextField
-import com.mine.minechat.core.designsystem.component.ModelSelectSheet
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.SAMPLING_TEMPERATURE_MAX
 import com.mine.minechat.core.model.SAMPLING_TEMPERATURE_MIN
 import com.mine.minechat.core.model.SAMPLING_TOP_P_MAX
@@ -35,48 +27,21 @@ import java.util.Locale
 private val TemperatureRange = SAMPLING_TEMPERATURE_MIN..SAMPLING_TEMPERATURE_MAX
 private val TopPRange = SAMPLING_TOP_P_MIN..SAMPLING_TOP_P_MAX
 
-// 「配置」详情页：模型分区 = 压缩模型行（ModelSelectSheet 选择，长按解绑回落聊天模型）；
-// 参数分区 = 温度 / Top-p（留空 = 关闭即不进请求体，两框都合法才回传）。
+// 「参数」详情页：温度 / Top-p（留空 = 关闭即不进请求体，两框都合法才回传）。
+// 压缩模型已迁「上下文压缩」详情页（同弹窗内）。
 @Composable
 internal fun ParamsDetailPage(
     temperature: Float?,
     topP: Float?,
-    compressModelId: String,
-    compressModels: List<ModelInfo>,
     onParamsChange: (Float?, Float?) -> Unit,
-    onCompressModelChange: (String) -> Unit,
     onBack: () -> Unit,
 ) {
     // 各自 remember(库值)：只有该字段对应的库值变了才重置文本（改一个框不冲掉另一个框的半截输入）
     var temperatureText by remember(temperature) { mutableStateOf(temperature?.let(::samplingText).orEmpty()) }
     var topPText by remember(topP) { mutableStateOf(topP?.let(::samplingText).orEmpty()) }
     val outOfRange = stringResource(R.string.chat_config_sampling_out_of_range)
-    var showModelPicker by remember { mutableStateOf(false) }
-    val compressModelName = compressModels.firstOrNull { it.id == compressModelId }?.displayName
 
     ConfigDetailPage(title = stringResource(R.string.chat_config_params), onBack = onBack) {
-        // 分区一：模型
-        ConfigDetailSection(title = stringResource(R.string.chat_config_section_model)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { showModelPicker = true }
-                    .padding(vertical = Dimens.spacingS),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.chat_config_compress_model),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = compressModelName ?: stringResource(R.string.chat_config_compress_model_unset),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.outline,
-                )
-            }
-        }
-        // 分区二：参数（温度 / Top-p，语义与旧采样页逐字一致）
         ConfigDetailSection(title = stringResource(R.string.chat_config_section_params)) {
             EditorTextField(
                 label = stringResource(R.string.chat_config_sampling_temperature),
@@ -104,23 +69,6 @@ internal fun ParamsDetailPage(
                     ?: stringResource(R.string.chat_config_sampling_hint),
             )
         }
-    }
-
-    if (showModelPicker) {
-        ModelSelectSheet(
-            models = compressModels,
-            currentModelId = compressModelId,
-            onSelect = { id ->
-                onCompressModelChange(id)
-                showModelPicker = false
-            },
-            onDismiss = { showModelPicker = false },
-            // 长按当前项 = 解绑（写空串，运行期回落聊天模型；对齐全局配置页同款口径）
-            onDeselect = {
-                onCompressModelChange("")
-                showModelPicker = false
-            },
-        )
     }
 }
 
@@ -154,12 +102,7 @@ private fun ParamsDetailPagePreview() {
             ParamsDetailPage(
                 temperature = 0.7f,
                 topP = null,
-                compressModelId = "m-1",
-                compressModels = listOf(
-                    ModelInfo(id = "m-1", wireId = "deepseek-chat", name = "DeepSeek Chat", providerId = "p-1"),
-                ),
                 onParamsChange = { _, _ -> },
-                onCompressModelChange = {},
                 onBack = {},
             )
         }

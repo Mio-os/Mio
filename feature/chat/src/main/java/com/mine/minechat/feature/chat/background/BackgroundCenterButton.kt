@@ -36,8 +36,11 @@ internal enum class BackgroundDialog { Subagents, Jobs, Consolidation }
 
 // 后台中心入口（普通顶栏形态）：任务图标 + 运行徽章；点开 = 锚定下拉三分区菜单
 @Composable
-internal fun BackgroundCenterIconButton(modifier: Modifier = Modifier) {
-    BackgroundCenterEntry(modifier = modifier)
+internal fun BackgroundCenterIconButton(
+    onOpenSubagent: (String) -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    BackgroundCenterEntry(onOpenSubagent = onOpenSubagent, modifier = modifier)
 }
 
 // 后台中心入口（简洁顶栏形态）：与菜单/新建同款 40dp 圆底盘 + 20dp 图标
@@ -45,14 +48,21 @@ internal fun BackgroundCenterIconButton(modifier: Modifier = Modifier) {
 internal fun BackgroundCenterCircleButton(
     surfaceStyle: SurfaceStyle,
     hazeState: HazeState?,
+    onOpenSubagent: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    BackgroundCenterEntry(surfaceStyle = surfaceStyle, hazeState = hazeState, modifier = modifier)
+    BackgroundCenterEntry(
+        onOpenSubagent = onOpenSubagent,
+        surfaceStyle = surfaceStyle,
+        hazeState = hazeState,
+        modifier = modifier,
+    )
 }
 
 // 入口本体：徽章（运行中子代理 + 运行中作业 + 沉淀中，全 0 不出）+ 锚定菜单 + 二级弹窗路由
 @Composable
 private fun BackgroundCenterEntry(
+    onOpenSubagent: (String) -> Unit,
     modifier: Modifier = Modifier,
     surfaceStyle: SurfaceStyle? = null,
     hazeState: HazeState? = null,
@@ -103,7 +113,7 @@ private fun BackgroundCenterEntry(
     }
 
     dialog?.let { target ->
-        BackgroundCenterDialogHost(dialog = target, onDismiss = { dialog = null })
+        BackgroundCenterDialogHost(dialog = target, onOpenSubagent = onOpenSubagent, onDismiss = { dialog = null })
     }
 }
 

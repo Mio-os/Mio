@@ -111,8 +111,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── ChatDimens.kt    · 侧栏抽屉共用尺寸（internal object：drawerMenuWidth 144dp——菜单横移量按列表级实测宽度算与行渲染两处共用，跨两文件故落 feature 级）
 │   │       │   ├── background/       · 后台中心（右上角入口，#70 M1）：三分区锚定下拉 + 二级弹窗（高度帽 420dp 内滚）
 │   │       │   │   ├── BackgroundCenterViewModel.kt · 三源合一 VM（子代理 = observeChildren + SubagentLiveBus.runningIds / 后台作业 = BackgroundJobCenter.jobs / 沉淀 = statusFlow 本会话路 + 全局路）；cancelJob 直通引擎注册表、retryConsolidation = organize(SESSION)；纯派生不落库
-│   │       │   │   ├── BackgroundCenterButton.kt · 入口两形态（普通 = IconButton + BadgedBox；简洁 = 40dp 圆底盘同 ChatTopBarSimple 配方）+ 徽章（运行中子代理 + 运行中作业 + 沉淀中，全 0 不出）+ 锚定 DropdownMenu 三行（子代理/后台任务/记忆沉淀，行尾运行状态文字）+ 二级弹窗路由
-│   │       │   │   ├── BackgroundCenterDialogs.kt · 弹窗壳（Dialog + Surface + 标题行关闭钮 + heightIn 帽内滚）+ 子代理列表弹窗（只读，运行态 + 短 id）+ 沉淀弹窗（本会话/全局两块：运行进度、上次结果、失败原因 + 本会话路重试）；formatTime 月-日 时:分
+│   │       │   │   ├── BackgroundCenterButton.kt · 入口两形态（普通 = IconButton + BadgedBox；简洁 = 40dp 圆底盘同 ChatTopBarSimple 配方）+ 徽章（运行中子代理 + 运行中作业 + 沉淀中，全 0 不出）+ 锚定 DropdownMenu 三行（子代理/后台任务/记忆沉淀，行尾运行状态文字）+ 二级弹窗路由；onOpenSubagent 穿线（ChatScreen → ChatScaffoldContent → ChatTopBar → 本件，子代理弹窗点行进子会话页）
+│   │       │   │   ├── BackgroundCenterDialogs.kt · 弹窗壳（Dialog + Surface + 标题行关闭钮 + heightIn 帽内滚）+ 子代理列表弹窗（点行 = 收弹窗进子代理会话页，运行态 + 短 id）+ 沉淀弹窗（本会话/全局两块：运行进度、上次结果、失败原因 + 本会话路重试）；formatTime 月-日 时:分
 │   │       │   │   └── BackgroundJobsDialog.kt · 后台任务弹窗两态：分区列表（进行中在前带取消钮 / 已结束）→ 点行进单条详情（命令全文 + 起止时间 + 退出码 + 失败原因 + 输出文件落点）
 │   │       │   ├── component/       · 聊天页 / 侧边栏私有子组件
 │   │       │   │   ├── ChatDrawerHost.kt · 抽屉宿主：ModalNavigationDrawer + ChatDrawer 面板（实测宽度由内部 onSizeChanged 收口；drawerState.isOpen 作 active 下传闸时钟卡）+ 挤压模式内容层 graphicsLayer 进度变换（缩放 1→0.92 + 1:1 右移，NaN/未测宽守卫；overlay 模式恒等变换；壁纸层由调用者放内容内部一起变）；drawerState 由页面持有（BackHandler/顶栏层跨用）
@@ -129,21 +129,20 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ShellApprovalDialog.kt · workenv_shell 审批弹窗（M2方案 §3.5：消费闸门 pending 队首〔不按会话过滤 = 知情项〕；AlertDialog back/外点禁用**必须显式三选一**〔工具 invoke 正挂 CompletableDeferred 等 resolve〕——拒绝（error 色 DENY）/ 放行本会话（ALLOW_PROCESS，键 envId:toolName 杀进程复位）/ 仅放行此条（ALLOW）；命令原文等宽字体可选中 200dp 超高内滚；ephemeral 不落消息库；无状态纯组件，接线已落地 = ChatScreen ShellApprovalMount collect 闸门队首弹本件；@Preview）
 │   │       │   │   └── NoRippleClickable.kt · 无水波纹点击 Modifier 扩展（internal，AssistantSwitcher 消费）
 │   │       │   ├── composer/        · 输入栏
-│   │       │   │   ├── AttachSheet.kt · 输入胶囊弹窗 = **配置弹窗**（两级页见 ConfigSheetPager）：附件三按钮 + 配置区 → 参数/工具/注入/记忆/子代理/执行模式/记忆编辑详情页（#67：工具详情页恢复、单页签只剩本地工具）
-│   │       │   │   ├── AttachSheetMain.kt · 输入胶囊弹窗**主格栅页**（ConfigSheetPage.Main）：附件区三按钮（拍照/图库/文件）+ 配置区（思考/参数/工具/记忆/子代理/绑定/压缩/执行模式——工具 tile 值 = 常驻本地组数）
-│   │       │   │   ├── ConfigSheetPager.kt · 配置弹窗页宿主：Main 母页 ⇄ 详情页「主推左、详情右进」整页替换滑动；页枚举 { Main, Params, Tools, Subagents, Inject, Flow, Memory, MemoryEdit }；高度内容决定、SizeTransform 动画（§3.9）
+│   │       │   │   ├── AttachSheet.kt · 输入胶囊弹窗 = **配置弹窗**（两级页见 ConfigSheetPager）：附件三按钮 + 配置区 → 参数/压缩/工具/注入/记忆/执行模式/记忆编辑详情页（#70 R2：压缩改页、子代理页退役）
+│   │       │   │   ├── AttachSheetMain.kt · 输入胶囊弹窗**主格栅页**（ConfigSheetPage.Main）：附件区三按钮（拍照/图库/文件）+ 配置区（思考/参数/工具/记忆/绑定/执行模式/压缩——工具 tile 值 = 常驻本地组数；子代理 tile 已退役，入口 = 右上角后台中心）
+│   │       │   │   ├── ConfigSheetPager.kt · 配置弹窗页宿主：Main 母页 ⇄ 详情页「主推左、详情右进」整页替换滑动；页枚举 { Main, Params, Tools, Compress, Inject, Flow, Memory, MemoryEdit }；高度内容决定、SizeTransform 动画（§3.9）
 │   │       │   │   ├── ToolsDetailPage.kt · 工具详情页（配置弹窗「工具」块单击进入；#67 终版**单页签**：只剩本地工具——勾选 = 常驻、不勾 = 沉池子靠搜索；原 MCP 页签与底部药丸页签条已拆除；内容由 app 薄壳 slot 注入）
 │   │       │   │   ├── ConfigDetailParts.kt · 配置详情页公共壳：`ConfigDetailPage` / `ConfigDetailSection` = **internal 别名**（实现已上提 designsystem `SheetDetailPage` / `SheetDetailSection`，2026-10-26 两次法则；页高 = 内容自然高夹 [40%, 80%] 连续钳制，chat 各详情页调用点零改动）
 │   │       │   │   ├── ComposerBar.kt · 输入栏（ComposerBubbleColumn 毛玻璃壳 + 胶囊/发送/草稿/附件缩略/配置弹窗 AttachSheet）：配置弹窗接线工具 slot/记忆页/执行模式 VM
 │   │       │   │   ├── ComposerDraftSync.kt · 草稿双向同步（自 ComposerBar 拆出，2026-10-23）：外部 draft → 输入框、输入 → VM；**超长粘贴转文件** = 单次插入段 > `LargePasteThreshold` 时截出插入段交 `onLargePaste`（宿主落盘成待发文件），输入框只留其余内容；`externalSet` 标记跳过外部灌入那一拍（切会话恢复大草稿不得被误转文件）
 │   │       │   │   ├── LargePaste.kt · 超长粘贴判据（纯函数 JVM 可测）：`LargePasteThreshold = 50_000`（单次插入段，不看输入框总长）+ `insertedSpan(prev, next)` 前后缀对齐法取纯插入区间
 │   │       │   │   ├── ChatAttachmentEntries.kt · 输入栏两个写入口实现（自 ChatGenerationHost 拆出守 300 硬门）：`onAddPastedText`（>5 万字符 → `savePastedText` 落盘为 Document 附件、**静默零提示**〔chip 即回执〕，仅写盘失败出声）、`onRemoveAttachment`（摘 chip + `discardPending` 删待发文件）
-│   │       │   │   ├── ComposerBindings.kt · 输入栏接线数据包（回调/状态聚合）：附件/草稿/插话 steer/排队/取消/思考档位/压缩/采样/绑定/sessionToolsContent/记忆页/记忆编辑页/子代理/语音
+│   │       │   │   ├── ComposerBindings.kt · 输入栏接线数据包（回调/状态聚合）：附件/草稿/插话 steer/排队/取消/思考档位/压缩/采样/绑定/sessionToolsContent/记忆页/记忆编辑页/语音（子代理导航已迁顶栏链，#70 R2）
 │   │       │   │   ├── ContextRing.kt       · 胶囊外沿上下文环（2026-10-25 自发送按钮迁出）：ContextRingData（输入/输出/窗口）+ contextRingSweep 角度夹取（合计 ≥100% 先保输入、输出吃剩余）+ ContextRingState/rememberContextRingState（两扫角 Animatable，值只在 draw 阶段读 ⇒ 扫弧只重绘）+ drawPillContextRing（在 1dp 缝正中按周长填「已用」段，无轨道、12 点起顺时针、平头；null = 不画）+ pillRingStrip（比例→体育场形周长分段：顶边右半/右半圆/底边/左半圆/顶边左半，inline 回调零分配，契约测试入口）
 │   │       │   │   ├── PromptModeViewModel.kt · 注入 sheet VM（#47 快照制）：**effectiveConfig 生效流**（`PromptRouteResolver.effectiveConfig`：会话快照优先/新聊天态回退助手当前值——配置面板四块值源与 sheet 共用）+ presets 头候选流 + **分流写**（select 模式键/selectPreset 绑定键：已建会话 = `updateConfig` 快照上改，新聊天态 = 直写助手出厂值）；A3 会话级换预设数据面
 │   │       │   │   ├── RunModeViewModel.kt · 执行模式页 VM（#65 M0）：effectiveConfig + flows 候选流 + 分流写（select 只写 runMode / selectFlow·clearFlow 只写 flowId——**两键互不推导，D5 铁律**；分流同注入页：已建会话改快照/新聊天态折回助手出厂值）
 │   │       │   │   ├── RunModeDetailPage.kt · 执行模式详情页（#65 M0：配置弹窗左滑二级页——执行模式双档弹窗 + 流程图选择弹窗〔空候选引导去设置〕；死引用标「流程图已被删除」可见；长按解绑；页顶 M0 引擎未接说明行）
-│   │       │   │   ├── SubagentViewModel.kt · 子代理会话 VM（T4：selectedSessionId.flatMapLatest → repo.observeByParent 本会话子代理列表；openTranscript(id) 拉存库消息日志 / closeTranscript）
 │   │       │   │   ├── TodoViewModel.kt · 任务清单进度卡 VM（T2）：selectedSessionId.flatMapLatest → 先 `store.preload(sid)`（IO，P1-1）再取 list 流（零持久化）
 │   │       │   │   ├── TodoCard.kt     · 任务清单进度卡（T2，挂输入条上方）：清单非空才出现（expand/shrink 缓收）；收起一行 =「任务清单 · 进行中条目 · 完成数/总数」+ 旋转 chevron（点行展开），展开 = 全条目（✓ 完成带删除线 / ▶ 进行中 / ○ 待办）；**高度动画住圆角 Surface 内侧**（animateContentSize，ui-rules §3.9；行高恒定、单条 2 行封顶）
 │   │       │   │   ├── ScheduleRuntime.kt · 定时唤醒运行器（T3，进程级自持 scope）：30s tick 扫到期未投递条目广播 wakes（首 tick = 启动补漏）；confirm = 一次性停用 / 周期重算下次；TICK_MS=30s
@@ -159,14 +158,13 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ComposerPillButton.kt · 胶囊热区按钮（2026-11-04 自 ComposerBottomRow 拆出守 300 硬门）：ShortDoubleTapGestureLayer（单击附件/双击主页/**长按语音起手震动一拍**——用户令「无反馈用户无法感知」）+ 生成周期动画基建 + LocalHomeZoomAnchor 锚上报 + **语音波形接线**（rememberPillWaveform → Recording 期 drawBehind 叠 drawPillWaveform）
 │   │       │   │   ├── ComposerPillWaveform.kt · 录音波形曲线（形态：**单侧单线平滑曲线**，非条形图；2026-11-04 真机后用户裁定改单线——对称镜像把起伏空间上下对半劈、动态感减半）：rememberPillWaveform（50ms 节拍把 `AudioSource.amplitude` 0..1 值推进 48 点滚动历史≈2.4s 窗，amplitude 只读 .value 不 collect——历史推进是唯一状态写点，每拍恰一次重组；每轮录音清空残影）+ pushSample（新值入头，波形向右流与输入法同向）+ drawPillWaveform（**基线锚胶囊下 68%、峰只往上走**的单线，中点三次曲线平滑，1.5dp 描边不填充，圆角裁剪防出血）
 │   │       │   │   ├── ComposerDimens.kt   · 输入栏共享尺寸（internal object ComposerDimens：barMargin = **10dp**〔2026-10-25 由 15 收到 10，一值管五处：气泡离屏左右 / 离底 + 气泡内底部留白（胶囊底距）+ 按钮行左右内距（图标/发送 10）+ 键盘跟随坡长〕/buttonSize/pillWidth）
-│   │       │   │   ├── CompressDialog.kt   · 压缩对话框：两个必填数字框（目标 tokens + 保留比例 %）；量程引 core:model（目标 COMPRESS_TARGET_TOKENS_MIN/MAX、保留 COMPRESS_KEEP_PERCENT_MIN/MAX；与助手页共用不自写数字）；两项合法才回调，任一非法禁用「立即压缩」（屏面值 = 压缩用值）；两框 remember(DB 值) 播种互不覆写；输入只收 0..9 + isError 红框；「立即压缩」在 dismissButton 槽 → compressNow()，点即关窗（Snackbar 回声）；模型未配 error 色提示 + 禁用；2026-10-26：本体上提公共件 `CompressParamsDialog`（聊天配置区 + 全局配置页共用），本文件只管会话级文案槽与「立即压缩」交代
+│   │       │   │   ├── CompressDetailPage.kt · 「上下文压缩」详情页（#70 R2：压缩 tile 左滑进——压缩模型行〔公共 ModelSelectSheet，长按解绑写空串回落聊天模型〕+ 压缩比/保留比例必填数字框〔量程引 core:model COMPRESS_*，两框都合法才回传，输入只收 0..9〕+ 手动压缩〔模型未配 = error 提示 + 禁用〕；原 CompressDialog 语义逐字平移）
 │   │       │   │   ├── ConfigThinkingDialog.kt · 「思考」档位弹窗：AlertDialog + 公共 ThinkingLevelSlider，档名/选中位来自当前模型，点档写回模型，不关窗可连续调；@Preview
-│   │       │   │   ├── ConfigTiles.kt · 配置区展示层（纯渲染，无状态）：思考/参数并排 + 工具/记忆并排 + 子代理/绑定并排 + 压缩/执行模式整宽，同构 ConfigTile；工具 tile 值 = 常驻本地组数（#67：勾 = 进上下文，不勾 = 沉池子）
-│   │       │   │   ├── ParamsDetailPage.kt · 「配置」详情页（原「参数/采样」，2026-10-27 用户令扩编两分区）：**模型**分区〔压缩模型行 → 公共 ModelSelectSheet 选择、长按当前项 = 解绑写空串（运行期回落聊天模型）；候选 = CHAT 型 `chatSelectable()` 同一尺子；数据面 SessionConfig.compressModelId 会话字段首次接会话入口〕+ **参数**分区〔温度 / Top-p 数字框、**留空 = 关闭**（显式值非「未配置」）、边改边写（两框都合法才回传）；口径常量在 core:model SAMPLING_*，两位小数固定 Locale.US〕；@Preview
+│   │       │   │   ├── ConfigTiles.kt · 配置区展示层（纯渲染，无状态）：思考/参数并排 + 工具/记忆并排 + 绑定/执行模式并排 + 压缩整宽，同构 ConfigTile；工具 tile 值 = 常驻本地组数（#67：勾 = 进上下文，不勾 = 沉池子）；子代理 tile 已退役（入口 = 右上角后台中心，#70）
+│   │       │   │   ├── ParamsDetailPage.kt · 「参数」详情页：温度 / Top-p 数字框、**留空 = 关闭**（显式值非「未配置」）、边改边写（两框都合法才回传）；口径常量在 core:model SAMPLING_*，两位小数固定 Locale.US；压缩模型已迁「上下文压缩」详情页（#70 R2）；@Preview
 │   │       │   │   ├── InjectPickerDialogs.kt · 注入页选择弹层（`InjectPickerKind` 四值：注入方式 / 预设 / 世界书 / 正则；限高内滚 + `EntityOptionRow` 点行即选；从 InjectDetailPage 拆出守 300 行硬门）；2026-10-26：弹层本体上提公共件 `SingleOptionPickerDialog`（聊天注入页 + 全局配置页共用），本文件只把会话候选拼成 `OptionPickerItem`
 │   │       │   │   ├── InjectDetailPage.kt · 注入详情页（配置弹窗「绑定」块单击进驻，2026-10-26 重构，**与助手 Tavern 绑定页同构**）：`ConfigDetailPage` 壳 **四个独立分区气泡**（版式对齐助手 Tavern 绑定页 BindingBubble：分区小标题 + 卡内标题 + 绑定名下挂）＝注入方式 / 预设 / 世界书 / 正则；点行弹选择、无绑定的世界书·正则长按解绑；**无「助手绑定页」入口**、**页内零说明文案**；原 PromptModeSheet 与两条 hint 已删；2026-10-26：四个气泡改用公共 `BindingBubble`（助手绑定页 / 全局配置页同件，feature 内私有副本已删）
-│   │       │   │   ├── SubagentsDetailPage.kt · 子代理详情页（配置弹窗「子代理」块单击进驻，2026-10-26 收编原独立 SubagentSheet）：`ConfigDetailPage` 壳 + 子代理真会话列表（`SubagentViewModel.children`：图标/标题/运行中·已结束/短 id），点行 = 收弹窗 → 进子代理会话页；空态一行文案；原再叠一层的 ModalBottomSheet 已删
-│   │       │   │   ├── ConfigSection.kt · 配置区宿主（弹窗）：值读生效快照、写分流（会话快照/新聊天态直写助手）；思考是模型级例外（写回模型）；压缩弹窗两必填输入框；展示层在 ConfigTiles
+│   │       │   │   ├── ConfigSection.kt · 配置区宿主（弹窗）：值读生效快照、写分流（会话快照/新聊天态直写助手）；思考是模型级例外（写回模型，档位弹窗住本层）；压缩/参数/绑定/工具/记忆/执行模式全走左滑详情页；展示层在 ConfigTiles
 │   │       │   │   ├── ConfigTile.kt       · 配置块：单行「图标 + 标题 + 右对齐当前值」，高 48dp；`onClick`/`onLongClick` 均可空（两者皆空 = 纯只读；思考只传 `onClick`），非空时走 M3 点击/长按（长按分支自绘 `clip → background → combinedClickable`）；标题不占 weight 恒取内容宽，值占余宽右对齐单行省略；私有尺寸（圆角 16/内衬 14/图标 18dp）集中文件顶
 │   │       │   │   └── SendStopIcon.kt     · 发送↔停止图标切换（箭头↔方块，双 Animatable alpha/rotation 旋转交叉淡入淡出，350ms）
 │   │       │   ├── attachments/     · 附件（导入 + 输入区 chip）

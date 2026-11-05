@@ -54,6 +54,8 @@ internal fun ChatScaffoldContent(
     onLoadOlder: () -> Unit,
     // 顶栏布局：简洁（悬浮圆按钮，默认）/ 普通（标题顶栏）
     chatHeaderStyle: ChatHeaderStyle = ChatHeaderStyle.Simple,
+    // 后台中心子代理弹窗点行 → 进子代理会话页（app 壳接线；默认空 = 预览/无路由场景）
+    onOpenSubagent: (String) -> Unit = {},
     // 任务清单卡可被会话作用域页替换（子代理页复用本骨架时不读全局 selectedSessionId）
     todoCard: @Composable () -> Unit = { TodoCard() },
     // 排队条（生成中的 followup）：与 todoCard 同槽；默认空实现（子代理页不显示）
@@ -82,7 +84,12 @@ internal fun ChatScaffoldContent(
         topBar = {
             // 顶栏两形态：普通 = 占布局高度的顶栏；简洁 = 悬浮叠进 content Box，topBar 槽留空
             if (chatHeaderStyle == ChatHeaderStyle.Normal) {
-                ChatTopBarNormal(uiState = uiState, onMenuClick = onMenuClick, onNewChatClick = onNewChatClick)
+                ChatTopBarNormal(
+                    uiState = uiState,
+                    onMenuClick = onMenuClick,
+                    onNewChatClick = onNewChatClick,
+                    onOpenSubagent = onOpenSubagent,
+                )
             }
         },
         bottomBar = {
@@ -146,6 +153,7 @@ internal fun ChatScaffoldContent(
                 ChatTopBarSimple(
                     onMenuClick = onMenuClick,
                     onNewChatClick = onNewChatClick,
+                    onOpenSubagent = onOpenSubagent,
                     hazeState = composer.hazeState,
                     glassBlur = composer.glassBlur,
                     modifier = Modifier

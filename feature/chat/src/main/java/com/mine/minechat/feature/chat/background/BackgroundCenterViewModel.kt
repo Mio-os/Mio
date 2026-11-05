@@ -29,7 +29,7 @@ class BackgroundCenterViewModel(
     liveBus: SubagentLiveBus,
 ) : ViewModel() {
 
-    // 本会话名下的直接子会话（同 SubagentViewModel 口径）
+    // 本会话名下的直接子会话（observeChildren 真会话列表）
     val children: StateFlow<List<ChatSession>> = selection.selectedSessionId
         .flatMapLatest { sid ->
             if (sid.isNullOrBlank()) flowOf(emptyList()) else sessions.observeChildren(sid)

@@ -145,7 +145,6 @@ internal fun buildComposerBindings(
     sessionMemoryEditPage: @Composable (String, MemoryCategory, String, () -> Unit) -> Unit,
     // 压缩模型候选。
     compressModels: List<ModelInfo>,
-    onOpenSubagent: (String) -> Unit,
     // 语音输入接线（长按胶囊录音 → 松手识别 → 回填草稿）。
     voice: VoiceInputWiring,
 ): ComposerBindings = ComposerBindings(
@@ -181,7 +180,6 @@ internal fun buildComposerBindings(
     sessionToolsContent = sessionToolsContent,
     sessionMemoryPage = sessionMemoryPage,
     sessionMemoryEditPage = sessionMemoryEditPage,
-    onOpenSubagent = onOpenSubagent,
 )
 
 // 提示条事件接线（宿主 = app 根层 AppSnackbarRoot 的唯一一处，本页只负责发条）：抢占式 AppSnackbar
