@@ -1,4 +1,14 @@
+## 2026-11-06 · 崩溃根治（**二次修复**）：菜单列表去 LazyColumn + 补 Robolectric 冒烟测试
+
+- **第一次修法无效（照记）**：把内容列 `widthIn(300..340)` 改 `width(320.dp)` **没能挡住**固有宽度下探——实测 `crash-20261106-013913-dump.txt`（01:38:13 / 01:39:13，装机 01:37:43）仍报同一异常。结论：**尺寸修饰符不阻止 IntrinsicSize 查询下探到子节点**，这不是可靠修法。
+- **根治**：`ModelSelectMenu` 的菜单列表由 **`LazyColumn` 改「普通 `Column` + `verticalScroll`」**——非 SubcomposeLayout ⇒ 固有宽度可答；`heightIn(max=420)` 保留作滚动上限，分组头/行卡逐条渲染（模型选择器条目量级几十，非虚拟化开销可接受）；`modelGroups`（LazyListScope DSL）不再被本件使用，sheet 版继续用。
+- **回归防线（新增）**：`core:designsystem` 增 `ModelSelectMenuLayoutTest`（Robolectric / JVM）：`expanded=true` 展开菜单 → 断言**不抛异常** + 两个模型名上屏 + 存在一个非零尺寸 root。修复后实测通过（菜单窗 320×428）；旧代码未做对照实测（论据 = 旧实现含 LazyColumn 时真机两次抛异常）。**这条测试就是「提前验证」的落点——不装机也能拦住同类崩溃**。
+- **其它入口排查**：全仓 7 处 `DropdownMenu`（后台中心 / 抽屉行菜单 / 助手切换器 / chip 两叉 / 配置菜单×2 / `ExposedDropdownMenu`）内容均为普通 Column，**无同类隐患**。
+- **验证**：`:core:designsystem:testDebugUnitTest`（含新测试）+ `lineGate` + `:app:compileDebugKotlin` 绿；`minechat-release-20261106-01-49.apk` 已 `adb install -r` 覆盖装机（**数据保留**）。
+
 ## 2026-11-06 · 崩溃热修：模型选择菜单开窗即崩（DropdownMenu 固有宽度 × LazyColumn）
+
+> ⚠ **本条修法已被上一条取代**：`width(320.dp)` 实测无效（01:38/01:39 仍崩），根治见「崩溃根治（二次修复）」。
 
 - **现象**：点模型 chip →「模型选择」→ 立即闪退（`crash-20261106-012934-dump.txt`）。
 - **根因（日志实证）**：`IllegalStateException: Asking for intrinsic measurements of SubcomposeLayout layouts is not supported`，栈在 `onMeasure → ViewRootImpl.performMeasure`。M3 `DropdownMenu` 的内容用 `Modifier.width(IntrinsicSize.Max)` 量宽，会**向子节点问固有宽度**；而列表 `LazyColumn` 是 SubcomposeLayout、**无法回答固有尺寸** ⇒ 抛异常。
