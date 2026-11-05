@@ -1,0 +1,67 @@
+package com.mine.minechat.feature.chat.background
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.mine.minechat.core.domain.ChatSelection
+import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
+import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.domain.tool.BackgroundJobCenter
+import com.mine.minechat.core.domain.tool.BackgroundJobSnapshot
+import com.mine.minechat.core.domain.tool.SubagentLiveBus
+import com.mine.minechat.core.model.ChatSession
+import com.mine.minechat.core.model.MemoryConsolidationStatus
+import com.mine.minechat.core.model.MemoryScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
+
+// 后台中心 VM：三源合一——本会话子代理（真会话列表 + 运行集）、后台作业（引擎状态流）、
+// 记忆沉淀（本会话路 + 全局路状态）。纯派生不落库；作业取消直通引擎注册表。
+@OptIn(ExperimentalCoroutinesApi::class)
+class BackgroundCenterViewModel(
+    private val selection: ChatSelection,
+    sessions: SessionRepository,
+    private val jobCenter: BackgroundJobCenter,
+    private val scheduler: MemoryConsolidationScheduler,
+    liveBus: SubagentLiveBus,
+) : ViewModel() {
+
+    // 本会话名下的直接子会话（同 SubagentViewModel 口径）
+    val children: StateFlow<List<ChatSession>> = selection.selectedSessionId
+        .flatMapLatest { sid ->
+            if (sid.isNullOrBlank()) flowOf(emptyList()) else sessions.observeChildren(sid)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    // 运行中的子会话 id 集（实时增量总线）
+    val runningSubagentIds: StateFlow<Set<String>> = liveBus.runningIds
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    // 全部后台作业（新在前）
+    val jobs: StateFlow<List<BackgroundJobSnapshot>> = jobCenter.jobs
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    // 本会话路沉淀状态（null = 无选中会话）
+    val sessionStatus: StateFlow<MemoryConsolidationStatus?> = selection.selectedSessionId
+        .flatMapLatest { sid ->
+            if (sid.isNullOrBlank()) flowOf(null) else scheduler.statusFlow(MemoryScope.session(sid))
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    // 全局路沉淀状态
+    val globalStatus: StateFlow<MemoryConsolidationStatus?> = scheduler.statusFlow(MemoryScope.global())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    // 取消一个运行中的后台作业（未知/已结束幂等 no-op）
+    fun cancelJob(id: String) = jobCenter.cancel(id)
+
+    // 手动重试本会话路沉淀（失败不自动重试的补手）
+    fun retryConsolidation() {
+        val sid = selection.selectedSessionId.value
+        if (sid.isNullOrBlank()) return
+        scheduler.organize(MemoryScope.session(sid))
+    }
+}

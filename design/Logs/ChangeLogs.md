@@ -1,3 +1,12 @@
+## 2026-11-05 · 后台中心 M0+M1：右上角后台活动入口落地（#70）
+
+- **触发**：用户拍板（修订块 R1）——右上角加 `task.svg` 图标入口（钉「新建」左侧、两形态一致），点开 = 锚定下拉三分区（子代理/后台任务/记忆沉淀 + 运行计数），点行进二级弹窗（高度帽内滚）；非 dialog 非底部弹窗，对齐 DSH trigger+portal 面板模式。
+- **M0**：`BackgroundJobRegistry.snapshots` StateFlow（start/终态/取消三写点发布全量快照，单测 +2 例 → 152 例 0 失败）+ core:domain `tool/BackgroundJobCenter.kt`（快照 + 接口，同 ToolApprovalGate 三段先例）+ `BackgroundJobCenterImpl`（startedAt 降序 + cancel 直通）+ `workenvModule` 绑定。
+- **M1**：feature:chat 新包 `background/` 四件（VM 三源合一 / 两形态入口按钮 + BadgedBox 徽章 + 锚定菜单 / 弹窗壳 + 子代理列表 + 沉淀两块含重试 / 作业两段列表 + 单条详情）+ `ChatTopBar` 两形态接线（Normal actions 前位；Simple 右组两圆 [后台中心, 新建]）+ `ChatModule` VM 注册 + strings 30 条 + `AppIcons.Chat_Task`（task.svg 填充形三层堆叠）。
+- **验证**：`:core:workenv:testDebugUnitTest` 152 例 + `:feature:chat:testDebugUnitTest` + `:app:compileDebugKotlin` + `lineGate` + `assembleRelease` 全绿；APK `minechat-release-20261105-17-23.apk`；**设备离线未装机，真机走查归用户**（方案 §4 六条）。
+- **知情项**：配置区「子代理」tile 暂留（D3 双入口待用户表态）；作业输出内容查看未做（详情显落点路径，M2 议）；零持久化/运行中无输出两口径不翻案。
+- **连带文档**：方案修订块 R1 + §6 实施记录、全局台账 #70、分家台账 T0–T2 销号、FILETREE（domain/workenv/designsystem/feature:chat 六处 + 测试计数 150→152）。
+
 ## 2026-11-05 · 后台中心立项：聊天页右上角后台活动统一入口（方案成稿待批，零代码）
 
 - **触发**：用户令「右上角加新入口显示子代理/后台任务/做梦整理，把一些本会话 page 分支出去」；先核实三件均后台（子代理隐藏会话 / bg 注册表自持协程 / 沉淀调度自持协程）。

@@ -109,6 +109,37 @@
     <string name="chat_subagent_close">关闭</string>
     <string name="chat_subagent_model">切换模型</string>
 
+    <!-- 后台中心（右上角入口：子代理 / 后台任务 / 记忆沉淀） -->
+    <string name="chat_background_center">后台活动</string>
+    <string name="chat_background_subagents">子代理</string>
+    <string name="chat_background_jobs">后台任务</string>
+    <string name="chat_background_consolidation">记忆沉淀</string>
+    <string name="chat_background_none">暂无</string>
+    <string name="chat_background_running_count">进行中 %1$d</string>
+    <string name="chat_background_total_count">共 %1$d</string>
+    <string name="chat_background_jobs_line">共 %1$d · 进行中 %2$d</string>
+    <string name="chat_background_consolidating">沉淀中</string>
+    <string name="chat_background_pending_turns">待整理 %1$d 轮</string>
+    <string name="chat_background_consolidation_session">本会话</string>
+    <string name="chat_background_consolidation_global">全局</string>
+    <string name="chat_background_consolidation_last">上次沉淀 %1$s</string>
+    <string name="chat_background_consolidation_failed">失败：%1$s</string>
+    <string name="chat_background_consolidation_retry">重试沉淀</string>
+    <string name="chat_background_jobs_empty">还没有后台任务</string>
+    <string name="chat_background_jobs_running_section">进行中</string>
+    <string name="chat_background_jobs_done_section">已结束</string>
+    <string name="chat_background_job_cancel">取消</string>
+    <string name="chat_background_job_detail">任务详情</string>
+    <string name="chat_background_job_back">返回列表</string>
+    <string name="chat_background_job_started">开始 %1$s</string>
+    <string name="chat_background_job_finished">结束 %1$s</string>
+    <string name="chat_background_job_exit">退出码 %1$d</string>
+    <string name="chat_background_job_log">输出文件 bg/%1$s.log（完成后可读）</string>
+    <string name="chat_background_job_state_running">运行中</string>
+    <string name="chat_background_job_state_finished">已完成</string>
+    <string name="chat_background_job_state_failed">失败</string>
+    <string name="chat_background_job_state_cancelled">已取消</string>
+
     <!-- 任务清单（T2 进度卡 + 工具分区） -->
     <string name="chat_todo_title">任务清单</string>
 

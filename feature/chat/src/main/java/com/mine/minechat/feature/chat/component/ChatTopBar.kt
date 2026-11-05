@@ -29,13 +29,16 @@ import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
 import com.mine.minechat.feature.chat.ChatUiState
 import com.mine.minechat.feature.chat.R
+import com.mine.minechat.feature.chat.background.BackgroundCenterCircleButton
+import com.mine.minechat.feature.chat.background.BackgroundCenterIconButton
 import dev.chrisbanes.haze.HazeState
 
-// 顶栏（两形态）私有尺寸：简洁形态圆底盘直径 / 内图标 / 左右边距 / 距状态栏下沿呼吸
+// 顶栏（两形态）私有尺寸：简洁形态圆底盘直径 / 内图标 / 左右边距 / 距状态栏下沿呼吸 / 右组两圆间距
 private val topBarCircleSize = 40.dp
 private val topBarCircleIconSize = 20.dp
 private val topBarCircleSideInset = 12.dp
 private val topBarCircleTopInset = 6.dp
+private val topBarCircleGap = 12.dp
 
 // 简洁形态的浮动总高（圆 + 上呼吸）：简洁形态不占布局高度，宿主按此常量给同层 overlay 让位
 internal val chatTopBarFloatingHeight: Dp = topBarCircleSize + topBarCircleTopInset
@@ -61,6 +64,8 @@ internal fun ChatTopBarNormal(
             }
         },
         actions = {
+            // 后台中心入口：钉在「新建」左侧（子代理/后台作业/沉淀三分区锚定菜单）
+            BackgroundCenterIconButton()
             IconButton(onClick = onNewChatClick) {
                 Icon(
                     imageVector = AppIcons.Chat_New,
@@ -101,13 +106,23 @@ internal fun ChatTopBarSimple(
             surfaceStyle = surfaceStyle,
             hazeState = hazeState,
         )
-        ChatTopBarCircleButton(
-            icon = AppIcons.Chat_New,
-            contentDescription = stringResource(R.string.chat_new_chat),
-            onClick = onNewChatClick,
-            surfaceStyle = surfaceStyle,
-            hazeState = hazeState,
-        )
+        // 右组：后台中心圆 + 新建圆，两颗相邻钉右（后台中心在新建左侧）
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(topBarCircleGap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BackgroundCenterCircleButton(
+                surfaceStyle = surfaceStyle,
+                hazeState = hazeState,
+            )
+            ChatTopBarCircleButton(
+                icon = AppIcons.Chat_New,
+                contentDescription = stringResource(R.string.chat_new_chat),
+                onClick = onNewChatClick,
+                surfaceStyle = surfaceStyle,
+                hazeState = hazeState,
+            )
+        }
     }
 }
 

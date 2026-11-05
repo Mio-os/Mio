@@ -5,6 +5,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.UUID
@@ -40,6 +43,14 @@ class BackgroundJobRegistry(
     private val jobs = ConcurrentHashMap<String, BackgroundJob>()
     private val running = ConcurrentHashMap<String, Job>()
 
+    // UI 可见面：每次作业状态变更发布全量快照（作业量小，全量发布最简且无漂移）
+    private val _snapshots = MutableStateFlow<Map<String, BackgroundJob>>(emptyMap())
+    val snapshots: StateFlow<Map<String, BackgroundJob>> = _snapshots.asStateFlow()
+
+    private fun publish() {
+        _snapshots.value = jobs.toMap()
+    }
+
     // 启动一个后台作业：execute 在注册表作用域里跑；输出完成时整段写入 outputFile
     fun start(
         envId: String,
@@ -62,6 +73,7 @@ class BackgroundJobRegistry(
             truncated = false,
         )
         jobs[id] = job
+        publish()
         running[id] = scope.launch {
             val next = try {
                 val result = execute()
@@ -88,7 +100,7 @@ class BackgroundJobRegistry(
                     state = BackgroundJobState.CANCELLED,
                     finishedAt = now(),
                     error = "已取消",
-                ).also { jobs[id] = it }
+                ).also { jobs[id] = it; publish() }
                 throw e
             } catch (e: Exception) {
                 job.copy(
@@ -100,6 +112,7 @@ class BackgroundJobRegistry(
                 running.remove(id)
             }
             jobs[id] = next
+            publish()
         }
         return job
     }

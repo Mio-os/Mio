@@ -119,4 +119,35 @@ class BackgroundJobRegistryTest {
     fun `取消未知作业返回 null`() {
         assertNull(registry().cancel("bg-nope"))
     }
+
+    @Test
+    fun `状态流随启动与终态发布快照`() {
+        val reg = registry()
+        val job = reg.start("e1", "make -j8", ::outputFor) { ok("done") }
+
+        // 启动即发布 RUNNING 快照
+        assertEquals(BackgroundJobState.RUNNING, reg.snapshots.value[job.id]?.state)
+        awaitDone(reg, job.id)
+
+        // 终态发布后快照与 find 同步
+        val published = runBlocking {
+            withTimeout(2_000) {
+                while (reg.snapshots.value[job.id]?.state == BackgroundJobState.RUNNING) delay(5)
+                reg.snapshots.value[job.id]
+            }
+        }
+        assertEquals(BackgroundJobState.FINISHED, published?.state)
+        assertEquals("make -j8", published?.command)
+    }
+
+    @Test
+    fun `多个作业快照全量可见`() {
+        val reg = registry()
+        val a = reg.start("e1", "a", ::outputFor) { ok("a") }
+        val b = reg.start("e2", "b", ::outputFor) { ok("b") }
+
+        assertEquals(2, reg.snapshots.value.size)
+        assertEquals("e1", reg.snapshots.value[a.id]?.envId)
+        assertEquals("e2", reg.snapshots.value[b.id]?.envId)
+    }
 }
