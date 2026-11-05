@@ -2,9 +2,11 @@ package com.mine.minechat.feature.chat.background
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DropdownMenu
@@ -20,11 +22,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.icon.AppIcons
+import com.mine.minechat.core.designsystem.theme.style.surface
+import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
 import com.mine.minechat.feature.chat.R
+import dev.chrisbanes.haze.HazeState
 import org.koin.androidx.compose.koinViewModel
 
 // 后台中心二级弹窗路由
@@ -33,24 +39,38 @@ internal enum class BackgroundDialog { Subagents, Jobs, Consolidation }
 // 胶囊单槽尺寸：与顶栏圆按钮同径（40dp 槽 + 20dp 图标），由宿主胶囊提供底盘
 private val pillSlotSize = 40.dp
 private val pillSlotIconSize = 20.dp
+// 菜单板圆角（与输入框/展开容器观感同族）
+private val menuCorner = 20.dp
 
-// 后台中心入口（普通顶栏形态）：任务图标 + 运行徽章；点开 = 锚定下拉三分区菜单
+// 后台中心入口（普通顶栏形态）：任务图标 + 运行徽章；点开 = 锚定下拉三分区菜单（表面 = 输入框同款）
 @Composable
 internal fun BackgroundCenterIconButton(
     onOpenSubagent: (String) -> Unit = {},
+    // 毛玻璃开关与采样源：本菜单为小面积浮层，按破例文档 E-001 允许跨窗采样
+    glassBlur: Boolean = false,
+    hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
 ) {
-    BackgroundCenterEntry(onOpenSubagent = onOpenSubagent, modifier = modifier)
+    BackgroundCenterEntry(
+        onOpenSubagent = onOpenSubagent,
+        glassBlur = glassBlur,
+        hazeState = hazeState,
+        modifier = modifier,
+    )
 }
 
 // 后台中心入口（简洁顶栏胶囊左槽）：裸图标 + 徽章 + 菜单/弹窗路由，底盘由宿主胶囊统一渲染
 @Composable
 internal fun BackgroundCenterPillSlot(
     onOpenSubagent: (String) -> Unit = {},
+    glassBlur: Boolean = false,
+    hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
 ) {
     BackgroundCenterEntry(
         onOpenSubagent = onOpenSubagent,
+        glassBlur = glassBlur,
+        hazeState = hazeState,
         pillSlot = true,
         modifier = modifier,
     )
@@ -60,6 +80,8 @@ internal fun BackgroundCenterPillSlot(
 @Composable
 private fun BackgroundCenterEntry(
     onOpenSubagent: (String) -> Unit,
+    glassBlur: Boolean,
+    hazeState: HazeState?,
     modifier: Modifier = Modifier,
     pillSlot: Boolean = false,
 ) {
@@ -105,24 +127,31 @@ private fun BackgroundCenterEntry(
                 }
             }
         }
-        // 圆角与 AssistantSwitcher 同款（M3 默认近直角，不传 shape 会丑）
+        // 透明壳 + 自绘表面：颗粒/玻璃 + 发丝描边（破例 E-001：小面积浮层允许跨窗采毛玻璃）
+        val surfaceStyle = surfaceStylePack(glassBlur && hazeState != null).composer
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            shape = MaterialTheme.shapes.large,
+            containerColor = Color.Transparent,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
         ) {
-            MenuRow(
-                title = stringResource(R.string.chat_background_subagents),
-                status = subagentMenuLine(children.size, runningSubagents),
-            ) { expanded = false; dialog = BackgroundDialog.Subagents }
-            MenuRow(
-                title = stringResource(R.string.chat_background_jobs),
-                status = jobsMenuLine(jobs.size, runningJobs),
-            ) { expanded = false; dialog = BackgroundDialog.Jobs }
-            MenuRow(
-                title = stringResource(R.string.chat_background_consolidation),
-                status = consolidationMenuLine(sessionStatus, globalStatus),
-            ) { expanded = false; dialog = BackgroundDialog.Consolidation }
+            Column(
+                modifier = Modifier.surface(surfaceStyle, RoundedCornerShape(menuCorner), hazeState),
+            ) {
+                MenuRow(
+                    title = stringResource(R.string.chat_background_subagents),
+                    status = subagentMenuLine(children.size, runningSubagents),
+                ) { expanded = false; dialog = BackgroundDialog.Subagents }
+                MenuRow(
+                    title = stringResource(R.string.chat_background_jobs),
+                    status = jobsMenuLine(jobs.size, runningJobs),
+                ) { expanded = false; dialog = BackgroundDialog.Jobs }
+                MenuRow(
+                    title = stringResource(R.string.chat_background_consolidation),
+                    status = consolidationMenuLine(sessionStatus, globalStatus),
+                ) { expanded = false; dialog = BackgroundDialog.Consolidation }
+            }
         }
     }
 

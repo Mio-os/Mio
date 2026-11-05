@@ -52,6 +52,9 @@ internal fun ChatTopBarNormal(
     onMenuClick: () -> Unit,
     onNewChatClick: () -> Unit,
     onOpenSubagent: (String) -> Unit = {},
+    // 后台中心菜单表面（输入框同款；破例 E-001 允许跨窗采毛玻璃）
+    glassBlur: Boolean = false,
+    hazeState: HazeState? = null,
 ) {
     CenterAlignedTopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
@@ -67,8 +70,12 @@ internal fun ChatTopBarNormal(
             }
         },
         actions = {
-            // 后台中心入口：钉在「新建」左侧（子代理/后台作业/沉淀三分区锚定菜单）
-            BackgroundCenterIconButton(onOpenSubagent = onOpenSubagent)
+            // 后台中心入口：钉在「新建」左侧（三分区锚定菜单，表面 = 输入框同款）
+            BackgroundCenterIconButton(
+                onOpenSubagent = onOpenSubagent,
+                glassBlur = glassBlur,
+                hazeState = hazeState,
+            )
             IconButton(onClick = onNewChatClick) {
                 Icon(
                     imageVector = AppIcons.Chat_New,
@@ -120,7 +127,11 @@ internal fun ChatTopBarSimple(
                     hazeState,
                 ),
         ) {
-            BackgroundCenterPillSlot(onOpenSubagent = onOpenSubagent)
+            BackgroundCenterPillSlot(
+                onOpenSubagent = onOpenSubagent,
+                glassBlur = glassBlur,
+                hazeState = hazeState,
+            )
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier

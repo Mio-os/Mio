@@ -33,9 +33,12 @@ import com.mine.minechat.core.designsystem.component.EntityIconStyle
 import com.mine.minechat.core.designsystem.component.ModelSelectMenu
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.style.surface
+import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.feature.chat.R
+import dev.chrisbanes.haze.HazeState
 
 // 模型 chip 私有尺寸（集中声明）
 private val modelChipIconSize = 24.dp
@@ -51,7 +54,8 @@ private const val ChipPageThinking = 1
 private const val ChipPageModel = 2
 
 // 模型 chip：左下 32dp 透明热区圆（品牌图标，无模型回退通用图标——原样式，无箭头无文字）。
-// 单击 → 上方浮出**单容器**两叉（思考/模型两枚图标同一块圆角板）；思考叉 → 旧版档位弹窗，模型叉 → 模型选择菜单。
+// 单击 → 上方浮出**单容器**两叉（思考/模型两枚图标同一块圆角板，输入框同款表面：颗粒/玻璃 + 发丝描边）；
+// 思考叉 → 旧版档位弹窗，模型叉 → 模型选择菜单。
 @Composable
 internal fun ModelChipMenu(
     modelName: String,
@@ -61,6 +65,9 @@ internal fun ModelChipMenu(
     currentModelId: String,
     onSelect: (String) -> Unit,
     onManageModels: () -> Unit,
+    // 毛玻璃开关与采样源：两叉为小面积浮层，按破例文档 E-001 允许跨窗采样
+    glassBlur: Boolean = false,
+    hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
 ) {
     var page by rememberSaveable { mutableIntStateOf(ChipPageClosed) }
@@ -98,22 +105,25 @@ internal fun ModelChipMenu(
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
         ) {
-            Surface(
-                shape = RoundedCornerShape(modelChipForkCorner),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            // 输入框同款表面：颗粒贴纸（玻璃开 = 毛玻璃）+ 发丝描边（破例 E-001：小面积浮层跨窗采样）
+            val surfaceStyle = surfaceStylePack(glassBlur && hazeState != null).composer
+            Column(
+                modifier = Modifier.surface(
+                    surfaceStyle,
+                    RoundedCornerShape(modelChipForkCorner),
+                    hazeState,
+                ),
             ) {
-                Column {
-                    ChipForkSlot(
-                        icon = AppIcons.Model_Thinking,
-                        contentDescription = stringResource(R.string.chat_config_thinking),
-                        onClick = { page = ChipPageThinking },
-                    )
-                    ChipForkSlot(
-                        icon = AppIcons.Settings_Model,
-                        contentDescription = stringResource(R.string.chat_config_section_model),
-                        onClick = { page = ChipPageModel },
-                    )
-                }
+                ChipForkSlot(
+                    icon = AppIcons.Model_Thinking,
+                    contentDescription = stringResource(R.string.chat_config_thinking),
+                    onClick = { page = ChipPageThinking },
+                )
+                ChipForkSlot(
+                    icon = AppIcons.Settings_Model,
+                    contentDescription = stringResource(R.string.chat_config_section_model),
+                    onClick = { page = ChipPageModel },
+                )
             }
         }
         // 思考叉：旧版档位弹窗（滑条 + 完成）

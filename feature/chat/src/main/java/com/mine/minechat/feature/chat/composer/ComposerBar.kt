@@ -124,6 +124,8 @@ fun ComposerBar(
                     currentModelId = bindings.currentModelId,
                     onSelect = { if (!readOnly) bindings.onModelSelect(it) },
                     onManageModels = { if (!readOnly) bindings.onManageModelsClick() },
+                    glassBlur = bindings.glassBlur,
+                    hazeState = bindings.hazeState,
                 )
             },
             onAttachTap = { if (!readOnly) showAttachSheet = true },

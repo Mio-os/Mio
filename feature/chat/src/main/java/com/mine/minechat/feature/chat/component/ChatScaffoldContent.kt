@@ -89,6 +89,8 @@ internal fun ChatScaffoldContent(
                     onMenuClick = onMenuClick,
                     onNewChatClick = onNewChatClick,
                     onOpenSubagent = onOpenSubagent,
+                    glassBlur = composer.glassBlur,
+                    hazeState = composer.hazeState,
                 )
             }
         },

@@ -131,7 +131,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── composer/        · 输入栏
 │   │       │   │   ├── AttachSheet.kt · 附件短 sheet（2026-11-05 配置盒改版：单层只剩 相机/图库/文件 三按钮，选完即收；配置区已迁配置盒锚定菜单 + 整页路由；选取器三件套 rememberAttachPickers 住本件）
 │   │       │   │   ├── AttachSheetMain.kt · 附件短 sheet 主面：附件区三按钮单层无换页（原配置区六 tile 已退役——配置入口 = 底部行配置盒）
-│   │       │   │   ├── ModelChipMenu.kt · 底部行左侧模型 chip（回归原样式——32dp 热区圆 + 品牌图标/通用占位，无箭头无文字）：单击 → 上方浮出**单容器两叉**（思考/模型两枚图标同一块 R20 圆角板，**上下排列**〔思考在上、模型在下〕，两格 52dp 槽位，透明 DropdownMenu 壳管开合），思考叉 → ThinkingLevelDialog 旧版弹窗、模型叉 → ModelSelectMenu（管理尾行经 onManageModels 上行）；三态开合本件自持
+│   │       │   │   ├── ModelChipMenu.kt · 底部行左侧模型 chip（回归原样式——32dp 热区圆 + 品牌图标/通用占位，无箭头无文字）：单击 → 上方浮出**单容器两叉**（思考/模型两枚图标同一块 R20 圆角板，**上下排列**〔思考在上、模型在下〕，两格 52dp 槽位）；板面 = **输入框同槽表面**（`surfaceStylePack(glassBlur && hazeState != null).composer`：玻璃关 = softNoise 颗粒 + 1dp 发丝描边；玻璃开 = 跨窗 hazeBlur，破例 E-001）；透明 DropdownMenu 壳管开合；思考叉 → ThinkingLevelDialog 旧版弹窗、模型叉 → ModelSelectMenu（管理尾行经 onManageModels 上行）
 │   │       │   │   ├── ThinkingLevelDialog.kt · 思考档位弹窗（2026-11-05 旧样式恢复：AlertDialog + 公共 ThinkingLevelSlider +「完成」，点档即写回模型、不关窗可连续调）——chip 思考叉与配置菜单「思考」行共用（窄盒版 ThinkingLevelMenu 已退役）
 │   │       │   │   ├── ConfigBoxMenu.kt · 配置菜单宿主（去按钮化：ConfigBoxMenus——开合态外部驱动〔ComposerBar 持有，长按手势选择器松手落配置置 true〕）：锚定主菜单六行（思考/工具/记忆/绑定/执行模式/压缩，行 = 图标+标题+当前值摘要）+ 思考二级 = ThinkingLevelDialog 旧版弹窗 + 执行模式二级盒（自由/流程对勾即写即收 + 流程图行进整页）；二级态本件自持
 │   │       │   │   ├── ConfigBoxRows.kt · 配置盒菜单行 + 五个值摘要（ConfigBoxRow：图标+标题+右对齐值；thinking/binding/runMode/tools/compress 摘要——原 ConfigTiles 同口径，2026-11-05 自 ConfigBoxMenu 拆出守 300 硬门）
@@ -1947,6 +1947,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── architecture.md         · ★ 架构权威详版（分层 / 依赖方向 / app+feature+core 模块包结构 / DB 预览期破坏性口径 / 包前缀速查）
 │   │   ├── st-boundary.md          · ★ ST 接入边界铁律全文（四件套 / 永不适配清单 / 裁定护栏表 / ST 兼容实现基准）
 │   │   ├── ui-rules.md             · ★ UI 开发规范权威详版（两次法则 / 页面四件套 / 公共骨架 / 图标系统 / 尺寸规范 / 毛玻璃适用范围 / IME inset 硬约束）
+│   │   ├── exceptions.md           · ★ 破例册（唯一登记处；编号只增不删：E-001 = 模型 chip 两叉弹窗 + 后台中心三分区菜单允许跨窗采毛玻璃，违反 ui-rules §3.11 的登记式破例——对象/代价/边界/撤销条件全录）
 │   │   ├── ops.md                  · ★ 资源/构建/运维权威详版（res 前缀 / 品牌 logo SVG assets 例外 / 签名 + Baseline / §3 文档同步触发纪律 / §4 外来源码行数门豁免名册 + §4.3 行数门机械校验 `gradlew lineGate` / §5 真机操作：§5.1 人机分工、§5.2 装机一律 `adb install -r` / §7 外网通道：web_fetch 被 DNS 拦时自动走本机 class 代理（端口读系统代理设置，实测 `127.0.0.1:7897`；`curl` 在沙箱内 `SEC_E_NO_CREDENTIALS`，抓取改 Python urllib），代理也不通则停下报告用户）
 │   │   └── docs-rules.md           · ★ 文档框架权威详版（六文体 / 目录归属硬规则 / FILETREE 范围·档位·写体 / 写作模板 / §5.4 台账维护四纪律〔当轮更新·过期即改带实测依据·无测试集必标明·未做原因禁含糊〕 / 功能生命周期 / 同步纪律总表）
 │   ├── docs/                       · 成品实现文档区（现在时；触碰成品逻辑同任务修订）

@@ -1,3 +1,10 @@
+## 2026-11-05 · chip 两叉 + 后台中心菜单换输入框同款表面（颗粒/毛玻璃 + 发丝描边，破例 E-001）
+
+- **触发**：用户指出两处浮层「没有描边，应该跟底部输入框一样：大块颗粒噪声贴纸 + 外面描边，开毛玻璃也要作用到」；并裁定「这个观感比较小，可以使用毛玻璃，先暂时破例一次」，要求单独写破例文档。
+- **改动**：`ModelChipMenu` 两叉板、`BackgroundCenterButton` 三分区菜单板，从裸 `Surface(color=surfaceContainerHigh)` / M3 默认容器改为 `Modifier.surface(surfaceStylePack(glassBlur && hazeState != null).composer, RoundedCornerShape(20.dp), hazeState)`——**与底部输入框同槽**：玻璃关 = softNoise 颗粒 + 1dp 发丝描边；玻璃开 = hazeBlur 真毛玻璃。`DropdownMenu` 改透明壳（containerColor/tonalElevation/shadowElevation 全零）让自绘表面露出。参数链：ComposerBar → ModelChipMenu；ChatScaffoldContent → ChatTopBarNormal/Simple → BackgroundCenterIconButton/PillSlot。
+- **破例**：新建 `design/claude/exceptions.md` **E-001**（独立窗口跨窗采毛玻璃，登记对象/代价/边界/撤销条件）；ui-rules §3.11 只加一句指针（详版单一权威源在破例册）。
+- **验证**：`:app:compileDebugKotlin` + `lineGate` + `:feature:chat` 单测绿；**未出包**。
+
 ## 2026-11-05 · 回退同窗展开容器（回 ca1274d2）+ chip 两叉改上下排列
 
 - **触发**：用户裁定「回退，回退到做这个容器之前，仍沿用谷歌那一版（不做 ColorOS 共享）」；随后指出 chip 弹窗两叉仍是左右，要求改上下；令「改完编译验证，不要出包」。
