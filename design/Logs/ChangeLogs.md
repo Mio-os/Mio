@@ -4,7 +4,7 @@
 - **chip 两叉**（`ModelChipMenu`）：DropdownMenu 壳改透明（containerColor/tonalElevation/shadowElevation 全零）——内容 = 思考/模型 两枚 48dp 纯图标圆**上下排列**（思考在上、模型贴近 chip），文字标签删除。
 - **长按选择器扇形化**（`ComposerPillButton`）：三圆 44→**52dp**（内图标 20→24dp）；排布从横排改**扇形**——以胶囊圆心为轴、弧半径 84dp，语音 = 正上方、配置/＋ = 偏 ±45°；底下画**扇形蒙版**（饼切扇形：正上方 ±45°、半径 120dp，surfaceContainer α0.92 填充）与三圆一体浮现；命中半径 28→34dp。
 - **设计溯源**（用户令上网查）：径向/饼形菜单谱系 = Pie menu（Don Hopkins，1980s 起，The Sims 发扬）→ Marking menu（Kurtenbach 1993 多伦多大学笔输入研究，证实「方向记忆 > 位置记忆」）→ Android 端 LMT Launcher 饼形菜单 → 移动端「长按-拖放-松手」径向动作环（Pinterest halo menu 同款形态）。
-- **验证**：`:app:compileDebugKotlin` + `lineGate` + `:feature:chat` 单测绿；**按要求未出包未装机**；真机走查归用户。
+- **验证**：`:app:compileDebugKotlin` + `lineGate` + `:feature:chat` 单测绿；`minechat-release-20261105-20-59.apk` 已 `adb install -r` 覆盖装机（**数据保留**）；真机走查归用户。
 
 ## 2026-11-05 · 底部栏手势二改：模型 chip 两叉浮层 + 长按手势选择器 + 右侧只留发送
 
