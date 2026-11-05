@@ -1,4 +1,12 @@
+## 2026-11-05 · chip 两叉合一容器 + 思考弹窗回旧样式（窄盒退役）
+
+- **触发**：用户两点——「两叉图标放一个容器里，不要两个容器」「点思考后弹的 dialog 应该是之前那种样式，现在太窄了」。
+- **两叉单容器**（`ModelChipMenu`）：思考/模型两枚图标从两颗独立 48dp 圆改为**同一块圆角容器**（R20 surfaceContainerHigh，两格各 52dp 槽位、22dp 图标，整格可点）；透明 DropdownMenu 壳保留（管开合与点外收起）。
+- **思考回旧弹窗**：新件 `ThinkingLevelDialog`（旧 `ConfigThinkingDialog` 逐字恢复：AlertDialog + ThinkingLevelSlider +「完成」，点档即写回模型、不关窗可连续调）——chip 思考叉与配置菜单「思考」行**两消费方共用**；窄盒版 `ThinkingLevelMenu` 退役删除。
+- **验证**：`:app:compileDebugKotlin` + `lineGate` + `:feature:chat` 单测绿；**未出包**；真机走查归用户。
+
 ## 2026-11-05 · 手势选择器升独立浮层：长按扇形搬进 Popup 窗（治「被输入框裁住」）
+
 
 - **触发**：用户真机怒斥「它本来就是一个浮层，为什么要限制在输入框区域」——上一版选择器画在胶囊子层（气泡 Column 内），被气泡 `clip(bubbleShape)` 顶边裁住：扇形 120dp 半径往上冒 ~100dp，输入框只有 ~56dp 高 ⇒ 上半截全被裁、整块压在输入框上。定性：实现错误（就地取材画在锚点旁 + 误避 §3.11 跨窗口限制 + 未量高度）。
 - **改法**（`ComposerPillButton` 重写 + 新件 `PillGestureSelector`〔守 300 硬门拆出〕）：选择器搬进**独立 Popup 窗**（`PopupProperties(focusable = false)` 不聚焦不拦触摸——手势流已由胶囊窗口按住捕获，互不干扰）；窗偏移 = 窗底中点对齐胶囊圆心（宽 240dp × 高 136dp，相对胶囊左上 (-56, -104)dp）；扇形蒙版 + 三圆在窗内完整渲染，浮在消息列表之上、不受气泡裁剪；蒙版 = surfaceContainer α0.92 实体底（§3.11 独立窗不采毛玻璃）。命中判定不变（胶囊局部坐标）。

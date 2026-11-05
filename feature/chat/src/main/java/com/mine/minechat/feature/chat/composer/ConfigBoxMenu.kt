@@ -1,8 +1,6 @@
 package com.mine.minechat.feature.chat.composer
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -17,16 +15,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
-import com.mine.minechat.core.designsystem.component.ThinkingLevelSlider
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.model.RunMode
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.feature.chat.R
-
-// 配置盒菜单私有尺寸
-private val thinkingMenuPadding = 16.dp
 
 // 配置盒二级盒：思考档位 / 执行模式（null = 主菜单）。
 private enum class ConfigBoxPage { Thinking, RunMode }
@@ -66,12 +59,15 @@ internal fun ConfigBoxMenus(
             onBindingClick = { close(); onBindingClick() },
             onCompressClick = { close(); onCompressClick() },
         )
-        ThinkingLevelMenu(
-            shown = open && page == ConfigBoxPage.Thinking,
-            thinking = thinking,
-            onSelect = onThinkingLevelSelect,
-            onDismiss = close,
-        )
+        // 思考二级：旧版档位弹窗（滑条 + 完成），点档即写回模型
+        if (open && page == ConfigBoxPage.Thinking) {
+            ThinkingLevelDialog(
+                labels = thinking.levels.map { it.label },
+                selectedIndex = thinking.selectedIndex,
+                onSelect = onThinkingLevelSelect,
+                onDismiss = close,
+            )
+        }
         ConfigBoxRunModeMenu(
             shown = open && page == ConfigBoxPage.RunMode,
             config = config,
@@ -85,29 +81,6 @@ internal fun ConfigBoxMenus(
             },
             onDismiss = close,
         )
-    }
-}
-
-// 思考档位盒（模型 chip 与配置菜单共用）：档位滑条写回当前模型，点盒外收起。
-@Composable
-internal fun ThinkingLevelMenu(
-    shown: Boolean,
-    thinking: ThinkingConfig,
-    onSelect: (Int) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    DropdownMenu(expanded = shown, onDismissRequest = onDismiss, shape = MaterialTheme.shapes.large) {
-        Column(modifier = Modifier.padding(thinkingMenuPadding)) {
-            Text(
-                text = stringResource(R.string.chat_config_thinking_dialog_title),
-                style = MaterialTheme.typography.titleSmall,
-            )
-            ThinkingLevelSlider(
-                labels = thinking.levels.map { it.label },
-                selectedIndex = thinking.selectedIndex,
-                onSelect = onSelect,
-            )
-        }
     }
 }
 

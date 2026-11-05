@@ -2,11 +2,12 @@ package com.mine.minechat.feature.chat.composer
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -16,7 +17,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,18 +38,19 @@ import com.mine.minechat.feature.chat.R
 
 // 模型 chip 私有尺寸（集中声明）
 private val modelChipIconSize = 24.dp
-private val modelChipForkGap = 14.dp
-private val modelChipForkIconSize = 48.dp
-private val modelChipForkIconInternal = 22.dp
+// 两叉单容器：圆角、内槽宽、图标
+private val modelChipForkCorner = 20.dp
+private val modelChipForkSlotSize = 52.dp
+private val modelChipForkIconSize = 22.dp
 
-// chip 二级叉：-1 = 关 / 0 = 两选项主叉 / 1 = 思考档位 / 2 = 模型选择
+// chip 二级态：-1 = 关 / 0 = 两叉容器 / 1 = 思考弹窗 / 2 = 模型选择
 private const val ChipPageClosed = -1
 private const val ChipPageMain = 0
 private const val ChipPageThinking = 1
 private const val ChipPageModel = 2
 
 // 模型 chip：左下 32dp 透明热区圆（品牌图标，无模型回退通用图标——原样式，无箭头无文字）。
-// 单击 = 上方浮出「思考 | 模型」两叉；思考叉进档位滑条盒，模型叉进选择菜单（含管理尾行）。
+// 单击 → 上方浮出**单容器**两叉（思考/模型两枚图标同一块圆角板）；思考叉 → 旧版档位弹窗，模型叉 → 模型选择菜单。
 @Composable
 internal fun ModelChipMenu(
     modelName: String,
@@ -88,7 +89,7 @@ internal fun ModelChipMenu(
                 }
             }
         }
-        // 主叉：思考 | 模型 两枚纯图标圆上下排列（思考在上、模型贴近 chip），无文字
+        // 两叉：思考/模型 同一块圆角容器（单容器，非两枚独立圆）
         DropdownMenu(
             expanded = page == ChipPageMain,
             onDismissRequest = close,
@@ -96,25 +97,33 @@ internal fun ModelChipMenu(
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(modelChipForkGap)) {
-                ChipForkIcon(
-                    icon = AppIcons.Model_Thinking,
-                    contentDescription = stringResource(R.string.chat_config_thinking),
-                    onClick = { page = ChipPageThinking },
-                )
-                ChipForkIcon(
-                    icon = AppIcons.Settings_Model,
-                    contentDescription = stringResource(R.string.chat_config_section_model),
-                    onClick = { page = ChipPageModel },
-                )
+            Surface(
+                shape = RoundedCornerShape(modelChipForkCorner),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Row {
+                    ChipForkSlot(
+                        icon = AppIcons.Model_Thinking,
+                        contentDescription = stringResource(R.string.chat_config_thinking),
+                        onClick = { page = ChipPageThinking },
+                    )
+                    ChipForkSlot(
+                        icon = AppIcons.Settings_Model,
+                        contentDescription = stringResource(R.string.chat_config_section_model),
+                        onClick = { page = ChipPageModel },
+                    )
+                }
             }
         }
-        ThinkingLevelMenu(
-            shown = page == ChipPageThinking,
-            thinking = thinking,
-            onSelect = onThinkingLevelSelect,
-            onDismiss = close,
-        )
+        // 思考叉：旧版档位弹窗（滑条 + 完成）
+        if (page == ChipPageThinking) {
+            ThinkingLevelDialog(
+                labels = thinking.levels.map { it.label },
+                selectedIndex = thinking.selectedIndex,
+                onSelect = onThinkingLevelSelect,
+                onDismiss = close,
+            )
+        }
         ModelSelectMenu(
             models = models,
             currentModelId = currentModelId,
@@ -137,21 +146,21 @@ internal fun ModelChipMenu(
     }
 }
 
-// 主叉单枚：纯图标圆（无文字），surfaceContainerHigh 底。
+// 两叉槽位：容器内一枚图标一格，整格可点。
 @Composable
-private fun ChipForkIcon(icon: ImageVector, contentDescription: String, onClick: () -> Unit) {
+private fun ChipForkSlot(icon: ImageVector, contentDescription: String, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.size(modelChipForkIconSize),
+        shape = RoundedCornerShape(modelChipForkCorner),
+        color = Color.Transparent,
+        modifier = Modifier.size(width = modelChipForkSlotSize, height = modelChipForkSlotSize),
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(modelChipForkIconInternal),
+                modifier = Modifier.size(modelChipForkIconSize),
             )
         }
     }

@@ -131,8 +131,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── composer/        · 输入栏
 │   │       │   │   ├── AttachSheet.kt · 附件短 sheet（2026-11-05 配置盒改版：单层只剩 相机/图库/文件 三按钮，选完即收；配置区已迁配置盒锚定菜单 + 整页路由；选取器三件套 rememberAttachPickers 住本件）
 │   │       │   │   ├── AttachSheetMain.kt · 附件短 sheet 主面：附件区三按钮单层无换页（原配置区六 tile 已退役——配置入口 = 底部行配置盒）
-│   │       │   │   ├── ModelChipMenu.kt · 底部行左侧模型 chip（2026-11-05 手势三改：回归原样式——32dp 热区圆 + 品牌图标/通用占位，无箭头无文字）：单击 → 上方浮「思考/模型」**两枚 48dp 纯图标圆上下排列**（透明 DropdownMenu 壳，思考在上、模型贴近 chip），思考叉 → ThinkingLevelMenu 档位盒、模型叉 → ModelSelectMenu（管理尾行经 onManageModels 上行）；三态开合本件自持
-│   │       │   │   ├── ConfigBoxMenu.kt · 配置菜单宿主（2026-11-05 手势二改去按钮化：ConfigBoxMenus——开合态外部驱动〔ComposerBar 持有，长按手势选择器松手落配置置 true〕）：锚定主菜单六行（思考/工具/记忆/绑定/执行模式/压缩，行 = 图标+标题+当前值摘要）+ 思考二级盒（ThinkingLevelMenu 共享件，模型 chip 同件）+ 执行模式二级盒（自由/流程对勾即写即收 + 流程图行进整页）；二级态本件自持
+│   │       │   │   ├── ModelChipMenu.kt · 底部行左侧模型 chip（回归原样式——32dp 热区圆 + 品牌图标/通用占位，无箭头无文字）：单击 → 上方浮出**单容器两叉**（思考/模型两枚图标同一块 R20 圆角板，两格 52dp 槽位，透明 DropdownMenu 壳管开合），思考叉 → ThinkingLevelDialog 旧版弹窗、模型叉 → ModelSelectMenu（管理尾行经 onManageModels 上行）；三态开合本件自持
+│   │       │   │   ├── ThinkingLevelDialog.kt · 思考档位弹窗（2026-11-05 旧样式恢复：AlertDialog + 公共 ThinkingLevelSlider +「完成」，点档即写回模型、不关窗可连续调）——chip 思考叉与配置菜单「思考」行共用（窄盒版 ThinkingLevelMenu 已退役）
+│   │       │   │   ├── ConfigBoxMenu.kt · 配置菜单宿主（去按钮化：ConfigBoxMenus——开合态外部驱动〔ComposerBar 持有，长按手势选择器松手落配置置 true〕）：锚定主菜单六行（思考/工具/记忆/绑定/执行模式/压缩，行 = 图标+标题+当前值摘要）+ 思考二级 = ThinkingLevelDialog 旧版弹窗 + 执行模式二级盒（自由/流程对勾即写即收 + 流程图行进整页）；二级态本件自持
 │   │       │   │   ├── ConfigBoxRows.kt · 配置盒菜单行 + 五个值摘要（ConfigBoxRow：图标+标题+右对齐值；thinking/binding/runMode/tools/compress 摘要——原 ConfigTiles 同口径，2026-11-05 自 ConfigBoxMenu 拆出守 300 硬门）
 │   │       │   │   ├── ToolsDetailPage.kt · 工具页内容体（2026-11-05 整页化：ToolsDetailBody 单页只剩本地工具——勾选 = 常驻、不勾 = 沉池子靠搜索；内容由 app 薄壳 slot 注入，宿主 = SessionConfigScreen）
 │   │       │   │   ├── ComposerBar.kt · 输入栏（ComposerBubbleColumn 毛玻璃壳 + 草稿/附件缩略 + 底部行装配）：模型 chip/配置盒以槽位下传 ComposerBottomRow；PromptModeViewModel（生效快照）+ RunModeViewModel（执行模式快捷切）本层创建；附件短 sheet 单击胶囊唤出
