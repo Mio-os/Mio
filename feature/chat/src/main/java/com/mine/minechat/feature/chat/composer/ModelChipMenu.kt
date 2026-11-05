@@ -2,6 +2,7 @@ package com.mine.minechat.feature.chat.composer
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -101,7 +102,7 @@ internal fun ModelChipMenu(
                 shape = RoundedCornerShape(modelChipForkCorner),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
-                Row {
+                Column {
                     ChipForkSlot(
                         icon = AppIcons.Model_Thinking,
                         contentDescription = stringResource(R.string.chat_config_thinking),
