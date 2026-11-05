@@ -160,9 +160,9 @@ private fun BackgroundCenterEntry(
     }
 }
 
-// 一行分区：标题 + 运行状态文字；点击进二级弹窗
+// 一行分区：标题 + 运行状态文字；点击进二级弹窗（internal：菜单行原语，供测试与展开层复用）
 @Composable
-private fun MenuRow(title: String, status: String, onClick: () -> Unit) {
+internal fun MenuRow(title: String, status: String, onClick: () -> Unit) {
     DropdownMenuItem(
         text = {
             Row(

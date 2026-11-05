@@ -37,7 +37,7 @@ class AssistantCardMapperTest {
         source = "原作",
     )
 
-    // 本机配置浓样本：overlay/fromCard 都不得动这些位。
+    // 本机配置浓样本：overlay/fromCard 都不得动这些位（采样已下沉模型级 #70 D11，助手不再带 temperature）。
     private val local = Assistant(
         id = "a1",
         name = "旧名",
@@ -45,7 +45,6 @@ class AssistantCardMapperTest {
         systemPrompt = "本机系统提示",
         modelId = "m1",
         background = "/bg.png",
-        temperature = 0.7f,
         presetId = "p1",
         worldBookEnabled = false,
         referencedWorldBookIds = listOf("w1"),
@@ -103,7 +102,6 @@ class AssistantCardMapperTest {
         assertEquals("/sdcard/a.png", a.avatar)
         assertEquals("本机系统提示", a.systemPrompt)
         assertEquals("/bg.png", a.background)
-        assertEquals(0.7f, a.temperature)
         assertEquals("p1", a.presetId)
         assertEquals(false, a.worldBookEnabled)
         assertEquals(listOf("w1"), a.referencedWorldBookIds)

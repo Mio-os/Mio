@@ -1,3 +1,17 @@
+## 2026-11-06 · 补「提前验证」测试 9 例（Robolectric / JVM）+ 修一处历史遗留测试编译失败
+
+- **触发**：用户令「开始进行测试吧」——把上一轮列的「一点就崩」入口用官方 Robolectric + Compose UI 测试基建钉住，并跑全仓测试。
+- **新增用例（9 例，全部本机可跑、不进 APK）**：
+  1. `ModelSelectMenuLayoutTest`（designsystem，1 例）：菜单展开 → 不抛异常 + 模型名上屏 + 存在非零尺寸 root（钉 `DropdownMenu` 固有宽度 × LazyColumn 崩溃）；
+  2. `PillGestureSelectorGeometryTest`（chat，4 例）：三圆心同在半径 120dp 弧上、左右对称、**相邻夹角 45°**、`zoneOf` 命中/空区分支、张角常量；
+  3. `PillGestureSelectorLayoutTest`（chat，1 例）：页内浮层展开态三圆（会话配置 / 语音输入 / 新建会话）全部上屏；
+  4. `ModelChipMenuLayoutTest`（chat，1 例）：点 chip 出两叉 → 点「模型」开出选择菜单（曾经在此闪退的整链）；
+  5. `ConfigBoxMenusLayoutTest`（chat，1 例）：六行菜单齐全 + 点「思考」弹旧版档位弹窗；
+  6. `BackgroundMenuRowLayoutTest`（chat，1 例）：后台中心菜单行标题/状态双列 + 点击回调（入口本体依赖 Koin VM，仍归真机验收）。
+- **顺带修（历史遗留，与本次改动无关）**：`core:domain` 的 `AssistantCardMapperTest` 仍引用已下沉模型级的 `Assistant.temperature`（#70 D11 遗留）⇒ `:core:domain:compileTestKotlin` 一直失败；删掉该构造参数与断言，全仓 `gradlew test` 恢复全绿。
+- **可见性**：`MenuRow` 由 file-private 升 `internal`（菜单行原语，测试与后续展开层复用；无行为变化）。
+- **验证**：`gradlew test`（全模块）+ `lineGate` 全绿；未出包（本任务无产物变更）。
+
 ## 2026-11-06 · 崩溃根治（**二次修复**）：菜单列表去 LazyColumn + 补 Robolectric 冒烟测试
 
 - **第一次修法无效（照记）**：把内容列 `widthIn(300..340)` 改 `width(320.dp)` **没能挡住**固有宽度下探——实测 `crash-20261106-013913-dump.txt`（01:38:13 / 01:39:13，装机 01:37:43）仍报同一异常。结论：**尺寸修饰符不阻止 IntrinsicSize 查询下探到子节点**，这不是可靠修法。

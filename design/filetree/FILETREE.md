@@ -333,6 +333,11 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       ├── composer/ContextRingSweepTest.kt · 上下文环角度单测 4 例（2026-10-22）：输入/输出按窗口百分比换算 / 合计超 100% 只夹角度（先保输入、输出吃剩余）/ 输入满格输出 0 / 窗口 0 与负 token 归零
 │   │   │       ├── composer/ComposerPillWaveformTest.kt · 波形历史推进 3 例（2026-11-04）：新值入头旧值右移（方向写反波形会向左流）/ 幅度钳 0..1 不顶出胶囊 / 原历史不被就地改（快照语义）
 │   │   │       ├── composer/PillRingStripTest.kt · 胶囊周长分段单测 5 例（2026-10-25 环迁胶囊缝）：整圈 = 三直边 + 两半圆且顺时针顺序正确 / 半圈收在底边中点 / 段落在右半圆内只画一段弧 / 跨直边与圆角逐段截断 / 比例超界夹取 + 空段不画
+│   │   │       ├── composer/PillGestureSelectorGeometryTest.kt · 手势选择器几何契约 4 例（纯 JVM，2026-11-06）：三圆心同在半径 120dp 弧上 / 左右对称 / **相邻夹角 45°**（点积对拍）/ zoneOf 命中三区与「落在胶囊上判空」/ 张角常量
+│   │   │       ├── composer/PillGestureSelectorLayoutTest.kt · 选择器浮层渲染冒烟 1 例（Robolectric，2026-11-06）：展开态三圆（会话配置/语音输入/新建会话）全部上屏——钉「页内图层」与三圆渲染
+│   │   │       ├── composer/ModelChipMenuLayoutTest.kt · 模型 chip 全链冒烟 1 例（Robolectric，2026-11-06）：点 chip 出两叉 → 点「模型」开出选择菜单（钉 `DropdownMenu` 固有宽度 × LazyColumn 崩溃的整链）
+│   │   │       ├── composer/ConfigBoxMenusLayoutTest.kt · 配置菜单冒烟 1 例（Robolectric，2026-11-06）：六行齐全 + 点「思考」弹旧版档位弹窗
+│   │   │       ├── background/BackgroundMenuRowLayoutTest.kt · 后台中心菜单行冒烟 1 例（Robolectric，2026-11-06）：标题/状态双列渲染 + 整行点击回调（入口本体依赖 Koin VM，归真机验收）
 │   │   │       └── message/parts/richtext/
 │   │   │           ├── HtmlStyleTest.kt            · 样式子集单测（16 例）：白名单全解析 / 未知属性忽略 / font-weight 分档 / 颜色四形 + 具名色 / font-size 换算 / 暗色校正（黑字提亮保色相、亮字压暗）/ hasVisuals·blockSpanStyle / 块级 text-align / SpanStyle 映射 / 自身背景参与对比度 / 高亮笔浅底黑字深底白字（期望值 Color(Long) 字面量）
 │   │   │           ├── MarkdownDetailsTest.kt      · details 拆解单测（4 例）：首个 summary=标题 / open 默认展开 / 第二个 summary 归折叠体 / 无 summary 标题 null 回退默认文案
