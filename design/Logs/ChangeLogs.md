@@ -1,3 +1,26 @@
+## 2026-11-05 · 脱离判据补「几何离底」：展开到屏外即停跟、收起回屏内即复跟（抖动真因）
+
+- **触发（用户实测 + 用户定性）**：底部跟随时点开思考卡把它展开到屏外，**收起时整页跳一下**。用户判断「展开后底部既然已经出屏，就不该再算跟随；收回来才算」。
+- **真因**：`FollowObserverLoop` 的脱离判据只有 `userDriven && 后向帧` 一条——**点按展开**这条路径整段漏判：点开 = 按下即抬，展开发生在抬手之后 ⇒ `userDriven=false` ⇒ `following` 恒真。读位期间 ①② 本停火（当场不拽），但**收起那一拍读位结束**、`following` 仍为 true，下一次 chunk 一来 ①② 立刻点火 Pin ⇒ 把视口从阅读位拽回底部 = 那一下跳。**病根 = 把「离底」判成了「用户有没有滚动」，而不是「底边还在不在视野里」。**
+- **改了什么**（`FollowObserverLoop.kt`，本件唯一改动）：
+  - **新增几何离底判据**：`overhang > bandPx && !imeMoving && (isReading || !generating)` ⇒ `following = false`。按行业口径（MUI buffer 150px / multica live-end / use-stick-to-bottom）**按距离判、不区分位移来源**。
+  - **为何带那两个限定**：生成期且未读 = 流式跟手，chunk 长高的 overhang 会被下一次测量的 Pin 追平，不能判离底（否则连续几个大 chunk 就误判停跟）；`imeMoving` 期间锚线自己会动（D-3 前馈独占），也不判。
+  - **回归判据补 `!touchFlag.touching`**：收起思考卡回到带宽内的那一拍即恢复跟随（正是用户要的「收回来就继续跟随」）；但手指还压屏时不恢复，避免发一枚必被 blocked 丢弃的空转 Pin。
+  - 保留原「零阈值后向帧」（轻微上滑未超带宽也算有意离底）。
+- **影响什么逻辑**：① 展开超出屏外 → 立即脱离，之后的 chunk 不再拽你；② 收起回屏内 → 立即复跟；③ 展开但仍在带宽内 → 继续跟；④ 流式正常增长不再被误判成离底（新增限定守住）。同时把「读完必须回底」彻底变成「回到带宽内才回底」，与 A 组删掉的 `pendingSettle` 语义一致。
+- **验证**：`:feature:chat:compileDebugKotlin` 绿 / `:feature:chat:testDebugUnitTest` 全绿 / `lineGate` 硬门通过。待装机验收。
+
+## 2026-11-05 · 跟随时序硬伤收敛（A 组）：删「读位毕补落底」+ 保底只在非跟随时 arm + 带宽改软阈值
+
+- **触发**：用户实测两条现象——① 底部跟随时展开内容再收起，「整个页面跳一下」；② 收缩后中间仍留一小截空白（比旧版小但未清零）。用户令先只做 A 组硬伤，B/C/D 组暂缓。
+- **改了什么**：
+  - **A2 删「读位毕补落底」（D4=B）**：`FollowState.pendingSettle` 电平、观察器消费点（`FollowObserverLoop`）、`ScrollDirector` 三处置位/清位（Position/Jump/ReadingEnd）整链删除。病根 = 补 Pin 把读位期间欠下的**整段展开高度一次还清** ⇒ 整页瞬跳。恢复跟随只认两条：用户自己下拉回到底（回归判定 `overhang < bandPx` 接上）、仍在跟随区时下一次内容增长走点火①②。
+  - **A5 保底只在非跟随时 arm**：`MessageList` 的 `onCollapse` 改为 `if (!followState.following) collapseSlack.arm(it)`——跟随中底部就在眼前，垫高只会在底部留一段透明空白（用户报的「一小截空白」真因）。跟随中收缩改由 `animateContentSize` 平滑变矮、库自己 clamp 到底。**另加**：`LaunchedEffect(followState.following)` 在回到跟随时 `collapseSlack.reset()`，防旧下限把空白一直挂到内容长回来。
+  - **A3 带宽 5dp → 24dp（软阈值）**：业界参照 MUI X Chat buffer 150px / multica 120px，按本机密度折算 24dp ≈ 96px。旧值过敏感——一帧正常流式增长（大字号下单行就超 5dp）被判成「用户离底」停跟随、随即又被回归拉回 = 自造抖动。带宽只是容错区，不承担顶边对齐职责。
+- **影响什么逻辑**：收起思考卡不再有任何程序滚动介入（不再跳）；跟随中不再产生透明垫高（不再留空白）；非跟随期（用户翻回去读）的保底语义原样保留，仍按「内容长回自动赎回」失效。`followBand` 同时是 FAB 离底阈值与内层预览尾钉恢复阈值（`ReasoningPreviewTailPin`），三处同步变宽——表现为「离底判定更宽容」，与行业口径一致。
+- **验证**：`:feature:chat:compileDebugKotlin` 绿 / `:feature:chat:testDebugUnitTest` 全绿 / `lineGate` 硬门通过（全部 ≤300 行）。已出包装机（数据保留）。
+- **规则同步**：`design/claude/ui-rules.md` §3.9 第 6 条补充、`CLAUDE.md` §3 UI 摘要、`design/docs/渲染/滚动与跟随实现全账.md` §12、`design/docs/待办清单.md` #69。
+
 ## 2026-11-04 · 主聊天页「读位被拽 / 完成闪烁」二十一拍：读位改电平 + 展开全覆盖 + 内层尾钉判定执行分离 + 完成折盒首帧修复
 
 - **触发**：用户令对主聊天页流式交互做全量审查并动手。审查结论：旧 1.5s 读位窗被意图④整段旁路（窗内照拽）；`InnerReading` 写 `following=false` 被无条件回归在下一个 chunk 翻回（保护期 ≤ 1 chunk）；单步思考/事件卡/`<details>`/摘要都没有读位上报；完成折盒首帧盒子不可见 + 离场键集停在首次组合 ⇒ 「先塌再长」。
@@ -10,8 +33,17 @@
   - **自动闭合让位（同批修正 D-1）**：`ReasoningStep` 持有 `previewDetached: MutableState<Boolean>`，尾钉 **effect 启动只读、收尾绝不抹平**；读位 token 由 `rememberReadingToken(active = Expanded || previewDetached)` 在组合层成对持有——旧版把 following 放 effect 局部 + finally 报 true，而「本步思考结束」正是该 effect 的 `loading` 键翻转点 ⇒ 让位标志被自己冲掉、「读到一半被自动收走」原样复发。另 IME `Trim` 在读位期间不标 `trimmed`，读毕下一 tick 补收。
 - **影响什么逻辑**：读位不再写 `following`（回归只回收外层几何脱离，不再与内层读位互搏）；展开/读位期间 Pin/Settle/Trim/意图④ 全让位，读多久都不会被下一 chunk 拽回；内层尾钉迟到的滚动在落地前复查手势世代；完成折盒不再出现「首帧过程块消失、下一帧再长回」；内层滚动带动父列表时也能正确脱离。`following` 仍为贴底几何真值，FAB 在 `isReading` 时也放行（用户展开在读、内容长高时仍有一条真实回底路径）。
 - **验证**：`lineGate` 硬门通过（全部 ≤300 行）/ `:feature:chat:compileDebugKotlin` 绿 / `:feature:chat:testDebugUnitTest` 全绿。未装机、未动 UI（§0.0①）；真机验收清单随后给用户。
-- **同批审查修正（Qwen 复核发现，已于本条目内落地）**：D-1 自动闭合让位的所有权（原版被 effect 重启重置，等于没改）；D-2 `SummaryBlock` 缺 userToggled（恢复态会误注册读位，流式跟随被无声停掉）；D-3 触摸式脱离缺 IME 运动窗排除（关窗后向补偿可能被误判）。遗留项（不在本批）：底栏高度差专线/异步高度总线/`floorRelease` 收尾时基/完成进盒保留展开态。
-- **回滚点**：`rollback/global-before-scroll-state-refactor-20261104-231106`（含改前完整工作树快照，含未跟踪新文件）。
+- **同批审查修正（Qwen 复核发现，已于本条目内落地）**：D-1 自动闭合让位的所有权（原版被 effect 重启重置，等于没改）；D-2 `SummaryBlock` 缺 userToggled（恢复态会误注册读位，流式跟随被无声停掉）；D-3 触摸式脱离缺 IME 运动窗排除（关窗后向补偿可能被误判）。
+- **第二批（用户拍板 D1=A/D2=读完再折/D3=A/D4=补一次/D5=先提交/D6=全改完一起装机）**：
+  - **D2 读位期间延后折**：`MessageList.foldHeld`（生成结束那拍取 `isReading` 快照；读位一结束即放行）→ `MessageListItems`/`MessageBubble`/`MessagePartBlocksRenderer.foldHold`。折盒**范围不动**（DSH：除最后一条 AI 消息的最终正文，其余全部进盒），只是把「完成即折」推迟到「读完再折」；`floorRelease` 在 hold 期间不撤。
+  - **D4 读位毕补一次落底**：`FollowState.pendingSettle` 电平，由观察器在「手指抬起 + 停稳 + 仍贴底 + 无读位」时消费一次；不在 `ReadingEnd` 里直接发 Pin（那一拍手指还在屏，会被 blocked 丢掉且不重试）。
+  - **批 2 底栏高度差**：`ScrollCommand.BottomInsetDelta` + 观察器前置差值效应，**先剥 IME 分量**（`bottomPaddingPx - ime`）再补；IME 运动窗内只更新基线不发指令，避免与 `ImeDelta` 双补。
+  - **批 3a 异步高度落地**：`LocalAsyncHeightLanded` 一次性信号；图片 `SubcomposeAsyncImage.onSuccess`、富内容比值动画首次收敛各发一次 → `ListAnchor.heightLanded()` → `Pin`（过 blocked 闸）。只末条气泡接线。
+  - **批 3b 收尾保底时基**：`floorRelease` 在 `generating=false` 后先保 750ms（吸收 350 + 收缩 400）再释放，与折盒同一时基。
+  - **批 5 P2 清理**：`positioned` 改由 Director 落位后置位；`savedScroll` 记录效应去掉 `bottomPaddingPx` key（改 snapshotFlow 内读最新，止每帧重启）；`floorRelease`/slack 改 lambda 传参（止整列表每帧重组）；IME 静止判定改 `imeMoving` 驱动（止 40Hz 常醒）；`MessageStatsLinePlaceholder` 改双块同构；`rememberReadingToken` 在 anchor 变化时先 end 旧 token。
+  - **拆文件守硬门**：`FollowObserverLoop.kt`（观察器效应体）、`RichSnapshotFace.kt`（富内容快照面）自 300+ 行文件平移。
+- **验证**：`lineGate` 硬门通过（全部 ≤300 行）/ `:feature:chat:compileDebugKotlin` 绿 / `:feature:chat:testDebugUnitTest` 全绿。未装机、未动 UI（§0.0①）；按 D6 全改完后一次装机验收。
+- **回滚点**：`rollback/global-before-scroll-state-refactor-20261104-231106`（改前完整工作树）；批 1 已提交 `e1214475`。
 
 ## 2026-11-04 · 思考流式期「手往上划被拽回」案：**根治**——预览尾钉跟随闸 + 内层读位报外层脱离 + 未测量哨兵钳（ChatScroll 帧证定案）
 

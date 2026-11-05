@@ -8,6 +8,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 
 /**
@@ -29,10 +30,21 @@ internal class ListAnchor(
     private val onCollapse: (Float) -> Unit = {},
     private val onBubbleHeight: (Float) -> Unit = {},
     private val onFollowEpoch: () -> Int = { 0 },
+    private val onIsReading: () -> Boolean = { false },
+    private val onHeightLanded: () -> Unit = {},
 ) {
 
     /** 外层「用户要求回底/重定位」世代：内层预览观察它，恢复跟尾（外→内唯一通道）。 */
     fun followEpoch(): Int = onFollowEpoch()
+
+    /** 是否有人正在读（完成折盒据此延后：读位优先，读完再折）。 */
+    fun isReading(): Boolean = onIsReading()
+
+    /**
+     * 异步高度真正落地（图片解码完成等）——生成期/非生成期都请求一次贴底；
+     * 执行侧过 blocked 闸（脱离/触摸/滚动/读位一律丢弃），不是逐帧反馈环。
+     */
+    fun heightLanded() = onHeightLanded()
 
     /**
      * 开始读位：返回组件必须原样保存的 token（不要重新 new）。
@@ -83,6 +95,15 @@ internal val LocalListAnchor: ProvidableCompositionLocal<ListAnchor?> = composit
 @Composable
 internal fun rememberReadingToken(active: Boolean, listAnchor: ListAnchor?): Any? {
     var token by remember(listAnchor) { mutableStateOf<Any?>(null) }
+    val currentToken by rememberUpdatedState(token)
+    // anchor 身份变化时先把旧 token 结掉（批 5：remember(listAnchor) 会丢弃旧值，
+    // 不显式 end 会留一个永远不清的读位，follow 被无声停掉）
+    DisposableEffect(listAnchor) {
+        onDispose {
+            val stale = currentToken
+            if (stale != null) listAnchor?.endReading(stale)
+        }
+    }
     LaunchedEffect(active, listAnchor) {
         if (active && token == null) {
             token = listAnchor?.beginReading()

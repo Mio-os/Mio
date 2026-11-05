@@ -162,7 +162,7 @@ private class StickyFace {
 }
 
 /** 换图宽高比过渡时长（§3.9 预算内：典型比值跳变 ≤~300px ⇒ ~1.4px/帧@120Hz）。 */
-private const val RichRatioSwapMillis = 220
+internal const val RichRatioSwapMillis = 220 // 快照面比值动画时长（面已拆 RichSnapshotFace.kt）
 
 /**
  * 中性占位面：首渲在飞时的安静面——与 [SnapshotFace] 同壳（轮廓/描边/
@@ -188,111 +188,5 @@ private fun RichPendingFace(language: String, modifier: Modifier = Modifier) {
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-    }
-}
-
-/**
- * 快照面（D12）：A 类 SVG 经 coil-svg 矢量解码（无损缩放）；B 类位图字节 → BitmapFactory 直解。
- * 双入口 = 长按整面 + 右上展开钮（无障碍主入口，§3.4）；左上复制钮 = 块源码直达（图像面内不可选）；
- * contentDescription = 语言 + 概述。
- */
-@Composable
-private fun SnapshotFace(
-    payload: RichSnapshotPayload,
-    language: String,
-    spec: RichRenderSpec,
-    onCopy: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val activator = LocalRichContentActivator.current
-    val onActivate: (() -> Unit)? = activator?.let { invoke ->
-        { invoke(RichActivationRequest(spec = spec, payload = payload)) }
-    }
-    val contour = MaterialTheme.shapes.large
-    // 高度动画纪律：换版本/换代次时粘性旧图 → 新图，宽高比 A→B 若
-    // 瞬跳则与文本 Surface 的尺寸动画叠加出「先超出终值再回落」（真机右切复现）。比值改**值动画**：
-    // 修饰链不动、仅目标值过渡，形状按帧重测——无 animateContentSize 在形状节点之上的圆角裁切坑。
-    // 夜四·「全屏空盒」定罪：peek 未命中 ⇒ 位图解码在飞（47-73ms）期间盒子不得预张终值高度
-    // （3648px 空盒 = 占满整屏无内容 = 用户「全屏空气泡」一帧定罪）。比值目标 = 位图就绪 ? 真实
-    // 比 : 4:3 中性——位图落地即由比值动画平滑长到终值（与冷启动占位→图同路；SVG 路径无位图
-    // 窥视，比值照旧走元数据）。
-    val raster = payload.raster as? ByteArray
-    val svgPath = payload.svg != null
-    var bitmapReady by remember(raster) { mutableStateOf(svgPath || RichBitmapCache.peek(raster) != null) }
-    LaunchedEffect(raster) {
-        if (!bitmapReady && raster != null) {
-            RichBitmapCache.await(raster)
-            bitmapReady = true
-        }
-    }
-    // 夜四→夜十：peek 未命中不再回落 4:3（684 掉档 → 文本+684 → 容器把 +2964 当增量动画播
-    // ~700ms，真机曲线定罪）。改**持上一就绪比值**（业界通例 useOldImageOnUrlChange：旧图在位、
-    // 盒子恒旧比值，新位图落地平滑过渡新比值）——换版卡高恒 3648，气泡高度零跳变。首次组合从未
-    // 就绪过（无旧比值）才用 4:3 中性（夜四「全屏空盒」防线仍守：盒里无图不高张）。
-    var heldRatio by remember { mutableFloatStateOf(-1f) } // -1 = 本卡从未就绪过
-    val readyRatio = payload.aspectRatio.takeIf { it > 0f } ?: (4f / 3f)
-    // 组合期不写状态（P1-6）：就绪比值记到 SideEffect；当帧 target 直接取 readyRatio，视觉不变。
-    SideEffect { if (bitmapReady) heldRatio = readyRatio }
-    val targetRatio = when {
-        bitmapReady -> readyRatio
-        heldRatio > 0f -> heldRatio
-        else -> 4f / 3f
-    }
-    // TODO(debug) 取证网（结案后删）：快照面三态（仅探针开启时打，且不占组合期）。
-    SideEffect {
-        if (ProbeGate.ON) {
-            MineLog.w(
-                "RichRepro",
-                "快照面: r=${raster?.size ?: -1} 就绪=$bitmapReady 持比=$heldRatio 目比=$targetRatio",
-            )
-        }
-    }
-    val ratio by animateFloatAsState(targetValue = targetRatio, animationSpec = tween(RichRatioSwapMillis), label = "richRatio")
-    // 富内容面不走 surfaceStylePack 收口（裸 border/background），故在此单独读「显示消息气泡」门
-    val surfaceVisible = LocalMessageSurfaceVisible.current
-    // TODO(debug) 复现诊断（结案后移除）：换版本期卡片高度逐帧轨迹（比值动画是否在跑）
-    var cardH by remember { mutableIntStateOf(-1) }
-    Box(
-        modifier = modifier
-            .aspectRatio(ratio)
-            .onGloballyPositioned {
-                if (it.size.height != cardH) {
-                    cardH = it.size.height
-                    if (ProbeGate.ON) MineLog.w("RichRepro", "卡高: ${it.size.height} 比值=$ratio")
-                }
-            }
-            .then(if (surfaceVisible) Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, contour) else Modifier)
-            .clip(contour)
-            .then(if (surfaceVisible) Modifier.background(MaterialTheme.colorScheme.surfaceContainer) else Modifier)
-            .pointerInput(onActivate) {
-                detectTapGestures(onLongPress = { onActivate?.invoke() }) // 激活双入口之一（§3.4）
-            },
-    ) {
-        val svg = payload.svg
-        if (svg != null) {
-            SvgSnapshot(svg = svg, language = language, modifier = Modifier.fillMaxSize())
-        } else {
-            RasterSnapshot(bytes = payload.raster as? ByteArray, language = language, modifier = Modifier.fillMaxSize())
-        }
-        IconButton(onClick = onCopy, modifier = Modifier.align(Alignment.TopStart).padding(4.dp)) {
-            Icon(
-                imageVector = AppIcons.Chat_CopyOutline,
-                contentDescription = stringResource(R.string.chat_rich_copy_code),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (onActivate != null) {
-            val expandDescription = stringResource(R.string.chat_rich_expand)
-            IconButton(
-                onClick = onActivate, // 激活双入口之二：无障碍主入口（卡右上「展开」钮）
-                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
-            ) {
-                Icon(
-                    imageVector = AppIcons.Chat_Expand,
-                    contentDescription = expandDescription,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
     }
 }

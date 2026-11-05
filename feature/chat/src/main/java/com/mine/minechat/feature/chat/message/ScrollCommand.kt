@@ -3,7 +3,7 @@ package com.mine.minechat.feature.chat.message
 /**
  * 滚动指令集（意图，不含执行）。全列表一律经 [ScrollDirector.send] 排队。
  * 十七拍 B批拆包（lineGate 300 硬门）：自 [ScrollDirector.kt] 整段机械平移，零语义改动；
- * 二十拍 ShiftContent（翻面落位）随代码块翻面退役删除——现九指令。
+ * 二十拍 ShiftContent（翻面落位）随代码块翻面退役删除——现十指令。
  */
 internal sealed interface ScrollCommand {
     /**
@@ -37,6 +37,13 @@ internal sealed interface ScrollCommand {
 
     /** 键盘运动窗残差平滑修剪（键盘四轮）：静止后触发、50ms 摊开；每窗至多一发（钳位后残差≈0）。 */
     data class Trim(val px: Float) : ScrollCommand
+
+    /**
+     * 底部栏高度差预滚（二十一拍·批 2）：Todo/排队/附件条/Composer 改变 `contentPadding.bottom`
+     * ⇒ 锚线移动。调用方已把 **IME 分量剥掉**（键盘那段由 [ImeDelta] 独占），这里的 px 只是
+     * 「底栏自身高度差」。过 blocked 闸：脱离/触摸/滚动/读位一律丢弃。
+     */
+    data class BottomInsetDelta(val px: Float) : ScrollCommand
 
     /**
      * 读位开始（显式用户意图，不受 following/blocked 闸）：思考链/单步/事件卡/details/摘要展开，

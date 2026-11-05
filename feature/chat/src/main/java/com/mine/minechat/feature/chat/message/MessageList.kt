@@ -16,7 +16,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -110,24 +113,61 @@ fun MessageList(
     val collapseSlack = remember(listState) { CollapseSlack() }
     // 末条气泡换代（新消息 / 换会话）⇒ 硬复位，旧下限不串到新气泡
     LaunchedEffect(messages.lastOrNull()?.id) { collapseSlack.reset() }
+    // 完成折盒是否被读位挡住（D2：读位优先，读完再折）。只在「生成刚结束、且还没折」这个窗口里读；
+    // 一旦折过（或本来就没折）就锁存 false，避免读位状态反复变化导致折了又弹开。
+    var foldHeld by remember(messages.lastOrNull()?.id) { mutableStateOf(false) }
+    // 只在「生成结束那一拍」决定要不要延后折；之后再有人点开历史卡不会把已折的末条重新摊开
+    LaunchedEffect(generating) {
+        if (generating) foldHeld = false else foldHeld = followState.isReading
+    }
+    // 读位一结束就放行折叠（折盒范围不变，只是把那一刻推后）
+    LaunchedEffect(followState.isReading) {
+        if (!followState.isReading) foldHeld = false
+    }
+    // 收尾保底时基（批 3b）：折盒 = 350ms 吸收 + 400ms 收缩，旧版在 generating=false 就起跑 200ms 释放，
+    // 等于「保底撤到一半时折盒才刚开始」。改成：生成结束先保 750ms 再释放，与折盒同一时基。
+    var floorHold by remember { mutableStateOf(false) }
+    LaunchedEffect(generating) {
+        if (generating) {
+            floorHold = false
+        } else {
+            floorHold = true
+            delay(750)
+            floorHold = false
+        }
+    }
     // 生成结束把保底**平滑**收回（缓收）：残留空隙若瞬裁 = 又一次下沉；按 §3.9 摊到 ~200ms。
+    // 读位 hold 期间不撤保底（折叠还没发生，撤了会先塌一截）。
     val floorRelease by animateFloatAsState(
-        targetValue = if (generating) 1f else 0f,
+        targetValue = if (generating || foldHeld || floorHold) 1f else 0f,
         animationSpec = tween(SlackReleaseMillis),
         label = "collapseSlackRelease",
     )
+    // 一旦回到跟随，已武装的下限立即作废：跟随中不许留透明垫高（否则旧下限会把空白一直挂着，
+    // 直到内容长回来才「赎回」——正是用户看到的那段空白）。非跟随期 arm 的保底仍按内容长回自然失效。
+    LaunchedEffect(followState.following) {
+        if (followState.following) collapseSlack.reset()
+    }
     // 上报口：自动闭合意图给 thinking 卡，气泡实测高给保底器（保底只在流式末条生效）
-    val bubbleFloorPx = collapseSlack.floorPx * floorRelease
+    // 读位保底：hold 期间折叠尚未发生，保底必须维持（否则先塌一截）。
+    // 批 5：floorRelease 是每帧变化的动画态，直接乘会让整列表 200ms 每帧重组；
+    // 改传 lambda 在**测量期**取值（bubbleHeightFloor 本来就在测量期调用 floorPx/slackPx）。
+    val floorBase = collapseSlack.floorPx
+    val slackBase = collapseSlack.slackPx
     // 差额帽子（2026-11-04 收窄取样口径）：下限只许比内容高「本次闭合自报的那点」——
     // 用户手动收起整条展开链时，旧下限不再把气泡撑出一大片空白（见 CollapseSlack KDoc）
-    val bubbleSlackPx = collapseSlack.slackPx
     val listAnchor = remember(director, collapseSlack) {
         ListAnchor(
             onReadingStart = { director.send(ScrollCommand.ReadingStart(it)) },
             onReadingEnd = { director.send(ScrollCommand.ReadingEnd(it)) },
-            onCollapse = { collapseSlack.arm(it) },
+            // 保底只在**非跟随**（用户已翻回去读）时 arm：跟随中底部就在眼前，垫高 = 底部留一段
+            // 透明空白（2026-11-05 用户实测「收缩后中间还有一小截空白」的真因）。
+            // 跟随中收缩改由 animateContentSize 平滑变矮、库自己 clamp 到底——底边跟锚线，零空白零跳。
+            onCollapse = { if (!followState.following) collapseSlack.arm(it) },
             onBubbleHeight = { collapseSlack.onBubbleHeight(it) },
             onFollowEpoch = { followState.followEpoch },
+            onIsReading = { followState.isReading },
+            onHeightLanded = { director.send(ScrollCommand.Pin) },
         )
     }
     // 渲染提交脉冲：正文渲染层（MarkdownText 的 artifact 回灌）打点 → 跟随观察器的钉底点火源，
@@ -178,9 +218,11 @@ fun MessageList(
             config = config, skin = skin, macroEvaluator = macroEvaluator,
             onRegenerate = onRegenerate, onSwipeVersion = onSwipeVersion,
             onDelete = onDelete, onEdit = onEdit,
-            bubbleFloorPx = bubbleFloorPx,
-            bubbleSlackPx = bubbleSlackPx * floorRelease,
+            // 传 lambda：floorRelease 是逐帧动画态，在测量期读值可避免整列表每帧重组（批 5）
+            bubbleFloorPx = { floorBase * floorRelease },
+            bubbleSlackPx = { slackBase * floorRelease },
             listAnchor = listAnchor,
+            foldHold = foldHeld,
             ttsController = ttsController,
             ttsState = ttsState,
         )

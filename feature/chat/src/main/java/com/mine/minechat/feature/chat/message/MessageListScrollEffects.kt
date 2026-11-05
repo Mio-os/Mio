@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -21,6 +22,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlin.math.abs
 
 // 更早页预取的触发带（条）：首可见项**下标 ≤ 此值**即视为「用户快翻到顶了」（意图⑤）
@@ -79,9 +82,9 @@ internal fun MessageListScrollEffects(
     val density = LocalDensity.current
     val bandPx = with(density) { followBand.toPx() }
 
-    // 「恢复已跑过」闸：由下面的意图① 置位、被下面记录效应消费（理由见记录处注释）；按会话重置。
-    // 用普通 State 而非 rememberSaveable：它是一次性的帧内时序闸，跨进程恢复无意义。
-    var positioned by remember(sid) { mutableStateOf(false) }
+    // 「恢复已跑过」闸：批 5 起由 Director 在 Position **执行完**后置位（followState.positioned），
+    // 记录效应消费；切会话时复位。旧版发送侧入队即置 ⇒ 可能用恢复前的位置覆盖 SavedScroll。
+    LaunchedEffect(sid) { followState.resetPositioned() }
 
     // 持续记录当前槽的像素级滚动位置（首可见项索引 + 项内偏移）到共享寄存体（供切回时恢复）；
     // 贴底（overhang ≤ 带宽）时记 SavedScroll.Bottom 哨兵——切回直接收敛式钉底而非恢复中间位置。
@@ -91,12 +94,15 @@ internal fun MessageListScrollEffects(
     //   会写一枚 SavedScroll.Bottom 把刚 seed 进来的位置冲掉（= 切回/重启被拽到底的根因）。
     //   闸用 filter 而非在效应首行 return：位置由恢复效应置位，`return@LaunchedEffect` 会把这个收集器永久停掉。
     if (savedScroll != null) {
-        LaunchedEffect(listState, sid, bottomPaddingPx) {
+        // 批 5：key 去掉 bottomPaddingPx——底栏高度动画期每帧重启收集器、每帧 drop(1) 会丢采样。
+        // 改为在 snapshotFlow 内读最新值（rememberUpdatedState 透传，不重启）。
+        val latestPaddingForRecord by rememberUpdatedState(bottomPaddingPx)
+        LaunchedEffect(listState, sid) {
             snapshotFlow {
                 val info = listState.layoutInfo
                 val last = info.visibleItemsInfo.lastOrNull()
                 val overhang = last?.let {
-                    (it.offset + it.size) - (info.viewportEndOffset - bottomPaddingPx)
+                    (it.offset + it.size) - (info.viewportEndOffset - latestPaddingForRecord)
                 } ?: 0f
                 if (last == null || overhang <= bandPx) {
                     SavedScroll.Bottom
@@ -105,7 +111,7 @@ internal fun MessageListScrollEffects(
                 }
             }
                 .drop(1)
-                .filter { positioned }
+                .filter { followState.positioned }
                 .collect { savedScroll[sid] = it }
         }
     }
@@ -140,23 +146,26 @@ internal fun MessageListScrollEffects(
     val latestPadding by rememberUpdatedState(bottomPaddingPx)
     LaunchedEffect(density) {
         var trimmed = false // 本运动窗已坐正标记：步进又来（silence < ImeSettleMs）即复位
-        while (true) {
-            delay(ImeSettleMs)
-            if (!followState.imeMoving) continue
-            val silenceMs = (System.nanoTime() - imeLastDeltaNanos.longValue) / 1_000_000
-            if (silenceMs < ImeSettleMs) trimmed = false
-            if (!trimmed && silenceMs >= ImeSettleMs && followState.following && !followState.isReading) {
-                val info = listState.layoutInfo
-                val last = info.visibleItemsInfo.lastOrNull()
-                val residual = last?.let {
-                    ((it.offset + it.size) - (info.viewportEndOffset - latestPadding)).toFloat()
-                } ?: 0f
-                if (abs(residual) > ImeTrimMinPx) {
-                    director.send(ScrollCommand.Trim(residual))
-                    trimmed = true
+        // 批 5：窗关时挂起等下一次开窗，不再 24ms 常醒（40Hz 空转是白烧 CPU/电）。
+        snapshotFlow { followState.imeMoving }.filter { it }.collect {
+            trimmed = false
+            while (followState.imeMoving) {
+                delay(ImeSettleMs)
+                val silenceMs = (System.nanoTime() - imeLastDeltaNanos.longValue) / 1_000_000
+                if (silenceMs < ImeSettleMs) trimmed = false
+                if (!trimmed && silenceMs >= ImeSettleMs && followState.following && !followState.isReading) {
+                    val info = listState.layoutInfo
+                    val last = info.visibleItemsInfo.lastOrNull()
+                    val residual = last?.let {
+                        ((it.offset + it.size) - (info.viewportEndOffset - latestPadding)).toFloat()
+                    } ?: 0f
+                    if (abs(residual) > ImeTrimMinPx) {
+                        director.send(ScrollCommand.Trim(residual))
+                        trimmed = true
+                    }
                 }
+                if (silenceMs >= ImeQuietMs) followState.imeMoving = false
             }
-            if (silenceMs >= ImeQuietMs) followState.imeMoving = false
         }
     }
 
@@ -193,6 +202,23 @@ internal fun MessageListScrollEffects(
         }
     }
 
+    // 底部栏高度差补偿（二十一拍·批 2）：底栏（Todo/排队/附件条/Composer）改变 contentPadding.bottom
+    // ⇒ 锚线移动。必须把 IME 分量剥掉再补——ComposerBar 带 imePadding，innerPadding.bottom 会随
+    // 键盘一起长，那段已由 ImeDelta 独占，整段补就是双补（冲撞+回弹）。
+    // 声明序在意图①②③④之前：差值先预滚，随后 Settle/Pin 再按新 max 对齐，不会叠加。
+    // bottomPaddingPx 已含「常规留白 + 锚点留白 + innerPadding.bottom」，把 IME 分量减掉即底栏自身高度
+    val imeBottomPx = ime.getBottom(density).toFloat()
+    val barBottomPx = (bottomPaddingPx - imeBottomPx).coerceAtLeast(0f)
+    var prevBarBottomPx by remember(sid) { mutableFloatStateOf(barBottomPx) }
+    LaunchedEffect(sid, barBottomPx) {
+        val delta = barBottomPx - prevBarBottomPx
+        prevBarBottomPx = barBottomPx
+        // IME 运动窗内只更新基线、不发指令：那段视口变化由 ImeDelta 独占；此处若也发，
+        // 「bottomPadding 与 ime 的采样错拍」会变出几 px 的反向增量 = 冲撞。
+        if (followState.imeMoving) return@LaunchedEffect
+        if (abs(delta) >= 1f) director.send(ScrollCommand.BottomInsetDelta(delta))
+    }
+
     // 意图① 会话定位：进入/切换会话恢复记忆位置（无记忆/贴底哨兵/越界 → 收敛式钉底），
     // 落位后校准 following（恢复到中段 = 脱离）。校验在发送侧做（Director 执行时 layoutInfo 可能还是旧列表）。
     // 声明序必须早于意图②（见本函数 KDoc）。
@@ -200,10 +226,8 @@ internal fun MessageListScrollEffects(
         if (messageCount == 0) return@LaunchedEffect
         val valid = savedScroll?.get(sid)
             ?.takeIf { it != SavedScroll.Bottom && it.index < messageCount }
+        // 开闸由 Director 在落位后置位（followState.markPositioned）——不在发送侧提前开
         director.send(ScrollCommand.Position(valid))
-        // 开闸（一次性）：恢复意图已入队 ⇒ 记录效应此后写的都是「用户真滚动出来的位置」。
-        // 只在此处置位，不在任何布局回调里置位——见记录效应处的时序说明。
-        positioned = true
     }
 
     // 意图② 结构性变化落底（增删消息，size 变）：隐式指令，执行前过 following + 手势双闸——

@@ -205,10 +205,20 @@ private fun StatsPeekPopup(edgeAligned: Boolean, blockHeightPx: Int, content: @C
  */
 @Composable
 internal fun MessageStatsLinePlaceholder() {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Spacer(Modifier.size(StatsIconSize))
-        Spacer(Modifier.width(StatsItemGap))
-        Text(text = "", style = MaterialTheme.typography.labelSmall)
+    // 与真行同构：两块 + 同一 StatsBlockGap。窄屏/大字号下真行可能折行，占位只放一块时
+    // 换装会多出 ~一行高 ⇒ 非生成期无 Pin ⇒ 底边被推低（批 5·P2）。
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(StatsBlockGap),
+        modifier = Modifier.padding(horizontal = StatsRowPaddingH),
+    ) {
+        repeat(2) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.size(StatsIconSize))
+                Spacer(Modifier.width(StatsItemGap))
+                Text(text = "", style = MaterialTheme.typography.labelSmall)
+            }
+        }
     }
 }
 

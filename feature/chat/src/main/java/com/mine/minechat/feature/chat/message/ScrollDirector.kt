@@ -127,6 +127,8 @@ internal class ScrollDirector(
                 }
                 // 落位校准：钉死在底 = 跟随；恢复到中段 = 脱离（后续结构指令不许动列表）
                 followState.following = !listState.canScrollForward
+                // 批 5：定位真正落地后才开记录闸（旧版发送侧入队即置，可能用旧位置覆盖记忆）
+                followState.markPositioned()
             }
 
             ScrollCommand.Settle -> {
@@ -145,6 +147,8 @@ internal class ScrollDirector(
             is ScrollCommand.ReadingEnd -> {
                 followState.removeReading(command.token)
                 if (ProbeGate.ON) MineLog.w("ChatScroll", "读位止 数=${followState.readingTokens.size}") // TODO(debug) ChatScroll 取证，结案拆
+                // 读位毕**不补落底**（2026-11-05 拍板 B）：补 = 把读位期间欠的整段高度一次还清 = 整页瞬跳。
+                // 恢复只靠「用户下拉回到底」或「仍在跟随区时下一次增长」（观察器回归判定/点火①②）。
             }
 
             ScrollCommand.Pin -> {
@@ -193,6 +197,14 @@ internal class ScrollDirector(
             is ScrollCommand.ImeGrowth -> {
                 // 关窗动期流式增长相对补偿（键盘七轮）：max 已随增长长出，正向有空间不钳，无需排水
                 if (!followState.following) return
+                listState.scrollBy(command.px)
+            }
+
+            is ScrollCommand.BottomInsetDelta -> {
+                if (blocked()) {
+                    probeDrop("BottomInset")
+                    return
+                }
                 listState.scrollBy(command.px)
             }
 

@@ -1,0 +1,1241 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>本会话设置 · 交互预览（不是应用代码）</title>
+<style>
+/* ─────────────────────────────────────────────────────────────
+   1px = 1dp，屏宽 360dp，高 800dp。
+   配色取 BrandPreset / ClaudePreset 的 light ColorScheme。
+   ───────────────────────────────────────────────────────────── */
+:root{
+  --bg:#F8F9FF; --card:#FFFFFF; --sheet:#F1F3F9; --chip:#EAEEF6;
+  --on:#191C20; --on2:#44464F; --on3:#767A85;
+  --line:#E3E7F0; --line2:#C6CAD4; --press:#F5F7FC;
+  --primary:#1F6FEB; --primary-soft:#D9E2FF; --primary-on:#001A41;
+  --warn-bg:#FFF6E3; --warn-fg:#7A4B00; --warn-line:#F3DFB4;
+  --danger:#BA1A1A; --switch-off:#D7DBE4;
+}
+body[data-theme="claude"]{
+  --bg:#FAF9F5; --card:#FFFDF8; --sheet:#F2F0E8; --chip:#E9E5DA;
+  --on:#262624; --on2:#6F675C; --on3:#8B8375;
+  --line:#E7E3D8; --line2:#CFC9BB; --press:#F5F2E9;
+  --primary:#C96442; --primary-soft:#F7E3D9; --primary-on:#8A3E23;
+  --warn-bg:#FBF1DE; --warn-fg:#7A4A17; --warn-line:#EBD9B8;
+  --danger:#B03D2E; --switch-off:#DED8CB;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+  background:#EEF0F4;color:#1b1d24;-webkit-font-smoothing:antialiased;
+}
+button{font:inherit;color:inherit}
+
+/* ── 外壳 ─────────────────────────────────────────────── */
+.bar{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.88);backdrop-filter:blur(14px);
+  border-bottom:1px solid #E2E5EB;padding:11px 20px;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}
+.bar h1{font-size:14.5px;margin:0;font-weight:650;letter-spacing:.2px}
+.bar .tail{font-size:12px;color:#6B7280}
+.ctrls{display:flex;flex-wrap:wrap;gap:10px 14px;margin-left:auto;align-items:center}
+.ctl{display:flex;align-items:center;gap:6px;font-size:12px;color:#6B7280}
+.seg{display:flex;background:#F1F3F7;border-radius:8px;padding:2px}
+.seg button{border:0;background:transparent;padding:4px 9px;border-radius:6px;font-size:12px;color:#4B5563;cursor:pointer;white-space:nowrap}
+.seg button.on{background:#fff;color:#111827;box-shadow:0 1px 3px rgba(0,0,0,.10);font-weight:600}
+.stage{display:grid;grid-template-columns:auto minmax(320px,470px);gap:30px;justify-content:center;
+  align-items:start;padding:26px 20px 70px;max-width:1060px;margin:0 auto}
+@media (max-width:880px){.stage{grid-template-columns:auto}}
+
+/* ── 手机 ─────────────────────────────────────────────── */
+.device{width:360px;height:800px;border-radius:34px;background:var(--bg);position:relative;
+  box-shadow:0 20px 54px rgba(15,25,50,.20),0 0 0 7px #14161B,0 0 0 8px rgba(255,255,255,.10);
+  overflow:hidden;flex:0 0 auto}
+.screen{position:absolute;inset:0;overflow:hidden;isolation:isolate;background:var(--bg)}
+.status{position:absolute;top:0;left:0;right:0;height:26px;z-index:55;display:flex;align-items:center;
+  justify-content:space-between;padding:0 18px;font-size:11px;font-weight:600;color:var(--on2);letter-spacing:.3px}
+.status .si{display:flex;gap:5px;align-items:center}
+.status svg{display:block}
+
+/* 顶栏 */
+.tb-normal{position:absolute;top:26px;left:0;right:0;height:64px;z-index:6;display:flex;align-items:center;padding:0 6px}
+.ibtn{width:44px;height:44px;border-radius:22px;border:0;background:transparent;color:var(--on2);
+  display:grid;place-items:center;cursor:pointer;position:relative}
+.ibtn:active{background:var(--press)}
+.tb-title{position:absolute;left:74px;right:74px;text-align:center;font-size:16px;font-weight:600;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tb-actions{margin-left:auto;display:flex;gap:0}
+.tb-simple{position:absolute;top:32px;left:12px;right:12px;z-index:8;display:flex;justify-content:space-between;pointer-events:none}
+.tb-simple button{pointer-events:auto}
+.tb-right{display:flex;gap:8px}
+.circle{width:40px;height:40px;border-radius:20px;background:var(--card);border:1px solid var(--line);
+  display:grid;place-items:center;color:var(--on2);cursor:pointer;position:relative;
+  box-shadow:0 6px 16px rgba(20,30,60,.07)}
+
+/* 消息 */
+.messages{position:absolute;left:0;right:0;bottom:150px;display:flex;flex-direction:column;gap:14px;
+  padding:6px 16px 0;overflow:hidden;z-index:1;justify-content:flex-end;
+  -webkit-mask:linear-gradient(to bottom,transparent 0,#000 26px,#000 100%)}
+.screen[data-topbar="normal"] .messages{top:90px}
+.screen[data-topbar="simple"] .messages{top:46px}
+.msg{max-width:276px;font-size:14px;line-height:1.62}
+.msg .bubble{padding:11px 14px}
+.msg.ai .bubble{background:var(--card);border:1px solid var(--line);color:var(--on);
+  border-radius:18px 18px 18px 6px;box-shadow:0 2px 8px rgba(20,30,60,.04)}
+.msg.me{align-self:flex-end}
+.msg.me .bubble{background:var(--primary-soft);color:var(--primary-on);border-radius:18px 18px 6px 18px}
+.msg .meta{font-size:10.5px;color:var(--on3);margin-top:5px;padding:0 4px}
+.msg.me .meta{text-align:right}
+
+/* 输入栏 */
+.composer{position:absolute;left:12px;right:12px;bottom:10px;z-index:5}
+.composer-inner{background:var(--card);border:1px solid var(--line);border-radius:24px;
+  padding:2px 2px 10px;box-shadow:0 10px 26px rgba(20,30,60,.10)}
+.input{min-height:44px;padding:11px 16px 6px;font-size:14px;color:var(--on3);display:flex;align-items:center}
+.btn-row{display:flex;align-items:center;justify-content:space-between;height:32px;padding:0 8px}
+.cbtn{width:32px;height:32px;border-radius:16px;border:0;background:transparent;color:var(--on2);
+  display:grid;place-items:center;cursor:pointer}
+.cbtn:active{background:var(--press)}
+.send{width:32px;height:32px;border-radius:16px;border:0;background:var(--primary);color:#fff;
+  display:grid;place-items:center;cursor:pointer;box-shadow:0 2px 6px rgba(31,111,235,.28)}
+.pill-wrap{position:relative;width:136px;height:40px;display:grid;place-items:center}
+.ctx-ring{position:absolute;inset:0;border-radius:20px;pointer-events:none;
+  background:conic-gradient(from -90deg,var(--primary) 0 42%,var(--line) 42% 100%)}
+.ctx-ring::after{content:"";position:absolute;inset:2px;border-radius:18px;background:var(--card)}
+.decor-pill{width:128px;height:32px;border-radius:16px;border:1px solid rgba(0,0,0,.055);
+  background:linear-gradient(180deg,rgba(255,255,255,.92),rgba(255,255,255,.72));
+  position:relative;cursor:pointer;display:grid;place-items:center;
+  box-shadow:0 2px 7px rgba(20,30,60,.10),inset 0 0 0 4px rgba(255,255,255,.55)}
+body[data-theme="claude"] .decor-pill{background:linear-gradient(180deg,rgba(255,253,248,.95),rgba(255,253,248,.78))}
+.decor-pill .handle{width:32px;height:4px;border-radius:2px;background:#fff;
+  box-shadow:0 1px 2px rgba(20,30,60,.18),0 0 1px rgba(20,30,60,.10)}
+.home-bar{position:absolute;left:50%;bottom:4px;width:124px;height:4px;border-radius:2px;
+  background:var(--on);opacity:.14;transform:translateX(-50%);z-index:2}
+
+/* ── 遮罩 / 面板 ───────────────────────────────────────── */
+.scrim{position:absolute;inset:0;background:rgba(12,16,24,.36);opacity:0;pointer-events:none;
+  transition:opacity .25s ease;z-index:25}
+.scrim.show{opacity:1;pointer-events:auto}
+.scrim.dim{z-index:35;background:rgba(12,16,24,.26)}
+
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:30;max-height:82%;display:flex;flex-direction:column;
+  background:var(--sheet);border-radius:28px 28px 0 0;
+  box-shadow:0 -14px 44px rgba(15,25,50,.20);
+  transform:translateY(103%);transition:transform .30s cubic-bezier(.2,.8,.2,1);will-change:transform}
+.sheet.open{transform:translateY(0)}
+.grab{flex:0 0 48px;display:grid;place-items:center}
+.grab i{width:32px;height:4px;border-radius:2px;background:var(--line2);opacity:.8}
+.sheet-head{padding:0 20px 12px;flex:0 0 auto}
+.sheet-title{font-size:19px;font-weight:700;letter-spacing:.2px;display:flex;align-items:center;gap:6px}
+.sheet-sub{font-size:12px;color:var(--on3);margin-top:5px;line-height:1.5}
+.sheet-body{overflow-y:auto;padding:0 16px 26px;overscroll-behavior:contain;scrollbar-width:none}
+.sheet-body::-webkit-scrollbar{display:none}
+
+.notice{margin:0 20px 12px;padding:10px 12px;border-radius:12px;background:var(--warn-bg);
+  border:1px solid var(--warn-line);color:var(--warn-fg);font-size:12px;line-height:1.55;
+  display:flex;gap:8px;flex:0 0 auto}
+.notice svg{flex:0 0 auto;margin-top:1px}
+
+.group{margin-top:14px}
+.gt{font-size:12px;font-weight:650;color:var(--on3);margin:0 4px 7px;display:flex;align-items:center;gap:6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.row{display:flex;align-items:center;gap:10px;width:100%;min-height:54px;padding:0 16px;border:0;
+  background:transparent;text-align:left;cursor:pointer;position:relative}
+.row:active{background:var(--press)}
+.row+.row::before{content:"";position:absolute;top:0;left:16px;right:16px;height:1px;background:var(--line)}
+.row.static{cursor:default}
+.row.static:active{background:transparent}
+.row-t{font-size:14.5px;font-weight:500;display:flex;align-items:center;gap:6px;color:var(--on);flex:0 0 auto}
+.row-r{margin-left:auto;display:flex;align-items:center;gap:6px;min-width:0}
+.vp{max-width:164px;height:32px;display:inline-flex;align-items:center;padding:0 12px;border-radius:999px;
+  background:var(--chip);color:var(--on2);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vp.mute{color:var(--on3);background:transparent;border:1px dashed var(--line2)}
+.chev{width:16px;height:16px;color:var(--on3);flex:0 0 auto;opacity:.9}
+.tag{font-size:10.5px;font-weight:600;color:var(--on3);border:1px solid var(--line2);border-radius:999px;
+  padding:1.5px 7px;line-height:1.2;white-space:nowrap}
+.row.tall{display:grid;grid-template-columns:1fr auto;grid-template-areas:"t r" "s s";row-gap:4px;
+  padding-top:13px;padding-bottom:13px}
+.row.tall .row-t{grid-area:t}
+.row.tall .row-r{grid-area:r}
+.row-sub{grid-area:s;font-size:11.5px;color:var(--on3);line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ctx{padding:13px 16px 15px;position:relative}
+.ctx-top{display:flex;align-items:center;gap:8px;font-size:14.5px;font-weight:500}
+.ctx-val{margin-left:auto;font-size:13px;font-weight:600;color:var(--primary);font-variant-numeric:tabular-nums}
+.ctx-track{height:8px;border-radius:4px;background:var(--chip);margin-top:11px;overflow:hidden}
+.ctx-fill{height:100%;border-radius:4px;background:var(--primary);width:42%}
+.ctx-meta{display:flex;justify-content:space-between;font-size:11px;color:var(--on3);margin-top:7px}
+.foot-hint{font-size:11px;color:var(--on3);text-align:center;margin-top:16px;line-height:1.5}
+.old-flag{margin:0 20px 10px;padding:7px 10px;border-radius:10px;background:#FDECEC;color:#8C2B2B;
+  font-size:11.5px;border:1px solid #F3C9C9;flex:0 0 auto}
+
+/* 旧面板瓦片 */
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.tile{height:52px;border-radius:14px;background:var(--card);border:1px solid var(--line);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  font-size:11px;color:var(--on2);cursor:pointer}
+.tile svg{opacity:.8}
+.tgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tile2{height:50px;border-radius:14px;background:var(--card);border:1px solid var(--line);
+  display:flex;align-items:center;gap:8px;padding:0 12px;cursor:pointer;min-width:0}
+.tile2 svg{flex:0 0 auto;opacity:.8}
+.tile2 .tt{font-size:12.5px;font-weight:500;white-space:nowrap}
+.tile2 .tv{margin-left:auto;font-size:11px;color:var(--on3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile2.wide{grid-column:1 / -1}
+
+/* ── 子弹层（值胶囊就地弹出） ─────────────────────────── */
+.osheet{position:absolute;left:0;right:0;bottom:0;z-index:40;max-height:72%;display:flex;flex-direction:column;
+  background:var(--sheet);border-radius:26px 26px 0 0;box-shadow:0 -12px 38px rgba(15,25,50,.24);
+  transform:translateY(103%);transition:transform .26s cubic-bezier(.2,.8,.2,1)}
+.osheet.open{transform:translateY(0)}
+.ohead{padding:0 20px 10px;flex:0 0 auto}
+.ohead .ot{font-size:16.5px;font-weight:700}
+.ohead .os{font-size:11.5px;color:var(--on3);margin-top:4px;line-height:1.5}
+.olist{overflow-y:auto;padding:0 12px 22px;scrollbar-width:none}
+.olist::-webkit-scrollbar{display:none}
+.oitem{display:flex;align-items:center;gap:10px;width:100%;min-height:50px;padding:0 10px;border:0;
+  background:transparent;border-radius:12px;cursor:pointer;text-align:left}
+.oitem:active{background:var(--press)}
+.oitem .oin{width:30px;height:30px;border-radius:9px;background:var(--chip);display:grid;place-items:center;
+  font-size:11px;font-weight:700;color:var(--on2);flex:0 0 auto}
+.oitem .onm{font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.oitem .omt{font-size:11px;color:var(--on3);margin-left:auto;white-space:nowrap;padding-left:8px}
+.oitem .ock{width:18px;height:18px;color:var(--primary);flex:0 0 auto}
+.ofoot{padding:12px 20px calc(18px + env(safe-area-inset-bottom));font-size:11px;color:var(--on3);
+  border-top:1px solid var(--line);line-height:1.5;flex:0 0 auto}
+.oactions{padding:8px 16px 18px;flex:0 0 auto}
+.pri-btn{width:100%;height:44px;border-radius:14px;border:0;background:var(--primary);color:#fff;
+  font-size:14.5px;font-weight:600;cursor:pointer}
+
+/* 滚轮 */
+.wheels{display:flex;gap:8px;padding:4px 14px 8px}
+.wheel-col{flex:1;min-width:0}
+.wheel-cap{font-size:11px;color:var(--on3);text-align:center;margin-bottom:4px}
+.wheel-wrap{position:relative;height:180px}
+.wheel-band{position:absolute;left:6px;right:6px;top:72px;height:36px;border-radius:12px;
+  background:var(--chip);pointer-events:none}
+.wheel{height:180px;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none;position:relative}
+.wheel::-webkit-scrollbar{display:none}
+.wp{height:72px}
+.wi{height:36px;display:grid;place-items:center;font-size:14px;color:var(--on3);cursor:pointer;
+  scroll-snap-align:center;font-variant-numeric:tabular-nums}
+.wi.on{color:var(--on);font-weight:700;font-size:15px}
+
+/* ── 整页 ─────────────────────────────────────────────── */
+.page{position:absolute;inset:0;z-index:45;background:var(--bg);display:flex;flex-direction:column;
+  transform:translateY(101%);transition:transform .30s cubic-bezier(.2,.8,.2,1)}
+.page.open{transform:translateY(0)}
+.phead{height:56px;display:flex;align-items:center;gap:2px;padding:0 8px;border-bottom:1px solid var(--line);
+  background:var(--bg);flex:0 0 auto;padding-top:26px;height:82px;align-items:flex-end;padding-bottom:6px}
+.ptitle{font-size:16px;font-weight:600;margin-left:2px}
+.pbody{flex:1;overflow-y:auto;padding:12px 16px 30px;scrollbar-width:none}
+.pbody::-webkit-scrollbar{display:none}
+
+/* 开关 */
+.sw{width:38px;height:22px;border-radius:11px;background:var(--switch-off);position:relative;
+  flex:0 0 auto;border:0;cursor:pointer;transition:background .18s}
+.sw i{position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:9px;background:#fff;
+  box-shadow:0 1px 2px rgba(0,0,0,.22);transition:left .18s}
+.sw.on{background:var(--primary)}
+.sw.on i{left:18px}
+
+/* 列表行（整页） */
+.li{display:flex;align-items:center;gap:10px;padding:13px 16px;position:relative;cursor:pointer}
+.li+.li::before{content:"";position:absolute;top:0;left:16px;right:16px;height:1px;background:var(--line)}
+.li:active{background:var(--press)}
+.li .lt{font-size:14px;font-weight:500}
+.li .lm{font-size:11px;color:var(--on3);margin-top:2px}
+.li .lend{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--on3)}
+.fdoc{width:36px;height:36px;border-radius:11px;background:var(--chip);display:grid;place-items:center;
+  font-size:10px;font-weight:700;color:var(--on2);flex:0 0 auto}
+.avatar{width:36px;height:36px;border-radius:18px;background:var(--primary-soft);color:var(--primary-on);
+  display:grid;place-items:center;font-size:13px;font-weight:700;flex:0 0 auto}
+
+/* ── 抽屉 ─────────────────────────────────────────────── */
+.scrim.dr{z-index:41;background:rgba(12,16,24,.4)}
+.drawer{position:absolute;top:0;bottom:0;left:0;width:302px;z-index:42;background:var(--sheet);
+  transform:translateX(-103%);transition:transform .30s cubic-bezier(.2,.8,.2,1);
+  display:flex;flex-direction:column;padding:34px 14px 16px;box-shadow:10px 0 34px rgba(15,25,50,.18)}
+.drawer.open{transform:translateX(0)}
+.dhead{font-size:13px;font-weight:650;color:var(--on3);padding:0 8px 10px}
+.dassist{display:flex;align-items:center;gap:10px;padding:10px 8px 14px;border-bottom:1px solid var(--line)}
+.dassist .an{font-size:14px;font-weight:600}
+.dassist .am{font-size:11px;color:var(--on3);margin-top:2px}
+.dsum{margin-top:10px;padding:12px;border-radius:14px;background:var(--card);border:1px solid var(--line);
+  text-align:left;cursor:pointer;display:flex;align-items:center;gap:10px;width:100%}
+.dsum:active{background:var(--press)}
+.dsum .dst{font-size:12.5px;font-weight:600}
+.dsum .dsm{font-size:11px;color:var(--on3);margin-top:3px}
+.dsum .dbar{width:44px;height:44px;flex:0 0 auto;border-radius:50%;display:grid;place-items:center;
+  font-size:10.5px;font-weight:700;color:var(--primary);
+  background:conic-gradient(var(--primary) 0 151deg, var(--chip) 151deg 360deg)}
+.dsum .dbar span{width:34px;height:34px;border-radius:17px;background:var(--card);display:grid;place-items:center}
+.dlist{margin-top:14px;overflow-y:auto;scrollbar-width:none}
+.dlist::-webkit-scrollbar{display:none}
+.di{padding:11px 10px;border-radius:12px;font-size:13px;color:var(--on2);cursor:pointer}
+.di:active{background:var(--press)}
+.di.on{background:var(--chip);color:var(--on);font-weight:600}
+
+/* ── 对话框 ───────────────────────────────────────────── */
+.dlgwrap{position:absolute;inset:0;z-index:60;display:none;align-items:center;justify-content:center;
+  background:rgba(12,16,24,.44);padding:24px}
+.dlgwrap.show{display:flex}
+.dlg{width:100%;max-width:284px;background:var(--card);border-radius:26px;padding:20px 20px 10px;
+  box-shadow:0 24px 60px rgba(10,18,35,.30)}
+.dlg .dt{font-size:16px;font-weight:700;line-height:1.4}
+.dlg .dp{font-size:12.5px;color:var(--on2);line-height:1.65;margin:8px 0 16px}
+.dlg .drow{display:flex;justify-content:flex-end;gap:4px}
+.dlg .drow button{border:0;background:transparent;padding:10px 14px;border-radius:12px;font-size:14px;
+  font-weight:600;color:var(--primary);cursor:pointer}
+.dlg .drow button.ghost{color:var(--on2);font-weight:500}
+.dlg .drow button:active{background:var(--press)}
+
+/* ── toast ────────────────────────────────────────────── */
+.toast{position:absolute;left:22px;right:22px;bottom:104px;z-index:70;background:rgba(24,28,36,.93);
+  color:#fff;font-size:12px;line-height:1.5;padding:10px 14px;border-radius:14px;text-align:center;
+  opacity:0;transform:translateY(6px);transition:.2s;pointer-events:none}
+.toast.show{opacity:1;transform:none}
+
+/* ── 标注 ─────────────────────────────────────────────── */
+.pin{display:none;align-items:center;justify-content:center;width:15px;height:15px;border-radius:50%;
+  background:#F59E0B;color:#fff;font-size:9.5px;font-weight:700;line-height:1;
+  box-shadow:0 0 0 2px rgba(245,158,11,.22);flex:0 0 auto;vertical-align:1px}
+body.annotate .pin{display:inline-flex}
+.ibtn .pin,.circle .pin{position:absolute;top:-1px;right:-1px;margin:0}
+
+/* ── 右侧说明 ─────────────────────────────────────────── */
+.side{display:flex;flex-direction:column;gap:12px;max-width:470px}
+.note{background:#fff;border:1px solid #E3E6EC;border-radius:14px;padding:14px 16px;
+  font-size:12.5px;line-height:1.65;color:#3F4652}
+.note h2{font-size:12px;font-weight:700;color:#111827;margin:0 0 8px;letter-spacing:.2px;
+  display:flex;align-items:center;gap:6px}
+.note h2 .k{font-size:10.5px;color:#6B7280;font-weight:500}
+.note p{margin:0 0 6px}
+.note b{color:#111827}
+.note ul{margin:6px 0 0;padding-left:18px}
+.note li{margin:4px 0}
+.jumps{display:flex;flex-wrap:wrap;gap:6px}
+.jumps button{border:1px solid #E1E5EC;background:#F7F9FC;border-radius:999px;padding:4px 10px;
+  font-size:11.5px;color:#3F4652;cursor:pointer}
+.jumps button:hover{background:#EEF3FB;border-color:#C9D9F2}
+.log{max-height:300px;overflow-y:auto;display:flex;flex-direction:column;gap:2px;scrollbar-width:thin}
+.logi{display:flex;gap:8px;padding:5px 0;border-bottom:1px dashed #EEF0F4;font-size:12px;line-height:1.55}
+.logi span{color:#9CA3AF;font-variant-numeric:tabular-nums;flex:0 0 auto;font-size:11px;padding-top:1px}
+.logi p{margin:0;color:#374151}
+.empty{color:#9CA3AF;font-size:12px;padding:6px 0}
+.legend{display:none}
+body.annotate .legend{display:block}
+.legend ol{margin:4px 0 0;padding-left:20px}
+.legend li{margin:3px 0;font-size:12px}
+table{border-collapse:collapse;width:100%;font-size:11.5px;margin-top:2px}
+th,td{text-align:left;padding:5px 6px;border-bottom:1px solid #EEF0F4;vertical-align:top}
+th{color:#6B7280;font-weight:600}
+td code{background:#F2F4F8;border-radius:4px;padding:0 4px;font-family:Consolas,monospace;font-size:10.5px}
+
+/* ── 导出（??embed=1）：只留手机，去掉一切动效 ─────────── */
+body.embed{background:#E9EBF0;width:380px;height:820px;overflow:hidden}
+body.embed .bar,body.embed .side{display:none}
+body.embed .stage{display:block;padding:10px;max-width:none;margin:0}
+body.embed *{transition:none!important;animation:none!important}
+body.embed .device{box-shadow:0 10px 30px rgba(15,25,50,.18),0 0 0 7px #14161B}
+</style>
+</head>
+<body>
+<header class="bar">
+  <h1>本会话设置 · 交互预览</h1>
+  <span class="tail">360×800 · 1px = 1dp · 点哪记哪</span>
+  <div class="ctrls">
+    <div class="ctl"><span>主题</span>
+      <div class="seg" data-k="theme"><button data-v="brand" class="on">品牌蓝</button><button data-v="claude">Claude</button></div>
+    </div>
+    <div class="ctl"><span>顶栏</span>
+      <div class="seg" data-k="topbar"><button data-v="normal" class="on">普通</button><button data-v="simple">简洁</button></div>
+    </div>
+    <div class="ctl"><span>会话态</span>
+      <div class="seg" data-k="sessionMode"><button data-v="existing" class="on">已落库</button><button data-v="new">新会话</button></div>
+    </div>
+    <div class="ctl"><span>方案</span>
+      <div class="seg" data-k="plan"><button data-v="new" class="on">新方案</button><button data-v="old">现状对照</button></div>
+    </div>
+    <div class="ctl"><span>标注</span>
+      <div class="seg" data-k="annotate"><button data-v="0" class="on">关</button><button data-v="1">开</button></div>
+    </div>
+    <div class="seg"><button id="reset">重置</button></div>
+  </div>
+</header>
+
+<main class="stage">
+  <div class="device" id="device">
+    <div class="screen" id="screen" data-topbar="normal">
+      <div class="status">
+        <span>12:26</span>
+        <span class="si" id="statusIcons"></span>
+      </div>
+      <div id="topbarSlot"></div>
+      <div class="messages" id="messages"></div>
+      <div class="composer">
+        <div class="composer-inner">
+          <div class="input">发送消息…</div>
+          <div class="btn-row">
+            <button class="cbtn" data-act="openAttach" title="附件"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5.5v13M5.5 12h13"/></svg></button>
+            <div class="pill-wrap">
+              <div class="ctx-ring"></div>
+              <button class="decor-pill" id="decorPill" data-act="pill" title="本会话设置"><i class="handle"></i></button>
+            </div>
+            <button class="send" data-act="send" title="发送"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V6.5M6.4 12l5.6-5.6L17.6 12"/></svg></button>
+          </div>
+        </div>
+      </div>
+      <div class="home-bar"></div>
+
+      <div class="scrim" id="scrim"></div>
+      <div class="scrim dim" id="scrim2"></div>
+      <div class="scrim dr" id="scrimD"></div>
+
+      <div class="sheet" id="sheet"></div>
+      <div class="osheet" id="overlay"></div>
+      <div class="page" id="page"></div>
+      <div class="drawer" id="drawer"></div>
+      <div class="dlgwrap" id="dialog"><div class="dlg" id="dialogBody"></div></div>
+      <div class="toast" id="toast"></div>
+    </div>
+  </div>
+
+  <aside class="side">
+    <section class="note">
+      <h2>这是什么 <span class="k">不是应用代码 · 不改 App</span></h2>
+      <p>把会话级配置从「底栏输入胶囊」里拆出来之后的<b>交互原型</b>。点手机里任何控件，右边会实时记录
+        <b>点了什么 → 出现什么</b>；面板里的每个值都能点开看层级。</p>
+      <ul>
+        <li>点顶栏右上<b>滑块圆钮</b>或输入胶囊 → 同一个面板（无双击迟滞）</li>
+        <li>值胶囊 → 就地弹层；带 <b>›</b> 的行 → 进二级页 / 整页</li>
+        <li>长按已绑定的注入项（预设/世界书）→ 解绑确认</li>
+        <li>切「新会话」看分层告知；切「现状对照」看旧面板有多挤</li>
+      </ul>
+    </section>
+
+    <section class="note">
+      <h2>状态直达</h2>
+      <div class="jumps" id="jumps"></div>
+    </section>
+
+    <section class="note">
+      <h2>点击记录 <span class="k" id="logCount">0 条</span></h2>
+      <div class="log" id="log"></div>
+    </section>
+
+    <section class="note legend">
+      <h2>标注图例</h2>
+      <ol>
+        <li>顶栏常驻入口（不接手势、不接长按）</li>
+        <li>标题 + 分层副标题（新会话态换文案并变黄）</li>
+        <li>分组：生成 / 提示注入 / 能力 / 本会话</li>
+        <li>值胶囊 = 就地弹层（不跳页、不弹键盘）</li>
+        <li>chevron = 进二级页 / 整页</li>
+        <li>「模型级」标注：思考改的是模型资源</li>
+        <li>参数与动作分离 + 二次确认（压缩页）</li>
+        <li>只读区：上下文用量</li>
+      </ol>
+    </section>
+
+    <section class="note">
+      <h2>规格速查</h2>
+      <table>
+        <tr><th>屏</th><td>360×800dp，状态栏 26，顶栏 64</td></tr>
+        <tr><th>入口</th><td>圆钮 40dp（触控 ≥48），两形态同位</td></tr>
+        <tr><th>面板</th><td>顶角 28，把手 48，最高 82%，组内滚动</td></tr>
+        <tr><th>行</th><td>≥54dp；值胶囊 32dp 高 / 左右 12</td></tr>
+        <tr><th>层深</th><td>面板 → 子弹层 / 二级页；整页单独推路由</td></tr>
+      </table>
+    </section>
+
+    <section class="note">
+      <h2>旧 → 新 映射</h2>
+      <table>
+        <tr><td>底栏模型图标</td><td>生成 › 模型</td></tr>
+        <tr><td>思考 / 配置瓦片</td><td>生成 › 思考（标模型级）/ 采样（滚轮）</td></tr>
+        <tr><td>压缩瓦片</td><td>生成 › 上下文压缩（参数 + 动作分离）</td></tr>
+        <tr><td>绑定瓦片</td><td>提示注入 › 注入方式 / 预设 / 世界书 / 正则</td></tr>
+        <tr><td>工具 / 执行模式</td><td>能力 › 工具 / 执行模式</td></tr>
+        <tr><td>记忆 / 子代理</td><td>本会话 › 记忆 / 子代理（内容，不再叫配置）</td></tr>
+        <tr><td>附件三键</td><td>回底栏左侧「+」</td></tr>
+      </table>
+    </section>
+  </aside>
+</main>
+
+<script>
+/* ══════════════════════════════════════════════════════════
+   图标
+   ══════════════════════════════════════════════════════════ */
+const svg = (d, extra) => '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" ' +
+  'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" ' + (extra || '') + '>' + d + '</svg>';
+const ICON_MENU    = svg('<path d="M4 7h16M4 12h16M4 17h16"/>');
+const ICON_PLUS    = svg('<path d="M12 5.5v13M5.5 12h13"/>');
+const ICON_SLIDERS = svg('<path d="M4 7.5h16M4 12h16M4 16.5h16"/><circle cx="9" cy="7.5" r="2.1" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2.1" fill="currentColor" stroke="none"/><circle cx="9" cy="16.5" r="2.1" fill="currentColor" stroke="none"/>');
+const ICON_CHEV    = '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 6.5l5.5 5.5-5.5 5.5"/></svg>';
+const ICON_BACK    = svg('<path d="M15 5.5L8 12l7 6.5"/>');
+const ICON_CHECK   = '<svg class="ock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5l4.5 4.5L19.5 6.5"/></svg>';
+const ICON_SEND    = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V6.5M6.4 12l5.6-5.6L17.6 12"/></svg>';
+const ICON_CAM     = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 8.5h3l1.4-2h7.2L17 8.5h3v10H4z"/><circle cx="12" cy="13" r="3.2"/></svg>';
+const ICON_PIC     = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="5" width="16" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M5 17l4.5-4.5L14 17l2.5-2.5L20 18"/></svg>';
+const ICON_FILE    = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6.5 4h7l4.5 4.5V20H6.5z"/><path d="M13.5 4v4.5H19"/></svg>';
+const ICON_WARN    = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 4.5l8.5 15h-17z"/><path d="M12 10v4.2M12 17.2v.2"/></svg>';
+const ICON_BOOK    = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 5.5h9a3.5 3.5 0 013.5 3.5V19H8.5A3.5 3.5 0 015 15.5z"/><path d="M8.5 19A3.5 3.5 0 015 15.5v-10"/></svg>';
+
+/* composer 里那两个按钮图标要用固定尺寸 */
+const PLUS = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5.5v13M5.5 12h13"/></svg>';
+const SEND = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V6.5M6.4 12l5.6-5.6L17.6 12"/></svg>';
+
+/* ══════════════════════════════════════════════════════════
+   数据
+   ══════════════════════════════════════════════════════════ */
+const MODELS = [
+  {name:'Claude 3.7 Sonnet', vendor:'Anthropic', tag:'主用'},
+  {name:'GPT-4.1',           vendor:'OpenAI'},
+  {name:'Gemini 2.5 Pro',    vendor:'Google'},
+  {name:'DeepSeek-V3',       vendor:'DeepSeek'},
+];
+const THINKS = ['关闭','低','中','高','最高'];
+const TEMPS = Array.from({length:21}, (_,i)=> (i/10).toFixed(1));
+const TOPPS = Array.from({length:20}, (_,i)=> ((i+1)/20).toFixed(2));
+const PRESETS = [
+  {label:'不绑定',              meta:'零注入'},
+  {label:'预设 A · 日常对话',    meta:'12 条注入'},
+  {label:'预设 B · 长文与设定',  meta:'23 条注入'},
+];
+const BOOKS = [
+  {label:'不绑定',        meta:'无世界书'},
+  {label:'灰塔港 · 设定集', meta:'3 本 · 已绑定'},
+];
+const REGEXES = [
+  {label:'不绑定',        meta:'无脚本'},
+  {label:'显示清理 · 2 组', meta:'已绑定'},
+];
+const MODES = [
+  {label:'普通提示', meta:'SIMPLE · 绑定不生效', v:'SIMPLE'},
+  {label:'预设路线', meta:'PRESET · 预设/世界书/正则全开', v:'PRESET'},
+];
+const RUNMODES = [
+  {label:'自由模式', meta:'FREE · 默认'},
+  {label:'流程模式', meta:'FLOW · 按流程跑'},
+];
+const TOOLS = [
+  {name:'网页搜索', on:true},
+  {name:'代码执行', on:true},
+  {name:'文件读写', on:true},
+  {name:'图像生成', on:false},
+  {name:'记忆读写', on:true},
+];
+
+/* ══════════════════════════════════════════════════════════
+   状态
+   ══════════════════════════════════════════════════════════ */
+const st = {
+  theme:'brand', topbar:'normal', sessionMode:'existing', plan:'new', annotate:false,
+  layer:null,            // null | sheet | page | drawer
+  sheetPage:'main',      // main | compress
+  overlay:null,          // model | think | sampling | attach | pickMode | pickPreset | pickBook | pickRegex | pickRun | trigger | keep
+  page:null,             // tools | memory | subagents
+  dialog:null,           // compress | unbindPreset | unbindBook
+  v:{
+    model:0, thinking:2, temp:'0.8', topP:'0.95', trigger:80, keep:30,
+    promptMode:'SIMPLE', preset:null, book:'灰塔港 · 设定集', regex:'显示清理 · 2 组',
+    knowledge:null, workenv:'默认环境', image:null, allowed:[true,true,true,false,true],
+  },
+  log:[], seq:0, lastPillClick:0,
+};
+const pin = n => (st.annotate && n) ? '<span class="pin">' + n + '</span>' : '';
+
+/* ══════════════════════════════════════════════════════════
+   小工具
+   ══════════════════════════════════════════════════════════ */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const modelName = () => MODELS[st.v.model].name;
+
+function log(text){
+  st.seq++;
+  st.log.unshift({n:st.seq, text});
+  if (st.log.length > 40) st.log.pop();
+  renderLog();
+}
+function toast(msg){
+  const el = $('#toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(()=> el.classList.remove('show'), 2000);
+}
+
+/* ══════════════════════════════════════════════════════════
+   渲染：顶栏 / 消息 / 面板 / 子弹层 / 整页 / 抽屉 / 对话框
+   ══════════════════════════════════════════════════════════ */
+const STATUS_ICONS =
+  '<svg width="15" height="11" viewBox="0 0 15 11" fill="currentColor"><rect x="0" y="7" width="2.4" height="4" rx="1"/><rect x="4" y="5" width="2.4" height="6" rx="1"/><rect x="8" y="2.6" width="2.4" height="8.4" rx="1"/><rect x="12" y="0" width="2.4" height="11" rx="1"/></svg>' +
+  '<svg width="15" height="11" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 6.5a14 14 0 0120 0"/><path d="M6 10.5a9 9 0 0112 0"/><path d="M9.5 14a4.5 4.5 0 015 0"/></svg>' +
+  '<svg width="22" height="11" viewBox="0 0 26 12" fill="none"><rect x="0.6" y="0.6" width="21" height="10.8" rx="3" stroke="currentColor" stroke-width="1.2" opacity=".55"/><rect x="2.4" y="2.4" width="15.4" height="7.2" rx="1.8" fill="currentColor"/><rect x="23" y="4" width="2.2" height="4" rx="1" fill="currentColor" opacity=".55"/></svg>';
+
+function topbarHTML(){
+  if (st.topbar === 'simple'){
+    return '<div class="tb-simple">' +
+      '<button class="circle" data-act="openDrawer" title="对话">' + ICON_MENU + '</button>' +
+      '<div class="tb-right">' +
+        '<button class="circle" data-act="openSheet" data-src="topbar" title="本会话设置">' + ICON_SLIDERS + pin(1) + '</button>' +
+        '<button class="circle" data-act="newChat" title="新建会话">' + ICON_PLUS + '</button>' +
+      '</div></div>';
+  }
+  return '<div class="tb-normal">' +
+    '<button class="ibtn" data-act="openDrawer" title="对话">' + ICON_MENU + '</button>' +
+    '<div class="tb-title">港口夜谈</div>' +
+    '<div class="tb-actions">' +
+      '<button class="ibtn" data-act="openSheet" data-src="topbar" title="本会话设置">' + ICON_SLIDERS + pin(1) + '</button>' +
+      '<button class="ibtn" data-act="newChat" title="新建会话">' + ICON_PLUS + '</button>' +
+    '</div></div>';
+}
+
+function messagesHTML(){
+  return '' +
+    '<div class="msg ai"><div class="bubble">港口的风比想象中湿。你把那封信折好，塞回外套内袋，抬头看了看灯塔的方向。</div></div>' +
+    '<div class="msg me"><div class="bubble">先别急着过去，我想先弄清是谁把信放到我桌上的。</div></div>' +
+    '<div class="msg ai"><div class="bubble">三小时前，只有三个人进过这间屋子。你想先问谁？</div>' +
+      '<div class="meta">12:24 · 上下文 38k / 92k</div></div>';
+}
+
+/* ── 主面板 ───────────────────────────────────────────── */
+function rowOpen(act, title, value, opts){
+  const o = opts || {};
+  return '<button class="row" data-act="' + act + '"' + (o.long ? ' data-long="' + o.long + '"' : '') + '>' +
+    '<span class="row-t">' + title + (o.badge || '') + '</span>' +
+    '<span class="row-r"><span class="vp' + (o.mute ? ' mute' : '') + '">' + esc(value) + '</span>' +
+    (o.chev ? ICON_CHEV : '') + pin(o.pin || '') + '</span></button>';
+}
+function rowPage(act, title, value, sub, pinNo){
+  return '<button class="row tall" data-act="' + act + '">' +
+    '<span class="row-t">' + title + '</span>' +
+    '<span class="row-r"><span class="vp">' + esc(value) + '</span>' + ICON_CHEV + pin(pinNo || '') + '</span>' +
+    '<span class="row-sub">' + esc(sub) + '</span></button>';
+}
+
+function mainSheetHTML(){
+  const v = st.v;
+  const isNew = st.sessionMode === 'new';
+  const bindBits = [
+    '知识库' + (v.knowledge ? ' ✓' : ' 未绑'),
+    '环境' + (v.workenv ? ' ✓' : ' 未绑'),
+    '出图' + (v.image ? ' ✓' : ' 未绑'),
+  ].join(' · ');
+
+  const gen =
+    '<div class="card">' +
+      rowOpen('openModel', '模型', modelName(), {pin:4}) +
+      rowOpen('openThink', '思考', THINKS[v.thinking] + ' 档', {badge:'<span class="tag">模型级</span>', pin:6}) +
+      rowOpen('openSampling', '采样', v.temp + ' / ' + v.topP, {}) +
+      rowOpen('openCompress', '上下文压缩', v.trigger + '% / ' + v.keep + '%', {chev:true, pin:5}) +
+    '</div>';
+
+  const inject =
+    '<div class="card">' +
+      rowOpen('openMode', '注入方式', v.promptMode === 'SIMPLE' ? '普通提示' : '预设路线', {}) +
+      rowOpen('openPreset', '预设', v.preset || '未绑定', {mute:!v.preset, long: v.preset ? 'unbindPreset' : null}) +
+      rowOpen('openBook', '世界书', v.book || '未绑定', {mute:!v.book, long: v.book ? 'unbindBook' : null}) +
+      rowOpen('openRegex', '正则脚本', v.regex || '未绑定', {mute:!v.regex, long: v.regex ? 'unbindRegex' : null}) +
+    '</div>';
+
+  const ability =
+    '<div class="card">' +
+      rowPage('openTools', '工具', '12 个', bindBits, '') +
+      rowOpen('openRun', '执行模式', st.v.run || '自由模式', {}) +
+    '</div>';
+
+  const self =
+    '<div class="card">' +
+      '<div class="ctx"><div class="ctx-top">上下文用量' + pin(8) + '<span class="ctx-val">42%</span></div>' +
+        '<div class="ctx-track"><i class="ctx-fill"></i></div>' +
+        '<div class="ctx-meta"><span>≈ 38k tokens</span><span>上限 92k</span></div></div>' +
+      rowOpen('openMemory', '记忆', '3 个文件', {chev:true}) +
+      rowOpen('openSubagents', '子代理', '2 个会话', {chev:true}) +
+    '</div>';
+
+  return '' +
+    '<div class="grab"><i></i></div>' +
+    '<div class="sheet-head">' +
+      '<div class="sheet-title">本会话设置' + pin(2) + '</div>' +
+      '<div class="sheet-sub">' + (isNew
+        ? '新会话尚未落库 · 改动会写入助手默认值'
+        : '只影响本会话 · 生成中修改于下一轮生效') + '</div>' +
+    '</div>' +
+    (isNew ? '<div class="notice">' + ICON_WARN + '<span><b>会话还没落库</b>：这里的改动会写进「助手默认值」，影响以后所有新会话。</span></div>' : '') +
+    '<div class="sheet-body">' +
+      '<section class="group"><div class="gt">生成' + pin(3) + '</div>' + gen + '</section>' +
+      '<section class="group"><div class="gt">提示注入</div>' + inject + '</section>' +
+      '<section class="group"><div class="gt">能力</div>' + ability + '</section>' +
+      '<section class="group"><div class="gt">本会话</div>' + self + '</section>' +
+      '<div class="foot-hint">长按已绑定的注入项 = 解绑（与助手绑定页同一手势）</div>' +
+    '</div>';
+}
+
+/* ── 压缩二级页（面板内） ─────────────────────────────── */
+function compressPageHTML(){
+  const v = st.v;
+  return '' +
+    '<div class="grab"><i></i></div>' +
+    '<div class="sheet-head">' +
+      '<div class="sheet-title" style="gap:2px">' +
+        '<button class="ibtn" style="width:34px;height:34px;margin-left:-8px" data-act="backMain">' + ICON_BACK + '</button>' +
+        '上下文压缩</div>' +
+      '<div class="sheet-sub">参数住这一页；「立即压缩」是动作，单独一行并要求确认。</div>' +
+    '</div>' +
+    '<div class="sheet-body">' +
+      '<div class="card">' +
+        rowOpen('openTrigger', '触发阈值', v.trigger + '%', {}) +
+        rowOpen('openKeep', '保留比例', v.keep + '%', {}) +
+      '</div>' +
+      '<div class="foot-hint" style="text-align:left;margin:10px 6px 0">' +
+        '上下文达到 ' + v.trigger + '% 时提示压缩；压缩后保留最近 ' + v.keep + '% 的内容。' +
+      '</div>' +
+      '<section class="group"><div class="gt">动作' + pin(7) + '</div>' +
+        '<div class="card">' +
+          '<button class="row" data-act="confirmCompress">' +
+            '<span class="row-t" style="color:var(--danger)">立即压缩</span>' +
+            '<span class="row-r"><span style="font-size:11.5px;color:var(--on3)">约 60 秒 · 消耗 token</span></span>' +
+          '</button>' +
+        '</div>' +
+        '<div class="foot-hint" style="text-align:left;margin:8px 6px 0">生成期间该行禁用；确认后收面板，结果只由底部 Snackbar 回音。</div>' +
+      '</section>' +
+    '</div>';
+}
+
+/* ── 现状（旧面板） ───────────────────────────────────── */
+function oldSheetHTML(){
+  const v = st.v;
+  const t = (icon, title, value, act) =>
+    '<div class="tile2" data-act="' + (act || 'oldTile') + '">' + icon +
+      '<span class="tt">' + title + '</span><span class="tv">' + esc(value) + '</span></div>';
+  const wide = (icon, title, value) =>
+    '<div class="tile2 wide" data-act="oldTile">' + icon +
+      '<span class="tt">' + title + '</span><span class="tv">' + esc(value) + '</span></div>';
+  return '' +
+    '<div class="grab"><i></i></div>' +
+    '<div class="old-flag">现状 · 旧面板：没有标题、没有分组，附件 3 键 + 8 个瓦片平铺，压缩/执行模式整宽混排</div>' +
+    '<div class="sheet-body" style="padding-top:2px">' +
+      '<div class="tiles">' +
+        '<div class="tile" data-act="oldTile">' + ICON_CAM + '<span>拍照</span></div>' +
+        '<div class="tile" data-act="oldTile">' + ICON_PIC + '<span>图库</span></div>' +
+        '<div class="tile" data-act="oldTile">' + ICON_FILE + '<span>文件</span></div>' +
+      '</div>' +
+      '<div class="tgrid">' +
+        t(ICON_SLIDERS, '思考', THINKS[v.thinking]) +
+        t(ICON_SLIDERS, '配置', v.temp + ' / ' + v.topP) +
+        t(ICON_SLIDERS, '工具', '12 个') +
+        t(ICON_BOOK, '记忆', '3 个') +
+        t(ICON_SLIDERS, '子代理', '2 个') +
+        t(ICON_BOOK, '绑定', '普通提示 · 不生效') +
+        wide(ICON_SLIDERS, '压缩', v.trigger + '% / ' + v.keep + '%') +
+        wide(ICON_SLIDERS, '执行模式', '自由模式') +
+      '</div>' +
+      '<div class="foot-hint">点任意瓦片 → 页内左滑进二级页，窗口最多叠 3 层</div>' +
+    '</div>';
+}
+
+/* ── 子弹层 ───────────────────────────────────────────── */
+function pickerItems(items, key){
+  const cur = key === 'preset' ? st.v.preset : key === 'book' ? st.v.book : st.v.regex;
+  return items.map((it, i) => {
+    const sel = i === 0 ? !cur : cur === it.label;
+    return '<button class="oitem" data-act="pick_' + key + '" data-v="' + esc(it.label) + '" data-raw="' + esc(it.v || '') + '">' +
+      '<span class="oin">' + esc((it.label || '?').slice(0,1)) + '</span>' +
+      '<span class="onm">' + esc(it.label) + '</span>' +
+      '<span class="omt">' + esc(it.meta || '') + '</span>' +
+      (sel ? ICON_CHECK : '') + '</button>';
+  }).join('');
+}
+
+function wheelsHTML(){
+  const col = (caption, key, values, cur) =>
+    '<div class="wheel-col"><div class="wheel-cap">' + caption + '</div>' +
+      '<div class="wheel-wrap"><div class="wheel-band"></div>' +
+      '<div class="wheel" data-wheel="' + key + '"><div class="wp"></div>' +
+      values.map(v => '<div class="wi' + (String(v) === String(cur) ? ' on' : '') + '" data-act="pickWheel" data-k="' + key + '" data-v="' + v + '">' + v + '</div>').join('') +
+      '<div class="wp"></div></div></div></div>';
+  return '<div class="wheels">' + col('温度', 'temp', TEMPS, st.v.temp) + col('Top-p', 'topP', TOPPS, st.v.topP) + '</div>';
+}
+
+function overlayHTML(){
+  const v = st.v;
+  switch (st.overlay){
+    case 'model':
+      return '<div class="grab"><i></i></div>' +
+        '<div class="ohead"><div class="ot">选择模型</div><div class="os">只改本会话；助手默认在「服务配置 › 助手详情 › 模型配置」</div></div>' +
+        '<div class="olist">' +
+          MODELS.map((m, i) => '<button class="oitem" data-act="pickModel" data-v="' + i + '">' +
+            '<span class="oin">' + m.name.slice(0,1) + '</span>' +
+            '<span class="onm">' + m.name + '</span>' +
+            '<span class="omt">' + m.vendor + (m.tag ? ' · ' + m.tag : '') + '</span>' +
+            (i === v.model ? ICON_CHECK : '') + '</button>').join('') +
+        '</div>';
+    case 'think':
+      return '<div class="grab"><i></i></div>' +
+        '<div class="ohead"><div class="ot">思考档位</div>' +
+          '<div class="os">模型级：改的是模型资源，全 App 同模型共享；会话面板里只做快捷入口</div></div>' +
+        '<div class="olist">' +
+          THINKS.map((t, i) => '<button class="oitem" data-act="pickThink" data-v="' + i + '">' +
+            '<span class="oin">' + (i === 0 ? '关' : t) + '</span>' +
+            '<span class="onm">' + t + (i === 0 ? '（不思考）' : ' 档') + '</span>' +
+            (i === v.thinking ? ICON_CHECK : '') + '</button>').join('') +
+        '</div>' +
+        '<div class="ofoot">想改模型本身的默认档位 → 模型编辑页；这里改完立即作用于当前模型。</div>';
+    case 'sampling':
+      return '<div class="grab"><i></i></div>' +
+        '<div class="ohead"><div class="ot">采样参数</div><div class="os">与全局 / 助手层同款滚轮，不弹键盘、不顶起输入栏</div></div>' +
+        wheelsHTML() +
+        '<div class="oactions"><button class="pri-btn" data-act="closeOverlay">完成 · ' + v.temp + ' / ' + v.topP + '</button></div>' +
+        '<div class="ofoot">温度越低越稳定；Top-p 越小候选越窄。写入本会话快照。</div>';
+    case 'attach':
+      return '<div class="grab"><i></i></div>' +
+        '<div class="ohead"><div class="ot">添加附件</div><div class="os">附件回到输入栏，不再占用配置面板</div></div>' +
+        '<div class="olist">' +
+          '<button class="oitem" data-act="pickAttach" data-v="拍照"><span class="oin">' + ICON_CAM + '</span><span class="onm">拍照</span></button>' +
+          '<button class="oitem" data-act="pickAttach" data-v="图库"><span class="oin">' + ICON_PIC + '</span><span class="onm">从图库选择</span></button>' +
+          '<button class="oitem" data-act="pickAttach" data-v="文件"><span class="oin">' + ICON_FILE + '</span><span class="onm">选择文件</span></button>' +
+        '</div>';
+    case 'pickMode':
+      return '<div class="grab"><i></i></div>' +
+        '<div class="ohead"><div class="ot">注入方式</div><div class="os">路线永不从数据推导；切预设路线须就地可解析</div></div>' +
+        '<div class="olist">' + MODES.map(m => '<button class="oitem" data-act="pick_mode" data-v="' + m.v + '">' +
+          '<span class="oin">' + (m.v === 'SIMPLE' ? '简' : '预') + '</span>' +
+          '<span class="onm">' + m.label + '</span><span class="omt">' + m.meta + '</span>' +
+          (m.v === v.promptMode ? ICON_CHECK : '') + '</button>').join('') + '</div>';
+    case 'pickRun':
+      return '<div class="grab"><i></i></div>' +
+        '<div class="ohead"><div class="ot">执行模式</div><div class="os">自由模式 = 单轮直答；流程模式 = 按流程跑</div></div>' +
+        '<div class="olist">' + RUNMODES.map(m => '<button class="oitem" data-act="pick_run" data-v="' + m.label + '">' +
+          '<span class="oin">' + m.label.slice(0,1) + '</span><span class="onm">' + m.label + '</span>' +
+          '<span class="omt">' + m.meta + '</span>' + (m.label === (st.v.run || '自由模式') ? ICON_CHECK : '') +
+          '</button>').join('') + '</div>';
+    case 'pickPreset':
+      return '<div class="grab"><i></i></div>' +
+        '<div class="ohead"><div class="ot">预设</div><div class="os">预设路线才消费；普通提示下绑定可保存但不生效</div></div>' +
+        '<div class="olist">' + pickerItems(PRESETS, 'preset') + '</div>';
+    case 'pickBook':
+      return '<div class="grab"><i></i></div>' +
+        '<div class="ohead"><div class="ot">世界书</div><div class="os">长按已绑定项可解绑；绑定关系写入本会话快照</div></div>' +
+        '<div class="olist">' + pickerItems(BOOKS, 'book') + '</div>';
+    case 'pickRegex':
+      return '<div class="grab"><i></i></div>' +
+        '<div class="ohead"><div class="ot">正则脚本</div><div class="os">只作用于显示变换与注入清理</div></div>' +
+        '<div class="olist">' + pickerItems(REGEXES, 'regex') + '</div>';
+    case 'trigger':
+      return '<div class="grab"><i></i></div>' +
+        '<div class="ohead"><div class="ot">触发阈值</div><div class="os">上下文用量达到该比例时提示压缩</div></div>' +
+        '<div class="olist">' + [60,70,80,90].map(n => '<button class="oitem" data-act="pick_trigger" data-v="' + n + '">' +
+          '<span class="oin">' + n + '</span><span class="onm">' + n + '%</span>' +
+          (n === st.v.trigger ? ICON_CHECK : '') + '</button>').join('') + '</div>';
+    case 'keep':
+      return '<div class="grab"><i></i></div>' +
+        '<div class="ohead"><div class="ot">保留比例</div><div class="os">压缩后保留最近的内容比例</div></div>' +
+        '<div class="olist">' + [20,30,40,50].map(n => '<button class="oitem" data-act="pick_keep" data-v="' + n + '">' +
+          '<span class="oin">' + n + '</span><span class="onm">保留 ' + n + '%</span>' +
+          (n === st.v.keep ? ICON_CHECK : '') + '</button>').join('') + '</div>';
+    default: return '';
+  }
+}
+/* ── 整页 ─────────────────────────────────────────────── */
+function pageHTML(){
+  const p = st.page;
+  if (p === 'tools'){
+    return '<div class="phead"><button class="ibtn" data-act="closePage">' + ICON_BACK + '</button>' +
+      '<div class="ptitle">工具</div></div>' +
+      '<div class="pbody">' +
+        '<div class="gt">本会话绑定</div>' +
+        '<div class="card">' +
+          '<div class="li" data-act="bindKnowledge"><div><div class="lt">知识库</div><div class="lm">检索会以显式工具调用出现</div></div>' +
+            '<span class="lend">' + (st.v.knowledge ? st.v.knowledge : '未绑定') + ICON_CHEV + '</span></div>' +
+          '<div class="li" data-act="bindWorkenv"><div><div class="lt">工作环境</div><div class="lm">文件面 + Linux 面</div></div>' +
+            '<span class="lend">' + (st.v.workenv || '未选') + ICON_CHEV + '</span></div>' +
+          '<div class="li" data-act="bindImage"><div><div class="lt">出图模型</div><div class="lm">生图工具归属</div></div>' +
+            '<span class="lend">' + (st.v.image || '未绑定') + ICON_CHEV + '</span></div>' +
+        '</div>' +
+        '<div class="gt" style="margin-top:16px">本地工具 · 12 个</div>' +
+        '<div class="card">' + TOOLS.map((t, i) => '<div class="li"><div class="lt">' + t.name + '</div>' +
+          '<button class="sw ' + (st.v.allowed[i] ? 'on' : '') + '" data-act="toggleTool" data-i="' + i + '"><i></i></button></div>').join('') + '</div>' +
+        '<div class="foot-hint" style="text-align:left;margin:12px 4px">六分区完整内容住这一页，不再被压进 80% 高的弹窗里滚。</div>' +
+      '</div>';
+  }
+  if (p === 'memory'){
+    return '<div class="phead"><button class="ibtn" data-act="closePage">' + ICON_BACK + '</button>' +
+      '<div class="ptitle">记忆</div></div>' +
+      '<div class="pbody">' +
+        '<div class="foot-hint" style="text-align:left;margin:0 4px 10px">记忆是<b>会话内容</b>，不是配置——从面板进，但语义归内容。</div>' +
+        '<div class="card">' +
+          '<div class="li" data-act="openMemFile" data-v="角色设定.md"><span class="fdoc">MD</span>' +
+            '<div><div class="lt">角色设定.md</div><div class="lm">12.4 KB · 3 小时前</div></div><span class="lend">' + ICON_CHEV + '</span></div>' +
+          '<div class="li" data-act="openMemFile" data-v="世界观.md"><span class="fdoc">MD</span>' +
+            '<div><div class="lt">世界观.md</div><div class="lm">8.1 KB · 昨天</div></div><span class="lend">' + ICON_CHEV + '</span></div>' +
+          '<div class="li" data-act="openMemFile" data-v="剧情摘要.md"><span class="fdoc">MD</span>' +
+            '<div><div class="lt">剧情摘要.md</div><div class="lm">2.2 KB · 昨天</div></div><span class="lend">' + ICON_CHEV + '</span></div>' +
+        '</div>' +
+      '</div>';
+  }
+  if (p === 'subagents'){
+    return '<div class="phead"><button class="ibtn" data-act="closePage">' + ICON_BACK + '</button>' +
+      '<div class="ptitle">子代理</div></div>' +
+      '<div class="pbody">' +
+        '<div class="foot-hint" style="text-align:left;margin:0 4px 10px">会话树的一条分支，不是配置项——点行直接进子会话。</div>' +
+        '<div class="card">' +
+          '<div class="li" data-act="openSub" data-v="支线：港口夜谈"><span class="avatar">港</span>' +
+            '<div><div class="lt">支线：港口夜谈</div><div class="lm">12 分钟前 · 8 条</div></div><span class="lend">' + ICON_CHEV + '</span></div>' +
+          '<div class="li" data-act="openSub" data-v="支线：旧信"><span class="avatar">信</span>' +
+            '<div><div class="lt">支线：旧信</div><div class="lm">1 小时前 · 14 条</div></div><span class="lend">' + ICON_CHEV + '</span></div>' +
+        '</div>' +
+      '</div>';
+  }
+  return '';
+}
+
+/* ── 抽屉 ─────────────────────────────────────────────── */
+function drawerHTML(){
+  return '<div class="dhead">对话</div>' +
+    '<div class="dassist"><span class="avatar">满</span><div><div class="an">小满</div>' +
+      '<div class="am">Claude 3.7 Sonnet · 角色扮演</div></div></div>' +
+    '<button class="dsum" data-act="openSheet" data-src="drawer">' +
+      '<div style="min-width:0"><div class="dst">本会话</div>' +
+        '<div class="dsm">' + esc(modelName()) + ' · ' + (st.v.promptMode === 'SIMPLE' ? '普通提示' : '预设路线') + '</div></div>' +
+      '<div class="dbar"><span>42%</span></div>' + ICON_CHEV + '</button>' +
+    '<div class="dlist">' +
+      '<div class="di on">港口夜谈</div>' +
+      '<div class="di">旧信与灯塔</div>' +
+      '<div class="di">雨夜访客</div>' +
+    '</div>';
+}
+
+/* ── 对话框 ───────────────────────────────────────────── */
+function dialogHTML(){
+  if (st.dialog === 'compress'){
+    return '<div class="dt">立即压缩上下文？</div>' +
+      '<div class="dp">将对本会话执行一次压缩，约 60 秒，并按当前压缩模型消耗 token。生成期间不可用。</div>' +
+      '<div class="drow"><button class="ghost" data-act="closeDialog">取消</button>' +
+        '<button data-act="doCompress">压缩</button></div>';
+  }
+  if (st.dialog === 'unbindBook'){
+    return '<div class="dt">解绑世界书？</div>' +
+      '<div class="dp">「灰塔港 · 设定集」将不再注入本会话。绑定关系保留在助手层，随时可以重新绑。</div>' +
+      '<div class="drow"><button class="ghost" data-act="closeDialog">取消</button>' +
+        '<button data-act="doUnbindBook">解绑</button></div>';
+  }
+  if (st.dialog === 'unbindPreset'){
+    return '<div class="dt">解绑预设？</div>' +
+      '<div class="dp">本会话将回落到「普通提示」路线，绑定关系仍保存在助手层。</div>' +
+      '<div class="drow"><button class="ghost" data-act="closeDialog">取消</button>' +
+        '<button data-act="doUnbindPreset">解绑</button></div>';
+  }
+  if (st.dialog === 'unbindRegex'){
+    return '<div class="dt">解绑正则脚本？</div>' +
+      '<div class="dp">「显示清理 · 2 组」不再作用于本会话的显示变换。</div>' +
+      '<div class="drow"><button class="ghost" data-act="closeDialog">取消</button>' +
+        '<button data-act="doUnbindRegex">解绑</button></div>';
+  }
+  return '';
+}
+
+/* ══════════════════════════════════════════════════════════
+   主渲染
+   ══════════════════════════════════════════════════════════ */
+function render(){
+  document.body.dataset.theme = st.theme;
+  document.body.classList.toggle('annotate', st.annotate);
+  $('#screen').dataset.topbar = st.topbar;
+  $('#statusIcons').innerHTML = STATUS_ICONS;
+  $('#topbarSlot').innerHTML = topbarHTML();
+  $('#messages').innerHTML = messagesHTML();
+
+  const sheetOpen = st.layer === 'sheet';
+  const overlayOpen = sheetOpen && !!st.overlay;
+  $('#sheet').classList.toggle('open', sheetOpen);
+  $('#sheet').innerHTML = st.plan === 'old' ? oldSheetHTML()
+    : (st.sheetPage === 'compress' ? compressPageHTML() : mainSheetHTML());
+
+  $('#overlay').classList.toggle('open', overlayOpen);
+  $('#overlay').innerHTML = overlayOpen ? overlayHTML() : '';
+
+  const pageOpen = st.layer === 'page';
+  $('#page').classList.toggle('open', pageOpen);
+  $('#page').innerHTML = pageOpen ? pageHTML() : '';
+
+  const drawerOpen = st.layer === 'drawer';
+  $('#drawer').classList.toggle('open', drawerOpen);
+  $('#drawer').innerHTML = drawerOpen ? drawerHTML() : '';
+
+  $('#scrim').classList.toggle('show', sheetOpen || !!st.dialog);
+  $('#scrim2').classList.toggle('show', overlayOpen);
+  $('#scrimD').classList.toggle('show', drawerOpen);
+
+  $('#dialog').classList.toggle('show', !!st.dialog);
+  $('#dialogBody').innerHTML = st.dialog ? dialogHTML() : '';
+
+  syncSegs();
+  if (overlayOpen) restoreWheels();
+}
+
+function syncSegs(){
+  document.querySelectorAll('.seg[data-k]').forEach(seg => {
+    const k = seg.dataset.k;
+    const cur = k === 'annotate' ? (st.annotate ? '1' : '0') : st[k];
+    seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === cur));
+  });
+}
+
+function restoreWheels(){
+  requestAnimationFrame(() => {
+    document.querySelectorAll('.wheel').forEach(w => {
+      const el = w.querySelector('.wi.on');
+      if (el) w.scrollTop = el.offsetTop - 72;
+    });
+  });
+}
+
+function renderLog(){
+  const box = $('#log');
+  if (!st.log.length){
+    box.innerHTML = '<div class="empty">点一下手机里的控件，这里会实时记录「点了什么 → 出现了什么」。</div>';
+  } else {
+    box.innerHTML = st.log.map(e => '<div class="logi"><span>' + String(e.n).padStart(2,'0') + '</span><p>' + e.text + '</p></div>').join('');
+  }
+  $('#logCount').textContent = st.log.length + ' 条';
+}
+
+/* ══════════════════════════════════════════════════════════
+   交互
+   ══════════════════════════════════════════════════════════ */
+let suppressClick = false;
+let lpTimer = null;
+
+function openSheet(src){
+  if (st.plan === 'old'){
+    st.layer = 'sheet'; st.sheetPage = 'main'; st.overlay = null;
+    log('打开「配置」弹窗（现状）：无标题、附件 3 键 + 8 瓦片平铺，压缩/执行模式整宽混排');
+    render(); return;
+  }
+  st.layer = 'sheet'; st.sheetPage = 'main'; st.overlay = null;
+  if (src === 'pill') log('单击输入胶囊 → 同一个「本会话设置」面板（无双击迟滞；双击/长按语义已回收）');
+  else if (src === 'drawer') log('点抽屉顶部摘要行 → 同一个面板（第二发现路径，不产生第二种形态）');
+  else log('点顶栏右上「本会话设置」→ 面板从底部升起（单击即开，等待 0ms）');
+  render();
+}
+
+function bindLongPress(){
+  document.addEventListener('pointerdown', e => {
+    const el = e.target.closest('[data-long]');
+    if (!el) return;
+    clearTimeout(lpTimer);
+    lpTimer = setTimeout(() => {
+      suppressClick = true;
+      st.dialog = el.dataset.long;
+      log('长按已绑定项 → 解绑确认（双语义放在值行上，不放在入口上）');
+      render();
+      setTimeout(() => { suppressClick = false; }, 350);
+    }, 520);
+  });
+  document.addEventListener('pointerup', () => clearTimeout(lpTimer));
+  document.addEventListener('pointercancel', () => clearTimeout(lpTimer));
+  document.addEventListener('pointermove', e => { if (e.buttons === 0) clearTimeout(lpTimer); });
+}
+
+document.addEventListener('click', e => {
+  if (suppressClick) return;
+  const seg = e.target.closest('.seg[data-k] button');
+  if (seg){
+    const k = seg.closest('.seg').dataset.k;
+    const v = seg.dataset.v;
+    if (k === 'annotate') st.annotate = v === '1'; else st[k] = v;
+    render();
+    return;
+  }
+
+  const t = e.target.closest('[data-act]');
+  if (!t) return;
+  const act = t.dataset.act;
+
+  /* 顶栏 / 抽屉 / 输入栏 */
+  if (act === 'openDrawer'){ st.layer = 'drawer'; log('左缘侧滑 / 菜单 → 抽屉（顶部摘要行是第二发现路径）'); render(); return; }
+  if (act === 'openSheet'){ openSheet(t.dataset.src || 'topbar'); return; }
+  if (act === 'pill'){ openSheet('pill'); return; }
+  if (act === 'send'){ toast('发送 / 队列：与配置无关，仍在原位'); log('点发送 → 发送键不变（仍是三态单键）'); return; }
+  if (act === 'newChat'){ toast('新建会话 → 进入新会话态，面板副标题会变黄'); log('点新建 → 若立刻开面板，副标题变成「写入助手默认值」'); return; }
+  if (act === 'openAttach'){ st.overlay = 'attach'; st.layer = 'sheet'; st.sheetPage = 'main'; log('点底栏「+」→ 附件三选（附件回到输入栏，不再进配置面板）'); render(); return; }
+
+  /* 关闭 */
+  if (act === 'closeOverlay'){ st.overlay = null; render(); return; }
+  if (act === 'closeDialog'){ st.dialog = null; render(); return; }
+  if (act === 'closePage'){ st.layer = 'sheet'; st.page = null; render(); log('返回 → 面板仍在原处（v1 回到主分组）'); return; }
+
+  /* 生成组 */
+  if (act === 'openModel'){ st.overlay = 'model'; log('点「模型」值胶囊 → 就地弹选择器（不跳页、不离开会话）'); render(); return; }
+  if (act === 'openThink'){ st.overlay = 'think'; log('点「思考」→ 档位窗；值旁标「模型级」，点明改的是模型资源'); render(); return; }
+  if (act === 'openSampling'){ st.overlay = 'sampling'; log('点「采样」→ 滚轮（与全局/助手页同款；不弹键盘、不顶输入栏）'); render(); return; }
+  if (act === 'openCompress'){ st.sheetPage = 'compress'; log('点「上下文压缩」chevron → 面板内进二级页（参数在这里，动作分离到最下方）'); render(); return; }
+  if (act === 'backMain'){ st.sheetPage = 'main'; render(); return; }
+  if (act === 'confirmCompress'){ st.dialog = 'compress'; log('点「立即压缩」→ 二次确认（异步 60 秒 · 消耗 token · 生成中禁用）'); render(); return; }
+  if (act === 'doCompress'){ st.dialog = null; st.layer = null; st.sheetPage = 'main'; toast('已开始压缩…（结果只由底部 Snackbar 回音）'); log('确认 → 收面板；压缩结果只由 Snackbar 回音，不再挡在弹窗里'); render(); return; }
+  if (act === 'openTrigger'){ st.overlay = 'trigger'; log('点「触发阈值」→ 就地小选择器（不离开压缩页）'); render(); return; }
+  if (act === 'openKeep'){ st.overlay = 'keep'; log('点「保留比例」→ 就地小选择器'); render(); return; }
+
+  /* 提示注入 */
+  if (act === 'openMode'){ st.overlay = 'pickMode'; log('点「注入方式」→ 就地选择；切预设路线须就地可解析'); render(); return; }
+  if (act === 'openPreset'){ st.overlay = 'pickPreset'; log('点「预设」→ 就地选择器；长按已绑定项可解绑'); render(); return; }
+  if (act === 'openBook'){ st.overlay = 'pickBook'; log('点「世界书」→ 就地选择器；长按已绑定项可解绑'); render(); return; }
+  if (act === 'openRegex'){ st.overlay = 'pickRegex'; log('点「正则脚本」→ 就地选择器；长按已绑定项可解绑'); render(); return; }
+
+  /* 能力 */
+  if (act === 'openTools'){ st.page = 'tools'; st.layer = 'page'; st.overlay = null; log('点「工具」→ 推整页（六分区不再压进 80% 弹窗里滚）'); render(); return; }
+  if (act === 'openRun'){ st.overlay = 'pickRun'; log('点「执行模式」→ 就地选择'); render(); return; }
+  if (act === 'toggleTool'){ const i = +t.dataset.i; st.v.allowed[i] = !st.v.allowed[i]; log('切换工具「' + TOOLS[i].name + '」→ ' + (st.v.allowed[i] ? '启用' : '停用')); render(); return; }
+  if (act === 'bindKnowledge'){ st.v.knowledge = st.v.knowledge ? null : '灰塔港知识库'; log('知识库绑定 → ' + (st.v.knowledge || '未绑定') + '（主面板行上也能直接看到）'); render(); return; }
+  if (act === 'bindWorkenv'){ st.v.workenv = st.v.workenv ? null : '默认环境'; log('工作环境绑定 → ' + (st.v.workenv || '未绑定')); render(); return; }
+  if (act === 'bindImage'){ st.v.image = st.v.image ? null : '绘图模型 A'; log('出图模型绑定 → ' + (st.v.image || '未绑定')); render(); return; }
+
+  /* 本会话 */
+  if (act === 'openMemory'){ st.page = 'memory'; st.layer = 'page'; log('点「记忆」→ 推整页（内容归内容，不叫配置）'); render(); return; }
+  if (act === 'openSubagents'){ st.page = 'subagents'; st.layer = 'page'; log('点「子代理」→ 推整页会话树分支，不再是「配置项」'); render(); return; }
+  if (act === 'openMemFile'){ toast('打开记忆文件：' + t.dataset.v + '（内容编辑页）'); log('打开记忆文件 ' + t.dataset.v + ' → 内容编辑页'); return; }
+  if (act === 'openSub'){ toast('进入子会话：' + t.dataset.v + '（收面板 → 路由）'); log('点子代理行 → 收起面板并进子会话（' + t.dataset.v + '）'); return; }
+
+  /* 选择器 */
+  if (act === 'pickModel'){ st.v.model = +t.dataset.v; st.overlay = null; log('选择模型 → ' + modelName() + '（写本会话；新会话态则写助手默认）'); render(); return; }
+  if (act === 'pickThink'){ st.v.thinking = +t.dataset.v; st.overlay = null; log('选思考档位 → ' + THINKS[st.v.thinking] + '（写模型行，全 App 共享）'); render(); return; }
+  if (act === 'pickWheel'){
+    const k = t.dataset.k, v = t.dataset.v;
+    st.v[k] = k === 'topP' ? parseFloat(v).toFixed(2) : v;
+    log('滚轮 → ' + (k === 'temp' ? '温度 ' : 'Top-p ') + st.v[k]);
+    render(); return;
+  }
+  if (act === 'pick_mode'){ st.v.promptMode = t.dataset.v; st.overlay = null; log('注入方式 → ' + (st.v.promptMode === 'SIMPLE' ? '普通提示（SIMPLE）：绑定保存但不消费' : '预设路线（PRESET）：预设/世界书/正则全开')); render(); return; }
+  if (act === 'pick_run'){ st.v.run = t.dataset.v; st.overlay = null; log('执行模式 → ' + st.v.run); render(); return; }
+  if (act === 'pick_trigger'){ st.v.trigger = +t.dataset.v; st.overlay = null; log('触发阈值 → ' + st.v.trigger + '%'); render(); return; }
+  if (act === 'pick_keep'){ st.v.keep = +t.dataset.v; st.overlay = null; log('保留比例 → ' + st.v.keep + '%'); render(); return; }
+  if (act === 'pickAttach'){ st.overlay = null; toast('已选择：' + t.dataset.v + '（附件回到输入栏）'); log('附件 → ' + t.dataset.v + '；面板里不再有附件三键'); render(); return; }
+  if (act.startsWith('pick_')){
+    const key = act.slice(5);
+    const raw = t.dataset.raw || '';
+    const label = t.dataset.v;
+    if (key === 'preset'){ st.v.preset = (label === '不绑定') ? null : label; }
+    if (key === 'book'){ st.v.book = (label === '不绑定') ? null : label; }
+    if (key === 'regex'){ st.v.regex = (label === '不绑定') ? null : label; }
+    st.overlay = null;
+    log('绑定 → ' + label + (raw ? '（' + raw + '）' : '') + '；写入本会话快照');
+    render(); return;
+  }
+
+  /* 解绑 */
+  if (act === 'doUnbindBook'){ st.v.book = null; st.dialog = null; log('解绑世界书 → 未绑定（绑定关系仍留在助手层）'); render(); return; }
+  if (act === 'doUnbindPreset'){ st.v.preset = null; st.dialog = null; log('解绑预设 → 回到普通提示路线'); render(); return; }
+  if (act === 'doUnbindRegex'){ st.v.regex = null; st.dialog = null; log('解绑正则脚本 → 未绑定'); render(); return; }
+
+  /* 旧面板 */
+  if (act === 'oldTile'){ log('现状：点瓦片 → 页内左滑进二级页（本原型不还原旧实现，只展示入口密度）'); toast('现状：进页内二级页（最多又叠 3 层窗口）'); return; }
+
+  if (act === 'jump'){ applyState(t.dataset.state); return; }
+});
+
+/* 点遮罩关闭 */
+$('#scrim').addEventListener('click', () => { st.layer = null; st.overlay = null; st.sheetPage = 'main'; st.dialog = null; log('点遮罩 / 下滑 → 关闭面板（草稿不丢）'); render(); });
+$('#scrim2').addEventListener('click', () => { st.overlay = null; log('点遮罩 → 关掉就地弹层，面板还在原处'); render(); });
+$('#scrimD').addEventListener('click', () => { st.layer = null; log('点遮罩 → 收抽屉'); render(); });
+
+/* 胶囊：单击开面板；双击已下线；长按 = 语音 */
+(function pillGestures(){
+  const pill = $('#decorPill');
+  let timer = null, fired = false;
+  pill.addEventListener('pointerdown', () => {
+    fired = false;
+    timer = setTimeout(() => { fired = true; toast('长按：语音输入（原有语义保留；入口不长按）'); log('长按胶囊 → 录音（长按语义仍归语音，没有挪给配置）'); }, 520);
+  });
+  pill.addEventListener('pointerup', () => clearTimeout(timer));
+  pill.addEventListener('pointerleave', () => clearTimeout(timer));
+  pill.addEventListener('dblclick', () => {
+    log('双击胶囊 → 已下线：不再回主页，两下都只是打开同一面板（顺带消掉 200ms 迟滞）');
+    toast('双击已下线：只打开面板');
+  });
+})();
+
+/* 侧栏跳转 */
+const JUMPS = [
+  ['chat', '聊天页'],
+  ['sheet', '面板'],
+  ['model', '模型'],
+  ['think', '思考'],
+  ['sampling', '采样'],
+  ['compress', '压缩'],
+  ['compressConfirm', '压缩确认'],
+  ['tools', '工具页'],
+  ['memory', '记忆'],
+  ['subagents', '子代理'],
+  ['drawer', '抽屉'],
+  ['attach', '附件'],
+  ['old', '现状'],
+];
+function buildJumps(){
+  $('#jumps').innerHTML = JUMPS.map(([k, n]) => '<button data-act="jump" data-state="' + k + '">' + n + '</button>').join('');
+}
+function applyState(name, silent){
+  st.dialog = null; st.overlay = null; st.page = null; st.layer = null; st.sheetPage = 'main';
+  if (name !== 'old') st.plan = 'new';
+  if (name === 'sheet') st.layer = 'sheet';
+  if (name === 'model'){ st.layer = 'sheet'; st.overlay = 'model'; }
+  if (name === 'think'){ st.layer = 'sheet'; st.overlay = 'think'; }
+  if (name === 'sampling'){ st.layer = 'sheet'; st.overlay = 'sampling'; }
+  if (name === 'compress'){ st.layer = 'sheet'; st.sheetPage = 'compress'; }
+  if (name === 'compressConfirm'){ st.layer = 'sheet'; st.sheetPage = 'compress'; st.dialog = 'compress'; }
+  if (name === 'tools'){ st.layer = 'page'; st.page = 'tools'; }
+  if (name === 'memory'){ st.layer = 'page'; st.page = 'memory'; }
+  if (name === 'subagents'){ st.layer = 'page'; st.page = 'subagents'; }
+  if (name === 'drawer') st.layer = 'drawer';
+  if (name === 'attach'){ st.layer = 'sheet'; st.overlay = 'attach'; }
+  if (name === 'old'){ st.plan = 'old'; st.layer = 'sheet'; }
+  if (!silent) log('定位 → ' + name);
+  render();
+}
+
+/* 重置 */
+$('#reset').addEventListener('click', () => {
+  st.theme = 'brand'; st.topbar = 'normal'; st.sessionMode = 'existing'; st.plan = 'new'; st.annotate = false;
+  st.layer = null; st.overlay = null; st.page = null; st.sheetPage = 'main'; st.dialog = null;
+  st.log = []; st.seq = 0;
+  render(); renderLog();
+});
+
+/* Esc 关闭 */
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (st.dialog){ st.dialog = null; render(); return; }
+  if (st.overlay){ st.overlay = null; render(); return; }
+  if (st.layer){ st.layer = null; render(); }
+});
+
+/* ══════════════════════════════════════════════════════════
+   导出模式 / 初始化
+   ══════════════════════════════════════════════════════════ */
+(function init(){
+  buildJumps();
+  const q = new URLSearchParams(location.search);
+  if (q.get('embed')){
+    document.body.classList.add('embed');
+    if (q.get('theme')) st.theme = q.get('theme');
+    if (q.get('topbar')) st.topbar = q.get('topbar');
+    if (q.get('mode')) st.sessionMode = q.get('mode');
+    if (q.get('plan')) st.plan = q.get('plan');
+    if (q.get('annotate') === '1') st.annotate = true;
+    const state = q.get('state');
+    if (state) applyState(state, true); else render();
+    if (q.get('log') !== '1'){ st.log = []; renderLog(); }
+    return;
+  }
+  render();
+  renderLog();
+  log('原型已载入：点顶栏右上滑块圆钮，或点输入胶囊，看面板怎么开');
+})();
+
+/* 长按绑定项 */
+bindLongPress();
+</script>
+</body>
+</html>
