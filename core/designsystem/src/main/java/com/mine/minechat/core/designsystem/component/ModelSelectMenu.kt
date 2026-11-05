@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
@@ -20,16 +21,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.R
 import com.mine.minechat.core.designsystem.icon.AppIcons
+import com.mine.minechat.core.designsystem.theme.style.surface
+import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
 import com.mine.minechat.core.model.ModelInfo
+import dev.chrisbanes.haze.HazeState
 
 // 模型锚定菜单私有尺寸（集中声明）
 private val ModelMenuWidth = 320.dp
 private val ModelMenuMaxHeight = 420.dp
+// 与输入框/其它菜单同族圆角
+private val ModelMenuCorner = 20.dp
 private val ModelMenuTopPadding = 8.dp
 // 提供商分区之间的呼吸（不是分隔线：靠间距表达层级）
 private val ModelSectionGap = 12.dp
@@ -58,19 +65,26 @@ fun ModelSelectMenu(
     expanded: Boolean = true,
     // 非空时当前模型行支持长按 = 解绑（压缩模型入口用）
     onDeselect: (() -> Unit)? = null,
+    // 表面与触发盒同族：玻璃开关 + 采样源（玻璃开 = 毛玻璃，关 = 颗粒 + 发丝描边；破例 E-001 小面积浮层）
+    glassBlur: Boolean = false,
+    hazeState: HazeState? = null,
 ) {
     // 分组键 = providerId（重名提供商不合并）；组内顺序沿用入参顺序
     val grouped = remember(models) { models.groupBy { it.providerId } }
+    val surfaceStyle = surfaceStylePack(glassBlur && hazeState != null).composer
 
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
-        shape = MaterialTheme.shapes.large,
+        containerColor = Color.Transparent,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
         Column(
             modifier = Modifier
                 .width(ModelMenuWidth)
                 .heightIn(max = ModelMenuMaxHeight)
+                .surface(surfaceStyle, RoundedCornerShape(ModelMenuCorner), hazeState)
                 .verticalScroll(rememberScrollState()),
         ) {
             grouped.entries.forEachIndexed { index, entry ->

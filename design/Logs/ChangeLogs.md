@@ -1,3 +1,10 @@
+## 2026-11-06 · 模型选择菜单 + 配置菜单接入统一表面（颗粒/毛玻璃 + 发丝描边）
+
+- **触发**：用户令「模型选择列表跟其他几个一样，描边和颗粒感都接入；盒子也接入；定了毛玻璃效果后它们一样适用；点击之后的配置选项（思考/工具/记忆…）也适用」。
+- **改法**：① `ModelSelectMenu`（designsystem）新增 `glassBlur` / `hazeState` 两参，DropdownMenu 改**透明壳**（containerColor/tonalElevation/shadowElevation 全零），内容列挂 `Modifier.surface(surfaceStylePack(glassBlur && hazeState != null).composer, RoundedCornerShape(20dp), hazeState)` —— 玻璃关 = 颗粒 + 1dp 发丝描边，玻璃开 = 跨窗毛玻璃；圆角与输入框/后台中心统一 20dp。② `ConfigBoxMenus` 同样加两参，主菜单六行与「执行模式」二级盒都套同一板面；`ComposerBar` 从 bindings 传入。③ 调用点：`ModelChipMenu` 把已有的 glassBlur/hazeState 继续下传（压缩页保持默认 = 颗粒）。
+- **破例册**：`design/claude/exceptions.md` **E-001 扩到四处**（两叉 / 后台中心 / 模型选择 / 配置菜单），边界与代价表述同步。
+- **验证**：`:app:compileDebugKotlin` + `:core:designsystem:compileDebugKotlin` + `:feature:chat:testDebugUnitTest` + `:core:designsystem:testDebugUnitTest` + `lineGate` 全绿；**未出包**。
+
 ## 2026-11-06 · 暗色模式标题黑字修复（裸 Text 漏取 onSurface）+ 明暗双版预览
 
 - **现象**：暗色模式下右上角后台中心菜单的**标题变黑**、几乎看不见（用户 2026-11-06 报）。

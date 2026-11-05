@@ -141,6 +141,8 @@ internal fun ModelChipMenu(
             },
             onDismissRequest = close,
             expanded = page == ChipPageModel,
+            glassBlur = glassBlur,
+            hazeState = hazeState,
         )
     }
 }

@@ -152,6 +152,8 @@ fun ComposerBar(
                     onBindingClick = { if (!readOnly) bindings.onOpenSessionConfig(SessionConfigTarget.Inject) },
                     onRunModeDetailClick = { if (!readOnly) bindings.onOpenSessionConfig(SessionConfigTarget.RunMode) },
                     onCompressClick = { if (!readOnly) bindings.onOpenSessionConfig(SessionConfigTarget.Compress) },
+                    glassBlur = bindings.glassBlur,
+                    hazeState = bindings.hazeState,
                 )
             },
             onSendClick = { if (!readOnly) bindings.onSendClick() },
