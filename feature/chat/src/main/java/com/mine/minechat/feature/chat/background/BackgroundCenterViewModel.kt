@@ -21,12 +21,15 @@ import kotlinx.coroutines.flow.stateIn
 // 后台中心 VM：三源合一——本会话子代理（真会话列表 + 运行集）、后台作业（引擎状态流）、
 // 记忆沉淀（本会话路 + 全局路状态）。纯派生不落库；作业取消直通引擎注册表。
 @OptIn(ExperimentalCoroutinesApi::class)
-class BackgroundCenterViewModel(
+// 构造器 internal：参数含模块内实现细节（SessionDeletion），对外只暴露流与动作
+class BackgroundCenterViewModel internal constructor(
     private val selection: ChatSelection,
-    sessions: SessionRepository,
+    private val sessions: SessionRepository,
     private val jobCenter: BackgroundJobCenter,
     private val scheduler: MemoryConsolidationScheduler,
     liveBus: SubagentLiveBus,
+    // 删除子会话走唯一用例（墓碑/取消在飞/事务删库/附属清理），UI 只触发
+    private val sessionDeletion: com.mine.minechat.feature.chat.SessionDeletion,
 ) : ViewModel() {
 
     // 本会话名下的直接子会话（observeChildren 真会话列表）
@@ -57,6 +60,12 @@ class BackgroundCenterViewModel(
 
     // 取消一个运行中的后台作业（未知/已结束幂等 no-op）
     fun cancelJob(id: String) = jobCenter.cancel(id)
+
+    // 删除一个子会话（连带其消息/附属数据；规则全在 SessionDeletion）
+    fun deleteSubagent(id: String) {
+        if (id.isBlank()) return
+        sessionDeletion.delete(listOf(id))
+    }
 
     // 手动重试本会话路沉淀（失败不自动重试的补手）
     fun retryConsolidation() {

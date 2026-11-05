@@ -100,6 +100,8 @@
     <string name="chat_subagent_running">运行中…</string>
     <string name="chat_subagent_finished">已结束</string>
     <string name="chat_subagent_close">关闭</string>
+    <string name="chat_subagent_delete_title">删除子代理会话</string>
+    <string name="chat_subagent_delete_message">将连同该子会话的全部消息一起删除，不可恢复。</string>
     <string name="chat_subagent_model">切换模型</string>
 
     <!-- 后台中心（右上角入口：子代理 / 后台任务 / 记忆沉淀） -->

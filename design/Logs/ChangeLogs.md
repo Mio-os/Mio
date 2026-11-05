@@ -1,3 +1,14 @@
+## 2026-11-06 · 子代理列表改侧栏行式：单行 + 运行圆点 + 长按只删（带确认）
+
+- **触发**：用户指出子代理列表「仍然很高」，希望做成侧边栏那样——单行、左侧会话名、宽度跟侧边栏一致；长按操作只保留「删除」；并确认右上角徽章是「子代理 + 后台任务」的**累加合集**。
+- **改法**：
+  1. **行式**：原 `CardGroup` 两行卡（标题 + 状态行 + 短 id）→ **单行行**：会话名（左，bodyLarge 单行省略）+ **运行中 8dp 主色小圆点**（右）；行高 ≈ 名字行 + 上下 10dp，与侧边栏会话行同档；短 id 与「已结束」文案删除。
+  2. **宽度**：弹窗壳改 `DialogProperties(usePlatformDefaultWidth = false)` + `fillMaxWidth(0.8f)`——与侧边栏抽屉同口径（手机约 320dp，正好与模型菜单同宽）；任务/沉淀两个二级弹窗共用此壳。
+  3. **长按只留删除**：新增 `combinedClickable` 长按 → 单项菜单「删除」→ **确认 AlertDialog** → `BackgroundCenterViewModel.deleteSubagent` → 走唯一用例 `SessionDeletion`（墓碑 / 取消在飞 / 事务删库 / 附属清理）。子代理行原先**没有**长按，此为新增。
+  4. **文件拆分**：子代理列表独立成 `BackgroundSubagentsDialog.kt`（`BackgroundCenterDialogs.kt` 触 300 行硬门）；`EmptyLine` 升 `internal`；`BackgroundCenterViewModel` 构造器改 `internal`（参数含模块内 `SessionDeletion`，暴露面只留流与动作）。
+- **徽章（既有行为，确认无改动）**：右上角任务图标数字 = 运行中子代理数 + 运行中后台作业数 +（沉淀中计 1），累加为合集。
+- **验证**：`:app:compileDebugKotlin` + `:feature:chat:testDebugUnitTest` + `:core:designsystem:testDebugUnitTest` + `lineGate` 全绿；**未出包**（子代理弹窗依赖 Koin VM，仍归真机验收）。
+
 ## 2026-11-06 · 模型选择菜单 + 配置菜单接入统一表面（颗粒/毛玻璃 + 发丝描边）
 
 - **触发**：用户令「模型选择列表跟其他几个一样，描边和颗粒感都接入；盒子也接入；定了毛玻璃效果后它们一样适用；点击之后的配置选项（思考/工具/记忆…）也适用」。

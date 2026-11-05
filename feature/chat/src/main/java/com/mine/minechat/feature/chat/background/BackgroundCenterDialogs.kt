@@ -17,14 +17,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.CardGroup
-import com.mine.minechat.core.designsystem.component.EntityIcon
 import com.mine.minechat.core.designsystem.theme.Dimens
-import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.MemoryConsolidationStatus
 import com.mine.minechat.feature.chat.R
 import org.koin.androidx.compose.koinViewModel
@@ -50,15 +48,22 @@ internal fun BackgroundCenterDialogHost(
     }
 }
 
-// 弹窗壳：圆角面 + 标题行（关闭钮）+ 高度帽内容区
+// 弹窗壳：圆角面 + 标题行（关闭钮）+ 高度帽内容区；宽度 = 侧边栏同口径（屏宽 80%，Dialog 默认宽度关闭）
 @Composable
 internal fun BackgroundDialogScaffold(
     title: String,
     onDismiss: () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = MaterialTheme.shapes.large, tonalElevation = 6.dp) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            tonalElevation = 6.dp,
+            modifier = Modifier.fillMaxWidth(0.8f),
+        ) {
             Column(modifier = Modifier.padding(dialogContentPadding)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -77,7 +82,6 @@ internal fun BackgroundDialogScaffold(
                     modifier = Modifier
                         .heightIn(max = dialogMaxHeight)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
                 ) {
                     content()
                 }
@@ -86,60 +90,7 @@ internal fun BackgroundDialogScaffold(
     }
 }
 
-// 子代理弹窗：本会话子会话列表（运行态 + 短 id），点行进子代理会话页（app 壳接线）
-@Composable
-internal fun BackgroundSubagentsDialog(
-    onOpen: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val viewModel: BackgroundCenterViewModel = koinViewModel()
-    val children by viewModel.children.collectAsStateWithLifecycle()
-    val runningIds by viewModel.runningSubagentIds.collectAsStateWithLifecycle()
-
-    BackgroundDialogScaffold(
-        title = stringResource(R.string.chat_subagent_title),
-        onDismiss = onDismiss,
-    ) {
-        if (children.isEmpty()) {
-            // 空态：整幅居中（左右 + 上下都由页面内容区居中提供，文本自身也居中排）
-            EmptyLine(text = stringResource(R.string.chat_subagent_empty))
-        } else {
-            CardGroup {
-                children.forEach { session ->
-                    item(
-                        onClick = { onDismiss(); onOpen(session.id) },
-                        leadingContent = { EntityIcon(name = "子") },
-                        headlineContent = {
-                            Text(session.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        },
-                        supportingContent = {
-                            Text(
-                                text = subagentStateText(session, runningIds),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        trailingContent = {
-                            Text(
-                                text = session.id.take(8),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.outline,
-                            )
-                        },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun subagentStateText(session: ChatSession, runningIds: Set<String>): String =
-    if (session.id in runningIds) {
-        stringResource(R.string.chat_subagent_running)
-    } else {
-        stringResource(R.string.chat_subagent_finished)
-    }
+// 子代理列表已拆 BackgroundSubagentsDialog.kt（守 300 行硬门）。
 
 // 沉淀弹窗：本会话路状态（运行进度/上次结果/失败重试）+ 全局路一行
 @Composable
@@ -223,7 +174,7 @@ private fun consolidationLine(status: MemoryConsolidationStatus?): String? = whe
 }
 
 @Composable
-private fun EmptyLine(text: String) {
+internal fun EmptyLine(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodyMedium,
