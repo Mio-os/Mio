@@ -172,7 +172,6 @@ internal fun buildComposerBindings(
     onModelClick = onModelClick,
     onThinkingLevelSelect = viewModel::onThinkingLevelSelect,
     onCompressParamsChange = viewModel::onCompressParamsChange,
-    onSamplingChange = viewModel::onSamplingChange,
     onCompressModelChange = viewModel::onCompressModelChange,
     compressModels = compressModels,
     onCompressNow = viewModel::onCompressNow,

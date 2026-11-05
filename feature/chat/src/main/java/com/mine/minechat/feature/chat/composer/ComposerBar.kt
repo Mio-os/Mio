@@ -145,7 +145,6 @@ fun ComposerBar(
         // 压缩模型：配置弹窗「模型」分区接入会话级入口
         compressModels = bindings.compressModels,
         onCompressModelChange = bindings.onCompressModelChange,
-        onSamplingChange = bindings.onSamplingChange,
         onCompressNow = bindings.onCompressNow,
         // 绑定 tile：页内左滑进「注入」详情页（直接显示当前绑定）
         promptModeViewModel = promptModeViewModel,

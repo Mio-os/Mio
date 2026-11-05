@@ -27,18 +27,12 @@
 
     <!-- 分区小标题（CardGroup title） -->
     <string name="global_config_section_model_select">模型选择</string>
-    <string name="global_config_section_model_params">模型参数</string>
     <string name="global_config_section_inject">提示词注入</string>
     <string name="global_config_section_feature">功能绑定</string>
-
-    <!-- 参数行 -->
-    <string name="global_config_temperature">温度</string>
-    <string name="global_config_top_p">Top-p</string>
 
     <!-- 值与占位（与全 App 同词：未绑定 / 未选择 / 关闭 / 自动压缩已关闭） -->
     <string name="global_config_prompt_mode_simple">普通提示</string>
     <string name="global_config_prompt_mode_preset">预设</string>
-    <string name="global_config_off">关闭</string>
     <string name="global_config_none_binding">未绑定</string>
     <string name="global_config_none_selected">未选择</string>
     <string name="global_config_unbound">不使用</string>

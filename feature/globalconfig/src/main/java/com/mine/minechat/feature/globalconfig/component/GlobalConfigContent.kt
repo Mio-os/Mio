@@ -80,8 +80,6 @@ private fun GlobalConfigContentPreview() {
         GlobalConfigContent(
             state = GlobalConfigUiState(
                 config = SessionConfig(
-                    temperature = 0.7f,
-                    topP = 1f,
                     compressTriggerPercent = 75,
                     compressKeepPercent = 40,
                     compressRatio = 30,

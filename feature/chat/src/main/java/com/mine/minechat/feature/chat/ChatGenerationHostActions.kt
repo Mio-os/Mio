@@ -70,9 +70,6 @@ internal fun ChatGenerationHost.onCompressParamsChange(ratio: Int, keepPercent: 
 // 压缩模型直切：分流写见 ChatMessageOps.onCompressModelChange。
 internal fun ChatGenerationHost.onCompressModelChange(modelId: String) = ops.onCompressModelChange(modelId)
 
-internal fun ChatGenerationHost.onSamplingChange(temperature: Float?, topP: Float?) =
-    ops.onSamplingChange(temperature, topP)
-
 internal fun ChatGenerationHost.onModelSelect(modelId: String) = ops.onModelSelect(modelId)
 
 // 思考档位切换：写当前模型（见 ChatModelThinkingOps）。

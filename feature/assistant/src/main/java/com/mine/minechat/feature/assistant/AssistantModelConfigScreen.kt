@@ -15,10 +15,9 @@ import com.mine.minechat.core.model.chatSelectable
 import com.mine.minechat.feature.assistant.component.CompressSection
 import com.mine.minechat.feature.assistant.component.CompressSetting
 import com.mine.minechat.feature.assistant.component.ModelSettingSection
-import com.mine.minechat.feature.assistant.component.ParamSettingSection
 import org.koin.androidx.compose.koinViewModel
 
-// 模型配置子页：模型设置 / 参数设置 / 上下文压缩三分区，弹层宿主在 AssistantModelConfigSheets。
+// 模型配置子页：模型设置 / 上下文压缩两分区，弹层宿主在 AssistantModelConfigSheets；采样已归模型级（#70 D11）。
 @Composable
 fun AssistantModelConfigScreen(
     assistantId: String,
@@ -47,13 +46,6 @@ fun AssistantModelConfigScreen(
                 compressModelName = compressModelName,
                 onModelClick = { openSheet = ConfigSheet.Model },
                 onCompressModelClick = { openSheet = ConfigSheet.CompressModel },
-            )
-
-            // ── 参数设置分区 ──
-            ParamSettingSection(
-                temperature = a.temperature, topP = a.topP,
-                onTemperatureClick = { openSheet = ConfigSheet.Temperature },
-                onTopPClick = { openSheet = ConfigSheet.TopP },
             )
 
             // ── 上下文压缩分区──
@@ -86,7 +78,7 @@ fun AssistantModelConfigScreen(
 
 // 模型配置页的弹层目标态。
 internal enum class ConfigSheet {
-    Model, CompressModel, Temperature, TopP,
+    Model, CompressModel,
     CompressMode, CompressTrigger, CompressKeep, CompressRatio,
 }
 

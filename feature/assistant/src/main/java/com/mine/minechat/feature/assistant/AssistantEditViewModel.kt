@@ -100,8 +100,6 @@ class AssistantEditViewModel(
     fun onImportCard(fields: CharacterCardFields) = update { AssistantCardMapper.overlay(it, fields) }
 
     fun onModelSelect(id: String) = update { it.copy(modelId = id) }
-    fun onTemperatureChange(value: Float?) = update { it.copy(temperature = value) }
-    fun onTopPChange(value: Float?) = update { it.copy(topP = value) }
 
     // ---- 自动压缩 ----
     fun onCompressModelSelect(id: String) = update { it.copy(compressModelId = id) }

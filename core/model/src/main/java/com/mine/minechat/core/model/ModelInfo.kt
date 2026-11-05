@@ -25,6 +25,9 @@ data class ModelInfo(
     val abilities: Set<ModelAbility> = emptySet(),
     // 模型级上下文窗口（token）；0 = 未手填 ⇒ 消费侧按 DEFAULT_CONTEXT_TOKENS 生效
     val contextTokens: Int = 0,
+    // 模型级采样双件（null = 关闭 = 不进请求体）；预设自带采样在场时预设优先；改动对所有会话实时生效（不进会话快照）
+    val temperature: Float? = null,
+    val topP: Float? = null,
     // 模型级思考配置；null = 跟随所属提供商类型的默认，改动对所有会话实时生效（不进会话快照）
     val thinking: ThinkingConfig? = null,
     // 能力私有参数 JSON（非 CHAT 用；空串 = 无）；禁止放任何密钥

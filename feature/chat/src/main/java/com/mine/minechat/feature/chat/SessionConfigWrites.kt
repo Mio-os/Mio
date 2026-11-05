@@ -15,11 +15,6 @@ internal fun SessionConfig.withCompressParams(ratio: Int, keepPercent: Int): Ses
 internal fun SessionConfig.withCompressModel(modelId: String): SessionConfig =
     if (modelId == compressModelId) this else copy(compressModelId = modelId)
 
-// 采样双值直切：两值与本快照相同 = 原实例返回；null 是显式值（关闭 = 该键不进请求体），判据是 == 而非「非空才比」。
-internal fun SessionConfig.withSampling(temperature: Float?, topP: Float?): SessionConfig =
-    if (temperature == this.temperature && topP == this.topP) this
-    else copy(temperature = temperature, topP = topP)
-
 // 执行模式直切：同值 = 原实例返回；RunMode 只由显式切换写入，永不从 flowId 推导（绑了流程图 ≠ 切流程模式）。
 internal fun SessionConfig.withRunMode(mode: RunMode): SessionConfig =
     if (mode == runMode) this else copy(runMode = mode)

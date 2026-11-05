@@ -45,8 +45,6 @@ internal fun AttachSheet(
     compressModels: List<ModelInfo> = emptyList(),
     // 压缩模型直切（空串 = 解绑，回落聊天模型）。
     onCompressModelChange: (String) -> Unit = {},
-    // 参数（温度 / Top-p）：会话私有配置，null = 关闭。
-    onSamplingChange: (temperature: Float?, topP: Float?) -> Unit = { _, _ -> },
     onCompressNow: () -> Unit = {},
     // 注入页 VM。
     promptModeViewModel: PromptModeViewModel? = null,
@@ -81,7 +79,6 @@ internal fun AttachSheet(
                         thinking = thinking,
                         onThinkingLevelSelect = onThinkingLevelSelect,
                         effectiveConfig = effectiveConfig,
-                        onParamsClick = { page = ConfigSheetPage.Params },
                         // 压缩 = 页内左滑进「上下文压缩」详情页（模型/压缩比/保留比例/手动压缩同页）
                         onCompressClick = { page = ConfigSheetPage.Compress },
                         // 绑定 = 页内左滑进「注入」详情页（直接看当前绑定；原 PromptModeSheet 已退役）
@@ -92,14 +89,6 @@ internal fun AttachSheet(
                         onMemoryClick = { page = ConfigSheetPage.Memory },
                         // 执行模式 = 页内左滑进详情页（#65 M0）
                         onRunModeClick = { page = ConfigSheetPage.Flow },
-                    )
-                },
-                params = {
-                    ParamsDetailPage(
-                        temperature = effectiveConfig?.temperature,
-                        topP = effectiveConfig?.topP,
-                        onParamsChange = onSamplingChange,
-                        onBack = { page = ConfigSheetPage.Main },
                     )
                 },
                 compress = {

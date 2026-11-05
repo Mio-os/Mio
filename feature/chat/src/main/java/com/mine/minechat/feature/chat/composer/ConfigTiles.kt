@@ -14,21 +14,17 @@ import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.feature.chat.R
-import java.util.Locale
 
 // 配置区私有尺寸：集中声明
 private val configTileGap = 10.dp
 
-// 配置区展示层（纯渲染无状态）：思考/参数、工具/记忆、绑定/执行模式并排 + 压缩整宽，同构 ConfigTile。
+// 配置区展示层（纯渲染无状态）：思考/工具、记忆/绑定、执行模式/压缩并排，同构 ConfigTile。
 // 会话级值由调用方从会话 config 生效快照取好传入；「思考」例外，值来自当前模型，单击弹档位窗。
 @Composable
 internal fun ConfigTiles(
     thinking: ThinkingConfig,
-    temperature: Float?,
-    topP: Float?,
     config: SessionConfig?,
     onThinkingClick: () -> Unit,
-    onSamplingClick: () -> Unit,
     onToolsClick: () -> Unit,
     onBindingClick: () -> Unit,
     onCompressClick: () -> Unit,
@@ -51,15 +47,6 @@ internal fun ConfigTiles(
                 modifier = Modifier.weight(1f),
             )
             ConfigTile(
-                icon = AppIcons.Settings_Model,
-                title = stringResource(R.string.chat_config_params),
-                value = samplingSummary(temperature, topP),
-                onClick = onSamplingClick,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(configTileGap)) {
-            ConfigTile(
                 icon = AppIcons.Settings_Tools,
                 title = stringResource(R.string.chat_config_tools),
                 value = toolsSummary(
@@ -70,6 +57,8 @@ internal fun ConfigTiles(
                 onClick = onToolsClick,
                 modifier = Modifier.weight(1f),
             )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(configTileGap)) {
             ConfigTile(
                 icon = AppIcons.Settings_Memory,
                 title = stringResource(R.string.chat_config_memory),
@@ -77,8 +66,6 @@ internal fun ConfigTiles(
                 onClick = onMemoryClick,
                 modifier = Modifier.weight(1f),
             )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(configTileGap)) {
             ConfigTile(
                 icon = AppIcons.Assistant_TavernBinding,
                 title = stringResource(R.string.chat_config_binding),
@@ -87,6 +74,8 @@ internal fun ConfigTiles(
                 onClick = onBindingClick,
                 modifier = Modifier.weight(1f),
             )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(configTileGap)) {
             ConfigTile(
                 icon = AppIcons.Settings_Flow,
                 title = stringResource(R.string.chat_config_runmode),
@@ -94,18 +83,19 @@ internal fun ConfigTiles(
                 onClick = onRunModeClick,
                 modifier = Modifier.weight(1f),
             )
+            ConfigTile(
+                icon = AppIcons.Settings_ContextCompress,
+                title = stringResource(R.string.chat_config_compress),
+                value = compressSummary(
+                    triggerPercent = config?.compressTriggerPercent ?: 0,
+                    keepPercent = config?.compressKeepPercent ?: DEFAULT_COMPRESS_KEEP_PERCENT,
+                    off = stringResource(R.string.chat_config_compress_trigger_off),
+                    format = stringResource(R.string.chat_config_compress_value_percent),
+                ),
+                onClick = onCompressClick,
+                modifier = Modifier.weight(1f),
+            )
         }
-        ConfigTile(
-            icon = AppIcons.Settings_ContextCompress,
-            title = stringResource(R.string.chat_config_compress),
-            value = compressSummary(
-                triggerPercent = config?.compressTriggerPercent ?: 0,
-                keepPercent = config?.compressKeepPercent ?: DEFAULT_COMPRESS_KEEP_PERCENT,
-                off = stringResource(R.string.chat_config_compress_trigger_off),
-                format = stringResource(R.string.chat_config_compress_value_percent),
-            ),
-            onClick = onCompressClick,
-        )
     }
 }
 
@@ -129,15 +119,6 @@ private fun bindingModeValue(config: SessionConfig?): String {
     } else {
         stringResource(R.string.chat_config_binding_simple)
     }
-}
-
-// 采样摘要：`温度 0.70 · Top-p 关闭`（null = 关闭 = 该键不进请求体；两位小数固定 Locale.US）。
-@Composable
-private fun samplingSummary(temperature: Float?, topP: Float?): String {
-    val off = stringResource(R.string.chat_config_sampling_off)
-    val tempText = temperature?.let { String.format(Locale.US, "%.2f", it) } ?: off
-    val topPText = topP?.let { String.format(Locale.US, "%.2f", it) } ?: off
-    return stringResource(R.string.chat_config_sampling_value, tempText, topPText)
 }
 
 // 工具摘要：值 = 常驻本地工具组数（勾选才进上下文），MCP 不计数。

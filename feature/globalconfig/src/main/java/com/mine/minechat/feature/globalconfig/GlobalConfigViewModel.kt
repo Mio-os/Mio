@@ -61,10 +61,6 @@ class GlobalConfigViewModel(
 
     fun onPromptModeSelect(mode: PromptMode) = write { it.copy(promptMode = mode) }
 
-    fun onTemperatureSelect(value: Float?) = write { it.copy(temperature = value) }
-
-    fun onTopPSelect(value: Float?) = write { it.copy(topP = value) }
-
     // ---- 上下文压缩 ----
     // 压缩方式枚举（true = 自动）：存储派生不新增键，切手动 = 触发档归 OFF，切自动 = 关着落默认档。
     fun onCompressModeSelect(auto: Boolean) = write {

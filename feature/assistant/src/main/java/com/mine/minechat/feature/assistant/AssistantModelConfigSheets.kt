@@ -10,17 +10,12 @@ import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.feature.assistant.component.ChoiceWheelSheet
 import com.mine.minechat.feature.assistant.component.ModelPickerSheet
-import com.mine.minechat.feature.assistant.component.ParamWheelSheet
-
-// 采样参数滚轮档位数（步长 0.05：温度 40 tick，Top-p 20 tick）
-private const val TemperatureTickCount = 40
-private const val TopPTickCount = 20
 
 // 压缩方式枚举的落库前 id（仅 UI 内部约定，不进库）。
 private const val CompressModeManual = "manual"
 private const val CompressModeAuto = "auto"
 
-// 模型配置页弹层宿主：按 [open] 分发给三个私有子件（模型选择 / 采样滚轮 / 压缩三弹层）。
+// 模型配置页弹层宿主：按 [open] 分发（模型选择 / 压缩弹层；采样已归模型级，#70 D11）。
 @Composable
 internal fun AssistantModelConfigSheets(
     open: ConfigSheet?,
@@ -30,7 +25,6 @@ internal fun AssistantModelConfigSheets(
     viewModel: AssistantEditViewModel,
 ) {
     ModelPickerSheets(open = open, assistant = assistant, models = models, onClose = onClose, viewModel = viewModel)
-    ParamWheelSheets(open = open, assistant = assistant, onClose = onClose, viewModel = viewModel)
     CompressSheets(open = open, assistant = assistant, onClose = onClose, viewModel = viewModel)
 }
 
@@ -66,36 +60,6 @@ private fun ModelPickerSheets(
         },
         onDeselect = {
             viewModel.onCompressModelSelect("")
-            onClose()
-        },
-        onDismiss = onClose,
-    )
-}
-
-// 两个采样滚轮（温度 / Top-p）。
-@Composable
-private fun ParamWheelSheets(
-    open: ConfigSheet?,
-    assistant: Assistant?,
-    onClose: () -> Unit,
-    viewModel: AssistantEditViewModel,
-) {
-    ParamWheelSheet(
-        show = open == ConfigSheet.Temperature && assistant != null,
-        title = stringResource(R.string.assistant_temperature),
-        tickCount = TemperatureTickCount, value = assistant?.temperature,
-        onConfirm = { v ->
-            viewModel.onTemperatureChange(v)
-            onClose()
-        },
-        onDismiss = onClose,
-    )
-    ParamWheelSheet(
-        show = open == ConfigSheet.TopP && assistant != null,
-        title = stringResource(R.string.assistant_top_p),
-        tickCount = TopPTickCount, value = assistant?.topP,
-        onConfirm = { v ->
-            viewModel.onTopPChange(v)
             onClose()
         },
         onDismiss = onClose,

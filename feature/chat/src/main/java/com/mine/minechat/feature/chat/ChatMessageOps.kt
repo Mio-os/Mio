@@ -87,22 +87,6 @@ internal class ChatMessageOps(
         }
     }
 
-    // 配置栏「采样」双值分流写：已建会话 = 写本会话 config 快照；新聊天态 = 直写助手出厂值。
-    // null = 关闭是显式值，判据一律 == 比快照自身；一次 copy 同写两值 = 一次落库。
-    fun onSamplingChange(temperature: Float?, topP: Float?) {
-        scope.launch {
-            val a = assistantRepo.getById(selection.currentAssistantId.value) ?: return@launch
-            val sid = uiState.value.sessionId
-            if (sid.isNullOrBlank()) {
-                if (temperature != a.temperature || topP != a.topP) {
-                    assistantRepo.upsert(a.copy(temperature = temperature, topP = topP))
-                }
-            } else {
-                sessionRepo.updateConfig(sid) { c -> (c ?: SessionConfig.of(a)).withSampling(temperature, topP) }
-            }
-        }
-    }
-
     // 配置栏「上下文压缩」两输入框分流写：已建会话 = 写 config 快照；新聊天态 = 直写助手；一次 copy 同写两值。
     // 同值判据只比会话快照（比助手出厂值会吞掉「改回与助手相同值」的写）。
     fun onCompressParamsChange(ratio: Int, keepPercent: Int) {

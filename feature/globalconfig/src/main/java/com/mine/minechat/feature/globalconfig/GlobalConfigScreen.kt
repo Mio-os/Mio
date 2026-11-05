@@ -26,8 +26,6 @@ fun GlobalConfigScreen(
         GlobalConfigActions(
             openPicker = { picker = it },
             writePromptMode = viewModel::onPromptModeSelect,
-            writeTemperature = viewModel::onTemperatureSelect,
-            writeTopP = viewModel::onTopPSelect,
             writeCompressMode = viewModel::onCompressModeSelect,
             writeCompressTrigger = viewModel::onCompressTriggerSelect,
             writeCompressKeep = viewModel::onCompressKeepSelect,

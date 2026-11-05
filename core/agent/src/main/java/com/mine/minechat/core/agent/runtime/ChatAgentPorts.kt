@@ -146,9 +146,9 @@ class ChatAgentPorts(
                 provider = cur.provider,
                 tools = cur.toolDefinitions,
                 maxTokens = sampling?.maxTokens,
-                temperature = sampling?.temperature?.toFloat()
-                    ?: resolveSampling(cur.sessionConfig, assistant).temperature,
-                topP = sampling?.topP?.toFloat() ?: resolveSampling(cur.sessionConfig, assistant).topP,
+                // 采样：预设/管线采样在场优先（PRESET 路线 ST 语义）；否则模型级双件（null = 不进请求体）
+                temperature = sampling?.temperature?.toFloat() ?: cur.model.temperature,
+                topP = sampling?.topP?.toFloat() ?: cur.model.topP,
                 extraBody = (cur.model.thinking ?: cur.provider.type.defaultThinking()).buildExtraBody(),
             ),
         ).collect { event ->

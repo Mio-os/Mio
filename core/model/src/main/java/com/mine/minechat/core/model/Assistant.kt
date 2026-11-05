@@ -64,8 +64,6 @@ data class Assistant(
     val background: String = "",
     val useGradientBackground: Boolean = false,
     val backgroundOpacity: Float = 1.0f,
-    val temperature: Float? = null,
-    val topP: Float? = null,
     val localTools: List<String> = emptyList(),
     val enabledMcpTools: List<String> = emptyList(),
     // 绑定的知识库 id（软引用，"" = 未绑定；查不到即报未绑定）

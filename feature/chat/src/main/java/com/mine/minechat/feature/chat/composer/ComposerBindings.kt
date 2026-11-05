@@ -44,8 +44,6 @@ data class ComposerBindings(
     val compressModels: List<com.mine.minechat.core.model.ModelInfo> = emptyList(),
     // 压缩模型直切（空串 = 解绑，回落聊天模型）。
     val onCompressModelChange: (String) -> Unit = {},
-    // 采样（温度 / Top-p）：会话私有配置，null = 关闭 = 该键不进请求体。
-    val onSamplingChange: (temperature: Float?, topP: Float?) -> Unit = { _, _ -> },
     // 自动压缩·「立即压缩」：压当前显示会话，Skip / 失败均有 Snackbar 回音。
     val onCompressNow: () -> Unit = {},
     val onBindingClick: () -> Unit = {},

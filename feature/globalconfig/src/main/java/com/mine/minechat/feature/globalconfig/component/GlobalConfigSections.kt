@@ -60,7 +60,6 @@ internal fun GlobalModelTab(state: GlobalConfigUiState, actions: GlobalConfigAct
                 },
             )
         }
-        GlobalModelParamsSection(config = config, actions = actions)
         GlobalCompressSection(config = config, actions = actions)
     }
 }
@@ -75,24 +74,6 @@ private fun ModelRowSupport(descRes: Int, modelName: String?, noneSelected: Stri
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         ModelCapsule(modelName = modelName, noneText = noneSelected)
-    }
-}
-
-// 模型参数分区：温度 / Top-p（行尾值胶囊 + 滚轮，首档「关闭」）。
-@Composable
-private fun GlobalModelParamsSection(config: SessionConfig, actions: GlobalConfigActions) {
-    val offLabel = stringResource(R.string.global_config_off)
-    CardGroup(title = { Text(stringResource(R.string.global_config_section_model_params)) }) {
-        item(
-            onClick = { actions.openPicker(GlobalConfigPicker.Temperature) },
-            headlineContent = { Text(stringResource(R.string.global_config_temperature)) },
-            trailingContent = { ValuePill(text = paramDisplay(config.temperature, offLabel)) },
-        )
-        item(
-            onClick = { actions.openPicker(GlobalConfigPicker.TopP) },
-            headlineContent = { Text(stringResource(R.string.global_config_top_p)) },
-            trailingContent = { ValuePill(text = paramDisplay(config.topP, offLabel)) },
-        )
     }
 }
 

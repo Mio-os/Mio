@@ -40,8 +40,6 @@ class SessionConfigRoundTripTest {
         assertEquals("im1", c.imageModelId)
         assertEquals(RunMode.FLOW, c.runMode, "#65：执行模式必须进快照列")
         assertEquals("flow1", c.flowId, "#65：流程图软引用必须进快照列")
-        assertEquals(0.7f, c.temperature, "采样（温度）也必须进快照列")
-        assertEquals(0.9f, c.topP, "采样（Top-p）也必须进快照列")
     }
 
     @Test
@@ -80,8 +78,6 @@ class SessionConfigRoundTripTest {
         assertEquals("im1", config.imageModelId)
         assertEquals(RunMode.FLOW, config.runMode, "of() 漏执行模式 = 快照制被打穿（D5 铁律键）")
         assertEquals("flow1", config.flowId, "of() 漏流程图引用 = 绑定静默丢失")
-        assertEquals(0.6f, config.temperature, "of() 漏采样 = 会话跟着助手改，快照制被打穿")
-        assertEquals(0.95f, config.topP, "of() 漏采样 = 会话跟着助手改，快照制被打穿")
     }
 
     // 定型 = 整包拷贝：助手后来的变化与快照无关
@@ -116,8 +112,6 @@ class SessionConfigRoundTripTest {
         imageModelId = "im1",
         runMode = RunMode.FLOW,
         flowId = "flow1",
-        temperature = 0.7f,
-        topP = 0.9f,
     )
 
     private fun fullAssistant() = Assistant(
@@ -143,8 +137,6 @@ class SessionConfigRoundTripTest {
         promptMode = PromptMode.PRESET,
         runMode = RunMode.FLOW,
         flowId = "flow1",
-        temperature = 0.6f,
-        topP = 0.95f,
     )
 
     private fun session(config: SessionConfig?) = ChatSession(

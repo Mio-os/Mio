@@ -7,9 +7,6 @@ import kotlinx.serialization.Serializable
 data class SessionConfig(
     // 注入模式（路线唯一权威）；本会话冻结值
     val promptMode: PromptMode = PromptMode.DEFAULT,
-    // 采样双件（null = 关闭 = 不进请求体）；预设自带采样在场时预设优先
-    val temperature: Float? = null,
-    val topP: Float? = null,
     // 本地工具勾组 / MCP server 勾选
     val localTools: List<String> = emptyList(),
     val enabledMcpTools: List<String> = emptyList(),
@@ -41,8 +38,6 @@ data class SessionConfig(
         // 新建助手从全局种子物化：配置键整体覆盖助手，身份与内容字段原样不动
         fun applyTo(config: SessionConfig, assistant: Assistant): Assistant = assistant.copy(
             promptMode = config.promptMode,
-            temperature = config.temperature,
-            topP = config.topP,
             localTools = config.localTools,
             enabledMcpTools = config.enabledMcpTools,
             presetId = config.presetId,
@@ -64,8 +59,6 @@ data class SessionConfig(
         // 创建定型唯一入口：读助手当时值整包合成，只在会话建行时调用一次
         fun of(a: Assistant): SessionConfig = SessionConfig(
             promptMode = a.promptMode,
-            temperature = a.temperature,
-            topP = a.topP,
             localTools = a.localTools,
             enabledMcpTools = a.enabledMcpTools,
             presetId = a.presetId,

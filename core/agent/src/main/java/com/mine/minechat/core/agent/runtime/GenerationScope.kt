@@ -18,10 +18,6 @@ fun resolveLocalTools(
     assistant: Assistant,
 ): List<String> = scope?.localTools ?: sessionConfig?.localTools ?: assistant.localTools
 
-// 采样垫底：快照在场 = 快照说了算（null 也是显式值，不回退助手）；缺快照才整包回退助手一次。
-fun resolveSampling(sessionConfig: SessionConfig?, assistant: Assistant): SessionConfig =
-    sessionConfig ?: SessionConfig.of(assistant)
-
 // 模型解析序：无头覆盖 > 会话 session.model_id > 助手出厂值。
 fun resolveModelId(
     scope: GenerationScope?,

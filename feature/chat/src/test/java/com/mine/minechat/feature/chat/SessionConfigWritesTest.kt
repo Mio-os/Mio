@@ -36,27 +36,6 @@ class SessionConfigWritesTest {
     }
 
     @Test
-    fun `采样按快照写入且只动这两键`() {
-        val session = SessionConfig(temperature = 1.0f, topP = 1.0f)
-
-        val next = session.withSampling(0.6f, 0.9f)
-
-        assertEquals(0.6f, next.temperature)
-        assertEquals(0.9f, next.topP)
-    }
-
-    @Test
-    fun `采样同值原实例返回而关闭是显式值`() {
-        val off = SessionConfig()
-        assertSame(off, off.withSampling(null, null), "两值都关着且仍传 null ⇒ 零变化")
-
-        val on = SessionConfig(temperature = 0.7f, topP = 0.9f)
-        val closed = on.withSampling(null, null)
-        assertEquals(null, closed.temperature)
-        assertEquals(null, closed.topP)
-    }
-
-    @Test
     fun `压缩模型同值原实例返回_空串是解绑`() {
         val session = SessionConfig(compressModelId = "m1")
         assertSame(session, session.withCompressModel("m1"))

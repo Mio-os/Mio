@@ -40,7 +40,7 @@ private val attachButtonGap = 16.dp
 private val configSectionTopGap = 14.dp
 private val attachSheetBottomSpace = 12.dp
 
-// 配置弹窗主格栅页：附件区（拍照/图库/文件三按钮）+ 配置区六块（思考/参数/工具/记忆/绑定/执行模式/压缩）。
+// 配置弹窗主格栅页：附件区（拍照/图库/文件三按钮）+ 配置区（思考/工具/记忆/绑定/执行模式/压缩）。
 @Composable
 internal fun AttachSheetMain(
     onCamera: () -> Unit,
@@ -49,7 +49,6 @@ internal fun AttachSheetMain(
     thinking: ThinkingConfig,
     onThinkingLevelSelect: (Int) -> Unit = {},
     effectiveConfig: SessionConfig?,
-    onParamsClick: () -> Unit,
     onCompressClick: () -> Unit,
     onBindingClick: () -> Unit,
     onToolsClick: () -> Unit,
@@ -85,7 +84,6 @@ internal fun AttachSheetMain(
             config = effectiveConfig,
             thinking = thinking,
             onThinkingLevelSelect = onThinkingLevelSelect,
-            onParamsClick = onParamsClick,
             onCompressClick = onCompressClick,
             onBindingClick = onBindingClick,
             onToolsClick = onToolsClick,

@@ -1,3 +1,13 @@
+## 2026-11-05 · 采样归模型级（#70 D11）：主库 v49 清库 + 三层采样面退役
+
+- **触发**：用户确认「清库」——参数归模型页面改（与思考档下沉模型级同轨迹），全局/助手/会话三层采样配置面收敛为模型级一处。
+- **存储**：`ModelInfo`/`ModelEntity` 增 `temperature/topP: Float?`（null = 关闭不进请求体）；**主库 v48→v49 清库**（装机首启清聊天数据，用户已确认）。
+- **管线**：`ChatAgentPorts` 采样 = 管线/预设采样在场优先（PRESET 路线 ST 语义不动），否则直读 `cur.model`；`resolveSampling` 垫底删除。
+- **编辑面**：模型页 CHAT 区增温度/Top-p 双框（留空 = 关闭，量程各自校验）。
+- **退役**：会话——参数 tile/ParamsDetailPage/ConfigSheetPage.Params/withSampling/onSamplingChange 整链（配置区 6→5 tiles：思考/工具｜记忆/绑定｜执行模式/压缩）；助手——ParamSettingSection/ParamWheelSheet/滚轮/VM setter；全局——模型参数分区/滚轮/GlobalConfigOptions.kt 整文件；`SessionConfig` 采样键（三层 payload 旧 JSON 键读侧静默忽略）；KernelDebugReceiver.SET_TEMPERATURE 调试口。
+- **验证**：全模块 `testDebugUnitTest` + `compileDebugKotlin` + `lineGate` + `assembleRelease` 全绿；APK `minechat-release-20261105-18-25.apk`；真机走查归用户。
+- **连带文档**：方案 D11 落地块、分家台账 T4 销号、全局台账 #70、FILETREE（model/database/repository/agent/provider/chat/assistant/globalconfig/app 十九处）。
+
 ## 2026-11-05 · 后台中心 R2：配置区拆解（#70）——子代理退役 + 压缩整合
 
 - **触发**：用户拍板「底部继续拆解：子代理拆到上方（上方有了底部就拆掉）；压缩模型跟上下文压缩放一起（点 tile 配模型 + 压缩比 + 保留比例 + 手动压缩）；参数以后归模型页面」。

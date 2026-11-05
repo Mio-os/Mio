@@ -121,17 +121,6 @@ class GlobalConfigViewModelTest {
     }
 
     @Test
-    fun `写采样只动采样两键`() {
-        runBlocking {
-            viewModel.onTemperatureSelect(0.8f)
-            viewModel.onTopPSelect(0.9f)
-        }
-        assertEquals(0.8f, config.stored.value.temperature)
-        assertEquals(0.9f, config.stored.value.topP)
-        assertEquals(SessionConfig().promptMode, config.stored.value.promptMode)
-    }
-
-    @Test
     fun `写注入方式不碰其余键`() {
         runBlocking { viewModel.onPromptModeSelect(PromptMode.PRESET) }
         assertEquals(PromptMode.PRESET, config.stored.value.promptMode)
@@ -189,7 +178,6 @@ class GlobalConfigViewModelTest {
         // 空串 = 解绑（未设）
         runBlocking { viewModel.onChatModelSelect("m-chat") }
         assertEquals("m-chat", config.stored.value.chatModelId)
-        assertEquals(SessionConfig().temperature, config.stored.value.temperature)
         runBlocking { viewModel.onChatModelSelect("") }
         assertEquals("", config.stored.value.chatModelId)
     }
@@ -199,7 +187,6 @@ class GlobalConfigViewModelTest {
         val before = config.writes
         runBlocking {
             viewModel.onCompressKeepSelect(SessionConfig().compressKeepPercent)
-            viewModel.onTemperatureSelect(null)
         }
         assertEquals(before, config.writes)
     }

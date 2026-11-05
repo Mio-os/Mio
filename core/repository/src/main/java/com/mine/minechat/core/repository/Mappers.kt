@@ -120,8 +120,6 @@ internal fun AssistantEntity.toDomain(
         background = background,
         useGradientBackground = useGradientBackground,
         backgroundOpacity = backgroundOpacity,
-        temperature = c.temperature,
-        topP = c.topP,
         localTools = c.localTools,
         enabledMcpTools = c.enabledMcpTools,
         knowledgeBaseId = c.knowledgeBaseId,

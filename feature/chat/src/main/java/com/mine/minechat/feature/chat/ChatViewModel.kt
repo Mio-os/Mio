@@ -127,9 +127,6 @@ class ChatViewModel internal constructor(
     // 压缩模型直切（配置弹窗「模型」分区）：空串 = 解绑（回落聊天模型）。
     fun onCompressModelChange(modelId: String) = host.onCompressModelChange(modelId)
 
-    // 采样（温度 / Top-p）直切：null = 关闭（该键不进请求体）；分流写见宿主。
-    fun onSamplingChange(temperature: Float?, topP: Float?) = host.onSamplingChange(temperature, topP)
-
     fun onCompressNow() = host.onCompressNow()
 
     fun onSessionSelect(id: String) = host.onSessionSelect(id)

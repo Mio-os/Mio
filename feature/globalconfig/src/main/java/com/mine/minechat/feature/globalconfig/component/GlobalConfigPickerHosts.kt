@@ -114,20 +114,6 @@ internal fun GlobalConfigPickerHosts(
             onPick = { actions.writeCompressRatio(CompressWheels.ratioValue(it)) },
             onDismiss = onDismiss,
         )
-        GlobalConfigPicker.Temperature -> ParamWheelPicker(
-            titleRes = R.string.global_config_temperature,
-            tickCount = TemperatureTickCount,
-            value = config.temperature,
-            onPick = actions.writeTemperature,
-            onDismiss = onDismiss,
-        )
-        GlobalConfigPicker.TopP -> ParamWheelPicker(
-            titleRes = R.string.global_config_top_p,
-            tickCount = TopPTickCount,
-            value = config.topP,
-            onPick = actions.writeTopP,
-            onDismiss = onDismiss,
-        )
     }
 }
 
@@ -180,27 +166,7 @@ private fun CompressWheelPicker(
     )
 }
 
-// 采样滚轮（温度 / Top-p）：首档「关闭」= 该键不进请求体。
-@Composable
-private fun ParamWheelPicker(
-    @StringRes titleRes: Int,
-    tickCount: Int,
-    value: Float?,
-    onPick: (Float?) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val offLabel = stringResource(R.string.global_config_off)
-    WheelSheet(
-        title = stringResource(titleRes),
-        entries = paramEntries(offLabel, tickCount),
-        initialIndex = paramIndex(value, tickCount),
-        onConfirm = { index ->
-            onPick(paramValueAt(index))
-            onDismiss()
-        },
-        onDismiss = onDismiss,
-    )
-}
+// 采样滚轮（温度 / Top-p）已随采样归模型级退役（#70 D11：编辑在 provider 模型页）。
 
 // 模型选择：公共 ModelSelectSheet，长按当前项 = 解绑（写空串）。
 @Composable
