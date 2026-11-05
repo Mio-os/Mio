@@ -30,9 +30,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.icon.AppIcons
+import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
 import com.mine.minechat.feature.chat.R
@@ -213,6 +215,9 @@ internal fun MenuRow(
         Text(
             text = title,
             style = MaterialTheme.typography.bodyLarge,
+            // 必须显式取 onSurface：本行已不是 DropdownMenuItem（那件才会提供内容色），
+            // 裸 Text 会回落到 LocalContentColor 默认值 Color.Black ⇒ 暗色模式下黑字压深底
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -255,5 +260,20 @@ private fun consolidationMenuLine(
         session != null && session.pendingTurns > 0 ->
             stringResource(R.string.chat_background_pending_turns, session.pendingTurns)
         else -> stringResource(R.string.chat_background_none)
+    }
+}
+
+// 菜单行预览（明/暗双版）：暗色版专盯标题色——裸 Text 若漏取 onSurface 会回落到默认黑，
+// 在暗底上立刻可见（2026-11-06 暗色模式事故）
+@Preview(name = "菜单行 · 浅色", showBackground = true, widthDp = 320)
+@Preview(name = "菜单行 · 暗色", showBackground = true, widthDp = 320, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun MenuRowPreview() {
+    MineChatTheme {
+        Column(Modifier.width(IntrinsicSize.Max)) {
+            MenuRow(icon = AppIcons.Agent, title = "子代理", status = "暂无", onClick = {})
+            MenuRow(icon = AppIcons.Chat_Task, title = "后台任务", status = "运行中 1/3", onClick = {})
+            MenuRow(icon = AppIcons.Settings_Memory, title = "记忆沉淀", status = "待整理 2 轮", onClick = {})
+        }
     }
 }

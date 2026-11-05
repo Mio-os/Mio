@@ -1,3 +1,12 @@
+## 2026-11-06 · 暗色模式标题黑字修复（裸 Text 漏取 onSurface）+ 明暗双版预览
+
+- **现象**：暗色模式下右上角后台中心菜单的**标题变黑**、几乎看不见（用户 2026-11-06 报）。
+- **根因（我的错）**：上一条改版把 `DropdownMenuItem` 换成裸 `Row`——`DropdownMenuItem` 内部会提供内容色（onSurface），裸 `Text` 不指定颜色则回落到 **`LocalContentColor` 默认值 `Color.Black`**；浅色模式下黑字恰好正确，所以没暴露，暗色模式立刻穿帮。状态文字/图标当时都显式取了次色，**只有标题漏了**。
+- **改法**：`MenuRow` 标题补 `color = MaterialTheme.colorScheme.onSurface`（并加注释钉住原因）。
+- **同类自检**：本次改过的两处菜单逐处排查无颜色来源的 `Text`——模型选择器（名称主色/次色、段头次色、对勾主色）全显式；`ConfigBoxMenu` 走 `DropdownMenuItem` 不受影响；`ThinkingLevelDialog` 的按钮文字由 `TextButton` 提供内容色。仅此一处漏。
+- **防复发**：`MenuRow` 增**明/暗双版 `@Preview`**（`UI_MODE_NIGHT_YES`），暗色版专盯标题色（裸 Text 漏取 onSurface 在暗底上一眼可见）。注：颜色本身无法用语义树机械断言，故以预览为准。
+- **验证**：`:app:compileDebugKotlin` + `:feature:chat:testDebugUnitTest` + `lineGate` 全绿；**按要求未出包**。
+
 ## 2026-11-06 · 后台中心菜单行改版：行首图标 + 状态右对齐（宽度动态撑开）
 
 - **触发**：用户指出——三行里「暂无 / 运行中」直接跟在标题后面「有点牵强」，状态应**右对齐**；菜单可以「再宽一点，但别写太宽，让动态撑开」；并照助手/模型行样式**行首加图标**。
