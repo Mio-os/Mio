@@ -26,8 +26,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
-import com.mine.minechat.core.model.SessionConfig
-import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.feature.chat.R
 
 // 附件区私有尺寸（集中声明，design/claude/ui-rules.md §3.7）
@@ -37,26 +35,16 @@ private val attachButtonLabelGap = 2.dp
 private val attachButtonCornerRadius = 8.dp
 private val attachSheetHozPadding = 16.dp
 private val attachButtonGap = 16.dp
-private val configSectionTopGap = 14.dp
 private val attachSheetBottomSpace = 12.dp
 
-// 配置弹窗主格栅页：附件区（拍照/图库/文件三按钮）+ 配置区（思考/工具/记忆/绑定/执行模式/压缩）。
+// 附件短 sheet 主面：只放附件区（拍照/图库/文件三按钮），单层无换页。
 @Composable
 internal fun AttachSheetMain(
     onCamera: () -> Unit,
     onGallery: () -> Unit,
     onFile: () -> Unit,
-    thinking: ThinkingConfig,
-    onThinkingLevelSelect: (Int) -> Unit = {},
-    effectiveConfig: SessionConfig?,
-    onCompressClick: () -> Unit,
-    onBindingClick: () -> Unit,
-    onToolsClick: () -> Unit,
-    onMemoryClick: () -> Unit,
-    onRunModeClick: () -> Unit = {},
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        // 附件区：常用操作，恒在最上方
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -79,21 +67,6 @@ internal fun AttachSheetMain(
                 onClick = onFile,
             )
         }
-        // 配置区：附件区下方，新配置项一律往这里追加
-        ConfigSection(
-            config = effectiveConfig,
-            thinking = thinking,
-            onThinkingLevelSelect = onThinkingLevelSelect,
-            onCompressClick = onCompressClick,
-            onBindingClick = onBindingClick,
-            onToolsClick = onToolsClick,
-            onMemoryClick = onMemoryClick,
-            onRunModeClick = onRunModeClick,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = attachSheetHozPadding)
-                .padding(top = configSectionTopGap),
-        )
         Spacer(Modifier.navigationBarsPadding().height(attachSheetBottomSpace))
     }
 }
@@ -113,7 +86,6 @@ private fun AttachButton(icon: ImageVector, label: String, onClick: () -> Unit) 
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(attachButtonLabelGap),
     ) {
-        // 背景对齐下方 ConfigTile：同用 surfaceBright、去掉 tonalElevation
         Surface(color = MaterialTheme.colorScheme.surfaceBright, shape = RoundedCornerShape(attachButtonCornerRadius)) {
             Box(
                 Modifier.padding(

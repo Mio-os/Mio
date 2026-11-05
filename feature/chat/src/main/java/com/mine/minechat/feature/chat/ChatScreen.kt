@@ -9,15 +9,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.AppSnackbarType
 import com.mine.minechat.core.designsystem.component.LocalNavForeground
-import com.mine.minechat.core.designsystem.component.ModelSelectSheet
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
@@ -26,12 +22,10 @@ import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.domain.task.TaskModelResolver
 import com.mine.minechat.core.domain.tool.ToolApprovalGate
 import com.mine.minechat.core.model.ChatRole
-import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.SidebarMode
 import com.mine.minechat.core.model.chatSelectable
 import com.mine.minechat.core.model.defaultThinking
 import com.mine.minechat.core.model.providerTypeOf
-import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.chat.component.ChatScaffoldContent
 import com.mine.minechat.feature.chat.component.ChatScreenFrame
 import com.mine.minechat.feature.chat.component.ShellApprovalDialog
@@ -42,6 +36,7 @@ import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.minechat.feature.chat.message.displaySkinHandle
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichContentActivator
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichContentCoordinator
+import com.mine.minechat.feature.chat.navigation.SessionConfigTarget
 import com.mine.minechat.feature.chat.voice.LocalTtsPlayback
 import com.mine.minechat.feature.chat.voice.rememberVoiceInputWiring
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichStreamingMessageId
@@ -66,14 +61,12 @@ fun ChatScreen(
     chatDisplayScripts: ChatDisplayScripts = koinInject(),
     // 双击输入栏居中胶囊 → 主页（app 壳接线到 home feature 路由，红线：chat 不认识别家路由）
     onHomeClick: () -> Unit = {},
-    // 配置栏跳转（app 壳接线到助手 feature 路由；参数 = 当前助手 id，红线：feature 不认识别家路由）
-    onTavernBindingClick: (String) -> Unit = {},
-    // 工具页内容（配置弹窗内左滑进，0 = 本地工具 / 1 = MCP）：工具内容住 feature:tools，由 app 薄壳注入
-    sessionToolsContent: @Composable (Int, SessionConfig?) -> Unit = { _, _ -> },
-    // 会话记忆页内容（app 薄壳注入：记忆内容住 feature:memory，禁止 feature 互依赖）。
-    sessionMemoryPage: @Composable (onBack: () -> Unit, onOpenFile: (String, String, MemoryCategory) -> Unit) -> Unit = { _, _ -> },
-    // 记忆文件编辑页内容。
-    sessionMemoryEditPage: @Composable (String, MemoryCategory, String, () -> Unit) -> Unit = { _, _, _, _ -> },
+    // 配置盒整页路由（app 壳接线到本 feature 路由 SessionConfigRoute）
+    onOpenSessionConfig: (SessionConfigTarget) -> Unit = {},
+    // 会话记忆整页路由（app 壳接线到 memory feature 路由；参数 = 会话 id）
+    onOpenSessionMemory: (String) -> Unit = {},
+    // 模型菜单「管理全部模型」尾行（app 壳接线到 provider feature 路由）
+    onManageModelsClick: () -> Unit = {},
     // 点子代理行 → 子代理会话页（app 壳接线到本 feature 路由，同 chat 家族）
     onOpenSubagent: (String) -> Unit = {},
     // 会话作用域页（子代理）覆写：切会话/新建/选模型不落全局 selection，而由入口页接管。
@@ -107,7 +100,6 @@ fun ChatScreen(
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val pushSidebar = effectSettings.sidebarMode == SidebarMode.Push
     val scope = rememberCoroutineScope()
-    var showModelPicker by rememberSaveable { mutableStateOf(false) }
     // 通知接线：维护「聊天页在屏」+ 首次点发送时申请通知权限
     val notifyGate = rememberChatNotificationGate(viewModel.notifier)
     // 输入栏胶囊显示名（唯一口径 ModelInfo.displayName：无名回退 wire 名）；id 是库主键（UUID）不可读
@@ -147,10 +139,10 @@ fun ChatScreen(
     )
 
     val composer = buildComposerBindings(viewModel, notifyGate, modelName, thinking, contextRing, hazeState,
-        effectSettings, bundles.currentAssistantId, { showModelPicker = true },
-        onHomeClick, onTavernBindingClick, sessionToolsContent, sessionMemoryPage, sessionMemoryEditPage,
-        // 压缩模型候选
-        models.chatSelectable(),
+        effectSettings, uiState.sessionId.orEmpty(), onHomeClick,
+        models.chatSelectable(), currentModelId,
+        { id -> if (onModelSelect != null) onModelSelect(id) else viewModel.onModelSelect(id) },
+        onManageModelsClick, onOpenSessionConfig, onOpenSessionMemory,
         voiceWiring)
 
     // 侧边栏打开时返回键优先关抽屉，避免落到返回栈把根页 Chat pop 掉退出 App。
@@ -204,17 +196,6 @@ fun ChatScreen(
                 queueCard = queueCard,
             )
         }
-    }
-
-    if (showModelPicker) {
-        // 弹层只列 CHAT 类型；上方 modelName 解析仍吃全量 models
-        ModelSelectSheet(models = remember(models) { models.chatSelectable() }, currentModelId = currentModelId,
-            onSelect = { id ->
-                // 主聊天 = 会话级写（viewModel → 宿主分流写）；子代理页传自己的 onModelSelect 覆写
-                if (onModelSelect != null) onModelSelect(id) else viewModel.onModelSelect(id)
-                showModelPicker = false
-            },
-            onDismiss = { showModelPicker = false })
     }
 
     // Shell 审批卡：pending 队首弹窗，三选回落 gate resolve

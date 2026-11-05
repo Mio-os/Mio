@@ -43,6 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.attachments.AttachmentChips
+import com.mine.minechat.feature.chat.navigation.SessionConfigTarget
 import com.mine.minechat.core.designsystem.theme.contextRingColors
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
@@ -63,6 +64,7 @@ private val attachmentTopPadding = 10.dp
 private val inputFieldBottomGap = 3.dp
 
 // 聊天输入栏气泡：附件行 + 多行输入框 + 底部按钮行，含毛玻璃背景与居中装饰胶囊挖格线绘制。
+// 左模型 chip / 右配置盒各自带锚定菜单；胶囊单击 = 附件短 sheet。
 @Composable
 fun ComposerBar(
     draft: String,
@@ -78,11 +80,10 @@ fun ComposerBar(
 ) {
     // 附件弹窗可见态：单击胶囊置 true，弹窗关闭/操作完成置 false
     var showAttachSheet by remember { mutableStateOf(false) }
-    // 生效配置（会话 config 优先，新聊天态回退助手当前值）——配置区值源唯一流
-    // 注入页 VM：本层创建，弹窗只显示（无独立 sheet）
+    // 生效配置（会话 config 优先，新聊天态回退助手当前值）——配置盒值源唯一流
     val promptModeViewModel: PromptModeViewModel = koinViewModel()
     val effectiveConfig by promptModeViewModel.effectiveConfig.collectAsStateWithLifecycle()
-    // 执行模式页 VM：同注入页口径本层创建
+    // 执行模式快捷切换：配置盒二级盒直写（分流同注入页口径）
     val runModeViewModel: RunModeViewModel = koinViewModel()
     // 输入框内部状态：以 ViewModel 的 draft 为源初始化，再用两条 effect 与其双向同步
     val textFieldState = rememberTextFieldState(initialText = draft)
@@ -110,10 +111,17 @@ fun ComposerBar(
         // 输入框：距气泡上/左/右 2dp，随内容自动撑开、5 行封顶后内部滚动
         ComposerTextInput(textFieldState = textFieldState)
         Spacer(Modifier.height(inputFieldBottomGap))
-        // 底部按钮行：模型图标（左）+ 胶囊热区（中）+ 发送/停止（右）
+        // 底部按钮行：模型 chip（左）+ 胶囊热区（中）+ 配置盒与发送/停止（右）
         ComposerBottomRow(
-            modelName = bindings.modelName,
-            onModelClick = { if (!readOnly) bindings.onModelClick() },
+            modelChip = {
+                ModelChipMenu(
+                    modelName = bindings.modelName,
+                    models = bindings.chatModels,
+                    currentModelId = bindings.currentModelId,
+                    onSelect = { if (!readOnly) bindings.onModelSelect(it) },
+                    onManageModels = { if (!readOnly) bindings.onManageModelsClick() },
+                )
+            },
             onAttachTap = { if (!readOnly) showAttachSheet = true },
             onPillDoubleClick = { if (enablePillGestures) bindings.onPillDoubleClick() },
             onPillLongClick = { if (enablePillGestures) bindings.onPillLongClick() },
@@ -125,6 +133,19 @@ fun ComposerBar(
             // 语音波形只在胶囊手势可用（非只读）时才有意义
             voiceState = if (enablePillGestures) bindings.voiceState else null,
             pillAmplitude = if (enablePillGestures) bindings.pillAmplitude else null,
+            configBox = {
+                ConfigBoxMenu(
+                    thinking = bindings.thinking,
+                    config = effectiveConfig,
+                    onThinkingLevelSelect = { if (!readOnly) bindings.onThinkingLevelSelect(it) },
+                    onRunModeSelect = runModeViewModel::select,
+                    onToolsClick = { if (!readOnly) bindings.onOpenSessionConfig(SessionConfigTarget.Tools) },
+                    onMemoryClick = { if (!readOnly) bindings.onOpenSessionMemory(bindings.sessionId) },
+                    onBindingClick = { if (!readOnly) bindings.onOpenSessionConfig(SessionConfigTarget.Inject) },
+                    onRunModeDetailClick = { if (!readOnly) bindings.onOpenSessionConfig(SessionConfigTarget.RunMode) },
+                    onCompressClick = { if (!readOnly) bindings.onOpenSessionConfig(SessionConfigTarget.Compress) },
+                )
+            },
             onSendClick = { if (!readOnly) bindings.onSendClick() },
             // 有内容即可发送（用户拍板）：生成中同一个键 = 入队，无内容时才是停止
             canSend = attachments.isNotEmpty() || draft.isNotBlank(),
@@ -139,24 +160,6 @@ fun ComposerBar(
         show = showAttachSheet,
         onPicked = bindings.onAddAttachments,
         onDismiss = { showAttachSheet = false },
-        thinking = bindings.thinking,
-        onThinkingLevelSelect = bindings.onThinkingLevelSelect,
-        onCompressParamsChange = bindings.onCompressParamsChange,
-        // 压缩模型：配置弹窗「模型」分区接入会话级入口
-        compressModels = bindings.compressModels,
-        onCompressModelChange = bindings.onCompressModelChange,
-        onCompressNow = bindings.onCompressNow,
-        // 绑定 tile：页内左滑进「注入」详情页（直接显示当前绑定）
-        promptModeViewModel = promptModeViewModel,
-        // 执行模式 tile：页内左滑进「执行模式」详情页
-        runModeViewModel = runModeViewModel,
-        // 工具 tile：页内左滑进工具详情页（本地工具 / MCP 两页签），内容由 app 层注入
-        toolsPage = bindings.sessionToolsContent,
-        // 记忆页：页内左滑进会话记忆详情页（内容由 app 薄壳注入）
-        memoryPage = bindings.sessionMemoryPage,
-        // 记忆编辑页：点文件继续向左、留在弹窗内（禁止路由；内容由 app 薄壳注入）
-        memoryEditPage = bindings.sessionMemoryEditPage,
-        effectiveConfig = effectiveConfig,
     )
 }
 
@@ -208,7 +211,7 @@ private fun ComposerBubbleColumn(
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .surface(surfaceStyle, bubbleShape, hazeState)
             .drawWithContent {
-                // 先画气泡底面（填充/颗粒/描边）+ 内部内容（输入框、模型图标/胶囊节点/发送），
+                // 先画气泡底面（填充/颗粒/描边）+ 内部内容（输入框、模型chip/胶囊节点/发送），
                 // 再挖居中装饰胶囊的 1dp 格线环，最后在缝的正中叠上下文环
                 drawContent()
                 drawDecorPillHole()

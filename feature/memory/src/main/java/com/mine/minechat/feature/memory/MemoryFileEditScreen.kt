@@ -18,14 +18,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.SettingsPage
-import com.mine.minechat.core.designsystem.component.SheetDetailPage
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.MemoryFile
 import org.koin.androidx.compose.koinViewModel
 
-// 记忆文件编辑页（整页路由宿主：全局/助手两级）：四字段 + 保存直写（改名 = 重命名文件）。
-// 保存 = 标题栏右上角动作；会话级编辑走弹窗内页 MemoryFileEditSheetPage。
+// 记忆文件编辑页（整页路由宿主：全局/助手/会话三级）：四字段 + 保存直写（改名 = 重命名文件）。
+// 保存 = 标题栏右上角动作。
 @Composable
 fun MemoryFileEditScreen(
     name: String,
@@ -45,35 +44,6 @@ fun MemoryFileEditScreen(
         title = state.name.ifBlank { stringResource(R.string.memory_title) },
         onBack = onBack,
         topBarActions = { MemoryFileEditSaveAction(onSave = viewModel::save) },
-    ) {
-        MemoryFileEditFields(
-            state = state,
-            onNameChange = viewModel::onNameChange,
-            onDescriptionChange = viewModel::onDescriptionChange,
-            onAliasesChange = viewModel::onAliasesChange,
-            onBodyChange = viewModel::onBodyChange,
-        )
-    }
-}
-
-// 记忆文件编辑页·弹窗内页：与整页版共用字段区，壳 = SheetDetailPage，保存也在标题栏右上角。
-@Composable
-fun MemoryFileEditSheetPage(
-    name: String,
-    category: MemoryCategory,
-    sessionId: String,
-    viewModel: MemoryFileEditViewModel = koinViewModel(),
-    onBack: () -> Unit = {},
-) {
-    LaunchedEffect(name, category, sessionId) {
-        viewModel.load(name, category.name.lowercase(), "session", assistantId = "", sessionId = sessionId)
-    }
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
-
-    SheetDetailPage(
-        title = state.name.ifBlank { stringResource(R.string.memory_title) },
-        onBack = onBack,
-        actions = { MemoryFileEditSaveAction(onSave = viewModel::save) },
     ) {
         MemoryFileEditFields(
             state = state,

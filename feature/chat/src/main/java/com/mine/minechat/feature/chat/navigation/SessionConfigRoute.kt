@@ -1,0 +1,12 @@
+package com.mine.minechat.feature.chat.navigation
+
+import androidx.navigation3.runtime.NavKey
+import kotlinx.serialization.Serializable
+
+// 配置盒整页路由的目标域
+@Serializable
+enum class SessionConfigTarget { Tools, Inject, RunMode, Compress }
+
+// 会话配置整页路由（配置盒菜单「工具/绑定/执行模式/压缩」四路入口）
+@Serializable
+data class SessionConfigRoute(val target: SessionConfigTarget) : NavKey

@@ -32,15 +32,19 @@ import com.mine.minechat.core.designsystem.component.HomeZoomAnchor
 import com.mine.minechat.core.designsystem.component.LocalHomeZoomAnchor
 import com.mine.minechat.core.designsystem.component.LocalSharedTransitionScope
 import com.mine.minechat.core.model.log.MineLog
-import com.mine.minechat.feature.assistant.navigation.AssistantTavernBindingRoute
 import com.mine.minechat.feature.chat.ChatScreen
+import com.mine.minechat.feature.chat.SessionConfigScreen
 import com.mine.minechat.feature.chat.SubagentChatScreen
 import com.mine.minechat.feature.chat.ChatSessionNavigator
 import com.mine.minechat.feature.chat.navigation.ChatRoute
+import com.mine.minechat.feature.chat.navigation.SessionConfigRoute
 import com.mine.minechat.feature.chat.navigation.SubagentChatRoute
 import com.mine.minechat.feature.home.HomeScreen
 import com.mine.minechat.feature.home.navigation.HomeRoute
-import com.mine.minechat.feature.tools.navigation.AssistantLocalToolsRoute
+import com.mine.minechat.feature.memory.SessionMemoryScreen
+import com.mine.minechat.feature.memory.navigation.MemoryFileEditRoute
+import com.mine.minechat.feature.memory.navigation.SessionMemoryRoute
+import com.mine.minechat.feature.provider.navigation.ProviderRoute
 import com.mine.minechat.feature.userprofile.UserProfileScreen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.last
@@ -152,12 +156,10 @@ private fun AppNavDisplay(
                                 backStack.add(HomeRoute)
                             }
                         },
-                        // 配置栏跳转 → 助手家族路由；工具/MCP 胶囊跳会话版工具页（chat 不认识别家路由）
-                        onTavernBindingClick = { id -> backStack.add(AssistantTavernBindingRoute(id)) },
-                        sessionToolsContent = rememberSessionToolsSlot(),
-                        sessionMemoryPage = rememberSessionMemorySlot(),
-                        // 记忆编辑不走路由：弹窗内左滑进编辑页（app 薄壳注入）
-                        sessionMemoryEditPage = rememberSessionMemoryEditSlot(),
+                        // 配置盒整页路由（chat 家族）+ 会话记忆（memory）+ 模型管理（provider）
+                        onOpenSessionConfig = { target -> backStack.add(SessionConfigRoute(target)) },
+                        onOpenSessionMemory = { sid -> backStack.add(SessionMemoryRoute(sid)) },
+                        onManageModelsClick = { backStack.add(ProviderRoute) },
                         onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
                     )
                 }
@@ -173,11 +175,35 @@ private fun AppNavDisplay(
                             backStack.add(HomeRoute)
                         }
                     },
-                    onTavernBindingClick = { id -> backStack.add(AssistantTavernBindingRoute(id)) },
-                    sessionToolsContent = rememberSessionToolsSlot(),
-                    sessionMemoryPage = rememberSessionMemorySlot(),
-                    sessionMemoryEditPage = rememberSessionMemoryEditSlot(),
+                    onOpenSessionConfig = { target -> backStack.add(SessionConfigRoute(target)) },
+                    onOpenSessionMemory = { sid -> backStack.add(SessionMemoryRoute(sid)) },
+                    onManageModelsClick = { backStack.add(ProviderRoute) },
                     onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
+                )
+            }
+            // 会话配置整页：工具内容经 slot 注入（工具正文住 feature:tools）
+            entry<SessionConfigRoute> { key ->
+                SessionConfigScreen(
+                    target = key.target,
+                    toolsContent = rememberSessionToolsSlot(),
+                    onBack = { backStack.removeLastOrNull() },
+                )
+            }
+            // 会话记忆整页：与全局/助手共用同一身体，点文件进会话级编辑页
+            entry<SessionMemoryRoute> { key ->
+                SessionMemoryScreen(
+                    sessionId = key.sessionId,
+                    onBack = { backStack.removeLastOrNull() },
+                    onFileClick = { name, category ->
+                        backStack.add(
+                            MemoryFileEditRoute(
+                                name = name,
+                                category = category.name.lowercase(),
+                                scope = "session",
+                                sessionId = key.sessionId,
+                            ),
+                        )
+                    },
                 )
             }
             entry<UserProfileRoute> {

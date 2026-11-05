@@ -1,16 +1,17 @@
 package com.mine.minechat.feature.chat.composer
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
 import com.mine.minechat.core.designsystem.component.BindingBubble
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -22,10 +23,10 @@ import com.mine.minechat.core.model.TavernPreset
 import com.mine.minechat.core.model.WorldBook
 import com.mine.minechat.feature.chat.R
 
-// 注入详情页（配置弹窗「绑定」块单击进入）：注入方式/预设/世界书/正则四条绑定各占一个 BindingBubble 分区气泡。
+// 注入页内容体（配置盒「绑定」整页路由的正文）：注入方式/预设/世界书/正则四条绑定各占一个 BindingBubble 分区气泡。
 // 数据 = 本会话快照，写经 PromptModeViewModel 分流；页内零说明文案。
 @Composable
-internal fun InjectDetailPage(
+internal fun InjectDetailBody(
     config: SessionConfig?,
     presets: List<TavernPreset>,
     worldBooks: List<WorldBook>,
@@ -36,7 +37,6 @@ internal fun InjectDetailPage(
     onClearWorldBook: () -> Unit,
     onSelectRegex: (String) -> Unit,
     onClearRegex: () -> Unit,
-    onBack: () -> Unit,
 ) {
     var picker by remember { mutableStateOf<InjectPickerKind?>(null) }
 
@@ -59,7 +59,7 @@ internal fun InjectDetailPage(
             ?: stringResource(R.string.chat_inject_dangling)
     }
 
-    ConfigDetailPage(title = stringResource(R.string.chat_config_binding), onBack = onBack) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         BindingBubble(
             title = stringResource(R.string.chat_inject_mode),
             noneText = unbound,
@@ -109,16 +109,17 @@ internal fun InjectDetailPage(
     }
 }
 
-
 @Preview(showBackground = true, widthDp = 400)
 @Composable
-private fun InjectDetailPagePreview() {
+private fun InjectDetailBodyPreview() {
     MineChatTheme {
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(Dimens.spacingL),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
         ) {
-            InjectDetailPage(
+            InjectDetailBody(
                 config = SessionConfig(
                     promptMode = PromptMode.PRESET,
                     presetId = "p1",
@@ -133,7 +134,6 @@ private fun InjectDetailPagePreview() {
                 onClearWorldBook = {},
                 onSelectRegex = {},
                 onClearRegex = {},
-                onBack = {},
             )
         }
     }

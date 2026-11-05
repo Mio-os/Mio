@@ -17,8 +17,6 @@ import com.mine.minechat.core.domain.repository.RegexRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.tool.TodoListStore
 import com.mine.minechat.core.model.ChatSession
-import com.mine.minechat.core.model.MemoryCategory
-import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.StartupSnapshot
 import com.mine.minechat.feature.chat.composer.TodoCard
 import com.mine.minechat.feature.chat.composer.TodoViewModel
@@ -31,11 +29,10 @@ fun SubagentChatScreen(
     subagentId: String,
     onBack: () -> Unit,
     onHomeClick: () -> Unit = {},
-    onTavernBindingClick: (String) -> Unit = {},
-    // 工具页内容（配置弹窗内左滑进；app 薄壳注入）
-    sessionToolsContent: @Composable (Int, SessionConfig?) -> Unit = { _, _ -> },
-    sessionMemoryPage: @Composable (onBack: () -> Unit, onOpenFile: (String, String, MemoryCategory) -> Unit) -> Unit = { _, _ -> },
-    sessionMemoryEditPage: @Composable (String, MemoryCategory, String, () -> Unit) -> Unit = { _, _, _, _ -> },
+    // 配置盒整页路由 / 会话记忆整页路由 / 模型管理尾行（app 壳接线）
+    onOpenSessionConfig: (com.mine.minechat.feature.chat.navigation.SessionConfigTarget) -> Unit = {},
+    onOpenSessionMemory: (String) -> Unit = {},
+    onManageModelsClick: () -> Unit = {},
     onOpenSubagent: (String) -> Unit = {},
 ) {
     val sessions: SessionRepository = koinInject()
@@ -88,10 +85,9 @@ fun SubagentChatScreen(
         selection = activeSelection,
         chatDisplayScripts = displayScripts,
         onHomeClick = onHomeClick,
-        onTavernBindingClick = onTavernBindingClick,
-        sessionToolsContent = sessionToolsContent,
-        sessionMemoryPage = sessionMemoryPage,
-        sessionMemoryEditPage = sessionMemoryEditPage,
+        onOpenSessionConfig = onOpenSessionConfig,
+        onOpenSessionMemory = onOpenSessionMemory,
+        onManageModelsClick = onManageModelsClick,
         onOpenSubagent = onOpenSubagent,
         // 抽屉/新建不切本页 scoped selection，回全局入口并退出子代理页
         onSessionSelect = { id ->

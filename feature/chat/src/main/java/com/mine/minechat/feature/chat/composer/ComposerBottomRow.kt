@@ -1,13 +1,16 @@
 package com.mine.minechat.feature.chat.composer
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -19,23 +22,18 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.mine.minechat.core.designsystem.component.BrandIconType
-import com.mine.minechat.core.designsystem.component.EntityIcon
-import com.mine.minechat.core.designsystem.component.EntityIconStyle
-import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.chat.R
-import com.mine.minechat.feature.chat.voice.VoiceInputState
 import kotlinx.coroutines.flow.StateFlow
 
-// 左下模型图标尺寸（在 32dp 透明热区内居中，四周各留 4dp —— 图标中心与右侧发送按钮同轴）
-private val modelBrandIconSize = 24.dp
+// 底部行右组内距：配置盒与发送键之间的缝
+private val endGroupGap = 8.dp
 
-// 输入栏底部按钮行：模型图标（左）+ 装饰胶囊热区（中，缩放转场锚点上报端）+ 发送/停止（右）。
+// 输入栏底部按钮行：模型 chip（左）+ 装饰胶囊热区（中，缩放转场锚点上报端）+ 配置盒与发送/停止（右）。
+// 模型 chip 与配置盒由调用方以槽位注入（各自自带锚定菜单），本行只管排布。
 @Composable
 internal fun ComposerBottomRow(
-    modelName: String,
-    onModelClick: () -> Unit,
+    modelChip: @Composable () -> Unit,
     onAttachTap: () -> Unit,
     onPillDoubleClick: () -> Unit,
     onPillLongClick: () -> Unit,
@@ -43,10 +41,11 @@ internal fun ComposerBottomRow(
     messageAnimation: Boolean,
     generating: Boolean,
     awaitingFirstToken: Boolean,
+    configBox: @Composable () -> Unit,
     onSendClick: () -> Unit,
     onCancelGenerate: () -> Unit,
     // 语音输入状态/响度（null = 不启用语音；录音期胶囊显示波形）。
-    voiceState: StateFlow<VoiceInputState>? = null,
+    voiceState: StateFlow<com.mine.minechat.feature.chat.voice.VoiceInputState>? = null,
     pillAmplitude: StateFlow<Float>? = null,
     // 输入框有内容（草稿或附件）：有内容即可发送，生成中同样的键用于入队。
     canSend: Boolean = false,
@@ -58,60 +57,28 @@ internal fun ComposerBottomRow(
             .padding(horizontal = ComposerDimens.barMargin)
             .height(ComposerDimens.buttonSize),
     ) {
-        ComposerModelIconButton(
-            modelName = modelName, onModelClick = onModelClick,
-            modifier = Modifier.align(Alignment.CenterStart),
-        )
+        Box(modifier = Modifier.align(Alignment.CenterStart)) { modelChip() }
         ComposerDecorPill(
-            onAttachTap = onAttachTap, onPillDoubleClick = onPillDoubleClick, onPillLongClick = onPillLongClick,
+            onAttachTap = onAttachTap,
+            onPillDoubleClick = onPillDoubleClick, onPillLongClick = onPillLongClick,
             onPillLongPressEnd = onPillLongPressEnd,
             messageAnimation = messageAnimation, generating = generating, awaitingFirstToken = awaitingFirstToken,
             voiceState = voiceState, pillAmplitude = pillAmplitude,
             modifier = Modifier.align(Alignment.Center),
         )
-        // 右侧只有**一个**圆钮（用户拍板 2026-11-04：不再有独立插话键，直接复用发送键）
-        ComposerSendStopButton(
-            generating = generating,
-            canSend = canSend,
-            onSendClick = onSendClick,
-            onCancelGenerate = onCancelGenerate,
+        // 右侧组：配置盒 + 发送（发送恒最右）
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(endGroupGap),
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.align(Alignment.CenterEnd),
-        )
-    }
-}
-
-// 模型图标按钮：左下点击切换模型，无模型时回退通用模型图标；盘面透明只留 32dp 热区，与右侧发送按钮对称。
-@Composable
-private fun ComposerModelIconButton(
-    modelName: String,
-    onModelClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        onClick = onModelClick,
-        modifier = modifier.size(ComposerDimens.buttonSize),
-        shape = CircleShape,
-        color = Color.Transparent,
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            if (modelName.isBlank()) {
-                Icon(
-                    imageVector = AppIcons.Settings_Model,
-                    contentDescription = stringResource(R.string.chat_select_model),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(modelBrandIconSize),
-                )
-            } else {
-                EntityIcon(
-                    name = modelName,
-                    type = BrandIconType.Model,
-                    contentDescription = stringResource(R.string.chat_select_model),
-                    style = EntityIconStyle(
-                        size = modelBrandIconSize,
-                        contentSize = modelBrandIconSize,
-                    ),
-                )
-            }
+        ) {
+            configBox()
+            ComposerSendStopButton(
+                generating = generating,
+                canSend = canSend,
+                onSendClick = onSendClick,
+                onCancelGenerate = onCancelGenerate,
+            )
         }
     }
 }
@@ -124,14 +91,13 @@ private fun ComposerSendStopButton(
     canSend: Boolean,
     onSendClick: () -> Unit,
     onCancelGenerate: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     // 生成中：有内容 = 发送（入队）图标，无内容 = 停止图标
     val showStop = generating && !canSend
     val sendStopLabel = stringResource(if (showStop) R.string.chat_stop else R.string.chat_send)
     Surface(
         onClick = if (showStop) onCancelGenerate else onSendClick,
-        modifier = modifier
+        modifier = Modifier
             .size(ComposerDimens.buttonSize)
             .semantics { contentDescription = sendStopLabel },
         shape = CircleShape,
@@ -148,8 +114,7 @@ private fun ComposerSendStopButton(
 private fun ComposerBottomRowPreview() {
     MineChatTheme {
         ComposerBottomRow(
-            modelName = "",
-            onModelClick = {},
+            modelChip = {},
             onAttachTap = {},
             onPillDoubleClick = {},
             onPillLongClick = {},
@@ -157,6 +122,7 @@ private fun ComposerBottomRowPreview() {
             messageAnimation = false,
             generating = false,
             awaitingFirstToken = false,
+            configBox = {},
             canSend = true,
             onSendClick = {},
             onCancelGenerate = {},

@@ -7,7 +7,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -16,12 +15,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.mine.minechat.core.model.ChatMessagePart
-import com.mine.minechat.core.model.DEFAULT_COMPRESS_KEEP_PERCENT
-import com.mine.minechat.core.model.DEFAULT_COMPRESS_RATIO
-import com.mine.minechat.core.model.MemoryCategory
-import com.mine.minechat.core.model.ModelInfo
-import com.mine.minechat.core.model.SessionConfig
-import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.feature.chat.attachments.cameraPart
 import com.mine.minechat.feature.chat.attachments.discardPendingFile
 import com.mine.minechat.feature.chat.attachments.importContentUris
@@ -29,143 +22,21 @@ import com.mine.minechat.feature.chat.attachments.newCameraFile
 import kotlinx.coroutines.launch
 import java.io.File
 
-// 输入胶囊弹窗（配置弹窗）：主格栅页（附件按钮 + 配置区）+ 各详情页（参数/压缩/注入/工具/记忆/执行模式）。
-// 跳转型点击先收弹窗再导航；详情页一律弹窗内左滑进入。
+// 附件短 sheet：单层只有 相机/图库/文件 三按钮，选完即收；配置区已迁配置盒（锚定菜单 + 整页路由）。
 @Composable
 internal fun AttachSheet(
     show: Boolean,
     onPicked: (List<ChatMessagePart>) -> Unit,
     onDismiss: () -> Unit,
-    // 当前模型级思考配置（模型页拥有；聊天面板只读展示 + 快捷切档）。
-    thinking: ThinkingConfig,
-    // 思考档位点选：写回当前模型（不是会话快照）。
-    onThinkingLevelSelect: (Int) -> Unit = {},
-    onCompressParamsChange: (ratio: Int, keepPercent: Int) -> Unit = { _, _ -> },
-    // 压缩模型候选。
-    compressModels: List<ModelInfo> = emptyList(),
-    // 压缩模型直切（空串 = 解绑，回落聊天模型）。
-    onCompressModelChange: (String) -> Unit = {},
-    onCompressNow: () -> Unit = {},
-    // 注入页 VM。
-    promptModeViewModel: PromptModeViewModel? = null,
-    // 执行模式页 VM：读·写 runMode/flowId，分流同注入页。
-    runModeViewModel: RunModeViewModel? = null,
-    // 「工具」详情页内容（0 = 本地工具 / 1 = MCP），由 app 薄壳注入。
-    toolsPage: @Composable (Int, SessionConfig?) -> Unit = { _, _ -> },
-    // 会话记忆页内容（app 薄壳注入）。
-    memoryPage: @Composable (onBack: () -> Unit, onOpenFile: (String, String, MemoryCategory) -> Unit) -> Unit = { _, _ -> },
-    // 记忆文件编辑页内容，参数 = (文件名, 类别, 会话 id, 返回)。
-    memoryEditPage: @Composable (String, MemoryCategory, String, () -> Unit) -> Unit = { _, _, _, _ -> },
-    // 生效配置快照（会话 config 优先，新聊天态回退助手当前值；配置区值源）。
-    effectiveConfig: SessionConfig? = null,
 ) {
     val pickers = rememberAttachPickers(onPicked = onPicked, onDismiss = onDismiss)
 
     if (show) {
-        // 页状态随弹窗生命期：关掉再开一律回主格栅（详情页不是常驻态）
-        var page by remember { mutableStateOf(ConfigSheetPage.Main) }
-        // 记忆编辑目标（MemoryEdit 页内容源）：点文件置位、返回记忆页清位
-        var memoryEditTarget by remember { mutableStateOf<MemoryEditTarget?>(null) }
-
         ModalBottomSheet(onDismissRequest = onDismiss) {
-            ConfigSheetPager(
-                page = page,
-                onPageChange = { page = it },
-                main = {
-                    AttachSheetMain(
-                        onCamera = pickers.onCamera,
-                        onGallery = pickers.onGallery,
-                        onFile = pickers.onFile,
-                        thinking = thinking,
-                        onThinkingLevelSelect = onThinkingLevelSelect,
-                        effectiveConfig = effectiveConfig,
-                        // 压缩 = 页内左滑进「上下文压缩」详情页（模型/压缩比/保留比例/手动压缩同页）
-                        onCompressClick = { page = ConfigSheetPage.Compress },
-                        // 绑定 = 页内左滑进「注入」详情页（直接看当前绑定；原 PromptModeSheet 已退役）
-                        onBindingClick = { page = ConfigSheetPage.Inject },
-                        // 工具 = 页内左滑进详情页（默认本地工具页签），不再收弹窗跳整页路由
-                        onToolsClick = { page = ConfigSheetPage.Tools },
-                        // 记忆 = 页内左滑进「记忆」详情页（原整页路由 SessionMemoryRoute 退役）
-                        onMemoryClick = { page = ConfigSheetPage.Memory },
-                        // 执行模式 = 页内左滑进详情页（#65 M0）
-                        onRunModeClick = { page = ConfigSheetPage.Flow },
-                    )
-                },
-                compress = {
-                    CompressDetailPage(
-                        compressModelId = effectiveConfig?.compressModelId.orEmpty(),
-                        compressModels = compressModels,
-                        ratio = effectiveConfig?.compressRatio ?: DEFAULT_COMPRESS_RATIO,
-                        keepPercent = effectiveConfig?.compressKeepPercent ?: DEFAULT_COMPRESS_KEEP_PERCENT,
-                        // modelReady：快照键直判（compressModelId 非空）≡ TaskModelResolver.compressModelId 口径（globalDefault 恒空）
-                        modelReady = effectiveConfig?.compressModelId?.isNotBlank() == true,
-                        onCompressModelChange = onCompressModelChange,
-                        onParamsChange = onCompressParamsChange,
-                        // 与跳转型点击同款先收弹窗：压缩结果只有底部 Snackbar 一条回音，弹窗不关就挡着看不见
-                        onCompressNow = { onDismiss(); onCompressNow() },
-                        onBack = { page = ConfigSheetPage.Main },
-                    )
-                },
-                tools = {
-                    ToolsDetailPage(
-                        onBack = { page = ConfigSheetPage.Main },
-                        // 弹窗手里已有生效快照 ⇒ 一并给内容页兜底（弹窗是独立窗口，VM 流首帧可能未到）
-                        content = { tab -> toolsPage(tab, effectiveConfig) },
-                    )
-                },
-                inject = {
-                    promptModeViewModel?.let { vm ->
-                        val cfg by vm.effectiveConfig.collectAsStateWithLifecycle()
-                        val presetList by vm.presets.collectAsStateWithLifecycle()
-                        val books by vm.worldBooks.collectAsStateWithLifecycle()
-                        val regexes by vm.regexScripts.collectAsStateWithLifecycle()
-                        InjectDetailPage(
-                            config = cfg,
-                            presets = presetList,
-                            worldBooks = books,
-                            regexScripts = regexes,
-                            onSelectMode = vm::select,
-                            onSelectPreset = vm::selectPreset,
-                            onSelectWorldBook = vm::selectWorldBook,
-                            onClearWorldBook = vm::clearWorldBook,
-                            onSelectRegex = vm::selectRegex,
-                            onClearRegex = vm::clearRegex,
-                            onBack = { page = ConfigSheetPage.Main },
-                        )
-                    }
-                },
-                flow = {
-                    runModeViewModel?.let { vm ->
-                        val cfg by vm.effectiveConfig.collectAsStateWithLifecycle()
-                        val flowList by vm.flows.collectAsStateWithLifecycle()
-                        RunModeDetailPage(
-                            config = cfg,
-                            flows = flowList,
-                            onSelectMode = vm::select,
-                            onSelectFlow = vm::selectFlow,
-                            onClearFlow = vm::clearFlow,
-                            onBack = { page = ConfigSheetPage.Main },
-                        )
-                    }
-                },
-                memory = {
-                    memoryPage(
-                        { page = ConfigSheetPage.Main },
-                        // 点文件 = 弹窗内继续向左滑进编辑页
-                        { sid, name, category ->
-                            memoryEditTarget = MemoryEditTarget(name, category, sid)
-                            page = ConfigSheetPage.MemoryEdit
-                        },
-                    )
-                },
-                memoryEdit = {
-                    memoryEditTarget?.let { target ->
-                        memoryEditPage(target.name, target.category, target.sessionId) {
-                            memoryEditTarget = null
-                            page = ConfigSheetPage.Memory
-                        }
-                    }
-                },
+            AttachSheetMain(
+                onCamera = pickers.onCamera,
+                onGallery = pickers.onGallery,
+                onFile = pickers.onFile,
             )
         }
     }
@@ -176,13 +47,6 @@ internal class AttachPickers(
     val onCamera: () -> Unit,
     val onGallery: () -> Unit,
     val onFile: () -> Unit,
-)
-
-// 记忆编辑目标（MemoryEdit 页的内容源）：点文件置位、返回记忆页清位。
-private data class MemoryEditTarget(
-    val name: String,
-    val category: MemoryCategory,
-    val sessionId: String,
 )
 
 // 附件选取三件套：相机 / 图库（仅图片多选）/ 文件（任意多选，图片自动归图片附件）。

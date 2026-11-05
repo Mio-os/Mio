@@ -15,9 +15,8 @@ import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.EffectSettings
 import com.mine.minechat.core.model.ModelInfo
-import com.mine.minechat.core.model.MemoryCategory
-import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.chat.composer.ComposerBindings
+import com.mine.minechat.feature.chat.navigation.SessionConfigTarget
 import com.mine.minechat.feature.chat.voice.VoiceInputWiring
 import com.mine.minechat.feature.chat.composer.ContextRingData
 import com.mine.minechat.feature.chat.message.MessageDisplayConfig
@@ -133,18 +132,20 @@ internal fun buildComposerBindings(
     contextRing: ContextRingData?,
     hazeState: HazeState,
     effectSettings: EffectSettings,
-    currentAssistantId: String,
-    onModelClick: () -> Unit,
+    // 当前显示会话 id（空 = 新聊天未落库态）；记忆整页路由参数源。
+    sessionId: String,
+    // 双击胶囊 → 主页（app 壳接线）。
     onHomeClick: () -> Unit,
-    onTavernBindingClick: (String) -> Unit,
-    // 工具页内容（配置弹窗内左滑进；app 薄壳注入）。
-    sessionToolsContent: @Composable (Int, SessionConfig?) -> Unit,
-    // 会话记忆页内容（app 薄壳注入）。
-    sessionMemoryPage: @Composable (onBack: () -> Unit, onOpenFile: (String, String, MemoryCategory) -> Unit) -> Unit,
-    // 记忆文件编辑页内容（app 薄壳注入）。
-    sessionMemoryEditPage: @Composable (String, MemoryCategory, String, () -> Unit) -> Unit,
-    // 压缩模型候选。
-    compressModels: List<ModelInfo>,
+    // 模型 chip 候选（CHAT 类型）与当前选中。
+    chatModels: List<ModelInfo>,
+    currentModelId: String,
+    // 模型选中写回（主聊天 = 会话级分流；子代理页覆写）。
+    onModelSelect: (String) -> Unit,
+    // 模型菜单「管理全部模型」尾行。
+    onManageModelsClick: () -> Unit,
+    // 配置盒整页路由 / 会话记忆整页路由。
+    onOpenSessionConfig: (SessionConfigTarget) -> Unit,
+    onOpenSessionMemory: (String) -> Unit,
     // 语音输入接线（长按胶囊录音 → 松手识别 → 回填草稿）。
     voice: VoiceInputWiring,
 ): ComposerBindings = ComposerBindings(
@@ -169,16 +170,14 @@ internal fun buildComposerBindings(
     onAddAttachments = viewModel::onAddAttachments,
     onLargePaste = viewModel::onAddPastedText,
     onRemoveAttachment = viewModel::onRemoveAttachment,
-    onModelClick = onModelClick,
+    sessionId = sessionId,
+    chatModels = chatModels,
+    currentModelId = currentModelId,
+    onModelSelect = onModelSelect,
+    onManageModelsClick = onManageModelsClick,
     onThinkingLevelSelect = viewModel::onThinkingLevelSelect,
-    onCompressParamsChange = viewModel::onCompressParamsChange,
-    onCompressModelChange = viewModel::onCompressModelChange,
-    compressModels = compressModels,
-    onCompressNow = viewModel::onCompressNow,
-    onBindingClick = { onTavernBindingClick(currentAssistantId) },
-    sessionToolsContent = sessionToolsContent,
-    sessionMemoryPage = sessionMemoryPage,
-    sessionMemoryEditPage = sessionMemoryEditPage,
+    onOpenSessionConfig = onOpenSessionConfig,
+    onOpenSessionMemory = onOpenSessionMemory,
 )
 
 // 提示条事件接线（宿主 = app 根层 AppSnackbarRoot 的唯一一处，本页只负责发条）：抢占式 AppSnackbar

@@ -1,3 +1,14 @@
+## 2026-11-05 · 配置盒改版：底部栏重排（模型 chip + 配置盒）+ 弹窗内换页链整体退役 + 记忆三域归一
+
+- **触发**：用户裁定底部栏/配置弹窗形态（「点工具它向左换页还在 dialog 里，怪」「一直底部弹窗很麻烦」「像右上角那样盒子点开出盒子」）；调研 M3/NN/g/厂商做法后拍板按推荐方案做一版。回滚点 `rollback-20261105-configbox-start`。
+- **底部栏重排**（`ComposerBottomRow`）：左 = 模型 chip（`ModelChipMenu`：品牌图标 + 模型名 + 下箭头，点开 = 锚定 `ModelSelectMenu`〔designsystem 新件：搜索 + 分组行卡 + footer 槽，分区件复用 ModelSelectSheetParts〕+「管理全部模型」尾行 → ProviderRoute）；右 = 配置盒（`ConfigBoxMenu`：六行主菜单 + 思考二级盒〔ThinkingLevelSlider 原位续调〕+ 执行模式二级盒〔自由/流程对勾即写 + 流程图行进整页〕）；中胶囊手势不变；发送恒最右。
+- **弹窗内换页链退役**：删 `ConfigSheetPager`（sheet 内左右换页器——NN/g 点名的「sheet 跑页面流」反模式）、`ConfigSection`/`ConfigTiles`/`ConfigTile`/`ConfigThinkingDialog`/`ConfigDetailParts`；`AttachSheet` 瘦身为附件短 sheet（Gemini 同款单层三按钮）；`ChatScreen`/`SubagentChatScreen` 撤 sessionToolsContent/记忆双 slot 与 onTavernBindingClick（chat 侧死参）。
+- **整页化**：新 `SessionConfigRoute(target)` + `SessionConfigScreen`（SettingsPage 骨架，四目标：Tools〔slot 注入〕/Inject/RunMode/Compress〔写直连 ChatGenerationHost，页在场时压缩回音本页收集——聊天页被压住时其收集器不在线〕）；四详情页改内容体（ToolsDetailBody/InjectDetailBody/RunModeDetailBody/CompressDetailBody，压缩模型选择换 ModelSelectMenu 锚定）。
+- **记忆三域归一**：新 `SessionMemoryScreen`（与全局/助手**共用 AssistantMemoryContent**，拖拽排序在会话域回归）+ `SessionMemoryRoute(sessionId)`（钉死会话 id，路由页离开 ChatSelection 作用域）；删 `SessionMemorySheetPage`（私有身体/砍拖拽的权宜）与 `MemoryFileEditSheetPage`（编辑统一走整页 MemoryFileEditRoute(scope=session)）；删 app `SessionMemorySlot`。
+- **designsystem**：删 `SheetDetailPage`（零消费方；`SheetDetailSection` 仍存——netcapture/压缩页分区）；`ModelSelectSheet` 保留（知识库/助手/全局配置仍用，聊天面迁菜单）。
+- **文档**：ui-rules §1.5 封存（弹窗详情页高度纪律随壳退役）；`docs/配置面板实现.md` 整篇重写（配置盒/整页新架构）；FILETREE 全区同步。
+- **验证**：`:app:compileDebugKotlin` + `lineGate`（ConfigBoxMenu 拆 ConfigBoxRows 守硬门）+ `:feature:chat`/`:feature:memory` 单测全绿；`minechat-release-20261105-19-54.apk` 已出包，**装机未执行（设备不在线，待插线 `adb install -r`）**；真机走查归用户。
+
 ## 2026-11-05 · 后台中心下拉菜单补圆角（#70）
 
 - **触发**：用户真机反馈「右上角弹窗没有圆角，丑」；不出包。
