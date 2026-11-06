@@ -121,7 +121,6 @@ private fun ColorCircleButton(
     onClick: () -> Unit,
 ) {
     val primaryColor = MaterialTheme.colorScheme.primary
-    val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -145,7 +144,7 @@ private fun ColorCircleButton(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = if (isSelected) primaryColor else onSurfaceVariant,
+            color = if (isSelected) MaterialTheme.textColors.link else MaterialTheme.textColors.secondary,
         )
     }
 }

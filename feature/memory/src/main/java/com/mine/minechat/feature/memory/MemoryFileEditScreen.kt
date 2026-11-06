@@ -103,7 +103,7 @@ private fun MemoryFileEditFields(
         Text(
             text = stringResource(R.string.memory_edit_bytes, state.bytes),
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.outline,
+            color = MaterialTheme.textColors.tertiary,
         )
         state.error?.let { error ->
             Text(

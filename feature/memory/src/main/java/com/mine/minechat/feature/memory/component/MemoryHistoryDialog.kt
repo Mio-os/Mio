@@ -18,6 +18,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.component.MemoryRunList
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryConsolidationStatus
 import com.mine.minechat.core.model.MemoryScope
@@ -45,7 +46,7 @@ internal fun MemoryHistoryDialog(
                 Text(
                     text = consolidationStatusText(status),
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.textColors.tertiary,
                 )
                 Spacer(Modifier.height(8.dp))
                 if (runs.isEmpty()) {

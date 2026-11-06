@@ -96,9 +96,9 @@ private fun LogMetaRow(entry: NetworkLogEntry) {
                 text = stringResource(R.string.netcapture_status, code),
                 style = MaterialTheme.typography.labelSmall,
                 color = if (code in 200..299) {
-                    MaterialTheme.colorScheme.primary
+                    MaterialTheme.textColors.link
                 } else {
-                    MaterialTheme.colorScheme.error
+                    MaterialTheme.textColors.danger
                 },
             )
             entry.error == null -> Text(

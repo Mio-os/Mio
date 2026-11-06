@@ -71,9 +71,9 @@ private fun LogcatLine(line: String) {
         fontFamily = FontFamily.Monospace,
         color = when (level) {
             "W" -> WarningLevelColor
-            "E", "F" -> MaterialTheme.colorScheme.error
-            "I" -> MaterialTheme.colorScheme.onSurface
-            else -> MaterialTheme.colorScheme.onSurfaceVariant
+            "E", "F" -> MaterialTheme.textColors.danger
+            "I" -> MaterialTheme.textColors.primary
+            else -> MaterialTheme.textColors.secondary
         },
         modifier = Modifier
             .fillMaxWidth()
@@ -92,7 +92,7 @@ internal fun LogcatEmptyHint(phase: LogcatPhase, modifier: Modifier = Modifier) 
     Text(
         text = hint,
         style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.outline,
+        color = MaterialTheme.textColors.secondary,
         // 长句换行时每行也居中
         textAlign = TextAlign.Center,
         modifier = modifier,

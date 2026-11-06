@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.assistant.R
 
 // 入口行图标 20dp
@@ -150,7 +151,7 @@ internal fun PromptMoreSettingsGroup(
     Text(
         text = stringResource(R.string.card_more_settings),
         style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.outline,
+        color = MaterialTheme.textColors.secondary,
     )
     CardGroup {
         item(

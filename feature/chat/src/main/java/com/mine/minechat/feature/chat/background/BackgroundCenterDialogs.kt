@@ -22,6 +22,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.MemoryRunList
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.chat.R
 import org.koin.androidx.compose.koinViewModel
 
@@ -110,7 +111,7 @@ internal fun EmptyLine(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.outline,
+        color = MaterialTheme.textColors.secondary,
         modifier = Modifier.fillMaxWidth(),
     )
 }

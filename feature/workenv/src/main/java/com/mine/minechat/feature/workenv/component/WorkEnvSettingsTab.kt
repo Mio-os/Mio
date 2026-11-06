@@ -158,9 +158,9 @@ private fun WorkEnvPresenceText(present: Boolean?) {
                 if (present) R.string.workenv_cap_present else R.string.workenv_cap_absent,
             ),
             color = if (present) {
-                MaterialTheme.colorScheme.onSurfaceVariant
+                MaterialTheme.textColors.secondary
             } else {
-                MaterialTheme.colorScheme.error
+                MaterialTheme.textColors.danger
             },
         )
     }

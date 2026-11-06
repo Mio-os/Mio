@@ -213,7 +213,7 @@ internal fun SheetEmptyHint(hint: String) {
         Text(
             text = hint,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.outline,
+            color = MaterialTheme.textColors.secondary,
         )
     }
 }

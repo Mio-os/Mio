@@ -77,7 +77,7 @@ internal fun JsonNullNode(key: String?, depth: Int) {
         Text(
             text = "null",
             fontFamily = FontFamily.Monospace,
-            color = MaterialTheme.colorScheme.outline,
+            color = MaterialTheme.textColors.secondary,
         )
     }
 }

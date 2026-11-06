@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import kotlin.math.abs
 
 // 昼夜轨道/滑块尺寸（私有集中）：滑块下挂随行小时间（8sp），轨道区加高到 46dp 装下它；其余为用户已拍数值，勿动
@@ -156,7 +157,7 @@ private fun BoxScope.DayThumbTimeText(nowText: String, thumbX: Dp, trackWidth: D
     Text(
         text = nowText,
         style = ThumbTimeTextStyle,
-        color = scheme.onSurface,
+        color = MaterialTheme.textColors.primary,
         modifier = Modifier
             .align(Alignment.TopStart)
             .offset(

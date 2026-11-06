@@ -31,6 +31,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.ThemeVariant
 import com.mine.minechat.feature.settings.R
 
@@ -120,7 +121,7 @@ private fun VariantRow(
         Text(
             text = stringResource(variantLabel(variant)),
             style = MaterialTheme.typography.bodyLarge,
-            color = if (selected) scheme.onSecondaryContainer else scheme.onSurface,
+            color = if (selected) scheme.onSecondaryContainer else MaterialTheme.textColors.primary,
         )
     }
 }

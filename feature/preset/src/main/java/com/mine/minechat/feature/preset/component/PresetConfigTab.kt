@@ -95,7 +95,7 @@ private fun RegexEntryCard(regexCount: Int, onClick: () -> Unit) {
                 Text(
                     text = stringResource(R.string.preset_config_regex_count, regexCount),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.textColors.tertiary,
                 )
             }
             TextButton(onClick = onClick) {

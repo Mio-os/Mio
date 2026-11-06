@@ -122,9 +122,9 @@ private fun KnowledgeDocumentCard(
                     text = docSummaryText(doc),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (doc.status == KnowledgeDocumentStatus.FAILED) {
-                        MaterialTheme.colorScheme.error
+                        MaterialTheme.textColors.danger
                     } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
+                        MaterialTheme.textColors.secondary
                     },
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,

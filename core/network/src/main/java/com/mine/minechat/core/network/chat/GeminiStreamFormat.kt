@@ -10,7 +10,6 @@ import com.mine.minechat.core.network.util.withoutReservedKeys
 import com.mine.minechat.core.network.util.jsonArrayOrNull
 import com.mine.minechat.core.network.util.jsonObjectOrNull
 import com.mine.minechat.core.network.util.jsonPrimitiveOrNull
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -24,20 +23,6 @@ private val FinishReasonPattern = Regex("\"finishReason\"\\s*:\\s*\"")
 
 // 签名兜底占位值：Gemini 3 必带签名的 functionCall 缺真签名时顶上，避免 400
 private const val SkipSignatureValidator = "skip_thought_signature_validator"
-
-// TODO(debug) 取证辅助（结案后删）：尾换行计数
-private fun trailingNl(s: String): Int {
-    var n = 0
-    for (i in s.indices.reversed()) {
-        val c = s[i]
-        if (c == '\n') n++ else if (c == ' ' || c == '\t' || c == '\r') continue else break
-    }
-    return n
-}
-
-// TODO(debug) 取证辅助（结案后删）：可见化换行/制表
-private fun esc(s: String): String = s
-    .replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
 
 // 是否 Gemini 3 系（签名强制校验只对 3 系生效）
 private val Gemini3Pattern = Regex("gemini-3", RegexOption.IGNORE_CASE)
@@ -174,7 +159,7 @@ internal object GeminiStreamFormat : ChatStreamFormat {
         }
     }
 
-    // candidates[0].content.parts[] 的 text / thought；promptFeedback.blockReason 判失败
+    // candidates[0].content.parts[] → part 级事件（thought/text 路由唯一权威源在 DeltaContentParsers）
     override fun parseDelta(payload: String): List<ChatStreamEvent> {
         val obj = runCatching { streamJson.parseToJsonElement(payload) }.getOrNull()?.jsonObjectOrNull ?: return emptyList()
         val blockReason = obj["promptFeedback"]?.jsonObjectOrNull?.get("blockReason")?.jsonPrimitiveOrNull?.contentOrNull
@@ -183,36 +168,7 @@ internal object GeminiStreamFormat : ChatStreamFormat {
         if (candidates.isEmpty()) return emptyList()
         val content = candidates.first().jsonObjectOrNull?.get("content")?.jsonObjectOrNull ?: return emptyList()
         val parts = content["parts"]?.jsonArrayOrNull ?: return emptyList()
-        return buildList {
-            for (part in parts) {
-                val p = part.jsonObjectOrNull
-                if (p == null) continue
-                val text = p["text"]?.jsonPrimitiveOrNull?.contentOrNull
-                val thought = p["thought"]?.jsonPrimitiveOrNull
-                // thought 为字符串（Gemini 3 原生思考）；thought 为布尔 true 时 text 本身是思考（Gemini 2.5）
-                val thoughtText = thought?.takeIf { it.booleanOrNull == null }?.contentOrNull
-                val thoughtFlag = thought?.booleanOrNull == true
-                when {
-                    !thoughtText.isNullOrEmpty() -> {
-                        // TODO(debug) 复现取证（结案后删）：Gemini 思考增量原文
-                        com.mine.minechat.core.model.log.MineLog.w(
-                            "ThinkProbe",
-                            "Gemini思考增量 len=${thoughtText.length} 尾换行=${trailingNl(thoughtText)} 原文=[${esc(thoughtText)}]",
-                        )
-                        add(ChatStreamEvent.ThinkingDelta(thoughtText))
-                    }
-                    text == null -> Unit
-                    thoughtFlag -> {
-                        com.mine.minechat.core.model.log.MineLog.w(
-                            "ThinkProbe",
-                            "Gemini思考(布尔) len=${text.length} 尾换行=${trailingNl(text)} 原文=[${esc(text)}]",
-                        )
-                        add(ChatStreamEvent.ThinkingDelta(text))
-                    }
-                    else -> add(ChatStreamEvent.TextDelta(text))
-                }
-            }
-        }
+        return parts.flatMap { part -> part.jsonObjectOrNull?.let { geminiPartEvents(it) } ?: emptyList() }
     }
 
     // usageMetadata 直接挂在 chunk 顶层

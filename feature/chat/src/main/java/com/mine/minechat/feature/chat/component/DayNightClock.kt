@@ -167,7 +167,7 @@ private fun GlowTime(text: String, modifier: Modifier = Modifier) {
                 modifier = Modifier.blur(GlowBlurRadius, BlurredEdgeTreatment.Unbounded),
             )
         }
-        Text(text = text, style = TimeTextStyle, color = scheme.onSurface)
+        Text(text = text, style = TimeTextStyle, color = MaterialTheme.textColors.primary)
     }
 }
 

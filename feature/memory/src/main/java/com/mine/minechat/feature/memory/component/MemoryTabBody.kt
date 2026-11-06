@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.feature.memory.R
@@ -31,7 +32,7 @@ internal fun ColumnScope.MemoryTabBody(
             Text(
                 text = stringResource(R.string.memory_empty),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.outline,
+                color = MaterialTheme.textColors.secondary,
             )
         }
     } else {

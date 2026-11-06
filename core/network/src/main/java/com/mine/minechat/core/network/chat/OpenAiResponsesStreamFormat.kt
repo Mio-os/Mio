@@ -154,15 +154,13 @@ internal object OpenAiResponsesStreamFormat : ChatStreamFormat {
         }
     }
 
-    // 语义事件 → 归一增量：output_text.delta → 正文；reasoning*.delta → 思考；completed/incomplete → Done；error/failed → Failed
+    // 语义事件 → 归一增量：思考事件先走 DeltaContentParsers，其余在此分派
     override fun parseDelta(payload: String): List<ChatStreamEvent> {
         val obj = parse(payload) ?: return emptyList()
+        openAiResponsesThinkingDelta(obj)?.let { return it }
         return when (obj.string("type")) {
             "response.output_text.delta" ->
                 obj.string("delta")?.takeIf { it.isNotEmpty() }?.let { listOf(ChatStreamEvent.TextDelta(it)) }.orEmpty()
-
-            "response.reasoning_summary_text.delta", "response.reasoning_text.delta" ->
-                obj.string("delta")?.takeIf { it.isNotEmpty() }?.let { listOf(ChatStreamEvent.ThinkingDelta(it)) }.orEmpty()
 
             // 无 [DONE] 哨兵：completed 就是本轮结束信号
             "response.completed", "response.incomplete" -> listOf(ChatStreamEvent.Done())

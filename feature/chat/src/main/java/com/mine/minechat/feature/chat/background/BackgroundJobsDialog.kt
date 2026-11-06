@@ -159,7 +159,7 @@ private fun EmptyJobsLine() {
     Text(
         text = stringResource(R.string.chat_background_jobs_empty),
         style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.outline,
+        color = MaterialTheme.textColors.secondary,
         modifier = Modifier.padding(top = Dimens.spacingS),
     )
 }

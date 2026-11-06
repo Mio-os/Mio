@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.component.CompactTextField
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.ThinkingLevel
 import com.mine.minechat.feature.provider.R
 import kotlinx.coroutines.launch
@@ -162,9 +163,9 @@ private fun LevelIndexLabel(index: Int, selected: Boolean) {
         text = "${index + 1}",
         style = MaterialTheme.typography.labelMedium,
         color = if (selected) {
-            MaterialTheme.colorScheme.primary
+            MaterialTheme.textColors.link
         } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
+            MaterialTheme.textColors.secondary
         },
         textAlign = TextAlign.Center,
         modifier = Modifier.width(LevelIndexWidth),

@@ -78,7 +78,7 @@ internal fun CompressDetailBody(
                     Text(
                         text = compressModelName ?: stringResource(R.string.chat_config_compress_model_unset),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.outline,
+                        color = MaterialTheme.textColors.secondary,
                     )
                 }
                 ModelSelectMenu(

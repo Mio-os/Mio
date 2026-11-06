@@ -1,3 +1,17 @@
+## 2026-11-06 · #74 P3 落地：27 处人工位清偿，文字颜色语义层全量收官
+
+- **改了什么（T3）**：① `outline` 当文字 **14 处**按语义归类——时间戳/计数/字节数/状态/日期 → `tertiary` 7 处（MemoryRunList/TodoCard/MemoryFileEditScreen/MemoryHistoryDialog/MemorySections/PresetConfigTab）；空态/分组标题/值文字/JSON null → `secondary` 7 处（AssistantPromptSections/BackgroundCenterDialogs/BackgroundJobsDialog/CompressDetailPage/MemoryTabBody/JsonLeafNodes/NetworkLogDetailTabs/LogcatEmptyHint）——**视觉变深为预期**（outline 原本过淡，深色主题下近乎不可读）；② 多行条件块逐分支映射 **10 处**（ThinkingLevelSlider/NetworkLogCard/KnowledgeFilesTab/LogcatLineList·when/ModelThinkingLevels/ThemeCreateWidgets/ThemeVariantSelector/WorkEnvFilesTab×2/WorkEnvSettingsTab，观感不变）；③ 别名同值迁移 **2 处**（DayNightClock/DayNightTrack `scheme.onSurface` → `textColors.primary`）；④ import 补插 9 文件；⑤ 保留豁免：`on*Container` 7（D4 容器相对）、DayNight 发光（D6 装饰）、Logcat W 级硬编码黄（领域级别色）、ToolDiffBlock `extend.green8/red8`（extend 层，门禁不管）。
+- **影响什么逻辑**：业务 `Text` 的 `color=` 对 `colorScheme` 的直读**全部清零**（终扫仅剩豁免项）；文字语义收口完成——换主题/明暗全项目文字统一跟随。outline 文字变深 = 可读性修复（与时间戳 D9 同理）。
+- **验证**：全模块单测（993 任务）+ `lineGate` + `:app:compileDebugKotlin` + `assembleRelease` 全绿；已装机 `minechat-release-20261106-22-22.apk`（数据保留）。真机走查归用户。
+- **连带**：#74 方案 §6 实施记录；分家台账 T3 销号（T1–T4 全销）；全局 #74 状态更新；FILETREE 功能区状态；本条。
+
+## 2026-11-06 · delta 内容路由拆出 DeltaContentParsers（思考字段变体唯一权威源）+ Mistral content 数组思考接入
+
+- **改了什么**：① 新增 `core/network/chat/DeltaContentParsers.kt`——各 wire 格式 delta 内容路由（思考+正文分流）唯一权威源，按接口格式分节：Chat Completions（reasoning_content→reasoning 兄弟字段探测 + content 形状分流）、Responses（reasoning_summary_text/reasoning_text.delta 事件收口，非思考事件返 null）、Gemini（part 级 thought 字符串形/布尔形/text 路由，ThinkProbe 取证日志随迁）；**Claude 不入表**（思考是块通道，权威源仍在 accumulateNativeBlocks + claudeNativeBlockOf）。② **接入 Mistral 思考变体**：`delta.content` 为数组时逐块路由——`{"type":"thinking","thinking":[{"type":"text","text"}]}` 取内层 text 发 ThinkingDelta、`{"type":"text","text"}` 发 TextDelta、未知块跳过，过渡帧思考块与正文块同帧保序（此前 content 数组整体静默丢弃）。③ 三 format 的 `parseDelta` 改为解析 payload 后一行委托（OpenAI/Gemini）或思考事件先走注册表（Responses），请求构建/usage/工具累积/结束哨兵不动。④ 新增 `DeltaContentParsersTest` 16 例（各探测分支 + 两 format 整帧委托接线）。
+- **影响什么逻辑**：思考/正文归一行为除新增 Mistral content 数组分支外零变化（字符串路径逐字节原样）；思考字段探测清单从散在三文件 + 文档表格收敛为单文件权威源，后续新变体 = 注册表加一条探测 + 一条样本单测，format 主干零改动。
+- **验证**：`:core:network:testDebugUnitTest` 全绿（新增 16 例 0 失败，既有 Responses/截断/哨兵等回归全过）。
+- **连带**：FILETREE（DeltaContentParsers.kt + 测试新节点、三 format 条目改委托口径）；`design/docs/渲染/渲染管线与流式时序.md` §3.2 归一表重写为四格式 + 注册表权威源、§4.2 思考来源口径补 Mistral 与 Responses；本条。
+
 ## 2026-11-06 · #74 P2+T4 落地：181 处文字颜色迁语义层 + 门禁立规（观感不变，唯时间戳变深）
 
 - **改了什么（T2/T4）**：① **迁移器精确改写 179 处**（括号平衡定位 `Text(` 块内 `color=` 实参、白名单槽才映射、注释行跳过、CRLF 保真）：onSurfaceVariant→secondary 105、primary→link 27、error→danger 19、onSurface→primary 17、secondary→tertiary 5、含 if/else 条件位逐分支映射；② 手工 2 处：SegmentTabAction 禁用双点（Icon tint + Text 多行 if → disabled/secondary）；③ **MessageHeader 时间戳 D9 修复**：`onSurfaceVariant@0.7`（Claude 浅色实测 2.89:1 不达标）→ `textColors.tertiary`（钳 ≥3:1，观感变深为预期内）；④ `textColors` 为扩展属性须显式 import——P1「无需 import」判断有误，编译暴露后按字母序补插 109 文件；⑤ T4 门禁落 `ui-rules.md` §3.15：文字色只准 textColors / on*Container / 继承三入口 + 角色闭集 8 个 + 自查命令 + P3 存量豁免；FILETREE 顺手清 HomeStatsPanel/EmptyStateHint 两条过时槽位描述。

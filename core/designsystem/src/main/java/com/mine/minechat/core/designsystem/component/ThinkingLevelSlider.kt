@@ -30,6 +30,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import kotlin.math.roundToInt
 
 // 空档名占位符（零字符串资源约定）
@@ -115,9 +116,9 @@ private fun LevelTickLabels(
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (active) {
-                        MaterialTheme.colorScheme.primary
+                        MaterialTheme.textColors.link
                     } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
+                        MaterialTheme.textColors.secondary
                     },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

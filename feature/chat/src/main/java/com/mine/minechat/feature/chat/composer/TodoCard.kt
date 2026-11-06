@@ -103,7 +103,7 @@ private fun TodoHeader(items: List<TodoItem>, expanded: Boolean, onToggle: () ->
         Text(
             text = "$done/${items.size}",
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.outline,
+            color = MaterialTheme.textColors.tertiary,
         )
         Icon(
             imageVector = AppIcons.Chevron_Right,

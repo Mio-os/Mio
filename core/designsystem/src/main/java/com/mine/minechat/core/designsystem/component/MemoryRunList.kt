@@ -37,7 +37,7 @@ private fun MemoryRunRow(run: MemoryConsolidationRun) {
         Text(
             text = run.finishedAt.toDateTimeString(),
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.outline,
+            color = MaterialTheme.textColors.tertiary,
         )
         val changes = run.changedFiles.size + run.deletedFiles.size
         val line = when {

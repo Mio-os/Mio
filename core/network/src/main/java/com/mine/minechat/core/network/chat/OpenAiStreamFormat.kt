@@ -124,18 +124,12 @@ internal object OpenAiStreamFormat : ChatStreamFormat {
         }
     }
 
-    // choices[0].delta.{content, reasoning_content/reasoning}
+    // choices[0].delta → 归一事件（内容路由唯一权威源在 DeltaContentParsers）
     override fun parseDelta(payload: String): List<ChatStreamEvent> {
         val obj = runCatching { streamJson.parseToJsonElement(payload) }.getOrNull()?.jsonObjectOrNull ?: return emptyList()
         val delta = obj["choices"]?.jsonArrayOrNull?.firstOrNull()?.jsonObjectOrNull?.get("delta")?.jsonObjectOrNull
             ?: return emptyList()
-        val reasoning = delta["reasoning_content"]?.jsonPrimitiveOrNull?.contentOrNull
-            ?: delta["reasoning"]?.jsonPrimitiveOrNull?.contentOrNull
-        val content = delta["content"]?.jsonPrimitiveOrNull?.contentOrNull
-        return buildList {
-            if (!reasoning.isNullOrEmpty()) add(ChatStreamEvent.ThinkingDelta(reasoning))
-            if (!content.isNullOrEmpty()) add(ChatStreamEvent.TextDelta(content))
-        }
+        return openAiDeltaEvents(delta)
     }
 
     // usage 直接在 chunk 顶层（include_usage 开启后出现在流尾）

@@ -98,9 +98,9 @@ private fun WorkEnvBreadcrumb(
             text = "/",
             style = MaterialTheme.typography.labelLarge,
             color = if (breadcrumb.isEmpty()) {
-                MaterialTheme.colorScheme.onSurface
+                MaterialTheme.textColors.primary
             } else {
-                MaterialTheme.colorScheme.primary
+                MaterialTheme.textColors.link
             },
             modifier = Modifier.clickable(enabled = breadcrumb.isNotEmpty()) { onBreadcrumbClick(-1) },
         )
@@ -118,9 +118,9 @@ private fun WorkEnvBreadcrumb(
                 text = name,
                 style = MaterialTheme.typography.labelLarge,
                 color = if (isLast) {
-                    MaterialTheme.colorScheme.onSurface
+                    MaterialTheme.textColors.primary
                 } else {
-                    MaterialTheme.colorScheme.primary
+                    MaterialTheme.textColors.link
                 },
                 modifier = Modifier.clickable(enabled = !isLast) { onBreadcrumbClick(index) },
             )
