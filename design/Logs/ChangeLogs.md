@@ -2,7 +2,7 @@
 
 - **改了什么**：① `ComposerBindings` 新增 `ComposerGlass`（glassBlur + hazeState）与 `LocalComposerGlass`；`ChatScaffoldContent` 注入（remember 记 key 防每重组换新实例）——槽位 lambda 默认值够不到 `composer` 参数、子代理页覆写槽位也要吃到，CompositionLocal 一处注入全调用点受益（`LocalPillGestureOverlay` 同款先例）；② `QueueCard`（待发送条目栏）/ `TodoCard`（任务清单进度卡）从 `surfaceVariant` 平涂 + tonalElevation 收口进表面体系：`Surface` 改透明壳 + `Modifier.surface(surfaceStylePack(glassBlur && hazeState != null).composer, shape, hazeState)`——玻璃开 = 毛玻璃采样 + 发丝描边，关 = 颗粒贴纸 + 发丝描边，与输入框气泡同槽同配方；③ 两卡的 14dp 圆角与 6dp 底距上提 `ComposerDimens.cardCorner`/`cardBottomGap`，两侧边距改走 `barMargin`（与输入气泡同槽）。
 - **影响什么逻辑**：输入框正上方两张悬浮卡随「毛玻璃效果」全局闸联动（此前恒平涂、玻璃开关与它们无关）；子代理页覆写 `todoCard` 槽位同样吃到（Local 注入点在骨架层）。卡内容、动画（expand/shrink + animateContentSize）、操作零改动。
-- **验证**：`:app:compileDebugKotlin` + `lineGate` 硬门全绿；未出包（按令）。真机验收归用户：玻璃开 → 两卡 = 毛玻璃 + 发丝描边；玻璃关 → 颗粒 + 发丝描边；与输入框气泡观感一体。
+- **验证**：`:app:compileDebugKotlin` + `lineGate` 硬门全绿；已装机 `minechat-release-20261106-23-13.apk`（数据保留）。真机验收归用户：玻璃开 → 两卡 = 毛玻璃 + 发丝描边；玻璃关 → 颗粒 + 发丝描边；与输入框气泡观感一体。
 - **连带**：FILETREE（QueueCard/TodoCard/ChatScaffoldContent/ComposerBindings/ComposerDimens 五条目，顺手清 ComposerDimens 条目里过时的 barMargin=10dp 描述〔现为 12dp〕）；本条。
 
 ## 2026-11-06 · 配置四页首帧兜底修复：宿主快照随路由同步送入，工具页结构恒在（治冷启动转场抖动）
@@ -16,7 +16,7 @@
 
 - **改了什么**：① `SessionDao` 新增 `latestWithMessages`（`EXISTS message` 判「有真实对话」+ 置顶/活跃序取首条，序同侧边栏列表）；`SessionRepository`/`Impl` 加同名删除回退口（配置投影同 getById）；② `SessionDeletion.deleteNow` 收尾改语义：删中的若是当前选中会话，先挑同助手最近一条有真实消息的会话直接 `selectSession` 切过去——指针一步到位不经过 null，`switchSession(null)` 不触发，**不再凭空造空会话行**；挑不到（无真实会话 / 助手未定 / 查询读失败按无回退处理）才 `clearSession()` 回新聊天；删非选中 ⇒ 选中不动。「新聊天」按钮与子代理页共用的 `clearSession` 不受影响；③ 7 处测试 fake 补 override（接口加方法连带：ChatSelectionTest/AssistantDeletionTest/AgentToolTestSupport/ImageGenToolTest/ToolsLayoutTestFakes/LayoutListFakes/AssistantViewModelTest）；两处注释同步（SessionDeletion 头注、ChatDrawerViewModel 单删注）。
 - **影响什么逻辑**：侧边栏删会话后不再跳新聊天 + 攒空「新聊天」行，而是落在剩余真实对话上；单删 / 多选删 / 内核 `deleteAwait`（Agent 删会话）三路共用 `deleteNow`，同语义生效。
-- **验证**：`:app:compileDebugKotlin` + `:core:database` KSP（Room 编译期校验新查询）+ 四模块测试源编译（core:domain / core:tools / feature:assistant / feature:tools）+ `lineGate` 硬门全绿；未出包（按令）。真机验收归用户：3 条真实会话删当前 → 应直接落在另一条且侧边栏不冒新空行；删最后一条 → 回新聊天。
+- **验证**：`:app:compileDebugKotlin` + `:core:database` KSP（Room 编译期校验新查询）+ 四模块测试源编译（core:domain / core:tools / feature:assistant / feature:tools）+ `lineGate` 硬门全绿；已装机 `minechat-release-20261106-23-13.apk`（数据保留）。真机验收归用户：3 条真实会话删当前 → 应直接落在另一条且侧边栏不冒新空行；删最后一条 → 回新聊天。
 - **连带**：`design/docs/会话删除实现.md`（时序⑥改写 + 回退规则段 + 文件索引两行）；FILETREE（SessionDeletion / SessionRepository / SessionDao / SessionRepositoryImpl 四条目）；本条。
 
 ## 2026-11-06 · #74 P3 落地：27 处人工位清偿，文字颜色语义层全量收官
