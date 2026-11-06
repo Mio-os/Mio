@@ -75,6 +75,7 @@ internal class FakeSessionRepository : SessionRepository {
         byId.values.filter { it.assistantId == assistantId }.map { it.id }
     override suspend fun getById(id: String): ChatSession? = byId[id]
     override fun observeById(id: String): Flow<ChatSession?> = MutableStateFlow(byId[id])
+    override suspend fun latestWithMessages(assistantId: String): ChatSession? = null
     override suspend fun upsert(session: ChatSession) { byId[session.id] = session }
     override suspend fun updateConfig(sessionId: String, transform: (SessionConfig?) -> SessionConfig) {
         byId[sessionId]?.let { byId[sessionId] = it.copy(config = transform(it.config)) }

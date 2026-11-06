@@ -20,6 +20,9 @@ interface SessionRepository {
     // 订阅单个会话行（不存在或被删 = null）
     fun observeById(id: String): Flow<ChatSession?>
 
+    // 某助手最近一条有真实消息的会话（删除回退口；无则 null）
+    suspend fun latestWithMessages(assistantId: String): ChatSession?
+
     // 新增或更新（按 id 覆盖）
     suspend fun upsert(session: ChatSession)
 

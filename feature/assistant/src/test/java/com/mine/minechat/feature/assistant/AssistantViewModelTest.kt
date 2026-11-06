@@ -162,6 +162,7 @@ class AssistantViewModelTest {
         override suspend fun sessionIdsOfAssistant(assistantId: String): List<String> = TODO()
         override suspend fun getById(id: String): ChatSession? = TODO()
         override fun observeById(id: String): Flow<ChatSession?> = TODO()
+        override suspend fun latestWithMessages(assistantId: String): ChatSession? = TODO()
         override suspend fun upsert(session: ChatSession) { TODO() }
         override suspend fun updateConfig(sessionId: String, transform: (SessionConfig?) -> SessionConfig) { TODO() }
         override suspend fun delete(id: String) { TODO() }

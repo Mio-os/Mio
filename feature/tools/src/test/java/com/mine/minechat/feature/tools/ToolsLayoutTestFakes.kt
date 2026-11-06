@@ -96,6 +96,7 @@ internal class FakeSessionRepository : SessionRepository {
 
     override suspend fun getById(id: String): ChatSession? = null
     override fun observeById(id: String): Flow<ChatSession?> = flowOf(null)
+    override suspend fun latestWithMessages(assistantId: String): ChatSession? = null
     override suspend fun upsert(session: ChatSession) = Unit
     override suspend fun updateConfig(
         sessionId: String,

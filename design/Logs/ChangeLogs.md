@@ -1,3 +1,10 @@
+## 2026-11-06 · 删除会话选中回退：删中当前选中切到最近一条真实会话，无则才回新聊天
+
+- **改了什么**：① `SessionDao` 新增 `latestWithMessages`（`EXISTS message` 判「有真实对话」+ 置顶/活跃序取首条，序同侧边栏列表）；`SessionRepository`/`Impl` 加同名删除回退口（配置投影同 getById）；② `SessionDeletion.deleteNow` 收尾改语义：删中的若是当前选中会话，先挑同助手最近一条有真实消息的会话直接 `selectSession` 切过去——指针一步到位不经过 null，`switchSession(null)` 不触发，**不再凭空造空会话行**；挑不到（无真实会话 / 助手未定 / 查询读失败按无回退处理）才 `clearSession()` 回新聊天；删非选中 ⇒ 选中不动。「新聊天」按钮与子代理页共用的 `clearSession` 不受影响；③ 7 处测试 fake 补 override（接口加方法连带：ChatSelectionTest/AssistantDeletionTest/AgentToolTestSupport/ImageGenToolTest/ToolsLayoutTestFakes/LayoutListFakes/AssistantViewModelTest）；两处注释同步（SessionDeletion 头注、ChatDrawerViewModel 单删注）。
+- **影响什么逻辑**：侧边栏删会话后不再跳新聊天 + 攒空「新聊天」行，而是落在剩余真实对话上；单删 / 多选删 / 内核 `deleteAwait`（Agent 删会话）三路共用 `deleteNow`，同语义生效。
+- **验证**：`:app:compileDebugKotlin` + `:core:database` KSP（Room 编译期校验新查询）+ 四模块测试源编译（core:domain / core:tools / feature:assistant / feature:tools）+ `lineGate` 硬门全绿；未出包（按令）。真机验收归用户：3 条真实会话删当前 → 应直接落在另一条且侧边栏不冒新空行；删最后一条 → 回新聊天。
+- **连带**：`design/docs/会话删除实现.md`（时序⑥改写 + 回退规则段 + 文件索引两行）；FILETREE（SessionDeletion / SessionRepository / SessionDao / SessionRepositoryImpl 四条目）；本条。
+
 ## 2026-11-06 · #74 P3 落地：27 处人工位清偿，文字颜色语义层全量收官
 
 - **改了什么（T3）**：① `outline` 当文字 **14 处**按语义归类——时间戳/计数/字节数/状态/日期 → `tertiary` 7 处（MemoryRunList/TodoCard/MemoryFileEditScreen/MemoryHistoryDialog/MemorySections/PresetConfigTab）；空态/分组标题/值文字/JSON null → `secondary` 7 处（AssistantPromptSections/BackgroundCenterDialogs/BackgroundJobsDialog/CompressDetailPage/MemoryTabBody/JsonLeafNodes/NetworkLogDetailTabs/LogcatEmptyHint）——**视觉变深为预期**（outline 原本过淡，深色主题下近乎不可读）；② 多行条件块逐分支映射 **10 处**（ThinkingLevelSlider/NetworkLogCard/KnowledgeFilesTab/LogcatLineList·when/ModelThinkingLevels/ThemeCreateWidgets/ThemeVariantSelector/WorkEnvFilesTab×2/WorkEnvSettingsTab，观感不变）；③ 别名同值迁移 **2 处**（DayNightClock/DayNightTrack `scheme.onSurface` → `textColors.primary`）；④ import 补插 9 文件；⑤ 保留豁免：`on*Container` 7（D4 容器相对）、DayNight 发光（D6 装饰）、Logcat W 级硬编码黄（领域级别色）、ToolDiffBlock `extend.green8/red8`（extend 层，门禁不管）。

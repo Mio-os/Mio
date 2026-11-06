@@ -12,6 +12,14 @@ interface SessionDao {
     @Query("SELECT * FROM session WHERE assistant_id = :assistantId AND session_type = 'MAIN' ORDER BY pinned DESC, updated_at DESC")
     fun observeByAssistant(assistantId: String): Flow<List<SessionEntity>>
 
+    // 删除回退：某助手最近一条有真实消息的 MAIN 会话（序同列表：置顶优先、活跃优先）
+    @Query(
+        "SELECT * FROM session WHERE assistant_id = :assistantId AND session_type = 'MAIN' " +
+            "AND id IN (SELECT session_id FROM message) " +
+            "ORDER BY pinned DESC, updated_at DESC LIMIT 1",
+    )
+    suspend fun latestWithMessages(assistantId: String): SessionEntity?
+
     // 子代理面板：某父会话名下的子代理会话（新→旧）。
     @Query("SELECT * FROM session WHERE parent_session_id = :parentSessionId AND session_type = 'SUBAGENT' ORDER BY created_at DESC")
     fun observeChildren(parentSessionId: String): Flow<List<SessionEntity>>

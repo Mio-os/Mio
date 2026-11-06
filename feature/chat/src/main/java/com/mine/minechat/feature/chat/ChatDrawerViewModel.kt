@@ -63,7 +63,7 @@ class ChatDrawerViewModel internal constructor(
         super.onCleared()
     }
 
-    // 单删：交给唯一用例（取消生成 + 事务删库 + 附属清理 + 选中回新聊天）。
+    // 单删：交给唯一用例（取消生成 + 事务删库 + 附属清理 + 删中选中则回退/回新聊天）。
     fun deleteSession(id: String) {
         sessionDeletion.delete(listOf(id))
     }

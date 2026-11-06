@@ -88,6 +88,7 @@ internal class LayoutSessionRepository : SessionRepository {
     override suspend fun sessionIdsOfAssistant(assistantId: String): List<String> = emptyList()
     override suspend fun getById(id: String): ChatSession? = TODO("布局测试不碰会话读写")
     override fun observeById(id: String) = flowOf(null)
+    override suspend fun latestWithMessages(assistantId: String): ChatSession? = null
     override suspend fun upsert(session: ChatSession) = Unit
     override suspend fun updateConfig(sessionId: String, transform: (SessionConfig?) -> SessionConfig) = Unit
     override suspend fun delete(id: String) = Unit

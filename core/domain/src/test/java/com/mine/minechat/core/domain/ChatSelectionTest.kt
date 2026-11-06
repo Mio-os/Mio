@@ -42,6 +42,7 @@ class ChatSelectionTest {
             rows.values.filter { it.assistantId == assistantId }.map { it.id }
         override suspend fun getById(id: String): ChatSession? = rows[id]
         override fun observeById(id: String): Flow<ChatSession?> = MutableStateFlow(rows[id])
+        override suspend fun latestWithMessages(assistantId: String): ChatSession? = null
         override suspend fun upsert(session: ChatSession) { rows[session.id] = session }
         override suspend fun updateConfig(sessionId: String, transform: (SessionConfig?) -> SessionConfig) {
             rows[sessionId]?.let { rows[sessionId] = it.copy(config = transform(it.config)) }

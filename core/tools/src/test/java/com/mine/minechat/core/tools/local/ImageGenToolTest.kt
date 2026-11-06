@@ -65,6 +65,7 @@ class ImageGenToolTest {
         override suspend fun sessionIdsOfAssistant(assistantId: String): List<String> = emptyList()
         override suspend fun getById(id: String): ChatSession? = session?.takeIf { it.id == id }
         override fun observeById(id: String): Flow<ChatSession?> = flowOf(session?.takeIf { it.id == id })
+        override suspend fun latestWithMessages(assistantId: String): ChatSession? = null
         override suspend fun upsert(session: ChatSession) = Unit
         override suspend fun updateConfig(sessionId: String, transform: (SessionConfig?) -> SessionConfig) = Unit
         override suspend fun delete(id: String) = Unit

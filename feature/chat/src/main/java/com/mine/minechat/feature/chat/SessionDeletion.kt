@@ -19,7 +19,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 // 删除会话的唯一用例（单删/多选删/内核 deleteAwait 共用；UI 只触发、不拥有策略）。顺序即契约：
 // 墓碑登记 → 按会话取消在飞并 join → 事务删主库 → 清会话级附属存储（memory/schedule/todo/换肤/通知）
-// → 内存清场（缓存/草稿/滚动）+ 当前选中回新聊天。自带进程级 scope（删除必须比页面活得久）。
+// → 内存清场（缓存/草稿/滚动）+ 当前选中回退（有真实会话切最近一条，无则回新聊天）。自带进程级 scope（删除必须比页面活得久）。
 internal class SessionDeletion(
     private val host: ChatGenerationHost,
     private val sessionRepo: SessionRepository,
@@ -87,7 +87,13 @@ internal class SessionDeletion(
             runCatching { host.notifier.cancelForSession(sid) }
             host.sessions.evictSession(sid)
         }
-        if (selection.selectedSessionId.value in ids) selection.clearSession()
+        // 删中当前选中：回退到同助手最近一条有真实消息的会话；无真实会话才回新聊天
+        if (selection.selectedSessionId.value in ids) {
+            val aid = selection.currentAssistantId.value
+            val fallback = if (aid.isBlank()) null
+                else runCatching { sessionRepo.latestWithMessages(aid) }.getOrNull()
+            if (fallback == null) selection.clearSession() else selection.selectSession(fallback.id)
+        }
     }
 
     private companion object {

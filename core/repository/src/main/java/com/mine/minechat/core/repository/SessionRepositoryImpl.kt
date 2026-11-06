@@ -40,6 +40,10 @@ class SessionRepositoryImpl(
             configDao.observe(ConfigScope.SESSION.name, id),
         ) { entity, configRow -> entity?.toDomain(configRow?.toSessionConfig()) }
 
+    // 删除回退：最近一条有真实消息的会话（配置投影同 getById）
+    override suspend fun latestWithMessages(assistantId: String): ChatSession? =
+        sessionDao.latestWithMessages(assistantId)?.let { it.toDomain(configOf(it.id)) }
+
     override suspend fun upsert(session: ChatSession) {
         // 更新时保留创建时间，只刷新更新时间
         val existing = sessionDao.getById(session.id)
