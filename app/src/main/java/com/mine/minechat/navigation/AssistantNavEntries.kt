@@ -21,7 +21,6 @@ import com.mine.minechat.feature.assistant.AssistantModelConfigScreen
 import com.mine.minechat.feature.assistant.AssistantPromptScreen
 import com.mine.minechat.feature.assistant.AssistantScreen
 import com.mine.minechat.feature.assistant.AssistantSettingsScreen
-import com.mine.minechat.feature.assistant.AssistantSystemPromptScreen
 import com.mine.minechat.feature.assistant.AssistantTavernBindingScreen
 import com.mine.minechat.feature.assistant.navigation.AssistantAltGreetingsRoute
 import com.mine.minechat.feature.assistant.navigation.AssistantCardExtensionsRoute
@@ -32,7 +31,6 @@ import com.mine.minechat.feature.assistant.navigation.AssistantModelConfigRoute
 import com.mine.minechat.feature.assistant.navigation.AssistantPromptRoute
 import com.mine.minechat.feature.assistant.navigation.AssistantRoute
 import com.mine.minechat.feature.assistant.navigation.AssistantSettingsRoute
-import com.mine.minechat.feature.assistant.navigation.AssistantSystemPromptRoute
 import com.mine.minechat.feature.assistant.navigation.AssistantTavernBindingRoute
 import com.mine.minechat.feature.regex.navigation.RegexRoute
 import com.mine.minechat.feature.tools.AssistantLocalToolsScreen
@@ -63,7 +61,6 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(backStack: NavBackStack
                 onModelConfigClick = { id -> backStack.add(AssistantModelConfigRoute(id)) },
                 onSettingsClick = { id -> backStack.add(AssistantSettingsRoute(id)) },
                 onTavernBindingClick = { id -> backStack.add(AssistantTavernBindingRoute(id)) },
-                onSystemPromptClick = { id -> backStack.add(AssistantSystemPromptRoute(id)) },
                 onCardClick = { id -> backStack.add(AssistantPromptRoute(id)) },
                 onWorldBookClick = { id ->
                     scope.launch {
@@ -114,12 +111,6 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(backStack: NavBackStack
     }
     entry<AssistantTavernBindingRoute> { key ->
         AssistantTavernBindingScreen(
-            assistantId = key.assistantId,
-            onBack = { backStack.removeLastOrNull() },
-        )
-    }
-    entry<AssistantSystemPromptRoute> { key ->
-        AssistantSystemPromptScreen(
             assistantId = key.assistantId,
             onBack = { backStack.removeLastOrNull() },
         )

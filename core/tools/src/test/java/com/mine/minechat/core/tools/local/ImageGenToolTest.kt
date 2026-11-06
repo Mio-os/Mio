@@ -37,7 +37,7 @@ class ImageGenToolTest {
     private val pngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3)
 
     private val defaultAssistant = Assistant(
-        id = "a1", name = "助手甲", avatar = "", systemPrompt = "你是甲",
+        id = "a1", name = "助手甲", avatar = "",
         modelId = "m1", imageModelId = "img1",
     )
     private val defaultModel = ModelInfo(

@@ -42,7 +42,7 @@ class HeadlessTurnTest {
     @TempDir
     lateinit var dir: File
 
-    private val assistant = Assistant(id = "a1", name = "测试", avatar = "", systemPrompt = "sys", modelId = "m1")
+    private val assistant = Assistant(id = "a1", name = "测试", avatar = "", modelId = "m1")
     private val model = ModelInfo(id = "m1", wireId = "gpt-test", name = "t", providerId = "p1")
     private val provider = Provider(id = "p1", name = "p", type = ProviderType.OpenAI)
 

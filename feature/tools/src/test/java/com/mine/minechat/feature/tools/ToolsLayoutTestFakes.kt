@@ -67,7 +67,6 @@ internal fun fakeAssistant(id: String = "a1"): Assistant = Assistant(
     id = id,
     name = "测试助手",
     avatar = "",
-    systemPrompt = "",
     modelId = "",
 )
 

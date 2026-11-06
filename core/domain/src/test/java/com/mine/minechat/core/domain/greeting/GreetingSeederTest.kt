@@ -126,7 +126,7 @@ class GreetingSeederTest {
         firstMessage: String = "",
         alternates: List<String> = emptyList(),
     ) = Assistant(
-        id = id, name = "助手$id", avatar = "", systemPrompt = "", modelId = "",
+        id = id, name = "助手$id", avatar = "", modelId = "",
         firstMessage = firstMessage, alternateGreetings = alternates,
     )
 

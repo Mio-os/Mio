@@ -11,7 +11,6 @@ data class AssistantEntity(
     @PrimaryKey val id: String,
     val name: String,
     val avatar: String,
-    @ColumnInfo(name = "system_prompt") val systemPrompt: String,
     @ColumnInfo(name = "model_id") val modelId: String?,
     // ---- 角色卡：基础六项（name 即角色名） ----
     val description: String = "",

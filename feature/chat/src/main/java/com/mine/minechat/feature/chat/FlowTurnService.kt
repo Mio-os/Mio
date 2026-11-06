@@ -135,7 +135,7 @@ internal class FlowTurnService(
         val nodeConfig = config.copy(runMode = com.mine.minechat.core.model.RunMode.DEFAULT)
         runner().generate(
             identity = identity,
-            assistant = assistant.copy(systemPrompt = node.prompt),
+            assistant = assistant.copy(mainPromptOverride = node.prompt),
             sessionConfig = nodeConfig,
             history = history,
             userInput = listOf(ChatMessagePart.Text(input?.takeIf { it.isNotBlank() } ?: "（上游无输出）")),

@@ -34,7 +34,6 @@ class AssistantImageModelRoundTripTest {
         id = "a1",
         name = "助手甲",
         avatar = "av.png",
-        systemPrompt = "你是甲",
         modelId = "m1",
         knowledgeBaseId = "kb1",
         workenvId = "env1",

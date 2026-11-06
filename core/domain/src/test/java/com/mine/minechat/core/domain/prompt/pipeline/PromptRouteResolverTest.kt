@@ -85,7 +85,6 @@ class PromptRouteResolverTest {
         id = "a1",
         name = "助手甲",
         avatar = "",
-        systemPrompt = "你是甲",
         modelId = "m1",
         presetId = presetId,
     )

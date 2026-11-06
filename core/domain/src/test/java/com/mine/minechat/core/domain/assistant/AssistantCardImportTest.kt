@@ -91,7 +91,6 @@ class AssistantCardImportTest {
         assertEquals("卡系统提示", a.mainPromptOverride)
         assertEquals(listOf("奇幻"), a.cardTags)
         assertEquals("m1", a.modelId)
-        assertEquals("", a.systemPrompt)
         assertEquals("", a.avatar)
         // 书：私有化 + enabled + 条目保真
         val book = books.getPrivateForAssistant(newId).single()

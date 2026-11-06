@@ -31,7 +31,7 @@ class TaskModelResolverTest {
     @Test
     fun `会话快照压缩模型优先且空串不回退助手`() {
         val assistant = Assistant(
-            id = "a1", name = "助手", avatar = "", systemPrompt = "", modelId = "m1",
+            id = "a1", name = "助手", avatar = "", modelId = "m1",
             compressModelId = "assistant-model",
         )
 

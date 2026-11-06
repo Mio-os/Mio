@@ -111,8 +111,8 @@ class BootstrapService(
     private suspend fun seedBuiltinPreset() {
         presetRepo.getById(BUILTIN_PRESET_ID)?.let { existing ->
             if (existing.name != "默认预设") presetRepo.upsert(existing.copy(name = "默认预设"))
-            // 旧形状自愈：卡字段条目仍是 marker 槽（宏站位改造前的存量）→ 整形为新工厂形状
-            if (existing.entries.any { it.marker && it.identifier in DefaultPresetFactory.CARD_FIELD_MACRO }) {
+            // 旧形状自愈：非结构性槽位的 marker 条目（宏站位改造前的存量）→ 整形为新工厂形状
+            if (existing.entries.any { it.marker && it.identifier !in DefaultPresetFactory.STRUCTURAL_MARKERS }) {
                 presetRepo.upsert(
                     DefaultPresetFactory.createMinimal().copy(id = BUILTIN_PRESET_ID, name = existing.name),
                 )
@@ -138,6 +138,6 @@ private object Builtin {
     )
     val assistants = listOf(
         // modelId 留空：不内置魔法默认模型，用户首次自行选择
-        Assistant(DEFAULT_ASSISTANT_ID, "默认助手", "默", "你是 MineChat 的默认助手，请用简洁的中文回答用户的问题。", modelId = ""),
+        Assistant(DEFAULT_ASSISTANT_ID, "默认助手", "默", modelId = ""),
     )
 }

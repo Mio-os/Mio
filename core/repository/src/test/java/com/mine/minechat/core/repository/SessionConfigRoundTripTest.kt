@@ -112,7 +112,6 @@ class SessionConfigRoundTripTest {
         id = "a1",
         name = "助手甲",
         avatar = "av.png",
-        systemPrompt = "你是甲",
         modelId = "m1",
         localTools = listOf("moegirl"),
         enabledMcpTools = listOf("mcp1"),

@@ -47,7 +47,7 @@ class DaoCrudTest {
     }
 
     private fun assistant(id: String, sort: Int = 0) = AssistantEntity(
-        id = id, name = id, avatar = "", systemPrompt = "", modelId = null, sortOrder = sort,
+        id = id, name = id, avatar = "", modelId = null, sortOrder = sort,
     )
 
     private fun provider(id: String, sort: Int = 0) = ProviderEntity(

@@ -13,7 +13,6 @@ object AssistantCardMapper {
         id = id,
         name = fields.name,
         avatar = "",
-        systemPrompt = "",
         modelId = modelId,
         description = fields.description,
         personality = fields.personality,
@@ -72,7 +71,7 @@ object AssistantCardMapper {
         source = assistant.source,
     )
 
-    // 助手 → 管线卡视图（PromptBuilder 的 card 段）：systemPrompt = mainPromptOverride（空白回落助手原生系统提示）。
+    // 助手 → 管线卡视图（PromptBuilder 的 card 段）：systemPrompt = 卡字段 mainPromptOverride。
     fun pipelineCardOf(assistant: Assistant): PipelineCard = PipelineCard(
         name = assistant.name,
         description = assistant.description,
@@ -80,13 +79,13 @@ object AssistantCardMapper {
         scenario = assistant.scenario,
         firstMes = assistant.firstMessage,
         mesExample = assistant.mesExamples,
-        systemPrompt = assistant.mainPromptOverride.ifBlank { assistant.systemPrompt },
+        systemPrompt = assistant.mainPromptOverride,
         postHistoryInstructions = assistant.postHistoryInstructions,
         creatorNotes = assistant.creatorNotes,
         characterVersion = assistant.characterVersion,
     )
 
-    // 助手 + 用户档案 → 宏上下文（开场白播种用；charPrompt = mainPromptOverride 空白回落 systemPrompt）
+    // 助手 + 用户档案 → 宏上下文（开场白播种用；charPrompt = 卡字段 mainPromptOverride）
     fun macroContextOf(assistant: Assistant, profile: UserProfile): MacroContext = MacroContext(
         user = profile.name,
         char = assistant.name,
@@ -95,7 +94,7 @@ object AssistantCardMapper {
         scenario = assistant.scenario,
         persona = profile.persona,
         mesExamplesRaw = assistant.mesExamples,
-        charPrompt = assistant.mainPromptOverride.ifBlank { assistant.systemPrompt },
+        charPrompt = assistant.mainPromptOverride,
         charInstruction = assistant.postHistoryInstructions,
         creatorNotes = assistant.creatorNotes,
         charVersion = assistant.characterVersion,

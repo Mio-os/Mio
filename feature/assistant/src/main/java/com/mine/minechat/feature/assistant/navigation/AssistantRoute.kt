@@ -23,10 +23,6 @@ data class AssistantSettingsRoute(val assistantId: String) : NavKey
 @Serializable
 data class AssistantTavernBindingRoute(val assistantId: String) : NavKey
 
-// 系统提示词子页（简单路线）：单一系统提示词框
-@Serializable
-data class AssistantSystemPromptRoute(val assistantId: String) : NavKey
-
 // 角色卡子页：名称 / 描述 / 开场白 + 各子页入口
 @Serializable
 data class AssistantPromptRoute(val assistantId: String) : NavKey

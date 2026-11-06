@@ -437,7 +437,7 @@
     "messages": [
      {
       "role": "system",
-      "content": "主提示词：测试角色",
+      "content": "MAIN兜底",
       "slot": "main"
      },
      {
@@ -525,7 +525,7 @@
      {
       "idx": 0,
       "id": "main",
-      "结果": "OK role=system 9字符"
+      "结果": "OK role=system 6字符"
      },
      {
       "idx": 1,
@@ -610,7 +610,7 @@
      {
       "idx": 13,
       "id": "jailbreak",
-      "结果": "OK role=system 3字符"
+      "结果": "OK role=system 19字符"
      }
     ]
    }
@@ -884,7 +884,7 @@
      {
       "idx": 6,
       "id": "jailbreak",
-      "结果": "OK role=system 2字符"
+      "结果": "OK role=system 19字符"
      }
     ]
    }

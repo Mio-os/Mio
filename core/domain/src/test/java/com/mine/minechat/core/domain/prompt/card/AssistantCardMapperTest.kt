@@ -12,8 +12,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.Base64
 
-// AssistantCardMapper 收口单测：16 字段三方向对拍、本机配置保留、两路线 systemPrompt 分叉、
-// 宏上下文映射，外加 card_golden.json 全链金往返（字段零损）。
+// AssistantCardMapper 收口单测：16 字段三方向对拍、本机配置保留、管线/宏上下文映射，
+// 外加 card_golden.json 全链金往返（字段零损）。
 class AssistantCardMapperTest {
 
     private val profile = UserProfile(name = "测试用户", persona = "用户设定")
@@ -42,7 +42,6 @@ class AssistantCardMapperTest {
         id = "a1",
         name = "旧名",
         avatar = "/sdcard/a.png",
-        systemPrompt = "本机系统提示",
         modelId = "m1",
         background = "/bg.png",
         presetId = "p1",
@@ -59,9 +58,8 @@ class AssistantCardMapperTest {
         assertEquals(fields.scenario, a.scenario)
         assertEquals(fields.firstMessage, a.firstMessage)
         assertEquals(fields.mesExamples, a.mesExamples)
-        // 落位：卡的 system_prompt → mainPromptOverride（助手原生 systemPrompt 不属卡面）
+        // 落位：卡的 system_prompt → mainPromptOverride
         assertEquals(fields.systemPrompt, a.mainPromptOverride)
-        assertEquals("", a.systemPrompt)
         assertEquals(fields.postHistoryInstructions, a.postHistoryInstructions)
         assertEquals(fields.creatorNotes, a.creatorNotes)
         assertEquals(fields.alternateGreetings, a.alternateGreetings)
@@ -100,7 +98,6 @@ class AssistantCardMapperTest {
         assertEquals("a1", a.id)
         assertEquals("m1", a.modelId)
         assertEquals("/sdcard/a.png", a.avatar)
-        assertEquals("本机系统提示", a.systemPrompt)
         assertEquals("/bg.png", a.background)
         assertEquals("p1", a.presetId)
         assertEquals(false, a.worldBookEnabled)
@@ -116,15 +113,12 @@ class AssistantCardMapperTest {
     }
 
     @Test
-    fun `pipelineCardOf maps override and fallback`() {
+    fun `pipelineCardOf maps card system prompt`() {
         val both = local.copy(mainPromptOverride = "覆盖提示")
-        // override 在场：systemPrompt = mainPromptOverride（覆盖预设 main 槽）
+        // systemPrompt = 卡字段 mainPromptOverride（{{charPrompt}} 宏站位取值口）
         assertEquals("覆盖提示", AssistantCardMapper.pipelineCardOf(both).systemPrompt)
-        // override 空白：回落助手原生（卡导入置空时退助手提示）
-        assertEquals(
-            "本机系统提示",
-            AssistantCardMapper.pipelineCardOf(local).systemPrompt,
-        )
+        // override 空白 → 空（助手级系统提示已移除，无回落）
+        assertEquals("", AssistantCardMapper.pipelineCardOf(local).systemPrompt)
         // 其余字段直映（10 字段）
         val card = AssistantCardMapper.pipelineCardOf(both)
         assertEquals(local.name, card.name)
@@ -153,11 +147,8 @@ class AssistantCardMapperTest {
         assertEquals(local.creatorNotes, ctx.creatorNotes)
         assertEquals(local.characterVersion, ctx.charVersion)
         assertEquals("覆盖提示", ctx.charPrompt)
-        // override 空白 → 回落助手原生系统提示
-        assertEquals(
-            "本机系统提示",
-            AssistantCardMapper.macroContextOf(local, profile).charPrompt,
-        )
+        // override 空白 → 空（助手级系统提示已移除，无回落）
+        assertEquals("", AssistantCardMapper.macroContextOf(local, profile).charPrompt)
     }
 
     // ── 金往返：真实卡材料（Python 合成 golden 7 用例）全链零损 ──

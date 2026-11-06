@@ -35,11 +35,11 @@ const val SAMPLING_TOP_P_MIN = 0f
 const val SAMPLING_TOP_P_MAX = 1f
 
 // 助手（角色）：身份 + 角色卡 + 绑定模型 + ST 绑定 + 压缩配置；name 同时是角色卡的角色名
+// 助手级「系统提示」已移除（2026-11-06 用户令）：提示工程载体只剩角色卡（system_prompt = 卡字段 mainPromptOverride）
 data class Assistant(
     val id: String,
     val name: String,
     val avatar: String,
-    val systemPrompt: String,
     val modelId: String,
     // ---- 角色卡：基础六项（name 即角色名，不重复存） ----
     val description: String = "",

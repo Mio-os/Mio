@@ -86,7 +86,6 @@ class AssistantEditViewModelListFieldsTest {
         id = id,
         name = "名",
         avatar = "",
-        systemPrompt = "",
         modelId = "m1",
         cardTags = cardTags,
         groupOnlyGreetings = groupOnlyGreetings,

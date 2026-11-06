@@ -73,7 +73,7 @@ class AgentRunToolTest {
         sessions.add(ChatSession(id = "s1", title = "会话", assistantId = "a1"))
         assistants.add(
             Assistant(
-                id = "a1", name = "默认助手", avatar = "", systemPrompt = "", modelId = "m1",
+                id = "a1", name = "默认助手", avatar = "", modelId = "m1",
                 localTools = listOf("moegirl", "agent"),
             ),
         )

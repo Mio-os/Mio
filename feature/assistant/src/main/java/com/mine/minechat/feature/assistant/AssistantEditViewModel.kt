@@ -53,7 +53,6 @@ class AssistantEditViewModel(
     }
 
     fun onNameChange(value: String) = update { it.copy(name = value) }
-    fun onSystemPromptChange(value: String) = update { it.copy(systemPrompt = value) }
 
     // ---- 角色卡字段 ----
     fun onDescriptionChange(value: String) = update { it.copy(description = value) }

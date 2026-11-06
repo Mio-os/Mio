@@ -43,7 +43,6 @@ class AssistantDetailViewModel(
                         id = newId,
                         name = NEW_ASSISTANT_NAME,
                         avatar = "",
-                        systemPrompt = "",
                         modelId = modelRepo.models.first().firstOrNull()?.id.orEmpty(),
                     ),
                 )

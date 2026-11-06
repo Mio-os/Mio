@@ -6,7 +6,6 @@
     <string name="assistant_empty">暂无助手，点击右上角 + 新建或导入</string>
     <string name="assistant_detail_title">助手详情</string>
     <string name="assistant_name_label">助手名称</string>
-    <string name="assistant_system_prompt_label">系统提示词</string>
     <string name="assistant_save">保存</string>
     <string name="assistant_basic_settings">基础设定</string>
     <string name="assistant_model_config">模型配置</string>
@@ -65,8 +64,6 @@
     <string name="assistant_memory">记忆</string>
     <string name="assistant_memory_desc">这个角色自己的记忆：剧情沉淀与现场卡</string>
     <string name="assistant_prompt_section">提示工程</string>
-    <string name="assistant_simple_prompt">系统提示</string>
-    <string name="assistant_simple_prompt_desc">助手级简单提示设计</string>
     <string name="assistant_card_entry">角色卡</string>
     <string name="assistant_card_desc">助手级角色卡字段</string>
     <string name="assistant_worldbook">助手级世界书</string>

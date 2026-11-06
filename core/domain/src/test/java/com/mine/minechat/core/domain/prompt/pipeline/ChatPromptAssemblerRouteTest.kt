@@ -41,11 +41,11 @@ class ChatPromptAssemblerRouteTest {
 
     @Test
     fun `未绑回落内置地板`() = runBlocking {
-        // 内置地板 = 极简（main + 世界书 + chatHistory；描述槽关）⇒ 系统提示经 main 槽顶上、描述不注入
+        // 内置地板：main 宏站位（{{charPrompt}}）解析空 → 丢空；地板 = 世界书两槽 + 历史（零系统注入）
         val result = assembler(presets = builtinOnly())
             .assemble(assistant(presetId = ""), sessionConfig = SessionConfig(presetId = ""), modelWireId = "gpt", history = emptyList(), userInput = userInput)
-        assertEquals("system", result.messages.first().role)
-        assertEquals("系统提示", result.messages.first().texts.joinToString(""), "助手系统提示经卡覆盖进 main 槽")
+        assertEquals("user", result.messages.first().role)
+        assertEquals("你好", result.messages.first().texts.joinToString(""), "地板零系统注入：首条即用户输入")
         assertTrue(result.messages.none { m -> m.texts.any { it.contains("角色描述正文") } }, "内置地板描述槽关 = 不注入")
     }
 
@@ -54,7 +54,7 @@ class ChatPromptAssemblerRouteTest {
         // 快照绑定的预设已被删除（fake 库查不到 ghost）⇒ 视为未绑定，下沉内置
         val result = assembler(presets = builtinOnly())
             .assemble(assistant(presetId = "ghost"), sessionConfig = SessionConfig(presetId = "ghost"), modelWireId = "gpt", history = emptyList(), userInput = userInput)
-        assertEquals("system", result.messages.first().role, "悬空引用下沉内置默认预设")
+        assertEquals("user", result.messages.first().role, "悬空引用下沉内置默认预设（地板零系统注入）")
     }
 
     @Test
@@ -106,7 +106,6 @@ class ChatPromptAssemblerRouteTest {
         id = "a1",
         name = "甲",
         avatar = "",
-        systemPrompt = "系统提示",
         modelId = "m1",
         description = "角色描述正文",
         mainPromptOverride = "",

@@ -56,7 +56,7 @@ fun AssistantBackground(
 @Composable
 private fun AssistantBackgroundGradientPreview() {
     MineChatTheme {
-        AssistantBackground(assistant = Assistant(id = "a", name = "A", avatar = "A", systemPrompt = "", modelId = "", useGradientBackground = true))
+        AssistantBackground(assistant = Assistant(id = "a", name = "A", avatar = "A", modelId = "", useGradientBackground = true))
     }
 }
 

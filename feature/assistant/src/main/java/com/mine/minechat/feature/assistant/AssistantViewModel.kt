@@ -56,7 +56,6 @@ class AssistantViewModel(
                 id = newId,
                 name = name,
                 avatar = "",
-                systemPrompt = "",
                 modelId = modelRepo.models.first().firstOrNull()?.id.orEmpty(),
             )
         )

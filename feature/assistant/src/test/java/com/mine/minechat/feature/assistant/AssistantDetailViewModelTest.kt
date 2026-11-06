@@ -66,7 +66,7 @@ class AssistantDetailViewModelTest {
     }
 
     private fun assistant(id: String, name: String, modelId: String) =
-        Assistant(id = id, name = name, avatar = "", systemPrompt = "", modelId = modelId)
+        Assistant(id = id, name = name, avatar = "", modelId = modelId)
 
     private fun model(id: String, name: String = id) = ModelInfo(id = id, wireId = id, name = name, providerId = "p1")
 

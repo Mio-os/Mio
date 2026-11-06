@@ -150,7 +150,7 @@ class AssistantDeletionTest {
     }
 
     private fun assistant(id: String) =
-        Assistant(id = id, name = "助手$id", avatar = "", systemPrompt = "", modelId = "")
+        Assistant(id = id, name = "助手$id", avatar = "", modelId = "")
 
     // 装配用例，持有 selection 供断言读 currentAssistantId。
     private fun build(

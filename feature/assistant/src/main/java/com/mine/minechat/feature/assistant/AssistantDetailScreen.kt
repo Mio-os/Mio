@@ -45,7 +45,6 @@ fun AssistantDetailScreen(
     onModelConfigClick: (String) -> Unit = {},
     onSettingsClick: (String) -> Unit = {},
     onTavernBindingClick: (String) -> Unit = {},
-    onSystemPromptClick: (String) -> Unit = {},
     onCardClick: (String) -> Unit = {},
     onWorldBookClick: (String) -> Unit = {},
     onRegexClick: (String) -> Unit = {},
@@ -61,7 +60,6 @@ fun AssistantDetailScreen(
         onModelConfigClick = onModelConfigClick,
         onSettingsClick = onSettingsClick,
         onTavernBindingClick = onTavernBindingClick,
-        onSystemPromptClick = onSystemPromptClick,
         onCardClick = onCardClick,
         onWorldBookClick = onWorldBookClick,
         onRegexClick = onRegexClick,
@@ -78,7 +76,6 @@ private fun AssistantDetailContent(
     onModelConfigClick: (String) -> Unit,
     onSettingsClick: (String) -> Unit,
     onTavernBindingClick: (String) -> Unit,
-    onSystemPromptClick: (String) -> Unit,
     onCardClick: (String) -> Unit,
     onWorldBookClick: (String) -> Unit,
     onRegexClick: (String) -> Unit,
@@ -111,7 +108,6 @@ private fun AssistantDetailContent(
         )
         PromptEngineeringGroup(
             id = id,
-            onSystemPromptClick = onSystemPromptClick,
             onCardClick = onCardClick,
             onWorldBookClick = onWorldBookClick,
             onRegexClick = onRegexClick,
@@ -203,22 +199,15 @@ private fun FeatureConfigGroup(
     }
 }
 
-// 提示工程组：系统提示 / 角色卡 / 助手级世界书 / 助手级正则四入口。
+// 提示工程组：角色卡 / 助手级世界书 / 助手级正则三入口（助手级系统提示已移除）。
 @Composable
 private fun PromptEngineeringGroup(
     id: String?,
-    onSystemPromptClick: (String) -> Unit,
     onCardClick: (String) -> Unit,
     onWorldBookClick: (String) -> Unit,
     onRegexClick: (String) -> Unit,
 ) {
     CardGroup(title = { Text(stringResource(R.string.assistant_prompt_section)) }) {
-        item(
-            onClick = id?.let { i -> { onSystemPromptClick(i) } },
-            leadingContent = { DetailItemIcon(AppIcons.Assistant_SystemPrompt) },
-            headlineContent = { Text(stringResource(R.string.assistant_simple_prompt)) },
-            supportingContent = { Text(stringResource(R.string.assistant_simple_prompt_desc)) },
-        )
         item(
             onClick = id?.let { i -> { onCardClick(i) } },
             leadingContent = { DetailItemIcon(AppIcons.Assistant_CharacterCard) },
@@ -258,13 +247,12 @@ private fun AssistantDetailPreview() {
         AssistantDetailContent(
             uiState = AssistantDetailUiState(
                 id = "a1",
-                assistant = Assistant("a1", "默认助手", "", "你好", "claude-sonnet"),
+                assistant = Assistant("a1", "默认助手", "", modelId = "claude-sonnet"),
             ),
             onBack = {},
             onModelConfigClick = {},
             onSettingsClick = {},
             onTavernBindingClick = {},
-            onSystemPromptClick = {},
             onCardClick = {},
             onWorldBookClick = {},
             onRegexClick = {},

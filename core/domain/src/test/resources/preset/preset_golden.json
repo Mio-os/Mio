@@ -691,7 +691,7 @@
      {
       "idx": 0,
       "id": "main",
-      "结果": "OK role=system 6字符"
+      "结果": "OK role=system 8字符"
      },
      {
       "idx": 1,
@@ -712,7 +712,7 @@
     "msgs": [
      {
       "role": "system",
-      "content": "卡级主提示词",
+      "content": "主提示词·仓库版",
       "slot": "main"
      },
      {

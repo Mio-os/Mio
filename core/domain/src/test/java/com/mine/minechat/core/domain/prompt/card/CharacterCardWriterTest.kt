@@ -24,7 +24,6 @@ class CharacterCardWriterTest {
         id = "a1",
         name = "爱丽丝",
         avatar = "/sdcard/avatar.png",
-        systemPrompt = "", // 助手原生字段，不属卡面（导出走 mainPromptOverride）
         modelId = "m1",
         description = "角色描述",
         personality = "开朗活泼",

@@ -107,7 +107,6 @@ internal fun layoutAssistant(
     id = id,
     name = "测试助手",
     avatar = "",
-    systemPrompt = "",
     modelId = "m1",
     alternateGreetings = alternateGreetings,
 )

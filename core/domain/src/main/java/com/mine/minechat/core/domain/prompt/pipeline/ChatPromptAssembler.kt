@@ -65,7 +65,7 @@ class ChatPromptAssembler(
             ?: MemoryPools.EMPTY
         val config = configOf(modelWireId, profile, memoryPools)
 
-        // 单组装路线（提示词工程统一）：载荷两层（快照绑定 → 内置兜底），助手系统提示经卡覆盖进 main 槽
+        // 单组装路线（提示词工程统一）：载荷两层（快照绑定 → 内置兜底）；卡 system_prompt 经 {{charPrompt}} 宏站位进 main 条目
         val cfg = PromptRouteResolver.effectiveConfig(sessionConfig, assistant)
         val payload = PromptRouteResolver.resolvePreset(
             configPresetId = cfg.presetId,
@@ -153,6 +153,6 @@ class ChatPromptAssembler(
         }.ifEmpty { listOf(ChatMessagePart.Text(baked)) }
     }
 
-    // 助手 → 角色卡管线视图：mainPromptOverride.ifBlank { systemPrompt } 覆盖预设 main 槽
+    // 助手 → 角色卡管线视图：systemPrompt = 卡字段 mainPromptOverride（{{charPrompt}} 宏站位取值口）
     private fun cardOf(a: Assistant) = AssistantCardMapper.pipelineCardOf(a)
 }

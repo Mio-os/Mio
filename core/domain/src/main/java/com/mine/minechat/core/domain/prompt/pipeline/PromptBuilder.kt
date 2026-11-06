@@ -71,7 +71,7 @@ object PromptBuilder {
         if (preset != null && config.presetEnabled) {
             val r = PresetExpander.expand(
                 entries = preset.entries.filter { it.mounted }.sortedBy { it.entryIndex },
-                slots = buildSlots(preset, cf, wi),
+                slots = buildSlots(wi),
                 history = hist.map { PresetExpander.ChatHistoryLine(it.role, it.content, it.segments) },
                 depthGroups = wi.depthGroups,
                 onlyEnabled = config.presetOnlyEnabled,
@@ -146,24 +146,11 @@ object PromptBuilder {
 
     // ── 私有步骤 ──
 
-    // SLOT 构造：世界书两槽 + main/jailbreak 卡覆盖槽（卡字段槽已退役——条目自带宏站位内容，步骤 10 解析）。
-    private fun buildSlots(
-        preset: TavernPreset,
-        cf: Map<String, String>,
-        wi: PipelineWorldInfo.Outputs,
-    ): Map<String, String> {
-        val slots = mutableMapOf(
-            "worldInfoBefore" to wi.wiBefore,
-            "worldInfoAfter" to wi.wiAfter,
-            // main 槽回落 = 预设仓库 main 的**原始** content（未过宏，对照 repo.get('main')）
-            "main" to (preset.entries.firstOrNull { it.identifier == "main" }?.content ?: ""),
-        )
-        val main = cf.getValue("system_prompt")
-        if (main.isNotBlank()) slots["main"] = main
-        val jailbreak = cf.getValue("post_history_instructions")
-        if (jailbreak.isNotBlank()) slots["jailbreak"] = jailbreak
-        return slots
-    }
+    // SLOT 构造：世界书两槽 = 唯一结构性盒子；main/jailbreak 覆盖槽已退役——卡指令走条目宏站位（{{charPrompt}}/{{charInstruction}}）。
+    private fun buildSlots(wi: PipelineWorldInfo.Outputs): Map<String, String> = mapOf(
+        "worldInfoBefore" to wi.wiBefore,
+        "worldInfoAfter" to wi.wiAfter,
+    )
 
     // squash：连续可合并 system 以 '\n' 并入上一条；结构化历史行永不并入（工具配对不可吞）。
 

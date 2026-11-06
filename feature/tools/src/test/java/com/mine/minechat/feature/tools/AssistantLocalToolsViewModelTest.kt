@@ -105,7 +105,6 @@ class AssistantLocalToolsViewModelTest {
         id = "a1",
         name = "助手",
         avatar = "",
-        systemPrompt = "",
         modelId = "m1",
         localTools = localTools,
         knowledgeBaseId = knowledgeBaseId,

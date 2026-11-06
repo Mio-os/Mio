@@ -12,7 +12,6 @@ class ToolSelectionTest {
         id = "a1",
         name = "助手",
         avatar = "",
-        systemPrompt = "",
         modelId = "m1",
         localTools = listOf("moegirl"),
     )
