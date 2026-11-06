@@ -22,6 +22,7 @@ import com.mine.minechat.core.tools.local.ScheduleDeleteTool
 import com.mine.minechat.core.tools.local.ScheduleListTool
 import com.mine.minechat.core.tools.local.ScheduleUpdateTool
 import com.mine.minechat.core.tools.local.SearchToolsTool
+import com.mine.minechat.core.tools.local.SessionSearchTool
 import com.mine.minechat.core.tools.local.hanimeTools
 import com.mine.minechat.core.tools.local.imageTools
 import com.mine.minechat.core.tools.local.moegirlTools
@@ -104,6 +105,8 @@ val appModule = module {
             AgentRunTool(agentDeps) +
             // 子代理控制面：列 / 续话 / 停止（#72 M2）
             agentControlTools(agentDeps) +
+            // 会话检索：消息全文 + 事件日志（#72 M3）
+            SessionSearchTool(get()) +
             goalTools(get()) +
             TodoWriteTool(get(), get()) +
             ScheduleCreateTool(get(), get()) + ScheduleListTool(get(), get()) +

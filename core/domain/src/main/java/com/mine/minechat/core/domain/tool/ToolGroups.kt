@@ -23,3 +23,6 @@ const val TODO_TOOL_ID = "todo"
 
 // 定时唤醒工具组 id（schedule_* 四件套，实现在 core:tools）。
 const val SCHEDULE_TOOL_ID = "schedule"
+
+// 会话检索工具组 id（session_search，实现在 core:tools）。
+const val SESSION_TOOL_ID = "session"

@@ -4,6 +4,7 @@ import com.mine.minechat.core.database.dao.HomeUsageSnapshot
 import com.mine.minechat.core.database.dao.MessageDao
 import com.mine.minechat.core.database.dao.MessagePartDao
 import com.mine.minechat.core.database.dao.PartFilePathRow
+import com.mine.minechat.core.database.dao.PartSearchRow
 import com.mine.minechat.core.database.dao.PartUsageAggRow
 import com.mine.minechat.core.database.entity.MessageEntity
 import com.mine.minechat.core.database.entity.MessagePartEntity
@@ -104,6 +105,9 @@ internal class FakeMessagePartDao(private val messages: FakeMessageDao) : Messag
 
     override suspend fun loadAllAttachmentPaths(types: List<String>): List<String> =
         error("附件差集清扫不属树形态测试的范围")
+
+    override suspend fun searchContent(pattern: String, sessionId: String?, limit: Int): List<PartSearchRow> =
+        error("会话检索不属树形态测试的范围")
 }
 
 // 附件仓库空实现：压缩的插入/展开不碰附件（真实现要 androidContext()，纯 JVM 构造不出来）

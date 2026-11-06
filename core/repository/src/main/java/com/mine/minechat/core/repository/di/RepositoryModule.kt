@@ -22,6 +22,8 @@ import com.mine.minechat.core.domain.repository.ToolSettingsRepository
 import com.mine.minechat.core.domain.repository.UsageStatsRepository
 import com.mine.minechat.core.domain.repository.VoiceProfilesRepository
 import com.mine.minechat.core.domain.repository.WorldBookRepository
+import com.mine.minechat.core.domain.session.SessionLogSource
+import com.mine.minechat.core.domain.session.SessionQuery
 import com.mine.minechat.core.network.di.networkModule
 import com.mine.minechat.core.repository.AssistantRepositoryImpl
 import com.mine.minechat.core.repository.AttachmentRepositoryImpl
@@ -44,6 +46,9 @@ import com.mine.minechat.core.repository.ToolSettingsRepositoryImpl
 import com.mine.minechat.core.repository.UsageStatsRepositoryImpl
 import com.mine.minechat.core.repository.VoiceProfilesRepositoryImpl
 import com.mine.minechat.core.repository.WorldBookRepositoryImpl
+import com.mine.minechat.core.repository.SessionQueryImpl
+import com.mine.minechat.core.session.FileSessionLogSource
+import java.io.File
 import com.mine.minechat.core.repository.security.ApiKeyCipher
 import com.mine.minechat.core.repository.security.KeystoreApiKeyCipher
 import org.koin.android.ext.koin.androidContext
@@ -87,4 +92,12 @@ val repositoryModule = module {
     }
     // 流程图资产：Room flow 表，payload 整包 JSON；死引用读侧过滤
     single<FlowRepository> { FlowRepositoryImpl(get()) }
+    // 会话检索（#72 M3）：消息全文 LIKE + 事件日志；读口与 ChatModule 的 session-log 同根
+    single<SessionQuery> {
+        SessionQueryImpl(
+            partDao = get(),
+            sessionRepo = get(),
+            logSource = FileSessionLogSource(File(androidContext().filesDir, "session-log")),
+        )
+    }
 }

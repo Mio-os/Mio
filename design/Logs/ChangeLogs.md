@@ -1,3 +1,14 @@
+## 2026-11-06 · #72 M3 落地：会话检索 session_search——消息全文 LIKE 跨会话 + 事件日志双源
+
+- **改了什么（工具补全 M3 / T3.1–T3.4）**：
+  1. **接口与纯函数**（`core:domain/session/SessionQuery.kt`）：`searchMessages`（跨会话消息全文）+ `searchEvents`（本会话事件日志）+ `SessionQueryHit`（会话/标题/角色/分片类型/片段）+ 纯函数 `escapeLikePattern`（LIKE 通配转义配 ESCAPE）/ `buildSnippet`（命中窗口片段，换行压平）；
+  2. **DAO**（`MessagePartDao.searchContent`）：`message_part.content LIKE :pattern ESCAPE '\'` 跨会话 JOIN `message` 取归属（`PartSearchRow` 投影：消息 id/会话/角色/分片类型/时间/正文）——**parts 是独立表**，不是 message.content 列 JSON（动手前核实）；
+  3. **实现**（`core:repository/SessionQueryImpl.kt`，**方案原写 feature:chat，按架构归位 core:repository**——feature 只有接口没 DAO）：标题按命中会话去重解析；事件日志 = `FileSessionLogSource`（与 ChatModule 的 session-log 同根）payload 过滤保最近、行截 300 字；core:repository 补 core:session 依赖；
+  4. **工具**（`core:tools/local/SessionSearchTool.kt`，新组 `SESSION_TOOL_ID="session"`）：`session_search(query, session_id?, limit?, in_events?)`——消息模式命中行带「会话标题 sid=xxx [角色/类型] 片段」；`in_events=true` 翻本会话执行记录（缺省回退当前会话）；空命中提示换关键词或事件模式。
+- **影响什么逻辑**：模型第一次能查自己的历史——跨会话找旧对话内容、审计自己调过什么工具；会话日志从「只写不读」变为有消费面（#72 立项时点名的缺口闭合）。
+- **验证**：`SessionQueryTest` 3 例（转义/窗口/换行压平）+ `SessionSearchToolTest` 5 例（格式/空提示/事件回退/缺会话拒/limit 钳制）+ `RepositoryTestSupport` 假件补 searchContent 桩 + 全模块单测（1000 任务）+ `lineGate` + `:app:compileDebugKotlin` 全绿；**真机待验**（重点：让模型回忆「我们之前聊过 X 吗」→ 跨会话命中；`in_events=true` 查自己调过的工具）。
+- **连带**：FILETREE（SessionQuery/SessionSearchTool/SessionQueryImpl 三新节点 + MessagePartDao/ToolGroups 两行改写）；#72 分家台账 T3.1–T3.4 销号；全局 #72 状态更新；本条。
+
 ## 2026-11-06 · #72 M2 落地：子代理控制面——列 / 续话 / 止损 + agent_run(fork_parent)
 
 - **改了什么（工具补全 M2 / T2.1–T2.5）**：

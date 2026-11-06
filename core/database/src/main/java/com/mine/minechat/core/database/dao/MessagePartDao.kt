@@ -68,7 +68,36 @@ interface MessagePartDao {
     // 形态锁定单表无 JOIN（联表会误判无引用而删掉用户文件）；types 须传常量非空列表。
     @Query("SELECT content FROM message_part WHERE type IN (:types)")
     suspend fun loadAllAttachmentPaths(types: List<String>): List<String>
+
+    // 会话检索（#72 M3）：content LIKE 全文命中，跨会话（sessionId 空 = 全部）；ESCAPE '\' 防通配注入。
+    @Query(
+        """
+        SELECT mp.message_id AS messageId,
+               m.session_id AS sessionId,
+               m.role AS role,
+               mp.type AS partType,
+               m.created_at AS createdAt,
+               mp.content AS content
+        FROM message_part mp
+        INNER JOIN message m ON m.id = mp.message_id
+        WHERE mp.content LIKE :pattern ESCAPE '\'
+          AND (:sessionId IS NULL OR m.session_id = :sessionId)
+        ORDER BY m.created_at DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun searchContent(pattern: String, sessionId: String?, limit: Int): List<PartSearchRow>
 }
+
+// 会话检索命中行：消息归属（会话/角色/时间）+ 命中分片类型与正文。
+data class PartSearchRow(
+    val messageId: String,
+    val sessionId: String,
+    val role: String,
+    val partType: String,
+    val createdAt: Long,
+    val content: String,
+)
 
 // 数据详情聚合行（type × 助手）：字节/字符已在 SQL 侧 SUM 完；图片/文件行只消费 partCount。
 data class PartUsageAggRow(

@@ -23,6 +23,7 @@ dependencies {
     implementation(project(":core:database"))
     implementation(project(":core:datastore"))
     implementation(project(":core:network"))
+    implementation(project(":core:session"))
 
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.koin.core)
