@@ -29,6 +29,8 @@ import com.mine.minechat.feature.chat.ChatUiState
 import com.mine.minechat.feature.chat.LruMap
 import com.mine.minechat.feature.chat.composer.ComposerBar
 import com.mine.minechat.feature.chat.composer.ComposerBindings
+import com.mine.minechat.feature.chat.composer.ComposerGlass
+import com.mine.minechat.feature.chat.composer.LocalComposerGlass
 import com.mine.minechat.feature.chat.composer.LocalPillGestureOverlay
 import com.mine.minechat.feature.chat.composer.PillGestureOverlayState
 import com.mine.minechat.feature.chat.composer.PillGestureSelector
@@ -78,8 +80,15 @@ internal fun ChatScaffoldContent(
 
     // 手势选择器浮层状态（页内图层）：胶囊写、本层渲——同窗 ⇒ 能盖住系统状态栏，也绝不吞触摸
     val pillGestureOverlay = remember { PillGestureOverlayState() }
+    // 玻璃配置广播：待发送/任务清单卡读 LocalComposerGlass 接输入框同槽表面（记 key 防每重组换新实例）
+    val composerGlass = remember(composer.glassBlur, composer.hazeState) {
+        ComposerGlass(composer.glassBlur, composer.hazeState)
+    }
 
-    CompositionLocalProvider(LocalPillGestureOverlay provides pillGestureOverlay) {
+    CompositionLocalProvider(
+        LocalPillGestureOverlay provides pillGestureOverlay,
+        LocalComposerGlass provides composerGlass,
+    ) {
     Box {
     Scaffold(
         containerColor = Color.Transparent,

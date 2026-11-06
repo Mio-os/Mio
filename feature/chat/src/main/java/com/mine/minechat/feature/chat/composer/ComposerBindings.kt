@@ -1,6 +1,7 @@
 package com.mine.minechat.feature.chat.composer
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.SessionConfig
@@ -49,3 +50,8 @@ data class ComposerBindings(
     // 会话记忆整页路由（参数 = 会话 id）。
     val onOpenSessionMemory: (String) -> Unit = {},
 )
+
+// 输入区悬浮卡（待发送/任务清单）的玻璃配置：ChatScaffoldContent 注入，卡读它走输入框同槽表面体系
+data class ComposerGlass(val glassBlur: Boolean = false, val hazeState: HazeState? = null)
+
+val LocalComposerGlass = staticCompositionLocalOf { ComposerGlass() }

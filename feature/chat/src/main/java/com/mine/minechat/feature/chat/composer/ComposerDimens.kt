@@ -10,4 +10,7 @@ internal object ComposerDimens {
     val buttonSize = 32.dp
     // 居中装饰胶囊宽（高即 buttonSize）。
     val pillWidth = 128.dp
+    // 输入区悬浮卡（待发送/任务清单）：圆角与底距；两侧边距与气泡同槽走 barMargin。
+    val cardCorner = 14.dp
+    val cardBottomGap = 6.dp
 }

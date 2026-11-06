@@ -27,12 +27,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.icon.AppIcons
+import com.mine.minechat.core.designsystem.theme.style.surface
+import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.TodoItem
 import com.mine.minechat.core.model.TodoStatus
@@ -51,14 +54,18 @@ internal fun TodoCard(viewModel: TodoViewModel = koinViewModel()) {
         enter = expandVertically(animationSpec = tween(180)) + fadeIn(animationSpec = tween(180)),
         exit = shrinkVertically(animationSpec = tween(150)) + fadeOut(animationSpec = tween(150)),
     ) {
+        // 输入框同槽表面：玻璃开+采样在位 = 毛玻璃+发丝描边；关 = 颗粒+发丝描边（配置经 LocalComposerGlass 广播）
+        val glass = LocalComposerGlass.current
+        val surfaceStyle = surfaceStylePack(glass.glassBlur && glass.hazeState != null).composer
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp)
-                .padding(bottom = 6.dp),
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            tonalElevation = 1.dp,
+                .padding(horizontal = ComposerDimens.barMargin)
+                .padding(bottom = ComposerDimens.cardBottomGap)
+                .surface(surfaceStyle, RoundedCornerShape(ComposerDimens.cardCorner), glass.hazeState),
+            shape = RoundedCornerShape(ComposerDimens.cardCorner),
+            // 填充/描边全由 Modifier.surface 收口，Surface 只做壳
+            color = Color.Transparent,
         ) {
             Column(Modifier.animateContentSize()) {
                 TodoHeader(items = items, expanded = expanded, onToggle = { expanded = !expanded })

@@ -1,3 +1,10 @@
+## 2026-11-06 · 输入区悬浮卡（待发送/任务清单）接表面体系：颗粒/毛玻璃 + 发丝描边收口
+
+- **改了什么**：① `ComposerBindings` 新增 `ComposerGlass`（glassBlur + hazeState）与 `LocalComposerGlass`；`ChatScaffoldContent` 注入（remember 记 key 防每重组换新实例）——槽位 lambda 默认值够不到 `composer` 参数、子代理页覆写槽位也要吃到，CompositionLocal 一处注入全调用点受益（`LocalPillGestureOverlay` 同款先例）；② `QueueCard`（待发送条目栏）/ `TodoCard`（任务清单进度卡）从 `surfaceVariant` 平涂 + tonalElevation 收口进表面体系：`Surface` 改透明壳 + `Modifier.surface(surfaceStylePack(glassBlur && hazeState != null).composer, shape, hazeState)`——玻璃开 = 毛玻璃采样 + 发丝描边，关 = 颗粒贴纸 + 发丝描边，与输入框气泡同槽同配方；③ 两卡的 14dp 圆角与 6dp 底距上提 `ComposerDimens.cardCorner`/`cardBottomGap`，两侧边距改走 `barMargin`（与输入气泡同槽）。
+- **影响什么逻辑**：输入框正上方两张悬浮卡随「毛玻璃效果」全局闸联动（此前恒平涂、玻璃开关与它们无关）；子代理页覆写 `todoCard` 槽位同样吃到（Local 注入点在骨架层）。卡内容、动画（expand/shrink + animateContentSize）、操作零改动。
+- **验证**：`:app:compileDebugKotlin` + `lineGate` 硬门全绿；未出包（按令）。真机验收归用户：玻璃开 → 两卡 = 毛玻璃 + 发丝描边；玻璃关 → 颗粒 + 发丝描边；与输入框气泡观感一体。
+- **连带**：FILETREE（QueueCard/TodoCard/ChatScaffoldContent/ComposerBindings/ComposerDimens 五条目，顺手清 ComposerDimens 条目里过时的 barMargin=10dp 描述〔现为 12dp〕）；本条。
+
 ## 2026-11-06 · 配置四页首帧兜底修复：宿主快照随路由同步送入，工具页结构恒在（治冷启动转场抖动）
 
 - **改了什么**：① 回调链扩为 `onOpenSessionConfig(target, snapshot)`——`ComposerBindings`/`ComposerBar` 四点击点（工具/绑定/执行模式/压缩）把**点击瞬间已握有的 effectiveConfig**（配置盒菜单摘要同一条流）随回调送出；`ChatScreen`/`ChatScreenData`/`SubagentChatScreen` 签名穿线；② app 壳 `AppNavDisplay` 持 `configFallback`（push 前先写值），`SessionConfigRoute` entry 以 `fallbackConfig` 传给 `SessionConfigScreen`；③ 四 Host 消费：工具页**摘掉自建 PromptModeViewModel**（冗余 Room 订阅链，真值流 = slot 内 `SessionLocalToolsViewModel`，快照即首帧正文）；注入/执行模式/压缩页 `config ?: fallbackConfig` 就近兜底（VM 流到场即接管）；④ `SessionLocalToolsBody` 展示链补末端：`config ?: fallbackConfig ?: SessionConfig()`——快照也缺（进程恢复）时六分区以全默认**同构占位**，结构首帧恒在、数据到场只做等高换装；失效的「分区全空」MineLog 诊断随病灶一并摘除。
