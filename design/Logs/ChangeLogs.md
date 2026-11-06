@@ -1,3 +1,11 @@
+## 2026-11-06 · 立档：工具补全——DSH 工具面缺口全量对齐（方案成稿，零代码）
+
+- **触发**：用户令「开始设计，设计之后准备开始做，基本上全部补上去」——承接同日工具缺口审查（DSH 25 个 `dsh-tool-*` 包 + `dsh-plan-mode` 从 asar 抠出全量对照）。
+- **产出**：新建 `design/功能/工具补全/`——`方案.md`（D1–D14 + §2 十一条取证 + M0–M8 分期 + §4 验收 + §5 十条风险）+ `待办清单.md`（分家台账 T0.1–T9.3）。
+- **关键拍板**：① **M0 = #71 M1（身份即数据）共用**，不落地则全线不开工；② **视觉通道**（`ToolResultContent.modelImages` + 工具结果图转紧随 user 图片消息，三协议通吃；Claude 原生 tool_result 图块二期）是 `read_image` 的真堵点——`Tool.kt:24-28` 现通道仅展示不回模型；③ 子代理控制面命名从域前缀习惯（agent_list/agent_send/agent_interrupt）不照抄 DSH；④ `job_*` 绑 #70 `BackgroundJobCenter`（接口已备，补沉淀/压缩/子代理登记）；⑤ `web_search` 端点用户自填（#59 先例），**修订 #58「不封装 search」**（档案不回改）；⑥ **编排层否决 JS VM**——`agent_batch` 并行汇聚覆盖 workflow 主场景，ralph=goal+agent 组合、专家团=人设预设二期；⑦ 归属判据「真相住在哪层工具就放哪层」——15 项里 14 项原生、仅 `terminal_*` 归 workenv（复用 ShellSessionManager）。
+- **取证**：`BackgroundJobCenter` 接口（jobs StateFlow + cancel，现仅 workenv 实现）/ provider 四格式（OpenAI·OpenAIResponses·Claude·Gemini）/ agent_run 现签名（task/title/model_id）/ web 三件各自独立组 / 会话日志读口全段归并已备——均本轮读源码核过。
+- **连带**：`design/docs/待办清单.md` 新增 #72；`design/filetree/FILETREE.md` 新增 `功能/工具补全/` 节点；本条。
+
 ## 2026-11-06 · 复审修正：目标续轮方案四处硬伤 + FILETREE 超限（交接复审，零代码）
 
 - **触发**：用户令「任务交给 GLM 前都是 DeepSeek 改的，再审查一遍」——对上一条立档产出（方案 / 台账 / 树 / 日志 / 回滚点 / 提交）全量复核，逐条对源码验证。
