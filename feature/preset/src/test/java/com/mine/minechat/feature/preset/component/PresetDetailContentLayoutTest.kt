@@ -47,21 +47,15 @@ class PresetDetailContentLayoutTest {
         content(selectedTab = 0)
     }
 
-    // 模板页签：fillMaxSize + verticalScroll 的长表单
-    @Test
-    fun `预设详情页模板页签能完成布局`() {
-        content(selectedTab = 1)
-    }
-
     // 参数页签：同类长表单（两分组卡）
     @Test
     fun `预设详情页参数页签能完成布局`() {
-        content(selectedTab = 2)
+        content(selectedTab = 1)
     }
 
     // 配置页签：名称输入 + 正则入口卡 + 开关
     @Test
     fun `预设详情页配置页签能完成布局`() {
-        content(selectedTab = 3)
+        content(selectedTab = 2)
     }
 }

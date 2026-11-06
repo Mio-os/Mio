@@ -40,16 +40,6 @@ class TavernMacroResolver(
     }
     private val engine = MacroEngine(registry)
 
-    // ===== 旧引擎死代码候命簇（生产零引用，见类注释）=====
-
-    // 旧局部变量表（MacroEvaluator 编译面，生产路径不再读写）。
-    internal val localVars = mutableMapOf<String, String>()
-
-    // 旧全局变量表（同上）。
-    internal val globalVars = mutableMapOf<String, String>()
-
-    private val evaluator = MacroEvaluator(this)
-
     // 喂入聊天历史（{{lastMessage}} 系）；null 视为清空。
     fun feedChat(messages: List<MacroChatMessage>?) {
         chat = messages?.toList() ?: emptyList()
@@ -136,35 +126,11 @@ class TavernMacroResolver(
         ),
     )
 
-    // ===== 以下为旧路径遗存（死代码候命；仅 MacroEvaluator 回调，生产不可达）=====
-
-    // 旧单遍扫描（MacroEvaluator.eval 嵌套宏体回调）。
-    internal fun pass(text: String): String {
-        val sb = StringBuilder()
-        var last = 0
-        for (m in MACRO_RE.findAll(text)) {
-            sb.append(text, last, m.range.first)
-            sb.append(evaluator.eval(m.groupValues[1]))
-            last = m.range.last + 1
-        }
-        sb.append(text, last, text.length)
-        return sb.toString()
-    }
-
-    // 旧「最后一条指定角色消息」（MacroEvaluator 回调）。
-    internal fun lastOf(role: String): String {
-        for (m in chat.asReversed()) if (m.role == role) return m.content
-        return ""
-    }
-
     internal companion object {
         // Python CST = timezone(timedelta(hours=8))，nowProvider 默认时区。
         val CST: ZoneOffset = ZoneOffset.ofHours(8)
 
-        // '\x00TRIM\x00' NUL 哨兵（MacroEvaluator 引用）。
-        val TRIM_MARK = 0.toChar() + "TRIM" + 0.toChar()
-
-        // 允许一层嵌套的宏体（findUnresolved 仍活用；旧 pass 共用）。
+        // 允许一层嵌套的宏体（findUnresolved 用）。
         val MACRO_RE = Regex("""\{\{((?:[^{}]|\{\{[^{}]*?\}\})*?)\}\}""", RegexOption.DOT_MATCHES_ALL)
     }
 }

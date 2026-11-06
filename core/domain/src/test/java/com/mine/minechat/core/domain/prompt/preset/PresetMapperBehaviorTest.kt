@@ -134,9 +134,8 @@ class PresetMapperBehaviorTest {
     }
 
     @Test
-    fun `template utility and config keys map while trimmed keys ignored`() {
-        // 模板/实用提示词/配置根键全量入包；裁剪面键（seed/n/stop/max_context/
-        // names_behavior/continue_prefill/function_calling/media_inlining）不建模即弃。
+    fun `template and utility keys dropped while sampling keys map`() {
+        // B 方案：格式模板/实用提示词 12 键不建模即弃；采样与 squash 照常；裁剪面键（seed/n/stop…）不建模即弃。
         val json = stJson("""
             {"temperature":0.7,"wi_format":"W{0}","squash_system_messages":true,
              "description_format":"D{{description}}","persona_format":"P{{persona}}",
@@ -150,26 +149,40 @@ class PresetMapperBehaviorTest {
         """)
         val p = StPresetMapper.map(json, "pt").modelParams
         assertEquals(0.7, p.temperature)
-        assertEquals("W{0}", p.wiFormat)
         assertTrue(p.squashSystemMessages == true)
-        assertEquals("D{{description}}", p.descriptionFormat)
-        assertEquals("P{{persona}}", p.personaFormat)
-        assertEquals("PE{{personality}}", p.personalityFormat)
-        assertEquals("S{{scenario}}", p.scenarioFormat)
-        assertEquals("I", p.impersonationPrompt)
-        assertEquals("G", p.groupNudgePrompt)
-        assertEquals("N", p.newChatPrompt)
-        assertEquals("NG", p.newGroupChatPrompt)
-        assertEquals("NE", p.newExampleChatPrompt)
-        assertEquals("C", p.continueNudgePrompt)
-        assertEquals("E", p.sendIfEmptyPrompt)
     }
 
     @Test
-    fun `export writes templates skips null keys and round trips built-in regex`() {
+    fun `card field marker entries import as macro standing content entries`() {
+        // B 方案：卡字段 marker 条目导入即转普通条目（marker=false），内容 = 对应宏站位；
+        // 非空自有内容保留；结构性槽位（世界书）不动。
+        val json = stJson("""
+            {"prompts":[
+             {"identifier":"charPersonality","name":"性格","content":"","marker":true},
+             {"identifier":"worldInfoBefore","name":"世界书","content":"","marker":true},
+             {"identifier":"charDescription","name":"描述","content":"自有内容","marker":true}],
+             "prompt_order":[{"order":[
+              {"identifier":"charPersonality","enabled":true},
+              {"identifier":"worldInfoBefore","enabled":true},
+              {"identifier":"charDescription","enabled":true}]}]}
+        """)
+        val entries = StPresetMapper.map(json, "pm").entries.associateBy { it.identifier }
+        val personality = entries.getValue("charPersonality")
+        assertFalse(personality.marker)
+        assertEquals("{{personality}}", personality.content)
+        val worldInfo = entries.getValue("worldInfoBefore")
+        assertTrue(worldInfo.marker)
+        assertEquals("", worldInfo.content)
+        val description = entries.getValue("charDescription")
+        assertFalse(description.marker)
+        assertEquals("自有内容", description.content)
+    }
+
+    @Test
+    fun `export skips dropped template keys and round trips built-in regex`() {
         val preset = TavernPreset(
             id = "x", name = "浴室",
-            modelParams = PresetModelParams(temperature = 1.0, descriptionFormat = "D{{description}}"),
+            modelParams = PresetModelParams(temperature = 1.0),
         )
         val regex = listOf(
             RegexScript(
@@ -178,9 +191,10 @@ class PresetMapperBehaviorTest {
             ),
         )
         val json = StPresetExporter.toJson(preset, regex)
-        // 非空模板键回写；null 字段不落键；裁剪面键模型没有自然不出现
-        assertEquals("D{{description}}", json["description_format"]?.jsonPrimitive?.content)
-        assertFalse(json.containsKey("persona_format"))
+        // 模板/实用提示词键已裁（B 方案）：导出不落；裁剪面键模型没有自然不出现
+        assertFalse(json.containsKey("description_format"))
+        assertFalse(json.containsKey("wi_format"))
+        assertFalse(json.containsKey("impersonation_prompt"))
         assertFalse(json.containsKey("seed"))
         // extensions.regex_scripts 再导入拿回（StRegexMapper.mapPresetBuiltIn 对称）
         val back = StRegexMapper.mapPresetBuiltIn(json, "预设正则").single()

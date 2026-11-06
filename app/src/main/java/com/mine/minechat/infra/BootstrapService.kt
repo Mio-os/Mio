@@ -109,9 +109,14 @@ class BootstrapService(
 
     // 播种内置默认预设：每次启动都查（其存在是单组装路线兜底的结构前提），幂等
     private suspend fun seedBuiltinPreset() {
-        // 统一播种名为「默认预设」
         presetRepo.getById(BUILTIN_PRESET_ID)?.let { existing ->
             if (existing.name != "默认预设") presetRepo.upsert(existing.copy(name = "默认预设"))
+            // 旧形状自愈：卡字段条目仍是 marker 槽（宏站位改造前的存量）→ 整形为新工厂形状
+            if (existing.entries.any { it.marker && it.identifier in DefaultPresetFactory.CARD_FIELD_MACRO }) {
+                presetRepo.upsert(
+                    DefaultPresetFactory.createMinimal().copy(id = BUILTIN_PRESET_ID, name = existing.name),
+                )
+            }
         }
         if (presetRepo.getById(BUILTIN_PRESET_ID) == null) {
             presetRepo.upsert(

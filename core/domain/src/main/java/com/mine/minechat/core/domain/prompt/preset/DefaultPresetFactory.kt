@@ -19,10 +19,17 @@ object DefaultPresetFactory {
         "worldInfoAfter", "dialogueExamples", "chatHistory", "jailbreak",
     )
 
-    // marker 槽位（组装期动态填内容），其余用自有 content。
-    private val MARKERS = setOf(
-        "worldInfoBefore", "personaDescription", "charDescription", "charPersonality",
-        "scenario", "worldInfoAfter", "dialogueExamples", "chatHistory",
+    // 结构性 marker 槽位（组装期动态填内容）：世界书两槽 + 聊天历史；main 的 marker 由形态决定。
+    private val MARKERS = setOf("worldInfoBefore", "worldInfoAfter", "chatHistory")
+
+    // 卡字段条目的宏站位（单一权威源）：marker=false 普通内容条目，默认内容 = 对应卡字段宏；
+    // StPresetMapper 导入换算与 BootstrapService 存量形状自愈同源取此表。
+    val CARD_FIELD_MACRO = mapOf(
+        "charDescription" to "{{description}}",
+        "charPersonality" to "{{personality}}",
+        "scenario" to "{{scenario}}",
+        "personaDescription" to "{{persona}}",
+        "dialogueExamples" to "{{mesExamplesRaw}}",
     )
 
     // 用户模板启用面：仅 enhanceDefinitions 关（ST 默认）
@@ -51,7 +58,7 @@ object DefaultPresetFactory {
         name = nameOf(identifier),
         enabled = identifier in enabled,
         role = "system",
-        content = if (identifier == "main") mainContent else "",
+        content = if (identifier == "main") mainContent else CARD_FIELD_MACRO[identifier] ?: "",
         systemPrompt = true,
         marker = if (identifier == "main") mainMarker else identifier in MARKERS,
     )

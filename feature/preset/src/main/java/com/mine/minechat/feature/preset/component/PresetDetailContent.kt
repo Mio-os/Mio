@@ -20,7 +20,7 @@ import com.mine.minechat.feature.preset.PresetDetailUiState
 import com.mine.minechat.feature.preset.R
 import kotlinx.coroutines.launch
 
-// 详情页无状态骨架：SettingsTabsPage +「条目/模板/参数/配置」四页签分发
+// 详情页无状态骨架：SettingsTabsPage +「条目/参数/配置」三页签分发
 @Composable
 internal fun PresetDetailContent(
     uiState: PresetDetailUiState,
@@ -47,7 +47,6 @@ internal fun PresetDetailContent(
         title = uiState.name.ifBlank { stringResource(R.string.preset_detail_title) },
         tabs = listOf(
             stringResource(R.string.preset_tab_entries),
-            stringResource(R.string.preset_tab_templates),
             stringResource(R.string.preset_tab_params),
             stringResource(R.string.preset_tab_config),
         ),
@@ -92,7 +91,7 @@ internal fun PresetDetailContent(
     }
 }
 
-// 四页签分发：条目 / 模板 / 参数 / 配置
+// 三页签分发：条目 / 参数 / 配置
 @Composable
 private fun PresetDetailTabBody(
     uiState: PresetDetailUiState,
@@ -121,12 +120,7 @@ private fun PresetDetailTabBody(
             onMoveEntry = onMoveEntry,
             modifier = tabModifier,
         )
-        1 -> PresetTemplatesTab(
-            params = uiState.params,
-            onParamsChange = onParamsChange,
-            modifier = tabModifier,
-        )
-        2 -> PresetParamsTab(
+        1 -> PresetParamsTab(
             params = uiState.params,
             onParamsChange = onParamsChange,
             modifier = tabModifier,

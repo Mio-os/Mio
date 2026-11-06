@@ -87,13 +87,13 @@ class ChatPromptAssemblerRouteTest {
 
     // ---- 夹具 ----
 
-    // 自定义预设夹具：main 覆盖位 + charDescription marker 槽（注入判据）。
+    // 自定义预设夹具：main 覆盖位 + charDescription 宏站位条目（注入判据）。
     private fun customPreset(id: String) = TavernPreset(
         id = id,
         name = "自定义预设",
         entries = listOf(
             PresetEntry(entryIndex = 0, identifier = "main", role = "system", systemPrompt = true),
-            PresetEntry(entryIndex = 1, identifier = "charDescription", role = "system", marker = true),
+            PresetEntry(entryIndex = 1, identifier = "charDescription", role = "system", content = "{{description}}"),
         ),
     )
 

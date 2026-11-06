@@ -12,7 +12,8 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-// ST 预设导出：TavernPreset → SillyTavern preset JSON，与 StPresetMapper 对称，保证导出再导入往返无损。
+// ST 预设导出：TavernPreset → SillyTavern preset JSON，与 StPresetMapper 对称。
+// 往返面 = 条目 + 采样 + squash；格式模板/实用提示词 12 键已裁（B 方案）：导出不回写、导入即弃。
 // 身份面只写 identifier（ST 按 prompt.identifier 索引），条目内部 id 不进文件。
 object StPresetExporter {
 

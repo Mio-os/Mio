@@ -447,7 +447,7 @@
      },
      {
       "role": "system",
-      "content": "【书】\n世界规则：测试角色的咖啡馆。特色是拉花",
+      "content": "世界规则：测试角色的咖啡馆。特色是拉花",
       "slot": "worldInfoBefore"
      },
      {
@@ -462,7 +462,7 @@
      },
      {
       "role": "system",
-      "content": "【书】\n全局补充\n拉花是一门手艺\n咖啡学问",
+      "content": "全局补充\n拉花是一门手艺\n咖啡学问",
       "slot": "worldInfoAfter"
      },
      {
@@ -540,27 +540,27 @@
      {
       "idx": 3,
       "id": "worldInfoBefore",
-      "结果": "OK role=system 23字符"
+      "结果": "OK role=system 19字符"
      },
      {
       "idx": 4,
       "id": "personaDescription",
-      "结果": "跳过·槽位空"
+      "结果": "OK role=system 11字符"
      },
      {
       "idx": 5,
       "id": "charDescription",
-      "结果": "OK role=system 12字符"
+      "结果": "OK role=system 15字符"
      },
      {
       "idx": 6,
       "id": "charPersonality",
-      "结果": "OK role=system 2字符"
+      "结果": "OK role=system 15字符"
      },
      {
       "idx": 7,
       "id": "scenario",
-      "结果": "跳过·槽位空"
+      "结果": "OK role=system 12字符"
      },
      {
       "idx": 8,
@@ -575,12 +575,12 @@
      {
       "idx": 10,
       "id": "worldInfoAfter",
-      "结果": "OK role=system 21字符"
+      "结果": "OK role=system 17字符"
      },
      {
       "idx": 11,
       "id": "dialogueExamples",
-      "结果": "OK role=system 27字符"
+      "结果": "OK role=system 18字符"
      },
      {
       "idx": 12,
@@ -859,7 +859,7 @@
      {
       "idx": 2,
       "id": "charDescription",
-      "结果": "OK role=system 4字符"
+      "结果": "OK role=system 15字符"
      },
      {
       "idx": 3,
@@ -1114,7 +1114,7 @@
      {
       "idx": 0,
       "id": "charPersonality",
-      "结果": "OK role=system 8字符"
+      "结果": "OK role=system 15字符"
      },
      {
       "idx": 1,
@@ -1401,7 +1401,7 @@
     "messages": [
      {
       "role": "system",
-      "content": "<位置0\n位置1>",
+      "content": "位置0\n位置1",
       "slot": "worldInfoBefore"
      },
      {
@@ -1437,7 +1437,7 @@
      {
       "idx": 0,
       "id": "worldInfoBefore",
-      "结果": "OK role=system 9字符"
+      "结果": "OK role=system 7字符"
      },
      {
       "idx": 1,
@@ -1689,7 +1689,7 @@
      {
       "idx": 0,
       "id": "charDescription",
-      "结果": "OK role=system 4字符"
+      "结果": "OK role=system 15字符"
      },
      {
       "idx": 1,
@@ -1914,7 +1914,7 @@
      {
       "idx": 0,
       "id": "charDescription",
-      "结果": "OK role=system 3字符"
+      "结果": "OK role=system 15字符"
      },
      {
       "idx": 1,

@@ -84,7 +84,6 @@ class PresetGoldenTest {
             "$id presencePenalty")
         assertEquals(expect.intN("maxTokens"), p.maxTokens, "$id maxTokens")
         assertEquals(expect.boolN("stream"), p.stream, "$id stream")
-        assertEquals(expect.strN("wiFormat"), p.wiFormat, "$id wiFormat")
         assertEquals(expect.boolN("squashSystemMessages"), p.squashSystemMessages,
             "$id squashSystemMessages")
     }

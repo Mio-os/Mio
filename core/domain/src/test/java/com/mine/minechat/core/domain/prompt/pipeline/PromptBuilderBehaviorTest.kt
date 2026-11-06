@@ -1,11 +1,9 @@
 package com.mine.minechat.core.domain.prompt.pipeline
 
-import com.mine.minechat.core.domain.prompt.preset.PresetExpander
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.PresetEntry
-import com.mine.minechat.core.model.PresetModelParams
 import com.mine.minechat.core.model.PromptImage
 import com.mine.minechat.core.model.RegexPlacement
 import com.mine.minechat.core.model.RegexScript
@@ -131,7 +129,7 @@ class PromptBuilderBehaviorTest {
         assertEquals("记忆", r.messages.first { it.slot == "1_memory" }.content)
     }
 
-    // ── {{user}}/{{persona}} 接线（config → 宏上下文 + personaDescription 槽） ──
+    // ── {{user}}/{{persona}} 接线（config → 宏上下文 + 卡字段条目宏站位） ──
 
     @Test
     fun `userName and persona resolve in card fields`() {
@@ -144,26 +142,33 @@ class PromptBuilderBehaviorTest {
     }
 
     @Test
-    fun `personaDescription slot wraps persona with personaFormat`() {
-        val preset = slotPreset("personaDescription").copy(
-            modelParams = PresetModelParams(personaFormat = "用户人设：{{persona}}"))
+    fun `card field entry content resolves via macro engine`() {
+        // 卡字段条目 = 宏站位普通条目（B 方案）：组装期由步骤 10 宏引擎解析
+        val preset = TavernPreset(
+            id = "p", name = "p",
+            entries = listOf(
+                PresetEntry(entryIndex = 0, identifier = "personaDescription", content = "{{persona}}"),
+                PresetEntry(entryIndex = 1, identifier = "charPersonality", content = "{{personality}}"),
+            ),
+        )
         val r = PromptBuilder.build(
-            card(), preset = preset, config = PipelineConfig(persona = "喜欢角色扮演"))
-        assertEquals("用户人设：喜欢角色扮演", r.messages.first { it.slot == "personaDescription" }.content)
-        // personaFormat 未设置（null）→ 回落 DEFAULT_PERSONA_FORMAT "{{persona}}" = 恒等包装
-        val dft = PromptBuilder.build(
-            card(), preset = slotPreset("personaDescription"), config = PipelineConfig(persona = "喜欢角色扮演"))
-        assertEquals("喜欢角色扮演", dft.messages.first { it.slot == "personaDescription" }.content)
+            card().copy(personality = "外冷内热"), preset = preset,
+            config = PipelineConfig(persona = "喜欢角色扮演"))
+        assertEquals("喜欢角色扮演", r.messages.first { it.slot == "personaDescription" }.content)
+        assertEquals("外冷内热", r.messages.first { it.slot == "charPersonality" }.content)
     }
 
     @Test
-    fun `blank persona leaves personaDescription slot skipped`() {
-        // 默认配置（persona=""）→ 槽位空 → 展开器按 SKIP_SLOT_EMPTY 跳过（golden 行为不变）
-        val r = PromptBuilder.build(card(), preset = slotPreset("personaDescription"))
+    fun `blank persona leaves card field entry dropped after macro resolve`() {
+        // 宏站位内容解析为空 → 步骤 11 丢空（默认 dropEmpty）不进最终消息
+        val preset = TavernPreset(
+            id = "p", name = "p",
+            entries = listOf(
+                PresetEntry(entryIndex = 0, identifier = "personaDescription", content = "{{persona}}"),
+            ),
+        )
+        val r = PromptBuilder.build(card(), preset = preset)
         assertTrue(r.messages.none { it.slot == "personaDescription" })
-        assertEquals(
-            PresetExpander.SKIP_SLOT_EMPTY,
-            r.trace.first { it.identifier == "personaDescription" }.result)
     }
 
     // ── 正则 macroEval 接线（步骤 9 + 世界书：替换串过宏，ST engine.js:444/:460） ──

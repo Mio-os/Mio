@@ -35,11 +35,12 @@
 | 生成类型 / injection_trigger / forbid_overrides | **永不适配、永不接线**（见 §1 第二条）。仅在模型/存储层保留做预设导入导出往返保真；管线不消费、UI 不露出。条目编辑器「其他」页签已铲除（2026-09-18），**不得恢复**。 |
 | 按名查找提供商（getByName） | 已铲除，**身份定位一律 id**。 |
 | 注入入口 = 注入模式（2026-10-22 改写自 2026-09-23「预设 = 唯一入口」） | **模式 = 唯一入口**（`SIMPLE` 默认、且默认值永固定 / `PRESET`）：`SIMPLE` 零注入且绑定不消费；`PRESET` 载荷按 会话 → 助手 → 内置全局预设 解析，死引用下沉。**绑定永不为空**（助手默认绑定 = 内置预设，被删引用回落助手值）⇒ 无「未绑定」态、门禁降级为工程护栏。**不做默认路线回落**（路线永不从数据推导）。模式**允许露在 UI**（原「不露路线选择器、不加路线提示」随本次改写撤销），但不得扩成第三档。详版 → `design/功能/提示词模式路由/方案.md` |
+| 预设 12 模板键裁 + 卡字段宏站位 + 旧引擎删除（2026-11-06，用户拍板 B） | **不再采用 ST 官方预设面**：① 格式模板 ×5 + 实用提示词 ×7 共 12 键**存储层一并裁**（导入即弃、导出不回写——正式放弃该 12 键的往返保真；预设「模板」页签整页删除，squash 保留在配置页）；② 卡字段 marker 条目（charDescription/charPersonality/scenario/personaDescription/dialogueExamples）转**宏站位普通条目**：marker=false、默认内容 = 对应卡字段宏（`DefaultPresetFactory.CARD_FIELD_MACRO` 单一权威源，mapper 导入换算 / 播种形状自愈同源）、条目页**就地可编辑**；结构性槽位（世界书两槽 + 聊天历史 + 卡覆盖 main/jailbreak）不动仍只读；③ 宏引擎只留新引擎，旧引擎簇已删。管线对齐：cf 四值回灌宏上下文 ⇒ 卡字段宏站位产物与旧槽位**逐字节一致**（pipeline golden 全链验证）。 |
 
 ## 3. ST 兼容语义的实现基准
 
-- 四件套行为以 **ST 源码为最高参照**逐字节对拍（`core:domain` prompt/ 六子包：card / macro / regex / worldbook / preset / pipeline）。
-- 宏引擎 = ST Macros 2.0 纯 Kotlin 移植（无 QuickJS）；旧引擎（MacroEvaluator/Strftime）= 死代码候命态原样保留，**删除待用户明令**。
+- 四件套行为以 **ST 源码为最高参照**逐字节对拍（`core:domain` prompt/ 六子包：card / macro / regex / worldbook / preset / pipeline）；**B 方案偏差面**（2026-11-06）：预设模板/实用提示词 12 键不建模 + 卡字段条目宏站位——preset/pipeline golden 相关期望已手工修订，**勿用 Python 生成器重刷**。
+- 宏引擎 = ST Macros 2.0 纯 Kotlin 移植（无 QuickJS）**唯一引擎**；旧引擎（MacroEvaluator/Strftime/旧单遍扫描簇/LegacyDualRunDiffTest）已删（2026-11-06 用户明令，见 §2 B 方案裁定）。
 - 世界书激活扫描 matchKeys = ST 语义：斜杠正则覆盖一切 / 平文本字面量 × 大小写敏感 × 完整单词。
 - 正则脚本执行语义权威源 = **ST 前端源码**（engine.js / utils.js 坐标见 `design/功能/正则宏求值/方案.md`）。
 - 相关设计档案：`design/功能/ST组装管线/`、`design/功能/新宏引擎接入/`、`design/功能/显示正则通道/`、`design/功能/正则宏求值/`、`design/功能/编辑落库通道/`。

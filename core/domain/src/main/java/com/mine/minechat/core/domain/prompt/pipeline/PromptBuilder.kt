@@ -5,8 +5,6 @@ import com.mine.minechat.core.domain.prompt.macro.TavernMacroResolver
 import com.mine.minechat.core.domain.prompt.preset.PresetExpander
 import com.mine.minechat.core.domain.prompt.regex.RegexEngine
 import com.mine.minechat.core.domain.prompt.worldbook.WorldBookCollector
-import com.mine.minechat.core.domain.prompt.worldbook.WorldBookLayout
-import com.mine.minechat.core.model.PresetModelParams
 import com.mine.minechat.core.model.RegexScript
 import com.mine.minechat.core.model.TavernPreset
 import com.mine.minechat.core.model.WorldBook
@@ -49,6 +47,12 @@ object PromptBuilder {
         val ctx = macroContextOf(d, config)
         val eng = TavernMacroResolver(ctx)
         val cf = cfOf(d, eng)
+        // 卡字段宏站位与旧槽位逐字节对齐：{{description}} 系宏取「过宏后」字段值（cfOf 同源），
+        // 卡字段内嵌宏（如描述里写 {{char}}）在站位解析时已折叠，不留未替换残迹
+        ctx.description = cf.getValue("description")
+        ctx.personality = cf.getValue("personality")
+        ctx.scenario = cf.getValue("scenario")
+        ctx.mesExamplesRaw = cf.getValue("mes_example")
 
         // ── 5. 聊天历史（先于世界书：激活扫描拿历史原文当扫描文本）──
         val hist = buildHist(history, cf.getValue("first_mes"), config.historyWrap)
@@ -67,7 +71,7 @@ object PromptBuilder {
         if (preset != null && config.presetEnabled) {
             val r = PresetExpander.expand(
                 entries = preset.entries.filter { it.mounted }.sortedBy { it.entryIndex },
-                slots = buildSlots(preset, cf, wi, config.persona),
+                slots = buildSlots(preset, cf, wi),
                 history = hist.map { PresetExpander.ChatHistoryLine(it.role, it.content, it.segments) },
                 depthGroups = wi.depthGroups,
                 onlyEnabled = config.presetOnlyEnabled,
@@ -142,22 +146,15 @@ object PromptBuilder {
 
     // ── 私有步骤 ──
 
-    // SLOT 构造：世界书两槽包 wi_format，卡字段四槽，persona 按 persona_format 包装。
+    // SLOT 构造：世界书两槽 + main/jailbreak 卡覆盖槽（卡字段槽已退役——条目自带宏站位内容，步骤 10 解析）。
     private fun buildSlots(
         preset: TavernPreset,
         cf: Map<String, String>,
         wi: PipelineWorldInfo.Outputs,
-        persona: String,
     ): Map<String, String> {
-        val fmt = preset.modelParams.wiFormat ?: ""
         val slots = mutableMapOf(
-            "worldInfoBefore" to WorldBookLayout.formatWi(wi.wiBefore, fmt),
-            "worldInfoAfter" to WorldBookLayout.formatWi(wi.wiAfter, fmt),
-            "charDescription" to cf.getValue("description"),
-            "charPersonality" to cf.getValue("personality"),
-            "scenario" to cf.getValue("scenario"),
-            "dialogueExamples" to cf.getValue("mes_example"),
-            "personaDescription" to personaSlotOf(preset.modelParams.personaFormat, persona),
+            "worldInfoBefore" to wi.wiBefore,
+            "worldInfoAfter" to wi.wiAfter,
             // main 槽回落 = 预设仓库 main 的**原始** content（未过宏，对照 repo.get('main')）
             "main" to (preset.entries.firstOrNull { it.identifier == "main" }?.content ?: ""),
         )
@@ -166,13 +163,6 @@ object PromptBuilder {
         val jailbreak = cf.getValue("post_history_instructions")
         if (jailbreak.isNotBlank()) slots["jailbreak"] = jailbreak
         return slots
-    }
-
-    // personaDescription 槽 = persona_format 包装用户设定；设定空 → 空槽 → 展开器跳过。
-    private fun personaSlotOf(format: String?, persona: String): String {
-        if (persona.isBlank()) return ""
-        val tpl = format?.takeIf { it.isNotBlank() } ?: PresetModelParams.DEFAULT_PERSONA_FORMAT
-        return tpl.replace("{{persona}}", persona)
     }
 
     // squash：连续可合并 system 以 '\n' 并入上一条；结构化历史行永不并入（工具配对不可吞）。

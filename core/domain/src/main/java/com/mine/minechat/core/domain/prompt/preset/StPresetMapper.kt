@@ -63,24 +63,30 @@ object StPresetMapper {
 
     private fun entryOf(
         p: JsonObject, identifier: String, entryIndex: Int, mounted: Boolean, enabled: Boolean,
-    ) = PresetEntry(
-        entryIndex = entryIndex, identifier = identifier,
-        name = p.strOrNull("name") ?: identifier,
-        enabled = enabled,
-        role = p.strOrNull("role") ?: "system",
-        content = p.strOrNull("content") ?: "",
-        injectionPosition = p.intOrNull("injection_position"),
-        injectionDepth = p.intOrNull("injection_depth"),
-        injectionOrder = p.intOrNull("injection_order"),
-        systemPrompt = p.boolOrNull("system_prompt") ?: false,
-        marker = p.boolOrNull("marker") ?: false,
-        forbidOverrides = p.boolOrNull("forbid_overrides") ?: false,
-        injectionTrigger = (p["injection_trigger"] as? JsonArray).orEmpty()
-            .mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
-        mounted = mounted,
-    )
+    ): PresetEntry {
+        val marker = p.boolOrNull("marker") ?: false
+        val rawContent = p.strOrNull("content") ?: ""
+        // 卡字段 marker 条目导入即转宏站位普通条目（可就地编辑，默认内容 = 对应宏；非空自有内容保留）
+        val cardMacro = if (marker) DefaultPresetFactory.CARD_FIELD_MACRO[identifier] else null
+        return PresetEntry(
+            entryIndex = entryIndex, identifier = identifier,
+            name = p.strOrNull("name") ?: identifier,
+            enabled = enabled,
+            role = p.strOrNull("role") ?: "system",
+            content = if (cardMacro != null) rawContent.ifBlank { cardMacro } else rawContent,
+            injectionPosition = p.intOrNull("injection_position"),
+            injectionDepth = p.intOrNull("injection_depth"),
+            injectionOrder = p.intOrNull("injection_order"),
+            systemPrompt = p.boolOrNull("system_prompt") ?: false,
+            marker = if (cardMacro != null) false else marker,
+            forbidOverrides = p.boolOrNull("forbid_overrides") ?: false,
+            injectionTrigger = (p["injection_trigger"] as? JsonArray).orEmpty()
+                .mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
+            mounted = mounted,
+        )
+    }
 
-    // 采样 + 模板/实用提示词 + 配置根键 → 参数包（seed/n/stop 等裁剪面不解析，见 PresetModelParams）
+    // 采样 + squash 配置根键 → 参数包（格式模板/实用提示词 12 键不建模即弃；seed/n/stop 等裁剪面同）
     private fun paramsOf(obj: JsonObject) = PresetModelParams(
         temperature = obj.dblOrNull("temperature"),
         topP = obj.dblOrNull("top_p"),
@@ -92,19 +98,7 @@ object StPresetMapper {
         presencePenalty = obj.dblOrNull("presence_penalty"),
         maxTokens = obj.intOrNull("openai_max_tokens"),
         stream = obj.boolOrNull("stream_openai"),
-        wiFormat = obj.strOrNull("wi_format"),
         squashSystemMessages = obj.boolOrNull("squash_system_messages"),
-        descriptionFormat = obj.strOrNull("description_format"),
-        personaFormat = obj.strOrNull("persona_format"),
-        personalityFormat = obj.strOrNull("personality_format"),
-        scenarioFormat = obj.strOrNull("scenario_format"),
-        impersonationPrompt = obj.strOrNull("impersonation_prompt"),
-        groupNudgePrompt = obj.strOrNull("group_nudge_prompt"),
-        newChatPrompt = obj.strOrNull("new_chat_prompt"),
-        newGroupChatPrompt = obj.strOrNull("new_group_chat_prompt"),
-        newExampleChatPrompt = obj.strOrNull("new_example_chat_prompt"),
-        continueNudgePrompt = obj.strOrNull("continue_nudge_prompt"),
-        sendIfEmptyPrompt = obj.strOrNull("send_if_empty"),
     )
 
     private fun JsonObject.str(key: String) = this[key]!!.jsonPrimitive.content

@@ -45,21 +45,22 @@ class PresetExpanderBehaviorTest {
             preset.entries.filter { !it.enabled }.map { it.identifier })
         val slots = mapOf(
             "worldInfoBefore" to "世界书前置", "worldInfoAfter" to "",
-            "charDescription" to "卡描述", "charPersonality" to "卡性格",
-            "scenario" to "", "personaDescription" to "",
-            "dialogueExamples" to "示例", "main" to "应被忽略")
+            "main" to "应被忽略")
         val r = PresetExpander.expand(preset.entries, slots,
             listOf(PresetExpander.ChatHistoryLine("user", "你好")))
-        // main marker=false → 自有引导词（槽位 main 键被无视）；jailbreak/nsfw 空内容；
-        // personaDescription/scenario/worldInfoAfter 槽位空；enhanceDefinitions 停用
-        assertEquals(listOf("main", "worldInfoBefore", "charDescription",
-            "charPersonality", "dialogueExamples", "chatHistory·user"),
+        // main marker=false → 自有引导词（槽位 main 键被无视）；卡字段条目 = 宏站位内容；
+        // worldInfoAfter 槽位空；enhanceDefinitions 停用；jailbreak/nsfw 空内容
+        assertEquals(listOf("main", "worldInfoBefore", "personaDescription",
+            "charDescription", "charPersonality", "scenario", "dialogueExamples", "chatHistory·user"),
             r.msgs.map { it.slot })
         assertTrue(r.msgs.first().content.startsWith("Write "))
+        assertEquals("{{description}}", r.msgs.first { it.slot == "charDescription" }.content)
         fun resOf(id: String) = r.trace.first { it.identifier == id }.result
-        assertEquals("OK role=system 3字符", resOf("charDescription"))
-        assertEquals(PresetExpander.SKIP_SLOT_EMPTY, resOf("personaDescription"))
-        assertEquals(PresetExpander.SKIP_SLOT_EMPTY, resOf("scenario"))
+        assertEquals("OK role=system 11字符", resOf("personaDescription"))
+        assertEquals("OK role=system 15字符", resOf("charDescription"))
+        assertEquals("OK role=system 15字符", resOf("charPersonality"))
+        assertEquals("OK role=system 12字符", resOf("scenario"))
+        assertEquals("OK role=system 18字符", resOf("dialogueExamples"))
         assertEquals(PresetExpander.SKIP_SLOT_EMPTY, resOf("worldInfoAfter"))
         assertEquals(PresetExpander.SKIP_DISABLED, resOf("enhanceDefinitions"))
         assertEquals(PresetExpander.SKIP_EMPTY, resOf("nsfw"))

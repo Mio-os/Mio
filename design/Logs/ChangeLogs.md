@@ -1,3 +1,10 @@
+## 2026-11-06 · 预设 B 方案落地：模板页/12 键全裁 + 卡字段 marker 转宏站位 + 旧宏引擎删除
+
+- **改了什么**：① **12 键全裁（存储层）**：`PresetModelParams` 删格式模板 ×5（description/persona/personality/scenario/wi_format）+ 实用提示词 ×7 + companion DEFAULT_*；mapper 停解析、exporter 序列化面自动不回写——正式放弃该 12 键往返保真；预设「模板」页签整页删除（详情页四页签 → 条目/参数/配置三页签，strings 同步清）；② **卡字段 marker → 宏站位普通条目**：charDescription/charPersonality/scenario/personaDescription/dialogueExamples 五条目 marker=false、默认内容 = 对应卡字段宏（`DefaultPresetFactory.CARD_FIELD_MACRO` 单一权威源：工厂播种 / mapper 导入换算 / BootstrapService 播种形状自愈三处同源）；条目页**就地可编辑**（结构性槽位 = 世界书两槽 + 聊天历史 + 卡覆盖 main/jailbreak 仍 marker 只读）；`buildSlots` 缩至结构性四键；dialogueExamples 用既有 `{{mesExamplesRaw}}` 宏（零新宏）；③ **管线对齐**：`cfOf` 后把 description/personality/scenario/mes_example 四值**回灌宏上下文**——卡字段宏取「过宏后」值，宏站位产物与旧槽位**逐字节一致**（卡字段内嵌宏在站位解析时已折叠，pipeline golden 全链验证）；④ **旧宏引擎删除**：`MacroEvaluator.kt` / `Strftime.kt` / `LegacyDualRunDiffTest.kt` 删，`TavernMacroResolver` 摘除死代码簇（localVars/globalVars/evaluator/pass/lastOf/TRIM_MARK），只留新引擎（ST Macros 2.0 移植）门面。
+- **影响什么逻辑**：预设路线注入产物零变化（golden 逐字节验证）；存量兼容——内置默认预设启动时形状自愈（marker 槽判据）；**用户导入的旧 ST 预设存量行**：卡字段 marker 条目会静默失效（需重导入即转宏站位，B 方案破坏面，已在启动播种外预告）；wi_format 包装不再生效（世界书条目原样注入）。
+- **验证**：`:core:domain:test` 全量（562+ 例，preset/pipeline golden 两面手工修订后全绿）+ `:core:model:test` + `:feature:preset:testDebugUnitTest` + `:app:compileDebugKotlin` + `lineGate` 硬门全绿；未出包（按令：编译验证）。
+- **连带**：`提示词组装管线流程图.md`（步骤 4 回灌 + §3.1 槽位表收缩 + 卡字段宏站位规则）；`st-boundary.md`（§2 新增 B 方案裁定行 + §3 旧引擎已删 + golden 勿重刷注记）；CLAUDE.md §3 速览同步；FILETREE（删 4 节点 + 12 条目改写）；本条。
+
 ## 2026-11-06 · 后台中心运行徽章去气泡：改提供商页同款裸数字角标（上提共享件 CornerCountBadge）
 
 - **改了什么**：① 新增 `core/designsystem/component/CornerCountBadge.kt`（两次法则上提）：`BoxScope` 扩展的 8sp Medium 裸数字、中心偏移 6.5dp 外溢画不参与测量、count ≤ 0 不显示、无气泡无底；② `SegmentTabAction` 的私有角标实现（8sp Text + 四个私有常量）改为消费共享件，行为逐值不变；③ 聊天后台中心入口（`BackgroundCenterButton`）去 M3 `BadgedBox + Badge` 实心圆气泡，改定尺寸图标盒内叠 `CornerCountBadge`（色 = textColors.secondary）——简洁形态胶囊左槽 40dp 槽内 20dp 图标、普通形态 IconButton 内 24dp 图标，两分支同款；角标数 = 运行中子代理 + 运行中作业 + 沉淀中（全 0 不出），口径不变。

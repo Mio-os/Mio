@@ -243,22 +243,22 @@
      {
       "idx": 2,
       "id": "personaDescription",
-      "结果": "跳过·槽位空"
+      "结果": "OK role=system 11字符"
      },
      {
       "idx": 3,
       "id": "charDescription",
-      "结果": "OK role=system 7字符"
+      "结果": "OK role=system 15字符"
      },
      {
       "idx": 4,
       "id": "charPersonality",
-      "结果": "OK role=system 4字符"
+      "结果": "OK role=system 15字符"
      },
      {
       "idx": 5,
       "id": "scenario",
-      "结果": "OK role=system 5字符"
+      "结果": "OK role=system 12字符"
      },
      {
       "idx": 6,
@@ -278,7 +278,7 @@
      {
       "idx": 9,
       "id": "dialogueExamples",
-      "结果": "OK role=system 6字符"
+      "结果": "OK role=system 18字符"
      },
      {
       "idx": 10,
@@ -329,17 +329,22 @@
      },
      {
       "role": "system",
-      "content": "夏瑾的人物描述",
+      "content": "{{persona}}",
+      "slot": "personaDescription"
+     },
+     {
+      "role": "system",
+      "content": "{{description}}",
       "slot": "charDescription"
      },
      {
       "role": "system",
-      "content": "外冷内热",
+      "content": "{{personality}}",
       "slot": "charPersonality"
      },
      {
       "role": "system",
-      "content": "咖啡馆午后",
+      "content": "{{scenario}}",
       "slot": "scenario"
      },
      {
@@ -354,7 +359,7 @@
      },
      {
       "role": "system",
-      "content": "示例对话一则",
+      "content": "{{mesExamplesRaw}}",
       "slot": "dialogueExamples"
      },
      {
@@ -544,12 +549,12 @@
      {
       "idx": 3,
       "id": "charPersonality",
-      "结果": "跳过·槽位空"
+      "结果": "OK role=system 15字符"
      },
      {
       "idx": 4,
       "id": "personaDescription",
-      "结果": "跳过·槽位空"
+      "结果": "OK role=system 11字符"
      },
      {
       "idx": 5,
@@ -572,6 +577,16 @@
       "role": "system",
       "content": "主控",
       "slot": "main"
+     },
+     {
+      "role": "system",
+      "content": "{{personality}}",
+      "slot": "charPersonality"
+     },
+     {
+      "role": "system",
+      "content": "{{persona}}",
+      "slot": "personaDescription"
      },
      {
       "role": "system",
@@ -681,7 +696,7 @@
      {
       "idx": 1,
       "id": "charDescription",
-      "结果": "OK role=system 4字符"
+      "结果": "OK role=system 15字符"
      },
      {
       "idx": 2,
@@ -702,7 +717,7 @@
      },
      {
       "role": "system",
-      "content": "描述文本",
+      "content": "{{description}}",
       "slot": "charDescription"
      },
      {
