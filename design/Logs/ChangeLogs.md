@@ -1,3 +1,12 @@
+## 2026-11-06 · 立档：目标续轮（goal）与 DSH 完全对齐——方案成稿、零代码、回滚点已建
+
+- **触发**：用户真机报「第一句话让它设个目标，它第一个工具就是 goal_set，结果提示缺少上下文、设立失败」，随后指令「完全跟 DSH 对齐，先建全局回滚点，再制定方案」。
+- **取证（读源码，不靠推测）**：① 报错唯一出处 = `GoalTools.kt:53-54`（工具只从协程环境 `AgentSessionContext` 取 sessionId，无回退）；② 生成入口五处、挂元素三处（`GenerateWithWriter:30` / `ChatTurnExecutor:63` / `HeadlessTurnRunner:141`），**重生成 `ChatTurnExecutor:98` 与流程节点 `FlowTurnService:134` 两条恒坏**；③ 目标状态内核内存表 + `goals/<sid>.goal.json` 双写、无 revision、静默覆盖；④ 续轮 `GoalContinuation:15-33` 在 finally 直 submit，无预留/无 flush/无竞态防护；⑤ 无 arm/disarm、无人类权限门槛、无人类面。同轮抠 `app.asar` 读 DSH 真源码（`dsh-agent-loop` / `dsh-agent` / `dsh-tools` / `dsh-tool-goal` / `dsh-goal`）对拍：**DSH 也用异步环境（AsyncLocalStorage），但由框架在 run 边界建立一处，且每 step 快照进 `exec.agent` 当参数**；授权判定走持久事件日志（turnBoundary 投影 + 直人消息），故同类缺陷结构上不成立。
+- **产出（零代码改动）**：新建 `design/功能/目标续轮/`——`方案.md`（D1–D13 拍板 + §2 十六条现状取证 + DSH↔MineChat 差量表 + §3 M1–M6 实施设计 + §4 验收 + §5 九条风险）+ `待办清单.md`（分家台账 T1.1–T6.4）。
+- **回滚点**：`rollback/before-goal-dsh-align-20261106`（HEAD = 910b8f3c，工作树干净，附注「goal 体系与 DSH 对齐动工前」）。
+- **待拍板**：M1 身份即数据（`Tool.invoke(arguments, ctx)` + 五入口显式 identity）是否与本方案同批施工——它是 goal 之外的全局地基，但同任务顺带修掉现网两个洞。
+- **连带**：`design/docs/待办清单.md` 新增 #71；`design/filetree/FILETREE.md` 新增 `功能/目标续轮/` 节点；`design/功能/Agent内核/待办清单.md` P5 标注被本方案取代。
+
 ## 2026-11-06 · 子代理列表改侧栏行式：单行 + 运行圆点 + 长按只删（带确认）
 
 - **触发**：用户指出子代理列表「仍然很高」，希望做成侧边栏那样——单行、左侧会话名、宽度跟侧边栏一致；长按操作只保留「删除」；并确认右上角徽章是「子代理 + 后台任务」的**累加合集**。
