@@ -4,6 +4,7 @@ import com.mine.minechat.core.domain.tool.ToolDispatcher
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.GenerationStatsCollector
 import com.mine.minechat.core.model.NativeBlock
+import com.mine.minechat.core.model.PromptImage
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.ToolCall
@@ -102,6 +103,14 @@ suspend fun runToolRound(
         // 错误结果同样回填 tool 消息并继续：让模型看到错误文本自纠重试；
         // toolName 单列：Gemini 的 functionResponse.name 要函数名而非调用 id
         toolMessages += PromptMessage("tool", listOf(result.text), toolCallId = call.id, toolName = call.name)
+        // 视觉通道：工具结果的模型可见图片 → 紧随的 user 图片消息（tool 消息带不了图，三协议通吃的回退形态）
+        if (result.modelImages.isNotEmpty()) {
+            toolMessages += PromptMessage(
+                role = "user",
+                texts = listOf("（${call.name} 返回的图片）"),
+                images = result.modelImages.map { PromptImage(it) },
+            )
+        }
         onDelta(parts.toList())
     }
     return ToolRoundOutput(toolMessages, roundResultChars, outcomes)

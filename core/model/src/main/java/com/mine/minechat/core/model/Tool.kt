@@ -21,9 +21,11 @@ data class ToolDefinition(
     val approval: ToolApprovalPolicy = ToolApprovalPolicy.ALLOW,
 )
 
-// 工具执行结果：回传模型的文本 + 是否出错 + 回显用户的图片（file:// URI，仅展示通道，不回传模型）
+// 工具执行结果：回传模型的文本 + 是否出错 + 回显用户的图片（file:// URI，仅展示通道，不回传模型）。
 data class ToolResultContent(
     val text: String,
     val isError: Boolean = false,
     val images: List<String> = emptyList(),
+    // 模型可见图片（file:// 本地路径；视觉通道）：回填协议转成紧随的 user 图片消息进下一步请求，三协议通吃
+    val modelImages: List<String> = emptyList(),
 )

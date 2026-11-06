@@ -1,3 +1,15 @@
+## 2026-11-06 · #72 M1 落地：视觉通道——工具结果图片可回传模型 + read_image 工具
+
+- **改了什么（工具补全 M1 / T1.1–T1.4）**：
+  1. **`ToolResultContent.modelImages`**（`core:model/Tool.kt`）：模型可见图片通道，与 `images`（仅展示）正交；
+  2. **回填协议**（`PartFlow.runToolRound` + `AgentLoop`）：`modelImages` 非空 ⇒ 紧随 tool 消息追加一条 **user 图片消息**（`PromptImage`）进下一步请求——tool 消息带不了图，这是三协议（OpenAI/OpenAIResponses/Claude/Gemini）通吃的回退形态；`AgentLoop` 记 `tool/image-result` 审计事件（完整请求另存 prompt 快照）；
+  3. **`ReadImageTool`**（`core:tools/local/ReadImageTool.kt`，image 组，DI 装配 bases=[filesDir, upload]）：本地图片解码 + **长边 ≤2048 双段降采样**（`sampleSizeFor` 2 的幂粗降 + `createScaledBitmap` 精确收口，BitmapFactory 零新依赖）→ JPEG 落 `cache/read_image` → `modelImages` 回传模型 + `images` 回显用户；路径三形态：`file://`（URI 解析与裸文本双回退）/ 绝对（`File.isAbsolute` 跨平台判）/ bases 相对；
+  4. **单测 7 例**：`ReadImageToolTest`（步长表驱动 8 档 + 路径三形态）+ `ToolImageChannelTest`（回填协议三例：注入/不注入/多图按序）。
+- **影响什么逻辑**：模型第一次能「看到」图片——`generate_image` 产物自检、落盘图片内容核对成为可能；展示通道（`images`）与 prompt 管线零变化（ST 四件套零接触）。
+- **排障记录**：`read_image` 路径解析的绝对路径判据原写 `raw.startsWith("/")`——JVM 测试（Windows）暴露其 Unix-only 盲区，改 `File(raw).isAbsolute`（Android `/data/...` 与 Windows 盘符双兼容）；期间一次误判挂错断言（实际挂的是绝对路径用例不是 file:// 用例），插桩取证后定位。
+- **验证**：`ReadImageToolTest` 4 例 + `ToolImageChannelTest` 3 例 + 全模块单测（1000 任务）+ `lineGate` + `:app:compileDebugKotlin` 全绿；**真机待验**（重点：让模型 `generate_image` → `read_image` → 描述自己生成的图）。
+- **连带**：FILETREE（Tool.kt/PartFlow/AgentLoop 三行改写 + ReadImageTool/ReadImageToolTest/ToolImageChannelTest 三新节点）；#72 分家台账 T1.1–T1.4 销号；全局 #72 状态更新；本条。
+
 ## 2026-11-06 · #71 M1 落地：身份即数据——38 处工具签名 + 派发链 + 五入口（重生成/流程两洞修复）
 
 - **改了什么（#71 M1 / 全局 #72 M0，T1.1–T1.8 全绿）**：

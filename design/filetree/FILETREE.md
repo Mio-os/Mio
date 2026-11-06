@@ -959,7 +959,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── TokenUsage.kt       · 补全 token 用量（输入/缓存/输出，各 provider 归一）
 │   │       ├── GenerationStats.kt  · 任务级生成统计（2026-10-17 统计栏改版）：GenerationStats（请求数/模型·工具耗时/TTFT 和与计数，气泡两块统计栏数据源）+ GenerationStatsCollector 纯函数收集器（轮边界打点：onRoundStart/onFirstToken 同轮幂等/onRoundEnd/onToolRun/onUsage → stats()/usage() 快照；token 求和写 usage 列「累计」新语义）
 │   │       ├── McpServer.kt        · MCP 服务器模型（id/name/transport·SSE·HTTP·STDIO/url/command/args/headersJson/enabled）
-│   │       ├── Tool.kt             · 工具声明（ToolDefinition name/description/inputSchema/source + ToolResultContent 结果〔text + isError + images 回显 URI 列表——图片生成 D6 双通道的展示通道，不回传模型；空列表 = 无媒体面〕 + ToolSource 枚举 LOCAL/MCP）
+│   │       ├── Tool.kt             · 工具声明（ToolDefinition name/description/inputSchema/source + ToolResultContent 结果〔text + isError + images 回显 URI 列表（展示通道不回传模型）+ modelImages 模型可见图片（视觉通道：回填协议转紧随 user 图片消息）〕 + ToolSource 枚举 LOCAL/MCP）
 │   │       ├── RunSource.kt       · 唤醒源枚举（USER/SCHEDULE/JOB/SUBAGENT/EXTERNAL/GOAL；MessageSource 的枚举镜像源，name.lowercase() 即落库字面量）
 │   │       ├── KnowledgeBase.kt    · 知识库（RAG 形态 A：id/name + 检索配置五项——嵌入模型 id（必选软引用，""=未配置）/排序模型 id（可选，""=零调用）/topK(5)/threshold(0.5)/dimensions(null=请求体不传)；助手经 knowledgeBaseId 软引用换绑；对应 knowledge.db knowledge_base）
 │   │       ├── KnowledgeDocument.kt · 知识库文档（一条 = 一个导入的 txt/md 文件：charCount/chunkCount + KnowledgeDocumentStatus 四态（PENDING/INDEXING/READY/FAILED）+ failReason；原文件不留存（拍板 4），正文全文来源在块里）
@@ -1293,21 +1293,21 @@ MineChat/  (D:\Mine\MineChat)
 │   ├── agent/                      · Agent 主循环（M1；Kotlin JVM · java-library，依赖 core:model + core:domain + core:session，零 Android）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── src/main/java/com/mine/minechat/core/agent/
-│   │   │   ├── AgentLoop.kt        · 主循环状态机（`AgentLoop<I>`）：回合→步→工具→再判定；**run = 单回合**（不续跑）；**步边界探测立即插话（`nextStep`）→ 本段就地收尾（`finishSegment` 落半截=段1）**，插话由宿主开新一轮（段2），2026-11-04 用户拍板；排队（`nextTurn`）只入队、整轮收口后由宿主送达；每步 8 类事件、三条出口 turn/end、步数闸（默认 64，聊天侧传 Int.MAX_VALUE 保「轮数不设界」）；先落库再记 COMPLETED；T1.5 起经 `listener` 上报回合/步边界
+│   │   │   ├── AgentLoop.kt        · 主循环状态机（`AgentLoop<I>`）：回合→步→工具→再判定（工具轮含视觉通道留痕：tool/image-result 审计事件）；**run = 单回合**（不续跑）；**步边界探测立即插话（`nextStep`）→ 本段就地收尾（`finishSegment` 落半截=段1）**，插话由宿主开新一轮（段2），2026-11-04 用户拍板；排队（`nextTurn`）只入队、整轮收口后由宿主送达；每步 8 类事件、三条出口 turn/end、步数闸（默认 64，聊天侧传 Int.MAX_VALUE 保「轮数不设界」）；先落库再记 COMPLETED；T1.5 起经 `listener` 上报回合/步边界
 │   │   │   ├── AgentLoopListener.kt · 回合/步边界上报口（T1.5）：onTurnStart/onStepStart/onStepEnd/onTools/onCompleted + 流式五件（TextDelta/ThinkingDelta/ToolCallStart/ToolCallResult/PartsSnapshot）+ onTurnFailed + **onNodeStarted/onNodeEnded（#65 M1 流程节点事件）** + **onFirstToken/onRoundAwaiting（#64 P6 轮相位事实——内核据此维护 KernelLive；与 Ports 的同名回调并存：那是消费方契约口，这是内核事实口）** + `None` 零成本默认；生产实现 = `core:kernel` 的 RunProgress
 │   │   │   ├── AgentInbox.kt       · 输入邮箱（`AgentInbox<I>`）：**双档**（`SessionInbox` 按会话共享；无共享时自带一条）——`nextStep`=立即插话 / `nextTurn`=排队；`claim(STEP|TURN)`、`takeNext`（立即优先）、`replace`/`promote`/`remove`/`restore` 全转发；任意线程 offer
 │   │   │   ├── SessionInbox.kt     · 会话级**双档**待送达队列（内核持有、跨 run 存活，2026-11-04 对齐 DSH `ReactLoopInbox`）：`nextStep`（立即插话，步边界生效）/ `nextTurn`（排队，整轮收口后生效）两个独立列表——两条合一会让「立即」退化成「等整轮」；`claim(STEP|TURN)`（STEP 全取 nextStep，TURN 再多条 nextTurn，与 DSH 逐字一致）、`takeNext`（立即优先、一次一条）、`promote`（排队→立即）、`replace`（原位改写）、`remove`；**P2：`onMutated` 全量快照回调（内核落盘）+ `restore(items)` 启动恢复按 kind 还原档位（seq 抬到已恢复 id 之后防撞车）**
 │   │   │   └── AgentPorts.kt       · 循环对外五端口（assemble/request/executeTools/finish + beforeNextStep 整体改写钩子）+ AgentSessionInfo/StepResult/ToolsResult/ToolOutcome/RunResult（StepResult 可带 assistant 原样消息与 rewritten 消息表）
 │   │   │   └── runtime/            · 运行时实现（T1.1 自 feature:chat 搬入，2026-11-02；纯 JVM 零 Android/Compose）
 │   │   │       ├── ChatAgentPorts.kt · 真端口实现（TurnIdentity 构造注入，随每次工具派发下传）：assembler 走**注入 lambda**（不认识 ChatPromptAssembler）、request 流式累积+溢出恢复、executeTools、beforeNextStep（compactor 可空）、finish 落库；**采样 = 管线/预设采样在场优先（PRESET 路线 ST 语义），否则直读 `cur.model.temperature/topP`（#70 D11 模型级；null = 不进请求体）**；`lastRoundUsage` 供中断收尾；**#64 P6：markStreamStarted/executeTools 同步报 `streamListener.onFirstToken()/onRoundAwaiting()`（轮相位事实进内核，与消费方回调并存）**；**快照全覆盖（2026-11-03 真机回归修）**：文本/思考 delta + ToolCallStart 占位帧 + executeTools 开头（思考闭合帧）+ runToolRound 逐工具回填帧（onDelta 参数双发：消费方回调 + 内核快照）——投影化缺口（工具段 UI 冻结/思考计时不停）补齐
-│   │   │       ├── PartFlow.kt     · part 流水纯函数：appendPart / closeOpenThinking / attachThinkingSignature / appendToolImages / finalParts / runToolRound（返回 ToolRoundOutput）+ `MineLog` 替代 android.util.Log
+│   │   │       ├── PartFlow.kt     · part 流水纯函数：appendPart / closeOpenThinking / attachThinkingSignature / appendToolImages / finalParts / runToolRound（含视觉通道：modelImages → 紧随 tool 消息的 user 图片消息，三协议通吃nd（返回 ToolRoundOutput）+ `MineLog` 替代 android.util.Log
 │   │   │       ├── ToolBatch.kt    · 工具批派发（T5 并行）：只读白名单并发（上限 3）、写独占串行、结果按原序回填；identity 随每次派发下传
 │   │   │       └── GenerationScope.kt · 无头生成作用域：sessionId/modelId/**localTools（本地工具组勾选 = 常驻组；#67：不勾 = 沉池子靠 search_tools 揭示；MCP 无按助手/会话解析——enabledMcpTools 退役）** + resolveLocalTools（scope > 会话快照 > 助手）+ resolveModelId 解析序（采样垫底 resolveSampling 已删——#70 D11 采样归模型级，ChatAgentPorts 直读 cur.model）
 │   │   └── src/test/java/com/mine/minechat/core/agent/
 │   │       ├── AgentLoopTest.kt    · 12 例（单步收口/工具回填/steer 不入轮/followup 只入队不续跑/beforeNextStep/rewritten/assistant 原样/显式收口/取消/失败/步数闸 等）
 │   │       ├── AgentInboxTest.kt   · 10 例（快照/撤回/FIFO 单条出队/**双档物理分开**/claim TURN 口径/**升级排队→立即**/改写原位/立即档优先/恢复按 kind 还原）
 │   │       ├── RecordingRecorder.kt · 测试装具：只记事件类型序列与终局原因（自 AgentLoopTest 拆出守硬门）
-│   │       └── runtime/            · 运行时测试（自 feature:chat 随迁）：RealPortsTest 3 例（真端口单步/工具轮/失败不落库）+ FinalParts/AppendToolImages/ToolBatch/ToolSelection 共 15 例
+│   │       └── runtime/            · 运行时测试（自 feature:chat 随迁）：RealPortsTest 3 例（真端口单步/工具轮/失败不落库）+ ToolImageChannelTest 3 例（视觉通道回填协议：modelImages 转紧随 user 图片消息 / 无 modelImages 不注入 / 多图按序）+ FinalParts/AppendToolImages/ToolBatch/ToolSelection 共 15 例
 │   ├── kernel/                     · Agent 内核调度（P1·T1.2；Kotlin JVM · 依赖 model+domain+session+agent，零 Android）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── src/main/java/com/mine/minechat/core/kernel/
@@ -1464,6 +1464,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── WebGrabUrl.kt   · 地址闸门（无协议补 https，协议统一小写；file/content/javascript/data 一律拒——进 WebView 前唯一一道协议闸）
 │   │   │   │   └── WebGrabJsUnescape.kt · WebView 回执解包（evaluateJavascript 返回 JSON 字符串字面量：\n/\uXXXX 还原；不完整转义保留字面量不吞字符）
 │   │   │   ├── local/ImageGenTools.kt · 图片生成工具（2026-10-18 图片生成 M1：generate_image 单件 + imageTools(selection,assistantRepo,sessionRepo,modelRepo,providerRepo,imageGenRepo,dir) 聚合 + IMAGE_TOOL_ID 组；运行时经 resolveSessionRuntime→本次会话 config.imageModelId→模型→provider（无会话才回退助手），照 KnowledgeTool 套路；生成→落盘 upload/gen_<millis>_<4hex>.<ext>（魔数嗅探 PNG/JPEG/WebP/GIF 定扩展名，文件名纯 ASCII = Uri.fromFile 同构）→回显，全失败态 ❌ 可读文本绝不抛；成功 = 双通道并存（r1 策略甲）：text 内嵌文件名+file://URI+markdown 引导、images 带 URI 由 runner 追加 Image part；落盘 = 展示/落库通道，prompt 侧零足迹）
+│   │   │   ├── local/ReadImageTool.kt · 图片读取工具（#72 M1 视觉通道：read_image 单件，image 组）——本地图片解码 + 长边 ≤2048 双段降采样（2 的幂粗降 + 精确缩放收口）落 cache/read_image；modelImages 回传模型 + images 回显用户；路径三形态（file:// 双回退 / 绝对 / bases 相对）
 │   │   │   ├── local/AgentRunTool.kt · 子代理派发工具（**纯后台化 2026-10-22**：同步路径整删、无 background 参数，恒后台对齐 DSH）：agent_run 单件 + AGENT_TOOL_ID 组；invoke = 同步校验（可读错误）→ 建后台子代理 → **立即回 jobId**（主聊天生成永不阻塞）；**归属与锚读 ToolCallContext（call.sessionId/call.replyId——身份即数据，切会话不串台；空串哨兵 = 可读拒绝）；出生锚 = call.replyId（行随消息存亡）**；**先按父会话 depth 校验 MAX_DEPTH=1，到顶可读拒派**；子会话 depth=1 时 localTools 过滤 agent 组；jobId = 完整 UUID；满额（每会话 5 活跃）可读错误
 │   │   │   ├── local/AgentToolCore.kt · 子代理工具共享层：AgentToolDeps（八依赖 + backgroundJobs 唯一实例 lazy）+ SubagentRunStore.openChild（继承父会话快照并摘 agent 组——常驻语义下子代理看不到 agent_run）+ AgentToolCore 纯函数（MAX_DEPTH=1 / 模型可用性可读错误）
 │   │   │   ├── local/TodoWriteTool.kt · 任务清单工具（T2，todo 组）：`todo_write(items)` 整表替换——单步 IN_PROGRESS 约束（多项 = 可读错误不落库）/ 空表清空 / 缺 text·未知状态可读错误；结果回勾选态清单（[x]/[>]/[ ]）回主模型；清单写 TodoListStore（会话内存态，零持久化）
@@ -1484,6 +1485,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   └── src/test/java/com/mine/minechat/core/tools/
 │   │       ├── ToolIdentityTest.kt · 身份即数据回归（4 例）：dispatch 快照身份进 ToolCallContext / 空串哨兵照常进工具 / goal 工具空串可读拒且不落库 / 按身份会话落库
 │   │       ├── ToolDispatcherCapTest.kt · 出口截断契约单测（5 例，2026-10-17 新建测试源集——jupiter 三件套 + useJUnitPlatform 进 build.gradle）：短结果原样 / 超长截断到 24K 且带尾注 / 错误结果同样截断且 isError 保持 / 恰好等于上限不截断 / 图片回显 URI 原样带过不受文本截断影响（2026-10-18：result.copy 语义天然带过 images，钉死防手滑改成整包重建）
+│   │       ├── local/ReadImageToolTest.kt · read_image 纯函数面（4 例）：降采样步长 2 的幂表驱动 / file URI 双回退与绝对路径 / 相对按 bases / 不存在与带空格
 │   │       ├── local/AgentRunToolTest.kt · 子代理派发契约单测（8 例）：立即回完整 UUID jobId 且真会话落库（快照摘 agent 组）/ 标题与模型覆盖落库 / 继承父快照并扣 agent 组 / 空任务与上下文缺失可读错误 / 归属随派发上下文（锚 = replyId）/ 后台满额拒发 / 生成服务缺失撤回子行 / depth=1 到顶拒派
 │   │       ├── local/TodoWriteToolTest.kt · 任务清单契约单测（7 例，T2）：整表替换回显勾选态 / 多项进行中拒收不落库 / 空表清空 / 缺 text / 未知状态 / 无会话上下文 / 缺省 status 默认 PENDING
 │   │       ├── local/SearchToolsToolTest.kt · 搜索契约单测（5 例，#67 终版）：空关键词拒 / 本地全可搜（常驻与否不影响）/ 禁用 server 的 MCP 工具不进池 / name 精确命中 / 空命中可读提示

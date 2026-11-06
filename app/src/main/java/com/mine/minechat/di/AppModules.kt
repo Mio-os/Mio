@@ -24,6 +24,7 @@ import com.mine.minechat.core.tools.local.SearchToolsTool
 import com.mine.minechat.core.tools.local.hanimeTools
 import com.mine.minechat.core.tools.local.imageTools
 import com.mine.minechat.core.tools.local.moegirlTools
+import com.mine.minechat.core.tools.local.ReadImageTool
 import com.mine.minechat.core.tools.local.webgrab.webGrabTools
 import com.mine.minechat.core.workenv.di.workenvModule
 import com.mine.minechat.core.workenv.tool.workenvTools
@@ -91,6 +92,11 @@ val appModule = module {
             knowledgeTools(get(), get(), get(), get(), get()) +
             workenvTools(get(), get(), get(), get()) +
             imageTools(get(), get(), get(), get(), get(), get(), File(androidContext().filesDir, AttachmentRepository.UploadDirName)) +
+            // 视觉通道：read_image（相对路径按文件目录 + 上传目录解析；降采样产物落 cache）
+            ReadImageTool(
+                bases = listOf(androidContext().filesDir, File(androidContext().filesDir, AttachmentRepository.UploadDirName)),
+                outDir = File(androidContext().cacheDir, "read_image"),
+            ) +
             memoryTools(get(), get()) +
             AgentRunTool(agentDeps) +
             goalTools(get()) +

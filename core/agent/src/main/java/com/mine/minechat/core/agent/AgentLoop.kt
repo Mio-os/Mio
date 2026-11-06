@@ -4,6 +4,8 @@ import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.session.TurnEndReason
 import com.mine.minechat.core.session.SessionRecorder
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 // Agent 主循环：回合 → 步 → 工具 → 再决定的状态机（纯 JVM）。本类只做时序与事件，
 // 外部能力全在 AgentPorts 背后；立即插话在步边界生效，领到时当前段就地收尾。
@@ -108,6 +110,17 @@ class AgentLoop<I>(
                 val tools = ports.executeTools(step, result.toolCalls)
                 tools.outcomes.forEach {
                     recorder.toolResult(info.sessionId, step, it.callId, it.isError, it.text)
+                }
+                // 视觉通道留痕：工具结果注入的模型可见图片数（审计面；完整请求另存 prompt 快照）
+                tools.messages.count { it.role == "user" && it.images.isNotEmpty() }.takeIf { it > 0 }?.let { count ->
+                    recorder.custom(
+                        info.sessionId,
+                        "tool/image-result",
+                        buildJsonObject {
+                            put("step", step)
+                            put("images", count)
+                        },
+                    )
                 }
                 messages = messages + (result.assistant ?: assistantMessage(result)) + tools.messages
                 messages = ports.beforeNextStep(step, messages)
