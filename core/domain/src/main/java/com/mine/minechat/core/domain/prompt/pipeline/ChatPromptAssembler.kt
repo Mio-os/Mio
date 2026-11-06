@@ -16,7 +16,6 @@ import com.mine.minechat.core.model.BUILTIN_PRESET_ID
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.PromptMessage
-import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.core.model.RegexPlacement
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.UserProfile
@@ -28,8 +27,8 @@ data class AssembledPrompt(
     val sampling: SamplingParams,
 )
 
-// ST 组装管线的聊天接线面：把 助手/预设/世界书/正则 四路库数据解析成 PromptBuilder 入参并组装，供生成链与 VM 消费；编辑落库走 [applyEditReceipt]。
-// 路线分叉 = 注入模式唯一权威（#47 快照制：只读会话 config，SIMPLE 零注入 / PRESET 注入，内置预设兜底）；历史只送折叠窗口段，图片挂末条 user 消息。
+// 提示词工程组装管线的聊天接线面：把 助手/预设/世界书/正则 四路库数据解析成 PromptBuilder 入参并组装，供生成链与 VM 消费；编辑落库走 [applyEditReceipt]。
+// 单组装路线（#73 提示词工程统一）：载荷两层（快照绑定 → 内置兜底）；历史只送折叠窗口段，图片挂末条 user 消息。
 class ChatPromptAssembler(
     private val presetRepo: PresetRepository,
     private val worldBookRepo: WorldBookRepository,
@@ -66,49 +65,37 @@ class ChatPromptAssembler(
             ?: MemoryPools.EMPTY
         val config = configOf(modelWireId, profile, memoryPools)
 
-        // 路线 = 注入模式唯一权威（禁止直读 presetId 判路线），#47 快照制：SIMPLE → 零注入；PRESET → 载荷两层（快照绑定 → 内置兜底）
+        // 单组装路线（提示词工程统一）：载荷两层（快照绑定 → 内置兜底），助手系统提示经卡覆盖进 main 槽
         val cfg = PromptRouteResolver.effectiveConfig(sessionConfig, assistant)
-        val payload = if (PromptRouteResolver.modeOf(cfg) == PromptMode.PRESET) {
-            PromptRouteResolver.resolvePreset(
-                configPresetId = cfg.presetId,
-                lookup = presetRepo::getById,
-                builtin = { presetRepo.getById(BUILTIN_PRESET_ID) },
-            )
+        val payload = PromptRouteResolver.resolvePreset(
+            configPresetId = cfg.presetId,
+            lookup = presetRepo::getById,
+            builtin = { presetRepo.getById(BUILTIN_PRESET_ID) },
+        ) ?: error("内置预设缺失（BootstrapService 未播种或被删）——提示词工程管线的地板不可用")
+        val preset = payload.preset
+        // 零引用：世界书/正则开关与引用全读会话快照 cfg；私有书按 owner id 查（死引用读时过滤）
+        val characterBooks = if (cfg.worldBookEnabled) {
+            worldBookRepo.getPrivateForAssistant(assistant.id)
         } else {
-            null
+            emptyList()
         }
-        val result = if (payload == null) {
-            PromptBuilder.buildSimple(
-                card = cardOf(assistant, simpleRoute = true),
-                history = hist,
-                config = config,
-            )
-        } else {
-            val preset = payload.preset
-            // #47 零引用：世界书/正则开关与引用全读会话快照 cfg；私有书按 owner id 查（死引用读时过滤）
-            val characterBooks = if (cfg.worldBookEnabled) {
-                worldBookRepo.getPrivateForAssistant(assistant.id)
-            } else {
-                emptyList()
-            }
-            val globalBooks = worldBookRepo.getByIds(cfg.referencedWorldBookIds)
+        val globalBooks = worldBookRepo.getByIds(cfg.referencedWorldBookIds)
 
-            val regexScripts = buildList {
-                if (cfg.regexEnabled) addAll(regexRepo.getPrivateForAssistant(assistant.id))
-                addAll(regexRepo.getByPreset(preset.id))
-                addAll(regexRepo.getByIds(cfg.referencedRegexScriptIds))
-            }
-
-            PromptBuilder.build(
-                card = cardOf(assistant, simpleRoute = false),
-                preset = preset,
-                characterBooks = characterBooks,
-                globalBooks = globalBooks,
-                regexScripts = regexScripts,
-                history = hist,
-                config = config,
-            )
+        val regexScripts = buildList {
+            if (cfg.regexEnabled) addAll(regexRepo.getPrivateForAssistant(assistant.id))
+            addAll(regexRepo.getByPreset(preset.id))
+            addAll(regexRepo.getByIds(cfg.referencedRegexScriptIds))
         }
+
+        val result = PromptBuilder.build(
+            card = cardOf(assistant),
+            preset = preset,
+            characterBooks = characterBooks,
+            globalBooks = globalBooks,
+            regexScripts = regexScripts,
+            history = hist,
+            config = config,
+        )
         return AssembledPrompt(
             messages = ChatInputMapper.toPromptMessages(result.messages, images),
             sampling = result.sampling,
@@ -166,7 +153,6 @@ class ChatPromptAssembler(
         }.ifEmpty { listOf(ChatMessagePart.Text(baked)) }
     }
 
-    // 助手 → 角色卡管线视图；[simpleRoute] 只分叉 system_prompt 一路：
-    // 预设路线 = mainPromptOverride.ifBlank { systemPrompt }（覆盖预设 main 槽），简单路线只取助手级「系统提示」
-    private fun cardOf(a: Assistant, simpleRoute: Boolean) = AssistantCardMapper.pipelineCardOf(a, simpleRoute)
+    // 助手 → 角色卡管线视图：mainPromptOverride.ifBlank { systemPrompt } 覆盖预设 main 槽
+    private fun cardOf(a: Assistant) = AssistantCardMapper.pipelineCardOf(a)
 }

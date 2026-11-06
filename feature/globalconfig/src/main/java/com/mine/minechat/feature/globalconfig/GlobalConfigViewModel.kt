@@ -11,7 +11,6 @@ import com.mine.minechat.core.domain.repository.WorkEnvRepository
 import com.mine.minechat.core.domain.repository.WorldBookRepository
 import com.mine.minechat.core.model.COMPRESS_TRIGGER_PERCENT_OFF
 import com.mine.minechat.core.model.DEFAULT_COMPRESS_TRIGGER_PERCENT
-import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.core.model.SessionConfig
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -59,7 +58,6 @@ class GlobalConfigViewModel(
         initialValue = GlobalConfigUiState(),
     )
 
-    fun onPromptModeSelect(mode: PromptMode) = write { it.copy(promptMode = mode) }
 
     // ---- 上下文压缩 ----
     // 压缩方式枚举（true = 自动）：存储派生不新增键，切手动 = 触发档归 OFF，切自动 = 关着落默认档。

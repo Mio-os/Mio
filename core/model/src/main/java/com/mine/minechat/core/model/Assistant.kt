@@ -83,7 +83,6 @@ data class Assistant(
     val compressRatio: Int = DEFAULT_COMPRESS_RATIO,
     // ---- ST 组装管线绑定 ----
     // 助手级注入模式（路线唯一权威）：SIMPLE = 零注入，PRESET = 预设路线；生效值 = 会话覆盖 → 本值 → DEFAULT
-    val promptMode: PromptMode = PromptMode.DEFAULT,
     // 绑定的预设 id（软引用，"" = 回落内置默认预设；SIMPLE 模式绑定不消费）
     val presetId: String = "",
     // 助手级世界书总开关（管整坨私有世界书；全局引用项另由各自 enabled 决定）

@@ -2,7 +2,6 @@ package com.mine.minechat.core.repository
 
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatSession
-import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.core.model.RunMode
 import com.mine.minechat.core.model.SessionConfig
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -23,7 +22,6 @@ class SessionConfigRoundTripTest {
     fun `整包真值往返不丢不串`() {
         // 配置行住 config_snapshot 表（payload = 整包 JSON），往返口径仍是这套 codec
         val c = fullConfig().toColumnString().configFromColumn("s1")!!
-        assertEquals(PromptMode.PRESET, c.promptMode)
         assertEquals(listOf("moegirl", "workenv"), c.localTools)
         assertEquals(listOf("mcp1"), c.enabledMcpTools)
         assertEquals("p1", c.presetId)
@@ -61,7 +59,6 @@ class SessionConfigRoundTripTest {
     @Test
     fun `of 把助手配置全键拷入定型`() {
         val config = SessionConfig.of(fullAssistant())
-        assertEquals(PromptMode.PRESET, config.promptMode)
         assertEquals(listOf("moegirl"), config.localTools)
         assertEquals(listOf("mcp1"), config.enabledMcpTools)
         assertEquals("p1", config.presetId)
@@ -84,18 +81,15 @@ class SessionConfigRoundTripTest {
     @Test
     fun `定型后助手再改不影响快照`() {
         val config = SessionConfig.of(fullAssistant())
-        val mutated = fullAssistant().copy(promptMode = PromptMode.SIMPLE, presetId = "别的")
+        val mutated = fullAssistant().copy(presetId = "别的")
         val ignored = SessionConfig.of(mutated)
-        assertEquals(PromptMode.PRESET, config.promptMode)
         assertEquals("p1", config.presetId)
-        assertEquals(PromptMode.SIMPLE, ignored.promptMode)
         assertEquals("别的", ignored.presetId)
     }
 
     // ---- 夹具 ----
 
     private fun fullConfig() = SessionConfig(
-        promptMode = PromptMode.PRESET,
         localTools = listOf("moegirl", "workenv"),
         enabledMcpTools = listOf("mcp1"),
         presetId = "p1",
@@ -134,7 +128,6 @@ class SessionConfigRoundTripTest {
         knowledgeBaseId = "kb1",
         workenvId = "we1",
         imageModelId = "im1",
-        promptMode = PromptMode.PRESET,
         runMode = RunMode.FLOW,
         flowId = "flow1",
     )

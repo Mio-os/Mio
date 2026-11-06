@@ -116,28 +116,26 @@ class AssistantCardMapperTest {
     }
 
     @Test
-    fun `pipelineCardOf forks systemPrompt by route`() {
+    fun `pipelineCardOf maps override and fallback`() {
         val both = local.copy(mainPromptOverride = "覆盖提示")
-        // 预设路线：取 mainPromptOverride（卡 main prompt 作预设 main 槽覆盖位）
-        assertEquals("覆盖提示", AssistantCardMapper.pipelineCardOf(both, simpleRoute = false).systemPrompt)
-        // 简单路线：只取助手级「系统提示」（override 无预设可覆盖 ⇒ 整条落空）
-        assertEquals("本机系统提示", AssistantCardMapper.pipelineCardOf(both, simpleRoute = true).systemPrompt)
-        // override 空白：预设路线回落助手原生（卡导入置空时退助手提示）
+        // override 在场：systemPrompt = mainPromptOverride（覆盖预设 main 槽）
+        assertEquals("覆盖提示", AssistantCardMapper.pipelineCardOf(both).systemPrompt)
+        // override 空白：回落助手原生（卡导入置空时退助手提示）
         assertEquals(
             "本机系统提示",
-            AssistantCardMapper.pipelineCardOf(local, simpleRoute = false).systemPrompt,
+            AssistantCardMapper.pipelineCardOf(local).systemPrompt,
         )
-        // 其余字段两路同构（10 字段直映）
-        val preset = AssistantCardMapper.pipelineCardOf(both, simpleRoute = false)
-        assertEquals(local.name, preset.name)
-        assertEquals(local.description, preset.description)
-        assertEquals(local.personality, preset.personality)
-        assertEquals(local.scenario, preset.scenario)
-        assertEquals(local.firstMessage, preset.firstMes)
-        assertEquals(local.mesExamples, preset.mesExample)
-        assertEquals(local.postHistoryInstructions, preset.postHistoryInstructions)
-        assertEquals(local.creatorNotes, preset.creatorNotes)
-        assertEquals(local.characterVersion, preset.characterVersion)
+        // 其余字段直映（10 字段）
+        val card = AssistantCardMapper.pipelineCardOf(both)
+        assertEquals(local.name, card.name)
+        assertEquals(local.description, card.description)
+        assertEquals(local.personality, card.personality)
+        assertEquals(local.scenario, card.scenario)
+        assertEquals(local.firstMessage, card.firstMes)
+        assertEquals(local.mesExamples, card.mesExample)
+        assertEquals(local.postHistoryInstructions, card.postHistoryInstructions)
+        assertEquals(local.creatorNotes, card.creatorNotes)
+        assertEquals(local.characterVersion, card.characterVersion)
     }
 
     @Test

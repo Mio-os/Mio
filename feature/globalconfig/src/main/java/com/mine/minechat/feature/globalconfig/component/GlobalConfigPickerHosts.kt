@@ -10,7 +10,6 @@ import com.mine.minechat.core.designsystem.component.SingleOptionPickerDialog
 import com.mine.minechat.core.designsystem.component.WheelSheet
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.BUILTIN_PRESET_ID
-import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.feature.globalconfig.GlobalConfigUiState
 import com.mine.minechat.feature.globalconfig.R
 
@@ -26,16 +25,6 @@ internal fun GlobalConfigPickerHosts(
     val untitled = stringResource(R.string.global_config_untitled)
     when (picker) {
         null -> Unit
-        GlobalConfigPicker.PromptMode -> BindingPicker(
-            titleRes = R.string.global_config_pick_inject_mode,
-            options = listOf(
-                OptionPickerItem(PromptMode.SIMPLE.name, stringResource(R.string.global_config_prompt_mode_simple)),
-                OptionPickerItem(PromptMode.PRESET.name, stringResource(R.string.global_config_prompt_mode_preset)),
-            ),
-            selectedId = config.promptMode.name,
-            onSelect = { actions.writePromptMode(PromptMode.ofColumn(it)) },
-            onDismiss = onDismiss,
-        )
         GlobalConfigPicker.Preset -> BindingPicker(
             titleRes = R.string.global_config_pick_preset,
             options = state.presets.map { OptionPickerItem(it.id, it.name.ifBlank { untitled }) },

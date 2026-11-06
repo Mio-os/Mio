@@ -10,7 +10,6 @@ import com.mine.minechat.core.domain.repository.WorldBookRepository
 import com.mine.minechat.core.model.DEFAULT_COMPRESS_TRIGGER_PERCENT
 import com.mine.minechat.core.model.KnowledgeBase
 import com.mine.minechat.core.model.ModelInfo
-import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.core.model.RegexScript
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.TavernPreset
@@ -118,13 +117,6 @@ class GlobalConfigViewModelTest {
     @AfterEach
     fun tearDown() {
         Dispatchers.resetMain()
-    }
-
-    @Test
-    fun `写注入方式不碰其余键`() {
-        runBlocking { viewModel.onPromptModeSelect(PromptMode.PRESET) }
-        assertEquals(PromptMode.PRESET, config.stored.value.promptMode)
-        assertEquals(SessionConfig().compressKeepPercent, config.stored.value.compressKeepPercent)
     }
 
     @Test

@@ -5,8 +5,6 @@ import kotlinx.serialization.Serializable
 // 会话配置快照：会话首次落库时读助手当时值整包合成并冻结，组装只读本快照；死引用按未绑定处理
 @Serializable
 data class SessionConfig(
-    // 注入模式（路线唯一权威）；本会话冻结值
-    val promptMode: PromptMode = PromptMode.DEFAULT,
     // 本地工具勾组 / MCP server 勾选
     val localTools: List<String> = emptyList(),
     val enabledMcpTools: List<String> = emptyList(),
@@ -37,7 +35,6 @@ data class SessionConfig(
     companion object {
         // 新建助手从全局种子物化：配置键整体覆盖助手，身份与内容字段原样不动
         fun applyTo(config: SessionConfig, assistant: Assistant): Assistant = assistant.copy(
-            promptMode = config.promptMode,
             localTools = config.localTools,
             enabledMcpTools = config.enabledMcpTools,
             presetId = config.presetId,
@@ -58,7 +55,6 @@ data class SessionConfig(
 
         // 创建定型唯一入口：读助手当时值整包合成，只在会话建行时调用一次
         fun of(a: Assistant): SessionConfig = SessionConfig(
-            promptMode = a.promptMode,
             localTools = a.localTools,
             enabledMcpTools = a.enabledMcpTools,
             presetId = a.presetId,

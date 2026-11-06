@@ -54,10 +54,13 @@ internal fun String.fromJsonArrayString(): List<String> =
 internal fun SessionConfig.toColumnString(): String =
     Json.encodeToString(SessionConfig.serializer(), this)
 
-// 存列 JSON → 会话配置快照；坏 JSON 记 W 后返回 null（未落库态哨兵）
+// 存列 JSON → 会话配置快照；坏 JSON 记 W 后返回 null（未落库态哨兵）。
+// ignoreUnknownKeys：payload 键随版本演化，退役键留在存量行里不得整包判坏
+private val configJson = Json { ignoreUnknownKeys = true }
+
 internal fun String?.configFromColumn(sessionId: String): SessionConfig? {
     if (isNullOrBlank()) return null
-    return runCatching { Json.decodeFromString(SessionConfig.serializer(), this) }
+    return runCatching { configJson.decodeFromString(SessionConfig.serializer(), this) }
         .getOrElse {
             MineLog.w("SessionConfig", "会话 $sessionId 的 config 坏 JSON，按未落库态处理（哨兵回退一次）")
             null

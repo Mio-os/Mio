@@ -12,7 +12,6 @@ import com.mine.minechat.core.model.TavernPreset
 import com.mine.minechat.core.model.WorldBook
 
 // ST 组装管线主编排（对照 st_pipeline/assembler.py 十三步）：给预设路线产出最终消息序列。
-// buildSimple = 未绑预设时的原生简单路线，不属 ST 对拍面。
 object PromptBuilder {
 
     // 卡校验失败消息前缀（后接逗号分隔空字段清单）。
@@ -46,7 +45,7 @@ object PromptBuilder {
         }
         for ((k, v) in config.cardOverride) if (v.isNotEmpty()) d = d.withField(k, v)
 
-        // ── 3-4. 宏上下文 + 卡字段过宏（与 [buildSimple] 共用同源实现，避免两条路宏接线漂移）──
+        // ── 3-4. 宏上下文 + 卡字段过宏（与开场白播种共用同源实现）──
         val ctx = macroContextOf(d, config)
         val eng = TavernMacroResolver(ctx)
         val cf = cfOf(d, eng)
@@ -140,14 +139,6 @@ object PromptBuilder {
             .toSet().sorted()
         return PipelineResult(finalMsgs, sampling, unresolved, trace)
     }
-
-    // SIMPLE 模式入口：系统提示 + 历史，零注入；实现见 PromptSimpleRoute.build。
-
-    fun buildSimple(
-        card: PipelineCard,
-        history: List<PipelineHistoryMessage> = emptyList(),
-        config: PipelineConfig = PipelineConfig(),
-    ): PipelineResult = PromptSimpleRoute.build(card, history, config)
 
     // ── 私有步骤 ──
 

@@ -25,7 +25,6 @@ fun GlobalConfigScreen(
     val actions = remember(viewModel) {
         GlobalConfigActions(
             openPicker = { picker = it },
-            writePromptMode = viewModel::onPromptModeSelect,
             writeCompressMode = viewModel::onCompressModeSelect,
             writeCompressTrigger = viewModel::onCompressTriggerSelect,
             writeCompressKeep = viewModel::onCompressKeepSelect,

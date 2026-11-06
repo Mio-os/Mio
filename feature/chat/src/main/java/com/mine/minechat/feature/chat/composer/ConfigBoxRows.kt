@@ -17,7 +17,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.model.DEFAULT_COMPRESS_KEEP_PERCENT
-import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.core.model.RunMode
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.ThinkingConfig
@@ -72,16 +71,11 @@ internal fun ConfigBoxRow(
 internal fun thinkingValue(thinking: ThinkingConfig): String =
     thinking.selectedLabel().ifEmpty { stringResource(R.string.chat_config_thinking_off) }
 
-// 绑定行值：SIMPLE 显「绑定不生效」；PRESET 显绑定来源短值（原 ConfigTiles 同口径）。
+// 绑定行值：显绑定来源短值（空绑定 = 内置默认预设）。
 @Composable
 internal fun bindingModeValue(config: SessionConfig?): String {
-    val mode = config?.promptMode ?: PromptMode.DEFAULT
-    return if (mode == PromptMode.PRESET) {
-        if (config?.presetId?.isNotBlank() == true) stringResource(R.string.chat_config_binding_preset_bound)
-        else stringResource(R.string.chat_config_binding_builtin)
-    } else {
-        stringResource(R.string.chat_config_binding_simple)
-    }
+    return if (config?.presetId?.isNotBlank() == true) stringResource(R.string.chat_config_binding_preset_bound)
+    else stringResource(R.string.chat_config_binding_builtin)
 }
 
 // 执行模式行值：自由/流程短值（原 ConfigTiles 同口径）。

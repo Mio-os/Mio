@@ -15,7 +15,6 @@ import com.mine.minechat.core.model.GenerationStats
 import com.mine.minechat.core.model.McpServer
 import com.mine.minechat.core.model.McpTransport
 import com.mine.minechat.core.model.MessageSource
-import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderKind
 import com.mine.minechat.core.model.ProviderType
@@ -129,7 +128,6 @@ internal fun AssistantEntity.toDomain(
         compressTriggerPercent = c.compressTriggerPercent,
         compressKeepPercent = c.compressKeepPercent,
         compressRatio = c.compressRatio,
-        promptMode = c.promptMode,
         presetId = c.presetId,
         worldBookEnabled = c.worldBookEnabled,
         regexEnabled = c.regexEnabled,

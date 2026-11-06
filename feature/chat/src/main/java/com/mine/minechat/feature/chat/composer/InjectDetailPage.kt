@@ -16,14 +16,13 @@ import com.mine.minechat.core.designsystem.component.BindingBubble
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.BUILTIN_PRESET_ID
-import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.core.model.RegexScript
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.TavernPreset
 import com.mine.minechat.core.model.WorldBook
 import com.mine.minechat.feature.chat.R
 
-// 注入页内容体（配置盒「绑定」整页路由的正文）：注入方式/预设/世界书/正则四条绑定各占一个 BindingBubble 分区气泡。
+// 注入页内容体（配置盒「绑定」整页路由的正文）：预设/世界书/正则三条绑定各占一个 BindingBubble 分区气泡。
 // 数据 = 本会话快照，写经 PromptModeViewModel 分流；页内零说明文案。
 @Composable
 internal fun InjectDetailBody(
@@ -31,7 +30,6 @@ internal fun InjectDetailBody(
     presets: List<TavernPreset>,
     worldBooks: List<WorldBook>,
     regexScripts: List<RegexScript>,
-    onSelectMode: (PromptMode) -> Unit,
     onSelectPreset: (String) -> Unit,
     onSelectWorldBook: (String) -> Unit,
     onClearWorldBook: () -> Unit,
@@ -40,7 +38,6 @@ internal fun InjectDetailBody(
 ) {
     var picker by remember { mutableStateOf<InjectPickerKind?>(null) }
 
-    val mode = config?.promptMode ?: PromptMode.DEFAULT
     val untitled = stringResource(R.string.chat_prompt_mode_preset_untitled)
     val unbound = stringResource(R.string.chat_inject_unbound)
 
@@ -60,15 +57,6 @@ internal fun InjectDetailBody(
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        BindingBubble(
-            title = stringResource(R.string.chat_inject_mode),
-            noneText = unbound,
-            boundName = stringResource(
-                if (mode == PromptMode.PRESET) R.string.chat_prompt_mode_preset
-                else R.string.chat_prompt_mode_simple,
-            ),
-            onClick = { picker = InjectPickerKind.Mode },
-        )
         BindingBubble(
             title = stringResource(R.string.chat_inject_preset),
             noneText = unbound,
@@ -98,7 +86,6 @@ internal fun InjectDetailBody(
             presets = presets,
             worldBooks = worldBooks,
             regexScripts = regexScripts,
-            onSelectMode = onSelectMode,
             onSelectPreset = onSelectPreset,
             onSelectWorldBook = onSelectWorldBook,
             onClearWorldBook = onClearWorldBook,
@@ -121,14 +108,12 @@ private fun InjectDetailBodyPreview() {
         ) {
             InjectDetailBody(
                 config = SessionConfig(
-                    promptMode = PromptMode.PRESET,
                     presetId = "p1",
                     referencedWorldBookIds = listOf("w1"),
                 ),
                 presets = listOf(TavernPreset(id = "p1", name = "角色扮演增强")),
                 worldBooks = listOf(WorldBook(id = "w1", name = "世界观")),
                 regexScripts = emptyList(),
-                onSelectMode = {},
                 onSelectPreset = {},
                 onSelectWorldBook = {},
                 onClearWorldBook = {},

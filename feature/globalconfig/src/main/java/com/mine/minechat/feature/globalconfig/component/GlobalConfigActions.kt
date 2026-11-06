@@ -1,10 +1,7 @@
 package com.mine.minechat.feature.globalconfig.component
 
-import com.mine.minechat.core.model.PromptMode
-
 // 本页会打开的弹层枚举（同一时刻只有一个）：只描述开哪一层，不携带值。
 internal enum class GlobalConfigPicker {
-    PromptMode,
     Preset,
     WorldBook,
     Regex,
@@ -24,7 +21,6 @@ internal enum class GlobalConfigPicker {
 // 页面动作集合：openPicker 只开弹层，write*/clear* 是弹层确认后的唯一写口；全部带默认空实现供 Preview/单测构造。
 internal class GlobalConfigActions(
     val openPicker: (GlobalConfigPicker) -> Unit = {},
-    val writePromptMode: (PromptMode) -> Unit = {},
     // 压缩方式枚举（true = 自动；存储派生，不新增键）。
     val writeCompressMode: (Boolean) -> Unit = {},
     val writeCompressTrigger: (Int) -> Unit = {},

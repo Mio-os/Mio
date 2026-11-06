@@ -5,17 +5,16 @@ import androidx.compose.ui.res.stringResource
 import com.mine.minechat.core.designsystem.component.OptionPickerItem
 import com.mine.minechat.core.designsystem.component.SingleOptionPickerDialog
 import com.mine.minechat.core.model.BUILTIN_PRESET_ID
-import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.core.model.RegexScript
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.TavernPreset
 import com.mine.minechat.core.model.WorldBook
 import com.mine.minechat.feature.chat.R
 
-// 注入页的选择弹层种类（四行各一）。
-internal enum class InjectPickerKind { Mode, Preset, WorldBook, Regex }
+// 注入页的选择弹层种类（三行各一）。
+internal enum class InjectPickerKind { Preset, WorldBook, Regex }
 
-// 注入页选择弹层（预设/世界书/正则/注入方式共用）：本体 = 公共件 SingleOptionPickerDialog，本文件只拼候选清单。
+// 注入页选择弹层（预设/世界书/正则共用）：本体 = 公共件 SingleOptionPickerDialog，本文件只拼候选清单。
 // 世界书/正则候选首条「不使用」不解绑（解绑靠长按气泡）；预设列表含内置默认；点行即选即关。
 @Composable
 internal fun InjectPickerDialogHost(
@@ -24,7 +23,6 @@ internal fun InjectPickerDialogHost(
     presets: List<TavernPreset>,
     worldBooks: List<WorldBook>,
     regexScripts: List<RegexScript>,
-    onSelectMode: (PromptMode) -> Unit,
     onSelectPreset: (String) -> Unit,
     onSelectWorldBook: (String) -> Unit,
     onClearWorldBook: () -> Unit,
@@ -32,22 +30,16 @@ internal fun InjectPickerDialogHost(
     onClearRegex: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val mode = config?.promptMode ?: PromptMode.DEFAULT
     val untitled = stringResource(R.string.chat_prompt_mode_preset_untitled)
     val none = stringResource(R.string.chat_inject_none)
 
     val title = when (kind) {
-        InjectPickerKind.Mode -> stringResource(R.string.chat_inject_mode_pick)
         InjectPickerKind.Preset -> stringResource(R.string.chat_inject_preset_pick)
         InjectPickerKind.WorldBook -> stringResource(R.string.chat_inject_worldbook_pick)
         InjectPickerKind.Regex -> stringResource(R.string.chat_inject_regex_pick)
     }
 
     val options: List<OptionPickerItem> = when (kind) {
-        InjectPickerKind.Mode -> listOf(
-            OptionPickerItem(PromptMode.SIMPLE.name, stringResource(R.string.chat_prompt_mode_simple)),
-            OptionPickerItem(PromptMode.PRESET.name, stringResource(R.string.chat_prompt_mode_preset)),
-        )
         InjectPickerKind.Preset -> presets.map { OptionPickerItem(it.id, it.name.ifBlank { untitled }) }
         InjectPickerKind.WorldBook -> listOf(OptionPickerItem("", none)) +
             worldBooks.map { OptionPickerItem(it.id, it.name.ifBlank { untitled }) }
@@ -55,9 +47,8 @@ internal fun InjectPickerDialogHost(
             regexScripts.map { OptionPickerItem(it.id, it.name.ifBlank { untitled }) }
     }
 
+    // 空绑定按默认预设选中（口径同解析链：空 → BUILTIN）
     val selectedId: String = when (kind) {
-        InjectPickerKind.Mode -> mode.name
-        // 空绑定按默认预设选中（口径同解析链：空 → BUILTIN）
         InjectPickerKind.Preset -> config?.presetId.orEmpty().ifBlank { BUILTIN_PRESET_ID }
         InjectPickerKind.WorldBook -> config?.referencedWorldBookIds?.firstOrNull().orEmpty()
         InjectPickerKind.Regex -> config?.referencedRegexScriptIds?.firstOrNull().orEmpty()
@@ -69,7 +60,6 @@ internal fun InjectPickerDialogHost(
         selectedId = selectedId,
         onSelect = { id ->
             when (kind) {
-                InjectPickerKind.Mode -> onSelectMode(PromptMode.ofColumn(id))
                 InjectPickerKind.Preset -> onSelectPreset(id)
                 InjectPickerKind.WorldBook -> if (id.isEmpty()) onClearWorldBook() else onSelectWorldBook(id)
                 InjectPickerKind.Regex -> if (id.isEmpty()) onClearRegex() else onSelectRegex(id)

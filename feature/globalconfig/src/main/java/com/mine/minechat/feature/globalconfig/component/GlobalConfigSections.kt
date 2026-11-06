@@ -11,7 +11,6 @@ import com.mine.minechat.core.designsystem.component.ModelCapsule
 import com.mine.minechat.core.designsystem.component.ValuePill
 import com.mine.minechat.core.designsystem.component.WideCapsule
 import com.mine.minechat.core.designsystem.theme.Dimens
-import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.globalconfig.GlobalConfigUiState
 import com.mine.minechat.feature.globalconfig.R
@@ -112,24 +111,11 @@ private fun GlobalCompressSection(config: SessionConfig, actions: GlobalConfigAc
     }
 }
 
-// 页签 ②：提示词注入分区（注入方式 / 预设 / 世界书 / 正则），点行开弹层、长按 = 解绑；预设不设解绑。
+// 页签 ②：提示词注入分区（预设 / 世界书 / 正则），点行开弹层、长按 = 解绑；预设不设解绑。
 @Composable
 internal fun GlobalInjectTab(state: GlobalConfigUiState, actions: GlobalConfigActions) {
     val noneBound = stringResource(R.string.global_config_none_binding)
     CardGroup(title = { Text(stringResource(R.string.global_config_section_inject)) }) {
-        item(
-            onClick = { actions.openPicker(GlobalConfigPicker.PromptMode) },
-            headlineContent = { Text(stringResource(R.string.global_config_inject_mode)) },
-            supportingContent = {
-                WideCapsule(
-                    text = stringResource(
-                        if (state.config.promptMode == PromptMode.PRESET) R.string.global_config_prompt_mode_preset
-                        else R.string.global_config_prompt_mode_simple,
-                    ),
-                    noneText = noneBound,
-                )
-            },
-        )
         item(
             onClick = { actions.openPicker(GlobalConfigPicker.Preset) },
             headlineContent = { Text(stringResource(R.string.global_config_preset)) },

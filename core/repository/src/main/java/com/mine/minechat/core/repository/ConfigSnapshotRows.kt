@@ -23,7 +23,6 @@ internal fun ConfigSnapshotEntity.toSessionConfig(): SessionConfig? = payload.co
 
 // 助手 → 助手级配置 payload；两个引用 id 列表刻意留空（真相在连接表，读助手时回填）
 internal fun Assistant.toConfigPayload(): SessionConfig = SessionConfig(
-    promptMode = promptMode,
     localTools = localTools,
     enabledMcpTools = enabledMcpTools,
     presetId = presetId,

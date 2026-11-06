@@ -7,7 +7,6 @@ import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.domain.repository.RegexRepository
 import com.mine.minechat.core.domain.repository.WorldBookRepository
 import com.mine.minechat.core.model.Assistant
-import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.core.model.RegexScript
 import com.mine.minechat.core.model.TavernPreset
 import com.mine.minechat.core.model.WorldBook
@@ -58,7 +57,6 @@ class AssistantTavernBindingViewModel(
     fun onPresetClear() = update { it.copy(presetId = "") }
 
     // 助手级注入模式：即时 upsert，会话级覆盖另在聊天页。
-    fun onPromptModeSelect(mode: PromptMode) = update { it.copy(promptMode = mode) }
 
     fun onWorldBookSelect(bookId: String) = update {
         it.copy(referencedWorldBookIds = listOf(bookId))

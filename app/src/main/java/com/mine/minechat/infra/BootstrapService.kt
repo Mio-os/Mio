@@ -107,7 +107,7 @@ class BootstrapService(
         }
     }
 
-    // 播种内置默认预设：每次启动都查（其存在是 PRESET 模式兜底的结构前提），幂等
+    // 播种内置默认预设：每次启动都查（其存在是单组装路线兜底的结构前提），幂等
     private suspend fun seedBuiltinPreset() {
         // 统一播种名为「默认预设」
         presetRepo.getById(BUILTIN_PRESET_ID)?.let { existing ->
@@ -115,8 +115,8 @@ class BootstrapService(
         }
         if (presetRepo.getById(BUILTIN_PRESET_ID) == null) {
             presetRepo.upsert(
-                // 内容源 = DefaultPresetFactory，身份换 BUILTIN_PRESET_ID
-                DefaultPresetFactory.create().copy(id = BUILTIN_PRESET_ID, name = "默认预设"),
+                // 内容源 = DefaultPresetFactory.createMinimal()（#73 内置地板：对齐原 SIMPLE 输出）
+                DefaultPresetFactory.createMinimal().copy(id = BUILTIN_PRESET_ID, name = "默认预设"),
             )
         }
     }

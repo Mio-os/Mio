@@ -1,3 +1,15 @@
+## 2026-11-06 · #73 A 刀落地：提示词工程统一——SIMPLE 退役，单组装路线，内置地板预设
+
+- **改了什么（提示词工程统一 A 刀 / 用户令「直接移除 SIMPLE」）**：
+  1. **PromptMode 枚举整删**：`core:model/PromptMode.kt` → `BuiltinPreset.kt`（只留 BUILTIN_PRESET_ID 常量）；`SessionConfig` / `Assistant` 删 `promptMode` 字段；`Mappers` / `ConfigSnapshotRows` 删映射与 payload 键；`MappersCodec.configFromColumn` 加 `ignoreUnknownKeys`（存量行的退役键不判坏整包）；
+  2. **单组装路线**：`ChatPromptAssembler` 删 SIMPLE/PRESET 分叉——恒走预设路线（载荷两层：快照绑定 → 内置兜底）；`PromptSimpleRoute.kt` 整删；`PromptBuilder.buildSimple` 删；`PromptRouteResolver.modeOf` 删；`AssistantCardMapper.pipelineCardOf` 删 simpleRoute 参数（systemPrompt 恒 = mainPromptOverride.ifBlank { systemPrompt }）；
+  3. **内置地板预设**（`DefaultPresetFactory` 拆双形态）：`create()` = 用户新建模板（全量 ST 结构，仅 enhanceDefinitions 关）；`createMinimal()` = 内置地板（**main 为 marker 槽**——卡系统提示经 buildSlots 直接顶上，对齐原 SIMPLE 输出；persona/描述/性格/场景/示例全关）；BootstrapService 播种改用 createMinimal()；
+  4. **UI 六处删注入模式选择器**：InjectPickerDialogs（Mode 种类删）/ InjectDetailPage（模式气泡删）/ ConfigBoxRows（SIMPLE 显「绑定不生效」逻辑删）/ SessionConfigScreen（onSelectMode 接线删）/ PromptModeViewModel（select(mode) 删）/ AssistantTavernBindingScreen+VM（模式行+弹窗删）/ GlobalConfig（PickerMode 种类+writePromptMode+注入模式行全删）；
+  5. **ChatDisplayScripts**：删 PRESET 模式检查——显示正则恒收集（口径同组装侧）。
+- **影响什么逻辑**：提示词管线从双路线（SIMPLE 零注入 / PRESET 全开）收敛为**单组装路线**——所有会话恒走预设展开，"零注入"由内置地板的内容保证（main marker 槽空 = 无 system 消息）而非代码路径分叉。「绑定不消费但可保存」「切 PRESET 须就近可解析」等双态语义整套退役。**排障记录**：`PresetExpander` 只对 marker=true 条目用槽值——内置地板的 main 必须设 marker=true 才能让卡系统提示顶上（原 SIMPLE 的系统提示不经预设展开器，走的是独立路线）。
+- **验证**：全模块单测（1000 任务）+ `lineGate` + `:app:compileDebugKotlin` 全绿。测试面：`PromptBuilderSimpleRouteTest` / `PromptModeRoundTripTest` 整删；`ChatPromptAssemblerRouteTest` 重写为单路线契约（快照绑定/内置地板/悬空下沉/内置缺失可读报错/冻结不回溯/哨兵回退）；`MemoryMacrosInPipelineTest` 重写为预设路线端到端（记忆宏在 main 条目 / 空池丢空不泄漏 / 六池一模板 / 历史宏展开 / 角色由预设定）；`PromptRouteResolverTest` 删 modeOf 断言；`PresetViewModelTest` 不动（create() 用户模板口径未变）。**真机待验**。
+- **连带**：FILETREE（PromptMode→BuiltinPreset 改名 / PromptSimpleRoute 删行 / ChatPromptAssembler+DefaultPresetFactory 行改写）；本条。
+
 ## 2026-11-06 · #72 M5-B 落地：后台作业统一清单 job_list（砍口径：单件纯读，登记面推迟）
 
 - **改了什么（工具补全 M5，用户拍板 B 口径——job_list 单件，job_output/job_kill 与沉淀/压缩登记推迟）**：

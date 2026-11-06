@@ -7,7 +7,6 @@ import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.domain.repository.RegexRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.model.Assistant
-import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.core.model.RegexScript
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.TavernPreset
@@ -50,13 +49,11 @@ class ChatDisplayScripts(
                 val privateFlow: Flow<List<RegexScript>> =
                     if (assistant != null && cfg.regexEnabled) regexRepo.observeByOwner(assistant.id)
                     else flowOf(emptyList())
-                // 预设内置脚本 = 绑定载荷的一部分：仅 PRESET 收集（口径同组装侧；SIMPLE 下绑定不消费）
+                // 预设内置脚本 = 绑定载荷的一部分（口径同组装侧：载荷两层，含内置兜底）
                 val presetFlow: Flow<List<RegexScript>> =
-                    if (cfg.promptMode == PromptMode.PRESET) {
+                    run {
                         val presetId = resolvePresetId(cfg.presetId, headers)
                         if (presetId != null) regexRepo.observeByPreset(presetId) else flowOf(emptyList())
-                    } else {
-                        flowOf(emptyList())
                     }
                 combine(privateFlow, presetFlow, regexRepo.globalScripts) { privateScripts, presetScripts, globals ->
                     buildList {

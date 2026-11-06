@@ -3,8 +3,10 @@ package com.mine.minechat.core.domain.prompt.preset
 import com.mine.minechat.core.model.PresetEntry
 import com.mine.minechat.core.model.TavernPreset
 
-// 内置默认预设工厂：不依赖导入即可直接组装（12 项 DEFAULT_ORDER，内容对齐 ST 默认）。
-// 现为播种内容源：BootstrapService.seedBuiltinPreset 以 create() 幂等入库；消费路径对它零引用。
+// 预设工厂：两个形态共用 12 槽结构（ST 格式兼容）——
+// create() = 用户新建模板（全量，仅 enhanceDefinitions 关）；
+// createMinimal() = 内置地板（#73 单组装路线：对齐原 SIMPLE 输出，仅 main + 世界书两槽 + chatHistory 启用）。
+// 现为播种内容源：BootstrapService.seedBuiltinPreset 以 createMinimal() 幂等入库；消费路径对工厂零引用。
 object DefaultPresetFactory {
 
     // 全零 UUID：内置默认预设的固定 id（不与用户导入预设撞号）。
@@ -23,23 +25,39 @@ object DefaultPresetFactory {
         "scenario", "worldInfoAfter", "dialogueExamples", "chatHistory",
     )
 
-    fun create(): TavernPreset = TavernPreset(
+    // 用户模板启用面：仅 enhanceDefinitions 关（ST 默认）
+    private val USER_ENABLED = DEFAULT_ORDER.filter { it != "enhanceDefinitions" }.toSet()
+
+    // 内置地板启用面：main + 世界书两槽 + chatHistory（对齐原 SIMPLE：助手系统提示 + 历史，零注入）
+    private val MINIMAL_ENABLED = setOf("main", "worldInfoBefore", "worldInfoAfter", "chatHistory")
+
+    // 用户新建模板：全量结构，仅 enhanceDefinitions 默认关
+    fun create(): TavernPreset = build(enabled = USER_ENABLED, mainContent = MAIN_RP_CONTENT, mainMarker = false)
+
+    // 内置地板：极简——main 为 marker 槽（卡系统提示经 buildSlots 直接顶上，对齐原 SIMPLE 语义）
+    fun createMinimal(): TavernPreset = build(enabled = MINIMAL_ENABLED, mainContent = "", mainMarker = true)
+
+    private fun build(enabled: Set<String>, mainContent: String, mainMarker: Boolean) = TavernPreset(
         id = DEFAULT_PRESET_ID,
         name = DEFAULT_NAME,
-        entries = DEFAULT_ORDER.mapIndexed { i, identifier -> entry(i, identifier) },
+        entries = DEFAULT_ORDER.mapIndexed { i, identifier ->
+            entry(i, identifier, enabled, mainContent, mainMarker)
+        },
     )
 
-    // 默认启停：仅 enhanceDefinitions 默认关。
-    private fun entry(index: Int, identifier: String) = PresetEntry(
+    private fun entry(index: Int, identifier: String, enabled: Set<String>, mainContent: String, mainMarker: Boolean) = PresetEntry(
         entryIndex = index,
         identifier = identifier,
         name = nameOf(identifier),
-        enabled = identifier != "enhanceDefinitions",
+        enabled = identifier in enabled,
         role = "system",
-        content = contentOf(identifier),
+        content = if (identifier == "main") mainContent else "",
         systemPrompt = true,
-        marker = identifier in MARKERS,
+        marker = if (identifier == "main") mainMarker else identifier in MARKERS,
     )
+
+    private val MAIN_RP_CONTENT = "Write {{char}}'s next reply in a fictional chat " +
+        "between {{char}} and {{user}}."
 
     private fun nameOf(identifier: String) = when (identifier) {
         "main" -> "Main Prompt"
@@ -55,14 +73,5 @@ object DefaultPresetFactory {
         "scenario" -> "Scenario"
         "personaDescription" -> "Persona Description"
         else -> identifier
-    }
-
-    private fun contentOf(identifier: String) = when (identifier) {
-        "main" -> "Write {{char}}'s next reply in a fictional chat " +
-            "between {{char}} and {{user}}."
-        "enhanceDefinitions" -> "If you have more knowledge of {{char}}, add to the " +
-            "character's lore and personality to enhance them but keep the " +
-            "Character Sheet's definitions absolute."
-        else -> ""
     }
 }

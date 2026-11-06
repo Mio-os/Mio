@@ -72,19 +72,15 @@ object AssistantCardMapper {
         source = assistant.source,
     )
 
-    // 助手 → 管线卡视图（PromptBuilder 的 card 段）：简单路线只取助手原生系统提示，预设路线取 mainPromptOverride（空白回落 systemPrompt）。
-    fun pipelineCardOf(assistant: Assistant, simpleRoute: Boolean): PipelineCard = PipelineCard(
+    // 助手 → 管线卡视图（PromptBuilder 的 card 段）：systemPrompt = mainPromptOverride（空白回落助手原生系统提示）。
+    fun pipelineCardOf(assistant: Assistant): PipelineCard = PipelineCard(
         name = assistant.name,
         description = assistant.description,
         personality = assistant.personality,
         scenario = assistant.scenario,
         firstMes = assistant.firstMessage,
         mesExample = assistant.mesExamples,
-        systemPrompt = if (simpleRoute) {
-            assistant.systemPrompt
-        } else {
-            assistant.mainPromptOverride.ifBlank { assistant.systemPrompt }
-        },
+        systemPrompt = assistant.mainPromptOverride.ifBlank { assistant.systemPrompt },
         postHistoryInstructions = assistant.postHistoryInstructions,
         creatorNotes = assistant.creatorNotes,
         characterVersion = assistant.characterVersion,

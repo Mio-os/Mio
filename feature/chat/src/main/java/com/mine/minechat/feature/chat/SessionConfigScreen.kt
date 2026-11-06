@@ -67,7 +67,6 @@ private fun InjectPageHost(onBack: () -> Unit) {
             presets = presets,
             worldBooks = books,
             regexScripts = regexes,
-            onSelectMode = vm::select,
             onSelectPreset = vm::selectPreset,
             onSelectWorldBook = vm::selectWorldBook,
             onClearWorldBook = vm::clearWorldBook,

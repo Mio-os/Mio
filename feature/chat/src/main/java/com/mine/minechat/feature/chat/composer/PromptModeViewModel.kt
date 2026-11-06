@@ -9,7 +9,6 @@ import com.mine.minechat.core.domain.repository.RegexRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.prompt.pipeline.PromptRouteResolver
 import com.mine.minechat.core.domain.repository.WorldBookRepository
-import com.mine.minechat.core.model.PromptMode
 import com.mine.minechat.core.model.RegexScript
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.TavernPreset
@@ -24,7 +23,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-// 注入页 VM：读/写会话 config 的绑定四件 + 注入模式。
+// 注入页 VM：读/写会话 config 的绑定三件（预设/世界书/正则）。
 // effectiveConfig = 生效配置唯一流（快照优先，新聊天回退助手当前值）；候选三清单与助手绑定页同源。
 @OptIn(ExperimentalCoroutinesApi::class)
 class PromptModeViewModel(
@@ -80,9 +79,6 @@ class PromptModeViewModel(
             }
         }
     }
-
-    // 注入模式（总闸）：SIMPLE = 简单路线；PRESET = 预设路线全开。
-    fun select(mode: PromptMode) = writeConfig { it.copy(promptMode = mode) }
 
     fun selectPreset(presetId: String) = writeConfig { it.copy(presetId = presetId) }
 
