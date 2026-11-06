@@ -2,15 +2,18 @@ package com.mine.minechat.infra
 
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.BUILTIN_PRESET_ID
+import com.mine.minechat.core.model.DSH_PRESET_ID
 import com.mine.minechat.core.model.DEFAULT_ASSISTANT_ID
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.StartupSnapshot
+import com.mine.minechat.core.model.ZCODE_PRESET_ID
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.MaintenanceGate
 import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
 import com.mine.minechat.core.domain.prompt.preset.DefaultPresetFactory
+import com.mine.minechat.core.domain.prompt.preset.DevPresets
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
@@ -107,22 +110,27 @@ class BootstrapService(
         }
     }
 
-    // 播种内置默认预设：每次启动都查（其存在是单组装路线兜底的结构前提），幂等
+    // 播种三枚内置预设（默认 / DSH / ZCode）：每次启动都查（默认预设的存在是单组装路线兜底的结构前提），幂等
     private suspend fun seedBuiltinPreset() {
-        presetRepo.getById(BUILTIN_PRESET_ID)?.let { existing ->
-            if (existing.name != "默认预设") presetRepo.upsert(existing.copy(name = "默认预设"))
-            // 旧形状自愈：非结构性槽位的 marker 条目（宏站位改造前的存量）→ 整形为新工厂形状
-            if (existing.entries.any { it.marker && it.identifier !in DefaultPresetFactory.STRUCTURAL_MARKERS }) {
-                presetRepo.upsert(
-                    DefaultPresetFactory.createMinimal().copy(id = BUILTIN_PRESET_ID, name = existing.name),
-                )
-            }
+        seedPreset(BUILTIN_PRESET_ID, "默认预设") { DefaultPresetFactory.createMinimal() }
+        seedPreset(DSH_PRESET_ID, DevPresets.DSH_NAME) { DevPresets.createDsh() }
+        seedPreset(ZCODE_PRESET_ID, DevPresets.ZCODE_NAME) { DevPresets.createZcode() }
+    }
+
+    // 播种单枚内置预设：缺失补种 + 名称纠偏 + 形状自愈（marker 出结构槽 = 旧形状整形为新工厂形状）
+    private suspend fun seedPreset(
+        id: String,
+        name: String,
+        build: () -> com.mine.minechat.core.model.TavernPreset,
+    ) {
+        val existing = presetRepo.getById(id)
+        if (existing == null) {
+            presetRepo.upsert(build().copy(id = id, name = name))
+            return
         }
-        if (presetRepo.getById(BUILTIN_PRESET_ID) == null) {
-            presetRepo.upsert(
-                // 内容源 = DefaultPresetFactory.createMinimal()（#73 内置地板：对齐原 SIMPLE 输出）
-                DefaultPresetFactory.createMinimal().copy(id = BUILTIN_PRESET_ID, name = "默认预设"),
-            )
+        if (existing.name != name) presetRepo.upsert(existing.copy(name = name))
+        if (existing.entries.any { it.marker && it.identifier !in DefaultPresetFactory.STRUCTURAL_MARKERS }) {
+            presetRepo.upsert(build().copy(id = id, name = name))
         }
     }
 }

@@ -10,7 +10,7 @@ import com.mine.minechat.core.domain.prompt.preset.DefaultPresetFactory
 import com.mine.minechat.core.domain.prompt.preset.StPresetExporter
 import com.mine.minechat.core.domain.prompt.preset.StPresetMapper
 import com.mine.minechat.core.domain.prompt.regex.StRegexMapper
-import com.mine.minechat.core.model.BUILTIN_PRESET_ID
+import com.mine.minechat.core.model.BUILTIN_PRESET_IDS
 import com.mine.minechat.core.model.RegexScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -92,9 +92,9 @@ class PresetViewModel(
         return true
     }
 
-    // 删除预设（级联明细 + 内置正则）；内置默认预设静默拒
+    // 删除预设（级联明细 + 内置正则）；内置预设静默拒
     fun onDelete(id: String) {
-        if (id == BUILTIN_PRESET_ID) return
+        if (id in BUILTIN_PRESET_IDS) return
         viewModelScope.launch { repository.delete(id) }
     }
 }

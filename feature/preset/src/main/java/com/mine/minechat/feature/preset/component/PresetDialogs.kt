@@ -14,7 +14,7 @@ import com.mine.minechat.core.designsystem.component.CreateImportDialog
 import com.mine.minechat.core.designsystem.component.EntityActionSheet
 import com.mine.minechat.core.designsystem.component.SheetAction
 import com.mine.minechat.core.designsystem.icon.AppIcons
-import com.mine.minechat.core.model.BUILTIN_PRESET_ID
+import com.mine.minechat.core.model.BUILTIN_PRESET_IDS
 import com.mine.minechat.feature.preset.PresetListItem
 import com.mine.minechat.feature.preset.R
 import kotlinx.serialization.json.Json
@@ -46,7 +46,7 @@ internal fun PresetActionSheet(
                     onClick = onExport,
                 ),
             )
-            if (preset.id != BUILTIN_PRESET_ID) {
+            if (preset.id !in BUILTIN_PRESET_IDS) {
                 add(
                     SheetAction(
                         icon = AppIcons.Settings_Delete,

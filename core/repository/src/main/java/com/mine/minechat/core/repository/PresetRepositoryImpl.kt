@@ -4,7 +4,7 @@ import androidx.room.withTransaction
 import com.mine.minechat.core.database.dao.PresetDao
 import com.mine.minechat.core.database.db.MineChatDatabase
 import com.mine.minechat.core.domain.repository.PresetRepository
-import com.mine.minechat.core.model.BUILTIN_PRESET_ID
+import com.mine.minechat.core.model.BUILTIN_PRESET_IDS
 import com.mine.minechat.core.model.TavernPreset
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -37,8 +37,8 @@ class PresetRepositoryImpl(
     }
 
     override suspend fun delete(id: String) {
-        // 内置默认预设不可删（UI 灰显之外的第二道兜底，抛可读错误而非静默）
-        check(id != BUILTIN_PRESET_ID) { "内置默认预设不可删除（要改请复制一份）" }
+        // 内置预设不可删（UI 灰显之外的第二道兜底，抛可读错误而非静默）
+        check(id !in BUILTIN_PRESET_IDS) { "内置预设不可删除（要改请复制一份）" }
         presetDao.deleteById(id)
     }
 }

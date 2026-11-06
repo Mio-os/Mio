@@ -1,4 +1,11 @@
 package com.mine.minechat.core.model
 
-// 内置全局预设 id（BootstrapService 幂等插入）：不可删除、只读，要改 = 复制一份再改；也是 presetId 为空的读时回落落点
+// 内置全局预设 id（BootstrapService 幂等插入）：不可删除，要改 = 复制一份再改；builtin_default 同时是 presetId 为空的读时回落落点
 const val BUILTIN_PRESET_ID = "builtin_default"
+
+// 内置开发预设（提炼自 DSH / ZCode 两套 harness 的默认提示词注入，2026-11-07）
+const val DSH_PRESET_ID = "builtin_dsh"
+const val ZCODE_PRESET_ID = "builtin_zcode"
+
+// 内置预设全集：删除保护 / 徽标 / 菜单守卫的统一判据
+val BUILTIN_PRESET_IDS = setOf(BUILTIN_PRESET_ID, DSH_PRESET_ID, ZCODE_PRESET_ID)

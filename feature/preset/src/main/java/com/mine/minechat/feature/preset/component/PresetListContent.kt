@@ -20,7 +20,7 @@ import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.core.model.BUILTIN_PRESET_ID
+import com.mine.minechat.core.model.BUILTIN_PRESET_IDS
 import com.mine.minechat.feature.preset.PresetListItem
 import com.mine.minechat.feature.preset.PresetUiState
 import com.mine.minechat.feature.preset.R
@@ -180,8 +180,8 @@ fun PresetBody(
                 val displayName = preset.name.ifBlank { stringResource(R.string.preset_untitled) }
                 EntityCard(
                     title = displayName,
-                    // 内置默认预设：徽标 + 无删除入口
-                    badge = if (preset.id == BUILTIN_PRESET_ID) stringResource(R.string.preset_builtin_badge) else null,
+                    // 内置预设：徽标 + 无删除入口
+                    badge = if (preset.id in BUILTIN_PRESET_IDS) stringResource(R.string.preset_builtin_badge) else null,
                     onClick = { onPresetClick(preset.id) },
                     onMore = { onMore(preset) },
                 )
