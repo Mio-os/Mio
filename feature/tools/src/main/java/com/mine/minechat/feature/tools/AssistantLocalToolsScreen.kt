@@ -20,9 +20,9 @@ import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.WorkEnv
-import com.mine.minechat.core.tools.local.HANIME_TOOL_ID
-import com.mine.minechat.core.tools.local.MOEGIRL_TOOL_ID
-import com.mine.minechat.core.tools.local.webgrab.WEBGRAB_TOOL_ID
+import com.mine.minechat.core.domain.tool.HANIME_TOOL_ID
+import com.mine.minechat.core.domain.tool.MOEGIRL_TOOL_ID
+import com.mine.minechat.core.domain.tool.WEBGRAB_TOOL_ID
 import com.mine.minechat.feature.tools.R
 import com.mine.minechat.feature.tools.component.AgentToolsSection
 import com.mine.minechat.feature.tools.component.ImageModelBindDialog

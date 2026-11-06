@@ -22,6 +22,9 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.tool.AGENT_TOOL_ID
+import com.mine.minechat.core.domain.tool.SESSION_TOOL_ID
+import com.mine.minechat.core.domain.tool.INTERACTION_TOOL_ID
+import com.mine.minechat.core.domain.tool.JOB_TOOL_ID
 import com.mine.minechat.core.domain.tool.GOAL_TOOL_ID
 import com.mine.minechat.core.domain.tool.IMAGE_TOOL_ID
 import com.mine.minechat.core.domain.tool.KNOWLEDGE_TOOL_ID
@@ -34,9 +37,9 @@ import com.mine.minechat.core.domain.tool.WORKENV_TOOL_ID
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.ToolSource
-import com.mine.minechat.core.tools.local.HANIME_TOOL_ID
-import com.mine.minechat.core.tools.local.MOEGIRL_TOOL_ID
-import com.mine.minechat.core.tools.local.webgrab.WEBGRAB_TOOL_ID
+import com.mine.minechat.core.domain.tool.HANIME_TOOL_ID
+import com.mine.minechat.core.domain.tool.MOEGIRL_TOOL_ID
+import com.mine.minechat.core.domain.tool.WEBGRAB_TOOL_ID
 import com.mine.minechat.feature.tools.R
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -87,13 +90,11 @@ private fun ColumnScope.LocalToolsBody(
     toolSets: List<ToolSet>,
     onToolSetClick: (String) -> Unit,
 ) {
-        // 分区「搜索」：网络检索类工具集（萌娘百科 + Hanime1 + 网页抓取）；黑名单兜底段只收无独立分区的检索类。
+        // 分区「搜索」：萌娘百科 + Hanime1 + 网页抓取（三组独立开关，白名单过滤）
         ToolSetGroup(
             title = stringResource(R.string.tools_local_section_search),
             toolSets = toolSets.filter {
-                it.id != KNOWLEDGE_TOOL_ID && it.id != WORKENV_TOOL_ID &&
-                    it.id != IMAGE_TOOL_ID && it.id != MEMORY_TOOL_ID && it.id != AGENT_TOOL_ID &&
-                    it.id != TODO_TOOL_ID && it.id != SCHEDULE_TOOL_ID && it.id != GOAL_TOOL_ID
+                it.id == MOEGIRL_TOOL_ID || it.id == HANIME_TOOL_ID || it.id == WEBGRAB_TOOL_ID
             },
             onToolSetClick = onToolSetClick,
         )
@@ -121,12 +122,13 @@ private fun ColumnScope.LocalToolsBody(
             toolSets = toolSets.filter { it.id == MEMORY_TOOL_ID },
             onToolSetClick = onToolSetClick,
         )
-        // 分区「Agent」：元能力四件——子代理 / 任务清单 / 定时唤醒 / 目标
+        // 分区「Agent」：全部 harness 能力八组——子代理 / 目标 / 任务清单 / 定时 / 会话检索 / 提问交付 / 作业 / 工具搜索
         ToolSetGroup(
             title = stringResource(R.string.tools_local_section_agent),
             toolSets = toolSets.filter {
-                it.id == AGENT_TOOL_ID || it.id == TODO_TOOL_ID || it.id == SCHEDULE_TOOL_ID ||
-                    it.id == GOAL_TOOL_ID
+                it.id == AGENT_TOOL_ID || it.id == GOAL_TOOL_ID || it.id == TODO_TOOL_ID ||
+                    it.id == SCHEDULE_TOOL_ID || it.id == SESSION_TOOL_ID || it.id == INTERACTION_TOOL_ID ||
+                    it.id == JOB_TOOL_ID || it.id == SEARCH_TOOL_ID
             },
             onToolSetClick = onToolSetClick,
         )
@@ -170,6 +172,9 @@ private fun toolSetSubtitle(id: String): String? = when (id) {
     TODO_TOOL_ID -> stringResource(R.string.tools_local_group_todo_desc)
     SCHEDULE_TOOL_ID -> stringResource(R.string.tools_local_group_schedule_desc)
     GOAL_TOOL_ID -> stringResource(R.string.tools_local_group_goal_desc)
+    SESSION_TOOL_ID -> stringResource(R.string.tools_local_group_session_desc)
+    INTERACTION_TOOL_ID -> stringResource(R.string.tools_local_group_interaction_desc)
+    JOB_TOOL_ID -> stringResource(R.string.tools_local_group_job_desc)
     SEARCH_TOOL_ID -> stringResource(R.string.tools_local_group_search_desc)
     else -> null
 }
@@ -187,6 +192,9 @@ internal fun toolSetDisplayName(id: String): String = when (id) {
     TODO_TOOL_ID -> stringResource(R.string.tools_local_group_todo)
     SCHEDULE_TOOL_ID -> stringResource(R.string.tools_local_group_schedule)
     GOAL_TOOL_ID -> stringResource(R.string.tools_local_group_goal)
+    SESSION_TOOL_ID -> stringResource(R.string.tools_local_group_session)
+    INTERACTION_TOOL_ID -> stringResource(R.string.tools_local_group_interaction)
+    JOB_TOOL_ID -> stringResource(R.string.tools_local_group_job)
     SEARCH_TOOL_ID -> stringResource(R.string.tools_local_group_search)
     else -> id
 }

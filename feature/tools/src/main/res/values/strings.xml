@@ -109,6 +109,12 @@
     <!-- 目标（P5 自主推进，2026-11-03 补 UI 暴露面：列表页归 Agent 分区 + 助手/会话开关页第四开关） -->
     <string name="tools_local_group_goal">目标</string>
     <string name="tools_local_group_goal_desc">设目标后自动连跑多轮直到完成</string>
+    <string name="tools_local_group_session">会话检索</string>
+    <string name="tools_local_group_session_desc">跨会话搜消息全文 + 翻本会话执行日志</string>
+    <string name="tools_local_group_interaction">提问与交付</string>
+    <string name="tools_local_group_interaction_desc">向用户提问等拍板 + 交付文件给用户打开</string>
+    <string name="tools_local_group_job">后台作业</string>
+    <string name="tools_local_group_job_desc">列出容器后台命令等作业及状态</string>
 
     <!-- MCP 服务器 -->
     <string name="tools_mcp_title">MCP</string>

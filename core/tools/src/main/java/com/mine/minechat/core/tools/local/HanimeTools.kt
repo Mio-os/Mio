@@ -1,6 +1,7 @@
 package com.mine.minechat.core.tools.local
 
 import com.mine.minechat.core.domain.repository.ToolSettingsRepository
+import com.mine.minechat.core.domain.tool.HANIME_TOOL_ID
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
@@ -24,7 +25,6 @@ import java.util.concurrent.TimeUnit
 // Cookie 走工具级配置（ToolSettingsRepository），invoke 时现读、改完即生效。
 
 // Hanime1 本地工具组 id（存进 Assistant.localTools，勾选后其 search/details 两子工具全部可用）。
-const val HANIME_TOOL_ID = "hanime1"
 
 private const val SEARCH_URL = "$HANIME_BASE_URL/search"
 

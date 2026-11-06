@@ -1,6 +1,7 @@
 package com.mine.minechat.core.tools.local.webgrab
 
 import android.content.Context
+import com.mine.minechat.core.domain.tool.WEBGRAB_TOOL_ID
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
@@ -117,7 +118,6 @@ private fun jsonStr(json: JsonElement?, default: String = ""): String =
     runCatching { json?.jsonPrimitive?.content }.getOrNull() ?: default
 
 // 网页抓取工具组 id（存进 Assistant.localTools，勾选后该组工具全部可用）。
-const val WEBGRAB_TOOL_ID = "webgrab"
 
 // turndown.js 只读一次；失败不炸——Markdown 档退回可读错误，其余两档不受影响。
 private val turndownCache = AtomicReference<String?>(null)

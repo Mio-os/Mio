@@ -1,5 +1,6 @@
 package com.mine.minechat.core.tools.local
 
+import com.mine.minechat.core.domain.tool.MOEGIRL_TOOL_ID
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
@@ -27,7 +28,6 @@ private const val API_BASE = "https://moegirl.icu/api.php"
 private const val SITE_BASE = "https://moegirl.icu"
 
 // 萌娘百科本地工具组 id（存进 Assistant.localTools，勾选后其 search/page/sections 三子工具全部可用）。
-const val MOEGIRL_TOOL_ID = "moegirl"
 
 private fun moegirlGet(params: Map<String, String>, http: OkHttpClient): String {
     val qs = params.entries.joinToString("&") { (k, v) -> "$k=${URLEncoder.encode(v, "UTF-8")}" }

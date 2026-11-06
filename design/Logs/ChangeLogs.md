@@ -1,3 +1,10 @@
+## 2026-11-06 · 工具分组归位：分区归属重排 + 默认全关（组 id 不动）
+
+- **改了什么**：① 分区归属重排——工具集合页「搜索」分区白名单只收 moegirl/hanime/webgrab 三组、「Agent」分区扩到 8 组（子代理/目标/任务清单/定时/会话检索/提问交付/作业/工具搜索），session/interaction/job/search 不再漏进搜索分区；② AgentToolsSection（聊天页+助手页工具配置）从 4 行扩到 8 行开关，与工具集合页完全对齐；③ SearchToolsSection 删「工具搜索恒驻」行（search_tools 移入 Agent 分区、可被关闭）；④ ToolExposure 删揭示通道恒并入——`residentTools` 不再强制带 search_tools，空勾选 = 零工具注入（默认全关）；⑤ 新增 session/interaction/job 三组显示名+副标题（列表页/详情页/配置页三面共用）；⑥ strings 补 6 条。
+- **影响什么逻辑**：本地工具 15 组全部在两页（工具集合页 + 聊天/助手工具配置页）可见且独立开关；search_tools 由恒驻改为 Agent 分区可开关（关 = 模型失去发现通道）；默认零工具注入，用户手开才进上下文。
+- **验证**：全模块单测 + lineGate + compileDebugKotlin 全绿；已装机 `minechat-release-20261106-19-47.apk`。**真机待验**。
+- **连带**：本条。
+
 ## 2026-11-06 · #73 A 刀落地：提示词工程统一——SIMPLE 退役，单组装路线，内置地板预设
 
 - **改了什么（提示词工程统一 A 刀 / 用户令「直接移除 SIMPLE」）**：

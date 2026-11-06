@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 // 工具按需暴露纯函数面测试：residentTools（组级常驻）与 poolTools（本地全入池 + MCP 按 server 过滤）
+// 归位口径（2026-11-06）：search_tools 归 Agent 组不再恒驻；默认全关 = 空勾选零工具。
 class ToolExposureTest {
 
     private class FakeTool(name: String, group: String, source: ToolSource = ToolSource.LOCAL) : Tool {
@@ -38,22 +39,23 @@ class ToolExposureTest {
     @Test
     fun `本地工具按勾选组进上下文`() {
         val pool = listOf(
-            FakeTool("moegirl_search", "moegirl"),
-            FakeTool("memory_write", "memory"),
+            FakeTool("moegirl_search", MOEGIRL_TOOL_ID),
+            FakeTool("memory_write", MEMORY_TOOL_ID),
             FakeTool("m_tool", "srv-1", ToolSource.MCP),
         )
-        val resident = residentTools(pool, listOf("moegirl"))
+        val resident = residentTools(pool, listOf(MOEGIRL_TOOL_ID))
         assertEquals(listOf("moegirl_search"), resident.map { it.definition.name }, "只进勾选组的本地工具")
     }
 
     @Test
-    fun `揭示通道恒驻——空勾选也有 search_tools`() {
+    fun `空勾选零工具——默认全关`() {
         val pool = listOf(
-            FakeTool(SEARCH_TOOL_NAME, SEARCH_TOOL_ID),
-            FakeTool("moegirl_search", "moegirl"),
+            FakeTool(SEARCH_TOOL_NAME, AGENT_TOOL_ID),
+            FakeTool("moegirl_search", MOEGIRL_TOOL_ID),
+            FakeTool("memory_read", MEMORY_TOOL_ID),
         )
         val resident = residentTools(pool, emptyList())
-        assertEquals(listOf(SEARCH_TOOL_NAME), resident.map { it.definition.name }, "纯聊天档仍恒发搜索器（揭示通道）")
+        assertTrue(resident.isEmpty(), "默认全关 = 零工具注入（用户手开才进上下文）")
     }
 
     @Test
@@ -67,29 +69,29 @@ class ToolExposureTest {
     @Test
     fun `激活件下一轮并入声明`() {
         val pool = listOf(
-            FakeTool(SEARCH_TOOL_NAME, SEARCH_TOOL_ID),
-            FakeTool("moegirl_search", "moegirl"),
-            FakeTool("moegirl_page", "moegirl"),
+            FakeTool(SEARCH_TOOL_NAME, AGENT_TOOL_ID),
+            FakeTool("moegirl_search", MOEGIRL_TOOL_ID),
+            FakeTool("moegirl_page", MOEGIRL_TOOL_ID),
         )
-        val tools = residentToolsWithRevealed(pool, residentGroups = emptyList(), revealedNames = setOf("moegirl_page"))
+        val tools = residentToolsWithRevealed(pool, residentGroups = listOf(AGENT_TOOL_ID), revealedNames = setOf("moegirl_page"))
         assertEquals(
             listOf(SEARCH_TOOL_NAME, "moegirl_page"),
             tools.map { it.definition.name },
-            "空勾选档仍恒发搜索器；命中件激活后与常驻并列声明",
+            "Agent 组常驻含搜索器；命中件激活后与常驻并列声明",
         )
     }
 
     @Test
     fun `激活件与常驻去重且MCP也可激活`() {
         val pool = listOf(
-            FakeTool(SEARCH_TOOL_NAME, SEARCH_TOOL_ID),
-            FakeTool("moegirl_search", "moegirl"),
+            FakeTool(SEARCH_TOOL_NAME, AGENT_TOOL_ID),
+            FakeTool("moegirl_search", MOEGIRL_TOOL_ID),
             FakeTool("m_tool", "srv-1", ToolSource.MCP),
         )
         // moegirl_search 已常驻（勾组）且又被激活 → 只声明一次；MCP 件仅靠激活进声明
         val tools = residentToolsWithRevealed(
             pool,
-            residentGroups = listOf("moegirl"),
+            residentGroups = listOf(AGENT_TOOL_ID, MOEGIRL_TOOL_ID),
             revealedNames = setOf("moegirl_search", "m_tool"),
         )
         assertEquals(listOf(SEARCH_TOOL_NAME, "moegirl_search", "m_tool"), tools.map { it.definition.name })
@@ -98,10 +100,10 @@ class ToolExposureTest {
     @Test
     fun `空激活集就是纯常驻`() {
         val pool = listOf(
-            FakeTool(SEARCH_TOOL_NAME, SEARCH_TOOL_ID),
-            FakeTool("moegirl_search", "moegirl"),
+            FakeTool(SEARCH_TOOL_NAME, AGENT_TOOL_ID),
+            FakeTool("moegirl_search", MOEGIRL_TOOL_ID),
         )
-        val tools = residentToolsWithRevealed(pool, listOf("moegirl"), revealedNames = emptySet())
+        val tools = residentToolsWithRevealed(pool, listOf(AGENT_TOOL_ID, MOEGIRL_TOOL_ID), revealedNames = emptySet())
         assertEquals(listOf(SEARCH_TOOL_NAME, "moegirl_search"), tools.map { it.definition.name })
     }
 

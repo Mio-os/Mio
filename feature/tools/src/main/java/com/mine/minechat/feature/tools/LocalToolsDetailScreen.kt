@@ -19,8 +19,8 @@ import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.ToolSource
-import com.mine.minechat.core.tools.local.HANIME_TOOL_ID
-import com.mine.minechat.core.tools.local.MOEGIRL_TOOL_ID
+import com.mine.minechat.core.domain.tool.HANIME_TOOL_ID
+import com.mine.minechat.core.domain.tool.MOEGIRL_TOOL_ID
 import com.mine.minechat.feature.tools.R
 import com.mine.minechat.feature.tools.component.ToolDescriptionCard
 import kotlinx.serialization.json.JsonObject

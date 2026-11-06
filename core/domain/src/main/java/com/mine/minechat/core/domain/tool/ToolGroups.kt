@@ -1,34 +1,46 @@
 package com.mine.minechat.core.domain.tool
 
 // 本地工具组 id 常量（feature 层不能依赖工具实现模块，故放 core:domain）。
-const val KNOWLEDGE_TOOL_ID = "knowledge"
+// 组 = 开关粒度（一开关管一组工具）；分区 = UI 显示归类（一分区可含多组，各组独立开关）。
+// 默认全部关闭——用户手开才注入；search_tools 揭示 = 单次会话生效。
 
-// 工作环境工具组 id（workenv_* 八件套，实现在 core:workenv）。
-const val WORKENV_TOOL_ID = "workenv"
+// ---- 搜索分区各组（独立开关） ----
+const val MOEGIRL_TOOL_ID = "moegirl"
+const val HANIME_TOOL_ID = "hanime"
+const val WEBGRAB_TOOL_ID = "webgrab"
 
-// 图片生成工具组 id（generate_image，实现在 core:tools）。
-const val IMAGE_TOOL_ID = "image"
-
-// 记忆工具组 id（memory_read/write/edit/delete 四件，实现在 core:memory）。
-const val MEMORY_TOOL_ID = "memory"
-
-// 子代理工具组 id（agent_run，实现在 core:tools）。
+// ---- Agent 分区各组（独立开关） ----
 const val AGENT_TOOL_ID = "agent"
 
-// 目标工具组 id（goal_set + goal_complete，P5 自主推进）。
+// ---- 目标分区 ----
 const val GOAL_TOOL_ID = "goal"
 
-// 任务清单工具组 id（todo_write，实现在 core:tools）。
+// ---- 任务清单分区 ----
 const val TODO_TOOL_ID = "todo"
 
-// 定时唤醒工具组 id（schedule_* 四件套，实现在 core:tools）。
+// ---- 定时唤醒分区 ----
 const val SCHEDULE_TOOL_ID = "schedule"
 
-// 会话检索工具组 id（session_search，实现在 core:tools）。
+// ---- 会话检索分区 ----
 const val SESSION_TOOL_ID = "session"
 
-// 交互与交付工具组 id（ask_user_question + present，实现在 core:tools）。
+// ---- 交互与交付分区 ----
 const val INTERACTION_TOOL_ID = "interaction"
 
-// 后台作业工具组 id（job_list，实现在 core:tools）。
+// ---- 后台作业分区 ----
 const val JOB_TOOL_ID = "job"
+
+// ---- 工具搜索（揭示通道本身，也可被关） ----
+const val SEARCH_TOOL_ID = "search"
+
+// ---- 知识库分区 ----
+const val KNOWLEDGE_TOOL_ID = "knowledge"
+
+// ---- 工作环境分区 ----
+const val WORKENV_TOOL_ID = "workenv"
+
+// ---- 图片分区 ----
+const val IMAGE_TOOL_ID = "image"
+
+// ---- 记忆分区 ----
+const val MEMORY_TOOL_ID = "memory"
