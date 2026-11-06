@@ -117,7 +117,7 @@ internal fun ChatTopBarSimple(
             surfaceStyle = surfaceStyle,
             hazeState = hazeState,
         )
-        // 右侧一体胶囊：左槽后台中心（含徽章/菜单/弹窗路由）+ 右槽新建，两槽共享同一底盘
+        // 右侧一体胶囊：左槽后台中心（含角标/菜单/弹窗路由）+ 右槽新建，两槽共享同一底盘
         Row(
             modifier = Modifier
                 .height(topBarCircleSize)

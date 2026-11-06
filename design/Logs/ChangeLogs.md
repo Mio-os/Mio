@@ -1,3 +1,10 @@
+## 2026-11-06 · 后台中心运行徽章去气泡：改提供商页同款裸数字角标（上提共享件 CornerCountBadge）
+
+- **改了什么**：① 新增 `core/designsystem/component/CornerCountBadge.kt`（两次法则上提）：`BoxScope` 扩展的 8sp Medium 裸数字、中心偏移 6.5dp 外溢画不参与测量、count ≤ 0 不显示、无气泡无底；② `SegmentTabAction` 的私有角标实现（8sp Text + 四个私有常量）改为消费共享件，行为逐值不变；③ 聊天后台中心入口（`BackgroundCenterButton`）去 M3 `BadgedBox + Badge` 实心圆气泡，改定尺寸图标盒内叠 `CornerCountBadge`（色 = textColors.secondary）——简洁形态胶囊左槽 40dp 槽内 20dp 图标、普通形态 IconButton 内 24dp 图标，两分支同款；角标数 = 运行中子代理 + 运行中作业 + 沉淀中（全 0 不出），口径不变。
+- **影响什么逻辑**：治「徽章气泡顶出胶囊边界被裁显示不全」——裸数字外溢画半径远小于气泡，全部落在槽位内；观感对齐提供商页「获取模型」角标。SegmentTabAction / 提供商页角标零变化（同实现换宿主）。
+- **验证**：`:app:compileDebugKotlin` + `lineGate` 硬门全绿；未出包（按令）。真机验收归用户：简洁顶栏跑 1 个后台任务 → 右上角任务图标右上应为**无气泡小数字**、完整显示不出界；多任务时数字多位外扩；普通顶栏形态同款。
+- **连带**：FILETREE（CornerCountBadge 新节点 + SegmentTabAction/BackgroundCenterButton 两条目改写）；本条。
+
 ## 2026-11-06 · 输入区悬浮卡（待发送/任务清单）接表面体系：颗粒/毛玻璃 + 发丝描边收口
 
 - **改了什么**：① `ComposerBindings` 新增 `ComposerGlass`（glassBlur + hazeState）与 `LocalComposerGlass`；`ChatScaffoldContent` 注入（remember 记 key 防每重组换新实例）——槽位 lambda 默认值够不到 `composer` 参数、子代理页覆写槽位也要吃到，CompositionLocal 一处注入全调用点受益（`LocalPillGestureOverlay` 同款先例）；② `QueueCard`（待发送条目栏）/ `TodoCard`（任务清单进度卡）从 `surfaceVariant` 平涂 + tonalElevation 收口进表面体系：`Surface` 改透明壳 + `Modifier.surface(surfaceStylePack(glassBlur && hazeState != null).composer, shape, hazeState)`——玻璃开 = 毛玻璃采样 + 发丝描边，关 = 颗粒贴纸 + 发丝描边，与输入框气泡同槽同配方；③ 两卡的 14dp 圆角与 6dp 底距上提 `ComposerDimens.cardCorner`/`cardBottomGap`，两侧边距改走 `barMargin`（与输入气泡同槽）。
