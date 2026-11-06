@@ -23,6 +23,7 @@ import com.mine.minechat.core.tools.local.ScheduleListTool
 import com.mine.minechat.core.tools.local.ScheduleUpdateTool
 import com.mine.minechat.core.tools.local.SearchToolsTool
 import com.mine.minechat.core.tools.local.AskUserTool
+import com.mine.minechat.core.tools.local.JobListTool
 import com.mine.minechat.core.tools.local.PresentTool
 import com.mine.minechat.core.tools.local.SessionSearchTool
 import com.mine.minechat.core.tools.local.hanimeTools
@@ -111,6 +112,8 @@ val appModule = module {
             agentControlTools(agentDeps) +
             // 会话检索：消息全文 + 事件日志（#72 M3）
             SessionSearchTool(get()) +
+            // 后台作业统一清单（#72 M5-B）：绑后台中心同一数据源，纯读
+            JobListTool(get()) +
             // 交互与交付：提问卡（挂起等用户拍板）+ 交付卡（#72 M4）
             AskUserTool(get()) +
             PresentTool(

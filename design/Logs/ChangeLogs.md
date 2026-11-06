@@ -1,3 +1,12 @@
+## 2026-11-06 · #72 M5-B 落地：后台作业统一清单 job_list（砍口径：单件纯读，登记面推迟）
+
+- **改了什么（工具补全 M5，用户拍板 B 口径——job_list 单件，job_output/job_kill 与沉淀/压缩登记推迟）**：
+  1. **`job_list`**（`core:tools/local/JobListTool.kt`，新组 `JOB_TOOL_ID="job"`）：绑 `BackgroundJobCenter`（#70 后台中心**同一数据源**，Koin 已注册）——模型侧统一作业视图：运行中计数 + 逐行 `id [state] command（exit/error）`，上限 20 保最近；**纯读**：容器作业详情/取消走 `workenv_bg_*` 既有工具，子代理走 M2 控制面；
+  2. **推迟项（分家台账 T5.2 记由）**：沉淀/压缩/子代理登记进中心——理由 = M2 已覆盖子代理、workenv_bg_* 已覆盖容器作业、沉淀/压缩为系统自调度低频活；触发条件 = 将来模型可自发起压缩/沉淀时再登记。
+- **影响什么逻辑**：模型第一次有一张不分家族的后台作业总表（此前它得记住"这个活是哪个工具家族起的"才能查）；后台中心 UI 与模型工具共用同一状态流，零新真相源。
+- **验证**：`JobListToolTest` 3 例（空提示 / 运行中计数与行格式〔running/exit 行〕 / 上限截断保最近——假件按真实中心 startedAt 降序同律）+ 全模块单测（1000 任务）+ `lineGate` + `:app:compileDebugKotlin` 全绿；真机随 M6 一并走查（起一个 workenv_bg_run → job_list 可见）。
+- **连带**：FILETREE（JobListTool 新节点 + ToolGroups 行补 job）；#72 分家台账 T5.1/T5.3 销号、T5.2 推迟记由；全局 #72 状态更新；本条。
+
 ## 2026-11-06 · #72 M4 落地：交互与交付——ask_user_question 提问卡 + present 交付卡（新 part 类型全链）
 
 - **改了什么（工具补全 M4 / T4.1–T4.4）**：
