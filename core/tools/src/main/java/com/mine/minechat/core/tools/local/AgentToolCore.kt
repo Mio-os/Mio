@@ -2,6 +2,7 @@ package com.mine.minechat.core.tools.local
 
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AssistantRepository
+import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
@@ -24,10 +25,12 @@ class AgentToolDeps(
     val assistants: AssistantRepository,
     // 完成事件总线（父会话注入通知）。
     val events: AgentEventBus? = null,
-    // 实时增量总线（页面流式 + runningIds）。
+    // 实时增量总线（页面流式 + runningIds = 控制面的运行态真相源）。
     val live: SubagentLiveBus? = null,
     // 任意会话一轮生成（实现住 feature:chat；生产必填，测试可空）。
     val turns: SessionTurnService? = null,
+    // 消息树读口（agent_run fork_parent 的父会话背景快照源；测试可空）。
+    val messageRepo: MessageRepository? = null,
 ) {
     // 后台运行器唯一实例（agent_run 的每会话活跃计数）；lazy 破构造环。
     internal val backgroundJobs: AgentBackgroundJobs by lazy { AgentBackgroundJobs(this) }

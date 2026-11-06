@@ -1,3 +1,13 @@
+## 2026-11-06 · #72 M2 落地：子代理控制面——列 / 续话 / 止损 + agent_run(fork_parent)
+
+- **改了什么（工具补全 M2 / T2.1–T2.5）**：
+  1. **`agentControlTools` 三件**（新 `core:tools/local/AgentControlTools.kt`，agent 组）：`agent_list`（`observeChildren` + `SubagentLiveBus.runningIds` 运行态——live 总线即真相源，比计划的 kernel.observe 更薄）/ `agent_send`（续话经 `SessionTurnService.start` 落到子会话——**上下文不丢，追问是"一句话"而非重派**；拒运行中·他属·不存在，起停接 live 总线）/ `agent_interrupt`（`SessionTurnService.cancel`：在飞真停 + 空闲幂等 + 拒他属）；
+  2. **`agent_run` 增 `fork_parent`**：`renderForkTranscript` 纯函数（只取 user/assistant 的 Text 段、超长截尾保最近 ≤8K 字符）作背景段拼进任务；**标题兜底改用短任务原文**（长背景会污染标题）；
+  3. **`AgentToolDeps` 增 `messageRepo`**（fork 背景快照源，AppModules 装配）+ AppModules 注册 `agentControlTools(agentDeps)`。
+- **影响什么逻辑**：子代理从"发射后不管"变成模型可自主观察、追问、止损——后台中心已有的用户能力（列/停）与子代理页已有的续话能力交给模型本人；归属校验焊死「只许操作本会话的子代理」。
+- **验证**：`AgentControlToolsTest` 9 例（list 空提示与运行态 / send 落子会话 + 三拒 / interrupt 真停与幂等 + 拒他属 / fork 渲染角色·截尾·跳非文本 / fork 接线背景进任务且标题不污染 / 不 fork 原文直传，附 `FakeMessageRepository` 只喂 timeline）+ 全模块单测（1000 任务）+ `lineGate` + `:app:compileDebugKotlin` 全绿；**真机待验**（重点：派一个子代理 → `agent_send` 追问 → 回报展开；`fork_parent: true` 后子代理知道"我们刚才聊的"）。
+- **连带**：FILETREE（AgentRunTool 行改写 + AgentControlTools/AgentControlToolsTest/AgentToolCore 三新节点或改写）；#72 分家台账 T2.1–T2.5 销号；全局 #72 状态更新；本条。
+
 ## 2026-11-06 · #72 M1 落地：视觉通道——工具结果图片可回传模型 + read_image 工具
 
 - **改了什么（工具补全 M1 / T1.1–T1.4）**：

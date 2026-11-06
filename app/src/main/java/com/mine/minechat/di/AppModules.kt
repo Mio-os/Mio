@@ -13,6 +13,7 @@ import com.mine.minechat.core.memory.tool.memoryTools
 import com.mine.minechat.core.tools.ToolCatalogImpl
 import com.mine.minechat.core.tools.di.toolModule
 import com.mine.minechat.core.tools.local.AgentRunTool
+import com.mine.minechat.core.tools.local.agentControlTools
 import com.mine.minechat.core.tools.local.goalTools
 import com.mine.minechat.core.tools.local.AgentToolDeps
 import com.mine.minechat.core.tools.local.TodoWriteTool
@@ -87,6 +88,8 @@ val appModule = module {
             live = get(),
             // 子代理生成与主聊天同一条管线
             turns = get(),
+            // fork_parent 的父会话背景快照源
+            messageRepo = get(),
         )
         localTools += moegirlTools(get()) + hanimeTools(get(), get()) + webGrabTools(androidContext()) +
             knowledgeTools(get(), get(), get(), get(), get()) +
@@ -99,6 +102,8 @@ val appModule = module {
             ) +
             memoryTools(get(), get()) +
             AgentRunTool(agentDeps) +
+            // 子代理控制面：列 / 续话 / 停止（#72 M2）
+            agentControlTools(agentDeps) +
             goalTools(get()) +
             TodoWriteTool(get(), get()) +
             ScheduleCreateTool(get(), get()) + ScheduleListTool(get(), get()) +
