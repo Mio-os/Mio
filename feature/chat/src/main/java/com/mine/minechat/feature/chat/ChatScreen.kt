@@ -199,6 +199,9 @@ fun ChatScreen(
     // Shell 审批卡：pending 队首弹窗，三选回落 gate resolve
     ShellApprovalMount()
 
+    // 模型提问卡（#72 M4）：QuestionBus pending 队首弹窗，作答回落 bus resolve
+    AskUserMount()
+
     // 富内容激活层：全局唯一活 WebView 全屏覆盖，挂根处随激活态显隐
     RichContentActivationLayer(host = richHost)
 }
@@ -212,6 +215,19 @@ private fun ShellApprovalMount(gate: ToolApprovalGate = koinInject()) {
         ShellApprovalDialog(
             request = request,
             onDecision = { decision -> gate.resolve(request.id, decision) },
+        )
+    }
+}
+
+// 模型提问卡挂载点（#72 M4）：collect 进程级 QuestionBus 的 pending 队列，队首弹窗、作答自动顶上下一张；
+// 不许 dismiss（挂起的工具在等）；取消传播由总线 finally 撤卡（用户点停止 = 问题作废）。
+@Composable
+private fun AskUserMount(bus: com.mine.minechat.core.domain.tool.QuestionBus = koinInject()) {
+    val pending by bus.pending.collectAsStateWithLifecycle()
+    pending.firstOrNull()?.let { question ->
+        com.mine.minechat.feature.chat.component.AskUserDialog(
+            question = question,
+            onAnswer = { answer -> bus.answer(question.id, answer) },
         )
     }
 }

@@ -235,6 +235,7 @@ internal fun PartBlockItem(
                 is ChatMessagePart.Image -> ImageAttachment(part.url)
                 is ChatMessagePart.Document -> DocumentAttachment(part.fileName)
                 is ChatMessagePart.Summary -> SummaryBlock(part, config)
+                is ChatMessagePart.Deliverable -> DeliverableCard(part)
                 else -> Unit
             }
         }

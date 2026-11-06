@@ -109,4 +109,5 @@ internal fun describePart(part: ChatMessagePart): String = when (part) {
     is ChatMessagePart.Image -> "Image(url=${part.url})"
     is ChatMessagePart.Document -> "Document(file=${part.fileName})"
     is ChatMessagePart.Summary -> "Summary(len=${part.content.length}, folded=${part.foldedFromId}→${part.foldedToId}, created=${part.createdAt})"
+    is ChatMessagePart.Deliverable -> "Deliverable(path=${part.path}, desc=${part.description})"
 }

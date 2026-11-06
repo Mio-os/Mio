@@ -231,6 +231,10 @@
 
     <!-- Shell 审批弹窗（M2 · workenv_shell，闸门 pending 队首；判定不落消息库） -->
     <string name="chat_shell_approval_title">Shell 命令审批</string>
+    <string name="chat_ask_user_title">需要你拍板</string>
+    <string name="chat_ask_user_custom_hint">或自己填…</string>
+    <string name="chat_ask_user_confirm">确认</string>
+    <string name="chat_deliverable_open">打开</string>
     <string name="chat_shell_approval_message">AI 请求在工作区的 Linux 容器内执行以下命令：</string>
     <string name="chat_shell_allow_once">仅放行此条</string>
     <string name="chat_shell_allow_process">放行本会话</string>

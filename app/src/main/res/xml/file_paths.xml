@@ -3,6 +3,10 @@
     <cache-path name="camera" path="." />
     <!-- P9-2 附件单段式：相机 TakePicture 直接写真相目录（filesDir/upload）——FileProvider 需声明该根 -->
     <files-path name="upload" path="upload/" />
+    <!-- 工作区文件根（#72 M4 交付卡打开）：present 宣告的成品多在工作区 -->
+    <files-path name="workenv" path="workenv/" />
+    <!-- read_image 降采样产物（#72 M1 视觉通道）：交付卡可打开 -->
+    <cache-path name="read_image" path="read_image/" />
     <!-- 富内容 B 类激活层「外部浏览器打开」（富内容渲染 T7/T8b）：cacheDir/richcontent_external/
          单目录——宿主只留最新一枚的可再生临时文件；provider 权威 = 本清单 fileprovider 单实例 -->
     <cache-path name="rich_external" path="richcontent_external/" />

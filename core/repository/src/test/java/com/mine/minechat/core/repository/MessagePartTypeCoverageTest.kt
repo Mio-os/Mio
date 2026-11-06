@@ -78,6 +78,12 @@ class MessagePartTypeCoverageTest {
                 },
                 domain = ChatMessagePart.Summary("已折叠 u1~a1", "u1", "a1", createdAt = 5L),
             ),
+            TypeSample(
+                constantName = "DELIVERABLE",
+                literal = MessagePartType.DELIVERABLE,
+                row = { id -> MessagePartEntity(id, "m1", MessagePartType.DELIVERABLE, 0, "file://report.json", "本周统计报表") },
+                domain = ChatMessagePart.Deliverable("file://report.json", "本周统计报表"),
+            ),
         )
 
         // MessagePartType 的常量（object 的 const val = 类上的 static final String 字段）

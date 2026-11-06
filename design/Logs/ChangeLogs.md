@@ -1,3 +1,14 @@
+## 2026-11-06 · #72 M4 落地：交互与交付——ask_user_question 提问卡 + present 交付卡（新 part 类型全链）
+
+- **改了什么（工具补全 M4 / T4.1–T4.4）**：
+  1. **ask_user_question**（`core:tools/local/AskUserTool.kt` + `core:domain/tool/QuestionBus.kt` + `feature:chat/component/AskUserDialog.kt`）：模型挂起等用户拍板——`QuestionBus`（内存挂卡表 + CompletableDeferred，**finally 撤卡保取消传播**：点停止 = 问题作废）；弹窗单选点选即回 / 多选 chip+确认 / 恒带自填框，**不许 dismiss**（挂起工具在等）；ChatScreen `AskUserMount` 对齐 ShellApprovalMount 既有模式——**比方案更薄：未动消息 part，零管线改动**；
+  2. **present**（`core:tools/local/PresentTool.kt`）：交付语义——路径三形态复用 read_image 解析（`basesFor` 注入：上传目录 + read_image 缓存 + **工作区根按会话绑定经 WorkEnvToolContext 解析**）；产出 `ChatMessagePart.Deliverable` 走新交付卡通道；
+  3. **Deliverable part 全链**：`core:model` 密封类新类型（path + description）→ `MessagePartType.DELIVERABLE` + mapping 双向 + 契约/覆盖测试样本 → `ToolResultContent.deliverables` 通道 → `PartFlow.appendToolDeliverables` 回填 → `DeliverableCard` 渲染（**按用户拍板：单「打开」按钮直达系统查看器，不做工作区跳转**；FileProvider + ACTION_VIEW + MIME 推断）→ `file_paths.xml` 补 workenv + read_image 两根；
+  4. **组**：`INTERACTION_TOOL_ID = "interaction"`；AppModules 注册 QuestionBus 单例 + 两工具。
+- **影响什么逻辑**：模型获得「问用户」与「交付成品」两个闭环——方案分叉不再靠正文瞎猜、成品文件不再埋在工作区目录里；消息树多一种一等 part 类型（密封接口穷尽 when 由编译器找全所有补点，零漏）。
+- **验证**：QuestionBusTest 4 例（挂起作答/取消撤卡/未知 id 忽略/排队保序）+ InteractionToolsTest 5 例（提问参数校验/交付三形态/不存在拒）+ MessagePartTypeCoverage 护栏点名补 DELIVERABLE 样本（**新增 type 无样本即失败——护栏按设计生效**）+ 全模块单测（1000 任务）+ `lineGate` + `:app:compileDebugKotlin` 全绿；**真机走查归用户**（重点：让模型问「JSON 还是 CSV」→ 弹窗点选；`present` 交付 → 卡片点开进系统查看器）。
+- **连带**：FILETREE（QuestionBus/AskUserTool/PresentTool 三新节点 + Tool.kt/PartFlow 两行改写）；#72 分家台账 T4.1–T4.4 销号；全局 #72 状态更新；本条。
+
 ## 2026-11-06 · #72 M3 落地：会话检索 session_search——消息全文 LIKE 跨会话 + 事件日志双源
 
 - **改了什么（工具补全 M3 / T3.1–T3.4）**：

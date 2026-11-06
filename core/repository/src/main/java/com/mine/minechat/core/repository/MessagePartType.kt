@@ -10,4 +10,7 @@ internal object MessagePartType {
 
     // 上下文压缩摘要分片的 type 值
     const val SUMMARY = "summary"
+
+    // 交付物分片的 type 值（#72 M4 present）
+    const val DELIVERABLE = "deliverable"
 }

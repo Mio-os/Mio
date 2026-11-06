@@ -15,5 +15,6 @@ class MessagePartTypeContractTest {
         assertEquals("image", MessagePartType.IMAGE)
         assertEquals("document", MessagePartType.DOCUMENT)
         assertEquals("summary", MessagePartType.SUMMARY)
+        assertEquals("deliverable", MessagePartType.DELIVERABLE)
     }
 }

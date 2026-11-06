@@ -28,4 +28,6 @@ data class ToolResultContent(
     val images: List<String> = emptyList(),
     // 模型可见图片（file:// 本地路径；视觉通道）：回填协议转成紧随的 user 图片消息进下一步请求，三协议通吃
     val modelImages: List<String> = emptyList(),
+    // 交付卡通道（#72 M4）：present 宣告的成品文件，回填时追加为 Deliverable part（展示+落库，不进 prompt）
+    val deliverables: List<ChatMessagePart.Deliverable> = emptyList(),
 )

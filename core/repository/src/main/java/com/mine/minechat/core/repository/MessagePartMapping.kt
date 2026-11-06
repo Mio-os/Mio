@@ -14,6 +14,7 @@ internal fun MessagePartEntity.toPart(): ChatMessagePart? = when (type) {
     MessagePartType.TEXT -> ChatMessagePart.Text(content)
     MessagePartType.IMAGE -> ChatMessagePart.Image(content)
     MessagePartType.DOCUMENT -> ChatMessagePart.Document(content, name.orEmpty())
+    MessagePartType.DELIVERABLE -> ChatMessagePart.Deliverable(content, name.orEmpty())
     MessagePartType.SUMMARY -> ChatMessagePart.Summary(
         content = content,
         foldedFromId = foldedFromId.orEmpty(),
@@ -51,6 +52,7 @@ internal fun ChatMessagePart.toPartEntity(id: String, messageId: String, index: 
     is ChatMessagePart.Text -> MessagePartEntity(id, messageId, MessagePartType.TEXT, index, content)
     is ChatMessagePart.Image -> MessagePartEntity(id, messageId, MessagePartType.IMAGE, index, url)
     is ChatMessagePart.Document -> MessagePartEntity(id, messageId, MessagePartType.DOCUMENT, index, url, fileName)
+    is ChatMessagePart.Deliverable -> MessagePartEntity(id, messageId, MessagePartType.DELIVERABLE, index, path, description)
     is ChatMessagePart.Summary -> MessagePartEntity(
         id = id,
         messageId = messageId,

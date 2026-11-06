@@ -26,3 +26,6 @@ const val SCHEDULE_TOOL_ID = "schedule"
 
 // 会话检索工具组 id（session_search，实现在 core:tools）。
 const val SESSION_TOOL_ID = "session"
+
+// 交互与交付工具组 id（ask_user_question + present，实现在 core:tools）。
+const val INTERACTION_TOOL_ID = "interaction"

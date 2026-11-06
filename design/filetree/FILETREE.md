@@ -959,7 +959,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── TokenUsage.kt       · 补全 token 用量（输入/缓存/输出，各 provider 归一）
 │   │       ├── GenerationStats.kt  · 任务级生成统计（2026-10-17 统计栏改版）：GenerationStats（请求数/模型·工具耗时/TTFT 和与计数，气泡两块统计栏数据源）+ GenerationStatsCollector 纯函数收集器（轮边界打点：onRoundStart/onFirstToken 同轮幂等/onRoundEnd/onToolRun/onUsage → stats()/usage() 快照；token 求和写 usage 列「累计」新语义）
 │   │       ├── McpServer.kt        · MCP 服务器模型（id/name/transport·SSE·HTTP·STDIO/url/command/args/headersJson/enabled）
-│   │       ├── Tool.kt             · 工具声明（ToolDefinition name/description/inputSchema/source + ToolResultContent 结果〔text + isError + images 回显 URI 列表（展示通道不回传模型）+ modelImages 模型可见图片（视觉通道：回填协议转紧随 user 图片消息）〕 + ToolSource 枚举 LOCAL/MCP）
+│   │       ├── Tool.kt             · 工具声明（ToolDefinition + ToolResultContent〔text + isError + images 展示通道 + modelImages 视觉通道 + deliverables 交付卡通道（#72 M4：present 成品 → Deliverable part）〕 + ToolSource 枚举 LOCAL/MCP）
 │   │       ├── RunSource.kt       · 唤醒源枚举（USER/SCHEDULE/JOB/SUBAGENT/EXTERNAL/GOAL；MessageSource 的枚举镜像源，name.lowercase() 即落库字面量）
 │   │       ├── KnowledgeBase.kt    · 知识库（RAG 形态 A：id/name + 检索配置五项——嵌入模型 id（必选软引用，""=未配置）/排序模型 id（可选，""=零调用）/topK(5)/threshold(0.5)/dimensions(null=请求体不传)；助手经 knowledgeBaseId 软引用换绑；对应 knowledge.db knowledge_base）
 │   │       ├── KnowledgeDocument.kt · 知识库文档（一条 = 一个导入的 txt/md 文件：charCount/chunkCount + KnowledgeDocumentStatus 四态（PENDING/INDEXING/READY/FAILED）+ failReason；原文件不留存（拍板 4），正文全文来源在块里）
@@ -1040,6 +1040,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── BackgroundJobCenter.kt · 后台作业可见面（#70）：BackgroundJobSnapshot（id/envId/command/state 文字/起止/exit/error）+ 接口（jobs StateFlow 全量列表 + cancel 幂等）；实现 = core:workenv BackgroundJobCenterImpl，UI 消费 = feature:chat 后台中心（同 ToolApprovalGate 三段先例）；零持久化口径不变
 │   │   │   │   ├── AgentToolCore.kt · 子代理工具共享层：AgentToolDeps（models/providers/streams/selection/sessions/assistants/events/live/turns/messageRepo〔fork 背景快照源〕）+ SubagentRunStore（openChild 建行即快照定型）+ AgentToolCore（MAX_DEPTH=1 + modelError）
 │   │   │   │   ├── AgentEventBus.kt · 后台事件总线（T6 事件喂回，进程级 SharedFlow）：后台作业/子代理收尾投事件（T1.6 增 `source=BACKGROUND|SUBAGENT`，决定 kernel 的 RunSource），消费方 AgentEventWiring 合并后交内核；容量满静默丢（事件不是真相，面板/文件仍是）
+│   │   │   │   ├── QuestionBus.kt · 模型提问总线（#72 M4）：PendingQuestion（问题/选项/多选）+ QuestionBus（pending StateFlow / ask 挂起等答 / answer 落答）+ QuestionBusImpl（内存挂卡表 + CompletableDeferred，finally 撤卡保取消传播）
 │   │   │   │   └── ToolGroups.kt   · 本地工具组 id 常量（KNOWLEDGE_TOOL_ID="knowledge" + WORKENV_TOOL_ID="workenv" + IMAGE_TOOL_ID="image" + MEMORY_TOOL_ID="memory" + AGENT_TOOL_ID="agent"〔子代理 agent_run + 控制面三件，D14〕+ TODO_TOOL_ID="todo" + SCHEDULE_TOOL_ID="schedule" + **SESSION_TOOL_ID="session"〔会话检索 session_search，#72 M3〕**，ToolDefinition.group/Assistant.localTools 共用语义；放 domain 因 feature:tools / feature:memory 分区页不能依赖实现模块；workenv 八件套工具名全前缀 workenv_、记忆四件全前缀 memory_，防 bindingTools distinctBy(name) 吞撞名）
 │   │   │   │   ├── ToolExposure.kt · #67 常量/纯函数面：SEARCH_TOOL_NAME/SEARCH_TOOL_ID + residentTools（组级常驻 + search 组恒并入〔揭示通道〕）+ **residentToolsWithRevealed（激活制：常驻 ∪ 会话激活集，去重；MCP 也可激活）**
 │   │   │   ├── task/               · 任务基建（非聊天任务：模型解析 + 定义 + 压缩引擎；纯 JVM，零 Room/Context）
@@ -1302,7 +1303,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   └── AgentPorts.kt       · 循环对外五端口（assemble/request/executeTools/finish + beforeNextStep 整体改写钩子）+ AgentSessionInfo/StepResult/ToolsResult/ToolOutcome/RunResult（StepResult 可带 assistant 原样消息与 rewritten 消息表）
 │   │   │   └── runtime/            · 运行时实现（T1.1 自 feature:chat 搬入，2026-11-02；纯 JVM 零 Android/Compose）
 │   │   │       ├── ChatAgentPorts.kt · 真端口实现（TurnIdentity 构造注入，随每次工具派发下传）：assembler 走**注入 lambda**（不认识 ChatPromptAssembler）、request 流式累积+溢出恢复、executeTools、beforeNextStep（compactor 可空）、finish 落库；**采样 = 管线/预设采样在场优先（PRESET 路线 ST 语义），否则直读 `cur.model.temperature/topP`（#70 D11 模型级；null = 不进请求体）**；`lastRoundUsage` 供中断收尾；**#64 P6：markStreamStarted/executeTools 同步报 `streamListener.onFirstToken()/onRoundAwaiting()`（轮相位事实进内核，与消费方回调并存）**；**快照全覆盖（2026-11-03 真机回归修）**：文本/思考 delta + ToolCallStart 占位帧 + executeTools 开头（思考闭合帧）+ runToolRound 逐工具回填帧（onDelta 参数双发：消费方回调 + 内核快照）——投影化缺口（工具段 UI 冻结/思考计时不停）补齐
-│   │   │       ├── PartFlow.kt     · part 流水纯函数：appendPart / closeOpenThinking / attachThinkingSignature / appendToolImages / finalParts / runToolRound（含视觉通道：modelImages → 紧随 tool 消息的 user 图片消息，三协议通吃nd（返回 ToolRoundOutput）+ `MineLog` 替代 android.util.Log
+│   │   │       ├── PartFlow.kt     · part 流水纯函数：appendPart / closeOpenThinking / attachThinkingSignature / appendToolImages / finalParts / runToolRound（含视觉通道：modelImages → 紧随 user 图片消息 + 交付卡通道：deliverables → Deliverable part（展示+落库，不进 prompt）nd（返回 ToolRoundOutput）+ `MineLog` 替代 android.util.Log
 │   │   │       ├── ToolBatch.kt    · 工具批派发（T5 并行）：只读白名单并发（上限 3）、写独占串行、结果按原序回填；identity 随每次派发下传
 │   │   │       └── GenerationScope.kt · 无头生成作用域：sessionId/modelId/**localTools（本地工具组勾选 = 常驻组；#67：不勾 = 沉池子靠 search_tools 揭示；MCP 无按助手/会话解析——enabledMcpTools 退役）** + resolveLocalTools（scope > 会话快照 > 助手）+ resolveModelId 解析序（采样垫底 resolveSampling 已删——#70 D11 采样归模型级，ChatAgentPorts 直读 cur.model）
 │   │   └── src/test/java/com/mine/minechat/core/agent/
@@ -1473,6 +1474,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── local/TodoWriteTool.kt · 任务清单工具（T2，todo 组）：`todo_write(items)` 整表替换——单步 IN_PROGRESS 约束（多项 = 可读错误不落库）/ 空表清空 / 缺 text·未知状态可读错误；结果回勾选态清单（[x]/[>]/[ ]）回主模型；清单写 TodoListStore（会话内存态，零持久化）
 │   │   │   ├── local/ScheduleToolBase.kt · 定时唤醒工具基类（T3）：会话解析（sessionId(call) 身份优先、回退全局选中）+ 时机五档互斥解析（after_seconds/at/daily/weekly/cron）+ 入口 schema + 可读错误
 │   │   │   ├── local/ScheduleTools.kt · 定时唤醒四件套（T3，schedule 组）：create（五档之一 + message，回 id/下次时间）/ list（本会话、按时间排）/ update（message/时机/启停）/ delete（仅本会话）
+│   │   │   ├── local/PresentTool.kt · 交付工具（#72 M4，interaction 组）：present(path, description)——路径三形态复用 read_image 解析（basesFor 注入：上传目录 + read_image 缓存 + 工作区根按会话绑定解析）；产出 Deliverable part 走交付卡通道
+│   │   │   ├── local/AskUserTool.kt · 模型提问工具（#72 M4，interaction 组）：ask_user_question——question/options(1..8)/multi_select；挂起等用户拍板，答案作工具结果回模型
 │   │   │   ├── local/SessionSearchTool.kt · 会话检索工具（#72 M3，session 组）：session_search 单件——消息全文（跨会话，命中带会话标题/角色/分片类型/片段）+ 事件日志模式（in_events=true 翻本会话执行记录；缺省回退当前会话）；limit 1..30 缺省 10
 │   │   │   ├── local/SearchToolsTool.kt · **#67 揭示通道 search_tools**（search 组）：搜池子（本地 100% 入池 + enabled server 的 MCP）四档排序 top-K=5 返回 name/组/描述〔瘦身版不带 schema——声明是唯一权威通道，免双份冗余〕，命中写 ToolRevealRegistry 会话激活集（下一轮 resolveTurn 声明进 tools）；写入端留 MineLog 取证探针；catalog 走 Lazy 破装配自引用
 │   │   │   ├── local/AgentBackgroundJobs.kt · 子代理调度器（agent_run 唯一执行体）：每父会话活跃上限 5（实例唯一住 AgentToolDeps.backgroundJobs）；start 建子会话行（含出生锚）→ 标记运行 → `turns.start(SessionTurnRequest)`；`onFinished` 只清运行态 + 释放容量（结算由 HeadlessTurnRunner 统一投直接父级）；jobId = 子会话完整 UUID（无 sub- 前缀）；续聊只由子代理页手动调 SessionTurnService

@@ -22,6 +22,8 @@ import com.mine.minechat.core.tools.local.ScheduleDeleteTool
 import com.mine.minechat.core.tools.local.ScheduleListTool
 import com.mine.minechat.core.tools.local.ScheduleUpdateTool
 import com.mine.minechat.core.tools.local.SearchToolsTool
+import com.mine.minechat.core.tools.local.AskUserTool
+import com.mine.minechat.core.tools.local.PresentTool
 import com.mine.minechat.core.tools.local.SessionSearchTool
 import com.mine.minechat.core.tools.local.hanimeTools
 import com.mine.minechat.core.tools.local.imageTools
@@ -64,6 +66,8 @@ val appModule = module {
     single { com.mine.minechat.core.domain.tool.AgentEventBus() }
     // 子代理实时增量总线（只读页流式）
     single { com.mine.minechat.core.domain.tool.SubagentLiveBus() }
+    // 模型提问总线（#72 M4）：ask_user_question 挂起等拍板，UI 消费 AskUserDialog
+    single<com.mine.minechat.core.domain.tool.QuestionBus> { com.mine.minechat.core.domain.tool.QuestionBusImpl() }
     // 语音合成编排（分段 → 逐段合成 → 缓存），cache 走 cacheDir/tts（派生数据，miss 即重新合成）
     single {
         com.mine.minechat.core.domain.voice.SpeechService(
@@ -107,6 +111,20 @@ val appModule = module {
             agentControlTools(agentDeps) +
             // 会话检索：消息全文 + 事件日志（#72 M3）
             SessionSearchTool(get()) +
+            // 交互与交付：提问卡（挂起等用户拍板）+ 交付卡（#72 M4）
+            AskUserTool(get()) +
+            PresentTool(
+                basesFor = { sid ->
+                    // 相对路径解析基：上传目录 + read_image 缓存 + 工作区根（按会话绑定解析）
+                    val upload = File(androidContext().filesDir, AttachmentRepository.UploadDirName)
+                    val readCache = File(androidContext().cacheDir, "read_image")
+                    val workspace = runCatching {
+                        val wc = com.mine.minechat.core.workenv.tool.WorkEnvToolContext(get(), get(), get(), get())
+                        (wc.resolveRoot(sid) as? com.mine.minechat.core.workenv.tool.WorkEnvToolContext.Root.Ok)?.dir
+                    }.getOrNull()
+                    listOfNotNull(upload, readCache, workspace)
+                },
+            ) +
             goalTools(get()) +
             TodoWriteTool(get(), get()) +
             ScheduleCreateTool(get(), get()) + ScheduleListTool(get(), get()) +

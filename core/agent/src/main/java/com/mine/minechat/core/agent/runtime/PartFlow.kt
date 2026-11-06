@@ -47,6 +47,11 @@ fun appendToolImages(parts: MutableList<ChatMessagePart>, images: List<String>) 
     images.forEach { parts.add(ChatMessagePart.Image(it)) }
 }
 
+// 交付卡回填（#72 M4）：present 宣告的成品 → Deliverable part（展示+落库，不进 prompt）。
+fun appendToolDeliverables(parts: MutableList<ChatMessagePart>, deliverables: List<ChatMessagePart.Deliverable>) {
+    deliverables.forEach { parts.add(it) }
+}
+
 // 把协议专有块（Claude thinking）的签名贴到最近一段思考 part 上（跨任务回传时缺签名 Claude 会 400）。
 // 找不到思考 part 时静默跳过。
 fun attachThinkingSignature(parts: MutableList<ChatMessagePart>, block: NativeBlock) {
@@ -100,6 +105,8 @@ suspend fun runToolRound(
         }
         // 工具结果带回显 URI → 逐个追加 Image part（图上屏 + 随消息落库，不进 prompt）
         appendToolImages(parts, result.images)
+        // 交付卡通道：present 宣告的成品 → Deliverable part（展示+落库）
+        appendToolDeliverables(parts, result.deliverables)
         // 错误结果同样回填 tool 消息并继续：让模型看到错误文本自纠重试；
         // toolName 单列：Gemini 的 functionResponse.name 要函数名而非调用 id
         toolMessages += PromptMessage("tool", listOf(result.text), toolCallId = call.id, toolName = call.name)

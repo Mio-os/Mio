@@ -40,4 +40,8 @@ sealed interface ChatMessagePart {
         val foldedToId: String,
         val createdAt: Long = 0L,
     ) : ChatMessagePart
+
+    // 交付物块（#72 M4）：present 工具宣告的成品文件——path = file:// 绝对路径；description = 一句话说明。
+    // 渲染为交付卡（打开按钮走系统查看器）；不进任何 prompt 通道（与 Image 展示通道同律）。
+    data class Deliverable(val path: String, val description: String) : ChatMessagePart
 }
