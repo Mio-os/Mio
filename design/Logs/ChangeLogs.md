@@ -1,3 +1,16 @@
+## 2026-11-06 · 复审修正：目标续轮方案四处硬伤 + FILETREE 超限（交接复审，零代码）
+
+- **触发**：用户令「任务交给 GLM 前都是 DeepSeek 改的，再审查一遍」——对上一条立档产出（方案 / 台账 / 树 / 日志 / 回滚点 / 提交）全量复核，逐条对源码验证。
+- **查出并修（方案.md / 待办清单.md / FILETREE.md）**：
+  1. **行号错**：§2 #14 引 `AgentLoop.kt:84` —— `recorder.stepEnd` 实在 **83**（84 是 `listener.onStepEnd`），已改；
+  2. **枚举错**：M3 写「`ToolApprovalPolicy` 保持 DEFAULT」—— 枚举只有 `ALLOW/ASK/DENY`（`core/model/Tool.kt:9`），无 DEFAULT；实际默认 `ALLOW`（`:21`），已改；
+  3. **计数口径失真**：「38 处实现 / 22 文件」——其中 2 处是 `feature:tools` 两屏的 **UI 空壳**（`ToolResultContent("")`），改口径「36 真实现 + 2 空壳」；
+  4. **M1 遗漏**：`TaskAgentRunner` **直调** `tool?.invoke(call.arguments)`（`TaskAgentRunner.kt:77-81`），不经 AgentLoop / ChatGenerationRunner —— M1 改签名必然波及而方案未列；补 T1.8（直调处传 ctx + `TaskAgentSpec.toolContext` 协程元素退役改 identity 数据）；
+  5. **底座事实缺失**：`JsonlSessionLog` 单会话 **16MB 滚动分段**（rename 保旧段、seq 不重置）+ `FileSessionLogSource` 全段按 seq 归并、**坏行静默跳过** ⇒ ① 段滚动不丢 goal 状态（风险解除）；② 「严格回放」只能靠 **seq 断档检测**，解析级 fail-closed 做不到（有意底座偏差，入 §5 第 10 条）；
+  6. **FILETREE 违规**：新节点行 442 字超 docs-rules §4.4 **300 字硬上限** → 精简至 279 字（实测；无日期/阶段/历史词，校验过）。
+- **复核无误项（未动）**：回滚点 `rollback/before-goal-dsh-align-20261106` 指向 910b8f3c + 注记 ✓；§2 其余 file:line 逐条对上（`GoalTools:53/75`、`GenerateWithWriter:30`、`ChatTurnExecutor:63/98`、`HeadlessTurnRunner:141`、`FlowTurnService:134`、`Tool:11`、`ToolDispatcherImpl:31`、`AgentKernel:39/53-61`、`FileKernelStore:75-77/138-158/248-256`、`Goal:3-13`、`GoalContinuation:15-33`、`ChatGenerationLauncher:64`、`ChatProgrammaticTurns:112-113`、`SessionRecorder:35`、`ChatGenerationRunner:115/130`）✓；`EventTriggerCard` GOAL 映射（`:55/:65`）✓；`RunSource.GOAL` ✓；#65「goal/流程一期互斥」口径 ✓；全局 #71 / 分家台账 / `Agent内核` P5 取代标注 ✓；提交 `41e29c48` 六文件与声明一致 ✓。
+- **连带**：本条 + `方案.md`（§2 #11/#13/#14、§3 M1.2/M1.7/M2.3/审批行、§5 +10）+ `待办清单.md`（T1.2/T1.8/T2.3）+ `FILETREE.md`。
+
 ## 2026-11-06 · 立档：目标续轮（goal）与 DSH 完全对齐——方案成稿、零代码、回滚点已建
 
 - **触发**：用户真机报「第一句话让它设个目标，它第一个工具就是 goal_set，结果提示缺少上下文、设立失败」，随后指令「完全跟 DSH 对齐，先建全局回滚点，再制定方案」。
