@@ -57,6 +57,19 @@ class BackgroundMenuRowLayoutTest {
     }
 
     @Test
+    fun `状态为空时不渲染状态列`() {
+        compose.setContent {
+            MineChatTheme {
+                Column(Modifier.width(IntrinsicSize.Max)) {
+                    MenuRow(icon = AppIcons.Settings_Memory, title = "记忆沉淀", status = "", onClick = {})
+                }
+            }
+        }
+        compose.onNodeWithText("记忆沉淀").assertExists()
+        assertEquals(0, compose.onAllNodesWithText("暂无", useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
     fun `不同长度的状态文案右边缘对齐成一条`() {
         compose.setContent {
             MineChatTheme {

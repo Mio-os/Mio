@@ -1,6 +1,5 @@
 package com.mine.minechat.feature.chat.background
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,9 +20,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.CardGroup
+import com.mine.minechat.core.designsystem.component.MemoryRunList
 import com.mine.minechat.core.designsystem.theme.Dimens
-import com.mine.minechat.core.model.MemoryConsolidationStatus
 import com.mine.minechat.feature.chat.R
 import org.koin.androidx.compose.koinViewModel
 
@@ -92,85 +90,19 @@ internal fun BackgroundDialogScaffold(
 
 // 子代理列表已拆 BackgroundSubagentsDialog.kt（守 300 行硬门）。
 
-// 沉淀弹窗：本会话路状态（运行进度/上次结果/失败重试）+ 全局路一行
+// 沉淀弹窗：只列本会话沉淀历史（与「本会话记忆」页历史弹窗同一份 run 列表）；
+// 无全局块、无状态行、无重试——重试归记忆页底部沉淀钮。
 @Composable
 internal fun BackgroundConsolidationDialog(onDismiss: () -> Unit) {
     val viewModel: BackgroundCenterViewModel = koinViewModel()
-    val sessionStatus by viewModel.sessionStatus.collectAsStateWithLifecycle()
-    val globalStatus by viewModel.globalStatus.collectAsStateWithLifecycle()
+    val runs by viewModel.sessionRuns.collectAsStateWithLifecycle()
 
     BackgroundDialogScaffold(
         title = stringResource(R.string.chat_background_consolidation),
         onDismiss = onDismiss,
     ) {
-        ConsolidationSection(
-            label = stringResource(R.string.chat_background_consolidation_session),
-            status = sessionStatus,
-            retryEnabled = true,
-            onRetry = viewModel::retryConsolidation,
-        )
-        ConsolidationSection(
-            label = stringResource(R.string.chat_background_consolidation_global),
-            status = globalStatus,
-            retryEnabled = false,
-            onRetry = {},
-        )
+        MemoryRunList(runs)
     }
-}
-
-// 一个沉淀域的状态块：运行进度 / 待整理 / 上次结果 / 失败原因 + 重试
-@Composable
-private fun ConsolidationSection(
-    label: String,
-    status: MemoryConsolidationStatus?,
-    retryEnabled: Boolean,
-    onRetry: () -> Unit,
-) {
-    CardGroup {
-        item(
-            headlineContent = { Text(label) },
-            supportingContent = {
-                Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-                    val line = consolidationLine(status)
-                    if (line != null) Text(line, style = MaterialTheme.typography.bodySmall)
-                    status?.lastRun?.let { last ->
-                        Text(
-                            text = stringResource(
-                                R.string.chat_background_consolidation_last,
-                                formatTime(last.finishedAt),
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        val failure = last.error
-                        if (failure != null) {
-                            Text(
-                                text = stringResource(R.string.chat_background_consolidation_failed, failure),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    }
-                }
-            },
-            trailingContent = {
-                if (retryEnabled && status?.running != true && status != null) {
-                    TextButton(onClick = onRetry) {
-                        Text(stringResource(R.string.chat_background_consolidation_retry))
-                    }
-                }
-            },
-        )
-    }
-}
-
-// 沉淀状态一行字：运行中带进度 > 待整理 > 暂无
-@Composable
-private fun consolidationLine(status: MemoryConsolidationStatus?): String? = when {
-    status == null -> null
-    status.running -> status.progress ?: stringResource(R.string.chat_background_consolidating)
-    status.pendingTurns > 0 -> stringResource(R.string.chat_background_pending_turns, status.pendingTurns)
-    else -> stringResource(R.string.chat_background_none)
 }
 
 @Composable

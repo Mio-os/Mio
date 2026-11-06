@@ -1,3 +1,21 @@
+## 2026-11-06 · 后台中心「记忆沉淀」改为只列本会话沉淀历史（去全局块 / 去状态行 / 去重试）
+
+- **改了什么**：
+  1. **弹窗**（`BackgroundCenterDialogs.kt`）：删「本会话 / 全局」两块状态卡（待整理 N 轮、上次沉淀、失败原因、重试沉淀按钮），改为只列**本会话沉淀历史**——与「本会话记忆」页底部历史钮打开的那份 run 列表同一份数据（`MemoryRepository.runsFlow(session)`）；空历史不渲染任何占位（不出「暂无」「还没有沉淀记录」）。
+  2. **公共件**（新 `core/designsystem/component/MemoryRunList.kt`，两次法则）：run 行从 `feature:memory` 的 `MemoryHistoryDialog` 上提——时间 + 更新 n 处/无变更/失败 + 耗时 + token；记忆页历史弹窗同步改用它，三条行文案（`memory_run_*`）随件进 designsystem。
+  3. **VM**（`BackgroundCenterViewModel`）：删 `globalStatus` 与 `retryConsolidation`，新增 `sessionRuns`；徽章「沉淀中」只算本会话路（全局路不再点亮）。
+  4. **菜单行**（`BackgroundCenterButton`）：沉淀行只在运行中出「沉淀中」，其余时候无状态字；`MenuRow` 状态空串 = 不出状态列。
+  5. **strings**：删 6 条（本会话/全局/上次沉淀/失败/重试/待整理），补 `chat_background_job_failed`（后台任务详情失败行原借用沉淀文案）。
+- **影响什么逻辑**：后台中心「记忆沉淀」从「状态仪表盘 + 重试入口」变为**只读历史视图**——重试唯一入口回到「本会话记忆」页底部沉淀钮；全局路沉淀在本面板完全不可见（徽章也不再被它点亮）。
+- **验证**：`:core:designsystem` / `:feature:memory` / `:feature:chat` 编译 + 三模块单测 + `lineGate` 全绿（新增 `MemoryRunListLayoutTest` 2 例、`BackgroundMenuRowLayoutTest` 补「状态空串不出状态列」1 例）；**真机走查归用户**。
+- **连带**：FILETREE（MemoryRunList 新节点 + 三处 background 行 + 记忆历史弹窗行 + designsystem strings 行 + 测试节点）；新增 `design/docs/后台中心实现.md`（成品实现文档，本功能此前无 docs/ 家）；全局台账 #70 一句话口径更新；本条。
+
+## 2026-11-06 · #74 立项：文字颜色语义层方案成稿（零代码）
+
+- **改了什么**：新建 `design/功能/文字颜色语义层/`（方案.md 六节 D1–D10 + 分家待办 T1–T5）；全局台账挂 #74（编号取 74：73 已被同日「提示词工程统一」条目占用）；FILETREE 功能区同步一行。
+- **影响什么逻辑**：零代码改动。方案拍板两层令牌——primitive = colorScheme 48 槽不动，semantic = AppTextColors 8 角色派生（tertiary 对 surface 钳 ≥3:1、disabled = onSurface@38%、success/warning = extendColors green9/orange9）；业务 Text 禁直读 colorScheme（门禁 + grep 自查）；MineChatTheme 补 LocalContentColor 全局默认根除深色黑字隐患；MessageHeader 时间戳 2.89:1 不达标顺带修复立项（D9）。取证基础 = 2026-11-04 全仓实测（384 Text = 197 纯槽 + 168 继承 + 27 表达式）。
+- **连带**：本条。
+
 ## 2026-11-06 · 工具分组归位：分区归属重排 + 默认全关（组 id 不动）
 
 - **改了什么**：① 分区归属重排——工具集合页「搜索」分区白名单只收 moegirl/hanime/webgrab 三组、「Agent」分区扩到 8 组（子代理/目标/任务清单/定时/会话检索/提问交付/作业/工具搜索），session/interaction/job/search 不再漏进搜索分区；② AgentToolsSection（聊天页+助手页工具配置）从 4 行扩到 8 行开关，与工具集合页完全对齐；③ SearchToolsSection 删「工具搜索恒驻」行（search_tools 移入 Agent 分区、可被关闭）；④ ToolExposure 删揭示通道恒并入——`residentTools` 不再强制带 search_tools，空勾选 = 零工具注入（默认全关）；⑤ 新增 session/interaction/job 三组显示名+副标题（列表页/详情页/配置页三面共用）；⑥ strings 补 6 条。

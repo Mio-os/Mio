@@ -37,6 +37,7 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
+import com.mine.minechat.core.model.MemoryConsolidationStatus
 import com.mine.minechat.feature.chat.R
 import dev.chrisbanes.haze.HazeState
 import org.koin.androidx.compose.koinViewModel
@@ -93,7 +94,7 @@ internal fun BackgroundCenterPillSlot(
     )
 }
 
-// 入口本体：徽章（运行中子代理 + 运行中作业 + 沉淀中，全 0 不出）+ 锚定菜单 + 二级弹窗路由
+// 入口本体：徽章（运行中子代理 + 运行中作业 + 本会话沉淀中，全 0 不出）+ 锚定菜单 + 二级弹窗路由
 @Composable
 private fun BackgroundCenterEntry(
     onOpenSubagent: (String) -> Unit,
@@ -107,13 +108,12 @@ private fun BackgroundCenterEntry(
     val runningIds by viewModel.runningSubagentIds.collectAsStateWithLifecycle()
     val jobs by viewModel.jobs.collectAsStateWithLifecycle()
     val sessionStatus by viewModel.sessionStatus.collectAsStateWithLifecycle()
-    val globalStatus by viewModel.globalStatus.collectAsStateWithLifecycle()
     var expanded by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<BackgroundDialog?>(null) }
 
     val runningSubagents = children.count { it.id in runningIds }
     val runningJobs = jobs.count { it.state == "running" }
-    val consolidating = (sessionStatus?.running == true) || (globalStatus?.running == true)
+    val consolidating = sessionStatus?.running == true
     val activeCount = runningSubagents + runningJobs + if (consolidating) 1 else 0
 
     Box(modifier = modifier) {
@@ -173,7 +173,7 @@ private fun BackgroundCenterEntry(
                 MenuRow(
                     icon = AppIcons.Settings_Memory,
                     title = stringResource(R.string.chat_background_consolidation),
-                    status = consolidationMenuLine(sessionStatus, globalStatus),
+                    status = consolidationMenuLine(sessionStatus),
                 ) { expanded = false; dialog = BackgroundDialog.Consolidation }
             }
         }
@@ -186,6 +186,7 @@ private fun BackgroundCenterEntry(
 
 // 一行分区：行首图标 + 标题（占中）+ 状态（贴右）；点击进二级弹窗。
 // 宽度不写死：外层 Column 用 IntrinsicSize.Max 取「最宽那一行」，各行 fillMaxWidth ⇒ 状态列自然右对齐成一条。
+// 状态空串 = 该行无状态（不占位、不出分隔间距）。
 @Composable
 internal fun MenuRow(
     icon: ImageVector,
@@ -222,14 +223,16 @@ internal fun MenuRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        Spacer(Modifier.width(MenuRowStatusGap))
-        Text(
-            text = status,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (status.isNotBlank()) {
+            Spacer(Modifier.width(MenuRowStatusGap))
+            Text(
+                text = status,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -248,20 +251,10 @@ private fun jobsMenuLine(total: Int, running: Int): String = when {
     else -> stringResource(R.string.chat_background_total_count, total)
 }
 
+// 沉淀行状态：只在运行中出「沉淀中」；其余时候整行无状态字（不显示「暂无」「待整理 N 轮」）
 @Composable
-private fun consolidationMenuLine(
-    session: com.mine.minechat.core.model.MemoryConsolidationStatus?,
-    global: com.mine.minechat.core.model.MemoryConsolidationStatus?,
-): String {
-    val active = listOfNotNull(session, global).firstOrNull { it.running }
-    return when {
-        active != null -> active.progress?.takeIf { it.isNotBlank() }
-            ?: stringResource(R.string.chat_background_consolidating)
-        session != null && session.pendingTurns > 0 ->
-            stringResource(R.string.chat_background_pending_turns, session.pendingTurns)
-        else -> stringResource(R.string.chat_background_none)
-    }
-}
+private fun consolidationMenuLine(session: MemoryConsolidationStatus?): String =
+    if (session?.running == true) stringResource(R.string.chat_background_consolidating) else ""
 
 // 菜单行预览（明/暗双版）：暗色版专盯标题色——裸 Text 若漏取 onSurface 会回落到默认黑，
 // 在暗底上立刻可见（2026-11-06 暗色模式事故）
@@ -273,7 +266,7 @@ private fun MenuRowPreview() {
         Column(Modifier.width(IntrinsicSize.Max)) {
             MenuRow(icon = AppIcons.Agent, title = "子代理", status = "暂无", onClick = {})
             MenuRow(icon = AppIcons.Chat_Task, title = "后台任务", status = "运行中 1/3", onClick = {})
-            MenuRow(icon = AppIcons.Settings_Memory, title = "记忆沉淀", status = "待整理 2 轮", onClick = {})
+            MenuRow(icon = AppIcons.Settings_Memory, title = "记忆沉淀", status = "", onClick = {})
         }
     }
 }

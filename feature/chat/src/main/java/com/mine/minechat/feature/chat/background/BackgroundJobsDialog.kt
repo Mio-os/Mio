@@ -136,7 +136,7 @@ private fun BackgroundJobDetailDialog(
             }
             job.error?.let {
                 Text(
-                    text = stringResource(R.string.chat_background_consolidation_failed, it),
+                    text = stringResource(R.string.chat_background_job_failed, it),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )

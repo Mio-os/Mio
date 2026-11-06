@@ -114,12 +114,6 @@
     <string name="chat_background_total_count">共 %1$d</string>
     <string name="chat_background_jobs_line">共 %1$d · 进行中 %2$d</string>
     <string name="chat_background_consolidating">沉淀中</string>
-    <string name="chat_background_pending_turns">待整理 %1$d 轮</string>
-    <string name="chat_background_consolidation_session">本会话</string>
-    <string name="chat_background_consolidation_global">全局</string>
-    <string name="chat_background_consolidation_last">上次沉淀 %1$s</string>
-    <string name="chat_background_consolidation_failed">失败：%1$s</string>
-    <string name="chat_background_consolidation_retry">重试沉淀</string>
     <string name="chat_background_jobs_empty">还没有后台任务</string>
     <string name="chat_background_jobs_running_section">进行中</string>
     <string name="chat_background_jobs_done_section">已结束</string>
@@ -129,6 +123,7 @@
     <string name="chat_background_job_started">开始 %1$s</string>
     <string name="chat_background_job_finished">结束 %1$s</string>
     <string name="chat_background_job_exit">退出码 %1$d</string>
+    <string name="chat_background_job_failed">失败：%1$s</string>
     <string name="chat_background_job_log">输出文件 bg/%1$s.log（完成后可读）</string>
     <string name="chat_background_job_state_running">运行中</string>
     <string name="chat_background_job_state_finished">已完成</string>
