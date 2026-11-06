@@ -1777,7 +1777,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── format/         · UI 层共享格式化
 │           │   │   └── CompactNumber.kt · 数字缩写 k/m（<1000 原样、≥1000 用 k、≥100万用 m，四舍五入一位小数、尾数 .0 省略）；公开面 Long.compactNumber() + Int 宽化重载（免调用方 toLong()）；⚠ 同文件 Float.oneDecimal() 刻意不上提——仍只有 chat 一个消费方，两次法则不成立，留原文件 private
 │           │   ├── theme/          · 主题（颜色/字体/尺寸/形状）
-│           │   │   ├── Theme.kt            · 主题入口（明暗 / 动态色 / 预设主题合并）
+│           │   │   ├── Theme.kt            · 主题入口（明暗 / 动态色 / 预设主题合并 / LocalTextColors + LocalContentColor 全局默认装配）
 │           │   │   ├── PresetTheme.kt      · 预设主题枚举
 │           │   │   ├── PresetFont.kt       · 预设字体组（英文槽 + 中文槽合成 FontFamily + JetBrainsMono）
 │           │   │   ├── CustomFont.kt     · 自定义字体解析（latinPath/cjkPath → Font(File) 合成 FontFamily，英文槽优先）
@@ -1788,6 +1788,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── Dimens.kt           · 尺寸 / 间距
 │           │   │   ├── GlassStyle.kt       · 毛玻璃共享配方（glassHazeStyle 多彩 tint + glassBorderColor 描边：深色=白高光 16%、浅色=outlineVariant 发丝线；GlassTintAlpha 0.6 internal——同时是 MineSolid 混色权重；消费方收敛至 theme/style 渲染收口一处，两次法则）
 │           │   │   ├── ExtendColors.kt     · 扩展颜色槽
+│           │   │   ├── TextColors.kt      · 文字颜色语义层（全局 #74）：AppTextColors 8 角色闭集由 48 槽派生——primary=onSurface / secondary=onSurfaceVariant / tertiary 低对比二分钳 ≥3:1 / disabled=onSurface@38% / link=primary / danger=error / success·warning=extendColors 9 档；textColors() 唯一派生口 + MaterialTheme.textColors；业务 Text 禁直读 colorScheme
 │           │   │   ├── ContextRingColors.kt · 上下文环两档色（output/input 取中性灰阶 gray7/gray10，随 LocalDarkMode 自动换算明暗；**无 track 档**——空着的部分就是胶囊 1dp 透明缝本身，2026-10-25）
 │           │   │   ├── CodeHighlightColors.kt · 代码语法高亮色板：15 语义槽位 + 明暗两工厂 + compositionLocalOf + MaterialTheme.codeHighlightColors 访问器；色值取自 Atom One 官方配色（零依赖定性，溯源见 core/highlight/NOTICE.md ②）；⚠ 唯一偏离 = fallback 取主题 onSurface——未着色文本须与主题正文同色（代码块底 surfaceContainer）；Theme.kt 按明暗 provide；配色规矩见 design/claude/ui-rules.md
 │           │   │   ├── color/              · Material Color Utilities 色彩引擎（HCT，43 文件，vendored 不逐一列举）
@@ -1955,6 +1956,8 @@ MineChat/  (D:\Mine\MineChat)
 │           ├── res/drawable-nodpi/bg_noise_soft.png · 128×128 灰度高斯噪点平铺贴图（μ=128 softlight 中性、σ≈18，Python+Pillow 生成 seed 固定）——MineSolid 风格磨砂颗粒的唯一纹理源，模块自有 res 规矩见 design/claude/ops.md §1.1
 │           ├── res/font/jetbrains_mono.ttf · 等宽代码字体（预设「等宽」字体组英文槽）
 │           └── res/values/strings.xml · 组件字符串（预设主题名×2 · 预设字体名×3 · 模型元数据×9（含 model_tag_context_window `%1$dK`） · 滑动操作×2 · 模型选择×2 · 通用 more · 通用 删除/取消（ConfirmDeleteDialog / CreateImportDialog / TextInputDialog 等公共弹窗按钮）· settings_back · 提示条 详情/收起/已固定/固定动作×4 · 沉淀历史 run 行 3 条（更新 n 处/无变更/失败，MemoryRunList 消费））
+│       ├── src/test/java/com/mine/minechat/core/designsystem/theme/
+│       │   └── TextColorsTest.kt · 文字角色派生契约 5 例（纯 JVM）：Brand/Claude 明暗四套映射直通 · tertiary 高对比原值直通/低对比钳 ≥3:1 · disabled=onSurface@38%（alpha 按 Color 8bit 量化容差 1/255）
 │       ├── src/test/java/com/mine/minechat/core/designsystem/component/
 │       │   ├── AppSnackbarStateTest.kt · 提示条存活/固定/展开契约 6 例（纯 JVM）：show 覆盖未固定条 · 固定条不被顶掉且新提示排队、关闭后补显 · 排队只留最新一条 · 展开即固定且收起不回退固定 · 无排队时 dismiss 清空 · 存活策略（绿条计时 / 红条常驻 / 固定条常驻）
 │       │   ├── SvgSilhouetteTest.kt · 剪影判定单测 7 例（JUnit5）：currentColor/无 fill 判剪影 · 写死黑白灰单色仍判剪影（#000 与 black 同色不裂两种）· 写死品牌色（粉/gold/rgb 彩色）不判剪影 · 真彩多色不判 · 黑白双色保守判真彩 · fill-opacity/stroke-width/fill-rule 不误当颜色 · 渐变看 stop-color、none/transparent 跳过
@@ -2028,7 +2031,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── 统计栏改版/            · 消息级生成统计（方案.md：两块图标+文字〔表盘 req·tok/s + 知识库图标 Σtok·缓存%〕、长按浮窗渐进披露、usage 列语义升级「末轮→累计」+ message 五 stats_* 列 v29 清库；用户拍板：接受重建/总 tok=Σ输入+Σ输出/无 usage 显示 0；待办清单.md = 分家台账 = 全局 #42）
 │   │   ├── 块装箱/              · 任务消息折叠容器（方案.md〔**冻结**〕：尾部 3 可折块〔与 prompt 侧 keep=3 心智对齐〕+ 盒头卡 + 弹窗懒列表渐进披露、粘性块〔图/文件/摘要〕永不进盒、流式 grace 缓收「吸入」动效、纯派生态不落库与 ToolLoopCompactor 正交；行业参照 Cline 折中路线；**2026-11-04 语义修订**：流式恒不折、完成全收、块数阈值全撤——DSH turn-process 对齐，拍板与对照见 ChangeLogs，档案不回改；待办清单.md = 分家台账 = 全局 #43）
 │   │   ├── 表面风格/            · 表面风格抽象层 + MineSolid 复刻风格（方案.md ★ M1 已落地：haze 纯色背景观感逆向取证〔0.6 混色 + softlight 噪点 + 发丝描边，blur 平色恒等〕⇒ 廉价静态复刻 + theme/style 抽象层〔SurfaceStyle 数据模型 + Modifier.surface 渲染唯一收口 + surfaceStylePack 解析口 = 未来 styleId 路由 seam〕；槽位契约 9 槽冻结〔加槽兼容、改语义违约〕；MineGlass = 现状收编 / MineSolid = 混色 + 磨砂颗粒贴图 + 描边；全局 #12 ColorOS 风格族地基由此落成）
-│   │   ├── 文字颜色语义层/       · 文字颜色语义层 AppTextColors（方案.md 📋 成稿待批：8 角色由 48 槽派生〔tertiary 对 surface 钳 ≥3:1、disabled = onSurface@38%〕+ LocalContentColor 全局默认 + 197 处机械迁移 + 文字禁直读 colorScheme 门禁；48 槽协议零改动；待办清单.md = 分家台账 T1–T5 = 全局 #74）
+│   │   ├── 文字颜色语义层/       · 文字颜色语义层 AppTextColors（方案.md 🔨 P1 已落地：8 角色由 48 槽派生〔tertiary 二分钳 ≥3:1、disabled = onSurface@38%〕+ LocalContentColor 全局默认已装配；待 P2 机械迁移 197 处 + 文字禁直读 colorScheme 门禁；48 槽协议零改动；待办清单.md = 分家台账 T1–T5 = 全局 #74）
 │   │   ├── 图片生成/              · 图片生成 toolcall（方案.md v1 成稿待批：generate_image 工具 + OpenAI 兼容生图客户端〔恒两键请求体、双形双载体收〕+ 助手绑定生图模型列〔清库加列〕+ ToolResultContent.images 回媒体通道；待办清单.md = 分家台账 = 全局 #44）
 │   │   ├── 记忆/                  · 原生记忆组件（方案.md v1〔M1 已完工冻结〕+ M2方案.md〔ASSISTANT 助手级域，2026-10-19 完工〕：独立桶 memory.db + core:memory 新模块——SESSION 会话现场卡〔锚消息 id 版本链，分支感知〕+ GLOBAL 用户记忆〔[stated] 只记用户原话〕+ ASSISTANT 角色记忆〔M2，双方正史；工具 scope 缺省 assistant、做梦第三路 SESSION 整理成功后同乘、删除助手级联清理〕三域；显式工具四件 memory_* 零隐式注入 + 后台「做梦」整理器〔自持 agent 环、五触发、失败不自动重试〕+ 乐观锁 + 敏感护栏双层 + feature:memory 两页；待办清单.md = 分家台账 = 全局 #46；MVU 退役指定替身）
 │   │   ├── 工具diff预览/          · 工具调用 diff 用户侧预览（方案.md：workenv 四件〔edit/write/delete/move〕红绿对照——入参 JSON 直接推 diff 零协议改动，详情面板「变更预览」分区置顶 + 时间线行尾 +N −M 徽章，ExtendColors 红绿档零新增色板，截断 50 行/侧 + 500 字/行，坏参回退现状；模型侧回显文本不动〔D3 纯 UI〕；单批完工无分家台账 = 全局 #45）

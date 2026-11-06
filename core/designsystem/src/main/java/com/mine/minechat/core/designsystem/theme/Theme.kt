@@ -6,6 +6,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -137,6 +138,9 @@ fun MineChatTheme(
     }
 
     val extendColors = if (darkTheme) darkExtendColors() else lightExtendColors()
+    // 文字颜色语义层：随动画色板逐帧派生（8 色 + 钳制，微秒级）；animatedColorScheme 只调一次，两处共用
+    val animated = animatedColorScheme(target)
+    val appTextColors = textColors(animated, extendColors)
     // 代码高亮色板的 fallback 槽取主题正文前景色（未着色文本需与气泡正文同色，见 CodeHighlightColors）
     val codeHighlightColors = if (darkTheme) {
         darkCodeHighlightColors(bodyText = target.onSurface)
@@ -150,10 +154,13 @@ fun MineChatTheme(
         LocalDarkMode provides darkTheme,
         LocalExtendColors provides extendColors,
         LocalCodeHighlightColors provides codeHighlightColors,
+        LocalTextColors provides appTextColors,
+        // 全局正文兜底：不在任何 Surface 内的文字不再回落 Compose 默认黑（深色主题黑字隐患）
+        LocalContentColor provides appTextColors.primary,
         LocalOverscrollFactory provides overscrollFactory,
     ) {
         MaterialTheme(
-            colorScheme = animatedColorScheme(target),
+            colorScheme = animated,
             typography = AppTypography,
             shapes = AppShapes,
             content = content,

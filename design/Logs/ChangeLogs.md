@@ -1,3 +1,10 @@
+## 2026-11-06 · #74 P1 落地：文字颜色语义层 AppTextColors（零行为变化）
+
+- **改了什么（T1）**：① 新增 `core/designsystem/theme/TextColors.kt`——AppTextColors 8 角色闭集（primary/secondary/tertiary/disabled/link/danger/success/warning）+ `textColors()` 唯一派生口（tertiary 低对比时向 onSurface **二分收敛钳 ≥3:1**——原方案「5%×10 步」总收敛量 ~40% 够不着 3:1，落地时改二分 24 折半必中，方案 §3.1 已记修订块）+ LocalTextColors + `MaterialTheme.textColors` + Preview；② `Theme.kt` 装配：LocalTextColors provide（随动画色板逐帧派生，微秒级）+ **LocalContentColor 全局默认 = primary**（根治不在 Surface 内文字深色黑字隐患）；animatedColorScheme 提升为单次调用共用；③ 新增 `TextColorsTest` 5 例（Brand/Claude 明暗映射直通 ×2 · tertiary 高对比直通/低对比钳 ≥3:1 · disabled 38%〔alpha 断言按 Color 8bit 量化容差 1/255〕）。
+- **影响什么逻辑**：P1 口径 = **零行为变化**——纯新增层，无任何调用点迁移（P2 起才替换 197 处）；唯一理论行为差 = 不在任何 Surface/Scaffold 内的文字前景从 Compose 默认黑改为主题 onSurface（现网无已知命中点，属修复非破坏）。48 槽协议/序列化零改动。
+- **验证**：designsystem 全量单测（含新 5 例）+ `lineGate` + `:app:compileDebugKotlin` + `assembleRelease` 全绿；已装机 `minechat-release-20261106-20-54.apk`（数据保留）。真机走查归用户（预期 = 与装机前无任何观感差异）。
+- **连带**：FILETREE（TextColors.kt + TextColorsTest.kt 新节点 + Theme.kt 行改写 + 功能区状态）；#74 方案 §3.1 修订块 + §6 实施记录；分家台账 T1 销号、全局 #74 状态更新；本条。
+
 ## 2026-11-06 · 后台中心「记忆沉淀」改为只列本会话沉淀历史（去全局块 / 去状态行 / 去重试）
 
 - **改了什么**：
