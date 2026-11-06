@@ -3,6 +3,7 @@ package com.mine.minechat.feature.chat.composer
 import androidx.compose.runtime.Composable
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ModelInfo
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.feature.chat.navigation.SessionConfigTarget
 import dev.chrisbanes.haze.HazeState
@@ -43,8 +44,8 @@ data class ComposerBindings(
     val onModelSelect: (String) -> Unit = {},
     // 思考档位点选：写回当前模型（模型页「思考字段」与这里同一份配置）。
     val onThinkingLevelSelect: (Int) -> Unit = {},
-    // 配置盒整页路由四路：工具/绑定(注入)/执行模式详情/压缩。
-    val onOpenSessionConfig: (SessionConfigTarget) -> Unit = {},
+    // 配置盒整页路由四路：工具/绑定(注入)/执行模式详情/压缩；第二参 = 点击瞬间的生效快照（配置子页首帧兜底）。
+    val onOpenSessionConfig: (SessionConfigTarget, SessionConfig?) -> Unit = { _, _ -> },
     // 会话记忆整页路由（参数 = 会话 id）。
     val onOpenSessionMemory: (String) -> Unit = {},
 )

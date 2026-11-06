@@ -25,7 +25,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   └── AppModules.kt · Koin 装配汇聚（app = DI 装配层）：ToolCatalog 本地工具清单（11 组 + **SearchToolsTool〔#67 揭示通道，catalog 走 Lazy 破装配自引用〕**）+ 全模块 includes + BootstrapService
 │           ├── navigation/            · 导航图 + 转场（路由定义已下沉各 feature/navigation）
 │           │   ├── SelectionRepair.kt · 选中助手自愈：ChatSelection.currentAssistantId 悬空（清库/助手重建）⇒ 一切 effectiveConfig 派生面全 null，本效应观察助手清单并把选中重指到第一个（2026-10-26 工具页空白的根因）
-│           │   ├── AppNavHost.kt · nav3 导航宿主：backStack + entryProvider 聚合（chat/子代理/会话配置整页/会话记忆/assistant/settings/tools/mcp/memory/home/userprofile/深链）；聊天与子代理页接线整页路由回调（SessionConfigRoute/SessionMemoryRoute/ProviderRoute），工具内容 slot 注入 SessionConfigScreen
+│           │   ├── AppNavHost.kt · nav3 导航宿主：backStack + entryProvider 聚合（chat/子代理/会话配置整页/会话记忆/assistant/settings/tools/mcp/memory/home/userprofile/深链）；聊天与子代理页接线整页路由回调（SessionConfigRoute/SessionMemoryRoute/ProviderRoute），工具内容 slot 注入 SessionConfigScreen；configFallback = 配置子页首帧兜底快照（配置盒点击瞬间随回调写值，push 前先写）
 │           │   ├── SessionToolsSlot.kt · 会话级工具内容 slot（会话配置整页·工具目标；#67 终版：只剩本地工具单页——MCP 分支已删）；VM 在页外创建缓存，内容 lambda 下传
 │           │   ├── NavContentKeys.kt · chat↔home 转场键定义与载体分流（2026-10-23 自 AppNavHost 拆出守 300 硬门）：ChatContentKey/HomeContentKey = 空壳 NavEntry 借库自己的 contentKey 缺省表达式（公式再改自动跟走，2026-10-14 事故防复发）+ homePopTo 判定（命中 HomePop 镜像载体否则 Pop + 哨兵日志）
 │           │   ├── AssistantNavEntries.kt · assistant 导航装配：列表→详情→模型配置/设置/Tavern 绑定/提示工程四子页/本地工具（AssistantLocalToolsRoute，#67：勾选 = 常驻）/记忆 + SharedTransitionBridge 共享元素桥（MCP 页已退役）
@@ -99,7 +99,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── ChatGreetingSeeder.kt · 开场白播种协作类（internal，懒播种两段式的 feature 侧：竞态编排 + UI 投影 + 预热）：新聊态虚拟开场白气泡（vg 稳定 id、可滑切/改/删不落库）+ 代际令牌防串台 + 等皮/预热时序（治A 双跳/治C 稳定 id/第四装载点/夜十四宏指纹等待链）；域规则半段（候选裁决/逐条独立宏解析 Default/守卫落库）= core:domain GreetingSeeder、预览态（版本文本+当前位）= GreetingPreview 值对象；铁律只在新会话创建瞬间写：切进已有会话清 pending + hasAnyMessage 空检 + 助手一致性校验三道闸
 │   │       │   ├── ChatDisplayScripts.kt · 显示端正则脚本流（方案 B 收集面；**#47 快照制·零引用**：开关/引用/模式全读会话 config，经 `PromptRouteResolver.effectiveConfig`〔config 缺 = 哨兵回退助手当前值一次；助手仅回退用〕）→ flatMapLatest 三路 Room Flow（助手私有受 **cfg.regexEnabled** 门控/**预设内建仅 PRESET 且 cfg.presetId 可解析才收集**——SIMPLE 下绑定不消费、显示端同不跑，防两侧口径漂移/引用全局按 **cfg.referencedRegexScriptIds** 序跳过缺失）→脚本/开关/换绑/改模式/config 任一变化即时重发→渲染端即时换肤；只喂显示通道，prompt 管线不消费
 │   │       │   ├── ChatScreen.kt · 聊天页（导航页壳）：ChatViewModel 门面 + ChatWiring 懒启动 + buildComposerBindings 聚合 + 抽屉/列表/输入栏；配置盒/记忆整页路由经回调上行（app 壳接线 SessionConfigRoute/SessionMemoryRoute）
-│   │       │   ├── SessionConfigScreen.kt · 会话配置整页宿主（2026-11-05 配置盒改版：SessionConfigRoute 四目标 Tools/Inject/RunMode/Compress，套 SettingsPage 骨架）：工具内容 slot 由 app 注入；注入/执行模式页用各自 VM；压缩页直连 ChatGenerationHost（写回音 + 手动压缩回音本页收集——聊天页被压住时其收集器不在线）
+│   │       │   ├── SessionConfigScreen.kt · 会话配置整页宿主（2026-11-05 配置盒改版：SessionConfigRoute 四目标 Tools/Inject/RunMode/Compress，套 SettingsPage 骨架）：fallbackConfig = 宿主快照首帧兜底（2026-11-06，VM 流到场即接管）；工具页无自建 VM（快照即首帧正文，真值流在 slot 内）；注入/执行模式页用各自 VM；压缩页直连 ChatGenerationHost（写回音 + 手动压缩回音本页收集——聊天页被压住时其收集器不在线）
 │   │       │   ├── SubagentChatScreen.kt · 子代理会话页：与主聊天同一页面壳（ChatScreen 全套复用），差异只在入口与页面作用域选中态/宿主（ChatScopedHostFactory 按会话建）；整页路由回调由 app 注入
 │   │       │   ├── ChatScopedHostFactory.kt · 按子会话缓存创建页面作用域 ChatGenerationHost（子代理页专用；不抢全局选中）：build 走 Koin 单例复用生成管线，mcpServerRepo（#67）Lazy 同六件套口径
 │   │       │   ├── ScopedChatSelection.kt · 子代理页选中态存储（internal）：SelectionStore 内存实现，模型/助手/会话三指针只回灌本页、不落盘不碰全局；ChatSelection 构造后即固定在该子代理会话
@@ -141,7 +141,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ComposerDraftSync.kt · 草稿双向同步（自 ComposerBar 拆出，2026-10-23）：外部 draft → 输入框、输入 → VM；**超长粘贴转文件** = 单次插入段 > `LargePasteThreshold` 时截出插入段交 `onLargePaste`（宿主落盘成待发文件），输入框只留其余内容；`externalSet` 标记跳过外部灌入那一拍（切会话恢复大草稿不得被误转文件）
 │   │       │   │   ├── LargePaste.kt · 超长粘贴判据（纯函数 JVM 可测）：`LargePasteThreshold = 50_000`（单次插入段，不看输入框总长）+ `insertedSpan(prev, next)` 前后缀对齐法取纯插入区间
 │   │       │   │   ├── ChatAttachmentEntries.kt · 输入栏两个写入口实现（自 ChatGenerationHost 拆出守 300 硬门）：`onAddPastedText`（>5 万字符 → `savePastedText` 落盘为 Document 附件、**静默零提示**〔chip 即回执〕，仅写盘失败出声）、`onRemoveAttachment`（摘 chip + `discardPending` 删待发文件）
-│   │       │   │   ├── ComposerBindings.kt · 输入栏接线数据包（回调/状态聚合）：附件/草稿/取消/思考档位/模型 chip（chatModels+currentModelId+onModelSelect）/sessionId/整页路由四路（onOpenSessionConfig）+ 会话记忆（onOpenSessionMemory）/语音（子代理导航已迁顶栏链 #70 R2；压缩回调链已迁 SessionConfigScreen 直连宿主；模型管理尾行已随菜单改版删除）
+│   │       │   │   ├── ComposerBindings.kt · 输入栏接线数据包（回调/状态聚合）：附件/草稿/取消/思考档位/模型 chip（chatModels+currentModelId+onModelSelect）/sessionId/整页路由四路（onOpenSessionConfig 携点击瞬间生效快照——配置子页首帧兜底）+ 会话记忆（onOpenSessionMemory）/语音（子代理导航已迁顶栏链 #70 R2；压缩回调链已迁 SessionConfigScreen 直连宿主；模型管理尾行已随菜单改版删除）
 │   │       │   │   ├── ContextRing.kt       · 胶囊外沿上下文环（2026-10-25 自发送按钮迁出）：ContextRingData（输入/输出/窗口）+ contextRingSweep 角度夹取（合计 ≥100% 先保输入、输出吃剩余）+ ContextRingState/rememberContextRingState（两扫角 Animatable，值只在 draw 阶段读 ⇒ 扫弧只重绘）+ drawPillContextRing（在 1dp 缝正中按周长填「已用」段，无轨道、12 点起顺时针、平头；null = 不画）+ pillRingStrip（比例→体育场形周长分段：顶边右半/右半圆/底边/左半圆/顶边左半，inline 回调零分配，契约测试入口）
 │   │       │   │   ├── PromptModeViewModel.kt · 注入 sheet VM（#47 快照制）：**effectiveConfig 生效流**（`PromptRouteResolver.effectiveConfig`：会话快照优先/新聊天态回退助手当前值——配置面板四块值源与 sheet 共用）+ presets 头候选流 + **分流写**（select 模式键/selectPreset 绑定键：已建会话 = `updateConfig` 快照上改，新聊天态 = 直写助手出厂值）；A3 会话级换预设数据面
 │   │       │   │   ├── RunModeViewModel.kt · 执行模式页 VM（#65 M0）：effectiveConfig + flows 候选流 + 分流写（select 只写 runMode / selectFlow·clearFlow 只写 flowId——**两键互不推导，D5 铁律**；分流同注入页：已建会话改快照/新聊天态折回助手出厂值）
@@ -543,7 +543,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── AssistantLocalToolsScreen.kt · 助手·本地工具开关页（纯开关页无页签：SettingsPage + 六分区全套 + 绑定三件原位——知识库/工作环境/生图模型弹窗；**#67：勾选语义 = 常驻**——勾 = 进上下文，不勾 = 沉池子靠 search_tools 揭示）
 │           │   ├── AssistantLocalToolsViewModel.kt · 助手本地工具 VM（load + onToggleTool 即时 upsert + 三绑定流与换绑；#67：勾选 = 常驻组，写 Assistant.localTools）
 │           │   ├── SessionLocalToolsViewModel.kt · 会话·本地工具 VM（#54）：读写**当前会话 config 快照**（继承助手值，勾选语义 = 常驻，#67）；MCP 姊妹 VM 已退役
-│           │   ├── SessionToolsBodies.kt · 会话级本地工具内容的**无页壳版**：`SessionLocalToolsBody`（六分区 + 三绑定弹窗；#67 终版——MCP body 已退役，会话不承载 MCP 配置）
+│           │   ├── SessionToolsBodies.kt · 会话级本地工具内容的**无页壳版**：`SessionLocalToolsBody`（六分区 + 三绑定弹窗；#67 终版——MCP body 已退役，会话不承载 MCP 配置）；展示链 config ?: fallbackConfig ?: SessionConfig()——结构首帧恒在同构占位，禁空→满裸弹（2026-11-06）
 │           │   ├── HanimeSettingsScreen.kt · Hanime1 工具设置页（Cookie 配置：说明文 + `ToolDescriptionCard`〔自由容器卡，CursorFollowTextField 3~8 行〕，防抖落盘即时生效；后续该组工具级配置往本页加）
 │           │   ├── HanimeSettingsViewModel.kt · Hanime1 设置 VM（cookie StateFlow + 防抖 500ms 写 ToolSettingsRepository）
 │           │   ├── LocalToolsViewModel.kt · 本地工具 VM（ToolCatalog.all() 按 group 聚合出工具集列表）

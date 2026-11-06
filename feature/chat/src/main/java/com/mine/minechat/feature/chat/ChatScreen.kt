@@ -22,6 +22,7 @@ import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.domain.task.TaskModelResolver
 import com.mine.minechat.core.domain.tool.ToolApprovalGate
 import com.mine.minechat.core.model.ChatRole
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.SidebarMode
 import com.mine.minechat.core.model.chatSelectable
 import com.mine.minechat.core.model.defaultThinking
@@ -61,8 +62,8 @@ fun ChatScreen(
     chatDisplayScripts: ChatDisplayScripts = koinInject(),
     // 双击输入栏居中胶囊 → 主页（app 壳接线到 home feature 路由，红线：chat 不认识别家路由）
     onHomeClick: () -> Unit = {},
-    // 配置盒整页路由（app 壳接线到本 feature 路由 SessionConfigRoute）
-    onOpenSessionConfig: (SessionConfigTarget) -> Unit = {},
+    // 配置盒整页路由（app 壳接线到本 feature 路由 SessionConfigRoute）；第二参 = 生效快照（配置子页首帧兜底）
+    onOpenSessionConfig: (SessionConfigTarget, SessionConfig?) -> Unit = { _, _ -> },
     // 会话记忆整页路由（app 壳接线到 memory feature 路由；参数 = 会话 id）
     onOpenSessionMemory: (String) -> Unit = {},
     // 点子代理行 → 子代理会话页（app 壳接线到本 feature 路由，同 chat 家族）

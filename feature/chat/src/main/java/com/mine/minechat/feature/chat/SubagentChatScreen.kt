@@ -29,8 +29,8 @@ fun SubagentChatScreen(
     subagentId: String,
     onBack: () -> Unit,
     onHomeClick: () -> Unit = {},
-    // 配置盒整页路由 / 会话记忆整页路由（app 壳接线）
-    onOpenSessionConfig: (com.mine.minechat.feature.chat.navigation.SessionConfigTarget) -> Unit = {},
+    // 配置盒整页路由 / 会话记忆整页路由（app 壳接线）；快照 = 点击瞬间生效配置（首帧兜底）
+    onOpenSessionConfig: (com.mine.minechat.feature.chat.navigation.SessionConfigTarget, com.mine.minechat.core.model.SessionConfig?) -> Unit = { _, _ -> },
     onOpenSessionMemory: (String) -> Unit = {},
     onOpenSubagent: (String) -> Unit = {},
 ) {

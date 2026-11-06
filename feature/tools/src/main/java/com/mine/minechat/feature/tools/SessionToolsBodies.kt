@@ -3,13 +3,11 @@ package com.mine.minechat.feature.tools
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.model.SessionConfig
-import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.feature.tools.component.AgentToolsSection
 import com.mine.minechat.feature.tools.component.ImageModelBindDialog
 import com.mine.minechat.feature.tools.component.ImageToolsSection
@@ -36,13 +34,10 @@ fun SessionLocalToolsBody(
     val showWorkEnvBindDialog by viewModel.showWorkEnvBindDialog.collectAsState()
     val imageModels by viewModel.imageModels.collectAsState()
     val showImageModelBindDialog by viewModel.showImageModelBindDialog.collectAsState()
-    // 空数据可诊断（弹窗内 VM 若被反复重建，这里会反复打同一句且 vm 身份不同）
-    LaunchedEffect(config) {
-        if (config == null) MineLog.w("ToolsSheet", "local config=null ⇒ 分区全空；vm=${System.identityHashCode(viewModel)}")
-    }
 
-    // 展示面：VM 流出值优先；弹窗是独立窗口、首帧可能还没到 ⇒ 用宿主给的生效快照兜底渲染
-    val shown = config ?: fallbackConfig
+    // 展示面：VM 流出值优先；未回时宿主快照兜底、快照也缺（进程恢复）时全默认同构占位——
+    // 六分区结构首帧恒在，数据到场只做等高换装，禁空→满裸弹
+    val shown = config ?: fallbackConfig ?: SessionConfig()
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingL)) {
         LocalToolsContent(config = shown, onToggleTool = viewModel::onToggleTool)
         KnowledgeToolsContent(
@@ -67,30 +62,28 @@ fun SessionLocalToolsBody(
         AgentToolsSection(config = shown, onToggleTool = viewModel::onToggleTool)
     }
 
-    shown?.let { current ->
-        if (showBindDialog) {
-            KnowledgeBindDialog(
-                knowledgeBases = knowledgeBases,
-                currentId = current.knowledgeBaseId,
-                onSelect = viewModel::onKnowledgeBaseSelect,
-                onDismiss = viewModel::onBindDialogDismiss,
-            )
-        }
-        if (showWorkEnvBindDialog) {
-            WorkEnvBindDialog(
-                workEnvs = workEnvs,
-                currentId = current.workenvId,
-                onSelect = viewModel::onWorkEnvSelect,
-                onDismiss = viewModel::onWorkEnvBindDialogDismiss,
-            )
-        }
-        if (showImageModelBindDialog) {
-            ImageModelBindDialog(
-                imageModels = imageModels,
-                currentId = current.imageModelId,
-                onSelect = viewModel::onImageModelSelect,
-                onDismiss = viewModel::onImageModelBindDialogDismiss,
-            )
-        }
+    if (showBindDialog) {
+        KnowledgeBindDialog(
+            knowledgeBases = knowledgeBases,
+            currentId = shown.knowledgeBaseId,
+            onSelect = viewModel::onKnowledgeBaseSelect,
+            onDismiss = viewModel::onBindDialogDismiss,
+        )
+    }
+    if (showWorkEnvBindDialog) {
+        WorkEnvBindDialog(
+            workEnvs = workEnvs,
+            currentId = shown.workenvId,
+            onSelect = viewModel::onWorkEnvSelect,
+            onDismiss = viewModel::onWorkEnvBindDialogDismiss,
+        )
+    }
+    if (showImageModelBindDialog) {
+        ImageModelBindDialog(
+            imageModels = imageModels,
+            currentId = shown.imageModelId,
+            onSelect = viewModel::onImageModelSelect,
+            onDismiss = viewModel::onImageModelBindDialogDismiss,
+        )
     }
 }

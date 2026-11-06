@@ -1,3 +1,10 @@
+## 2026-11-06 · 配置四页首帧兜底修复：宿主快照随路由同步送入，工具页结构恒在（治冷启动转场抖动）
+
+- **改了什么**：① 回调链扩为 `onOpenSessionConfig(target, snapshot)`——`ComposerBindings`/`ComposerBar` 四点击点（工具/绑定/执行模式/压缩）把**点击瞬间已握有的 effectiveConfig**（配置盒菜单摘要同一条流）随回调送出；`ChatScreen`/`ChatScreenData`/`SubagentChatScreen` 签名穿线；② app 壳 `AppNavDisplay` 持 `configFallback`（push 前先写值），`SessionConfigRoute` entry 以 `fallbackConfig` 传给 `SessionConfigScreen`；③ 四 Host 消费：工具页**摘掉自建 PromptModeViewModel**（冗余 Room 订阅链，真值流 = slot 内 `SessionLocalToolsViewModel`，快照即首帧正文）；注入/执行模式/压缩页 `config ?: fallbackConfig` 就近兜底（VM 流到场即接管）；④ `SessionLocalToolsBody` 展示链补末端：`config ?: fallbackConfig ?: SessionConfig()`——快照也缺（进程恢复）时六分区以全默认**同构占位**，结构首帧恒在、数据到场只做等高换装；失效的「分区全空」MineLog 诊断随病灶一并摘除。
+- **影响什么逻辑**：冷启动进配置页不再「空壳滑入 → 数据迟到整页裸弹」——首帧即终态（ui-rules §3.9 感知交付：缓存秒回终态档）；进程恢复残余场景落同构占位档，空→满裸替换全链路禁绝。工具页冷启动还少付一条 VM + 两级 Room 流的订阅成本。
+- **验证**：`:app:compileDebugKotlin` + `:feature:chat:testDebugUnitTest` + `:feature:tools:testDebugUnitTest` + `lineGate` 硬门全绿；未出包（按令）。真机验收归用户：冷启动 → 长按胶囊 → 配置 → 工具/记忆，转场应无抖动、首帧即满页。
+- **连带**：`design/docs/配置面板实现.md` §3（首帧兜底段 + Tools 行真值流口径）；本条。FILETREE 无增删。
+
 ## 2026-11-06 · 删除会话选中回退：删中当前选中切到最近一条真实会话，无则才回新聊天
 
 - **改了什么**：① `SessionDao` 新增 `latestWithMessages`（`EXISTS message` 判「有真实对话」+ 置顶/活跃序取首条，序同侧边栏列表）；`SessionRepository`/`Impl` 加同名删除回退口（配置投影同 getById）；② `SessionDeletion.deleteNow` 收尾改语义：删中的若是当前选中会话，先挑同助手最近一条有真实消息的会话直接 `selectSession` 切过去——指针一步到位不经过 null，`switchSession(null)` 不触发，**不再凭空造空会话行**；挑不到（无真实会话 / 助手未定 / 查询读失败按无回退处理）才 `clearSession()` 回新聊天；删非选中 ⇒ 选中不动。「新聊天」按钮与子代理页共用的 `clearSession` 不受影响；③ 7 处测试 fake 补 override（接口加方法连带：ChatSelectionTest/AssistantDeletionTest/AgentToolTestSupport/ImageGenToolTest/ToolsLayoutTestFakes/LayoutListFakes/AssistantViewModelTest）；两处注释同步（SessionDeletion 头注、ChatDrawerViewModel 单删注）。

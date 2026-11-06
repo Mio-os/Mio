@@ -26,36 +26,37 @@ import org.koin.compose.koinInject
 
 // 会话配置整页（配置盒菜单四路：工具/绑定(注入)/执行模式/压缩）。
 // 工具内容经 app 薄壳以 slot 注入（工具正文住 feature:tools，本页不得 import）。
+// fallbackConfig = 配置盒点击瞬间的生效快照：本页 VM 流未回期间兜底，首帧即终态。
 @Composable
 fun SessionConfigScreen(
     target: SessionConfigTarget,
     toolsContent: @Composable (Int, SessionConfig?) -> Unit,
+    fallbackConfig: SessionConfig? = null,
     onBack: () -> Unit,
 ) {
     when (target) {
-        SessionConfigTarget.Tools -> ToolsPageHost(toolsContent = toolsContent, onBack = onBack)
-        SessionConfigTarget.Inject -> InjectPageHost(onBack = onBack)
-        SessionConfigTarget.RunMode -> RunModePageHost(onBack = onBack)
-        SessionConfigTarget.Compress -> CompressPageHost(onBack = onBack)
+        SessionConfigTarget.Tools -> ToolsPageHost(toolsContent, fallbackConfig, onBack)
+        SessionConfigTarget.Inject -> InjectPageHost(fallbackConfig, onBack)
+        SessionConfigTarget.RunMode -> RunModePageHost(fallbackConfig, onBack)
+        SessionConfigTarget.Compress -> CompressPageHost(fallbackConfig, onBack)
     }
 }
 
-// 工具页：生效快照作 VM 流首帧兜底，正文 = 本地工具内容。
+// 工具页：宿主快照即首帧正文；真值流在 slot 内的 SessionLocalToolsViewModel，到场即接管。
 @Composable
 private fun ToolsPageHost(
     toolsContent: @Composable (Int, SessionConfig?) -> Unit,
+    fallbackConfig: SessionConfig?,
     onBack: () -> Unit,
 ) {
-    val promptMode: PromptModeViewModel = koinViewModel()
-    val config by promptMode.effectiveConfig.collectAsStateWithLifecycle()
     SettingsPage(title = stringResource(R.string.chat_config_tools), onBack = onBack) {
-        ToolsDetailBody(content = { tab -> toolsContent(tab, config) })
+        ToolsDetailBody(content = { tab -> toolsContent(tab, fallbackConfig) })
     }
 }
 
-// 注入页：数据 = 本会话快照，写经 PromptModeViewModel 分流。
+// 注入页：数据 = 本会话快照，写经 PromptModeViewModel 分流；VM 流未回用宿主快照兜底。
 @Composable
-private fun InjectPageHost(onBack: () -> Unit) {
+private fun InjectPageHost(fallbackConfig: SessionConfig?, onBack: () -> Unit) {
     val vm: PromptModeViewModel = koinViewModel()
     val config by vm.effectiveConfig.collectAsStateWithLifecycle()
     val presets by vm.presets.collectAsStateWithLifecycle()
@@ -63,7 +64,7 @@ private fun InjectPageHost(onBack: () -> Unit) {
     val regexes by vm.regexScripts.collectAsStateWithLifecycle()
     SettingsPage(title = stringResource(R.string.chat_config_binding), onBack = onBack) {
         InjectDetailBody(
-            config = config,
+            config = config ?: fallbackConfig,
             presets = presets,
             worldBooks = books,
             regexScripts = regexes,
@@ -76,15 +77,15 @@ private fun InjectPageHost(onBack: () -> Unit) {
     }
 }
 
-// 执行模式页：读/写 runMode/flowId（RunModeViewModel 分流）。
+// 执行模式页：读/写 runMode/flowId（RunModeViewModel 分流）；VM 流未回用宿主快照兜底。
 @Composable
-private fun RunModePageHost(onBack: () -> Unit) {
+private fun RunModePageHost(fallbackConfig: SessionConfig?, onBack: () -> Unit) {
     val vm: RunModeViewModel = koinViewModel()
     val config by vm.effectiveConfig.collectAsStateWithLifecycle()
     val flows by vm.flows.collectAsStateWithLifecycle()
     SettingsPage(title = stringResource(R.string.chat_config_runmode), onBack = onBack) {
         RunModeDetailBody(
-            config = config,
+            config = config ?: fallbackConfig,
             flows = flows,
             onSelectMode = vm::select,
             onSelectFlow = vm::selectFlow,
@@ -95,7 +96,7 @@ private fun RunModePageHost(onBack: () -> Unit) {
 
 // 压缩页：模型/参数写经 ChatGenerationHost（与聊天页同一宿主），手动压缩回音走全局提示条。
 @Composable
-private fun CompressPageHost(onBack: () -> Unit) {
+private fun CompressPageHost(fallbackConfig: SessionConfig?, onBack: () -> Unit) {
     val host: ChatGenerationHost = koinInject()
     val promptMode: PromptModeViewModel = koinViewModel()
     val config by promptMode.effectiveConfig.collectAsStateWithLifecycle()
@@ -107,14 +108,15 @@ private fun CompressPageHost(onBack: () -> Unit) {
     val snackbar = rememberAppSnackbarState()
     LaunchedEffect(host) { host.errorEvents.collect { snackbar.show(it, AppSnackbarType.Error) } }
     LaunchedEffect(host) { host.noticeEvents.collect { snackbar.show(it) } }
+    val shown = config ?: fallbackConfig
     SettingsPage(title = stringResource(R.string.chat_config_compress), onBack = onBack) {
         CompressDetailBody(
-            compressModelId = config?.compressModelId.orEmpty(),
+            compressModelId = shown?.compressModelId.orEmpty(),
             compressModels = models.chatSelectable(),
-            ratio = config?.compressRatio ?: DEFAULT_COMPRESS_RATIO,
-            keepPercent = config?.compressKeepPercent ?: DEFAULT_COMPRESS_KEEP_PERCENT,
+            ratio = shown?.compressRatio ?: DEFAULT_COMPRESS_RATIO,
+            keepPercent = shown?.compressKeepPercent ?: DEFAULT_COMPRESS_KEEP_PERCENT,
             // modelReady：快照键直判（compressModelId 非空）≡ TaskModelResolver.compressModelId 口径（globalDefault 恒空）
-            modelReady = config?.compressModelId?.isNotBlank() == true,
+            modelReady = shown?.compressModelId?.isNotBlank() == true,
             onCompressModelChange = host::onCompressModelChange,
             onParamsChange = host::onCompressParamsChange,
             onCompressNow = host::onCompressNow,

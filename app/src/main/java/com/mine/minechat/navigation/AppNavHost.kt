@@ -32,6 +32,7 @@ import com.mine.minechat.core.designsystem.component.HomeZoomAnchor
 import com.mine.minechat.core.designsystem.component.LocalHomeZoomAnchor
 import com.mine.minechat.core.designsystem.component.LocalSharedTransitionScope
 import com.mine.minechat.core.model.log.MineLog
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.chat.ChatScreen
 import com.mine.minechat.feature.chat.SessionConfigScreen
 import com.mine.minechat.feature.chat.SubagentChatScreen
@@ -95,6 +96,8 @@ private fun AppNavDisplay(
     // 「缩放转场对」闸门：chat ↔ home 才是缩放对，其余必须完全在场；
     // 全部 5 个写点每处都先写值再动栈，转场首帧才拿到正确判定
     val zoomNav = remember { mutableStateOf(false) }
+    // 配置子页首帧兜底快照：配置盒点击瞬间由 chat 侧送入（同一份 effectiveConfig），push 前先写值
+    val configFallback = remember { mutableStateOf<SessionConfig?>(null) }
     val navigator: ChatSessionNavigator = koinInject()
     // morph 进行中信号：转场窗口内启用下方 PredictiveBackHandler 抢手势消费
     var morphActive by remember { mutableStateOf(false) }
@@ -156,7 +159,10 @@ private fun AppNavDisplay(
                             }
                         },
                         // 配置盒整页路由（chat 家族）+ 会话记忆（memory）
-                        onOpenSessionConfig = { target -> backStack.add(SessionConfigRoute(target)) },
+                        onOpenSessionConfig = { target, snapshot ->
+                            configFallback.value = snapshot
+                            backStack.add(SessionConfigRoute(target))
+                        },
                         onOpenSessionMemory = { sid -> backStack.add(SessionMemoryRoute(sid)) },
                         onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
                     )
@@ -173,7 +179,10 @@ private fun AppNavDisplay(
                             backStack.add(HomeRoute)
                         }
                     },
-                    onOpenSessionConfig = { target -> backStack.add(SessionConfigRoute(target)) },
+                    onOpenSessionConfig = { target, snapshot ->
+                        configFallback.value = snapshot
+                        backStack.add(SessionConfigRoute(target))
+                    },
                     onOpenSessionMemory = { sid -> backStack.add(SessionMemoryRoute(sid)) },
                     onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
                 )
@@ -183,6 +192,7 @@ private fun AppNavDisplay(
                 SessionConfigScreen(
                     target = key.target,
                     toolsContent = rememberSessionToolsSlot(),
+                    fallbackConfig = configFallback.value,
                     onBack = { backStack.removeLastOrNull() },
                 )
             }

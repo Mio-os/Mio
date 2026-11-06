@@ -15,6 +15,7 @@ import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.EffectSettings
 import com.mine.minechat.core.model.ModelInfo
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.chat.composer.ComposerBindings
 import com.mine.minechat.feature.chat.navigation.SessionConfigTarget
 import com.mine.minechat.feature.chat.voice.VoiceInputWiring
@@ -141,8 +142,8 @@ internal fun buildComposerBindings(
     currentModelId: String,
     // 模型选中写回（主聊天 = 会话级分流；子代理页覆写）。
     onModelSelect: (String) -> Unit,
-    // 配置盒整页路由 / 会话记忆整页路由。
-    onOpenSessionConfig: (SessionConfigTarget) -> Unit,
+    // 配置盒整页路由 / 会话记忆整页路由；快照 = 点击瞬间生效配置（配置子页首帧兜底）。
+    onOpenSessionConfig: (SessionConfigTarget, SessionConfig?) -> Unit,
     onOpenSessionMemory: (String) -> Unit,
     // 语音输入接线（长按胶囊录音 → 松手识别 → 回填草稿）。
     voice: VoiceInputWiring,
