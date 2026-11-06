@@ -24,6 +24,7 @@ import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.editorSwitchColors
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.PresetModelParams
 import com.mine.minechat.feature.preset.R
 
@@ -56,7 +57,7 @@ internal fun PresetConfigTab(
                 Text(
                     text = stringResource(R.string.preset_config_squash_desc),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.textColors.secondary,
                 )
                 FormRow(label = stringResource(R.string.preset_config_squash)) {
                     Switch(

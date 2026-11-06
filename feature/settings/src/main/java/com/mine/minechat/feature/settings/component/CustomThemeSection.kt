@@ -31,6 +31,7 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.LocalDarkMode
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.frozenColorScheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.designsystem.theme.withBakedSchemes
 import com.mine.minechat.core.model.CustomTheme
 import com.mine.minechat.core.model.ThemeColorMode
@@ -57,7 +58,7 @@ internal fun CustomThemeHeaderRow(onCreateClick: () -> Unit) {
         Text(
             text = stringResource(R.string.settings_custom_theme),
             style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.textColors.link,
         )
         FilledTonalButton(onClick = onCreateClick) {
             Icon(AppIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))

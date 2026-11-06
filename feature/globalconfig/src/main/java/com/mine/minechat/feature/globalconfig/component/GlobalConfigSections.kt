@@ -11,6 +11,7 @@ import com.mine.minechat.core.designsystem.component.ModelCapsule
 import com.mine.minechat.core.designsystem.component.ValuePill
 import com.mine.minechat.core.designsystem.component.WideCapsule
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.globalconfig.GlobalConfigUiState
 import com.mine.minechat.feature.globalconfig.R
@@ -70,7 +71,7 @@ private fun ModelRowSupport(descRes: Int, modelName: String?, noneSelected: Stri
         Text(
             text = stringResource(descRes),
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.textColors.secondary,
         )
         ModelCapsule(modelName = modelName, noneText = noneSelected)
     }

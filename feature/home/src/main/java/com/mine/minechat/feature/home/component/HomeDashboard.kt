@@ -15,6 +15,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.home.HomeUiState
 import com.mine.minechat.feature.home.R
 
@@ -38,7 +39,7 @@ internal fun HomeDashboard(
             text = stringResource(R.string.home_title),
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = MaterialTheme.textColors.primary,
         )
         HomeStatsPanel(state = state)
     }

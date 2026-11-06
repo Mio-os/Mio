@@ -28,6 +28,7 @@ import com.mine.minechat.core.designsystem.component.editorFieldColors
 import com.mine.minechat.core.designsystem.component.editorSwitchColors
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 
 // 参数卡内边距（12dp）
 private val ParamCardPadding = 12.dp
@@ -49,7 +50,7 @@ internal fun ParamCard(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.textColors.link,
             )
             content()
         }

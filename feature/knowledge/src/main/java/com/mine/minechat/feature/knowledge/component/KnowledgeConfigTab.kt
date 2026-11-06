@@ -30,6 +30,7 @@ import com.mine.minechat.core.designsystem.component.HollowThumbSlider
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.knowledge.KnowledgeDetailUiState
 import com.mine.minechat.feature.knowledge.R
 
@@ -89,7 +90,7 @@ internal fun KnowledgeConfigTab(
         Text(
             text = stringResource(R.string.knowledge_config_privacy),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.textColors.secondary,
             modifier = Modifier.padding(top = Dimens.spacingM),
         )
         Spacer(modifier = Modifier.height(Dimens.spacingL))
@@ -203,7 +204,7 @@ private fun SliderHeadline(label: String, value: String) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label)
-        Text(text = value, color = MaterialTheme.colorScheme.primary)
+        Text(text = value, color = MaterialTheme.textColors.link)
     }
 }
 

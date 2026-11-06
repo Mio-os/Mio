@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.feature.chat.R
@@ -136,7 +137,7 @@ private fun MessageVersionSwitcher(
     Text(
         text = "${index + 1}/$total",
         style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = MaterialTheme.textColors.secondary,
     )
     IconButton(
         onClick = { onSwipeVersion(messageId, 1) },

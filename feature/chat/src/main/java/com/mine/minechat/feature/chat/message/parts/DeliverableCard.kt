@@ -25,6 +25,7 @@ import androidx.core.content.FileProvider
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.feature.chat.R
 import java.io.File
@@ -83,7 +84,7 @@ internal fun DeliverableCard(part: ChatMessagePart.Deliverable) {
             Text(
                 text = part.description,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.textColors.secondary,
             )
             TextButton(onClick = open) {
                 Text(stringResource(R.string.chat_deliverable_open))

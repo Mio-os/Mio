@@ -26,6 +26,7 @@ import com.mine.minechat.core.designsystem.component.EntityCard
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.WorkEnvFileEntry
 import com.mine.minechat.feature.workenv.R
 import com.mine.minechat.feature.workenv.formatWorkEnvBytes
@@ -110,7 +111,7 @@ private fun WorkEnvBreadcrumb(
                 Text(
                     text = "/",
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.textColors.secondary,
                 )
             }
             Text(

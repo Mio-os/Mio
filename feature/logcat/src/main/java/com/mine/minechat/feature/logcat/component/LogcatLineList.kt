@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.logcat.LogcatPhase
 import com.mine.minechat.feature.logcat.LogcatUiState
 import com.mine.minechat.feature.logcat.R
@@ -44,7 +45,7 @@ internal fun LogcatLineList(uiState: LogcatUiState, listState: LazyListState) {
             Text(
                 text = stringResource(R.string.logcat_overflow, uiState.lineCount, uiState.lines.size),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.textColors.secondary,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = ListSideInset, vertical = ListTopInset),

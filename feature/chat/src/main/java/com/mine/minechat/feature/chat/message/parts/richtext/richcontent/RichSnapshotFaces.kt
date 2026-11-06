@@ -21,6 +21,7 @@ import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.svg.SvgDecoder
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.chat.R
 
 // 富内容快照两种面：B 类位图面（RasterSnapshot）与 A 类 SVG 面（SvgSnapshot），供快照卡分派显示。
@@ -52,7 +53,7 @@ internal fun RasterSnapshot(
             Text(
                 text = fallback,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.textColors.secondary,
                 modifier = Modifier.padding(8.dp),
             )
         }

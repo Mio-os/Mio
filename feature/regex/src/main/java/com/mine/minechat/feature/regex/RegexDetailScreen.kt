@@ -18,6 +18,7 @@ import com.mine.minechat.core.designsystem.component.LocalNavForeground
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.RegexPlacement
 import com.mine.minechat.feature.regex.R
 import com.mine.minechat.feature.regex.component.BasicInfoSection
@@ -138,7 +139,7 @@ private fun RegexMissingPage(onBack: () -> Unit) {
         Text(
             text = stringResource(R.string.regex_missing),
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.textColors.secondary,
             modifier = Modifier.padding(vertical = Dimens.spacingXl),
         )
     }
@@ -164,7 +165,7 @@ private fun SectionLabel(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = MaterialTheme.textColors.secondary,
     )
 }
 

@@ -23,6 +23,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.component.SegmentedChoiceRow
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.McpServer
 import com.mine.minechat.core.model.McpTransport
 import com.mine.minechat.feature.tools.R
@@ -160,7 +161,7 @@ private fun McpEditorDismissButtons(
             TextButton(onClick = onDelete) {
                 Text(
                     text = stringResource(R.string.tools_mcp_delete),
-                    color = MaterialTheme.colorScheme.error,
+                    color = MaterialTheme.textColors.danger,
                 )
             }
         }

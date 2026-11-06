@@ -16,6 +16,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.DEFAULT_COMPRESS_KEEP_PERCENT
 import com.mine.minechat.core.model.RunMode
 import com.mine.minechat.core.model.SessionConfig
@@ -52,7 +53,7 @@ internal fun ConfigBoxRow(
                 Text(
                     text = value,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.textColors.secondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.End,

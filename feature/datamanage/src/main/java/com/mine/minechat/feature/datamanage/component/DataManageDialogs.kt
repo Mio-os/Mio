@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.DataBackupInspection
 import com.mine.minechat.core.model.DataBackupProgress
 import com.mine.minechat.feature.datamanage.DataManageOperation
@@ -70,17 +71,17 @@ fun ExportConfirmDialog(
                     Text(
                         text = stringResource(R.string.datamanage_passphrase_lost),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.textColors.secondary,
                     )
                 } else {
                     Text(
                         text = stringResource(R.string.datamanage_plain_warning),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
+                        color = MaterialTheme.textColors.danger,
                     )
                 }
                 error?.let {
-                    Text(text = it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    Text(text = it, color = MaterialTheme.textColors.danger, style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
@@ -125,7 +126,7 @@ fun ImportPassphraseDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 error?.let {
-                    Text(text = it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    Text(text = it, color = MaterialTheme.textColors.danger, style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
@@ -168,7 +169,7 @@ fun ImportPreviewDialog(
                 )
                 Text(
                     text = stringResource(R.string.datamanage_import_red),
-                    color = MaterialTheme.colorScheme.error,
+                    color = MaterialTheme.textColors.danger,
                 )
             }
         },
@@ -212,7 +213,7 @@ fun ProgressDialog(
                 Text(
                     text = stringResource(R.string.datamanage_maintenance_desc),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.textColors.secondary,
                 )
             }
         },

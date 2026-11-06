@@ -19,6 +19,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.workenv.R
 import com.mine.minechat.feature.workenv.WorkEnvPreview
 import com.mine.minechat.feature.workenv.formatWorkEnvBytes
@@ -58,7 +59,7 @@ internal fun WorkEnvFilePreviewSheet(
                 Text(
                     text = stringResource(R.string.workenv_preview_clipped, PREVIEW_RENDER_MAX_CHARS),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+                    color = MaterialTheme.textColors.danger,
                     modifier = Modifier.padding(top = Dimens.spacingXs),
                 )
             }
@@ -69,7 +70,7 @@ internal fun WorkEnvFilePreviewSheet(
                         formatWorkEnvBytes(preview.totalBytes),
                     ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.textColors.secondary,
                     modifier = Modifier.padding(top = Dimens.spacingXs),
                 )
             }

@@ -27,6 +27,7 @@ import com.mine.minechat.core.designsystem.component.CursorFollowTextField
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.chat.R
 
 // 消息「更多」底部面板：复制显示文本（条件项）/编辑/删除三行走公共 CardGroup 一组，
@@ -106,7 +107,7 @@ private fun CardGroupScope.row(item: MoreSheetRow) {
             Text(
                 text = item.label,
                 style = MaterialTheme.typography.titleMedium,
-                color = if (item.destructive) MaterialTheme.colorScheme.error else Color.Unspecified,
+                color = if (item.destructive) MaterialTheme.textColors.danger else Color.Unspecified,
             )
         },
     )

@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 
 // 列表空态占位唯一标准：灰字提示，盒内双轴居中；
 // 「双轴居中」由调用方给的 modifier 撑满剩余空间达成（组件自身只兜底 fillMaxWidth）
@@ -26,7 +27,7 @@ fun EmptyStateHint(
         Text(
             text = text,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.textColors.secondary,
             textAlign = TextAlign.Center,
         )
     }

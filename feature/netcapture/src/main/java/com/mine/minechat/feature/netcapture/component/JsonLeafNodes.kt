@@ -15,6 +15,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.extendColors
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.netcapture.NetcaptureDimens
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -87,7 +88,7 @@ internal fun JsonKeyText(key: String) {
     Text(
         text = "\"$key\"",
         fontFamily = FontFamily.Monospace,
-        color = MaterialTheme.colorScheme.primary,
+        color = MaterialTheme.textColors.link,
     )
 }
 
@@ -97,7 +98,7 @@ internal fun JsonPunctuation(text: String) {
     Text(
         text = text,
         fontFamily = FontFamily.Monospace,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = MaterialTheme.textColors.secondary,
     )
 }
 

@@ -18,6 +18,7 @@ import com.mine.minechat.core.designsystem.component.EntityIcon
 import com.mine.minechat.core.designsystem.component.EntityIconBackground
 import com.mine.minechat.core.designsystem.component.EntityIconStyle
 import com.mine.minechat.core.designsystem.component.entityAvatarStyle
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.AssistantHeaderDisplay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -90,7 +91,7 @@ private fun HeaderTextColumn(
         Text(
             text = name.ifBlank { " " },
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.textColors.secondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -98,7 +99,7 @@ private fun HeaderTextColumn(
             Text(
                 text = timeText,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                color = MaterialTheme.textColors.tertiary,
                 maxLines = 1,
             )
         }

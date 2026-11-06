@@ -25,6 +25,7 @@ import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
 import com.mine.minechat.core.designsystem.theme.codeHighlightColors
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.chat.message.parts.respectMessageSurface
 import com.mine.minechat.feature.chat.R
 import dev.chrisbanes.haze.HazeState
@@ -92,7 +93,7 @@ private fun CodeBody(code: String, language: String) {
             fontSize = CodeFontSize,
             lineHeight = CodeLineHeight,
             // 未被 span 覆盖的文本（即 plain token）继承正文色
-            color = MaterialTheme.colorScheme.onSurface,
+            color = MaterialTheme.textColors.primary,
             modifier = Modifier.horizontalScroll(rememberScrollState()),
         )
     }

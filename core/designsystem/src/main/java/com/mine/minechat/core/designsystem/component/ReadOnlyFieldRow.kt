@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 
 // 行尾尖角尺寸（与 EntityCard 三点同档，12dp 图标在 16dp 盒内）
 private val RowChevronSize = 16.dp
@@ -42,7 +43,7 @@ fun ReadOnlyFieldRow(
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.textColors.secondary,
             modifier = Modifier.weight(1f),
         )
         Text(

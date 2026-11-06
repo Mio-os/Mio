@@ -12,6 +12,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.workenv.R
 
 // 容器安装/重装弹窗：输入 rootfs 下载链接（预填官方链接，可改）。
@@ -45,7 +46,7 @@ internal fun WorkEnvContainerInstallDialog(
                 Text(
                     text = stringResource(R.string.workenv_config_url_hint),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.textColors.secondary,
                 )
             }
         },

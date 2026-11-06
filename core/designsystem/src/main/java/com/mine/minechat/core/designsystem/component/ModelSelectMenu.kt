@@ -29,6 +29,7 @@ import com.mine.minechat.core.designsystem.R
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.ModelInfo
 import dev.chrisbanes.haze.HazeState
 
@@ -128,7 +129,7 @@ private fun ProviderSectionHeader(providerName: String, isFirst: Boolean) {
         Text(
             text = providerName,
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.textColors.secondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -168,7 +169,7 @@ private fun ModelMenuRow(
         Text(
             text = model.name,
             style = MaterialTheme.typography.bodyLarge,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            color = if (selected) MaterialTheme.textColors.link else MaterialTheme.textColors.primary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),

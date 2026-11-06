@@ -26,6 +26,7 @@ import com.mine.minechat.core.designsystem.component.ModelSelectMenu
 import com.mine.minechat.core.designsystem.component.SheetDetailSection
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.COMPRESS_KEEP_PERCENT_MAX
 import com.mine.minechat.core.model.COMPRESS_KEEP_PERCENT_MIN
 import com.mine.minechat.core.model.COMPRESS_RATIO_MAX
@@ -125,7 +126,7 @@ internal fun CompressDetailBody(
                 Text(
                     text = stringResource(R.string.chat_config_compress_model_required),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+                    color = MaterialTheme.textColors.danger,
                 )
             }
             TextButton(onClick = onCompressNow, enabled = modelReady, modifier = Modifier.align(Alignment.End)) {

@@ -36,6 +36,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.mine.minechat.core.designsystem.format.compactNumber
 import com.mine.minechat.core.designsystem.icon.AppIcons
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.GenerationStats
 import com.mine.minechat.core.model.TokenUsage
@@ -207,11 +208,11 @@ private fun PeekRow(label: String, value: String) {
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
     ) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.textColors.secondary)
         Text(
             value,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = MaterialTheme.textColors.primary,
         )
     }
 }

@@ -33,6 +33,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.designsystem.theme.textColors
 import kotlin.math.abs
 
 // 滚轮尺寸（私有集中，§7.7）
@@ -76,7 +77,7 @@ fun WheelSheet(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = MaterialTheme.textColors.primary,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -150,7 +151,7 @@ private fun WheelItem(label: String, selected: Boolean) {
             text = label,
             style = if (selected) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyLarge,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (selected) MaterialTheme.textColors.primary else MaterialTheme.textColors.secondary,
             maxLines = 1,
         )
     }

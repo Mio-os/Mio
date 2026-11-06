@@ -37,6 +37,7 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.MemoryConsolidationStatus
 import com.mine.minechat.feature.chat.R
 import dev.chrisbanes.haze.HazeState
@@ -218,7 +219,7 @@ internal fun MenuRow(
             style = MaterialTheme.typography.bodyLarge,
             // 必须显式取 onSurface：本行已不是 DropdownMenuItem（那件才会提供内容色），
             // 裸 Text 会回落到 LocalContentColor 默认值 Color.Black ⇒ 暗色模式下黑字压深底
-            color = MaterialTheme.colorScheme.onSurface,
+            color = MaterialTheme.textColors.primary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -228,7 +229,7 @@ internal fun MenuRow(
             Text(
                 text = status,
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.textColors.secondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

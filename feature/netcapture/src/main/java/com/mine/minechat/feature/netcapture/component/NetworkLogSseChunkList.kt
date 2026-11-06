@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.netcapture.R
 
 // ── 分块列表 / 整块弹层私有尺寸 ──
@@ -80,12 +81,12 @@ private fun SseChunkRow(chunk: SseChunk, onClick: () -> Unit) {
                 text = stringResource(R.string.netcapture_chunk_index, chunk.index),
                 style = MaterialTheme.typography.labelSmall,
                 fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.textColors.link,
             )
             Text(
                 text = chunkMeta(chunk),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.textColors.secondary,
             )
         }
         if (chunk.data.isNotEmpty()) {
@@ -127,12 +128,12 @@ private fun ChunkFullTextSheet(chunk: SseChunk, onDismiss: () -> Unit) {
             Text(
                 text = stringResource(R.string.netcapture_chunk_index, chunk.index),
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.textColors.link,
             )
             Text(
                 text = chunkMeta(chunk),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.textColors.secondary,
             )
             for (start in chunk.data.indices step ChunkFullTextChars) {
                 val end = minOf(chunk.data.length, start + ChunkFullTextChars)

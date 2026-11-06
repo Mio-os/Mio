@@ -20,6 +20,7 @@ import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.WorkEnvCapability
 import com.mine.minechat.core.model.WorkEnvStats
 import com.mine.minechat.feature.workenv.R
@@ -189,7 +190,7 @@ private fun WorkEnvDataGroup(
             headlineContent = {
                 Text(
                     text = stringResource(R.string.workenv_delete_env),
-                    color = MaterialTheme.colorScheme.error,
+                    color = MaterialTheme.textColors.danger,
                 )
             },
         )

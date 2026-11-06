@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.mine.minechat.core.designsystem.component.SegmentedChoiceRow
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.McpTransport
 import com.mine.minechat.feature.tools.McpServerDetailUiState
 import com.mine.minechat.feature.tools.R
@@ -146,7 +147,7 @@ private fun McpLongTaskRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit)
         Text(
             text = stringResource(R.string.tools_mcp_long_task_hint),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.textColors.secondary,
         )
     }
 }

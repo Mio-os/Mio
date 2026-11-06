@@ -9,6 +9,7 @@ import androidx.compose.ui.res.stringResource
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.ModelCapsule
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.assistant.R
 
 // 「模型设置」分区：聊天模型 + 压缩模型两行；名字由调用方解析（null → 胶囊占位）。
@@ -30,7 +31,7 @@ internal fun ModelSettingSection(
                     Text(
                         text = stringResource(R.string.assistant_chat_model_desc),
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.textColors.secondary,
                     )
                     ModelCapsule(modelName = modelName, noneText = noneSelected)
                 }
@@ -44,7 +45,7 @@ internal fun ModelSettingSection(
                     Text(
                         text = stringResource(R.string.assistant_compress_model_desc),
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.textColors.secondary,
                     )
                     ModelCapsule(modelName = compressModelName, noneText = noneSelected)
                 }

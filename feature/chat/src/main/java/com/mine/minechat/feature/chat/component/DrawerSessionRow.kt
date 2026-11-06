@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.feature.chat.ChatDimens
 import com.mine.minechat.feature.chat.R
@@ -151,7 +152,7 @@ private fun SectionHeader(label: String, modifier: Modifier = Modifier) {
     Text(
         text = label,
         style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
+        color = MaterialTheme.textColors.link,
         modifier = modifier.padding(
             start = DrawerHeaderTextInset,
             top = Dimens.spacingS,

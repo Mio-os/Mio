@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.message.parts.richtext.BodyLoadMoreRow
 import com.mine.minechat.feature.chat.message.parts.richtext.MarkdownCodeBlock
@@ -36,7 +37,7 @@ internal fun ToolSection(title: String, content: @Composable () -> Unit) {
         Text(
             text = title,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.secondary,
+            color = MaterialTheme.textColors.tertiary,
         )
         content()
     }
@@ -57,7 +58,7 @@ internal fun ToolJsonSection(title: String, body: String) {
             Text(
                 text = stringResource(R.string.chat_tool_formatting),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.textColors.secondary,
             )
             return@ToolSection
         }

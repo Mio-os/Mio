@@ -14,6 +14,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.component.EntityOptionRow
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.VoiceProtocol
 import com.mine.minechat.feature.voice.R
 
@@ -48,7 +49,7 @@ internal fun VoiceProtocolSheet(
                 Text(
                     text = stringResource(R.string.voice_create_protocol_fixed),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.textColors.secondary,
                     modifier = Modifier.padding(top = Dimens.spacingS),
                 )
             }

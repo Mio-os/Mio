@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 
 // 模型宽胶囊私有尺寸：品牌 logo / 占位图标 20dp
 private val ModelCapsuleIconSize = 20.dp
@@ -52,7 +53,7 @@ fun ModelCapsule(
                 Text(
                     text = noneText,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.textColors.secondary,
                 )
             } else {
                 EntityIcon(

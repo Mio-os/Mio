@@ -22,6 +22,7 @@ import com.mine.minechat.core.designsystem.component.LocalNavForeground
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.preset.component.EntryActivationTab
 import com.mine.minechat.feature.preset.component.EntryBasicTab
 import com.mine.minechat.feature.preset.component.ReadOnlyBanner
@@ -125,7 +126,7 @@ private fun EntryMissingHint() {
         Text(
             text = stringResource(R.string.preset_entry_missing),
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.textColors.secondary,
         )
     }
 }

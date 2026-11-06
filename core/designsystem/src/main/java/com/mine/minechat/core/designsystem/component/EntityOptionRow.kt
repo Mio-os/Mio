@@ -18,6 +18,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 
 // 单选候选项行：行首 EntityIcon + 名称（可选副标题）+ 行尾 RadioButton，整行可点；
 // onClick 提交语义由调用方自定义（暂选后确定 / 点选即生效皆适用）
@@ -64,7 +65,7 @@ fun EntityOptionRow(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.textColors.secondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

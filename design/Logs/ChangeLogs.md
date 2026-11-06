@@ -1,3 +1,10 @@
+## 2026-11-06 · #74 P2+T4 落地：181 处文字颜色迁语义层 + 门禁立规（观感不变，唯时间戳变深）
+
+- **改了什么（T2/T4）**：① **迁移器精确改写 179 处**（括号平衡定位 `Text(` 块内 `color=` 实参、白名单槽才映射、注释行跳过、CRLF 保真）：onSurfaceVariant→secondary 105、primary→link 27、error→danger 19、onSurface→primary 17、secondary→tertiary 5、含 if/else 条件位逐分支映射；② 手工 2 处：SegmentTabAction 禁用双点（Icon tint + Text 多行 if → disabled/secondary）；③ **MessageHeader 时间戳 D9 修复**：`onSurfaceVariant@0.7`（Claude 浅色实测 2.89:1 不达标）→ `textColors.tertiary`（钳 ≥3:1，观感变深为预期内）；④ `textColors` 为扩展属性须显式 import——P1「无需 import」判断有误，编译暴露后按字母序补插 109 文件；⑤ T4 门禁落 `ui-rules.md` §3.15：文字色只准 textColors / on*Container / 继承三入口 + 角色闭集 8 个 + 自查命令 + P3 存量豁免；FILETREE 顺手清 HomeStatsPanel/EmptyStateHint 两条过时槽位描述。
+- **影响什么逻辑**：业务 `Text` 的 `color=` 不再直读 `colorScheme` 五槽，改读语义角色——换主题/明暗时全项目文字统一跟随；Icon tint / 背景 / 描边 / on*Container 不动。48 槽协议零改动。P3 存量（outline 14 + 别名/多行约 20）按 §3.15 豁免待 T3 清偿。
+- **验证**：全模块单测（993 任务）+ `lineGate` + `:app:compileDebugKotlin` + `assembleRelease` 全绿；复扫五槽单行位零残留；已装机 `minechat-release-20261106-21-15.apk`（数据保留）。真机走查归用户（预期 = 全项目观感不变，唯消息时间戳变深）。
+- **连带**：FILETREE（108 文件改写不逐条触碰，两条过时槽位描述顺手清 + 功能区状态）；#74 方案 §6 实施记录；分家台账 T2/T4 销号、T3 存量精确化；全局 #74 状态更新；本条。
+
 ## 2026-11-06 · #74 P1 落地：文字颜色语义层 AppTextColors（零行为变化）
 
 - **改了什么（T1）**：① 新增 `core/designsystem/theme/TextColors.kt`——AppTextColors 8 角色闭集（primary/secondary/tertiary/disabled/link/danger/success/warning）+ `textColors()` 唯一派生口（tertiary 低对比时向 onSurface **二分收敛钳 ≥3:1**——原方案「5%×10 步」总收敛量 ~40% 够不着 3:1，落地时改二分 24 折半必中，方案 §3.1 已记修订块）+ LocalTextColors + `MaterialTheme.textColors` + Preview；② `Theme.kt` 装配：LocalTextColors provide（随动画色板逐帧派生，微秒级）+ **LocalContentColor 全局默认 = primary**（根治不在 Surface 内文字深色黑字隐患）；animatedColorScheme 提升为单次调用共用；③ 新增 `TextColorsTest` 5 例（Brand/Claude 明暗映射直通 ×2 · tertiary 高对比直通/低对比钳 ≥3:1 · disabled 38%〔alpha 断言按 Color 8bit 量化容差 1/255〕）。

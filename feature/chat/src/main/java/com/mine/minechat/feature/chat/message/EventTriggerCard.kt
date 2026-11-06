@@ -33,6 +33,7 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.MessageSource
@@ -110,14 +111,14 @@ internal fun EventTriggerCard(message: ChatMessage, config: MessageDisplayConfig
                 Text(
                     text = stringResource(triggerTitleRes(message.source)),
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.textColors.secondary,
                     modifier = Modifier.padding(start = Dimens.spacingS),
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
                     text = time,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.textColors.secondary,
                 )
                 Icon(
                     imageVector = AppIcons.Chevron_Right,
@@ -134,7 +135,7 @@ internal fun EventTriggerCard(message: ChatMessage, config: MessageDisplayConfig
                 Text(
                     text = body,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.textColors.secondary,
                     modifier = Modifier
                         .padding(start = ChatPartsDimens.iconSlotWidth, end = 12.dp, bottom = 10.dp)
                         .heightIn(max = TriggerBodyMaxHeight)

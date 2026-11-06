@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.icon.AppIcons
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.TodoItem
 import com.mine.minechat.core.model.TodoStatus
 import com.mine.minechat.feature.chat.R
@@ -83,7 +84,7 @@ private fun TodoHeader(items: List<TodoItem>, expanded: Boolean, onToggle: () ->
         Text(
             text = stringResource(R.string.chat_todo_title),
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.textColors.link,
         )
         Spacer(Modifier.width(8.dp))
         val doing = items.firstOrNull { it.status == TodoStatus.IN_PROGRESS }

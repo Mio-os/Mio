@@ -22,6 +22,7 @@ import com.mine.minechat.core.designsystem.component.CursorFollowTextField
 import com.mine.minechat.core.designsystem.component.editorFieldColors
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.PresetModelParams
 import com.mine.minechat.feature.preset.R
 
@@ -59,7 +60,7 @@ private fun TemplateHint() {
     Text(
         text = stringResource(R.string.preset_template_hint),
         style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = MaterialTheme.textColors.secondary,
         modifier = Modifier.padding(bottom = Dimens.spacingS),
     )
 }
@@ -167,7 +168,7 @@ private fun TemplateField(
             Text(
                 text = variable,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.textColors.link,
             )
         }
         CursorFollowTextField(

@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.component.SheetDetailSection
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.NetworkLogEntry
 import com.mine.minechat.feature.netcapture.R
 import kotlinx.coroutines.Dispatchers
@@ -164,7 +165,7 @@ internal fun BodyContent(body: String?, emptyHint: String, truncated: Boolean = 
                         NetworkLogEntry.REQUEST_BODY_MAX_CHARS / 10_000,
                     ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+                    color = MaterialTheme.textColors.danger,
                     modifier = Modifier.padding(bottom = BodyNoticeSpacing),
                 )
             }
@@ -172,7 +173,7 @@ internal fun BodyContent(body: String?, emptyHint: String, truncated: Boolean = 
                 parsed == null -> Text(
                     text = stringResource(R.string.netcapture_body_parsing),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.textColors.secondary,
                 )
                 jsonElement != null -> JsonTree(
                     json = jsonElement,
@@ -194,7 +195,7 @@ private fun RawBodyText(body: String) {
         Text(
             text = stringResource(R.string.netcapture_body_raw_capped, RawBodyDisplayMaxChars / 10_000),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.textColors.secondary,
             modifier = Modifier.padding(top = BodyNoticeSpacing),
         )
     }
@@ -230,7 +231,7 @@ private fun HeaderItem(key: String, value: String) {
         Text(
             text = key,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.textColors.link,
         )
         Text(
             text = value,

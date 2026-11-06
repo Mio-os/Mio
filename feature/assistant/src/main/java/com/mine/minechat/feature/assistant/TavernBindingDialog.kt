@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.component.EntityOptionRow
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 
 // 绑定弹窗候选项（id + 展示名）。
 data class TavernBindingOption(val id: String, val name: String)
@@ -46,7 +47,7 @@ internal fun TavernBindingDialog(
                 Text(
                     text = stringResource(R.string.assistant_binding_empty),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.textColors.secondary,
                 )
             } else {
                 Column(

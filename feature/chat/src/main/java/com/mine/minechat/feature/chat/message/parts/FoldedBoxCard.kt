@@ -39,6 +39,7 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.message.AssistantBodyBubble
@@ -85,7 +86,7 @@ internal fun FoldedBoxCard(fold: FoldResult, config: MessageDisplayConfig) {
                     fold.boxTotal, fold.boxThinking, fold.boxTool, fold.boxText,
                 ),
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.textColors.secondary,
                 modifier = Modifier.padding(start = Dimens.spacingS),
             )
         }
@@ -173,7 +174,7 @@ private fun FoldBoxItem(block: MessagePartBlock, config: MessageDisplayConfig) {
             Text(
                 text = foldItemTitle(block),
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.textColors.secondary,
                 modifier = Modifier.weight(1f),
             )
             Icon(

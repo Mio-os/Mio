@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 
 // 实体动作弹层私有尺寸：头部头像（弹层头 40dp，见 design/claude/ui-rules.md §3.7）
 private val SheetAvatarSize = 40.dp
@@ -71,7 +72,7 @@ fun EntityActionSheet(
                 ) {
                     Text(
                         text = action.label,
-                        color = if (action.destructive) MaterialTheme.colorScheme.error else Color.Unspecified,
+                        color = if (action.destructive) MaterialTheme.textColors.danger else Color.Unspecified,
                     )
                 }
             }

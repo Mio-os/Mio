@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.log.ProbeGate
@@ -182,7 +183,7 @@ private fun ToolResultSheet(
                 Text(
                     text = stringResource(R.string.chat_tool_prefix, part.name),
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = MaterialTheme.textColors.primary,
                 )
                 // 变更预览：红绿块置顶
                 if (diff != null) {

@@ -14,6 +14,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.settings.R
 
 // 预设主题区块：小标题 + 圆角容器内的主题按钮网格
@@ -25,7 +26,7 @@ internal fun ThemePresetSection(
     Text(
         text = stringResource(R.string.settings_preset_theme),
         style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
+        color = MaterialTheme.textColors.link,
         modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
     )
     Box(

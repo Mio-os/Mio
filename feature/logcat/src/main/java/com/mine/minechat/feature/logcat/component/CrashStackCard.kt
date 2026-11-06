@@ -19,6 +19,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.logcat.R
 
 // 堆栈卡私有尺寸：内滚前限高 + 圆角对齐分组气泡
@@ -32,7 +33,7 @@ internal fun CrashStackCard(stack: String?, modifier: Modifier = Modifier) {
         Text(
             text = stringResource(R.string.crash_latest_title),
             style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.textColors.link,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(

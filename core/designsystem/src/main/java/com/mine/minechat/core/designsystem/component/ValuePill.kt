@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 
 // 值胶囊：设置类行尾「当前值」的唯一件——固定高 32dp、宽随内容、全圆角小气泡；
 // 只承载一行短文本（不换行）
@@ -30,7 +31,7 @@ fun ValuePill(text: String, modifier: Modifier = Modifier) {
         Text(
             text = text,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = MaterialTheme.textColors.primary,
             maxLines = 1,
         )
     }

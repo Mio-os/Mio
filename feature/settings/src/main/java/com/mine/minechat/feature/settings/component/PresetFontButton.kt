@@ -34,6 +34,7 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.PresetFontGroup
 import com.mine.minechat.core.designsystem.theme.PresetFontGroups
+import com.mine.minechat.core.designsystem.theme.textColors
 
 // 预设字体按钮尺寸
 private val PresetFontBoxWidth = 88.dp
@@ -77,7 +78,7 @@ internal fun PresetFontButton(
                 text = "你好,Mine",
                 fontFamily = group.family,
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = MaterialTheme.textColors.primary,
             )
             if (selected) {
                 PresetFontCheckBadge(modifier = Modifier.align(Alignment.TopEnd))

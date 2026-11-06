@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.message.LocalListAnchor
 import com.mine.minechat.feature.chat.message.rememberReadingToken
@@ -156,7 +157,7 @@ private fun ChainCollapseControl(expanded: Boolean, hiddenCount: Int, onToggle: 
                 stringResource(R.string.chat_chain_show_more, hiddenCount)
             },
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.textColors.link,
             modifier = Modifier.padding(start = Dimens.spacingS),
         )
     }

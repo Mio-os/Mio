@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import kotlin.math.roundToInt
 
 // 无外部位置时（纯点击切换的宿主）：位置自己跑到位——略带回弹，过冲由拉伸形态自然体现
@@ -207,7 +208,7 @@ private fun SegmentTabRowWindowPreview() {
             Text(
                 text = "选中：第 ${selected + 1} 段",
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.textColors.secondary,
                 modifier = Modifier.padding(top = Dimens.spacingM),
             )
         }

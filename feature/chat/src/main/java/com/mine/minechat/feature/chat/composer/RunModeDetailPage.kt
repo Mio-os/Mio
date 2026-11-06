@@ -22,6 +22,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.component.BindingBubble
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.FlowGraph
 import com.mine.minechat.core.model.RunMode
 import com.mine.minechat.core.model.SessionConfig
@@ -69,7 +70,7 @@ internal fun RunModeDetailBody(
         Text(
             text = stringResource(R.string.chat_runmode_m0_hint),
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.textColors.secondary,
             modifier = Modifier.fillMaxWidth(),
         )
     }
@@ -152,7 +153,7 @@ private fun PickerRow(label: String, selected: Boolean, onClick: () -> Unit) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            color = if (selected) MaterialTheme.textColors.link else MaterialTheme.textColors.primary,
         )
     }
 }

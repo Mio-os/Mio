@@ -40,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.attachments.AttachmentChips
@@ -253,7 +254,7 @@ private fun ComposerTextInput(textFieldState: TextFieldState) {
             Text(
                 text = stringResource(R.string.chat_input_hint),
                 style = inputTextStyle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.textColors.secondary,
             )
         },
         lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = inputMaxLines),

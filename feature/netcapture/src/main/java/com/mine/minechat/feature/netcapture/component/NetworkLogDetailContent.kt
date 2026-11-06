@@ -18,6 +18,7 @@ import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
 import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.NetworkLogEntry
 import com.mine.minechat.feature.netcapture.NetworkLogDetailUiState
 import com.mine.minechat.feature.netcapture.R
@@ -81,7 +82,7 @@ private fun MissingEntryPage(onBack: () -> Unit) {
         Text(
             text = stringResource(R.string.netcapture_detail_missing),
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.textColors.secondary,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = DetailMissingTopInset),

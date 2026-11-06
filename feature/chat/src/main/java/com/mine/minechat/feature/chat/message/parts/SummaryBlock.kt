@@ -31,6 +31,7 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.domain.task.CompressionBudget
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.feature.chat.R
@@ -117,7 +118,7 @@ private fun SummaryHeaderRow(part: ChatMessagePart.Summary, expanded: Boolean, o
         Text(
             text = stringResource(R.string.chat_summary_title),
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.textColors.link,
             modifier = Modifier
                 .weight(1f)
                 .padding(start = SummaryIconGap),
@@ -125,7 +126,7 @@ private fun SummaryHeaderRow(part: ChatMessagePart.Summary, expanded: Boolean, o
         Text(
             text = stringResource(R.string.chat_summary_tokens, CompressionBudget.estimateTokens(part.content)),
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.textColors.secondary,
         )
         Icon(
             imageVector = AppIcons.Chevron_Right,
@@ -142,7 +143,7 @@ private fun SummaryHeaderRow(part: ChatMessagePart.Summary, expanded: Boolean, o
     Text(
         text = stringResource(R.string.chat_summary_hint),
         style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = MaterialTheme.textColors.secondary,
         modifier = Modifier.padding(start = SummaryIconSize + SummaryIconGap, top = Dimens.spacingXs),
     )
 }

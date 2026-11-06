@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 
 // 圆环图专属尺寸（仅本文件使用，私有集中）
 private val DonutRingThickness = 20.dp       // 环厚（直径 200 时约 1:10，接近系统存储页观感）
@@ -163,12 +164,12 @@ private fun DonutCenterText(total: Long, centerTitle: String, centerLabel: Strin
         Text(
             text = if (total > 0L) centerTitle else "—",
             style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = MaterialTheme.textColors.primary,
         )
         Text(
             text = centerLabel,
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.textColors.secondary,
         )
     }
 }

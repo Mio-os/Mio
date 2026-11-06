@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.settings.R
 import com.mine.minechat.core.model.CustomFontGroup
 import com.mine.minechat.feature.settings.component.PresetFontButtonGroup
@@ -117,7 +118,7 @@ private fun FontPresetSection(
     Text(
         text = stringResource(R.string.settings_preset_font),
         style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
+        color = MaterialTheme.textColors.link,
         modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
     )
     Box(
@@ -145,7 +146,7 @@ private fun CustomFontHeaderRow(onCreateClick: () -> Unit) {
         Text(
             text = stringResource(R.string.settings_custom_font),
             style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.textColors.link,
         )
         FilledTonalButton(onClick = onCreateClick) {
             Icon(AppIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -243,7 +244,7 @@ private fun CustomFontSwatch(
             text = "Aa",
             fontFamily = fontFamily,
             style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = MaterialTheme.textColors.primary,
         )
     }
 }

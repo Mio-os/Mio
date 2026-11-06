@@ -23,6 +23,7 @@ import com.mine.minechat.core.designsystem.R
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 
 // 类/容器卡片（全项目列表气泡唯一标准，禁止私有变体）：行首图标 + 名称/副标题 + 可选徽标
 // + 可选尾部控件 + 「更多」三点，点卡片进详情；leading 非空时覆盖默认 EntityIcon
@@ -118,7 +119,7 @@ private fun EntityCardTitleColumn(
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.textColors.secondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

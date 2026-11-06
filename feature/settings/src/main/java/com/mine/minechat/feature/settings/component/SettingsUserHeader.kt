@@ -20,6 +20,7 @@ import com.mine.minechat.core.designsystem.component.entityAvatarStyle
 import com.mine.minechat.core.designsystem.component.sharedElementTransition
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.model.UserProfile
 import org.koin.compose.koinInject
@@ -66,7 +67,7 @@ private fun SettingsUserHeaderRow(
             text = profile.name,
             style = MaterialTheme.typography.titleMedium,
             // 显式 onSurface：宿主链无 Surface，须自带颜色令牌
-            color = MaterialTheme.colorScheme.onSurface,
+            color = MaterialTheme.textColors.primary,
             // 名称与头像间距 16dp
             modifier = Modifier.padding(start = Dimens.spacingL),
         )

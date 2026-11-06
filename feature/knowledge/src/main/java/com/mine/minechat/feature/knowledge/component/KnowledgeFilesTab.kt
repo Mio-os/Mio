@@ -27,6 +27,7 @@ import com.mine.minechat.core.designsystem.component.EmptyStateHint
 import com.mine.minechat.core.designsystem.component.SwipeDeleteCard
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.KnowledgeDocument
 import com.mine.minechat.core.model.KnowledgeDocumentStatus
 import com.mine.minechat.feature.knowledge.R
@@ -86,7 +87,7 @@ private fun StaleNotice(staleCount: Int, onRebuildClick: () -> Unit) {
             Text(
                 text = stringResource(R.string.knowledge_stale_notice, staleCount),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.textColors.secondary,
                 modifier = Modifier.weight(1f),
             )
             TextButton(onClick = onRebuildClick) {

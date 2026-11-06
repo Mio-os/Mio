@@ -21,6 +21,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.LocalNavForeground
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.worldbook.R
 import com.mine.minechat.feature.worldbook.component.EntryActivationTab
 import com.mine.minechat.feature.worldbook.component.EntryContentTab
@@ -147,7 +148,7 @@ private fun EntryMissingHint() {
         Text(
             text = stringResource(R.string.worldbook_entry_missing),
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.textColors.secondary,
         )
     }
 }

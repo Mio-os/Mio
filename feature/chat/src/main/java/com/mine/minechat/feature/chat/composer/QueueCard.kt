@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.agent.InboxSteer
 import com.mine.minechat.core.agent.InboxTurn
 import com.mine.minechat.core.designsystem.icon.AppIcons
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.chat.ChatViewModel
 import com.mine.minechat.feature.chat.R
 import kotlinx.coroutines.flow.emptyFlow
@@ -76,7 +77,7 @@ internal fun QueueCard(viewModel: ChatViewModel = koinViewModel()) {
                 Text(
                     text = stringResource(R.string.chat_queue_title, total),
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.textColors.secondary,
                 )
                 ready.forEach { item ->
                     QueueRow(
@@ -125,7 +126,7 @@ private fun QueueRow(
             Text(
                 text = stringResource(R.string.chat_queue_ready),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.textColors.link,
                 modifier = Modifier.padding(end = 4.dp),
             )
         } else if (onPromote != null) {

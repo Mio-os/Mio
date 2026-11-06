@@ -29,6 +29,7 @@ import com.mine.minechat.core.designsystem.component.EntityIcon
 import com.mine.minechat.core.designsystem.component.entityAvatarStyle
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.feature.chat.ChatDimens
 import com.mine.minechat.feature.chat.R
@@ -129,7 +130,7 @@ private fun AssistantSwitcherTrigger(
             Text(
                 text = stringResource(R.string.drawer_switch_assistant_hint),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.textColors.secondary,
             )
         }
         Icon(

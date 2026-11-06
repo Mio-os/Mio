@@ -18,6 +18,7 @@ import com.mine.minechat.core.designsystem.component.abilityLabel
 import com.mine.minechat.core.designsystem.component.modalityLabel
 import com.mine.minechat.core.designsystem.component.modelTypeLabel
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.DEFAULT_CONTEXT_TOKENS
 import com.mine.minechat.core.model.ModelAbility
 import com.mine.minechat.core.model.ModelInfo
@@ -206,6 +207,6 @@ private fun SectionLabel(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = MaterialTheme.textColors.secondary,
     )
 }

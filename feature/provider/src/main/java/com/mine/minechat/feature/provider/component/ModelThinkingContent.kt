@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.ThinkingConfig
@@ -42,12 +43,12 @@ internal fun ModelThinkingContent(
             Text(
                 text = stringResource(R.string.model_thinking_protocol, providerTypeName(type)),
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.textColors.secondary,
             )
             Text(
                 text = stringResource(R.string.model_thinking_live_hint),
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.textColors.secondary,
             )
         }
         if (state.draft.type != ModelType.CHAT) {
@@ -55,7 +56,7 @@ internal fun ModelThinkingContent(
                 Text(
                     text = stringResource(R.string.model_thinking_non_chat),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.textColors.secondary,
                 )
             }
             return@Column

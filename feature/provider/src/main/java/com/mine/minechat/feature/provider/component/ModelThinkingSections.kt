@@ -23,6 +23,7 @@ import com.mine.minechat.core.designsystem.component.CursorFollowTextField
 import com.mine.minechat.core.designsystem.component.ThinkingLevelSlider
 import com.mine.minechat.core.designsystem.component.editorFieldColors
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.provider.R
 
 // 思考字段私有尺寸（集中声明）
@@ -49,7 +50,7 @@ internal fun ThinkingSectionTitle(
         Text(
             text = title,
             style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.textColors.link,
             modifier = Modifier.weight(1f),
         )
         if (actionLabel != null) {
@@ -116,7 +117,7 @@ internal fun ThinkingTemplateSection(
         Text(
             text = stringResource(R.string.model_thinking_template_hint),
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.textColors.secondary,
         )
     }
 }
@@ -131,12 +132,12 @@ internal fun ThinkingPreviewSection(body: String) {
                 fontFamily = FontFamily.Monospace,
                 fontSize = MonoFontSize,
             ),
-            color = MaterialTheme.colorScheme.onSurface,
+            color = MaterialTheme.textColors.primary,
         )
         Text(
             text = stringResource(R.string.model_thinking_preview_hint),
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.textColors.secondary,
         )
     }
 }

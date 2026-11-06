@@ -11,6 +11,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.R
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.MemoryScopeType
@@ -49,7 +50,7 @@ private fun MemoryRunRow(run: MemoryConsolidationRun) {
                 "$line · ${usage.promptTokens.formatTokens()}+${usage.completionTokens.formatTokens()} tok"
             } ?: line,
             style = MaterialTheme.typography.bodySmall,
-            color = if (run.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            color = if (run.error != null) MaterialTheme.textColors.danger else MaterialTheme.textColors.primary,
         )
     }
 }

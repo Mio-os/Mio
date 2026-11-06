@@ -40,6 +40,7 @@ import com.mine.minechat.core.designsystem.component.editorSwitchColors
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.worldbook.R
 import com.mine.minechat.feature.worldbook.WorldBookEntryListItem
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -227,7 +228,7 @@ private fun EntryRowCard(
                         stringResource(R.string.worldbook_entry_subtitle_keys, entry.keyCount, entry.sortOrder)
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.textColors.secondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

@@ -22,6 +22,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.BorderStroke
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.FlowGraph
 import com.mine.minechat.core.model.FlowNode
 import com.mine.minechat.feature.flow.FlowStartPos
@@ -83,7 +84,7 @@ internal fun FlowNodeCard(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.textColors.secondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

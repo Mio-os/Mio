@@ -14,6 +14,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 
 // 宽胶囊：单行文本（null 显示占位、次色）——背景图 / Tavern 绑定气泡共用样式
 @Composable
@@ -30,7 +31,7 @@ fun WideCapsule(
         Text(
             text = text ?: noneText,
             style = MaterialTheme.typography.bodyMedium,
-            color = if (text == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+            color = if (text == null) MaterialTheme.textColors.secondary else MaterialTheme.textColors.primary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = Dimens.spacingL, vertical = Dimens.spacingS),

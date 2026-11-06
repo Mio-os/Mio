@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.textColors
 
 // 分区右侧动作按钮的横内边距（与详情页标头动作同款紧凑度）
 private val DetailSectionActionPadding = 12.dp
@@ -39,7 +40,7 @@ fun SheetDetailSection(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.textColors.link,
                 modifier = Modifier.weight(1f),
             )
             if (actionLabel != null) {

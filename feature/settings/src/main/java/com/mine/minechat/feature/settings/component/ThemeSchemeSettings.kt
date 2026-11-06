@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.component.SegmentedChoiceRow
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.ThemeColorMode
 import com.mine.minechat.core.model.ThemeSpec
 import com.mine.minechat.core.model.availableSpecs
@@ -79,7 +80,7 @@ private fun ThemeSchemeSettingsDialog(
                     Text(
                         text = stringResource(R.string.settings_theme_spec),
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.textColors.secondary,
                     )
                     SegmentedChoiceRow(
                         options = options,
@@ -91,7 +92,7 @@ private fun ThemeSchemeSettingsDialog(
                 Text(
                     text = stringResource(R.string.settings_theme_contrast),
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.textColors.secondary,
                 )
                 SegmentedChoiceRow(
                     options = ContrastLevels,

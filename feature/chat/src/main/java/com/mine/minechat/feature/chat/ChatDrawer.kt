@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.icon.AppIcons
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
@@ -202,10 +203,10 @@ private fun MultiSelectActions(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TextButton(onClick = onPin, enabled = enabled, modifier = Modifier.weight(1f)) {
-            Text(text = pinLabel, color = MaterialTheme.colorScheme.primary)
+            Text(text = pinLabel, color = MaterialTheme.textColors.link)
         }
         TextButton(onClick = onDelete, enabled = enabled, modifier = Modifier.weight(1f)) {
-            Text(text = stringResource(R.string.drawer_delete), color = MaterialTheme.colorScheme.error)
+            Text(text = stringResource(R.string.drawer_delete), color = MaterialTheme.textColors.danger)
         }
     }
 }

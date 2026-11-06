@@ -17,6 +17,7 @@ import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.WideCapsule
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.LinuxEnvStatus
 import com.mine.minechat.core.model.RootfsImageInfo
 import com.mine.minechat.feature.workenv.R
@@ -49,7 +50,7 @@ internal fun WorkEnvConfigTab(
                         Text(
                             text = stringResource(R.string.workenv_config_container_info),
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = MaterialTheme.textColors.secondary,
                         )
                         when {
                             // 装中：胶囊位让给进度条
@@ -70,7 +71,7 @@ internal fun WorkEnvConfigTab(
                             Text(
                                 text = stringResource(R.string.workenv_config_broken, broken.reason),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.error,
+                                color = MaterialTheme.textColors.danger,
                             )
                         }
                     }
@@ -87,7 +88,7 @@ internal fun WorkEnvConfigTab(
                         Text(
                             text = stringResource(R.string.workenv_config_path_label),
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = MaterialTheme.textColors.secondary,
                         )
                         WideCapsule(
                             text = uiState.containerPath.takeIf { uiState.containerReady },
@@ -101,7 +102,7 @@ internal fun WorkEnvConfigTab(
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+                color = MaterialTheme.textColors.danger,
             )
         }
         WorkEnvExtensionSection(
@@ -126,7 +127,7 @@ private fun ProgressBody(status: LinuxEnvStatus) {
                 Text(
                     text = stringResource(R.string.workenv_config_downloading, status.percent),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.textColors.secondary,
                 )
                 LinearProgressIndicator(
                     progress = { status.percent / 100f },
@@ -136,7 +137,7 @@ private fun ProgressBody(status: LinuxEnvStatus) {
                 Text(
                     text = stringResource(R.string.workenv_config_downloading_indeterminate),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.textColors.secondary,
                 )
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
@@ -145,7 +146,7 @@ private fun ProgressBody(status: LinuxEnvStatus) {
             Text(
                 text = stringResource(R.string.workenv_config_extracting, status.entries),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.textColors.secondary,
             )
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }

@@ -20,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.WideCapsule
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.workenv.R
 import com.mine.minechat.feature.workenv.WorkEnvDetailUiState
 
@@ -86,7 +87,7 @@ internal fun WorkEnvExtensionSection(
                                 else R.string.workenv_extension_global_off,
                             ),
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = MaterialTheme.textColors.secondary,
                         )
                     }
                 },
@@ -131,7 +132,7 @@ internal fun WorkEnvExtensionSection(
                             else R.string.workenv_extension_native_blocked,
                         ),
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.textColors.secondary,
                     )
                 },
                 trailingContent = {
@@ -156,7 +157,7 @@ internal fun WorkEnvExtensionSection(
                         Text(
                             text = stringResource(R.string.workenv_extension_directory_hint),
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = MaterialTheme.textColors.secondary,
                         )
                         WideCapsule(
                             text = uiState.extensionPath.takeIf { it.isNotBlank() },

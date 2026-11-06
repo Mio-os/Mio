@@ -19,6 +19,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.chat.R
 
 // 预取提前量：续加载行进入「视口下方一屏半」内即自动铺下一批。
@@ -49,7 +50,7 @@ internal fun BodyLoadMoreRow(remainingBlocks: Int, onLoad: () -> Unit) {
         Text(
             text = stringResource(R.string.chat_body_load_more, remainingBlocks),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.textColors.secondary,
         )
     }
 }

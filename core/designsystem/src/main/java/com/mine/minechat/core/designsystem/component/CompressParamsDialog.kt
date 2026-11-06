@@ -19,6 +19,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 
 // 上下文压缩弹窗的文案槽（文案留在各 feature 的 strings，组件不持业务词）；
 // compressNowLabel / modelRequiredNote 非空才出现「立即压缩」支
@@ -80,7 +81,7 @@ fun CompressParamsDialog(
                     Text(
                         text = note,
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.error,
+                        color = MaterialTheme.textColors.danger,
                     )
                 }
             }

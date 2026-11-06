@@ -24,6 +24,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.domain.tool.ToolApprovalDecision
 import com.mine.minechat.core.domain.tool.ToolApprovalRequest
 import com.mine.minechat.feature.chat.R
@@ -84,7 +85,7 @@ internal fun ShellApprovalDialog(
             TextButton(onClick = { onDecision(ToolApprovalDecision.DENY) }) {
                 Text(
                     stringResource(R.string.chat_shell_deny),
-                    color = MaterialTheme.colorScheme.error,
+                    color = MaterialTheme.textColors.danger,
                 )
             }
         },

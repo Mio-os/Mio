@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import kotlinx.coroutines.launch
 
 // 持焦描边宽（与行选中描边同口径 1dp）
@@ -109,7 +110,7 @@ private fun CompactFieldDecoration(
                 Text(
                     text = placeholder,
                     style = textStyle.copy(fontStyle = FontStyle.Italic),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.textColors.secondary,
                 )
             }
             innerTextField()

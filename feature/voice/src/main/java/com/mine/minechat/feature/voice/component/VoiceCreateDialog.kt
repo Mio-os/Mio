@@ -17,6 +17,7 @@ import com.mine.minechat.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.voice.R
 
 // 新建第二步：名称输入弹窗，只取名，其余字段进配置页。
@@ -47,7 +48,7 @@ internal fun VoiceCreateDialog(
                 Text(
                     text = stringResource(R.string.voice_create_name_hint),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.textColors.secondary,
                 )
             }
         },

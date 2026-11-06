@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.settings.R
 import com.mine.minechat.core.model.CustomFontGroup
 import com.mine.minechat.core.designsystem.component.CardGroup
@@ -177,7 +178,7 @@ private fun FontPreview(latinPath: String, cjkPath: String) {
                     text = "The quick brown fox 123",
                     fontFamily = fontFamily,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.textColors.secondary,
                 )
             }
         }

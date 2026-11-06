@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.NetworkLogEntry
 import com.mine.minechat.feature.netcapture.R
 import java.text.SimpleDateFormat
@@ -57,7 +58,7 @@ internal fun NetworkLogCard(entry: NetworkLogEntry, onClick: () -> Unit) {
                 Text(
                     text = stringResource(R.string.netcapture_error_prefix, error),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error,
+                    color = MaterialTheme.textColors.danger,
                 )
             }
         }
@@ -75,12 +76,12 @@ private fun LogMethodTimeRow(entry: NetworkLogEntry, timeFormat: SimpleDateForma
             text = entry.method,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.textColors.link,
         )
         Text(
             text = timeFormat.format(Date(entry.timestamp)),
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.textColors.secondary,
         )
     }
 }
@@ -103,14 +104,14 @@ private fun LogMetaRow(entry: NetworkLogEntry) {
             entry.error == null -> Text(
                 text = stringResource(R.string.netcapture_pending),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.textColors.secondary,
             )
         }
         entry.durationMs?.let { duration ->
             Text(
                 text = stringResource(R.string.netcapture_duration, duration),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.textColors.secondary,
             )
         }
         // 响应体体积（开关开时才非 0）：接收中显示「接收中」，收口后定稿
@@ -123,7 +124,7 @@ private fun LogMetaRow(entry: NetworkLogEntry) {
                     stringResource(R.string.netcapture_card_response_live, size)
                 },
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.textColors.secondary,
             )
         }
     }

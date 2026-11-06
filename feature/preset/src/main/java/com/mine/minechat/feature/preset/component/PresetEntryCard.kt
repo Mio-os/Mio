@@ -30,6 +30,7 @@ import com.mine.minechat.core.designsystem.component.editorSwitchColors
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.PresetEntry
 import com.mine.minechat.feature.preset.R
 import kotlinx.coroutines.launch
@@ -163,7 +164,7 @@ private fun EntryCardTexts(entry: PresetEntry, modifier: Modifier = Modifier) {
         Text(
             text = stringResource(categoryLabelRes(entry)),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.textColors.secondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

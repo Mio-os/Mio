@@ -24,6 +24,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.designsystem.theme.textColors
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import com.mine.minechat.core.designsystem.component.rememberVibrator
@@ -119,7 +120,7 @@ internal fun <T> SlideSelectChip(
                             text = label(item),
                             style = MaterialTheme.typography.bodyMedium,
                             // 与外部正文文字同色（onSurface），不写死白色
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = MaterialTheme.textColors.primary,
                             maxLines = 1,
                             modifier = Modifier.padding(vertical = 6.dp),
                         )

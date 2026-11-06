@@ -28,6 +28,7 @@ import com.mine.minechat.core.designsystem.component.entityAvatarStyle
 import com.mine.minechat.core.designsystem.component.sharedElementTransition
 import com.mine.minechat.core.designsystem.component.WideCapsule
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.assistant.BackgroundPickerDialog
 import com.mine.minechat.feature.assistant.R
 import com.mine.minechat.feature.assistant.navigation.assistantAvatarSharedKey
@@ -60,7 +61,7 @@ internal fun SettingsAvatarHeader(
         Text(
             text = stringResource(R.string.assistant_avatar_hint),
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.textColors.secondary,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = Dimens.spacingS),
         )

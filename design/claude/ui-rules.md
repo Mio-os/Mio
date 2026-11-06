@@ -343,6 +343,13 @@ object AppIcons {
 - **判定口径**：`/**` 出现在自研源码即违规（例外②须同时有 `isDescribedByKDoc = true` 消费点）；同一处连续注释 > 2 行即违规。
 - **背景**：2026-11-05 全仓收缩 20,634 → 10,803 行（KDoc 16,334 → 0，余 666 = 版权头 + 功能性 KDoc），本条即那次收缩的固化规则。
 
+### 3.15 文字颜色语义层门禁（2026-11-06 #74 P2 落地立规；方案与角色派生 → design/功能/文字颜色语义层/方案.md）
+
+- **文字颜色只准三个入口**：`MaterialTheme.textColors.*`（8 角色闭集，`core/designsystem/theme/TextColors.kt` 唯一派生口）／容器相对 `on*Container`（在对应容器内）／缺省继承 `LocalContentColor`。**`Text` 的 `color=` 直接读 `MaterialTheme.colorScheme.*` 即违规**（背景/描边/图标 tint 不受限，仍走 colorScheme）。
+- **角色闭集 = 8 个**（primary/secondary/tertiary/disabled/link/danger/success/warning），**新增角色 = 设计决策**，禁止按组件随手加；alpha 收在角色内（disabled=38%），调用点禁止对文字色 `.copy(alpha=)`（装饰性发光/遮罩例外）。
+- **自查命令**：`Select-String -Path (gci -Recurse -Filter *.kt | ? FullName -notmatch '\\build\\').FullName -Pattern 'color\s*=\s*MaterialTheme\.colorScheme\.'`——命中即违规（`on*Container` 与 `tint=`/`containerColor=` 不在违规面）。
+- **存量豁免（P3 清偿前合法）**：`outline/outlineVariant` 当文字 14 处、别名与多行条件表达式约 20 处（分家台账 T3 清偿）；`on*Container` 永久合法。
+
 ---
 
 ## 4. 页面骨架铁律（设置/编辑类页面只准套公共骨架）

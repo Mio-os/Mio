@@ -13,6 +13,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.component.CursorFollowTextField
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 
 // 工具页「标题 + 可编辑长文本」卡（本地工具详情 / MCP 工具清单 / Hanime1 Cookie 三处共用）。
 // 硬约束：多行可编辑框不许放进 CardGroup.item(supportingContent)（非自由容器，框内拖不动），一律用本件。
@@ -39,7 +40,7 @@ internal fun ToolDescriptionCard(
                 Text(
                     text = hint,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.textColors.secondary,
                 )
             }
             CursorFollowTextField(

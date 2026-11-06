@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.message.ListTouchFlag
 import com.mine.minechat.feature.chat.message.LocalListAnchor
@@ -165,18 +166,18 @@ private fun ReasoningStepLabel(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.secondary,
+                color = MaterialTheme.textColors.tertiary,
             )
         }
         hasTiming -> Text(
             text = stringResource(R.string.chat_thinking_seconds, durationSeconds),
             style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.secondary,
+            color = MaterialTheme.textColors.tertiary,
         )
         else -> Text(
             text = stringResource(R.string.chat_thinking_title),
             style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.secondary,
+            color = MaterialTheme.textColors.tertiary,
         )
     }
 }
@@ -187,6 +188,6 @@ private fun ReasoningStepTimingExtra(durationSeconds: Float) {
     Text(
         text = formatDuration(durationSeconds),
         style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.secondary,
+        color = MaterialTheme.textColors.tertiary,
     )
 }

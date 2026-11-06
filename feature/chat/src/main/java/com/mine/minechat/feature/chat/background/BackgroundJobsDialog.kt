@@ -17,6 +17,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.domain.tool.BackgroundJobSnapshot
 import com.mine.minechat.feature.chat.R
 import org.koin.androidx.compose.koinViewModel
@@ -69,7 +70,7 @@ private fun JobsSection(
         Text(
             text = title,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.textColors.secondary,
         )
         CardGroup {
             rows.forEach { job ->
@@ -114,18 +115,18 @@ private fun BackgroundJobDetailDialog(
             Text(
                 text = jobStateText(job.state) + " · " + formatElapsed(job),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.textColors.secondary,
             )
             Text(
                 text = stringResource(R.string.chat_background_job_started, formatTime(job.startedAt)),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.textColors.secondary,
             )
             job.finishedAt?.let {
                 Text(
                     text = stringResource(R.string.chat_background_job_finished, formatTime(it)),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.textColors.secondary,
                 )
             }
             job.exit?.let {
@@ -138,13 +139,13 @@ private fun BackgroundJobDetailDialog(
                 Text(
                     text = stringResource(R.string.chat_background_job_failed, it),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+                    color = MaterialTheme.textColors.danger,
                 )
             }
             Text(
                 text = stringResource(R.string.chat_background_job_log, job.id),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.textColors.secondary,
             )
         }
         TextButton(onClick = onBack) {

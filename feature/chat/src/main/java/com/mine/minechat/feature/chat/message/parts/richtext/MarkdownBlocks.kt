@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.designsystem.theme.textColors
 import dev.chrisbanes.haze.HazeState
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
@@ -171,7 +172,7 @@ internal fun MarkdownList(
             Row(modifier = Modifier.padding(vertical = 1.dp)) {
                 Text(
                     text = bullet,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.textColors.link,
                     style = LocalTextStyle.current,
                     modifier = Modifier.padding(end = 6.dp),
                 )

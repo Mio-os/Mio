@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.format.compactNumber
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.home.HomeUiState
 import com.mine.minechat.feature.home.R
 
@@ -88,20 +89,20 @@ private fun HomeTokenHero(
             Text(
                 text = stringResource(R.string.home_stats_today_usage),
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.textColors.secondary,
             )
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     text = statNumberText(state.todayTokens, state.isLoading),
                     style = MaterialTheme.typography.displaySmall,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.textColors.link,
                 )
                 Spacer(Modifier.width(HeroUnitGap))
                 Text(
                     text = stringResource(R.string.home_stats_token_unit),
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.textColors.secondary,
                     modifier = Modifier.padding(bottom = HeroUnitBaseline),
                 )
             }
@@ -109,7 +110,7 @@ private fun HomeTokenHero(
                 text = "${stringResource(R.string.home_stats_total_prefix)} " +
                     statNumberText(state.totalTokens, state.isLoading),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.textColors.secondary,
             )
         }
     }
@@ -146,14 +147,14 @@ private fun HomeStatChip(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.textColors.secondary,
                 )
             }
             Text(
                 text = statNumberText(value, isLoading),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.textColors.link,
             )
         }
     }

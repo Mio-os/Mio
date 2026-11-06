@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.netcapture.NetcaptureDimens
 import com.mine.minechat.feature.netcapture.R
 import kotlinx.serialization.json.Json
@@ -224,7 +225,7 @@ private fun LoadMoreRow(remaining: Int, indent: Dp, onLoad: () -> Unit) {
         Text(
             text = stringResource(R.string.netcapture_body_more, remaining),
             fontFamily = FontFamily.Monospace,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.textColors.link,
             textDecoration = TextDecoration.Underline,
         )
     }

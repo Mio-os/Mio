@@ -27,6 +27,7 @@ import coil3.compose.AsyncImage
 import com.mine.minechat.core.designsystem.component.rememberVibrator
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.domain.attachment.AttachmentPaths
 import com.mine.minechat.core.model.ChatMessagePart
 import kotlinx.coroutines.withTimeoutOrNull
@@ -111,7 +112,7 @@ private fun AttachmentChip(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = MaterialTheme.textColors.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier

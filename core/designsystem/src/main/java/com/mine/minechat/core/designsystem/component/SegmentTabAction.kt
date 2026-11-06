@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.textColors
 
 // 动作圆内图标尺寸（44dp 圆内 20dp 图标，四周 12dp 呼吸）
 private val SegmentTabActionIconSize = 20.dp
@@ -77,7 +78,7 @@ fun SegmentTabAction(
                             tint = if (enabled) {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             } else {
-                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                MaterialTheme.textColors.disabled
                             },
                         )
                         if (badgeCount > 0) {
@@ -89,9 +90,9 @@ fun SegmentTabAction(
                                     fontWeight = FontWeight.Medium,
                                 ),
                                 color = if (enabled) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                    MaterialTheme.textColors.secondary
                                 } else {
-                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                    MaterialTheme.textColors.disabled
                                 },
                                 modifier = Modifier
                                     .align(Alignment.Center)

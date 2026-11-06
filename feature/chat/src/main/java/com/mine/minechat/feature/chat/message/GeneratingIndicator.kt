@@ -15,6 +15,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 
 // 生成中指示器尺寸（28dp）
 private val SpinnerSize = 28.dp
@@ -43,7 +44,7 @@ fun GeneratingIndicator(flowNode: String? = null, modifier: Modifier = Modifier)
             Text(
                 text = flowNode,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.textColors.secondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

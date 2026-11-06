@@ -35,6 +35,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.chat.R
 import kotlinx.coroutines.delay
 
@@ -149,7 +150,7 @@ private fun BoundaryColumn(
 
 @Composable
 private fun LabelText(text: String) {
-    Text(text = text, style = LabelTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(text = text, style = LabelTextStyle, color = MaterialTheme.textColors.secondary)
 }
 
 // 时间字（主题 onSurface）：发光仅深色底保留，发光色取 primary 随主题；同文着色底层 + blur 近似 text-shadow

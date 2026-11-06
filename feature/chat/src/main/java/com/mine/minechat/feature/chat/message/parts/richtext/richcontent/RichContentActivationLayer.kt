@@ -31,6 +31,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.icon.AppIcons
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.chat.R
 
 // 富内容激活层：全局唯一活 WebView 的全屏覆盖，与后台渲染共享实例。
@@ -110,7 +111,7 @@ private fun ActivationFailedFace(retry: () -> Unit) {
         Text(
             text = stringResource(R.string.chat_rich_live_failed),
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.textColors.secondary,
         )
         Spacer(Modifier.size(12.dp))
         FloatingChip(

@@ -25,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.NetworkLogEntry
 import com.mine.minechat.feature.netcapture.R
 import kotlinx.coroutines.Dispatchers
@@ -99,7 +100,7 @@ private fun ResponseSummary(entry: NetworkLogEntry, chunkCount: Int) {
             text = meta,
             style = MaterialTheme.typography.labelSmall,
             fontFamily = FontFamily.Monospace,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.textColors.secondary,
         )
         if (entry.responseBodyTruncated) {
             Text(
@@ -108,7 +109,7 @@ private fun ResponseSummary(entry: NetworkLogEntry, chunkCount: Int) {
                     NetworkLogEntry.RESPONSE_BODY_MAX_CHARS / 10_000,
                 ),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.error,
+                color = MaterialTheme.textColors.danger,
             )
         }
     }
@@ -159,7 +160,7 @@ private fun ResponseRawText(entry: NetworkLogEntry, body: String) {
                         ResponseRawDisplayMaxChars / 10_000,
                     ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.textColors.secondary,
                     modifier = Modifier.padding(top = ResponseSwitchVertical),
                 )
             }
@@ -167,7 +168,7 @@ private fun ResponseRawText(entry: NetworkLogEntry, body: String) {
                 Text(
                     text = stringResource(R.string.netcapture_response_live_hint),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.textColors.secondary,
                     modifier = Modifier.padding(top = ResponseSwitchVertical),
                 )
             }
