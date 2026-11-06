@@ -25,7 +25,7 @@ class ChatToolBatchTest {
         val peak = AtomicInteger()
         val started = Collections.synchronizedList(mutableListOf<String>())
 
-        override suspend fun dispatch(name: String, arguments: JsonObject): ToolResultContent {
+        override suspend fun dispatch(name: String, arguments: JsonObject, identity: com.mine.minechat.core.domain.tool.TurnIdentity, callId: String?): ToolResultContent {
             started += name
             val now = inFlight.incrementAndGet()
             peak.updateAndGet { maxOf(it, now) }
@@ -44,7 +44,7 @@ class ChatToolBatchTest {
         val dispatcher = FakeDispatcher(mapOf("a" to 120L, "b" to 60L, "c" to 30L, "d" to 10L, "e" to 5L))
         val calls = listOf("a", "b", "c", "d", "e").map { call(it) }
 
-        val outcomes = runToolCalls(dispatcher, calls)
+        val outcomes = runToolCalls(dispatcher, calls, com.mine.minechat.core.domain.tool.TurnIdentity(sessionId = "s-test"))
 
         assertEquals(calls.map { it.id }, outcomes.map { it.call.id })
         assertEquals(listOf("ok-a", "ok-b", "ok-c", "ok-d", "ok-e"), outcomes.map { it.result.text })
@@ -57,7 +57,7 @@ class ChatToolBatchTest {
         val dispatcher = FakeDispatcher(fail = setOf("b"))
         val calls = listOf("a", "b", "c").map { call(it) }
 
-        val error = runCatching { runToolCalls(dispatcher, calls) }.exceptionOrNull()
+        val error = runCatching { runToolCalls(dispatcher, calls, com.mine.minechat.core.domain.tool.TurnIdentity(sessionId = "s-test")) }.exceptionOrNull()
 
         // 当前契约：异常沿 awaitAll 上抛（调用方/分发层统一兜底），不静默吞掉
         assertTrue(error is IllegalStateException)

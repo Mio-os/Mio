@@ -88,7 +88,7 @@ private class MoegirlSearchTool(private val http: OkHttpClient) : Tool {
         group = MOEGIRL_TOOL_ID,
     )
 
-    override suspend fun invoke(arguments: JsonObject): ToolResultContent = withContext(Dispatchers.IO) {
+    override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
         val keyword = jsonStr(arguments["keyword"])
         if (keyword.isBlank()) return@withContext ToolResultContent("❌ 未提供搜索关键词", isError = true)
         val limit = jsonInt(arguments["limit"], 5)
@@ -146,7 +146,7 @@ private class MoegirlPageTool(private val http: OkHttpClient) : Tool {
         group = MOEGIRL_TOOL_ID,
     )
 
-    override suspend fun invoke(arguments: JsonObject): ToolResultContent = withContext(Dispatchers.IO) {
+    override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
         val pageid = jsonInt(arguments["pageid"])
         val title = jsonStr(arguments["title"])
         val maxLen = if (jsonInt(arguments["max_length"]) == 0) 2000 else jsonInt(arguments["max_length"], 2000)
@@ -199,7 +199,7 @@ private class MoegirlSectionsTool(private val http: OkHttpClient) : Tool {
         group = MOEGIRL_TOOL_ID,
     )
 
-    override suspend fun invoke(arguments: JsonObject): ToolResultContent = withContext(Dispatchers.IO) {
+    override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
         val pageid = jsonInt(arguments["pageid"])
         val title = jsonStr(arguments["title"])
         val sectionTitles = arguments["section_titles"]?.jsonArray?.map { it.jsonPrimitive.content } ?: emptyList()

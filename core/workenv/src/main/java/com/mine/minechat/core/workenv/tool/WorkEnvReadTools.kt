@@ -48,9 +48,9 @@ class WorkEnvListFilesTool(
         group = WORKENV_TOOL_ID,
     )
 
-    override suspend fun invoke(arguments: JsonObject): ToolResultContent = withContext(Dispatchers.IO) {
+    override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
         ctx.run {
-            when (val root = ctx.resolveRoot()) {
+            when (val root = ctx.resolveRoot(call.sessionId)) {
                 is WorkEnvToolContext.Root.Err -> root.content
                 is WorkEnvToolContext.Root.Ok -> {
                     val relPath = str(arguments, "path").orEmpty()
@@ -108,9 +108,9 @@ class WorkEnvReadFileTool(
         group = WORKENV_TOOL_ID,
     )
 
-    override suspend fun invoke(arguments: JsonObject): ToolResultContent = withContext(Dispatchers.IO) {
+    override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
         ctx.run {
-            when (val root = ctx.resolveRoot()) {
+            when (val root = ctx.resolveRoot(call.sessionId)) {
                 is WorkEnvToolContext.Root.Err -> root.content
                 is WorkEnvToolContext.Root.Ok -> {
                     val path = str(arguments, "path") ?: return@run err("缺少路径参数 path。")

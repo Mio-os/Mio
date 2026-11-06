@@ -37,6 +37,8 @@ import kotlinx.coroutines.CancellationException
 class ChatAgentPorts(
     private val scope: GenerationScope?,
     private val assistant: Assistant,
+    // 本轮生成身份（会话/锚/唤醒源/根会话）：快照进 ports，随每次工具派发下传——身份即数据。
+    private val identity: com.mine.minechat.core.domain.tool.TurnIdentity,
     // 逐请求解析：每步现取（模型+服务商+会话配置+工具表），中途改 session 行下一步立刻生效。
     private val resolveTurn: suspend () -> ResolvedTurn,
     // 组装一步的请求（ST 管线在消费者侧；这里只收结果）。
@@ -225,6 +227,7 @@ class ChatAgentPorts(
         val output = runToolRound(
             toolDispatcher = toolDispatcher,
             toolCalls = calls,
+            identity = identity,
             parts = parts,
             stats = stats,
             round = step,

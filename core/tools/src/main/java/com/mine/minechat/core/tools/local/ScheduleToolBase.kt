@@ -5,6 +5,7 @@ import com.mine.minechat.core.domain.repository.ScheduleRepository
 import com.mine.minechat.core.domain.schedule.ScheduleMath
 import com.mine.minechat.core.domain.tool.SCHEDULE_TOOL_ID
 import com.mine.minechat.core.domain.tool.Tool
+import com.mine.minechat.core.domain.tool.ToolCallContext
 import com.mine.minechat.core.model.Schedule
 import com.mine.minechat.core.model.ScheduleKind
 import com.mine.minechat.core.model.ToolDefinition
@@ -28,7 +29,9 @@ open class ScheduleToolBase(
     protected val repo: ScheduleRepository,
     protected val selection: ChatSelection,
 ) {
-    protected fun sessionId(): String? = selection.selectedSessionId.value?.takeIf { it.isNotBlank() }
+    // 会话归属读调用身份（生成链显式下传）；空串 = 无会话直调
+    protected fun sessionId(call: ToolCallContext): String? =
+        call.sessionId.takeIf { it.isNotBlank() } ?: selection.selectedSessionId.value?.takeIf { it.isNotBlank() }
 
     protected fun err(text: String) = ToolResultContent("❌ $text", isError = true)
 

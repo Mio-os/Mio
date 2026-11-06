@@ -4,6 +4,7 @@ import com.mine.minechat.core.agent.AgentLoop
 import com.mine.minechat.core.agent.runtime.ChatAgentPorts
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
 import com.mine.minechat.core.domain.tool.ToolDispatcher
+import com.mine.minechat.core.domain.tool.TurnIdentity
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatStreamEvent
@@ -62,7 +63,7 @@ class HeadlessTurnTest {
     }
 
     private class NoopDispatcher : ToolDispatcher {
-        override suspend fun dispatch(name: String, arguments: JsonObject) = ToolResultContent("ok")
+        override suspend fun dispatch(name: String, arguments: JsonObject, identity: TurnIdentity, callId: String?) = ToolResultContent("ok")
     }
 
     // 装配一条 headless 链：内核 + 注入 executor（executor 内组真端口循环，与生产装配同构）。
@@ -82,6 +83,7 @@ class HeadlessTurnTest {
                 ports = ChatAgentPorts(
                     scope = null,
                     assistant = assistant,
+                    identity = TurnIdentity(request.sessionId, runSource = request.source),
                     resolveTurn = { ChatAgentPorts.ResolvedTurn(model, provider, null, emptyList()) },
                     assembler = { inParts ->
                         ChatAgentPorts.AssembledPrompt(

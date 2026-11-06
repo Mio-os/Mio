@@ -52,7 +52,7 @@ internal fun fakeTool(name: String, group: String): Tool = object : Tool {
         group = group,
     )
 
-    override suspend fun invoke(arguments: JsonObject): ToolResultContent = ToolResultContent("")
+    override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = ToolResultContent("")
 }
 
 internal class FakeToolCatalog(private val tools: List<Tool> = emptyList()) : ToolCatalog {

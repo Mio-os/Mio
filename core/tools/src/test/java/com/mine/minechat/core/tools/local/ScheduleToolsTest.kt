@@ -1,11 +1,13 @@
 package com.mine.minechat.core.tools.local
 
 import com.mine.minechat.core.domain.ChatSelection
+import com.mine.minechat.core.domain.tool.ToolCallContext
 import com.mine.minechat.core.domain.repository.ScheduleRepository
 import com.mine.minechat.core.model.Schedule
 import com.mine.minechat.core.model.ScheduleKind
 import com.mine.minechat.core.model.StartupSnapshot
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
@@ -28,6 +30,15 @@ class ScheduleToolsTest {
             rows.entries.removeAll { it.value.sessionId == sessionId }
         }
     }
+
+    // 直调助手：显式会话身份（缺省 s1；空串 = 无会话直调哨兵）
+    private suspend fun com.mine.minechat.core.domain.tool.Tool.invokeWith(
+        arguments: JsonObject,
+        sessionId: String = "s1",
+    ): com.mine.minechat.core.model.ToolResultContent = invoke(
+        arguments,
+        ToolCallContext(tool = this, name = definition.name, arguments = arguments, sessionId = sessionId),
+    )
 
     private class Ctx {
         val repo = FakeScheduleRepo()
@@ -52,7 +63,7 @@ class ScheduleToolsTest {
     @Test
     fun `创建一次性回显 id 与内容`() = runBlocking {
         val c = Ctx()
-        val result = c.create.invoke(
+        val result = c.create.invokeWith(
             buildJsonObject { put("message", "提醒喝水"); put("after_seconds", 60) },
         )
         assertFalse(result.isError)
@@ -67,30 +78,30 @@ class ScheduleToolsTest {
     @Test
     fun `时机互斥与非法可读错误`() = runBlocking {
         val c = Ctx()
-        val twoForms = c.create.invoke(
+        val twoForms = c.create.invokeWith(
             buildJsonObject { put("message", "x"); put("after_seconds", 60); put("daily", "08:00") },
         )
         assertTrue(twoForms.isError && "恰好给一种" in twoForms.text)
-        val badCron = c.create.invoke(
+        val badCron = c.create.invokeWith(
             buildJsonObject { put("message", "x"); put("cron", "61 8 * * *") },
         )
         assertTrue(badCron.isError)
-        val emptyMessage = c.create.invoke(buildJsonObject { put("message", " "); put("after_seconds", 60) })
+        val emptyMessage = c.create.invokeWith(buildJsonObject { put("message", " "); put("after_seconds", 60) })
         assertTrue(emptyMessage.isError && "message" in emptyMessage.text)
     }
 
     @Test
     fun `列表按会话隔离并按时间排序`() = runBlocking {
         val c = Ctx()
-        c.create.invoke(buildJsonObject { put("message", "B"); put("after_seconds", 120) })
-        c.create.invoke(buildJsonObject { put("message", "A"); put("after_seconds", 60) })
+        c.create.invokeWith(buildJsonObject { put("message", "B"); put("after_seconds", 120) })
+        c.create.invokeWith(buildJsonObject { put("message", "A"); put("after_seconds", 60) })
         c.repo.add(
             Schedule(
                 id = "sched-other", sessionId = "s2", message = "别处", kind = ScheduleKind.ONCE,
                 runAt = System.currentTimeMillis() + 5_000, createdAt = 1,
             ),
         )
-        val result = c.list.invoke(buildJsonObject { })
+        val result = c.list.invokeWith(buildJsonObject { })
         assertFalse(result.isError)
         assertTrue("当前会话定时唤醒（2 条）" in result.text)
         assertFalse("别处" in result.text)
@@ -100,12 +111,12 @@ class ScheduleToolsTest {
     @Test
     fun `删除只能删本会话`() = runBlocking {
         val c = Ctx()
-        c.create.invoke(buildJsonObject { put("message", "A"); put("after_seconds", 60) })
+        c.create.invokeWith(buildJsonObject { put("message", "A"); put("after_seconds", 60) })
         val id = c.repo.rows.values.single().id
         c.repo.add(Schedule(id = "sched-other", sessionId = "s2", message = "x", kind = ScheduleKind.ONCE, runAt = 0, createdAt = 1))
-        val wrong = c.delete.invoke(buildJsonObject { put("id", "sched-other") })
+        val wrong = c.delete.invokeWith(buildJsonObject { put("id", "sched-other") })
         assertTrue(wrong.isError)
-        val ok = c.delete.invoke(buildJsonObject { put("id", id) })
+        val ok = c.delete.invokeWith(buildJsonObject { put("id", id) })
         assertFalse(ok.isError)
         assertTrue(c.repo.rows.isEmpty() || c.repo.rows.keys == setOf("sched-other"))
     }
@@ -113,9 +124,9 @@ class ScheduleToolsTest {
     @Test
     fun `修改重算下次并保留未改字段`() = runBlocking {
         val c = Ctx()
-        c.create.invoke(buildJsonObject { put("message", "原"); put("daily", "08:00") })
+        c.create.invokeWith(buildJsonObject { put("message", "原"); put("daily", "08:00") })
         val id = c.repo.rows.values.single().id
-        val result = c.update.invoke(
+        val result = c.update.invokeWith(
             buildJsonObject { put("id", id); put("message", "新"); put("daily", "09:30") },
         )
         assertFalse(result.isError)

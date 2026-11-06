@@ -149,7 +149,6 @@ internal class ChatGenerationHost(
     )
     internal val runner by lazy {
         ChatGenerationRunner(
-            selection = selection,
             modelRepo = modelRepo,
             providerRepo = providerRepo.value,
             chatStreamRepo = chatStreamRepo.value,

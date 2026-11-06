@@ -127,5 +127,8 @@ private fun mockTool(name: String, description: String): Tool = object : Tool {
         source = ToolSource.LOCAL,
     )
 
-    override suspend fun invoke(arguments: JsonObject): ToolResultContent = ToolResultContent("")
+    override suspend fun invoke(
+        arguments: JsonObject,
+        call: com.mine.minechat.core.domain.tool.ToolCallContext,
+    ): ToolResultContent = ToolResultContent("")
 }

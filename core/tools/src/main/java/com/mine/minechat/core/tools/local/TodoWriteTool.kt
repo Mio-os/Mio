@@ -74,8 +74,9 @@ class TodoWriteTool(
         group = TODO_TOOL_ID,
     )
 
-    override suspend fun invoke(arguments: JsonObject): ToolResultContent {
-        val sessionId = selection.selectedSessionId.value
+    override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent {
+        val sessionId = call.sessionId.takeIf { it.isNotBlank() }
+            ?: selection.selectedSessionId.value?.takeIf { it.isNotBlank() }
             ?: return ToolResultContent("❌ 任务清单缺少会话上下文（无选中会话）。", isError = true)
         val array = arguments["items"]?.let { runCatching { it.jsonArray }.getOrNull() }
             ?: return ToolResultContent("❌ items 必须是数组（[{text, status}]）。", isError = true)

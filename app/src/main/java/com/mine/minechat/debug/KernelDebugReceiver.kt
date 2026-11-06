@@ -7,7 +7,7 @@ import android.content.pm.ApplicationInfo
 import android.util.Log
 import com.mine.minechat.core.kernel.AgentKernel
 import com.mine.minechat.core.kernel.KernelEvent
-import com.mine.minechat.core.kernel.RunSource
+import com.mine.minechat.core.model.RunSource
 import com.mine.minechat.core.kernel.TurnRequest
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.Goal

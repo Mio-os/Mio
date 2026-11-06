@@ -98,7 +98,7 @@ private class HanimeSearchTool(
         group = HANIME_TOOL_ID,
     )
 
-    override suspend fun invoke(arguments: JsonObject): ToolResultContent = withContext(Dispatchers.IO) {
+    override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
         val query = jsonStr(arguments["query"])
         val genre = enumArg(arguments, "genre", GENRE_OPTIONS)
         val sort = enumArg(arguments, "sort", SORT_OPTIONS)
@@ -159,7 +159,7 @@ private class HanimeDetailsTool(
         group = HANIME_TOOL_ID,
     )
 
-    override suspend fun invoke(arguments: JsonObject): ToolResultContent = withContext(Dispatchers.IO) {
+    override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
         val vid = extractVid(jsonStr(arguments["video"]))
         if (vid.isBlank()) return@withContext ToolResultContent("❌ 无法识别有效的视频 ID，请传入 hanime_search 返回的链接或纯数字ID", isError = true)
 

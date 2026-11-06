@@ -4,6 +4,7 @@ import com.mine.minechat.core.agent.AgentLoopListener
 import com.mine.minechat.core.domain.session.SessionTurnRequest
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.RunSource
 
 // 一次「会话任务」的纯数据请求：sealed 家族，每条 turn 一种形状，executor 按种类分派。
 // Send / Regenerate 全是基础类型 + 模型消息（可序列化）；Subagent 携带进程内回调，只走进程内提交。

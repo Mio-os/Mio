@@ -14,7 +14,7 @@ internal class McpTool(
     private val def: ToolDefinition,
 ) : Tool {
     override val definition: ToolDefinition get() = def
-    override suspend fun invoke(arguments: JsonObject): ToolResultContent =
+    override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent =
         client.callTool(def.name, coerceArguments(arguments, def.inputSchema))
 }
 

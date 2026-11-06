@@ -1,13 +1,13 @@
 package com.mine.minechat.core.domain.task.agent
 
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
+import com.mine.minechat.core.domain.tool.ToolCallContext
 import com.mine.minechat.core.model.ChatStreamEvent
 import com.mine.minechat.core.model.ChatStreamRequest
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.ToolCall
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.TokenUsage
-import kotlinx.coroutines.withContext
 
 // 任务代理唯一运行时：把一个 LLM 任务跑完（单发与带工具回环共用），只管「怎么跑」，
 // 「跑什么」全在消费者的 Spec；异常不吞，原样上抛由消费者壳裁定。
@@ -68,17 +68,26 @@ class TaskAgentRunner(private val streams: ChatStreamRepository) {
             }
             // assistant 回合 + 各工具结果 role=tool 回填
             history += PromptMessage(role = "assistant", texts = listOf(text.toString()), toolCalls = calls)
+            val identity = spec.toolIdentity
             for (call in calls) {
                 val tool = spec.tools.find { it.definition.name == call.name }
                 // 工具起跑事件：名到、结果未回，供消费方即显「执行中」行
                 spec.onProgress?.invoke(TaskAgentProgress(step = step, toolName = call.name, resultText = null))
                 val toolStart = System.currentTimeMillis()
-                // 消费者注入的上下文原样套在工具执行上；null = 零包裹零开销
-                val context = spec.toolContext
-                val result = if (context == null) {
-                    tool?.invoke(call.arguments)
-                } else {
-                    withContext(context) { tool?.invoke(call.arguments) }
+                // 身份即数据：调用身份从 spec 快照构造，随实参进工具体
+                val result = tool?.let { t ->
+                    val callCtx = ToolCallContext(
+                        tool = t,
+                        name = call.name,
+                        arguments = call.arguments,
+                        sessionId = identity?.sessionId.orEmpty(),
+                        replyId = identity?.replyId,
+                        runSource = identity?.runSource,
+                        rootSessionId = identity?.rootSessionId,
+                        goalRound = identity?.goalRound,
+                        callId = call.id,
+                    )
+                    t.invoke(call.arguments, callCtx)
                 } ?: ToolResultContent("❌ 未知工具 ${call.name}。", isError = true)
                 spec.stats?.onToolRun(System.currentTimeMillis() - toolStart)
                 spec.onProgress?.invoke(

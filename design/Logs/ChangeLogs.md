@@ -1,3 +1,15 @@
+## 2026-11-06 · #71 M1 落地：身份即数据——38 处工具签名 + 派发链 + 五入口（重生成/流程两洞修复）
+
+- **改了什么（#71 M1 / 全局 #72 M0，T1.1–T1.8 全绿）**：
+  1. **类型地基**：`RunSource` 枚举自 `core:kernel` 移驻 `core:model`（`KernelTypes.kt` 改 import；goal 域权限判据要进 core:domain，留 kernel 会循环依赖）；新 `core:domain/tool/TurnIdentity.kt`（sessionId/replyId/runSource/rootSessionId/goalRound，空串 sessionId = 无会话直调哨兵）+ `ToolCallContext.kt`（tool/name/args + 身份字段 + callId，自 `AgentHook.kt` 拆出）。
+  2. **签名与派发链**：`Tool.invoke(arguments, call)` 38 处 / 22 文件（36 真实现 + feature:tools 两 UI 空壳）；`ToolDispatcher.dispatch(name, args, identity, callId?)`；`ToolBatch.runToolCalls`/`PartFlow.runToolRound` 透传；`ChatAgentPorts` **构造器注入** identity（`AgentPorts`/`AgentLoop` 接口零改动——比方案更薄）；`ToolDispatcherImpl` 快照构造 ctx、删协程环境读取。
+  3. **五入口显式身份（两洞修复）**：`ChatTurnExecutor`（send/regenerate）、`FlowTurnService`（execute→runCollab 贯穿）、`HeadlessTurnRunner`（root=父会话）、`ChatProgrammaticTurns`——全部从 `TurnRequest` 构造 `TurnIdentity` 下传；`ChatGenerationRunner.generate(identity)` 唯一身份来源、生成链路与 `generateWithWriter` 的 `withContext(AgentSessionContext)` 包裹整体退役（构造器 selection 参数移除）。
+  4. **工具迁移**：goal/agent_run/schedule/todo/search_tools 从「读环境或读全局选中」改读 `call`（schedule/todo 身份优先、选中回退保直调）；`SessionRuntime.resolveSessionRuntime(sessionId, …)` 显式化（Knowledge/ImageGen/WorkEnvToolContext 三消费方传 `call.sessionId`）；workenv 十四件 `resolveRoot(call.sessionId)`；`TaskAgentSpec.toolContext` 协程元素退役改 `toolIdentity` 数据、`TaskAgentRunner` 直调处构造 ctx；`AgentSessionContext` 保留为过渡期非生成路径专用（KDoc 已标）。
+- **影响什么逻辑**：工具的会话归属从「协程环境/全局选中」变为「invoke 实参」——**重生成与流程节点两条路径原先恒丢身份（goal_set 报缺少会话上下文的两个洞）结构性修复**；切会话串台/孙代冒充两类旧案的防线从「入口记得挂」升级为「漏传编译不过」。
+- **验证**：全模块单测（`testDebugUnitTest` + core:domain/kernel/agent `test`，999 任务）+ `lineGate` + `:app:compileDebugKotlin` 全绿；新增 `ToolIdentityTest` 4 例（身份快照/空串哨兵/goal 空串可读拒/按身份落库）；既有测试全部适配（含 `withContext(AgentSessionContext)` 用例改显式身份直调）。**真机回归待用户**（方案 §4 七条，重点：重生成里设 goal 不再报错）。
+- **事故记录（已修复）**：中途一次 PowerShell 原生读写把 `TaskAgentRunnerTest.kt`/`ToolExposureTest.kt` 写坏（o→v 字符替换级损坏）——git checkout 恢复后改用锚点校验脚本重做，全仓扫描确认无其他污染。
+- **连带**：FILETREE（22 行改写 + RunSource/TurnIdentity/ToolCallContext/ToolIdentityTest 四新节点）；#71 分家台账 T1.1–T1.8 销号；#72 分家台账 T0.1 开工闸标过；全局 #71 状态更新；本条。
+
 ## 2026-11-06 · 立档：工具补全——DSH 工具面缺口全量对齐（方案成稿，零代码）
 
 - **触发**：用户令「开始设计，设计之后准备开始做，基本上全部补上去」——承接同日工具缺口审查（DSH 25 个 `dsh-tool-*` 包 + `dsh-plan-mode` 从 asar 抠出全量对照）。

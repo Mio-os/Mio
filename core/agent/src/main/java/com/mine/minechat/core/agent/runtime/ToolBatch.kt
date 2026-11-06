@@ -1,6 +1,7 @@
 package com.mine.minechat.core.agent.runtime
 
 import com.mine.minechat.core.domain.tool.ToolDispatcher
+import com.mine.minechat.core.domain.tool.TurnIdentity
 import com.mine.minechat.core.model.ToolCall
 import com.mine.minechat.core.model.ToolResultContent
 import kotlinx.coroutines.async
@@ -33,9 +34,11 @@ private val READ_ONLY_TOOLS = setOf(
 )
 
 // 工具批派发：整批全只读 → 并发执行（限流）；含写/未知 → 整批按提交顺序串行。结果永远保序。
+// identity = 本轮生成身份快照，随每次派发下传（身份即数据）。
 suspend fun runToolCalls(
     dispatcher: ToolDispatcher,
     calls: List<ToolCall>,
+    identity: TurnIdentity,
     concurrency: Int = 3,
 ): List<ToolOutcome> = coroutineScope {
     if (calls.isEmpty()) return@coroutineScope emptyList()
@@ -43,7 +46,7 @@ suspend fun runToolCalls(
     if (!allReadOnly) {
         return@coroutineScope calls.map { call ->
             val started = System.currentTimeMillis()
-            ToolOutcome(call, dispatcher.dispatch(call.name, call.arguments), System.currentTimeMillis() - started)
+            ToolOutcome(call, dispatcher.dispatch(call.name, call.arguments, identity, call.id), System.currentTimeMillis() - started)
         }
     }
     val semaphore = Semaphore(concurrency)
@@ -51,7 +54,7 @@ suspend fun runToolCalls(
         async {
             semaphore.withPermit {
                 val started = System.currentTimeMillis()
-                ToolOutcome(call, dispatcher.dispatch(call.name, call.arguments), System.currentTimeMillis() - started)
+                ToolOutcome(call, dispatcher.dispatch(call.name, call.arguments, identity, call.id), System.currentTimeMillis() - started)
             }
         }
     }.awaitAll()

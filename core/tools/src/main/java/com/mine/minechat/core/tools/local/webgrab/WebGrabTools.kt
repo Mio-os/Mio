@@ -73,7 +73,7 @@ private class UrlContentTool(
         group = WEBGRAB_TOOL_ID,
     )
 
-    override suspend fun invoke(arguments: JsonObject): ToolResultContent {
+    override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent {
         val rawUrl = jsonStr(arguments["url"])
         if (rawUrl.isBlank()) return fail("未提供 url")
         val url = WebGrabUrl.normalize(rawUrl) ?: return fail("url 只接受 http/https：$rawUrl")

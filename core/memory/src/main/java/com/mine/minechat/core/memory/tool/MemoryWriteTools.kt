@@ -56,7 +56,7 @@ class MemoryWriteTool internal constructor(
         group = MEMORY_TOOL_ID,
     )
 
-    override suspend fun invoke(arguments: JsonObject): ToolResultContent = withContext(Dispatchers.IO) {
+    override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
         val name = arguments.argString("name")
         val content = arguments.argString("content")
         if (name.isBlank() || content.isBlank()) {
@@ -99,7 +99,7 @@ class MemoryEditTool internal constructor(
         group = MEMORY_TOOL_ID,
     )
 
-    override suspend fun invoke(arguments: JsonObject): ToolResultContent = withContext(Dispatchers.IO) {
+    override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
         val name = arguments.argString("name")
         val oldStr = arguments.argString("old_str")
         if (name.isBlank() || oldStr.isBlank()) {
@@ -135,7 +135,7 @@ class MemoryDeleteTool internal constructor(
         group = MEMORY_TOOL_ID,
     )
 
-    override suspend fun invoke(arguments: JsonObject): ToolResultContent = withContext(Dispatchers.IO) {
+    override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
         val name = arguments.argString("name")
         if (name.isBlank()) return@withContext ToolResultContent("❌ 缺少参数 name。", isError = true)
         val ifVersion = arguments.argString("if_version").ifBlank { null }

@@ -1,7 +1,7 @@
 package com.mine.minechat.core.tools.local
 
 import com.mine.minechat.core.domain.ChatSelection
-import com.mine.minechat.core.domain.tool.AgentSessionContext
+import com.mine.minechat.core.domain.tool.ToolCallContext
 import com.mine.minechat.core.domain.tool.SubagentLiveBus
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatMessagePart
@@ -14,7 +14,7 @@ import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.SessionType
 import com.mine.minechat.core.model.StartupSnapshot
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -57,6 +57,16 @@ class AgentRunToolTest {
         ),
     )
 
+    // 直调助手：显式会话身份（缺省 s1；空串 = 无会话直调哨兵），出生锚随 replyId
+    private suspend fun AgentRunTool.invokeWith(
+        arguments: JsonObject,
+        sessionId: String = "s1",
+        replyId: String? = null,
+    ) = invoke(
+        arguments,
+        ToolCallContext(tool = this, name = definition.name, arguments = arguments, sessionId = sessionId, replyId = replyId),
+    )
+
     private fun fakesWithContext(): Fakes = Fakes().apply {
         models.add(model)
         providers.add(provider)
@@ -80,7 +90,7 @@ class AgentRunToolTest {
     @Test
     fun `agent_run 立即回且真会话落库`() = runBlocking {
         val fakes = fakesWithContext()
-        val result = tool(fakes).invoke(taskArgs())
+        val result = tool(fakes).invokeWith(taskArgs())
 
         assertFalse(result.isError)
         val jobId = jobIdOf(result)
@@ -106,7 +116,7 @@ class AgentRunToolTest {
         val fakes = fakesWithContext()
         fakes.models.add(ModelInfo(id = "m2", wireId = "wire-2", name = "另一模型", providerId = "p1", abilities = setOf(ModelAbility.TOOL)))
 
-        val result = tool(fakes).invoke(
+        val result = tool(fakes).invokeWith(
             buildJsonObject {
                 put("task", "分析一下世界设定")
                 put("title", "设定分析")
@@ -130,7 +140,7 @@ class AgentRunToolTest {
             config = SessionConfig.of(fakes.assistants.assistantsSnapshot().single())
                 .copy(localTools = listOf("knowledge", "agent", "memory")),
         )
-        val result = tool(fakes).invoke(taskArgs())
+        val result = tool(fakes).invokeWith(taskArgs())
         assertFalse(result.isError)
         val child = fakes.sessions.byId.getValue(jobIdOf(result))
         assertEquals(listOf("knowledge", "memory"), child.config?.localTools)
@@ -140,12 +150,12 @@ class AgentRunToolTest {
     @Test
     fun `空任务与上下文缺失可读错误`() = runBlocking {
         val fakes = fakesWithContext()
-        assertTrue(tool(fakes).invoke(buildJsonObject { }).isError)
+        assertTrue(tool(fakes).invokeWith(buildJsonObject { }).isError)
         assertTrue(fakes.turns.requests.isEmpty())
         val noSession = fakesWithContext().apply { store.snapshot = StartupSnapshot(assistantId = "a1") }
-        assertTrue(tool(noSession).invoke(taskArgs()).isError)
+        assertTrue(tool(noSession).invokeWith(taskArgs(), sessionId = "").isError)
         val badModel = fakesWithContext().apply { models.clear() }
-        val r = tool(badModel).invoke(taskArgs())
+        val r = tool(badModel).invokeWith(taskArgs())
         assertTrue(r.isError && "模型" in r.text)
         assertTrue(fakes.turns.requests.isEmpty() && badModel.turns.requests.isEmpty())
     }
@@ -156,9 +166,7 @@ class AgentRunToolTest {
         val fakes = fakesWithContext().apply {
             sessions.add(ChatSession(id = "s2", title = "另一会话", assistantId = "a1"))
         }
-        val result = withContext(AgentSessionContext("s2", "reply-77")) {
-            tool(fakes).invoke(taskArgs())
-        }
+        val result = tool(fakes).invokeWith(taskArgs(), sessionId = "s2", replyId = "reply-77")
         assertFalse(result.isError)
         val jobId = jobIdOf(result)
         val child = fakes.sessions.byId.getValue(jobId)
@@ -175,10 +183,10 @@ class AgentRunToolTest {
         fakes.turns.resultFor = null
         val agentRun = tool(fakes)
         repeat(5) { i ->
-            val r = agentRun.invoke(taskArgs("任务$i"))
+            val r = agentRun.invokeWith(taskArgs("任务$i"))
             assertFalse(r.isError, "第 ${i + 1} 个应启动：${r.text}")
         }
-        val sixth = agentRun.invoke(taskArgs("任务5-溢出"))
+        val sixth = agentRun.invokeWith(taskArgs("任务5-溢出"))
         assertTrue(sixth.isError)
         assertTrue("已达上限" in sixth.text)
     }
@@ -199,7 +207,7 @@ class AgentRunToolTest {
                 turns = null,
             ),
         )
-        val result = tool.invoke(taskArgs())
+        val result = tool.invokeWith(taskArgs())
         assertTrue(result.isError)
         assertTrue("启动失败" in result.text && "已达上限" !in result.text)
         assertEquals(0, fakes.sessions.byId.values.count { it.parentSessionId == "s1" })
@@ -219,9 +227,7 @@ class AgentRunToolTest {
                 depth = 1,
             ),
         )
-        val result = withContext(AgentSessionContext("c1", "a-child")) {
-            tool(fakes).invoke(taskArgs())
-        }
+        val result = tool(fakes).invokeWith(taskArgs(), sessionId = "c1")
         assertTrue(result.isError)
         assertTrue("深度已达上限" in result.text)
     }

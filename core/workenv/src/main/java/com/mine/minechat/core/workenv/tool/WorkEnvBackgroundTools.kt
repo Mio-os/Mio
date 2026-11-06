@@ -54,8 +54,8 @@ class WorkEnvBgRunTool(
     override fun approvalDisplay(arguments: JsonObject): String =
         "后台执行：${str(arguments, "command") ?: TOOL_NAME}"
 
-    override suspend fun invoke(arguments: JsonObject): ToolResultContent = ctx.run {
-        when (val root = ctx.resolveRoot()) {
+    override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = ctx.run {
+        when (val root = ctx.resolveRoot(call.sessionId)) {
             is WorkEnvToolContext.Root.Err -> root.content
             is WorkEnvToolContext.Root.Ok -> {
                 val command = str(arguments, "command") ?: return@run err("缺少命令参数 command。")
@@ -114,7 +114,7 @@ class WorkEnvBgStatusTool(private val ctx: WorkEnvToolContext) : Tool {
         group = WORKENV_TOOL_ID,
     )
 
-    override suspend fun invoke(arguments: JsonObject): ToolResultContent = ctx.run {
+    override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = ctx.run {
         val id = str(arguments, "job_id") ?: return@run err("缺少参数 job_id。")
         val job = ctx.engine.bgJobs.find(id)
             ?: return@run err("未找到作业 $id（进程重启后后台作业会丢失，请重新启动）。")
@@ -153,7 +153,7 @@ class WorkEnvBgOutputTool(private val ctx: WorkEnvToolContext) : Tool {
         group = WORKENV_TOOL_ID,
     )
 
-    override suspend fun invoke(arguments: JsonObject): ToolResultContent = ctx.run {
+    override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = ctx.run {
         val id = str(arguments, "job_id") ?: return@run err("缺少参数 job_id。")
         val offset = arguments["offset"]?.jsonPrimitive?.intOrNull ?: 0
         val job = ctx.engine.bgJobs.find(id)
@@ -190,7 +190,7 @@ class WorkEnvBgCancelTool(private val ctx: WorkEnvToolContext) : Tool {
         group = WORKENV_TOOL_ID,
     )
 
-    override suspend fun invoke(arguments: JsonObject): ToolResultContent = ctx.run {
+    override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = ctx.run {
         val id = str(arguments, "job_id") ?: return@run err("缺少参数 job_id。")
         val job = ctx.engine.bgJobs.cancel(id)
             ?: return@run err("未找到作业 $id（进程重启后后台作业会丢失）。")

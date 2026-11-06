@@ -63,6 +63,7 @@ fun attachThinkingSignature(parts: MutableList<ChatMessagePart>, block: NativeBl
 suspend fun runToolRound(
     toolDispatcher: ToolDispatcher,
     toolCalls: List<ToolCall>,
+    identity: com.mine.minechat.core.domain.tool.TurnIdentity,
     parts: MutableList<ChatMessagePart>,
     stats: GenerationStatsCollector,
     round: Int,
@@ -71,7 +72,7 @@ suspend fun runToolRound(
     var roundResultChars = 0
     val toolMessages = mutableListOf<PromptMessage>()
     val outcomes = mutableListOf<AgentToolOutcome>()
-    for ((call, result, elapsed) in runToolCalls(toolDispatcher, toolCalls)) {
+    for ((call, result, elapsed) in runToolCalls(toolDispatcher, toolCalls, identity)) {
         outcomes += AgentToolOutcome(call.id, result.isError, result.text)
         stats.onToolRun(elapsed)
         roundResultChars += result.text.length

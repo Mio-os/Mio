@@ -6,7 +6,7 @@ import androidx.appfunctions.AppFunctionDeclaration
 import androidx.appfunctions.AppFunctionService
 import androidx.appfunctions.AppFunctionServiceEntryPoint
 import com.mine.minechat.core.kernel.AgentKernel
-import com.mine.minechat.core.kernel.RunSource
+import com.mine.minechat.core.model.RunSource
 import com.mine.minechat.core.kernel.TurnRequest
 import com.mine.minechat.core.model.ChatMessagePart
 import kotlinx.coroutines.Dispatchers

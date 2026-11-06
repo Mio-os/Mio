@@ -1,12 +1,11 @@
 package com.mine.minechat.core.tools.local
 
 import com.mine.minechat.core.domain.tool.AGENT_TOOL_ID
-import com.mine.minechat.core.domain.tool.AgentSessionContext
 import com.mine.minechat.core.domain.tool.Tool
+import com.mine.minechat.core.domain.tool.ToolCallContext
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.ToolSource
-import kotlin.coroutines.coroutineContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
@@ -60,17 +59,13 @@ class AgentRunTool(private val deps: AgentToolDeps) : Tool {
         group = AGENT_TOOL_ID,
     )
 
-    override suspend fun invoke(arguments: JsonObject): ToolResultContent {
+    override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
         val task = arguments["task"]?.let { runCatching { it.jsonPrimitive.content }.getOrNull() }
             ?.trim().orEmpty()
         if (task.isEmpty()) return ToolResultContent("❌ 子代理任务为空（task 必填）。", isError = true)
 
-        // 父归属从派发上下文读（谁在跑这轮生成就挂谁名下），不读全局选中
-        val ambient = coroutineContext[AgentSessionContext]
-        val sessionId = ambient?.sessionId
-            ?: deps.selection.selectedSessionId.value.also {
-                com.mine.minechat.core.model.log.MineLog.w("Subagent", "agent_run 无派发上下文，回退全局选中（归属可能错位）")
-            }
+        // 父归属读调用身份（谁在跑这轮生成就挂谁名下）；出生锚 = 本轮终稿行
+        val sessionId = call.sessionId.takeIf { it.isNotBlank() }
             ?: return ToolResultContent("❌ 子代理缺少会话上下文（无选中会话）。", isError = true)
         val session = deps.sessions.getById(sessionId)
             ?: return ToolResultContent("❌ 子代理缺少会话上下文（会话已删除）。", isError = true)
@@ -97,7 +92,7 @@ class AgentRunTool(private val deps: AgentToolDeps) : Tool {
             sessionId = sessionId,
             assistantId = session.assistantId,
             modelId = modelId,
-            originMessageId = ambient?.replyId,
+            originMessageId = call.replyId,
         )
         val jobId = when (started) {
             is AgentBackgroundJobs.StartOutcome.Started -> started.jobId

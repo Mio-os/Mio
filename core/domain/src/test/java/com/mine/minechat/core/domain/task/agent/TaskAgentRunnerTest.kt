@@ -59,7 +59,7 @@ class TaskAgentRunnerTest {
             inputSchema = JsonObject(emptyMap()),
             source = ToolSource.LOCAL,
         )
-        override suspend fun invoke(arguments: JsonObject): ToolResultContent {
+        override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent {
             invoked.incrementAndGet()
             return result
         }

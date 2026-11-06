@@ -21,7 +21,7 @@ class ToolExposureTest {
             group = group,
         )
 
-        override suspend fun invoke(arguments: JsonObject): ToolResultContent = TODO()
+        override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = TODO()
     }
 
     private class FakeCatalog(private val tools: List<Tool>) : ToolCatalog {

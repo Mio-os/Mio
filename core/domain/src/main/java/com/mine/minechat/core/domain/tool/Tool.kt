@@ -8,7 +8,8 @@ import kotlinx.serialization.json.JsonObject
 interface Tool {
     val definition: ToolDefinition
 
-    suspend fun invoke(arguments: JsonObject): ToolResultContent
+    // call = 本次调用的完整身份（会话/锚/唤醒源随实参下传）；工具体只认 call，不读协程环境。
+    suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent
 
     // 审批卡上展示的人读原文（默认 = 工具名 + 入参 JSON）；危险工具可覆写为命令原文。
     fun approvalDisplay(arguments: JsonObject): String = "${

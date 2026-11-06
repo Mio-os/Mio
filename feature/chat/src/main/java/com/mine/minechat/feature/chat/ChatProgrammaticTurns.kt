@@ -6,10 +6,11 @@ import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.domain.tool.TurnIdentity
 import com.mine.minechat.core.kernel.AgentKernel
-import com.mine.minechat.core.kernel.RunSource
 import com.mine.minechat.core.kernel.TurnRequest
 import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.RunSource
 import com.mine.minechat.core.model.log.MineLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -82,7 +83,15 @@ internal class ChatProgrammaticTurns(
                 sessionRepo.touch(sessionId)
             }
             sessions.reload(sessionId)
+            // 程序化轮身份：会话 + 预生成终稿锚 + 唤醒源（goal 续跑 = GOAL，定时 = SCHEDULE）；根会话 = 自身
+            val identity = TurnIdentity(
+                sessionId = sessionId,
+                replyId = replyId,
+                runSource = source,
+                rootSessionId = sessionId,
+            )
             runner().generateWithWriter(
+                identity = identity,
                 writer = writer,
                 replyId = replyId,
                 sessionId = sessionId,

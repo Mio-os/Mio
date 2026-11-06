@@ -80,7 +80,7 @@ class MemoryReadTool internal constructor(
         group = MEMORY_TOOL_ID,
     )
 
-    override suspend fun invoke(arguments: JsonObject): ToolResultContent = withContext(Dispatchers.IO) {
+    override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
         val names = parseNames(arguments)
         if (names == null) defaultRead() else readNames(names, arguments.argString("scope"), arguments.argString("category"))
     }

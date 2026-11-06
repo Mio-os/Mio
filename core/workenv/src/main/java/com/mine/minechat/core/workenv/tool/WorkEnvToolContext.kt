@@ -41,8 +41,14 @@ class WorkEnvToolContext(
         data class Err(val content: ToolResultContent) : Root
     }
 
-    suspend fun resolveRoot(): Root {
-        val runtime = resolveSessionRuntime(selection, sessionRepo, assistantRepo)
+    // sessionId = 本次工具调用的会话身份（ToolCallContext.sessionId）；空 = 回退全局选中（直调/测试）
+    suspend fun resolveRoot(sessionId: String?): Root {
+        val runtime = resolveSessionRuntime(
+            sessionId?.takeIf { it.isNotBlank() } ?: selection.selectedSessionId.value,
+            selection,
+            sessionRepo,
+            assistantRepo,
+        )
             ?: return Root.Err(err("当前未选中助手，无法操作工作环境。"))
         val workenvId = runtime.config.workenvId
         if (workenvId.isBlank()) {

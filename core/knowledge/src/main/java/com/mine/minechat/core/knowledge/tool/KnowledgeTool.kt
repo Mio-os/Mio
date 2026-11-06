@@ -56,11 +56,11 @@ class KnowledgeTool(
         group = KNOWLEDGE_TOOL_ID,
     )
 
-    override suspend fun invoke(arguments: JsonObject): ToolResultContent = withContext(Dispatchers.IO) {
+    override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
         val query = arguments["query"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         if (query.isBlank()) return@withContext ToolResultContent("❌ 缺少查询参数 query。", isError = true)
 
-        val runtime = resolveSessionRuntime(selection, sessionRepo, assistantRepo)
+        val runtime = resolveSessionRuntime(call.sessionId.takeIf { it.isNotBlank() } ?: selection.selectedSessionId.value, selection, sessionRepo, assistantRepo)
             ?: return@withContext ToolResultContent("❌ 当前未选中助手，无法检索知识库。", isError = true)
         val knowledgeBaseId = runtime.config.knowledgeBaseId
         if (knowledgeBaseId.isBlank()) {

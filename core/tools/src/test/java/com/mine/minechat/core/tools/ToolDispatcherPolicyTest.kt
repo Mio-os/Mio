@@ -36,11 +36,16 @@ class ToolDispatcherPolicyTest {
             approval = approval,
         )
 
-        override suspend fun invoke(arguments: JsonObject): ToolResultContent {
+        override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
             calls++
             return result
         }
     }
+
+    private val testIdentity = com.mine.minechat.core.domain.tool.TurnIdentity(sessionId = "s-test")
+
+    private suspend fun dispatch(d: ToolDispatcherImpl, name: String): ToolResultContent =
+        d.dispatch(name, JsonObject(emptyMap()), testIdentity)
 
     private class FakeCatalog(private val tools: List<Tool>) : ToolCatalog {
         override fun all(): List<Tool> = tools
@@ -67,7 +72,7 @@ class ToolDispatcherPolicyTest {
 
     @Test
     fun `未注册工具 fail-closed 拒绝`() = runBlocking {
-        val result = dispatcher().dispatch("ghost", JsonObject(emptyMap()))
+        val result = dispatch(dispatcher(), "ghost")
         assertTrue(result.isError)
         assertTrue(result.text.contains("未注册"))
     }
@@ -76,7 +81,7 @@ class ToolDispatcherPolicyTest {
     fun `ASK 无裁决一律拒绝且不执行`() = runBlocking {
         val tool = FakeTool("ask_tool", ToolApprovalPolicy.ASK)
         val d = ToolDispatcherImpl(FakeCatalog(listOf(tool)), AgentHookBus.EMPTY)
-        val result = d.dispatch("ask_tool", JsonObject(emptyMap()))
+        val result = dispatch(d, "ask_tool")
         assertTrue(result.isError)
         assertTrue(result.text.contains("fail-closed"))
         assertEquals(0, tool.calls)
@@ -86,7 +91,7 @@ class ToolDispatcherPolicyTest {
     fun `ASK 被监听器放行后执行`() = runBlocking {
         val tool = FakeTool("ask_tool", ToolApprovalPolicy.ASK)
         val d = ToolDispatcherImpl(FakeCatalog(listOf(tool)), AgentHookBus(listOf(Hook(ToolGateDecision.Allow))))
-        val result = d.dispatch("ask_tool", JsonObject(emptyMap()))
+        val result = dispatch(d, "ask_tool")
         assertFalse(result.isError)
         assertEquals("ok", result.text)
         assertEquals(1, tool.calls)
@@ -99,7 +104,7 @@ class ToolDispatcherPolicyTest {
             FakeCatalog(listOf(tool)),
             AgentHookBus(listOf(Hook(ToolGateDecision.Deny("测试拒绝")))),
         )
-        val result = d.dispatch("allow_tool", JsonObject(emptyMap()))
+        val result = dispatch(d, "allow_tool")
         assertTrue(result.isError)
         assertTrue(result.text.contains("测试拒绝"))
         assertEquals(0, tool.calls)
@@ -108,13 +113,13 @@ class ToolDispatcherPolicyTest {
     @Test
     fun `post-execute 可替换出口内容`() = runBlocking {
         val d = dispatcher(Hook(replace = ToolResultContent("已脱敏")))
-        val result = d.dispatch("allow_tool", JsonObject(emptyMap()))
+        val result = dispatch(d, "allow_tool")
         assertEquals("已脱敏", result.text)
     }
 
     @Test
     fun `DENY 策略一律拒绝`() = runBlocking {
-        val result = dispatcher().dispatch("deny_tool", JsonObject(emptyMap()))
+        val result = dispatch(dispatcher(), "deny_tool")
         assertTrue(result.isError)
         assertTrue(result.text.contains("策略禁止"))
     }

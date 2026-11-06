@@ -7,6 +7,7 @@ import com.mine.minechat.core.memory.store.FakeMemoryRunDao
 import com.mine.minechat.core.memory.store.MemoryRepositoryImpl
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -29,13 +30,26 @@ class MemoryToolScopeTest {
     private val fileDao = FakeMemoryFileDao()
     private val repo: MemoryRepository = MemoryRepositoryImpl(fileDao, FakeMemoryProgressDao(), FakeMemoryRunDao())
 
+    // 直调助手：显式会话身份（空串 = 无会话直调哨兵；记忆域读 resolver，不读会话）
+    private suspend fun com.mine.minechat.core.domain.tool.Tool.invokeWith(
+        arguments: JsonObject,
+    ): com.mine.minechat.core.model.ToolResultContent = invoke(
+        arguments,
+        com.mine.minechat.core.domain.tool.ToolCallContext(
+            tool = this,
+            name = definition.name,
+            arguments = arguments,
+            sessionId = "",
+        ),
+    )
+
     private suspend fun write(
         resolver: MemoryContextResolver,
         name: String,
         content: String,
         scope: String? = null,
         category: String? = null,
-    ) = MemoryWriteTool(resolver, repo).invoke(
+    ) = MemoryWriteTool(resolver, repo).invokeWith(
         buildJsonObject {
             put("name", name)
             put("content", content)
@@ -73,7 +87,7 @@ class MemoryToolScopeTest {
         write(FakeResolver(), "背景", "- 角色设定\n")
         write(FakeResolver(), "用户", "- 用户事实\n", scope = "global", category = "profile")
         write(FakeResolver(), "本局约定", "- 本局约定\n", scope = "session")
-        val read = MemoryReadTool(FakeResolver(), repo).invoke(buildJsonObject { })
+        val read = MemoryReadTool(FakeResolver(), repo).invokeWith(buildJsonObject { })
         val text = read.text
         assertTrue("<memory_session_listing>" in text)
         assertTrue("本局约定" in text)
@@ -89,16 +103,16 @@ class MemoryToolScopeTest {
         write(FakeResolver(), "同题", "角色版\n")
         write(FakeResolver(), "同题", "全局版\n", scope = "global")
         write(FakeResolver(), "同题", "画像版\n", scope = "global", category = "profile")
-        val assistantRead = MemoryReadTool(FakeResolver(), repo).invoke(
+        val assistantRead = MemoryReadTool(FakeResolver(), repo).invokeWith(
             buildJsonObject { put("names", buildJsonArray { add("同题") }) },
         )
-        val globalRead = MemoryReadTool(FakeResolver(), repo).invoke(
+        val globalRead = MemoryReadTool(FakeResolver(), repo).invokeWith(
             buildJsonObject {
                 put("scope", "global")
                 put("names", buildJsonArray { add("同题") })
             },
         )
-        val profileRead = MemoryReadTool(FakeResolver(), repo).invoke(
+        val profileRead = MemoryReadTool(FakeResolver(), repo).invokeWith(
             buildJsonObject {
                 put("scope", "global")
                 put("category", "profile")
@@ -114,7 +128,7 @@ class MemoryToolScopeTest {
     @Test
     fun `edit 缺省改角色域综合栏文件`() = suspendToolTest {
         write(FakeResolver(), "状态", "- 旧状态\n- 次行\n")
-        val result = MemoryEditTool(FakeResolver(), repo).invoke(
+        val result = MemoryEditTool(FakeResolver(), repo).invokeWith(
             buildJsonObject {
                 put("name", "状态")
                 put("old_str", "- 旧状态")
@@ -132,7 +146,7 @@ class MemoryToolScopeTest {
     fun `delete scope global 删的是全域该名文件`() = suspendToolTest {
         write(FakeResolver(), "杂记", "角色版\n")
         write(FakeResolver(), "杂记", "全局版\n", scope = "global")
-        val result = MemoryDeleteTool(FakeResolver(), repo).invoke(
+        val result = MemoryDeleteTool(FakeResolver(), repo).invokeWith(
             buildJsonObject {
                 put("name", "杂记")
                 put("scope", "global")
@@ -157,7 +171,7 @@ class MemoryToolScopeTest {
         write(FakeResolver(), "同题", "角色版\n")
         write(FakeResolver(), "同题", "全局版\n", scope = "global")
         write(FakeResolver(), "同题", "会话版\n", scope = "session")
-        val sessionRead = MemoryReadTool(FakeResolver(), repo).invoke(
+        val sessionRead = MemoryReadTool(FakeResolver(), repo).invokeWith(
             buildJsonObject {
                 put("scope", "session")
                 put("names", buildJsonArray { add("同题") })

@@ -1,13 +1,12 @@
 package com.mine.minechat.core.kernel
 
-// 内核公开类型：RunId / RunSource / SessionView 等对外契约。
+import com.mine.minechat.core.model.RunSource
+
+// 内核公开类型：RunId / SessionView 等对外契约（RunSource 住 core:model，供工具面读唤醒源）。
 
 // 一次运行的稳定标识（UUID 字符串）。
 @JvmInline
 value class RunId(val value: String)
-
-// 唤醒源：同一条 run 链路上「谁让它跑的」。
-enum class RunSource { USER, SCHEDULE, JOB, SUBAGENT, EXTERNAL, GOAL }
 
 // 会话级状态（内核视角；QUEUED = 有活但前面还有一轮在跑）。
 enum class SessionState { IDLE, RUNNING, QUEUED }

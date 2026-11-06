@@ -1,6 +1,6 @@
 package com.mine.minechat.feature.chat
 
-import com.mine.minechat.core.kernel.RunSource
+import com.mine.minechat.core.model.RunSource
 import com.mine.minechat.core.model.ChatMessagePart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

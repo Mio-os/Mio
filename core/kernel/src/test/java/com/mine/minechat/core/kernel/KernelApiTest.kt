@@ -1,5 +1,6 @@
 package com.mine.minechat.core.kernel
 
+import com.mine.minechat.core.model.RunSource
 import com.mine.minechat.core.agent.AgentLoopListener
 import com.mine.minechat.core.model.ChatMessagePart
 import kotlinx.coroutines.CompletableDeferred

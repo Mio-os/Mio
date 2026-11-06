@@ -5,6 +5,7 @@ import com.mine.minechat.core.domain.repository.ScheduleRepository
 import com.mine.minechat.core.domain.schedule.ScheduleMath
 import com.mine.minechat.core.domain.tool.SCHEDULE_TOOL_ID
 import com.mine.minechat.core.domain.tool.Tool
+import com.mine.minechat.core.domain.tool.ToolCallContext
 import com.mine.minechat.core.model.Schedule
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
@@ -34,8 +35,8 @@ class ScheduleCreateTool(
         group = SCHEDULE_TOOL_ID,
     )
 
-    override suspend fun invoke(arguments: JsonObject): ToolResultContent {
-        val sid = sessionId() ?: return err("定时唤醒缺少会话上下文（无选中会话）。")
+    override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
+        val sid = sessionId(call) ?: return err("定时唤醒缺少会话上下文（无选中会话）。")
         val message = arguments["message"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         if (message.isEmpty()) return err("message 不能为空。")
         val now = System.currentTimeMillis()
@@ -74,8 +75,8 @@ class ScheduleListTool(
         group = SCHEDULE_TOOL_ID,
     )
 
-    override suspend fun invoke(arguments: JsonObject): ToolResultContent {
-        val sid = sessionId() ?: return err("定时唤醒缺少会话上下文（无选中会话）。")
+    override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
+        val sid = sessionId(call) ?: return err("定时唤醒缺少会话上下文（无选中会话）。")
         val all = runCatching { repo.all() }.getOrDefault(emptyList())
             .filter { it.sessionId == sid }
             .sortedWith(compareBy({ !it.enabled }, { it.runAt }))
@@ -114,8 +115,8 @@ class ScheduleDeleteTool(
         group = SCHEDULE_TOOL_ID,
     )
 
-    override suspend fun invoke(arguments: JsonObject): ToolResultContent {
-        val sid = sessionId() ?: return err("定时唤醒缺少会话上下文（无选中会话）。")
+    override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
+        val sid = sessionId(call) ?: return err("定时唤醒缺少会话上下文（无选中会话）。")
         val id = arguments["id"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         if (id.isEmpty()) return err("缺少参数 id。")
         val target = runCatching { repo.get(id) }.getOrNull()
@@ -155,8 +156,8 @@ class ScheduleUpdateTool(
         group = SCHEDULE_TOOL_ID,
     )
 
-    override suspend fun invoke(arguments: JsonObject): ToolResultContent {
-        val sid = sessionId() ?: return err("定时唤醒缺少会话上下文（无选中会话）。")
+    override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
+        val sid = sessionId(call) ?: return err("定时唤醒缺少会话上下文（无选中会话）。")
         val id = arguments["id"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         if (id.isEmpty()) return err("缺少参数 id。")
         val current = runCatching { repo.get(id) }.getOrNull()

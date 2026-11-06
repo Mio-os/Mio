@@ -1,11 +1,11 @@
 package com.mine.minechat.core.domain.task.agent
 
 import com.mine.minechat.core.domain.tool.Tool
+import com.mine.minechat.core.domain.tool.TurnIdentity
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.GenerationStatsCollector
 import kotlinx.serialization.json.JsonObject
-import kotlin.coroutines.CoroutineContext
 
 // 一次任务代理的声明：消费者拼好一切再进来，runner 对 Spec 零加工
 data class TaskAgentSpec(
@@ -31,8 +31,8 @@ data class TaskAgentSpec(
     val extraBody: JsonObject? = null,
     // 统计收集器：非 null 时 runner 在轮始/首字/轮末/工具/usage 五点打点
     val stats: GenerationStatsCollector? = null,
-    // 工具执行协程上下文：注入本回环的派发身份；null = 不包裹
-    val toolContext: CoroutineContext? = null,
+    // 工具调用身份：派发归属随数据进工具体（#71 M1 身份即数据）；null = 无会话直调（空串哨兵）
+    val toolIdentity: TurnIdentity? = null,
 )
 
 // 过程可见态事件：步始（双 null）/ 工具起跑（名非空结果 null）/ 工具结果（双非空）

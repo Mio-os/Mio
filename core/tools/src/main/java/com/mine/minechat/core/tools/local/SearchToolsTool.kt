@@ -2,7 +2,6 @@ package com.mine.minechat.core.tools.local
 
 import com.mine.minechat.core.domain.repository.McpServerRepository
 import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
-import com.mine.minechat.core.domain.tool.AgentSessionContext
 import com.mine.minechat.core.domain.tool.SEARCH_TOOL_ID
 import com.mine.minechat.core.domain.tool.SEARCH_TOOL_NAME
 import com.mine.minechat.core.domain.tool.Tool
@@ -13,7 +12,6 @@ import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.ToolSource
 import com.mine.minechat.core.model.log.MineLog
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -60,7 +58,7 @@ class SearchToolsTool(
         group = SEARCH_TOOL_ID,
     )
 
-    override suspend fun invoke(arguments: JsonObject): ToolResultContent {
+    override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent {
         val query = (arguments["query"] as? JsonPrimitive)?.content?.trim().orEmpty()
         if (query.isEmpty()) {
             return ToolResultContent("❌ 缺少搜索关键词（参数 query）", isError = true)
@@ -86,13 +84,13 @@ class SearchToolsTool(
                     "或确认 MCP 服务器已在 设置 → 工具集合 → MCP 中启用。",
             )
         }
-        // 激活制：命中件记入会话激活集，下一轮起被正式声明进 tools 数组；无会话上下文只回结果不记激活。
-        val ctx = currentCoroutineContext()[AgentSessionContext]
-        if (ctx != null) {
-            revealRegistry.reveal(ctx.sessionId, hits.map { it.tool.definition.name })
-            MineLog.w("ToolReveal", "搜索命中 → 写入激活集 sid=${ctx.sessionId} names=${hits.map { it.tool.definition.name }}")
+        // 激活制：命中件记入会话激活集，下一轮起被正式声明进 tools 数组；无会话身份（直调/测试）只回结果不记激活。
+        val sid = call.sessionId.takeIf { it.isNotBlank() }
+        if (sid != null) {
+            revealRegistry.reveal(sid, hits.map { it.tool.definition.name })
+            MineLog.w("ToolReveal", "搜索命中 → 写入激活集 sid=$sid names=${hits.map { it.tool.definition.name }}")
         } else {
-            MineLog.w("ToolReveal", "⚠ 搜索命中但无 AgentSessionContext——激活未写入（本条出现即定位到断点：工具执行协程丢了派发上下文）")
+            MineLog.w("ToolReveal", "⚠ 搜索命中但无会话身份——激活未写入（直调/测试路径，非生成链断点）")
         }
         val text = hits.joinToString("\n\n") { (tool, _) ->
             val def = tool.definition

@@ -47,9 +47,9 @@ class WorkEnvGlobTool(
         group = WORKENV_TOOL_ID,
     )
 
-    override suspend fun invoke(arguments: JsonObject): ToolResultContent = withContext(Dispatchers.IO) {
+    override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
         ctx.run {
-            when (val root = ctx.resolveRoot()) {
+            when (val root = ctx.resolveRoot(call.sessionId)) {
                 is WorkEnvToolContext.Root.Err -> root.content
                 is WorkEnvToolContext.Root.Ok -> {
                     val pattern = str(arguments, "pattern") ?: return@run err("缺少模式参数 pattern。")
@@ -107,9 +107,9 @@ class WorkEnvGrepTool(
         group = WORKENV_TOOL_ID,
     )
 
-    override suspend fun invoke(arguments: JsonObject): ToolResultContent = withContext(Dispatchers.IO) {
+    override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
         ctx.run {
-            when (val root = ctx.resolveRoot()) {
+            when (val root = ctx.resolveRoot(call.sessionId)) {
                 is WorkEnvToolContext.Root.Err -> root.content
                 is WorkEnvToolContext.Root.Ok -> {
                     val pattern = str(arguments, "pattern") ?: return@run err("缺少模式参数 pattern。")

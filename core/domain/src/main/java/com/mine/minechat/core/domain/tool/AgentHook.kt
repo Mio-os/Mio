@@ -21,14 +21,7 @@ interface AgentHook {
     suspend fun onToolPostExecute(call: ToolCallContext, result: ToolResultContent): ToolResultContent? = null
 }
 
-// 一次工具调用的身份（审批/审计/作用域共用）。
-data class ToolCallContext(
-    val tool: Tool,
-    val name: String,
-    val arguments: JsonObject,
-    // 派发上下文里的会话 id（无上下文 = null）。
-    val sessionId: String?,
-)
+// 一次工具调用的身份已拆到 ToolCallContext.kt（随 invoke 实参下传）。
 
 sealed class PreStepDecision {
     object Allow : PreStepDecision()

@@ -10,6 +10,7 @@ import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.flow.FlowCollabRunner
 import com.mine.minechat.core.flow.FlowEngine
 import com.mine.minechat.core.flow.FlowHistorySource
+import com.mine.minechat.core.domain.tool.TurnIdentity
 import com.mine.minechat.core.kernel.TurnRequest
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatMessage
@@ -37,7 +38,7 @@ internal class FlowTurnService(
 
     // FLOW run 执行体：UI 主路径带 persistedUserId（用户行已落库，直接当终局父锚）；
     // 程序化/外部不带——本服务自己落用户行。
-    suspend fun execute(request: TurnRequest.Send, listener: AgentLoopListener) {
+    suspend fun execute(request: TurnRequest.Send, listener: AgentLoopListener, identity: TurnIdentity) {
         val persistedUserId = request.persistedUserId
         val sessionId = request.sessionId
         val session = sessionRepo.getById(sessionId)
@@ -69,7 +70,7 @@ internal class FlowTurnService(
 
         val engine = FlowEngine(
             collab = FlowCollabRunner { node, nodeHistory, input, isFinal, l ->
-                runCollab(sessionId, userId, replyId, assistant, config, modelId, node, nodeHistory, input, isFinal, l)
+                runCollab(identity, sessionId, userId, replyId, assistant, config, modelId, node, nodeHistory, input, isFinal, l)
             },
             historySource = FlowHistorySource { sid, strategy, k ->
                 when (strategy) {
@@ -115,6 +116,7 @@ internal class FlowTurnService(
 
     // 一场节点协作：伪 assistant + 引擎给的历史/输入 → 收口产出文本（登记簿由引擎登记）。
     private suspend fun runCollab(
+        identity: TurnIdentity,
         sessionId: String,
         userId: String,
         replyId: String,
@@ -132,6 +134,7 @@ internal class FlowTurnService(
         // 就是流程路径本身（复用 SIMPLE 管线）；runMode 在生成管线里零消费——只中和它，其余槽（注入模式/工具勾组/采样）原样带进节点协作
         val nodeConfig = config.copy(runMode = com.mine.minechat.core.model.RunMode.DEFAULT)
         runner().generate(
+            identity = identity,
             assistant = assistant.copy(systemPrompt = node.prompt),
             sessionConfig = nodeConfig,
             history = history,

@@ -20,14 +20,15 @@ import com.mine.minechat.core.domain.session.SubagentSettlement
 import com.mine.minechat.core.domain.task.ContextCompressor
 import com.mine.minechat.core.domain.tool.AGENT_TOOL_ID
 import com.mine.minechat.core.domain.tool.AgentEventBus
-import com.mine.minechat.core.domain.tool.AgentSessionContext
 import com.mine.minechat.core.domain.tool.ToolCatalog
+import com.mine.minechat.core.domain.tool.TurnIdentity
 import com.mine.minechat.core.domain.tool.ToolDispatcher
 import com.mine.minechat.core.domain.toolloop.ToolLoopCompactor
 import com.mine.minechat.core.kernel.AgentKernel
 import com.mine.minechat.core.kernel.SessionState
 import com.mine.minechat.core.kernel.TurnRequest
 import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.RunSource
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.session.SessionRecorder
@@ -61,7 +62,6 @@ internal class HeadlessTurnRunner(
     // 首次真正派发才建 runner（ToolCatalog 在单例装配完成前不可取，破构造环）。
     private val runner: ChatGenerationRunner by lazy {
         ChatGenerationRunner(
-            selection = selection,
             modelRepo = modelRepo,
             providerRepo = providerRepo,
             chatStreamRepo = chatStreamRepo,
@@ -137,43 +137,49 @@ internal class HeadlessTurnRunner(
 
         val replyId = UUID.randomUUID().toString()
         var persisted: Persisted? = null
+        // 子代理轮身份：会话 = 子会话，根 = 父会话（goal 域权限据此拒子代理建目标）
+        val identity = TurnIdentity(
+            sessionId = session.id,
+            replyId = replyId,
+            runSource = RunSource.SUBAGENT,
+            rootSessionId = session.parentSessionId,
+        )
         try {
-            withContext(AgentSessionContext(session.id, replyId)) {
-                runner.generate(
-                    assistant = assistant,
-                    sessionConfig = config,
-                    history = history,
-                    userInput = request.input,
-                    onFirstToken = request.onFirstToken,
-                    onRoundAwaiting = request.onRoundAwaiting,
-                    persist = { parts, usedModelId, usage, lastUsage, stats, startedAt, finishedAt ->
-                        if (persisted == null) {
-                            messageRepo.appendAssistant(
-                                sessionId = session.id,
-                                id = replyId,
-                                parentId = userId,
-                                parts = parts,
-                                modelId = usedModelId,
-                                usage = usage,
-                                lastUsage = lastUsage,
-                                stats = stats,
-                                createdAt = startedAt,
-                                finishedAt = finishedAt,
-                            )
-                            sessionRepo.touch(session.id)
-                            persisted = Persisted(replyId, parts, usage)
-                        }
-                    },
-                    onDelta = request.onDelta,
-                    listener = listener,
-                    scope = GenerationScope(
-                        sessionId = session.id,
-                        modelId = modelId,
-                        // 子代理恒摘 agent_run 组（MAX_DEPTH=1，子代理深度必到顶；勾选语义 = 常驻）
-                        localTools = config.localTools.filter { it != AGENT_TOOL_ID },
-                    ),
-                )
-            }
+            runner.generate(
+                identity = identity,
+                assistant = assistant,
+                sessionConfig = config,
+                history = history,
+                userInput = request.input,
+                onFirstToken = request.onFirstToken,
+                onRoundAwaiting = request.onRoundAwaiting,
+                persist = { parts, usedModelId, usage, lastUsage, stats, startedAt, finishedAt ->
+                    if (persisted == null) {
+                        messageRepo.appendAssistant(
+                            sessionId = session.id,
+                            id = replyId,
+                            parentId = userId,
+                            parts = parts,
+                            modelId = usedModelId,
+                            usage = usage,
+                            lastUsage = lastUsage,
+                            stats = stats,
+                            createdAt = startedAt,
+                            finishedAt = finishedAt,
+                        )
+                        sessionRepo.touch(session.id)
+                        persisted = Persisted(replyId, parts, usage)
+                    }
+                },
+                onDelta = request.onDelta,
+                listener = listener,
+                scope = GenerationScope(
+                    sessionId = session.id,
+                    modelId = modelId,
+                    // 子代理恒摘 agent_run 组（MAX_DEPTH=1，子代理深度必到顶；勾选语义 = 常驻）
+                    localTools = config.localTools.filter { it != AGENT_TOOL_ID },
+                ),
+            )
         } catch (e: kotlinx.coroutines.CancellationException) {
             return result(persisted, SessionTurnResult.Status.ABORTED)
         } catch (e: Throwable) {

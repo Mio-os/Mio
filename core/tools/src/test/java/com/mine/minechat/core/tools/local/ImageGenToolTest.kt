@@ -7,7 +7,7 @@ import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.SelectionStore
 import com.mine.minechat.core.domain.repository.SessionRepository
-import com.mine.minechat.core.domain.tool.AgentSessionContext
+import com.mine.minechat.core.domain.tool.ToolCallContext
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.ModelInfo
@@ -20,7 +20,6 @@ import com.mine.minechat.core.model.ToolResultContent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -134,9 +133,11 @@ class ImageGenToolTest {
         )
     }
 
-    private fun invokePrompt(tool: ImageGenTool, prompt: String?): ToolResultContent = runBlocking {
+    private fun invokePrompt(tool: ImageGenTool, prompt: String?, sessionId: String? = null): ToolResultContent = runBlocking {
+        val args = if (prompt == null) JsonObject(emptyMap()) else buildJsonObject { put("prompt", prompt) }
         tool.invoke(
-            if (prompt == null) JsonObject(emptyMap()) else buildJsonObject { put("prompt", prompt) },
+            args,
+            ToolCallContext(tool = tool, name = tool.definition.name, arguments = args, sessionId = sessionId.orEmpty()),
         )
     }
 
@@ -221,11 +222,7 @@ class ImageGenToolTest {
             config = SessionConfig(imageModelId = "img1"),
         )
         val tool = buildTool(assistant = defaultAssistant.copy(imageModelId = ""), session = session, dir = dir)
-        val out = runBlocking {
-            withContext(AgentSessionContext("s1", "r1")) {
-                tool.invoke(buildJsonObject { put("prompt", "a cat") })
-            }
-        }
+        val out = invokePrompt(tool, "a cat", sessionId = "s1")
 
         assertFalse(out.isError, out.text)
         assertEquals(1, dir.listFiles()?.size)

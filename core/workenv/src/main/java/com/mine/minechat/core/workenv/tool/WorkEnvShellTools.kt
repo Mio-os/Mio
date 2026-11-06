@@ -53,8 +53,8 @@ class WorkEnvShellTool(
     override fun approvalDisplay(arguments: JsonObject): String =
         str(arguments, "command") ?: TOOL_NAME
 
-    override suspend fun invoke(arguments: JsonObject): ToolResultContent = ctx.run {
-        when (val root = ctx.resolveRoot()) {
+    override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = ctx.run {
+        when (val root = ctx.resolveRoot(call.sessionId)) {
             is WorkEnvToolContext.Root.Err -> root.content
             is WorkEnvToolContext.Root.Ok -> execute(root, arguments)
         }

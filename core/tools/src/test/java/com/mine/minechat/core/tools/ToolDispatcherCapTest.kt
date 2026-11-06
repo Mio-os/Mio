@@ -24,7 +24,7 @@ class ToolDispatcherCapTest {
             source = ToolSource.LOCAL,
         )
 
-        override suspend fun invoke(arguments: JsonObject): ToolResultContent = result
+        override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = result
     }
 
     private class FakeCatalog(private vararg val tools: Tool) : ToolCatalog {
@@ -34,7 +34,11 @@ class ToolDispatcherCapTest {
     }
 
     private fun dispatch(result: ToolResultContent): ToolResultContent = runBlocking {
-        ToolDispatcherImpl(FakeCatalog(FakeTool(result))).dispatch("echo", JsonObject(emptyMap()))
+        ToolDispatcherImpl(FakeCatalog(FakeTool(result))).dispatch(
+            "echo",
+            JsonObject(emptyMap()),
+            com.mine.minechat.core.domain.tool.TurnIdentity(sessionId = "s-test"),
+        )
     }
 
     @Test

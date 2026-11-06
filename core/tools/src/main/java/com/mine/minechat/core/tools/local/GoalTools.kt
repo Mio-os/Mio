@@ -1,14 +1,13 @@
 package com.mine.minechat.core.tools.local
 
-import com.mine.minechat.core.domain.tool.AgentSessionContext
 import com.mine.minechat.core.domain.tool.GOAL_TOOL_ID
 import com.mine.minechat.core.domain.tool.GoalAccess
 import com.mine.minechat.core.domain.tool.Tool
+import com.mine.minechat.core.domain.tool.ToolCallContext
 import com.mine.minechat.core.model.Goal
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.ToolSource
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
@@ -46,11 +45,11 @@ class GoalSetTool(private val access: GoalAccess) : Tool {
         group = GOAL_TOOL_ID,
     )
 
-    override suspend fun invoke(arguments: JsonObject): ToolResultContent {
+    override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
         val text = arguments["text"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         if (text.isEmpty()) return ToolResultContent("❌ goal_set 缺少 text 参数。", isError = true)
         val maxTurns = arguments["max_turns"]?.jsonPrimitive?.intOrNull?.coerceIn(1, 20) ?: 10
-        val sessionId = currentCoroutineContext()[AgentSessionContext]?.sessionId
+        val sessionId = call.sessionId.takeIf { it.isNotBlank() }
             ?: return ToolResultContent("❌ goal_set 缺少会话上下文。", isError = true)
         access.set(sessionId, Goal(text = text, maxTurns = maxTurns))
         return ToolResultContent("✅ 目标已设定（最多自动续跑 $maxTurns 轮）：$text\n" +
@@ -71,8 +70,8 @@ class GoalCompleteTool(private val access: GoalAccess) : Tool {
         group = GOAL_TOOL_ID,
     )
 
-    override suspend fun invoke(arguments: JsonObject): ToolResultContent {
-        val sessionId = currentCoroutineContext()[AgentSessionContext]?.sessionId
+    override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
+        val sessionId = call.sessionId.takeIf { it.isNotBlank() }
             ?: return ToolResultContent("❌ goal_complete 缺少会话上下文。", isError = true)
         val goal = access.get(sessionId)
             ?: return ToolResultContent("当前没有活跃目标，无需 complete。")

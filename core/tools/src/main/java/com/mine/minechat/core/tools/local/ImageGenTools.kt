@@ -64,11 +64,11 @@ class ImageGenTool(
         group = IMAGE_TOOL_ID,
     )
 
-    override suspend fun invoke(arguments: JsonObject): ToolResultContent = withContext(Dispatchers.IO) {
+    override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
         val prompt = arguments["prompt"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         if (prompt.isBlank()) return@withContext ToolResultContent("❌ 缺少参数 prompt。", isError = true)
 
-        val runtime = resolveSessionRuntime(selection, sessionRepo, assistantRepo)
+        val runtime = resolveSessionRuntime(call.sessionId.takeIf { it.isNotBlank() } ?: selection.selectedSessionId.value, selection, sessionRepo, assistantRepo)
             ?: return@withContext ToolResultContent("❌ 当前未选中助手，无法生成图片。", isError = true)
         val imageModelId = runtime.config.imageModelId
         if (imageModelId.isBlank()) {

@@ -23,7 +23,7 @@ class LocalToolsViewModelTest {
     }
 
     private class FakeTool(override val definition: ToolDefinition) : Tool {
-        override suspend fun invoke(arguments: JsonObject): ToolResultContent = TODO()
+        override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = TODO()
     }
 
     private fun tool(name: String, group: String, source: ToolSource = ToolSource.LOCAL) = FakeTool(

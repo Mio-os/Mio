@@ -49,7 +49,12 @@ class RealPortsTest {
     }
 
     private class FixedDispatcher(private val result: ToolResultContent) : ToolDispatcher {
-        override suspend fun dispatch(name: String, arguments: kotlinx.serialization.json.JsonObject) = result
+        override suspend fun dispatch(
+            name: String,
+            arguments: kotlinx.serialization.json.JsonObject,
+            identity: com.mine.minechat.core.domain.tool.TurnIdentity,
+            callId: String?,
+        ) = result
     }
 
     private fun ports(
@@ -62,6 +67,7 @@ class RealPortsTest {
     ) = ChatAgentPorts(
         scope = null,
         assistant = assistant,
+        identity = com.mine.minechat.core.domain.tool.TurnIdentity(sessionId = "s-test"),
         resolveTurn = { ChatAgentPorts.ResolvedTurn(model, provider, null, emptyList()) },
         assembler = { input ->
             ChatAgentPorts.AssembledPrompt(

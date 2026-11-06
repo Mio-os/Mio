@@ -7,7 +7,6 @@ import com.mine.minechat.core.agent.runtime.GenerationScope
 import com.mine.minechat.core.agent.runtime.finalParts
 import com.mine.minechat.core.agent.runtime.resolveLocalTools
 import com.mine.minechat.core.agent.runtime.resolveModelId
-import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.prompt.pipeline.ChatInputMapper
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
@@ -41,7 +40,6 @@ import kotlinx.coroutines.withContext
 // 聊天生成适配层：解析模型/工具 → 建 ChatAgentPorts → 交给 AgentLoop 跑回合（循环本体在 core:agent）。
 // 契约：流正常收尾且归一非空才落库；中断也落库（persistPartial）；轮数不设界（maxSteps = Int.MAX_VALUE）。
 internal class ChatGenerationRunner(
-    private val selection: ChatSelection,
     private val modelRepo: ModelRepository,
     private val providerRepo: ProviderRepository,
     private val chatStreamRepo: ChatStreamRepository,
@@ -68,6 +66,8 @@ internal class ChatGenerationRunner(
 ) {
 
     suspend fun generate(
+        // 本轮生成身份（会话/终稿锚/唤醒源/根会话）：由执行体从 TurnRequest 构造显式传入——身份即数据，不读全局选中
+        identity: com.mine.minechat.core.domain.tool.TurnIdentity,
         assistant: Assistant,
         // 会话配置快照（生成零引用，路线/载荷/开关全读这份；null = 新聊天/坏 JSON 哨兵）
         sessionConfig: SessionConfig?,
@@ -112,8 +112,7 @@ internal class ChatGenerationRunner(
             // 常驻 = 助手/会话勾选的本地组 ∪ 会话激活集（search_tools 命中件下一轮起正式声明）→ 套用用户覆盖描述。
             val overrides = toolDescriptionRepo.overrides.first()
             val serverIds = mcpServerRepo.servers.first().filter { it.enabled }.map { it.id }
-            val revealSid = scope?.sessionId ?: selection.selectedSessionId.value
-            val revealed = revealRegistry.revealed(revealSid.orEmpty())
+            val revealed = revealRegistry.revealed(identity.sessionId)
             val tools = residentToolsWithRevealed(
                 toolCatalog.poolTools(serverIds),
                 resolveLocalTools(scope, config, assistant),
@@ -126,12 +125,13 @@ internal class ChatGenerationRunner(
         }
         val parts = mutableListOf<ChatMessagePart>()
         val startedAt = System.currentTimeMillis()
-        // sessionId 供记忆注入六宏的会话级池（{{memory_session}}/{{profile_session}})
-        val sid = scope?.sessionId ?: selection.selectedSessionId.value
+        // sessionId 供记忆注入六宏的会话级池（{{memory_session}}/{{profile_session}}）——身份是唯一来源
+        val sid = identity.sessionId
         val stats = GenerationStatsCollector()
         val ports = ChatAgentPorts(
             scope = scope,
             assistant = assistant,
+            identity = identity,
             resolveTurn = resolveTurn,
             // ST 组装留在这里（消费者侧）：运行时只收「采样快照 + 扁平消息表」
             assembler = { input ->
@@ -153,10 +153,10 @@ internal class ChatGenerationRunner(
         )
         val loop = AgentLoop(
             ports = ports,
-            info = AgentSessionInfo(sid.orEmpty(), assistant.id.orEmpty(), model.wireId),
+            info = AgentSessionInfo(sid, assistant.id.orEmpty(), model.wireId),
             recorder = recorder,
             // 插话队列 = 内核持有的会话级队列（跨 run 存活，撤回有权威状态）
-            inbox = inboxFor(sid.orEmpty()),
+            inbox = inboxFor(sid),
             // 轮数不设界（方案 D1）；库层默认 64 只约束其他消费者
             maxSteps = Int.MAX_VALUE,
             // 真实 turn/step 上报给内核（覆盖外层调度壳的单步粗报）
@@ -165,7 +165,7 @@ internal class ChatGenerationRunner(
             hooks = hooks,
         )
         // 生成中插话：两层入口登记到当前循环（没有登记 = UI 回退到普通发送）
-        val logSid = sid.orEmpty()
+        val logSid = sid
         // 插话 / 排队共用一条待送达队列：只入队，绝不注入当前回合（next-turn 语义）
         fun promptOf(parts: List<ChatMessagePart>): PromptMessage {
             val (text, images) = ChatInputMapper.userInputOf(parts)

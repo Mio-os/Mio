@@ -4,16 +4,16 @@ import com.mine.minechat.core.agent.AgentLoopListener
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
-import com.mine.minechat.core.domain.tool.AgentSessionContext
+import com.mine.minechat.core.domain.tool.TurnIdentity
 import com.mine.minechat.core.kernel.TurnExecutor
 import com.mine.minechat.core.kernel.TurnRequest
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.RunMode
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.withContext
 
 // TurnRequest 的唯一执行体（宿主注入 kernel.executor）：按请求分派到 Send（UI 主路径/程序化完整管道）、
 // Regenerate（助手目标原位替换/用户目标删下游重答）、Subagent（HeadlessTurnRunner）；失败回音走 onFailure，取消原样上抛。
+// 身份即数据：每条路径从 TurnRequest 构造 TurnIdentity 显式下传——重生成/流程节点与主发送同一条身份通道。
 internal class ChatTurnExecutor(
     private val programmatic: ChatProgrammaticTurns,
     private val flowService: FlowTurnService,
@@ -47,10 +47,17 @@ internal class ChatTurnExecutor(
         val session = sessionRepo.getById(request.sessionId) ?: return
         val replyId = request.replyId
         val userId = request.persistedUserId
+        // 本轮身份：会话 + 终稿锚 + 唤醒源；根会话 = 自身（主聊天）
+        val identity = TurnIdentity(
+            sessionId = request.sessionId,
+            replyId = replyId,
+            runSource = request.source,
+            rootSessionId = request.sessionId,
+        )
         if (userId == null || replyId == null) {
             // 程序化/外部：完整管道（FLOW 下 FlowTurnService 自己落用户行；FREE 走程序化管道）
             if (session.config?.runMode == RunMode.FLOW) {
-                flowService.execute(request, listener)
+                flowService.execute(request, listener, identity)
             } else {
                 programmatic.runSend(request, listener)
             }
@@ -59,13 +66,11 @@ internal class ChatTurnExecutor(
         // UI 主路径：提交前已完成——只剩生成本体
         val assistant = request.assistantId?.let { assistantRepo.getById(it) } ?: return
         if (session.config?.runMode == RunMode.FLOW) {
-            // 派发上下文：本轮生成归属哪条会话、终稿锚是谁——agent_run 从这里读归属
-            withContext(AgentSessionContext(request.sessionId, replyId)) {
-                flowService.execute(request, listener)
-            }
+            flowService.execute(request, listener, identity)
             return
         }
         runner().generateWithWriter(
+            identity = identity,
             writer = writer,
             replyId = replyId,
             sessionId = request.sessionId,
@@ -95,7 +100,15 @@ internal class ChatTurnExecutor(
             sessions.reload(request.sessionId)
         }
         sessionRepo.touch(request.sessionId)
+        // 重生成轮的身份与主发送同一条通道（身份即数据——此路径原先无身份，goal/schedule 类工具曾恒报缺上下文）
+        val identity = TurnIdentity(
+            sessionId = request.sessionId,
+            replyId = request.replyId,
+            runSource = request.source,
+            rootSessionId = request.sessionId,
+        )
         runner().generate(
+            identity = identity,
             assistant = assistant,
             // 会话 config 快照：生成零引用；null = 哨兵，effectiveConfig 内回退一次
             sessionConfig = session.config,
