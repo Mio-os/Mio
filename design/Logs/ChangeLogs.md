@@ -2,7 +2,7 @@
 
 - **改了什么**：① 勘察两套 harness 的提示词形态——DSH = 插件分区装配（`dsh-system-prompt` 注册表 + 各工具包一句纪律 + plan-mode 大段 + 运行时上下文 + AGENTS.md 链注入，asar 解包取证）；ZCode = ContextBuilder 分段装配（identity + 安全声明 + Harness 块 + Dynamic Behavior + Context Management，硬编码于 `apps/zcode-cli/packages/core/src/context/`）；② 新增 `DevPresets.kt`（core:domain prompt/preset）：`createDsh()` / `createZcode()` 两枚预设——**行为纪律保留英文原文**（模型遵从度），条目名中文，工具纪律**指名 MineChat 真实工具**（workenv_read_file/glob/grep/write/edit、workenv_bg_run/bg_output、todo_write、search_tools）；结构 = 主提示词 + 世界书两槽 + {{persona}}/{{description}} 宏站位 + 纪律条目 + 聊天历史，systemPrompt 全真（结构固定、内容就地可编辑）；③ 播种：`BuiltinPreset.kt` 增 `builtin_dsh`/`builtin_zcode` + `BUILTIN_PRESET_IDS` 全集；`BootstrapService.seedPreset` 统一三枚幂等播种（缺失补种 + 名称纠偏 + 形状自愈）；④ 删除保护扩全集：`PresetRepositoryImpl.delete`（可读错误）/ `PresetViewModel.onDelete`（静默拒）/ `PresetListContent`（徽章）/ `PresetDialogs`（无删除入口）四处改 `BUILTIN_PRESET_IDS` 判据。
 - **影响什么逻辑**：预设列表多两枚内置开发预设（不可删、可改内容、可复制）；未绑定回落仍是 builtin_default（DSH/ZCode 不参与兜底）；带不过来的面（工具 schema 本体 / 运行时上下文 / 插件动态开关）不搬——预设只承载行为纪律文本。
-- **验证**：`:core:domain:test`（新增 DevPresetsTest 2 例：条目面/盒子只三/宏站位/守卫/文本关键词）+ `:core:model:test` + `:core:repository:testDebugUnitTest` + `:feature:preset:testDebugUnitTest` + `:app:compileDebugKotlin` + `lineGate` 全绿；未出包（按令）。
+- **验证**：`:core:domain:test`（新增 DevPresetsTest 2 例：条目面/盒子只三/宏站位/守卫/文本关键词）+ `:core:model:test` + `:core:repository:testDebugUnitTest` + `:feature:preset:testDebugUnitTest` + `:app:compileDebugKotlin` + `lineGate` 全绿；已装机 `minechat-release-20261107-01-31.apk`（数据保留）。真机验收归用户：预设列表两枚新内置 / 条目可编辑 / 绑定后行为纪律生效。
 - **连带**：FILETREE（DevPresets/DevPresetsTest 新节点 + BuiltinPreset/BootstrapService/PresetRepositoryImpl/PresetViewModel/PresetListContent 六条目改写）；本条。
 
 ## 2026-11-07 · 助手系统提示整体移除 + main/jailbreak 去盒（盒子收敛到 3 个）
