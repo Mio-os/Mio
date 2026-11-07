@@ -1,10 +1,3 @@
-## 2026-11-07 · MEMORY 会话跟子代理同权：派生会话面板可续话（TTL 窗口 = 可修正窗口）
-
-- **改了什么**（用户令：不做大量例外，沉淀会话跟子代理一样可编辑可续话——沉淀跑歪了 24h 内进去说"重新整理"即可）：① `SessionDao.observeChildren` 放开 `session_type IN ('SUBAGENT','MEMORY')`——后台中心子代理面板与模型侧 `agent_list` 同一查询同时吃到记忆沉淀会话（点行进 `SubagentChatScreen`，按 id 加载不挑类型零改动）；② `createMemorySession` 带 `config = SessionConfig(localTools=[memory])`——续话轮经正常管线解析即挂记忆工具（memory_read/write/edit/delete），用户口头纠偏"把 XX 合并进 YY"时 agent 有手可用；③ 全局路 MEMORY 会话（挂 builtin_system、无父）暂不进任何面板（TTL 自清，查看入口归自动化页后续）。
-- **影响什么逻辑**：子代理面板混入「记忆沉淀」行（标题自辨识）；`agent_send` 可续话记忆会话（模型也能纠偏）；续话 = 正常发送链（内置地板预设 + 会话转录历史 + 用户指令 + 记忆工具）；TTL 24h 不变 = 活着就能纠、过期即弃。
-- **验证**：`:core:memory/domain/database:test` + `:feature:chat/tools:testDebugUnitTest` + `:app:compileDebugKotlin` + `lineGate` 全绿；未出包（按令）。
-- **连带**：FILETREE（SessionDao/ConsolidationSupport 两条目）；本条。
-
 ## 2026-11-07 · 记忆沉淀子代理化：自动记忆解绑工具组 + 三级开关 + 系统代理锚 + MEMORY 会话 + 24h TTL
 
 - **改了什么**：① **自动记忆解绑工具组**（用户令：记忆完全自动在后台，不需要勾选工具）——`MemoryConsolidator` 的 `MEMORY_TOOL_ID in localTools` 闸门退役，改读**三级自动记忆开关**（`SessionConfig.memoryAuto: Boolean?`，会话快照 → 助手配置行 → 全局行 → 默认开；`MemoryAutoGate`）；工具组「记忆」回归本职（只管聊天中常驻工具声明，与沉淀零关系）；② **沉淀子代理化**（框架派发后台子代理，回传恒 null）——`SessionType.MEMORY` 新增；每次沉淀 run 创建 MEMORY 会话行（会话路挂源会话名下 depth=1，全局路挂 `builtin_system` 名下 depth=0）；`TranscriptSink` 把种子 user 消息 + 每轮 assistant 回合（含工具调用/结果，合并成 Tool 块）增量落进 MEMORY 会话——**过程可回看**；③ **系统代理锚**（全局子代理由谁派发的答案）——`SYSTEM_ASSISTANT_ID = "builtin_system"` 播种隐藏助手行（列表不显/删除拒/兜底选首排除），全局 MEMORY 会话挂它名下；④ **三级开关 UI**——会话/助手工具页「记忆」分区加自动记忆开关行；全局配置页「记忆」分区（自动记忆全局默认 + 记忆整理模型选择器）；⑤ **模型分工**——会话路 = 会话模型回退助手模型；助手批量档 = 助手模型（forceAssistantModel）；全局路 = GLOBAL 行 `memoryModelId` 回退首个待整理会话模型；⑥ **24h TTL**（用户拍板：过程工件即弃）——`sweepDerived(cutoff)`：过期 SUBAGENT/MEMORY 会话 + 过期 run 历史；启动 + 切后台两路触发；⑦ **跳过 ≠ 无变更**——`MemoryConsolidationRun.skippedReason` 字段；跳过 run 不进历史账本只进状态面；记忆页状态行显示「上次跳过沉淀：原因」。
