@@ -1,50 +1,43 @@
 package com.mine.minechat.feature.chat.message
 
 import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.isActive
 
-// 贴底容差（px）：只吸收亚像素/半行余量，供位置记忆判「贴底哨兵」
-private const val BottomTolerancePx = 8
-
-// 跟随带（dp）：末条底边离锚线在此内 = 仍在跟随；软阈值（MUI 150px / stick-to-bottom 70px 同量级）
+// 跟随带（dp）：原点项内偏移超过此值 = 脱离（软阈值，MUI 150px / stick-to-bottom 70px 同量级）
 internal val FollowBandDp = 24.dp
 
-// 复跟带（dp）= 跟随带一半：离开 24dp 才算脱离、回到 12dp 才算复跟（滞回，防边界抖动）
+// 复跟带（dp）= 跟随带一半：滞回防边界抖动
 internal val AttachBandDp = 12.dp
 
-// 更早页预取触发带（条）：首可见项下标 ≤ 此值即视为快翻到顶了
+// 更早页预取触发带（条）：末可见项（历史端）下标距链首 ≤ 此值 = 快翻到顶了
 private const val olderPrefetchThreshold = 6
 
-// 末条底边探出锚线多少 px：>0 = 离底多远；null = 尚未布局
-internal fun LazyListState.lastItemOverhangPx(bottomPaddingPx: Float): Float? {
-    val last = layoutInfo.visibleItemsInfo.lastOrNull() ?: return null
-    val anchor = layoutInfo.viewportEndOffset - bottomPaddingPx
-    return (last.offset + last.size) - anchor
+// 程序滚动统一口：用户手势持有滚动锁时让位（只吞本次），effect 本体被销毁时照常向上抛
+internal suspend fun LazyListState.scrollOrYield(block: suspend LazyListState.() -> Unit) {
+    try {
+        block()
+    } catch (e: CancellationException) {
+        if (!currentCoroutineContext().isActive) throw e
+    }
 }
 
-// 末项底边是否贴到锚线（位置记忆的「贴底哨兵」判据，不是跟随判据）
-internal fun LazyListState.isAtBottom(bottomPaddingPx: Float): Boolean {
-    val overhang = lastItemOverhangPx(bottomPaddingPx) ?: return false
-    return overhang <= BottomTolerancePx
-}
-
-// 消息列表全部滚动副作用：跟随态由几何越带/回带驱动，程序滚动只在「跟随 + 无人碰屏 + 不在滚」时发。
+// 消息列表全部滚动副作用（反转布局，原点 = index 0 = 视觉底）：
+// 流式增长/图片落地/展开收起天然钉底（原点不动，零滚动调用）；程序滚动只有显式意图
+// （发送回底 / 回底 FAB / 跟随中新消息 / 跟随带内扫残差），全部挂起式让位手势——
+// 无 fire-and-forget 电平，「派发时合法、生效时在手势中」一类事故结构性不存在。
 @Composable
 internal fun MessageListScrollEffects(
     listState: LazyListState,
@@ -52,99 +45,70 @@ internal fun MessageListScrollEffects(
     touchFlag: ListTouchFlag,
     sid: String,
     savedScroll: SavedScrollStore?,
-    bottomPaddingPx: Float,
+    lastMessageId: String?,
     awaitingFirstToken: Boolean,
     hasOlder: Boolean,
     onLoadOlder: () -> Unit,
-    // 恢复完成闸：首次布局跑完置 true，记录效应据此放行
-    positioned: MutableState<Boolean>,
 ) {
-    val density = LocalDensity.current
-    val latestPadding by rememberUpdatedState(bottomPaddingPx)
     val latestFollow by rememberUpdatedState(followState)
 
-    // 1. 位置记录：贴底记哨兵，否则记 index+offset；首帧布局完成才开闸
+    // 1. 位置记录：原点项可见记哨兵，否则记首可见消息 id + 偏移；首帧布局前不记
     if (savedScroll != null) {
         LaunchedEffect(listState, sid) {
             snapshotFlow {
-                if (listState.isAtBottom(latestPadding)) {
-                    SavedScroll.Bottom
-                } else {
-                    SavedScroll(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
-                }
+                val first = listState.layoutInfo.visibleItemsInfo.firstOrNull() ?: return@snapshotFlow null
+                if (first.index == 0) SavedScroll.Bottom
+                else SavedScroll(first.key as String, listState.firstVisibleItemScrollOffset)
             }
+                .filterNotNull()
                 .drop(1)
-                .filter { positioned.value }
                 .collect { savedScroll[sid] = it }
         }
     }
 
-    // 2. 跟随态：几何越带 = 用户把列表带走，回带 = 复跟；首次真实布局完成才算恢复到位
+    // 2. 跟随态：滚动位驱动越带脱离 / 回带复跟（首发射 = 首帧就位的位置，天然正确）
     LaunchedEffect(listState, followState) {
-        snapshotFlow { listState.lastItemOverhangPx(latestPadding) }
-            .collect { overhang ->
-                if (overhang != null) {
-                    if (!positioned.value) positioned.value = true
-                    latestFollow.onGeometry(overhang)
-                    // 落点已被本次测量消费，在飞标记随之失效
-                    latestFollow.takePendingPin()
-                }
-            }
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .collect { (index, offset) -> latestFollow.onScrollPosition(index, offset.toFloat()) }
     }
 
-    // 3. 手指落下：确有在飞钉底电平才把它改写回当前静止位置，否则它会在下一次测量里把人拽回底
-    LaunchedEffect(listState, touchFlag, followState) {
-        snapshotFlow { touchFlag.touching }.collect { touching ->
-            if (touching && latestFollow.takePendingPin()) {
-                listState.requestScrollToItem(
-                    listState.firstVisibleItemIndex,
-                    listState.firstVisibleItemScrollOffset,
-                )
-            }
-        }
+    // 3. 新消息跟随：末条 id 变（新轮 / 重生成换版本行）且跟随时回原点；读历史不打扰
+    val latestLastId by rememberUpdatedState(lastMessageId)
+    LaunchedEffect(listState, followState) {
+        snapshotFlow { latestLastId }
+            .drop(1)
+            .collect { if (latestFollow.isFollowing) listState.scrollOrYield { scrollToItem(0) } }
     }
 
-    // 4. 自动跟随：跟随中 + 无人碰屏 + 不在滚 + 内容探出锚线 ⇒ 合流钉底（与涨幅同一次测量落地）
+    // 4. 跟随带内扫残差：内容变化（流式/图片/展开）时把原点项内偏移相对扫平（非电平，让位手势）；
+    //    三重现场闸与显式意图一致：手指在屏 / 滚动中（含惯性）一律不碰
     LaunchedEffect(listState, followState) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo }.collect {
             if (!latestFollow.isFollowing || touchFlag.touching || listState.isScrollInProgress) {
                 return@collect
             }
-            val overhang = listState.lastItemOverhangPx(latestPadding) ?: return@collect
-            if (overhang > 0f) {
-                latestFollow.markPinIssued()
-                listState.requestScrollToItem(listState.layoutInfo.totalItemsCount + 4)
+            if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset > 0) {
+                listState.scrollOrYield { scrollBy(-listState.firstVisibleItemScrollOffset.toFloat()) }
             }
         }
     }
 
-    // 5. IME：只在跟随且无人碰屏时按差值直滚（读历史的人不被键盘拽）
-    val ime = WindowInsets.ime
-    var imeHeight by remember { mutableIntStateOf(0) }
-    LaunchedEffect(density) {
-        snapshotFlow { ime.getBottom(density) }.collect { keyboardHeight ->
-            if (keyboardHeight != imeHeight) {
-                if (latestFollow.isFollowing && !touchFlag.touching && listState.isAtBottom(latestPadding)) {
-                    listState.scrollBy((keyboardHeight - imeHeight).toFloat())
-                }
-                imeHeight = keyboardHeight
-            }
-        }
-    }
-
-    // 6. 发送回底：awaitingFirstToken 上升沿 = 用户要最新 ⇒ 显式复跟 + 到底
+    // 5. 发送回底：awaitingFirstToken 上升沿 = 用户要最新 ⇒ 显式复跟 + 回原点
     LaunchedEffect(awaitingFirstToken) {
         if (awaitingFirstToken) {
             latestFollow.follow()
-            listState.scrollToItem(listState.layoutInfo.totalItemsCount + 4)
+            listState.scrollOrYield { scrollToItem(0) }
         }
     }
 
-    // 7. 预取更早页：首可见项进顶部带（上升沿，防连环加载）
+    // 6. 预取更早页：末可见项进历史端带（上升沿，防连环加载）
     val loadOlder by rememberUpdatedState(onLoadOlder)
     LaunchedEffect(listState, sid, hasOlder) {
         if (!hasOlder) return@LaunchedEffect
-        snapshotFlow { listState.firstVisibleItemIndex <= olderPrefetchThreshold }
+        snapshotFlow {
+            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()
+            (last?.index ?: 0) >= listState.layoutInfo.totalItemsCount - 1 - olderPrefetchThreshold
+        }
             .filter { it }
             .distinctUntilChanged()
             .collect { loadOlder() }

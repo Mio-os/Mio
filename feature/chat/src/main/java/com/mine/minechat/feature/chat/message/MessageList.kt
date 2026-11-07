@@ -4,7 +4,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -20,16 +19,15 @@ import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
-import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.chat.voice.LocalTtsPlayback
 import com.mine.minechat.feature.chat.voice.TtsPlaybackPhase
 import com.mine.minechat.feature.chat.voice.TtsPlaybackState
 import kotlinx.coroutines.launch
 
-// 消息列表（跟随态机）：首帧即就位（无事后追打）、跟随只由「用户把列表拉走/拉回」驱动。
-// 保留产品语义：savedScroll 会话位置记忆、foldHeld 完成折盒延后、MessageListBody 壳（读位通道下发 + FAB）。
-// 列表底部在输入框上方额外留白（最后一条消息停在输入框上方 32dp）
+// 消息列表（反转布局 + 跟随态机）：原点 = index 0 = 视觉底；首帧即就位（无事后追打）、
+// 程序滚动只有显式意图且让位手势。保留产品语义：savedScroll 会话位置记忆、foldHeld 完成折盒延后、
+// MessageListBody 壳（读位通道下发 + FAB）。列表底部在输入框上方额外留白（最后一条消息停在输入框上方 32dp）
 internal val listBottomSpacingAboveInput = 32.dp
 
 @Composable
@@ -57,20 +55,21 @@ fun MessageList(
 ) {
     val density = LocalDensity.current
     val sid = sessionId.orEmpty()
+    // 首帧就位：记忆锚 id → 反转布局下标（数据下标 d ⇒ 布局下标 size-d，index 0 是原点锚）；
+    // 无记忆/哨兵/锚失效 → 0（原点 = 视觉底）—— 首次测量即到底，不再事后滚动
     val saved = savedScroll?.get(sid)
-    // 首帧就位：有记忆回记忆位置，无记忆直接以窗口末尾起 —— 首次测量即到底，不再事后滚动
-    val restored = saved?.takeIf { it != SavedScroll.Bottom && it.index in messages.indices }
+    val anchorDataIndex = saved?.dataIndexOf(messages)
     val listState = rememberLazyListState(
-        initialFirstVisibleItemIndex = restored?.index ?: messages.size,
-        initialFirstVisibleItemScrollOffset = restored?.offset ?: 0,
+        initialFirstVisibleItemIndex = if (anchorDataIndex != null) messages.size - anchorDataIndex else 0,
+        initialFirstVisibleItemScrollOffset = if (saved != null && anchorDataIndex != null) saved.offset else 0,
     )
     val scope = rememberCoroutineScope()
-    // 跟随态 + 触摸标志：程序测「要不要跟随」，触摸测「用户是否在屏」（迟到钉底的作废依据）
+    // 跟随态机 + 触摸标志：程序测「要不要跟随」，触摸测「用户是否在屏」（扫残差的现场闸）
     val followState = remember {
         FollowState(
             detachBandPx = with(density) { FollowBandDp.toPx() },
             attachBandPx = with(density) { AttachBandDp.toPx() },
-        ).also { if (restored != null) it.startDetached() }
+        ).also { if (anchorDataIndex != null) it.startDetached() }
     }
     val touchFlag = remember { ListTouchFlag() }
     val ttsController = LocalTtsPlayback.current
@@ -78,7 +77,7 @@ fun MessageList(
 
     // 读位计数（仅供折盒延后）+ 外层显式滚动世代（内层预览恢复跟尾的信号）
     val readingState = remember { ReadingState() }
-    var followEpoch by remember { mutableIntStateOf(0) }
+    var followEpoch by remember { mutableStateOf(0) }
     val listAnchor = remember {
         ListAnchor(
             onFollowEpoch = { followEpoch },
@@ -97,22 +96,16 @@ fun MessageList(
         if (!readingState.isReading) foldHeld = false
     }
 
-    // 贴底锚线（视口底 − 底部 contentPadding）：isAtBottom / FAB / 记录共用
-    val bottomPaddingPx = with(density) {
-        (Dimens.spacingL + listBottomSpacingAboveInput + innerPadding.calculateBottomPadding()).toPx()
-    }
-
-    // 全部滚动副作用（跟随态 / IME / 记录 / 发送回底 / 预取）
-    val positioned = remember { mutableStateOf(false) }
+    // 全部滚动副作用（跟随态 / 记录 / 新消息跟随 / 发送回底 / 预取）
     MessageListScrollEffects(
         listState = listState, followState = followState, touchFlag = touchFlag,
-        sid = sid, savedScroll = savedScroll, bottomPaddingPx = bottomPaddingPx,
+        sid = sid, savedScroll = savedScroll,
+        lastMessageId = messages.lastOrNull()?.id,
         awaitingFirstToken = awaitingFirstToken,
         hasOlder = hasOlder, onLoadOlder = onLoadOlder,
-        positioned = positioned,
     )
 
-    // 「回到底部」FAB：跟随态脱离即浮现（不用「最近滚动过」窗口猜）
+    // 「回到底部」FAB：跟随态脱离即浮现
     val fabVisible = !followState.isFollowing
 
     MessageListBody(
@@ -123,7 +116,7 @@ fun MessageList(
         onJumpToBottom = {
             followEpoch++ // 内层预览恢复跟尾
             followState.follow()
-            scope.launch { listState.scrollToItem(listState.layoutInfo.totalItemsCount + 4) }
+            scope.launch { listState.scrollOrYield { scrollToItem(0) } }
         },
         modifier = modifier,
     ) {

@@ -5,7 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 跟随态机：越带脱离 / 回带复跟 / 滞回不翻转 / 显式回底强制复跟。
+// 跟随态机（反转布局）：翻过原点/越带脱离、回带复跟、带间滞回不翻转、显式回底强制复跟。
 class FollowStateTest {
 
     private fun state() = FollowState(detachBandPx = 72f, attachBandPx = 36f)
@@ -16,43 +16,50 @@ class FollowStateTest {
     }
 
     @Test
-    fun leavesBandDetaches() {
+    fun scrolledPastOriginDetaches() {
         val s = state()
-        s.onGeometry(200f)
+        s.onScrollPosition(1, 0f)
         assertEquals(FollowMode.Detached, s.mode)
         assertFalse(s.isFollowing)
     }
 
     @Test
+    fun offsetBeyondDetachBandDetaches() {
+        val s = state()
+        s.onScrollPosition(0, 200f)
+        assertEquals(FollowMode.Detached, s.mode)
+    }
+
+    @Test
     fun returnsIntoAttachBandFollows() {
         val s = state()
-        s.onGeometry(200f)
-        s.onGeometry(36f)
+        s.onScrollPosition(1, 0f)
+        s.onScrollPosition(0, 36f)
         assertTrue(s.isFollowing)
     }
 
     @Test
     fun hysteresisKeepsModeBetweenBands() {
         val s = state()
-        s.onGeometry(200f)
-        s.onGeometry(50f)
+        s.onScrollPosition(0, 200f)
+        s.onScrollPosition(0, 50f)
         assertEquals(FollowMode.Detached, s.mode)
-        s.onGeometry(0f)
-        s.onGeometry(50f)
+        s.onScrollPosition(0, 0f)
+        s.onScrollPosition(0, 50f)
         assertEquals(FollowMode.Following, s.mode)
     }
 
     @Test
-    fun shortContentStaysFollowing() {
+    fun originIsFollowing() {
         val s = state()
-        s.onGeometry(-400f)
+        s.onScrollPosition(0, 0f)
         assertTrue(s.isFollowing)
     }
 
     @Test
     fun explicitFollowWins() {
         val s = state()
-        s.onGeometry(200f)
+        s.onScrollPosition(1, 0f)
         s.follow()
         assertTrue(s.isFollowing)
     }
@@ -62,16 +69,7 @@ class FollowStateTest {
         val s = state()
         s.startDetached()
         assertEquals(FollowMode.Detached, s.mode)
-        s.onGeometry(0f)
+        s.onScrollPosition(0, 0f)
         assertTrue(s.isFollowing)
-    }
-
-    @Test
-    fun pendingPinIsConsumedOnce() {
-        val s = state()
-        assertFalse(s.takePendingPin())
-        s.markPinIssued()
-        assertTrue(s.takePendingPin())
-        assertFalse(s.takePendingPin())
     }
 }

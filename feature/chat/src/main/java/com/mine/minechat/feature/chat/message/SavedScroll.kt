@@ -1,10 +1,17 @@
 package com.mine.minechat.feature.chat.message
 
-// 会话滚动位置记忆值（寄存体见 SavedScrollStore）：像素级 = 首可见项索引 + 项内偏移；
-// [Bottom] 哨兵 = 离开时已贴底，切回直接钉底
-data class SavedScroll(val index: Int, val offset: Int) {
+import com.mine.minechat.core.model.ChatMessage
+
+// 会话滚动位置记忆值（寄存体见 SavedScrollStore）：锚 = 首可见消息 id + 项内偏移，
+// 跨分页窗口稳定（index 会随窗口增删漂移，id 不会）；[Bottom] 哨兵 = 离开时在原点，切回直接钉底
+data class SavedScroll(val anchorId: String, val offset: Int) {
     companion object {
-        // 贴底哨兵：index = -1 不会命中任何真实项，与正常位置结构化可区分
-        val Bottom = SavedScroll(-1, 0)
+        // 贴底哨兵：空锚不命中任何真实消息 id，与正常位置结构化可区分
+        val Bottom = SavedScroll("", 0)
     }
+
+    // 记忆位在消息时间线中的下标；哨兵/锚失效 = null（调用方按「贴底 / 新者先行」处理）
+    fun dataIndexOf(messages: List<ChatMessage>): Int? =
+        anchorId.takeIf { it.isNotEmpty() }
+            ?.let { id -> messages.indexOfFirst { it.id == id }.takeIf { it >= 0 } }
 }

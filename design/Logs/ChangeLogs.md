@@ -1,3 +1,17 @@
+## 2026-11-08 · 消息列表 reverseLayout 地基：原点 = 视觉底，fire-and-forget 钉底全链路退役（治冷启动首滑被拽回底的结构根）
+
+- **触发**：用户实报「冷启动首次下滑 ~5cm，列表突然被拉回底部又弹回，仅每次启动第一次」。前轮定位 = `requestScrollToItem` 电平「派发时合法、生效时在手势中」的竞态（冷启动长帧把派发/生效拉开到用户已滑动）。经四家对照（JetChat reverseLayout 构造贴底 / MUI buffer 门控 / use-stick-to-bottom 意图态 / Stream 策略枚举）+ androidx 源码核证（`updateScrollPositionIfTheFirstItemWasMoved` key 锚定、`requestScrollToItem` latch 语义）后拍板：**上结构级答案**——反转布局把「底」变成滚动原点，运行期不再需要追它。回滚点 `rollback-before-reverselayout-20261107`（f38a0aec，含工作区既有改动全量快照）。
+- **改了什么**（8 文件，视图层反转，**数据层/DB/prompt/分页零改动**）：
+  1. **`MessageListBody`**：`LazyColumn(reverseLayout = true)`——index 0 = 视觉底原点；contentPadding **物理上下语义不变**（源码 `beforeContentPadding` 由框架按 reverseLayout 取 bottom，机械对调是错的）；短内容贴底 = `spacedBy(spacingM, Alignment.Bottom)`。
+  2. **`MessageListItems`**：`itemsIndexed(messages.asReversed())`（key 仍 = 消息 id）；原点锚 + 等待转圈同居 **index 0**；`depth = 反转下标`（恰 = 显示深度）。
+  3. **`MessageListScrollEffects` 重写**（7 → 6 效应）：记录（原点哨兵 / 首可见消息 id+偏移）/ 跟随态驱动（原点位 index+offset → FollowState）/ 新消息跟随（末条 id 变且 Following ⇒ `scrollToItem(0)`，Detached 不打扰）/ 扫残差（内容变化时原点项内偏移相对 `scrollBy(-offset)`，三重现场闸 `following && !touching && !isScrollInProgress`）/ 发送回底 / 预取（末可见项进历史端带）。**删**：几何越带（`lastItemOverhangPx`/锚线 `bottomPaddingPx` 管线）、在飞电平作废协议（效应③）、IME 差值补偿（原点不动，视口缩即贴新底，insets 布局管线原样）、`positioned` 闸（首帧就位后无「恢复前误记」窗口，零冗余防线）。程序滚动统一口 **`scrollOrYield`**：挂起式走 MutatorMutex 让位手势，CancellationException 只吞本次（effect 本体销毁照常上抛）。
+  4. **`FollowState` 缩水**：判据从几何越带改原点位 `onScrollPosition(index, offset)`（翻过原点项或偏移 > 24dp 脱离 / 回 index 0 且 ≤ 12dp 复跟，滞回不变）；`pinPending/markPinIssued/takePendingPin` 整条作废协议删除。
+  5. **`SavedScroll` 换锚**：`(index, offset)` → `(anchorId, offset)` 锚消息 id + 偏移，跨分页窗口稳定；`dataIndexOf(messages)` 解析（哨兵/失效 = null → 原点/新者先行，与旧哨兵 -1 同语义）；`ChatViewStateStore` 落盘改 `last_scroll_anchor` 字符串键，**旧 index 格式一次性作废**（锚键缺失 = 无记忆，读侧天然回落，不写迁移）；`ChatSessionManager` 六处预热锚改 `dataIndexOf` 解析。
+  6. **`MessageList`**：首帧就位 = `initialFirstVisibleItemIndex = size - dataIndexOf(锚)`（数据下标 d ⇒ 反转布局下标 size−d；哨兵/失效 → 0 原点）；FAB 显隐 = 脱离跟随态；`ListTouchFlag` 保留（扫残差现场闸 + 内层预览尾钉共用）。
+- **影响什么逻辑**：流式增长/图片落地/展开收起**零滚动调用**（原点不动，内容自底向上长，末条底边钉原点锚上方）；「迟到的钉底落进手势」一类事故**结构性不存在**（无 fire-and-forget 电平，程序滚动全部挂起式让位手势）；**新消息插入不自动进视口**（key 锚定保旧位）——跟随时的显式回原点是功能不是冗余（MessageListItems 头注已警示）；位置记忆跨分页窗口稳定；短会话从贴视觉顶改为贴视觉底（聊天正例，JetChat 同构）。
+- **验证**：`:feature:chat:compileDebugKotlin` + `:feature:chat:testDebugUnitTest`（FollowStateTest 8 例重写 + SavedScrollRegistryTest 8 例含锚解析 2 新例）+ 根 `lineGate` + `:app:compileDebugKotlin` 全绿；未出包（按令）。**真机验收清单**（归用户）：① 冷启动 → 立刻下滑 5cm 不被拽回（本 bug 判据）② 流式贴底跟手、上滑停住 ③ 新消息（发送/定时/子代理）跟随可见、读历史不被打扰 ④ 键盘开/关贴底跟、读历史不拽（原点结构下 IME 行为需重证）⑤ 翻旧页不跳 + 预取浮条 ⑥ 切会话/杀进程位置记忆恢复 ⑦ 短会话贴底 ⑧ 回底 FAB 显隐与点击 ⑨ 折盒/展开/思考预览观感不回归。
+- **连带**：`design/claude/ui-rules.md` §3.9 现实现段与「结构级正解未采纳」措辞更新（已采纳）+ §3.10 适用面修订（聊天列表侧补偿退役，通例保留）；`design/docs/渲染/滚动与跟随实现全账.md` 新增 §13（覆盖 §12 实现细节）；FILETREE（message/ 区 7 行改写 + ListTouchFlag/FollowStateTest 两缺行补录）；本条。
+
 ## 2026-11-07 · 插话轮内注入：DSH 语义取代收段重发，四条丢失路径根除
 
 - **触发**：用户实报「思考中插话，消息不显示、有概率被吞」，并拍板「插话 = 运行中插入一条话，先插话再触发子代理/下一轮，DSH 就是这样」。对拍 DSH（dsh-agent-loop preStep 领取 + `turnEnds && nextStep 空` 才 break）与 ZCode（zcode.cjs pendingSteerInputs → drain 成 user 消息进 messageHistory）后定稿：**旧「断轮 → 宿主 takeNext → sendText 重发」时序作废**（插话跨 agent→host→sender→kernel 四层，产生门卫静默丢/程序化轮零投递/runCatching 吞异常/Document 附件退化四条确定丢失路径）。

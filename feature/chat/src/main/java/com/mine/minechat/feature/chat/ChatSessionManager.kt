@@ -100,8 +100,8 @@ internal class ChatSessionManager(
         // 换肤快照 / 正文解析 / 富内容三类装载期预热同程预取：写屏前完成，首帧命中、不闪原文（幂等，重复调无害）。
         if (cache != null && !sid.isNullOrBlank()) {
             skinSnapshots.promote(sid, cache.messages)
-            markdownPreheat.preheatWindow(cache.messages, savedScrolls[sid]?.index)
-            richPreheat.preheat(cache.messages, savedScrolls[sid]?.index)
+            markdownPreheat.preheatWindow(cache.messages, savedScrolls[sid]?.dataIndexOf(cache.messages))
+            richPreheat.preheat(cache.messages, savedScrolls[sid]?.dataIndexOf(cache.messages))
         }
         if (_uiState.value.sessionId == sid) {
             _uiState.update {
@@ -126,8 +126,8 @@ internal class ChatSessionManager(
         // 换肤快照同程预取（同 switchSession：写屏前提升，生成收尾/消息操作后的首帧命中）
         skinSnapshots.promote(sessionId, cache.messages)
         // 正文解析装载期预热（同 switchSession）：新内容的首帧窗先于写屏入缓存；富快照态同程预恢复
-        markdownPreheat.preheatWindow(cache.messages, savedScrolls[sessionId]?.index)
-        richPreheat.preheat(cache.messages, savedScrolls[sessionId]?.index)
+        markdownPreheat.preheatWindow(cache.messages, savedScrolls[sessionId]?.dataIndexOf(cache.messages))
+        richPreheat.preheat(cache.messages, savedScrolls[sessionId]?.dataIndexOf(cache.messages))
         if (_uiState.value.sessionId == sessionId) {
             _uiState.update {
                 it.copy(
@@ -158,8 +158,8 @@ internal class ChatSessionManager(
             val cache = SessionCache.at(timeline, next)
             cacheBySession[sid] = cache
             // 新页先于滚到即解析（解析层预热）：记忆位经页前移偏移恰指新页前缘；富快照同程预恢复
-            markdownPreheat.preheatWindow(cache.messages, savedScrolls[sid]?.index)
-            richPreheat.preheat(cache.messages, savedScrolls[sid]?.index)
+            markdownPreheat.preheatWindow(cache.messages, savedScrolls[sid]?.dataIndexOf(cache.messages))
+            richPreheat.preheat(cache.messages, savedScrolls[sid]?.dataIndexOf(cache.messages))
             if (_uiState.value.sessionId == sid) {
                 _uiState.update {
                     it.copy(messages = cache.messages, versions = cache.versions, hasOlder = next != null)
