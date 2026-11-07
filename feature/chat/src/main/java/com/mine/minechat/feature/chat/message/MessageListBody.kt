@@ -20,7 +20,7 @@ import com.mine.minechat.core.renderengine.latex.rememberLatexInlineMeasurer
 
 // 列表壳：公式测量器 + 读位通道下发 + 触摸标志 + 反转 LazyColumn（index 0 = 视觉底原点）+ 右下角回底 FAB。
 // contentPadding 物理上下语义不变：top = 视觉顶（滚动可穿入），bottom = 视觉底（输入栏上方留白）；
-// 短内容贴视觉底（spacedBy 显式带 Bottom 对齐，与反转布局默认一致）。
+// 短内容贴视觉顶（AI 助手式文档观感：新会话自顶向下写，非 IM 贴底）。
 @Composable
 internal fun MessageListBody(
     listState: LazyListState,
@@ -53,7 +53,7 @@ internal fun MessageListBody(
                     top = Dimens.spacingL + contentTopInset,
                     bottom = Dimens.spacingL + listBottomSpacingAboveInput + innerPadding.calculateBottomPadding(),
                 ),
-                verticalArrangement = Arrangement.spacedBy(Dimens.spacingM, Alignment.Bottom),
+                verticalArrangement = Arrangement.spacedBy(Dimens.spacingM, Alignment.Top),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 content = content,
             )

@@ -1,3 +1,10 @@
+## 2026-11-08 · 短会话对齐策略：贴视觉顶（AI 助手式文档观感），一行对齐参数翻转
+
+- **触发**：reverseLayout 地基落地后用户对「短内容贴底」提出观感异议——MineChat 偏 AI 助手非 IM，新会话的短内容阶段要停留好几轮，贴输入框 = 上方长期大块留白；贴顶 = 「自顶向下写出来」的文档观感（ChatGPT App 同款），且与改动前旧观感一致。用户拍板选 Top。
+- **改了什么**：`MessageListBody` 的 `verticalArrangement = spacedBy(spacingM, Alignment.Bottom)` → `Alignment.Top`，**仅此一行** + 注释；reverseLayout / asReversed / 稳定 key / contentPadding / 滚动状态机 / scrollOrYield / 跟随与分页逻辑全部不动。对齐参数与原点机制正交：短内容期增长动态与旧机器逐帧一致（自顶向下长），fits→overflow 的边界跳变 Top/Bottom 都有（与旧机器相同，非新回归）。
+- **验证**：`:feature:chat:compileDebugKotlin` + `:feature:chat:testDebugUnitTest` + `:app:compileDebugKotlin` + 根 `lineGate` 全绿。真机验收归用户（重点：短会话贴顶 / 增长超视口正常滚动 / 长会话方向 / 新消息跟随 / 键盘起落）。
+- **连带**：FILETREE（MessageListBody 行）+ 滚动全账 §13（短内容行）；本条。
+
 ## 2026-11-08 · 消息列表 reverseLayout 地基：原点 = 视觉底，fire-and-forget 钉底全链路退役（治冷启动首滑被拽回底的结构根）
 
 - **触发**：用户实报「冷启动首次下滑 ~5cm，列表突然被拉回底部又弹回，仅每次启动第一次」。前轮定位 = `requestScrollToItem` 电平「派发时合法、生效时在手势中」的竞态（冷启动长帧把派发/生效拉开到用户已滑动）。经四家对照（JetChat reverseLayout 构造贴底 / MUI buffer 门控 / use-stick-to-bottom 意图态 / Stream 策略枚举）+ androidx 源码核证（`updateScrollPositionIfTheFirstItemWasMoved` key 锚定、`requestScrollToItem` latch 语义）后拍板：**上结构级答案**——反转布局把「底」变成滚动原点，运行期不再需要追它。回滚点 `rollback-before-reverselayout-20261107`（f38a0aec，含工作区既有改动全量快照）。
