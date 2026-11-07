@@ -17,7 +17,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 // 沉淀整理器（两路，框架派发的后台子代理：MEMORY 会话承载过程、回传恒 null）：
-// 会话路 = mini agent 回环双桶落笔（会话桶 + 角色桶），MEMORY 会话挂源会话名下；
+// 会话路 = 子代理回环双桶落笔（会话桶 + 角色桶），MEMORY 会话挂源会话名下；
 // 全局路委托 [MemoryGlobalConsolidator]（map-reduce，MEMORY 会话挂系统代理名下）。
 // 自动记忆开关与工具组无关（三级继承：会话 → 助手 → 全局），闸门在调度器；本类只管跑。
 internal class MemoryConsolidator(
