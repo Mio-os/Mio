@@ -18,5 +18,7 @@ sealed class KernelEvent {
     // 流程节点开始/收口（进度投影消费）。
     data class NodeStarted(override val sessionId: String, val name: String) : KernelEvent()
     data class NodeEnded(override val sessionId: String, val name: String) : KernelEvent()
+    // 步边界换模标记（T8.2 审计面：中途改模型在哪个请求边界生效）。
+    data class ModelChanged(override val sessionId: String, val fromModelId: String, val toModelId: String) : KernelEvent()
     data class TurnEnded(override val sessionId: String, val runId: RunId, val reason: String, val messageId: String?) : KernelEvent()
 }

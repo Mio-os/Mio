@@ -1,3 +1,21 @@
+## 2026-11-08 · Agent内核 P8「回合显式状态机」全量落地：TurnMachine 七相位 + KernelLive.phase 单一真相 + 步边界换模审计
+
+- **触发**：用户令「设定目标开始更改，按裁定开工」——裁定 = 回合为根本依据（预设/注入只是喂料特性）；P8 三项（分家台账 T8.1–T8.3）当日全量施工。
+- **改了什么**：① 新 `core:kernel/TurnMachine.kt`——`TurnPhase` 七相位（ASSEMBLING/AWAITING_FIRST/STREAMING/TOOL_EXECUTING/AWAITING_ROUND/COMPLETED/FAILED）+ 合法转移表单一权威（终态可重臂，FLOW 一 run 多回合；取消不经相位 = run 级终局）；② `KernelLive` 两布尔旗（awaitingFirstToken/awaitingRound）退役 → `phase: TurnPhase`；③ `RunProgress` 自 AgentKernel 拆独立文件（守 300 硬门）持相位机：事实→转移→发布；④ `ChatUiStateProjection` 改从 phase 派生（UI 签名零改动不双轨）；⑤ T8.2 换模审计：`ChatAgentPorts.streamOnce` 步边界检测（lastModelId 基线）→ `AgentLoopListener.onModelChanged` → `KernelEvent.ModelChanged`（KernelDebugReceiver 打点）；⑥ `ResolvedTurn` 自 ChatAgentPorts 嵌套类拆顶层文件（ChatAgentPorts 308→297 行守硬门；ChatGenerationRunner/RealPortsTest/HeadlessTurnTest 引用同步）。
+- **现状修正（重要）**：立项时「我们整回合冻结、中途变更无消费点」经开工取证**不准**——chat 路径 `resolveTurn()` 本就每步现取（模型/服务商/配置/工具），真冻结的只有采样+提示词前缀（回合装配快照，{{model}} 宏与 ST 语义一致，记为知情边界）；故 T8.2 未按 ZCode「排队+drain」模式（热拉取系统上叠队列 = 冗余防线），只补审计面。T8.3 子代理固定通道 = TaskAgentRunner spec 全冻结，天然满足零代码。
+- **非法转移策略**：不转移（保持上一合法相位）——RunProgress 纪律不抛优先；转移表由 TurnMachineTest 穷举锁死。
+- **验证**：`:core:kernel:test` 30 例（TurnMachineTest 8 新 + KernelApiTest 13 含两新）/`:core:agent:test` 59 例（RealPortsTest 6 含换模新例）/`:feature:chat:testDebugUnitTest`/`lineGate`/`:app:compileDebugKotlin`/`assembleRelease` 全绿。**真机走查归用户**（等首字/轮间转圈观感不变、FLOW 节点进度、logcat `[换模]` 步点、停止/插话行为不变）。
+- **连带**：分家台账 P8（as-built + 现状修正）；全局台账 #64 状态；FILETREE（core:kernel 4 行 + KernelDebugReceiver/AgentLoopListener/ChatAgentPorts/ResolvedTurn/RealPortsTest/ChatUiStateProjection 行）；本条。
+
+## 2026-11-08 · ZCode 内核对拍（问答）：回合中途改模型/设置的消费姿态查证 + Agent内核 P8「回合显式状态机」立项
+
+- **触发**：用户问 ZCode 回合内多步请求时中途改模型/设置是「整回合冷冻快照」还是「每步热拉取」，并令默认记住「准备做显式状态机」。
+- **查证结论（ZCode core 源码取证）**：既非纯冷冻也非纯热更——**模型 = loop 持有 Model 快照、步内不重读会话设置；变更意图排队（接纳序号防倒写）+ 立即写会话设置；步边界 drain 消费 → 新 Model 替换 + 重建模型相关上下文前缀 + modelChange 标记落时间线**；工具契约每步热解析（MCP refresh + getTurnTools）；固定执行通道（execution scope）中途禁切模。原文关键注释：「选择只决定新创建的 Model；已经被其他 Loop 持有的 Model 不会被修改」。
+- **改了什么**：纯问答 + 立项落账，**零代码改动**。`design/功能/Agent内核/待办清单.md` 新增 **P8 · 回合显式状态机**（T8.1 显式相位状态机 / T8.2 步边界消费中途变更 / T8.3 固定执行通道禁切模，均未开工）。
+- **影响什么逻辑**：无运行时影响；P8 为后续内核施工方向，参照文件已注明（ZCode turn-machine.ts / turn-model.ts / turn-guide-drain.ts / steering.ts / turn-execution-fallback.ts）。
+- **连带**：本条；分家台账 P8。
+- **补充裁定（同日）**：用户令——MineChat 以 **Agent 回合为根本依据**，预设/四件套注入只是回合的喂料特性、非核心卖点；「护城河」表述作废。已补进分家台账 P8 头注。
+
 ## 2026-11-08 · 出包装机自检揪出 Koin 启动崩溃循环：两处漏注册回补（SelectionStore + automation 两 DAO）
 
 - **触发**：reverseLayout 地基 + 贴顶对齐两批出包装机，冷启动自检发现**崩溃循环**（3 秒内 5 次 FATAL，进程死）。R8 反查（mapping.txt）：`BootstrapService → ChatSelection → SelectionStore 无定义` 与 `AutomationRepositoryImpl → AutomationTaskDao 无定义`。

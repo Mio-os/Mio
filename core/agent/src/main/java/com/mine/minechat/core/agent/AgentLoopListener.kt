@@ -56,6 +56,9 @@ interface AgentLoopListener {
     // 工具批执行完毕、即将发下一轮请求：亮「轮间等待」，下一轮首 delta 熄灭。
     fun onRoundAwaiting() {}
 
+    // 步边界换模事实：端口每步现取模型，与上一步不同时上报（内核转 ModelChanged 事件）。
+    fun onModelChanged(fromModelId: String, toModelId: String) {}
+
     // 步边界领到了立即插话且已轮内注入（段已收尾、新段继续）：纯通知，落库由端口侧完成。
     fun onSteerClaimed(messages: List<PendingInput>) {}
 

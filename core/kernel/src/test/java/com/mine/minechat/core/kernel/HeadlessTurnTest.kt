@@ -2,6 +2,7 @@ package com.mine.minechat.core.kernel
 
 import com.mine.minechat.core.agent.AgentLoop
 import com.mine.minechat.core.agent.runtime.ChatAgentPorts
+import com.mine.minechat.core.agent.runtime.ResolvedTurn
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
 import com.mine.minechat.core.domain.tool.ToolDispatcher
 import com.mine.minechat.core.domain.tool.TurnIdentity
@@ -84,7 +85,7 @@ class HeadlessTurnTest {
                     scope = null,
                     assistant = assistant,
                     identity = TurnIdentity(request.sessionId, runSource = request.source),
-                    resolveTurn = { ChatAgentPorts.ResolvedTurn(model, provider, null, emptyList()) },
+                    resolveTurn = { ResolvedTurn(model, provider, null, emptyList()) },
                     assembler = { inParts ->
                         ChatAgentPorts.AssembledPrompt(
                             sampling = null,

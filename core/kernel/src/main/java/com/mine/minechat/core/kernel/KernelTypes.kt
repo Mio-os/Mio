@@ -44,15 +44,13 @@ data class RunRecord(
     val resultMessageId: String? = null,
 )
 
-// 会话在飞态的内核单一真相（run 级轮相位）——UI 只派生不写；内核只管「跑到哪个相位」。
+// 会话在飞态的内核单一真相（run 级回合相位）——UI 只派生不写；内核只管「跑到哪个相位」。
 data class KernelLive(
     val runId: RunId,
     // UI 气泡锚（null = 无 UI 锚的程序化轮）
     val replyId: String? = null,
-    // 仍在等本轮首个内容 delta
-    val awaitingFirstToken: Boolean = true,
-    // 工具批已回填、下一轮请求在途
-    val awaitingRound: Boolean = false,
+    // 回合相位（T8.1 状态机单一真相：等首字/轮间等待由 UI 从这派生）
+    val phase: TurnPhase = TurnPhase.ASSEMBLING,
     // 流程 Run 当前节点名
     val flowNode: String? = null,
 )

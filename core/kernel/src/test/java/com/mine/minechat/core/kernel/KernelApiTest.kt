@@ -5,6 +5,7 @@ import com.mine.minechat.core.agent.AgentLoopListener
 import com.mine.minechat.core.model.ChatMessagePart
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -180,9 +181,9 @@ class KernelApiTest {
         assertTrue(e is IllegalStateException && e.message!!.contains("TurnExecutor not configured"))
     }
 
-    // 在飞轮相位真相：随事实翻转、随 run 终局清。
+    // 在飞回合相位真相：随事实转移、随 run 终局清。
     @Test
-    fun `liveFor 轮相位随事实翻转且随 run 终局清空`() = runTest {
+    fun `liveFor 回合相位随事实转移且随 run 终局清空`() = runTest {
         val gate = GateExecutor()
         val kernel = kernel(backgroundScope, gate)
 
@@ -190,17 +191,24 @@ class KernelApiTest {
         runCurrent()
 
         val live = kernel.liveFor("s1")
-        assertEquals(true, live.value?.awaitingFirstToken, "开跑即等首字")
+        // GateExecutor 已报 onTurnStart + onStepStart ⇒ 相位 = 请求在途
+        assertEquals(TurnPhase.AWAITING_FIRST, live.value?.phase, "步请求在途")
         assertEquals(null, live.value?.replyId, "Send 不带 replyId = null")
 
         gate.listener.onFirstToken()
-        assertEquals(false, live.value?.awaitingFirstToken, "首字到达熄灭")
+        assertEquals(TurnPhase.STREAMING, live.value?.phase, "首字到达进流中")
+
+        gate.listener.onTools(1, 1, 1)
+        assertEquals(TurnPhase.TOOL_EXECUTING, live.value?.phase, "工具批开跑")
 
         gate.listener.onRoundAwaiting()
-        assertEquals(true, live.value?.awaitingRound, "工具批回填亮轮间")
+        assertEquals(TurnPhase.AWAITING_ROUND, live.value?.phase, "工具回填完亮轮间")
+
+        gate.listener.onStepStart(1, 2)
+        assertEquals(TurnPhase.AWAITING_FIRST, live.value?.phase, "下一轮请求在途")
 
         gate.listener.onFirstToken()
-        assertEquals(false, live.value?.awaitingRound, "下一轮首字熄灭轮间")
+        assertEquals(TurnPhase.STREAMING, live.value?.phase, "下一轮首字熄轮间")
 
         gate.listener.onNodeStarted("抽取要点")
         assertEquals("抽取要点", live.value?.flowNode, "节点进度是内核事实")
@@ -208,6 +216,25 @@ class KernelApiTest {
         gate.gate.complete(Unit)
         runCurrent()
         assertEquals(null, live.value, "run 终局在飞态清空")
+    }
+
+    // 步边界换模事实 → 内核事件流（T8.2 审计面）。
+    @Test
+    fun `步边界换模上报进内核事件流`() = runTest {
+        val gate = GateExecutor()
+        val kernel = kernel(backgroundScope, gate)
+        val received = mutableListOf<KernelEvent>()
+        backgroundScope.launch { kernel.events.collect { received += it } }
+
+        kernel.submit(send("s1"))
+        runCurrent()
+        gate.listener.onModelChanged("m-a", "m-b")
+        runCurrent()
+
+        val changed = received.filterIsInstance<KernelEvent.ModelChanged>().single()
+        assertEquals("m-a", changed.fromModelId)
+        assertEquals("m-b", changed.toModelId)
+        assertEquals("s1", changed.sessionId)
     }
 
     // 请求带的 replyId（UI 气泡锚）落进在飞态；终局清。

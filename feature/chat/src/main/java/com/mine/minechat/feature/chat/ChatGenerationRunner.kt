@@ -3,6 +3,7 @@ package com.mine.minechat.feature.chat
 import com.mine.minechat.core.agent.AgentLoop
 import com.mine.minechat.core.agent.AgentSessionInfo
 import com.mine.minechat.core.agent.runtime.ChatAgentPorts
+import com.mine.minechat.core.agent.runtime.ResolvedTurn
 import com.mine.minechat.core.agent.runtime.GenerationScope
 import com.mine.minechat.core.agent.runtime.finalParts
 import com.mine.minechat.core.agent.runtime.resolveLocalTools
@@ -101,7 +102,7 @@ internal class ChatGenerationRunner(
         // 模型/服务商解析失败沿用上一份；配置/工具刷新失败沿用提交时冻结值。
         var lastGoodModel = model
         var lastGoodProvider = provider
-        val resolveTurn: suspend () -> ChatAgentPorts.ResolvedTurn = {
+        val resolveTurn: suspend () -> ResolvedTurn = {
             val session = sessionRefresher?.invoke()
             val config = session?.config ?: sessionConfig
             val mid = session?.modelId?.takeIf { it.isNotBlank() } ?: lastGoodModel.id
@@ -123,7 +124,7 @@ internal class ChatGenerationRunner(
                 val override = overrides[tool.definition.name]
                 if (override == null) tool.definition else tool.definition.copy(description = override)
             }
-            ChatAgentPorts.ResolvedTurn(lastGoodModel, lastGoodProvider, config, tools)
+            ResolvedTurn(lastGoodModel, lastGoodProvider, config, tools)
         }
         val parts = mutableListOf<ChatMessagePart>()
         val startedAt = System.currentTimeMillis()

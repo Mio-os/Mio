@@ -64,11 +64,13 @@ class RealPortsTest {
         persisted: MutableList<List<ChatMessagePart>>,
         deltas: MutableList<String>,
         streamListener: com.mine.minechat.core.agent.AgentLoopListener = com.mine.minechat.core.agent.AgentLoopListener.None,
+        // 每步现取口（默认恒定模型；换模测试传可变版本）
+        resolveTurn: () -> ResolvedTurn = { ResolvedTurn(model, provider, null, emptyList()) },
     ) = ChatAgentPorts(
         scope = null,
         assistant = assistant,
         identity = com.mine.minechat.core.domain.tool.TurnIdentity(sessionId = "s-test"),
-        resolveTurn = { ChatAgentPorts.ResolvedTurn(model, provider, null, emptyList()) },
+        resolveTurn = resolveTurn,
         assembler = { input ->
             ChatAgentPorts.AssembledPrompt(
                 sampling = null,
@@ -151,6 +153,53 @@ class RealPortsTest {
 
         assertTrue(thrown != null, "失败应上抛")
         assertTrue(persisted.isEmpty(), "失败不落空气泡")
+    }
+
+    // 步边界换模（T8.2）：第二步模型变化 → onModelChanged 上报一次；首步基线不上报。
+    @Test
+    fun `步边界换模：第二步模型变化上报一次`() = runTest {
+        val parts = mutableListOf<ChatMessagePart>()
+        val persisted = mutableListOf<List<ChatMessagePart>>()
+        val repo = ScriptedRepo(
+            listOf(
+                listOf(text("先查"), ChatStreamEvent.ToolCalls(listOf(toolCall("c1", "read_file"))), done()),
+                listOf(text("最终答"), done()),
+            ),
+        )
+        val modelB = model.copy(id = "m2", wireId = "gpt-b")
+        var current = model
+        val changes = mutableListOf<Pair<String, String>>()
+        val listener = object : com.mine.minechat.core.agent.AgentLoopListener {
+            override fun onModelChanged(fromModelId: String, toModelId: String) {
+                changes += fromModelId to toModelId
+            }
+        }
+        // 工具执行 = 步 1 与步 2 之间：在这里换模型，模拟生成中用户改模型
+        val dispatcher = object : ToolDispatcher {
+            override suspend fun dispatch(
+                name: String,
+                arguments: kotlinx.serialization.json.JsonObject,
+                identity: com.mine.minechat.core.domain.tool.TurnIdentity,
+                callId: String?,
+            ): ToolResultContent {
+                current = modelB
+                return ToolResultContent("ok")
+            }
+        }
+        val loop = AgentLoop(
+            ports(
+                repo, dispatcher, parts, persisted, mutableListOf(),
+                streamListener = listener,
+                resolveTurn = { ResolvedTurn(current, provider, null, emptyList()) },
+            ),
+            info = AgentSessionInfo("s1", "a1", "gpt-test"),
+            recorder = SessionRecorder.Noop,
+        )
+
+        loop.run(listOf(ChatMessagePart.Text("hi")))
+
+        assertEquals(1, changes.size, "换模恰好上报一次（首步基线不上报）")
+        assertEquals("m1" to "m2", changes.single())
     }
 
     // 契约：思考闭合帧、running 占位帧、逐工具回填帧都必须实时进快照流。

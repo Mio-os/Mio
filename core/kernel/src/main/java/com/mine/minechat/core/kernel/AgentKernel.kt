@@ -186,7 +186,7 @@ class AgentKernel(
         val job = scope.launch {
             var state = RunState.COMPLETED
             try {
-                exec.execute(request, RunProgress(runId, request.sessionId))
+                exec.execute(request, runProgress(runId, request.sessionId))
             } catch (e: CancellationException) {
                 state = RunState.CANCELLED
                 throw e
@@ -198,6 +198,18 @@ class AgentKernel(
         }
         jobs[runId] = job
     }
+
+    // 单 run 上报口：事实 → RunRecord + 回合相位机（T8.1）+ 事件流。
+    private fun runProgress(runId: RunId, sessionId: String) = RunProgress(
+        runId = runId,
+        sessionId = sessionId,
+        lock = lock,
+        records = records,
+        store = store,
+        liveRuns = liveRuns,
+        emit = { e -> _events.tryEmit(e) },
+        publish = { publish(it) },
+    )
 
     private fun finish(sessionId: String, runId: RunId, state: RunState) {
         synchronized(lock) {
@@ -239,48 +251,6 @@ class AgentKernel(
             activeSource = rec?.source,
             interrupted = running == null && interrupted.containsKey(sessionId),
         )
-    }
-    // 单 run 的回合/步上报口：内核交给 executor 的 listener——turn/step 永远属于当前在飞 run。
-    private inner class RunProgress(
-        private val runId: RunId,
-        private val sessionId: String,
-    ) : com.mine.minechat.core.agent.AgentLoopListener {
-
-        override fun onTurnStart(turn: Int) = report(turn, 0)
-
-        override fun onStepStart(turn: Int, step: Int) = report(turn, step)
-        override fun onStepEnd(turn: Int, step: Int) = report(turn, step)
-        override fun onTools(turn: Int, step: Int, count: Int) = report(turn, step)
-        override fun onResult(messageId: String?) {
-            synchronized(lock) {
-                records[runId]?.let { records[runId] = it.copy(resultMessageId = messageId) }
-            }
-        }
-        // 流式事件 → SharedFlow
-        override fun onTextDelta(text: String) { _events.tryEmit(KernelEvent.TextDelta(sessionId, text)) }
-        override fun onThinkingDelta(text: String) { _events.tryEmit(KernelEvent.ThinkingDelta(sessionId, text)) }
-        override fun onToolCallStart(name: String, arguments: String) { _events.tryEmit(KernelEvent.ToolCallStarted(sessionId, name, arguments)) }
-        override fun onToolCallResult(name: String, isError: Boolean, result: String) { _events.tryEmit(KernelEvent.ToolCallResult(sessionId, name, isError, result)) }
-        override fun onPartsSnapshot(parts: List<com.mine.minechat.core.model.ChatMessagePart>) { _events.tryEmit(KernelEvent.PartsSnapshot(sessionId, parts)) }
-        override fun onTurnFailed(message: String) { _events.tryEmit(KernelEvent.TurnFailed(sessionId, message)) }
-        override fun onNodeStarted(name: String) {
-            _events.tryEmit(KernelEvent.NodeStarted(sessionId, name))
-            liveRuns.update(sessionId) { it.copy(flowNode = name) } // 节点进度也是内核事实
-        }
-        override fun onNodeEnded(name: String) { _events.tryEmit(KernelEvent.NodeEnded(sessionId, name)) }
-        // ---- 轮相位事实 → 在飞态单一真相 ----
-        override fun onFirstToken() = liveRuns.update(sessionId) { it.copy(awaitingFirstToken = false, awaitingRound = false) }
-        override fun onRoundAwaiting() = liveRuns.update(sessionId) { it.copy(awaitingRound = true) }
-        private fun report(turn: Int, step: Int) {
-            synchronized(lock) {
-                val rec = records[runId] ?: return
-                // 已取消/已结束的迟到上报不得覆盖新状态
-                if (rec.state != RunState.RUNNING) return
-                records[runId] = rec.copy(turn = turn, step = step)
-                store.saveRun(records.getValue(runId))
-                publish(sessionId)
-            }
-        }
     }
     private fun now(): Long = System.currentTimeMillis()
 }

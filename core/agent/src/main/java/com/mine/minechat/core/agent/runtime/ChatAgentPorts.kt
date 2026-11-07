@@ -9,7 +9,6 @@ import com.mine.minechat.core.agent.PendingInput
 import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
 import com.mine.minechat.core.domain.prompt.pipeline.SamplingParams
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
-import com.mine.minechat.core.domain.task.TaskModelResolver
 import com.mine.minechat.core.domain.tool.ToolDispatcher
 import com.mine.minechat.core.domain.toolloop.ToolLoopBudget
 import com.mine.minechat.core.domain.toolloop.ToolLoopCompactor
@@ -21,7 +20,6 @@ import com.mine.minechat.core.model.ChatStreamEvent
 import com.mine.minechat.core.model.ChatStreamRequest
 import com.mine.minechat.core.model.GenerationStats
 import com.mine.minechat.core.model.GenerationStatsCollector
-import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.NativeBlock
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.Provider
@@ -29,7 +27,6 @@ import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.model.defaultThinking
 import com.mine.minechat.core.model.ToolCall
-import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.core.model.log.ProbeGate
 import kotlinx.coroutines.CancellationException
@@ -67,18 +64,7 @@ class ChatAgentPorts(
         val messages: List<PromptMessage>,
     )
 
-    // 逐请求解析产物：模型 + 服务商 + 会话配置 + 工具表 + 窗口预算（一并派生，不冻结）。
-    data class ResolvedTurn(
-        val model: ModelInfo,
-        val provider: Provider,
-        val sessionConfig: SessionConfig?,
-        val toolDefinitions: List<ToolDefinition>,
-    ) {
-        val windowTokens: Int = TaskModelResolver.chatWindowTokens(model)
-        // 工具定义字符量（轮间预算分量）。
-        val toolDefsChars: Int
-            get() = toolDefinitions.sumOf { it.name.length + it.description.length + it.inputSchema.toString().length }
-    }
+    // ResolvedTurn 已拆至同包 ResolvedTurn.kt（守 300 硬门）。
 
     private var overflowRetried = false
     // 末轮真实 usage（persist 的 lastUsage 列与轮间预算共用）；由中断收尾读取。
@@ -90,6 +76,8 @@ class ChatAgentPorts(
     private var streamStarted = false
     private var sawRoundContent = false
     private var lastResultChars = 0
+    // 上一步请求用的模型 id（步边界换模检测基线；null = 首步未定）
+    private var lastModelId: String? = null
 
     override suspend fun assemble(step: Int, input: List<ChatMessagePart>): List<PromptMessage> {
         val assembled = assembler(input)
@@ -139,6 +127,13 @@ class ChatAgentPorts(
         rewritten: List<PromptMessage>?,
     ): AgentStepResult {
         val cur = resolveTurn() // 每步现取——中途改模型/配置/工具这一步就生效
+        // 步边界换模标记：与上一步模型不同 → 上报（首步是回合基线，不上报）
+        val prevModel = lastModelId
+        if (prevModel != null && prevModel != cur.model.id) {
+            if (ProbeGate.ON) MineLog.w("MineChat", "[换模] step=$step $prevModel → ${cur.model.id}")
+            streamListener.onModelChanged(prevModel, cur.model.id)
+        }
+        lastModelId = cur.model.id
         val toolCalls = mutableListOf<ToolCall>()
         val nativeBlocks = mutableListOf<NativeBlock>()
         val roundTexts = mutableListOf<String>()
